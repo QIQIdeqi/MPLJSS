@@ -51,6 +51,17 @@ theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
 theme_override_constants/shadow_offset_x = 2
 theme_override_constants/shadow_offset_y = 2
 
+[node name="TalentButton" type="Button" parent="Interface"]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -194.0
+offset_top = 18.0
+offset_right = -24.0
+offset_bottom = 62.0
+grow_horizontal = 0
+text = "炼金天赋 [G]"
+
 [node name="Hint" type="Label" parent="Interface" unique_id=260517801]
 offset_left = 24.0
 offset_top = 665.0

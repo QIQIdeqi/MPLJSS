@@ -27,6 +27,8 @@ const ALCHEMY_MANAGER := preload("res://scripts/alchemy/alchemy_manager.gd")
 const UPGRADE_UI := preload("res://scenes/upgrade_ui.tscn")
 const ENTRY_SELECT := preload("res://scenes/entry_select_ui.tscn")
 const WORKBENCH := preload("res://scenes/workbench_ui.tscn")
+const TALENT_TREE := preload("res://scenes/talent_tree_ui.tscn")
+const TALENT_SERVICE := preload("res://scripts/talents/talent_service.gd")
 const MATERIALS := preload("res://data/materials/material_data.gd")
 const DROP_TABLE := preload("res://data/materials/drop_table.gd")
 const RECIPES := preload("res://data/materials/recipe_data.gd")
@@ -54,6 +56,7 @@ const MAX_HP := 120.0
 @onready var status: Label = get_node_or_null("Interface/Status")
 @onready var hint: Label = $Interface/Hint
 @onready var boss_gate_hud: Control = get_node_or_null("Interface/BossGateHUD")
+@onready var talent_button: Button = get_node_or_null("Interface/TalentButton")
 @onready var music: AudioStreamPlayer = $Music
 
 var rng := RandomNumberGenerator.new()
@@ -89,6 +92,8 @@ var village_alchemy  # 村庄场景的炼金管理器（入场选择用）
 var upgrade_ui
 var entry_select_ui
 var workbench_ui
+var talent_tree_ui
+var talent_service: TALENT_SERVICE
 var boss
 var boss_death: Tween
 var run_manager  # RunManager 本局素材账本 + 统一结算
@@ -338,6 +343,14 @@ func _ready() -> void:
 		workbench_ui = WORKBENCH.instantiate()
 		add_child(workbench_ui)
 		workbench_ui.setup(self, alchemy_service, profile_store)
+		if talent_button:
+			talent_service = TALENT_SERVICE.new(profile_store)
+			talent_tree_ui = TALENT_TREE.instantiate()
+			add_child(talent_tree_ui)
+			talent_tree_ui.setup(talent_service)
+			talent_button.pressed.connect(_open_talent_tree)
+			talent_tree_ui.closed.connect(_on_talent_tree_closed)
+			talent_button.disabled = not _can_open_talent_tree()
 		play_music(preload("res://audio/Music_Village.wav"))
 	if is_infinite_field():
 		field_events = FIELD_EVENTS.new()
@@ -545,7 +558,44 @@ func can_interact_with_boss_gate(confirming := false) -> bool:
 		and (confirming or not portal_dialog.visible) \
 		and player.position.distance_to(portal_position) < 60.0
 
+func _can_open_talent_tree() -> bool:
+	return stage_active and startup_error.is_empty() and not entry_busy \
+		and is_instance_valid(talent_tree_ui) and not talent_tree_ui.visible \
+		and not entry_select_ui.visible and not workbench_ui.visible
+
+func _open_talent_tree() -> void:
+	if _can_open_talent_tree():
+		player.locked = true
+		talent_button.disabled = true
+		talent_tree_ui.open()
+
+func _on_talent_tree_closed() -> void:
+	player.locked = entry_busy or entry_select_ui.visible or workbench_ui.visible
+	talent_button.disabled = not _can_open_talent_tree()
+	if not talent_button.disabled:
+		talent_button.grab_focus()
+
+func _input(event: InputEvent) -> void:
+	if not is_instance_valid(talent_tree_ui):
+		return
+	if not talent_tree_ui.visible:
+		# Preserve the dodge key when focus returns to the HUD button.
+		if talent_button.has_focus() and event.is_action("dodge"):
+			get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("talent_tree", true) or event.is_action_pressed("ui_cancel", true):
+		get_viewport().set_input_as_handled()
+		if not event.is_echo():
+			talent_tree_ui.close()
+	elif event.is_action_pressed("alchemy", true) or event.is_action_pressed("interact", true):
+		get_viewport().set_input_as_handled()
+
 func _unhandled_input(event: InputEvent) -> void:
+	if not combat and event.is_action_pressed("talent_tree", true):
+		get_viewport().set_input_as_handled()
+		if not event.is_echo():
+			_open_talent_tree()
+		return
 	if event.is_action_pressed("interact"):
 		if not combat and player.position.distance_to(GATE) < 92:
 			if is_instance_valid(entry_select_ui) and not entry_select_ui.visible and not workbench_ui.visible:
@@ -608,7 +658,10 @@ func _physics_process(delta: float) -> void:
 		return
 	update_camera(delta)
 	if not combat:
-		player.locked = entry_busy or entry_select_ui.visible or workbench_ui.visible
+		var talent_open: bool = is_instance_valid(talent_tree_ui) and talent_tree_ui.visible
+		player.locked = entry_busy or entry_select_ui.visible or workbench_ui.visible or talent_open
+		if talent_button:
+			talent_button.disabled = not _can_open_talent_tree()
 		status.text = "格雷弗德村庄   ·   金币 %d" % int(save.get_value("village", "coins", 0))
 		hint.text = "F  出战准备 · 选择关卡与能力" if player.position.distance_to(GATE) < 92 else "WASD 移动   ·   Q 炼金工房   ·   前往右侧雾门   ·   Esc 返回开始界面"
 		return
