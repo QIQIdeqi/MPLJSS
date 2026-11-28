@@ -28,8 +28,7 @@ func run() -> void:
 	await scene_changed
 	if not require(current_scene.name == &"MainMenu", "menu entry"): return
 	await capture("menu")
-	current_scene.enter_village()
-	await scene_changed
+	if not require(current_scene.enter_village(), "menu enters the registered village"): return
 	var village := current_scene
 	var before: Vector2 = village.camera.position
 	Input.action_press(&"move_right")
@@ -44,13 +43,19 @@ func run() -> void:
 	await create_timer(2.45).timeout
 	Input.action_release(&"move_right")
 	if not require(village.player.position.distance_to(village.GATE) < 92, "walkable route to village gate"): return
+	# The separate town smoke covers dialogue submissions and story gates.
+	village.save.set_value("town_story", "V01", true)
+	village.save.set_value("town_story", "V02", true)
+	village.update_town(0.12)
 	village._unhandled_input(action(&"interact"))
-	await scene_changed
+	if not require(village.entry_select_ui.visible, "fog gate opens entry preparation"): return
+	village.entry_select_ui.select_level(&"greyford_01")
+	village.entry_select_ui.confirm_button.pressed.emit()
 	var battle := current_scene
-	if not require(battle.tiles.size() > 0 and battle.enemies.size() == 8 and battle.first_brew and battle.inventory == [1, 1, 1, 0, 0, 0], "generated battle and live teaching starter"): return
+	if not require(battle.tiles.size() > 0 and battle.enemies.size() == battle.enemy_config.opening_count and battle.first_brew and battle.inventory == [1, 1, 1, 0, 0, 0], "generated battle and live teaching starter"): return
 	await capture("battle")
-	battle._unhandled_input(action(&"alchemy"))
 	var brew = battle.brew
+	brew.toggle()
 	await capture("brew-input")
 	var main_slot: Control = brew.get_node("Panel/MainSlot")
 	var support_slot: Control = brew.get_node("Panel/SupportSlot")
@@ -84,10 +89,10 @@ func run() -> void:
 	await physics_frame
 	if not require(not battle.portal_ready, "portal before opening time"): return
 	battle.run_time = battle.portal_open_seconds
-	battle.player.position = battle.PORTAL
 	await physics_frame
 	await physics_frame
 	if not require(battle.portal_ready, "portal opens without tutorial completion"): return
+	battle.player.position = battle.portal_position
 	battle._unhandled_input(action(&"interact"))
 	if not require(battle.portal_dialog.visible, "confirm Boss entry"): return
 	battle.portal_dialog.hide()
@@ -95,8 +100,10 @@ func run() -> void:
 	battle._unhandled_input(action(&"interact"))
 	var before_hp: float = battle.hp
 	battle.portal_dialog.get_ok_button().pressed.emit()
-	if not require(is_instance_valid(battle.boss) and battle.enemies.size() == 1 and battle.hp == before_hp and brew.equipped.size() == 1 and battle.boss.preparation > 0, "Boss preserves run state"): return
-	battle._unhandled_input(action(&"alchemy"))
+	battle = current_scene
+	brew = battle.brew
+	if not require(is_instance_valid(battle.boss) and battle.stage_is_boss and battle.hp == before_hp and brew.equipped.size() == 1 and battle.boss.preparation > 0, "Boss preserves run state"): return
+	brew.toggle()
 	var preparation: float = battle.boss.preparation
 	await create_timer(0.2).timeout
 	if not require(battle.boss.preparation == preparation, "Boss preparation pauses for alchemy"): return
@@ -128,17 +135,17 @@ func run() -> void:
 	await battle.boss_death.finished
 	if not require(battle.ended and battle.save.get_value("village", "coins") == 1, "Boss victory settles coins"): return
 	battle._unhandled_input(action(&"interact"))
-	await scene_changed
-	if not require(current_scene.name == &"Village", "return to village"): return
-	change_scene_to_file("res://scenes/battle.tscn")
+	if not require(current_scene.level_id == &"village_greyford", "return to village"): return
+	change_scene_to_file("res://scenes/levels/greyford_01.tscn")
 	await scene_changed
 	var skipped := current_scene
 	skipped.run_time = skipped.portal_open_seconds
-	skipped.player.position = skipped.PORTAL
 	await physics_frame
 	await physics_frame
+	skipped.player.position = skipped.portal_position
 	skipped._unhandled_input(action(&"interact"))
 	skipped.portal_dialog.get_ok_button().pressed.emit()
+	skipped = current_scene
 	if not require(skipped.first_brew and skipped.brew.equipped.is_empty() and is_instance_valid(skipped.boss), "can enter Boss on a fresh run without brewing"): return
 	print("ALCHEMY_GODOT_MIGRATION_PASS menu camera battle intro drag brew particles coins xp free_boss confirm cancel prep fan dash settlement")
 	current_scene.music.stop()

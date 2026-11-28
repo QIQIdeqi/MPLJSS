@@ -1,9 +1,15 @@
 extends CanvasLayer
 
 const WORLD := preload("res://scripts/hd_village.gd")
-var world_view: Node3D
+const MASK_SHADER := preload("res://scripts/cottage_mask.gdshader")
 
-func attach(village: Node2D) -> void:
+var world_view: WORLD
+var village: Node2D
+var mask: ColorRect
+var mask_material: ShaderMaterial
+
+func attach(source: Node2D) -> void:
+	village = source
 	layer = -1
 	var container := SubViewportContainer.new()
 	container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -17,12 +23,57 @@ func attach(village: Node2D) -> void:
 	container.add_child(viewport)
 	world_view = WORLD.new()
 	viewport.add_child(world_view)
-	world_view.setup(village.get_node("Actors/Lilita"), village.get_node("WalkBoundaries/RoadAndRiverbank").polygon)
+	var boundary := village.get_node("WalkBoundaries/RoadAndRiverbank")
+	world_view.setup(village.player, boundary.get_meta("outdoor_road"), village.cottage, village)
+	mask = ColorRect.new()
+	mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mask_material = ShaderMaterial.new()
+	mask_material.shader = MASK_SHADER
+	mask.material = mask_material
+	mask.hide()
+	add_child(mask)
 	village.get_node("Backdrop").hide()
 	village.get_node("Actors/Lilita/Art").hide()
 
 func _process(delta: float) -> void:
+	if world_view == null:
+		return
 	world_view.update_view(delta)
+	mask.visible = village.cottage.interior_t > 0.0
+	if not mask.visible:
+		return
+	var hull := world_view.cottage_art.project_hull(world_view.camera)
+	mask_material.set_shader_parameter("hull", hull)
+	mask_material.set_shader_parameter("hull_size", hull.size())
+	mask_material.set_shader_parameter("viewport_size", Vector2(world_view.get_viewport().size))
+	mask_material.set_shader_parameter("mask_alpha", village.cottage.mask_alpha())
+	update_walker_mask()
+
+func update_walker_mask() -> void:
+	var walker := world_view.walker_card
+	var preserve: bool = village.cottage.transitioning() and walker.texture != null
+	mask_material.set_shader_parameter("preserve_walker", preserve)
+	if not preserve:
+		return
+	var region := walker.region_rect
+	var top_left := walker.offset - region.size * 0.5
+	top_left.y += region.size.y
+	var a := screen_homogeneous(walker, top_left)
+	var b := screen_homogeneous(walker, top_left + Vector2(region.size.x, 0))
+	var c := screen_homogeneous(walker, top_left - Vector2(0, region.size.y))
+	# Camera-space depth supplies the perspective divide for the sprite plane.
+	mask_material.set_shader_parameter("screen_to_walker", Basis(b - a, c - a, a).inverse())
+	mask_material.set_shader_parameter("walker_texture", walker.texture)
+	mask_material.set_shader_parameter("walker_region", Vector4(region.position.x, region.position.y, region.size.x, region.size.y))
+	mask_material.set_shader_parameter("walker_flip_h", walker.flip_h)
+
+func screen_homogeneous(walker: Sprite3D, pixel: Vector2) -> Vector3:
+	var camera := world_view.camera
+	var world_point := walker.to_global(Vector3(pixel.x, pixel.y, 0.0) * walker.pixel_size)
+	var screen := camera.unproject_position(world_point)
+	var depth := -camera.to_local(world_point).z
+	return Vector3(screen.x * depth, screen.y * depth, depth)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
@@ -33,7 +84,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_Y:
 			world_view.preview_next_weather()
 		KEY_V:
-			world_view.street_view = not world_view.street_view
+			if village.cottage.active_building_id.is_empty():
+				world_view.street_view = not world_view.street_view
 		_:
 			return
 	get_viewport().set_input_as_handled()

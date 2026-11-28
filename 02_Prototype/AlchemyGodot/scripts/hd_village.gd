@@ -1,5 +1,6 @@
 extends "res://scripts/hd_outdoor_rig.gd"
 
+const COTTAGE_ART := preload("res://scripts/hd_cottage.gd")
 const BUILDING := preload("res://scripts/hd_village_building.gd")
 const TERRAIN := preload("res://scripts/hd_village_terrain.gd")
 const ART_DIR := "res://art/village_hd/"
@@ -7,6 +8,13 @@ const DISTRICTS := preload("res://scripts/hd_village_districts.gd")
 const GARDENS := preload("res://scripts/hd_village_gardens.gd")
 
 const LILITA := preload("res://scripts/lilita.gd")
+const CAPTAIN := preload("res://art/village_hd/npcs/npc_captain_down_idle.png")
+const TOWN_IDLE_FRAMES := 4
+const TOWN_IDLE_FPS := 4.0
+const TOWN_IDLE_PHASES := {&"V01": 0, &"V02": 1, &"soldier": 2, &"V04": 3}
+const VILLAGER := preload("res://art/village_hd/npcs/npc_villager_01.png")
+const SOLDIER := preload("res://art/village_hd/npcs/npc_guard_stay.png")
+const RAZIEL := preload("res://art/village_hd/npcs/npc_raziel_bench.png")
 
 @export var walker_height := 0.798
 # 是否显示身高参考标尺（一根半透明立柱，高度 = walker_height，跟随角色，用于对比）。
@@ -22,7 +30,16 @@ var bridge_framing := 0.0
 var focus := Vector3.ZERO
 var foreground_cards: Dictionary[Sprite3D, Image] = {}
 
-func setup(source: CharacterBody2D, road: PackedVector2Array) -> void:
+var cottage_state: RefCounted
+var cottage_art: COTTAGE_ART
+var village: Node2D
+var town_markers: Dictionary[StringName, Sprite3D] = {}
+var town_idle_time := 0.0
+var captain_post: StringName = &""
+
+func setup(source: CharacterBody2D, road: PackedVector2Array, state: RefCounted, field: Node2D) -> void:
+	cottage_state = state
+	village = field
 	walker = source
 	terrain = TERRAIN.new()
 	terrain.road_polygon = road
@@ -43,6 +60,14 @@ func setup(source: CharacterBody2D, road: PackedVector2Array) -> void:
 			GARDENS.build_terrace_edging(district)
 			GARDENS.plant_terraces(district)
 		for spec: Array in zones[district_name]:
+			if spec[0] == "Cottage":
+				cottage_art = COTTAGE_ART.new()
+				cottage_art.name = "Cottage"
+				district.add_child(cottage_art)
+				cottage_art.position = TERRAIN.world_at(spec[1])
+				cottage_art.setup(self, spec[2])
+				snow_materials.append(cottage_art.roof_snow)
+				continue
 			var path: String = ART_DIR + spec[0] + ".png"
 			var generated_path: String = ART_DIR + "generated/" + spec[0] + ".png"
 			if ResourceLoader.exists(generated_path):
@@ -64,7 +89,7 @@ func setup(source: CharacterBody2D, road: PackedVector2Array) -> void:
 				prop.offset.y = 217.0
 				add_bank_support(prop, spec[1], Vector2(0.53, 0.41), preload("res://art/village_hd/WoodGrain.png"), Color("#896244"))
 			var kind: String = spec[0]
-			var snow_kind := ["Oak", "Cottage", "Warehouse", "Workshop", "House", "", "Well"].find(kind)
+			var snow_kind := ["Oak", "", "Warehouse", "Workshop", "House", "", "Well"].find(kind)
 			if snow_kind >= 0:
 				var material := BUILDING.snow_material(texture, snow_kind)
 				prop.material_override = material
@@ -100,7 +125,84 @@ func setup(source: CharacterBody2D, road: PackedVector2Array) -> void:
 	if "--village-snow-preview" in OS.get_cmdline_user_args():
 		weather.upcoming.assign([WEATHER.Kind.SNOW, WEATHER.Kind.CLEAR])
 		preview_next_weather()
+	setup_town_markers()
 	update_view(0.0)
+
+func setup_town_markers() -> void:
+	for dialogue: Resource in village.TOWN_DIALOGUES:
+		match dialogue.id:
+			&"V01":
+				add_town_marker(dialogue.id, dialogue.location, dialogue.target, CAPTAIN, 0.76)
+			&"V02":
+				add_town_marker(dialogue.id, dialogue.location, dialogue.target, VILLAGER, walker_height)
+			&"V04":
+				add_town_marker(dialogue.id, dialogue.location, dialogue.target, RAZIEL, 0.41)
+	var guard: Resource = village.TOWN_SOLDIER
+	add_town_marker(guard.id, guard.location, guard.target, SOLDIER, 0.76)
+
+func add_town_marker(id: StringName, at: Vector2, caption: String, texture: Texture2D, height: float) -> void:
+	var card := make_card(texture, height)
+	card.name = id
+	card.rotation_degrees.x = 0.0
+	card.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	card.hframes = TOWN_IDLE_FRAMES
+	card.frame = TOWN_IDLE_PHASES[id]
+	card.offset.y = 103.0 - texture.get_height() * 0.5
+	card.position = TERRAIN.world_at(at)
+	if id == &"V01" or id == &"V04":
+		card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+	if id == &"V04":
+		card.position.y += 0.36
+		# Register the painted book above the tabletop at its fixed world position.
+		card.offset.y -= 28.0
+	add_child(card)
+	town_markers[id] = card
+
+	var marker := Label3D.new()
+	marker.name = "Nameplate"
+	marker.position.y = height - 0.02 if id == &"V01" else height + 0.08
+	if id == &"V04":
+		marker.position.y = height - 0.03
+	marker.text = caption
+	marker.pixel_size = 0.004
+	marker.font_size = 26
+	marker.outline_size = 8
+	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	card.add_child(marker)
+
+func update_town_markers(delta: float) -> void:
+	var indoor: bool = cottage_state.interior_t > 0.0
+	var post: StringName = village.town_captain_post
+	if post != captain_post:
+		captain_post = post
+		if not post.is_empty():
+			var captain := town_markers[&"V01"]
+			captain.position = TERRAIN.world_at(village.town_dialogue_at(post).location)
+			captain.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED if post == &"V01" else SpriteBase3D.ALPHA_CUT_DISCARD
+	town_idle_time = fposmod(town_idle_time + delta, TOWN_IDLE_FRAMES / TOWN_IDLE_FPS)
+	var tick := int(town_idle_time * TOWN_IDLE_FPS)
+	var book_awake: bool = village.town_done(&"V03")
+	for id: StringName in town_markers:
+		var card := town_markers[id]
+		var beat := post if id == &"V01" else id
+		card.frame = 0 if id == &"V04" and not book_awake else (tick + int(TOWN_IDLE_PHASES[id])) % TOWN_IDLE_FRAMES
+		match id:
+			&"V01":
+				card.visible = (post == &"V01" and indoor) or post == &"V03"
+			&"V04":
+				card.visible = indoor
+		var marker := card.get_node("Nameplate") as Label3D
+		var selected: bool = not beat.is_empty() and (village.town_candidate == beat or (
+			village.active_dialogue != null and village.active_dialogue.id == beat
+		))
+		var ready: bool = village.town_dialogue_ready(beat)
+		var caption: String = village.town_dialogue_at(id).target
+		if id == &"V04" and book_awake:
+			caption = "拉结尔"
+		marker.text = ("！" if ready else "") + caption
+		marker.modulate = Color("#ffdd89") if ready else (Color("#fff3de") if selected else Color("#b9ad9b"))
+		marker.outline_modulate = Color("#38291c") if selected else Color("#191411")
+
 
 func make_card(texture: Texture2D, height: float) -> Sprite3D:
 	var card := Sprite3D.new()
@@ -201,6 +303,16 @@ func update_view(delta: float) -> void:
 	walker_card.position = at
 	if height_guide:
 		height_guide.position = at + Vector3(0.32, walker_height * 0.5, -0.06)
+	var crossing: bool = cottage_state.transitioning() or (
+		cottage_state.interior_t == 0.0 and cottage_state.at_door(walker.position)
+		and absf(walker.position.y - cottage_state.DOOR.y) <= 24.0
+	)
+	# The roof and front wall share the doorway pixels during the dissolve.
+	walker_card.render_priority = 5 if crossing else 0
+	walker_card.no_depth_test = crossing
+	var cut: SpriteBase3D.AlphaCutMode = SpriteBase3D.ALPHA_CUT_DISABLED if crossing or cottage_state.interior_t > 0.0 else SpriteBase3D.ALPHA_CUT_DISCARD
+	if walker_card.alpha_cut != cut:
+		walker_card.alpha_cut = cut
 	var art: Sprite2D = walker.get_node("Art")
 	if walker_card.texture != art.texture:
 		walker_card.texture = art.texture
@@ -212,13 +324,17 @@ func update_view(delta: float) -> void:
 	bridge_framing = 1.0 - smoothstep(28.0, 135.0, walker.position.distance_to(on_bridge)) if street_view else 0.0
 	var bridge_center := TERRAIN.world_at(TERRAIN.BRIDGE_START.lerp(TERRAIN.BRIDGE_END, 0.5))
 	goal = goal.lerp(bridge_center + Vector3(0, 0.42, 0), 0.55 * bridge_framing)
+	var cottage_goal := TERRAIN.world_at(cottage_state.CAMERA_CENTER)
+	cottage_goal += Vector3(0, 0.65 if street_view else 0.42, -0.24)
+	goal = goal.lerp(cottage_goal, 0.85 * cottage_state.interior_t)
 	focus = goal if delta == 0.0 else focus.lerp(goal, 1.0 - exp(-7.0 * delta))
 	var angle_blend := 1.0 if delta == 0.0 else 1.0 - exp(-7.0 * delta)
 	var desired_offset := STREET_OFFSET + Vector3(0, 0.58, 0.30) * bridge_framing if street_view else OVERVIEW_OFFSET
 	camera_offset = camera_offset.lerp(desired_offset, angle_blend)
 	camera.position = focus + camera_offset
-	camera.fov = lerpf(camera.fov, 47.0 if street_view else 43.0, angle_blend)
-	walker_card.scale.y = lerpf(walker_card.scale.y, 1.04 if street_view else 1.8, angle_blend)
+	if cottage_state.active_building_id.is_empty():
+		camera.fov = lerpf(camera.fov, 47.0 if street_view else 43.0, angle_blend)
+		walker_card.scale.y = lerpf(walker_card.scale.y, 1.04 if street_view else 1.8, angle_blend)
 	camera.look_at(focus)
 	update_foreground(delta)
 	var depth := (camera.to_local(at + Vector3.UP * 0.4)).z * -1.0
@@ -231,6 +347,8 @@ func update_view(delta: float) -> void:
 		for material in snow_materials:
 			material.set_shader_parameter("snow_cover", snow_cover)
 	update_time_of_day(delta)
+	cottage_art.apply(cottage_state.interior_t)
+	update_town_markers(delta)
 
 func update_foreground(delta: float) -> void:
 	fade_foreground(foreground_cards, walker_card.global_position, 0.73 * walker_card.scale.y, delta)

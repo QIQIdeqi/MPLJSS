@@ -35,7 +35,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	check(ui.level_buttons.size() == catalog.selectable_levels().size(), "actual catalog drives visible destinations")
-	check(ui.level_buttons.size() == 1 and ui.level_buttons.has(&"greyford_01"), "only real normal level is selectable")
+	check(ui.level_buttons.has(&"greyford_01") and not ui.level_buttons.has(&"village_greyford"), "Greyford is selectable and the village is not a destination")
 	check(not ui.level_buttons.has(&"greyford_01_boss"), "Boss is not a village destination")
 	check(ui.ability_buttons.size() == 7, "initial plus six abilities are present")
 	check(ui.ability_buttons[&"bounce"].disabled, "out-of-stock ability cannot be selected")

@@ -7,6 +7,7 @@ class TestPlayer extends Node2D:
 
 class TestField extends Node2D:
 	var player := TestPlayer.new()
+	var effects := Node2D.new()
 	var inventory := [7, 7, 7, 0, 2, 0]
 
 var brew
@@ -33,6 +34,7 @@ func run() -> void:
 	field = TestField.new()
 	root.add_child(field)
 	field.add_child(field.player)
+	field.add_child(field.effects)
 	brew = BREW.instantiate()
 	field.add_child(brew)
 	brew.attach(field)

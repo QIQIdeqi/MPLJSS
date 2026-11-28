@@ -6,6 +6,14 @@ const ENEMY_ROW := preload("res://levels/enemy_spawn_row.gd")
 const DROPS := [preload("res://art/coin.png"), preload("res://art/xp.png")]
 const HD_BATTLE := preload("res://scripts/hd_battle_view.gd")
 const HD_VILLAGE := preload("res://scripts/hd_village_view.gd")
+const COTTAGE := preload("res://scripts/cottage_interior.gd")
+const TOWN_PANEL := preload("res://scripts/village_dialogue_panel.gd")
+const TOWN_DIALOGUES := [
+	preload("res://data/dialogue/v01.tres"), preload("res://data/dialogue/v02.tres"),
+	preload("res://data/dialogue/v03.tres"), preload("res://data/dialogue/v04.tres"),
+]
+const TOWN_SOLDIER := preload("res://data/dialogue/soldier.tres")
+const TOWN_SOLDIER_RADIUS := 36.0
 const BREW := preload("res://scenes/brew.tscn")
 const BOSS := preload("res://scenes/boss_arena.tscn")
 const FX := preload("res://scripts/battle_fx.gd")
@@ -89,6 +97,21 @@ var village_alchemy  # 村庄场景的炼金管理器（入场选择用）
 var upgrade_ui
 var entry_select_ui
 var workbench_ui
+var cottage := COTTAGE.new()
+var village_view: HD_VILLAGE
+var town_panel: TOWN_PANEL
+var active_dialogue: Resource
+var town_candidate: StringName = &""
+var town_challenger: StringName = &""
+var town_challenger_time := 0.0
+var town_notice_label: Label
+var town_notice_time := 0.0
+var town_soldier_near := false
+var town_locked_notice := ""
+var town_captain_post: StringName = &"V01"
+var town_escape_guard := 0.0
+var town_page := 0
+var town_first_clear := false
 var boss
 var boss_death: Tween
 var run_manager  # RunManager 本局素材账本 + 统一结算
@@ -249,6 +272,9 @@ func _ready() -> void:
 	if has_node("EntrySpawn"):
 		$EntrySpawn.position = spawn_position
 	player.position = spawn_position
+	if not combat:
+		# Sample the door after Lilita has moved on the same physics tick.
+		player.process_physics_priority = process_physics_priority - 1
 	$Interface.visible = stage_active
 	setup_combat_canvas()
 	if combat:
@@ -316,11 +342,6 @@ func _ready() -> void:
 		if stage_active:
 			activate_stage()
 	else:
-		if DisplayServer.get_name() != "headless":
-			var view := HD_VILLAGE.new()
-			add_child(view)
-			view.attach(self)
-		# 村庄：初始化永久库存 + 炼金服务 + 入场选择 + 炼金工房
 		profile_store = ProfileStore.new()
 		profile_store.setup(save, profile_path())
 		village_alchemy = ALCHEMY_MANAGER.new()
@@ -338,6 +359,19 @@ func _ready() -> void:
 		workbench_ui = WORKBENCH.instantiate()
 		add_child(workbench_ui)
 		workbench_ui.setup(self, alchemy_service, profile_store)
+		if town_done(&"V01"):
+			town_captain_post = &"" if town_done(&"V03") else &"V03"
+		town_panel = TOWN_PANEL.new()
+		$Interface.add_child(town_panel)
+		town_notice_label = hint.duplicate() as Label
+		town_notice_label.position.y -= 30.0
+		town_notice_label.add_theme_color_override("font_color", Color("#ffdd89"))
+		town_notice_label.hide()
+		$Interface.add_child(town_notice_label)
+		if DisplayServer.get_name() != "headless":
+			village_view = HD_VILLAGE.new()
+			add_child(village_view)
+			village_view.attach(self)
 		play_music(preload("res://audio/Music_Village.wav"))
 	if is_infinite_field():
 		field_events = FIELD_EVENTS.new()
@@ -545,13 +579,300 @@ func can_interact_with_boss_gate(confirming := false) -> bool:
 		and (confirming or not portal_dialog.visible) \
 		and player.position.distance_to(portal_position) < 60.0
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
+	if combat or town_panel == null or town_priority_input(event):
+		return
+	if workbench_ui.visible and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		workbench_ui.close()
+		player.locked = false
+
+func town_priority_input(event: InputEvent) -> bool:
+	var interact := event.is_action_pressed("interact", true)
+	var cancel := event.is_action_pressed("ui_cancel", true)
+	var alchemy := event.is_action_pressed("alchemy", true)
+	var click: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed
+	var view_toggle: bool = event is InputEventKey and event.physical_keycode == KEY_V and event.pressed
+	if view_toggle and not cottage.active_building_id.is_empty():
+		get_viewport().set_input_as_handled()
+		return true
+	if active_dialogue != null and (interact or cancel or alchemy or click):
+		get_viewport().set_input_as_handled()
+		if not event.is_echo():
+			if cancel:
+				finish_town_dialogue(true)
+			elif interact or click:
+				advance_town_dialogue()
+		return true
+	if (cottage.transitioning() and (interact or cancel or alchemy)) or (cancel and town_escape_guard > 0.0):
+		get_viewport().set_input_as_handled()
+		return true
+	return false
+
+func town_done(id: StringName) -> bool:
+	return bool(save.get_value("town_story", String(id), false))
+
+func town_next(indoor: bool) -> Resource:
+	if indoor:
+		if not town_done(&"V01"):
+			return TOWN_DIALOGUES[0]
+		if town_done(&"V03") and not town_done(&"V04"):
+			return TOWN_DIALOGUES[3]
+	elif town_done(&"V01"):
+		if not town_done(&"V02"):
+			return TOWN_DIALOGUES[1]
+		if town_done(&"c01_cleared") and not town_done(&"V03"):
+			return TOWN_DIALOGUES[2]
+	return null
+
+func update_town_captain_post() -> void:
+	if town_captain_post == &"V01" and town_done(&"V01") and cottage.interior_t == 0.0:
+		town_captain_post = &"V03"
+	if town_captain_post == &"V03" and town_done(&"V03") and cottage.interior_t == 1.0:
+		town_captain_post = &""
+
+
+func town_target_available(id: StringName, indoor: bool) -> bool:
+	match id:
+		&"V01", &"V03":
+			return id == town_captain_post and indoor == (id == &"V01")
+		&"V02", &"soldier":
+			return not indoor
+		&"V04":
+			return indoor
+	return false
+
+
+func town_dialogue_ready(id: StringName) -> bool:
+	# Compare against the next beat in the NPC's own area so nameplates also
+	# know which beat is available while the player is outside the radius.
+	var next := town_next(id == &"V01" or id == &"V04")
+	return next != null and next.id == id
+
+
+func town_soldier_hint(short := false) -> String:
+	if town_done(&"V03"):
+		if town_captain_post == &"V03":
+			return "队长马上带人出村，村口我来守。"
+		return TOWN_SOLDIER.repeat_hint
+	if town_done(&"c01_cleared"):
+		return "先去报告。" if short else "队长就在东路，先去跟他报告。"
+	if town_done(&"V02"):
+		return "备齐了再走。" if short else "雾门外路不好走，备齐东西再去采药。"
+	return "先问问乡亲。" if short else "东边先别去，有事先问村里的乡亲。"
+
+
+func show_town_locked_hint(id: StringName) -> void:
+	var lines: PackedStringArray
+	match id:
+		&"V02":
+			lines = ["队长在西北边的药屋，你先去找他。", "先去西北药屋。"]
+		&"V03":
+			if not town_done(&"V02"):
+				lines = ["先去广场问村民，打听一下缺的草药。", "先去问村民。"]
+			else:
+				lines = ["从东边雾门出去，去近郊补齐草药再回来。", "先去近郊采草药。"]
+		&"V04":
+			if not town_done(&"V01"):
+				lines = ["药台上放着一本旧书。先应付队长吧。", "先找队长。"]
+			elif not town_done(&"c01_cleared"):
+				lines = ["药台上的旧书一动不动。药柜还缺近郊草药。", "还缺近郊草药。"]
+			else:
+				lines = ["药台上的旧书一动不动。先去跟队长报告。", "先跟队长报告。"]
+		&"soldier":
+			lines = [town_soldier_hint(), town_soldier_hint(true)]
+	var repeated := town_locked_notice == lines[0]
+	town_locked_notice = lines[0]
+	show_town_notice(lines[1] if repeated else lines[0], 1.2 if repeated else 2.2)
+
+
+func town_dialogue_at(id: StringName) -> Resource:
+	if id == TOWN_SOLDIER.id:
+		return TOWN_SOLDIER
+	for dialogue: Resource in TOWN_DIALOGUES:
+		if dialogue.id == id:
+			return dialogue
+	return null
+
+func update_town_candidate(delta: float) -> void:
+	var previous := town_candidate
+	var nearest: StringName = &""
+	var prior_in_range := false
+	if not cottage.transitioning() and active_dialogue == null and not entry_select_ui.visible and not workbench_ui.visible:
+		var indoor := cottage.interior_t == 1.0
+		var gate_distance: float = player.position.distance_to(GATE)
+		var nearest_distance := INF
+		if not indoor and gate_distance <= 92.0:
+			nearest = &"gate"
+			nearest_distance = gate_distance
+			prior_in_range = town_candidate == nearest
+		for dialogue: Resource in TOWN_DIALOGUES:
+			if not town_target_available(dialogue.id, indoor):
+				continue
+			var distance: float = player.position.distance_to(dialogue.location)
+			if distance <= (COTTAGE.INTERACTION_RADIUS if indoor else 60.0):
+				prior_in_range = prior_in_range or town_candidate == dialogue.id
+				if distance < nearest_distance:
+					nearest = dialogue.id
+					nearest_distance = distance
+		if nearest.is_empty() and town_soldier_in_range(indoor):
+			nearest = TOWN_SOLDIER.id
+			prior_in_range = town_candidate == nearest
+	if not prior_in_range:
+		town_candidate = &""
+	if nearest != town_challenger:
+		town_challenger = nearest
+		town_challenger_time = delta
+	elif nearest != town_candidate:
+		town_challenger_time += delta
+	if town_challenger_time >= 0.12:
+		town_candidate = nearest
+	if town_candidate != previous:
+		town_locked_notice = ""
+
+func advance_town_dialogue() -> void:
+	if active_dialogue == null:
+		return
+	town_page += 1
+	if town_page >= active_dialogue.lines.size():
+		finish_town_dialogue(false)
+	else:
+		town_panel.show_page(active_dialogue.speakers[town_page], active_dialogue.lines[town_page])
+
+func finish_town_dialogue(skipped: bool) -> void:
+	if active_dialogue == null:
+		return
+	var dialogue := active_dialogue
+	active_dialogue = null
+	town_panel.hide()
+	town_escape_guard = 0.2
+	player.locked = false
+	if town_done(dialogue.id):
+		return
+	var before: Dictionary = profile_store.snapshot()
+	save.set_value("town_story", String(dialogue.id), true)
+	if not dialogue.reveal_recipe.is_empty():
+		profile_store.mark_recipe_found(dialogue.reveal_recipe)
+	if not startup_error.is_empty() or not profile_store.save_profile():
+		profile_store.restore(before)
+		show_town_notice("保存失败，请重新对话。")
+		return
+	if dialogue.id == &"V04":
+		if skipped:
+			show_town_notice("已学会配方。按 Q 打开炼金工房。")
+		else:
+			open_town_workbench.call_deferred(true)
+
+func open_town_workbench(guard_escape := false) -> void:
+	if not is_inside_tree() or cottage.transitioning() or active_dialogue != null or entry_select_ui.visible or workbench_ui.visible:
+		return
+	workbench_ui.open()
+	player.locked = true
+	if guard_escape:
+		town_escape_guard = 0.2
+
+func show_town_notice(message: String, duration := 2.2) -> void:
+	town_notice_time = duration
+	town_notice_label.text = message
+	town_notice_label.show()
+
+func town_input(event: InputEvent) -> void:
+	cottage.update(player.position, 0.0, town_night(), active_dialogue != null)
+	update_town_candidate(0.0)
+	if town_priority_input(event):
+		return
 	if event.is_action_pressed("interact"):
-		if not combat and player.position.distance_to(GATE) < 92:
-			if is_instance_valid(entry_select_ui) and not entry_select_ui.visible and not workbench_ui.visible:
+		get_viewport().set_input_as_handled()
+		if town_candidate == &"gate":
+			if town_done(&"V02"):
 				entry_select_ui.open()
-			get_viewport().set_input_as_handled()
-		elif ended:
+				player.locked = true
+			else:
+				show_town_notice(town_objective())
+		elif not town_candidate.is_empty():
+			var dialogue := town_dialogue_at(town_candidate)
+			if dialogue == TOWN_SOLDIER and town_done(&"V03"):
+				show_town_notice(town_soldier_hint())
+			elif town_done(dialogue.id):
+				show_town_notice(dialogue.repeat_hint if not dialogue.repeat_hint.is_empty() else town_objective())
+			elif not town_dialogue_ready(dialogue.id):
+				show_town_locked_hint(dialogue.id)
+			else:
+				active_dialogue = dialogue
+				player.locked = true
+				town_page = -1
+				advance_town_dialogue()
+	elif event.is_action_pressed("alchemy"):
+		get_viewport().set_input_as_handled()
+		if not entry_select_ui.visible and not workbench_ui.visible:
+			if not town_done(&"V04"):
+				show_town_notice("工房要等到药屋的药台教学后开放。")
+			elif startup_error.is_empty():
+				open_town_workbench()
+	elif event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		if workbench_ui.visible:
+			workbench_ui.close()
+		elif entry_select_ui.visible:
+			entry_select_ui.close()
+		else:
+			var packed := load("res://scenes/menu.tscn") as PackedScene
+			if packed == null:
+				show_town_notice("开始界面加载失败，请重试返回。")
+				return
+			RunConfig.reset()
+			_replace_scene(packed.instantiate())
+
+func town_night() -> float:
+	return village_view.world_view.night_amount if is_instance_valid(village_view) else 0.0
+
+func town_soldier_in_range(indoor: bool) -> bool:
+	return town_target_available(TOWN_SOLDIER.id, indoor) and player.position.distance_to(TOWN_SOLDIER.location) <= TOWN_SOLDIER_RADIUS
+
+func update_town(delta: float) -> void:
+	cottage.update(player.position, delta, town_night(), active_dialogue != null)
+	update_town_captain_post()
+	town_escape_guard = move_toward(town_escape_guard, 0.0, delta)
+	town_notice_time = move_toward(town_notice_time, 0.0, delta)
+	town_notice_label.visible = town_notice_time > 0.0 and active_dialogue == null
+	player.locked = active_dialogue != null or entry_busy or entry_select_ui.visible or workbench_ui.visible
+	var soldier_near: bool = (
+		not player.locked and not cottage.transitioning()
+		and town_soldier_in_range(cottage.interior_t > 0.0)
+	)
+	if soldier_near and not town_soldier_near:
+		show_town_notice(town_soldier_hint())
+	town_soldier_near = soldier_near
+	status.text = "格雷弗德村庄   ·   金币 %d" % int(save.get_value("village", "coins", 0))
+	update_town_candidate(delta)
+	if active_dialogue != null:
+		hint.text = ""
+	elif town_candidate == &"gate":
+		hint.text = "F  出战准备" if town_done(&"V02") else "F  雾门"
+	elif not town_candidate.is_empty():
+		hint.text = "F  " + town_dialogue_at(town_candidate).target
+	else:
+		hint.text = "WASD 移动   ·   " + town_objective()
+
+func town_objective() -> String:
+	if not town_done(&"V01"):
+		return "去西北侧的药屋找队长"
+	if not town_done(&"V02"):
+		return "找村民打听草药"
+	if not town_done(&"c01_cleared"):
+		return "从东侧雾门出发，去近郊补齐草药"
+	if not town_done(&"V03"):
+		return "向东路队长报告"
+	if not town_done(&"V04"):
+		return "回药屋检查药台"
+	return "Q 炼金工房   ·   前往东侧雾门"
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not combat:
+		town_input(event)
+		return
+	if event.is_action_pressed("interact"):
+		if ended:
 			leave_run(false)
 		elif can_interact_with_boss_gate():
 			var definition = level_catalog.find_level(level_id)
@@ -562,25 +883,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				first_gate_confirm = true
 				record_greyford("gate_f", {"search_seconds": run_time - boss_gate_opened_at})
 			get_viewport().set_input_as_handled()
-	if event.is_action_pressed("alchemy"):
-		# 村庄：按 Q 呼出炼金工房（制作能力）
-		if not combat and startup_error.is_empty() and is_instance_valid(workbench_ui) and not workbench_ui.visible and not entry_select_ui.visible:
-			workbench_ui.open()
-			get_viewport().set_input_as_handled()
-	if event.is_action_pressed("ui_cancel") and not combat:
-		get_viewport().set_input_as_handled()
-		if is_instance_valid(workbench_ui) and workbench_ui.visible:
-			workbench_ui.close()
-		elif is_instance_valid(entry_select_ui) and entry_select_ui.visible:
-			entry_select_ui.close()
-		else:
-			var packed := load("res://scenes/menu.tscn") as PackedScene
-			if packed == null:
-				hint.text = "开始界面加载失败，请重试返回。"
-				return
-			RunConfig.reset()
-			_replace_scene(packed.instantiate())
-	# V1.1：局内不提供炼金工房，Q 键不再呼出旧炼丹 UI（素材自动掉落+拾取，返回时统一结算）
 
 func update_camera(delta: float) -> void:
 	var target: Vector2 = player.position + Vector2(0, -16)
@@ -608,9 +910,7 @@ func _physics_process(delta: float) -> void:
 		return
 	update_camera(delta)
 	if not combat:
-		player.locked = entry_busy or entry_select_ui.visible or workbench_ui.visible
-		status.text = "格雷弗德村庄   ·   金币 %d" % int(save.get_value("village", "coins", 0))
-		hint.text = "F  出战准备 · 选择关卡与能力" if player.position.distance_to(GATE) < 92 else "WASD 移动   ·   Q 炼金工房   ·   前往右侧雾门   ·   Esc 返回开始界面"
+		update_town(delta)
 		return
 	if ended or boss_death:
 		player.locked = true
@@ -1647,6 +1947,10 @@ func settle_run() -> bool:
 	if not run_manager:
 		return false
 	var before: Dictionary = profile_store.snapshot()
+	if town_first_clear and not town_done(&"c01_cleared"):
+		save.set_value("town_story", "c01_cleared", true)
+		for id: String in TOWN_DIALOGUES[3].first_clear_materials:
+			profile_store.material_inventory[id] = profile_store.material_count(id) + TOWN_DIALOGUES[3].first_clear_materials[id]
 	save.set_value("village", "coins", int(save.get_value("village", "coins", 0)) + coins)
 	if not run_manager.settle_run_materials("exit"):
 		profile_store.restore(before)
@@ -1702,6 +2006,7 @@ func attack_feedback(at: Vector2) -> void:
 func finish(victory: bool) -> void:
 	if ended:
 		return
+	town_first_clear = victory and level_id == &"greyford_01_boss" and town_done(&"V02")
 	ended = true
 	if field_events and field_events.timed:
 		field_events.reset_charge("hp_loss" if hp <= 0.0 and last_hp_loss_frame == Engine.get_physics_frames() else "run_ended")

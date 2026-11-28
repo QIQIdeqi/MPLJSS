@@ -1,0 +1,13 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/dialogue/village_dialogue.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"V01"
+npc_id = &"npc_captain"
+location = Vector2(392, 170)
+target = "队长"
+speakers = PackedStringArray("队长", "莉莉塔", "队长")
+lines = PackedStringArray("格蕾丝去哪了？买药的人名单在哪？", "我早上起来她就不在了，我也在找她。", "（翻检药柜后收队）查无所获。别乱跑，有消息立刻报上来。")
+repeat_hint = "有格蕾丝的消息立刻报上来，别乱跑。"
