@@ -1,6 +1,7 @@
 extends "res://scripts/hd_outdoor_rig.gd"
 
 const COTTAGE_ART := preload("res://scripts/hd_cottage.gd")
+const HOUSE_3D := preload("res://scripts/hd_village_house3d.gd")
 const BUILDING := preload("res://scripts/hd_village_building.gd")
 const TERRAIN := preload("res://scripts/hd_village_terrain.gd")
 const ART_DIR := "res://art/village_hd/"
@@ -29,6 +30,7 @@ var snow_cover := 0.0
 var bridge_framing := 0.0
 var focus := Vector3.ZERO
 var foreground_cards: Dictionary[Sprite3D, Image] = {}
+var foreground_houses_3d: Array[HdVillageHouse3D] = []
 
 var cottage_state: RefCounted
 var cottage_art: COTTAGE_ART
@@ -67,6 +69,15 @@ func setup(source: CharacterBody2D, road: PackedVector2Array, state: RefCounted,
 				cottage_art.position = TERRAIN.world_at(spec[1])
 				cottage_art.setup(self, spec[2])
 				snow_materials.append(cottage_art.roof_snow)
+				continue
+			if spec[0] == "House" and spec[1] == Vector2(1012, 565):
+				var house_3d := HOUSE_3D.new()
+				house_3d.name = "House3D_1012_565"
+				district.add_child(house_3d)
+				var house_mat := house_3d.setup(spec[1], spec[2])
+				if house_mat:
+					snow_materials.append(house_mat)
+				foreground_houses_3d.append(house_3d)
 				continue
 			var path: String = ART_DIR + spec[0] + ".png"
 			var generated_path: String = ART_DIR + "generated/" + spec[0] + ".png"
@@ -351,4 +362,7 @@ func update_view(delta: float) -> void:
 	update_town_markers(delta)
 
 func update_foreground(delta: float) -> void:
-	fade_foreground(foreground_cards, walker_card.global_position, 0.73 * walker_card.scale.y, delta)
+	var body_h := 0.73 * walker_card.scale.y
+	fade_foreground(foreground_cards, walker_card.global_position, body_h, delta)
+	for house_3d in foreground_houses_3d:
+		house_3d.update_occlusion(camera.global_position, walker_card.global_position, body_h, delta)
