@@ -11,8 +11,8 @@
 | `thunder_salt` | `lightning/lightning-strike` | 青白主雷、分叉和电火星在实际命中点播放。 |
 | `fire_oil` | `fire/fire-ring` | 缩小火焰前缘，做成沿实际油迹分布的橙红火头。 |
 | `mercury_ring` | `water/whirlpool` | 银白水纹作为扩张环的反光，环的前沿读取实际命中半径。 |
-| `frost_powder` | `ice/ice-shatter` | 取散碎冰屑的阶段和浅青配色，落点补贴地的霜白边界。 |
-| `wind_flask` | `melee/sword-slash` | 浅灰风弧与被推动的方向一致，扇形范围由技能角度驱动。 |
+| `frost_powder` | `ice/ice-shatter` | 旧版散碎冰屑。现行霜粉使用[冰水与风压图集](../pixelfx_ice_wind/SOURCE.md)中的 Frost Nova。 |
+| `wind_flask` | `melee/sword-slash` | 提供风刃与碎屑，叠在[冰水与风压图集](../pixelfx_ice_wind/SOURCE.md)的 Frost Breath 气流前缘。 |
 | `feather_draught` | `pickups/xp-orb` | 浅绿短尾光伴随角色。 |
 | `wind_boots` | `projectiles/laser-bolt` | 低矮的青白跟步光贴合闪避路径。 |
 | `return_wind` | `impacts/ricochet` | 淡紫折线与小火星提示可用的第二闪。 |

@@ -156,7 +156,8 @@ func _tick_furnace_wave(delta: float, enemies: Array, context: Dictionary) -> vo
 		if generation != _generation:
 			return
 	_show(FURNACE, _furnace, {"phase": "wave", "target": center, "direction": direction,
-		"angle_degrees": angle, "radius": radius, "arcs": _wave_arcs(center, direction, half_angle, radius, context)})
+		"angle_degrees": angle, "prior_radius": prior, "radius": radius,
+		"arcs": _wave_arcs(center, direction, half_angle, radius, context)})
 	if radius >= FURNACE_RANGE:
 		_end(FURNACE, _furnace)
 		_furnace = {}
@@ -494,7 +495,7 @@ func _advance_counter(delta: float, at: Vector2, enemies: Array, context: Dictio
 	var previous_left := float(_counter.left)
 	_counter.left = previous_left - delta
 	if float(_counter.left) > 0.000001:
-		_show_counter(at)
+		_show_counter(at, context)
 	else:
 		_stomp(at, previous_left, enemies, context)
 
@@ -528,13 +529,25 @@ func _offer_counter(at: Vector2, enemies: Array, context: Dictionary) -> void:
 	best.id = _allocate()
 	_offered_windups[best.body_id] = best.token
 	_counter = best
-	_show_counter(at)
+	_show_counter(at, context)
 
 
-func _show_counter(at: Vector2) -> void:
+func _show_counter(at: Vector2, context: Dictionary) -> void:
 	var left := float(_counter.left)
+	if not _counter.has("floor_center") or _counter.floor_center != at:
+		_counter.floor_center = at
+		_counter.outline = _counter_outline(at, context)
 	_show(COUNTER, _counter, {"phase": "warn", "target": at, "radius": COUNTER_RADIUS,
-		"progress": 1.0 - left / COUNTER_TELL, "duration": left})
+		"outline": _counter.outline, "progress": 1.0 - left / COUNTER_TELL, "duration": left})
+
+
+func _counter_outline(at: Vector2, context: Dictionary) -> PackedVector2Array:
+	# The stomp reaches only enemies with a clear segment from the player's feet.
+	var outline := PackedVector2Array()
+	for i in 48:
+		var end := at + Vector2.from_angle(TAU * i / 48.0) * COUNTER_RADIUS
+		outline.append(_rules.clip(context, at, end))
+	return outline
 
 
 func _stomp(at: Vector2, until_impact: float, enemies: Array, context: Dictionary) -> void:
@@ -551,7 +564,8 @@ func _stomp(at: Vector2, until_impact: float, enemies: Array, context: Dictionar
 	var scale := 0.0
 	if not targets.is_empty():
 		scale = float(_rules.commit(COUNTER))
-	_flash(COUNTER, "combo_launch", {"target": at, "radius": COUNTER_RADIUS, "did_hit": scale > 0.0})
+	_flash(COUNTER, "combo_launch", {"target": at, "radius": COUNTER_RADIUS,
+		"outline": _counter_outline(at, context), "did_hit": scale > 0.0})
 	if scale <= 0.0:
 		_counter_retry = 0.45
 		return

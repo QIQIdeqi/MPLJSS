@@ -39,8 +39,13 @@ func _draw() -> void:
 	for card in _fx.cards:
 		var at: Vector2 = card.at
 		at.y -= maxf(float(card.height) - FX.GROUND, 0.0) * 0.65
-		var size := Vector2.ONE * float(card.size)
+		var size: Vector2 = card.size
+		at.y -= size.y * (float(card.foot) - 0.5)
+		var texture: Texture2D = card.texture
+		var cell := texture.get_size() / Vector2(FX.COLS, FX.ROWS)
 		var frame := int(card.frame)
-		var source := Vector2(posmod(frame, FX.COLS), floori(float(frame) / FX.COLS)) * FX.CELL
-		draw_texture_rect_region(card.texture, Rect2(at - size * 0.5, size),
-			Rect2(source, Vector2.ONE * FX.CELL), Color(1, 1, 1, float(card.opacity)))
+		var source := Vector2(posmod(frame, FX.COLS), floori(float(frame) / FX.COLS)) * cell
+		draw_set_transform(at, float(card.angle), Vector2(-1.0 if card.flip else 1.0, 1.0))
+		draw_texture_rect_region(texture, Rect2(-size * 0.5, size),
+			Rect2(source, cell), Color(card.tint, float(card.opacity)))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

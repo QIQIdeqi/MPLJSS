@@ -1,6 +1,6 @@
 extends Node3D
 
-const GROUND_SHADER := preload("res://shaders/v2_skill_ground.gdshader")
+const FOOTPRINT := preload("res://scripts/fx/skill_ground_footprint.gd")
 const SKILL_LIGHT := preload("res://scripts/v2_skill_light.gd")
 const SPLIT_ALCHEMY_FX := preload("res://scripts/split_alchemy_fx.gd")
 const BOTTLE_FLIGHT := preload("res://scripts/blast_flask_flight.gd")
@@ -13,6 +13,8 @@ const GRAVITY_FLIGHT := preload("res://art/vfx/v2/pixelfx/gravity_flight.png")
 const GRAVITY_ZONE := preload("res://art/vfx/v2/pixelfx/gravity_zone.png")
 const ACID_IMPACT := preload("res://art/vfx/v2/pixelfx/acid_impact.png")
 const ACID_ZONE := preload("res://art/vfx/v2/pixelfx/acid_zone.png")
+const ACID_PIXEL_RANGE := preload("res://shaders/acid_pixelfx_range.gdshader")
+const ACID_LIQUID := preload("res://scripts/acid_liquid_fx.gd")
 const MIST_ZONE := preload("res://art/vfx/v2/pixelfx/mist_zone.png")
 const CRYSTAL_IMPACT := preload("res://art/vfx/v2/pixelfx/crystal_impact.png")
 const OBSIDIAN_IMPACT := preload("res://art/vfx/v2/pixelfx/obsidian_impact.png")
@@ -28,8 +30,6 @@ const FLOOR_Y := 0.055
 const ZONE_FADE_DURATION := 0.45
 const BREAK_DURATION := 0.36
 const MARK_COLOR := Color("#ffc171")
-
-enum Ground { RIPPLE = 0, VORTEX = 2, MIST = 4, ACID = 5 }
 
 static var box_mesh := BoxMesh.new()
 static var shard_mesh := PrismMesh.new()
@@ -53,12 +53,16 @@ var body_card: Sprite3D
 var impact_card: Sprite3D
 var library_card: Sprite3D
 var zone_duration := 0.0
-var zone_card_foot := 0.0
 var floor_mat: ShaderMaterial
+var acid_liquid: ACID_LIQUID
+var pixel_pool_material: ShaderMaterial
+var pixel_bubbles: Array[Sprite3D] = []
 
 func start(info: Dictionary) -> void:
 	skill_id = String(info.get("skill_id", ""))
 	event_name = String(info.get("event", ""))
+	var liquid_variant := skill_id == "sk_corrosive_flask" and bool(info.get("acid_liquid_3d", false))
+	var pixel_range := skill_id == "sk_corrosive_flask" and not bool(info.get("acid_pixelfx_legacy", false))
 	launch_point = info.get("from", Vector2.ZERO)
 	var target: Vector2 = info.get("target", launch_point)
 	state = info.get("state", info.get("projectile", {}))
@@ -68,7 +72,10 @@ func start(info: Dictionary) -> void:
 	heading = state.get("direction", launch_point.direction_to(target))
 	if heading.is_zero_approx():
 		heading = Vector2.RIGHT
-	world_radius = maxf(float(state.get("radius", info.get("radius", 0.0))) * WORLD_SCALE, 0.42)
+	var radius_px := float(state.get("radius", info.get("radius", 42.0)))
+	if skill_id == "sk_gravity_stone" and event_name == "impact":
+		radius_px = float(info.get("impact_radius", radius_px * 0.62))
+	world_radius = radius_px * WORLD_SCALE if radius_px > 0.0 else 0.42
 	position = _world_at(target)
 	match event_name:
 		"flight":
@@ -84,23 +91,88 @@ func start(info: Dictionary) -> void:
 				return
 			lifetime = -1.0
 			position = _world_at(state.get("pos", target))
-			_make_zone()
+			if liquid_variant:
+				_make_acid_liquid()
+			elif pixel_range:
+				_make_pixel_pool()
+			else:
+				_make_zone()
 		"mark_start":
 			if state.is_empty():
 				queue_free()
 				return
 			lifetime = -1.0
 			_make_mark()
-		"impact":
-			_impact()
-		"zone_tick":
-			_zone_tick()
+		"impact", "zone_tick":
+			if liquid_variant:
+				_make_acid_liquid()
+			elif pixel_range and event_name == "impact":
+				# The visible splash is 111 pixels across at its widest frame.
+				_library_burst(ACID_IMPACT, 0.49, world_radius * 1.55 / 111.0, world_radius * 0.18)
+			elif event_name == "impact":
+				_impact(info.get("color", Color.WHITE))
+			else:
+				_zone_tick()
 		"hop":
 			_hop(target, launch_point)
 	if is_zero_approx(lifetime):
 		queue_free()
 	elif split_side != 0:
 		_add_split_accent(split_side)
+
+func _make_acid_liquid() -> void:
+	acid_liquid = ACID_LIQUID.new()
+	acid_liquid.name = "AcidLiquid3D"
+	add_child(acid_liquid)
+	acid_liquid.position.y = FLOOR_Y
+	var tint := Color("#9bce38") if split_side == 0 else SPLIT_ALCHEMY_FX.branch_color(split_side)
+	lifetime = acid_liquid.start(event_name, world_radius, tint, position)
+
+func _make_pixel_pool() -> void:
+	pixel_pool_material = ShaderMaterial.new()
+	pixel_pool_material.shader = ACID_PIXEL_RANGE
+	pixel_pool_material.set_shader_parameter("atlas", ACID_ZONE)
+	pixel_pool_material.render_priority = -2
+	if split_side != 0:
+		pixel_pool_material.set_shader_parameter("accent", SPLIT_ALCHEMY_FX.branch_color(split_side))
+		pixel_pool_material.set_shader_parameter("branch_palette", true)
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * world_radius * 2.0
+	var pool := MeshInstance3D.new()
+	pool.name = "PixelFXRangePool"
+	pool.mesh = quad
+	pool.material_override = pixel_pool_material
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pool.position.y = 0.018
+	pool.rotation_degrees.x = -90.0
+	add_child(pool)
+	# Preserve the original upright bubbling above the film. Keep the old flat
+	# baseline out of these cards so it cannot be mistaken for the damage edge.
+	var sites := [Vector2(-0.30, -0.31), Vector2(0.35, 0.27), Vector2(-0.38, 0.32)]
+	for i in sites.size():
+		var tint := Color.WHITE if split_side == 0 else Color.WHITE.lerp(SPLIT_ALCHEMY_FX.branch_color(split_side), 0.55)
+		var pixel := world_radius * (0.010 if i == 0 else 0.007)
+		var card := _card(ACID_ZONE, self, pixel, tint)
+		card.region_enabled = true
+		card.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		card.position = Vector3(sites[i].x, 0.0, sites[i].y) * world_radius
+		pixel_bubbles.append(card)
+	_update_pixel_pool()
+
+func _update_pixel_pool() -> void:
+	var animation_frame := floori(age * 15.0) % ATLAS_FRAMES
+	var fade := zone_fade_left / ZONE_FADE_DURATION
+	pixel_pool_material.set_shader_parameter("atlas_frame", animation_frame)
+	pixel_pool_material.set_shader_parameter("age", age)
+	pixel_pool_material.set_shader_parameter("strength", fade)
+	var camera := _world_camera()
+	var upright := camera.global_basis.y.y if camera else 0.72
+	for i in pixel_bubbles.size():
+		var card := pixel_bubbles[i]
+		var frame := (animation_frame + i * 7) % ATLAS_FRAMES
+		card.region_rect = Rect2((frame % 8) * 140 + 22, floori(frame / 8.0) * 100 + 29, 97, 36)
+		card.position.y = FLOOR_Y + 18.0 * card.pixel_size * upright
+		card.modulate.a = fade
 
 func _add_split_accent(side: int) -> void:
 	match event_name:
@@ -131,6 +203,8 @@ func _process(delta: float) -> void:
 		if is_zero_approx(zone_fade_left):
 			queue_free()
 			return
+	if acid_liquid:
+		acid_liquid.update_visual(age, zone_fade_left / ZONE_FADE_DURATION, float(state.get("tick_left", -1.0)))
 	match event_name:
 		"flight":
 			_move_flight()
@@ -214,38 +288,44 @@ func _make_zone() -> void:
 	zone_duration = maxf(float(state.get("left", 1.0)), 0.1)
 	match skill_id:
 		"sk_gravity_stone":
-			_ground(world_radius, Ground.VORTEX, Color("#291d3e"), Color("#9e5ad1"))
-			_make_library_zone(GRAVITY_ZONE, 1.66, true)
+			_ground(world_radius, FOOTPRINT.Pattern.VORTEX, Color("#291d3e"), Color("#c68bf3"))
+			_zone_atlas(GRAVITY_ZONE, Vector4(64, 38, 56, 34))
 		"sk_corrosive_flask":
-			_ground(world_radius, Ground.ACID, Color("#252f13"), Color("#bbcf4b"))
-			_make_library_zone(ACID_ZONE, 2.0, false, 22.0)
+			_ground(world_radius, FOOTPRINT.Pattern.LEGACY_ACID, Color("#252f13"), Color("#bbcf4b"))
+			_make_legacy_acid_card()
 		"sk_mist_flask":
-			_ground(world_radius, Ground.MIST, Color("#626478"), Color("#b7bfdf"))
-			_make_library_zone(MIST_ZONE, 2.12, true, 0.0)
+			_ground(world_radius, FOOTPRINT.Pattern.MIST, Color("#50596d"), Color("#c3d1ef"))
+			_zone_atlas(MIST_ZONE, Vector4(109, 70, 81, 54))
 	_update_zone()
 
-func _is_mist_zone() -> bool:
-	return skill_id == "sk_mist_flask"
+func _zone_atlas(texture: Texture2D, frame_crop: Vector4) -> void:
+	# Frame-space centre and half-extents of the painted area, excluding transparent gutters.
+	floor_mat.set_shader_parameter("zone_atlas", texture)
+	floor_mat.set_shader_parameter("atlas_crop", frame_crop)
 
 func _update_zone() -> void:
+	if pixel_pool_material:
+		_update_pixel_pool()
+		return
 	if not floor_mat:
 		return
-	var fade := smoothstep(0.0, 0.22, age) * (zone_fade_left / ZONE_FADE_DURATION)
+	var fade := zone_fade_left / ZONE_FADE_DURATION
 	floor_mat.set_shader_parameter("age", age)
-	floor_mat.set_shader_parameter("strength", fade * 0.53)
-	if library_card:
-		var card_alpha := 0.86
+	var frame := floori(age * 15.0) % ATLAS_FRAMES
+	if library_card: # Original acid preview.
+		fade *= smoothstep(0.0, 0.22, age)
+		floor_mat.set_shader_parameter("strength", fade * 0.53)
+		library_card.modulate.a = fade * 0.86
+		var camera := _world_camera()
+		var upright := camera.global_basis.y.y if camera else 0.72
+		# The puddle foot in the original upright frame is 26 pixels below its centre.
+		library_card.position.y = FLOOR_Y + 26.0 * library_card.pixel_size * upright
+		library_card.frame = frame
+	else:
 		if skill_id == "sk_mist_flask":
-			card_alpha = 0.40
-		library_card.modulate.a = fade * card_alpha
-		if zone_card_foot > 0.0:
-			var camera := _world_camera()
-			var upright := camera.global_basis.y.y if camera else 0.72
-			library_card.position.y = FLOOR_Y + zone_card_foot * library_card.pixel_size * upright
-		if skill_id == "sk_mist_flask":
-			library_card.frame = mini(floori(age / zone_duration * ATLAS_FRAMES), ATLAS_FRAMES - 1)
-		else:
-			library_card.frame = floori(age * 15.0) % ATLAS_FRAMES
+			frame = mini(floori(age / zone_duration * ATLAS_FRAMES), ATLAS_FRAMES - 1)
+		floor_mat.set_shader_parameter("atlas_frame", frame)
+		floor_mat.set_shader_parameter("strength", fade)
 
 
 func _make_mark() -> void:
@@ -265,26 +345,33 @@ func _move_mark() -> void:
 	var remaining := float(state.get("left", 1.0))
 	body_card.modulate.a = (0.86 + 0.14 * cos(age * TAU * 1.8)) * minf(remaining * 7.0, 1.0)
 
-func _impact() -> void:
+func _impact(event_tint: Color) -> void:
 	lifetime = 0.37
 	match skill_id:
 		"sk_brittle_mark":
-			_library_burst(BRITTLE_SHATTER, BREAK_DURATION, 0.011, 0.18)
+			_library_burst(BRITTLE_SHATTER, BREAK_DURATION, world_radius * 1.50 / 122.0, 0.18)
 			# 源图集的碎裂重心偏右，把亮芯对准真实落点。
 			library_card.offset.x = -27.0
 			library_card.modulate = _mark_tint(split_side)
-			_ground(world_radius, Ground.RIPPLE, Color("#654034"), MARK_COLOR)
+			_ground(world_radius, FOOTPRINT.Pattern.RIPPLE, Color("#654034"), MARK_COLOR)
 			SKILL_LIGHT.add(self, Vector3.UP * 0.16, 0.60, Color(MARK_COLOR, 0.76), 0.19, 0.54)
 		"sk_mithril_drop":
 			_library_burst(MITHRIL_IMPACT, 0.34, 0.010, 0.25, true)
 		"sk_gravity_stone":
+			_ground(world_radius, FOOTPRINT.Pattern.RIPPLE, Color("#4a245f"), Color("#df9eff"))
 			SKILL_LIGHT.add(self, Vector3(0.0, 0.16, 0.04), 0.40, Color("#ab72ca"), 0.17, 0.14)
 		"sk_corrosive_flask":
 			_library_burst(ACID_IMPACT, 0.49, 0.012, 0.18)
 		"sk_mist_flask":
 			SKILL_LIGHT.add(self, Vector3(0.0, 0.14, 0.04), 0.35, Color(0.57, 0.69, 1.0, 0.45), 0.19)
 		"sk_crystal_growth":
-			_library_burst(CRYSTAL_IMPACT, 0.54, 0.014, 0.27, true)
+			_library_burst(CRYSTAL_IMPACT, 0.54, world_radius * 1.78 / 57.0, world_radius * 0.64, true)
+			_ground(world_radius, FOOTPRINT.Pattern.CRYSTAL, Color("#24667d"), Color("#b2f2ff"))
+		"sk_alchemy_burst":
+			_ground(world_radius, FOOTPRINT.Pattern.BLAST, Color("#9e3f1a"), event_tint)
+			SKILL_LIGHT.add(self, Vector3.UP * 0.13, world_radius, Color(event_tint, 0.8), 0.16, 0.4)
+		"sk_alchemy_echo":
+			_ground(world_radius, FOOTPRINT.Pattern.ECHO, Color("#363363"), event_tint)
 		"sk_obsidian_blade":
 			_library_burst(OBSIDIAN_IMPACT, 0.32, 0.0085, 0.32, true)
 		"sk_spirit_gel":
@@ -326,20 +413,12 @@ func _world_camera() -> Camera3D:
 	var viewport := get_viewport()
 	return viewport.get_camera_3d() if viewport else null
 
-func _make_library_zone(texture: Texture2D, extent: float, flat: bool, foot := 0.0) -> void:
-	var frame_width := float(texture.get_width()) / ATLAS_COLUMNS
-	library_card = _library_sprite(texture, self, world_radius * extent / frame_width)
-	library_card.position.y = 0.024 if _is_mist_zone() else FLOOR_Y + 0.008
+func _make_legacy_acid_card() -> void:
+	var frame_width := float(ACID_ZONE.get_width()) / ATLAS_COLUMNS
+	library_card = _library_sprite(ACID_ZONE, self, world_radius * 2.0 / frame_width)
+	library_card.position.y = FLOOR_Y + 0.008
 	if split_side != 0:
 		library_card.modulate = Color.WHITE.lerp(SPLIT_ALCHEMY_FX.branch_color(split_side), 0.24)
-	# A tilted camera projects sprite pixels down toward the terrain. Keep the source
-	# baseline above the ground so the fog retains its soft lower edge at every pitch.
-	zone_card_foot = foot + 4.0 if not flat else 0.0
-	if flat:
-		library_card.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-		library_card.rotation_degrees.x = -90.0
-		if skill_id == "sk_gravity_stone":
-			library_card.scale.y = 1.34
 
 func _zone_tick() -> void:
 	lifetime = 0.22
@@ -377,24 +456,14 @@ func _needle_glint(tint: Color, size: float) -> void:
 		var line := _streak(self, at - axis * size * 0.5, at + axis * size * 0.5, 0.022, tint)
 		create_tween().tween_property(line, "scale", Vector3.ZERO, 0.18)
 
-func _ground(radius: float, kind: Ground, tint: Color, accent: Color) -> void:
-	floor_mat = ShaderMaterial.new()
-	floor_mat.shader = GROUND_SHADER
-	floor_mat.set_shader_parameter("pattern", kind)
-	floor_mat.set_shader_parameter("tint", tint)
+func _ground(radius: float, kind: FOOTPRINT.Pattern, tint: Color, accent: Color) -> void:
 	var edge := accent
 	if split_side != 0:
 		edge = edge.lerp(SPLIT_ALCHEMY_FX.branch_color(split_side), 0.52)
-	floor_mat.set_shader_parameter("accent", edge)
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE * radius * 2.0
-	var disc := MeshInstance3D.new()
-	disc.mesh = quad
-	disc.material_override = floor_mat
-	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	disc.position.y = 0.018 if _is_mist_zone() else FLOOR_Y
-	disc.rotation_degrees.x = -90.0
-	add_child(disc)
+	var height := 0.018 if skill_id == "sk_mist_flask" else FLOOR_Y
+	floor_mat = FOOTPRINT.add_to(self, radius, kind, tint, edge, height)
+	if kind != FOOTPRINT.Pattern.LEGACY_ACID:
+		floor_mat.render_priority = -2 if event_name == "zone_start" else -1
 
 func _fragments(count: int, tint: Color, speed: float, height: float, duration: float, pointed := false, size := 0.064) -> void:
 	for i in count:

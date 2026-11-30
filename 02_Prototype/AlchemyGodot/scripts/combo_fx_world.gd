@@ -90,13 +90,24 @@ func _render_cards() -> void:
 			continue
 		var card: Dictionary = _fx.cards[i]
 		var flat := bool(card.flat)
-		sprite.position = _world(card.at, float(card.height))
-		sprite.texture = card.texture
-		sprite.billboard = BaseMaterial3D.BILLBOARD_DISABLED if flat else BaseMaterial3D.BILLBOARD_ENABLED
-		sprite.rotation.x = -PI * 0.5 if flat else 0.0
-		sprite.pixel_size = float(card.size) * WORLD_SCALE / FX.CELL
+		var size: Vector2 = card.size
+		var texture: Texture2D = card.texture
+		var cell := texture.get_size() / Vector2(FX.COLS, FX.ROWS)
+		var lift := size.y * (float(card.foot) - 0.5)
+		sprite.position = _world(card.at, float(card.height) + lift)
+		sprite.texture = texture
+		if flat:
+			sprite.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+		elif is_zero_approx(lift):
+			sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		else:
+			sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		sprite.rotation = Vector3(-PI * 0.5, -float(card.angle), 0.0) if flat else Vector3.ZERO
+		sprite.pixel_size = size.x * WORLD_SCALE / cell.x
+		sprite.scale = Vector3(1.0, (size.y / cell.y) / (size.x / cell.x), 1.0)
+		sprite.flip_h = bool(card.flip)
 		sprite.frame = int(card.frame)
-		sprite.modulate = Color(1.0, 1.0, 1.0, float(card.opacity))
+		sprite.modulate = Color(card.tint, float(card.opacity))
 
 
 func _render_glows() -> void:

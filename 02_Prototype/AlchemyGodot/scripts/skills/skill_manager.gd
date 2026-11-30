@@ -620,6 +620,7 @@ func _advance_mercury_ring(state: Dictionary, delta: float, enemies: Array, appl
 	var previous := float(state.current_radius)
 	var radius := float(state.radius)
 	var current := minf(radius, previous + float(state.speed) * delta)
+	state.previous_radius = previous
 	state.current_radius = current
 	var point: Vector2 = state.pos
 	for entry: Dictionary in enemies.duplicate():
@@ -655,13 +656,14 @@ func _resolve_projectile(state: Dictionary, point: Vector2, enemies: Array, appl
 	var ratio := float(state.get("ratio", 1.0))
 	var radius := float(state.get("radius", runtime.radius_px()))
 	var side := int(state.get("split_side", 0))
-	_emit_state_fx(state, "impact", state.pos, point)
+	var impact_radius := radius * 0.62 if state.impact == "pull_on_hit" else radius
+	_emit_fx(runtime, "impact", state.pos, point, state, impact_radius)
 	match String(state.impact):
 		"blast_on_hit": _hit_area(runtime, point, radius, enemies, apply_hit, ratio)
 		"bounce_on_hit":
 			_hit_projectile_chain(state, enemies, apply_hit, float(runtime.value("bounce_units", 3.2)) * SKILLS.UNIT)
 		"pull_on_hit":
-			_hit_area(runtime, point, radius * .62, enemies, apply_hit, ratio)
+			_hit_area(runtime, point, impact_radius, enemies, apply_hit, ratio)
 			_add_effect_state({"kind":"pull", "runtime":runtime, "pos":point,
 				"left":float(runtime.value("duration", 2.4)), "radius":radius, "split_side":side}, "zone_start")
 		"zone_on_hit":
@@ -712,11 +714,15 @@ func _apply_ability(runtime: SkillRuntime, at: Vector2, enemies: Array, apply_hi
 	var ability := ABILITIES.by_id(ability_id)
 	if ability.is_empty(): return
 	match String(ability.effect_type):
-		ABILITIES.EFFECT_BURST: _hit_area(runtime, at, 54.0, enemies, apply_hit, .30)
+		ABILITIES.EFFECT_BURST:
+			var burst := {"fx_id": "sk_alchemy_burst", "fx_color": Color("#ffaf53"), "radius": 54.0}
+			_emit_fx(runtime, "impact", at, at, burst)
+			_hit_area(runtime, at, burst.radius, enemies, apply_hit, .30)
 		ABILITIES.EFFECT_BOUNCE:
 			var next := nearest_enemy(at, 150.0, enemies)
 			if not next.is_empty(): _hit(runtime, next, apply_hit, .65)
-		ABILITIES.EFFECT_ECHO: active.append({"kind":"delayed_hit", "runtime":runtime, "left":.35, "pos":at, "radius":48.0, "ratio":.55})
+		ABILITIES.EFFECT_ECHO: active.append({"kind":"delayed_hit", "runtime":runtime, "left":.35, "pos":at,
+			"radius":48.0, "ratio":.55, "fx_id":"sk_alchemy_echo", "fx_color": Color("#94cafe")})
 
 func _add_effect_state(state: Dictionary, event_name: String) -> void:
 	state.finished = false
@@ -726,7 +732,7 @@ func _add_effect_state(state: Dictionary, event_name: String) -> void:
 func _emit_state_fx(state: Dictionary, event_name: String, from: Vector2, target: Vector2) -> void:
 	_emit_fx(state.runtime, event_name, from, target, state)
 
-func _emit_fx(runtime: SkillRuntime, event_name: String, from: Vector2, target: Vector2, state: Dictionary = {}) -> void:
+func _emit_fx(runtime: SkillRuntime, event_name: String, from: Vector2, target: Vector2, state: Dictionary = {}, impact_radius := -1.0) -> void:
 	if field == null or not field.has_method("play_skill_fx"): return
 	var info := {"skill_id":state.get("fx_id", runtime.skill_id), "event":event_name,
 		"from":from, "target":target, "color":state.get("fx_color", runtime.base.color),
@@ -734,6 +740,8 @@ func _emit_fx(runtime: SkillRuntime, event_name: String, from: Vector2, target: 
 		"speed":float(state.get("speed", runtime.config.get("speed", 420.0))), "split_side":int(state.get("split_side", 0))}
 	if not state.is_empty():
 		info.state = state
+	if impact_radius >= 0.0:
+		info.impact_radius = impact_radius
 	field.play_skill_fx(info)
 
 func _living(entry: Dictionary) -> bool:

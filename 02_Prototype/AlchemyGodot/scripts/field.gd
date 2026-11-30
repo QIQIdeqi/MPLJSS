@@ -10,6 +10,7 @@ const BREW := preload("res://scenes/brew.tscn")
 const BOSS := preload("res://scenes/boss_arena.tscn")
 const FX := preload("res://scripts/battle_fx.gd")
 const SKILL_FX := preload("res://scripts/skill_fx.gd")
+const SKILL_AREA_CANVAS := preload("res://scripts/fx/skill_area_canvas.gd")
 const V2_SKILL_FX := preload("res://scripts/v2_skill_fx.gd")
 const EXPANSION_FX := preload("res://scripts/skill_expansion_fx.gd")
 const COMBO_FX_CANVAS := preload("res://scripts/combo_fx_canvas.gd")
@@ -1096,6 +1097,8 @@ func play_skill_fx(info: Dictionary) -> void:
 		SKILL_FX.explosion(effects, center + sideways * 14.0, Color("#d198ff"), 12.0)
 		return
 	if skill_id == "sk_brittle_mark":
+		if event_name == "impact" and radius > 0.0:
+			SKILL_AREA_CANVAS.show_at(effects, target, radius, Color("#ffc77d"), 0.35)
 		var visual := V2_SKILL_FX.start_fallback(effects, info)
 		if visual:
 			fallback_skill_visuals.append({"state":info.state, "node":visual, "follow_v2":true})
@@ -1106,6 +1109,10 @@ func play_skill_fx(info: Dictionary) -> void:
 	# 回退视图与 3D 共用逻辑状态，在真实发射、落地和区域开始时各播一次。
 	var state: Dictionary = info.get("state", {})
 	var state_kind := String(state.get("kind", ""))
+	if event_name == "impact" and skill_id in ["sk_blast_flask", "sk_gravity_stone", "sk_crystal_growth", "sk_alchemy_burst", "sk_alchemy_echo"]:
+		var impact_radius := float(info.get("impact_radius", radius))
+		if impact_radius > 0.0:
+			SKILL_AREA_CANVAS.show_at(effects, target, impact_radius, color, 0.32)
 	if state_kind in ["projectile", "blast_flask"]:
 		if event_name in ["cast", "flight"]:
 			var ball := Sprite2D.new()
@@ -1128,9 +1135,19 @@ func play_skill_fx(info: Dictionary) -> void:
 				SKILL_FX.explosion(effects, target + Vector2(0, -24), color, 16.0)
 			return
 	if event_name == "zone_start" and state_kind in ["zone", "pull"]:
-		var cloud := FX.poison(effects, target, radius / 90.0)
-		cloud.modulate = Color(color, .48)
-		fallback_skill_visuals.append({"state":state, "node":cloud, "fade":0.45})
+		if skill_id == "sk_corrosive_flask" and info.get("acid_pixelfx_legacy", false):
+			var cloud := FX.poison(effects, target, radius / 90.0)
+			cloud.modulate = Color(color, .48)
+			fallback_skill_visuals.append({"state":state, "node":cloud, "fade":0.45, "opacity":0.48})
+		else:
+			var footprint = SKILL_AREA_CANVAS.show_at(effects, target, radius, color)
+			if skill_id == "sk_corrosive_flask":
+				footprint.use_acid_atlas(split_side, Color("#68dfd1") if split_side < 0 else Color("#d499fa"))
+			else:
+				var cloud := FX.poison(footprint, Vector2.ZERO, radius / 90.0)
+				cloud.position = Vector2.ZERO
+				cloud.modulate = Color(color, .48)
+			fallback_skill_visuals.append({"state":state, "node":footprint, "fade":0.45, "opacity":1.0})
 		return
 	if skill_id.begins_with("sk_"):
 		match event_name:
@@ -1228,7 +1245,7 @@ func advance_fallback_skill_visuals(delta: float) -> void:
 				fallback_skill_visuals.remove_at(index)
 		elif bool(state.finished):
 			visual.fade = maxf(0.0, float(visual.fade) - delta)
-			node.modulate.a = .48 * float(visual.fade) / .45
+			node.modulate.a = float(visual.get("opacity", 0.48)) * float(visual.fade) / .45
 			if visual.fade <= 0.0:
 				node.queue_free()
 				fallback_skill_visuals.remove_at(index)

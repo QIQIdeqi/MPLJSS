@@ -43,6 +43,7 @@ var particle_mesh: QuadMesh
 var generated_frames: Dictionary = {}
 var battle_focus := Vector3.ZERO
 var view_angle := ViewAngle.MID
+var preview_environment_paused := false
 var boundary: MeshInstance3D
 var boundary_bounds := Rect2()
 var ground_effect_overlay: MeshInstance3D
@@ -197,7 +198,7 @@ func update_view(delta: float) -> void:
 	lens.dof_blur_near_distance = maxf(camera.near, minf(player_depth, boss_depth) - 0.9)
 	lens.dof_blur_far_distance = maxf(player_depth, boss_depth) + (2.0 if greyford_visuals else 1.2)
 	var advancing: bool = not field.ended and not field.world_controls_blocked()
-	if advancing:
+	if advancing and not preview_environment_paused:
 		weather.advance(delta, player_at)
 		update_time_of_day(delta)
 	landscape.set_snow_cover(weather.snow_cover)
@@ -376,7 +377,9 @@ func show_skill_fx(info: Dictionary) -> void:
 			var impact := BLAST_FLASK_IMPACT.new()
 			impact.position = world_at(target)
 			_add_v2_effect(impact, skill_id, event_name)
-			impact.start(radius * UNITS_PER_PIXEL)
+			var blast_radius := float(state.get("radius", info.get("radius", radius)))
+			var edge := Color("#ffc373") if split_side == 0 else SPLIT_ALCHEMY_FX.branch_color(split_side)
+			impact.start(blast_radius * UNITS_PER_PIXEL, edge)
 			if split_side != 0:
 				var accent := SPLIT_ALCHEMY_FX.new()
 				var direction: Vector2 = state.get("direction", from.direction_to(target))

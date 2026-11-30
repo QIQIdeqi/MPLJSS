@@ -17,6 +17,7 @@ const CASES := {
 	"sk_dew_tonic": "heal",
 }
 const TARGETS := [Vector2(94, 12), Vector2(128, -54), Vector2(146, 50), Vector2(170, 0)]
+const AREAS := ["sk_fire_oil", "sk_mercury_ring", "sk_frost_powder", "sk_wind_flask", "sk_renewal_flask"]
 
 var battle: Node2D
 var world: Node3D
@@ -125,6 +126,8 @@ func _review_skill(id: String, use_split: bool) -> bool:
 		return _fail("Unable to equip %s through an upgrade" % id)
 	var expected_event: String = CASES[id]
 	var frame_with_fx := -1
+	var checked_sides := {}
+	var required_sides := 2 if use_split and id in AREAS else 1
 	var dash_distance := 0.0
 	var return_direction := Vector2(-1.0, -1.0).normalized()
 	for frame in 210:
@@ -155,9 +158,16 @@ func _review_skill(id: String, use_split: bool) -> bool:
 				battle.player.position = origin + Vector2(88.2, 0.0) + return_direction * minf(float(frame - 13) * 8.0, 88.2)
 		for effect in world.attack_effects.get_children():
 			if effect.get_meta("skill_id", "") == id and effect.get_meta("event", "") == expected_event:
+				var side := int(effect.get_meta("split_side", 0))
+				if not checked_sides.has(side):
+					if id == "sk_mercury_ring" and float(effect._state.get("previous_radius", 0.0)) <= 0.0:
+						continue
+					if not _check_area(id, effect, side, use_split):
+						return false
+					checked_sides[side] = true
 				if frame_with_fx < 0:
 					frame_with_fx = frame
-		if frame_with_fx >= 0:
+		if frame_with_fx >= 0 and checked_sides.size() >= required_sides:
 			if not capture:
 				break
 			var frames_until_capture := 8
@@ -173,9 +183,40 @@ func _review_skill(id: String, use_split: bool) -> bool:
 				return await _save_frame(id, use_split, focus)
 		if capture and frame_with_fx >= 0:
 			await process_frame
-	if frame_with_fx < 0:
+	if frame_with_fx < 0 or checked_sides.size() < required_sides:
 		return _fail("Missing %s for %s (split=%s)" % [expected_event, id, use_split])
 	print("SKILL_EXPANSION_FX_EVENT %s/%s split=%s" % [id, expected_event, use_split])
+	return true
+
+func _check_area(id: String, effect: Node, side: int, use_split: bool) -> bool:
+	var ground := effect.get_node_or_null("AreaFootprint") as MeshInstance3D
+	if id not in AREAS:
+		return ground == null or _fail("%s must not show its trigger distance as an area" % id)
+	if ground == null or (use_split and side not in [-1, 1]) or (not use_split and side != 0):
+		return _fail("Missing ground area or wrong branch for %s" % id)
+	# This fixture advances the combat clock manually. Sample presentation at the same instant.
+	effect._process(0.0)
+	var state: Dictionary = effect._state
+	var runtime := skills.runtime_for(StringName(id))
+	var expected := runtime.range_px() if id == "sk_wind_flask" else runtime.radius_px()
+	expected *= ABILITIES.SPLIT_AREA_RATIO if use_split else 1.0
+	var quad := ground.mesh as QuadMesh
+	if quad == null or not quad.size.is_equal_approx(Vector2.ONE * expected * 0.02):
+		return _fail("Wrong footprint diameter for %s (branch %d)" % [id, side])
+	var center: Vector2 = effect._info.from if id == "sk_wind_flask" else state.pos
+	if not Vector2(ground.global_position.x, ground.global_position.z).is_equal_approx(center * 0.01) \
+		or absf(ground.global_basis.z.normalized().dot(Vector3.UP)) < 0.999:
+		return _fail("%s range must lie flat at the combat center" % id)
+	var mat := ground.material_override as ShaderMaterial
+	if id == "sk_mercury_ring":
+		var front: float = quad.size.x * ground.scale.x * 50.0
+		if not is_equal_approx(front, float(state.current_radius)) \
+			or not is_equal_approx(front * float(mat.get_shader_parameter("ring_inner")), float(state.previous_radius)):
+			return _fail("Mercury ring must show the current swept band")
+	elif id == "sk_wind_flask":
+		var direction: Vector2 = mat.get_shader_parameter("heading")
+		if not direction.is_equal_approx(state.direction) or not is_equal_approx(float(mat.get_shader_parameter("half_angle")), state.half_angle):
+			return _fail("Wind sector must use this branch's direction and combat aperture")
 	return true
 
 func _save_frame(id: String, use_split: bool, focus: Vector2) -> bool:

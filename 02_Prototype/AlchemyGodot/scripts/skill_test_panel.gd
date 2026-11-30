@@ -30,6 +30,7 @@ var _status: Label
 var _split_toggle: CheckButton
 var _basic_attack_toggle: CheckButton
 var _dummy_options: OptionButton
+var _exit_comparison: Button
 var _tabs: TabBar
 var _scroll: ScrollContainer
 var _skills_page: VBoxContainer
@@ -188,6 +189,22 @@ func _build_arena_controls() -> void:
 	_button(actions, "清空技能", _clear_skills)
 	_body.add_child(actions)
 
+	var comparison := HBoxContainer.new()
+	comparison.add_child(_label("蚀骨药剂对照", 14))
+	var original := _button(comparison, "旧版", stage.replay_acid_comparison.bind(false, true))
+	original.name = "ReplayAcidOriginal"
+	original.tooltip_text = "重播原来的 PixelFX 药池，和右侧的范围版比较。"
+	var replay_a := _button(comparison, "A 范围", stage.replay_acid_comparison.bind(false))
+	replay_a.name = "ReplayAcidA"
+	var replay_b := _button(comparison, "B 3D 药液", stage.replay_acid_comparison.bind(true))
+	replay_b.name = "ReplayAcidB"
+	replay_a.tooltip_text = "用 PixelFX 原动画铺出当前技能的实际腐蚀半径。"
+	replay_b.tooltip_text = "重播 3D 药液。各版本沿用当前等级、木桩及分裂设置，未装备时为 1 级。"
+	_exit_comparison = _button(comparison, "退出", stage.reset_test_cooldowns)
+	_exit_comparison.name = "ExitAcidComparison"
+	_exit_comparison.tooltip_text = "结束对照，恢复当前装备的自动施法和角色移动"
+	_body.add_child(comparison)
+
 
 func _build_lists() -> void:
 	for skill: Dictionary in SKILLS.ROWS:
@@ -307,6 +324,15 @@ func _refresh_status() -> void:
 	var manager: SkillManager = stage.test_skills()
 	_status.text = "已装备 %d   组合 %d   生命 %.0f / %.0f" % [
 		manager.runtimes.size(), manager.unlocked_chains().size(), stage.hp, stage.MAX_HP]
+	_exit_comparison.disabled = stage.acid_comparison == null
+	if stage.acid_comparison != null:
+		var version := "PixelFX 旧版"
+		match stage.acid_comparison_fx:
+			&"acid_pixelfx_range": version = "A PixelFX 范围"
+			&"acid_liquid_3d": version = "B 3D 药液"
+		var progress := "播完" if stage.acid_comparison.active.is_empty() else "播放中"
+		_status.text = "%s  ·  %s  ·  Lv.%d  ·  %d 根木桩" % [
+			version, progress, stage.acid_comparison_level, stage.test_dummy_count]
 	var runtime := manager.runtime_for(_selected_skill)
 	_selected_name.text = SKILLS.by_id(_selected_skill).get("name", "选择技能")
 	_cooldown.text = "" if _selected_skill == &"" else "未装备"

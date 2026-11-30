@@ -3,11 +3,11 @@ extends RefCounted
 const SHEETS := {
 	"combo_furnace": preload("res://art/vfx/fixed_combos/furnace.png"),
 	"combo_thunder_coat": preload("res://art/vfx/fixed_combos/thunder_coat.png"),
-	"combo_tide_mirror": preload("res://art/vfx/fixed_combos/tide_mirror.png"),
+	"combo_tide_mirror": preload("res://art/vfx/pixelfx_ice_wind/tide_mirror.png"),
 	"combo_rewind_anchor": preload("res://art/vfx/fixed_combos/rewind_anchor.png"),
 	"combo_cleanser": preload("res://art/vfx/fixed_combos/cleanser.png"),
 	"combo_crystal_gate": preload("res://art/vfx/fixed_combos/crystal_gate.png"),
-	"combo_crystal_wall": preload("res://art/vfx/fixed_combos/crystal_wall.png"),
+	"combo_crystal_wall": preload("res://art/vfx/pixelfx_ice_wind/ice_wall.png"),
 	"combo_opening_counter": preload("res://art/vfx/fixed_combos/opening_counter.png"),
 	"combo_dew_pickup": preload("res://art/vfx/fixed_combos/dew_pickup.png"),
 }
@@ -22,7 +22,9 @@ const COLORS := {
 	"combo_opening_counter": Color("#ffdc9a"),
 	"combo_dew_pickup": Color("#ffe17e"),
 }
-const CELL := 96
+const TIDE_WAVE := preload("res://art/vfx/pixelfx_ice_wind/tide_wave.png")
+const CRYSTAL_CORE := preload("res://art/vfx/v2/pixelfx/crystal_impact.png")
+const MAX_WALL_IMPACTS := 8
 const COLS := 8
 const ROWS := 3
 const FRAMES := COLS * ROWS
@@ -78,6 +80,14 @@ func show_effect(info: Dictionary) -> void:
 			clip.lifetime = 0.46 if clip.event == "combo_heal" else 0.32
 			if skill_id == CLEANSER and clip.get("phase") == "pool":
 				clip.lifetime = 0.42
+			if skill_id == "combo_crystal_wall" and clip.event == "combo_hit":
+				var impacts := 0
+				for index in range(_clips.size() - 1, -1, -1):
+					if _clips[index].skill_id == skill_id and _clips[index].event == "combo_hit":
+						impacts += 1
+						if impacts >= MAX_WALL_IMPACTS:
+							_clips.remove_at(index)
+							break
 			_clips.append(clip)
 
 
@@ -133,13 +143,13 @@ func _draw_state(state: Dictionary) -> void:
 		"combo_tide_mirror":
 			if phase in ["return", "flight"]:
 				var heading: Vector2 = state.get("direction", from.direction_to(at))
-				_returning_wave(at, heading, width)
+				_returning_wave(at, heading, width, _time - float(state.started))
 			else:
 				if points.size() < 2:
 					var normal: Vector2 = state.get("direction", Vector2.RIGHT)
 					var along := normal.normalized().orthogonal() * width * 0.5
 					points = PackedVector2Array([at - along, at + along])
-				_mirror(points[0], points[-1], color)
+				_mirror(points[0], points[-1], _time - float(state.started))
 		"combo_rewind_anchor":
 			_draw_anchors(points, state.get("positions", PackedVector2Array()), color, phase == "rewind", progress)
 		CLEANSER:
@@ -153,6 +163,14 @@ func _draw_state(state: Dictionary) -> void:
 					_card(CLEANSER, at + Vector2(9.0, -4.0), 15.0, GROUND + 0.36, frame, 0.50 * pulse * fade, true)
 				_:
 					var closing := phase == "closing" or bool(state.get("closing", false))
+					# The dodge may take several disjoint bites out of one hazard.
+					# Keep the actual clipped safe polygons visible until the cut closes.
+					for patch: PackedVector2Array in state.get("patches", []):
+						if patch.size() >= 3:
+							_polygon(patch, Color(color, 0.07 if closing else 0.16), GROUND)
+							var border := patch.duplicate()
+							border.append(patch[0])
+							_ribbon(border, 1.4, Color(color, 0.36 if closing else 0.58), GROUND + 0.10)
 					var stride := maxi(1, ceili(float(points.size()) / 7.0))
 					for index in range(0, points.size(), stride):
 						var rise := 2.0 + fmod(_time * 13.0 + index * 2.5, 8.0)
@@ -164,12 +182,14 @@ func _draw_state(state: Dictionary) -> void:
 			if points.size() < 2 and from != at:
 				points = PackedVector2Array([from, at])
 			if points.size() >= 2:
-				_wall(points[0], points[-1], width, color, phase == "preview")
+				_wall(points[0], points[-1], width, phase == "preview",
+					_time - float(state.started), float(state.expires) - _time - 0.07)
 		"combo_opening_counter":
-			_stomp_warning(at, radius, progress)
+			_stomp_warning(at, radius, progress, state.get("outline", PackedVector2Array()))
 		"combo_dew_pickup":
 			var remaining := float(state.expires) - _time
 			var opacity := clampf(float(state.get("opacity", remaining / 0.80)), 0.0, 1.0)
+			_ring(at, radius - 0.8, 1.6, Color(color, 0.55 * opacity))
 			_gem(at, 5.2, Color(color, 0.60 * opacity), GROUND + 0.25)
 			var lift := 19.0 + sin(_time * 6.5) * 3.1
 			_card(skill_id, at, 43.0, lift, posmod(floori(_time * 21.0), FRAMES), opacity)
@@ -187,9 +207,11 @@ func _furnace(state: Dictionary, center: Vector2, radius: float) -> void:
 		for arc: PackedVector2Array in arcs:
 			if arc.size() < 2:
 				continue
-			_ribbon(arc, 13.0, Color("#96331996"), GROUND)
-			_ribbon(arc, 6.2, Color("#ff6638e6"), GROUND + 0.37)
-			_ribbon(arc, 2.0, Color("#fff0aa"), GROUND + 0.72)
+			# The damage front crossed only this band during the current tick.
+			var width := maxf(radius - float(state.get("prior_radius", maxf(radius - 10.0, 0.0))), 0.0)
+			_front_band(arc, center, width, Color("#96331996"), GROUND)
+			_front_band(arc, center, width * 0.61, Color("#ff6638e6"), GROUND + 0.37)
+			_front_band(arc, center, minf(2.0, width), Color("#fff0aa"), GROUND + 0.72)
 			var spacing := maxi(1, ceili(float(arc.size()) / 6.0))
 			for index in range(0, arc.size(), spacing):
 				var point := arc[index]
@@ -199,6 +221,7 @@ func _furnace(state: Dictionary, center: Vector2, radius: float) -> void:
 	var stage := clampi(int(state.get("stage", ceilf(float(state.get("heat", 0.0)) * 3.0))), 1, 3)
 	var grades := [Color("#c95a40"), Color("#ff8f46"), Color("#ffd782")]
 	var hue: Color = grades[stage - 1]
+	_floor_bounds(center, radius, Color(hue, 0.10), Color(hue, 0.54), 2.2)
 	for index in 18:
 		var angle := index * 2.39996
 		var spread := 0.43 + 0.50 * fmod(index * 0.618, 1.0)
@@ -237,58 +260,48 @@ func _thunder_shell(at: Vector2, scale: float, opacity: float, pulse: float) -> 
 		_glint(shoulder, 35.4, 34.0, Color("#ffcd7d"), opacity * 0.63)
 
 
-func _mirror(a: Vector2, b: Vector2, color: Color) -> void:
-	if a.is_equal_approx(b):
+func _mirror(a: Vector2, b: Vector2, age: float) -> void:
+	var span := a.distance_to(b)
+	if span < 1.0:
 		return
-	var edge := PackedVector2Array([a, a.lerp(b, 0.18), a.lerp(b, 0.82), b])
-	var high := [31.0, 52.0, 52.0, 31.0]
-	var low := [17.0, 8.0, 8.0, 17.0]
-	for i in 3:
-		var left := edge[i]
-		var right := edge[i + 1]
-		_panel_face(left, right, low[i], low[i + 1], high[i], high[i + 1], Color("#237e9ccc"))
-		_panel_face(left, right, low[i] + 3.2, low[i + 1] + 3.2, high[i] - 3.3, high[i + 1] - 3.3, Color("#52dfce84"))
-		_panel_face(left, right, high[i] - 4.2, high[i + 1] - 4.2, high[i], high[i + 1], Color("#acfff5"))
-		_panel_face(left, right, low[i], low[i + 1], low[i] + 2.5, low[i + 1] + 2.5, Color("#93fff1f1"))
-	# A glass bevel gives the plane a readable silhouette when viewed edge-on.
+	var axis := a.direction_to(b)
+	# The two tips stay on the actual interception segment even in an edge-on view.
+	_ribbon(PackedVector2Array([a, b]), 1.8, Color("#68ccd563"), GROUND)
+	for tip: Vector2 in [a, b]:
+		var inward := tip.direction_to(a.lerp(b, 0.5))
+		_ribbon(PackedVector2Array([tip, tip + inward * minf(span * 0.12, 8.0)]),
+			1.6, Color("#ccfff1d2"), GROUND + 0.12)
+	var texture: Texture2D = SHEETS["combo_tide_mirror"]
+	var frame := posmod(2 + floori(age * 38.0), FRAMES)
 	var center := a.lerp(b, 0.5)
-	var depth := a.direction_to(b).orthogonal()
-	var near_edge := center - depth * 12.0
-	var far_edge := center + depth * 12.0
-	_panel_face(near_edge, center, 16.0, 8.0, 39.0, 55.0, Color("#2ed0d7b0"))
-	_panel_face(center, far_edge, 8.0, 16.0, 55.0, 39.0, Color("#48dbe5c0"))
-	_panel_face(near_edge, center, 37.0, 52.0, 39.0, 55.0, Color("#adfff3"))
-	_panel_face(center, far_edge, 52.0, 37.0, 55.0, 39.0, Color("#adfff3"))
-	_gem(center, 6.0, Color("#effff8"), 33.0)
-	_ribbon(PackedVector2Array([a, b]), 8.0, Color("#38bece71"), GROUND)
-	_ribbon(PackedVector2Array([a, b]), 2.5, Color("#98fff1e4"), GROUND + 0.22)
+	# The source whirl is 38 px across in an 80 px cell. Its reflection skirts the seam.
+	_sheet(texture, center, Vector2(span * 1.70, 25.0), GROUND + 0.16,
+		frame, 0.37, true, axis.angle())
+	_sheet(texture, center, Vector2(span * 0.72, span * 1.47), GROUND + 0.7,
+		frame, 0.80, false, 0.0, 0.74)
 	for i in 2:
-		var offset := 0.23 + 0.27 * i + 0.13 * fmod(_time * 4.0, 1.0)
-		var shine := a.lerp(b, offset)
-		_panel_face(shine, shine.move_toward(b, 8.0), 11.0, 21.0, 29.0, 40.0, Color("#e7fff39c"))
-	for at in [a, b]:
-		_gem(at, 5.4, Color("#d5fffc"), 24.0)
-		_glint(at, 24.0, 32.0, color, 0.59)
+		var ripple := a.lerp(b, 0.27 if i == 0 else 0.73)
+		_sheet(TIDE_WAVE, ripple, Vector2(span * 0.44, span * 0.29), GROUND + 0.40,
+			7 + posmod(frame + i * 2, 4), 0.77, false, 0.0, 0.75, i == 1)
 
 
-func _returning_wave(at: Vector2, heading: Vector2, width: float) -> void:
-	if heading.is_zero_approx():
+func _returning_wave(at: Vector2, heading: Vector2, width: float, age: float) -> void:
+	if heading.is_zero_approx() or width < 1.0:
 		return
 	var forward := heading.normalized()
-	var lateral := forward.orthogonal()
-	var span := maxf(width * 0.5, 10.0)
-	var crest := PackedVector2Array([at - forward * 10.0 + lateral * span, at - forward * 2.0 + lateral * span * 0.6,
-		at + forward * 5.0, at - forward * 2.0 - lateral * span * 0.6, at - forward * 10.0 - lateral * span])
-	var wake := PackedVector2Array([crest[0], crest[2], crest[-1], at - forward * 33.0])
-	_polygon(wake, Color("#239db8a8"), 12.0)
-	_ribbon(crest, 9.6, Color("#51edcbdc"), 13.5)
-	_ribbon(crest, 3.4, Color("#e5fff8"), 14.0)
-	for side in [-1, 1]:
-		var end: Vector2 = at - forward * 27.0 + lateral * span * 0.86 * side
-		var tip: Vector2 = at - forward * 8.5 + lateral * span * side
-		_ribbon(PackedVector2Array([end, tip]), 5.0, Color("#61def2c4"), 12.3)
-		_gem(tip, 3.4, Color("#e4fffa"), 15.0)
-	_glint(at, 15.5, 37.0, Color("#63f0df"), 0.54)
+	var angle := forward.angle()
+	var frame := 6 + posmod(floori(age * 24.0), 5)
+	# Keep the leading crest at the moving contact disc. Foam dissipates behind it.
+	# The illustrated white lip is at x=98 in a 140 px cell.
+	_sheet(TIDE_WAVE, at + forward * width * 0.10, Vector2(width * 1.93, width * 1.82),
+		GROUND + 0.90, frame, 1.0, true, angle)
+	var wake := smoothstep(0.0, 0.045, age)
+	_sheet(TIDE_WAVE, at - forward * width * 0.98, Vector2(width * 1.65, width * 1.10),
+		GROUND + 0.30, mini(20, frame + 4), wake * 0.58, true, angle)
+	var radius := width * 0.5
+	var lip := _arc(at, radius - 0.75, angle - PI * 0.5, PI, 14)
+	_ribbon(lip, 1.5, Color("#c8fff083"), GROUND + 1.05)
+	_glint(at, GROUND + 1.15, width * 1.10, Color("#71e7ec"), 0.33)
 
 
 func _draw_anchors(origins: PackedVector2Array, positions: PackedVector2Array, color: Color, returning: bool,
@@ -330,12 +343,14 @@ func _draw_anchors(origins: PackedVector2Array, positions: PackedVector2Array, c
 				Color(color, 0.95 if returning else 0.50), GROUND + 0.65)
 
 
-func _stomp_warning(at: Vector2, radius: float, progress: float) -> void:
+func _stomp_warning(at: Vector2, radius: float, progress: float, outline: PackedVector2Array) -> void:
 	var strength := 0.42 + 0.35 * progress
+	_floor_bounds(at, radius, Color(Color("#d99378"), 0.10 + 0.08 * progress),
+		Color(Color("#ffcb95"), strength), 2.2, outline)
 	for index in 16:
 		var direction := Vector2.from_angle(index * 2.39996)
 		var spread := (0.37 + 0.58 * fmod(index * 0.618, 1.0)) * lerpf(0.62, 1.0, progress)
-		var point := at + direction * radius * spread
+		var point := at + direction * _stomp_extent(at, radius, direction, outline) * spread
 		var flicker := 0.63 + 0.35 * sin(_time * 19.0 + index * 2.9)
 		_gem(point, 1.3 + progress * 1.4, Color(Color("#ffe7b4"), strength * flicker), 2.0 + flicker * 6.0)
 		if index % 4 == 0:
@@ -345,11 +360,15 @@ func _stomp_warning(at: Vector2, radius: float, progress: float) -> void:
 	_glint(at, 12.2, 29.0 + progress * 10.0, Color("#f4beff"), strength * 0.69)
 
 
-func _stomp_wave(at: Vector2, radius: float, progress: float, fade: float, did_hit: bool) -> void:
-	var wave := radius * lerpf(0.17, 1.0, ease(clampf(progress / 0.67, 0.0, 1.0), 0.55))
+func _stomp_wave(at: Vector2, radius: float, progress: float, fade: float, did_hit: bool,
+		outline: PackedVector2Array) -> void:
+	var travel := lerpf(0.17, 1.0, ease(clampf(progress / 0.67, 0.0, 1.0), 0.55))
 	var amplitude := fade if did_hit else fade * 0.84
+	_floor_bounds(at, radius, Color(Color("#f9af74"), 0.15 * amplitude),
+		Color(Color("#ffe9a8"), 0.76 * amplitude), 2.6, outline)
 	for index in 20:
 		var direction := Vector2.from_angle(index * 2.39996)
+		var wave := _stomp_extent(at, radius, direction, outline) * travel
 		var spread := 0.57 + 0.43 * fmod(index * 0.618, 1.0)
 		var point := at + direction * wave * spread
 		var inner := point - direction * minf(wave * 0.26, 12.0 - progress * 5.0)
@@ -359,6 +378,8 @@ func _stomp_wave(at: Vector2, radius: float, progress: float, fade: float, did_h
 
 
 func _gate(at: Vector2, radius: float, color: Color, exit_gate: bool, pulse: float) -> void:
+	if not exit_gate:
+		_ring(at, radius - 0.8, 1.6, Color(color, 0.56))
 	_rune(at, radius, 6, Color(color, 0.94 if exit_gate else 0.72), PI / 6.0)
 	if exit_gate:
 		_rune(at, radius + 6.0, 6, Color("#ded5ff83"), PI / 6.0)
@@ -367,30 +388,55 @@ func _gate(at: Vector2, radius: float, color: Color, exit_gate: bool, pulse: flo
 	_glint(at, GROUND + 6.2, 32.0, color, 0.20 + 0.19 * pulse)
 
 
-func _wall(a: Vector2, b: Vector2, width: float, color: Color, preview: bool) -> void:
+func _wall(a: Vector2, b: Vector2, width: float, preview: bool, age: float, remaining: float) -> void:
 	var span := a.distance_to(b)
-	if span < 1.0:
+	if span < 1.0 or width < 1.0:
 		return
+	var axis := a.direction_to(b)
+	var across := axis.orthogonal()
 	var footprint := PackedVector2Array([a, b])
-	_ribbon(footprint, width, Color(color, 0.22 if preview else 0.39), GROUND)
-	_parallel_edges(footprint, width * 0.5, Color(color, 0.72))
-	for at in footprint:
-		_gem(at, 3.6, Color("#d5f4ff"), GROUND + 0.3)
-	if preview:
-		return
-	var count := maxi(1, ceili(span / 22.0))
-	for index in count:
-		var left := a.lerp(b, index / float(count))
-		var right := a.lerp(b, (index + 1.0) / float(count))
-		var ridge := left.lerp(right, 0.57)
-		var rim_height := 16.0 + float(posmod(index * 5, 4)) * 2.0
-		var ridge_height := rim_height + 14.0 + float(posmod(index * 3, 4)) * 1.9
-		_panel_face(left, ridge, GROUND, GROUND, rim_height, ridge_height, Color("#579bd9c8"))
-		_panel_face(ridge, right, GROUND, GROUND, ridge_height, rim_height, Color("#a5def6b3"))
-		_panel_face(left, ridge, rim_height - 2.3, ridge_height - 2.3, rim_height, ridge_height,
-			Color("#daf7ffdf"))
-		_panel_face(ridge, right, ridge_height - 2.3, rim_height - 2.3, ridge_height, rim_height,
-			Color("#b9eaffdb"))
+	var melt := smoothstep(0.0, 0.25, remaining)
+	var alpha := (0.36 + smoothstep(0.0, 0.20, age) * 0.26) if preview else 0.60 + melt * 0.40
+	_ribbon(footprint, width, Color(Color("#315d83"), 0.40 * alpha), GROUND)
+	# The ground contact keeps the exact clipped width and both usable endpoints.
+	for side: float in [-1.0, 1.0]:
+		var inset := across * (width * 0.5 - 0.6) * side
+		_ribbon(PackedVector2Array([a + inset, b + inset]), 1.2,
+			Color(Color("#9addea"), (0.72 if preview else 0.26) * alpha), GROUND + 0.12)
+	for tip: Vector2 in footprint:
+		var inward := tip.direction_to(a.lerp(b, 0.5)) * 0.6
+		var sides := across * width * 0.5
+		_ribbon(PackedVector2Array([tip - sides + inward, tip + sides + inward]), 1.2,
+			Color(Color("#c0deed"), (0.70 if preview else 0.40) * alpha), GROUND + 0.14)
+	var texture: Texture2D = SHEETS["combo_crystal_wall"]
+	var count := clampi(ceili(span / 28.0), 1, 8)
+	var step := span / count
+	for i in count:
+		var t := (float(i) + 0.5) / count
+		var point := a.lerp(b, t if a.y <= b.y else 1.0 - t)
+		var variation := float(posmod(i * 5 + 1, 7)) / 6.0
+		var rise := clampf((age - absf(t - 0.5) * 0.10) / 0.19, 0.0, 1.0)
+		var pose := roundi(lerpf(2.0, 10.0 + variation * 4.0, rise))
+		if remaining < 0.25:
+			pose = clampi(16 + floori((1.0 - melt) * 8.0), 16, 23)
+		_sheet(texture, point, Vector2(step, width * 0.90), GROUND + 0.18,
+			4 + roundi(rise * 5.0), (0.55 if preview else 0.70) * alpha, true, axis.angle())
+		if preview:
+			continue
+		var size := Vector2(step * (1.55 + variation * 0.48), 47.0 + variation * 23.0)
+		var growth := lerpf(0.50, 1.0, rise) * lerpf(0.40, 1.0, melt)
+		size.y *= growth
+		var root := point + across * width * (variation - 0.5) * 0.30
+		# The compact, dark second cluster fills the gaps below the white ridgeline.
+		var core_at := root - axis * step * 0.21
+		var core_frame := clampi(pose - 2, 0, 18) if remaining >= 0.25 else pose
+		_sheet(CRYSTAL_CORE, core_at, Vector2(step * (2.30 - variation * 0.24), (57.0 - variation * 11.0) * growth),
+			GROUND + 0.25, core_frame, alpha, false, 0.0, 0.78, i % 2 == 0, Color("#5885bf"))
+		_sheet(texture, root, size, GROUND + 0.45, pose, alpha,
+			false, 0.0, 78.0 / 96.0, i % 2 == 1, Color("#d9eeff"))
+		if i % 3 == 1:
+			var twinkle := pow(maxf(0.0, sin(age * 7.0 + i * 2.7)), 5.0)
+			_glint(point, GROUND + size.y * 0.40, 17.0, Color("#a6eaff"), twinkle * melt * 0.36)
 
 
 func _draw_clip(clip: Dictionary) -> void:
@@ -430,8 +476,8 @@ func _draw_clip(clip: Dictionary) -> void:
 				size = 68.0
 		"combo_tide_mirror":
 			var direction: Vector2 = clip.get("direction", from.direction_to(at))
-			_water_splash(at, direction, progress, fade, event == "combo_launch")
-			size = 79.0 if event == "combo_launch" else 65.0
+			_water_splash(at, direction, float(clip.get("width", 28.0)), progress, event == "combo_launch")
+			return
 		"combo_rewind_anchor":
 			if event == "combo_launch":
 				for point: Vector2 in clip.get("points", PackedVector2Array()):
@@ -462,12 +508,16 @@ func _draw_clip(clip: Dictionary) -> void:
 			_glint(from, 14.0, 29.0, color, 0.36 * fade)
 			size = 63.0
 		"combo_crystal_wall":
-			size = 67.0
-			height = 18.0
+			if event == "combo_hit":
+				_sheet(SHEETS[skill_id], at, Vector2(29.0, 35.0), GROUND + 4.0,
+					mini(23, 11 + floori(progress * 13.0)), fade, false, 0.0, 0.85)
+			_glint(at, GROUND + 12.0, 31.0, color, 0.67 * fade * fade)
+			return
 		"combo_opening_counter":
 			if event == "combo_launch":
 				var radius := float(clip.get("radius", 86.4))
-				_stomp_wave(at, radius, progress, fade, bool(clip.get("did_hit", true)))
+				_stomp_wave(at, radius, progress, fade, bool(clip.get("did_hit", true)),
+					clip.get("outline", PackedVector2Array()))
 				_card(skill_id, at, radius * 0.72, GROUND + 0.28, frame, opacity, true)
 				_glint(at, FLASH_HEIGHT, 58.0, Color("#e7abff"), fade * 0.53)
 				return
@@ -483,11 +533,13 @@ func _draw_clip(clip: Dictionary) -> void:
 
 func _cleanser_foam(at: Vector2, radius: float, progress: float, age: float) -> void:
 	var spread := lerpf(0.42, 1.0, ease(clampf(age / 0.28, 0.0, 1.0), 0.50))
+	_floor_bounds(at, radius, Color("#457d762e"), Color("#a7e3c698"), 2.1)
 	var life_fade := smoothstep(0.0, 0.15, age) * (1.0 - smoothstep(0.76, 1.0, progress))
 	for index in CLEANSER_FOAM_OFFSETS.size():
 		var offset: Vector2 = CLEANSER_FOAM_OFFSETS[index]
 		var ripple := 0.5 + 0.5 * sin(age * 5.5 + float(index) * 2.4)
 		var patch_size := radius * lerpf(1.06, 0.52, offset.length()) * (0.90 + 0.10 * ripple)
+		patch_size = minf(patch_size, sqrt(2.0) * radius * (1.0 - offset.length() * spread))
 		var frame := 8 + roundi(ripple * 10.0)
 		var opacity := lerpf(0.40, 0.73, ripple) * life_fade
 		_card(CLEANSER, at + offset * radius * spread, patch_size, GROUND + 0.26, frame, opacity, true)
@@ -523,23 +575,29 @@ func _lightning(a: Vector2, b: Vector2, fade: float) -> void:
 		_ribbon(arc, 2.7, Color(Color("#ffe18e"), fade * 0.72), 28.5)
 
 
-func _water_splash(at: Vector2, heading: Vector2, progress: float, fade: float, reflect: bool) -> void:
+func _water_splash(at: Vector2, heading: Vector2, width: float, progress: float, reflect: bool) -> void:
 	var forward := Vector2.RIGHT if heading.is_zero_approx() else heading.normalized()
-	var normal := forward.orthogonal()
-	var shell := _arc(at, 10.0 + 25.0 * progress, forward.angle() - 1.18, 2.36, 11)
-	_ribbon(shell, 9.4, Color(Color("#25c1d2"), 0.54 * fade), 12.5)
-	_ribbon(shell, 3.4, Color(Color("#dafff5"), fade), 13.0)
-	var width := 44.0 if reflect else 33.0
-	for i in range(-2, 3):
-		var push := progress * progress * width
-		var spray := at + forward * (9.0 + push * (1.0 - absf(i) * 0.16)) + normal * (i * (5.4 + push * 0.40))
-		_gem(spray, 4.5 - progress * 2.7, Color(Color("#a5fff6"), fade), 18.5 + progress * 4.1)
+	var fade := 1.0 - smoothstep(0.25, 1.0, progress)
+	var frame := clampi(5 + floori(18.0 * progress), 5, 23)
+	var splash_size := width * (1.70 if reflect else 1.38)
+	_sheet(TIDE_WAVE, at, Vector2(splash_size * 1.52, splash_size * 1.16), GROUND + 0.65, frame,
+		fade, false, 0.0, 72.0 / 96.0, forward.x < 0.0)
+	_sheet(TIDE_WAVE, at + forward * width * progress * 0.50,
+		Vector2(splash_size * (0.75 + progress * 0.54), width), GROUND + 0.48,
+		frame, 0.84 * fade, true, forward.angle())
+	_glint(at, GROUND + splash_size * 0.22, splash_size, Color("#c5fff2"), 0.86 * fade * fade)
 
 
 func _card(id: String, at: Vector2, size: float, height: float, frame: int, opacity: float, flat := false) -> void:
-	if size >= 1.0 and opacity > 0.01:
-		cards.append({"texture": SHEETS[id], "at": at, "size": size, "height": height,
-			"frame": frame, "opacity": opacity, "flat": flat})
+	_sheet(SHEETS[id], at, Vector2.ONE * size, height, frame, opacity, flat)
+
+
+func _sheet(texture: Texture2D, at: Vector2, size: Vector2, height: float, frame: int, opacity: float,
+		flat := false, angle := 0.0, foot := 0.5, flip := false, tint := Color.WHITE) -> void:
+	if size.x >= 1.0 and size.y >= 1.0 and opacity > 0.01:
+		cards.append({"texture": texture, "at": at, "size": size, "height": height,
+			"frame": frame, "opacity": opacity, "flat": flat, "angle": angle, "foot": foot, "flip": flip,
+			"tint": tint})
 
 
 func _glint(at: Vector2, height: float, size: float, color: Color, strength: float) -> void:
@@ -572,18 +630,52 @@ func _rune(at: Vector2, radius: float, count: int, color: Color, angle: float) -
 	_ribbon(_arc(at, radius, angle, TAU, count), 2.1, color, GROUND + 0.20)
 
 
+func _front_band(arc: PackedVector2Array, center: Vector2, width: float, color: Color, height: float) -> void:
+	if width < 0.01:
+		return
+	for i in range(1, arc.size()):
+		var a := arc[i - 1]
+		var b := arc[i]
+		if absf((a - center).cross(b - center)) < 0.01:
+			continue
+		var inner_a := a.move_toward(center, width)
+		var inner_b := b.move_toward(center, width)
+		if inner_a.distance_squared_to(inner_b) < 0.00001:
+			_polygon(PackedVector2Array([a, b, center]), color, height)
+		else:
+			_polygon(PackedVector2Array([a, b, inner_b, inner_a]), color, height)
+
+
 func _ring(at: Vector2, radius: float, width: float, color: Color, height := GROUND) -> void:
 	if radius > 0.0:
 		_ribbon(_arc(at, radius, 0.0, TAU, clampi(ceili(radius / 4.1), 12, 34)), width, color, height)
 
 
-func _parallel_edges(points: PackedVector2Array, offset: float, color: Color) -> void:
-	for index in range(1, points.size()):
-		var a := points[index - 1]
-		var b := points[index]
-		var perpendicular := a.direction_to(b).orthogonal() * offset
-		_ribbon(PackedVector2Array([a + perpendicular, b + perpendicular]), 1.9, color, GROUND + 0.21)
-		_ribbon(PackedVector2Array([a - perpendicular, b - perpendicular]), 1.9, color, GROUND + 0.21)
+func _floor_bounds(at: Vector2, radius: float, fill: Color, rim: Color, width: float,
+		outline: PackedVector2Array = PackedVector2Array()) -> void:
+	if outline.is_empty():
+		outline = _arc(at, radius, 0.0, TAU, 48)
+		outline.resize(outline.size() - 1)
+	for i in outline.size():
+		var a := outline[i]
+		var b := outline[(i + 1) % outline.size()]
+		if absf((a - at).cross(b - at)) < 0.01:
+			continue
+		_polygon(PackedVector2Array([at, a, b]), fill, GROUND)
+		var edge := Color(rim, rim.a * (1.0 if i % 9 < 6 else 0.52))
+		_polygon(PackedVector2Array([a, b, b.move_toward(at, width), a.move_toward(at, width)]),
+			edge, GROUND + 0.10)
+
+
+func _stomp_extent(at: Vector2, radius: float, direction: Vector2, outline: PackedVector2Array) -> float:
+	if outline.is_empty():
+		return radius
+	var sample := fposmod(direction.angle() / TAU, 1.0) * outline.size()
+	var left := floori(sample) % outline.size()
+	var right := (left + 1) % outline.size()
+	var point: Variant = Geometry2D.segment_intersects_segment(at, at + direction * (radius + 1.0),
+		outline[left], outline[right])
+	return at.distance_to(point) if point != null else minf(at.distance_to(outline[left]), at.distance_to(outline[right]))
 
 
 func _ribbon(points: PackedVector2Array, width: float, color: Color, height := GROUND) -> void:

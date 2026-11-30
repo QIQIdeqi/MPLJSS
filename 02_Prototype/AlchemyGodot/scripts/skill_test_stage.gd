@@ -4,6 +4,7 @@ const PANEL := preload("res://scripts/skill_test_panel.gd")
 const DUMMY := preload("res://scripts/skill_test_dummy.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 const PURSUER_ART := preload("res://art/enemies/slime.png")
+const ACID_SKILL := &"sk_corrosive_flask"
 const TEST_SPAWN := Vector2(540.0, 410.0)
 const DUMMY_OFFSETS := [
 	Vector2(114.0, -6.0), Vector2(176.0, -51.0), Vector2(158.0, 53.0),
@@ -12,6 +13,9 @@ const DUMMY_OFFSETS := [
 
 var test_dummy_count := 3
 var test_basic_attack := false
+var acid_comparison: SkillManager
+var acid_comparison_fx: StringName
+var acid_comparison_level := 1
 var _panel: PANEL
 var _test_pursuers: Array[Dictionary] = []
 var _pursuit_left := 0.0
@@ -52,6 +56,11 @@ func _physics_process(delta: float) -> void:
 	if not startup_complete:
 		return
 	update_camera(delta)
+	if acid_comparison != null:
+		if not acid_comparison.active.is_empty():
+			acid_comparison.cast_equipped(delta, player.position, enemies, damage_brew_enemy)
+		advance_fallback_skill_visuals(delta)
+		return
 	hurt_cooldown = maxf(0.0, hurt_cooldown - delta)
 	var context := skill_action_context()
 	context.frame_delta = delta
@@ -90,6 +99,45 @@ func damage_enemy(entry: Dictionary, damage: float) -> void:
 
 func test_skills() -> SkillManager:
 	return alchemy_system.skills
+
+
+func replay_acid_comparison(use_3d: bool, original_pixelfx := false) -> void:
+	set_test_dummy_count(test_dummy_count)
+	player.position = TEST_SPAWN
+	player.direction = Vector2.RIGHT
+	player.facing = player.Facing.RIGHT
+	player.elapsed = 0.0
+	player.update_pose(player.Pose.IDLE, 0.0)
+	player.locked = true
+	update_camera(0.0)
+	if is_instance_valid(hd_view):
+		hd_view.world_view.preview_environment_paused = true
+		hd_view.world_view.update_view(0.0)
+	var skills := test_skills()
+	var equipped := skills.runtime_for(ACID_SKILL)
+	acid_comparison_level = equipped.level if equipped != null else 1
+	if use_3d:
+		acid_comparison_fx = &"acid_liquid_3d"
+	elif original_pixelfx:
+		acid_comparison_fx = &"acid_pixelfx_legacy"
+	else:
+		acid_comparison_fx = &"acid_pixelfx_range"
+	acid_comparison = SkillManager.new()
+	acid_comparison.setup(skills.ability_id, self)
+	acid_comparison.add_skill(ACID_SKILL)
+	acid_comparison.runtime_for(ACID_SKILL).level = acid_comparison_level
+	acid_comparison.cast_equipped(0.0, player.position, enemies, damage_brew_enemy)
+	# 在途药剂与地面药池由 active 持有。移除自动施法槽，只播放这一次。
+	acid_comparison.runtimes.clear()
+
+
+func play_skill_fx(info: Dictionary) -> void:
+	if acid_comparison != null and not acid_comparison_fx.is_empty() and info.get("skill_id") == ACID_SKILL:
+		var preview := info.duplicate()
+		preview[acid_comparison_fx] = true
+		super.play_skill_fx(preview)
+	else:
+		super.play_skill_fx(info)
 
 
 func toggle_test_skill(id: StringName) -> void:
@@ -131,6 +179,13 @@ func clear_test_skills() -> void:
 
 
 func reset_test_cooldowns() -> void:
+	if acid_comparison != null:
+		acid_comparison.clear()
+		acid_comparison = null
+		acid_comparison_fx = &""
+		player.locked = false
+		if is_instance_valid(hd_view):
+			hd_view.world_view.preview_environment_paused = false
 	clear_combat_effects()
 	clear_webs()
 	_clear_test_pursuit()
