@@ -19,18 +19,18 @@ const NPC_FACE_EXIT_RADIUS := 1.65
 const SOUTH_HOUSES_3D := {
 	Vector2(1012, 565): {"name": "House3D_1012_565", "anchor": Vector2(1018, 559), "height": 1.42, "yaw": -48.7, "depth": 0.78, "sign": false, "awning": false, "tint": Color(1.0, 1.0, 1.0)},
 	Vector2(1185, 659): {"name": "House3D_1185_659", "anchor": Vector2(1220, 640), "height": 1.18, "yaw": 41.3, "depth": 0.68, "sign": false, "awning": false, "tint": Color(0.97, 0.99, 0.95)},
-	Vector2(505, 503): {"name": "House3D_505_503", "anchor": Vector2(620, 516), "height": 1.10, "yaw": 52.0, "depth": 0.58, "sign": false, "awning": false, "tint": Color(1.03, 0.99, 0.93)},
+	Vector2(505, 503): {"name": "House3D_505_503", "anchor": Vector2(695, 578), "height": 0.98, "yaw": 52.0, "depth": 0.55, "sign": false, "awning": false, "tint": Color(1.03, 0.99, 0.93)},
 	Vector2(860, 732): {"name": "House3D_860_732", "anchor": Vector2(890, 714), "height": 1.22, "yaw": 45.0, "depth": 0.64, "sign": false, "awning": false, "tint": Color(1.04, 0.96, 0.91)},
 }
 const SOUTH_FENCE_POLYLINES := [
-	[Vector2(570, 442), Vector2(624, 434), Vector2(666, 466)],
+	[Vector2(628, 514), Vector2(684, 502), Vector2(736, 536)],
 	[Vector2(915, 534), Vector2(962, 498)],
 	[Vector2(1095, 588), Vector2(1134, 622)],
 	[Vector2(796, 666), Vector2(854, 644)],
 	[Vector2(936, 728), Vector2(990, 754)],
 ]
 const SOUTH_STONE_WALLS := [
-	{"points": [Vector2(532, 472), Vector2(566, 444)], "height": 0.34, "thickness_ratio": 0.62},
+	{"points": [Vector2(596, 540), Vector2(624, 516)], "height": 0.34, "thickness_ratio": 0.62},
 	{"points": [Vector2(1148, 696), Vector2(1214, 724)], "height": 0.24, "thickness_ratio": 0.38},
 ]
 const VILLAGER := preload("res://art/village_hd/npcs/npc_villager_01.png")
