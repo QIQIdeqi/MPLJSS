@@ -17,21 +17,21 @@ const TOWN_IDLE_PHASES := {&"V01": 0, &"V02": 1, &"soldier": 2, &"V04": 3}
 const NPC_FACE_ENTER_RADIUS := 1.35
 const NPC_FACE_EXIT_RADIUS := 1.65
 const SOUTH_HOUSES_3D := {
-	Vector2(1012, 565): {"name": "House3D_1012_565", "anchor": Vector2(1018, 559), "height": 1.42, "yaw": -48.7, "depth": 0.78, "sign": false, "awning": false, "tint": Color(1.0, 1.0, 1.0)},
-	Vector2(1185, 659): {"name": "House3D_1185_659", "anchor": Vector2(1220, 640), "height": 1.18, "yaw": 41.3, "depth": 0.68, "sign": false, "awning": false, "tint": Color(0.97, 0.99, 0.95)},
+	Vector2(1012, 565): {"name": "House3D_1012_565", "anchor": Vector2(1096, 634), "height": 1.06, "yaw": -48.7, "depth": 0.60, "sign": false, "awning": false, "tint": Color(1.0, 1.0, 1.0)},
+	Vector2(1185, 659): {"name": "House3D_1185_659", "anchor": Vector2(1268, 678), "height": 1.12, "yaw": 41.3, "depth": 0.62, "sign": false, "awning": false, "tint": Color(0.97, 0.99, 0.95)},
 	Vector2(505, 503): {"name": "House3D_505_503", "anchor": Vector2(695, 578), "height": 0.98, "yaw": 52.0, "depth": 0.55, "sign": false, "awning": false, "tint": Color(1.03, 0.99, 0.93)},
 	Vector2(860, 732): {"name": "House3D_860_732", "anchor": Vector2(890, 714), "height": 1.22, "yaw": 45.0, "depth": 0.64, "sign": false, "awning": false, "tint": Color(1.04, 0.96, 0.91)},
 }
 const SOUTH_FENCE_POLYLINES := [
 	[Vector2(628, 514), Vector2(684, 502), Vector2(736, 536)],
-	[Vector2(915, 534), Vector2(962, 498)],
-	[Vector2(1095, 588), Vector2(1134, 622)],
+	[Vector2(993, 609), Vector2(1040, 573)],
+	[Vector2(1158, 648), Vector2(1196, 678)],
 	[Vector2(796, 666), Vector2(854, 644)],
 	[Vector2(936, 728), Vector2(990, 754)],
 ]
 const SOUTH_STONE_WALLS := [
 	{"points": [Vector2(596, 540), Vector2(624, 516)], "height": 0.34, "thickness_ratio": 0.62},
-	{"points": [Vector2(1148, 696), Vector2(1214, 724)], "height": 0.24, "thickness_ratio": 0.38},
+	{"points": [Vector2(1196, 734), Vector2(1262, 762)], "height": 0.24, "thickness_ratio": 0.38},
 ]
 const VILLAGER := preload("res://art/village_hd/npcs/npc_villager_01.png")
 const SOLDIER := preload("res://art/village_hd/npcs/npc_guard_stay.png")
