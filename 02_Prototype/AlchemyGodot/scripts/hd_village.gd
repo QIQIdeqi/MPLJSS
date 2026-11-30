@@ -1,5 +1,8 @@
 extends "res://scripts/hd_outdoor_rig.gd"
 
+const COTTAGE_ART := preload("res://scripts/hd_cottage.gd")
+const HOUSE_3D := preload("res://scripts/hd_village_house3d.gd")
+const PROPS_3D := preload("res://scripts/hd_village_props3d.gd")
 const BUILDING := preload("res://scripts/hd_village_building.gd")
 const TERRAIN := preload("res://scripts/hd_village_terrain.gd")
 const ART_DIR := "res://art/village_hd/"
@@ -7,6 +10,32 @@ const DISTRICTS := preload("res://scripts/hd_village_districts.gd")
 const GARDENS := preload("res://scripts/hd_village_gardens.gd")
 
 const LILITA := preload("res://scripts/lilita.gd")
+const CAPTAIN := preload("res://art/village_hd/npcs/npc_captain_down_idle.png")
+const TOWN_IDLE_FRAMES := 4
+const TOWN_IDLE_FPS := 4.0
+const TOWN_IDLE_PHASES := {&"V01": 0, &"V02": 1, &"soldier": 2, &"V04": 3}
+const NPC_FACE_ENTER_RADIUS := 1.35
+const NPC_FACE_EXIT_RADIUS := 1.65
+const SOUTH_HOUSES_3D := {
+	Vector2(1012, 565): {"name": "House3D_1012_565", "anchor": Vector2(1018, 559), "height": 1.42, "yaw": -48.7, "depth": 0.78, "sign": false, "awning": false, "tint": Color(1.0, 1.0, 1.0)},
+	Vector2(1185, 659): {"name": "House3D_1185_659", "anchor": Vector2(1220, 640), "height": 1.18, "yaw": 41.3, "depth": 0.68, "sign": false, "awning": false, "tint": Color(0.97, 0.99, 0.95)},
+	Vector2(505, 503): {"name": "House3D_505_503", "anchor": Vector2(620, 516), "height": 1.10, "yaw": 52.0, "depth": 0.58, "sign": false, "awning": false, "tint": Color(1.03, 0.99, 0.93)},
+	Vector2(860, 732): {"name": "House3D_860_732", "anchor": Vector2(890, 714), "height": 1.22, "yaw": 45.0, "depth": 0.64, "sign": false, "awning": false, "tint": Color(1.04, 0.96, 0.91)},
+}
+const SOUTH_FENCE_POLYLINES := [
+	[Vector2(570, 442), Vector2(624, 434), Vector2(666, 466)],
+	[Vector2(915, 534), Vector2(962, 498)],
+	[Vector2(1095, 588), Vector2(1134, 622)],
+	[Vector2(796, 666), Vector2(854, 644)],
+	[Vector2(936, 728), Vector2(990, 754)],
+]
+const SOUTH_STONE_WALLS := [
+	{"points": [Vector2(532, 472), Vector2(566, 444)], "height": 0.34, "thickness_ratio": 0.62},
+	{"points": [Vector2(1148, 696), Vector2(1214, 724)], "height": 0.24, "thickness_ratio": 0.38},
+]
+const VILLAGER := preload("res://art/village_hd/npcs/npc_villager_01.png")
+const SOLDIER := preload("res://art/village_hd/npcs/npc_guard_stay.png")
+const RAZIEL := preload("res://art/village_hd/npcs/npc_raziel_bench.png")
 
 @export var walker_height := 0.798
 # 是否显示身高参考标尺（一根半透明立柱，高度 = walker_height，跟随角色，用于对比）。
@@ -21,8 +50,19 @@ var snow_cover := 0.0
 var bridge_framing := 0.0
 var focus := Vector3.ZERO
 var foreground_cards: Dictionary[Sprite3D, Image] = {}
+var foreground_houses_3d: Array[HdVillageHouse3D] = []
 
-func setup(source: CharacterBody2D, road: PackedVector2Array) -> void:
+var cottage_state: RefCounted
+var cottage_art: COTTAGE_ART
+var village: Node2D
+var town_markers: Dictionary[StringName, Sprite3D] = {}
+var npc_facing_active: Dictionary[StringName, bool] = {}
+var town_idle_time := 0.0
+var captain_post: StringName = &""
+
+func setup(source: CharacterBody2D, road: PackedVector2Array, state: RefCounted, field: Node2D) -> void:
+	cottage_state = state
+	village = field
 	walker = source
 	terrain = TERRAIN.new()
 	terrain.road_polygon = road
@@ -42,7 +82,49 @@ func setup(source: CharacterBody2D, road: PackedVector2Array) -> void:
 		if district_name == "WestBankGarden":
 			GARDENS.build_terrace_edging(district)
 			GARDENS.plant_terraces(district)
+		elif district_name == "SouthHomes":
+			for poly: Array in SOUTH_FENCE_POLYLINES:
+				var fnode := PROPS_3D.build_fence_polyline(poly, 0.40, snow_materials)
+				if fnode != null:
+					district.add_child(fnode, true)
+			for wspec: Dictionary in SOUTH_STONE_WALLS:
+				var wnode := PROPS_3D.build_stone_wall_polyline(
+					wspec["points"], float(wspec["height"]), snow_materials, float(wspec["thickness_ratio"])
+				)
+				if wnode != null:
+					district.add_child(wnode, true)
 		for spec: Array in zones[district_name]:
+			if spec[0] == "Cottage":
+				cottage_art = COTTAGE_ART.new()
+				cottage_art.name = "Cottage"
+				district.add_child(cottage_art)
+				cottage_art.position = TERRAIN.world_at(spec[1])
+				cottage_art.setup(self, spec[2])
+				snow_materials.append(cottage_art.roof_snow)
+				continue
+			if spec[0] == "House" and SOUTH_HOUSES_3D.has(spec[1]):
+				var cfg: Dictionary = SOUTH_HOUSES_3D[spec[1]]
+				var house_3d := HOUSE_3D.new()
+				house_3d.name = String(cfg["name"])
+				district.add_child(house_3d)
+				var house_mat := house_3d.setup(
+					cfg["anchor"], float(cfg.get("height", spec[2])), float(cfg["yaw"]),
+					float(cfg["depth"]), bool(cfg["sign"]), cfg["tint"], bool(cfg.get("awning", false))
+				)
+				if house_mat:
+					snow_materials.append(house_mat)
+				foreground_houses_3d.append(house_3d)
+				continue
+			if district_name == "SouthHomes" and spec[0] == "Fence":
+				continue
+			if spec[0] in ["Oak", "Bush", "Crates", "Barrel", "Fence", "Lantern", "Bench", "Cross", "BankRock"]:
+				var yaw_p: float = float(spec[3]) if spec.size() > 3 else (
+					-48.7 if district_name == "SouthHomes" and spec[0] == "Fence" else 0.0
+				)
+				var prop3d := PROPS_3D.build_prop(spec[0], spec[1], spec[2], snow_materials, yaw_p)
+				if prop3d != null:
+					district.add_child(prop3d, true)
+					continue
 			var path: String = ART_DIR + spec[0] + ".png"
 			var generated_path: String = ART_DIR + "generated/" + spec[0] + ".png"
 			if ResourceLoader.exists(generated_path):
@@ -64,7 +146,7 @@ func setup(source: CharacterBody2D, road: PackedVector2Array) -> void:
 				prop.offset.y = 217.0
 				add_bank_support(prop, spec[1], Vector2(0.53, 0.41), preload("res://art/village_hd/WoodGrain.png"), Color("#896244"))
 			var kind: String = spec[0]
-			var snow_kind := ["Oak", "Cottage", "Warehouse", "Workshop", "House", "", "Well"].find(kind)
+			var snow_kind := ["Oak", "", "Warehouse", "Workshop", "House", "", "Well"].find(kind)
 			if snow_kind >= 0:
 				var material := BUILDING.snow_material(texture, snow_kind)
 				prop.material_override = material
@@ -92,7 +174,10 @@ func setup(source: CharacterBody2D, road: PackedVector2Array) -> void:
 	if show_height_guide:
 		height_guide = make_height_guide(walker_height)
 		add_child(height_guide)
-	for at in [Vector2(344, 210), Vector2(704, 177), Vector2(775, 346), Vector2(956, 252), Vector2(1042, 287), Vector2(1112, 295)]:
+	for at in [
+		Vector2(344, 210), Vector2(704, 177), Vector2(775, 346), Vector2(956, 252),
+		Vector2(1042, 287), Vector2(1112, 295), Vector2(925, 608), Vector2(1098, 662)
+	]:
 		add_lamp(at)
 	add_particles(Vector2(1170, 310), true)
 	add_particles(Vector2(615, 411), false)
@@ -100,7 +185,96 @@ func setup(source: CharacterBody2D, road: PackedVector2Array) -> void:
 	if "--village-snow-preview" in OS.get_cmdline_user_args():
 		weather.upcoming.assign([WEATHER.Kind.SNOW, WEATHER.Kind.CLEAR])
 		preview_next_weather()
+	setup_town_markers()
 	update_view(0.0)
+
+func setup_town_markers() -> void:
+	for dialogue: Resource in village.TOWN_DIALOGUES:
+		match dialogue.id:
+			&"V01":
+				add_town_marker(dialogue.id, dialogue.location, dialogue.target, CAPTAIN, 0.76)
+			&"V02":
+				add_town_marker(dialogue.id, dialogue.location, dialogue.target, VILLAGER, walker_height)
+			&"V04":
+				add_town_marker(dialogue.id, dialogue.location, dialogue.target, RAZIEL, 0.41)
+	var guard: Resource = village.TOWN_SOLDIER
+	add_town_marker(guard.id, guard.location, guard.target, SOLDIER, 0.76)
+
+func add_town_marker(id: StringName, at: Vector2, caption: String, texture: Texture2D, height: float) -> void:
+	var card := make_card(texture, height)
+	card.name = id
+	card.rotation_degrees.x = 0.0
+	card.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	card.hframes = TOWN_IDLE_FRAMES
+	card.frame = TOWN_IDLE_PHASES[id]
+	card.offset.y = 103.0 - texture.get_height() * 0.5
+	card.position = TERRAIN.world_at(at)
+	if id == &"V01" or id == &"V04":
+		card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+	if id == &"V04":
+		card.position.y += 0.36
+		# Register the painted book above the tabletop at its fixed world position.
+		card.offset.y -= 28.0
+	add_child(card)
+	town_markers[id] = card
+
+	var marker := Label3D.new()
+	marker.name = "Nameplate"
+	marker.position.y = height - 0.02 if id == &"V01" else height + 0.08
+	if id == &"V04":
+		marker.position.y = height - 0.03
+	marker.text = caption
+	marker.pixel_size = 0.004
+	marker.font_size = 26
+	marker.outline_size = 8
+	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	card.add_child(marker)
+
+func update_town_markers(delta: float) -> void:
+	var indoor: bool = cottage_state.interior_t > 0.0
+	var post: StringName = village.town_captain_post
+	if post != captain_post:
+		captain_post = post
+		if not post.is_empty():
+			var captain := town_markers[&"V01"]
+			captain.position = TERRAIN.world_at(village.town_dialogue_at(post).location)
+			captain.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED if post == &"V01" else SpriteBase3D.ALPHA_CUT_DISCARD
+	town_idle_time = fposmod(town_idle_time + delta, TOWN_IDLE_FRAMES / TOWN_IDLE_FPS)
+	var tick := int(town_idle_time * TOWN_IDLE_FPS)
+	var book_awake: bool = village.town_done(&"V03")
+	for id: StringName in town_markers:
+		var card := town_markers[id]
+		var beat := post if id == &"V01" else id
+		card.frame = 0 if id == &"V04" and not book_awake else (tick + int(TOWN_IDLE_PHASES[id])) % TOWN_IDLE_FRAMES
+		match id:
+			&"V01":
+				card.visible = (post == &"V01" and indoor) or post == &"V03"
+			&"V04":
+				card.visible = indoor
+		var marker := card.get_node("Nameplate") as Label3D
+		var selected: bool = not beat.is_empty() and (village.town_candidate == beat or (
+			village.active_dialogue != null and village.active_dialogue.id == beat
+		))
+		var ready: bool = village.town_dialogue_ready(beat)
+		if id != &"V04" and card.visible:
+			var in_dialogue: bool = village.active_dialogue != null and village.active_dialogue.id == beat
+			var dist := Vector2(walker_card.position.x - card.position.x, walker_card.position.z - card.position.z).length()
+			var was_facing: bool = bool(npc_facing_active.get(id, false))
+			var now_facing := in_dialogue or (dist <= (NPC_FACE_EXIT_RADIUS if was_facing else NPC_FACE_ENTER_RADIUS))
+			npc_facing_active[id] = now_facing
+			if now_facing:
+				var dx := walker_card.position.x - card.position.x
+				if absf(dx) > 0.08:
+					card.flip_h = dx < 0.0
+			else:
+				card.flip_h = false
+		var caption: String = village.town_dialogue_at(id).target
+		if id == &"V04" and book_awake:
+			caption = "拉结尔"
+		marker.text = ("！" if ready else "") + caption
+		marker.modulate = Color("#ffdd89") if ready else (Color("#fff3de") if selected else Color("#b9ad9b"))
+		marker.outline_modulate = Color("#38291c") if selected else Color("#191411")
+
 
 func make_card(texture: Texture2D, height: float) -> Sprite3D:
 	var card := Sprite3D.new()
@@ -201,6 +375,16 @@ func update_view(delta: float) -> void:
 	walker_card.position = at
 	if height_guide:
 		height_guide.position = at + Vector3(0.32, walker_height * 0.5, -0.06)
+	var crossing: bool = cottage_state.transitioning() or (
+		cottage_state.interior_t == 0.0 and cottage_state.at_door(walker.position)
+		and absf(walker.position.y - cottage_state.DOOR.y) <= 24.0
+	)
+	# The roof and front wall share the doorway pixels during the dissolve.
+	walker_card.render_priority = 5 if crossing else 0
+	walker_card.no_depth_test = crossing
+	var cut: SpriteBase3D.AlphaCutMode = SpriteBase3D.ALPHA_CUT_DISABLED if crossing or cottage_state.interior_t > 0.0 else SpriteBase3D.ALPHA_CUT_DISCARD
+	if walker_card.alpha_cut != cut:
+		walker_card.alpha_cut = cut
 	var art: Sprite2D = walker.get_node("Art")
 	if walker_card.texture != art.texture:
 		walker_card.texture = art.texture
@@ -212,13 +396,17 @@ func update_view(delta: float) -> void:
 	bridge_framing = 1.0 - smoothstep(28.0, 135.0, walker.position.distance_to(on_bridge)) if street_view else 0.0
 	var bridge_center := TERRAIN.world_at(TERRAIN.BRIDGE_START.lerp(TERRAIN.BRIDGE_END, 0.5))
 	goal = goal.lerp(bridge_center + Vector3(0, 0.42, 0), 0.55 * bridge_framing)
+	var cottage_goal := TERRAIN.world_at(cottage_state.CAMERA_CENTER)
+	cottage_goal += Vector3(0, 0.65 if street_view else 0.42, -0.24)
+	goal = goal.lerp(cottage_goal, 0.85 * cottage_state.interior_t)
 	focus = goal if delta == 0.0 else focus.lerp(goal, 1.0 - exp(-7.0 * delta))
 	var angle_blend := 1.0 if delta == 0.0 else 1.0 - exp(-7.0 * delta)
 	var desired_offset := STREET_OFFSET + Vector3(0, 0.58, 0.30) * bridge_framing if street_view else OVERVIEW_OFFSET
 	camera_offset = camera_offset.lerp(desired_offset, angle_blend)
 	camera.position = focus + camera_offset
-	camera.fov = lerpf(camera.fov, 47.0 if street_view else 43.0, angle_blend)
-	walker_card.scale.y = lerpf(walker_card.scale.y, 1.04 if street_view else 1.8, angle_blend)
+	if cottage_state.active_building_id.is_empty():
+		camera.fov = lerpf(camera.fov, 47.0 if street_view else 43.0, angle_blend)
+		walker_card.scale.y = lerpf(walker_card.scale.y, 1.04 if street_view else 1.8, angle_blend)
 	camera.look_at(focus)
 	update_foreground(delta)
 	var depth := (camera.to_local(at + Vector3.UP * 0.4)).z * -1.0
@@ -231,6 +419,11 @@ func update_view(delta: float) -> void:
 		for material in snow_materials:
 			material.set_shader_parameter("snow_cover", snow_cover)
 	update_time_of_day(delta)
+	cottage_art.apply(cottage_state.interior_t)
+	update_town_markers(delta)
 
 func update_foreground(delta: float) -> void:
-	fade_foreground(foreground_cards, walker_card.global_position, 0.73 * walker_card.scale.y, delta)
+	var body_h := 0.73 * walker_card.scale.y
+	fade_foreground(foreground_cards, walker_card.global_position, body_h, delta)
+	for house_3d in foreground_houses_3d:
+		house_3d.update_occlusion(camera.global_position, walker_card.global_position, body_h, delta)

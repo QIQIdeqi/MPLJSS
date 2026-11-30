@@ -7,6 +7,7 @@ const WOOD := preload("res://art/village_hd/WoodGrain.png")
 const WATER_SHADER := preload("res://shaders/hd_village_water.gdshader")
 const ORIGIN := Vector2(640, 360)
 const SCALE := 100.0
+const GROUND_CELL_SIZE := 16.0
 const WATER_Y := -0.33
 const RIVER_HALF_WIDTH := 43.0
 const BRIDGE_START := Vector2(145, 511)
@@ -103,6 +104,27 @@ static func height_at(pixel: Vector2) -> float:
 		return bridge_height(progress)
 	return ground_height(pixel, river_distance(pixel))
 
+# Interpolate the same two triangles as build_ground(), including their diagonal.
+static func rendered_ground_y(world_point: Vector3) -> float:
+	var pixel := Vector2(world_point.x, world_point.z) * SCALE + ORIGIN
+	var corner := (pixel / GROUND_CELL_SIZE).floor() * GROUND_CELL_SIZE
+	var uv := (pixel - corner) / GROUND_CELL_SIZE
+	if uv.x + uv.y > 1.0:
+		corner += Vector2.ONE * GROUND_CELL_SIZE
+		uv = Vector2.ONE - uv
+		var right := corner - Vector2(GROUND_CELL_SIZE, 0)
+		var bottom := corner - Vector2(0, GROUND_CELL_SIZE)
+		return ground_triangle_y(corner, right, bottom, uv)
+	return ground_triangle_y(corner, corner + Vector2(GROUND_CELL_SIZE, 0), corner + Vector2(0, GROUND_CELL_SIZE), uv)
+
+
+static func ground_triangle_y(corner: Vector2, x_corner: Vector2, z_corner: Vector2, uv: Vector2) -> float:
+	return ground_height(corner, river_distance(corner)) * (1.0 - uv.x - uv.y) + (
+		ground_height(x_corner, river_distance(x_corner)) * uv.x +
+		ground_height(z_corner, river_distance(z_corner)) * uv.y
+	)
+
+
 static func river_distance(pixel: Vector2) -> float:
 	var distance := INF
 	for i in RIVER.size() - 1:
@@ -155,7 +177,7 @@ func build_ground() -> void:
 	const ROWS := 122
 	for y in ROWS:
 		for x in COLS:
-			var pixel := Vector2(x * 16 - 576, y * 16 - 704)
+			var pixel := Vector2(x * GROUND_CELL_SIZE - 576, y * GROUND_CELL_SIZE - 704)
 			var p := (pixel - ORIGIN) / SCALE
 			var river_gap := river_distance(pixel)
 			var wet := 1.0 - smoothstep(22.0, 61.0, river_gap)

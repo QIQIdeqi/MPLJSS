@@ -1,0 +1,15 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/dialogue/village_dialogue.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"V04"
+npc_id = &"npc_raziel_bench"
+location = Vector2(262, 166)
+target = "药台"
+speakers = PackedStringArray("旧书", "莉莉塔", "拉结尔")
+lines = PackedStringArray("手法太糙！把那味露水挪开，你在侮辱这本伟大的典籍！", "书会说话？照你说的做，能配出有用的药吗？", "哼，看好了——先用你带回来的材料试一次！")
+reveal_recipe = "recipe_burst"
+first_clear_materials = Dictionary[String, int]({"dew": 1, "fire_powder": 1})
+repeat_hint = "还愣着干什么？按 F 或 Q 开始炼药！"
