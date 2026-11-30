@@ -170,6 +170,9 @@ func check_village(save_path: String) -> void:
 	tap(KEY_SPACE)
 	await process_frame
 	check(not panel.visible, "the dodge key does not activate the focused HUD button")
+	village.save.set_value("town_story", "V02", true)
+	village.save.set_value("town_story", "V04", true)
+	village._physics_process(0.2)
 	tap(KEY_Q)
 	await process_frame
 	tap(KEY_G)
@@ -177,6 +180,7 @@ func check_village(save_path: String) -> void:
 	check(village.workbench_ui.visible and not panel.visible, "Q opens workbench and G cannot interrupt it")
 	tap(KEY_ESCAPE)
 	await process_frame
+	village._physics_process(0.2)
 	tap(KEY_F)
 	await process_frame
 	tap(KEY_G)
