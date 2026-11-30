@@ -34,10 +34,10 @@ const WORKSHOP_ROUTE := [
 	{&"id": &"workshop_material_drop", &"title": "材料掉落提升", &"prices": [10], &"description": "提高出战时获得炼金材料的机会。"},
 	{&"id": &"workshop_dodge_1", &"title": "闪避冷却", &"prices": [8], &"description": "缩短普通闪避冷却。"},
 	{&"id": &"workshop_pickup_2", &"title": "拾取范围", &"prices": [8], &"description": "扩大地面掉落物的拾取距离。"},
-	{&"id": &"workshop_success_rate", &"title": "炼金成功率提升", &"prices": [15], &"description": "提高适用配方的炼制成功率。"},
+	{&"id": &"workshop_success_rate", &"title": "添渣稳火", &"prices": [15], &"description": "解锁稳火。拉风箱时在第一段亮弧松开，消耗 1 份炉渣，成功率提高 15 个百分点。专方首试免渣。"},
 	{&"id": &"workshop_xp_2", &"title": "经验获取", &"prices": [12], &"description": "提高拾取经验球时获得的经验。"},
 	{&"id": &"workshop_dodge_2", &"title": "闪避冷却", &"prices": [12], &"description": "缩短普通闪避冷却。"},
-	{&"id": &"workshop_input_capacity", &"title": "投料扩容", &"prices": [25, 30], &"description": "Ⅰ级可投入三种不同材料，Ⅱ级可投入四种。"},
+	{&"id": &"workshop_input_capacity", &"title": "过压与封瓶", &"prices": [25, 30], &"description": "Ⅰ级解锁过压淬炼，在高压窗口松手，以成功率换取淬火。Ⅱ级解锁邪门封瓶，可选一枚正负印章，消耗两份材料做成歪货。"},
 	{&"id": &"workshop_pickup_3", &"title": "拾取范围", &"prices": [16], &"description": "扩大地面掉落物的拾取距离。"},
 	{&"id": &"workshop_xp_3", &"title": "经验获取", &"prices": [16], &"description": "提高拾取经验球时获得的经验。"},
 	{&"id": &"workshop_exchange", &"title": "材料置换", &"prices": [35], &"description": "在工房用富余材料换取所需的常用材料。"},
@@ -71,6 +71,11 @@ func ordered_ids(route: StringName) -> Array[StringName]:
 
 func gold() -> int:
 	return maxi(0, int(_profile.save.get_value("village", "coins", 0)))
+
+
+func workshop_processing_tier() -> int:
+	var ranks := _valid_ranks()
+	return int(ranks.get("workshop_success_rate", 0)) + int(ranks.get("workshop_input_capacity", 0))
 
 
 func node_info(id: StringName) -> Dictionary:

@@ -36,9 +36,12 @@ func _run() -> void:
 	await process_frame
 	check(ui.level_buttons.size() == catalog.selectable_levels().size(), "actual catalog drives visible destinations")
 	check(ui.level_buttons.has(&"greyford_01") and not ui.level_buttons.has(&"village_greyford"), "Greyford is selectable and the village is not a destination")
+	for id in ui.level_buttons:
+		var destination = catalog.find_level(id)
+		check(destination.kind == LEVEL_ENTRY.Kind.NORMAL and destination.enabled and destination.selectable, "destination is playable: %s" % id)
 	check(not ui.level_buttons.has(&"greyford_01_boss"), "Boss is not a village destination")
-	check(ui.ability_buttons.size() == 7, "initial plus six abilities are present")
-	check(ui.ability_buttons[&"bounce"].disabled, "out-of-stock ability cannot be selected")
+	check(ui.ability_buttons.size() == 2 and ui.ability_buttons.has(&"initial") and ui.ability_buttons.has(&"burst"), "free entry and the item in stock appear")
+	check(not ui.ability_buttons.has(&"bounce"), "undiscovered and unavailable items stay hidden")
 	check(not ui.confirm_button.disabled, "free initial entry is available")
 	var ability_viewport: Rect2 = ui.initial_list.get_parent().get_parent().get_global_rect()
 	for button in ui.ability_buttons.values():

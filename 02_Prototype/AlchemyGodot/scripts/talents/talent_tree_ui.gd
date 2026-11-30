@@ -196,7 +196,7 @@ func _refresh_details() -> void:
 		_tag.text = "共享阵心"
 		_summary.text = "默认点亮"
 		_description.text = "沿出战或工房路线花费金币学习。每两个属性节点之后有一个功能节点。"
-		_status.text = "当前版本仅记录等级。"
+		_status.text = "工房路线可解锁风箱加工手势。"
 	elif _selected == TALENTS.SEALED_ID:
 		_tag.text = "封印"
 		_summary.text = "暂未开放"
@@ -206,7 +206,8 @@ func _refresh_details() -> void:
 		var route_name := "出战" if data.route == TALENTS.COMBAT else "工房"
 		_tag.text = "%s   /   %s" % [route_name, "功能节点" if data.large else "属性节点"]
 		_summary.text = "等级 %s / %s" % [_rank_label(_displayed_rank), _rank_label(data.max_rank)]
-		_description.text = "%s\n\n当前版本仅记录等级。" % data.description
+		var workshop_action := _selected == &"workshop_success_rate" or _selected == &"workshop_input_capacity"
+		_description.text = String(data.description) if workshop_action else "%s\n\n当前版本仅记录等级。" % data.description
 		var parent: Dictionary = _node_info[data.parent]
 		_requirement.text = "前置：%s · %s" % [parent.title, "已点亮" if data.parent == TALENTS.ROOT_ID else "Ⅰ级"]
 		_requirement.show()

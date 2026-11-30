@@ -32,6 +32,7 @@ const LEVEL_PRESET := preload("res://levels/preset.gd")
 const INFINITE_LAYOUT := preload("res://scripts/infinite_field_layout.gd")
 const FIELD_EVENTS := preload("res://scripts/field_event_runtime.gd")
 const ALCHEMY_SYSTEM := preload("res://scripts/alchemy/alchemy_system.gd")
+const WORKSHOP_COMBAT := preload("res://scripts/alchemy/workshop_combat.gd")
 const ALCHEMY_MANAGER := preload("res://scripts/alchemy/alchemy_manager.gd")
 const UPGRADE_UI := preload("res://scenes/upgrade_ui.tscn")
 const ENTRY_SELECT := preload("res://scenes/entry_select_ui.tscn")
@@ -93,6 +94,7 @@ var fallback_skill_visuals: Array[Dictionary] = []
 var inventory := [0, 0, 0, 0, 0, 0]
 var brew
 var alchemy_system: ALCHEMY_SYSTEM
+var workshop_combat: WORKSHOP_COMBAT
 var skill_mobility: SKILL_MOBILITY
 var independent_field: INDEPENDENT_FIELD
 var independent_guard: INDEPENDENT_GUARD
@@ -312,7 +314,8 @@ func _ready() -> void:
 		profile_store.setup(save, profile_path())
 		run_manager = RunManager.new()
 		run_manager.setup(profile_store)
-		run_manager.start_run(String(incoming_run.get("run_id", RunConfig.new_run_id())))
+		var active_run_id := String(incoming_run.get("run_id", RunConfig.entry_id))
+		run_manager.start_run(active_run_id if not active_run_id.is_empty() else RunConfig.new_run_id())
 		run_manager.material_collected.connect(on_material_collected)
 		upgrade_ui = UPGRADE_UI.instantiate()
 		add_child(upgrade_ui)
@@ -410,8 +413,12 @@ func setup_combat_skills(ability: String) -> void:
 	alchemy_system = ALCHEMY_SYSTEM.new()
 	alchemy_system.name = "AlchemySystem"
 	add_child(alchemy_system)
-	alchemy_system.ability_id = ability
+	workshop_combat = WORKSHOP_COMBAT.new()
+	workshop_combat.equip(ability)
+	alchemy_system.ability_id = workshop_combat.active_ability()
 	alchemy_system.setup(self, save)
+	alchemy_system.skills.basic_skill_cast.connect(workshop_combat.on_basic_cast)
+	alchemy_system.skills.basic_skill_hit.connect(workshop_combat.on_basic_hit.bind(self))
 	alchemy_system.upgrade_offered.connect(on_upgrade_offered)
 	skill_mobility = SKILL_MOBILITY.new()
 	skill_mobility.setup(alchemy_system.skills, player, play_skill_fx)
@@ -499,6 +506,9 @@ func activate_stage() -> void:
 	process_mode = Node.PROCESS_MODE_INHERIT
 	$Interface.show()
 	if combat:
+		if incoming_run.is_empty():
+			workshop_combat.begin_tracking(profile_store)
+		workshop_combat.refresh_tracking(profile_store, run_manager.ledger)
 		if DisplayServer.get_name() != "headless" and not is_instance_valid(hd_view):
 			hd_view = HD_BATTLE.new()
 			add_child(hd_view)
@@ -634,7 +644,7 @@ func _input(event: InputEvent) -> void:
 	if workbench_ui.visible and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		workbench_ui.close()
-		player.locked = false
+		player.locked = workbench_ui.visible
 
 func town_priority_input(event: InputEvent) -> bool:
 	var interact := event.is_action_pressed("interact", true)
@@ -802,6 +812,8 @@ func finish_town_dialogue(skipped: bool) -> void:
 	save.set_value("town_story", String(dialogue.id), true)
 	if not dialogue.reveal_recipe.is_empty():
 		profile_store.mark_recipe_found(dialogue.reveal_recipe)
+		if not profile_store.workshop.discoveries.has(dialogue.reveal_recipe):
+			profile_store.workshop.discoveries[dialogue.reveal_recipe] = {"version": AlchemyService.VERSION, "tried": false, "last": "药屋教学"}
 	if not startup_error.is_empty() or not profile_store.save_profile():
 		profile_store.restore(before)
 		show_town_notice("保存失败，请重新对话。")
@@ -1129,6 +1141,11 @@ func record_greyford(event: String, data: Dictionary) -> void:
 			"run_id": run_manager.ledger.run_id, "data": data}))
 
 func advance_combat_skills(delta: float, basic_attack_enabled := true) -> void:
+	if workshop_combat and not workshop_combat.item.is_empty():
+		workshop_combat.advance(delta, self, alchemy_system.skills)
+		alchemy_system.ability_id = String(alchemy_system.skills.ability_id)
+		if ended or boss_death:
+			return
 	if basic_attack_enabled:
 		until_attack -= delta
 		if until_attack <= 0:
@@ -1267,7 +1284,8 @@ func start_boss_actor() -> void:
 	update_camera(0.0)
 
 func capture_run() -> Dictionary:
-	var state := {"run_id": run_manager.run_id, "ability": alchemy_system.ability_id,
+	var state := {"run_id": run_manager.run_id, "ability": workshop_combat.item_key,
+		"workshop_combat": workshop_combat.snapshot(),
 		"stage_seed": rng.seed, "rng_seed": rng.seed, "rng_state": rng.state, "run_rewards_saved": run_rewards_saved,
 		"materials": run_manager.ledger.materials.duplicate(true),
 		"settlement_status": run_manager.ledger.settlement_status, "skills": [],
@@ -1293,6 +1311,9 @@ func capture_run() -> Dictionary:
 	return state
 
 func restore_run(state: Dictionary) -> void:
+	workshop_combat.restore(state.get("workshop_combat", {}))
+	workshop_combat.update_modifiers(alchemy_system.skills)
+	alchemy_system.ability_id = String(alchemy_system.skills.ability_id)
 	for key in ["hp", "xp", "level", "coins", "kills", "run_time", "until_attack", "hurt_cooldown", "inventory", "first_brew", "opening_supply_eligible", "run_rewards_saved"]:
 		if state.has(key):
 			set(key, state[key])
@@ -1907,7 +1928,7 @@ func damage_enemy(entry: Dictionary, damage: float) -> void:
 	var death: Tween = body.play_death()
 	death.finished.connect(remove_defeated.bind(body), CONNECT_ONE_SHOT)
 	# 素材掉落（V1.1 第3章）：按掉落表生成，自动拾取写入本局账本
-	drop_materials(at, entry.get("elite", false), false)
+	drop_materials(at, entry.get("elite", false), false, body.kind == FIELD_ENEMY.Kind.MUSHROOM)
 	if kills == 8 and opening_supply_eligible:
 		for i in 3:
 			if inventory[i] == 0:
@@ -1956,11 +1977,13 @@ func show_combat_text(at: Vector2, message: String, color: Color) -> void:
 	tween.chain().tween_callback(label.queue_free)
 
 # 普通与精英掉落留在地面，Boss 掉落在胜利结算前直接入本局账本。
-func drop_materials(at: Vector2, elite: bool, boss_entity: bool) -> void:
+func drop_materials(at: Vector2, elite: bool, boss_entity: bool, mushroom := false) -> void:
 	if not run_manager:
 		return
 	var enemy_type := "boss" if boss_entity else ("elite" if elite else "common")
 	var drops: Array = DROP_TABLE.for_enemy_type(enemy_type)
+	if mushroom and not boss_entity:
+		drops = drops + DROP_TABLE.MUSHROOM_BONUS
 	for entry in drops:
 		if rng.randf() > float(entry.chance):
 			continue
@@ -1996,6 +2019,8 @@ func _material_color(material_id: String) -> Color:
 		"magic_shard": return Color(0.65, 0.45, 1.00)   # 魔法碎片 紫
 		"wind_crystal": return Color(0.45, 0.90, 0.60)  # 风晶 翠绿
 		"earth_core": return Color(0.70, 0.55, 0.35)    # 土髓 土棕
+		"poison_sac": return Color("#b5e85e")
+		"ember_core": return Color("#ff7438")
 		_: return Color(0.9, 0.9, 0.9)
 
 func _material_gradient(color: Color) -> Gradient:
@@ -2005,6 +2030,8 @@ func _material_gradient(color: Color) -> Gradient:
 	return g
 
 func on_material_collected(run_id: String, material_id: String, amount: int) -> void:
+	if workshop_combat:
+		workshop_combat.refresh_tracking(profile_store, run_manager.ledger)
 	# HUD 获得提示（V1.1 第3.3节）：短暂显示最近获得的素材
 	var name := MATERIALS.name_of(material_id)
 	show_pickup_notice("%s ×%d" % [name, amount])

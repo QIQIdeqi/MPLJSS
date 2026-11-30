@@ -10,6 +10,7 @@ var panel := ""
 var map_bounds: Rect2
 var slot_cooldowns: Array[SLOT_COOLDOWN] = []
 var phase_caption: Label
+var workshop_caption: Label
 
 @onready var minimap: Control = $Right/Map
 @onready var overlay: ColorRect = $Overlay
@@ -29,6 +30,16 @@ func _ready() -> void:
 	phase_caption.add_theme_constant_override("shadow_offset_y", 1)
 	phase_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	$Top.add_child(phase_caption)
+	workshop_caption = Label.new()
+	workshop_caption.name = "WorkshopItem"
+	workshop_caption.position = Vector2(22, 22)
+	workshop_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	workshop_caption.add_theme_font_size_override("font_size", 15)
+	workshop_caption.add_theme_color_override("font_color", Color("#f1e5c9"))
+	workshop_caption.add_theme_color_override("font_outline_color", Color("#252928"))
+	workshop_caption.add_theme_constant_override("outline_size", 4)
+	add_child(workshop_caption)
+	move_child(workshop_caption, overlay.get_index())
 	$Bottom/Alchemy.pressed.connect(toggle_alchemy)
 	$Bottom/Bag.pressed.connect(toggle_bag)
 	minimap.draw.connect(draw_minimap)
@@ -60,6 +71,20 @@ func _process(_delta: float) -> void:
 	$Bottom/XPText.text = "%d / %d" % [field.xp, field.level * 6]
 	var brewing: bool = is_instance_valid(field.brew) and field.brew.blocks_world()
 	phase_caption.visible = not field.stage_is_boss and not brewing
+	if field.workshop_combat:
+		var lines := PackedStringArray()
+		var kit = field.workshop_combat
+		if not kit.item.is_empty():
+			var label := String(kit.item.get("name", ""))
+			if kit.spent:
+				label += " · 已耗尽"
+			elif kit.flawed_started_at >= 0.0:
+				label += " · 剩余 %d 秒" % ceili(maxf(0.0, 6.0 - kit.elapsed + kit.flawed_started_at))
+			lines.append(label)
+		if not kit.tracking_text.is_empty():
+			lines.append(kit.tracking_text)
+		workshop_caption.text = "\n".join(lines)
+		workshop_caption.visible = not brewing and not field.ended
 	$Bottom.visible = not brewing
 	$Notice.visible = not brewing
 	$Notice/Text.text = field.hint.text

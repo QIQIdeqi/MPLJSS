@@ -25,11 +25,16 @@ const ELITE_DROPS := [
 
 # BOSS 掉落：固定、可预期的素材收益
 const BOSS_DROPS := [
+	{"material_id": "ember_core",   "chance": 1.0, "min": 1, "max": 1},
 	{"material_id": "fire_powder",  "chance": 1.0, "min": 3, "max": 4},
 	{"material_id": "dew",          "chance": 1.0, "min": 3, "max": 4},
 	{"material_id": "magic_shard",  "chance": 1.0, "min": 2, "max": 3},
 	{"material_id": "wind_crystal", "chance": 1.0, "min": 2, "max": 3},
 	{"material_id": "earth_core",   "chance": 1.0, "min": 2, "max": 3},
+]
+
+const MUSHROOM_BONUS := [
+	{"material_id": "poison_sac", "chance": 0.25, "min": 1, "max": 1},
 ]
 
 # 按敌人类型取掉落表

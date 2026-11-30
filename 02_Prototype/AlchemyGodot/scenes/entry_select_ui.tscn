@@ -155,7 +155,7 @@ theme_override_colors/font_color = Color(0.97, 0.89, 0.69, 1)
 
 [node name="Subtitle" type="Label" parent="Panel/Margin/Content/Header/Titles"]
 layout_mode = 2
-text = "选好目的地与本局能力，再从雾门出发。"
+text = "选好目的地与本局携带的道具，再从雾门出发。"
 theme_override_font_sizes/font_size = 14
 
 [node name="Close" type="Button" parent="Panel/Margin/Content/Header"]
@@ -248,7 +248,7 @@ autowrap_mode = 3
 
 [node name="ChooseHint" type="Label" parent="Panel/Margin/Content/Columns/Destination/Row/Details/DescriptionScroll/DescriptionContent"]
 layout_mode = 2
-text = "点击左侧关卡更新预览。\n切换目的地会保留能力选择。"
+text = "点击左侧关卡更新预览。\n切换目的地会保留已选道具。"
 theme_override_font_sizes/font_size = 12
 autowrap_mode = 3
 
@@ -263,7 +263,7 @@ theme_override_constants/separation = 10
 
 [node name="Heading" type="Label" parent="Panel/Margin/Content/Columns/Abilities"]
 layout_mode = 2
-text = "② 本局炼金能力 · 携带 1 项"
+text = "② 本局战斗道具 · 携带 1 件"
 theme_override_font_sizes/font_size = 22
 
 [node name="AbilityScroll" type="ScrollContainer" parent="Panel/Margin/Content/Columns/Abilities"]
@@ -288,15 +288,16 @@ theme_override_constants/h_separation = 9
 theme_override_constants/v_separation = 9
 
 [node name="AbilityHint" type="Label" parent="Panel/Margin/Content/Columns/Abilities"]
+unique_name_in_owner = true
 layout_mode = 2
-text = "基础炼金永久可用，其他能力需要先在工房制作。"
+text = "基础炼金可免费出战，成品可在村庄工房制作。"
 theme_override_font_sizes/font_size = 12
 autowrap_mode = 3
 
 [node name="Feedback" type="Label" parent="Panel/Margin/Content"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "切换关卡和能力不会消耗库存，确认出发后才会消耗。"
+text = "确认入场后消耗所选成品一件。"
 theme_override_font_sizes/font_size = 13
 autowrap_mode = 3
 
@@ -330,7 +331,7 @@ custom_minimum_size = Vector2(110, 0)
 
 [node name="Label" type="Label" parent="Panel/Margin/Content/Footer/AbilityInfo"]
 layout_mode = 2
-text = "携带能力"
+text = "本局携带"
 theme_override_font_sizes/font_size = 12
 
 [node name="AbilitySummary" type="Label" parent="Panel/Margin/Content/Footer/AbilityInfo"]

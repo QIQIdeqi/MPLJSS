@@ -317,31 +317,21 @@ func workbench_gate() -> void:
 	var profile: ProfileStore = village.profile_store
 	for id in ["dew", "fire_powder", "wind_crystal"]:
 		profile.material_inventory[id] = 2
-	var feedback: Label = workbench.get_node("Panel/Margin/Scroll/VBox/Feedback")
 	workbench.open()
-	workbench._select_material("dew")
-	workbench._select_material("fire_powder")
-	workbench._submit_experiment()
-	var success := feedback.text
-	check(not success.is_empty() and profile.recipe_state("recipe_burst") == ProfileStore.RECIPE_STATE_FOUND
-		and profile.material_count("dew") == 1 and profile.material_count("fire_powder") == 1, "G0 workbench succeeds, discovers recipe and consumes both materials")
-	check_feedback_rebuild(workbench, feedback, success)
 	workbench._select_material("wind_crystal")
 	workbench._select_material("fire_powder")
 	workbench._submit_experiment()
-	check(not feedback.text.is_empty() and feedback.text != success and profile.material_count("wind_crystal") == 2
-		and profile.material_count("fire_powder") == 1, "G0 failed workbench experiment preserves materials")
-	check_feedback_rebuild(workbench, feedback, feedback.text)
-	village.free()
-
-func check_feedback_rebuild(workbench: CanvasLayer, feedback: Label, expected: String) -> void:
+	workbench._submit_experiment()
+	workbench.close() # Skip the already committed animation and expose the receipt.
+	check(workbench.visible and workbench.feedback.text.contains("粗炼火花"), "G0 same-screen result can be read after skipping")
+	check(profile.ability_count("spark") == 1 and profile.material_count("wind_crystal") == 1
+		and profile.material_count("fire_powder") == 1, "G0 one common item for two materials; repeated Enter does not charge twice")
 	workbench._select_material("dew")
-	check(feedback.text == expected, "G0 feedback survives material selection")
 	workbench._remove_material(0)
-	check(feedback.text == expected, "G0 feedback survives material removal")
+	check(profile.material_count("dew") == 2, "G0 withdrawing an uncommitted ingredient is free")
 	workbench.close()
-	workbench.open()
-	check(feedback.text == expected, "G0 feedback survives reopening")
+	check(not workbench.visible, "G0 return to village after reviewing the result")
+	village.free()
 
 func boss_loot_gate() -> void:
 	var field := (load("res://scenes/levels/greyford_01_boss.tscn") as PackedScene).instantiate()

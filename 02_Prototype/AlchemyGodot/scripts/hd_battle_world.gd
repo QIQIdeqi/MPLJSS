@@ -251,6 +251,11 @@ func update_actor_cards() -> void:
 				motes.initial_velocity_max = 0.45
 				motes.emitting = true
 				pickup.motes.visibility_layer = SOURCE_HIDDEN_LAYER
+	for drop in field.material_drops:
+		var source: Sprite2D = drop.sprite
+		if is_instance_valid(source) and not source.is_queued_for_deletion():
+			var card := update_card(source, source.position, live, true)
+			card.position.y = 0.11 + 0.03 * sin(field.material_drop_float * 5.0 + source.position.x)
 	for i in range(raised_hits.size() - 1, -1, -1):
 		var hit: Node2D = raised_hits[i]
 		if not is_instance_valid(hit) or hit.is_queued_for_deletion():

@@ -6,6 +6,8 @@ extends RefCounted
 
 const MATERIALS := preload("res://data/materials/material_data.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
+const CATALOG := preload("res://scripts/alchemy/workshop_catalog.gd")
+const LEGACY_RECIPES := preload("res://data/materials/recipe_data.gd")
 
 const SAVE_SECTION_MATERIAL := "material_inventory"
 const SAVE_SECTION_ABILITY := "ability_inventory"
@@ -22,9 +24,10 @@ var material_inventory: Dictionary = {}   # material_id -> int（永久素材库
 var ability_inventory: Dictionary = {}    # ability_id -> int（炼金能力库存）
 var settled_runs: Array = []              # 已结算的 run_id（幂等防重复）
 var recipe_states: Dictionary = {}        # recipe_id -> 状态（unknown/failed/found）
-var current_tier := 2                     # 当前阶段投入种类上限（前2/中3/后4）
+var current_tier := 2                     # 旧档字段保留；V2 固定双槽
 var save_path := ""
 var last_error: Error = OK
+var workshop: Dictionary = {}
 
 
 func setup(p_save: ConfigFile, p_save_path: String = "") -> void:
@@ -40,10 +43,42 @@ func load_profile() -> void:
 	for id in MATERIALS.ids():
 		material_inventory[id] = int(save.get_value(SAVE_SECTION_MATERIAL, String(id), 0))
 	for id in ABILITIES.ids():
-		ability_inventory[id] = int(save.get_value(SAVE_SECTION_ABILITY, String(id), 0))
+		ability_inventory[id] = 0
+	if save.has_section(SAVE_SECTION_ABILITY):
+		for id in save.get_section_keys(SAVE_SECTION_ABILITY):
+			if not CATALOG.item(id).is_empty():
+				ability_inventory[id] = maxi(0, int(save.get_value(SAVE_SECTION_ABILITY, id, 0)))
 	settled_runs = save.get_value(SAVE_SECTION_SETTLED, "ids", []).duplicate()
 	recipe_states = save.get_value(SAVE_SECTION_RECIPES, "states", {}).duplicate(true)
-	current_tier = int(save.get_value(SAVE_SECTION_RECIPES, "tier", 2))
+	current_tier = 2
+	workshop = {"pity":[0,0,0], "discoveries":{}, "blueprints":{}, "general":{}, "residue":{},
+		"seed":0, "next_sequence":1, "receipt":{}, "favorite":"", "tracked":""}
+	var stored: Dictionary = save.get_value("workshop", "state", {})
+	for key in workshop:
+		if stored.has(key) and typeof(stored[key]) == typeof(workshop[key]):
+			workshop[key] = stored[key]
+	workshop = workshop.duplicate(true)
+	if not stored.has("seed"):
+		workshop.seed = int(save.get_value("profile", "workshop_seed", save.encode_to_text().hash()))
+	save.set_value("profile", "workshop_seed", workshop.seed)
+	if workshop.pity.size() != 3:
+		workshop.pity = [0,0,0]
+	for index in 3:
+		workshop.pity[index] = clampi(int(workshop.pity[index]), 0, 3)
+	workshop.next_sequence = maxi(1, int(workshop.next_sequence))
+	if not stored.has("discoveries"):
+		_migrate_discoveries()
+
+func _migrate_discoveries() -> void:
+	for r in LEGACY_RECIPES.all():
+		var aliases := [r.recipe_id, r.ability_id, LEGACY_RECIPES.combo_key(r.inputs)]
+		if r.has("legacy_inputs"):
+			aliases.append(LEGACY_RECIPES.combo_key(r.legacy_inputs))
+		for alias in aliases:
+			if recipe_state(alias) == RECIPE_STATE_FOUND:
+				workshop.discoveries[r.recipe_id] = {"version":2, "last":"旧档已发现"}
+				mark_recipe_found(r.recipe_id)
+				break
 
 func save_profile() -> bool:
 	for id in material_inventory:
@@ -53,14 +88,17 @@ func save_profile() -> bool:
 	save.set_value(SAVE_SECTION_SETTLED, "ids", settled_runs)
 	save.set_value(SAVE_SECTION_RECIPES, "states", recipe_states)
 	save.set_value(SAVE_SECTION_RECIPES, "tier", current_tier)
+	save.set_value("workshop", "state", workshop.duplicate(true))
 	last_error = write_save(save, save_path)
 	return last_error == OK
 
 # 空路径用于内存测试；实际游戏统一经此写盘，避免切场景丢失工房产出。
 static func write_save(data: ConfigFile, path: String) -> Error:
+	if not data.has_section_key("profile", "workshop_seed"):
+		data.set_value("profile", "workshop_seed", randi())
+	data.set_value("profile", "schema_version", 2)
 	if path.is_empty():
 		return OK
-	data.set_value("profile", "schema_version", 1)
 	var temporary := path + ".tmp"
 	var err := data.save(temporary)
 	if err != OK:
@@ -78,18 +116,28 @@ static func write_save(data: ConfigFile, path: String) -> Error:
 static func load_save(data: ConfigFile, path: String) -> Error:
 	var err := data.load(path)
 	if err == OK:
-		return OK if int(data.get_value("profile", "schema_version", 0)) <= 1 else ERR_FILE_UNRECOGNIZED
+		return _prepare_loaded_config(data)
 	# 文件缺失但备份仍在时同样可恢复；不会把坏文件当作新档覆盖。
 	var backup := ConfigFile.new()
 	if backup.load(path + ".bak") == OK:
-		if int(backup.get_value("profile", "schema_version", 0)) > 1:
+		if int(backup.get_value("profile", "schema_version", 0)) > 2:
 			return ERR_FILE_UNRECOGNIZED
 		var recovered := DirAccess.copy_absolute(ProjectSettings.globalize_path(path + ".bak"), ProjectSettings.globalize_path(path))
 		if recovered != OK:
 			return recovered
 		data.clear()
-		return data.parse(backup.encode_to_text())
+		var parsed := data.parse(backup.encode_to_text())
+		return _prepare_loaded_config(data) if parsed == OK else parsed
 	return err
+
+# An old file may be opened or closed many times before its first V2 write.
+# Derive its first seed from the untouched file contents, before menus mutate it.
+static func _prepare_loaded_config(data: ConfigFile) -> Error:
+	if int(data.get_value("profile", "schema_version", 0)) > 2:
+		return ERR_FILE_UNRECOGNIZED
+	if not data.has_section_key("profile", "workshop_seed"):
+		data.set_value("profile", "workshop_seed", data.encode_to_text().hash())
+	return OK
 
 func snapshot() -> Dictionary:
 	return {
@@ -99,6 +147,7 @@ func snapshot() -> Dictionary:
 		"settled": settled_runs.duplicate(),
 		"recipes": recipe_states.duplicate(true),
 		"tier": current_tier,
+		"workshop": workshop.duplicate(true),
 	}
 
 func restore(state: Dictionary) -> void:
@@ -109,10 +158,11 @@ func restore(state: Dictionary) -> void:
 	settled_runs = state.settled.duplicate()
 	recipe_states = state.recipes.duplicate(true)
 	current_tier = int(state.tier)
+	workshop = state.workshop.duplicate(true)
 
 # 调用方先验证并初始化目标场景，再提交。相同入场号重试不重复扣库存。
 func commit_entry_ability(ability_id: String, level_id: String, entry_id: String) -> bool:
-	if level_id.is_empty() or entry_id.is_empty() or (ability_id != ABILITIES.ABILITY_INITIAL and ABILITIES.by_id(ability_id).is_empty()):
+	if level_id.is_empty() or entry_id.is_empty() or (ability_id != ABILITIES.ABILITY_INITIAL and CATALOG.item(ability_id).is_empty()):
 		last_error = ERR_INVALID_PARAMETER
 		return false
 	if String(save.get_value("entry", "last_id", "")) == entry_id:
@@ -126,6 +176,12 @@ func commit_entry_ability(ability_id: String, level_id: String, entry_id: String
 	save.set_value("entry", "last_id", entry_id)
 	save.set_value("entry", "ability_id", ability_id)
 	save.set_value("entry", "level_id", level_id)
+	var residue: Dictionary = workshop.residue
+	if residue.get("state","") == "wall":
+		residue.state = "bound"
+		residue.run_id = entry_id
+	else:
+		workshop.residue = {}
 	if save_profile():
 		return true
 	restore(before)
@@ -157,12 +213,12 @@ func mark_recipe_failed(recipe_id: String) -> void:
 	if recipe_state(recipe_id) != RECIPE_STATE_FOUND:
 		recipe_states[recipe_id] = RECIPE_STATE_FAILED
 
-# 阶段投入上限（讨论版第7章）：前2/中3/后4
+# V1 调用仍能读取接口；阶段升级不再增加投料槽。
 func tier_limit() -> int:
-	return current_tier
+	return 2
 
-func set_tier(tier: int) -> void:
-	current_tier = clampi(tier, 2, 4)
+func set_tier(_tier: int) -> void:
+	current_tier = 2
 
 # ---- 结算幂等 ----
 func has_settled(run_id: String) -> bool:
@@ -180,6 +236,13 @@ func commit_run_materials(run_id: String, summary: Dictionary) -> bool:
 		return false
 	for id in summary:
 		material_inventory[id] = material_count(id) + int(summary[id])
+	var residue: Dictionary = workshop.residue
+	if residue.get("state","") == "bound" and residue.get("run_id","") == run_id:
+		workshop.residue = {}
+		for id in summary:
+			if int(summary[id]) > 0 and MATERIALS.by_id(id).get("tag", "") == residue.tag:
+				workshop.residue = {"state":"ready", "tag":residue.tag, "run_id":run_id}
+				break
 	mark_settled(run_id)
 	return true
 

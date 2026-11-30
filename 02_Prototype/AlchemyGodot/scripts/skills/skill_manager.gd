@@ -1,6 +1,9 @@
 class_name SkillManager
 extends RefCounted
 
+signal basic_skill_cast
+signal basic_skill_hit(entry: Dictionary, at: Vector2)
+
 # V2 的逻辑层：投射物、区域、刻印和固定连锁都在这里保有真实寿命，
 # 不在施放帧直接结算全部伤害。field 只负责敌人、伤害反馈与视觉桥接。
 const SKILLS := preload("res://data/skills/skill_data.gd")
@@ -18,6 +21,8 @@ var active: Array[Dictionary] = []
 var chain_cooldowns: Dictionary = {}
 var brittle_marks: Dictionary[int, Dictionary] = {}
 var combat_clock := 0.0
+var cooldown_scale := 1.0
+var damage_scale := 1.0
 var combo_rules := COMBO_RULES.new()
 
 func setup(p_ability_id: StringName, p_field) -> void:
@@ -32,6 +37,7 @@ func add_skill(skill_id: StringName) -> bool:
 	runtime.setup(skill_id, ability_id, [])
 	if runtime.base.is_empty():
 		return false
+	runtime.cast_started.connect(basic_skill_cast.emit)
 	runtimes.append(runtime)
 	return true
 
@@ -72,7 +78,7 @@ func cast_equipped(delta: float, player_pos: Vector2, enemies: Array, apply_hit:
 	for chain_id in chain_cooldowns.keys():
 		chain_cooldowns[chain_id] = maxf(0.0, float(chain_cooldowns[chain_id]) - delta)
 	for runtime in runtimes:
-		runtime.tick(delta)
+		runtime.tick(delta / cooldown_scale)
 		if not runtime.ready():
 			continue
 		if _cast_extension(runtime, player_pos, enemies, context):
@@ -246,10 +252,13 @@ func _cast_wind_flask(runtime: SkillRuntime, from: Vector2, facing: Vector2, ene
 				away = angle
 			var displacement := away * push * (.5 if bool(entry.get("elite", false)) else 1.0)
 			displacement = _clamp_to_bounds(body.position + displacement, bounds) - body.position
+			var impact := body.position
 			if body is CharacterBody2D:
 				body.move_and_collide(displacement)
 			else:
 				body.position += displacement
+			if not body.position.is_equal_approx(impact):
+				basic_skill_hit.emit(entry, impact)
 
 func _inside_wind_cone(from: Vector2, direction: Vector2, point: Vector2, half_angle: float) -> bool:
 	var toward := from.direction_to(point)
@@ -311,16 +320,22 @@ func _cast_branch(runtime: SkillRuntime, from: Vector2, target: Dictionary, bran
 	var point: Vector2 = target.body.position
 	var ratio := float(branch.get("ratio", 1.0))
 	if runtime.skill_id in [BLAST_FLASK, BRITTLE_FLASK]:
-		_launch_ground_flask(runtime, from, branch.get("landing", point), branch)
+		var flight := branch.duplicate()
+		if _supports_modifier(runtime, ABILITIES.ABILITY_HOMING):
+			flight.homing_target = target
+		_launch_ground_flask(runtime, from, branch.get("landing", point), flight)
 		return
 	var behavior := runtime.behavior()
 	match behavior:
 		SKILLS.BEHAVIOR_CRYSTAL:
 			var direction := from.direction_to(point)
 			var radius := 42.0 * _branch_area_ratio(branch)
-			for index in int(runtime.value("count", 5)):
+			var count := int(runtime.value("count", 5))
+			var extra := 1 if _supports_modifier(runtime, ABILITIES.ABILITY_PIERCE) else 0
+			for index in count + extra:
 				active.append({"kind":"delayed_hit", "runtime":runtime, "left":float(runtime.value("step_delay", .06)) * index,
-					"pos":from + direction * (58.0 + index * 46.0), "radius":radius, "ratio":ratio,
+					"pos":from + direction * (58.0 + index * 46.0), "radius":radius, "ratio":ratio if index < count else ratio * 0.9,
+					"secondary":index >= count,
 					"direction":direction, "split_side":int(branch.get("split_side", 0))})
 		SKILLS.BEHAVIOR_NEEDLE:
 			_spawn_needles(runtime, target, ratio, branch)
@@ -340,6 +355,9 @@ func _cast_branch(runtime: SkillRuntime, from: Vector2, target: Dictionary, bran
 func _branch_area_ratio(state: Dictionary) -> float:
 	return ABILITIES.SPLIT_AREA_RATIO if int(state.get("split_side", 0)) != 0 else 1.0
 
+func _supports_modifier(runtime: SkillRuntime, modifier: String) -> bool:
+	return ability_id == StringName(modifier) and ABILITIES.by_id(modifier).deep_skills.has(String(runtime.skill_id))
+
 func _apply_brittle_mark(runtime: SkillRuntime, target: Dictionary, branch: Dictionary) -> void:
 	if not _living(target):
 		return
@@ -350,6 +368,7 @@ func _apply_brittle_mark(runtime: SkillRuntime, target: Dictionary, branch: Dict
 	if not existing.is_empty():
 		existing.left = duration
 		existing.vulnerability = maxf(float(existing.vulnerability), vulnerability)
+		basic_skill_hit.emit(target, target.body.position)
 		return
 	var point: Vector2 = target.body.position
 	var mark := {
@@ -359,6 +378,7 @@ func _apply_brittle_mark(runtime: SkillRuntime, target: Dictionary, branch: Dict
 	}
 	brittle_marks[body_id] = mark
 	_emit_state_fx(mark, "mark_start", point, point)
+	basic_skill_hit.emit(target, point)
 
 func _update_brittle_marks(delta: float, enemies: Array) -> void:
 	for body_id: int in brittle_marks.keys():
@@ -403,6 +423,10 @@ func _launch_ground_flask(runtime: SkillRuntime, from: Vector2, landing: Vector2
 		"finished": false,
 	}
 	active.append(state)
+	if branch.has("homing_target"):
+		state.homing_target = branch.homing_target
+		state.initial_landing = landing
+		state.relocks = 2
 	_emit_fx(runtime, "cast" if runtime.skill_id == BLAST_FLASK else "flight", from, landing, state)
 
 func _spawn_projectile(runtime: SkillRuntime, from: Vector2, target: Dictionary, impact: String,
@@ -422,6 +446,8 @@ func _spawn_projectile(runtime: SkillRuntime, from: Vector2, target: Dictionary,
 		state.direction = from.direction_to(point)
 		state.radius = runtime.radius_px() * _branch_area_ratio(branch)
 	state.split_side = int(branch.get("split_side", 0))
+	if _supports_modifier(runtime, ABILITIES.ABILITY_HOMING):
+		state.relocks = 2
 	active.append(state)
 	_emit_state_fx(state, "flight", from, point)
 
@@ -463,16 +489,22 @@ func _update_active(delta: float, player_pos: Vector2, enemies: Array, apply_hit
 				if state.left <= 0.0:
 					_emit_state_fx(state, "impact", state.pos, state.pos)
 					_hit_area(state.runtime, state.pos, float(state.radius), enemies, apply_hit,
-						float(state.ratio))
+						float(state.ratio), 0.0, 0.0, not state.get("secondary", false))
 					finished = true
 			"blast_flask":
+				if state.has("homing_target") and ability_id == ABILITIES.ABILITY_HOMING:
+					var tracked: Dictionary = _homing_target(state, state.homing_target, enemies)
+					state.homing_target = tracked
+					if not tracked.is_empty():
+						var correction: Vector2 = tracked.body.position - state.initial_landing
+						state.landing = state.initial_landing + correction.limit_length(80.0)
 				var landing: Vector2 = state.landing
 				state.pos = (state.pos as Vector2).move_toward(landing, float(state.speed) * delta)
 				if state.pos == landing:
 					var runtime: SkillRuntime = state.runtime
 					_emit_state_fx(state, "impact", landing, landing)
 					if runtime.skill_id == BRITTLE_FLASK:
-						for entry: Dictionary in enemies:
+						for entry: Dictionary in enemies.duplicate():
 							if _living(entry) and landing.distance_to(entry.body.position) <= float(state.radius):
 								_apply_brittle_mark(runtime, entry, state)
 					else:
@@ -483,6 +515,8 @@ func _update_active(delta: float, player_pos: Vector2, enemies: Array, apply_hit
 			"projectile":
 				state.left = float(state.left) - delta
 				var locked_ground := state.has("landing")
+				if not locked_ground and state.has("relocks") and ability_id == ABILITIES.ABILITY_HOMING:
+					state.target = _homing_target(state, state.target, enemies)
 				if not locked_ground and not _living(state.target):
 					finished = true
 				else:
@@ -543,7 +577,7 @@ func _advance_extension_toss(state: Dictionary, delta: float, enemies: Array, ap
 	_emit_state_fx(state, "impact", landing, landing)
 	if frost:
 		var duration := float(runtime.value("duration")) * float(state.ratio)
-		for entry: Dictionary in enemies:
+		for entry: Dictionary in enemies.duplicate():
 			if not _living(entry) or bool(entry.get("boss", false)) or bool(entry.get("elite", false)):
 				continue
 			if landing.distance_to(entry.body.position) <= float(state.radius):
@@ -553,6 +587,7 @@ func _advance_extension_toss(state: Dictionary, delta: float, enemies: Array, ap
 					_emit_fx(runtime, "freeze_start", landing, entry.body.position, {
 						"radius": 24.0, "duration": duration, "freeze_target": entry, "split_side": state.split_side,
 					})
+				basic_skill_hit.emit(entry, entry.body.position)
 	else:
 		_hit(runtime, target, apply_hit, float(state.ratio))
 	return true
@@ -651,6 +686,36 @@ func _advance_renewal_pool(state: Dictionary, delta: float, player_pos: Vector2,
 				_emit_state_fx(state, "heal", point, player_pos)
 	return float(state.left) <= 0.00001
 
+func _homing_target(state: Dictionary, previous: Dictionary, enemies: Array) -> Dictionary:
+	if _living(previous):
+		return previous
+	if int(state.relocks) > 0:
+		var next := nearest_enemy(state.pos, 260.0, enemies)
+		if not next.is_empty():
+			state.relocks = int(state.relocks) - 1
+			return next
+	return {}
+
+func _pierce_forward(state: Dictionary, impact: Vector2, enemies: Array, apply_hit: Callable) -> void:
+	var runtime: SkillRuntime = state.runtime
+	var direction: Vector2 = state.direction
+	var candidates: Array[Dictionary] = []
+	for enemy: Dictionary in enemies:
+		if not _living(enemy) or enemy == state.target:
+			continue
+		var offset: Vector2 = enemy.body.position - impact
+		var along := offset.dot(direction)
+		if along > 0.0 and along <= runtime.range_px() and absf(offset.cross(direction)) <= 15.0:
+			candidates.append({"enemy":enemy, "along":along})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.along < b.along)
+	var previous := impact
+	for i in mini(3, candidates.size()):
+		var enemy: Dictionary = candidates[i].enemy
+		var at: Vector2 = enemy.body.position
+		_emit_state_fx(state, "hop", previous, at)
+		_hit(runtime, enemy, apply_hit, float(state.ratio) * pow(0.9, i + 1), 0.0, 0.0, false)
+		previous = at
+
 func _resolve_projectile(state: Dictionary, point: Vector2, enemies: Array, apply_hit: Callable) -> void:
 	var runtime: SkillRuntime = state.runtime
 	var ratio := float(state.get("ratio", 1.0))
@@ -681,7 +746,10 @@ func _resolve_projectile(state: Dictionary, point: Vector2, enemies: Array, appl
 	if state.finished:
 		return
 	if side == 0:
-		_apply_ability(runtime, point, enemies, apply_hit)
+		if _supports_modifier(runtime, ABILITIES.ABILITY_PIERCE):
+			_pierce_forward(state, point, enemies, apply_hit)
+		else:
+			_apply_ability(runtime, point, enemies, apply_hit, state.target)
 
 func _hit_projectile_chain(state: Dictionary, enemies: Array, apply_hit: Callable, reach: float) -> void:
 	var runtime: SkillRuntime = state.runtime
@@ -700,29 +768,34 @@ func _hit_projectile_chain(state: Dictionary, enemies: Array, apply_hit: Callabl
 		current = nearest_enemy(point, reach, enemies, used)
 
 func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio := 1.0, slow := 0.0,
-		slow_duration := 0.0) -> void:
+		slow_duration := 0.0, primary := true) -> void:
 	if not _living(entry): return
-	apply_hit.call(entry, runtime.damage() * ratio, slow_duration, maxf(0.0, 1.0 - slow), runtime.base.color)
+	var point: Vector2 = entry.body.position
+	apply_hit.call(entry, runtime.damage() * ratio * (damage_scale if primary else 1.0),
+		slow_duration, maxf(0.0, 1.0 - slow), runtime.base.color)
+	if primary:
+		basic_skill_hit.emit(entry, point)
 
 func _hit_area(runtime: SkillRuntime, at: Vector2, radius: float, enemies: Array, apply_hit: Callable,
-		ratio := 1.0, slow := 0.0, slow_duration := 0.0) -> void:
+		ratio := 1.0, slow := 0.0, slow_duration := 0.0, primary := true) -> void:
 	for entry in enemies.duplicate():
 		if _living(entry) and entry.body.position.distance_to(at) <= radius:
-			_hit(runtime, entry, apply_hit, ratio, slow, slow_duration)
+			_hit(runtime, entry, apply_hit, ratio, slow, slow_duration, primary)
 
-func _apply_ability(runtime: SkillRuntime, at: Vector2, enemies: Array, apply_hit: Callable) -> void:
+func _apply_ability(runtime: SkillRuntime, at: Vector2, enemies: Array, apply_hit: Callable, primary_target: Dictionary = {}) -> void:
 	var ability := ABILITIES.by_id(ability_id)
 	if ability.is_empty(): return
 	match String(ability.effect_type):
 		ABILITIES.EFFECT_BURST:
 			var burst := {"fx_id": "sk_alchemy_burst", "fx_color": Color("#ffaf53"), "radius": 54.0}
 			_emit_fx(runtime, "impact", at, at, burst)
-			_hit_area(runtime, at, burst.radius, enemies, apply_hit, .30)
+			_hit_area(runtime, at, burst.radius, enemies, apply_hit, .30, 0.0, 0.0, false)
 		ABILITIES.EFFECT_BOUNCE:
-			var next := nearest_enemy(at, 150.0, enemies)
-			if not next.is_empty(): _hit(runtime, next, apply_hit, .65)
+			var excluded := [primary_target.body] if is_instance_valid(primary_target.get("body")) else []
+			var next := nearest_enemy(at, 150.0, enemies, excluded)
+			if not next.is_empty(): _hit(runtime, next, apply_hit, .65, 0.0, 0.0, false)
 		ABILITIES.EFFECT_ECHO: active.append({"kind":"delayed_hit", "runtime":runtime, "left":.35, "pos":at,
-			"radius":48.0, "ratio":.55, "fx_id":"sk_alchemy_echo", "fx_color": Color("#94cafe")})
+			"radius":48.0, "ratio":.55, "secondary":true, "fx_id":"sk_alchemy_echo", "fx_color": Color("#94cafe")})
 
 func _add_effect_state(state: Dictionary, event_name: String) -> void:
 	state.finished = false

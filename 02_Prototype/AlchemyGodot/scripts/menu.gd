@@ -3,6 +3,8 @@ extends Control
 const VILLAGE_FALLBACK := "res://scenes/levels/village_greyford.tscn"
 const PROLOGUE_SCENE := preload("res://scenes/story/prologue.tscn")
 const PROLOGUE_ID := "story_p00_prologue"
+const TRIAL_SUFFIX := ".workshop-demo.cfg"
+const TALENTS := preload("res://scripts/talents/talent_service.gd")
 @export var save_path := "user://progress.cfg"
 @export_file("*.tres") var prologue_story_path := "res://stories/prologue.tres"
 var message: Label
@@ -10,8 +12,11 @@ var prologue: Control
 var pending_prologue: ConfigFile
 
 func _ready() -> void:
+	if save_path.ends_with(TRIAL_SUFFIX):
+		save_path = save_path.trim_suffix(TRIAL_SUFFIX) + ".cfg"
 	$Actions/Start.pressed.connect(start_new)
 	$Actions/Continue.pressed.connect(continue_game)
+	$Actions/Workshop.pressed.connect(open_workshop_trial)
 	$Actions/SkillTest.pressed.connect(open_skill_test)
 	$Actions/Quit.pressed.connect(get_tree().quit)
 	refresh_continue()
@@ -25,6 +30,9 @@ func _ready() -> void:
 	music.stream = loop
 	music.volume_db = -14
 	music.play()
+	if OS.get_cmdline_user_args().has("--workshop-demo") and not get_tree().has_meta("workshop_demo_started"):
+		get_tree().set_meta("workshop_demo_started", true)
+		open_workshop_trial.call_deferred()
 
 func open_skill_test() -> void:
 	var scene := load("res://scenes/skill_test_stage.tscn") as PackedScene
@@ -142,7 +150,33 @@ func cancel_prologue() -> void:
 	$Actions/Continue.grab_focus()
 	show_message("序章尚未看完，点击“继续游戏”可重新观看。")
 
-func enter_village() -> bool:
+func open_workshop_trial() -> void:
+	var path := save_path.get_basename() + TRIAL_SUFFIX
+	var data := ConfigFile.new()
+	var err := ProfileStore.load_save(data, path)
+	if err == ERR_FILE_NOT_FOUND:
+		var supplies := {"fire_powder": 16, "dew": 12, "earth_core": 12, "wind_crystal": 12,
+			"magic_shard": 8, "poison_sac": 6, "ember_core": 4, "slag": 6}
+		for id in supplies:
+			data.set_value("material_inventory", id, supplies[id])
+		var ranks := {}
+		for node in TALENTS.WORKSHOP_ROUTE:
+			ranks[String(node.id)] = node.prices.size()
+			if node.id == &"workshop_input_capacity":
+				break
+		data.set_value("talents", "ranks", ranks)
+		data.set_value("story", "prologue_completed", true)
+		err = OK
+	if err == OK and not data.get_value("town_story", "V04", false):
+		for milestone in ["V01", "V02", "c01_cleared", "V03", "V04"]:
+			data.set_value("town_story", milestone, true)
+		err = ProfileStore.write_save(data, path)
+	if err != OK:
+		show_message("工房试玩档无法读取或保存，请检查存储空间。")
+		return
+	enter_village(path, true)
+
+func enter_village(profile_override := "", open_workshop := false) -> bool:
 	var catalog = load("res://levels/catalog.tres")
 	var definition = catalog.find_level(&"village_greyford") if catalog else null
 	var path: String = definition.scene_path if definition and definition.enabled and definition.kind == 0 else VILLAGE_FALLBACK
@@ -156,12 +190,14 @@ func enter_village() -> bool:
 			next.free()
 		show_message("村庄加载失败，请检查关卡总表。")
 		return false
-	next.save_path = save_path
+	next.save_path = save_path if profile_override.is_empty() else profile_override
 	var tree := get_tree()
 	RunConfig.reset()
 	tree.root.remove_child(self)
 	tree.root.add_child(next)
 	tree.current_scene = next
+	if open_workshop and next.startup_complete:
+		next.workbench_ui.open()
 	queue_free()
 	return true
 

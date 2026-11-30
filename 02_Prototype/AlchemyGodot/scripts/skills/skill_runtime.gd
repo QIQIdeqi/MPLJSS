@@ -1,6 +1,8 @@
 class_name SkillRuntime
 extends RefCounted
 
+signal cast_started
+
 const SKILLS := preload("res://data/skills/skill_data.gd")
 
 var skill_id: StringName
@@ -44,6 +46,7 @@ func ready() -> bool:
 func reset_cooldown() -> void:
 	cooldown_total = cooldown()
 	cooldown_left = cooldown_total
+	cast_started.emit()
 
 func behavior() -> StringName:
 	return StringName(config.get("behavior", SKILLS.BEHAVIOR_BOTTLE))

@@ -23,7 +23,7 @@ anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
 offset_left = -130.0
-offset_top = -239.0
+offset_top = -291.0
 offset_right = 130.0
 offset_bottom = -39.0
 theme_override_constants/separation = 8
@@ -36,6 +36,10 @@ text = "继续游戏"
 [node name="SkillTest" type="Button" parent="Actions"]
 custom_minimum_size = Vector2(0, 44)
 text = "技能测试场"
+[node name="Workshop" type="Button" parent="Actions"]
+custom_minimum_size = Vector2(0, 44)
+text = "炼金工房试玩"
+tooltip_text = "进入独立试玩档。首次备好材料并开放三个风箱手势；本次炼出的成品可带进真实关卡。"
 [node name="Quit" type="Button" parent="Actions"]
 custom_minimum_size = Vector2(0, 44)
 text = "退出游戏"

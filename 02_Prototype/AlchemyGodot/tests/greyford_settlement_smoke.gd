@@ -76,7 +76,7 @@ func test_return(save_path: String, fail_first_write: bool) -> bool:
 		return false
 
 	var rewards := ledger.summary()
-	check(rewards.size() == MATERIALS.ids().size() and ledger.count("dew") > 2, "settlement includes earlier loot and Boss drops")
+	check(rewards.size() == preload("res://data/materials/drop_table.gd").BOSS_DROPS.size() and ledger.count("dew") > 2 and ledger.count("ember_core") == 1, "settlement includes earlier loot and one ember from the Boss")
 	var materials := panel.get_node_or_null("Summary/Materials") as Label
 	var status := panel.get_node_or_null("Summary/Status") as Label
 	if not check(panel.is_visible_in_tree() and materials != null and materials.is_visible_in_tree()

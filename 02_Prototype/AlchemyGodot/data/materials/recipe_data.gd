@@ -1,4 +1,5 @@
 extends RefCounted
+# V1 存档识别表。当前工房读取 scripts/alchemy/workshop_catalog.gd。
 # 炼金配方表（讨论版第7、11章 RecipeData）
 # 隐藏配方：由策划预设，玩家通过实验发现；正确组合固定获得对应能力，不随机。
 # 字段：recipe_id / ability_id（产出能力）/ inputs（材料ID集合，每种0/1份）/ tier（阶段）

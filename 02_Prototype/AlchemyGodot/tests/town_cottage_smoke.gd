@@ -454,6 +454,7 @@ func run() -> void:
 	complete(&"V04", false)
 	await process_frame
 	check(village.workbench_ui.visible and village.profile_store.recipe_state("recipe_burst") == "found", "V04 normal completion opens workbench deferred and reveals recipe")
+	check(village.workbench_ui.service.is_recipe_found("recipe_burst") and not village.profile_store.workshop.discoveries.recipe_burst.tried, "teaching reveals the V2 recipe without using its first attempt")
 	key(&"ui_cancel")
 	check(village.workbench_ui.visible, "deferred workbench ignores residual Esc")
 	village.update_town(0.201)

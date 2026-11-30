@@ -4,9 +4,10 @@ extends CanvasLayer
 signal confirmed(level_id: StringName, ability_id: StringName)
 signal cancelled
 
-const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
+const ITEMS := preload("res://scripts/alchemy/workshop_catalog.gd")
 const ALCHEMY_ICON := preload("res://art/ui/combat/icon_alchemy.png")
-const ABILITY_SYMBOLS := {"burst": "✦", "bounce": "↝", "pierce": "➜", "split": "⋈", "homing": "◎", "echo": "◌"}
+const ABILITY_SYMBOLS := {"burst": "✦", "bounce": "↝", "pierce": "➜", "split": "⋈", "homing": "◎", "echo": "◌",
+	"fire_ring": "◉", "venom_wind": "◇", "spark": "✧"}
 const REFERENCE_SIZE := Vector2(1180, 620)
 const GOLD := Color("f0d498")
 const MUTED := Color("b4a58b")
@@ -105,13 +106,19 @@ func build_ui() -> void:
 		level_buttons[entry.level_id] = button
 		buttons.append(button)
 	initial_list.add_child(_ability_button(&"initial", "基础炼金", "技能按基础机制运行", "永久可用 · 不消耗"))
-	for ability in ABILITIES.ABILITIES:
-		var count: int = profile.ability_count(ability.id) if profile else 0
-		var stock := "库存 ×%d" % count if count > 0 else "暂无库存 · 需先制作"
-		ability_grid.add_child(_ability_button(ability.id, ability.name, ability.desc, stock))
+	var stored := profile.ability_inventory.keys() if profile else []
+	stored.sort()
+	for key in stored:
+		var count := profile.ability_count(key)
+		if count <= 0:
+			continue
+		var item := ITEMS.item(key)
+		if not item.is_empty():
+			ability_grid.add_child(_ability_button(StringName(key), item.name, item.desc, "库存 ×%d" % count))
+	%AbilityHint.text = "仓库尚无战斗道具。可免费出发，带回两份素材后到工房试配。" if ability_grid.get_child_count() == 0 else "每局携带一件。鼠标悬停或选中卡片可查看效果。"
 	if not _ability_available(selected_ability):
 		selected_ability = &"initial"
-	feedback.text = "切换关卡和能力不会消耗库存，确认出发后才会消耗。"
+	feedback.text = "确认入场后消耗所选成品一件。"
 	feedback.add_theme_color_override("font_color", MUTED)
 	_refresh_selection()
 
@@ -128,6 +135,7 @@ func select_ability(ability_id: StringName) -> void:
 	if busy or not _ability_available(ability_id):
 		return
 	selected_ability = ability_id
+	feedback.text = "基础炼金 · 免费出战" if ability_id == &"initial" else String(ITEMS.item(String(ability_id)).get("desc", ""))
 	_refresh_selection()
 
 func _refresh_selection() -> void:
@@ -186,7 +194,7 @@ func _card(title: String, description: String, stock: String, height: float, abi
 			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row.add_child(icon)
 		else:
-			var symbol := _label(ABILITY_SYMBOLS.get(String(ability_id), "✦"), 26, GOLD)
+			var symbol := _label(ABILITY_SYMBOLS.get(ITEMS.item(String(ability_id)).get("base", ""), "✦"), 26, GOLD)
 			symbol.custom_minimum_size = Vector2(30, 0)
 			symbol.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			row.add_child(symbol)
@@ -233,10 +241,10 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 	return label
 
 func _ability_available(id: StringName) -> bool:
-	return id == &"initial" or (profile != null and profile.ability_count(id) > 0 and not ABILITIES.by_id(String(id)).is_empty())
+	return id == &"initial" or (profile != null and profile.ability_count(id) > 0 and not ITEMS.item(String(id)).is_empty())
 
 func _ability_name(id: StringName) -> String:
-	return "基础炼金" if id == &"initial" else ABILITIES.by_id(String(id)).get("name", "未选择能力")
+	return "基础炼金" if id == &"initial" else ITEMS.item(String(id)).get("name", "未选择道具")
 
 func _confirm() -> void:
 	if busy or confirm_button.disabled:

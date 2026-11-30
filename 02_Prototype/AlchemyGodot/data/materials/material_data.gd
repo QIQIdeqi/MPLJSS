@@ -1,24 +1,25 @@
 extends RefCounted
-# 素材静态定义（讨论版第6、11章 MaterialData）
-# 首版素材为怪物掉落，用于局外炼金工房实验制作炼金能力。
-# 字段：id / name / max_amount（单种上限，可配置，0 表示无上限）
-# 讨论版扩充为 5 种素材，以支撑隐藏配方组合覆盖 6 种炼金能力 + 阶段投入上限。
 
-# 素材 ID 常量
-const MATERIAL_FIRE_POWDER := "fire_powder"    # 火粉
-const MATERIAL_DEW := "dew"                    # 露水
-const MATERIAL_MAGIC_SHARD := "magic_shard"    # 魔法碎片
-const MATERIAL_WIND_CRYSTAL := "wind_crystal"  # 风晶
-const MATERIAL_EARTH_CORE := "earth_core"      # 土髓
+const MATERIAL_FIRE_POWDER := "fire_powder"
+const MATERIAL_DEW := "dew"
+const MATERIAL_MAGIC_SHARD := "magic_shard"
+const MATERIAL_WIND_CRYSTAL := "wind_crystal"
+const MATERIAL_EARTH_CORE := "earth_core"
 
-# 素材定义表（材料 ID 与显示名，后续可扩展）
 const MATERIALS := [
-	{"id": MATERIAL_FIRE_POWDER, "name": "火粉",     "max_amount": 10},
-	{"id": MATERIAL_DEW,          "name": "露水",     "max_amount": 10},
-	{"id": MATERIAL_MAGIC_SHARD,  "name": "魔法碎片", "max_amount": 10},
-	{"id": MATERIAL_WIND_CRYSTAL, "name": "风晶",     "max_amount": 10},
-	{"id": MATERIAL_EARTH_CORE,   "name": "土髓",     "max_amount": 10},
+	{"id": MATERIAL_FIRE_POWDER, "name": "火粉", "tag": "fire", "tier": 0, "max_amount": 10},
+	{"id": MATERIAL_DEW, "name": "露水", "tag": "water", "tier": 0, "max_amount": 10},
+	{"id": MATERIAL_MAGIC_SHARD, "name": "魔法碎片", "tag": "spirit", "tier": 2, "max_amount": 10},
+	{"id": MATERIAL_WIND_CRYSTAL, "name": "风晶", "tag": "wind", "tier": 1, "max_amount": 10},
+	{"id": MATERIAL_EARTH_CORE, "name": "土髓", "tag": "earth", "tier": 1, "max_amount": 10},
+	{"id": "poison_sac", "name": "腐囊", "tag": "poison", "tier": 1, "max_amount": 10},
+	{"id": "ember_core", "name": "余烬芯", "tag": "fire", "tier": 2, "max_amount": 10},
+	{"id": "slag", "name": "炉渣", "tag": "slag", "tier": 0, "max_amount": 10},
 ]
+const TAG_NAMES := {"fire": "火", "water": "水", "spirit": "灵", "wind": "风", "earth": "土", "poison": "毒", "slag": "渣"}
+
+static func tag_name(tag: String) -> String:
+	return TAG_NAMES.get(tag, tag)
 
 static func by_id(id: String) -> Dictionary:
 	for m in MATERIALS:
@@ -33,5 +34,4 @@ static func ids() -> Array[String]:
 	return result
 
 static func name_of(id: String) -> String:
-	var m := by_id(id)
-	return m.get("name", String(id)) if not m.is_empty() else String(id)
+	return by_id(id).get("name", id)
