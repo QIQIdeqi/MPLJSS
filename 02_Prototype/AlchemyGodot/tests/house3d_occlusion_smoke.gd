@@ -31,53 +31,68 @@ func _run() -> void:
 	var house: HdVillageHouse3D = hd.get_node("VillageProps/SouthHomes/House3D_1012_565")
 	_check(house != null, "House3D_1012_565 node exists")
 	_check(house.get_node_or_null("Body") != null, "Body child exists")
-	_check(house.get_node_or_null("Eave") != null, "Eave child exists")
+	_check(house.get_node_or_null("Eave") == null, "Porch awning disabled on plain rural house")
+	_check(house.get_node_or_null("EaveContactShadow") == null, "EaveContactShadow skipped when awning disabled")
 	_check(house.get_node_or_null("Base") != null, "Base child exists")
 	_check(house.get_node_or_null("ShadowProxy") != null, "ShadowProxy child exists")
 	_check(house.body_mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "Body cast_shadow OFF")
-	_check(house.eave_mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "Eave cast_shadow OFF")
 	_check(house.base_mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "Base cast_shadow OFF")
 	_check(house.shadow_proxy.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "ShadowProxy SHADOWS_ONLY")
+	_check(house.part_boxes.size() == 2, "No residual Eave occlusion box when awning disabled")
 
 	var cam: Camera3D = hd.camera
 	var body_h: float = 0.73 * hd.walker_card.scale.y
 
-	# 1. South under-eave void (1012, 595): building is behind player -> no occlusion
-	village.player.position = Vector2(1012, 595)
+	# 1. Southwest road in front of 1012 (980, 595): building is behind player -> no occlusion
+	village.player.position = Vector2(980, 595)
 	hd.update_view(0.0)
 	_check(not house.is_occluding_target(cam.global_position, hd.walker_card.global_position, body_h),
-		"Under-eave south (1012, 595) does not trigger occlusion")
-	_check(is_equal_approx(house.current_opacity, 1.0), "Opacity stays 1.0 under eave")
+		"Southwest road in front of 1012 does not trigger occlusion")
+	_check(is_equal_approx(house.current_opacity, 1.0), "Opacity stays 1.0 in front of 1012")
 
-	# 2. East side open space beside hanging sign (1120, 565) -> sign excluded from AABB
-	village.player.position = Vector2(1120, 565)
-	hd.update_view(0.0)
-	_check(not house.is_occluding_target(cam.global_position, hd.walker_card.global_position, body_h),
-		"East side beside hanging sign does not trigger occlusion")
-
-	# 3. North behind house (1012, 406) -> occluding, converges to 0.25 on all 3 visible parts
-	village.player.position = Vector2(1012, 406)
+	# 2. Behind 1012 along north/northeast side (1055, 455) -> occluding, converges to 0.25
+	village.player.position = Vector2(1055, 455)
 	hd.update_view(0.0)
 	_check(house.is_occluding_target(cam.global_position, hd.walker_card.global_position, body_h),
-		"Behind house north (1012, 406) triggers occlusion")
+		"Behind 1012 triggers occlusion")
 	for _i in 30:
 		hd.update_view(0.05)
 	_check(absf(house.current_opacity - 0.25) < 0.01, "Opacity converges to 0.25 behind house")
-	for part: MeshInstance3D in [house.body_mesh, house.eave_mesh, house.base_mesh]:
+	for part: MeshInstance3D in [house.body_mesh, house.base_mesh]:
 		var op: float = float(part.get_instance_shader_parameter("card_opacity"))
 		_check(absf(op - 0.25) < 0.01, "%s card_opacity synced to 0.25" % part.name)
 
-	# 4. Finite segment check: house behind target along ray should NOT hit
-	var feet_front := TERRAIN.world_at(Vector2(1012, 620))
+	# 3. Finite segment check: house behind target along ray should NOT hit
+	var feet_front := TERRAIN.world_at(Vector2(980, 620))
 	var eye_front := feet_front + Vector3(0.0, 1.2, 2.5)
 	_check(not house.is_occluding_target(eye_front, feet_front, body_h),
 		"Finite segment does not hit house behind target")
 
-	# 5. Leave occlusion zone -> recovers smoothly to 1.0
-	village.player.position = Vector2(1012, 606)
+	# 4. Leave occlusion zone -> recovers smoothly to 1.0
+	village.player.position = Vector2(980, 606)
 	for _i in 40:
 		hd.update_view(0.05)
 	_check(absf(house.current_opacity - 1.0) < 0.01, "Opacity recovers to 1.0 after leaving")
+
+	# 5. Verify all 4 SouthHomes 3D houses aligned to approved schematic layout
+	var expected_houses := ["House3D_1012_565", "House3D_1185_659", "House3D_505_503", "House3D_860_732"]
+	for hname: String in expected_houses:
+		var hnode: HdVillageHouse3D = hd.get_node_or_null("VillageProps/SouthHomes/" + hname)
+		_check(hnode != null, hname + " exists")
+		if hnode != null:
+			_check(hnode.shadow_proxy.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, hname + " ShadowProxy SHADOWS_ONLY")
+			_check(hnode.eave_mesh == null and hnode.eave_contact_shadow == null, hname + " plain rural house has no awning/shadow")
+			var base_aabb: AABB = hnode.part_boxes[1]["aabb"]
+			_check(base_aabb.size.y > 0.15 and base_aabb.size.y < 0.85, hname + " rotated stone base grounded cleanly: " + str(snappedf(base_aabb.size.y, 0.01)))
+
+	# 6. Verify NPC facing hysteresis (villager at (560, 395))
+	village.player.position = Vector2(520, 395)
+	hd.update_view(0.0)
+	var v_card: Sprite3D = hd.town_markers[&"V02"]
+	_check(v_card.flip_h == true, "Villager faces left when player stands west within R")
+	village.player.position = Vector2(600, 395)
+	hd.update_view(0.0)
+	_check(v_card.flip_h == false, "Villager faces right when player stands east within R")
 
 	village.queue_free()
 	await process_frame

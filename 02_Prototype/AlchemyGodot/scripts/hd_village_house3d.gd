@@ -21,9 +21,19 @@ var current_opacity := 1.0
 
 var part_boxes: Array[Dictionary] = []
 
-func setup(anchor_pixel: Vector2, target_height: float = TARGET_RIDGE_HEIGHT) -> ShaderMaterial:
+func setup(
+	anchor_pixel: Vector2,
+	target_height: float = TARGET_RIDGE_HEIGHT,
+	yaw_deg: float = 0.0,
+	depth_scale: float = 1.0,
+	has_sign: bool = false,
+	tint: Color = Color.WHITE,
+	has_awning: bool = false
+) -> ShaderMaterial:
 	position = TERRAIN.world_at(anchor_pixel)
+	rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
 	var s := target_height / DEMO_RIDGE_HEIGHT
+	var d_scale := clampf(depth_scale, 0.55, 1.2)
 
 	var atlas_tex := _load_atlas_texture()
 	var manifest := _load_manifest()
@@ -32,7 +42,7 @@ func setup(anchor_pixel: Vector2, target_height: float = TARGET_RIDGE_HEIGHT) ->
 	var atlas_h := maxf(float(atlas_size[1]), 1.0)
 
 	var hw := 1.5 * s
-	var depth := 3.0 * s # z in [-depth, 0.0], front wall anchored at z = 0.0
+	var depth := 3.0 * s * d_scale # z in [-depth, 0.0], front wall anchored at z = 0.0
 	var base_y := 0.5 * s
 	var eaves_y := 2.0 * s
 	var ridge_y := 3.0 * s
@@ -48,7 +58,7 @@ func setup(anchor_pixel: Vector2, target_height: float = TARGET_RIDGE_HEIGHT) ->
 	var awn_y0 := 1.82 * s
 	var awn_y1 := 1.44 * s
 	var awn_z0 := 0.012
-	var awn_z1 := 0.40
+	var awn_z1 := 0.40 * (target_height / TARGET_RIDGE_HEIGHT)
 
 	# Sign mounted on east corner post (excluded from occlusion AABB)
 	var sign_x0 := hw
@@ -57,7 +67,7 @@ func setup(anchor_pixel: Vector2, target_height: float = TARGET_RIDGE_HEIGHT) ->
 	var sign_y1 := 1.95 * s
 	var sign_z := 0.032
 
-	house_material = _create_house_material(atlas_tex, manifest, s, awn_hw, awn_y0)
+	house_material = _create_house_material(atlas_tex, manifest, s, awn_hw, awn_y0, tint, has_awning)
 
 	# 1. Body mesh (upper walls y >= base_y + gable + roof + sign)
 	var st_body := SurfaceTool.new()
@@ -77,8 +87,10 @@ func setup(anchor_pixel: Vector2, target_height: float = TARGET_RIDGE_HEIGHT) ->
 	# Split front/back pentagons at base_y (stone_y = 320/384 from top -> 5/6 of 3.0u = 0.5u from bottom)
 	var front_upper_uv := _upper_pentagon_uvs(front_uv, 5.0 / 6.0)
 	var back_upper_uv := _upper_pentagon_uvs(back_uv, 5.0 / 6.0)
-	var left_upper_uv := _upper_quad_uvs(left_uv, 0.75)
-	var right_upper_uv := _upper_quad_uvs(right_uv, 0.75)
+	var left_cropped_uv := _crop_quad_u(left_uv, d_scale)
+	var right_cropped_uv := _crop_quad_u(right_uv, d_scale)
+	var left_upper_uv := _upper_quad_uvs(left_cropped_uv, 0.75)
+	var right_upper_uv := _upper_quad_uvs(right_cropped_uv, 0.75)
 
 	var front_verts := [
 		Vector3(-hw, eaves_y, 0.0), Vector3(0.0, ridge_y, 0.0), Vector3(hw, eaves_y, 0.0),
@@ -116,7 +128,27 @@ func setup(anchor_pixel: Vector2, target_height: float = TARGET_RIDGE_HEIGHT) ->
 		_add_poly(st, right_verts, [0, 1, 2, 3], right_upper_uv, Vector3(1, 0, 0))
 		_add_poly(st, roof_l_verts, [0, 1, 2, 3], roof_l_uv, Vector3(-1.0, 1.5, 0.0).normalized())
 		_add_poly(st, roof_r_verts, [0, 1, 2, 3], roof_r_uv, Vector3(1.0, 1.5, 0.0).normalized())
-	_add_poly(st_body, sign_verts, [0, 1, 2, 3], sign_uv, Vector3(0, 0, 1))
+	if has_sign:
+		_add_poly(st_body, sign_verts, [0, 1, 2, 3], sign_uv, Vector3(0, 0, 1))
+
+	# Silhouette-breaking 3D attachments (chimney, ridge beam ends, door stone step) synced with Body & ShadowProxy
+	var stone_uv := Rect2(front_uv[4].x + 0.02, lerpf(front_uv[1].y, front_uv[4].y, 0.86), 0.08, 0.05)
+	var timber_uv := Rect2(front_uv[0].x + 0.004, front_uv[0].y + 0.004, 0.012, 0.04)
+	# Ridge beam protruding caps on front & back gable apex
+	for rz in [roof_z_front + 0.03 * s, roof_z_back - 0.03 * s]:
+		_add_box_to_st(st_body, st_shadow, Vector3(0.0, ridge_y - 0.04 * s, rz), Vector3(0.16 * s, 0.16 * s, 0.20 * s), timber_uv)
+	# Brick/stone chimney rising out of roof slope (position varies by yaw to break clone feel)
+	var chim_x := hw * (0.48 if yaw_deg <= 0.0 else -0.46)
+	var chim_z := -depth * 0.36
+	var chim_base_y := eaves_y + (ridge_y - eaves_y) * (1.0 - absf(chim_x) / maxf(hw, 0.001)) - 0.06 * s
+	var chim_h := 0.62 * s
+	_add_box_to_st(st_body, st_shadow, Vector3(chim_x, chim_base_y + chim_h * 0.5, chim_z), Vector3(0.32 * s, chim_h, 0.32 * s), stone_uv)
+	_add_box_to_st(st_body, st_shadow, Vector3(chim_x, chim_base_y + chim_h + 0.04 * s, chim_z), Vector3(0.40 * s, 0.09 * s, 0.40 * s), stone_uv)
+	# Grounded stone door threshold step on front facade
+	var step_x := -hw * 0.36
+	var step_z := 0.13 * s
+	var step_gy := _local_ground_y(Vector3(step_x, 0.0, step_z))
+	_add_box_to_st(st_body, st_shadow, Vector3(step_x, step_gy + 0.04 * s, step_z), Vector3(0.76 * s, 0.14 * s, 0.28 * s), stone_uv)
 
 	body_mesh = MeshInstance3D.new()
 	body_mesh.name = "Body"
@@ -125,28 +157,30 @@ func setup(anchor_pixel: Vector2, target_height: float = TARGET_RIDGE_HEIGHT) ->
 	body_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(body_mesh)
 
-	# 2. Eave mesh (independent awning, cast_shadow OFF)
-	var st_eave := SurfaceTool.new()
-	st_eave.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var awn_verts: Array[Vector3] = [
-		Vector3(-awn_hw, awn_y0, awn_z0), Vector3(awn_hw, awn_y0, awn_z0),
-		Vector3(awn_hw, awn_y1, awn_z1), Vector3(-awn_hw, awn_y1, awn_z1),
-	]
-	var awn_normal: Vector3 = (awn_verts[1] - awn_verts[0]).cross(awn_verts[3] - awn_verts[0]).normalized()
-	if awn_normal.y < 0.0:
-		awn_normal = -awn_normal
-	_add_poly(st_eave, awn_verts, [0, 1, 2, 3], awn_uv, awn_normal)
-	eave_mesh = MeshInstance3D.new()
-	eave_mesh.name = "Eave"
-	eave_mesh.mesh = st_eave.commit()
-	eave_mesh.material_override = house_material
-	eave_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(eave_mesh)
+	# 2. Eave mesh (optional porch awning, cast_shadow OFF)
+	eave_mesh = null
+	if has_awning:
+		var st_eave := SurfaceTool.new()
+		st_eave.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var awn_verts: Array[Vector3] = [
+			Vector3(-awn_hw, awn_y0, awn_z0), Vector3(awn_hw, awn_y0, awn_z0),
+			Vector3(awn_hw, awn_y1, awn_z1), Vector3(-awn_hw, awn_y1, awn_z1),
+		]
+		var awn_normal: Vector3 = (awn_verts[1] - awn_verts[0]).cross(awn_verts[3] - awn_verts[0]).normalized()
+		if awn_normal.y < 0.0:
+			awn_normal = -awn_normal
+		_add_poly(st_eave, awn_verts, [0, 1, 2, 3], awn_uv, awn_normal)
+		eave_mesh = MeshInstance3D.new()
+		eave_mesh.name = "Eave"
+		eave_mesh.mesh = st_eave.commit()
+		eave_mesh.material_override = house_material
+		eave_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(eave_mesh)
 
 	# 3. Ground-hugging stone Base mesh (samples rendered_ground_y along all 4 edges)
 	var st_base := SurfaceTool.new()
 	st_base.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var base_min_y := _build_grounded_base(st_base, st_shadow, hw, depth, base_y, front_uv, back_uv, left_uv, right_uv)
+	var base_min_y := _build_grounded_base(st_base, st_shadow, hw, depth, base_y, front_uv, back_uv, left_cropped_uv, right_cropped_uv)
 	base_mesh = MeshInstance3D.new()
 	base_mesh.name = "Base"
 	base_mesh.mesh = st_base.commit()
@@ -167,28 +201,31 @@ func setup(anchor_pixel: Vector2, target_height: float = TARGET_RIDGE_HEIGHT) ->
 	shadow_proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	add_child(shadow_proxy)
 
-	# 5. Eave ground contact shadow (0.25 warm grey quad strip hugging rendered_ground_y + 0.012)
-	eave_contact_shadow = _build_eave_contact_shadow(awn_hw, awn_z0, awn_z1)
-	add_child(eave_contact_shadow)
+	# 5. Eave ground contact shadow (only when porch awning is enabled)
+	eave_contact_shadow = null
+	if has_awning:
+		eave_contact_shadow = _build_eave_contact_shadow(awn_hw, awn_z0, awn_z1)
+		add_child(eave_contact_shadow)
 
 	# 6. Separate local AABBs per part (excludes east Sign and under-eave void)
 	var body_aabb := AABB(
 		Vector3(-roof_eave_x, base_y, roof_z_back),
 		Vector3(roof_eave_x * 2.0, ridge_y - base_y, roof_z_front - roof_z_back)
 	)
-	var eave_aabb := AABB(
-		Vector3(-awn_hw, awn_y1, awn_z0),
-		Vector3(awn_hw * 2.0, awn_y0 - awn_y1, awn_z1 - awn_z0)
-	)
 	var base_aabb := AABB(
 		Vector3(-hw, base_min_y, -depth),
-		Vector3(hw * 2.0, base_y - base_min_y, depth)
+		Vector3(hw * 2.0, base_y - base_min_y, depth + 0.27 * s)
 	)
 	part_boxes = [
 		{"node": body_mesh, "aabb": body_aabb},
-		{"node": eave_mesh, "aabb": eave_aabb},
 		{"node": base_mesh, "aabb": base_aabb},
 	]
+	if eave_mesh != null:
+		var eave_aabb := AABB(
+			Vector3(-awn_hw, awn_y1, awn_z0),
+			Vector3(awn_hw * 2.0, awn_y0 - awn_y1, awn_z1 - awn_z0)
+		)
+		part_boxes.append({"node": eave_mesh, "aabb": eave_aabb})
 	set_fade_opacity(1.0)
 	return house_material
 
@@ -289,13 +326,22 @@ void fragment() {
 	return mesh_inst
 
 func _local_ground_y(local_pt: Vector3) -> float:
-	var world_pt := position + Vector3(local_pt.x, 0.0, local_pt.z)
+	var world_pt := position + basis * Vector3(local_pt.x, 0.0, local_pt.z)
 	return TERRAIN.rendered_ground_y(world_pt) - position.y
 
-func _create_house_material(atlas_tex: Texture2D, manifest: Dictionary, s: float, awn_hw: float, awn_y0: float) -> ShaderMaterial:
+func _create_house_material(
+	atlas_tex: Texture2D,
+	manifest: Dictionary,
+	s: float,
+	awn_hw: float,
+	awn_y0: float,
+	tint: Color = Color.WHITE,
+	has_awning: bool = false
+) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = SNOW_SHADER
 	mat.set_shader_parameter("albedo_texture", atlas_tex)
+	mat.set_shader_parameter("tint", tint)
 	mat.set_shader_parameter("surface_kind", 7)
 	mat.set_shader_parameter("world_snow_grain_scale", 40.8)
 	mat.set_shader_parameter("shadow_floor", 0.52)
@@ -306,9 +352,13 @@ func _create_house_material(atlas_tex: Texture2D, manifest: Dictionary, s: float
 		mat.set_shader_parameter("skylight_uv_rect", Vector4(
 			float(sky_arr[0]), float(sky_arr[1]), float(sky_arr[2]), float(sky_arr[3])
 		))
-	# Scoped strictly to front wall beneath awning (scaled by s to match v_local_pos)
-	mat.set_shader_parameter("eave_shadow_y_band", Vector2(1.15 * s, awn_y0))
-	mat.set_shader_parameter("eave_shadow_xz_rect", Vector4(-awn_hw, awn_hw, -0.05, 0.06))
+	if has_awning:
+		# Scoped strictly to front wall beneath awning (scaled by s to match v_local_pos)
+		mat.set_shader_parameter("eave_shadow_y_band", Vector2(1.15 * s, awn_y0))
+		mat.set_shader_parameter("eave_shadow_xz_rect", Vector4(-awn_hw, awn_hw, -0.05, 0.06))
+	else:
+		mat.set_shader_parameter("eave_shadow_y_band", Vector2.ZERO)
+		mat.set_shader_parameter("eave_shadow_xz_rect", Vector4.ZERO)
 	return mat
 
 func update_occlusion(eye_world: Vector3, feet_world: Vector3, body_height: float, delta: float) -> bool:
@@ -424,9 +474,46 @@ func _upper_quad_uvs(uvs: PackedVector2Array, ratio: float) -> PackedVector2Arra
 		Vector2(uvs[3].x, v_split),
 	])
 
+func _crop_quad_u(uvs: PackedVector2Array, ratio: float) -> PackedVector2Array:
+	if ratio >= 0.999:
+		return uvs
+	var u_mid := (uvs[0].x + uvs[1].x) * 0.5
+	var half_span := (uvs[1].x - uvs[0].x) * 0.5 * ratio
+	var u0 := u_mid - half_span
+	var u1 := u_mid + half_span
+	return PackedVector2Array([
+		Vector2(u0, uvs[0].y),
+		Vector2(u1, uvs[1].y),
+		Vector2(u1, uvs[2].y),
+		Vector2(u0, uvs[3].y),
+	])
+
 func _add_poly(st: SurfaceTool, verts: Array, indices: Array, uvs: PackedVector2Array, normal: Vector3) -> void:
 	for i in range(1, indices.size() - 1):
 		for k in [0, i, i + 1]:
 			st.set_normal(normal)
 			st.set_uv(uvs[k])
 			st.add_vertex(verts[indices[k]])
+
+func _add_box_to_st(st_a: SurfaceTool, st_b: SurfaceTool, c: Vector3, sz: Vector3, r: Rect2) -> void:
+	var hx := sz.x * 0.5
+	var hy := sz.y * 0.5
+	var hz := sz.z * 0.5
+	var uv_q := PackedVector2Array([
+		r.position, Vector2(r.position.x + r.size.x, r.position.y),
+		r.position + r.size, Vector2(r.position.x, r.position.y + r.size.y)
+	])
+	var sides := [
+		{"v": [Vector3(-hx, hy, hz), Vector3(hx, hy, hz), Vector3(hx, -hy, hz), Vector3(-hx, -hy, hz)], "n": Vector3(0, 0, 1)},
+		{"v": [Vector3(hx, hy, -hz), Vector3(-hx, hy, -hz), Vector3(-hx, -hy, -hz), Vector3(hx, -hy, -hz)], "n": Vector3(0, 0, -1)},
+		{"v": [Vector3(-hx, hy, -hz), Vector3(-hx, hy, hz), Vector3(-hx, -hy, hz), Vector3(-hx, -hy, -hz)], "n": Vector3(-1, 0, 0)},
+		{"v": [Vector3(hx, hy, hz), Vector3(hx, hy, -hz), Vector3(hx, -hy, -hz), Vector3(hx, -hy, hz)], "n": Vector3(1, 0, 0)},
+		{"v": [Vector3(-hx, hy, -hz), Vector3(hx, hy, -hz), Vector3(hx, hy, hz), Vector3(-hx, hy, hz)], "n": Vector3(0, 1, 0)},
+	]
+	for s_info: Dictionary in sides:
+		var vs: Array = []
+		for pt: Vector3 in s_info["v"]:
+			vs.append(c + pt)
+		var n: Vector3 = s_info["n"]
+		_add_poly(st_a, vs, [0, 1, 2, 3], uv_q, n)
+		_add_poly(st_b, vs, [0, 1, 2, 3], uv_q, n)

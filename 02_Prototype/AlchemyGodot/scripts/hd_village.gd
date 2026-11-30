@@ -2,6 +2,7 @@ extends "res://scripts/hd_outdoor_rig.gd"
 
 const COTTAGE_ART := preload("res://scripts/hd_cottage.gd")
 const HOUSE_3D := preload("res://scripts/hd_village_house3d.gd")
+const PROPS_3D := preload("res://scripts/hd_village_props3d.gd")
 const BUILDING := preload("res://scripts/hd_village_building.gd")
 const TERRAIN := preload("res://scripts/hd_village_terrain.gd")
 const ART_DIR := "res://art/village_hd/"
@@ -13,6 +14,25 @@ const CAPTAIN := preload("res://art/village_hd/npcs/npc_captain_down_idle.png")
 const TOWN_IDLE_FRAMES := 4
 const TOWN_IDLE_FPS := 4.0
 const TOWN_IDLE_PHASES := {&"V01": 0, &"V02": 1, &"soldier": 2, &"V04": 3}
+const NPC_FACE_ENTER_RADIUS := 1.35
+const NPC_FACE_EXIT_RADIUS := 1.65
+const SOUTH_HOUSES_3D := {
+	Vector2(1012, 565): {"name": "House3D_1012_565", "anchor": Vector2(1018, 559), "height": 1.42, "yaw": -48.7, "depth": 0.78, "sign": false, "awning": false, "tint": Color(1.0, 1.0, 1.0)},
+	Vector2(1185, 659): {"name": "House3D_1185_659", "anchor": Vector2(1220, 640), "height": 1.18, "yaw": 41.3, "depth": 0.68, "sign": false, "awning": false, "tint": Color(0.97, 0.99, 0.95)},
+	Vector2(505, 503): {"name": "House3D_505_503", "anchor": Vector2(620, 516), "height": 1.10, "yaw": 52.0, "depth": 0.58, "sign": false, "awning": false, "tint": Color(1.03, 0.99, 0.93)},
+	Vector2(860, 732): {"name": "House3D_860_732", "anchor": Vector2(890, 714), "height": 1.22, "yaw": 45.0, "depth": 0.64, "sign": false, "awning": false, "tint": Color(1.04, 0.96, 0.91)},
+}
+const SOUTH_FENCE_POLYLINES := [
+	[Vector2(570, 442), Vector2(624, 434), Vector2(666, 466)],
+	[Vector2(915, 534), Vector2(962, 498)],
+	[Vector2(1095, 588), Vector2(1134, 622)],
+	[Vector2(796, 666), Vector2(854, 644)],
+	[Vector2(936, 728), Vector2(990, 754)],
+]
+const SOUTH_STONE_WALLS := [
+	{"points": [Vector2(532, 472), Vector2(566, 444)], "height": 0.34, "thickness_ratio": 0.62},
+	{"points": [Vector2(1148, 696), Vector2(1214, 724)], "height": 0.24, "thickness_ratio": 0.38},
+]
 const VILLAGER := preload("res://art/village_hd/npcs/npc_villager_01.png")
 const SOLDIER := preload("res://art/village_hd/npcs/npc_guard_stay.png")
 const RAZIEL := preload("res://art/village_hd/npcs/npc_raziel_bench.png")
@@ -36,6 +56,7 @@ var cottage_state: RefCounted
 var cottage_art: COTTAGE_ART
 var village: Node2D
 var town_markers: Dictionary[StringName, Sprite3D] = {}
+var npc_facing_active: Dictionary[StringName, bool] = {}
 var town_idle_time := 0.0
 var captain_post: StringName = &""
 
@@ -61,6 +82,17 @@ func setup(source: CharacterBody2D, road: PackedVector2Array, state: RefCounted,
 		if district_name == "WestBankGarden":
 			GARDENS.build_terrace_edging(district)
 			GARDENS.plant_terraces(district)
+		elif district_name == "SouthHomes":
+			for poly: Array in SOUTH_FENCE_POLYLINES:
+				var fnode := PROPS_3D.build_fence_polyline(poly, 0.40, snow_materials)
+				if fnode != null:
+					district.add_child(fnode, true)
+			for wspec: Dictionary in SOUTH_STONE_WALLS:
+				var wnode := PROPS_3D.build_stone_wall_polyline(
+					wspec["points"], float(wspec["height"]), snow_materials, float(wspec["thickness_ratio"])
+				)
+				if wnode != null:
+					district.add_child(wnode, true)
 		for spec: Array in zones[district_name]:
 			if spec[0] == "Cottage":
 				cottage_art = COTTAGE_ART.new()
@@ -70,15 +102,29 @@ func setup(source: CharacterBody2D, road: PackedVector2Array, state: RefCounted,
 				cottage_art.setup(self, spec[2])
 				snow_materials.append(cottage_art.roof_snow)
 				continue
-			if spec[0] == "House" and spec[1] == Vector2(1012, 565):
+			if spec[0] == "House" and SOUTH_HOUSES_3D.has(spec[1]):
+				var cfg: Dictionary = SOUTH_HOUSES_3D[spec[1]]
 				var house_3d := HOUSE_3D.new()
-				house_3d.name = "House3D_1012_565"
+				house_3d.name = String(cfg["name"])
 				district.add_child(house_3d)
-				var house_mat := house_3d.setup(spec[1], spec[2])
+				var house_mat := house_3d.setup(
+					cfg["anchor"], float(cfg.get("height", spec[2])), float(cfg["yaw"]),
+					float(cfg["depth"]), bool(cfg["sign"]), cfg["tint"], bool(cfg.get("awning", false))
+				)
 				if house_mat:
 					snow_materials.append(house_mat)
 				foreground_houses_3d.append(house_3d)
 				continue
+			if district_name == "SouthHomes" and spec[0] == "Fence":
+				continue
+			if spec[0] in ["Oak", "Bush", "Crates", "Barrel", "Fence", "Lantern", "Bench", "Cross", "BankRock"]:
+				var yaw_p: float = float(spec[3]) if spec.size() > 3 else (
+					-48.7 if district_name == "SouthHomes" and spec[0] == "Fence" else 0.0
+				)
+				var prop3d := PROPS_3D.build_prop(spec[0], spec[1], spec[2], snow_materials, yaw_p)
+				if prop3d != null:
+					district.add_child(prop3d, true)
+					continue
 			var path: String = ART_DIR + spec[0] + ".png"
 			var generated_path: String = ART_DIR + "generated/" + spec[0] + ".png"
 			if ResourceLoader.exists(generated_path):
@@ -128,7 +174,10 @@ func setup(source: CharacterBody2D, road: PackedVector2Array, state: RefCounted,
 	if show_height_guide:
 		height_guide = make_height_guide(walker_height)
 		add_child(height_guide)
-	for at in [Vector2(344, 210), Vector2(704, 177), Vector2(775, 346), Vector2(956, 252), Vector2(1042, 287), Vector2(1112, 295)]:
+	for at in [
+		Vector2(344, 210), Vector2(704, 177), Vector2(775, 346), Vector2(956, 252),
+		Vector2(1042, 287), Vector2(1112, 295), Vector2(925, 608), Vector2(1098, 662)
+	]:
 		add_lamp(at)
 	add_particles(Vector2(1170, 310), true)
 	add_particles(Vector2(615, 411), false)
@@ -207,6 +256,18 @@ func update_town_markers(delta: float) -> void:
 			village.active_dialogue != null and village.active_dialogue.id == beat
 		))
 		var ready: bool = village.town_dialogue_ready(beat)
+		if id != &"V04" and card.visible:
+			var in_dialogue: bool = village.active_dialogue != null and village.active_dialogue.id == beat
+			var dist := Vector2(walker_card.position.x - card.position.x, walker_card.position.z - card.position.z).length()
+			var was_facing: bool = bool(npc_facing_active.get(id, false))
+			var now_facing := in_dialogue or (dist <= (NPC_FACE_EXIT_RADIUS if was_facing else NPC_FACE_ENTER_RADIUS))
+			npc_facing_active[id] = now_facing
+			if now_facing:
+				var dx := walker_card.position.x - card.position.x
+				if absf(dx) > 0.08:
+					card.flip_h = dx < 0.0
+			else:
+				card.flip_h = false
 		var caption: String = village.town_dialogue_at(id).target
 		if id == &"V04" and book_awake:
 			caption = "拉结尔"
