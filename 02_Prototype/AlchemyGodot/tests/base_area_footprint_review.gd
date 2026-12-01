@@ -39,8 +39,7 @@ func _run() -> void:
 	_trial(&"sk_corrosive_flask", 102.4, "zone_start", 6)
 	_trial(&"sk_mist_flask", 140.8, "zone_start", 8)
 	_trial(&"sk_gravity_stone", 140.8 * 0.62, "impact", 1)
-	_trial(&"sk_spirit_gel", 54.0, "impact", 1, &"burst", &"sk_alchemy_burst")
-	_trial(&"sk_spirit_gel", 48.0, "impact", 1, &"echo", &"sk_alchemy_echo")
+	_trial(&"sk_soul_needle", 54.0, "impact", 1, &"burst", &"sk_alchemy_burst")
 	_split_crystals()
 	_canvas_fallback()
 	battle.queue_free()
@@ -80,8 +79,9 @@ func _trial(id: StringName, radius: float, event: String, hits: int,
 	if id == &"sk_gravity_stone":
 		_probe(center + Vector2.UP * (pull_radius - PROBE_MARGIN))
 		_probe(center + Vector2.UP * (pull_radius + PROBE_MARGIN))
+	manager.runtime_for(id).cooldown_left = 999.0
 	for tick in 330:
-		manager._update_active(STEP, origin, enemies, _record)
+		manager.cast_equipped(STEP, origin, enemies, _record)
 	_check(enemies[1].count == hits and enemies[2].count == 0, "%s/%s boundary damage counts" % [id, ability])
 	var source: StringName = id if effect_id.is_empty() else effect_id
 	var roots := _effects(source, event)
@@ -101,12 +101,9 @@ func _trial(id: StringName, radius: float, event: String, hits: int,
 		_check(center.distance_to(enemies[3].body.position) < pull_radius - PROBE_MARGIN - 1.0 and
 				enemies[4].body.position.is_equal_approx(center + Vector2.UP * (pull_radius + PROBE_MARGIN)),
 				"Gravity outer boundary must separate a moving and a stationary target")
-	if id == &"sk_spirit_gel":
-		var single := _effects(id, "impact")
-		_check(single.size() == 1 and not single[0].has_node("GroundFootprint"), "Direct gel hit must stay single-target")
-
 func _split_crystals() -> void:
 	_reset(&"sk_crystal_growth", &"split")
+	_probe(origin + Vector2(60, 150))
 	manager.cast_equipped(0.0, origin, enemies, _record)
 	# The first segment of each lane lands in the cast tick. Save the remaining
 	# eight scheduled collision centres before the renderer receives their impacts.
@@ -117,7 +114,7 @@ func _split_crystals() -> void:
 	for tick in 30:
 		manager._update_active(STEP, origin, enemies, _record)
 	var impacts := _effects(&"sk_crystal_growth", "impact")
-	_check(impacts.size() == 10, "Five crystal segments per split lane")
+	_check(impacts.size() == 5, "Split lanes must share the five crystal segments")
 	var by_side := {-1: [], 1: []}
 	for fx in impacts:
 		var side := int(fx.get_meta("split_side", 0))
@@ -128,7 +125,7 @@ func _split_crystals() -> void:
 			by_side[side].append(collision_center)
 	for side: int in [-1, 1]:
 		var lane: Array = by_side[side]
-		_check(lane.size() == 5 and scheduled[side].size() == 4, "Incomplete crystal lane %d" % side)
+		_check(lane.size() == (3 if side < 0 else 2) and scheduled[side].size() == lane.size() - 1, "Incomplete crystal lane %d" % side)
 		for point in scheduled[side]:
 			_check(lane.has(point), "Missing impact at scheduled crystal collision centre " + str(point))
 		for i in range(1, lane.size()):

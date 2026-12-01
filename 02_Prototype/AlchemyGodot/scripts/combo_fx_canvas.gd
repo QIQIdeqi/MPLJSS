@@ -33,7 +33,7 @@ func _draw() -> void:
 			points = points.duplicate()
 			for index in points.size():
 				points[index] += y_offset
-		if not elevations.is_empty() and Geometry2D.triangulate_polygon(points).is_empty():
+		if Geometry2D.triangulate_polygon(points).is_empty():
 			continue
 		draw_colored_polygon(points, shape.color)
 	for card in _fx.cards:

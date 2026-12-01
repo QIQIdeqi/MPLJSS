@@ -2,6 +2,8 @@ extends CanvasLayer
 # 局内升级三选一 UI（策划案第7章）
 # 升级时弹出，展示三个候选，玩家选择后应用。
 
+const RUNES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
+
 signal chosen(pick: Dictionary)
 
 var field
@@ -32,6 +34,11 @@ func build_ui() -> void:
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(240, 160)
 		btn.text = "%s\n属性 %s · %s\n\n%s" % [pick.label, pick.attribute, pick.category, pick.desc]
+		var rune_id: String = field.alchemy_system.skills.ability_id
+		if RUNES.supports(rune_id, String(pick.get("skill_id", ""))):
+			var rune := RUNES.by_id(rune_id)
+			btn.text += "\n" + String(rune.name) + " · " + String(rune.trait)
+			btn.tooltip_text = rune.desc
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.pressed.connect(_choose.bind(pick))
 		row.add_child(btn)

@@ -146,6 +146,7 @@ func run() -> void:
 		await process_frame
 		check_bounds(str(viewport_size))
 	ui.free()
+	await create_timer(0.25, true, false, true).timeout
 	print("WORKSHOP_UI_SMOKE checks=%d failures=%d" % [checks,failures])
 	quit(0 if failures == 0 else 1)
 

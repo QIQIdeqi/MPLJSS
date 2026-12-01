@@ -7,6 +7,10 @@ const U := SKILLS.UNIT
 const COAT_FX := 1
 const MIRROR_FX := 2
 const RETURN_FX := 3
+const ARC_FX := 4
+const ARC_SPEED := 440.0
+const ARC_REACH := 150.0
+const ARC_MIN_FLIGHT := 0.14
 const MIRROR_WIDTH := 1.30 * U
 const MIRROR_WINDOW := 0.32
 const RETURN_RADIUS := 0.22 * U
@@ -15,7 +19,9 @@ var _rules
 var _coat_visible := false
 var _mirror := {}
 var _return := {}
+var _arc := {}
 var _retry_left := 0.0
+var _generation := 0
 
 
 func setup(rules) -> void:
@@ -23,9 +29,11 @@ func setup(rules) -> void:
 
 
 func clear() -> void:
+	_generation += 1
 	_coat_visible = false
 	_mirror.clear()
 	_return.clear()
+	_arc.clear()
 	_retry_left = 0.0
 
 
@@ -37,6 +45,7 @@ func tick(delta: float, at: Vector2, enemies: Array, context: Dictionary) -> voi
 		_end_coat()
 	_retry_left = maxf(0.0, _retry_left - delta)
 	_advance_return(delta, enemies, context)
+	_advance_arc(delta, enemies, context)
 
 
 func mitigate(amount: float, at: Vector2) -> Dictionary:
@@ -63,8 +72,69 @@ func counter(at: Vector2, source: Node2D, enemies: Array, amount: float, context
 		_show(COAT, "combo_launch", COAT_FX, {"phase": "counter", "from": at, "target": target})
 		var hit: Callable = context.get("combo_damage", Callable())
 		if hit.is_valid():
-			hit.call(COAT, entry, amount)
+			var generation := _generation
+			var accepted: Variant = hit.call(COAT, entry, amount)
+			if generation == _generation and accepted == true and _rules.has_method("direct_hit"):
+				_rules.direct_hit(COAT, entry)
+				if _rules.rune(COAT, &"bounce"):
+					_arc_to_neighbour(entry, target, enemies, amount * 0.65, context)
 		return
+
+
+func _arc_to_neighbour(first: Dictionary, at: Vector2, enemies: Array, amount: float, context: Dictionary) -> void:
+	var best := {}
+	var distance := ARC_REACH
+	for enemy: Dictionary in enemies:
+		if enemy == first or not _living(enemy):
+			continue
+		var next := at.distance_to(enemy.body.position)
+		if next <= distance and _rules.clear_path(context, at, enemy.body.position):
+			best = enemy
+			distance = next
+	if best.is_empty():
+		return
+	_arc = {"pos":at, "target":best, "damage":amount, "left":ARC_REACH,
+		"age":0.0, "speed":minf(ARC_SPEED, maxf(1.0, distance / ARC_MIN_FLIGHT))}
+	_show_arc(at, at, at.direction_to(best.body.position))
+
+
+func _advance_arc(delta: float, enemies: Array, context: Dictionary) -> void:
+	if _arc.is_empty():
+		return
+	var entry: Dictionary = _arc.target
+	if not _living(entry) or not enemies.has(entry):
+		_end_arc()
+		return
+	var at: Vector2 = _arc.pos
+	var target: Vector2 = entry.body.position
+	var direction := at.direction_to(target)
+	_arc.age = float(_arc.age) + delta
+	var goal := at.move_toward(target, minf(float(_arc.speed) * delta, float(_arc.left)))
+	var end: Vector2 = _rules.clip(context, at, goal)
+	_arc.pos = end
+	_arc.left = float(_arc.left) - at.distance_to(end)
+	_show_arc(at, end, direction)
+	if not end.is_equal_approx(goal):
+		_end_arc()
+	elif end.is_equal_approx(target) and float(_arc.age) >= ARC_MIN_FLIGHT:
+		var amount := float(_arc.damage)
+		_end_arc()
+		_show(COAT, "combo_hit", ARC_FX, {"phase":"arc_impact", "from":at, "target":end, "direction":direction})
+		var hit: Callable = context.get("combo_damage", Callable())
+		if hit.is_valid():
+			hit.call(COAT, entry, amount)
+	elif float(_arc.left) <= 0.001:
+		_end_arc()
+
+
+func _show_arc(from: Vector2, to: Vector2, direction: Vector2) -> void:
+	_show(COAT, "combo_update", ARC_FX, {"phase":"arc_projectile", "from":from, "target":to,
+		"direction":direction, "width":8.0})
+
+
+func _end_arc() -> void:
+	_arc.clear()
+	_show(COAT, "combo_end", ARC_FX)
 
 
 func intercept(delta: float, at: Vector2, projectiles: Array[Dictionary], context: Dictionary) -> void:
@@ -111,7 +181,7 @@ func intercept(delta: float, at: Vector2, projectiles: Array[Dictionary], contex
 			container.erase(chosen.shot)
 			var direction: Vector2 = -(chosen.direction as Vector2)
 			_end_mirror()
-			_return = {"pos": contact, "direction": direction, "left": 7.0 * U, "damage": 24.0 * power}
+			_return = {"pos": contact, "direction": direction, "left": 7.0 * U, "damage": 24.0 * power, "pierce": _rules.has_method("rune") and _rules.rune(MIRROR, &"pierce")}
 			_show(MIRROR, "combo_launch", RETURN_FX, {"from": center, "target": contact,
 				"direction": direction, "width": RETURN_RADIUS * 2.0})
 			_show_return(contact, contact)
@@ -170,43 +240,52 @@ func _advance_return(delta: float, enemies: Array, context: Dictionary) -> void:
 	var goal := at + direction * travel
 	var end: Vector2 = _rules.clip(context, at, goal)
 	var reached := at.distance_to(end)
-	var closest := INF
-	var target := {}
-	var hit_at := end
-	for entry: Dictionary in enemies:
-		if not _living(entry):
-			continue
-		var point: Vector2 = entry.body.position
-		var offset := point - at
-		var along := offset.dot(direction)
-		var side := absf(offset.cross(direction))
-		if side > RETURN_RADIUS:
-			continue
-		var chord := sqrt(maxf(0.0, RETURN_RADIUS * RETURN_RADIUS - side * side))
-		if along + chord < 0.0:
-			continue
-		var progress := maxf(0.0, along - chord)
-		var impact := at + direction * progress
-		if progress > reached or progress >= closest or not _rules.clear_path(context, impact, point):
-			continue
-		closest = progress
-		target = entry
-		hit_at = impact
-	if not target.is_empty():
-		var amount := float(_return.damage)
-		_show(MIRROR, "combo_hit", RETURN_FX, {"target": target.body.position, "from": hit_at,
-			"direction": direction, "width": RETURN_RADIUS * 2.0})
-		_end_return()
-		var hit: Callable = context.get("combo_damage", Callable())
-		if hit.is_valid():
-			hit.call(MIRROR, target, amount)
-		return
-	if reached + 0.05 < travel or float(_return.left) <= travel + 0.0001:
-		_end_return()
-		return
+	var pierce := bool(_return.get("pierce", false))
+	var hits: Array = _return.get("hits", [])
+	if hits.size() < (2 if pierce else 1):
+		var contacts: Array[Dictionary] = []
+		for entry: Dictionary in enemies:
+			if not _living(entry) or hits.has(entry.body.get_instance_id()):
+				continue
+			var point: Vector2 = entry.body.position
+			var offset := point - at
+			var along := offset.dot(direction)
+			var side := absf(offset.cross(direction))
+			if side > RETURN_RADIUS:
+				continue
+			var chord := sqrt(maxf(0.0, RETURN_RADIUS * RETURN_RADIUS - side * side))
+			var progress := maxf(0.0, along - chord)
+			var impact := at + direction * progress
+			if along + chord >= 0.0 and progress <= reached and _rules.clear_path(context, impact, point):
+				contacts.append({"entry":entry, "progress":progress, "impact":impact})
+		contacts.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.progress < b.progress)
+		for contact: Dictionary in contacts:
+			var entry: Dictionary = contact.entry
+			if not _living(entry):
+				continue
+			var amount := float(_return.damage) * (1.0 if hits.is_empty() else 0.7)
+			hits.append(entry.body.get_instance_id())
+			_return.hits = hits
+			_show(MIRROR, "combo_hit", RETURN_FX, {"target":entry.body.position, "from":contact.impact,
+				"direction":direction, "width":RETURN_RADIUS * 2.0})
+			var hit: Callable = context.get("combo_damage", Callable())
+			if hit.is_valid():
+				var generation := _generation
+				var accepted: Variant = hit.call(MIRROR, entry, amount)
+				if generation != _generation:
+					return
+				if accepted == true and _rules.has_method("direct_hit"):
+					_rules.direct_hit(MIRROR, entry)
+			if not pierce:
+				_end_return()
+				return
+			if hits.size() >= 2:
+				break
 	_return.pos = end
-	_return.left = float(_return.left) - travel
+	_return.left = float(_return.left) - reached
 	_show_return(at, end)
+	if reached + 0.05 < travel or float(_return.left) <= 0.0001:
+		_end_return()
 
 
 func _show_return(from: Vector2, to: Vector2) -> void:

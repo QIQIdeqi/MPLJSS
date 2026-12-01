@@ -9,7 +9,7 @@ const EDGE_OFFSET := 3.0
 
 var stage
 var world
-var replay: Button
+var runtime: SkillRuntime
 var capture_dir := ""
 var failed := false
 var frame := 0
@@ -44,11 +44,6 @@ func _run() -> void:
 		stage.hd_view.attach(stage)
 	world = stage.hd_view.world_view
 	world.attack_effects.child_entered_tree.connect(_observe_damage)
-	replay = stage.find_child("ReplayAcidA", true, false) as Button
-	if replay == null:
-		push_error("Cannot replay the range-sized PixelFX from the stage")
-		quit(1)
-		return
 	stage.toggle_test_skill(&"sk_corrosive_flask")
 	await process_frame
 	for rank: int in [1, 3, 5]:
@@ -76,17 +71,24 @@ func _observe_damage(node: Node) -> void:
 func _trial(rank: int, split: bool, boundary_probes: bool) -> void:
 	stage.set_test_dummy_count(3 if boundary_probes and not split else 5)
 	stage.set_test_skill_level(&"sk_corrosive_flask", rank)
-	stage.set_test_split(split)
+	stage.set_test_rune("split" if split else "initial")
+	runtime = stage.test_skills().runtime_for(&"sk_corrosive_flask")
+	if split:
+		stage.enemies[0].body.position = stage.player.position + Vector2(112, -122)
+		stage.enemies[1].body.position = stage.player.position + Vector2(120, 124)
+		for i in range(2, stage.enemies.size()):
+			stage.enemies[i].body.position = stage.player.position + Vector2(600, 124 + i * 4)
 	hits.resize(stage.test_dummy_count)
 	hits.fill(0)
 	first_hit = -1
-	replay.pressed.emit()
+	runtime.cooldown_left = 0.0
 	var radius := float(RADIUS[rank]) * (0.8 if split else 1.0)
 	var centers: Dictionary[int, Vector2] = {}
 	var placed := false
 	for i in 320:
 		frame = i + 1
 		stage._physics_process(STEP)
+		runtime.cooldown_left = 999.0
 		for fx in world.attack_effects.get_children():
 			if fx.is_queued_for_deletion() or fx.get_meta("event", "") != "zone_start":
 				continue
@@ -116,9 +118,9 @@ func _trial(rank: int, split: bool, boundary_probes: bool) -> void:
 			await RenderingServer.frame_post_draw
 			if not boundary_probes and first_hit >= 0 and frame == first_hit + 4:
 				_capture(rank, centers[0], radius)
-		if stage.acid_comparison.active.is_empty():
+		if stage.test_skills().active.is_empty():
 			break
-	_check(stage.acid_comparison.active.is_empty(), "Single throw must finish")
+	_check(stage.test_skills().active.is_empty(), "Single throw must finish")
 	_check(centers.size() == (2 if split else 1) and (placed or not boundary_probes), "Missing genuine zone event")
 	var ticks := 7 if rank == 5 else 6
 	var expected := [ticks, ticks, 0]

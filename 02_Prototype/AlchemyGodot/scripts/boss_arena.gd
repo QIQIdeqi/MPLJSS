@@ -22,6 +22,8 @@ const VARIANT_REACTION := [REACTION,
 	preload("res://art/enemies/reactions/bat.png"), REACTION]
 const HEALTH := [MAX_HP, 400.0, 460.0, 500.0, 600.0]
 
+const HAZARD_INK := preload("res://scripts/fx/hazard_ground_ink.gd")
+
 enum Phase { AIM_DASH, DASH, AIM_FAN, SECOND_FAN, RECOVER }
 
 var body: CharacterBody2D
@@ -40,6 +42,7 @@ var shots: Array[Dictionary] = []
 var wave := 0
 var travel_bounds := BOUNDS
 var dying := false
+var attacks_stopped := false
 var art_motion: Tween
 var art_scale := 86.0 / ART.get_height()
 var boss_style := 0
@@ -94,13 +97,18 @@ func show_hurt() -> void:
 	, 0.0, 1.0, 0.24)
 	art_motion.tween_callback(restore_base_art)
 
+func stop_attacks() -> void:
+	attacks_stopped = true
+	shots.clear()
+	zones.clear()
+	queue_redraw()
+
 func play_death() -> Tween:
 	if dying:
 		return art_motion
 	var flash_on_death := art.modulate == HIT_FLASH_TINT
 	dying = true
-	shots.clear()
-	zones.clear()
+	stop_attacks()
 	sound.stop()
 	body.velocity = Vector2.ZERO
 	body.set_deferred("collision_layer", 0)
@@ -156,7 +164,7 @@ func windup_snapshot() -> Dictionary:
 
 func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Callable,
 		before_shots: Callable = Callable(), check_wall: Callable = Callable()) -> void:
-	if dying:
+	if attacks_stopped or dying:
 		return
 	if preparation > 0.0:
 		preparation = maxf(0, preparation - delta)
@@ -187,6 +195,8 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 			dash_remaining -= step
 			if not dash_hit and Geometry2D.get_closest_point_to_segment(player.position, before, body.position).distance_to(player.position) <= 29.0:
 				dash_hit = hurt.call(24.0, aim)
+				if attacks_stopped:
+					return
 			if collision or next != before + movement or dash_remaining <= 0.0:
 				recover()
 		Phase.AIM_FAN:
@@ -233,6 +243,8 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 			shots.remove_at(i)
 			continue
 		if Geometry2D.get_closest_point_to_segment(player.position, before, shot.point).distance_to(player.position) <= 15.0 and hurt.call(18.0, Vector2.ZERO):
+			if attacks_stopped:
+				return
 			for sibling in shots:
 				if sibling.wave == shot.wave:
 					sibling.fade = 0.15
@@ -245,6 +257,8 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 		elif zone.remaining <= zone.active_seconds and zone.next_hit <= 0.0 and player.position.distance_to(zone.position) <= zone.radius:
 			zone.next_hit = 0.7
 			hurt.call(12.0 if boss_style == 1 else 18.0, Vector2.ZERO)
+			if attacks_stopped:
+				return
 	queue_redraw()
 
 func start_attack() -> void:
@@ -337,6 +351,5 @@ func _draw() -> void:
 		draw_line(shot.point - shot.direction * 13.0, shot.point, Color(0.52, 0.95, 1.0, alpha), 4, true)
 	for zone in zones:
 		var active: bool = zone.remaining <= zone.active_seconds
-		var tint := Color(0.79, 0.63, 0.91, 0.25 if active else 0.08) if boss_style == 2 else Color(0.93, 0.67, 0.43, 0.24 if active else 0.07)
-		draw_circle(zone.position, zone.radius, tint)
-		draw_arc(zone.position, zone.radius, 0.0, TAU, 40, Color(tint, 0.85), 3.0 if active else 1.5, true)
+		var tint := Color("#c276dd") if boss_style == 2 else Color("#e38d51")
+		HAZARD_INK.paint(self, zone.position, zone.radius, tint, -float(zone.remaining), active)

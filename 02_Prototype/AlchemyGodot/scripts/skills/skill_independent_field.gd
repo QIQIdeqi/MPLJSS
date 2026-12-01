@@ -41,7 +41,7 @@ func clear() -> void:
 		site.entry.erase("rewinding")
 	_end(FURNACE, _furnace)
 	_end(REWIND, _rewind)
-	_end(WALL, _wall)
+	_end_walls()
 	_end(COUNTER, _counter)
 	_end(DEW, _dew)
 	_furnace = {}
@@ -68,6 +68,8 @@ func tick(delta: float, at: Vector2, enemies: Array, context: Dictionary) -> voi
 	if generation != _generation:
 		return
 	_tick_rewind(delta, at, enemies, context)
+	if generation != _generation:
+		return
 	_tick_wall(delta, at, enemies, context)
 	if not _counter_advanced_before_actors:
 		_advance_counter(delta, at, enemies, context)
@@ -137,6 +139,7 @@ func _tick_furnace_wave(delta: float, enemies: Array, context: Dictionary) -> vo
 	var half_angle := deg_to_rad(angle * 0.5)
 	var generation := _generation
 	_furnace.radius = radius
+	var hit_targets: Array[Dictionary] = []
 	for entry: Dictionary in enemies.duplicate():
 		if not _living(entry):
 			continue
@@ -153,8 +156,11 @@ func _tick_furnace_wave(delta: float, enemies: Array, context: Dictionary) -> vo
 		_furnace.hit[key] = true
 		_flash(FURNACE, "combo_hit", {"target": point, "direction": direction})
 		_damage(FURNACE, entry, float(_furnace.damage), context)
+		hit_targets.append(entry)
 		if generation != _generation:
 			return
+	if not _furnace.get("marked", false) and _rules.has_method("mark_nearest"):
+		_furnace.marked = _rules.mark_nearest(FURNACE, center, hit_targets)
 	_show(FURNACE, _furnace, {"phase": "wave", "target": center, "direction": direction,
 		"angle_degrees": angle, "prior_radius": prior, "radius": radius,
 		"arcs": _wave_arcs(center, direction, half_angle, radius, context)})
@@ -243,6 +249,16 @@ func _tick_rewind(delta: float, at: Vector2, enemies: Array, context: Dictionary
 				body.move_and_collide(clipped - from)
 			else:
 				body.position = clipped
+			if _rules.has_method("rune") and _rules.rune(REWIND, &"collision"):
+				var generation := _generation
+				var damage := func(enemy: Dictionary, amount: float) -> void:
+					var apply: Callable = context.get("combo_damage", Callable())
+					if apply.is_valid():
+						apply.call(REWIND, enemy, amount)
+				_rules.collision(REWIND, entry, from, body.position,
+					body.position.distance_squared_to(desired) > 0.25, enemies, _rewind.contacts, damage)
+				if generation != _generation:
+					return
 			from = body.position
 			if from.distance_squared_to(desired) > 0.25 or elapsed >= REWIND_TRAVEL:
 				entry.erase("rewinding")
@@ -304,7 +320,7 @@ func _offer_rewind(delta: float, at: Vector2, enemies: Array) -> void:
 	for item: Dictionary in candidates:
 		points.append(item.point)
 		positions.append(item.current)
-	_rewind = {"id": _allocate(), "age": 0.0, "sites": candidates}
+	_rewind = {"id": _allocate(), "age": 0.0, "sites": candidates, "contacts": {}}
 	_show(REWIND, _rewind, {"phase": "mark", "target": at, "points": points, "positions": positions,
 		"progress": 0.0, "duration": REWIND_WARN})
 
@@ -328,15 +344,16 @@ func _tick_wall(delta: float, at: Vector2, enemies: Array, context: Dictionary) 
 	_wall.age = float(_wall.age) + delta
 	if not bool(_wall.get("active", false)) and float(_wall.age) >= 0.22:
 		if _rules.commit(WALL) <= 0.0:
-			_end(WALL, _wall)
+			_end_walls()
 			_wall = {}
 			return
 		_wall.active = true
 		_wall.context = context.duplicate()
-		_show(WALL, _wall, {"phase": "wall", "points": _wall.points, "width": WALL_WIDTH, "target": _wall.center, "duration": 2.4})
+		for segment in _wall_segments():
+			_show(WALL, segment, {"phase": "wall", "points": segment.points, "width": WALL_WIDTH, "target": segment.center, "duration": 2.4})
 		_flash(WALL, "combo_launch", {"target": _wall.center, "direction": _wall.normal})
 	if float(_wall.age) >= 2.62:
-		_end(WALL, _wall)
+		_end_walls()
 		_wall = {}
 
 
@@ -369,24 +386,57 @@ func _offer_wall(at: Vector2, enemies: Array, context: Dictionary) -> void:
 				best_distance = distance
 	if best.is_zero_approx():
 		return
-	var wall_at := at + best * (1.35 * U)
-	var tangent := best.orthogonal()
-	var points := _wall_floor_segment(wall_at, best, tangent, context)
+	var second := Vector2.ZERO
+	if _rules.has_method("rune") and _rules.rune(WALL, &"split"):
+		var count_best := 1
+		for side in targets:
+			var heading := side.normalized()
+			if heading.dot(best) > cos(deg_to_rad(65.0)):
+				continue
+			var count := 0
+			for target in targets:
+				if target.normalized().dot(heading) >= limit:
+					count += 1
+			if count > count_best:
+				count_best = count
+				second = heading
+	if not second.is_zero_approx():
+		var first_wall := _make_wall(at, best, context, 0.6)
+		var second_wall := _make_wall(at, second, context, 0.6)
+		if not first_wall.is_empty() and not second_wall.is_empty():
+			_wall = first_wall
+			_wall.second = second_wall
+	if _wall.is_empty():
+		_wall = _make_wall(at, best, context, 1.2)
+	for segment in _wall_segments():
+		_show(WALL, segment, {"phase":"preview", "points":segment.points, "width":WALL_WIDTH,
+			"target":segment.center, "duration":0.22})
+
+
+func _wall_segments() -> Array:
+	if _wall.is_empty():
+		return []
+	return [_wall, _wall.second] if _wall.has("second") else [_wall]
+
+
+func _make_wall(at: Vector2, normal: Vector2, context: Dictionary, span: float) -> Dictionary:
+	var center := at + normal * 1.35 * U
+	var tangent := normal.orthogonal()
+	var points := _wall_floor_segment(center, normal, tangent, context, span)
 	if points.size() < 2:
-		return
-	var center := (points[0] + points[1]) * 0.5
-	_wall = {"id": _allocate(), "age": 0.0, "points": points, "center": center, "normal": best, "tangent": tangent,
-		"half_length": points[0].distance_to(points[1]) * 0.5, "active": false}
-	_show(WALL, _wall, {"phase": "preview", "points": points, "width": WALL_WIDTH, "target": center, "duration": 0.22})
+		return {}
+	return {"id": _allocate(), "age":0.0, "points":points, "center":(points[0]+points[1])*0.5,
+		"normal":normal, "tangent":tangent, "half_length":points[0].distance_to(points[1])*0.5,
+		"active":false, "context":context}
 
 
-func _wall_floor_segment(center: Vector2, normal: Vector2, tangent: Vector2, context: Dictionary) -> PackedVector2Array:
+func _wall_floor_segment(center: Vector2, normal: Vector2, tangent: Vector2, context: Dictionary, span: float) -> PackedVector2Array:
 	const SAMPLES := 48
 	var segment := Vector2i(-1, -1)
 	var begin := -1
 	var width := normal * WALL_WIDTH * 0.5
 	for index in range(SAMPLES + 2):
-		var point := center + tangent * lerpf(-1.2 * U, 1.2 * U, index / float(SAMPLES))
+		var point := center + tangent * lerpf(-span * U, span * U, index / float(SAMPLES))
 		var valid: bool = index <= SAMPLES and _point_clear(point, context) and _rules.clear_path(context, point - width, point + width)
 		if valid:
 			if begin < 0:
@@ -395,9 +445,9 @@ func _wall_floor_segment(center: Vector2, normal: Vector2, tangent: Vector2, con
 			if index - 1 - begin > segment.y - segment.x:
 				segment = Vector2i(begin, index - 1)
 			begin = -1
-	var a := center + tangent * lerpf(-1.2 * U, 1.2 * U, segment.x / float(SAMPLES))
-	var b := center + tangent * lerpf(-1.2 * U, 1.2 * U, segment.y / float(SAMPLES))
-	if a.distance_to(b) + 0.001 < 1.35 * U:
+	var a := center + tangent * lerpf(-span * U, span * U, segment.x / float(SAMPLES))
+	var b := center + tangent * lerpf(-span * U, span * U, segment.y / float(SAMPLES))
+	if segment.x < 0 or a.distance_to(b) + 0.001 < 1.125 * span * U:
 		return PackedVector2Array()
 	return PackedVector2Array([a, b])
 
@@ -406,21 +456,22 @@ func enemy_steering(entry: Dictionary, player_at: Vector2) -> Vector2:
 	if not _wall_active() or not _wall_eligible(entry, false):
 		return player_at
 	var at: Vector2 = entry.body.position
-	if _wall_contact_fraction(at, player_at) < 0.0:
+	var segment := _nearest_wall(at, player_at)
+	if segment.is_empty():
 		return player_at
-	var normal: Vector2 = _wall.normal
-	var tangent: Vector2 = _wall.tangent
-	var center: Vector2 = _wall.center
+	var normal: Vector2 = segment.normal
+	var tangent: Vector2 = segment.tangent
+	var center: Vector2 = segment.center
 	var side := 1.0 if (at - center).dot(normal) >= 0.0 else -1.0
 	var corners: Array[Vector2] = []
 	for direction: float in [-1.0, 1.0]:
-		var beyond := center + tangent * (direction * (float(_wall.half_length) + 14.0))
+		var beyond := center + tangent * (direction * (float(segment.half_length) + 14.0))
 		var near := beyond + normal * (side * (WALL_WIDTH * 0.5 + 5.0))
 		var turn := beyond - normal * (side * (WALL_WIDTH * 0.5 + 5.0))
 		corners.append(turn if at.distance_squared_to(near) <= 5.0 ** 2 else near)
 	corners.sort_custom(func(a: Vector2, b: Vector2) -> bool: return at.distance_squared_to(a) < at.distance_squared_to(b))
 	for corner in corners:
-		if _rules.clear_path(_wall.context, at, corner):
+		if _rules.clear_path(segment.context, at, corner):
 			return corner
 	return player_at
 
@@ -428,12 +479,13 @@ func enemy_steering(entry: Dictionary, player_at: Vector2) -> Vector2:
 func stop_enemy_motion(entry: Dictionary, from: Vector2, to: Vector2) -> Vector2:
 	if not _wall_active() or not _wall_eligible(entry, false):
 		return to
-	var fraction := _wall_contact_fraction(from, to)
-	if fraction < 0.0:
+	var segment := _nearest_wall(from, to)
+	if segment.is_empty():
 		return to
-	var local_from := _wall_local(from)
-	var local_to := _wall_local(to)
-	if absf(local_from.x) <= float(_wall.half_length) and absf(local_from.y) <= WALL_WIDTH * 0.5:
+	var fraction := _wall_contact_fraction(segment, from, to)
+	var local_from := _wall_local(segment, from)
+	var local_to := _wall_local(segment, to)
+	if absf(local_from.x) <= float(segment.half_length) and absf(local_from.y) <= WALL_WIDTH * 0.5:
 		# Existing overlaps may leave toward the original side.
 		if is_zero_approx(local_from.y) or (local_to.y - local_from.y) * local_from.y > 0.0:
 			return to
@@ -443,20 +495,29 @@ func stop_enemy_motion(entry: Dictionary, from: Vector2, to: Vector2) -> Vector2
 func boss_sweep(from: Vector2, to: Vector2, radius := 0.0) -> void:
 	if not _wall_active():
 		return
-	var fraction := _wall_contact_fraction(from, to, radius)
-	if fraction < 0.0:
+	var segment := _nearest_wall(from, to, radius)
+	if segment.is_empty():
 		return
-	var center: Vector2 = _wall.center
-	var contact := Geometry2D.get_closest_point_to_segment(from.lerp(to, fraction), _wall.points[0], _wall.points[1])
+	var fraction := _wall_contact_fraction(segment, from, to, radius)
+	var center: Vector2 = segment.center
+	var contact := Geometry2D.get_closest_point_to_segment(from.lerp(to, fraction), segment.points[0], segment.points[1])
 	_flash(WALL, "combo_hit", {"target": contact, "center": center, "direction": from.direction_to(to)})
-	_end(WALL, _wall)
-	_wall = {}
+	_end(WALL, segment)
+	if not _wall.has("second"):
+		_wall = {}
+	elif is_same(_wall, segment):
+		var remaining: Dictionary = _wall.second
+		remaining.age = _wall.age
+		remaining.active = true
+		_wall = remaining
+	else:
+		_wall.erase("second")
 
 
-func _wall_contact_fraction(from: Vector2, to: Vector2, radius := 0.0) -> float:
-	var a := _wall_local(from)
-	var displacement := _wall_local(to) - a
-	var extents := Vector2(float(_wall.half_length), WALL_WIDTH * 0.5) + Vector2.ONE * radius
+func _wall_contact_fraction(segment: Dictionary, from: Vector2, to: Vector2, radius := 0.0) -> float:
+	var a := _wall_local(segment, from)
+	var displacement := _wall_local(segment, to) - a
+	var extents := Vector2(float(segment.half_length), WALL_WIDTH * 0.5) + Vector2.ONE * radius
 	var low := 0.0
 	var high := 1.0
 	for axis in 2:
@@ -473,9 +534,25 @@ func _wall_contact_fraction(from: Vector2, to: Vector2, radius := 0.0) -> float:
 	return low
 
 
-func _wall_local(point: Vector2) -> Vector2:
-	var offset: Vector2 = point - (_wall.center as Vector2)
-	return Vector2(offset.dot(_wall.tangent), offset.dot(_wall.normal))
+func _wall_local(segment: Dictionary, point: Vector2) -> Vector2:
+	var offset: Vector2 = point - (segment.center as Vector2)
+	return Vector2(offset.dot(segment.tangent), offset.dot(segment.normal))
+
+
+func _end_walls() -> void:
+	for segment in _wall_segments():
+		_end(WALL, segment)
+
+
+func _nearest_wall(from: Vector2, to: Vector2, radius := 0.0) -> Dictionary:
+	var result := {}
+	var best := INF
+	for segment: Dictionary in _wall_segments():
+		var fraction := _wall_contact_fraction(segment, from, to, radius)
+		if fraction >= 0.0 and fraction < best:
+			best = fraction
+			result = segment
+	return result
 
 
 func _wall_active() -> bool:
@@ -579,6 +656,9 @@ func _stomp(at: Vector2, until_impact: float, enemies: Array, context: Dictionar
 		if generation != _generation:
 			return
 
+	if _rules.has_method("mark_nearest"):
+		_rules.mark_nearest(COUNTER, at, targets)
+
 
 func _interrupt_counter_source(entry: Dictionary, state: Dictionary, until_impact: float, context: Dictionary) -> bool:
 	if entry != state.entry or bool(entry.get("boss", false)) or bool(entry.get("elite", false)):
@@ -672,7 +752,10 @@ func _living(entry: Dictionary) -> bool:
 func _damage(id: StringName, entry: Dictionary, value: float, context: Dictionary) -> void:
 	var apply: Callable = context.get("combo_damage", Callable())
 	if apply.is_valid():
-		apply.call(id, entry, value)
+		var generation := _generation
+		var accepted: Variant = apply.call(id, entry, value)
+		if accepted == true and generation == _generation and _rules.has_method("direct_hit"):
+			_rules.direct_hit(id, entry)
 
 
 func _allocate() -> int:

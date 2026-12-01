@@ -139,7 +139,16 @@ func _draw_state(state: Dictionary) -> void:
 		"combo_furnace":
 			_furnace(state, at, radius)
 		"combo_thunder_coat":
-			_thunder_shell(at, 1.0, 0.86, pulse)
+			if phase == "arc_projectile":
+				var axis: Vector2 = state.get("direction", from.direction_to(at))
+				var zig := PackedVector2Array([at - axis * 21.0, at - axis * 13.0 + axis.orthogonal() * 3.5,
+					at - axis * 9.0 - axis.orthogonal() * 3.0, at])
+				_ribbon(zig, 5.0, Color("#be793cee"), 21.0)
+				_ribbon(zig, 2.3, Color("#fff7bf"), 21.2)
+				_gem(at, 4.0, Color("#fff9db"), 21.5)
+				_glint(at, 21.3, 22.0, color, 0.65)
+			else:
+				_thunder_shell(at, 1.0, 0.86, pulse)
 		"combo_tide_mirror":
 			if phase in ["return", "flight"]:
 				var heading: Vector2 = state.get("direction", from.direction_to(at))
@@ -221,10 +230,9 @@ func _furnace(state: Dictionary, center: Vector2, radius: float) -> void:
 	var stage := clampi(int(state.get("stage", ceilf(float(state.get("heat", 0.0)) * 3.0))), 1, 3)
 	var grades := [Color("#c95a40"), Color("#ff8f46"), Color("#ffd782")]
 	var hue: Color = grades[stage - 1]
-	_floor_bounds(center, radius, Color(hue, 0.10), Color(hue, 0.54), 2.2)
 	for index in 18:
 		var angle := index * 2.39996
-		var spread := 0.43 + 0.50 * fmod(index * 0.618, 1.0)
+		var spread := sqrt((float(index) + 0.5) / 18.0)
 		var point := center + Vector2.from_angle(angle) * radius * spread
 		var flicker := 0.54 + 0.44 * sin(_time * (9.0 + stage) + index * 3.7)
 		_gem(point, 1.6 + stage * 0.42, Color(hue, flicker * 0.89), 1.0 + flicker * stage * 2.0)
@@ -345,11 +353,9 @@ func _draw_anchors(origins: PackedVector2Array, positions: PackedVector2Array, c
 
 func _stomp_warning(at: Vector2, radius: float, progress: float, outline: PackedVector2Array) -> void:
 	var strength := 0.42 + 0.35 * progress
-	_floor_bounds(at, radius, Color(Color("#d99378"), 0.10 + 0.08 * progress),
-		Color(Color("#ffcb95"), strength), 2.2, outline)
 	for index in 16:
 		var direction := Vector2.from_angle(index * 2.39996)
-		var spread := (0.37 + 0.58 * fmod(index * 0.618, 1.0)) * lerpf(0.62, 1.0, progress)
+		var spread := sqrt((float(index) + 0.5) / 16.0)
 		var point := at + direction * _stomp_extent(at, radius, direction, outline) * spread
 		var flicker := 0.63 + 0.35 * sin(_time * 19.0 + index * 2.9)
 		_gem(point, 1.3 + progress * 1.4, Color(Color("#ffe7b4"), strength * flicker), 2.0 + flicker * 6.0)
@@ -364,12 +370,10 @@ func _stomp_wave(at: Vector2, radius: float, progress: float, fade: float, did_h
 		outline: PackedVector2Array) -> void:
 	var travel := lerpf(0.17, 1.0, ease(clampf(progress / 0.67, 0.0, 1.0), 0.55))
 	var amplitude := fade if did_hit else fade * 0.84
-	_floor_bounds(at, radius, Color(Color("#f9af74"), 0.15 * amplitude),
-		Color(Color("#ffe9a8"), 0.76 * amplitude), 2.6, outline)
 	for index in 20:
 		var direction := Vector2.from_angle(index * 2.39996)
 		var wave := _stomp_extent(at, radius, direction, outline) * travel
-		var spread := 0.57 + 0.43 * fmod(index * 0.618, 1.0)
+		var spread := sqrt((float(index) + 0.5) / 20.0)
 		var point := at + direction * wave * spread
 		var inner := point - direction * minf(wave * 0.26, 12.0 - progress * 5.0)
 		var height := 4.0 + sin(progress * PI) * (4.0 + (index % 5) * 2.0)
@@ -465,7 +469,11 @@ func _draw_clip(clip: Dictionary) -> void:
 			height = 9.0
 		"combo_thunder_coat":
 			height = 28.0
-			if event == "combo_launch" and not from.is_equal_approx(at):
+			if phase == "arc_impact":
+				_gem(at, 6.0 * fade, Color("#fff4bb"), 21.5)
+				size = 32.0
+				height = 21.0
+			elif event == "combo_launch" and not from.is_equal_approx(at):
 				_lightning(from, at, fade)
 				_ring(at, 8.0 + 22.0 * progress, 3.5, Color(Color("#fff1a4"), fade), GROUND + 0.05)
 				size = 67.0
@@ -532,9 +540,8 @@ func _draw_clip(clip: Dictionary) -> void:
 
 
 func _cleanser_foam(at: Vector2, radius: float, progress: float, age: float) -> void:
-	var spread := lerpf(0.42, 1.0, ease(clampf(age / 0.28, 0.0, 1.0), 0.50))
-	_floor_bounds(at, radius, Color("#457d762e"), Color("#a7e3c698"), 2.1)
-	var life_fade := smoothstep(0.0, 0.15, age) * (1.0 - smoothstep(0.76, 1.0, progress))
+	var spread := lerpf(0.94, 1.0, ease(clampf(age / 0.28, 0.0, 1.0), 0.50))
+	var life_fade := lerpf(0.72, 1.0, smoothstep(0.0, 0.15, age)) * (1.0 - smoothstep(0.76, 1.0, progress))
 	for index in CLEANSER_FOAM_OFFSETS.size():
 		var offset: Vector2 = CLEANSER_FOAM_OFFSETS[index]
 		var ripple := 0.5 + 0.5 * sin(age * 5.5 + float(index) * 2.4)
@@ -606,6 +613,8 @@ func _glint(at: Vector2, height: float, size: float, color: Color, strength: flo
 
 
 func _gem(at: Vector2, radius: float, color: Color, height: float) -> void:
+	if radius < 0.25:
+		return
 	_polygon(PackedVector2Array([at + Vector2(0, -radius), at + Vector2(radius, 0),
 		at + Vector2(0, radius), at + Vector2(-radius, 0)]), color, height)
 
@@ -649,22 +658,6 @@ func _front_band(arc: PackedVector2Array, center: Vector2, width: float, color: 
 func _ring(at: Vector2, radius: float, width: float, color: Color, height := GROUND) -> void:
 	if radius > 0.0:
 		_ribbon(_arc(at, radius, 0.0, TAU, clampi(ceili(radius / 4.1), 12, 34)), width, color, height)
-
-
-func _floor_bounds(at: Vector2, radius: float, fill: Color, rim: Color, width: float,
-		outline: PackedVector2Array = PackedVector2Array()) -> void:
-	if outline.is_empty():
-		outline = _arc(at, radius, 0.0, TAU, 48)
-		outline.resize(outline.size() - 1)
-	for i in outline.size():
-		var a := outline[i]
-		var b := outline[(i + 1) % outline.size()]
-		if absf((a - at).cross(b - at)) < 0.01:
-			continue
-		_polygon(PackedVector2Array([at, a, b]), fill, GROUND)
-		var edge := Color(rim, rim.a * (1.0 if i % 9 < 6 else 0.52))
-		_polygon(PackedVector2Array([a, b, b.move_toward(at, width), a.move_toward(at, width)]),
-			edge, GROUND + 0.10)
 
 
 func _stomp_extent(at: Vector2, radius: float, direction: Vector2, outline: PackedVector2Array) -> float:

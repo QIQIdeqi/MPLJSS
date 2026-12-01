@@ -12,7 +12,7 @@ const TIER_EARLY := 2    # 前期：最多 2 种材料
 const TIER_MID := 3      # 中期：最多 3 种材料
 const TIER_LATE := 4     # 后期：最多 4 种材料
 
-# 六种自制能力的配方（材料集合，无序，每种0/1份）
+# 仍可迁移的旧配方（材料集合，无序，每种0/1份）
 # inputs 用数组表示材料集合（顺序无关），匹配时规范化为无序集合。
 const RECIPES := [
 	{"recipe_id": "recipe_burst",  "ability_id": ABILITIES.ABILITY_BURST,  "tier": TIER_EARLY,
@@ -21,8 +21,6 @@ const RECIPES := [
 	 "inputs": ["wind_crystal", "dew"]},
 	{"recipe_id": "recipe_pierce", "ability_id": ABILITIES.ABILITY_PIERCE, "tier": TIER_EARLY,
 	 "inputs": ["earth_core", "magic_shard"]},
-	{"recipe_id": "recipe_homing", "ability_id": ABILITIES.ABILITY_HOMING, "tier": TIER_MID,
-	 "inputs": ["wind_crystal", "magic_shard", "dew"]},
 	{"recipe_id": "recipe_split",  "ability_id": ABILITIES.ABILITY_SPLIT,  "tier": TIER_EARLY,
 	 "inputs": ["fire_powder", "earth_core"], "legacy_inputs": ["fire_powder", "earth_core", "magic_shard"]},
 	{"recipe_id": "recipe_echo",   "ability_id": ABILITIES.ABILITY_ECHO,   "tier": TIER_LATE,

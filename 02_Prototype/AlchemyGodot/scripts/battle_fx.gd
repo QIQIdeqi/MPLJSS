@@ -93,7 +93,6 @@ static func generated_sheet(parent: Node2D, at: Vector2, atlas: Texture2D,
 	var key := atlas.resource_path
 	if not generated_frames.has(key):
 		var frames := SpriteFrames.new()
-		frames.add_animation("default")
 		frames.set_animation_loop("default", false)
 		frames.set_animation_speed("default", fps)
 		for i in GENERATED_COUNT:

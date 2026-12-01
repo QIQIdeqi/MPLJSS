@@ -38,6 +38,29 @@ func brew(pair: Array, roll := 0.1, ms := 0, stamp := "", purpose := "battle") -
 func run() -> void:
 	reset_fixture()
 	check(ITEMS.validate(), "Recipe and effect references resolve")
+	var old_data := profile.save
+	old_data.set_value("ability_inventory", "homing", 2)
+	old_data.set_value("ability_inventory", "homing~flawed~rush", 1)
+	old_data.set_value("ability_inventory", "pierce", 4)
+	old_data.set_value("workshop", "state", {"favorite":"recipe_homing", "tracked":"recipe_homing",
+		"discoveries":{"recipe_homing":{}, "recipe_pierce":{}}, "next_sequence":8,
+		"receipt":{"sequence":7, "result":{"recipe_id":"recipe_homing"}}})
+	profile.load_profile()
+	check(profile.ability_count("homing") == 0 and profile.ability_count("pierce") == 4
+		and profile.material_count("magic_shard") == 23 and profile.material_count("wind_crystal") == 23,
+		"Retired homing stock including variants is refunded without changing other runes")
+	check(profile.workshop.favorite == "" and profile.workshop.tracked == "" and profile.workshop.receipt.is_empty()
+		and profile.workshop.next_sequence == 8 and profile.workshop.discoveries.keys() == ["recipe_pierce"],
+		"Removed recipe references are cleared without replaying an earlier brew")
+	profile.save_profile()
+	profile.load_profile()
+	check(profile.material_count("magic_shard") == 23 and profile.material_count("wind_crystal") == 23
+		and brew(["magic_shard", "wind_crystal"]).ability_id == "spark", "No double refund; retired ingredients use general recipe")
+	reset_fixture()
+	var collision := service.preview(["earth_core", "wind_crystal"])
+	check(collision.recipe_id == "recipe_collision" and is_equal_approx(collision.rate, 0.6)
+		and brew(["wind_crystal", "earth_core"]).ability_id == "collision", "冲撞双料、成功率及库存")
+	reset_fixture()
 	var same := ["fire_powder", "fire_powder"]
 	profile.material_inventory.fire_powder = 1
 	check(not service.preview(same).valid, "A01 double portions require two actual units")

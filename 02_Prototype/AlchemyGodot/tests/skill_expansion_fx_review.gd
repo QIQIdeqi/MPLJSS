@@ -118,6 +118,8 @@ func _review_skill(id: String, use_split: bool) -> bool:
 	for i in battle.enemies.size():
 		var enemy: Dictionary = battle.enemies[i]
 		enemy.body.position = origin + TARGETS[i]
+		if use_split and ABILITIES.supports("split", id) and i < 2:
+			enemy.body.position = origin + (Vector2(90.0, 64.0) if i == 0 else Vector2(70.0, -88.0))
 		enemy.hp = 1000.0
 		enemy.freeze_left = 0.0
 	await process_frame
@@ -127,7 +129,8 @@ func _review_skill(id: String, use_split: bool) -> bool:
 	var expected_event: String = CASES[id]
 	var frame_with_fx := -1
 	var checked_sides := {}
-	var required_sides := 2 if use_split and id in AREAS else 1
+	var split_area: bool = use_split and id in AREAS and ABILITIES.supports("split", id)
+	var required_sides := 2 if split_area else 1
 	var dash_distance := 0.0
 	var return_direction := Vector2(-1.0, -1.0).normalized()
 	for frame in 210:
@@ -162,7 +165,7 @@ func _review_skill(id: String, use_split: bool) -> bool:
 				if not checked_sides.has(side):
 					if id == "sk_mercury_ring" and float(effect._state.get("previous_radius", 0.0)) <= 0.0:
 						continue
-					if not _check_area(id, effect, side, use_split):
+					if not _check_area(id, effect, side, split_area):
 						return false
 					checked_sides[side] = true
 				if frame_with_fx < 0:
@@ -199,7 +202,8 @@ func _check_area(id: String, effect: Node, side: int, use_split: bool) -> bool:
 	var state: Dictionary = effect._state
 	var runtime := skills.runtime_for(StringName(id))
 	var expected := runtime.range_px() if id == "sk_wind_flask" else runtime.radius_px()
-	expected *= ABILITIES.SPLIT_AREA_RATIO if use_split else 1.0
+	if use_split and id != "sk_wind_flask":
+		expected *= ABILITIES.SPLIT_AREA_RATIO
 	var quad := ground.mesh as QuadMesh
 	if quad == null or not quad.size.is_equal_approx(Vector2.ONE * expected * 0.02):
 		return _fail("Wrong footprint diameter for %s (branch %d)" % [id, side])

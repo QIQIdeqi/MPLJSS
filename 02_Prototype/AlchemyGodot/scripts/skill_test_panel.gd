@@ -17,6 +17,7 @@ const TEST_CONDITIONS := {
 	&"combo_thunder_coat": "测试受击",
 	&"combo_tide_mirror": "发射测试敌弹",
 	&"combo_rewind_anchor": "模拟追兵靠近",
+	&"combo_crystal_wall": "布置两路来敌",
 	&"combo_cleanser": "布置测试孢子区",
 	&"combo_opening_counter": "显示测试前摇",
 	&"combo_dew_pickup": "生成测试露滴",
@@ -27,10 +28,11 @@ var _panel: PanelContainer
 var _body: VBoxContainer
 var _fold_button: Button
 var _status: Label
-var _split_toggle: CheckButton
+var _runes: OptionButton
+var _example: Button
+var _rune_text: Label
 var _basic_attack_toggle: CheckButton
 var _dummy_options: OptionButton
-var _exit_comparison: Button
 var _tabs: TabBar
 var _scroll: ScrollContainer
 var _skills_page: VBoxContainer
@@ -166,8 +168,17 @@ func _build() -> void:
 
 func _build_arena_controls() -> void:
 	var options := HBoxContainer.new()
-	_split_toggle = _check_button(options, "分裂炼金", stage.set_test_split)
-	_split_toggle.name = "SplitAlchemy"
+	_runes = OptionButton.new()
+	_runes.name = "TestRune"
+	_runes.focus_mode = Control.FOCUS_NONE
+	_runes.add_item("无符文")
+	_runes.set_item_metadata(0, "initial")
+	for rune: Dictionary in ABILITIES.ABILITIES:
+		_runes.add_item(rune.name)
+		_runes.set_item_metadata(_runes.item_count - 1, rune.id)
+	_runes.item_selected.connect(_choose_rune)
+	options.add_child(_runes)
+	_example = _button(options, "试放示例", _try_rune)
 	_basic_attack_toggle = _check_button(options, "魔法弹", stage.set_test_basic_attack)
 	_basic_attack_toggle.name = "BasicAttack"
 	_body.add_child(options)
@@ -189,21 +200,21 @@ func _build_arena_controls() -> void:
 	_button(actions, "清空技能", _clear_skills)
 	_body.add_child(actions)
 
-	var comparison := HBoxContainer.new()
-	comparison.add_child(_label("蚀骨药剂对照", 14))
-	var original := _button(comparison, "旧版", stage.replay_acid_comparison.bind(false, true))
-	original.name = "ReplayAcidOriginal"
-	original.tooltip_text = "重播原来的 PixelFX 药池，和右侧的范围版比较。"
-	var replay_a := _button(comparison, "A 范围", stage.replay_acid_comparison.bind(false))
-	replay_a.name = "ReplayAcidA"
-	var replay_b := _button(comparison, "B 3D 药液", stage.replay_acid_comparison.bind(true))
-	replay_b.name = "ReplayAcidB"
-	replay_a.tooltip_text = "用 PixelFX 原动画铺出当前技能的实际腐蚀半径。"
-	replay_b.tooltip_text = "重播 3D 药液。各版本沿用当前等级、木桩及分裂设置，未装备时为 1 级。"
-	_exit_comparison = _button(comparison, "退出", stage.reset_test_cooldowns)
-	_exit_comparison.name = "ExitAcidComparison"
-	_exit_comparison.tooltip_text = "结束对照，恢复当前装备的自动施法和角色移动"
-	_body.add_child(comparison)
+	_rune_text = _label("", 13, Color("#f6d38d"))
+	_rune_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_body.add_child(_rune_text)
+
+
+func _choose_rune(index: int) -> void:
+	stage.set_test_rune(_runes.get_item_metadata(index))
+	_refresh()
+
+func _try_rune() -> void:
+	stage.prepare_rune_example()
+	_selected_combo = &""
+	_selected_skill = stage.test_skills().runtimes[0].skill_id
+	_tabs.current_tab = 0
+	_refresh()
 
 
 func _build_lists() -> void:
@@ -299,7 +310,14 @@ func _change_dummy_count(index: int) -> void:
 
 func _refresh() -> void:
 	var manager: SkillManager = stage.test_skills()
-	_split_toggle.set_pressed_no_signal(manager.ability_id == ABILITIES.ABILITY_SPLIT)
+	for index in _runes.item_count:
+		if String(_runes.get_item_metadata(index)) == String(manager.ability_id):
+			_runes.select(index)
+	var rune := ABILITIES.by_id(manager.ability_id)
+	_example.disabled = rune.is_empty()
+	_rune_text.visible = not rune.is_empty()
+	if not rune.is_empty():
+		_rune_text.text = "%s · %s\n适用　%s" % [rune.trait, rune.desc, ABILITIES.skill_names(manager.ability_id)]
 	_basic_attack_toggle.set_pressed_no_signal(stage.test_basic_attack)
 	_dummy_options.select(_dummy_options.get_item_index(stage.test_dummy_count))
 	for skill: Dictionary in SKILLS.ROWS:
@@ -309,12 +327,19 @@ func _refresh() -> void:
 		var runtime := manager.runtime_for(id)
 		var equipped := runtime != null
 		name_button.text = "%s  ·  %s" % [skill.name, skill.attribute]
+		if ABILITIES.supports(manager.ability_id, id):
+			name_button.text += "  ◆"
 		if equipped:
 			name_button.text += "  Lv.%d" % runtime.level
 		name_button.set_pressed_no_signal(id == _selected_skill)
 		toggle.text = "移除" if equipped else "装备"
 	for id in _combo_buttons:
+		var preset := SKILLS.combo_by_id(id)
+		var pair: Array = preset.parents
+		_combo_buttons[id].text = "%s   %s + %s%s" % [preset.name, SKILLS.by_id(pair[0]).name,
+			SKILLS.by_id(pair[1]).name, "  ◆" if ABILITIES.supports(manager.ability_id, id) else ""]
 		_combo_buttons[id].set_pressed_no_signal(id == _selected_combo)
+	_basic_attack_toggle.text = "魔法弹 ◆" if ABILITIES.supports(manager.ability_id, "magic_bolt") else "魔法弹"
 	_combo_tip.text = COMBO_TIPS.get(_selected_combo, "装好技能后，仍按原本的条件触发。")
 	_refresh_test_condition_button()
 	_refresh_status()
@@ -324,15 +349,6 @@ func _refresh_status() -> void:
 	var manager: SkillManager = stage.test_skills()
 	_status.text = "已装备 %d   组合 %d   生命 %.0f / %.0f" % [
 		manager.runtimes.size(), manager.unlocked_chains().size(), stage.hp, stage.MAX_HP]
-	_exit_comparison.disabled = stage.acid_comparison == null
-	if stage.acid_comparison != null:
-		var version := "PixelFX 旧版"
-		match stage.acid_comparison_fx:
-			&"acid_pixelfx_range": version = "A PixelFX 范围"
-			&"acid_liquid_3d": version = "B 3D 药液"
-		var progress := "播完" if stage.acid_comparison.active.is_empty() else "播放中"
-		_status.text = "%s  ·  %s  ·  Lv.%d  ·  %d 根木桩" % [
-			version, progress, stage.acid_comparison_level, stage.test_dummy_count]
 	var runtime := manager.runtime_for(_selected_skill)
 	_selected_name.text = SKILLS.by_id(_selected_skill).get("name", "选择技能")
 	_cooldown.text = "" if _selected_skill == &"" else "未装备"

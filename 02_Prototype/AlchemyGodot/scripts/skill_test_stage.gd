@@ -4,7 +4,11 @@ const PANEL := preload("res://scripts/skill_test_panel.gd")
 const DUMMY := preload("res://scripts/skill_test_dummy.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 const PURSUER_ART := preload("res://art/enemies/slime.png")
-const ACID_SKILL := &"sk_corrosive_flask"
+const RUNE_EXAMPLES := {
+	"burst": ["sk_thunder_salt"], "bounce": ["sk_spirit_gel"], "pierce": ["sk_soul_needle"],
+	"split": ["sk_crystal_growth"],
+	"echo": ["sk_brittle_mark", "sk_thunder_salt"], "collision": ["sk_wind_flask"],
+}
 const TEST_SPAWN := Vector2(540.0, 410.0)
 const DUMMY_OFFSETS := [
 	Vector2(114.0, -6.0), Vector2(176.0, -51.0), Vector2(158.0, 53.0),
@@ -13,9 +17,7 @@ const DUMMY_OFFSETS := [
 
 var test_dummy_count := 3
 var test_basic_attack := false
-var acid_comparison: SkillManager
-var acid_comparison_fx: StringName
-var acid_comparison_level := 1
+var _rune_example_active := false
 var _panel: PANEL
 var _test_pursuers: Array[Dictionary] = []
 var _pursuit_left := 0.0
@@ -56,11 +58,6 @@ func _physics_process(delta: float) -> void:
 	if not startup_complete:
 		return
 	update_camera(delta)
-	if acid_comparison != null:
-		if not acid_comparison.active.is_empty():
-			acid_comparison.cast_equipped(delta, player.position, enemies, damage_brew_enemy)
-		advance_fallback_skill_visuals(delta)
-		return
 	hurt_cooldown = maxf(0.0, hurt_cooldown - delta)
 	var context := skill_action_context()
 	context.frame_delta = delta
@@ -99,45 +96,6 @@ func damage_enemy(entry: Dictionary, damage: float) -> void:
 
 func test_skills() -> SkillManager:
 	return alchemy_system.skills
-
-
-func replay_acid_comparison(use_3d: bool, original_pixelfx := false) -> void:
-	set_test_dummy_count(test_dummy_count)
-	player.position = TEST_SPAWN
-	player.direction = Vector2.RIGHT
-	player.facing = player.Facing.RIGHT
-	player.elapsed = 0.0
-	player.update_pose(player.Pose.IDLE, 0.0)
-	player.locked = true
-	update_camera(0.0)
-	if is_instance_valid(hd_view):
-		hd_view.world_view.preview_environment_paused = true
-		hd_view.world_view.update_view(0.0)
-	var skills := test_skills()
-	var equipped := skills.runtime_for(ACID_SKILL)
-	acid_comparison_level = equipped.level if equipped != null else 1
-	if use_3d:
-		acid_comparison_fx = &"acid_liquid_3d"
-	elif original_pixelfx:
-		acid_comparison_fx = &"acid_pixelfx_legacy"
-	else:
-		acid_comparison_fx = &"acid_pixelfx_range"
-	acid_comparison = SkillManager.new()
-	acid_comparison.setup(skills.ability_id, self)
-	acid_comparison.add_skill(ACID_SKILL)
-	acid_comparison.runtime_for(ACID_SKILL).level = acid_comparison_level
-	acid_comparison.cast_equipped(0.0, player.position, enemies, damage_brew_enemy)
-	# 在途药剂与地面药池由 active 持有。移除自动施法槽，只播放这一次。
-	acid_comparison.runtimes.clear()
-
-
-func play_skill_fx(info: Dictionary) -> void:
-	if acid_comparison != null and not acid_comparison_fx.is_empty() and info.get("skill_id") == ACID_SKILL:
-		var preview := info.duplicate()
-		preview[acid_comparison_fx] = true
-		super.play_skill_fx(preview)
-	else:
-		super.play_skill_fx(info)
 
 
 func toggle_test_skill(id: StringName) -> void:
@@ -179,16 +137,12 @@ func clear_test_skills() -> void:
 
 
 func reset_test_cooldowns() -> void:
-	if acid_comparison != null:
-		acid_comparison.clear()
-		acid_comparison = null
-		acid_comparison_fx = &""
-		player.locked = false
-		if is_instance_valid(hd_view):
-			hd_view.world_view.preview_environment_paused = false
 	clear_combat_effects()
 	clear_webs()
 	_clear_test_pursuit()
+	if _rune_example_active:
+		_rune_example_active = false
+		_spawn_practice_dummies()
 	var skills := test_skills()
 	for runtime in skills.runtimes:
 		runtime.cooldown_left = 0.0
@@ -203,11 +157,45 @@ func reset_test_cooldowns() -> void:
 		dummy.windup = {}
 
 
-func set_test_split(enabled: bool) -> void:
-	var ability_id := StringName(ABILITIES.ABILITY_SPLIT if enabled else ABILITIES.ABILITY_INITIAL)
-	test_skills().ability_id = ability_id
-	alchemy_system.ability_id = String(ability_id)
+func set_test_rune(id: String) -> void:
+	if id != ABILITIES.ABILITY_INITIAL and ABILITIES.by_id(id).is_empty():
+		return
 	reset_test_cooldowns()
+	workshop_combat.equip(id)
+	test_skills().ability_id = StringName(id)
+	alchemy_system.ability_id = id
+
+func set_test_split(enabled: bool) -> void:
+	set_test_rune(ABILITIES.ABILITY_SPLIT if enabled else ABILITIES.ABILITY_INITIAL)
+
+func prepare_rune_example() -> void:
+	var rune := String(test_skills().ability_id)
+	if not RUNE_EXAMPLES.has(rune):
+		return
+	player.position = TEST_SPAWN
+	test_basic_attack = false
+	set_test_dummy_count(3)
+	clear_test_skills()
+	_rune_example_active = true
+	for skill_id: String in RUNE_EXAMPLES[rune]:
+		test_skills().add_skill(skill_id)
+	var offsets := [Vector2(100, 0), Vector2(137, 8), Vector2(200, 0)]
+	match rune:
+		"bounce":
+			offsets = [Vector2(85, -6), Vector2(148, 64), Vector2(245, -55)]
+		"pierce":
+			offsets = [Vector2(72, 0), Vector2(139, 0), Vector2(161, 64)]
+		"split":
+			offsets = [Vector2(128, -70), Vector2(128, 70), Vector2(185, 88)]
+		"echo":
+			# Give the player time to see the mark before demonstrating its consumption.
+			offsets = [Vector2(95, 0), Vector2(141, 10), Vector2(235, 60)]
+			test_skills().runtime_for(&"sk_thunder_salt").cooldown_left = 2.0
+		"collision":
+			enemies[0].anchored = false
+			offsets = [Vector2(85, 0), Vector2(113, 0), Vector2(145, 30)]
+	for i in enemies.size():
+		enemies[i].body.position = TEST_SPAWN + offsets[i]
 
 
 func set_test_basic_attack(enabled: bool) -> void:
@@ -218,12 +206,16 @@ func set_test_basic_attack(enabled: bool) -> void:
 func set_test_dummy_count(count: int) -> void:
 	if count not in [1, 3, 5]:
 		return
+	_rune_example_active = false
 	reset_test_cooldowns()
+	test_dummy_count = count
+	_spawn_practice_dummies()
+
+func _spawn_practice_dummies() -> void:
 	for entry in enemies:
 		entry.body.queue_free()
 	enemies.clear()
-	test_dummy_count = count
-	for index in count:
+	for index in test_dummy_count:
 		var dummy := DUMMY.new()
 		dummy.name = "TrainingDummy%d" % (index + 1)
 		dummy.position = TEST_SPAWN + DUMMY_OFFSETS[index]
@@ -253,7 +245,14 @@ func prepare_test_condition(id: StringName) -> void:
 				var origin := at + Vector2.RIGHT * 2.5 * SKILLS.UNIT
 				fire_web(actors.to_global(origin), Vector2.LEFT)
 			&"combo_rewind_anchor":
+				if test_skills().ability_id == &"collision" and not enemies.is_empty():
+					enemies[0].body.position = at + Vector2(154, -49)
 				_start_test_pursuit(at)
+			&"combo_crystal_wall":
+				set_test_dummy_count(5)
+				var offsets := [Vector2(140,-12), Vector2(145,0), Vector2(145,12), Vector2(-140,-10), Vector2(-140,10)]
+				for i in offsets.size():
+					enemies[i].body.position = at + offsets[i]
 			&"combo_cleanser":
 				var center: Vector2 = at + player.direction * SKILLS.UNIT
 				fire_web(actors.to_global(center), Vector2.ZERO, FIELD_ENEMY.Kind.MUSHROOM)

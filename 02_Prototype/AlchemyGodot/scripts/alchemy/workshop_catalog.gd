@@ -5,12 +5,12 @@ const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd
 
 # A stable id survives recipe/tag changes. Version is part of the discovery record.
 const RECIPES := [
-	{"id":"recipe_burst", "base":"burst", "name":"爆裂触媒", "tags":["fire","water"], "rate":0.80},
-	{"id":"recipe_bounce", "base":"bounce", "name":"弹射触媒", "tags":["water","wind"], "rate":0.80},
-	{"id":"recipe_pierce", "base":"pierce", "name":"穿透触媒", "tags":["earth","spirit"], "rate":0.80},
-	{"id":"recipe_split", "base":"split", "name":"分裂触媒", "tags":["earth","fire"], "rate":0.80},
-	{"id":"recipe_homing", "base":"homing", "name":"追踪触媒", "tags":["spirit","wind"], "rate":0.60},
-	{"id":"recipe_echo", "base":"echo", "name":"回响触媒", "tags":["fire","spirit"], "rate":0.60},
+	{"id":"recipe_burst", "base":"burst", "name":"爆裂符文", "tags":["fire","water"], "rate":0.80},
+	{"id":"recipe_bounce", "base":"bounce", "name":"弹射符文", "tags":["water","wind"], "rate":0.80},
+	{"id":"recipe_pierce", "base":"pierce", "name":"穿透符文", "tags":["earth","spirit"], "rate":0.80},
+	{"id":"recipe_split", "base":"split", "name":"分裂符文", "tags":["earth","fire"], "rate":0.80},
+	{"id":"recipe_echo", "base":"echo", "name":"回响符文", "tags":["fire","spirit"], "rate":0.60},
+	{"id":"recipe_collision", "base":"collision", "name":"冲撞符文", "tags":["earth","wind"], "rate":0.60},
 	{"id":"recipe_fire_ring", "base":"fire_ring", "name":"灼环火种", "tags":["fire","fire"], "rate":0.60},
 	{"id":"recipe_venom_wind", "base":"venom_wind", "name":"腐风瓶", "tags":["poison","wind"], "rate":0.60, "requires":"corrosion"},
 ]
@@ -73,6 +73,8 @@ static func item(key: String) -> Dictionary:
 		return {}
 	var title := String(def.get("name","粗炼火花"))
 	var desc := String(SPECIAL_DESC.get(base, ABILITIES.by_id(base).get("desc","")))
+	if not ABILITIES.by_id(base).is_empty():
+		desc += "\n适用技能　" + ABILITIES.skill_names(base)
 	if flawed:
 		title = "漏封的" + title
 		match base:

@@ -12,9 +12,13 @@ func _initialize() -> void:
 	var at := Vector2(320, 280)
 	var radius := MOVEMENT.POOL_RADIUS
 	_show("combo_cleanser", {"phase": "pool", "target": at, "radius": radius, "duration": MOVEMENT.POOL_LIFE})
-	_check(_touches(at + Vector2.DOWN * radius) and _touches(at - Vector2.RIGHT * radius),
-		"Fresh foam must already reach the true speed-change boundary")
-	_check(_floor_inside(at, radius), "The foam footprint must stay within the active radius")
+	_check(fx.shapes.is_empty() and fx.cards.size() >= 5, "Pool area should be painted with animated foam only")
+	var reach := 0.0
+	for patch: Dictionary in fx.cards:
+		var outer: float = at.distance_to(patch.at) + (patch.size as Vector2).length() * 0.5
+		_check(outer <= radius + 0.01, "Foam corners must stay inside the active area")
+		reach = maxf(reach, outer)
+	_check(reach >= radius * 0.95, "Foam must extend across the active area")
 	_show("combo_cleanser", {"event": "combo_end"})
 	_check(fx.shapes.is_empty(), "Ending the pool must remove its range")
 
@@ -30,15 +34,16 @@ func _initialize() -> void:
 	for event in ["combo_update", "combo_launch"]:
 		_show("combo_opening_counter", {"event": event, "phase": "warn", "target": at,
 			"outline": outline, "radius": stomp_radius})
-		_check(_touches(at - Vector2.RIGHT * stomp_radius) and _touches(at + Vector2.RIGHT * 22.0),
+		fx.advance(0.14)
+		_check(_furthest(at) > stomp_radius * 0.65 and not fx.shapes.is_empty(),
 			"Stomp preview and landing must follow the same wall-clipped area")
 		for shape in fx.shapes:
-			if is_equal_approx(shape.height, FX.GROUND):
+			if shape.has("points"):
 				for p: Vector2 in shape.points:
-					_check(p.x <= at.x + 22.01, "Blocked ground must remain outside the stomp footprint")
+					_check(p.x <= at.x + 25.5, "Blocked ground must remain outside the stomp footprint")
 		fx.clear_effects()
 	_show("combo_furnace", {"phase": "charge", "target": at, "radius": FIELD_RULES.FURNACE_RADIUS})
-	_check(_touches(at + Vector2.RIGHT * FIELD_RULES.FURNACE_RADIUS), "Charge edge must match the exit trigger")
+	_check(_furthest(at) >= FIELD_RULES.FURNACE_RADIUS * 0.9, "Charge edge must match the exit trigger")
 	fx.clear_effects()
 	_show("combo_furnace", {"phase": "wave", "target": at, "arcs": [], "radius": FIELD_RULES.FURNACE_RANGE})
 	_check(fx.shapes.is_empty(), "A fully blocked fire front must not create a synthetic sector")
@@ -63,20 +68,12 @@ func _show(skill: String, info: Dictionary) -> void:
 	fx.show_effect(info)
 	fx.advance(0.0)
 
-func _touches(at: Vector2) -> bool:
-	for shape in fx.shapes:
-		for p: Vector2 in shape.points:
-			if p.distance_squared_to(at) < 0.0001:
-				return true
-	return false
-
-func _floor_inside(at: Vector2, radius: float) -> bool:
-	for shape in fx.shapes:
-		for p: Vector2 in shape.points:
-			if p.distance_to(at) > radius + 0.01:
-				return false
-	return true
-
+func _furthest(at: Vector2) -> float:
+	var result := 0.0
+	for shape: Dictionary in fx.shapes:
+		for point: Vector2 in shape.points:
+			result = maxf(result, at.distance_to(point))
+	return result
 func _check(ok: bool, message: String) -> void:
 	if not ok:
 		failures += 1

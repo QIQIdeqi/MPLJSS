@@ -1,5 +1,7 @@
 extends CharacterBody2D
 
+const HAZARD_INK := preload("res://scripts/fx/hazard_ground_ink.gd")
+
 enum Kind { SKELETON, BAT, SPIDER, WOLF, SLIME, MUSHROOM, WATER_SPIRIT }
 enum State { CHASE, WINDUP, STRIKE, RECOVER }
 
@@ -294,10 +296,10 @@ func _draw() -> void:
 		Kind.SLIME:
 			if state == State.WINDUP:
 				var landing: Vector2 = aim * DASH_SPEEDS[kind] * STRIKES[kind]
-				draw_arc(landing, SLIME_RADIUS, 0.0, TAU, 24, Color("#78e9af"), 2.0, true)
+				HAZARD_INK.paint(self, landing, SLIME_RADIUS, Color("#78e9af"), WINDUPS[kind] - remaining, false)
 		Kind.MUSHROOM:
 			if state == State.WINDUP:
-				draw_arc(to_local(locked_target), SPORE_RADIUS, 0.0, TAU, 32, Color("#dbaeeb"), 2.0, true)
+				HAZARD_INK.paint(self, to_local(locked_target), SPORE_RADIUS, Color("#bf78d8"), WINDUPS[kind] - remaining, false)
 		Kind.WATER_SPIRIT:
 			if state == State.WINDUP:
 				draw_dashed_line(Vector2.ZERO, aim * 115.0, Color("#76dbff"), 2.0, 7.0)

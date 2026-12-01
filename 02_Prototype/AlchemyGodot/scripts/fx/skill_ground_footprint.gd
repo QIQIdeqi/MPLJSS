@@ -1,7 +1,7 @@
 extends RefCounted
 
 const SHADER := preload("res://shaders/v2_skill_ground.gdshader")
-enum Pattern { RIPPLE = 0, VORTEX = 2, MIST = 4, LEGACY_ACID = 5, BLAST = 6, CRYSTAL = 7, ECHO = 8 }
+enum Pattern { RIPPLE = 0, VORTEX = 2, MIST = 4, BLAST = 6, CRYSTAL = 7, ECHO = 8 }
 
 static func add_to(parent: Node3D, radius: float, pattern: Pattern, tint: Color, accent: Color, height: float) -> ShaderMaterial:
 	var material := ShaderMaterial.new()

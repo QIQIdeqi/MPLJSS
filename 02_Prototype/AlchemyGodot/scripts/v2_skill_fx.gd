@@ -36,6 +36,7 @@ static var shard_mesh := PrismMesh.new()
 static var surface_materials: Dictionary[String, StandardMaterial3D] = {}
 static var atlas_crops: Dictionary[String, AtlasTexture] = {}
 static var fallback_animations: Dictionary[Texture2D, SpriteFrames] = {}
+static var echo_symbol: ImageTexture
 static var mark_textures: Dictionary[int, ImageTexture] = {}
 
 var state: Dictionary = {}
@@ -50,6 +51,7 @@ var launch_point := Vector2.ZERO
 var heading := Vector2.RIGHT
 var body: Node3D
 var body_card: Sprite3D
+var echo_badge: Sprite2D
 var impact_card: Sprite3D
 var library_card: Sprite3D
 var zone_duration := 0.0
@@ -62,7 +64,7 @@ func start(info: Dictionary) -> void:
 	skill_id = String(info.get("skill_id", ""))
 	event_name = String(info.get("event", ""))
 	var liquid_variant := skill_id == "sk_corrosive_flask" and bool(info.get("acid_liquid_3d", false))
-	var pixel_range := skill_id == "sk_corrosive_flask" and not bool(info.get("acid_pixelfx_legacy", false))
+	var pixel_range := skill_id == "sk_corrosive_flask"
 	launch_point = info.get("from", Vector2.ZERO)
 	var target: Vector2 = info.get("target", launch_point)
 	state = info.get("state", info.get("projectile", {}))
@@ -290,9 +292,6 @@ func _make_zone() -> void:
 		"sk_gravity_stone":
 			_ground(world_radius, FOOTPRINT.Pattern.VORTEX, Color("#291d3e"), Color("#c68bf3"))
 			_zone_atlas(GRAVITY_ZONE, Vector4(64, 38, 56, 34))
-		"sk_corrosive_flask":
-			_ground(world_radius, FOOTPRINT.Pattern.LEGACY_ACID, Color("#252f13"), Color("#bbcf4b"))
-			_make_legacy_acid_card()
 		"sk_mist_flask":
 			_ground(world_radius, FOOTPRINT.Pattern.MIST, Color("#50596d"), Color("#c3d1ef"))
 			_zone_atlas(MIST_ZONE, Vector4(109, 70, 81, 54))
@@ -312,23 +311,18 @@ func _update_zone() -> void:
 	var fade := zone_fade_left / ZONE_FADE_DURATION
 	floor_mat.set_shader_parameter("age", age)
 	var frame := floori(age * 15.0) % ATLAS_FRAMES
-	if library_card: # Original acid preview.
-		fade *= smoothstep(0.0, 0.22, age)
-		floor_mat.set_shader_parameter("strength", fade * 0.53)
-		library_card.modulate.a = fade * 0.86
-		var camera := _world_camera()
-		var upright := camera.global_basis.y.y if camera else 0.72
-		# The puddle foot in the original upright frame is 26 pixels below its centre.
-		library_card.position.y = FLOOR_Y + 26.0 * library_card.pixel_size * upright
-		library_card.frame = frame
-	else:
-		if skill_id == "sk_mist_flask":
-			frame = mini(floori(age / zone_duration * ATLAS_FRAMES), ATLAS_FRAMES - 1)
-		floor_mat.set_shader_parameter("atlas_frame", frame)
-		floor_mat.set_shader_parameter("strength", fade)
+	if skill_id == "sk_mist_flask":
+		frame = mini(floori(age / zone_duration * ATLAS_FRAMES), ATLAS_FRAMES - 1)
+	floor_mat.set_shader_parameter("atlas_frame", frame)
+	floor_mat.set_shader_parameter("strength", fade)
 
 
 func _make_mark() -> void:
+	if skill_id == "sk_alchemy_echo":
+		echo_badge = _echo_badge()
+		add_child(echo_badge)
+		_move_mark()
+		return
 	body = Node3D.new()
 	add_child(body)
 	body_card = _card(_brittle_texture(split_side), body, 0.024, Color.WHITE)
@@ -337,6 +331,18 @@ func _make_mark() -> void:
 	_move_mark()
 
 func _move_mark() -> void:
+	if echo_badge:
+		var victim: Variant = state.get("target", {}).get("body")
+		var view := _world_camera()
+		if not is_instance_valid(victim) or victim.is_queued_for_deletion() or view == null:
+			echo_badge.hide()
+			return
+		position = _world_at(victim.global_position)
+		# Enemy cards tilt towards the camera. Project their actual top into the HUD.
+		var head := global_position + Vector3.UP.rotated(Vector3.RIGHT, deg_to_rad(-27.0)) * _head_pixels(victim) * WORLD_SCALE
+		echo_badge.visible = not view.is_position_behind(head)
+		echo_badge.position = view.unproject_position(head).round() + Vector2.UP * 20.0
+		return
 	position = _world_at(state.get("pos", launch_point))
 	body.position = Vector3.UP * _mark_height(state)
 	var camera := _world_camera()
@@ -370,6 +376,10 @@ func _impact(event_tint: Color) -> void:
 		"sk_alchemy_burst":
 			_ground(world_radius, FOOTPRINT.Pattern.BLAST, Color("#9e3f1a"), event_tint)
 			SKILL_LIGHT.add(self, Vector3.UP * 0.13, world_radius, Color(event_tint, 0.8), 0.16, 0.4)
+		"sk_alchemy_collision":
+			lifetime = 0.28
+			_fragments(7, Color("#f3ac64"), 1.6, 0.24, lifetime, true, 0.054)
+			SKILL_LIGHT.add(self, Vector3.UP * 0.15, 0.38, Color("#ffd7a2"), 0.11, 0.28)
 		"sk_alchemy_echo":
 			_ground(world_radius, FOOTPRINT.Pattern.ECHO, Color("#363363"), event_tint)
 		"sk_obsidian_blade":
@@ -413,13 +423,6 @@ func _world_camera() -> Camera3D:
 	var viewport := get_viewport()
 	return viewport.get_camera_3d() if viewport else null
 
-func _make_legacy_acid_card() -> void:
-	var frame_width := float(ACID_ZONE.get_width()) / ATLAS_COLUMNS
-	library_card = _library_sprite(ACID_ZONE, self, world_radius * 2.0 / frame_width)
-	library_card.position.y = FLOOR_Y + 0.008
-	if split_side != 0:
-		library_card.modulate = Color.WHITE.lerp(SPLIT_ALCHEMY_FX.branch_color(split_side), 0.24)
-
 func _zone_tick() -> void:
 	lifetime = 0.22
 	var tint: Color
@@ -462,8 +465,7 @@ func _ground(radius: float, kind: FOOTPRINT.Pattern, tint: Color, accent: Color)
 		edge = edge.lerp(SPLIT_ALCHEMY_FX.branch_color(split_side), 0.52)
 	var height := 0.018 if skill_id == "sk_mist_flask" else FLOOR_Y
 	floor_mat = FOOTPRINT.add_to(self, radius, kind, tint, edge, height)
-	if kind != FOOTPRINT.Pattern.LEGACY_ACID:
-		floor_mat.render_priority = -2 if event_name == "zone_start" else -1
+	floor_mat.render_priority = -2 if event_name == "zone_start" else -1
 
 func _fragments(count: int, tint: Color, speed: float, height: float, duration: float, pointed := false, size := 0.064) -> void:
 	for i in count:
@@ -545,6 +547,45 @@ static func _mark_height(mark: Dictionary) -> float:
 	var victim: Dictionary = mark.get("target", {})
 	return 0.55 if victim.get("boss", false) else 0.43
 
+static func _head_pixels(victim: Node2D) -> float:
+	var art := victim.get("art") as Sprite2D
+	if not is_instance_valid(art) or art.texture == null:
+		return 42.0
+	var top := art.to_global(art.get_rect().position)
+	return maxf(8.0, victim.global_position.y - top.y)
+
+static func _echo_badge() -> Sprite2D:
+	var sprite := Sprite2D.new()
+	sprite.name = "EchoDebuff"
+	sprite.texture = _echo_symbol()
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.scale = Vector2(2, 2)
+	sprite.z_index = 32
+	return sprite
+
+static func _echo_symbol() -> ImageTexture:
+	if not echo_symbol:
+		echo_symbol = _mark_pixel_texture([
+			"...ooooooooooo...",
+			".oogggggggggggoo.",
+			".ogaaaaaaaaaaago.",
+			"ogaoooooooooooago",
+			"ogaooccooccoooago",
+			"ogaoogccogccooago",
+			"ogaooogccogccoago",
+			"ogaoooogccogccago",
+			"ogaooogccogccoago",
+			"ogaoogccogccooago",
+			"ogaooccooccoooago",
+			"ogaoooooooooooago",
+			".ogaaaaaaaaaaago.",
+			".oogggggggggggoo.",
+			"...ooooogooooo...",
+			"......oogoo......",
+			"........o........",
+		], 2)
+	return echo_symbol
+
 static func _brittle_texture(side: int) -> ImageTexture:
 	if not mark_textures.has(side):
 		mark_textures[side] = _mark_pixel_texture([
@@ -567,6 +608,8 @@ static func _brittle_texture(side: int) -> ImageTexture:
 	return mark_textures[side]
 
 static func _mark_colors(side: int) -> Dictionary:
+	if side == 2:
+		return {"o":Color("#3e2858"), "a":Color("#8056aa"), "g":Color("#c495ff"), "c":Color("#f6edff")}
 	if side == 0:
 		return {"o": Color("#663121"), "a": Color("#a65b37"), "g": MARK_COLOR, "c": Color("#fff1c3")}
 	var tint := SPLIT_ALCHEMY_FX.branch_color(side)
@@ -591,6 +634,11 @@ static func start_fallback(parent: Node2D, info: Dictionary) -> Node2D:
 	if event in ["flight", "mark_start"]:
 		if live_state.is_empty():
 			return null
+		if info.skill_id == "sk_alchemy_echo":
+			var badge := _echo_badge()
+			parent.add_child(badge)
+			update_fallback(badge, live_state)
+			return badge
 		var sprite := Sprite2D.new()
 		var flying := event == "flight"
 		sprite.texture = VIAL if flying else _brittle_texture(side)
@@ -616,8 +664,14 @@ static func start_fallback(parent: Node2D, info: Dictionary) -> Node2D:
 	return null
 
 static func update_fallback(node: Node2D, live_state: Dictionary) -> void:
+	if live_state.has("source"):
+		var victim: Variant = live_state.get("target", {}).get("body")
+		node.visible = is_instance_valid(victim) and not victim.is_queued_for_deletion()
+		if node.visible:
+			node.global_position = victim.global_position + Vector2.UP * (_head_pixels(victim) + 20.0)
+		return
 	var at: Vector2 = live_state.get("pos", Vector2.ZERO)
-	if live_state.kind == "blast_flask":
+	if live_state.get("kind", "") == "blast_flask":
 		var progress := _brittle_flight_progress(live_state)
 		node.position = at + Vector2.UP * (BOTTLE_FLIGHT.flight_height(progress) / WORLD_SCALE)
 		node.rotation = -BOTTLE_FLIGHT.flight_roll(progress)
@@ -640,6 +694,24 @@ static func _fallback_frames(texture: Texture2D, duration: float) -> SpriteFrame
 			animation.add_frame(&"default", _crop(texture, Rect2(origin, cell)))
 		fallback_animations[texture] = animation
 	return fallback_animations[texture]
+
+class FallbackProjectile extends AnimatedSprite2D:
+	var state: Dictionary
+	func _process(_delta: float) -> void:
+		visible = not state.get("finished", false)
+		position = state.get("pos", Vector2.ZERO) + Vector2.UP * 24.0
+
+static func fallback_projectile(skill: String, state: Dictionary) -> AnimatedSprite2D:
+	var effect := FallbackProjectile.new()
+	effect.state = state
+	var gel := skill == "sk_spirit_gel"
+	var texture := SPIRIT_GEL_FLIGHT if gel else NEEDLE_FLIGHT
+	effect.sprite_frames = _fallback_frames(texture, ATLAS_FRAMES / 34.0)
+	effect.sprite_frames.set_animation_loop(&"default", true)
+	effect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	effect.scale = Vector2.ONE * (1.0 if gel else 1.2)
+	effect.play()
+	return effect
 
 static func _world_at(point: Vector2) -> Vector3:
 	return Vector3(point.x, 0.0, point.y) * WORLD_SCALE

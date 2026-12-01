@@ -9,6 +9,31 @@ func setup(manager) -> void:
 	_manager = weakref(manager)
 
 
+func rune(id: StringName, modifier: StringName) -> bool:
+	var manager: Variant = _manager.get_ref()
+	return manager != null and manager.ability_id == modifier and preload("res://data/alchemy_abilities/alchemy_ability_data.gd").supports(modifier, id)
+
+
+func direct_hit(id: StringName, target: Dictionary) -> void:
+	_manager.get_ref().echo_hit(id, target)
+
+
+func mark_nearest(id: StringName, at: Vector2, targets: Array) -> bool:
+	if not rune(id, &"echo"):
+		return false
+	var manager: Variant = _manager.get_ref()
+	var nearest: Dictionary = manager.nearest_enemy(at, INF, targets)
+	if nearest.is_empty():
+		return false
+	manager.echo_mark(id, nearest)
+	return true
+
+
+func collision(id: StringName, entry: Dictionary, from: Vector2, to: Vector2,
+		wall: bool, enemies: Array, ledger: Dictionary, damage: Callable) -> void:
+	_manager.get_ref().collision_contact(id, entry, from, to, wall, enemies, ledger, damage)
+
+
 func scale(id: StringName) -> float:
 	var manager: Variant = _manager.get_ref() if _manager != null else null
 	var recipe := SKILLS.combo_by_id(id)

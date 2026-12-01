@@ -18,6 +18,7 @@ const BREW := preload("res://scenes/brew.tscn")
 const BOSS := preload("res://scenes/boss_arena.tscn")
 const FX := preload("res://scripts/battle_fx.gd")
 const SKILL_FX := preload("res://scripts/skill_fx.gd")
+const HAZARD_INK := preload("res://scripts/fx/hazard_ground_ink.gd")
 const SKILL_AREA_CANVAS := preload("res://scripts/fx/skill_area_canvas.gd")
 const V2_SKILL_FX := preload("res://scripts/v2_skill_fx.gd")
 const EXPANSION_FX := preload("res://scripts/skill_expansion_fx.gd")
@@ -1196,27 +1197,74 @@ func launch_basic_projectile(target: Dictionary) -> void:
 	if ended or boss_death or not enemies.has(target) or not is_instance_valid(target.get("body")):
 		return
 	var state := {"kind":"projectile", "skill_id":"magic_bolt", "pos":player.position,
-		"target":target, "left":2.0, "finished":false, "damage":1.0 + float((level - 1) / 3)}
+		"target":target, "left":2.0, "finished":false, "damage":1.0 + float((level - 1) / 3),
+		"pierce":alchemy_system.skills.combo_rules.rune(&"magic_bolt", &"pierce")}
 	basic_projectiles.append(state)
 	play_skill_fx({"skill_id":"magic_bolt", "event":"cast", "from":player.position,
 		"target":target.body.position, "color":Color(0.65, 0.30, 1.00), "speed":620.0, "state":state})
 
 func advance_basic_projectiles(delta: float) -> void:
 	for index in range(basic_projectiles.size() - 1, -1, -1):
+		if index >= basic_projectiles.size():
+			continue
 		var state := basic_projectiles[index]
 		var target: Dictionary = state.target
 		state.left = float(state.left) - delta
-		if ended or boss_death or state.left <= 0.0 or not enemies.has(target) or not is_instance_valid(target.get("body")) or float(target.get("hp", 0.0)) <= 0.0:
+		if ended or boss_death:
+			state.finished = true
+		elif state.has("onward"):
+			_advance_piercing_bolt(state, delta)
+		elif state.left <= 0.0 or not enemies.has(target) or not is_instance_valid(target.get("body")) or float(target.get("hp", 0.0)) <= 0.0:
 			state.finished = true
 		else:
-			state.pos = (state.pos as Vector2).move_toward(target.body.position, 620.0 * delta)
-			if (state.pos as Vector2).distance_to(target.body.position) <= 18.0:
+			var start: Vector2 = state.pos
+			var direction := start.direction_to(target.body.position)
+			var goal := start.move_toward(target.body.position, 620.0 * delta)
+			state.pos = _clip_combo_segment(start, goal) if state.pierce else goal
+			var distance_to_target := (state.pos as Vector2).distance_to(target.body.position)
+			if not (state.pos as Vector2).is_equal_approx(goal):
 				state.finished = true
+			elif distance_to_target <= (0.001 if state.pierce else 18.0):
+				state.finished = not bool(state.get("pierce", false)) or direction.is_zero_approx()
+				if not state.finished:
+					state.pos = target.body.position
+					state.onward = direction
+					state.left = 144.0 / 620.0
 				play_skill_fx({"skill_id":"magic_bolt", "event":"impact", "from":state.pos,
 					"target":target.body.position, "color":Color(0.65, 0.30, 1.00), "state":state})
 				damage_enemy(target, float(state.damage))
-		if state.finished:
+		if state.finished and index < basic_projectiles.size() and is_same(basic_projectiles[index], state):
 			basic_projectiles.remove_at(index)
+
+func _advance_piercing_bolt(state: Dictionary, delta: float) -> void:
+	var start: Vector2 = state.pos
+	var direction: Vector2 = state.onward
+	var goal: Vector2 = start + direction * minf(delta, maxf(0.0, float(state.left) + delta)) * 620.0
+	var end := _clip_combo_segment(start, goal)
+	state.pos = end
+	state.finished = not end.is_equal_approx(goal) or state.left <= 0.0
+	if state.get("rear_hit", false):
+		return
+	var distance := start.distance_to(end)
+	var best := INF
+	var next := {}
+	for enemy: Dictionary in enemies:
+		if is_same(enemy, state.target) or not is_instance_valid(enemy.get("body")) or float(enemy.get("hp", 0)) <= 0:
+			continue
+		var offset: Vector2 = enemy.body.position - start
+		var along := offset.dot(direction)
+		if along < 0 or along > distance or absf(offset.cross(direction)) > 12.0 or along >= best:
+			continue
+		var impact := start + direction * along
+		if not _clip_combo_segment(impact, enemy.body.position).is_equal_approx(enemy.body.position):
+			continue
+		next = enemy
+		best = along
+	if not next.is_empty():
+		state.rear_hit = true
+		play_skill_fx({"skill_id":"magic_bolt", "event":"impact", "from":start + direction * best,
+			"target":next.body.position, "color":Color(0.65, 0.30, 1.00), "state":state})
+		damage_enemy(next, float(state.damage) * 0.70)
 
 func clear_combat_effects() -> void:
 	for state in basic_projectiles:
@@ -1421,34 +1469,44 @@ func play_skill_fx(info: Dictionary) -> void:
 		SKILL_FX.explosion(effects, center - sideways * 14.0, Color("#78ebcf"), 12.0)
 		SKILL_FX.explosion(effects, center + sideways * 14.0, Color("#d198ff"), 12.0)
 		return
-	if skill_id == "sk_brittle_mark":
+	if skill_id == "sk_alchemy_collision" and event_name == "impact":
+		SKILL_FX.explosion(effects, target + Vector2(0, -10), Color("#f3ac64"), 22.0)
+		return
+	var state: Dictionary = info.get("state", {})
+	if skill_id == "sk_brittle_mark" or (skill_id == "sk_alchemy_echo" and event_name == "mark_start"):
 		if event_name == "impact" and radius > 0.0:
 			SKILL_AREA_CANVAS.show_at(effects, target, radius, Color("#ffc77d"), 0.35)
 		var visual := V2_SKILL_FX.start_fallback(effects, info)
 		if visual:
-			fallback_skill_visuals.append({"state":info.state, "node":visual, "follow_v2":true})
+			fallback_skill_visuals.append({"state":state, "node":visual, "follow_v2":true})
 		return
 	if split_side != 0:
 		var accent := Color("#78ebcf") if split_side < 0 else Color("#d198ff")
 		color = color.lerp(accent, 0.44)
 	# 回退视图与 3D 共用逻辑状态，在真实发射、落地和区域开始时各播一次。
-	var state: Dictionary = info.get("state", {})
 	var state_kind := String(state.get("kind", ""))
 	if event_name == "impact" and skill_id in ["sk_blast_flask", "sk_gravity_stone", "sk_crystal_growth", "sk_alchemy_burst", "sk_alchemy_echo"]:
 		var impact_radius := float(info.get("impact_radius", radius))
 		if impact_radius > 0.0:
-			SKILL_AREA_CANVAS.show_at(effects, target, impact_radius, color, 0.32)
+			SKILL_AREA_CANVAS.show_at(effects, target, impact_radius, color, 0.32, skill_id)
 	if state_kind in ["projectile", "blast_flask"]:
 		if event_name in ["cast", "flight"]:
-			var ball := Sprite2D.new()
-			var glow := GradientTexture2D.new()
-			glow.gradient = _material_gradient(color)
-			glow.width = 20
-			glow.height = 20
-			glow.fill = GradientTexture2D.FILL_RADIAL
-			glow.fill_from = Vector2(.5, .5)
-			glow.fill_to = Vector2.ZERO
-			ball.texture = glow
+			var ball: Node2D
+			if skill_id in ["sk_soul_needle", "sk_spirit_gel"]:
+				ball = V2_SKILL_FX.fallback_projectile(skill_id, state)
+				if skill_id == "sk_soul_needle":
+					ball.rotation = (state.get("direction", Vector2.RIGHT) as Vector2).angle()
+			else:
+				var sprite := Sprite2D.new()
+				var glow := GradientTexture2D.new()
+				glow.gradient = _material_gradient(color)
+				glow.width = 20
+				glow.height = 20
+				glow.fill = GradientTexture2D.FILL_RADIAL
+				glow.fill_from = Vector2(.5, .5)
+				glow.fill_to = Vector2.ZERO
+				sprite.texture = glow
+				ball = sprite
 			effects.add_child(ball)
 			ball.position = (state.pos as Vector2) + Vector2(0, -24)
 			fallback_skill_visuals.append({"state":state, "node":ball, "fade":0.0})
@@ -1460,19 +1518,10 @@ func play_skill_fx(info: Dictionary) -> void:
 				SKILL_FX.explosion(effects, target + Vector2(0, -24), color, 16.0)
 			return
 	if event_name == "zone_start" and state_kind in ["zone", "pull"]:
-		if skill_id == "sk_corrosive_flask" and info.get("acid_pixelfx_legacy", false):
-			var cloud := FX.poison(effects, target, radius / 90.0)
-			cloud.modulate = Color(color, .48)
-			fallback_skill_visuals.append({"state":state, "node":cloud, "fade":0.45, "opacity":0.48})
-		else:
-			var footprint = SKILL_AREA_CANVAS.show_at(effects, target, radius, color)
-			if skill_id == "sk_corrosive_flask":
-				footprint.use_acid_atlas(split_side, Color("#68dfd1") if split_side < 0 else Color("#d499fa"))
-			else:
-				var cloud := FX.poison(footprint, Vector2.ZERO, radius / 90.0)
-				cloud.position = Vector2.ZERO
-				cloud.modulate = Color(color, .48)
-			fallback_skill_visuals.append({"state":state, "node":footprint, "fade":0.45, "opacity":1.0})
+		var footprint = SKILL_AREA_CANVAS.show_at(effects, target, radius, color, 0.0, skill_id)
+		if skill_id == "sk_corrosive_flask":
+			footprint.use_acid_atlas(split_side, Color("#68dfd1") if split_side < 0 else Color("#d499fa"))
+		fallback_skill_visuals.append({"state":state, "node":footprint, "fade":0.45, "opacity":1.0})
 		return
 	if skill_id.begins_with("sk_"):
 		match event_name:
@@ -1557,18 +1606,19 @@ func advance_fallback_skill_visuals(delta: float) -> void:
 		if not is_instance_valid(node):
 			fallback_skill_visuals.remove_at(index)
 			continue
+		var finished := bool(state.get("finished", false))
 		if visual.get("follow_v2", false):
-			if bool(state.finished):
+			if finished:
 				node.queue_free()
 				fallback_skill_visuals.remove_at(index)
 			else:
 				V2_SKILL_FX.update_fallback(node, state)
-		elif String(state.kind) in ["projectile", "blast_flask"]:
+		elif String(state.get("kind", "")) in ["projectile", "blast_flask"]:
 			node.position = (state.pos as Vector2) + Vector2(0, -24)
-			if bool(state.finished):
+			if finished:
 				node.queue_free()
 				fallback_skill_visuals.remove_at(index)
-		elif bool(state.finished):
+		elif finished:
 			visual.fade = maxf(0.0, float(visual.fade) - delta)
 			node.modulate.a = float(visual.get("opacity", 0.48)) * float(visual.fade) / .45
 			if visual.fade <= 0.0:
@@ -1836,27 +1886,8 @@ func draw_webs() -> void:
 		var armed := age >= 0.32
 		var id := int(patch.get("id", -1))
 		var movement = skill_mobility.independent if skill_mobility else null
-		var cut: bool = movement != null and not movement.hazard_mask(id).is_empty()
-		var fill := Color(0.63, 0.32, 0.73, (0.29 if armed else 0.12) * visibility)
-		var edge := Color(0.89, 0.69, 0.94, 0.78 * visibility)
-		if cut:
-			for polygon: PackedVector2Array in movement.hazard_fill(id):
-				web_layer.draw_colored_polygon(polygon, fill)
-			for index in 32:
-				var start := at + Vector2.from_angle(TAU * float(index) / 32.0) * radius
-				var end := at + Vector2.from_angle(TAU * float(index + 1) / 32.0) * radius
-				if not movement.hazard_safe(id, start.lerp(end, 0.5)):
-					web_layer.draw_line(start, end, edge, 2.0, true)
-		else:
-			web_layer.draw_circle(at, radius, fill)
-			web_layer.draw_arc(at, radius, 0, TAU, 32, edge, 2.0, true)
-		if armed:
-			for mote in range(7):
-				var angle := mote * 2.39996 + age * 0.85
-				var offset := Vector2.from_angle(angle) * (11.0 + mote * 4.0)
-				if cut and movement.hazard_safe(id, at + offset):
-					continue
-				web_layer.draw_circle(at + offset, 1.5 + (mote % 3) * 0.45, Color(0.93, 0.77, 1.0, 0.62 * visibility))
+		var cuts: Array = movement.hazard_mask(id) if movement != null else []
+		HAZARD_INK.paint(web_layer, at, radius, Color("#aa59ce"), age, armed, visibility, cuts)
 	for shot in web_shots:
 		var at := web_layer.to_local(shot.position)
 		var direction: Vector2 = shot.direction
@@ -1888,8 +1919,11 @@ func damage_brew_enemy(entry: Dictionary, damage: float, slow_seconds: float, sl
 			burst(entry.body.position, color)
 	damage_enemy(entry, damage)
 
-func _damage_combo_enemy(_combo_id: StringName, entry: Dictionary, amount: float) -> void:
+func _damage_combo_enemy(_combo_id: StringName, entry: Dictionary, amount: float) -> bool:
+	if ended or boss_death or not enemies.has(entry) or amount <= 0.0 or float(entry.get("hp", 0.0)) <= 0.0:
+		return false
 	damage_enemy(entry, amount)
+	return true
 
 func damage_enemy(entry: Dictionary, damage: float) -> void:
 	if ended or boss_death or not enemies.has(entry) or damage <= 0.0 or float(entry.get("hp", 0.0)) <= 0.0:
@@ -2117,8 +2151,7 @@ func finish(victory: bool) -> void:
 	if brew:
 		brew.cancel_run()
 	if is_instance_valid(boss):
-		boss.shots.clear()
-		boss.queue_redraw()
+		boss.stop_attacks()
 	# 统一素材结算：本局已拾取素材全部带出（V1.1 第4章）
 	var saved := settle_run()
 	# 未拾取的地面素材掉落不带出（V1.1 第4.1节），清理

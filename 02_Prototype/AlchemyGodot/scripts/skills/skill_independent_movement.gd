@@ -216,13 +216,20 @@ func hazard_fill(hazard_id: int) -> Array[PackedVector2Array]:
 	return []
 
 
-func use_gate(at: Vector2, ordinary_ready: bool) -> Variant:
+func use_gate(at: Vector2, ordinary_ready: bool, heading := Vector2.ZERO) -> Variant:
 	if not ordinary_ready or _gate.is_empty() or not _rules.ready(GATE):
 		return null
 	var entry: Vector2 = _gate.entry
 	if at.distance_squared_to(entry) > GATE_RADIUS * GATE_RADIUS:
 		return null
 	var destination: Vector2 = _gate.exit
+	if _gate.has("alternate"):
+		var facing: Vector2 = _context.get("facing", Vector2.ZERO) if heading.is_zero_approx() else heading
+		var other: Vector2 = _gate.alternate
+		if entry.direction_to(other).dot(facing) > entry.direction_to(destination).dot(facing):
+			destination = other
+		if not _can_exit(entry, destination):
+			destination = _gate.exit if destination == other else other
 	if not _can_exit(entry, destination):
 		_end_gate()
 		_gate_retry = 0.80
@@ -272,6 +279,15 @@ func _tick_gate(delta: float, at: Vector2, enemies: Array) -> void:
 			return
 	elif not _rules.clear_path(_context, at, entry):
 		return
+	if _rules.has_method("rune") and _rules.rune(GATE, &"split"):
+		var first := exit + lateral
+		var second := exit - lateral
+		if _can_exit(entry, first) and _can_exit(entry, second):
+			_gate = {"entry":entry, "exit":first, "alternate":second, "left":GATE_LIFE}
+			for side in 2:
+				_rules.emit(GATE, {"event":"combo_update", "phase":"gate", "effect_id":1 + side,
+					"from":entry, "target": first if side == 0 else second, "radius":GATE_RADIUS, "duration":GATE_LIFE})
+			return
 	for offset: float in [0.0, -0.35, 0.35, -0.70, 0.70]:
 		var candidate := exit + lateral * offset
 		if _can_exit(entry, candidate):
@@ -307,6 +323,8 @@ func _reset_run() -> void:
 func _end_gate() -> void:
 	if not _gate.is_empty():
 		_rules.emit(GATE, {"event": "combo_end", "effect_id": 1})
+		if _gate.has("alternate"):
+			_rules.emit(GATE, {"event":"combo_end", "effect_id":2})
 		_gate = {}
 
 

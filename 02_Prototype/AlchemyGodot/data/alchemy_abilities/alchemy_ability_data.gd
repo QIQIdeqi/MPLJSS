@@ -1,7 +1,5 @@
 extends RefCounted
-# 六种炼金能力 + 初始能力（策划案第3章）
-# 能力决定普通技能如何被改造（"职业规则"），是局外制作的一次性消耗品。
-# 数据驱动：每种能力 = 一组 transformation_rules，作用于全部十种技能。
+const SKILLS := preload("res://data/skills/skill_data.gd")
 
 # 能力 id 常量
 const ABILITY_INITIAL := "initial"    # 初始能力（永久可用，不施加改造）
@@ -9,8 +7,9 @@ const ABILITY_BURST := "burst"        # 爆裂炼金
 const ABILITY_BOUNCE := "bounce"      # 弹射炼金
 const ABILITY_PIERCE := "pierce"      # 穿透炼金
 const ABILITY_SPLIT := "split"        # 分裂炼金
-const ABILITY_HOMING := "homing"      # 追踪炼金
 const ABILITY_ECHO := "echo"          # 回响炼金
+
+const ABILITY_COLLISION := "collision"
 
 const SPLIT_DAMAGE_RATIO := 0.60
 const SPLIT_AREA_RATIO := 0.80
@@ -20,52 +19,38 @@ const EFFECT_BURST := "burst"         # 范围爆发
 const EFFECT_BOUNCE := "bounce"       # 弹射转移
 const EFFECT_PIERCE := "pierce"       # 贯穿
 const EFFECT_SPLIT := "split"         # 分裂子攻击
-const EFFECT_HOMING := "homing"       # 追踪转向
 const EFFECT_ECHO := "echo"           # 延迟复现
 
-# 六种能力（不含初始）。字段：
-# id / name / desc（说明）/ 全局上限字段
 const ABILITIES := [
 	{
-		"id": ABILITY_BURST, "name": "爆裂炼金",
-		"desc": "攻击命中、结束或满足条件时产生范围爆发",
-		"effect_type": EFFECT_BURST,
-		"deep_skills": ["sk_blast_flask", "sk_corrosive_flask", "sk_mist_flask", "sk_crystal_growth", "sk_obsidian_blade"],
-		"param_keys": {"radius": 70.0, "damage_ratio": 0.5, "trigger_count": 3, "shockwave": false},
+		"id": "burst", "effect_type": "burst", "name": "爆裂符文", "trait": "单体直伤",
+		"desc": "一次施放首次打伤敌人时爆炸，波及附近其他敌人。",
+		"skills": ["sk_thunder_salt", "sk_soul_needle"],
 	},
 	{
-		"id": ABILITY_BOUNCE, "name": "弹射炼金",
-		"desc": "攻击命中后将攻击效果转移至其他目标",
-		"effect_type": EFFECT_BOUNCE,
-		"deep_skills": ["sk_mithril_drop", "sk_gravity_stone", "sk_crystal_growth", "sk_obsidian_blade", "sk_soul_needle"],
-		"param_keys": {"count": 2, "search_range": 180.0, "decay": 0.8, "filter": "unhit"},
+		"id": "bounce", "effect_type": "bounce", "name": "弹射符文", "trait": "单体命中",
+		"desc": "首次击伤敌人后，从它身上弹向附近最近的另一名敌人，击中时再造成伤害。附近没有目标时不会弹射。",
+		"skills": ["sk_thunder_salt", "sk_spirit_gel", "combo_thunder_coat"],
 	},
 	{
-		"id": ABILITY_PIERCE, "name": "穿透炼金",
-		"desc": "攻击不因首次命中而终止，可继续影响路径上的目标",
-		"effect_type": EFFECT_PIERCE,
-		"deep_skills": ["sk_mithril_drop", "sk_crystal_growth", "sk_obsidian_blade", "sk_soul_needle"],
-		"param_keys": {"count": 3, "width": 30.0, "decay": 0.9},
+		"id": "pierce", "effect_type": "pierce", "name": "穿透符文", "trait": "直线弹体",
+		"desc": "弹体穿过前排后继续直飞，最多再打中一名敌人，撞墙或飞到尽头时消失。",
+		"skills": ["sk_soul_needle", "sk_spirit_gel", "combo_tide_mirror", "magic_bolt"],
 	},
 	{
-		"id": ABILITY_SPLIT, "name": "分裂炼金",
-		"desc": "升级获得的基础技能分成两份，各造成 60% 伤害。优先分打不同目标，范围效果略小。",
-		"effect_type": EFFECT_SPLIT,
-		"param_keys": {"count": 2, "damage_ratio": SPLIT_DAMAGE_RATIO, "area_ratio": SPLIT_AREA_RATIO},
+		"id": "split", "effect_type": "split", "name": "分裂符文", "trait": "分路覆盖",
+		"desc": "一次施放可分向两路，覆盖两个方向或位置。",
+		"skills": ["sk_mithril_drop", "sk_corrosive_flask", "sk_mist_flask", "sk_crystal_growth", "sk_fire_oil", "sk_frost_powder", "sk_wind_flask", "sk_renewal_flask", "combo_crystal_gate", "combo_crystal_wall"],
 	},
 	{
-		"id": ABILITY_HOMING, "name": "追踪炼金",
-		"desc": "攻击自动修正方向或位置，持续追踪有效目标",
-		"effect_type": EFFECT_HOMING,
-		"deep_skills": ["sk_blast_flask", "sk_mithril_drop", "sk_spirit_gel", "sk_soul_needle"],
-		"param_keys": {"turn_rate": 6.0, "lock_range": 260.0, "relock": 2, "max_offset": 80.0},
+		"id": "echo", "effect_type": "echo", "name": "回响符文", "trait": "留印接力",
+		"desc": "在一名敌人头顶留下回响印。另一项技能直接打伤它时，消耗印记并缩短留印技能的冷却。",
+		"skills": ["sk_blast_flask", "sk_brittle_mark", "sk_gravity_stone", "sk_obsidian_blade", "sk_mercury_ring", "combo_furnace", "combo_opening_counter"],
 	},
 	{
-		"id": ABILITY_ECHO, "name": "回响炼金",
-		"desc": "攻击结束后延迟复现一次或多次攻击行为",
-		"effect_type": EFFECT_ECHO,
-		"deep_skills": ["sk_gravity_stone", "sk_mist_flask", "sk_crystal_growth", "sk_soul_needle"],
-		"param_keys": {"count": 1, "interval": 0.35, "damage_ratio": 0.6},
+		"id": "collision", "effect_type": "collision", "name": "冲撞符文", "trait": "推拉敌人",
+		"desc": "被推开或拉回的敌人撞墙时自身受伤，撞上另一敌时双方受伤。",
+		"skills": ["sk_wind_flask", "combo_rewind_anchor"],
 	},
 ]
 
@@ -80,3 +65,17 @@ static func ids() -> Array[String]:
 	for ab in ABILITIES:
 		result.append(ab.id)
 	return result
+
+static func supports(rune_id: String, skill_id: String) -> bool:
+	return skill_id in by_id(rune_id).get("skills", [])
+
+static func skill_names(rune_id: String) -> String:
+	var names := PackedStringArray()
+	for id: String in by_id(rune_id).get("skills", []):
+		if id == "magic_bolt":
+			names.append("魔法弹")
+		elif id.begins_with("combo_"):
+			names.append(SKILLS.combo_by_id(id).name)
+		else:
+			names.append(SKILLS.by_id(id).name)
+	return "、".join(names)

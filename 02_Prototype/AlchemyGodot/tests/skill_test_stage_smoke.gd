@@ -50,6 +50,7 @@ func _run() -> void:
 		"The test stage has no campaign profile writer or run ledger")
 	_check(not _stage.test_basic_attack, "Basic attack starts disabled for isolated skill tests")
 	_test_panel()
+	_test_rune_controls()
 	_test_catalog()
 	_test_layouts()
 	if not _stage.enemies.is_empty():
@@ -96,6 +97,29 @@ func _test_panel() -> void:
 	_check(not panel._body.is_visible_in_tree(), "Folding the panel leaves an unobstructed battle view")
 	panel.toggle_panel()
 	_check(panel._body.is_visible_in_tree(), "The panel reopens in the same session")
+	_stage.clear_test_skills()
+
+
+func _test_rune_controls() -> void:
+	var panel: Variant = _stage.get_node("Interface/SkillTestPanel")
+	var selector: OptionButton = panel._runes
+	_check(selector.item_count == 7, "The range offers six runes plus no rune")
+	for index in range(1, selector.item_count):
+		selector.item_selected.emit(index)
+		var id := String(selector.get_item_metadata(index))
+		_check(_skills.ability_id == StringName(id) and panel._rune_text.text.contains(ABILITIES.skill_names(id)),
+			"Selector equips %s and displays its supported skills" % id)
+		panel._example.pressed.emit()
+		_advance(65)
+		_check(_skills.ability_id == StringName(id) and not _skills.runtimes.is_empty(),
+			"Example casts with the selected rune %s" % id)
+		if id == "echo":
+			var mark := _skills.echo
+			_check(not mark.is_empty() and mark.target == _stage.enemies[0], "Echo demo leaves the mark on the front dummy")
+			_advance(90)
+			_check(mark.get("finished", false), "Thunder salt consumes the demonstrated mark before its three-second expiry")
+	selector.item_selected.emit(0)
+	_stage.set_test_dummy_count(3)
 	_stage.clear_test_skills()
 
 
@@ -245,5 +269,9 @@ func _check(ok: bool, label: String) -> bool:
 
 
 func _finish() -> void:
+	if is_instance_valid(current_scene):
+		current_scene.queue_free()
+	await process_frame
+	await create_timer(0.25, true, false, true).timeout
 	print("SKILL_TEST_STAGE checks=%d failures=%d" % [_checks, _failures])
 	quit(int(_failures > 0))

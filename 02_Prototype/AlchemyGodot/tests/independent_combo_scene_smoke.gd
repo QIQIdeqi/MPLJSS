@@ -13,6 +13,7 @@ var origin: Vector2
 var checks := 0
 var failures := 0
 var capture := false
+var matrix_rune := ""
 
 
 func _initialize() -> void:
@@ -48,7 +49,10 @@ func _run() -> void:
 	skills = battle.test_skills()
 	origin = battle.player.position
 	await physics_frame
-	for split: bool in [false, true]:
+	var runes := ["initial", "split"] if capture else ["initial", "burst", "bounce", "pierce", "split", "echo", "collision"]
+	for rune: String in runes:
+		matrix_rune = rune
+		var split := rune == "split"
 		await _furnace(split)
 		await _coat(split)
 		await _mirror(split)
@@ -58,12 +62,23 @@ func _run() -> void:
 		await _gate(split)
 		await _counter(split)
 		await _dew(split)
+		_bolt_targets(rune)
+	matrix_rune = ""
+	_rune_contacts()
+	_rune_terrain()
+	_clear_during_counter()
 	battle.clear_combat_effects()
 	_expect(world.combo_effects._fx._live.is_empty() and world.combo_effects._fx._clips.is_empty(),
 		"Battle effect cleanup removes persistent state and short clips")
 	battle.queue_free()
 	await process_frame
 	await _actual_kill()
+	for rune in ["burst", "bounce", "pierce", "split", "echo", "collision"]:
+		await _carry_rune_to_boss(rune)
+	await _terminal_boss_volley(true)
+	await _terminal_boss_volley(false)
+	# Let the audio mixer release the final hurt playback after scene teardown.
+	await create_timer(0.12).timeout
 	print("INDEPENDENT_COMBO_SCENE checks=%d failures=%d" % [checks, failures])
 	quit(int(failures > 0))
 
@@ -83,6 +98,8 @@ func _equip(id: StringName, split: bool) -> void:
 	battle.hurt_cooldown = 0.0
 	battle.set_test_dummy_count(3)
 	battle.set_test_split(split)
+	if matrix_rune != "":
+		battle.set_test_rune(matrix_rune)
 	if capture:
 		battle._panel._tabs.current_tab = 1
 		battle._panel._equip_combo(id)
@@ -91,6 +108,167 @@ func _equip(id: StringName, split: bool) -> void:
 	_hold_parents()
 	_expect(skills.unlocked_chains().size() == 1 and skills.combo_rules.ready(id),
 		"The two equipped parents unlock %s while both are cooling down" % id)
+
+
+func _rune_contacts() -> void:
+	_equip(&"combo_thunder_coat", false)
+	battle.set_test_rune("bounce")
+	var targets: Array = battle.enemies
+	for index in targets.size():
+		targets[index].body.position = origin + Vector2(70 + index * 48, 0)
+		targets[index].body._flash_left = 0.0
+	var guard = battle.independent_guard
+	var ctx: Dictionary = battle.skill_action_context()
+	guard.counter(origin, targets[0].body, targets, 24, ctx)
+	_expect(targets[0].body._flash_left > 0 and targets[1].body._flash_left == 0 and
+		guard._arc.get("pos") == targets[0].body.position, "Coat launches its bounce from the first impact")
+	guard._advance_arc(0.05, targets, ctx)
+	var live := _visual_states(&"combo_thunder_coat", world.combo_effects._fx._live.values())
+	_expect(targets[1].body._flash_left == 0 and live.any(func(fx: Dictionary) -> bool:
+		return fx.phase == "arc_projectile" and fx.target.x > targets[0].body.position.x and fx.target.x < targets[1].body.position.x),
+		"The electric projectile is visibly in flight before its second hit")
+	guard._advance_arc(0.2, targets, ctx)
+	_expect(targets[0].body._flash_left > 0 and targets[1].body._flash_left > 0 and targets[2].body._flash_left == 0,
+		"Coat bounces to exactly one other training dummy")
+	guard.counter(origin, targets[0].body, [targets[0]], 24, ctx)
+	_expect(guard._arc.is_empty(), "A lone enemy triggers no secondary projectile")
+	guard.counter(origin, targets[0].body, targets, 24, ctx)
+	targets[1].body._flash_left = 0
+	var obstructed := ctx.duplicate()
+	obstructed.clip_segment = func(from: Vector2, to: Vector2) -> Vector2: return from.lerp(to, 0.5)
+	guard._advance_arc(0.2, targets, obstructed)
+	_expect(guard._arc.is_empty() and targets[1].body._flash_left == 0, "A wall interrupts the coat's flying arc")
+	guard.counter(origin, targets[0].body, targets, 24, ctx)
+	guard._advance_arc(0.2, [targets[0], targets[2]], ctx)
+	_expect(guard._arc.is_empty() and targets[2].body._flash_left == 0, "A vanished bounce target cancels its projectile")
+	var rear_position: Vector2 = targets[1].body.position
+	targets[1].body.position = targets[0].body.position + Vector2(2, 0)
+	guard.counter(origin, targets[0].body, targets, 24, ctx)
+	guard._advance_arc(0.12, targets, ctx)
+	_expect(not guard._arc.is_empty() and targets[1].body._flash_left == 0, "Even a two-pixel arc has visible flight time")
+	guard._advance_arc(0.03, targets, ctx)
+	_expect(guard._arc.is_empty() and targets[1].body._flash_left > 0, "The close arc strikes after 0.14 seconds")
+	targets[1].body.position = rear_position
+	battle.set_test_rune("pierce")
+	for entry: Dictionary in targets:
+		entry.body._flash_left = 0.0
+	battle.launch_basic_projectile(targets[0])
+	var bolt: Dictionary = battle.basic_projectiles[0]
+	for frame in 15:
+		battle.advance_basic_projectiles(STEP)
+	_expect(not bolt.finished and bolt.pos.x > targets[1].body.position.x and targets[1].body._flash_left > 0,
+		"Piercing bolt stays visible and moves beyond the rear impact")
+	for frame in 25:
+		battle.advance_basic_projectiles(STEP)
+	_expect(targets[0].body._flash_left > 0 and targets[1].body._flash_left > 0 and targets[2].body._flash_left == 0,
+		"Basic bolt continues into one aligned training dummy")
+	_expect(bolt.finished and is_equal_approx(bolt.pos.x, targets[0].body.position.x + 144),
+		"Piercing bolt finishes at the end of its onward range")
+	var original_bounds: Rect2 = battle.player.movement_bounds
+	battle.player.movement_bounds = Rect2(origin - Vector2(40, 40), Vector2(140, 80))
+	for entry: Dictionary in targets:
+		entry.body._flash_left = 0.0
+	battle.launch_basic_projectile(targets[0])
+	bolt = battle.basic_projectiles[0]
+	for frame in 30:
+		battle.advance_basic_projectiles(STEP)
+	_expect(bolt.finished and is_equal_approx(bolt.pos.x, origin.x + 100) and targets[1].body._flash_left == 0,
+		"A map boundary stops the onward bolt before a back-line target")
+	battle.player.movement_bounds = original_bounds
+	for entry: Dictionary in targets:
+		entry.body._flash_left = 0.0
+	battle.independent_guard._return = {"pos":origin,"direction":Vector2.RIGHT,"left":448.0,"damage":24.0,"pierce":true}
+	battle.independent_guard._advance_return(0.5, targets, battle.skill_action_context())
+	_expect(targets[0].body._flash_left > 0 and targets[1].body._flash_left > 0 and targets[2].body._flash_left == 0,
+		"The returning wave can traverse two different targets in a single frame")
+	var wave := _visual_states(&"combo_tide_mirror", world.combo_effects._fx._live.values())
+	_expect(wave.any(func(fx: Dictionary) -> bool: return fx.phase == "return" and fx.target.x > targets[2].body.position.x),
+		"The reflected wave continues visibly beyond both hits")
+	guard._advance_return(0.5, targets, ctx)
+	_expect(guard._return.is_empty(), "The reflected wave expires at maximum range")
+	guard._return = {"pos":origin,"direction":Vector2.RIGHT,"left":448.0,"damage":24.0,"pierce":true}
+	for entry: Dictionary in targets:
+		entry.body._flash_left = 0.0
+	guard._advance_return(0.5, targets, obstructed)
+	_expect(guard._return.is_empty() and targets[0].body._flash_left == 0, "A wall stops a penetrating reflected wave")
+
+
+func _bolt_targets(rune: String) -> void:
+	battle.clear_combat_effects()
+	battle.set_test_dummy_count(3)
+	battle.set_test_rune(rune)
+	for i in 3:
+		battle.enemies[i].body.position = battle.player.position + Vector2(35.0 + i * 42.0, 0)
+	battle.launch_basic_projectile(battle.enemies[0])
+	for frame in 30:
+		battle.advance_basic_projectiles(STEP)
+	_expect(battle.enemies[0].body._flash_left > 0.0 and
+		(battle.enemies[1].body._flash_left > 0.0) == (rune == "pierce") and
+		battle.enemies[2].body._flash_left <= 0.0, "Basic attack target count matches " + rune)
+
+
+func _rune_terrain() -> void:
+	_equip(&"combo_crystal_wall", true)
+	battle.set_test_dummy_count(5)
+	var positions := [Vector2(140,-12),Vector2(145,0),Vector2(145,12),Vector2(-140,-10),Vector2(-140,10)]
+	for i in 5:
+		battle.enemies[i].body.position = origin + positions[i]
+	var field = battle.independent_field
+	var ctx: Dictionary = battle.skill_action_context()
+	field.tick(0.01, origin, battle.enemies, ctx)
+	field.tick(0.25, origin, battle.enemies, ctx)
+	var segments: Array = field._wall_segments()
+	_expect(segments.size() == 2, "Two groups on opposite sides create two short walls")
+	for segment: Dictionary in segments:
+		var probe: Dictionary = battle.enemies[0].duplicate()
+		probe.anchored = false
+		var before: Vector2 = segment.center + segment.normal * 30
+		var after: Vector2 = segment.center - segment.normal * 30
+		_expect(field.stop_enemy_motion(probe, before, after) != after and float(segment.half_length) <= 0.6 * SKILLS.UNIT,
+			"Each half-wall blocks its actual segment")
+	_equip(&"combo_rewind_anchor", false)
+	battle.set_test_rune("collision")
+	var mover: Dictionary = battle.enemies[0]
+	var struck: Dictionary = battle.enemies[1]
+	mover.anchored = false
+	mover.body.position = origin
+	struck.body.position = origin + Vector2(50,0)
+	field._rewind = {"id":999, "age":0.68, "sites":[{"entry":mover, "point":origin+Vector2(100,0)}],"contacts":{}}
+	field._tick_rewind(0.23, origin, battle.enemies, battle.skill_action_context())
+	_expect(mover.body._flash_left > 0 and struck.body._flash_left > 0, "Actual rewind path damages both colliding units")
+	_equip(&"combo_furnace", false)
+	battle.set_test_rune("echo")
+	_hold_parents()
+	_advance(70)
+	_set_motion(origin + Vector2(71,0), origin + Vector2(78,0))
+	_advance(16)
+	_expect(skills.echo.get("source", &"") == &"combo_furnace", "Furnace's expanding wave marks one survivor")
+	if not skills.echo.is_empty():
+		var before := float(skills.chain_cooldowns.get(&"combo_furnace",0))
+		skills.echo_hit(&"sk_soul_needle", skills.echo.target)
+		_expect(is_equal_approx(before - float(skills.chain_cooldowns[&"combo_furnace"]), 1.0),
+			"Another direct skill hit refunds the marked combo cooldown once")
+	_equip(&"combo_opening_counter", false)
+	battle.set_test_rune("echo")
+	battle.enemies[0].body.position = origin + Vector2(50, 0)
+	battle.prepare_test_condition(&"combo_opening_counter")
+	_hold_parents()
+	_advance(20)
+	_expect(skills.echo.get("source", &"") == &"combo_opening_counter",
+		"A successful counter stomp leaves one echo mark")
+
+
+func _clear_during_counter() -> void:
+	_equip(&"combo_thunder_coat", false)
+	battle.set_test_rune("bounce")
+	var landed: Array[Dictionary] = []
+	var context: Dictionary = battle.skill_action_context()
+	context.combo_damage = func(_id: StringName, entry: Dictionary, _amount: float) -> bool:
+		landed.append(entry)
+		battle.clear_combat_effects()
+		return true
+	battle.independent_guard.counter(origin, battle.enemies[0].body, battle.enemies, 24.0, context)
+	_expect(landed.size() == 1, "Teardown during the counter cancels its pending bounce")
 
 
 func _hold_parents() -> void:
@@ -188,8 +366,8 @@ func _wall(split: bool) -> void:
 func _rewind(split: bool) -> void:
 	const ID := &"combo_rewind_anchor"
 	_equip(ID, split)
-	var dummy_pos: Vector2 = battle.enemies[0].body.position
 	battle.prepare_test_condition(ID)
+	var dummy_pos: Vector2 = battle.enemies[0].body.position
 	_hold_parents()
 	_expect(battle._test_pursuers.size() == 2, "Test condition brings two temporary pursuers")
 	if battle._test_pursuers.is_empty():
@@ -268,12 +446,16 @@ func _gate(split: bool) -> void:
 		_set_motion(at - Vector2.RIGHT * 3.1, at)
 		_advance(1)
 	var active := _visual_states(ID, world.combo_effects._fx._live.values())
-	_expect(skills.combo_rules.ready(ID) and active.size() == 1, "A sustained run offers one gate pair without spending it")
+	_expect(skills.combo_rules.ready(ID) and active.size() == (2 if split else 1), "Split gate offers two exits while an ordinary gate offers one")
 	await _capture("gate", split)
 	var movement = battle.skill_mobility.independent
 	var gate: Dictionary = movement._gate
 	if not gate.is_empty():
+		if split:
+			battle.player.direction = (gate.entry as Vector2).direction_to(gate.alternate)
 		var result: Variant = battle.player.resolve_gate_dodge.call(gate.entry)
+		if split:
+			_expect(result == gate.alternate, "Movement direction selects the alternative exit")
 		_expect(result is Vector2 and not skills.combo_rules.ready(ID), "The player dodge resolver accepts the validated gate")
 
 func _counter(split: bool) -> void:
@@ -355,6 +537,65 @@ func _actual_kill() -> void:
 	await process_frame
 
 
+func _carry_rune_to_boss(rune: String) -> void:
+	var field = load("res://scenes/battle.tscn").instantiate()
+	field.field_seed = 22147
+	root.add_child(field)
+	field.set_physics_process(false)
+	var manager: SkillManager = field.alchemy_system.skills
+	field.workshop_combat.equip(rune)
+	field.workshop_combat.update_modifiers(manager)
+	for parent: String in SKILLS.combo_by_id(&"combo_thunder_coat").parents:
+		manager.add_skill(parent)
+	manager.chain_cooldowns[&"combo_thunder_coat"] = 5.0
+	field.launch_basic_projectile(field.enemies[0])
+	var bolt: Dictionary = field.basic_projectiles[0]
+	var handoff: Dictionary = field.capture_run()
+	var next = field.prepare_stage(&"greyford_01_boss", handoff)
+	if next == null:
+		_expect(false, "Boss preparation succeeds for " + rune)
+		field.queue_free()
+		await process_frame
+		return
+	field.publish_stage(next)
+	var next_manager: SkillManager = next.alchemy_system.skills
+	_expect(bolt.finished and next.basic_projectiles.is_empty() and next_manager.echo.is_empty(),
+		"Boss handoff clears transient effects for " + rune)
+	_expect(next_manager.ability_id == StringName(rune) and next.workshop_combat.item_key == rune
+		and next_manager.unlocked_chains().size() == 1
+		and is_equal_approx(float(next_manager.chain_cooldowns.get(&"combo_thunder_coat",0)), 5.0),
+		"Boss handoff retains equipped rune and independent cooldown for " + rune)
+	next.queue_free()
+	await process_frame
+
+
+func _terminal_boss_volley(counter_kill: bool) -> void:
+	var field = load("res://scenes/levels/greyford_01_boss.tscn").instantiate()
+	root.add_child(field)
+	field.set_physics_process(false)
+	field.player.set_physics_process(false)
+	await physics_frame
+	var boss = field.boss
+	var player_at: Vector2 = field.player.position
+	boss.preparation = 0.0
+	boss.body.position = player_at + Vector2(70, 0)
+	boss.entry.hp = 1.0
+	var manager: SkillManager = field.alchemy_system.skills
+	if counter_kill:
+		for parent: String in SKILLS.combo_by_id(&"combo_thunder_coat").parents:
+			manager.add_skill(parent)
+		manager.ability_id = &"bounce"
+	else:
+		field.hp = 1.0
+	for i in 3:
+		boss.shots.append({"fade":-1.0, "point":player_at-Vector2(2,0), "direction":Vector2.RIGHT, "life":1.0, "wave":i})
+	boss.advance(STEP, field.player, field.hurt.bind(boss.body), field.burst)
+	_expect(boss.shots.is_empty(), "Terminal contact retires the entire in-flight boss volley")
+	_expect(boss.dying if counter_kill else field.ended, "Coat counter or player death completes during boss volley")
+	field.queue_free()
+	await process_frame
+
+
 func _check_production_cleanser(field) -> void:
 	const ID := &"combo_cleanser"
 	var manager: SkillManager = field.alchemy_system.skills
@@ -408,4 +649,4 @@ func _expect(ok: bool, label: String) -> void:
 	checks += 1
 	if not ok:
 		failures += 1
-		push_error(label)
+		push_error("%s [%s]" % [label, matrix_rune])

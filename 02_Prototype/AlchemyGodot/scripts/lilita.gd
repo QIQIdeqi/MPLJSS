@@ -67,6 +67,11 @@ func _ready() -> void:
 	add_child(hurt_sound)
 	update_pose(Pose.IDLE, 0.0)
 
+func _exit_tree() -> void:
+	if is_instance_valid(hurt_sound):
+		hurt_sound.stop()
+		hurt_sound.stream = null
+
 func _physics_process(delta: float) -> void:
 	walked_this_frame = false
 	ordinary_motion = false

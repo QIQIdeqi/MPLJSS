@@ -100,7 +100,7 @@ vec4 ground_ink(vec2 uv) {
 	float r = length(p);
 	float angle = atan(p.y, p.x + 0.00001);
 	float fleck = sin(angle * 13.0 + sin(angle * 7.0));
-	float rim = smoothstep(0.944, 0.977, r) * (0.46 + 0.54 * step(-0.25, fleck));
+	float bank = 0.93 + 0.065 * fleck;
 	float fill = 0.37;
 	vec2 sheet_uv = vec2(0.5);
 	vec3 liquid = ink.rgb * 0.23;
@@ -119,7 +119,7 @@ vec4 ground_ink(vec2 uv) {
 		sheet_uv = vec2(0.28 + seed * 0.42 + local.x * 0.14, 0.64 + local.y * 0.16);
 		float coal = 1.0 - smoothstep(0.44, 1.0, length(local * vec2(3.6, 5.0)));
 		sprite_mix = coal * smoothstep(0.13, 0.49, seed);
-		rim *= 0.36;
+
 		liquid = mix(vec3(0.031, 0.012, 0.007), ink.rgb * 0.085, 0.27 + seed * 0.28);
 		fill = 0.60;
 	} else if (motif == 1) {
@@ -133,7 +133,7 @@ vec4 ground_ink(vec2 uv) {
 		liquid = ink.rgb * (0.17 + 0.25 * wave);
 		gleam = mix(ink.rgb, vec3(1.0), 0.52) * 1.45;
 		sprite_mix = 0.36 + 0.31 * beads;
-		rim *= 0.58;
+
 		fill = 0.50 + wave * 0.26;
 	} else {
 		// The rune circle occupies the lower ellipse in its 128x92 frame.
@@ -147,8 +147,9 @@ vec4 ground_ink(vec2 uv) {
 	float light = dot(art.rgb, vec3(0.22, 0.68, 0.10));
 	vec3 print_color = branch_palette ? ink.rgb * (0.28 + light) : art.rgb;
 	vec3 color = mix(liquid, print_color, art.a);
-	color = mix(color, ink.rgb, rim);
+
 	color = mix(color, gleam, shine);
-	float alpha = max(max(fill, shine * 0.94), max(art.a * 0.84, rim * 0.94));
+	float alpha = max(max(fill, shine * 0.94), art.a * 0.84);
+	if (motif != 1) { alpha *= 1.0 - smoothstep(bank - 0.12, bank, r); }
 	return vec4(color, opacity * alpha);
 }

@@ -80,7 +80,7 @@ func start(info: Dictionary) -> void:
 	_card.offset = Vector2(offset.x, -offset.y)
 	_card.modulate = _card_tint
 	_card.visible = not _ground_only(_style)
-	if kind != "arc":
+	if kind not in ["arc", "spark"]:
 		_card.hframes = COLUMNS
 		_card.vframes = ROWS
 	add_child(_card)
@@ -122,7 +122,15 @@ func _process(delta: float) -> void:
 	position = _world(Motion.anchor(_info, _state, kind, phase))
 	var fade := Motion.fade(_age, time, kind)
 	_card.modulate = Color(_card_tint, fade * float(_style.get("opacity", 0.88)))
-	if kind == "arc":
+	if kind == "spark":
+		var camera := get_viewport().get_camera_3d()
+		if camera and camera.is_inside_tree():
+			var center := _card.global_position
+			var ahead := center + _world(_heading(_info, _state) * 28.0)
+			var projected := camera.unproject_position(ahead) - camera.unproject_position(center)
+			_card.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+			_card.global_basis = camera.global_basis * Basis(Vector3.BACK, -projected.angle())
+	elif kind == "arc":
 		_card.position.y = Motion.arc_height(_state, phase)
 	else:
 		_card.frame = Motion.frame(kind, phase, _age)
@@ -250,6 +258,8 @@ static func _profile(info: Dictionary) -> Dictionary:
 	var diameter := Motion.radius(info, state) * 2.0 * SCALE
 	match String(info.skill_id):
 		"sk_thunder_salt":
+			if event == "flight" and state.get("rune_flight") == "bounce":
+				return {"kind":"spark", "time":0.34, "size":0.47, "height":0.28, "opacity":1.0}
 			if event in ["cast", "flight"]:
 				return {"kind":"arc", "time":0.32, "size":0.30}
 			if event == "impact":
@@ -313,7 +323,7 @@ static func _heading(info: Dictionary, state: Dictionary) -> Vector2:
 
 
 static func _width(texture: Texture2D, kind: String) -> float:
-	return float(texture.get_width()) / (1.0 if kind == "arc" else float(COLUMNS))
+	return float(texture.get_width()) / (1.0 if kind in ["arc", "spark"] else float(COLUMNS))
 
 
 static func _world(point: Vector2) -> Vector3:
@@ -321,6 +331,8 @@ static func _world(point: Vector2) -> Vector3:
 
 
 static func _event_texture(skill_id: String, kind: String) -> Texture2D:
+	if kind == "spark":
+		return _parcel_texture("rune_spark")
 	if kind == "arc":
 		return _parcel_texture(skill_id)
 	if kind == "freeze":
@@ -337,9 +349,13 @@ static func _parcel_texture(skill_id: String) -> Texture2D:
 	var palette := {"#":Color("#4b385a") if salt else Color("#2c5260"),
 		"B":Color("#9d7bc7") if salt else Color("#87abae"),
 		"H":Color("#ceb8e9") if salt else Color("#c4e1dc"), "W":Color("#faf4e2")}
-	var art := Image.create_empty(7, 7, false, Image.FORMAT_RGBA8)
+	if skill_id == "rune_spark":
+		pattern = [".....###.......", "...##BW#.......", ".##BWWB#####...",
+			"#WWWWWBBHWWW##.", ".####BWWWWWWHW#", "....##WWB#####.", "...#BWW##......", "..#####........"]
+		palette = {"#":Color("#614386"), "B":Color("#ac83ff"), "H":Color("#ffde78"), "W":Color("#fff3c9")}
+	var art := Image.create_empty(pattern[0].length(), pattern.size(), false, Image.FORMAT_RGBA8)
 	for y in pattern.size():
-		for x in 7:
+		for x in pattern[y].length():
 			var symbol: String = pattern[y][x]
 			if palette.has(symbol):
 				art.set_pixel(x, y, palette[symbol])
@@ -373,7 +389,7 @@ static func start_fallback(parent: Node2D, info: Dictionary) -> void:
 	effect.card.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	effect.card.visible = not _ground_only(style)
 	effect.card.offset = style.get("offset", Vector2.ZERO)
-	if kind != "arc":
+	if kind not in ["arc", "spark"]:
 		effect.card.hframes = COLUMNS
 		effect.card.vframes = ROWS
 	effect.card_scale = float(style.get("size", 0.8)) / (SCALE * _width(texture, kind))
@@ -402,7 +418,7 @@ class Motion:
 		return mini(floori(phase * FRAMES), FRAMES - 1)
 
 	static func expired(age: float, time: float, kind: String, state: Dictionary) -> bool:
-		if kind in ["ring", "zone"] and state.has("finished"):
+		if kind in ["ring", "zone", "spark"] and state.has("finished"):
 			return state.finished
 		return finished(state, kind) or (age >= time and not (kind == "freeze" and state.has("freeze_target")))
 
@@ -420,7 +436,7 @@ class Motion:
 	static func anchor(info: Dictionary, state: Dictionary, kind: String, phase: float) -> Vector2:
 		var origin: Vector2 = info.get("from", Vector2.ZERO)
 		var target: Vector2 = info.get("target", origin)
-		if kind == "arc":
+		if kind in ["arc", "spark"]:
 			return state.get("pos", origin.lerp(target, phase))
 		if kind in ["ring", "zone"]:
 			return state.get("pos", target)
@@ -451,7 +467,7 @@ class Motion:
 
 	static func fade(age: float, duration: float, kind: String) -> float:
 		var tail := minf(duration * 0.55, 0.27)
-		if kind in ["arc", "ring", "freeze"]:
+		if kind in ["arc", "ring", "freeze", "spark"]:
 			return 1.0
 		return 1.0 - smoothstep(duration - tail, duration, age)
 
@@ -484,7 +500,9 @@ class FallbackEffect extends Node2D:
 		global_position = Motion.anchor(info, state, kind, phase)
 		card.scale = Vector2.ONE * card_scale
 		card.position.y = -float(style.get("height", FLOOR)) / SCALE
-		if kind == "arc":
+		if kind == "spark":
+			card.rotation = (state.get("direction", heading) as Vector2).angle()
+		elif kind == "arc":
 			card.position.y = -Motion.arc_height(state, phase) / SCALE
 		else:
 			card.frame = Motion.frame(kind, phase, age)

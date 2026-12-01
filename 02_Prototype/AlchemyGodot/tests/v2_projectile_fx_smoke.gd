@@ -16,6 +16,7 @@ func _initialize() -> void:
 	var world := BATTLE_WORLD.new()
 	root.add_child(world)
 	world.add_child(world.attack_effects)
+	world.add_child(world.combo_effects)
 	world.show_skill_fx({"skill_id":"sk_blast_flask", "event":"impact", "target":Vector2(200.0, 200.0), "radius":96.0, "color":Color("e65b37")})
 	world.show_skill_fx({"skill_id":"sk_corrosive_flask", "event":"impact", "target":Vector2(200.0, 200.0), "radius":100.0, "color":Color("4f9d47")})
 	assert(world.attack_effects.get_child_count() == 2, "Both base impact effects should start")

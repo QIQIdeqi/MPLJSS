@@ -328,8 +328,7 @@ func _choose_recipe(id: String) -> void:
 	journal_detail.text = "试配两份材料即可记下一笔。" if record.is_empty() else "%s   ·   %d%%\n最近一炉　%s" % [record.title,roundi(float(record.rate)*100),record.last]
 	if not record.is_empty():
 		var base := "spark" if id.begins_with("general:") else id.trim_prefix("recipe_")
-		journal_detail.tooltip_text = CATALOG.item(base).get("desc","")
-		journal_detail.mouse_filter = Control.MOUSE_FILTER_PASS
+		journal_detail.text += "\n" + String(CATALOG.item(base).get("desc",""))
 
 func _set_choice(tracking: bool) -> void:
 	if cycle != "idle" or selected_recipe.is_empty():
@@ -481,6 +480,7 @@ func _refresh_workspace() -> void:
 			%Residue.text = "锅壁洁净 · 暂无锅气"
 
 func _render_forecast(p: Dictionary) -> void:
+	%Forecast.tooltip_text = ""
 	if not p.valid:
 		%Forecast.text = "等待两份材料"
 		%Risk.text = "两只托盘地位相同，换序仍是同一配方。" if selected_materials.has("") else p.error
@@ -495,6 +495,8 @@ func _render_forecast(p: Dictionary) -> void:
 		%Forecast.text = "%s　·　%s" % [result_title,"白火保底，必成" if p.mode == "guaranteed" else p.risk]
 		var rates := ""
 		if p.known:
+			%Forecast.tooltip_text = CATALOG.item(String(p.recipe_id).trim_prefix("recipe_")).get("desc","")
+			%Forecast.mouse_filter = Control.MOUSE_FILTER_PASS
 			rates = "基础 %d%% → 本炉 %d%%　" % [roundi(p.base_rate*100.0),roundi(p.rate*100.0)]
 		%Risk.text = rates + ("保底将消耗双料，交付基础正品。" if p.mode == "guaranteed" else ("主动封瓶将消耗双料。" if p.mode == "seal" else String(p.loss_hint)))
 	if cycle == "hold":
@@ -584,7 +586,7 @@ func _reveal() -> void:
 	cycle = "show"
 	%Pot.state = "show"
 	%Pot.outcome = "quench" if receipt.outcome == "normal" and receipt.mode in ["quench1","quench2"] else receipt.outcome
-	feedback.text = String(receipt.message)
+	feedback.text = String(receipt.message).replace("触媒", "符文")
 	if receipt.outcome == "blueprint":
 		feedback.text += "　·　已在工房生效"
 	elif receipt.outcome == "slag":

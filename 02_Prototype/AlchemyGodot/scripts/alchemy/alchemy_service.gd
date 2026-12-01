@@ -236,7 +236,7 @@ func journal() -> Array[Dictionary]:
 		var known := is_recipe_found(r.id)
 		var record: Dictionary = ws.discoveries.get(r.id,{})
 		rows.append({"recipe_id":r.id,"title":r.name if known else "未发现专方","known":known,
-			"tags":r.tags if known else [], "rate":r.rate if known else 0.0,"last":record.get("last",""),
+			"tags":r.tags if known else [], "rate":r.rate if known else 0.0,"last":String(record.get("last","")).replace("触媒", "符文"),
 			"hint":"让风带走毒性" if r.get("requires","") == "corrosion" and ws.blueprints.has("corrosion") and not known else ""})
 	for key: String in ws.general:
 		rows.append({"recipe_id":"general:"+key,"title":"粗炼火花","known":true,"tags":Array(key.split("+")),

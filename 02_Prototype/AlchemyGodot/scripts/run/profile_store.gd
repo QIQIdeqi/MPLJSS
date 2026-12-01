@@ -68,6 +68,28 @@ func load_profile() -> void:
 	workshop.next_sequence = maxi(1, int(workshop.next_sequence))
 	if not stored.has("discoveries"):
 		_migrate_discoveries()
+	_retire_homing_rune()
+
+func _retire_homing_rune() -> void:
+	# Update both halves in the same ConfigFile, even when a menu reloads it before writing to disk.
+	var count := 0
+	if save.has_section(SAVE_SECTION_ABILITY):
+		for key in save.get_section_keys(SAVE_SECTION_ABILITY):
+			if key.get_slice("~", 0) == "homing":
+				count += maxi(0, int(save.get_value(SAVE_SECTION_ABILITY, key)))
+				save.erase_section_key(SAVE_SECTION_ABILITY, key)
+	if count > 0:
+		for material in ["magic_shard", "wind_crystal"]:
+			material_inventory[material] = material_count(material) + count
+			save.set_value(SAVE_SECTION_MATERIAL, material, material_inventory[material])
+	workshop.discoveries.erase("recipe_homing")
+	for field in ["favorite", "tracked"]:
+		if workshop[field] == "recipe_homing":
+			workshop[field] = ""
+	if workshop.receipt.get("result", {}).get("recipe_id", "") == "recipe_homing":
+		workshop.receipt = {}
+	for alias in ["recipe_homing", "homing", "dew+magic_shard+wind_crystal"]:
+		recipe_states.erase(alias)
 
 func _migrate_discoveries() -> void:
 	for r in LEGACY_RECIPES.all():
@@ -248,7 +270,7 @@ func commit_run_materials(run_id: String, summary: Dictionary) -> bool:
 
 # 炼制事务：扣除输入材料 + 增加能力库存（原子，失败不扣料）
 func commit_craft_transaction(inputs: Dictionary, ability_id: String, output_amount: int) -> bool:
-	if not has_materials(inputs):
+	if CATALOG.item(ability_id).is_empty() or not has_materials(inputs):
 		return false
 	if output_amount <= 0:
 		return false

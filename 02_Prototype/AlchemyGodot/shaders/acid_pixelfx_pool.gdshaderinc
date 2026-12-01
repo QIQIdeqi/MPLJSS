@@ -38,12 +38,7 @@ vec4 acid_pool(vec2 uv) {
 	color = mix(film, max(color, film * 0.56), wet_patch * wet.a);
 
 	float direction = atan(p.y, p.x + 0.0001);
-	float bank = 0.959 + 0.014 * sin(7.0 * direction) + 0.008 * sin(15.0 * direction);
-	float flecks = sin(5.0 * direction + sin(10.0 * direction + age * 0.5)) + 0.52 * cos(13.0 * direction);
-	float lip = 1.0 - step(0.014 + 0.010 * step(0.96, flecks), abs(r - bank));
-	vec3 rim = accent.rgb * (0.15 + 0.22 * step(0.38, flecks) + 0.58 * step(0.96, flecks));
-	color = mix(color, rim, lip);
-	float outline = step(bank + 0.021, r);
-	color = mix(color, accent.rgb * 0.025, outline);
-	return vec4(color, strength * mix(0.68 + 0.21 * clamp(luma * wet_patch + lip, 0.0, 1.0), 0.73, outline));
+	float bank = 0.94 + 0.036 * sin(direction * 5.0) + 0.022 * sin(direction * 13.0 + depth);
+	float film_alpha = 0.42 + 0.29 * wet.a * wet_patch + 0.14 * smoothstep(-0.4, 0.8, depth);
+	return vec4(color, strength * film_alpha * (1.0 - smoothstep(bank - 0.10, bank, r)));
 }

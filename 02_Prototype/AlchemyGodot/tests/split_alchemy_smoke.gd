@@ -4,16 +4,9 @@ const RECIPES := preload("res://data/materials/recipe_data.gd")
 const STEP := 1.0 / 60.0
 const MARK := &"sk_brittle_mark"
 const CAST_EVENTS := {
-	"sk_blast_flask": ["cast", 2],
-	"sk_brittle_mark": ["flight", 2],
-	"sk_mithril_drop": ["flight", 2],
-	"sk_gravity_stone": ["flight", 2],
 	"sk_corrosive_flask": ["flight", 2],
 	"sk_mist_flask": ["flight", 2],
-	"sk_crystal_growth": ["impact", 10],
-	"sk_obsidian_blade": ["flight", 2],
-	"sk_spirit_gel": ["flight", 2],
-	"sk_soul_needle": ["flight", 6],
+	"sk_crystal_growth": ["impact", 5],
 }
 
 class FxRecorder:
@@ -79,7 +72,7 @@ func _manager(id: StringName, ability_id: StringName = &"split") -> SkillManager
 	return manager
 
 func _check_skill(id: StringName) -> void:
-	_set_targets([Vector2(128, -25), Vector2(142, 31)])
+	_set_targets([Vector2(90, -50), Vector2(110, 55)])
 	var manager := _manager(id)
 	var runtime := manager.runtime_for(id)
 	manager.cast_equipped(0.0, Vector2.ZERO, [], _record_hit)
@@ -116,18 +109,11 @@ func _check_skill(id: StringName) -> void:
 			return is_equal_approx(hit.slow_factor, 0.7) and is_equal_approx(hit.slow_seconds, 2.0)), "%s preserves slow strength and duration" % id)
 
 func _check_target_selection() -> void:
-	_set_targets([Vector2(110, 1), Vector2(135, 45), Vector2(550, 1)])
-	var manager := _manager(&"sk_spirit_gel")
+	_set_targets([Vector2(65, 0), Vector2(550, 0)])
+	var manager := _manager(&"sk_corrosive_flask")
 	manager.cast_equipped(0.0, Vector2.ZERO, enemies, _record_hit)
-	_advance(manager, 45)
-	_expect(hits.size() == 2 and hits[0].target != hits[1].target, "two eligible enemies receive one hit each")
-	_set_targets([Vector2(110, 1), Vector2(550, 1)])
-	manager = _manager(&"sk_spirit_gel")
-	manager.cast_equipped(0.0, Vector2.ZERO, enemies, _record_hit)
-	_advance(manager, 45)
-	_expect(hits.size() == 2 and hits[0].target == hits[1].target, "lone enemy receives both; out-of-range enemy is ignored")
-	var shots := recorder.select(&"sk_spirit_gel", "flight")
-	_expect(shots.size() == 2 and shots[0].from != shots[1].from, "two visible trajectories with a shared target")
+	var shots := recorder.select(&"sk_corrosive_flask", "flight")
+	_expect(shots.size() == 1 and shots[0].split_side == 0, "single group keeps one full field")
 
 func _check_ground_lock() -> void:
 	_set_targets([Vector2(180, 0), Vector2(620, 0)])
@@ -137,11 +123,8 @@ func _check_ground_lock() -> void:
 	enemies[0].hp = 0.0
 	_advance(manager, 100)
 	var impacts := recorder.select(&"sk_blast_flask", "impact")
-	_expect(impacts.size() == 2 and casts.size() == 2, "both thrown flasks land when their target dies")
-	if impacts.size() == 2 and casts.size() == 2:
-		_expect(casts[0].target != casts[1].target and impacts.all(func(info: Dictionary) -> bool:
-			return casts.any(func(cast: Dictionary) -> bool:
-				return info.split_side == cast.split_side and info.target == cast.target)), "the two locked ground points remain distinct")
+	_expect(impacts.size() == 1 and casts.size() == 1 and impacts[0].target == casts[0].target,
+		"unsupported split keeps one fixed ground target")
 	_expect(hits.is_empty(), "dead target and distant enemy are not hit")
 
 func _check_retired_combinations() -> void:
@@ -202,22 +185,10 @@ func _check_brittle_mark() -> void:
 func _check_split_marks() -> void:
 	_set_targets([Vector2(120, 0), Vector2(620, 0)])
 	var manager := _manager(MARK)
-	var runtime := manager.runtime_for(MARK)
 	manager.cast_equipped(0.0, Vector2.ZERO, enemies, _record_hit)
-	var flights := recorder.select(MARK, "flight")
-	_advance(manager, 14)
-	_expect(recorder.select(MARK, "impact").is_empty() and manager.brittle_marks.is_empty(),
-		"the two bottles stay in flight before the visible throw reaches the targets")
-	_advance(manager, 10)
-	var impacts := recorder.select(MARK, "impact")
-	_expect(flights.size() == 2 and flights[0].from != flights[1].from and flights[0].target != flights[1].target,
-		"two split vials visibly take different trajectories")
-	_expect(impacts.size() == 2 and impacts.all(func(impact: Dictionary) -> bool:
-		return is_equal_approx(impact.radius, runtime.radius_px() * 0.8)),
-		"split landing circles are both 80 percent of the original radius")
-	_expect(recorder.select(MARK, "mark_start").size() == 1 and manager.brittle_marks.size() == 1
-		and is_equal_approx(manager.brittle_damage_multiplier(enemies[0]), 1.2),
-		"overlapping circles refresh a single status with full vulnerability strength")
+	_advance(manager, 25)
+	_expect(recorder.select(MARK, "impact").size() == 1 and manager.brittle_marks.size() == 1,
+		"unsupported split leaves the normal vulnerability vial")
 	manager.clear_active()
 	_expect(manager.brittle_marks.is_empty(), "clear releases marks")
 

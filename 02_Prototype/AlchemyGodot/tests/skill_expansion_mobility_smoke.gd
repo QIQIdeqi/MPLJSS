@@ -46,6 +46,8 @@ func _run() -> void:
 		_test_healing()
 	_battle.queue_free()
 	await process_frame
+	# The mixer releases the last hurt sound on its own thread after scene teardown.
+	await create_timer(0.25, true, false, true).timeout
 	print("SKILL_MOBILITY_SMOKE checks=%d failures=%d" % [_checks, _failures])
 	quit(1 if _failures else 0)
 
@@ -75,11 +77,11 @@ func _test_dodges() -> void:
 	boots.cooldown_left = 0.0
 	_player.cooldown = 0.0
 	await _press_dodge("move_right")
-	_check(is_equal_approx(_player.velocity.x, 666.4), "split boots combine two 60% bonuses into one dodge")
+	_check(is_equal_approx(_player.velocity.x, 637.0), "split leaves boots unchanged")
 	await _finish_current_dodge()
 	_battle.skill_mobility.tick(0.36, _player.position, [], _battle.skill_action_context())
 	await _press_dodge("move_up")
-	_check(_player.dodge > 0.0 and _player.velocity.y < -489.0, "split return window survives past its ordinary window")
+	_check(_player.dodge == 0.0, "split leaves the return window unchanged")
 	await _finish_current_dodge()
 
 func _finish_current_dodge() -> void:
@@ -117,9 +119,9 @@ func _test_movement() -> void:
 	mobility.tick(1.01, _player.position, [], moving)
 	_check(is_equal_approx(mobility.walk_speed_scale, 1.25) and not feather.ready(), "sustained actual motion starts feather boost")
 	mobility.tick(1.21, _player.position, [], moving)
-	_check(is_equal_approx(mobility.walk_speed_scale, 1.25), "split feather has a second pulse after the first 1.2 seconds")
+	_check(is_equal_approx(mobility.walk_speed_scale, 1.25), "ordinary feather duration covers the first 1.2 seconds")
 	mobility.tick(1.21, _player.position, [], moving)
-	_check(is_equal_approx(mobility.walk_speed_scale, 1.0), "split boost expires after about 2.4 seconds total")
+	_check(is_equal_approx(mobility.walk_speed_scale, 1.0), "ordinary feather boost expires")
 
 func _walk_one_tick(action: StringName) -> void:
 	await physics_frame
@@ -150,11 +152,11 @@ func _test_healing() -> void:
 	_check(dew.ready() and is_equal_approx(_battle.hp, 90.0), "receiving damage resets dew charge")
 	mobility.tick(1.25, _player.position, foes, moving)
 	mobility.tick(0.76, _player.position, foes, moving)
-	_check(is_equal_approx(_battle.hp, 94.8) and not dew.ready(), "split first healing pulse restores 60%")
+	_check(is_equal_approx(_battle.hp, 98.0) and not dew.ready(), "split leaves full ordinary healing")
 	mobility.tick(0.12, _player.position, foes, moving)
-	_check(is_equal_approx(_battle.hp, 94.8), "second split pulse is not immediate")
+	_check(is_equal_approx(_battle.hp, 98.0), "second split pulse is not immediate")
 	mobility.tick(0.13, _player.position, foes, moving)
-	_check(is_equal_approx(_battle.hp, 99.6), "split second pulse restores another 60%")
+	_check(is_equal_approx(_battle.hp, 98.0), "no additional pulse")
 	_battle.hp = 119.0
 	_check(is_equal_approx(_battle.heal_player(8.0), 1.0) and is_equal_approx(_battle.hp, 120.0), "healing reports actual restored HP and respects cap")
 	_battle.hp = 0.0
