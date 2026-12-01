@@ -3,6 +3,7 @@ extends "res://scripts/hd_outdoor_rig.gd"
 const COTTAGE_ART := preload("res://scripts/hd_cottage.gd")
 const HOUSE_3D := preload("res://scripts/hd_village_house3d.gd")
 const WORKSHOP_3D := preload("res://scripts/hd_village_workshop3d.gd")
+const WAREHOUSE_3D := preload("res://scripts/hd_village_warehouse3d.gd")
 const PROPS_3D := preload("res://scripts/hd_village_props3d.gd")
 const BUILDING := preload("res://scripts/hd_village_building.gd")
 const TERRAIN := preload("res://scripts/hd_village_terrain.gd")
@@ -53,6 +54,7 @@ var focus := Vector3.ZERO
 var foreground_cards: Dictionary[Sprite3D, Image] = {}
 var foreground_houses_3d: Array[HdVillageHouse3D] = []
 var workshop_3d: HdVillageWorkshop3D
+var warehouse_3d: HdVillageWarehouse3D
 
 var cottage_state: RefCounted
 var cottage_art: COTTAGE_ART
@@ -111,6 +113,14 @@ func setup(source: CharacterBody2D, road: PackedVector2Array, state: RefCounted,
 				var ws_mat := workshop_3d.setup(spec[1], float(spec[2]))
 				if ws_mat:
 					snow_materials.append(ws_mat)
+				continue
+			if spec[0] == "Warehouse":
+				warehouse_3d = WAREHOUSE_3D.new()
+				warehouse_3d.name = "Warehouse3D"
+				district.add_child(warehouse_3d)
+				var wh_mat := warehouse_3d.setup(spec[1], float(spec[2]))
+				if wh_mat:
+					snow_materials.append(wh_mat)
 				continue
 			if spec[0] == "House" and SOUTH_HOUSES_3D.has(spec[1]):
 				var cfg: Dictionary = SOUTH_HOUSES_3D[spec[1]]
@@ -445,3 +455,5 @@ func update_foreground(delta: float) -> void:
 		house_3d.update_occlusion(camera.global_position, walker_card.global_position, body_h, delta)
 	if workshop_3d != null:
 		workshop_3d.update_occlusion(camera.global_position, walker_card.global_position, body_h, delta)
+	if warehouse_3d != null:
+		warehouse_3d.update_occlusion(camera.global_position, walker_card.global_position, body_h, delta)
