@@ -17,6 +17,8 @@ const PIERCE_RANGE := 160.0
 
 var field
 var ability_id: StringName = ABILITIES.ABILITY_INITIAL
+var rune_effects: Dictionary = {}
+var active_runes: Dictionary = {}
 var runtimes: Array[SkillRuntime] = []
 var max_skill_slots := 6
 var active: Array[Dictionary] = []
@@ -35,6 +37,21 @@ func setup(p_ability_id: StringName, p_field) -> void:
 	ability_id = p_ability_id
 	field = p_field
 	combo_rules.setup(self)
+
+func split_rays() -> int:
+	return int(_effects_for(&"split").get("rays", 2))
+
+func split_ratio() -> float:
+	return float(_effects_for(&"split").get("damage_scale", 0.7))
+
+func bounce_jumps() -> int:
+	return int(_effects_for(&"bounce").get("extra_jumps", 1))
+
+func has_rune(modifier: StringName) -> bool:
+	return ability_id == modifier or active_runes.has(modifier)
+
+func _effects_for(modifier: StringName) -> Dictionary:
+	return active_runes.get(modifier, rune_effects if ability_id == modifier else {})
 
 func add_skill(skill_id: StringName) -> bool:
 	if runtimes.size() >= max_skill_slots or has_skill(skill_id):
@@ -86,7 +103,7 @@ func cast_equipped(delta: float, player_pos: Vector2, enemies: Array, apply_hit:
 	combat_clock += delta
 	_path_check = context.get("clip_segment", Callable())
 	_bounds = context.get("bounds", Rect2())
-	if not echo.is_empty() and (combat_clock >= echo.until or ability_id != &"echo" or not _living(echo.target)):
+	if not echo.is_empty() and (combat_clock >= echo.until or not has_rune(&"echo") or not _living(echo.target)):
 		_clear_echo()
 	if not echo.is_empty():
 		echo.pos = echo.target.body.position
@@ -138,7 +155,7 @@ func _cast_extension(runtime: SkillRuntime, from: Vector2, enemies: Array, conte
 				if not _begin_cast(runtime):
 					return true
 				active.append({"kind": "oil_trail", "runtime": runtime, "pos": from,
-					"left": float(runtime.value("lay_time")), "sample_distance": 0.0, "split": split and _two_flanks(from, facing, runtime.range_px(), enemies),
+					"left": float(runtime.value("lay_time")), "sample_distance": 0.0, "lanes": split_rays() if split else 1,
 					"lane_hits": {}, "finished": false})
 				_emit_fx(runtime, "cast", from, from + facing * 24.0)
 		SKILLS.BEHAVIOR_MERCURY_RING:
@@ -157,9 +174,9 @@ func _cast_extension(runtime: SkillRuntime, from: Vector2, enemies: Array, conte
 				var bounds: Rect2 = context.get("bounds", Rect2())
 				if split:
 					var hits := {}
-					var next := _clamp_to_bounds(from + facing.normalized() * runtime.radius_px(), bounds)
-					_start_renewal_pool(runtime, from, -1, hits)
-					_start_renewal_pool(runtime, next, 1, hits)
+					for index in split_rays():
+						var next := _clamp_to_bounds(from + facing.normalized() * runtime.radius_px() * index, bounds)
+						_start_renewal_pool(runtime, next, split_side(index), hits)
 				else:
 					_start_renewal_pool(runtime, _clamp_to_bounds(from, bounds), 0)
 		_:
@@ -177,16 +194,19 @@ func _cast_extension_toss(runtime: SkillRuntime, from: Vector2, enemies: Array, 
 		_start_extension_toss(runtime, from, target, frost, Vector2.ZERO, 0)
 		return
 	var eligible := enemies.filter(func(e): return not e.get("elite", false) and not e.get("boss", false))
-	var secondary := _split_target(from, target.body.position, runtime.range_px(), target, eligible)
-	if secondary.is_empty():
-		_start_extension_toss(runtime, from, target, frost, Vector2.ZERO, 0)
-		return
 	var point: Vector2 = target.body.position
 	var direction := from.direction_to(point)
 	var lateral := (Vector2.RIGHT if direction.is_zero_approx() else direction).orthogonal()
-	var offset := lateral * SPLIT_LAUNCH_OFFSET
-	_start_extension_toss(runtime, from - offset, target, frost, Vector2.ZERO, -1)
-	_start_extension_toss(runtime, from + offset, secondary, frost, Vector2.ZERO, 1)
+	var branch := target
+	for index in split_rays():
+		var offset := lateral * SPLIT_LAUNCH_OFFSET * (float(index) - (split_rays() - 1) * .5)
+		var landing_offset := Vector2.ZERO
+		if branch.is_empty():
+			branch = target
+			landing_offset = offset * 2.0
+		_start_extension_toss(runtime, from + offset, branch, frost, landing_offset, split_side(index))
+		eligible.erase(branch)
+		branch = _split_target(from, branch.body.position, runtime.range_px(), branch, eligible)
 
 func _extension_toss_target(from: Vector2, reach: float, enemies: Array, frost: bool,
 		excluded: Node2D = null) -> Dictionary:
@@ -218,7 +238,7 @@ func _start_extension_toss(runtime: SkillRuntime, from: Vector2, target: Diction
 		"target": target, "landing": landing, "direction": from.direction_to(landing),
 		"left": duration, "duration": duration, "flight_height": 0.0, "speed": from.distance_to(landing) / duration,
 		"radius": runtime.radius_px() * (1.0 if side == 0 else ABILITIES.SPLIT_AREA_RATIO),
-		"ratio": 1.0 if side == 0 else ABILITIES.SPLIT_DAMAGE_RATIO, "split_side": side, "finished": false,
+		"ratio": 1.0 if side == 0 else split_ratio(), "split_side": side, "finished": false,
 	}
 	active.append(state)
 	_emit_state_fx(state, "cast", from, landing)
@@ -262,16 +282,17 @@ func _cast_wind_flask(runtime: SkillRuntime, from: Vector2, facing: Vector2, ene
 			best_count = count
 			best_distance = distance
 	var secondary := nearest_enemy(from, radius, candidates.filter(func(e): return not _inside_wind_cone(from, direction, e.body.position, half_angle))) if split else {}
-	split = split and not secondary.is_empty()
 	if not _begin_cast(runtime):
 		return
 	var damage_ledger := {}
 	var generation := _battle_generation
-	var push := float(runtime.value("push_units")) * SKILLS.UNIT * (ABILITIES.SPLIT_DAMAGE_RATIO if split else 1.0)
-	var sides: Array = [-1, 1] if split else [0]
+	var push := float(runtime.value("push_units")) * SKILLS.UNIT * (split_ratio() if split else 1.0)
 	var pushed := {}
-	for side: int in sides:
-		var angle := from.direction_to(secondary.body.position) if side == 1 else direction
+	for index in (split_rays() if split else 1):
+		var side := split_side(index) if split else 0
+		var angle := direction.rotated(float(index) * half_angle)
+		if index == 1 and not secondary.is_empty():
+			angle = from.direction_to(secondary.body.position)
 		_emit_fx(runtime, "impact", from, from + angle * radius, {
 			"direction": angle, "radius": radius, "half_angle": half_angle * (.65 if split else 1.0), "split_side": side})
 		for entry in candidates:
@@ -304,16 +325,6 @@ func _cast_wind_flask(runtime: SkillRuntime, from: Vector2, facing: Vector2, ene
 				if generation != _battle_generation:
 					return
 
-func _two_flanks(from: Vector2, facing: Vector2, reach: float, enemies: Array) -> bool:
-	var left := false
-	var right := false
-	for enemy: Dictionary in enemies:
-		if _living(enemy) and from.distance_to(enemy.body.position) <= reach:
-			var side := facing.cross(from.direction_to(enemy.body.position))
-			left = left or side < -.2
-			right = right or side > .2
-	return left and right
-
 func _inside_wind_cone(from: Vector2, direction: Vector2, point: Vector2, half_angle: float) -> bool:
 	var toward := from.direction_to(point)
 	return toward.is_zero_approx() or direction.dot(toward) >= cos(half_angle)
@@ -327,7 +338,7 @@ func _start_renewal_pool(runtime: SkillRuntime, at: Vector2, side: int, hits := 
 		"kind": "renewal_pool", "shared_hits": hits, "runtime": runtime, "pos": at, "left": duration, "duration": duration,
 		"radius": runtime.radius_px() * (1.0 if side == 0 else ABILITIES.SPLIT_AREA_RATIO), "split_side": side,
 		"next_tick": float(runtime.value("tick_interval")),
-		"amount": float(runtime.value("heal")) * (1.0 if side == 0 else 0.5),
+		"amount": float(runtime.value("heal")) * (1.0 if side == 0 else split_ratio()),
 	}, "zone_start")
 
 func _cast(runtime: SkillRuntime, from: Vector2, target: Dictionary, enemies: Array = []) -> void:
@@ -338,22 +349,31 @@ func _cast(runtime: SkillRuntime, from: Vector2, target: Dictionary, enemies: Ar
 
 func _cast_split(runtime: SkillRuntime, from: Vector2, target: Dictionary, enemies: Array) -> void:
 	var point: Vector2 = target.body.position
+	if runtime.behavior() == SKILLS.BEHAVIOR_BOUNCE:
+		_spawn_projectile(runtime, from, target, "bounce_on_hit", split_ratio(), {"fork_count": split_rays()})
+		return
 	var direction := from.direction_to(point)
 	var lateral := (Vector2.RIGHT if direction.is_zero_approx() else direction).orthogonal()
-	var other := _split_target(from, point, runtime.range_px(), target, enemies)
-	if other.is_empty():
-		_cast_branch(runtime, from, target)
-		return
-	if runtime.behavior() == SKILLS.BEHAVIOR_BOUNCE:
-		_spawn_projectile(runtime, from, target, "bounce_on_hit", 1.0, {"fork_chain": true})
-		return
 	var shared_hits := {}
 	_emit_fx(runtime, "split_cast", from, point)
-	for side: int in [-1, 1]:
-		var branch_target: Dictionary = target if side < 0 else other
-		var offset := lateral * SPLIT_LAUNCH_OFFSET * side
+	var targets: Array = enemies.duplicate()
+	var branch_target := target
+	for index in split_rays():
+		var side := split_side(index)
+		var offset := lateral * SPLIT_LAUNCH_OFFSET * (float(index) - (split_rays() - 1) * .5)
+		var landing: Vector2
+		if branch_target.is_empty():
+			branch_target = target
+			landing = from + (point - from).rotated(.28 * side)
+		else:
+			landing = branch_target.body.position
 		_cast_branch(runtime, from + offset, branch_target, {"split_side": side, "shared_hits": shared_hits,
-			"ratio": ABILITIES.SPLIT_DAMAGE_RATIO, "split_offset": offset})
+			"ratio": split_ratio(), "split_offset": offset, "landing": landing, "split_index": index})
+		targets.erase(branch_target)
+		branch_target = _split_target(from, landing, runtime.range_px(), branch_target, targets)
+
+func split_side(index: int) -> int:
+	return index * 2 - split_rays() + 1 if split_rays() % 2 == 0 else [-2, 1, 2][index]
 
 func _split_target(from: Vector2, point: Vector2, reach: float, first: Dictionary, enemies: Array) -> Dictionary:
 	var closest := {}
@@ -371,7 +391,7 @@ func _split_target(from: Vector2, point: Vector2, reach: float, first: Dictionar
 	return closest
 
 func _cast_branch(runtime: SkillRuntime, from: Vector2, target: Dictionary, branch: Dictionary = {}) -> void:
-	var point: Vector2 = target.body.position
+	var point: Vector2 = branch.get("landing", target.body.position)
 	var ratio := float(branch.get("ratio", 1.0))
 	if runtime.skill_id in [BLAST_FLASK, BRITTLE_FLASK]:
 		_launch_ground_flask(runtime, from, point, branch)
@@ -383,7 +403,7 @@ func _cast_branch(runtime: SkillRuntime, from: Vector2, target: Dictionary, bran
 			var radius := 42.0 * _branch_area_ratio(branch)
 			var count := int(runtime.value("count", 5))
 			if branch.has("split_side"):
-				count = ceili(float(count) * .5) if int(branch.split_side) < 0 else floori(float(count) * .5)
+				count = maxi(1, ceili(float(count - int(branch.split_index)) / split_rays()))
 			for index in count:
 				active.append({"kind":"delayed_hit", "runtime":runtime, "left":float(runtime.value("step_delay", .06)) * index,
 					"pos":from + direction * (58.0 + index * 46.0), "radius":radius, "ratio":ratio,
@@ -408,7 +428,7 @@ func _branch_area_ratio(state: Dictionary) -> float:
 	return ABILITIES.SPLIT_AREA_RATIO if int(state.get("split_side", 0)) != 0 else 1.0
 
 func _supports_modifier(runtime: SkillRuntime, modifier: String) -> bool:
-	return ability_id == StringName(modifier) and ABILITIES.supports(modifier, runtime.skill_id)
+	return has_rune(StringName(modifier)) and ABILITIES.supports(modifier, runtime.skill_id)
 
 func _apply_brittle_mark(runtime: SkillRuntime, target: Dictionary, branch: Dictionary) -> void:
 	if not _living(target):
@@ -495,7 +515,7 @@ func _spawn_projectile(runtime: SkillRuntime, from: Vector2, target: Dictionary,
 		state.radius = runtime.radius_px() * _branch_area_ratio(branch)
 	state.split_side = int(branch.get("split_side", 0))
 	state.cast = branch.get("cast", {})
-	state.fork_chain = branch.get("fork_chain", false)
+	state.fork_count = branch.get("fork_count", 1)
 	state.shared_hits = branch.get("shared_hits", {})
 	active.append(state)
 	_emit_state_fx(state, "flight", from, point)
@@ -653,12 +673,14 @@ func _advance_oil_trail(state: Dictionary, delta: float, player_pos: Vector2, bo
 	var direction := origin.direction_to(end)
 	var spacing := float(runtime.value("spacing"))
 	var traveled := spacing - float(state.sample_distance)
-	var sides: Array = [-1, 1] if bool(state.split) else [0]
+	var lanes := int(state.lanes)
 	# 跳转不生成跨场景或跨瞬移位置的油路。
 	if distance <= SKILLS.UNIT * 2.0:
 		while traveled <= distance:
-			for side: int in sides:
-				var point := origin + direction * traveled + direction.orthogonal() * SPLIT_LAUNCH_OFFSET * side
+			for index in lanes:
+				var side := split_side(index) if lanes > 1 else 0
+				var offset := (float(index) - (lanes - 1) * .5) * SPLIT_LAUNCH_OFFSET * 2.0
+				var point := origin + direction * traveled + direction.orthogonal() * offset
 				if not bounds.has_area() or bounds.has_point(point):
 					_start_oil_patch(runtime, point, side, state.lane_hits)
 			traveled += spacing
@@ -674,7 +696,7 @@ func _start_oil_patch(runtime: SkillRuntime, at: Vector2, side: int, lane_hits: 
 	_add_effect_state({
 		"kind": "oil_patch", "runtime": runtime, "pos": at, "left": duration, "duration": duration,
 		"radius": runtime.radius_px() * (1.0 if side == 0 else ABILITIES.SPLIT_AREA_RATIO),
-		"ratio": 1.0 if side == 0 else ABILITIES.SPLIT_DAMAGE_RATIO, "split_side": side,
+		"ratio": 1.0 if side == 0 else split_ratio(), "split_side": side,
 		"next_tick": float(runtime.value("tick_interval")), "lane_hits": lane_hits,
 	}, "zone_start")
 
@@ -765,7 +787,7 @@ func _advance_projectile(state: Dictionary, delta: float, enemies: Array, apply_
 	var tolerance := 0.0 if ground else 18.0
 	if state.pos.distance_to(goal) <= tolerance:
 		var contact := goal
-		if _supports_modifier(state.runtime, ABILITIES.ABILITY_BOUNCE) or _supports_modifier(state.runtime, ABILITIES.ABILITY_PIERCE):
+		if _supports_modifier(state.runtime, ABILITIES.ABILITY_PIERCE):
 			contact = state.pos
 		_resolve_projectile(state, contact, enemies, apply_hit)
 		return state.finished or not state.has("rune_flight")
@@ -827,7 +849,11 @@ func _advance_rune_bounce(state: Dictionary, delta: float, enemies: Array, apply
 	if end.is_equal_approx(goal):
 		if state.rune_progress < 1.0:
 			return false
+		var generation := _battle_generation
+		state.hit_targets[state.target.body.get_instance_id()] = true
 		_rune_hit(state, state.target, end, apply_hit)
+		if generation == _battle_generation:
+			_start_rune_bounce(state.runtime, end, enemies, state.hit_targets, int(state.jumps_left), float(state.ratio))
 		return true
 	return state.remaining <= .001
 
@@ -886,7 +912,8 @@ func _hit_projectile_chain(state: Dictionary, enemies: Array, apply_hit: Callabl
 	var previous: Vector2 = state.pos
 	var hit_order := []
 	var origins: Array[Vector2] = []
-	for turn in int(runtime.value("targets", 3)):
+	var forks := int(state.get("fork_count", 1))
+	for turn in maxi(int(runtime.value("targets", 3)), forks + 1):
 		if not _living(current):
 			break
 		var point: Vector2 = current.body.position
@@ -897,8 +924,9 @@ func _hit_projectile_chain(state: Dictionary, enemies: Array, apply_hit: Callabl
 		_hit(runtime, current, apply_hit, float(state.get("ratio", 1.0)))
 		if state.finished:
 			return
-		if turn == 0 and state.get("fork_chain", false):
-			origins.append(point)
+		if turn == 0:
+			for fork in forks - 1:
+				origins.append(point)
 		origins.append(point)
 		previous = origins.pop_front()
 		current = nearest_enemy(previous, reach, enemies, used)
@@ -932,39 +960,56 @@ func _hit_area(runtime: SkillRuntime, at: Vector2, radius: float, enemies: Array
 				return
 
 func _apply_ability(runtime: SkillRuntime, at: Vector2, enemies: Array, apply_hit: Callable, primary_target: Dictionary, cast: Dictionary) -> void:
-	if not ABILITIES.supports(ability_id, runtime.skill_id) or cast.get("used_primary", false):
+	if cast.get("used_primary", false):
 		return
-	if ability_id == &"burst":
-		cast.used_primary = true
+	var burst := has_rune(&"burst") and ABILITIES.supports(&"burst", runtime.skill_id)
+	var bounce := has_rune(&"bounce") and ABILITIES.supports(&"bounce", runtime.skill_id)
+	if not (burst or bounce):
+		return
+	cast.used_primary = true
+	if burst:
 		var nearby := enemies.duplicate()
 		nearby.erase(primary_target)
-		_emit_fx(runtime, "impact", at, at, {"fx_id":"sk_alchemy_burst", "radius":54.0})
-		_hit_area(runtime, at, 54.0, nearby, apply_hit, .30, 0.0, 0.0, false)
-	elif ability_id == &"bounce":
-		var next := {}
-		var best := BOUNCE_RANGE * BOUNCE_RANGE
-		for entry: Dictionary in enemies:
-			if entry == primary_target or not _living(entry):
-				continue
-			var point: Vector2 = entry.body.position
-			var distance_sq := at.distance_squared_to(point)
-			if distance_sq > best or (distance_sq == best and not next.is_empty()):
-				continue
-			if _flight_clip(at, point).is_equal_approx(point):
-				next = entry
-				best = distance_sq
-		if next.is_empty():
+		var radius := 54.0 * float(_effects_for(&"burst").get("radius_scale", 1.5))
+		var generation := _battle_generation
+		_emit_fx(runtime, "impact", at, at, {"fx_id":"sk_alchemy_burst", "radius":radius})
+		_hit_area(runtime, at, radius, nearby, apply_hit, .30, 0.0, 0.0, false)
+		if generation != _battle_generation:
 			return
-		var target: Vector2 = next.body.position
-		var distance := at.distance_to(target)
-		var max_speed := float(runtime.value("speed", 540.0))
-		var duration := maxf(.14, distance / max_speed)
-		var state := {"kind":"projectile", "rune_flight":"bounce", "runtime":runtime, "pos":at,
-			"direction":at.direction_to(target), "target":next, "ratio":.65, "remaining":BOUNCE_RANGE,
-			"speed":max_speed, "elapsed":0.0, "duration":duration,
-			"rune_progress":0.0, "finished":false}
-		active.append(state)
-		_emit_state_fx(state, "flight", at, target)
+	if bounce:
+		var hit_targets := {}
+		var body := primary_target.get("body") as Node2D
+		if is_instance_valid(body):
+			hit_targets[body.get_instance_id()] = true
+			at = body.position
+		_start_rune_bounce(runtime, at, enemies, hit_targets, bounce_jumps(), .65 * damage_scale)
+
+func _start_rune_bounce(runtime: SkillRuntime, at: Vector2, enemies: Array, hit_targets: Dictionary, jumps: int, ratio: float) -> void:
+	if jumps <= 0:
+		return
+	var next := {}
+	var best := BOUNCE_RANGE * BOUNCE_RANGE
+	for entry: Dictionary in enemies:
+		if not _living(entry) or hit_targets.has(entry.body.get_instance_id()):
+			continue
+		var point: Vector2 = entry.body.position
+		var distance_sq := at.distance_squared_to(point)
+		if distance_sq > best or (distance_sq == best and not next.is_empty()):
+			continue
+		if _flight_clip(at, point).is_equal_approx(point):
+			next = entry
+			best = distance_sq
+	if next.is_empty():
+		return
+	var target: Vector2 = next.body.position
+	var max_speed := float(runtime.value("speed", 540.0))
+	var duration := maxf(.14, at.distance_to(target) / max_speed)
+	var state := {"kind":"projectile", "rune_flight":"bounce", "runtime":runtime, "pos":at,
+		"direction":at.direction_to(target), "target":next, "ratio":ratio, "remaining":BOUNCE_RANGE,
+		"speed":max_speed, "elapsed":0.0, "duration":duration, "hit_targets":hit_targets,
+		"jumps_left":jumps - 1, "rune_progress":0.0, "finished":false}
+	active.append(state)
+	_emit_state_fx(state, "flight", at, target)
 
 func _add_effect_state(state: Dictionary, event_name: String) -> void:
 	state.finished = false
@@ -992,7 +1037,7 @@ func _clear_echo() -> void:
 		echo = {}
 
 func echo_mark(source_id: StringName, entry: Dictionary) -> void:
-	if ability_id != &"echo" or not ABILITIES.supports(ability_id, source_id) or not _living(entry):
+	if not has_rune(&"echo") or not ABILITIES.supports(&"echo", source_id) or not _living(entry):
 		return
 	_clear_echo()
 	echo = {"source": source_id, "target": entry, "until": combat_clock + 3.0,
@@ -1002,7 +1047,7 @@ func echo_mark(source_id: StringName, entry: Dictionary) -> void:
 			"target":entry.body.position, "color":Color("#94cafe"), "radius":22.0})
 
 func echo_hit(source_id: StringName, entry: Dictionary) -> void:
-	if ability_id != &"echo" or echo.is_empty() or echo.target != entry or echo.source == source_id or combat_clock >= echo.until:
+	if not has_rune(&"echo") or echo.is_empty() or echo.target != entry or echo.source == source_id or combat_clock >= echo.until:
 		return
 	var source: StringName = echo.source
 	_clear_echo()
@@ -1014,7 +1059,7 @@ func echo_hit(source_id: StringName, entry: Dictionary) -> void:
 
 func collision_contact(source_id: StringName, mover: Dictionary, from: Vector2, to: Vector2, wall: bool,
 		enemies: Array, ledger: Dictionary, damage: Callable) -> void:
-	if ability_id != &"collision" or not ABILITIES.supports(ability_id, source_id) or not _living(mover) or from.is_equal_approx(to):
+	if not has_rune(&"collision") or not ABILITIES.supports(&"collision", source_id) or not _living(mover) or from.is_equal_approx(to):
 		return
 	var id: int = mover.body.get_instance_id()
 	if ledger.get("contacts", {}).has(id):

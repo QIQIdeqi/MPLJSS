@@ -33,7 +33,8 @@ func run_checks() -> void:
 	check(profile.save_profile(), "首次写盘")
 	var service := SERVICE.new()
 	service.setup(profile)
-	var crafted := service.commit_brew(["dew", "fire_powder"], "battle", 0, "", profile.workshop.next_sequence, {"success_roll": 0.1})
+	var crafted := service.commit_brew(["dew", "fire_powder"], "battle", 0, "", profile.workshop.next_sequence,
+		{"success_roll": 0.1, "grade_roll": 0.0})
 	check(crafted.ok and crafted.ability_id == "burst", "工房按固定成功骰产出爆裂符文")
 	var disk := ConfigFile.new()
 	check(PROFILE.load_save(disk, path) == OK, "重新读取独立存档")

@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## 出战草稿只负责选择；库存扣除和场景提交由 field 统一处理。
 
-signal confirmed(level_id: StringName, ability_id: StringName)
+signal confirmed(level_id: StringName, items: Array)
 signal cancelled
 
 const ITEMS := preload("res://scripts/alchemy/workshop_catalog.gd")
@@ -16,11 +16,12 @@ var field
 var profile: ProfileStore
 var catalog: Resource
 var selected_level: StringName = &""
-var selected_ability: StringName = &"initial"
+var selected_items: Array = []
 var busy := false
 var buttons: Array[Button] = []
 var level_buttons: Dictionary = {}
 var ability_buttons: Dictionary = {}
+var remove_buttons: Dictionary = {}
 
 @onready var panel: Control = $Panel
 @onready var level_list: VBoxContainer = %LevelList
@@ -53,6 +54,7 @@ func setup(p_field, p_profile, p_catalog = null) -> void:
 
 func open() -> void:
 	busy = false
+	selected_items.clear()
 	%Cancel.disabled = false
 	%Close.disabled = false
 	build_ui()
@@ -88,6 +90,7 @@ func build_ui() -> void:
 	buttons.clear()
 	level_buttons.clear()
 	ability_buttons.clear()
+	remove_buttons.clear()
 	var levels: Array = catalog.selectable_levels() if catalog else []
 	if levels.is_empty():
 		selected_level = &""
@@ -114,11 +117,18 @@ func build_ui() -> void:
 			continue
 		var item := ITEMS.item(key)
 		if not item.is_empty():
-			ability_grid.add_child(_ability_button(StringName(key), item.name, item.desc, "库存 ×%d" % count))
-	%AbilityHint.text = "仓库尚无战斗道具。可免费出发，带回两份素材后到工房试配。" if ability_grid.get_child_count() == 0 else "每局携带一件。鼠标悬停或选中卡片可查看效果。"
-	if not _ability_available(selected_ability):
-		selected_ability = &"initial"
-	feedback.text = "确认入场后消耗所选成品一件。"
+			var row := HBoxContainer.new()
+			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			ability_grid.add_child(row)
+			var id := StringName(key)
+			row.add_child(_ability_button(id, item.name, item.desc, "库存 ×%d" % count))
+			var remove := Button.new()
+			remove.custom_minimum_size.x = 34
+			remove.pressed.connect(_remove_item.bind(id))
+			row.add_child(remove)
+			remove_buttons[id] = remove
+	%AbilityHint.text = "仓库尚无战斗道具。可免费出发，带回两份素材后到工房试配。" if ability_grid.get_child_count() == 0 else "点击卡片加入一件，点右侧减号移除一件。"
+	feedback.text = "确认入场后扣除所选道具。"
 	feedback.add_theme_color_override("font_color", MUTED)
 	_refresh_selection()
 
@@ -134,9 +144,17 @@ func select_level(level_id: StringName) -> void:
 func select_ability(ability_id: StringName) -> void:
 	if busy or not _ability_available(ability_id):
 		return
-	selected_ability = ability_id
+	if ability_id == &"initial":
+		selected_items.clear()
+	elif selected_items.size() < ProfileStore.ENTRY_ITEM_LIMIT and selected_items.count(String(ability_id)) < profile.ability_count(ability_id):
+		selected_items.append(String(ability_id))
 	feedback.text = "基础炼金 · 免费出战" if ability_id == &"initial" else String(ITEMS.item(String(ability_id)).get("desc", ""))
 	_refresh_selection()
+
+func _remove_item(id: StringName) -> void:
+	if not busy:
+		selected_items.erase(String(id))
+		_refresh_selection()
 
 func _refresh_selection() -> void:
 	if not is_node_ready():
@@ -145,17 +163,24 @@ func _refresh_selection() -> void:
 	for id in level_buttons:
 		_style_card(level_buttons[id], id == selected_level, busy)
 	for id in ability_buttons:
-		_style_card(ability_buttons[id], id == selected_ability, busy or not _ability_available(id))
+		if id == &"initial":
+			_style_card(ability_buttons[id], selected_items.is_empty(), busy)
+			continue
+		var count := selected_items.count(String(id))
+		_style_card(ability_buttons[id], count > 0, busy or selected_items.size() >= ProfileStore.ENTRY_ITEM_LIMIT or count >= profile.ability_count(id))
+		remove_buttons[id].text = "−%d" % count if count else "−"
+		remove_buttons[id].tooltip_text = "移除一件，已选 %d 件" % count
+		remove_buttons[id].disabled = busy or count == 0
 	destination_title.text = entry.display_name if entry else "暂无可选关卡"
 	destination_description.text = entry.description if entry else "请在「Alchemy 关卡」中配置可出发的普通关卡。"
 	preview.texture = entry.preview if entry else null
 	preview.visible = preview.texture != null
 	boss_rule.text = "自由挑战 · 5 分钟后可自愿进入 Boss 场" if entry and not String(entry.boss_level_id).is_empty() else ""
 	destination_summary.text = entry.display_name if entry else "未选择目的地"
-	ability_summary.text = _ability_name(selected_ability)
-	cost_summary.text = "不消耗" if selected_ability == &"initial" else "入场消耗 1 份 · 库存 %d" % (profile.ability_count(selected_ability) if profile else 0)
-	cost_summary.add_theme_color_override("font_color", Color("bad8a7") if selected_ability == &"initial" else GOLD)
-	confirm_button.disabled = busy or entry == null or not entry.enabled or not entry.selectable or not _ability_available(selected_ability)
+	ability_summary.text = "携带 %d/%d" % [selected_items.size(), ProfileStore.ENTRY_ITEM_LIMIT]
+	cost_summary.text = "不消耗" if selected_items.is_empty() else "入场扣除 %d 件" % selected_items.size()
+	cost_summary.add_theme_color_override("font_color", Color("bad8a7") if selected_items.is_empty() else GOLD)
+	confirm_button.disabled = busy or entry == null or not entry.enabled or not entry.selectable
 	confirm_button.text = "准备中…" if busy else "确认出发  ›"
 
 func _ability_button(id: StringName, title: String, description: String, stock: String) -> Button:
@@ -243,14 +268,11 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 func _ability_available(id: StringName) -> bool:
 	return id == &"initial" or (profile != null and profile.ability_count(id) > 0 and not ITEMS.item(String(id)).is_empty())
 
-func _ability_name(id: StringName) -> String:
-	return "基础炼金" if id == &"initial" else ITEMS.item(String(id)).get("name", "未选择道具")
-
 func _confirm() -> void:
 	if busy or confirm_button.disabled:
 		return
 	set_busy(true)
-	confirmed.emit(selected_level, selected_ability)
+	confirmed.emit(selected_level, selected_items.duplicate())
 
 func _cancel() -> void:
 	if busy:

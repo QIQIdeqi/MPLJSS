@@ -11,11 +11,23 @@ func setup(manager) -> void:
 
 func rune(id: StringName, modifier: StringName) -> bool:
 	var manager: Variant = _manager.get_ref()
-	return manager != null and manager.ability_id == modifier and preload("res://data/alchemy_abilities/alchemy_ability_data.gd").supports(modifier, id)
+	return manager != null and manager.has_rune(modifier) and preload("res://data/alchemy_abilities/alchemy_ability_data.gd").supports(modifier, id)
 
 
 func direct_hit(id: StringName, target: Dictionary) -> void:
 	_manager.get_ref().echo_hit(id, target)
+
+
+func split_rays() -> int:
+	return _manager.get_ref().split_rays()
+
+
+func split_ratio() -> float:
+	return _manager.get_ref().split_ratio()
+
+
+func bounce_jumps() -> int:
+	return _manager.get_ref().bounce_jumps()
 
 
 func mark_nearest(id: StringName, at: Vector2, targets: Array) -> bool:

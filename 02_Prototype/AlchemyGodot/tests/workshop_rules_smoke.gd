@@ -33,7 +33,8 @@ func reset_fixture() -> void:
 	service.setup(profile)
 
 func brew(pair: Array, roll := 0.1, ms := 0, stamp := "", purpose := "battle") -> Dictionary:
-	return service.commit_brew(pair, purpose, ms, stamp, profile.workshop.next_sequence, {"success_roll":roll, "return_roll":0.1})
+	return service.commit_brew(pair, purpose, ms, stamp, profile.workshop.next_sequence,
+		{"success_roll":roll, "return_roll":0.1, "grade_roll":0.0})
 
 func run() -> void:
 	reset_fixture()
@@ -78,7 +79,10 @@ func run() -> void:
 	profile.restore(snapshot)
 	var other := service.commit_brew(BURST, "battle", 0, "", 1, {"success_roll":0.99,"return_roll":0.9})
 	check(other.returned != first.returned, "A03 opposite random bit can retain the other equal-tier input")
-	check(other.outcome == "flawed" and brew(reverse, 0.99).outcome == "slag", "A04 stable first miss protects discovery; later miss yields slag")
+	var later := brew(reverse, 0.99)
+	check(other.outcome == "failure" and other.quantity == 0 and later.outcome == "failure"
+		and later.quantity == 0 and profile.material_count("slag") == 20,
+		"A04 first and later misses consume material and yield no product or slag")
 	reset_fixture()
 	for fixture in [SPLIT, ["earth_core","magic_shard"], ["ember_core","magic_shard"]]:
 		for miss in 3:
@@ -92,7 +96,8 @@ func run() -> void:
 	check(guarantee.ability_id == "split" and profile.workshop.pity == [0,3,3] and profile.material_count("slag") == slag, "A05 guarantee overrides all processing, clears only its tier")
 	var mid := brew(["earth_core","magic_shard"], 0.99, 1450)
 	var high := brew(["ember_core","magic_shard"], 0.99)
-	check(mid.outcome == "guaranteed" and high.outcome == "guaranteed" and profile.workshop.pity == [0,0,0], "A05 medium and high guarantees resolve independently")
+	check(mid.mode == "guaranteed" and high.mode == "guaranteed" and mid.grade == "common"
+		and high.grade == "common" and profile.workshop.pity == [0,0,0], "A05 medium and high guarantees resolve independently")
 	reset_fixture()
 	for window in [[599,"normal"],[600,"steady"],[899,"steady"],[900,"normal"],[1149,"normal"],[1150,"quench1"],[1349,"quench1"],[1350,"quench2"],[1449,"quench2"],[1450,"over"]]:
 		check(service.preview(SPLIT,"battle",window[0]).mode == window[1], "A08 window at %d ms" % window[0])
@@ -104,14 +109,16 @@ func run() -> void:
 	var sealed_item := brew(SPLIT, 0.1, 1500, "rush")
 	check(sealed_item.ability_id == "split~flawed~rush" and sealed_item.spent.size() == 2 and profile.workshop.pity == [0,0,0], "A09 sealing takes both and produces one stamped item")
 	var over := brew(SPLIT, 0.1, 1450)
-	check(over.outcome == "flawed" and over.spent == {"fire_powder":1} and profile.workshop.residue.is_empty() and profile.workshop.pity == [0,0,0], "A09 deliberate overpressure protects costly material and grants no progress")
+	check(over.outcome == "failure" and over.quantity == 0 and over.spent == {"fire_powder":1}
+		and profile.workshop.residue.is_empty() and profile.workshop.pity == [0,0,0],
+		"A09 deliberate overpressure yields nothing and grants no progress")
 	reset_fixture()
 	var sequence := int(profile.workshop.next_sequence)
 	var loss := brew(SPLIT, 0.99)
 	var stock := profile.material_inventory.duplicate()
 	var retry := service.commit_brew(["earth_core","fire_powder"], "battle", 0, "", sequence)
-	check(loss == retry and stock == profile.material_inventory and profile.ability_count(loss.ability_id) == 1, "A11 receipt survives reordered duplicate submission")
-	check(profile.commit_entry_ability(loss.ability_id, "greyford_01", "trial1"), "A10 equip and bind wall residue")
+	check(loss == retry and stock == profile.material_inventory and loss.quantity == 0, "A11 receipt survives reordered duplicate submission")
+	check(profile.commit_entry_ability("initial", "greyford_01", "trial1"), "A10 bind wall residue using the free ability")
 	var manager := RunManager.new()
 	manager.setup(profile)
 	manager.start_run("trial1")
@@ -126,6 +133,29 @@ func run() -> void:
 	check(profile.workshop.residue.is_empty(), "A10 unrelated loot cannot satisfy residue")
 	check(brew(["poison_sac","wind_crystal"]).ability_id == "spark", "Undiscovered corrosion craft falls back to spark")
 	brew(["earth_core","magic_shard"], 0.0, 0, "", "blueprint")
-	check(not service.preview(["poison_sac","wind_crystal"]).known and brew(["poison_sac","wind_crystal"],0.99).ability_id == "venom_wind~flawed", "Corrosion unlock grants its own first attempt")
+	check(not service.preview(["poison_sac","wind_crystal"]).known
+		and brew(["poison_sac","wind_crystal"],0.99).outcome == "failure", "Corrosion unlock grants its own first attempt")
+	reset_fixture()
+	for fixture in [[0.0,"common","small_success"], [0.75,"fine","success"], [0.95,"superior","great_success"]]:
+		var result := service.commit_brew(SPLIT, "battle", 0, "", profile.workshop.next_sequence,
+			{"success_roll":0.0, "grade_roll":fixture[0]})
+		check(result.outcome == fixture[2] and result.quantity == 1
+			and ITEMS.item(result.ability_id).grade == fixture[1]
+			and profile.ability_count(result.ability_id) == 1, "Separate inventory for " + fixture[1])
+	profile.load_profile()
+	var before_replay := profile.snapshot()
+	var replay_grade := service.commit_brew(SPLIT, "battle", 0, "", profile.workshop.next_sequence - 1,
+		{"success_roll":0.99, "grade_roll":0.0})
+	check(replay_grade.grade == "superior" and profile.snapshot() == before_replay,
+		"Reloaded receipt replays the same graded item only once")
+	reset_fixture()
+	check(service.exchange_slag().ok and profile.material_count("fire_powder") == 18
+		and profile.material_count("slag") == 21, "Exchange consumes two fire powder and adds one slag")
+	profile.load_profile()
+	check(profile.material_count("fire_powder") == 18 and profile.material_count("slag") == 21,
+		"Exchange persists")
+	profile.material_inventory.fire_powder = 1
+	check(not service.exchange_slag().ok and profile.material_count("fire_powder") == 1
+		and profile.material_count("slag") == 21, "Insufficient fire powder cannot be exchanged")
 	print("WORKSHOP_RULES checks=%d failures=%d" % [checks, failures])
 	quit(1 if failures else 0)

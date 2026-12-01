@@ -5,6 +5,7 @@ extends Node
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 
 var selected_ability: StringName = ABILITIES.ABILITY_INITIAL  # 本局能力
+var selected_items: Array = []
 var selected_level_id: StringName = &"greyford_01"
 var entry_confirmed := false  # 是否已确认入场（用于消耗判定）
 var entry_id := ""
@@ -13,10 +14,15 @@ var pending_run: Dictionary = {}
 
 func set_ability(id: StringName) -> void:
 	selected_ability = id
+	selected_items = [] if id == &"initial" else [String(id)]
 
-func begin_entry(level_id: StringName, ability_id: StringName) -> String:
+func begin_entry(level_id: StringName, loadout: Variant) -> String:
 	selected_level_id = level_id
-	selected_ability = ability_id
+	if loadout is Array:
+		selected_items = loadout.duplicate()
+		selected_ability = &"initial" if selected_items.is_empty() else StringName(selected_items[0])
+	else:
+		set_ability(StringName(loadout))
 	entry_confirmed = false
 	entry_id = new_run_id()
 	pending_run.clear()
@@ -43,6 +49,6 @@ func new_run_id() -> String:
 	return "run_%s_%s" % [str(Time.get_unix_time_from_system()).replace(".", "_"), Crypto.new().generate_random_bytes(12).hex_encode()]
 
 func reset() -> void:
-	selected_ability = ABILITIES.ABILITY_INITIAL
+	set_ability(ABILITIES.ABILITY_INITIAL)
 	selected_level_id = &"greyford_01"
 	cancel_entry()

@@ -105,7 +105,7 @@ func _process(_delta: float) -> void:
 	minimap.queue_redraw()
 
 func _has_split_alchemy() -> bool:
-	return is_instance_valid(field.alchemy_system) and field.alchemy_system.skills.ability_id == ABILITIES.ABILITY_SPLIT
+	return is_instance_valid(field.alchemy_system) and field.alchemy_system.skills.has_rune(ABILITIES.ABILITY_SPLIT)
 
 func update_slots() -> void:
 	var runtimes: Array = field.alchemy_system.skills.runtimes if is_instance_valid(field.alchemy_system) else []

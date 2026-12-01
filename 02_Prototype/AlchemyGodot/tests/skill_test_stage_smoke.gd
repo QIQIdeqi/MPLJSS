@@ -2,6 +2,7 @@ extends SceneTree
 
 const SKILLS := preload("res://data/skills/skill_data.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
+const CATALOG := preload("res://scripts/alchemy/workshop_catalog.gd")
 const MENU_PATH := "res://scenes/menu.tscn"
 const STAGE_PATH := "res://scenes/skill_test_stage.tscn"
 const STEP := 1.0 / 60.0
@@ -103,11 +104,13 @@ func _test_panel() -> void:
 func _test_rune_controls() -> void:
 	var panel: Variant = _stage.get_node("Interface/SkillTestPanel")
 	var selector: OptionButton = panel._runes
-	_check(selector.item_count == 7, "The range offers six runes plus no rune")
+	_check(selector.item_count == 13, "The range offers all supported quality variants plus no rune")
 	for index in range(1, selector.item_count):
 		selector.item_selected.emit(index)
-		var id := String(selector.get_item_metadata(index))
-		_check(_skills.ability_id == StringName(id) and panel._rune_text.text.contains(ABILITIES.skill_names(id)),
+		var key := String(selector.get_item_metadata(index))
+		var item := CATALOG.item(key)
+		var id := String(item.base)
+		_check(_stage.workshop_combat.item_key == key and _skills.ability_id == StringName(id) and panel._rune_text.text.contains(ABILITIES.skill_names(id)),
 			"Selector equips %s and displays its supported skills" % id)
 		panel._example.pressed.emit()
 		_advance(65)

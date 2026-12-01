@@ -2,6 +2,7 @@ extends Control
 
 const SKILLS := preload("res://data/skills/skill_data.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
+const RUNE_CATALOG := preload("res://scripts/alchemy/workshop_catalog.gd")
 const COMBO_TIPS := {
 	&"combo_furnace": "靠近三根木桩点亮余火，往想喷火的方向走出火星区域。",
 	&"combo_thunder_coat": "测试受击时，金色雷衣破开并显示减伤。附近有攻击者时会回击。",
@@ -174,8 +175,11 @@ func _build_arena_controls() -> void:
 	_runes.add_item("无符文")
 	_runes.set_item_metadata(0, "initial")
 	for rune: Dictionary in ABILITIES.ABILITIES:
-		_runes.add_item(rune.name)
-		_runes.set_item_metadata(_runes.item_count - 1, rune.id)
+		var grades := RUNE_CATALOG.GRADES if RUNE_CATALOG.GRADE_EFFECTS.has(rune.id) else ["common"]
+		for grade: String in grades:
+			var key := RUNE_CATALOG.item_key(rune.id, false, 0, "", false, grade)
+			_runes.add_item(RUNE_CATALOG.item(key).name)
+			_runes.set_item_metadata(_runes.item_count - 1, key)
 	_runes.item_selected.connect(_choose_rune)
 	options.add_child(_runes)
 	_example = _button(options, "试放示例", _try_rune)
@@ -311,13 +315,13 @@ func _change_dummy_count(index: int) -> void:
 func _refresh() -> void:
 	var manager: SkillManager = stage.test_skills()
 	for index in _runes.item_count:
-		if String(_runes.get_item_metadata(index)) == String(manager.ability_id):
+		if String(_runes.get_item_metadata(index)) == stage.workshop_combat.item_key:
 			_runes.select(index)
 	var rune := ABILITIES.by_id(manager.ability_id)
 	_example.disabled = rune.is_empty()
 	_rune_text.visible = not rune.is_empty()
 	if not rune.is_empty():
-		_rune_text.text = "%s · %s\n适用　%s" % [rune.trait, rune.desc, ABILITIES.skill_names(manager.ability_id)]
+		_rune_text.text = "%s · %s" % [rune.trait, stage.workshop_combat.item.get("desc", rune.desc)]
 	_basic_attack_toggle.set_pressed_no_signal(stage.test_basic_attack)
 	_dummy_options.select(_dummy_options.get_item_index(stage.test_dummy_count))
 	for skill: Dictionary in SKILLS.ROWS:

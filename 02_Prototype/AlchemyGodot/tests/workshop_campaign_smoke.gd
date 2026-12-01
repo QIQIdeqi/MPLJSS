@@ -81,7 +81,8 @@ func _seed_for_example(ui) -> bool:
 	var seq: int = ui.profile.workshop.next_sequence
 	for seed_value in 256:
 		ui.profile.workshop.seed = seed_value
-		if ui.service._roll(seq, PAIR, "success") >= 0.8 and ui.service._roll(seq + 1, PAIR, "success") < 0.8:
+		if ui.service._roll(seq, PAIR, "success") >= 0.8 and ui.service._roll(seq + 1, PAIR, "success") < 0.8 \
+			and ui.service._roll(seq + 1, PAIR, "grade") >= 0.75:
 			return true
 	return false
 
@@ -103,9 +104,11 @@ func _check_first_furnace_seed() -> void:
 		var service := AlchemyService.new()
 		service.setup(first)
 		var roll := service._roll(1, PAIR, "success")
+		var furnace_before := first.snapshot()
 		var receipt := service.experiment(PAIR)
 		var after := ConfigFile.new()
-		_check(not receipt.ok and ProfileStore.load_save(after, path) == OK, "首炉写入失败，重载原档")
+		_check(not receipt.ok and first.snapshot() == furnace_before, "首炉写入失败恢复材料、库存与炉次状态")
+		_check(ProfileStore.load_save(after, path) == OK, "首炉写入失败后仍能重载原档")
 		var reopened := ProfileStore.new()
 		reopened.setup(after, path)
 		service.setup(reopened)
@@ -178,18 +181,18 @@ func _run() -> void:
 	_key(KEY_B)
 	for index in [0,1]:
 		ui._remove_material(index)
-	var flawed := _brew_split(ui)
-	if not _check(flawed.get("outcome") == "flawed" and flawed.get("returned") == "earth_core"
+	var miss := _brew_split(ui)
+	if not _check(miss.get("outcome") == "failure" and miss.get("quantity") == 0 and miss.get("returned") == "earth_core"
 			and ui.profile.workshop.residue.get("state") == "wall" and ui.profile.workshop.pity[0] == 1,
-			"普通开炉自然首败给漏封分裂、保土耗火并挂壁"):
+			"普通开炉自然首败零产出、保土耗火并挂壁"):
 		await _finish()
 		return
-	if not _enter(flawed.ability_id):
+	if not _enter("initial"):
 		await _finish()
 		return
 	var field = current_scene
 	_check(field.profile_store.workshop.residue.get("run_id") == field.run_manager.run_id
-		and field.profile_store.ability_count(flawed.ability_id) == 0, "出战绑定锅气并只扣一件歪货")
+		and field.profile_store.ability_count("split") == 0, "免费能力可绑定锅气且未凭空生成分裂")
 	_pickup_pair()
 	if not _enter_boss() or not _return_village():
 		await _finish()
@@ -198,20 +201,73 @@ func _run() -> void:
 	village = current_scene
 	_check(village.profile_store.workshop.residue.get("state") == "ready", "普通房拾取土髓，首领房结算，回村锅气可用")
 	_open_workshop()
-	var normal := _brew_split(village.workbench_ui)
-	if not _check(normal.get("ability_id") == "split~aftershock" and village.profile_store.workshop.residue.is_empty()
+	var product := _brew_split(village.workbench_ui)
+	if not _check(product.get("grade") in ["fine","superior"] and village.profile_store.workshop.residue.is_empty()
 			and village.profile_store.workshop.pity[0] == 0, "自然成功产出余震分裂、消耗锅气、清空低阶保底"):
 		await _finish()
 		return
-	if not _enter(normal.ability_id):
+	if not _enter_six(product.ability_id):
 		await _finish()
 		return
-	_check(current_scene.workshop_combat.item.get("aftershock",false), "第三局装备同一件附余震成品")
+	_check(current_scene.workshop_combat.item.get("aftershock",false)
+		and current_scene.workshop_combat.item.get("grade") == product.grade, "第三局装备同一件附余震的品质成品")
+	var equipped: Array = current_scene.capture_run().items
+	var spark = current_scene.workshop_loadout[4]
+	spark.spent = true
 	if _enter_boss():
-		_check(current_scene.profile_store.ability_count(normal.ability_id) == 0, "首领阶段附效依然只消耗一件")
+		_check(current_scene.capture_run().items == equipped and current_scene.workshop_loadout[4].spent,
+			"首领房继承六件及已用状态")
+		_check(current_scene.profile_store.ability_count(product.ability_id) == 0
+			and current_scene.profile_store.ability_count("burst") == 1, "首领阶段不重复扣除已选道具")
 		_return_village()
 	_check(not FileAccess.file_exists(regular_path), "工房试玩全流程与正常战役存档隔离")
 	await _finish()
+
+func _enter_six(product: String) -> bool:
+	var village = current_scene
+	var profile: ProfileStore = village.profile_store
+	var stock := {"burst":3, "bounce~fine":1, "spark":1, "fire_ring":1}
+	profile.ability_inventory.merge(stock, true)
+	if not _check(profile.save_profile(), "写入六件测试库存"):
+		return false
+	var prep = village.entry_select_ui
+	prep.open()
+	prep.ability_buttons[&"burst"].pressed.emit()
+	prep.get_node("%Cancel").pressed.emit()
+	_check(profile.ability_count("burst") == 3 and current_scene == village, "取消备战不扣库存")
+	prep.open()
+	var chosen := [product, "burst", "burst", "bounce~fine", "spark", "fire_ring"]
+	for key in chosen:
+		prep.ability_buttons[StringName(key)].pressed.emit()
+	prep.ability_buttons[&"burst"].pressed.emit()
+	_check(prep.selected_items == chosen and prep.ability_summary.text.contains("6/6"), "第七件被拦截")
+	prep.remove_buttons[&"fire_ring"].pressed.emit()
+	_check(prep.selected_items.size() == 5, "减号只移除一件")
+	prep.ability_buttons[&"fire_ring"].pressed.emit()
+	var over_limit := chosen + ["burst"]
+	_check(not profile.commit_entry_items(over_limit, "greyford_01", "over_limit") and profile.ability_count("burst") == 3,
+		"直接提交七件也不会扣库")
+	var before := profile.snapshot()
+	var save_path_before := profile.save_path
+	profile.save_path += ".absent/progress.cfg"
+	_check(not profile.commit_entry_items(chosen, "greyford_01", "failed_six") and profile.snapshot() == before,
+		"六件入场保存失败时整组回滚")
+	profile.save_path = save_path_before
+	prep.level_buttons[&"greyford_01"].pressed.emit()
+	prep.confirm_button.pressed.emit()
+	var field = current_scene
+	if not _check(field != village and field.combat and field.capture_run().items == chosen, "六件随出战进入关卡"):
+		return false
+	var skills: SkillManager = field.alchemy_system.skills
+	_check(skills.has_rune(&"split") and skills.has_rune(&"burst") and skills.has_rune(&"bounce")
+		and skills.bounce_jumps() == 2, "多枚符文同时生效且保留精良弹射")
+	_check(field.profile_store.ability_count("burst") == 1 and field.profile_store.ability_count(product) == 0
+		and field.profile_store.ability_count("bounce~fine") == 0 and field.profile_store.ability_count("spark") == 0
+		and field.profile_store.ability_count("fire_ring") == 0, "入场按数量一次扣六件")
+	var entry_id: String = root.get_node("RunConfig").entry_id
+	_check(field.profile_store.commit_entry_items(chosen, "greyford_01", entry_id)
+		and field.profile_store.ability_count("burst") == 1, "重放六件入场回执不重复扣库")
+	return true
 
 func _finish() -> void:
 	if current_scene:

@@ -29,7 +29,7 @@ const ABILITIES := [
 	},
 	{
 		"id": "bounce", "effect_type": "bounce", "name": "弹射符文", "trait": "单体命中",
-		"desc": "首次击伤敌人后，从它身上弹向附近最近的另一名敌人，击中时再造成伤害。附近没有目标时不会弹射。",
+		"desc": "首次击伤敌人后，弹向附近其他敌人。品质越高，最多弹射次数越多。",
 		"skills": ["sk_thunder_salt", "sk_spirit_gel", "combo_thunder_coat"],
 	},
 	{
@@ -39,7 +39,7 @@ const ABILITIES := [
 	},
 	{
 		"id": "split", "effect_type": "split", "name": "分裂符文", "trait": "分路覆盖",
-		"desc": "一次施放可分向两路，覆盖两个方向或位置。",
+		"desc": "一次施放可分向多路。品质决定路数和每路效果。",
 		"skills": ["sk_mithril_drop", "sk_corrosive_flask", "sk_mist_flask", "sk_crystal_growth", "sk_fire_oil", "sk_frost_powder", "sk_wind_flask", "sk_renewal_flask", "combo_crystal_gate", "combo_crystal_wall"],
 	},
 	{

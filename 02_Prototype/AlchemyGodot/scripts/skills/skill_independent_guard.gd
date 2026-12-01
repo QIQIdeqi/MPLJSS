@@ -77,15 +77,19 @@ func counter(at: Vector2, source: Node2D, enemies: Array, amount: float, context
 			if generation == _generation and accepted == true and _rules.has_method("direct_hit"):
 				_rules.direct_hit(COAT, entry)
 				if _rules.rune(COAT, &"bounce"):
-					_arc_to_neighbour(entry, target, enemies, amount * 0.65, context)
+					_arc_to_neighbour(target, enemies, amount * 0.65, context,
+						{source.get_instance_id(): true}, _rules.bounce_jumps())
 		return
 
 
-func _arc_to_neighbour(first: Dictionary, at: Vector2, enemies: Array, amount: float, context: Dictionary) -> void:
+func _arc_to_neighbour(at: Vector2, enemies: Array, amount: float, context: Dictionary,
+		hit_targets: Dictionary, jumps: int) -> void:
+	if jumps <= 0:
+		return
 	var best := {}
 	var distance := ARC_REACH
 	for enemy: Dictionary in enemies:
-		if enemy == first or not _living(enemy):
+		if not _living(enemy) or hit_targets.has(enemy.body.get_instance_id()):
 			continue
 		var next := at.distance_to(enemy.body.position)
 		if next <= distance and _rules.clear_path(context, at, enemy.body.position):
@@ -94,7 +98,8 @@ func _arc_to_neighbour(first: Dictionary, at: Vector2, enemies: Array, amount: f
 	if best.is_empty():
 		return
 	_arc = {"pos":at, "target":best, "damage":amount, "left":ARC_REACH,
-		"age":0.0, "speed":minf(ARC_SPEED, maxf(1.0, distance / ARC_MIN_FLIGHT))}
+		"age":0.0, "speed":minf(ARC_SPEED, maxf(1.0, distance / ARC_MIN_FLIGHT)),
+		"hit_targets":hit_targets, "jumps_left":jumps - 1}
 	_show_arc(at, at, at.direction_to(best.body.position))
 
 
@@ -118,11 +123,17 @@ func _advance_arc(delta: float, enemies: Array, context: Dictionary) -> void:
 		_end_arc()
 	elif end.is_equal_approx(target) and float(_arc.age) >= ARC_MIN_FLIGHT:
 		var amount := float(_arc.damage)
+		var hits: Dictionary = _arc.hit_targets
+		hits[entry.body.get_instance_id()] = true
+		var jumps := int(_arc.jumps_left)
 		_end_arc()
 		_show(COAT, "combo_hit", ARC_FX, {"phase":"arc_impact", "from":at, "target":end, "direction":direction})
 		var hit: Callable = context.get("combo_damage", Callable())
 		if hit.is_valid():
+			var generation := _generation
 			hit.call(COAT, entry, amount)
+			if generation == _generation:
+				_arc_to_neighbour(end, enemies, amount, context, hits, jumps)
 	elif float(_arc.left) <= 0.001:
 		_end_arc()
 

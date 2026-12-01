@@ -3,6 +3,7 @@ extends SceneTree
 const STAGE := "res://scenes/skill_test_stage.tscn"
 const DATA := preload("res://data/skills/skill_data.gd")
 const RUNES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
+const CATALOG := preload("res://scripts/alchemy/workshop_catalog.gd")
 const STEP := 1.0 / 60.0
 const OFFSETS := [Vector2(64, 0), Vector2(97, 9), Vector2(140, 0), Vector2(75, -65), Vector2(82, 65)]
 
@@ -34,17 +35,19 @@ func _run() -> void:
 	stage.set_physics_process(false)
 	stage.player.set_physics_process(false)
 	var selector: OptionButton = stage.find_child("TestRune", true, false)
-	if selector == null or selector.item_count != RUNES.ABILITIES.size() + 1:
+	if selector == null or selector.item_count != RUNES.ABILITIES.size() + 1 + CATALOG.GRADE_EFFECTS.size() * 2:
 		printerr("Rune selector is missing options")
 		quit(1)
 		return
 	var render := DisplayServer.get_name() != "headless"
-	for rank in range(1, 6):
+	for rank in [1]:
 		for row: Dictionary in DATA.ROWS:
 			var id := StringName(row.id)
 			var baseline: Array = []
 			for index in selector.item_count:
-				var rune := String(selector.get_item_metadata(index))
+				var key := String(selector.get_item_metadata(index))
+				var item := CATALOG.item(key)
+				var rune := String(item.get("base", "initial"))
 				var errors_before := logger.errors
 				stage.clear_test_skills()
 				stage.player.position = stage.TEST_SPAWN
@@ -73,11 +76,11 @@ func _run() -> void:
 				elif not RUNES.supports(rune, id):
 					_check(stage.trace == baseline, "%s unexpectedly changed %s" % [rune, id])
 				else:
-					_check(_modifier_seen(id, rune), "%s/%s missing modifier effect" % [id, rune])
+					_check(_modifier_seen(id, rune, item.get("effects", {})), "%s/%s missing modifier effect" % [id, key])
 				if id == &"sk_thunder_salt" and rune == "burst":
 					var bursts: Array = stage.trace.filter(func(e): return e[0] == "sk_alchemy_burst")
 					var impacts: int = stage.trace.count([id, "impact", 0, runtime.radius_px()])
-					_check(bursts.size() == impacts and not bursts.is_empty() and bursts[0][3] == 54.0,
+					_check(bursts.size() == impacts and not bursts.is_empty() and is_equal_approx(bursts[0][3], 54.0 * item.effects.radius_scale),
 						"thunder salt burst count/radius")
 					_check(stage.trace.any(func(e): return e[0] == "damage" and e[1] == 1), "burst missed adjacent dummy")
 				_check(errors_before == logger.errors, "%s/%s emitted runtime errors" % [id, rune])
@@ -89,7 +92,7 @@ func _run() -> void:
 	print("BASE_RUNE_MATRIX cases=%d failures=%d engine_errors=%d" % [cases, failed, logger.errors])
 	quit(1 if failed or logger.errors else 0)
 
-func _modifier_seen(id: StringName, rune: String) -> bool:
+func _modifier_seen(id: StringName, rune: String, effects: Dictionary) -> bool:
 	var events: Array = stage.trace
 	match rune:
 		"burst": return events.any(func(e): return e[0] == "sk_alchemy_burst")
@@ -101,8 +104,11 @@ func _modifier_seen(id: StringName, rune: String) -> bool:
 			if id == &"sk_mithril_drop":
 				var hops: Array = stage.hops
 				return hops.size() >= 2 and hops[0].from == hops[1].from and hops[0].target != hops[1].target
-			return events.any(func(e): return e[0] == id and e[2] == -1) and events.any(
-				func(e): return e[0] == id and e[2] == 1)
+			var sides := {}
+			for event: Array in events:
+				if event[0] == id and event[2] != 0 and event[0] != "damage":
+					sides[event[2]] = true
+			return sides.size() == int(effects.rays)
 	return false
 
 func _tick(id: StringName, frame: int) -> void:

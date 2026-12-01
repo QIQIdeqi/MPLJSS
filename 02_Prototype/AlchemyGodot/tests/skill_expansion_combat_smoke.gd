@@ -18,6 +18,9 @@ func _init() -> void:
 	_renewal_flask()
 	_rune_behaviors()
 	_bounce_flights()
+	_bounce_quality_limits()
+	_burst_quality_boundaries()
+	_combined_runes()
 	_pierce_flights()
 	_test_lethal_salt_burst()
 	_test_concurrent_clear()
@@ -59,6 +62,15 @@ func _run(manager: SkillManager, seconds: float, player: Vector2, enemies: Array
 	for frame in roundi(seconds / STEP):
 		manager.cast_equipped(STEP, player, enemies, _record_hit, context)
 
+func _combined_runes() -> void:
+	var manager := _skill(&"sk_thunder_salt")
+	manager.active_runes = {&"burst":{"radius_scale":1.5}, &"bounce":{"extra_jumps":2}}
+	var foes := [_enemy(Vector2(45, 0)), _enemy(Vector2(105, 0)), _enemy(Vector2(195, 0))]
+	_run(manager, .85, Vector2.ZERO, foes)
+	check(emitted.any(func(fx: Dictionary) -> bool: return fx.get("skill_id") == "sk_alchemy_burst"),
+		"Lightning emits burst while bounce is equipped")
+	check(hits.size() == 4 and hits.back().entry == foes[2], "Lightning also chains two bounces from the same cast")
+
 func _thunder_salt() -> void:
 	var ordinary := _enemy(Vector2(24, 0))
 	var elite := _enemy(Vector2(200, 0), true)
@@ -87,11 +99,11 @@ func _fire_oil() -> void:
 	manager.cast_equipped(0.0, Vector2.ZERO, [enemy], _record_hit, {"moving": true})
 	manager.cast_equipped(STEP, Vector2(56, 0), [enemy], _record_hit, {"moving": true})
 	var patches := manager.active.filter(func(state: Dictionary) -> bool: return state.kind == "oil_patch")
-	check(patches.size() == 2, "one flank produces one full oil lane")
+	check(patches.size() == 4 and _sides_for("zone_start") == [-1, 1, -1, 1], "split oil leaves two distinct lanes")
 	_run(manager, .45, Vector2(56, 0), [enemy])
-	check(hits.size() == 1 and is_equal_approx(hits[0].damage, 8.0), "overlapping oil patches tick once per branch")
+	check(hits.size() == 1 and is_equal_approx(hits[0].damage, 8.0 * .7), "overlapping oil patches share one damage tick")
 	_run(manager, .90, Vector2(56, 0), [enemy])
-	check(hits.size() == 3, "each oil lane applies one tick per interval")
+	check(hits.size() == 3, "split oil applies one tick per interval to this enemy")
 
 func _mercury_ring() -> void:
 	var enemy := _enemy(Vector2(100, 0))
@@ -111,7 +123,7 @@ func _frost_powder() -> void:
 	manager.cast_equipped(0.0, Vector2.ZERO, [elite, boss], _record_hit)
 	check(manager.runtimes[0].ready(), "ineligible targets do not consume frost cooldown")
 	_run(manager, .20, Vector2.ZERO, [ordinary, elite, boss])
-	check(is_equal_approx(ordinary.get("freeze_left", 0.0), .85), "single frost target keeps full freeze")
+	check(is_equal_approx(ordinary.get("freeze_left", 0.0), .85 * .7), "split frost scales the freeze duration")
 	check(not elite.has("freeze_left") and not boss.has("freeze_left") and hits.is_empty(), "frost affects briefly only ordinary enemies and deals no damage")
 
 func _wind_flask() -> void:
@@ -121,8 +133,8 @@ func _wind_flask() -> void:
 	manager.cast_equipped(0.0, Vector2.ZERO, [boss], _record_hit)
 	check(manager.runtimes[0].ready(), "boss-only encounter does not consume wind cooldown")
 	manager.cast_equipped(0.0, Vector2.ZERO, [ordinary, boss], _record_hit)
-	check(is_equal_approx(ordinary.body.position.x, 48.0 + 64.0 * .9), "overlapping cones push each body once")
-	check(boss.body.position == Vector2(65, 0) and emitted.size() == 1 and hits.is_empty(), "wind ignores boss and displays one cone for a single flank")
+	check(is_equal_approx(ordinary.body.position.x, 48.0 + 64.0 * .9 * .7), "split cones push each body once at the quality's strength")
+	check(boss.body.position == Vector2(65, 0) and emitted.size() == 2 and hits.is_empty(), "split wind ignores boss and displays both cones")
 
 func _renewal_flask() -> void:
 	var manager := _skill(&"sk_renewal_flask", true)
@@ -132,7 +144,7 @@ func _renewal_flask() -> void:
 	context.missing_health = 20.0
 	missing_health = 20.0
 	_run(manager, .50, Vector2.ZERO, [], context)
-	check(is_equal_approx(missing_health, 19.0), "one shared healing tick at the starting position")
+	check(is_equal_approx(missing_health, 18.6), "one shared healing tick uses the split ratio")
 	var centers: Array[Vector2] = []
 	for item in emitted:
 		if item.event == "zone_start":
@@ -140,7 +152,7 @@ func _renewal_flask() -> void:
 	check(_sides_for("zone_start") == [-1, 1] and centers.has(Vector2.ZERO) and centers.has(Vector2(80, 0)),
 		"both pool starts are labeled and centers honor finite battle bounds")
 	_run(manager, .50, Vector2(160, 0), [], context)
-	check(is_equal_approx(missing_health, 19.0), "moving out of the fixed pools skips healing")
+	check(is_equal_approx(missing_health, 18.6), "moving out of the fixed pools skips healing")
 	missing_health = .5
 	_run(manager, .50, Vector2.ZERO, [], context)
 	check(missing_health == 0.0, "combined heal is capped by missing health")
@@ -174,11 +186,37 @@ func _rune_behaviors() -> void:
 	_run(m, .1, Vector2.ZERO, [a, b])
 	check(hits.size() == 2 and hits[0].entry != hits[1].entry, "wind shove causes each collision victim to be hit once")
 
+func _bounce_quality_limits() -> void:
+	var foes := [_enemy(Vector2(45, 0)), _enemy(Vector2(110, 8)), _enemy(Vector2(180, 0)), _enemy(Vector2(250, 10))]
+	for jumps in [1, 2, 3]:
+		var manager := _skill(&"sk_spirit_gel")
+		manager.ability_id = &"bounce"
+		manager.rune_effects = {"extra_jumps": jumps}
+		_run(manager, .9, Vector2.ZERO, foes)
+		check(hits.size() == jumps + 1, "Bounce quality caps extra impacts at %d" % jumps)
+		for index in range(1, hits.size()):
+			check(hits[index].entry == foes[index] and is_equal_approx(hits[index].damage, hits[0].damage * .65),
+				"Bounce uses a new nearest target and the original strike's damage basis")
+
 func _until_first_hit(manager: SkillManager, foes: Array, context := {}) -> void:
 	for frame in 80:
 		manager.cast_equipped(STEP, Vector2.ZERO, foes, _record_hit, context)
 		if not hits.is_empty():
 			return
+
+func _burst_quality_boundaries() -> void:
+	for scale: float in [1.5, 1.7, 2.0]:
+		var manager := _skill(&"sk_thunder_salt")
+		manager.ability_id = &"burst"
+		manager.rune_effects = {"radius_scale": scale}
+		var center := Vector2(90, 0)
+		var radius := 54.0 * scale
+		var first := _enemy(center, true)
+		var inside := _enemy(center + Vector2(radius - 1.0, 0))
+		var outside := _enemy(center + Vector2(radius + 1.0, 0))
+		_run(manager, .4, Vector2.ZERO, [first, inside, outside])
+		check(hits.size() == 2 and hits[0].entry == first and hits[1].entry == inside,
+			"Burst honors both sides of the %.1f× radius boundary" % scale)
 
 func _bounce_flights() -> void:
 	for id: StringName in [&"sk_thunder_salt", &"sk_spirit_gel"]:
@@ -310,7 +348,7 @@ func _test_lethal_salt_burst() -> void:
 	salt.ability_id = &"burst"
 	var first := _enemy(Vector2(90, 10), true)
 	var nearby := _enemy(Vector2(115, 10))
-	var far := _enemy(Vector2(165, 10))
+	var far := _enemy(Vector2(173, 10))
 	first.hp = 1.0
 	nearby.hp = 2.0
 	var alive: Array = [first, nearby, far]
@@ -323,7 +361,7 @@ func _test_lethal_salt_burst() -> void:
 	var splash := emitted.filter(func(e): return e.skill_id == "sk_alchemy_burst")
 	check(first.hp < 0 and nearby.hp < 0 and far.hp == 100 and alive == [far],
 		"killing the primary lightning target still splashes nearby enemies at the death position")
-	check(splash.size() == 1 and splash[0].target == Vector2(90,10) and splash[0].radius == 54.0,
+	check(splash.size() == 1 and splash[0].target == Vector2(90,10) and splash[0].radius == 81.0,
 		"lethal salt emits one splash with the real salt impact position and damage radius")
 	salt = _skill(&"sk_thunder_salt")
 	salt.ability_id = &"burst"

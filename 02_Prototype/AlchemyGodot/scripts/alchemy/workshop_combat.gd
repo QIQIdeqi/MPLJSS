@@ -35,20 +35,31 @@ func on_basic_cast() -> void:
 	if item.get("quality") == "flawed" and flawed_started_at < 0.0 and active_ability() != "initial":
 		flawed_started_at = elapsed
 
-func update_modifiers(skills: SkillManager) -> void:
+func expire_rune() -> void:
 	if flawed_started_at >= 0.0 and elapsed - flawed_started_at >= 6.0:
 		spent = true
+
+func update_modifiers(skills: SkillManager) -> void:
+	expire_rune()
 	skills.ability_id = StringName(active_ability())
-	skills.cooldown_scale = 1.0
-	skills.damage_scale = 1.0
+	skills.rune_effects = item.get("effects", {})
+	skills.active_runes.clear()
+	skills.cooldown_scale = cooldown_multiplier()
+	skills.damage_scale = damage_multiplier()
+
+func cooldown_multiplier() -> float:
+	if elapsed < 16.0 and item.get("stamp") == "tempo":
+		return 0.80 if elapsed < 8.0 else 4.0 / 3.0
 	if elapsed < 30.0:
 		match int(item.get("quench", 0)):
-			1: skills.cooldown_scale = 0.95
-			2: skills.cooldown_scale = 0.90
-	if elapsed < 16.0:
-		match String(item.get("stamp", "")):
-			"rush": skills.damage_scale = 1.15 if elapsed < 8.0 else 0.85
-			"tempo": skills.cooldown_scale = 0.80 if elapsed < 8.0 else 4.0 / 3.0
+			1: return 0.95
+			2: return 0.90
+	return 1.0
+
+func damage_multiplier() -> float:
+	if elapsed < 16.0 and item.get("stamp") == "rush":
+		return 1.15 if elapsed < 8.0 else 0.85
+	return 1.0
 
 func on_basic_hit(entry: Dictionary, at: Vector2, field) -> void:
 	if aftershock_used or not item.get("aftershock", false):
@@ -57,9 +68,12 @@ func on_basic_hit(entry: Dictionary, at: Vector2, field) -> void:
 	_impact(field, at, 22.0, Color("#9ce9cd"))
 	field.damage_enemy(entry, 10.0)
 
-func advance(delta: float, field, skills: SkillManager) -> void:
+func advance(delta: float, field, skills: SkillManager, apply_modifiers := true) -> void:
 	elapsed += delta
-	update_modifiers(skills)
+	if apply_modifiers:
+		update_modifiers(skills)
+	else:
+		expire_rune()
 	if spent:
 		return
 	var base := String(item.get("base", ""))
@@ -73,6 +87,8 @@ func advance(delta: float, field, skills: SkillManager) -> void:
 			next_poison_tick += 1.0
 			_impact(field, poison_target.body.position, 18.0, Color("#83d47d"))
 			field.damage_enemy(poison_target, 8.0)
+			if field.ended or field.boss_death:
+				return
 		if poison_ticks == 0:
 			poison_target = {}
 	if elapsed < next_pulse or field.ended or field.boss_death:
@@ -89,6 +105,8 @@ func advance(delta: float, field, skills: SkillManager) -> void:
 			_impact(field, origin, 96.0, Color("#ffad4e"))
 			for target in targets:
 				field.damage_enemy(target, 24.0 if flawed else 18.0)
+				if field.ended or field.boss_death:
+					return
 		"spark", "venom_wind":
 			var target := skills.nearest_enemy(origin, 80.0 if base == "spark" else 160.0, field.enemies)
 			if target.is_empty():

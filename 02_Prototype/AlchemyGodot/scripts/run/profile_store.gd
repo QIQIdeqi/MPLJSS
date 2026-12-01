@@ -8,6 +8,7 @@ const MATERIALS := preload("res://data/materials/material_data.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 const CATALOG := preload("res://scripts/alchemy/workshop_catalog.gd")
 const LEGACY_RECIPES := preload("res://data/materials/recipe_data.gd")
+const ENTRY_ITEM_LIMIT := 6
 
 const SAVE_SECTION_MATERIAL := "material_inventory"
 const SAVE_SECTION_ABILITY := "ability_inventory"
@@ -184,19 +185,39 @@ func restore(state: Dictionary) -> void:
 
 # 调用方先验证并初始化目标场景，再提交。相同入场号重试不重复扣库存。
 func commit_entry_ability(ability_id: String, level_id: String, entry_id: String) -> bool:
-	if level_id.is_empty() or entry_id.is_empty() or (ability_id != ABILITIES.ABILITY_INITIAL and CATALOG.item(ability_id).is_empty()):
+	return commit_entry_items([] if ability_id == ABILITIES.ABILITY_INITIAL else [ability_id], level_id, entry_id)
+
+func commit_entry_items(items: Array, level_id: String, entry_id: String) -> bool:
+	if level_id.is_empty() or entry_id.is_empty() or items.size() > ENTRY_ITEM_LIMIT:
 		last_error = ERR_INVALID_PARAMETER
 		return false
+	var counts := {}
+	var item_keys: Array[String] = []
+	for value in items:
+		if not (value is String or value is StringName):
+			last_error = ERR_INVALID_PARAMETER
+			return false
+		var key := String(value)
+		if CATALOG.item(key).is_empty():
+			last_error = ERR_INVALID_PARAMETER
+			return false
+		counts[key] = int(counts.get(key, 0)) + 1
+		item_keys.append(key)
 	if String(save.get_value("entry", "last_id", "")) == entry_id:
-		var same := String(save.get_value("entry", "ability_id", "")) == ability_id and String(save.get_value("entry", "level_id", "")) == level_id
+		var legacy := String(save.get_value("entry", "ability_id", "initial"))
+		var saved: Array = save.get_value("entry", "items", [] if legacy == "initial" else [legacy])
+		var same := saved == item_keys and String(save.get_value("entry", "level_id", "")) == level_id
 		last_error = OK if same else ERR_INVALID_PARAMETER
 		return same
+	for key in counts:
+		if ability_count(key) < counts[key]:
+			last_error = ERR_UNAVAILABLE
+			return false
 	var before := snapshot()
-	if not consume_ability(ability_id):
-		last_error = ERR_UNAVAILABLE
-		return false
+	for key in counts:
+		ability_inventory[key] = ability_count(key) - counts[key]
 	save.set_value("entry", "last_id", entry_id)
-	save.set_value("entry", "ability_id", ability_id)
+	save.set_value("entry", "items", item_keys)
 	save.set_value("entry", "level_id", level_id)
 	var residue: Dictionary = workshop.residue
 	if residue.get("state","") == "wall":

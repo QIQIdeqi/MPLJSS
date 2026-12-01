@@ -44,6 +44,7 @@ var journal_detail: Label
 var pin: Button
 var track: Button
 var fill: Button
+var slag_exchange: Button
 var audio := AudioStreamPlayer.new()
 @onready var feedback: Label = %Feedback
 
@@ -57,6 +58,12 @@ func _ready() -> void:
 	_build_inventory()
 	_build_trays()
 	_build_wall()
+	slag_exchange = Button.new()
+	slag_exchange.name = "SlagExchange"
+	slag_exchange.text = "兑换炉渣"
+	slag_exchange.tooltip_text = "消耗火粉 ×%d，兑换炉渣 ×1。炉渣用于稳火。" % AlchemyService.SLAG_EXCHANGE_COST
+	slag_exchange.pressed.connect(_exchange_slag)
+	%BagTab.get_parent().add_child(slag_exchange)
 	for id in STAMPS:
 		var button := Button.new()
 		button.text = STAMPS[id]
@@ -271,6 +278,7 @@ func _switch_wall(show_wall: bool) -> void:
 	wall_open = show_wall
 	%Bag.visible = not wall_open
 	%Wall.visible = wall_open
+	slag_exchange.visible = not wall_open
 	%BagTab.text = "● 素材背包" if not wall_open else "素材背包"
 	%WallTab.text = "● 配方涂鸦墙" if wall_open else "配方涂鸦墙"
 	%BagHint.text = "选中托盘再点材料以替换。右键或 Delete 取回。" if not wall_open else "结算专方后留下记录。可用蓝图在炉口翻看。"
@@ -415,6 +423,8 @@ func _set_low_flash(on: bool) -> void:
 
 func build_ui() -> void:
 	forecast = service.preview(selected_materials,purpose,0,stamp)
+	var spare_fire: int = profile.material_count(MATERIALS.MATERIAL_FIRE_POWDER) - selected_materials.count(MATERIALS.MATERIAL_FIRE_POWDER)
+	slag_exchange.disabled = cycle != "idle" or spare_fire < AlchemyService.SLAG_EXCHANGE_COST
 	for id in material_rows:
 		var row: Dictionary = material_rows[id]
 		var count := profile.material_count(id)
@@ -475,7 +485,7 @@ func _refresh_workspace() -> void:
 		"wall","bound":
 			%Residue.text = "%s锅气 · 下局实际带回%s材 ×1" % [tag_name,tag_name]
 		"ready":
-			%Residue.text = "%s锅气可用 · 配入%s材，自然成功的正品附余震" % [tag_name,tag_name]
+			%Residue.text = "%s锅气可用 · 配入%s材，未加工开炉成功附余震" % [tag_name,tag_name]
 		_:
 			%Residue.text = "锅壁洁净 · 暂无锅气"
 
@@ -498,7 +508,7 @@ func _render_forecast(p: Dictionary) -> void:
 			%Forecast.tooltip_text = CATALOG.item(String(p.recipe_id).trim_prefix("recipe_")).get("desc","")
 			%Forecast.mouse_filter = Control.MOUSE_FILTER_PASS
 			rates = "基础 %d%% → 本炉 %d%%　" % [roundi(p.base_rate*100.0),roundi(p.rate*100.0)]
-		%Risk.text = rates + ("保底将消耗双料，交付基础正品。" if p.mode == "guaranteed" else ("主动封瓶将消耗双料。" if p.mode == "seal" else String(p.loss_hint)))
+		%Risk.text = rates + ("保底将消耗双料，交付普通正品。" if p.mode == "guaranteed" else ("主动封瓶将消耗双料。" if p.mode == "seal" else String(p.loss_hint)))
 	if cycle == "hold":
 		%Gestures.text = _gesture_text(p)
 	elif not p.valid:
@@ -585,16 +595,23 @@ func _play(stream: AudioStream) -> void:
 func _reveal() -> void:
 	cycle = "show"
 	%Pot.state = "show"
-	%Pot.outcome = "quench" if receipt.outcome == "normal" and receipt.mode in ["quench1","quench2"] else receipt.outcome
+	%Pot.outcome = receipt.outcome
+	if receipt.outcome == "failure":
+		%Pot.outcome = "slag"
+	elif receipt.ability_id != "" and receipt.mode in ["quench1","quench2"]:
+		%Pot.outcome = "quench"
 	feedback.text = String(receipt.message).replace("触媒", "符文")
+	var label: String = {"general":"小成功","small_success":"小成功","success":"成功","great_success":"大成功"}.get(receipt.outcome,"")
+	if label != "":
+		feedback.text = label + "　｜　" + feedback.text
 	if receipt.outcome == "blueprint":
 		feedback.text += "　·　已在工房生效"
 	elif receipt.outcome == "slag":
 		feedback.text += "　·　炉渣已入素材背包"
-	else:
+	elif receipt.ability_id != "":
 		feedback.text += "　·　可在村口装备"
 	_refresh_workspace()
-	audio.pitch_scale = 0.78 if receipt.outcome in ["flawed","slag"] else 1.0
+	audio.pitch_scale = 0.78 if receipt.outcome in ["flawed","slag","failure"] else 1.0
 	_play(BREW_DONE)
 	%Pot.queue_redraw()
 
@@ -614,6 +631,13 @@ func _finish_cycle() -> void:
 			if not row.button.disabled:
 				row.button.grab_focus()
 				break
+
+func _exchange_slag() -> void:
+	if not visible or wall_open or cycle != "idle" or slag_exchange.disabled:
+		return
+	var result: Dictionary = service.exchange_slag()
+	build_ui()
+	feedback.text = String(result.message)
 
 func _cancel_unlocked_hold() -> void:
 	if cycle == "hold":

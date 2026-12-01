@@ -3,6 +3,7 @@ extends "res://scripts/field.gd"
 const PANEL := preload("res://scripts/skill_test_panel.gd")
 const DUMMY := preload("res://scripts/skill_test_dummy.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
+const RUNE_CATALOG := preload("res://scripts/alchemy/workshop_catalog.gd")
 const PURSUER_ART := preload("res://art/enemies/slime.png")
 const RUNE_EXAMPLES := {
 	"burst": ["sk_thunder_salt"], "bounce": ["sk_spirit_gel"], "pierce": ["sk_soul_needle"],
@@ -157,13 +158,14 @@ func reset_test_cooldowns() -> void:
 		dummy.windup = {}
 
 
-func set_test_rune(id: String) -> void:
-	if id != ABILITIES.ABILITY_INITIAL and ABILITIES.by_id(id).is_empty():
+func set_test_rune(key: String) -> void:
+	var item := RUNE_CATALOG.item(key)
+	if key != ABILITIES.ABILITY_INITIAL and ABILITIES.by_id(item.get("base", "")).is_empty():
 		return
 	reset_test_cooldowns()
-	workshop_combat.equip(id)
-	test_skills().ability_id = StringName(id)
-	alchemy_system.ability_id = id
+	workshop_combat.equip(key)
+	workshop_combat.update_modifiers(test_skills())
+	alchemy_system.ability_id = String(test_skills().ability_id)
 
 func set_test_split(enabled: bool) -> void:
 	set_test_rune(ABILITIES.ABILITY_SPLIT if enabled else ABILITIES.ABILITY_INITIAL)
@@ -174,19 +176,21 @@ func prepare_rune_example() -> void:
 		return
 	player.position = TEST_SPAWN
 	test_basic_attack = false
-	set_test_dummy_count(3)
+	set_test_dummy_count(5 if rune in ["burst", "bounce", "split"] else 3)
 	clear_test_skills()
 	_rune_example_active = true
 	for skill_id: String in RUNE_EXAMPLES[rune]:
 		test_skills().add_skill(skill_id)
 	var offsets := [Vector2(100, 0), Vector2(137, 8), Vector2(200, 0)]
 	match rune:
+		"burst":
+			offsets = [Vector2(85, 0), Vector2(157, 0), Vector2(171, 18), Vector2(182, -28), Vector2(198, 0)]
 		"bounce":
-			offsets = [Vector2(85, -6), Vector2(148, 64), Vector2(245, -55)]
+			offsets = [Vector2(85, -6), Vector2(148, 64), Vector2(232, 45), Vector2(290, -18), Vector2(450, -18)]
 		"pierce":
 			offsets = [Vector2(72, 0), Vector2(139, 0), Vector2(161, 64)]
 		"split":
-			offsets = [Vector2(128, -70), Vector2(128, 70), Vector2(185, 88)]
+			offsets = [Vector2(95, -72), Vector2(95, 72), Vector2(138, 0), Vector2(44, -112), Vector2(44, 112)]
 		"echo":
 			# Give the player time to see the mark before demonstrating its consumption.
 			offsets = [Vector2(95, 0), Vector2(141, 10), Vector2(235, 60)]

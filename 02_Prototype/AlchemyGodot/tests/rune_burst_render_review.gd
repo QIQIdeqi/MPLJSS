@@ -31,11 +31,13 @@ func _run() -> void:
 	stage.set_physics_process(false)
 	stage.player.set_physics_process(false)
 	var hd_view: Node = stage.hd_view
-	await _trial(true, false)
-	await _trial(true, true)
+	await _trial(true, false, "burst", 81.0)
+	await _trial(true, true, "burst~fine", 91.8)
+	await _trial(true, true, "burst~superior", 108.0)
 	stage.hd_view = null
-	await _trial(false, false)
-	await _trial(false, true)
+	await _trial(false, false, "burst", 81.0)
+	await _trial(false, true, "burst~fine", 91.8)
+	await _trial(false, true, "burst~superior", 108.0)
 	stage.hd_view = hd_view
 	stage.queue_free()
 	await process_frame
@@ -46,19 +48,23 @@ func _run() -> void:
 	print("BURST_RENDER failures=", checks.size())
 	quit(0 if checks.is_empty() else 1)
 
-func _trial(hd: bool, example: bool) -> void:
-	print("BURST_RENDER starting ", "HD" if hd else "2D", " example=", example)
+func _trial(hd: bool, example: bool, key: String, radius: float) -> void:
+	print("BURST_RENDER starting ", "HD" if hd else "2D", " rune=", key)
 	stage.set_test_dummy_count(3)
 	stage.clear_test_skills()
 	var panel: Variant = stage.get_node("Interface/SkillTestPanel")
 	var runes: OptionButton = panel._runes
 	for index in runes.item_count:
-		if runes.get_item_metadata(index) == "burst":
+		if runes.get_item_metadata(index) == key:
 			runes.item_selected.emit(index)
 	if example:
 		panel._example.pressed.emit()
 	else:
 		panel._skill_toggles[&"sk_thunder_salt"].pressed.emit()
+	var impact: Vector2 = stage.player.position + Vector2(100.0, 0.0)
+	stage.enemies[0].body.position = impact
+	stage.enemies[1].body.position = impact + Vector2(0.0, radius - 1.0)
+	stage.enemies[2].body.position = impact + Vector2(0.0, -radius - 1.0)
 	var saw_salt := false
 	var saw_burst := false
 	var hits := [false, false, false]
@@ -69,7 +75,7 @@ func _trial(hd: bool, example: bool) -> void:
 			hits[i] = hits[i] or stage.enemies[i].body._flash_left > 0.0
 		await RenderingServer.frame_post_draw
 		for node in effects.get_children():
-			saw_burst = saw_burst or _is_burst(node, hd, 54.0)
+			saw_burst = saw_burst or _is_burst(node, hd, radius)
 			if hd:
 				if node.get_meta("event", "") != "impact":
 					continue
@@ -79,7 +85,7 @@ func _trial(hd: bool, example: bool) -> void:
 					saw_salt = saw_salt or node.info.skill_id == "sk_thunder_salt" and node.info.event == "impact"
 	if not (saw_salt and saw_burst):
 		checks.append("HD=%s salt=%s burst=%s" % [hd, saw_salt, saw_burst])
-	if hits != [true, example, false]:
+	if hits != [true, true, false]:
 		checks.append("Unexpected targets hit inside/outside the salt burst, HD=%s: %s" % [hd, hits])
 	# Workshop procs use the same impact without a persistent projectile or zone.
 	stage.workshop_combat._impact(stage, stage.player.position, 96.0, Color("#ffad4e"))

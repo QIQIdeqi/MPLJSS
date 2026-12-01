@@ -43,7 +43,15 @@ static func recipe_for(key: String, blueprints: Dictionary) -> Dictionary:
 			return r
 	return {}
 
-static func item_key(base: String, flawed: bool = false, quench: int = 0, stamp: String = "", aftershock: bool = false) -> String:
+const GRADE_EFFECTS := {
+	"split":[{"rays":2,"damage_scale":0.7},{"rays":3,"damage_scale":1.0},{"rays":4,"damage_scale":1.2}],
+	"burst":[{"radius_scale":1.5},{"radius_scale":1.7},{"radius_scale":2.0}],
+	"bounce":[{"extra_jumps":1},{"extra_jumps":2},{"extra_jumps":3}],
+}
+const GRADES := ["common","fine","superior"]
+const GRADE_NAMES := ["普通","精良","优质"]
+
+static func item_key(base: String, flawed: bool = false, quench: int = 0, stamp: String = "", aftershock: bool = false, grade: String = "common") -> String:
 	var parts := PackedStringArray([base])
 	if flawed:
 		parts.append("flawed")
@@ -53,6 +61,8 @@ static func item_key(base: String, flawed: bool = false, quench: int = 0, stamp:
 		parts.append(stamp)
 	if aftershock:
 		parts.append("aftershock")
+	if grade != "common":
+		parts.append(grade)
 	return "~".join(parts)
 
 # Reject malformed/unknown combinations on save-load and entry. The six plain
@@ -69,10 +79,22 @@ static func item(key: String) -> Dictionary:
 	var quench := 2 if parts.has("q2") else int(parts.has("q1"))
 	var stamp := "rush" if parts.has("rush") else ("tempo" if parts.has("tempo") else "")
 	var aftershock := parts.has("aftershock")
-	if item_key(base, flawed, quench, stamp, aftershock) != key or (flawed and (quench > 0 or aftershock)) or (not flawed and stamp != "") or (base == "spark" and parts.size() > 1):
+	var grade := "fine" if parts.has("fine") else ("superior" if parts.has("superior") else "common")
+	if grade != "common" and (flawed or not GRADE_EFFECTS.has(base)):
+		return {}
+	if item_key(base, flawed, quench, stamp, aftershock, grade) != key or (flawed and (quench > 0 or aftershock)) or (not flawed and stamp != "") or (base == "spark" and parts.size() > 1):
 		return {}
 	var title := String(def.get("name","粗炼火花"))
 	var desc := String(SPECIAL_DESC.get(base, ABILITIES.by_id(base).get("desc","")))
+	var index := GRADES.find(grade)
+	var effects: Dictionary = GRADE_EFFECTS[base][index].duplicate() if GRADE_EFFECTS.has(base) else {}
+	match base:
+		"split":
+			desc = "一次施放可分向 %d 路，每路伤害为基础的 %d%%。" % [effects.rays, roundi(effects.damage_scale * 100.0)]
+		"burst":
+			desc += " 溅射半径增加 %d%%。" % roundi((effects.radius_scale - 1.0) * 100.0)
+		"bounce":
+			desc = "首次击伤敌人后，最多再弹射 %d 次；附近没有可弹射的目标时结束。" % effects.extra_jumps
 	if not ABILITIES.by_id(base).is_empty():
 		desc += "\n适用技能　" + ABILITIES.skill_names(base)
 	if flawed:
@@ -90,7 +112,7 @@ static func item(key: String) -> Dictionary:
 	if aftershock:
 		title += "·余震"
 		desc += " 首次基础技能命中追加 10 点伤害。"
-	return {"base":base, "quality":"flawed" if flawed else "normal", "quench":quench, "stamp":stamp, "aftershock":aftershock, "name":title, "desc":desc}
+	return {"base":base, "grade":grade, "effects":effects, "quality":"flawed" if flawed else "normal", "quench":quench, "stamp":stamp, "aftershock":aftershock, "name":title + "·" + str(GRADE_NAMES[index]), "desc":desc}
 
 static func validate() -> bool:
 	var keys := {}

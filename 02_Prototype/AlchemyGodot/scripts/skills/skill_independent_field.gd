@@ -405,7 +405,18 @@ func _offer_wall(at: Vector2, enemies: Array, context: Dictionary) -> void:
 		var second_wall := _make_wall(at, second, context, 0.6)
 		if not first_wall.is_empty() and not second_wall.is_empty():
 			_wall = first_wall
-			_wall.second = second_wall
+			_wall.extra = [second_wall]
+			var directions := [best, second]
+			for turn: float in [PI * .5, -PI * .5, PI]:
+				if directions.size() >= _rules.split_rays():
+					break
+				var heading := best.rotated(turn)
+				if directions.any(func(existing: Vector2) -> bool: return existing.dot(heading) > cos(deg_to_rad(50.0))):
+					continue
+				var segment := _make_wall(at, heading, context, 0.6)
+				if not segment.is_empty():
+					_wall.extra.append(segment)
+					directions.append(heading)
 	if _wall.is_empty():
 		_wall = _make_wall(at, best, context, 1.2)
 	for segment in _wall_segments():
@@ -416,7 +427,7 @@ func _offer_wall(at: Vector2, enemies: Array, context: Dictionary) -> void:
 func _wall_segments() -> Array:
 	if _wall.is_empty():
 		return []
-	return [_wall, _wall.second] if _wall.has("second") else [_wall]
+	return [_wall] + _wall.get("extra", [])
 
 
 func _make_wall(at: Vector2, normal: Vector2, context: Dictionary, span: float) -> Dictionary:
@@ -503,15 +514,17 @@ func boss_sweep(from: Vector2, to: Vector2, radius := 0.0) -> void:
 	var contact := Geometry2D.get_closest_point_to_segment(from.lerp(to, fraction), segment.points[0], segment.points[1])
 	_flash(WALL, "combo_hit", {"target": contact, "center": center, "direction": from.direction_to(to)})
 	_end(WALL, segment)
-	if not _wall.has("second"):
+	var extras: Array = _wall.get("extra", [])
+	if extras.is_empty():
 		_wall = {}
 	elif is_same(_wall, segment):
-		var remaining: Dictionary = _wall.second
+		var remaining: Dictionary = extras.pop_front()
 		remaining.age = _wall.age
 		remaining.active = true
+		remaining.extra = extras
 		_wall = remaining
 	else:
-		_wall.erase("second")
+		extras.erase(segment)
 
 
 func _wall_contact_fraction(segment: Dictionary, from: Vector2, to: Vector2, radius := 0.0) -> float:

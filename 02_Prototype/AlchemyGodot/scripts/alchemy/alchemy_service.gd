@@ -7,6 +7,7 @@ const MATERIALS := preload("res://data/materials/material_data.gd")
 const TALENTS := preload("res://scripts/talents/talent_service.gd")
 const TIER_NAMES := ["低","中","高"]
 const VERSION := 2
+const SLAG_EXCHANGE_COST := 2
 
 var profile: ProfileStore
 var processing := false
@@ -182,12 +183,16 @@ func _settle(materials: Array, p: Dictionary, stamp: String, sequence: int, forc
 			if success:
 				ws.pity[p.tier] = 0
 				var residue: Dictionary = ws.residue
-				var aftershock: bool = natural and residue.get("state","") == "ready" and CATALOG.recipe(p.recipe_id).tags.has(residue.get("tag",""))
+				var aftershock: bool = p.mode == "normal" and residue.get("state","") == "ready" and CATALOG.recipe(p.recipe_id).tags.has(residue.get("tag",""))
 				if aftershock:
 					ws.residue = {}
 				var quench := 2 if p.mode == "quench2" else int(p.mode == "quench1")
-				output = CATALOG.item_key(base,false,quench,"",aftershock)
-				outcome = "normal" if natural else "guaranteed"
+				var grade := "common"
+				if natural and CATALOG.GRADE_EFFECTS.has(base):
+					var grade_roll := float(forced.grade_roll) if forced.has("grade_roll") else _roll(sequence,materials,"grade")
+					grade = "common" if grade_roll < 0.75 else ("fine" if grade_roll < 0.95 else "superior")
+				output = CATALOG.item_key(base,false,quench,"",aftershock,grade)
+				outcome = {"common":"small_success","fine":"success","superior":"great_success"}[grade]
 			elif p.mode == "seal":
 				outcome = "flawed"
 				output = CATALOG.item_key(base,true,0,stamp)
@@ -199,20 +204,15 @@ func _settle(materials: Array, p: Dictionary, stamp: String, sequence: int, forc
 				if natural:
 					ws.pity[p.tier] = mini(3, int(ws.pity[p.tier]) + 1)
 					ws.residue = {"state":"wall","tag":MATERIALS.by_id(returned).tag,"run_id":""}
-				if not p.tried or p.base_rate < 0.8 or p.mode in ["over","quench1","quench2"]:
-					outcome = "flawed"
-					output = CATALOG.item_key(base,true)
-				else:
-					outcome = "slag"
-					result_name = "炉渣"
-					profile.material_inventory.slag = profile.material_count("slag") + 1
+				outcome = "failure"
+				result_name = "失败 · 零产出"
 	if p.fee:
 		spent["slag"] = int(spent.get("slag",0)) + int(p.fee)
 	for id in spent:
 		profile.material_inventory[id] = profile.material_count(id) - int(spent[id])
 	if output != "":
 		profile.ability_inventory[output] = profile.ability_count(output) + 1
-		result_name = ability_name(output)
+		result_name = ability_name(output) + " ×1"
 	var costs := PackedStringArray()
 	for id in spent:
 		costs.append("%s ×%d" % [MATERIALS.name_of(id),spent[id]])
@@ -224,10 +224,25 @@ func _settle(materials: Array, p: Dictionary, stamp: String, sequence: int, forc
 		ws.discoveries[p.recipe_id] = {"version":VERSION,"last":result_name}
 		msg += "　｜　%s阶保底 %d/3" % [TIER_NAMES[p.tier],ws.pity[p.tier]]
 	return {"ok":true,"success":true,"error":"","outcome":outcome,"mode":p.mode,"ability_id":output,
+		"quantity":int(output != ""),"grade":CATALOG.item(output).get("grade",""),
 		"recipe_id":p.recipe_id,"message":msg,"spent":spent,"returned":returned,"sequence":sequence}
 
 func experiment(materials: Array) -> Dictionary:
 	return commit_brew(materials,"battle",0,"",profile.workshop.next_sequence)
+
+func exchange_slag() -> Dictionary:
+	if processing:
+		return _reject("正在记账")
+	var fire_powder := MATERIALS.MATERIAL_FIRE_POWDER
+	if profile.material_count(fire_powder) < SLAG_EXCHANGE_COST:
+		return _reject("兑换炉渣需要火粉 ×%d" % SLAG_EXCHANGE_COST)
+	var before := profile.snapshot()
+	profile.material_inventory[fire_powder] = profile.material_count(fire_powder) - SLAG_EXCHANGE_COST
+	profile.material_inventory["slag"] = profile.material_count("slag") + 1
+	if not profile.save_profile():
+		profile.restore(before)
+		return _reject("兑换保存失败，未消耗火粉")
+	return {"ok":true,"error":"","message":"消耗火粉 ×%d，获得炉渣 ×1。" % SLAG_EXCHANGE_COST}
 
 func journal() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []

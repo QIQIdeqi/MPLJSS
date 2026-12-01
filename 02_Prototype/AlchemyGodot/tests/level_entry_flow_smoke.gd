@@ -94,7 +94,7 @@ func run_checks() -> void:
 	var village := active
 	active.entry_select_ui.level_buttons[&"greyford_01"].pressed.emit()
 	active.entry_select_ui.ability_buttons[&"split"].pressed.emit()
-	check(active.entry_select_ui.selected_ability == &"split", "the split ability card is selected through its button")
+	check(active.entry_select_ui.selected_items == ["split"], "the split ability card is selected through its button")
 	active.entry_select_ui.confirm_button.pressed.emit()
 	active = current_scene
 	if not check(active != village and active != null and active.combat and not active.stage_is_boss, "final confirm publishes independent normal scene immediately"):
@@ -227,9 +227,9 @@ func check_split_in_battle() -> void:
 	active.alchemy_system.tick(0.0, active.player.position, targets, active.damage_brew_enemy)
 	var throws: Array[int] = []
 	for projectile: Dictionary in skills.active:
-		throws.append(int(projectile.split_side))
-	check(throws.size() == 2 and -1 in throws and 1 in throws and skills.brittle_marks.is_empty(),
-		"the first equipped brittle skill launches two bottles before applying vulnerability")
+		throws.append(int(projectile.get("split_side", 0)))
+	check(throws == [0] and skills.brittle_marks.is_empty(),
+		"brittle mark is outside split compatibility and launches one bottle")
 	for _frame in 24:
 		active.alchemy_system.tick(1.0 / 60.0, active.player.position, targets, active.damage_brew_enemy)
 	check(targets.all(func(entry: Dictionary) -> bool: return is_equal_approx(skills.brittle_damage_multiplier(entry), 1.20)),

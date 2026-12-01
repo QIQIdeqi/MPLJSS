@@ -79,7 +79,7 @@ func _check_skill(id: StringName) -> void:
 	_expect(recorder.events.is_empty() and is_zero_approx(runtime.cooldown_left), "%s no target and no cooldown" % id)
 	manager.cast_equipped(0.0, Vector2.ZERO, enemies, _record_hit)
 	_expect(is_equal_approx(runtime.cooldown_left, runtime.cooldown()) and manager.runtimes.size() == 1, "%s one slot and cooldown" % id)
-	var expected_damage := runtime.damage() * 0.6
+	var expected_damage := runtime.damage() * 0.7
 	if id == MARK:
 		_expect(manager.brittle_marks.is_empty(), "vulnerability waits for the vials to land")
 	_advance(manager, 450)
@@ -98,7 +98,7 @@ func _check_skill(id: StringName) -> void:
 		return
 	_expect(not hits.is_empty(), "%s deals actual damage" % id)
 	_expect(hits.all(func(hit: Dictionary) -> bool:
-		return is_equal_approx(hit.damage, expected_damage)), "%s uses the 60 percent split multiplier" % id)
+		return is_equal_approx(hit.damage, expected_damage)), "%s uses the 70 percent split multiplier" % id)
 	if id in [&"sk_gravity_stone", &"sk_corrosive_flask", &"sk_mist_flask"]:
 		var zones := recorder.select(id, "zone_start")
 		_expect(zones.size() == 2 and zones.all(func(zone: Dictionary) -> bool:
@@ -113,7 +113,7 @@ func _check_target_selection() -> void:
 	var manager := _manager(&"sk_corrosive_flask")
 	manager.cast_equipped(0.0, Vector2.ZERO, enemies, _record_hit)
 	var shots := recorder.select(&"sk_corrosive_flask", "flight")
-	_expect(shots.size() == 1 and shots[0].split_side == 0, "single group keeps one full field")
+	_expect(shots.size() == 2 and shots[0].target != shots[1].target, "single group still receives two separate branches")
 
 func _check_ground_lock() -> void:
 	_set_targets([Vector2(180, 0), Vector2(620, 0)])

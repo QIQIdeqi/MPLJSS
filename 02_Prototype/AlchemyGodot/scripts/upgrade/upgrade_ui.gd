@@ -34,11 +34,12 @@ func build_ui() -> void:
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(240, 160)
 		btn.text = "%s\n属性 %s · %s\n\n%s" % [pick.label, pick.attribute, pick.category, pick.desc]
-		var rune_id: String = field.alchemy_system.skills.ability_id
-		if RUNES.supports(rune_id, String(pick.get("skill_id", ""))):
-			var rune := RUNES.by_id(rune_id)
-			btn.text += "\n" + String(rune.name) + " · " + String(rune.trait)
-			btn.tooltip_text = rune.desc
+		var hints := PackedStringArray()
+		for rune in RUNES.ABILITIES:
+			if field.alchemy_system.skills.has_rune(StringName(rune.id)) and RUNES.supports(rune.id, String(pick.get("skill_id", ""))):
+				btn.text += "\n" + String(rune.name) + " · " + String(rune.trait)
+				hints.append(rune.desc)
+		btn.tooltip_text = "\n".join(hints)
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.pressed.connect(_choose.bind(pick))
 		row.add_child(btn)

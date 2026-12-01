@@ -223,13 +223,14 @@ func use_gate(at: Vector2, ordinary_ready: bool, heading := Vector2.ZERO) -> Var
 	if at.distance_squared_to(entry) > GATE_RADIUS * GATE_RADIUS:
 		return null
 	var destination: Vector2 = _gate.exit
-	if _gate.has("alternate"):
+	if _gate.has("exits"):
 		var facing: Vector2 = _context.get("facing", Vector2.ZERO) if heading.is_zero_approx() else heading
-		var other: Vector2 = _gate.alternate
-		if entry.direction_to(other).dot(facing) > entry.direction_to(destination).dot(facing):
-			destination = other
-		if not _can_exit(entry, destination):
-			destination = _gate.exit if destination == other else other
+		var best := -INF
+		for candidate: Vector2 in _gate.exits:
+			var score := entry.direction_to(candidate).dot(facing)
+			if score > best and _can_exit(entry, candidate):
+				destination = candidate
+				best = score
 	if not _can_exit(entry, destination):
 		_end_gate()
 		_gate_retry = 0.80
@@ -280,13 +281,21 @@ func _tick_gate(delta: float, at: Vector2, enemies: Array) -> void:
 	elif not _rules.clear_path(_context, at, entry):
 		return
 	if _rules.has_method("rune") and _rules.rune(GATE, &"split"):
-		var first := exit + lateral
-		var second := exit - lateral
-		if _can_exit(entry, first) and _can_exit(entry, second):
-			_gate = {"entry":entry, "exit":first, "alternate":second, "left":GATE_LIFE}
-			for side in 2:
-				_rules.emit(GATE, {"event":"combo_update", "phase":"gate", "effect_id":1 + side,
-					"from":entry, "target": first if side == 0 else second, "radius":GATE_RADIUS, "duration":GATE_LIFE})
+		var offsets := [1.0, -1.0]
+		if _rules.split_rays() == 3:
+			offsets.append(0.0)
+		elif _rules.split_rays() == 4:
+			offsets.append_array([0.35, -0.35])
+		var exits: Array[Vector2] = []
+		for offset: float in offsets:
+			var candidate := exit + lateral * offset
+			if _can_exit(entry, candidate):
+				exits.append(candidate)
+		if exits.size() >= 2:
+			_gate = {"entry":entry, "exit":exits[0], "alternate":exits[1], "exits":exits, "left":GATE_LIFE}
+			for index in exits.size():
+				_rules.emit(GATE, {"event":"combo_update", "phase":"gate", "effect_id":1 + index,
+					"from":entry, "target":exits[index], "radius":GATE_RADIUS, "duration":GATE_LIFE})
 			return
 	for offset: float in [0.0, -0.35, 0.35, -0.70, 0.70]:
 		var candidate := exit + lateral * offset
@@ -322,9 +331,9 @@ func _reset_run() -> void:
 
 func _end_gate() -> void:
 	if not _gate.is_empty():
-		_rules.emit(GATE, {"event": "combo_end", "effect_id": 1})
-		if _gate.has("alternate"):
-			_rules.emit(GATE, {"event":"combo_end", "effect_id":2})
+		var exits: Array = _gate.get("exits", [])
+		for index in maxi(1, exits.size()):
+			_rules.emit(GATE, {"event":"combo_end", "effect_id":index + 1})
 		_gate = {}
 
 

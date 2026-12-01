@@ -65,6 +65,7 @@ func _run() -> void:
 		_bolt_targets(rune)
 	matrix_rune = ""
 	_rune_contacts()
+	_quality_combo_adaptations()
 	_rune_terrain()
 	_clear_during_counter()
 	battle.clear_combat_effects()
@@ -149,6 +150,7 @@ func _rune_contacts() -> void:
 	guard._advance_arc(0.03, targets, ctx)
 	_expect(guard._arc.is_empty() and targets[1].body._flash_left > 0, "The close arc strikes after 0.14 seconds")
 	targets[1].body.position = rear_position
+
 	battle.set_test_rune("pierce")
 	for entry: Dictionary in targets:
 		entry.body._flash_left = 0.0
@@ -206,6 +208,41 @@ func _bolt_targets(rune: String) -> void:
 		(battle.enemies[1].body._flash_left > 0.0) == (rune == "pierce") and
 		battle.enemies[2].body._flash_left <= 0.0, "Basic attack target count matches " + rune)
 
+
+func _quality_combo_adaptations() -> void:
+	const CATALOG := preload("res://scripts/alchemy/workshop_catalog.gd")
+	for grade_index in CATALOG.GRADES.size():
+		var grade: String = CATALOG.GRADES[grade_index]
+		_equip(&"combo_thunder_coat", false)
+		battle.set_test_rune(CATALOG.item_key("bounce", false, 0, "", false, grade))
+		battle.set_test_dummy_count(5)
+		var targets: Array = battle.enemies
+		for index in targets.size():
+			targets[index].body.position = origin + Vector2(70 + index * 48, 0)
+		var guard = battle.independent_guard
+		var context: Dictionary = battle.skill_action_context()
+		guard.counter(origin, targets[0].body, targets, 24, context)
+		for hop in grade_index + 1:
+			guard._advance_arc(.2, targets, context)
+		var reacted := targets.filter(func(target: Dictionary) -> bool: return target.body._flash_left > 0.0)
+		_expect(reacted.size() == grade_index + 2 and guard._arc.is_empty(), "Coat honors the %s bounce cap" % grade)
+
+		_equip(&"combo_crystal_gate", false)
+		battle.set_test_rune(CATALOG.item_key("split", false, 0, "", false, grade))
+		for index in 30:
+			var at := origin + Vector2.RIGHT * float(index + 1) * 3.1
+			_set_motion(at - Vector2.RIGHT * 3.1, at)
+			_advance(1)
+		var gate: Dictionary = battle.skill_mobility.independent._gate
+		_expect(gate.get("exits", []).size() == grade_index + 2, "Crystal Gate offers the %s branch count" % grade)
+
+		_equip(&"combo_crystal_wall", false)
+		battle.set_test_rune(CATALOG.item_key("split", false, 0, "", false, grade))
+		battle.prepare_test_condition(&"combo_crystal_wall")
+		_hold_parents()
+		_advance(20)
+		var walls := _visual_states(&"combo_crystal_wall", world.combo_effects._fx._live.values())
+		_expect(walls.size() == grade_index + 2, "Crystal Wall offers the %s branch count" % grade)
 
 func _rune_terrain() -> void:
 	_equip(&"combo_crystal_wall", true)

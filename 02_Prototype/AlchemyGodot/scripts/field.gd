@@ -96,6 +96,7 @@ var inventory := [0, 0, 0, 0, 0, 0]
 var brew
 var alchemy_system: ALCHEMY_SYSTEM
 var workshop_combat: WORKSHOP_COMBAT
+var workshop_loadout: Array[WORKSHOP_COMBAT] = []
 var skill_mobility: SKILL_MOBILITY
 var independent_field: INDEPENDENT_FIELD
 var independent_guard: INDEPENDENT_GUARD
@@ -309,7 +310,8 @@ func _ready() -> void:
 		brew.attach(self)
 		$Interface/CombatHUD.attach(self, MAP)
 		brew.brew_settled.connect(on_brew_settled)
-		setup_combat_skills(String(incoming_run.get("ability", RunConfig.selected_ability)))
+		var fallback: Array = [incoming_run.ability] if incoming_run.has("ability") else RunConfig.selected_items
+		setup_combat_skills(incoming_run.get("items", fallback))
 		# 本局素材账本 + 永久库存（V1.1 资源闭环）
 		profile_store = ProfileStore.new()
 		profile_store.setup(save, profile_path())
@@ -409,17 +411,28 @@ func setup_combat_canvas() -> void:
 	effects.y_sort_enabled = true
 	actors.add_child(effects)
 
-func setup_combat_skills(ability: String) -> void:
+func setup_combat_skills(loadout: Variant) -> void:
 	# 新炼金能力与技能联动系统
 	alchemy_system = ALCHEMY_SYSTEM.new()
 	alchemy_system.name = "AlchemySystem"
 	add_child(alchemy_system)
-	workshop_combat = WORKSHOP_COMBAT.new()
-	workshop_combat.equip(ability)
+	var keys: Array = loadout if loadout is Array else [loadout]
+	workshop_loadout.clear()
+	for key in keys:
+		if String(key) == "initial":
+			continue
+		var equipped := WORKSHOP_COMBAT.new()
+		equipped.equip(String(key))
+		workshop_loadout.append(equipped)
+	if workshop_loadout.is_empty():
+		workshop_loadout.append(WORKSHOP_COMBAT.new())
+	workshop_combat = workshop_loadout[0]
 	alchemy_system.ability_id = workshop_combat.active_ability()
 	alchemy_system.setup(self, save)
-	alchemy_system.skills.basic_skill_cast.connect(workshop_combat.on_basic_cast)
-	alchemy_system.skills.basic_skill_hit.connect(workshop_combat.on_basic_hit.bind(self))
+	for equipped in workshop_loadout:
+		alchemy_system.skills.basic_skill_cast.connect(equipped.on_basic_cast)
+	alchemy_system.skills.basic_skill_hit.connect(_on_workshop_hit)
+	_update_workshop_modifiers()
 	alchemy_system.upgrade_offered.connect(on_upgrade_offered)
 	skill_mobility = SKILL_MOBILITY.new()
 	skill_mobility.setup(alchemy_system.skills, player, play_skill_fx)
@@ -432,6 +445,33 @@ func setup_combat_skills(ability: String) -> void:
 	independent_guard.setup(combo_rules)
 	player.resolve_dodge = skill_mobility.choose_dodge
 	player.dodge_finished.connect(skill_mobility.on_dodge_finished)
+
+func _on_workshop_hit(entry: Dictionary, at: Vector2) -> void:
+	for equipped in workshop_loadout:
+		if ended or boss_death:
+			return
+		equipped.on_basic_hit(entry, at, self)
+
+func _update_workshop_modifiers() -> void:
+	var skills: SkillManager = alchemy_system.skills
+	if workshop_loadout.size() == 1:
+		workshop_combat.update_modifiers(skills)
+	else:
+		skills.active_runes.clear()
+		skills.ability_id = &"initial"
+		skills.rune_effects = {}
+		skills.cooldown_scale = 1.0
+		skills.damage_scale = 1.0
+		var grades := {}
+		for equipped in workshop_loadout:
+			var rune := StringName(equipped.active_ability())
+			var grade := WORKSHOP_COMBAT.CATALOG.GRADES.find(equipped.item.get("grade", "common"))
+			if rune != &"initial" and grade > int(grades.get(rune, -1)):
+				grades[rune] = grade
+				skills.active_runes[rune] = equipped.item.get("effects", {})
+			skills.cooldown_scale *= equipped.cooldown_multiplier()
+			skills.damage_scale *= equipped.damage_multiplier()
+	alchemy_system.ability_id = String(skills.ability_id)
 
 func setup_enemy_hazards() -> void:
 	web_layer = Node2D.new()
@@ -464,8 +504,11 @@ func prepare_stage(id: StringName, handoff: Dictionary = {}) -> Node2D:
 		return null
 	return next
 
-func on_entry_confirmed(id: StringName, ability_id: StringName) -> void:
+func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 	if entry_busy:
+		return
+	if loadout is Array and loadout.size() > ProfileStore.ENTRY_ITEM_LIMIT:
+		entry_select_ui.show_error("每局最多携带 %d 件道具。" % ProfileStore.ENTRY_ITEM_LIMIT)
 		return
 	var definition = level_catalog.find_level(id) if level_catalog else null
 	if not definition or not definition.enabled or not definition.selectable or definition.kind != 1:
@@ -479,11 +522,11 @@ func on_entry_confirmed(id: StringName, ability_id: StringName) -> void:
 		return
 	entry_busy = true
 	entry_select_ui.set_busy(true)
-	RunConfig.begin_entry(id, ability_id)
+	RunConfig.begin_entry(id, loadout)
 	var next = prepare_stage(id)
 	if next == null:
 		entry_select_ui.show_error("关卡加载或布局生成失败，未扣库存。请检查关卡配置。")
-	elif not next.profile_store.commit_entry_ability(String(ability_id), String(id), RunConfig.entry_id):
+	elif not next.profile_store.commit_entry_items(RunConfig.selected_items, String(id), RunConfig.entry_id):
 		next.queue_free()
 		entry_select_ui.show_error("库存不足或保存失败，未扣库存，请重新选择。")
 	else:
@@ -1142,11 +1185,12 @@ func record_greyford(event: String, data: Dictionary) -> void:
 			"run_id": run_manager.ledger.run_id, "data": data}))
 
 func advance_combat_skills(delta: float, basic_attack_enabled := true) -> void:
-	if workshop_combat and not workshop_combat.item.is_empty():
-		workshop_combat.advance(delta, self, alchemy_system.skills)
-		alchemy_system.ability_id = String(alchemy_system.skills.ability_id)
+	for equipped in workshop_loadout:
+		if not equipped.item.is_empty():
+			equipped.advance(delta, self, alchemy_system.skills, false)
 		if ended or boss_death:
 			return
+	_update_workshop_modifiers()
 	if basic_attack_enabled:
 		until_attack -= delta
 		if until_attack <= 0:
@@ -1334,6 +1378,8 @@ func start_boss_actor() -> void:
 func capture_run() -> Dictionary:
 	var state := {"run_id": run_manager.run_id, "ability": workshop_combat.item_key,
 		"workshop_combat": workshop_combat.snapshot(),
+		"items": workshop_loadout.map(func(equipped): return equipped.item_key),
+		"workshop_items": workshop_loadout.map(func(equipped): return equipped.snapshot()),
 		"stage_seed": rng.seed, "rng_seed": rng.seed, "rng_state": rng.state, "run_rewards_saved": run_rewards_saved,
 		"materials": run_manager.ledger.materials.duplicate(true),
 		"settlement_status": run_manager.ledger.settlement_status, "skills": [],
@@ -1359,9 +1405,10 @@ func capture_run() -> Dictionary:
 	return state
 
 func restore_run(state: Dictionary) -> void:
-	workshop_combat.restore(state.get("workshop_combat", {}))
-	workshop_combat.update_modifiers(alchemy_system.skills)
-	alchemy_system.ability_id = String(alchemy_system.skills.ability_id)
+	var item_states: Array = state.get("workshop_items", [state.get("workshop_combat", {})])
+	for index in mini(item_states.size(), workshop_loadout.size()):
+		workshop_loadout[index].restore(item_states[index])
+	_update_workshop_modifiers()
 	for key in ["hp", "xp", "level", "coins", "kills", "run_time", "until_attack", "hurt_cooldown", "inventory", "first_brew", "opening_supply_eligible", "run_rewards_saved"]:
 		if state.has(key):
 			set(key, state[key])
