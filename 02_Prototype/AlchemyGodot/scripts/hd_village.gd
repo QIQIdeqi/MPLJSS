@@ -2,6 +2,7 @@ extends "res://scripts/hd_outdoor_rig.gd"
 
 const COTTAGE_ART := preload("res://scripts/hd_cottage.gd")
 const HOUSE_3D := preload("res://scripts/hd_village_house3d.gd")
+const WORKSHOP_3D := preload("res://scripts/hd_village_workshop3d.gd")
 const PROPS_3D := preload("res://scripts/hd_village_props3d.gd")
 const BUILDING := preload("res://scripts/hd_village_building.gd")
 const TERRAIN := preload("res://scripts/hd_village_terrain.gd")
@@ -51,6 +52,7 @@ var bridge_framing := 0.0
 var focus := Vector3.ZERO
 var foreground_cards: Dictionary[Sprite3D, Image] = {}
 var foreground_houses_3d: Array[HdVillageHouse3D] = []
+var workshop_3d: HdVillageWorkshop3D
 
 var cottage_state: RefCounted
 var cottage_art: COTTAGE_ART
@@ -101,6 +103,14 @@ func setup(source: CharacterBody2D, road: PackedVector2Array, state: RefCounted,
 				cottage_art.position = TERRAIN.world_at(spec[1])
 				cottage_art.setup(self, spec[2])
 				snow_materials.append(cottage_art.roof_snow)
+				continue
+			if spec[0] == "Workshop":
+				workshop_3d = WORKSHOP_3D.new()
+				workshop_3d.name = "Workshop3D"
+				district.add_child(workshop_3d)
+				var ws_mat := workshop_3d.setup(spec[1], float(spec[2]))
+				if ws_mat:
+					snow_materials.append(ws_mat)
 				continue
 			if spec[0] == "House" and SOUTH_HOUSES_3D.has(spec[1]):
 				var cfg: Dictionary = SOUTH_HOUSES_3D[spec[1]]
@@ -178,7 +188,10 @@ func setup(source: CharacterBody2D, road: PackedVector2Array, state: RefCounted,
 		Vector2(344, 210), Vector2(704, 177), Vector2(775, 346), Vector2(956, 252),
 		Vector2(1042, 287), Vector2(1112, 295), Vector2(925, 608), Vector2(1098, 662)
 	]:
-		add_lamp(at)
+		if at == Vector2(956, 252) and workshop_3d != null:
+			add_lamp_at_world(workshop_3d.get_light_world_position(), 2.05)
+		else:
+			add_lamp(at)
 	add_particles(Vector2(1170, 310), true)
 	add_particles(Vector2(615, 411), false)
 	add_particles(Vector2(363, 551), false)
@@ -331,11 +344,14 @@ func add_bank_support(card: Sprite3D, at: Vector2, size: Vector2, texture: Textu
 	footing.position = card.basis.inverse() * Vector3(0, (top + bottom) * 0.5 - card.position.y, -size.y * 0.5)
 
 func add_lamp(at: Vector2) -> void:
+	add_lamp_at_world(TERRAIN.world_at(at) + Vector3(0, 0.9, 0.22), 2.35)
+
+func add_lamp_at_world(world_pos: Vector3, range_radius: float = 2.35) -> void:
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color("#ffad5b")
 	lamp.light_energy = 0.28
-	lamp.omni_range = 2.35
-	lamp.position = TERRAIN.world_at(at) + Vector3(0, 0.9, 0.22)
+	lamp.omni_range = range_radius
+	lamp.position = world_pos
 	add_child(lamp)
 	local_lights.append(lamp)
 
@@ -427,3 +443,5 @@ func update_foreground(delta: float) -> void:
 	fade_foreground(foreground_cards, walker_card.global_position, body_h, delta)
 	for house_3d in foreground_houses_3d:
 		house_3d.update_occlusion(camera.global_position, walker_card.global_position, body_h, delta)
+	if workshop_3d != null:
+		workshop_3d.update_occlusion(camera.global_position, walker_card.global_position, body_h, delta)
