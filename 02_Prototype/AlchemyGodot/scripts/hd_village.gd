@@ -4,6 +4,7 @@ const COTTAGE_ART := preload("res://scripts/hd_cottage.gd")
 const HOUSE_3D := preload("res://scripts/hd_village_house3d.gd")
 const WORKSHOP_3D := preload("res://scripts/hd_village_workshop3d.gd")
 const WAREHOUSE_3D := preload("res://scripts/hd_village_warehouse3d.gd")
+const WELL_3D := preload("res://scripts/hd_village_well3d.gd")
 const PROPS_3D := preload("res://scripts/hd_village_props3d.gd")
 const BUILDING := preload("res://scripts/hd_village_building.gd")
 const TERRAIN := preload("res://scripts/hd_village_terrain.gd")
@@ -55,6 +56,7 @@ var foreground_cards: Dictionary[Sprite3D, Image] = {}
 var foreground_houses_3d: Array[HdVillageHouse3D] = []
 var workshop_3d: HdVillageWorkshop3D
 var warehouse_3d: HdVillageWarehouse3D
+var well_3d: WELL_3D
 
 var cottage_state: RefCounted
 var cottage_art: COTTAGE_ART
@@ -122,6 +124,12 @@ func setup(source: CharacterBody2D, road: PackedVector2Array, state: RefCounted,
 				if wh_mat:
 					snow_materials.append(wh_mat)
 				continue
+			if spec[0] == "Well":
+				well_3d = WELL_3D.new()
+				well_3d.name = "Well3D"
+				district.add_child(well_3d)
+				snow_materials.append(well_3d.setup(spec[1], float(spec[2])))
+				continue
 			if spec[0] == "House" and SOUTH_HOUSES_3D.has(spec[1]):
 				var cfg: Dictionary = SOUTH_HOUSES_3D[spec[1]]
 				var house_3d := HOUSE_3D.new()
@@ -166,7 +174,7 @@ func setup(source: CharacterBody2D, road: PackedVector2Array, state: RefCounted,
 				prop.offset.y = 217.0
 				add_bank_support(prop, spec[1], Vector2(0.53, 0.41), preload("res://art/village_hd/WoodGrain.png"), Color("#896244"))
 			var kind: String = spec[0]
-			var snow_kind := ["Oak", "", "Warehouse", "Workshop", "House", "", "Well"].find(kind)
+			var snow_kind := ["Oak", "", "Warehouse", "Workshop", "House"].find(kind)
 			if snow_kind >= 0:
 				var material := BUILDING.snow_material(texture, snow_kind)
 				prop.material_override = material
@@ -457,3 +465,5 @@ func update_foreground(delta: float) -> void:
 		workshop_3d.update_occlusion(camera.global_position, walker_card.global_position, body_h, delta)
 	if warehouse_3d != null:
 		warehouse_3d.update_occlusion(camera.global_position, walker_card.global_position, body_h, delta)
+	if well_3d != null:
+		well_3d.update_occlusion(camera.global_position, walker_card.global_position, body_h, delta)
