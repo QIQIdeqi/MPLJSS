@@ -2,6 +2,16 @@ extends RefCounted
 ## Optional encounters. Only Greyford uses a timed interaction and Boss gate cuts.
 
 const TITLES := {&"greyford_01": "林缘收集点", &"trade_road_02": "路障旁物资", &"manor_03": "孢子支路", &"pilgrimage_04": "路旁歇脚地", &"capital_05": "街口遭遇"}
+const QUICK := preload("res://scripts/run/quick_alchemy.gd")
+const QUICK_ART := [
+	preload("res://game/art/ui/quick_alchemy/miss.png"),
+	preload("res://game/art/ui/quick_alchemy/small.png"),
+	preload("res://game/art/ui/quick_alchemy/large.png"),
+	preload("res://game/art/ui/quick_alchemy/jackpot.png"),
+]
+const CAULDRON := preload("res://game/art/ui/quick_alchemy/cauldron.png")
+const RESULT_DISPLAY_MS := 5000
+const QUICK_POINT := Vector2i(2147483647, 0)
 const LAYOUT := preload("res://scripts/level_layout.gd")
 const RADIUS := 80.0
 const CHARGE_SECONDS := 1.5
@@ -15,6 +25,8 @@ var field: Node2D
 var completed: Dictionary = {}
 var points: Dictionary = {}
 var ink: Node2D
+var quick_ink: Node2D
+var result_hide_at_ms := 0
 var timed := false
 var first_neighbors: Array[Vector2i] = []
 var active_id := Vector2i.ZERO
@@ -46,7 +58,23 @@ func setup(source: Node2D) -> void:
 		ink.z_index = -2
 	field.actors.add_child(ink)
 	ink.draw.connect(draw_marks)
+	if field.quick_alchemy and timed:
+		quick_ink = Node2D.new()
+		quick_ink.name = "QuickAlchemyMarker"
+		quick_ink.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		field.get_node("Interface").add_child(quick_ink)
+		quick_ink.draw.connect(draw_quick_point)
 	sync()
+
+func add_quick_point(previous: Dictionary) -> void:
+	if not quick_ink or not quick_ink.visible or not points.has(Vector2i.ZERO):
+		return
+	var layout: Dictionary = field.infinite_layout.active_chunks[Vector2i.ZERO]
+	var at: Vector2 = previous.get(QUICK_POINT, Vector2.INF)
+	if not at.is_finite():
+		at = find_point(Vector2i.ZERO, layout, points[Vector2i.ZERO])
+	if at.is_finite():
+		points[QUICK_POINT] = at
 
 func sync() -> void:
 	var previous := points
@@ -74,12 +102,15 @@ func sync() -> void:
 			if clear:
 				points[coord] = at
 				break
+	add_quick_point(previous)
 	if charging and not points.has(active_id):
 		reset_charge("unloaded")
 		unloaded_frame = Engine.get_physics_frames()
 	ink.queue_redraw()
+	if quick_ink:
+		quick_ink.queue_redraw()
 
-func find_point(coord: Vector2i, layout: Dictionary) -> Vector2:
+func find_point(coord: Vector2i, layout: Dictionary, avoid := Vector2.INF) -> Vector2:
 	var bounds: Rect2 = layout.bounds.grow(-RADIUS)
 	var spawn: Vector2 = field.spawn_position
 	var origin := coord == Vector2i.ZERO
@@ -94,7 +125,9 @@ func find_point(coord: Vector2i, layout: Dictionary) -> Vector2:
 		for x in range(ceili(bounds.position.x), floori(bounds.end.x) + 1, 12):
 			var at := Vector2(x, y)
 			var distance := at.distance_to(spawn)
-			if origin and (distance < 380.0 or distance > 450.0):
+			if avoid.is_finite() and at.distance_squared_to(avoid) <= (2.0 * RADIUS + 24.0) ** 2:
+				continue
+			if origin and (distance < 380.0 or distance > (620.0 if avoid.is_finite() else 450.0)):
 				continue
 			if inner and (distance < 650.0 or distance > 1350.0):
 				continue
@@ -141,6 +174,8 @@ func set_damage_reset_strength(value: float) -> void:
 	ink.queue_redraw()
 
 func tick_charge(delta: float, hp_lost: bool) -> void:
+	if quick_ink:
+		quick_ink.queue_redraw()
 	if completion_flash > 0.0:
 		completion_flash = maxf(0.0, completion_flash - delta)
 		ink.queue_redraw()
@@ -157,6 +192,8 @@ func tick_charge(delta: float, hp_lost: bool) -> void:
 		var closest := RADIUS * RADIUS
 		for coord: Vector2i in points:
 			if completed.has(coord):
+				continue
+			if coord == QUICK_POINT and (not field.quick_alchemy.receipt.is_empty() or field.quick_alchemy.missing() > 0):
 				continue
 			var distance: float = field.player.position.distance_squared_to(points[coord])
 			if distance < closest or (distance == closest and (not charging or coord < active_id)):
@@ -175,6 +212,12 @@ func tick_charge(delta: float, hp_lost: bool) -> void:
 		return
 	var coord := active_id
 	var at: Vector2 = points[coord]
+	if coord == QUICK_POINT:
+		charging = false
+		progress_s = 0.0
+		if not field.quick_alchemy.settle():
+			field.show_pickup_notice("发现存档未保存 · 站在圈内可重试炼金" if field.quick_alchemy.missing() == 0 else "发现材料不足")
+		return
 	completed[coord] = true
 	completion_flash = 0.35
 	completion_at = at
@@ -230,12 +273,76 @@ func draw_marks() -> void:
 		if completed.has(coord):
 			continue
 		var at: Vector2 = points[coord]
+		if coord == QUICK_POINT:
+			continue
 		if timed:
 			draw_charge_ring(coord, at)
 			continue
 		ink.draw_circle(at, 42, Color(0.55,0.82,0.60,0.08))
 		ink.draw_arc(at, 42, 0, TAU, 40, Color(0.65,0.86,0.66,0.6), 1.5, true)
 		ink.draw_string(font, at+Vector2(-42,-48), "◇ 可选支路", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#c1dfbd"))
+
+func draw_quick_point() -> void:
+	if not points.has(QUICK_POINT) or field.ended:
+		return
+	var point: Vector2 = points[QUICK_POINT]
+	var at: Vector2 = field.hd_view.screen_at(point) if is_instance_valid(field.hd_view) else ink.get_global_transform_with_canvas() * point
+	var quick: QUICK = field.quick_alchemy
+	var ready_to_show := not quick.receipt.is_empty() and quick.reveal_left <= 0.0
+	var art: Texture2D = QUICK_ART[quick.receipt.grade] if ready_to_show else CAULDRON
+	var target := Rect2(at + Vector2(-36, -74), Vector2(72, 72))
+	var label := "快速炼金"
+	var details: Array[String] = []
+	if ready_to_show:
+		if result_hide_at_ms == 0:
+			result_hide_at_ms = Time.get_ticks_msec() + RESULT_DISPLAY_MS
+			quick_ink.get_tree().process_frame.connect(update_result_visibility)
+			quick_ink.tree_exiting.connect(stop_result_clock, CONNECT_ONE_SHOT)
+		var grade: int = quick.receipt.grade
+		label = QUICK.NAMES[grade]
+		var legacy_labels := ["", "金币 +3", "金币 +8", "等级 +1"]
+		var reward_label: String = quick.receipt.get("label", legacy_labels[grade])
+		if not reward_label.is_empty():
+			label += " · " + reward_label
+	elif not quick.receipt.is_empty():
+		label = "揭晓中…"
+	elif not quick.draft.is_empty():
+		label = "抽签已锁定 · 等待保存"
+	else:
+		var total := quick.material_count()
+		var missing := QUICK.MIN_MATERIALS - total
+		if missing > 0:
+			label += " · 还缺 %d 份本局素材" % missing
+		if field.player.position.distance_squared_to(point) <= (RADIUS * 2.0) ** 2:
+			if total == QUICK.MIN_MATERIALS:
+				details.append("扣除 %d 份本局素材" % total)
+			elif total > QUICK.MIN_MATERIALS:
+				details.append("随机扣除 %d–%d 份本局素材" % [QUICK.MIN_MATERIALS, mini(QUICK.MAX_MATERIALS, total)])
+			var weights := QUICK.weights_for(quick.pity_misses())
+			var odds := PackedStringArray()
+			for grade in weights.size():
+				odds.append("%s %s%%" % [QUICK.NAMES[grade], str(weights[grade] / 100.0)])
+			details.append("下一抽  " + " · ".join(odds))
+	quick_ink.draw_texture_rect(art, target, false)
+	var font := ThemeDB.fallback_font
+	details.push_front(label)
+	for line in details.size():
+		var baseline := at + Vector2(-200, 13 + 20 * line)
+		quick_ink.draw_string_outline(font, baseline, details[line], HORIZONTAL_ALIGNMENT_CENTER, 400, 16, 4, Color("#302419"))
+		quick_ink.draw_string(font, baseline, details[line], HORIZONTAL_ALIGNMENT_CENTER, 400, 16, Color("#fff1ba"))
+
+func update_result_visibility() -> void:
+	if Time.get_ticks_msec() >= result_hide_at_ms:
+		points.erase(QUICK_POINT)
+		if field.boss_gate_hud:
+			field.boss_gate_hud.refresh_branch_marker(field.world_controls_blocked() or field.get_tree().paused)
+		quick_ink.hide()
+		stop_result_clock()
+
+func stop_result_clock() -> void:
+	var frame := quick_ink.get_tree().process_frame
+	if frame.is_connected(update_result_visibility):
+		frame.disconnect(update_result_visibility)
 
 func draw_charge_ring(coord: Vector2i, at: Vector2) -> void:
 	var active := charging and active_id == coord

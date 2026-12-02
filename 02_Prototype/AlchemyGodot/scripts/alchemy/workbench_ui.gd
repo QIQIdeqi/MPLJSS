@@ -7,7 +7,7 @@ const BREW_START := preload("res://audio/S_BrewStart.wav")
 const BREW_DONE := preload("res://audio/S_BrewDone.wav")
 const PAPER := Color("#f6f2e7")
 const INK := Color("#1e4135")
-const QUIET := Color("#506459")
+const QUIET := Color("#b9c5b7")
 const MOSS := Color("#dce4ca")
 const RUST := Color("#a94b22")
 const TIER_NAMES := ["低阶","中阶","高阶"]
@@ -15,7 +15,6 @@ const TAG_COLORS := {"fire":"cc753e","water":"4193a8","spirit":"8b6ea2","wind":"
 const STAMPS := {"rush":"急引章","tempo":"快慢章"}
 const STAMP_HELP := {"rush":"前 8 秒伤害 +15%，随后 8 秒 −15%。","tempo":"前 8 秒冷却 ×0.80，随后 8 秒 ×1.33。"}
 const PRESSURE_BOUNDARIES := [600,900,1150,1350,1450]
-const PANEL_SIZE := Vector2(1104,638)
 
 var field
 var service: AlchemyService
@@ -46,6 +45,9 @@ var track: Button
 var fill: Button
 var slag_exchange: Button
 var audio := AudioStreamPlayer.new()
+@onready var panel: Panel = $Panel
+@onready var panel_origin := Vector2(panel.offset_left, panel.offset_top)
+@onready var panel_size := Vector2(panel.offset_right, panel.offset_bottom) - panel_origin
 @onready var feedback: Label = %Feedback
 
 func setup(p_field, p_service, p_profile) -> void:
@@ -54,6 +56,7 @@ func setup(p_field, p_service, p_profile) -> void:
 	profile = p_profile
 
 func _ready() -> void:
+	hide()
 	_style_page()
 	_build_inventory()
 	_build_trays()
@@ -88,11 +91,10 @@ func _ready() -> void:
 
 func _fit_panel() -> void:
 	var available := get_viewport().get_visible_rect().size
-	var factor := clampf(minf((available.x-24.0)/PANEL_SIZE.x,(available.y-24.0)/PANEL_SIZE.y),0.1,1.0)
-	var panel: Panel = $Panel
-	panel.size = PANEL_SIZE
+	var factor := clampf(minf((available.x-24.0)/panel_size.x,(available.y-24.0)/panel_size.y),0.1,1.0)
+	panel.size = panel_size
 	panel.scale = Vector2.ONE * factor
-	panel.position = (available - PANEL_SIZE * factor) * 0.5
+	panel.position = available * 0.5 + panel_origin * factor
 
 func _box(fill_color: Color, border: Color, horizontal: int = 8, vertical: int = 4) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -109,7 +111,7 @@ func _box(fill_color: Color, border: Color, horizontal: int = 8, vertical: int =
 func _style_page() -> void:
 	var skin := Theme.new()
 	skin.default_font_size = 17
-	skin.set_color("font_color","Label",INK)
+	skin.set_color("font_color","Label",PAPER)
 	for control in ["Button","CheckButton"]:
 		for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color"]:
 			skin.set_color(key,control,INK)
@@ -121,9 +123,6 @@ func _style_page() -> void:
 		focus.set_border_width_all(2)
 		skin.set_stylebox("focus",control,focus)
 	$Panel.theme = skin
-	$Panel.add_theme_stylebox_override("panel",_box(PAPER,Color("#c4cdb4"),0,0))
-	%Header.add_theme_stylebox_override("panel",_box(INK,INK,20,6))
-	%Header.get_node("Bar/Title").add_theme_color_override("font_color",PAPER)
 	for item in [%BagHint,%Risk,%Gestures,%Residue]:
 		item.add_theme_color_override("font_color",QUIET)
 	for key in ["normal","hover","pressed"]:
@@ -176,6 +175,8 @@ func _build_inventory() -> void:
 		line.add_child(chip)
 		var traits: String = MATERIALS.tag_name(mat.tag) + " / " + TIER_NAMES[int(mat.tier)]
 		var amounts := _inventory_columns(line,mat.name,traits,"0","—")
+		for label: Label in line.find_children("*", "Label", false, false):
+			label.add_theme_color_override("font_color", INK)
 		button.tooltip_text = mat.name + " · " + traits
 		button.pressed.connect(_select_material.bind(mat.id))
 		material_rows[mat.id] = {"button":button,"have":amounts[0],"chosen":amounts[1]}

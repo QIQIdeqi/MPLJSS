@@ -177,9 +177,10 @@ func _rune_contacts() -> void:
 	_expect(bolt.finished and is_equal_approx(bolt.pos.x, origin.x + 100) and targets[1].body._flash_left == 0,
 		"A map boundary stops the onward bolt before a back-line target")
 	battle.player.movement_bounds = original_bounds
+	battle.set_test_rune("initial")
 	for entry: Dictionary in targets:
 		entry.body._flash_left = 0.0
-	battle.independent_guard._return = {"pos":origin,"direction":Vector2.RIGHT,"left":448.0,"damage":24.0,"pierce":true}
+	battle.independent_guard._return = {"pos":origin,"direction":Vector2.RIGHT,"left":448.0,"damage":24.0}
 	battle.independent_guard._advance_return(0.5, targets, battle.skill_action_context())
 	_expect(targets[0].body._flash_left > 0 and targets[1].body._flash_left > 0 and targets[2].body._flash_left == 0,
 		"The returning wave can traverse two different targets in a single frame")
@@ -188,7 +189,7 @@ func _rune_contacts() -> void:
 		"The reflected wave continues visibly beyond both hits")
 	guard._advance_return(0.5, targets, ctx)
 	_expect(guard._return.is_empty(), "The reflected wave expires at maximum range")
-	guard._return = {"pos":origin,"direction":Vector2.RIGHT,"left":448.0,"damage":24.0,"pierce":true}
+	guard._return = {"pos":origin,"direction":Vector2.RIGHT,"left":448.0,"damage":24.0}
 	for entry: Dictionary in targets:
 		entry.body._flash_left = 0.0
 	guard._advance_return(0.5, targets, obstructed)

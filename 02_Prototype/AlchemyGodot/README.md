@@ -102,6 +102,23 @@ F5 从封面进入村庄，或在 Godot 打开 `scenes/village.tscn` 按 F6。�
 
 村庄布置按用途分组。运行时可在远程场景树的 `VillageProps` 下查看炼金药圃、谷仓货场、作坊院、水井广场、灯笼休息点、雾门、南街民居、水车木桥和西岸菜圃。摆放数据在 `scripts/hd_village_districts.gd` 和 `scripts/hd_village_gardens.gd`。
 
+## 在 Godot 编辑格雷弗德文字底板
+
+游戏从 `scenes/menu.tscn` 进入 `scenes/levels/village_greyford.tscn`。村庄 HUD 和对白在它继承的 `scenes/village.tscn` 内编辑。下列路径从各场景根节点开始。
+
+| 场景 | 底板节点 |
+| --- | --- |
+| `scenes/village.tscn` | `Interface/Status/Background`（村名与金币）、`Interface/TalentButton/Background`、`Interface/Hint/Background`、`Interface/TownNotice/Background`、`Interface/TownDialogue/Background` |
+| `scenes/entry_select_ui.tscn` | `Panel/Background`（出战准备） |
+| `scenes/workbench_ui.tscn` | `Panel/Background`（炼金工房） |
+| `scenes/talent_tree_ui.tscn` | `Overlay/Layout/Header` 下 `Title`、`Gold`、`Back` 各自的 `Background`，以及 `Overlay/Layout/Body` 下 `Map`、`Details` 各自的 `Background` |
+| `ui/VillageNameplate.tscn` | `V01`（队长）、`V02`（村民）、`soldier`（留守士兵）、`V04`（拉结尔）各自的 `Nameplate/Background` |
+
+1. 打开对应场景，在场景树里选中 `Background`。在 **2D** 视口拖动底板，拖矩形手柄改宽高。想连文字一起移动时，选它的父节点。天赋树标题栏和正文区的父节点仍由容器排版，单独调底板时选 `Background`。
+2. **框选原图区域**。小底板是 `TextureRect`，展开检查器的 **Texture → AtlasTexture**，点 **Region** 的编辑按钮。对白和大面板是 `NinePatchRect`，在检查器的 **Region Rect** 打开区域编辑器，框选后如有需要再调 **Patch Margin**，让四边切片落在金边内。各底板各自保存裁剪，公用原图 `assets/ui/UI.png`。用 **Ctrl+Z** 撤销本次裁剪。
+3. **NPC 名牌**在 **3D** 视口编辑。选对应的 `Nameplate/Background`，用移动、缩放工具操作，裁剪入口是检查器的 **Region → Rect**。选 `Nameplate` 可以连文字一起调位置。上一级 `V01` 等节点仅用于把样板在编辑器里排开。
+4. **Ctrl+S** 保存场景。通知、对白和弹窗在场景中带文字预览，游戏启动时隐藏，按原有交互显示。在村庄场景里如果通知和对白预览叠在一起，可在场景树选中具体底板来编辑。
+
 ## 五关无限地图（2026-11-24 工程版）
 
 从开始界面进入村庄，在雾门按 F 打开出战准备，可选择格雷弗德外围、旧商路与受灾村庄、贵族庄园、朝圣路或王都下城。每关有独立普通场、Boss场、随机配置及怪物表。当前测试不设置剧情解锁门槛。

@@ -8,7 +8,6 @@ const ITEMS := preload("res://scripts/alchemy/workshop_catalog.gd")
 const ALCHEMY_ICON := preload("res://art/ui/combat/icon_alchemy.png")
 const ABILITY_SYMBOLS := {"burst": "✦", "bounce": "↝", "pierce": "➜", "split": "⋈", "echo": "»",
 	"fire_ring": "◉", "venom_wind": "◇", "spark": "✧"}
-const REFERENCE_SIZE := Vector2(1180, 620)
 const GOLD := Color("f0d498")
 const MUTED := Color("b4a58b")
 
@@ -24,6 +23,8 @@ var ability_buttons: Dictionary = {}
 var remove_buttons: Dictionary = {}
 
 @onready var panel: Control = $Panel
+@onready var panel_origin := Vector2(panel.offset_left, panel.offset_top)
+@onready var panel_size := Vector2(panel.offset_right, panel.offset_bottom) - panel_origin
 @onready var level_list: VBoxContainer = %LevelList
 @onready var initial_list: VBoxContainer = %InitialAbility
 @onready var ability_grid: GridContainer = %AbilityGrid
@@ -38,6 +39,7 @@ var remove_buttons: Dictionary = {}
 @onready var confirm_button: Button = %Confirm
 
 func _ready() -> void:
+	hide()
 	%Cancel.pressed.connect(_cancel)
 	%Close.pressed.connect(_cancel)
 	confirm_button.pressed.connect(_confirm)
@@ -289,7 +291,7 @@ func _fit_panel() -> void:
 	if not is_instance_valid(panel):
 		return
 	var viewport_size := get_viewport().get_visible_rect().size
-	var factor := minf((viewport_size.x - 40.0) / REFERENCE_SIZE.x, (viewport_size.y - 36.0) / REFERENCE_SIZE.y)
-	panel.size = REFERENCE_SIZE
+	var factor := minf((viewport_size.x - 40.0) / panel_size.x, (viewport_size.y - 36.0) / panel_size.y)
+	panel.size = panel_size
 	panel.scale = Vector2.ONE * factor
-	panel.position = (viewport_size - REFERENCE_SIZE * factor) * 0.5
+	panel.position = viewport_size * 0.5 + panel_origin * factor

@@ -34,7 +34,7 @@ func _run() -> void:
 		if not in_hd:
 			stage.hd_view = null
 		await _marks(in_hd)
-		for row in [["sk_thunder_salt", "bounce"], ["sk_spirit_gel", "bounce"], ["sk_soul_needle", "pierce"], ["sk_spirit_gel", "pierce"]]:
+		for row in [["sk_spirit_gel", "bounce"], ["sk_soul_needle", "pierce"]]:
 			await _flight(row[0], row[1], in_hd)
 		await _coat_arc(in_hd)
 	stage.hd_view = hd

@@ -31,6 +31,7 @@ const INDEPENDENT_GUARD := preload("res://scripts/skills/skill_independent_guard
 const LEVEL_LAYOUT := preload("res://scripts/level_layout.gd")
 const LEVEL_PRESET := preload("res://levels/preset.gd")
 const INFINITE_LAYOUT := preload("res://scripts/infinite_field_layout.gd")
+const QUICK_ALCHEMY := preload("res://scripts/run/quick_alchemy.gd")
 const FIELD_EVENTS := preload("res://scripts/field_event_runtime.gd")
 const ALCHEMY_SYSTEM := preload("res://scripts/alchemy/alchemy_system.gd")
 const WORKSHOP_COMBAT := preload("res://scripts/alchemy/workshop_combat.gd")
@@ -109,12 +110,12 @@ var talent_tree_ui
 var talent_service: TALENT_SERVICE
 var cottage := COTTAGE.new()
 var village_view: HD_VILLAGE
-var town_panel: TOWN_PANEL
+@onready var town_panel: TOWN_PANEL = get_node_or_null("Interface/TownDialogue")
 var active_dialogue: Resource
 var town_candidate: StringName = &""
 var town_challenger: StringName = &""
 var town_challenger_time := 0.0
-var town_notice_label: Label
+@onready var town_notice_label: Label = get_node_or_null("Interface/TownNotice")
 var town_notice_time := 0.0
 var town_soldier_near := false
 var town_locked_notice := ""
@@ -162,6 +163,7 @@ var entry_busy := false
 var run_rewards_saved := false
 var infinite_layout
 var field_events: FIELD_EVENTS
+var quick_alchemy: QUICK_ALCHEMY
 var chunk_nodes: Dictionary = {}
 var dormant_drops: Dictionary = {}
 var last_stream_chunk := Vector2i(2147483647, 2147483647)
@@ -288,6 +290,13 @@ func _ready() -> void:
 	$Interface.visible = stage_active
 	setup_combat_canvas()
 	if combat:
+		var recover := QUICK_ALCHEMY.saved_receipt(save, RunConfig.entry_id)
+		var settled: Array = save.get_value("settled_runs", "ids", [])
+		if level_id == &"greyford_01" and incoming_run.is_empty() and recover.has("state") and not settled.has(RunConfig.entry_id):
+			incoming_run = recover.state.duplicate(true)
+			if not recover.selected.is_empty():
+				incoming_run.quick_alchemy_pick = recover.selected
+			field_seed = int(incoming_run.stage_seed)
 		if field_seed == 0:
 			rng.randomize()
 		else:
@@ -343,6 +352,11 @@ func _ready() -> void:
 		$Interface.add_child(portal_dialog)
 		if not incoming_run.is_empty():
 			restore_run(incoming_run)
+			if incoming_run.has("quick_alchemy_pick"):
+				apply_upgrade(incoming_run.quick_alchemy_pick)
+		if level_id == &"greyford_01" or not QUICK_ALCHEMY.saved_receipt(save, run_manager.run_id).is_empty():
+			quick_alchemy = QUICK_ALCHEMY.new()
+			quick_alchemy.setup(self)
 		if stage_is_boss:
 			start_boss_actor()
 		elif enemy_config:
@@ -373,13 +387,8 @@ func _ready() -> void:
 		workbench_ui.setup(self, alchemy_service, profile_store)
 		if town_done(&"V01"):
 			town_captain_post = &"" if town_done(&"V03") else &"V03"
-		town_panel = TOWN_PANEL.new()
-		$Interface.add_child(town_panel)
-		town_notice_label = hint.duplicate() as Label
-		town_notice_label.position.y -= 30.0
-		town_notice_label.add_theme_color_override("font_color", Color("#ffdd89"))
-		town_notice_label.hide()
-		$Interface.add_child(town_notice_label)
+		if town_notice_label:
+			town_notice_label.hide()
 		if DisplayServer.get_name() != "headless":
 			village_view = HD_VILLAGE.new()
 			add_child(village_view)
@@ -396,6 +405,12 @@ func _ready() -> void:
 	if is_infinite_field():
 		field_events = FIELD_EVENTS.new()
 		field_events.setup(self)
+		if incoming_run.has("quick_alchemy_position"):
+			player.position = incoming_run.quick_alchemy_position
+			field_events.completed = incoming_run.quick_alchemy_branches.duplicate(true)
+			boss_gate_cuts = int(incoming_run.quick_alchemy_gate_cuts)
+			if incoming_run.quick_alchemy_gate_ready:
+				update_boss_gate()
 	if boss_gate_hud and level_id == &"greyford_01":
 		boss_gate_hud.attach(self)
 		record_greyford("run_start", {"base": portal_open_seconds,
@@ -522,6 +537,24 @@ func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 		return
 	entry_busy = true
 	entry_select_ui.set_busy(true)
+	# The village reuses the active Greyford entry if a reveal was saved before interruption.
+	var previous_id := String(save.get_value("entry", "last_id", ""))
+	var previous := QUICK_ALCHEMY.saved_receipt(save, previous_id)
+	if id == &"greyford_01" and previous.has("state") and not profile_store.has_settled(previous_id):
+		var resume: Dictionary = previous.state.duplicate(true)
+		if not previous.selected.is_empty():
+			resume.quick_alchemy_pick = previous.selected
+		var resumed = prepare_stage(id, resume)
+		if resumed != null:
+			RunConfig.begin_entry(id, resume.items)
+			RunConfig.entry_id = previous_id
+			RunConfig.confirm_entry()
+			publish_stage(resumed)
+			return
+		entry_select_ui.show_error("本局炼金回执恢复失败，请检查关卡配置。")
+		entry_busy = false
+		entry_select_ui.set_busy(false)
+		return
 	RunConfig.begin_entry(id, loadout)
 	var next = prepare_stage(id)
 	if next == null:
@@ -967,6 +1000,7 @@ func update_town(delta: float) -> void:
 		hint.text = "F  " + town_dialogue_at(town_candidate).target
 	else:
 		hint.text = "WASD 移动   ·   " + town_objective()
+	hint.visible = not hint.text.is_empty()
 
 func town_objective() -> String:
 	if not town_done(&"V01"):
@@ -1111,6 +1145,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if field_events and field_events.timed:
 		field_events.tick_charge(delta, last_hp_loss_frame == Engine.get_physics_frames())
+	var picked_origin_xp := false
 	for i in range(pickups.size() - 1, -1, -1):
 		var pickup := pickups[i]
 		var art: Sprite2D = pickup.sprite
@@ -1123,14 +1158,10 @@ func _physics_process(delta: float) -> void:
 			else:
 				xp += 1
 				if pickup.origin_xp:
+					picked_origin_xp = true
 					field_events.origin_xp_pickups += 1
 					record_greyford("origin_xp_picked", {"count": field_events.origin_xp_pickups,
 						"xp": xp, "level": level})
-				if xp >= level * 6:
-					xp -= level * 6
-					level += 1
-					offer_upgrade()
-					record_greyford("level_up", {"level": level, "origin_xp": pickup.origin_xp})
 			art.queue_free()
 			pickups.remove_at(i)
 	# 素材掉落吸附拾取（V1.1 第3.2节）：玩家进入范围自动入账
@@ -1149,6 +1180,13 @@ func _physics_process(delta: float) -> void:
 			dsprite.queue_free()
 			material_drops.remove_at(i)
 
+	if quick_alchemy:
+		quick_alchemy.tick(delta)
+	if xp >= level * 6 and not upgrade_ui.visible and (not quick_alchemy or not quick_alchemy.pending()):
+		xp -= level * 6
+		level += 1
+		offer_upgrade()
+		record_greyford("level_up", {"level": level, "origin_xp": picked_origin_xp})
 	if level_id == &"greyford_01":
 		update_boss_gate()
 		update_field_hint()
@@ -1457,6 +1495,9 @@ func offer_upgrade() -> void:
 		upgrade_ui.offer(candidates)
 
 func apply_upgrade(pick: Dictionary) -> void:
+	if quick_alchemy and quick_alchemy.choosing and not quick_alchemy.choose(pick):
+		show_pickup_notice("发现升级选择保存失败 · 请重试")
+		return
 	if alchemy_system:
 		alchemy_system.apply_upgrade(pick)
 		upgrades_chosen += 1
@@ -2128,12 +2169,19 @@ func settle_run() -> bool:
 		return true
 	if not run_manager:
 		return false
+	if profile_store.has_settled(run_manager.run_id):
+		run_rewards_saved = true
+		return true
 	var before: Dictionary = profile_store.snapshot()
 	if town_first_clear and not town_done(&"c01_cleared"):
 		save.set_value("town_story", "c01_cleared", true)
 		for id: String in TOWN_DIALOGUES[3].first_clear_materials:
 			profile_store.material_inventory[id] = profile_store.material_count(id) + TOWN_DIALOGUES[3].first_clear_materials[id]
 	save.set_value("village", "coins", int(save.get_value("village", "coins", 0)) + coins)
+	if quick_alchemy and not quick_alchemy.receipt.is_empty():
+		var settled_receipt: Dictionary = quick_alchemy.receipt.duplicate(true)
+		settled_receipt.erase("state")
+		save.set_value(QUICK_ALCHEMY.SECTION, run_manager.run_id + ":" + QUICK_ALCHEMY.POINT_ID, settled_receipt)
 	if not run_manager.settle_run_materials("exit"):
 		profile_store.restore(before)
 		return false

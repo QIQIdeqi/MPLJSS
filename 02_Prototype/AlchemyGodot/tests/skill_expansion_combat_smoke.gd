@@ -69,7 +69,7 @@ func _combined_runes() -> void:
 	_run(manager, .85, Vector2.ZERO, foes)
 	check(emitted.any(func(fx: Dictionary) -> bool: return fx.get("skill_id") == "sk_alchemy_burst"),
 		"Lightning emits burst while bounce is equipped")
-	check(hits.size() == 4 and hits.back().entry == foes[2], "Lightning also chains two bounces from the same cast")
+	check(hits.size() == 2 and hits.back().entry == foes[1], "Mixed runes produce only the direct hit and one splash")
 
 func _thunder_salt() -> void:
 	var ordinary := _enemy(Vector2(24, 0))
@@ -133,8 +133,8 @@ func _wind_flask() -> void:
 	manager.cast_equipped(0.0, Vector2.ZERO, [boss], _record_hit)
 	check(manager.runtimes[0].ready(), "boss-only encounter does not consume wind cooldown")
 	manager.cast_equipped(0.0, Vector2.ZERO, [ordinary, boss], _record_hit)
-	check(is_equal_approx(ordinary.body.position.x, 48.0 + 64.0 * .9 * .7), "split cones push each body once at the quality's strength")
-	check(boss.body.position == Vector2(65, 0) and emitted.size() == 2 and hits.is_empty(), "split wind ignores boss and displays both cones")
+	check(is_equal_approx(ordinary.body.position.x, 48.0 + 64.0 * .9), "unsupported split preserves normal wind push")
+	check(boss.body.position == Vector2(65, 0) and emitted.size() == 1 and hits.is_empty(), "wind ignores boss and displays one cone")
 
 func _renewal_flask() -> void:
 	var manager := _skill(&"sk_renewal_flask", true)
@@ -163,8 +163,8 @@ func _rune_behaviors() -> void:
 	var m := _skill(&"sk_soul_needle")
 	m.ability_id = &"burst"
 	_run(m, .6, Vector2.ZERO, [a, b])
-	check(hits.filter(func(h): return h.entry == a).size() == 3 and hits.filter(func(h): return h.entry == b).size() == 1,
-		"three needles cause only one splash, excluding the primary")
+	check(hits.filter(func(h): return h.entry == a).size() == 3 and hits.filter(func(h): return h.entry == b).is_empty(),
+		"three needles hit the primary without triggering burst")
 
 	m = _skill(&"sk_spirit_gel")
 	m.ability_id = &"bounce"
@@ -219,7 +219,7 @@ func _burst_quality_boundaries() -> void:
 			"Burst honors both sides of the %.1f× radius boundary" % scale)
 
 func _bounce_flights() -> void:
-	for id: StringName in [&"sk_thunder_salt", &"sk_spirit_gel"]:
+	for id: StringName in [&"sk_spirit_gel"]:
 		var manager := _skill(id)
 		manager.ability_id = &"bounce"
 		var first := _enemy(Vector2(55, 0))
@@ -293,7 +293,7 @@ func _bounce_flights() -> void:
 			check(hits.size() == 1 and manager.active.is_empty(), "cancelled bounce cannot damage a third body: " + id + ", " + reason)
 
 func _pierce_flights() -> void:
-	for id: StringName in [&"sk_soul_needle", &"sk_spirit_gel"]:
+	for id: StringName in [&"sk_soul_needle"]:
 		var first := _enemy(Vector2(65, 0))
 		var second := _enemy(Vector2(110, 2))
 		var third := _enemy(Vector2(145, 0))

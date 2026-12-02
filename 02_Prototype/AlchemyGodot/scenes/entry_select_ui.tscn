@@ -1,370 +1,361 @@
-[gd_scene format=3]
-[ext_resource type="Script" path="res://scripts/alchemy/entry_select_ui.gd" id="1"]
-[ext_resource type="Texture2D" path="res://art/ui/alchemy_figma/panel_ornate_9.png" id="Frame"]
-[ext_resource type="Texture2D" path="res://art/ui/combat/panel_grain.png" id="Grain"]
-[ext_resource type="Texture2D" path="res://art/ui/alchemy_figma/button_default.png" id="normal"]
-[ext_resource type="Texture2D" path="res://art/ui/alchemy_figma/button_hover.png" id="hover"]
-[ext_resource type="Texture2D" path="res://art/ui/alchemy_figma/button_pressed.png" id="pressed"]
-[ext_resource type="Texture2D" path="res://art/ui/alchemy_figma/button_disabled.png" id="disabled"]
-[ext_resource type="Texture2D" path="res://art/ui/alchemy_figma/button_focus.png" id="focus"]
-[sub_resource type="StyleBoxTexture" id="normal"]
-texture = ExtResource("normal")
-texture_margin_left = 29.0
-texture_margin_right = 29.0
-texture_margin_top = 7.0
-texture_margin_bottom = 7.0
-content_margin_left = 18.0
-content_margin_right = 18.0
-content_margin_top = 7.0
-content_margin_bottom = 7.0
-[sub_resource type="StyleBoxTexture" id="hover"]
-texture = ExtResource("hover")
-texture_margin_left = 29.0
-texture_margin_right = 29.0
-texture_margin_top = 7.0
-texture_margin_bottom = 7.0
-content_margin_left = 18.0
-content_margin_right = 18.0
-content_margin_top = 7.0
-content_margin_bottom = 7.0
-[sub_resource type="StyleBoxTexture" id="pressed"]
-texture = ExtResource("pressed")
-texture_margin_left = 29.0
-texture_margin_right = 29.0
-texture_margin_top = 7.0
-texture_margin_bottom = 7.0
-content_margin_left = 18.0
-content_margin_right = 18.0
-content_margin_top = 7.0
-content_margin_bottom = 7.0
+[gd_scene format=3 uid="uid://chvmcp8nmwryy"]
+
+[ext_resource type="Script" uid="uid://co1f0mx5sp1or" path="res://scripts/alchemy/entry_select_ui.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://ddbekvrm3aby0" path="res://art/ui/alchemy_figma/button_disabled.png" id="disabled"]
+[ext_resource type="Texture2D" uid="uid://dja3wwyn27a2w" path="res://art/ui/alchemy_figma/button_focus.png" id="focus"]
+[ext_resource type="Texture2D" uid="uid://c0344bo4ndu6k" path="res://art/ui/alchemy_figma/button_hover.png" id="hover"]
+[ext_resource type="Texture2D" uid="uid://c27326yucq7uy" path="res://art/ui/alchemy_figma/button_default.png" id="normal"]
+[ext_resource type="Texture2D" uid="uid://y0qrk70urven" path="res://art/ui/alchemy_figma/button_pressed.png" id="pressed"]
+[ext_resource type="Texture2D" uid="uid://7sfswh6uyjn4" path="res://assets/ui/UI.png" id="VillageFrame"]
+
 [sub_resource type="StyleBoxTexture" id="disabled"]
+content_margin_left = 18.0
+content_margin_top = 7.0
+content_margin_right = 18.0
+content_margin_bottom = 7.0
 texture = ExtResource("disabled")
 texture_margin_left = 29.0
-texture_margin_right = 29.0
 texture_margin_top = 7.0
+texture_margin_right = 29.0
 texture_margin_bottom = 7.0
-content_margin_left = 18.0
-content_margin_right = 18.0
-content_margin_top = 7.0
-content_margin_bottom = 7.0
+
 [sub_resource type="StyleBoxTexture" id="focus"]
+content_margin_left = 18.0
+content_margin_top = 7.0
+content_margin_right = 18.0
+content_margin_bottom = 7.0
 texture = ExtResource("focus")
 texture_margin_left = 29.0
-texture_margin_right = 29.0
 texture_margin_top = 7.0
+texture_margin_right = 29.0
 texture_margin_bottom = 7.0
+
+[sub_resource type="StyleBoxTexture" id="hover"]
 content_margin_left = 18.0
-content_margin_right = 18.0
 content_margin_top = 7.0
+content_margin_right = 18.0
 content_margin_bottom = 7.0
+texture = ExtResource("hover")
+texture_margin_left = 29.0
+texture_margin_top = 7.0
+texture_margin_right = 29.0
+texture_margin_bottom = 7.0
+
+[sub_resource type="StyleBoxTexture" id="normal"]
+content_margin_left = 18.0
+content_margin_top = 7.0
+content_margin_right = 18.0
+content_margin_bottom = 7.0
+texture = ExtResource("normal")
+texture_margin_left = 29.0
+texture_margin_top = 7.0
+texture_margin_right = 29.0
+texture_margin_bottom = 7.0
+
+[sub_resource type="StyleBoxTexture" id="pressed"]
+content_margin_left = 18.0
+content_margin_top = 7.0
+content_margin_right = 18.0
+content_margin_bottom = 7.0
+texture = ExtResource("pressed")
+texture_margin_left = 29.0
+texture_margin_top = 7.0
+texture_margin_right = 29.0
+texture_margin_bottom = 7.0
+
 [sub_resource type="Theme" id="theme"]
 default_font_size = 16
 Button/colors/font_color = Color(0.96, 0.87, 0.7, 1)
 Button/colors/font_hover_color = Color(1, 0.93, 0.78, 1)
-Label/colors/font_color = Color(0.88, 0.8, 0.66, 1)
-Button/styles/normal = SubResource("normal")
-Button/styles/hover = SubResource("hover")
-Button/styles/pressed = SubResource("pressed")
 Button/styles/disabled = SubResource("disabled")
 Button/styles/focus = SubResource("focus")
+Button/styles/hover = SubResource("hover")
+Button/styles/normal = SubResource("normal")
+Button/styles/pressed = SubResource("pressed")
+Label/colors/font_color = Color(0.88, 0.8, 0.66, 1)
 
-[node name="EntrySelectUI" type="CanvasLayer"]
+[node name="EntrySelectUI" type="CanvasLayer" unique_id=1156791799]
 process_mode = 3
 layer = 20
-visible = false
 script = ExtResource("1")
 
-[node name="Shade" type="ColorRect" parent="."]
+[node name="Shade" type="ColorRect" parent="." unique_id=194607330]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 color = Color(0.025, 0.025, 0.025, 0.72)
 
-[node name="Panel" type="Control" parent="."]
-offset_left = 50.0
-offset_top = 50.0
-offset_right = 1230.0
-offset_bottom = 670.0
+[node name="Panel" type="Control" parent="." unique_id=372143376]
+layout_mode = 3
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -590.0
+offset_top = -310.0
+offset_right = 590.0
+offset_bottom = 310.0
 theme = SubResource("theme")
 
-[node name="Background" type="ColorRect" parent="Panel"]
+[node name="Background" type="NinePatchRect" parent="Panel" unique_id=894000732]
+layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 12.0
-offset_top = 12.0
-offset_right = -12.0
-offset_bottom = -12.0
-mouse_filter = 2
-color = Color(0.14, 0.105, 0.085, 1)
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("VillageFrame")
+region_rect = Rect2(7, 5, 779, 294)
+patch_margin_left = 95
+patch_margin_top = 75
+patch_margin_right = 95
+patch_margin_bottom = 75
 
-[node name="Grain" type="TextureRect" parent="Panel"]
+[node name="Margin" type="MarginContainer" parent="Panel" unique_id=2113047800]
+layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 12.0
-offset_top = 12.0
-offset_right = -12.0
-offset_bottom = -12.0
-mouse_filter = 2
-texture = ExtResource("Grain")
-expand_mode = 1
-stretch_mode = 1
-
-[node name="Frame" type="NinePatchRect" parent="Panel"]
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-texture = ExtResource("Frame")
-patch_margin_left = 40
-patch_margin_right = 40
-patch_margin_top = 37
-patch_margin_bottom = 37
-axis_stretch_horizontal = 1
-axis_stretch_vertical = 1
-draw_center = false
-
-[node name="Margin" type="MarginContainer" parent="Panel"]
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 theme_override_constants/margin_left = 34
-theme_override_constants/margin_right = 34
 theme_override_constants/margin_top = 27
+theme_override_constants/margin_right = 34
 theme_override_constants/margin_bottom = 27
 
-[node name="Content" type="VBoxContainer" parent="Panel/Margin"]
+[node name="Content" type="VBoxContainer" parent="Panel/Margin" unique_id=266046691]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="Header" type="HBoxContainer" parent="Panel/Margin/Content"]
+[node name="Header" type="HBoxContainer" parent="Panel/Margin/Content" unique_id=52137511]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="Titles" type="VBoxContainer" parent="Panel/Margin/Content/Header"]
+[node name="Titles" type="VBoxContainer" parent="Panel/Margin/Content/Header" unique_id=1387185222]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 2
 
-[node name="Title" type="Label" parent="Panel/Margin/Content/Header/Titles"]
+[node name="Title" type="Label" parent="Panel/Margin/Content/Header/Titles" unique_id=508732570]
 layout_mode = 2
-text = "出 战 准 备"
-theme_override_font_sizes/font_size = 31
 theme_override_colors/font_color = Color(0.97, 0.89, 0.69, 1)
+theme_override_font_sizes/font_size = 31
+text = "出 战 准 备"
 
-[node name="Subtitle" type="Label" parent="Panel/Margin/Content/Header/Titles"]
+[node name="Subtitle" type="Label" parent="Panel/Margin/Content/Header/Titles" unique_id=467582727]
 layout_mode = 2
-text = "选好目的地与本局携带的道具，再从雾门出发。"
 theme_override_font_sizes/font_size = 14
+text = "选好目的地与本局携带的道具，再从雾门出发。"
 
-[node name="Close" type="Button" parent="Panel/Margin/Content/Header"]
+[node name="Close" type="Button" parent="Panel/Margin/Content/Header" unique_id=1940962726]
 unique_name_in_owner = true
-layout_mode = 2
 custom_minimum_size = Vector2(42, 40)
-size_flags_vertical = 4
-text = "×"
-tooltip_text = "取消出战准备，返回村庄（Esc）"
-
-[node name="HeaderLine" type="HSeparator" parent="Panel/Margin/Content"]
 layout_mode = 2
-modulate = Color(0.65, 0.5, 0.31, 0.65)
+size_flags_vertical = 4
+tooltip_text = "取消出战准备，返回村庄（Esc）"
+text = "×"
 
-[node name="Columns" type="HBoxContainer" parent="Panel/Margin/Content"]
+[node name="HeaderLine" type="HSeparator" parent="Panel/Margin/Content" unique_id=1277427114]
+modulate = Color(0.65, 0.5, 0.31, 0.65)
+layout_mode = 2
+
+[node name="Columns" type="HBoxContainer" parent="Panel/Margin/Content" unique_id=584892704]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 22
 
-[node name="Destination" type="VBoxContainer" parent="Panel/Margin/Content/Columns"]
+[node name="Destination" type="VBoxContainer" parent="Panel/Margin/Content/Columns" unique_id=462773329]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 10
 
-[node name="Heading" type="Label" parent="Panel/Margin/Content/Columns/Destination"]
+[node name="Heading" type="Label" parent="Panel/Margin/Content/Columns/Destination" unique_id=1929481698]
 layout_mode = 2
-text = "① 选择目的地"
 theme_override_font_sizes/font_size = 22
+text = "① 选择目的地"
 
-[node name="Row" type="HBoxContainer" parent="Panel/Margin/Content/Columns/Destination"]
+[node name="Row" type="HBoxContainer" parent="Panel/Margin/Content/Columns/Destination" unique_id=1603537317]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 12
 
-[node name="LevelScroll" type="ScrollContainer" parent="Panel/Margin/Content/Columns/Destination/Row"]
-layout_mode = 2
+[node name="LevelScroll" type="ScrollContainer" parent="Panel/Margin/Content/Columns/Destination/Row" unique_id=1819012995]
 custom_minimum_size = Vector2(154, 0)
+layout_mode = 2
 horizontal_scroll_mode = 0
 
-[node name="LevelList" type="VBoxContainer" parent="Panel/Margin/Content/Columns/Destination/Row/LevelScroll"]
+[node name="LevelList" type="VBoxContainer" parent="Panel/Margin/Content/Columns/Destination/Row/LevelScroll" unique_id=1354321412]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
-[node name="Details" type="VBoxContainer" parent="Panel/Margin/Content/Columns/Destination/Row"]
+[node name="Details" type="VBoxContainer" parent="Panel/Margin/Content/Columns/Destination/Row" unique_id=166082938]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 10
 
-[node name="LevelPreview" type="TextureRect" parent="Panel/Margin/Content/Columns/Destination/Row/Details"]
+[node name="LevelPreview" type="TextureRect" parent="Panel/Margin/Content/Columns/Destination/Row/Details" unique_id=1670905241]
 unique_name_in_owner = true
-layout_mode = 2
 custom_minimum_size = Vector2(0, 155)
+layout_mode = 2
 mouse_filter = 2
 expand_mode = 1
 stretch_mode = 6
 
-[node name="DestinationTitle" type="Label" parent="Panel/Margin/Content/Columns/Destination/Row/Details"]
+[node name="DestinationTitle" type="Label" parent="Panel/Margin/Content/Columns/Destination/Row/Details" unique_id=660918716]
 unique_name_in_owner = true
 layout_mode = 2
-text = "第一关 · 格雷弗德外围"
-theme_override_font_sizes/font_size = 20
-autowrap_mode = 3
 theme_override_colors/font_color = Color(0.98, 0.9, 0.71, 1)
+theme_override_font_sizes/font_size = 20
+text = "第一关 · 格雷弗德外围"
+autowrap_mode = 3
 
-[node name="DescriptionScroll" type="ScrollContainer" parent="Panel/Margin/Content/Columns/Destination/Row/Details"]
+[node name="DescriptionScroll" type="ScrollContainer" parent="Panel/Margin/Content/Columns/Destination/Row/Details" unique_id=29637028]
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="DescriptionContent" type="VBoxContainer" parent="Panel/Margin/Content/Columns/Destination/Row/Details/DescriptionScroll"]
+[node name="DescriptionContent" type="VBoxContainer" parent="Panel/Margin/Content/Columns/Destination/Row/Details/DescriptionScroll" unique_id=1559594723]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 10
 
-[node name="DestinationDescription" type="Label" parent="Panel/Margin/Content/Columns/Destination/Row/Details/DescriptionScroll/DescriptionContent"]
+[node name="DestinationDescription" type="Label" parent="Panel/Margin/Content/Columns/Destination/Row/Details/DescriptionScroll/DescriptionContent" unique_id=1055407985]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_font_sizes/font_size = 14
 text = "随机场地 · 地块和物件每局重新生成"
-theme_override_font_sizes/font_size = 14
 autowrap_mode = 3
 
-[node name="BossRule" type="Label" parent="Panel/Margin/Content/Columns/Destination/Row/Details/DescriptionScroll/DescriptionContent"]
+[node name="BossRule" type="Label" parent="Panel/Margin/Content/Columns/Destination/Row/Details/DescriptionScroll/DescriptionContent" unique_id=227626391]
 unique_name_in_owner = true
 layout_mode = 2
-text = "自由挑战 · 5 分钟后可自愿进入 Boss 场"
 theme_override_font_sizes/font_size = 14
+text = "自由挑战 · 5 分钟后可自愿进入 Boss 场"
 autowrap_mode = 3
 
-[node name="ChooseHint" type="Label" parent="Panel/Margin/Content/Columns/Destination/Row/Details/DescriptionScroll/DescriptionContent"]
+[node name="ChooseHint" type="Label" parent="Panel/Margin/Content/Columns/Destination/Row/Details/DescriptionScroll/DescriptionContent" unique_id=1788762092]
 layout_mode = 2
-text = "点击左侧关卡更新预览。\n切换目的地会保留已选道具。"
 theme_override_font_sizes/font_size = 12
+text = "点击左侧关卡更新预览。
+切换目的地会保留已选道具。"
 autowrap_mode = 3
 
-[node name="Divider" type="VSeparator" parent="Panel/Margin/Content/Columns"]
-layout_mode = 2
+[node name="Divider" type="VSeparator" parent="Panel/Margin/Content/Columns" unique_id=2050692828]
 modulate = Color(0.65, 0.5, 0.31, 0.65)
+layout_mode = 2
 
-[node name="Abilities" type="VBoxContainer" parent="Panel/Margin/Content/Columns"]
+[node name="Abilities" type="VBoxContainer" parent="Panel/Margin/Content/Columns" unique_id=888321157]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 10
 
-[node name="Heading" type="Label" parent="Panel/Margin/Content/Columns/Abilities"]
+[node name="Heading" type="Label" parent="Panel/Margin/Content/Columns/Abilities" unique_id=1925111841]
 layout_mode = 2
-text = "② 本局战斗道具 · 携带 1 件"
 theme_override_font_sizes/font_size = 22
+text = "② 本局战斗道具 · 携带 1 件"
 
-[node name="AbilityScroll" type="ScrollContainer" parent="Panel/Margin/Content/Columns/Abilities"]
+[node name="AbilityScroll" type="ScrollContainer" parent="Panel/Margin/Content/Columns/Abilities" unique_id=1810379176]
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="AbilityContent" type="VBoxContainer" parent="Panel/Margin/Content/Columns/Abilities/AbilityScroll"]
+[node name="AbilityContent" type="VBoxContainer" parent="Panel/Margin/Content/Columns/Abilities/AbilityScroll" unique_id=1191765261]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
-[node name="InitialAbility" type="VBoxContainer" parent="Panel/Margin/Content/Columns/Abilities/AbilityScroll/AbilityContent"]
+[node name="InitialAbility" type="VBoxContainer" parent="Panel/Margin/Content/Columns/Abilities/AbilityScroll/AbilityContent" unique_id=1824087281]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="AbilityGrid" type="GridContainer" parent="Panel/Margin/Content/Columns/Abilities/AbilityScroll/AbilityContent"]
+[node name="AbilityGrid" type="GridContainer" parent="Panel/Margin/Content/Columns/Abilities/AbilityScroll/AbilityContent" unique_id=1852160464]
 unique_name_in_owner = true
 layout_mode = 2
-columns = 2
 theme_override_constants/h_separation = 9
 theme_override_constants/v_separation = 9
+columns = 2
 
-[node name="AbilityHint" type="Label" parent="Panel/Margin/Content/Columns/Abilities"]
+[node name="AbilityHint" type="Label" parent="Panel/Margin/Content/Columns/Abilities" unique_id=1584246178]
 unique_name_in_owner = true
 layout_mode = 2
-text = "基础炼金可免费出战，成品可在村庄工房制作。"
 theme_override_font_sizes/font_size = 12
+text = "基础炼金可免费出战，成品可在村庄工房制作。"
 autowrap_mode = 3
 
-[node name="Feedback" type="Label" parent="Panel/Margin/Content"]
+[node name="Feedback" type="Label" parent="Panel/Margin/Content" unique_id=855709811]
 unique_name_in_owner = true
 layout_mode = 2
-text = "确认入场后消耗所选成品一件。"
 theme_override_font_sizes/font_size = 13
+text = "确认入场后消耗所选成品一件。"
 autowrap_mode = 3
 
-[node name="FooterLine" type="HSeparator" parent="Panel/Margin/Content"]
-layout_mode = 2
+[node name="FooterLine" type="HSeparator" parent="Panel/Margin/Content" unique_id=1382162517]
 modulate = Color(0.65, 0.5, 0.31, 0.65)
+layout_mode = 2
 
-[node name="Footer" type="HBoxContainer" parent="Panel/Margin/Content"]
+[node name="Footer" type="HBoxContainer" parent="Panel/Margin/Content" unique_id=255008761]
 layout_mode = 2
 theme_override_constants/separation = 22
 
-[node name="DestinationInfo" type="VBoxContainer" parent="Panel/Margin/Content/Footer"]
+[node name="DestinationInfo" type="VBoxContainer" parent="Panel/Margin/Content/Footer" unique_id=1392244876]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="Label" type="Label" parent="Panel/Margin/Content/Footer/DestinationInfo"]
+[node name="Label" type="Label" parent="Panel/Margin/Content/Footer/DestinationInfo" unique_id=736183326]
 layout_mode = 2
+theme_override_font_sizes/font_size = 12
 text = "目的地"
-theme_override_font_sizes/font_size = 12
 
-[node name="DestinationSummary" type="Label" parent="Panel/Margin/Content/Footer/DestinationInfo"]
+[node name="DestinationSummary" type="Label" parent="Panel/Margin/Content/Footer/DestinationInfo" unique_id=2142301168]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_font_sizes/font_size = 16
 text = "未选择目的地"
-theme_override_font_sizes/font_size = 16
 text_overrun_behavior = 3
 
-[node name="AbilityInfo" type="VBoxContainer" parent="Panel/Margin/Content/Footer"]
-layout_mode = 2
+[node name="AbilityInfo" type="VBoxContainer" parent="Panel/Margin/Content/Footer" unique_id=272750821]
 custom_minimum_size = Vector2(110, 0)
-
-[node name="Label" type="Label" parent="Panel/Margin/Content/Footer/AbilityInfo"]
 layout_mode = 2
+
+[node name="Label" type="Label" parent="Panel/Margin/Content/Footer/AbilityInfo" unique_id=481554713]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
 text = "本局携带"
-theme_override_font_sizes/font_size = 12
 
-[node name="AbilitySummary" type="Label" parent="Panel/Margin/Content/Footer/AbilityInfo"]
+[node name="AbilitySummary" type="Label" parent="Panel/Margin/Content/Footer/AbilityInfo" unique_id=850553313]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_font_sizes/font_size = 16
 text = "基础炼金"
-theme_override_font_sizes/font_size = 16
 text_overrun_behavior = 3
 
-[node name="CostInfo" type="VBoxContainer" parent="Panel/Margin/Content/Footer"]
-layout_mode = 2
+[node name="CostInfo" type="VBoxContainer" parent="Panel/Margin/Content/Footer" unique_id=1536800242]
 custom_minimum_size = Vector2(210, 0)
-
-[node name="Label" type="Label" parent="Panel/Margin/Content/Footer/CostInfo"]
 layout_mode = 2
-text = "本次消耗"
-theme_override_font_sizes/font_size = 12
 
-[node name="CostSummary" type="Label" parent="Panel/Margin/Content/Footer/CostInfo"]
+[node name="Label" type="Label" parent="Panel/Margin/Content/Footer/CostInfo" unique_id=533948862]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "本次消耗"
+
+[node name="CostSummary" type="Label" parent="Panel/Margin/Content/Footer/CostInfo" unique_id=585724804]
 unique_name_in_owner = true
 layout_mode = 2
-text = "不消耗"
 theme_override_font_sizes/font_size = 16
+text = "不消耗"
 text_overrun_behavior = 3
 
-[node name="Cancel" type="Button" parent="Panel/Margin/Content/Footer"]
+[node name="Cancel" type="Button" parent="Panel/Margin/Content/Footer" unique_id=810580575]
 unique_name_in_owner = true
-layout_mode = 2
 custom_minimum_size = Vector2(140, 46)
+layout_mode = 2
 text = "Esc 返回村庄"
 
-[node name="Confirm" type="Button" parent="Panel/Margin/Content/Footer"]
+[node name="Confirm" type="Button" parent="Panel/Margin/Content/Footer" unique_id=33934808]
 unique_name_in_owner = true
-layout_mode = 2
 custom_minimum_size = Vector2(158, 46)
+layout_mode = 2
 text = "确认出发  ›"

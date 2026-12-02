@@ -68,6 +68,11 @@ func _physics_process(delta: float) -> void:
 	advance_webs(delta)
 	_advance_test_pursuit(delta)
 	for dummy in enemies:
+		if _rune_example_active and dummy.body is FIELD_ENEMY:
+			var body: FIELD_ENEMY = dummy.body
+			if body.hurt_left > 0.0:
+				body.hurt_left = maxf(0.0, body.hurt_left - delta)
+				body.update_art()
 		dummy.freeze_left = maxf(0.0, float(dummy.get("freeze_left", 0.0)) - delta)
 		dummy.slow_left = maxf(0.0, float(dummy.get("slow_left", 0.0)) - delta)
 		var pending: Dictionary = dummy.get("windup", {})
@@ -196,8 +201,14 @@ func prepare_rune_example() -> void:
 			offsets = [Vector2(95, 0), Vector2(141, 10), Vector2(235, 60)]
 			test_skills().runtime_for(&"sk_thunder_salt").cooldown_left = 2.0
 		"collision":
+			var body := FIELD_ENEMY.new()
+			body.name = "CollisionSlime"
+			body.setup(FIELD_ENEMY.Kind.SLIME, player.movement_bounds, PURSUER_ART)
+			enemies[0].body.queue_free()
+			actors.add_child(body)
+			enemies[0].body = body
 			enemies[0].anchored = false
-			offsets = [Vector2(85, 0), Vector2(113, 0), Vector2(145, 30)]
+			offsets = [Vector2(85, 0), Vector2(153, 0), Vector2(190, 55)]
 	for i in enemies.size():
 		enemies[i].body.position = TEST_SPAWN + offsets[i]
 

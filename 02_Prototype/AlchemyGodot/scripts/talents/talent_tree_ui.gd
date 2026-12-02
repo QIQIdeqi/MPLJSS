@@ -37,6 +37,7 @@ var _displayed_rank := 0
 
 
 func _ready() -> void:
+	hide()
 	_back.pressed.connect(close)
 	_purchase.pressed.connect(_on_purchase)
 	_map.resized.connect(_fit_graph)
@@ -110,9 +111,11 @@ func _input(event: InputEvent) -> void:
 
 
 func _fit_graph() -> void:
-	var zoom := minf(_map.size.x / MAP_SIZE.x, _map.size.y / MAP_SIZE.y)
+	var style := _map.get_theme_stylebox("panel")
+	var available := _map.size - style.get_minimum_size()
+	var zoom := maxf(0.01, minf(available.x / MAP_SIZE.x, available.y / MAP_SIZE.y))
 	_graph.scale = Vector2.ONE * zoom
-	_graph.position = (_map.size - MAP_SIZE * zoom) * 0.5
+	_graph.position = style.get_offset() + (available - MAP_SIZE * zoom) * 0.5
 
 
 func _add_node(id: StringName, point: Vector2, size_px: float, title: String) -> void:

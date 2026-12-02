@@ -58,13 +58,16 @@ func _process(_delta: float) -> void:
 	update_gate(field.boss_gate_threshold() - field.run_time, opened, door, can_interact, field.gate_cut_capped())
 	if blocked:
 		door_marker = Vector2.INF
-	branch_marker = Vector2.INF if blocked else nearest_branch_marker()
+	refresh_branch_marker(blocked)
 	stay_hint.visible = field.field_events != null and field.field_events.origin_hint_left > 0.0 and not blocked
 	if stay_hint.visible:
 		position_label(stay_hint, "停留读条", project_point(field.player.position) + Vector2(0, 31))
 	if can_interact and not field.first_gate_prompt:
 		field.first_gate_prompt = true
 		field.record_greyford("gate_prompt", {})
+
+func refresh_branch_marker(blocked: bool) -> void:
+	branch_marker = Vector2.INF if blocked else nearest_branch_marker()
 	queue_redraw()
 
 func update_gate(remaining_s: float, opened: bool, door: Vector2, can_interact: bool, cut_capped: bool) -> void:

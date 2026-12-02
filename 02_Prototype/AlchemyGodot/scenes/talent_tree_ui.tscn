@@ -2,17 +2,37 @@
 
 [ext_resource type="Script" path="res://scripts/talents/talent_tree_ui.gd" id="1"]
 
-[sub_resource type="StyleBoxFlat" id="PanelStyle"]
-content_margin_left = 22.0
-content_margin_top = 22.0
-content_margin_right = 22.0
-content_margin_bottom = 22.0
-bg_color = Color(0.075, 0.075, 0.075, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.28, 0.28, 0.28, 1)
+[ext_resource type="Texture2D" path="res://assets/ui/UI.png" id="VillageFrame"]
+
+[sub_resource type="StyleBoxEmpty" id="CompactPadding"]
+content_margin_left = 20.0
+content_margin_top = 9.0
+content_margin_right = 20.0
+content_margin_bottom = 9.0
+
+[sub_resource type="StyleBoxEmpty" id="FramePadding"]
+content_margin_left = 34.0
+content_margin_top = 25.0
+content_margin_right = 34.0
+content_margin_bottom = 25.0
+
+[sub_resource type="AtlasTexture" id="Crop_Title"]
+resource_local_to_scene = true
+atlas = ExtResource("VillageFrame")
+region = Rect2(0, 0, 796, 308)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="Crop_Gold"]
+resource_local_to_scene = true
+atlas = ExtResource("VillageFrame")
+region = Rect2(0, 0, 796, 308)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="Crop_Back"]
+resource_local_to_scene = true
+atlas = ExtResource("VillageFrame")
+region = Rect2(0, 0, 796, 308)
+filter_clip = true
 
 [sub_resource type="StyleBoxFlat" id="ButtonNormal"]
 content_margin_left = 14.0
@@ -75,12 +95,10 @@ TalentMapButton/styles/hover = SubResource("Empty")
 TalentMapButton/styles/normal = SubResource("Empty")
 TalentMapButton/styles/pressed = SubResource("Empty")
 Label/colors/font_color = Color(0.94, 0.94, 0.94, 1)
-Panel/styles/panel = SubResource("PanelStyle")
-PanelContainer/styles/panel = SubResource("PanelStyle")
+Panel/styles/panel = SubResource("FramePadding")
 
 [node name="TalentTreeUI" type="CanvasLayer"]
 layer = 12
-visible = false
 script = ExtResource("1")
 
 [node name="Overlay" type="ColorRect" parent="."]
@@ -115,17 +133,54 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 32
 text = "炼金天赋"
+theme_override_styles/normal = SubResource("CompactPadding")
+
+[node name="Background" type="TextureRect" parent="Overlay/Layout/Header/Title"]
+show_behind_parent = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = SubResource("Crop_Title")
+expand_mode = 1
 
 [node name="Gold" type="Label" parent="Overlay/Layout/Header"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "金币 0"
+theme_override_styles/normal = SubResource("CompactPadding")
+
+[node name="Background" type="TextureRect" parent="Overlay/Layout/Header/Gold"]
+show_behind_parent = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = SubResource("Crop_Gold")
+expand_mode = 1
 
 [node name="Back" type="Button" parent="Overlay/Layout/Header"]
 custom_minimum_size = Vector2(126, 42)
 layout_mode = 2
 size_flags_vertical = 4
 text = "返回 [Esc]"
+theme_override_styles/normal = SubResource("CompactPadding")
+theme_override_styles/hover = SubResource("CompactPadding")
+theme_override_styles/pressed = SubResource("CompactPadding")
+theme_override_colors/font_hover_color = Color(1, 0.867, 0.537, 1)
+theme_override_colors/font_pressed_color = Color(0.84, 0.65, 0.39, 1)
+
+[node name="Background" type="TextureRect" parent="Overlay/Layout/Header/Back"]
+show_behind_parent = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = SubResource("Crop_Back")
+expand_mode = 1
 
 [node name="Body" type="HBoxContainer" parent="Overlay/Layout"]
 layout_mode = 2
@@ -138,18 +193,51 @@ custom_minimum_size = Vector2(272, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="Background" type="NinePatchRect" parent="Overlay/Layout/Body/Map"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = ExtResource("VillageFrame")
+region_rect = Rect2(0, 0, 796, 308)
+patch_margin_left = 52
+patch_margin_top = 42
+patch_margin_right = 52
+patch_margin_bottom = 42
+
 [node name="Graph" type="Control" parent="Overlay/Layout/Body/Map"]
 layout_mode = 0
 offset_right = 900.0
 offset_bottom = 620.0
 mouse_filter = 2
 
-[node name="Details" type="PanelContainer" parent="Overlay/Layout/Body"]
+[node name="Details" type="Panel" parent="Overlay/Layout/Body"]
 custom_minimum_size = Vector2(320, 0)
 layout_mode = 2
 
+[node name="Background" type="NinePatchRect" parent="Overlay/Layout/Body/Details"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = ExtResource("VillageFrame")
+region_rect = Rect2(0, 0, 796, 308)
+patch_margin_left = 52
+patch_margin_top = 42
+patch_margin_right = 52
+patch_margin_bottom = 42
+
 [node name="Scroll" type="ScrollContainer" parent="Overlay/Layout/Body/Details"]
-layout_mode = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 34.0
+offset_top = 25.0
+offset_right = -34.0
+offset_bottom = -25.0
 horizontal_scroll_mode = 0
 follow_focus = true
 

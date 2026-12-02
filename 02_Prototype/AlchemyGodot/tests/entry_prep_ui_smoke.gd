@@ -49,10 +49,10 @@ func _run() -> void:
 		check(button.get_child(0).get_combined_minimum_size().y <= button.size.y + 1, "%s content fits card height" % button.name)
 	check(ui.ability_summary.size.x >= 100, "ability summary has space for its full name")
 	ui.select_ability(&"burst")
-	check(ui.selected_ability == &"burst", "in-stock ability can be selected")
+	check(ui.selected_items == ["burst"], "in-stock ability can be selected")
 	check(profile.ability_inventory == initial_inventory, "draft selection does not consume inventory")
 	ui.select_ability(&"bounce")
-	check(ui.selected_ability == &"burst", "unavailable selection leaves draft intact")
+	check(ui.selected_items == ["burst"], "unavailable selection leaves draft intact")
 	var many = LEVEL_CATALOG.new()
 	for i in 12:
 		var entry = LEVEL_ENTRY.new()
@@ -70,7 +70,7 @@ func _run() -> void:
 	await process_frame
 	check(ui.level_buttons.size() == 12, "future multiple destinations populate a scrolling list")
 	ui.select_level(&"fixture_11")
-	check(ui.selected_level == &"fixture_11" and ui.selected_ability == &"burst", "switching level preserves ability draft")
+	check(ui.selected_level == &"fixture_11" and ui.selected_items == ["burst"], "switching level preserves ability draft")
 	check(ui.level_list.size.y > ui.level_list.get_parent().size.y, "many destinations overflow into vertical scrolling")
 	for dimensions in [Vector2i(1280, 720), Vector2i(960, 540), Vector2i(1600, 1000)]:
 		root.size = dimensions

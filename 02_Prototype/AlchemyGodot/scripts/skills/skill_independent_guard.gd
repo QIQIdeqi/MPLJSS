@@ -192,7 +192,7 @@ func intercept(delta: float, at: Vector2, projectiles: Array[Dictionary], contex
 			container.erase(chosen.shot)
 			var direction: Vector2 = -(chosen.direction as Vector2)
 			_end_mirror()
-			_return = {"pos": contact, "direction": direction, "left": 7.0 * U, "damage": 24.0 * power, "pierce": _rules.has_method("rune") and _rules.rune(MIRROR, &"pierce")}
+			_return = {"pos": contact, "direction": direction, "left": 7.0 * U, "damage": 24.0 * power}
 			_show(MIRROR, "combo_launch", RETURN_FX, {"from": center, "target": contact,
 				"direction": direction, "width": RETURN_RADIUS * 2.0})
 			_show_return(contact, contact)
@@ -251,9 +251,8 @@ func _advance_return(delta: float, enemies: Array, context: Dictionary) -> void:
 	var goal := at + direction * travel
 	var end: Vector2 = _rules.clip(context, at, goal)
 	var reached := at.distance_to(end)
-	var pierce := bool(_return.get("pierce", false))
 	var hits: Array = _return.get("hits", [])
-	if hits.size() < (2 if pierce else 1):
+	if hits.size() < 2:
 		var contacts: Array[Dictionary] = []
 		for entry: Dictionary in enemies:
 			if not _living(entry) or hits.has(entry.body.get_instance_id()):
@@ -287,9 +286,6 @@ func _advance_return(delta: float, enemies: Array, context: Dictionary) -> void:
 					return
 				if accepted == true and _rules.has_method("direct_hit"):
 					_rules.direct_hit(MIRROR, entry)
-			if not pierce:
-				_end_return()
-				return
 			if hits.size() >= 2:
 				break
 	_return.pos = end

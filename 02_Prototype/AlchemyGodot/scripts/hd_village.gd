@@ -39,6 +39,7 @@ const SOUTH_STONE_WALLS := [
 const VILLAGER := preload("res://art/village_hd/npcs/npc_villager_01.png")
 const SOLDIER := preload("res://art/village_hd/npcs/npc_guard_stay.png")
 const RAZIEL := preload("res://art/village_hd/npcs/npc_raziel_bench.png")
+const TOWN_NAMEPLATE := preload("res://ui/VillageNameplate.tscn")
 
 @export var walker_height := 0.798
 # 是否显示身高参考标尺（一根半透明立柱，高度 = walker_height，跟随角色，用于对比）。
@@ -220,18 +221,20 @@ func setup(source: CharacterBody2D, road: PackedVector2Array, state: RefCounted,
 	update_view(0.0)
 
 func setup_town_markers() -> void:
+	var nameplates := TOWN_NAMEPLATE.instantiate()
 	for dialogue: Resource in village.TOWN_DIALOGUES:
 		match dialogue.id:
 			&"V01":
-				add_town_marker(dialogue.id, dialogue.location, dialogue.target, CAPTAIN, 0.76)
+				add_town_marker(nameplates, dialogue.id, dialogue.location, dialogue.target, CAPTAIN, 0.76)
 			&"V02":
-				add_town_marker(dialogue.id, dialogue.location, dialogue.target, VILLAGER, walker_height)
+				add_town_marker(nameplates, dialogue.id, dialogue.location, dialogue.target, VILLAGER, walker_height)
 			&"V04":
-				add_town_marker(dialogue.id, dialogue.location, dialogue.target, RAZIEL, 0.41)
+				add_town_marker(nameplates, dialogue.id, dialogue.location, dialogue.target, RAZIEL, 0.41)
 	var guard: Resource = village.TOWN_SOLDIER
-	add_town_marker(guard.id, guard.location, guard.target, SOLDIER, 0.76)
+	add_town_marker(nameplates, guard.id, guard.location, guard.target, SOLDIER, 0.76)
+	nameplates.free()
 
-func add_town_marker(id: StringName, at: Vector2, caption: String, texture: Texture2D, height: float) -> void:
+func add_town_marker(nameplates: Node, id: StringName, at: Vector2, caption: String, texture: Texture2D, height: float) -> void:
 	var card := make_card(texture, height)
 	card.name = id
 	card.rotation_degrees.x = 0.0
@@ -249,17 +252,14 @@ func add_town_marker(id: StringName, at: Vector2, caption: String, texture: Text
 	add_child(card)
 	town_markers[id] = card
 
-	var marker := Label3D.new()
-	marker.name = "Nameplate"
-	marker.position.y = height - 0.02 if id == &"V01" else height + 0.08
-	if id == &"V04":
-		marker.position.y = height - 0.03
+	var marker := nameplates.get_node("%s/Nameplate" % id) as Label3D
+	marker.get_node("Background").owner = null
+	marker.owner = null
+	marker.get_parent().remove_child(marker)
 	marker.text = caption
-	marker.pixel_size = 0.004
-	marker.font_size = 26
-	marker.outline_size = 8
-	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	card.add_child(marker)
+	if id == &"V02":
+		marker.position.y += walker_height - 0.798
 
 func update_town_markers(delta: float) -> void:
 	var indoor: bool = cottage_state.interior_t > 0.0

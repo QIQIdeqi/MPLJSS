@@ -25,22 +25,22 @@ const ABILITIES := [
 	{
 		"id": "burst", "effect_type": "burst", "name": "爆裂符文", "trait": "单体直伤",
 		"desc": "一次施放首次打伤敌人时爆炸，波及附近其他敌人。",
-		"skills": ["sk_thunder_salt", "sk_soul_needle"],
+		"skills": ["sk_thunder_salt"],
 	},
 	{
 		"id": "bounce", "effect_type": "bounce", "name": "弹射符文", "trait": "单体命中",
 		"desc": "首次击伤敌人后，弹向附近其他敌人。品质越高，最多弹射次数越多。",
-		"skills": ["sk_thunder_salt", "sk_spirit_gel", "combo_thunder_coat"],
+		"skills": ["sk_spirit_gel", "combo_thunder_coat"],
 	},
 	{
 		"id": "pierce", "effect_type": "pierce", "name": "穿透符文", "trait": "直线弹体",
 		"desc": "弹体穿过前排后继续直飞，最多再打中一名敌人，撞墙或飞到尽头时消失。",
-		"skills": ["sk_soul_needle", "sk_spirit_gel", "combo_tide_mirror", "magic_bolt"],
+		"skills": ["sk_soul_needle", "magic_bolt"],
 	},
 	{
 		"id": "split", "effect_type": "split", "name": "分裂符文", "trait": "分路覆盖",
 		"desc": "一次施放可分向多路。品质决定路数和每路效果。",
-		"skills": ["sk_mithril_drop", "sk_corrosive_flask", "sk_mist_flask", "sk_crystal_growth", "sk_fire_oil", "sk_frost_powder", "sk_wind_flask", "sk_renewal_flask", "combo_crystal_gate", "combo_crystal_wall"],
+		"skills": ["sk_mithril_drop", "sk_corrosive_flask", "sk_mist_flask", "sk_crystal_growth", "sk_fire_oil", "sk_frost_powder", "sk_renewal_flask", "combo_crystal_gate", "combo_crystal_wall"],
 	},
 	{
 		"id": "echo", "effect_type": "echo", "name": "回响符文", "trait": "留印接力",
