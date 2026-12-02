@@ -176,3 +176,6 @@ memory/archives/2026-10-27-old-build-saves/
 /outputs/village_art_20261112/
 /outputs/village_garden_concept/
 /outputs/怪物掉落_金币与经验球/
+
+# Office 临时锁文件（Excel/Word 打开文件时生成的 ~$ 前缀文件），不进入版本库
+~$*
