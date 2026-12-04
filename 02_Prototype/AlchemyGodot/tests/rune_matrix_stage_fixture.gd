@@ -11,6 +11,6 @@ func play_skill_fx(info: Dictionary) -> void:
 	trace.append([info.skill_id, info.event, int(info.get("split_side", 0)), info.get("radius", 0.0)])
 	super.play_skill_fx(info)
 
-func damage_enemy(entry: Dictionary, damage: float) -> void:
+func damage_enemy(entry: Dictionary, damage: float) -> float:
 	trace.append(["damage", enemies.find(entry), snappedf(damage, 0.001)])
-	super.damage_enemy(entry, damage)
+	return super.damage_enemy(entry, damage)

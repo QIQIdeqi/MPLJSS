@@ -1,0 +1,249 @@
+extends RefCounted
+## Playback of transparent upstream PixelFX frames in the battle's ground coordinates.
+
+const SHEETS := preload("res://scripts/eleven_pixelfx_sheets.gd").SHEETS
+const STAR := preload("res://scripts/eleven_star_remix.gd")
+const CRYSTAL := preload("res://scripts/eleven_crystal_remix.gd")
+const AETHER := preload("res://scripts/eleven_aether_remix.gd")
+const STAR_RECIPES := preload("res://scripts/star_recipe_fx.gd")
+const CRYSTAL_RECIPES := preload("res://scripts/crystal_recipe_fx.gd")
+const AETHER_RECIPES := preload("res://scripts/aether_recipe_fx.gd")
+const FLOOR_HEIGHT := 7.0
+const GRID := Vector2(6, 4)
+
+var world: Node3D
+var canvas: Node2D
+var actor_basis := Basis.IDENTITY
+var state: Dictionary
+var id: String
+var event_name: String
+var time := 0.0
+var peel_elapsed := 0.0
+var peel_at := Vector2.ZERO
+var peel_facing := Vector2.DOWN
+var peel_layer := 0
+var peel_cast_age := 0.0
+var cursor := 0
+var sprites: Array[Node] = []
+var clipped_surfaces: Array[Node] = []
+var surfaces_used := 0
+var draw_order := 0
+
+
+func setup(info: Dictionary) -> void:
+	id = String(info.skill_id)
+	event_name = String(info.event)
+	state = info.state
+	peel_at = info.target
+	peel_facing = state.get("facing", Vector2.DOWN)
+	peel_layer = clampi(int(state.get("layers", 0)), 0, 2)
+	peel_cast_age = float(state.get("age", 0.0))
+
+
+func render(delta: float) -> bool:
+	cursor = 0
+	surfaces_used = 0
+	draw_order = 0
+	if canvas != null and id == "sk_mica_armor":
+		var feet := peel_at if event_name == "peel" else Vector2(state.player_pos)
+		canvas.position = feet + (Vector2.DOWN if _looking_at_back() else Vector2.UP)
+	if event_name == "peel":
+		peel_elapsed += delta
+		if peel_elapsed >= 0.30:
+			return false
+		CRYSTAL.peel(self)
+	elif event_name == "cast" and not state.get("finished", true):
+		time = state.age
+		match id:
+			"combo_moth_lamp", "combo_hot_rivet":
+				STAR_RECIPES.draw(self)
+			"combo_polarizer", "combo_crystal_rollers":
+				CRYSTAL_RECIPES.draw(self)
+			"combo_copy_film", "combo_distilling_scales":
+				AETHER_RECIPES.draw(self)
+			"sk_magnesium_ribbon", "sk_cinder_moths", "sk_copper_stamp", "sk_ember_flail":
+				STAR.draw(self)
+			"sk_iceland_prism", "sk_geode_jaws", "sk_mica_armor", "sk_sandcrystal_die":
+				CRYSTAL.draw(self)
+			"sk_shadow_shuttle", "sk_wraith_whale", "sk_vital_scales":
+				AETHER.draw(self)
+	else:
+		return false
+	for index in range(cursor, sprites.size()):
+		sprites[index].hide()
+	for index in range(surfaces_used, clipped_surfaces.size()):
+		clipped_surfaces[index].hide()
+	return true
+
+
+func _looking_at_back() -> bool:
+	var facing: Vector2 = peel_facing if event_name == "peel" else state.facing
+	return facing.y < 0.0 and absf(facing.y) >= absf(facing.x)
+
+
+func billboard(key: String, phase: float, at: Vector2, height: float, width: float,
+		visible_height: float, tint := Color.WHITE, angle := 0.0) -> void:
+	var rx := _axis()
+	var dy := _down()
+	var right := rx * cos(angle) + dy * sin(angle)
+	var down := dy * cos(angle) - rx * sin(angle)
+	quad(key, phase, _point(at, height), right * width, down * visible_height, tint)
+
+
+func ground(key: String, phase: float, at: Vector2, height: float, axis: Vector2,
+		cross_axis: Vector2, tint := Color.WHITE) -> void:
+	quad(key, phase, _point(at, height), _ground(axis), _ground(cross_axis), tint)
+
+
+func _region(tex: Texture2D, phase: float) -> Rect2:
+	var cell := tex.get_size() / GRID
+	var frame := clampi(floori(phase * 24), 0, 23)
+	return Rect2(Vector2(frame % 6, floori(frame / 6.0)) * cell, cell)
+
+
+## Mask the source frame with the same wall-clipped footprint used by combat.
+func ground_clipped(key: String, phase: float, at: Vector2, height: float, axis: Vector2,
+		cross_axis: Vector2, outline: PackedVector2Array, tint := Color.WHITE, height_delta := 0.0) -> void:
+	var det := axis.cross(cross_axis)
+	if outline.size() < 3 or absf(det) < 0.001 or tint.a <= 0.005:
+		return
+	var corner := at - (axis + cross_axis) * 0.5
+	var rect := PackedVector2Array([corner, corner + axis, corner + axis + cross_axis, corner + cross_axis])
+	if Geometry2D.is_polygon_clockwise(rect):
+		rect.reverse()
+	var tex: Texture2D = SHEETS[key]
+	var region := _region(tex, phase)
+	for polygon in Geometry2D.intersect_polygons(rect, outline):
+		var indices := Geometry2D.triangulate_polygon(polygon)
+		if indices.is_empty():
+			continue
+		var uv := PackedVector2Array()
+		var heights := PackedFloat32Array()
+		for point in polygon:
+			var rel: Vector2 = point - corner
+			var frac := Vector2(rel.cross(cross_axis), axis.cross(rel)) / det
+			heights.append(height + (frac.y - 0.5) * height_delta)
+			uv.append(region.position + Vector2(0.5, 0.5) + frac.clamp(Vector2.ZERO, Vector2.ONE) * (region.size - Vector2.ONE))
+		_draw_clipped(tex, polygon, uv, indices, heights, tint)
+
+
+func _draw_clipped(tex: Texture2D, polygon: PackedVector2Array, uv: PackedVector2Array,
+		indices: PackedInt32Array, heights: PackedFloat32Array, tint: Color) -> void:
+	if surfaces_used == clipped_surfaces.size():
+		if world != null:
+			var surface := MeshInstance3D.new()
+			surface.mesh = ImmediateMesh.new()
+			var material := StandardMaterial3D.new()
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			material.cull_mode = BaseMaterial3D.CULL_DISABLED
+			material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+			surface.material_override = material
+			surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			world.add_child(surface)
+			clipped_surfaces.append(surface)
+		else:
+			var surface := Polygon2D.new()
+			surface.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			canvas.add_child(surface)
+			clipped_surfaces.append(surface)
+	var surface = clipped_surfaces[surfaces_used]
+	surfaces_used += 1
+	draw_order += 1
+	surface.show()
+	if world != null:
+		var material: StandardMaterial3D = surface.material_override
+		material.albedo_texture = tex
+		material.albedo_color = tint
+		material.render_priority = mini(draw_order, 64)
+		var mesh: ImmediateMesh = surface.mesh
+		mesh.clear_surfaces()
+		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+		for index in indices:
+			mesh.surface_set_uv(uv[index] / tex.get_size())
+			mesh.surface_add_vertex(_point(polygon[index], heights[index]) * 0.01)
+		mesh.surface_end()
+	else:
+		var flat := PackedVector2Array()
+		for index in polygon.size():
+			flat.append(_flat(_point(polygon[index], heights[index])))
+		var faces: Array[PackedInt32Array] = []
+		for index in range(0, indices.size(), 3):
+			faces.append(indices.slice(index, index + 3))
+		surface.texture = tex
+		surface.color = tint
+		surface.polygon = flat
+		surface.polygons = faces
+		surface.uv = uv
+		surface.z_index = mini(draw_order, 64)
+
+
+func quad(key: String, phase: float, center: Vector3, right: Vector3, down: Vector3,
+		tint := Color.WHITE) -> void:
+	if right.cross(down).length_squared() < 0.00001 or tint.a <= 0.005:
+		return
+	var tex: Texture2D = SHEETS[key]
+	var region := _region(tex, phase)
+	var cell := region.size
+	if cursor == sprites.size():
+		if world != null:
+			var sprite := Sprite3D.new()
+			sprite.pixel_size = 0.01
+			sprite.shaded = false
+			sprite.double_sided = true
+			sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+			sprite.region_enabled = true
+			world.add_child(sprite)
+			sprites.append(sprite)
+		else:
+			var sprite := Sprite2D.new()
+			sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			sprite.region_enabled = true
+			sprite.region_filter_clip_enabled = true
+			canvas.add_child(sprite)
+			sprites.append(sprite)
+	var sprite = sprites[cursor]
+	cursor += 1
+	draw_order += 1
+	sprite.show()
+	sprite.texture = tex
+	sprite.region_rect = region
+	sprite.modulate = tint
+	var x := right / cell.x
+	var y := down / cell.y
+	var behind_player := id == "sk_mica_armor"
+	if world != null:
+		sprite.transform = Transform3D(Basis(x, -y, x.cross(-y).normalized()), center * 0.01)
+		sprite.render_priority = draw_order - 32 if behind_player else mini(draw_order, 64)
+	else:
+		sprite.transform = Transform2D(_flat(x), _flat(y), _flat(center) - canvas.position)
+		sprite.z_index = 0 if behind_player else mini(draw_order, 64)
+
+
+func _point(at: Vector2, height: float = 0.0) -> Vector3:
+	return Vector3(at.x, height + FLOOR_HEIGHT, at.y)
+
+
+func _ground(v: Vector2) -> Vector3:
+	return Vector3(v.x, 0, v.y)
+
+
+func _flat(v: Vector3) -> Vector2:
+	return Vector2(v.x, v.z - v.y)
+
+
+func _axis() -> Vector3:
+	if world != null:
+		var cam := world.get_viewport().get_camera_3d()
+		if cam != null:
+			return cam.global_basis.x.normalized()
+	return Vector3.RIGHT
+
+
+func _down() -> Vector3:
+	if world != null:
+		var cam := world.get_viewport().get_camera_3d()
+		if cam != null:
+			return -cam.global_basis.y.normalized()
+	return Vector3.DOWN

@@ -22,12 +22,16 @@ const HAZARD_INK := preload("res://scripts/fx/hazard_ground_ink.gd")
 const SKILL_AREA_CANVAS := preload("res://scripts/fx/skill_area_canvas.gd")
 const V2_SKILL_FX := preload("res://scripts/v2_skill_fx.gd")
 const EXPANSION_FX := preload("res://scripts/skill_expansion_fx.gd")
+const NEW_SKILL_FX := preload("res://scripts/eleven_skill_fx.gd")
 const COMBO_FX_CANVAS := preload("res://scripts/combo_fx_canvas.gd")
 const SKILLS := preload("res://data/skills/skill_data.gd")
 const SKILL_MOBILITY := preload("res://scripts/skills/skill_mobility.gd")
 const INDEPENDENT_MOVEMENT := preload("res://scripts/skills/skill_independent_movement.gd")
 const INDEPENDENT_FIELD := preload("res://scripts/skills/skill_independent_field.gd")
 const INDEPENDENT_GUARD := preload("res://scripts/skills/skill_independent_guard.gd")
+const STAR_RECIPES := preload("res://scripts/skills/star_recipe_combat.gd")
+const CRYSTAL_RECIPES := preload("res://scripts/skills/crystal_recipe_combat.gd")
+const AETHER_RECIPES := preload("res://scripts/skills/aether_recipe_combat.gd")
 const LEVEL_LAYOUT := preload("res://scripts/level_layout.gd")
 const LEVEL_PRESET := preload("res://levels/preset.gd")
 const INFINITE_LAYOUT := preload("res://scripts/infinite_field_layout.gd")
@@ -101,6 +105,9 @@ var workshop_loadout: Array[WORKSHOP_COMBAT] = []
 var skill_mobility: SKILL_MOBILITY
 var independent_field: INDEPENDENT_FIELD
 var independent_guard: INDEPENDENT_GUARD
+var star_recipes := STAR_RECIPES.new()
+var crystal_recipes := CRYSTAL_RECIPES.new()
+var aether_recipes := AETHER_RECIPES.new()
 var combo_fx_canvas: COMBO_FX_CANVAS
 var village_alchemy  # 村庄场景的炼金管理器（入场选择用）
 var upgrade_ui
@@ -458,6 +465,8 @@ func setup_combat_skills(loadout: Variant) -> void:
 	independent_field.setup(combo_rules)
 	independent_guard = INDEPENDENT_GUARD.new()
 	independent_guard.setup(combo_rules)
+	for recipes in [star_recipes, crystal_recipes, aether_recipes]:
+		recipes.setup(combo_rules)
 	player.resolve_dodge = skill_mobility.choose_dodge
 	player.dodge_finished.connect(skill_mobility.on_dodge_finished)
 
@@ -1121,6 +1130,9 @@ func _physics_process(delta: float) -> void:
 				continue
 			var slow_left := maxf(0, float(entry.get("slow_left", 0.0)) - delta)
 			entry.slow_left = slow_left
+			var rooted := float(entry.get("root_left", 0.0)) > 0.0
+			if rooted:
+				entry.root_left = maxf(0.0, float(entry.root_left) - delta)
 			var freeze_left := float(entry.get("freeze_left", 0.0))
 			if freeze_left > 0.0:
 				entry.freeze_left = maxf(0.0, freeze_left - delta)
@@ -1132,6 +1144,8 @@ func _physics_process(delta: float) -> void:
 			var slow := float(entry.get("slow_factor", 1.0)) if slow_left > 0.0 else 1.0
 			if skill_mobility:
 				slow = minf(slow, skill_mobility.independent.enemy_walk_scale(body.position))
+			if rooted or crystal_recipes.holds(entry):
+				slow = 0.0
 			var goal: Vector2 = independent_field.enemy_steering(entry, player.position)
 			var motion_limit := func(from: Vector2, to: Vector2) -> Vector2:
 				return actors.to_global(independent_field.stop_enemy_motion(entry, actors.to_local(from), actors.to_local(to)))
@@ -1256,6 +1270,12 @@ func advance_combat_skills(delta: float, basic_attack_enabled := true) -> void:
 		independent_field.tick(delta, player.position, enemies, skill_action_context())
 	if not ended and not boss_death and independent_guard:
 		independent_guard.tick(delta, player.position, enemies, skill_action_context())
+	if not ended and not boss_death and alchemy_system:
+		var context := skill_action_context()
+		for recipes in [star_recipes, crystal_recipes, aether_recipes]:
+			if ended or boss_death:
+				return
+			recipes.tick(delta, player.position, enemies, context)
 
 func update_field_hint() -> void:
 	# 获得提示优先显示（短暂）
@@ -1349,6 +1369,8 @@ func _advance_piercing_bolt(state: Dictionary, delta: float) -> void:
 		damage_enemy(next, float(state.damage) * 0.70)
 
 func clear_combat_effects() -> void:
+	for recipes in [star_recipes, crystal_recipes, aether_recipes]:
+		recipes.clear()
 	for state in basic_projectiles:
 		state.finished = true
 	basic_projectiles.clear()
@@ -1527,6 +1549,8 @@ func play_skill_fx(info: Dictionary) -> void:
 			return
 		if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view):
 			hd_view.world_view.show_skill_fx(info)
+		elif NEW_SKILL_FX.supports(skill_id):
+			NEW_SKILL_FX.start_canvas(effects, info)
 		elif is_instance_valid(effects):
 			if not is_instance_valid(combo_fx_canvas):
 				combo_fx_canvas = COMBO_FX_CANVAS.new()
@@ -1544,6 +1568,9 @@ func play_skill_fx(info: Dictionary) -> void:
 	# 只交给其 3D 呈现层，避免与下方 2D 特效双播；非 HD 才继续走 2D。
 	if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view):
 		hd_view.world_view.show_skill_fx(info)
+		return
+	if NEW_SKILL_FX.supports(skill_id):
+		NEW_SKILL_FX.start_canvas(effects, info)
 		return
 	if EXPANSION_FX.supports(skill_id):
 		EXPANSION_FX.start_fallback(effects, info)
@@ -1720,7 +1747,9 @@ func skill_action_context() -> Dictionary:
 		"walk_speed":player.WALK_SPEED * player.walk_speed_scale, "dodge_ready":player.cooldown <= 0.0,
 		"facing":player.direction, "missing_health":maxf(0.0, MAX_HP - hp),
 		"heal":heal_player, "bounds":Rect2() if is_infinite_field() else player.movement_bounds,
+		"heal_feedback":_show_restored_health,
 		"clip_segment":_clip_combo_segment, "clip_walk":_clip_combo_walk,
+		"clip_skill_width":_clip_skill_width,
 		"valid_dew_ground":_combo_ground_clear, "valid_combo_ground":_combo_ground_clear,
 		"gate_walk_clear":_gate_walk_clear, "gate_exit_valid":_gate_exit_valid,
 		"hazards":_active_combo_hazards(), "interrupt_attack":_interrupt_combo_attack,
@@ -1750,6 +1779,29 @@ func _clip_combo_walk(from: Vector2, target: Vector2) -> Vector2:
 		return from
 	if from.is_equal_approx(end):
 		return end
+	query.motion = actors.to_global(end) - actors.to_global(from)
+	var fractions := space.cast_motion(query)
+	return from.lerp(end, fractions[0]) if not fractions.is_empty() else from
+
+func _clip_skill_width(from: Vector2, target: Vector2, width: float) -> Vector2:
+	var dir := from.direction_to(target)
+	if dir.is_zero_approx():
+		return from
+	var side := dir.orthogonal() * width * 0.5
+	var bounds: Rect2 = active_map_bounds() if is_infinite_field() else player.movement_bounds
+	var usable := bounds.grow_individual(-absf(side.x), -absf(side.y), -absf(side.x), -absf(side.y))
+	if not usable.has_point(from):
+		return from
+	var end: Vector2 = alchemy_system.skills.combo_rules.clip({"bounds": usable}, from, target)
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2(0.1, width)
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = shape
+	query.collision_mask = 1
+	query.transform = actors.global_transform * Transform2D(dir.angle(), from)
+	var space := get_world_2d().direct_space_state
+	if not space.intersect_shape(query, 1).is_empty():
+		return from
 	query.motion = actors.to_global(end) - actors.to_global(from)
 	var fractions := space.cast_motion(query)
 	return from.lerp(end, fractions[0]) if not fractions.is_empty() else from
@@ -1799,18 +1851,32 @@ func heal_player(amount: float) -> float:
 	hp += restored
 	return restored
 
+func _show_restored_health(amount: float, at: Vector2) -> void:
+	var message := "+%s" % String.num(amount, 1).trim_suffix(".0")
+	var tint := Color("#b3efad")
+	if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view):
+		hd_view.world_view.show_combat_text(at, message, tint)
+	else:
+		show_combat_text(at, message, tint)
+
 func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null) -> bool:
 	if ended or boss_death or hurt_cooldown > 0 or player.dodge > 0 or amount <= 0.0:
 		return false
 	hurt_cooldown = 0.55
 	var coat := independent_guard.mitigate(amount, player.position) if independent_guard else {}
-	var received := float(coat.get("amount", amount))
+	var after_coat := float(coat.get("amount", amount))
+	var mica := 0.0
+	if alchemy_system and alchemy_system.skills:
+		mica = alchemy_system.skills.absorb_mica(after_coat, player.position)
+	var received := after_coat - mica
+	if received > 0.0 and aether_recipes.is_guarding():
+		received = aether_recipes.intercept_damage(received, player.position, enemies, skill_action_context())
 	var previous_hp := hp
 	hp = maxf(0.0, hp - received)
 	if hp < previous_hp:
 		last_hp_loss_frame = Engine.get_physics_frames()
 	if not coat.is_empty():
-		var text := "雷衣 减伤 %.1f" % (amount - received)
+		var text := "雷衣 减伤 %.1f" % (amount - after_coat)
 		var gold := Color("#ffde87")
 		if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view):
 			hd_view.world_view.show_combat_text(player.position, text, gold)
@@ -1990,9 +2056,9 @@ func draw_webs() -> void:
 			web_layer.draw_line(at - direction * 16.0 - lateral * 3.0, at, tint, 1.6, true)
 			web_layer.draw_circle(at, 4.0, tint)
 
-func damage_brew_enemy(entry: Dictionary, damage: float, slow_seconds: float, slow_factor: float, color: Color) -> void:
+func damage_brew_enemy(entry: Dictionary, damage: float, slow_seconds: float, slow_factor: float, color: Color) -> float:
 	if ended or not enemies.has(entry):
-		return
+		return 0.0
 	if slow_seconds > 0.0 and slow_factor < 1.0:
 		entry.slow_left = maxf(slow_seconds, float(entry.get("slow_left", 0.0)))
 		entry.slow_factor = slow_factor
@@ -2005,27 +2071,26 @@ func damage_brew_enemy(entry: Dictionary, damage: float, slow_seconds: float, sl
 					cloud.queue_free())
 		else:
 			burst(entry.body.position, color)
-	damage_enemy(entry, damage)
+	return damage_enemy(entry, damage)
 
 func _damage_combo_enemy(_combo_id: StringName, entry: Dictionary, amount: float) -> bool:
 	if ended or boss_death or not enemies.has(entry) or amount <= 0.0 or float(entry.get("hp", 0.0)) <= 0.0:
 		return false
-	damage_enemy(entry, amount)
-	return true
+	return damage_enemy(entry, amount) > 0.0
 
-func damage_enemy(entry: Dictionary, damage: float) -> void:
+func damage_enemy(entry: Dictionary, damage: float) -> float:
 	if ended or boss_death or not enemies.has(entry) or damage <= 0.0 or float(entry.get("hp", 0.0)) <= 0.0:
-		return
+		return 0.0
 	damage = damage_with_vulnerability(entry, damage)
 	var body: Node2D = entry.body
 	var dealt := minf(damage, float(entry.hp))
-	entry.hp -= damage
+	entry.hp -= dealt
 	show_enemy_hit_feedback(entry, dealt)
 	if entry.hp > 0:
 		if hit_sound_cooldown <= 0.0:
 			_play_audio(enemy_hit_sound)
 			hit_sound_cooldown = .07
-		return
+		return dealt
 	var at := body.position
 	enemies.erase(entry)
 	if alchemy_system and alchemy_system.skills:
@@ -2043,7 +2108,7 @@ func damage_enemy(entry: Dictionary, damage: float) -> void:
 			boss_death = null
 			drop_materials(at, false, true)
 			finish(true), CONNECT_ONE_SHOT)
-		return
+		return dealt
 	if independent_field:
 		independent_field.notify_kill(at, skill_action_context())
 	defeated_art[body] = body.art
@@ -2059,6 +2124,7 @@ func damage_enemy(entry: Dictionary, damage: float) -> void:
 		inventory[4] += 1
 	add_pickup(at + Vector2(-9, 0), 0)
 	add_pickup(at + Vector2(9, 0), 1)
+	return dealt
 
 func show_enemy_hit_feedback(entry: Dictionary, damage: float) -> void:
 	var body: Node2D = entry.body

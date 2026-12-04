@@ -13,6 +13,12 @@ const COMBO_TIPS := {
 	&"combo_crystal_wall": "把三根木桩放到同一侧可检查墙体生成。绕墙需在实战验证。",
 	&"combo_opening_counter": "靠近木桩并显示前摇。脚下亮起金色火星，稍后在角色周围踩踏。",
 	&"combo_dew_pickup": "用测试击杀事件生成露滴，缺血时走过去拾取。",
+	&"combo_moth_lamp": "布好弯折路线，观察火头沿同一条引线依次烧过三根木桩。",
+	&"combo_hot_rivet": "前排挡住母星后，三枚铜星飞向扇形排列的后排。",
+	&"combo_polarizer": "站着看三面晶壁在精英脚下合围。靠近它的木桩也会被塌缩击中。",
+	&"combo_crystal_rollers": "三根木桩逐个偏离中线，观察长大的晶核能否碾到后两根。",
+	&"combo_copy_film": "两根可移动木桩会被拉向同一个缝口。夹合时观察它们的位置与掉血时刻。",
+	&"combo_distilling_scales": "布置后会受到一次 18 点测试攻击。观察秤盘承压反倾、蒸汽喷敌，以及实际扣血。",
 }
 const TEST_CONDITIONS := {
 	&"combo_thunder_coat": "测试受击",
@@ -22,6 +28,12 @@ const TEST_CONDITIONS := {
 	&"combo_cleanser": "布置测试孢子区",
 	&"combo_opening_counter": "显示测试前摇",
 	&"combo_dew_pickup": "生成测试露滴",
+	&"combo_moth_lamp": "布置弯折引线",
+	&"combo_hot_rivet": "布置扇形后排",
+	&"combo_polarizer": "布置晶牢内外目标",
+	&"combo_crystal_rollers": "布置错列木桩",
+	&"combo_copy_film": "布置可牵引双桩",
+	&"combo_distilling_scales": "试挡一次攻击",
 }
 
 var stage
@@ -240,7 +252,8 @@ func _build_lists() -> void:
 		toggle.custom_minimum_size.x = 52.0
 		_skill_toggles[id] = toggle
 
-	var guidance := _label("点击名称，只装备这组配对技能。", 13, Color("#bfccc1"))
+	var guidance := _label("点击配方装备两项素材。标有「融合」的配方只施放新招。", 13, Color("#bfccc1"))
+	guidance.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_combos_page.add_child(guidance)
 	for combo: Dictionary in SKILLS.CHAINS:
 		var id := StringName(combo.id)
@@ -267,12 +280,21 @@ func _show_page(index: int) -> void:
 	_scroll.scroll_vertical = 0
 
 func _trigger_test_condition() -> void:
-	if TEST_CONDITIONS.has(_selected_combo):
+	if _tabs.current_tab == 0 and _selected_skill == &"sk_mica_armor":
+		stage.prepare_test_condition(_selected_skill)
+		_refresh()
+	elif TEST_CONDITIONS.has(_selected_combo):
 		stage.prepare_test_condition(_selected_combo)
 		_refresh()
 
 func _refresh_test_condition_button() -> void:
 	var caption: String = TEST_CONDITIONS.get(_selected_combo, "")
+	var manager: SkillManager = stage.test_skills()
+	var runtime := manager.runtime_for(_selected_skill)
+	if _tabs.current_tab == 0 and _selected_skill == &"sk_mica_armor" and runtime != null and manager.fusion_for(runtime).is_empty():
+		_test_condition_button.text = "模拟受击（20 点）"
+		_test_condition_button.visible = true
+		return
 	_test_condition_button.text = caption
 	_test_condition_button.visible = _tabs.current_tab == 1 and not caption.is_empty()
 
@@ -331,7 +353,7 @@ func _refresh() -> void:
 		var runtime := manager.runtime_for(id)
 		var equipped := runtime != null
 		name_button.text = "%s  ·  %s" % [skill.name, skill.attribute]
-		if ABILITIES.supports(manager.ability_id, id):
+		if ABILITIES.supports(manager.ability_id, id) and manager.fusion_for(runtime).is_empty():
 			name_button.text += "  ◆"
 		if equipped:
 			name_button.text += "  Lv.%d" % runtime.level
@@ -340,7 +362,8 @@ func _refresh() -> void:
 	for id in _combo_buttons:
 		var preset := SKILLS.combo_by_id(id)
 		var pair: Array = preset.parents
-		_combo_buttons[id].text = "%s   %s + %s%s" % [preset.name, SKILLS.by_id(pair[0]).name,
+		var label := "融合 · " + String(preset.name) if preset.get("fusion", false) else String(preset.name)
+		_combo_buttons[id].text = "%s   %s + %s%s" % [label, SKILLS.by_id(pair[0]).name,
 			SKILLS.by_id(pair[1]).name, "  ◆" if ABILITIES.supports(manager.ability_id, id) else ""]
 		_combo_buttons[id].set_pressed_no_signal(id == _selected_combo)
 	_basic_attack_toggle.text = "魔法弹 ◆" if ABILITIES.supports(manager.ability_id, "magic_bolt") else "魔法弹"
@@ -358,6 +381,15 @@ func _refresh_status() -> void:
 	_cooldown.text = "" if _selected_skill == &"" else "未装备"
 	if runtime != null:
 		_cooldown.text = "冷却 %.1f 秒" % runtime.cooldown_left if not runtime.ready() else "就绪"
+		var fusion := manager.fusion_for(runtime)
+		if not fusion.is_empty():
+			_cooldown.text = "已融合 · %s" % fusion.name
+	if _tabs.current_tab == 0 and _selected_skill == &"sk_mica_armor" and runtime != null and manager.fusion_for(runtime).is_empty():
+		var layers := manager.mica_layers()
+		_cooldown.text = "剩余 %d 片　%s" % [layers, _cooldown.text]
+		_test_condition_button.disabled = layers <= 0
+	else:
+		_test_condition_button.disabled = false
 	for index in _levels.size():
 		_levels[index].disabled = runtime == null
 		_levels[index].set_pressed_no_signal(runtime != null and runtime.level == index + 1)

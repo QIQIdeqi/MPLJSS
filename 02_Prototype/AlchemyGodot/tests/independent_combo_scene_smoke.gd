@@ -421,9 +421,11 @@ func _rewind(split: bool) -> void:
 	var before: Vector2 = first.body.position
 	await _capture("rewind", split)
 	_advance(17)
-	_expect(first.body.position.x > before.x + 25.0 and first.hp == 100.0
-		and battle.enemies[0].body.position == dummy_pos,
+	_expect(first.body.position.x > before.x + 25.0 and battle.enemies[0].body.position == dummy_pos,
 		"The pursuer returns toward its old position and the wooden dummy stays put")
+	var expected_hp := 88.0 if matrix_rune == "collision" else 100.0
+	_expect(is_equal_approx(first.hp, expected_hp),
+		"Rewind deals damage only on a rune collision (expected %.0f, got %.0f)" % [expected_hp, first.hp])
 
 
 func _cleanser(split: bool) -> void:

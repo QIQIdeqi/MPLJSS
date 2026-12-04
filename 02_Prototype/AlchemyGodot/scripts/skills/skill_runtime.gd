@@ -7,6 +7,8 @@ const SKILLS := preload("res://data/skills/skill_data.gd")
 
 var skill_id: StringName
 var base: Dictionary = {}
+var fusion_recipe: Dictionary = {}
+var fusion_partner: StringName
 var config: Dictionary = {}
 var cooldown_left := 0.0
 var cooldown_total := 0.0
@@ -16,6 +18,13 @@ func setup(p_skill_id: StringName, _ability_id: StringName = &"", _upgrades: Arr
 	skill_id = p_skill_id
 	base = SKILLS.by_id(skill_id)
 	config = base.duplicate(true)
+	fusion_recipe = {}
+	fusion_partner = &""
+	for chain: Dictionary in SKILLS.CHAINS:
+		if chain.get("fusion", false) and chain.parents.has(String(skill_id)):
+			fusion_recipe = chain
+			fusion_partner = chain.parents[1 - chain.parents.find(String(skill_id))]
+			break
 
 func value(key: String, fallback = null) -> Variant:
 	var source: Variant = config.get(key, fallback)

@@ -20,10 +20,12 @@ const BLAST_FLASK_IMPACT := preload("res://scripts/blast_flask_impact.gd")
 const BLAST_FLASK_FLIGHT := preload("res://scripts/blast_flask_flight.gd")
 const V2_SKILL_FX := preload("res://scripts/v2_skill_fx.gd")
 const EXPANSION_SKILL_FX := preload("res://scripts/skill_expansion_fx.gd")
+const ELEVEN_SKILL_FX := preload("res://scripts/eleven_skill_fx.gd")
 const COMBO_FX_DATA := preload("res://scripts/combo_fx_composition.gd")
 const COMBO_FX_WORLD := preload("res://scripts/combo_fx_world.gd")
 const SPLIT_ALCHEMY_FX := preload("res://scripts/split_alchemy_fx.gd")
 const UNITS_PER_PIXEL := 0.01
+const ACTOR_CARD_TILT := deg_to_rad(-27.0)
 const PLAYER_ART_LAYER := 2
 const SOURCE_HIDDEN_LAYER := 4
 const GENERATED_FRAME := 256
@@ -343,6 +345,12 @@ func raise_attack(impact: Node2D, from: Vector2, at: Vector2, tint: Color) -> vo
 # 视图中呈现同一次施法，避免效果被地面捕获画布压暗或遮挡。
 func show_skill_fx(info: Dictionary) -> void:
 	var skill_id := String(info.get("skill_id", ""))
+	if ELEVEN_SKILL_FX.supports(skill_id):
+		var added := ELEVEN_SKILL_FX.new()
+		added.art.actor_basis = Basis(Vector3.RIGHT, ACTOR_CARD_TILT)
+		_add_v2_effect(added, skill_id, String(info.event))
+		added.start(info)
+		return
 	if COMBO_FX_DATA.supports(skill_id):
 		combo_effects.show_effect(info)
 		return
@@ -646,7 +654,7 @@ func update_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool], pic
 	var unit := maxf(absf(source.global_scale.y), 0.0001)
 	card.pixel_size = unit * UNITS_PER_PIXEL
 	card.scale.x = absf(source.global_scale.x) / unit
-	card.rotation_degrees.x = -27.0
+	card.rotation.x = ACTOR_CARD_TILT
 	card.offset = Vector2(source.offset.x, -source.offset.y - (source.global_position.y - at.y) / unit)
 	card.centered = source.centered
 	card.texture = source.texture

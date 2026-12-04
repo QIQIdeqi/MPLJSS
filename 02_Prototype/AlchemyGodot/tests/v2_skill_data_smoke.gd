@@ -3,10 +3,11 @@ extends SceneTree
 const SKILLS := preload("res://data/skills/skill_data.gd")
 
 func _init() -> void:
-	assert(SKILLS.ROWS.size() == 20, "扩展后应有二十个可装备基础技能")
+	assert(SKILLS.ROWS.size() == 31, "扩展后应有三十一个可装备基础技能")
 	assert(not SKILLS.ids().has("magic_bolt"), "魔法弹必须留在独立普通攻击")
-	assert(SKILLS.CHAINS.size() == 9, "应当有九组新固定配方")
-	var expected := ["熔火炉", "雷衣", "回浪镜", "回流锚", "净路剂", "晶门", "寒晶墙", "照影", "收露瓶"]
+	assert(SKILLS.CHAINS.size() == 15, "应当有十五组固定配方")
+	var expected := ["熔火炉", "雷衣", "回浪镜", "回流锚", "净路剂", "晶门", "寒晶墙", "照影", "收露瓶",
+		"逐火引线", "离心铸星", "折光晶牢", "噬晶滚核", "缝影拉链", "逆沸天平"]
 	assert(SKILLS.CHAINS.map(func(recipe: Dictionary) -> String: return recipe.name) == expected)
 	var attribute_counts := {}
 	for row in SKILLS.ROWS:
@@ -14,7 +15,9 @@ func _init() -> void:
 		assert(values.size() == 5, "%s 的效果等级表不完整" % row.id)
 		assert((row.cooldowns as Array).size() == 5, "%s 的冷却等级表不完整" % row.id)
 		attribute_counts[row.attribute] = int(attribute_counts.get(row.attribute, 0)) + 1
-	assert(attribute_counts == {"星火": 4, "潮汐": 7, "晶核": 4, "以太": 5})
+	for chain: Dictionary in SKILLS.CHAINS:
+		attribute_counts[chain.attribute] += 1
+	assert(attribute_counts == {"星火": 12, "潮汐": 10, "晶核": 12, "以太": 12})
 	var ids := SKILLS.ids()
 	assert(ids.has("sk_brittle_mark") and not ids.has("sk_clay_homunculus"), "脆化刻印应替代炼金魔偶奖励")
 	_check_upgrade_pool()
@@ -27,7 +30,7 @@ func _check_upgrade_pool() -> void:
 	var upgrades := UpgradeManager.new()
 	upgrades.setup(skills)
 	var pool := upgrades._build_pool()
-	assert(pool.size() == 20, "开局候选应恰好有二十项，携带炼金能力也一样")
+	assert(pool.size() == SKILLS.ROWS.size(), "开局应能抽到全部基础技能，携带炼金能力也一样")
 	for pick: Dictionary in pool:
 		assert(pick.type == UpgradeManager.CAT_NEW_SKILL and SKILLS.ids().has(pick.skill_id))
 		assert(pick.attribute == SKILLS.by_id(pick.skill_id).attribute)
@@ -56,7 +59,7 @@ func _check_upgrade_pool() -> void:
 		assert(is_equal_approx(skills.combo_rules.commit(chain.id), 1.36))
 		assert(float(skills.chain_cooldowns.get(chain.id)) == chain.cooldown)
 		assert(skills.combo_rules.commit(chain.id) == 0.0)
-	assert(paired.size() == 18 and not paired.has("sk_mist_flask") and not paired.has("sk_spirit_gel"))
+	assert(paired.size() == 30 and not paired.has("sk_mist_flask") and paired.has("sk_spirit_gel"))
 
 	var retired := {
 		"link_blast_mark": ["sk_blast_flask", "sk_brittle_mark"],

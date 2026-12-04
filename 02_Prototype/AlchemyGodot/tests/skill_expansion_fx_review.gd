@@ -77,8 +77,8 @@ func _check_reward_cards() -> bool:
 	var new_ids := ["sk_thunder_salt", "sk_wind_boots", "sk_renewal_flask"]
 	var pool: Array = battle.alchemy_system.upgrades._build_pool()
 	var picks := pool.filter(func(pick: Dictionary) -> bool: return pick.skill_id in new_ids)
-	if pool.size() != 20 or picks.size() != 3:
-		return _fail("Expected 20 starting rewards and three present preview cards")
+	if pool.size() != SkillManager.SKILLS.ROWS.size() or picks.size() != 3:
+		return _fail("Expected all starting rewards and three present preview cards")
 	battle.upgrade_ui.offer(picks)
 	var buttons: Array = battle.upgrade_ui.buttons
 	for i in picks.size():

@@ -123,6 +123,72 @@ const ROWS := [
 		"color": Color("f3cd84"), "base_damage": 0.0, "power": [0.0, 0.0, 0.0, 0.0, 0.0],
 		"cooldowns": [9.0, 9.0, 8.5, 8.5, 8.0], "charge_time": 2.0, "range_units": 6.0, "heal": [8.0, 9.0, 10.0, 11.0, 12.0],
 	},
+	{
+		"id": "sk_magnesium_ribbon", "name": "镁带", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": &"magnesium_ribbon",
+		"description": "朝怪群甩开一条弯曲的镁带。白热火头沿带烧过，碰到的敌人各受一次伤害。",
+		"color": Color("e7f4ef"), "base_damage": 1.0, "power": [26.0, 30.0, 34.0, 38.0, 42.0],
+		"cooldowns": [4.2, 4.2, 4.03, 4.03, 3.86], "range_units": 5.5,
+	},
+	{
+		"id": "sk_cinder_moths", "name": "扑灯火蛾", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": &"cinder_moths",
+		"description": "在最近敌人身上点亮灯芯。三只火蛾从不同方向先后扑中同一目标。",
+		"color": Color("f38251"), "base_damage": 1.0, "power": [10.0, 12.0, 13.0, 15.0, 16.0],
+		"cooldowns": [4.0, 4.0, 3.84, 3.84, 3.68], "range_units": 5.0,
+	},
+	{
+		"id": "sk_copper_stamp", "name": "赤铜烙印", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": &"copper_stamp",
+		"description": "铜模从怪群上空砸下，一击压伤落地时仍在印面下的敌人。",
+		"color": Color("eb8855"), "base_damage": 1.0, "power": [38.0, 44.0, 49.0, 55.0, 61.0],
+		"cooldowns": [5.2, 5.2, 4.99, 4.99, 4.78], "range_units": 5.0,
+	},
+	{
+		"id": "sk_ember_flail", "name": "流火摆锤", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": &"ember_flail",
+		"description": "敌人靠近时甩出摆锤。锤头绕施放处扫一整圈，碰到的敌人各受一次伤害。",
+		"color": Color("ffad4e"), "base_damage": 1.0, "power": [32.0, 37.0, 42.0, 46.0, 51.0],
+		"cooldowns": [3.4, 3.4, 3.26, 3.26, 3.13], "range_units": 1.9,
+	},
+	{
+		"id": "sk_iceland_prism", "name": "冰洲棱镜", "category": "进攻", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": &"iceland_prism",
+		"description": "在最近敌人方向展开棱镜。同时射出三束窄光，每个敌人只受一击。",
+		"color": Color("98e9ed"), "base_damage": 1.0, "power": [24.0, 28.0, 31.0, 35.0, 38.0],
+		"cooldowns": [3.8, 3.8, 3.65, 3.65, 3.5], "range_units": 5.5,
+	},
+	{
+		"id": "sk_geode_jaws", "name": "合牙石", "category": "控制", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": &"geode_jaws",
+		"description": "在最近敌人两侧翻起晶齿。合拢时夹伤敌人，额外定住普通怪。",
+		"color": Color("a59de4"), "base_damage": 1.0, "power": [20.0, 23.0, 26.0, 29.0, 32.0],
+		"cooldowns": [5.5, 5.5, 5.28, 5.28, 5.06], "range_units": 4.5,
+	},
+	{
+		"id": "sk_mica_armor", "name": "云母叠甲", "category": "防护", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": &"mica_armor",
+		"description": "敌人靠近时，三片云母浮在背后。每次有效受击剥落一片，抵消部分伤害。",
+		"color": Color("c4d9d0"), "base_damage": 0.0, "power": [0.0, 0.0, 0.0, 0.0, 0.0],
+		"cooldowns": [12.0, 12.0, 11.52, 11.52, 11.04], "range_units": 3.0, "absorb": [6.0, 7.0, 8.0, 9.0, 10.0],
+	},
+	{
+		"id": "sk_sandcrystal_die", "name": "砂晶滚骰", "category": "进攻", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": &"sandcrystal_die",
+		"description": "朝怪群推出方晶，每翻过一格压伤路上的敌人。最多滚三格，停下后碎成砂。",
+		"color": Color("d7a75f"), "base_damage": 1.0, "power": [12.0, 14.0, 16.0, 17.0, 19.0],
+		"cooldowns": [4.4, 4.4, 4.22, 4.22, 4.05], "range_units": 4.8,
+	},
+	{
+		"id": "sk_shadow_shuttle", "name": "缝影梭", "category": "进攻", "attribute": ATTRIBUTE_AETHER, "behavior": &"shadow_shuttle",
+		"description": "两名敌人相邻时，从脚下射出银梭。它击中第一个敌人后弹向第二个，各造成一次伤害。",
+		"color": Color("c6a4dc"), "base_damage": 1.0, "power": [19.0, 22.0, 25.0, 28.0, 30.0],
+		"cooldowns": [4.1, 4.1, 3.94, 3.94, 3.77], "range_units": 5.0,
+	},
+	{
+		"id": "sk_wraith_whale", "name": "沸腾馏液", "category": "进攻", "attribute": ATTRIBUTE_AETHER, "behavior": &"wraith_whale",
+		"description": "向怪群送出一股馏液。药液沸起后形成一道向前涌动的浪头，扫过的敌人各受一次伤害。",
+		"color": Color("a4d4b9"), "base_damage": 1.0, "power": [34.0, 39.0, 44.0, 49.0, 54.0],
+		"cooldowns": [5.6, 5.6, 5.38, 5.38, 5.15], "range_units": 5.5,
+	},
+	{
+		"id": "sk_vital_scales", "name": "秤命天平", "category": "回复", "attribute": ATTRIBUTE_AETHER, "behavior": &"vital_scales",
+		"description": "缺血时，头顶的天平称出一颗药珠，射向最近的敌人。药珠打掉敌人生命时，立即为你回血。",
+		"color": Color("e3cf8d"), "base_damage": 1.0, "power": [18.0, 21.0, 23.0, 26.0, 29.0],
+		"cooldowns": [8.0, 8.0, 7.68, 7.68, 7.36], "range_units": 4.0, "heal": [6.0, 7.0, 8.0, 9.0, 10.0],
+	},
 ]
 
 # 固定组合由两项已装备的基础技能解锁，独立于基础技能池和技能槽。
@@ -145,6 +211,24 @@ const CHAINS: Array[Dictionary] = [
 		"attribute": ATTRIBUTE_AETHER, "cooldown": 8.0, "color": Color("f3dbac")},
 	{"id": &"combo_dew_pickup", "name": "收露瓶", "parents": ["sk_renewal_flask", "sk_dew_tonic"],
 		"attribute": ATTRIBUTE_AETHER, "cooldown": 11.0, "color": Color("ffdc89")},
+	{"id": &"combo_moth_lamp", "name": "逐火引线", "fusion": true, "parents": ["sk_magnesium_ribbon", "sk_cinder_moths"],
+		"attribute": ATTRIBUTE_STARFIRE, "cooldown": 10.0, "color": Color("ffcb79"),
+		"description": "沿敌群当前的位置铺一条引线。火头顺线烧过去，经过谁就烧伤谁。"},
+	{"id": &"combo_hot_rivet", "name": "离心铸星", "fusion": true, "parents": ["sk_copper_stamp", "sk_ember_flail"],
+		"attribute": ATTRIBUTE_STARFIRE, "cooldown": 8.5, "color": Color("ff9762"),
+		"description": "旋炉甩出铜星。撞上第一个敌人时，它裂成三枚小星，分头飞向后排。"},
+	{"id": &"combo_polarizer", "name": "折光晶牢", "fusion": true, "parents": ["sk_iceland_prism", "sk_mica_armor"],
+		"attribute": ATTRIBUTE_CRYSTAL_CORE, "cooldown": 9.0, "color": Color("a1f1e8"),
+		"description": "三面晶壁在强敌脚下折成牢笼，暂时困住敌人。晶牢塌缩时击伤仍在里面的目标。首领可以走出。"},
+	{"id": &"combo_crystal_rollers", "name": "噬晶滚核", "fusion": true, "parents": ["sk_geode_jaws", "sk_sandcrystal_die"],
+		"attribute": ATTRIBUTE_CRYSTAL_CORE, "cooldown": 9.5, "color": Color("e8cb92"),
+		"description": "一颗带矿齿的晶核径直滚过敌群。每碾过一个新敌人便长大一圈，最多长大两次。"},
+	{"id": &"combo_copy_film", "name": "缝影拉链", "fusion": true, "parents": ["sk_shadow_shuttle", "sk_spirit_gel"],
+		"attribute": ATTRIBUTE_AETHER, "cooldown": 10.0, "color": Color("c4afff"),
+		"description": "在两敌影子间结出拉链，向中央收拢。合扣时，夹伤缝口里的敌人。"},
+	{"id": &"combo_distilling_scales", "name": "逆沸天平", "fusion": true, "parents": ["sk_wraith_whale", "sk_vital_scales"],
+		"attribute": ATTRIBUTE_AETHER, "cooldown": 11.0, "color": Color("f1d391"),
+		"description": "头顶沸秤能挡下一击的部分伤害。砝码按实挡伤害压低秤盘，将双倍伤害的蒸汽喷向敌人。"},
 ]
 
 static func combo_by_id(combo_id: StringName) -> Dictionary:

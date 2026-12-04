@@ -1,0 +1,51 @@
+{
+  "aether_filament": {
+    "source": "arcane/arcane-beam",
+    "options": {"palette":["#171528","#312544","#504078","#7863a0","#a48fc7","#cebee0","#f1e4ff","#fffaff"],"light":0.28},
+    "crop":[61,47,119,26]
+  },
+  "aether_shuttle": {
+    "source":"projectiles/laser-bolt",
+    "options":{"palette":["#291b36","#443052","#74496f","#986db2","#c29ed6","#e1c4f2","#f4ddff","#fff7ff"],"length":28,"light":0.5},
+    "crop":[67,3,58,26]
+  },
+  "aether_knot": {
+    "source":"impacts/hit-spark",
+    "options":{"palette":["#271b43","#503278","#8c5ca3","#ac85b8","#dbbadc","#f5e3ff","#ffffff"],"light":0.5},
+    "range":[0.02,0.60]
+  },
+  "aether_simmer": {
+    "source":"water/geyser",
+    "options":{"palette":["#172137","#273a53","#335967","#49827f","#6fac9e","#a4d4b9","#dcf3cf","#f8fff0"],"height":76,"light":0.48},
+    "crop":[52,123,80,37],
+    "range":[0.07,0.225]
+  },
+  "aether_eruption": {
+    "source":"water/geyser",
+    "options":{"palette":["#172137","#273a53","#335967","#49827f","#6fac9e","#a4d4b9","#dcf3cf","#f8fff0"],"height":76,"light":0.55},
+    "range":[0.218,0.79]
+  },
+  "aether_pan": {
+    "source":"pickups/potion",
+    "options":{"palette":["#22172a","#503147","#794c4e","#a56b50","#d19b6f","#efc493","#ffe5ad","#fff7db"],"light":0.0},
+    "crop":[19,47,19,11]
+  },
+  "aether_fulcrum": {
+    "source":"shadow/soul-drain",
+    "options":{"palette":["#251b2d","#413245","#694750","#826151","#a57f64","#d0a36d","#ffe5ab","#fff6d5"],"light":0.10},
+    "crop":[30,43,21,33]
+  },
+  "aether_dose": {
+    "source":"water/water-orb",
+    "options":{"palette":["#281825","#53313e","#814643","#ad6848","#d38a52","#f6bb78","#ffe1a1","#fff8d8"],"radius":16,"light":0.35},
+    "crop":[27,26,46,46],
+    "range":[0,0.92]
+  },
+  "aether_life": {
+    "source":"pickups/heart-pickup",
+    "options":{"light":0.42},
+    "crop":[16,14,24,27],
+    "range":[0,0.65],
+    "stabilize":true
+  }
+}

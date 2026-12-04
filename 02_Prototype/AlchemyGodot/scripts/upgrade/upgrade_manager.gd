@@ -14,6 +14,17 @@ const CAT_SKILL_UPGRADE := "skill_upgrade"
 # 每技能等级上限
 const MAX_SKILL_LEVEL := 5
 const EXPANSION_UPGRADE_STATS := {
+	&"mica_armor": ["absorb", "每片抵消", 1.0, ""],
+	&"vital_scales": ["heal", "回流回复", 1.0, ""],
+	&"magnesium_ribbon": ["power", "单次伤害", 1.0, ""],
+	&"cinder_moths": ["power", "单次伤害", 1.0, ""],
+	&"copper_stamp": ["power", "单次伤害", 1.0, ""],
+	&"ember_flail": ["power", "单次伤害", 1.0, ""],
+	&"iceland_prism": ["power", "单次伤害", 1.0, ""],
+	&"geode_jaws": ["power", "单次伤害", 1.0, ""],
+	&"sandcrystal_die": ["power", "单次伤害", 1.0, ""],
+	&"shadow_shuttle": ["power", "单次伤害", 1.0, ""],
+	&"wraith_whale": ["power", "单次伤害", 1.0, ""],
 	SKILLS.BEHAVIOR_MARK: ["vulnerability", "脆弱增伤", 100.0, "%"],
 	SKILLS.BEHAVIOR_THUNDER_SALT: ["power", "基础伤害", 1.0, ""],
 	SKILLS.BEHAVIOR_FIRE_OIL: ["power", "每跳伤害", 1.0, ""],
@@ -97,10 +108,19 @@ func _new_skill_desc(skill: Dictionary) -> String:
 	for chain: Dictionary in SKILLS.CHAINS:
 		var pair_index: int = chain.parents.find(skill.id)
 		if pair_index >= 0 and skill_manager.has_skill(StringName(chain.parents[1 - pair_index])):
+			if chain.get("fusion", false):
+				return "与%s融合为「%s」\n%s\n两项素材停止单独施放" % [
+					SKILLS.by_id(chain.parents[1 - pair_index]).name, chain.name, chain.description]
 			return description + "\n自动解锁组合「%s」" % chain.name
 	return description
 
 func _upgrade_desc(skill: Dictionary, level: int) -> String:
+	var runtime := skill_manager.runtime_for(skill.id)
+	var fusion := skill_manager.fusion_for(runtime)
+	if not fusion.is_empty():
+		var partner_level := skill_manager.runtime_for(runtime.fusion_partner).level
+		return "融合技「%s」\n素材升至 Lv.%d 后，融合等级为 Lv.%d（取两项较低等级）。" % [
+			fusion.name, level, mini(level, partner_level)]
 	var stat: Array = EXPANSION_UPGRADE_STATS.get(StringName(skill.behavior), [])
 	if stat.is_empty():
 		return "伤害 +12%，冷却 −4%"

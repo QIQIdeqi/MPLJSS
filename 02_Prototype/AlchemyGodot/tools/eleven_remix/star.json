@@ -1,0 +1,103 @@
+{
+  "star_ribbon": {
+    "source": "ui/quest-complete",
+    "options": {
+      "text": "",
+      "ribbon": ["#242731", "#374050", "#525b68", "#88969b", "#a7b4ac", "#dddcc7", "#fffce9"],
+      "palette": ["#464858", "#5b606b", "#7f8482", "#c0c7c0", "#e3e2d1", "#f6ebc9", "#fff2ce", "#fffced"]
+    },
+    "range": [0.15, 0.27],
+    "crop": [42, 38, 120, 17]
+  },
+  "star_trace": {
+    "source": "arcane/arcane-beam",
+    "options": {
+      "palette": ["#303847", "#535969", "#79838d", "#a6b2b0", "#c3ccbe", "#e9e3bc", "#fff2c9", "#fffcef"],
+      "light": 0.30
+    },
+    "crop": [62, 48, 114, 24]
+  },
+  "star_burn": {
+    "source": "fire/fireball",
+    "options": {
+      "palette": ["#282f42", "#566177", "#90949c", "#c5c7c3", "#e6debd", "#ffe7ad", "#fff5d4", "#fffce9", "#ffffff"],
+      "radius": 6,
+      "light": 0.65
+    },
+    "crop": [71, 12, 57, 32]
+  },
+  "star_moth": {
+    "source": "critters/butterfly",
+    "options": {
+      "palette": ["#281a22", "#48222a", "#703632", "#a64a35", "#d76b43", "#ffa969", "#ffe2a7"],
+      "spots": ["#49312d", "#ad5d31", "#e99c54", "#ffd788"],
+      "light": 0.27
+    },
+    "range": [0.02, 0.21],
+    "stabilize": true
+  },
+  "star_wick": {
+    "source": "fire/spirit-flame",
+    "options": {
+      "palette": ["#321921", "#602430", "#8e3132", "#a94232", "#d45a37", "#ec863d", "#ffb557", "#ffe6a1", "#fff6cf"],
+      "light": 0.56
+    }
+  },
+  "star_spark": {
+    "source": "impacts/hit-spark",
+    "options": {"seed": 7, "light": 0.63},
+    "range": [0.03, 0.75],
+    "crop": [9, 10, 83, 63]
+  },
+  "star_copper": {
+    "source": "ice/ice-shatter",
+    "options": {
+      "palette": ["#302129", "#58302d", "#79402c", "#9a5135", "#c97547", "#e39c64", "#f5c78a", "#fff0c4"],
+      "light": 0.42
+    },
+    "range": [0, 0.20],
+    "crop": [52, 62, 29, 29]
+  },
+  "star_glyph": {
+    "source": "shadow/hex-sigil",
+    "options": {
+      "palette": ["#291927", "#61242c", "#8f392e", "#bc5235", "#e17a40", "#ffb95d", "#ffe3a0", "#fff4db"],
+      "light": 0.4
+    },
+    "range": [0.34, 0.64],
+    "crop": [65, 43, 38, 38]
+  },
+  "star_impact": {
+    "source": "impacts/ground-slam",
+    "options": {
+      "palette": ["#372228", "#69342d", "#9a4830", "#d67b3f", "#ffc46b", "#fff0ba", "#fff7e0"],
+      "stone": "#775347", "reach": 58, "seed": 13, "light": 0.48
+    },
+    "range": [0.02, 0.41],
+    "crop": [78, 111, 132, 64]
+  },
+  "star_lash": {
+    "source": "melee/whip-crack",
+    "options": {
+      "palette": ["#2e262d", "#49363a", "#6f4b45", "#a56e50", "#d69964", "#f0be86", "#ffe3aa"],
+      "light": 0.45
+    },
+    "range": [0.08, 0.22],
+    "crop": [40, 36, 79, 24]
+  },
+  "star_coal": {
+    "source": "fire/fireball",
+    "options": {"radius": 7, "speed": 98, "light": 0.65},
+    "crop": [73, 10, 59, 36]
+  },
+  "star_hammerstone": {
+    "source": "nature/boulder",
+    "options": {
+      "palette": ["#351c24", "#57272b", "#75352d", "#984329", "#c86232", "#ee9353", "#ffb867", "#ffe5a4"],
+      "size": 11, "seed": 11, "light": 0.55
+    },
+    "crop": [31, 48, 55, 43],
+    "range": [0.0, 0.043],
+    "stabilize": true
+  }
+}

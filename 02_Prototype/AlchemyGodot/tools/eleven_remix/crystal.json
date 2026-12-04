@@ -1,0 +1,204 @@
+{
+  "crystal_prism": {
+    "source": "ice/ice-crystal",
+    "options": {
+      "height": 34,
+      "palette": [
+        "#192635",
+        "#253d50",
+        "#3b6479",
+        "#4594a5",
+        "#71c7c8",
+        "#b4e7da",
+        "#ebfaf0",
+        "#ffffff"
+      ]
+    },
+    "crop": [
+      27,
+      32,
+      42,
+      47
+    ]
+  },
+  "crystal_ray": {
+    "source": "arcane/arcane-beam",
+    "options": {
+      "palette": [
+        "#152638",
+        "#304b66",
+        "#497995",
+        "#56a5b2",
+        "#81cabf",
+        "#c2eede",
+        "#e8fbe6",
+        "#ffffff"
+      ]
+    },
+    "crop": [
+      41,
+      45,
+      170,
+      30
+    ]
+  },
+  "crystal_jaws": {
+    "source": "ice/ice-spikes",
+    "options": {
+      "seed": 3,
+      "reach": 172,
+      "height": 48,
+      "palette": [
+        "#1f2238",
+        "#33344f",
+        "#554976",
+        "#6b5f92",
+        "#9b91bf",
+        "#ccbee5",
+        "#e9dff3",
+        "#ffffff"
+      ]
+    },
+    "range": [
+      0.06,
+      0.66
+    ],
+    "crop": [
+      42,
+      44,
+      138,
+      56
+    ]
+  },
+  "crystal_shell": {
+    "source": "nature/boulder",
+    "options": {
+      "palette": ["#241f32", "#393147", "#50415d", "#675775", "#887398", "#ad94b5", "#cfb8d7", "#e5d6e7"],
+      "size": 11, "seed": 11, "light": 0.42
+    },
+    "crop": [31, 48, 55, 43],
+    "range": [0.0, 0.043],
+    "stabilize": true
+  },
+  "crystal_mica": {
+    "source": "pickups/crystal-shard",
+    "options": {
+      "palette": [
+        "#202b38",
+        "#334552",
+        "#4b6b70",
+        "#708f8e",
+        "#9fb6a9",
+        "#c7d7b9",
+        "#ece7c4",
+        "#fff8db"
+      ]
+    },
+    "crop": [
+      20,
+      25,
+      24,
+      34
+    ]
+  },
+  "crystal_cube": {
+    "source": "ice/ice-shatter",
+    "options": {
+      "palette": [
+        "#2b2233",
+        "#493449",
+        "#6a4b4d",
+        "#926659",
+        "#bf975b",
+        "#ddbd7a",
+        "#f5dfac",
+        "#fff5d9"
+      ]
+    },
+    "range": [
+      0,
+      0.2
+    ],
+    "crop": [
+      49,
+      54,
+      44,
+      38
+    ]
+  },
+  "crystal_sand": {
+    "source": "ice/ice-shatter",
+    "options": {
+      "palette": [
+        "#2b2233",
+        "#493449",
+        "#6a4b4d",
+        "#926659",
+        "#bf975b",
+        "#ddbd7a",
+        "#f5dfac",
+        "#fff5d9"
+      ]
+    },
+    "range": [
+      0.247,
+      0.82
+    ],
+    "crop": [
+      35,
+      30,
+      150,
+      70
+    ]
+  },
+  "crystal_settling_grit": {
+    "source": "explosions/dirt-explosion",
+    "options": {
+      "seed": 3,
+      "palette": [
+        "#382d33",
+        "#61473a",
+        "#856344",
+        "#ab8758",
+        "#c3a06a",
+        "#dcbe87",
+        "#f0d7a0"
+      ]
+    },
+    "range": [
+      0.47,
+      0.81
+    ],
+    "crop": [
+      0,
+      0,
+      260,
+      205
+    ]
+  },
+  "crystal_splinter": {
+    "source": "ice/ice-shatter",
+    "options": {
+      "palette": [
+        "#233448",
+        "#345568",
+        "#537780",
+        "#75a3a4",
+        "#a1c3b7",
+        "#c9dcc6",
+        "#e5efdb",
+        "#fffbee"
+      ]
+    },
+    "range": [
+      0.247,
+      0.72
+    ],
+    "crop": [
+      39,
+      30,
+      121,
+      70
+    ]
+  }
+}

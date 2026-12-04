@@ -1,0 +1,32 @@
+{
+  "copy_film_strip": {
+    "source":"ui/quest-complete",
+    "options":{"text":"","ribbon":["#251a34","#352841","#4b385b","#635277","#8c749e","#af98bd","#e7d8ec"],"palette":["#241831","#392841","#594562","#aa91b1","#c0abc5","#d5bfd7","#e4cce5","#f3e8f5"]},
+    "range":[0.17,0.26],
+    "crop":[33,37,43,20]
+  },
+  "distill_mouth": {
+    "source":"ui/quest-complete",
+    "options":{"text":"","ribbon":["#302529","#594045","#805449","#a97558","#c6926a","#ffd6a3","#ffebc6"],"palette":["#33292c","#48373b","#835c50","#c79467","#e5b98a","#f4cf96","#ecd8b5","#fff1d2"]},
+    "range":[0.16,0.28],
+    "crop":[34,37,28,18]
+  },
+  "distill_surge": {
+    "source":"water/wave-crash",
+    "options":{"palette":["#232438","#354555","#46615e","#638275","#8b9e78","#b8bc86","#ebe3a8","#fff4c3"],"seed":6,"light":0.42},
+    "range":[0.28,0.56],
+    "crop":[50,35,99,55]
+  },
+  "distill_dew": {
+    "source":"water/drip",
+    "options":{"palette":["#152938","#234051","#326463","#4b8277","#79b89a","#a5dbb5","#d6f4cc","#f5ffdc"],"source":false,"height":62,"light":0.24},
+    "range":[0.32,0.48],
+    "crop":[29,14,15,15]
+  },
+  "valve_steam": {
+    "source":"explosions/smoke-bomb",
+    "options":{"palette":["#283e48","#4d6971","#718c91","#93a9a9","#b7cabc","#d5e1cd","#f0efd6"],"light":0.15,"seed":3},
+    "range":[0.24,0.44],
+    "crop":[41,66,178,82]
+  }
+}

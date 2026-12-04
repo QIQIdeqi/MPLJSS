@@ -109,10 +109,21 @@ func _has_split_alchemy() -> bool:
 
 func update_slots() -> void:
 	var runtimes: Array = field.alchemy_system.skills.runtimes if is_instance_valid(field.alchemy_system) else []
+	var shown_fusions := {}
 	for i in slot_cooldowns.size():
 		var rank: Label = get_node("Bottom/Level%d" % i)
 		var slot: TextureRect = get_node("Bottom/Slot%d" % i)
 		var rt: SkillRuntime = runtimes[i] if i < runtimes.size() else null
+		var fusion: Dictionary = field.alchemy_system.skills.fusion_for(rt) if rt != null else {}
+		if not fusion.is_empty():
+			var ingredient := shown_fusions.has(fusion.id)
+			shown_fusions[fusion.id] = true
+			slot_cooldowns[i].show_runtime(rt, fusion, field.alchemy_system.skills.chain_cooldowns.get(fusion.id, 0.0), ingredient)
+			var partner: SkillRuntime = field.alchemy_system.skills.runtime_for(rt.fusion_partner)
+			rank.text = "Lv.%d" % rt.level if ingredient else "Lv.%d" % mini(rt.level, partner.level)
+			slot.tooltip_text = "%s · 融合技\n%s\n%s＋%s" % [fusion.name, fusion.description,
+				rt.base.name, partner.base.name]
+			continue
 		slot_cooldowns[i].show_runtime(rt)
 		if rt != null:
 			rank.text = "Lv.%d" % rt.level
@@ -204,14 +215,22 @@ func open_panel(kind: String) -> void:
 			empty.add_theme_color_override("font_color", Color("#ddc5a5"))
 			actions.add_child(empty)
 		for rt in runtimes:
-			add_action("%s  Lv.%d  ·  %s" % [rt.base.name, rt.level, rt.base.attribute], Callable())
+			var fusion := skills.fusion_for(rt)
+			var info := String(rt.base.attribute) if fusion.is_empty() else "融合为%s" % fusion.name
+			add_action("%s  Lv.%d  ·  %s" % [rt.base.name, rt.level, info], Callable())
 		if skills != null:
 			var chain_names := PackedStringArray()
+			var descriptions := PackedStringArray()
 			for chain in skills.unlocked_chains():
 				chain_names.append(chain.name)
+				if chain.has("description"):
+					descriptions.append("%s　%s" % [chain.name, chain.description])
 			if not chain_names.is_empty():
 				var note := Label.new()
 				note.text = "已激活组合 · 不占槽\n%s" % "、".join(chain_names)
+				if not descriptions.is_empty():
+					note.mouse_filter = Control.MOUSE_FILTER_PASS
+					note.tooltip_text = "\n".join(descriptions)
 				note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				note.add_theme_color_override("font_color", Color("#ddc5a5"))

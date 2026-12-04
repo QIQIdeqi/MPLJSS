@@ -164,7 +164,7 @@ func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_web: Callab
 					if remaining <= 0.0 and global_position.distance_squared_to(player_pos) <= SLIME_RADIUS * SLIME_RADIUS and clear_path(player_pos):
 						hurt.call(DAMAGE * damage_multiplier, aim)
 				elif not tagged:
-					var nearest := Geometry2D.get_closest_point_to_segment(player_pos, start, global_position)
+					var nearest := start if start.is_equal_approx(global_position) else Geometry2D.get_closest_point_to_segment(player_pos, start, global_position)
 					if nearest.distance_squared_to(player_pos) <= 24.0 * 24.0 and (kind == Kind.BAT or clear_path(player_pos)):
 						tagged = true
 						hurt.call(DAMAGE * damage_multiplier, aim)

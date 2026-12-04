@@ -30,24 +30,27 @@ func _ready() -> void:
 	seconds = _add_label(16, 0.29, 0.76)
 	hide()
 
-func show_runtime(runtime: SkillRuntime) -> void:
+func show_runtime(runtime: SkillRuntime, fusion: Dictionary = {}, fusion_left := 0.0, ingredient := false) -> void:
 	visible = runtime != null
 	if runtime == null:
 		shown_skill = &""
 		return
-	if shown_skill != runtime.skill_id:
-		shown_skill = runtime.skill_id
-		var tint: Color = runtime.base.get("color", Color.WHITE)
+	var data := runtime.base if fusion.is_empty() else fusion
+	var display_id := StringName(data.id) if not ingredient else StringName("ingredient_" + String(data.id))
+	if shown_skill != display_id:
+		shown_skill = display_id
+		var tint: Color = data.get("color", Color.WHITE)
 		background.color = Color(tint, 0.31)
-		skill_name.text = String(runtime.base.get("name", "")).left(2)
+		skill_name.text = "素材" if ingredient else String(data.name).left(2)
 		skill_name.add_theme_color_override("font_color", tint.lerp(Color("#fff2d8"), 0.66))
 
-	var left := runtime.cooldown_left
-	var cooling := left > 0.0
+	var left := runtime.cooldown_left if fusion.is_empty() else fusion_left
+	var total := runtime.cooldown_total if fusion.is_empty() else float(fusion.cooldown)
+	var cooling := left > 0.0 and not ingredient
 	mask.visible = cooling
 	seconds.visible = cooling
 	if cooling:
-		clock.set_shader_parameter("remaining", clampf(left / maxf(0.001, runtime.cooldown_total), 0.0, 1.0))
+		clock.set_shader_parameter("remaining", clampf(left / maxf(0.001, total), 0.0, 1.0))
 		# Rounding upward avoids displaying 0.0 while the skill is still on cooldown.
 		var tenths := maxi(1, ceili(left * 10.0 - 0.00001))
 		seconds.text = "%.1fs" % (float(tenths) / 10.0)

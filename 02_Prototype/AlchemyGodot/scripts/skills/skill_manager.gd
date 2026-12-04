@@ -9,6 +9,7 @@ signal basic_skill_hit(entry: Dictionary, at: Vector2)
 const SKILLS := preload("res://data/skills/skill_data.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 const COMBO_RULES := preload("res://scripts/skills/skill_combo_rules.gd")
+const EXPANDED := preload("res://scripts/skills/expanded_skill_combat.gd")
 const BLAST_FLASK := &"sk_blast_flask"
 const BRITTLE_FLASK := &"sk_brittle_mark"
 const SPLIT_LAUNCH_OFFSET := 16.0
@@ -32,6 +33,13 @@ var _battle_generation := 0
 var cooldown_scale := 1.0
 var damage_scale := 1.0
 var combo_rules := COMBO_RULES.new()
+var expanded := EXPANDED.new()
+
+func mica_layers() -> int:
+	return expanded.mica_layers()
+
+func absorb_mica(amount: float, at: Vector2) -> float:
+	return expanded.absorb_mica(self, amount, at)
 
 func setup(p_ability_id: StringName, p_field) -> void:
 	ability_id = p_ability_id
@@ -62,7 +70,20 @@ func add_skill(skill_id: StringName) -> bool:
 		return false
 	runtime.cast_started.connect(basic_skill_cast.emit)
 	runtimes.append(runtime)
+	if not fusion_for(runtime).is_empty():
+		for state in active.duplicate():
+			var source: SkillRuntime = state.get("runtime")
+			if source != null and source.fusion_recipe == runtime.fusion_recipe:
+				state.finished = true
+				active.erase(state)
+		if not echo.is_empty() and runtime.fusion_recipe.parents.has(String(echo.source)):
+			_clear_echo()
 	return true
+
+func fusion_for(runtime: SkillRuntime) -> Dictionary:
+	if runtime != null and runtime.fusion_partner != &"" and has_skill(runtime.fusion_partner):
+		return runtime.fusion_recipe
+	return {}
 
 func has_skill(skill_id: StringName) -> bool:
 	return runtime_for(skill_id) != null
@@ -88,6 +109,7 @@ func clear() -> void:
 
 func clear_active() -> void:
 	_battle_generation += 1
+	expanded.clear()
 	combat_clock = 0.0
 	_clear_echo()
 	for state in active:
@@ -114,7 +136,7 @@ func cast_equipped(delta: float, player_pos: Vector2, enemies: Array, apply_hit:
 		if generation != _battle_generation:
 			return
 		runtime.tick(delta / cooldown_scale)
-		if not runtime.ready():
+		if not runtime.ready() or not fusion_for(runtime).is_empty():
 			continue
 		if _cast_extension(runtime, player_pos, enemies, context, apply_hit):
 			continue
@@ -139,6 +161,8 @@ func _begin_cast(runtime: SkillRuntime) -> bool:
 
 # 返回 true 代表此技能走扩展规则，等待触发时也不进入旧的自动索敌流程。
 func _cast_extension(runtime: SkillRuntime, from: Vector2, enemies: Array, context: Dictionary, apply_hit: Callable) -> bool:
+	if expanded.try_cast(self, runtime, from, enemies, context):
+		return true
 	var split := _supports_modifier(runtime, ABILITIES.ABILITY_SPLIT)
 	var facing: Vector2 = context.get("facing", Vector2.DOWN)
 	if facing.is_zero_approx():
@@ -536,6 +560,8 @@ func _update_active(delta: float, player_pos: Vector2, enemies: Array, apply_hit
 		var state := active[index]
 		var finished := false
 		match String(state.kind):
+			"expanded":
+				finished = expanded.advance(self, state, delta, player_pos, enemies, apply_hit, context)
 			"extension_toss":
 				finished = _advance_extension_toss(state, delta, enemies, apply_hit)
 			"oil_trail":
@@ -939,16 +965,19 @@ func _hit_projectile_chain(state: Dictionary, enemies: Array, apply_hit: Callabl
 			break
 
 func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio := 1.0, slow := 0.0,
-		slow_duration := 0.0, primary := true) -> void:
-	if not _living(entry): return
+		slow_duration := 0.0, primary := true, cast_damage := -1.0) -> float:
+	if not _living(entry): return 0.0
 	var point: Vector2 = entry.body.position
 	var generation := _battle_generation
-	apply_hit.call(entry, runtime.damage() * ratio * (damage_scale if primary else 1.0),
+	var base_damage := runtime.damage() if cast_damage < 0.0 else cast_damage
+	var receipt: Variant = apply_hit.call(entry, base_damage * ratio * (damage_scale if primary else 1.0),
 		slow_duration, maxf(0.0, 1.0 - slow), runtime.base.color)
-	if primary and generation == _battle_generation:
+	var has_receipt := typeof(receipt) in [TYPE_FLOAT, TYPE_INT]
+	if primary and generation == _battle_generation and (not has_receipt or float(receipt) > 0.0):
 		if runtime.behavior() not in [SKILLS.BEHAVIOR_POOL, SKILLS.BEHAVIOR_MIST, SKILLS.BEHAVIOR_FIRE_OIL]:
 			echo_hit(runtime.skill_id, entry)
 		basic_skill_hit.emit(entry, point)
+	return float(receipt) if has_receipt else 0.0
 
 func _hit_area(runtime: SkillRuntime, at: Vector2, radius: float, enemies: Array, apply_hit: Callable,
 		ratio := 1.0, slow := 0.0, slow_duration := 0.0, primary := true) -> void:
@@ -1121,13 +1150,14 @@ func nearest_enemy(at: Vector2, reach: float, enemies: Array, excluded: Array = 
 			closest = entry
 	return closest
 
-func densest_enemy(at: Vector2, reach: float, enemies: Array, cluster_radius := 96.0) -> Dictionary:
+func densest_enemy(at: Vector2, reach: float, enemies: Array, cluster_radius := 96.0, neighbours: Array = []) -> Dictionary:
 	var best := {}
 	var best_score := -INF
+	var population := enemies if neighbours.is_empty() else neighbours
 	for candidate in enemies:
 		if not _living(candidate) or candidate.body.position.distance_to(at) > reach: continue
 		var score := 0.0
-		for other in enemies:
+		for other in population:
 			if _living(other) and other.body.position.distance_to(candidate.body.position) <= cluster_radius:
 				score += 1.0
 		score -= candidate.body.position.distance_to(at) / maxf(reach, 1.0) * .15

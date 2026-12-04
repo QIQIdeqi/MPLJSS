@@ -18,7 +18,8 @@ const DUMMY_OFFSETS := [
 
 var test_dummy_count := 3
 var test_basic_attack := false
-var _rune_example_active := false
+var _temporary_layout := false
+var _pressure_demo_left := -1.0
 var _panel: PANEL
 var _test_pursuers: Array[Dictionary] = []
 var _pursuit_left := 0.0
@@ -68,19 +69,24 @@ func _physics_process(delta: float) -> void:
 	advance_webs(delta)
 	_advance_test_pursuit(delta)
 	for dummy in enemies:
-		if _rune_example_active and dummy.body is FIELD_ENEMY:
+		if _temporary_layout and dummy.body is FIELD_ENEMY and not _test_pursuers.has(dummy):
 			var body: FIELD_ENEMY = dummy.body
 			if body.hurt_left > 0.0:
 				body.hurt_left = maxf(0.0, body.hurt_left - delta)
 				body.update_art()
 		dummy.freeze_left = maxf(0.0, float(dummy.get("freeze_left", 0.0)) - delta)
 		dummy.slow_left = maxf(0.0, float(dummy.get("slow_left", 0.0)) - delta)
+		dummy.root_left = maxf(0.0, float(dummy.get("root_left", 0.0)) - delta)
 		var pending: Dictionary = dummy.get("windup", {})
 		if not pending.is_empty():
 			pending.remaining = float(pending.remaining) - delta
 			if float(pending.remaining) <= 0.0:
 				dummy.windup = {}
 	advance_combat_skills(delta, test_basic_attack)
+	if _pressure_demo_left > 0.0:
+		_pressure_demo_left -= delta
+		if _pressure_demo_left <= 0.0:
+			hurt(18.0, Vector2.ZERO, enemies[0].body if not enemies.is_empty() else null)
 
 
 func _input(event: InputEvent) -> void:
@@ -95,9 +101,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		return_to_menu()
 
 
-func damage_enemy(entry: Dictionary, damage: float) -> void:
-	if damage > 0.0 and enemies.has(entry):
-		show_enemy_hit_feedback(entry, damage_with_vulnerability(entry, damage))
+func damage_enemy(entry: Dictionary, damage: float) -> float:
+	if damage <= 0.0 or not enemies.has(entry):
+		return 0.0
+	var dealt := minf(float(entry.hp), damage_with_vulnerability(entry, damage))
+	entry.hp -= dealt
+	show_enemy_hit_feedback(entry, dealt)
+	if entry.hp <= 0.0:
+		entry.hp = entry.max_hp
+	return dealt
 
 
 func test_skills() -> SkillManager:
@@ -143,11 +155,12 @@ func clear_test_skills() -> void:
 
 
 func reset_test_cooldowns() -> void:
+	_pressure_demo_left = -1.0
 	clear_combat_effects()
 	clear_webs()
 	_clear_test_pursuit()
-	if _rune_example_active:
-		_rune_example_active = false
+	if _temporary_layout:
+		_temporary_layout = false
 		_spawn_practice_dummies()
 	var skills := test_skills()
 	for runtime in skills.runtimes:
@@ -158,6 +171,7 @@ func reset_test_cooldowns() -> void:
 	until_attack = 0.0
 	for dummy in enemies:
 		dummy.freeze_left = 0.0
+		dummy.root_left = 0.0
 		dummy.slow_left = 0.0
 		dummy.slow_factor = 1.0
 		dummy.windup = {}
@@ -183,7 +197,7 @@ func prepare_rune_example() -> void:
 	test_basic_attack = false
 	set_test_dummy_count(5 if rune in ["burst", "bounce", "split"] else 3)
 	clear_test_skills()
-	_rune_example_active = true
+	_temporary_layout = true
 	for skill_id: String in RUNE_EXAMPLES[rune]:
 		test_skills().add_skill(skill_id)
 	var offsets := [Vector2(100, 0), Vector2(137, 8), Vector2(200, 0)]
@@ -221,7 +235,7 @@ func set_test_basic_attack(enabled: bool) -> void:
 func set_test_dummy_count(count: int) -> void:
 	if count not in [1, 3, 5]:
 		return
-	_rune_example_active = false
+	_temporary_layout = false
 	reset_test_cooldowns()
 	test_dummy_count = count
 	_spawn_practice_dummies()
@@ -244,12 +258,21 @@ func set_test_half_health(enabled: bool) -> void:
 	reset_test_cooldowns()
 
 func prepare_test_condition(id: StringName) -> void:
+	if id == &"sk_mica_armor" and test_skills().mica_layers() > 0:
+		if hp <= 20.0:
+			hp = MAX_HP
+		hurt_cooldown = 0.0
+		var enemy := test_skills().nearest_enemy(player.position, 3.2 * SKILLS.UNIT, enemies)
+		hurt(20.0, Vector2.ZERO, enemy.get("body"))
+		return
 	if not SKILLS.combo_by_id(id).is_empty() and test_skills().unlocked_chains().any(
 			func(recipe: Dictionary) -> bool: return recipe.id == id):
 		reset_test_cooldowns()
 		var target: Dictionary = test_skills().nearest_enemy(player.position, 3.2 * SKILLS.UNIT, enemies)
 		var at: Vector2 = player.position
 		match id:
+			&"combo_moth_lamp", &"combo_hot_rivet", &"combo_polarizer", &"combo_crystal_rollers", &"combo_copy_film", &"combo_distilling_scales":
+				_prepare_recipe_example(id)
 			&"combo_thunder_coat":
 				if hp < 35.0:
 					hp = 60.0
@@ -281,6 +304,35 @@ func prepare_test_condition(id: StringName) -> void:
 				var point: Vector2 = target.body.position if not target.is_empty() else at + Vector2.RIGHT * SKILLS.UNIT
 				independent_field.notify_kill(point, skill_action_context())
 
+func _prepare_recipe_example(id: StringName) -> void:
+	set_test_dummy_count(5 if id == &"combo_hot_rivet" else 3)
+	_temporary_layout = true
+	player.position = TEST_SPAWN
+	test_basic_attack = false
+	var offsets: Array[Vector2] = []
+	match id:
+		&"combo_moth_lamp":
+			offsets = [Vector2(88, 0), Vector2(148, 72), Vector2(225, 44)]
+		&"combo_hot_rivet":
+			offsets = [Vector2(110, 0), Vector2(220, -49), Vector2(220, 0), Vector2(220, 49), Vector2(62, 120)]
+		&"combo_polarizer":
+			offsets = [Vector2(70, -32), Vector2(150, 0), Vector2(156, 15)]
+			enemies[1].elite = true
+		&"combo_crystal_rollers":
+			offsets = [Vector2(79, 0), Vector2(139, 22), Vector2(201, 31)]
+		&"combo_copy_film":
+			offsets = [Vector2(94, -47), Vector2(94, 47), Vector2(237, 60)]
+			enemies[0].anchored = false
+			enemies[1].anchored = false
+		&"combo_distilling_scales":
+			offsets = [Vector2(96, 0), Vector2(143, 0), Vector2(108, 76)]
+			if hp <= 18.0:
+				hp = MAX_HP
+			hurt_cooldown = 0.0
+			_pressure_demo_left = 1.0
+	for index in offsets.size():
+		enemies[index].body.position = TEST_SPAWN + offsets[index]
+
 func _start_test_pursuit(at: Vector2) -> void:
 	for offset: Vector2 in [Vector2(190, -60), Vector2(-175, 45)]:
 		var point := _clip_combo_walk(at, at + offset)
@@ -304,7 +356,7 @@ func _advance_test_pursuit(delta: float) -> void:
 		return
 	for entry in _test_pursuers:
 		var body: FIELD_ENEMY = entry.body
-		if not independent_field.is_rewinding(entry) and body.position.distance_squared_to(player.position) > 60.0 * 60.0:
+		if float(entry.get("root_left", 0.0)) <= 0.0 and not crystal_recipes.holds(entry) and not independent_field.is_rewinding(entry) and body.position.distance_squared_to(player.position) > 60.0 * 60.0:
 			var target := body.position.move_toward(player.position, 96.0 * delta)
 			body.facing = body.direction_row(body.position.direction_to(target))
 			body.position = _clip_combo_walk(body.position, target)

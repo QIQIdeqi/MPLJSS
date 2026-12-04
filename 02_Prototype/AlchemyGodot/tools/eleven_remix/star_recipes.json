@@ -1,0 +1,20 @@
+{
+  "recipe_lamp_bowl": {
+    "source": "fire/brazier",
+    "options": {
+      "palette": ["#321921", "#602430", "#8e3132", "#a94232", "#d45a37", "#ec863d", "#ffb557", "#ffe6a1", "#fff6cf"],
+      "iron": ["#242731", "#374050", "#525b68", "#88969b", "#dddcc7"],
+      "seed": 8
+    },
+    "crop": [39, 111, 35, 27]
+  },
+  "recipe_rivet_thud": {
+    "source": "impacts/blunt-hit",
+    "options": {
+      "palette": ["#3b2026", "#733829", "#a04d32", "#d17b47", "#f8b963", "#ffe4a2", "#fff5d7"],
+      "warm": "#ffb36a", "dust": "#af7353", "clod": "#684334", "height": 22, "seed": 9
+    },
+    "range": [0.015, 0.56],
+    "crop": [27, 22, 75, 58]
+  }
+}
