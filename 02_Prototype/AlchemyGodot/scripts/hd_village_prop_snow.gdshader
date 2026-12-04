@@ -6,6 +6,8 @@ uniform vec4 tint : source_color = vec4(1.0);
 uniform vec2 texture_scale = vec2(1.0);
 uniform vec2 texture_offset = vec2(0.0);
 uniform int surface_kind;
+uniform bool facet_front_faces_only = false;
+uniform bool facet_screen_dither = false;
 uniform float snow_cover : hint_range(0.0, 1.0);
 instance uniform float card_opacity = 1.0;
 // 供主城 3D 建筑脚本（3D 包络盒遮挡检测）驱动抖动半透颗粒尺度；配合 card_opacity 使用。
@@ -56,11 +58,19 @@ void vertex() {
 }
 
 void fragment() {
+	if (facet_front_faces_only && !FRONT_FACING) { discard; }
 	vec2 sample_uv = UV * texture_scale + texture_offset;
 	vec4 base = texture(albedo_texture, sample_uv) * tint;
 	if (surface_kind != 5) {
 		if (base.a < 0.46) { discard; }
-		ALPHA = clamp(card_opacity, 0.0, 1.0);
+		if (facet_screen_dither) {
+			const int bayer[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+			ivec2 pixel = ivec2(FRAGCOORD.xy) & ivec2(3);
+			if ((float(bayer[pixel.x + 4 * pixel.y]) + 0.5) / 16.0 >= card_opacity) { discard; }
+			ALPHA = 1.0;
+		} else {
+			ALPHA = clamp(card_opacity, 0.0, 1.0);
+		}
 		ALPHA_HASH_SCALE = max(alpha_hash_scale, 0.05);
 	}
 
