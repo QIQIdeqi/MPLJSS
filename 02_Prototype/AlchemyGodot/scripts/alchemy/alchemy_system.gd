@@ -1,8 +1,7 @@
 extends Node
 # 新炼金能力与技能联动系统总集成（策划案第9章架构的运行时入口）
-# 统一管理：技能、元素联动、升级三选一、能力库存。挂在 battle/village 场景。
+# 统一管理：技能、元素联动、技能成长规则、能力库存。挂在 battle/village 场景。
 
-signal upgrade_offered(candidates: Array)
 signal ability_selected(ability_id: StringName)
 
 const SKILLS := preload("res://data/skills/skill_data.gd")
@@ -66,10 +65,7 @@ func play_skill_fx(info: Dictionary) -> void:
 	if field != null and field.has_method("play_skill_fx"):
 		field.play_skill_fx(info)
 
-# 升级三选一
-func roll_upgrades() -> Array:
-	return upgrades.roll_candidates()
-
+# Apply an already-authorized skill reward (e.g. a saved Quick Alchemy choice).
 func apply_upgrade(pick: Dictionary) -> void:
 	upgrades.apply(pick)
 

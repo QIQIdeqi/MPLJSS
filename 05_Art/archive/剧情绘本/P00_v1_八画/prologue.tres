@@ -1,0 +1,145 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/picture_book/book.gd" id="1_book"]
+[ext_resource type="Script" path="res://scripts/picture_book/page.gd" id="2_page"]
+[ext_resource type="Texture2D" path="res://picture_books/prologue/images/scene-01.png" id="image_1"]
+[ext_resource type="Texture2D" path="res://picture_books/prologue/images/scene-02.png" id="image_2"]
+[ext_resource type="Texture2D" path="res://picture_books/prologue/images/scene-03.png" id="image_3"]
+[ext_resource type="Texture2D" path="res://picture_books/prologue/images/scene-04.png" id="image_4"]
+[ext_resource type="Texture2D" path="res://picture_books/prologue/images/scene-05.png" id="image_5"]
+[ext_resource type="Texture2D" path="res://picture_books/prologue/images/scene-06.png" id="image_6"]
+[ext_resource type="Texture2D" path="res://picture_books/prologue/images/scene-07.png" id="image_7"]
+[ext_resource type="Texture2D" path="res://picture_books/prologue/images/scene-08.png" id="image_8"]
+
+[ext_resource type="Texture2D" path="res://picture_books/prologue/images/blank-paper.png" id="paper"]
+
+[sub_resource type="Resource" id="Resource_51e4g"]
+script = ExtResource("2_page")
+title = "01 · 她的笑"
+image = ExtResource("image_1")
+text = "我最先记住的，是她的笑。"
+text_rect = Rect2(60, 280, 470, 100)
+font_size = 34
+text_color = Color(0.21960784, 0.16862746, 0.13725491, 1)
+image_duration = 1.2
+text_delay = 0.9
+text_duration = 0.9
+auto_advance = true
+hold_seconds = 6.0
+exit_duration = 0.8
+
+[sub_resource type="Resource" id="Resource_0omun"]
+script = ExtResource("2_page")
+title = "02 · 先吃这一口"
+image = ExtResource("image_2")
+text = "家里常有人等着喝药。
+我等着吃饭。"
+text_rect = Rect2(620, 10, 500, 105)
+text_color = Color(0.21960784, 0.16862746, 0.13725491, 1)
+image_duration = 1.0
+text_delay = 0.8
+text_duration = 0.75
+auto_advance = true
+hold_seconds = 7.0
+exit_duration = 0.65
+
+[sub_resource type="Resource" id="Resource_42up8"]
+script = ExtResource("2_page")
+title = "03 · 门边的小观察者"
+image = ExtResource("image_3")
+text = "原来大人有时候也要人喂。"
+text_rect = Rect2(620, 20, 600, 65)
+text_color = Color(0.21960784, 0.16862746, 0.13725491, 1)
+image_duration = 0.95
+text_delay = 0.7
+text_duration = 0.8
+auto_advance = true
+hold_seconds = 7.0
+exit_duration = 0.7
+
+[sub_resource type="Resource" id="Resource_m1jee"]
+script = ExtResource("2_page")
+title = "04 · 动静倒不小"
+image = ExtResource("image_4")
+text = "我也试了一次。
+药没配好，动静倒不小。"
+text_rect = Rect2(650, 65, 510, 130)
+text_color = Color(0.21960784, 0.16862746, 0.13725491, 1)
+image_duration = 0.7
+text_delay = 0.35
+text_duration = 0.65
+auto_advance = true
+hold_seconds = 8.0
+exit_duration = 0.55
+
+[sub_resource type="Resource" id="Resource_eelho"]
+script = ExtResource("2_page")
+title = "05 · 一起蹲下来"
+image = ExtResource("image_5")
+text = "后来，她教我先认清锅里放的是什么。"
+text_rect = Rect2(650, 10, 580, 55)
+font_size = 28
+text_color = Color(0.21960784, 0.16862746, 0.13725491, 1)
+image_duration = 1.1
+text_delay = 0.8
+text_duration = 0.85
+auto_advance = true
+hold_seconds = 7.0
+exit_duration = 0.8
+
+[sub_resource type="Resource" id="Resource_lwm8c"]
+script = ExtResource("2_page")
+title = "06 · 集市里的小声音"
+image = ExtResource("image_6")
+text = "有些人叫她魔女。
+我还是叫她妈妈。"
+text_rect = Rect2(76, 500, 510, 120)
+font_size = 34
+text_color = Color(1, 0.95686275, 0.8745098, 1)
+image_duration = 1.2
+text_delay = 1.1
+text_duration = 1.0
+auto_advance = true
+hold_seconds = 7.0
+exit_duration = 0.9
+
+[sub_resource type="Resource" id="Resource_u04rn"]
+script = ExtResource("2_page")
+title = "07 · 那晚还没睡"
+image = ExtResource("image_7")
+text = "那晚她还没睡。
+我以为她明天会晚一点起床。"
+text_rect = Rect2(620, 20, 530, 105)
+font_size = 30
+text_color = Color(0.21960784, 0.16862746, 0.13725491, 1)
+image_duration = 1.5
+text_delay = 1.5
+text_duration = 0.9
+auto_advance = true
+hold_seconds = 8.0
+exit_duration = 1.1
+
+[sub_resource type="Resource" id="Resource_uoiwd"]
+script = ExtResource("2_page")
+title = "08 · 妈妈？"
+image = ExtResource("image_8")
+text = "妈妈？"
+text_rect = Rect2(820, 180, 300, 100)
+font_size = 36
+text_color = Color(0.21960784, 0.16862746, 0.13725491, 1)
+image_duration = 1.6
+text_delay = 2.0
+text_duration = 1.2
+auto_advance = true
+hold_seconds = 7.0
+exit_duration = 1.2
+
+[resource]
+script = ExtResource("1_book")
+title = "P00｜序章：格蕾丝和我"
+background_texture = ExtResource("paper")
+background_color = Color(0.95, 0.89, 0.79, 1)
+text_shadow_color = Color(0.08, 0.06, 0.04, 0.22)
+text_shadow_offset = Vector2(1, 1)
+text_shadow_outline_size = 2
+pages = Array[Resource]([SubResource("Resource_51e4g"), SubResource("Resource_0omun"), SubResource("Resource_42up8"), SubResource("Resource_m1jee"), SubResource("Resource_eelho"), SubResource("Resource_lwm8c"), SubResource("Resource_u04rn"), SubResource("Resource_uoiwd")])

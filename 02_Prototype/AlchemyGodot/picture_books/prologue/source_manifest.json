@@ -1,98 +1,259 @@
 {
-  "source_readme": "00_Doc/美术/序章绘本/storyboard/README.md",
-  "story_outline": "00_Doc/故事/第一幕分场大纲.md#P00",
+  "story_plan": "res://stories/town_quest_plan.tres",
+  "story_book_id": "P00",
+  "storyboard": "00_Doc/美术/序章绘本/storyboard/P00_十一画.md",
+  "art_format": "1920×1080 lossless WebP; exported from generated PNG masters with center crop and Lanczos resize",
+  "reading_hold_total_seconds": 71.7,
+  "playback_total_seconds": 94.32,
+  "blank_paper": "paper/blank-paper.png",
   "pages": [
     {
       "page": 1,
-      "title": "01 · 她的笑",
-      "text": "我最先记住的，是她的笑。",
-      "source": "00_Doc/美术/序章绘本/storyboard/scene-01.png",
-      "runtime": "picture_books/prologue/images/scene-01.png",
-      "sha256": "1f6a2868086fc13af4f4298d6c9da08a9b5fdcd423c1c66869adeb91f2029c68",
-      "read_hold_seconds": 6.0,
-      "entrance_seconds": 1.1,
-      "display_text": "我最先记住的，\n是她的笑。"
+      "title": "安稳的土地",
+      "captions": [
+        "很久很久以前，人们在这片土地上过着安稳的日子。"
+      ],
+      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-01.png",
+      "runtime": "art/p00-01.webp",
+      "source_sha256": "3db392ce157b1ebbfa038b73f8cb98e3791ce702a500db39935ba5662a0ced50",
+      "runtime_sha256": "0c1c18d627fe75c5590bd7d5222f0137acbf4af50044791be2cd4ee58fc2498c",
+      "entrance_seconds": 1.57,
+      "hold_seconds": 5.2,
+      "subtitle_offsets_from_hold_start": [],
+      "exit_seconds": 0.85,
+      "source_size_px": [
+        1672,
+        941
+      ],
+      "art_revision": "2026-12-05-review",
+      "palette_source_white": 0.92
     },
     {
       "page": 2,
-      "title": "02 · 先吃这一口",
-      "text": "家里常有人等着喝药。我等着吃饭。",
-      "source": "00_Doc/美术/序章绘本/storyboard/scene-02.png",
-      "runtime": "picture_books/prologue/images/scene-02.png",
-      "sha256": "98ebc3d755cf856bf5318772f92b5daae287b902e8c32ea29fc29d28e2f1e8c6",
-      "read_hold_seconds": 7.0,
-      "entrance_seconds": 0.9,
-      "display_text": "家里常有人\n等着喝药。\n我等着吃饭。"
+      "title": "妈妈的笑",
+      "captions": [
+        "那时，我最先记住的是妈妈的笑。"
+      ],
+      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-02.png",
+      "runtime": "art/p00-02.webp",
+      "source_sha256": "3f24b412b3e2790b331996e2567b62a86b6f24b8807363b39114ed4302311de8",
+      "runtime_sha256": "ec252fc79e1e24ea30ab44261671951aa1df19d5cc5ec4fb04169a9cf39bff4c",
+      "entrance_seconds": 1.27,
+      "hold_seconds": 4.6,
+      "subtitle_offsets_from_hold_start": [],
+      "exit_seconds": 0.65,
+      "source_size_px": [
+        1672,
+        941
+      ],
+      "art_revision": "2026-12-05-review-2",
+      "palette_source_white": 0.895
     },
     {
       "page": 3,
-      "title": "03 · 门边的小观察者",
-      "text": "原来大人有时候也要人喂。",
-      "source": "00_Doc/美术/序章绘本/storyboard/scene-03.png",
-      "runtime": "picture_books/prologue/images/scene-03.png",
-      "sha256": "28fbafd4b0c69bd77c7a423f763846a73a760534c5d7d81315594272cc1289ee",
-      "read_hold_seconds": 7.0,
-      "entrance_seconds": 0.9,
-      "display_text": "原来大人有时候\n也要人喂。"
+      "title": "药屋来客",
+      "captions": [
+        "妈妈会照顾生病的邻居，用草药让他们好起来。"
+      ],
+      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-03.png",
+      "runtime": "art/p00-03.webp",
+      "source_sha256": "7236284ec5189deb2a9bad0d28782f7d5270218a970d6a31679d2cb2a2757c1e",
+      "runtime_sha256": "ec574778070b3d93e16643a8b8db7b69ee48579fe6f41217db5c78bcd09c5517",
+      "entrance_seconds": 1.27,
+      "hold_seconds": 5.1,
+      "subtitle_offsets_from_hold_start": [],
+      "exit_seconds": 0.65,
+      "source_size_px": [
+        1672,
+        941
+      ],
+      "art_revision": "2026-12-05-review-2",
+      "palette_source_white": 0.898
     },
     {
       "page": 4,
-      "title": "04 · 动静倒不小",
-      "text": "我也试了一次。药没配好，动静倒不小。",
-      "source": "00_Doc/美术/序章绘本/storyboard/scene-04.png",
-      "runtime": "picture_books/prologue/images/scene-04.png",
-      "sha256": "71f167c2df9d06db8bdb7de0ba875dfc67b38c272b8abe07b16b32b3dd568336",
-      "read_hold_seconds": 8.0,
-      "entrance_seconds": 0.9,
-      "display_text": "我也试了一次。\n药没配好，\n动静倒不小。"
+      "title": "配药失败",
+      "captions": [
+        "我要成为妈妈那样的人！但是照猫画虎还是搞砸了。"
+      ],
+      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-04.png",
+      "runtime": "art/p00-04.webp",
+      "source_sha256": "870a62d43d442407772952ec1ab88dfd4ecf78a7a5822852fb76714266b32e3a",
+      "runtime_sha256": "d6817fbfcf271a782c9a41c779ecb5957a10b469e50668fcabf359f7258f0a80",
+      "entrance_seconds": 1.27,
+      "hold_seconds": 5.7,
+      "subtitle_offsets_from_hold_start": [],
+      "exit_seconds": 0.65,
+      "source_size_px": [
+        1672,
+        941
+      ],
+      "art_revision": "2026-12-05-review-2",
+      "palette_source_white": 0.883
     },
     {
       "page": 5,
-      "title": "05 · 一起蹲下来",
-      "text": "后来，她教我先认清锅里放的是什么。",
-      "source": "00_Doc/美术/序章绘本/storyboard/scene-05.png",
-      "runtime": "picture_books/prologue/images/scene-05.png",
-      "sha256": "ce51d9f13256e0af88f442ad6c1f87f9e210dc2f17c1f55d06b694ce1a619d18",
-      "read_hold_seconds": 7.0,
-      "entrance_seconds": 0.9,
-      "display_text": "后来，她教我\n先认清锅里\n放的是什么。"
+      "title": "先看叶子",
+      "captions": [
+        "妈妈教我辨识草药，先看叶子再看根茎。"
+      ],
+      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-05.png",
+      "runtime": "art/p00-05.webp",
+      "source_sha256": "76fd0a790850511702ee22844a8924409dbb4adbcd1a0b2cc4d1bf93a2fad12b",
+      "runtime_sha256": "7478d3dcba079c52b1ff107cc3e72d6bd77eb56d6b0c0a0d22bc84ed4bb6df69",
+      "entrance_seconds": 1.27,
+      "hold_seconds": 5.1,
+      "subtitle_offsets_from_hold_start": [],
+      "exit_seconds": 0.65,
+      "source_size_px": [
+        1672,
+        941
+      ],
+      "palette_source_white": 0.932,
+      "palette_accent_rect": [
+        0.528,
+        0.465,
+        0.151,
+        0.157
+      ]
     },
     {
       "page": 6,
-      "title": "06 · 集市里的小声音",
-      "text": "有些人叫她魔女。我还是叫她妈妈。",
-      "source": "00_Doc/美术/序章绘本/storyboard/scene-06.png",
-      "runtime": "picture_books/prologue/images/scene-06.png",
-      "sha256": "da02c3d1b5cf304a2a90dcd23a2b6ccf0543d04e6a166c03fc684830f1ffad83",
-      "read_hold_seconds": 7.0,
-      "entrance_seconds": 0.9,
-      "display_text": "有些人叫她魔女。\n我还是叫她妈妈。"
+      "title": "远方坏消息",
+      "captions": [
+        "后来，远方传来了坏消息。人们说，是巫术打破了这片土地的平衡。"
+      ],
+      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-06.png",
+      "runtime": "art/p00-06.webp",
+      "source_sha256": "65e21e0d343c635a47001be2b2f5167c3f897d26b8b625258187408ad13915ed",
+      "runtime_sha256": "62b765b63eb70868211088b25f2161069dcca67b43cba5466f7bac68802dd718",
+      "entrance_seconds": 1.27,
+      "hold_seconds": 6.6,
+      "subtitle_offsets_from_hold_start": [],
+      "exit_seconds": 0.65,
+      "source_size_px": [
+        1672,
+        941
+      ],
+      "palette_source_white": 0.903
     },
     {
       "page": 7,
-      "title": "07 · 那晚还没睡",
-      "text": "那晚她还没睡。我以为她明天会晚一点起床。",
-      "source": "00_Doc/美术/序章绘本/storyboard/scene-07.png",
-      "runtime": "picture_books/prologue/images/scene-07.png",
-      "sha256": "c33552e622a354649de214034744f04f263ec8272639e9d80d6014eff38b1ed6",
-      "read_hold_seconds": 8.0,
-      "entrance_seconds": 1.15,
-      "display_text": "那晚她还没睡。\n我以为她明天\n会晚一点起床。"
+      "title": "集市耳语",
+      "captions": [
+        "村里一些人开始叫她魔女。",
+        "\"那个捡来的孩子还叫她妈妈。\"",
+        "\"那一定是巫术！嗨呀，她看过来了！\""
+      ],
+      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-07.png",
+      "runtime": "art/p00-07.webp",
+      "source_sha256": "eb9d6092f0f21ffb0454a71fc776394bf261086096ef4f8c51e1fc7c9372d60e",
+      "runtime_sha256": "5e09586fcce19cd3e9a67ad027b44587692f1c53baae4ccc002b334afb80b16c",
+      "entrance_seconds": 1.27,
+      "hold_seconds": 11.2,
+      "subtitle_offsets_from_hold_start": [
+        2.7,
+        6.0
+      ],
+      "exit_seconds": 0.65,
+      "source_size_px": [
+        1672,
+        941
+      ],
+      "palette_source_white": 0.93
     },
     {
       "page": 8,
-      "title": "08 · 妈妈？",
-      "text": "妈妈？",
-      "source": "00_Doc/美术/序章绘本/storyboard/scene-08.png",
-      "runtime": "picture_books/prologue/images/scene-08.png",
-      "sha256": "02233bfc053abbb304f9e728e22dc42da1f4af2016a16f95253e0b344973b49c",
-      "read_hold_seconds": 7.0,
-      "entrance_seconds": 1.4,
-      "display_text": "妈妈？"
+      "title": "旧商路",
+      "captions": [
+        "不知从哪里出来的魔物越来越多。如今商队得雇人护送，有的人干脆不走了。"
+      ],
+      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-08.png",
+      "runtime": "art/p00-08.webp",
+      "source_sha256": "fd38a3c7c43a2e1fb8c6542ce61d5da5dc587e5a94f837697b26e1d89fd796a6",
+      "runtime_sha256": "7bf9024e5544137bd983708589a78187f16eeba92f04b687863f26228f66e15a",
+      "entrance_seconds": 1.27,
+      "hold_seconds": 7.4,
+      "subtitle_offsets_from_hold_start": [],
+      "exit_seconds": 0.65,
+      "source_size_px": [
+        1671,
+        941
+      ],
+      "art_revision": "2026-12-05-review-2",
+      "palette_source_white": 0.858
+    },
+    {
+      "page": 9,
+      "title": "药与名单",
+      "captions": [
+        "士兵开始找他们口中的魔女。后来，连买药的人也得报上名字。"
+      ],
+      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-09.png",
+      "runtime": "art/p00-09.webp",
+      "source_sha256": "4e60a42cda6ef6a48abdbc18202cf21fe9cad1b2e25840ecaafca547769412c8",
+      "runtime_sha256": "bd9964b03ce0a70bfb40e69bded0cca4af54ba3d6b21b81ccd6ad92e8115e179",
+      "entrance_seconds": 1.27,
+      "hold_seconds": 6.5,
+      "subtitle_offsets_from_hold_start": [],
+      "exit_seconds": 0.65,
+      "source_size_px": [
+        1672,
+        941
+      ],
+      "art_revision": "2026-12-05-review",
+      "palette_source_white": 0.912
+    },
+    {
+      "page": 10,
+      "title": "夜里还醒着",
+      "captions": [
+        "那晚她还没睡。我以为她明天会晚一点起床。"
+      ],
+      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-10.png",
+      "runtime": "art/p00-10.webp",
+      "source_sha256": "4d79cf6ce6f40a10c4df39760889de1ba4f1c1a28a7142339eb797a905815622",
+      "runtime_sha256": "bf13fc9c5497b8a948bd2cf45234e0ff84c257f093d9acb317c1e2aa969192ac",
+      "entrance_seconds": 1.57,
+      "hold_seconds": 5.8,
+      "subtitle_offsets_from_hold_start": [],
+      "exit_seconds": 0.85,
+      "source_size_px": [
+        1670,
+        941
+      ],
+      "art_revision": "2026-12-05-grace-expression",
+      "palette_source_white": 0.877
+    },
+    {
+      "page": 11,
+      "title": "妈妈？",
+      "captions": [
+        "妈妈，你看！我配出来了！",
+        "妈妈？"
+      ],
+      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-11.png",
+      "runtime": "art/p00-11.webp",
+      "source_sha256": "e35f9a6d481a9699bc167665d0871bc190006e6c2c3d07ea056980369f1b44e2",
+      "runtime_sha256": "0852c1c07e3271c6f92d393b8a1888b41f3b3a4a851ac03f2239468d0a567244",
+      "entrance_seconds": 1.57,
+      "hold_seconds": 8.5,
+      "subtitle_offsets_from_hold_start": [
+        3.1
+      ],
+      "exit_seconds": 0.85,
+      "source_size_px": [
+        1670,
+        942
+      ],
+      "art_revision": "2026-12-05-room-detail",
+      "palette_source_white": 0.911
     }
   ],
-  "reading_hold_total_seconds": 57.0,
-  "playback_total_seconds": 65.15,
-  "source_images_unchanged": true,
-  "story_node": "story_p00_prologue"
+  "palette": {
+    "mode": "parchment_print",
+    "version": 1,
+    "background_source_white": 0.936,
+    "policy": "baseline is opaque input’s 96th percentile of SDR luminance; use one paper/umber curve and normalize only the source paper point"
+  }
 }

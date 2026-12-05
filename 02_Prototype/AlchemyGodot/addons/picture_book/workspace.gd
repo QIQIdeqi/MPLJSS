@@ -11,11 +11,14 @@ const Timeline = preload("res://addons/picture_book/timeline.gd")
 const Card = preload("res://addons/picture_book/page_card.gd")
 const SAMPLE := "res://picture_books/demo/sample.tres"
 
+var embedded := false
 var timeline: Control
 var timeline_time: SpinBox
 var timeline_playing := false
 var preview_scale_aspect: int = -1
 var timeline_scrubbing := false
+var image_entrance_input: OptionButton
+var palette_input: OptionButton
 var backdrop_input: ColorPickerButton
 var fit_input: OptionButton
 var book: Resource
@@ -36,6 +39,10 @@ var image_mode: OptionButton
 var text_mode: OptionButton
 var image_path: Label
 var text_input: TextEdit
+var cue_fold: Button
+var cue_content: VBoxContainer
+var cue_rows: VBoxContainer
+var cue_hint: Label
 var preset: OptionButton
 var layer: OptionButton
 var values: Dictionary = {}
@@ -53,9 +60,9 @@ var next_button: Button
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_ui()
-	if not Engine.is_editor_hint() and get_parent() == get_tree().root:
+	if not embedded and not Engine.is_editor_hint() and get_parent() == get_tree().root:
 		get_tree().auto_accept_quit = false
-	if not Engine.is_editor_hint() and ResourceLoader.exists(SAMPLE):
+	if not embedded and not Engine.is_editor_hint() and ResourceLoader.exists(SAMPLE):
 		open_document(SAMPLE)
 	else:
 		new_document()
@@ -237,6 +244,7 @@ func _build_ui() -> void:
 			_page().text = text_input.text
 			text_mode.select(Page.Action.REPLACE)
 			_render())
+	_build_cue_editor(inspector)
 	_heading(inspector, "版式 · 像素坐标")
 	layer = _choice(inspector, "选中元素", ["文字", "图片"])
 	layer.item_selected.connect(func(i: int): _select_layer("text" if i == 0 else "image"))
@@ -266,6 +274,25 @@ func _build_ui() -> void:
 			_page().text_backdrop_color = value
 			_render())
 	_heading(inspector, "入场 · 图片与文字独立")
+	image_entrance_input = _choice(inspector, "绘本入场", ["普通淡入", "羊皮纸手绘"])
+	image_entrance_input.name = "ImageEntranceStyle"
+	image_entrance_input.tooltip_text = "对整本绘本生效，只改变图片绘制方式；各页时长、字幕、翻页不变。"
+	image_entrance_input.item_selected.connect(func(item: int):
+		if syncing:
+			return
+		_record()
+		book.image_entrance_style = item
+		_render())
+	palette_input = _choice(inspector, "纸墨色调", ["保留原图", "统一羊皮纸"])
+	palette_input.name = "ParchmentPalette"
+	palette_input.tooltip_text = "整本使用同一种纸色和墨色，不改原图。插画换图时自动采样白点。"
+	palette_input.item_selected.connect(func(item: int):
+		if syncing:
+			return
+		_record()
+		book.use_parchment_palette = item == 1
+		_render())
+	_spin(inspector, "本页白点（换图自动）", "palette_source_white", 0.65, 0.99, 0.001)
 	preset = _choice(inspector, "快捷预设", ["一起淡变", "图先文后", "文先图后", "直接切换", "自定义"])
 	preset.item_selected.connect(apply_preset)
 	_spin(inspector, "图片延迟 / 秒", "image_delay", 0, 30, 0.01)
@@ -301,9 +328,113 @@ func _build_ui() -> void:
 	discard_dialog = ConfirmationDialog.new()
 	discard_dialog.dialog_text = "当前绘本有未保存修改，继续将放弃这些修改。"
 	discard_dialog.ok_button_text = "放弃并继续"
-	discard_dialog.confirmed.connect(func(): pending_action.call())
+	discard_dialog.confirmed.connect(func():
+		var action := pending_action
+		pending_action = Callable()
+		if action.is_valid():
+			action.call())
+	discard_dialog.canceled.connect(func(): pending_action = Callable())
 	add_child(discard_dialog)
 	_build_preview()
+
+func _build_cue_editor(inspector: VBoxContainer) -> void:
+	cue_fold = Button.new()
+	cue_fold.name = "ToggleSubtitleCues"
+	cue_fold.toggle_mode = true
+	inspector.add_child(cue_fold)
+	cue_content = VBoxContainer.new()
+	cue_content.hide()
+	inspector.add_child(cue_content)
+	cue_fold.toggled.connect(func(expanded: bool): cue_content.visible = expanded)
+	_label(cue_content, "以入场完成为 0 秒；同页只换字幕，不翻页。").autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cue_rows = VBoxContainer.new()
+	cue_content.add_child(cue_rows)
+	_button(cue_content, "+ 后续字幕", _add_subtitle_cue, "AddSubtitleCue")
+	cue_hint = _label(cue_content, "")
+	cue_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cue_hint.add_theme_color_override("font_color", Color("ffc990"))
+
+func _refresh_subtitle_cues() -> void:
+	for child: Node in cue_rows.get_children():
+		cue_rows.remove_child(child)
+		child.queue_free()
+	var page: Resource = _page()
+	for index in page.subtitle_cues.size():
+		var block := VBoxContainer.new()
+		cue_rows.add_child(block)
+		var row := HBoxContainer.new()
+		block.add_child(row)
+		_label(row, "第 %d 条 · 秒" % (index + 2))
+		var offset := SpinBox.new()
+		offset.name = "CueOffset%d" % index
+		offset.max_value = 300.0
+		offset.step = 0.01
+		offset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var present: float = page.subtitle_offsets[index] if index < page.subtitle_offsets.size() else 0.0
+		offset.set_value_no_signal(present)
+		row.add_child(offset)
+		offset.value_changed.connect(func(value: float):
+			_record()
+			while index >= page.subtitle_offsets.size():
+				page.subtitle_offsets.append(0.0)
+			page.subtitle_offsets[index] = value
+			_render())
+		_button(row, "删除", func() -> void:
+			_record()
+			page.subtitle_cues.remove_at(index)
+			if index < page.subtitle_offsets.size():
+				page.subtitle_offsets.remove_at(index)
+			_refresh_subtitle_cues()
+			_render(), "DeleteSubtitleCue%d" % index)
+		var text := TextEdit.new()
+		text.name = "CueText%d" % index
+		text.custom_minimum_size.y = 49.0
+		text.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+		text.text = page.subtitle_cues[index]
+		block.add_child(text)
+		text.text_changed.connect(func():
+			_record()
+			page.subtitle_cues[index] = text.text
+			_render())
+	_refresh_cue_feedback()
+
+func _add_subtitle_cue() -> void:
+	var page: Resource = _page()
+	var next_offset := 0.6
+	if not page.subtitle_offsets.is_empty():
+		next_offset = maxf(next_offset, float(page.subtitle_offsets[-1]) + 0.6)
+	if next_offset + 0.3 > page.hold_seconds:
+		cue_hint.text = "停留时长不够。请先增加「阅读停留 / 秒」，再添加字幕。"
+		return
+	_record()
+	if page.text_action != Page.Action.REPLACE:
+		page.text = str(book.resolve(selected_index).text)
+	page.text_action = Page.Action.REPLACE
+	text_mode.select(Page.Action.REPLACE)
+	page.subtitle_cues.append("新字幕")
+	page.subtitle_offsets.append(next_offset)
+	_refresh_subtitle_cues()
+	_render()
+
+func _refresh_cue_feedback() -> void:
+	if cue_fold == null:
+		return
+	var page: Resource = _page()
+	cue_fold.text = "同一页后续字幕（%d）" % page.subtitle_cues.size()
+	var problem := ""
+	if page.subtitle_cues.size() != page.subtitle_offsets.size():
+		problem = "字幕条目与时间点数不一致。"
+	elif not page.subtitle_cues.is_empty() and page.text_action != Page.Action.REPLACE:
+		problem = "后续字幕需要本页文字使用「换成新文字」。"
+	else:
+		var previous := 0.0
+		for index in page.subtitle_offsets.size():
+			var value: float = page.subtitle_offsets[index]
+			if page.subtitle_cues[index].strip_edges().is_empty() or not is_finite(value) or value + 0.00001 < previous + 0.3 or value + 0.3 > page.hold_seconds + 0.00001:
+				problem = "每条字幕需要文字，顺序递增、相隔至少 0.3 秒，且至少在停留结束前 0.3 秒入场。"
+				break
+			previous = value
+	cue_hint.text = problem
 
 func _build_timeline(column: VBoxContainer) -> void:
 	var row := HBoxContainer.new()
@@ -403,6 +534,7 @@ func _build_preview() -> void:
 	_button(toolbar, "关闭预览 · Esc", stop_preview, "ClosePreview").focus_mode = Control.FOCUS_NONE
 	preview.page_changed.connect(func(_i: int): _preview_status())
 	preview.phase_changed.connect(func(_phase: String): _preview_status())
+	preview.subtitle_changed.connect(func(_cue: int): _preview_status())
 	preview.finished.connect(func(): preview_caption.text = "放映结束 · 可关闭预览继续编辑")
 	var controls := HBoxContainer.new()
 	stage.add_child(controls)
@@ -425,9 +557,9 @@ func _build_preview() -> void:
 func _preview_status() -> void:
 	if book == null or not is_instance_valid(next_button):
 		return
-	var hint: String = {"enter": "入场 · 点击补完", "hold": "阅读 · 点击淡出", "exit": "淡出 · 点击进入下页", "done": "放映结束"}.get(preview.phase, "")
+	var hint: String = {"enter": "入场 · 点击补完", "hold": ("阅读 · 点击推进字幕" if preview.has_pending_subtitle() else "阅读 · 点击淡出"), "exit": "淡出 · 点击进入下页", "done": "放映结束"}.get(preview.phase, "")
 	preview_caption.text = "%d / %d  ·  %s" % [preview.index + 1, book.pages.size(), hint]
-	next_button.text = {"enter": "补完本页", "hold": "淡出本页", "exit": "完成淡出", "done": "结束"}.get(preview.phase, "确认")
+	next_button.text = {"enter": "补完本页", "hold": ("下一条字幕" if preview.has_pending_subtitle() else "淡出本页"), "exit": "完成淡出", "done": "结束"}.get(preview.phase, "确认")
 
 func _page() -> Resource:
 	return book.pages[selected_index]
@@ -462,8 +594,18 @@ func redo_edit() -> void:
 	dirty = true
 	_refresh()
 
-func _guard(action: Callable) -> void:
+func guard_replacement(action: Callable) -> void:
+	_guard(action)
+
+func flush_inline_edit() -> void:
 	canvas.finish_text()
+
+func finish_display() -> void:
+	flush_inline_edit()
+	stop_preview()
+
+func _guard(action: Callable) -> void:
+	flush_inline_edit()
 	if dirty:
 		pending_action = action
 		discard_dialog.popup_centered()
@@ -610,6 +752,9 @@ func _action_changed(action: int, channel: String) -> void:
 	if action == Page.Action.REPLACE:
 		var effective: Dictionary = book.resolve(selected_index)
 		_page().set(channel, effective[channel])
+		if channel == "image":
+			_page().palette_source_white = effective.palette_source_white
+			_page().palette_accent_rect = effective.palette_accent_rect
 	_page().set(channel + "_action", action)
 	_refresh()
 
@@ -635,12 +780,15 @@ func _images_selected(paths: PackedStringArray) -> void:
 			var page := Page.new()
 			page.title = texture.resource_path.get_file().get_basename()
 			page.image = texture
+			page.palette_source_white = Book.estimate_palette_white(texture)
 			page.image_action = Page.Action.REPLACE
 			page.text_action = Page.Action.CLEAR
 			selected_index += 1
 			book.pages.insert(selected_index, page)
 	else:
 		_page().image = textures[0]
+		_page().palette_source_white = Book.estimate_palette_white(textures[0])
+		_page().palette_accent_rect = Rect2()
 		_page().image_action = Page.Action.REPLACE
 	_refresh()
 
@@ -718,12 +866,14 @@ func _refresh() -> void:
 	var page: Resource = _page()
 	var effective: Dictionary = book.resolve(selected_index)
 	page_title.text = page.title
+	image_entrance_input.select(book.image_entrance_style)
+	palette_input.select(1 if book.use_parchment_palette else 0)
 	image_mode.select(page.image_action)
 	text_mode.select(page.text_action)
 	text_input.text = effective.text
 	image_path.text = effective.image.resource_path.get_file() if effective.image != null else "（当前无图片）"
 	image_path.tooltip_text = effective.image.resource_path if effective.image != null else ""
-	for key: String in ["font_size", "image_delay", "image_duration", "text_delay", "text_duration", "hold_seconds", "exit_duration"]:
+	for key: String in ["font_size", "image_delay", "image_duration", "text_delay", "text_duration", "hold_seconds", "exit_duration", "palette_source_white"]:
 		values[key].set_value_no_signal(page.get(key))
 	fit_input.select(page.image_fit)
 	backdrop_input.color = page.text_backdrop_color
@@ -742,9 +892,11 @@ func _refresh() -> void:
 	preset.select(preset_index)
 	syncing = false
 	_sync_rect()
+	_refresh_subtitle_cues()
 	_render()
 
 func _render() -> void:
+	_refresh_cue_feedback()
 	for child: Node in page_list.get_children():
 		page_list.remove_child(child)
 		child.queue_free()

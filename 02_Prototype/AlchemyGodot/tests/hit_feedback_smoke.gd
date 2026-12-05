@@ -288,12 +288,12 @@ func _test_player() -> void:
 	player.dead = false
 	player.dodge = 0
 	battle.hurt_cooldown = 0
-	battle.hp = 120.0
+	battle.hp = battle.MAX_HP
 	var base: Color = player.art.modulate
 	var original_scale: Vector2 = player.art.scale
-	check(not battle.hurt(0) and is_equal_approx(battle.hp, 120) and player.art.modulate == base and is_zero_approx(player.hurt_time), "zero damage does not flash, play hurt feedback, or consume invulnerability")
+	check(not battle.hurt(0) and is_equal_approx(battle.hp, battle.MAX_HP) and player.art.modulate == base and is_zero_approx(player.hurt_time), "zero damage does not flash, play hurt feedback, or consume invulnerability")
 	check(battle.hurt(9), "first player hit succeeds")
-	check(is_equal_approx(battle.hp, 111) and player.art.modulate != base and player.hurt_time > 0, "successful hit applies 9HP and immediate local flash")
+	check(is_equal_approx(battle.hp, battle.MAX_HP - 9.0) and player.art.modulate != base and player.hurt_time > 0, "successful hit applies 9HP and immediate local flash")
 	check(player.art.region_rect.position.y == 10 * player.FRAME_HEIGHT, "front-facing hit immediately selects the expression frame")
 	var world := WORLD.new()
 	root.add_child(world)
@@ -302,7 +302,7 @@ func _test_player() -> void:
 	check(card.region_rect == player.art.region_rect and card.modulate == player.art.modulate, "HD card shows the hurt expression and red flash together")
 	world.free()
 	var flash: Color = player.art.modulate
-	check(not battle.hurt(9) and is_equal_approx(battle.hp, 111) and player.art.modulate == flash, "existing 0.55s invulnerability rejects duplicate hurt")
+	check(not battle.hurt(9) and is_equal_approx(battle.hp, battle.MAX_HP - 9.0) and player.art.modulate == flash, "existing 0.55s invulnerability rejects duplicate hurt")
 	var from: Vector2 = player.position
 	Input.action_press(&"move_right")
 	await physics_frame
@@ -329,7 +329,7 @@ func _test_player() -> void:
 	player.dead = false
 	player.dodge = .1
 	battle.hurt_cooldown = 0
-	check(not battle.hurt(9) and is_equal_approx(battle.hp, 111), "existing dodge invulnerability still rejects hit")
+	check(not battle.hurt(9) and is_equal_approx(battle.hp, battle.MAX_HP - 9.0), "existing dodge invulnerability still rejects hit")
 	player.dodge = 0
 	check(player.hurt_sound.stream != null and player.hurt_sound.stream.get_length() > 0, "player hurt feedback has playable dedicated audio stream")
 	battle.hp = 5.0

@@ -6,14 +6,21 @@ const ENEMY_ROW := preload("res://levels/enemy_spawn_row.gd")
 const DROPS := [preload("res://art/coin.png"), preload("res://art/xp.png")]
 const HD_BATTLE := preload("res://scripts/hd_battle_view.gd")
 const HD_VILLAGE := preload("res://scripts/hd_village_view.gd")
+const QUEST_HUD := preload("res://ui/story_ui/quest_hud.gd")
+const QUEST_DIRECTION := preload("res://ui/story_ui/quest_direction.gd")
+const QUEST_GUIDE := preload("res://scripts/story_workbench/village_quest_guide.gd")
 const COTTAGE := preload("res://scripts/cottage_interior.gd")
 const TOWN_PANEL := preload("res://scripts/village_dialogue_panel.gd")
-const TOWN_DIALOGUES := [
-	preload("res://data/dialogue/v01.tres"), preload("res://data/dialogue/v02.tres"),
-	preload("res://data/dialogue/v03.tres"), preload("res://data/dialogue/v04.tres"),
-]
-const TOWN_SOLDIER := preload("res://data/dialogue/soldier.tres")
+const STORY_PLAN_PATH := "res://stories/town_quest_plan.tres"
+const STORY_ACTION_CATALOG := preload("res://scripts/story_workbench/action_catalog.gd")
+const STORY_EXECUTOR := preload("res://scripts/story_workbench/action_executor.gd")
+const STORY_QUEST := preload("res://scripts/story_workbench/quest_runtime.gd")
+const STORY_NPCS := preload("res://scripts/story_workbench/npc_runtime.gd")
+const STORY_DIALOGUE := preload("res://data/dialogue/village_dialogue.gd")
+const STORY_BOOK_PRESENTATION := preload("res://scripts/story_workbench/book_presentation.gd")
+const STORY_QUEUE_PLAYBACK := preload("res://scripts/story_workbench/queue_playback.gd")
 const TOWN_SOLDIER_RADIUS := 36.0
+const TOWN_GUARD_ID := &"npc_guard_stay"
 const BREW := preload("res://scenes/brew.tscn")
 const BOSS := preload("res://scenes/boss_arena.tscn")
 const FX := preload("res://scripts/battle_fx.gd")
@@ -37,10 +44,15 @@ const LEVEL_PRESET := preload("res://levels/preset.gd")
 const INFINITE_LAYOUT := preload("res://scripts/infinite_field_layout.gd")
 const QUICK_ALCHEMY := preload("res://scripts/run/quick_alchemy.gd")
 const FIELD_EVENTS := preload("res://scripts/field_event_runtime.gd")
+const WORLD_EVENTS := preload("res://scripts/world_events/runtime.gd")
+const LOOT_MOTION := preload("res://scripts/run/loot_motion.gd")
+const LOOT_VISUAL := preload("res://scripts/run/loot_visual.gd")
+const LEVEL_FEEDBACK := preload("res://scripts/fx/level_up_feedback.gd")
+const GATE_PROGRESS := preload("res://scripts/world_events/gate_progress.gd")
 const ALCHEMY_SYSTEM := preload("res://scripts/alchemy/alchemy_system.gd")
 const WORKSHOP_COMBAT := preload("res://scripts/alchemy/workshop_combat.gd")
 const ALCHEMY_MANAGER := preload("res://scripts/alchemy/alchemy_manager.gd")
-const UPGRADE_UI := preload("res://scenes/upgrade_ui.tscn")
+const SKILL_ALCHEMY := preload("res://scripts/upgrade/skill_alchemy_panel.gd")
 const ENTRY_SELECT := preload("res://scenes/entry_select_ui.tscn")
 const WORKBENCH := preload("res://scenes/workbench_ui.tscn")
 const TALENT_TREE := preload("res://scenes/talent_tree_ui.tscn")
@@ -48,6 +60,7 @@ const TALENT_SERVICE := preload("res://scripts/talents/talent_service.gd")
 const MATERIALS := preload("res://data/materials/material_data.gd")
 const DROP_TABLE := preload("res://data/materials/drop_table.gd")
 const RECIPES := preload("res://data/materials/recipe_data.gd")
+const STORY_PROFILE_ACTIONS := preload("res://scripts/story_workbench/profile_actions.gd")
 const NORMAL_LAYOUT := preload("res://levels/normal.tres")
 const BOSS_LAYOUT := preload("res://levels/boss.tres")
 const GATE := Vector2(1155, 329)
@@ -56,17 +69,20 @@ const SPAWN := Vector2(640, 430)
 const BOSS_SPAWN := Vector2(640, 450)
 const MAP := LEVEL_PRESET.MAP_BOUNDS
 const CAMERA_ZOOM := 1.45
-const MAX_HP := 120.0
+const MAX_HP := 76.0
 
 @export var combat := false
 @export var enemy_config: ENEMY_WAVES
 @export var field_seed: int = 0
-@export_range(0, 600) var portal_open_seconds := 300.0
 @export var save_path := "user://progress.cfg"
 @export var level_id: StringName = &""
 @export var layout_preset: LEVEL_PRESET
 @export var spawn_position := SPAWN
 @export var stage_is_boss := false
+@export var story_plan: Resource
+
+## Optional shop button handler. A commerce system can listen with its own UI.
+signal story_shop_requested(npc_id: String, shop_id: String)
 @onready var actors: Node2D = $Actors
 @onready var player = $Actors/Lilita
 @onready var status: Label = get_node_or_null("Interface/Status")
@@ -88,6 +104,12 @@ var spawn_wave := 0
 var until_attack := 0.0
 var hurt_cooldown := 0.0
 var hp := MAX_HP
+var level_feedback: LEVEL_FEEDBACK
+var skill_points := 0
+var skill_draft: Array = []
+var skill_alchemy_panel: Control
+var _skill_alchemy_in_charge_of_pause := false
+var level_sound: AudioStreamPlayer
 var xp := 0
 var coins := 0
 var level := 1
@@ -110,16 +132,20 @@ var crystal_recipes := CRYSTAL_RECIPES.new()
 var aether_recipes := AETHER_RECIPES.new()
 var combo_fx_canvas: COMBO_FX_CANVAS
 var village_alchemy  # 村庄场景的炼金管理器（入场选择用）
-var upgrade_ui
 var entry_select_ui
 var workbench_ui
 var talent_tree_ui
 var talent_service: TALENT_SERVICE
 var cottage := COTTAGE.new()
 var village_view: HD_VILLAGE
+var quest_hud_view: Control
+var quest_arrow_view: Control
+var quest_guide := QUEST_GUIDE.new()
+var _town_guide_render := {}
 @onready var town_panel: TOWN_PANEL = get_node_or_null("Interface/TownDialogue")
 var active_dialogue: Resource
 var town_candidate: StringName = &""
+var town_fog_gate_handle := &"gate"
 var town_challenger: StringName = &""
 var town_challenger_time := 0.0
 @onready var town_notice_label: Label = get_node_or_null("Interface/TownNotice")
@@ -130,6 +156,24 @@ var town_captain_post: StringName = &"V01"
 var town_escape_guard := 0.0
 var town_page := 0
 var town_first_clear := false
+var story_quest := STORY_QUEST.new()
+var story_npcs := STORY_NPCS.new()
+var story_dialogues: Dictionary = {}
+var story_base_interaction_ids: Dictionary = {}
+var story_progress_stamp := 0
+var story_ui_intents: Array[Dictionary] = []
+var story_committed_ui: Array[Dictionary] = []
+var story_transaction_error := ""
+var story_profile_effects := false
+var town_interaction_menu: PopupMenu
+var town_menu_npc_id := ""
+var town_menu_choices: Array[Dictionary] = []
+var town_menu_revision := 0
+var town_action_icon: TextureRect
+var run_victory := false
+var story_leave_busy := false
+var story_post_snapshot: Array[Dictionary] = []
+var story_post_frozen := false
 var boss
 var boss_death: Tween
 var run_manager  # RunManager 本局素材账本 + 统一结算
@@ -149,10 +193,8 @@ var portal: Node2D
 var portal_position := PORTAL
 var portal_dialog: ConfirmationDialog
 var portal_ready := false
-var boss_gate_cut_seconds := 0.0
-var boss_gate_cut_limit := 0
-var boss_gate_cuts := 0
 var boss_gate_opened_at := 0.0
+var boss_gate_progress: GATE_PROGRESS
 var first_gate_prompt := false
 var first_gate_confirm := false
 var last_hp_loss_frame := -1
@@ -170,6 +212,7 @@ var entry_busy := false
 var run_rewards_saved := false
 var infinite_layout
 var field_events: FIELD_EVENTS
+var world_events: WORLD_EVENTS
 var quick_alchemy: QUICK_ALCHEMY
 var chunk_nodes: Dictionary = {}
 var dormant_drops: Dictionary = {}
@@ -235,14 +278,16 @@ func store_chunk_drops(coord: Vector2i) -> void:
 	var stored: Array = dormant_drops.get(coord, [])
 	for i in range(pickups.size() - 1, -1, -1):
 		var drop := pickups[i]
-		if chunk_at(drop.sprite.position) == coord:
-			stored.append({"position": drop.sprite.position, "kind": drop.kind, "origin_xp": drop.origin_xp})
+		var at := LOOT_MOTION.storage_position(drop)
+		if chunk_at(at) == coord:
+			stored.append({"position": at, "kind": drop.kind})
 			drop.sprite.queue_free()
 			pickups.remove_at(i)
 	for i in range(material_drops.size() - 1, -1, -1):
 		var drop := material_drops[i]
-		if chunk_at(drop.sprite.position) == coord:
-			stored.append({"position": drop.sprite.position, "material_id": drop.material_id, "amount": drop.amount})
+		var at := LOOT_MOTION.storage_position(drop)
+		if chunk_at(at) == coord:
+			stored.append({"position": at, "material_id": drop.material_id, "amount": drop.amount})
 			drop.sprite.queue_free()
 			material_drops.remove_at(i)
 	if not stored.is_empty():
@@ -251,7 +296,7 @@ func store_chunk_drops(coord: Vector2i) -> void:
 func restore_chunk_drops(coord: Vector2i) -> void:
 	for drop in dormant_drops.get(coord, []):
 		if drop.has("kind"):
-			add_pickup(drop.position, drop.kind, drop.origin_xp)
+			add_pickup(drop.position, drop.kind)
 		else:
 			spawn_material_drop(drop.position, drop.material_id, drop.amount, false)
 	dormant_drops.erase(coord)
@@ -271,6 +316,11 @@ func _ready() -> void:
 		if load_error != OK and load_error != ERR_FILE_NOT_FOUND:
 			startup_error = "存档读取失败，请保留存档并检查文件。"
 	level_catalog = load("res://levels/catalog.tres")
+	if story_plan == null:
+		story_plan = load(STORY_PLAN_PATH) if ResourceLoader.exists(STORY_PLAN_PATH) else null
+	if story_plan == null and startup_error.is_empty():
+		startup_error = "剧情配置未找到。"
+	_setup_story_quest()
 	if level_id == &"":
 		level_id = &"greyford_01" if combat else &"village_greyford"
 	var definition = level_catalog.find_level(level_id) if level_catalog else null
@@ -279,15 +329,7 @@ func _ready() -> void:
 		enemy_config = definition.enemy_config
 		spawn_position = definition.spawn_position
 		stage_is_boss = definition.kind == 2
-		if level_id == &"greyford_01":
-			if definition.boss_gate_base_seconds >= 0.0:
-				portal_open_seconds = definition.boss_gate_base_seconds
-			boss_gate_cut_seconds = definition.boss_gate_event_cut_seconds
-			boss_gate_cut_limit = definition.boss_gate_event_cut_limit
-			if OS.get_cmdline_user_args().has("--greyford-gate-a"):
-				portal_open_seconds = 135.0
-				boss_gate_cut_seconds = 0.0
-				boss_gate_cut_limit = 0
+
 	if has_node("EntrySpawn"):
 		$EntrySpawn.position = spawn_position
 	player.position = spawn_position
@@ -300,9 +342,7 @@ func _ready() -> void:
 		var recover := QUICK_ALCHEMY.saved_receipt(save, RunConfig.entry_id)
 		var settled: Array = save.get_value("settled_runs", "ids", [])
 		if level_id == &"greyford_01" and incoming_run.is_empty() and recover.has("state") and not settled.has(RunConfig.entry_id):
-			incoming_run = recover.state.duplicate(true)
-			if not recover.selected.is_empty():
-				incoming_run.quick_alchemy_pick = recover.selected
+			incoming_run = QUICK_ALCHEMY.resume_state(recover)
 			field_seed = int(incoming_run.stage_seed)
 		if field_seed == 0:
 			rng.randomize()
@@ -325,21 +365,28 @@ func _ready() -> void:
 		$Interface.add_child(brew)
 		brew.attach(self)
 		$Interface/CombatHUD.attach(self, MAP)
+		level_feedback = LEVEL_FEEDBACK.new()
+		$Interface.add_child(level_feedback)
+		level_feedback.setup(self)
+		level_sound = AudioStreamPlayer.new()
+		level_sound.stream = preload("res://audio/S_BrewDone.wav")
+		level_sound.volume_db = -12.0
+		add_child(level_sound)
 		brew.brew_settled.connect(on_brew_settled)
 		var fallback: Array = [incoming_run.ability] if incoming_run.has("ability") else RunConfig.selected_items
 		setup_combat_skills(incoming_run.get("items", fallback))
 		# 本局素材账本 + 永久库存（V1.1 资源闭环）
 		profile_store = ProfileStore.new()
 		profile_store.setup(save, profile_path())
+		_refresh_story_after_loading()
 		run_manager = RunManager.new()
 		run_manager.setup(profile_store)
 		var active_run_id := String(incoming_run.get("run_id", RunConfig.entry_id))
 		run_manager.start_run(active_run_id if not active_run_id.is_empty() else RunConfig.new_run_id())
 		run_manager.material_collected.connect(on_material_collected)
-		upgrade_ui = UPGRADE_UI.instantiate()
-		add_child(upgrade_ui)
-		upgrade_ui.setup(self)
-		upgrade_ui.chosen.connect(apply_upgrade)
+		skill_alchemy_panel = SKILL_ALCHEMY.new()
+		$Interface.add_child(skill_alchemy_panel)
+		skill_alchemy_panel.call("setup", self)
 		first_brew = not bool(save.get_value("tutorial", "brew_introduced", false))
 		opening_supply_eligible = not first_brew
 		if first_brew and incoming_run.is_empty():
@@ -377,6 +424,7 @@ func _ready() -> void:
 	else:
 		profile_store = ProfileStore.new()
 		profile_store.setup(save, profile_path())
+		_refresh_story_after_loading()
 		village_alchemy = ALCHEMY_MANAGER.new()
 		village_alchemy.setup(save)
 		var last_level := StringName(save.get_value("entry", "level_id", "greyford_01"))
@@ -392,8 +440,9 @@ func _ready() -> void:
 		workbench_ui = WORKBENCH.instantiate()
 		add_child(workbench_ui)
 		workbench_ui.setup(self, alchemy_service, profile_store)
-		if town_done(&"V01"):
-			town_captain_post = &"" if town_done(&"V03") else &"V03"
+		_setup_town_story()
+		_setup_town_action_icon()
+		_setup_town_quest_ui()
 		if town_notice_label:
 			town_notice_label.hide()
 		if DisplayServer.get_name() != "headless":
@@ -410,19 +459,25 @@ func _ready() -> void:
 			talent_button.disabled = not _can_open_talent_tree()
 		play_music(preload("res://audio/Music_Village.wav"))
 	if is_infinite_field():
-		field_events = FIELD_EVENTS.new()
-		field_events.setup(self)
-		if incoming_run.has("quick_alchemy_position"):
-			player.position = incoming_run.quick_alchemy_position
-			field_events.completed = incoming_run.quick_alchemy_branches.duplicate(true)
-			boss_gate_cuts = int(incoming_run.quick_alchemy_gate_cuts)
-			if incoming_run.quick_alchemy_gate_ready:
-				update_boss_gate()
-	if boss_gate_hud and level_id == &"greyford_01":
-		boss_gate_hud.attach(self)
-		record_greyford("run_start", {"base": portal_open_seconds,
-			"cut_seconds": boss_gate_cut_seconds, "cut_limit": boss_gate_cut_limit})
+		if level_id == &"greyford_01":
+			field_events = FIELD_EVENTS.new()
+			field_events.setup(self)
+			if incoming_run.has("quick_alchemy_position"):
+				player.position = incoming_run.quick_alchemy_position
+		world_events = WORLD_EVENTS.new()
+		world_events.setup(self)
+		world_events.restore_checkpoint(incoming_run.get("world_events", {}))
+		boss_gate_progress = GATE_PROGRESS.new()
+		boss_gate_progress.setup(infinite_layout.seed_value, level_id)
+		boss_gate_progress.restore(incoming_run.get("event_gate", {}))
+		if boss_gate_progress.gate_position.is_finite():
+			_open_event_gate(boss_gate_progress.gate_position)
+		if boss_gate_hud:
+			boss_gate_hud.attach(self)
+		record_greyford("run_start", {})
 	startup_complete = startup_error.is_empty()
+	if stage_active and startup_complete:
+		_flush_story_ui.call_deferred()
 
 func setup_combat_canvas() -> void:
 	camera = Camera2D.new()
@@ -455,7 +510,6 @@ func setup_combat_skills(loadout: Variant) -> void:
 		alchemy_system.skills.basic_skill_cast.connect(equipped.on_basic_cast)
 	alchemy_system.skills.basic_skill_hit.connect(_on_workshop_hit)
 	_update_workshop_modifiers()
-	alchemy_system.upgrade_offered.connect(on_upgrade_offered)
 	skill_mobility = SKILL_MOBILITY.new()
 	skill_mobility.setup(alchemy_system.skills, player, play_skill_fx)
 	var combo_rules := alchemy_system.skills.combo_rules
@@ -503,7 +557,7 @@ func setup_enemy_hazards() -> void:
 	web_layer.draw.connect(draw_webs)
 
 func world_controls_blocked() -> bool:
-	return (is_instance_valid(brew) and brew.blocks_world()) or (is_instance_valid(portal_dialog) and portal_dialog.visible)
+	return (is_instance_valid(brew) and brew.blocks_world()) or (is_instance_valid(portal_dialog) and portal_dialog.visible) or skill_alchemy_open()
 
 func prepare_stage(id: StringName, handoff: Dictionary = {}) -> Node2D:
 	var definition = level_catalog.find_level(id) if level_catalog else null
@@ -518,6 +572,7 @@ func prepare_stage(id: StringName, handoff: Dictionary = {}) -> Node2D:
 		return null
 	next.level_id = id
 	next.save_path = save_path
+	next.story_plan = story_plan
 	next.stage_active = false
 	next.incoming_run = handoff.duplicate(true)
 	next.field_seed = int(handoff.get("stage_seed", 0))
@@ -550,16 +605,16 @@ func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 	var previous_id := String(save.get_value("entry", "last_id", ""))
 	var previous := QUICK_ALCHEMY.saved_receipt(save, previous_id)
 	if id == &"greyford_01" and previous.has("state") and not profile_store.has_settled(previous_id):
-		var resume: Dictionary = previous.state.duplicate(true)
-		if not previous.selected.is_empty():
-			resume.quick_alchemy_pick = previous.selected
+		var resume := QUICK_ALCHEMY.resume_state(previous)
 		var resumed = prepare_stage(id, resume)
-		if resumed != null:
+		if resumed != null and resumed._commit_prepared_story_profile():
 			RunConfig.begin_entry(id, resume.items)
 			RunConfig.entry_id = previous_id
 			RunConfig.confirm_entry()
 			publish_stage(resumed)
 			return
+		if resumed != null:
+			resumed.queue_free()
 		entry_select_ui.show_error("本局炼金回执恢复失败，请检查关卡配置。")
 		entry_busy = false
 		entry_select_ui.set_busy(false)
@@ -568,16 +623,39 @@ func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 	var next = prepare_stage(id)
 	if next == null:
 		entry_select_ui.show_error("关卡加载或布局生成失败，未扣库存。请检查关卡配置。")
-	elif not next.profile_store.commit_entry_items(RunConfig.selected_items, String(id), RunConfig.entry_id):
-		next.queue_free()
-		entry_select_ui.show_error("库存不足或保存失败，未扣库存，请重新选择。")
 	else:
-		RunConfig.confirm_entry()
-		publish_stage(next)
-		return
+		var quest: RefCounted = next.story_quest
+		var batch: Array[Dictionary] = quest.queue_snapshot("pre")
+		# Freeze the previous queue, then stage the departure event in the same
+		# profile transaction as inventory. A rejected entry never advances story.
+		quest.emit_event("departure", String(id))
+		if quest.has_failed_action():
+			next.queue_free()
+			entry_select_ui.show_error(str(quest.last_action_result.get("message", "剧情动作失败，未扣库存。")))
+		elif not next.profile_store.commit_entry_items(RunConfig.selected_items, String(id), RunConfig.entry_id):
+			next.queue_free()
+			entry_select_ui.show_error("库存不足或保存失败，未扣库存，请重新选择。")
+		else:
+			next._accept_story_effects()
+			RunConfig.confirm_entry()
+			if not batch.is_empty():
+				player.locked = true
+				await STORY_QUEUE_PLAYBACK.play(self, quest, next.profile_store, "pre", batch)
+			publish_stage(next)
+			return
 	RunConfig.cancel_entry()
 	entry_busy = false
 	entry_select_ui.set_busy(false)
+
+func _commit_prepared_story_profile() -> bool:
+	if story_quest.has_failed_action():
+		return false
+	if not story_profile_effects and story_ui_intents.is_empty():
+		return true
+	if not profile_store.save_profile():
+		return false
+	_accept_story_effects()
+	return true
 
 func publish_stage(next: Node2D) -> void:
 	var tree := get_tree()
@@ -609,6 +687,7 @@ func activate_stage() -> void:
 		queue_redraw()
 		play_music(preload("res://audio/Music_Boss.wav") if stage_is_boss else preload("res://audio/Music_Field.wav"))
 		player.locked = stage_is_boss
+	_flush_story_ui.call_deferred()
 
 func _play_audio(player_node: AudioStreamPlayer) -> void:
 	if DisplayServer.get_name() != "headless" and is_instance_valid(player_node):
@@ -693,7 +772,7 @@ func _talent_tree_open() -> bool:
 	return is_instance_valid(talent_tree_ui) and talent_tree_ui.visible
 
 func _can_open_talent_tree() -> bool:
-	return stage_active and startup_error.is_empty() and not entry_busy \
+	return stage_active and startup_error.is_empty() and not entry_busy and not _town_menu_open() \
 		and active_dialogue == null and not cottage.transitioning() \
 		and is_instance_valid(talent_tree_ui) and not talent_tree_ui.visible \
 		and not entry_select_ui.visible and not workbench_ui.visible
@@ -712,8 +791,16 @@ func _on_talent_tree_closed() -> void:
 		if not talent_button.disabled:
 			talent_button.grab_focus()
 
+func _story_queue_overlay_open() -> bool:
+	return has_node("StoryQueueOverlay")
+
 func _input(event: InputEvent) -> void:
-	if combat:
+	if combat or _story_queue_overlay_open():
+		return
+	if _town_menu_open():
+		if event.is_action_pressed("ui_cancel"):
+			town_interaction_menu.hide()
+			get_viewport().set_input_as_handled()
 		return
 	if _talent_tree_open():
 		if event.is_action_pressed("talent_tree", true) or event.is_action_pressed("ui_cancel", true):
@@ -754,58 +841,216 @@ func town_priority_input(event: InputEvent) -> bool:
 		return true
 	return false
 
+func _setup_story_quest() -> void:
+	story_quest.setup(story_plan, save, _story_action_ports(), {"defer_presentation":true})
+	story_progress_stamp = _story_state_stamp()
+
+func _refresh_story_after_loading() -> void:
+	if not startup_error.is_empty():
+		return
+	var before: Dictionary = profile_store.snapshot()
+	story_quest.refresh()
+	if story_quest.has_failed_action():
+		startup_error = str(story_quest.last_action_result.get("message", "剧情配置执行失败。"))
+		_rollback_story(before)
+		return
+	# Building a candidate battle scene is not an accepted entry. Its journal
+	# and any rewards remain in that candidate profile until commit_entry_items.
+	if stage_active and (story_profile_effects or not story_ui_intents.is_empty()):
+		if not profile_store.save_profile():
+			startup_error = "剧情状态保存失败。"
+			_rollback_story(before)
+			return
+		_accept_story_effects()
+	story_progress_stamp = _story_state_stamp()
+
+func _persist_story_boundary(kind: String, id: String) -> bool:
+	var before: Dictionary = profile_store.snapshot()
+	var changed := story_quest.emit_event(kind, id)
+	return _commit_story_change(before, changed)
+
+func _commit_story_change(before: Dictionary, changed: bool) -> bool:
+	story_transaction_error = ""
+	if story_quest.has_failed_action():
+		story_transaction_error = str(story_quest.last_action_result.get("message", ""))
+		_rollback_story(before)
+		return false
+	if changed and (not startup_error.is_empty() or not profile_store.save_profile()):
+		_rollback_story(before)
+		return false
+	if changed:
+		_accept_story_effects()
+	story_progress_stamp = _story_state_stamp()
+	return true
+
+func _story_failure_text(fallback: String) -> String:
+	return fallback if story_transaction_error.is_empty() else "剧情动作执行失败：" + story_transaction_error
+
+func _rollback_story(before: Dictionary) -> void:
+	profile_store.restore(before)
+	story_quest.reload_from_save()
+	story_progress_stamp = _story_state_stamp()
+	story_profile_effects = false
+	story_ui_intents.clear()
+
+func _story_action_ports() -> Dictionary:
+	var ports := story_npcs.action_ports()
+	ports.merge({
+		"notice": _story_port_notice,
+		"shop": _story_port_shop,
+		"workshop": _story_port_workshop,
+		"submit_task": _story_port_submit_task,
+		"grant_materials": _story_port_grant_materials,
+		"unlock_recipe": _story_port_unlock_recipe,
+		"play_dialogue": _story_port_play_dialogue,
+		"play_book": STORY_BOOK_PRESENTATION.present,
+	})
+	return ports
+
+func _apply_story_action(action: Dictionary, context: Dictionary) -> Dictionary:
+	return STORY_EXECUTOR.execute(action, context, _story_action_ports())
+
+func _stage_story_ui(action: Dictionary, context: Dictionary) -> bool:
+	if not context.get("defer_presentation", false):
+		return false
+	var playback_context := context.duplicate()
+	playback_context.erase("defer_presentation")
+	story_ui_intents.append({"action":action.duplicate(true), "context":playback_context})
+	return true
+
+func _accept_story_effects() -> void:
+	# A frame may contain multiple transactions. A later rollback only clears
+	# this transaction's staging area, never effects already saved earlier.
+	story_committed_ui.append_array(story_ui_intents)
+	story_ui_intents.clear()
+	story_profile_effects = false
+
+func _flush_story_ui() -> void:
+	var intents := story_committed_ui
+	story_committed_ui = []
+	for intent: Dictionary in intents:
+		_apply_story_action(intent.action, intent.context)
+
+func _story_state_stamp() -> int:
+	return hash(save.get_value(STORY_QUEST.SAVE_SECTION, STORY_QUEST.STATE_KEY, {}))
+
+func _setup_town_story() -> void:
+	story_dialogues.clear()
+	story_base_interaction_ids.clear()
+	story_npcs.setup(story_plan, story_quest)
+	if story_plan == null:
+		return
+	for step: Dictionary in story_npcs.ordered_steps:
+		var spec: Dictionary = story_plan.find_npc(str(step.get("npc_id", "")))
+		story_dialogues[StringName(step.get("id", ""))] = _dialogue_adapter(step, spec)
+	for spec: Dictionary in story_plan.npcs:
+		var npc_id := StringName(spec.get("id", ""))
+		# NPC IDs, AVG step IDs, and the fog gate are independent namespaces.
+		# The lightweight prompt adapter needs a collision-free local handle.
+		var handle := npc_id
+		while story_dialogues.has(handle) or handle == &"gate":
+			handle = StringName("npc:" + String(handle))
+		story_base_interaction_ids[npc_id] = handle
+		story_dialogues[handle] = _dialogue_adapter({"id": handle}, spec)
+	town_fog_gate_handle = &"gate"
+	while story_dialogues.has(town_fog_gate_handle):
+		town_fog_gate_handle = StringName("gate:" + String(town_fog_gate_handle))
+	town_captain_post = _captain_story_post()
+
+func _dialogue_adapter(step: Dictionary, spec: Dictionary) -> Resource:
+	var dialogue := STORY_DIALOGUE.new()
+	dialogue.id = StringName(step.get("id", ""))
+	dialogue.npc_id = StringName(spec.get("id", ""))
+	dialogue.location = step.get("position", spec.get("position", Vector2.ZERO))
+	dialogue.target = str(step.get("target", spec.get("name", "")))
+	dialogue.speakers = PackedStringArray(step.get("speakers", []))
+	dialogue.lines = PackedStringArray(step.get("lines", []))
+	dialogue.repeat_hint = str(step.get("repeat_hint", ""))
+	# Runtime adapter only: ordinary button data is never copied into the NPC.
+	if dialogue.npc_id == TOWN_GUARD_ID and dialogue.lines.is_empty():
+		var button := _first_npc_notice(spec)
+		dialogue.repeat_hint = str(button.get("text", ""))
+	return dialogue
+
+func _captain_story_post() -> StringName:
+	var captain: Dictionary = story_npcs.rows.get("npc_captain", {})
+	return StringName(captain.get("step_id", "")) if captain.get("visible", false) and not captain.get("departing", false) else &""
+
+func _sync_town_story(delta: float) -> void:
+	# Isolated tests and other save owners may restore the same ConfigFile instance.
+	if story_progress_stamp != _story_state_stamp():
+		_setup_story_quest()
+		_refresh_story_after_loading()
+		_setup_town_story()
+		if not story_committed_ui.is_empty():
+			_flush_story_ui.call_deferred()
+	var area := "" if cottage.transitioning() else ("interior" if cottage.interior_t == 1.0 else "exterior")
+	story_npcs.update(delta, area)
+	town_captain_post = _captain_story_post()
+
+func story_npc_views() -> Array[Dictionary]:
+	return story_npcs.views()
+
+func _guard_interaction_handle() -> StringName:
+	return story_base_interaction_ids.get(TOWN_GUARD_ID, TOWN_GUARD_ID)
+
+func _npc_interaction_id(row: Dictionary) -> StringName:
+	var step_id := StringName(row.get("step_id", ""))
+	var npc_id := StringName(row.get("id", ""))
+	return step_id if not step_id.is_empty() else story_base_interaction_ids.get(npc_id, npc_id)
+
 func town_done(id: StringName) -> bool:
-	return bool(save.get_value("town_story", String(id), false))
+	return story_quest.fact(String(id)) or story_quest.avg_step_done(String(id))
 
 func town_next(indoor: bool) -> Resource:
-	if indoor:
-		if not town_done(&"V01"):
-			return TOWN_DIALOGUES[0]
-		if town_done(&"V03") and not town_done(&"V04"):
-			return TOWN_DIALOGUES[3]
-	elif town_done(&"V01"):
-		if not town_done(&"V02"):
-			return TOWN_DIALOGUES[1]
-		if town_done(&"c01_cleared") and not town_done(&"V03"):
-			return TOWN_DIALOGUES[2]
-	return null
-
-func update_town_captain_post() -> void:
-	if town_captain_post == &"V01" and town_done(&"V01") and cottage.interior_t == 0.0:
-		town_captain_post = &"V03"
-	if town_captain_post == &"V03" and town_done(&"V03") and cottage.interior_t == 1.0:
-		town_captain_post = &""
-
+	_sync_town_story(0.0)
+	var step: Dictionary = story_quest.active_avg_step()
+	if step.is_empty():
+		return null
+	var id := StringName(step.get("id", ""))
+	return town_dialogue_at(id) if town_target_available(id, indoor) else null
 
 func town_target_available(id: StringName, indoor: bool) -> bool:
-	match id:
-		&"V01", &"V03":
-			return id == town_captain_post and indoor == (id == &"V01")
-		&"V02", &"soldier":
-			return not indoor
-		&"V04":
-			return indoor
-	return false
-
+	var dialogue := town_dialogue_at(id)
+	if dialogue == null:
+		return false
+	var npc: Dictionary = story_npcs.rows.get(String(dialogue.npc_id), {})
+	return not npc.is_empty() and npc.visible and not npc.departing and _npc_interaction_id(npc) == id and indoor == (npc.area == "interior") and (
+		not story_npc_interaction_options(npc).is_empty() or _can_show_avg_fallback(dialogue)
+	)
 
 func town_dialogue_ready(id: StringName) -> bool:
-	# Compare against the next beat in the NPC's own area so nameplates also
-	# know which beat is available while the player is outside the radius.
-	var next := town_next(id == &"V01" or id == &"V04")
-	return next != null and next.id == id
+	var step: Dictionary = story_quest.active_avg_step()
+	return not id.is_empty() and str(step.get("id", "")) == String(id)
 
+func _first_npc_notice(npc: Dictionary) -> Dictionary:
+	if story_plan != null:
+		for button_id: Variant in npc.get("interaction_button_ids", []):
+			var button: Dictionary = story_plan.find_interaction_button(str(button_id))
+			var action := STORY_ACTION_CATALOG.button_action(button)
+			if str(action.get("kind", "")) == "notice":
+				return action
+	return {}
 
 func town_soldier_hint(short := false) -> String:
-	if town_done(&"V03"):
-		if town_captain_post == &"V03":
-			return "队长马上带人出村，村口我来守。"
-		return TOWN_SOLDIER.repeat_hint
-	if town_done(&"c01_cleared"):
-		return "先去报告。" if short else "队长就在东路，先去跟他报告。"
-	if town_done(&"V02"):
-		return "备齐了再走。" if short else "雾门外路不好走，备齐东西再去采药。"
-	return "先问问乡亲。" if short else "东边先别去，有事先问村里的乡亲。"
+	var npc: Dictionary = story_npcs.rows.get(String(TOWN_GUARD_ID), {})
+	return _story_notice_choice(_first_npc_notice(npc), short)
 
+func _story_notice_choice(button: Dictionary, short: bool) -> String:
+	for entry: Dictionary in button.get("hints", []):
+		var eligible := true
+		for id: Variant in entry.get("requires", []):
+			if not town_done(StringName(id)):
+				eligible = false
+				break
+		var required_post := StringName(entry.get("requires_post", ""))
+		if eligible and (required_post.is_empty() or required_post == town_captain_post):
+			return _story_notice_text(entry, short)
+	return _story_notice_text(button, short)
+
+func _story_notice_text(row: Dictionary, short: bool) -> String:
+	var brief := str(row.get("short", row.get("brief", "")))
+	return brief if short and not brief.is_empty() else str(row.get("text", ""))
 
 func show_town_locked_hint(id: StringName) -> void:
 	var lines: PackedStringArray
@@ -824,20 +1069,17 @@ func show_town_locked_hint(id: StringName) -> void:
 				lines = ["药台上的旧书一动不动。药柜还缺近郊草药。", "还缺近郊草药。"]
 			else:
 				lines = ["药台上的旧书一动不动。先去跟队长报告。", "先跟队长报告。"]
-		&"soldier":
+		TOWN_GUARD_ID:
 			lines = [town_soldier_hint(), town_soldier_hint(true)]
+		_:
+			var words := town_objective()
+			lines = [words, words]
 	var repeated := town_locked_notice == lines[0]
 	town_locked_notice = lines[0]
 	show_town_notice(lines[1] if repeated else lines[0], 1.2 if repeated else 2.2)
 
-
 func town_dialogue_at(id: StringName) -> Resource:
-	if id == TOWN_SOLDIER.id:
-		return TOWN_SOLDIER
-	for dialogue: Resource in TOWN_DIALOGUES:
-		if dialogue.id == id:
-			return dialogue
-	return null
+	return story_dialogues.get(id)
 
 func update_town_candidate(delta: float) -> void:
 	var previous := town_candidate
@@ -848,20 +1090,21 @@ func update_town_candidate(delta: float) -> void:
 		var gate_distance: float = player.position.distance_to(GATE)
 		var nearest_distance := INF
 		if not indoor and gate_distance <= 92.0:
-			nearest = &"gate"
+			nearest = town_fog_gate_handle
 			nearest_distance = gate_distance
 			prior_in_range = town_candidate == nearest
-		for dialogue: Resource in TOWN_DIALOGUES:
-			if not town_target_available(dialogue.id, indoor):
+		for row: Dictionary in story_npc_views():
+			var id := _npc_interaction_id(row)
+			if id == _guard_interaction_handle() or not town_target_available(id, indoor):
 				continue
-			var distance: float = player.position.distance_to(dialogue.location)
+			var distance: float = player.position.distance_to(row.position)
 			if distance <= (COTTAGE.INTERACTION_RADIUS if indoor else 60.0):
-				prior_in_range = prior_in_range or town_candidate == dialogue.id
+				prior_in_range = prior_in_range or town_candidate == id
 				if distance < nearest_distance:
-					nearest = dialogue.id
+					nearest = id
 					nearest_distance = distance
 		if nearest.is_empty() and town_soldier_in_range(indoor):
-			nearest = TOWN_SOLDIER.id
+			nearest = _guard_interaction_handle()
 			prior_in_range = town_candidate == nearest
 	if not prior_in_range:
 		town_candidate = &""
@@ -895,20 +1138,16 @@ func finish_town_dialogue(skipped: bool) -> void:
 	if town_done(dialogue.id):
 		return
 	var before: Dictionary = profile_store.snapshot()
-	save.set_value("town_story", String(dialogue.id), true)
-	if not dialogue.reveal_recipe.is_empty():
-		profile_store.mark_recipe_found(dialogue.reveal_recipe)
-		if not profile_store.workshop.discoveries.has(dialogue.reveal_recipe):
-			profile_store.workshop.discoveries[dialogue.reveal_recipe] = {"version": AlchemyService.VERSION, "tried": false, "last": "药屋教学"}
-	if not startup_error.is_empty() or not profile_store.save_profile():
-		profile_store.restore(before)
-		show_town_notice("保存失败，请重新对话。")
+	var step: Dictionary = story_quest.active_avg_step()
+	var completed := story_quest.complete_avg_step(String(dialogue.id), "skip" if skipped else "natural")
+	if not _commit_story_change(before, completed):
+		show_town_notice(_story_failure_text("保存失败，请重新对话。"))
 		return
-	if dialogue.id == &"V04":
-		if skipped:
-			show_town_notice("已学会配方。按 Q 打开炼金工房。")
-		else:
-			open_town_workbench.call_deferred(true)
+	if not completed:
+		return
+	story_npcs.complete(step)
+	_flush_story_ui.call_deferred()
+
 
 func open_town_workbench(guard_escape := false) -> void:
 	if not is_inside_tree() or cottage.transitioning() or active_dialogue != null or entry_select_ui.visible or workbench_ui.visible or _talent_tree_open():
@@ -924,9 +1163,10 @@ func show_town_notice(message: String, duration := 2.2) -> void:
 	town_notice_label.show()
 
 func town_input(event: InputEvent) -> void:
-	if _talent_tree_open():
+	if _talent_tree_open() or _town_menu_open():
 		return
 	cottage.update(player.position, 0.0, town_night(), active_dialogue != null)
+	_sync_town_story(0.0)
 	update_town_candidate(0.0)
 	if town_priority_input(event):
 		return
@@ -937,7 +1177,7 @@ func town_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("interact"):
 		get_viewport().set_input_as_handled()
-		if town_candidate == &"gate":
+		if town_candidate == town_fog_gate_handle:
 			if town_done(&"V02"):
 				entry_select_ui.open()
 				player.locked = true
@@ -945,24 +1185,14 @@ func town_input(event: InputEvent) -> void:
 				show_town_notice(town_objective())
 		elif not town_candidate.is_empty():
 			var dialogue := town_dialogue_at(town_candidate)
-			if dialogue == TOWN_SOLDIER and town_done(&"V03"):
-				show_town_notice(town_soldier_hint())
-			elif town_done(dialogue.id):
-				show_town_notice(dialogue.repeat_hint if not dialogue.repeat_hint.is_empty() else town_objective())
-			elif not town_dialogue_ready(dialogue.id):
-				show_town_locked_hint(dialogue.id)
-			else:
-				active_dialogue = dialogue
-				player.locked = true
-				town_page = -1
-				advance_town_dialogue()
+			if dialogue != null:
+				var npc: Dictionary = story_npcs.rows.get(String(dialogue.npc_id), {})
+				_press_story_npc(npc, dialogue)
+
 	elif event.is_action_pressed("alchemy"):
 		get_viewport().set_input_as_handled()
 		if not entry_select_ui.visible and not workbench_ui.visible:
-			if not town_done(&"V04"):
-				show_town_notice("工房要等到药屋的药台教学后开放。")
-			elif startup_error.is_empty():
-				open_town_workbench()
+			_apply_story_action({"kind":"workshop"}, {"source":"system"})
 	elif event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		if workbench_ui.visible:
@@ -977,19 +1207,238 @@ func town_input(event: InputEvent) -> void:
 			RunConfig.reset()
 			_replace_scene(packed.instantiate())
 
+func _can_show_avg_fallback(dialogue: Resource) -> bool:
+	return (
+		dialogue.id in [&"V01", &"V02", &"V03", &"V04"]
+		or (town_done(dialogue.id) and not dialogue.repeat_hint.is_empty())
+	)
+
+func _talk_to_town_npc(dialogue: Resource) -> void:
+	if town_dialogue_ready(dialogue.id) and not dialogue.lines.is_empty():
+		_apply_story_action({"kind":"play_dialogue", "id":String(dialogue.id)}, {"source":"system"})
+	elif town_done(dialogue.id):
+		show_town_notice(dialogue.repeat_hint if not dialogue.repeat_hint.is_empty() else town_objective())
+	elif _can_show_avg_fallback(dialogue):
+		show_town_locked_hint(dialogue.id)
+
+func story_npc_interaction_options(npc: Dictionary) -> Array[Dictionary]:
+	var options: Array[Dictionary] = []
+	if npc.is_empty() or not npc.visible or npc.departing or story_plan == null:
+		return options
+	var beat := _npc_interaction_id(npc)
+	var dialogue := town_dialogue_at(beat)
+	if town_dialogue_ready(beat) and dialogue != null and not dialogue.lines.is_empty():
+		# Dynamic AVG choice is not a default button and is offered only while
+		# this unique, currently visible NPC is actually hosting that story step.
+		options.append({"id":String(beat), "label":"剧情对话", "action":{"kind":"play_dialogue", "id":String(beat)}})
+	var seen := {}
+	for button_id: Variant in npc.get("interaction_button_ids", []):
+		var id := str(button_id)
+		if seen.has(id):
+			continue
+		seen[id] = true
+		var button: Dictionary = story_plan.find_interaction_button(id)
+		var kind := str(STORY_ACTION_CATALOG.button_action(button).get("kind", ""))
+		if STORY_ACTION_CATALOG.supports(kind, "button") and (kind != "submit_task" or story_quest.can_use_interaction_button(id)):
+			options.append(button)
+	return options
+
+func _press_story_npc(npc: Dictionary, dialogue: Resource) -> void:
+	var options := story_npc_interaction_options(npc)
+	match options.size():
+		0: _talk_to_town_npc(dialogue)
+		1: _dispatch_story_interaction(npc, options[0])
+		_: _open_story_interaction_menu(npc, options)
+
+func _town_menu_open() -> bool:
+	return is_instance_valid(town_interaction_menu) and town_interaction_menu.visible
+
+func _open_story_interaction_menu(npc: Dictionary, options: Array[Dictionary]) -> void:
+	if town_interaction_menu == null:
+		town_interaction_menu = PopupMenu.new()
+		town_interaction_menu.name = "TownInteractionMenu"
+		town_interaction_menu.id_pressed.connect(_on_story_interaction_selected)
+		town_interaction_menu.popup_hide.connect(_on_story_interaction_menu_hidden)
+		add_child(town_interaction_menu)
+	town_menu_revision += 1
+	town_menu_npc_id = str(npc.id)
+	town_menu_choices = options
+	town_interaction_menu.clear()
+	for option: Dictionary in options:
+		var index := town_interaction_menu.item_count
+		var icon := _story_interaction_icon(option)
+		var label := str(option.get("label", ""))
+		if icon != null:
+			town_interaction_menu.add_icon_item(icon, label, index)
+			town_interaction_menu.set_item_icon_max_width(index, 24)
+		else:
+			town_interaction_menu.add_item(label, index)
+	var extent := Vector2i(get_viewport().get_visible_rect().size)
+	var mouse := Vector2i(get_viewport().get_mouse_position())
+	var at := mouse.clamp(Vector2i(12, 12), (extent - Vector2i(190, 130)).max(Vector2i(12, 12)))
+	town_interaction_menu.popup(Rect2i(at, Vector2i(176, 0)))
+	player.locked = true
+
+func _on_story_interaction_menu_hidden() -> void:
+	# PopupMenu can emit selection and hide in the same input dispatch. Wait
+	# until that dispatch ends, and never clear a newer popup's choices.
+	_clear_closed_story_menu.call_deferred(town_menu_revision)
+
+func _clear_closed_story_menu(revision: int) -> void:
+	if revision != town_menu_revision or _town_menu_open():
+		return
+	town_menu_npc_id = ""
+	town_menu_choices = []
+
+func _on_story_interaction_selected(index: int) -> void:
+	var npc: Dictionary = story_npcs.rows.get(town_menu_npc_id, {})
+	var previous := town_menu_choices
+	town_menu_npc_id = ""
+	town_menu_choices = []
+	if npc.is_empty() or index < 0 or index >= previous.size() or not _town_can_reach_npc(npc):
+		return
+	var clicked: Dictionary = previous[index]
+	for current: Dictionary in story_npc_interaction_options(npc):
+		if current.get("id") == clicked.get("id") and STORY_ACTION_CATALOG.button_action(current).get("kind") == STORY_ACTION_CATALOG.button_action(clicked).get("kind"):
+			_dispatch_story_interaction(npc, current)
+			return
+
+func _town_can_reach_npc(npc: Dictionary) -> bool:
+	var indoor := cottage.interior_t == 1.0
+	var id := _npc_interaction_id(npc)
+	var radius := COTTAGE.INTERACTION_RADIUS if indoor else TOWN_SOLDIER_RADIUS if id == _guard_interaction_handle() else 60.0
+	return not cottage.transitioning() and town_target_available(id, indoor) and player.position.distance_to(npc.position) <= radius
+
+func _dispatch_story_interaction(npc: Dictionary, button: Dictionary) -> void:
+	var action := STORY_ACTION_CATALOG.button_action(button)
+	var context := {
+		"source":"system" if str(action.get("kind", "")) == "play_dialogue" else "button",
+		"npc_id":str(npc.id), "button_id":str(button.get("id", "")),
+	}
+	_apply_story_action(action, context)
+
+func _story_port_play_dialogue(action: Dictionary, context: Dictionary) -> Dictionary:
+	var id := StringName(action.id)
+	var dialogue := town_dialogue_at(id)
+	if combat or active_dialogue != null or dialogue == null or dialogue.lines.is_empty() or not town_dialogue_ready(id):
+		return STORY_EXECUTOR.result(STORY_EXECUTOR.BLOCKED, "这个对话当前不可用。")
+	var npc: Dictionary = story_npcs.rows.get(String(dialogue.npc_id), {})
+	if npc.is_empty() or not _town_can_reach_npc(npc) or str(context.get("npc_id", npc.id)) != str(npc.id):
+		return STORY_EXECUTOR.result(STORY_EXECUTOR.BLOCKED, "请先靠近对话角色。")
+	active_dialogue = dialogue
+	player.locked = true
+	town_page = -1
+	advance_town_dialogue()
+	return STORY_EXECUTOR.result(STORY_EXECUTOR.WAITING)
+
+func _story_port_notice(action: Dictionary, context: Dictionary) -> Dictionary:
+	if _stage_story_ui(action, context):
+		return STORY_EXECUTOR.result(STORY_EXECUTOR.DONE)
+	var words := _story_notice_choice(action, false)
+	if words.is_empty():
+		return STORY_EXECUTOR.result(STORY_EXECUTOR.BLOCKED, "没有可显示的提示。")
+	if combat:
+		if is_instance_valid(hint):
+			hint.text = words
+	elif context.get("proximity", false):
+		show_town_notice(words)
+	else:
+		var brief := _story_notice_choice(action, true)
+		var repeated := town_locked_notice == words and brief != words
+		town_locked_notice = words
+		show_town_notice(brief if repeated else words, 1.2 if repeated else 2.2)
+	return STORY_EXECUTOR.result(STORY_EXECUTOR.DONE)
+
+func _story_port_workshop(action: Dictionary, context: Dictionary) -> Dictionary:
+	if _stage_story_ui(action, context):
+		return STORY_EXECUTOR.result(STORY_EXECUTOR.DONE)
+	if combat or workbench_ui == null:
+		return STORY_EXECUTOR.result(STORY_EXECUTOR.BLOCKED, "只能在村内打开炼金工房。")
+	if not town_done(&"V04"):
+		show_town_notice("工房要等到药屋的药台教学后开放。")
+		return STORY_EXECUTOR.result(STORY_EXECUTOR.BLOCKED)
+	if not startup_error.is_empty():
+		return STORY_EXECUTOR.result(STORY_EXECUTOR.BLOCKED, startup_error)
+	open_town_workbench(str(context.get("completion", "")) == "natural")
+	return STORY_EXECUTOR.result(STORY_EXECUTOR.DONE) if workbench_ui.visible else STORY_EXECUTOR.result(STORY_EXECUTOR.BLOCKED)
+
+func _story_port_shop(action: Dictionary, context: Dictionary) -> Dictionary:
+	var npc_id := str(context.get("npc_id", ""))
+	if npc_id.is_empty() and story_plan != null and context.get("source", "") == "avg":
+		var step: Dictionary = story_plan.find_avg_step(str(context.get("step_id", "")))
+		npc_id = str(step.get("npc_id", ""))
+	var details := context.duplicate()
+	details["npc_id"] = npc_id
+	if _stage_story_ui(action, details):
+		return STORY_EXECUTOR.result(STORY_EXECUTOR.DONE)
+	if combat or get_signal_connection_list("story_shop_requested").is_empty():
+		if not combat:
+			show_town_notice("商店尚未开放。")
+		return STORY_EXECUTOR.result(STORY_EXECUTOR.BLOCKED, "商店尚未开放。")
+	story_shop_requested.emit(npc_id, str(action.id))
+	return STORY_EXECUTOR.result(STORY_EXECUTOR.DONE)
+
+func _story_port_submit_task(action: Dictionary, context: Dictionary) -> Dictionary:
+	var button_id := str(context.get("button_id", ""))
+	if str(story_quest.active_step().get("id", "")) != str(action.id) or not story_quest.can_use_interaction_button(button_id):
+		return STORY_EXECUTOR.result(STORY_EXECUTOR.BLOCKED, "任务已变化，请重新交互。")
+	var before: Dictionary = profile_store.snapshot()
+	var changed := story_quest.use_interaction_button(button_id)
+	if not _commit_story_change(before, changed):
+		show_town_notice(_story_failure_text("任务进度保存失败，请重试。"))
+		return STORY_EXECUTOR.result(STORY_EXECUTOR.FAILED)
+	if not changed:
+		return STORY_EXECUTOR.result(STORY_EXECUTOR.BLOCKED)
+	_sync_town_story(0.0)
+	_flush_story_ui.call_deferred()
+	return STORY_EXECUTOR.result(STORY_EXECUTOR.DONE)
+
+func _story_port_grant_materials(action: Dictionary, context: Dictionary) -> Dictionary:
+	var profile_context := context.duplicate()
+	profile_context["profile_store"] = profile_store
+	var receipt := STORY_PROFILE_ACTIONS.grant_materials(action, profile_context)
+	story_profile_effects = story_profile_effects or receipt.status == STORY_EXECUTOR.DONE
+	return receipt
+
+func _story_port_unlock_recipe(action: Dictionary, context: Dictionary) -> Dictionary:
+	var profile_context := context.duplicate()
+	profile_context["profile_store"] = profile_store
+	if str(context.get("step_id", "")) == "V04":
+		profile_context["recipe_source_label"] = "药屋教学"
+	var receipt := STORY_PROFILE_ACTIONS.unlock_recipe(action, profile_context)
+	story_profile_effects = story_profile_effects or receipt.status == STORY_EXECUTOR.DONE
+	return receipt
+
+func _story_interaction_icon(button: Dictionary) -> Texture2D:
+	var path := str(button.get("icon", ""))
+	return load(path) as Texture2D if path.begins_with("res://") and ResourceLoader.exists(path) else null
+
+func _setup_town_action_icon() -> void:
+	town_action_icon = TextureRect.new()
+	town_action_icon.name = "InteractionButtonIcon"
+	town_action_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	town_action_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	town_action_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hint.add_child(town_action_icon)
+	town_action_icon.position = Vector2(8, 11)
+	town_action_icon.size = Vector2(20, 20)
+	town_action_icon.hide()
+
 func town_night() -> float:
 	return village_view.world_view.night_amount if is_instance_valid(village_view) else 0.0
 
 func town_soldier_in_range(indoor: bool) -> bool:
-	return town_target_available(TOWN_SOLDIER.id, indoor) and player.position.distance_to(TOWN_SOLDIER.location) <= TOWN_SOLDIER_RADIUS
+	var id := _guard_interaction_handle()
+	var soldier := town_dialogue_at(id)
+	return soldier != null and town_target_available(id, indoor) and player.position.distance_to(soldier.location) <= TOWN_SOLDIER_RADIUS
 
 func update_town(delta: float) -> void:
 	cottage.update(player.position, delta, town_night(), active_dialogue != null)
-	update_town_captain_post()
+	_sync_town_story(delta)
 	town_escape_guard = move_toward(town_escape_guard, 0.0, delta)
 	town_notice_time = move_toward(town_notice_time, 0.0, delta)
 	town_notice_label.visible = town_notice_time > 0.0 and active_dialogue == null
-	player.locked = active_dialogue != null or entry_busy or entry_select_ui.visible or workbench_ui.visible or _talent_tree_open()
+	player.locked = active_dialogue != null or entry_busy or entry_select_ui.visible or workbench_ui.visible or _talent_tree_open() or _town_menu_open()
 	if talent_button:
 		talent_button.disabled = not _can_open_talent_tree()
 	var soldier_near: bool = (
@@ -997,34 +1446,160 @@ func update_town(delta: float) -> void:
 		and town_soldier_in_range(cottage.interior_t > 0.0)
 	)
 	if soldier_near and not town_soldier_near:
-		show_town_notice(town_soldier_hint())
+		var guard: Dictionary = story_npcs.rows.get(String(TOWN_GUARD_ID), {})
+		if not guard.is_empty():
+			var action := _first_npc_notice(guard)
+			if not action.is_empty():
+				_apply_story_action(action, {"source":"system", "proximity":true})
 	town_soldier_near = soldier_near
 	status.text = "格雷弗德村庄   ·   金币 %d" % int(save.get_value("village", "coins", 0))
 	update_town_candidate(delta)
-	if active_dialogue != null:
+	town_action_icon.hide()
+	if active_dialogue != null or _town_menu_open():
 		hint.text = ""
-	elif town_candidate == &"gate":
+	elif town_candidate == town_fog_gate_handle:
 		hint.text = "F  出战准备" if town_done(&"V02") else "F  雾门"
 	elif not town_candidate.is_empty():
-		hint.text = "F  " + town_dialogue_at(town_candidate).target
+		var dialogue := town_dialogue_at(town_candidate)
+		var options := story_npc_interaction_options(story_npcs.rows.get(String(dialogue.npc_id), {}))
+		hint.text = "F  " + dialogue.target
+		if options.size() > 1:
+			hint.text += " · 互动"
+		elif options.size() == 1 and str(STORY_ACTION_CATALOG.button_action(options[0]).get("kind", "")) != "play_dialogue":
+			var label := str(options[0].get("label", ""))
+			if not label.is_empty():
+				hint.text += " · " + label
+			var icon := _story_interaction_icon(options[0])
+			if icon != null:
+				town_action_icon.texture = icon
+				town_action_icon.show()
+				hint.text = "     " + hint.text
 	else:
-		hint.text = "WASD 移动   ·   " + town_objective()
+		# The new title/description is the village's single persistent task copy.
+		hint.text = "WASD 移动" if not story_quest.active_step().is_empty() else "WASD 移动   ·   " + town_objective()
 	hint.visible = not hint.text.is_empty()
+	_update_town_quest_ui(delta)
+
+func _setup_town_quest_ui() -> void:
+	if combat:
+		return
+	quest_hud_view = QUEST_HUD.new()
+	quest_hud_view.name = "VillageQuestHUD"
+	quest_arrow_view = QUEST_DIRECTION.new()
+	quest_arrow_view.name = "VillageQuestDirection"
+	$Interface.add_child(quest_hud_view)
+	$Interface.add_child(quest_arrow_view)
+
+func quest_ui_suppressed() -> bool:
+	return combat or not stage_active or not startup_error.is_empty() or _story_queue_overlay_open() 		or active_dialogue != null or cottage.transitioning() or entry_busy or _town_menu_open() or _talent_tree_open() 		or (is_instance_valid(workbench_ui) and workbench_ui.visible) 		or (is_instance_valid(entry_select_ui) and entry_select_ui.visible)
+
+func _town_task_definition() -> Dictionary:
+	if combat:
+		return {}
+	return story_quest.active_step()
+
+func _town_quest_target(task: Dictionary) -> Dictionary:
+	if task.is_empty() or combat:
+		return {}
+	var interaction := story_quest.active_avg_step()
+	var avg_id := str(interaction.get("id", ""))
+	var target_id := str(interaction.get("npc_id", task.get("target_id", "")))
+	if target_id.is_empty():
+		return {}
+	# An authored AVG can use an NPC literally named "gate". Only the task's
+	# fixed gate hang point, not an AVG actor ID, means the fog gate.
+	if target_id == "gate" and avg_id.is_empty():
+		return {"kind":"gate", "id":target_id, "point":GATE, "area":"exterior"}
+	var npc: Dictionary = story_npcs.rows.get(target_id, {})
+	if npc.is_empty():
+		return {}
+	return {"kind":"npc", "id":target_id, "point":npc.position, "area":npc.area,
+		"avg_step_id":avg_id, "npc":npc}
+
+func town_task_target() -> String:
+	return str(_town_quest_target(_town_task_definition()).get("id", ""))
+
+func town_task_tracks_npc(id: String) -> bool:
+	var target := _town_quest_target(_town_task_definition())
+	return target.get("kind", "") == "npc" and target.get("id", "") == id
+
+func town_task_tracks_fog_gate() -> bool:
+	return _town_quest_target(_town_task_definition()).get("kind", "") == "gate"
+
+func _update_town_quest_ui(delta: float) -> void:
+	if not is_instance_valid(quest_hud_view) or not is_instance_valid(quest_arrow_view):
+		return
+	var task := _town_task_definition()
+	var suppressed := quest_ui_suppressed()
+	quest_hud_view.call("present", "" if suppressed else str(task.get("title", "")),
+		"" if suppressed else str(task.get("description", "")))
+	var hero_area := "interior" if cottage.interior_t == 1.0 else "exterior"
+	var target := _town_quest_target(task)
+	var target_area := str(target.get("area", ""))
+	var target_point: Vector2 = target.get("point", Vector2.INF)
+	var same_area := hero_area == target_area
+	var npc: Dictionary = target.get("npc", {})
+	var route_target_still_valid: bool = target.get("kind", "") == "gate" or (
+		not npc.is_empty() and not bool(npc.get("departing", false)) and bool(npc.get("visible", false))
+	)
+	var reachable := false
+	if same_area:
+		if target.get("kind", "") == "gate":
+			reachable = player.position.distance_to(GATE) <= 92.0
+		elif not npc.is_empty():
+			reachable = _town_can_reach_npc(npc)
+			if not bool(npc.get("visible", false)):
+				target_point = Vector2.INF
+	var entry := Vector2(COTTAGE.DOOR.x, COTTAGE.DOOR.y - COTTAGE.DOOR_HYSTERESIS - 6.0)
+	var exit := Vector2(COTTAGE.DOOR.x, COTTAGE.EXIT_Y + 8.0)
+	# A direction indicator points to the actual local objective, not an intermediate
+	# obstacle-avoidance waypoint. A different room makes its doorway the local objective.
+	_town_guide_render = quest_guide.update(delta, {
+		"task_id":task.get("id", ""), "avg_step_id":target.get("avg_step_id", ""),
+		"target_id":target.get("id", ""), "hero_area":hero_area, "target_area":target_area,
+		"hero_position":player.position, "target_position":target_point if route_target_still_valid else Vector2.INF,
+		"entry_anchor":entry if route_target_still_valid else Vector2.INF,
+		"exit_anchor":exit if route_target_still_valid else Vector2.INF,
+		"suppressed":suppressed, "in_range":reachable,
+	})
+	refresh_town_quest_direction()
+
+func refresh_town_quest_direction() -> void:
+	if not is_instance_valid(quest_arrow_view):
+		return
+	var alpha := float(_town_guide_render.get("alpha", 0.0))
+	if alpha <= 0.0 or quest_ui_suppressed():
+		quest_arrow_view.call("present", Vector2.ZERO, Vector2.ZERO, 0.0)
+		return
+	var foot: Vector2 = get_global_transform_with_canvas() * Vector2(player.position)
+	var point: Vector2 = _town_guide_render.get("point", Vector2.INF)
+	var goal := get_global_transform_with_canvas() * point
+	var center := foot + Vector2(0, -24)
+	var radius := 58.0
+	if is_instance_valid(village_view) and is_instance_valid(village_view.world_view):
+		var nav: Dictionary = village_view.world_view.call("project_story_player_navigation")
+		foot = nav.feet
+		center = nav.center
+		radius = nav.radius
+		goal = village_view.world_view.project_story_ground(point)
+	quest_arrow_view.call("present", center, center + (goal - foot),
+		alpha if foot.is_finite() and goal.is_finite() and center.is_finite() else 0.0, radius)
+
+
 
 func town_objective() -> String:
-	if not town_done(&"V01"):
-		return "去西北侧的药屋找队长"
-	if not town_done(&"V02"):
-		return "找村民打听草药"
-	if not town_done(&"c01_cleared"):
-		return "从东侧雾门出发，去近郊补齐草药"
-	if not town_done(&"V03"):
-		return "向东路队长报告"
-	if not town_done(&"V04"):
-		return "回药屋检查药台"
+	var step: Dictionary = story_quest.active_step()
+	if not step.is_empty():
+		var description := str(step.get("description", ""))
+		return description if not description.is_empty() else str(step.get("title", ""))
 	return "Q 炼金工房   ·   前往东侧雾门"
 
 func _unhandled_input(event: InputEvent) -> void:
+	# The fullscreen story player handles its own skip/pause/retry controls.
+	# Any other key/mouse action must not fall into the covered game scene.
+	if _story_queue_overlay_open():
+		get_viewport().set_input_as_handled()
+		return
 	if not combat:
 		town_input(event)
 		return
@@ -1039,6 +1614,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not first_gate_confirm and level_id == &"greyford_01":
 				first_gate_confirm = true
 				record_greyford("gate_f", {"search_seconds": run_time - boss_gate_opened_at})
+			get_viewport().set_input_as_handled()
+		elif world_events and not event.is_echo() and stage_active and not world_controls_blocked() and world_events.interact():
 			get_viewport().set_input_as_handled()
 
 func update_camera(delta: float) -> void:
@@ -1059,6 +1636,7 @@ func update_camera(delta: float) -> void:
 	var deadzone := 0.0 if delta <= 0 else 6.0
 	var desired := camera.position + motion.sign() * (motion.abs() - Vector2.ONE * deadzone).max(Vector2.ZERO)
 	camera.position = camera.position.lerp(desired, weight)
+	camera.offset = -level_camera_shake() / camera.zoom.max(Vector2(0.01, 0.01))
 	if not is_infinite_field():
 		camera.position = camera.position.clamp(MAP.position + half_view, MAP.end - half_view)
 
@@ -1076,10 +1654,12 @@ func _physics_process(delta: float) -> void:
 	player.locked = paused or (is_instance_valid(boss) and boss.preparation > 0.0)
 	if paused:
 		return
+	if is_instance_valid(level_feedback):
+		level_feedback.advance(delta)
 	if is_infinite_field():
 		stream_field()
-		if field_events and not field_events.timed:
-			field_events.tick()
+		if world_events:
+			world_events.tick(delta)
 		for i in range(enemies.size() - 1, -1, -1):
 			var entry := enemies[i]
 			if player.position.distance_to(entry.body.position) > 1800.0:
@@ -1109,9 +1689,6 @@ func _physics_process(delta: float) -> void:
 			return
 	else:
 		run_time += delta
-		if level_id != &"greyford_01":
-			update_boss_gate()
-			update_field_hint()
 		if enemy_config:
 			var wave := enemy_config.wave_index(run_time)
 			if wave != spawn_wave:
@@ -1149,7 +1726,11 @@ func _physics_process(delta: float) -> void:
 			var goal: Vector2 = independent_field.enemy_steering(entry, player.position)
 			var motion_limit := func(from: Vector2, to: Vector2) -> Vector2:
 				return actors.to_global(independent_field.stop_enemy_motion(entry, actors.to_local(from), actors.to_local(to)))
-			body.advance(delta, player.global_position, hurt.bind(body), fire_web.bind(body), slow,
+			var raid := world_events != null and world_events.raid_target(entry)
+			var target: Vector2 = actors.to_global(world_events.center) if raid else player.global_position
+			if raid:
+				goal = Vector2.INF
+			body.advance(delta, target, world_events.hit_objective if raid else hurt.bind(body), fire_web.bind(body), slow,
 				actors.to_global(goal) if goal.is_finite() else goal, motion_limit)
 			entry.windup = body.windup_snapshot()
 			if ended:
@@ -1157,79 +1738,83 @@ func _physics_process(delta: float) -> void:
 	advance_combat_skills(delta)
 	if ended or boss_death:
 		return
-	if field_events and field_events.timed:
+	if field_events:
 		field_events.tick_charge(delta, last_hp_loss_frame == Engine.get_physics_frames())
-	var picked_origin_xp := false
-	for i in range(pickups.size() - 1, -1, -1):
-		var pickup := pickups[i]
-		var art: Sprite2D = pickup.sprite
-		art.offset.y = -art.texture.get_height() * (0.35 + 0.13 * sin(run_time * 7 + i))
-		if is_instance_valid(pickup.motes):
-			FX.update_xp_motes(art, pickup.motes)
-		if art.position.distance_to(player.position) <= 46:
-			if pickup.kind == 0:
-				coins += 1
-			else:
-				xp += 1
-				if pickup.origin_xp:
-					picked_origin_xp = true
-					field_events.origin_xp_pickups += 1
-					record_greyford("origin_xp_picked", {"count": field_events.origin_xp_pickups,
-						"xp": xp, "level": level})
-			art.queue_free()
-			pickups.remove_at(i)
-	# 素材掉落吸附拾取（V1.1 第3.2节）：玩家进入范围自动入账
-	material_drop_float += delta
-	for i in range(material_drops.size() - 1, -1, -1):
-		var drop := material_drops[i]
-		var dsprite: Sprite2D = drop.sprite
-		if not is_instance_valid(dsprite):
-			material_drops.remove_at(i)
-			continue
-		# 轻微漂浮动画
-		dsprite.position.y += sin(material_drop_float * 6.0 + i) * 0.15
-		if dsprite.position.distance_to(player.position) <= 40:
-			if run_manager:
-				run_manager.collect_material(String(drop.material_id), int(drop.amount))
-			dsprite.queue_free()
-			material_drops.remove_at(i)
+	_update_loot(delta)
 
 	if quick_alchemy:
 		quick_alchemy.tick(delta)
-	if xp >= level * 6 and not upgrade_ui.visible and (not quick_alchemy or not quick_alchemy.pending()):
+	if xp >= level * 6 and (not is_instance_valid(level_feedback) or not level_feedback.is_active()):
 		xp -= level * 6
+		var restored := heal_player(MAX_HP)
 		level += 1
-		offer_upgrade()
-		record_greyford("level_up", {"level": level, "origin_xp": picked_origin_xp})
-	if level_id == &"greyford_01":
-		update_boss_gate()
+		present_level_gain(restored)
+		skill_points += 1
+		record_greyford("level_up", {"level": level})
+	if not stage_is_boss:
 		update_field_hint()
 
-func boss_gate_threshold() -> float:
-	return portal_open_seconds - boss_gate_cut_seconds * boss_gate_cuts
+func _loot_path_clear(from: Vector2, to: Vector2) -> bool:
+	if from.is_equal_approx(to):
+		return true
+	var query := PhysicsRayQueryParameters2D.create(actors.to_global(from), actors.to_global(to), 1)
+	# Ignore a ray's starting overlap: edge drops can spawn partially inside a prop.
+	return get_world_2d().direct_space_state.intersect_ray(query).is_empty()
 
-func apply_boss_gate_cut() -> bool:
-	if portal_ready or boss_gate_cuts >= boss_gate_cut_limit or boss_gate_cut_seconds <= 0.0:
+func _update_loot(delta: float) -> void:
+	var attract: Callable = _loot_path_clear
+	var hero: Vector2 = player.position
+	material_drop_float += delta
+	for i in range(pickups.size() - 1, -1, -1):
+		var drop := pickups[i]
+		var art: Sprite2D = drop.sprite
+		var claimed := LOOT_MOTION.advance_magnet(drop, hero, delta, attract)
+		var lift := float(drop.get("height", 0.0))
+		art.offset.y = -(5.0 + 2.5 * sin(run_time * 7 + i) + lift) / maxf(0.01, art.scale.y)
+		if is_instance_valid(drop.motes):
+			FX.update_xp_motes(art, drop.motes)
+		if claimed:
+			if drop.kind == 0:
+				coins += 1
+			else:
+				xp += 1
+			art.queue_free()
+			pickups.remove_at(i)
+	for i in range(material_drops.size() - 1, -1, -1):
+		var drop := material_drops[i]
+		var art: Sprite2D = drop.sprite
+		if not is_instance_valid(art):
+			material_drops.remove_at(i)
+			continue
+		var flying := LOOT_MOTION.advance_flight(drop, delta)
+		if not flying and LOOT_MOTION.advance_magnet(drop, hero, delta, attract):
+			if run_manager:
+				run_manager.collect_material(String(drop.material_id), int(drop.amount))
+			art.queue_free()
+			material_drops.remove_at(i)
+			continue
+		# Keep bob in visuals, never drift the logical point or shift its chunk.
+		var bob := 2.0 + sin(material_drop_float * 6.0 + i) * 1.4 if not flying else 0.0
+		art.offset.y = -(float(drop.get("height", 0.0)) + bob) / maxf(0.01, art.scale.y)
+
+
+func on_world_event_completed(chunk: Vector2i, at: Vector2) -> bool:
+	if ended or not boss_gate_progress or chunk_at(at) != chunk or not infinite_layout.active_chunks.has(chunk):
 		return false
-	boss_gate_cuts += 1
+	if not boss_gate_progress.complete(chunk, at):
+		return false
+	_open_event_gate(at)
 	return true
 
-func gate_cut_capped() -> bool:
-	return boss_gate_cut_limit > 0 and boss_gate_cuts >= boss_gate_cut_limit
-
-func update_boss_gate() -> void:
-	var threshold := boss_gate_threshold()
-	# Repeated physics deltas can land a few trillionths below 105 seconds.
-	var clock_epsilon := 0.000000001 if level_id == &"greyford_01" else 0.0
-	if portal_ready or run_time + clock_epsilon < threshold:
+func _open_event_gate(at: Vector2) -> void:
+	if portal_ready:
 		return
 	portal_ready = true
 	boss_gate_opened_at = run_time
-	if is_infinite_field():
-		portal_position = (Vector2(chunk_at(player.position)) + Vector2(0.5, 0.5)) * Vector2(layout_preset.chunk_size)
+	portal_position = at
 	portal = FX.portal(effects, portal_position)
 	record_greyford("gate_open", {"position": portal_position, "level": level,
-		"upgrades_chosen": upgrades_chosen, "cuts": boss_gate_cuts})
+		"upgrades_chosen": upgrades_chosen})
 
 func record_greyford(event: String, data: Dictionary) -> void:
 	if level_id == &"greyford_01":
@@ -1282,15 +1867,7 @@ func update_field_hint() -> void:
 	if pickup_notice_time > 0.0:
 		hint.text = pickup_notice if pickup_notice.begins_with("发现") else "获得  %s   ·   本局素材 %d" % [pickup_notice, _run_mat_total()]
 		return
-	if portal_ready and level_id != &"greyford_01":
-		var difference: Vector2 = portal_position - player.position
-		if difference.length() < 60:
-			hint.text = "F  进入 Boss 传送阵   ·   可继续探索"
-		else:
-			var direction: String = ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"][posmod(roundi(difference.angle() / (PI / 4)), 8)]
-			hint.text = "%s Boss 传送阵已开放   ·   靠近按 F" % direction
-	else:
-		hint.text = "WASD 移动   ·   Space 闪避   ·   自动攻击   ·   素材 %d" % _run_mat_total()
+	hint.text = "WASD 移动   ·   Space 闪避   ·   自动攻击   ·   素材 %d" % _run_mat_total()
 
 func _run_mat_total() -> int:
 	return run_manager.ledger.total() if (run_manager and run_manager.ledger) else 0
@@ -1421,6 +1998,10 @@ func enter_boss() -> void:
 	if next == null:
 		hint.text = "Boss 场景或布局加载失败，可继续探索；本局状态未改变"
 		return
+	if not next._commit_prepared_story_profile():
+		next.queue_free()
+		hint.text = "剧情进度保存失败，可继续探索或重新进入 Boss 场。"
+		return
 	record_greyford("boss_enter", {"target": target_id})
 	RunConfig.set_handoff(state)
 	publish_stage(next)
@@ -1450,6 +2031,8 @@ func capture_run() -> Dictionary:
 		"player_cooldown": player.cooldown, "legacy_brew": {}, "outdoor": {}}
 	for key in ["hp", "xp", "level", "coins", "kills", "run_time", "until_attack", "hurt_cooldown", "inventory", "first_brew", "opening_supply_eligible"]:
 		state[key] = get(key).duplicate(true) if get(key) is Array else get(key)
+	state.skill_points = skill_points
+	state.skill_draft = skill_draft.duplicate(true)
 	for runtime in alchemy_system.skills.runtimes:
 		state.skills.append({"id":runtime.skill_id, "level":runtime.level, "cooldown":runtime.cooldown_left,
 			"cooldown_total":runtime.cooldown_total, "config":runtime.config.duplicate(true)})
@@ -1462,6 +2045,10 @@ func capture_run() -> Dictionary:
 		for key in ["current", "elapsed", "cloud_cover", "snow_cover", "upcoming", "flash_timer"]:
 			var value = hd_view.world_view.weather.get(key)
 			state.outdoor.weather_state[key] = value.duplicate() if value is Array else value
+	if boss_gate_progress:
+		state.event_gate = boss_gate_progress.snapshot()
+	if world_events:
+		state.world_events = world_events.checkpoint()
 	return state
 
 func restore_run(state: Dictionary) -> void:
@@ -1472,6 +2059,12 @@ func restore_run(state: Dictionary) -> void:
 	for key in ["hp", "xp", "level", "coins", "kills", "run_time", "until_attack", "hurt_cooldown", "inventory", "first_brew", "opening_supply_eligible", "run_rewards_saved"]:
 		if state.has(key):
 			set(key, state[key])
+	# Old checkpoints may carry more life than the current playtest cap. Keep
+	# the amount below the cap verbatim; staging into a Boss never heals.
+	hp = clampf(hp, 0.0, MAX_HP)
+	skill_points = maxi(0, int(state.get("skill_points", 0)))
+	skill_draft.assign(Array(state.get("skill_draft", [])).filter(func(card: Variant) -> bool:
+		return card is Dictionary and card.has("skill_id")))
 	rng.seed = int(state.get("rng_seed", rng.seed))
 	rng.state = int(state.get("rng_state", rng.state))
 	run_manager.ledger.materials = state.materials.duplicate(true)
@@ -1506,26 +2099,92 @@ func on_brew_settled(accepted: bool, result: Dictionary) -> void:
 		save.set_value("tutorial", "recipes", discoveries)
 		persist()
 
-# 升级三选一触发（由经验升级时调用）
-func offer_upgrade() -> void:
-	if not alchemy_system:
-		return
-	var candidates: Array = alchemy_system.roll_upgrades()
-	if candidates.is_empty():
-		return
-	if is_instance_valid(upgrade_ui):
-		upgrade_ui.offer(candidates)
+func present_level_gain(restored_hp: float) -> void:
+	if is_instance_valid(level_feedback) and stage_active and not ended:
+		level_feedback.play(level, roundi(restored_hp))
+		_play_audio(level_sound)
 
+func level_camera_shake() -> Vector2:
+	if not is_instance_valid(level_feedback) or not stage_active or ended or world_controls_blocked() or get_tree().paused:
+		return Vector2.ZERO
+	return level_feedback.shake_offset()
+
+func skill_alchemy_open() -> bool:
+	return is_instance_valid(skill_alchemy_panel) and skill_alchemy_panel.visible
+
+func _skill_economy_available() -> bool:
+	return combat and stage_active and not ended and not boss_death and startup_error.is_empty() \
+		and is_instance_valid(alchemy_system) and (not is_instance_valid(boss) or boss.preparation <= 0.0) \
+		and not (is_instance_valid(brew) and brew.is_open()) \
+		and not (is_instance_valid(portal_dialog) and portal_dialog.visible)
+
+func can_open_skill_alchemy() -> bool:
+	return _skill_economy_available() and is_instance_valid(skill_alchemy_panel) \
+		and (not get_tree().paused or skill_alchemy_open()) and (skill_points > 0 or not skill_draft.is_empty())
+
+func toggle_skill_alchemy() -> bool:
+	if skill_alchemy_open():
+		skill_alchemy_panel.call("close")
+		if _skill_alchemy_in_charge_of_pause:
+			get_tree().paused = false
+		_skill_alchemy_in_charge_of_pause = false
+		return true
+	if not can_open_skill_alchemy() or not bool(skill_alchemy_panel.call("open")):
+		return false
+	_skill_alchemy_in_charge_of_pause = true
+	get_tree().paused = true
+	return true
+
+func can_skill_point_upgrade(skill_id: StringName) -> bool:
+	if skill_points <= 0 or not _skill_economy_available() or (get_tree().paused and not skill_alchemy_open()):
+		return false
+	var runtime: SkillRuntime = alchemy_system.skills.runtime_for(skill_id)
+	return runtime != null and runtime.level < UpgradeManager.MAX_SKILL_LEVEL
+
+func spend_skill_point_upgrade(skill_id: StringName) -> bool:
+	if not can_skill_point_upgrade(skill_id):
+		return false
+	alchemy_system.skills.runtime_for(skill_id).level += 1
+	skill_points -= 1
+	upgrades_chosen += 1
+	return true
+
+func can_roll_skill_draft() -> bool:
+	return _skill_economy_available() and skill_alchemy_open() and skill_points > 0 \
+		and alchemy_system.upgrades.can_roll_new()
+
+func roll_skill_draft() -> bool:
+	if not can_roll_skill_draft():
+		return false
+	var exclude := skill_draft.map(func(entry: Dictionary) -> StringName: return StringName(entry.skill_id))
+	var issued: Array = alchemy_system.upgrades.roll_new(exclude)
+	if issued.is_empty():
+		return false
+	skill_points -= 1
+	skill_draft = issued
+	return true
+
+func learn_draft_skill(skill_id: StringName, replace_id: StringName = &"") -> bool:
+	if not _skill_economy_available() or not skill_alchemy_open() \
+		or not skill_draft.any(func(entry: Dictionary) -> bool: return StringName(entry.skill_id) == skill_id):
+		return false
+	var skills: SkillManager = alchemy_system.skills
+	var success := false
+	if skills.runtimes.size() < skills.max_skill_slots:
+		if replace_id == &"":
+			success = skills.add_skill(skill_id)
+	elif replace_id != &"":
+		success = skills.replace_skill(replace_id, skill_id)
+	if success:
+		skill_draft.clear()
+		upgrades_chosen += 1
+	return success
+
+# Only legacy saved Quick Alchemy choices use this former route.
 func apply_upgrade(pick: Dictionary) -> void:
-	if quick_alchemy and quick_alchemy.choosing and not quick_alchemy.choose(pick):
-		show_pickup_notice("发现升级选择保存失败 · 请重试")
-		return
 	if alchemy_system:
 		alchemy_system.apply_upgrade(pick)
 		upgrades_chosen += 1
-
-func on_upgrade_offered(candidates: Array) -> void:
-	pass
 
 # 元素联动效果回调（由 AlchemySystem 触发）
 func on_synergy_effect(syn: Dictionary, at: Vector2) -> void:
@@ -1921,14 +2580,21 @@ func add_enemy(row: ENEMY_ROW) -> void:
 				break
 			if attempt == 23:
 				return
+	add_enemy_at(row, at)
+
+func add_enemy_at(row: ENEMY_ROW, at: Vector2, hp_scale := 1.0) -> Dictionary:
+	if not row or not enemy_config or row.kind < 0 or row.kind >= FIELD_ENEMY.Kind.size():
+		return {}
 	var body := FIELD_ENEMY.new()
-	body.setup(row.kind, area, row.atlas)
+	body.setup(row.kind, player.movement_bounds, row.atlas)
 	var stats: Dictionary = enemy_config.stats_for(row, run_time)
 	body.configure_difficulty(stats.damage_multiplier, stats.speed_multiplier)
 	actors.add_child(body)
 	body.position = at
-	enemies.append({"body": body, "hp": stats.hp, "max_hp": stats.hp, "boss": false,
-		"flying": row.kind == FIELD_ENEMY.Kind.BAT})
+	var entry := {"body": body, "hp": stats.hp * hp_scale, "max_hp": stats.hp * hp_scale, "boss": false,
+		"flying": row.kind == FIELD_ENEMY.Kind.BAT}
+	enemies.append(entry)
+	return entry
 
 func fire_web(at: Vector2, direction: Vector2, kind: int = FIELD_ENEMY.Kind.SPIDER,
 		damage_multiplier := 1.0, source: Node2D = null) -> void:
@@ -2093,6 +2759,8 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 		return dealt
 	var at := body.position
 	enemies.erase(entry)
+	if world_events:
+		world_events.enemy_defeated(entry, at)
 	if alchemy_system and alchemy_system.skills:
 		alchemy_system.skills.discard_brittle_mark(entry)
 	kills += 1
@@ -2103,6 +2771,8 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 		player.locked = true
 		hint.text = "%s正在崩解" % boss.display_name
 		boss_death = boss.play_death()
+		if is_instance_valid(level_feedback):
+			level_feedback.advance(LEVEL_FEEDBACK.DURATION)
 		boss_death.finished.connect(func() -> void:
 			remove_defeated(body)
 			boss_death = null
@@ -2184,21 +2854,22 @@ func drop_materials(at: Vector2, elite: bool, boss_entity: bool, mushroom := fal
 			spawn_material_drop(at, String(entry.material_id), amount)
 
 # 生成素材掉落实体（地面掉落物，等待玩家吸附拾取）
-func spawn_material_drop(at: Vector2, material_id: String, amount: int, scatter := true) -> void:
+func spawn_material_drop(at: Vector2, material_id: String, amount: int, scatter := true) -> Dictionary:
 	var color := _material_color(material_id)
 	var sprite := Sprite2D.new()
-	var tex := GradientTexture2D.new()
-	tex.gradient = _material_gradient(color)
-	tex.width = 16
-	tex.height = 16
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(0.0, 0.0)
-	sprite.texture = tex
-	sprite.scale = Vector2.ONE * 0.9
+	sprite.texture = LOOT_VISUAL.material_sprite(material_id, color)
+	sprite.scale = Vector2.ONE * 0.73
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	actors.add_child(sprite)
 	sprite.position = at + (Vector2(rng.randf_range(-6.0, 6.0), rng.randf_range(-6.0, 6.0)) if scatter else Vector2.ZERO)
-	material_drops.append({"sprite": sprite, "material_id": material_id, "amount": amount})
+	var drop := {"sprite": sprite, "material_id": material_id, "amount": amount, "tier": LOOT_VISUAL.tier(material_id)}
+	material_drops.append(drop)
+	return drop
+
+func spawn_event_reward(origin: Vector2, landing: Vector2, material_id: String, delay: float, airtime: float, peak_height: float) -> void:
+	var drop := spawn_material_drop(landing, material_id, 1, false)
+	drop.sprite.scale *= 1.18
+	LOOT_MOTION.launch(drop, origin, landing, delay, airtime, peak_height)
 
 func _material_color(material_id: String) -> Color:
 	match material_id:
@@ -2212,10 +2883,13 @@ func _material_color(material_id: String) -> Color:
 		_: return Color(0.9, 0.9, 0.9)
 
 func _material_gradient(color: Color) -> Gradient:
-	var g := Gradient.new()
-	g.colors = PackedColorArray([Color(color.r, color.g, color.b, 0.95), Color(color.r, color.g, color.b, 0.0)])
-	g.offsets = PackedFloat32Array([0.0, 1.0])
-	return g
+	var result := Gradient.new()
+	result.colors = PackedColorArray([Color(color, 0.95), Color(color, 0.0)])
+	result.offsets = PackedFloat32Array([0.0, 1.0])
+	return result
+
+func loot_color(material_id: String) -> Color:
+	return LOOT_VISUAL.color(material_id)
 
 func on_material_collected(run_id: String, material_id: String, amount: int) -> void:
 	if workshop_combat:
@@ -2239,26 +2913,48 @@ func settle_run() -> bool:
 		run_rewards_saved = true
 		return true
 	var before: Dictionary = profile_store.snapshot()
+	story_transaction_error = ""
+	if not story_post_frozen:
+		story_post_snapshot = story_quest.queue_snapshot("post")
+		story_post_frozen = true
+	if run_victory:
+		story_quest.emit_event("level_clear", String(level_id))
+		if story_quest.has_failed_action():
+			story_transaction_error = str(story_quest.last_action_result.get("message", ""))
+			_rollback_story(before)
+			return false
 	if town_first_clear and not town_done(&"c01_cleared"):
-		save.set_value("town_story", "c01_cleared", true)
-		for id: String in TOWN_DIALOGUES[3].first_clear_materials:
-			profile_store.material_inventory[id] = profile_store.material_count(id) + TOWN_DIALOGUES[3].first_clear_materials[id]
+		var receipt: Dictionary = story_quest.execute_system_action({"kind":"set_fact", "id":"c01_cleared"})
+		if receipt.status != STORY_EXECUTOR.DONE:
+			story_transaction_error = str(receipt.get("message", ""))
+			_rollback_story(before)
+			return false
+		story_quest.refresh()
+		if story_quest.has_failed_action():
+			story_transaction_error = str(story_quest.last_action_result.get("message", ""))
+			_rollback_story(before)
+			return false
 	save.set_value("village", "coins", int(save.get_value("village", "coins", 0)) + coins)
 	if quick_alchemy and not quick_alchemy.receipt.is_empty():
 		var settled_receipt: Dictionary = quick_alchemy.receipt.duplicate(true)
 		settled_receipt.erase("state")
 		save.set_value(QUICK_ALCHEMY.SECTION, run_manager.run_id + ":" + QUICK_ALCHEMY.POINT_ID, settled_receipt)
 	if not run_manager.settle_run_materials("exit"):
-		profile_store.restore(before)
+		_rollback_story(before)
 		return false
+	story_progress_stamp = _story_state_stamp()
+	_accept_story_effects()
+	_flush_story_ui.call_deferred()
 	run_rewards_saved = true
 	return true
 
 func leave_run(to_menu := false) -> void:
+	if story_leave_busy:
+		return
 	if not ended:
 		finish(false)
 	if not settle_run():
-		$Interface/RunSettlement/Panel/Summary/Status.text = "保存失败，本局收益已保留。"
+		$Interface/RunSettlement/Panel/Summary/Status.text = _story_failure_text("保存失败，本局收益已保留。")
 		return
 	RunConfig.reset()
 	var village = level_catalog.find_level(&"village_greyford") if level_catalog else null
@@ -2267,26 +2963,35 @@ func leave_run(to_menu := false) -> void:
 	if packed == null:
 		$Interface/RunSettlement/Panel/Summary/Status.text = "返回场景加载失败，本局已保存。"
 		return
+	story_leave_busy = true
+	if not to_menu:
+		if not _persist_story_boundary("return", String(level_id)):
+			story_leave_busy = false
+			$Interface/RunSettlement/Panel/Summary/Status.text = _story_failure_text("剧情保存失败，请重试返回。")
+			return
+		_flush_story_ui()
+		if not story_post_snapshot.is_empty():
+			await STORY_QUEUE_PLAYBACK.play(self, story_quest, profile_store, "post", story_post_snapshot)
 	var next = packed.instantiate()
 	_replace_scene(next)
 
 func _replace_scene(next: Node) -> void:
 	# All field exits preserve the active profile path before the new scene's _ready().
 	next.save_path = save_path
+	if "story_plan" in next:
+		next.story_plan = story_plan
 	var tree := get_tree()
 	tree.root.remove_child(self)
 	tree.root.add_child(next)
 	tree.current_scene = next
 	queue_free()
 
-func add_pickup(at: Vector2, kind: int, origin_xp := false) -> void:
-	var sprite := make_sprite(DROPS[kind], at, Vector2(21, 21))
+func add_pickup(at: Vector2, kind: int) -> void:
+	var sprite := make_sprite(LOOT_VISUAL.pickup_sprite(kind, DROPS[kind]), at, Vector2(43, 43), 0.1)
 	var motes: CPUParticles2D
 	if kind == 1 and pickups.filter(func(drop: Dictionary) -> bool: return drop.motes != null).size() < 24:
 		motes = FX.xp_motes(sprite)
-	pickups.append({"sprite": sprite, "kind": kind, "motes": motes, "origin_xp": origin_xp})
-	if kind == 0:
-		FX.coin_shine(sprite)
+	pickups.append({"sprite": sprite, "kind": kind, "motes": motes, "tier": LOOT_VISUAL.COMMON})
 
 func burst(at: Vector2, color: Color) -> void:
 	FX.burst(effects, at, color)
@@ -2302,9 +3007,14 @@ func attack_feedback(at: Vector2) -> void:
 func finish(victory: bool) -> void:
 	if ended:
 		return
+	run_victory = victory
 	town_first_clear = victory and level_id == &"greyford_01_boss" and town_done(&"V02")
 	ended = true
-	if field_events and field_events.timed:
+	if is_instance_valid(level_feedback):
+		level_feedback.advance(LEVEL_FEEDBACK.DURATION)
+	if skill_alchemy_open():
+		toggle_skill_alchemy()
+	if field_events:
 		field_events.reset_charge("hp_loss" if hp <= 0.0 and last_hp_loss_frame == Engine.get_physics_frames() else "run_ended")
 	clear_combat_effects()
 	clear_webs()
@@ -2329,5 +3039,5 @@ func finish(victory: bool) -> void:
 	var summary := $Interface/RunSettlement/Panel/Summary
 	summary.get_node("Title").text = "%s已击败" % boss.display_name if victory else "试炼结束"
 	summary.get_node("Materials").text = "\n".join(lines)
-	summary.get_node("Status").text = "已结算 %d 金币" % coins if saved else "保存失败，本局收益已保留。"
+	summary.get_node("Status").text = "已结算 %d 金币" % coins if saved else _story_failure_text("保存失败，本局收益已保留。")
 	$Interface/RunSettlement.show()

@@ -5,8 +5,13 @@ extends Control
 signal finished
 signal page_changed(page_index: int)
 signal phase_changed(value: String)
+signal subtitle_changed(cue_index: int)
+
+const Book = preload("res://scripts/picture_book/book.gd")
+const INK_SHADER = preload("res://scripts/picture_book/ink_reveal.gdshader")
 
 const DESIGN_SIZE := Vector2(1280, 720)
+const CUE_FADE_SECONDS := 0.24
 
 var book: Resource
 var index: int = -1
@@ -30,6 +35,9 @@ var _single_page: bool = false
 var _phase_time: float = 0.0
 var _target: Dictionary = {}
 var _finished_sent: bool = false
+var _cue_index: int = -1
+var _ink_material: ShaderMaterial
+var _paper_material: ShaderMaterial
 
 func _ready() -> void:
 	_ensure_nodes()
@@ -62,6 +70,10 @@ func _ensure_nodes() -> void:
 	move_child(background_image, 1)
 	image_previous = _make_image("PreviousImage")
 	image_current = _make_image("CurrentImage")
+	_ink_material = ShaderMaterial.new()
+	_ink_material.shader = INK_SHADER
+	_paper_material = ShaderMaterial.new()
+	_paper_material.shader = INK_SHADER
 	text_previous = _make_text("PreviousText")
 	text_current = _make_text("CurrentText")
 	_fit()
@@ -105,6 +117,7 @@ func _set_image(view: TextureRect, state: Dictionary) -> void:
 	view.texture = state.get("image") as Texture2D
 	_layout_image(view, state)
 	view.visible = view.texture != null
+	view.material = null
 	view.modulate.a = 1.0
 
 func _layout_image(view: TextureRect, state: Dictionary) -> void:
@@ -175,7 +188,10 @@ func _load_page(source: Resource, page_index: int) -> bool:
 	background_image.visible = book.background_texture != null
 	background_image.modulate = Color.WHITE
 	_target = book.resolve(index)
+	_cue_index = -1
 	_set_image(image_current, _target)
+	_configure_palette()
+	_set_image_entrance(1.0)
 	_set_text(text_current, _target)
 	_hide_previous()
 	var page: Resource = book.pages[index]
@@ -220,11 +236,34 @@ func _progress(time: float, delay: float, duration: float) -> float:
 
 func _apply_enter() -> void:
 	var page: Resource = book.pages[index]
-	image_current.modulate.a = _progress(_phase_time, page.image_delay, page.image_duration)
+	var progress: float = _progress(_phase_time, page.image_delay, page.image_duration)
+	_set_image_entrance(progress)
 	text_current.modulate.a = _progress(_phase_time, page.text_delay, page.text_duration)
 
+## Keep the color curve on art and blank paper through every playback phase.
+## The ink mask is an independent progress value; captions do not use either material.
+func _configure_palette() -> void:
+	var enabled: bool = book.get("use_parchment_palette") == true
+	_ink_material.set_shader_parameter("palette_enabled", enabled)
+	_ink_material.set_shader_parameter("palette_source_white", _target.get("palette_source_white", 0.92))
+	var accent: Rect2 = _target.get("palette_accent_rect", Rect2())
+	_ink_material.set_shader_parameter("palette_accent_rect", Vector4(accent.position.x, accent.position.y, accent.size.x, accent.size.y))
+	background_image.material = null
+	if enabled and background_image.texture != null:
+		_paper_material.set_shader_parameter("palette_enabled", true)
+		_paper_material.set_shader_parameter("palette_source_white", book.palette_background_white)
+		_paper_material.set_shader_parameter("progress", 1.0)
+		background_image.material = _paper_material
+
+func _set_image_entrance(progress: float) -> void:
+	var draws: bool = image_current.texture != null and book.get("image_entrance_style") == Book.ImageEntrance.INK and progress > 0.0 and progress < 1.0
+	var grades: bool = image_current.texture != null and book.get("use_parchment_palette") == true
+	_ink_material.set_shader_parameter("progress", progress if draws else 1.0)
+	image_current.material = _ink_material if draws or grades else null
+	image_current.modulate.a = 1.0 if draws else progress
+
 func _complete_enter() -> void:
-	image_current.modulate.a = 1.0
+	_set_image_entrance(1.0)
 	text_current.modulate.a = 1.0
 	timeline_time = entrance_duration
 	_phase_time = 0.0
@@ -232,9 +271,41 @@ func _complete_enter() -> void:
 	if _single_page:
 		is_playing = false
 
+## Two text buffers blend captions while the image and paper remain stationary.
+func _apply_hold(time: float) -> void:
+	var page: Resource = book.pages[index]
+	if page.subtitle_offsets.is_empty():
+		return
+	var cue := -1
+	for i in page.subtitle_offsets.size():
+		if time >= page.subtitle_offsets[i]:
+			cue = i
+		else:
+			break
+	if cue != _cue_index:
+		var state := _target.duplicate()
+		var previous := _target.duplicate()
+		if cue >= 0:
+			state.text = page.subtitle_cues[cue]
+			previous.text = page.subtitle_cues[cue - 1] if cue > 0 else _target.text
+			_set_text(text_previous, previous)
+		_set_text(text_current, state)
+		_cue_index = cue
+		subtitle_changed.emit(cue)
+	if cue < 0:
+		return
+	var alpha: float = _progress(time, page.subtitle_offsets[cue], CUE_FADE_SECONDS)
+	text_current.modulate.a = alpha
+	text_previous.modulate.a = 1.0 - alpha
+	text_previous.visible = alpha < 1.0 and not text_previous.text.is_empty()
+
+func has_pending_subtitle() -> bool:
+	return index >= 0 and book != null and _cue_index + 1 < book.pages[index].subtitle_cues.size()
+
 func _begin_exit() -> void:
 	_phase_time = 0.0
 	timeline_time = entrance_duration + book.pages[index].hold_seconds
+	text_previous.hide()
 	_phase("exit")
 	_apply_exit()
 	# Even a zero-duration exit remains a separate click migration.
@@ -273,8 +344,12 @@ func seek(source: Resource, page_index: int, time: float) -> void:
 		_phase("enter")
 		_apply_enter()
 	elif timeline_time < exit_start:
+		_phase_time = timeline_time - entrance_duration
 		_phase("hold")
+		_apply_hold(_phase_time)
 	elif timeline_time < total:
+		_apply_hold(page.hold_seconds)
+		text_previous.hide()
 		_phase_time = timeline_time - exit_start
 		_phase("exit")
 		_apply_exit()
@@ -292,8 +367,10 @@ func _hide_previous() -> void:
 
 func _clear() -> void:
 	background_image.texture = null
+	background_image.material = null
 	background_image.hide()
 	image_current.texture = null
+	image_current.material = null
 	image_current.visible = false
 	text_current.text = ""
 	text_current.visible = false
@@ -311,7 +388,18 @@ func advance() -> void:
 		return
 	match phase:
 		"enter": _complete_enter()
-		"hold": _begin_exit()
+		"hold":
+			var page: Resource = book.pages[index]
+			if _cue_index >= 0 and _phase_time < page.subtitle_offsets[_cue_index] + CUE_FADE_SECONDS:
+				_phase_time = page.subtitle_offsets[_cue_index] + CUE_FADE_SECONDS
+				_apply_hold(_phase_time)
+				timeline_time = entrance_duration + _phase_time
+			elif has_pending_subtitle():
+				_phase_time = page.subtitle_offsets[_cue_index + 1] + CUE_FADE_SECONDS
+				_apply_hold(_phase_time)
+				timeline_time = entrance_duration + _phase_time
+			else:
+				_begin_exit()
 		"exit": _complete_exit()
 
 func _process(delta: float) -> void:
@@ -327,6 +415,11 @@ func _process(delta: float) -> void:
 		if phase == "hold":
 			if not page.auto_advance:
 				_phase_time += remaining
+				if has_pending_subtitle():
+					# Manual pages never consume an unread caption without a click.
+					var limit: float = page.subtitle_offsets[_cue_index] + CUE_FADE_SECONDS if _cue_index >= 0 else 0.0
+					_phase_time = minf(_phase_time, limit)
+				_apply_hold(_phase_time)
 				timeline_time = entrance_duration + minf(_phase_time, page.hold_seconds)
 				return
 			duration = page.hold_seconds
@@ -340,6 +433,8 @@ func _process(delta: float) -> void:
 			timeline_time += entrance_duration + page.hold_seconds
 		if phase == "enter":
 			_apply_enter()
+		elif phase == "hold":
+			_apply_hold(_phase_time)
 		elif phase == "exit":
 			_apply_exit()
 		if _phase_time < duration and not is_equal_approx(_phase_time, duration):

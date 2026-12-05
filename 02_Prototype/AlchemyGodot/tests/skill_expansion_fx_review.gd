@@ -79,26 +79,22 @@ func _check_reward_cards() -> bool:
 	var picks := pool.filter(func(pick: Dictionary) -> bool: return pick.skill_id in new_ids)
 	if pool.size() != SkillManager.SKILLS.ROWS.size() or picks.size() != 3:
 		return _fail("Expected all starting rewards and three present preview cards")
-	battle.upgrade_ui.offer(picks)
-	var buttons: Array = battle.upgrade_ui.buttons
-	for i in picks.size():
-		var label := "属性 %s · %s" % [picks[i].attribute, picks[i].category]
-		if not buttons[i].text.contains(label):
-			return _fail("Reward card is missing its attribute or role")
-	buttons[1].pressed.emit()
+	for card: Dictionary in picks:
+		if String(card.attribute).is_empty() or String(card.category).is_empty():
+			return _fail("Draft card is missing its attribute or role")
+	battle.skill_points = 1
+	battle.skill_draft = picks
+	if not battle.toggle_skill_alchemy() or not battle.learn_draft_skill(StringName(picks[1].skill_id)):
+		return _fail("A paid draft can equip a skill in the dedicated panel")
+	battle.toggle_skill_alchemy()
 	if paused or skills.runtimes.size() != 1 or not skills.has_skill(StringName(picks[1].skill_id)):
-		return _fail("Reward card selection should equip the skill and resume battle")
+		return _fail("Closing the craft panel resumes battle")
 	var upgrades: Array = battle.alchemy_system.upgrades._build_pool()
 	var upgrade: Dictionary = upgrades.back()
 	if upgrade.skill_id != "sk_wind_boots" or not upgrade.desc.contains("30→34%"):
 		return _fail("The wind boots card should show 30→34%%, got %s %s" % [upgrade.skill_id, upgrade.desc])
-	battle.upgrade_ui.offer([upgrade])
-	var upgrade_button: Button = battle.upgrade_ui.buttons[0]
-	if not upgrade_button.text.contains("属性 晶核 · 机动"):
-		return _fail("Upgrade card is missing the Crystal Core attribute")
-	upgrade_button.pressed.emit()
-	if skills.runtime_for(&"sk_wind_boots").level != 2:
-		return _fail("The selected skill should apply its next level")
+	if not battle.spend_skill_point_upgrade(&"sk_wind_boots") or skills.runtime_for(&"sk_wind_boots").level != 2:
+		return _fail("A point applied to the selected skill should grant its next level")
 	var hud := battle.get_node("Interface/CombatHUD")
 	hud.update_slots()
 	if hud.get_node("Bottom/Slot0").tooltip_text != "风纹靴 · 晶核":

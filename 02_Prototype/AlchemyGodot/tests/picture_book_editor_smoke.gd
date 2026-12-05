@@ -2,7 +2,7 @@ extends SceneTree
 ## Signal/input-driven integration test of the actual editor scene.
 ## This is not manual mouse/keyboard or visual acceptance testing.
 
-const EDITOR = preload("res://addons/picture_book/editor.tscn")
+const EDITOR = preload("res://addons/picture_book/workspace.gd")
 const Page = preload("res://scripts/picture_book/page.gd")
 const SAMPLE := "res://picture_books/demo/sample.tres"
 const TEMP := "res://tests/.picture_book_editor_test.tres"
@@ -45,7 +45,7 @@ func run() -> void:
 		quit(1)
 		return
 	sample_hash = FileAccess.get_sha256(SAMPLE)
-	workspace = EDITOR.instantiate()
+	workspace = EDITOR.new()
 	root.add_child(workspace)
 	await process_frame
 	press("OpenSample")

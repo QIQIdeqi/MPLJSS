@@ -90,6 +90,9 @@ func _ready() -> void:
 	set_process(false)
 
 func _fit_panel() -> void:
+	# A story overlay can resize the root window while an old UI is detaching.
+	if not is_inside_tree():
+		return
 	var available := get_viewport().get_visible_rect().size
 	var factor := clampf(minf((available.x-24.0)/panel_size.x,(available.y-24.0)/panel_size.y),0.1,1.0)
 	panel.size = panel_size

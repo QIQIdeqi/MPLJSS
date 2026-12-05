@@ -40,6 +40,8 @@ func _process(delta: float) -> void:
 	if world_view == null:
 		return
 	world_view.update_view(delta)
+	if village.has_method("refresh_town_quest_direction"):
+		village.refresh_town_quest_direction()
 	mask.visible = village.cottage.interior_t > 0.0
 	if not mask.visible:
 		return

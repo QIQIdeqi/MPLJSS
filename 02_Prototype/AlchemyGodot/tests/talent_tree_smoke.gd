@@ -1,6 +1,8 @@
 extends SceneTree
 
 const TALENTS := preload("res://scripts/talents/talent_service.gd")
+const QUEST := preload("res://scripts/story_workbench/quest_runtime.gd")
+const STORY_ACTION := preload("res://scripts/story_workbench/action_executor.gd")
 const FIRST := &"combat_hp_1"
 const SECOND := &"combat_move_1"
 const SPECIALIZATION := &"combat_specialization"
@@ -170,8 +172,19 @@ func check_village(save_path: String) -> void:
 	tap(KEY_SPACE)
 	await process_frame
 	check(not panel.visible, "the dodge key does not activate the focused HUD button")
-	village.save.set_value("town_story", "V02", true)
-	village.save.set_value("town_story", "V04", true)
+	# Advance only the dialogue gates in this input-priority fixture; actual
+	# recipe/reward transactions are covered by story_workbench_migration_smoke.
+	var quest := QUEST.new()
+	var seed_effect := func(_action: Dictionary, _context: Dictionary) -> Dictionary:
+		return STORY_ACTION.result(STORY_ACTION.DONE)
+	quest.setup(village.story_plan, village.save, {
+		"grant_materials":seed_effect, "unlock_recipe":seed_effect, "notice":seed_effect,
+	})
+	quest.refresh()
+	check(quest.complete_avg_step("V01") and quest.complete_avg_step("V02"), "fixture completes village AVG gates in order")
+	quest.set_fact("c01_cleared")
+	quest.refresh()
+	check(quest.complete_avg_step("V03") and quest.complete_avg_step("V04", "skip"), "fixture reaches workbench gate without opening it")
 	village._physics_process(0.2)
 	tap(KEY_Q)
 	await process_frame

@@ -6,6 +6,7 @@ const STATE := preload("res://scripts/cottage_interior.gd")
 var failures := 0
 var passes := 0
 var village
+var test_save_path := "user://town_cottage_smoke_%d.cfg" % OS.get_process_id()
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -20,7 +21,7 @@ func check(ok: bool, message: String) -> void:
 
 func make_village() -> void:
 	village = load("res://scenes/levels/village_greyford.tscn").instantiate()
-	village.save_path = "res://.godot/town_cottage_smoke.cfg"
+	village.save_path = test_save_path
 	root.add_child(village)
 	current_scene = village
 
@@ -59,6 +60,12 @@ func start_dialogue(id: StringName) -> bool:
 	key(&"interact")
 	var opened: bool = village.active_dialogue == dialogue and village.town_panel.visible and village.player.locked
 	check(opened and village.town_page == 0, String(id) + " opens on page one and locks movement")
+	if opened and village.village_view != null:
+		var world: Node = village.village_view.world_view
+		world.update_town_markers(0.0)
+		var card := world.town_npc_cards.get(String(dialogue.npc_id)) as Sprite3D
+		var badge := card.get_node("Nameplate/StoryTargetBadge") as Sprite3D if card != null else null
+		check(badge != null and not badge.visible, String(id) + " suppresses the objective badge during AVG playback")
 	return opened
 
 func complete(id: StringName, skipped: bool) -> void:
@@ -174,7 +181,8 @@ func check_door_tracking() -> void:
 	check(state.active_building_id.is_empty(), "the door X band north of the cottage cannot trigger entry")
 
 func check_dialogue_copy() -> void:
-	check(village.TOWN_DIALOGUES.size() == 4 and village.TOWN_SOLDIER not in village.TOWN_DIALOGUES and village.TOWN_SOLDIER.lines.is_empty() and village.TOWN_SOLDIER.speakers.is_empty(), "soldier is a standalone bubble resource")
+	var guard: Resource = village.town_dialogue_at(&"npc_guard_stay")
+	check(village.story_npcs.ordered_steps.size() == 4 and guard.lines.is_empty() and guard.speakers.is_empty(), "the plan supplies four AVG steps; guard independently uses a catalog notice button")
 	var v01: Resource = village.town_dialogue_at(&"V01")
 	check(v01.npc_id == &"npc_captain" and v01.repeat_hint == "有格蕾丝的消息立刻报上来，别乱跑。", "V01 NPC ID and repeat hint match the dialogue table verbatim")
 	check(v01.speakers == PackedStringArray(["队长", "莉莉塔", "队长"]) and v01.lines == PackedStringArray(["格蕾丝去哪了？买药的人名单在哪？", "我早上起来她就不在了，我也在找她。", "（翻检药柜后收队）查无所获。别乱跑，有消息立刻报上来。"]), "V01 speakers and pages match the dialogue table verbatim")
@@ -187,11 +195,11 @@ func check_dialogue_copy() -> void:
 	var v04: Resource = village.town_dialogue_at(&"V04")
 	check(v04.npc_id == &"npc_raziel_bench" and v04.repeat_hint == "还愣着干什么？按 F 或 Q 开始炼药！", "V04 NPC ID and repeat hint match the dialogue table verbatim")
 	check(v04.speakers == PackedStringArray(["旧书", "莉莉塔", "拉结尔"]) and v04.lines == PackedStringArray(["手法太糙！把那味露水挪开，你在侮辱这本伟大的典籍！", "书会说话？照你说的做，能配出有用的药吗？", "哼，看好了——先用你带回来的材料试一次！"]), "V04 speakers and pages match the dialogue table verbatim")
-	var soldier: Resource = village.town_dialogue_at(&"soldier")
+	var soldier: Resource = village.town_dialogue_at(&"npc_guard_stay")
 	check(soldier.npc_id == &"npc_guard_stay" and soldier.repeat_hint == "队长带队出去还没回，村口我们顶着，别走太远。", "soldier NPC ID and repeat hint match the dialogue table verbatim")
 
 func run() -> void:
-	var save_path := ProjectSettings.globalize_path("res://.godot/town_cottage_smoke.cfg")
+	var save_path := ProjectSettings.globalize_path(test_save_path)
 	for suffix in ["", ".bak", ".tmp"]:
 		if FileAccess.file_exists(save_path + suffix):
 			DirAccess.remove_absolute(save_path + suffix)
@@ -280,12 +288,12 @@ func run() -> void:
 	var captain_label := captain.get_node("Nameplate") as Label3D
 	world.update_town_markers(0.0)
 	check(not captain.visible and world.town_markers[&"V02"].visible and world.town_markers[&"soldier"].visible, "fresh outdoor scene shows the villager and guard from the start")
-	check(village.TOWN_SOLDIER.location == Vector2(985, 368), "guard is stationed at the new eastern post")
+	check(village.town_dialogue_at(&"npc_guard_stay").location == Vector2(985, 368), "guard is stationed at the new eastern post")
 	check_locked(&"V02", "队长在西北边的药屋，你先去找他。")
-	check_locked(&"soldier", "东边先别去，有事先问村里的乡亲。")
+	check_locked(&"npc_guard_stay", "东边先别去，有事先问村里的乡亲。")
 	step_at(Vector2(341, 280), 0.12)
-	for dialogue: Resource in village.TOWN_DIALOGUES:
-		check(not dialogue.repeat_hint.is_empty(), String(dialogue.id) + " has repeat copy")
+	for id: StringName in [&"V01", &"V02", &"V03", &"V04"]:
+		check(not village.town_dialogue_at(id).repeat_hint.is_empty(), String(id) + " has repeat copy")
 	var boundary: CollisionPolygon2D = village.get_node("WalkBoundaries/RoadAndRiverbank")
 	check(world.terrain.road_polygon == boundary.get_meta("outdoor_road") and not Geometry2D.is_point_in_polygon(STATE.WORKBENCH, world.terrain.road_polygon), "road keeps original outdoor outline")
 	world.street_view = false
@@ -325,12 +333,32 @@ func run() -> void:
 	check(not world.cottage_art.roof.visible and not world.cottage_art.front.visible and is_zero_approx(world.cottage_art.front.modulate.a) and is_equal_approx(world.cottage_art.interior_front.modulate.a, 0.28) and world.cottage_art.lamp.visible and world.cottage_art.exit_beacon.visible, "exterior disappears, interior front wall reaches 0.28, lamp and exit beacon are visible")
 	check(world.cottage_art.foundation.visible and world.cottage_art.foundation.modulate.a == 1.0, "the foundation and contact shadow are visible at full interior opacity")
 	check(captain.visible and world.town_markers[&"V04"].visible, "captain and dormant book appear before V01 indoors")
-	check(captain_label.text == "！队长" and captain_label.modulate == Color("#ffdd89"), "actionable captain nameplate stands out even before proximity")
+	var captain_badge := captain_label.get_node("StoryTargetBadge") as Sprite3D
+	check(captain_label.text == "队长" and captain_badge.texture != null and captain_badge.visible, "tracked captain has a separate icon and plain name even before proximity")
+	check(captain_badge.texture.resource_path == "res://ui/story_ui/quest_target.svg"
+		and captain_badge.billboard == BaseMaterial3D.BILLBOARD_ENABLED
+		and world.camera.unproject_position(captain_badge.global_position).y < world.camera.unproject_position(captain_label.global_position).y - 8.0,
+		"target icon uses common etched artwork, faces the camera and clears the name")
+	check(not world.town_markers[&"V02"].get_node("Nameplate/StoryTargetBadge").visible,
+		"untracked villager keeps the name without an objective badge")
+	var captain_row: Dictionary = village.story_npcs.rows["npc_captain"]
+	captain_row["alpha"] = 0.47
+	world.update_town_markers(0.0)
+	check(is_equal_approx(captain_badge.modulate.a, captain.modulate.a) and is_equal_approx(captain_badge.modulate.a, 0.47),
+		"objective badge shares the actor alpha")
+	captain_row["alpha"] = 1.0
+	world.update_town_markers(0.0)
 	check_locked(&"V04", "药台上放着一本旧书。先应付队长吧。")
 	var walker_point: Vector3 = world.TERRAIN.world_at(village.player.position)
 	var free_focus := Vector3(clampf(walker_point.x, -4.6, 4.6), walker_point.y + 0.42, clampf(walker_point.z - 0.24, -2.1, 2.3))
 	var house_focus: Vector3 = world.TERRAIN.world_at(STATE.CAMERA_CENTER) + Vector3(0, 0.42, -0.24)
 	world.update_view(0.0)
+	var feet: Vector2 = world.project_story_player_feet()
+	var expected_feet: Vector2 = world.camera.unproject_position(world.walker_card.global_position)
+	var projected_point: Vector2 = world.project_story_ground(STATE.CAPTAIN)
+	var expected_point: Vector2 = world.camera.unproject_position(world.TERRAIN.world_at(STATE.CAPTAIN))
+	check(feet.is_equal_approx(expected_feet) and projected_point.is_equal_approx(expected_point),
+		"direction UI shares logical pixels with the HD ground and actual walker feet")
 	check(world.focus.is_equal_approx(free_focus.lerp(house_focus, 0.85)), "interior camera weights the house center by 0.85")
 	check(world.cottage_art.stone_support.visible and world.cottage_art.door_step.visible, "stone support and door treads appear indoors")
 	var book := world.town_markers[&"V04"] as Sprite3D
@@ -387,12 +415,16 @@ func run() -> void:
 	check_repeat(&"V02")
 	check_locked(&"V03", "从东边雾门出去，去近郊补齐草药再回来。")
 	step_at(Vector2(900, 350), 0.12)
-	step_at(village.TOWN_SOLDIER.location, 0.12)
+	step_at(village.town_dialogue_at(&"npc_guard_stay").location, 0.12)
 	check(village.town_notice_label.text == "雾门外路不好走，备齐东西再去采药。", "pre-V03 guard proximity uses stage copy")
 	step_at(village.GATE, 0.12)
 	key(&"interact")
 	check(village.entry_select_ui.visible, "V02 opens fog-gate preparation")
+	world.update_town_markers(0.0)
+	check(not world.town_gate_badge.visible, "departure configuration suppresses the fog-gate objective marker")
 	village.entry_select_ui.close()
+	world.update_town_markers(0.0)
+	check(world.town_gate_badge.visible and world.town_gate_marker.text == "雾门", "ordinary fog gate reuses the icon and shows a plain label outside modals")
 
 	var boss = load("res://scenes/levels/greyford_01_boss.tscn").instantiate()
 	boss.save_path = village.save_path
@@ -415,7 +447,7 @@ func run() -> void:
 	check(village.town_candidate == &"gate", "previous candidate remains during overlap debounce")
 	step_at(Vector2(1080, 345), 0.002)
 	check(village.town_candidate == &"V03", "nearer captain takes overlap after 0.12 s")
-	step_at(village.TOWN_SOLDIER.location, 0.0)
+	step_at(village.town_dialogue_at(&"npc_guard_stay").location, 0.0)
 	check(village.town_candidate.is_empty() or village.town_candidate == &"V03", "out-of-range gate highlight clears immediately")
 	step_at(Vector2(900, 350), 0.12)
 	if village.village_view == null:
@@ -427,8 +459,8 @@ func run() -> void:
 	complete_both_ways(&"V03")
 	check(village.town_captain_post == &"V03", "the captain holds his post after the V03 dialogue")
 	step_at(Vector2(900, 350), 0.12)
-	step_at(village.TOWN_SOLDIER.location, 0.12)
-	check(village.town_candidate == &"soldier" and village.town_notice_label.text == "队长马上带人出村，村口我来守。" and village.town_notice_time == 2.2, "guard acknowledges the captain is still on duty after V03")
+	step_at(village.town_dialogue_at(&"npc_guard_stay").location, 0.12)
+	check(village.town_candidate == &"npc_guard_stay" and village.town_notice_label.text == "队长马上带人出村，村口我来守。" and village.town_notice_time == 2.2, "guard acknowledges the captain is still on duty after V03")
 	village.update_town(0.1)
 	check(village.town_notice_time < 2.2, "standing by the guard does not retrigger his bubble")
 	key(&"interact")
@@ -447,7 +479,10 @@ func run() -> void:
 		world.town_idle_time = 0.0
 		world.update_town_markers(0.25)
 		check(not world.town_markers[&"V01"].visible and world.town_markers[&"V04"].visible, "captain is gone and Raziel is visible after entering")
-		check(world.town_markers[&"V04"].frame == 0 and world.town_markers[&"V04"].get_node("Nameplate").text == "！拉结尔", "V03 unlocks Raziel's highlighted name")
+		var raziel_name := world.town_markers[&"V04"].get_node("Nameplate") as Label3D
+		var raziel_badge := raziel_name.get_node("StoryTargetBadge") as Sprite3D
+		check(world.town_markers[&"V04"].frame == 0 and raziel_name.text == "拉结尔" and raziel_badge.visible,
+			"V03 unlocks Raziel's plain label and separate objective badge")
 		world.update_town_markers(0.25)
 		check(world.town_markers[&"V04"].frame == 1, "awake Raziel animates at 4 FPS")
 	var before: Dictionary = village.profile_store.snapshot()
@@ -487,8 +522,8 @@ func run() -> void:
 	check(village.player.position.x > STATE.DOOR_RIGHT and village.cottage.interior_t == 0.0 and village.cottage.active_building_id.is_empty(), "second exit after V04 restores outdoors on diagonal input: " + str(village.player.position))
 	village.set_physics_process(false)
 	village.player.set_physics_process(false)
-	step_at(village.TOWN_SOLDIER.location, 0.12)
-	check_repeat(&"soldier")
+	step_at(village.town_dialogue_at(&"npc_guard_stay").location, 0.12)
+	check_repeat(&"npc_guard_stay")
 	village.queue_free()
 	await process_frame
 	make_village()

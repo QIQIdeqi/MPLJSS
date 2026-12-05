@@ -1,0 +1,76 @@
+extends SceneTree
+const LEVELS := preload("res://levels/catalog.tres")
+const GATE := preload("res://tests/event_gate_fixture.gd")
+var total := 0
+var fails := 0
+func _initialize() -> void:
+	run.call_deferred()
+func expect(ok: bool, message: String) -> void:
+	total += 1
+	if not ok:
+		fails += 1
+		printerr("SURVIVAL_HP_FAIL ", message)
+func stage(id: StringName, state := {}) -> Node2D:
+	var field: Node2D = (load(LEVELS.find_level(id).scene_path) as PackedScene).instantiate()
+	field.incoming_run = state
+	field.field_seed = 77
+	field.stage_active = false
+	field.process_mode = Node.PROCESS_MODE_DISABLED
+	root.add_child(field)
+	current_scene = field
+	field.stage_active = true
+	return field
+func clean(field: Node2D) -> void:
+	for mob: Dictionary in field.enemies:
+		mob.body.queue_free()
+	field.enemies.clear()
+	field.until_spawn = 999.0
+func run() -> void:
+	if not OS.get_cmdline_user_args().has("--migration-test"):
+		quit(1)
+		return
+	var field := stage(&"greyford_01")
+	clean(field)
+	var cap: float = field.MAX_HP
+	var bar := field.get_node("Interface/CombatHUD/Foot") as Range
+	expect(cap == 76.0 and field.hp == cap and bar.max_value == cap, "onboarding and the actual combat HUD share the same new cap")
+	var before := cap
+	for i in 5:
+		field.hurt_cooldown = 0.0
+		field.hurt(9.0)
+		before -= 9.0
+		expect(is_equal_approx(field.hp, before) and not field.ended, "five base monster hits leave a recovery opportunity")
+	field.add_pickup(field.player.position, 1)
+	field.xp = 5
+	field._physics_process(.016)
+	expect(field.level == 2 and field.hp == cap and field.skill_points == 1 and not paused, "real XP pickup restores to the new full cap")
+	field.hp = cap - 24.0
+	expect(GATE.open(field), "can reach existing event Boss gate for handoff")
+	var data: Dictionary = field.capture_run()
+	var boss := stage(&"greyford_01_boss", data)
+	expect(boss.hp == 52.0 and boss.stage_is_boss and boss.MAX_HP == cap, "entering the Boss preserves exact current health")
+	boss.free()
+	current_scene = field
+	var legacy := data.duplicate(true)
+	legacy.hp = 117.0
+	var recovered := stage(&"greyford_01", legacy)
+	expect(recovered.hp == cap, "old checkpoint cannot place health above the new maximum")
+	recovered.free()
+	legacy.hp = 52.0
+	recovered = stage(&"greyford_01", legacy)
+	expect(recovered.hp == 52.0, "recovering a wounded checkpoint does not top it up")
+	recovered.free()
+	for definition in LEVELS.selectable_levels():
+		boss = stage(definition.boss_level_id)
+		for i in 3:
+			boss.hurt_cooldown = 0.0
+			boss.hurt(24.0, Vector2.ZERO, boss.boss.body)
+		expect(boss.hp == 4.0 and not boss.ended, String(definition.level_id) + " cap allows three maximum-damage hit equivalents at full health")
+		boss.hurt_cooldown = 0.0
+		boss.hurt(24.0, Vector2.ZERO, boss.boss.body)
+		expect(boss.hp == 0.0 and boss.ended, "fourth heavy hit is lethal with no mitigation")
+		boss.free()
+	field.free()
+	await process_frame
+	print("SURVIVAL_HP checks=%d failures=%d" % [total,fails])
+	quit(int(fails > 0))
