@@ -32,8 +32,25 @@ func run() -> void:
 	if not check(is_instance_valid(menu.prologue), "production Start opens the prologue"):
 		quit(1)
 		return
+	# Exercise a resource failure without changing project files or the user's save.
+	var catalog := load("res://levels/catalog.tres")
+	var entry = catalog.find_level(&"village_greyford")
+	var village_path: String = entry.scene_path
+	entry.scene_path = "res://scenes/story/prologue.tscn"
 	menu.prologue.get_node("Controls/Skip").pressed.emit()
 	menu.prologue.get_node("Modal/Confirm/Accept").pressed.emit()
+	var error_label = menu.prologue.get_node("Error")
+	for i in 120:
+		if error_label.visible:
+			break
+		await physics_frame
+	entry.scene_path = village_path
+	check(error_label.is_visible_in_tree() and error_label.text.contains("村庄资源") and
+			not is_instance_valid(menu.message), "village load failure shows one retry message in the prologue")
+	var retry := InputEventKey.new()
+	retry.keycode = KEY_ENTER
+	retry.pressed = true
+	menu.prologue._unhandled_key_input(retry)
 	for i in 240:
 		if not is_instance_valid(menu) or current_scene != menu:
 			break

@@ -136,8 +136,7 @@ func complete_prologue() -> void:
 		pending_prologue.set_value("story", "prologue_completed", false)
 		prologue.show_error("进度保存失败。可重试进入村庄，或返回菜单保留未完成状态。")
 		return
-	if not enter_village():
-		prologue.show_error(message.text)
+	enter_village()
 
 func cancel_prologue() -> void:
 	if not is_instance_valid(prologue):
@@ -188,7 +187,7 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 	if next == null or not "save_path" in next:
 		if next != null:
 			next.free()
-		show_message("村庄加载失败，请检查关卡总表。")
+		show_message("村庄资源加载失败。请重新打开游戏后选择「继续游戏」。")
 		return false
 	next.save_path = save_path if profile_override.is_empty() else profile_override
 	var tree := get_tree()
@@ -202,6 +201,9 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 	return true
 
 func show_message(text: String) -> void:
+	if is_instance_valid(prologue):
+		prologue.show_error(text)
+		return
 	if not is_instance_valid(message):
 		message = Label.new()
 		add_child(message)
