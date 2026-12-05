@@ -9,7 +9,7 @@ const Story = preload("res://scripts/story_workbench/plan.gd")
 const BOOK_PATH := "res://picture_books/prologue/prologue.tres"
 const STORY_PATH := "res://stories/town_quest_plan.tres"
 const SOURCE := "res://../../00_Doc/美术/序章绘本/storyboard/P00_十一画.md"
-const LINE_GROUPS := [["很久很久以前，人们在这片土地上过着安稳的日子。"], ["那时，我最先记住的是妈妈的笑。"], ["妈妈会照顾生病的邻居，用草药让他们好起来。"], ["我要成为妈妈那样的人！但是照猫画虎还是搞砸了。"], ["妈妈教我辨识草药，先看叶子再看根茎。"], ["后来，远方传来了坏消息。人们说，是巫术打破了这片土地的平衡。"], ["村里一些人开始叫她魔女。", "\"那个捡来的孩子还叫她妈妈。\"", "\"那一定是巫术！嗨呀，她看过来了！\""], ["不知从哪里出来的魔物越来越多。如今商队得雇人护送，有的人干脆不走了。"], ["士兵开始找他们口中的魔女。后来，连买药的人也得报上名字。"], ["那晚她还没睡。我以为她明天会晚一点起床。"], ["妈妈，你看！我配出来了！", "妈妈？"]]
+const LINE_GROUPS := [["很久很久以前，人们在这片土地上过着安稳的日子。"], ["那时，我最先记住的是妈妈的笑。"], ["妈妈会照顾生病的邻居，用草药让他们好起来。"], ["我要成为妈妈那样的人！但是照猫画虎还是搞砸了。"], ["妈妈教我辨识草药，先看叶子再看根茎。"], ["后来，远方传来了坏消息。人们说，是巫术打破了这片土地的平衡。"], ["村里一些人开始叫她魔女。", "\"那个捡来的孩子还叫她妈妈。\"", "\"那一定是巫术！嗨呀，她看过来了！\""], ["不知从哪里出来的魔物越来越多。如今商队得雇人护送，有的人干脆不走了。"], ["士兵开始找他们口中的魔女。后来，连买药的人也得报上名字。"], ["那晚她还没睡。我以为她明天会晚一点起床。"], ["妈妈，你看！我配出来了！", "妈妈？"], ["把线索都翻出来！", "魔女格蕾丝在哪？"]]
 
 var failures := 0
 var checks := 0
@@ -42,7 +42,7 @@ func run() -> void:
 	defaults.pages.append(Page.new())
 	expect(defaults.background_color == Color("18212b") and defaults.text_shadow_color == Color(0, 0, 0, 0.85), "old books retain the dark background and black 85-percent text-shadow defaults")
 	expect(defaults.resolve(0).text_shadow_color == defaults.text_shadow_color, "resolved page exposes the backward-compatible shadow style")
-	if not expect(book.pages.size() == LINE_GROUPS.size(), "production opening has eleven authored pages"):
+	if not expect(book.pages.size() == LINE_GROUPS.size(), "production opening has twelve authored pages"):
 		quit(1)
 		return
 	expect(Story.STARTUP_BOOK_ID == "P00" and story.book_path(Story.STARTUP_BOOK_ID) == BOOK_PATH, "unified workbench P00 is the one runtime startup reference")
@@ -77,9 +77,14 @@ func run() -> void:
 	player.show_static(book, 0)
 	var background: ColorRect = player.background
 	expect(background != null and background.color == book.background_color, "the actual player applies the prologue background")
-	expect(player.text_current.get_theme_color("font_color") == book.pages[0].text_color and player.text_current.get_theme_color("font_shadow_color") == book.text_shadow_color, "the actual text buffer applies ink color and removes its shadow")
+	expect(player.text_current.get_theme_color("font_color") == book.pages[0].text_color, "the actual text buffer applies the authored dark ink")
+	var shadow: Color = player.text_current.get_theme_color("font_shadow_color")
+	var outline: Color = player.text_current.get_theme_color("font_outline_color")
+	expect(shadow == Color(Color.WHITE, book.text_shadow_color.a) and outline == Color(Color.WHITE, 0.86), "P00 dark ink uses white shadow and outline at their intended transparency")
+	expect(player.text_current.get_theme_constant("outline_size") == 2 and player.text_current.get_theme_stylebox("normal").bg_color == Color.TRANSPARENT, "the actual prologue applies a fine outline without a text box")
 	player.show_static(defaults, 0)
-	expect(background != null and background.color == Color("18212b") and player.text_current.get_theme_color("font_shadow_color") == Color(0, 0, 0, 0.85), "switching to an old book restores both original default styles")
+	expect(background != null and background.color == Color("18212b") and player.text_current.get_theme_color("font_shadow_color") == Color(0, 0, 0, 0.85), "switching to a white-ink book restores the dark backdrop and black shadow")
+	expect(player.text_current.get_theme_color("font_outline_color") == Color(Color.BLACK, 0.86), "white ink applies a black outline, not a stale white outline from P00")
 	# Actual Label shaping includes theme/style content margins; font metrics alone
 	# miss clipped third lines. Verify rendered line visibility at each aspect.
 	for dimensions: Vector2 in [Vector2(1280, 720), Vector2(1024, 768), Vector2(1680, 720)]:
@@ -96,7 +101,7 @@ func run() -> void:
 			expect(visible_lines == actual_lines, "all narration lines visible " + line_details)
 			expect(player.get_global_rect().encloses(label.get_global_rect()), "text safe region inside viewport page=%d viewport=%s" % [page_index + 1, dimensions])
 	player.size = Vector2(1280, 720)
-	for page_index: int in [6, 10]:
+	for page_index: int in [6, 10, 11]:
 		var cue_page: Resource = book.pages[page_index]
 		player.show_static(book, page_index)
 		var entry: float = player.entrance_duration
@@ -104,6 +109,7 @@ func run() -> void:
 			player.seek(book, page_index, entry + cue_page.subtitle_offsets[cue_idx] + 0.12)
 			expect(player.text_current.text == cue_page.subtitle_cues[cue_idx], "scrub selects expected subtitle")
 			expect(absf(player.text_current.modulate.a - 0.5) < 0.01 and player.text_previous.visible, "subtitle cue crossfades both text buffers")
+			expect(player.text_previous.get_theme_color("font_outline_color") == player.text_current.get_theme_color("font_outline_color") and player.text_previous.get_theme_color("font_shadow_color") == player.text_current.get_theme_color("font_shadow_color"), "both live cue buffers carry the same readable treatment")
 			expect(player.image_current.modulate.a == 1.0, "subtitle scrub never fades illustration")
 	var finished: Array[int] = [0]
 	player.finished.connect(func() -> void: finished[0] += 1)
@@ -165,11 +171,11 @@ func run() -> void:
 		player._process(page.exit_duration)
 		exit_total += page.exit_duration
 		simulated_seconds += page.exit_duration
-	expect(finished[0] == 1 and not player.is_playing and player.index == book.pages.size() - 1, "automatic playback finishes exactly once after all eleven holds")
+	expect(finished[0] == 1 and not player.is_playing and player.index == book.pages.size() - 1, "automatic playback finishes exactly once after all twelve holds")
 	expect(absf(simulated_seconds - (hold_total + entry_total + exit_total)) < 0.02, "deterministic complete duration includes every entry plus the reading holds and exits")
 	expect(FileAccess.get_sha256(BOOK_PATH) == book_hash and FileAccess.get_sha256(STORY_PATH) == story_hash, "playback and manual test copies never rewrite either saved resource")
 	player.queue_free()
 	await process_frame
 	if failures == 0:
-		print("PROLOGUE_PICTURE_BOOK_PASS checks=%d pages=11 hold=%.1fs total=%.2fs source_copy narration story_ref manual entry_hold_exit auto" % [checks, hold_total, hold_total + entry_total + exit_total])
+		print("PROLOGUE_PICTURE_BOOK_PASS checks=%d pages=12 hold=%.1fs total=%.2fs source_copy narration story_ref manual entry_hold_exit auto" % [checks, hold_total, hold_total + entry_total + exit_total])
 	quit(0 if failures == 0 else 1)

@@ -35,6 +35,9 @@ func _at(point: Vector2) -> void:
 	field.player.position = point
 	field.update_town(0.13)
 	field.update_town(0.13)
+	for frame in 14:
+		field.village_view.world_view.update_view(0.1)
+	field.refresh_town_interaction_prompt()
 
 
 func _choose(index: int) -> void:
@@ -83,11 +86,11 @@ func _run() -> void:
 	_at(colliding_station)
 	field.town_notice_label.text = ""
 	_press()
-	_check(field.town_notice_label.text == "新的村内公告。", "an NPC ID matching a different AVG step still routes its own button")
+	_check(field.town_speech.message == "新的村内公告。", "an NPC ID matching a different AVG step still routes its own button")
 	_at(gate_named_station)
 	field.town_notice_label.text = ""
 	_press()
-	_check(field.town_notice_label.text == "新的村内公告。" and not field.entry_select_ui.visible,
+	_check(field.town_speech.message == "新的村内公告。" and not field.entry_select_ui.visible,
 		"actor named gate neither hides its button nor opens the fog gate")
 	_at(WORKSHOP)
 	_press()
@@ -118,12 +121,12 @@ func _run() -> void:
 	_check(field.entry_select_ui.visible, "real fog gate still opens when both actor and AVG step are named gate")
 	field.entry_select_ui.close()
 	_at(DESK)
-	_check(field.town_candidate == &"qa_clerk" and "布告" in field.hint.text,
+	_check(field.town_candidate == &"qa_clerk" and field.town_prompt.visible and "布告" in field.town_prompt.action_text and "布告" not in field.hint.text,
 		"proximity shows the NPC and actual single button label")
-	_check(field.town_action_icon.visible and field.town_action_icon.texture.resource_path == ICON,
+	_check(field.town_prompt.icon_view.visible and field.town_prompt.icon_view.texture.resource_path == ICON,
 		"single-choice proximity shows the authored icon")
 	_press()
-	_check(field.town_notice_label.text == "新的村内公告。" and field.town_interaction_menu == null,
+	_check(field.town_speech.message == "新的村内公告。" and field.town_interaction_menu == null,
 		"single configured button runs directly without a redundant popup")
 	_check(not field.story_quest.use_interaction_button("qa_file_form")
 		and not field.story_quest.emit_event("interaction", "qa_file_form"),

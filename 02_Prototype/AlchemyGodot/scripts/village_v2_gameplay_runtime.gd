@@ -5,6 +5,8 @@ extends RefCounted
 const DATA := "res://art/village_v2/full_restoration/layout.json"
 const PIXELS_PER_METER := 100.0
 const COTTAGE_ART_ANCHOR := Vector2(327, 230)
+const WALK_HULL := [Vector2(-14,-6), Vector2(14,-6), Vector2(14,2.2),
+	Vector2(9,7.4), Vector2(9,9.1), Vector2(-14,9.1)]
 
 var layout: Dictionary
 var anchors: Dictionary[String, Vector3] = {}
@@ -214,10 +216,12 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 	body.add_child(cottage_wall)
 	# Village activities occupy the core of the painted banks; the far terrain
 	# remains scenery. Close the perimeter where both banks still have geometry.
-	var limits := PackedVector2Array([Vector2(-14,-6), Vector2(14,-6), Vector2(14,2.2),
-		Vector2(9,7.4), Vector2(9,9.1), Vector2(-14,9.1)])
+	var limits := PackedVector2Array(WALK_HULL)
 	for i in limits.size():
 		wall(body, "VillageEdge", limits[i], limits[(i + 1) % limits.size()], 0.08)
+
+func is_in_walk_area(at: Vector2) -> bool:
+	return Geometry2D.is_point_in_polygon(xz(world_at(at)), PackedVector2Array(WALK_HULL))
 
 func map_outline(world: PackedVector2Array) -> PackedVector2Array:
 	var result := PackedVector2Array()

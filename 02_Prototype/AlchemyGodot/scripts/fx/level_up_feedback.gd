@@ -4,8 +4,10 @@ extends Node2D
 ## Place under an unshaken CanvasLayer (below menus). shake_offset() is given in
 ## viewport pixels: the camera owner, not the effect, applies it to the world.
 
-const DURATION := 1.08
-const CEREMONY_SECONDS := 0.52
+const CEREMONY_SECONDS := 1.08
+const CAPTION_HOLD_SECONDS := 3.0
+const CAPTION_FADE_SECONDS := 0.26
+const DURATION := CAPTION_HOLD_SECONDS + CAPTION_FADE_SECONDS
 const SHAKE_SECONDS := 0.48
 const MAX_SHAKE_PIXELS := 5.8
 const INK := Color("#34271e")
@@ -18,8 +20,9 @@ const PARTICLES := 18
 
 var source_field: Node2D
 var elapsed := DURATION
+var from_level := 1
 var current_level := 1
-var recovered := 0
+var points_gained := 0
 
 
 func setup(source: Node2D) -> void:
@@ -27,9 +30,13 @@ func setup(source: Node2D) -> void:
 	visible = false
 
 
-func play(level: int, recovered_hp: int) -> void:
+func play(level: int, points: int = 1) -> void:
+	var chaining := is_active() and level == current_level + 1
+	if not chaining:
+		from_level = maxi(1, level - 1)
+		points_gained = 0
 	current_level = maxi(1, level)
-	recovered = maxi(0, recovered_hp)
+	points_gained += maxi(0, points)
 	elapsed = 0.0
 	show()
 	queue_redraw()
@@ -37,6 +44,18 @@ func play(level: int, recovered_hp: int) -> void:
 
 func is_active() -> bool:
 	return elapsed < DURATION
+
+
+func is_ceremony_active() -> bool:
+	return elapsed < CEREMONY_SECONDS
+
+
+func caption_lines() -> PackedStringArray:
+	return PackedStringArray(["Lv.%d → Lv.%d" % [from_level, current_level], "技能点 +%d" % points_gained])
+
+
+func caption_strength() -> float:
+	return smoothstep(0.03, 0.18, elapsed) * (1.0 - smoothstep(CAPTION_HOLD_SECONDS, DURATION, elapsed))
 
 
 func advance(delta: float) -> void:
@@ -74,8 +93,9 @@ func _draw() -> void:
 		return
 	var layout := source_field.get_viewport().get_visible_rect()
 	var pixels_per_step := clampf(_project(actor, hd, Vector2(60.0, 0.0), inverse_canvas).distance_to(center) / 60.0, 0.72, 2.0)
-	_seal(actor, hd, inverse_canvas, center)
-	_rising_ink(center, pixels_per_step)
+	if is_ceremony_active():
+		_seal(actor, hd, inverse_canvas, center)
+		_rising_ink(center, pixels_per_step)
 	_caption(center, layout, inverse_canvas, pixels_per_step)
 
 
@@ -192,13 +212,14 @@ func _rising_ink(center: Vector2, scale_: float) -> void:
 
 
 func _caption(center: Vector2, viewport_rect: Rect2, inv: Transform2D, scale_: float) -> void:
-	var strength := smoothstep(0.10, 0.21, elapsed) * (1.0 - smoothstep(0.75, DURATION, elapsed))
+	var strength := caption_strength()
 	if strength <= 0.003:
 		return
 	var font: Font = GAME_FONT.default_font
 	if font == null:
 		font = ThemeDB.fallback_font
-	var title := "等级提升  Lv.%d" % current_level
+	var lines := caption_lines()
+	var title := lines[0]
 	var size_ := 30
 	var ascent := font.get_ascent(size_)
 	var width := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x
@@ -212,11 +233,10 @@ func _caption(center: Vector2, viewport_rect: Rect2, inv: Transform2D, scale_: f
 	for side in [-1.0, 1.0]:
 		var mark: Vector2 = draw_center + Vector2(side * (width * 0.5 + 13.0), -7.0)
 		_diamond(mark, 3.8, _ink(BRASS, strength * 0.90))
-	if current_level > 0:
-		var note := "技能点 +1" if recovered <= 0 else "技能点 +1  ·  恢复生命 +%d" % recovered
-		var note_size := 17
-		var note_width := font.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, note_size).x
-		_label(font, draw_center + Vector2(0.0, 23.0), note, note_size, note_width, BRASS, strength)
+	var note := lines[1]
+	var note_size := 18
+	var note_width := font.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, note_size).x
+	_label(font, draw_center + Vector2(0.0, 25.0), note, note_size, note_width, BRASS, strength)
 
 
 func _label(font: Font, center: Vector2, caption: String, size_: int, width: float, color: Color, strength: float) -> void:

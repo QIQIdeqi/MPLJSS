@@ -1,60 +1,48 @@
 @tool
 extends Resource
-## Wave indices are shared by the time, interval, cap and monster weight columns.
-
+## Regional enemy identity and mix; pressure and XP use the shared level curve.
 const ENEMY_ROW := preload("res://levels/enemy_spawn_row.gd")
+const PRESSURE := preload("res://levels/ordinary_pressure.gd")
 
 @export var level_name := "第一关"
 @export_range(0, 48, 1) var opening_count := 8
-@export var start_seconds: PackedFloat32Array
-@export var spawn_intervals: PackedFloat32Array
-@export var alive_caps: PackedInt32Array
+@export var mix_levels := PackedInt32Array([1, 2, 5, 8, 14])
 @export var rows: Array[ENEMY_ROW]
-@export_group("心流与难度（测试默认）")
-@export var phase_names: PackedStringArray
-## 300 秒后的三段节奏循环；0 保留旧表的线性读法。
-@export var loop_start_seconds := 0.0
-@export var loop_duration_seconds := 90.0
-@export_range(0.5, 5.0, 0.05) var level_hp_multiplier := 1.0
-@export_range(0.0, 1.0, 0.01) var hp_growth_per_minute := 0.35
+@export_group("普通敌人与掉落")
+@export var opening_radius := Vector2(420.0, 565.0)
+@export var normal_radius := Vector2(540.0, 735.0)
+@export_range(0.5, 5.0, 0.05) var ordinary_region_hp := 1.0
+@export_range(1, 50, 1) var normal_coin_every := 1
+@export_range(1, 50, 1) var normal_material_every := 1
+@export_group("区域与事件")
+@export_range(0.5, 5.0, 0.05) var event_region_hp := 1.0
 @export_range(0.5, 2.0, 0.05) var level_damage_multiplier := 1.0
-@export_range(0.0, 0.1, 0.005) var damage_growth_per_minute := 0.025
-@export_range(0.0, 0.1, 0.005) var speed_growth_per_minute := 0.012
 
-func wave_index(seconds: float) -> int:
-	if loop_start_seconds > 0.0 and loop_duration_seconds > 0.0 and seconds >= loop_start_seconds:
-		seconds = loop_start_seconds + fposmod(seconds - loop_start_seconds, loop_duration_seconds)
-	var wave := 0
-	for i in range(1, start_seconds.size()):
-		if seconds >= start_seconds[i]:
-			wave = i
-	return wave
+func plan(player_level: int, seconds: float) -> Dictionary:
+	return PRESSURE.plan(player_level, PRESSURE.is_recovery(seconds), opening_count)
 
-func phase_name(seconds: float) -> String:
-	var index := wave_index(seconds)
-	return phase_names[index] if index < phase_names.size() else "第 %d 波" % (index + 1)
+func ordinary_stats_for(row: ENEMY_ROW, player_level: int) -> Dictionary:
+	return PRESSURE.ordinary_stats(player_level, row.ordinary_base_hp if row.ordinary_base_hp > 0.0 else row.base_hp,
+		row.damage_multiplier, row.speed_multiplier, ordinary_region_hp, level_damage_multiplier, ENEMY_ROW.is_ranged(row.kind))
 
-func stats_for(row: ENEMY_ROW, seconds: float) -> Dictionary:
-	var minutes := maxf(0.0, seconds) / 60.0
-	return {"hp": row.base_hp * level_hp_multiplier * (1.0 + hp_growth_per_minute * minutes),
-		"damage_multiplier": minf(1.8, row.damage_multiplier * level_damage_multiplier * (1.0 + damage_growth_per_minute * minutes)),
-		"speed_multiplier": minf(1.2, row.speed_multiplier * (1.0 + speed_growth_per_minute * minutes))}
+func event_stats_for(row: ENEMY_ROW, player_level: int) -> Dictionary:
+	return PRESSURE.event_stats(player_level, row.base_hp * event_region_hp,
+		row.damage_multiplier * level_damage_multiplier, row.speed_multiplier)
 
-func interval(wave: int) -> float:
-	return maxf(0.25, spawn_intervals[wave]) if wave < spawn_intervals.size() else 2.0
-
-func alive_cap(wave: int) -> int:
-	return clampi(alive_caps[wave], 0, 48) if wave < alive_caps.size() else 12
-
-func pick_row(wave: int, roll: float) -> ENEMY_ROW:
+func pick_row(player_level: int, roll: float) -> ENEMY_ROW:
+	var first := 0
+	while first + 1 < mix_levels.size() and player_level >= mix_levels[first + 1]:
+		first += 1
+	var next := mini(first + 1, mix_levels.size() - 1)
+	var blend := 0.0 if first == next else clampf(float(player_level - mix_levels[first]) / (mix_levels[next] - mix_levels[first]), 0.0, 1.0)
 	var total := 0.0
 	for row in rows:
-		total += weight(row, wave)
+		total += lerpf(weight(row, first), weight(row, next), blend)
 	if total <= 0.0:
 		return null
 	var remaining := clampf(roll, 0.0, 0.999999) * total
 	for row in rows:
-		var chance := weight(row, wave)
+		var chance := lerpf(weight(row, first), weight(row, next), blend)
 		if remaining < chance:
 			return row
 		remaining -= chance
@@ -66,36 +54,30 @@ func row_for_kind(kind: int) -> ENEMY_ROW:
 			return row
 	return null
 
-func weight(row: ENEMY_ROW, wave: int) -> float:
-	if not row or not row.atlas or wave < 0 or wave >= row.wave_weights.size():
+func weight(row: ENEMY_ROW, column: int) -> float:
+	if not row or not row.atlas or column < 0 or column >= row.mix_weights.size():
 		return 0.0
-	return maxf(0.0, row.wave_weights[wave])
+	return maxf(0.0, row.mix_weights[column])
 
 func validation_error() -> String:
-	var count := start_seconds.size()
-	if count == 0 or not is_zero_approx(start_seconds[0]):
-		return "第 1 波必须从 0 秒开始"
-	if spawn_intervals.size() != count or alive_caps.size() != count:
-		return "波次时间、间隔和同屏上限的列数必须一致"
-	if not phase_names.is_empty() and phase_names.size() != count:
-		return "心流阶段名称的列数必须与波次一致"
-	if not is_finite(loop_start_seconds) or not is_finite(loop_duration_seconds) or loop_start_seconds < 0.0 or (loop_start_seconds > 0.0 and (loop_duration_seconds <= 0.0 or start_seconds[count - 1] >= loop_start_seconds + loop_duration_seconds)):
-		return "循环开始与时长无效，末波必须位于循环范围内"
-	if not is_finite(level_hp_multiplier) or level_hp_multiplier <= 0.0 or not is_finite(level_damage_multiplier) or level_damage_multiplier <= 0.0 or not is_finite(hp_growth_per_minute) or hp_growth_per_minute < 0.0 or not is_finite(damage_growth_per_minute) or damage_growth_per_minute < 0.0 or not is_finite(speed_growth_per_minute) or speed_growth_per_minute < 0.0:
-		return "难度倍率必须有效，成长系数不能为负数"
-	for i in count:
-		if not is_finite(start_seconds[i]) or (i > 0 and start_seconds[i] <= start_seconds[i - 1]):
-			return "波次开始时间必须递增"
-		if not is_finite(spawn_intervals[i]) or spawn_intervals[i] < 0.25 or alive_caps[i] < 0 or alive_caps[i] > 48:
-			return "出怪间隔至少 0.25 秒，同屏上限为 0–48"
+	var count := mix_levels.size()
+	if count == 0 or mix_levels[0] != 1:
+		return "怪物构成的起始等级必须为 1"
+	for i in range(1, count):
+		if mix_levels[i] <= mix_levels[i - 1]:
+			return "怪物构成等级必须递增"
+	if not is_finite(ordinary_region_hp) or ordinary_region_hp <= 0.0 or not is_finite(event_region_hp) or event_region_hp <= 0.0 or not is_finite(level_damage_multiplier) or level_damage_multiplier <= 0.0:
+		return "区域倍率必须为正数"
+	if opening_radius.x < 0.0 or opening_radius.y < opening_radius.x or normal_radius.x < 0.0 or normal_radius.y < normal_radius.x:
+		return "出生半径必须从近至远"
 	for row in rows:
 		if not row or row.display_name.strip_edges().is_empty() or row.kind < 0 or row.kind > 6:
 			return "每行都需要有效的怪物名称和行为类型"
-		if row.wave_weights.size() != count:
-			return "%s 的权重列数与波次不一致" % row.display_name
-		if not is_finite(row.base_hp) or row.base_hp <= 0.0 or not is_finite(row.damage_multiplier) or row.damage_multiplier <= 0.0 or not is_finite(row.speed_multiplier) or row.speed_multiplier <= 0.0:
-			return "%s 的生命、伤害和移动倍率必须为正数" % row.display_name
-		for chance in row.wave_weights:
+		if row.mix_weights.size() != count:
+			return "%s 的权重列数与等级列数不一致" % row.display_name
+		if not is_finite(row.base_hp) or row.base_hp <= 0.0 or not is_finite(row.ordinary_base_hp) or row.ordinary_base_hp < 0.0 or not is_finite(row.damage_multiplier) or row.damage_multiplier <= 0.0 or not is_finite(row.speed_multiplier) or row.speed_multiplier <= 0.0:
+			return "%s 的生命、伤害和移动倍率必须有效" % row.display_name
+		for chance in row.mix_weights:
 			if not is_finite(chance) or chance < 0.0:
 				return "%s 的权重必须是非负数" % row.display_name
 			if chance > 0.0 and not row.atlas:

@@ -5,7 +5,7 @@ const Preset = preload("res://levels/preset.gd")
 const Brush = preload("res://levels/brush.gd")
 
 static func build(preset: Preset, seed_value: int, bounds: Rect2, spawn: Vector2,
-		arena_half_size := Vector2.ZERO, preview := false) -> Dictionary:
+		arena_half_size := Vector2.ZERO, preview := false, ground_only := false) -> Dictionary:
 	var grid := preset.grid
 	if grid.x < 1 or grid.y < 1 or grid.x > 64 or grid.y > 64 or bounds.size.x <= 0 or bounds.size.y <= 0:
 		return _failed("网格应为 1–64 格，地图尺寸必须大于零")
@@ -88,6 +88,10 @@ static func build(preset: Preset, seed_value: int, bounds: Rect2, spawn: Vector2
 			ground_counts[id] += 1
 		var brush := preset.palette[ground_cells[cell]]
 		tiles.append({"cell": cell, "brush": ground_cells[cell], "rect": Rect2(_corner(cell, grid, size, bounds.position), size), "texture": brush.texture})
+
+	# Camera-only terrain uses the same ground rolls, without instantiating or placing props.
+	if ground_only:
+		return {"tiles": tiles, "props": [], "error": ""}
 
 	var props: Array[Dictionary] = []
 	var arena := arena_half_size if arena_half_size != Vector2.ZERO else preset.arena_half_size(bounds)

@@ -52,22 +52,36 @@ func run() -> void:
 	expect("主线" not in _caption(field,"TaskTitle") and not field.hint.text.contains("去西北侧的药屋"), "does not duplicate the top HUD in bottom hint")
 	expect(field.town_task_tracks_npc("npc_captain") and not field.town_task_tracks_fog_gate(), "typed target points to captain")
 	var turn: Dictionary = field._town_guide_render.duplicate()
-	expect(bool(turn.visible) and arrow.visible and Vector2(turn.point).is_finite(), "guidance starts from production spawn")
+	expect(bool(turn.visible) and Vector2(turn.point).is_finite(), "guidance resolves from production spawn")
 	var door := Vector2(field.COTTAGE.DOOR.x, field.COTTAGE.DOOR.y - field.COTTAGE.DOOR_HYSTERESIS - 6.0)
 	expect(Vector2(turn.point).is_equal_approx(door) and Vector2(turn.point).distance_to(Vector2(392,170)) > 16,
 		"V01 outdoors points directly to the pharmacy entry, not a detour waypoint or the hidden captain")
-	field.update_town(4.65)
-	expect(float(field._town_guide_render.alpha) > 0.0 and float(field._town_guide_render.alpha) < 1.0, "arrow fades at end of guide window")
-	field.update_town(0.41)
-	expect(not arrow.visible and hud.visible, "task stays while timed arrow hides")
-	field.update_town(0.016)
-	expect(not arrow.visible, "same target does not keep restarting arrow")
+	field.update_town(12.0)
+	expect(float(field._town_guide_render.alpha) == 1.0 and hud.visible, "the route stays available even after the former five-second limit")
 	_place(field, Vector2(341,231))
-	expect(field.cottage.interior_t == 1.0 and arrow.visible, "on entering pharmacy arrow rearms for active V01")
+	expect(field.cottage.interior_t == 1.0, "production cottage reaches the interior")
 	var target: Vector2 = field._town_quest_target(field._town_task_definition()).point
 	expect(Vector2(field._town_guide_render.point).is_equal_approx(target), "indoors arrow points directly to the actual NPC")
 	_place(field, Vector2(390,180))
-	expect(not arrow.visible and hud.visible, "actual NPC interaction distance hands off the arrow")
+	var world = field.village_view.world_view
+	world.update_view(0.0)
+	field.refresh_town_quest_direction()
+	expect(not arrow.visible and hud.visible, "central task target hides only the arrow")
+	# Move only the camera, leaving the player within interaction range.
+	# This makes screen-space vs world-distance semantics observable.
+	var normal_camera: Vector3 = world.camera.position
+	var moved := false
+	for offset in range(1, 9):
+		world.camera.position = normal_camera + Vector3(offset, 0, 0)
+		var item: Dictionary = world.project_story_guide_target(target)
+		if item.in_front and not field.QUEST_GUIDE.hides_projected_target(field.get_viewport_rect(), item.point):
+			moved = true
+			break
+	field.refresh_town_quest_direction()
+	expect(moved and arrow.visible and field.hint.visible, "leaving screen center shows guidance without changing interaction distance")
+	world.camera.position = normal_camera
+	field.refresh_town_quest_direction()
+	expect(not arrow.visible, "returning the same actor to center hides the arrow again")
 	field.town_input(_action(&"interact"))
 	field.update_town(0.016)
 	expect(field.active_dialogue != null and not hud.visible and not arrow.visible, "real F dialogue hides task UI")

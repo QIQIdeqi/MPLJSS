@@ -64,6 +64,7 @@ func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted
 	walker = source
 	mapping = village.village_layout
 	environment_setup("VillageWeather")
+	weather.enable_cottage_shelter()
 	build_horizon()
 	scenery = V2_SCENERY.new()
 	scenery.name = "GreyfordV2"
@@ -321,8 +322,46 @@ func project_story_ground(at: Vector2) -> Vector2:
 	return camera.unproject_position(mapping.world_at(at))
 
 
+func project_story_guide_target(at: Vector2) -> Dictionary:
+	var world_point := mapping.world_at(at)
+	var in_front := not camera.is_position_behind(world_point)
+	if not in_front:
+		# Project a mirrored depth, not a mirrored bearing. A point behind the
+		# camera must not be mistaken for a visible central target.
+		var local_point := camera.to_local(world_point)
+		local_point.z = -maxf(absf(local_point.z), camera.near + 0.01)
+		world_point = camera.to_global(local_point)
+	return {"point": camera.unproject_position(world_point), "in_front": in_front}
+
+
 func project_story_player_feet() -> Vector2:
 	return camera.unproject_position(walker_card.global_position)
+
+
+## Screen-space head derived from the same sprites as the nameplates.
+func project_speech_head(npc_id: String, from_player: bool) -> Vector2:
+	var card: Sprite3D = walker_card if from_player else town_npc_cards.get(npc_id)
+	if not is_instance_valid(card) or not card.visible:
+		return Vector2.INF
+	var head := card.to_global(Vector3.UP * (float(LILITA.STANDING_HEIGHT) * card.pixel_size)) if from_player else _story_card_head_world(card)
+	return Vector2.INF if camera.is_position_behind(head) else camera.unproject_position(head)
+
+
+## Keep action prompts beside the actor's body, leaving the name, quest marker
+## and one-line bubbles their headroom above the actor.
+func project_town_action_anchor(npc_id: String, gate_position: Vector2 = Vector2.INF) -> Dictionary:
+	if gate_position.is_finite():
+		var foot := mapping.world_at(gate_position)
+		var mid := foot + Vector3.UP * 0.72
+		return {"point": Vector2.INF if camera.is_position_behind(mid) else camera.unproject_position(mid), "clearance":42.0}
+	var card: Sprite3D = town_npc_cards.get(npc_id)
+	if not is_instance_valid(card) or not card.visible or camera.is_position_behind(card.global_position):
+		return {}
+	var head := project_speech_head(npc_id, false)
+	var foot := camera.unproject_position(card.global_position)
+	if not head.is_finite():
+		return {}
+	return {"point":head.lerp(foot, 0.54), "clearance":maxf(23.0, absf(foot.y - head.y) * 0.46 + 12.0)}
 
 
 ## Body-centered ring uses projected standing height to clear the sprite even
@@ -551,6 +590,12 @@ func update_view(delta: float) -> void:
 	var depth := (camera.to_local(at + Vector3.UP * 0.4)).z * -1.0
 	lens.dof_blur_far_distance = depth + 1.23
 	lens.dof_blur_near_distance = maxf(0.1, depth - 1.12)
+	# Painted cutaway slices and transparent furniture do not share the
+	# opaque depth buffer. Fade out the outdoor lens as the roof opens.
+	var outdoor_focus := 1.0 - float(cottage_state.interior_t)
+	lens.dof_blur_amount = OUTDOOR_DOF * outdoor_focus
+	lens.dof_blur_far_enabled = outdoor_focus > 0.0
+	lens.dof_blur_near_enabled = outdoor_focus > 0.0
 	weather.advance(delta, at)
 	scenery.set_snow_cover(weather.snow_cover)
 	if not is_equal_approx(snow_cover, weather.snow_cover):

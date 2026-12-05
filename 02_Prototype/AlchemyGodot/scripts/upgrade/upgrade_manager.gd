@@ -7,6 +7,11 @@ var skill_manager: SkillManager
 var rng := RandomNumberGenerator.new()
 
 # 候选类别
+## Starter damage dealers that can connect with several nearby enemies on
+## their first unmodified activation. At least one is offered, never auto-learned.
+const OPENING_SWEEP_SKILLS := [&"sk_blast_flask", &"sk_corrosive_flask", &"sk_obsidian_blade",
+	&"sk_fire_oil", &"sk_iceland_prism", &"sk_geode_jaws"]
+
 const CAT_NEW_SKILL := "new_skill"
 const CAT_SKILL_UPGRADE := "skill_upgrade"
 
@@ -60,22 +65,39 @@ func roll_candidates() -> Array:
 func can_roll_new() -> bool:
 	return SKILLS.ROWS.any(func(row: Dictionary) -> bool: return not skill_manager.has_skill(StringName(row.id)))
 
-func roll_new(exclude := []) -> Array:
+func roll_new(exclude := [], guarantee_opening_sweep := false) -> Array:
 	var pool: Array = []
 	for s: Dictionary in SKILLS.ROWS:
 		if skill_manager.has_skill(StringName(s.id)):
 			continue
 		pool.append(new_skill_card(s))
 	var unused := pool.filter(func(item: Dictionary) -> bool: return not exclude.has(StringName(item.skill_id)))
-	if unused.size() >= 3:
+	var opening := unused.filter(func(item: Dictionary) -> bool: return OPENING_SWEEP_SKILLS.has(StringName(item.skill_id)))
+	if unused.size() >= 3 and (not guarantee_opening_sweep or not opening.is_empty()):
 		pool = unused
 	var picks: Array = []
 	var used: Array = []
-	for i in mini(3, pool.size()):
-		var index := _weighted_pick(pool, used)
-		if index >= 0:
-			used.append(index)
+	if guarantee_opening_sweep:
+		var indices: Array[int] = []
+		for i in pool.size():
+			if OPENING_SWEEP_SKILLS.has(StringName(pool[i].skill_id)):
+				indices.append(i)
+		if not indices.is_empty():
+			var index := indices[rng.randi_range(0, indices.size() - 1)]
 			picks.append(pool[index])
+			used.append(index)
+	while picks.size() < mini(3, pool.size()):
+		var index := _weighted_pick(pool, used)
+		if index < 0:
+			break
+		used.append(index)
+		picks.append(pool[index])
+	# Position is not a visual recommendation: any of the three is selectable.
+	if guarantee_opening_sweep and picks.size() > 1:
+		var final_index := rng.randi_range(0, picks.size() - 1)
+		var first: Dictionary = picks[0]
+		picks[0] = picks[final_index]
+		picks[final_index] = first
 	return picks
 
 func _weighted_pick(pool: Array, used: Array) -> int:

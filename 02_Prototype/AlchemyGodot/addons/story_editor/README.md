@@ -22,3 +22,7 @@ P00 是该计划「绘本」内的固定新游戏序章 ID。可以更换 P00 �
     godot --headless --path . --script res://tests/story_workbench_shell_smoke.gd
     godot --headless --path . --script res://tests/prologue_picture_book_smoke.gd
     godot --headless --path . --script res://tests/new_game_prologue_smoke.gd
+
+### 村内气泡
+
+在「交互按钮」选择「说一句话 / 系统提示」并填写文本；说话者可用自动、互动 NPC、莉莉塔或系统。自动模式在 NPC 互动时把这一句话挂在对方头顶；没有说话人的系统提示继续用提示条。气泡不暂停、不占用正式 AVG 对话。

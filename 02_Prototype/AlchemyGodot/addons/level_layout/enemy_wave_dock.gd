@@ -62,44 +62,27 @@ func _refresh() -> void:
 	opening_count.editable = true
 	level_name.text = table.level_name
 	opening_count.set_value_no_signal(table.opening_count)
-	var wave_count := table.start_seconds.size()
-	if wave_count == 0 or table.spawn_intervals.size() != wave_count or table.alive_caps.size() != wave_count:
-		status.text = "波次数组长度不一致。请在 Inspector 修复后刷新。"
+	var wave_count := table.mix_levels.size()
+	var invalid := table.validation_error()
+	if not invalid.is_empty():
+		status.text = invalid + "。请在 Inspector 修复后刷新。"
 		save_button.disabled = true
 		return
-	for row in table.rows:
-		if row == null or row.wave_weights.size() != wave_count:
-			status.text = "怪物行或权重列缺失。请在 Inspector 修复后刷新。"
-			save_button.disabled = true
-			return
 	grid.columns = wave_count + 2
 	_label(grid, "怪物", 128)
-	_label(grid, "素材图集", 222)
-	for wave in wave_count:
-		_label(grid, "第 %d 波" % (wave + 1), 100)
+	_label(grid, "素材图集 · 下方编辑出场权重", 222)
+	for player_level: int in table.mix_levels:
+		_label(grid, "Lv.%d" % player_level, 100)
 
-	_label(grid, "波次开始（秒）", 128)
-	_label(grid, "从开局计时", 222)
-	for wave in wave_count:
-		var start := _number(grid, table.start_seconds[wave], 0, 0.01, _set_wave_value.bind(wave, &"start_seconds"))
-		start.name = "Start%d" % wave
-		if wave == 0:
-			start.editable = false
-			start.tooltip_text = "第 1 波固定从开局开始"
-	_label(grid, "刷怪间隔（秒）", 128)
-	_label(grid, "每隔多少秒刷出一只", 222)
-	for wave in wave_count:
-		var interval := _number(grid, table.spawn_intervals[wave], 0.25, 0.01, _set_wave_value.bind(wave, &"spawn_intervals"))
-		interval.name = "Interval%d" % wave
-	_label(grid, "同屏上限", 128)
-	_label(grid, "存活怪物总数", 222)
-	for wave in wave_count:
-		var cap := _number(grid, table.alive_caps[wave], 0, 1, _set_wave_value.bind(wave, &"alive_caps"), 48)
-		cap.name = "Cap%d" % wave
-	_label(grid, "怪物名称", 128)
-	_label(grid, "点击图集可查看或替换", 222)
-	for wave in wave_count:
-		_label(grid, "权重", 100)
+	for key in ["批量 / 间隔", "同屏 / 起手"]:
+		_label(grid, key, 128)
+		_label(grid, "共享公式 · 常态 / 整备", 222)
+		for player_level: int in table.mix_levels:
+			var active: Dictionary = table.plan(player_level, 0.0)
+			var relief: Dictionary = table.plan(player_level, 20.0)
+			var preview := "%d只 / %.2fs\n%d只 / %.2fs" % [active.batch, active.interval, relief.batch, relief.interval] \
+				if key == "批量 / 间隔" else "%d只 / %d起手\n%d只 / %d起手" % [active.capacity, active.attack_slots, relief.capacity, relief.attack_slots]
+			_label(grid, preview, 118)
 	for row_index in table.rows.size():
 		_add_monster_row(row_index, wave_count)
 	_update_status()
@@ -121,7 +104,7 @@ func _add_monster_row(row_index: int, wave_count: int) -> void:
 	picker.resource_changed.connect(_set_monster_atlas.bind(row_index))
 	grid.add_child(picker)
 	for wave in wave_count:
-		var weight := _number(grid, row.wave_weights[wave], 0, 0.01, _set_monster_weight.bind(row_index, wave))
+		var weight := _number(grid, row.mix_weights[wave], 0, 0.01, _set_monster_weight.bind(row_index, wave))
 		weight.name = "Weight%d_%d" % [row_index, wave]
 
 func _label(parent: Container, title: String, width: float) -> void:
@@ -157,12 +140,6 @@ func _set_opening_count(value: float) -> void:
 	table.opening_count = int(value)
 	_update_status()
 
-func _set_wave_value(value: float, wave: int, key: StringName) -> void:
-	var values = table.get(key)
-	values[wave] = int(value) if key == &"alive_caps" else value
-	table.set(key, values)
-	_update_status()
-
 func _set_monster_name(value: String, row_index: int) -> void:
 	table.rows[row_index].display_name = value
 	_update_status()
@@ -173,9 +150,9 @@ func _set_monster_atlas(value: Resource, row_index: int) -> void:
 
 func _set_monster_weight(value: float, row_index: int, wave: int) -> void:
 	var row = table.rows[row_index]
-	var weights: PackedFloat32Array = row.wave_weights
+	var weights: PackedFloat32Array = row.mix_weights
 	weights[wave] = value
-	row.wave_weights = weights
+	row.mix_weights = weights
 	_update_status()
 
 func _inspect() -> void:
@@ -185,8 +162,8 @@ func _inspect() -> void:
 func _update_status() -> void:
 	var problem := table.validation_error()
 	save_button.disabled = not problem.is_empty()
-	status.text = problem if save_button.disabled else "关卡 %s · 悬停权重查看出场概率。保存后，下次进入本关使用新配置。" % selected_level_id
-	for wave in table.start_seconds.size():
+	status.text = problem if save_button.disabled else "关卡 %s · 中间等级的权重线性插值；刷怪节奏由全局公式计算。悬停权重查看出场概率。保存后，下次进入本关使用新配置。" % selected_level_id
+	for wave in table.mix_levels.size():
 		var total := 0.0
 		for row in table.rows:
 			total += table.weight(row, wave)
@@ -194,7 +171,7 @@ func _update_status() -> void:
 			var spin := grid.get_node_or_null("Weight%d_%d" % [row_index, wave]) as SpinBox
 			if spin:
 				var chance := table.weight(table.rows[row_index], wave) / total if total > 0.0 else 0.0
-				spin.tooltip_text = "本波出场概率 %.1f%% · 权重为 0 时不出场" % (chance * 100.0)
+				spin.tooltip_text = "此等级出场概率 %.1f%% · 权重为 0 时不出场" % (chance * 100.0)
 
 func _save() -> void:
 	_update_status()

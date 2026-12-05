@@ -56,6 +56,7 @@ var dying := false
 var death_tween: Tween
 var damage_multiplier := 1.0
 var speed_multiplier := 1.0
+var spawn_reveal_alpha := 1.0
 
 func configure_difficulty(damage: float, speed: float) -> void:
 	damage_multiplier = clampf(damage, 0.1, 1.8)
@@ -103,8 +104,11 @@ func interrupt_windup(token: int, recovery: float) -> void:
 	update_art()
 	queue_redraw()
 
+func committing_attack() -> bool:
+	return not dying and state in [State.WINDUP, State.STRIKE]
+
 func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_web: Callable, slow: float = 1.0,
-		chase_goal := Vector2.INF, limit_motion: Callable = Callable()) -> void:
+		chase_goal := Vector2.INF, limit_motion: Callable = Callable(), reserve_attack: Callable = Callable()) -> void:
 	if dying:
 		return
 	hurt_left = maxf(0.0, hurt_left - delta)
@@ -116,6 +120,11 @@ func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_web: Callab
 		State.CHASE:
 			facing = direction_row(target_direction)
 			if distance <= RANGES[kind] and (kind == Kind.BAT or clear_path(player_pos)):
+				if reserve_attack.is_valid() and not reserve_attack.call():
+					velocity = Vector2.ZERO
+					update_art()
+					queue_redraw()
+					return
 				aim = target_direction
 				locked_target = player_pos
 				state = State.WINDUP
@@ -196,6 +205,16 @@ static func direction_row(direction: Vector2) -> int:
 		return 1 if direction.x > 0.0 else 3
 	return 0 if direction.y >= 0.0 else 2
 
+func show_spawn_reveal(value: float) -> void:
+	spawn_reveal_alpha = clampf(value, 0.0, 1.0)
+	art.modulate.a = spawn_reveal_alpha
+
+func advance_spawn_hold(delta: float, alpha: float) -> void:
+	hurt_left = maxf(0.0, hurt_left - delta)
+	velocity = Vector2.ZERO
+	spawn_reveal_alpha = alpha
+	update_art()
+
 func show_hurt() -> void:
 	if not dying:
 		hurt_left = HURT_SECONDS
@@ -213,9 +232,11 @@ func play_death() -> Tween:
 	collision_mask = 0
 	queue_redraw()
 	var start_y := art.position.y
+	var death_alpha := spawn_reveal_alpha
 	reaction_facing = facing
 	show_reaction_frame(1, 0)
 	art.modulate = HIT_FLASH_TINT if flash_on_death else Color.WHITE
+	art.modulate.a = death_alpha
 	art.material.set_shader_parameter("flash", 1.0 if flash_on_death else 0.0)
 	death_tween = create_tween()
 	death_tween.tween_method(func(progress: float) -> void:
@@ -223,7 +244,7 @@ func play_death() -> Tween:
 		art.position.y = lerpf(start_y, 0.0, smoothstep(0.0, 0.55, progress))
 		art.modulate = HIT_FLASH_TINT if flash_on_death and progress * DEATH_SECONDS[kind] < HIT_FLASH_SECONDS else Color.WHITE
 		art.material.set_shader_parameter("flash", 1.0 if flash_on_death and progress * DEATH_SECONDS[kind] < HIT_FLASH_SECONDS else 0.0)
-		art.modulate.a = 1.0 - smoothstep(0.66, 1.0, progress)
+		art.modulate.a = death_alpha * (1.0 - smoothstep(0.66, 1.0, progress))
 	, 0.0, 1.0, DEATH_SECONDS[kind])
 	return death_tween
 
@@ -256,6 +277,7 @@ func update_art() -> void:
 	art.material.set_shader_parameter("flash", 1.0 if hurt_left > HURT_SECONDS - HIT_FLASH_SECONDS else 0.0)
 	if hurt_left > HURT_SECONDS - HIT_FLASH_SECONDS:
 		art.modulate = HIT_FLASH_TINT
+	art.modulate.a = spawn_reveal_alpha
 	if hurt_left > 0.0:
 		show_reaction_frame(0, 0 if hurt_left > HURT_SECONDS * 0.5 else 1)
 		return

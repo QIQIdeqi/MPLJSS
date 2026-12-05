@@ -107,9 +107,6 @@ func _make_text(node_name: String) -> Label:
 	view.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	view.clip_text = false
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	view.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
-	view.add_theme_constant_override("shadow_offset_x", 2)
-	view.add_theme_constant_override("shadow_offset_y", 2)
 	canvas.add_child(view)
 	return view
 
@@ -156,12 +153,7 @@ func _set_text(view: Label, state: Dictionary) -> void:
 		fitted_size -= 1
 	view.add_theme_font_size_override("font_size", fitted_size)
 	view.size = rect.size
-	view.add_theme_color_override("font_color", state.get("text_color", Color.WHITE))
-	view.add_theme_color_override("font_shadow_color", state.get("text_shadow_color", Color(0, 0, 0, 0.85)))
-	var shadow_offset: Vector2 = state.get("text_shadow_offset", Vector2(2, 2))
-	view.add_theme_constant_override("shadow_offset_x", int(shadow_offset.x))
-	view.add_theme_constant_override("shadow_offset_y", int(shadow_offset.y))
-	view.add_theme_constant_override("shadow_outline_size", int(state.get("text_shadow_outline_size", 0)))
+	_apply_text_contrast(view, state)
 	var backdrop := StyleBoxFlat.new()
 	backdrop.bg_color = state.get("text_backdrop_color", Color.TRANSPARENT)
 	var padding: float = state.get("text_backdrop_padding", 20.0)
@@ -177,6 +169,21 @@ func _set_text(view: Label, state: Dictionary) -> void:
 	view.add_theme_stylebox_override("normal", backdrop)
 	view.visible = not view.text.is_empty()
 	view.modulate.a = 1.0
+
+## Pick black/white against the authored glyph, not the illustration (which may still be drawing).
+## 0.179 is the linear luminance at which black and white give equal WCAG contrast.
+func _apply_text_contrast(view: Label, state: Dictionary) -> void:
+	var ink: Color = state.get("text_color", Color.WHITE)
+	var opposite := Color.BLACK if ink.srgb_to_linear().get_luminance() >= 0.179 else Color.WHITE
+	var configured_shadow: Color = state.get("text_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	var shadow_offset: Vector2 = state.get("text_shadow_offset", Vector2(2, 2))
+	view.add_theme_color_override("font_color", ink)
+	view.add_theme_color_override("font_outline_color", Color(opposite, 0.86 * ink.a))
+	view.add_theme_constant_override("outline_size", 2)
+	view.add_theme_color_override("font_shadow_color", Color(opposite, configured_shadow.a * ink.a))
+	view.add_theme_constant_override("shadow_offset_x", int(shadow_offset.x))
+	view.add_theme_constant_override("shadow_offset_y", int(shadow_offset.y))
+	view.add_theme_constant_override("shadow_outline_size", int(state.get("text_shadow_outline_size", 0)))
 
 func _valid_page(source: Resource, page_index: int) -> bool:
 	return source != null and source.has_method("resolve") and page_index >= 0 and page_index < source.pages.size() and source.pages[page_index] != null

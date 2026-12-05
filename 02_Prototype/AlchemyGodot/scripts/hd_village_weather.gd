@@ -4,6 +4,7 @@ enum Kind { CLEAR, RAIN, THUNDER, STORM, SNOW }
 
 const NAMES := ["鏅村ぉ", "涓嬮洦", "鎵撻浄", "闆烽洦", "涓嬮洩"]
 const WEATHER_SECONDS := 12.0
+const COTTAGE_WEATHER := preload("res://shaders/village_cottage_weather.gdshader")
 const THUNDER := preload("res://audio/S_VillageThunder.wav")
 
 var current := Kind.CLEAR
@@ -17,6 +18,25 @@ var rain: CPUParticles3D
 var snow: CPUParticles3D
 var thunder: AudioStreamPlayer
 var rng := RandomNumberGenerator.new()
+var cutaway_materials: Array[ShaderMaterial] = []
+
+## Only the village has the roof-cutaway. Battle precipitation keeps its original material.
+func enable_cottage_shelter() -> void:
+	if not cutaway_materials.is_empty():
+		return
+	for emitter in [rain, snow]:
+		var material := ShaderMaterial.new()
+		material.shader = COTTAGE_WEATHER
+		material.set_shader_parameter("snowflake", emitter == snow)
+		emitter.mesh.material = material
+		cutaway_materials.append(material)
+
+func update_cottage_shelter(hull: PackedVector2Array, amount: float) -> void:
+	for material in cutaway_materials:
+		material.set_shader_parameter("shelter_hull_size", hull.size())
+		material.set_shader_parameter("shelter_amount", amount)
+		if not hull.is_empty():
+			material.set_shader_parameter("shelter_hull", hull)
 
 func _ready() -> void:
 	upcoming.shuffle()

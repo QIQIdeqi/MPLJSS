@@ -14,7 +14,7 @@ static func open(field: Node2D) -> bool:
 			return true
 	return false
 
-static func clear_center(field: Node2D, chunk: Vector2i) -> Vector2:
+static func clear_center(field: Node2D, chunk: Vector2i, radius := P.ARENA) -> Vector2:
 	var center := (Vector2(chunk) + Vector2(0.5, 0.5)) * Vector2(field.layout_preset.chunk_size)
 	field.player.position = center
 	if not field.stream_field():
@@ -23,12 +23,12 @@ static func clear_center(field: Node2D, chunk: Vector2i) -> Vector2:
 	for r in [0.0, 32.0, 72.0, 120.0, 163.0, 190.0]:
 		for i in 12:
 			var at: Vector2 = center + Vector2.from_angle(float(i) * TAU / 12.0) * r
-			if P.footprint_clear(layout, at) and P.clear_of_existing(field, at):
+			if P.footprint_clear(layout, at, radius) and P.clear_of_existing(field, at, radius):
 				return at
-	var inset: Rect2 = layout.bounds.grow(-P.ARENA - 12.0)
+	var inset: Rect2 = layout.bounds.grow(-minf(radius, P.ARENA) - 12.0)
 	for y in range(ceili(inset.position.y), floori(inset.end.y) + 1, 38):
 		for x in range(ceili(inset.position.x), floori(inset.end.x) + 1, 38):
 			var at := Vector2(x, y)
-			if P.footprint_clear(layout, at) and P.clear_of_existing(field, at):
+			if P.footprint_clear(layout, at, radius) and P.clear_of_existing(field, at, radius):
 				return at
 	return Vector2.INF

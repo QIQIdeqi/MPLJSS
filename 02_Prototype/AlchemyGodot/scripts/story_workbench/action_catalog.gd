@@ -4,8 +4,9 @@ extends RefCounted
 ## offered; this table defines where it is safe and which fields it accepts.
 
 const DEFINITIONS := {
-	"notice": {"label":"显示一则提示", "sources":["button", "avg", "system"], "fields":[
-		{"key":"text","label":"提示文字","type":"multiline","required":true},
+	"notice": {"label":"说一句话 / 系统提示", "sources":["button", "avg", "system"], "fields":[
+		{"key":"text","label":"显示文字","type":"multiline","required":true},
+		{"key":"speaker","label":"说话者","type":"choice","default":"auto","options":{"auto":"自动（NPC 互动用气泡）","npc":"互动 NPC","player":"莉莉塔","system":"系统提示（无说话人）"}},
 		{"key":"hints","label":"按剧情变化的提示","type":"notice_hints"}]},
 	"workshop": {"label":"打开炼金工房", "sources":["button", "avg", "system"], "fields":[]},
 	"shop": {"label":"打开指定商店", "sources":["button", "avg", "system"], "fields":[
@@ -79,7 +80,7 @@ static func button_action(button: Dictionary) -> Dictionary:
 		return normalize(button.action) if button.action is Dictionary else {}
 	# Flat V2 definitions are still readable, but a button ID is not an action target ID.
 	var legacy := {}
-	for key in ["kind", "target_id", "text", "hints", "short", "brief"]:
+	for key in ["kind", "target_id", "text", "hints", "short", "brief", "speaker"]:
 		if button.has(key):
 			legacy[key] = button[key]
 	return normalize(legacy)

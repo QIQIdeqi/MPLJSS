@@ -1,6 +1,6 @@
 extends Control
 ## The paused battle's skill desk. Points, random offers and the paid draft belong
-## to Field; this view holds only which replacement the player is considering.
+## to Field; this view owns only inspection and pending replacement choices.
 
 const SKILLS := preload("res://data/skills/skill_data.gd")
 const RUNES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
@@ -44,6 +44,7 @@ const CATEGORY_GLYPHS := {
 var field: Node
 var _incoming: StringName
 var _outgoing: StringName
+var _inspected: StringName
 var _message := ""
 var _busy := false
 var _serif: SystemFont
@@ -78,6 +79,7 @@ func open() -> bool:
 	if not is_instance_valid(field) or not field.can_open_skill_alchemy():
 		return false
 	_clear_choice()
+	_inspected = &""
 	_message = ""
 	_return_focus = ""
 	show()
@@ -86,6 +88,7 @@ func open() -> bool:
 
 func close() -> void:
 	_clear_choice()
+	_inspected = &""
 	_message = ""
 	hide()
 
@@ -115,7 +118,9 @@ func _input(event: InputEvent) -> void:
 	if not visible or not event.is_action_pressed("ui_cancel") or event.is_echo():
 		return
 	get_viewport().set_input_as_handled()
-	if not _incoming.is_empty():
+	if not _inspected.is_empty():
+		_close_details()
+	elif not _incoming.is_empty():
 		_back_from_replace()
 	else:
 		_request_close()
@@ -238,7 +243,7 @@ func _build_roster() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var count := _label(section, "%d / %d" % [roster.size(), limit], 16, HUSH)
 	count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var hint := "选择要替换的旧技能。" if not _incoming.is_empty() else "点击 ＋，花费 1 点升级。"
+	var hint := "点技能看详情，点右侧按钮选替换。" if not _incoming.is_empty() else "点技能看详情，点 ＋ 升级。"
 	_label(_roster, hint, 14, MINT if not _incoming.is_empty() else HUSH)
 	for index in limit:
 		if index >= roster.size():
@@ -251,11 +256,14 @@ func _roster_row(index: int, runtime: SkillRuntime) -> void:
 	var lv := int(runtime.level)
 	var row_data := SKILLS.by_id(id)
 	var selected := not _outgoing.is_empty() and _outgoing == id
+	var inspecting := _inspected == id
 	var panel := PanelContainer.new()
 	panel.name = "Slot%d" % (index + 1)
 	panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	panel.custom_minimum_size.y = 52.0
-	var trim := _style(SHADE_MINT if selected else RECESS, MINT if selected else Color("#384237"), 1, 3, 8.0)
+	var row_color := SHADE_MINT if selected else Color("#323022") if inspecting else RECESS
+	var row_edge := BRASS if inspecting else MINT if selected else Color("#384237")
+	var trim := _style(row_color, row_edge, 1, 3, 8.0)
 	trim.set_content_margin(SIDE_TOP, 4.0)
 	trim.set_content_margin(SIDE_BOTTOM, 4.0)
 	panel.add_theme_stylebox_override("panel", trim)
@@ -267,11 +275,23 @@ func _roster_row(index: int, runtime: SkillRuntime) -> void:
 	var slot := _label(row, "%02d" % (index + 1), 13, BRASS if selected else HUSH)
 	slot.custom_minimum_size.x = 24
 	slot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var inspect := _button(row, "", "inspect:" + String(id), _inspect_skill.bind(id))
+	inspect.name = "InspectSlot%d" % (index + 1)
+	inspect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inspect.custom_minimum_size = Vector2(50, 42)
+	inspect.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	inspect.add_theme_stylebox_override("normal", _button_style(Color.TRANSPARENT, Color.TRANSPARENT))
+	inspect.add_theme_stylebox_override("hover", _button_style(Color(0.8, 0.70, 0.48, 0.12), Color.TRANSPARENT))
+	inspect.add_theme_stylebox_override("pressed", _button_style(Color(0.8, 0.70, 0.48, 0.20), Color.TRANSPARENT))
+	inspect.accessibility_name = "查看 %s Lv.%d 详情" % [String(row_data.get("name", id)), lv]
 	var details := VBoxContainer.new()
 	details.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	details.add_theme_constant_override("separation", 1)
-	row.add_child(details)
+	inspect.add_child(details)
+	details.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	details.offset_left = 4.0
+	details.offset_top = 1.0
+	details.offset_right = -4.0
 	var skill_name := String(row_data.get("name", id))
 	var heading := HBoxContainer.new()
 	heading.name = "EquippedSkillHeading"
@@ -288,6 +308,7 @@ func _roster_row(index: int, runtime: SkillRuntime) -> void:
 	var presentation := _candidate_presentation(id, {})
 	_skill_tags(details, presentation.attribute, presentation.category, true)
 	panel.tooltip_text = _equipped_skill_tooltip(runtime, skill_name, presentation.effect)
+	inspect.tooltip_text = panel.tooltip_text
 	if _incoming.is_empty():
 		var plus := _button(row, "＋", "upgrade:" + String(id), _upgrade_skill.bind(id))
 		plus.name = "UpgradeSlot%d" % (index + 1)
@@ -302,12 +323,6 @@ func _roster_row(index: int, runtime: SkillRuntime) -> void:
 		choice.name = "ChooseSlot%d" % (index + 1)
 		choice.custom_minimum_size = Vector2(82, 39)
 		choice.tooltip_text = "标记「%s」Lv.%d 为待替换技能；确认前不消耗也不移除。" % [skill_name, lv]
-		panel.mouse_filter = Control.MOUSE_FILTER_STOP
-		panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		panel.gui_input.connect(func(event: InputEvent):
-			if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-				panel.accept_event()
-				_select_outgoing(id))
 		if _preferred_focus == null:
 			_preferred_focus = choice
 
@@ -337,6 +352,10 @@ func _empty_slot(index: int) -> void:
 	_label(slot, "%02d     空技能栏" % (index + 1), 14, Color("#a6ae9c"))
 
 func _build_desk() -> void:
+	var inspected: SkillRuntime = _runtime(_inspected) if not _inspected.is_empty() else null
+	if inspected != null:
+		_build_equipped_details(inspected)
+		return
 	var offers := _draft()
 	var replacing := not _incoming.is_empty()
 	var head := HBoxContainer.new()
@@ -352,6 +371,63 @@ func _build_desk() -> void:
 		_build_replace_desk()
 	else:
 		_build_candidates(offers)
+
+func _build_equipped_details(runtime: SkillRuntime) -> void:
+	var head := HBoxContainer.new()
+	_desk.add_child(head)
+	var title := _label(head, "技能详情", 24, BIRCH, true)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var back := "返回替换" if not _incoming.is_empty() else ("返回炼制" if _draft().is_empty() else "返回候选")
+	_button(head, back, "details_back", _close_details)
+	var paper := PanelContainer.new()
+	paper.name = "EquippedSkillDetails"
+	paper.add_theme_stylebox_override("panel", _style(SHEET, CARD_RULE, 1, 3, 21.0))
+	_desk.add_child(paper)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 12)
+	paper.add_child(content)
+	var id := runtime.skill_id
+	var heading := HBoxContainer.new()
+	content.add_child(heading)
+	var name_label := _label(heading, _label_for(id), 28, PRINT, true)
+	name_label.name = "InspectedSkillName"
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var rank := _label(heading, "Lv.%d" % runtime.level, 18, CARD_META)
+	rank.name = "InspectedSkillLevel"
+	var presentation := _candidate_presentation(id, {})
+	_skill_tags(content, presentation.attribute, presentation.category)
+	_rule(content, CARD_RULE)
+	var fusion: Dictionary = field.alchemy_system.skills.fusion_for(runtime)
+	if fusion.is_empty():
+		var cooldown := _label(content, "当前等级冷却 · %s 秒" % (("%.2f" % runtime.cooldown()).rstrip("0").trim_suffix(".")), 16, CARD_META)
+		cooldown.name = "InspectedSkillCooldown"
+		_detail_line(content, "InspectedSkillEffect", presentation.effect)
+	else:
+		_detail_line(content, "InspectedSkillFusion", "当前融合：%s。素材不再单独施放。\n%s" % [fusion.name, fusion.get("description", "")])
+		_detail_line(content, "InspectedSkillEffect", "素材原效果\n" + String(presentation.effect))
+	var active_id := id if fusion.is_empty() else StringName(fusion.id)
+	for rune: Dictionary in _active_runes_for(active_id):
+		_detail_line(content, "InspectedRune", "%s · %s" % [rune.name, rune.desc])
+
+func _detail_line(parent: VBoxContainer, node_name: String, copy: String) -> void:
+	if copy.strip_edges().is_empty():
+		return
+	var line := _label(parent, copy, 17, PRINT)
+	line.name = node_name
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+func _inspect_skill(id: StringName) -> void:
+	if _busy or _runtime(id) == null:
+		return
+	_inspected = id
+	_return_focus = "inspect:" + String(id)
+	refresh()
+
+func _close_details() -> void:
+	_return_focus = "inspect:" + String(_inspected)
+	_inspected = &""
+	refresh()
 
 func _build_empty_draft() -> void:
 	_label(_desk, "炼制后从未掌握的技能中选一种。", 15, HUSH)
@@ -596,7 +672,7 @@ func _candidate_presentation(id: StringName, card: Dictionary) -> Dictionary:
 
 func _build_replace_desk() -> void:
 	var card := _find_offer(_incoming)
-	var notice := _label(_desk, "技能栏已满。点击左侧一栏，再确认替换。", 16, BRASS)
+	var notice := _label(_desk, "技能栏已满。用左侧「替换此栏」指定旧技能，再确认。", 16, BRASS)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var paper := PanelContainer.new()
 	paper.add_theme_stylebox_override("panel", _style(SHEET, Color("#b9a179"), 1, 3, 19.0))
@@ -669,6 +745,7 @@ func _select_outgoing(id: StringName) -> void:
 	if _incoming.is_empty() or _runtime(id) == null:
 		return
 	_outgoing = id
+	_inspected = &""
 	_message = "替换尚未确认。"
 	_return_focus = "confirm"
 	refresh()
@@ -706,6 +783,8 @@ func _resume_if_nothing_to_choose() -> bool:
 	return false
 
 func _synchronize_choices() -> void:
+	if not _inspected.is_empty() and _runtime(_inspected) == null:
+		_inspected = &""
 	if not _incoming.is_empty() and (_find_offer(_incoming).is_empty() or not _is_full()):
 		_clear_choice()
 	if not _outgoing.is_empty() and _runtime(_outgoing) == null:

@@ -3,8 +3,8 @@
   "story_book_id": "P00",
   "storyboard": "00_Doc/美术/序章绘本/storyboard/P00_十一画.md",
   "art_format": "1920×1080 lossless WebP; exported from generated PNG masters with center crop and Lanczos resize",
-  "reading_hold_total_seconds": 71.7,
-  "playback_total_seconds": 94.32,
+  "reading_hold_total_seconds": 77.8,
+  "playback_total_seconds": 102.39,
   "blank_paper": "paper/blank-paper.png",
   "pages": [
     {
@@ -248,6 +248,30 @@
       ],
       "art_revision": "2026-12-05-room-detail",
       "palette_source_white": 0.911
+    },
+    {
+      "page": 12,
+      "title": "队长敲门",
+      "captions": [
+        "把线索都翻出来！",
+        "魔女格蕾丝在哪？"
+      ],
+      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-12.png",
+      "runtime": "art/p00-12.webp",
+      "source_sha256": "d371e9e27be248cf5d7cb5289a6df2b974e4f3b945d94bbbb08a2e3771f0279b",
+      "runtime_sha256": "9686a4adccf0a43483b228c20d5601a5ecb623f4918bd29af753810d60ec3098",
+      "entrance_seconds": 1.22,
+      "hold_seconds": 6.1,
+      "subtitle_offsets_from_hold_start": [
+        2.45
+      ],
+      "exit_seconds": 0.75,
+      "source_size_px": [
+        1672,
+        941
+      ],
+      "art_revision": "2026-12-05-captain-arrival",
+      "palette_source_white": 0.881
     }
   ],
   "palette": {

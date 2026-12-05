@@ -4,6 +4,7 @@ enum ViewAngle { LOW, MID, OVERHEAD }
 
 const LANDSCAPE := preload("res://scripts/hd_battle_landscape.gd")
 const PORTAL_LIGHT := preload("res://shaders/hd_battle_portal_light.gdshader")
+const EVENT_GROUND_SHADER := preload("res://shaders/hd_battle_event_ground.gdshader")
 const BOUNDARY_SHADER := preload("res://shaders/hd_battle_boundary.gdshader")
 const GLOW := preload("res://scenes/fx/glow.tres")
 const MONSTER_FLASH_SHADER := preload("res://shaders/monster_hit_flash_3d.gdshader")
@@ -24,6 +25,8 @@ const COMBO_FX_DATA := preload("res://scripts/combo_fx_composition.gd")
 const COMBO_FX_WORLD := preload("res://scripts/combo_fx_world.gd")
 const SPLIT_ALCHEMY_FX := preload("res://scripts/split_alchemy_fx.gd")
 const UNITS_PER_PIXEL := 0.01
+const EVENT_RING_HEIGHT := 0.012
+const EVENT_RING_SEGMENTS := 64
 const ACTOR_CARD_TILT := deg_to_rad(-27.0)
 const PLAYER_ART_LAYER := 2
 const SOURCE_HIDDEN_LAYER := 4
@@ -48,6 +51,12 @@ var preview_environment_paused := false
 var boundary: MeshInstance3D
 var boundary_bounds := Rect2()
 var ground_effect_overlay: MeshInstance3D
+var event_ground_overlay: MeshInstance3D
+var event_ring_mesh: ImmediateMesh
+var event_ring_geometry: MeshInstance3D
+var event_ring_material: StandardMaterial3D
+var event_ground_active := false
+var _previous_event_rings: Array[Dictionary] = []
 var tracked_projectiles: Array[Dictionary] = []
 var damage_numbers: Array[Label3D] = []
 
@@ -98,6 +107,98 @@ func setup(source: Node2D, canvas_texture: Texture2D) -> void:
 	add_child(overlay)
 	ground_effect_overlay = overlay
 	update_view(0.0)
+
+## Place the display over the flat landscape, but keep it in the normal world depth test.
+## Screen UV keeps the text/glyph sizing without compositing on top of actors or effects.
+func install_event_ground(capture: Texture2D) -> void:
+	event_ground_overlay = MeshInstance3D.new()
+	event_ground_overlay.name = "WorldEventGroundHints"
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(44.0, 44.0)
+	event_ground_overlay.mesh = plane
+	var overlay := ShaderMaterial.new()
+	overlay.shader = EVENT_GROUND_SHADER
+	overlay.set_shader_parameter("ground_ink", capture)
+	overlay.render_priority = -100
+	event_ground_overlay.material_override = overlay
+	event_ground_overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	event_ground_overlay.position = world_at(field.player.position) + Vector3.UP * 0.014
+	add_child(event_ground_overlay)
+
+func set_event_ground_visible(active: bool) -> void:
+	event_ground_active = active
+	event_ground_overlay.visible = active
+	if is_instance_valid(event_ring_geometry):
+		event_ring_geometry.visible = active and not _previous_event_rings.is_empty()
+
+## Real XZ geometry. No view transform or screen-space approximation is used for the radius.
+## The feather and stroke are both on the inner side of the exact gameplay radius.
+func set_event_ground_rings(rings: Array[Dictionary]) -> void:
+	if rings == _previous_event_rings:
+		return
+	_previous_event_rings.assign(rings)
+	if rings.is_empty():
+		if is_instance_valid(event_ring_geometry):
+			event_ring_geometry.hide()
+		return
+	if not is_instance_valid(event_ring_geometry):
+		event_ring_geometry = MeshInstance3D.new()
+		event_ring_geometry.name = "WorldEventRangeXZ"
+		event_ring_geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		event_ring_mesh = ImmediateMesh.new()
+		event_ring_geometry.mesh = event_ring_mesh
+		event_ring_material = StandardMaterial3D.new()
+		event_ring_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		event_ring_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		event_ring_material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		event_ring_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		event_ring_material.vertex_color_use_as_albedo = true
+		event_ring_material.vertex_color_is_srgb = true
+		event_ring_material.disable_fog = true
+		event_ring_material.render_priority = -101
+		add_child(event_ring_geometry)
+	event_ring_geometry.visible = event_ground_active
+	# Mesh vertices are local to the nearest ring. Preserve precision on far streamed chunks.
+	var origin := world_at(rings[0].center)
+	event_ring_geometry.position = origin
+	event_ring_mesh.clear_surfaces()
+	event_ring_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, event_ring_material)
+	for ring_data: Dictionary in rings:
+		var center := world_at(ring_data.center) - origin + Vector3.UP * EVENT_RING_HEIGHT
+		var outside: float = float(ring_data.radius) * UNITS_PER_PIXEL
+		var shade: Color = ring_data.color
+		var fill := Color(shade.darkened(0.35), float(ring_data.fill_alpha))
+		var edge := Color(Color("#281e1a"), shade.a * 0.75)
+		var width := minf(0.055, outside * 0.12)
+		var feather := minf(0.010, width * 0.18)
+		var inner := outside - width
+		for segment in EVENT_RING_SEGMENTS:
+			var a := Vector2.from_angle(TAU * float(segment) / EVENT_RING_SEGMENTS)
+			var b := Vector2.from_angle(TAU * float(segment + 1) / EVENT_RING_SEGMENTS)
+			var left := Vector3(a.x, 0.0, a.y)
+			var right := Vector3(b.x, 0.0, b.y)
+			if fill.a > 0.0:
+				_ring_vertex(center, fill)
+				_ring_vertex(center + left * inner, fill)
+				_ring_vertex(center + right * inner, fill)
+			_ring_band(center, left, right, inner, inner + feather, fill, edge)
+			_ring_band(center, left, right, inner + feather, inner + feather * 2.0, edge, shade)
+			_ring_band(center, left, right, inner + feather * 2.0, outside - feather * 2.0, shade, shade)
+			_ring_band(center, left, right, outside - feather * 2.0, outside - feather, shade, edge)
+			_ring_band(center, left, right, outside - feather, outside, edge, Color(edge, 0.0))
+	event_ring_mesh.surface_end()
+
+func _ring_vertex(at: Vector3, color: Color) -> void:
+	event_ring_mesh.surface_set_color(color)
+	event_ring_mesh.surface_add_vertex(at)
+
+func _ring_band(center: Vector3, left: Vector3, right: Vector3, r0: float, r1: float, c0: Color, c1: Color) -> void:
+	_ring_vertex(center + left * r0, c0)
+	_ring_vertex(center + left * r1, c1)
+	_ring_vertex(center + right * r1, c1)
+	_ring_vertex(center + left * r0, c0)
+	_ring_vertex(center + right * r1, c1)
+	_ring_vertex(center + right * r0, c0)
 
 func update_boundary(bounds: Rect2) -> void:
 	if boundary and boundary_bounds == bounds:
@@ -160,8 +261,8 @@ func rebuild() -> void:
 		landscape.rebuild(field.tiles, field.props, field.MAP)
 		update_boundary(field.player.movement_bounds)
 
-func screen_at(point: Vector2) -> Vector2:
-	var target := world_at(point)
+func screen_at(point: Vector2, height := 0.0) -> Vector2:
+	var target := world_at(point) + Vector3.UP * height
 	var projected := camera.unproject_position(target)
 	if camera.is_position_behind(target):
 		return get_viewport().get_visible_rect().size - projected
@@ -176,6 +277,8 @@ func update_view(delta: float) -> void:
 		player_lantern.position = player_at + Vector3(0.24, 0.69, 0.22)
 	if field.is_infinite_field() and ground_effect_overlay:
 		ground_effect_overlay.position = player_at + Vector3.UP * 0.035
+	if event_ground_overlay:
+		event_ground_overlay.position = player_at + Vector3.UP * 0.014
 	var player_focus := player_at + Vector3.UP * 0.39
 	var boss_focus := player_focus
 	var goal := player_focus
@@ -201,6 +304,8 @@ func update_view(delta: float) -> void:
 		/ maxf(1.0, get_viewport().get_visible_rect().size.y)
 	camera.h_offset = -shake.x * units_per_screen_pixel
 	camera.v_offset = shake.y * units_per_screen_pixel
+	if field.is_infinite_field():
+		landscape.update_camera_ground(camera, field.infinite_layout)
 	lens.dof_blur_near_distance = maxf(camera.near, minf(player_depth, boss_depth) - 0.9)
 	lens.dof_blur_far_distance = maxf(player_depth, boss_depth) + (2.0 if greyford_visuals else 1.2)
 	var advancing: bool = not field.ended and not field.world_controls_blocked()
@@ -208,7 +313,7 @@ func update_view(delta: float) -> void:
 		weather.advance(delta, player_at)
 		update_time_of_day(delta)
 	landscape.set_snow_cover(weather.snow_cover)
-	fade_foreground(landscape.foreground_cards, player_at, 0.64, delta)
+	fade_foreground(landscape.foreground_cards, player_at, 0.64, delta, landscape.set_prop_opacity)
 	# The wider combat area and moving enemies need a higher floor for night lighting.
 	atmosphere.ambient_light_energy = maxf(0.34, atmosphere.ambient_light_energy)
 	sun.light_energy = maxf(0.19, sun.light_energy)
@@ -226,7 +331,7 @@ func update_actor_cards() -> void:
 		if not is_instance_valid(entry.body) or entry.body.is_queued_for_deletion():
 			continue
 		var source: Sprite2D = field.boss.art if entry.boss else entry.body.art
-		update_enemy_card(source, entry.body.position, live)
+		update_enemy_card(source, entry.body.position, live, entry.has("spawn_grace_left"))
 	for body: Node2D in field.defeated_art:
 		if not body.is_queued_for_deletion():
 			update_enemy_card(field.defeated_art[body], body.position, live)
@@ -272,10 +377,13 @@ func update_actor_cards() -> void:
 			continue
 		update_effect_cards(hit, live, 0.19)
 	if is_instance_valid(field.portal):
-		update_effect_cards(field.portal, live, 0.0)
+		update_effect_cards(field.portal, live, 0.03, true)
 		if not portal_beam:
 			portal_beam = make_portal_beam()
-		portal_beam.position = world_at(field.portal.position) + Vector3.UP * 1.65
+		var strike := pow(1.0 - clampf(field.boss_gate_reveal_age / 1.02, 0.0, 1.0), 2.0)
+		portal_beam.position = world_at(field.portal.position) + Vector3.UP * lerpf(1.9, 3.0, strike)
+		portal_beam.scale = Vector3(lerpf(2.5, 7.8, strike), lerpf(20.0, 38.0, strike), 1.0)
+		portal_beam.modulate = Color(0.61, 0.95, 1.0, lerpf(0.31, 0.88, strike))
 	if portal_beam:
 		portal_beam.visible = is_instance_valid(field.portal)
 	for id in actor_cards.keys():
@@ -296,9 +404,13 @@ func make_portal_beam() -> Sprite3D:
 	add_child(beam)
 	return beam
 
-func update_enemy_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool]) -> void:
+func update_enemy_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool], arriving := false) -> void:
 	var card := update_card(source, at, live)
 	if card:
+		# A transparent arrival casts a full-strength cutout shadow in the
+		# opaque prepass. Let the footprint supply grounding until fully shown.
+		card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if arriving and source.modulate.a < 0.999 \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		card.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS if source.modulate.a < 0.999 else SpriteBase3D.ALPHA_CUT_DISCARD
 		if source.modulate.r > 1.5:
 			var flash_material: ShaderMaterial = card.get_meta("hit_flash_material") if card.has_meta("hit_flash_material") else null
@@ -312,12 +424,17 @@ func update_enemy_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool
 		elif card.material_override is ShaderMaterial and card.material_override.shader == MONSTER_FLASH_SHADER:
 			card.material_override = null
 
-func update_effect_cards(effect: Node2D, live: Dictionary[int, bool], height: float) -> void:
+func update_effect_cards(effect: Node2D, live: Dictionary[int, bool], height: float, grounded_portal := false) -> void:
 	for i in effect.cards.size():
 		var card := update_card(effect.cards[i], effect.global_position, live, true)
 		if not card:
 			continue
 		card.position.y = height
+		if grounded_portal:
+			# The Portal atlas artwork ends near row 108 of its 116px frame.
+			# Anchor that painted foot to the actual event center in 3D.
+			card.centered = true
+			card.offset = Vector2(0.0, 50.0)
 		card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 		card.render_priority = i
 		if not card.material_override and card.texture.resource_path.ends_with("Light.png"):

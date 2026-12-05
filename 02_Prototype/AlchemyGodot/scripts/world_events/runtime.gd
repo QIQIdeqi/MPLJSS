@@ -1,29 +1,35 @@
 extends RefCounted
 ## One optional encounter at a time. References to enemies are held by field, not saved.
 const C := preload("res://scripts/world_events/catalog.gd")
+const KarmaDraw := preload("res://scripts/world_events/karma_draw.gd")
+const Pressure := preload("res://scripts/world_events/pressure.gd")
 const Placement := preload("res://scripts/world_events/placement.gd")
 const Presentation := preload("res://scripts/world_events/presentation.gd")
+const ChannelHUD := preload("res://ui/story_ui/event_channel_hud.gd")
 const Fountain := preload("res://scripts/world_events/loot_fountain.gd")
+const EnemyArrival := preload("res://scripts/world_events/enemy_arrival_fx.gd")
 const DISCOVERY := 298.0
 const USE_RADIUS := 72.0
+const INTERACTION_SECONDS := 3.0
 const FIRST_WALK := Vector2(16.2, 18.8)
 const NEXT_WALK := Vector2(24.0, 34.0)
+const OFFER_RETIRE_DISTANCE := 1190.0
 const ACTIVE_LIMIT := 100.0
 const DEFEND_TIME := 25.0
 const MAX_BUFF := 3
-const MAX_MOBS := 6
 const DEFENSE_PROP := preload("res://art/crates.png")
 enum State { NONE, OFFERED, ACTIVE, RESULT }
 
 var field: Node2D
 var view: Node2D
+var channel: ChannelHUD
 var fountain: Fountain
 var pool: Array
 var rng := RandomNumberGenerator.new()
 var state := State.NONE
 var used := {}
-var deck: Array = []
-var previous_kind := -1
+var visited_cells := {}
+var karma_draw := KarmaDraw.new()
 var next_instance := 0
 var center := Vector2.ZERO
 var kind := -1
@@ -36,12 +42,18 @@ var heading := Vector2.ZERO
 var elapsed := 0.0
 var result_left := 0.0
 var discovered := false
+var interaction: Dictionary = {}
 var result := ""
 var targets: Array[Vector2] = []
 var done: Array[bool] = []
 var armed: Array[bool] = []
 var tokens: Array[Vector2] = []
 var kill_count := 0
+var carrier_kills := 0
+var pressure_budget: Dictionary = Pressure.plan(1)
+var escorts_spawned := false
+var attack_slots_left := 0
+var spawn_retry_at := 0.0
 var objective_hp := 100.0
 var objective_art: Sprite2D
 var waves := 0
@@ -55,12 +67,21 @@ func setup(source: Node2D) -> void:
 	if pool.is_empty():
 		return
 	rng.seed = field.infinite_layout.seed_value ^ 0x574f524c
+	karma_draw.setup(pool, int(field.infinite_layout.seed_value) ^ String(field.level_id).hash())
 	last_position = field.player.position
+	visited_cells[Placement.visit_cell(last_position)] = true
 	reset_distance(true)
 	view = Presentation.new()
 	view.runtime = self
 	var interface := field.get_node("Interface")
 	interface.add_child(view)
+	channel = ChannelHUD.new()
+	channel.runtime = self
+	var channel_layer := CanvasLayer.new()
+	channel_layer.name = "WorldEventChannelOverlay"
+	channel_layer.layer = ChannelHUD.OVERLAY_LAYER
+	field.add_child(channel_layer)
+	channel_layer.add_child(channel)
 	fountain = Fountain.new()
 	fountain.field = field
 	interface.add_child(fountain)
@@ -80,19 +101,24 @@ func tick(delta: float) -> void:
 	var at: Vector2 = field.player.position
 	var step := at - last_position
 	last_position = at
+	# This is the traversal memory for offer placement, not the encounter
+	# distance counter. Standing/dashing never counts toward spawning speed.
+	visited_cells[Placement.visit_cell(at)] = true
 	if state == State.NONE:
 		if field.player.walked_this_frame and step.length() > 0.1 and step.length() <= 80.0 and delta > 0.0:
 			walked += step.length()
 			heading = heading.lerp(step.normalized(), minf(1.0, delta * 6.0)).normalized()
 			retry_seconds -= delta
 			if walked >= distance_due and retry_seconds <= 0.0:
-				var point := Placement.choose(field, heading, used, rng)
+				var radius := Placement.INTERACT_ARENA if peek_next_kind() == C.Kind.INTERACT else Placement.ARENA
+				var point := Placement.choose(field, heading, used, rng, radius, visited_cells)
 				if point.is_finite():
 					offer(point)
 				else:
 					retry_seconds = 0.4
 	elif state == State.OFFERED:
-		if not field.infinite_layout.active_chunks.has(coord) or at.distance_to(center) > 900.0:
+		if not field.infinite_layout.active_chunks.has(coord) or at.distance_to(center) > OFFER_RETIRE_DISTANCE:
+			interaction.clear()
 			if discovered:
 				used[coord] = true
 			state = State.NONE
@@ -100,7 +126,7 @@ func tick(delta: float) -> void:
 		elif not discovered and at.distance_to(center) <= DISCOVERY:
 			discovered = true
 	elif state == State.ACTIVE:
-		if not field.infinite_layout.active_chunks.has(coord) or at.distance_to(center) > 620.0:
+		if not field.infinite_layout.active_chunks.has(coord) or (interaction.is_empty() and at.distance_to(center) > 620.0):
 			finish(false, "已离开事件范围")
 		else:
 			elapsed += delta
@@ -108,34 +134,38 @@ func tick(delta: float) -> void:
 				finish(false, "事件超时")
 			else:
 				tick_mechanic()
+				_tick_interaction(delta)
 	elif state == State.RESULT:
 		result_left -= delta
 		if result_left <= 0.0:
 			state = State.NONE
 			reset_distance(false)
 
-func next_kind() -> int:
-	if deck.is_empty():
-		deck = pool.duplicate()
-		for i in range(deck.size() - 1, 0, -1):
-			var j := rng.randi_range(0, i)
-			var swapped: int = deck[j]
-			deck[j] = deck[i]
-			deck[i] = swapped
-		if deck.size() > 1 and deck.back() == previous_kind:
-			deck.push_front(deck.pop_back())
-	previous_kind = deck.pop_back()
-	return previous_kind
+func peek_next_kind() -> int:
+	return karma_draw.peek()
 
 func offer(at: Vector2) -> void:
+	interaction.clear()
 	next_instance += 1
 	center = at
 	coord = field.chunk_at(at)
-	kind = next_kind()
+	kind = karma_draw.take()
 	discovered = false
 	state = State.OFFERED
 
+## Only an existing encounter may advertise a location; a result uses the
+## normal result banner and no longer occupies the navigation channels.
+func has_navigation_marker() -> bool:
+	return (state == State.OFFERED or state == State.ACTIVE) and kind >= 0 and kind < C.TITLES.size()
+
+func offer_caption() -> String:
+	# Do not spoil the selected encounter until the player opens the event.
+	return "开启事件" if state == State.OFFERED else ""
+
 func interact() -> bool:
+	# Repeated F consumes the event action without resetting the active channel.
+	if not interaction.is_empty():
+		return true
 	var at: Vector2 = field.player.position
 	if state == State.OFFERED and at.distance_to(center) <= USE_RADIUS:
 		start()
@@ -145,21 +175,70 @@ func interact() -> bool:
 	if kind == C.Kind.INTERACT or kind == C.Kind.ALTARS:
 		var index := closest_pending(at, targets)
 		if index >= 0:
-			done[index] = true
-			if all_finished():
-				if kind == C.Kind.INTERACT:
-					finish(true)
-				elif not elite_live:
-					elite_live = spawn_group(center, 1, "elite", -1, 2.5) == 1
-			return true
+			return _begin_interaction("activate", index, targets[index])
 	elif kind == C.Kind.RECOVER:
 		var index := closest_pending(at, tokens, false)
 		if index >= 0:
-			tokens.remove_at(index)
-			if kill_count == 3 and tokens.is_empty():
-				finish(true)
-			return true
+			return _begin_interaction("recover", index, tokens[index])
 	return false
+
+func _begin_interaction(action: String, index: int, point: Vector2) -> bool:
+	if field.player.dodge > 0.0 and not field.player.forced_motion:
+		return false
+	interaction = {"action":action, "index":index, "point":point, "elapsed":0.0,
+		"instance":next_instance}
+	return true
+
+## Keep the same object selected by F, independent of knockback or a nearer object.
+## If that object retires, neither the bar nor the completion may jump to another one.
+func interaction_point() -> Vector2:
+	if interaction.is_empty() or interaction.instance != next_instance:
+		return Vector2.INF
+	var point: Vector2 = interaction.point
+	match interaction.action:
+		"activate":
+			var index: int = interaction.index
+			if state == State.ACTIVE and kind in [C.Kind.INTERACT, C.Kind.ALTARS] \
+				and index >= 0 and index < targets.size() and index < done.size() and targets[index] == point and not done[index]:
+				return point
+		"recover":
+			if state == State.ACTIVE and kind == C.Kind.RECOVER and tokens.has(point):
+				return point
+	return Vector2.INF
+
+func _tick_interaction(delta: float) -> void:
+	if interaction.is_empty():
+		return
+	# Use actual voluntary movement, not HP loss or forced hit displacement.
+	# A cancelled channel changes no target, timer, reward or event step.
+	var displaced_by_damage: bool = field.player.forced_motion or field.player.knockback_time > 0.0
+	if not interaction_point().is_finite() or field.player.dead \
+		or (not displaced_by_damage and (field.player.ordinary_motion or field.player.dodge > 0.0)):
+		interaction.clear()
+		return
+	interaction.elapsed = minf(INTERACTION_SECONDS, float(interaction.elapsed) + maxf(0.0, delta))
+	if float(interaction.elapsed) < INTERACTION_SECONDS - 0.00001:
+		return
+	var completed := interaction
+	interaction = {}
+	if completed.instance != next_instance:
+		return
+	var index: int = completed.index
+	match completed.action:
+		"activate":
+			if state == State.ACTIVE and index >= 0 and index < done.size() and not done[index]:
+				done[index] = true
+				if all_finished():
+					if kind == C.Kind.INTERACT:
+						finish(true)
+					else:
+						tick_mechanic()
+		"recover":
+			var token := tokens.find(completed.point)
+			if state == State.ACTIVE and token >= 0:
+				tokens.remove_at(token)
+				if carrier_kills == Pressure.RECOVERY_ITEMS and tokens.is_empty():
+					finish(true)
 
 func closest_pending(at: Vector2, points: Array[Vector2], check_done := true) -> int:
 	var best := -1
@@ -175,12 +254,18 @@ func all_finished() -> bool:
 	return not done.has(false)
 
 func start() -> void:
+	interaction.clear()
 	discovered = true
 	used[coord] = true
 	state = State.ACTIVE
 	elapsed = 0.0
 	waves = 0
 	kill_count = 0
+	carrier_kills = 0
+	pressure_budget = Pressure.plan(field.level)
+	escorts_spawned = false
+	attack_slots_left = 0
+	spawn_retry_at = 0.0
 	objective_hp = 100.0
 	buffs = 0
 	support_charge = 0.0
@@ -195,7 +280,13 @@ func start() -> void:
 		C.Kind.INTERACT, C.Kind.SECTORS, C.Kind.ALTARS:
 			var count := 2 if kind == C.Kind.ALTARS else 3
 			var rotation := rng.randf() * TAU
-			var radius := 102.0 if kind == C.Kind.SECTORS else 122.0
+			if kind == C.Kind.INTERACT:
+				var layout: Dictionary = field.infinite_layout.active_chunks.get(coord, {})
+				if not layout.is_empty():
+					var chosen := Placement.interact_rotation(layout, center, roundi(rotation / TAU * Placement.INTERACT_ROTATIONS))
+					if is_finite(chosen):
+						rotation = chosen
+			var radius := 102.0 if kind == C.Kind.SECTORS else Placement.INTERACT_RING if kind == C.Kind.INTERACT else 122.0
 			for i in count:
 				targets.append(center + Vector2.from_angle(rotation + TAU * i / count) * radius)
 				done.append(false)
@@ -204,33 +295,35 @@ func start() -> void:
 			tick_mechanic()
 
 func tick_mechanic() -> void:
+	if kind == C.Kind.DEFEND and elapsed >= DEFEND_TIME:
+		finish(true)
+		return
+	if elapsed < spawn_retry_at:
+		return
 	match kind:
 		C.Kind.WAVES:
-			if mobs().is_empty() and waves < 2:
-				if spawn_group(center, 3 + waves, "wave", -1, 0.86) > 0:
+			if mobs().is_empty() and waves < Pressure.WAVE_COUNT:
+				if spawn_group(center, Pressure.wave_size(waves, pressure_budget), "wave", -1, 0.86) > 0:
 					waves += 1
 		C.Kind.SECTORS:
 			for i in targets.size():
 				if not armed[i] and field.player.position.distance_to(targets[i]) <= 69.0:
-					armed[i] = spawn_group(targets[i], 2, "sector", i, 0.92) == 2
+					armed[i] = spawn_group(targets[i], int(pressure_budget.sector), "sector", i, 0.92) > 0
 		C.Kind.ALTARS:
 			if all_finished() and not elite_live:
-				elite_live = spawn_group(center, 1, "elite", -1, 2.5) == 1
+				_spawn_leader("escort", int(pressure_budget.altar_escort), 2.5)
 		C.Kind.RECOVER:
-			if waves == 0:
-				waves = int(spawn_group(center, 3, "carrier", -1, 0.9) == 3)
+			if waves == 0 and spawn_group(center, int(pressure_budget.recovery), "carrier", -1, 0.9) > 0:
+				waves = 1
 		C.Kind.DEFEND:
-			if elapsed >= DEFEND_TIME:
-				finish(true)
-			elif waves < 3 and elapsed >= waves * 8.0 and spawn_group(center, 2, "raider") == 2:
+			if waves < Pressure.RAID_COUNT and elapsed >= waves * 8.0 and spawn_group(center, int(pressure_budget.raider), "raider") > 0:
 				waves += 1
 		C.Kind.EMPOWERED:
 			if not elite_live:
-				if spawn_group(center, 2, "support", -1, 0.72) == 2:
-					elite_live = spawn_group(center, 1, "elite", -1, 3.4) == 1
-				support_charge = elapsed + 4.0
+				if _spawn_leader("support", int(pressure_budget.support), 3.4):
+					support_charge = elapsed + Pressure.CHARGE_FIRST
 			elif elapsed >= support_charge and buffs < MAX_BUFF:
-				support_charge = elapsed + 4.0
+				support_charge = elapsed + Pressure.CHARGE_REPEAT
 				var elite := mobs("elite")
 				if not elite.is_empty() and not mobs("support").is_empty():
 					buffs += 1
@@ -240,6 +333,13 @@ func tick_mechanic() -> void:
 					entry.hp = minf(entry.max_hp, float(entry.hp) + float(entry.max_hp) * 0.1)
 					field.burst(body.position, Color("#dd94ed"))
 
+func _spawn_leader(role: String, escort_count: int, hp_scale: float) -> bool:
+	if not escorts_spawned:
+		escorts_spawned = spawn_group(center, escort_count, role, -1, 0.72) > 0
+	if escorts_spawned:
+		elite_live = spawn_group(center, 1, "elite", -1, hp_scale) == 1
+	return elite_live
+
 func mobs(role := "") -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	for entry: Dictionary in field.enemies:
@@ -248,29 +348,77 @@ func mobs(role := "") -> Array[Dictionary]:
 	return found
 
 func spawn_group(site: Vector2, count: int, role: String, sector := -1, hp_scale := 1.0) -> int:
-	var live := mobs().size()
-	if live + count > MAX_MOBS:
+	var active := mobs()
+	if active.size() + count > int(pressure_budget.live_cap):
 		return 0
-	var start_angle := rng.randf() * TAU
 	var roster: Array = C.ROSTER[field.level_id]
+	var occupied: Array[Vector2] = []
+	for entry: Dictionary in field.enemies:
+		if is_instance_valid(entry.body) and entry.body.position.distance_squared_to(site) < 380.0 * 380.0:
+			occupied.append(entry.body.position)
+	var points: Array[Vector2] = []
+	if role == "elite" and kind == C.Kind.ALTARS:
+		# The sealed center is a fixed objective, not a random pack location.
+		# If the player is standing on it, wait for a step clear of the seal.
+		if field.player.position.distance_to(center) >= 75.0:
+			points.append(center)
+	else:
+		var preferred := center.direction_to(site) if role == "sector" else Vector2.ZERO
+		points = Placement.group_points(field, site, count, role == "sector", rng.randf() * TAU, occupied, preferred)
+	if points.size() != count:
+		spawn_retry_at = elapsed + 0.25
+		return 0
+
+	# A placement is all-or-nothing: no invisible partial groups or kill quotas.
 	var new_group: Array[Dictionary] = []
 	for i in count:
-		var radius := 107.0 if sector < 0 else 44.0
-		if role == "elite" and kind == C.Kind.ALTARS:
-			radius = 0.0
-		var at := site + Vector2.from_angle(start_angle + TAU * i / count) * radius
-		var monster: int = 0 if role == "raider" else (roster[1] if role == "elite" else roster[(i + waves) % roster.size()])
+		var monster := _pick_group_kind(roster, role, i)
 		var row = field.enemy_config.row_for_kind(monster)
-		var entry: Dictionary = field.add_enemy_at(row, at, hp_scale)
+		var member_role := "escort" if role == "carrier" and i >= Pressure.RECOVERY_ITEMS else role
+		var entry: Dictionary = field.add_enemy_at(row, points[i], hp_scale, false, true)
 		if entry.is_empty():
 			for pending in new_group:
 				field.enemies.erase(pending)
 				pending.body.queue_free()
+			spawn_retry_at = elapsed + 0.25
 			return 0
-		entry.merge({"world_event": next_instance, "event_role": role, "event_sector": sector,
+		entry.hp = minf(float(entry.hp), Pressure.health_ceiling(member_role, field.level, field.basic_bolt_damage()))
+		entry.max_hp = entry.hp
+		entry.merge({"world_event": next_instance, "event_role": member_role, "event_sector": sector,
 			"event_base_damage": entry.body.damage_multiplier})
 		new_group.append(entry)
+	for entry in new_group:
+		EnemyArrival.begin(entry)
 	return count
+
+func _pick_group_kind(roster: Array, role: String, slot: int) -> int:
+	if role == "raider":
+		return 0 # Melee that can actually damage the guarded object.
+	if role == "elite":
+		return int(roster[1])
+	const RANGED := [2, 5, 6] # Spider, mushroom, water spirit; FieldEnemy.Kind.
+	var index := (slot + waves) % roster.size()
+	if RANGED.has(roster[index]) and slot % 3 != 0:
+		# Keep melee as the bulk of the group where the region provides it.
+		for candidate: int in roster:
+			if not RANGED.has(candidate):
+				return candidate
+	return int(roster[index])
+
+func refresh_attack_budget() -> void:
+	if state != State.ACTIVE:
+		return
+	var committed := 0
+	for entry in mobs():
+		if entry.event_role != "elite" and is_instance_valid(entry.body) and entry.body.committing_attack():
+			committed += 1
+	attack_slots_left = maxi(0, int(int(pressure_budget.attack_slots)) - committed)
+
+func reserve_attack() -> bool:
+	if attack_slots_left <= 0:
+		return false
+	attack_slots_left -= 1
+	return true
 
 func raid_target(entry: Dictionary) -> bool:
 	return state == State.ACTIVE and entry.get("world_event", -1) == next_instance and entry.get("event_role") == "raider"
@@ -278,7 +426,7 @@ func raid_target(entry: Dictionary) -> bool:
 func hit_objective(amount: float, _direction: Vector2) -> void:
 	if state != State.ACTIVE or field.player.position.distance_to(center) > 620.0:
 		return
-	objective_hp = maxf(0.0, objective_hp - amount * 0.6)
+	objective_hp = maxf(0.0, objective_hp - amount * Pressure.RAIDER_STRIKE_SCALE)
 	field.burst(center, Color("#e59e71"))
 	if objective_hp <= 0.0:
 		finish(false, "守卫目标已损毁")
@@ -289,7 +437,7 @@ func enemy_defeated(entry: Dictionary, at: Vector2) -> void:
 	kill_count += 1
 	match kind:
 		C.Kind.WAVES:
-			if waves == 2 and mobs().is_empty():
+			if waves == Pressure.WAVE_COUNT and mobs().is_empty():
 				finish(true)
 		C.Kind.SECTORS:
 			var i: int = entry.event_sector
@@ -299,8 +447,10 @@ func enemy_defeated(entry: Dictionary, at: Vector2) -> void:
 			if all_finished():
 				finish(true)
 		C.Kind.RECOVER:
-			# Recovery point must be in the already validated arena, even if the carrier chased far.
-			tokens.append(at if at.distance_to(center) <= Placement.ARENA - 20.0 else center)
+			if entry.event_role == "carrier":
+				carrier_kills += 1
+				# Keep tokens discoverable in the validated arena even if a carrier died far out.
+				tokens.append(at if at.distance_to(center) <= Placement.ARENA - 20.0 else center)
 		C.Kind.ALTARS, C.Kind.EMPOWERED:
 			if entry.event_role == "elite":
 				finish(true)
@@ -314,6 +464,7 @@ func mastery() -> bool:
 func finish(success: bool, reason := "") -> void:
 	if state != State.ACTIVE:
 		return
+	interaction.clear()
 	state = State.RESULT
 	result_left = 3.5
 	var mastered := success and mastery()
@@ -333,45 +484,52 @@ func finish(success: bool, reason := "") -> void:
 			result += " · 完成更多世界事件可找到 Boss 门"
 
 func _reward_fountain(mastered: bool) -> void:
-	var materials: Array = C.REWARDS[field.level_id]
-	var payout: Array[String] = [String(materials[0]), String(materials[0])]
-	if mastered:
-		payout.append(String(materials[1]))
+	var payout := C.payout(field.level_id, mastered)
 	# No use of the field/encounter random generators here: cosmetic scatter
 	# must not change the next event, enemy drops or checkpoint sequence.
 	var seed := int(field.infinite_layout.seed_value) ^ (next_instance * 7334147) \
 		^ (roundi(center.x) * 397) ^ roundi(center.y)
 	var rewards := Fountain.plan_rewards(center, payout, seed)
+	var occupied: Array[Vector2] = []
 	for unit: Dictionary in rewards:
+		var landing := Placement.payout_landing(field, center, unit.landing, occupied)
+		if not landing.is_equal_approx(center):
+			unit.bearing = center.angle_to_point(landing)
+		unit.landing = landing
+		occupied.append(landing)
 		field.spawn_event_reward(center, unit.landing, unit.material_id, unit.delay, unit.airtime, unit.peak_height)
 	if is_instance_valid(fountain):
 		fountain.play(center, rewards, seed)
 
 # Quick Alchemy has the existing in-run checkpoint. Do not resurrect a partially played encounter.
 func checkpoint() -> Dictionary:
-	return {"used_chunks": used.keys(), "previous_kind": previous_kind,
-		"deck": deck.duplicate(), "instance": next_instance, "rng_state": rng.state}
+	return {"used_chunks": used.keys(), "visited_cells": visited_cells.keys(),
+		"karma_draw": karma_draw.checkpoint(), "instance": next_instance, "rng_state": rng.state}
 
 func restore_checkpoint(snapshot: Dictionary) -> void:
+	interaction.clear()
 	if snapshot.is_empty():
 		return
 	for chunk in snapshot.get("used_chunks", []):
 		if chunk is Vector2i:
 			used[chunk] = true
-	previous_kind = int(snapshot.get("previous_kind", -1))
-	deck.assign(Array(snapshot.get("deck", [])).filter(func(value: Variant) -> bool: return pool.has(value)))
+	for cell in snapshot.get("visited_cells", []):
+		if cell is Vector2i:
+			visited_cells[cell] = true
 	next_instance = maxi(0, int(snapshot.get("instance", 0)))
 	rng.state = int(snapshot.get("rng_state", rng.state))
+	var saved_draw: Variant = snapshot.get("karma_draw", {})
+	karma_draw.restore(saved_draw if saved_draw is Dictionary else {}, int(snapshot.get("previous_kind", -1)), rng.state)
 	reset_distance(next_instance == 0)
 
 func objective() -> String:
 	var complete := done.count(true)
 	match kind:
 		C.Kind.INTERACT: return "激活机关  %d / 3" % complete
-		C.Kind.WAVES: return "击败事件敌人  %d / 7" % kill_count
+		C.Kind.WAVES: return "击败事件敌人  %d / %d" % [kill_count, Pressure.wave_total(pressure_budget)]
 		C.Kind.SECTORS: return "清剿区域  %d / 3" % complete
 		C.Kind.ALTARS: return "解除外围祭坛  %d / 2" % complete if complete < 2 else "击败中央精英"
-		C.Kind.RECOVER: return "击败携带者  %d / 3   ·   回收  %d / 3" % [kill_count, kill_count - tokens.size()]
+		C.Kind.RECOVER: return "击败携带者  %d / %d   ·   回收  %d / %d" % [carrier_kills, Pressure.RECOVERY_ITEMS, carrier_kills - tokens.size(), Pressure.RECOVERY_ITEMS]
 		C.Kind.DEFEND: return "耐久  %d%%   ·   坚守 %d 秒" % [ceili(objective_hp), ceili(maxf(0.0, DEFEND_TIME - elapsed))]
 		C.Kind.EMPOWERED: return "击败事件首领   ·   强化  %d / %d" % [buffs, MAX_BUFF]
 	return ""

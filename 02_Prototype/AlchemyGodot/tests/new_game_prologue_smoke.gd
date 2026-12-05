@@ -122,6 +122,11 @@ func run_checks() -> void:
 		quit(1)
 		return
 	check(menu.village_entries == 0 and menu.prologue.player.index == 0, "first launch shows the first illustration before entering village")
+	var opening_text: Label = menu.prologue.player.text_current
+	var outline: Color = opening_text.get_theme_color("font_outline_color")
+	var shadow: Color = opening_text.get_theme_color("font_shadow_color")
+	check(outline == Color(Color.WHITE, 0.86) and shadow.r == 1.0 and shadow.g == 1.0 and shadow.b == 1.0, "actual opening overlay applies the white outline and shadow to its dark caption")
+	check(opening_text.get_theme_stylebox("normal").bg_color.a == 0.0, "actual opening overlay leaves the caption without a box")
 	for path: String in ["Controls", "Caption", "CaptionBacking", "ControlBacking", "Controls/Hint", "Controls/Skip", "Controls/Next"]:
 		check(not menu.prologue.get_node(path).is_visible_in_tree(), "pure playback hides non-content UI: " + path)
 	check(not menu.prologue.get_node("Error").visible, "normal playback has no error or instruction overlay")
@@ -323,11 +328,17 @@ func run_checks() -> void:
 		var overlay: Control = menu.prologue
 		var player: Control = overlay.player
 		var last_index: int = overlay.book.pages.size() - 1
-		player.play(overlay.book, last_index)
+		player.play(overlay.book, last_index - 1)
 		player.advance()
-		check(player.index == last_index and player.phase == "hold", "last-page %s input starts from the fully visible final picture" % route)
 		player.advance()
-		check(player.index == last_index and player.phase == "hold" and player.text_current.text == "妈妈？", "last-page caption is not skipped on manual advance")
+		check(player.index == last_index - 1 and player.text_current.text == "妈妈？", "the original page eleven final question is unchanged")
+		player.advance()
+		player.advance()
+		check(player.index == last_index and player.phase == "enter", "page eleven leads into the new illustration rather than ending the book")
+		player.advance()
+		check(player.index == last_index and player.phase == "hold" and player.text_current.text == "把线索都翻出来！", "last-page %s shows the captain's first order" % route)
+		player.advance()
+		check(player.index == last_index and player.phase == "hold" and player.text_current.text == "魔女格蕾丝在哪？", "last-page caption is not skipped on manual advance")
 		player.advance()
 		check(player.index == last_index and player.phase == "exit", "last-page %s requires a distinct exit before completion" % route)
 		if route == "root_click":
