@@ -542,7 +542,7 @@ func _build_preview() -> void:
 	controls.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	controls.offset_left = 16
 	controls.offset_top = -46
-	previous_button = _button(controls, "上一页", func(): preview.play(book, maxi(0, preview.index - 1)), "Previous")
+	previous_button = _button(controls, "上一页", func(): preview.play(book, maxi(0, preview.index - 1), false), "Previous")
 	next_button = _button(controls, "确认", func(): preview.advance(), "Next")
 	previous_button.focus_mode = Control.FOCUS_NONE
 	next_button.focus_mode = Control.FOCUS_NONE
@@ -926,6 +926,7 @@ func start_preview(replay_only: bool = false) -> void:
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	preview_panel.show()
 	preview_panel.grab_focus()
+	preview.use_bookend_fades = not replay_only
 	if replay_only:
 		preview.replay(book, selected_index)
 	else:

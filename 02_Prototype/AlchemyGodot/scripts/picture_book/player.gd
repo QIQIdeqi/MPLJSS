@@ -12,12 +12,15 @@ const INK_SHADER = preload("res://scripts/picture_book/ink_reveal.gdshader")
 
 const DESIGN_SIZE := Vector2(1280, 720)
 const CUE_FADE_SECONDS := 0.24
+const BOOK_FADE_IN := 0.62
+const BOOK_FADE_OUT := 0.56
 
 var book: Resource
 var index: int = -1
 var is_transitioning: bool = false
 var is_playing: bool = false
 var input_enabled: bool = true
+@export var use_bookend_fades := false
 
 # Public for inspection/testing; these are the actual displayed buffers.
 var image_current: TextureRect
@@ -38,6 +41,9 @@ var _finished_sent: bool = false
 var _cue_index: int = -1
 var _ink_material: ShaderMaterial
 var _paper_material: ShaderMaterial
+var book_black: ColorRect
+var _opening_left := 0.0
+var _closing_from := 0.0
 
 func _ready() -> void:
 	_ensure_nodes()
@@ -76,6 +82,13 @@ func _ensure_nodes() -> void:
 	_paper_material.shader = INK_SHADER
 	text_previous = _make_text("PreviousText")
 	text_current = _make_text("CurrentText")
+	book_black = ColorRect.new()
+	book_black.name = "BookBlack"
+	book_black.color = Color.BLACK
+	book_black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(book_black)
+	book_black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	book_black.hide()
 	_fit()
 
 func _make_image(node_name: String) -> TextureRect:
@@ -171,7 +184,7 @@ func _valid_page(source: Resource, page_index: int) -> bool:
 func _phase(value: String) -> void:
 	var changed: bool = phase != value
 	phase = value
-	is_transitioning = value in ["enter", "exit"]
+	is_transitioning = value in ["enter", "exit", "black_finish"]
 	if changed:
 		phase_changed.emit(phase)
 
@@ -205,19 +218,22 @@ func show_static(source: Resource, page_index: int) -> void:
 		_phase("hold")
 		page_changed.emit(index)
 
-func play(source: Resource, page_index: int = 0) -> void:
-	_start(source, page_index, false)
+func play(source: Resource, page_index: int = 0, opening_fade := true) -> void:
+	_start(source, page_index, false, opening_fade)
 
 func replay(source: Resource, page_index: int) -> void:
 	_start(source, page_index, true)
 
-func _start(source: Resource, page_index: int, single: bool) -> void:
+func _start(source: Resource, page_index: int, single: bool, opening_fade := true) -> void:
 	stop()
 	_single_page = single
 	_finished_sent = false
 	if not _load_page(source, page_index):
 		return
 	is_playing = true
+	if use_bookend_fades and not single and opening_fade:
+		_opening_left = BOOK_FADE_IN
+		_black_alpha(1.0)
 	_begin_enter()
 
 func _begin_enter() -> void:
@@ -302,32 +318,70 @@ func _apply_hold(time: float) -> void:
 func has_pending_subtitle() -> bool:
 	return index >= 0 and book != null and _cue_index + 1 < book.pages[index].subtitle_cues.size()
 
+func _black_alpha(alpha: float) -> void:
+	if is_instance_valid(book_black):
+		book_black.modulate.a = alpha
+		book_black.visible = alpha > 0.0
+
+func _final_black_exit() -> bool:
+	return use_bookend_fades and is_playing and index == book.pages.size() - 1
+
+func _exit_seconds() -> float:
+	return BOOK_FADE_OUT if _final_black_exit() else float(book.pages[index].exit_duration)
+
 func _begin_exit() -> void:
 	_phase_time = 0.0
 	timeline_time = entrance_duration + book.pages[index].hold_seconds
 	text_previous.hide()
+	if _final_black_exit():
+		_start_black_out()
 	_phase("exit")
 	_apply_exit()
-	# Even a zero-duration exit remains a separate click migration.
+	# Even a zero-duration page exit remains a separate click migration.
+
+func _start_black_out() -> void:
+	_opening_left = 0.0
+	_closing_from = book_black.modulate.a if book_black.visible else 0.0
+
+func _apply_black_out() -> void:
+	_black_alpha(lerpf(_closing_from, 1.0, smoothstep(0.0, BOOK_FADE_OUT, _phase_time)))
 
 func _apply_exit() -> void:
+	if _final_black_exit():
+		_apply_black_out()
+		return
 	var alpha: float = 1.0 - _progress(_phase_time, 0.0, book.pages[index].exit_duration)
 	image_current.modulate.a = alpha
 	text_current.modulate.a = alpha
 
 func _complete_exit() -> void:
-	timeline_time = entrance_duration + book.pages[index].hold_seconds + book.pages[index].exit_duration
+	timeline_time = entrance_duration + book.pages[index].hold_seconds + _exit_seconds()
 	image_current.modulate.a = 0.0
 	text_current.modulate.a = 0.0
 	if index + 1 < book.pages.size():
 		_load_page(book, index + 1)
 		_begin_enter()
 	else:
-		is_playing = false
-		_phase("done")
-		if not _finished_sent:
-			_finished_sent = true
-			finished.emit()
+		_finish_book()
+
+func fade_out_and_finish() -> void:
+	if not is_playing or phase == "black_finish":
+		return
+	if not use_bookend_fades:
+		_finish_book()
+		return
+	_start_black_out()
+	_phase_time = 0.0
+	_phase("black_finish")
+
+func _finish_book() -> void:
+	if use_bookend_fades:
+		_black_alpha(1.0)
+	is_playing = false
+	_phase("done")
+	if not _finished_sent:
+		_finished_sent = true
+		finished.emit()
 
 ## Scrub the complete finite timeline, including hold on manual pages.
 ## Does not run, advance, or emit finished; out-of-range times clamp.
@@ -376,7 +430,10 @@ func _clear() -> void:
 	text_current.visible = false
 	_hide_previous()
 
-func stop() -> void:
+func stop(keep_black := false) -> void:
+	_opening_left = 0.0
+	if not keep_black:
+		_black_alpha(0.0)
 	is_playing = false
 	_single_page = false
 	_phase_time = 0.0
@@ -400,18 +457,29 @@ func advance() -> void:
 				timeline_time = entrance_duration + _phase_time
 			else:
 				_begin_exit()
-		"exit": _complete_exit()
+		"exit":
+			if not _final_black_exit():
+				_complete_exit()
 
 func _process(delta: float) -> void:
 	if not is_playing or book == null or index < 0:
 		return
 	var remaining: float = maxf(0.0, delta)
+	if _opening_left > 0.0:
+		_opening_left = maxf(0.0, _opening_left - remaining)
+		_black_alpha(smoothstep(0.0, BOOK_FADE_IN, _opening_left))
+	if phase == "black_finish":
+		_phase_time += remaining
+		_apply_black_out()
+		if _phase_time >= BOOK_FADE_OUT:
+			_finish_book()
+		return
 	# Bound zero-length automatic pages by the number of remaining phases.
 	for iteration in range((book.pages.size() - index) * 3 + 3):
 		if not is_playing:
 			return
 		var page: Resource = book.pages[index]
-		var duration: float = entrance_duration if phase == "enter" else page.exit_duration
+		var duration: float = entrance_duration if phase == "enter" else _exit_seconds()
 		if phase == "hold":
 			if not page.auto_advance:
 				_phase_time += remaining

@@ -68,7 +68,7 @@ func _phase_changed(value: String) -> void:
 
 func previous_page() -> void:
 	if book != null and not completion_requested and not leaving and modal.is_empty():
-		player.play(book, maxi(0, player.index - 1))
+		player.play(book, maxi(0, player.index - 1), false)
 
 func next_page() -> void:
 	if completion_requested or leaving or not modal.is_empty():
@@ -82,7 +82,7 @@ func finish_prologue() -> void:
 	if completion_requested or leaving:
 		return
 	completion_requested = true
-	player.stop()
+	player.stop(true)
 	completed.emit()
 
 func return_to_menu() -> void:
@@ -109,7 +109,7 @@ func wake_quick_skip() -> void:
 func _process(delta: float) -> void:
 	var dt := maxf(delta, 0.0)
 	var previous_idle := quick_idle
-	var quick_allowed := modal.is_empty() and not completion_requested and not leaving
+	var quick_allowed := modal.is_empty() and not completion_requested and not leaving and not _finishing_black()
 	if quick_allowed and $QuickSkip.visible and (quick_hover or $QuickSkip.get_global_rect().has_point(get_global_mouse_position())):
 		quick_idle = 0.0
 	else:
@@ -162,7 +162,8 @@ func _finish_close() -> void:
 	player.input_enabled = saved_input_enabled
 	grab_focus()
 	if action == "skip":
-		finish_prologue()
+		player.set_process(true)
+		player.fade_out_and_finish()
 	elif action == "replay":
 		var session_book: Resource = player.book
 		player.play(session_book if session_book != null else book, 0)
@@ -177,8 +178,11 @@ func _freeze() -> void:
 	$QuickSkip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	quick_hover = false
 
+func _finishing_black() -> bool:
+	return player.phase == "black_finish" or (player.phase == "exit" and player.index == book.pages.size() - 1)
+
 func pause_playback() -> void:
-	if completion_requested or leaving or (not modal.is_empty() and modal != "closing") or pending_action == "skip":
+	if _finishing_black() or completion_requested or leaving or (not modal.is_empty() and modal != "closing") or pending_action == "skip":
 		return
 	_freeze()
 	pending_action = ""
@@ -205,7 +209,7 @@ func replay_book() -> void:
 	_close_modal()
 
 func request_skip() -> void:
-	if completion_requested or leaving or modal not in ["", "pause"]:
+	if _finishing_black() or completion_requested or leaving or modal not in ["", "pause"]:
 		return
 	confirmation_source = modal
 	_freeze()

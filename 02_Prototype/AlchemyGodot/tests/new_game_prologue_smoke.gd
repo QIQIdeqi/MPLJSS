@@ -173,7 +173,8 @@ func run_checks() -> void:
 		menu.prologue.confirm_skip()
 		check(menu.village_entries == 0 and not menu.prologue.player.input_enabled, "confirmed skip holds input barrier until UI exit completes")
 		menu.prologue._process(0.5)
-		menu.prologue.finish_prologue()
+		check(menu.village_entries == 0 and menu.prologue.player.phase == "black_finish", "skip does not save or load the village before the black fade")
+		menu.prologue.player._process(menu.prologue.player.BOOK_FADE_OUT)
 		menu.prologue.next_page()
 	check(menu.village_entries == 1 and opening_completed(read_save(skip_path)), "explicit skip uses the same successful saved completion path")
 	await dispose(menu)
@@ -340,6 +341,8 @@ func run_checks() -> void:
 			confirm.pressed = true
 			confirm.keycode = KEY_ENTER if route == "enter" else KEY_SPACE
 			player._unhandled_input(confirm)
+		check(current_scene == menu and player.phase == "exit", "last-page input cannot cut through the bookend fade")
+		player._process(player.BOOK_FADE_OUT)
 		var destination := current_scene
 		if check(destination != menu and destination != null and destination.scene_file_path == "res://scenes/levels/village_greyford.tscn", "last-page %s input finishes into the actual village" % route):
 			destination.process_mode = Node.PROCESS_MODE_DISABLED
