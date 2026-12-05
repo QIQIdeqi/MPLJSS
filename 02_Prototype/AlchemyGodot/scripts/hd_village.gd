@@ -7,16 +7,24 @@ const V2_SCENERY := preload("res://scripts/hd_village_v2_layout.gd")
 const V2_GAMEPLAY := preload("res://scripts/village_v2_gameplay_runtime.gd")
 
 const LILITA := preload("res://scripts/lilita.gd")
-const CAPTAIN := preload("res://art/village_hd/npcs/npc_captain_down_idle.png")
 const TOWN_IDLE_FRAMES := 4
 const TOWN_IDLE_FPS := 4.0
 const TOWN_IDLE_PHASES := {&"V01": 0, &"V02": 1, &"soldier": 2, &"V04": 3}
+# Alias only the authored nameplate templates; the source roster/card identity is NPC ID.
+const TOWN_NAMEPLATE_ALIASES := {
+	"npc_captain": &"V01", "npc_villager_01": &"V02",
+	"npc_guard_stay": &"soldier", "npc_raziel_bench": &"V04",
+}
 const NPC_FACE_ENTER_RADIUS := 1.35
 const NPC_FACE_EXIT_RADIUS := 1.65
-const VILLAGER := preload("res://art/village_hd/npcs/npc_villager_01.png")
-const SOLDIER := preload("res://art/village_hd/npcs/npc_guard_stay.png")
-const RAZIEL := preload("res://art/village_hd/npcs/npc_raziel_bench.png")
 const TOWN_NAMEPLATE := preload("res://ui/VillageNameplate.tscn")
+const QUEST_HUD_ART := preload("res://ui/story_ui/quest_hud.gd")
+const QUEST_TARGET_ICON_PATH := "res://ui/story_ui/quest_target.svg"
+const QUEST_TARGET_SCREEN_SIZE := 34.0
+const QUEST_NAME_HEAD_GAP := 13.0
+const QUEST_BADGE_HEAD_GAP := 43.0
+const QUEST_RING_MIN_RADIUS := 38.0
+const QUEST_RING_CLEARANCE := 17.0
 
 @export var walker_height := 0.798
 # 是否显示身高参考标尺（一根半透明立柱，高度 = walker_height，跟随角色，用于对比）。
@@ -41,9 +49,14 @@ var cottage_state: RefCounted
 var cottage_art: COTTAGE_ART
 var village: Node2D
 var town_markers: Dictionary[StringName, Sprite3D] = {}
+var town_npc_cards: Dictionary[String, Sprite3D] = {}
 var npc_facing_active: Dictionary[StringName, bool] = {}
 var town_idle_time := 0.0
-var captain_post: StringName = &""
+var town_gate_marker: Label3D
+var town_gate_badge: Sprite3D
+var town_quest_target_texture: Texture2D
+var _town_card_images: Dictionary[Texture2D, Image] = {}
+var _town_card_anchors: Dictionary[String, Vector2] = {}
 
 func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted, field: Node2D) -> void:
 	cottage_state = state
@@ -97,89 +110,323 @@ func bind_cottage() -> void:
 
 func setup_town_markers() -> void:
 	var nameplates := TOWN_NAMEPLATE.instantiate()
-	for dialogue: Resource in village.TOWN_DIALOGUES:
-		match dialogue.id:
-			&"V01":
-				add_town_marker(nameplates, dialogue.id, dialogue.location, dialogue.target, CAPTAIN, 0.76)
-			&"V02":
-				add_town_marker(nameplates, dialogue.id, dialogue.location, dialogue.target, VILLAGER, walker_height)
-			&"V04":
-				add_town_marker(nameplates, dialogue.id, dialogue.location, dialogue.target, RAZIEL, 0.41)
-	var guard: Resource = village.TOWN_SOLDIER
-	add_town_marker(nameplates, guard.id, guard.location, guard.target, SOLDIER, 0.76)
+	if ResourceLoader.exists(QUEST_TARGET_ICON_PATH, "Texture2D"):
+		town_quest_target_texture = load(QUEST_TARGET_ICON_PATH) as Texture2D
+	town_gate_marker = nameplates.get_node("soldier/Nameplate").duplicate() as Label3D
+	town_gate_marker.name = "GateStoryTarget"
+	town_gate_marker.text = "雾门"
+	town_gate_marker.position = mapping.world_at(village.GATE) + Vector3(0.0, 0.72, 0.0)
+	town_gate_marker.modulate = Color("#ffdd89")
+	_style_story_name(town_gate_marker)
+	add_child(town_gate_marker)
+	for row: Dictionary in village.story_npc_views():
+		var npc_id := str(row.id)
+		if town_npc_cards.has(npc_id):
+			continue
+		var alias := StringName(TOWN_NAMEPLATE_ALIASES.get(npc_id, npc_id))
+		var appearance := str(row.appearance)
+		var texture := load(appearance) as Texture2D if not appearance.is_empty() and ResourceLoader.exists(appearance) else null
+		var height := walker_height if alias == &"V02" else 0.41 if alias == &"V04" else 0.76
+		var card := add_town_marker(nameplates, alias, row.position, row.name, texture, height)
+		var default_appearance := str(village.story_plan.find_npc(npc_id).get("appearance", ""))
+		card.set_meta("story_default", default_appearance)
+		card.set_meta("story_height", height)
+		card.set_meta("story_appearance", appearance)
+		if appearance != default_appearance:
+			_set_story_card_appearance(card, appearance)
+		town_npc_cards[npc_id] = card
+	# Finish cloning nameplates first; an NPC fallback must never inherit the
+	# fog gate's own icon as a second child.
+	town_gate_badge = _add_story_target_badge(town_gate_marker)
 	nameplates.free()
 
-func add_town_marker(nameplates: Node, id: StringName, at: Vector2, caption: String, texture: Texture2D, height: float) -> void:
+func add_town_marker(nameplates: Node, id: StringName, at: Vector2, caption: String, texture: Texture2D, height: float) -> Sprite3D:
 	var card := make_card(texture, height)
 	card.name = id
 	card.rotation_degrees.x = 0.0
 	card.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	card.hframes = TOWN_IDLE_FRAMES
-	card.frame = TOWN_IDLE_PHASES[id]
-	card.offset.y = 103.0 - texture.get_height() * 0.5
+	var legacy_atlas := texture != null and TOWN_IDLE_PHASES.has(id)
+	card.hframes = TOWN_IDLE_FRAMES if legacy_atlas else 1
+	card.frame = int(TOWN_IDLE_PHASES.get(id, 0)) if legacy_atlas else 0
+	if legacy_atlas:
+		card.offset.y = 103.0 - texture.get_height() * 0.5
 	card.position = mapping.world_at(at)
 	if id == &"V01" or id == &"V04":
 		card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 	if id == &"V04":
-		card.position.y += 0.36
 		# Register the painted book above the tabletop at its fixed world position.
+		card.position.y += 0.36
 		card.offset.y -= 28.0
 	add_child(card)
 	town_markers[id] = card
 
-	var marker := nameplates.get_node("%s/Nameplate" % id) as Label3D
-	marker.get_node("Background").owner = null
-	marker.owner = null
-	marker.get_parent().remove_child(marker)
+	var marker := nameplates.get_node_or_null("%s/Nameplate" % id) as Label3D
+	if marker == null:
+		marker = town_gate_marker.duplicate() as Label3D
+		marker.name = "Nameplate"
+		marker.position = Vector3(0.0, 0.91, 0.0)
+		marker.modulate = Color.WHITE
+	else:
+		marker.owner = null
+		marker.get_parent().remove_child(marker)
 	marker.text = caption
+	_style_story_name(marker)
 	card.add_child(marker)
-	if id == &"V02":
-		marker.position.y += walker_height - 0.798
+	_add_story_target_badge(marker)
+	return card
+
+func _style_story_name(marker: Label3D) -> void:
+	# The editor template's legacy filled plate is not a runtime backdrop.
+	# A measured, softly fading scrim only helps the text over bright roofs.
+	var background := marker.get_node_or_null("Background")
+	if background != null:
+		marker.remove_child(background)
+		background.queue_free()
+	marker.outline_size = 5
+	if marker.has_node("NameScrim"):
+		return
+	var scrim := Sprite3D.new()
+	scrim.name = "NameScrim"
+	scrim.texture = QUEST_HUD_ART._get_scrim()
+	scrim.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	scrim.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	scrim.shaded = false
+	scrim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	scrim.render_priority = -1
+	marker.add_child(scrim)
+
+
+func _add_story_target_badge(marker: Label3D) -> Sprite3D:
+	var badge := Sprite3D.new()
+	badge.name = "StoryTargetBadge"
+	badge.texture = town_quest_target_texture
+	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	badge.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	badge.shaded = false
+	badge.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+	badge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	badge.modulate = Color.WHITE
+	badge.hide()
+	# The node sits here for visibility/ownership only; its transform will be
+	# positioned from the actor's head, never from the label's text bounds.
+	marker.add_child(badge)
+	return badge
+
+
+func _story_card_head_world(card: Sprite3D) -> Vector3:
+	var texture := card.texture
+	if texture == null:
+		return card.to_global(Vector3.UP * float(card.get_meta("story_height", 0.76)))
+	var source := Rect2i(Vector2i.ZERO, Vector2i(texture.get_size()))
+	if card.region_enabled:
+		source = Rect2i(card.region_rect)
+	var size := Vector2i(floori(float(source.size.x) / card.hframes), floori(float(source.size.y) / card.vframes))
+	if size.x <= 0 or size.y <= 0:
+		return card.global_position
+	var frame_origin := source.position + card.frame_coords * size
+	var key := "%s:%s:%s" % [texture.get_instance_id(), frame_origin, size]
+	if not _town_card_anchors.has(key):
+		_town_card_anchors[key] = _story_card_head_in_frame(texture, Rect2i(frame_origin, size))
+	var head: Vector2 = _town_card_anchors[key]
+	var frame_x := head.x - float(size.x) * 0.5
+	if card.flip_h:
+		frame_x = -frame_x
+	var local_pixels := Vector2(frame_x, float(size.y) * 0.5 - head.y) + card.offset
+	return card.to_global(Vector3(local_pixels.x, local_pixels.y, 0.0) * card.pixel_size)
+
+
+func _story_card_head_in_frame(texture: Texture2D, source: Rect2i) -> Vector2:
+	var empty_fallback := Vector2(float(source.size.x) * 0.5, 0.0)
+	var image: Image = _town_card_images.get(texture)
+	if image == null:
+		image = texture.get_image()
+		if image == null or (image.is_compressed() and image.decompress() != OK):
+			return empty_fallback
+		_town_card_images[texture] = image
+	if not Rect2i(Vector2i.ZERO, image.get_size()).encloses(source):
+		return empty_fallback
+	var first_row := source.size.y
+	# Start at the actual opaque silhouette, not the outer padded atlas cell.
+	# Average the upper quarter's ink, which avoids following a hand or weapon
+	# on the body. Each texture/frame is sampled once, not every frame render.
+	for y in source.size.y:
+		for x in source.size.x:
+			if image.get_pixel(source.position.x + x, source.position.y + y).a >= 0.48:
+				first_row = y
+				break
+		if first_row < source.size.y:
+			break
+	if first_row >= source.size.y:
+		return empty_fallback
+	var stripe_end := mini(source.size.y, first_row + maxi(3, floori(source.size.y * 0.24)))
+	var x_sum := 0.0
+	var samples := 0
+	for y in range(first_row, stripe_end):
+		for x in source.size.x:
+			if image.get_pixel(source.position.x + x, source.position.y + y).a >= 0.48:
+				x_sum += float(x) + 0.5
+				samples += 1
+	return Vector2(x_sum / maxi(1, samples), float(first_row))
+
+
+func _update_story_name_geometry(card: Sprite3D, marker: Label3D, badge: Sprite3D) -> void:
+	var head := _story_card_head_world(card)
+	var point := camera.unproject_position(head)
+	var depth := -camera.to_local(head).z
+	if not point.is_finite() or depth <= camera.near:
+		marker.hide()
+		return
+	marker.show()
+	var name_point := point - Vector2(0.0, QUEST_NAME_HEAD_GAP)
+	marker.global_position = camera.project_position(name_point, depth)
+	_place_story_name_scrim(marker, name_point, depth)
+	_place_story_badge(badge, point - Vector2(0.0, QUEST_BADGE_HEAD_GAP), depth)
+
+
+func _place_story_name_scrim(marker: Label3D, screen: Vector2, depth: float) -> void:
+	var scrim := marker.get_node_or_null("NameScrim") as Sprite3D
+	if scrim == null or not screen.is_finite() or depth <= camera.near:
+		return
+	scrim.visible = not marker.text.strip_edges().is_empty()
+	if not scrim.visible:
+		return
+	var font := marker.font if marker.font != null else ThemeDB.fallback_font
+	if marker.get_meta("scrim_caption", "") != marker.text:
+		marker.set_meta("scrim_caption", marker.text)
+		marker.set_meta("scrim_text_width", font.get_string_size(marker.text, HORIZONTAL_ALIGNMENT_LEFT, -1, marker.font_size).x)
+	var step := camera.project_position(screen + Vector2.RIGHT, depth).distance_to(marker.global_position)
+	var text_world_width := float(marker.get_meta("scrim_text_width", 0.0)) * marker.pixel_size
+	var text_world_height := font.get_height(marker.font_size) * marker.pixel_size
+	var texture_size := scrim.texture.get_size()
+	scrim.pixel_size = maxf(0.00005, step)
+	var w := text_world_width / scrim.pixel_size + 18.0
+	var h := text_world_height / scrim.pixel_size + 12.0
+	scrim.scale = Vector3(w / texture_size.x, h / texture_size.y, 1.0)
+	scrim.modulate.a = 0.72 * marker.modulate.a
+
+
+func _place_story_badge(badge: Sprite3D, screen: Vector2, depth: float) -> void:
+	if badge.texture == null or depth <= camera.near or not screen.is_finite():
+		return
+	var position_on_ray := camera.project_position(screen, depth)
+	var edge := camera.project_position(screen + Vector2(QUEST_TARGET_SCREEN_SIZE, 0.0), depth)
+	var texture_width := maxf(1.0, badge.texture.get_width())
+	badge.global_position = position_on_ray
+	badge.pixel_size = position_on_ray.distance_to(edge) / texture_width
+
+
+## HUD projection helpers; the full-rect HD viewport and the overlaid 2D
+## controls share the same content-space pixels, independent of monitor scale.
+func project_story_ground(at: Vector2) -> Vector2:
+	return camera.unproject_position(mapping.world_at(at))
+
+
+func project_story_player_feet() -> Vector2:
+	return camera.unproject_position(walker_card.global_position)
+
+
+## Body-centered ring uses projected standing height to clear the sprite even
+## in street-view or indoor close-ups. The direction still comes from the
+## projected ground points, so lifting the ring does not skew the bearing.
+func project_story_player_navigation() -> Dictionary:
+	var feet := project_story_player_feet()
+	var stance := walker_card.to_global(Vector3.UP * (float(LILITA.STANDING_HEIGHT) * walker_card.pixel_size))
+	var head := camera.unproject_position(stance)
+	var height := feet.distance_to(head)
+	return {"feet": feet, "head": head, "center": (feet + head) * 0.5,
+		"radius": maxf(QUEST_RING_MIN_RADIUS, height * 0.5 + QUEST_RING_CLEARANCE)}
+
 
 func update_town_markers(delta: float) -> void:
 	var indoor: bool = cottage_state.interior_t > 0.0
-	var post: StringName = village.town_captain_post
-	if post != captain_post:
-		captain_post = post
-		if not post.is_empty():
-			var captain := town_markers[&"V01"]
-			captain.position = mapping.world_at(village.town_dialogue_at(post).location)
-			captain.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED if post == &"V01" else SpriteBase3D.ALPHA_CUT_DISCARD
 	town_idle_time = fposmod(town_idle_time + delta, TOWN_IDLE_FRAMES / TOWN_IDLE_FPS)
 	var tick := int(town_idle_time * TOWN_IDLE_FPS)
 	var book_awake: bool = village.town_done(&"V03")
-	for id: StringName in town_markers:
-		var card := town_markers[id]
-		var beat := post if id == &"V01" else id
-		card.frame = 0 if id == &"V04" and not book_awake else (tick + int(TOWN_IDLE_PHASES[id])) % TOWN_IDLE_FRAMES
-		match id:
-			&"V01":
-				card.visible = (post == &"V01" and indoor) or post == &"V03"
-			&"V04":
-				card.visible = indoor
+	var target: String = village.town_task_target()
+	var tracking_visible: bool = not village.has_method("quest_ui_suppressed") or not village.quest_ui_suppressed()
+	var gate_tracked: bool = target == "gate" and (not village.has_method("town_task_tracks_fog_gate") or village.town_task_tracks_fog_gate())
+	town_gate_marker.visible = tracking_visible and not indoor and gate_tracked
+	town_gate_badge.visible = town_gate_marker.visible and town_gate_badge.texture != null
+	if town_gate_badge.visible:
+		var gate_position := town_gate_marker.global_position
+		var gate_screen := camera.unproject_position(gate_position)
+		var gate_depth := -camera.to_local(gate_position).z
+		_place_story_name_scrim(town_gate_marker, gate_screen, gate_depth)
+		_place_story_badge(town_gate_badge, gate_screen - Vector2(0.0, 29.0), gate_depth)
+	for row: Dictionary in village.story_npc_views():
+		var card: Sprite3D = town_npc_cards.get(row.id)
+		if card == null:
+			continue
+		var alias: StringName = card.name
+		var appearance := str(row.appearance)
+		if str(card.get_meta("story_appearance", "")) != appearance:
+			_set_story_card_appearance(card, appearance)
+		var beat := StringName(row.step_id if not str(row.step_id).is_empty() else row.id)
+		card.position = mapping.world_at(row.position)
+		if alias == &"V04":
+			card.position.y += 0.36
+		var row_indoor: bool = row.area == "interior"
+		card.visible = row.visible and (not row_indoor or indoor)
+		card.modulate.a = float(row.alpha)
+		card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED if row_indoor or row.departing else SpriteBase3D.ALPHA_CUT_DISCARD
+		if row.departing and not row_indoor and cottage_state.interior_t == 1.0:
+			card.visible = false
+		if card.hframes > 1:
+			card.frame = 0 if alias == &"V04" and not book_awake else (tick + int(TOWN_IDLE_PHASES.get(alias, 0))) % card.hframes
 		var marker := card.get_node("Nameplate") as Label3D
-		var selected: bool = not beat.is_empty() and (village.town_candidate == beat or (
+		var selected: bool = (village.town_candidate == beat or (
 			village.active_dialogue != null and village.active_dialogue.id == beat
-		))
-		var ready: bool = village.town_dialogue_ready(beat)
-		if id != &"V04" and card.visible:
+		)) and not row.departing
+		if row.departing:
+			var direction: Vector2 = row.departure_direction
+			card.flip_h = direction.x < 0.0
+			card.position.y += absf(sin(float(row.alpha) * TAU * 3.0)) * 0.04
+		elif alias != &"V04" and card.visible:
 			var in_dialogue: bool = village.active_dialogue != null and village.active_dialogue.id == beat
 			var dist := Vector2(walker_card.position.x - card.position.x, walker_card.position.z - card.position.z).length()
-			var was_facing: bool = bool(npc_facing_active.get(id, false))
+			var was_facing: bool = bool(npc_facing_active.get(alias, false))
 			var now_facing := in_dialogue or (dist <= (NPC_FACE_EXIT_RADIUS if was_facing else NPC_FACE_ENTER_RADIUS))
-			npc_facing_active[id] = now_facing
+			npc_facing_active[alias] = now_facing
 			if now_facing:
 				var dx := walker_card.position.x - card.position.x
 				if absf(dx) > 0.08:
 					card.flip_h = dx < 0.0
 			else:
 				card.flip_h = false
-		var caption: String = village.town_dialogue_at(id).target
-		if id == &"V04" and book_awake:
+		var dialogue: Resource = village.town_dialogue_at(beat)
+		var caption: String = dialogue.target if dialogue != null else str(row.name)
+		if alias == &"V04" and book_awake:
 			caption = "拉结尔"
-		marker.text = ("！" if ready else "") + caption
-		marker.modulate = Color("#ffdd89") if ready else (Color("#fff3de") if selected else Color("#b9ad9b"))
+		marker.text = caption
+		marker.modulate = Color("#fff3de") if selected else Color("#e5d9bd")
+		marker.modulate.a = float(row.alpha)
 		marker.outline_modulate = Color("#38291c") if selected else Color("#191411")
+		marker.outline_modulate.a = 0.94 * float(row.alpha)
+		var badge := marker.get_node("StoryTargetBadge") as Sprite3D
+		var npc_tracked: bool = target == str(row.id) and (not village.has_method("town_task_tracks_npc") or village.town_task_tracks_npc(str(row.id)))
+		badge.visible = tracking_visible and npc_tracked and card.visible and badge.texture != null
+		badge.modulate = Color(Color.WHITE, float(row.alpha))
+		if card.visible:
+			_update_story_name_geometry(card, marker, badge)
+
+
+func _set_story_card_appearance(card: Sprite3D, appearance: String) -> void:
+	var texture := load(appearance) as Texture2D if not appearance.is_empty() and ResourceLoader.exists(appearance, "Texture2D") else null
+	card.texture = texture
+	var alias: StringName = card.name
+	var is_atlas := texture != null and TOWN_IDLE_PHASES.has(alias) and appearance == str(card.get_meta("story_default", ""))
+	card.hframes = TOWN_IDLE_FRAMES if is_atlas else 1
+	card.frame = int(TOWN_IDLE_PHASES.get(alias, 0)) if is_atlas else 0
+	var height := float(card.get_meta("story_height", 0.76))
+	if texture != null:
+		card.pixel_size = height / maxf(1.0, texture.get_height())
+		card.offset.y = 103.0 - texture.get_height() * 0.5 if is_atlas else texture.get_height() * 0.5
+	else:
+		card.pixel_size = height / 512
+		card.offset.y = 0.0
+	if alias == &"V04":
+		card.offset.y -= 28.0
+	card.set_meta("story_appearance", appearance)
 
 
 func make_card(texture: Texture2D, height: float) -> Sprite3D:

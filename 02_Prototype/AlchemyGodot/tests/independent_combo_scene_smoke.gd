@@ -95,7 +95,7 @@ func _equip(id: StringName, split: bool) -> void:
 		battle.player.hurt_expression_time = 0.0
 		battle.player.update_pose(battle.player.pose, 0.0)
 	_set_motion(origin, origin)
-	battle.hp = 90.0
+	battle.hp = battle.MAX_HP - 30.0
 	battle.hurt_cooldown = 0.0
 	battle.set_test_dummy_count(3)
 	battle.set_test_split(split)
@@ -355,7 +355,7 @@ func _coat(split: bool) -> void:
 	_expect(not battle.hurt(20.0) and skills.combo_rules.ready(ID), "An avoided hit preserves the coat")
 	battle.player.dodge = 0.0
 	_expect(battle.hurt(20.0, Vector2.ZERO, battle.enemies[0].body), "A real enemy hit resolves")
-	_expect(is_equal_approx(battle.hp, 76.8) and not skills.combo_rules.ready(ID),
+	_expect(is_equal_approx(battle.hp, battle.MAX_HP - 43.2) and not skills.combo_rules.ready(ID),
 		"The coat mitigates 6.8 out of 20 once")
 	_expect(_visual_states(ID, world.combo_effects._fx._clips).size() == 2,
 		"Absorption and counter launch each emit one visual")
@@ -385,7 +385,7 @@ func _mirror(split: bool) -> void:
 		and is_equal_approx(float(active[0].width), 0.44 * SKILLS.UNIT), "Reflected wave uses the actual width")
 	await _capture("mirror", split)
 	_advance(13)
-	_expect(battle.web_shots.is_empty() and is_equal_approx(battle.hp, 90.0),
+	_expect(battle.web_shots.is_empty() and is_equal_approx(battle.hp, battle.MAX_HP - 30.0),
 		"Mirror intercepts the actual enemy bullet before hurt")
 	_expect(not skills.combo_rules.ready(ID), "Intercept, not creating the mirror, spends cooldown")
 	var clips := _visual_states(ID, world.combo_effects._fx._clips)
@@ -475,7 +475,7 @@ func _cleanser(split: bool) -> void:
 		"Ordinary dodge carves an authoritative source-specific gap from the real spore zone")
 	_set_motion(center, center)
 	_advance(45)
-	_expect(is_equal_approx(battle.hp, 90.0), "Standing in that gap prevents the actual hazard hit")
+	_expect(is_equal_approx(battle.hp, battle.MAX_HP - 30.0), "Standing in that gap prevents the actual hazard hit")
 	await _capture("cleanser_spores", split)
 
 func _gate(split: bool) -> void:
@@ -537,7 +537,7 @@ func _dew(split: bool) -> void:
 	await _capture("dew", split)
 	_set_motion(origin, active[0].target)
 	_advance(1)
-	_expect(is_equal_approx(float(battle.hp), 100.0), "Actual pickup adds exactly 10 life under either ability")
+	_expect(is_equal_approx(float(battle.hp), battle.MAX_HP - 20.0), "Actual pickup adds exactly 10 life under either ability")
 
 
 func _actual_kill() -> void:

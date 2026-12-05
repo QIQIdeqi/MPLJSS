@@ -5,7 +5,6 @@ const SECTION := "quick_alchemy"
 const MIN_MATERIALS := 2
 const MAX_MATERIALS := 4
 const REVEAL_SECONDS := 0.65
-const RESULT_BEFORE_CHOICE_SECONDS := 0.55
 const NAMES := ["未中奖", "小奖", "大奖", "头奖"]
 # First-playtest values. Order matches the result art and reward table.
 const WEIGHTS := [4000, 4500, 1300, 200]
@@ -18,7 +17,6 @@ var field: Node2D
 var receipt: Dictionary = {}
 var draft: Dictionary = {}
 var reveal_left := 0.0
-var choosing := false
 
 func setup(source: Node2D) -> void:
 	field = source
@@ -28,6 +26,15 @@ static func saved_receipt(save: ConfigFile, run_id: String) -> Dictionary:
 	if run_id.is_empty():
 		return {}
 	return save.get_value(SECTION, run_id + ":" + POINT_ID, {}).duplicate(true)
+
+static func resume_state(saved: Dictionary) -> Dictionary:
+	var state: Dictionary = saved.get("state", {}).duplicate(true)
+	var chosen: Dictionary = saved.get("selected", {})
+	if not chosen.is_empty():
+		state.quick_alchemy_pick = chosen
+	elif saved.get("reward") == "level" and not state.has("skill_points"):
+		state.skill_points = 1
+	return state
 
 func available_materials() -> Dictionary:
 	var ledger: RunMaterialLedger = field.run_manager.ledger
@@ -97,7 +104,7 @@ func lock_draw(materials: Dictionary) -> Dictionary:
 				label = "金币 +%d" % amount
 	elif grade == 3:
 		reward = "level"
-		label = "等级 +1"
+		label = "等级 +1 · 技能点 +1"
 		if rng.randi_range(0, 1) == 1:
 			var eligible := []
 			for runtime in field.alchemy_system.skills.runtimes:
@@ -139,21 +146,16 @@ func settle() -> bool:
 			var runtime: SkillRuntime = field.alchemy_system.skills.runtime_for(draft.skill_id)
 			if runtime == null or runtime.level >= UpgradeManager.MAX_SKILL_LEVEL:
 				draft.reward = "level"
-				draft.label = "等级 +1"
+				draft.label = "等级 +1 · 技能点 +1"
 			else:
 				for skill in state.skills:
 					if skill.id == draft.skill_id:
 						skill.level += 1
 	var result := draft.duplicate(true)
-	result.candidates = []
-	result.selected = {}
 	if draft.reward == "level":
 		state.level += 1
-		var upgrades: RandomNumberGenerator = field.alchemy_system.upgrades.rng
-		var previous_rng_state := upgrades.state
-		result.candidates = field.alchemy_system.roll_upgrades()
-		state.upgrade_rng_state = upgrades.state
-		upgrades.state = previous_rng_state
+		state.skill_points = int(state.get("skill_points", 0)) + 1
+		state.hp = field.MAX_HP
 	result.state = state
 	var before: Dictionary = field.profile_store.snapshot()
 	field.save.set_value(SECTION, "misses", result.misses)
@@ -166,6 +168,11 @@ func settle() -> bool:
 	field.coins = state.coins
 	field.level = state.level
 	field.xp = state.xp
+	field.skill_points = state.skill_points
+	if result.reward == "level":
+		var restored := maxf(0.0, float(state.hp) - field.hp)
+		field.hp = state.hp
+		field.present_level_gain(restored)
 	if result.reward == "skill":
 		field.alchemy_system.apply_upgrade({"type": UpgradeManager.CAT_SKILL_UPGRADE, "skill_id": result.skill_id})
 	field.alchemy_system.upgrades.rng.state = state.upgrade_rng_state
@@ -173,39 +180,11 @@ func settle() -> bool:
 	reveal_left = REVEAL_SECONDS
 	return true
 
-func pending() -> bool:
-	return not receipt.get("candidates", []).is_empty() and receipt.get("selected", {}).is_empty()
-
 func tick(delta: float) -> void:
-	reveal_left = maxf(-RESULT_BEFORE_CHOICE_SECONDS, reveal_left - delta)
-	if reveal_left > -RESULT_BEFORE_CHOICE_SECONDS or not pending() or choosing or field.upgrade_ui.visible:
-		return
-	choosing = true
-	field.upgrade_ui.offer(receipt.candidates)
-
-func choose(pick: Dictionary) -> bool:
-	if not choosing or not pending() or not receipt.candidates.has(pick):
-		return false
-	choosing = false
-	var result := receipt.duplicate(true)
-	result.selected = pick
-	# Save the pre-choice state and the choice together. Restoring applies it once
-	# to that state, even if the scene closed before it could apply live.
-	if field.field_events:
-		result.state = checkpoint()
-	var before: Dictionary = field.profile_store.snapshot()
-	field.save.set_value(SECTION, field.run_manager.run_id + ":" + POINT_ID, result)
-	if not field.profile_store.save_profile():
-		field.profile_store.restore(before)
-		return false
-	receipt = result
-	return true
+	reveal_left = maxf(0.0, reveal_left - delta)
 
 func checkpoint() -> Dictionary:
 	var state: Dictionary = field.capture_run()
 	if field.field_events:
 		state.quick_alchemy_position = field.player.position
-		state.quick_alchemy_branches = field.field_events.completed.duplicate(true)
-		state.quick_alchemy_gate_cuts = field.boss_gate_cuts
-		state.quick_alchemy_gate_ready = field.portal_ready
 	return state

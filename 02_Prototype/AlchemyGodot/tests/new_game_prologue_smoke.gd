@@ -3,8 +3,9 @@ extends SceneTree
 
 const MENU_PATH := "res://scenes/menu.tscn"
 const PROFILE := preload("res://scripts/run/profile_store.gd")
-const STORY_PATH := "res://stories/prologue.tres"
-const FIXTURES := "res://Evidence/NewGamePrologue_20261125/fixtures"
+const STORY_PATH := "res://stories/town_quest_plan.tres"
+const STORY_QUEST := preload("res://scripts/story_workbench/quest_runtime.gd")
+const FIXTURES := "user://qa/new_game_prologue"
 
 var checks := 0
 var failures := 0
@@ -25,6 +26,7 @@ func check(condition: bool, message: String) -> bool:
 func stop_audio(node: Node) -> void:
 	if node is AudioStreamPlayer or node is AudioStreamPlayer2D or node is AudioStreamPlayer3D:
 		node.stop()
+		node.stream = null
 	for child in node.get_children():
 		stop_audio(child)
 
@@ -55,15 +57,25 @@ func read_save(path: String) -> ConfigFile:
 	check(PROFILE.load_save(data, path) == OK, "isolated real save reloads: " + path.get_file())
 	return data
 
-func seed_save(path: String, completed: Variant = null) -> void:
+func seed_save(path: String, completed: Variant = null, old_story_flags := false) -> void:
 	var data := ConfigFile.new()
 	data.set_value("village", "coins", 73)
 	data.set_value("material_inventory", "dew", 7)
 	data.set_value("material_inventory", "fire_powder", 5)
 	data.set_value("ability_inventory", "burst", 3)
 	if completed != null:
-		data.set_value("story", "prologue_completed", bool(completed))
+		var progress := STORY_QUEST.new()
+		progress.setup(load(STORY_PATH), data)
+		progress.set_opening_completed(bool(completed))
+	if old_story_flags:
+		data.set_value("story", "prologue_completed", true)
+		data.set_value("town_story", "V04", true)
 	check(PROFILE.write_save(data, path) == OK, "isolated known inventory is saved")
+
+func opening_completed(data: ConfigFile) -> bool:
+	var progress := STORY_QUEST.new()
+	progress.setup(load(STORY_PATH), data)
+	return progress.opening_completed()
 
 func has_overlay(menu: Control) -> bool:
 	return is_instance_valid(menu.prologue) and menu.prologue.visible
@@ -93,7 +105,7 @@ func run_checks() -> void:
 		root.add_child(config)
 	menu_scene = load(MENU_PATH) as PackedScene
 	stub_script = GDScript.new()
-	stub_script.source_code = "extends \"res://scripts/menu.gd\"\nvar village_entries := 0\nfunc enter_village() -> bool:\n\tvillage_entries += 1\n\treturn true\n"
+	stub_script.source_code = "extends \"res://scripts/menu.gd\"\nvar village_entries := 0\nfunc enter_village(_profile_override := \"\", _open_workshop := false) -> bool:\n\tvillage_entries += 1\n\treturn true\n"
 	if not check(stub_script.reload() == OK and menu_scene != null, "runtime menu stub compiles after autoload initialization"):
 		quit(1)
 		return
@@ -114,7 +126,8 @@ func run_checks() -> void:
 		check(not menu.prologue.get_node(path).is_visible_in_tree(), "pure playback hides non-content UI: " + path)
 	check(not menu.prologue.get_node("Error").visible, "normal playback has no error or instruction overlay")
 	var data := read_save(pending_path)
-	check(int(data.get_value("village", "coins", -1)) == 0 and not bool(data.get_value("story", "prologue_completed", true)), "new real save records zero coins and an unfinished prologue")
+	check(int(data.get_value("village", "coins", -1)) == 0 and not opening_completed(data), "brand new profile records zero coins and an unfinished prologue")
+	check(data.has_section_key(STORY_QUEST.SAVE_SECTION, STORY_QUEST.STATE_KEY) and not data.has_section_key("story", "prologue_completed"), "new save initializes only the canonical workbench story state")
 	menu.prologue.next_page()
 	check(menu.prologue.player.index == 0 and not menu.prologue.player.is_transitioning, "first next-page action completes the initial entry only")
 	menu.prologue.next_page()
@@ -138,7 +151,7 @@ func run_checks() -> void:
 	check(has_overlay(menu) and menu.prologue.modal == "pause", "Escape pauses instead of abandoning the pending prologue")
 	menu.prologue.return_to_menu()
 	check(not has_overlay(menu) and menu.village_entries == 0, "return-to-menu closes prologue without entering village")
-	check(not bool(read_save(pending_path).get_value("story", "prologue_completed", true)), "cancelling keeps the on-disk prologue unfinished")
+	check(not opening_completed(read_save(pending_path)), "cancelling keeps the on-disk prologue unfinished")
 	await dispose(menu)
 	menu = make_menu(pending_path)
 	check(not menu.get_node("Actions/Continue").disabled, "a pending save is available after menu recreation")
@@ -148,10 +161,8 @@ func run_checks() -> void:
 		var player: Control = menu.prologue.player
 		for i in 24:
 			player._process(100.0)
-		player.advance()
-		menu.prologue.finish_prologue()
 	check(menu.village_entries == 1, "natural final-page completion enters village once")
-	check(bool(read_save(pending_path).get_value("story", "prologue_completed", false)), "natural completion persists the finished flag before village entry")
+	check(opening_completed(read_save(pending_path)), "natural completion persists the finished flag before village entry")
 	await dispose(menu)
 	var skip_path := fixture_dir + "/skip.cfg"
 	menu = make_menu(skip_path)
@@ -164,24 +175,33 @@ func run_checks() -> void:
 		menu.prologue._process(0.5)
 		menu.prologue.finish_prologue()
 		menu.prologue.next_page()
-	check(menu.village_entries == 1 and bool(read_save(skip_path).get_value("story", "prologue_completed", false)), "explicit skip uses the same successful saved completion path")
+	check(menu.village_entries == 1 and opening_completed(read_save(skip_path)), "explicit skip uses the same successful saved completion path")
 	await dispose(menu)
 	var old_path := fixture_dir + "/old.cfg"
-	seed_save(old_path)
+	seed_save(old_path, null, true)
 	var old_hash := FileAccess.get_sha256(old_path)
 	menu = make_menu(old_path)
 	menu.continue_game()
-	check(menu.village_entries == 1 and not has_overlay(menu), "legacy saves without a story flag go straight to village")
+	check(menu.village_entries == 0 and has_overlay(menu) and menu.prologue.player.index == 0, "old completion markers are ignored; Continue opens initial P00")
 	data = read_save(old_path)
 	check(int(data.get_value("village", "coins", 0)) == 73 and int(data.get_value("material_inventory", "dew", 0)) == 7 and int(data.get_value("ability_inventory", "burst", 0)) == 3, "legacy continue keeps coins, materials and abilities")
-	check(FileAccess.get_sha256(old_path) == old_hash, "legacy continue does not replace the old save with a fresh game")
+	check(FileAccess.get_sha256(old_path) == old_hash, "fresh story Continue does not immediately rewrite the profile")
+	if has_overlay(menu):
+		menu.prologue.finish_prologue()
+	data = read_save(old_path)
+	check(opening_completed(data) and int(data.get_value("village", "coins", 0)) == 73 and int(data.get_value("material_inventory", "dew", 0)) == 7, "fresh story completion preserves unrelated prior inventory and coins")
+	var completed_old_hash := FileAccess.get_sha256(old_path)
+	await dispose(menu)
+	menu = make_menu(old_path)
 	menu.start_new()
-	check(has_overlay(menu) and FileAccess.get_sha256(old_path + ".before_new_game") == old_hash, "new game keeps an exact separate copy of the previous profile")
+	check(has_overlay(menu) and FileAccess.get_sha256(old_path + ".before_new_game") == completed_old_hash, "new game keeps an exact separate copy of the previous profile")
+	data = read_save(old_path)
+	check(not opening_completed(data) and int(data.get_value("village", "coins", -1)) == 0 and int(data.get_value("material_inventory", "dew", 0)) == 0, "explicit New Game writes fresh story and gameplay after preserving previous profile")
 	if has_overlay(menu):
 		menu.prologue.return_to_menu()
 	var first_pending_hash := FileAccess.get_sha256(old_path)
 	menu.start_new()
-	check(has_overlay(menu) and FileAccess.get_sha256(old_path + ".before_new_game") == old_hash, "starting again after cancelling cannot overwrite original profile A")
+	check(has_overlay(menu) and FileAccess.get_sha256(old_path + ".before_new_game") == completed_old_hash, "starting again after cancelling cannot overwrite original profile A")
 	check(FileAccess.file_exists(old_path + ".before_new_game.2") and FileAccess.get_sha256(old_path + ".before_new_game.2") == first_pending_hash, "second new game keeps its prior pending profile as a separate numbered snapshot")
 	if has_overlay(menu):
 		menu.prologue.return_to_menu()
@@ -189,12 +209,12 @@ func run_checks() -> void:
 	block_write(old_path)
 	menu.start_new()
 	check(not has_overlay(menu) and has_error(menu) and FileAccess.get_sha256(old_path) == second_pending_hash, "a later failed new-game write keeps the active pending profile intact")
-	check(FileAccess.get_sha256(old_path + ".before_new_game") == old_hash and FileAccess.get_sha256(old_path + ".before_new_game.2") == first_pending_hash, "failed later start preserves both original and numbered backups")
+	check(FileAccess.get_sha256(old_path + ".before_new_game") == completed_old_hash and FileAccess.get_sha256(old_path + ".before_new_game.2") == first_pending_hash, "failed later start preserves both original and numbered backups")
 	unblock_write(old_path)
 	menu.start_new()
 	if has_overlay(menu):
 		menu.prologue.finish_prologue()
-	check(FileAccess.get_sha256(old_path + ".before_new_game") == old_hash, "prologue completion cannot replace the previous-game backup")
+	check(FileAccess.get_sha256(old_path + ".before_new_game") == completed_old_hash, "prologue completion cannot replace the previous-game backup")
 	await dispose(menu)
 	var memory_stub := GDScript.new()
 	memory_stub.source_code = stub_script.source_code + "func profile_path() -> String:\n\treturn \"\"\n"
@@ -213,7 +233,7 @@ func run_checks() -> void:
 	if check(has_overlay(menu), "write-failure case keeps the actual overlay"):
 		menu.prologue.finish_prologue()
 	check(menu.village_entries == 0 and has_overlay(menu) and has_error(menu), "failed completion displays an error and keeps prologue available for retry")
-	check(FileAccess.get_sha256(failure_path) == before_failure and not bool(read_save(failure_path).get_value("story", "prologue_completed", true)), "failed completion preserves the exact unfinished disk save")
+	check(FileAccess.get_sha256(failure_path) == before_failure and not opening_completed(read_save(failure_path)), "failed completion preserves the exact unfinished disk save")
 	var retry := InputEventKey.new()
 	retry.keycode = KEY_SPACE
 	retry.pressed = true
@@ -227,24 +247,24 @@ func run_checks() -> void:
 	retry.echo = false
 	menu.prologue._unhandled_key_input(retry)
 	menu.prologue.finish_prologue()
-	check(menu.village_entries == 1 and bool(read_save(failure_path).get_value("story", "prologue_completed", false)), "retry saves completion successfully before entering village")
+	check(menu.village_entries == 1 and opening_completed(read_save(failure_path)), "retry saves completion successfully before entering village")
 	await dispose(menu)
 	var bad_path := fixture_dir + "/bad_story_save.cfg"
 	seed_save(bad_path, true)
 	var bad_hash := FileAccess.get_sha256(bad_path)
 	menu = make_menu(bad_path)
 	var invalid: Resource = ResourceLoader.load(STORY_PATH, "", ResourceLoader.CACHE_MODE_IGNORE).duplicate(true)
-	invalid.find_node("story_p00_prologue").before_book_path = "res://picture_books/prologue/not_a_real_book.tres"
+	invalid.books["P00"] = "res://picture_books/prologue/not_a_real_book.tres"
 	var invalid_path := fixture_dir + "/invalid_story.tres"
 	check(ResourceSaver.save(invalid, invalid_path) == OK, "invalid reference fixture is saved outside production resources")
-	menu.prologue_story_path = invalid_path
+	menu.story_plan_path = invalid_path
 	menu.start_new()
 	check(menu.village_entries == 0 and not has_overlay(menu) and has_error(menu), "invalid bound book is rejected before starting a new game")
 	check(FileAccess.get_sha256(bad_path) == bad_hash, "bad story cannot overwrite the existing inventory save")
-	menu.prologue_story_path = "res://stories/no_such_story.tres"
+	menu.story_plan_path = "res://stories/no_such_story.tres"
 	menu.start_new()
 	check(FileAccess.get_sha256(bad_path) == bad_hash and not has_overlay(menu), "missing story is also rejected without resetting old progress")
-	menu.prologue_story_path = STORY_PATH
+	menu.story_plan_path = STORY_PATH
 	block_write(bad_path)
 	menu.start_new()
 	check(menu.village_entries == 0 and not has_overlay(menu) and FileAccess.get_sha256(bad_path) == bad_hash, "failed new-save write never replaces old progress or opens prologue")
@@ -263,7 +283,7 @@ func run_checks() -> void:
 		check(int(village.save.get_value("village", "coins", 0)) == 73 and village.profile_store.material_count("dew") == 7 and village.profile_store.ability_count("burst") == 3, "real village loads existing coins and inventory")
 		check(village.profile_store.save_profile(), "real village profile saves through the production writer")
 		data = read_save(village_path)
-		check(bool(data.get_value("story", "prologue_completed", false)) and int(data.get_value("village", "coins", 0)) == 73 and int(data.get_value("ability_inventory", "burst", 0)) == 3, "village profile saving retains completed story flag and inventory")
+		check(opening_completed(data) and int(data.get_value("village", "coins", 0)) == 73 and int(data.get_value("ability_inventory", "burst", 0)) == 3, "village profile saving retains completed story flag and inventory")
 		var saved_hash := FileAccess.get_sha256(village_path)
 		var cancel := InputEventAction.new()
 		cancel.action = "ui_cancel"
@@ -282,7 +302,7 @@ func run_checks() -> void:
 				resumed.process_mode = Node.PROCESS_MODE_DISABLED
 				stop_audio(resumed)
 				check(resumed.save_path == village_path and resumed.startup_complete, "continued village still uses the fixture path")
-				check(bool(resumed.save.get_value("story", "prologue_completed", false)) and int(resumed.save.get_value("village", "coins", 0)) == 73 and resumed.profile_store.material_count("dew") == 7 and resumed.profile_store.ability_count("burst") == 3, "ui_cancel and continue preserve story completion, coins and all stock")
+				check(opening_completed(resumed.save) and int(resumed.save.get_value("village", "coins", 0)) == 73 and resumed.profile_store.material_count("dew") == 7 and resumed.profile_store.ability_count("burst") == 3, "ui_cancel and continue preserve story completion, coins and all stock")
 				check(FileAccess.get_sha256(village_path) == saved_hash, "full village-menu-village round trip leaves the saved profile unchanged")
 				await dispose(resumed)
 			else:
@@ -301,11 +321,14 @@ func run_checks() -> void:
 			continue
 		var overlay: Control = menu.prologue
 		var player: Control = overlay.player
-		player.play(overlay.book, 7)
+		var last_index: int = overlay.book.pages.size() - 1
+		player.play(overlay.book, last_index)
 		player.advance()
-		check(player.index == 7 and player.phase == "hold", "last-page %s input starts from the fully visible final picture" % route)
+		check(player.index == last_index and player.phase == "hold", "last-page %s input starts from the fully visible final picture" % route)
 		player.advance()
-		check(player.index == 7 and player.phase == "exit", "last-page %s requires a distinct exit before completion" % route)
+		check(player.index == last_index and player.phase == "hold" and player.text_current.text == "妈妈？", "last-page caption is not skipped on manual advance")
+		player.advance()
+		check(player.index == last_index and player.phase == "exit", "last-page %s requires a distinct exit before completion" % route)
 		if route == "root_click":
 			var click := InputEventMouseButton.new()
 			click.pressed = true
@@ -322,11 +345,25 @@ func run_checks() -> void:
 			destination.process_mode = Node.PROCESS_MODE_DISABLED
 			stop_audio(destination)
 			check(destination.save_path == input_path and destination.startup_complete, "last-page %s input preserves the fixture path through synchronous scene removal" % route)
-			check(bool(read_save(input_path).get_value("story", "prologue_completed", false)), "last-page %s input persists completion before village entry" % route)
+			check(opening_completed(read_save(input_path)), "last-page %s input persists completion before village entry" % route)
 			await dispose(destination)
 		else:
 			await dispose(menu)
+	# The separate workshop shortcut seeds canonical finish state, not old flag sections.
+	var base := fixture_dir + "/workshop.cfg"
+	var trial := fixture_dir + "/workshop.workshop-demo.cfg"
+	menu = make_menu(base)
+	menu.open_workshop_trial()
+	if check(menu.village_entries == 1 and FileAccess.file_exists(trial), "workshop shortcut still reaches village using its own isolated trial profile"):
+		var trial_data := read_save(trial)
+		var trial_story := STORY_QUEST.new()
+		trial_story.setup(load(STORY_PATH), trial_data)
+		check(trial_story.opening_completed() and trial_story.avg_step_done("V04") and trial_story.fact("c01_cleared"), "workshop shortcut seeds new story structure through canonical progression")
+		check(not trial_data.has_section("town_story") and not trial_data.has_section("story") and not FileAccess.file_exists(base), "workshop trial uses no old story flags and cannot overwrite regular profile")
+	await dispose(menu)
 	check(FileAccess.get_sha256(STORY_PATH) == source_hash and FileAccess.get_sha256("res://picture_books/prologue/prologue.tres") == book_hash, "all scenarios leave production story and book files unchanged")
+	# Let the dummy audio driver release queued playbacks before SceneTree cleanup.
+	await create_timer(0.12).timeout
 	if failures == 0:
-		print("NEW_GAME_PROLOGUE_PASS checks=%d first_start pending_restart manual natural skip legacy real_village write_retry invalid_story fixture=%s" % [checks, fixture_dir])
+		print("NEW_GAME_PROLOGUE_PASS checks=%d first_start pending_restart manual natural skip old_flags_ignored profile_preserved real_village write_retry invalid_plan fixture=%s" % [checks, fixture_dir])
 	quit(0 if failures == 0 else 1)

@@ -1,4 +1,5 @@
 extends Resource
+## Runtime view assembled from the shared story plan; not an authoring asset.
 
 @export var id: StringName
 @export var npc_id: StringName
@@ -7,5 +8,3 @@ extends Resource
 @export var speakers: PackedStringArray
 @export_multiline var lines: PackedStringArray
 @export var repeat_hint: String
-@export var reveal_recipe: String
-@export var first_clear_materials: Dictionary[String, int]

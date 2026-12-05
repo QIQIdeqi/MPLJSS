@@ -1,11 +1,11 @@
 @tool
 extends EditorPlugin
 
-const Workspace = preload("res://addons/story_editor/workspace.gd")
+const Workspace = preload("res://addons/story_editor/workbench_shell.tscn")
 var workspace: Control
 
 func _enter_tree() -> void:
-	workspace = Workspace.new()
+	workspace = Workspace.instantiate()
 	workspace.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	workspace.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	EditorInterface.get_editor_main_screen().add_child(workspace)
@@ -22,7 +22,7 @@ func _make_visible(value: bool) -> void:
 	if is_instance_valid(workspace):
 		workspace.visible = value
 		if not value:
-			workspace.book_workspace.stop_preview()
+			workspace.stop_previews()
 
 func _get_unsaved_status(_for_scene: String) -> String:
 	if is_instance_valid(workspace) and workspace.has_unsaved_changes():
@@ -35,5 +35,5 @@ func _save_external_data() -> void:
 
 func _exit_tree() -> void:
 	if is_instance_valid(workspace):
-		workspace.book_workspace.stop_preview()
+		workspace.stop_previews()
 		workspace.queue_free()

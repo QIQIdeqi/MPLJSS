@@ -1,0 +1,107 @@
+extends SceneTree
+
+const VILLAGE := "res://scenes/levels/village_greyford.tscn"
+const FIELD := "res://scenes/levels/greyford_01.tscn"
+const BOSS := "res://scenes/levels/greyford_01_boss.tscn"
+var checks := 0
+var failed := 0
+var save_dir: String
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func expect(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		failed += 1
+		push_error("VILLAGE_QUEST_UI_RUNTIME: " + label)
+
+func _action(name: StringName) -> InputEventAction:
+	var e := InputEventAction.new()
+	e.action = name
+	e.pressed = true
+	return e
+
+func _place(field: Node, target: Vector2) -> void:
+	field.player.position = target
+	field.update_town(0.18)
+	field.update_town(0.18)
+
+func _caption(field: Node, node: String) -> String:
+	var label := field.get_node_or_null("Interface/VillageQuestHUD/" + node) as Label
+	return label.text if label != null else ""
+
+func run() -> void:
+	save_dir = "user://qa/quest_ui_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+	DirAccess.make_dir_recursive_absolute(save_dir)
+	var field := (load(VILLAGE) as PackedScene).instantiate()
+	field.save_path = save_dir + "/village.cfg"
+	root.add_child(field)
+	field.set_physics_process(false)
+	field.player.set_physics_process(false)
+	field.update_town(0.016)
+	expect(field.startup_complete, "real village starts")
+	var hud := field.get_node_or_null("Interface/VillageQuestHUD") as Control
+	var arrow := field.get_node_or_null("Interface/VillageQuestDirection") as Control
+	if hud == null or arrow == null:
+		expect(false, "game mounts both task Controls in the village")
+		quit(1)
+		return
+	expect(hud.visible and _caption(field,"TaskTitle") == "队长在找谁" and _caption(field,"TaskDescription") == "去西北侧的药屋找队长",
+		"HUD shows exact authored task title and description")
+	expect("主线" not in _caption(field,"TaskTitle") and not field.hint.text.contains("去西北侧的药屋"), "does not duplicate the top HUD in bottom hint")
+	expect(field.town_task_tracks_npc("npc_captain") and not field.town_task_tracks_fog_gate(), "typed target points to captain")
+	var turn: Dictionary = field._town_guide_render.duplicate()
+	expect(bool(turn.visible) and arrow.visible and Vector2(turn.point).is_finite(), "guidance starts from production spawn")
+	var door := Vector2(field.COTTAGE.DOOR.x, field.COTTAGE.DOOR.y - field.COTTAGE.DOOR_HYSTERESIS - 6.0)
+	expect(Vector2(turn.point).is_equal_approx(door) and Vector2(turn.point).distance_to(Vector2(392,170)) > 16,
+		"V01 outdoors points directly to the pharmacy entry, not a detour waypoint or the hidden captain")
+	field.update_town(4.65)
+	expect(float(field._town_guide_render.alpha) > 0.0 and float(field._town_guide_render.alpha) < 1.0, "arrow fades at end of guide window")
+	field.update_town(0.41)
+	expect(not arrow.visible and hud.visible, "task stays while timed arrow hides")
+	field.update_town(0.016)
+	expect(not arrow.visible, "same target does not keep restarting arrow")
+	_place(field, Vector2(341,231))
+	expect(field.cottage.interior_t == 1.0 and arrow.visible, "on entering pharmacy arrow rearms for active V01")
+	var target: Vector2 = field._town_quest_target(field._town_task_definition()).point
+	expect(Vector2(field._town_guide_render.point).is_equal_approx(target), "indoors arrow points directly to the actual NPC")
+	_place(field, Vector2(390,180))
+	expect(not arrow.visible and hud.visible, "actual NPC interaction distance hands off the arrow")
+	field.town_input(_action(&"interact"))
+	field.update_town(0.016)
+	expect(field.active_dialogue != null and not hud.visible and not arrow.visible, "real F dialogue hides task UI")
+	field.finish_town_dialogue(false)
+	field.update_town(0.016)
+	expect(field.town_done(&"V01"), "real AVG completion advanced V01")
+	expect(field.town_task_tracks_npc("npc_villager_01") and _caption(field,"TaskTitle") == "药柜里缺了一味草",
+		"new step refreshes text and target")
+	expect(not field.town_task_tracks_npc("npc_captain") and float(field._town_guide_render.alpha) > 0.0, "new target while indoors guides to the exit")
+	_place(field, Vector2(341,245))
+	_place(field, Vector2(341,268))
+	expect(field.cottage.interior_t == 0.0, "walk through door exits real cottage state")
+	_place(field, field.town_dialogue_at(&"V02").location)
+	field.town_input(_action(&"interact"))
+	expect(field.active_dialogue != null, "second task can be reached and triggered")
+	field.finish_town_dialogue(false)
+	field.update_town(0.016)
+	expect(field.town_task_tracks_fog_gate() and _caption(field,"TaskTitle") == "近郊采药", "gate task has its own typed anchor")
+	_place(field, field.GATE)
+	field.town_input(_action(&"interact"))
+	field.update_town(0.016)
+	expect(field.entry_select_ui.visible and not arrow.visible and not hud.visible, "outbound preparation modal suppresses village HUD")
+	field.queue_free()
+	await process_frame
+	for scene_path: String in [FIELD, BOSS]:
+		var battle := (load(scene_path) as PackedScene).instantiate()
+		battle.save_path = save_dir + "/battle.cfg"
+		root.add_child(battle)
+		expect(battle.combat and not battle.has_node("Interface/VillageQuestHUD") and not battle.has_node("Interface/VillageQuestDirection"),
+			"normal and boss battle never instantiate village task views")
+		battle.queue_free()
+		await process_frame
+	for name: String in DirAccess.get_files_at(save_dir):
+		DirAccess.remove_absolute(save_dir + "/" + name)
+	DirAccess.remove_absolute(save_dir)
+	print("VILLAGE_QUEST_UI_RUNTIME: %d checks, %d failed" % [checks, failed])
+	quit(1 if failed else 0)

@@ -95,7 +95,7 @@ func run() -> void:
 			"well and accessible fog gate align with reference landmarks")
 	for id: StringName in [&"V02", &"soldier"]:
 		var npc = rig.town_markers.get(id)
-		var foot: Vector3 = village.village_layout.world_at(village.town_dialogue_at(id).location)
+		var foot: Vector3 = village.village_layout.world_at(village.town_dialogue_at(&"npc_guard_stay" if id == &"soldier" else id).location)
 		check(npc != null and npc.visible and npc.has_node("Nameplate") and
 				Vector2(npc.global_position.x, npc.global_position.z).distance_to(Vector2(foot.x, foot.z)) < 0.12,
 				"visible NPC and interaction share the same V2 footpoint: " + str(id))

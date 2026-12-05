@@ -4,6 +4,14 @@ const SKILLS := preload("res://data/brew_skills.gd").ROWS
 const INGREDIENTS := preload("res://scripts/brew.gd").ICONS
 const SLOT_COOLDOWN := preload("res://scripts/skill_slot_cooldown.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
+const MAX_VISIBLE_SKILLS := 6
+const POINT_AMBER := Color("#ffe17b")
+const ALCHEMY_KEY_READY := Color("#ffd470")
+const POINT_PULSE_RATE := 3.6
+const POINT_CAPTION_HEIGHT := 25.0
+const POINT_ROW_GAP := 3.0
+const UPGRADE_SLOT_GAP := 4.0
+const UPGRADE_BUTTON_SIZE := Vector2(34.0, 25.0)
 
 var field
 var panel := ""
@@ -11,6 +19,12 @@ var map_bounds: Rect2
 var slot_cooldowns: Array[SLOT_COOLDOWN] = []
 var phase_caption: Label
 var workshop_caption: Label
+var skill_point_caption: Label
+var skill_alchemy_ready_rim: Panel
+var skill_upgrade_buttons: Array[Button] = []
+var skill_upgrade_icon: Texture2D
+var skill_upgrade_pulse := 0.0
+var notice_default_y := 0.0
 
 @onready var minimap: Control = $Right/Map
 @onready var overlay: ColorRect = $Overlay
@@ -41,21 +55,112 @@ func _ready() -> void:
 	add_child(workshop_caption)
 	move_child(workshop_caption, overlay.get_index())
 	$Bottom/Alchemy.pressed.connect(toggle_alchemy)
+	$Bottom/Alchemy.tooltip_text = "技能炼制 [Q]"
+	$Bottom/Alchemy.disabled = true
+	_build_skill_alchemy_ready_rim()
+	notice_default_y = $Notice.offset_top
+	_build_skill_point_caption()
 	$Bottom/Bag.pressed.connect(toggle_bag)
 	minimap.draw.connect(draw_minimap)
-	$Foot.max_value = 120
-	for i in 6:
+	var plus := Image.create_empty(15, 15, false, Image.FORMAT_RGBA8)
+	plus.fill_rect(Rect2i(6, 1, 3, 13), Color("#271e13"))
+	plus.fill_rect(Rect2i(1, 6, 13, 3), Color("#271e13"))
+	skill_upgrade_icon = ImageTexture.create_from_image(plus)
+	for i in MAX_VISIBLE_SKILLS:
 		var slot: TextureRect = get_node("Bottom/Slot%d" % i)
 		var cooldown := SLOT_COOLDOWN.new()
 		slot.add_child(cooldown)
 		cooldown.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		slot_cooldowns.append(cooldown)
+		_make_slot_upgrade_button(i, slot)
+
+func _build_skill_alchemy_ready_rim() -> void:
+	var frame: TextureRect = $Bottom/Alchemy/Frame
+	skill_alchemy_ready_rim = Panel.new()
+	skill_alchemy_ready_rim.name = "SkillPointReadyRim"
+	skill_alchemy_ready_rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	skill_alchemy_ready_rim.hide()
+	var rim := StyleBoxFlat.new()
+	rim.draw_center = false
+	rim.border_color = POINT_AMBER
+	rim.set_border_width_all(2)
+	rim.set_corner_radius_all(8)
+	skill_alchemy_ready_rim.add_theme_stylebox_override("panel", rim)
+	frame.add_child(skill_alchemy_ready_rim)
+	skill_alchemy_ready_rim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+func _build_skill_point_caption() -> void:
+	skill_point_caption = Label.new()
+	skill_point_caption.name = "SkillPoints"
+	skill_point_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	skill_point_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	skill_point_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	skill_point_caption.add_theme_font_size_override("font_size", 18)
+	skill_point_caption.add_theme_color_override("font_color", POINT_AMBER)
+	skill_point_caption.add_theme_color_override("font_outline_color", Color("#211a13"))
+	skill_point_caption.add_theme_constant_override("outline_size", 4)
+	skill_point_caption.hide()
+	$Bottom.add_child(skill_point_caption)
+	var first: Control = $Bottom/Slot0
+	var last: Control = get_node("Bottom/Slot%d" % (MAX_VISIBLE_SKILLS - 1))
+	first.item_rect_changed.connect(_place_skill_point_caption)
+	last.item_rect_changed.connect(_place_skill_point_caption)
+	_place_skill_point_caption()
+
+func _place_skill_point_caption() -> void:
+	var first: Control = $Bottom/Slot0
+	var last: Control = get_node("Bottom/Slot%d" % (MAX_VISIBLE_SKILLS - 1))
+	# Center the caption on the six actual skills, not on the tool buttons or XP rail.
+	skill_point_caption.position = first.position + Vector2(0.0, -UPGRADE_SLOT_GAP - UPGRADE_BUTTON_SIZE.y - POINT_ROW_GAP - POINT_CAPTION_HEIGHT)
+	skill_point_caption.size = Vector2(last.position.x + last.size.x - first.position.x, POINT_CAPTION_HEIGHT)
+
+func _make_slot_upgrade_button(index: int, slot: Control) -> void:
+	var button := Button.new()
+	button.name = "UpgradeSkill%d" % index
+	button.icon = skill_upgrade_icon
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.accessibility_name = "升级技能"
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.mouse_filter = Control.MOUSE_FILTER_STOP
+	button.disabled = true
+	button.hide()
+	$Bottom.add_child(button)
+	button.add_theme_stylebox_override("normal", _upgrade_plate(Color("#e6ba62"), Color("#ffe7a1")))
+	button.add_theme_stylebox_override("hover", _upgrade_plate(Color("#ffdc82"), Color("#fff0bc")))
+	button.add_theme_stylebox_override("pressed", _upgrade_plate(Color("#c79646"), Color("#eac575")))
+	button.add_theme_stylebox_override("disabled", _upgrade_plate(Color("#886f48"), Color("#a99163")))
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	button.size = UPGRADE_BUTTON_SIZE
+	skill_upgrade_buttons.append(button)
+	_place_slot_upgrade_button(index, slot)
+	slot.item_rect_changed.connect(_place_slot_upgrade_button.bind(index, slot))
+	button.pressed.connect(_spend_point_on_slot.bind(index))
+
+func _upgrade_plate(fill: Color, rim: Color) -> StyleBoxFlat:
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = fill
+	plate.border_color = rim
+	plate.set_border_width_all(1)
+	plate.set_corner_radius_all(3)
+	plate.shadow_color = Color("#21190fc8")
+	plate.shadow_size = 2
+	plate.content_margin_left = 3.0
+	plate.content_margin_right = 3.0
+	plate.content_margin_top = 0.0
+	plate.content_margin_bottom = 0.0
+	return plate
+
+func _place_slot_upgrade_button(index: int, slot: Control) -> void:
+	var button := skill_upgrade_buttons[index]
+	button.position = slot.position + Vector2((slot.size.x - button.size.x) / 2.0, -button.size.y - UPGRADE_SLOT_GAP)
 
 func attach(world: Node2D, bounds: Rect2) -> void:
 	field = world
+	$Foot.max_value = float(world.MAX_HP)
 	map_bounds = bounds
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not is_instance_valid(field):
 		return
 	$Top/Time.text = "%02d:%02d" % [floori(field.run_time / 60.0), int(field.run_time) % 60]
@@ -97,11 +202,10 @@ func _process(_delta: float) -> void:
 		$Boss/Name.text = field.boss.display_name
 		$Boss/Health.max_value = field.boss.max_hp
 		$Boss/Health.value = field.boss.entry.hp
-	if is_instance_valid(field.alchemy_system):
-		update_slots()
-	$Bottom/Bag.disabled = field.ended
-	# V1.1：局内不提供炼金工房，炼金按钮始终禁用（旧局内炼丹已移除）
-	$Bottom/Alchemy.disabled = true
+	skill_upgrade_pulse = fposmod(skill_upgrade_pulse + maxf(0.0, delta) * POINT_PULSE_RATE, TAU)
+	update_slots()
+	_refresh_skill_point_readout()
+	$Bottom/Bag.disabled = _another_modal_has_input() or panel == "pause"
 	minimap.queue_redraw()
 
 func _has_split_alchemy() -> bool:
@@ -110,19 +214,24 @@ func _has_split_alchemy() -> bool:
 func update_slots() -> void:
 	var runtimes: Array = field.alchemy_system.skills.runtimes if is_instance_valid(field.alchemy_system) else []
 	var shown_fusions := {}
+	var can_spend_here: bool = _skill_actions_available() and field.has_method("can_skill_point_upgrade")
 	for i in slot_cooldowns.size():
 		var rank: Label = get_node("Bottom/Level%d" % i)
 		var slot: TextureRect = get_node("Bottom/Slot%d" % i)
 		var rt: SkillRuntime = runtimes[i] if i < runtimes.size() else null
+		_sync_slot_upgrade(i, rt, can_spend_here)
 		var fusion: Dictionary = field.alchemy_system.skills.fusion_for(rt) if rt != null else {}
 		if not fusion.is_empty():
 			var ingredient := shown_fusions.has(fusion.id)
 			shown_fusions[fusion.id] = true
 			slot_cooldowns[i].show_runtime(rt, fusion, field.alchemy_system.skills.chain_cooldowns.get(fusion.id, 0.0), ingredient)
 			var partner: SkillRuntime = field.alchemy_system.skills.runtime_for(rt.fusion_partner)
-			rank.text = "Lv.%d" % rt.level if ingredient else "Lv.%d" % mini(rt.level, partner.level)
-			slot.tooltip_text = "%s · 融合技\n%s\n%s＋%s" % [fusion.name, fusion.description,
-				rt.base.name, partner.base.name]
+			# The two occupied slots still upgrade independently; show both underlying ranks if they differ.
+			rank.text = "Lv.%d" % rt.level if ingredient or partner == null or rt.level == partner.level else "Lv.%d/%d" % [rt.level, partner.level]
+			if partner != null:
+				slot.tooltip_text = "%s · 融合技\n%s\n%s Lv.%d ＋ %s Lv.%d" % [fusion.name, fusion.description, rt.base.name, rt.level, partner.base.name, partner.level]
+			else:
+				slot.tooltip_text = String(fusion.name)
 			continue
 		slot_cooldowns[i].show_runtime(rt)
 		if rt != null:
@@ -131,6 +240,70 @@ func update_slots() -> void:
 		else:
 			rank.text = ""
 			slot.tooltip_text = ""
+
+func _sync_slot_upgrade(index: int, runtime: SkillRuntime, can_spend_here: bool) -> void:
+	var button := skill_upgrade_buttons[index]
+	var id := StringName(runtime.base.get("id", "")) if runtime != null else &""
+	var enabled: bool = can_spend_here and not id.is_empty() and field.can_skill_point_upgrade(id)
+	button.visible = enabled
+	button.disabled = not enabled
+	if not enabled:
+		button.set_meta(&"skill_id", &"")
+		return
+	if button.get_meta(&"skill_id", &"") != id or int(button.get_meta(&"display_rank", -1)) != runtime.level:
+		button.set_meta(&"skill_id", id)
+		button.set_meta(&"display_rank", runtime.level)
+		button.accessibility_name = "升级%s，消耗 1 技能点" % runtime.base.name
+		button.tooltip_text = "%s · Lv.%d → Lv.%d\n消耗 1 技能点" % [runtime.base.name, runtime.level, runtime.level + 1]
+
+func _spend_point_on_slot(index: int) -> void:
+	if not _skill_actions_available() or not field.has_method("spend_skill_point_upgrade") or not is_instance_valid(field.alchemy_system):
+		return
+	var runtimes: Array = field.alchemy_system.skills.runtimes
+	if index < 0 or index >= runtimes.size() or index >= skill_upgrade_buttons.size():
+		return
+	var button := skill_upgrade_buttons[index]
+	var runtime: SkillRuntime = runtimes[index]
+	var id := StringName(runtime.base.get("id", "")) if runtime != null else &""
+	# Refuse a stale button press if a modal/skill swap changed the slot meanwhile.
+	if not button.visible or button.disabled or id.is_empty() or button.get_meta(&"skill_id", &"") != id:
+		return
+	if field.spend_skill_point_upgrade(id):
+		update_slots()
+		_refresh_skill_point_readout()
+
+func _refresh_skill_point_readout() -> void:
+	var points := int(field.skill_points) if field.has_method("can_skill_point_upgrade") else 0
+	skill_point_caption.visible = points > 0
+	if points > 0:
+		var text_value := "技能点 ×%d" % points
+		if skill_point_caption.text != text_value:
+			skill_point_caption.text = text_value
+		skill_point_caption.modulate.a = 0.90 + 0.10 * sin(skill_upgrade_pulse)
+	# The run hint normally lives above the tray; keep it readable above the new controls.
+	var notice: Control = $Notice
+	var hint_y := notice_default_y
+	if skill_point_caption.visible:
+		hint_y = minf(hint_y, $Bottom.offset_top + skill_point_caption.position.y - notice.size.y - 5.0)
+	if not is_equal_approx(notice.offset_top, hint_y):
+		var hint_height := notice.size.y
+		notice.offset_top = hint_y
+		notice.offset_bottom = hint_y + hint_height
+	var can_open: bool = _skill_actions_available() and field.has_method("can_open_skill_alchemy") and field.can_open_skill_alchemy()
+	var action: Button = $Bottom/Alchemy
+	action.disabled = not can_open
+	action.modulate.a = 1.0 if can_open else 0.53
+	# Availability and unspent points are different: a paid draft can reopen at zero.
+	var spotlight := can_open and points > 0
+	if skill_alchemy_ready_rim.visible != spotlight:
+		skill_alchemy_ready_rim.visible = spotlight
+		$Bottom/Alchemy/Key.self_modulate = ALCHEMY_KEY_READY if spotlight else Color.WHITE
+	if not can_open:
+		action.tooltip_text = "技能炼制 [Q] · 当前不可开启"
+	elif not field.skill_draft.is_empty():
+		action.tooltip_text = "继续技能炼制 [Q] · 查看已支付的候选"
+	else:
+		action.tooltip_text = "技能炼制 [Q] · 抽取或重抽消耗 1 技能点"
 
 func map_point(at: Vector2) -> Vector2:
 	return (at - map_bounds.position) / map_bounds.size * minimap.size
@@ -164,27 +337,51 @@ func draw_minimap() -> void:
 	var at := map_point(field.player.position)
 	minimap.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(5, 5), at + Vector2(0, 2), at + Vector2(-5, 5)]), Color("#ffe3a1"))
 
+## Unhandled routing lets the focused crafting/choice window receive Q/B/Esc first.
+func _another_modal_has_input() -> bool:
+	if not is_instance_valid(field) or not is_instance_valid(field.brew) or field.ended:
+		return true
+	if field.brew.is_open() or (is_instance_valid(field.portal_dialog) and field.portal_dialog.visible):
+		return true
+	if field.has_method("skill_alchemy_open") and field.skill_alchemy_open():
+		return true
+	if field.has_node("StoryQueueOverlay") or (get_tree().paused and panel.is_empty()):
+		return true
+	return field.has_method("world_controls_blocked") and field.world_controls_blocked()
+
+func _skill_actions_available() -> bool:
+	return panel.is_empty() and not _another_modal_has_input()
+
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_instance_valid(field) or not is_instance_valid(field.brew) or field.portal_dialog.visible:
+	if _another_modal_has_input():
 		return
-	if event.is_action_pressed("skill_bag") and not field.brew.is_open() and not field.ended and panel != "pause":
+	if event.is_action_pressed("alchemy"):
+		if toggle_alchemy():
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("skill_bag") and panel != "pause":
 		toggle_bag()
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("ui_cancel") and not field.brew.is_open() and not field.ended:
+	elif event.is_action_pressed("ui_cancel"):
 		if panel.is_empty():
 			open_panel("pause")
 		else:
 			close_panel()
 		get_viewport().set_input_as_handled()
 
-func toggle_alchemy() -> void:
-	# V1.1：局内不提供炼金工房，此按钮已禁用，不再呼出旧局内炼丹。
-	pass
+func toggle_alchemy() -> bool:
+	if not _skill_actions_available() or not field.has_method("can_open_skill_alchemy") or not field.can_open_skill_alchemy():
+		return false
+	var toggled: bool = field.toggle_skill_alchemy()
+	if toggled:
+		_refresh_skill_point_readout()
+	return toggled
 
 func toggle_bag() -> void:
+	if _another_modal_has_input():
+		return
 	if panel == "bag":
 		close_panel()
-	elif panel.is_empty() and not field.ended and not field.brew.is_open() and not field.portal_dialog.visible:
+	elif panel.is_empty():
 		open_panel("bag")
 
 func open_panel(kind: String) -> void:

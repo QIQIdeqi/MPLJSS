@@ -98,18 +98,9 @@ func world_at(pixel: Vector2) -> Vector3:
 	return world
 
 func setup_targets(field) -> void:
-	# Duplicate only relocated resources. Other scenes can use their source data.
-	var well := anchors["Well"]
-	var gate := anchors["Runegate"]
-	field.GATE = to_pixel(gate + Vector3(0, 0, 0.20))
-	for i in field.TOWN_DIALOGUES.size():
-		var record: Resource = field.TOWN_DIALOGUES[i]
-		if record.id == &"V02" or record.id == &"V03":
-			record = record.duplicate()
-			record.location = to_pixel(well + Vector3(-0.60, 0, 0.28) if record.id == &"V02" else gate + Vector3(-0.84, 0, 0.65))
-			field.TOWN_DIALOGUES[i] = record
-	field.TOWN_SOLDIER = field.TOWN_SOLDIER.duplicate()
-	field.TOWN_SOLDIER.location = to_pixel(gate + Vector3(0.84, 0, 0.73))
+	# Story NPC positions are authored in the story workbench. Only the
+	# independent fog-gate interaction follows the scenery anchor here.
+	field.GATE = to_pixel(anchors["Runegate"] + Vector3(0, 0, 0.20))
 
 func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 	register_floor(full)

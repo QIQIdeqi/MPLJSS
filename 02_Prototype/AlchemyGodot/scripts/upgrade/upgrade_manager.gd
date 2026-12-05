@@ -1,7 +1,6 @@
 class_name UpgradeManager
 extends RefCounted
-# 局内升级三选一（策划案第7章）
-# 候选只包含基础技能的获取与强化。
+# 局内技能成长：新技能候选及已装备技能的强化信息。
 
 const SKILLS := preload("res://data/skills/skill_data.gd")
 var skill_manager: SkillManager
@@ -57,6 +56,28 @@ func roll_candidates() -> Array:
 		picks.append(pool[idx])
 	return picks
 
+## The paid draft rolls only skills not currently equipped, even with a full belt.
+func can_roll_new() -> bool:
+	return SKILLS.ROWS.any(func(row: Dictionary) -> bool: return not skill_manager.has_skill(StringName(row.id)))
+
+func roll_new(exclude := []) -> Array:
+	var pool: Array = []
+	for s: Dictionary in SKILLS.ROWS:
+		if skill_manager.has_skill(StringName(s.id)):
+			continue
+		pool.append(new_skill_card(s))
+	var unused := pool.filter(func(item: Dictionary) -> bool: return not exclude.has(StringName(item.skill_id)))
+	if unused.size() >= 3:
+		pool = unused
+	var picks: Array = []
+	var used: Array = []
+	for i in mini(3, pool.size()):
+		var index := _weighted_pick(pool, used)
+		if index >= 0:
+			used.append(index)
+			picks.append(pool[index])
+	return picks
+
 func _weighted_pick(pool: Array, used: Array) -> int:
 	var total := 0.0
 	for i in pool.size():
@@ -100,19 +121,45 @@ func apply(pick: Dictionary) -> void:
 			if runtime != null and runtime.level < MAX_SKILL_LEVEL:
 				runtime.level += 1
 
-func _new_skill_desc(skill: Dictionary) -> String:
-	var effect := String(skill.get("description", ""))
-	if effect.is_empty():
-		effect = _behavior_name(skill.behavior)
-	var description := "%s\n冷却 %.1f 秒" % [effect, float(skill.cooldowns[0])]
+## Candidate UI keeps comparative values separate from effect copy.
+func new_skill_card(skill: Dictionary) -> Dictionary:
+	var chain := _matching_combo(skill)
+	var note := ""
+	if not chain.is_empty():
+		if chain.get("fusion", false):
+			note = "与%s融合为「%s」" % [_partner_name(chain, skill.id), chain.name]
+		else:
+			note = "自动解锁「%s」" % chain.name
+	return {"type": CAT_NEW_SKILL, "skill_id": skill.id, "weight": 1.0, "name": skill.name,
+		"label": skill.name, "attribute": skill.attribute, "category": _category(skill),
+		"cooldown_seconds": float(skill.cooldowns[0]), "effect_desc": _new_skill_effect(skill),
+		"combo_hint": note, "desc": _legacy_skill_desc(skill, chain)}
+
+func _new_skill_effect(skill: Dictionary) -> String:
+	var effect := String(skill.get("description", "")).strip_edges()
+	return _behavior_name(skill.behavior) if effect.is_empty() else effect
+
+func _matching_combo(skill: Dictionary) -> Dictionary:
 	for chain: Dictionary in SKILLS.CHAINS:
 		var pair_index: int = chain.parents.find(skill.id)
 		if pair_index >= 0 and skill_manager.has_skill(StringName(chain.parents[1 - pair_index])):
-			if chain.get("fusion", false):
-				return "与%s融合为「%s」\n%s\n两项素材停止单独施放" % [
-					SKILLS.by_id(chain.parents[1 - pair_index]).name, chain.name, chain.description]
-			return description + "\n自动解锁组合「%s」" % chain.name
-	return description
+			return chain
+	return {}
+
+func _partner_name(chain: Dictionary, skill_id: Variant) -> String:
+	var pair_index: int = chain.parents.find(skill_id)
+	return String(SKILLS.by_id(chain.parents[1 - pair_index]).name)
+
+func _new_skill_desc(skill: Dictionary) -> String:
+	return _legacy_skill_desc(skill, _matching_combo(skill))
+
+func _legacy_skill_desc(skill: Dictionary, chain: Dictionary) -> String:
+	var description := "%s\n冷却 %.1f 秒" % [_new_skill_effect(skill), float(skill.cooldowns[0])]
+	if chain.is_empty():
+		return description
+	if chain.get("fusion", false):
+		return "与%s融合为「%s」\n%s\n两项素材停止单独施放" % [_partner_name(chain, skill.id), chain.name, chain.description]
+	return description + "\n自动解锁组合「%s」" % chain.name
 
 func _upgrade_desc(skill: Dictionary, level: int) -> String:
 	var runtime := skill_manager.runtime_for(skill.id)
@@ -153,16 +200,16 @@ func _element_name(el: StringName) -> String:
 
 func _behavior_name(b: StringName) -> String:
 	match b:
-		SKILLS.BEHAVIOR_BOTTLE: return "预判投瓶"
+		SKILLS.BEHAVIOR_BOTTLE: return "预判敌群位置投出药瓶，落地爆炸，伤害范围内的敌人。"
 		SKILLS.BEHAVIOR_MARK: return "投瓶落地后对范围内的敌人施加脆弱"
-		SKILLS.BEHAVIOR_BOUNCE: return "弹射命中"
-		SKILLS.BEHAVIOR_PULL: return "落点牵引"
-		SKILLS.BEHAVIOR_POOL: return "腐蚀区域"
-		SKILLS.BEHAVIOR_MIST: return "减速迷雾"
-		SKILLS.BEHAVIOR_CRYSTAL: return "地面晶簇"
-		SKILLS.BEHAVIOR_BLADE: return "穿透飞刃"
-		SKILLS.BEHAVIOR_GEL: return "追踪附着"
-		SKILLS.BEHAVIOR_NEEDLE: return "高速针群"
+		SKILLS.BEHAVIOR_BOUNCE: return "射出秘银液滴，命中后在附近敌人之间弹射。"
+		SKILLS.BEHAVIOR_PULL: return "投出引力石，命中后在落点形成引力区，把附近敌人拉向中心。"
+		SKILLS.BEHAVIOR_POOL: return "投出药剂，命中后留下腐蚀区域，持续伤害其中的敌人。"
+		SKILLS.BEHAVIOR_MIST: return "投出迷雾瓶，命中后留下迷雾，使进入范围的敌人减速。"
+		SKILLS.BEHAVIOR_CRYSTAL: return "朝目标方向依次升起地面晶簇，击中沿途的敌人。"
+		SKILLS.BEHAVIOR_BLADE: return "朝敌人掷出飞刃，穿过并伤害沿途多个敌人。"
+		SKILLS.BEHAVIOR_GEL: return "投出会追踪敌人的灵胶，命中时使其减速。"
+		SKILLS.BEHAVIOR_NEEDLE: return "连续发射一簇高速魂针，打击射线上的敌人。"
 		SKILLS.BEHAVIOR_PROJECTILE: return "投射"
 		SKILLS.BEHAVIOR_BLAST: return "爆裂"
 		SKILLS.BEHAVIOR_LINE: return "直线"

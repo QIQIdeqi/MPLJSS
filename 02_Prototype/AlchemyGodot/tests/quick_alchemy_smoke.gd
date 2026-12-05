@@ -68,12 +68,10 @@ func run() -> void:
 	events.tick_charge(1.5, false)
 	check(not events.charging and field.quick_alchemy.missing() == 1, "warehouse materials do not start charging")
 	field.stage_active = true
-	field.player.position = events.points[Vector2i.ZERO]
-	field._physics_process(1.5)
-	check(events.completed.has(Vector2i.ZERO) and field.boss_gate_cuts == 1, "old branch still supplies drops and gate cut")
-	field.player.position = events.points[Vector2i.ZERO]
+	field.spawn_material_drop(point, "dew", 1, false)
 	field._physics_process(0.01)
-	check(field.run_manager.ledger.count("dew") == 1 and field.quick_alchemy.missing() == 0, "picked-up event drop qualifies")
+	check(not events.points.has(Vector2i.ZERO) and not field.portal_ready, "legacy branch is gone and the gate cannot open")
+	check(field.run_manager.ledger.count("dew") == 1 and field.quick_alchemy.missing() == 0, "real picked-up material qualifies")
 	# Keep exactly one local fire powder and one dew to exercise the origin split.
 	field.run_manager.ledger.materials.fire_powder = 1
 	field.player.position = point
@@ -102,18 +100,22 @@ func run() -> void:
 		field.run_manager.run_id += "a"
 	field.run_manager.run_id = id
 	field.profile_store.save_path = "user://missing_parent_" + id + "/progress.cfg"
+	field.hp = 37.0
 	events.tick_charge(1.5, false)
 	var locked: Dictionary = field.quick_alchemy.draft.duplicate(true)
 	check(locked.get("grade") == 3 and field.quick_alchemy.receipt.is_empty(), "failed write keeps the draw unrevealed")
 	check(field.level == 1 and field.run_manager.ledger.total() == 2 and field.save.get_value(QUICK.SECTION, "misses", 0) == 7,
 		"failed write keeps ledger, level and pity")
+	check(is_equal_approx(field.hp, 37.0), "failed write does not heal or trigger a level-up")
 	field.profile_store.save_path = save_path
 	events.tick_charge(1.5, false)
-	check(field.quick_alchemy.receipt.cost == locked.cost and field.level == 2 and field.quick_alchemy.pending(),
+	check(field.quick_alchemy.receipt.cost == locked.cost and field.level == 2 and field.skill_points == 1,
 		"retry commits the same draw with a saved upgrade")
+	check(field.hp == field.MAX_HP and field.quick_alchemy.receipt.state.hp == field.MAX_HP,
+		"successful character-level jackpot heals once and persists the healed HP")
 	check(field.run_manager.ledger.total() == 0 and field.profile_store.material_count("fire_powder") == 3,
 		"only the two local units were consumed")
-	check(field.quick_alchemy.reveal_left > 0.0 and not paused and not field.upgrade_ui.visible, "reveal leaves gameplay running")
+	check(field.quick_alchemy.reveal_left > 0.0 and not paused and not field.skill_alchemy_open(), "reveal leaves gameplay running")
 	field.free()
 	# A restart loses the in-memory entry ID. Exercise the real village reentry.
 	run_config.reset()
@@ -125,17 +127,12 @@ func run() -> void:
 	village.on_entry_confirmed(&"greyford_01", [])
 	field = current_scene
 	check(field != village and field.run_manager.run_id == id and field.level == 2, "village reload resumes the saved run once")
-	check(field.quick_alchemy.reveal_left == 0.0 and field.quick_alchemy.pending(), "reentry reveals the saved grade and pending cards")
+	check(field.quick_alchemy.reveal_left == 0.0 and not field.skill_alchemy_open() and field.skill_points == 1, "reentry restores saved skill point without opening a selection")
+	check(field.hp == field.MAX_HP, "reentry restores saved health without replaying healing")
 	check(field.save.get_value(QUICK.SECTION, "misses", -1) == 0, "jackpot resets cross-run pity")
-	var candidates: Array = field.quick_alchemy.receipt.candidates
-	field.quick_alchemy.tick(QUICK.RESULT_BEFORE_CHOICE_SECONDS)
-	check(field.upgrade_ui.visible and field.upgrade_ui.candidates == candidates, "same pending upgrade is offered")
-	var pick: Dictionary = candidates[0]
-	field.upgrade_ui._choose(pick)
-	check(field.quick_alchemy.receipt.selected == pick and not field.quick_alchemy.pending(), "choice saves before it applies")
 	field.free()
 	field = make_field(1001)
-	check(field.level == 2 and field.upgrades_chosen == 1 and not field.quick_alchemy.pending(), "chosen reward restores exactly once")
+	check(field.level == 2 and field.skill_points == 1 and field.upgrades_chosen == 0, "saved reward restores one point without rolling any cards")
 	field.run_manager.collect_material("poison_sac", 1)
 	check(field.settle_run() and field.settle_run(), "normal exit is idempotent")
 	check(field.profile_store.material_count("fire_powder") == 3 and field.profile_store.material_count("poison_sac") == 1,
@@ -197,9 +194,9 @@ func test_cross_run_pity() -> void:
 		if index == 5:
 			field.stage_active = true
 			field._physics_process(0.01)
-			check(field.level == 2 and field.xp == 1 and field.upgrade_ui.visible and field.upgrade_ui.candidates.size() == 3,
-				"large experience reward crosses the threshold and opens the regular three choices")
-			field.upgrade_ui._choose(field.upgrade_ui.candidates[0])
+			check(field.level == 2 and field.xp == 1 and field.skill_points == 1 and not field.skill_alchemy_open(),
+				"experience reward awards a regular skill point without opening cards")
+
 		if reward == "skill":
 			check(quick.receipt.skill_id == skill_id and field.alchemy_system.skills.runtime_for(skill_id).level == 2
 				and field.alchemy_system.skills.runtime_for(maxed_id).level == UpgradeManager.MAX_SKILL_LEVEL,
@@ -227,7 +224,7 @@ func test_maxed_skill_fallback() -> void:
 		equipped.level = UpgradeManager.MAX_SKILL_LEVEL
 	check(quick.settle() and quick.receipt.reward == "level" and field.level == 2
 		and runtime.level == UpgradeManager.MAX_SKILL_LEVEL, "a skill jackpot with all equipped skills maxed grants a character level")
-	quick.tick(QUICK.REVEAL_SECONDS + QUICK.RESULT_BEFORE_CHOICE_SECONDS + 0.01)
-	check(field.upgrade_ui.visible and field.upgrade_ui.candidates.size() == 3,
-		"maxed-skill fallback opens the regular three choices")
+	quick.tick(QUICK.REVEAL_SECONDS + 0.01)
+	check(not field.skill_alchemy_open() and field.skill_points == 1,
+		"maxed-skill fallback gives one point without forcing selection")
 	field.free()

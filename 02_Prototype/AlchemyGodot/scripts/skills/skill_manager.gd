@@ -80,6 +80,24 @@ func add_skill(skill_id: StringName) -> bool:
 			_clear_echo()
 	return true
 
+## Replace only the selected slot. Already-cast effects finish their own lifetimes
+## while future casts and combinations use the new roster.
+func replace_skill(old_id: StringName, new_id: StringName) -> bool:
+	var old := runtime_for(old_id)
+	if old == null or has_skill(new_id) or SKILLS.by_id(new_id).is_empty():
+		return false
+	var slot := runtimes.find(old)
+	runtimes.remove_at(slot)
+	if not add_skill(new_id):
+		runtimes.insert(slot, old)
+		return false
+	var fresh: SkillRuntime = runtimes.pop_back()
+	runtimes.insert(slot, fresh)
+	for chain_id in chain_cooldowns.keys():
+		if not unlocked_chains().any(func(recipe: Dictionary) -> bool: return StringName(recipe.id) == StringName(chain_id)):
+			chain_cooldowns.erase(chain_id)
+	return true
+
 func fusion_for(runtime: SkillRuntime) -> Dictionary:
 	if runtime != null and runtime.fusion_partner != &"" and has_skill(runtime.fusion_partner):
 		return runtime.fusion_recipe

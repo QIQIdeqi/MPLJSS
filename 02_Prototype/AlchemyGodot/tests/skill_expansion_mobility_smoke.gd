@@ -136,7 +136,7 @@ func _test_healing() -> void:
 	var dew := _manager.runtime_for(&"sk_dew_tonic")
 	mobility.clear()
 	dew.cooldown_left = 0.0
-	_battle.hp = 100.0
+	_battle.hp = _battle.MAX_HP - 20.0
 	var target := Node2D.new()
 	_battle.actors.add_child(target)
 	target.position = _player.position + Vector2(80.0, 0.0)
@@ -144,21 +144,21 @@ func _test_healing() -> void:
 	var moving: Dictionary = _battle.skill_action_context()
 	moving.moving = true
 	mobility.tick(1.25, _player.position, [], moving)
-	_check(dew.ready() and is_equal_approx(_battle.hp, 100.0), "dew needs a living enemy in range")
+	_check(dew.ready() and is_equal_approx(_battle.hp, _battle.MAX_HP - 20.0), "dew needs a living enemy in range")
 	mobility.tick(1.25, _player.position, foes, moving)
 	_player.dodge = 0.0
 	_check(_battle.hurt(10.0), "a real hit is accepted by field")
 	mobility.tick(1.0, _player.position, foes, moving)
-	_check(dew.ready() and is_equal_approx(_battle.hp, 90.0), "receiving damage resets dew charge")
+	_check(dew.ready() and is_equal_approx(_battle.hp, _battle.MAX_HP - 30.0), "receiving damage resets dew charge")
 	mobility.tick(1.25, _player.position, foes, moving)
 	mobility.tick(0.76, _player.position, foes, moving)
-	_check(is_equal_approx(_battle.hp, 98.0) and not dew.ready(), "split leaves full ordinary healing")
+	_check(is_equal_approx(_battle.hp, _battle.MAX_HP - 22.0) and not dew.ready(), "split leaves full ordinary healing")
 	mobility.tick(0.12, _player.position, foes, moving)
-	_check(is_equal_approx(_battle.hp, 98.0), "second split pulse is not immediate")
+	_check(is_equal_approx(_battle.hp, _battle.MAX_HP - 22.0), "second split pulse is not immediate")
 	mobility.tick(0.13, _player.position, foes, moving)
-	_check(is_equal_approx(_battle.hp, 98.0), "no additional pulse")
-	_battle.hp = 119.0
-	_check(is_equal_approx(_battle.heal_player(8.0), 1.0) and is_equal_approx(_battle.hp, 120.0), "healing reports actual restored HP and respects cap")
+	_check(is_equal_approx(_battle.hp, _battle.MAX_HP - 22.0), "no additional pulse")
+	_battle.hp = _battle.MAX_HP - 1.0
+	_check(is_equal_approx(_battle.heal_player(8.0), 1.0) and is_equal_approx(_battle.hp, _battle.MAX_HP), "healing reports actual restored HP and respects cap")
 	_battle.hp = 0.0
 	_check(is_equal_approx(_battle.heal_player(8.0), 0.0), "healing cannot resurrect the player")
 	target.queue_free()

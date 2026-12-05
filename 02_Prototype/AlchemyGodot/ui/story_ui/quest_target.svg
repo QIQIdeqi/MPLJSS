@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <!-- Flat target sign: a fine sepia keyline against bright terrain, gold outline, open center. -->
+  <path d="M12 2.15 21.85 12 12 21.85 2.15 12Z" fill="none" stroke="#3F3827" stroke-width="3.1" stroke-linejoin="round"/>
+  <path d="M12 2.15 21.85 12 12 21.85 2.15 12Z" fill="none" stroke="#F2D38A" stroke-width="1.65" stroke-linejoin="round"/>
+  <path d="M12 9.6 14.4 12 12 14.4 9.6 12Z" fill="#F2D38A" stroke="#3F3827" stroke-width=".9" stroke-linejoin="round"/>
+</svg>
