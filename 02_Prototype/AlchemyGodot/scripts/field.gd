@@ -2367,7 +2367,9 @@ func play_skill_fx(info: Dictionary) -> void:
 		SKILL_FX.explosion(effects, center + sideways * 14.0, Color("#d198ff"), 12.0)
 		return
 	var state: Dictionary = info.get("state", {})
-	if skill_id == "sk_brittle_mark" or (skill_id == "sk_alchemy_echo" and event_name == "mark_start"):
+	var blast_flight := skill_id == "sk_blast_flask" and event_name == "cast"
+	var echo_mark := skill_id == "sk_alchemy_echo" and event_name == "mark_start"
+	if skill_id == "sk_brittle_mark" or blast_flight or echo_mark:
 		if event_name == "impact" and radius > 0.0:
 			SKILL_AREA_CANVAS.show_at(effects, target, radius, Color("#ffc77d"), 0.35)
 		var visual := V2_SKILL_FX.start_fallback(effects, info)
@@ -2383,13 +2385,17 @@ func play_skill_fx(info: Dictionary) -> void:
 		var impact_radius := float(info.get("impact_radius", radius))
 		if impact_radius > 0.0:
 			SKILL_AREA_CANVAS.show_at(effects, target, impact_radius, color, 0.32, skill_id)
+	if event_name == "impact" and V2_SKILL_FX.show_canvas_impact(effects, skill_id, target, radius, split_side):
+		return
 	if state_kind in ["projectile", "blast_flask"]:
 		if event_name in ["cast", "flight"]:
 			var ball: Node2D
-			if skill_id in ["sk_soul_needle", "sk_spirit_gel"]:
+			if skill_id in ["sk_soul_needle", "sk_spirit_gel", "sk_mithril_drop", "sk_gravity_stone"]:
 				ball = V2_SKILL_FX.fallback_projectile(skill_id, state)
 				if skill_id == "sk_soul_needle":
 					ball.rotation = (state.get("direction", Vector2.RIGHT) as Vector2).angle()
+			elif skill_id in ["sk_corrosive_flask", "sk_mist_flask"]:
+				ball = V2_SKILL_FX.canvas_vial(skill_id, split_side)
 			else:
 				var sprite := Sprite2D.new()
 				var glow := GradientTexture2D.new()
@@ -2406,10 +2412,11 @@ func play_skill_fx(info: Dictionary) -> void:
 			fallback_skill_visuals.append({"state":state, "node":ball, "fade":0.0})
 			return
 		if event_name == "impact" and state_kind == "projectile":
-			if split_side == 0:
-				FX.hit(effects, target + Vector2(0, -24), .46)
-			else:
-				SKILL_FX.explosion(effects, target + Vector2(0, -24), color, 16.0)
+			var hit_at := target + Vector2(0, -24)
+			if skill_id == "sk_soul_needle":
+				var incoming: Vector2 = state.get("direction", Vector2.RIGHT)
+				SKILL_FX.line(effects, hit_at, target + incoming * 17.0, color)
+			SKILL_FX.explosion(effects, hit_at, color, 16.0)
 			return
 	if event_name == "zone_start" and state_kind in ["zone", "pull"]:
 		var footprint = SKILL_AREA_CANVAS.show_at(effects, target, radius, color, 0.0, skill_id)

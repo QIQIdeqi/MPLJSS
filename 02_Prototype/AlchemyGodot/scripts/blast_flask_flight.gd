@@ -1,5 +1,6 @@
 extends Sprite3D
 
+const PALETTE := preload("res://scripts/fx/skill_family_palette.gd")
 const BOTTLE := preload("res://scenes/fx/brew_result_vial.png")
 const SKILL_LIGHT := preload("res://scripts/v2_skill_light.gd")
 const WORLD_UNITS_PER_PIXEL := 0.01
@@ -13,7 +14,7 @@ func start(state: Dictionary, from: Vector2, target: Vector2, tint := Color.WHIT
 	projectile = state
 	launch_point = from
 	travel_distance = maxf(0.001, from.distance_to(target))
-	texture = BOTTLE
+	texture = PALETTE.texture_for(BOTTLE, "sk_blast_flask")
 	texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	pixel_size = BOTTLE_PIXEL_SIZE
 	modulate = tint

@@ -94,8 +94,14 @@ static func _vital_scales(p) -> void:
 		var after := clampf((age - impact) / (float(s.duration) - impact), 0.0, 1.0)
 		p.billboard("aether_knot", after, s.pos, 18.0, 31.0, 27.0, Color(1, 0.76, 0.47, 1.0 - after))
 		if float(s.healed) > 0.0:
+			var source: Vector3 = p._point(s.pos, 18.0)
+			var receiver: Vector3 = p._point(player, 39.0)
+			_balance_cord(p, source, receiver, phase, 4.5, Color(1, 1, 1, 0.87 * (1.0 - after)))
+			var drop := source.lerp(receiver, ease(after, 0.55))
+			p.quad("aether_dose", after, drop, p._axis() * 12.0, p._down() * 12.0,
+					Color(1, 1, 1, 1.0 - smoothstep(0.78, 1.0, after)))
 			p.billboard("aether_life", after, player, 39.0 + 13.0 * after, 23.0, 24.0,
-					Color(1, 1, 1, 1.0 - after))
+					Color(1.12, 0.95, 0.70, 1.0 - after))
 
 
 static func _pan(p, hook: Vector3, phase: float, alpha: float) -> void:

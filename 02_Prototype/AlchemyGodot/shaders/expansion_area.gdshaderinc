@@ -55,8 +55,9 @@ vec4 wind_hook(vec2 uv, int frame) {
 	float edge = smoothstep(0.12, 0.68, cut.a);
 	float alpha = max(edge, smoothstep(0.09, 0.60, bank));
 	float value = dot(cut.rgb, vec3(0.22, 0.68, 0.10));
-	vec3 jade = mix(vec3(0.12, 0.53, 0.53), vec3(0.88, 1.0, 0.92), smoothstep(0.35, 0.91, value));
-	return vec4(mix(vec3(0.09, 0.26, 0.29), jade, edge), alpha);
+	vec3 foam = mix(ink.rgb, vec3(1.0), 0.78);
+	vec3 crest = mix(ink.rgb * 0.70, foam, smoothstep(0.35, 0.91, value));
+	return vec4(mix(ink.rgb * 0.28, crest, edge), alpha);
 }
 
 vec4 wind_over(vec4 back, vec4 front) {

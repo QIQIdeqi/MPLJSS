@@ -1,5 +1,6 @@
 extends Node3D
 
+const PALETTE := preload("res://scripts/fx/skill_family_palette.gd")
 const BLAST := preload("res://art/vfx/v2/px_blast_flask/grenade_blast_24f.png")
 const FOOTPRINT := preload("res://scripts/fx/skill_ground_footprint.gd")
 const COLUMNS := 6
@@ -19,7 +20,7 @@ func start(radius: float, accent := Color("#ffc373")) -> void:
 	footprint.set_shader_parameter("wave_radius", 0.12)
 	footprint.render_priority = -1
 	blast = Sprite3D.new()
-	blast.texture = BLAST
+	blast.texture = PALETTE.texture_for(BLAST, "sk_blast_flask")
 	blast.hframes = COLUMNS
 	blast.vframes = ROWS
 	blast.offset = IMPACT_ANCHOR_OFFSET
@@ -31,7 +32,7 @@ func start(radius: float, accent := Color("#ffc373")) -> void:
 	add_child(blast)
 
 	flash = OmniLight3D.new()
-	flash.light_color = Color("#ff9e62")
+	flash.light_color = PALETTE.main_color("sk_blast_flask")
 	flash.light_energy = 0.86
 	flash.omni_range = radius * 1.55
 	flash.omni_attenuation = 1.7

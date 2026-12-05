@@ -1,6 +1,7 @@
 extends Node3D
 
 const SKILL_LIGHT := preload("res://scripts/v2_skill_light.gd")
+const PALETTE := preload("res://scripts/fx/skill_family_palette.gd")
 const SPLIT_FX := preload("res://scripts/split_alchemy_fx.gd")
 const AREA_WORLD := preload("res://shaders/expansion_area.gdshader")
 const AREA_CANVAS := preload("res://shaders/expansion_area_canvas.gdshader")
@@ -60,8 +61,7 @@ func start(info: Dictionary) -> void:
 	var kind: String = _style.kind
 	_lifetime = _duration(info, _state, _style)
 	var side := int(info.get("split_side", _state.get("split_side", 0)))
-	var tint: Color = info.get("color", Color.WHITE)
-	_accent = tint.lightened(0.55) if side == 0 else SPLIT_FX.branch_color(side)
+	_accent = PALETTE.light_color(skill_id) if side == 0 else SPLIT_FX.branch_color(side)
 	_card_tint = Color.WHITE if side == 0 else Color.WHITE.lerp(_accent, 0.34)
 	if side != 0:
 		set_meta("split_side", side)
@@ -166,8 +166,11 @@ static func _ground_only(style: Dictionary) -> bool:
 static func _area_material(shader: Shader, motif: int, info: Dictionary, state: Dictionary, side: int) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = shader
-	mat.set_shader_parameter("effect_atlas", SHEETS[String(info.skill_id)])
-	var color: Color = info.get("color", Color.WHITE) if side == 0 else SPLIT_FX.branch_color(side)
+	var skill_id := String(info.skill_id)
+	mat.set_shader_parameter("effect_atlas", PALETTE.texture_for(SHEETS[skill_id], skill_id))
+	var color := PALETTE.main_color(skill_id)
+	if side != 0:
+		color = color.lerp(SPLIT_FX.branch_color(side), 0.42)
 	mat.set_shader_parameter("ink", color)
 	mat.set_shader_parameter("branch_palette", side != 0)
 	mat.set_shader_parameter("motif", motif)
@@ -191,11 +194,9 @@ func _add_dash_trail(skill_id: String, side: int) -> void:
 	var origin: Vector2 = _info.get("from", Vector2.ZERO)
 	var target: Vector2 = _info.get("target", origin)
 	var length := maxf(origin.distance_to(target) * SCALE, 0.38)
-	var color := _accent if side != 0 else Color("#9ce0fa")
-	if side == 0 and skill_id == "sk_return_wind_powder":
-		color = Color("#dfb6ef")
+	var color := PALETTE.main_color(skill_id) if side == 0 else _accent
 	var mantle := _ink(color)
-	var core := _ink(color.lightened(0.58))
+	var core := _ink(_accent if side == 0 else color.lightened(0.58))
 	var offsets := [-0.095, 0.095] if side == 0 else [float(side) * 0.14]
 	for offset: float in offsets:
 		var at := lateral * offset + Vector3.UP * 0.115
@@ -299,7 +300,7 @@ static func _profile(info: Dictionary) -> Dictionary:
 			if event == "zone_start":
 				return {"kind":"zone", "ground":Ground.RENEWAL, "time":3.0, "size":diameter}
 			if event in ["heal", "zone_tick"]:
-				return {"kind":"heal", "time":0.28, "size":0.58, "height":0.35, "light":0.37}
+				return {"kind":"heal", "time":0.28, "size":0.58, "height":0.12, "light":0.37}
 		"sk_dew_tonic":
 			if event == "heal":
 				return {"kind":"heal", "time":0.44, "size":0.77, "height":0.71, "light":0.48}
@@ -331,13 +332,14 @@ static func _world(point: Vector2) -> Vector3:
 
 
 static func _event_texture(skill_id: String, kind: String) -> Texture2D:
+	var texture: Texture2D = SHEETS[skill_id]
 	if kind == "spark":
 		return _parcel_texture("rune_spark")
 	if kind == "arc":
 		return _parcel_texture(skill_id)
-	if kind == "freeze":
-		return FROZEN_SHARDS
-	return SHEETS[skill_id]
+	elif kind == "freeze":
+		texture = FROZEN_SHARDS
+	return PALETTE.texture_for(texture, skill_id)
 
 
 static func _parcel_texture(skill_id: String) -> Texture2D:
@@ -346,13 +348,13 @@ static func _parcel_texture(skill_id: String) -> Texture2D:
 	var salt := skill_id == "sk_thunder_salt"
 	var pattern := ["...#...", "..#B#..", ".#BWB#.", "#BWWHB#", ".#BHB#.", "..#B#..", "...#..."] if salt else \
 		["..##...", ".#WW#..", "..#B#..", ".#BHB#.", "#HWHBB#", "#WHBBB#", ".#####."]
-	var palette := {"#":Color("#4b385a") if salt else Color("#2c5260"),
-		"B":Color("#9d7bc7") if salt else Color("#87abae"),
-		"H":Color("#ceb8e9") if salt else Color("#c4e1dc"), "W":Color("#faf4e2")}
+	var family_id := "sk_thunder_salt" if skill_id == "rune_spark" else skill_id
+	var base := PALETTE.main_color(family_id)
+	var shine := PALETTE.light_color(family_id)
+	var palette := {"#":base.darkened(0.63), "B":base, "H":shine, "W":shine.lightened(0.58)}
 	if skill_id == "rune_spark":
 		pattern = [".....###.......", "...##BW#.......", ".##BWWB#####...",
 			"#WWWWWBBHWWW##.", ".####BWWWWWWHW#", "....##WWB#####.", "...#BWW##......", "..#####........"]
-		palette = {"#":Color("#614386"), "B":Color("#ac83ff"), "H":Color("#ffde78"), "W":Color("#fff3c9")}
 	var art := Image.create_empty(pattern[0].length(), pattern.size(), false, Image.FORMAT_RGBA8)
 	for y in pattern.size():
 		for x in pattern[y].length():
@@ -442,6 +444,8 @@ class Motion:
 			return state.get("pos", target)
 		if kind in ["cone", "dash"]:
 			return origin
+		if kind == "heal" and info.skill_id == "sk_renewal_flask":
+			return origin.lerp(target, smoothstep(0.0, 0.72, phase))
 		if kind == "freeze":
 			var enemy: Dictionary = state.get("freeze_target", {})
 			var body: Variant = enemy.get("body")

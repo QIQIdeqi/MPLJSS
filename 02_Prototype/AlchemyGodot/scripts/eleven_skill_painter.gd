@@ -2,6 +2,7 @@ extends RefCounted
 ## Playback of transparent upstream PixelFX frames in the battle's ground coordinates.
 
 const SHEETS := preload("res://scripts/eleven_pixelfx_sheets.gd").SHEETS
+const PALETTE := preload("res://scripts/fx/skill_family_palette.gd")
 const STAR := preload("res://scripts/eleven_star_remix.gd")
 const CRYSTAL := preload("res://scripts/eleven_crystal_remix.gd")
 const AETHER := preload("res://scripts/eleven_aether_remix.gd")
@@ -52,7 +53,7 @@ func render(delta: float) -> bool:
 			return false
 		var phase := fposmod(float(state.age) * 2.4, 1.0)
 		ground("crystal_mica", phase, state.pos, 18.0, state.dir * 31.0, state.dir.orthogonal() * 18.0,
-			Color(0.78, 1.0, 0.91))
+			Color.WHITE)
 	elif event_name == "flight" and id == "sk_vital_scales" and state.get("rune_flight") == "bounce":
 		if state.get("finished", true):
 			return false
@@ -140,6 +141,7 @@ func ground_clipped(key: String, phase: float, at: Vector2, height: float, axis:
 
 func _draw_clipped(tex: Texture2D, polygon: PackedVector2Array, uv: PackedVector2Array,
 		indices: PackedInt32Array, heights: PackedFloat32Array, tint: Color) -> void:
+	tex = PALETTE.texture_for(tex, id)
 	if surfaces_used == clipped_surfaces.size():
 		if world != null:
 			var surface := MeshInstance3D.new()
@@ -193,7 +195,7 @@ func quad(key: String, phase: float, center: Vector3, right: Vector3, down: Vect
 		tint := Color.WHITE) -> void:
 	if right.cross(down).length_squared() < 0.00001 or tint.a <= 0.005:
 		return
-	var tex: Texture2D = SHEETS[key]
+	var tex := PALETTE.texture_for(SHEETS[key], id)
 	var region := _region(tex, phase)
 	var cell := region.size
 	if cursor == sprites.size():

@@ -1,8 +1,10 @@
 extends Node3D
 
+const PALETTE := preload("res://scripts/fx/skill_family_palette.gd")
 const FOOTPRINT := preload("res://scripts/fx/skill_ground_footprint.gd")
 const SKILL_LIGHT := preload("res://scripts/v2_skill_light.gd")
 const SPLIT_ALCHEMY_FX := preload("res://scripts/split_alchemy_fx.gd")
+const BOTTLE_IMPACT := preload("res://scripts/blast_flask_impact.gd")
 const BOTTLE_FLIGHT := preload("res://scripts/blast_flask_flight.gd")
 const VIAL := preload("res://scenes/fx/brew_result_vial.png")
 const MIST := preload("res://art/vfx/v2/mist_flask_cloud_24f.png")
@@ -127,16 +129,19 @@ func _make_acid_liquid() -> void:
 	acid_liquid.name = "AcidLiquid3D"
 	add_child(acid_liquid)
 	acid_liquid.position.y = FLOOR_Y
-	var tint := Color("#9bce38") if split_side == 0 else SPLIT_ALCHEMY_FX.branch_color(split_side)
+	var tint := PALETTE.main_color(skill_id)
+	if split_side != 0:
+		tint = tint.lerp(SPLIT_ALCHEMY_FX.branch_color(split_side), 0.35)
 	lifetime = acid_liquid.start(event_name, world_radius, tint, position)
 
 func _make_pixel_pool() -> void:
 	pixel_pool_material = ShaderMaterial.new()
 	pixel_pool_material.shader = ACID_PIXEL_RANGE
-	pixel_pool_material.set_shader_parameter("atlas", ACID_ZONE)
+	pixel_pool_material.set_shader_parameter("atlas", PALETTE.texture_for(ACID_ZONE, skill_id))
+	pixel_pool_material.set_shader_parameter("accent", PALETTE.main_color(skill_id))
 	pixel_pool_material.render_priority = -2
 	if split_side != 0:
-		pixel_pool_material.set_shader_parameter("accent", SPLIT_ALCHEMY_FX.branch_color(split_side))
+		pixel_pool_material.set_shader_parameter("accent", PALETTE.main_color(skill_id).lerp(SPLIT_ALCHEMY_FX.branch_color(split_side), 0.35))
 		pixel_pool_material.set_shader_parameter("branch_palette", true)
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE * world_radius * 2.0
@@ -154,7 +159,7 @@ func _make_pixel_pool() -> void:
 	for i in sites.size():
 		var tint := Color.WHITE if split_side == 0 else Color.WHITE.lerp(SPLIT_ALCHEMY_FX.branch_color(split_side), 0.55)
 		var pixel := world_radius * (0.010 if i == 0 else 0.007)
-		var card := _card(ACID_ZONE, self, pixel, tint)
+		var card := _card(PALETTE.texture_for(ACID_ZONE, skill_id), self, pixel, tint)
 		card.region_enabled = true
 		card.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		card.position = Vector3(sites[i].x, 0.0, sites[i].y) * world_radius
@@ -236,20 +241,21 @@ func _make_flight() -> void:
 		"sk_gravity_stone":
 			library_card = _library_sprite(GRAVITY_FLIGHT, body, 0.0067)
 		"sk_corrosive_flask":
-			body_card = _card(VIAL, body, 0.0045, Color(0.60, 1.0, 0.45), true)
-			SKILL_LIGHT.add(body, Vector3.ZERO, 0.34, Color(0.67, 0.94, 0.31, 0.43))
+			body_card = _card(PALETTE.texture_for(VIAL, skill_id), body, 0.0045, Color.WHITE, true)
+			SKILL_LIGHT.add(body, Vector3.ZERO, 0.34, Color(PALETTE.light_color(skill_id), 0.43))
 		"sk_mist_flask":
-			body_card = _card(_crop(MIST, Rect2(558, 441, 36, 48)), body, 0.0055, Color(0.86, 0.95, 1.0), true)
-			SKILL_LIGHT.add(body, Vector3.ZERO, 0.36, Color(0.54, 0.68, 1.0, 0.40))
+			var vial := _crop(PALETTE.texture_for(MIST, skill_id), Rect2(558, 441, 36, 48))
+			body_card = _card(vial, body, 0.0055, Color.WHITE, true)
+			SKILL_LIGHT.add(body, Vector3.ZERO, 0.36, Color(PALETTE.light_color(skill_id), 0.40))
 		"sk_obsidian_blade":
-			var blade := _piece(body, Vector3(0.03, 0.0, 0.0), Vector3(0.15, 0.39, 0.08), Color("#1d182a"), true)
+			var blade := _piece(body, Vector3(0.03, 0.0, 0.0), Vector3(0.15, 0.39, 0.08), PALETTE.main_color(skill_id).darkened(0.78), true)
 			blade.rotation.z = -PI * 0.5
-			var edge := _piece(body, Vector3(0.0, 0.023, -0.027), Vector3(0.025, 0.35, 0.025), Color("#ba7ec5"), true, true)
+			var edge := _piece(body, Vector3(0.0, 0.023, -0.027), Vector3(0.025, 0.35, 0.025), PALETTE.light_color(skill_id), true, true)
 			edge.rotation.z = -PI * 0.48
-			_streak(body, Vector3(-0.47, 0.0, 0.0), Vector3(-0.06, 0.0, 0.0), 0.022, Color("#ac63d2"))
-			SKILL_LIGHT.add(body, Vector3(-0.22, 0.0, 0.0), 0.38, Color(0.67, 0.30, 0.93, 0.48))
+			_streak(body, Vector3(-0.47, 0.0, 0.0), Vector3(-0.06, 0.0, 0.0), 0.022, PALETTE.main_color(skill_id))
+			SKILL_LIGHT.add(body, Vector3(-0.22, 0.0, 0.0), 0.38, Color(PALETTE.main_color(skill_id), 0.48))
 		"sk_spirit_gel":
-			body_card = _card(SPIRIT_GEL_FLIGHT, body, 0.010, Color.WHITE)
+			body_card = _card(PALETTE.texture_for(SPIRIT_GEL_FLIGHT, skill_id), body, 0.010, Color.WHITE)
 			body_card.hframes = 8
 			body_card.vframes = 3
 			body_card.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -290,16 +296,16 @@ func _make_zone() -> void:
 	zone_duration = maxf(float(state.get("left", 1.0)), 0.1)
 	match skill_id:
 		"sk_gravity_stone":
-			_ground(world_radius, FOOTPRINT.Pattern.VORTEX, Color("#291d3e"), Color("#c68bf3"))
+			_ground(world_radius, FOOTPRINT.Pattern.VORTEX, PALETTE.main_color(skill_id).darkened(0.66), PALETTE.light_color(skill_id))
 			_zone_atlas(GRAVITY_ZONE, Vector4(64, 38, 56, 34))
 		"sk_mist_flask":
-			_ground(world_radius, FOOTPRINT.Pattern.MIST, Color("#50596d"), Color("#c3d1ef"))
+			_ground(world_radius, FOOTPRINT.Pattern.MIST, PALETTE.main_color(skill_id).darkened(0.4), PALETTE.light_color(skill_id))
 			_zone_atlas(MIST_ZONE, Vector4(109, 70, 81, 54))
 	_update_zone()
 
 func _zone_atlas(texture: Texture2D, frame_crop: Vector4) -> void:
 	# Frame-space centre and half-extents of the painted area, excluding transparent gutters.
-	floor_mat.set_shader_parameter("zone_atlas", texture)
+	floor_mat.set_shader_parameter("zone_atlas", PALETTE.texture_for(texture, skill_id))
 	floor_mat.set_shader_parameter("atlas_crop", frame_crop)
 
 func _update_zone() -> void:
@@ -364,15 +370,15 @@ func _impact(event_tint: Color) -> void:
 		"sk_mithril_drop":
 			_library_burst(MITHRIL_IMPACT, 0.34, 0.010, 0.25, true)
 		"sk_gravity_stone":
-			_ground(world_radius, FOOTPRINT.Pattern.RIPPLE, Color("#4a245f"), Color("#df9eff"))
-			SKILL_LIGHT.add(self, Vector3(0.0, 0.16, 0.04), 0.40, Color("#ab72ca"), 0.17, 0.14)
+			_ground(world_radius, FOOTPRINT.Pattern.RIPPLE, PALETTE.main_color(skill_id).darkened(0.42), PALETTE.light_color(skill_id))
+			SKILL_LIGHT.add(self, Vector3(0.0, 0.16, 0.04), 0.40, PALETTE.main_color(skill_id), 0.17, 0.14)
 		"sk_corrosive_flask":
 			_library_burst(ACID_IMPACT, 0.49, 0.012, 0.18)
 		"sk_mist_flask":
-			SKILL_LIGHT.add(self, Vector3(0.0, 0.14, 0.04), 0.35, Color(0.57, 0.69, 1.0, 0.45), 0.19)
+			SKILL_LIGHT.add(self, Vector3(0.0, 0.14, 0.04), 0.35, Color(PALETTE.light_color(skill_id), 0.45), 0.19)
 		"sk_crystal_growth":
 			_library_burst(CRYSTAL_IMPACT, 0.54, world_radius * 1.78 / 57.0, world_radius * 0.64, true)
-			_ground(world_radius, FOOTPRINT.Pattern.CRYSTAL, Color("#24667d"), Color("#b2f2ff"))
+			_ground(world_radius, FOOTPRINT.Pattern.CRYSTAL, PALETTE.main_color(skill_id).darkened(0.45), PALETTE.light_color(skill_id))
 		"sk_alchemy_burst":
 			_ground(world_radius, FOOTPRINT.Pattern.BLAST, Color("#9e3f1a"), event_tint)
 			SKILL_LIGHT.add(self, Vector3.UP * 0.13, world_radius, Color(event_tint, 0.8), 0.16, 0.4)
@@ -384,11 +390,11 @@ func _impact(event_tint: Color) -> void:
 			_spirit_gel_impact()
 		"sk_soul_needle":
 			lifetime = 0.21
-			_needle_glint(Color("#b5efe4"), 0.22)
+			_needle_glint(PALETTE.light_color(skill_id), 0.22)
 
 func _spirit_gel_impact() -> void:
 	lifetime = ATLAS_FRAMES / SPIRIT_GEL_IMPACT_FPS
-	impact_card = _card(SPIRIT_GEL_IMPACT, self, 0.010, Color.WHITE)
+	impact_card = _card(PALETTE.texture_for(SPIRIT_GEL_IMPACT, skill_id), self, 0.010, Color.WHITE)
 	impact_card.hframes = 8
 	impact_card.vframes = 3
 	impact_card.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -399,7 +405,7 @@ func _spirit_gel_impact() -> void:
 		impact_card.position += toward_camera * 0.13
 
 func _library_sprite(texture: Texture2D, parent: Node3D, pixel: float) -> Sprite3D:
-	var card := _card(texture, parent, pixel, Color.WHITE)
+	var card := _card(PALETTE.texture_for(texture, skill_id), parent, pixel, Color.WHITE)
 	card.hframes = ATLAS_COLUMNS
 	card.vframes = ATLAS_ROWS
 	card.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -421,22 +427,13 @@ func _world_camera() -> Camera3D:
 
 func _zone_tick() -> void:
 	lifetime = 0.22
-	var tint: Color
-	match skill_id:
-		"sk_gravity_stone":
-			tint = Color("#9f7bc1")
-		"sk_corrosive_flask":
-			tint = Color("#a9c858")
-		"sk_mist_flask":
-			tint = Color("#9caebf")
-		_:
-			return
-	_fragments(3, tint, minf(1.0, world_radius), 0.18, 0.19, false, 0.034)
+	if skill_id in ["sk_gravity_stone", "sk_corrosive_flask", "sk_mist_flask"]:
+		_fragments(3, PALETTE.main_color(skill_id), minf(1.0, world_radius), 0.18, 0.19, false, 0.034)
 
 func _hop(target: Vector2, from: Vector2) -> void:
 	lifetime = 0.18
 	var metallic := skill_id == "sk_mithril_drop"
-	var tint := Color("#c9e6f4") if metallic else Color("#9969b0")
+	var tint := PALETTE.light_color(skill_id) if metallic else PALETTE.main_color(skill_id)
 	if split_side != 0:
 		tint = tint.lerp(SPLIT_ALCHEMY_FX.branch_color(split_side), 0.57)
 	var previous := _world_at(from - target) + Vector3.UP * 0.27
@@ -451,9 +448,13 @@ func _hop(target: Vector2, from: Vector2) -> void:
 func _needle_glint(tint: Color, size: float) -> void:
 	var at := Vector3.UP * 0.28
 	SKILL_LIGHT.add(self, at + Vector3.BACK * 0.08, size * 1.85, Color(tint, 0.8), 0.14, 0.62)
-	for axis in [Vector3.RIGHT, Vector3.UP]:
-		var line := _streak(self, at - axis * size * 0.5, at + axis * size * 0.5, 0.022, tint)
-		create_tween().tween_property(line, "scale", Vector3.ZERO, 0.18)
+	# A short silver stitch follows the actual needle direction into the target's shadow.
+	var axis := Vector3(heading.x, 0.0, heading.y)
+	var shadow := at + axis * size + Vector3.DOWN * 0.17
+	var thread := _streak(self, at, shadow, 0.018, PALETTE.main_color(skill_id))
+	var glint := _streak(self, at - axis * size * 0.45, at + axis * size * 0.45, 0.026, tint)
+	create_tween().tween_property(thread, "scale", Vector3.ZERO, 0.18)
+	create_tween().tween_property(glint, "scale", Vector3.ZERO, 0.12)
 
 func _ground(radius: float, kind: FOOTPRINT.Pattern, tint: Color, accent: Color) -> void:
 	var edge := accent
@@ -525,7 +526,7 @@ static func _surface(tint: Color, luminous: bool) -> StandardMaterial3D:
 	return surface_materials[key]
 
 static func _crop(texture: Texture2D, region: Rect2) -> AtlasTexture:
-	var key := texture.resource_path + str(region)
+	var key := str(texture.get_instance_id()) + str(region)
 	if not atlas_crops.has(key):
 		var crop := AtlasTexture.new()
 		crop.atlas = texture
@@ -627,7 +628,7 @@ static func start_fallback(parent: Node2D, info: Dictionary) -> Node2D:
 	var event := String(info.get("event", ""))
 	var live_state: Dictionary = info.get("state", {})
 	var side := int(info.get("split_side", live_state.get("split_side", 0)))
-	if event in ["flight", "mark_start"]:
+	if event in ["cast", "flight", "mark_start"]:
 		if live_state.is_empty():
 			return null
 		if info.skill_id == "sk_alchemy_echo":
@@ -636,8 +637,8 @@ static func start_fallback(parent: Node2D, info: Dictionary) -> Node2D:
 			update_fallback(badge, live_state)
 			return badge
 		var sprite := Sprite2D.new()
-		var flying := event == "flight"
-		sprite.texture = VIAL if flying else _brittle_texture(side)
+		var flying := event == "flight" or event == "cast"
+		sprite.texture = PALETTE.texture_for(VIAL, String(info.skill_id)) if flying else _brittle_texture(side)
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		sprite.scale = Vector2.ONE * (BOTTLE_FLIGHT.BOTTLE_PIXEL_SIZE / WORLD_SCALE if flying else 1.6)
 		parent.add_child(sprite)
@@ -649,7 +650,7 @@ static func start_fallback(parent: Node2D, info: Dictionary) -> Node2D:
 	burst.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	burst.modulate = _mark_tint(side)
 	var target: Vector2 = info.get("target", Vector2.ZERO)
-	burst.sprite_frames = _fallback_frames(BRITTLE_SHATTER, BREAK_DURATION)
+	burst.sprite_frames = _fallback_frames(PALETTE.texture_for(BRITTLE_SHATTER, "sk_brittle_mark"), BREAK_DURATION)
 	burst.position = target + Vector2.UP * 18.0
 	burst.offset.x = -27.0
 	var radius := float(live_state.get("radius", 89.6))
@@ -679,14 +680,75 @@ static func _brittle_flight_progress(flight: Dictionary) -> float:
 	var origin: Vector2 = flight.origin
 	return clampf(origin.distance_to(flight.pos) / maxf(origin.distance_to(flight.landing), 0.01), 0.0, 1.0)
 
-static func _fallback_frames(texture: Texture2D, duration: float) -> SpriteFrames:
+static func canvas_vial(skill: String, side: int) -> Sprite2D:
+	var vial := Sprite2D.new()
+	if skill == "sk_mist_flask":
+		vial.texture = _crop(PALETTE.texture_for(MIST, skill), Rect2(558, 441, 36, 48))
+		vial.scale = Vector2.ONE * 0.55
+	else:
+		vial.texture = PALETTE.texture_for(VIAL, skill)
+		vial.scale = Vector2.ONE * BOTTLE_FLIGHT.BOTTLE_PIXEL_SIZE / WORLD_SCALE
+	vial.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	vial.modulate = _mark_tint(side)
+	return vial
+
+## Play the same authored impact frames in the canvas-only battle view.
+static func show_canvas_impact(parent: Node2D, skill: String, point: Vector2, radius: float, side: int) -> bool:
+	var texture: Texture2D
+	var duration := 0.34
+	var size := 1.0
+	var at := point + Vector2.UP * 24.0
+	var offset := Vector2.ZERO
+	var columns := ATLAS_COLUMNS
+	match skill:
+		"sk_blast_flask":
+			texture = BOTTLE_IMPACT.BLAST
+			duration = BOTTLE_IMPACT.LIFETIME
+			size = radius / BOTTLE_IMPACT.SHOCKWAVE_RADIUS_PIXELS
+			offset = -BOTTLE_IMPACT.IMPACT_ANCHOR_OFFSET
+			at = point
+			columns = BOTTLE_IMPACT.COLUMNS
+		"sk_corrosive_flask":
+			texture = ACID_IMPACT
+			duration = 0.49
+			size = radius * 1.55 / 111.0
+			at = point + Vector2.UP * radius * 0.18
+		"sk_mithril_drop":
+			texture = MITHRIL_IMPACT
+		"sk_crystal_growth":
+			texture = CRYSTAL_IMPACT
+			duration = 0.54
+			size = radius * 1.78 / 57.0
+			at = point + Vector2.UP * radius * 0.64
+		"sk_obsidian_blade":
+			texture = OBSIDIAN_IMPACT
+			duration = 0.32
+			size = 0.85
+		"sk_spirit_gel":
+			texture = SPIRIT_GEL_IMPACT
+			duration = ATLAS_FRAMES / SPIRIT_GEL_IMPACT_FPS
+		_:
+			return false
+	var effect := AnimatedSprite2D.new()
+	effect.sprite_frames = _fallback_frames(PALETTE.texture_for(texture, skill), duration, columns)
+	effect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	effect.scale = Vector2.ONE * size
+	effect.modulate = _mark_tint(side)
+	effect.offset = offset
+	effect.position = at
+	parent.add_child(effect)
+	effect.animation_finished.connect(effect.queue_free, CONNECT_ONE_SHOT)
+	effect.play()
+	return true
+
+static func _fallback_frames(texture: Texture2D, duration: float, columns := ATLAS_COLUMNS) -> SpriteFrames:
 	if not fallback_animations.has(texture):
 		var animation := SpriteFrames.new()
 		animation.set_animation_speed(&"default", ATLAS_FRAMES / duration)
 		animation.set_animation_loop(&"default", false)
-		var cell := texture.get_size() / Vector2(ATLAS_COLUMNS, ATLAS_ROWS)
+		var cell := texture.get_size() / Vector2(columns, ATLAS_FRAMES / columns)
 		for frame in ATLAS_FRAMES:
-			var origin := Vector2(frame % ATLAS_COLUMNS, floori(float(frame) / ATLAS_COLUMNS)) * cell
+			var origin := Vector2(frame % columns, floori(float(frame) / columns)) * cell
 			animation.add_frame(&"default", _crop(texture, Rect2(origin, cell)))
 		fallback_animations[texture] = animation
 	return fallback_animations[texture]
@@ -700,12 +762,22 @@ class FallbackProjectile extends AnimatedSprite2D:
 static func fallback_projectile(skill: String, state: Dictionary) -> AnimatedSprite2D:
 	var effect := FallbackProjectile.new()
 	effect.state = state
-	var gel := skill == "sk_spirit_gel"
-	var texture := SPIRIT_GEL_FLIGHT if gel else NEEDLE_FLIGHT
-	effect.sprite_frames = _fallback_frames(texture, ATLAS_FRAMES / 34.0)
+	var texture: Texture2D = NEEDLE_FLIGHT
+	var size := 1.2
+	match skill:
+		"sk_spirit_gel":
+			texture = SPIRIT_GEL_FLIGHT
+			size = 1.0
+		"sk_mithril_drop":
+			texture = MITHRIL_FLIGHT
+			size = 2.3
+		"sk_gravity_stone":
+			texture = GRAVITY_FLIGHT
+			size = 0.67
+	effect.sprite_frames = _fallback_frames(PALETTE.texture_for(texture, skill), ATLAS_FRAMES / 34.0)
 	effect.sprite_frames.set_animation_loop(&"default", true)
 	effect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	effect.scale = Vector2.ONE * (1.0 if gel else 1.2)
+	effect.scale = Vector2.ONE * size
 	effect.play()
 	return effect
 

@@ -2,7 +2,7 @@ extends RefCounted
 ## PixelFX layers are positioned from the combat state's seam, valve and discharge.
 const COMBAT := preload("res://scripts/skills/aether_recipe_combat.gd")
 const BASE_FX := preload("res://scripts/eleven_aether_remix.gd")
-const GOLD := Color(1.0, 0.90, 0.69)
+const SCALE_METAL := Color(0.92, 0.90, 0.98)
 
 
 static func draw(p) -> void:
@@ -45,7 +45,7 @@ static func _zipper(p) -> void:
 		var at := a.lerp(b, along) + cross_axis * side * (1.5 if zipped else 6.5 * (1.0 - close))
 		var tooth := (cross_axis * side + axis * (0.13 if zipped else 0.58)).normalized()
 		p.ground("copy_film_strip", 0.4, at, 5.5, tooth * 10.0, tooth.orthogonal() * 5.0,
-				Color(1.45, 1.25, 1.47, fade))
+				Color(1.14, 1.09, 1.18, fade))
 	if reveal > 0.0 and close < 1.0:
 		for end: Vector2 in [a, b]:
 			var at := end.lerp(center, close)
@@ -78,7 +78,7 @@ static func _valve(p) -> void:
 	var release := maxf(0.0, age - float(s.release_at))
 	var fade := clampf((float(s.end_at) - age) / 0.14, 0.0, 1.0)
 	var tint := Color(1, 1, 1, fade)
-	var brass := Color(GOLD, fade)
+	var metal := Color(SCALE_METAL, fade)
 	var x: Vector3 = p._axis()
 	var y: Vector3 = p._down()
 	if x.dot(p._ground(s.pose_direction)) < 0.0:
@@ -98,12 +98,12 @@ static func _valve(p) -> void:
 	var drop := y * lerpf(2.0, 16.0, deploy)
 	var boiler := boiler_hook + drop
 	var weighing := weight_hook + drop
-	BASE_FX._balance_cord(p, weight_hook, boiler_hook, phase, 6.0, brass)
+	BASE_FX._balance_cord(p, weight_hook, boiler_hook, phase, 6.0, metal)
 	p.quad("aether_fulcrum", phase, pivot, x * 15.0, y * 24.0, tint)
 	# Two broad pan silhouettes remain visible throughout the window, even before the counterweight falls.
-	_hangers(p, weight_hook, weighing, x * 11.0, phase, brass)
+	_hangers(p, weight_hook, weighing, x * 11.0, phase, metal)
 	p.quad("aether_pan", phase, weighing + y * 4.0, x * 26.0, y * 14.0, tint)
-	_hangers(p, boiler_hook, boiler, x * 13.0, phase, brass)
+	_hangers(p, boiler_hook, boiler, x * 13.0, phase, metal)
 	p.quad("aether_pan", phase, boiler + y * 3.0, x * 30.0, y * 18.0, tint)
 	var rim := boiler - y * 1.0
 	if filled * remaining > 0.01:
@@ -111,13 +111,13 @@ static func _valve(p) -> void:
 		p.quad("aether_simmer", phase, rim - y * 2.0, x * 23.0, y * size, tint)
 		p.quad("aether_eruption", phase, rim - y * 6.0, x * 14.0, y * size, Color(1, 1, 1, 0.68 * fade))
 	var outlet := rim + x * 15.0 - y * 2.0
-	p.quad("distill_mouth", phase, outlet, x * 11.0 - y * 3.0, y * 5.0, brass)
+	p.quad("distill_mouth", phase, outlet, x * 11.0 - y * 3.0, y * 5.0, metal)
 	if triggered:
 		var force := clampf(float(s.absorbed) / (12.0 * float(s.power)), 0.0, 1.0)
 		var fall := smoothstep(0.0, 0.12, release)
 		var weight := weighing - y * lerpf(21.0, 4.0, fall)
 		var size := 7.0 + 10.0 * force
-		p.quad("star_copper", 0.28, weight, x * size, y * size, brass)
+		p.quad("star_copper", 0.28, weight, x * size, y * size, metal)
 		if not s.target.is_empty():
 			var impact: Vector3 = p._point(s.jet_end, 18.0)
 			_steam_jet(p, outlet, impact, release, force, fade)

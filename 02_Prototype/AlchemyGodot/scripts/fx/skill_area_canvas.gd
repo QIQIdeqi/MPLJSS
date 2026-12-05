@@ -1,5 +1,6 @@
 extends Node2D
 
+const PALETTE := preload("res://scripts/fx/skill_family_palette.gd")
 const GROUND := preload("res://shaders/v2_skill_ground_canvas.gdshader")
 const ACID_SHADER := preload("res://shaders/acid_pixelfx_canvas.gdshader")
 const PATTERN := preload("res://scripts/fx/skill_ground_footprint.gd").Pattern
@@ -25,11 +26,11 @@ static func show_at(parent: Node2D, point: Vector2, area_radius: float, color: C
 		"sk_gravity_stone":
 			if duration <= 0.0:
 				pattern = PATTERN.VORTEX
-				area.pigment.set_shader_parameter("zone_atlas", GRAVITY)
+				area.pigment.set_shader_parameter("zone_atlas", PALETTE.texture_for(GRAVITY, skill_id))
 				area.pigment.set_shader_parameter("atlas_crop", Vector4(64, 38, 56, 34))
 		"sk_mist_flask":
 			pattern = PATTERN.MIST
-			area.pigment.set_shader_parameter("zone_atlas", MIST)
+			area.pigment.set_shader_parameter("zone_atlas", PALETTE.texture_for(MIST, skill_id))
 			area.pigment.set_shader_parameter("atlas_crop", Vector4(109, 70, 81, 54))
 		"sk_alchemy_burst", "sk_blast_flask": pattern = PATTERN.BLAST
 		"sk_crystal_growth": pattern = PATTERN.CRYSTAL
@@ -53,9 +54,11 @@ static func show_at(parent: Node2D, point: Vector2, area_radius: float, color: C
 func use_acid_atlas(split_side: int, branch_tint: Color) -> void:
 	pigment.shader = ACID_SHADER
 	acid_material = pigment
-	pigment.set_shader_parameter("atlas", ACID_ZONE)
+	pigment.set_shader_parameter("atlas", PALETTE.texture_for(ACID_ZONE, "sk_corrosive_flask"))
+	var sea_green := PALETTE.main_color("sk_corrosive_flask")
+	pigment.set_shader_parameter("accent", sea_green)
 	if split_side != 0:
-		pigment.set_shader_parameter("accent", branch_tint)
+		pigment.set_shader_parameter("accent", sea_green.lerp(branch_tint, 0.35))
 		pigment.set_shader_parameter("branch_palette", true)
 
 func _process(delta: float) -> void:

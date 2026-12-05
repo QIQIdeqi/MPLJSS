@@ -22,7 +22,7 @@ static func _cage(p) -> void:
 	if fold > 0.1 and not s.collapsed:
 		p.ground_clipped("crystal_prism", 0.32 + 0.28 * charge, center, 1.0,
 				Vector2.RIGHT * 120.0 * reach, Vector2.DOWN * 120.0 * reach, s.outline,
-				Color(0.62, 0.96, 1.0, 0.15 + 0.28 * charge))
+				Color(0.78, 0.84, 0.93, 0.15 + 0.28 * charge))
 	# The three physical walls fold into one triangular prism around the fixed
 	# footpoint. Each standing face has a mica body and a bright upper facet.
 	for segment: PackedVector2Array in s.faces:
@@ -33,21 +33,21 @@ static func _cage(p) -> void:
 		var inward := center.lerp(mid, lerpf(0.46, 0.75, fold) - 0.29 * recoil)
 		var low: Vector3 = p._point(mid, 2.0)
 		var high: Vector3 = p._point(inward, height)
-		var facing := 0.23 if mid.y >= center.y else -0.08
-		var tint := Color(0.74 + facing, 0.97, 1.0, fade * (0.62 + 0.26 * charge))
+		var facing := 1.0 if mid.y >= center.y else 0.78
+		var tint := Color(facing, facing, minf(1.0, facing + 0.07), fade * (0.62 + 0.26 * charge))
 		p.quad("crystal_mica", 0.25 + 0.36 * charge, (low + high) * 0.5, edge,
 				low - high, tint)
 		p.quad("crystal_ray", fposmod(0.25 + t * 0.73, 1.0), high, edge * 0.83,
-				(high - low).normalized() * (5.0 + 4.0 * charge), Color(0.75, 0.99, 1.0, fade))
+				(high - low).normalized() * (5.0 + 4.0 * charge), Color(0.96, 0.98, 1.0, fade))
 		# A vertical shard at the shared vertex makes the hinge and its height readable.
 		if segment[0].distance_to(center) > 62.0:
 			p.billboard("crystal_prism", 0.28 + 0.31 * charge, a, height * 0.48,
-					(10.0 + charge * 3.0) * fade, height, Color(0.88, 1.0, 1.0, fade))
+					(10.0 + charge * 3.0) * fade, height, Color(0.95, 0.97, 1.0, fade))
 	if t >= 0.80:
 		var phase := clampf((t - 0.80) / 0.24, 0.0, 1.0)
 		p.billboard("crystal_splinter", phase, center, 20.0,
 				lerpf(46.0, 88.0, phase), lerpf(30.0, 59.0, phase),
-				Color(0.88, 1.0, 1.0, 1.0 - smoothstep(0.69, 1.0, phase)))
+				Color(0.97, 0.98, 1.0, 1.0 - smoothstep(0.69, 1.0, phase)))
 
 
 static func _core(p) -> void:
@@ -72,12 +72,12 @@ static func _core(p) -> void:
 	var phase := fposmod(spin / TAU, 1.0)
 	var seated := radius * 0.82
 	p.ground("roller_garnet", phase, pos, 0.5, Vector2.RIGHT * radius * 1.62,
-			Vector2.DOWN * radius * 0.67, Color(0.07, 0.15, 0.16, fade * 0.52))
+			Vector2.DOWN * radius * 0.67, Color(0.12, 0.14, 0.18, fade * 0.52))
 	if t >= 0.14:
 		var trail := pos - direction * radius * 0.94
 		p.ground("crystal_settling_grit", 0.18 + 0.61 * fposmod(t * 2.3, 1.0), trail, 1.0,
 				direction.orthogonal() * radius * 1.48, direction * radius * 2.0,
-				Color(0.83, 0.81, 0.64, fade * 0.75))
+				Color(0.78, 0.82, 0.88, fade * 0.75))
 
 	# One faceted stone is visible inside the two moving bands. The outer
 	# band is the widest part of the roller and scales with the hit diameter.
@@ -86,7 +86,7 @@ static func _core(p) -> void:
 	p.billboard("roller_garnet", phase, pos, seated, radius * 1.22, radius * 1.26,
 			Color(1.0, 1.0, 1.0, fade), angle + 0.24)
 
-	# Motes of ore converge on the amber centre at each real growth contact.
+	# Motes of ore converge on the bright mineral core at each real growth contact.
 	if s.growth_at >= 0.0 and t < s.growth_at + 0.23:
 		var intake := clampf((t - float(s.growth_at)) / 0.23, 0.0, 1.0)
 		var side := direction.orthogonal()
@@ -97,4 +97,4 @@ static func _core(p) -> void:
 			var lift := seated + sin(PI * intake) * radius * (0.23 + i * 0.08)
 			var size := radius * (0.26 - i * 0.035) * residual
 			p.billboard("roller_garnet", 0.16 + i * 0.27, at, lift, size, size * 1.35,
-					Color(1.0, 0.96, 0.78, fade * residual), angle + i * 1.7)
+					Color(0.94, 0.97, 1.0, fade * residual), angle + i * 1.7)
