@@ -2,7 +2,6 @@ extends "res://tests/greyford_pacing_sample.gd"
 
 ## Input-driven balance sample, not a pass/fail or human playtest.
 ## --fixed-fps 60 --script res://tests/boss_lv10_pacing_sample.gd -- --migration-test --boss=greyford_01_boss --build=attack
-const BOSSES := preload("res://levels/catalog.tres")
 const BUILDS := {
 	"attack": [&"sk_thunder_salt", &"sk_blast_flask", &"sk_crystal_growth", &"sk_mercury_ring"],
 	"mixed": [&"sk_fire_oil", &"sk_frost_powder", &"sk_mica_armor", &"sk_mercury_ring"],
@@ -54,7 +53,7 @@ func run() -> void:
 			boss_id = StringName(arg.trim_prefix("--boss="))
 		if arg.begins_with("--build="):
 			loadout = arg.trim_prefix("--build=")
-	var normal := (load(STAGE) as PackedScene).instantiate()
+	var normal := (load(CATALOG.find_level(region).scene_path) as PackedScene).instantiate()
 	normal.stage_active = false
 	normal.save_path = fixture
 	normal.field_seed = 77
@@ -68,7 +67,7 @@ func run() -> void:
 		normal.alchemy_system.skills.add_skill(id)
 		normal.alchemy_system.skills.runtime_for(id).level = RANKS[i]
 	var incoming: Dictionary = normal.capture_run()
-	var boss_scene := load(BOSSES.find_level(boss_id).scene_path) as PackedScene
+	var boss_scene := load(CATALOG.find_level(boss_id).scene_path) as PackedScene
 	field = boss_scene.instantiate()
 	field.incoming_run = incoming
 	field.save_path = fixture
