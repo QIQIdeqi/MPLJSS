@@ -35,8 +35,9 @@ func setup(source: Node2D) -> void:
 	field = source
 	ink = Node2D.new()
 	ink.name = "QuickAlchemyChargeGround"
-	ink.z_index = -2
-	field.actors.add_child(ink)
+	# Leave the world-event hints under this effect, and still draw the effect below the actors.
+	field.add_child(ink)
+	field.move_child(ink, field.actors.get_index())
 	ink.draw.connect(draw_marks)
 	quick_ink = Node2D.new()
 	quick_ink.name = "QuickAlchemyMarker"

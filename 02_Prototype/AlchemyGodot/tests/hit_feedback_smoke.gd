@@ -79,6 +79,7 @@ func _test_basic() -> void:
 	if battle.basic_projectiles.is_empty(): return
 	var state: Dictionary = battle.basic_projectiles[0]
 	var origin: Vector2 = state.pos
+	var after_hit: float = 50.0 - battle.basic_bolt_damage()
 	battle.advance_basic_projectiles(.05)
 	check(is_equal_approx(entry.hp, 50) and (state.pos as Vector2).distance_to(origin) > 0, "in-flight basic projectile has not damaged target")
 	foe.position.y += 44
@@ -86,20 +87,20 @@ func _test_basic() -> void:
 	check((state.pos as Vector2).y > origin.y and is_equal_approx(entry.hp, 50), "basic flight follows moving target rather than old cast point")
 	for step in 100:
 		battle.advance_basic_projectiles(.01)
-	check(is_equal_approx(entry.hp, 49) and battle.basic_projectiles.is_empty() and state.finished, "arrival applies exactly one basic hit and finishes shared visual state")
+	check(is_equal_approx(entry.hp, after_hit) and battle.basic_projectiles.is_empty() and state.finished, "arrival applies exactly one basic hit and finishes shared visual state")
 	battle.advance_basic_projectiles(1.0)
-	check(is_equal_approx(entry.hp, 49), "finished projectile cannot apply a second hit")
+	check(is_equal_approx(entry.hp, after_hit), "finished projectile cannot apply a second hit")
 	battle.launch_basic_projectile(entry)
 	var canceled: Dictionary = battle.basic_projectiles[0]
 	entry.hp = 0.0
 	battle.advance_basic_projectiles(.01)
 	check(canceled.finished and battle.basic_projectiles.is_empty() and is_equal_approx(entry.hp, 0), "target dying before arrival cancels basic hit")
-	entry.hp = 49.0
+	entry.hp = after_hit
 	battle.launch_basic_projectile(entry)
 	canceled = battle.basic_projectiles[0]
 	battle.enemies.erase(entry)
 	battle.advance_basic_projectiles(.01)
-	check(canceled.finished and battle.basic_projectiles.is_empty() and is_equal_approx(entry.hp, 49), "target removed from battle cancels flight without damage")
+	check(canceled.finished and battle.basic_projectiles.is_empty() and is_equal_approx(entry.hp, after_hit), "target removed from battle cancels flight without damage")
 	battle.enemies.append(entry)
 	battle.launch_basic_projectile(entry)
 	canceled = battle.basic_projectiles[0]
@@ -108,7 +109,7 @@ func _test_basic() -> void:
 	battle.ended = true
 	battle.launch_basic_projectile(entry)
 	battle.advance_basic_projectiles(1.0)
-	check(is_equal_approx(entry.hp, 49) and battle.basic_projectiles.is_empty(), "ended battle cannot launch or resolve a new hit")
+	check(is_equal_approx(entry.hp, after_hit) and battle.basic_projectiles.is_empty(), "ended battle cannot launch or resolve a new hit")
 	battle.ended = false
 	battle.enemies.erase(entry)
 	foe.queue_free()

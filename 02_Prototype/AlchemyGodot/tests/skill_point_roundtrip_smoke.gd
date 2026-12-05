@@ -37,7 +37,7 @@ func run() -> void:
 	expect(panel != null and not panel.visible and not field.toggle_skill_alchemy(), "unearned point cannot open panel")
 	expect(not field.roll_skill_draft() and field.skill_points == 0, "no free rolls")
 	field.hp = 30.0
-	field.xp = field.level * 6
+	field.xp = field.xp_needed()
 	field._physics_process(0.02)
 	expect(field.hp == field.MAX_HP and field.skill_points == 1 and field.level == 2 and not panel.visible and not paused,
 		"XP grants skill point, heals and does not pause")

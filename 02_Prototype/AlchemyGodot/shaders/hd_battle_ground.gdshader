@@ -7,8 +7,11 @@ uniform vec2 map_origin;
 uniform vec2 cell_size = vec2(1.0);
 uniform float ground_noise_scale : hint_range(0.0, 1.0) = 1.0;
 uniform float snow_cover : hint_range(0.0, 1.0);
+// Zero for finite maps. Streamed detail fades to the same grass surface before lookup edges.
+uniform float camera_detail_depth = 0.0;
 varying vec2 world_ground;
 varying vec2 terrain_relief;
+varying float view_depth;
 
 float hash(vec2 point) {
 	return fract(sin(dot(point, vec2(12.9898, 78.233))) * 43758.5453);
@@ -36,6 +39,7 @@ vec4 surface_at(int layer, vec2 texcoords) {
 void vertex() {
 	world_ground = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	terrain_relief = vec2(VERTEX.y, 1.0 - NORMAL.y);
+	view_depth = -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z;
 }
 
 void fragment() {
@@ -59,6 +63,13 @@ void fragment() {
 	if (a != b || a != c || a != d) {
 		surface = mix(mix(surface, surface_at(b, texcoords), blend.x),
 			mix(surface_at(c, texcoords), surface_at(d, texcoords), blend.x), blend.y);
+	}
+
+	if (camera_detail_depth > 0.0) {
+		float far_grass = smoothstep(camera_detail_depth - 5.0, camera_detail_depth, view_depth);
+		if (far_grass > 0.0) {
+			surface = mix(surface, surface_at(0, texcoords), far_grass);
+		}
 	}
 
 	float grain = hash(floor(position * 74.0));

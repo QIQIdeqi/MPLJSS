@@ -170,9 +170,8 @@ func settle() -> bool:
 	field.xp = state.xp
 	field.skill_points = state.skill_points
 	if result.reward == "level":
-		var restored := maxf(0.0, float(state.hp) - field.hp)
 		field.hp = state.hp
-		field.present_level_gain(restored)
+		field.present_level_gain()
 	if result.reward == "skill":
 		field.alchemy_system.apply_upgrade({"type": UpgradeManager.CAT_SKILL_UPGRADE, "skill_id": result.skill_id})
 	field.alchemy_system.upgrades.rng.state = state.upgrade_rng_state

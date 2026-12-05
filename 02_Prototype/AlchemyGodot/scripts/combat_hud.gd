@@ -2,10 +2,18 @@ extends Control
 
 const SKILLS := preload("res://data/brew_skills.gd").ROWS
 const INGREDIENTS := preload("res://scripts/brew.gd").ICONS
+const Q_LEVEL_GLINT := preload("res://ui/story_ui/q_level_glint.gd")
 const SLOT_COOLDOWN := preload("res://scripts/skill_slot_cooldown.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
+const WORLD_EVENT_DISPLAY := preload("res://scripts/world_events/presentation.gd")
 const MAX_VISIBLE_SKILLS := 6
 const POINT_AMBER := Color("#ffe17b")
+const EVENT_PIN_GOLD := Color("#ffd75e")
+const EVENT_PIN_DARK := Color("#292218")
+const EVENT_PIN_RADIUS := 9.0
+const EVENT_PIN_CLEARANCE := 19.0
+const EVENT_PIN_EDGE := Vector2(25.0, 25.0)
+const EVENT_PIN_INSET := Vector2(13.0, 13.0)
 const ALCHEMY_KEY_READY := Color("#ffd470")
 const POINT_PULSE_RATE := 3.6
 const POINT_CAPTION_HEIGHT := 25.0
@@ -21,12 +29,14 @@ var phase_caption: Label
 var workshop_caption: Label
 var skill_point_caption: Label
 var skill_alchemy_ready_rim: Panel
+var skill_alchemy_glint: Q_LEVEL_GLINT
 var skill_upgrade_buttons: Array[Button] = []
 var skill_upgrade_icon: Texture2D
 var skill_upgrade_pulse := 0.0
 var notice_default_y := 0.0
 
 @onready var minimap: Control = $Right/Map
+@onready var minimap_event_ink: Control = $Right/MapEventInk
 @onready var overlay: ColorRect = $Overlay
 @onready var title: Label = $Overlay/Frame/Content/Title
 @onready var actions: VBoxContainer = $Overlay/Frame/Content/Scroll/Actions
@@ -58,10 +68,15 @@ func _ready() -> void:
 	$Bottom/Alchemy.tooltip_text = "技能炼制 [Q]"
 	$Bottom/Alchemy.disabled = true
 	_build_skill_alchemy_ready_rim()
+	skill_alchemy_glint = Q_LEVEL_GLINT.new()
+	$Bottom/Alchemy.add_child(skill_alchemy_glint)
 	notice_default_y = $Notice.offset_top
 	_build_skill_point_caption()
 	$Bottom/Bag.pressed.connect(toggle_bag)
 	minimap.draw.connect(draw_minimap)
+	minimap_event_ink.draw.connect(draw_world_event_minimap_marker)
+	minimap.item_rect_changed.connect(_place_minimap_event_ink)
+	_place_minimap_event_ink()
 	var plus := Image.create_empty(15, 15, false, Image.FORMAT_RGBA8)
 	plus.fill_rect(Rect2i(6, 1, 3, 13), Color("#271e13"))
 	plus.fill_rect(Rect2i(1, 6, 13, 3), Color("#271e13"))
@@ -165,15 +180,16 @@ func _process(delta: float) -> void:
 		return
 	$Top/Time.text = "%02d:%02d" % [floori(field.run_time / 60.0), int(field.run_time) % 60]
 	var definition = field.level_catalog.find_level(field.level_id)
-	phase_caption.text = "%s · %s" % [definition.display_name if definition else "战斗", field.enemy_config.phase_name(field.run_time) if not field.stage_is_boss else "独立 Boss 战"]
+	phase_caption.text = "%s · %s" % [definition.display_name if definition else "战斗", field.combat_phase_name()]
 	if _has_split_alchemy():
 		phase_caption.text += " · 分裂炼金（等待首个技能）" if field.alchemy_system.skills.runtimes.is_empty() else " · 分裂炼金"
 	$Right/Kills.text = str(field.kills)
 	$Right/Coins.text = str(field.coins)
 	$Bottom/Level.text = "Lv.%d" % field.level
-	$Bottom/XP.max_value = field.level * 6
+	var required_xp: int = field.xp_needed()
+	$Bottom/XP.max_value = required_xp
 	$Bottom/XP.value = field.xp
-	$Bottom/XPText.text = "%d / %d" % [field.xp, field.level * 6]
+	$Bottom/XPText.text = "%d / %d" % [field.xp, required_xp]
 	var brewing: bool = is_instance_valid(field.brew) and field.brew.blocks_world()
 	phase_caption.visible = not field.stage_is_boss and not brewing
 	if field.workshop_combat:
@@ -193,10 +209,8 @@ func _process(delta: float) -> void:
 	$Bottom.visible = not brewing
 	$Notice.visible = not brewing
 	$Notice/Text.text = field.hint.text
-	var foot: Vector2 = field.hd_view.screen_at(field.player.position) if is_instance_valid(field.hd_view) else field.player.get_global_transform_with_canvas().origin
-	$Foot.position = foot + Vector2(-33, 9)
-	$Foot.visible = not brewing and not field.ended
-	$Foot.value = field.hp
+	var foot: Vector2 = field.project_dash_stamina_anchor()
+	$Foot.present(foot, field.hp, not brewing and not field.ended, delta)
 	$Boss.visible = is_instance_valid(field.boss) and not field.ended
 	if $Boss.visible:
 		$Boss/Name.text = field.boss.display_name
@@ -204,9 +218,10 @@ func _process(delta: float) -> void:
 		$Boss/Health.value = field.boss.entry.hp
 	skill_upgrade_pulse = fposmod(skill_upgrade_pulse + maxf(0.0, delta) * POINT_PULSE_RATE, TAU)
 	update_slots()
-	_refresh_skill_point_readout()
+	_refresh_skill_point_readout(delta)
 	$Bottom/Bag.disabled = _another_modal_has_input() or panel == "pause"
 	minimap.queue_redraw()
+	minimap_event_ink.queue_redraw()
 
 func _has_split_alchemy() -> bool:
 	return is_instance_valid(field.alchemy_system) and field.alchemy_system.skills.has_rune(ABILITIES.ABILITY_SPLIT)
@@ -272,7 +287,11 @@ func _spend_point_on_slot(index: int) -> void:
 		update_slots()
 		_refresh_skill_point_readout()
 
-func _refresh_skill_point_readout() -> void:
+func show_skill_point_gain() -> void:
+	skill_alchemy_glint.on_level_gain()
+
+
+func _refresh_skill_point_readout(delta := 0.0) -> void:
 	var points := int(field.skill_points) if field.has_method("can_skill_point_upgrade") else 0
 	skill_point_caption.visible = points > 0
 	if points > 0:
@@ -295,9 +314,11 @@ func _refresh_skill_point_readout() -> void:
 	action.modulate.a = 1.0 if can_open else 0.53
 	# Availability and unspent points are different: a paid draft can reopen at zero.
 	var spotlight := can_open and points > 0
-	if skill_alchemy_ready_rim.visible != spotlight:
-		skill_alchemy_ready_rim.visible = spotlight
-		$Bottom/Alchemy/Key.self_modulate = ALCHEMY_KEY_READY if spotlight else Color.WHITE
+	var breath := pow(0.5 + 0.5 * sin(skill_upgrade_pulse), 1.65)
+	skill_alchemy_ready_rim.visible = spotlight
+	skill_alchemy_ready_rim.modulate.a = 0.40 + 0.60 * breath
+	$Bottom/Alchemy/Key.self_modulate = ALCHEMY_KEY_READY.lightened(0.38 * breath) if spotlight else Color.WHITE
+	skill_alchemy_glint.update_glint(delta, spotlight, points, breath)
 	if not can_open:
 		action.tooltip_text = "技能炼制 [Q] · 当前不可开启"
 	elif not field.skill_draft.is_empty():
@@ -307,6 +328,127 @@ func _refresh_skill_point_readout() -> void:
 
 func map_point(at: Vector2) -> Vector2:
 	return (at - map_bounds.position) / map_bounds.size * minimap.size
+
+func _place_minimap_event_ink() -> void:
+	# Dedicated layer above the frame retains the arrow and badge at the minimap edges.
+	minimap_event_ink.position = minimap.position
+	minimap_event_ink.size = minimap.size
+
+func _tracked_minimap_event() -> Variant:
+	if not is_instance_valid(field) or not field.stage_active or field.ended:
+		return null
+	var event = field.world_events
+	return event if event != null and event.has_navigation_marker() else null
+
+## Clamp only the badge, not the meaning of the position. In-map points inside
+## the margin (or under the player cursor) keep a visible tether to the real point.
+func world_event_minimap_marker() -> Dictionary:
+	var event = _tracked_minimap_event()
+	if event == null or not map_bounds.has_area():
+		return {}
+	var all := Rect2(Vector2.ZERO, minimap.size)
+	var edge := all.grow_individual(-EVENT_PIN_EDGE.x, -EVENT_PIN_EDGE.y, -EVENT_PIN_EDGE.x, -EVENT_PIN_EDGE.y)
+	if not edge.has_area():
+		return {}
+	var target := map_point(event.center)
+	var origin := map_point(field.player.position)
+	if not all.has_point(target):
+		var ray_origin := origin.clamp(edge.position, edge.end)
+		var bearing := (target - ray_origin).normalized()
+		return {"point": WORLD_EVENT_DISPLAY.pin_position(target, ray_origin, edge),
+			"heading": bearing, "pinned": true, "target": target, "displaced": false}
+	var safe := all.grow_individual(-EVENT_PIN_INSET.x, -EVENT_PIN_INSET.y, -EVENT_PIN_INSET.x, -EVENT_PIN_INSET.y)
+	var point := target.clamp(safe.position, safe.end)
+	if origin.distance_to(point) < EVENT_PIN_CLEARANCE:
+		var away := (point - origin).normalized()
+		if away.length_squared() < 0.01:
+			away = Vector2.UP
+		# Near a border the first candidate can still collide. Choose the nearest
+		# of the clear alternatives, retaining the actual position via the tether.
+		var nearest := INF
+		var offset_point := point
+		for direction: Vector2 in [away, Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
+			var candidate := (origin + direction * (EVENT_PIN_CLEARANCE + 2.0)).clamp(safe.position, safe.end)
+			var displacement := candidate.distance_squared_to(target)
+			if origin.distance_to(candidate) >= EVENT_PIN_CLEARANCE and displacement < nearest:
+				nearest = displacement
+				offset_point = candidate
+		point = offset_point
+	return {"point": point, "heading": Vector2.ZERO, "pinned": false,
+		"target": target, "displaced": not target.is_equal_approx(point)}
+
+func draw_world_event_minimap_marker() -> void:
+	var marker := world_event_minimap_marker()
+	if marker.is_empty():
+		return
+	var at: Vector2 = marker.point.round()
+	var ink := minimap_event_ink
+	if marker.displaced:
+		var aim: Vector2 = marker.target
+		# The player arrow stays visible: draw the tether to the exact point under it.
+		var tip := aim
+		var cursor := map_point(field.player.position)
+		if tip.distance_to(cursor) < 7.0:
+			tip += (at - tip).normalized() * 7.0
+		ink.draw_line(at, tip, EVENT_PIN_DARK, 3.4, true)
+		ink.draw_line(at, tip, EVENT_PIN_GOLD, 1.5, true)
+		if aim.distance_to(cursor) >= 7.0:
+			ink.draw_circle(aim, 2.3, EVENT_PIN_DARK, true, -1.0, true)
+			ink.draw_circle(aim, 1.2, EVENT_PIN_GOLD, true, -1.0, true)
+	elif marker.pinned:
+		var bearing: Vector2 = marker.heading
+		var wing := bearing.orthogonal() * 4.6
+		var shoulder := at + bearing * 12.0
+		var tip := at + bearing * 21.0
+		ink.draw_line(at + bearing * 7.0, shoulder, EVENT_PIN_DARK, 4.0, true)
+		ink.draw_line(at + bearing * 7.0, shoulder, EVENT_PIN_GOLD, 2.0, true)
+		var pointer := PackedVector2Array([tip, shoulder + wing, shoulder - wing])
+		ink.draw_colored_polygon(pointer, EVENT_PIN_GOLD)
+		ink.draw_polyline(PackedVector2Array([pointer[0], pointer[1], pointer[2], pointer[0]]), EVENT_PIN_DARK, 2.6, true)
+	var cap := Vector2(0, EVENT_PIN_RADIUS)
+	var side := Vector2(EVENT_PIN_RADIUS, 0)
+	var badge := PackedVector2Array([at - cap, at + side, at + cap, at - side, at - cap])
+	ink.draw_polyline(badge, Color(EVENT_PIN_DARK, 0.94), 5.0, true)
+	ink.draw_colored_polygon(badge.slice(0, 4), EVENT_PIN_GOLD)
+	ink.draw_polyline(badge, Color("#fff1aa"), 1.0, true)
+	# Fixed-pixel exclamation stays legible and identical on all HUD fonts.
+	ink.draw_rect(Rect2(at + Vector2(-1, -5), Vector2(2, 6)), EVENT_PIN_DARK)
+	ink.draw_rect(Rect2(at + Vector2(-1, 3), Vector2(2, 2)), EVENT_PIN_DARK)
+
+func boss_gate_minimap_marker() -> Dictionary:
+	if not is_instance_valid(field) or not field.portal_ready or field.ended \
+			or not field.portal_position.is_finite() or not map_bounds.has_area():
+		return {}
+	var area := Rect2(Vector2.ZERO, minimap.size)
+	var safe := area.grow(-11.0)
+	if not safe.has_area():
+		return {}
+	var target := map_point(field.portal_position)
+	var origin := map_point(field.player.position).clamp(safe.position, safe.end)
+	var pinned := not safe.has_point(target)
+	var bearing := origin.direction_to(target)
+	var point := WORLD_EVENT_DISPLAY.pin_position(target, origin, safe) if pinned else target
+	return {"point": point, "target": target, "pinned": pinned, "heading": bearing}
+
+func _draw_boss_gate_minimap_marker() -> void:
+	var marker := boss_gate_minimap_marker()
+	if marker.is_empty():
+		return
+	var at: Vector2 = marker.point
+	var cyan := Color("#8ce7ed")
+	var dark := Color("#142e31")
+	var ring := PackedVector2Array()
+	for i in range(25):
+		var radial := Vector2.from_angle(TAU * float(i) / 24.0)
+		ring.append(at + radial * Vector2(5.0, 8.5))
+	minimap.draw_polyline(ring, dark, 5.0, true)
+	minimap.draw_polyline(ring, cyan, 2.2, true)
+	minimap.draw_circle(at - Vector2(0, 8.0), 1.7, Color("#defcfa"), true, -1.0, true)
+	if marker.pinned:
+		var dir: Vector2 = marker.heading
+		var wing := dir.orthogonal() * 2.5
+		var stem := at + dir * 7.0
+		minimap.draw_colored_polygon(PackedVector2Array([at + dir * 10.0, stem + wing, stem - wing]), cyan)
 
 func draw_minimap() -> void:
 	if not is_instance_valid(field):
@@ -332,10 +474,9 @@ func draw_minimap() -> void:
 	for enemy in field.enemies:
 		if is_instance_valid(enemy.body) and map_bounds.has_point(enemy.body.position):
 			minimap.draw_circle(map_point(enemy.body.position), 4.0 if enemy.boss else 2.4, Color("#e26d61"))
-	if is_instance_valid(field.portal):
-		minimap.draw_circle(map_point(field.portal.position).clamp(Vector2(5,5), minimap.size-Vector2(5,5)), 4.0, Color("#8ce7ed"))
 	var at := map_point(field.player.position)
 	minimap.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(5, 5), at + Vector2(0, 2), at + Vector2(-5, 5)]), Color("#ffe3a1"))
+	_draw_boss_gate_minimap_marker()
 
 ## Unhandled routing lets the focused crafting/choice window receive Q/B/Esc first.
 func _another_modal_has_input() -> bool:

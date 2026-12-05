@@ -13,6 +13,7 @@ const Page = preload("res://scripts/picture_book/page.gd")
 @export_range(0.65, 0.99, 0.001) var palette_background_white: float = 0.94
 ## Governs the illustration entrance only. Paper, captions and exit keep their existing timing.
 @export_enum("普通淡入", "羊皮纸手绘") var image_entrance_style: int = ImageEntrance.FADE
+## Legacy color field: retain its opacity; the player derives black or white from each page's ink.
 @export var text_shadow_color: Color = Color(0, 0, 0, 0.85)
 @export var text_shadow_offset: Vector2 = Vector2(2, 2)
 @export var text_shadow_outline_size: int = 0

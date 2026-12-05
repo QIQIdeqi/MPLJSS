@@ -1,6 +1,7 @@
 extends SceneTree
 ## Reward visuals and real field drops. Use --migration-test to avoid regular saves.
 const C := preload("res://scripts/world_events/catalog.gd")
+const PLACEMENT := preload("res://scripts/world_events/placement.gd")
 const FOUNTAIN := preload("res://scripts/world_events/loot_fountain.gd")
 const MOTION := preload("res://scripts/run/loot_motion.gd")
 
@@ -32,19 +33,24 @@ func _case(mastered: bool, failed_event: bool) -> void:
 	runtime.elapsed = 10.0 if mastered else 30.0
 	var encounter_integer: int = runtime.rng.state
 	var field_integer: int = field.rng.state
+	if not failed_event:
+		var scatter_seed := int(field.infinite_layout.seed_value) ^ (int(runtime.next_instance) * 7334147) \
+			^ (roundi(center.x) * 397) ^ roundi(center.y)
+		var raw := FOUNTAIN.plan_rewards(center, C.payout(field.level_id, mastered), scatter_seed)
+		field.add_block(raw[0].landing, Vector2(30, 30))
 	runtime.finish(not failed_event, "test failure")
 	if failed_event:
 		_check(field.material_drops.is_empty() and not runtime.fountain._active and field.boss_gate_progress.completed.is_empty(),
 			"A failed event never creates loot, shows a celebratory fountain, or advances gate")
 	else:
-		var count := 3 if mastered else 2
+		var count := 12 if mastered else 8
 		var totals := {}
 		var positions: Array[Vector2] = []
 		var prior_delay := 0.0
 		var prior_land := 0.0
 		_check(field.material_drops.size() == count, "Expected one droplet per actual rewarded unit")
 		_check(runtime.fountain._active and runtime.fountain.units.size() == count
-			and runtime.fountain.flecks.size() == 22 + 4 * count, "Cosmetic fountain has its own separate fragment budget")
+			and runtime.fountain.flecks.size() == FOUNTAIN.BURST_FLECKS + FOUNTAIN.UNIT_FLECKS * count, "Cosmetic fountain has its own separate fragment budget")
 		_check(runtime.rng.state == encounter_integer and field.rng.state == field_integer, "No progression or loot RNG is advanced by the fountain")
 		for i in count:
 			var drop: Dictionary = field.material_drops[i]
@@ -54,16 +60,17 @@ func _case(mastered: bool, failed_event: bool) -> void:
 			var delay := -float(drop.flight_clock)
 			var land := delay + float(drop.airtime)
 			var expected_tint := FOUNTAIN.BONE.lerp(field.loot_color(id), 0.83)
-			_check(expected_tint.is_equal_approx(runtime.fountain.flecks[22 + i * 4].tint)
+			_check(expected_tint.is_equal_approx(runtime.fountain.flecks[FOUNTAIN.BURST_FLECKS + i * FOUNTAIN.UNIT_FLECKS].tint)
 				and expected_tint.is_equal_approx(runtime.fountain._reward_tint(id)),
 				"Shard and landing accents derive from the same tier color as actual loot")
 			_check(drop.amount == 1 and drop.launch_at == center and drop.sprite.position == center and not drop.sprite.visible,
 				"Each unit begins delayed, exactly at the event center, before rendering")
 			_check(delay > prior_delay and land > prior_land and drop.landing == unit.landing and is_equal_approx(land, float(unit.delay + unit.airtime)),
 				"Launch and landing stagger match both the real drop and its landing VFX")
-			_check(center.distance_to(drop.landing) > 62.0 and center.distance_to(drop.landing) < 112.0,
+			_check(center.distance_to(drop.landing) >= 71.9 and center.distance_to(drop.landing) <= 145.0,
 				"Each unit lands inside the event's cleared arena")
 			positions.append(drop.landing)
+			_check(PLACEMENT.approach_clear(field, center, drop.landing), "Each real drop stays on the reachable side of terrain")
 			prior_delay = delay
 			prior_land = land
 			MOTION.advance_flight(drop, delay + float(drop.airtime) * 0.5)
@@ -73,13 +80,24 @@ func _case(mastered: bool, failed_event: bool) -> void:
 			_check(not drop.has("launch_at") and drop.sprite.position.is_equal_approx(unit.landing) and is_zero_approx(drop.height),
 				"A real pickup lands at its precomputed point, then becomes collectible")
 		_check(positions[0].distance_to(positions[1]) > 70.0, "Scatter is radial rather than stacked at center")
-		_check(totals.get("dew", 0) == 2 and totals.get("fire_powder", 0) == int(mastered), "Normal and mastery economic totals are unchanged")
+		var expected_mats: Array[String] = C.payout(field.level_id, mastered)
+		for id: String in totals:
+			_check(totals[id] == expected_mats.count(id), "Real reward matches the reward plan (%s)" % id)
+		var waves: Array = runtime.fountain.units.map(func(unit: Dictionary) -> int: return int(unit.wave))
+		_check(waves.has(0) and waves.has(1) and waves.has(2) and waves.has(3) and prior_delay >= 1.8 and prior_land > 2.5,
+			"Four separate bursts release genuine loot across almost two seconds")
+		_check(runtime.fountain.units.back().tier == (2 if mastered else 1), "Last burst contains the proper-grade finale")
+		var before_total: int = field.run_manager.ledger.total()
+		field.player.position = positions[0]
+		field._update_loot(0.05)
+		_check(field.run_manager.ledger.total() > before_total, "Landed real items can enter the run ledger")
 		_check(field.boss_gate_progress.completed.size() == 1, "Completion advances the Boss gate once")
+		var after_pickup: int = field.material_drops.size()
 		runtime.finish(true)
-		_check(field.material_drops.size() == count, "Repeated completion cannot duplicate the payout")
+		_check(field.material_drops.size() == after_pickup, "Repeated completion cannot duplicate the payout")
 		runtime.tick(0.3)
 		_check(is_equal_approx(runtime.fountain.age, 0.3), "Only world-event ticks drive the visual phase")
-		runtime.tick(1.7)
+		runtime.tick(4.0)
 		_check(not runtime.fountain._active and runtime.fountain.flecks.is_empty(), "Completed cosmetic particles are released")
 	root.remove_child(field)
 	field.queue_free()

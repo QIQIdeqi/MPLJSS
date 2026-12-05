@@ -4,7 +4,11 @@ extends Node2D
 const BONE := Color("#fff0cc")
 const AMBER := Color("#edb766")
 const INK := Color("#3f3228")
-const CORNERS := 26
+const LOOT_VISUAL := preload("res://scripts/run/loot_visual.gd")
+const EMISSIONS := [0.04, 0.54, 1.10, 1.71]
+const BURST_FLECKS := 28
+const UNIT_FLECKS := 5
+const CORNERS := 32
 const TAIL_SECONDS := 0.060
 
 var field: Node2D
@@ -22,15 +26,22 @@ static func plan_rewards(origin: Vector2, material_ids: Array[String], seed: int
 	random.seed = seed
 	var base_angle := random.randf_range(0.0, TAU)
 	var planned: Array[Dictionary] = []
+	var batch_size := maxi(1, ceili(float(material_ids.size()) / EMISSIONS.size()))
+	# Walk a fixed permutation around the circle so even two consecutive
+	# drops fan out instead of landing shoulder-to-shoulder.
+	var sectors := maxi(3, material_ids.size())
+	var stride := sectors / 2 + 1 if sectors % 4 == 0 else (sectors - 1)
 	for i in material_ids.size():
-		var angle := base_angle + float(i) * TAU / maxf(3.0, float(material_ids.size()))
-		angle += random.randf_range(-0.14, 0.14)
-		var radius := random.randf_range(68.0, 80.0) + float(i) * 12.0
-		var launch_delay := 0.045 + float(i) * 0.135
-		var airtime := 0.60 + float(i) * 0.055
-		var peak := 80.0 + float(i) * 20.0
+		var wave := mini(EMISSIONS.size() - 1, floori(float(i) / batch_size))
+		var angle := base_angle + TAU * float(posmod(i * stride, sectors)) / float(sectors)
+		angle += random.randf_range(-0.09, 0.09)
+		var tier := LOOT_VISUAL.tier(material_ids[i])
+		var radius := random.randf_range(91.0, 112.0) + float(wave) * 8.0 + tier * 2.0
+		var launch_delay: float = float(EMISSIONS[wave]) + float(i % batch_size) * 0.12
+		var airtime := 0.72 + float(wave) * 0.045 + tier * 0.022
+		var peak := 108.0 + float(wave) * 13.0 + tier * 21.0 + random.randf_range(0.0, 14.0)
 		planned.append({"material_id": material_ids[i], "landing": origin + Vector2.from_angle(angle) * radius,
-			"delay": launch_delay, "airtime": airtime, "peak_height": peak, "bearing": angle})
+			"delay": launch_delay, "airtime": airtime, "peak_height": peak, "bearing": angle, "tier":tier, "wave":wave})
 	return planned
 
 func _ready() -> void:
@@ -48,21 +59,21 @@ func play(origin: Vector2, rewards: Array[Dictionary], seed: int) -> void:
 	_fountain_tint = _reward_tint(String(units.back().material_id)) if not units.is_empty() else AMBER
 	flecks.clear()
 	age = 0.0
-	duration = 1.21
+	duration = 0.0
 	var random := RandomNumberGenerator.new()
 	random.seed = seed ^ 0x3C504B
 	# A broad trophy burst plus thin material-tinted streamers from each unit.
 	# Cosmetic fragments are deliberately smaller and shaped differently than loot.
 	var base := random.randf_range(0.0, TAU)
-	for i in 22:
-		var angle := base + TAU * float(i) / 22.0 + random.randf_range(-0.13, 0.13)
+	for i in BURST_FLECKS:
+		var angle := base + TAU * float(i) / BURST_FLECKS + random.randf_range(-0.13, 0.13)
 		var tint := BONE.lerp(_fountain_tint, random.randf_range(0.14, 0.84))
-		_add_fleck(random, angle, random.randf_range(26.0, 120.0), i % 7 * 0.036,
-			random.randf_range(0.38, 0.77), random.randf_range(30.0, 129.0), tint, i % 4 == 0)
+		_add_fleck(random, angle, random.randf_range(28.0, 144.0), i % 7 * 0.029,
+			random.randf_range(0.38, 0.77), random.randf_range(55.0, 168.0), tint, i % 4 == 0)
 	for reward: Dictionary in units:
 		var tint := _reward_tint(String(reward.material_id))
-		duration = maxf(duration, float(reward.delay) + float(reward.airtime) + 0.36)
-		for i in 4:
+		duration = maxf(duration, float(reward.delay) + float(reward.airtime) + 0.64)
+		for i in UNIT_FLECKS:
 			var arc: float = float(reward.bearing) + random.randf_range(-0.21, 0.21)
 			var radius := center.distance_to(reward.landing) * random.randf_range(0.46, 0.94)
 			_add_fleck(random, arc, radius, float(reward.delay) + float(i) * 0.022,
@@ -124,46 +135,71 @@ func _reward_tint(material: String) -> Color:
 func _draw() -> void:
 	if not visible or not is_instance_valid(field):
 		return
-	if age < 0.56:
-		_ground_wave(center, age / 0.56)
-	if age < 0.47:
-		_launch_flash()
+	for i in EMISSIONS.size():
+		var since := age - float(EMISSIONS[i])
+		if since < 0.0 or since > 0.64:
+			continue
+		var tint := AMBER if i == 0 else AMBER.lerp(_fountain_tint, 0.32 * i)
+		var power := [1.0, 0.73, 0.70, 0.90][i] as float
+		_ground_wave(center, since / 0.64, tint, power)
+		if since < 0.48:
+			_launch_flash(since / 0.48, tint, power)
 	for mote: Dictionary in flecks:
 		_draw_fleck(mote)
 	for unit: Dictionary in units:
 		_draw_reward_trace(unit)
 		var touchdown := age - (float(unit.delay) + float(unit.airtime))
-		if touchdown >= 0.0 and touchdown <= 0.32:
-			_landing_mark(unit.landing, touchdown / 0.32, _reward_tint(String(unit.material_id)), float(unit.bearing))
+		if touchdown >= 0.0 and touchdown <= 0.38:
+			_landing_mark(unit.landing, touchdown / 0.38, _reward_tint(String(unit.material_id)), float(unit.bearing))
+		if int(unit.tier) > 0 and touchdown >= 0.0 and touchdown <= 0.60:
+			_grade_flare(unit.landing, touchdown / 0.60, _reward_tint(String(unit.material_id)), int(unit.tier))
 
-func _ground_wave(at: Vector2, ratio: float) -> void:
+func _ground_wave(at: Vector2, ratio: float, tint: Color, power: float) -> void:
 	var path := PackedVector2Array()
-	var radius := 9.0 + 56.0 * (1.0 - pow(1.0 - ratio, 2.0))
+	var radius := 10.0 + 89.0 * (1.0 - pow(1.0 - ratio, 2.0))
 	for i in range(CORNERS + 1):
 		var vertex := _project(at + Vector2.from_angle(TAU * float(i) / CORNERS) * radius)
 		if not vertex.is_finite():
 			return
 		path.append(vertex)
-	var strength := pow(1.0 - ratio, 1.18)
-	draw_polyline(path, Color(INK.lerp(_fountain_tint, 0.13), strength * 0.85), 4.8, true)
-	draw_polyline(path, Color(_fountain_tint, strength * 0.91), 2.15, true)
+	var strength := pow(1.0 - ratio, 1.18) * power
+	draw_polyline(path, Color(INK.lerp(tint, 0.13), strength * 0.82), 6.3, true)
+	draw_polyline(path, Color(tint, strength * 0.96), 3.0, true)
 
-func _launch_flash() -> void:
-	var phase := minf(1.0, age / 0.47)
+func _launch_flash(phase: float, tint: Color, power: float) -> void:
 	var root := _project(center, 3.0)
-	var tip := _project(center, 15.0 + 91.0 * smoothstep(0.0, 0.44, phase))
+	var tip := _project(center, 18.0 + 178.0 * power * smoothstep(0.0, 0.41, phase))
 	if not root.is_finite() or not tip.is_finite() or root.is_equal_approx(tip):
 		return
-	var opacity := (0.66 + 0.34 * smoothstep(0.0, 0.12, phase)) * (1.0 - smoothstep(0.36, 1.0, phase))
+	var opacity := (0.66 + 0.34 * smoothstep(0.0, 0.12, phase)) * (1.0 - smoothstep(0.30, 1.0, phase)) * power
 	var across := (tip - root).normalized().orthogonal()
 	# The tall foil kite is local to the event column. Its umber cut edge
 	# keeps the launch legible on the yellow paths without brightening the scene.
-	var foil := PackedVector2Array([root - across * 14.0, tip - across * 3.5,
-		tip + across * 3.5, root + across * 14.0])
-	draw_colored_polygon(foil, Color(_fountain_tint, 0.50 * opacity))
+	var foil := PackedVector2Array([root - across * 22.0, tip - across * 5.0,
+		tip + across * 5.0, root + across * 22.0])
+	draw_colored_polygon(foil, Color(tint, 0.61 * opacity))
 	foil.append(foil[0])
-	draw_polyline(foil, Color(INK, opacity * 0.56), 1.9, true)
-	draw_line(root, tip, Color(BONE, 0.94 * opacity), 4.45, true)
+	draw_polyline(foil, Color(INK, opacity * 0.6), 2.4, true)
+	for sign_dir: float in [-1.0, 1.0]:
+		var edge_base := root + across * sign_dir * 29.0
+		var edge_tip := root.lerp(tip, 0.73) + across * sign_dir * (16.0 + phase * 16.0)
+		draw_line(edge_base, edge_tip, Color(tint, opacity * 0.65), 2.5, true)
+		draw_line(edge_base.lerp(edge_tip, 0.24), edge_tip, Color(BONE, opacity * 0.81), 1.0, true)
+	draw_line(root, tip, Color(tint, 0.78 * opacity), 10.5, true)
+	draw_line(root, tip, Color(BONE, 0.96 * opacity), 5.0, true)
+
+func _grade_flare(at: Vector2, ratio: float, tint: Color, tier: int) -> void:
+	var root := _project(at, 4.0)
+	var tip := _project(at, (24.0 + tier * 33.0) * (0.6 + smoothstep(0.0, 0.30, ratio) * 0.4))
+	if not root.is_finite() or not tip.is_finite():
+		return
+	var light := (1.0 - smoothstep(0.12, 1.0, ratio)) * (0.57 + 0.15 * tier)
+	draw_line(root, tip, Color(tint, light * 0.46), 12.0 + tier * 3.0, true)
+	draw_line(root, tip, Color(tint, light), 4.0 + tier * 2.0, true)
+	draw_line(root, tip, Color(BONE, light * 0.94), 1.4, true)
+	var cross := (tip - root).normalized().orthogonal()
+	var reach := 6.0 + 5.0 * tier
+	draw_line(tip - cross * reach, tip + cross * reach, Color(tint, light * 0.86), 1.7, true)
 
 func _mote_point(mote: Dictionary, progress: float) -> Vector2:
 	var spread: Vector2 = mote.direction * float(mote.distance) * pow(progress, 0.88)
@@ -205,7 +241,7 @@ func _draw_reward_trace(unit: Dictionary) -> void:
 		return
 	# Each actual item leaves a short ink-edged sweep. This shows that the
 	# larger drop originated at the event, without fabricating another pickup.
-	var length := 0.43
+	var length := 0.41 + int(unit.tier) * 0.025
 	var tip := clampf(t - 0.025, 0.0, 1.0)
 	var tail := maxf(0.0, tip - length)
 	var strength := 1.0 - smoothstep(0.89, 1.10, t)
@@ -215,8 +251,8 @@ func _draw_reward_trace(unit: Dictionary) -> void:
 		var fraction := float(i) / 8.0
 		var point := _reward_point(unit, lerpf(tail, tip, fraction))
 		if old.is_finite() and point.is_finite():
-			draw_line(old, point, Color(INK.lerp(tint, 0.21), fraction * strength * 0.56), 5.4 * fraction + 1.1, true)
-			draw_line(old, point, Color(tint, fraction * strength * 0.94), 3.8 * fraction + 0.55, true)
+			draw_line(old, point, Color(INK.lerp(tint, 0.21), fraction * strength * 0.56), (6.2 + int(unit.tier) * 0.8) * fraction + 1.4, true)
+			draw_line(old, point, Color(tint, fraction * strength * 0.94), (4.5 + int(unit.tier) * 0.65) * fraction + 0.85, true)
 		old = point
 
 func _landing_mark(at: Vector2, ratio: float, tint: Color, angle: float) -> void:

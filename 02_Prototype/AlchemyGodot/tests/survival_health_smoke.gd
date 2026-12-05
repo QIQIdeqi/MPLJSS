@@ -62,13 +62,16 @@ func run() -> void:
 	recovered.free()
 	for definition in LEVELS.selectable_levels():
 		boss = stage(definition.boss_level_id)
-		for i in 3:
+		var heavy: float = boss.boss.strongest_hit()
+		var lethal := ceili(cap / heavy)
+		for i in lethal - 1:
 			boss.hurt_cooldown = 0.0
-			boss.hurt(24.0, Vector2.ZERO, boss.boss.body)
-		expect(boss.hp == 4.0 and not boss.ended, String(definition.level_id) + " cap allows three maximum-damage hit equivalents at full health")
+			boss.hurt(heavy, Vector2.ZERO, boss.boss.body)
+		expect(lethal >= 3 and lethal <= 4 and is_equal_approx(boss.hp, cap - heavy * (lethal - 1)) and not boss.ended,
+			String(definition.level_id) + " survives two to three heavy errors at full health")
 		boss.hurt_cooldown = 0.0
-		boss.hurt(24.0, Vector2.ZERO, boss.boss.body)
-		expect(boss.hp == 0.0 and boss.ended, "fourth heavy hit is lethal with no mitigation")
+		boss.hurt(heavy, Vector2.ZERO, boss.boss.body)
+		expect(boss.hp == 0.0 and boss.ended, "the next heavy hit is lethal without mitigation")
 		boss.free()
 	field.free()
 	await process_frame

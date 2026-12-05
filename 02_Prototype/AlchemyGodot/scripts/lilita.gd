@@ -25,6 +25,7 @@ const HURT_EXPRESSION_STEP := 1.0 / 12.0
 enum Facing { DOWN, UP, LEFT, RIGHT }
 enum Pose { IDLE, WALK, DEAD, DODGE }
 @export var clamp_to_battle_bounds := true
+@export_range(1, 8, 1) var dash_capacity := 1
 
 var facing := Facing.DOWN
 var pose := Pose.IDLE
@@ -34,6 +35,10 @@ var hurt_expression_time := 0.0
 var dead := false
 var dodge := 0.0
 var cooldown := 0.0
+var dash_time_since_use := INF
+var dash_use_id := 0
+var last_dash_slot := -1
+var _dash_queue: Array[int] = []
 var direction := Vector2.DOWN
 var locked := false
 var walked_this_frame := false
@@ -46,8 +51,12 @@ var walk_speed_scale := 1.0
 var resolve_dodge: Callable
 var resolve_gate_dodge: Callable
 var track_dodge_motion: Callable
+var valid_dodge_destination: Callable
 var _dodge_speed_scale := 1.0
 var _gate_dodging := false
+var _phase_endpoint := Vector2.INF
+var _phase_start := Vector2.ZERO
+var _phase_last_clear := Vector2.ZERO
 var movement_bounds := BATTLE_BOUNDS
 var knockback := Vector2.ZERO
 var knockback_time := 0.0
@@ -90,10 +99,14 @@ func _physics_process(delta: float) -> void:
 		_update_art()
 		return
 	var move := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	cooldown = maxf(0, cooldown - delta)
+	_advance_dash_stamina(delta)
 	var was_dodging := dodge > 0.0
 	dodge = maxf(0, dodge - delta)
 	if was_dodging and dodge == 0.0:
+		if _phase_endpoint.is_finite():
+			# A final fractional step can be shorter than one physics tick.
+			_step_phase_dodge(_phase_endpoint)
+			_phase_endpoint = Vector2.INF
 		if not _gate_dodging:
 			dodge_finished.emit(position, direction)
 		_gate_dodging = false
@@ -104,7 +117,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			facing = Facing.DOWN if move.y > 0 else Facing.UP
 	if Input.is_action_just_pressed("dodge"):
-		if cooldown == 0.0 and dodge == 0.0 and knockback_time <= 0.0 and resolve_gate_dodge.is_valid():
+		if has_dash_charge() and dodge == 0.0 and knockback_time <= 0.0 and resolve_gate_dodge.is_valid():
 			var destination: Variant = resolve_gate_dodge.call(position)
 			if destination is Vector2:
 				position = destination
@@ -112,17 +125,25 @@ func _physics_process(delta: float) -> void:
 				forced_motion = true
 				_gate_dodging = true
 				dodge = DODGE_DURATION
-				cooldown = DODGE_COOLDOWN
+				_spend_dash_stamina()
 				velocity = Vector2.ZERO
 				update_pose(Pose.DODGE, delta)
 				return
-		var speed_scale := 1.0 if cooldown == 0.0 else 0.0
-		if resolve_dodge.is_valid():
-			speed_scale = float(resolve_dodge.call(position, direction, cooldown == 0.0, DODGE_SPEED * DODGE_DURATION))
+		var ordinary_ready := has_dash_charge() and dodge == 0.0
+		var speed_scale := 1.0 if ordinary_ready else 0.0
+		if dodge == 0.0 and resolve_dodge.is_valid():
+			speed_scale = float(resolve_dodge.call(position, direction, ordinary_ready, DODGE_SPEED * DODGE_DURATION))
 		if speed_scale > 0.0:
 			_dodge_speed_scale = speed_scale
 			dodge = DODGE_DURATION
-			cooldown = DODGE_COOLDOWN
+			_spend_dash_stamina()
+			var destination := position + direction * DODGE_SPEED * DODGE_DURATION * speed_scale
+			_phase_endpoint = Vector2.INF
+			if knockback_time <= 0.0 and valid_dodge_destination.is_valid() \
+				and valid_dodge_destination.call(position, destination) and _dodge_feet_clear(destination):
+				_phase_endpoint = destination
+				_phase_last_clear = position
+				_phase_start = position
 	if _gate_dodging:
 		update_pose(Pose.DODGE, delta)
 		return
@@ -132,7 +153,17 @@ func _physics_process(delta: float) -> void:
 		velocity = knockback
 		knockback_time -= delta
 	var before := position
-	move_and_slide()
+	var phased := _phase_endpoint.is_finite()
+	if phased:
+		if knocked_back:
+			position = _phase_last_clear
+			_phase_endpoint = Vector2.INF
+			phased = false
+			move_and_slide()
+		else:
+			_step_phase_dodge(position.move_toward(_phase_endpoint, DODGE_SPEED * _dodge_speed_scale * delta))
+	else:
+		move_and_slide()
 	if clamp_to_battle_bounds:
 		position = position.clamp(movement_bounds.position, movement_bounds.end)
 	walk_from = before
@@ -141,12 +172,108 @@ func _physics_process(delta: float) -> void:
 	ordinary_motion = not knocked_back and before.distance_squared_to(position) > 0.01 \
 		and (dodge > 0.0 or move.length_squared() > 0.01)
 	walked_this_frame = ordinary_motion and dodge == 0.0
-	if dodge > 0.0 and track_dodge_motion.is_valid():
+	if dodge > 0.0 and not phased and track_dodge_motion.is_valid():
 		_track_actual_dodge(before, knocked_back)
 	if dodge > 0.0:
 		update_pose(Pose.DODGE, delta)
 	else:
 		update_pose(Pose.WALK if get_real_velocity().length_squared() > 1 else Pose.IDLE, delta)
+
+func has_dash_charge() -> bool:
+	return _ready_dash_slot() >= 0
+
+func dash_stamina_full() -> bool:
+	return cooldown <= 0.0
+
+func dash_slot_fill(index: int) -> float:
+	if cooldown <= 0.0:
+		return 1.0
+	if _dash_queue.is_empty():
+		return 1.0 - clampf(cooldown / DODGE_COOLDOWN, 0.0, 1.0) if index == dash_capacity - 1 else 1.0
+	if index == _dash_queue[0]:
+		return 1.0 - clampf(cooldown / DODGE_COOLDOWN, 0.0, 1.0)
+	return 0.0 if _dash_queue.has(index) else 1.0
+
+func _ready_dash_slot() -> int:
+	if cooldown <= 0.0:
+		return dash_capacity - 1
+	for slot in range(dash_capacity - 1, -1, -1):
+		if not _dash_queue.has(slot) and (not _dash_queue.is_empty() or slot != dash_capacity - 1):
+			return slot
+	return -1
+
+func _advance_dash_stamina(delta: float) -> void:
+	dash_time_since_use += delta
+	if cooldown <= 0.0:
+		_dash_queue.clear()
+		return
+	if _dash_queue.is_empty():
+		_dash_queue.append(dash_capacity - 1) # Legacy snapshots carry only the timer.
+	_dash_queue.assign(_dash_queue.filter(func(slot: int) -> bool: return slot < dash_capacity))
+	while not _dash_queue.is_empty() and delta >= cooldown:
+		delta -= cooldown
+		_dash_queue.pop_front()
+		cooldown = DODGE_COOLDOWN
+	cooldown = maxf(0.0, cooldown - delta) if not _dash_queue.is_empty() else 0.0
+
+func _spend_dash_stamina() -> void:
+	if cooldown <= 0.0:
+		_dash_queue.clear()
+	elif _dash_queue.is_empty():
+		_dash_queue.append(dash_capacity - 1)
+	var slot := _ready_dash_slot()
+	if slot >= 0:
+		_dash_queue.append(slot)
+		if _dash_queue.size() == 1:
+			cooldown = DODGE_COOLDOWN
+	else:
+		# Return Wind can explicitly grant an extra dodge at zero charges.
+		# Keep its existing cost: restart the active recharge, with no debt.
+		slot = _dash_queue[0]
+		cooldown = DODGE_COOLDOWN
+	last_dash_slot = slot
+	dash_time_since_use = 0.0
+	dash_use_id += 1
+
+func dash_recharge_slots() -> Array[int]:
+	return _dash_queue.duplicate() if cooldown > 0.0 else []
+
+func restore_dash_stamina(timer: float, slots: Array) -> void:
+	_dash_queue.clear()
+	cooldown = clampf(timer, 0.0, DODGE_COOLDOWN)
+	for value: Variant in slots:
+		if value is int and value >= 0 and value < dash_capacity and not _dash_queue.has(value):
+			_dash_queue.append(value)
+
+## Keep the normal collision mask intact (hazards, Area nodes and ordinary
+## walking still use their existing layers). Only the accepted dash uses a
+## fixed straight segment; the full feet shape must fit at its destination.
+func _dodge_feet_clear(at: Vector2) -> bool:
+	var feet: CollisionShape2D = $Feet
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = feet.shape
+	query.collision_mask = collision_mask
+	query.exclude = [get_rid()]
+	query.transform = feet.global_transform
+	query.transform.origin += get_parent().to_global(at) - global_position
+	query.margin = 0.15
+	return get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+func _step_phase_dodge(at: Vector2) -> void:
+	var before := position
+	var clear := _dodge_feet_clear(at)
+	if clear:
+		_phase_last_clear = at
+	elif at.is_equal_approx(_phase_endpoint):
+		# If geometry changed during the dash, never enable walking inside it.
+		position = _phase_last_clear if _dodge_feet_clear(_phase_last_clear) else _phase_start
+		_phase_endpoint = Vector2.INF
+		if track_dodge_motion.is_valid():
+			track_dodge_motion.call(before, position, true)
+		return
+	position = at
+	if track_dodge_motion.is_valid():
+		track_dodge_motion.call(before, position, false)
 
 func _track_actual_dodge(before: Vector2, knocked_back: bool) -> void:
 	if knocked_back:

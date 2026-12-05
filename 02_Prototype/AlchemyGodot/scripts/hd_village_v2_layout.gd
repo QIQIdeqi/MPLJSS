@@ -142,6 +142,9 @@ func bind_outdoor(rig: Node3D) -> void:
 			snowy_materials.append(layer.node.material_override as ShaderMaterial)
 
 	snow_surface.shader = GROUND_SNOW
+	# Ground snow is transparent and does not write depth. Render it with the
+	# terrain, not over the later transparent cottage walls and floor at -4/-3.
+	snow_surface.render_priority = -10
 	for child in full_layout.find_children("*", "MeshInstance3D", true, false):
 		var mesh := child as MeshInstance3D
 		# Receive on terrain, paths, bridges and the planting beds. Existing base
