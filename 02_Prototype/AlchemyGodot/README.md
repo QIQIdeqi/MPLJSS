@@ -100,11 +100,11 @@ godot --path . --fixed-fps 60 --script res://tests/skill_expansion_fx_review.gd 
 F5 从封面进入村庄，或在 Godot 打开 `scenes/village.tscn` 按 F6。局外每 60 秒循环白天、黄昏、夜晚。天气每 12 秒切换，从晴天、下雨、干雷、雷雨和下雪中按轮洗牌。T 预览下一时段，Y 预览下一种天气，V 切换低机位与俯视，F 进入右侧雾门。树、灯笼和前景民居挡住莉莉塔时会淡出，走开后恢复。Windows 默认用 Direct3D 12 运行 Forward+，支持 3D 景深和阴影。修改图形驱动配置后需重新启动游戏进程。
 
 - `scripts/hd_village.gd` 设置透视跟随镜头、焦距范围、灯光、独立贴片的放置和粒子。
-- `scripts/hd_village_terrain.gd` 生成真实高低地形、河床、石岸和木桥。道路从村庄可走轮廓取形，莉莉塔的 3D 贴片高度按地面和桥面采样。
+- `art/village_v2/full_restoration/layout.json` 保存两岸、双桥、双梯和建筑锚点。正式布景由 `scripts/hd_village_v2_layout.gd` 加载，角色脚点、桥面高度和碰撞由 `scripts/village_v2_gameplay_runtime.gd` 对齐。
 - `art/village_hd/generated` 包含本轮 ImageGen 拆出的炼金屋、谷仓、作坊、井、橡树、雾门。其他道具复用本项目 Greyford 素材。
 - 参考 winkidney/hd-2d-godot 的独立 3D 场景、固定角度透视与角色景深思路，本项目自行实现。建筑用可受光的像素贴片，桥、石岸与地形用 Godot 原生网格。
 
-村庄布置按用途分组。运行时可在远程场景树的 `VillageProps` 下查看炼金药圃、谷仓货场、作坊院、水井广场、灯笼休息点、雾门、南街民居、水车木桥和西岸菜圃。摆放数据在 `scripts/hd_village_districts.gd` 和 `scripts/hd_village_gardens.gd`。
+在主干运行 `scenes/menu.tscn` 走正式流程，直接检查村庄可打开 `scenes/levels/village_greyford.tscn`。运行时在 `GreyfordV2/FullVillage` 查看地标、桥和菜圃。T 切时段、Y 切天气、V 切跟随镜头，P 对照河畔民居的分面样板。美术校位使用独立的 `scenes/village_v2_whitebox.tscn`，可叠看[群智工坊原图和世界坐标](../../00_Doc/协作策划/附件/灰驿堡V2坐标/README.md)。后续维护以主干正式场景为入口。
 
 ## 在 Godot 编辑格雷弗德文字底板
 

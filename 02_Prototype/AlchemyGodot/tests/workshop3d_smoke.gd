@@ -1,6 +1,5 @@
 extends SceneTree
 
-const TERRAIN := preload("res://scripts/hd_village_terrain.gd")
 const VIEW := preload("res://scripts/hd_village_view.gd")
 
 var failures := 0
@@ -34,9 +33,9 @@ func _run() -> void:
 	village.village_view.set_process(false)
 	var hd: Node3D = village.village_view.world_view
 
-	var yard := hd.get_node_or_null("VillageProps/WorkshopYard")
+	var yard := hd.get_node_or_null("GreyfordV2/FullVillage/Smithy")
 	_check(yard != null, "WorkshopYard exists")
-	var ws: HdVillageWorkshop3D = hd.get_node_or_null("VillageProps/WorkshopYard/Workshop3D")
+	var ws: HdVillageWorkshop3D = hd.get_node_or_null("GreyfordV2/FullVillage/Smithy/Workshop3D")
 	_check(ws != null, "Workshop3D node exists and is HdVillageWorkshop3D")
 	_check(hd.workshop_3d == ws, "hd_village.workshop_3d references Workshop3D")
 
@@ -75,12 +74,15 @@ func _run() -> void:
 			core.get_parent().name + " core is UNSHADED")
 		_check(not (core.material_override is ShaderMaterial), core.get_parent().name + " excluded from snow_materials")
 	_check(hd.local_lights.size() == 8, "local_lights count preserved at 8 (no double-lighting)")
-	_check(hd.local_lights[3].position.distance_to(ws.get_light_world_position()) < 0.02,
-		"Workshop OmniLight replaces legacy index 3 at WorkshopLightAnchor")
+	var forge_lights := 0
+	for lamp: OmniLight3D in hd.local_lights:
+		if lamp.global_position.distance_to(ws.get_light_world_position()) < 0.02:
+			forge_lights += 1
+	_check(forge_lights == 1, "Exactly one TOD lamp at the forge anchor")
 
 	# 4. Shader & snow_mask UV sampling verification
 	var mat := ws.workshop_material
-	_check(hd.snow_materials.has(mat), "workshop_material registered in snow_materials")
+	_check(hd.scenery.snowy_materials.has(mat), "workshop_material registered in snow_materials")
 	_check(int(mat.get_shader_parameter("surface_kind")) == 7, "surface_kind == 7")
 	_check(is_equal_approx(float(mat.get_shader_parameter("snow_slope_threshold")), 0.45), "snow_slope_threshold == 0.45")
 	_check(float(mat.get_shader_parameter("shadow_floor")) >= 0.52, "shadow_floor >= 0.52")
@@ -126,10 +128,10 @@ func _run() -> void:
 	var body_h: float = 0.73 * hd.walker_card.scale.y
 
 	# 5a. Clear south road point (965, 345) -> zero occlusion
-	village.player.position = Vector2(965, 345)
+	village.player.position = hd.mapping.to_pixel(yard.global_position + Vector3(0, 0, 2.30))
 	hd.update_view(0.0)
 	_check(not ws.is_occluding_target(cam.global_position, hd.walker_card.global_position, body_h),
-		"Clear south road (965,345) does not trigger Workshop3D occlusion")
+		"Clear road south of Smithy does not trigger Workshop3D occlusion")
 	for m: MeshInstance3D in ws.occluder_meshes:
 		_check(is_equal_approx(ws.get_part_opacity(m.name), 1.0), m.name + " opacity stays 1.0 on south road")
 
@@ -158,7 +160,7 @@ func _run() -> void:
 
 	# 5d. Roof overhang hit while standing deep inside/behind shed under real camera
 	var behind_world := ws.to_global(Vector3(-0.10, 0.0, -1.25))
-	var behind_px := Vector2(behind_world.x, behind_world.z) * TERRAIN.SCALE + TERRAIN.ORIGIN
+	var behind_px: Vector2 = hd.mapping.to_pixel(behind_world)
 	village.player.position = behind_px
 	hd.update_view(0.0)
 	var behind_hits := ws.get_occluding_part_names(cam.global_position, hd.walker_card.global_position, body_h)
@@ -171,7 +173,7 @@ func _run() -> void:
 		"InteriorMesh remains opaque 1.0 when real camera triggers roof/wall fade")
 
 	# 5e. Leave occlusion zone back to south road -> all 4 parts smoothly recover to 1.0
-	village.player.position = Vector2(965, 345)
+	village.player.position = hd.mapping.to_pixel(yard.global_position + Vector3(0, 0, 2.30))
 	for _i in 40:
 		hd.update_view(0.05)
 	for m: MeshInstance3D in ws.occluder_meshes:

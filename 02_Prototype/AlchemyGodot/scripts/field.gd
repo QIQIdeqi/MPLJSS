@@ -8,11 +8,12 @@ const HD_BATTLE := preload("res://scripts/hd_battle_view.gd")
 const HD_VILLAGE := preload("res://scripts/hd_village_view.gd")
 const COTTAGE := preload("res://scripts/cottage_interior.gd")
 const TOWN_PANEL := preload("res://scripts/village_dialogue_panel.gd")
-const TOWN_DIALOGUES := [
+const VILLAGE_LAYOUT := preload("res://scripts/village_v2_gameplay_runtime.gd")
+var TOWN_DIALOGUES := [
 	preload("res://data/dialogue/v01.tres"), preload("res://data/dialogue/v02.tres"),
 	preload("res://data/dialogue/v03.tres"), preload("res://data/dialogue/v04.tres"),
 ]
-const TOWN_SOLDIER := preload("res://data/dialogue/soldier.tres")
+var TOWN_SOLDIER := preload("res://data/dialogue/soldier.tres")
 const TOWN_SOLDIER_RADIUS := 36.0
 const BREW := preload("res://scenes/brew.tscn")
 const BOSS := preload("res://scenes/boss_arena.tscn")
@@ -50,7 +51,8 @@ const DROP_TABLE := preload("res://data/materials/drop_table.gd")
 const RECIPES := preload("res://data/materials/recipe_data.gd")
 const NORMAL_LAYOUT := preload("res://levels/normal.tres")
 const BOSS_LAYOUT := preload("res://levels/boss.tres")
-const GATE := Vector2(1155, 329)
+var GATE := Vector2.ZERO
+var village_layout: VILLAGE_LAYOUT
 const PORTAL := LEVEL_PRESET.DEFAULT_PORTAL
 const SPAWN := Vector2(640, 430)
 const BOSS_SPAWN := Vector2(640, 450)
@@ -294,6 +296,8 @@ func _ready() -> void:
 	if not combat:
 		# Sample the door after Lilita has moved on the same physics tick.
 		player.process_physics_priority = process_physics_priority - 1
+		village_layout = VILLAGE_LAYOUT.new()
+		village_layout.setup_targets(self)
 	$Interface.visible = stage_active
 	setup_combat_canvas()
 	if combat:
@@ -396,10 +400,9 @@ func _ready() -> void:
 			town_captain_post = &"" if town_done(&"V03") else &"V03"
 		if town_notice_label:
 			town_notice_label.hide()
-		if DisplayServer.get_name() != "headless":
-			village_view = HD_VILLAGE.new()
-			add_child(village_view)
-			village_view.attach(self)
+		village_view = HD_VILLAGE.new()
+		add_child(village_view)
+		village_view.attach(self)
 		if talent_button:
 			talent_service = TALENT_SERVICE.new(profile_store)
 			talent_tree_ui = TALENT_TREE.instantiate()

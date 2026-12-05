@@ -1,0 +1,245 @@
+extends RefCounted
+
+## The village controller runs in pixels. Register its existing cottage interior
+## against the Alchemy building so the door, bench, and story triggers stay together.
+const DATA := "res://art/village_v2/full_restoration/layout.json"
+const PIXELS_PER_METER := 100.0
+const COTTAGE_ART_ANCHOR := Vector2(327, 230)
+
+var layout: Dictionary
+var anchors: Dictionary[String, Vector3] = {}
+var platform := PackedVector2Array()
+var floor_triangles: Array[Dictionary] = []
+
+func _init() -> void:
+	layout = JSON.parse_string(FileAccess.get_file_as_string(DATA))
+	for row: Dictionary in layout.buildings:
+		anchors[row.id] = vec(row.position)
+	for p: Array in layout.platform:
+		platform.append(xz(vec(p)))
+	for stair: Dictionary in layout.stairs:
+		var end := xz(vec(stair.b))
+		var side := (end - xz(vec(stair.a))).normalized().orthogonal() * float(stair.width) * 0.5
+		platform.append(end - side)
+		platform.append(end + side)
+	platform = Geometry2D.convex_hull(platform)
+
+static func vec(p: Array) -> Vector3:
+	return Vector3(p[0], p[1], p[2])
+
+static func xz(v: Vector3) -> Vector2:
+	return Vector2(v.x, v.z)
+
+func to_pixel(v: Vector3) -> Vector2:
+	return COTTAGE_ART_ANCHOR + (xz(v) - xz(anchors["Alchemy"])) * PIXELS_PER_METER
+
+func sample_rendered_floor(world: Vector3) -> float:
+	return height_on_plane(floor_plane_at(world), world)
+
+static func height_on_plane(plane: Plane, world: Vector3) -> float:
+	return (plane.d - plane.normal.x * world.x - plane.normal.z * world.z) / plane.normal.y
+
+func floor_plane_at(world: Vector3) -> Plane:
+	var point := xz(world)
+	var highest := -INF
+	var top := Plane(Vector3.UP, 0)
+	for face: Dictionary in floor_triangles:
+		var bounds: Rect2 = face.bounds
+		if not bounds.has_point(point):
+			continue
+		if Geometry2D.point_is_inside_triangle(point, face.a, face.b, face.c):
+			var plane: Plane = face.plane
+			var height := height_on_plane(plane, world)
+			if height > highest:
+				top = plane
+				highest = height
+	return top
+
+func floor_edge_cuts(start: Vector3, finish: Vector3) -> PackedFloat32Array:
+	var a := xz(start)
+	var b := xz(finish)
+	var extent := Rect2(a, Vector2.ZERO).expand(b).grow(0.0001)
+	var fractions := PackedFloat32Array([0.0, 1.0])
+	for face: Dictionary in floor_triangles:
+		if not extent.intersects(face.bounds):
+			continue
+		var vertices := PackedVector2Array([face.a, face.b, face.c])
+		for i in 3:
+			var hit: Variant = Geometry2D.segment_intersects_segment(a, b, vertices[i], vertices[(i+1)%3])
+			if hit is Vector2:
+				fractions.append(clampf((hit-a).dot(b-a) / a.distance_squared_to(b), 0, 1))
+	fractions.sort()
+	return fractions
+
+func register_floor(full: Node3D) -> void:
+	var surfaces := PackedStringArray(["NorthBank", "SouthBank", "AlchemyTerrace"])
+	for key in ["stairs", "bridges"]:
+		for row: Dictionary in layout[key]:
+			surfaces.append(row.id)
+	for id in surfaces:
+		var tile := full.get_node(NodePath(id)) as MeshInstance3D
+		var faces := tile.mesh.get_faces()
+		for i in range(0, faces.size(), 3):
+			var a := tile.to_global(faces[i])
+			var b := tile.to_global(faces[i + 1])
+			var c := tile.to_global(faces[i + 2])
+			var plane := Plane(a, b, c)
+			if absf(plane.normal.y) < 0.01:
+				continue
+			var bounds := Rect2(xz(a), Vector2.ZERO).expand(xz(b)).expand(xz(c)).grow(0.0001)
+			floor_triangles.append({"a": xz(a), "b": xz(b), "c": xz(c), "plane": plane, "bounds": bounds})
+
+func world_at(pixel: Vector2) -> Vector3:
+	var point := xz(anchors["Alchemy"]) + (pixel - COTTAGE_ART_ANCHOR) / PIXELS_PER_METER
+	var world := Vector3(point.x, 0, point.y)
+	# Inside, feet stand on the room floor even where its masonry supports
+	# extend down past the terrace. Outdoors, follow the visible mesh.
+	world.y = anchors["Alchemy"].y if Rect2(215, 115, 235, 148).has_point(pixel) else sample_rendered_floor(world)
+	return world
+
+func setup_targets(field) -> void:
+	# Duplicate only relocated resources. Other scenes can use their source data.
+	var well := anchors["Well"]
+	var gate := anchors["Runegate"]
+	field.GATE = to_pixel(gate + Vector3(0, 0, 0.20))
+	for i in field.TOWN_DIALOGUES.size():
+		var record: Resource = field.TOWN_DIALOGUES[i]
+		if record.id == &"V02" or record.id == &"V03":
+			record = record.duplicate()
+			record.location = to_pixel(well + Vector3(-0.60, 0, 0.28) if record.id == &"V02" else gate + Vector3(-0.84, 0, 0.65))
+			field.TOWN_DIALOGUES[i] = record
+	field.TOWN_SOLDIER = field.TOWN_SOLDIER.duplicate()
+	field.TOWN_SOLDIER.location = to_pixel(gate + Vector3(0.84, 0, 0.73))
+
+func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
+	register_floor(full)
+	for old in boundaries.get_children():
+		if old is CollisionPolygon2D:
+			old.disabled = true
+	var body := StaticBody2D.new()
+	body.name = "V2Collision"
+	boundaries.add_child(body)
+	for shape in full.find_children("*", "CollisionShape3D", true, false):
+		var collider := shape as CollisionShape3D
+		if collider.disabled or not collider.shape is BoxShape3D or collider.get_parent().collision_layer == 0:
+			continue
+		# Low support slabs are walkable surfaces. Feet collide with their rails,
+		# solid buildings, trunks, farm fences and props instead.
+		var size: Vector3 = collider.shape.size
+		if size.y < 0.15 or collider.get_parent().get_parent().name == &"Landing":
+			continue
+		var points := PackedVector2Array()
+		for corner: Vector2 in [Vector2(-1,-1), Vector2(1,-1), Vector2(1,1), Vector2(-1,1)]:
+			points.append(to_pixel(collider.to_global(Vector3(corner.x * size.x * 0.5, 0, corner.y * size.z * 0.5))))
+		polygon(body, str(collider.get_parent().name), points)
+	# The painted pines have a broad canopy but a slender trunk at the feet.
+	# Keep the adjacent paths walkable when a crown overlaps them.
+	for child in full.get_children():
+		var pine := child.get_node_or_null("Pine") as Sprite3D
+		if pine != null:
+			var trunk := CollisionShape2D.new()
+			trunk.name = "PineTrunk"
+			var circle := CircleShape2D.new()
+			circle.radius = pine.texture.get_height() * pine.pixel_size * PIXELS_PER_METER * 0.06
+			trunk.shape = circle
+			trunk.position = to_pixel(pine.global_position)
+			body.add_child(trunk, true)
+	# Clip bridge openings out of the river polygon. The rail edges block a
+	# sideways exit even at the middle of the deck.
+	var river := PackedVector2Array()
+	for p: Array in layout.paths.north_bank:
+		river.append(xz(vec(p)))
+	for i in range(layout.paths.south_bank.size() - 1, -1, -1):
+		river.append(xz(vec(layout.paths.south_bank[i])))
+	var water: Array[PackedVector2Array] = [river]
+	for bridge: Dictionary in layout.bridges:
+		var a := xz(vec(bridge.a))
+		var b := xz(vec(bridge.b))
+		var axis := (b - a).normalized()
+		var side := axis.orthogonal() * float(bridge.width) * 0.5
+		var corridor := PackedVector2Array([a - axis - side, b + axis - side, b + axis + side, a - axis + side])
+		var remainder: Array[PackedVector2Array] = []
+		for piece in water:
+			remainder.append_array(Geometry2D.clip_polygons(piece, corridor))
+		water = remainder
+		for sign_side in [-1.0, 1.0]:
+			var offset: Vector2 = side * sign_side
+			wall(body, "V2%sRails" % bridge.id, a + offset, b + offset, 0.06)
+	for piece in water:
+		if Geometry2D.is_polygon_clockwise(piece):
+			piece.reverse()
+		polygon(body, "River", map_outline(piece))
+	# Match the actual raised terrace perimeter and leave both stair mouths open.
+	if platform[0].is_equal_approx(platform[-1]):
+		platform.remove_at(platform.size() - 1)
+	var openings: Array[PackedVector2Array] = []
+	for stair: Dictionary in layout.stairs:
+		var a := xz(vec(stair.a))
+		var b := xz(vec(stair.b))
+		var axis := (b - a).normalized()
+		var side := axis.orthogonal() * float(stair.width) * 0.5
+		platform = full.clip_platform(platform, b, axis)
+		openings.append(PackedVector2Array([a-side, b+axis-side, b+axis+side, a+side]))
+	var room := PackedVector2Array()
+	for p: Vector2 in [Vector2(214,114), Vector2(451,114), Vector2(451,264), Vector2(214,264)]:
+		room.append(xz(world_at(p)))
+	openings.append(room)
+	for i in platform.size():
+		var border: Array[PackedVector2Array] = [PackedVector2Array([platform[i], platform[(i + 1) % platform.size()]])]
+		for opening in openings:
+			var parts: Array[PackedVector2Array] = []
+			for segment in border:
+				parts.append_array(Geometry2D.clip_polyline_with_polygon(segment, opening))
+			border = parts
+		for segment in border:
+			if segment.size() >= 2 and segment[0].distance_to(segment[-1]) > 0.03:
+				wall(body, "TerraceEdge", segment[0], segment[-1], 0.04)
+	var well := xz(anchors["Well"])
+	var rim := PackedVector2Array()
+	for i in 12:
+		rim.append(well + Vector2.from_angle(TAU * i / 12.0) * Vector2(0.31, 0.25))
+	polygon(body, "WellRim", map_outline(rim))
+	# The classic boundary contains a hand-authored doorway inset. Extract the
+	# section which differs from the pre-interior road: both jambs, side walls
+	# and the diagonal exit retain their exact collision outlines.
+	var boundary := boundaries.get_node("RoadAndRiverbank") as CollisionPolygon2D
+	var edited := boundary.polygon
+	var original: PackedVector2Array = boundary.get_meta("outdoor_road")
+	var first := 0
+	while first < mini(edited.size(), original.size()) and edited[first] == original[first]:
+		first += 1
+	var tail := 0
+	while tail < mini(edited.size(), original.size()) - first and edited[-tail-1] == original[-tail-1]:
+		tail += 1
+	var segments := PackedVector2Array()
+	for i in range(maxi(0, first-1), mini(edited.size()-1, edited.size()-tail)):
+		segments.append(edited[i])
+		segments.append(edited[i+1])
+	var cottage_wall := CollisionShape2D.new()
+	cottage_wall.name = "CottageWalls"
+	var wall_segments := ConcavePolygonShape2D.new()
+	wall_segments.segments = segments
+	cottage_wall.shape = wall_segments
+	body.add_child(cottage_wall)
+	# Village activities occupy the core of the painted banks; the far terrain
+	# remains scenery. Close the perimeter where both banks still have geometry.
+	var limits := PackedVector2Array([Vector2(-14,-6), Vector2(14,-6), Vector2(14,2.2),
+		Vector2(9,7.4), Vector2(9,9.1), Vector2(-14,9.1)])
+	for i in limits.size():
+		wall(body, "VillageEdge", limits[i], limits[(i + 1) % limits.size()], 0.08)
+
+func map_outline(world: PackedVector2Array) -> PackedVector2Array:
+	var result := PackedVector2Array()
+	for p in world:
+		result.append(to_pixel(Vector3(p.x, 0, p.y)))
+	return result
+
+func wall(body: StaticBody2D, label: String, a: Vector2, b: Vector2, width: float) -> void:
+	var side := (b - a).normalized().orthogonal() * width * 0.5
+	polygon(body, label, map_outline(PackedVector2Array([a-side, b-side, b+side, a+side])))
+
+func polygon(body: StaticBody2D, label: String, outline: PackedVector2Array) -> void:
+	var shape := CollisionPolygon2D.new()
+	shape.name = label
+	shape.polygon = outline
+	body.add_child(shape, true)

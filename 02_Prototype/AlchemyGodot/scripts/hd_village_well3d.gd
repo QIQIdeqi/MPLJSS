@@ -16,9 +16,10 @@ enum Tile { SHINGLES, WOOD, STONE, COPING, INNER, WATER, HOOPS }
 var snow_material: ShaderMaterial
 var occluders: Array[MeshInstance3D] = []
 
-func setup(anchor: Vector2, height: float) -> ShaderMaterial:
-	position = TERRAIN.world_at(anchor)
-	position.y = TERRAIN.rendered_ground_y(position)
+func setup(anchor: Vector2, height: float, on_flat_site: bool = false) -> ShaderMaterial:
+	if not on_flat_site:
+		position = TERRAIN.world_at(anchor)
+		position.y = TERRAIN.rendered_ground_y(position)
 	snow_material = ShaderMaterial.new()
 	snow_material.shader = SNOW_SHADER
 	snow_material.set_shader_parameter("surface_kind", 7)
@@ -35,8 +36,8 @@ func setup(anchor: Vector2, height: float) -> ShaderMaterial:
 		var b := Vector2.from_angle(TAU * (i + 1) / SIDES)
 		var low_a := _point(a * outer, 0)
 		var low_b := _point(b * outer, 0)
-		low_a.y = TERRAIN.rendered_ground_y(position + low_a) - position.y - 0.035
-		low_b.y = TERRAIN.rendered_ground_y(position + low_b) - position.y - 0.035
+		low_a.y = -0.035 if on_flat_site else TERRAIN.rendered_ground_y(position + low_a) - position.y - 0.035
+		low_b.y = -0.035 if on_flat_site else TERRAIN.rendered_ground_y(position + low_b) - position.y - 0.035
 		var outer_a := _point(a * outer, RIM_HEIGHT)
 		var outer_b := _point(b * outer, RIM_HEIGHT)
 		var inner_a := _point(a * inner, RIM_HEIGHT)

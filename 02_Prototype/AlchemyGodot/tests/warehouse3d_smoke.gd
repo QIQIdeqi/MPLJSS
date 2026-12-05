@@ -1,6 +1,5 @@
 extends SceneTree
 
-const TERRAIN := preload("res://scripts/hd_village_terrain.gd")
 const VIEW := preload("res://scripts/hd_village_view.gd")
 
 var failures := 0
@@ -40,9 +39,9 @@ func _run() -> void:
 	village.village_view.set_process(false)
 	var hd: Node3D = village.village_view.world_view
 
-	var yard := hd.get_node_or_null("VillageProps/WarehouseYard")
+	var yard := hd.get_node_or_null("GreyfordV2/FullVillage/Granary")
 	_check(yard != null, "WarehouseYard exists")
-	var wh: HdVillageWarehouse3D = hd.get_node_or_null("VillageProps/WarehouseYard/Warehouse3D")
+	var wh: HdVillageWarehouse3D = hd.get_node_or_null("GreyfordV2/FullVillage/Granary/Warehouse3D")
 	_check(wh != null, "Warehouse3D exists and is HdVillageWarehouse3D")
 	_check(hd.warehouse_3d == wh, "hd_village.warehouse_3d references Warehouse3D")
 
@@ -75,7 +74,7 @@ func _run() -> void:
 
 	# 3. Shader & snow_mask parameters (threshold 0.38, eave shadow disabled)
 	var mat := wh.warehouse_material
-	_check(hd.snow_materials.has(mat), "warehouse_material registered in snow_materials")
+	_check(hd.scenery.snowy_materials.has(mat), "warehouse_material registered in snow_materials")
 	_check(int(mat.get_shader_parameter("surface_kind")) == 7, "surface_kind == 7")
 	_check(is_equal_approx(float(mat.get_shader_parameter("snow_slope_threshold")), 0.38), "snow_slope_threshold == 0.38")
 	_check(float(mat.get_shader_parameter("shadow_floor")) >= 0.52, "shadow_floor >= 0.52")
@@ -113,8 +112,13 @@ func _run() -> void:
 				var geo_n := (v2 - v0).cross(v1 - v0)
 				_check(geo_n.length() > 1e-5, "%s top tri %d non-degenerate" % [roof_m.name, i / 3])
 				_check(geo_n.dot(norms[i]) > 0.0, "%s top tri %d has Godot CW front-facing winding" % [roof_m.name, i / 3])
-				var world_n := (roof_m.global_transform.basis * norms[i]).normalized()
-				_check(world_n.y >= 0.51, "%s top tri %d world_normal.y=%.3f >= 0.51 (snow saturates at 0.38+0.13)" % [roof_m.name, i / 3, world_n.y])
+				# Match MODEL_NORMAL_MATRIX when the reference footprint scales
+				# the building's width, depth, and height independently.
+				var world_n := (roof_m.global_basis.inverse().transposed() * norms[i]).normalized()
+				var e1 := roof_m.to_global(verts[i + 1]) - roof_m.to_global(verts[i])
+				var e2 := roof_m.to_global(verts[i + 2]) - roof_m.to_global(verts[i])
+				var slope_y := e2.cross(e1).normalized().y
+				_check(is_equal_approx(slope_y, world_n.y) and slope_y >= 0.51, "%s top tri %d slope.y=%.3f shader normal.y=%.3f >= 0.51" % [roof_m.name, i / 3, slope_y, world_n.y])
 				var tri_uv := (uvs[i] + uvs[i + 1] + uvs[i + 2]) / 3.0
 				_check(_sample_mask(mask_img, tri_uv) >= 0.99, "%s top tri %d actual UV samples WHITE" % [roof_m.name, i / 3])
 				tri_pass += 1
@@ -125,10 +129,10 @@ func _run() -> void:
 	var body_h: float = 0.73 * hd.walker_card.scale.y
 
 	# 5a. Clear south road in front of warehouse (745, 255) -> no occlusion
-	village.player.position = Vector2(745, 255)
+	village.player.position = hd.mapping.to_pixel(yard.global_position + Vector3(0, 0, 2.30))
 	hd.update_view(0.0)
 	_check(not wh.is_occluding_target(cam.global_position, hd.walker_card.global_position, body_h),
-		"Clear north road (745,255) does not trigger Warehouse3D occlusion")
+		"Clear road in front of Granary does not trigger Warehouse3D occlusion")
 
 	# 5b. Isolated doorway center ray (clears roof & back wall) must NOT hit FrontLeft/FrontRight/FrontLintel
 	var eye_door := wh.to_global(Vector3(0.0, 0.45, wh.front_z + 0.85))
@@ -160,7 +164,7 @@ func _run() -> void:
 
 	# 5e. Real camera behind warehouse triggers occlusion, CargoRecess/HoistArm/Base stay 1.0, then recovers to 1.0
 	var behind_world := wh.to_global(Vector3(-0.15, 0.0, wh.back_z - 0.35))
-	village.player.position = Vector2(behind_world.x, behind_world.z) * TERRAIN.SCALE + TERRAIN.ORIGIN
+	village.player.position = hd.mapping.to_pixel(behind_world)
 	hd.update_view(0.0)
 	var behind_hits := wh.get_occluding_part_names(cam.global_position, hd.walker_card.global_position, body_h)
 	_check(behind_hits.size() >= 1, "Real camera behind warehouse triggers occlusion: " + str(behind_hits))
@@ -172,7 +176,7 @@ func _run() -> void:
 		_check(absf(float(fm.get_instance_shader_parameter("card_opacity")) - 1.0) < 0.01,
 			fm.name + " remains 1.0 under real camera occlusion")
 
-	village.player.position = Vector2(745, 255)
+	village.player.position = hd.mapping.to_pixel(yard.global_position + Vector3(0, 0, 2.30))
 	for _i in 40:
 		hd.update_view(0.05)
 	for m: MeshInstance3D in wh.occluder_meshes:

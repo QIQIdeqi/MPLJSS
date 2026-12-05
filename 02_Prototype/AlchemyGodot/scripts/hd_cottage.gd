@@ -18,6 +18,8 @@ const SILHOUETTE := [
 const STONE_EDGE := [Vector2(51, 493), Vector2(302, 562), Vector2(549, 486)]
 const GROUND_OVERLAP := 0.014
 
+const VILLAGE_LAYOUT := preload("res://scripts/village_v2_gameplay_runtime.gd")
+var mapping: VILLAGE_LAYOUT
 var stone_support: MeshInstance3D
 var door_step: MeshInstance3D
 var contact_materials: Array[StandardMaterial3D] = []
@@ -32,7 +34,8 @@ var lamp: OmniLight3D
 var exit_beacon: MeshInstance3D
 var beacon_material: StandardMaterial3D
 
-func setup(world: Node3D, height: float) -> void:
+func setup(world: Node3D, height: float, coordinates: VILLAGE_LAYOUT) -> void:
+	mapping = coordinates
 	var interior_height := height * (592.0 / 395.0)
 	foundation = add_slice(world, FOUNDATION, "InteriorFoundation", interior_height, -4)
 	build_ground_contact()
@@ -44,12 +47,17 @@ func setup(world: Node3D, height: float) -> void:
 	roof_snow.render_priority = 2
 	roof.material_override = roof_snow
 	front = add_slice(world, FRONT, "SouthWall", height, 3)
+	# An alpha-blended front wall inherits the distant backdrop's depth during
+	# DOF. Match the roof's cutout/depth pass, including its doorway fade.
+	var wall_material := BUILDING.snow_material(FRONT, 1)
+	wall_material.render_priority = 3
+	front.material_override = wall_material
 	lamp = OmniLight3D.new()
 	lamp.name = "CottageInteriorLight"
 	lamp.light_color = Color("#FFB968")
 	lamp.omni_range = 2.6
 	add_child(lamp)
-	lamp.global_position = TERRAIN.world_at(Vector2(333, 211)) + Vector3.UP * 0.88
+	lamp.global_position = mapping.world_at(Vector2(333, 211)) + Vector3.UP * 0.88
 	exit_beacon = MeshInstance3D.new()
 	exit_beacon.name = "ExitBeacon"
 	var strip := QuadMesh.new()
@@ -64,7 +72,7 @@ func setup(world: Node3D, height: float) -> void:
 	exit_beacon.material_override = beacon_material
 	add_child(exit_beacon)
 	# Keep the strip close to the painted landing.
-	exit_beacon.global_position = TERRAIN.world_at(STATE.EXIT_BEACON) + Vector3.UP * 0.22
+	exit_beacon.global_position = mapping.world_at(STATE.EXIT_BEACON) + Vector3.UP * 0.22
 	apply(0.0)
 
 func add_slice(world: Node3D, texture: Texture2D, part: String, height: float, priority: int) -> Sprite3D:
@@ -83,8 +91,11 @@ func stone_anchor(pixel: Vector2) -> Vector3:
 	return foundation.to_global(local * foundation.pixel_size)
 
 
+func ground_height(point: Vector3) -> float:
+	return mapping.sample_rendered_floor(point)
+
 func ground_contact(point: Vector3) -> Vector3:
-	point.y = TERRAIN.rendered_ground_y(point) - GROUND_OVERLAP
+	point.y = ground_height(point) - GROUND_OVERLAP
 	return point
 
 
@@ -94,13 +105,19 @@ func build_ground_contact() -> void:
 	for side in STONE_EDGE.size() - 1:
 		var a := stone_anchor(STONE_EDGE[side])
 		var b := stone_anchor(STONE_EDGE[side + 1])
-		var pieces := ceili(a.distance_to(b) / 0.05)
-		for i in pieces:
-			var left := a.lerp(b, float(i) / pieces)
-			var right := a.lerp(b, float(i + 1) / pieces)
-			# Bury the lower row in the terrain, and overlap the painted edge.
-			var ground_left := ground_contact(left)
-			var ground_right := ground_contact(right)
+		var cuts := mapping.floor_edge_cuts(a, b)
+		for i in range(cuts.size() - 1):
+			if cuts[i + 1] - cuts[i] < 0.000001:
+				continue
+			var left := a.lerp(b, cuts[i])
+			var right := a.lerp(b, cuts[i + 1])
+			# A raised terrace can end halfway along a wall. The two pieces
+			# on either side must meet the upper and lower floor separately.
+			var plane := mapping.floor_plane_at(left.lerp(right, 0.5))
+			var ground_left := left
+			var ground_right := right
+			ground_left.y = VILLAGE_LAYOUT.height_on_plane(plane, left) - GROUND_OVERLAP
+			ground_right.y = VILLAGE_LAYOUT.height_on_plane(plane, right) - GROUND_OVERLAP
 			left.y += 0.025
 			right.y += 0.025
 			for point in [left, right, ground_left, right, ground_right, ground_left]:
@@ -113,9 +130,9 @@ func build_ground_contact() -> void:
 	# Start beneath the painted front edge and build outward along the landing.
 	var inner := stone_anchor(STONE_EDGE[1])
 	var outer := stone_anchor(STONE_EDGE[2])
-	var center := TERRAIN.world_at(STATE.DOOR)
+	var center := mapping.world_at(STATE.DOOR)
 	var edge := inner.lerp(outer, inverse_lerp(inner.x, outer.x, center.x))
-	var entry_lift := edge.y + 0.025 - TERRAIN.rendered_ground_y(edge)
+	var entry_lift := edge.y + 0.025 - ground_height(edge)
 	for i in 2:
 		var depth := -0.025 + i * 0.13
 		var lift := entry_lift * (1.0 - i * 0.55)
@@ -127,8 +144,8 @@ func build_ground_contact() -> void:
 			var d := b + Vector3.BACK * 0.13
 			var floor_c := ground_contact(c)
 			var floor_d := ground_contact(d)
-			a.y = TERRAIN.rendered_ground_y(a) + lift
-			b.y = TERRAIN.rendered_ground_y(b) + lift
+			a.y = ground_height(a) + lift
+			b.y = ground_height(b) + lift
 			c.y = floor_c.y + GROUND_OVERLAP + lift
 			d.y = floor_d.y + GROUND_OVERLAP + lift
 			for point in [a, b, c, b, d, c]:
@@ -160,6 +177,7 @@ func apply(t: float) -> void:
 	roof.set_instance_shader_parameter("card_opacity", 1.0 - t)
 	roof.visible = t < 1.0
 	front.modulate.a = 1.0 - t
+	front.set_instance_shader_parameter("card_opacity", 1.0 - t)
 	front.visible = t < 1.0
 	interior_front.modulate.a = t * 0.28
 	interior_front.visible = t > 0.0

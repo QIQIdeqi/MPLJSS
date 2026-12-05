@@ -81,6 +81,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	match event.physical_keycode:
 		KEY_T:
 			world_view.preview_next_time()
+		KEY_P:
+			world_view.toggle_facet_sample()
 		KEY_Y:
 			world_view.preview_next_weather()
 		KEY_V:
