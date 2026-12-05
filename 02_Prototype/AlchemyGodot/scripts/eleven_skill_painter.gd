@@ -44,10 +44,21 @@ func render(delta: float) -> bool:
 	cursor = 0
 	surfaces_used = 0
 	draw_order = 0
-	if canvas != null and id == "sk_mica_armor":
+	if canvas != null and id == "sk_mica_armor" and event_name in ["peel", "cast"]:
 		var feet := peel_at if event_name == "peel" else Vector2(state.player_pos)
 		canvas.position = feet + (Vector2.DOWN if _looking_at_back() else Vector2.UP)
-	if event_name == "peel":
+	if event_name == "reserve_release":
+		if state.get("finished", true):
+			return false
+		var phase := fposmod(float(state.age) * 2.4, 1.0)
+		ground("crystal_mica", phase, state.pos, 18.0, state.dir * 31.0, state.dir.orthogonal() * 18.0,
+			Color(0.78, 1.0, 0.91))
+	elif event_name == "flight" and id == "sk_vital_scales" and state.get("rune_flight") == "bounce":
+		if state.get("finished", true):
+			return false
+		var phase := clampf(float(state.rune_progress), 0.0, 1.0)
+		billboard("aether_dose", phase, state.pos, 18.0 + sin(PI * phase) * 7.0, 20.0, 20.0)
+	elif event_name == "peel":
 		peel_elapsed += delta
 		if peel_elapsed >= 0.30:
 			return false

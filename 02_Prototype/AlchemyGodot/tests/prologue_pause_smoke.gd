@@ -87,9 +87,13 @@ func run() -> void:
 	overlay.request_skip()
 	overlay.get_node("Modal/Confirm/Accept").pressed.emit()
 	overlay._process(0.5)
+	expect(player.phase == "black_finish" and completions[0] == 0, "confirmed skip waits for black fade before completing")
+	player._process(player.BOOK_FADE_OUT * 0.5)
+	expect(player.book_black.visible and completions[0] == 0, "fade holds scene during confirmed skip")
+	player._process(player.BOOK_FADE_OUT)
 	overlay.confirm_skip()
 	overlay.finish_prologue()
-	expect(completions[0] == 1, "confirmed skip emits completion once")
+	expect(completions[0] == 1 and player.book_black.modulate.a == 1.0, "confirmed skip emits completion once from black")
 	overlay.queue_free()
 	await process_frame
 	if failures == 0:

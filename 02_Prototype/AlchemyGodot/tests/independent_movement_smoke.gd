@@ -9,6 +9,13 @@ class Rules:
 	extends RefCounted
 	var commits: Dictionary
 	var events: Array[Dictionary] = []
+	var reversal := false
+
+	func rune(id: StringName, key: StringName) -> bool:
+		return id == GATE and key == &"reversal" and reversal
+
+	func scale(_id: StringName) -> float:
+		return 1.0
 
 	func ready(id: StringName) -> bool:
 		return not commits.has(id)
@@ -52,6 +59,7 @@ func _run() -> void:
 	_test_cut()
 	_test_ineffective_cut()
 	_test_gate()
+	_test_return_gate()
 	_test_retry_and_recheck()
 	await _test_player_gate()
 	_enemy.free()
@@ -168,6 +176,24 @@ func _test_retry_and_recheck() -> void:
 	_movement.tick(0.2, preview.from, [], {})
 	var previews := _rules.events.filter(func(event: Dictionary) -> bool: return event.event == "combo_update")
 	_check(previews.size() == 1, "failed exits do not immediately regenerate the gate")
+
+
+func _test_return_gate() -> void:
+	for mode in ["used", "expired", "blocked", "unequipped"]:
+		_setup()
+		_rules.reversal = true
+		var preview := _run_until_gate()
+		var at: Variant = _movement.use_gate(preview.from, true)
+		_check(at == preview.target and _movement._gate.returning, "forward trip arms one return")
+		_check(_movement.use_gate(at, false) == null and _movement.use_gate(preview.from, true) == null,
+			"arrival alone, native cooldown, or dodging elsewhere cannot trigger the return")
+		var ctx := {"gate_exit_valid":func(_a, _b): return mode != "blocked"}
+		if mode == "unequipped":
+			_rules.reversal = false
+		_movement.tick(2.3 if mode == "expired" else 0.81, at, [], ctx)
+		var arrived: Variant = _movement.use_gate(at, true)
+		_check(arrived == (preview.from if mode == "used" else null) and _movement._gate.is_empty(),
+			"return gate consumes once, expires, or rejects new obstruction / missing rune: %s" % mode)
 
 func _test_player_gate() -> void:
 	_setup()

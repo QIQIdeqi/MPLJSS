@@ -37,6 +37,8 @@ const SHEETS := {
 	"distill_surge": preload("res://art/vfx/eleven/sheets/distill_surge.png"),
 	"distill_dew": preload("res://art/vfx/eleven/sheets/distill_dew.png"),
 	"valve_steam": preload("res://art/vfx/eleven/sheets/valve_steam.png"),
+	"roller_glass": preload("res://art/vfx/eleven/sheets/roller_glass.png"),
+	"roller_garnet": preload("res://art/vfx/eleven/sheets/roller_garnet.png"),
 	"recipe_lamp_bowl": preload("res://art/vfx/eleven/sheets/recipe_lamp_bowl.png"),
 	"recipe_rivet_thud": preload("res://art/vfx/eleven/sheets/recipe_rivet_thud.png"),
 }

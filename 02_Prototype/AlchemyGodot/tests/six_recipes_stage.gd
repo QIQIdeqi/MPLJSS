@@ -215,6 +215,7 @@ func _battle() -> void:
 		_expect(hud.slot_cooldowns[0].shown_skill == id and hud.slot_cooldowns[0].seconds.visible
 			and hud.slot_cooldowns[1].skill_name.text == "素材" and caption.contains(DATA.combo_by_id(id).name)
 			and caption.contains("融合技"), "%s is named as a fusion with its own active cooldown in the combat HUD" % id)
+	_fusion_card(field, manager)
 	_mica_transition(field, manager, origin)
 	_legacy(field, manager, origin)
 	_handoff(field, manager, origin)
@@ -227,6 +228,32 @@ func _place(field, origin: Vector2) -> void:
 		entry.hp = 500.0
 		entry.max_hp = 500.0
 		entry.body.position = origin + Vector2(33.0 + i * 20.0, 1.0 if i == 1 else 0.0)
+
+
+func _fusion_card(field, manager: SkillManager) -> void:
+	manager.clear()
+	for id: StringName in [&"sk_iceland_prism", &"sk_thunder_salt", &"sk_soul_needle",
+			&"sk_gravity_stone", &"sk_fire_oil", &"sk_wind_boots"]:
+		manager.add_skill(id)
+	manager.active_runes = {&"echo": {}, &"reserve": {}}
+	field.skill_draft.assign([field.alchemy_system.upgrades.new_skill_card(DATA.by_id(&"sk_mica_armor"))])
+	var panel: Control = field.skill_alchemy_panel
+	if field.toggle_skill_alchemy():
+		var hint := panel.find_child("ActiveRuneHint", true, false) as Label
+		_expect(hint != null and hint.text.contains("回响符文"), "Candidate shows the rune of the prospective fusion")
+		panel._pick(&"sk_mica_armor")
+		panel._select_outgoing(&"sk_iceland_prism")
+		hint = panel.find_child("ActiveRuneHint", true, false) as Label
+		_expect(hint != null and hint.text.contains("蓄放符文") and panel.find_child("SkillCombinationHint", true, false) == null,
+			"Replacing the fusion partner previews standalone mica's rune")
+		panel._select_outgoing(&"sk_thunder_salt")
+		hint = panel.find_child("ActiveRuneHint", true, false) as Label
+		_expect(hint != null and hint.text.contains("回响符文"), "Keeping prism restores the cage rune")
+		field.toggle_skill_alchemy()
+	else:
+		_expect(false, "Paid candidate opens the production skill alchemy desk")
+	field.skill_draft.clear()
+	manager.active_runes.clear()
 
 
 func _mica_transition(field, manager: SkillManager, origin: Vector2) -> void:

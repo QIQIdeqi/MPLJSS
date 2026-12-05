@@ -7,8 +7,9 @@ const RUNE_CATALOG := preload("res://scripts/alchemy/workshop_catalog.gd")
 const PURSUER_ART := preload("res://art/enemies/slime.png")
 const RUNE_EXAMPLES := {
 	"burst": ["sk_thunder_salt"], "bounce": ["sk_spirit_gel"], "pierce": ["sk_soul_needle"],
-	"split": ["sk_crystal_growth"],
-	"echo": ["sk_brittle_mark", "sk_thunder_salt"], "collision": ["sk_wind_flask"],
+	"split": ["sk_copper_stamp"],
+	"echo": ["sk_brittle_mark", "sk_thunder_salt"],
+	"reversal": ["sk_magnesium_ribbon"], "reserve": ["sk_mica_armor"],
 }
 const TEST_SPAWN := Vector2(540.0, 410.0)
 const DUMMY_OFFSETS := [
@@ -20,6 +21,7 @@ var test_dummy_count := 3
 var test_basic_attack := false
 var _temporary_layout := false
 var _pressure_demo_left := -1.0
+var _demo_extra_hits := 0
 var _panel: PANEL
 var _test_pursuers: Array[Dictionary] = []
 var _pursuit_left := 0.0
@@ -87,6 +89,9 @@ func _physics_process(delta: float) -> void:
 		_pressure_demo_left -= delta
 		if _pressure_demo_left <= 0.0:
 			hurt(18.0, Vector2.ZERO, enemies[0].body if not enemies.is_empty() else null)
+			if _demo_extra_hits > 0:
+				_demo_extra_hits -= 1
+				_pressure_demo_left = 1.0
 
 
 func _input(event: InputEvent) -> void:
@@ -156,6 +161,7 @@ func clear_test_skills() -> void:
 
 func reset_test_cooldowns() -> void:
 	_pressure_demo_left = -1.0
+	_demo_extra_hits = 0
 	clear_combat_effects()
 	clear_webs()
 	_clear_test_pursuit()
@@ -209,20 +215,19 @@ func prepare_rune_example() -> void:
 		"pierce":
 			offsets = [Vector2(72, 0), Vector2(139, 0), Vector2(161, 64)]
 		"split":
-			offsets = [Vector2(95, -72), Vector2(95, 72), Vector2(138, 0), Vector2(44, -112), Vector2(44, 112)]
+			offsets = [Vector2(90, 0), Vector2(0, -128), Vector2(25, 144), Vector2(-150, 0), Vector2(210, 5)]
 		"echo":
 			# Give the player time to see the mark before demonstrating its consumption.
 			offsets = [Vector2(95, 0), Vector2(141, 10), Vector2(235, 60)]
 			test_skills().runtime_for(&"sk_thunder_salt").cooldown_left = 2.0
-		"collision":
-			var body := FIELD_ENEMY.new()
-			body.name = "CollisionSlime"
-			body.setup(FIELD_ENEMY.Kind.SLIME, player.movement_bounds, PURSUER_ART)
-			enemies[0].body.queue_free()
-			actors.add_child(body)
-			enemies[0].body = body
-			enemies[0].anchored = false
-			offsets = [Vector2(85, 0), Vector2(153, 0), Vector2(190, 55)]
+		"reversal":
+			offsets = [Vector2(75, 0), Vector2(120, 0), Vector2(160, 0)]
+		"reserve":
+			if hp <= 54.0:
+				hp = MAX_HP
+			hurt_cooldown = 0.0
+			_pressure_demo_left = 1.0
+			_demo_extra_hits = 2
 	for i in enemies.size():
 		enemies[i].body.position = TEST_SPAWN + offsets[i]
 
@@ -283,8 +288,6 @@ func prepare_test_condition(id: StringName) -> void:
 				var origin := at + Vector2.RIGHT * 2.5 * SKILLS.UNIT
 				fire_web(actors.to_global(origin), Vector2.LEFT)
 			&"combo_rewind_anchor":
-				if test_skills().ability_id == &"collision" and not enemies.is_empty():
-					enemies[0].body.position = at + Vector2(154, -49)
 				_start_test_pursuit(at)
 			&"combo_crystal_wall":
 				set_test_dummy_count(5)
@@ -315,6 +318,8 @@ func _prepare_recipe_example(id: StringName) -> void:
 			offsets = [Vector2(88, 0), Vector2(148, 72), Vector2(225, 44)]
 		&"combo_hot_rivet":
 			offsets = [Vector2(110, 0), Vector2(220, -49), Vector2(220, 0), Vector2(220, 49), Vector2(62, 120)]
+			if test_skills().has_rune(&"bounce"):
+				offsets[4] = Vector2(214, -116)
 		&"combo_polarizer":
 			offsets = [Vector2(70, -32), Vector2(150, 0), Vector2(156, 15)]
 			enemies[1].elite = true

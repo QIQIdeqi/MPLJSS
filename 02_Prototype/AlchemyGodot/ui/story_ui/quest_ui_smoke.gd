@@ -54,10 +54,15 @@ func _run() -> void:
 	root.size = Vector2i(320, 240)
 	await process_frame
 	_check(hud.get_node("TaskDescription").position.x + hud.get_node("TaskDescription").size.x < hud.size.x, "Resize keeps long copy inside narrow test window")
+	hud._entrance.custom_step(1.6)
 	hud.present("", " ")
-	_check(not hud.visible, "Empty task removes icon, text and scrim")
+	_check(hud.visible and hud.get_node("OutgoingContent").visible, "Empty task starts retiring current visuals")
+	hud._exit.custom_step(1.6)
+	_check(not hud.visible, "Finished exit removes icon, text and scrim")
 	hud.present("循路调查", "")
 	_check(hud.visible and not hud.get_node("TaskDescription").visible, "Description can be omitted")
+
+	_test_shared_tracker(hud)
 
 	var start := Vector2(500, 430)
 	arrow.present(start, start + Vector2(200, 0), 0.5)
@@ -84,6 +89,62 @@ func _run() -> void:
 
 	print("quest_ui_smoke: %d/%d checks passed" % [_checks - _failed, _checks])
 	quit(0 if _failed == 0 else 1)
+
+func _test_shared_tracker(hud: Control) -> void:
+	var front_title := hud.get_node("TaskTitle") as Label
+	var front_description := hud.get_node("TaskDescription") as Label
+	var front_detail := hud.get_node("TaskDetail") as Label
+	var front_scrim := hud.get_node("SoftScrim") as TextureRect
+	var front_diamond := hud.get_node("TaskDiamond") as TextureRect
+	var past := hud.get_node("OutgoingContent") as Control
+	var previous_title := past.get_node("TaskTitle") as Label
+	var ghost := hud.get_node("OutgoingDescription") as Label
+	hud.content_origin = Vector2(32, 85)
+	hud.present("守住阵地", "保护仪器", "defend-A", false, "剩余 32 秒 · 耐久 100%")
+	var entrance: Tween = hud._entrance
+	entrance.pause()
+	_check(not front_diamond.visible and front_title.position.x == hud.content_origin.x and front_detail.visible and
+		front_detail.position.y > front_description.position.y, "Combat drops the icon and aligns optional timer beneath shared two-line text")
+	_check(front_title.modulate.a == 0.0 and front_scrim.modulate.a == 0.0, "New tracker starts transparent")
+	entrance.custom_step(0.5)
+	_check(front_title.modulate.a > front_scrim.modulate.a and front_title.modulate.a < 1.0, "Text leads the softer scrim")
+	entrance.custom_step(0.51)
+	_check(is_equal_approx(front_title.modulate.a, 1.0) and front_scrim.modulate.a < 1.0, "Title reaches full opacity after one second")
+	entrance.custom_step(0.5)
+	_check(is_equal_approx(front_scrim.modulate.a, 1.0), "Scrim reaches full opacity after 1.5 seconds")
+	hud.present("守住阵地", "保护仪器", "defend-A", false, "剩余 31 秒 · 耐久 97%")
+	_check(hud._entrance == entrance and not ghost.visible and front_detail.text == "剩余 31 秒 · 耐久 97%" and
+		is_equal_approx(front_title.modulate.a, 1.0), "Timer and percentage update in place without starting another fade")
+	hud.present("守住阵地", "击退第二波", "defend-A", false, "剩余 31 秒 · 耐久 97%")
+	var local: Tween = hud._body_swap
+	local.pause()
+	_check(ghost.visible and ghost.text == "保护仪器" and front_description.text == "击退第二波" and
+		front_description.self_modulate.a == 0.0, "A semantic line cross-dissolves locally")
+	local.custom_step(0.4)
+	_check(ghost.self_modulate.a > 0.0 and front_description.self_modulate.a > 0.0 and is_equal_approx(front_scrim.modulate.a, 1.0),
+		"Both lines mix on the still-present same scrim")
+	hud.present("守住阵地", "击退第二波", "defend-A", false, "剩余 30 秒 · 耐久 95%")
+	_check(hud._body_swap == local and front_detail.text.contains("30 秒"), "Timer does not restart an in-progress semantic dissolve")
+	local.custom_step(0.42)
+	_check(not ghost.visible and is_equal_approx(front_description.self_modulate.a, 1.0), "Local dissolve finishes by 0.8 seconds")
+	hud.present("清理营地", "击败首领", "clear-A", false)
+	_check(past.visible and previous_title.text == "守住阵地" and front_title.text == "清理营地", "Changing identity layers old and new tracker")
+	var exiting: Tween = hud._exit
+	exiting.pause()
+	hud._entrance.pause()
+	exiting.custom_step(0.25)
+	hud._entrance.custom_step(0.25)
+	_check(previous_title.modulate.a > 0.0 and front_title.modulate.a > 0.0, "Both titles are drawn partway through identity transition")
+	hud.present("继续前进", "绕过断桥", "clear-B", false)
+	_check(past.visible and previous_title.text == "守住阵地", "Fast changes preserve the visible outgoing layer")
+	hud._entrance.custom_step(1.6)
+	hud.present("", "")
+	var dismissal: Tween = hud._exit
+	dismissal.pause()
+	dismissal.custom_step(1.35)
+	_check(hud.visible and past.visible and previous_title.text == "继续前进", "Ordinary dismissal lasts through about 1.5 seconds")
+	dismissal.custom_step(0.17)
+	_check(not hud.visible, "Ordinary dismissal leaves no visible tracker")
 
 func _test_world_geometry() -> void:
 	var world := VILLAGE_WORLD.new()

@@ -54,6 +54,10 @@ static func _boiling_distillate(p) -> void:
 	for index in 5:
 		var along := index * 0.25
 		var elapsed := age - (0.40 + 0.32 * along)
+		if p.state.get("reversal", false):
+			var reverse_age := age - (0.72 + 0.32 * (1.0 - along))
+			if reverse_age >= 0.0:
+				elapsed = reverse_age
 		if elapsed < 0.0 or elapsed >= 0.18:
 			continue
 		var phase := elapsed / 0.18

@@ -222,7 +222,7 @@ const CHAINS: Array[Dictionary] = [
 		"description": "三面晶壁在强敌脚下折成牢笼，暂时困住敌人。晶牢塌缩时击伤仍在里面的目标。首领可以走出。"},
 	{"id": &"combo_crystal_rollers", "name": "噬晶滚核", "fusion": true, "parents": ["sk_geode_jaws", "sk_sandcrystal_die"],
 		"attribute": ATTRIBUTE_CRYSTAL_CORE, "cooldown": 9.5, "color": Color("e8cb92"),
-		"description": "一颗带矿齿的晶核径直滚过敌群。每碾过一个新敌人便长大一圈，最多长大两次。"},
+		"description": "琥珀晶心裹着青金色外壳滚过敌群。每碾过一个新敌人，外壳便吸入碎矿、长大一圈，最多长大两次。"},
 	{"id": &"combo_copy_film", "name": "缝影拉链", "fusion": true, "parents": ["sk_shadow_shuttle", "sk_spirit_gel"],
 		"attribute": ATTRIBUTE_AETHER, "cooldown": 10.0, "color": Color("c4afff"),
 		"description": "在两敌影子间结出拉链，向中央收拢。合扣时，夹伤缝口里的敌人。"},

@@ -2,6 +2,7 @@ extends SceneTree
 
 const HD_BATTLE := preload("res://scripts/hd_battle_view.gd")
 const SKILLS := preload("res://data/skills/skill_data.gd")
+const RUNES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 const FIELD_ENEMY := preload("res://scripts/field_enemy.gd")
 const STEP := 1.0 / 60.0
 const OUTPUT := "res://.godot/independent_combo_review"
@@ -49,7 +50,7 @@ func _run() -> void:
 	skills = battle.test_skills()
 	origin = battle.player.position
 	await physics_frame
-	var runes := ["initial", "split"] if capture else ["initial", "burst", "bounce", "pierce", "split", "echo", "collision"]
+	var runes := ["initial", "split"] if capture else ["initial"] + RUNES.ids()
 	for rune: String in runes:
 		matrix_rune = rune
 		var split := rune == "split"
@@ -74,7 +75,7 @@ func _run() -> void:
 	battle.queue_free()
 	await process_frame
 	await _actual_kill()
-	for rune in ["burst", "bounce", "pierce", "split", "echo", "collision"]:
+	for rune in RUNES.ids():
 		await _carry_rune_to_boss(rune)
 	await _terminal_boss_volley(true)
 	await _terminal_boss_volley(false)
@@ -235,7 +236,7 @@ func _quality_combo_adaptations() -> void:
 			_set_motion(at - Vector2.RIGHT * 3.1, at)
 			_advance(1)
 		var gate: Dictionary = battle.skill_mobility.independent._gate
-		_expect(gate.get("exits", []).size() == grade_index + 2, "Crystal Gate offers the %s branch count" % grade)
+		_expect(not gate.is_empty() and not gate.returning and not gate.has("exits"), "Split grades leave the normal single gate intact")
 
 		_equip(&"combo_crystal_wall", false)
 		battle.set_test_rune(CATALOG.item_key("split", false, 0, "", false, grade))
@@ -265,15 +266,16 @@ func _rune_terrain() -> void:
 		_expect(field.stop_enemy_motion(probe, before, after) != after and float(segment.half_length) <= 0.6 * SKILLS.UNIT,
 			"Each half-wall blocks its actual segment")
 	_equip(&"combo_rewind_anchor", false)
-	battle.set_test_rune("collision")
+	battle.set_test_rune("echo")
 	var mover: Dictionary = battle.enemies[0]
 	var struck: Dictionary = battle.enemies[1]
 	mover.anchored = false
 	mover.body.position = origin
 	struck.body.position = origin + Vector2(50,0)
-	field._rewind = {"id":999, "age":0.68, "sites":[{"entry":mover, "point":origin+Vector2(100,0)}],"contacts":{}}
+	field._rewind = {"id":999, "age":0.68, "sites":[{"entry":mover, "point":origin+Vector2(100,0)}]}
 	field._tick_rewind(0.23, origin, battle.enemies, battle.skill_action_context())
-	_expect(mover.body._flash_left > 0 and struck.body._flash_left > 0, "Actual rewind path damages both colliding units")
+	_expect(skills.echo.get("target", {}) == mover and skills.echo.get("source", &"") == &"combo_rewind_anchor",
+		"Only a target that actually moved receives the anchor's echo mark")
 	_equip(&"combo_furnace", false)
 	battle.set_test_rune("echo")
 	_hold_parents()
@@ -423,9 +425,7 @@ func _rewind(split: bool) -> void:
 	_advance(17)
 	_expect(first.body.position.x > before.x + 25.0 and battle.enemies[0].body.position == dummy_pos,
 		"The pursuer returns toward its old position and the wooden dummy stays put")
-	var expected_hp := 88.0 if matrix_rune == "collision" else 100.0
-	_expect(is_equal_approx(first.hp, expected_hp),
-		"Rewind deals damage only on a rune collision (expected %.0f, got %.0f)" % [expected_hp, first.hp])
+	_expect(is_equal_approx(first.hp, 100.0), "Rewind preserves pursuer health")
 
 
 func _cleanser(split: bool) -> void:
@@ -486,17 +486,19 @@ func _gate(split: bool) -> void:
 		_set_motion(at - Vector2.RIGHT * 3.1, at)
 		_advance(1)
 	var active := _visual_states(ID, world.combo_effects._fx._live.values())
-	_expect(skills.combo_rules.ready(ID) and active.size() == (2 if split else 1), "Split gate offers two exits while an ordinary gate offers one")
+	_expect(skills.combo_rules.ready(ID) and active.size() == 1, "All gates open with one validated destination")
 	await _capture("gate", split)
 	var movement = battle.skill_mobility.independent
 	var gate: Dictionary = movement._gate
 	if not gate.is_empty():
-		if split:
-			battle.player.direction = (gate.entry as Vector2).direction_to(gate.alternate)
 		var result: Variant = battle.player.resolve_gate_dodge.call(gate.entry)
-		if split:
-			_expect(result == gate.alternate, "Movement direction selects the alternative exit")
 		_expect(result is Vector2 and not skills.combo_rules.ready(ID), "The player dodge resolver accepts the validated gate")
+		if matrix_rune == "reversal":
+			var cooldown: float = skills.chain_cooldowns[ID]
+			_expect(movement._gate.returning and movement._gate.entry == result, "Return gate opens at the player's destination")
+			_expect(battle.player.resolve_gate_dodge.call(result) == gate.entry and skills.chain_cooldowns[ID] == cooldown,
+				"Returning to the entrance does not charge the combo twice")
+		_expect(movement._gate.is_empty(), "No further return trip is available")
 
 func _counter(split: bool) -> void:
 	const ID := &"combo_opening_counter"

@@ -2,6 +2,7 @@ extends Node3D
 
 const STREET_OFFSET := Vector3(0, 2.90, 6.24)
 const OVERVIEW_OFFSET := Vector3(0, 6.65, 3.84)
+const OUTDOOR_DOF := 0.04
 const DAY_CYCLE_SECONDS := 60.0
 const DUSK_AT_SECONDS := 22.0
 const NIGHT_AT_SECONDS := 34.0
@@ -64,7 +65,7 @@ func environment_setup(weather_name: String = "OutdoorWeather") -> void:
 	lens.dof_blur_far_transition = 4.5
 	lens.dof_blur_near_enabled = true
 	lens.dof_blur_near_transition = 3.0
-	lens.dof_blur_amount = 0.04
+	lens.dof_blur_amount = OUTDOOR_DOF
 	camera.attributes = lens
 	add_child(camera)
 	weather = WEATHER.new()
@@ -151,7 +152,8 @@ func update_time_of_day(delta: float) -> void:
 	for i in local_lights.size():
 		local_lights[i].light_energy = (0.28 + 0.92 * dusk_amount + 1.18 * night_amount) * (0.93 + 0.07 * sin(clock * (3.0 + i)))
 
-func fade_foreground(foreground_cards: Dictionary[Sprite3D, Image], feet: Vector3, body_height: float, delta: float) -> void:
+func fade_foreground(foreground_cards: Dictionary[Sprite3D, Image], feet: Vector3, body_height: float, delta: float,
+		set_shader_opacity: Callable = Callable()) -> void:
 	var eye := camera.global_position
 	var samples := [
 		feet + Vector3(0, body_height * 0.84, 0),
@@ -178,5 +180,7 @@ func fade_foreground(foreground_cards: Dictionary[Sprite3D, Image], feet: Vector
 		if not is_equal_approx(card.modulate.a, opacity):
 			card.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS if opacity < 1.0 else SpriteBase3D.ALPHA_CUT_DISCARD
 			card.modulate.a = opacity
-			if card.material_override is ShaderMaterial:
+			if set_shader_opacity.is_valid():
+				set_shader_opacity.call(card, opacity)
+			elif card.material_override is ShaderMaterial:
 				card.set_instance_shader_parameter("card_opacity", opacity)

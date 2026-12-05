@@ -30,12 +30,35 @@ func _run() -> void:
 	field.skill_points = 0
 	_check(not field.toggle_skill_alchemy() and not panel.visible and not paused, "Zero without a paid draft never opens an empty skill desk")
 	field.skill_points = 2
-	_check(field.toggle_skill_alchemy() and panel.visible and paused, "Real field owns global combat pause")
+	var open_key := InputEventKey.new()
+	open_key.keycode = KEY_Q
+	open_key.physical_keycode = KEY_Q
+	open_key.pressed = true
+	root.push_input(open_key)
+	_check(panel.visible and paused, "Real Q opens the live field desk and pauses combat")
 	_check(panel.mouse_filter == Control.MOUSE_FILTER_STOP and panel.process_mode == Node.PROCESS_MODE_ALWAYS,
 		"Panel receives paused input and intercepts world clicks")
 	await process_frame
 	await process_frame
 	_check(panel.find_child("CandidateCards", true, false) == null, "No candidate cards before paid roll")
+	var inspect := panel.find_child("InspectSlot1", true, false) as Button
+	_check(inspect != null, "Equipped skill is selectable separately from its upgrade")
+	if inspect != null:
+		_click(inspect.get_global_rect().get_center())
+	var details := panel.find_child("EquippedSkillDetails", true, false) as Control
+	var equipped := manager.runtime_for(&"sk_thunder_salt")
+	_check(details != null
+		and panel.find_child("InspectedSkillName", true, false).text == equipped.base.name
+		and panel.find_child("InspectedSkillEffect", true, false).text == equipped.base.description
+		and is_equal_approx(String(panel.find_child("InspectedSkillCooldown", true, false).text).trim_prefix("当前等级冷却 · ").to_float(), equipped.cooldown()),
+		"Real mouse click opens the authored description and current-level cooldown")
+	_check(field.skill_points == 2 and equipped.level == 1 and paused, "Inspecting is free, does not upgrade and keeps the fight paused")
+	await process_frame
+	var detail_escape := InputEventAction.new()
+	detail_escape.action = &"ui_cancel"
+	detail_escape.pressed = true
+	panel._input(detail_escape)
+	_check(panel.find_child("RollDraft", true, false) != null and panel.visible and paused, "Escape from details returns to desk, not to combat")
 	var plus := panel.find_child("UpgradeSlot1", true, false) as Button
 	_check(plus != null and plus.text == "＋" and not plus.disabled, "Equipped skill shows direct plus")
 	if plus != null:
@@ -84,6 +107,14 @@ func _run() -> void:
 	var original_slots := manager.runtimes.map(func(rt: SkillRuntime) -> StringName: return rt.skill_id)
 	(panel.find_child("PickDraft1", true, false) as Button).pressed.emit()
 	_check(panel._incoming == replacement_draft[0] and panel._outgoing.is_empty(), "Full roster only arms replacement")
+	var peek := panel.find_child("InspectSlot2", true, false) as Button
+	peek.pressed.emit()
+	_check(panel._incoming == replacement_draft[0] and panel._outgoing.is_empty() and field.skill_points == 0
+		and panel.find_child("InspectedSkillLevel", true, false).text == "Lv.3",
+		"Reading details during replacement does not stage a removal or touch the paid draft")
+	panel._input(detail_escape)
+	_check(panel._inspected.is_empty() and panel._incoming == replacement_draft[0] and _ids(field) == replacement_draft,
+		"Leaving details restores the same pending replacement and paid candidates")
 	var replacement_effect := panel.find_child("SkillEffect", true, false) as Label
 	var replacement_seconds := panel.find_child("CooldownValue", true, false) as Label
 	_check(replacement_seconds != null and replacement_effect != null and replacement_effect.text == field.skill_draft[0].effect_desc,
@@ -124,6 +155,17 @@ func _run() -> void:
 	await process_frame
 	print("skill_alchemy_panel_smoke: %d/%d checks passed" % [_checks - _errors, _checks])
 	quit(0 if _errors == 0 else 1)
+
+func _click(p: Vector2) -> void:
+	var move := InputEventMouseMotion.new()
+	move.position = p
+	root.push_input(move, true)
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.position = p
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		root.push_input(e, true)
 
 func _verify_equipped_tags(panel: Control, equipped: Array, replacing: bool) -> void:
 	var correct := true

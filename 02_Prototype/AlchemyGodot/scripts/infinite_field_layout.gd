@@ -36,6 +36,12 @@ func build_chunk(coord: Vector2i) -> Dictionary:
 	result["seed"] = chunk_seed(coord)
 	return result
 
+func ground_tiles(coord: Vector2i) -> Array:
+	if active_chunks.has(coord):
+		return active_chunks[coord].tiles
+	var area := Rect2(Vector2(coord * preset.chunk_size), Vector2(preset.chunk_size))
+	return Layout.build(preset, chunk_seed(coord), area, spawn, Vector2.ZERO, false, true).tiles
+
 func update(at: Vector2, radius := Vector2i(1, 1)) -> Dictionary:
 	if preset.chunk_size.x < 640 or preset.chunk_size.y < 360:
 		return {"added": {}, "removed": [], "chunks": active_chunks, "bounds": Rect2(), "error": "无限地图区块至少需要 640×360 px"}

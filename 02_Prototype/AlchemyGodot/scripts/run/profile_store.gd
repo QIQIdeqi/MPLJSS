@@ -45,6 +45,7 @@ func load_profile() -> void:
 		material_inventory[id] = int(save.get_value(SAVE_SECTION_MATERIAL, String(id), 0))
 	for id in ABILITIES.ids():
 		ability_inventory[id] = 0
+	_migrate_collision_items()
 	if save.has_section(SAVE_SECTION_ABILITY):
 		for id in save.get_section_keys(SAVE_SECTION_ABILITY):
 			if not CATALOG.item(id).is_empty():
@@ -69,7 +70,59 @@ func load_profile() -> void:
 	workshop.next_sequence = maxi(1, int(workshop.next_sequence))
 	if not stored.has("discoveries"):
 		_migrate_discoveries()
+	_migrate_collision_recipe()
 	_retire_homing_rune()
+
+static func _replacement_item(key: String) -> String:
+	if key.get_slice("~", 0) == "collision":
+		return "reversal" + key.trim_prefix("collision")
+	return key
+
+func _migrate_collision_items() -> void:
+	if save.has_section(SAVE_SECTION_ABILITY):
+		for key in save.get_section_keys(SAVE_SECTION_ABILITY):
+			var replacement := _replacement_item(key)
+			if replacement == key or CATALOG.item(replacement).is_empty():
+				continue
+			var stock := maxi(0, int(save.get_value(SAVE_SECTION_ABILITY, replacement, 0)))
+			stock += maxi(0, int(save.get_value(SAVE_SECTION_ABILITY, key)))
+			save.set_value(SAVE_SECTION_ABILITY, replacement, stock)
+			save.erase_section_key(SAVE_SECTION_ABILITY, key)
+	if save.has_section_key("entry", "ability_id"):
+		var legacy := String(save.get_value("entry", "ability_id"))
+		var replacement := _replacement_item(legacy)
+		if legacy != replacement:
+			save.set_value("entry", "ability_id", replacement)
+	if save.has_section_key("entry", "items"):
+		var items: Array = save.get_value("entry", "items").duplicate()
+		for i in items.size():
+			items[i] = _replacement_item(String(items[i]))
+		if items != save.get_value("entry", "items"):
+			save.set_value("entry", "items", items)
+
+func _migrate_collision_recipe() -> void:
+	var old_id := "recipe_collision"
+	var new_id := "recipe_reversal"
+	if workshop.discoveries.has(old_id):
+		var record: Dictionary = workshop.discoveries[old_id]
+		record.last = String(record.get("last", "")).replace("冲撞符文", "折返符文")
+		if not workshop.discoveries.has(new_id):
+			workshop.discoveries[new_id] = record
+		workshop.discoveries.erase(old_id)
+	if recipe_states.has(old_id):
+		if not recipe_states.has(new_id) or recipe_state(old_id) == RECIPE_STATE_FOUND:
+			recipe_states[new_id] = recipe_states[old_id]
+		recipe_states.erase(old_id)
+	for field in ["favorite", "tracked"]:
+		if workshop[field] == old_id:
+			workshop[field] = new_id
+	var result: Dictionary = workshop.receipt.get("result", {})
+	if result.get("recipe_id", "") == old_id:
+		result.recipe_id = new_id
+		result.ability_id = _replacement_item(String(result.get("ability_id", "")))
+		result.message = String(result.get("message", "")).replace("冲撞符文", "折返符文")
+	# This pair now has a dedicated recipe and no longer produces a general item.
+	workshop.general.erase("spirit+water")
 
 func _retire_homing_rune() -> void:
 	# Update both halves in the same ConfigFile, even when a menu reloads it before writing to disk.

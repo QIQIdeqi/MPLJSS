@@ -28,7 +28,8 @@ static func start_canvas(parent: Node2D, info: Dictionary) -> void:
 	playback.set_meta("skill_expansion_fx", true)
 	playback.set_meta("skill_id", info.skill_id)
 	parent.add_child(playback)
-	playback.z_index = 0 if info.skill_id == "sk_mica_armor" else 3
+	var worn_armor: bool = info.skill_id == "sk_mica_armor" and info.event in ["cast", "peel"]
+	playback.z_index = 0 if worn_armor else 3
 	playback.art.canvas = playback
 	playback.art.setup(info)
 	if not playback.art.render(0.0): playback.queue_free()

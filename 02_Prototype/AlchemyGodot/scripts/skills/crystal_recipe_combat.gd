@@ -1,6 +1,7 @@
 extends RefCounted
 
 const U := preload("res://data/skills/skill_data.gd").UNIT
+const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 const MIRROR := &"combo_polarizer"
 const ROLLERS := &"combo_crystal_rollers"
 const CAGE_RADIUS := U
@@ -135,11 +136,16 @@ func _advance_cage(delta: float, enemies: Array) -> void:
 		s.collapsed = true
 		var apply: Callable = _context.get("combo_damage", Callable())
 		if apply.is_valid():
+			var contacts: Array[Dictionary] = []
 			for entry: Dictionary in enemies.duplicate():
 				if _inside_cage(entry):
-					apply.call(MIRROR, entry, 36.0 * s.power)
+					var accepted: Variant = apply.call(MIRROR, entry, 36.0 * s.power)
 					if s.finished:
 						return
+					if accepted == true:
+						_rules.direct_hit(MIRROR, entry)
+						contacts.append(entry)
+			_rules.mark_nearest(MIRROR, s.center, contacts)
 	s.finished = s.age >= COLLAPSE + 0.24
 
 
@@ -156,19 +162,38 @@ func _start_core(origin: Vector2, enemies: Array) -> void:
 		axis = Vector2.DOWN
 	_core = {"age":0.0, "finished":false, "origin":origin, "pos":origin, "axis":axis,
 		"distance":0.0, "tier":0, "radius":CORE_RADII[0], "spin":0.0, "growth_at":-1.0,
-		"ended_at":-1.0, "hit_ids":{}, "power":multiplier}
+		"ended_at":-1.0, "hit_ids":{}, "power":multiplier, "range":CORE_RANGE,
+		"reverse":_rules.rune(ROLLERS, &"reversal"), "returning":false}
 	_rules.emit(ROLLERS, {"event":"cast", "from":origin, "target":aim, "state":_core})
 
 
 func _advance_core(delta: float, enemies: Array) -> void:
 	var s := _core
+	var old_age: float = s.age
 	s.age = float(s.age) + delta
 	if s.ended_at >= 0.0:
 		s.finished = s.age >= s.ended_at + 0.17
 		return
 	if s.age < CORE_WINDUP:
 		return
-	var destination := minf(CORE_RANGE, (float(s.age) - CORE_WINDUP) * CORE_SPEED)
+	var budget := (float(s.age) - maxf(old_age, CORE_WINDUP)) * CORE_SPEED
+	var start: float = s.distance
+	if not _roll_leg(s, minf(s.range, start + budget), enemies) or s.finished:
+		return
+	budget -= float(s.distance) - start
+	if s.reverse and not s.returning and s.distance > 0.001:
+		s.returning = true
+		s.range = s.distance
+		s.origin = s.pos
+		s.axis = -Vector2(s.axis)
+		s.distance = 0.0
+		s.hit_ids.clear()
+		if budget <= 0.001 or not _roll_leg(s, minf(s.range, budget), enemies) or s.finished:
+			return
+	s.ended_at = s.age
+
+
+func _roll_leg(s: Dictionary, destination: float, enemies: Array) -> bool:
 	var apply: Callable = _context.get("combo_damage", Callable())
 	# A bite changes the width on the remainder of THIS segment, including on a long frame.
 	# Only the first two bites require another pass over the enemy list.
@@ -182,23 +207,25 @@ func _advance_core(delta: float, enemies: Array) -> void:
 				continue
 			_move_core(s, contact.distance)
 			s.hit_ids[entry.body.get_instance_id()] = true
-			if int(s.tier) < CORE_RADII.size() - 1:
+			if not s.returning and int(s.tier) < CORE_RADII.size() - 1:
 				s.tier = int(s.tier) + 1
 				s.radius = CORE_RADII[s.tier]
 				s.growth_at = s.age
 				grew = true
 			if apply.is_valid():
-				apply.call(ROLLERS, entry, 24.0 * s.power)
+				var ratio := ABILITIES.REVERSAL_DAMAGE_RATIO if s.returning else 1.0
+				var accepted: Variant = apply.call(ROLLERS, entry, 24.0 * s.power * ratio)
 				if s.finished:
-					return
+					return false
+				if accepted == true and not s.returning:
+					_rules.direct_hit(ROLLERS, entry)
 			if grew:
 				break
 		if grew:
 			continue
 		_move_core(s, clear_to)
-		if clear_to + 0.001 < destination or destination >= CORE_RANGE:
-			s.ended_at = s.age
-		break
+		return clear_to + 0.001 < destination or destination >= float(s.range)
+	return false
 
 
 func _clear_distance(s: Dictionary, destination: float) -> float:

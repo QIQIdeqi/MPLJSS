@@ -13,6 +13,15 @@ class Rules extends RefCounted:
 	var wall_x := INF
 	var passage_half := INF
 
+	func rune(_id: StringName, _modifier: StringName) -> bool:
+		return false
+
+	func direct_hit(_id: StringName, _entry: Dictionary) -> void:
+		pass
+
+	func mark_nearest(_id: StringName, _center: Vector2, _contacts: Array) -> bool:
+		return false
+
 	func ready(id: StringName) -> bool:
 		return enabled == id and not committed
 

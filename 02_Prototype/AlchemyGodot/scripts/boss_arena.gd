@@ -10,7 +10,7 @@ const DASH_SPEED := 400.0
 const SHOT_SPEED := 160.0
 const BOUNDS := Rect2(50, 105, 1180, 550)
 const RADIUS := 22.0
-const MAX_HP := 6000.0 / 18.0
+const MAX_HP := 1150.0
 const HIT_FLASH_SECONDS := 0.1
 const HIT_FLASH_TINT := Color(2.0, 0.18, 0.16, 1.0)
 const HIT_FLASH_SHADER := preload("res://shaders/monster_hit_flash_2d.gdshader")
@@ -20,7 +20,12 @@ const VARIANT_ART := [ART,
 const VARIANT_REACTION := [REACTION,
 	preload("res://art/enemies/reactions/spider.png"), preload("res://art/enemies/reactions/mushroom.png"),
 	preload("res://art/enemies/reactions/bat.png"), REACTION]
-const HEALTH := [MAX_HP, 400.0, 460.0, 500.0, 600.0]
+# Entry is tuned for a typical level-ten run, not scaled to the exact level
+# at runtime. More preparation/equipment therefore still pays off.
+const HEALTH := [MAX_HP, 1250.0, 1350.0, 1450.0, 1600.0]
+const DASH_DAMAGE := [30.0, 0.0, 0.0, 32.0, 34.0]
+const FAN_DAMAGE := [22.0, 20.0, 0.0, 0.0, 0.0]
+const ZONE_DAMAGE := [0.0, 13.0, 21.0, 0.0, 22.0]
 
 const HAZARD_INK := preload("res://scripts/fx/hazard_ground_ink.gd")
 
@@ -74,7 +79,7 @@ func setup(actors: Node2D, dash_first: bool, playable_bounds: Rect2 = BOUNDS, st
 	body.add_child(art)
 	actors.add_child(body)
 	body.position = START.clamp(travel_bounds.position + Vector2(25, 25), travel_bounds.end - Vector2(25, 25))
-	entry = {"body": body, "hp": max_hp, "boss": true}
+	entry = {"body": body, "hp": max_hp, "max_hp": max_hp, "boss": true}
 	sound = AudioStreamPlayer.new()
 	sound.volume_db = -13
 	add_child(sound)
@@ -194,7 +199,7 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 				check_wall.call(before, body.position, RADIUS)
 			dash_remaining -= step
 			if not dash_hit and Geometry2D.get_closest_point_to_segment(player.position, before, body.position).distance_to(player.position) <= 29.0:
-				dash_hit = hurt.call(24.0, aim)
+				dash_hit = hurt.call(float(DASH_DAMAGE[boss_style]), aim)
 				if attacks_stopped:
 					return
 			if collision or next != before + movement or dash_remaining <= 0.0:
@@ -215,7 +220,8 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 				fire()
 				recover()
 		Phase.RECOVER:
-			var rest := (0.45 if dash_chain == 0 else 1.5) if boss_style == 3 else (2.0 if boss_style == 2 else 1.0)
+			var ordinary_rest := 1.45 if boss_style == 1 else (2.0 if boss_style == 2 else 1.0)
+			var rest := (0.45 if dash_chain == 0 else 1.5) if boss_style == 3 else ordinary_rest
 			if elapsed >= rest:
 				if boss_style == 3 and dash_chain == 0:
 					dash_chain = 1
@@ -242,7 +248,7 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 		if shot.life <= 0.0 or not travel_bounds.has_point(shot.point) or wall_hit(before, shot.point) != shot.point:
 			shots.remove_at(i)
 			continue
-		if Geometry2D.get_closest_point_to_segment(player.position, before, shot.point).distance_to(player.position) <= 15.0 and hurt.call(18.0, Vector2.ZERO):
+		if Geometry2D.get_closest_point_to_segment(player.position, before, shot.point).distance_to(player.position) <= 15.0 and hurt.call(float(FAN_DAMAGE[boss_style]), Vector2.ZERO):
 			if attacks_stopped:
 				return
 			for sibling in shots:
@@ -256,7 +262,7 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 			zones.remove_at(i)
 		elif zone.remaining <= zone.active_seconds and zone.next_hit <= 0.0 and player.position.distance_to(zone.position) <= zone.radius:
 			zone.next_hit = 0.7
-			hurt.call(12.0 if boss_style == 1 else 18.0, Vector2.ZERO)
+			hurt.call(float(ZONE_DAMAGE[boss_style]), Vector2.ZERO)
 			if attacks_stopped:
 				return
 	queue_redraw()
@@ -284,7 +290,7 @@ func fire() -> void:
 		for i in 5:
 			shots.append({"point": body.position, "direction": aim.rotated(deg_to_rad(-30 + i * 15)), "life": 5.0, "fade": -1.0, "wave": wave})
 	if boss_style == 1:
-		add_zone(target, 63.0, 1.1, 2.8)
+		add_zone(target, 63.0, 1.20, 2.0)
 	elif boss_style == 2:
 		# 六个方位留一条持续可读的缺口；第二次释放旋转覆盖顺序。
 		for i in 5:
@@ -300,6 +306,9 @@ func fire() -> void:
 func add_zone(at: Vector2, radius: float, warning: float, active_seconds: float) -> void:
 	zones.append({"position": at.clamp(travel_bounds.position + Vector2.ONE * radius, travel_bounds.end - Vector2.ONE * radius),
 		"radius": radius, "remaining": warning + active_seconds, "active_seconds": active_seconds, "next_hit": warning})
+
+func strongest_hit() -> float:
+	return maxf(DASH_DAMAGE[boss_style], maxf(FAN_DAMAGE[boss_style], ZONE_DAMAGE[boss_style]))
 
 func attack_distance() -> float:
 	return 300.0 if boss_style == 3 else DASH_DISTANCE

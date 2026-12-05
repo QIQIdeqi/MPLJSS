@@ -3,9 +3,9 @@ extends RefCounted
 
 enum Kind { INTERACT, WAVES, SECTORS, ALTARS, RECOVER, DEFEND, EMPOWERED }
 const TITLES := ["场景互动", "原地杀怪", "多区域清剿", "卫星祭坛", "战斗回收", "守卫目标", "增援首领"]
-const MASTERY_SECONDS := [22.0, 28.0, 36.0, 42.0, 33.0, 0.0, 0.0]
+const MASTERY_SECONDS := [22.0, 44.0, 58.0, 52.0, 47.0, 0.0, 0.0]
 const POOLS := {
-	&"greyford_01": [Kind.INTERACT, Kind.WAVES],
+	&"greyford_01": [Kind.INTERACT, Kind.WAVES, Kind.SECTORS],
 	&"trade_road_02": [Kind.WAVES, Kind.SECTORS, Kind.DEFEND],
 	&"manor_03": [Kind.INTERACT, Kind.SECTORS, Kind.RECOVER],
 	&"pilgrimage_04": [Kind.INTERACT, Kind.ALTARS, Kind.DEFEND],
@@ -21,3 +21,24 @@ const REWARDS := {
 	&"manor_03": ["dew", "fire_powder"], &"pilgrimage_04": ["dew", "fire_powder"],
 	&"capital_05": ["fire_powder", "dew"],
 }
+
+
+# Keep region identity in the standard shower and reserve the rare finale for mastery.
+const TROPHIES := {
+	&"greyford_01": ["wind_crystal", "magic_shard"],
+	&"trade_road_02": ["earth_core", "ember_core"],
+	&"manor_03": ["poison_sac", "magic_shard"],
+	&"pilgrimage_04": ["wind_crystal", "magic_shard"],
+	&"capital_05": ["earth_core", "ember_core"],
+}
+
+static func payout(level_id: StringName, mastered: bool) -> Array[String]:
+	var pair: Array = REWARDS[level_id]
+	var trophy: Array = TROPHIES[level_id]
+	var primary: String = pair[0]
+	var secondary: String = pair[1]
+	var refined: String = trophy[0]
+	var rewards: Array[String] = [primary, secondary, primary, primary, secondary, primary, primary, refined]
+	if mastered:
+		rewards.append_array([primary, primary, refined, String(trophy[1])])
+	return rewards

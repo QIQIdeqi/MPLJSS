@@ -14,6 +14,7 @@
 [ext_resource type="Texture2D" path="res://picture_books/prologue/art/p00-09.webp" id="p00-09"]
 [ext_resource type="Texture2D" path="res://picture_books/prologue/art/p00-10.webp" id="p00-10"]
 [ext_resource type="Texture2D" path="res://picture_books/prologue/art/p00-11.webp" id="p00-11"]
+[ext_resource type="Texture2D" path="res://picture_books/prologue/art/p00-12.webp" id="p00-12"]
 
 [sub_resource type="Resource" id="page_01"]
 script = ExtResource("2_page")
@@ -196,6 +197,24 @@ auto_advance = true
 hold_seconds = 8.5
 exit_duration = 0.85
 
+[sub_resource type="Resource" id="page_12"]
+script = ExtResource("2_page")
+title = "12 · 队长敲门"
+image = ExtResource("p00-12")
+palette_source_white = 0.881
+text = "把线索都翻出来！"
+subtitle_cues = PackedStringArray("魔女格蕾丝在哪？")
+subtitle_offsets = PackedFloat32Array(2.45)
+text_rect = Rect2(510, 627, 650, 65)
+font_size = 32
+text_color = Color(0.1725, 0.1255, 0.0941, 1)
+image_duration = 1.15
+text_delay = 0.7
+text_duration = 0.52
+auto_advance = true
+hold_seconds = 6.1
+exit_duration = 0.75
+
 [resource]
 script = ExtResource("1_book")
 image_entrance_style = 1
@@ -207,4 +226,4 @@ background_color = Color(0.91, 0.85, 0.72, 1)
 text_shadow_color = Color(0.99, 0.95, 0.86, 0.29)
 text_shadow_offset = Vector2(1, 1)
 text_shadow_outline_size = 2
-pages = Array[Resource]([SubResource("page_01"), SubResource("page_02"), SubResource("page_03"), SubResource("page_04"), SubResource("page_05"), SubResource("page_06"), SubResource("page_07"), SubResource("page_08"), SubResource("page_09"), SubResource("page_10"), SubResource("page_11")])
+pages = Array[Resource]([SubResource("page_01"), SubResource("page_02"), SubResource("page_03"), SubResource("page_04"), SubResource("page_05"), SubResource("page_06"), SubResource("page_07"), SubResource("page_08"), SubResource("page_09"), SubResource("page_10"), SubResource("page_11"), SubResource("page_12")])

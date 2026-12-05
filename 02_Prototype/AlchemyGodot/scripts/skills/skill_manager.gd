@@ -55,6 +55,9 @@ func split_ratio() -> float:
 func bounce_jumps() -> int:
 	return int(_effects_for(&"bounce").get("extra_jumps", 1))
 
+func burst_radius() -> float:
+	return 54.0 * float(_effects_for(&"burst").get("radius_scale", 1.5))
+
 func has_rune(modifier: StringName) -> bool:
 	return ability_id == modifier or active_runes.has(modifier)
 
@@ -156,7 +159,7 @@ func cast_equipped(delta: float, player_pos: Vector2, enemies: Array, apply_hit:
 		runtime.tick(delta / cooldown_scale)
 		if not runtime.ready() or not fusion_for(runtime).is_empty():
 			continue
-		if _cast_extension(runtime, player_pos, enemies, context, apply_hit):
+		if _cast_extension(runtime, player_pos, enemies, context):
 			continue
 		var target: Dictionary
 		if runtime.behavior() == SKILLS.BEHAVIOR_BOTTLE or runtime.skill_id == BRITTLE_FLASK:
@@ -178,7 +181,7 @@ func _begin_cast(runtime: SkillRuntime) -> bool:
 	return generation == _battle_generation
 
 # 返回 true 代表此技能走扩展规则，等待触发时也不进入旧的自动索敌流程。
-func _cast_extension(runtime: SkillRuntime, from: Vector2, enemies: Array, context: Dictionary, apply_hit: Callable) -> bool:
+func _cast_extension(runtime: SkillRuntime, from: Vector2, enemies: Array, context: Dictionary) -> bool:
 	if expanded.try_cast(self, runtime, from, enemies, context):
 		return true
 	var split := _supports_modifier(runtime, ABILITIES.ABILITY_SPLIT)
@@ -207,7 +210,7 @@ func _cast_extension(runtime: SkillRuntime, from: Vector2, enemies: Array, conte
 					return true
 				_start_mercury_ring(runtime, from, radius, 0, 0.0)
 		SKILLS.BEHAVIOR_WIND_FLASK:
-			_cast_wind_flask(runtime, from, facing, enemies, split, context.get("bounds", Rect2()), apply_hit)
+			_cast_wind_flask(runtime, from, facing, enemies, split, context.get("bounds", Rect2()))
 		SKILLS.BEHAVIOR_RENEWAL_FLASK:
 			var heal: Callable = context.get("heal", Callable())
 			if heal.is_valid() and float(context.get("missing_health", 0.0)) > 0.0:
@@ -297,7 +300,7 @@ func _start_mercury_ring(runtime: SkillRuntime, at: Vector2, radius: float, side
 		_emit_state_fx(state, "zone_start", at, at)
 
 func _cast_wind_flask(runtime: SkillRuntime, from: Vector2, facing: Vector2, enemies: Array, split: bool,
-		bounds: Rect2, apply_hit: Callable) -> void:
+		bounds: Rect2) -> void:
 	var radius := runtime.range_px()
 	var half_angle := deg_to_rad(float(runtime.value("half_angle_degrees")))
 	var candidates: Array[Dictionary] = []
@@ -326,7 +329,7 @@ func _cast_wind_flask(runtime: SkillRuntime, from: Vector2, facing: Vector2, ene
 	var secondary := nearest_enemy(from, radius, candidates.filter(func(e): return not _inside_wind_cone(from, direction, e.body.position, half_angle))) if split else {}
 	if not _begin_cast(runtime):
 		return
-	var damage_ledger := {}
+	var displaced: Array[Dictionary] = []
 	var generation := _battle_generation
 	var push := float(runtime.value("push_units")) * SKILLS.UNIT * (split_ratio() if split else 1.0)
 	var pushed := {}
@@ -362,10 +365,8 @@ func _cast_wind_flask(runtime: SkillRuntime, from: Vector2, facing: Vector2, ene
 				basic_skill_hit.emit(entry, impact)
 				if generation != _battle_generation:
 					return
-				collision_contact(runtime.skill_id, entry, impact, body.position, body.position.distance_to(desired) > 1.0,
-					enemies, damage_ledger, func(e, amount): apply_hit.call(e, amount, 0.0, 1.0, runtime.base.color))
-				if generation != _battle_generation:
-					return
+				displaced.append(entry)
+	combo_rules.mark_nearest(runtime.skill_id, from, displaced)
 
 func _inside_wind_cone(from: Vector2, direction: Vector2, point: Vector2, half_angle: float) -> bool:
 	var toward := from.direction_to(point)
@@ -1017,7 +1018,7 @@ func _apply_ability(runtime: SkillRuntime, at: Vector2, enemies: Array, apply_hi
 	if burst:
 		var nearby := enemies.duplicate()
 		nearby.erase(primary_target)
-		var radius := 54.0 * float(_effects_for(&"burst").get("radius_scale", 1.5))
+		var radius := burst_radius()
 		var generation := _battle_generation
 		_emit_fx(runtime, "impact", at, at, {"fx_id":"sk_alchemy_burst", "radius":radius})
 		_hit_area(runtime, at, radius, nearby, apply_hit, .30, 0.0, 0.0, false)
@@ -1103,50 +1104,6 @@ func echo_hit(source_id: StringName, entry: Dictionary) -> void:
 		runtime.tick(1.0)
 	elif chain_cooldowns.has(source):
 		chain_cooldowns[source] = maxf(0.0, float(chain_cooldowns[source]) - 1.0)
-
-func collision_contact(source_id: StringName, mover: Dictionary, from: Vector2, to: Vector2, wall: bool,
-		enemies: Array, ledger: Dictionary, damage: Callable) -> void:
-	if not has_rune(&"collision") or not ABILITIES.supports(&"collision", source_id) or not _living(mover) or from.is_equal_approx(to):
-		return
-	var id: int = mover.body.get_instance_id()
-	if ledger.get("contacts", {}).has(id):
-		return
-	var struck := {}
-	var best := INF
-	var direction := from.direction_to(to)
-	var length := from.distance_to(to)
-	var body_radius := _contact_radius(mover.body)
-	for other: Dictionary in enemies:
-		if other == mover or not _living(other):
-			continue
-		var pos: Vector2 = other.body.position
-		var along := direction.dot(pos - from)
-		var width := absf(direction.cross(pos - from))
-		var radius := body_radius + _contact_radius(other.body)
-		if along <= 0.0 or width > radius:
-			continue
-		var contact_distance := maxf(0.0, along - sqrt(maxf(0.0, radius * radius - width * width)))
-		if contact_distance <= length and contact_distance < best:
-			best = contact_distance
-			struck = other
-	if struck.is_empty() and not wall:
-		return
-	if not ledger.has("contacts"):
-		ledger.contacts = {}
-	ledger.contacts[id] = true
-	if is_instance_valid(field) and field.has_method("play_skill_fx"):
-		var contact := to if struck.is_empty() else from + direction * best
-		field.play_skill_fx({"skill_id":"sk_alchemy_collision", "event":"impact", "from":from,
-			"target":contact, "color":Color("#f3ac64"), "radius":22.0})
-	var generation := _battle_generation
-	if not ledger.has(id):
-		ledger[id] = true
-		damage.call(mover, 12.0)
-		if generation != _battle_generation:
-			return
-	if _living(struck) and not ledger.has(struck.body.get_instance_id()):
-		ledger[struck.body.get_instance_id()] = true
-		damage.call(struck, 12.0)
 
 func _contact_radius(body: Node2D) -> float:
 	for child in body.get_children():

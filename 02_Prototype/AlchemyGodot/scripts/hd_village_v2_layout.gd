@@ -210,6 +210,9 @@ func _bind_ground() -> void:
 	materials[_load_block1_tex("tile_stone_bank.png")] = _terrain_material(TERRAIN, stone, 0.92, 0.64)
 	var dirt_edge := _terrain_material(TERRAIN_FRINGE, earth, 0.43, 0.55)
 	snow_surface.shader = GROUND_SNOW
+	# Ground snow is transparent and does not write depth. Render it with the
+	# terrain, not over the later transparent cottage walls and floor at -4/-3.
+	snow_surface.render_priority = -10
 	for child in full_layout.find_children("*", "MeshInstance3D", true, false):
 		var mesh := child as MeshInstance3D
 		if mesh.has_meta("village_fishing_deck_top"):

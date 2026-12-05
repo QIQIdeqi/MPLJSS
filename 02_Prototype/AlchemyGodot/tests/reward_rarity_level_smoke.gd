@@ -43,7 +43,7 @@ func run() -> void:
 	expect(field.material_drops[0].tier == 1 and field.pickups[0].tier == 0 and field.pickups[1].tier == 0,
 		"real material, coin and XP use assigned grades")
 	field.hp = 36.0
-	field.xp = field.level * 6 - 1
+	field.xp = field.xp_needed() - 1
 	field.add_pickup(at, 1)
 	field._physics_process(1.0 / 60.0)
 	expect(field.level == 2 and field.hp == field.MAX_HP and field.xp == 0, "actual XP pickup triggers one immediate full heal")

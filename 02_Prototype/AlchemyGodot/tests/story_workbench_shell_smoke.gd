@@ -30,7 +30,7 @@ func run() -> void:
 	expect(workbench._references(2, "P00").has("主菜单 → 新游戏 / 未完序章继续"), "P00 catalog entry cannot be accidentally deleted")
 	workbench.open_picture_book.emit(P00)
 	expect(workbench.visible and workbench._tabs.visible and workbench.current_story_tab() == 2 and book.is_visible_in_tree(), "direct-edit action opens book body without hiding workbench chrome")
-	expect(workbench.is_ancestor_of(book) and book.document_path == P00 and book.book.pages.size() == 11, "existing 11-page editor is hosted inside the workbench")
+	expect(workbench.is_ancestor_of(book) and book.document_path == P00 and book.book.pages.size() == 12, "existing 12-page editor is hosted inside the workbench")
 	expect(workbench._list != null and workbench._picture_host.visible and not workbench._body.visible, "only the main container's book body is swapped")
 	book.select_page(6)
 	book.cue_fold.button_pressed = true

@@ -41,9 +41,15 @@ func mark_nearest(id: StringName, at: Vector2, targets: Array) -> bool:
 	return true
 
 
-func collision(id: StringName, entry: Dictionary, from: Vector2, to: Vector2,
-		wall: bool, enemies: Array, ledger: Dictionary, damage: Callable) -> void:
-	_manager.get_ref().collision_contact(id, entry, from, to, wall, enemies, ledger, damage)
+func burst_radius() -> float:
+	return _manager.get_ref().burst_radius()
+
+
+func emit_rune_burst(at: Vector2, radius: float) -> void:
+	var manager: Variant = _manager.get_ref()
+	if manager != null and is_instance_valid(manager.field) and manager.field.has_method("play_skill_fx"):
+		manager.field.play_skill_fx({"skill_id":"sk_alchemy_burst", "event":"impact", "from":at,
+			"target":at, "radius":radius, "color":Color("#ffac63")})
 
 
 func scale(id: StringName) -> float:

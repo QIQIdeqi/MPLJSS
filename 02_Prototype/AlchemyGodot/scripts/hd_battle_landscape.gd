@@ -8,18 +8,25 @@ const BANK_ROCKS := preload("res://art/village_hd/BankRocks.png")
 const FENCE := preload("res://art/fence.png")
 const CRATES := preload("res://art/crates.png")
 const GROUND_SHADER := preload("res://shaders/hd_battle_ground.gdshader")
-const VILLAGE_BUILDING := preload("res://scripts/hd_village_building.gd")
+const PROP_SHADER := preload("res://shaders/hd_battle_prop.gdshader")
 const PIXELS_PER_UNIT := 100.0
 const GrassField := preload("res://scripts/interactive_grass_field.gd")
 const LevelLayout := preload("res://scripts/level_layout.gd")
 const GrassSettings := preload("res://levels/grass_settings.gd")
 const BACKDROP_EXTENT := 33.0
 const BACKDROP_STEP := 0.8
+const Stream := preload("res://scripts/infinite_field_layout.gd")
+const CAMERA_BASE_FAR := 60.0
+const CAMERA_MAX_FAR := 200.0
+# Beyond this forward depth, render continuous ground rather than streaming more scenery.
+const GROUND_DETAIL_DEPTH := 26.0
 
 var generated: Node3D
 var ground_noise_scale := 1.0
 var snow_cover := 0.0
 var snow_materials: Array[ShaderMaterial] = []
+var prop_materials: Dictionary[Texture2D, ShaderMaterial] = {}
+var fading_prop_materials: Dictionary[Sprite3D, ShaderMaterial] = {}
 var foreground_cards: Dictionary[Sprite3D, Image] = {}
 var backdrop_mesh: ArrayMesh
 var backdrop_bounds := Rect2()
@@ -28,6 +35,10 @@ var terrain_sets: Dictionary = {}
 var streaming := false
 var grass_settings: GrassSettings
 var grass_fields: Array[GrassField] = []
+var streamed_ground: MeshInstance3D
+var ground_source: Stream
+var ground_chunk_rect := Rect2i()
+var ground_chunks: Dictionary[Vector2i, Array] = {}
 
 func rebuild(tiles: Array, props: Array, bounds: Rect2, seed_value := 0, playable_bounds := Rect2()) -> void:
 	streaming = false
@@ -43,8 +54,14 @@ func _reset_generated() -> void:
 		remove_child(generated)
 		generated.queue_free()
 	snow_materials.clear()
+	prop_materials.clear()
+	fading_prop_materials.clear()
 	foreground_cards.clear()
 	grass_fields.clear()
+	streamed_ground = null
+	ground_source = null
+	ground_chunk_rect = Rect2i()
+	ground_chunks.clear()
 	generated = Node3D.new()
 	generated.name = "GeneratedBattleLandscape"
 	add_child(generated)
@@ -65,30 +82,84 @@ func sync_chunks(chunks: Dictionary, props_by_chunk: Dictionary) -> void:
 		for card: Sprite3D in foreground_cards.keys():
 			if not is_instance_valid(card) or previous.is_ancestor_of(card):
 				foreground_cards.erase(card)
-		for material in previous.get_meta("snow_materials", []):
-			snow_materials.erase(material)
+				fading_prop_materials.erase(card)
 		generated.remove_child(previous)
 		previous.queue_free()
 		chunk_nodes.erase(coord)
-	var all_tiles: Array = []
-	for layout: Dictionary in chunks.values():
-		all_tiles.append_array(layout.tiles)
 	for coord: Vector2i in chunks:
-		var layout: Dictionary = chunks[coord]
 		if not chunk_nodes.has(coord):
 			var chunk := Node3D.new()
 			chunk.name = "Chunk_%d_%d" % [coord.x, coord.y]
 			generated.add_child(chunk)
 			chunk_nodes[coord] = chunk
-			var before := snow_materials.size()
-			_build_ground(layout.tiles, layout.bounds, true, chunk, all_tiles)
 			_build_props(props_by_chunk.get(coord, []), chunk)
-			_add_grass(chunk, layout.tiles, layout.bounds, layout.bounds, layout.seed)
-			chunk.set_meta("snow_materials", snow_materials.slice(before))
-		else:
-			# The one-cell lookup border includes adjacent chunks, so blended surfaces meet at seams.
-			var ground: MeshInstance3D = chunk_nodes[coord].get_node("BattleGround")
-			_set_ground_surface(ground.material_override, layout.tiles, layout.bounds, all_tiles, true)
+			# Prop-only previews pass active coordinates without a terrain layout.
+			if chunks[coord] is Dictionary:
+				var layout: Dictionary = chunks[coord]
+				_add_grass(chunk, layout.tiles, layout.bounds, layout.bounds, layout.seed)
+
+## Geometry and lookup follow the camera, independently of the 3x3 gameplay window.
+## Ground beyond the authored lookup uses the same world-anchored grass layer and lighting.
+func update_camera_ground(camera: Camera3D, stream: Stream) -> void:
+	if ground_source != stream:
+		ground_source = stream
+		ground_chunk_rect = Rect2i()
+		ground_chunks.clear()
+	var extent := camera.get_viewport().get_visible_rect().size
+	if extent.x < 2.0 or extent.y < 2.0:
+		return
+	var camera_origin := camera.get_camera_transform().origin
+	var forward := -camera.global_transform.basis.z
+	var floor_area := Rect2(Vector2(camera_origin.x, camera_origin.z) * PIXELS_PER_UNIT, Vector2.ZERO)
+	var far_depth := CAMERA_BASE_FAR
+	for corner: Vector2 in [Vector2.ZERO, Vector2(extent.x, 0.0), extent, Vector2(0.0, extent.y)]:
+		var origin := camera.project_ray_origin(corner)
+		var direction := camera.project_ray_normal(corner)
+		var forward_rate := maxf(0.001, direction.dot(forward))
+		var floor_distance := -origin.y / direction.y if direction.y < -0.0001 else INF
+		var depth := floor_distance * forward_rate
+		far_depth = maxf(far_depth, minf(CAMERA_MAX_FAR, depth + 3.0))
+		var detail_point := origin + direction * minf(floor_distance, GROUND_DETAIL_DEPTH / forward_rate)
+		floor_area = floor_area.expand(Vector2(detail_point.x, detail_point.z) * PIXELS_PER_UNIT)
+	# Nearly level views are legitimate, but must not clip the flat ground before the top rays meet it.
+	if absf(camera.far - far_depth) > 0.5:
+		camera.far = far_depth
+	if not is_instance_valid(streamed_ground):
+		streamed_ground = MeshInstance3D.new()
+		streamed_ground.name = "StreamedBattleGround"
+		streamed_ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var plane := PlaneMesh.new()
+		plane.size = Vector2.ONE * (CAMERA_MAX_FAR * 5.0)
+		streamed_ground.mesh = plane
+		var material := ShaderMaterial.new()
+		material.shader = GROUND_SHADER
+		material.set_shader_parameter("ground_noise_scale", ground_noise_scale)
+		material.set_shader_parameter("camera_detail_depth", GROUND_DETAIL_DEPTH)
+		streamed_ground.material_override = material
+		_track_snow(material)
+		generated.add_child(streamed_ground)
+	streamed_ground.position = Vector3(camera_origin.x, 0.0, camera_origin.z)
+	# One additional tile is enough for the shader's neighborhood interpolation along the visible border.
+	var cell_size := Vector2(stream.preset.chunk_size) / Vector2(stream.preset.grid)
+	floor_area = floor_area.grow(maxf(cell_size.x, cell_size.y))
+	var first := stream.coordinate(floor_area.position)
+	var last := stream.coordinate(floor_area.end)
+	var detail := Rect2i(first, last - first + Vector2i.ONE)
+	if detail == ground_chunk_rect:
+		return
+	var tiles: Array = []
+	for coord: Vector2i in ground_chunks.keys():
+		if not detail.has_point(coord):
+			ground_chunks.erase(coord)
+	for y in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var coord := Vector2i(x, y)
+			if not ground_chunks.has(coord):
+				ground_chunks[coord] = stream.ground_tiles(coord)
+			tiles.append_array(ground_chunks[coord])
+	var bounds := Rect2(Vector2(first * stream.preset.chunk_size), Vector2(detail.size * stream.preset.chunk_size))
+	_set_ground_surface(streamed_ground.material_override, tiles, bounds)
+	ground_chunk_rect = detail
 
 func _add_grass(parent: Node3D, tiles: Array, bounds: Rect2, extent: Rect2, seed_value: int) -> void:
 	if grass_settings == null or grass_settings.grass_density <= 0:
@@ -111,41 +182,33 @@ func set_snow_cover(amount: float) -> void:
 	snow_cover = amount
 	for material in snow_materials:
 		material.set_shader_parameter("snow_cover", snow_cover)
+	for material: ShaderMaterial in fading_prop_materials.values():
+		material.set_shader_parameter("snow_cover", snow_cover)
 
-func _build_ground(tiles: Array, bounds: Rect2, streamed := false, parent: Node3D = null, neighbors: Array = []) -> void:
+func _build_ground(tiles: Array, bounds: Rect2) -> void:
 	var material := ShaderMaterial.new()
 	material.shader = GROUND_SHADER
 	material.set_shader_parameter("ground_noise_scale", ground_noise_scale)
-	_set_ground_surface(material, tiles, bounds, neighbors, streamed)
+	_set_ground_surface(material, tiles, bounds)
 	_track_snow(material)
 	var field := Rect2(bounds.position / PIXELS_PER_UNIT, bounds.size / PIXELS_PER_UNIT)
 	var ground := MeshInstance3D.new()
 	ground.name = "BattleGround"
-	if streamed:
-		var plane := PlaneMesh.new()
-		plane.size = field.size
-		ground.mesh = plane
-		ground.position = Vector3(field.get_center().x, 0, field.get_center().y)
-	else:
-		if backdrop_mesh == null or backdrop_bounds != field:
-			backdrop_mesh = _mountain_mesh(field)
-			backdrop_bounds = field
-		ground.mesh = backdrop_mesh
+	if backdrop_mesh == null or backdrop_bounds != field:
+		backdrop_mesh = _mountain_mesh(field)
+		backdrop_bounds = field
+	ground.mesh = backdrop_mesh
 	ground.material_override = material
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	(parent if parent else generated).add_child(ground)
-	if not streamed:
-		_build_backdrop_props(field)
+	generated.add_child(ground)
+	_build_backdrop_props(field)
 
-func _set_ground_surface(material: ShaderMaterial, tiles: Array, bounds: Rect2, neighbors: Array, streamed: bool) -> void:
+func _set_ground_surface(material: ShaderMaterial, tiles: Array, bounds: Rect2) -> void:
 	var tile_size: Vector2 = tiles[0].rect.size if not tiles.is_empty() else bounds.size
 	var grid := Vector2i((bounds.size / tile_size).round())
-	var padding := Vector2i.ONE if streamed else Vector2i.ZERO
-	var lookup_size := grid + padding * 2
-	var lookup := Image.create_empty(lookup_size.x, lookup_size.y, false, Image.FORMAT_RF)
+	var lookup := Image.create_empty(grid.x, grid.y, false, Image.FORMAT_RF)
 	var textures: Array[Texture2D] = [GRASS]
-	var source := neighbors if streamed and not neighbors.is_empty() else tiles
-	for tile: Dictionary in source:
+	for tile: Dictionary in tiles:
 		var texture: Texture2D = tile.texture
 		if not textures.has(texture):
 			textures.append(texture)
@@ -155,11 +218,11 @@ func _set_ground_surface(material: ShaderMaterial, tiles: Array, bounds: Rect2, 
 	var layer_ids: Dictionary[Texture2D, int] = {}
 	for i in textures.size():
 		layer_ids[textures[i]] = i
-	for tile: Dictionary in source:
+	for tile: Dictionary in tiles:
 		var texture: Texture2D = tile.texture
 		var tile_rect: Rect2 = tile.rect
-		var cell := Vector2i(((tile_rect.position - bounds.position) / tile_size).round()) + padding
-		if cell.x >= 0 and cell.y >= 0 and cell.x < lookup_size.x and cell.y < lookup_size.y:
+		var cell := Vector2i(((tile_rect.position - bounds.position) / tile_size).round())
+		if cell.x >= 0 and cell.y >= 0 and cell.x < grid.x and cell.y < grid.y:
 			lookup.set_pixelv(cell, Color(float(layer_ids[texture]), 0.0, 0.0))
 	var signature := ""
 	for texture in textures:
@@ -175,7 +238,7 @@ func _set_ground_surface(material: ShaderMaterial, tiles: Array, bounds: Rect2, 
 		terrain_sets[signature] = terrain
 	material.set_shader_parameter("terrain_layers", terrain_sets[signature])
 	material.set_shader_parameter("tile_lookup", ImageTexture.create_from_image(lookup))
-	material.set_shader_parameter("map_origin", (bounds.position - Vector2(padding) * tile_size) / PIXELS_PER_UNIT)
+	material.set_shader_parameter("map_origin", bounds.position / PIXELS_PER_UNIT)
 	material.set_shader_parameter("cell_size", tile_size / PIXELS_PER_UNIT)
 
 func _mountain_mesh(field: Rect2) -> ArrayMesh:
@@ -215,10 +278,8 @@ func _mountain_height(at: Vector2, field: Rect2) -> float:
 	return rise * (0.42 + hills + folds)
 
 func _build_backdrop_props(field: Rect2) -> void:
-	var oak_material := VILLAGE_BUILDING.snow_material(OAK, 0)
-	var rock_material := VILLAGE_BUILDING.snow_material(BANK_ROCKS, 0)
-	_track_snow(oak_material)
-	_track_snow(rock_material)
+	var oak_material := _prop_material(OAK)
+	var rock_material := _prop_material(BANK_ROCKS)
 	var oak_foot := _foot_offset(OAK)
 	var rock_foot := _foot_offset(BANK_ROCKS)
 	var rng := RandomNumberGenerator.new()
@@ -266,7 +327,6 @@ func _ground_image(texture: Texture2D) -> Image:
 
 func _build_props(props: Array, parent: Node3D = null) -> void:
 	var foot_offsets: Dictionary[Texture2D, float] = {}
-	var foliage_materials: Dictionary[Texture2D, ShaderMaterial] = {}
 	var occlusion_masks: Dictionary[Texture2D, Image] = {}
 	for source: Sprite2D in props:
 		var texture := source.texture
@@ -287,11 +347,7 @@ func _build_props(props: Array, parent: Node3D = null) -> void:
 		card.alpha_scissor_threshold = 0.46
 		card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		if texture != null:
-			if not foliage_materials.has(texture):
-				var material := VILLAGE_BUILDING.snow_material(texture, 0)
-				_track_snow(material)
-				foliage_materials[texture] = material
-			card.material_override = foliage_materials[texture]
+			card.material_override = _prop_material(texture)
 		(parent if parent else generated).add_child(card, true)
 		if texture != BUSH:
 			if not occlusion_masks.has(texture):
@@ -300,6 +356,27 @@ func _build_props(props: Array, parent: Node3D = null) -> void:
 					mask.decompress()
 				occlusion_masks[texture] = mask
 			foreground_cards[card] = occlusion_masks[texture]
+
+func _prop_material(texture: Texture2D) -> ShaderMaterial:
+	if not prop_materials.has(texture):
+		var material := ShaderMaterial.new()
+		material.shader = PROP_SHADER
+		material.set_shader_parameter("albedo_texture", texture)
+		_track_snow(material)
+		prop_materials[texture] = material
+	return prop_materials[texture]
+
+func set_prop_opacity(card: Sprite3D, opacity: float) -> void:
+	if is_equal_approx(opacity, 1.0):
+		if fading_prop_materials.erase(card):
+			card.material_override = _prop_material(card.texture)
+		return
+	# One short-lived copy for a card obscuring the character, not for every streamed prop.
+	if not fading_prop_materials.has(card):
+		var material := _prop_material(card.texture).duplicate() as ShaderMaterial
+		fading_prop_materials[card] = material
+		card.material_override = material
+	fading_prop_materials[card].set_shader_parameter("card_opacity", opacity)
 
 func _foot_offset(texture: Texture2D) -> float:
 	var image := texture.get_image()

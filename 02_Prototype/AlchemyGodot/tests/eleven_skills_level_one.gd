@@ -350,8 +350,9 @@ func _spool() -> void:
 		var landed: bool = mode == "ordinary"
 		_expect(isolated.hp == 100 and between.hp == 100 and b.hp == (81 if landed else 100),
 			"only the surviving, reachable second endpoint takes the rebound")
-		_expect(manager.echo.is_empty() if landed else not manager.echo.is_empty(),
-			"only an actual shuttle hit consumes the echo mark")
+		var expected_source: StringName = IDS[8] if landed else source.skill_id
+		_expect(manager.echo.get("source", &"") == expected_source and manager.echo.get("target") == b,
+			"only a successful rebound replaces the earlier mark with the shuttle's own mark")
 		_expect(is_equal_approx(source.cooldown_left,8.51 if landed else 9.51),
 			"echo refunds its source once after valid shuttle impact")
 	_start(IDS[8])

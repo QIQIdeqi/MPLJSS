@@ -8,6 +8,7 @@ var source_viewport: Viewport
 var previous_canvas_mask: int
 var field: Node2D
 var effects_capture: SubViewport
+var event_ground_capture: SubViewport
 
 func attach(source: Node2D) -> void:
 	field = source
@@ -45,6 +46,26 @@ func attach(source: Node2D) -> void:
 	world_view = WORLD.new()
 	viewport.add_child(world_view)
 	world_view.setup(field, effects_capture.get_texture())
+
+func set_event_ground_layer(ink: Node2D, active: bool) -> void:
+	if not is_instance_valid(event_ground_capture):
+		if not active:
+			return
+		event_ground_capture = SubViewport.new()
+		event_ground_capture.name = "WorldEventGroundCapture"
+		event_ground_capture.disable_3d = true
+		event_ground_capture.transparent_bg = true
+		event_ground_capture.gui_disable_input = true
+		event_ground_capture.world_2d = World2D.new()
+		add_child(event_ground_capture)
+		ink.reparent(event_ground_capture, false)
+		ink.transform = Transform2D.IDENTITY
+		world_view.install_event_ground(event_ground_capture.get_texture())
+	var screen_size := Vector2i(world_view.get_viewport().get_visible_rect().size).max(Vector2i.ONE * 2)
+	if event_ground_capture.size != screen_size:
+		event_ground_capture.size = screen_size
+	world_view.set_event_ground_visible(active)
+	event_ground_capture.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
 
 func tag_world_tree(node: Node) -> void:
 	if node is CanvasItem:

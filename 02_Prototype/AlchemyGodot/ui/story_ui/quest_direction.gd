@@ -5,6 +5,12 @@ extends Control
 const MARK := preload("res://ui/story_ui/quest_direction.svg")
 const MARK_SIZE := Vector2(27.5, 17.57)
 const DEFAULT_RADIUS := 47.0
+const LANE_SPACING := 31.0
+enum Lane { QUEST, BOSS_GATE, WORLD_EVENT }
+var marker_texture: Texture2D = MARK
+
+static func lane_radius(lane: int, base := DEFAULT_RADIUS) -> float:
+	return base + float(maxi(0, lane)) * LANE_SPACING
 
 var _arrow_point := Vector2.ZERO
 var _arrow_angle := 0.0
@@ -49,5 +55,5 @@ func _draw() -> void:
 	# Draw the flat mark at native HUD scale. Its tip and radial position
 	# share the same angle; camera, distance and lighting cannot change size.
 	draw_set_transform(_arrow_point, _arrow_angle)
-	draw_texture_rect(MARK, Rect2(-MARK_SIZE * 0.5, MARK_SIZE), false, Color(1.0, 1.0, 1.0, _alpha))
+	draw_texture_rect(marker_texture, Rect2(-MARK_SIZE * 0.5, MARK_SIZE), false, Color(1.0, 1.0, 1.0, _alpha))
 	draw_set_transform(Vector2.ZERO)

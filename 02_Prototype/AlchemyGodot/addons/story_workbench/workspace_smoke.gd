@@ -324,8 +324,30 @@ func _test_registry(plan: Resource) -> void:
 		icon_button.pressed.emit()
 		_workbench._file.file_selected.emit("res://art/village_hd/npcs/npc_guard_stay.png")
 		_workbench._file.hide()
-	var preview_icon := _button(_workbench._form, "新交互")
-	_check(preview_icon != null and preview_icon.icon != null, "图标选择后立即预览")
+	var live := _workbench._form.find_child("InteractionButtonPreview", true, false) as Button
+	var thumb := _workbench._form.find_child("SelectedInteractionIcon", true, false) as TextureRect
+	var selected: int = _workbench._list.get_selected_items()[0]
+	_check(live != null and live.get_parent().get_parent().get_index() < _workbench._form.find_child("DetailsScroll", true, false).get_index(), "实机预览固定在配置滚动区上方")
+	_check(live != null and live.key_view.text == "F" and live.icon_view.visible and live.icon_view.texture.resource_path == entry.icon and live.mouse_filter == Control.MOUSE_FILTER_IGNORE, "选图后使用真实 F 互动组件和精确资源，不执行按钮")
+	_check(thumb != null and thumb.visible and thumb.texture == live.icon_view.texture and _workbench._list.get_item_icon(selected) == thumb.texture, "图标同步到选择区和左侧列表")
+	var label_input: LineEdit
+	for field in _workbench._form.find_children("*", "LineEdit", true, false):
+		if field.text == entry.label:
+			label_input = field
+			break
+	_check(label_input != null, "互动文案可编辑")
+	if label_input != null:
+		label_input.text = "测试登记"
+		label_input.text_changed.emit(label_input.text)
+		_check(live.action_view.text == "测试登记" and entry.label == label_input.text, "文字实时更新同一预览节点")
+	var clear := _button(_workbench._form, "移除图标")
+	if clear != null:
+		clear.pressed.emit()
+	_check(not live.icon_view.visible and not thumb.visible and _workbench._list.get_item_icon(selected) == null, "移除图标即同步清除，不留旧图")
+	if icon_button != null:
+		icon_button.pressed.emit()
+		_workbench._file.file_selected.emit("res://art/village_hd/npcs/npc_guard_stay.png")
+		_workbench._file.hide()
 	var task := {"id":"qa_workbench_task","title":"交互验证","description":"","target_id":"npc_guard_stay","when":{"kind":"immediate","id":""},"actions":[]}
 	plan.chapters.append({"id":"qa_workbench_chapter","title":"验收","steps":[task]})
 	var choose_kind := _option(_workbench._form, "submit_task")

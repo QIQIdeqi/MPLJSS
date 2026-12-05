@@ -185,6 +185,8 @@ func _draw_state(state: Dictionary) -> void:
 						var rise := 2.0 + fmod(_time * 13.0 + index * 2.5, 8.0)
 						_gem(points[index], 1.45, Color(color, (0.27 if closing else 0.49) * pulse), rise)
 		"combo_crystal_gate":
+			if phase == "return_gate":
+				color = Color("#8ee0ef")
 			_gate(from, radius, color, false, pulse)
 			_gate(at, radius, color, true, pulse)
 		"combo_crystal_wall":

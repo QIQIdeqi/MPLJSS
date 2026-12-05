@@ -79,6 +79,8 @@ static func _cast_star(p) -> void:
 	for shard: Dictionary in s.children:
 		if shard.live:
 			_flying_star(p, shard, 19.0, 0.96)
+	if not s.arc.is_empty():
+		_flying_star(p, s.arc, 19.0, 1.0)
 
 
 static func _flying_star(p, shot: Dictionary, size: float, alpha: float) -> void:

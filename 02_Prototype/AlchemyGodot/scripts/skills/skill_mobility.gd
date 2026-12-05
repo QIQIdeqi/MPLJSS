@@ -97,7 +97,7 @@ func _on_dodge_motion(from: Vector2, at: Vector2, knocked_back: bool) -> void:
 func _take_gate(at: Vector2) -> Variant:
 	if independent == null:
 		return null
-	var target: Variant = independent.use_gate(at, true, _player.direction)
+	var target: Variant = independent.use_gate(at, true)
 	if target is Vector2:
 		_may_open_return = false
 		_return_left = 0.0

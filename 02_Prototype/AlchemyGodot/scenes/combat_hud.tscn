@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/combat_hud.gd" id="hud"]
+[ext_resource type="Script" path="res://ui/story_ui/player_health_hud.gd" id="player_health"]
 
 [ext_resource type="Texture2D" path="res://art/ui/combat/panel_secondary_9.png" id="panel_secondary"]
 
@@ -292,7 +293,14 @@ patch_margin_top = 39
 patch_margin_right = 39
 patch_margin_bottom = 39
 
-[node name="ControlsFrame" type="NinePatchRect" parent="Right"]
+[node name="MapEventInk" type="Control" parent="Right"]
+mouse_filter = 2
+clip_contents = true
+
+[node name="ControlsLegend" type="Control" parent="Right"]
+mouse_filter = 2
+
+[node name="ControlsFrame" type="NinePatchRect" parent="Right/ControlsLegend"]
 offset_left = 67.0
 offset_top = 236.0
 offset_right = 221.0
@@ -307,7 +315,7 @@ patch_margin_top = 11
 patch_margin_right = 11
 patch_margin_bottom = 11
 
-[node name="Action0" type="Label" parent="Right"]
+[node name="Action0" type="Label" parent="Right/ControlsLegend"]
 offset_left = 163.0
 offset_top = 246.0
 offset_right = 213.0
@@ -320,7 +328,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 mouse_filter = 2
 
-[node name="Key1" type="Panel" parent="Right"]
+[node name="Key1" type="Panel" parent="Right/ControlsLegend"]
 offset_left = 88.0
 offset_top = 276.0
 offset_right = 136.0
@@ -328,7 +336,7 @@ offset_bottom = 298.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("key")
 
-[node name="KeyText1" type="Label" parent="Right"]
+[node name="KeyText1" type="Label" parent="Right/ControlsLegend"]
 offset_left = 88.0
 offset_top = 276.0
 offset_right = 136.0
@@ -340,7 +348,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 mouse_filter = 2
 
-[node name="Action1" type="Label" parent="Right"]
+[node name="Action1" type="Label" parent="Right/ControlsLegend"]
 offset_left = 163.0
 offset_top = 276.0
 offset_right = 213.0
@@ -353,7 +361,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 mouse_filter = 2
 
-[node name="Key2" type="Panel" parent="Right"]
+[node name="Key2" type="Panel" parent="Right/ControlsLegend"]
 visible = false
 offset_left = 98.0
 offset_top = 306.0
@@ -362,7 +370,7 @@ offset_bottom = 328.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("key")
 
-[node name="KeyText2" type="Label" parent="Right"]
+[node name="KeyText2" type="Label" parent="Right/ControlsLegend"]
 offset_left = 98.0
 offset_top = 306.0
 offset_right = 126.0
@@ -374,7 +382,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 mouse_filter = 2
 
-[node name="Action2" type="Label" parent="Right"]
+[node name="Action2" type="Label" parent="Right/ControlsLegend"]
 offset_left = 163.0
 offset_top = 306.0
 offset_right = 213.0
@@ -387,7 +395,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 mouse_filter = 2
 
-[node name="Key3" type="Panel" parent="Right"]
+[node name="Key3" type="Panel" parent="Right/ControlsLegend"]
 offset_left = 98.0
 offset_top = 336.0
 offset_right = 126.0
@@ -395,7 +403,7 @@ offset_bottom = 358.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("key")
 
-[node name="KeyText3" type="Label" parent="Right"]
+[node name="KeyText3" type="Label" parent="Right/ControlsLegend"]
 offset_left = 98.0
 offset_top = 336.0
 offset_right = 126.0
@@ -407,7 +415,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 mouse_filter = 2
 
-[node name="Action3" type="Label" parent="Right"]
+[node name="Action3" type="Label" parent="Right/ControlsLegend"]
 offset_left = 163.0
 offset_top = 336.0
 offset_right = 213.0
@@ -420,7 +428,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 mouse_filter = 2
 
-[node name="Key4" type="Panel" parent="Right"]
+[node name="Key4" type="Panel" parent="Right/ControlsLegend"]
 offset_left = 98.0
 offset_top = 366.0
 offset_right = 126.0
@@ -428,7 +436,7 @@ offset_bottom = 388.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("key")
 
-[node name="KeyText4" type="Label" parent="Right"]
+[node name="KeyText4" type="Label" parent="Right/ControlsLegend"]
 offset_left = 98.0
 offset_top = 366.0
 offset_right = 126.0
@@ -440,7 +448,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 mouse_filter = 2
 
-[node name="Action4" type="Label" parent="Right"]
+[node name="Action4" type="Label" parent="Right/ControlsLegend"]
 offset_left = 163.0
 offset_top = 366.0
 offset_right = 213.0
@@ -887,9 +895,11 @@ offset_top = 0.0
 offset_right = 66.0
 offset_bottom = 7.0
 mouse_filter = 2
+step = 0.0
 show_percentage = false
-theme_override_styles/background = SubResource("health_track")
-theme_override_styles/fill = SubResource("health_fill")
+theme_override_styles/background = SubResource("xp_empty")
+theme_override_styles/fill = SubResource("xp_empty")
+script = ExtResource("player_health")
 
 [node name="Overlay" type="ColorRect" parent="."]
 anchor_left = 0.0
@@ -980,7 +990,7 @@ expand_mode = 1
 stretch_mode = 1
 show_behind_parent = true
 
-[node name="Grain" type="TextureRect" parent="Right/ControlsFrame"]
+[node name="Grain" type="TextureRect" parent="Right/ControlsLegend/ControlsFrame"]
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 6.0
@@ -993,7 +1003,7 @@ expand_mode = 1
 stretch_mode = 1
 show_behind_parent = true
 
-[node name="MoveKey0" type="Panel" parent="Right"]
+[node name="MoveKey0" type="Panel" parent="Right/ControlsLegend"]
 offset_left = 76.0
 offset_top = 246.0
 offset_right = 94.0
@@ -1001,7 +1011,7 @@ offset_bottom = 268.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("key")
 
-[node name="MoveKeyText0" type="Label" parent="Right"]
+[node name="MoveKeyText0" type="Label" parent="Right/ControlsLegend"]
 offset_left = 76.0
 offset_top = 246.0
 offset_right = 94.0
@@ -1013,7 +1023,7 @@ vertical_alignment = 1
 theme_override_font_sizes/font_size = 11
 theme_override_colors/font_color = Color(0.18, 0.11, 0.07, 1)
 
-[node name="MoveKey1" type="Panel" parent="Right"]
+[node name="MoveKey1" type="Panel" parent="Right/ControlsLegend"]
 offset_left = 96.0
 offset_top = 246.0
 offset_right = 114.0
@@ -1021,7 +1031,7 @@ offset_bottom = 268.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("key")
 
-[node name="MoveKeyText1" type="Label" parent="Right"]
+[node name="MoveKeyText1" type="Label" parent="Right/ControlsLegend"]
 offset_left = 96.0
 offset_top = 246.0
 offset_right = 114.0
@@ -1033,7 +1043,7 @@ vertical_alignment = 1
 theme_override_font_sizes/font_size = 11
 theme_override_colors/font_color = Color(0.18, 0.11, 0.07, 1)
 
-[node name="MoveKey2" type="Panel" parent="Right"]
+[node name="MoveKey2" type="Panel" parent="Right/ControlsLegend"]
 offset_left = 116.0
 offset_top = 246.0
 offset_right = 134.0
@@ -1041,7 +1051,7 @@ offset_bottom = 268.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("key")
 
-[node name="MoveKeyText2" type="Label" parent="Right"]
+[node name="MoveKeyText2" type="Label" parent="Right/ControlsLegend"]
 offset_left = 116.0
 offset_top = 246.0
 offset_right = 134.0
@@ -1053,7 +1063,7 @@ vertical_alignment = 1
 theme_override_font_sizes/font_size = 11
 theme_override_colors/font_color = Color(0.18, 0.11, 0.07, 1)
 
-[node name="MoveKey3" type="Panel" parent="Right"]
+[node name="MoveKey3" type="Panel" parent="Right/ControlsLegend"]
 offset_left = 136.0
 offset_top = 246.0
 offset_right = 154.0
@@ -1061,7 +1071,7 @@ offset_bottom = 268.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("key")
 
-[node name="MoveKeyText3" type="Label" parent="Right"]
+[node name="MoveKeyText3" type="Label" parent="Right/ControlsLegend"]
 offset_left = 136.0
 offset_top = 246.0
 offset_right = 154.0

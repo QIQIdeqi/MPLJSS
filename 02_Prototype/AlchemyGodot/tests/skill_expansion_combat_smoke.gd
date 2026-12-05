@@ -182,9 +182,16 @@ func _rune_behaviors() -> void:
 	check(m.echo.is_empty() and is_equal_approx(original.cooldown_left, cd_before - 1.34),
 		"another basic direct hit consumes a mark for exactly one second")
 	m = _skill(&"sk_wind_flask")
-	m.ability_id = &"collision"
+	m.ability_id = &"echo"
 	_run(m, .1, Vector2.ZERO, [a, b])
-	check(hits.size() == 2 and hits[0].entry != hits[1].entry, "wind shove causes each collision victim to be hit once")
+	check(hits.is_empty() and m.echo.get("target", {}) == a and m.echo.get("source", &"") == &"sk_wind_flask",
+		"Wind marks the nearest pushed survivor without dealing contact damage")
+	m = _skill(&"sk_wind_flask")
+	m.ability_id = &"echo"
+	a.anchored = true
+	a.body.position = Vector2(60, 0)
+	_run(m, .1, Vector2.ZERO, [a])
+	check(m.echo.is_empty(), "An immovable target cannot receive a wind mark")
 
 func _bounce_quality_limits() -> void:
 	var foes := [_enemy(Vector2(45, 0)), _enemy(Vector2(110, 8)), _enemy(Vector2(180, 0)), _enemy(Vector2(250, 10))]

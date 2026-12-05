@@ -222,6 +222,7 @@ func _tick_rewind(delta: float, at: Vector2, enemies: Array, context: Dictionary
 	var starting_origins := PackedVector2Array()
 	var starting_positions := PackedVector2Array()
 	var operating := false
+	var displaced: Array[Dictionary] = []
 	for site: Dictionary in _rewind.sites:
 		var entry: Dictionary = site.entry
 		if bool(site.get("done", false)) or not _rewind_eligible(entry) or not enemies.has(entry):
@@ -249,16 +250,8 @@ func _tick_rewind(delta: float, at: Vector2, enemies: Array, context: Dictionary
 				body.move_and_collide(clipped - from)
 			else:
 				body.position = clipped
-			if _rules.has_method("rune") and _rules.rune(REWIND, &"collision"):
-				var generation := _generation
-				var damage := func(enemy: Dictionary, amount: float) -> void:
-					var apply: Callable = context.get("combo_damage", Callable())
-					if apply.is_valid():
-						apply.call(REWIND, enemy, amount)
-				_rules.collision(REWIND, entry, from, body.position,
-					body.position.distance_squared_to(desired) > 0.25, enemies, _rewind.contacts, damage)
-				if generation != _generation:
-					return
+			if not from.is_equal_approx(body.position):
+				displaced.append(entry)
 			from = body.position
 			if from.distance_squared_to(desired) > 0.25 or elapsed >= REWIND_TRAVEL:
 				entry.erase("rewinding")
@@ -268,6 +261,8 @@ func _tick_rewind(delta: float, at: Vector2, enemies: Array, context: Dictionary
 		operating = operating or not bool(site.get("done", false))
 		points.append(target)
 		positions.append(from)
+	if not _rewind.get("marked", false) and not displaced.is_empty() and _rules.has_method("mark_nearest"):
+		_rewind.marked = _rules.mark_nearest(REWIND, at, displaced)
 	if not starting_origins.is_empty():
 		_flash(REWIND, "combo_launch", {"target": at, "points": starting_origins, "positions": starting_positions})
 	if not points.is_empty():
@@ -320,7 +315,7 @@ func _offer_rewind(delta: float, at: Vector2, enemies: Array) -> void:
 	for item: Dictionary in candidates:
 		points.append(item.point)
 		positions.append(item.current)
-	_rewind = {"id": _allocate(), "age": 0.0, "sites": candidates, "contacts": {}}
+	_rewind = {"id": _allocate(), "age": 0.0, "sites": candidates}
 	_show(REWIND, _rewind, {"phase": "mark", "target": at, "points": points, "positions": positions,
 		"progress": 0.0, "duration": REWIND_WARN})
 

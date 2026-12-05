@@ -11,6 +11,7 @@ const STORY_PLAN := preload("res://scripts/story_workbench/plan.gd")
 const ACTION_CATALOG := preload("res://scripts/story_workbench/action_catalog.gd")
 const WORKSHOP_CATALOG := preload("res://scripts/alchemy/workshop_catalog.gd")
 const MATERIAL_CATALOG := preload("res://data/materials/material_data.gd")
+const INTERACTION_PROMPT := preload("res://ui/story_ui/interaction_prompt.gd")
 const MAP := preload("res://addons/story_workbench/village_map.gd")
 const TAB_NAMES := ["剧情任务", "AVG 串", "绘本", "NPC 库", "交互按钮"]
 const BUTTON_TAB := 4
@@ -507,6 +508,8 @@ func _render() -> void:
 	_list = ItemList.new()
 	_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_list.allow_reselect = true
+	if _tab == BUTTON_TAB:
+		_list.fixed_icon_size = Vector2i(20, 20)
 	sidebar.add_child(_list)
 	var labels: Dictionary
 	if _tab == 2:
@@ -515,7 +518,10 @@ func _render() -> void:
 		labels = _named_options(_rows(CATEGORIES[_tab]))
 	var selected_id: String = _selection[_tab]
 	for id in labels:
-		var index := _list.add_item(labels[id])
+		var art: Texture2D
+		if _tab == BUTTON_TAB:
+			art = _button_icon(String(_find(_rows("interaction_buttons"), String(id)).get("icon", "")))
+		var index := _list.add_item(labels[id], art)
 		_list.set_item_metadata(index, id)
 		if selected_id == id:
 			_list.select(index)
@@ -960,7 +966,7 @@ func _action_field(form: Control, field: Dictionary, action: Dictionary, scope: 
 	var key := String(field.get("key", ""))
 	var title := String(field.get("label", key))
 	var type := String(field.get("type", "text"))
-	var value := String(action.get(key, "")) if type not in ["materials", "notice_hints"] else ""
+	var value := String(action.get(key, field.get("default", ""))) if type not in ["materials", "notice_hints"] else ""
 	var set_value := func(new_value: String):
 		action[key] = new_value
 		changed.call(action)
@@ -1437,26 +1443,31 @@ func _npc_buttons(form: Control, npc: Dictionary) -> void:
 func _registry_button_detail(button: Dictionary) -> void:
 	if button.is_empty():
 		return
-	var form := _scroll(_form, 340)
-	_caption(form, "玩家看到的按钮")
 	var id := String(button.id)
-	_note(form, "交互按钮 ID：%s（固定）" % id)
-	var preview_card := _card(form)
-	var preview := Button.new()
-	preview.focus_mode = Control.FOCUS_NONE
-	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_caption(_form, "实机预览 · 单个可用选项")
+	var preview_card := _card(_form)
+	var preview := INTERACTION_PROMPT.new()
+	preview.preview_only = true
 	preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	preview.text = String(button.get("label", ""))
-	preview.icon = _button_icon(String(button.get("icon", "")))
-	preview.add_theme_constant_override("icon_max_width", 24)
 	preview_card.add_child(preview)
-	_text(form, "按钮文字", preview.text, func(value: String):
+	_refresh_button_preview(button, preview)
+	var form := _scroll(_form, 340)
+	_note(form, "交互按钮 ID：%s（固定）" % id)
+	_text(form, "按钮文字", String(button.get("label", "")), func(value: String):
 		button["label"] = value
-		preview.text = value
+		_refresh_button_preview(button, preview)
 		_refresh_list_label(value, id)
 		_touch())
 	var icons := HBoxContainer.new()
 	form.add_child(icons)
+	var thumb := TextureRect.new()
+	thumb.name = "SelectedInteractionIcon"
+	thumb.custom_minimum_size = Vector2(26, 26)
+	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icons.add_child(thumb)
+	var path_label := _note(form, "")
 	_button(icons, "选择图标…", func():
 		_browse("选择交互按钮图标", PackedStringArray(["*.png,*.svg,*.webp,*.jpg ; 图像"]), func(path: String):
 			if _button_icon(path) == null:
@@ -1464,14 +1475,16 @@ func _registry_button_detail(button: Dictionary) -> void:
 				return
 			button["icon"] = path
 			_touch()
-			_rerender_here()))
-	var image_path := String(button.get("icon", ""))
-	if not image_path.is_empty():
-		_button(icons, "移除图标", func():
-			button["icon"] = ""
-			_touch()
-			_rerender_here())
-		_note(form, image_path)
+			_refresh_button_preview(button, preview)
+			if is_instance_valid(thumb):
+				_update_icon_picker(path, thumb, path_label)))
+	var remove := _button(icons, "移除图标", func():
+		button["icon"] = ""
+		_touch()
+		_refresh_button_preview(button, preview)
+		_update_icon_picker("", thumb, path_label))
+	thumb.set_meta("remove_button", remove)
+	_update_icon_picker(String(button.get("icon", "")), thumb, path_label)
 	_caption(form, "点击之后")
 	_action_form(form, ACTION_CATALOG.button_action(button), "button", "button:" + id, func(action: Dictionary):
 		button["action"] = action
@@ -1481,8 +1494,27 @@ func _registry_button_detail(button: Dictionary) -> void:
 	_caption(form, "哪些 NPC 或任务在用")
 	_reference_labels(form, BUTTON_TAB, id)
 
+func _refresh_button_preview(button: Dictionary, preview: INTERACTION_PROMPT) -> void:
+	var art := _button_icon(String(button.get("icon", "")))
+	if is_instance_valid(preview):
+		preview.show_preview(INTERACTION_PROMPT.registered_caption(button), art)
+	if _tab != BUTTON_TAB or not is_instance_valid(_list):
+		return
+	for i in _list.item_count:
+		if String(_list.get_item_metadata(i)) == String(button.id):
+			_list.set_item_icon(i, art)
+			break
+
+func _update_icon_picker(path: String, thumb: TextureRect, path_label: Label) -> void:
+	thumb.texture = _button_icon(path)
+	thumb.visible = thumb.texture != null
+	thumb.tooltip_text = path
+	thumb.get_meta("remove_button").visible = not path.is_empty()
+	path_label.text = path
+	path_label.visible = not path.is_empty()
+
 func _button_icon(path: String) -> Texture2D:
-	return load(path) as Texture2D if path.begins_with("res://") and ResourceLoader.exists(path, "Texture2D") else null
+	return INTERACTION_PROMPT.load_icon(path)
 
 func _task_options() -> Dictionary:
 	var options := {}

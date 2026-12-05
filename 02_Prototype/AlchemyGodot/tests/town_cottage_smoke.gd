@@ -120,7 +120,7 @@ func check_repeat(id: StringName) -> void:
 	step_at(dialogue.location, 0.12)
 	var before: Dictionary = village.profile_store.snapshot()
 	key(&"interact")
-	check(village.town_notice_label.text == dialogue.repeat_hint and village.town_notice_time == 2.2 and village.active_dialogue == null and village.profile_store.snapshot() == before, String(id) + " repeat F displays its hint without reopening or settling dialogue")
+	check(village.town_speech.message == dialogue.repeat_hint and village.town_speech.npc_id == String(dialogue.npc_id) and village.active_dialogue == null and village.profile_store.snapshot() == before, String(id) + " repeat F displays its hint without reopening or settling dialogue")
 
 func check_locked(id: StringName, expected: String) -> void:
 	var dialogue: Resource = village.town_dialogue_at(id)
@@ -128,10 +128,10 @@ func check_locked(id: StringName, expected: String) -> void:
 	check(village.town_candidate == id, String(id) + " is targetable before the story gate opens")
 	var before: Dictionary = village.profile_store.snapshot()
 	key(&"interact")
-	var first: String = village.town_notice_label.text
-	check(first == expected and village.town_notice_time == 2.2, String(id) + " gives its stage-specific first hint")
+	var first: String = village.town_speech.message
+	check(first == expected and village.town_speech.duration >= 2.2, String(id) + " gives its stage-specific first hint")
 	key(&"interact")
-	check(village.town_notice_label.text != first and village.town_notice_time == 1.2, String(id) + " repeated F gives a short hint")
+	check(village.town_speech.message != first and village.town_speech.duration < 2.2, String(id) + " repeated F gives a short hint")
 	check(village.active_dialogue == null and village.profile_store.snapshot() == before, String(id) + " locked hints do not open dialogue or alter the profile")
 
 
@@ -373,6 +373,18 @@ func run() -> void:
 	check(is_equal_approx(village.cottage.mask_alpha(), 0.545), "mask stays at entry-time alpha even after night changes")
 	check(not world.cottage_art.roof.visible and not world.cottage_art.front.visible and is_zero_approx(world.cottage_art.front.modulate.a) and is_equal_approx(world.cottage_art.interior_front.modulate.a, 0.28) and world.cottage_art.lamp.visible and world.cottage_art.exit_beacon.visible, "exterior disappears, interior front wall reaches 0.28, lamp and exit beacon are visible")
 	check(world.cottage_art.foundation.visible and world.cottage_art.foundation.modulate.a == 1.0, "the foundation and contact shadow are visible at full interior opacity")
+	check(not world.lens.dof_blur_near_enabled and not world.lens.dof_blur_far_enabled and is_zero_approx(world.lens.dof_blur_amount),
+		"indoor camera bypasses outdoor depth of field for painted slices")
+	var span: PackedVector2Array = world.cottage_art.project_hull(world.camera)
+	for material: ShaderMaterial in world.weather.cutaway_materials:
+		check(material.get_shader_parameter("shelter_hull") == span and material.get_shader_parameter("shelter_amount") == 1.0,
+			"active weather clips to the projected indoor cutaway only")
+	world.scenery.set_snow_cover(1.0)
+	check(world.scenery.snow_receivers[0].material_overlay == world.scenery.snow_surface
+		and world.scenery.snow_surface.render_priority < world.cottage_art.foundation.render_priority
+		and world.scenery.snow_surface.render_priority < world.cottage_art.base.render_priority,
+		"winter snow still covers outdoor terrain but composites before the room")
+	world.scenery.set_snow_cover(0.0)
 	check(captain.visible and world.town_markers[&"V04"].visible, "captain and dormant book appear before V01 indoors")
 	var captain_badge := captain_label.get_node("StoryTargetBadge") as Sprite3D
 	check(captain_label.text == "队长" and captain_badge.texture != null and captain_badge.visible, "tracked captain has a separate icon and plain name even before proximity")
@@ -456,7 +468,7 @@ func run() -> void:
 	check_locked(&"V03", "从东边雾门出去，去近郊补齐草药再回来。")
 	step_at(village.GATE + Vector2.DOWN * 200.0, 0.12)
 	step_at(village.town_dialogue_at(&"npc_guard_stay").location, 0.12)
-	check(village.town_notice_label.text == "雾门外路不好走，备齐东西再去采药。", "pre-V03 guard proximity uses stage copy")
+	check(village.town_speech.message == "雾门外路不好走，备齐东西再去采药。", "pre-V03 guard proximity uses stage copy")
 	step_at(village.GATE, 0.12)
 	key(&"interact")
 	check(village.entry_select_ui.visible, "V02 opens fog-gate preparation")
@@ -497,11 +509,11 @@ func run() -> void:
 	check(village.town_captain_post == &"V03", "the captain holds his post after the V03 dialogue")
 	step_at(village.GATE + Vector2.DOWN * 200.0, 0.12)
 	step_at(village.town_dialogue_at(&"npc_guard_stay").location, 0.12)
-	check(village.town_candidate == &"npc_guard_stay" and village.town_notice_label.text == "队长马上带人出村，村口我来守。" and village.town_notice_time == 2.2, "guard acknowledges the captain is still on duty after V03")
+	check(village.town_candidate == &"npc_guard_stay" and village.town_speech.message == "队长马上带人出村，村口我来守。" and village.town_speech.age == 0.0, "guard acknowledges the captain is still on duty after V03")
 	village.update_town(0.1)
-	check(village.town_notice_time < 2.2, "standing by the guard does not retrigger his bubble")
+	check(village.town_speech.age > 0.0, "standing by the guard does not retrigger his bubble")
 	key(&"interact")
-	check(village.town_notice_label.text == "队长马上带人出村，村口我来守。", "guard interaction agrees with his proximity copy while the captain is present")
+	check(village.town_speech.message == "队长马上带人出村，村口我来守。", "guard interaction agrees with his proximity copy while the captain is present")
 	step_at(village.GATE, 0.12)
 	key(&"interact")
 	check(village.entry_select_ui.visible, "remaining guard never steals fog-gate F")

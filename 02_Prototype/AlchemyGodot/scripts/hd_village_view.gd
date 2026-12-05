@@ -57,10 +57,16 @@ func _process(delta: float) -> void:
 	if village.has_method("refresh_town_quest_direction"):
 		village.refresh_town_quest_direction()
 	update_coordinates()
+	if village.has_method("refresh_town_speech"):
+		village.refresh_town_speech()
+	if village.has_method("refresh_town_interaction_prompt"):
+		village.refresh_town_interaction_prompt()
 	mask.visible = village.cottage.interior_t > 0.0
 	if not mask.visible:
+		world_view.weather.update_cottage_shelter(PackedVector2Array(), 0.0)
 		return
 	var hull := world_view.cottage_art.project_hull(world_view.camera)
+	world_view.weather.update_cottage_shelter(hull, village.cottage.interior_t)
 	mask_material.set_shader_parameter("hull", hull)
 	mask_material.set_shader_parameter("hull_size", hull.size())
 	mask_material.set_shader_parameter("viewport_size", Vector2(world_view.get_viewport().size))

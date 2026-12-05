@@ -40,10 +40,10 @@ func run() -> void:
 		seen_layouts[definition.layout.resource_path] = true
 		seen_waves[definition.enemy_config.resource_path] = true
 		var waves: TABLE = definition.enemy_config
-		check(waves.start_seconds.size() == 12 and waves.phase_names.size() == 12, IDS[index] + " twelve authored beats")
-		check(waves.wave_index(299.9) == 8 and waves.wave_index(300.0) == 9, IDS[index] + " five-minute transition")
-		check(waves.wave_index(390.0) == 9 and waves.wave_index(465.0) == 11 and waves.wave_index(480.0) == 9, IDS[index] + " post-gate loop repeats")
-		check(waves.alive_cap(11) < waves.alive_cap(10) and waves.interval(11) > waves.interval(10), IDS[index] + " loop breathes after peak")
+		check(waves.mix_levels[0] == 1 and waves.mix_levels[-1] == 14, IDS[index] + " level-based regional mix anchors")
+		check(waves.plan(10, 300.0) == waves.plan(10, 300.0 + 27.5 * 21), IDS[index] + " no clock-based escalation")
+		check(waves.plan(10, 20.0).capacity < waves.plan(10, 0.0).capacity, IDS[index] + " repeating recovery breathes")
+		check(waves.plan(10, 0.0).interval < waves.plan(1, 0.0).interval, IDS[index] + " leveling raises refill rate")
 		var kinds := []
 		for row in waves.rows:
 			if waves.weight(row, 0) > 0.0:
@@ -52,8 +52,8 @@ func run() -> void:
 		if index == 0:
 			check(kinds.has(4) and kinds.has(0) and not kinds.has(6), "first wave uses slime and skeleton")
 		var row: ROW = waves.rows[0]
-		var early: Dictionary = waves.stats_for(row, 0.0)
-		var late: Dictionary = waves.stats_for(row, 600.0)
+		var early: Dictionary = waves.ordinary_stats_for(row, 1)
+		var late: Dictionary = waves.ordinary_stats_for(row, 14)
 		check(early.hp > 2.0 and late.hp > early.hp, IDS[index] + " health scales beyond old fixed two")
 		check(late.damage_multiplier >= early.damage_multiplier and late.speed_multiplier <= 1.2, IDS[index] + " difficulty retains readable movement")
 		var actors := Node2D.new()
