@@ -1584,9 +1584,6 @@ func play_skill_fx(info: Dictionary) -> void:
 		SKILL_FX.explosion(effects, center - sideways * 14.0, Color("#78ebcf"), 12.0)
 		SKILL_FX.explosion(effects, center + sideways * 14.0, Color("#d198ff"), 12.0)
 		return
-	if skill_id == "sk_alchemy_collision" and event_name == "impact":
-		SKILL_FX.explosion(effects, target + Vector2(0, -10), Color("#f3ac64"), 22.0)
-		return
 	var state: Dictionary = info.get("state", {})
 	if skill_id == "sk_brittle_mark" or (skill_id == "sk_alchemy_echo" and event_name == "mark_start"):
 		if event_name == "impact" and radius > 0.0:

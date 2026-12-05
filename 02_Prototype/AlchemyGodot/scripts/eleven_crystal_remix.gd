@@ -155,9 +155,13 @@ static func _die(p) -> void:
 	var dir: Vector2 = p.state.dir
 	var current: Vector2 = p.state.pos
 	var end_time := 0.12 + 0.20 * steps
+	var reversed_roll := bool(p.state.get("reversal", false)) and t >= end_time
+	var settled := reversed_roll and t >= end_time + steps * 0.20
+	if reversed_roll:
+		t = t - steps * 0.20 if settled else maxf(0.12, 2.0 * end_time - t)
 	var side: float = p._ground(dir).dot(p._axis())
 	var rotation_sign := -1.0 if side < -0.01 else 1.0
-	if t < end_time:
+	if t < end_time or (reversed_roll and not settled):
 		var turns := clampf((t - 0.12) / 0.20, 0.0, steps)
 		var within_step := fposmod(turns, 1.0)
 		var tumble := floorf(turns) + smoothstep(0.0, 1.0, within_step)
@@ -165,7 +169,7 @@ static func _die(p) -> void:
 		p.billboard("crystal_cube", 0.4 * turns / steps, current, 19.0 + 12.0 * sin(within_step * PI),
 			47.0, 43.0, Color.WHITE, angle)
 	else:
-		_die_settle(p, current, t - end_time, rotation_sign, steps)
+		_die_settle(p, current, t - end_time, rotation_sign, 0 if settled else steps)
 	for i in range(1, steps):
 		var age := t - (0.12 + 0.20 * i)
 		if age < 0.0 or age >= 0.16:

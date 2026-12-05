@@ -12,15 +12,24 @@ static func draw(p) -> void:
 static func _ribbon(p) -> void:
 	var state: Dictionary = p.state
 	var t: float = p.time
+	var returning := bool(state.get("reversal", false)) and t >= 0.78
+	if returning:
+		# Shrink the glowing span toward the original wick as the head returns.
+		t = maxf(0.18, 1.56 - t)
 	var points: PackedVector2Array = state.points
 	var length: float = state.length
 	var laid := clampf(t / 0.18, 0.0, 1.0) * length
 	var burned := clampf((t - 0.18) / 0.60, 0.0, 1.0) * length
-	var ash_alpha := 0.66 * (1.0 - smoothstep(0.78, 0.96, t))
-	_ribbon_span(p, "star_ribbon", 1.0, 0.0, burned, 10.0, 0.6, Color(0.38, 0.29, 0.24, ash_alpha))
-	_ribbon_span(p, "star_ribbon", t, burned, laid, 19.0, 1.0, Color.WHITE)
-	_ribbon_span(p, "star_trace", fposmod(t * 1.1, 1.0), burned, laid, 7.0, 1.6, Color(1, 1, 0.94, 0.82))
-	if t >= 0.18 and t <= 0.78:
+	var ash_alpha := 0.66 * (1.0 - smoothstep(float(state.duration) - 0.18, state.duration, p.time))
+	if returning:
+		_ribbon_span(p, "star_ribbon", 1.0, 0.0, length, 10.0, 0.6, Color(0.38, 0.29, 0.24, ash_alpha))
+		_ribbon_span(p, "star_trace", fposmod(p.time, 1.0), burned, minf(burned + 18.0, length),
+			14.0, 2.2, Color(1, 0.81, 0.53, ash_alpha))
+	else:
+		_ribbon_span(p, "star_ribbon", 1.0, 0.0, burned, 10.0, 0.6, Color(0.38, 0.29, 0.24, ash_alpha))
+		_ribbon_span(p, "star_ribbon", t, burned, laid, 19.0, 1.0, Color.WHITE)
+		_ribbon_span(p, "star_trace", fposmod(t * 1.1, 1.0), burned, laid, 7.0, 1.6, Color(1, 1, 0.94, 0.82))
+	if t >= 0.18 and t <= 0.78 and (not returning or p.time < 1.38):
 		var walked := 0.0
 		var head_dir: Vector2 = state.dir
 		for index in range(1, points.size()):
@@ -30,6 +39,8 @@ static func _ribbon(p) -> void:
 			walked += span.length()
 			if walked >= burned:
 				break
+		if returning:
+			head_dir = -head_dir
 		var at: Vector2 = state.pos - head_dir * 10.0
 		p.ground("star_burn", fposmod((t - 0.18) * 2.0, 1.0), at, 5.0,
 			head_dir * 48.0, head_dir.orthogonal() * 32.0)
@@ -124,15 +135,16 @@ static func _stamp(p) -> void:
 	height *= 1.0 - descent * descent
 	var phase := clampf(t / 0.42, 0.0, 1.0)
 	var opacity := 1.0 - smoothstep(0.46, 0.62, t)
-	var face := d * 115.2
-	var depth := n * 115.2
+	var diameter := 2.0 * float(state.get("stamp_half", 57.6))
+	var face := d * diameter
+	var depth := n * diameter
 	var thickness := 18.0 - 4.0 * sin(PI * clampf((t - 0.42) / 0.095, 0, 1))
 	if t < 0.46:
 		var shadow_alpha := lerpf(0.21, 0.51, descent)
 		p.ground_clipped("star_copper", 0.0, c, 0.3, face * 0.94, depth * 0.94, outline, Color(0.18, 0.12, 0.14, shadow_alpha))
 	if t >= 0.42:
 		var ember := 1.0 - smoothstep(0.51, 0.78, t)
-		p.ground_clipped("star_glyph", phase, c, 1.0, -face * 0.94, n * 110.0, outline, Color(1.0, 0.61, 0.30, ember))
+		p.ground_clipped("star_glyph", phase, c, 1.0, -face * 0.94, depth * 0.955, outline, Color(1.0, 0.61, 0.30, ember))
 	if opacity > 0.01:
 		# The edge follows the same wall-clipped polygon as the top face.
 		var edge_index := 0

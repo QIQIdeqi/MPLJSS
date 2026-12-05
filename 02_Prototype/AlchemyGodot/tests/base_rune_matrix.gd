@@ -99,7 +99,8 @@ func _modifier_seen(id: StringName, rune: String, effects: Dictionary) -> bool:
 		"bounce": return events.any(func(e): return e[0] == id and e[1] == "bounce_flight")
 		"pierce": return events.any(func(e): return e[0] == id and e[1] == "pierce_start")
 		"echo": return events.any(func(e): return e[0] == "sk_alchemy_echo" and e[1] == "mark_start")
-		"collision": return events.any(func(e): return e[0] == "sk_alchemy_collision")
+		"reversal": return events.any(func(e): return e[0] == id and e[1] == "reversal")
+		"reserve": return events.any(func(e): return e[0] == id and e[1] == "reserve_release")
 		"split":
 			if id == &"sk_mithril_drop":
 				var hops: Array = stage.hops
@@ -112,6 +113,8 @@ func _modifier_seen(id: StringName, rune: String, effects: Dictionary) -> bool:
 	return false
 
 func _tick(id: StringName, frame: int) -> void:
+	if id == &"sk_mica_armor" and frame in [25, 70, 115]:
+		stage.prepare_test_condition(id)
 	var moving := id in [&"sk_fire_oil", &"sk_dew_tonic", &"sk_feather_draught"]
 	stage.player.walked_this_frame = moving
 	if moving:

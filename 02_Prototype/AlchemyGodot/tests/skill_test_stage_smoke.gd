@@ -104,7 +104,8 @@ func _test_panel() -> void:
 func _test_rune_controls() -> void:
 	var panel: Variant = _stage.get_node("Interface/SkillTestPanel")
 	var selector: OptionButton = panel._runes
-	_check(selector.item_count == 13, "The range offers all supported quality variants plus no rune")
+	_check(selector.item_count == 1 + ABILITIES.ids().size() + 2 * CATALOG.GRADE_EFFECTS.size(),
+		"The range offers all supported quality variants plus no rune")
 	for index in range(1, selector.item_count):
 		selector.item_selected.emit(index)
 		var key := String(selector.get_item_metadata(index))
@@ -116,11 +117,21 @@ func _test_rune_controls() -> void:
 		_advance(65)
 		_check(_skills.ability_id == StringName(id) and not _skills.runtimes.is_empty(),
 			"Example casts with the selected rune %s" % id)
+		if id == "split":
+			var struck: int = _stage.enemies.filter(func(e: Dictionary) -> bool: return e.hp < e.max_hp).size()
+			_check(struck == int(item.effects.rays), "Split stamp demo hits a distinct dummy per seal at each grade")
 		if id == "echo":
 			var mark := _skills.echo
 			_check(not mark.is_empty() and mark.target == _stage.enemies[0], "Echo demo leaves the mark on the front dummy")
 			_advance(90)
 			_check(mark.get("finished", false), "Thunder salt consumes the demonstrated mark before its three-second expiry")
+		if id == "reserve":
+			_advance(23)
+			_check(_skills.mica_layers() == 2 and _stage.enemies[0].hp == 88.0, "First broken layer hits for twelve")
+			_advance(60)
+			_check(_skills.mica_layers() == 1 and _stage.enemies[0].hp == 76.0, "Second broken layer hits for twelve")
+			_advance(60)
+			_check(_skills.mica_layers() == 0 and _stage.enemies[0].hp == 64.0, "Third broken layer hits for twelve")
 	selector.item_selected.emit(0)
 	_stage.set_test_dummy_count(3)
 	_stage.clear_test_skills()

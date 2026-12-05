@@ -3,6 +3,7 @@ extends CanvasLayer
 # 升级时弹出，展示三个候选，玩家选择后应用。
 
 const RUNES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
+const SKILLS := preload("res://data/skills/skill_data.gd")
 
 signal chosen(pick: Dictionary)
 
@@ -35,8 +36,15 @@ func build_ui() -> void:
 		btn.custom_minimum_size = Vector2(240, 160)
 		btn.text = "%s\n属性 %s · %s\n\n%s" % [pick.label, pick.attribute, pick.category, pick.desc]
 		var hints := PackedStringArray()
+		var skill_id := StringName(pick.get("skill_id", ""))
+		var rune_target := skill_id
+		for recipe: Dictionary in SKILLS.CHAINS:
+			var slot: int = recipe.parents.find(String(skill_id))
+			if recipe.get("fusion", false) and slot >= 0 and field.alchemy_system.skills.has_skill(recipe.parents[1 - slot]):
+				rune_target = StringName(recipe.id)
+				break
 		for rune in RUNES.ABILITIES:
-			if field.alchemy_system.skills.has_rune(StringName(rune.id)) and RUNES.supports(rune.id, String(pick.get("skill_id", ""))):
+			if field.alchemy_system.skills.has_rune(StringName(rune.id)) and RUNES.supports(rune.id, rune_target):
 				btn.text += "\n" + String(rune.name) + " · " + String(rune.trait)
 				hints.append(rune.desc)
 		btn.tooltip_text = "\n".join(hints)

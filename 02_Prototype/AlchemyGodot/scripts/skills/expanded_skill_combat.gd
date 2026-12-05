@@ -2,6 +2,8 @@ extends RefCounted
 ## The battle owns these dictionaries. Both views read the same clipped geometry and clock.
 
 const U := 64.0
+const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
+const RETURN_HIT := 8
 const RIBBON := &"sk_magnesium_ribbon"
 const MOTHS := &"sk_cinder_moths"
 const STAMP := &"sk_copper_stamp"
@@ -15,16 +17,20 @@ const DISTILLATE := &"sk_wraith_whale"
 const SCALES := &"sk_vital_scales"
 const FLAIL_START := 0.14
 const FLAIL_END := 0.82
+const STAMP_DROP_START := 0.245
+const STAMP_IMPACT := 0.42
 const LIFETIMES := {RIBBON:0.96, MOTHS:0.96, STAMP:0.78, FLAIL:1.06, PRISM:0.34,
 	JAWS:1.18, MICA:INF, DIE:1.42,
 	SHUTTLE:0.64, DISTILLATE:0.90, SCALES:0.82}
 
 var _mica: Dictionary = {}
+var _mica_enemies: Array = []
 var _sequence := 0
 var _ribbon_casts := 0
 
 func clear() -> void:
 	_mica = {}
+	_mica_enemies = []
 	_ribbon_casts = 0
 
 func mica_layers() -> int:
@@ -36,8 +42,11 @@ func absorb_mica(manager, amount: float, at: Vector2) -> float:
 	_mica.layers -= 1
 	_mica.pos = at
 	_mica.player_pos = at
+	var absorbed := minf(amount, float(_mica.absorb))
 	manager._emit_fx(_mica.runtime, "peel", at, at, _mica)
-	return minf(amount, float(_mica.absorb))
+	if not _mica.is_empty() and not _mica.finished and _mica.reserve:
+		_launch_reserve(manager, _mica, _mica_enemies, absorbed)
+	return absorbed
 
 func try_cast(manager, runtime: SkillRuntime, origin: Vector2, enemies: Array, context: Dictionary) -> bool:
 	var id := runtime.skill_id
@@ -47,10 +56,11 @@ func try_cast(manager, runtime: SkillRuntime, origin: Vector2, enemies: Array, c
 		return true
 	if id == SCALES and float(context.get("missing_health", 0.0)) <= 0.0:
 		return true
+	var split_stamp: bool = id == STAMP and manager._supports_modifier(runtime, "split")
 	var visible: Array = []
 	for entry: Dictionary in enemies:
 		if manager._living(entry) and origin.distance_squared_to(entry.body.position) <= runtime.range_px() ** 2:
-			if _clear_path(manager, origin, entry.body.position):
+			if _clear_path(manager, origin, entry.body.position) and (not split_stamp or _ground_ok(context, entry.body.position)):
 				visible.append(entry)
 	if visible.is_empty():
 		return true
@@ -74,20 +84,80 @@ func try_cast(manager, runtime: SkillRuntime, origin: Vector2, enemies: Array, c
 	var state := {"kind":"expanded", "id":id, "runtime":runtime, "origin":origin, "center":center,
 		"dir":dir, "pos":center, "player_pos":origin, "victim":target, "partner":partner,
 		"points":PackedVector2Array(), "age":0.0, "duration":LIFETIMES[id], "finished":false,
-		"hits":{}, "damage":runtime.damage(), "event_bits":0}
+		"hits":{}, "damage":runtime.damage(), "event_bits":0,
+		"reversal":manager._supports_modifier(runtime, "reversal"),
+		"echo_ready":manager._supports_modifier(runtime, "echo")}
 	if not _prepare(manager, state, context):
 		return true
 	if not manager._begin_cast(runtime):
 		return true
 	_sequence += 1
 	state.cast_id = _sequence
+	if state.reversal:
+		match id:
+			RIBBON: state.turn_at = 0.78
+			DIE: state.turn_at = 0.12 + int(state.steps) * 0.20
+			DISTILLATE: state.turn_at = 0.72
+		var leg_start := 0.18 if id == RIBBON else (0.12 if id == DIE else 0.40)
+		state.leg_duration = float(state.turn_at) - leg_start
+		state.duration += state.leg_duration
 	if id == RIBBON:
 		_ribbon_casts += 1
 	if id == MICA:
 		_mica = state
+		_mica_enemies = enemies
+	if split_stamp:
+		_split_stamp(manager, state, visible)
+		return true
 	manager.active.append(state)
 	manager._emit_fx(runtime, "cast", origin, center, state)
 	return true
+
+func _split_stamp(manager, state: Dictionary, visible: Array) -> void:
+	var half := 0.9 * U * ABILITIES.SPLIT_AREA_RATIO
+	var targets: Array[Dictionary] = [state.victim]
+	# Keep the original dense-group target, then cover the most separated enemies.
+	while targets.size() < mini(manager.split_rays(), visible.size()):
+		var furthest: Dictionary = {}
+		var widest_gap := -1.0
+		for candidate: Dictionary in visible:
+			if targets.has(candidate):
+				continue
+			var gap := INF
+			for chosen in targets:
+				gap = minf(gap, chosen.body.position.distance_squared_to(candidate.body.position))
+			if gap > widest_gap:
+				widest_gap = gap
+				furthest = candidate
+		if furthest.is_empty():
+			break
+		targets.append(furthest)
+	for i in targets.size():
+		var target: Dictionary = targets[i]
+		var at: Vector2 = target.body.position
+		var branch := state.duplicate()
+		branch.center = at
+		branch.pos = at
+		branch.victim = target
+		branch.split_side = manager.split_side(i)
+		branch.stamp_half = half
+		branch.damage = float(state.damage) * manager.split_ratio()
+		branch.outline = _outline(manager, at, state.dir, half, half)
+		manager.active.append(branch)
+		manager._emit_fx(branch.runtime, "cast", branch.origin, at, branch)
+		if branch.finished:
+			return
+
+func _track_stamp(manager, s: Dictionary, enemies: Array, context: Dictionary) -> void:
+	if not _valid_target(manager, s.victim, enemies):
+		return
+	var at: Vector2 = s.victim.body.position
+	if at.is_equal_approx(s.center) or s.origin.distance_to(at) > s.runtime.range_px():
+		return
+	if _ground_ok(context, at) and _clear_path(manager, s.origin, at) and _clear_path(manager, s.center, at):
+		s.pos = at
+		s.center = at
+		s.outline = _outline(manager, at, s.dir, s.stamp_half, s.stamp_half)
 
 func _nearest_pair(manager, origin: Vector2, visible: Array) -> Array:
 	var pair := []
@@ -174,6 +244,7 @@ func _prepare(manager, s: Dictionary, context: Dictionary) -> bool:
 			s.facing = context.get("facing", Vector2.DOWN)
 			s.layers = 3
 			s.absorb = s.runtime.value("absorb", 6.0)
+			s.reserve = manager._supports_modifier(s.runtime, "reserve")
 		DIE:
 			var steps := 0
 			var sweep: Callable = context.get("clip_skill_width", Callable())
@@ -245,16 +316,22 @@ func advance(manager, s: Dictionary, delta: float, player_pos: Vector2, enemies:
 	var old: float = s.age
 	s.age = minf(old + delta, float(s.duration))
 	s.player_pos = player_pos
+	if s.get("shard", false):
+		return _advance_reserve(manager, s, delta, enemies, apply_hit)
 	match s.id:
 		RIBBON:
-			_advance_ribbon(manager, s, old, enemies, apply_hit)
+			_advance_ribbon(manager, s, old, enemies, apply_hit, false)
+			if _returning(manager, s):
+				_advance_ribbon(manager, s, old, enemies, apply_hit, true)
 		MOTHS:
 			if _advance_moths(manager, s, enemies, apply_hit):
 				return true
 		STAMP, JAWS:
 			var jaws: bool = s.id == JAWS
-			if _once(s, 0, 0.36 if jaws else 0.42):
-				var half_size := Vector2(0.6, 0.35) * U if jaws else Vector2(0.9, 0.9) * U
+			if s.has("stamp_half") and old < STAMP_DROP_START:
+				_track_stamp(manager, s, enemies, context)
+			if _once(s, 0, 0.36 if jaws else STAMP_IMPACT):
+				var half_size := Vector2(0.6, 0.35) * U if jaws else Vector2.ONE * float(s.get("stamp_half", 0.9 * U))
 				for entry: Dictionary in enemies.duplicate():
 					if manager._living(entry) and _inside_box(s.center, s.dir, entry.body.position, half_size):
 						if _clear_path(manager, s.center, entry.body.position):
@@ -277,6 +354,7 @@ func advance(manager, s: Dictionary, delta: float, player_pos: Vector2, enemies:
 					if s.finished:
 						return true
 		MICA:
+			_mica_enemies = enemies
 			s.pos = player_pos
 			s.facing = context.get("facing", s.facing)
 			return int(s.layers) <= 0
@@ -286,11 +364,60 @@ func advance(manager, s: Dictionary, delta: float, player_pos: Vector2, enemies:
 			if _advance_shuttle(manager, s, old, enemies, apply_hit):
 				return true
 		DISTILLATE:
-			_advance_distillate(manager, s, old, enemies, apply_hit)
+			_advance_distillate(manager, s, old, enemies, apply_hit, false)
+			if _returning(manager, s):
+				_advance_distillate(manager, s, old, enemies, apply_hit, true)
 		SCALES:
 			if _advance_scales(manager, s, old, enemies, apply_hit, context):
 				return true
+	if not s.finished and s.has("echo_candidate"):
+		if manager._living(s.echo_candidate):
+			manager.echo_mark(s.id, s.echo_candidate)
+			s.echo_ready = false
+		s.erase("echo_candidate")
 	return float(s.age) + 0.000001 >= float(s.duration)
+
+func _returning(manager, s: Dictionary) -> bool:
+	if s.finished or not s.reversal or float(s.age) + 0.000001 < float(s.turn_at):
+		return false
+	if _once(s, 14, s.turn_at):
+		manager._emit_fx(s.runtime, "reversal", s.pos, s.origin, s)
+	return not s.finished
+
+func _launch_reserve(manager, armor: Dictionary, enemies: Array, absorbed: float) -> void:
+	var target: Dictionary = {}
+	var nearest_sq := (3.0 * U) ** 2
+	for entry: Dictionary in enemies:
+		if not manager._living(entry):
+			continue
+		var distance: float = armor.pos.distance_squared_to(entry.body.position)
+		if distance <= nearest_sq and (target.is_empty() or distance < nearest_sq) and _clear_path(manager, armor.pos, entry.body.position):
+			nearest_sq = distance
+			target = entry
+	if target.is_empty():
+		return
+	var shard := {"kind":"expanded", "id":MICA, "runtime":armor.runtime, "shard":true,
+		"victim":target, "damage":absorbed * 2.0, "pos":armor.pos,
+		"dir":Vector2(armor.pos).direction_to(target.body.position), "remaining":3.0 * U,
+		"age":0.0, "duration":0.5, "finished":false}
+	manager.active.append(shard)
+	manager._emit_fx(shard.runtime, "reserve_release", shard.pos, target.body.position, shard)
+
+func _advance_reserve(manager, s: Dictionary, delta: float, enemies: Array, apply_hit: Callable) -> bool:
+	if not _valid_target(manager, s.victim, enemies):
+		return true
+	var goal: Vector2 = s.victim.body.position
+	var start: Vector2 = s.pos
+	var intended := start.move_toward(goal, minf(delta * 520.0, s.remaining))
+	s.dir = start.direction_to(goal)
+	s.pos = manager._flight_clip(start, intended)
+	s.remaining -= start.distance_to(s.pos)
+	if not intended.is_equal_approx(s.pos):
+		return true
+	if goal.is_equal_approx(s.pos):
+		manager._hit(s.runtime, s.victim, apply_hit, 1.0, 0.0, 0.0, false, s.damage)
+		return true
+	return float(s.remaining) <= 0.001 or float(s.age) >= float(s.duration)
 
 func _fired(s: Dictionary, bit: int) -> bool:
 	return (int(s.event_bits) & (1 << bit)) != 0
@@ -350,6 +477,9 @@ func _advance_scales(manager, s: Dictionary, old: float, enemies: Array, apply_h
 	if s.launch_pos.distance_to(s.center) > 5.0 * U or not _fly_to(manager, s, s.center, maxf(old, s.launch_at), s.impact_at):
 		return true
 	if _once(s, 1, s.impact_at) and _hit_once(manager, s, s.victim, apply_hit) > 0.0 and not s.finished:
+		manager._apply_ability(s.runtime, s.center, enemies, apply_hit, s.victim, s)
+		if s.finished:
+			return true
 		var heal: Callable = context.get("heal", Callable())
 		if heal.is_valid():
 			s.healed = float(heal.call(s.heal_amount))
@@ -367,7 +497,14 @@ func _hit_once(manager, s: Dictionary, entry: Dictionary, apply_hit: Callable, p
 	if prior & flag:
 		return 0.0
 	s.hits[key] = prior | flag
-	return manager._hit(s.runtime, entry, apply_hit, 1.0, 0.0, 0.0, true, float(s.damage))
+	var returning := part == RETURN_HIT
+	var ratio := ABILITIES.REVERSAL_DAMAGE_RATIO * float(manager.damage_scale) if returning else 1.0
+	var received: float = manager._hit(s.runtime, entry, apply_hit, ratio, 0.0, 0.0, not returning, float(s.damage))
+	if received > 0.0 and not s.finished and s.echo_ready and manager._living(entry):
+		var candidate: Dictionary = s.get("echo_candidate", {})
+		if not manager._living(candidate) or s.center.distance_squared_to(entry.body.position) < s.center.distance_squared_to(candidate.body.position):
+			s.echo_candidate = entry
+	return received
 
 func _inside_box(center: Vector2, dir: Vector2, at: Vector2, half_size: Vector2) -> bool:
 	var offset := at - center
@@ -379,7 +516,7 @@ func _inside_strip(start: Vector2, end: Vector2, at: Vector2, half_width: float)
 		return false
 	return _inside_box((start + end) * 0.5, (end - start) / length, at, Vector2(length * 0.5, half_width))
 
-func _sweep(manager, s: Dictionary, start: Vector2, end: Vector2, radius: float, enemies: Array, apply_hit: Callable) -> void:
+func _sweep(manager, s: Dictionary, start: Vector2, end: Vector2, radius: float, enemies: Array, apply_hit: Callable, part := 0) -> void:
 	for entry: Dictionary in enemies.duplicate():
 		if not manager._living(entry):
 			continue
@@ -390,24 +527,25 @@ func _sweep(manager, s: Dictionary, start: Vector2, end: Vector2, radius: float,
 		if s.id == FLAIL and not _clear_path(manager, s.origin, at):
 			continue
 		if _clear_path(manager, nearest, at):
-			_hit_once(manager, s, entry, apply_hit)
+			_hit_once(manager, s, entry, apply_hit, part)
 			if s.finished:
 				return
 
-func _advance_ribbon(manager, s: Dictionary, old: float, enemies: Array, apply_hit: Callable) -> void:
-	if float(s.age) < 0.18 or old >= 0.78:
+func _advance_ribbon(manager, s: Dictionary, old: float, enemies: Array, apply_hit: Callable, returning: bool) -> void:
+	var begin := 0.78 if returning else 0.18
+	if float(s.age) < begin or old >= begin + 0.60:
 		return
-	var first := clampf((old - 0.18) / 0.60, 0.0, 1.0) * float(s.length)
-	var last := clampf((float(s.age) - 0.18) / 0.60, 0.0, 1.0) * float(s.length)
+	var first := clampf((old - begin) / 0.60, 0.0, 1.0) * float(s.length)
+	var last := clampf((float(s.age) - begin) / 0.60, 0.0, 1.0) * float(s.length)
 	var walked := 0.0
 	for i in range(1, s.points.size()):
-		var a: Vector2 = s.points[i - 1]
-		var b: Vector2 = s.points[i]
+		var a: Vector2 = s.points[-i] if returning else s.points[i - 1]
+		var b: Vector2 = s.points[-i - 1] if returning else s.points[i]
 		var length := a.distance_to(b)
 		if walked + length >= first and walked <= last and length > 0.001:
 			var start := a.move_toward(b, maxf(0.0, first - walked))
 			s.pos = a.move_toward(b, maxf(0.0, last - walked))
-			_sweep(manager, s, start, s.pos, 0.18 * U, enemies, apply_hit)
+			_sweep(manager, s, start, s.pos, 0.18 * U, enemies, apply_hit, RETURN_HIT if returning else 0)
 			if s.finished:
 				return
 		walked += length
@@ -433,7 +571,9 @@ func _advance_moths(manager, s: Dictionary, enemies: Array, apply_hit: Callable)
 			s.moth_mask = int(s.moth_mask) & ~(1 << i)
 		elif _once(s, 3 + i, launch + 0.20):
 			s.moth_mask = int(s.moth_mask) & ~(1 << i)
-			_hit_once(manager, s, s.victim, apply_hit, i)
+			var impact: Vector2 = s.victim.body.position
+			if _hit_once(manager, s, s.victim, apply_hit, i) > 0.0 and not s.finished:
+				manager._apply_ability(s.runtime, impact, enemies, apply_hit, s.victim, s)
 			if s.finished or not manager._living(s.victim):
 				return true
 	return false
@@ -459,29 +599,45 @@ func _advance_die(manager, s: Dictionary, enemies: Array, apply_hit: Callable) -
 	for step in int(s.steps):
 		if not _once(s, step, 0.12 + 0.20 * (step + 1)):
 			continue
-		var start: Vector2 = s.origin + s.dir * step * U
-		var end: Vector2 = start + s.dir * U
-		for entry: Dictionary in enemies.duplicate():
-			if not manager._living(entry):
-				continue
-			var at: Vector2 = entry.body.position
-			if step > 0 and (at - start).dot(s.dir) <= 0.001:
-				continue
-			if _inside_strip(start, end, at, 0.35 * U) and _clear_path(manager, start, at):
-				_hit_once(manager, s, entry, apply_hit, step)
+		_land_die(manager, s, step, false, enemies, apply_hit)
+		if s.finished:
+			return
+	if _returning(manager, s):
+		var retreat := clampf((float(s.age) - float(s.turn_at)) / 0.20, 0.0, float(s.steps))
+		s.pos = s.origin + s.dir * U * (int(s.steps) - retreat)
+		for step in int(s.steps):
+			if _once(s, 3 + step, float(s.turn_at) + 0.20 * (step + 1)):
+				_land_die(manager, s, int(s.steps) - step, true, enemies, apply_hit)
 				if s.finished:
 					return
 
-func _advance_distillate(manager, s: Dictionary, old: float, enemies: Array, apply_hit: Callable) -> void:
-	var a: Vector2 = s.points[0]
-	var b: Vector2 = s.points[1]
+func _land_die(manager, s: Dictionary, step: int, returning: bool, enemies: Array, apply_hit: Callable) -> void:
+	var start: Vector2 = s.origin + s.dir * step * U
+	var end: Vector2 = start + s.dir * (-U if returning else U)
+	for entry: Dictionary in enemies.duplicate():
+		if not manager._living(entry):
+			continue
+		var at: Vector2 = entry.body.position
+		if not returning and step > 0 and (at - start).dot(s.dir) <= 0.001:
+			continue
+		if _inside_strip(start, end, at, 0.35 * U) and _clear_path(manager, start, at):
+			_hit_once(manager, s, entry, apply_hit, RETURN_HIT if returning else step)
+			if s.finished:
+				return
+
+func _advance_distillate(manager, s: Dictionary, old: float, enemies: Array, apply_hit: Callable, returning: bool) -> void:
+	var a: Vector2 = s.points[1] if returning else s.points[0]
+	var b: Vector2 = s.points[0] if returning else s.points[1]
 	if float(s.age) < 0.40:
 		s.pos = s.origin.lerp(a, float(s.age) / 0.4)
 		return
-	var start := a.lerp(b, clampf((old - 0.40) / 0.32, 0.0, 1.0))
-	var end := a.lerp(b, clampf((float(s.age) - 0.40) / 0.32, 0.0, 1.0))
+	var begin := 0.72 if returning else 0.40
+	if old >= begin + 0.32:
+		return
+	var start := a.lerp(b, clampf((old - begin) / 0.32, 0.0, 1.0))
+	var end := a.lerp(b, clampf((float(s.age) - begin) / 0.32, 0.0, 1.0))
 	s.pos = end
-	if old >= 0.72:
+	if returning and start.is_equal_approx(end):
 		return
 	var half_size := Vector2(start.distance_to(end) * 0.5, 0.45 * U)
 	for entry: Dictionary in enemies.duplicate():
@@ -493,6 +649,6 @@ func _advance_distillate(manager, s: Dictionary, old: float, enemies: Array, app
 		# Exposure is measured sideways from the wave at the target, independent of frame length.
 		var foot := Geometry2D.get_closest_point_to_segment(target, a, b)
 		if _clear_path(manager, foot, target):
-			_hit_once(manager, s, entry, apply_hit)
+			_hit_once(manager, s, entry, apply_hit, RETURN_HIT if returning else 0)
 			if s.finished:
 				return

@@ -1,0 +1,18 @@
+{
+  "roller_glass": {
+    "source": "arcane/arcane-orb",
+    "options": {
+      "palette": ["#111b24", "#163338", "#20514d", "#31776d", "#53a899", "#80c9ad", "#e1e8b6", "#fff2d1"],
+      "light": 0.48
+    },
+    "crop": [24, 18, 88, 69]
+  },
+  "roller_garnet": {
+    "source": "pickups/gem-spin",
+    "options": {
+      "palette": ["#271c27", "#512735", "#81403e", "#b45743", "#de844c", "#f2ae62", "#ffe1a4", "#fff5da"],
+      "light": 0.12
+    },
+    "crop": [23, 28, 19, 21]
+  }
+}

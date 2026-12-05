@@ -368,6 +368,10 @@ func _refresh() -> void:
 		_combo_buttons[id].set_pressed_no_signal(id == _selected_combo)
 	_basic_attack_toggle.text = "魔法弹 ◆" if ABILITIES.supports(manager.ability_id, "magic_bolt") else "魔法弹"
 	_combo_tip.text = COMBO_TIPS.get(_selected_combo, "装好技能后，仍按原本的条件触发。")
+	if _selected_combo == &"combo_crystal_gate" and manager.has_rune(&"reversal"):
+		_combo_tip.text += " 穿过去后，在出口再按一次空格可以返回。"
+	elif _selected_combo == &"combo_hot_rivet" and manager.has_rune(&"bounce"):
+		_combo_tip.text += " 碎星打中后，观察侧面木桩能否接到弹射。"
 	_refresh_test_condition_button()
 	_refresh_status()
 

@@ -216,39 +216,40 @@ func hazard_fill(hazard_id: int) -> Array[PackedVector2Array]:
 	return []
 
 
-func use_gate(at: Vector2, ordinary_ready: bool, heading := Vector2.ZERO) -> Variant:
-	if not ordinary_ready or _gate.is_empty() or not _rules.ready(GATE):
+func use_gate(at: Vector2, ordinary_ready: bool) -> Variant:
+	if not ordinary_ready or _gate.is_empty() or not _gate_available():
 		return null
 	var entry: Vector2 = _gate.entry
 	if at.distance_squared_to(entry) > GATE_RADIUS * GATE_RADIUS:
 		return null
 	var destination: Vector2 = _gate.exit
-	if _gate.has("exits"):
-		var facing: Vector2 = _context.get("facing", Vector2.ZERO) if heading.is_zero_approx() else heading
-		var best := -INF
-		for candidate: Vector2 in _gate.exits:
-			var score := entry.direction_to(candidate).dot(facing)
-			if score > best and _can_exit(entry, candidate):
-				destination = candidate
-				best = score
 	if not _can_exit(entry, destination):
 		_end_gate()
 		_gate_retry = 0.80
 		return null
-	if _rules.commit(GATE) <= 0.0:
+	var returning: bool = _gate.returning
+	if not returning and _rules.commit(GATE) <= 0.0:
 		return null
 	_end_gate()
 	_reset_run()
 	_tracking = false
 	_rules.emit(GATE, {"event": "combo_launch", "phase": "jump", "effect_id": 1,
 		"from": at, "target": destination, "radius": GATE_RADIUS, "duration": 0.22})
+	if not returning and _rules.rune(GATE, &"reversal"):
+		_open_gate(destination, entry, true)
 	return destination
+
+
+func _gate_available() -> bool:
+	if _gate.returning:
+		return _rules.rune(GATE, &"reversal") and _rules.scale(GATE) > 0.0
+	return _rules.ready(GATE)
 
 
 func _tick_gate(delta: float, at: Vector2, enemies: Array) -> void:
 	if not _gate.is_empty():
 		_gate.left = float(_gate.left) - delta
-		if float(_gate.left) <= 0.0 or not _rules.ready(GATE):
+		if float(_gate.left) <= 0.0 or not _gate_available():
 			_end_gate()
 			_gate_retry = 0.80
 		return
@@ -280,30 +281,17 @@ func _tick_gate(delta: float, at: Vector2, enemies: Array) -> void:
 			return
 	elif not _rules.clear_path(_context, at, entry):
 		return
-	if _rules.has_method("rune") and _rules.rune(GATE, &"split"):
-		var offsets := [1.0, -1.0]
-		if _rules.split_rays() == 3:
-			offsets.append(0.0)
-		elif _rules.split_rays() == 4:
-			offsets.append_array([0.35, -0.35])
-		var exits: Array[Vector2] = []
-		for offset: float in offsets:
-			var candidate := exit + lateral * offset
-			if _can_exit(entry, candidate):
-				exits.append(candidate)
-		if exits.size() >= 2:
-			_gate = {"entry":entry, "exit":exits[0], "alternate":exits[1], "exits":exits, "left":GATE_LIFE}
-			for index in exits.size():
-				_rules.emit(GATE, {"event":"combo_update", "phase":"gate", "effect_id":1 + index,
-					"from":entry, "target":exits[index], "radius":GATE_RADIUS, "duration":GATE_LIFE})
-			return
 	for offset: float in [0.0, -0.35, 0.35, -0.70, 0.70]:
 		var candidate := exit + lateral * offset
 		if _can_exit(entry, candidate):
-			_gate = {"entry": entry, "exit": candidate, "left": GATE_LIFE}
-			_rules.emit(GATE, {"event": "combo_update", "phase": "gate", "effect_id": 1,
-				"from": entry, "target": candidate, "radius": GATE_RADIUS, "duration": GATE_LIFE})
+			_open_gate(entry, candidate, false)
 			return
+
+
+func _open_gate(entry: Vector2, destination: Vector2, returning: bool) -> void:
+	_gate = {"entry":entry, "exit":destination, "returning":returning, "left":GATE_LIFE}
+	_rules.emit(GATE, {"event":"combo_update", "phase":"return_gate" if returning else "gate", "effect_id":1,
+		"from":entry, "target":destination, "radius":GATE_RADIUS, "duration":GATE_LIFE})
 
 
 func _can_exit(entry: Vector2, destination: Vector2) -> bool:
@@ -331,9 +319,7 @@ func _reset_run() -> void:
 
 func _end_gate() -> void:
 	if not _gate.is_empty():
-		var exits: Array = _gate.get("exits", [])
-		for index in maxi(1, exits.size()):
-			_rules.emit(GATE, {"event":"combo_end", "effect_id":index + 1})
+		_rules.emit(GATE, {"event":"combo_end", "effect_id":1})
 		_gate = {}
 
 

@@ -376,10 +376,6 @@ func _impact(event_tint: Color) -> void:
 		"sk_alchemy_burst":
 			_ground(world_radius, FOOTPRINT.Pattern.BLAST, Color("#9e3f1a"), event_tint)
 			SKILL_LIGHT.add(self, Vector3.UP * 0.13, world_radius, Color(event_tint, 0.8), 0.16, 0.4)
-		"sk_alchemy_collision":
-			lifetime = 0.28
-			_fragments(7, Color("#f3ac64"), 1.6, 0.24, lifetime, true, 0.054)
-			SKILL_LIGHT.add(self, Vector3.UP * 0.15, 0.38, Color("#ffd7a2"), 0.11, 0.28)
 		"sk_alchemy_echo":
 			_ground(world_radius, FOOTPRINT.Pattern.ECHO, Color("#363363"), event_tint)
 		"sk_obsidian_blade":

@@ -54,51 +54,47 @@ static func _core(p) -> void:
 	var s: Dictionary = p.state
 	var t: float = s.age
 	var pos: Vector2 = s.pos
-	var axis: Vector2 = s.axis
-	var appear := 0.24 + 0.76 * smoothstep(0.0, 0.16, t)
+	var direction: Vector2 = s.axis
+	var radius := float(s.radius) * (0.24 + 0.76 * smoothstep(0.0, 0.16, t))
 	var fade := 1.0
 	if s.ended_at >= 0.0:
 		fade = 1.0 - smoothstep(s.ended_at, s.ended_at + 0.17, t)
-	var radius := float(s.radius) * appear
-	var phase := fposmod(float(s.spin) / TAU, 1.0)
-	var spin: float = s.spin * (-1.0 if axis.x < 0.0 else 1.0)
-	var lit := 0.0
-	if s.growth_at >= 0.0:
-		lit = 1.0 - smoothstep(s.growth_at, s.growth_at + 0.13, t)
-	var center: Vector3 = p._point(pos, radius)
-	var right: Vector3 = p._axis()
-	var down: Vector3 = p._down()
-	if s.distance > 0.0:
-		var dust := pos - axis * radius * 0.66
-		p.ground("crystal_settling_grit", 0.12 + 0.70 * phase, dust, 1.0, axis.orthogonal() * radius * 1.4,
-				axis * radius * 2.2, Color(0.82, 0.79, 1.0, fade * 0.73))
-	# Each tooth leans into the turn. Its long edge is shared with the stone
-	# and its exposed point reaches the actual collision envelope.
-	var teeth: int = 6 + int(s.tier) * 2
-	for i in teeth:
-		var angle := spin + i * TAU / teeth
-		var outward := right * cos(angle) + down * sin(angle)
-		var tangent := -right * sin(angle) + down * cos(angle)
-		var blade := (outward + tangent * 0.40).normalized()
-		var width_axis := (tangent - outward * 0.40).normalized()
-		var silver := Color(0.95, 0.95, 1.0, fade) if i % 2 == 0 else Color(0.78, 0.89, 1.0, fade)
-		p.quad("crystal_prism", 0.52, center + outward * radius * 0.76,
-				width_axis * radius * 0.77, -blade * radius * 0.90, silver)
-	# The stabilized boulder covers about 24 x 20 pixels of a padded 59 x 39
-	# atlas cell. Use its intact early frame so the rock fills the tooth roots.
-	p.billboard("crystal_shell", 0.02, pos, radius, radius * 3.85, radius * 3.0,
-			Color(1.0, 0.96, 1.0, fade), spin)
-	# Three narrow mineral inclusions follow the curvature of the turning face.
-	# The exposed rock between the flakes remains the dominant surface.
-	for j in 3:
-		var angle := spin + j * TAU / 3.0 + 0.38
-		var radial := right * cos(angle) + down * sin(angle)
-		var tangent := -right * sin(angle) + down * cos(angle)
-		var vein := (radial + tangent * 0.65).normalized()
-		var across := (tangent - radial * 0.65).normalized()
-		var tint := Color(0.79 + 0.19 * lit, 0.96, 1.0, fade)
-		p.quad("crystal_mica", 0.32 + 0.12 * j, center + radial * radius * 0.37,
-				across * radius * (0.23 if j == 1 else 0.34), vein * radius * 0.81, tint)
-	if lit > 0.02:
-		p.billboard("crystal_splinter", 0.2 + (1.0 - lit) * 0.5, pos, radius,
-				radius * 1.95, radius * 1.95, Color(0.93, 0.87, 1.0, lit * fade))
+
+	# The physical spin increases with distance on both legs. Unwind the
+	# completed return distance so the gem reverses without a jump at the turn.
+	var spin := float(s.spin)
+	var outward := direction
+	if s.returning:
+		spin -= 2.0 * float(s.distance) / float(s.radius)
+		outward = -direction
+	var handedness := signf(outward.x) if absf(outward.x) > 0.12 else signf(outward.y)
+	var angle := spin * handedness
+	var phase := fposmod(spin / TAU, 1.0)
+	var seated := radius * 0.82
+	p.ground("roller_garnet", phase, pos, 0.5, Vector2.RIGHT * radius * 1.62,
+			Vector2.DOWN * radius * 0.67, Color(0.07, 0.15, 0.16, fade * 0.52))
+	if t >= 0.14:
+		var trail := pos - direction * radius * 0.94
+		p.ground("crystal_settling_grit", 0.18 + 0.61 * fposmod(t * 2.3, 1.0), trail, 1.0,
+				direction.orthogonal() * radius * 1.48, direction * radius * 2.0,
+				Color(0.83, 0.81, 0.64, fade * 0.75))
+
+	# One faceted stone is visible inside the two moving bands. The outer
+	# band is the widest part of the roller and scales with the hit diameter.
+	p.billboard("roller_glass", phase, pos, seated, radius * 2.32, radius * 2.20,
+			Color(1.0, 1.0, 1.0, fade), angle)
+	p.billboard("roller_garnet", phase, pos, seated, radius * 1.22, radius * 1.26,
+			Color(1.0, 1.0, 1.0, fade), angle + 0.24)
+
+	# Motes of ore converge on the amber centre at each real growth contact.
+	if s.growth_at >= 0.0 and t < s.growth_at + 0.23:
+		var intake := clampf((t - float(s.growth_at)) / 0.23, 0.0, 1.0)
+		var side := direction.orthogonal()
+		for i in 3:
+			var residual := 1.0 - intake
+			var offset := direction * (0.8 + i * 0.18) + side * (float(i) - 1.0) * 0.78
+			var at := pos + offset * radius * residual
+			var lift := seated + sin(PI * intake) * radius * (0.23 + i * 0.08)
+			var size := radius * (0.26 - i * 0.035) * residual
+			p.billboard("roller_garnet", 0.16 + i * 0.27, at, lift, size, size * 1.35,
+					Color(1.0, 0.96, 0.78, fade * residual), angle + i * 1.7)

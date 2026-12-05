@@ -118,6 +118,7 @@ func _advance_zipper(s: Dictionary, delta: float, enemies: Array, context: Dicti
 		if float(s.age) + 0.000001 >= PINCH_AT:
 			s.pinched = true
 			var hit: Callable = context.get("combo_damage", Callable())
+			var struck: Array[Dictionary] = []
 			for entry: Dictionary in enemies.duplicate():
 				if not _alive(entry):
 					continue
@@ -125,9 +126,13 @@ func _advance_zipper(s: Dictionary, delta: float, enemies: Array, context: Dicti
 				if point.distance_squared_to(s.center) <= PINCH_RADIUS * PINCH_RADIUS and _rules.clear_path(context, s.center, point):
 					s.contacts.append(point)
 					if hit.is_valid():
-						hit.call(FILM, entry, 32.0 * float(s.power))
+						var accepted: Variant = hit.call(FILM, entry, 32.0 * float(s.power))
 						if s.finished:
 							return
+						if accepted == true:
+							_rules.direct_hit(FILM, entry)
+							struck.append(entry)
+			_rules.mark_nearest(FILM, s.center, struck)
 	if float(s.age) >= PINCH_AT + 0.26:
 		s.finished = true
 		_zipper = {}
@@ -195,7 +200,7 @@ func _advance_scales(s: Dictionary, delta: float, at: Vector2, enemies: Array, c
 			s.vented = true
 			var entry: Dictionary = s.target
 			if _alive(entry) and enemies.has(entry):
-				_steam_hit(s, at, entry, context)
+				_steam_hit(s, at, entry, enemies, context)
 				if s.finished:
 					return
 	if float(s.age) >= float(s.end_at):
@@ -203,7 +208,7 @@ func _advance_scales(s: Dictionary, delta: float, at: Vector2, enemies: Array, c
 		_scales = {}
 
 
-func _steam_hit(s: Dictionary, at: Vector2, entry: Dictionary, context: Dictionary) -> void:
+func _steam_hit(s: Dictionary, at: Vector2, entry: Dictionary, enemies: Array, context: Dictionary) -> void:
 	var point: Vector2 = entry.body.position
 	var end: Vector2 = s.jet_end
 	var closest := at if at.is_equal_approx(end) else Geometry2D.get_closest_point_to_segment(point, at, end)
@@ -215,7 +220,22 @@ func _steam_hit(s: Dictionary, at: Vector2, entry: Dictionary, context: Dictiona
 	if hit.is_valid():
 		s.landed = true
 		s.impact = point
-		hit.call(SCALES, entry, float(s.absorbed) * 2.0)
+		var damage := float(s.absorbed) * 2.0
+		var accepted: Variant = hit.call(SCALES, entry, damage)
+		if s.finished or accepted != true:
+			return
+		_rules.direct_hit(SCALES, entry)
+		if _rules.rune(SCALES, &"burst"):
+			var radius: float = _rules.burst_radius()
+			_rules.emit_rune_burst(point, radius)
+			for neighbour: Dictionary in enemies.duplicate():
+				if is_same(neighbour, entry) or not _alive(neighbour):
+					continue
+				var foot: Vector2 = neighbour.body.position
+				if point.distance_squared_to(foot) <= radius * radius and _rules.clear_path(context, point, foot):
+					hit.call(SCALES, neighbour, damage * 0.30)
+					if s.finished:
+						return
 
 
 func _show(id: StringName, state: Dictionary, origin: Vector2, aim: Vector2) -> void:

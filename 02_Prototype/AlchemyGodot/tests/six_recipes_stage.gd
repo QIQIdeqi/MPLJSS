@@ -215,6 +215,7 @@ func _battle() -> void:
 		_expect(hud.slot_cooldowns[0].shown_skill == id and hud.slot_cooldowns[0].seconds.visible
 			and hud.slot_cooldowns[1].skill_name.text == "素材" and caption.contains(DATA.combo_by_id(id).name)
 			and caption.contains("融合技"), "%s is named as a fusion with its own active cooldown in the combat HUD" % id)
+	_fusion_card(field, manager)
 	_mica_transition(field, manager, origin)
 	_legacy(field, manager, origin)
 	_handoff(field, manager, origin)
@@ -227,6 +228,20 @@ func _place(field, origin: Vector2) -> void:
 		entry.hp = 500.0
 		entry.max_hp = 500.0
 		entry.body.position = origin + Vector2(33.0 + i * 20.0, 1.0 if i == 1 else 0.0)
+
+
+func _fusion_card(field, manager: SkillManager) -> void:
+	manager.clear()
+	manager.add_skill(&"sk_iceland_prism")
+	manager.active_runes = {&"echo": {}, &"reserve": {}}
+	var picks: Array = field.alchemy_system.upgrades._build_pool().filter(
+		func(p: Dictionary) -> bool: return p.skill_id == &"sk_mica_armor")
+	field.upgrade_ui.candidates = picks
+	field.upgrade_ui.build_ui()
+	var cards: Array = field.upgrade_ui.buttons
+	_expect(cards.size() == 1 and cards[0].text.contains("回响符文") and not cards[0].text.contains("蓄放符文"),
+		"Adding mica to prism shows the cage rune on the upgrade card")
+	manager.active_runes.clear()
 
 
 func _mica_transition(field, manager: SkillManager, origin: Vector2) -> void:

@@ -7,7 +7,7 @@ signal cancelled
 const ITEMS := preload("res://scripts/alchemy/workshop_catalog.gd")
 const ALCHEMY_ICON := preload("res://art/ui/combat/icon_alchemy.png")
 const ABILITY_SYMBOLS := {"burst": "✦", "bounce": "↝", "pierce": "➜", "split": "⋈", "echo": "»",
-	"fire_ring": "◉", "venom_wind": "◇", "spark": "✧"}
+	"reversal": "↶", "reserve": "◆", "fire_ring": "◉", "venom_wind": "◇", "spark": "✧"}
 const GOLD := Color("f0d498")
 const MUTED := Color("b4a58b")
 

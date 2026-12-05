@@ -9,7 +9,9 @@ const ABILITY_PIERCE := "pierce"      # 穿透炼金
 const ABILITY_SPLIT := "split"        # 分裂炼金
 const ABILITY_ECHO := "echo"          # 回响炼金
 
-const ABILITY_COLLISION := "collision"
+const ABILITY_REVERSAL := "reversal"
+const ABILITY_RESERVE := "reserve"
+const REVERSAL_DAMAGE_RATIO := 0.60
 
 const SPLIT_DAMAGE_RATIO := 0.60
 const SPLIT_AREA_RATIO := 0.80
@@ -25,12 +27,12 @@ const ABILITIES := [
 	{
 		"id": "burst", "effect_type": "burst", "name": "爆裂符文", "trait": "单体直伤",
 		"desc": "一次施放首次打伤敌人时爆炸，波及附近其他敌人。",
-		"skills": ["sk_thunder_salt"],
+		"skills": ["sk_thunder_salt", "sk_cinder_moths", "combo_distilling_scales"],
 	},
 	{
 		"id": "bounce", "effect_type": "bounce", "name": "弹射符文", "trait": "单体命中",
 		"desc": "首次击伤敌人后，弹向附近其他敌人。品质越高，最多弹射次数越多。",
-		"skills": ["sk_spirit_gel", "combo_thunder_coat"],
+		"skills": ["sk_spirit_gel", "sk_vital_scales", "combo_thunder_coat", "combo_hot_rivet"],
 	},
 	{
 		"id": "pierce", "effect_type": "pierce", "name": "穿透符文", "trait": "直线弹体",
@@ -40,17 +42,24 @@ const ABILITIES := [
 	{
 		"id": "split", "effect_type": "split", "name": "分裂符文", "trait": "分路覆盖",
 		"desc": "一次施放可分向多路。品质决定路数和每路效果。",
-		"skills": ["sk_mithril_drop", "sk_corrosive_flask", "sk_mist_flask", "sk_crystal_growth", "sk_fire_oil", "sk_frost_powder", "sk_renewal_flask", "combo_crystal_gate", "combo_crystal_wall"],
+		"skills": ["sk_mithril_drop", "sk_corrosive_flask", "sk_mist_flask", "sk_crystal_growth", "sk_fire_oil", "sk_frost_powder", "sk_renewal_flask", "sk_copper_stamp", "combo_crystal_wall"],
 	},
 	{
 		"id": "echo", "effect_type": "echo", "name": "回响符文", "trait": "留印接力",
 		"desc": "在一名敌人头顶留下回响印。另一项技能直接打伤它时，消耗印记并缩短留印技能的冷却。",
-		"skills": ["sk_blast_flask", "sk_brittle_mark", "sk_gravity_stone", "sk_obsidian_blade", "sk_mercury_ring", "combo_furnace", "combo_opening_counter"],
+		"skills": ["sk_blast_flask", "sk_brittle_mark", "sk_gravity_stone", "sk_obsidian_blade", "sk_mercury_ring", "sk_wind_flask",
+			"sk_ember_flail", "sk_iceland_prism", "sk_geode_jaws", "sk_shadow_shuttle",
+			"combo_furnace", "combo_opening_counter", "combo_rewind_anchor", "combo_polarizer", "combo_copy_film"],
 	},
 	{
-		"id": "collision", "effect_type": "collision", "name": "冲撞符文", "trait": "推拉敌人",
-		"desc": "被推开或拉回的敌人撞墙时自身受伤，撞上另一敌时双方受伤。",
-		"skills": ["sk_wind_flask", "combo_rewind_anchor"],
+		"id": "reversal", "effect_type": "reversal", "name": "折返符文", "trait": "原路返回",
+		"desc": "行进攻击沿原路返回，回程每敌最多再受一次 60% 伤害。使用晶门时，可从出口再穿回入口一次。",
+		"skills": ["sk_magnesium_ribbon", "sk_sandcrystal_die", "sk_wraith_whale", "combo_moth_lamp", "combo_crystal_rollers", "combo_crystal_gate"],
+	},
+	{
+		"id": "reserve", "effect_type": "reserve", "name": "蓄放符文", "trait": "护甲反击",
+		"desc": "每碎一片云母，就向附近最近且无遮挡的敌人射出一枚晶片，伤害等于这片甲实际挡下的伤害 ×2。",
+		"skills": ["sk_mica_armor"],
 	},
 ]
 

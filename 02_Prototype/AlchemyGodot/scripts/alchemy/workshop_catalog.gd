@@ -10,7 +10,8 @@ const RECIPES := [
 	{"id":"recipe_pierce", "base":"pierce", "name":"穿透符文", "tags":["earth","spirit"], "rate":0.80},
 	{"id":"recipe_split", "base":"split", "name":"分裂符文", "tags":["earth","fire"], "rate":0.80},
 	{"id":"recipe_echo", "base":"echo", "name":"回响符文", "tags":["fire","spirit"], "rate":0.60},
-	{"id":"recipe_collision", "base":"collision", "name":"冲撞符文", "tags":["earth","wind"], "rate":0.60},
+	{"id":"recipe_reversal", "base":"reversal", "name":"折返符文", "tags":["earth","wind"], "rate":0.60},
+	{"id":"recipe_reserve", "base":"reserve", "name":"蓄放符文", "tags":["water","spirit"], "rate":0.60},
 	{"id":"recipe_fire_ring", "base":"fire_ring", "name":"灼环火种", "tags":["fire","fire"], "rate":0.60},
 	{"id":"recipe_venom_wind", "base":"venom_wind", "name":"腐风瓶", "tags":["poison","wind"], "rate":0.60, "requires":"corrosion"},
 ]

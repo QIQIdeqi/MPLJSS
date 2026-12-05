@@ -23,11 +23,11 @@
 | 逐火引线 | `ui/quest-complete`、`arcane/arcane-beam`、`fire/fireball`、`impacts/hit-spark` | 横幅切片铺出弯折引线，燃点与火头沿同一条实际判伤路径移动。 |
 | 离心铸星 | `nature/boulder`、`ice/ice-shatter`、`fire/fireball`、`impacts/blunt-hit` | 铜色矿质碎片在炉心旋聚成星，第一次撞击时从接触点裂为三枚。 |
 | 折光晶牢 | `ice/ice-crystal`、`pickups/crystal-shard`、`arcane/arcane-beam`、`ice/ice-shatter` | 三个固定顶点之间长出半透明晶壁，折光沿晶面汇合，塌缩时迸出碎晶。 |
-| 噬晶滚核 | `nature/boulder`、`ice/ice-crystal`、`ice/ice-shatter`、`explosions/dirt-explosion` | 矿核、齿冠和贴地沉尘沿同一路径推进，命中后可见轮廓随判伤半径变大。 |
+| 噬晶滚核 | `arcane/arcane-orb`、`pickups/gem-spin`、`explosions/dirt-explosion` | 青金色玻璃壳包住持续翻面的琥珀晶心。命中成长时，碎矿向内聚拢，双轨的跨度随真实判伤宽度变大。贴地砂尘始终落在行进方向后方，折返时晶心和外壳沿来时的角度回滚。 |
 | 缝影拉链 | `ui/quest-complete`、`arcane/arcane-beam`、`projectiles/laser-bolt`、`impacts/hit-spark` | 横幅切成链齿，光丝作为影缝，两端梭头同时向中央合扣。 |
 | 逆沸天平 | `pickups/potion`、`shadow/soul-drain`、`arcane/arcane-beam`、`ui/quest-complete`、`water/geyser`、`ice/ice-shatter`、`explosions/smoke-bomb` | 沸液盘装填，实挡伤害生成配重。横梁反倾，裁掉罐体的烟团片段从阀嘴排出。 |
 
-新增配方见[星火组合切片](../../../tools/eleven_remix/star_recipes.json)与[以太组合切片](../../../tools/eleven_remix/aether_recipes.json)。晶核两招直接取用已有图集。
+新增配方见[星火组合切片](../../../tools/eleven_remix/star_recipes.json)、[晶核组合切片](../../../tools/eleven_remix/crystal_recipes.json)与[以太组合切片](../../../tools/eleven_remix/aether_recipes.json)。折光晶牢沿用基础技能图集。
 
 ## 烘焙与许可
 

@@ -58,9 +58,13 @@ func run() -> void:
 	check(profile.material_count("magic_shard") == 23 and profile.material_count("wind_crystal") == 23
 		and brew(["magic_shard", "wind_crystal"]).ability_id == "spark", "No double refund; retired ingredients use general recipe")
 	reset_fixture()
-	var collision := service.preview(["earth_core", "wind_crystal"])
-	check(collision.recipe_id == "recipe_collision" and is_equal_approx(collision.rate, 0.6)
-		and brew(["wind_crystal", "earth_core"]).ability_id == "collision", "冲撞双料、成功率及库存")
+	var reversal := service.preview(["earth_core", "wind_crystal"])
+	check(reversal.recipe_id == "recipe_reversal" and is_equal_approx(reversal.rate, 0.6)
+		and brew(["wind_crystal", "earth_core"]).ability_id == "reversal", "折返沿用旧配方和成功率")
+	var reserve := service.preview(["dew", "magic_shard"])
+	check(reserve.recipe_id == "recipe_reserve" and is_equal_approx(reserve.rate, 0.6)
+		and brew(["magic_shard", "dew"]).ability_id == "reserve", "蓄放双料、成功率及库存")
+	_test_reversal_migration()
 	reset_fixture()
 	var same := ["fire_powder", "fire_powder"]
 	profile.material_inventory.fire_powder = 1
@@ -159,3 +163,39 @@ func run() -> void:
 		and profile.material_count("slag") == 21, "Insufficient fire powder cannot be exchanged")
 	print("WORKSHOP_RULES checks=%d failures=%d" % [checks, failures])
 	quit(1 if failures else 0)
+
+func _test_reversal_migration() -> void:
+	reset_fixture()
+	var old_data := profile.save
+	old_data.set_value("ability_inventory", "collision", 2)
+	old_data.set_value("ability_inventory", "reversal", 1)
+	old_data.set_value("ability_inventory", "collision~flawed~rush", 1)
+	old_data.set_value("ability_inventory", "collision~q2~aftershock", 3)
+	old_data.set_value("recipe_state", "states", {"recipe_collision":"found"})
+	old_data.set_value("entry", "items", ["collision~q2~aftershock", "echo", "collision"])
+	old_data.set_value("entry", "ability_id", "collision")
+	old_data.set_value("entry", "last_id", "old_entry")
+	old_data.set_value("entry", "level_id", "greyford_01")
+	old_data.set_value("workshop", "state", {"favorite":"recipe_collision", "tracked":"recipe_collision",
+		"discoveries":{"recipe_collision":{"version":2, "last":"漏封的冲撞符文·急引章"}},
+		"next_sequence":8,"receipt":{"sequence":7, "result":{"recipe_id":"recipe_collision",
+			"ability_id":"collision~flawed~rush","message":"漏封的冲撞符文·急引章"}}})
+	profile.load_profile()
+	profile.load_profile()
+	check(profile.ability_count("reversal") == 3 and profile.ability_count("reversal~flawed~rush") == 1
+		and profile.ability_count("reversal~q2~aftershock") == 3 and profile.ability_count("collision") == 0,
+		"Load merges old and new stock once and preserves every workshop variant")
+	check(profile.workshop.favorite == "recipe_reversal" and profile.workshop.tracked == "recipe_reversal"
+		and profile.workshop.discoveries.get("recipe_reversal", {}).get("last") == "漏封的折返符文·急引章"
+		and profile.recipe_state("recipe_reversal") == "found" and not profile.recipe_states.has("recipe_collision"),
+		"Recipe journal, labels, tracking and pin survive rune replacement")
+	check(profile.workshop.receipt.result.ability_id == "reversal~flawed~rush" and profile.workshop.next_sequence == 8
+		and profile.workshop.receipt.sequence == 7 and profile.workshop.receipt.result.recipe_id == "recipe_reversal",
+		"Migration preserves the prior workshop receipt and transaction sequence")
+	check(profile.commit_entry_items(["reversal~q2~aftershock", "echo", "reversal"], "greyford_01", "old_entry")
+		and profile.ability_count("reversal") == 3 and old_data.get_value("entry", "ability_id") == "reversal",
+		"Retry of a migrated entry preserves slot order and never charges again")
+	profile.save_profile()
+	profile.load_profile()
+	check(profile.ability_count("reversal") == 3 and not old_data.has_section_key("ability_inventory", "collision")
+		and old_data.get_value("workshop", "state").tracked == "recipe_reversal", "Migrated save reloads idempotently")
