@@ -3,21 +3,25 @@ extends SceneTree
 const SKILLS := preload("res://data/skills/skill_data.gd")
 
 func _init() -> void:
-	assert(SKILLS.ROWS.size() == 31, "扩展后应有三十一个可装备基础技能")
+	assert(SKILLS.ROWS.size() == 40, "四系共四十个可装备基础技能")
 	assert(not SKILLS.ids().has("magic_bolt"), "魔法弹必须留在独立普通攻击")
-	assert(SKILLS.CHAINS.size() == 15, "应当有十五组固定配方")
+	assert(SKILLS.CHAINS.size() == 20, "四系共二十组固定配方")
 	var expected := ["熔火炉", "雷衣", "回浪镜", "回流锚", "净路剂", "晶门", "寒晶墙", "照影", "收露瓶",
-		"逐火引线", "离心铸星", "折光晶牢", "噬晶滚核", "缝影拉链", "逆沸天平"]
-	assert(SKILLS.CHAINS.map(func(recipe: Dictionary) -> String: return recipe.name) == expected)
+		"逐火引线", "离心铸星", "折光晶牢", "噬晶滚核", "缝影拉链", "逆沸天平",
+		"百叶焰灯", "行雨架", "截流闸", "翻岩台", "刻魂唱盘"]
+	var recipes := SKILLS.CHAINS.map(func(recipe: Dictionary) -> String: return recipe.name)
+	for recipe_name: String in expected:
+		assert(recipes.count(recipe_name) == 1)
 	var attribute_counts := {}
 	for row in SKILLS.ROWS:
 		var values: Array = row.vulnerability if row.behavior == SKILLS.BEHAVIOR_MARK else row.power
 		assert(values.size() == 5, "%s 的效果等级表不完整" % row.id)
 		assert((row.cooldowns as Array).size() == 5, "%s 的冷却等级表不完整" % row.id)
 		attribute_counts[row.attribute] = int(attribute_counts.get(row.attribute, 0)) + 1
+	assert(attribute_counts == {"星火": 10, "潮汐": 10, "晶核": 10, "以太": 10})
 	for chain: Dictionary in SKILLS.CHAINS:
 		attribute_counts[chain.attribute] += 1
-	assert(attribute_counts == {"星火": 12, "潮汐": 10, "晶核": 12, "以太": 12})
+	assert(attribute_counts == {"星火": 15, "潮汐": 15, "晶核": 15, "以太": 15})
 	var ids := SKILLS.ids()
 	assert(ids.has("sk_brittle_mark") and not ids.has("sk_clay_homunculus"), "脆化刻印应替代炼金魔偶奖励")
 	_check_upgrade_pool()
@@ -59,7 +63,7 @@ func _check_upgrade_pool() -> void:
 		assert(is_equal_approx(skills.combo_rules.commit(chain.id), 1.36))
 		assert(float(skills.chain_cooldowns.get(chain.id)) == chain.cooldown)
 		assert(skills.combo_rules.commit(chain.id) == 0.0)
-	assert(paired.size() == 30 and not paired.has("sk_mist_flask") and paired.has("sk_spirit_gel"))
+	assert(paired.size() == 40 and paired["sk_mist_flask"] == &"combo_rain_rack")
 
 	var retired := {
 		"link_blast_mark": ["sk_blast_flask", "sk_brittle_mark"],

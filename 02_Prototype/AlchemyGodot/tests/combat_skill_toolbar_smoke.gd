@@ -122,7 +122,7 @@ func run() -> void:
 	check(scene.roll_skill_draft() and scene.skill_points == 0 and not scene.skill_draft.is_empty(), "one paid draft remains after point is consumed")
 	await tap(KEY_ESCAPE)
 	check(not scene.skill_alchemy_open() and hud.panel.is_empty() and not paused, "Esc dismisses only the alchemy modal")
-	check(not action.disabled and action.tooltip_text.contains("继续") and not hud.skill_upgrade_buttons[1].visible, "zero-point draft can reopen via Q but cannot offer a plus")
+	check(not action.disabled and action.tooltip_text.contains("候选") and not hud.skill_upgrade_buttons[1].visible, "zero-point draft can reopen via Q but cannot offer a plus")
 	check(not ready_rim.visible and keycap.self_modulate == normal_keycap, "paid draft at zero stays usable without the positive-point highlight")
 	await tap(KEY_Q)
 	check(scene.skill_alchemy_open() and scene.skill_points == 0 and not scene.skill_draft.is_empty(), "paid draft reopens without charging again")

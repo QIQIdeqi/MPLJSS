@@ -439,8 +439,8 @@ func _stage_combat() -> void:
 	var attribute_counts := {}
 	for row: Dictionary in DATA.ROWS + DATA.CHAINS:
 		attribute_counts[row.attribute] = int(attribute_counts.get(row.attribute, 0)) + 1
-	_expect(pool.size() == 31 and DATA.CHAINS.size() == 15
-		and attribute_counts == {"星火":12, "潮汐":10, "晶核":12, "以太":12},
+	_expect(pool.size() == 40 and DATA.CHAINS.size() == 20
+		and attribute_counts == {"星火":15, "潮汐":15, "晶核":15, "以太":15},
 		"starting reward pool and fixed recipes match the four attribute totals")
 	for id in IDS:
 		var button: Button = stage._panel._skill_toggles.get(id)

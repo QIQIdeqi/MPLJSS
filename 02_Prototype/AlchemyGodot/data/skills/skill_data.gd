@@ -194,9 +194,63 @@ const ROWS := [
 		"color": COLOR_AETHER, "base_damage": 1.0, "power": [18.0, 21.0, 23.0, 26.0, 29.0],
 		"cooldowns": [8.0, 8.0, 7.68, 7.68, 7.36], "range_units": 4.0, "heal": [6.0, 7.0, 8.0, 9.0, 10.0],
 	},
+	{
+		"id": "sk_carbon_paper", "name": "炭纹折纸", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": &"carbon_paper",
+		"description": "火纸在最近敌人脚下向左右弹开，横扫一排敌人。",
+		"color": COLOR_STARFIRE, "base_damage": 1.0, "power": [25.0, 29.0, 33.0, 36.0, 40.0],
+		"cooldowns": [3.3, 3.3, 3.17, 3.17, 3.04], "range_units": 4.5,
+	},
+	{
+		"id": "sk_furnace_lens", "name": "炉芯透镜", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": &"furnace_lens",
+		"description": "朝最近敌人射出一束细火光，贯穿它和身后的敌人。",
+		"color": COLOR_STARFIRE, "base_damage": 1.0, "power": [30.0, 34.0, 39.0, 43.0, 48.0],
+		"cooldowns": [3.8, 3.8, 3.65, 3.65, 3.5], "range_units": 5.5,
+	},
+	{
+		"id": "sk_condensing_tube", "name": "冷凝管", "category": "进攻", "attribute": ATTRIBUTE_TIDE, "behavior": &"condensing_tube",
+		"description": "朝最近敌人砸下一颗重水滴，打伤落点附近的怪。",
+		"color": COLOR_TIDE, "base_damage": 1.0, "power": [26.0, 30.0, 34.0, 38.0, 42.0],
+		"cooldowns": [3.3, 3.3, 3.17, 3.17, 3.04], "range_units": 5.0, "radius_units": 0.72,
+	},
+	{
+		"id": "sk_wash_bottle", "name": "弯嘴洗瓶", "category": "进攻", "attribute": ATTRIBUTE_TIDE, "behavior": &"wash_bottle",
+		"description": "朝最近敌人喷出一股细水柱，再向一侧扫过。",
+		"color": COLOR_TIDE, "base_damage": 1.0, "power": [23.0, 26.0, 30.0, 33.0, 37.0],
+		"cooldowns": [3.0, 3.0, 2.88, 2.88, 2.76], "range_units": 3.0,
+	},
+	{
+		"id": "sk_flow_baffle", "name": "折流板", "category": "控制", "attribute": ATTRIBUTE_TIDE, "behavior": &"flow_baffle",
+		"description": "斜板向侧面拍开近身敌人。普通怪被拨开，首领只受伤害。",
+		"color": COLOR_TIDE, "base_damage": 1.0, "power": [18.0, 21.0, 23.0, 26.0, 29.0],
+		"cooldowns": [3.7, 3.7, 3.55, 3.55, 3.4], "range_units": 1.8,
+	},
+	{
+		"id": "sk_crystal_spring", "name": "晶簧片", "category": "控制", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": &"crystal_spring",
+		"description": "薄晶在最近敌人脚下弹直，击伤踩在上面的怪，并将普通怪短暂弹起。",
+		"color": COLOR_CRYSTAL_CORE, "base_damage": 1.0, "power": [20.0, 23.0, 26.0, 29.0, 32.0],
+		"cooldowns": [3.8, 3.8, 3.65, 3.65, 3.5], "range_units": 4.0, "radius_units": 0.58,
+	},
+	{
+		"id": "sk_rift_wedge", "name": "裂岩楔", "category": "进攻", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": &"rift_wedge",
+		"description": "矿楔从最近敌人脚下向后劈出一道地裂，打伤沿线的怪。",
+		"color": COLOR_CRYSTAL_CORE, "base_damage": 1.0, "power": [30.0, 34.0, 39.0, 43.0, 48.0],
+		"cooldowns": [4.0, 4.0, 3.84, 3.84, 3.68], "range_units": 4.75,
+	},
+	{
+		"id": "sk_effigy_wax", "name": "代形蜡", "category": "进攻", "attribute": ATTRIBUTE_AETHER, "behavior": &"effigy_wax",
+		"description": "捏碎蜡像，重创对应敌人。优先选择精英或首领。",
+		"color": COLOR_AETHER, "base_damage": 1.0, "power": [44.0, 51.0, 57.0, 64.0, 70.0],
+		"cooldowns": [4.5, 4.5, 4.32, 4.32, 4.14], "range_units": 5.0,
+	},
+	{
+		"id": "sk_tuning_fork", "name": "传音叉", "category": "进攻", "attribute": ATTRIBUTE_AETHER, "behavior": &"tuning_fork",
+		"description": "音叉在最近敌人身边敲响，一圈声浪震伤周围的怪。",
+		"color": COLOR_AETHER, "base_damage": 1.0, "power": [24.0, 28.0, 31.0, 35.0, 38.0],
+		"cooldowns": [3.6, 3.6, 3.46, 3.46, 3.31], "range_units": 4.5, "radius_units": 1.2,
+	},
 ]
 
-# 固定组合由两项已装备的基础技能解锁，独立于基础技能池和技能槽。
+# 两项素材各有一级即可解锁配方；fusion 配方接替素材施放，其余配方额外施放。
 const CHAINS: Array[Dictionary] = [
 	{"id": &"combo_furnace", "name": "熔火炉", "parents": ["sk_blast_flask", "sk_fire_oil"],
 		"attribute": ATTRIBUTE_STARFIRE, "cooldown": 9.0, "color": COLOR_STARFIRE},
@@ -234,6 +288,21 @@ const CHAINS: Array[Dictionary] = [
 	{"id": &"combo_distilling_scales", "name": "逆沸天平", "fusion": true, "parents": ["sk_wraith_whale", "sk_vital_scales"],
 		"attribute": ATTRIBUTE_AETHER, "cooldown": 11.0, "color": COLOR_AETHER,
 		"description": "头顶沸秤能挡下一击的部分伤害。砝码按实挡伤害压低秤盘，将双倍伤害的蒸汽喷向敌人。"},
+	{"id": &"combo_louver_lamp", "name": "百叶焰灯", "fusion": true, "parents": ["sk_carbon_paper", "sk_furnace_lens"],
+		"attribute": ATTRIBUTE_STARFIRE, "cooldown": 4.9, "color": COLOR_STARFIRE, "base_damage": 65.0, "range_units": 3.6,
+		"description": "灯罩朝近敌张开，一扇火光瞬间照伤前方怪群。"},
+	{"id": &"combo_rain_rack", "name": "行雨架", "parents": ["sk_mist_flask", "sk_condensing_tube"],
+		"attribute": ATTRIBUTE_TIDE, "cooldown": 7.2, "color": COLOR_TIDE, "base_damage": 29.0, "range_units": 5.0,
+		"description": "雨架在最近敌人头顶凝雾成雨，一排雨柱齐落，击伤雨幕中的敌人。"},
+	{"id": &"combo_sluice_gate", "name": "截流闸", "fusion": true, "parents": ["sk_wash_bottle", "sk_flow_baffle"],
+		"attribute": ATTRIBUTE_TIDE, "cooldown": 4.5, "color": COLOR_TIDE, "base_damage": 50.0, "range_units": 3.5,
+		"description": "水闸从最近敌人两侧同时合拢，夹伤两闸之间的一排怪。"},
+	{"id": &"combo_tilting_slab", "name": "翻岩台", "fusion": true, "parents": ["sk_crystal_spring", "sk_rift_wedge"],
+		"attribute": ATTRIBUTE_CRYSTAL_CORE, "cooldown": 5.0, "color": COLOR_CRYSTAL_CORE, "base_damage": 58.0, "range_units": 4.5,
+		"description": "近敌脚下的岩板侧翻，把一片普通怪掀向同一侧。首领留在原位受击。"},
+	{"id": &"combo_soul_record", "name": "刻魂唱盘", "fusion": true, "parents": ["sk_effigy_wax", "sk_tuning_fork"],
+		"attribute": ATTRIBUTE_AETHER, "cooldown": 4.8, "color": COLOR_AETHER, "base_damage": 48.0, "range_units": 5.0,
+		"description": "唱针一落，最近至多三名敌人的蜡印同时震响，各受一击。"},
 ]
 
 static func combo_by_id(combo_id: StringName) -> Dictionary:

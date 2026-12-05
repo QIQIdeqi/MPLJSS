@@ -34,6 +34,7 @@ const SKILL_AREA_CANVAS := preload("res://scripts/fx/skill_area_canvas.gd")
 const V2_SKILL_FX := preload("res://scripts/v2_skill_fx.gd")
 const EXPANSION_FX := preload("res://scripts/skill_expansion_fx.gd")
 const NEW_SKILL_FX := preload("res://scripts/eleven_skill_fx.gd")
+const SIMPLE_FAMILY_FX := preload("res://scripts/simple_family_fx.gd")
 const COMBO_FX_CANVAS := preload("res://scripts/combo_fx_canvas.gd")
 const SKILLS := preload("res://data/skills/skill_data.gd")
 const SKILL_MOBILITY := preload("res://scripts/skills/skill_mobility.gd")
@@ -2325,6 +2326,13 @@ func on_synergy_effect(syn: Dictionary, at: Vector2) -> void:
 # info: {"skill_id", "event", "from", "target", "color", "radius", "speed", "split_side", "state"}
 func play_skill_fx(info: Dictionary) -> void:
 	var skill_id: String = String(info.get("skill_id", ""))
+	if SIMPLE_FAMILY_FX.supports(skill_id):
+		if not ended and not boss_death:
+			if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view):
+				hd_view.world_view.show_skill_fx(info)
+			else:
+				SIMPLE_FAMILY_FX.start_canvas(effects, info)
+		return
 	var combo := SKILLS.combo_by_id(StringName(skill_id))
 	if not combo.is_empty():
 		if ended or boss_death:

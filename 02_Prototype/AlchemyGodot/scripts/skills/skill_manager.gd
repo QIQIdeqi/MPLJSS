@@ -10,6 +10,7 @@ const SKILLS := preload("res://data/skills/skill_data.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 const COMBO_RULES := preload("res://scripts/skills/skill_combo_rules.gd")
 const EXPANDED := preload("res://scripts/skills/expanded_skill_combat.gd")
+const SIMPLE_FAMILY := preload("res://scripts/skills/simple_family_combat.gd")
 const BLAST_FLASK := &"sk_blast_flask"
 const BRITTLE_FLASK := &"sk_brittle_mark"
 const SPLIT_LAUNCH_OFFSET := 16.0
@@ -77,6 +78,7 @@ func add_skill(skill_id: StringName) -> bool:
 		for state in active.duplicate():
 			var source: SkillRuntime = state.get("runtime")
 			if source != null and source.fusion_recipe == runtime.fusion_recipe:
+				SIMPLE_FAMILY.release_lifts(state)
 				state.finished = true
 				active.erase(state)
 		if not echo.is_empty() and runtime.fusion_recipe.parents.has(String(echo.source)):
@@ -134,6 +136,7 @@ func clear_active() -> void:
 	combat_clock = 0.0
 	_clear_echo()
 	for state in active:
+		SIMPLE_FAMILY.release_lifts(state)
 		state.finished = true
 	active.clear()
 	for mark: Dictionary in brittle_marks.values():
@@ -157,6 +160,9 @@ func cast_equipped(delta: float, player_pos: Vector2, enemies: Array, apply_hit:
 		if generation != _battle_generation:
 			return
 		runtime.tick(delta / cooldown_scale)
+		SIMPLE_FAMILY.try_recipe(self, runtime, player_pos, enemies, context)
+		if generation != _battle_generation:
+			return
 		if not runtime.ready() or not fusion_for(runtime).is_empty():
 			continue
 		if _cast_extension(runtime, player_pos, enemies, context):
@@ -182,6 +188,8 @@ func _begin_cast(runtime: SkillRuntime) -> bool:
 
 # 返回 true 代表此技能走扩展规则，等待触发时也不进入旧的自动索敌流程。
 func _cast_extension(runtime: SkillRuntime, from: Vector2, enemies: Array, context: Dictionary) -> bool:
+	if SIMPLE_FAMILY.try_base(self, runtime, from, enemies, context):
+		return true
 	if expanded.try_cast(self, runtime, from, enemies, context):
 		return true
 	var split := _supports_modifier(runtime, ABILITIES.ABILITY_SPLIT)
@@ -579,6 +587,8 @@ func _update_active(delta: float, player_pos: Vector2, enemies: Array, apply_hit
 		var state := active[index]
 		var finished := false
 		match String(state.kind):
+			"simple_family":
+				finished = SIMPLE_FAMILY.advance(self, state, delta, enemies, apply_hit, context)
 			"expanded":
 				finished = expanded.advance(self, state, delta, player_pos, enemies, apply_hit, context)
 			"extension_toss":

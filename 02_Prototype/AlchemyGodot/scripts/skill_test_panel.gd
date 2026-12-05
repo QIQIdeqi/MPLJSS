@@ -19,8 +19,19 @@ const COMBO_TIPS := {
 	&"combo_crystal_rollers": "三根木桩逐个偏离中线，观察长大的晶核能否碾到后两根。",
 	&"combo_copy_film": "两根可移动木桩会被拉向同一个缝口。夹合时观察它们的位置与掉血时刻。",
 	&"combo_distilling_scales": "布置后会受到一次 18 点测试攻击。观察秤盘承压反倾、蒸汽喷敌，以及实际扣血。",
+	&"combo_louver_lamp": "面对木桩站定，看扇形火光一次扫中前方的目标。",
+	&"combo_rain_rack": "雨架会自行落雨。可同时观察迷雾瓶铺雾、冷凝管落水和雨架齐落。",
+	&"combo_sluice_gate": "看两侧水闸同时合拢，夹在中间的木桩各受一次伤害。",
+	&"combo_tilting_slab": "点「布置可移动木桩」，观察一块岩板把多根木桩掀向同一侧。",
+	&"combo_soul_record": "选择五根木桩，观察最近三根身上的蜡印同时震响。",
+}
+const BASE_EXAMPLES := {
+	&"sk_flow_baffle": "布置可移动木桩",
+	&"sk_crystal_spring": "布置可移动木桩",
+	&"sk_effigy_wax": "布置远近与精英",
 }
 const TEST_CONDITIONS := {
+	&"combo_tilting_slab": "布置可移动木桩",
 	&"combo_thunder_coat": "测试受击",
 	&"combo_tide_mirror": "发射测试敌弹",
 	&"combo_rewind_anchor": "模拟追兵靠近",
@@ -280,7 +291,7 @@ func _show_page(index: int) -> void:
 	_scroll.scroll_vertical = 0
 
 func _trigger_test_condition() -> void:
-	if _tabs.current_tab == 0 and _selected_skill == &"sk_mica_armor":
+	if _tabs.current_tab == 0 and (_selected_skill == &"sk_mica_armor" or BASE_EXAMPLES.has(_selected_skill)):
 		stage.prepare_test_condition(_selected_skill)
 		_refresh()
 	elif TEST_CONDITIONS.has(_selected_combo):
@@ -291,6 +302,10 @@ func _refresh_test_condition_button() -> void:
 	var caption: String = TEST_CONDITIONS.get(_selected_combo, "")
 	var manager: SkillManager = stage.test_skills()
 	var runtime := manager.runtime_for(_selected_skill)
+	if _tabs.current_tab == 0 and BASE_EXAMPLES.has(_selected_skill) and runtime != null and manager.fusion_for(runtime).is_empty():
+		_test_condition_button.text = BASE_EXAMPLES[_selected_skill]
+		_test_condition_button.visible = true
+		return
 	if _tabs.current_tab == 0 and _selected_skill == &"sk_mica_armor" and runtime != null and manager.fusion_for(runtime).is_empty():
 		_test_condition_button.text = "模拟受击（20 点）"
 		_test_condition_button.visible = true

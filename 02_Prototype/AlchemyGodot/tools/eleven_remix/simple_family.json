@@ -1,0 +1,72 @@
+{
+  "water_jet": {
+    "source": "water/water-jet",
+    "options": {"palette":["#102b34","#18434e","#245e63","#368983","#59b1a8","#93dfd2","#bdf2e5","#e6fff8"]},
+    "range": [0,0.93],
+    "crop": [12,19,140,40]
+  },
+  "water_bead": {
+    "source": "water/drip",
+    "options": {"palette":["#102b34","#18434e","#245e63","#368983","#59b1a8","#93dfd2","#bdf2e5","#e6fff8"],"source":false,"height":62},
+    "range": [0.32,0.48],
+    "crop": [29,14,15,15]
+  },
+  "water_crown": {
+    "source": "water/splash",
+    "options": {"palette":["#102b34","#18434e","#245e63","#368983","#59b1a8","#93dfd2","#bdf2e5","#e6fff8"],"stone":false},
+    "range": [0.085,0.57]
+  },
+  "water_glass": {
+    "source": "pickups/potion",
+    "options": {"palette":["#102b34","#18434e","#245e63","#368983","#59b1a8","#93dfd2","#bdf2e5","#e6fff8"]},
+    "range": [0.18,0.27],
+    "crop": [18,26,21,32]
+  },
+  "water_shutter": {
+    "source": "ice/ice-shatter",
+    "options": {"palette":["#102b34","#18434e","#245e63","#368983","#59b1a8","#93dfd2","#bdf2e5","#e6fff8"]},
+    "range": [0,0.16],
+    "crop": [48,54,44,38]
+  },
+  "water_crest": {
+    "source": "water/wave-crash",
+    "options": {"palette":["#102b34","#18434e","#245e63","#368983","#59b1a8","#93dfd2","#bdf2e5","#e6fff8"]},
+    "range": [0.26,0.58],
+    "crop": [48,32,105,59]
+  },
+  "water_vapour": {
+    "source": "explosions/smoke-bomb",
+    "options": {"palette":["#102b34","#18434e","#245e63","#368983","#59b1a8","#93dfd2","#bdf2e5","#e6fff8"]},
+    "range": [0.23,0.42],
+    "crop": [41,66,178,82]
+  },
+  "stone_fault": {
+    "source": "nature/quake",
+    "options": {"palette":["#192337","#26354a","#435774","#566b85","#8496b3","#bdcee6","#e0e9f4","#f6f8ff"],"glow":["#435774","#7187a5","#9bacc9","#d2e0ef","#f8f9ff"]},
+    "range": [0.04,0.42],
+    "crop": [28,67,232,34]
+  },
+  "wax_effigy": {
+    "source": "critters/ghost",
+    "options": {"palette":["#271e39","#352843","#604770","#7f648e","#a28ab6","#d3bee7","#e8dcf3","#f7f1ff"]},
+    "range": [0.08,0.33],
+    "crop": [25,15,48,65]
+  },
+  "wax_resonance": {
+    "source": "water/ripples",
+    "options": {"palette":["#271e39","#352843","#604770","#7f648e","#a28ab6","#d3bee7","#e8dcf3","#f7f1ff"]},
+    "range": [0.03,0.92]
+  },
+  "wax_seal": {
+    "source": "shadow/hex-sigil",
+    "options": {"palette":["#271e39","#352843","#604770","#7f648e","#a28ab6","#d3bee7","#e8dcf3","#f7f1ff"]},
+    "range": [0.42,0.71],
+    "crop": [61,41,46,42]
+  },
+  "fire_fan": {
+    "source": "fire/flamethrower",
+    "options": {"palette":["#271a22","#572b27","#863c30","#b65436","#e57a43","#ffae63","#ffe0a6","#fff7da"]},
+    "range": [0.1,0.94],
+    "crop": [28,34,143,49]
+  }
+}

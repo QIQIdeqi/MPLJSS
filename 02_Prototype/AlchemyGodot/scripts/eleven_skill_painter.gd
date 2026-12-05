@@ -107,6 +107,10 @@ func ground(key: String, phase: float, at: Vector2, height: float, axis: Vector2
 	quad(key, phase, _point(at, height), _ground(axis), _ground(cross_axis), tint)
 
 
+func _sheet(key: String) -> Texture2D:
+	return SHEETS[key]
+
+
 func _region(tex: Texture2D, phase: float) -> Rect2:
 	var cell := tex.get_size() / GRID
 	var frame := clampi(floori(phase * 24), 0, 23)
@@ -123,7 +127,7 @@ func ground_clipped(key: String, phase: float, at: Vector2, height: float, axis:
 	var rect := PackedVector2Array([corner, corner + axis, corner + axis + cross_axis, corner + cross_axis])
 	if Geometry2D.is_polygon_clockwise(rect):
 		rect.reverse()
-	var tex: Texture2D = SHEETS[key]
+	var tex: Texture2D = _sheet(key)
 	var region := _region(tex, phase)
 	for polygon in Geometry2D.intersect_polygons(rect, outline):
 		var indices := Geometry2D.triangulate_polygon(polygon)
@@ -195,7 +199,7 @@ func quad(key: String, phase: float, center: Vector3, right: Vector3, down: Vect
 		tint := Color.WHITE) -> void:
 	if right.cross(down).length_squared() < 0.00001 or tint.a <= 0.005:
 		return
-	var tex := PALETTE.texture_for(SHEETS[key], id)
+	var tex := PALETTE.texture_for(_sheet(key), id)
 	var region := _region(tex, phase)
 	var cell := region.size
 	if cursor == sprites.size():

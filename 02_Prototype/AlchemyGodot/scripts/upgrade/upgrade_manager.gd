@@ -194,6 +194,8 @@ func _upgrade_desc(skill: Dictionary, level: int) -> String:
 		return "融合技「%s」\n素材升至 Lv.%d 后，融合等级为 Lv.%d（取两项较低等级）。" % [
 			fusion.name, level, mini(level, partner_level)]
 	var stat: Array = EXPANSION_UPGRADE_STATS.get(StringName(skill.behavior), [])
+	if stat.is_empty() and float(skill.get("base_damage", 0.0)) == 1.0 and skill.get("power") is Array:
+		stat = ["power", "单次伤害", 1.0, ""]
 	if stat.is_empty():
 		return "伤害 +12%，冷却 −4%"
 	var values: Array = skill[stat[0]]

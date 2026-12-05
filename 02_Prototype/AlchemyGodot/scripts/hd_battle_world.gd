@@ -21,6 +21,7 @@ const BLAST_FLASK_FLIGHT := preload("res://scripts/blast_flask_flight.gd")
 const V2_SKILL_FX := preload("res://scripts/v2_skill_fx.gd")
 const EXPANSION_SKILL_FX := preload("res://scripts/skill_expansion_fx.gd")
 const ELEVEN_SKILL_FX := preload("res://scripts/eleven_skill_fx.gd")
+const SIMPLE_FAMILY_FX := preload("res://scripts/simple_family_fx.gd")
 const COMBO_FX_DATA := preload("res://scripts/combo_fx_composition.gd")
 const COMBO_FX_WORLD := preload("res://scripts/combo_fx_world.gd")
 const SPLIT_ALCHEMY_FX := preload("res://scripts/split_alchemy_fx.gd")
@@ -511,6 +512,11 @@ func raise_attack(impact: Node2D, from: Vector2, at: Vector2, tint: Color) -> vo
 # 视图中呈现同一次施法，避免效果被地面捕获画布压暗或遮挡。
 func show_skill_fx(info: Dictionary) -> void:
 	var skill_id := String(info.get("skill_id", ""))
+	if SIMPLE_FAMILY_FX.supports(skill_id):
+		var effect := SIMPLE_FAMILY_FX.new()
+		_add_v2_effect(effect, skill_id, String(info.event))
+		effect.start(info)
+		return
 	if ELEVEN_SKILL_FX.supports(skill_id):
 		var added := ELEVEN_SKILL_FX.new()
 		added.art.actor_basis = Basis(Vector3.RIGHT, ACTOR_CARD_TILT)

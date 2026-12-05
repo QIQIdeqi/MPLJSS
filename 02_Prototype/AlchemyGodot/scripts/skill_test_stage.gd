@@ -263,6 +263,9 @@ func set_test_half_health(enabled: bool) -> void:
 	reset_test_cooldowns()
 
 func prepare_test_condition(id: StringName) -> void:
+	if PANEL.BASE_EXAMPLES.has(id) and test_skills().has_skill(id):
+		_prepare_family_dummies(id)
+		return
 	if id == &"sk_mica_armor" and test_skills().mica_layers() > 0:
 		if hp <= 20.0:
 			hp = MAX_HP
@@ -276,6 +279,8 @@ func prepare_test_condition(id: StringName) -> void:
 		var target: Dictionary = test_skills().nearest_enemy(player.position, 3.2 * SKILLS.UNIT, enemies)
 		var at: Vector2 = player.position
 		match id:
+			&"combo_tilting_slab":
+				_prepare_family_dummies(id)
 			&"combo_moth_lamp", &"combo_hot_rivet", &"combo_polarizer", &"combo_crystal_rollers", &"combo_copy_film", &"combo_distilling_scales":
 				_prepare_recipe_example(id)
 			&"combo_thunder_coat":
@@ -306,6 +311,19 @@ func prepare_test_condition(id: StringName) -> void:
 					hp = MAX_HP * 0.5
 				var point: Vector2 = target.body.position if not target.is_empty() else at + Vector2.RIGHT * SKILLS.UNIT
 				independent_field.notify_kill(point, skill_action_context())
+
+func _prepare_family_dummies(id: StringName) -> void:
+	set_test_dummy_count(3)
+	_temporary_layout = true
+	player.position = TEST_SPAWN
+	test_basic_attack = false
+	var offsets := [Vector2(48, 0), Vector2(61, 15), Vector2(57, -15)]
+	if id == &"sk_effigy_wax":
+		offsets = [Vector2(68, -10), Vector2(122, 0), Vector2(90, 48)]
+		enemies[1].elite = true
+	for i in enemies.size():
+		enemies[i].anchored = false
+		enemies[i].body.position = TEST_SPAWN + offsets[i]
 
 func _prepare_recipe_example(id: StringName) -> void:
 	set_test_dummy_count(5 if id == &"combo_hot_rivet" else 3)
