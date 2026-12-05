@@ -7,6 +7,11 @@ var world_view: WORLD
 var village: Node2D
 var mask: ColorRect
 var mask_material: ShaderMaterial
+var coordinates: Label
+var reference_view: Transform3D
+var reference_size: Vector2
+var reference_focal_px: float
+var last_foot_position := Vector3.INF
 
 func attach(source: Node2D) -> void:
 	village = source
@@ -25,6 +30,15 @@ func attach(source: Node2D) -> void:
 	viewport.add_child(world_view)
 	var boundary := village.get_node("WalkBoundaries/RoadAndRiverbank")
 	world_view.setup(village.player, boundary.get_meta("outdoor_road"), village.cottage, village)
+	coordinates = village.get_node("Interface/WorldCoordinates")
+	coordinates.visible = OS.is_debug_build()
+	var layout := world_view.mapping.layout
+	reference_size = Vector2(layout.reference_size[0], layout.reference_size[1])
+	var eye := WORLD.V2_GAMEPLAY.vec(layout.camera.position)
+	var target := WORLD.V2_GAMEPLAY.vec(layout.camera.target)
+	reference_view = Transform3D(Basis.IDENTITY, eye).looking_at(target).inverse()
+	reference_focal_px = reference_size.y * 0.5 / tan(deg_to_rad(float(layout.camera.fov)) * 0.5)
+	update_coordinates()
 	mask = ColorRect.new()
 	mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -42,6 +56,7 @@ func _process(delta: float) -> void:
 	world_view.update_view(delta)
 	if village.has_method("refresh_town_quest_direction"):
 		village.refresh_town_quest_direction()
+	update_coordinates()
 	mask.visible = village.cottage.interior_t > 0.0
 	if not mask.visible:
 		return
@@ -51,6 +66,21 @@ func _process(delta: float) -> void:
 	mask_material.set_shader_parameter("viewport_size", Vector2(world_view.get_viewport().size))
 	mask_material.set_shader_parameter("mask_alpha", village.cottage.mask_alpha())
 	update_walker_mask()
+
+func update_coordinates() -> void:
+	var foot := world_view.walker_card.global_position
+	if not coordinates.visible or foot == last_foot_position:
+		return
+	last_foot_position = foot
+	# Project into the fixed art reference, independent of the gameplay camera and window.
+	var point := reference_view * foot
+	var image_position := "原图范围外"
+	if point.z < 0.0:
+		var pixel := Vector2i((reference_size * 0.5 + Vector2(point.x, -point.y) * (reference_focal_px / -point.z)).round())
+		image_position = "原图 px  %s" % pixel
+		if not Rect2i(Vector2i.ZERO, Vector2i(reference_size)).has_point(pixel):
+			image_position += " · 图外"
+	coordinates.text = "莉莉塔脚下  ·  F3\nX %.2f   Z %.2f   Y %.2f\n%s" % [foot.x, foot.z, foot.y, image_position]
 
 func update_walker_mask() -> void:
 	var walker := world_view.walker_card
@@ -81,6 +111,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	match event.physical_keycode:
+		KEY_F3:
+			coordinates.visible = not coordinates.visible
+			update_coordinates()
 		KEY_T:
 			world_view.preview_next_time()
 		KEY_P:

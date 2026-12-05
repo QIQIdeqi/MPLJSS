@@ -5,6 +5,13 @@ const DATA := ASSET_DIR + "full_restoration/layout.json"
 const FACETS := preload("res://scripts/village_v2_faceted_landmark.gd")
 const CORNER_HOUSE := preload("res://scripts/village_v2_corner_house.gd")
 const FARM_SAMPLE := preload("res://scenes/village_v2_farm_edge_sample.tscn")
+const GARDEN_CROPS := [
+	["carrot_top", "sprout", "carrot_top", "sprout", "carrot_top", "sprout", "carrot_top"],
+	["cabbage", "lettuce", "cabbage", "cabbage", "lettuce", "cabbage", "lettuce"],
+	["herb", "carrot_top", "herb", "herb", "carrot_top", "herb", "carrot_top"],
+	["lettuce", "cabbage", "lettuce", "lettuce", "cabbage", "lettuce", "cabbage"],
+	["staked_tomato", "herb", "staked_tomato", "herb", "staked_tomato", "herb", "staked_tomato"],
+]
 const NORTH_ROADS := ["northern_road", "east_road", "southeast_road", "gate_entry", "alchemy_road", "west_stair_road"]
 const ROAD_HEIGHT := 0.019
 
@@ -33,17 +40,12 @@ func build(world: Node3D) -> void:
 	for road_id: String in layout.paths:
 		if road_id.ends_with("_bank") or road_id in NORTH_ROADS:
 			continue
-		var road_mesh := surface(road_id, ribbon(raised(points(layout.paths[road_id]), ROAD_HEIGHT), 1.05), host._tiled_mat("tile_dirt_road.png", Vector3.ONE), false)
-		if road_mesh != null:
-			road_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var road_outline := ground_outline(ribbon(points(layout.paths[road_id]), 1.05))
+		for land in Geometry2D.intersect_polygons(road_outline, ground_outline(south_ground)):
+			build_dirt_surface(land, host._tiled_mat("tile_dirt_road.png", Vector3.ONE),
+				ROAD_HEIGHT, road_id, road_id + "_fringe")
 	build_well_plaza(north_ground)
-	for plot_index in layout.farm.size():
-		var poly := raised(points(layout.farm[plot_index]), 0.026)
-		var sample = FARM_SAMPLE.instantiate()
-		sample.name = "FarmSample" if plot_index == 3 else "FarmPlot_%d" % plot_index
-		sample.auto_build_on_ready = false
-		add_child(sample)
-		sample.build(host, poly, farm_plot_config(plot_index))
+	build_garden()
 	preload("res://scripts/village_v2_farm_props.gd").build(self)
 	for bridge in layout.bridges:
 		walkway(bridge, true)
@@ -76,70 +78,45 @@ func build(world: Node3D) -> void:
 		mesh_beam("TerraceFoundation", a-Vector3.UP*0.33,b-Vector3.UP*0.33,0.24,0.64, host._tiled_mat("tile_stone_bank.png",Vector3.ONE))
 	place_landmarks()
 	place_greenery()
+	preload("res://scripts/village_v2_mill_garden.gd").build(self)
 
-func farm_plot_config(plot_index: int) -> Dictionary:
-	match plot_index:
-		0:
-			# West bridge roadside plot: shallow depth (~0.83u), 2x4 low-to-mid seedlings, U-fence clear of loop.
-			return {
-				"furrow_count": 2,
-				"crop_layout": [
-					{"id": "cabbage", "along": 0.27, "depth": 0.16, "flip": true},
-					{"id": "sprout", "along": 0.73, "depth": 0.16, "flip": false},
-					{"id": "carrot_top", "along": 0.27, "depth": 0.39, "flip": true},
-					{"id": "sprout", "along": 0.73, "depth": 0.39, "flip": true},
-					{"id": "herb", "along": 0.27, "depth": 0.62, "flip": false},
-					{"id": "lettuce", "along": 0.73, "depth": 0.62, "flip": true},
-					{"id": "cabbage", "along": 0.27, "depth": 0.85, "flip": false},
-					{"id": "staked_tomato", "along": 0.73, "depth": 0.85, "flip": false},
-				],
-				"fence_north": true,
-				"fence_west": true,
-				"fence_east": true,
-				"fence_return_depth": 0.52,
-				"fence_depth_inset": 0.92,
-				"mirror_details": true,
-			}
-		1:
-			# Open roadside headland between the outer fenced plots.
-			return {
-				"crop_layout": [
-					{"id": "sprout", "along": 0.19, "depth": 0.16, "flip": true},
-					{"id": "carrot_top", "along": 0.50, "depth": 0.16, "flip": false},
-					{"id": "cabbage", "along": 0.81, "depth": 0.16, "flip": true},
-					{"id": "lettuce", "along": 0.19, "depth": 0.50, "flip": false},
-					{"id": "cabbage", "along": 0.50, "depth": 0.50, "flip": true},
-					{"id": "herb", "along": 0.81, "depth": 0.50, "flip": false},
-					{"id": "herb", "along": 0.19, "depth": 0.84, "flip": true},
-					{"id": "lettuce", "along": 0.50, "depth": 0.84, "flip": true},
-					{"id": "staked_tomato", "along": 0.81, "depth": 0.84, "flip": false},
-				],
-				"fence_north": false,
-				"fence_west": false,
-				"fence_east": false,
-				"mirror_details": false,
-			}
-		2:
-			# Open roadside headland between the outer fenced plots.
-			return {
-				"crop_layout": [
-					{"id": "cabbage", "along": 0.19, "depth": 0.16, "flip": false},
-					{"id": "sprout", "along": 0.50, "depth": 0.16, "flip": true},
-					{"id": "carrot_top", "along": 0.81, "depth": 0.16, "flip": false},
-					{"id": "herb", "along": 0.19, "depth": 0.50, "flip": true},
-					{"id": "lettuce", "along": 0.50, "depth": 0.50, "flip": false},
-					{"id": "carrot_top", "along": 0.81, "depth": 0.50, "flip": true},
-					{"id": "staked_tomato", "along": 0.19, "depth": 0.84, "flip": true},
-					{"id": "staked_tomato", "along": 0.50, "depth": 0.84, "flip": false},
-					{"id": "lettuce", "along": 0.81, "depth": 0.84, "flip": false},
-				],
-				"fence_north": false,
-				"fence_west": false,
-				"fence_east": false,
-				"mirror_details": true,
-			}
-		_:
-			return {}
+func build_garden() -> void:
+	if layout.farm.is_empty():
+		return
+	# A worn headland links the stepping stones and both troughs to the riverside road.
+	# Its surface sits below the stone tops and the raised planting beds.
+	var path_outline := PackedVector2Array([
+		Vector2(-7.13, 4.78), Vector2(-6.75, 4.53), Vector2(-6.29, 4.30),
+		Vector2(-5.91, 4.00), Vector2(-5.66, 3.90), Vector2(-5.25, 4.00),
+		Vector2(-4.61, 4.34), Vector2(-3.95, 4.59), Vector2(-3.23, 4.88),
+		Vector2(-2.81, 5.05), Vector2(-2.75, 5.19), Vector2(-2.90, 5.33),
+		Vector2(-3.34, 5.50), Vector2(-3.38, 5.69), Vector2(-3.10, 5.93),
+		Vector2(-2.99, 6.14), Vector2(-3.07, 6.29), Vector2(-3.29, 6.41),
+		Vector2(-3.59, 6.44), Vector2(-3.92, 6.35), Vector2(-4.33, 6.13),
+		Vector2(-4.64, 5.97), Vector2(-5.01, 5.91), Vector2(-5.54, 5.90),
+		Vector2(-5.88, 5.83), Vector2(-6.50, 5.55), Vector2(-6.66, 5.42),
+		Vector2(-6.78, 5.17), Vector2(-7.07, 4.98),
+	])
+	build_dirt_surface(path_outline, host._tiled_mat("tile_dirt_road.png", Vector3.ONE), 0.005, "FarmPaths", "FarmPathFringe")
+	for row_index in layout.farm.size():
+		var sample = FARM_SAMPLE.instantiate()
+		var outside_edge: bool = row_index == layout.farm.size() - 1
+		sample.name = "FarmSample" if outside_edge else "FarmPlot_%d" % row_index
+		sample.auto_build_on_ready = false
+		add_child(sample)
+		var crops := []
+		var species: Array = GARDEN_CROPS[row_index % GARDEN_CROPS.size()]
+		for i in species.size():
+			crops.append({
+				"id": species[i], "along": 0.44 if i % 2 == 0 else 0.56,
+				"depth": (i + 0.5) / species.size(), "flip": i % 2 == 0,
+			})
+		sample.build(host, points(layout.farm[row_index]), {
+			"furrow_count": 1, "crop_layout": crops, "crop_scale": 0.86,
+			"berm_width": 0.038, "edge_details": false,
+			"fence_north": false, "fence_west": false, "fence_east": outside_edge,
+			"fence_side_inset": -0.20, "fence_return_depth": 0.95,
+		})
 
 func build_well_plaza(north_ground: PackedVector3Array) -> void:
 	# The west edge follows the riverside house, then opens toward the bridge.
@@ -174,7 +151,7 @@ func build_well_plaza(north_ground: PackedVector3Array) -> void:
 	var shore := ground_outline(north_ground)
 	var dirt: StandardMaterial3D = host._tiled_mat("tile_dirt_road.png", Vector3.ONE)
 	for piece in Geometry2D.intersect_polygons(rounded, shore):
-		build_plaza_surface(piece, dirt)
+		build_dirt_surface(piece, dirt, ROAD_HEIGHT, "WellPlazaRoad", "WellPlazaFringe")
 
 	var well := Vector2(2.3872, 2.499)
 	for row: Dictionary in layout.buildings:
@@ -189,16 +166,20 @@ func build_well_plaza(north_ground: PackedVector3Array) -> void:
 	paving.uv1_scale = Vector3.ONE * 1.75
 	var ring := SurfaceTool.new()
 	ring.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var paving_outline := PackedVector2Array()
 	for i in 32:
 		var a := Vector2.from_angle(TAU * i / 32)
 		var b := Vector2.from_angle(TAU * (i + 1) / 32)
 		var outer := Vector2(0.88, 0.76)
 		var inner := Vector2(0.20, 0.16)
+		paving_outline.append(well + a * outer)
 		emit_triangle(ring, at_height(well + a * outer, 0.022), at_height(well + b * outer, 0.022), at_height(well + a * inner, 0.022))
 		emit_triangle(ring, at_height(well + a * inner, 0.022), at_height(well + b * outer, 0.022), at_height(well + b * inner, 0.022))
-	add_mesh("WellStonePaving", ring.commit(), paving, false).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var paving_mesh := add_mesh("WellStonePaving", ring.commit(), paving, false)
+	paving_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	paving_mesh.set_meta(&"stone_outline_xz", paving_outline)
 
-func build_plaza_surface(outline: PackedVector2Array, dirt: StandardMaterial3D) -> void:
+func build_dirt_surface(outline: PackedVector2Array, dirt: StandardMaterial3D, height: float, core_name: String, fringe_name: String) -> void:
 	if Geometry2D.is_polygon_clockwise(outline):
 		outline.reverse()
 	var core := PackedVector3Array()
@@ -206,23 +187,26 @@ func build_plaza_surface(outline: PackedVector2Array, dirt: StandardMaterial3D) 
 		var p := outline[i]
 		var before := p - outline[posmod(i - 1, outline.size())]
 		var after := outline[(i + 1) % outline.size()] - p
-		var inward_a := before.normalized().orthogonal()
-		var inward_b := after.normalized().orthogonal()
+		# A counter-clockwise XZ outline has its interior to the left.
+		var inward_a := Vector2(-before.y, before.x).normalized()
+		var inward_b := Vector2(-after.y, after.x).normalized()
 		var bisector := (inward_a + inward_b).normalized()
 		var inset := (0.15 + 0.035 * sin(p.x * 12.0 + p.y * 18.0)) / maxf(0.55, bisector.dot(inward_a))
 		inset = minf(inset, minf(before.length(), after.length()) * 0.42)
-		core.append(at_height(p + bisector * inset, ROAD_HEIGHT))
-	var road := surface("WellPlazaRoad", core, dirt, false)
+		core.append(at_height(p + bisector * inset, height))
+	var road := surface(core_name, core, dirt, false)
 	if road == null:
 		return
+	road.set_meta(&"ground_outline_xz", outline)
+	road.set_meta(&"rain_floor_y", height)
 	road.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	var fringe := SurfaceTool.new()
 	fringe.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in outline.size():
 		var j := (i + 1) % outline.size()
-		var a := at_height(outline[i], ROAD_HEIGHT)
-		var b := at_height(outline[j], ROAD_HEIGHT)
+		var a := at_height(outline[i], height)
+		var b := at_height(outline[j], height)
 		for point in [core[i], a, b, core[i], b, core[j]]:
 			fringe.set_color(Color.WHITE if point == core[i] or point == core[j] else Color(1, 1, 1, 0))
 			fringe.set_normal(Vector3.UP)
@@ -232,7 +216,7 @@ func build_plaza_surface(outline: PackedVector2Array, dirt: StandardMaterial3D) 
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.vertex_color_use_as_albedo = true
-	add_mesh("WellPlazaFringe", fringe.commit(), material, false).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_mesh(fringe_name, fringe.commit(), material, false).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 static func ground_outline(vertices: PackedVector3Array) -> PackedVector2Array:
 	var polygon := PackedVector2Array()
@@ -271,6 +255,16 @@ func raised(path: PackedVector3Array, y: float) -> PackedVector3Array:
 		result.append(Vector3(p.x,y,p.z))
 	return result
 
+func north_bank_z(x: float) -> float:
+	var bank: Array = layout.paths.north_bank
+	var previous := vec(bank[0])
+	for i in range(1, bank.size()):
+		var following := vec(bank[i])
+		if x <= following.x:
+			return lerpf(previous.z, following.z, clampf(inverse_lerp(previous.x, following.x, x), 0.0, 1.0))
+		previous = following
+	return previous.z
+
 func ribbon(path: PackedVector3Array, width: float) -> PackedVector3Array:
 	var left := PackedVector3Array()
 	var right := PackedVector3Array()
@@ -302,7 +296,9 @@ func surface(node_name: String, vertices: PackedVector3Array, material: Material
 			b = c
 			c = swap
 		emit_triangle(tool,a,b,c)
-	return add_mesh(node_name,tool.commit(),material,solid)
+	var ground := add_mesh(node_name,tool.commit(),material,solid)
+	ground.set_meta(&"ground_outline_xz", polygon)
+	return ground
 
 func emit_triangle(tool: SurfaceTool, a: Vector3,b: Vector3,c: Vector3) -> void:
 	var normal := (c-a).cross(b-a).normalized()
@@ -428,10 +424,8 @@ func place_landmarks() -> void:
 			continue
 		var height: float = row.height
 		if row.id == "FishingHut":
-			host._textured_box(group,"Landing",Vector3(0,0.0,-0.43),Vector3(1.69,0.12,1.80),"tile_bridge_plank.png",true,0)
-			for x in [-0.64,0.64]:
-				for z in [-0.89,0.37]:
-					host._textured_box(group,"Pier",Vector3(x,-0.22,z),Vector3(0.14,0.43,0.14),"tile_bridge_plank.png",false,0)
+			place_fishing_hut(group, row)
+			continue
 		var asset: String = row.asset
 		var width := 1.45
 		if row.id == "SWCornerHouse":
@@ -450,19 +444,34 @@ func place_landmarks() -> void:
 			host._solid(model,"Footprint",Vector3(0,0.48,-0.43),Vector3(width*0.82,0.96,1.05))
 			landmark_facets.append(model)
 		else:
-			var sprite := card(group,"Card",asset,Vector3.UP*0.067 if row.id=="FishingHut" else Vector3.ZERO,height)
+			var sprite := card(group,"Card",asset,Vector3.ZERO,height)
 			if sprite.texture != null:
 				width = height * sprite.texture.get_width()/sprite.texture.get_height()
 			if row.id not in ["Runegate","Well"]:
 				host._solid(group,"Footprint",Vector3(0,0.44,-0.20),Vector3(width*0.65,0.88,0.46))
-		if row.id != "FishingHut":
-			if row.id == "SWCornerHouse":
-				host._add_contact_shadow(group, width * 1.08, 1.12)
-				var shadow := group.get_node_or_null("ContactShadow") as Sprite3D
-				if shadow != null:
-					shadow.position.z = -0.36
-			else:
-				host._add_contact_shadow(group,width*0.92,0.56)
+		if row.id == "SWCornerHouse":
+			host._add_contact_shadow(group, width * 1.08, 1.12)
+			var shadow := group.get_node_or_null("ContactShadow") as Sprite3D
+			if shadow != null:
+				shadow.position.z = -0.36
+		else:
+			host._add_contact_shadow(group,width*0.92,0.56)
+
+func place_fishing_hut(group: Node3D, row: Dictionary) -> void:
+	var deck: Dictionary = row.landing
+	var center := vec(deck.offset)
+	var size := vec(deck.size)
+	var yaw: float = deck.yaw
+	var rotation_y := deg_to_rad(yaw)
+	preload("res://scripts/village_v2_fishing_deck.gd").build(host, group, center, size, yaw)
+	# The timber stall occupies the bank side, leaving the west end open to walk onto the deck.
+	var hut := card(group, "Card", row.asset, Vector3.UP * (center.y + size.y * 0.5), row.height)
+	var hut_width := 1.45
+	if hut.texture != null:
+		hut_width = float(row.height) * hut.texture.get_width() / hut.texture.get_height()
+	var body: StaticBody3D = host._solid(group, "Footprint", Vector3(0, 0.44, -0.20).rotated(Vector3.UP, rotation_y),
+		Vector3(hut_width * 0.65, 0.88, 0.46))
+	body.rotation.y = rotation_y
 
 func place_greenery() -> void:
 	for i in layout.trees.size():
@@ -491,9 +500,10 @@ func place_greenery() -> void:
 	var bushes: Array = [Vector3(-10.9,0,-3.3),Vector3(-8.9,0,-3.08),Vector3(-5.6,0,-2.9),
 		Vector3(-4.8,0,-2.48),Vector3(-3.9,0,-2.25),Vector3(-0.7,0,-2.8),Vector3(1.4,0,-2.8),
 		Vector3(3.7,0,-2.70),Vector3(5.1,0,-1.78),Vector3(6.8,0,-1.48),Vector3(7.7,0,-0.52),
-		Vector3(-4.0,0,1.4),Vector3(-3.0,0,1.58),Vector3(-2.0,0,2.0),Vector3(0.16,0,2.62),
+		Vector3(-4.33,0,1.24),Vector3(-4.13,0,0.91),Vector3(-1.62,0,1.58),Vector3(0.16,0,2.62),
 		Vector3(3.55,0,3.8),Vector3(5.90,0,2.9),Vector3(6.8,0,3.2),Vector3(7.55,0,4.2)]
 	for i in bushes.size():
 		card(self,"BorderPlant","block1_sw/prop_bank_bush.png",bushes[i],0.45+0.05*(i%4))
 		if i % 3 == 0:
 			card(self,"RoadLamp","block1_sw/prop_lamp_post.png",bushes[i]+Vector3(0.4,0,-0.15),0.81)
+	preload("res://scripts/village_v2_fishing_bank.gd").build(self)

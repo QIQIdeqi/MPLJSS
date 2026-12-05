@@ -1,6 +1,7 @@
 extends CharacterBody2D
 
 signal dodge_finished(at: Vector2, heading: Vector2)
+signal footstep
 
 const SHEET := preload("res://art/lilita_motion/sprite_gen_sheet.png")
 const FRAME_WIDTH := 160
@@ -9,7 +10,11 @@ const STANDING_HEIGHT := 103
 const FEET_OFFSET := 50  # 图集脚底 y=106，帧中心 y=56。
 const BATTLE_BOUNDS := preload("res://levels/preset.gd").DEFAULT_PLAYABLE_BOUNDS
 const HURT_SOUND := preload("res://audio/S_PlayerHurt.wav")
+const Footsteps := preload("res://scripts/lilita_footsteps.gd")
 const WALK_SPEED := 200.0
+# At 10 fps the six-frame walk makes contact every three frames.
+const STEP_DISTANCE := WALK_SPEED * 0.3
+const FIRST_STEP_DISTANCE := WALK_SPEED * 0.1
 const DODGE_SPEED := 490.0
 const DODGE_DURATION := 0.18
 const DODGE_COOLDOWN := 0.8
@@ -52,6 +57,8 @@ var movement_bounds := BATTLE_BOUNDS
 var knockback := Vector2.ZERO
 var knockback_time := 0.0
 var hurt_sound: AudioStreamPlayer
+var footsteps: Footsteps
+var distance_to_step := FIRST_STEP_DISTANCE
 var _hurt_base_modulate := Color.WHITE
 @onready var art: Sprite2D = $Art
 
@@ -65,6 +72,9 @@ func _ready() -> void:
 	hurt_sound.stream = HURT_SOUND
 	hurt_sound.volume_db = -10.0
 	add_child(hurt_sound)
+	footsteps = Footsteps.new()
+	footsteps.name = "Footsteps"
+	add_child(footsteps)
 	update_pose(Pose.IDLE, 0.0)
 
 func _exit_tree() -> void:
@@ -141,12 +151,22 @@ func _physics_process(delta: float) -> void:
 	ordinary_motion = not knocked_back and before.distance_squared_to(position) > 0.01 \
 		and (dodge > 0.0 or move.length_squared() > 0.01)
 	walked_this_frame = ordinary_motion and dodge == 0.0
+	if walked_this_frame:
+		distance_to_step -= before.distance_to(position)
+		if distance_to_step <= 0.0:
+			distance_to_step = STEP_DISTANCE - fposmod(-distance_to_step, STEP_DISTANCE)
+			footstep.emit()
+	else:
+		distance_to_step = FIRST_STEP_DISTANCE
 	if dodge > 0.0 and track_dodge_motion.is_valid():
 		_track_actual_dodge(before, knocked_back)
 	if dodge > 0.0:
 		update_pose(Pose.DODGE, delta)
 	else:
 		update_pose(Pose.WALK if get_real_velocity().length_squared() > 1 else Pose.IDLE, delta)
+
+func play_footstep(surface: StringName) -> void:
+	footsteps.play_surface(surface)
 
 func _track_actual_dodge(before: Vector2, knocked_back: bool) -> void:
 	if knocked_back:

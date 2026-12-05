@@ -7,6 +7,7 @@ const DUSK_AT_SECONDS := 22.0
 const NIGHT_AT_SECONDS := 34.0
 const DAWN_AT_SECONDS := 46.0
 const WEATHER := preload("res://scripts/hd_village_weather.gd")
+const PUDDLES := preload("res://scripts/rain_puddles.gd")
 
 var camera: Camera3D
 var sun: DirectionalLight3D
@@ -17,6 +18,7 @@ var cycle_time := 0.0
 var dusk_amount := 0.0
 var night_amount := 0.0
 var weather: WEATHER
+var puddles: PUDDLES
 var street_view := true
 var camera_offset := STREET_OFFSET
 var sky_material: ProceduralSkyMaterial
@@ -59,15 +61,19 @@ func environment_setup(weather_name: String = "OutdoorWeather") -> void:
 	camera.current = true
 	lens = CameraAttributesPractical.new()
 	lens.dof_blur_far_enabled = true
-	lens.dof_blur_far_transition = 3.3
+	lens.dof_blur_far_transition = 4.5
 	lens.dof_blur_near_enabled = true
-	lens.dof_blur_near_transition = 2.0
-	lens.dof_blur_amount = 0.105
+	lens.dof_blur_near_transition = 3.0
+	lens.dof_blur_amount = 0.04
 	camera.attributes = lens
 	add_child(camera)
 	weather = WEATHER.new()
 	weather.name = weather_name
 	add_child(weather)
+
+func focus_play_area(nearest_depth: float, farthest_depth: float) -> void:
+	lens.dof_blur_near_distance = maxf(camera.near, nearest_depth - 1.65)
+	lens.dof_blur_far_distance = farthest_depth + 2.65
 
 func build_horizon() -> void:
 	for i in 3:
@@ -91,6 +97,24 @@ func build_horizon() -> void:
 		ridge.mesh = surface.commit()
 		ridge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(ridge)
+
+func setup_puddles(surface_height: Callable, seed_value: int) -> void:
+	puddles = PUDDLES.new()
+	puddles.name = "RainPuddles"
+	add_child(puddles)
+	puddles.setup(camera, surface_height, seed_value)
+
+func update_puddles(feet: Vector3, delta: float) -> void:
+	var raining := weather.current in [WEATHER.Kind.RAIN, WEATHER.Kind.STORM]
+	puddles.update_weather(feet, 1.0 if raining else 0.0, delta)
+
+func play_ground_step(actor, feet: Vector3, surface: StringName, indoors := false) -> void:
+	if not indoors:
+		if puddles.step_at(feet):
+			surface = &"water"
+		elif weather.snow_cover >= 0.55:
+			surface = &"snow"
+	actor.play_footstep(surface)
 
 func preview_next_time() -> void:
 	if cycle_time < DUSK_AT_SECONDS - 0.1 or cycle_time > 55.0:

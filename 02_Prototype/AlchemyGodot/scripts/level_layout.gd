@@ -87,7 +87,8 @@ static func build(preset: Preset, seed_value: int, bounds: Rect2, spawn: Vector2
 			ground_cells[cell] = id
 			ground_counts[id] += 1
 		var brush := preset.palette[ground_cells[cell]]
-		tiles.append({"cell": cell, "brush": ground_cells[cell], "rect": Rect2(_corner(cell, grid, size, bounds.position), size), "texture": brush.texture})
+		tiles.append({"cell": cell, "brush": ground_cells[cell], "rect": Rect2(_corner(cell, grid, size, bounds.position), size),
+			"texture": brush.texture, "grass": brush.grows_grass(), "surface": brush.walking_surface()})
 
 	var props: Array[Dictionary] = []
 	var arena := arena_half_size if arena_half_size != Vector2.ZERO else preset.arena_half_size(bounds)
@@ -121,6 +122,19 @@ static func build(preset: Preset, seed_value: int, bounds: Rect2, spawn: Vector2
 
 static func _valid_density(value: float) -> bool:
 	return value == -1.0 or (value >= 0.0 and value <= 1.0)
+
+## Sample the actual generated cells (including preview overrides) in 3D world metres.
+static func grass_height_at(xz: Vector2, tiles: Array, bounds_px: Rect2) -> float:
+	return 0.0 if tile_at(xz * 100.0, tiles, bounds_px).get("grass", false) else NAN
+
+static func tile_at(pixel: Vector2, tiles: Array, bounds_px: Rect2) -> Dictionary:
+	if tiles.is_empty() or not bounds_px.has_point(pixel):
+		return {}
+	var cell_size: Vector2 = tiles[0].rect.size
+	var cell := Vector2i(((pixel - bounds_px.position) / cell_size).floor())
+	var columns := roundi(bounds_px.size.x / cell_size.x)
+	var index := cell.y * columns + cell.x
+	return tiles[index] if index >= 0 and index < tiles.size() else {}
 
 static func _count_locks(locks: Dictionary, layer: Array[int], total: int, maxima: PackedInt32Array) -> PackedInt32Array:
 	var counts := PackedInt32Array()

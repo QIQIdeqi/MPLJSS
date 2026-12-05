@@ -29,33 +29,30 @@ func run() -> void:
 		push_error("Integrated scene requires SWCornerHouse facets and FarmSample")
 		quit(1)
 		return
-	check(house.position.distance_to(Vector3(-6.4357, 0, 5.9585)) < 0.005, "corner anchor")
+	check(house.position.distance_to(Vector3(-7.74, 0, 6.02)) < 0.005, "corner doorstep at the southwest edge")
 	check(model.has_node("Foundation") and house.has_node("ContactShadow"), "fixed foundation and contact shadow")
 	check(model.layers.size() == 23, "all 23 corner house facets registered in sync layers")
 	await physics_frame
 	await physics_frame
-	var counts := [8, 9, 9, 12]
-	var spans := [3, 0, 0, 3]
-	for i in counts.size():
-		var plot := full.get_node("FarmPlot_%d" % i if i < 3 else "FarmSample")
-		check(plot.get_node("CropStandees").get_child_count() == counts[i], "plot %d seedlings %d" % [i, counts[i]])
-		check(plot.get_collider_count() == spans[i], "plot %d solid fence spans %d" % [i, spans[i]])
+	var types := {}
+	check(full.layout.farm.size() == 5, "five adjacent planting rows")
+	for i in full.layout.farm.size():
+		var plot = full.get_node("FarmPlot_%d" % i if i < 4 else "FarmSample")
+		check(plot.get_crop_count() == 7, "seven plants in row %d" % i)
+		var spans := 1 if i == 4 else 0
+		check(plot.get_collider_count() == spans, "row %d solid outer fence spans %d" % [i, spans])
+		for plant: Node3D in plot.get_node("CropStandees").get_children():
+			var leaf := plant.get_node("Card") as Sprite3D
+			check(leaf != null and leaf.texture != null and absf(leaf.global_basis.y.y) > 0.6 and plant.has_node("ContactShadow"), "upright rooted " + str(plant.name))
+			if leaf != null and leaf.texture != null:
+				types[str(plant.name).split("_", true, 2)[2]] = true
 		for segment: StaticBody3D in plot.get_node("Collision").get_children():
 			var lateral := segment.global_basis.x * 0.12
 			var center := segment.global_position
 			var query := PhysicsRayQueryParameters3D.create(center - lateral, center + lateral, village.walker.collision_mask)
 			var hit := segment.get_world_3d().direct_space_state.intersect_ray(query)
 			check(hit.get("collider") == segment, "plot %d blocks across %s" % [i, segment.name])
-	var farm := full.get_node("FarmSample")
-	var crops := farm.get_node("CropStandees")
-	var types := {}
-	for plant: Node3D in crops.get_children():
-		var leaf := plant.get_node("Card") as Sprite3D
-		check(leaf != null and leaf.texture != null and absf(leaf.global_basis.y.y) > 0.6 and plant.has_node("ContactShadow"), "upright rooted " + str(plant.name))
-		if leaf != null and leaf.texture != null:
-			types[leaf.texture.get_instance_id()] = true
-	check(types.size() == 6, "six crop textures")
-	check(farm.get_collider_count() == 3, "fence solid")
+	check(types.size() == 6, "six planted crop varieties across the garden")
 	for prop_name in ["Scarecrow", "StoneTrough", "SouthTrough", "WaterBarrel", "YoungFirWest", "YoungFirEast"]:
 		var prop := full.get_node_or_null("FarmProps/" + prop_name)
 		check(prop != null and prop.is_visible_in_tree() and prop.has_node("ContactShadow"), "rooted farm prop " + prop_name)
@@ -72,20 +69,23 @@ func run() -> void:
 			check(outside_house, "farm prop clear of house footprint " + body_path)
 	physics_frame.connect(track_layers)
 
-	# 1. Walk behind SWCornerHouse to X -6.17 / Z 4.71, capture mid-fade and steady behind frame, then exit & capture mid-recovery.
-	place(village, Vector3(-8.15, 0, 4.71))
+	# The reported garden spot is clear; only walking behind the relocated house should fade it.
+	place(village, Vector3(-6.15, 0, 4.97))
 	await settle()
-	if not await go_watch_mid(-6.17, 4.71, "behind_target", true, "corner_mid_fade"):
-		return
-	await settle()
-	check(model.building_occluded and model.building_coverage <= 0.251, "occluded at X -6.17 Z 4.71")
-	await shot("behind_corner")
-	place(village, Vector3(-6.26, 0, 4.95))
-	await settle()
+	check(not model.building_occluded and model.building_coverage >= 0.99, "garden report position clear of house")
 	await shot("reported_position")
-	if not await go_watch_mid(-4.92, 4.89, "around_east", false, "corner_mid_recovery"):
+	var behind: Vector3 = house.position + Vector3(0.25, 0, -1.30)
+	var west_side: Vector3 = house.position + Vector3(-1.65, 0, -1.30)
+	place(village, west_side)
+	await settle()
+	if not await go_watch_mid(behind.x, behind.z, "behind_target", true, "corner_mid_fade"):
 		return
-	if not await go(-4.92, 6.54, "clear_corner"):
+	await settle()
+	check(model.building_occluded and model.building_coverage <= 0.251, "occluded directly behind the new corner house")
+	await shot("behind_corner")
+	if not await go_watch_mid(west_side.x, west_side.z, "around_west", false, "corner_mid_recovery"):
+		return
+	if not await go(west_side.x, 6.54, "clear_corner"):
 		return
 	await settle()
 	var restored := true
@@ -139,18 +139,28 @@ func run() -> void:
 	if not await go(-3.97, 6.54, "return_to_farm_start"):
 		return
 	var route := PackedVector2Array([
-		Vector2(-3.97, 6.54), Vector2(-4.25, 5.46), Vector2(-4.03, 5.65), Vector2(-3.10, 5.98), Vector2(-2.76, 5.64),
+		Vector2(-3.97, 6.54), Vector2(-3.10, 6.54), Vector2(-2.76, 5.88),
 		Vector2(-2.19, 5.10), Vector2(-1.3521, 5.1998), Vector2(0.1882, 3.6173),
 		Vector2(0.96, 3.39)
 	])
 	for i in route.size():
 		if not await go(route[i].x, route[i].y, "field_to_bridge_%d" % i):
 			return
-		if i in [1,7]:
+		if i in [1,5]:
 			await shot("farm_edge" if i == 1 else "north_mouth")
 	route.reverse()
 	for i in range(1, route.size()):
 		if not await go(route[i].x, route[i].y, "bridge_to_field_%d" % i):
+			return
+	# Walk the centers of all four aisles in both directions with the normal player capsule.
+	for i in range(4):
+		var left: PackedVector3Array = full.points(full.layout.farm[i])
+		var right: PackedVector3Array = full.points(full.layout.farm[i + 1])
+		var front := (left[3] + right[0]) * 0.5
+		var back := (left[2] + right[1]) * 0.5
+		place(village, front)
+		if not await walk(village, PackedVector3Array([front, back, front]), "planting_aisle_%d" % i, root, ""):
+			quit(1)
 			return
 	var west_route := PackedVector3Array([full.vec(full.layout.loop[1]), full.vec(full.layout.loop[0]), full.vec(full.layout.loop[-2])])
 	place(village, west_route[0])

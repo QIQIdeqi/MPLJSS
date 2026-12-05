@@ -28,8 +28,11 @@ func _find_plugin(node: Node) -> Node:
 	return null
 
 func _write_report(state: String) -> void:
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUTPUT.get_base_dir()))
-	var file := FileAccess.open(OUTPUT, FileAccess.WRITE)
+	var path := OS.get_environment("ALCHEMY_EDITOR_TEST_REPORT")
+	if path.is_empty():
+		path = OUTPUT
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))
+	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(JSON.stringify({"status": state, "checks": checks, "failures": failures, "context": context,
 		"scope": "native editor quick-open scenes, visible layout/wave shortcuts, Boss stable-ID selection, cloned live boundary inputs; no production resource saves"}, "\t"))
 	file.close()
@@ -177,12 +180,20 @@ func _run() -> void:
 	catalog_ui.select_level(&"village_greyford")
 	await process_frame
 	check(plugin.settings == null and plugin.preview.preset == null, "村庄清空随机预览")
+	check(plugin.grass_settings == load("res://levels/village_grass.tres") and plugin.grass_density_input.editable,
+		"村庄草皮设置独立于战斗预设")
 	check(plugin.enemy_dock.table == null and plugin.enemy_dock.save_button.disabled, "村庄清空怪物表并禁用保存")
 	check(not plugin.width_input.editable and not plugin.height_input.editable, "村庄不误改上一战斗关卡范围")
-	check(catalog_ui.layout_button.disabled and catalog_ui.waves_button.disabled, "村庄禁用地块和怪物快捷入口")
+	check(not catalog_ui.layout_button.disabled and catalog_ui.layout_button.text == "村庄草皮设置"
+		and catalog_ui.waves_button.disabled, "村庄提供草皮设置入口并禁用怪物波次")
+	catalog_ui.layout_button.pressed.emit()
+	check(plugin.dock.is_visible_in_tree() and plugin.grass_settings == load("res://levels/village_grass.tres"),
+		"村庄快捷按钮定位独立草皮资源和原生编辑面板")
 	check(catalog_ui.boss_picker.disabled and catalog_ui.boss_button.disabled, "村庄禁用 Boss 关联操作")
 	var clone: Resource = catalog.find_level(&"greyford_01").duplicate(true)
-	clone.layout = catalog.find_level(&"greyford_01").layout.duplicate(true)
+	clone.layout = catalog.find_level(&"greyford_01").layout.duplicate_deep()
+	var fixture_path := "user://editor_grass_fixture_%d.tres" % Time.get_ticks_usec()
+	clone.layout.take_over_path(fixture_path)
 	clone.layout.infinite = false
 	clone.enemy_config = catalog.find_level(&"greyford_01").enemy_config.duplicate(true)
 	plugin._apply_entry(clone)
@@ -196,6 +207,51 @@ func _run() -> void:
 	check(clone.layout.playable_size == Vector2i(target_width, target_height), "原生宽高输入实时修改独立测试配置")
 	check(plugin.preview.preset.playable_bounds().size == Vector2(target_width, target_height), "红线绘制使用的矩形实时更新")
 	check(plugin.preview.layout.get("error", "missing").is_empty(), "改范围后重新生成预览成功")
+	plugin.grass_density_input.value = 20.0
+	plugin.grass_height_input.value = 21.0
+	check(clone.layout.grass_density == 20.0 and is_equal_approx(clone.layout.grass_height, 0.21), "草密度和厘米输入更新当前关卡")
+	var brush_index := -1
+	for i in clone.layout.palette.size():
+		if clone.layout.palette[i].grows_grass():
+			brush_index = i
+			break
+	if brush_index >= 0:
+		plugin.brushes.select(plugin.brushes.get_item_index(brush_index))
+		plugin.brushes.item_selected.emit(plugin.brushes.selected)
+		check(plugin.grass_preview.growing and not plugin.grass_mode.disabled, "草皮笔刷展示真实 3D 草簇样地")
+		plugin.grass_mode.item_selected.emit(2)
+		check(not plugin.grass_preview.growing and not clone.layout.palette[brush_index].grows_grass(), "无草模式清空笔刷样地")
+		var wrong_tiles := 0
+		for tile: Dictionary in plugin.preview.layout.tiles:
+			if tile.brush == brush_index and tile.grass:
+				wrong_tiles += 1
+		check(wrong_tiles == 0, "改笔刷后全部关联预览格同步清除草皮")
+		plugin.grass_mode.item_selected.emit(1)
+		plugin.preview.cell_pressed.emit(0, false)
+		check(plugin.preview.layout.tiles[0].grass and plugin.preview.layout.tiles[0].brush == brush_index,
+			"地图上 A 格涂成草皮后长草")
+		var dirt_index := -1
+		for i in clone.layout.palette.size():
+			if clone.layout.palette[i].texture == preload("res://art/dirt.png"):
+				dirt_index = i
+				break
+		if dirt_index >= 0:
+			plugin.brushes.select(plugin.brushes.get_item_index(dirt_index))
+			plugin.brushes.item_selected.emit(plugin.brushes.selected)
+			plugin.preview.cell_pressed.emit(0, false)
+			check(not plugin.preview.layout.tiles[0].grass and plugin.preview.layout.tiles[0].brush == dirt_index,
+				"同一格 A 改涂泥地后去草")
+		else:
+			check(false, "测试关卡有泥地笔刷")
+		plugin._save_preset()
+		var loaded: Resource = ResourceLoader.load(fixture_path, "", ResourceLoader.CACHE_MODE_IGNORE_DEEP)
+		check(loaded != null and loaded.grass_density == 20.0 and is_equal_approx(loaded.grass_height, 0.21)
+				and loaded.palette[brush_index].grass_mode == 1 and loaded.locked_ground.get(0, -1) == dirt_index,
+				"通过保存配置后从磁盘读回密度、草高、笔刷模式及预览涂格")
+		if FileAccess.file_exists(fixture_path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(fixture_path))
+	else:
+		check(false, "测试关卡有草皮笔刷")
 	check(catalog.find_level(&"greyford_01").layout.playable_bounds() == before, "测试宽高未修改实际首关配置")
 	if original_entry != null:
 		catalog_ui.select_level(original_entry.level_id)

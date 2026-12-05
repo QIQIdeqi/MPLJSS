@@ -1,5 +1,5 @@
 @tool
-extends Resource
+extends "res://levels/grass_settings.gd"
 
 const Brush = preload("res://levels/brush.gd")
 const MAP_BOUNDS := Rect2(0, 0, 1280, 720)

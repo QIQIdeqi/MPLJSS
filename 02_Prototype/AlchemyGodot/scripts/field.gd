@@ -76,6 +76,7 @@ const MAX_HP := 76.0
 @export var combat := false
 @export var enemy_config: ENEMY_WAVES
 @export var field_seed: int = 0
+var terrain_seed := 0
 @export var save_path := "user://progress.cfg"
 @export var level_id: StringName = &""
 @export var layout_preset: LEVEL_PRESET
@@ -715,6 +716,7 @@ func generate_field(boss_stage: bool, layout_seed: int) -> bool:
 	if not layout.error.is_empty():
 		push_warning(layout.error)
 		return false
+	terrain_seed = layout_seed
 	player.movement_bounds = preset.playable_bounds()
 	portal_position = preset.portal_position()
 	if has_node("BossPortal"):

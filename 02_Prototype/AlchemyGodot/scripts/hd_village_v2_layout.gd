@@ -16,6 +16,14 @@ const HOMES := {
 	"NorthHut": {"yaw": 45.0, "depth": 0.64, "width": 1.0, "tint": Color(1.04, 0.96, 0.91)},
 }
 const GROUND_SNOW := preload("res://shaders/village_v2_ground_snow.gdshader")
+const TERRAIN := preload("res://shaders/village_v2_terrain.gdshader")
+const TERRAIN_FRINGE := preload("res://shaders/village_v2_terrain_fringe.gdshader")
+const PAINTED_ROOF_MASKS := {
+	"FishingHut": preload("res://art/village_v2/full_restoration/fishing_hut_roof_mask.svg"),
+	"RiversideHouse": preload("res://art/village_v2/full_restoration/plaza_house_roof_mask.svg"),
+	"EastHouse": preload("res://art/village_v2/full_restoration/east_house_roof_mask.svg"),
+	"BankHouse": preload("res://art/village_v2/full_restoration/north_hut_roof_mask.svg"),
+}
 
 var full_layout: FULL_LAYOUT
 var snowy_materials: Array[ShaderMaterial] = []
@@ -26,6 +34,8 @@ var well: WELL
 var warehouse: WAREHOUSE
 var workshop: WORKSHOP
 var houses: Array[HOUSE] = []
+var grass_surface := preload("res://scripts/village_v2_grass_surface.gd").new()
+var interactive_grass := preload("res://scripts/interactive_grass_field.gd").new()
 
 
 func build() -> void:
@@ -33,6 +43,7 @@ func build() -> void:
 	full_layout.name = "FullVillage"
 	add_child(full_layout)
 	full_layout.build(self)
+	_place_fishing_bank_rocks()
 	# This is the one enterable house. The live doorway and interior control
 	# movement here, including the short walk behind the front wall.
 	var cottage_footprint := full_layout.get_node("Alchemy/Footprint") as StaticBody3D
@@ -44,6 +55,23 @@ func build() -> void:
 	_yard_prop("Granary", "Barrel", Vector3(-1.64, 0, -0.13), 0.34, 0.0)
 	_yard_prop("Smithy", "Barrel", Vector3(-1.20, 0, -0.48), 0.39, 0.0)
 	_yard_prop("EastHouse", "Bench", Vector3(-0.85, 0, -0.13), 0.40, -25.0)
+
+
+func _place_fishing_bank_rocks() -> void:
+	var shore := Node3D.new()
+	shore.name = "FishingBankRocks"
+	full_layout.add_child(shore)
+	var stone_art := preload("res://art/village_hd/BankRocks.png")
+	var clusters := [Vector2(-6.92, 0.35), Vector2(-6.63, 0.33), Vector2(-6.38, 0.28),
+		Vector2(-5.87, 0.32), Vector2(-5.52, 0.40), Vector2(-5.18, 0.31),
+		Vector2(-4.82, 0.40), Vector2(-4.51, 0.29), Vector2(-4.22, 0.36),
+		Vector2(-1.63, 0.33), Vector2(-1.32, 0.38), Vector2(-0.94, 0.27)]
+	for i in clusters.size():
+		var at: Vector2 = clusters[i]
+		var foot := Vector3(at.x, -0.17, full_layout.north_bank_z(at.x) + 0.13)
+		var rock := _make_sprite_128(shore, "BankStones%d" % (i + 1), stone_art, foot, true)
+		rock.scale = Vector3(1.36, 0.78, 1.0) * at.y / (416.0 * rock.pixel_size)
+		rock.flip_h = i % 3 == 1
 
 
 func _yard_prop(yard: String, kind: String, at: Vector3, height: float, yaw: float) -> void:
@@ -75,6 +103,16 @@ func build_native_landmark(group: Node3D, row: Dictionary) -> bool:
 		house.get_node("ContactShadow").position.z = -depth * 0.5
 		return true
 	match row.id:
+		"Watermill":
+			var mill := preload("res://scripts/village_v2_watermill.gd").new()
+			mill.name = "WatermillFacets"
+			group.add_child(mill)
+			mill.build_mill(full_layout, float(row.height))
+			full_layout.landmark_facets.append(mill)
+			# Retain the painted building's walkable approaches and door anchor.
+			var width := float(row.height) * mill.CANVAS.aspect()
+			_solid(group, "Footprint", Vector3(0, 0.44, -0.20), Vector3(width * 0.65, 0.88, 0.46))
+			_add_contact_shadow(group, width * 0.92, 0.56)
 		"Well":
 			well = WELL.new()
 			well.name = "Well3D"
@@ -123,11 +161,15 @@ func bind_outdoor(rig: Node3D) -> void:
 		var card := full_layout.get_node_or_null("%s/Card" % row.id) as Sprite3D
 		if card == null or row.id in ["Runegate", "Alchemy"]:
 			continue
-		_bind_card(rig, card, 6 if row.id == "Well" else 4, card_materials, masks)
+		if PAINTED_ROOF_MASKS.has(row.id):
+			_bind_card(rig, card, 9, card_materials, masks)
+			card_materials[card.texture].set_shader_parameter("snow_mask_texture", PAINTED_ROOF_MASKS[row.id])
+		else:
+			_bind_card(rig, card, 6 if row.id == "Well" else 4, card_materials, masks)
 	var roadside_index := 0
 	for child in full_layout.find_children("*", "Sprite3D", true, false):
 		var card := child as Sprite3D
-		if card.name == &"Pine" or String(card.get_parent().name).begins_with("YoungFir"):
+		if card.name == &"Pine" or String(card.get_parent().name).begins_with("YoungFir") or card.has_meta("village_fishing_canopy"):
 			_bind_card(rig, card, 0, card_materials, masks)
 		elif card.get_meta("village_art_role", "") == "RoadLamp":
 			# The light is a child of the production rig, driven by its shared TOD.
@@ -141,13 +183,70 @@ func bind_outdoor(rig: Node3D) -> void:
 		for layer: Dictionary in landmark.layers:
 			snowy_materials.append(layer.node.material_override as ShaderMaterial)
 
+	_bind_ground()
+	grass_surface.setup(full_layout)
+	interactive_grass.name = "InteractiveGrass"
+	add_child(interactive_grass)
+	var meadow := preload("res://levels/village_grass.tres")
+	interactive_grass.configure(grass_surface.bounds, grass_surface.height_at, 1796136,
+			meadow.grass_density, meadow.grass_height)
+	if DisplayServer.get_name() != "headless":
+		var river := full_layout.get_node("River") as MeshInstance3D
+		var reflection := preload("res://scripts/village_v2_dock_reflection.gd").new()
+		reflection.name = "DockReflection"
+		river.add_child(reflection)
+		reflection.setup.call_deferred(full_layout, river, rig.camera)
+
+
+func _bind_ground() -> void:
+	# Carry the calibration geometry over to the playable map, then give the
+	# three ground types their painted tiles and different rates of snow retention.
+	var materials: Dictionary[Texture2D, ShaderMaterial] = {}
+	var grass := _mipped_tile(preload("res://art/grass.png"))
+	var earth := _mipped_tile(preload("res://art/dirt.png"))
+	var stone := _mipped_tile(preload("res://art/cobblestone.png"))
+	materials[_load_block1_tex("tile_grass.png")] = _terrain_material(TERRAIN, grass, 0.39, 0.90)
+	materials[_load_block1_tex("tile_dirt_road.png")] = _terrain_material(TERRAIN, earth, 0.43, 0.55)
+	materials[_load_block1_tex("tile_stone_bank.png")] = _terrain_material(TERRAIN, stone, 0.92, 0.64)
+	var dirt_edge := _terrain_material(TERRAIN_FRINGE, earth, 0.43, 0.55)
 	snow_surface.shader = GROUND_SNOW
 	for child in full_layout.find_children("*", "MeshInstance3D", true, false):
 		var mesh := child as MeshInstance3D
-		# Receive on terrain, paths, bridges and the planting beds. Existing base
-		# materials retain their UVs, vertex colours and full dry-weather look.
-		if (mesh.get_parent() == full_layout and mesh.mesh is ArrayMesh and mesh.name != &"River") or mesh.name == &"FarmFurrowBed":
+		if mesh.has_meta("village_fishing_deck_top"):
+			mesh.set_instance_shader_parameter("snow_retention", 0.48)
 			snow_receivers.append(mesh)
+			continue
+		var farm_bed := mesh.name == &"FarmFurrowBed"
+		if not farm_bed and (mesh.get_parent() != full_layout or not mesh.mesh is ArrayMesh or mesh.name == &"River"):
+			continue
+		var original := mesh.material_override as StandardMaterial3D
+		if original != null and materials.has(original.albedo_texture):
+			mesh.material_override = dirt_edge if original.vertex_color_use_as_albedo else materials[original.albedo_texture]
+		else:
+			# Raised furrows and bridge decks retain their planting bands / plank UVs.
+			mesh.set_instance_shader_parameter("snow_retention", 0.46 if farm_bed else 0.56)
+			snow_receivers.append(mesh)
+
+
+func _terrain_material(shader: Shader, tile: Texture2D, tiles_per_unit: float, retention: float) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("ground_tile", tile)
+	material.set_shader_parameter("tiles_per_unit", tiles_per_unit)
+	material.set_shader_parameter("snow_retention", retention)
+	snowy_materials.append(material)
+	return material
+
+
+func _mipped_tile(texture: Texture2D) -> Texture2D:
+	# These tiles are also used by the 2D game; keep their import settings intact.
+	var image := texture.get_image()
+	if image.has_mipmaps():
+		return texture
+	if image.is_compressed():
+		image.decompress()
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
 
 
 func _bind_card(rig: Node3D, card: Sprite3D, kind: int, materials: Dictionary[Texture2D, ShaderMaterial], masks: Dictionary[Texture2D, Image]) -> void:

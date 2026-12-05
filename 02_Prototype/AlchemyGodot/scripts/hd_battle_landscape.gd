@@ -10,6 +10,9 @@ const CRATES := preload("res://art/crates.png")
 const GROUND_SHADER := preload("res://shaders/hd_battle_ground.gdshader")
 const VILLAGE_BUILDING := preload("res://scripts/hd_village_building.gd")
 const PIXELS_PER_UNIT := 100.0
+const GrassField := preload("res://scripts/interactive_grass_field.gd")
+const LevelLayout := preload("res://scripts/level_layout.gd")
+const GrassSettings := preload("res://levels/grass_settings.gd")
 const BACKDROP_EXTENT := 33.0
 const BACKDROP_STEP := 0.8
 
@@ -23,14 +26,17 @@ var backdrop_bounds := Rect2()
 var chunk_nodes: Dictionary = {}
 var terrain_sets: Dictionary = {}
 var streaming := false
+var grass_settings: GrassSettings
+var grass_fields: Array[GrassField] = []
 
-func rebuild(tiles: Array, props: Array, bounds: Rect2) -> void:
+func rebuild(tiles: Array, props: Array, bounds: Rect2, seed_value := 0, playable_bounds := Rect2()) -> void:
 	streaming = false
 	chunk_nodes.clear()
 	terrain_sets.clear()
 	_reset_generated()
 	_build_ground(tiles, bounds)
 	_build_props(props)
+	_add_grass(generated, tiles, bounds, bounds if not playable_bounds.has_area() else playable_bounds, seed_value)
 
 func _reset_generated() -> void:
 	if is_instance_valid(generated):
@@ -38,6 +44,7 @@ func _reset_generated() -> void:
 		generated.queue_free()
 	snow_materials.clear()
 	foreground_cards.clear()
+	grass_fields.clear()
 	generated = Node3D.new()
 	generated.name = "GeneratedBattleLandscape"
 	add_child(generated)
@@ -52,6 +59,9 @@ func sync_chunks(chunks: Dictionary, props_by_chunk: Dictionary) -> void:
 		if chunks.has(coord):
 			continue
 		var previous: Node3D = chunk_nodes[coord]
+		var previous_grass := previous.get_node_or_null("InteractiveGrass") as GrassField
+		if previous_grass:
+			grass_fields.erase(previous_grass)
 		for card: Sprite3D in foreground_cards.keys():
 			if not is_instance_valid(card) or previous.is_ancestor_of(card):
 				foreground_cards.erase(card)
@@ -73,11 +83,26 @@ func sync_chunks(chunks: Dictionary, props_by_chunk: Dictionary) -> void:
 			var before := snow_materials.size()
 			_build_ground(layout.tiles, layout.bounds, true, chunk, all_tiles)
 			_build_props(props_by_chunk.get(coord, []), chunk)
+			_add_grass(chunk, layout.tiles, layout.bounds, layout.bounds, layout.seed)
 			chunk.set_meta("snow_materials", snow_materials.slice(before))
 		else:
 			# The one-cell lookup border includes adjacent chunks, so blended surfaces meet at seams.
 			var ground: MeshInstance3D = chunk_nodes[coord].get_node("BattleGround")
 			_set_ground_surface(ground.material_override, layout.tiles, layout.bounds, all_tiles, true)
+
+func _add_grass(parent: Node3D, tiles: Array, bounds: Rect2, extent: Rect2, seed_value: int) -> void:
+	if grass_settings == null or grass_settings.grass_density <= 0:
+		return
+	var grass := GrassField.new()
+	grass.name = "InteractiveGrass"
+	parent.add_child(grass)
+	grass.configure(Rect2(extent.position / PIXELS_PER_UNIT, extent.size / PIXELS_PER_UNIT),
+		LevelLayout.grass_height_at.bind(tiles, bounds), seed_value, grass_settings.grass_density, grass_settings.grass_height)
+	grass_fields.append(grass)
+
+func update_grass_actor(at: Vector3, delta: float, wind_strength: float) -> void:
+	for grass in grass_fields:
+		grass.update_actor(at, delta, snow_cover, wind_strength)
 
 func set_snow_cover(amount: float) -> void:
 	amount = clampf(amount, 0.0, 1.0)

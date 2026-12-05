@@ -34,6 +34,23 @@ func _initialize() -> void:
 	var runtime := Layout.build(settings, 77, BOUNDS, SPAWN)
 	var original := Layout.build(settings, 77, BOUNDS, SPAWN, Vector2.ZERO, true)
 	expect(runtime == original, "unmodified preview matches runtime")
+	var grass_cell := -1
+	for tile: Dictionary in original.tiles:
+		expect(tile.grass == settings.palette[tile.brush].grows_grass(), "grass coverage follows the generated brush")
+		if tile.grass:
+			grass_cell = tile.cell
+	expect(grass_cell >= 0, "old grass brush grows grass without migration")
+	if grass_cell >= 0:
+		var point: Vector2 = original.tiles[grass_cell].rect.get_center() / 100.0
+		expect(is_finite(Layout.grass_height_at(point, original.tiles, BOUNDS)), "world sample inside generated grass")
+		settings.locked_ground[grass_cell] = 1
+		var repainted := Layout.build(settings, 77, BOUNDS, SPAWN, Vector2.ZERO, true)
+		expect(is_nan(Layout.grass_height_at(point, repainted.tiles, BOUNDS)), "repainting grass as dirt clears clumps")
+		settings.palette[1].grass_mode = 1
+		var custom := Layout.build(settings, 77, BOUNDS, SPAWN, Vector2.ZERO, true)
+		expect(is_finite(Layout.grass_height_at(point, custom.tiles, BOUNDS)), "custom grass brush overrides texture")
+		settings.palette[1].grass_mode = 0
+		settings.locked_ground.clear()
 	settings.ground_seed_offset = 1
 	var ground := Layout.build(settings, 77, BOUNDS, SPAWN, Vector2.ZERO, true)
 	expect(ground.tiles != original.tiles and ground.props == original.props, "ground-only reroll")

@@ -48,6 +48,8 @@ var preview_environment_paused := false
 var boundary: MeshInstance3D
 var boundary_bounds := Rect2()
 var ground_effect_overlay: MeshInstance3D
+var rain_obstacles: Array[Rect2] = []
+var rain_layout_seed: int
 var tracked_projectiles: Array[Dictionary] = []
 var damage_numbers: Array[Label3D] = []
 
@@ -58,10 +60,8 @@ func setup(source: Node2D, canvas_texture: Texture2D) -> void:
 	field = source
 	greyford_visuals = field.level_id in [&"greyford_01", &"greyford_01_boss"]
 	environment_setup("BattleWeather")
-	lens.dof_blur_amount = 0.085 if greyford_visuals else 0.115
-	lens.dof_blur_near_transition = 1.1
-	lens.dof_blur_far_transition = 2.2 if greyford_visuals else 1.65
 	landscape = LANDSCAPE.new()
+	landscape.grass_settings = field.layout_preset
 	landscape.ground_noise_scale = field.layout_preset.ground_noise_scale
 	if greyford_visuals:
 		player_lantern = OmniLight3D.new()
@@ -97,7 +97,38 @@ func setup(source: Node2D, canvas_texture: Texture2D) -> void:
 	overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(overlay)
 	ground_effect_overlay = overlay
+	setup_puddles(puddle_ground_height, rain_layout_seed)
+	field.player.footstep.connect(_on_ground_step)
 	update_view(0.0)
+
+func dry_surface_at(xz: Vector2) -> StringName:
+	var pixel := xz / UNITS_PER_PIXEL
+	var tiles: Array = field.tiles
+	var bounds: Rect2 = field.MAP
+	if field.is_infinite_field():
+		var chunk: Dictionary = field.infinite_layout.active_chunks.get(field.infinite_layout.coordinate(pixel), {})
+		if chunk.is_empty():
+			return &""
+		tiles = chunk.tiles
+		bounds = chunk.bounds
+	return LANDSCAPE.LevelLayout.tile_at(pixel, tiles, bounds).get("surface", &"")
+
+func puddle_ground_height(xz: Vector2) -> float:
+	if not field.player.movement_bounds.has_point(xz / UNITS_PER_PIXEL):
+		return NAN
+	var surface := dry_surface_at(xz)
+	if surface not in [&"dirt", &"stone", &"grass"]:
+		return NAN
+	for area in rain_obstacles:
+		if area.has_point(xz):
+			return NAN
+	return 0.0
+
+func _on_ground_step() -> void:
+	if field.ended or field.world_controls_blocked():
+		return
+	var feet := world_at(field.player.position)
+	play_ground_step(field.player, feet, dry_surface_at(Vector2(feet.x, feet.z)))
 
 func update_boundary(bounds: Rect2) -> void:
 	if boundary and boundary_bounds == bounds:
@@ -148,6 +179,15 @@ func clear_skill_fx() -> void:
 	damage_numbers.clear()
 
 func rebuild() -> void:
+	var next_seed: int = field.infinite_layout.seed_value if field.is_infinite_field() else field.terrain_seed
+	if puddles and (not field.is_infinite_field() or next_seed != rain_layout_seed):
+		puddles.invalidate_layout(next_seed)
+	rain_layout_seed = next_seed
+	rain_obstacles.clear()
+	for block in field.blocks:
+		var collider := block.get_child(0) as CollisionShape2D
+		var size_m: Vector2 = collider.shape.size * UNITS_PER_PIXEL
+		rain_obstacles.append(Rect2(block.position * UNITS_PER_PIXEL - size_m * 0.5, size_m))
 	if not field.is_infinite_field():
 		clear_skill_fx()
 	for prop in field.props:
@@ -157,7 +197,7 @@ func rebuild() -> void:
 		if boundary:
 			boundary.hide()
 	else:
-		landscape.rebuild(field.tiles, field.props, field.MAP)
+		landscape.rebuild(field.tiles, field.props, field.MAP, field.terrain_seed, field.player.movement_bounds)
 		update_boundary(field.player.movement_bounds)
 
 func screen_at(point: Vector2) -> Vector2:
@@ -201,13 +241,16 @@ func update_view(delta: float) -> void:
 		/ maxf(1.0, get_viewport().get_visible_rect().size.y)
 	camera.h_offset = -shake.x * units_per_screen_pixel
 	camera.v_offset = shake.y * units_per_screen_pixel
-	lens.dof_blur_near_distance = maxf(camera.near, minf(player_depth, boss_depth) - 0.9)
-	lens.dof_blur_far_distance = maxf(player_depth, boss_depth) + (2.0 if greyford_visuals else 1.2)
+	focus_play_area(minf(player_depth, boss_depth), maxf(player_depth, boss_depth))
 	var advancing: bool = not field.ended and not field.world_controls_blocked()
 	if advancing and not preview_environment_paused:
 		weather.advance(delta, player_at)
 		update_time_of_day(delta)
+	update_puddles(player_at, delta if advancing and not preview_environment_paused else 0.0)
+	for grass in landscape.grass_fields:
+		puddles.apply_to_grass(grass)
 	landscape.set_snow_cover(weather.snow_cover)
+	landscape.update_grass_actor(player_at, delta if advancing else 0.0, 1.0 + weather.cloud_cover)
 	fade_foreground(landscape.foreground_cards, player_at, 0.64, delta)
 	# The wider combat area and moving enemies need a higher floor for night lighting.
 	atmosphere.ambient_light_energy = maxf(0.34, atmosphere.ambient_light_energy)

@@ -30,7 +30,7 @@ const QUEST_RING_CLEARANCE := 17.0
 # 是否显示身高参考标尺（一根半透明立柱，高度 = walker_height，跟随角色，用于对比）。
 @export var show_height_guide := false
 
-var walker: CharacterBody2D
+var walker: LILITA
 var walker_card: Sprite3D
 var height_guide: MeshInstance3D
 var scenery: V2_SCENERY
@@ -61,7 +61,7 @@ var _town_card_anchors: Dictionary[String, Vector2] = {}
 func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted, field: Node2D) -> void:
 	cottage_state = state
 	village = field
-	walker = source
+	walker = source as LILITA
 	mapping = village.village_layout
 	environment_setup("VillageWeather")
 	build_horizon()
@@ -94,7 +94,20 @@ func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted
 		weather.upcoming.assign([WEATHER.Kind.SNOW, WEATHER.Kind.CLEAR])
 		preview_next_weather()
 	setup_town_markers()
+	setup_puddles(puddle_ground_height, RandomNumberGenerator.new().randi())
+	walker.footstep.connect(_on_ground_step)
 	update_view(0.0)
+
+func dry_surface_at(xz: Vector2) -> StringName:
+	return scenery.grass_surface.dry_surface_at(xz)
+
+func puddle_ground_height(xz: Vector2) -> float:
+	return scenery.grass_surface.puddle_ground_height(xz)
+
+func _on_ground_step() -> void:
+	var feet := mapping.world_at(walker.position)
+	var indoors: bool = cottage_state.interior_t >= 0.5
+	play_ground_step(walker, feet, &"wood" if indoors else dry_surface_at(Vector2(feet.x, feet.z)), indoors)
 
 func bind_cottage() -> void:
 	# The reference building and its interactive interior share the same feet.
@@ -549,9 +562,11 @@ func update_view(delta: float) -> void:
 	camera.look_at(focus)
 	update_foreground(delta)
 	var depth := (camera.to_local(at + Vector3.UP * 0.4)).z * -1.0
-	lens.dof_blur_far_distance = depth + 1.23
-	lens.dof_blur_near_distance = maxf(0.1, depth - 1.12)
+	focus_play_area(depth, depth)
 	weather.advance(delta, at)
+	update_puddles(at, delta)
+	puddles.apply_to_grass(scenery.interactive_grass)
+	scenery.interactive_grass.update_actor(at, delta, weather.snow_cover, 1.0 + weather.cloud_cover)
 	scenery.set_snow_cover(weather.snow_cover)
 	if not is_equal_approx(snow_cover, weather.snow_cover):
 		snow_cover = weather.snow_cover

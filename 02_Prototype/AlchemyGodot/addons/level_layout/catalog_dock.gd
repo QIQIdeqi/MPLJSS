@@ -248,7 +248,9 @@ func _choose_boss(index: int) -> void:
 		_set_value(boss_picker.get_item_metadata(index), &"boss_level_id")
 
 func _update_shortcuts() -> void:
-	layout_button.disabled = current == null or current.kind == Entry.Kind.VILLAGE or not current.layout is Preset
+	var village_grass := current != null and current.kind == Entry.Kind.VILLAGE and current.level_id == &"village_greyford"
+	layout_button.text = "村庄草皮设置" if village_grass else "地块与物件设置"
+	layout_button.disabled = not village_grass and (current == null or current.kind == Entry.Kind.VILLAGE or not current.layout is Preset)
 	waves_button.disabled = current == null or current.kind == Entry.Kind.VILLAGE or not current.enemy_config is WaveTable
 	var target = catalog.find_level(current.boss_level_id) if current else null
 	boss_button.disabled = current == null or current.kind != Entry.Kind.NORMAL or target == null or not target.enabled or target.kind != Entry.Kind.BOSS

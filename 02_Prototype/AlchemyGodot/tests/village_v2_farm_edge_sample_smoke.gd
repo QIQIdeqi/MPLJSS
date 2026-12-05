@@ -3,6 +3,7 @@ extends SceneTree
 const VILLAGE_SCENE := preload("res://scenes/village_v2_whitebox.tscn")
 const SAMPLE_SCENE := preload("res://scenes/village_v2_farm_edge_sample.tscn")
 const ANCHORS_PATH := "res://art/village_v2/farm_crops/anchors.json"
+const SAMPLE_OFFSET := Vector3(0, 0, 5)
 
 var village: Node3D
 var walker: CharacterBody3D
@@ -37,26 +38,10 @@ func _run() -> void:
 		quit(1)
 		return
 
-	# Hide old placeholder flat cabbages inside Plot 3 footprint before mounting the sample.
-	var plot3: Array = full.layout.farm[3]
-	var min_x := 999.0
-	var max_x := -999.0
-	var min_z := 999.0
-	var max_z := -999.0
-	for pt in plot3:
-		min_x = minf(min_x, float(pt[0]))
-		max_x = maxf(max_x, float(pt[0]))
-		min_z = minf(min_z, float(pt[2]))
-		max_z = maxf(max_z, float(pt[2]))
-	for child in full.get_children():
-		if child is Sprite3D and is_equal_approx(child.rotation_degrees.x, -90.0):
-			var p := (child as Sprite3D).position
-			if p.x >= min_x - 0.1 and p.x <= max_x + 0.1 and p.z >= min_z - 0.1 and p.z <= max_z + 0.1:
-				child.visible = false
-
-	# Mount the directly pluggable FarmEdgeSample scene onto FullVillage.
+	# Exercise the standalone preset on clear ground, away from the live five-row garden.
 	var sample: Node3D = SAMPLE_SCENE.instantiate()
-	sample.name = "FarmEdgeSamplePlot3"
+	sample.name = "StandaloneFarmFixture"
+	sample.position = SAMPLE_OFFSET
 	full.add_child(sample)
 	await _frames(4)
 
@@ -112,12 +97,13 @@ func _run() -> void:
 	_check(sample.get_collider_count() == 3, "three fence segments have collision")
 
 	# 3. Physics check A: fence blocks direct walking from road into plot center
-	_place(Vector3(-3.00, 0.05, 4.70))
+	_place(SAMPLE_OFFSET + Vector3(-3.00, 0.05, 4.70))
 	await _frames(4)
 	var start_pos := walker.position
 	await _drive_dir(Vector3(-0.44, 0.0, 0.90).normalized(), 45)
-	var dist_to_center := Vector2(walker.position.x, walker.position.z).distance_to(Vector2(-3.52, 5.42))
-	_check(dist_to_center > 0.45 and walker.position.z < 5.15,
+	var local_foot := walker.position - SAMPLE_OFFSET
+	var dist_to_center := Vector2(local_foot.x, local_foot.z).distance_to(Vector2(-3.52, 5.42))
+	_check(dist_to_center > 0.45 and local_foot.z < 5.15,
 		"fence collider blocks entry from road (stopped at %s from %s)" % [walker.position, start_pos])
 
 	# 4. Physics check B: roadside passage + SouthBridge mouth + crossing
@@ -132,20 +118,22 @@ func _run() -> void:
 	_check(road_ok, "southern_road past sample and SouthBridge crossing unobstructed")
 
 	# 5. Physics check C: walk around both east and west ends of the sample
+	_place(SAMPLE_OFFSET + Vector3(-1.35, 0.05, 5.20))
+	await _frames(3)
 	var loop_ok := await _walk_waypoints([
 		Vector3(-1.95, 0.0, 5.05),
 		Vector3(-2.05, 0.0, 5.90),
 		Vector3(-3.55, 0.0, 6.32),
 		Vector3(-4.95, 0.0, 5.70),
 		Vector3(-4.45, 0.0, 4.55),
-	])
+	], SAMPLE_OFFSET)
 	_check(loop_ok, "both east & west ends and south flank cleanly walkable")
 
 	# Optional visual captures in Forward+ mode
 	if not output.is_empty():
 		DirAccess.make_dir_recursive_absolute(output)
 		# Shot 1: Street camera with walker behind roadside fence on southern_road
-		_place(Vector3(-3.12, 0.05, 4.72))
+		_place(SAMPLE_OFFSET + Vector3(-3.12, 0.05, 4.72))
 		village.street_mode = true
 		village._apply_camera_immediate()
 		await _frames(6)
@@ -155,7 +143,7 @@ func _run() -> void:
 		# Shot 2: Close inspection of post feet, berm, 6 seedlings & SouthBridge clearance
 		var cam := village.camera as Camera3D
 		village.street_mode = false
-		var focus := Vector3(-3.25, 0.22, 5.32)
+		var focus := SAMPLE_OFFSET + Vector3(-3.25, 0.22, 5.32)
 		cam.fov = 40.0
 		cam.position = focus + Vector3(0.35, 1.55, 2.85)
 		cam.look_at(focus, Vector3.UP)
@@ -173,9 +161,9 @@ func _place(pos: Vector3) -> void:
 	walker.reset_physics_interpolation()
 
 
-func _walk_waypoints(points: Array) -> bool:
+func _walk_waypoints(points: Array, offset := Vector3.ZERO) -> bool:
 	for target in points:
-		var dest: Vector3 = target
+		var dest: Vector3 = target + offset
 		var reached := false
 		for _step in range(180):
 			var delta := Vector3(dest.x - walker.position.x, 0.0, dest.z - walker.position.z)

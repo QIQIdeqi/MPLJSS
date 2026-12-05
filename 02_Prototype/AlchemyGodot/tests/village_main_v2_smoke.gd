@@ -72,6 +72,12 @@ func run() -> void:
 	check(rig.walker_card.is_visible_in_tree() and rig.walker_card.texture != null, "Lilita has live sprite art")
 	check(rig.camera.current and rig.camera.projection == Camera3D.PROJECTION_PERSPECTIVE and
 			rig.sun.shadow_enabled and rig.atmosphere == rig.get_world_3d().environment, "perspective camera, sky and shadow light are active")
+	await check_world_coordinates()
+	await check_garden(scene.full_layout)
+	await check_mill_garden(scene)
+	await check_fishing_landing()
+	check_riverside_materials(scene.full_layout)
+	await check_watermill(scene.full_layout)
 	rig.cycle_time = 0.0
 	rig.update_time_of_day(0.0)
 	var daylight: float = rig.sun.light_energy
@@ -105,6 +111,200 @@ func run() -> void:
 	await check_story()
 	print("VILLAGE_MAIN_V2 failures=", failures)
 	quit(1 if failures else 0)
+
+func check_mill_garden(scene: Node3D) -> void:
+	var layout = village.village_layout
+	var player_start: Vector2 = village.player.position
+	var surface = scene.grass_surface
+	check(is_finite(surface.height_at(Vector2(-14.0, 7.0))), "open meadow accepts interactive grass")
+	for bare: Vector2 in [Vector2(-8.0, 3.42), Vector2(-8.56, 4.38), Vector2(-5.60, 4.38),
+			Vector2(-8.69, 0.85), Vector2(-2.68, 2.65), Vector2(-6.3, 1.65), Vector2(2.39, 2.50)]:
+		check(is_nan(surface.height_at(bare)), "road, beds, bridge, deck, water or plaza excludes grass at %s" % bare)
+	var road: Vector2 = layout.to_pixel(Vector3(-8.0, 0, 3.42))
+	var mill_gate: Vector2 = layout.to_pixel(Vector3(-8.20, 0, 3.08))
+	var garden_gate: Vector2 = layout.to_pixel(Vector3(-8.00, 0, 3.81))
+	var aisle: Vector2 = layout.to_pixel(Vector3(-8.56, 0, 4.38))
+	village.player.position = road
+	check(await walk_to(mill_gate), "enter mill forecourt from the bridge road")
+	check(await walk_to(road), "leave mill forecourt")
+	check(await walk_to(garden_gate) and await walk_to(aisle), "enter the separate west garden and walk the aisle")
+	check(await walk_to(garden_gate) and await walk_to(road), "leave the kitchen garden onto the bridge road")
+	var fence: Vector2 = layout.to_pixel(Vector3(-8.74, 0.0, 3.53))
+	check_dock_blocker(fence + Vector2(10, -28), fence, "GardenFenceBody", "west garden's fence blocks passage beside its open gate")
+	village.player.position = player_start
+
+func check_fishing_landing() -> void:
+	var layout = village.village_layout
+	var original: Vector2 = village.player.position
+	# Approach the open side of the shed from the north, just west of the south bridge.
+	var approach: Vector2 = layout.to_pixel(Vector3(-3.04, 0, 1.28))
+	var on_deck: Vector2 = layout.to_pixel(Vector3(-3.59, 0, 2.89))
+	var front_middle: Vector2 = layout.to_pixel(Vector3(-2.93, 0, 3.17))
+	var front_water: Vector2 = layout.to_pixel(Vector3(-3.19, 0, 3.74))
+	var west_water: Vector2 = layout.to_pixel(Vector3(-3.83, 0, 3.40))
+	var south_bank: Vector2 = layout.to_pixel(Vector3(-4.24, 0, 4.29))
+	var full = village.village_view.world_view.get_node("GreyfordV2/FullVillage")
+	var deck := full.get_node("FishingHut/Landing") as StaticBody3D
+	var tread := full.get_node("FishingHut/ShoreStep") as StaticBody3D
+	var hut := full.get_node("FishingHut/Card") as Sprite3D
+	var deck_top: float = deck.global_position.y + (deck.get_child(0).shape as BoxShape3D).size.y * 0.5
+	check(is_equal_approx(layout.world_at(layout.to_pixel(tread.global_position)).y, 0.08) and
+			is_equal_approx(layout.world_at(layout.to_pixel(hut.global_position)).y, deck_top) and
+			is_equal_approx(hut.global_position.y, deck_top), "bank step, planks and painted hut feet match the walkable surfaces")
+	var piles := deck.get_node("TimberPiles") as MeshInstance3D
+	var pile_bounds := piles.global_transform * piles.get_aabb()
+	check(pile_bounds.position.y < -0.13 and pile_bounds.end.y > deck_top,
+			"timber piles cross the waterline and meet the fishing deck")
+	var garden = full.get_node("FishingBankGarden")
+	for label: String in ["BankOakTrunk", "BankFenceBody"]:
+		var solid := garden.find_child(label, true, false) as StaticBody3D
+		if label == "BankFenceBody":
+			# The open eastern stretch is approachable from the village side.
+			for fence in garden.find_children("BankFenceBody*", "StaticBody3D", true, false):
+				if fence.global_position.x > -1.5:
+					solid = fence
+					break
+		var center: Vector3 = solid.global_position
+		var from: Vector3 = center + solid.global_basis.z * -0.33
+		check_dock_blocker(layout.to_pixel(from), layout.to_pixel(center), label, "fishing bank obstacle stops Lilita at its visible base: " + label)
+	village.player.position = approach
+	var entered := await walk_to(on_deck)
+	var foot: Vector3 = layout.world_at(village.player.position)
+	check(entered and is_equal_approx(foot.y, deck_top), "Lilita boards the fishing deck from the north bank and stands on its planks")
+	check(await walk_to(front_middle), "Lilita reaches the fishing deck's open center between the mooring posts")
+	check_dock_blocker(village.player.position, front_water, "River", "open water stops Lilita in front of the fishing deck")
+	check_dock_blocker(on_deck, west_water, "Pier", "west fishing deck post blocks Lilita")
+	check(await walk_to(on_deck), "Lilita can return from the front opening to the west side of the fishing deck")
+	check(await walk_to(approach), "Lilita can return from the fishing deck to the north bank")
+	check_dock_blocker(south_bank, west_water, "River", "open water stops Lilita from the garden bank")
+	village.player.position = original
+
+func check_dock_blocker(start: Vector2, target: Vector2, expected: String, label: String) -> void:
+	var pose: Transform2D = village.player.global_transform
+	pose.origin = start
+	var hit := KinematicCollision2D.new()
+	var motion := target - start
+	var blocked: bool = village.player.test_move(pose, motion, hit)
+	var shape = hit.get_collider_shape() if blocked else null
+	check(shape is CollisionPolygon2D and str(shape.name).begins_with(expected)
+			and hit.get_travel().length() < motion.length(),
+			"%s (hit %s)" % [label, shape.name if shape != null else "nothing"])
+
+func check_watermill(full: Node3D) -> void:
+	var mill := full.get_node_or_null("Watermill/WatermillFacets")
+	if not check(mill != null and not full.has_node("Watermill/Card"), "working mill replaces the static painted waterwheel"):
+		return
+	var rotor := mill.get_node("Waterwheel/AxlePlane/Rotor") as Node3D
+	var trestle := mill.get_node("Waterwheel/Trestle") as Node3D
+	var hub := rotor.global_position
+	var angle := rotor.rotation.z
+	var bearing := trestle.global_transform
+	await frames(20)
+	check(absf(angle_difference(angle, rotor.rotation.z)) > 0.05 and rotor.global_position.is_equal_approx(hub)
+			and trestle.global_transform.is_equal_approx(bearing), "waterwheel turns around a stationary hub and support")
+	var pitch := mill.get_node("NearRoof") as MeshInstance3D
+	var face := mill.get_node("FrontWall") as MeshInstance3D
+	var bounds := pitch.get_aabb()
+	check(bounds.size.z > 0.5 and face.get_aabb().size.z < bounds.size.z,
+			"painted roof has depth relative to the mill facade")
+
+func check_riverside_materials(full: Node3D) -> void:
+	var grass := (full.get_node("SouthBank") as MeshInstance3D).material_override as ShaderMaterial
+	var road := (full.get_node("FarmPaths") as MeshInstance3D).material_override as ShaderMaterial
+	if check(grass != null and road != null, "playable south bank and garden paths have terrain shaders"):
+		check(grass.get_shader_parameter("ground_tile") != road.get_shader_parameter("ground_tile")
+				and grass.get_shader_parameter("snow_retention") > road.get_shader_parameter("snow_retention"),
+				"grass and traveled paths use different painted tiles and snow retention")
+	var hut := full.get_node("FishingHut/Card") as Sprite3D
+	var shader := hut.material_override as ShaderMaterial
+	var roof := shader.get_shader_parameter("snow_mask_texture") as Texture2D
+	if check(roof != null and roof.get_size() == hut.texture.get_size(), "fishing hut roof mask matches its art"):
+		var mask := roof.get_image()
+		check(mask.get_pixel(80, 52).r > 0.9 and mask.get_pixel(180, 74).r < 0.1,
+				"snow follows fishing hut tiles and leaves its timber gable clear")
+
+func check_world_coordinates() -> void:
+	var label := village.get_node_or_null("Interface/WorldCoordinates") as Label
+	if not check(label != null and label.is_visible_in_tree(), "debug coordinate HUD is visible in the production village"):
+		return
+	var start: Vector2 = village.player.position
+	var physics_enabled: bool = village.player.is_physics_processing()
+	village.player.set_physics_process(false) # Keep exact reference anchors, including the well's solid center.
+	# Original 1880 x 837 illustration: south bridge, well, upper west stair, southwest garden.
+	var references := {
+		Vector3(0.1882, 0, 3.6173): Vector2i(959, 628),
+		Vector3(2.3872, 0, 2.4990): Vector2i(1164, 553),
+		Vector3(-11.4114, 0.7093, -2.3640): Vector2i(101, 276),
+		Vector3(-6.26, 0, 4.95): Vector2i(245, 734),
+	}
+	for world: Vector3 in references:
+		village.player.position = village.village_layout.to_pixel(world)
+		await frames(12)
+		var text := label.text.replace(" ", "").replace(":", "").replace("-0.00", "0.00")
+		var axes := "X%.2fZ%.2fY%.2f" % [world.x, world.z, world.y]
+		var pixel: Vector2i = references[world]
+		check(text.contains(axes) and text.contains("原图px(%d,%d)" % [pixel.x, pixel.y]),
+				"HUD matches marked world axes and reference pixel at %s: %s" % [world, label.text])
+	var before := label.text
+	var rig = village.village_view.world_view
+	var street: bool = rig.street_view
+	press_key(KEY_V)
+	await frames(12)
+	check(rig.street_view != street and label.text == before, "reference pixel and world coordinates stay fixed when the follow camera changes")
+	var lens: CameraAttributesPractical = rig.camera.attributes
+	var depth: float = -rig.camera.to_local(rig.walker_card.position + Vector3.UP * 0.4).z
+	check(lens.dof_blur_near_enabled and lens.dof_blur_far_enabled and lens.dof_blur_amount > 0.0
+			and lens.dof_blur_amount <= 0.05 and lens.dof_blur_near_distance <= depth - 1.6
+			and lens.dof_blur_far_distance >= depth + 2.6, "camera angle change keeps a wide sharp area with gentle depth of field")
+	press_key(KEY_V)
+	press_key(KEY_F3)
+	check(not label.is_visible_in_tree(), "F3 hides coordinate HUD")
+	press_key(KEY_F3)
+	check(label.is_visible_in_tree(), "F3 restores coordinate HUD")
+	village.player.position = start
+	village.player.set_physics_process(physics_enabled)
+
+func press_key(keycode: Key) -> void:
+	for down in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = keycode
+		key.physical_keycode = keycode
+		key.pressed = down
+		root.push_input(key)
+
+func check_garden(full: Node3D) -> void:
+	var layout = village.village_layout
+	var start: Vector2 = village.player.position
+	var reported := Vector3(-6.15, 0, 4.97)
+	village.player.position = layout.to_pixel(reported)
+	await frames(18)
+	check(village.player.position.distance_to(layout.to_pixel(reported)) < 1.0, "player can stand at the reported garden spot")
+	for facet in full.landmark_facets:
+		if facet.get_parent().name == &"SWCornerHouse":
+			check(not facet.building_occluded, "corner house leaves the player visible at the garden")
+	for id: String in ["StoneTroughBody", "SouthTroughBody"]:
+		var body := full.get_node("FarmProps/" + id) as StaticBody3D
+		var center := body.global_position
+		var approach: Vector3 = center + body.global_basis.z * 0.58
+		var from: Transform2D = village.player.global_transform
+		from.origin = layout.to_pixel(approach)
+		var hit := KinematicCollision2D.new()
+		var blocked: bool = village.player.test_move(from, layout.to_pixel(center) - from.origin, hit)
+		var shape = hit.get_collider_shape() if blocked else null
+		check(shape is CollisionPolygon2D and shape.name == id, id + " has a matching world and gameplay collision")
+	var garden_exit := Vector3(-5.15, 0, 4.02)
+	check(await walk_to(layout.to_pixel(garden_exit)), "player can walk from reported garden spot to the roadside")
+	# Use the in-game 2D feet and collider mapping to traverse the visible gaps between beds.
+	for i in range(full.layout.farm.size() - 1):
+		var left: PackedVector3Array = full.points(full.layout.farm[i])
+		var right: PackedVector3Array = full.points(full.layout.farm[i + 1])
+		var front: Vector2 = layout.to_pixel((left[3] + right[0]) * 0.5)
+		var back: Vector2 = layout.to_pixel((left[2] + right[1]) * 0.5)
+		village.player.position = front
+		var outbound := await walk_to(back)
+		var inbound := await walk_to(front)
+		check(outbound and inbound, "Lilita walks garden aisle %d both ways" % (i + 1))
+	village.player.position = start
 
 func check_pines(full: Node3D) -> void:
 	var body := village.get_node("WalkBoundaries/V2Collision") as StaticBody2D

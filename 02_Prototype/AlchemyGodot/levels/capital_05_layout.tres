@@ -77,6 +77,7 @@ collision = Vector2(29, 22)
 script = ExtResource("2")
 display_name = "王都下城主地表"
 texture = ExtResource("RegionGround")
+footstep_surface = 3
 ground = true
 weight = 160.0
 [sub_resource type="Resource" id="Brush_RegionA"]

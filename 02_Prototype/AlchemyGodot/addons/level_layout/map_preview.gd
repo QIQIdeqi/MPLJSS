@@ -9,16 +9,28 @@ var layout := {}
 var preset: Preset
 var spawn := Vector2(640, 450)
 
+func map_bounds() -> Rect2:
+	if preset and preset.infinite and not preset.boss:
+		return Rect2(Vector2.ZERO, Vector2(preset.chunk_size))
+	return BOUNDS
+
 func _draw() -> void:
 	if preset == null:
 		return
 	var map := preview_rect()
-	var ratio := map.size / BOUNDS.size
+	var bounds := map_bounds()
+	var ratio := map.size / bounds.size
 	var tiles: Array = layout.get("tiles", [])
 	for tile: Dictionary in tiles:
 		var cell: Rect2 = tile.rect
 		var target := Rect2(map.position + cell.position * ratio, cell.size * ratio)
 		draw_texture_rect(tile.texture, target, false)
+		if tile.get("grass", false) and preset.grass_density > 0.0:
+			# A small blade symbol identifies grass-bearing cells, including custom painted textures.
+			var center := target.get_center()
+			var length := minf(target.size.y * 0.32, 1.4 + preset.grass_height * 15.0)
+			draw_polyline(PackedVector2Array([center + Vector2(-length, -length * 0.3),
+				center + Vector2(0.0, length * 0.5), center + Vector2(length * 0.4, -length)]), Color("#c0dfa2"), 1)
 		draw_rect(target, Color(0.05, 0.08, 0.06, 0.26), false, 1)
 	var props: Array = layout.get("props", []).duplicate()
 	props.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.position.y < b.position.y)
@@ -37,7 +49,7 @@ func _draw() -> void:
 				draw_rect(Rect2(map.position + area.position * ratio, area.size * ratio).grow(-inset), mark, false, 1)
 	draw_circle(map.position + spawn * ratio, 4, Color.AQUAMARINE)
 	if preset.boss:
-		var center := map.position + BOUNDS.get_center() * ratio
+		var center := map.position + bounds.get_center() * ratio
 		var arena := preset.arena_half_size() * ratio
 		var points := PackedVector2Array()
 		for i in 49:
@@ -51,7 +63,7 @@ func _draw() -> void:
 		draw_string(font, map.position + Vector2(8, 20), "标准区块预览 · 四向持续展开 · 每块独立随机", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.LIGHT_GOLDENROD)
 		return
 	var playable := preset.playable_bounds()
-	var outline := Rect2(map.position + (playable.position - BOUNDS.position) * ratio, playable.size * ratio)
+	var outline := Rect2(map.position + (playable.position - bounds.position) * ratio, playable.size * ratio)
 	draw_rect(outline, Color(0.22, 0.035, 0.05, 0.8), false, 3.0, true)
 	draw_rect(outline, Color(1.0, 0.39, 0.44, 0.95), false, 1.25, true)
 
@@ -70,6 +82,7 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 func preview_rect() -> Rect2:
-	var ratio := minf(size.x / BOUNDS.size.x, size.y / BOUNDS.size.y)
-	var extent := BOUNDS.size * ratio
+	var bounds := map_bounds()
+	var ratio := minf(size.x / bounds.size.x, size.y / bounds.size.y)
+	var extent := bounds.size * ratio
 	return Rect2((size - extent) * 0.5, extent)

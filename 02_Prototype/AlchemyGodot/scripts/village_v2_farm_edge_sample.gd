@@ -1,10 +1,8 @@
 class_name VillageV2FarmEdgeSample
 extends Node3D
 
-## Directly mountable roadside vegetable-plot sample for Greyhold V2 (Plot 3 default).
-## Owns its own flat furrow bed, narrow earth berm, 6 upright seedlings anchored via
-## res://art/village_v2/farm_crops/anchors.json, ~0.40u 3D wooden fence, pebbles/tufts,
-## and oriented StaticBody3D collision.
+## Mountable vegetable bed. The standalone sample shows three rows and twelve crops.
+## The village uses one narrow bed per row and fences only the garden's outer edge.
 
 const ANCHORS_PATH := "res://art/village_v2/farm_crops/anchors.json"
 const CROP_DIR := "res://art/village_v2/farm_crops/"
@@ -17,7 +15,7 @@ const FENCE_DEPTH_INSET := 0.065
 const FENCE_SIDE_INSET := 0.055
 const FENCE_RETURN_DEPTH := 0.50
 
-## Default polygon: Plot 3 (eastmost roadside plot near SouthBridge) from layout.json.
+## Standalone material and planting sample near SouthBridge.
 ## Order: [SW (p0), NW roadside (p1), NE roadside (p2), SE (p3)].
 const DEFAULT_PLOT := [
 	Vector3(-4.5571, 0.0, 5.5540),
@@ -75,10 +73,11 @@ func build(host: Node3D = null, custom_corners: PackedVector3Array = PackedVecto
 	_anchor_data = _load_anchors()
 
 	_build_furrow_bed(corners, int(config.get("furrow_count", 3)))
-	_build_earth_berm(corners)
+	_build_earth_berm(corners, float(config.get("berm_width", 0.095)))
 	_build_crops(corners, config)
 	_build_fence_and_collision(corners, host, config)
-	_build_pebbles_and_tufts(corners, config)
+	if config.get("edge_details", true):
+		_build_pebbles_and_tufts(corners, config)
 
 
 func get_crop_count() -> int:
@@ -204,7 +203,7 @@ func _build_furrow_bed(corners: PackedVector3Array, furrow_count: int) -> void:
 	add_child(bed)
 
 
-func _build_earth_berm(corners: PackedVector3Array) -> void:
+func _build_earth_berm(corners: PackedVector3Array, width: float) -> void:
 	# Narrow raised earth ridge framing the furrow bed (grounded to y = -0.005, top at BERM_TOP_Y).
 	var berm_group := Node3D.new()
 	berm_group.name = "EarthBerm"
@@ -222,7 +221,7 @@ func _build_earth_berm(corners: PackedVector3Array) -> void:
 	for i in range(4):
 		var a: Vector3 = ring[i]
 		var b: Vector3 = ring[(i + 1) % 4]
-		var seg := _make_oriented_box("BermEdge_%d" % i, a + Vector3.UP * center_y, b + Vector3.UP * center_y, 0.095, height, mat)
+		var seg := _make_oriented_box("BermEdge_%d" % i, a + Vector3.UP * center_y, b + Vector3.UP * center_y, width, height, mat)
 		seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		berm_group.add_child(seg)
 
@@ -238,6 +237,7 @@ func _build_crops(corners: PackedVector3Array, config: Dictionary = {}) -> void:
 	var items: Dictionary = _anchor_data.get("items", {})
 	var shadow_tex := _load_texture(BLOCK1_DIR + "contact_shadow.png")
 	var crop_specs: Array = config.get("crop_layout", CROP_LAYOUT)
+	var crop_scale: float = config.get("crop_scale", 0.72)
 
 	for i in range(crop_specs.size()):
 		var spec: Dictionary = crop_specs[i]
@@ -255,7 +255,7 @@ func _build_crops(corners: PackedVector3Array, config: Dictionary = {}) -> void:
 		holder.name = "Crop_%02d_%s" % [i, crop_id]
 		holder.position = root_pos
 		# Keep bare soil visible between mature leaves, especially in the narrow middle plots.
-		holder.scale = Vector3.ONE * 0.72
+		holder.scale = Vector3.ONE * crop_scale
 		crops_group.add_child(holder)
 
 		var sprite := Sprite3D.new()

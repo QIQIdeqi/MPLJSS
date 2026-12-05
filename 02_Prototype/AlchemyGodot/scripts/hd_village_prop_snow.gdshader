@@ -96,6 +96,8 @@ void fragment() {
 		mask *= 1.0 - panel(UV, vec2(0.68, 0.06), vec2(0.83, 0.06), vec2(0.83, 0.27), vec2(0.68, 0.21));
 	} else if (surface_kind == 6) { // Well canopy.
 		mask = panel(UV, vec2(0.19, 0.14), vec2(0.75, 0.0), vec2(0.96, 0.25), vec2(0.37, 0.39));
+	} else if (surface_kind == 9) { // Roof painted into the building card; mask uses the original art coordinates.
+		mask = texture(snow_mask_texture, sample_uv).r;
 	} else if (surface_kind == 7) { // Pipeline B 3D orthogonal-atlas buildings.
 		// 严格由 world_normal.y > 0.45 驱动坡面覆雪，天然豁免垂直立面、挂牌及挑檐底面。
 		mask = smoothstep(snow_slope_threshold, snow_slope_threshold + 0.13, wn.y);

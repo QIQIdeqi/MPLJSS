@@ -80,14 +80,13 @@ func register_floor(full: Node3D) -> void:
 		var tile := full.get_node(NodePath(id)) as MeshInstance3D
 		var faces := tile.mesh.get_faces()
 		for i in range(0, faces.size(), 3):
-			var a := tile.to_global(faces[i])
-			var b := tile.to_global(faces[i + 1])
-			var c := tile.to_global(faces[i + 2])
-			var plane := Plane(a, b, c)
-			if absf(plane.normal.y) < 0.01:
-				continue
-			var bounds := Rect2(xz(a), Vector2.ZERO).expand(xz(b)).expand(xz(c)).grow(0.0001)
-			floor_triangles.append({"a": xz(a), "b": xz(b), "c": xz(c), "plane": plane, "bounds": bounds})
+			add_floor_face(tile.to_global(faces[i]), tile.to_global(faces[i + 1]), tile.to_global(faces[i + 2]))
+
+func add_floor_face(a: Vector3, b: Vector3, c: Vector3) -> void:
+	var plane := Plane(a, b, c)
+	if absf(plane.normal.y) >= 0.01:
+		var bounds := Rect2(xz(a), Vector2.ZERO).expand(xz(b)).expand(xz(c)).grow(0.0001)
+		floor_triangles.append({"a": xz(a), "b": xz(b), "c": xz(c), "plane": plane, "bounds": bounds})
 
 func world_at(pixel: Vector2) -> Vector3:
 	var point := xz(anchors["Alchemy"]) + (pixel - COTTAGE_ART_ANCHOR) / PIXELS_PER_METER
@@ -110,6 +109,9 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 	var body := StaticBody2D.new()
 	body.name = "V2Collision"
 	boundaries.add_child(body)
+	var fishing_deck := full.get_node("FishingHut/Landing")
+	var shore_step := full.get_node("FishingHut/ShoreStep")
+	var water_openings: Array[PackedVector2Array] = []
 	for shape in full.find_children("*", "CollisionShape3D", true, false):
 		var collider := shape as CollisionShape3D
 		if collider.disabled or not collider.shape is BoxShape3D or collider.get_parent().collision_layer == 0:
@@ -117,6 +119,19 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 		# Low support slabs are walkable surfaces. Feet collide with their rails,
 		# solid buildings, trunks, farm fences and props instead.
 		var size: Vector3 = collider.shape.size
+		if collider.get_parent() == fishing_deck or collider.get_parent() == shore_step:
+			# Follow the placed plank slab exactly, in both the river cutout and the foot height.
+			var corners := PackedVector3Array()
+			var outline := PackedVector2Array()
+			for corner: Vector2 in [Vector2(-1,-1), Vector2(1,-1), Vector2(1,1), Vector2(-1,1)]:
+				var top := collider.to_global(Vector3(corner.x, 1, corner.y) * size * 0.5)
+				corners.append(top)
+				outline.append(xz(top))
+			add_floor_face(corners[0], corners[1], corners[2])
+			add_floor_face(corners[0], corners[2], corners[3])
+			if collider.get_parent() == fishing_deck:
+				water_openings.append(outline)
+			continue
 		if size.y < 0.15 or collider.get_parent().get_parent().name == &"Landing":
 			continue
 		var points := PackedVector2Array()
@@ -135,8 +150,7 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 			trunk.shape = circle
 			trunk.position = to_pixel(pine.global_position)
 			body.add_child(trunk, true)
-	# Clip bridge openings out of the river polygon. The rail edges block a
-	# sideways exit even at the middle of the deck.
+	# The footbridge corridors cross the water; the fishing deck ends within it.
 	var river := PackedVector2Array()
 	for p: Array in layout.paths.north_bank:
 		river.append(xz(vec(p)))
@@ -148,14 +162,15 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 		var b := xz(vec(bridge.b))
 		var axis := (b - a).normalized()
 		var side := axis.orthogonal() * float(bridge.width) * 0.5
-		var corridor := PackedVector2Array([a - axis - side, b + axis - side, b + axis + side, a - axis + side])
-		var remainder: Array[PackedVector2Array] = []
-		for piece in water:
-			remainder.append_array(Geometry2D.clip_polygons(piece, corridor))
-		water = remainder
+		water_openings.append(PackedVector2Array([a - axis - side, b + axis - side, b + axis + side, a - axis + side]))
 		for sign_side in [-1.0, 1.0]:
 			var offset: Vector2 = side * sign_side
 			wall(body, "V2%sRails" % bridge.id, a + offset, b + offset, 0.06)
+	for opening in water_openings:
+		var remainder: Array[PackedVector2Array] = []
+		for piece in water:
+			remainder.append_array(Geometry2D.clip_polygons(piece, opening))
+		water = remainder
 	for piece in water:
 		if Geometry2D.is_polygon_clockwise(piece):
 			piece.reverse()
@@ -190,6 +205,7 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 	for i in 12:
 		rim.append(well + Vector2.from_angle(TAU * i / 12.0) * Vector2(0.31, 0.25))
 	polygon(body, "WellRim", map_outline(rim))
+	full.get_node("Well").set_meta(&"grass_exclusion_xz", rim)
 	# The classic boundary contains a hand-authored doorway inset. Extract the
 	# section which differs from the pre-interior road: both jambs, side walls
 	# and the diagonal exit retain their exact collision outlines.
