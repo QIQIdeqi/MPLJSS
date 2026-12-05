@@ -1,5 +1,7 @@
 extends SceneTree
 
+const GATE := preload("res://tests/event_gate_fixture.gd")
+
 func _initialize() -> void:
 	run.call_deferred()
 
@@ -24,7 +26,10 @@ func action(name: StringName) -> InputEventAction:
 	return event
 
 func run() -> void:
-	change_scene_to_file("res://scenes/menu.tscn")
+	var flow_save := "user://flow_smoke_campaign_%d_%d.cfg" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var menu := (load("res://scenes/menu.tscn") as PackedScene).instantiate()
+	menu.save_path = flow_save
+	change_scene_to_node(menu)
 	await scene_changed
 	if not require(current_scene.name == &"MainMenu", "menu entry"): return
 	await capture("menu")
@@ -36,16 +41,13 @@ func run() -> void:
 	Input.action_release(&"move_right")
 	if not require(village.camera.position.x > before.x and village.camera.zoom.x > 1, "camera follows movement"): return
 	await capture("village")
-	Input.action_press(&"move_up")
-	await create_timer(0.39).timeout
-	Input.action_release(&"move_up")
-	Input.action_press(&"move_right")
-	await create_timer(2.45).timeout
-	Input.action_release(&"move_right")
-	if not require(village.player.position.distance_to(village.GATE) < 92, "walkable route to village gate"): return
+	# Bridge and cottage routes are covered with real movement by the V2
+	# village smoke. This cross-scene fixture begins the gate test at its new
+	# registered interaction point instead of using classic-map key timings.
+	village.player.position = village.GATE
 	# The separate town smoke covers dialogue submissions and story gates.
-	village.save.set_value("town_story", "V01", true)
-	village.save.set_value("town_story", "V02", true)
+	if not require(village.story_quest.complete_avg_step("V01") and village.story_quest.complete_avg_step("V02"),
+		"fixture seeds current AVG progress before fog gate"): return
 	village.update_town(0.12)
 	village._unhandled_input(action(&"interact"))
 	if not require(village.entry_select_ui.visible, "fog gate opens entry preparation"): return
@@ -84,14 +86,10 @@ func run() -> void:
 	await physics_frame
 	if not require(battle.coins == 1 and battle.xp == 1, "separate reward pickups"): return
 	battle.first_brew = true
-	battle.run_time = battle.portal_open_seconds - 1
+	battle.run_time = 600.0
 	await physics_frame
-	await physics_frame
-	if not require(not battle.portal_ready, "portal before opening time"): return
-	battle.run_time = battle.portal_open_seconds
-	await physics_frame
-	await physics_frame
-	if not require(battle.portal_ready, "portal opens without tutorial completion"): return
+	if not require(not battle.portal_ready, "waiting cannot open the portal"): return
+	if not require(GATE.open(battle), "events open the portal without tutorial completion"): return
 	battle.player.position = battle.portal_position
 	battle._unhandled_input(action(&"interact"))
 	if not require(battle.portal_dialog.visible, "confirm Boss entry"): return
@@ -136,12 +134,15 @@ func run() -> void:
 	if not require(battle.ended and battle.save.get_value("village", "coins") == 1, "Boss victory settles coins"): return
 	battle._unhandled_input(action(&"interact"))
 	if not require(current_scene.level_id == &"village_greyford", "return to village"): return
-	change_scene_to_file("res://scenes/levels/greyford_01.tscn")
+	var no_tutorial_save := "user://flow_smoke_unused_%d_%d.cfg" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var fresh_battle = load("res://scenes/levels/greyford_01.tscn").instantiate()
+	fresh_battle.save_path = no_tutorial_save
+	# The previous path has already played alchemy teaching. Isolate this second
+	# campaign to verify the unfinished teaching path rather than replay it.
+	change_scene_to_node(fresh_battle)
 	await scene_changed
 	var skipped := current_scene
-	skipped.run_time = skipped.portal_open_seconds
-	await physics_frame
-	await physics_frame
+	if not require(GATE.open(skipped), "events open the gate even without brewing"): return
 	skipped.player.position = skipped.portal_position
 	skipped._unhandled_input(action(&"interact"))
 	skipped.portal_dialog.get_ok_button().pressed.emit()
@@ -149,5 +150,10 @@ func run() -> void:
 	if not require(skipped.first_brew and skipped.brew.equipped.is_empty() and is_instance_valid(skipped.boss), "can enter Boss on a fresh run without brewing"): return
 	print("ALCHEMY_GODOT_MIGRATION_PASS menu camera battle intro drag brew particles coins xp free_boss confirm cancel prep fan dash settlement")
 	current_scene.music.stop()
+	for file: String in [flow_save, no_tutorial_save]:
+		for suffix: String in ["", ".tmp", ".bak"]:
+			var path := ProjectSettings.globalize_path(file + suffix)
+			if FileAccess.file_exists(path):
+				DirAccess.remove_absolute(path)
 	await create_timer(0.15).timeout
 	quit()

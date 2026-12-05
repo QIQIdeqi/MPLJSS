@@ -288,6 +288,9 @@ func _input(event: InputEvent) -> void:
 		_cancel()
 
 func _fit_panel() -> void:
+	# A story overlay can resize the root window while an old UI is detaching.
+	if not is_inside_tree():
+		return
 	if not is_instance_valid(panel):
 		return
 	var viewport_size := get_viewport().get_visible_rect().size

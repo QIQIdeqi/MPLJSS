@@ -18,6 +18,9 @@ var shadow_proxy: MeshInstance3D
 var eave_contact_shadow: MeshInstance3D
 var house_material: ShaderMaterial
 var current_opacity := 1.0
+var flat_foundation := false
+const NATIVE_FACETS := preload("res://scripts/hd_village_native_facets.gd")
+var native_facets: NATIVE_FACETS
 
 var part_boxes: Array[Dictionary] = []
 
@@ -28,9 +31,11 @@ func setup(
 	depth_scale: float = 1.0,
 	has_sign: bool = false,
 	tint: Color = Color.WHITE,
-	has_awning: bool = false
+	has_awning: bool = false,
+	on_flat_site: bool = false
 ) -> ShaderMaterial:
-	position = TERRAIN.world_at(anchor_pixel)
+	flat_foundation = on_flat_site
+	position = Vector3.ZERO if flat_foundation else TERRAIN.world_at(anchor_pixel)
 	rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
 	var s := target_height / DEMO_RIDGE_HEIGHT
 	var d_scale := clampf(depth_scale, 0.55, 1.2)
@@ -326,6 +331,8 @@ void fragment() {
 	return mesh_inst
 
 func _local_ground_y(local_pt: Vector3) -> float:
+	if flat_foundation:
+		return 0.0
 	var world_pt := position + basis * Vector3(local_pt.x, 0.0, local_pt.z)
 	return TERRAIN.rendered_ground_y(world_pt) - position.y
 
@@ -360,6 +367,27 @@ func _create_house_material(
 		mat.set_shader_parameter("eave_shadow_y_band", Vector2.ZERO)
 		mat.set_shader_parameter("eave_shadow_xz_rect", Vector4.ZERO)
 	return mat
+
+func toggle_native_facets(height: float, depth_scale: float, tint: Color) -> bool:
+	if native_facets == null:
+		var sample := NATIVE_FACETS.new()
+		sample.name = "NativeFacets"
+		add_child(sample)
+		if not sample.build(height, depth_scale, tint, flat_foundation):
+			sample.free()
+			return false
+		var contact := _build_eave_contact_shadow(height * 0.57, -height * depth_scale - 0.10, 0.16)
+		contact.name = "FootprintContactShadow"
+		sample.add_child(contact)
+		native_facets = sample
+		native_facets.hide()
+
+	var enabled := not native_facets.visible
+	native_facets.visible = enabled
+	for part: MeshInstance3D in [body_mesh, eave_mesh, base_mesh, shadow_proxy, eave_contact_shadow]:
+		if part != null:
+			part.visible = not enabled
+	return enabled
 
 func update_occlusion(eye_world: Vector3, feet_world: Vector3, body_height: float, delta: float) -> bool:
 	var occluding := is_occluding_target(eye_world, feet_world, body_height)

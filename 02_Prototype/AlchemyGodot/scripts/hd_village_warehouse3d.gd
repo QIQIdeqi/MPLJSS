@@ -51,14 +51,17 @@ var door_half_width := 0.36
 var door_height := 0.90
 var front_z := -0.24
 var back_z := -1.32
+var flat_foundation := false
 
 func setup(
 	anchor_pixel: Vector2 = Vector2(754, 184),
 	target_height: float = DEFAULT_HEIGHT,
 	yaw_deg: float = DEFAULT_YAW_DEG,
-	tint: Color = Color.WHITE
+	tint: Color = Color.WHITE,
+	on_flat_site: bool = false
 ) -> ShaderMaterial:
-	position = TERRAIN.world_at(anchor_pixel)
+	flat_foundation = on_flat_site
+	position = Vector3.ZERO if flat_foundation else TERRAIN.world_at(anchor_pixel)
 	rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
 
 	var scale_h := target_height / DEFAULT_HEIGHT
@@ -719,6 +722,8 @@ func _create_warehouse_material(atlas_tex: Texture2D, mask_tex: Texture2D, tint:
 	return mat
 
 func _local_ground_y(local_pt: Vector3) -> float:
+	if flat_foundation:
+		return 0.0
 	var world_pt := position + basis * Vector3(local_pt.x, 0.0, local_pt.z)
 	return TERRAIN.rendered_ground_y(world_pt) - position.y
 

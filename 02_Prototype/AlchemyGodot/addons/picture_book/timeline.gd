@@ -74,6 +74,10 @@ func _draw() -> void:
 		draw_rect(rect, part[2])
 		if rect.size.x > 42:
 			draw_string(font, rect.position + Vector2(4, 16), part[3], HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 4, 11, Color.WHITE)
+	for i in page.subtitle_offsets.size():
+		var cue_x := time_x(entry + page.subtitle_offsets[i])
+		draw_line(Vector2(cue_x, 86), Vector2(cue_x, 124), Color("dca9df"), 2)
+		draw_string(font, Vector2(cue_x + 3, 105), "字幕 %d" % (i + 2), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("dca9df"))
 	var x := time_x(cursor)
 	draw_line(Vector2(x, 27), Vector2(x, 151), Color("ffd48a"), 2)
 	draw_colored_polygon(PackedVector2Array([Vector2(x - 6, 27), Vector2(x + 6, 27), Vector2(x, 35)]), Color("ffd48a"))

@@ -1,11 +1,11 @@
 extends SceneTree
 
-const VIEW := preload("res://scripts/hd_village_view.gd")
 const STATE := preload("res://scripts/cottage_interior.gd")
 
 var failures := 0
 var passes := 0
 var village
+var test_save_path := "user://town_cottage_smoke_%d.cfg" % OS.get_process_id()
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -20,7 +20,7 @@ func check(ok: bool, message: String) -> void:
 
 func make_village() -> void:
 	village = load("res://scenes/levels/village_greyford.tscn").instantiate()
-	village.save_path = "res://.godot/town_cottage_smoke.cfg"
+	village.save_path = test_save_path
 	root.add_child(village)
 	current_scene = village
 
@@ -41,6 +41,24 @@ func walk(action: StringName, frames: int, diagonal: StringName = &"") -> void:
 		Input.action_release(diagonal)
 	await physics_frame
 
+func walk_to(goal: Vector2) -> void:
+	var actions := [&"move_right", &"move_left", &"move_down", &"move_up"]
+	for i in 120:
+		var offset: Vector2 = goal - village.player.position
+		if offset.length() < 2.0:
+			break
+		var direction := offset.normalized()
+		var strengths := [direction.x, -direction.x, direction.y, -direction.y]
+		for j in actions.size():
+			if strengths[j] > 0.0:
+				Input.action_press(actions[j], strengths[j])
+			else:
+				Input.action_release(actions[j])
+		await physics_frame
+	for action in actions:
+		Input.action_release(action)
+	await physics_frame
+
 func step_at(position: Vector2, delta: float) -> void:
 	village.player.position = position
 	village.update_town(delta)
@@ -59,6 +77,12 @@ func start_dialogue(id: StringName) -> bool:
 	key(&"interact")
 	var opened: bool = village.active_dialogue == dialogue and village.town_panel.visible and village.player.locked
 	check(opened and village.town_page == 0, String(id) + " opens on page one and locks movement")
+	if opened and village.village_view != null:
+		var world: Node = village.village_view.world_view
+		world.update_town_markers(0.0)
+		var card := world.town_npc_cards.get(String(dialogue.npc_id)) as Sprite3D
+		var badge := card.get_node("Nameplate/StoryTargetBadge") as Sprite3D if card != null else null
+		check(badge != null and not badge.visible, String(id) + " suppresses the objective badge during AVG playback")
 	return opened
 
 func complete(id: StringName, skipped: bool) -> void:
@@ -113,31 +137,48 @@ func check_locked(id: StringName, expected: String) -> void:
 
 func check_ground_contact(world: Node3D) -> void:
 	var art = world.cottage_art
+	var layout: Node3D = world.scenery.full_layout
+	var ground_triangles := PackedVector3Array()
+	for name in ["NorthBank", "AlchemyTerrace", "AlchemyWestStair", "AlchemyEastStair"]:
+		var mesh := layout.get_node(name) as MeshInstance3D
+		for vertex: Vector3 in mesh.mesh.get_faces():
+			ground_triangles.append(mesh.to_global(vertex))
 	var stones: MeshInstance3D = art.stone_support
 	var vertices: PackedVector3Array = stones.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	var index := 0
 	var max_joint_gap := 0.0
 	var max_ground_gap := 0.0
-	for side in art.STONE_EDGE.size() - 1:
-		var a: Vector3 = art.stone_anchor(art.STONE_EDGE[side])
-		var b: Vector3 = art.stone_anchor(art.STONE_EDGE[side + 1])
-		var pieces := ceili(a.distance_to(b) / 0.05)
-		for i in pieces:
-			var left := stones.to_global(vertices[index])
-			var right := stones.to_global(vertices[index + 1])
-			max_joint_gap = maxf(max_joint_gap, left.distance_to(a.lerp(b, float(i) / pieces)))
-			max_joint_gap = maxf(max_joint_gap, right.distance_to(a.lerp(b, float(i + 1) / pieces)))
-			var bottom_left := stones.to_global(vertices[index + 2])
-			var bottom_right := stones.to_global(vertices[index + 4])
-			for sample in 5:
-				var bottom := bottom_left.lerp(bottom_right, sample / 4.0)
-				var gap: float = bottom.y - world.TERRAIN.rendered_ground_y(bottom)
-				max_ground_gap = maxf(max_ground_gap, absf(gap))
-				if gap > 0.001:
-					check(false, "stone support floats above the terrain: " + str(bottom))
-			index += 6
-	check(index == vertices.size() and max_joint_gap < 0.027, "stone support overlaps both painted front edges within %.4f world units" % max_joint_gap)
+	var max_positive_gap := 0.0
+	var painted := PackedVector3Array()
+	var built := PackedVector3Array()
+	for pixel: Vector2 in art.STONE_EDGE:
+		painted.append(art.stone_anchor(pixel))
+	for index in range(0, vertices.size(), 6):
+		var left := stones.to_global(vertices[index])
+		var right := stones.to_global(vertices[index + 1])
+		if not built.is_empty():
+			max_joint_gap = maxf(max_joint_gap, left.distance_to(built[-1]))
+		for point: Vector3 in [left, right]:
+			var nearest := INF
+			for i in painted.size() - 1:
+				nearest = minf(nearest, point.distance_to(Geometry3D.get_closest_point_to_segment(point, painted[i], painted[i + 1])))
+			max_joint_gap = maxf(max_joint_gap, nearest)
+			built.append(point)
+		var bottom_left := stones.to_global(vertices[index + 2])
+		var bottom_right := stones.to_global(vertices[index + 4])
+		# A terrace edge has two valid heights at its shared X/Z. Sample inside each face.
+		for fraction in [0.01, 0.25, 0.5, 0.75, 0.99]:
+			var bottom := bottom_left.lerp(bottom_right, fraction)
+			var gap := bottom.y - ground_height(bottom, ground_triangles)
+			max_ground_gap = maxf(max_ground_gap, absf(gap))
+			max_positive_gap = maxf(max_positive_gap, gap)
+	for corner in painted:
+		var nearest := INF
+		for p in built:
+			nearest = minf(nearest, corner.distance_to(p))
+		max_joint_gap = maxf(max_joint_gap, nearest)
+	check(not built.is_empty() and max_joint_gap < 0.027, "stone support overlaps both painted front edges within %.4f world units" % max_joint_gap)
 	check(max_ground_gap < 0.025, "stone support base tracks the rendered terrain within %.4f world units" % max_ground_gap)
+	check(max_positive_gap <= 0.001, "stone support remains planted across every seam; highest gap %.4f" % max_positive_gap)
 
 	var step: MeshInstance3D = art.door_step
 	vertices = step.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
@@ -145,17 +186,25 @@ func check_ground_contact(world: Node3D) -> void:
 	for i in range(0, vertices.size(), 12):
 		for j in [8, 10, 11]:
 			var foot := step.to_global(vertices[i + j])
-			var gap: float = foot.y - world.TERRAIN.rendered_ground_y(foot)
+			var gap := foot.y - ground_height(foot, ground_triangles)
 			step_contact = step_contact and gap <= 0.0 and gap > -0.02
 	check(step_contact and vertices.size() == 192, "both stone treads land on the rendered terrain")
-	var door_center: Vector3 = world.TERRAIN.world_at(STATE.DOOR)
+	var door_center: Vector3 = world.mapping.world_at(STATE.DOOR)
 	var a: Vector3 = art.stone_anchor(art.STONE_EDGE[1])
 	var b: Vector3 = art.stone_anchor(art.STONE_EDGE[2])
 	var painted_edge := a.lerp(b, inverse_lerp(a.x, b.x, door_center.x))
 	var step_edge := step.to_global(vertices[4 * 12])
 	check(step_edge.distance_to(painted_edge) < 0.045, "upper tread joins the painted base at the door centerline")
 
-
+func ground_height(point: Vector3, triangles: PackedVector3Array) -> float:
+	var top := Vector3(point.x, 3.0, point.z)
+	var bottom := Vector3(point.x, -2.0, point.z)
+	var height := -INF
+	for index in range(0, triangles.size(), 3):
+		var hit = Geometry3D.segment_intersects_triangle(top, bottom, triangles[index], triangles[index + 1], triangles[index + 2])
+		if hit != null:
+			height = maxf(height, hit.y)
+	return height
 
 func check_door_tracking() -> void:
 	var state := STATE.new()
@@ -174,7 +223,8 @@ func check_door_tracking() -> void:
 	check(state.active_building_id.is_empty(), "the door X band north of the cottage cannot trigger entry")
 
 func check_dialogue_copy() -> void:
-	check(village.TOWN_DIALOGUES.size() == 4 and village.TOWN_SOLDIER not in village.TOWN_DIALOGUES and village.TOWN_SOLDIER.lines.is_empty() and village.TOWN_SOLDIER.speakers.is_empty(), "soldier is a standalone bubble resource")
+	var guard: Resource = village.town_dialogue_at(&"npc_guard_stay")
+	check(village.story_npcs.ordered_steps.size() == 4 and guard.lines.is_empty() and guard.speakers.is_empty(), "the plan supplies four AVG steps; guard independently uses a catalog notice button")
 	var v01: Resource = village.town_dialogue_at(&"V01")
 	check(v01.npc_id == &"npc_captain" and v01.repeat_hint == "有格蕾丝的消息立刻报上来，别乱跑。", "V01 NPC ID and repeat hint match the dialogue table verbatim")
 	check(v01.speakers == PackedStringArray(["队长", "莉莉塔", "队长"]) and v01.lines == PackedStringArray(["格蕾丝去哪了？买药的人名单在哪？", "我早上起来她就不在了，我也在找她。", "（翻检药柜后收队）查无所获。别乱跑，有消息立刻报上来。"]), "V01 speakers and pages match the dialogue table verbatim")
@@ -187,11 +237,11 @@ func check_dialogue_copy() -> void:
 	var v04: Resource = village.town_dialogue_at(&"V04")
 	check(v04.npc_id == &"npc_raziel_bench" and v04.repeat_hint == "还愣着干什么？按 F 或 Q 开始炼药！", "V04 NPC ID and repeat hint match the dialogue table verbatim")
 	check(v04.speakers == PackedStringArray(["旧书", "莉莉塔", "拉结尔"]) and v04.lines == PackedStringArray(["手法太糙！把那味露水挪开，你在侮辱这本伟大的典籍！", "书会说话？照你说的做，能配出有用的药吗？", "哼，看好了——先用你带回来的材料试一次！"]), "V04 speakers and pages match the dialogue table verbatim")
-	var soldier: Resource = village.town_dialogue_at(&"soldier")
+	var soldier: Resource = village.town_dialogue_at(&"npc_guard_stay")
 	check(soldier.npc_id == &"npc_guard_stay" and soldier.repeat_hint == "队长带队出去还没回，村口我们顶着，别走太远。", "soldier NPC ID and repeat hint match the dialogue table verbatim")
 
 func run() -> void:
-	var save_path := ProjectSettings.globalize_path("res://.godot/town_cottage_smoke.cfg")
+	var save_path := ProjectSettings.globalize_path(test_save_path)
 	for suffix in ["", ".bak", ".tmp"]:
 		if FileAccess.file_exists(save_path + suffix):
 			DirAccess.remove_absolute(save_path + suffix)
@@ -207,8 +257,7 @@ func run() -> void:
 	var at: Vector2 = village.player.position
 	check(at.y < STATE.DOOR.y - STATE.DOOR_HYSTERESIS, "real WASD enters through the door: " + str(at))
 	check(village.cottage.interior_t == 1.0, "real crossing reaches fully indoors")
-	await walk(&"move_left", 24)
-	await walk(&"move_up", 10)
+	await walk_to(STATE.WORKBENCH)
 	check(village.player.position.distance_to(STATE.WORKBENCH) < 2.0, "real WASD reaches the workbench footpoint")
 	await walk(&"move_down", 35)
 	var at_south: Vector2 = village.player.position
@@ -245,14 +294,9 @@ func run() -> void:
 	await physics_frame
 	await walk(&"move_up", 26)
 	check(village.player.position.y >= 244.0 or village.cottage.active_building_id == &"Cottage", "door jamb covers the full enter threshold")
-	village.cottage = STATE.new()
-	village.player.position = Vector2(341, 280)
+	step_at(Vector2(341, 280), STATE.DURATION)
 	village.player.set_physics_process(false)
 	village.set_physics_process(false)
-	if village.village_view == null:
-		village.village_view = VIEW.new()
-		village.add_child(village.village_view)
-		village.village_view.attach(village)
 	village.village_view.set_process(false)
 	var world: Node3D = village.village_view.world_view
 	var phases := {&"V01": 0, &"V02": 1, &"soldier": 2, &"V04": 3}
@@ -280,14 +324,19 @@ func run() -> void:
 	var captain_label := captain.get_node("Nameplate") as Label3D
 	world.update_town_markers(0.0)
 	check(not captain.visible and world.town_markers[&"V02"].visible and world.town_markers[&"soldier"].visible, "fresh outdoor scene shows the villager and guard from the start")
-	check(village.TOWN_SOLDIER.location == Vector2(985, 368), "guard is stationed at the new eastern post")
+	var gate_anchor: Vector3 = world.mapping.anchors["Runegate"]
+	check(world.mapping.world_at(village.town_dialogue_at(&"npc_guard_stay").location).distance_to(gate_anchor + Vector3(0.84, 0, 0.73)) < 0.02, "guard is stationed southeast of the V2 fog gate")
 	check_locked(&"V02", "队长在西北边的药屋，你先去找他。")
-	check_locked(&"soldier", "东边先别去，有事先问村里的乡亲。")
+	check_locked(&"npc_guard_stay", "东边先别去，有事先问村里的乡亲。")
 	step_at(Vector2(341, 280), 0.12)
-	for dialogue: Resource in village.TOWN_DIALOGUES:
-		check(not dialogue.repeat_hint.is_empty(), String(dialogue.id) + " has repeat copy")
-	var boundary: CollisionPolygon2D = village.get_node("WalkBoundaries/RoadAndRiverbank")
-	check(world.terrain.road_polygon == boundary.get_meta("outdoor_road") and not Geometry2D.is_point_in_polygon(STATE.WORKBENCH, world.terrain.road_polygon), "road keeps original outdoor outline")
+	for id: StringName in [&"V01", &"V02", &"V03", &"V04"]:
+		check(not village.town_dialogue_at(id).repeat_hint.is_empty(), String(id) + " has repeat copy")
+	var boundary := village.get_node("WalkBoundaries/V2Collision") as StaticBody2D
+	var river_sections := boundary.find_children("River*", "CollisionPolygon2D", false, false)
+	var bench_on_land := not river_sections.is_empty()
+	for water: CollisionPolygon2D in river_sections:
+		bench_on_land = bench_on_land and not Geometry2D.is_point_in_polygon(water.to_local(STATE.WORKBENCH), water.polygon)
+	check(bench_on_land and boundary.has_node("WellRim"), "workbench remains on land and V2 plaza retains its well collision")
 	world.street_view = false
 	world.update_view(0.01)
 	var fov: float = world.camera.fov
@@ -325,18 +374,37 @@ func run() -> void:
 	check(not world.cottage_art.roof.visible and not world.cottage_art.front.visible and is_zero_approx(world.cottage_art.front.modulate.a) and is_equal_approx(world.cottage_art.interior_front.modulate.a, 0.28) and world.cottage_art.lamp.visible and world.cottage_art.exit_beacon.visible, "exterior disappears, interior front wall reaches 0.28, lamp and exit beacon are visible")
 	check(world.cottage_art.foundation.visible and world.cottage_art.foundation.modulate.a == 1.0, "the foundation and contact shadow are visible at full interior opacity")
 	check(captain.visible and world.town_markers[&"V04"].visible, "captain and dormant book appear before V01 indoors")
-	check(captain_label.text == "！队长" and captain_label.modulate == Color("#ffdd89"), "actionable captain nameplate stands out even before proximity")
+	var captain_badge := captain_label.get_node("StoryTargetBadge") as Sprite3D
+	check(captain_label.text == "队长" and captain_badge.texture != null and captain_badge.visible, "tracked captain has a separate icon and plain name even before proximity")
+	check(captain_badge.texture.resource_path == "res://ui/story_ui/quest_target.svg"
+		and captain_badge.billboard == BaseMaterial3D.BILLBOARD_ENABLED
+		and world.camera.unproject_position(captain_badge.global_position).y < world.camera.unproject_position(captain_label.global_position).y - 8.0,
+		"target icon uses common etched artwork, faces the camera and clears the name")
+	check(not world.town_markers[&"V02"].get_node("Nameplate/StoryTargetBadge").visible,
+		"untracked villager keeps the name without an objective badge")
+	var captain_row: Dictionary = village.story_npcs.rows["npc_captain"]
+	captain_row["alpha"] = 0.47
+	world.update_town_markers(0.0)
+	check(is_equal_approx(captain_badge.modulate.a, captain.modulate.a) and is_equal_approx(captain_badge.modulate.a, 0.47),
+		"objective badge shares the actor alpha")
+	captain_row["alpha"] = 1.0
+	world.update_town_markers(0.0)
 	check_locked(&"V04", "药台上放着一本旧书。先应付队长吧。")
-	var walker_point: Vector3 = world.TERRAIN.world_at(village.player.position)
-	var free_focus := Vector3(clampf(walker_point.x, -4.6, 4.6), walker_point.y + 0.42, clampf(walker_point.z - 0.24, -2.1, 2.3))
-	var house_focus: Vector3 = world.TERRAIN.world_at(STATE.CAMERA_CENTER) + Vector3(0, 0.42, -0.24)
+	var free_focus: Vector3 = world.mapping.world_at(village.player.position) + Vector3(0, 0.42, -0.24)
+	var house_focus: Vector3 = world.mapping.world_at(STATE.CAMERA_CENTER) + Vector3(0, 0.42, -0.24)
 	world.update_view(0.0)
+	var feet: Vector2 = world.project_story_player_feet()
+	var expected_feet: Vector2 = world.camera.unproject_position(world.walker_card.global_position)
+	var projected_point: Vector2 = world.project_story_ground(STATE.CAPTAIN)
+	var expected_point: Vector2 = world.camera.unproject_position(world.mapping.world_at(STATE.CAPTAIN))
+	check(feet.is_equal_approx(expected_feet) and projected_point.is_equal_approx(expected_point),
+		"direction UI shares logical pixels with the HD ground and actual walker feet")
 	check(world.focus.is_equal_approx(free_focus.lerp(house_focus, 0.85)), "interior camera weights the house center by 0.85")
 	check(world.cottage_art.stone_support.visible and world.cottage_art.door_step.visible, "stone support and door treads appear indoors")
 	var book := world.town_markers[&"V04"] as Sprite3D
 	var book_position := book.position
 	var book_height := book.pixel_size * 112.0
-	var book_ground: Vector3 = world.TERRAIN.world_at(STATE.WORKBENCH)
+	var book_ground: Vector3 = world.mapping.world_at(STATE.WORKBENCH)
 	check(book_height >= 0.38 and book_height <= 0.44 and book_position.y - book_ground.y >= 0.34 and book_position.y - book_ground.y <= 0.38, "Raziel uses the specified scale and table lift")
 	world.town_idle_time = 0.0
 	for tick in 4:
@@ -372,10 +440,10 @@ func run() -> void:
 	check(villager.visible and villager.frame == 1 and world.town_markers[&"V01"].frame == 0, "resident villager advances across the shared 3-to-0 wrap")
 	step_at(Vector2(341, 280), 0.1)
 	world.update_town_markers(0.0)
-	check(village.town_captain_post == &"V01" and captain.position.is_equal_approx(world.TERRAIN.world_at(STATE.CAPTAIN)), "V01 captain stays inside until the exit fade completes")
+	check(village.town_captain_post == &"V01" and captain.position.is_equal_approx(world.mapping.world_at(STATE.CAPTAIN)), "V01 captain stays inside until the exit fade completes")
 	step_at(Vector2(341, 280), 0.15)
 	world.update_town_markers(0.0)
-	check(village.town_captain_post == &"V03" and captain.visible and captain.position.is_equal_approx(world.TERRAIN.world_at(Vector2(1045, 345))), "the same captain takes the eastern post after the fade reaches zero")
+	check(village.town_captain_post == &"V03" and captain.visible and captain.position.distance_to(gate_anchor + Vector3(-0.84, 0, 0.65)) < 0.02, "the same captain takes the eastern post after the fade reaches zero")
 	check_locked(&"V03", "先去广场问村民，打听一下缺的草药。")
 	check(villager.visible and villager.frame == 1, "villager stays in phase after the wrap")
 	step_at(village.GATE, 0.12)
@@ -386,13 +454,17 @@ func run() -> void:
 	complete_both_ways(&"V02")
 	check_repeat(&"V02")
 	check_locked(&"V03", "从东边雾门出去，去近郊补齐草药再回来。")
-	step_at(Vector2(900, 350), 0.12)
-	step_at(village.TOWN_SOLDIER.location, 0.12)
+	step_at(village.GATE + Vector2.DOWN * 200.0, 0.12)
+	step_at(village.town_dialogue_at(&"npc_guard_stay").location, 0.12)
 	check(village.town_notice_label.text == "雾门外路不好走，备齐东西再去采药。", "pre-V03 guard proximity uses stage copy")
 	step_at(village.GATE, 0.12)
 	key(&"interact")
 	check(village.entry_select_ui.visible, "V02 opens fog-gate preparation")
+	world.update_town_markers(0.0)
+	check(not world.town_gate_badge.visible, "departure configuration suppresses the fog-gate objective marker")
 	village.entry_select_ui.close()
+	world.update_town_markers(0.0)
+	check(world.town_gate_badge.visible and world.town_gate_marker.text == "雾门", "ordinary fog gate reuses the icon and shows a plain label outside modals")
 
 	var boss = load("res://scenes/levels/greyford_01_boss.tscn").instantiate()
 	boss.save_path = village.save_path
@@ -409,26 +481,23 @@ func run() -> void:
 	village.set_physics_process(false)
 	village.player.set_physics_process(false)
 	check(village.town_done(&"V01") and village.town_done(&"V02") and village.town_done(&"c01_cleared"), "returning to village reloads durable stage progress")
-	step_at(Vector2(1110, 337), 0.12)
+	var east_captain: Vector2 = village.town_dialogue_at(&"V03").location
+	step_at(village.GATE.lerp(east_captain, 0.45), 0.12)
 	check(village.town_candidate == &"gate", "fog gate wins nearest overlap before V03")
-	step_at(Vector2(1080, 345), 0.119)
+	step_at(village.GATE.lerp(east_captain, 0.65), 0.119)
 	check(village.town_candidate == &"gate", "previous candidate remains during overlap debounce")
-	step_at(Vector2(1080, 345), 0.002)
+	step_at(village.GATE.lerp(east_captain, 0.65), 0.002)
 	check(village.town_candidate == &"V03", "nearer captain takes overlap after 0.12 s")
-	step_at(village.TOWN_SOLDIER.location, 0.0)
+	step_at(village.town_dialogue_at(&"npc_guard_stay").location, 0.0)
 	check(village.town_candidate.is_empty() or village.town_candidate == &"V03", "out-of-range gate highlight clears immediately")
-	step_at(Vector2(900, 350), 0.12)
-	if village.village_view == null:
-		village.village_view = VIEW.new()
-		village.add_child(village.village_view)
-		village.village_view.attach(village)
+	step_at(village.GATE + Vector2.DOWN * 200.0, 0.12)
 	village.village_view.set_process(false)
 	check(village.town_captain_post == &"V03", "returning from C01 places the captain on the east road")
 	complete_both_ways(&"V03")
 	check(village.town_captain_post == &"V03", "the captain holds his post after the V03 dialogue")
-	step_at(Vector2(900, 350), 0.12)
-	step_at(village.TOWN_SOLDIER.location, 0.12)
-	check(village.town_candidate == &"soldier" and village.town_notice_label.text == "队长马上带人出村，村口我来守。" and village.town_notice_time == 2.2, "guard acknowledges the captain is still on duty after V03")
+	step_at(village.GATE + Vector2.DOWN * 200.0, 0.12)
+	step_at(village.town_dialogue_at(&"npc_guard_stay").location, 0.12)
+	check(village.town_candidate == &"npc_guard_stay" and village.town_notice_label.text == "队长马上带人出村，村口我来守。" and village.town_notice_time == 2.2, "guard acknowledges the captain is still on duty after V03")
 	village.update_town(0.1)
 	check(village.town_notice_time < 2.2, "standing by the guard does not retrigger his bubble")
 	key(&"interact")
@@ -447,7 +516,10 @@ func run() -> void:
 		world.town_idle_time = 0.0
 		world.update_town_markers(0.25)
 		check(not world.town_markers[&"V01"].visible and world.town_markers[&"V04"].visible, "captain is gone and Raziel is visible after entering")
-		check(world.town_markers[&"V04"].frame == 0 and world.town_markers[&"V04"].get_node("Nameplate").text == "！拉结尔", "V03 unlocks Raziel's highlighted name")
+		var raziel_name := world.town_markers[&"V04"].get_node("Nameplate") as Label3D
+		var raziel_badge := raziel_name.get_node("StoryTargetBadge") as Sprite3D
+		check(world.town_markers[&"V04"].frame == 0 and raziel_name.text == "拉结尔" and raziel_badge.visible,
+			"V03 unlocks Raziel's plain label and separate objective badge")
 		world.update_town_markers(0.25)
 		check(world.town_markers[&"V04"].frame == 1, "awake Raziel animates at 4 FPS")
 	var before: Dictionary = village.profile_store.snapshot()
@@ -479,16 +551,18 @@ func run() -> void:
 	village.player.position = Vector2(341, 225)
 	await walk(&"move_down", 33)
 	check(village.cottage.active_building_id.is_empty(), "first exit after V04 clears the interior state")
-	await walk(&"move_up", 33)
-	check(village.cottage.interior_t == 1.0, "real input re-enters after V04")
+	await walk_to(Vector2(341, 225))
+	for i in 16:
+		await physics_frame
+	check(village.player.position.distance_to(Vector2(341, 225)) < 2.0 and village.cottage.interior_t == 1.0, "real input re-enters at the diagonal route start after V04")
 	await walk(&"move_down", 39, &"move_right")
 	for i in 16:
 		await physics_frame
 	check(village.player.position.x > STATE.DOOR_RIGHT and village.cottage.interior_t == 0.0 and village.cottage.active_building_id.is_empty(), "second exit after V04 restores outdoors on diagonal input: " + str(village.player.position))
 	village.set_physics_process(false)
 	village.player.set_physics_process(false)
-	step_at(village.TOWN_SOLDIER.location, 0.12)
-	check_repeat(&"soldier")
+	step_at(village.town_dialogue_at(&"npc_guard_stay").location, 0.12)
+	check_repeat(&"npc_guard_stay")
 	village.queue_free()
 	await process_frame
 	make_village()

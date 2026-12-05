@@ -1,0 +1,26 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/story_workbench/plan.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+chapters = Array[Dictionary]([
+{"id": "p01_greyford", "title": "格雷弗德 · 村内序幕", "steps": [{"id": "V01", "title": "队长在找谁", "description": "去西北侧的药屋找队长", "target_id": "npc_captain", "when": {"kind": "immediate", "id": ""}, "actions": [{"uid": "V01_talk", "kind": "start_avg", "id": "avg_v01"}]}, {"id": "V02", "title": "药柜里缺了一味草", "description": "找村民打听草药", "target_id": "npc_villager_01", "when": {"kind": "immediate", "id": ""}, "actions": [{"uid": "V02_talk", "kind": "start_avg", "id": "avg_v02"}]}, {"id": "town_c01_gate", "title": "近郊采药", "description": "从东侧雾门出发，去近郊补齐草药", "target_id": "gate", "when": {"kind": "fact", "id": "c01_cleared"}, "actions": [{"uid": "c01_teaching_materials", "kind": "grant_materials", "materials": {"dew": 1, "fire_powder": 1}}]}, {"id": "V03", "title": "向队长报告", "description": "向东路队长报告", "target_id": "npc_captain", "when": {"kind": "immediate", "id": ""}, "actions": [{"uid": "V03_talk", "kind": "start_avg", "id": "avg_v03"}]}, {"id": "V04", "title": "回药屋检查药台", "description": "回药屋检查药台", "target_id": "npc_raziel_bench", "when": {"kind": "immediate", "id": ""}, "actions": [{"uid": "V04_talk", "kind": "start_avg", "id": "avg_v04"}]}]}
+])
+avgs = Array[Dictionary]([
+{"id": "avg_v01", "title": "队长在找谁", "steps": [{"id": "V01", "npc_id": "npc_captain", "repeat_hint": "有格蕾丝的消息立刻报上来，别乱跑。", "position": Vector2(392, 170), "speakers": ["队长", "莉莉塔", "队长"], "lines": ["格蕾丝去哪了？买药的人名单在哪？", "我早上起来她就不在了，我也在找她。", "（翻检药柜后收队）查无所获。别乱跑，有消息立刻报上来。"], "area": "interior", "entry": "spawn", "exit": "move", "direction": Vector2(1, 0), "move_target_step_id": "V03", "after_area": "exterior"}]},
+{"id": "avg_v02", "title": "药柜里缺了一味草", "steps": [{"id": "V02", "npc_id": "npc_villager_01", "repeat_hint": "雾门就在东边，路上当心。", "position": Vector2(1561.89, 761.62), "speakers": ["莉莉塔", "村民", "莉莉塔"], "lines": ["您见过妈妈吗？", "没见着人……倒是村东几户还在等你们原先配好的药。", "药柜里还缺一味近郊草药。我先去采回来，再等她消息。"], "area": "exterior", "entry": "reuse", "exit": "stay", "direction": Vector2(1, 0)}]},
+{"id": "avg_v03", "title": "向队长报告", "steps": [{"id": "V03", "npc_id": "npc_captain", "repeat_hint": "路线已经记下了，我这就带队去查。", "position": Vector2(1862.96, 349.51), "speakers": ["莉莉塔", "队长", "莉莉塔"], "lines": ["近郊路上出现怪物了，以前从来没有。", "路线说清楚。留人守村，我带队亲自去查。", "（暗想）危险的事，还是交给穿盔甲的人吧。"], "area": "exterior", "entry": "reuse", "exit": "fade", "direction": Vector2(1, 0), "after_area": "interior"}]},
+{"id": "avg_v04", "title": "回药屋检查药台", "steps": [{"id": "V04", "npc_id": "npc_raziel_bench", "repeat_hint": "还愣着干什么？按 F 或 Q 开始炼药！", "position": Vector2(262, 166), "speakers": ["旧书", "莉莉塔", "拉结尔"], "lines": ["手法太糙！把那味露水挪开，你在侮辱这本伟大的典籍！", "书会说话？照你说的做，能配出有用的药吗？", "哼，看好了——先用你带回来的材料试一次！"], "area": "interior", "entry": "reuse", "exit": "stay", "direction": Vector2(1, 0), "after_actions": [{"uid": "v04_recipe", "kind": "unlock_recipe", "id": "recipe_burst", "on": "always"}, {"uid": "v04_workshop", "kind": "workshop", "on": "natural"}, {"uid": "v04_skip_notice", "kind": "notice", "text": "已学会配方。按 Q 打开炼金工房。", "on": "skip"}]}]}
+])
+npcs = Array[Dictionary]([
+{"id": "npc_captain", "name": "队长", "position": Vector2(392, 170), "area": "interior", "appearance": "res://art/village_hd/npcs/npc_captain_down_idle.png", "availability": "guest", "fact": "", "interaction_button_ids": []},
+{"id": "npc_villager_01", "name": "村民", "position": Vector2(1561.89, 761.62), "area": "exterior", "appearance": "res://art/village_hd/npcs/npc_villager_01.png", "availability": "resident", "fact": "", "interaction_button_ids": []},
+{"id": "npc_raziel_bench", "name": "药台", "position": Vector2(262, 166), "area": "interior", "appearance": "res://art/village_hd/npcs/npc_raziel_bench.png", "availability": "resident", "fact": "", "interaction_button_ids": []},
+{"id": "npc_guard_stay", "name": "留守士兵", "position": Vector2(2030.96, 357.51), "area": "exterior", "appearance": "res://art/village_hd/npcs/npc_guard_stay.png", "availability": "resident", "fact": "", "interaction_button_ids": ["greyford_guard_status"]}
+])
+interaction_buttons = Array[Dictionary]([
+{"id": "greyford_guard_status", "label": "打听情况", "icon": "", "action": {"kind": "notice", "text": "队长带队出去还没回，村口我们顶着，别走太远。", "hints": [{"requires": ["V03"], "requires_post": "V03", "text": "队长马上带人出村，村口我来守。", "short": "队长马上带人出村，村口我来守。"}, {"requires": ["V03"], "text": "队长带队出去还没回，村口我们顶着，别走太远。", "short": "队长带队出去还没回，村口我们顶着，别走太远。"}, {"requires": ["c01_cleared"], "text": "队长就在东路，先去跟他报告。", "short": "先去报告。"}, {"requires": ["V02"], "text": "雾门外路不好走，备齐东西再去采药。", "short": "备齐了再走。"}, {"requires": [], "text": "东边先别去，有事先问村里的乡亲。", "short": "先问问乡亲。"}]}},
+{"id": "open_alchemy_workshop", "label": "打开炼金工房", "icon": "", "action": {"kind": "workshop"}}
+])
+books = {"P00": "res://picture_books/prologue/prologue.tres"}

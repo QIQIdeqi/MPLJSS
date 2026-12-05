@@ -232,15 +232,27 @@ func _place(field, origin: Vector2) -> void:
 
 func _fusion_card(field, manager: SkillManager) -> void:
 	manager.clear()
-	manager.add_skill(&"sk_iceland_prism")
+	for id: StringName in [&"sk_iceland_prism", &"sk_thunder_salt", &"sk_soul_needle",
+			&"sk_gravity_stone", &"sk_fire_oil", &"sk_wind_boots"]:
+		manager.add_skill(id)
 	manager.active_runes = {&"echo": {}, &"reserve": {}}
-	var picks: Array = field.alchemy_system.upgrades._build_pool().filter(
-		func(p: Dictionary) -> bool: return p.skill_id == &"sk_mica_armor")
-	field.upgrade_ui.candidates = picks
-	field.upgrade_ui.build_ui()
-	var cards: Array = field.upgrade_ui.buttons
-	_expect(cards.size() == 1 and cards[0].text.contains("回响符文") and not cards[0].text.contains("蓄放符文"),
-		"Adding mica to prism shows the cage rune on the upgrade card")
+	field.skill_draft.assign([field.alchemy_system.upgrades.new_skill_card(DATA.by_id(&"sk_mica_armor"))])
+	var panel: Control = field.skill_alchemy_panel
+	if field.toggle_skill_alchemy():
+		var hint := panel.find_child("ActiveRuneHint", true, false) as Label
+		_expect(hint != null and hint.text.contains("回响符文"), "Candidate shows the rune of the prospective fusion")
+		panel._pick(&"sk_mica_armor")
+		panel._select_outgoing(&"sk_iceland_prism")
+		hint = panel.find_child("ActiveRuneHint", true, false) as Label
+		_expect(hint != null and hint.text.contains("蓄放符文") and panel.find_child("SkillCombinationHint", true, false) == null,
+			"Replacing the fusion partner previews standalone mica's rune")
+		panel._select_outgoing(&"sk_thunder_salt")
+		hint = panel.find_child("ActiveRuneHint", true, false) as Label
+		_expect(hint != null and hint.text.contains("回响符文"), "Keeping prism restores the cage rune")
+		field.toggle_skill_alchemy()
+	else:
+		_expect(false, "Paid candidate opens the production skill alchemy desk")
+	field.skill_draft.clear()
 	manager.active_runes.clear()
 
 

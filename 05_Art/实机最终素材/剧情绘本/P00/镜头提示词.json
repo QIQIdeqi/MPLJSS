@@ -1,0 +1,149 @@
+{
+  "tool": "OpenAI ImageGen",
+  "base_prompt": "Full-bleed 16:9 landscape game picture-book illustration, high quality heirloom illustrated folktale plate. Use supplied ink reference ONLY for mark-making and palette, not people or composition; use character sheet only for identities, never color it in. Pale clean warm parchment #E8D8B6 (no border/vignette), rich dark sepia #513B2B pressure-varied pen contours, natural taper and broken texture, precisely directional crosshatching of overlapping planes, controlled dark ink accents, organic old wood, worn cloth seams, stone grain, clay irregularity and layered lived-in medieval environments; background slightly lighter and less detailed than primary action but substantively constructed. Clear footholds, natural body posture, plausible object contacts and perspective. Illustrative warm stylized figures, not anime rendering or photorealism. Grace: mature slender mother, chestnut hair rendered sepia in low braided bun with stray locks, knotted wool shawl, rolled sleeves, two-pocket linen apron, long skirt, practical herb satchel as appropriate. Lilita: white paper-tone long hair and huge single big curled forelock, small roses, scarf and short cloak in age-appropriate silhouette, no staff in prologue. No readable letters, typography, borders, UI, panels, glow or magic. The bottom 18 percent is a low-contrast lightly inked foreground where dark subtitles remain legible, not a blank rectangular banner, no text generated. All objects remain inside safe 16:9 crop.",
+  "references": {
+    "ink": "00_Doc/美术/序章绘本/storyboard/scene-05.png",
+    "characters": "05_Art/概念图/角色/莉莉塔与格蕾丝.jpg",
+    "greyford": "05_Art/概念图/场景/格雷弗德.jpg",
+    "old_road": "05_Art/概念图/场景/旧商路与受灾村庄.jpg",
+    "bedroom": "00_Doc/美术/序章绘本/storyboard/scene-07.png"
+  },
+  "shots": [
+    {
+      "page": 1,
+      "shot_prompt": "High three-quarter establishing view of Greyford on a peaceful morning, diagonal narrow raised TIMBER footbridge left toward right bank, wooden railings and stone abutments, mill wheel on right bank, two villagers with vegetable baskets, small terraced gardens, washing line, roof chimney and distant hills drawn progressively lighter; same mill layout for later page 06.",
+      "additional_color": "strict sepia",
+      "revision": null
+    },
+    {
+      "page": 2,
+      "shot_prompt": "Strict infant first-person low upward point of view, no baby visible in image. Grace leans over the lens with a warmly amused smile naturally tilting her head, visible braided low bun and cheek locks, knotted shawl. Her supporting arms extend beyond the framing naturally, do not depict hands or another child. Gentle upper room beams, side window and herb drying rack.",
+      "additional_color": "strict sepia",
+      "revision": "remove the duplicate white-haired child without changing the mother or camera"
+    },
+    {
+      "page": 3,
+      "shot_prompt": "Over young child's shoulder from left edge, only one cropped white-curled-hair child in foreground, doctor Grace at center handing a shallow medicine bowl to one weary adult sitting upright on a simple couch on right; plausible near hands partly obscured by bowl, patient and caregiver separate silhouettes, plank floor, plaster wall, low shelves, paper herb packets, no signs or lettering.",
+      "additional_color": "strict sepia",
+      "revision": null
+    },
+    {
+      "page": 4,
+      "shot_prompt": "Side medium close shot in herbal workshop. One six-year-old small Lilita with unfilled white hair big curled forelock and small rose wreath stands firmly on a short footstool at workbench, steadying one ordinary shallow clay medicine bowl with a single small chip in lip; few flying leaves and pale steam from accidental herbal mess, no flame. One adult Grace suppresses a smile at left rear doorway. Show workbench plane under bowl, pestle and two aged jars; physically supported child and vessels.",
+      "additional_color": "strict sepia",
+      "revision": null
+    },
+    {
+      "page": 5,
+      "shot_prompt": "Knee-height two-person close view of small young Lilita and adult Grace crouching at the village herb slope, mother supports one already uprooted herb horizontally with leaf at one end and its roots fully readable at the other, both looking at it, grounded poses and readable hand silhouettes. Only that one herb has a subtle muted grey-green. Layer short grass, uneven dirt, low field stone wall and delicate distant orchard.",
+      "additional_color": "one herb only #79835C",
+      "revision": null
+    },
+    {
+      "page": 6,
+      "shot_prompt": "Keep exact geography and camera of reference showing Greyford. Same timber bridge, right bank mill, same abutments, water direction, buildings and gardens. Replace ordinary activity with a single mud-spattered traveler entering along the bridge and villagers paused at the right bridgehead listening anxiously. Overcast day through cooler density of same sepia ink without grey blue color; no magic or literal disaster.",
+      "additional_color": "strict sepia",
+      "revision": "edit the completed page 01 directly, retaining geography and camera; replace bridge activity and sky"
+    },
+    {
+      "page": 7,
+      "shot_prompt": "Market medium scene with exactly two clearly distinct foreground villagers at left under a canvas stall, one cupped hand near own mouth whispers to other, neither pointed or distorted; at middle right Grace glances back while walking, small young white-haired Lilita holds Grace's sleeve; their gazes can plausibly intersect. Small baskets, post and canvas seams add restrained texture. Show hints of ordinary stall traffic as distant light strokes only.",
+      "additional_color": "strict sepia",
+      "revision": null
+    },
+    {
+      "page": 8,
+      "shot_prompt": "Far-away trade road distinct from village, low mossy solid stone arch bridge referenced by second concept. One horse visibly harnessed correctly between balanced shafts pulls a single intact guarded covered wagon over the bridge, foot escort nearby; an old overturned cart is abandoned clear of traffic on far roadside, not blocking path. A very small ambiguous monster silhouette at distant woodland edge, no combat. Foreground stones and grass, packed road, layered woods.",
+      "additional_color": "strict sepia",
+      "revision": "remove mother and child from the wagon and replace with sacks and cargo chests; retain geometry"
+    },
+    {
+      "page": 9,
+      "shot_prompt": "Close oblique view along a sturdy wooden counter under market awning. Open roster in center-right, short uniform illegible ink marks only, plain guard uniform sleeve and one hand naturally holding a quill angled to paper. Medicine bowl on left with buyer's different resting sleeve and hand at counter edge. Simple low stool and stall beams behind, no written text or modern forms, no portrait necessary, clearly separated bodies on opposite sides.",
+      "additional_color": "strict sepia",
+      "revision": "remove the protagonists and show the ordinary customer and guard hands, roster and bowl"
+    },
+    {
+      "page": 10,
+      "shot_prompt": "View into Grace's modest bedroom from child eye-level at LEFT doorway. Fixed visible left wooden door jamb, low desk with oil lamp just left of center, empty simple chair between desk and bed, plain bed along right wall under small square mullioned window at upper right. Adult Grace seated at the desk looking toward her recognizable open half-packed leather doctor satchel on the right bed, no visible child; restrained monochrome night hatching, plausible oil-lamp pool in paper, no note or magic.",
+      "additional_color": "strict sepia",
+      "revision": null
+    },
+    {
+      "page": 11,
+      "shot_prompt": "Exact same bedroom and camera as night reference, the left door jamb, desk and unlit oil lamp just left of center, chair in same spot, bed along same right wall below same square window unchanged. Morning pale light enters from that right window. Grace is entirely absent and her satchel is gone. One small teenage white-haired Lilita with curl and rose wreath appears in left doorway holding a shallow chipped clay medicine bowl with both hands, looks into empty right side of room, not at viewer. No note or extra silhouette. Keep frame geography, recast light only.",
+      "additional_color": "strict sepia",
+      "revision": "edit completed 10 to morning with anchored furniture, then repair bowl chip from 04 and remove incidental hue from roses and scarf"
+    }
+  ],
+  "native_sizes_px": {
+    "1": [
+      1672,
+      941
+    ],
+    "2": [
+      1672,
+      941
+    ],
+    "3": [
+      1672,
+      941
+    ],
+    "4": [
+      1672,
+      941
+    ],
+    "5": [
+      1672,
+      941
+    ],
+    "6": [
+      1672,
+      941
+    ],
+    "7": [
+      1672,
+      941
+    ],
+    "8": [
+      1672,
+      941
+    ],
+    "9": [
+      1672,
+      941
+    ],
+    "10": [
+      1671,
+      941
+    ],
+    "11": [
+      1670,
+      941
+    ]
+  },
+  "review_revisions": [
+    {
+      "pages": [
+        1,
+        2,
+        4
+      ],
+      "notes": "安稳村庄的高位远景不画主角；婴儿视角加一只伸出的手；配药场的成人、儿童与器具比例按实际体型成像。"
+    },
+    {
+      "pages": [
+        8,
+        9
+      ],
+      "notes": "树干后潜身魔物与回头的商旅；以中央冠形徽记、查令封印和随行卫兵标示盘查官员，书记员退侧面。"
+    },
+    {
+      "pages": [
+        10,
+        11
+      ],
+      "notes": "实际左墙转后墙的木立柱、侧墙桌架、单张低凳；夜景先调纸色后用于严格同机位的晨景编辑。明暗分时，不罩橙色。"
+    }
+  ]
+}

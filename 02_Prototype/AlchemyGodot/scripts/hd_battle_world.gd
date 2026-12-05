@@ -3,7 +3,6 @@ extends "res://scripts/hd_outdoor_rig.gd"
 enum ViewAngle { LOW, MID, OVERHEAD }
 
 const LANDSCAPE := preload("res://scripts/hd_battle_landscape.gd")
-const COIN_SHADER := preload("res://shaders/hd_battle_coin.gdshader")
 const PORTAL_LIGHT := preload("res://shaders/hd_battle_portal_light.gdshader")
 const BOUNDARY_SHADER := preload("res://shaders/hd_battle_boundary.gdshader")
 const GLOW := preload("res://scenes/fx/glow.tres")
@@ -197,6 +196,11 @@ func update_view(delta: float) -> void:
 	camera.look_at(battle_focus)
 	var player_depth := -camera.to_local(player_focus).z
 	var boss_depth := -camera.to_local(boss_focus).z
+	var shake: Vector2 = field.level_camera_shake()
+	var units_per_screen_pixel := 2.0 * player_depth * tan(deg_to_rad(camera.fov) * 0.5) \
+		/ maxf(1.0, get_viewport().get_visible_rect().size.y)
+	camera.h_offset = -shake.x * units_per_screen_pixel
+	camera.v_offset = shake.y * units_per_screen_pixel
 	lens.dof_blur_near_distance = maxf(camera.near, minf(player_depth, boss_depth) - 0.9)
 	lens.dof_blur_far_distance = maxf(player_depth, boss_depth) + (2.0 if greyford_visuals else 1.2)
 	var advancing: bool = not field.ended and not field.world_controls_blocked()
@@ -226,21 +230,19 @@ func update_actor_cards() -> void:
 	for body: Node2D in field.defeated_art:
 		if not body.is_queued_for_deletion():
 			update_enemy_card(field.defeated_art[body], body.position, live)
+	if field.world_events and is_instance_valid(field.world_events.objective_art):
+		var objective: Sprite2D = field.world_events.objective_art
+		update_card(objective, objective.position, live)
 	for pickup in field.pickups:
 		var source: Sprite2D = pickup.sprite
 		if is_instance_valid(source) and not source.is_queued_for_deletion():
 			var is_new := not actor_cards.has(source.get_instance_id())
 			var card := update_card(source, source.position, live, true)
-			var bob := -source.offset.y / source.texture.get_height() - 0.35
-			card.offset.y = source.texture.get_height() * 0.5
-			card.position.y = 0.07 + bob * 0.27
-			if is_new and pickup.kind == 0:
-				var sweep := ShaderMaterial.new()
-				sweep.shader = COIN_SHADER
-				sweep.set_shader_parameter("coin", source.texture)
-				sweep.set_shader_parameter("offset_phase", fposmod(source.position.dot(Vector2(0.007, 0.011)), 1.0))
-				card.material_override = sweep
-			elif is_new and is_instance_valid(pickup.motes):
+			card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+			card.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+			card.offset.y = 0.0
+			card.position.y = 0.07 - source.offset.y * source.scale.y * UNITS_PER_PIXEL
+			if is_new and is_instance_valid(pickup.motes):
 				var motes := add_particles(card, pickup.motes.color_ramp)
 				motes.top_level = true
 				motes.position = card.position + Vector3.UP * 0.1
@@ -257,7 +259,12 @@ func update_actor_cards() -> void:
 		var source: Sprite2D = drop.sprite
 		if is_instance_valid(source) and not source.is_queued_for_deletion():
 			var card := update_card(source, source.position, live, true)
-			card.position.y = 0.11 + 0.03 * sin(field.material_drop_float * 5.0 + source.position.x)
+			card.visible = source.visible
+			card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+			card.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+			card.offset.y = 0.0
+			card.position.y = 0.11 + 0.03 * sin(field.material_drop_float * 5.0 + source.position.x) \
+				+ float(drop.get("height", 0.0)) * UNITS_PER_PIXEL
 	for i in range(raised_hits.size() - 1, -1, -1):
 		var hit: Node2D = raised_hits[i]
 		if not is_instance_valid(hit) or hit.is_queued_for_deletion():
@@ -266,10 +273,9 @@ func update_actor_cards() -> void:
 		update_effect_cards(hit, live, 0.19)
 	if is_instance_valid(field.portal):
 		update_effect_cards(field.portal, live, 0.0)
-		if field.level_id == &"greyford_01":
-			if not portal_beam:
-				portal_beam = make_portal_beam()
-			portal_beam.position = world_at(field.portal.position) + Vector3.UP * 1.65
+		if not portal_beam:
+			portal_beam = make_portal_beam()
+		portal_beam.position = world_at(field.portal.position) + Vector3.UP * 1.65
 	if portal_beam:
 		portal_beam.visible = is_instance_valid(field.portal)
 	for id in actor_cards.keys():

@@ -109,7 +109,7 @@ func run_checks() -> void:
 	check(int(read_disk().get_value("ability_inventory", "split", 0)) == 1, "successful debit is durable")
 	# Calling the production transaction twice with the same receipt must not charge again.
 	check(active.profile_store.commit_entry_ability("split", "greyford_01", config.entry_id) and active.profile_store.ability_count("split") == 1, "repeated arrival receipt is idempotent")
-	active.hp = 87.0
+	active.hp = active.MAX_HP - 33.0
 	active.xp = 7
 	active.level = 4
 	active.coins = 13
@@ -147,7 +147,7 @@ func run_checks() -> void:
 	boss_failure_catalog.find_level(&"greyford_01_boss").scene_path = OUTPUT + "/invalid_stage.tscn"
 	active.level_catalog = boss_failure_catalog
 	active.enter_boss()
-	check(current_scene == active and active.portal_ready and active.hp == 87.0 and active.run_manager.ledger.materials == {"dew":3,"fire_powder":2}, "failed Boss scene preserves current battle and ledger")
+	check(current_scene == active and active.portal_ready and active.hp == active.MAX_HP - 33.0 and active.run_manager.ledger.materials == {"dew":3,"fire_powder":2}, "failed Boss scene preserves current battle and ledger")
 	check(int(read_disk().get_value("ability_inventory", "split", 0)) == 1, "failed Boss scene does not charge entry again")
 	active.level_catalog = real_catalog
 	var normal := active
@@ -161,7 +161,7 @@ func run_checks() -> void:
 	check(active.startup_complete and active.boss != null, "Boss controller starts inside its own stage")
 	check(active.alchemy_system.skills.ability_id == &"split", "Boss continues using the selected split alchemy")
 	check(active.run_manager.run_id == run_id and config.entry_confirmed, "Boss is the same confirmed run")
-	check(active.hp == 87.0 and active.xp == 7 and active.level == 4 and active.coins == 13 and active.kills == 29, "Boss preserves health XP level coins kills")
+	check(active.hp == active.MAX_HP - 33.0 and active.xp == 7 and active.level == 4 and active.coins == 13 and active.kills == 29, "Boss preserves health XP level coins kills")
 	check(active.run_time == 301.0 and is_equal_approx(active.until_attack, 0.31) and is_equal_approx(active.hurt_cooldown, 0.72), "Boss preserves elapsed time and combat cooldowns")
 	check(active.inventory == [3,2,1,0,0,0] and is_equal_approx(active.player.cooldown, 0.41), "Boss preserves inventory and player cooldown")
 	runtime = active.alchemy_system.skills.runtime_for(&"sk_blast_flask")

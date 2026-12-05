@@ -3,6 +3,7 @@ extends SceneTree
 
 var checks: Array[Dictionary] = []
 var failures := 0
+const GATE := preload("res://tests/event_gate_fixture.gd")
 const OUTPUT := "res://Evidence/FiveRegions_20261124/"
 
 func _initialize() -> void:
@@ -62,11 +63,10 @@ func run_checks() -> void:
 		field.player.position = at
 		field.stream_field()
 		check(field.pickups.size() == 2 and field.material_drops.size() == 1, label + " does not duplicate loot on a second revisit")
-		field.field_events.points = {Vector2i.ZERO: at}
-		tick_branch(field.field_events)
-		var reward_count: int = field.pickups.size() + field.material_drops.size()
-		tick_branch(field.field_events)
-		check(field.field_events.completed.has(Vector2i.ZERO) and reward_count == field.pickups.size()+field.material_drops.size(), label + " optional encounter triggers only once per chunk")
+		check(field.world_events != null and not field.world_events.pool.is_empty(), label + " has a regional random event pool")
+		if field.field_events:
+			check(field.field_events.points.size() == 1 and field.field_events.points.has(field.FIELD_EVENTS.QUICK_POINT),
+				label + " retains only the quick alchemy point")
 		field.player.position = Vector2(-2560, -1440)
 		check(field.stream_field() and field.chunk_at(field.player.position) == Vector2i(-2,-2), label + " supports negative world coordinates")
 		field.spawn_enemy()
@@ -79,25 +79,22 @@ func run_checks() -> void:
 		field.enemies.clear()
 		field.until_spawn = 1.0
 		field.stage_active = true
-		var gate_at: float = field.boss_gate_threshold()
-		field.run_time = gate_at - 1.0
+		field.run_time = 600.0
 		field._physics_process(0.0)
-		check(not field.portal_ready, label + " keeps Boss closed before its configured threshold")
-		field.run_time = gate_at
-		field._physics_process(0.0)
-		check(field.portal_ready and is_instance_valid(field.portal), label + " opens voluntary Boss gate at its configured threshold")
+		check(not field.portal_ready, label + " elapsed combat time cannot open gate")
+		check(GATE.open(field) and is_instance_valid(field.portal), label + " successful event notifications open the voluntary Boss gate")
 		var portal_at: Vector2 = field.portal_position
 		field.player.position += Vector2(2600, 0)
 		field.stream_field()
 		check(field.portal_position == portal_at, label + " keeps the opened portal in world space")
-		field.hp = 87.0
+		field.hp = field.MAX_HP - 33.0
 		field.coins = 13
 		var handoff: Dictionary = field.capture_run()
 		var next = field.prepare_stage(definition.boss_level_id, handoff)
 		check(next != null and next.stage_is_boss and not next.is_infinite_field(), label + " initializes its independent finite Boss")
 		if next != null:
 			var boss_definition = catalog.find_level(definition.boss_level_id)
-			check(next.hp == 87.0 and next.coins == 13 and next.run_manager.run_id == field.run_manager.run_id, label + " carries health rewards and run identity to Boss")
+			check(next.hp == field.MAX_HP - 33.0 and next.coins == 13 and next.run_manager.run_id == field.run_manager.run_id, label + " carries health rewards and run identity to Boss")
 			check(next.boss.display_name == boss_definition.boss_name and next.boss.max_hp > 0.0, label + " selects corresponding Boss profile")
 			next.free()
 		field.free()
@@ -108,9 +105,3 @@ func run_checks() -> void:
 	report.close()
 	print("FIVE_REGION_FLOW_%s checks=%d failures=%d" % ["PASS" if failures == 0 else "FAIL", checks.size(), failures])
 	quit(0 if failures == 0 else 1)
-
-func tick_branch(runtime: RefCounted) -> void:
-	if runtime.timed:
-		runtime.tick_charge(runtime.CHARGE_SECONDS, false)
-	else:
-		runtime.tick()

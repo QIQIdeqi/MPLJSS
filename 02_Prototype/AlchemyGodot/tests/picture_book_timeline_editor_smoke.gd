@@ -1,5 +1,5 @@
 extends SceneTree
-const EDITOR = preload("res://addons/picture_book/editor.tscn")
+const EDITOR = preload("res://addons/picture_book/workspace.gd")
 const TEMP := "res://tests/.timeline_roundtrip.tres"
 var failures := 0
 var w: Control
@@ -26,7 +26,7 @@ func run() -> void:
 	if FileAccess.file_exists(TEMP):
 		quit(2)
 		return
-	w = EDITOR.instantiate()
+	w = EDITOR.new()
 	root.add_child(w)
 	await process_frame
 	w.open_document("res://picture_books/demo/sample.tres")
@@ -59,10 +59,27 @@ func run() -> void:
 	mouse(Vector2(w.timeline.time_x(3.5), 20), true)
 	mouse(Vector2(w.timeline.time_x(3.5), 20), false)
 	check(absf(w.canvas.view.text_current.modulate.a - 0.5) < 0.02, "ruler scrubs actual runtime fade")
+	var entrance: OptionButton = w.image_entrance_input
+	check(entrance.selected == 0, "legacy resource loads ordinary fade selection")
+	entrance.select(1)
+	entrance.item_selected.emit(1)
+	w.timeline_time.value = 0.985
+	var ink := w.canvas.view.image_current.material as ShaderMaterial
+	check(ink != null and absf(float(ink.get_shader_parameter("progress")) - 0.5) < 0.01, "author can select ink and immediately scrub the shared runtime")
+	var palette: OptionButton = w.palette_input
+	check(palette.selected == 0, "old books retain original color by default")
+	palette.select(1)
+	palette.item_selected.emit(1)
+	w.values.palette_source_white.value = 0.877
+	w.timeline_time.value = 0.995
+	var graded := w.canvas.view.image_current.material as ShaderMaterial
+	check(graded != null and graded.get_shader_parameter("palette_enabled") == true and absf(float(graded.get_shader_parameter("palette_source_white")) - 0.877) < 0.002, "palette picker updates real editor preview and sampled white")
 	check(w.save_document(TEMP), "save new timing fields")
 	check(w.open_document(TEMP), "reopen new timing fields")
 	check(is_equal_approx(w.book.pages[0].image_delay, .37) and is_equal_approx(w.book.pages[0].exit_duration, .73), "precise values survive save/reopen")
 	check(not w.canvas.previewing and not w.timeline_scrubbing, "reopen restores editable layout")
+	check(w.book.image_entrance_style == 1 and entrance.selected == 1, "entrance style persists on save/reopen")
+	check(w.book.use_parchment_palette and palette.selected == 1 and absf(w.book.pages[0].palette_source_white - 0.877) < 0.002, "palette and source white survive save/reopen")
 	w.preview.set_process(false)
 	w.start_preview()
 	await process_frame
