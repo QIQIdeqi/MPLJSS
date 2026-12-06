@@ -27,6 +27,7 @@ const SYSTEM_NOTICE := preload("res://ui/story_ui/system_notice_banner.gd")
 const TOWN_SPEECH := preload("res://ui/story_ui/speech_bubble.gd")
 const TOWN_SOLDIER_RADIUS := 36.0
 const TOWN_GUARD_ID := &"npc_guard_stay"
+const FOG_GATE_GUARD_WARNING := "外面危险，现在千万别出去。"
 const BREW := preload("res://scenes/brew.tscn")
 const BOSS := preload("res://scenes/boss_arena.tscn")
 const FX := preload("res://scripts/battle_fx.gd")
@@ -1298,7 +1299,7 @@ func _activate_town_candidate() -> void:
 			entry_select_ui.open()
 			player.locked = true
 		else:
-			show_town_notice(town_objective())
+			show_town_speech(FOG_GATE_GUARD_WARNING, String(TOWN_GUARD_ID), false)
 	elif not town_candidate.is_empty():
 		var dialogue := town_dialogue_at(town_candidate)
 		if dialogue != null:
@@ -1732,10 +1733,27 @@ func town_objective() -> String:
 		return description if not description.is_empty() else str(step.get("title", ""))
 	return "Q 炼金工房   ·   前往东侧雾门"
 
+func _route_world_camera_wheel(event: InputEvent) -> bool:
+	if not event is InputEventMouseButton or not event.pressed or event.button_index not in [
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		return false
+	if combat:
+		return stage_active and not ended and not boss_death and not is_instance_valid(boss_victory) \
+				and not world_controls_blocked() and is_instance_valid(hd_view) \
+				and is_instance_valid(hd_view.world_view) and hd_view.world_view.request_world_zoom(event)
+	return not quest_ui_suppressed() and is_instance_valid(village_view) \
+			and is_instance_valid(village_view.world_view) and village_view.world_view.dialogue_camera_amount == 0.0 \
+			and village_view.world_view.request_world_zoom(event)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	# The fullscreen story player handles its own skip/pause/retry controls.
 	# Any other key/mouse action must not fall into the covered game scene.
 	if _story_queue_overlay_open():
+		get_viewport().set_input_as_handled()
+		return
+	# GUI receives scroll first; world zoom sees only unhandled wheel events.
+	if _route_world_camera_wheel(event):
 		get_viewport().set_input_as_handled()
 		return
 	if not combat:

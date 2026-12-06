@@ -395,7 +395,7 @@ func check_story() -> void:
 	village.player.position = village.GATE
 	await frames(14)
 	press(&"interact")
-	check(village.town_candidate == &"gate" and not village.entry_select_ui.visible and village.town_notice.remaining > 0.0, "gate shows the early story objective")
+	check(village.town_candidate == &"gate" and not village.entry_select_ui.visible and not village.town_notice.visible and village.town_speech.npc_id == "npc_guard_stay" and village.town_speech.message == "外面危险，现在千万别出去。", "locked gate gives the stay-behind guard bubble")
 	var door: Vector2 = village.cottage.DOOR
 	village.player.position = door + Vector2.DOWN * 14
 	check(await walk_to(door + Vector2.UP * 18), "walk through the medicine house door")

@@ -31,7 +31,7 @@ func run() -> void:
 		kinds[piece.profile] = true
 		check(not piece.source.visible and piece.art.visible and piece.transform == piece.source.transform,
 			"single visible depth surface, with original anchor: %s" % piece.source.name)
-	for profile: StringName in [&"canopy", &"bush", &"plant", &"stone", &"thin"]:
+	for profile: StringName in [&"canopy", &"bush", &"plant", &"stone", &"flat"]:
 		check(kinds.has(profile), "village includes projected profile " + profile)
 	for id in ["FishingHut", "RiversideHouse", "EastHouse", "BankHouse"]:
 		check(scenery.full_layout.has_node(id + "/PaintedFacets"), "authored building projection " + id)
@@ -53,8 +53,9 @@ func run() -> void:
 			var playable := pieces.filter(func(piece): return piece.occludes)
 			check(not playable.is_empty(), id + " populates the shared depth renderer")
 			check(playable.size() == field.props.size(), id + " maps every authored/generated active prop once")
-			check(playable.all(func(piece): return piece.recipe.depth > 0.0 and not piece.source.visible),
-					id + " renders depth instead of retaining flat duplicates")
+			check(playable.all(func(piece):
+				return not piece.source.visible and (piece.recipe.depth == 0.0 if piece.profile == &"flat" else piece.recipe.depth > 0.0)),
+					id + " draws one surface per prop with the intended representation")
 			print("STAGE_SCENERY ", id, " layout=", field.props.size(), " projected=", playable.size(),
 					" total=", pieces.size())
 			world.queue_free()

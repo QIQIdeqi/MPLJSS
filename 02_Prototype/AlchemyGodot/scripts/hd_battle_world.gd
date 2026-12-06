@@ -313,6 +313,9 @@ func cycle_view_angle() -> void:
 	view_angle = ((int(view_angle) + 1) % ViewAngle.size()) as ViewAngle
 
 func update_view(delta: float) -> void:
+	update_world_zoom(delta, field.stage_active and not field.ended and not field.boss_death
+			and not is_instance_valid(field.boss_victory) and not field.world_controls_blocked()
+			and not preview_environment_paused)
 	var player_at := world_at(field.player.position)
 	if player_lantern:
 		player_lantern.position = player_at + Vector3(0.24, 0.69, 0.22)
@@ -338,7 +341,11 @@ func update_view(delta: float) -> void:
 	battle_focus = battle_focus.lerp(goal, weight)
 	var angle_blend := float(view_angle) / float(ViewAngle.OVERHEAD)
 	camera_offset = camera_offset.lerp(STREET_OFFSET.lerp(OVERVIEW_OFFSET, angle_blend) * distance_scale, weight)
-	camera.position = battle_focus + camera_offset
+	# When the encounter deliberately frames both characters, honor the wheel
+	# but limit how close it can override that two-character composition.
+	var boss_two_shot := not boss_focus.is_equal_approx(player_focus)
+	var zoom_strength := 0.55 if boss_two_shot and world_zoom.amount > 0.0 else 1.0
+	camera.position = battle_focus + pose_with_world_zoom(camera_offset, zoom_strength)
 	camera.fov = lerpf(camera.fov, lerpf(47.0, 43.0, angle_blend), weight)
 	camera.look_at(battle_focus)
 	var player_depth := -camera.to_local(player_focus).z

@@ -1,12 +1,14 @@
 extends RefCounted
 
+const STONE_TROUGH := preload("res://scripts/village_v2_stone_trough.gd")
+
 
 static func build(layout) -> void:
 	var props: Node3D = layout.host._group(layout, "FarmProps", Vector3.ZERO)
 	var scarecrow: Node3D = layout.host._make_prop_128(props, "Scarecrow", "prop_scarecrow.png", Vector3(-5.18, 0.030, 4.35), true)
 	scarecrow.scale = Vector3.ONE * 0.96
-	add_stone_trough(layout.host, props, "StoneTrough", Vector3(-5.88, 0.0, 5.49), 0.98)
-	add_stone_trough(layout.host, props, "SouthTrough", Vector3(-3.83, 0.0, 6.04), 0.84)
+	add_stone_trough(layout, props, "StoneTrough", Vector3(-5.88, 0.0, 5.49), 0.98)
+	add_stone_trough(layout, props, "SouthTrough", Vector3(-3.83, 0.0, 6.04), 0.84)
 
 	var bucket: Node3D = layout.host._group(props, "WaterBarrel", Vector3(-3.02, 0.019, 5.06))
 	layout.host._solid(bucket, "Body", Vector3(0, 0.105, 0), Vector3(0.19, 0.21, 0.19))
@@ -46,14 +48,16 @@ static func build(layout) -> void:
 		stone.scale.z = 0.69
 
 
-static func add_stone_trough(host, props: Node3D, prop_name: String, center: Vector3, length: float) -> void:
-	var trough: Node3D = host._group(props, prop_name, center)
+static func add_stone_trough(layout, props: Node3D, prop_name: String, center: Vector3, length: float) -> void:
+	var host: Node3D = layout.host
+	var trough := STONE_TROUGH.new()
+	trough.name = prop_name
+	trough.position = center
 	trough.rotation_degrees.y = -23.0
+	props.add_child(trough)
+	trough.build_trough(length)
+	layout.landmark_facets.append(trough)
 	var size := Vector3(length, length * 0.24, length * 0.32)
-	var art: Texture2D = host._load_block1_tex("prop_stone_trough.png")
-	# The 112 px card has 104 px of stone. Its painted bottom edge is the front rim's foot.
-	var card: Sprite3D = host._make_sprite_128(trough, "Card", art, Vector3(0, 0, size.z * 0.5), true)
-	card.scale = Vector3(1.0, 0.78, 1.0) * (length / (104.0 * card.pixel_size))
 	host._add_contact_shadow(trough, length * 1.06, size.z * 1.12)
 	var body: StaticBody3D = host._solid(props, prop_name + "Body", center + Vector3.UP * size.y * 0.5, size)
 	body.rotation.y = trough.rotation.y

@@ -42,6 +42,9 @@ var snow_materials: Array[ShaderMaterial] = []
 var snow_cover := 0.0
 var bridge_framing := 0.0
 var focus := Vector3.ZERO
+var dialogue_camera_amount := 0.0
+var _dialogue_camera_aim := Vector3.ZERO
+var _dialogue_camera_offset := Vector3.ZERO
 var workshop_3d: HdVillageWorkshop3D
 var warehouse_3d: HdVillageWarehouse3D
 var facet_sample_house: HdVillageHouse3D
@@ -556,6 +559,7 @@ func add_particles(at: Vector2, mist: bool) -> void:
 	add_child(particles)
 
 func update_view(delta: float) -> void:
+	update_world_zoom(delta, not village.quest_ui_suppressed() and dialogue_camera_amount == 0.0)
 	var at := mapping.world_at(walker.position)
 	walker_card.position = at
 	if height_guide:
@@ -595,15 +599,23 @@ func update_view(delta: float) -> void:
 	focus = goal if delta == 0.0 else focus.lerp(goal, 1.0 - exp(-7.0 * delta))
 	var angle_blend := 1.0 if delta == 0.0 else 1.0 - exp(-7.0 * delta)
 	var desired_offset := STREET_OFFSET + Vector3(0, 0.58, 0.30) * bridge_framing if street_view else OVERVIEW_OFFSET
+	# Cutaway can use the same saved zoom, but within a narrower movement range
+	# so the roof/furniture relationship stays legible at the doorway.
+	desired_offset = pose_with_world_zoom(desired_offset, lerpf(1.0, 0.35, float(cottage_state.interior_t)))
 	camera_offset = camera_offset.lerp(desired_offset, angle_blend)
-	camera.position = focus + camera_offset
 	if cottage_state.active_building_id.is_empty():
 		camera.fov = lerpf(camera.fov, 47.0 if street_view else 43.0, angle_blend)
 		walker_card.scale.y = lerpf(walker_card.scale.y, 1.04 if street_view else 1.8, angle_blend)
-	camera.look_at(focus)
+	var speaker := _dialogue_camera_speaker()
+	_update_dialogue_camera(at, speaker, delta)
 	update_foreground(delta)
-	var depth := (camera.to_local(at + Vector3.UP * 0.4)).z * -1.0
-	focus_play_area(depth, depth, FOCUS_NEAR_CLEARANCE, FOCUS_FAR_CLEARANCE)
+	var depth := -camera.to_local(at + Vector3.UP * 0.4).z
+	var partner_depth := depth
+	if speaker != null:
+		var other := -camera.to_local(speaker.global_position + Vector3.UP * 0.35).z
+		if other > camera.near:
+			partner_depth = lerpf(depth, other, smoothstep(0.0, 1.0, dialogue_camera_amount))
+	focus_play_area(minf(depth, partner_depth), maxf(depth, partner_depth), FOCUS_NEAR_CLEARANCE, FOCUS_FAR_CLEARANCE)
 	# Painted cutaway slices and transparent furniture do not share the
 	# opaque depth buffer. Fade out the outdoor lens as the roof opens.
 	var outdoor_focus := 1.0 - float(cottage_state.interior_t)
@@ -622,6 +634,51 @@ func update_view(delta: float) -> void:
 	update_time_of_day(delta)
 	cottage_art.apply(cottage_state.interior_t)
 	update_town_markers(delta)
+
+func _dialogue_camera_speaker() -> Sprite3D:
+	# Full dialogue owns the shot; NPC barks and interaction hints never claim it.
+	if village.active_dialogue == null or not village.town_panel.visible or cottage_state.transitioning():
+		return null
+	var speaker: Sprite3D = town_npc_cards.get(str(village.active_dialogue.npc_id))
+	return speaker if is_instance_valid(speaker) and speaker.visible else null
+
+
+func _update_dialogue_camera(player_at: Vector3, speaker: Sprite3D, delta: float) -> void:
+	if speaker != null:
+		var partner_at := speaker.global_position
+		var between := partner_at - player_at
+		# The dialog UI starts near the bottom third. Aim a little lower than
+		# body center so both participants clear it, even as the shot pushes in.
+		var two_shot := (player_at + partner_at) * 0.5 + Vector3.UP * 0.20
+		var horizontal_gap := Vector2(between.x, between.z).length()
+		var yaw := 0.0
+		if horizontal_gap > 0.12 and absf(between.x) < 0.24:
+			# Head-to-tail pairs otherwise stack in this fixed-camera baseline.
+			# A shallow yaw reveals both without orbiting far around the art.
+			var side := -1.0 if between.x < -0.04 else 1.0
+			yaw = -signf(between.z) * side * deg_to_rad(12.0) * (1.0 - smoothstep(0.04, 0.24, absf(between.x)))
+		var direction := camera_offset.normalized().rotated(Vector3.UP, yaw)
+		var aspect := maxf(camera.get_viewport().get_visible_rect().size.aspect(), 0.6)
+		var tan_half := tan(deg_to_rad(camera.fov) * 0.5)
+		var right := Vector3.UP.cross(direction).normalized()
+		var spread := absf(between.dot(right))
+		var minimum_distance := (spread + 0.8) * 0.5 / (tan_half * aspect * 0.68) + absf(between.dot(direction)) * 0.5
+		var normal_distance := camera_offset.length()
+		var desired_distance := minf(normal_distance, maxf(minimum_distance,
+			normal_distance * lerpf(0.62, 0.72, float(cottage_state.interior_t))))
+		var close_offset := direction * desired_distance
+		# Keep the current endpoint if dialogue closes mid-transition, and ease to
+		# a new one if another full exchange starts before the first shot returns.
+		var tracking := 1.0 if dialogue_camera_amount == 0.0 else 1.0 - exp(-10.0 * delta)
+		_dialogue_camera_aim = _dialogue_camera_aim.lerp(two_shot, tracking)
+		_dialogue_camera_offset = _dialogue_camera_offset.lerp(close_offset, tracking)
+	dialogue_camera_amount = move_toward(dialogue_camera_amount, 1.0 if speaker != null else 0.0,
+		delta / (0.44 if speaker != null else 0.40))
+	var mix := smoothstep(0.0, 1.0, dialogue_camera_amount)
+	var aim := focus.lerp(_dialogue_camera_aim, mix)
+	camera.position = aim + camera_offset.lerp(_dialogue_camera_offset, mix)
+	camera.look_at(aim)
+
 
 func toggle_facet_sample() -> void:
 	var original := scenery.full_layout.get_node("RiversideHouse/Card") as Sprite3D
@@ -648,5 +705,6 @@ func toggle_facet_sample() -> void:
 func update_foreground(delta: float) -> void:
 	var body_h := 0.73 * walker_card.scale.y
 	scenery.update_occlusion(camera.global_position, walker_card.global_position, delta)
+	cottage_art.update_exterior_occlusion(camera.global_position, walker_card.global_position, delta)
 	if facet_sample_house and facet_sample_house.visible and facet_sample_house.native_facets:
 		facet_sample_house.native_facets.update_occlusion(camera.global_position, walker_card.global_position, body_h, delta)

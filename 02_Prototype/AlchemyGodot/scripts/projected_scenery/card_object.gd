@@ -12,19 +12,19 @@ var group_fade := FADE.new()
 var alpha: Image
 var surface_material: ShaderMaterial
 var temporary_material: ShaderMaterial
-var uniform_fade := false
+var fade_uniform: StringName
 var occludes := true
 var _bounds: AABB
 
 
 func build(card: Sprite3D, data: Dictionary, bitmap: Image, shading: ShaderMaterial,
-		shadow_material: StandardMaterial3D, kind: StringName, material_fade: bool, check_occlusion: bool) -> void:
+		shadow_material: StandardMaterial3D, kind: StringName, material_fade: StringName, check_occlusion: bool) -> void:
 	source = card
 	recipe = data
 	alpha = bitmap
 	profile = kind
 	surface_material = shading
-	uniform_fade = material_fade
+	fade_uniform = material_fade
 	occludes = check_occlusion
 	transform = source.transform
 	art = MeshInstance3D.new()
@@ -37,10 +37,10 @@ func build(card: Sprite3D, data: Dictionary, bitmap: Image, shading: ShaderMater
 	art.set_meta("projected_world_card", true)
 	art.layers = source.layers
 	add_child(art)
-	if not uniform_fade:
-		group_fade.register_piece(art)
-	else:
+	if not fade_uniform.is_empty():
 		group_fade.register_piece(art, _set_material_opacity)
+	elif occludes:
+		group_fade.register_piece(art)
 	if source.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and shadow_material:
 		shadow = MeshInstance3D.new()
 		shadow.name = "StableShadow"
@@ -60,7 +60,7 @@ func _set_material_opacity(opacity: float) -> void:
 		if temporary_material == null:
 			temporary_material = surface_material.duplicate()
 			art.material_override = temporary_material
-		temporary_material.set_shader_parameter("card_opacity", opacity)
+		temporary_material.set_shader_parameter(fade_uniform, opacity)
 
 
 func blocks(eye: Vector3, world_samples: Array[Vector3]) -> bool:
