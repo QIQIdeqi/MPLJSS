@@ -131,9 +131,16 @@ func run() -> void:
 	battle.damage_enemy(battle.boss.entry, battle.boss.MAX_HP)
 	if not require(battle.boss_death != null and not battle.ended, "Boss death plays before settlement"): return
 	await battle.boss_death.finished
+	for i in 300:
+		if battle.ended:
+			break
+		await physics_frame
 	if not require(battle.ended and battle.save.get_value("village", "coins") == 1, "Boss victory settles coins"): return
+	battle.player.position = battle.portal_position
 	battle._unhandled_input(action(&"interact"))
-	if not require(current_scene.level_id == &"village_greyford", "return to village"): return
+	if not require(battle.victory_summary_open(), "return gate opens confirm"): return
+	battle.battle_summary.return_requested.emit()
+	if not require(current_scene.level_id == &"village_greyford", "confirm return to village"): return
 	var no_tutorial_save := "user://flow_smoke_unused_%d_%d.cfg" % [OS.get_process_id(), Time.get_ticks_usec()]
 	var fresh_battle = load("res://scenes/levels/greyford_01.tscn").instantiate()
 	fresh_battle.save_path = no_tutorial_save

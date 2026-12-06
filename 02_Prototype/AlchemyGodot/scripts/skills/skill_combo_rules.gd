@@ -61,8 +61,15 @@ func scale(id: StringName) -> float:
 	var second: SkillRuntime = manager.runtime_for(recipe.parents[1])
 	if first == null or second == null:
 		return 0.0
-	var level := clampi(mini(first.level, second.level), 1, 5)
-	return 1.0 + 0.18 * (level - 1)
+	return scale_for_rank(rank_for_levels(first.level, second.level))
+
+
+static func rank_for_levels(first: int, second: int) -> int:
+	return clampi(mini(first, second), 1, 5)
+
+
+static func scale_for_rank(rank: int) -> float:
+	return 1.0 + 0.18 * (rank - 1)
 
 
 func ready(id: StringName) -> bool:

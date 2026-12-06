@@ -1,6 +1,8 @@
 extends SceneTree
 ## Real battle scene and event runtime. Moving the camera must never move the selected world object.
 const CATALOG := preload("res://levels/catalog.tres")
+const FIXTURE := preload("res://tests/event_gate_fixture.gd")
+const PLACEMENT := preload("res://scripts/world_events/placement.gd")
 const CHANNEL := preload("res://ui/story_ui/event_channel_hud.gd")
 var checks := 0
 var failures := 0
@@ -42,8 +44,19 @@ func run() -> void:
 	var event = field.world_events
 	var display: Node2D = event.view
 	var bar: Control = event.channel
-	var home: Vector2 = field.player.position
-	var offer := home + Vector2(48.0, -25.0)
+	var home := Vector2.INF
+	for chunk in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1)]:
+		var candidate := FIXTURE.clear_center(field, chunk, PLACEMENT.INTERACT_ARENA)
+		if candidate.is_finite() and not PLACEMENT.plan_sites(field, candidate, event.C.Kind.ALTARS).is_empty():
+			home = candidate
+			break
+	expect(home.is_finite(), "fixture finds an actual multi-site location for both mechanisms and altars")
+	if not home.is_finite():
+		quit(1)
+		return
+	var offer := home
+	field.player.position = home
+	field.update_camera(0.0)
 	event.offer(offer)
 	event.kind = event.C.Kind.INTERACT
 	expect(event.offer_caption() == "开启事件", "unopened event shows its generic prompt")

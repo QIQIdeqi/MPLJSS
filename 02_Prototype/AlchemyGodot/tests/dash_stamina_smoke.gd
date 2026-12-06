@@ -85,6 +85,14 @@ func run() -> void:
 		"real Space spends one charge and enables a phase only for a clear destination")
 	check(hud.visible and hud._opacity > 0.0 and hud._opacity < 1.0 and is_equal_approx(hud._fills[0], 1.0),
 		"first fade-in frame starts with a filled cell, not a disappearing slot")
+	var arc_mid: Vector2 = hud._arc_point(0.0)
+	var arc_top: Vector2 = hud._arc_point(-hud.ARC_HALF_SWEEP)
+	var arc_bottom: Vector2 = hud._arc_point(hud.ARC_HALF_SWEEP)
+	var foot: Vector2 = field.project_dash_stamina_anchor()
+	check(arc_mid.x > foot.x + 35.0 and arc_mid.y < foot.y - 25.0
+		and arc_mid.x > arc_top.x and arc_mid.x > arc_bottom.x
+		and arc_top.y < arc_mid.y and arc_bottom.y > arc_mid.y,
+		"stamina uses a gently outward-bowed arc beside the projected torso")
 	hud._process(0.075)
 	check(hud._fills[0] > 0.05 and hud._fills[0] < 0.95, "spending animates a fast, continuously shrinking fill")
 	hud._process(0.075)
@@ -125,6 +133,12 @@ func run() -> void:
 	reset(origin, 3)
 	hud._process(0.3)
 	check(hud._fills == PackedFloat32Array([1.0, 1.0, 1.0]), "UI expands from a single cell to three automatically")
+	var top_slot: Vector2 = hud._cell_angles(2, 3)
+	var middle_slot: Vector2 = hud._cell_angles(1, 3)
+	var bottom_slot: Vector2 = hud._cell_angles(0, 3)
+	check(top_slot.y < middle_slot.x and middle_slot.y < bottom_slot.x
+		and top_slot.x >= -hud.ARC_HALF_SWEEP and bottom_slot.y <= hud.ARC_HALF_SWEEP + 0.00001,
+		"multiple charges remain distinct, consume top-first, and fit the same arc")
 	for i in 3:
 		await press_space()
 		check(hero.last_dash_slot == 2 - i, "consecutive valid dashes consume different available slots")

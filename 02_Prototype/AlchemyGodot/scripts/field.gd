@@ -20,6 +20,7 @@ const STORY_QUEST := preload("res://scripts/story_workbench/quest_runtime.gd")
 const STORY_NPCS := preload("res://scripts/story_workbench/npc_runtime.gd")
 const STORY_DIALOGUE := preload("res://data/dialogue/village_dialogue.gd")
 const STORY_BOOK_PRESENTATION := preload("res://scripts/story_workbench/book_presentation.gd")
+const STORY_BOOK_HANDOFF := preload("res://scripts/story_workbench/book_handoff.gd")
 const STORY_QUEUE_PLAYBACK := preload("res://scripts/story_workbench/queue_playback.gd")
 const TOWN_INTERACTION_PROMPT := preload("res://ui/story_ui/interaction_prompt.gd")
 const TOWN_SPEECH := preload("res://ui/story_ui/speech_bubble.gd")
@@ -51,6 +52,8 @@ const QUICK_ALCHEMY := preload("res://scripts/run/quick_alchemy.gd")
 const FIELD_EVENTS := preload("res://scripts/field_event_runtime.gd")
 const WORLD_EVENTS := preload("res://scripts/world_events/runtime.gd")
 const WORLD_EVENT_ARRIVAL := preload("res://scripts/world_events/enemy_arrival_fx.gd")
+const BOSS_VICTORY := preload("res://scripts/run/boss_victory.gd")
+const BATTLE_SUMMARY := preload("res://ui/battle_summary.gd")
 const LOOT_MOTION := preload("res://scripts/run/loot_motion.gd")
 const LOOT_VISUAL := preload("res://scripts/run/loot_visual.gd")
 const LEVEL_FEEDBACK := preload("res://scripts/fx/level_up_feedback.gd")
@@ -118,6 +121,7 @@ var until_attack := 0.0
 var hurt_cooldown := 0.0
 var hp := MAX_HP
 var level_feedback: LEVEL_FEEDBACK
+var _level_alchemy_pending := false
 var skill_points := 0
 var skill_draft: Array = []
 var skill_alchemy_panel: Control
@@ -127,6 +131,13 @@ var xp := 0
 var coins := 0
 var level := 1
 var kills := 0
+var kills_by_kind: Dictionary = {}
+var boss_fight_seconds := 0.0
+var boss_victory: BOSS_VICTORY
+var battle_summary: BATTLE_SUMMARY
+var victory_return_gate := false
+var return_at_fog_gate := false
+const ENEMY_KILL_LABELS := ["骷髅", "蝙蝠", "蜘蛛", "狼", "史莱姆", "蘑菇怪", "水精灵"]
 var enemy_death_sound: AudioStreamPlayer
 var enemy_hit_sound: AudioStreamPlayer
 var hit_sound_cooldown := 0.0
@@ -355,6 +366,11 @@ func _ready() -> void:
 		player.process_physics_priority = process_physics_priority - 1
 		village_layout = VILLAGE_LAYOUT.new()
 		village_layout.setup_targets(self)
+		if return_at_fog_gate:
+			spawn_position = village_layout.fog_gate_return_spawn()
+			player.position = spawn_position
+			if has_node("EntrySpawn"):
+				$EntrySpawn.position = spawn_position
 	$Interface.visible = stage_active
 	setup_combat_canvas()
 	if combat:
@@ -406,6 +422,7 @@ func _ready() -> void:
 		skill_alchemy_panel = SKILL_ALCHEMY.new()
 		$Interface.add_child(skill_alchemy_panel)
 		skill_alchemy_panel.call("setup", self)
+		skill_alchemy_panel.closed.connect(_release_skill_alchemy_pause)
 		first_brew = not bool(save.get_value("tutorial", "brew_introduced", false))
 		opening_supply_eligible = not first_brew
 		if first_brew and incoming_run.is_empty():
@@ -670,10 +687,11 @@ func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 		else:
 			next._accept_story_effects()
 			RunConfig.confirm_entry()
+			var after_book := false
 			if not batch.is_empty():
 				player.locked = true
-				await STORY_QUEUE_PLAYBACK.play(self, quest, next.profile_store, "pre", batch)
-			publish_stage(next)
+				after_book = await STORY_QUEUE_PLAYBACK.play(self, quest, next.profile_store, "pre", batch)
+			publish_stage(next, after_book)
 			return
 	RunConfig.cancel_entry()
 	entry_busy = false
@@ -689,12 +707,14 @@ func _commit_prepared_story_profile() -> bool:
 	_accept_story_effects()
 	return true
 
-func publish_stage(next: Node2D) -> void:
+func publish_stage(next: Node2D, after_book := false) -> void:
 	var tree := get_tree()
+	var handoff := STORY_BOOK_HANDOFF.cover(tree) if after_book else null
 	# 旧 HD 视图先退出，恢复画布遮罩；新视图随后接管，避免场景叠加。
 	tree.root.remove_child(self)
 	tree.current_scene = next
 	next.activate_stage()
+	STORY_BOOK_HANDOFF.reveal(handoff, next)
 	queue_free()
 
 func activate_stage() -> void:
@@ -800,6 +820,18 @@ func can_interact_with_boss_gate(confirming := false) -> bool:
 		and not get_tree().paused and not brew.is_open() and not skill_alchemy_open() \
 		and (confirming or not portal_dialog.visible) \
 		and player.position.distance_to(portal_position) < 60.0
+
+func request_boss_gate() -> bool:
+	if not can_interact_with_boss_gate() or _story_queue_overlay_open():
+		return false
+	var definition = level_catalog.find_level(level_id)
+	var target = level_catalog.find_level(definition.boss_level_id) if definition else null
+	portal_dialog.dialog_text = "挑战%s？\n保留当前生命、已拾材料和能力；地面未拾物品离场清除。" % (target.boss_name if target else "Boss")
+	portal_dialog.popup_centered()
+	if not first_gate_confirm and level_id == &"greyford_01":
+		first_gate_confirm = true
+		record_greyford("gate_f", {"search_seconds": run_time - boss_gate_opened_at})
+	return true
 
 func _talent_tree_open() -> bool:
 	return is_instance_valid(talent_tree_ui) and talent_tree_ui.visible
@@ -1707,17 +1739,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not combat:
 		town_input(event)
 		return
-	if event.is_action_pressed("interact"):
-		if ended:
+	if event.is_action_pressed("interact") and not event.is_echo():
+		if boss_death or is_instance_valid(boss_victory):
+			get_viewport().set_input_as_handled()
+		elif victory_return_gate:
+			request_victory_return()
+			get_viewport().set_input_as_handled()
+		elif ended:
 			leave_run(false)
-		elif can_interact_with_boss_gate():
-			var definition = level_catalog.find_level(level_id)
-			var target = level_catalog.find_level(definition.boss_level_id) if definition else null
-			portal_dialog.dialog_text = "挑战%s？\n保留当前生命、已拾材料和能力；地面未拾物品离场清除。" % (target.boss_name if target else "Boss")
-			portal_dialog.popup_centered()
-			if not first_gate_confirm and level_id == &"greyford_01":
-				first_gate_confirm = true
-				record_greyford("gate_f", {"search_seconds": run_time - boss_gate_opened_at})
+		elif request_boss_gate():
 			get_viewport().set_input_as_handled()
 		elif world_events and not event.is_echo() and stage_active and not world_controls_blocked() and world_events.interact():
 			get_viewport().set_input_as_handled()
@@ -1751,16 +1781,25 @@ func _physics_process(delta: float) -> void:
 	if not combat:
 		update_town(delta)
 		return
-	if ended or boss_death:
+	if is_instance_valid(boss_victory):
 		player.locked = true
+		_advance_boss_victory(delta)
+		return
+	if ended or boss_death:
+		player.locked = not victory_return_gate or story_leave_busy or victory_summary_open()
 		return
 	var paused := world_controls_blocked()
 	player.locked = paused or (is_instance_valid(boss) and boss.preparation > 0.0)
 	if paused:
 		return
+	if is_instance_valid(boss) and boss.preparation <= 0.0:
+		boss_fight_seconds += delta
 	boss_gate_reveal_age = minf(BOSS_GATE_REVEAL_SECONDS, boss_gate_reveal_age + delta)
 	if is_instance_valid(level_feedback):
 		level_feedback.advance(delta)
+	if _maybe_open_level_alchemy():
+		player.locked = true
+		return
 	if is_infinite_field():
 		stream_field()
 		if world_events:
@@ -1855,7 +1894,8 @@ func _physics_process(delta: float) -> void:
 	if quick_alchemy:
 		quick_alchemy.tick(delta)
 	var required_xp := xp_needed()
-	if xp >= required_xp and (not is_instance_valid(level_feedback) or not level_feedback.is_ceremony_active()):
+	if xp >= required_xp and not _level_alchemy_pending \
+			and (not is_instance_valid(level_feedback) or not level_feedback.is_ceremony_active()):
 		xp -= required_xp
 		heal_player(MAX_HP)
 		level += 1
@@ -2087,6 +2127,7 @@ func clear_combat_effects() -> void:
 		hd_view.world_view.clear_skill_fx()
 
 func _exit_tree() -> void:
+	_release_skill_alchemy_pause()
 	for player_node: AudioStreamPlayer in [music, enemy_death_sound, enemy_hit_sound]:
 		if is_instance_valid(player_node):
 			player_node.stop()
@@ -2144,8 +2185,10 @@ func capture_run() -> Dictionary:
 	for key in ["hp", "xp", "level", "coins", "kills", "run_time", "until_attack", "hurt_cooldown", "inventory", "first_brew", "opening_supply_eligible"]:
 		state[key] = get(key).duplicate(true) if get(key) is Array else get(key)
 	state.skill_points = skill_points
+	state.level_alchemy_pending = _level_alchemy_pending
 	state.skill_draft = skill_draft.duplicate(true)
 	state.paced_kills = paced_kills
+	state.kills_by_kind = kills_by_kind.duplicate()
 	for runtime in alchemy_system.skills.runtimes:
 		state.skills.append({"id":runtime.skill_id, "level":runtime.level, "cooldown":runtime.cooldown_left,
 			"cooldown_total":runtime.cooldown_total, "config":runtime.config.duplicate(true)})
@@ -2177,6 +2220,8 @@ func restore_run(state: Dictionary) -> void:
 	hp = clampf(hp, 0.0, MAX_HP)
 	skill_points = maxi(0, int(state.get("skill_points", 0)))
 	paced_kills = maxi(0, int(state.get("paced_kills", 0)))
+	kills_by_kind = state.get("kills_by_kind", {}).duplicate()
+	_level_alchemy_pending = bool(state.get("level_alchemy_pending", false))
 	skill_draft.assign(Array(state.get("skill_draft", [])).filter(func(card: Variant) -> bool:
 		return card is Dictionary and card.has("skill_id")))
 	rng.seed = int(state.get("rng_seed", rng.seed))
@@ -2215,11 +2260,14 @@ func on_brew_settled(accepted: bool, result: Dictionary) -> void:
 
 func present_level_gain(points_gained: int = 1) -> void:
 	if is_instance_valid(level_feedback) and stage_active and not ended:
+		_level_alchemy_pending = skill_points > 0
 		level_feedback.play(level, points_gained)
 		$Interface/CombatHUD.show_skill_point_gain()
 		_play_audio(level_sound)
 
 func level_camera_shake() -> Vector2:
+	if is_instance_valid(boss_victory):
+		return boss_victory.shake_offset()
 	if not stage_active or ended or world_controls_blocked() or get_tree().paused:
 		return Vector2.ZERO
 	var offset: Vector2 = level_feedback.shake_offset() if is_instance_valid(level_feedback) else Vector2.ZERO
@@ -2234,7 +2282,7 @@ func skill_alchemy_open() -> bool:
 	return is_instance_valid(skill_alchemy_panel) and skill_alchemy_panel.visible
 
 func _skill_economy_available() -> bool:
-	return combat and stage_active and not ended and not boss_death and startup_error.is_empty() \
+	return combat and stage_active and not ended and not boss_death and not is_instance_valid(boss_victory) and startup_error.is_empty() \
 		and is_instance_valid(alchemy_system) and (not is_instance_valid(boss) or boss.preparation <= 0.0) \
 		and not (is_instance_valid(brew) and brew.is_open()) \
 		and not (is_instance_valid(portal_dialog) and portal_dialog.visible)
@@ -2243,18 +2291,43 @@ func can_open_skill_alchemy() -> bool:
 	return _skill_economy_available() and is_instance_valid(skill_alchemy_panel) \
 		and (not get_tree().paused or skill_alchemy_open()) and (skill_points > 0 or not skill_draft.is_empty())
 
+func _maybe_open_level_alchemy() -> bool:
+	if not _level_alchemy_pending:
+		return false
+	if skill_points <= 0:
+		_level_alchemy_pending = false
+		return false
+	# Keep the three-second caption and its fade, not only the initial burst.
+	if (is_instance_valid(level_feedback) and level_feedback.is_active()) \
+			or _story_queue_overlay_open() or not can_open_skill_alchemy():
+		return false
+	return toggle_skill_alchemy()
+
 func toggle_skill_alchemy() -> bool:
 	if skill_alchemy_open():
-		skill_alchemy_panel.call("close")
-		if _skill_alchemy_in_charge_of_pause:
-			get_tree().paused = false
-		_skill_alchemy_in_charge_of_pause = false
+		if skill_alchemy_panel.is_closing():
+			skill_alchemy_panel.reverse_close()
+		else:
+			skill_alchemy_panel.close()
 		return true
-	if not can_open_skill_alchemy() or not bool(skill_alchemy_panel.call("open")):
+	if not can_open_skill_alchemy():
 		return false
+	# Q pressed during the ceremony is already queued; do not freeze it mid-frame.
+	if _level_alchemy_pending and is_instance_valid(level_feedback) and level_feedback.is_active():
+		return true
+	if not skill_alchemy_panel.open():
+		return false
+	_level_alchemy_pending = false
 	_skill_alchemy_in_charge_of_pause = true
 	get_tree().paused = true
 	return true
+
+func _release_skill_alchemy_pause() -> void:
+	if _skill_alchemy_in_charge_of_pause:
+		_skill_alchemy_in_charge_of_pause = false
+		var tree := get_tree()
+		if tree != null:
+			tree.paused = false
 
 func can_skill_point_upgrade(skill_id: StringName) -> bool:
 	if skill_points <= 0 or not _skill_economy_available() or (get_tree().paused and not skill_alchemy_open()):
@@ -2980,6 +3053,8 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 	if alchemy_system and alchemy_system.skills:
 		alchemy_system.skills.discard_brittle_mark(entry)
 	kills += 1
+	var label: String = boss.display_name if entry.boss else ENEMY_KILL_LABELS[body.kind]
+	kills_by_kind[label] = int(kills_by_kind.get(label, 0)) + 1
 	_play_audio(enemy_death_sound)
 	burst(at, Color(0.4, 0.8, 0.6))
 	if entry.boss:
@@ -2992,8 +3067,7 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 		boss_death.finished.connect(func() -> void:
 			remove_defeated(body)
 			boss_death = null
-			drop_materials(at, false, true)
-			finish(true), CONNECT_ONE_SHOT)
+			_begin_boss_victory(at), CONNECT_ONE_SHOT)
 		return dealt
 	if independent_field:
 		independent_field.notify_kill(at, skill_action_context())
@@ -3007,7 +3081,7 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 	if ordinary_spawn:
 		paced_kills += 1
 	if not ordinary_spawn or paced_kills % enemy_config.normal_material_every == 0:
-		drop_materials(at, entry.get("elite", false), false, body.kind == FIELD_ENEMY.Kind.MUSHROOM)
+		drop_materials(at, entry.get("elite", false), body.kind == FIELD_ENEMY.Kind.MUSHROOM)
 	if kills == 8 and opening_supply_eligible:
 		for i in 3:
 			if inventory[i] == 0:
@@ -3057,24 +3131,46 @@ func show_combat_text(at: Vector2, message: String, color: Color) -> void:
 	tween.tween_property(label, "modulate:a", 0.0, .52)
 	tween.chain().tween_callback(label.queue_free)
 
-# 普通与精英掉落留在地面，Boss 掉落在胜利结算前直接入本局账本。
-func drop_materials(at: Vector2, elite: bool, boss_entity: bool, mushroom := false) -> void:
-	if not run_manager:
-		return
-	var enemy_type := "boss" if boss_entity else ("elite" if elite else "common")
+func _roll_material_drops(enemy_type: String, mushroom := false) -> Dictionary:
 	var drops: Array = DROP_TABLE.for_enemy_type(enemy_type)
-	if mushroom and not boss_entity:
+	if mushroom:
 		drops = drops + DROP_TABLE.MUSHROOM_BONUS
-	for entry in drops:
+	var amounts := {}
+	for entry: Dictionary in drops:
 		if rng.randf() > float(entry.chance):
 			continue
 		var amount := rng.randi_range(int(entry.min), int(entry.max))
-		if amount <= 0:
-			continue
-		if boss_entity:
-			run_manager.collect_material(String(entry.material_id), amount)
-		else:
-			spawn_material_drop(at, String(entry.material_id), amount)
+		if amount > 0:
+			var id := String(entry.material_id)
+			amounts[id] = int(amounts.get(id, 0)) + amount
+	return amounts
+
+func drop_materials(at: Vector2, elite: bool, mushroom := false) -> void:
+	if not run_manager:
+		return
+	var amounts := _roll_material_drops("elite" if elite else "common", mushroom)
+	for id: String in amounts:
+		spawn_material_drop(at, id, int(amounts[id]))
+
+func _begin_boss_victory(at: Vector2) -> void:
+	if ended or is_instance_valid(boss_victory):
+		return
+	hint.text = "%s已击败" % boss.display_name
+	clear_combat_effects()
+	clear_webs()
+	boss_victory = BOSS_VICTORY.new()
+	add_child(boss_victory)
+	boss_victory.setup(self, at, _roll_material_drops("boss"), str(run_manager.run_id).hash())
+
+func _advance_boss_victory(delta: float) -> void:
+	if not boss_victory.advance(delta):
+		return
+	var ceremony := boss_victory
+	boss_victory = null
+	for id: String in ceremony.payout:
+		run_manager.collect_material(id, int(ceremony.payout[id]))
+	ceremony.queue_free()
+	finish(true)
 
 # 生成素材掉落实体（地面掉落物，等待玩家吸附拾取）
 func spawn_material_drop(at: Vector2, material_id: String, amount: int, scatter := true) -> Dictionary:
@@ -3128,6 +3224,8 @@ func show_pickup_notice(text: String) -> void:
 
 # 统一素材结算（V1.1 第4章）：所有返回入口调用
 func settle_run() -> bool:
+	if boss_death or is_instance_valid(boss_victory):
+		return false
 	if run_rewards_saved:
 		return true
 	if not run_manager:
@@ -3172,41 +3270,48 @@ func settle_run() -> bool:
 	return true
 
 func leave_run(to_menu := false) -> void:
-	if story_leave_busy:
+	if story_leave_busy or boss_death or is_instance_valid(boss_victory):
 		return
 	if not ended:
 		finish(false)
 	if not settle_run():
-		$Interface/RunSettlement/Panel/Summary/Status.text = _story_failure_text("保存失败，本局收益已保留。")
+		_set_run_settlement_status(_story_failure_text("保存失败，本局收益已保留。"))
 		return
 	RunConfig.reset()
 	var village = level_catalog.find_level(&"village_greyford") if level_catalog else null
 	var village_path: String = village.scene_path if village else "res://scenes/levels/village_greyford.tscn"
 	var packed := load("res://scenes/menu.tscn" if to_menu else village_path) as PackedScene
 	if packed == null:
-		$Interface/RunSettlement/Panel/Summary/Status.text = "返回场景加载失败，本局已保存。"
+		_set_run_settlement_status("返回场景加载失败，本局已保存。")
 		return
 	story_leave_busy = true
+	var after_book := false
 	if not to_menu:
 		if not _persist_story_boundary("return", String(level_id)):
 			story_leave_busy = false
-			$Interface/RunSettlement/Panel/Summary/Status.text = _story_failure_text("剧情保存失败，请重试返回。")
+			_set_run_settlement_status(_story_failure_text("剧情保存失败，请重试返回。"))
 			return
 		_flush_story_ui()
 		if not story_post_snapshot.is_empty():
-			await STORY_QUEUE_PLAYBACK.play(self, story_quest, profile_store, "post", story_post_snapshot)
+			if is_instance_valid(battle_summary):
+				battle_summary.hide()
+			after_book = await STORY_QUEUE_PLAYBACK.play(self, story_quest, profile_store, "post", story_post_snapshot)
 	var next = packed.instantiate()
-	_replace_scene(next)
+	if not to_menu and "return_at_fog_gate" in next:
+		next.return_at_fog_gate = true
+	_replace_scene(next, after_book)
 
-func _replace_scene(next: Node) -> void:
+func _replace_scene(next: Node, after_book := false) -> void:
 	# All field exits preserve the active profile path before the new scene's _ready().
 	next.save_path = save_path
 	if "story_plan" in next:
 		next.story_plan = story_plan
 	var tree := get_tree()
+	var handoff := STORY_BOOK_HANDOFF.cover(tree) if after_book else null
 	tree.root.remove_child(self)
 	tree.root.add_child(next)
 	tree.current_scene = next
+	STORY_BOOK_HANDOFF.reveal(handoff, next)
 	queue_free()
 
 func add_pickup(at: Vector2, kind: int) -> void:
@@ -3235,8 +3340,9 @@ func finish(victory: bool) -> void:
 	ended = true
 	if is_instance_valid(level_feedback):
 		level_feedback.advance(LEVEL_FEEDBACK.DURATION)
+	_level_alchemy_pending = false
 	if skill_alchemy_open():
-		toggle_skill_alchemy()
+		skill_alchemy_panel.close_immediately()
 	if field_events:
 		field_events.reset_charge("hp_loss" if hp <= 0.0 and last_hp_loss_frame == Engine.get_physics_frames() else "run_ended")
 	clear_combat_effects()
@@ -3254,6 +3360,13 @@ func finish(victory: bool) -> void:
 			drop.sprite.queue_free()
 	material_drops.clear()
 	var ledger: RunMaterialLedger = run_manager.ledger
+	if victory and is_instance_valid(boss):
+		victory_return_gate = true
+		_open_event_gate(portal_position, false)
+		if boss_gate_hud:
+			boss_gate_hud.attach(self)
+		player.locked = false
+		return
 	var lines := PackedStringArray(["素材 +%d" % ledger.total()])
 	for id in MATERIALS.ids():
 		var count := ledger.count(id)
@@ -3264,3 +3377,45 @@ func finish(victory: bool) -> void:
 	summary.get_node("Materials").text = "\n".join(lines)
 	summary.get_node("Status").text = "已结算 %d 金币" % coins if saved else _story_failure_text("保存失败，本局收益已保留。")
 	$Interface/RunSettlement.show()
+
+func victory_summary_open() -> bool:
+	return is_instance_valid(battle_summary) and battle_summary.visible
+
+func can_interact_with_victory_gate() -> bool:
+	return victory_return_gate and ended and portal_ready and stage_active and not story_leave_busy \
+		and not victory_summary_open() and not get_tree().paused and player.position.distance_to(portal_position) < 60.0
+
+func _set_run_settlement_status(text: String) -> void:
+	if is_instance_valid(battle_summary):
+		battle_summary.set_status(text)
+	else:
+		$Interface/RunSettlement/Panel/Summary/Status.text = text
+
+func _cancel_victory_return() -> void:
+	if victory_summary_open() and not story_leave_busy:
+		battle_summary.hide()
+		player.locked = false
+
+func request_victory_return() -> void:
+	if not can_interact_with_victory_gate():
+		return
+	player.locked = true
+	var ledger: RunMaterialLedger = run_manager.ledger
+	var materials := {}
+	for id in MATERIALS.ids():
+		if ledger.count(id) > 0:
+			materials[MATERIALS.name_of(id)] = ledger.count(id)
+	var rows := kills_by_kind.duplicate()
+	var accounted := 0
+	for count: int in rows.values():
+		accounted += count
+	if kills > accounted:
+		rows["未分类"] = kills - accounted
+	if not is_instance_valid(battle_summary):
+		battle_summary = BATTLE_SUMMARY.new()
+		battle_summary.return_requested.connect(leave_run)
+		battle_summary.cancel_requested.connect(_cancel_victory_return)
+		add_child(battle_summary)
+	battle_summary.present({"boss_name":boss.display_name, "kills":rows, "total_kills":kills,
+		"boss_seconds":boss_fight_seconds, "materials":materials, "total_materials":ledger.total(),
+		"status":"已结算 %d 金币" % coins if run_rewards_saved else _story_failure_text("保存失败，本局收益已保留。")})

@@ -5,7 +5,7 @@ const INGREDIENTS := preload("res://scripts/brew.gd").ICONS
 const Q_LEVEL_GLINT := preload("res://ui/story_ui/q_level_glint.gd")
 const SLOT_COOLDOWN := preload("res://scripts/skill_slot_cooldown.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
-const WORLD_EVENT_DISPLAY := preload("res://scripts/world_events/presentation.gd")
+const COMBAT_GUIDE := preload("res://ui/story_ui/combat_target_guide.gd")
 const MAX_VISIBLE_SKILLS := 6
 const POINT_AMBER := Color("#ffe17b")
 const EVENT_PIN_GOLD := Color("#ffd75e")
@@ -211,7 +211,7 @@ func _process(delta: float) -> void:
 	$Notice/Text.text = field.hint.text
 	var foot: Vector2 = field.project_dash_stamina_anchor()
 	$Foot.present(foot, field.hp, not brewing and not field.ended, delta)
-	$Boss.visible = is_instance_valid(field.boss) and not field.ended
+	$Boss.visible = is_instance_valid(field.boss) and not field.ended and not field.boss_death and not is_instance_valid(field.boss_victory)
 	if $Boss.visible:
 		$Boss/Name.text = field.boss.display_name
 		$Boss/Health.max_value = field.boss.max_hp
@@ -346,36 +346,37 @@ func world_event_minimap_marker() -> Dictionary:
 	var event = _tracked_minimap_event()
 	if event == null or not map_bounds.has_area():
 		return {}
+	var boss_marker := boss_gate_minimap_marker()
+	return _combat_minimap_marker(event.center, boss_marker.get("point", Vector2.INF))
+
+func _combat_minimap_marker(world_target: Vector2, other := Vector2.INF) -> Dictionary:
 	var all := Rect2(Vector2.ZERO, minimap.size)
 	var edge := all.grow_individual(-EVENT_PIN_EDGE.x, -EVENT_PIN_EDGE.y, -EVENT_PIN_EDGE.x, -EVENT_PIN_EDGE.y)
 	if not edge.has_area():
 		return {}
-	var target := map_point(event.center)
+	var target := map_point(world_target)
 	var origin := map_point(field.player.position)
 	if not all.has_point(target):
 		var ray_origin := origin.clamp(edge.position, edge.end)
 		var bearing := (target - ray_origin).normalized()
-		return {"point": WORLD_EVENT_DISPLAY.pin_position(target, ray_origin, edge),
-			"heading": bearing, "pinned": true, "target": target, "displaced": false}
+		var pin := COMBAT_GUIDE.pin_position(target, ray_origin, edge)
+		return {"point":COMBAT_GUIDE.separate_pin(pin, other, edge, 21.0),
+			"heading":bearing, "pinned":true, "target":target, "displaced":false}
 	var safe := all.grow_individual(-EVENT_PIN_INSET.x, -EVENT_PIN_INSET.y, -EVENT_PIN_INSET.x, -EVENT_PIN_INSET.y)
 	var point := target.clamp(safe.position, safe.end)
-	if origin.distance_to(point) < EVENT_PIN_CLEARANCE:
-		var away := (point - origin).normalized()
-		if away.length_squared() < 0.01:
-			away = Vector2.UP
-		# Near a border the first candidate can still collide. Choose the nearest
-		# of the clear alternatives, retaining the actual position via the tether.
+	if origin.distance_to(point) < EVENT_PIN_CLEARANCE or (other.is_finite() and point.distance_to(other) < 21.0):
 		var nearest := INF
 		var offset_point := point
-		for direction: Vector2 in [away, Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
-			var candidate := (origin + direction * (EVENT_PIN_CLEARANCE + 2.0)).clamp(safe.position, safe.end)
-			var displacement := candidate.distance_squared_to(target)
-			if origin.distance_to(candidate) >= EVENT_PIN_CLEARANCE and displacement < nearest:
-				nearest = displacement
-				offset_point = candidate
+		for i in 16:
+			for distance: float in [EVENT_PIN_CLEARANCE + 2.0, (EVENT_PIN_CLEARANCE + 2.0) * 1.55]:
+				var candidate := (target + Vector2.from_angle(i * TAU / 16.0) * distance).clamp(safe.position, safe.end)
+				var displacement := candidate.distance_squared_to(target)
+				if origin.distance_to(candidate) >= EVENT_PIN_CLEARANCE and (not other.is_finite() or candidate.distance_to(other) >= 21.0) and displacement < nearest:
+					nearest = displacement
+					offset_point = candidate
 		point = offset_point
-	return {"point": point, "heading": Vector2.ZERO, "pinned": false,
-		"target": target, "displaced": not target.is_equal_approx(point)}
+	return {"point":point, "heading":Vector2.ZERO, "pinned":false,
+		"target":target, "displaced":not target.is_equal_approx(point)}
 
 func draw_world_event_minimap_marker() -> void:
 	var marker := world_event_minimap_marker()
@@ -416,19 +417,10 @@ func draw_world_event_minimap_marker() -> void:
 	ink.draw_rect(Rect2(at + Vector2(-1, 3), Vector2(2, 2)), EVENT_PIN_DARK)
 
 func boss_gate_minimap_marker() -> Dictionary:
-	if not is_instance_valid(field) or not field.portal_ready or field.ended \
+	if not is_instance_valid(field) or not field.portal_ready or (field.ended and not field.victory_return_gate) \
 			or not field.portal_position.is_finite() or not map_bounds.has_area():
 		return {}
-	var area := Rect2(Vector2.ZERO, minimap.size)
-	var safe := area.grow(-11.0)
-	if not safe.has_area():
-		return {}
-	var target := map_point(field.portal_position)
-	var origin := map_point(field.player.position).clamp(safe.position, safe.end)
-	var pinned := not safe.has_point(target)
-	var bearing := origin.direction_to(target)
-	var point := WORLD_EVENT_DISPLAY.pin_position(target, origin, safe) if pinned else target
-	return {"point": point, "target": target, "pinned": pinned, "heading": bearing}
+	return _combat_minimap_marker(field.portal_position)
 
 func _draw_boss_gate_minimap_marker() -> void:
 	var marker := boss_gate_minimap_marker()
@@ -437,6 +429,13 @@ func _draw_boss_gate_minimap_marker() -> void:
 	var at: Vector2 = marker.point
 	var cyan := Color("#8ce7ed")
 	var dark := Color("#142e31")
+	if marker.displaced:
+		var origin := map_point(field.player.position)
+		var tip: Vector2 = marker.target
+		if origin.distance_to(tip) < 7.0:
+			tip += tip.direction_to(at) * 7.0
+		minimap.draw_line(at, tip, dark, 3.4, true)
+		minimap.draw_line(at, tip, cyan, 1.5, true)
 	var ring := PackedVector2Array()
 	for i in range(25):
 		var radial := Vector2.from_angle(TAU * float(i) / 24.0)

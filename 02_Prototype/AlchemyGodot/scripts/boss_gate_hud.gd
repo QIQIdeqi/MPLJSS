@@ -1,23 +1,22 @@
 extends Control
 
-const GUIDE := preload("res://scripts/story_workbench/village_quest_guide.gd")
-const POINTER := preload("res://ui/story_ui/quest_direction.gd")
+const DIRECTION := preload("res://ui/story_ui/quest_direction.gd")
+const GUIDE := preload("res://ui/story_ui/combat_target_guide.gd")
 const PORTAL_POINTER := preload("res://ui/story_ui/boss_gate_direction.svg")
 const ARRIVAL := preload("res://shaders/boss_gate_arrival.gdshader")
 const GOLD := Color("#ffdc84")
 const PALE := Color("#fff4d4")
 const DARK := Color("#1b2221")
 const ICE := Color("#b5f3f8")
-const SAFE_START := Vector2(32, 72)
-const SAFE_END_MARGIN := Vector2(195, 108)
 
 var field: Node2D
+var guide: GUIDE
 var prompt: Label
-var orbit: POINTER
+var return_button: Button
+var orbit: DIRECTION
 var arrival: ColorRect
 var arrival_material: ShaderMaterial
 var door_marker := Vector2.INF
-var door_heading := Vector2.ZERO
 var focus := Vector2.INF
 var age := 2.10
 
@@ -32,19 +31,17 @@ func _ready() -> void:
 	add_child(arrival)
 	arrival.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	arrival.hide()
-	orbit = POINTER.new()
-	orbit.name = "BossGateOrbit"
-	orbit.marker_texture = PORTAL_POINTER
-	add_child(orbit)
-	prompt = Label.new()
-	prompt.name = "Prompt"
-	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	prompt.add_theme_font_size_override("font_size", 19)
-	prompt.add_theme_color_override("font_outline_color", DARK)
-	prompt.add_theme_constant_override("outline_size", 7)
-	add_child(prompt)
-	prompt.hide()
+	guide = GUIDE.new()
+	guide.name = "BossGateGuide"
+	guide.tint = ICE
+	guide.glyph = "门"
+	guide.lane = DIRECTION.Lane.BOSS_GATE
+	guide.orbit_art = PORTAL_POINTER
+	add_child(guide)
+	prompt = guide.caption
+	return_button = guide.button
+	orbit = guide.orbit
+	guide.interaction_pressed.connect(_interact)
 
 func attach(source: Node2D) -> void:
 	field = source
@@ -52,109 +49,51 @@ func attach(source: Node2D) -> void:
 func _process(_delta: float) -> void:
 	if not is_instance_valid(field):
 		return
-	visible = field.stage_active and not field.ended and field.portal_ready
-	if not visible or field.world_controls_blocked() or get_tree().paused:
+	var returning: bool = field.victory_return_gate
+	visible = field.stage_active and (not field.ended or returning) and field.portal_ready
+	if not visible or field.world_controls_blocked() or get_tree().paused or field.story_leave_busy or field.victory_summary_open() or field._story_queue_overlay_open():
 		hide_guidance()
 		return
 	age = field.boss_gate_reveal_age
-	var door := project_point(field.portal_position)
-	var crown := project_point(field.portal_position, 1.58)
-	var can_interact: bool = field.can_interact_with_boss_gate()
-	update_gate(door, crown, can_interact)
-	_update_orbit(door)
-	arrival.visible = focus.is_finite() and age < field.BOSS_GATE_REVEAL_SECONDS
+	var can_interact: bool = field.can_interact_with_victory_gate() if returning else field.can_interact_with_boss_gate()
+	var wording := "返回村庄" if returning else "挑战 Boss"
+	var intent := {"id":"return_gate" if returning else "boss_gate", "label":wording,
+		"point":field.portal_position, "height":0.65, "y_offset":0.0} if can_interact else {}
+	guide.present(field, field.portal_position, wording, intent, 1.58, -18.0)
+	door_marker = guide.edge_point
+	focus = door_marker if door_marker.is_finite() else project_point(field.portal_position, 0.80)
+	arrival.visible = not returning and focus.is_finite() and age < field.BOSS_GATE_REVEAL_SECONDS
 	if arrival.visible:
 		var canvas := size.max(Vector2.ONE)
 		arrival_material.set_shader_parameter("origin", focus / canvas)
 		arrival_material.set_shader_parameter("aspect", canvas.x / canvas.y)
 		arrival_material.set_shader_parameter("age", age)
-	if can_interact and not field.first_gate_prompt:
+	if can_interact and not returning and not field.first_gate_prompt:
 		field.first_gate_prompt = true
 		field.record_greyford("gate_prompt", {})
+	queue_redraw()
 
-func _update_orbit(door: Vector2) -> void:
-	var player_point: Vector2 = field.player.position
-	var feet := project_point(player_point)
-	var center := project_point(player_point, 0.43)
-	var in_front := true
-	if is_instance_valid(field.hd_view):
-		var world = field.hd_view.world_view
-		in_front = not world.camera.is_position_behind(world.world_at(field.portal_position))
-	var hidden := GUIDE.hides_projected_target(get_viewport_rect(), door, in_front)
-	var bearing := door - feet
-	if not in_front:
-		# Mirroring a projection behind the camera can aim across the player
-		# at very steep angles. Project a short, real step toward the gate.
-		var local_step: Vector2 = player_point.direction_to(field.portal_position) * 45.0
-		bearing = project_point(player_point + local_step) - feet
-	orbit.present(center, center + bearing, 0.0 if hidden else 1.0, POINTER.lane_radius(POINTER.Lane.BOSS_GATE))
+func _interact() -> void:
+	if not is_instance_valid(field):
+		return
+	if field.victory_return_gate:
+		field.request_victory_return()
+	else:
+		field.request_boss_gate()
 
 func hide_guidance() -> void:
-	orbit.present(Vector2.ZERO, Vector2.ZERO, 0.0)
-	prompt.hide()
+	guide.dismiss()
 	arrival.hide()
 	door_marker = Vector2.INF
 	focus = Vector2.INF
 	queue_redraw()
 
-func update_gate(door: Vector2, crown: Vector2, can_interact: bool) -> void:
-	if not door.is_finite() or not crown.is_finite():
-		hide_guidance()
-		return
-	var frame := Rect2(Vector2(18.0, 45.0), (size - Vector2(36.0, 85.0)).max(Vector2.ONE))
-	var offscreen := not frame.has_point(door)
-	door_marker = Vector2.INF
-	focus = project_point(field.portal_position, 0.80)
-	var wording := "F  挑战 Boss" if can_interact else "挑战 Boss"
-	if prompt.text != wording:
-		prompt.text = wording
-		prompt.add_theme_color_override("font_color", PALE if can_interact else GOLD)
-		prompt.reset_size()
-	if offscreen:
-		var safe := safe_rect()
-		door_heading = (door - safe.get_center()).normalized()
-		door_marker = pin_to_edge(door)
-		focus = door_marker
-		# Place the wording inward, never across the minimap or lower action bars.
-		var inward := -door_heading
-		var separation := 24.0 + inward.abs().dot(prompt.size * 0.5)
-		position_label(door_marker + inward * separation, safe)
-	else:
-		position_label(crown - Vector2(0, 18), frame)
-	prompt.show()
-	queue_redraw()
-
-func position_label(center: Vector2, frame: Rect2) -> void:
-	var half := prompt.size * 0.5
-	var inset := frame.position + half
-	prompt.position = center.clamp(inset, (frame.end - half).max(inset)) - half
-
 func project_point(at: Vector2, height := 0.0) -> Vector2:
-	if is_instance_valid(field.hd_view):
-		return field.hd_view.world_view.screen_at(at, height)
-	return field.get_global_transform_with_canvas() * (at - Vector2(0, height * 64.0))
-
-func safe_rect() -> Rect2:
-	var right := minf(SAFE_END_MARGIN.x, size.x * 0.30)
-	return Rect2(SAFE_START, (size - SAFE_START - Vector2(right, SAFE_END_MARGIN.y)).max(Vector2.ONE))
-
-func pin_to_edge(at: Vector2) -> Vector2:
-	var safe := safe_rect()
-	var center := safe.get_center()
-	var direction := at - center
-	var extent := safe.size * 0.5
-	var scale := maxf(absf(direction.x) / extent.x, absf(direction.y) / extent.y)
-	return center + direction / maxf(1.0, scale)
+	return GUIDE.project(field, at, height)
 
 func _draw() -> void:
 	if focus.is_finite() and arrival.visible:
 		_draw_arrival_mark()
-	if door_marker.is_finite():
-		draw_circle(door_marker, 14.0, DARK, true, -1.0, true)
-		draw_arc(door_marker, 14.0, 0, TAU, 28, GOLD, 1.5, true)
-		var lateral := door_heading.orthogonal() * 5.0
-		draw_colored_polygon(PackedVector2Array([door_marker + door_heading * 9.0,
-			door_marker - door_heading * 5.0 + lateral, door_marker - door_heading * 5.0 - lateral]), GOLD)
 
 func _draw_arrival_mark() -> void:
 	var a := 1.0 - smoothstep(0.63, 2.06, age)

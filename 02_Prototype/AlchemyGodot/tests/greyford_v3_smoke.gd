@@ -51,6 +51,10 @@ func boss_loot_gate() -> void:
 		field.free()
 		return
 	await death.finished
+	for i in 300:
+		if field.ended:
+			break
+		await physics_frame
 	check(field.ended and not field.run_rewards_saved and field.profile_store.material_count("dew") == 0,
 		"G0 failed save rolls back the persistent inventory")
 	var save_path: String = "res://.godot/greyford_v3_" + field.run_manager.run_id + ".cfg"

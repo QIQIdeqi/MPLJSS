@@ -56,22 +56,34 @@ func run() -> void:
 	check(fx.caption_strength() < 1.0 and fx.caption_strength() > 0.0, "text starts fading only after three seconds")
 	fx.advance(GAIN.CAPTION_FADE_SECONDS)
 	check(not fx.visible and not fx.is_active(), "text cleanly retires after fade")
-	check(field.toggle_skill_alchemy(), "existing points still open the real Q panel")
+	field._physics_process(1.0 / 60.0)
+	var panel: Control = field.skill_alchemy_panel
+	check(panel.visible and paused, "completed feedback opens the desk automatically")
 	field.level += 1
 	field.skill_points += 1
 	field.present_level_gain()
 	hud._process(0.0)
 	check(flare.pending and not flare.visible and flare.beat == 1, "a gain behind a modal is held, not drawn over it")
 	field.toggle_skill_alchemy()
+	check(panel.visible and panel.is_closing() and paused, "combat stays paused during the fold into Q")
+	await panel.closed
 	hud._process(0.0)
 	check(flare.beat == 2 and flare.active_burst() and not flare.pending, "new gain plays once when Q becomes actionable")
-	# A second XP level within the caption lifetime must not wait 3 seconds.
+	# Banked XP waits for the existing ceremony and its own modal; it is not lost.
 	fx.advance(GAIN.CEREMONY_SECONDS)
 	field.xp = field.xp_needed()
 	field._physics_process(1.0 / 60.0)
+	check(field.level == 3 and field.skill_points == 2 and not panel.visible, "extra XP does not cut off the current feedback")
+	fx.advance(GAIN.DURATION)
+	field._physics_process(1.0 / 60.0)
+	check(panel.visible and paused and field.level == 3, "old gain opens exactly once before the next level")
+	field.toggle_skill_alchemy()
+	await panel.closed
+	field._physics_process(1.0 / 60.0)
 	hud._process(0.0)
-	check(field.level == 4 and field.skill_points == 3 and flare.beat == 3, "ordinary leveling cadence does not wait for the caption")
-	check(fx.caption_lines() == PackedStringArray(["Lv.2 → Lv.4", "技能点 +2"]), "rapid levels keep the full transition and aggregate only the newly granted points")
+	check(field.level == 4 and field.skill_points == 3 and flare.beat == 3 and not panel.visible,
+		"next buffered level grants its point and begins a separate ceremony")
+	check(fx.caption_lines() == PackedStringArray(["Lv.3 → Lv.4", "技能点 +1"]), "next level has its own caption")
 	field.skill_points = 0
 	hud._process(0.0)
 	check(not flare.visible and not flare.pending and not hud.skill_alchemy_ready_rim.visible, "zero points ends the burst and persistent blinking immediately")

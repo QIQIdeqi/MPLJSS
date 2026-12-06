@@ -103,6 +103,10 @@ func setup_targets(field) -> void:
 	# independent fog-gate interaction follows the scenery anchor here.
 	field.GATE = to_pixel(anchors["Runegate"] + Vector3(0, 0, 0.20))
 
+## The walkable approach south of the landmark, inside interaction range.
+func fog_gate_return_spawn() -> Vector2:
+	return to_pixel(anchors["Runegate"] + Vector3(0, 0, 0.77))
+
 func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 	register_floor(full)
 	for old in boundaries.get_children():

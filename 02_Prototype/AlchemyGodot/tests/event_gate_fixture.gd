@@ -1,6 +1,7 @@
 extends RefCounted
 ## Only for unrelated end-to-end fixtures that need an opened gate.
 const P := preload("res://scripts/world_events/placement.gd")
+const C := preload("res://scripts/world_events/catalog.gd")
 
 static func open(field: Node2D) -> bool:
 	var start: Vector2 = field.player.position
@@ -23,12 +24,19 @@ static func clear_center(field: Node2D, chunk: Vector2i, radius := P.ARENA) -> V
 	for r in [0.0, 32.0, 72.0, 120.0, 163.0, 190.0]:
 		for i in 12:
 			var at: Vector2 = center + Vector2.from_angle(float(i) * TAU / 12.0) * r
-			if P.footprint_clear(layout, at, radius) and P.clear_of_existing(field, at, radius):
+			if _valid_center(field, layout, at, radius):
 				return at
 	var inset: Rect2 = layout.bounds.grow(-minf(radius, P.ARENA) - 12.0)
 	for y in range(ceili(inset.position.y), floori(inset.end.y) + 1, 38):
 		for x in range(ceili(inset.position.x), floori(inset.end.x) + 1, 38):
 			var at := Vector2(x, y)
-			if P.footprint_clear(layout, at, radius) and P.clear_of_existing(field, at, radius):
+			if _valid_center(field, layout, at, radius):
 				return at
 	return Vector2.INF
+
+
+static func _valid_center(field: Node2D, layout: Dictionary, at: Vector2, radius: float) -> bool:
+	if not P.footprint_clear(layout, at, radius) or not P.clear_of_existing(field, at, minf(P.ARENA, radius)):
+		return false
+	return not is_equal_approx(radius, P.INTERACT_ARENA) \
+		or not P.plan_sites(field, at, C.Kind.INTERACT).is_empty()

@@ -2,7 +2,6 @@ extends SceneTree
 ## Run without --migration-test. Both cases use their own SSD save under .godot.
 
 const MATERIALS := preload("res://data/materials/material_data.gd")
-const PANEL := "Interface/RunSettlement/Panel"
 const START_COINS := 23
 const RUN_COINS := 13
 
@@ -57,9 +56,7 @@ func test_return(save_path: String, fail_first_write: bool) -> bool:
 	boss.set_physics_process(false)
 	if not check(boss.startup_complete and boss.stage_is_boss, "Boss scene initialized"):
 		return false
-	var panel := boss.get_node_or_null(PANEL) as PanelContainer
-	if not check(panel != null and not panel.is_visible_in_tree(), "settlement panel starts hidden"):
-		return false
+	check(boss.battle_summary == null and not boss.portal_ready, "no return gate or modal before victory")
 	var profile: ProfileStore = boss.profile_store
 	var profile_before := profile.snapshot()
 	var manager: RunManager = boss.run_manager
@@ -67,41 +64,72 @@ func test_return(save_path: String, fail_first_write: bool) -> bool:
 	var ledger := manager.ledger
 	boss.coins = RUN_COINS
 	manager.collect_material("dew", 2)
+	boss.kills = 4
+	boss.kills_by_kind = {"史莱姆":3, "骷髅":1}
+	boss.boss_fight_seconds = 35.0
 	boss.damage_enemy(boss.boss.entry, 999999.0)
-	for frame in 240:
+	await boss.boss_death.finished
+	var ceremony: Node = boss.boss_victory
+	if not check(is_instance_valid(ceremony) and not boss.ended and boss.player.locked and not boss.portal_ready,
+			"real death launches ceremony before enabling gate"):
+		return false
+	var unit_count := 0
+	for count: int in ceremony.payout.values():
+		unit_count += count
+	check(ceremony.drops.size() == unit_count and unit_count >= 13 and ceremony.fountain._waves.size() == 5,
+		"all real reward units are emitted over five waves")
+	check(not boss.can_open_skill_alchemy() and not boss.settle_run() and ledger.total() == 2,
+		"ceremony blocks early return and credits no duplicate drops")
+	boss.leave_run()
+	check(current_scene == boss, "cannot skip the ceremony with a return request")
+	for i in 64:
 		if boss.ended:
 			break
+		boss._physics_process(0.075)
 		await process_frame
-	if not check(boss.ended and boss.player.locked, "Boss death completes and locks player"):
+	if not check(boss.ended and boss.victory_return_gate and is_instance_valid(boss.portal)
+			and not boss.player.locked and boss.battle_summary == null,
+			"completed ceremony opens gate and resumes movement without popup"):
 		return false
-
 	var rewards := ledger.summary()
-	check(rewards.size() == preload("res://data/materials/drop_table.gd").BOSS_DROPS.size() and ledger.count("dew") > 2 and ledger.count("ember_core") == 1, "settlement includes earlier loot and one ember from the Boss")
-	var materials := panel.get_node_or_null("Summary/Materials") as Label
-	var status := panel.get_node_or_null("Summary/Status") as Label
-	if not check(panel.is_visible_in_tree() and materials != null and materials.is_visible_in_tree()
-			and status != null and status.is_visible_in_tree(), "settlement panel and reward labels are visible"):
+	check(rewards.size() == preload("res://data/materials/drop_table.gd").BOSS_DROPS.size()
+		and ledger.count("dew") > 2 and ledger.count("ember_core") == 1,
+		"settlement includes earlier material and one Boss core")
+	boss.player.position = boss.portal_position - Vector2(140, 0)
+	press_f()
+	await process_frame
+	check(boss.battle_summary == null, "F outside gate opens nothing")
+	boss.player.position = boss.portal_position
+	press_f()
+	await process_frame
+	var panel: CanvasLayer = boss.battle_summary
+	if not check(is_instance_valid(panel) and panel.visible and panel.layer > 70 and boss.player.locked,
+			"F at the gate opens top confirmation without leaving scene"):
 		return false
-	var displayed := materials.text.split("\n")
-	var expected_total := 0
+	var status: Label = panel._status
+	check(panel._kills_total.text == "5" and panel._boss_time.text == "00:35" and panel._materials_total.text == str(ledger.total())
+		and panel._kills_list.get_child_count() == 3 and panel._materials_list.get_child_count() == rewards.size(),
+		"modal renders total and per-kind kills, Boss time and material totals")
 	var expected_inventory: Dictionary = profile_before.materials.duplicate()
 	for id: String in rewards:
-		var count := int(rewards[id])
-		expected_total += count
-		expected_inventory[id] = int(expected_inventory.get(id, 0)) + count
-		check(displayed.has("%s ×%d" % [MATERIALS.name_of(id), count]), "visible quantity matches ledger for " + id)
-	check(displayed.size() == rewards.size() + 1 and displayed[0] == "素材 +%d" % expected_total,
-		"visible material total and row count match ledger")
-
+		expected_inventory[id] = int(expected_inventory.get(id, 0)) + int(rewards[id])
+	press_f()
+	await process_frame
+	check(current_scene == boss and panel.visible, "repeat F never confirms accidentally")
+	panel.cancel_requested.emit()
+	check(not panel.visible and not boss.player.locked and boss.portal_ready, "cancel leaves player and portal active")
+	press_f()
+	await process_frame
+	check(panel.visible and current_scene == boss, "same gate reopens the modal")
 	if fail_first_write:
 		check(profile.last_error != OK and not boss.run_rewards_saved, "first settlement encounters a real write error")
 		check(status.text == "保存失败，本局收益已保留。", "visible status explains the failed save")
 		check(manager.is_run_active() and profile.snapshot() == profile_before,
 			"first failure restores the active run and pre-settlement profile")
 		check(FileAccess.get_file_as_string(save_path) == disk_before, "first failure leaves the disk save intact")
-		press_f()
+		panel.return_requested.emit()
 		await process_frame
-		if not check(current_scene == boss and boss.player.is_inside_tree(), "F with blocked writes keeps the player in the Boss arena"):
+		if not check(current_scene == boss and panel.visible, "confirm with blocked writes keeps retry in the Boss arena"):
 			return false
 		check(manager.ledger == ledger and manager.is_run_active() and ledger.summary() == rewards and boss.coins == RUN_COINS,
 			"failed return retains the same active ledger and coins")
@@ -113,13 +141,19 @@ func test_return(save_path: String, fail_first_write: bool) -> bool:
 	else:
 		check(boss.run_rewards_saved and status.text == "已结算 %d 金币" % RUN_COINS, "visible status reports successful settlement")
 
-	press_f()
-	await process_frame
+	panel.return_requested.emit()
+	await physics_frame
+	await physics_frame
 	var village = current_scene
 	if not check(is_instance_valid(village) and village.level_id == &"village_greyford" and village.startup_complete,
-			"F returns to the initialized village"):
+			"confirmation returns to the initialized village"):
 		return false
 	check(village.save_path == save_path, "village inherits the isolated save path")
+	var at: Vector2 = village.player.position
+	check(at.distance_to(village.GATE) >= 40.0 and at.distance_to(village.GATE) <= 80.0
+		and village.village_layout.is_in_walk_area(at)
+		and village.get_world_2d().direct_space_state.intersect_shape(village._combo_feet_query(at), 1).is_empty(),
+		"return spawns on walkable ground immediately in front of village gate")
 	check(village.profile_store.material_inventory == expected_inventory, "village inventory deltas match all displayed materials")
 	check(village.save.get_value("village", "coins", 0) == START_COINS + RUN_COINS, "village credits coins once")
 	var saved := ConfigFile.new()

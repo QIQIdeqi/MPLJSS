@@ -3,6 +3,7 @@ extends RefCounted
 # 局内技能成长：新技能候选及已装备技能的强化信息。
 
 const SKILLS := preload("res://data/skills/skill_data.gd")
+const COMBO_RULES := preload("res://scripts/skills/skill_combo_rules.gd")
 var skill_manager: SkillManager
 var rng := RandomNumberGenerator.new()
 
@@ -17,29 +18,28 @@ const CAT_SKILL_UPGRADE := "skill_upgrade"
 
 # 每技能等级上限
 const MAX_SKILL_LEVEL := 5
-const EXPANSION_UPGRADE_STATS := {
-	&"mica_armor": ["absorb", "每片抵消", 1.0, ""],
-	&"vital_scales": ["heal", "回流回复", 1.0, ""],
-	&"magnesium_ribbon": ["power", "单次伤害", 1.0, ""],
-	&"cinder_moths": ["power", "单次伤害", 1.0, ""],
-	&"copper_stamp": ["power", "单次伤害", 1.0, ""],
-	&"ember_flail": ["power", "单次伤害", 1.0, ""],
-	&"iceland_prism": ["power", "单次伤害", 1.0, ""],
-	&"geode_jaws": ["power", "单次伤害", 1.0, ""],
-	&"sandcrystal_die": ["power", "单次伤害", 1.0, ""],
-	&"shadow_shuttle": ["power", "单次伤害", 1.0, ""],
-	&"wraith_whale": ["power", "单次伤害", 1.0, ""],
-	SKILLS.BEHAVIOR_MARK: ["vulnerability", "脆弱增伤", 100.0, "%"],
-	SKILLS.BEHAVIOR_THUNDER_SALT: ["power", "基础伤害", 1.0, ""],
-	SKILLS.BEHAVIOR_FIRE_OIL: ["power", "每跳伤害", 1.0, ""],
-	SKILLS.BEHAVIOR_MERCURY_RING: ["power", "每环伤害", 1.0, ""],
-	SKILLS.BEHAVIOR_FROST_POWDER: ["duration", "冻结", 1.0, " 秒"],
-	SKILLS.BEHAVIOR_WIND_FLASK: ["push_units", "推距", SKILLS.UNIT, " 像素"],
-	SKILLS.BEHAVIOR_FEATHER_DRAUGHT: ["speed_bonus", "跑速提升", 100.0, "%"],
-	SKILLS.BEHAVIOR_WIND_BOOTS: ["dodge_bonus", "闪避距离提升", 100.0, "%"],
-	SKILLS.BEHAVIOR_RETURN_WIND_POWDER: ["window", "追加闪避窗口", 1.0, " 秒"],
-	SKILLS.BEHAVIOR_RENEWAL_FLASK: ["heal", "每跳回复", 1.0, ""],
-	SKILLS.BEHAVIOR_DEW_TONIC: ["heal", "每次回复", 1.0, ""],
+## Only authored values actually read by combat. Generic power/range rows
+## use the same runtime accessors as casts, including any run-local config.
+const RANK_STATS := {
+	SKILLS.BEHAVIOR_BOTTLE: [["radius_units", "爆炸半径", 1.0, " 格"]],
+	SKILLS.BEHAVIOR_MARK: [["vulnerability", "脆弱增伤", 100.0, "%"]],
+	SKILLS.BEHAVIOR_BOUNCE: [["targets", "最多命中", 1.0, " 个"], ["bounce_units", "弹射距离", 1.0, " 格"]],
+	SKILLS.BEHAVIOR_PULL: [["radius_units", "牵引半径", 1.0, " 格"], ["duration", "持续时间", 1.0, " 秒"]],
+	SKILLS.BEHAVIOR_POOL: [["radius_units", "腐蚀半径", 1.0, " 格"], ["duration", "持续时间", 1.0, " 秒"]],
+	SKILLS.BEHAVIOR_MIST: [["radius_units", "迷雾半径", 1.0, " 格"], ["duration", "持续时间", 1.0, " 秒"], ["slow", "减速", 100.0, "%"]],
+	SKILLS.BEHAVIOR_CRYSTAL: [["count", "晶簇数量", 1.0, " 个"]],
+	SKILLS.BEHAVIOR_BLADE: [["targets", "最多命中", 1.0, " 个"]],
+	SKILLS.BEHAVIOR_GEL: [["slow", "减速", 100.0, "%"], ["slow_duration", "减速时长", 1.0, " 秒"]],
+	SKILLS.BEHAVIOR_NEEDLE: [["count", "魂针数量", 1.0, " 枚"]],
+	SKILLS.BEHAVIOR_FROST_POWDER: [["duration", "冻结时长", 1.0, " 秒"]],
+	SKILLS.BEHAVIOR_WIND_FLASK: [["push_units", "推开距离", 1.0, " 格"]],
+	SKILLS.BEHAVIOR_FEATHER_DRAUGHT: [["speed_bonus", "跑速提升", 100.0, "%"]],
+	SKILLS.BEHAVIOR_WIND_BOOTS: [["dodge_bonus", "闪避距离提升", 100.0, "%"]],
+	SKILLS.BEHAVIOR_RETURN_WIND_POWDER: [["window", "追加闪避窗口", 1.0, " 秒"]],
+	SKILLS.BEHAVIOR_RENEWAL_FLASK: [["heal", "每跳治疗", 1.0, " 点"]],
+	SKILLS.BEHAVIOR_DEW_TONIC: [["heal", "每次治疗", 1.0, " 点"]],
+	&"mica_armor": [["absorb", "每片抵消", 1.0, " 点"]],
+	&"vital_scales": [["heal", "命中后治疗", 1.0, " 点"]],
 }
 
 func setup(skills: SkillManager) -> void:
@@ -157,7 +157,7 @@ func _new_skill_effect(skill: Dictionary) -> String:
 
 func matching_combo(skill_id: StringName, replacing: StringName = &"") -> Dictionary:
 	for chain: Dictionary in SKILLS.CHAINS:
-		var pair_index: int = chain.parents.find(skill_id)
+		var pair_index: int = chain.parents.find(String(skill_id))
 		if pair_index >= 0:
 			var partner := StringName(chain.parents[1 - pair_index])
 			if partner != replacing and skill_manager.has_skill(partner):
@@ -172,7 +172,7 @@ func combo_hint(skill_id: StringName, chain: Dictionary) -> String:
 	return "自动解锁「%s」" % chain.name
 
 func _partner_name(chain: Dictionary, skill_id: Variant) -> String:
-	var pair_index: int = chain.parents.find(skill_id)
+	var pair_index: int = chain.parents.find(String(skill_id))
 	return String(SKILLS.by_id(chain.parents[1 - pair_index]).name)
 
 func _new_skill_desc(skill: Dictionary) -> String:
@@ -186,23 +186,62 @@ func _legacy_skill_desc(skill: Dictionary, chain: Dictionary) -> String:
 		return "与%s融合为「%s」\n%s\n两项素材停止单独施放" % [_partner_name(chain, skill.id), chain.name, chain.description]
 	return description + "\n自动解锁组合「%s」" % chain.name
 
-func _upgrade_desc(skill: Dictionary, level: int) -> String:
-	var runtime := skill_manager.runtime_for(skill.id)
+## A read-only projection. Never change the active skill or its cooldown.
+func equipped_rank_stats(runtime: SkillRuntime) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	var next := SkillRuntime.new()
+	next.config = runtime.config
+	next.level = mini(runtime.level + 1, MAX_SKILL_LEVEL)
 	var fusion := skill_manager.fusion_for(runtime)
-	if not fusion.is_empty():
-		var partner_level := skill_manager.runtime_for(runtime.fusion_partner).level
-		return "融合技「%s」\n素材升至 Lv.%d 后，融合等级为 Lv.%d（取两项较低等级）。" % [
-			fusion.name, level, mini(level, partner_level)]
-	var stat: Array = EXPANSION_UPGRADE_STATS.get(StringName(skill.behavior), [])
-	if stat.is_empty() and float(skill.get("base_damage", 0.0)) == 1.0 and skill.get("power") is Array:
-		stat = ["power", "单次伤害", 1.0, ""]
-	if stat.is_empty():
-		return "伤害 +12%，冷却 −4%"
-	var values: Array = skill[stat[0]]
-	var before := _format_upgrade_stat(float(values[level - 2]) * float(stat[2]))
-	var after := _format_upgrade_stat(float(values[level - 1]) * float(stat[2]))
-	var cooldowns: Array = skill.cooldowns
-	return "%s %s→%s%s\n升级后冷却 %.1f 秒" % [stat[1], before, after, stat[3], float(cooldowns[level - 1])]
+	if fusion.is_empty():
+		var scale := skill_manager.cooldown_scale
+		rows.append(_rank_stat("Cooldown", "技能冷却", runtime.cooldown() * scale, next.cooldown() * scale, " 秒"))
+		if runtime.damage() > 0.0:
+			var label := "每次基础伤害"
+			if runtime.behavior() in [SKILLS.BEHAVIOR_POOL, SKILLS.BEHAVIOR_MIST, SKILLS.BEHAVIOR_FIRE_OIL]:
+				label = "每跳基础伤害"
+			rows.append(_rank_stat("Damage", label, runtime.damage(), next.damage(), " 点"))
+		for spec: Array in RANK_STATS.get(runtime.behavior(), []):
+			var key: String = spec[0]
+			var before := float(runtime.value(key, 0.0)) * float(spec[2])
+			var after := float(next.value(key, 0.0)) * float(spec[2])
+			if not is_equal_approx(before, after):
+				rows.append(_rank_stat(key, spec[1], before, after, spec[3]))
+		if not is_equal_approx(runtime.range_px(), next.range_px()):
+			rows.append(_rank_stat("Range", "索敌范围", runtime.range_px() / SKILLS.UNIT,
+				next.range_px() / SKILLS.UNIT, " 格"))
+	var chain := matching_combo(runtime.skill_id) if fusion.is_empty() else fusion
+	if not chain.is_empty():
+		var partner := skill_manager.runtime_for(_partner_id(chain, runtime.skill_id))
+		if partner != null:
+			var before := COMBO_RULES.rank_for_levels(runtime.level, partner.level)
+			var after := COMBO_RULES.rank_for_levels(next.level, partner.level)
+			var prefix := "组合" if fusion.is_empty() else "融合"
+			rows.append(_rank_stat("ComboRank", prefix + "等级", before, after, " 级"))
+			rows.append(_rank_stat("ComboCooldown", prefix + "冷却", float(chain.cooldown), float(chain.cooldown), " 秒"))
+			if chain.has("base_damage"):
+				var base := float(chain.base_damage)
+				rows.append(_rank_stat("ComboDamage", prefix + "基础伤害",
+					base * COMBO_RULES.scale_for_rank(before), base * COMBO_RULES.scale_for_rank(after), " 点"))
+	return rows
+
+func _partner_id(chain: Dictionary, skill_id: StringName) -> StringName:
+	var pair_index: int = chain.parents.find(String(skill_id))
+	return StringName(chain.parents[1 - pair_index]) if pair_index >= 0 else &""
+
+func _rank_stat(key: String, label: String, before: float, after: float, suffix: String) -> Dictionary:
+	return {"key":key, "label":label, "before":before, "after":after,
+		"before_text":_format_upgrade_stat(before) + suffix, "after_text":_format_upgrade_stat(after) + suffix}
+
+func _upgrade_desc(skill: Dictionary, level: int) -> String:
+	var runtime := skill_manager.runtime_for(StringName(skill.id))
+	if runtime == null:
+		return ""
+	var lines := PackedStringArray(["Lv.%d → Lv.%d" % [runtime.level, level]])
+	for row in equipped_rank_stats(runtime):
+		if row.key.ends_with("Cooldown") or not is_equal_approx(row.before, row.after):
+			lines.append("%s %s → %s" % [row.label, row.before_text, row.after_text])
+	return "\n".join(lines)
 
 func _format_upgrade_stat(value: float) -> String:
 	return ("%.2f" % value).rstrip("0").trim_suffix(".")

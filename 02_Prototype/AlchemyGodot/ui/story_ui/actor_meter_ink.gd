@@ -1,10 +1,9 @@
 extends RefCounted
-## Shared flat, brass-edged player meters. Only the fill colors distinguish
-## health from stamina; the tray and stamped two-tone fill are identical.
+## Shared inks for the flat, brass-edged player meters. The health strip
+## uses the rect painter below; the stamina arc uses the same tray colors.
 
 const HEIGHT := 7.0
 const HEALTH_Y := 9.0
-const STAMINA_CENTER_Y := 28.0
 const TRIM := 2.0
 const INK := Color("#282119")
 const EDGE := Color("#baa169")

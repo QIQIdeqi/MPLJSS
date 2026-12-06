@@ -93,7 +93,10 @@ func _finish_book(host: Node, label: String) -> bool:
 		return false
 	_check(actual.book != null and actual.book.resource_path == SAMPLE and actual.player.is_playing,
 		label + " is playing the selected real book")
-	actual.finish_prologue()
+	actual.player.fade_out_and_finish()
+	actual.player._process(actual.player.BOOK_FADE_OUT)
+	_check(actual.player.book_black.visible and actual.player.book_black.modulate.a == 1.0,
+		label + " reaches pure black before releasing gameplay")
 	for _attempt in 8:
 		await process_frame
 		if not is_instance_valid(host) or current_scene != host or _overlay(host) != actual:
@@ -112,6 +115,19 @@ func _starts_at(id: StringName, label: String) -> bool:
 		return false
 	_quiesce_field()
 	return _check(field.save_path == _path and field.story_plan == _plan, label + " keeps same profile and plan")
+
+
+func _verify_reveal(side: String) -> void:
+	var cover := root.get_node_or_null("StoryBookHandoff/Black") as ColorRect
+	if not _check(cover != null and is_equal_approx(cover.color.a, 1.0), side + " changes scene under continuous black"):
+		return
+	var intermediate := false
+	var deadline := Time.get_ticks_msec() + 3000
+	while is_instance_valid(cover) and Time.get_ticks_msec() < deadline:
+		await process_frame
+		if is_instance_valid(cover):
+			intermediate = intermediate or (cover.color.a > 0.1 and cover.color.a < 0.9)
+	_check(intermediate and not is_instance_valid(cover), side + " fades through intermediate alpha and clears")
 
 
 func _departure(village: Node) -> bool:
@@ -150,12 +166,14 @@ func _exercise() -> void:
 	_queue("pre", ["pre_a", "pre_b", "pre_next"], "departure appends pre_next after freezing pre_a and pre_b")
 	if not await _finish_book(village, "first departure / pre_a"):
 		return
-	_check(current_scene == village, "second pre-book keeps village active")
+	_check(current_scene == village and root.get_node_or_null("StoryBookHandoff") == null,
+		"second pre-book keeps village behind the queue with no gameplay reveal")
 	_queue("pre", ["pre_b", "pre_next"], "first book is acknowledged exactly once")
 	if not await _finish_book(village, "first departure / pre_b"):
 		return
 	if not _starts_at(FIELD, "only the original two books finish before first battle"):
 		return
+	await _verify_reveal("pre-battle")
 	_queue("pre", ["pre_next"], "departure-generated pre-book survives to the next departure")
 	var field := current_scene
 
@@ -173,8 +191,14 @@ func _exercise() -> void:
 	var victory_run_id: String = boss.run_manager.run_id
 	_check(boss.run_rewards_saved, "Boss victory uses real durable settlement")
 	_queue("post", ["post_a", "post_b", "post_clear"], "winning Boss appends post_clear after freezing old post batch")
+	_check(boss.victory_return_gate and not boss.victory_summary_open(), "victory opens a gate, not an automatic dialog")
+	boss.player.position = boss.portal_position
 	boss._unhandled_input(_action())
-	_check(current_scene == boss and boss.story_leave_busy, "return waits on post-battle player before changing scene")
+	if not _check(boss.victory_summary_open() and not boss.story_leave_busy, "F opens the return confirmation, not the story queue"):
+		return
+	boss.battle_summary.return_requested.emit()
+	_check(current_scene == boss and boss.story_leave_busy and not boss.victory_summary_open(),
+		"confirm hides the summary and waits on the post-battle player before changing scene")
 	_queue("post", ["post_a", "post_b", "post_clear", "post_return"], "return event adds post_return after the old frozen batch")
 	if not await _finish_book(boss, "first return / post_a"):
 		return
@@ -184,6 +208,7 @@ func _exercise() -> void:
 		return
 	if not _starts_at(TOWN, "old post batch ends and returns to real village"):
 		return
+	await _verify_reveal("post-battle")
 	_queue("post", ["post_clear", "post_return"], "new clear and return books are saved for a later battle return")
 	var saved := ConfigFile.new()
 	_check(PROFILE.load_save(saved, _path) == OK and saved.get_value("village", "coins", 0) == 17
@@ -195,6 +220,7 @@ func _exercise() -> void:
 		return
 	if not _starts_at(FIELD, "deferred pre-book plays at second battle departure"):
 		return
+	await _verify_reveal("second pre-battle")
 	_queue("pre", [], "deferred pre-book is consumed once")
 	field = current_scene
 	field.finish(false)
@@ -206,6 +232,7 @@ func _exercise() -> void:
 		return
 	if not _starts_at(TOWN, "second battle returns to the same village and same plan"):
 		return
+	await _verify_reveal("second post-battle")
 	_queue("post", [], "all post books acknowledged durably")
 	var progress := _durable_state()
 	_check(progress.quest_done("departure") and progress.quest_done("boss_clear") and progress.quest_done("return"),

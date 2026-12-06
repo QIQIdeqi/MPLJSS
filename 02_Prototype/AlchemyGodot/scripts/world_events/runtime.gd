@@ -110,8 +110,8 @@ func tick(delta: float) -> void:
 			heading = heading.lerp(step.normalized(), minf(1.0, delta * 6.0)).normalized()
 			retry_seconds -= delta
 			if walked >= distance_due and retry_seconds <= 0.0:
-				var radius := Placement.INTERACT_ARENA if peek_next_kind() == C.Kind.INTERACT else Placement.ARENA
-				var point := Placement.choose(field, heading, used, rng, radius, visited_cells)
+				var next_kind := peek_next_kind()
+				var point := Placement.choose(field, heading, used, rng, Placement.ARENA, visited_cells, next_kind)
 				if point.is_finite():
 					offer(point)
 				else:
@@ -162,25 +162,37 @@ func offer_caption() -> String:
 	# Do not spoil the selected encounter until the player opens the event.
 	return "开启事件" if state == State.OFFERED else ""
 
+## Query the same nearest actionable target for the HUD and F. The click
+## path revalidates it; a moving player cannot activate a stale button.
+func interaction_offer() -> Dictionary:
+	if not interaction.is_empty():
+		return {}
+	var at: Vector2 = field.player.position
+	if state == State.OFFERED and at.distance_to(center) <= USE_RADIUS:
+		return {"id":"event_open", "label":"开启事件", "point":center}
+	if state != State.ACTIVE or (field.player.dodge > 0.0 and not field.player.forced_motion):
+		return {}
+	if kind == C.Kind.INTERACT or kind == C.Kind.ALTARS:
+		var index := closest_pending(at, targets)
+		if index >= 0:
+			return {"id":"activate", "label":"激活", "point":targets[index], "index":index}
+	elif kind == C.Kind.RECOVER:
+		var index := closest_pending(at, tokens, false)
+		if index >= 0:
+			return {"id":"recover", "label":"回收", "point":tokens[index], "index":index}
+	return {}
+
 func interact() -> bool:
 	# Repeated F consumes the event action without resetting the active channel.
 	if not interaction.is_empty():
 		return true
-	var at: Vector2 = field.player.position
-	if state == State.OFFERED and at.distance_to(center) <= USE_RADIUS:
+	var offer := interaction_offer()
+	if offer.is_empty():
+		return false
+	if offer.id == "event_open":
 		start()
 		return true
-	if state != State.ACTIVE:
-		return false
-	if kind == C.Kind.INTERACT or kind == C.Kind.ALTARS:
-		var index := closest_pending(at, targets)
-		if index >= 0:
-			return _begin_interaction("activate", index, targets[index])
-	elif kind == C.Kind.RECOVER:
-		var index := closest_pending(at, tokens, false)
-		if index >= 0:
-			return _begin_interaction("recover", index, tokens[index])
-	return false
+	return _begin_interaction(offer.id, offer.index, offer.point)
 
 func _begin_interaction(action: String, index: int, point: Vector2) -> bool:
 	if field.player.dodge > 0.0 and not field.player.forced_motion:
@@ -254,6 +266,14 @@ func all_finished() -> bool:
 	return not done.has(false)
 
 func start() -> void:
+	var sites: Array[Vector2] = []
+	if Placement.has_spaced_sites(kind):
+		# Pick only from the checked orientations. Terrain is deterministic
+		# even when part of the encounter spans a streamed chunk seam.
+		var rotation := rng.randi_range(0, Placement.INTERACT_ROTATIONS - 1)
+		sites = Placement.plan_sites(field, center, kind, rotation)
+		if sites.is_empty():
+			return
 	interaction.clear()
 	discovered = true
 	used[coord] = true
@@ -278,17 +298,8 @@ func start() -> void:
 		objective_art = field.make_sprite(DEFENSE_PROP, center, Vector2(55, 53), 0.4)
 	match kind:
 		C.Kind.INTERACT, C.Kind.SECTORS, C.Kind.ALTARS:
-			var count := 2 if kind == C.Kind.ALTARS else 3
-			var rotation := rng.randf() * TAU
-			if kind == C.Kind.INTERACT:
-				var layout: Dictionary = field.infinite_layout.active_chunks.get(coord, {})
-				if not layout.is_empty():
-					var chosen := Placement.interact_rotation(layout, center, roundi(rotation / TAU * Placement.INTERACT_ROTATIONS))
-					if is_finite(chosen):
-						rotation = chosen
-			var radius := 102.0 if kind == C.Kind.SECTORS else Placement.INTERACT_RING if kind == C.Kind.INTERACT else 122.0
-			for i in count:
-				targets.append(center + Vector2.from_angle(rotation + TAU * i / count) * radius)
+			for site in sites:
+				targets.append(site)
 				done.append(false)
 				armed.append(false)
 		C.Kind.WAVES, C.Kind.DEFEND, C.Kind.RECOVER, C.Kind.EMPOWERED:

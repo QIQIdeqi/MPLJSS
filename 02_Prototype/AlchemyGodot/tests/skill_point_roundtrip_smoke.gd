@@ -41,7 +41,12 @@ func run() -> void:
 	field._physics_process(0.02)
 	expect(field.hp == field.MAX_HP and field.skill_points == 1 and field.level == 2 and not panel.visible and not paused,
 		"XP grants skill point, heals and does not pause")
-	expect(field.toggle_skill_alchemy() and panel.visible and paused, "opening dedicated panel pauses")
+	expect(field.toggle_skill_alchemy() and not panel.visible and not paused, "Q during the ceremony does not cut off the effects")
+	field.level_feedback.advance(field.level_feedback.DURATION - 0.08)
+	field._physics_process(0.02)
+	expect(not panel.visible and field.level_feedback.is_active(), "caption and its fade play in full without covering the scene")
+	field._physics_process(0.08)
+	expect(panel.visible and paused and not field.level_feedback.is_active(), "the desk opens automatically only after the entire feedback ends")
 	expect(field.skill_draft.is_empty(), "opening does not spend a point or reveal cards")
 	expect(field.roll_skill_draft() and field.skill_points == 0 and field.skill_draft.size() == 3, "one point pays for three cards")
 	for entry: Dictionary in field.skill_draft:
@@ -54,12 +59,14 @@ func run() -> void:
 	expect(not field.roll_skill_draft() and field.skill_draft == issued, "no points cannot replace paid cards")
 	expect(not field.learn_draft_skill(&"not_a_skill"), "arbitrary skill not offered cannot be learned")
 	field.toggle_skill_alchemy()
+	await panel.closed
 	expect(not paused and not panel.visible and field.skill_draft == issued, "close resumes battle without losing a paid roll")
 	expect(field.toggle_skill_alchemy() and paused, "last-point roll can reopen at zero")
 	var first := StringName(issued[0].skill_id)
 	expect(field.learn_draft_skill(first) and skills.runtimes.size() == 1 and field.skill_points == 0 and field.skill_draft.is_empty(),
 		"learn into empty slot at no further charge")
 	field.toggle_skill_alchemy()
+	await panel.closed
 	expect(not paused and not field.toggle_skill_alchemy(), "once last paid roll used, zero balance cannot reopen")
 	field.skill_points = 2
 	var run_skill := skills.runtime_for(first)
@@ -90,6 +97,7 @@ func run() -> void:
 	expect(not field.learn_draft_skill(incoming, old), "repeated selection cannot spend or grant again")
 	expect(field.roll_skill_draft() and field.skill_points == 0, "paid replacement draft stays actionable at zero")
 	field.toggle_skill_alchemy()
+	await panel.closed
 	var state: Dictionary = field.capture_run()
 	var boss: Node2D = field.prepare_stage(&"greyford_01_boss", state)
 	expect(boss != null and boss.skill_points == 0 and boss.skill_draft == field.skill_draft
@@ -97,7 +105,7 @@ func run() -> void:
 		"boss handoff retains unresolved offers and equipped roster")
 	if boss:
 		boss.free()
-	field.free()
+	field.queue_free()
 	await process_frame
 	expect(int(QUICK.resume_state({"reward":"level", "state":{}}).skill_points) == 1,
 		"an old unresolved quick-alchemy reward recovers as exactly one point")

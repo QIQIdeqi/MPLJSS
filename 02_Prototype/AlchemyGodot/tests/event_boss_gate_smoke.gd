@@ -133,8 +133,8 @@ func run() -> void:
 	var map_size: Vector2 = combat_hud.minimap.size
 	combat_hud.map_bounds = Rect2(at - Vector2(640, 360), Vector2(1280, 720))
 	var gate_pin: Dictionary = combat_hud.boss_gate_minimap_marker()
-	expect(not gate_pin.is_empty() and not gate_pin.pinned and gate_pin.point.is_equal_approx(map_size * 0.5),
-		"minimap glyph stays at the actual location inside its map")
+	expect(not gate_pin.is_empty() and not gate_pin.pinned and gate_pin.target.is_equal_approx(map_size * 0.5)
+		and gate_pin.displaced, "near player keeps badge visible with a tether to the actual location")
 	field._unhandled_input(action())
 	expect(not field.portal_dialog.visible, "faraway prompt does not enable remote entry")
 	expect(hud.arrival.visible and field.boss_gate_reveal_age == 0.0
@@ -190,16 +190,41 @@ func run() -> void:
 		"leaving the entire streamed area does not move or erase the gate")
 	field.player.position = at + Vector2(59,0)
 	field.stream_field()
+	field.update_camera(0.0)
+	field.camera.force_update_scroll()
+	if is_instance_valid(field.hd_view):
+		field.hd_view.world_view.update_view(0.0)
 	hud._process(0.0)
-	expect(hud.prompt.visible and hud.prompt.text.begins_with("F"), "in range shows the interaction key")
-	field._unhandled_input(action())
-	expect(field.portal_dialog.visible, "after returning near the same gate F opens the confirmation")
+	expect(hud.guide.button.visible and hud.guide.button.key_view.text == "F" and hud.guide.button.action_text == "挑战 Boss",
+		"in range shows the shared interaction key and label")
+	hud.guide.button.pressed.emit()
+	expect(field.portal_dialog.visible, "the shared button opens the same in-range confirmation")
 	field.portal_dialog.hide()
 	expect(not field.stage_is_boss and field.portal_ready, "cancel does not consume gate")
 	field._unhandled_input(action())
 	field.portal_dialog.get_ok_button().pressed.emit()
-	expect(current_scene != field and current_scene.stage_is_boss and current_scene.world_events == null,
+	var arena := current_scene as Node2D
+	expect(arena != field and arena.stage_is_boss and arena.world_events == null,
 		"confirmed voluntary entry swaps to the existing Boss scene")
+	if arena != field and arena.stage_is_boss:
+		arena.set_physics_process(false)
+		arena.player.set_physics_process(false)
+		arena.finish(true)
+		expect(arena.victory_return_gate and not arena.victory_summary_open(),
+			"late exit gate appears without opening its modal")
+		arena.player.position = arena.portal_position + Vector2(-40, 20)
+		arena.update_camera(0.0)
+		arena.camera.force_update_scroll()
+		if is_instance_valid(arena.hd_view):
+			arena.hd_view.world_view.update_view(0.0)
+		hud = arena.boss_gate_hud
+		hud._process(0.0)
+		expect(hud.guide.button.visible and hud.guide.button.action_text == "返回村庄",
+			"victory portal takes the same button with a return action, never the Boss-entry copy")
+		hud.guide.button.pressed.emit()
+		expect(arena.victory_summary_open(), "shared victory portal action opens the summary")
+		arena.battle_summary.cancel_requested.emit()
+		expect(not arena.victory_summary_open() and arena.victory_return_gate, "cancel restores the late portal")
 	if is_instance_valid(current_scene):
 		current_scene.free()
 	await process_frame
