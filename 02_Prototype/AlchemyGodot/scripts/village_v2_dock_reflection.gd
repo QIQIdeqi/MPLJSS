@@ -41,7 +41,7 @@ func setup(layout: Node3D, river: MeshInstance3D, camera: Camera3D) -> void:
 			var part := String(item.name)
 			var bridge_part := part.begins_with("Handrail") or part.begins_with("TreadJoint") or part == "SouthBridge"
 			bridge_part = bridge_part or String(item.get_parent().name).begins_with("BridgePost")
-			if center.distance_squared_to(wharf) > 31.0 or not (item is Sprite3D or bridge_part):
+			if center.distance_squared_to(wharf) > 31.0 or not (item is Sprite3D or item.has_meta("projected_world_card") or bridge_part):
 				continue
 		item.layers |= REFLECTION_LAYER
 	for light: Light3D in layout.get_parent().get_parent().find_children("*", "Light3D", true, false):

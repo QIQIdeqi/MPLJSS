@@ -23,6 +23,7 @@ const STORY_BOOK_PRESENTATION := preload("res://scripts/story_workbench/book_pre
 const STORY_BOOK_HANDOFF := preload("res://scripts/story_workbench/book_handoff.gd")
 const STORY_QUEUE_PLAYBACK := preload("res://scripts/story_workbench/queue_playback.gd")
 const TOWN_INTERACTION_PROMPT := preload("res://ui/story_ui/interaction_prompt.gd")
+const SYSTEM_NOTICE := preload("res://ui/story_ui/system_notice_banner.gd")
 const TOWN_SPEECH := preload("res://ui/story_ui/speech_bubble.gd")
 const TOWN_SOLDIER_RADIUS := 36.0
 const TOWN_GUARD_ID := &"npc_guard_stay"
@@ -172,8 +173,7 @@ var town_candidate: StringName = &""
 var town_fog_gate_handle := &"gate"
 var town_challenger: StringName = &""
 var town_challenger_time := 0.0
-@onready var town_notice_label: Label = get_node_or_null("Interface/TownNotice")
-var town_notice_time := 0.0
+var town_notice: SYSTEM_NOTICE
 var town_speech: TOWN_SPEECH
 var town_soldier_near := false
 var town_locked_notice := ""
@@ -483,8 +483,9 @@ func _ready() -> void:
 		_setup_town_quest_ui()
 		town_speech = TOWN_SPEECH.new()
 		$Interface.add_child(town_speech)
-		if town_notice_label:
-			town_notice_label.hide()
+		town_notice = SYSTEM_NOTICE.new()
+		town_notice.name = "SystemNotice"
+		$Interface.add_child(town_notice)
 		village_view = HD_VILLAGE.new()
 		add_child(village_view)
 		village_view.attach(self)
@@ -1228,15 +1229,14 @@ func open_town_workbench(guard_escape := false) -> void:
 func show_town_notice(message: String, duration := 2.2) -> void:
 	if is_instance_valid(town_speech):
 		town_speech.clear()
-	town_notice_time = duration
-	town_notice_label.text = message
-	town_notice_label.show()
+	if is_instance_valid(town_notice):
+		town_notice.present(message, duration)
 
 func show_town_speech(message: String, npc_id: String, from_player: bool, duration := 2.2) -> void:
 	if not is_instance_valid(town_speech) or message.strip_edges().is_empty():
 		return
-	town_notice_time = 0.0
-	town_notice_label.hide()
+	if is_instance_valid(town_notice):
+		town_notice.dismiss()
 	town_speech.say(message, npc_id, from_player, duration)
 	refresh_town_speech()
 
@@ -1593,8 +1593,10 @@ func update_town(delta: float) -> void:
 	cottage.update(player.position, delta, town_night(), active_dialogue != null)
 	_sync_town_story(delta)
 	town_escape_guard = move_toward(town_escape_guard, 0.0, delta)
-	town_notice_time = move_toward(town_notice_time, 0.0, delta)
-	town_notice_label.visible = town_notice_time > 0.0 and active_dialogue == null
+	if quest_ui_suppressed():
+		town_notice.dismiss()
+	else:
+		town_notice.advance(delta)
 	if is_instance_valid(town_speech):
 		town_speech.advance(delta)
 		refresh_town_speech()

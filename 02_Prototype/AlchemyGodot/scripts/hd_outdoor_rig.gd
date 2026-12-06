@@ -152,36 +152,3 @@ func update_time_of_day(delta: float) -> void:
 	atmosphere.fog_density = 0.007 + clouds * 0.018
 	for i in local_lights.size():
 		local_lights[i].light_energy = (0.28 + 0.92 * dusk_amount + 1.18 * night_amount) * (0.93 + 0.07 * sin(clock * (3.0 + i)))
-
-func fade_foreground(foreground_cards: Dictionary[Sprite3D, Image], feet: Vector3, body_height: float, delta: float,
-		set_shader_opacity: Callable = Callable()) -> void:
-	var eye := camera.global_position
-	var samples := [
-		feet + Vector3(0, body_height * 0.84, 0),
-		feet + Vector3(-0.12, body_height * 0.54, 0),
-		feet + Vector3(0.12, body_height * 0.54, 0),
-	]
-	for card in foreground_cards:
-		var occluding := false
-		if card.global_position.distance_squared_to(feet) < 16.0:
-			var inverse := card.global_transform.affine_inverse()
-			var local_eye := inverse * eye
-			for sample: Vector3 in samples:
-				var local_sample := inverse * sample
-				if local_eye.z * local_sample.z >= 0.0:
-					continue
-				var hit := local_eye.lerp(local_sample, local_eye.z / (local_eye.z - local_sample.z))
-				var image: Image = foreground_cards[card]
-				var u := hit.x / (image.get_width() * card.pixel_size) + 0.5
-				var v := 0.5 + (card.offset.y - hit.y / card.pixel_size) / image.get_height()
-				if u >= 0 and u < 1 and v >= 0 and v < 1 and image.get_pixel(int(u * image.get_width()), int(v * image.get_height())).a >= card.alpha_scissor_threshold:
-					occluding = true
-					break
-		var opacity := move_toward(card.modulate.a, 0.12 if occluding else 1.0, delta * (8.0 if occluding else 4.5))
-		if not is_equal_approx(card.modulate.a, opacity):
-			card.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS if opacity < 1.0 else SpriteBase3D.ALPHA_CUT_DISCARD
-			card.modulate.a = opacity
-			if set_shader_opacity.is_valid():
-				set_shader_opacity.call(card, opacity)
-			elif card.material_override is ShaderMaterial:
-				card.set_instance_shader_parameter("card_opacity", opacity)

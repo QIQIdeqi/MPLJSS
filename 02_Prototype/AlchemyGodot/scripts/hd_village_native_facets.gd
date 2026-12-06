@@ -3,14 +3,13 @@ extends Node3D
 const FOLDER := "res://art/village_hd/native_facets/"
 const TERRAIN := preload("res://scripts/hd_village_terrain.gd")
 const HOUSE_SHADER := preload("res://scripts/hd_village_prop_snow.gdshader")
-const COVERAGE := 0.25
+const OBJECT_FADE := preload("res://scripts/projected_object_fade.gd")
 const CUTOUT := 0.46
 
 var material: ShaderMaterial
 var _atlas_image: Image
-var _parts: Array[MeshInstance3D] = []
 var _triangles: Array[Array] = []
-var _coverage := PackedFloat32Array([1.0, 1.0])
+var object_fade := OBJECT_FADE.new()
 var _flat_foundation := false
 
 func build(height: float, depth_scale: float, tint: Color, on_flat_site := false) -> bool:
@@ -99,7 +98,7 @@ func build(height: float, depth_scale: float, tint: Color, on_flat_site := false
 		part.material_override = material
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(part)
-		_parts.append(part)
+		object_fade.register_piece(part)
 		_triangles.append(faces)
 
 	# Match the town's shadow-only caster so dither affects visibility, not the shadow.
@@ -134,13 +133,12 @@ func update_occlusion(eye_world: Vector3, feet_world: Vector3, body_height: floa
 	var eye := to_local(eye_world)
 	var head := to_local(feet_world + Vector3.UP * (body_height * 0.84))
 	var chest := to_local(feet_world + Vector3.UP * (body_height * 0.54))
-	for i in range(_parts.size()):
-		var occluded := _covers(eye, head, _triangles[i]) or _covers(eye, chest, _triangles[i])
-		var target := COVERAGE if occluded else 1.0
-		var next := target if delta <= 0.0 else move_toward(_coverage[i], target, delta * (8.0 if occluded else 4.5))
-		if next != _coverage[i]:
-			_coverage[i] = next
-			_parts[i].set_instance_shader_parameter("card_opacity", next)
+	var blocked := false
+	for faces in _triangles:
+		if _covers(eye, head, faces) or _covers(eye, chest, faces):
+			blocked = true
+			break
+	object_fade.update(blocked, delta, delta <= 0.0)
 
 func _covers(eye: Vector3, sample: Vector3, triangles: Array) -> bool:
 	for triangle: Dictionary in triangles:

@@ -312,7 +312,7 @@ func _partial_resume() -> void:
 		_end_avg("V04", true)
 	await process_frame
 	_check(not _field.workbench_ui.visible and _field.profile_store.recipe_state("recipe_burst") == "found"
-		and _field.town_notice_label.text.contains("Q"), "skipped V04 grants the recipe and only shows the configured Q hint")
+		and _field.town_notice.line.text.contains("Q"), "skipped V04 grants the recipe and only shows the configured Q hint")
 	_action(&"alchemy")
 	_check(_field.workbench_ui.visible, "Q still opens the shared workbench after V04 skip")
 	var durable := _disk()

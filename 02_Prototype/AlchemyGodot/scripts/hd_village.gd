@@ -42,7 +42,6 @@ var snow_materials: Array[ShaderMaterial] = []
 var snow_cover := 0.0
 var bridge_framing := 0.0
 var focus := Vector3.ZERO
-var foreground_cards: Dictionary[Sprite3D, Image] = {}
 var workshop_3d: HdVillageWorkshop3D
 var warehouse_3d: HdVillageWarehouse3D
 var facet_sample_house: HdVillageHouse3D
@@ -640,12 +639,14 @@ func toggle_facet_sample() -> void:
 			material.set_shader_parameter("snow_cover", snow_cover)
 	else:
 		facet_sample_house.visible = not facet_sample_house.visible
-	original.visible = not facet_sample_house.visible
+	var projected: Node3D = scenery.riverside_facets.get("RiversideHouse")
+	if projected != null:
+		projected.visible = not facet_sample_house.visible
+	original.visible = projected == null and not facet_sample_house.visible
 	update_foreground(0.0)
 
 func update_foreground(delta: float) -> void:
 	var body_h := 0.73 * walker_card.scale.y
-	fade_foreground(foreground_cards, walker_card.global_position, body_h, delta)
 	scenery.update_occlusion(camera.global_position, walker_card.global_position, delta)
 	if facet_sample_house and facet_sample_house.visible and facet_sample_house.native_facets:
 		facet_sample_house.native_facets.update_occlusion(camera.global_position, walker_card.global_position, body_h, delta)

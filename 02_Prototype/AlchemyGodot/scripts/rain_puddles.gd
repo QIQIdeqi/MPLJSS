@@ -61,7 +61,7 @@ func _mark_reflector(node: Node) -> void:
 	elif node is GeometryInstance3D and node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
 		# Most scenery and actors are cutout sprites. Include upright solid
 		# building parts too. Flat roads/soil would hide the mirrored scene.
-		if node is Sprite3D or (node is MeshInstance3D and node.mesh
+		if node is Sprite3D or node.has_meta("projected_world_card") or (node is MeshInstance3D and node.mesh
 				and not node.mesh is QuadMesh and (node.global_transform * node.get_aabb()).size.y > 0.18):
 			node.layers |= REFLECTED
 

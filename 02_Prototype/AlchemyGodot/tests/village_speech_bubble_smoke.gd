@@ -45,7 +45,7 @@ func run() -> void:
 	var villager: Resource = village.town_dialogue_at(&"V02")
 	place(village, villager.location + Vector2(35, 0))
 	act(village, &"interact")
-	expect(speech.visible and speech.npc_id == "npc_villager_01" and not speech.from_player and not village.town_notice_label.visible,
+	expect(speech.visible and speech.npc_id == "npc_villager_01" and not speech.from_player and not village.town_notice.visible,
 		"F on villager speaks on the villager, not the system toast")
 	expect(speech.anchor.is_equal_approx(view.project_speech_head("npc_villager_01", false)) and speech.body.end.y < speech.anchor.y,
 		"NPC speech sits above actual sprite head")
@@ -63,7 +63,7 @@ func run() -> void:
 	expect(speech.visible and speech.anchor.is_equal_approx(view.project_speech_head("", true)) and not speech.anchor.is_equal_approx(old_anchor),
 		"speaker projection updates as the character and camera move")
 	village.show_town_notice("系统提示")
-	expect(not speech.visible and village.town_notice_label.visible, "genuine system notices keep existing presentation")
+	expect(not speech.visible and village.town_notice.visible, "genuine system notices use the new screen banner")
 	place(village, Vector2(341, 232))
 	place(village, village.town_dialogue_at(&"V04").location)
 	act(village, &"interact")

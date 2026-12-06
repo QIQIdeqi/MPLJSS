@@ -41,12 +41,6 @@ atlas = ExtResource("VillageFrame")
 region = Rect2(0, 0, 796, 308)
 filter_clip = true
 
-[sub_resource type="AtlasTexture" id="Crop_TownNotice"]
-resource_local_to_scene = true
-atlas = ExtResource("VillageFrame")
-region = Rect2(0, 0, 796, 308)
-filter_clip = true
-
 [node name="Village" type="Node2D" unique_id=38037828]
 script = ExtResource("1")
 
@@ -205,40 +199,6 @@ region_rect = Rect2(0, 0, 796, 308)
 patch_margin_left = 97
 patch_margin_top = 75
 patch_margin_right = 97
-patch_margin_bottom = 75
-
-[node name="TownNotice" type="Label" parent="Interface" unique_id=1530615045]
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 24.0
-offset_top = -650.0
-offset_right = 650.0
-offset_bottom = -606.0
-grow_vertical = 0
-theme_override_colors/font_color = Color(1, 0.867, 0.537, 1)
-theme_override_styles/normal = SubResource("CompactPadding")
-text = "雾门外路不好走，备齐东西再去采药。"
-
-[node name="Background" type="NinePatchRect" parent="Interface/TownNotice" unique_id=1313515136]
-show_behind_parent = true
-layout_mode = 1
-anchors_preset = -1
-anchor_left = 0.0050000004
-anchor_top = 0.045
-anchor_right = 0.53400004
-anchor_bottom = 1.0680001
-offset_left = -0.13000011
-offset_top = 0.01999998
-offset_right = 862.0492
-offset_bottom = 105.007996
-scale = Vector2(0.3, 0.3)
-offset_transform_scale = Vector2(0.3, 0.3)
-texture = SubResource("Crop_TownNotice")
-region_rect = Rect2(1, 0, 796, 308)
-patch_margin_left = 95
-patch_margin_top = 75
-patch_margin_right = 95
 patch_margin_bottom = 75
 
 [node name="TownDialogue" type="Control" parent="Interface" unique_id=1500888850]

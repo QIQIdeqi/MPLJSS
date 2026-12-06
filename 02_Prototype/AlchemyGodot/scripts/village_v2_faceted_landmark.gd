@@ -1,7 +1,13 @@
 extends Node3D
 
 const MATERIAL := preload("res://scripts/hd_village_prop_snow.gdshader")
+const OBJECT_FADE := preload("res://scripts/projected_object_fade.gd")
 var layers: Array[Dictionary] = []
+var object_fade := OBJECT_FADE.new()
+var building_occluded := false
+var building_coverage: float:
+	get:
+		return object_fade.coverage
 
 func build(kind: String, width: float, height: float, depth: float, layout: Node3D) -> void:
 	var x := width*0.5
@@ -48,16 +54,23 @@ func build(kind: String, width: float, height: float, depth: float, layout: Node
 		add_child(chimney)
 		layout.card(self,"Bellows","full_restoration/bellows.png",Vector3(-x-0.25,0,z*0.8),0.47)
 
-func add_face(pool: PackedVector3Array,ids: Array,uv: PackedVector2Array,normal: Vector3,asset: String,layout: Node3D,casts: bool = true,posts: Array[Rect2] = []) -> void:
+func add_face(pool: PackedVector3Array,ids: Array,uv: PackedVector2Array,normal: Vector3,asset: String,layout: Node3D,casts: bool = true,posts: Array[Rect2] = [], topology := PackedInt32Array()) -> void:
 	var atlas: Texture2D = layout.texture("full_restoration/"+asset+".png")
 	var builder := SurfaceTool.new()
 	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var triangles: Array[PackedVector3Array] = []
 	var uv_triangles: Array[PackedVector2Array] = []
 	var dimensions := Vector2(atlas.get_size())
-	for i in range(1,ids.size()-1):
-		var indices := [0,i,i+1]
-		if (pool[ids[i+1]]-pool[ids[0]]).cross(pool[ids[i]]-pool[ids[0]]).dot(normal)<0:
+	var face_topology := topology.duplicate()
+	if face_topology.is_empty():
+		for i in range(1, ids.size() - 1):
+			face_topology.append_array([0, i, i + 1])
+	for i in range(0, face_topology.size(), 3):
+		var indices := [face_topology[i], face_topology[i + 1], face_topology[i + 2]]
+		var a := pool[ids[indices[0]]]
+		var b := pool[ids[indices[1]]]
+		var c := pool[ids[indices[2]]]
+		if (c - a).cross(b - a).dot(normal)<0:
 			indices.reverse()
 		var tri := PackedVector3Array()
 		var mapping := PackedVector2Array()
@@ -115,7 +128,8 @@ func add_face(pool: PackedVector3Array,ids: Array,uv: PackedVector2Array,normal:
 	var rgba := atlas.get_image()
 	if rgba.is_compressed():
 		rgba.decompress()
-	layers.append({"node":display,"triangles":triangles,"uv":uv_triangles,"image":rgba,"normal":normal,"coverage":1.0})
+	layers.append({"node":display,"triangles":triangles,"uv":uv_triangles,"image":rgba,"normal":normal})
+	object_fade.register_piece(display)
 	if casts:
 		var proxy := MeshInstance3D.new()
 		proxy.name = "StableShadow"
@@ -129,23 +143,26 @@ func add_face(pool: PackedVector3Array,ids: Array,uv: PackedVector2Array,normal:
 		proxy.material_override = shadow
 		add_child(proxy,true)
 
-func update_fade(eye: Vector3,feet: Vector3,dt: float) -> void:
-	if global_position.distance_squared_to(feet) > 25.0:
+func update_fade(eye: Vector3, feet: Vector3, dt: float) -> void:
+	building_occluded = false
+	if global_position.distance_squared_to(feet) <= 25.0:
+		var origin := to_local(eye)
+		var head := feet + Vector3.UP * 0.67
+		var chest := feet + Vector3.UP * 0.43
+		var local_head := to_local(head)
+		var local_chest := to_local(chest)
 		for layer in layers:
-			set_coverage(layer,1.0,dt)
-		return
-	var from := to_local(eye)
-	var head := to_local(feet+Vector3.UP*0.67)
-	var chest := to_local(feet+Vector3.UP*0.43)
-	for layer in layers:
-		var target := 0.25 if hit(layer,from,head) or hit(layer,from,chest) else 1.0
-		set_coverage(layer,target,dt)
+			if hit(layer, origin, local_head) or hit(layer, origin, local_chest):
+				building_occluded = true
+				break
+		if not building_occluded:
+			building_occluded = extra_occluder_blocks(eye, head) or extra_occluder_blocks(eye, chest)
+	object_fade.update(building_occluded, dt)
 
-func set_coverage(layer: Dictionary,target: float,dt: float) -> void:
-	var amount := move_toward(float(layer.coverage),target,dt*(8.0 if target<1.0 else 4.5))
-	if amount != layer.coverage:
-		layer.coverage = amount
-		(layer.node as MeshInstance3D).set_instance_shader_parameter("card_opacity",amount)
+
+func extra_occluder_blocks(_eye: Vector3, _sample: Vector3) -> bool:
+	return false
+
 
 func hit(layer: Dictionary,eye: Vector3,sample: Vector3) -> bool:
 	for i in layer.triangles.size():
