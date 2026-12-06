@@ -113,6 +113,8 @@ func setup(source: Node2D, canvas_texture: Texture2D) -> void:
 
 func dry_surface_at(xz: Vector2) -> StringName:
 	var pixel := xz / UNITS_PER_PIXEL
+	if field.has_method("authored_surface_at"):
+		return field.authored_surface_at(pixel)
 	var tiles: Array = field.tiles
 	var bounds: Rect2 = field.MAP
 	if field.is_infinite_field():
@@ -295,7 +297,11 @@ func rebuild() -> void:
 		clear_skill_fx()
 	for prop in field.props:
 		prop.visibility_layer = SOURCE_HIDDEN_LAYER
-	if field.is_infinite_field():
+	if field.has_method("build_authored_scenery"):
+		field.build_authored_scenery(self, UNITS_PER_PIXEL)
+		if boundary:
+			boundary.hide()
+	elif field.is_infinite_field():
 		landscape.sync_chunks(field.infinite_layout.active_chunks, field.props_by_chunk())
 		if boundary:
 			boundary.hide()
@@ -320,7 +326,7 @@ func update_view(delta: float) -> void:
 	var player_at := world_at(field.player.position)
 	if player_lantern:
 		player_lantern.position = player_at + Vector3(0.24, 0.69, 0.22)
-	if field.is_infinite_field() and ground_effect_overlay:
+	if field.follows_player_combat_canvas() and ground_effect_overlay:
 		ground_effect_overlay.position = player_at + Vector3.UP * 0.035
 	if event_ground_overlay:
 		event_ground_overlay.position = player_at + Vector3.UP * 0.014

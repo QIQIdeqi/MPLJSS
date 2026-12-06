@@ -26,6 +26,7 @@
 [ext_resource type="Resource" path="res://levels/capital_05_boss_layout.tres" id="layout_capital_05_boss"]
 [ext_resource type="Resource" path="res://levels/capital_05_boss_enemies.tres" id="waves_capital_05_boss"]
 [ext_resource type="Texture2D" path="res://art/regions/capital_05/ground.png" id="preview_capital_05"]
+[ext_resource type="Texture2D" path="res://art/expedition_rebuild/wilds_preview.jpg" id="preview_wilds"]
 [sub_resource type="Resource" id="Village"]
 script = ExtResource("entry")
 level_id = &"village_greyford"
@@ -169,6 +170,18 @@ enemy_config = ExtResource("waves_capital_05_boss")
 spawn_position = Vector2(640, 450)
 boss_style = 4
 boss_name = "国王（形象占位）"
+[sub_resource type="Resource" id="Wilds"]
+script = ExtResource("entry")
+level_id = &"greyford_wilds"
+display_name = "无垠边野 · 无限探索"
+kind = 1
+scene_path = "res://scenes/levels/greyford_wilds.tscn"
+sort_order = 60
+description = "从巨树荒原出发，无缝探索河谷、林障与商道。事件可绕过，找到并击败任意首领即可结算。"
+selectable = true
+uses_scene_layout = true
+enemy_config = ExtResource("waves_greyford_01")
+preview = ExtResource("preview_wilds")
 [resource]
 script = ExtResource("catalog")
-entries = Array[ExtResource("entry")]([SubResource("Village"), SubResource("Normal0"), SubResource("Boss0"), SubResource("Normal1"), SubResource("Boss1"), SubResource("Normal2"), SubResource("Boss2"), SubResource("Normal3"), SubResource("Boss3"), SubResource("Normal4"), SubResource("Boss4")])
+entries = Array[ExtResource("entry")]([SubResource("Village"), SubResource("Normal0"), SubResource("Boss0"), SubResource("Normal1"), SubResource("Boss1"), SubResource("Normal2"), SubResource("Boss2"), SubResource("Normal3"), SubResource("Boss3"), SubResource("Normal4"), SubResource("Boss4"), SubResource("Wilds")])

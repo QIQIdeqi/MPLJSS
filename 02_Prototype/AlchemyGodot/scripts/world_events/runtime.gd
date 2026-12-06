@@ -15,6 +15,7 @@ const FIRST_WALK := Vector2(16.2, 18.8)
 const NEXT_WALK := Vector2(24.0, 34.0)
 const OFFER_RETIRE_DISTANCE := 1190.0
 const ACTIVE_LIMIT := 100.0
+const ACTIVITY_RANGE := 620.0
 const DEFEND_TIME := 25.0
 const MAX_BUFF := 3
 const DEFENSE_PROP := preload("res://art/crates.png")
@@ -27,6 +28,8 @@ var fountain: Fountain
 var pool: Array
 var rng := RandomNumberGenerator.new()
 var state := State.NONE
+var _retry_sites: Dictionary = {}
+var _retry_selected := false
 var used := {}
 var visited_cells := {}
 var karma_draw := KarmaDraw.new()
@@ -63,15 +66,15 @@ var support_charge := 0.0
 
 func setup(source: Node2D) -> void:
 	field = source
-	pool = C.POOLS.get(field.level_id, [])
+	pool = C.POOLS.get(_catalog_level(), [])
 	if pool.is_empty():
 		return
-	rng.seed = field.infinite_layout.seed_value ^ 0x574f524c
-	karma_draw.setup(pool, int(field.infinite_layout.seed_value) ^ String(field.level_id).hash())
+	rng.seed = _event_seed() ^ 0x574f524c
+	karma_draw.setup(pool, _event_seed() ^ String(_catalog_level()).hash())
 	last_position = field.player.position
 	visited_cells[Placement.visit_cell(last_position)] = true
 	reset_distance(true)
-	view = Presentation.new()
+	view = _event_presentation()
 	view.runtime = self
 	var interface := field.get_node("Interface")
 	interface.add_child(view)
@@ -85,6 +88,34 @@ func setup(source: Node2D) -> void:
 	fountain = Fountain.new()
 	fountain.field = field
 	interface.add_child(fountain)
+
+# Provisioning is a policy; mechanics, UI and reward rules are shared.
+func _event_presentation() -> Node2D:
+	return Presentation.new()
+
+func _pressure_plan() -> Dictionary:
+	return Pressure.plan(field.level)
+
+func _catalog_level() -> StringName:
+	return field.level_id
+
+func _event_seed() -> int:
+	return int(field.infinite_layout.seed_value)
+
+func _mechanic_sites() -> Array[Vector2]:
+	return Placement.plan_sites(field, center, kind, rng.randi_range(0, Placement.INTERACT_ROTATIONS - 1))
+
+func _spawn_points(site: Vector2, count: int, sector: bool, occupied: Array[Vector2], preferred: Vector2) -> Array[Vector2]:
+	return Placement.group_points(field, site, count, sector, rng.randf() * TAU, occupied, preferred)
+
+func _reward_landing(origin: Vector2, intended: Vector2, occupied: Array[Vector2]) -> Vector2:
+	return Placement.payout_landing(field, origin, intended, occupied)
+
+func _on_event_success() -> void:
+	if field.on_world_event_completed(coord, center):
+		result += " · Boss 门已出现"
+	elif field.boss_gate_progress and field.boss_gate_progress.completed.size() == 1:
+		result += " · 完成更多世界事件可找到 Boss 门"
 
 func reset_distance(first: bool) -> void:
 	var interval := FIRST_WALK if first else NEXT_WALK
@@ -105,6 +136,8 @@ func tick(delta: float) -> void:
 	# distance counter. Standing/dashing never counts toward spawning speed.
 	visited_cells[Placement.visit_cell(at)] = true
 	if state == State.NONE:
+		if _offer_near_retry(at):
+			return
 		if field.player.walked_this_frame and step.length() > 0.1 and step.length() <= 80.0 and delta > 0.0:
 			walked += step.length()
 			heading = heading.lerp(step.normalized(), minf(1.0, delta * 6.0)).normalized()
@@ -119,32 +152,69 @@ func tick(delta: float) -> void:
 	elif state == State.OFFERED:
 		if not field.infinite_layout.active_chunks.has(coord) or at.distance_to(center) > OFFER_RETIRE_DISTANCE:
 			interaction.clear()
-			if discovered:
+			if discovered and not _retry_selected:
 				used[coord] = true
+			_retry_selected = false
 			state = State.NONE
 			reset_distance(not discovered and next_instance == 1)
 		elif not discovered and at.distance_to(center) <= DISCOVERY:
 			discovered = true
 	elif state == State.ACTIVE:
-		if not field.infinite_layout.active_chunks.has(coord) or (interaction.is_empty() and at.distance_to(center) > 620.0):
-			finish(false, "已离开事件范围")
-		else:
-			elapsed += delta
-			if elapsed >= ACTIVE_LIMIT:
-				finish(false, "事件超时")
-			else:
-				tick_mechanic()
-				_tick_interaction(delta)
+		_advance_attempt(delta, field.infinite_layout.active_chunks.has(coord), ACTIVITY_RANGE)
 	elif state == State.RESULT:
 		result_left -= delta
 		if result_left <= 0.0:
 			state = State.NONE
 			reset_distance(false)
+			_offer_near_retry(at)
+
+func _advance_attempt(delta: float, chunk_loaded: bool, radius: float) -> void:
+	if not chunk_loaded or field.player.position.distance_squared_to(center) > radius * radius:
+		finish(false, "已离开事件范围")
+		return
+	elapsed = minf(elapsed + maxf(0.0, delta), active_limit())
+	# A survival objective completes at exactly DEFEND_TIME, including
+	# when a simulation step would otherwise cross the mastery deadline.
+	if kind == C.Kind.DEFEND and elapsed >= DEFEND_TIME:
+		elapsed = DEFEND_TIME
+		tick_mechanic()
+		return
+	if elapsed >= active_limit():
+		finish(false, "事件超时")
+	else:
+		tick_mechanic()
+		_tick_interaction(delta)
+
+func _offer_near_retry(at: Vector2) -> bool:
+	var selected: Dictionary = {}
+	var best := DISCOVERY * DISCOVERY
+	for site: Dictionary in _retry_sites.values():
+		if not field.infinite_layout.active_chunks.has(site.chunk):
+			continue
+		var distance := at.distance_squared_to(site.position)
+		if distance <= best:
+			best = distance
+			selected = site
+	if selected.is_empty():
+		return false
+	interaction.clear()
+	next_instance += 1
+	center = selected.position
+	coord = selected.chunk
+	kind = selected.kind
+	discovered = true
+	_retry_selected = true
+	state = State.OFFERED
+	return true
+
+func _on_event_retry() -> void:
+	_retry_sites[center] = {"chunk":coord,"kind":kind,"position":center}
 
 func peek_next_kind() -> int:
 	return karma_draw.peek()
 
 func offer(at: Vector2) -> void:
+	_retry_selected = false
 	interaction.clear()
 	next_instance += 1
 	center = at
@@ -158,6 +228,9 @@ func offer(at: Vector2) -> void:
 func has_navigation_marker() -> bool:
 	return (state == State.OFFERED or state == State.ACTIVE) and kind >= 0 and kind < C.TITLES.size()
 
+func navigation_target() -> Vector2:
+	return center
+
 func offer_caption() -> String:
 	# Do not spoil the selected encounter until the player opens the event.
 	return "开启事件" if state == State.OFFERED else ""
@@ -169,7 +242,7 @@ func interaction_offer() -> Dictionary:
 		return {}
 	var at: Vector2 = field.player.position
 	if state == State.OFFERED and at.distance_to(center) <= USE_RADIUS:
-		return {"id":"event_open", "label":"开启事件", "point":center}
+		return {"id":"event_open", "label":offer_caption(), "point":center}
 	if state != State.ACTIVE or (field.player.dodge > 0.0 and not field.player.forced_motion):
 		return {}
 	if kind == C.Kind.INTERACT or kind == C.Kind.ALTARS:
@@ -191,7 +264,7 @@ func interact() -> bool:
 		return false
 	if offer.id == "event_open":
 		start()
-		return true
+		return state == State.ACTIVE
 	return _begin_interaction(offer.id, offer.index, offer.point)
 
 func _begin_interaction(action: String, index: int, point: Vector2) -> bool:
@@ -266,12 +339,13 @@ func all_finished() -> bool:
 	return not done.has(false)
 
 func start() -> void:
+	if state != State.OFFERED:
+		return
 	var sites: Array[Vector2] = []
 	if Placement.has_spaced_sites(kind):
 		# Pick only from the checked orientations. Terrain is deterministic
 		# even when part of the encounter spans a streamed chunk seam.
-		var rotation := rng.randi_range(0, Placement.INTERACT_ROTATIONS - 1)
-		sites = Placement.plan_sites(field, center, kind, rotation)
+		sites = _mechanic_sites()
 		if sites.is_empty():
 			return
 	interaction.clear()
@@ -280,9 +354,13 @@ func start() -> void:
 	state = State.ACTIVE
 	elapsed = 0.0
 	waves = 0
+	result = ""
+	result_left = 0.0
+	support_charge = 0.0
+	_retry_selected = false
 	kill_count = 0
 	carrier_kills = 0
-	pressure_budget = Pressure.plan(field.level)
+	pressure_budget = _pressure_plan()
 	escorts_spawned = false
 	attack_slots_left = 0
 	spawn_retry_at = 0.0
@@ -332,9 +410,9 @@ func tick_mechanic() -> void:
 		C.Kind.EMPOWERED:
 			if not elite_live:
 				if _spawn_leader("support", int(pressure_budget.support), 3.4):
-					support_charge = elapsed + Pressure.CHARGE_FIRST
+					support_charge = elapsed + support_charge_delay(true)
 			elif elapsed >= support_charge and buffs < MAX_BUFF:
-				support_charge = elapsed + Pressure.CHARGE_REPEAT
+				support_charge = elapsed + support_charge_delay(false)
 				var elite := mobs("elite")
 				if not elite.is_empty() and not mobs("support").is_empty():
 					buffs += 1
@@ -343,6 +421,9 @@ func tick_mechanic() -> void:
 					body.configure_difficulty(float(entry.event_base_damage) * (1.0 + 0.22 * buffs), body.speed_multiplier + 0.045)
 					entry.hp = minf(entry.max_hp, float(entry.hp) + float(entry.max_hp) * 0.1)
 					field.burst(body.position, Color("#dd94ed"))
+
+func support_charge_delay(first: bool) -> float:
+	return Pressure.CHARGE_FIRST if first else Pressure.CHARGE_REPEAT
 
 func _spawn_leader(role: String, escort_count: int, hp_scale: float) -> bool:
 	if not escorts_spawned:
@@ -362,7 +443,7 @@ func spawn_group(site: Vector2, count: int, role: String, sector := -1, hp_scale
 	var active := mobs()
 	if active.size() + count > int(pressure_budget.live_cap):
 		return 0
-	var roster: Array = C.ROSTER[field.level_id]
+	var roster: Array = C.ROSTER[_catalog_level()]
 	var occupied: Array[Vector2] = []
 	for entry: Dictionary in field.enemies:
 		if is_instance_valid(entry.body) and entry.body.position.distance_squared_to(site) < 380.0 * 380.0:
@@ -375,7 +456,7 @@ func spawn_group(site: Vector2, count: int, role: String, sector := -1, hp_scale
 			points.append(center)
 	else:
 		var preferred := center.direction_to(site) if role == "sector" else Vector2.ZERO
-		points = Placement.group_points(field, site, count, role == "sector", rng.randf() * TAU, occupied, preferred)
+		points = _spawn_points(site, count, role == "sector", occupied, preferred)
 	if points.size() != count:
 		spawn_retry_at = elapsed + 0.25
 		return 0
@@ -396,7 +477,7 @@ func spawn_group(site: Vector2, count: int, role: String, sector := -1, hp_scale
 		entry.hp = minf(float(entry.hp), Pressure.health_ceiling(member_role, field.level, field.basic_bolt_damage()))
 		entry.max_hp = entry.hp
 		entry.merge({"world_event": next_instance, "event_role": member_role, "event_sector": sector,
-			"event_base_damage": entry.body.damage_multiplier})
+			"event_base_damage": entry.body.damage_multiplier, "event_anchor": site})
 		new_group.append(entry)
 	for entry in new_group:
 		EnemyArrival.begin(entry)
@@ -466,11 +547,27 @@ func enemy_defeated(entry: Dictionary, at: Vector2) -> void:
 			if entry.event_role == "elite":
 				finish(true)
 
+func active_limit() -> float:
+	return ACTIVE_LIMIT
+
+
+func mastery_limit() -> float:
+	match kind:
+		C.Kind.DEFEND: return DEFEND_TIME
+		C.Kind.EMPOWERED: return Pressure.EMPOWERED_MASTERY_TIME
+	if kind in range(C.MASTERY_SECONDS.size()):
+		return float(C.MASTERY_SECONDS[kind])
+	return 0.0
+
+
 func mastery() -> bool:
+	if elapsed > mastery_limit() or (elapsed >= mastery_limit() and kind != C.Kind.DEFEND):
+		return false
 	match kind:
 		C.Kind.DEFEND: return objective_hp >= 70.0
 		C.Kind.EMPOWERED: return buffs <= 1
-		_: return elapsed <= C.MASTERY_SECONDS[kind]
+	return true
+
 
 func finish(success: bool, reason := "") -> void:
 	if state != State.ACTIVE:
@@ -488,22 +585,46 @@ func finish(success: bool, reason := "") -> void:
 		entry.body.queue_free()
 	tokens.clear()
 	if success:
+		_retry_sites.erase(center)
 		_reward_fountain(mastered)
-		if field.on_world_event_completed(coord, center):
-			result += " · Boss 门已出现"
-		elif field.boss_gate_progress and field.boss_gate_progress.completed.size() == 1:
-			result += " · 完成更多世界事件可找到 Boss 门"
+		_on_event_success()
+	else:
+		# The socket survives; the attempt does not. No partial objectives,
+		# enemies, interaction progress, or elapsed time can be carried back.
+		_on_event_retry()
+		_reset_failed_attempt()
+
+
+func _reset_failed_attempt() -> void:
+	targets.clear()
+	done.clear()
+	armed.clear()
+	elapsed = 0.0
+	kill_count = 0
+	carrier_kills = 0
+	escorts_spawned = false
+	attack_slots_left = 0
+	spawn_retry_at = 0.0
+	objective_hp = 100.0
+	waves = 0
+	elite_live = false
+	buffs = 0
+	support_charge = 0.0
+
+
+func _event_rewards(mastered: bool) -> Array[String]:
+	return C.payout(_catalog_level(), mastered)
 
 func _reward_fountain(mastered: bool) -> void:
-	var payout := C.payout(field.level_id, mastered)
+	var payout := _event_rewards(mastered)
 	# No use of the field/encounter random generators here: cosmetic scatter
 	# must not change the next event, enemy drops or checkpoint sequence.
-	var seed := int(field.infinite_layout.seed_value) ^ (next_instance * 7334147) \
+	var seed := _event_seed() ^ (next_instance * 7334147) \
 		^ (roundi(center.x) * 397) ^ roundi(center.y)
 	var rewards := Fountain.plan_rewards(center, payout, seed)
 	var occupied: Array[Vector2] = []
 	for unit: Dictionary in rewards:
-		var landing := Placement.payout_landing(field, center, unit.landing, occupied)
+		var landing := _reward_landing(center, unit.landing, occupied)
 		if not landing.is_equal_approx(center):
 			unit.bearing = center.angle_to_point(landing)
 		unit.landing = landing
@@ -514,11 +635,21 @@ func _reward_fountain(mastered: bool) -> void:
 
 # Quick Alchemy has the existing in-run checkpoint. Do not resurrect a partially played encounter.
 func checkpoint() -> Dictionary:
+	var saved_retries := _retry_sites.duplicate(true)
+	if state == State.ACTIVE:
+		saved_retries[center] = {"chunk":coord,"kind":kind,"position":center}
 	return {"used_chunks": used.keys(), "visited_cells": visited_cells.keys(),
-		"karma_draw": karma_draw.checkpoint(), "instance": next_instance, "rng_state": rng.state}
+		"karma_draw": karma_draw.checkpoint(), "instance": next_instance, "rng_state": rng.state,
+		"retry_sites": saved_retries.values()}
 
 func restore_checkpoint(snapshot: Dictionary) -> void:
 	interaction.clear()
+	_retry_sites.clear()
+	_retry_selected = false
+	for site: Variant in snapshot.get("retry_sites", []):
+		if site is Dictionary and site.get("position") is Vector2 and site.position.is_finite() \
+				and site.get("chunk") is Vector2i and int(site.get("kind",-1)) in range(C.TITLES.size()):
+			_retry_sites[site.position] = site.duplicate()
 	if snapshot.is_empty():
 		return
 	for chunk in snapshot.get("used_chunks", []):
@@ -545,8 +676,16 @@ func objective() -> String:
 		C.Kind.EMPOWERED: return "击败事件首领   ·   强化  %d / %d" % [buffs, MAX_BUFF]
 	return ""
 
+func hard_timer_label() -> String:
+	return "事件剩余  %d 秒" % ceili(maxf(0.0, active_limit() - elapsed))
+
+
 func mastery_label() -> String:
+	var remaining := mastery_limit() - elapsed
+	if remaining <= 0.0:
+		return ""
+	var timer := "精通剩余  %d 秒" % ceili(remaining)
 	match kind:
-		C.Kind.DEFEND: return "精通：目标保留至少 70% 耐久"
-		C.Kind.EMPOWERED: return "精通：首领强化不超过 1 层"
-	return "精通：剩余 %d 秒" % ceili(maxf(0.0, C.MASTERY_SECONDS[kind] - elapsed)) if elapsed <= C.MASTERY_SECONDS[kind] else "精通时限已过"
+		C.Kind.DEFEND: return timer + "   ·   耐久 ≥70%"
+		C.Kind.EMPOWERED: return timer + "   ·   强化 ≤1 层"
+	return timer

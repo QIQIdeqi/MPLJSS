@@ -1,0 +1,110 @@
+extends SceneTree
+const PROFILE := preload("res://scripts/run/profile_store.gd")
+const RUNTIME := preload("res://scripts/story_workbench/quest_runtime.gd")
+const PLAN := "res://stories/town_quest_plan.tres"
+const ID := &"greyford_wilds"
+const PATH := "res://scenes/levels/greyford_wilds.tscn"
+const VILLAGE := "res://scenes/levels/village_greyford.tscn"
+var total:=0
+var errors:=0
+var fixture: String
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	root.size=Vector2i(1280,720)
+	fixture="user://qa_wilds_selection_%d.cfg" % OS.get_process_id()
+	var save:=ConfigFile.new()
+	var rt=RUNTIME.new()
+	rt.setup(load(PLAN),save)
+	rt.refresh()
+	check(rt.complete_avg_step("V01") and rt.complete_avg_step("V02"),"fixture uses actual story readiness")
+	save.set_value("ability_inventory","split",2)
+	check(PROFILE.write_save(save,fixture)==OK,"separate profile created")
+	var town=(load(VILLAGE) as PackedScene).instantiate()
+	town.save_path=fixture
+	root.add_child(town)
+	current_scene=town
+	await physics_frame
+	check(town.startup_complete and town.town_done(&"V02"),"actual village enables fog gate normally")
+	var catalog=town.level_catalog
+	check(catalog.validation_errors().is_empty() and catalog.selectable_levels().size()==6,"six valid entries")
+	check(catalog.find_level(ID).boss_level_id.is_empty() and catalog.find_level(ID).scene_path==PATH,"new ID, owns gates itself")
+	town.town_candidate=town.town_fog_gate_handle
+	town._activate_town_candidate()
+	await process_frame
+	check(town.entry_select_ui.visible and town.entry_select_ui.level_buttons.has(ID),"actual fog gate opens real menu with new card")
+	if not town.entry_select_ui.level_buttons.has(ID):
+		exit_test()
+		return
+	check(town.entry_select_ui.level_buttons.has(&"greyford_01") and town.entry_select_ui.level_buttons.has(&"capital_05"),"original entries remain in same menu")
+	town.entry_select_ui.level_buttons[ID].pressed.emit()
+	town.entry_select_ui.ability_buttons[&"split"].pressed.emit()
+	check(town.entry_select_ui.selected_level==ID and town.profile_store.ability_count("split")==2,"selecting card costs nothing until confirmation")
+	town.entry_select_ui.confirm_button.pressed.emit()
+	await process_frame
+	var stage=current_scene
+	check(stage!=town and stage.scene_file_path==PATH and stage.stage_active and stage.profile_path()==fixture,"confirmed selection publishes Wilds with village profile")
+	if stage==town:
+		exit_test()
+		return
+	check(stage.field_seed>0 and stage.world_events!=null and stage.boss_gate_progress==null,"Wilds uses its own stream/events with fresh run seed")
+	check(stage.alchemy_system.ability_id=="split" and disk().get_value("ability_inventory","split",0)==1,"real loadout transfers and is debited once")
+	stage._restart(7)
+	check(current_scene==stage,"no reset that evades village entry transaction")
+	var gate := {}
+	for x in range(7,13):
+		var key:=Vector2i(x,0)
+		stage._load_chunk(key)
+		if stage.boss_gates.has(key):
+			gate=stage.boss_gates[key]
+			break
+	check(not gate.is_empty(),"independent boss gate available")
+	if gate.is_empty():
+		exit_test()
+		return
+	stage.player.position=gate.position
+	for i in 6: await physics_frame
+	stage._unhandled_input(f_key())
+	for i in 8: await physics_frame
+	check(is_instance_valid(stage.boss),"production entry can enter independently placed boss")
+	if not is_instance_valid(stage.boss):
+		exit_test()
+		return
+	stage.damage_enemy(stage.boss.entry,99999.0)
+	for i in 680: await physics_frame
+	check(stage.ended and stage.run_rewards_saved and disk().get_value("material_inventory",gate.material,0)>=6,"boss payout durably settled to correct profile")
+	var amount = disk().get_value("material_inventory",gate.material,0)
+	check(stage.settle_run() and disk().get_value("material_inventory",gate.material,0)==amount,"repeated settlement does not multiply loot")
+	stage.player.position=stage._return_gate.position
+	stage._unhandled_input(f_key())
+	for i in 12: await physics_frame
+	var returned=current_scene
+	check(returned.scene_file_path==VILLAGE and returned.save_path==fixture and returned.return_at_fog_gate,"F returns by fog gate to real village")
+	check(not returned.town_done(&"c01_cleared"),"Wilds win does not count as C01 story clear")
+	check(returned.town_done(&"V02"),"old gate readiness retained")
+	exit_test()
+
+func disk() -> ConfigFile:
+	var c:=ConfigFile.new()
+	c.load(fixture)
+	return c
+
+func f_key() -> InputEventKey:
+	var e:=InputEventKey.new()
+	e.keycode=KEY_F
+	e.physical_keycode=KEY_F
+	e.pressed=true
+	return e
+
+func check(ok:bool,title:String) -> void:
+	total+=1
+	if not ok:
+		errors+=1
+		push_error(title)
+
+func exit_test() -> void:
+	print("WILDS VILLAGE ENTRY %d/%d" % [total-errors,total])
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(fixture))
+	quit(0 if errors==0 else 1)

@@ -1,0 +1,88 @@
+extends RefCounted
+## An exact cell mask is the sole gameplay boundary. Physics bodies are a lossless
+## rectangle decomposition of its complement; decoration never creates passage.
+var grid: Dictionary
+var cells: PackedByteArray
+var dims := Vector2i.ZERO
+var origin := Vector2.ZERO
+var cell := 24.0
+
+func setup(layout: Dictionary) -> void:
+	grid = layout.grid
+	cells = grid.open
+	dims = grid.size
+	cell = float(grid.cell_size)
+	origin = grid.get("origin", Vector2.ZERO)
+
+func point_cell(at: Vector2) -> Vector2i:
+	return Vector2i(((at - origin) / cell).floor())
+
+func cell_center(c: Vector2i) -> Vector2:
+	return origin + (Vector2(c) + Vector2(0.5, 0.5)) * cell
+
+func is_open(x: int, y: int) -> bool:
+	return x >= 0 and y >= 0 and x < dims.x and y < dims.y and cells[y * dims.x + x] != 0
+
+func contains(at: Vector2) -> bool:
+	if not at.is_finite():
+		return false
+	var p := point_cell(at)
+	return is_open(p.x, p.y)
+
+func clear_at(at: Vector2, radius: float = 0.0) -> bool:
+	if not contains(at):
+		return false
+	if radius <= 0.01:
+		return true
+	# Exact circle/grid overlap, not 8 probe points around a player.
+	var lo := point_cell(at - Vector2.ONE * radius)
+	var hi := point_cell(at + Vector2.ONE * radius)
+	if hi == lo:
+		return true
+	var square := radius * radius
+	for y in range(lo.y, hi.y + 1):
+		for x in range(lo.x, hi.x + 1):
+			if is_open(x,y):
+				continue
+			var p := origin + Vector2(x,y) * cell
+			var q := at.clamp(p, p + Vector2.ONE * cell)
+			if at.distance_squared_to(q) < square:
+				return false
+	return true
+
+func clip(from: Vector2, to: Vector2, radius: float = 9.0) -> Vector2:
+	var n := maxi(1, ceili(from.distance_to(to) / minf(3.0, cell * 0.15)))
+	var prev := from
+	for i in range(1, n + 1):
+		var at := from.lerp(to, float(i) / n)
+		if not clear_at(at, radius):
+			return prev
+		prev = at
+	return to
+
+func segment_clear(from: Vector2, to: Vector2, radius: float = 9.0) -> bool:
+	return clip(from, to, radius).distance_squared_to(to) <= 0.1
+
+func solid_rectangles(include_border := true) -> Array[Rect2]:
+	var active: Dictionary = {}
+	var out: Array[Rect2] = []
+	var pad := 2 if include_border else 0
+	for y in range(-pad,dims.y+pad):
+		var next: Dictionary = {}
+		var start := -3
+		for x in range(-pad, dims.x+pad+1):
+			var solid := x < dims.x + pad and not is_open(x,y)
+			if solid and start == -3:
+				start = x
+			elif not solid and start != -3:
+				var key := Vector2i(start,x)
+				var rect: Rect2 = active.get(key,Rect2(origin+Vector2(start,y)*cell,Vector2((x-start)*cell,0)))
+				rect.size.y += cell
+				next[key] = rect
+				start = -3
+		for key in active:
+			if not next.has(key):
+				out.append(active[key])
+		active = next
+	out.append_array(active.values())
+	return out

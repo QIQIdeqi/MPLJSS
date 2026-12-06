@@ -255,6 +255,20 @@ func chunk_at(at: Vector2) -> Vector2i:
 	var size := Vector2(layout_preset.chunk_size)
 	return Vector2i(floori(at.x / size.x), floori(at.y / size.y))
 
+## A finite map can extend beyond the fixed-sized effects capture.
+func follows_player_combat_canvas() -> bool:
+	return is_infinite_field()
+
+## Optional shared navigation policy for authored layouts with real boundaries.
+func _terrain_enemy_goal(_entry: Dictionary, _target: Vector2) -> Vector2:
+	return Vector2.INF
+
+func _limit_terrain_enemy_motion(_from: Vector2, to: Vector2) -> Vector2:
+	return to
+
+func _clip_terrain_bolt(_from: Vector2, to: Vector2) -> Vector2:
+	return to
+
 func active_map_bounds() -> Rect2:
 	return player.movement_bounds if is_infinite_field() else MAP
 
@@ -1889,8 +1903,15 @@ func _physics_process(delta: float) -> void:
 			if rooted or crystal_recipes.holds(entry):
 				slow = 0.0
 			var goal: Vector2 = independent_field.enemy_steering(entry, player.position)
+			# Without a temporary wall, the legacy steering returns the
+			# player's exact position, not INF. Let authored terrain route it.
+			if not goal.is_finite() or goal.is_equal_approx(player.position):
+				var terrain_goal := _terrain_enemy_goal(entry, player.position)
+				if terrain_goal.is_finite():
+					goal = terrain_goal
 			var motion_limit := func(from: Vector2, to: Vector2) -> Vector2:
-				return actors.to_global(independent_field.stop_enemy_motion(entry, actors.to_local(from), actors.to_local(to)))
+				var p := _limit_terrain_enemy_motion(actors.to_local(from), actors.to_local(to))
+				return actors.to_global(independent_field.stop_enemy_motion(entry, actors.to_local(from), p))
 			var raid := world_events != null and world_events.raid_target(entry)
 			var target: Vector2 = actors.to_global(world_events.center) if raid else player.global_position
 			if raid:
@@ -2009,7 +2030,7 @@ func advance_combat_skills(delta: float, basic_attack_enabled := true) -> void:
 			var reach := 148.0
 			for entry in enemies:
 				var dist: float = player.position.distance_to(entry.body.position)
-				if dist < reach:
+				if dist < reach and _clip_terrain_bolt(player.position, entry.body.position).distance_squared_to(entry.body.position) < 0.20:
 					reach = dist
 					nearest = entry
 			if not nearest.is_empty():
@@ -2073,7 +2094,7 @@ func advance_basic_projectiles(delta: float) -> void:
 			var start: Vector2 = state.pos
 			var direction := start.direction_to(target.body.position)
 			var goal := start.move_toward(target.body.position, 620.0 * delta)
-			state.pos = _clip_combo_segment(start, goal) if state.pierce else goal
+			state.pos = _clip_combo_segment(start, goal) if state.pierce else _clip_terrain_bolt(start, goal)
 			var distance_to_target := (state.pos as Vector2).distance_to(target.body.position)
 			if not (state.pos as Vector2).is_equal_approx(goal):
 				state.finished = true
@@ -3112,7 +3133,7 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 	var ordinary_spawn: bool = entry.get("ordinary_spawn", false)
 	if ordinary_spawn:
 		paced_kills += 1
-	if not ordinary_spawn or paced_kills % enemy_config.normal_material_every == 0:
+	if entry.get("expedition_elite", false) or not ordinary_spawn or paced_kills % enemy_config.normal_material_every == 0:
 		drop_materials(at, entry.get("elite", false), body.kind == FIELD_ENEMY.Kind.MUSHROOM)
 	if kills == 8 and opening_supply_eligible:
 		for i in 3:

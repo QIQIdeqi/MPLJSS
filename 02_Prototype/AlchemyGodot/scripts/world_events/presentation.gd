@@ -157,7 +157,7 @@ func _update_navigation(drawing: bool) -> void:
 	var caption: String = runtime.offer_caption() if runtime.state == runtime.State.OFFERED else runtime.C.TITLES[runtime.kind]
 	# The local badge uses the projected hint layer below this shared guide.
 	# Offscreen navigation and the actionable F button stay on the guide itself.
-	guide.present(field, runtime.center, caption, _last_action, 0.0, -LOCAL_MARK_HEIGHT, false, other_pin)
+	guide.present(field, runtime.navigation_target(), caption, _last_action, 0.0, -LOCAL_MARK_HEIGHT, false, other_pin)
 
 func _has_world_ink() -> bool:
 	if runtime.state == runtime.State.OFFERED:
@@ -181,13 +181,13 @@ func _update_event_tracker(drawing: bool) -> void:
 		event_tracker.call("present", title, lines[0], identity + ":result", false, result_detail)
 		return
 	var objective: String = runtime.objective()
-	var detail: String = runtime.mastery_label()
+	var detail: String = runtime.hard_timer_label()
 	if runtime.kind == runtime.C.Kind.DEFEND:
 		# Countdown and HP change without restarting the title/background.
-		detail = "耐久 %d%%   ·   %d 秒   ·   精通 ≥70%%" % [ceili(runtime.objective_hp),
+		detail += "   ·   耐久 %d%%   ·   坚守 %d 秒" % [ceili(runtime.objective_hp),
 			ceili(maxf(0.0, runtime.DEFEND_TIME - runtime.elapsed))]
 		objective = "守住目标"
-	event_tracker.call("present", title, objective, identity, false, detail)
+	event_tracker.call("present", title, objective, identity, false, detail, runtime.mastery_label())
 
 func _draw_world() -> void:
 	_native_rings.clear()

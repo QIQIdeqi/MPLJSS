@@ -450,6 +450,9 @@ func _draw_boss_gate_minimap_marker() -> void:
 		minimap.draw_colored_polygon(PackedVector2Array([at + dir * 10.0, stem + wing, stem - wing]), cyan)
 
 func draw_minimap() -> void:
+	if is_instance_valid(field) and field.has_method("draw_authored_minimap"):
+		field.draw_authored_minimap(minimap)
+		return
 	if not is_instance_valid(field):
 		return
 	if field.is_infinite_field():

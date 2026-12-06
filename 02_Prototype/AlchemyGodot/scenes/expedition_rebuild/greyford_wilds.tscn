@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/battle.tscn" id="1"]
+[ext_resource type="Script" path="res://scripts/expedition_rebuild/field_v5.gd" id="2"]
+
+[node name="GreyfordWilds" instance=ExtResource("1")]
+script = ExtResource("2")
+level_id = &"greyford_wilds_lab"
+save_path = "user://greyford_wilds_unused.cfg"
