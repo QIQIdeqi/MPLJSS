@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+#include "res://shaders/painted_scenery_light.gdshaderinc"
+
 uniform sampler2D albedo_texture : source_color, filter_nearest_mipmap, repeat_disable;
 uniform float snow_cover : hint_range(0.0, 1.0);
 uniform float card_opacity : hint_range(0.0, 1.0) = 1.0;
@@ -27,8 +29,14 @@ void fragment() {
 	vec3 frost = mix(vec3(0.49, 0.61, 0.71), vec3(0.93, 0.97, 1.0), relief);
 	ALBEDO = mix(base.rgb, frost, coverage * (0.85 + 0.15 * relief));
 	ROUGHNESS = 0.94;
+	SPECULAR = 0.0;
 }
 
 void light() {
-	DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI;
+	float front_face = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	if (LIGHT_IS_DIRECTIONAL) {
+		DIFFUSE_LIGHT += front_face * ATTENUATION * LIGHT_COLOR / PI;
+	} else {
+		DIFFUSE_LIGHT += painted_local_light(LIGHT_COLOR, front_face, ATTENUATION, DIFFUSE_LIGHT);
+	}
 }

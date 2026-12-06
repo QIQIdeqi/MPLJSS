@@ -11,10 +11,15 @@ const BACK_RIDGE := Vector2(166, -2)
 const LEFT_EAVE := Vector2(-2, 98)
 const RIGHT_EAVE := Vector2(103, 101)
 const FAR_EAVE := Vector2(223, 65)
-const WHEEL_CENTER := Vector2(172, 155)
+# Center of the existing tailrace inlet (MillForecourt/ WheelTailrace).
+# The inlet is a fixed feature of this authored mill, not a camera-space anchor.
+const TAILRACE_INLET := Vector3(-7.22, 0.134, 3.14)
 
 var pixel_size: float
-var wheel: Node3D
+const WHEEL := preload("res://scripts/village_v2_waterwheel.gd")
+var wheel: WHEEL
+var wheel_bearing_center: Vector3
+var wheel_axle_direction: Vector3
 
 
 func build_mill(layout: Node3D, height: float) -> void:
@@ -31,12 +36,25 @@ func build_mill(layout: Node3D, height: float) -> void:
 		[-0.14, -0.06, -0.80, -0.88], Vector3.UP,
 		[RIGHT_EAVE, FRONT_RIDGE, BACK_RIDGE, FAR_EAVE])
 
-	wheel = preload("res://scripts/village_v2_waterwheel.gd").new()
+	# Take the real side-wall direction from the same seam coordinates the
+	# painted faces use. The axle must be horizontal and perpendicular to it.
+	var front_corner := from_pixel(Vector2(103, 218), 0.03)
+	var rear_corner := from_pixel(Vector2(223, 218), -0.71)
+	var along := Vector3(rear_corner.x - front_corner.x, 0.0, rear_corner.z - front_corner.z).normalized()
+	wheel_axle_direction = along.cross(Vector3.UP).normalized()
+	var inlet := to_local(TAILRACE_INLET)
+	var distance_along := clampf((inlet - front_corner).dot(along), 0.13,
+			Vector2(front_corner.x, front_corner.z).distance_to(Vector2(rear_corner.x, rear_corner.z)) - 0.13)
+	wheel_bearing_center = front_corner + along * distance_along
+	wheel_bearing_center.y = inlet.y + WHEEL.RADIUS_PX * pixel_size - 0.032
+	# Fit the outer part of the drum across the inlet and leave an axle sleeve
+	# between the stone wall and the inner rim.
+	var inlet_depth := (inlet - wheel_bearing_center).dot(wheel_axle_direction)
+	wheel = WHEEL.new()
 	wheel.name = "Waterwheel"
 	add_child(wheel)
-	wheel.position = from_pixel(WHEEL_CENTER, 0.055)
-	wheel.rotation.x = -PITCH
-	wheel.build(layout, pixel_size)
+	wheel.transform = Transform3D(Basis(along, Vector3.UP, wheel_axle_direction), wheel_bearing_center)
+	wheel.build(layout, pixel_size, inlet_depth, inlet.y - wheel_bearing_center.y)
 	for piece: MeshInstance3D in wheel.find_children("*", "MeshInstance3D", true, false):
 		object_fade.register_piece(piece)
 
@@ -65,10 +83,4 @@ func painted_face(layout: Node3D, part: String, pixels: PackedVector2Array,
 
 
 func extra_occluder_blocks(eye: Vector3, target: Vector3) -> bool:
-	var intersection: Variant = Plane(Vector3.BACK, 0.0).intersects_segment(
-		wheel.to_local(eye), wheel.to_local(target))
-	if intersection == null:
-		return false
-	var p: Vector3 = intersection
-	var radial := Vector2(p.x / (42.0 * pixel_size), p.y / (57.0 * pixel_size))
-	return radial.length_squared() <= 1.0
+	return wheel.blocks(eye, target)

@@ -1,5 +1,6 @@
 extends Node3D
 
+const WORLD_CAMERA_ZOOM := preload("res://scripts/world_camera_zoom.gd")
 const STREET_OFFSET := Vector3(0, 2.90, 6.24)
 const OVERVIEW_OFFSET := Vector3(0, 6.65, 3.84)
 const OUTDOOR_DOF := 0.04
@@ -10,6 +11,7 @@ const DAWN_AT_SECONDS := 46.0
 const WEATHER := preload("res://scripts/hd_village_weather.gd")
 const PUDDLES := preload("res://scripts/rain_puddles.gd")
 
+var world_zoom := WORLD_CAMERA_ZOOM.new()
 var camera: Camera3D
 var sun: DirectionalLight3D
 var atmosphere: Environment
@@ -152,3 +154,16 @@ func update_time_of_day(delta: float) -> void:
 	atmosphere.fog_density = 0.007 + clouds * 0.018
 	for i in local_lights.size():
 		local_lights[i].light_energy = (0.28 + 0.92 * dusk_amount + 1.18 * night_amount) * (0.93 + 0.07 * sin(clock * (3.0 + i)))
+
+
+
+func update_world_zoom(delta: float, accepts_wheel: bool) -> void:
+	world_zoom.advance(delta, accepts_wheel)
+
+
+func pose_with_world_zoom(offset: Vector3, strength := 1.0) -> Vector3:
+	return world_zoom.pose(offset, strength)
+
+
+func request_world_zoom(event: InputEvent) -> bool:
+	return world_zoom.wheel(event)

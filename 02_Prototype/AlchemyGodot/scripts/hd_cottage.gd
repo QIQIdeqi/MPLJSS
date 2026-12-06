@@ -1,5 +1,6 @@
 extends Node3D
 
+const EXTERIOR := preload("res://scripts/hd_cottage_exterior.gd")
 const STATE := preload("res://scripts/cottage_interior.gd")
 const BUILDING := preload("res://scripts/hd_village_building.gd")
 const TERRAIN := preload("res://scripts/hd_village_terrain.gd")
@@ -24,6 +25,7 @@ var stone_support: MeshInstance3D
 var door_step: MeshInstance3D
 var contact_materials: Array[StandardMaterial3D] = []
 var roof_snow: ShaderMaterial
+var exterior: EXTERIOR
 var roof: Sprite3D
 var base: Sprite3D
 var foundation: Sprite3D
@@ -52,6 +54,10 @@ func setup(world: Node3D, height: float, coordinates: VILLAGE_LAYOUT) -> void:
 	var wall_material := BUILDING.snow_material(FRONT, 1)
 	wall_material.render_priority = 3
 	front.material_override = wall_material
+	exterior = EXTERIOR.new()
+	exterior.name = "ProjectedExterior"
+	add_child(exterior)
+	exterior.build_exterior(roof, front, roof_snow, wall_material)
 	lamp = OmniLight3D.new()
 	lamp.name = "CottageInteriorLight"
 	lamp.light_color = Color("#FFB968")
@@ -175,10 +181,11 @@ func finish_contact_mesh(surface: SurfaceTool, node_name: String, color: Color) 
 
 func apply(t: float) -> void:
 	roof.set_instance_shader_parameter("card_opacity", 1.0 - t)
-	roof.visible = t < 1.0
+	roof.hide()
 	front.modulate.a = 1.0 - t
 	front.set_instance_shader_parameter("card_opacity", 1.0 - t)
-	front.visible = t < 1.0
+	front.hide()
+	exterior.set_cutaway(t)
 	interior_front.modulate.a = t * 0.28
 	interior_front.visible = t > 0.0
 	base.modulate.a = t
@@ -197,6 +204,10 @@ func apply(t: float) -> void:
 	lamp.visible = t > 0.0
 	exit_beacon.visible = t > 0.0
 	beacon_material.albedo_color = Color(1.0, 0.72, 0.4, 0.33 * t)
+
+func update_exterior_occlusion(eye: Vector3, feet: Vector3, delta: float) -> void:
+	exterior.update_fade(eye, feet, delta)
+
 
 func project_hull(camera: Camera3D) -> PackedVector2Array:
 	var points := PackedVector2Array()

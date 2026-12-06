@@ -42,6 +42,18 @@ func run() -> void:
 	var view: Node3D = village.village_view.world_view
 	expect(speech != null and not speech.visible and speech.mouse_filter == Control.MOUSE_FILTER_IGNORE,
 		"village mounts passive single-line speech view")
+	place(village, village.GATE)
+	act(village, &"interact")
+	expect(village.town_candidate == &"gate" and speech.visible and speech.npc_id == "npc_guard_stay"
+			and speech.message == "外面危险，现在千万别出去。" and not speech.from_player,
+		"locked fog gate warning belongs to the stay-behind guard")
+	expect(not village.town_notice.visible and not village.entry_select_ui.visible
+			and village.active_dialogue == null and is_zero_approx(view.dialogue_camera_amount)
+			and speech.anchor.is_equal_approx(view.project_speech_head("npc_guard_stay", false)),
+		"guard warning has no system banner, modal, or dialogue camera and follows the projected NPC")
+	village.town_prompt.pressed.emit()
+	expect(speech.visible and speech.npc_id == "npc_guard_stay" and speech.message == "外面危险，现在千万别出去。",
+		"clicking the prompt uses the same locked gate guard warning")
 	var villager: Resource = village.town_dialogue_at(&"V02")
 	place(village, villager.location + Vector2(35, 0))
 	act(village, &"interact")

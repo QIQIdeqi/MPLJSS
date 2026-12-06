@@ -188,6 +188,14 @@ func bind_outdoor(rig: Node3D) -> void:
 			if roadside_index % 2 == 0:
 				rig.add_lamp_at_world(card.global_position + Vector3.UP * 0.63, 2.35)
 			roadside_index += 1
+			var lamp := preload("res://scripts/village_v2_road_lamp.gd").new()
+			lamp.name = "RoadLampFacets"
+			card.get_parent().add_child(lamp, true)
+			if lamp.build_from_card(card):
+				card.hide()
+				full_layout.landmark_facets.append(lamp)
+			else:
+				lamp.queue_free()
 
 	# Include every world prop card in the playable scenery tree. Flat horizon
 	# art and shadow decals remain planes; authored houses were handled above.
@@ -202,12 +210,20 @@ func bind_outdoor(rig: Node3D) -> void:
 		var piece := projected_scenery.project(card, role)
 		if piece != null:
 			var material: ShaderMaterial = piece.surface_material
-			if material.shader == SCENERY_PROJECTION.VILLAGE_MATERIAL and not snowy_materials.has(material):
+			if material.shader == SCENERY_PROJECTION.VILLAGE_CARD_MATERIAL and not snowy_materials.has(material):
 				snowy_materials.append(material)
 
+	var weather_shaders: Dictionary[Shader, bool] = {}
 	for landmark in full_layout.landmark_facets:
 		for layer: Dictionary in landmark.layers:
-			snowy_materials.append(layer.node.material_override as ShaderMaterial)
+			var material := layer.node.material_override as ShaderMaterial
+			if material == null or material.shader == null or snowy_materials.has(material):
+				continue
+			if not weather_shaders.has(material.shader):
+				weather_shaders[material.shader] = material.shader.get_shader_uniform_list().any(
+					func(entry: Dictionary) -> bool: return String(entry.name) == "snow_cover")
+			if weather_shaders[material.shader]:
+				snowy_materials.append(material)
 
 	_bind_ground()
 	grass_surface.setup(full_layout)
@@ -310,6 +326,7 @@ func set_snow_cover(amount: float) -> void:
 		for mesh in snow_receivers:
 			mesh.material_overlay = snow_surface if amount > 0.0 else null
 	snow_cover = amount
+	projected_scenery.sync_snow(amount)
 	snow_surface.set_shader_parameter("snow_cover", amount)
 	for material in snowy_materials:
 		material.set_shader_parameter("snow_cover", amount)

@@ -460,7 +460,7 @@ func run() -> void:
 	check(villager.visible and villager.frame == 1, "villager stays in phase after the wrap")
 	step_at(village.GATE, 0.12)
 	key(&"interact")
-	check(not village.entry_select_ui.visible and village.town_notice.remaining == 2.2 and village.town_notice.line.text == village.town_objective(), "F at fog gate before V02 shows the current objective")
+	check(not village.entry_select_ui.visible and not village.town_notice.visible and village.town_speech.npc_id == "npc_guard_stay" and village.town_speech.message == "外面危险，现在千万别出去。", "F at fog gate before V02 gives the guard bubble")
 	key(&"alchemy")
 	check(not village.workbench_ui.visible and village.town_notice.remaining == 2.2, "outdoor Q before V04 gives a stage hint")
 	complete_both_ways(&"V02")

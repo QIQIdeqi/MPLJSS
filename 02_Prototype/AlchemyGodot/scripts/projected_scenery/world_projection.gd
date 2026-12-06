@@ -6,39 +6,62 @@ const PROFILE := preload("res://scripts/projected_scenery/profile.gd")
 const GEOMETRY := preload("res://scripts/projected_scenery/card_geometry.gd")
 const OBJECT := preload("res://scripts/projected_scenery/card_object.gd")
 const VILLAGE_MATERIAL := preload("res://scripts/hd_village_prop_snow.gdshader")
+const VILLAGE_CARD_MATERIAL := preload("res://shaders/village_painted_card.gdshader")
 const BLOSSOM_SHADER := preload("res://shaders/village_v2_bank_blossoms.gdshader")
 
 var objects: Array[OBJECT] = []
 var geometry := GEOMETRY.new()
 var _shadow_materials: Dictionary[Texture2D, StandardMaterial3D] = {}
 var _fallback_materials: Dictionary = {}
+var _converted_materials: Dictionary[ShaderMaterial, ShaderMaterial] = {}
 
 
 func project(card: Sprite3D, role: String, shading: ShaderMaterial = null,
 		uniform_fade := false, occludes := true) -> OBJECT:
 	if card.texture == null or card.region_enabled or not card.visible:
 		return null
-	var kind := PROFILE.choose(role, card.texture)
+	var kind := PROFILE.choose(role, card.texture, StringName(card.get_meta("projected_profile", &"")))
 	var data := geometry.build(card, kind)
 	if data.is_empty():
 		return null
 	var material := shading if shading else card.material_override as ShaderMaterial
 	if material == null:
 		material = village_material(card, kind)
+	if material.shader == VILLAGE_MATERIAL:
+		material = adapt_village_card(material)
+		card.material_override = material
+	if material.shader == VILLAGE_CARD_MATERIAL:
+		material.set_shader_parameter("preserve_painted_lighting", true)
 	var node := OBJECT.new()
 	node.name = card.name + "Depth"
 	card.get_parent().add_child(node, true)
+	var fade_uniform := &"card_opacity" if uniform_fade else (
+			&"material_card_opacity" if material.shader == VILLAGE_CARD_MATERIAL else &"")
 	node.build(card, data, geometry.image_for(card.texture), material, shadow_for(card.texture),
-			kind, uniform_fade, occludes and material.shader != BLOSSOM_SHADER)
+			kind, fade_uniform, occludes and material.shader != BLOSSOM_SHADER)
 	objects.append(node)
 	return node
 
+
+
+func adapt_village_card(original: ShaderMaterial) -> ShaderMaterial:
+	if not _converted_materials.has(original):
+		var ink := ShaderMaterial.new()
+		ink.shader = VILLAGE_CARD_MATERIAL
+		ink.render_priority = original.render_priority
+		for entry: Dictionary in ink.shader.get_shader_uniform_list():
+			var key: StringName = entry.name
+			var value: Variant = original.get_shader_parameter(key)
+			if value != null:
+				ink.set_shader_parameter(key, value)
+		_converted_materials[original] = ink
+	return _converted_materials[original]
 
 func village_material(card: Sprite3D, kind: StringName) -> ShaderMaterial:
 	var key := [card.texture, kind, card.modulate]
 	if not _fallback_materials.has(key):
 		var material := ShaderMaterial.new()
-		material.shader = VILLAGE_MATERIAL
+		material.shader = VILLAGE_CARD_MATERIAL
 		material.set_shader_parameter("albedo_texture", card.texture)
 		material.set_shader_parameter("tint", card.modulate)
 		material.set_shader_parameter("surface_kind", 0 if kind in [&"canopy", &"plant", &"bush"] else 8)

@@ -54,8 +54,8 @@ func build(kind: String, width: float, height: float, depth: float, layout: Node
 		add_child(chimney)
 		layout.card(self,"Bellows","full_restoration/bellows.png",Vector3(-x-0.25,0,z*0.8),0.47)
 
-func add_face(pool: PackedVector3Array,ids: Array,uv: PackedVector2Array,normal: Vector3,asset: String,layout: Node3D,casts: bool = true,posts: Array[Rect2] = [], topology := PackedInt32Array()) -> void:
-	var atlas: Texture2D = layout.texture("full_restoration/"+asset+".png")
+func add_face(pool: PackedVector3Array,ids: Array,uv: PackedVector2Array,normal: Vector3,asset: String,layout: Node3D,casts: bool = true,posts: Array[Rect2] = [], topology := PackedInt32Array(), atlas_override: Texture2D = null, painted_material: ShaderMaterial = null) -> void:
+	var atlas: Texture2D = atlas_override if atlas_override != null else layout.texture("full_restoration/"+asset+".png")
 	var builder := SurfaceTool.new()
 	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var triangles: Array[PackedVector3Array] = []
@@ -114,22 +114,27 @@ func add_face(pool: PackedVector3Array,ids: Array,uv: PackedVector2Array,normal:
 				uv_triangles.append(coords)
 	var mesh := builder.commit()
 	var display := MeshInstance3D.new()
-	display.name = asset
+	display.name = asset if not asset.is_empty() else "PaintedFacet"
 	display.mesh = mesh
 	display.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var visual := ShaderMaterial.new()
-	visual.shader = MATERIAL
-	visual.set_shader_parameter("albedo_texture",atlas)
-	visual.set_shader_parameter("surface_kind",7)
-	visual.set_shader_parameter("facet_front_faces_only",true)
-	visual.set_shader_parameter("facet_screen_dither",true)
+	var visual := painted_material
+	if visual == null:
+		visual = ShaderMaterial.new()
+		visual.shader = MATERIAL
+		visual.set_shader_parameter("albedo_texture",atlas)
+		visual.set_shader_parameter("surface_kind",7)
+		visual.set_shader_parameter("facet_front_faces_only",true)
+		visual.set_shader_parameter("facet_screen_dither",true)
 	display.material_override = visual
 	add_child(display,true)
 	var rgba := atlas.get_image()
 	if rgba.is_compressed():
 		rgba.decompress()
 	layers.append({"node":display,"triangles":triangles,"uv":uv_triangles,"image":rgba,"normal":normal})
-	object_fade.register_piece(display)
+	if painted_material != null:
+		object_fade.register_piece(display, func(alpha: float): painted_material.set_shader_parameter("card_opacity", alpha))
+	else:
+		object_fade.register_piece(display)
 	if casts:
 		var proxy := MeshInstance3D.new()
 		proxy.name = "StableShadow"
