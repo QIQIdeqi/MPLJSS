@@ -32,6 +32,10 @@ func build(card: Sprite3D, data: Dictionary, bitmap: Image, shading: ShaderMater
 	art.mesh = data.mesh
 	art.material_override = shading
 	art.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Preserve Sprite3D reflection eligibility even for shallow/short cards.
+	# Set the marker before SceneTree.node_added notices this visual child.
+	art.set_meta("projected_world_card", true)
+	art.layers = source.layers
 	add_child(art)
 	if not uniform_fade:
 		group_fade.register_piece(art)

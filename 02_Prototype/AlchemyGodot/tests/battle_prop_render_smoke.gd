@@ -96,6 +96,23 @@ func _run() -> void:
 		expect(fade_pixels > 0 and fade_pixels < full_pixels * 0.42, "alpha fade removes most pixels of only the blocking card")
 		expect(_different_pixels(restored, opaque) == 0, "restored scene matches original opaque rendering")
 		print("BATTLE PROP pixels full=%d faded=%d diff=%d" % [full_pixels, fade_pixels, _different_pixels(opaque, faded)])
+	var puddles := preload("res://scripts/rain_puddles.gd").new()
+	rig.add_child(puddles)
+	puddles.setup(rig.camera, func(_p: Vector2) -> float: return 0.0, 3721)
+	var small := Sprite3D.new()
+	small.texture = Landscape.OAK
+	small.pixel_size = 0.00015
+	small.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	landscape.generated.add_child(small)
+	var low_card = landscape.projected_scenery.project(small, "oak", shared, true)
+	if not rendered:
+		puddles._mark_reflector(low_card.art)
+		puddles._mark_reflector(low_card.shadow)
+	expect((low_card.art.global_transform * low_card.art.get_aabb()).size.y < 0.18,
+			"reflection fixture is shorter than the old mesh filter")
+	expect((low_card.art.layers & puddles.REFLECTED) != 0 and
+			(low_card.shadow.layers & puddles.REFLECTED) == 0,
+			"small projected art joins puddle reflection but its shadow proxy does not")
 	source.free()
 	distant.free()
 	viewport.queue_free()

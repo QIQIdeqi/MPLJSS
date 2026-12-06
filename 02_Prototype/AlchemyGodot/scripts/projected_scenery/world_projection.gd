@@ -27,7 +27,6 @@ func project(card: Sprite3D, role: String, shading: ShaderMaterial = null,
 		material = village_material(card, kind)
 	var node := OBJECT.new()
 	node.name = card.name + "Depth"
-	node.set_meta("projected_world_card", true)
 	card.get_parent().add_child(node, true)
 	node.build(card, data, geometry.image_for(card.texture), material, shadow_for(card.texture),
 			kind, uniform_fade, occludes and material.shader != BLOSSOM_SHADER)
