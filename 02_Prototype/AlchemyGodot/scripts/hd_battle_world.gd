@@ -141,7 +141,8 @@ func _on_ground_step() -> void:
 	play_ground_step(field.player, feet, dry_surface_at(Vector2(feet.x, feet.z)))
 
 ## Place the display over the flat landscape, but keep it in the normal world depth test.
-## Screen UV keeps the text/glyph sizing without compositing on top of actors or effects.
+## Screen UV maps projected world links without putting them above actors or effects.
+## Floating interaction UI does not use this depth-tested surface.
 func install_event_ground(capture: Texture2D) -> void:
 	event_ground_overlay = MeshInstance3D.new()
 	event_ground_overlay.name = "WorldEventGroundHints"

@@ -59,6 +59,7 @@ const BATTLE_SUMMARY := preload("res://ui/battle_summary.gd")
 const LOOT_MOTION := preload("res://scripts/run/loot_motion.gd")
 const LOOT_VISUAL := preload("res://scripts/run/loot_visual.gd")
 const LEVEL_FEEDBACK := preload("res://scripts/fx/level_up_feedback.gd")
+const LEVEL_ALCHEMY_AUTO_DELAY := 1.0
 const GATE_PROGRESS := preload("res://scripts/world_events/gate_progress.gd")
 const ALCHEMY_SYSTEM := preload("res://scripts/alchemy/alchemy_system.gd")
 const WORKSHOP_COMBAT := preload("res://scripts/alchemy/workshop_combat.gd")
@@ -124,6 +125,7 @@ var hurt_cooldown := 0.0
 var hp := MAX_HP
 var level_feedback: LEVEL_FEEDBACK
 var _level_alchemy_pending := false
+var _level_alchemy_remaining := 0.0
 var skill_points := 0
 var skill_draft: Array = []
 var skill_alchemy_panel: Control
@@ -1817,7 +1819,7 @@ func _physics_process(delta: float) -> void:
 	boss_gate_reveal_age = minf(BOSS_GATE_REVEAL_SECONDS, boss_gate_reveal_age + delta)
 	if is_instance_valid(level_feedback):
 		level_feedback.advance(delta)
-	if _maybe_open_level_alchemy():
+	if _maybe_open_level_alchemy(delta):
 		player.locked = true
 		return
 	if is_infinite_field():
@@ -2206,6 +2208,7 @@ func capture_run() -> Dictionary:
 		state[key] = get(key).duplicate(true) if get(key) is Array else get(key)
 	state.skill_points = skill_points
 	state.level_alchemy_pending = _level_alchemy_pending
+	state.level_alchemy_remaining = _level_alchemy_remaining
 	state.skill_draft = skill_draft.duplicate(true)
 	state.paced_kills = paced_kills
 	state.kills_by_kind = kills_by_kind.duplicate()
@@ -2242,6 +2245,7 @@ func restore_run(state: Dictionary) -> void:
 	paced_kills = maxi(0, int(state.get("paced_kills", 0)))
 	kills_by_kind = state.get("kills_by_kind", {}).duplicate()
 	_level_alchemy_pending = bool(state.get("level_alchemy_pending", false))
+	_level_alchemy_remaining = clampf(float(state.get("level_alchemy_remaining", 0.0)), 0.0, LEVEL_ALCHEMY_AUTO_DELAY) if _level_alchemy_pending else 0.0
 	skill_draft.assign(Array(state.get("skill_draft", [])).filter(func(card: Variant) -> bool:
 		return card is Dictionary and card.has("skill_id")))
 	rng.seed = int(state.get("rng_seed", rng.seed))
@@ -2279,8 +2283,11 @@ func on_brew_settled(accepted: bool, result: Dictionary) -> void:
 		persist()
 
 func present_level_gain(points_gained: int = 1) -> void:
-	if is_instance_valid(level_feedback) and stage_active and not ended:
-		_level_alchemy_pending = skill_points > 0
+	if not stage_active or ended:
+		return
+	_level_alchemy_pending = skill_points > 0 and has_free_skill_slot()
+	_level_alchemy_remaining = LEVEL_ALCHEMY_AUTO_DELAY if _level_alchemy_pending else 0.0
+	if is_instance_valid(level_feedback):
 		level_feedback.play(level, points_gained)
 		$Interface/CombatHUD.show_skill_point_gain()
 		_play_audio(level_sound)
@@ -2309,17 +2316,25 @@ func _skill_economy_available() -> bool:
 
 func can_open_skill_alchemy() -> bool:
 	return _skill_economy_available() and is_instance_valid(skill_alchemy_panel) \
-		and (not get_tree().paused or skill_alchemy_open()) and (skill_points > 0 or not skill_draft.is_empty())
+		and not _story_queue_overlay_open() and (not get_tree().paused or skill_alchemy_open()) and (skill_points > 0 or not skill_draft.is_empty())
 
-func _maybe_open_level_alchemy() -> bool:
+func has_free_skill_slot() -> bool:
+	return is_instance_valid(alchemy_system) and is_instance_valid(alchemy_system.skills) \
+		and alchemy_system.skills.runtimes.size() < alchemy_system.skills.max_skill_slots
+
+func _cancel_level_alchemy_open() -> void:
+	_level_alchemy_pending = false
+	_level_alchemy_remaining = 0.0
+
+func _maybe_open_level_alchemy(delta: float) -> bool:
 	if not _level_alchemy_pending:
 		return false
-	if skill_points <= 0:
-		_level_alchemy_pending = false
+	if skill_points <= 0 or not has_free_skill_slot():
+		_cancel_level_alchemy_open()
 		return false
-	# Keep the three-second caption and its fade, not only the initial burst.
-	if (is_instance_valid(level_feedback) and level_feedback.is_active()) \
-			or _story_queue_overlay_open() or not can_open_skill_alchemy():
+	_level_alchemy_remaining = move_toward(_level_alchemy_remaining, 0.0, maxf(0.0, delta))
+	# The caption has its own duration and must not gate the panel.
+	if not is_zero_approx(_level_alchemy_remaining) or not can_open_skill_alchemy():
 		return false
 	return toggle_skill_alchemy()
 
@@ -2332,12 +2347,9 @@ func toggle_skill_alchemy() -> bool:
 		return true
 	if not can_open_skill_alchemy():
 		return false
-	# Q pressed during the ceremony is already queued; do not freeze it mid-frame.
-	if _level_alchemy_pending and is_instance_valid(level_feedback) and level_feedback.is_active():
-		return true
 	if not skill_alchemy_panel.open():
 		return false
-	_level_alchemy_pending = false
+	_cancel_level_alchemy_open()
 	_skill_alchemy_in_charge_of_pause = true
 	get_tree().paused = true
 	return true
@@ -3360,7 +3372,7 @@ func finish(victory: bool) -> void:
 	ended = true
 	if is_instance_valid(level_feedback):
 		level_feedback.advance(LEVEL_FEEDBACK.DURATION)
-	_level_alchemy_pending = false
+	_cancel_level_alchemy_open()
 	if skill_alchemy_open():
 		skill_alchemy_panel.close_immediately()
 	if field_events:

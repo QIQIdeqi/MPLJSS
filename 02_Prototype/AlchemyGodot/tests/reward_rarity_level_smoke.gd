@@ -53,8 +53,10 @@ func run() -> void:
 	expect(field.level_camera_shake().length() > 0.0 and field.level_camera_shake().length() <= GAIN.MAX_SHAKE_PIXELS + 0.01,
 		"actual level-up produces bounded screen shake")
 	field._physics_process(GAIN.DURATION)
-	expect(not field.skill_alchemy_open() and not paused and field.level_camera_shake().is_zero_approx(),
-		"ceremony ends independently without auto-pausing combat")
+	expect(field.skill_alchemy_open() and paused and field.level_camera_shake().is_zero_approx(),
+		"automatic desk pauses after the independent level delay")
+	field.toggle_skill_alchemy()
+	await field.skill_alchemy_panel.closed
 	field.hp = field.MAX_HP - 27.0
 	var learnable := StringName(field.alchemy_system.upgrades._build_pool()[0].skill_id)
 	field.alchemy_system.skills.add_skill(learnable)
