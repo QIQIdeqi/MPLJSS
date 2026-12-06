@@ -8,6 +8,7 @@ const TAKES := {
 	&"snow": [preload("res://audio/footsteps/snow_a.wav"), preload("res://audio/footsteps/snow_b.wav")],
 	&"water": [preload("res://audio/footsteps/water_a.wav"), preload("res://audio/footsteps/water_b.wav")],
 }
+const PLAYER_STEP_TRIM_DB := -5.0
 const MIX_DB := {&"grass": -14.0, &"dirt": -12.5, &"wood": -10.5,
 		&"stone": -10.0, &"snow": -13.5, &"water": -8.5}
 
@@ -32,7 +33,7 @@ func play_surface(surface: StringName) -> void:
 	next_voice = 1 - next_voice
 	voice.stream = TAKES[surface][index]
 	voice.pitch_scale = rng.randf_range(0.96, 1.04)
-	voice.volume_db = float(MIX_DB[surface]) + rng.randf_range(-0.8, 0.8)
+	voice.volume_db = PLAYER_STEP_TRIM_DB + float(MIX_DB[surface]) + rng.randf_range(-0.8, 0.8)
 	if DisplayServer.get_name() != "headless":
 		voice.play()
 

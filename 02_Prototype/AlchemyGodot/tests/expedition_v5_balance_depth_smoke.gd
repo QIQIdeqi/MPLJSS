@@ -11,8 +11,28 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func run() -> void:
-	check(CURVE.terrain_level(Vector2i.ZERO)==1 and CURVE.terrain_level(Vector2i(-6,4))==7,
-		"terrain tier is fixed by signed geography")
+	if not OS.get_cmdline_user_args().has("--migration-test"):
+		quit(2)
+		return
+	var expected_xp := [0,55,117,189,271,363,465,575]
+	var expected_levels := [1,5,7,9,10,11,12,13]
+	for depth in expected_levels.size():
+		check(CURVE.expected_terrain_xp(depth)==expected_xp[depth]
+			and CURVE.terrain_level(Vector2i(depth, depth))==expected_levels[depth]
+			and CURVE.terrain_level(Vector2i(-depth, depth >> 1))==expected_levels[depth],
+			"expected XP enters the same tier in every direction at depth %d" % depth)
+	check(CURVE.expected_terrain_xp(18)-CURVE.expected_terrain_xp(17)==110,
+		"fixed per-ring budget saturates instead of matching the player")
+	var frontier := CURVE.terrain_level(Vector2i(3,0))
+	var farmed := CURVE.terrain_modifiers(frontier, 9)
+	var expected := CURVE.terrain_modifiers(frontier, 8)
+	var rushed := CURVE.terrain_modifiers(frontier, 5)
+	check(farmed.is_equal_approx(Vector2.ONE) and expected.x>1.0 and expected.x<1.20
+		and rushed.x>1.75 and rushed.y>1.25,
+		"same land is modestly threatening on the expected route and dangerous when rushed")
+	var first_rush := CURVE.terrain_modifiers(CURVE.terrain_level(Vector2i(1,0)),1)
+	check(first_rush.x<2.851 and first_rush.y<1.621 and CURVE.terrain_modifiers(5,4).x<1.3,
+		"the launch edge keeps legal bounded pressure for both rush and play")
 	check(CURVE.terrain_modifiers(5,5).is_equal_approx(Vector2.ONE), "equal tiers impose no modifier")
 	var red := CURVE.terrain_modifiers(7,3)
 	check(red.x>=1.85 and red.y>=1.25 and CURVE.terrain_modifiers(7,6).x<red.x,
@@ -40,7 +60,9 @@ func run() -> void:
 	var launch: Vector2=f.player.position
 	var skull=f.enemy_config.row_for_kind(E.Kind.SKELETON)
 	var slime=f.enemy_config.row_for_kind(E.Kind.SLIME)
-	var matched_key := Vector2i(3,0)
+	var matched_key := Vector2i(1,0)
+	var matched_level := CURVE.terrain_level(matched_key)
+	f.level=matched_level
 	f._load_chunk(matched_key)
 	var matched_bounds: Rect2=f.chunks[matched_key].bounds
 	var matched_at := matched_bounds.get_center()
@@ -49,16 +71,17 @@ func run() -> void:
 	check(f.alchemy_system.skills.add_skill(&"sk_blast_flask"),"first skill is learned by the real manager")
 	var runtime=f.alchemy_system.skills.runtime_for(&"sk_blast_flask")
 	var raw:float=runtime.damage()
-	var would_hit:=raw*CURVE.skill_damage_scale(4)
-	check(float(a.max_hp)>would_hit and float(b.max_hp)<would_hit, "Lv4 midline survives one rank-1 area hit, fodder does not")
+	var would_hit:=raw*CURVE.skill_damage_scale(matched_level)
+	check(float(a.max_hp)>would_hit and float(b.max_hp)<would_hit, "equal-tier midline survives one rank-1 area hit, fodder does not")
 	var hit:float=f.damage_brew_enemy(a,raw,0,1,Color.WHITE)
-	check(is_equal_approx(hit,would_hit) and a.hp>0.0 and a.hp<1.0, "real damage path applies the same coefficient")
+	check(is_equal_approx(hit,would_hit) and a.hp>0.0 and is_equal_approx(a.hp, a.max_hp-hit), "real damage path applies the same coefficient")
 	var preview: UpgradeManager=f.alchemy_system.upgrades
 	var rows: Array=preview.equipped_rank_stats(runtime)
 	var damage_rows:=rows.filter(func(r: Dictionary)->bool: return r.key=="Damage")
 	check(damage_rows.size()==1 and is_equal_approx(damage_rows[0].before,would_hit),
 		"numeric skill comparison uses real stage damage")
-	check(is_equal_approx(BASE.bolt_damage(4),f.basic_bolt_damage()),"baseline auto attack still has its independent scale")
+	check(is_equal_approx(BASE.bolt_damage(matched_level),f.basic_bolt_damage()),"baseline auto attack still has its independent scale")
+	f.level=4
 	f.hp=34.0
 	f.heal_player(9999)
 	check(is_equal_approx(f.hp,f.max_health()), "healing uses the new cap, not the old constant")

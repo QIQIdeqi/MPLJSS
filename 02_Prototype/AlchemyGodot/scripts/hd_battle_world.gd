@@ -25,12 +25,16 @@ const SIMPLE_FAMILY_FX := preload("res://scripts/simple_family_fx.gd")
 const COMBO_FX_DATA := preload("res://scripts/combo_fx_composition.gd")
 const COMBO_FX_WORLD := preload("res://scripts/combo_fx_world.gd")
 const SPLIT_ALCHEMY_FX := preload("res://scripts/split_alchemy_fx.gd")
+const FLOAT_TEXT := preload("res://scripts/fx/combat_float_text.gd")
 const UNITS_PER_PIXEL := 0.01
 const EVENT_RING_HEIGHT := 0.012
 const EVENT_RING_SEGMENTS := 64
 const ACTOR_CARD_TILT := deg_to_rad(-27.0)
 const PLAYER_ART_LAYER := 2
 const SOURCE_HIDDEN_LAYER := 4
+# Bound includes the entire largest material aura and its little motes.
+const LOOT_FRUSTUM_MARGIN := 0.88
+const LOOT_CARD_POOL_LIMIT := 48
 const GENERATED_FRAME := 256
 const GENERATED_COLS := 6
 const GENERATED_COUNT := 24
@@ -41,6 +45,7 @@ var player_lantern: OmniLight3D
 var portal_beam: Sprite3D
 var landscape: LANDSCAPE
 var actor_cards: Dictionary[int, Sprite3D] = {}
+var _loot_card_pool: Array[Sprite3D] = []
 var raised_hits: Array[Node2D] = []
 var attack_effects := Node3D.new()
 var combo_effects := COMBO_FX_WORLD.new()
@@ -62,6 +67,9 @@ var event_ground_active := false
 var _previous_event_rings: Array[Dictionary] = []
 var tracked_projectiles: Array[Dictionary] = []
 var damage_numbers: Array[Label3D] = []
+var _damage_serial := 0
+var _hit_burst_frame := -1
+var _hit_bursts := 0
 
 static func world_at(point: Vector2) -> Vector3:
 	return Vector3(point.x, 0.0, point.y) * UNITS_PER_PIXEL
@@ -282,6 +290,8 @@ func clear_skill_fx() -> void:
 	raised_hits.clear()
 	tracked_projectiles.clear()
 	damage_numbers.clear()
+	_hit_burst_frame = -1
+	_hit_bursts = 0
 
 func rebuild() -> void:
 	var next_seed: int = field.infinite_layout.seed_value if field.is_infinite_field() else field.terrain_seed
@@ -399,38 +409,7 @@ func update_actor_cards() -> void:
 	if field.world_events and is_instance_valid(field.world_events.objective_art):
 		var objective: Sprite2D = field.world_events.objective_art
 		update_card(objective, objective.position, live)
-	for pickup in field.pickups:
-		var source: Sprite2D = pickup.sprite
-		if is_instance_valid(source) and not source.is_queued_for_deletion():
-			var is_new := not actor_cards.has(source.get_instance_id())
-			var card := update_card(source, source.position, live, true)
-			card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
-			card.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-			card.offset.y = 0.0
-			card.position.y = 0.07 - source.offset.y * source.scale.y * UNITS_PER_PIXEL
-			if is_new and is_instance_valid(pickup.motes):
-				var motes := add_particles(card, pickup.motes.color_ramp)
-				motes.top_level = true
-				motes.position = card.position + Vector3.UP * 0.1
-				motes.amount = 9
-				motes.lifetime = 0.68
-				motes.direction = Vector3.UP
-				motes.spread = 27.0
-				motes.gravity = Vector3.UP * 0.18
-				motes.initial_velocity_min = 0.2
-				motes.initial_velocity_max = 0.45
-				motes.emitting = true
-				pickup.motes.visibility_layer = SOURCE_HIDDEN_LAYER
-	for drop in field.material_drops:
-		var source: Sprite2D = drop.sprite
-		if is_instance_valid(source) and not source.is_queued_for_deletion():
-			var card := update_card(source, source.position, live, true)
-			card.visible = source.visible
-			card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
-			card.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-			card.offset.y = 0.0
-			card.position.y = 0.11 + 0.03 * sin(field.material_drop_float * 5.0 + source.position.x) \
-				+ float(drop.get("height", 0.0)) * UNITS_PER_PIXEL
+	_update_loot_cards(live)
 	for i in range(raised_hits.size() - 1, -1, -1):
 		var hit: Node2D = raised_hits[i]
 		if not is_instance_valid(hit) or hit.is_queued_for_deletion():
@@ -449,8 +428,116 @@ func update_actor_cards() -> void:
 		portal_beam.visible = is_instance_valid(field.portal)
 	for id in actor_cards.keys():
 		if not live.has(id):
-			actor_cards[id].queue_free()
+			var card: Sprite3D = actor_cards[id]
 			actor_cards.erase(id)
+			if card.has_meta(&"loot_card"):
+				_recycle_loot_card(card)
+			else:
+				card.queue_free()
+
+
+func _update_loot_cards(live: Dictionary[int, bool]) -> void:
+	# Test the actual current camera, not gameplay distance. An aura, a
+	# fountain arc, or XP motes crossing the frame edge still need a card.
+	var planes: Array[Plane] = camera.get_frustum() if is_instance_valid(camera) and camera.is_inside_tree() else []
+	var xp_clock: float = field.run_time * 7.0
+	for i in field.pickups.size():
+		var pickup: Dictionary = field.pickups[i]
+		var source: Sprite2D = pickup.sprite
+		if not is_instance_valid(source) or source.is_queued_for_deletion():
+			continue
+		var height := (5.0 + 2.5 * sin(xp_clock + i) + float(pickup.get("height", 0.0))) * UNITS_PER_PIXEL
+		_update_loot_card(source, height + 0.07, live, planes, pickup.motes)
+	var clock: float = field.material_drop_float * 5.0
+	for drop: Dictionary in field.material_drops:
+		var source: Sprite2D = drop.sprite
+		if not is_instance_valid(source) or source.is_queued_for_deletion():
+			continue
+		var height := 0.11 + 0.03 * sin(clock + source.position.x) + float(drop.get("height", 0.0)) * UNITS_PER_PIXEL
+		_update_loot_card(source, height, live, planes)
+
+
+func _update_loot_card(source: Sprite2D, height: float, live: Dictionary[int, bool],
+		planes: Array[Plane], motes_2d: CPUParticles2D = null) -> void:
+	if source.visibility_layer != SOURCE_HIDDEN_LAYER:
+		source.visibility_layer = SOURCE_HIDDEN_LAYER
+	if is_instance_valid(motes_2d):
+		# Only the HD proxy emits here; the 2D fallback has its own renderer.
+		if motes_2d.visibility_layer != SOURCE_HIDDEN_LAYER:
+			motes_2d.visibility_layer = SOURCE_HIDDEN_LAYER
+		if motes_2d.emitting:
+			motes_2d.emitting = false
+	if not source.visible or not source.texture:
+		return
+	var pos := world_at(source.position) + Vector3.UP * height
+	for plane in planes:
+		if plane.distance_to(pos) > LOOT_FRUSTUM_MARGIN:
+			return
+	var id := source.get_instance_id()
+	live[id] = true
+	var card: Sprite3D = actor_cards.get(id)
+	if not is_instance_valid(card):
+		card = _acquire_loot_card(source, pos, motes_2d)
+		actor_cards[id] = card
+	else:
+		# Appearance is immutable after a drop is mounted. Bob/flight/magnet
+		# only move the same world position; static art is not reuploaded.
+		card.position = pos
+
+
+func _acquire_loot_card(source: Sprite2D, pos: Vector3, motes_2d: CPUParticles2D) -> Sprite3D:
+	var card: Sprite3D
+	if _loot_card_pool.is_empty():
+		card = Sprite3D.new()
+		card.set_meta(&"loot_card", true)
+		card.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+		card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+		card.shaded = false
+		card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		card.rotation.x = ACTOR_CARD_TILT
+		add_child(card)
+	else:
+		card = _loot_card_pool.pop_back()
+	card.position = pos
+	var unit := maxf(absf(source.global_scale.y), 0.0001)
+	card.pixel_size = unit * UNITS_PER_PIXEL
+	card.scale.x = absf(source.global_scale.x) / unit
+	card.offset = Vector2(source.offset.x, 0.0)
+	card.centered = source.centered
+	card.texture = source.texture
+	card.modulate = source.modulate
+	card.show()
+	var motes: CPUParticles3D = card.get_meta(&"loot_motes") if card.has_meta(&"loot_motes") else null
+	if is_instance_valid(motes_2d):
+		if not is_instance_valid(motes):
+			motes = add_particles(card, motes_2d.color_ramp)
+			card.set_meta(&"loot_motes", motes)
+			motes.top_level = true
+			motes.amount = 9
+			motes.lifetime = 0.68
+			motes.direction = Vector3.UP
+			motes.spread = 27.0
+			motes.gravity = Vector3.UP * 0.18
+			motes.initial_velocity_min = 0.2
+			motes.initial_velocity_max = 0.45
+		motes.global_position = card.global_position + Vector3.UP * 0.1
+		motes.show()
+		motes.restart()
+		motes.emitting = true
+	return card
+
+
+func _recycle_loot_card(card: Sprite3D) -> void:
+	card.hide()
+	var motes: CPUParticles3D = card.get_meta(&"loot_motes") if card.has_meta(&"loot_motes") else null
+	if is_instance_valid(motes):
+		motes.emitting = false
+		motes.hide()
+	if _loot_card_pool.size() < LOOT_CARD_POOL_LIMIT:
+		_loot_card_pool.append(card)
+	else:
+		card.queue_free()
+
 
 func make_portal_beam() -> Sprite3D:
 	var beam := Sprite3D.new()
@@ -676,34 +763,51 @@ func _update_tracked_fx(delta: float) -> void:
 		entry.node.position = world_at(state.pos) + Vector3.UP * 0.34
 		entry.particles.speed_scale = 1.0 if delta > 0.0 else 0.0
 
-func show_damage_feedback(at: Vector2, amount: float) -> void:
-	_skill_burst(at, Color("#e9e3c2"), 7, 0.48, 0.14)
-	show_combat_text(at, "−%d" % ceili(amount), Color("#f5ecd4"))
+func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0) -> void:
+	if amount <= 0.0:
+		return
+	# The hit flash still happens on every target; only secondary motes are
+	# budgeted to avoid dozens of new GPU emitters for a single AoE frame.
+	var frame := Engine.get_process_frames()
+	if frame != _hit_burst_frame:
+		_hit_burst_frame = frame
+		_hit_bursts = 0
+	if _hit_bursts < 8:
+		_hit_bursts += 1
+		_skill_burst(at, Color("#e9e3c2"), 7, 0.48, 0.14)
+	var look := FLOAT_TEXT.classify(amount,basic_hit)
+	show_combat_text(at,look.text,look.ink,look)
 
-func show_combat_text(at: Vector2, message: String, color: Color) -> void:
-	for i in range(damage_numbers.size() - 1, -1, -1):
-		if not is_instance_valid(damage_numbers[i]):
-			damage_numbers.remove_at(i)
-	if damage_numbers.size() >= 24:
-		damage_numbers.pop_front().queue_free()
+func show_combat_text(at: Vector2, message: String, color: Color, look := {}) -> void:
+	var tier := int(look.get("tier",FLOAT_TEXT.Tier.STATUS))
+	if not FLOAT_TEXT.admit(damage_numbers,tier):
+		return
 	var number := Label3D.new()
 	number.name = "HitDamage"
+	number.set_meta(&"combat_text_tier",tier)
 	number.text = message
-	number.font_size = 28
-	number.outline_size = 6
+	number.font_size = roundi(28.0 * float(look.get("size",1.0)))
+	number.outline_size = 7 if tier == FLOAT_TEXT.Tier.BURST else 5
+	number.outline_modulate = FLOAT_TEXT.UMBER
+	number.render_priority = tier * 2
+	number.outline_render_priority = tier * 2 - 1
+	if tier in [FLOAT_TEXT.Tier.HEAVY,FLOAT_TEXT.Tier.BURST]:
+		number.font = FLOAT_TEXT.face(tier)
 	number.pixel_size = 0.0075
 	number.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	number.no_depth_test = true
 	number.shaded = false
 	number.modulate = color
-	number.position = world_at(at) + Vector3.UP * 0.85
+	var side := FLOAT_TEXT.drift(_damage_serial) * UNITS_PER_PIXEL if not look.is_empty() else 0.0
+	_damage_serial += 1
+	var camera_right := camera.global_transform.basis.x if is_instance_valid(camera) else Vector3.RIGHT
+	number.position = world_at(at) + Vector3.UP * 0.85 + camera_right * side
 	number.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	attack_effects.add_child(number)
 	damage_numbers.append(number)
-	var rise := number.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
-	rise.tween_property(number, "position:y", number.position.y + 0.3, 0.46).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	rise.parallel().tween_property(number, "modulate:a", 0.0, 0.21).set_delay(0.25)
-	rise.tween_callback(number.queue_free)
+	var rise := .43 if tier == FLOAT_TEXT.Tier.BURST else (.36 if tier == FLOAT_TEXT.Tier.HEAVY else .30)
+	FLOAT_TEXT.animate(number,number.position + Vector3.UP * rise + camera_right * side * .44,
+		tier,float(look.get("lifetime",.46)),camera_right * UNITS_PER_PIXEL)
 
 func _skill_sheet(at: Vector2, atlas: Texture2D, diameter_px: float) -> void:
 	var key := atlas.resource_path

@@ -2,17 +2,25 @@ extends "res://scripts/expedition_rebuild/scenery_v3.gd"
 ## Paint streamed terrain using the same cell mask as collision. Logical seams
 ## neither create a terrain rim nor change how the world texture is sampled.
 
-const OBSTACLE_ART := "res://scripts/expedition_rebuild/obstacle_art_v5.gd"
+const OBSTACLE_ART := preload("res://scripts/expedition_rebuild/obstacle_art_v5.gd")
 
 static var _chunk_shader: Shader
 var _origin := Vector2.ZERO
 var _biome := ""
 var _chunk_seed := 0
-var _mark_art: Script
 var _chunk_bounds := Rect2()
 var _watercourse: Array[Rect2] = []
 var _paint_path := PackedFloat32Array()
 var _ford_tiles := PackedFloat32Array()
+var _phase := 0
+var _mark_index := 0
+var _prop_index := 0
+var _prop_rng := RandomNumberGenerator.new()
+var _rim_y := 1
+var _rim_count := 0
+var _rim_bank: SurfaceTool
+var _prepared: Dictionary
+var _prepared_marks: Dictionary
 
 class PaintRoot extends Node3D:
 	var _actor: Node2D
@@ -65,53 +73,117 @@ static func build_chunk(parent: Node3D, chunk: Dictionary, units_per_pixel: floa
 	var painter := new()
 	return painter._paint(parent, chunk, units_per_pixel)
 
-func _paint(parent: Node3D, chunk: Dictionary, units_per_pixel: float) -> Node3D:
+static func prepare_ground(chunk: Dictionary, art_unit := 0.0) -> Dictionary:
+	# Only pure arrays here; texture creation and all SceneTree operations
+	# happen on the rendering thread after the worker result is handed off.
+	var painter := new()
+	if not painter._configure_chunk(chunk):
+		return {}
+	var data := painter._ground_arrays()
+	if art_unit > 0.0:
+		data.marks = painter._prepare_marks(art_unit)
+	return data
+
+
+func _configure_chunk(chunk: Dictionary) -> bool:
 	var grid: Dictionary = chunk.get("grid", {})
 	_grid = grid.get("size", Vector2i.ZERO)
 	_cells = grid.get("open", PackedByteArray())
 	_cell = float(grid.get("cell_size", 24.0))
 	_origin = grid.get("origin", Vector2.ZERO)
 	if _grid.x <= 0 or _grid.y <= 0 or _cells.size() != _grid.x * _grid.y or _cell <= 0.0:
-		return null
-	_unit = units_per_pixel
+		return false
 	_map = chunk
 	_biome = String(chunk.get("biome", "field"))
 	_chunk_seed = int(hash([chunk.get("seed", 0), Vector2i(_origin), _biome]))
-	_visual_rng.seed = _chunk_seed
 	_chunk_bounds = Rect2(Vector2.ZERO, Vector2(_grid) * _cell)
-	var painter_root := PaintRoot.new()
-	_host = painter_root
-	_host.name = "PaintedChunk_%s" % str(Vector2i(_origin / _cell))
-	parent.add_child(_host)
-	_host.position = _at(_origin, 0.0)
-	_host.set_meta("chunk_origin", _origin)
-	_host.set_meta("biome", _biome)
-	_mark_art = load(OBSTACLE_ART) if ResourceLoader.exists(OBSTACLE_ART) else null
 	for mark in chunk.get("terrain_marks", []):
 		if String(mark.get("kind", "")) in ["river", "stream", "water", "watercourse"]:
 			var rect: Rect2 = mark.get("bounds", Rect2())
 			rect.position -= _origin
 			_watercourse.append(rect)
-	_paint_feature_field()
-	_terrain(_make_chunk_mask())
-	_paint_marks()
-	_paint_plain_props()
-	_paint_meadow_understory()
-	_paint_rims()
-	_dress_verges()
-	_scatter_low_cover()
-	var gate: Dictionary = chunk.get("boss_gate", {})
-	if not gate.is_empty():
-		_add_survey_gate(gate)
-	painter_root.configure_view(parent, units_per_pixel)
+	return true
+
+
+func begin_chunk(parent: Node3D, chunk: Dictionary, units_per_pixel: float, prep: Dictionary = {}) -> Node3D:
+	if not is_instance_valid(parent) or units_per_pixel <= 0.0 or not _configure_chunk(chunk):
+		return null
+	_unit = units_per_pixel
+	_visual_rng.seed = _chunk_seed
+	_prop_rng.seed = hash([_chunk_seed, "prop-geometry"])
+	_host = PaintRoot.new()
+	_host.name = "PaintedChunk_%s" % str(Vector2i(_origin / _cell))
+	parent.add_child(_host)
+	_host.position = _at(_origin, 0.0)
+	_host.set_meta("chunk_origin", _origin)
+	_host.set_meta("biome", _biome)
+	_prepared = prep
+	_prepared_marks = prep.get("marks", {})
 	return _host
+
+
+func _paint(parent: Node3D, chunk: Dictionary, units_per_pixel: float) -> Node3D:
+	var host := begin_chunk(parent, chunk, units_per_pixel)
+	if host != null:
+		while not paint_next():
+			pass
+	return host
+
+
+## At most one major feature, trail prop or strip of bank terrain attaches
+## to the visual tree per outer-world render frame, without losing any art.
+func paint_next() -> bool:
+	if not is_instance_valid(_host):
+		return true
+	match _phase:
+		0:
+			var data := _prepared if not _prepared.is_empty() else _ground_arrays()
+			_wet = data.wet
+			_paint_path = data.paths
+			_terrain(ImageTexture.create_from_image(Image.create_from_data(_grid.x, _grid.y, false, Image.FORMAT_RGBA8, data.pixels)))
+			_prepared = {}
+		1:
+			var marks: Array = _map.get("terrain_marks", [])
+			if _mark_index < marks.size():
+				_paint_mark(marks[_mark_index], _mark_index)
+				_prepared_marks.erase(_mark_index)
+				_mark_index += 1
+				return false
+		2:
+			var props: Array = _map.get("dressing_props", [])
+			if _prop_index < props.size():
+				_paint_plain_prop(props[_prop_index], _prop_rng)
+				_prop_index += 1
+				return false
+		3:
+			_paint_meadow_understory()
+		4:
+			if not _paint_rim_strip():
+				return false
+		5:
+			_dress_verges()
+		6:
+			_scatter_low_cover()
+		7:
+			var gate: Dictionary = _map.get("boss_gate", {})
+			if not gate.is_empty():
+				_add_survey_gate(gate)
+			(_host as PaintRoot).configure_view(_host.get_parent(), _unit)
+			_phase += 1
+			return true
+		_:
+			return true
+	_phase += 1
+	return false
+
 
 func _in_sample(p: Vector2i) -> bool:
 	# Boundary rows have identical walk masks on opposite sides of a seam.
 	# Extend the edge sample instead of counting unstreamed ground as a wall.
 	return _is_open(p.clamp(Vector2i.ZERO, _grid - Vector2i.ONE))
 
-func _make_chunk_mask() -> ImageTexture:
+func _ground_arrays() -> Dictionary:
+	_paint_feature_field()
 	var pixels := PackedByteArray()
 	pixels.resize(_cells.size() * 4)
 	_wet.resize(_cells.size())
@@ -144,7 +216,7 @@ func _make_chunk_mask() -> ImageTexture:
 			# The ford contract belongs to the same route mask. Existing terrain
 			# shader maps this higher alpha on walkable cells to weathered planks.
 			pixels[index * 4 + 3] = roundi(maxf(_wet[index], _ford_tiles[index] * fade) * 255.0)
-	return ImageTexture.create_from_image(Image.create_from_data(_grid.x, _grid.y, false, Image.FORMAT_RGBA8, pixels))
+	return {"pixels":pixels, "wet":_wet, "paths":_paint_path}
 
 func _paint_feature_field() -> void:
 	_paint_path.resize(_cells.size())
@@ -251,37 +323,59 @@ static func _ground_shader_source() -> String:
 """)
 	return source
 
-func _paint_marks() -> void:
-	for world_mark: Dictionary in _map.get("terrain_marks", []):
-		var mark := world_mark.duplicate()
-		mark.center = Vector2(mark.get("center", _origin)) - _origin
-		var bounds: Rect2 = mark.get("bounds", Rect2())
-		bounds.position -= _origin
-		mark.bounds = bounds
-		var main: Vector2 = mark.center
-		var k := String(mark.get("kind", ""))
-		if not _chunk_bounds.grow(-36).has_point(main) or k in ["river", "stream", "water", "watercourse"]:
+func _local_mark(world_mark: Dictionary) -> Dictionary:
+	var mark := world_mark.duplicate()
+	mark.center = Vector2(mark.get("center", _origin)) - _origin
+	var bounds: Rect2 = mark.get("bounds", Rect2())
+	bounds.position -= _origin
+	mark.bounds = bounds
+	return mark
+
+
+func _mark_in_render_bounds(mark: Dictionary) -> bool:
+	var k := String(mark.get("kind", ""))
+	return _chunk_bounds.grow(-36).has_point(mark.center) and not k in ["river", "stream", "water", "watercourse"]
+
+
+func _prepare_marks(art_unit: float) -> Dictionary:
+	var ready := {}
+	var marks: Array = _map.get("terrain_marks", [])
+	for i in marks.size():
+		var mark := _local_mark(marks[i])
+		if _mark_in_render_bounds(mark):
+			ready[i] = OBSTACLE_ART.prepare(mark, art_unit, _chunk_seed, _occupied_for_art.bind(24.0))
+	return ready
+
+
+func _paint_mark(world_mark: Dictionary, index: int) -> void:
+	var mark := _local_mark(world_mark)
+	if not _mark_in_render_bounds(mark):
+		return
+	var main: Vector2 = mark.center
+	var bounds: Rect2 = mark.bounds
+	var k := String(mark.get("kind", ""))
+	var obstacle := OBSTACLE_ART.attach_prepared(_host, _prepared_marks[index]) if _prepared_marks.has(index) \
+		else OBSTACLE_ART.build(_host, mark, _unit, _chunk_seed, _occupied_for_art.bind(24.0))
+	if is_instance_valid(obstacle):
+		return
+	if k in ["giant_tree", "giant_oak", "old_oak", "tree", "tree_island"] and not _at_is_open(main):
+		_card(main, OAK, 5.4, Color("#cabd8c"))
+		for dx in [-56, 40, 69]:
+			if not _at_is_open(main + Vector2(dx, 25)):
+				_card(main + Vector2(dx, 25), ROCK, 0.57, Color("#938570"))
+	var woodland := k in ["woods", "forest", "tree_island", "brush", "brushline", "giant_tree", "grove"]
+	var count := 15 if woodland else 8
+	for i in count:
+		var angle := TAU * (float(i) / count) + _visual_rng.randf_range(-.15,.15)
+		var center := main + Vector2.from_angle(angle) * bounds.size * _visual_rng.randf_range(.13,.42)
+		if not _occupied_for_art(center, 29.0):
 			continue
-		if _mark_art and _mark_art.has_method("build") and is_instance_valid(_mark_art.build(_host, mark, _unit, _chunk_seed, _occupied_for_art.bind(24.0))):
-			continue
-		if k in ["giant_tree", "giant_oak", "old_oak", "tree", "tree_island"] and not _at_is_open(main):
-			_card(main, OAK, 5.4, Color("#cabd8c"))
-			for dx in [-56, 40, 69]:
-				if not _at_is_open(main + Vector2(dx, 25)):
-					_card(main + Vector2(dx, 25), ROCK, 0.57, Color("#938570"))
-		var woodland := k in ["woods", "forest", "tree_island", "brush", "brushline", "giant_tree", "grove"]
-		var count := 15 if woodland else 8
-		for i in count:
-			var angle := TAU * (float(i) / count) + _visual_rng.randf_range(-.15,.15)
-			var center := main + Vector2.from_angle(angle) * bounds.size * _visual_rng.randf_range(.13,.42)
-			if not _occupied_for_art(center, 29.0):
-				continue
-			if woodland:
-				var pines: Array[Texture2D] = [PINE_A, PINE_B, PINE_C]
-				_card(center, pines[_visual_rng.randi_range(0,2)], _visual_rng.randf_range(1.35, 2.62), Color("#a6b594"))
-			else:
-				var color := Color("#9e9482") if k in ["ruins", "wall", "building"] else Color("#a5a18a")
-				_card(center, ROCK, _visual_rng.randf_range(.5,1.1), color)
+		if woodland:
+			var pines: Array[Texture2D] = [PINE_A, PINE_B, PINE_C]
+			_card(center, pines[_visual_rng.randi_range(0,2)], _visual_rng.randf_range(1.35, 2.62), Color("#a6b594"))
+		else:
+			var color := Color("#9e9482") if k in ["ruins", "wall", "building"] else Color("#a5a18a")
+			_card(center, ROCK, _visual_rng.randf_range(.5,1.1), color)
 
 func _occupied_for_art(p: Vector2, radius: float) -> bool:
 	if not _chunk_bounds.grow(-radius - 12.0).has_point(p) or _at_is_open(p) or _at_is_wet(p):
@@ -291,45 +385,39 @@ func _occupied_for_art(p: Vector2, radius: float) -> bool:
 			return false
 	return true
 
-func _paint_plain_props() -> void:
-	var props: Array = _map.get("dressing_props", [])
-	if props.is_empty():
-		return
+func _paint_plain_prop(prop: Dictionary, rng: RandomNumberGenerator) -> void:
 	var bark := _mat("trail_worn_wood", WOOD, Color("#a19173"))
 	var grain := _mat("trail_end_grain", preload("res://art/village_hd/WoodGrain.png"), Color("#c3a273"))
 	var iron := _mat("trail_rusted_iron", STONE, Color("#58584c"))
 	var stone := _mat("trail_lichen_stone", STONE, Color("#aaa58a"))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([_chunk_seed,"prop-geometry"])
-	for prop: Dictionary in props:
-		var anchor := Node3D.new()
-		anchor.name = "Trail_"+String(prop.kind)
-		anchor.position = _at(Vector2(prop.center)-_origin,0.0)
-		anchor.rotation.y = -PI*.5 if prop.vertical else 0.0
-		anchor.set_meta("footprint",prop.bounds)
-		_host.add_child(anchor,true)
-		var footprint: Vector2 = prop.bounds.size*_unit
-		var length := footprint.y if prop.vertical else footprint.x
-		var depth := footprint.x if prop.vertical else footprint.y
-		match String(prop.kind):
-			"fence":
-				_fence_run(anchor,length,depth,bark,grain,rng)
-			"crate_stack":
-				_crate_pile(anchor,length,depth,bark,grain,iron,rng)
-			"wall":
-				var stones := maxi(2,roundi(length/.19))
-				var block := length/stones
-				for i in stones:
-					var h := rng.randf_range(.18,.32)
-					var rock := _box(Vector3((i+.5)*block-length*.5,h*.43,0),Vector3(block+.022,h,depth*.92),stone,"TumbledStone",anchor)
-					rock.rotation.y = rng.randf_range(-.12,.12)
-			"stump":
-				_minor_cylinder(anchor,Vector3(0,.125,0),length*.51,.25,bark,"Bark",0.0,8)
-				_minor_cylinder(anchor,Vector3(0,.251,0),length*.43,.013,grain,"ExposedEnd",0.0,8)
-			"logs":
-				for j in 3:
-					_minor_log(anchor,Vector3(0,.097,(j-1)*depth*.33),length-(j%2)*.055,depth*.165,bark,grain)
-				_minor_log(anchor,Vector3(-.04,.245,-.07),length*.91,depth*.135,bark,grain)
+	var anchor := Node3D.new()
+	anchor.name = "Trail_"+String(prop.kind)
+	anchor.position = _at(Vector2(prop.center)-_origin,0.0)
+	anchor.rotation.y = -PI*.5 if prop.vertical else 0.0
+	anchor.set_meta("footprint",prop.bounds)
+	_host.add_child(anchor,true)
+	var footprint: Vector2 = prop.bounds.size*_unit
+	var length := footprint.y if prop.vertical else footprint.x
+	var depth := footprint.x if prop.vertical else footprint.y
+	match String(prop.kind):
+		"fence":
+			_fence_run(anchor,length,depth,bark,grain,rng)
+		"crate_stack":
+			_crate_pile(anchor,length,depth,bark,grain,iron,rng)
+		"wall":
+			var stones := maxi(2,roundi(length/.19))
+			var block := length/stones
+			for i in stones:
+				var h := rng.randf_range(.18,.32)
+				var rock := _box(Vector3((i+.5)*block-length*.5,h*.43,0),Vector3(block+.022,h,depth*.92),stone,"TumbledStone",anchor)
+				rock.rotation.y = rng.randf_range(-.12,.12)
+		"stump":
+			_minor_cylinder(anchor,Vector3(0,.125,0),length*.51,.25,bark,"Bark",0.0,8)
+			_minor_cylinder(anchor,Vector3(0,.251,0),length*.43,.013,grain,"ExposedEnd",0.0,8)
+		"logs":
+			for j in 3:
+				_minor_log(anchor,Vector3(0,.097,(j-1)*depth*.33),length-(j%2)*.055,depth*.165,bark,grain)
+			_minor_log(anchor,Vector3(-.04,.245,-.07),length*.91,depth*.135,bark,grain)
 
 func _fence_run(anchor: Node3D, length: float, depth: float, bark: Material,
 		dry: Material, rng: RandomNumberGenerator) -> void:
@@ -435,17 +523,18 @@ func _minor_cylinder(anchor: Node3D, at: Vector3, radius: float, length: float, 
 	mesh.rotation.x=tilt
 	return mesh
 
-func _paint_rims() -> void:
+func _paint_rim_strip() -> bool:
 	# Open plains deliberately lack the 3D wall tracing the old room outline.
 	# Here low shared-profile banks delineate only interior cliff/cave contours.
 	# Water banks are painted into the ground mask rather than traced in stone.
 	# Steep sections use separate volumetric ridge/mountain marks.
 	if not _biome in ["arena", "dungeon", "cave"]:
-		return
-	var bank := SurfaceTool.new()
-	bank.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var count := 0
-	for y in range(1, _grid.y - 1):
+		return true
+	if _rim_bank == null:
+		_rim_bank = SurfaceTool.new()
+		_rim_bank.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var end_y := mini(_rim_y + 8, _grid.y - 1)
+	for y in range(_rim_y, end_y):
 		for x in range(1, _grid.x - 1):
 			var g := Vector2i(x, y)
 			if _is_open(g):
@@ -462,12 +551,18 @@ func _paint_rims() -> void:
 				var bottom := (0.08 if _at_is_wet(ctr) else 0.16)
 				var height := (0.22 if _at_is_wet(ctr) else (0.65 if _biome in ["arena", "cave", "dungeon"] else 0.34))
 				var ridge := n * _cell * (0.65 + sin((_origin.x + ctr.x + _origin.y + ctr.y) * .052) * .10)
-				_quad(bank, _at(a,.004), _at(a-ridge*.60,height), _at(b-ridge*.60,height), _at(b,.004),false)
-				_quad(bank, _at(a-ridge*.60,height), _at(a-ridge,bottom), _at(b-ridge,bottom), _at(b-ridge*.60,height),true)
-				count += 1
-	if count > 0:
-		bank.generate_normals()
-		_mesh(bank.commit(), Vector3.ZERO, _stone("silt_bank", Color("#817c69"), .88), "LocalLedgeBanks")
+				_quad(_rim_bank, _at(a,.004), _at(a-ridge*.60,height), _at(b-ridge*.60,height), _at(b,.004),false)
+				_quad(_rim_bank, _at(a-ridge*.60,height), _at(a-ridge,bottom), _at(b-ridge,bottom), _at(b-ridge*.60,height),true)
+				_rim_count += 1
+	_rim_y = end_y
+	if _rim_y < _grid.y - 1:
+		return false
+	if _rim_count > 0:
+		_rim_bank.generate_normals()
+		_mesh(_rim_bank.commit(), Vector3.ZERO, _stone("silt_bank", Color("#817c69"), .88), "LocalLedgeBanks")
+	_rim_bank = null
+	return true
+
 
 func _dress_verges() -> void:
 	# Sparse silhouettes only on legal solid fore/backlots. No tall collision-

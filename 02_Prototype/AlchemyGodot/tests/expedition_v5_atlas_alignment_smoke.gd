@@ -43,8 +43,13 @@ func run() -> void:
 		field.player.position = at + Vector2(-156.0, 124.0)
 		field.active_key = key
 		atlas._register_active()
-		runtime._sync_visible(field.player.position)
-		runtime._offer_nearest()
+		# Profile planning is now prefetched; simulate the actual update
+		# without taking the close-range fallback or faking a marker.
+		for i in 180:
+			runtime.tick(0.0)
+			if runtime.has_navigation_marker() and runtime.center.is_equal_approx(at):
+				break
+			await process_frame
 		check(runtime.has_navigation_marker(), "real event becomes tracked in signed chunk %s" % key)
 		var marks: Array[Dictionary] = runtime.markers().filter(func(entry: Dictionary) -> bool:
 			return entry.get("position", Vector2.INF) == at and entry.get("chunk") == key)

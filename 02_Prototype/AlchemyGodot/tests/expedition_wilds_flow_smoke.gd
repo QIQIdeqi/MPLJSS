@@ -104,8 +104,21 @@ func run() -> void:
 	field.damage_enemy(field.boss.entry,99999.0)
 	await frames(690)
 	check(field.ended and field.run_victory and field.cleared_bosses.size()==1,"one victory ends the run via actual closure")
-	check(field.get_node("Interface/RunSettlement").visible and field.run_manager.ledger.count(reward)>=6,"independent exit summary is visible")
+	check(field.victory_return_gate and is_instance_valid(field.portal) and not field.player.locked
+		and not field.get_node("Interface/RunSettlement").visible and not field.victory_summary_open()
+		and field.run_manager.ledger.count(reward)>=6,"victory enables the shared exit portal without the legacy summary")
 	check(ProjectSettings.get_setting("application/run/main_scene")==OLD_STAGE or OS.get_cmdline_user_args().has("--packed-test"),"source formal main scene unmodified")
+	if field.victory_return_gate:
+		var isolated := String(field.save_path)
+		field.player.position = field.portal_position
+		press(KEY_F)
+		await frames(2)
+		check(field.victory_summary_open() and current_scene == field,"standalone validation uses the same confirmation, not automatic app exit")
+		if field.victory_summary_open():
+			field.battle_summary.return_requested.emit()
+			await frames(4)
+			check(current_scene != field and current_scene.return_at_fog_gate
+				and current_scene.save_path == isolated,"standalone victory reaches the village without writing the campaign profile")
 	print("WILDS FLOW %d/%d" % [passed,total])
 	quit(0 if total==passed else 1)
 

@@ -11,7 +11,6 @@ const STONE := [Color("#5e5d51"), Color("#6f6d61"), Color("#7b786a"), Color("#8b
 const SLOPE := [Color("#625b50"), Color("#6f6457"), Color("#777060"), Color("#837662"), Color("#74695a")]
 const EARTH := [Color("#585342"), Color("#655b48"), Color("#74664f"), Color("#827258"), Color("#706a4f")]
 
-var _root: Node3D
 var _unit: float
 var _pivot: Vector2
 var _mask: Callable
@@ -25,30 +24,30 @@ var _wood := SurfaceTool.new()
 var _leaf := SurfaceTool.new()
 
 static func build(parent: Node3D, mark: Dictionary, unit: float, seed: int, is_blocked: Callable = Callable()) -> Node3D:
-	if not is_instance_valid(parent) or unit <= 0.0:
+	if not is_instance_valid(parent):
 		return null
+	return attach_prepared(parent, prepare(mark, unit, seed, is_blocked))
+
+
+## Vector construction, normal generation and indices use only worker-local
+## SurfaceTools. Return their arrays without creating any RenderingServer RID.
+static func prepare(mark: Dictionary, unit: float, seed: int, is_blocked: Callable = Callable()) -> Dictionary:
 	var kind := String(mark.get("kind", ""))
 	if not kind in ["giant_tree","giant_oak","ridge","cliff","canyon","mountain","woods","forest","riverbank","bank"]:
-		return null
+		return {}
 	var bounds: Rect2 = mark.get("bounds", Rect2())
-	if not bounds.has_area():
-		return null
+	if not bounds.has_area() or unit <= 0.0:
+		return {}
 	var generator := new()
 	generator._rng.seed = hash([seed, kind, mark.get("label",""), bounds.position, bounds.size])
-	return generator._build(parent, mark, bounds, unit, is_blocked)
+	return generator._prepare(mark, bounds, unit, is_blocked)
 
-func _build(parent: Node3D, mark: Dictionary, bounds: Rect2, unit: float, is_blocked: Callable) -> Node3D:
+
+func _prepare(mark: Dictionary, bounds: Rect2, unit: float, is_blocked: Callable) -> Dictionary:
 	var kind := String(mark.kind)
 	_unit = unit
 	_pivot = mark.get("center", bounds.get_center())
 	_mask = is_blocked
-	_root = Node3D.new()
-	_root.name = {
-		"giant_tree":"ElderOak", "giant_oak":"ElderOak", "ridge":"RidgeShoulder", "cliff":"FaultScarp",
-		"canyon":"CanyonTalus", "mountain":"MountainFoot", "woods":"WoodlandStand", "forest":"WoodlandStand",
-		"riverbank":"AlluvialBank", "bank":"AlluvialBank",
-	}[kind]
-	_root.position = Vector3(_pivot.x, 0.0, _pivot.y) * _unit
 	_begin_surface(_rock)
 	_begin_surface(_wood)
 	_wood.set_smooth_group(0)
@@ -71,34 +70,61 @@ func _build(parent: Node3D, mark: Dictionary, bounds: Rect2, unit: float, is_blo
 			if not major or not _escarpment(bounds, profile):
 				_landform(bounds, profile)
 	if _rock_faces + _wood_faces + _leaf_faces == 0:
-		_root.free()
+		return {}
+	return {"kind":kind, "position":Vector3(_pivot.x, 0.0, _pivot.y) * _unit, "support":_support,
+		"stone":_surface_arrays(_rock, _rock_faces), "wood":_surface_arrays(_wood, _wood_faces),
+		"leaf":_surface_arrays(_leaf, _leaf_faces)}
+
+
+## The RenderServer is touched only at attachment, on the main thread.
+static func attach_prepared(parent: Node3D, prepared: Dictionary) -> Node3D:
+	if not is_instance_valid(parent) or prepared.is_empty():
 		return null
-	parent.add_child(_root)
-	_root.set_meta("ground_support_points", _support)
-	_root.set_meta("source_kind",kind)
-	_mesh(_rock, _rock_faces, 1, "LayeredStoneAndTalus")
-	_mesh(_wood, _wood_faces, 0, "RootAndBranches")
-	_mesh(_leaf, _leaf_faces, 2, "CanopyOverhang")
-	return _root
+	var kind: String = prepared.kind
+	var root := Node3D.new()
+	root.name = {
+		"giant_tree":"ElderOak", "giant_oak":"ElderOak", "ridge":"RidgeShoulder", "cliff":"FaultScarp",
+		"canyon":"CanyonTalus", "mountain":"MountainFoot", "woods":"WoodlandStand", "forest":"WoodlandStand",
+		"riverbank":"AlluvialBank", "bank":"AlluvialBank",
+	}[kind]
+	root.position = prepared.position
+	parent.add_child(root)
+	root.set_meta("ground_support_points", prepared.support)
+	root.set_meta("source_kind", kind)
+	_mount_surface(root, prepared.stone, 1, "LayeredStoneAndTalus")
+	_mount_surface(root, prepared.wood, 0, "RootAndBranches")
+	_mount_surface(root, prepared.leaf, 2, "CanopyOverhang")
+	return root
+
 
 func _begin_surface(s: SurfaceTool) -> void:
 	s.begin(Mesh.PRIMITIVE_TRIANGLES)
 	s.set_smooth_group(-1)
 
-func _mesh(s: SurfaceTool, count: int, surface_kind: int, label: String) -> void:
+
+func _surface_arrays(s: SurfaceTool, count: int) -> Array:
 	if count == 0:
-		return
+		return []
 	s.generate_normals()
 	s.index()
+	return s.commit_to_arrays()
+
+
+static func _mount_surface(root: Node3D, arrays: Array, surface_kind: int, label: String) -> void:
+	if arrays.is_empty():
+		return
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var material := ShaderMaterial.new()
 	material.shader = SURFACE
 	material.set_shader_parameter("surface_kind", float(surface_kind))
 	var instance := MeshInstance3D.new()
 	instance.name = label
-	instance.mesh = s.commit()
+	instance.mesh = mesh
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	_root.add_child(instance)
+	root.add_child(instance)
+
 
 func _pos(at: Vector2, height: float) -> Vector3:
 	return Vector3(at.x-_pivot.x, height, at.y-_pivot.y) * _unit

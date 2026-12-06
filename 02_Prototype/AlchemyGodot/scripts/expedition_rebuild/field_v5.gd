@@ -10,10 +10,20 @@ const V5_EVENTS := preload("res://scripts/expedition_rebuild/events_v5.gd")
 const V5_ATLAS := preload("res://scripts/expedition_rebuild/atlas_v5.gd")
 const V5_ART := preload("res://scripts/expedition_rebuild/scenery_v5.gd")
 const V5_SPACE := preload("res://scripts/expedition_rebuild/grid_space.gd")
+const ROUTE_GRID := preload("res://scripts/expedition_rebuild/route_grid_v5.gd")
+const ROUTE_REFRESH_MIN := 8
+const ROUTES_PER_TICK := 6
+const ROUTE_STEP := 32.0
+const WILDS_DROP_LIFETIME := 30.0
+const WILDS_DROP_RESTORE_PER_TICK := 12
 const WORLD_SPAN := 2688.0
 const CELL_WIDTH := 24.0
-const LOAD_APPROACH := 1024.0
-const ART_APPROACH := 850.0
+const DATA_APPROACH := 1250.0
+const SEAM_APPROACH := 420.0
+const SEAM_HYSTERESIS := 112.0
+const VIEW_APPROACH := 132.0
+const VIEW_DETAIL_DEPTH := 26.0 # Same detail range as the outdoor landscape.
+const MAX_PREPARE_JOBS := 4
 const FIRST_HUNT_DISTANCE := 15500.0
 const HUNT_MATERIALS := ["earth_core","wind_crystal","magic_shard"]
 const HUNT_LABELS := ["古根庭","裂谷坛","遗石院"]
@@ -32,15 +42,57 @@ var _chunk_nav := {}
 var _chunk_art := {}
 var _gate_art := {}
 var _remembered_drops := {}
+var _drop_clock := 0.0
+var _next_drop_cleanup := 0.0
 var _source_host: Node3D
 var _art_unit := 0.01
 var _stream_requested := false
 var _terrain_jobs := {}
+var _prepared_chunks := {}
+var _arena_home_detached: Array[Dictionary] = []
+var _arena_outdoor_suspended := false
+var _view_frame := -1
+var _view_footprint := PackedVector2Array()
+var _route_jobs := {}
+var _art_preparations := {}
+var _art_painters := {}
+var _art_frame := -1
+var _stream_frame := -1
+var _nav_tick := 0
+var _nav_frame := -1
+var _nav_budget := ROUTES_PER_TICK
 
 class ChunkJob extends RefCounted:
 	var payload: Dictionary
-	func compute(seed_: int, key: Vector2i) -> void:
-		payload=V5_CHUNK.generate(seed_,key)
+	var solids: Array[Rect2] = []
+	var routes: Dictionary
+	var paint_data: Dictionary
+
+	func compute(seed_: int, key: Vector2i, art_unit: float) -> void:
+		payload = V5_CHUNK.generate(seed_, key)
+		if payload.is_empty():
+			return
+		var space := V5_SPACE.new()
+		space.setup(payload)
+		solids = space.solid_rectangles(false)
+		routes = make_routes(space, solids)
+		if art_unit > 0.0:
+			paint_data = V5_ART.prepare_ground(payload, art_unit)
+
+	static func make_routes(space: RefCounted, solids: Array[Rect2] = []) -> Dictionary:
+		return {8.0: ROUTE_GRID.build(space, 10.0, solids),
+			27.0: ROUTE_GRID.build(space, 28.0, solids)}
+
+
+class RouteJob extends RefCounted:
+	var result: Dictionary
+
+	func compute(grid: Dictionary) -> void:
+		var space := V5_SPACE.new()
+		space.setup({"grid": grid})
+		result = ChunkJob.make_routes(space)
+
+
 var _central_safe := Vector2.ZERO
 var _chamber := {}
 var _first_gate_at := -1.0
@@ -119,7 +171,7 @@ func chunk_at(at: Vector2) -> Vector2i:
 func _chunk_bounds(key: Vector2i) -> Rect2:
 	return Rect2(Vector2(key)*WORLD_SPAN,Vector2.ONE*WORLD_SPAN)
 
-func _load_chunk(key: Vector2i, generated: Dictionary = {}) -> Dictionary:
+func _load_chunk(key: Vector2i, generated: Dictionary = {}, prepared: ChunkJob = null) -> Dictionary:
 	if chunks.has(key):
 		return chunks[key]
 	var chunk := generated if not generated.is_empty() else V5_CHUNK.generate(terrain_seed,key)
@@ -129,7 +181,12 @@ func _load_chunk(key: Vector2i, generated: Dictionary = {}) -> Dictionary:
 	grid.setup(chunk)
 	chunks[key] = chunk
 	_chunk_space[key] = grid
-	_chunk_physics[key] = _mount_physics(grid.solid_rectangles(false),Vector2(key)*WORLD_SPAN)
+	var solids: Array[Rect2] = prepared.solids if prepared != null else grid.solid_rectangles(false)
+	_chunk_physics[key] = _mount_physics(solids, Vector2(key) * WORLD_SPAN)
+	if prepared != null:
+		_chunk_nav[key] = prepared.routes
+		if not prepared.paint_data.is_empty():
+			_art_preparations[key] = prepared.paint_data
 	var gate := _pick_gate(key,chunk)
 	if not gate.is_empty():
 		boss_gates[key] = gate
@@ -137,13 +194,6 @@ func _load_chunk(key: Vector2i, generated: Dictionary = {}) -> Dictionary:
 	if startup_complete and world_events:
 		world_events.set_chunk_sites(key,chunk.get("sites",[]))
 		encounter.add_chunk(key,chunk,gate)
-	if _remembered_drops.has(key):
-		for item: Dictionary in _remembered_drops[key]:
-			if item.has("kind"):
-				add_pickup(item.position,item.kind)
-			else:
-				spawn_material_drop(item.position,item.material_id,item.amount,false)
-		_remembered_drops.erase(key)
 	return chunk
 
 func _mount_physics(rects: Array[Rect2], base: Vector2) -> StaticBody2D:
@@ -163,21 +213,7 @@ func _retire_chunk(key: Vector2i) -> void:
 	if world_events:
 		world_events.retire_chunk(key)
 	encounter.retire_chunk(key)
-	var carry: Array[Dictionary] = []
-	for i in range(pickups.size()-1,-1,-1):
-		var item := pickups[i]
-		if is_instance_valid(item.sprite) and chunk_at(item.sprite.position)==key:
-			carry.append({"kind":item.kind,"position":item.sprite.position})
-			item.sprite.queue_free()
-			pickups.remove_at(i)
-	for i in range(material_drops.size()-1,-1,-1):
-		var item := material_drops[i]
-		if is_instance_valid(item.sprite) and chunk_at(item.sprite.position)==key:
-			carry.append({"material_id":item.material_id,"amount":item.amount,"position":item.sprite.position})
-			item.sprite.queue_free()
-			material_drops.remove_at(i)
-	if not carry.is_empty():
-		_remembered_drops[key] = carry
+	_suspend_chunk_drops(key)
 	for dict: Dictionary in [_chunk_physics,_chunk_art,_gate_art]:
 		if is_instance_valid(dict.get(key)):
 			var node: Node = dict[key]
@@ -185,10 +221,107 @@ func _retire_chunk(key: Vector2i) -> void:
 				node.get_parent().remove_child(node)
 			node.queue_free()
 		dict.erase(key)
+	_art_painters.erase(key)
+	_art_preparations.erase(key)
 	_chunk_nav.erase(key)
 	_chunk_space.erase(key)
 	chunks.erase(key)
 	boss_gates.erase(key)
+
+## Wilds drop ages use gameplay delta (pause/menus don't spend the timer).
+## The clock is independent of a chunk or a run's level, so backtracking
+## restores the original remaining lifetime, never another 30 seconds.
+func add_pickup(at: Vector2, kind: int) -> void:
+	super.add_pickup(at, kind)
+	pickups.back().wilds_expires = _drop_clock + WILDS_DROP_LIFETIME
+
+
+func spawn_material_drop(at: Vector2, material_id: String, amount: int, scatter := true) -> Dictionary:
+	var drop := super.spawn_material_drop(at, material_id, amount, scatter)
+	drop.wilds_expires = _drop_clock + WILDS_DROP_LIFETIME
+	return drop
+
+
+func _update_loot(delta: float) -> void:
+	_drop_clock += maxf(0.0, delta)
+	_expire_wilds_drops(pickups)
+	_expire_wilds_drops(material_drops)
+	if _drop_clock >= _next_drop_cleanup:
+		_next_drop_cleanup = _drop_clock + 1.0
+		for key: Vector2i in _remembered_drops.keys():
+			var sleeping: Array = _remembered_drops[key]
+			for i in range(sleeping.size() - 1, -1, -1):
+				if float(sleeping[i].wilds_expires) <= _drop_clock:
+					sleeping.remove_at(i)
+			if sleeping.is_empty():
+				_remembered_drops.erase(key)
+	if arena_gate.is_empty():
+		_restore_chunk_drops_bounded(chunk_at(player.position))
+	super._update_loot(delta)
+
+
+func _expire_wilds_drops(ground: Array) -> void:
+	for i in range(ground.size() - 1, -1, -1):
+		var drop: Dictionary = ground[i]
+		var sprite: Sprite2D = drop.sprite
+		if not is_instance_valid(sprite):
+			ground.remove_at(i)
+		elif float(drop.get("wilds_expires", INF)) <= _drop_clock:
+			sprite.hide()
+			sprite.queue_free()
+			ground.remove_at(i)
+
+
+func _suspend_chunk_drops(key: Vector2i) -> void:
+	var carry: Array = _remembered_drops.get(key, [])
+	for ground: Array in [pickups, material_drops]:
+		for i in range(ground.size() - 1, -1, -1):
+			var drop: Dictionary = ground[i]
+			var sprite: Sprite2D = drop.sprite
+			if not is_instance_valid(sprite):
+				ground.remove_at(i)
+				continue
+			var at := LOOT_MOTION.storage_position(drop)
+			if chunk_at(at) != key:
+				continue
+			var stop := float(drop.get("wilds_expires", _drop_clock + WILDS_DROP_LIFETIME))
+			if stop > _drop_clock:
+				var state := {"position":at, "scale":sprite.scale, "wilds_expires":stop}
+				if drop.has("kind"):
+					state.kind = drop.kind
+				else:
+					state.material_id = drop.material_id
+					state.amount = drop.amount
+				carry.append(state)
+			sprite.hide()
+			sprite.queue_free()
+			ground.remove_at(i)
+	if not carry.is_empty():
+		_remembered_drops[key] = carry
+
+
+func _restore_chunk_drops_bounded(key: Vector2i) -> void:
+	# Older regions have data only; near the seam the chunk may be visually
+	# mounted but no dropped objects are rebuilt until the player comes back.
+	if not chunks.has(key) or not _remembered_drops.has(key):
+		return
+	var sleeping: Array = _remembered_drops[key]
+	for i in mini(sleeping.size(), WILDS_DROP_RESTORE_PER_TICK):
+		var item: Dictionary = sleeping.pop_back()
+		var stop := float(item.wilds_expires)
+		if stop <= _drop_clock:
+			continue
+		var drop: Dictionary
+		if item.has("kind"):
+			add_pickup(item.position, item.kind)
+			drop = pickups.back()
+		else:
+			drop = spawn_material_drop(item.position, item.material_id, item.amount, false)
+		drop.wilds_expires = stop
+		drop.sprite.scale = item.scale
+	if sleeping.is_empty():
+		_remembered_drops.erase(key)
+
 
 func _wanted_keys(at: Vector2, margin: float) -> Array[Vector2i]:
 	var key := chunk_at(at)
@@ -204,59 +337,299 @@ func _wanted_keys(at: Vector2, margin: float) -> Array[Vector2i]:
 		result.append(key+Vector2i(x,y))
 	return result
 
-func _stream() -> void:
-	_stream_requested = false
-	if not arena_gate.is_empty() or ended:
-		return
-	var want := _wanted_keys(player.position,LOAD_APPROACH)
-	var retain := _wanted_keys(player.position,1250.0)
+## Actual floor footprint of the camera, independent of the wider backend
+## preparation band. Clipping to detail depth avoids loading horizon chunks
+## when a nearly level street view looks into the sky.
+static func _camera_floor(camera: Camera3D, unit: float) -> PackedVector2Array:
+	if not is_instance_valid(camera) or not camera.is_inside_tree() or unit <= 0.0:
+		return PackedVector2Array()
+	var viewport := camera.get_viewport().get_visible_rect()
+	if viewport.size.x < 2.0 or viewport.size.y < 2.0:
+		return PackedVector2Array()
+	var corners := [viewport.position, Vector2(viewport.end.x, viewport.position.y),
+		viewport.end, Vector2(viewport.position.x, viewport.end.y)]
+	var floor := PackedVector2Array()
+	var camera_forward := -camera.global_transform.basis.z
+	for corner: Vector2 in corners:
+		var start := camera.project_ray_origin(corner)
+		var direction := camera.project_ray_normal(corner)
+		var rate := maxf(.001, direction.dot(camera_forward))
+		var distance := (start.y + .032) / -direction.y if direction.y < -.0001 else INF
+		var limit := minf(camera.far, VIEW_DETAIL_DEPTH) / rate
+		var p := start + direction * clampf(distance, 0.0, limit)
+		floor.append(Vector2(p.x, p.z) / unit)
+	return floor
+
+
+func _camera_residency_view() -> PackedVector2Array:
+	var frame := Engine.get_process_frames()
+	if _view_frame != frame:
+		_view_frame = frame
+		var camera: Camera3D = hd_view.world_view.camera if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view) else null
+		_view_footprint = _camera_floor(camera, _art_unit)
+	return _view_footprint
+
+
+func _view_overlaps(bounds: Rect2, floor: PackedVector2Array) -> bool:
+	if floor.size() < 3:
+		return false
+	var box := PackedVector2Array([bounds.position, Vector2(bounds.end.x, bounds.position.y),
+		bounds.end, Vector2(bounds.position.x, bounds.end.y)])
+	return not Geometry2D.intersect_polygons(floor, box).is_empty()
+
+
+## At most the one adjacent ring is eligible. Off-angle corner chunks do not
+## become resident just because two independent axis distances are small.
+func _resident_keys(at: Vector2, floor: PackedVector2Array, retain := false) -> Array[Vector2i]:
+	var active := chunk_at(at)
+	var keys: Array[Vector2i] = [active]
+	var extra := SEAM_HYSTERESIS if retain else 0.0
+	var coarse_view := Rect2()
+	if floor.size() >= 3:
+		coarse_view.position = floor[0]
+		for p: Vector2 in floor:
+			coarse_view = coarse_view.expand(p)
+	for y in range(-1,2):
+		for x in range(-1,2):
+			var key := active + Vector2i(x,y)
+			if key == active:
+				continue
+			var b := _chunk_bounds(key)
+			var distance := at.distance_squared_to(at.clamp(b.position,b.end))
+			if distance <= (SEAM_APPROACH + extra) ** 2:
+				keys.append(key)
+				continue
+			var padded := b.grow(VIEW_APPROACH + extra)
+			if coarse_view.has_area() and coarse_view.intersects(padded) and _view_overlaps(padded, floor):
+				keys.append(key)
+	# An underway encounter must end according to the encounter rules, not
+	# according to camera angle or the direction the player faces.
+	if retain and encounter != null:
+		encounter.keep_combat_tiles(keys)
+	if world_events != null and world_events.state == world_events.State.ACTIVE:
+		var event_key: Vector2i = world_events.coord
+		if (event_key-active).abs().x <= 1 and (event_key-active).abs().y <= 1 and event_key not in keys:
+			keys.append(event_key)
+	return keys
+
+
+func _sort_stream_keys(keys: Array[Vector2i], at: Vector2) -> void:
+	keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var left := _chunk_bounds(a)
+		var right := _chunk_bounds(b)
+		var da := at.distance_squared_to(at.clamp(left.position,left.end))
+		var db := at.distance_squared_to(at.clamp(right.position,right.end))
+		return da < db if da != db else (a.x < b.x if a.x != b.x else a.y < b.y))
+
+
+func _prepare_keys(at: Vector2, reserve: Array[Vector2i]) -> Array[Vector2i]:
+	var keys := _wanted_keys(at, DATA_APPROACH)
+	for key: Vector2i in reserve:
+		if key not in keys:
+			keys.append(key)
+	return keys
+
+
+func _collect_terrain_preparations(preserve: Array[Vector2i]) -> void:
+	for key: Vector2i in _prepared_chunks.keys():
+		if key not in preserve:
+			_prepared_chunks.erase(key)
 	for key: Vector2i in _terrain_jobs.keys():
 		var task: Dictionary = _terrain_jobs[key]
 		if not WorkerThreadPool.is_task_completed(task.id):
 			continue
 		WorkerThreadPool.wait_for_task_completion(task.id)
-		if key in retain:
-			_load_chunk(key,task.job.payload)
 		_terrain_jobs.erase(key)
-	for key in want:
-		if not chunks.has(key) and not _terrain_jobs.has(key):
-			var job := ChunkJob.new()
-			var id := WorkerThreadPool.add_task(job.compute.bind(terrain_seed,key),false,"Wilds terrain prefetch")
-			_terrain_jobs[key]={"job":job,"id":id}
+		if key in preserve and not chunks.has(key) and not task.job.payload.is_empty():
+			_prepared_chunks[key] = task.job
+
+
+func _start_terrain_jobs(prepare: Array[Vector2i]) -> void:
+	for key: Vector2i in prepare:
+		if _terrain_jobs.size() >= MAX_PREPARE_JOBS:
+			return
+		if chunks.has(key) or _prepared_chunks.has(key) or _terrain_jobs.has(key):
+			continue
+		var job := ChunkJob.new()
+		var id := WorkerThreadPool.add_task(job.compute.bind(terrain_seed, key, _art_unit if is_instance_valid(_source_host) else 0.0), false, "Wilds terrain prefetch")
+		_terrain_jobs[key] = {"job": job, "id": id}
+
+
+func _stream() -> void:
+	_stream_requested = false
+	if ended:
+		return
+	var frame := Engine.get_process_frames()
+	if _stream_frame == frame:
+		return
+	_stream_frame = frame
+	if not arena_gate.is_empty():
+		_stream_arena_outside()
+		return
+	var at: Vector2 = player.position
+	var view := _camera_residency_view()
+	var want := _resident_keys(at, view)
+	var retain := _resident_keys(at, view, true)
+	var prepare := _prepare_keys(at, retain)
+	_warm_routes(chunk_at(at))
+	_collect_routes()
+	_collect_terrain_preparations(prepare)
+	_sort_stream_keys(want, at)
+	# Background generation may work beyond the mounting window. Completed
+	# jobs stay backend-only until the player or camera needs the chunk.
+	_sort_stream_keys(prepare, at)
+	_start_terrain_jobs(prepare)
+
+	# Shrinking the view or reversing must actually free stale maps before
+	# adding another neighbor. Never evict a currently visible chunk.
 	for key: Vector2i in chunks.keys():
-		if not key in retain:
+		if key not in retain:
 			_retire_chunk(key)
+			return
+	for key in want:
+		if not chunks.has(key) and _prepared_chunks.has(key):
+			var ready: ChunkJob = _prepared_chunks[key]
+			_prepared_chunks.erase(key)
+			_load_chunk(key, ready.payload, ready)
+			return # One collider/encounter transaction per render frame.
 	_world_terrain()
 
+
+func _stream_arena_outside() -> void:
+	var home: Vector2 = _chamber.get("return", spawn_position)
+	var home_key := chunk_at(home)
+	_collect_terrain_preparations([])
+	_collect_routes()
+	for key: Vector2i in chunks.keys():
+		if key != home_key:
+			_retire_chunk(key)
+			return
+	if _arena_outdoor_suspended:
+		return
+	_arena_outdoor_suspended = true
+	# Preserve a single deterministic retreat anchor without any outdoor
+	# collider/mesh/portal still registered to the arena's live SceneTree.
+	for lookup: Dictionary in [_chunk_physics, _chunk_art, _gate_art]:
+		var node: Node = lookup.get(home_key)
+		if is_instance_valid(node) and is_instance_valid(node.get_parent()):
+			var owner := node.get_parent()
+			_arena_home_detached.append({"node":node, "parent":owner})
+			owner.remove_child(node)
+
+
+func _restore_arena_outside(home: Vector2) -> void:
+	for item: Dictionary in _arena_home_detached:
+		var node: Node = item.node
+		var owner: Node = item.parent
+		if not is_instance_valid(node):
+			continue
+		if is_instance_valid(owner):
+			owner.add_child(node)
+		else:
+			node.free()
+	_arena_home_detached.clear()
+	_arena_outdoor_suspended = false
+	var key := chunk_at(home)
+	if not chunks.has(key):
+		_load_chunk(key)
+
+
+func _warm_routes(key: Vector2i) -> void:
+	if not chunks.has(key) or _chunk_nav.has(key) or _route_jobs.has(key) or _route_jobs.size() >= 4:
+		return
+	var job := RouteJob.new()
+	var grid: Dictionary = chunks[key].grid
+	var id := WorkerThreadPool.add_task(job.compute.bind(grid), false, "Wilds pathfinding warm-up")
+	_route_jobs[key] = {"job": job, "id": id, "grid": grid}
+
+
+func _collect_routes() -> void:
+	for key: Vector2i in _route_jobs.keys():
+		var task: Dictionary = _route_jobs[key]
+		if not WorkerThreadPool.is_task_completed(task.id):
+			continue
+		WorkerThreadPool.wait_for_task_completion(task.id)
+		_route_jobs.erase(key)
+		if chunks.has(key) and is_same(task.grid, chunks[key].grid) and not _chunk_nav.has(key):
+			_chunk_nav[key] = task.job.result
+
+
 func _exit_tree() -> void:
-	for task: Dictionary in _terrain_jobs.values():
+	for item: Dictionary in _arena_home_detached:
+		if is_instance_valid(item.node):
+			item.node.free()
+	_arena_home_detached.clear()
+	for task: Dictionary in _terrain_jobs.values() + _route_jobs.values():
 		WorkerThreadPool.wait_for_task_completion(task.id)
 	_terrain_jobs.clear()
+	_route_jobs.clear()
+	super._exit_tree()
 
 
-func _needs_art() -> bool:
-	for key: Vector2i in _wanted_keys(player.position,ART_APPROACH):
-		if chunks.has(key) and not _chunk_art.has(key):
+func _needs_art(want: Array[Vector2i]) -> bool:
+	for key: Vector2i in want:
+		if chunks.has(key) and (not _chunk_art.has(key) or _art_painters.has(key)):
 			return true
 	return false
 
+
 func _world_terrain() -> void:
-	if not is_instance_valid(_source_host):
+	if not arena_gate.is_empty() or not is_instance_valid(_source_host):
 		return
-	for key: Vector2i in _wanted_keys(player.position,ART_APPROACH):
-		if chunks.has(key) and not _chunk_art.has(key):
-			_chunk_art[key] = V5_ART.build_chunk(_source_host,chunks[key],_art_unit)
-			break
+	_sync_gate_art()
+	var frame := Engine.get_process_frames()
+	if _art_frame == frame:
+		return
+	var at: Vector2 = player.position
+	var want := _resident_keys(at, _camera_residency_view())
+	_sort_stream_keys(want, at)
+	# Floor coverage takes priority over another chunk's detailed props. All
+	# visible terrain neighbours get their original continuous mask first.
+	for key: Vector2i in want:
+		if not chunks.has(key) or _chunk_art.has(key):
+			continue
+		var painter := V5_ART.new()
+		var art: Node3D = painter.begin_chunk(_source_host, chunks[key], _art_unit, _art_preparations.get(key, {}))
+		_art_preparations.erase(key)
+		if not is_instance_valid(art):
+			continue
+		_chunk_art[key] = art
+		_art_painters[key] = painter
+		_art_frame = frame
+		painter.paint_next()
+		queue_redraw()
+		return
+	# Once every near ground mask is present, finish the occupied surface on
+	# the nearest chunk first. Chunk offsets are stable and never redo art.
+	for key: Vector2i in want:
+		var painter = _art_painters.get(key)
+		if painter == null:
+			continue
+		_art_frame = frame
+		if painter.paint_next():
+			_art_painters.erase(key)
+		break
+	queue_redraw()
+
+
+func _sync_gate_art() -> void:
+	if not arena_gate.is_empty() or not is_instance_valid(_source_host):
+		return
 	for key: Vector2i in boss_gates:
 		var gate: Dictionary = boss_gates[key]
 		if seen_bosses.has(gate.id) and not _gate_art.has(key):
-			_gate_art[key] = FX.portal(effects,gate.position,1.55)
-	queue_redraw()
+			_gate_art[key] = FX.portal(effects, gate.position, 1.55)
+
 
 func build_authored_scenery(host: Node3D, unit: float) -> void:
 	_source_host = host
 	_art_unit = unit
-	_world_terrain()
+	# Entry terrain must be visible from frame zero. Only neighbours stream
+	# incrementally once the player already has an intact foreground.
+	var from := chunk_at(player.position)
+	if chunks.has(from) and not is_instance_valid(_chunk_art.get(from)):
+		_chunk_art[from] = V5_ART.build_chunk(host, chunks[from], unit)
+
 
 func _pick_gate(key: Vector2i, chunk: Dictionary) -> Dictionary:
 	# An exploration distance budget, not a stopwatch or world event tally.
@@ -318,7 +691,7 @@ func _refresh_location() -> void:
 	nearest_gate = {}
 	if not arena_gate.is_empty():
 		current_area = "boss_arena"
-		if not _return_gate.is_empty() and player.position.distance_to(_return_gate.position)<88.0:
+		if not victory_return_gate and not _return_gate.is_empty() and player.position.distance_to(_return_gate.position)<88.0:
 			nearest_gate = _return_gate
 		return
 	active_key=chunk_at(player.position)
@@ -329,26 +702,63 @@ func _refresh_location() -> void:
 			seen_bosses[gate.id]=gate.duplicate()
 			if _first_gate_at < 0.0:
 				_first_gate_at = run_time
-			_world_terrain.call_deferred()
+			_sync_gate_art.call_deferred()
 		if d < 88.0:
 			nearest_gate = gate
 
 func _physics_process(delta: float) -> void:
+	_tick_route_budget()
 	if startup_complete and not ended and arena_gate.is_empty() and not world_controls_blocked():
 		var active_now := chunk_at(player.position)
 		if not chunks.has(active_now):
-			_load_chunk(active_now)
-		for key in _wanted_keys(player.position,LOAD_APPROACH):
-			if not chunks.has(key) and not _stream_requested:
-				_stream_requested=true
+			# A dash/teleport may reach the next chunk before its regular
+			# mount transaction. Use ready data first, never let the player
+			# stand over an unloaded collision mask.
+			var task: Dictionary = _terrain_jobs.get(active_now, {})
+			if not task.is_empty() and WorkerThreadPool.is_task_completed(task.id):
+				WorkerThreadPool.wait_for_task_completion(task.id)
+				_terrain_jobs.erase(active_now)
+				if not task.job.payload.is_empty():
+					_prepared_chunks[active_now] = task.job
+			var ready: ChunkJob = _prepared_chunks.get(active_now)
+			if ready != null:
+				_prepared_chunks.erase(active_now)
+				_load_chunk(active_now, ready.payload, ready)
+			else:
+				_load_chunk(active_now)
+			_stream_frame = Engine.get_process_frames()
+		encounter.sync_active_chunk(active_now)
+		if not _stream_requested:
+			var at: Vector2 = player.position
+			var view := _camera_residency_view()
+			var want := _resident_keys(at, view)
+			var retain := _resident_keys(at, view, true)
+			var needs_stream := not _terrain_jobs.is_empty() or not _route_jobs.is_empty() \
+				or not _chunk_nav.has(active_now) or (is_instance_valid(_source_host) and _needs_art(want))
+			if not needs_stream:
+				for key in chunks:
+					if key not in retain:
+						needs_stream = true
+						break
+			if not needs_stream:
+				var prepare := _prepare_keys(at, retain)
+				for key in prepare:
+					if not chunks.has(key) and (not _prepared_chunks.has(key) or key in want):
+						needs_stream = true
+						break
+				for key in _prepared_chunks:
+					if key not in prepare:
+						needs_stream = true
+						break
+			if needs_stream:
+				_stream_requested = true
 				_stream.call_deferred()
-				break
-		# Retire outside a bounded neighborhood even on the center of a chunk.
-		if (not _terrain_jobs.is_empty() or chunks.size() > _wanted_keys(player.position,1250.0).size() or (is_instance_valid(_source_host) and _needs_art())) and not _stream_requested:
-			_stream_requested=true
-			_stream.call_deferred()
 		if world_events:
 			world_events.tick(delta)
+	elif startup_complete and not ended and not arena_gate.is_empty() and not _stream_requested:
+		if not _arena_outdoor_suspended or not _terrain_jobs.is_empty() or not _route_jobs.is_empty() or not _prepared_chunks.is_empty():
+			_stream_requested = true
+			_stream.call_deferred()
 	super._physics_process(delta)
 
 func _advance_ordinary_spawns(delta: float) -> void:
@@ -429,39 +839,89 @@ func _clip_terrain_bolt(a: Vector2,b: Vector2) -> Vector2:
 func _limit_terrain_enemy_motion(a: Vector2,b: Vector2) -> Vector2:
 	return b if a.distance_squared_to(b)<=48.0*48.0 else _clip_line(a,b,8.0)
 
-func _terrain_enemy_goal(entry: Dictionary,target: Vector2) -> Vector2:
-	var from: Vector2 = entry.body.position
-	var foot_radius := float(entry.get("event_foot_radius",8.0))
-	var territory: Rect2 = entry.get("expedition_area",Rect2())
+func _tick_route_budget() -> void:
+	_nav_frame = Engine.get_physics_frames()
+	_nav_tick += 1
+	_nav_budget = ROUTES_PER_TICK
+
+
+func _terrain_enemy_goal(entry: Dictionary, target: Vector2) -> Vector2:
+	# The route helper can also be driven by detached combat/simulation tools
+	# with this field's built-in physics callback disabled.
+	if _nav_frame != Engine.get_physics_frames():
+		_tick_route_budget()
+	var body: FIELD_ENEMY = entry.body
+	var from := body.position
+	if entry.has("wilds_disengaged_at") and body.state == FIELD_ENEMY.State.CHASE:
+		return from
+	if body.state != FIELD_ENEMY.State.CHASE or not target.is_finite():
+		return target
+	var foot_radius := float(entry.get("event_foot_radius", 8.0))
+	var territory: Rect2 = entry.get("expedition_area", Rect2())
 	if territory.has_area() and not territory.grow(300.0).has_point(target):
 		target = territory.get_center()
-	if _clip_line(from,target,foot_radius).is_equal_approx(target):
-		return target
 	var key := chunk_at(from)
-	if chunk_at(target)!=key or not chunks.has(key):
-		return from
-	var sizes: Dictionary = _chunk_nav.get_or_add(key,{})
-	if not sizes.has(foot_radius):
-		var g = _chunk_space[key]
-		var finder := AStarGrid2D.new()
-		finder.region=Rect2i(Vector2i.ZERO,g.dims)
-		finder.cell_size=Vector2.ONE*g.cell
-		finder.offset=g.origin+Vector2.ONE*g.cell*.5
-		finder.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_NEVER
-		finder.update()
-		for y in g.dims.y:
-			for x in g.dims.x:
-				finder.set_point_solid(Vector2i(x,y),not g.clear_at(g.cell_center(Vector2i(x,y)),maxf(10.0,foot_radius+1.0)))
-		sizes[foot_radius]=finder
-	var finder: AStarGrid2D = sizes[foot_radius]
-	var g = _chunk_space[key]
-	var a: Vector2i = g.point_cell(from)
-	var b: Vector2i = g.point_cell(target)
-	var path := finder.get_point_path(a,b, true)
-	for i in range(mini(path.size()-1,6),0,-1):
-		if _clip_line(from,path[i],foot_radius).is_equal_approx(path[i]):
+	var target_key := chunk_at(target)
+	var route: Dictionary = entry.get("wilds_route", {})
+	if route.is_empty() or route.key != key or route.target_key != target_key or route.radius != foot_radius:
+		route = {"key":key, "target_key":target_key, "radius":foot_radius,
+			"next":_nav_tick + posmod(body.get_instance_id(), ROUTES_PER_TICK),
+			"waypoint":Vector2.INF, "direct":false, "last":_nav_tick}
+		entry.wilds_route = route
+
+	var waypoint: Vector2 = target if route.direct else route.waypoint
+	# Between re-plans a *local* safety sample stays current. Chasing an open
+	# target still steers towards its current position at the normal tick rate.
+	var got_step := false
+	if waypoint.is_finite() and from.distance_squared_to(waypoint) > 8.0 ** 2:
+		got_step = _route_short_step(from, waypoint, foot_radius).distance_squared_to(from) > 1.0
+	var waypoint_consumed := waypoint.is_finite() and not got_step and from.distance_squared_to(waypoint) <= 16.0 ** 2
+	var crowded := enemies.size() > ROUTES_PER_TICK * ROUTE_REFRESH_MIN
+	if _nav_budget > 0 and (_nav_tick >= int(route.next) or (not crowded and waypoint_consumed and _nav_tick >= int(route.last) + 3)):
+		_nav_budget -= 1
+		route.last = _nav_tick
+		# In very dense waves, space repeat requests farther than a full
+		# capped sweep so later actors cannot starve behind the iteration order.
+		var period := maxi(ROUTE_REFRESH_MIN, ceili(float(enemies.size()) / ROUTES_PER_TICK) + 2)
+		route.next = _nav_tick + period + posmod(body.get_instance_id(), 4)
+		if _clip_line(from, target, foot_radius).is_equal_approx(target):
+			route.direct = true
+			route.waypoint = target
+			return target
+		route.direct = false
+		if key == target_key and chunks.has(key):
+			var sizes: Dictionary = _chunk_nav.get(key, {})
+			if sizes.is_empty() and _route_jobs.has(key) and not is_physics_processing():
+				_collect_routes()
+				sizes = _chunk_nav.get(key, {})
+			if not sizes.has(foot_radius):
+				# Never generate a navigation grid lazily inside the enemy loop.
+				_warm_routes(key)
+				route.next = _nav_tick + 3
+			else:
+				route.waypoint = _route_detour(sizes[foot_radius], _chunk_space[key], from, target, foot_radius)
+				return route.waypoint
+		else:
+			route.waypoint = Vector2.INF
+
+	if got_step and waypoint.is_finite():
+		return waypoint
+	return _route_short_step(from, target, foot_radius)
+
+
+func _route_short_step(from: Vector2, to: Vector2, radius: float) -> Vector2:
+	return _clip_line(from, from.move_toward(to, ROUTE_STEP), radius)
+
+
+func _route_detour(finder: AStarGrid2D, space: RefCounted, from: Vector2, target: Vector2, radius: float) -> Vector2:
+	var a: Vector2i = space.point_cell(from)
+	var b: Vector2i = space.point_cell(target)
+	var path := finder.get_point_path(a, b, true)
+	for i in range(mini(path.size()-1, 6), 0, -1):
+		if _clip_line(from, path[i], radius).is_equal_approx(path[i]):
 			return path[i]
 	return path[0] if not path.is_empty() else from
+
 
 func on_world_event_completed(_key: Vector2i, _at: Vector2) -> bool:
 	# World events reward optional encounters but never affect gate existence.
@@ -483,6 +943,9 @@ func use_gate(gate: Dictionary) -> bool:
 func _enter_chamber(gate: Dictionary) -> void:
 	# The arena is a separate space, not a world-streaming exception at the seam.
 	world_events.set_suspended(true)
+	encounter.suspend_surface()
+	for key: Vector2i in chunks:
+		_suspend_chunk_drops(key)
 	var arena_at: Vector2 = gate.position+Vector2(0.0, WORLD_SPAN*240.0)
 	_rift_arena=Rect2(arena_at-Vector2(535,385),Vector2(1070,770))
 	arena_gate=gate.duplicate()
@@ -562,6 +1025,7 @@ func _leave_chamber() -> void:
 	arena_gate={}
 	_return_gate={}
 	world_events.set_suspended(false)
+	_restore_arena_outside(home)
 	place_player_for_gate(home)
 	play_music(preload("res://audio/Music_Field.wav"))
 
@@ -576,7 +1040,7 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 func damage_enemy(entry: Dictionary, damage: float) -> float:
 	if entry.get("boss",false):
 		# FieldLab uses a repeatable boss-door demo; V5 advances into the
-		# production victory ceremony followed by an isolated settlement.
+		# production victory ceremony and campaign return portal.
 		return _hurt_v5_boss(entry,damage)
 	return super.damage_enemy(entry,damage)
 
@@ -595,6 +1059,7 @@ func _hurt_v5_boss(entry: Dictionary, damage: float) -> float:
 	cleared_bosses[arena_gate.id]=true
 	kills+=1
 	kills_by_kind[boss.display_name]=int(kills_by_kind.get(boss.display_name,0))+1
+	player.locked=true
 	boss_death=boss.play_death()
 	boss_death.finished.connect(func() -> void:
 		remove_defeated(body)
@@ -615,8 +1080,20 @@ func _roll_material_drops(enemy_type: String, mushroom := false) -> Dictionary:
 func finish(victory: bool) -> void:
 	if ended:
 		return
+	if victory:
+		if not is_instance_valid(boss):
+			return
+		# Replace the mid-fight retreat with the actual village exit.
+		# The V5 atlas reads this point for its arena marker, while F
+		# and the contextual button use the shared campaign gate.
+		nearest_gate = {}
+		_return_gate = {"id":"victory_return", "kind":"victory_return",
+			"position":portal_position, "label":"返回村庄"}
+		_finish_combat_run(true)
+		return
+	# This legacy panel is only for failed runs.
 	ended=true
-	run_victory=victory
+	run_victory=false
 	player.locked=true
 	_cancel_level_alchemy_open()
 	if skill_alchemy_open():
@@ -625,7 +1102,7 @@ func finish(victory: bool) -> void:
 	clear_combat_effects()
 	clear_webs()
 	var summary := $Interface/RunSettlement/Panel/Summary
-	summary.get_node("Title").text="首领已击败" if victory else "此次探索结束"
+	summary.get_node("Title").text="此次探索结束"
 	summary.get_node("Materials").text="击倒 %d · 素材 %d · 首领战 %.0f 秒" % [kills,run_manager.ledger.total(),boss_fight_seconds]
 	if from_village_selection:
 		var saved := settle_run()
@@ -637,15 +1114,20 @@ func finish(victory: bool) -> void:
 	$Interface/RunSettlement.show()
 
 func leave_run(to_menu := false) -> void:
-	if from_village_selection:
+	if from_village_selection or victory_return_gate:
+		# The standalone arena keeps its isolated profile but uses the
+		# same destination as the label on its victory portal.
 		super.leave_run(to_menu)
 		return
 	if ended:
 		get_tree().quit()
 
+func can_interact_with_victory_gate() -> bool:
+	return not world_controls_blocked() and super.can_interact_with_victory_gate()
+
 func _unhandled_input(event: InputEvent) -> void:
 	if startup_complete and event.is_action_pressed("interact") and not event.is_echo():
-		if ended:
+		if ended and not victory_return_gate:
 			get_viewport().set_input_as_handled()
 			leave_run()
 			return

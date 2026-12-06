@@ -1,6 +1,6 @@
 extends Control
-## Projected object anchor, painted above the combat scene and world effects.
-const OVERLAY_LAYER := 30
+## Projected object anchor on the Interface canvas, below HUD and modals.
+const WORLD_UI_Z := -1
 const INK := Color("#26271f")
 const EDGE := Color("#af9464")
 const GOLD := Color("#eacc86")
@@ -17,6 +17,7 @@ var target_marker := Vector2.INF
 
 func _ready() -> void:
 	name = "WorldEventChannel"
+	z_index = WORLD_UI_Z
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_priority = 21
 	process_mode = Node.PROCESS_MODE_ALWAYS

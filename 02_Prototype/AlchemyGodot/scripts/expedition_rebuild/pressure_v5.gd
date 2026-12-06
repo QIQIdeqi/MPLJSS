@@ -3,6 +3,15 @@ extends RefCounted
 ## never their stats, which still scale with character level.
 const ENEMY := preload("res://scripts/field_enemy.gd")
 const STANDARD_EVENT := preload("res://scripts/world_events/pressure.gd")
+const ORDINARY_LEVEL := preload("res://levels/ordinary_pressure.gd")
+const STARTER_ROUTE_XP := 55
+const NEXT_ROUTE_BASE_XP := 62
+const NEXT_ROUTE_XP_STEP := 10
+const LATER_ROUTE_XP_CAP := 110
+const RAMP_RINGS := 5
+const XP_TABLE_LEVELS := 128
+# Build once, not once per monster birth. This covers the entire playable grid.
+static var _terrain_xp_by_level := _build_terrain_xp_by_level()
 const ACTIVE_OPENING := 10.0
 const DRAINED_AT := 78.0
 
@@ -43,9 +52,36 @@ static func common_hp_scale(kind: int, level: int, from_event: bool) -> float:
 	return 1.0+hardening*n/(n+2.5)*smoothstep(0.0,3.0,n)
 
 
+static func _build_terrain_xp_by_level() -> PackedInt32Array:
+	var table := PackedInt32Array([0])
+	var cumulative := 0
+	for level in range(1, XP_TABLE_LEVELS):
+		cumulative += ORDINARY_LEVEL.xp_needed(level)
+		table.append(cumulative)
+	return table
+
+
+@warning_ignore("integer_division")
+static func expected_terrain_xp(depth: int) -> int:
+	if depth <= 0:
+		return 0
+	var prior_outer_rings := depth - 1
+	var ramp := mini(RAMP_RINGS, prior_outer_rings)
+	# Sum of the first completed rings' fixed XP budgets: 55, then
+	# 62 + 10*i up to the 110 cap. Do not simulate the player's actual run.
+	return STARTER_ROUTE_XP + NEXT_ROUTE_BASE_XP * ramp + NEXT_ROUTE_XP_STEP * ramp * (ramp - 1) / 2 \
+		+ (prior_outer_rings - ramp) * LATER_ROUTE_XP_CAP
+
+
 static func terrain_level(key: Vector2i) -> int:
-	var depth := maxi(absi(key.x),absi(key.y))
-	return 1+depth+floori(float(maxi(0,depth-6))*.35)
+	var depth := maxi(absi(key.x), absi(key.y))
+	if depth == 0:
+		return 1
+	var xp := mini(expected_terrain_xp(depth), _terrain_xp_by_level[-1])
+	var route_level := _terrain_xp_by_level.bsearch(xp, false)
+	# Leave the first step fair for a player still learning combat. The
+	# frontier then keeps one level of tension for the expected route.
+	return route_level + int(depth >= 2)
 
 static func terrain_modifiers(area_level: int, player_level: int) -> Vector2:
 	# Geography does not follow you: coming back stronger lowers the same ratio.

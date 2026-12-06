@@ -9,6 +9,13 @@ const BIG_SPACE := preload("res://scripts/expedition_rebuild/major_territory_v5.
 const REVEAL_RANGE := 830.0
 const KEEP_RANGE := 950.0
 const EDGE_BUFFER := 108.0
+const PROFILE_PREFETCH_RANGE := REVEAL_RANGE + 420.0
+const PROFILE_IMMEDIATE_RANGE := 180.0
+const PROFILE_WORKERS := 2
+const RECENT_PROFILE_CHUNKS := 16
+const PACK_RESERVES := 8
+const RESERVE_SEARCH_LIMIT := 24
+const GRID := preload("res://scripts/expedition_rebuild/grid_space.gd")
 const STREAMED_ACTIVITY_RANGE := 860.0
 const MAJOR_ACTIVITY_MARGIN := 345.0
 const OTHER_EVENT_HANDOFF := 94.0
@@ -45,6 +52,27 @@ var _visible_sites: Array[Dictionary] = []
 var _suspended := false
 var _support_armed: Array[bool] = []
 var _opening_patrol_placed := false
+var _profile_jobs: Dictionary = {}
+var _recent_packs: Dictionary = {}
+var _pack_jobs: Dictionary = {}
+var _pack_answers: Dictionary = {}
+var _pack_epoch := 0
+var _profile_generation := 0
+# Detached planning instance only: copied masks/claims, never uses scene data.
+var _profile_geometry: Dictionary = {}
+
+
+func setup(source: Node2D) -> void:
+	super.setup(source)
+	source.tree_exiting.connect(_join_profile_jobs)
+
+
+func _join_profile_jobs() -> void:
+	for pending: Dictionary in _profile_jobs.values() + _pack_jobs.values():
+		WorkerThreadPool.wait_for_task_completion(pending.task)
+	_profile_jobs.clear()
+	_pack_jobs.clear()
+	_pack_answers.clear()
 
 
 func set_chunk_sites(key: Vector2i, specs: Array) -> void:
@@ -72,11 +100,28 @@ func set_chunk_sites(key: Vector2i, specs: Array) -> void:
 			datum.kind = remembered.kind
 			datum.mechanisms = remembered.get("mechanisms", []).duplicate()
 			datum.resolved = true
+			var recent: Dictionary = _recent_packs.get(key, {}).get(token, {})
+			if recent.get("kind", -1) == datum.kind and recent.get("position", Vector2.INF) == at:
+				datum.spawn_packs = recent.spawn_packs
+				datum.elite_pack = recent.elite_pack
 		sites.append(datum)
+	_profile_generation += 1
+	for site: Dictionary in sites:
+		site.profile_generation = _profile_generation
 	_chunks[key] = sites
 
 
 func retire_chunk(key: Vector2i) -> void:
+	var saved := {}
+	for site: Dictionary in _chunks.get(key, []):
+		if site.has("spawn_packs"):
+			saved[site.id] = {"position":site.position, "kind":site.kind, "spawn_packs":site.spawn_packs,
+				"elite_pack":site.get("elite_pack", [])}
+	if not saved.is_empty():
+		_recent_packs.erase(key)
+		_recent_packs[key] = saved
+		while _recent_packs.size() > RECENT_PROFILE_CHUNKS:
+			_recent_packs.erase(_recent_packs.keys()[0])
 	_chunks.erase(key)
 	_visible_sites = _visible_sites.filter(func(site: Dictionary) -> bool: return site.chunk != key)
 	if _current.is_empty() or _current.chunk != key:
@@ -132,7 +177,7 @@ func _catalog_level() -> StringName:
 
 
 func _event_seed() -> int:
-	return int(field.terrain_seed)
+	return int(_profile_geometry.seed) if not _profile_geometry.is_empty() else int(field.terrain_seed)
 
 
 func reset_distance(_first: bool) -> void:
@@ -167,6 +212,9 @@ func tick(delta: float) -> void:
 	if _suspended:
 		return
 	var at: Vector2 = field.player.position
+	_harvest_profiles()
+	_harvest_pack_jobs()
+	_prefetch_profiles(at)
 	_sync_visible(at)
 	match state:
 		State.NONE, State.OFFERED:
@@ -213,7 +261,12 @@ func _sync_visible(at: Vector2) -> void:
 			if _spent.has(site.id) or not _near_screen(site.position, site.id == _current.get("id", "")):
 				continue
 			if not site.resolved:
-				_resolve_chunk_profiles(sites)
+				# Ordinary approach gives the worker time to finish; a dev
+				# teleport or fast seam crossing must still allow immediate F.
+				if not field.has_method("_chunk_bounds") or at.distance_squared_to(site.position) <= PROFILE_IMMEDIATE_RANGE ** 2:
+					_resolve_chunk_profiles(sites)
+				else:
+					continue
 			if int(site.kind) >= 0:
 				near.append(site)
 				_known[site.id] = {"id":site.id, "chunk":site.chunk, "position":site.position,
@@ -226,6 +279,8 @@ func _sync_visible(at: Vector2) -> void:
 
 
 func _select(site: Dictionary) -> void:
+	_pack_epoch += 1
+	_pack_answers.clear()
 	_current = site
 	next_instance += 1
 	center = site.position
@@ -244,6 +299,95 @@ func _clear_offer() -> void:
 	state = State.NONE
 
 
+
+func _harvest_profiles() -> void:
+	for key: Vector2i in _profile_jobs.keys():
+		var pending: Dictionary = _profile_jobs[key]
+		if not WorkerThreadPool.is_task_completed(pending.task):
+			continue
+		WorkerThreadPool.wait_for_task_completion(pending.task)
+		_profile_jobs.erase(key)
+		var sites: Array = _chunks.get(key, [])
+		if sites.is_empty() or sites[0].profile_generation != pending.generation:
+			continue # chunk retired or reloaded while the worker owned the copy
+		var planned: Array = pending.planner._chunks[key]
+		for i in sites.size():
+			var result: Dictionary = planned[i]
+			if not sites[i].resolved:
+				sites[i].resolved = result.resolved
+				sites[i].kind = result.kind
+				sites[i].mechanisms = result.mechanisms
+			if sites[i].kind == result.kind and not sites[i].has("spawn_packs") and result.has("spawn_packs"):
+				sites[i].spawn_packs = result.spawn_packs
+				sites[i].elite_pack = result.get("elite_pack", [])
+
+
+func _prefetch_profiles(hero: Vector2) -> void:
+	if _profile_jobs.size() >= PROFILE_WORKERS or not field.has_method("_chunk_bounds"):
+		return
+	var priority: Array[Dictionary] = []
+	for key: Vector2i in _chunks:
+		if _profile_jobs.has(key):
+			continue
+		var d := INF
+		for site: Dictionary in _chunks[key]:
+			if (not site.resolved or (int(site.kind) >= 0 and not site.has("spawn_packs"))) and not _spent.has(site.id):
+				d = minf(d, hero.distance_squared_to(site.position))
+		if d <= PROFILE_PREFETCH_RANGE ** 2:
+			priority.append({"key":key, "d":d})
+	priority.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.d < b.d)
+	for item: Dictionary in priority:
+		if _profile_jobs.size() >= PROFILE_WORKERS:
+			break
+		var key: Vector2i = item.key
+		var geometry := _snapshot_profile_geometry(key)
+		if geometry.is_empty():
+			continue
+		var planner := _detached_planner(key, geometry)
+		var copy: Array = planner._chunks[key]
+		var generation: int = copy[0].profile_generation
+		var task := WorkerThreadPool.add_task(planner._resolve_chunk_profiles.bind(copy), false, "Wilds event placement")
+		_profile_jobs[key] = {"task":task, "planner":planner, "generation":generation}
+
+
+func _detached_planner(key: Vector2i, geometry: Dictionary) -> RefCounted:
+	# Worker carries a fresh planner with no field, view, signals or Nodes.
+	var planner: RefCounted = load("res://scripts/expedition_rebuild/events_v5.gd").new()
+	planner._profile_geometry = geometry
+	planner._chunks[key] = _chunks[key].duplicate(true)
+	return planner
+
+
+func _snapshot_profile_geometry(key: Vector2i) -> Dictionary:
+	var snapshot: Dictionary = {}
+	# An outer point stays in its own chunk, but radius checks can straddle
+	# seams. Clone only loaded adjacent masks and match field.lab_can_walk.
+	var loaded_spaces: Variant = field.get("_chunk_space")
+	if not loaded_spaces is Dictionary:
+		return {}
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var k := key + Vector2i(dx, dy)
+			var source: RefCounted = loaded_spaces.get(k)
+			if source == null:
+				continue
+			var detached := GRID.new()
+			detached.cells = source.cells
+			detached.dims = source.dims
+			detached.origin = source.origin
+			detached.cell = source.cell
+			snapshot[k] = detached
+	if not snapshot.has(key):
+		return {}
+	var bounds: Rect2 = field._chunk_bounds(key)
+	var reserved: Array = field.chunks.get(key, {}).get("combat_sites", []).duplicate(true)
+	var gate: Dictionary = field.boss_gates.get(key, {})
+	if not gate.is_empty():
+		reserved.append({"position":gate.position, "radius":100.0})
+	return {"spaces":snapshot, "bounds":bounds.grow(-18.0), "span":bounds.size.x,
+		"reserved":reserved, "seed":_event_seed()}
+
+
 func _resolve_chunk_profiles(sites: Array) -> void:
 	# Assign in authored order, not in the order the camera first reveals
 	# each socket. Use each compatible type once before repeating locally.
@@ -251,9 +395,32 @@ func _resolve_chunk_profiles(sites: Array) -> void:
 	for site: Dictionary in sites:
 		if not site.resolved:
 			_resolve_profile(site,use)
+		elif int(site.kind) >= 0 and not site.has("spawn_packs"):
+			_rebuild_remembered_pack(site)
 		var id := int(site.kind)
 		if id>=0:
 			use[id]=int(use.get(id,0))+1
+
+
+func _rebuild_remembered_pack(site: Dictionary) -> void:
+	# Atlas saves intentionally contain no geometry. Retain the known encounter
+	# type and recreate its static pack from current streamed floor data.
+	var proposal: int = site.kind
+	var is_sector := proposal == C.Kind.SECTORS
+	var anchors: Array[Vector2] = [site.position]
+	if is_sector or (site.major and proposal == C.Kind.EMPOWERED):
+		anchors.assign(site.mechanisms)
+	var amount := _max_initial_pack(proposal)
+	if site.major:
+		var budget := WILDS_PRESSURE.event(18, true)
+		amount = int(budget.sector) if is_sector else ceili(float(budget.support) / 3.0)
+	var packs := {}
+	for point: Vector2 in anchors:
+		var pack := _prepare_spawn_pack(site, point, amount, is_sector)
+		if not pack.is_empty():
+			packs[point] = _guard_reserves(site, point, amount, pack) if proposal == C.Kind.DEFEND else pack
+	site.spawn_packs = packs
+	_prepare_elite_pack(site)
 
 
 func _resolve_profile(site: Dictionary, use: Dictionary = {}) -> void:
@@ -298,15 +465,18 @@ func _resolve_profile(site: Dictionary, use: Dictionary = {}) -> void:
 		var check_at: Array[Vector2] = [site.position]
 		if proposal == C.Kind.SECTORS:
 			check_at = points
-		var viable := true
+		var validated := {}
 		for point: Vector2 in check_at:
-			if _find_pack(site, point, _max_initial_pack(proposal), proposal == C.Kind.SECTORS, [], Vector2.INF).is_empty():
-				viable = false
+			var pack := _prepare_spawn_pack(site, point, _max_initial_pack(proposal), proposal == C.Kind.SECTORS)
+			if pack.is_empty():
 				break
-		if not viable:
+			validated[point] = _guard_reserves(site, point, _max_initial_pack(proposal), pack) if proposal == C.Kind.DEFEND else pack
+		if validated.size() != check_at.size():
 			continue
 		site.kind = proposal
 		site.mechanisms = points
+		site.spawn_packs = validated
+		_prepare_elite_pack(site)
 		return
 
 
@@ -317,16 +487,39 @@ func _resolve_major(site: Dictionary) -> void:
 	# Dedicated layouts never roll a substitute encounter. Both sector waves
 	# and all three reserve squads get actual floor validation at top rank.
 	var points: Array[Vector2] = []
+	var validated := {}
 	for v: Vector2 in site.placements:
 		if not _can_walk(v,43.0) or not (site.bounds as Rect2).grow(-80).has_point(v):
 			return
 		var budget := WILDS_PRESSURE.event(18,true)
 		var upper: int = budget.sector if proposal==C.Kind.SECTORS else ceili(float(budget.support)/3.0)
-		if _find_pack(site,v,upper,proposal==C.Kind.SECTORS,[],Vector2.INF).is_empty():
+		var pack := _prepare_spawn_pack(site,v,upper,proposal==C.Kind.SECTORS)
+		if pack.is_empty():
 			return
+		validated[v] = pack
 		points.append(v)
 	site.kind=proposal
 	site.mechanisms=points
+	site.spawn_packs = validated
+	_prepare_elite_pack(site)
+
+
+func _guard_reserves(site: Dictionary, at: Vector2, amount: int, first: Array[Vector2]) -> Array[Vector2]:
+	# A defender may leave earlier raiders alive, unlike the kill-before-next
+	# wave event. Reserve distinct, non-overlapping outer positions for all
+	# three timed waves without adding any monsters or changing their clock.
+	for i in range(1, Pressure.RAID_COUNT):
+		var spin := float(i) * 2.39996
+		var extra := _scan_pack(site, at, amount, false, first, Vector2.INF, spin, Vector2.ZERO, 14.0, 4)
+		if extra.is_empty():
+			extra = _scan_pack(site, at, 1, false, first, Vector2.INF, spin, Vector2.ZERO, 14.0, amount+3)
+		first.append_array(extra)
+	return first
+
+
+func _prepare_elite_pack(site: Dictionary) -> void:
+	if site.kind == C.Kind.EMPOWERED:
+		site.elite_pack = _prepare_spawn_pack(site, site.position, 1, false, EVENT_ELITE.CLEARANCE)
 
 
 func _is_major() -> bool:
@@ -432,8 +625,7 @@ func _group_spawn_points(site: Vector2, count: int, role: String, occupied: Arra
 		return super._group_spawn_points(site, count, role, occupied)
 	# The fallback also keeps already-discovered altar sites from getting
 	# stuck if an older save remembers a center without enough clearance.
-	return _find_pack(_current, site, count, false, occupied, field.player.position,
-		rng.randf() * TAU, Vector2.ZERO, EVENT_ELITE.CLEARANCE)
+	return _spawn_from_plan(site, count, false, occupied, Vector2.ZERO, EVENT_ELITE.CLEARANCE)
 
 
 func _spawn_leader(role: String, escort_count: int, hp_scale: float) -> bool:
@@ -542,6 +734,7 @@ func tick_mechanic() -> void:
 
 
 func finish(success: bool, reason := "") -> void:
+	_pack_answers.clear()
 	if state == State.ACTIVE and not _current.is_empty():
 		if success:
 			_spent[_current.id] = "completed"
@@ -559,9 +752,25 @@ func _on_event_success() -> void:
 
 
 func _can_walk(at: Vector2, radius: float) -> bool:
+	if not _profile_geometry.is_empty():
+		if not _snapshot_open(at):
+			return false
+		if radius > 0.01:
+			for i in 8:
+				if not _snapshot_open(at + Vector2.from_angle(TAU * float(i) / 8.0) * radius):
+					return false
+		return true
 	if field.has_method("lab_can_walk"):
 		return field.lab_can_walk(at, radius)
 	return field.active_map_bounds().grow(-radius).has_point(at)
+
+
+func _snapshot_open(at: Vector2) -> bool:
+	if not at.is_finite():
+		return false
+	var key := Vector2i((at / float(_profile_geometry.span)).floor())
+	var space: RefCounted = _profile_geometry.spaces.get(key)
+	return space != null and space.contains(at)
 
 
 func _lane_clear(from: Vector2, to: Vector2, radius: float) -> bool:
@@ -594,6 +803,8 @@ func _recovery_position(at: Vector2) -> Vector2:
 
 
 func _site_spawn_bounds(site: Dictionary) -> Rect2:
+	if not _profile_geometry.is_empty():
+		return _profile_geometry.bounds
 	if field.has_method("_chunk_bounds") and site.has("chunk"):
 		var bounds: Rect2 = field._chunk_bounds(site.chunk)
 		return bounds.grow(-18.0)
@@ -607,7 +818,9 @@ func _spawn_shoulder_claims(site: Dictionary) -> Array[Dictionary]:
 		if other.id == site.id:
 			continue
 		claims.append(other)
-	if field.has_method("_chunk_bounds"):
+	if not _profile_geometry.is_empty():
+		claims.append_array(_profile_geometry.reserved)
+	elif field.has_method("_chunk_bounds"):
 		var gate: Dictionary = field.boss_gates.get(key, {})
 		if not gate.is_empty():
 			claims.append({"position":gate.position, "radius":100.0})
@@ -629,6 +842,22 @@ func _in_spawn_shoulder(site: Dictionary, point: Vector2, claims: Array[Dictiona
 
 func _find_pack(site: Dictionary, at: Vector2, count: int, sector: bool, occupied: Array,
 		hero: Vector2, spin := 0.0, preferred := Vector2.ZERO, clearance := 14.0) -> Array[Vector2]:
+	return _scan_pack(site, at, count, sector, occupied, hero, spin, preferred, clearance, 0)
+
+
+func _prepare_spawn_pack(site: Dictionary, at: Vector2, count: int, sector: bool, clearance := 14.0) -> Array[Vector2]:
+	# Keep the full original viability test, plus a short reserve tail for
+	# points covered by the player or regular monsters when the event begins.
+	var bias: Vector2 = site.position.direction_to(at) if sector else Vector2.ZERO
+	if not bias.is_zero_approx() and not site.major:
+		var directional := _scan_pack(site, at, count, sector, [], Vector2.INF, 0.0, bias, clearance, PACK_RESERVES)
+		if not directional.is_empty():
+			return directional
+	return _scan_pack(site, at, count, sector, [], Vector2.INF, 0.0, Vector2.ZERO, clearance, PACK_RESERVES)
+
+
+func _scan_pack(site: Dictionary, at: Vector2, count: int, sector: bool, occupied: Array,
+		hero: Vector2, spin: float, preferred: Vector2, clearance: float, reserves: int) -> Array[Vector2]:
 	var major := bool(site.get("major", false))
 	var at_center: bool = at.is_equal_approx(site.position)
 	var bounds := _site_spawn_bounds(site)
@@ -655,8 +884,13 @@ func _find_pack(site: Dictionary, at: Vector2, count: int, sector: bool, occupie
 		if limit <= 65.0:
 			continue
 		result.clear()
+		var reserve_candidates := 0
 		for row in 8:
 			for j in 28:
+				if result.size() >= count:
+					reserve_candidates += 1
+					if reserve_candidates > RESERVE_SEARCH_LIMIT:
+						return result
 				var angle := spin + float(posmod(j * 11, 28)) * TAU / 28.0 + float(row) * 0.126
 				var direction := Vector2.from_angle(angle)
 				var bias: Vector2 = site.position.direction_to(at) if major and not at_center else preferred
@@ -680,13 +914,98 @@ func _find_pack(site: Dictionary, at: Vector2, count: int, sector: bool, occupie
 					continue
 				if _can_walk(point, clearance) and _lane_clear(at, point, clearance - 2.0):
 					result.append(point)
-					if result.size() == count:
+					if result.size() == count + reserves:
 						return result
+		if result.size() >= count:
+			return result
 	return []
 
 
 func _spawn_points(site: Vector2, count: int, sector: bool, occupied: Array[Vector2], preferred: Vector2) -> Array[Vector2]:
-	return _find_pack(_current, site, count, sector, occupied, field.player.position, rng.randf() * TAU, preferred)
+	return _spawn_from_plan(site, count, sector, occupied, preferred)
+
+
+func _spawn_from_plan(at: Vector2, count: int, sector: bool, occupied: Array[Vector2],
+		preferred: Vector2, clearance := 14.0) -> Array[Vector2]:
+	var spin := rng.randf() * TAU
+	var cached := _consume_spawn_pack(at, count, sector, occupied, preferred, spin, clearance)
+	if cached.size() == count:
+		return cached
+	# Crowding can block every prepared arrangement. A detached worker does
+	# the exact fallback search; the existing spawn retry leaves quotas,
+	# support flags and event state untouched until a full group is admitted.
+	if not field.has_method("_chunk_bounds"):
+		return _find_pack(_current, at, count, sector, occupied, field.player.position, spin, preferred, clearance)
+	var key := [_pack_epoch, at, count, sector, preferred, clearance]
+	if _pack_answers.has(key):
+		var answer: Array = _pack_answers[key]
+		_pack_answers.erase(key)
+		var whole := _filter_spawn_pack(answer, at, count, sector, occupied, Vector2.ZERO, 0.0, clearance)
+		if whole.size() == count:
+			return whole
+	if not _pack_jobs.has(key) and _pack_jobs.size() < PROFILE_WORKERS:
+		var chunk: Vector2i = _current.chunk
+		var geometry := _snapshot_profile_geometry(chunk)
+		if not geometry.is_empty():
+			var planner := _detached_planner(chunk, geometry)
+			var source := _current.duplicate(true)
+			var buffer: Array = []
+			var task := WorkerThreadPool.add_task(planner._solve_replacement.bind(source, at, count, sector,
+				occupied.duplicate(), field.player.position, spin, preferred, clearance, buffer), false, "Wilds occupied spawn fallback")
+			_pack_jobs[key] = {"task":task, "planner":planner, "buffer":buffer}
+	return []
+
+
+func _solve_replacement(site: Dictionary, at: Vector2, count: int, sector: bool, occupied: Array,
+		hero: Vector2, spin: float, preferred: Vector2, clearance: float, buffer: Array) -> void:
+	buffer.assign(_find_pack(site, at, count, sector, occupied, hero, spin, preferred, clearance))
+
+
+func _harvest_pack_jobs() -> void:
+	for key: Array in _pack_jobs.keys():
+		var pending: Dictionary = _pack_jobs[key]
+		if not WorkerThreadPool.is_task_completed(pending.task):
+			continue
+		WorkerThreadPool.wait_for_task_completion(pending.task)
+		_pack_jobs.erase(key)
+		if state == State.ACTIVE and _pack_epoch == int(key[0]):
+			_pack_answers[key] = pending.buffer
+
+
+func _consume_spawn_pack(at: Vector2, count: int, sector: bool, occupied: Array[Vector2],
+		preferred: Vector2, spin: float, clearance := 14.0) -> Array[Vector2]:
+	var pack: Array = _current.get("spawn_packs", {}).get(at, []) if clearance == 14.0 else _current.get("elite_pack", [])
+	return _filter_spawn_pack(pack, at, count, sector, occupied, preferred, spin, clearance)
+
+
+func _filter_spawn_pack(pack: Array, at: Vector2, count: int, sector: bool, occupied: Array[Vector2],
+		preferred: Vector2, spin: float, clearance: float) -> Array[Vector2]:
+	var result: Array[Vector2] = []
+	if pack.size() < count:
+		return result
+	var hero: Vector2 = field.player.position
+	var gap := minf(146.0, minf(212.0 if sector else 340.0, float(_current.radius) - 17.0) * 0.69)
+	var major: bool = _current.get("major", false)
+	var bias := Vector2.ZERO if major else preferred
+	var guard_rows := kind == C.Kind.DEFEND and clearance == 14.0 and pack.size() > count
+	var first_limit := mini(pack.size(), _max_initial_pack(C.Kind.DEFEND) + PACK_RESERVES) if guard_rows and waves == 0 else pack.size()
+	var start := int(spin / TAU * first_limit)
+	var spacing_sq := (clearance + 9.0) ** 2
+	for i in pack.size():
+		var index := posmod(start + i, first_limit) if i < first_limit else i
+		var point: Vector2 = pack[index]
+		# Prepared sectors favor outward sites. Tight terrain can use the
+		# original near-tier cone rather than rerunning a complete scan.
+		if not bias.is_zero_approx() and bias.dot(at.direction_to(point)) < -0.52:
+			continue
+		if hero.distance_squared_to(point) < gap * gap:
+			continue
+		if occupied.any(func(other: Vector2) -> bool: return point.distance_squared_to(other) < spacing_sq):
+			continue
+		result.append(point)
+		if result.size() == count:
+			return result
+	return []
 
 
 func _reward_landing(origin: Vector2, intended: Vector2, occupied: Array[Vector2]) -> Vector2:
@@ -705,6 +1024,8 @@ func checkpoint() -> Dictionary:
 
 
 func restore_checkpoint(snapshot: Dictionary) -> void:
+	_pack_epoch += 1
+	_pack_answers.clear()
 	_clear_offer()
 	_spent.clear()
 	_known.clear()

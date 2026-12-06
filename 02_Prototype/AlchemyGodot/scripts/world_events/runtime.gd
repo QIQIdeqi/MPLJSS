@@ -80,11 +80,8 @@ func setup(source: Node2D) -> void:
 	interface.add_child(view)
 	channel = ChannelHUD.new()
 	channel.runtime = self
-	var channel_layer := CanvasLayer.new()
-	channel_layer.name = "WorldEventChannelOverlay"
-	channel_layer.layer = ChannelHUD.OVERLAY_LAYER
-	field.add_child(channel_layer)
-	channel_layer.add_child(channel)
+	# The projected bar sits above the scene, not above the interface itself.
+	interface.add_child(channel)
 	fountain = Fountain.new()
 	fountain.field = field
 	interface.add_child(fountain)

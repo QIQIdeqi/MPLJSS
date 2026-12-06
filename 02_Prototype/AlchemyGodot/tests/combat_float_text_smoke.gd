@@ -1,0 +1,93 @@
+extends SceneTree
+
+const TEXT := preload("res://scripts/fx/combat_float_text.gd")
+const WORLD := preload("res://scripts/hd_battle_world.gd")
+const EVENT := preload("res://scripts/field_enemy.gd")
+var tested := 0
+var fails := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, explanation: String) -> void:
+	tested += 1
+	if not ok:
+		fails += 1
+		push_error(explanation)
+
+func run() -> void:
+	if not OS.get_cmdline_user_args().has("--migration-test"):
+		quit(2)
+		return
+	var benchmark := 12.0
+	var normal := TEXT.classify(3.0,4.0)
+	var edge := TEXT.classify(benchmark,4.0)
+	var heavy := TEXT.classify(17.0,4.0)
+	var burst := TEXT.classify(32.0,4.0)
+	check(normal.tier == TEXT.Tier.NORMAL and normal.size < edge.size and edge.tier == TEXT.Tier.NORMAL,"normal sizes grow to the exact ordinary boundary")
+	check(heavy.tier == TEXT.Tier.HEAVY and heavy.size > edge.size and heavy.ink == TEXT.HONEY,"heavy is sized and colored from the same benchmark")
+	check(burst.tier == TEXT.Tier.BURST and burst.text == "−32!" and burst.ink == TEXT.EMBER and burst.lifetime > heavy.lifetime,"burst carries its own punctuation/color/linger")
+	check(TEXT.classify(28.8,4.0).tier == TEXT.Tier.BURST and TEXT.classify(28.79,4.0).tier == TEXT.Tier.HEAVY,"threshold uses unrounded damage")
+	check(TEXT.classify(17.0,6.0).tier == TEXT.Tier.NORMAL and TEXT.classify(99999.0,6.0).size <= 1.72,"the very same hit becomes normal as the hero levels; maximum size stays bounded")
+	check(TEXT.recoil_pixels(.016,TEXT.Tier.BURST) > 1.5
+		and TEXT.recoil_pixels(.049,TEXT.Tier.BURST) < -.6
+		and TEXT.recoil_pixels(.12,TEXT.Tier.BURST) == 0.0
+		and TEXT.recoil_pixels(.016,TEXT.Tier.HEAVY) == 0.0,
+		"only burst text recoils both ways and settles after 120 ms")
+	var field = (load("res://scenes/levels/greyford_01.tscn") as PackedScene).instantiate()
+	field.field_seed = 77
+	field.stage_active = false
+	root.add_child(field)
+	current_scene = field
+	field.set_physics_process(false)
+	field.stage_active = true
+	field.level = 4
+	var origin: Vector2 = field.player.position
+	var row = field.enemy_config.row_for_kind(EVENT.Kind.SKELETON)
+	var target: Dictionary = field.add_enemy_at(row,origin + Vector2(40,0),10.0,false)
+	var receipts: Array[float] = []
+	for amount in [3.0,17.0,32.0]:
+		receipts.append(field.damage_enemy(target,amount))
+	check(receipts == [3.0,17.0,32.0],"damage calculation is unchanged")
+	var small: Label = field._combat_popups[0]
+	var gold: Label = field._combat_popups[1]
+	var fire: Label = field._combat_popups[2]
+	check(small.text == "−3" and fire.text == "−32!" and small.position != fire.position,"fallback path uses real hit text and alternating offsets")
+	check(small.get_theme_font_size("font_size") < gold.get_theme_font_size("font_size")
+		and gold.get_theme_font_size("font_size") < fire.get_theme_font_size("font_size"),"2D fonts are ordered by hit strength")
+	check(gold.get_theme_font("font") == TEXT.face(TEXT.Tier.HEAVY) and fire.get_theme_font("font") == TEXT.face(TEXT.Tier.BURST),"2D path uses weight and italic face tiers")
+	target.hp = 1.0
+	var hit: float = field.damage_enemy(target,999.0)
+	check(hit == 1.0 and field._combat_popups.back().text == "−1","overkill doesn't turn the victim's one actual HP into a giant popup")
+	field._show_restored_health(7.0,origin)
+	check(field._combat_popups.back().text == "+7","healing isn't treated as damage")
+	field.clear_combat_effects()
+	check(field._combat_popups.is_empty(),"fallback clears popups when battle ends")
+
+	# Build the real HD effects layer without requiring a display server.
+	var hd := WORLD.new()
+	root.add_child(hd)
+	hd.add_child(hd.attack_effects)
+	hd.add_child(hd.combo_effects)
+	for i in 40:
+		hd.show_damage_feedback(origin,3.0,4.0)
+	check(hd.damage_numbers.size() == TEXT.MAX_VISIBLE,"swarm display is hard-capped")
+	check(hd._hit_bursts == 8,"same-frame transparent emitter budget is bounded")
+	hd.show_damage_feedback(origin,32.0,4.0)
+	var big: Label3D = hd.damage_numbers.back()
+	check(hd.damage_numbers.size() == TEXT.MAX_VISIBLE and big.text == "−32!"
+		and big.font == TEXT.face(TEXT.Tier.BURST) and big.font_size > hd.damage_numbers.front().font_size
+		and big.render_priority > hd.damage_numbers.front().render_priority,
+		"HD follows the same typography and a burst displaces a weak hit under load")
+	check(big.scale.x < 1.0,"burst starts compressed for the impact beat")
+	await create_timer(.30).timeout
+	check(is_instance_valid(big) and is_equal_approx(big.scale.x,1.0),"burst eases back after the punch")
+	await create_timer(.55).timeout
+	check(not is_instance_valid(big),"animation expires and frees the popup")
+	hd.clear_skill_fx()
+	check(hd.damage_numbers.is_empty(),"HD cleanup resets the list and budgets")
+	hd.queue_free()
+	field.queue_free()
+	await process_frame
+	print("COMBAT FLOAT TEXT %d/%d" % [tested-fails,tested])
+	quit(int(fails!=0))

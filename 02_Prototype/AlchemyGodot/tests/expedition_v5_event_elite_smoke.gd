@@ -67,8 +67,12 @@ func run() -> void:
 			event.finish(true)
 		field.player.position = altar.position
 		event.tick(4.0)
-	field.level = 4
 	var key := GEN.major_key(26, Vector2i(1, 0))
+	var terrain_level := CURVE.terrain_level(key)
+	var rushed := CURVE.terrain_modifiers(terrain_level, 4)
+	check(rushed.x > 2.0 and rushed.y > 1.3,
+		"underleveled rush is deliberately outside the normal 5–10s elite target")
+	field.level = terrain_level
 	var chunk: Dictionary = field._load_chunk(key)
 	var site: Dictionary = chunk.sites[0]
 	field.player.position = site.position

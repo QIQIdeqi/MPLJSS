@@ -1139,13 +1139,25 @@ func densest_enemy(at: Vector2, reach: float, enemies: Array, cluster_radius := 
 	var best := {}
 	var best_score := -INF
 	var population := enemies if neighbours.is_empty() else neighbours
+	# Target selection is synchronous and read-only. Snapshot valid neighbour
+	# positions once instead of re-reading every body for every candidate.
+	var points := PackedVector2Array()
+	for other in population:
+		if _living(other):
+			points.append(other.body.position)
+	var denominator := maxf(reach, 1.0)
 	for candidate in enemies:
-		if not _living(candidate) or candidate.body.position.distance_to(at) > reach: continue
+		if not _living(candidate):
+			continue
+		var position: Vector2 = candidate.body.position
+		var distance := position.distance_to(at)
+		if distance > reach:
+			continue
 		var score := 0.0
-		for other in population:
-			if _living(other) and other.body.position.distance_to(candidate.body.position) <= cluster_radius:
+		for point: Vector2 in points:
+			if point.distance_to(position) <= cluster_radius:
 				score += 1.0
-		score -= candidate.body.position.distance_to(at) / maxf(reach, 1.0) * .15
+		score -= distance / denominator * .15
 		if score > best_score:
 			best_score = score
 			best = candidate

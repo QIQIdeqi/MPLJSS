@@ -41,7 +41,12 @@ func run() -> void:
 	expect(display.hint_ink.z_index < display.guide.z_index,
 		"the F action and edge guide have priority over floating markers")
 	var channel_layer := event.channel.get_parent() as CanvasLayer
-	expect(channel_layer.layer > interface.layer, "channel progress stays above both the scene and the floating hints")
+	var combat_hud := interface.get_node("CombatHUD") as Control
+	var alchemy := field.skill_alchemy_panel as Control
+	expect(channel_layer == interface and interface.layer > 0,
+		"channel progress uses the interface canvas above the scene")
+	expect(event.channel.z_index < combat_hud.z_index and event.channel.z_index < alchemy.z_index,
+		"channel draws below both the fixed HUD and the modal panel")
 	var center := FIXTURE.clear_center(field, Vector2i.ZERO, PLACEMENT.INTERACT_ARENA)
 	expect(center.is_finite(), "fixture has a valid world encounter near grass")
 	if not center.is_finite():
@@ -117,6 +122,22 @@ func run() -> void:
 		expect(_ink_count(activated, target_box, display.GOLD) >= 35 and channel_px >= 8,
 			"both target number and seconds visibly render over the meadow")
 		_save("4-target-channel-dense-grass.png", activated)
+	event.interaction.elapsed = 1.0
+	event.channel._process(0.0)
+	var anchored_bar: Rect2 = event.channel.channel_rect
+	field.skill_points = 1
+	expect(field.toggle_skill_alchemy() and paused and alchemy.visible,
+		"the real Q modal opens while the interaction is underway")
+	event.channel._process(0.0)
+	expect(event.channel.visible and event.channel.channel_rect == anchored_bar
+		and is_equal_approx(event.channel._time_left,2.0) and event.channel.z_index < alchemy.z_index,
+		"Q covers the anchored bar without clearing or resetting it")
+	alchemy.close_immediately()
+	await process_frame
+	event.channel._process(0.0)
+	expect(not paused and not alchemy.visible and event.channel.visible
+		and event.channel.channel_rect == anchored_bar and is_equal_approx(event.channel._time_left,2.0),
+		"closing Q brings back the same anchored progress")
 	event.finish(false, "验证")
 	display._process(0.0)
 	event.channel._process(0.0)

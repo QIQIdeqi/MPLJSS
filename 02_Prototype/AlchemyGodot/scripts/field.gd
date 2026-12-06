@@ -53,6 +53,7 @@ const INFINITE_LAYOUT := preload("res://scripts/infinite_field_layout.gd")
 const QUICK_ALCHEMY := preload("res://scripts/run/quick_alchemy.gd")
 const FIELD_EVENTS := preload("res://scripts/field_event_runtime.gd")
 const WORLD_EVENTS := preload("res://scripts/world_events/runtime.gd")
+const FLOAT_TEXT := preload("res://scripts/fx/combat_float_text.gd")
 const WORLD_EVENT_ARRIVAL := preload("res://scripts/world_events/enemy_arrival_fx.gd")
 const BOSS_VICTORY := preload("res://scripts/run/boss_victory.gd")
 const BATTLE_SUMMARY := preload("res://ui/battle_summary.gd")
@@ -1902,20 +1903,20 @@ func _physics_process(delta: float) -> void:
 				slow = minf(slow, skill_mobility.independent.enemy_walk_scale(body.position))
 			if rooted or crystal_recipes.holds(entry):
 				slow = 0.0
-			var goal: Vector2 = independent_field.enemy_steering(entry, player.position)
-			# Without a temporary wall, the legacy steering returns the
-			# player's exact position, not INF. Let authored terrain route it.
-			if not goal.is_finite() or goal.is_equal_approx(player.position):
-				var terrain_goal := _terrain_enemy_goal(entry, player.position)
-				if terrain_goal.is_finite():
-					goal = terrain_goal
+			var raid := world_events != null and world_events.raid_target(entry)
+			var target: Vector2 = actors.to_global(world_events.center) if raid else player.global_position
+			var goal := Vector2.INF
+			if not raid:
+				goal = independent_field.enemy_steering(entry, player.position)
+				# Without a temporary wall, legacy steering returns the player's
+				# exact position. Let authored terrain route the chasing enemy.
+				if not goal.is_finite() or goal.is_equal_approx(player.position):
+					var terrain_goal := _terrain_enemy_goal(entry, player.position)
+					if terrain_goal.is_finite():
+						goal = terrain_goal
 			var motion_limit := func(from: Vector2, to: Vector2) -> Vector2:
 				var p := _limit_terrain_enemy_motion(actors.to_local(from), actors.to_local(to))
 				return actors.to_global(independent_field.stop_enemy_motion(entry, actors.to_local(from), p))
-			var raid := world_events != null and world_events.raid_target(entry)
-			var target: Vector2 = actors.to_global(world_events.center) if raid else player.global_position
-			if raid:
-				goal = Vector2.INF
 			var reserve := Callable()
 			if entry.get("ordinary_spawn", false):
 				reserve = _reserve_paced_attack.bind(body.kind)
@@ -1948,25 +1949,28 @@ func _physics_process(delta: float) -> void:
 	if not stage_is_boss:
 		update_field_hint()
 
+var _loot_ray := PhysicsRayQueryParameters2D.new()
+
 func _loot_path_clear(from: Vector2, to: Vector2) -> bool:
 	if from.is_equal_approx(to):
 		return true
-	var query := PhysicsRayQueryParameters2D.create(actors.to_global(from), actors.to_global(to), 1)
+	_loot_ray.from = actors.to_global(from)
+	_loot_ray.to = actors.to_global(to)
+	_loot_ray.collision_mask = 1
 	# Ignore a ray's starting overlap: edge drops can spawn partially inside a prop.
-	return get_world_2d().direct_space_state.intersect_ray(query).is_empty()
+	return get_world_2d().direct_space_state.intersect_ray(_loot_ray).is_empty()
 
 func _update_loot(delta: float) -> void:
 	var attract: Callable = _loot_path_clear
 	var hero: Vector2 = player.position
+	# The HD view animates bob only for rendered cards. Keep identical 2D
+	# presentation when no HD view is attached (including headless fixtures).
+	var mirror_loot := is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view)
 	material_drop_float += delta
 	for i in range(pickups.size() - 1, -1, -1):
 		var drop := pickups[i]
 		var art: Sprite2D = drop.sprite
 		var claimed := LOOT_MOTION.advance_magnet(drop, hero, delta, attract)
-		var lift := float(drop.get("height", 0.0))
-		art.offset.y = -(5.0 + 2.5 * sin(run_time * 7 + i) + lift) / maxf(0.01, art.scale.y)
-		if is_instance_valid(drop.motes):
-			FX.update_xp_motes(art, drop.motes)
 		if claimed:
 			if drop.kind == 0:
 				coins += 1
@@ -1974,22 +1978,28 @@ func _update_loot(delta: float) -> void:
 				xp += 1
 			art.queue_free()
 			pickups.remove_at(i)
+		elif not mirror_loot:
+			var lift := float(drop.get("height", 0.0))
+			art.offset.y = -(5.0 + 2.5 * sin(run_time * 7 + i) + lift) / maxf(0.01, art.scale.y)
+			if is_instance_valid(drop.motes):
+				FX.update_xp_motes(art, drop.motes)
 	for i in range(material_drops.size() - 1, -1, -1):
 		var drop := material_drops[i]
 		var art: Sprite2D = drop.sprite
 		if not is_instance_valid(art):
 			material_drops.remove_at(i)
 			continue
-		var flying := LOOT_MOTION.advance_flight(drop, delta)
+		var flying := drop.has("landing") and LOOT_MOTION.advance_flight(drop, delta)
 		if not flying and LOOT_MOTION.advance_magnet(drop, hero, delta, attract):
 			if run_manager:
 				run_manager.collect_material(String(drop.material_id), int(drop.amount))
 			art.queue_free()
 			material_drops.remove_at(i)
 			continue
-		# Keep bob in visuals, never drift the logical point or shift its chunk.
-		var bob := 2.0 + sin(material_drop_float * 6.0 + i) * 1.4 if not flying else 0.0
-		art.offset.y = -(float(drop.get("height", 0.0)) + bob) / maxf(0.01, art.scale.y)
+		if not mirror_loot:
+			# Keep bob in visuals, never drift the logical point or shift its chunk.
+			var bob := 2.0 + sin(material_drop_float * 6.0 + i) * 1.4 if not flying else 0.0
+			art.offset.y = -(float(drop.get("height", 0.0)) + bob) / maxf(0.01, art.scale.y)
 
 
 func on_world_event_completed(chunk: Vector2i, at: Vector2) -> bool:
@@ -2160,6 +2170,11 @@ func clear_combat_effects() -> void:
 		if is_instance_valid(visual.node):
 			visual.node.queue_free()
 	fallback_skill_visuals.clear()
+	for popup in _combat_popups:
+		if is_instance_valid(popup):
+			popup.hide()
+			popup.queue_free()
+	_combat_popups.clear()
 	if is_instance_valid(combo_fx_canvas):
 		combo_fx_canvas.clear_effects()
 	if is_instance_valid(effects):
@@ -3158,7 +3173,7 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 func show_enemy_hit_feedback(entry: Dictionary, damage: float) -> void:
 	var body: Node2D = entry.body
 	if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view):
-		hd_view.world_view.show_damage_feedback(body.position, damage)
+		hd_view.world_view.show_damage_feedback(body.position, damage, basic_bolt_damage())
 	else:
 		show_damage_number(body.position, damage)
 	if entry.boss:
@@ -3175,23 +3190,39 @@ func damage_with_vulnerability(entry: Dictionary, damage: float) -> float:
 		return damage * alchemy_system.skills.brittle_damage_multiplier(entry)
 	return damage
 
-func show_damage_number(at: Vector2, damage: float) -> void:
-	show_combat_text(at, "−%d" % ceili(damage), Color(0.91, 1.0, .77))
+var _combat_popups: Array[Label] = []
+var _combat_popup_serial := 0
 
-func show_combat_text(at: Vector2, message: String, color: Color) -> void:
+func show_damage_number(at: Vector2, damage: float) -> void:
+	if damage <= 0.0:
+		return
+	var look := FLOAT_TEXT.classify(damage,basic_bolt_damage())
+	show_combat_text(at,look.text,look.ink,look)
+
+func show_combat_text(at: Vector2, message: String, color: Color, look := {}) -> void:
+	var tier := int(look.get("tier",FLOAT_TEXT.Tier.STATUS))
+	if not FLOAT_TEXT.admit(_combat_popups,tier):
+		return
 	var label := Label.new()
+	label.set_meta(&"combat_text_tier",tier)
+	label.z_index = tier
 	label.text = message
-	label.add_theme_font_size_override("font_size", 18)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color(.06, .09, .06, .85))
-	label.add_theme_constant_override("outline_size", 3)
+	var font_px := roundi(18.0 * float(look.get("size",1.0)))
+	label.add_theme_font_size_override("font_size",font_px)
+	label.add_theme_color_override("font_color",color)
+	label.add_theme_color_override("font_outline_color",FLOAT_TEXT.UMBER)
+	label.add_theme_constant_override("outline_size",4 if tier == FLOAT_TEXT.Tier.BURST else 3)
+	if tier in [FLOAT_TEXT.Tier.BURST,FLOAT_TEXT.Tier.HEAVY]:
+		label.add_theme_font_override("font",FLOAT_TEXT.face(tier))
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	effects.add_child(label)
-	label.position = at - Vector2(label.get_combined_minimum_size().x * 0.5, 76.0)
-	var tween := label.create_tween().set_parallel(true)
-	tween.tween_property(label, "position:y", label.position.y - 22.0, .52).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(label, "modulate:a", 0.0, .52)
-	tween.chain().tween_callback(label.queue_free)
+	_combat_popups.append(label)
+	label.pivot_offset = label.get_combined_minimum_size() * .5
+	var offset := FLOAT_TEXT.drift(_combat_popup_serial) if not look.is_empty() else 0.0
+	_combat_popup_serial += 1
+	label.position = at + Vector2(offset - label.pivot_offset.x,-76.0)
+	var rise := 35.0 if tier == FLOAT_TEXT.Tier.BURST else (27.0 if tier == FLOAT_TEXT.Tier.HEAVY else 22.0)
+	FLOAT_TEXT.animate(label,label.position + Vector2(offset*.44,-rise),tier,float(look.get("lifetime",.52)),Vector2.RIGHT)
 
 func _roll_material_drops(enemy_type: String, mushroom := false) -> Dictionary:
 	var drops: Array = DROP_TABLE.for_enemy_type(enemy_type)
@@ -3395,6 +3426,10 @@ func attack_feedback(at: Vector2) -> void:
 		FX.trail(effects, player.position - Vector2(0, 30), at, tint)
 
 func finish(victory: bool) -> void:
+	_finish_combat_run(victory)
+
+## Shared campaign return flow, also used by independently streamed Boss arenas.
+func _finish_combat_run(victory: bool) -> void:
 	if ended:
 		return
 	run_victory = victory

@@ -72,16 +72,56 @@ func run() -> void:
 	if not is_instance_valid(stage.boss):
 		exit_test()
 		return
+	var retreat_at: Vector2 = stage._return_gate.position
 	stage.damage_enemy(stage.boss.entry,99999.0)
-	for i in 680: await physics_frame
-	check(stage.ended and stage.run_rewards_saved and disk().get_value("material_inventory",gate.material,0)>=6,"boss payout durably settled to correct profile")
-	var amount = disk().get_value("material_inventory",gate.material,0)
-	check(stage.settle_run() and disk().get_value("material_inventory",gate.material,0)==amount,"repeated settlement does not multiply loot")
-	stage.player.position=stage._return_gate.position
 	stage._unhandled_input(f_key())
+	check(current_scene == stage and not stage.portal_ready and not stage.victory_summary_open(),
+		"F cannot skip Boss death and victory ceremony")
+	for i in 410:
+		if stage.ended:
+			break
+		await physics_frame
+	check(stage.ended and stage.run_rewards_saved and disk().get_value("material_inventory",gate.material,0)>=6,
+		"boss payout durably settled to correct profile")
+	var amount = disk().get_value("material_inventory",gate.material,0)
+	check(stage.settle_run() and disk().get_value("material_inventory",gate.material,0)==amount,
+		"repeated settlement does not multiply loot")
+	check(stage.victory_return_gate and is_instance_valid(stage.portal) and not stage.player.locked
+		and not stage.victory_summary_open() and not stage.get_node("Interface/RunSettlement").visible,
+		"victory opens a walkable exit portal without either summary automatically appearing")
+	stage.player.position = retreat_at
+	stage._unhandled_input(f_key())
+	check(current_scene == stage and not stage.victory_summary_open(), "F at obsolete retreat position does not leave or open results")
+	stage.player.position = stage.portal_position
+	stage._unhandled_input(f_key())
+	check(current_scene == stage and stage.victory_summary_open() and stage.player.locked,
+		"F at the village portal opens the shared confirmation, not a scene transition")
+	if not stage.victory_summary_open():
+		exit_test()
+		return
+	var panel: CanvasLayer = stage.battle_summary
+	for button: Button in panel.find_children("*", "Button", true, false):
+		if button.text == "取消":
+			button.pressed.emit()
+			break
+	check(current_scene == stage and not stage.player.locked and not stage.victory_summary_open(),
+		"Cancel keeps the portal and releases movement")
+	stage.boss_gate_hud._process(0.0)
+	check(stage.boss_gate_hud.guide.button.visible and stage.boss_gate_hud.guide.button.action_text == "返回村庄",
+		"the portal uses the same contextual Return button as campaign Boss arenas")
+	stage.boss_gate_hud.guide.button.pressed.emit()
+	check(stage.victory_summary_open(), "shared on-screen interact reopens the confirmation")
+	for button: Button in panel.find_children("*", "Button", true, false):
+		if button.text == "返回村庄":
+			button.pressed.emit()
+			break
 	for i in 12: await physics_frame
 	var returned=current_scene
-	check(returned.scene_file_path==VILLAGE and returned.save_path==fixture and returned.return_at_fog_gate,"F returns by fog gate to real village")
+	check(returned.scene_file_path==VILLAGE and returned.save_path==fixture and returned.return_at_fog_gate
+		and returned.player.position.distance_to(returned.village_layout.fog_gate_return_spawn()) < 1.0,
+		"confirmation returns by fog gate to the real village")
+	check(returned.scene_file_path==VILLAGE and disk().get_value("material_inventory",gate.material,0)==amount,
+		"cancel, reopen and confirm never multiply rewards")
 	check(not returned.town_done(&"c01_cleared"),"Wilds win does not count as C01 story clear")
 	check(returned.town_done(&"V02"),"old gate readiness retained")
 	exit_test()
