@@ -77,7 +77,7 @@ func _run() -> void:
 	_check(field.story_quest.can_use_interaction_button("continue_teaching"), "the new linked button is ready before the deferred frame")
 	field.profile_store.save_path = "user://missing_story_action_directory/blocked.cfg"
 	_key(&"interact")
-	_check(not field.story_quest.quest_done("next_class") and "保存失败" in field.town_notice_label.text,
+	_check(not field.story_quest.quest_done("next_class") and "保存失败" in field.town_notice.line.text,
 		"a second real F fails to save, so the next task is still pending")
 	field.profile_store.save_path = save_path
 	await process_frame

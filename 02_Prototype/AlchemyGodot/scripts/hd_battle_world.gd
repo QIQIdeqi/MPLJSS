@@ -360,7 +360,7 @@ func update_view(delta: float) -> void:
 		puddles.apply_to_grass(grass)
 	landscape.set_snow_cover(weather.snow_cover)
 	landscape.update_grass_actor(player_at, delta if advancing else 0.0, 1.0 + weather.cloud_cover)
-	fade_foreground(landscape.foreground_cards, player_at, 0.64, delta, landscape.set_prop_opacity)
+	landscape.projected_scenery.update(camera.global_position, player_at, 0.64, delta)
 	# The wider combat area and moving enemies need a higher floor for night lighting.
 	atmosphere.ambient_light_energy = maxf(0.34, atmosphere.ambient_light_energy)
 	sun.light_energy = maxf(0.19, sun.light_energy)

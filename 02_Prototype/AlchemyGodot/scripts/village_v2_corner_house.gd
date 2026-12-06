@@ -10,8 +10,6 @@ const WALL_UV_SPLIT := 0.754
 
 var foundation := Node3D.new()
 var foundation_part_count := 0
-var building_occluded := false
-var building_coverage := 1.0
 
 func build_corner(layout: Node3D) -> void:
 	foundation.name = "Foundation"
@@ -97,21 +95,3 @@ func panel(layout: Node3D, vertices: PackedVector3Array, normal: Vector3, asset:
 				child.name = "foundation_%02d_%s" % [foundation_part_count, asset]
 				foundation_part_count += 1
 			child.reparent(foundation, false)
-
-func update_fade(eye: Vector3, feet: Vector3, dt: float) -> void:
-	var occluded := false
-	if global_position.distance_squared_to(feet) <= 25.0:
-		var from := to_local(eye)
-		var head := to_local(feet + Vector3.UP * 0.67)
-		var chest := to_local(feet + Vector3.UP * 0.43)
-		for layer in layers:
-			if hit(layer, from, head) or hit(layer, from, chest):
-				occluded = true
-				break
-	building_occluded = occluded
-	var target := 0.25 if occluded else 1.0
-	building_coverage = move_toward(building_coverage, target, dt * (8.0 if target < 1.0 else 4.5))
-	for layer in layers:
-		if layer.coverage != building_coverage:
-			layer.coverage = building_coverage
-			(layer.node as MeshInstance3D).set_instance_shader_parameter("card_opacity", building_coverage)

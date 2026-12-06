@@ -95,7 +95,7 @@ func run() -> void:
 		var layer_name := str(layer.node.name)
 		var lower := layer_name.to_lower()
 		var min_cov := float(lowest_coverage.get(layer_name, 1.0))
-		restored = restored and layer.coverage > 0.99
+		restored = restored and float(layer.node.get_instance_shader_parameter("card_opacity")) > 0.99
 		all_faded = all_faded and min_cov <= 0.26
 		if min_cov <= 0.26:
 			if lower.begins_with("foundation_"):
@@ -238,8 +238,8 @@ func current_layer_spread() -> float:
 	var lo := INF
 	var hi := -INF
 	for layer: Dictionary in model.layers:
-		lo = minf(lo, layer.coverage)
-		hi = maxf(hi, layer.coverage)
+		lo = minf(lo, float(layer.node.get_instance_shader_parameter("card_opacity")))
+		hi = maxf(hi, float(layer.node.get_instance_shader_parameter("card_opacity")))
 	return maxf(0.0, hi - lo)
 
 func settle() -> void:
@@ -251,9 +251,9 @@ func track_layers() -> void:
 	var hi := -INF
 	for layer: Dictionary in model.layers:
 		var name := str(layer.node.name)
-		lowest_coverage[name] = minf(lowest_coverage.get(name, 1.0), layer.coverage)
-		lo = minf(lo, layer.coverage)
-		hi = maxf(hi, layer.coverage)
+		lowest_coverage[name] = minf(lowest_coverage.get(name, 1.0), float(layer.node.get_instance_shader_parameter("card_opacity")))
+		lo = minf(lo, float(layer.node.get_instance_shader_parameter("card_opacity")))
+		hi = maxf(hi, float(layer.node.get_instance_shader_parameter("card_opacity")))
 	if lo <= hi:
 		max_sync_spread = maxf(max_sync_spread, hi - lo)
 	var shadow := house.get_node_or_null("ContactShadow") as Sprite3D

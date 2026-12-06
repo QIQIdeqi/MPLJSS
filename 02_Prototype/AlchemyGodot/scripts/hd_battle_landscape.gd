@@ -1,6 +1,7 @@
 extends Node3D
 ## Renders the generated battle layout. Gameplay collision and spawn positions stay in 2D.
 
+const SCENERY_PROJECTION := preload("res://scripts/projected_scenery/world_projection.gd")
 const GRASS := preload("res://art/grass.png")
 const OAK := preload("res://art/oak.png")
 const BUSH := preload("res://art/bush.png")
@@ -26,8 +27,7 @@ var ground_noise_scale := 1.0
 var snow_cover := 0.0
 var snow_materials: Array[ShaderMaterial] = []
 var prop_materials: Dictionary[Texture2D, ShaderMaterial] = {}
-var fading_prop_materials: Dictionary[Sprite3D, ShaderMaterial] = {}
-var foreground_cards: Dictionary[Sprite3D, Image] = {}
+var projected_scenery := SCENERY_PROJECTION.new()
 var backdrop_mesh: ArrayMesh
 var backdrop_bounds := Rect2()
 var chunk_nodes: Dictionary = {}
@@ -55,8 +55,7 @@ func _reset_generated() -> void:
 		generated.queue_free()
 	snow_materials.clear()
 	prop_materials.clear()
-	fading_prop_materials.clear()
-	foreground_cards.clear()
+	projected_scenery = SCENERY_PROJECTION.new()
 	grass_fields.clear()
 	streamed_ground = null
 	ground_source = null
@@ -79,10 +78,7 @@ func sync_chunks(chunks: Dictionary, props_by_chunk: Dictionary) -> void:
 		var previous_grass := previous.get_node_or_null("InteractiveGrass") as GrassField
 		if previous_grass:
 			grass_fields.erase(previous_grass)
-		for card: Sprite3D in foreground_cards.keys():
-			if not is_instance_valid(card) or previous.is_ancestor_of(card):
-				foreground_cards.erase(card)
-				fading_prop_materials.erase(card)
+		projected_scenery.remove_scope(previous)
 		generated.remove_child(previous)
 		previous.queue_free()
 		chunk_nodes.erase(coord)
@@ -182,8 +178,7 @@ func set_snow_cover(amount: float) -> void:
 	snow_cover = amount
 	for material in snow_materials:
 		material.set_shader_parameter("snow_cover", snow_cover)
-	for material: ShaderMaterial in fading_prop_materials.values():
-		material.set_shader_parameter("snow_cover", snow_cover)
+	projected_scenery.sync_snow(snow_cover)
 
 func _build_ground(tiles: Array, bounds: Rect2) -> void:
 	var material := ShaderMaterial.new()
@@ -310,6 +305,7 @@ func _add_backdrop_prop(texture: Texture2D, material: ShaderMaterial, foot: floa
 	card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	card.position = Vector3(at.x, _mountain_height(at, field) - 0.035, at.y)
 	generated.add_child(card)
+	projected_scenery.project(card, "Backdrop", material, true, false)
 
 func _ground_image(texture: Texture2D) -> Image:
 	var image := texture.get_image()
@@ -327,9 +323,10 @@ func _ground_image(texture: Texture2D) -> Image:
 
 func _build_props(props: Array, parent: Node3D = null) -> void:
 	var foot_offsets: Dictionary[Texture2D, float] = {}
-	var occlusion_masks: Dictionary[Texture2D, Image] = {}
 	for source: Sprite2D in props:
 		var texture := source.texture
+		if texture == null:
+			continue
 		if not foot_offsets.has(texture):
 			foot_offsets[texture] = _foot_offset(texture)
 		var card := Sprite3D.new()
@@ -349,13 +346,7 @@ func _build_props(props: Array, parent: Node3D = null) -> void:
 		if texture != null:
 			card.material_override = _prop_material(texture)
 		(parent if parent else generated).add_child(card, true)
-		if texture != BUSH:
-			if not occlusion_masks.has(texture):
-				var mask := texture.get_image()
-				if mask.is_compressed():
-					mask.decompress()
-				occlusion_masks[texture] = mask
-			foreground_cards[card] = occlusion_masks[texture]
+		projected_scenery.project(card, "Prop", _prop_material(texture), true)
 
 func _prop_material(texture: Texture2D) -> ShaderMaterial:
 	if not prop_materials.has(texture):
@@ -366,23 +357,9 @@ func _prop_material(texture: Texture2D) -> ShaderMaterial:
 		prop_materials[texture] = material
 	return prop_materials[texture]
 
-func set_prop_opacity(card: Sprite3D, opacity: float) -> void:
-	if is_equal_approx(opacity, 1.0):
-		if fading_prop_materials.erase(card):
-			card.material_override = _prop_material(card.texture)
-		return
-	# One short-lived copy for a card obscuring the character, not for every streamed prop.
-	if not fading_prop_materials.has(card):
-		var material := _prop_material(card.texture).duplicate() as ShaderMaterial
-		fading_prop_materials[card] = material
-		card.material_override = material
-	fading_prop_materials[card].set_shader_parameter("card_opacity", opacity)
-
 func _foot_offset(texture: Texture2D) -> float:
-	var image := texture.get_image()
-	if image != null and image.is_compressed():
-		image.decompress()
-	var bottom := image.get_used_rect().end.y if image != null else texture.get_height()
+	var image := projected_scenery.geometry.image_for(texture)
+	var bottom := image.get_used_rect().end.y
 	return float(bottom) - texture.get_height() * 0.5
 
 func _track_snow(material: ShaderMaterial) -> void:

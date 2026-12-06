@@ -84,17 +84,17 @@ func _run() -> void:
 	field.set_physics_process(false)
 	field.player.set_physics_process(false)
 	_at(colliding_station)
-	field.town_notice_label.text = ""
+	field.town_notice.line.text = ""
 	_press()
 	_check(field.town_speech.message == "新的村内公告。", "an NPC ID matching a different AVG step still routes its own button")
 	_at(gate_named_station)
-	field.town_notice_label.text = ""
+	field.town_notice.line.text = ""
 	_press()
 	_check(field.town_speech.message == "新的村内公告。" and not field.entry_select_ui.visible,
 		"actor named gate neither hides its button nor opens the fog gate")
 	_at(WORKSHOP)
 	_press()
-	_check(not field.workbench_ui.visible and "教学" in field.town_notice_label.text,
+	_check(not field.workbench_ui.visible and "教学" in field.town_notice.line.text,
 		"bound workshop button preserves the teaching gate")
 	var runtime := RUNTIME.new()
 	var no_presentation := func(_action: Dictionary, _context: Dictionary) -> Dictionary:
@@ -160,7 +160,7 @@ func _run() -> void:
 	_press()
 	field.profile_store.save_path = "user://no_such_story_button_directory/blocked.cfg"
 	_choose(1)
-	_check(not field.story_quest.quest_done("qa_file") and "保存失败" in field.town_notice_label.text,
+	_check(not field.story_quest.quest_done("qa_file") and "保存失败" in field.town_notice.line.text,
 		"task action save failure rolls back the condition and completion for retry")
 	field.profile_store.save_path = path
 	_at(DESK)

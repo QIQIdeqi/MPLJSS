@@ -15,7 +15,6 @@ const WHEEL_CENTER := Vector2(172, 155)
 
 var pixel_size: float
 var wheel: Node3D
-var wheel_meshes: Array[Node]
 
 
 func build_mill(layout: Node3D, height: float) -> void:
@@ -38,7 +37,8 @@ func build_mill(layout: Node3D, height: float) -> void:
 	wheel.position = from_pixel(WHEEL_CENTER, 0.055)
 	wheel.rotation.x = -PITCH
 	wheel.build(layout, pixel_size)
-	wheel_meshes = wheel.find_children("*", "MeshInstance3D", true, false)
+	for piece: MeshInstance3D in wheel.find_children("*", "MeshInstance3D", true, false):
+		object_fade.register_piece(piece)
 
 
 func from_pixel(pixel: Vector2, depth: float) -> Vector3:
@@ -64,29 +64,7 @@ func painted_face(layout: Node3D, part: String, pixels: PackedVector2Array,
 	layers.back().node.name = part
 
 
-func update_fade(eye: Vector3, feet: Vector3, dt: float) -> void:
-	var blocked := false
-	if global_position.distance_squared_to(feet) <= 25.0:
-		var origin := to_local(eye)
-		for rise in [0.67, 0.43]:
-			var target: Vector3 = feet + Vector3.UP * rise
-			for layer in layers:
-				if hit(layer, origin, to_local(target)):
-					blocked = true
-					break
-			if blocked or wheel_blocks(eye, target):
-				blocked = true
-				break
-	var previous: float = layers[0].coverage
-	for layer in layers:
-		set_coverage(layer, 0.25 if blocked else 1.0, dt)
-	var coverage: float = layers[0].coverage
-	if coverage != previous:
-		for mesh: MeshInstance3D in wheel_meshes:
-			mesh.set_instance_shader_parameter("card_opacity", coverage)
-
-
-func wheel_blocks(eye: Vector3, target: Vector3) -> bool:
+func extra_occluder_blocks(eye: Vector3, target: Vector3) -> bool:
 	var intersection: Variant = Plane(Vector3.BACK, 0.0).intersects_segment(
 		wheel.to_local(eye), wheel.to_local(target))
 	if intersection == null:

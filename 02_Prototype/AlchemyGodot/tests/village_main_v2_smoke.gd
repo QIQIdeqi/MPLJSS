@@ -395,7 +395,7 @@ func check_story() -> void:
 	village.player.position = village.GATE
 	await frames(14)
 	press(&"interact")
-	check(village.town_candidate == &"gate" and not village.entry_select_ui.visible and village.town_notice_time > 0.0, "gate shows the early story objective")
+	check(village.town_candidate == &"gate" and not village.entry_select_ui.visible and village.town_notice.remaining > 0.0, "gate shows the early story objective")
 	var door: Vector2 = village.cottage.DOOR
 	village.player.position = door + Vector2.DOWN * 14
 	check(await walk_to(door + Vector2.UP * 18), "walk through the medicine house door")

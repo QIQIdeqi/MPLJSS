@@ -26,6 +26,7 @@ const DESCRIPTION_SWAP_SECONDS := 0.8
 		content_origin = value
 		_layout()
 
+static var _centered_scrim_texture: Texture2D
 static var _scrim_texture: Texture2D
 static var _display_serif: SystemFont
 
@@ -314,17 +315,23 @@ static func _serif_font() -> SystemFont:
 		_display_serif.font_weight = 680
 	return _display_serif
 
-static func _get_scrim() -> Texture2D:
-	if _scrim_texture != null:
+static func _get_scrim(centered := false) -> Texture2D:
+	if centered and _centered_scrim_texture != null:
+		return _centered_scrim_texture
+	if not centered and _scrim_texture != null:
 		return _scrim_texture
 	const TEX_SIZE := Vector2i(160, 64)
 	var image := Image.create_empty(TEX_SIZE.x, TEX_SIZE.y, false, Image.FORMAT_RGBA8)
 	for y in TEX_SIZE.y:
 		var v := float(y) / float(TEX_SIZE.y - 1)
-		var vertical := smoothstep(0.0, 0.30, v) * (1.0 - smoothstep(0.58, 1.0, v))
+		var vertical := smoothstep(0.0, 0.25 if centered else 0.30, v) * (1.0 - smoothstep(0.75 if centered else 0.58, 1.0, v))
 		for x in TEX_SIZE.x:
 			var u := float(x) / float(TEX_SIZE.x - 1)
-			var horizontal := smoothstep(0.0, 0.18, u) * (1.0 - smoothstep(0.47, 1.0, u))
+			var horizontal := smoothstep(0.0, 0.08 if centered else 0.18, u) * (1.0 - smoothstep(0.92 if centered else 0.47, 1.0, u))
 			image.set_pixel(x, y, Color(0.069, 0.087, 0.074, 0.55 * horizontal * vertical))
-	_scrim_texture = ImageTexture.create_from_image(image)
-	return _scrim_texture
+	var texture := ImageTexture.create_from_image(image)
+	if centered:
+		_centered_scrim_texture = texture
+	else:
+		_scrim_texture = texture
+	return texture

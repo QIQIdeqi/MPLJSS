@@ -36,20 +36,23 @@ func _run() -> void:
 	var origin := Vector2i.ZERO
 	var east := Vector2i.RIGHT
 	landscape.sync_chunks({origin: true, east: true}, {origin: [source], east: [distant]})
-	var close_card := (landscape.chunk_nodes[origin] as Node3D).get_child(0) as Sprite3D
-	var remote_card := (landscape.chunk_nodes[east] as Node3D).get_child(0) as Sprite3D
-	var shared := close_card.material_override as ShaderMaterial
+	var close_card = landscape.projected_scenery.objects[0]
+	var remote_card = landscape.projected_scenery.objects[1]
+	var shared := close_card.art.material_override as ShaderMaterial
+	expect(not close_card.source.visible and close_card.art.mesh.get_aabb().size.z > 0.01,
+		"battle props replace the flat card with a mesh in depth")
+	expect(close_card.art.mesh == remote_card.art.mesh, "same prop shares the cached geometry across chunks")
 	expect(shared.shader == Landscape.PROP_SHADER, "battle cards use the dedicated shader")
 	expect(not shared.shader.code.contains("instance uniform"), "battle scenery cannot exhaust instance uniform slots")
-	expect(remote_card.material_override == shared, "identical textures share one material across chunks")
+	expect(remote_card.art.material_override == shared, "identical textures share one material across chunks")
 	expect(landscape.snow_materials.size() == 1, "only one snow update per texture")
 	landscape.set_snow_cover(0.61)
 	expect(is_equal_approx(shared.get_shader_parameter("snow_cover"), 0.61), "shared snow coverage updates")
 	landscape.sync_chunks({origin: true}, {})
 	expect(landscape.snow_materials.size() == 1, "unloading a chunk does not drop the shared weather binding")
 	landscape.sync_chunks({origin: true, east: true}, {east: [distant]})
-	remote_card = (landscape.chunk_nodes[east] as Node3D).get_child(0) as Sprite3D
-	expect(remote_card.material_override == shared,
+	remote_card = landscape.projected_scenery.objects.back()
+	expect(remote_card.art.material_override == shared,
 		"streaming the same texture back reuses its material")
 
 	rig.camera = Camera3D.new()
@@ -72,16 +75,16 @@ func _run() -> void:
 	var opaque: Image
 	if rendered:
 		opaque = await _capture(viewport)
-	rig.fade_foreground(landscape.foreground_cards, Vector3(0.0, 0.0, -0.65), 0.64, 1.0, landscape.set_prop_opacity)
-	expect(is_equal_approx(close_card.modulate.a, 0.12), "actual character occlusion still fades the battle card")
-	expect(is_equal_approx(remote_card.modulate.a, 1.0), "fade is private to the blocking card, even with a shared material")
-	expect(landscape.fading_prop_materials.size() == 1, "only the blocking card allocates a short-lived material")
+	landscape.projected_scenery.update(rig.camera.global_position, Vector3(0.0, 0.0, -0.65), 0.64, 1.0)
+	expect(is_equal_approx(close_card.group_fade.coverage, 0.25), "actual character occlusion still fades the battle card")
+	expect(is_equal_approx(remote_card.group_fade.coverage, 1.0), "fade is private to the blocking card, even with a shared material")
+	expect(close_card.temporary_material != null and remote_card.temporary_material == null, "only the blocking card allocates a short-lived material")
 	var faded: Image
 	if rendered:
 		faded = await _capture(viewport)
-	rig.fade_foreground(landscape.foreground_cards, Vector3(5.0, 0.0, -0.65), 0.64, 1.0, landscape.set_prop_opacity)
-	expect(is_equal_approx(close_card.modulate.a, 1.0), "battle card returns to full opacity")
-	expect(close_card.material_override == shared and landscape.fading_prop_materials.is_empty(),
+	landscape.projected_scenery.update(rig.camera.global_position, Vector3(5.0, 0.0, -0.65), 0.64, 1.0)
+	expect(is_equal_approx(close_card.group_fade.coverage, 1.0), "battle card returns to full opacity")
+	expect(close_card.art.material_override == shared and close_card.temporary_material == null,
 		"restoring opacity releases the temporary material")
 	if rendered:
 		var restored := await _capture(viewport)

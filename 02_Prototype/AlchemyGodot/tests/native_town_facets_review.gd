@@ -49,14 +49,15 @@ func run() -> void:
 
 	# Exercise the same keyboard entry as the playable scene.
 	var house: HdVillageHouse3D
-	if town.facet_sample_house != null or not original.is_visible_in_tree():
+	var projected: Node3D = town.scenery.riverside_facets["RiversideHouse"]
+	if town.facet_sample_house != null or original.is_visible_in_tree() or not projected.is_visible_in_tree():
 		printerr("Expected the original riverside exterior before the first P")
 		quit(1)
 		return
 	if use_facets:
 		toggle_preview()
 		house = town.facet_sample_house
-		if house == null or house.native_facets == null or not house.native_facets.is_visible_in_tree() or original.is_visible_in_tree() or house.shadow_proxy.is_visible_in_tree():
+		if house == null or house.native_facets == null or not house.native_facets.is_visible_in_tree() or original.is_visible_in_tree() or projected.is_visible_in_tree() or house.shadow_proxy.is_visible_in_tree():
 			printerr("P did not activate only the native facet preview")
 			quit(1)
 			return
@@ -71,6 +72,7 @@ func run() -> void:
 		return
 	var saw_wall := false
 	var saw_roof := false
+	var synchronous := true
 	var collision_count := 0
 	town.cycle_time = 0.0
 	town.update_view(0.0)
@@ -83,8 +85,12 @@ func run() -> void:
 				collision_count += 1
 			town.update_view(1.0 / FPS)
 			if use_facets:
-				saw_wall = saw_wall or house.native_facets._coverage[0] < 1.0
-				saw_roof = saw_roof or house.native_facets._coverage[1] < 1.0
+				var shared: float = house.native_facets.object_fade.coverage
+				var wall: float = house.native_facets.get_node("WallMesh").get_instance_shader_parameter("card_opacity")
+				var roof: float = house.native_facets.get_node("RoofEaveMesh").get_instance_shader_parameter("card_opacity")
+				synchronous = synchronous and is_equal_approx(wall, shared) and is_equal_approx(roof, shared)
+				saw_wall = saw_wall or wall < 1.0
+				saw_roof = saw_roof or roof < 1.0
 			if capture:
 				await RenderingServer.frame_post_draw
 		if capture and segment in [0, 2, 4]:
@@ -108,13 +114,13 @@ func run() -> void:
 	print("NATIVE_FACETS mode=", args[1], " road_collisions=", collision_count,
 		" endpoint_error=", field.player.position.distance_to(route[-1]),
 		" wall_fade=", saw_wall, " roof_fade=", saw_roof,
-		" shadow=", town.sun.shadow_enabled, " lens=", town.camera.attributes.dof_blur_far_enabled)
+		" sync=", synchronous, " shadow=", town.sun.shadow_enabled, " lens=", town.camera.attributes.dof_blur_far_enabled)
 	var pass_check: bool = collision_count == 0 and field.player.position.distance_to(route[-1]) < 1.0
 	if use_facets:
 		pass_check = pass_check and saw_wall and saw_roof and is_instance_valid(contact) and contact.is_visible_in_tree()
-		pass_check = pass_check and is_equal_approx(house.native_facets._coverage[0], 1.0) and is_equal_approx(house.native_facets._coverage[1], 1.0)
+		pass_check = pass_check and synchronous and is_equal_approx(house.native_facets.object_fade.coverage, 1.0)
 		toggle_preview()
-		var restored := original.is_visible_in_tree() and not house.is_visible_in_tree() and not house.native_facets.is_visible_in_tree()
+		var restored := projected.is_visible_in_tree() and not original.is_visible_in_tree() and not house.is_visible_in_tree() and not house.native_facets.is_visible_in_tree()
 		pass_check = pass_check and restored
 		print("NATIVE_RESTORE ", restored)
 	quit(0 if pass_check else 1)

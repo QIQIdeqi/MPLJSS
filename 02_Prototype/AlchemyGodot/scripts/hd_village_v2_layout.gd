@@ -9,6 +9,9 @@ const WAREHOUSE := preload("res://scripts/hd_village_warehouse3d.gd")
 const WORKSHOP := preload("res://scripts/hd_village_workshop3d.gd")
 const PROPS := preload("res://scripts/hd_village_props3d.gd")
 const HOUSE := preload("res://scripts/hd_village_house3d.gd")
+const SCENERY_PROJECTION := preload("res://scripts/projected_scenery/world_projection.gd")
+const PAINTED_HOUSE := preload("res://scripts/village_v2_painted_house.gd")
+const PAINTED_ART := preload("res://scripts/projected_scenery/village_art_profiles.gd")
 const HOMES := {
 	"SouthEast1": {"yaw": -48.7, "depth": 0.60, "width": 0.84, "tint": Color.WHITE},
 	"SouthEast2": {"yaw": 41.3, "depth": 0.62, "width": 0.78, "tint": Color(0.97, 0.99, 0.95)},
@@ -18,12 +21,6 @@ const HOMES := {
 const GROUND_SNOW := preload("res://shaders/village_v2_ground_snow.gdshader")
 const TERRAIN := preload("res://shaders/village_v2_terrain.gdshader")
 const TERRAIN_FRINGE := preload("res://shaders/village_v2_terrain_fringe.gdshader")
-const PAINTED_ROOF_MASKS := {
-	"FishingHut": preload("res://art/village_v2/full_restoration/fishing_hut_roof_mask.svg"),
-	"RiversideHouse": preload("res://art/village_v2/full_restoration/plaza_house_roof_mask.svg"),
-	"EastHouse": preload("res://art/village_v2/full_restoration/east_house_roof_mask.svg"),
-	"BankHouse": preload("res://art/village_v2/full_restoration/north_hut_roof_mask.svg"),
-}
 
 var full_layout: FULL_LAYOUT
 var snowy_materials: Array[ShaderMaterial] = []
@@ -34,6 +31,8 @@ var well: WELL
 var warehouse: WAREHOUSE
 var workshop: WORKSHOP
 var houses: Array[HOUSE] = []
+var riverside_facets: Dictionary = {}
+var projected_scenery := SCENERY_PROJECTION.new()
 var grass_surface := preload("res://scripts/village_v2_grass_surface.gd").new()
 var interactive_grass := preload("res://scripts/interactive_grass_field.gd").new()
 
@@ -156,21 +155,32 @@ func bind_outdoor(rig: Node3D) -> void:
 	rig.add_lamp_at_world(workshop.get_light_world_position(), 2.05)
 	# These cards share the original village's alpha-aware foreground and roof snow.
 	var card_materials: Dictionary[Texture2D, ShaderMaterial] = {}
-	var masks: Dictionary[Texture2D, Image] = {}
 	for row: Dictionary in full_layout.layout.buildings:
 		var card := full_layout.get_node_or_null("%s/Card" % row.id) as Sprite3D
 		if card == null or row.id in ["Runegate", "Alchemy"]:
 			continue
-		if PAINTED_ROOF_MASKS.has(row.id):
-			_bind_card(rig, card, 9, card_materials, masks)
-			card_materials[card.texture].set_shader_parameter("snow_mask_texture", PAINTED_ROOF_MASKS[row.id])
+		if PAINTED_ART.PAINTED_ROOF_MASKS.has(row.id):
+			_bind_card(card, 9, card_materials)
+			card_materials[card.texture].set_shader_parameter("snow_mask_texture", PAINTED_ART.PAINTED_ROOF_MASKS[row.id])
 		else:
-			_bind_card(rig, card, 6 if row.id == "Well" else 4, card_materials, masks)
+			_bind_card(card, 6 if row.id == "Well" else 4, card_materials)
+		if PAINTED_ART.PAINTED_HOUSE_FACETS.has(row.id):
+			var shell := PAINTED_HOUSE.new()
+			shell.name = "PaintedFacets"
+			card.get_parent().add_child(shell)
+			var asset: String = row.asset.trim_prefix("full_restoration/").trim_suffix(".png")
+			if shell.build_from_card(card, asset, PAINTED_ART.PAINTED_HOUSE_FACETS[row.id], PAINTED_ART.PAINTED_ROOF_MASKS[row.id], full_layout):
+				card.hide()
+				if row.id in ["FishingHut", "RiversideHouse"]:
+					riverside_facets[row.id] = shell
+				full_layout.landmark_facets.append(shell)
+			else:
+				shell.queue_free()
 	var roadside_index := 0
 	for child in full_layout.find_children("*", "Sprite3D", true, false):
 		var card := child as Sprite3D
 		if card.name == &"Pine" or String(card.get_parent().name).begins_with("YoungFir") or card.has_meta("village_fishing_canopy"):
-			_bind_card(rig, card, 0, card_materials, masks)
+			_bind_card(card, 0, card_materials)
 		elif card.get_meta("village_art_role", "") == "RoadLamp":
 			# The light is a child of the production rig, driven by its shared TOD.
 			# Four spaced street pools leave room in the eight-light budget for
@@ -178,6 +188,22 @@ func bind_outdoor(rig: Node3D) -> void:
 			if roadside_index % 2 == 0:
 				rig.add_lamp_at_world(card.global_position + Vector3.UP * 0.63, 2.35)
 			roadside_index += 1
+
+	# Include every world prop card in the playable scenery tree. Flat horizon
+	# art and shadow decals remain planes; authored houses were handled above.
+	for item in full_layout.find_children("*", "Sprite3D", true, false):
+		var card := item as Sprite3D
+		if card.name in [&"ContactShadow", &"ForestRidge", &"MountainRidge"] or not card.visible:
+			continue
+		var parent_name := String(card.get_parent().name)
+		if parent_name == "Alchemy" or absf(card.rotation_degrees.x) > 70.0:
+			continue
+		var role := String(card.get_meta("village_art_role", card.name)) + " " + parent_name
+		var piece := projected_scenery.project(card, role)
+		if piece != null:
+			var material: ShaderMaterial = piece.surface_material
+			if material.shader == SCENERY_PROJECTION.VILLAGE_MATERIAL and not snowy_materials.has(material):
+				snowy_materials.append(material)
 
 	for landmark in full_layout.landmark_facets:
 		for layer: Dictionary in landmark.layers:
@@ -252,27 +278,24 @@ func _mipped_tile(texture: Texture2D) -> Texture2D:
 	return ImageTexture.create_from_image(image)
 
 
-func _bind_card(rig: Node3D, card: Sprite3D, kind: int, materials: Dictionary[Texture2D, ShaderMaterial], masks: Dictionary[Texture2D, Image]) -> void:
+func _bind_card(card: Sprite3D, kind: int, materials: Dictionary[Texture2D, ShaderMaterial]) -> void:
 	var tex := card.texture
-	if not masks.has(tex):
-		var mask := tex.get_image()
-		if mask.is_compressed():
-			mask.decompress()
-		masks[tex] = mask
+	if not materials.has(tex):
 		var material := BUILDING.snow_material(tex, kind)
 		material.set_shader_parameter("facet_screen_dither", true)
 		materials[tex] = material
 		snowy_materials.append(material)
 	card.material_override = materials[tex]
 	card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	rig.foreground_cards[card] = masks[tex]
 
 
 func update_occlusion(eye: Vector3, feet: Vector3, delta: float) -> void:
 	for landmark in full_layout.landmark_facets:
-		landmark.update_fade(eye, feet, delta)
+		if landmark.is_visible_in_tree():
+			landmark.update_fade(eye, feet, delta)
 	var rig := get_parent()
 	var height: float = 0.73 * rig.walker_card.scale.y
+	projected_scenery.update(eye, feet, height, delta)
 	well.update_occlusion(eye, feet, height, delta)
 	warehouse.update_occlusion(eye, feet, height, delta)
 	workshop.update_occlusion(eye, feet, height, delta)
