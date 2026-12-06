@@ -33,7 +33,7 @@ func run() -> void:
 		"the real combat HUD reads actual maximum and initially paints full HP")
 	var at: Vector2 = field.project_dash_stamina_anchor()
 	check(bar.position == (at + Vector2(-bar.size.x * 0.5, METERS.HEALTH_Y)).round() and bar.size.y == METERS.HEIGHT,
-		"HP follows the same feet projection and shares the compact stamina strip height")
+		"HP continues using the centered foot projection and original 7 px height")
 	check(bar.mouse_filter == Control.MOUSE_FILTER_IGNORE and bar.get_theme_stylebox("fill") is StyleBoxEmpty,
 		"old stock fill is removed and the custom strip does not intercept gameplay input")
 	# The dummy audio thread cannot flush one-shot playback before immediate scene teardown.
@@ -61,9 +61,10 @@ func run() -> void:
 	check(is_equal_approx(bar.shown_ratio, (wounded + 9.25) / field.MAX_HP), "heal fill settles at exact HP")
 	field.player._spend_dash_stamina()
 	stamina._process(0.10)
-	check(stamina.visible and is_equal_approx(stamina._at.x, at.x)
-		and stamina._at.y - 4.0 - METERS.TRIM > bar.position.y + bar.size.y + METERS.TRIM,
-		"gold stamina uses the same axis below the red strip with an actual visual gap")
+	var arc_bottom: Vector2 = stamina._arc_point(stamina.ARC_HALF_SWEEP)
+	check(stamina.visible and stamina._at.x > at.x + 34.0
+		and arc_bottom.y + 5.0 < bar.position.y - METERS.TRIM,
+		"gold stamina curves at the character's right without intersecting foot HP")
 	field.ended = true
 	hud._process(0.0)
 	check(not bar.visible, "run ending keeps original HUD visibility behavior")

@@ -1,6 +1,7 @@
 extends Control
 
 const VILLAGE_FALLBACK := "res://scenes/levels/village_greyford.tscn"
+const BOOK_HANDOFF := preload("res://scripts/story_workbench/book_handoff.gd")
 const BOOK_PRESENTATION := preload("res://scripts/story_workbench/book_presentation.gd")
 const STORY_ACTIONS := preload("res://scripts/story_workbench/action_executor.gd")
 const STORY_PROFILE_ACTIONS := preload("res://scripts/story_workbench/profile_actions.gd")
@@ -256,10 +257,12 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 		return false
 	next.save_path = save_path if profile_override.is_empty() else profile_override
 	var tree := get_tree()
+	var handoff := BOOK_HANDOFF.cover(tree) if is_instance_valid(prologue) and prologue.completion_requested else null
 	RunConfig.reset()
 	tree.root.remove_child(self)
 	tree.root.add_child(next)
 	tree.current_scene = next
+	BOOK_HANDOFF.reveal(handoff, next)
 	if open_workshop and next.startup_complete:
 		next.workbench_ui.open()
 	queue_free()

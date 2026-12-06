@@ -1,8 +1,12 @@
 extends RefCounted
 ## Work with streamed layouts, not fixed scene coordinates or random timers at spawn.
+const C := preload("res://scripts/world_events/catalog.gd")
 const ARENA := 167.0
-const INTERACT_RING := 204.0
+const INTERACT_RING := 408.0
+const SECTOR_SITE_RING := 224.0
+const ALTAR_SITE_RING := 244.0
 const INTERACT_ARENA := INTERACT_RING + 31.0
+const SITE_LANE_CLEARANCE := 20.0
 const INTERACT_ROTATIONS := 12
 const VISIT_CELL := 96.0
 const VISIT_CLEARANCE := 94.0
@@ -10,10 +14,15 @@ const MAX_OFFER_DISTANCE := 905.0
 const OFFER_FOOTPRINT := 85.0
 const FRAME_PADDING := 20.0
 
-static func choose(field: Node2D, direction: Vector2, used: Dictionary, rng: RandomNumberGenerator, radius := ARENA, visited: Dictionary = {}) -> Vector2:
+static func choose(field: Node2D, direction: Vector2, used: Dictionary, rng: RandomNumberGenerator, radius := ARENA, visited: Dictionary = {}, event_kind := -1) -> Vector2:
 	var origin: Vector2 = field.player.position
 	var best := Vector2.INF
 	var merit := -INF
+	var footprint_kind := C.Kind.INTERACT if is_equal_approx(radius, INTERACT_ARENA) else event_kind
+	var spaced := has_spaced_sites(footprint_kind)
+	var obstacles: Array[Rect2] = []
+	if spaced:
+		obstacles = _site_obstacles(field)
 	for coord: Vector2i in field.infinite_layout.active_chunks:
 		if used.has(coord):
 			continue
@@ -29,13 +38,15 @@ static func choose(field: Node2D, direction: Vector2, used: Dictionary, rng: Ran
 				if distance < 323.0 or distance > MAX_OFFER_DISTANCE or direction.dot(offset.normalized()) < 0.20:
 					continue
 
-				if not is_unvisited(visited, candidate) or not clear_of_existing(field, candidate, radius) \
-					or not footprint_clear(layout, candidate, radius) or not outside_camera(field, candidate):
+				if not is_unvisited(visited, candidate) or not clear_of_existing(field, candidate, ARENA if spaced else radius) \
+					or not footprint_clear(layout, candidate, ARENA if spaced else radius) or not outside_camera(field, candidate):
 					continue
 				var score := 1.28 * direction.dot(offset.normalized()) - absf(distance - 490.0) / 180.0 + rng.randf() * 0.48
 				if approach_clear(field, origin, origin.move_toward(candidate, distance - 95.0)):
 					score += 1.8
-				if score > merit:
+				# Prove the whole objective fits the live streamed collision map
+				# before committing the RNG draw. A blocked candidate costs no offer.
+				if score > merit and (not spaced or not _plan_sites(field, candidate, footprint_kind, 0, obstacles).is_empty()):
 					merit = score
 					best = candidate
 	return best
@@ -87,9 +98,9 @@ static func outside_camera(field: Node2D, center: Vector2) -> bool:
 	return not frame.intersects(projected_bounds.grow_individual(6.0, 63.0, 6.0, 7.0))
 
 static func footprint_clear(layout: Dictionary, point: Vector2, radius := ARENA) -> bool:
-	if is_equal_approx(radius, INTERACT_ARENA):
-		return is_finite(interact_rotation(layout, point))
-	return disk_clear(layout, point, radius)
+	# Only the central arena must be contained in its home chunk. The field
+	# planner separately checks the wider spokes across chunk seams.
+	return disk_clear(layout, point, ARENA if is_equal_approx(radius, INTERACT_ARENA) else radius)
 
 static func disk_clear(layout: Dictionary, point: Vector2, radius: float) -> bool:
 	if not layout.bounds.grow(-radius).has_point(point):
@@ -103,37 +114,63 @@ static func disk_clear(layout: Dictionary, point: Vector2, radius: float) -> boo
 			return false
 	return true
 
-## Three radial stations require clear feet and direct walking lanes, not
-## an enormous empty disk between the paths. Check actual props for one of
-## twelve orientations, the same set enumerated again when the event starts.
-static func interact_rotation(layout: Dictionary, center: Vector2, offset := 0) -> float:
-	if not disk_clear(layout, center, 96.0):
-		return INF
-	for step in INTERACT_ROTATIONS:
-		var angle := float(posmod(step + offset, INTERACT_ROTATIONS)) * TAU / INTERACT_ROTATIONS
-		var usable := true
-		for i in 3:
-			var point := center + Vector2.from_angle(angle + float(i) * TAU / 3.0) * INTERACT_RING
-			if not disk_clear(layout, point, 31.0) or not interact_lane_clear(layout, center, point):
-				usable = false
-				break
-		if usable:
-			return angle
-	return INF
+static func has_spaced_sites(event_kind: int) -> bool:
+	return event_kind in [C.Kind.INTERACT, C.Kind.SECTORS, C.Kind.ALTARS]
 
-static func interact_lane_clear(layout: Dictionary, from: Vector2, to: Vector2) -> bool:
-	for prop: Dictionary in layout.props:
-		var dimensions: Vector2 = prop.collision
-		if dimensions == Vector2.ZERO:
-			continue
-		var foot := Rect2(prop.position - dimensions * 0.5, dimensions).grow(18.0)
-		if not foot.intersects(Rect2(from.min(to), (from - to).abs()).grow(1.0)):
-			continue
-		var corners := [foot.position, Vector2(foot.end.x, foot.position.y), foot.end, Vector2(foot.position.x, foot.end.y)]
-		for i in 4:
-			if Geometry2D.segment_intersects_segment(from, to, corners[i], corners[(i+1)%4]) != null:
-				return false
-	return true
+static func plan_sites(field: Node2D, center: Vector2, event_kind: int, rotation_step := 0) -> Array[Vector2]:
+	return _plan_sites(field, center, event_kind, rotation_step, _site_obstacles(field))
+
+static func _site_obstacles(field: Node2D) -> Array[Rect2]:
+	var result: Array[Rect2] = []
+	for block in field.blocks:
+		var shape: RectangleShape2D = block.get_child(0).shape
+		result.append(Rect2(block.position - shape.size * 0.5, shape.size).grow(SITE_LANE_CLEARANCE))
+	return result
+
+## Check a small clear landing and a continuous walking corridor back to
+## the center, while letting scenery remain between the spokes.
+static func _plan_sites(field: Node2D, center: Vector2, event_kind: int, rotation_step: int, obstacles: Array[Rect2]) -> Array[Vector2]:
+	if not has_spaced_sites(event_kind):
+		return []
+	var count := 2 if event_kind == C.Kind.ALTARS else 3
+	var radius := INTERACT_RING if event_kind == C.Kind.INTERACT else (SECTOR_SITE_RING if event_kind == C.Kind.SECTORS else ALTAR_SITE_RING)
+	var safe_radius := 54.0 if event_kind == C.Kind.SECTORS else 31.0
+	var center_chunk: Vector2i = field.chunk_at(center)
+	var bounds: Rect2 = field.active_map_bounds().grow(-safe_radius)
+	if not field.infinite_layout.active_chunks.has(center_chunk):
+		return []
+	for step in INTERACT_ROTATIONS:
+		var angle := float(posmod(step + rotation_step, INTERACT_ROTATIONS)) * TAU / INTERACT_ROTATIONS
+		var sites: Array[Vector2] = []
+		for i in count:
+			var point := center + Vector2.from_angle(angle + float(i) * TAU / count) * radius
+			var chunk: Vector2i = field.chunk_at(point)
+			var span := (chunk - center_chunk).abs()
+			if not bounds.has_point(point) or maxi(span.x, span.y) > 1 or not field.infinite_layout.active_chunks.has(chunk):
+				break
+			if not _group_lane_clear(obstacles, center, point):
+				break
+			var clear := true
+			for foot in obstacles:
+				var nearest := point.clamp(foot.position, foot.end)
+				var clearance := maxf(0.0, safe_radius - SITE_LANE_CLEARANCE)
+				if point.distance_squared_to(nearest) <= clearance * clearance:
+					clear = false
+					break
+			if not clear or not clear_of_existing(field, point, safe_radius):
+				break
+			# Check that even the maximum sector size can form a pack with
+			# unobstructed approach lanes at the new, more distant site.
+			if event_kind == C.Kind.SECTORS and count_sector_room(field, center, point, angle) == 0:
+				break
+			sites.append(point)
+		if sites.size() == count:
+			return sites
+	return []
+
+static func count_sector_room(field: Node2D, center: Vector2, point: Vector2, rotation: float) -> int:
+	var empty: Array[Vector2] = []
+	return group_points(field, point, 9, true, rotation, empty, center.direction_to(point), point).size()
 
 static func clear_of_existing(field: Node2D, point: Vector2, radius := ARENA) -> bool:
 	if field.portal_ready and field.portal_position.distance_to(point) < radius + 105.0:
@@ -166,7 +203,7 @@ const SECTOR_RING := Vector2(145.0, 210.0)
 const PLAYER_BUFFER := 146.0
 const SPAWN_GAP := 25.0
 
-static func group_points(field: Node2D, site: Vector2, count: int, sector: bool, bearing: float, occupied: Array[Vector2], preferred := Vector2.ZERO) -> Array[Vector2]:
+static func group_points(field: Node2D, site: Vector2, count: int, sector: bool, bearing: float, occupied: Array[Vector2], preferred := Vector2.ZERO, hero_hint := Vector2.INF) -> Array[Vector2]:
 	var ring := SECTOR_RING if sector else GROUP_RING
 	var neighbourhood := Rect2(site - Vector2.ONE * (ring.y + 40.0), Vector2.ONE * (2.0 * ring.y + 80.0))
 	var obstacles: Array[Rect2] = []
@@ -178,7 +215,7 @@ static func group_points(field: Node2D, site: Vector2, count: int, sector: bool,
 	var bounds: Rect2 = field.active_map_bounds().grow(-18.0)
 	var points: Array[Vector2] = []
 	var lanes := mini(count, 4 if count >= 11 else 3)
-	var hero: Vector2 = field.player.position
+	var hero: Vector2 = hero_hint if hero_hint.is_finite() else field.player.position
 	# Round-robin by lane: loads more than one front from the first few members.
 	for member in count:
 		var lane := member % lanes

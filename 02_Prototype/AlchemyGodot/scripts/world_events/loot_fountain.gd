@@ -19,6 +19,8 @@ var age := 0.0
 var duration := 0.0
 var _active := false
 var _fountain_tint := AMBER
+var _waves: Array = EMISSIONS
+var _ceremonial := false
 
 ## This uses isolated RNG, preserving both the encounter deck and enemy loot RNG.
 static func plan_rewards(origin: Vector2, material_ids: Array[String], seed: int) -> Array[Dictionary]:
@@ -53,9 +55,16 @@ func _ready() -> void:
 
 ## Start one reward fountain. Runtime advances it only on playable field ticks
 ## so visual landings and real uncollectable-to-collectable transitions agree.
-func play(origin: Vector2, rewards: Array[Dictionary], seed: int) -> void:
+func play(origin: Vector2, rewards: Array[Dictionary], seed: int, ceremonial := false) -> void:
 	center = origin
+	_ceremonial = ceremonial
+	_waves = EMISSIONS
 	units = rewards.duplicate(true)
+	if ceremonial:
+		_waves = []
+		for reward: Dictionary in units:
+			if int(reward.wave) == _waves.size():
+				_waves.append(float(reward.delay))
 	_fountain_tint = _reward_tint(String(units.back().material_id)) if not units.is_empty() else AMBER
 	flecks.clear()
 	age = 0.0
@@ -65,8 +74,9 @@ func play(origin: Vector2, rewards: Array[Dictionary], seed: int) -> void:
 	# A broad trophy burst plus thin material-tinted streamers from each unit.
 	# Cosmetic fragments are deliberately smaller and shaped differently than loot.
 	var base := random.randf_range(0.0, TAU)
-	for i in BURST_FLECKS:
-		var angle := base + TAU * float(i) / BURST_FLECKS + random.randf_range(-0.13, 0.13)
+	var burst_count := BURST_FLECKS * (2 if ceremonial else 1)
+	for i in burst_count:
+		var angle := base + TAU * float(i) / burst_count + random.randf_range(-0.13, 0.13)
 		var tint := BONE.lerp(_fountain_tint, random.randf_range(0.14, 0.84))
 		_add_fleck(random, angle, random.randf_range(28.0, 144.0), i % 7 * 0.029,
 			random.randf_range(0.38, 0.77), random.randf_range(55.0, 168.0), tint, i % 4 == 0)
@@ -135,12 +145,14 @@ func _reward_tint(material: String) -> Color:
 func _draw() -> void:
 	if not visible or not is_instance_valid(field):
 		return
-	for i in EMISSIONS.size():
-		var since := age - float(EMISSIONS[i])
+	for i in _waves.size():
+		var since := age - float(_waves[i])
 		if since < 0.0 or since > 0.64:
 			continue
 		var tint := AMBER if i == 0 else AMBER.lerp(_fountain_tint, 0.32 * i)
-		var power := [1.0, 0.73, 0.70, 0.90][i] as float
+		var power := [1.0, 0.73, 0.70, 0.90, 1.0][i] as float
+		if _ceremonial:
+			power *= 1.45
 		_ground_wave(center, since / 0.64, tint, power)
 		if since < 0.48:
 			_launch_flash(since / 0.48, tint, power)

@@ -15,6 +15,9 @@ const TOWN_NAMEPLATE_ALIASES := {
 	"npc_captain": &"V01", "npc_villager_01": &"V02",
 	"npc_guard_stay": &"soldier", "npc_raziel_bench": &"V04",
 }
+# Village sightlines should keep adjacent people and street fronts clear.
+const FOCUS_NEAR_CLEARANCE := 1.95
+const FOCUS_FAR_CLEARANCE := 3.40
 const NPC_FACE_ENTER_RADIUS := 1.35
 const NPC_FACE_EXIT_RADIUS := 1.65
 const TOWN_NAMEPLATE := preload("res://ui/VillageNameplate.tscn")
@@ -601,7 +604,7 @@ func update_view(delta: float) -> void:
 	camera.look_at(focus)
 	update_foreground(delta)
 	var depth := (camera.to_local(at + Vector3.UP * 0.4)).z * -1.0
-	focus_play_area(depth, depth)
+	focus_play_area(depth, depth, FOCUS_NEAR_CLEARANCE, FOCUS_FAR_CLEARANCE)
 	# Painted cutaway slices and transparent furniture do not share the
 	# opaque depth buffer. Fade out the outdoor lens as the roof opens.
 	var outdoor_focus := 1.0 - float(cottage_state.interior_t)

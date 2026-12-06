@@ -41,6 +41,15 @@ const CATEGORY_GLYPHS := {
 	"防护": preload("res://ui/skill_alchemy/protection.svg"),
 }
 
+signal closed
+
+const OPEN_SECONDS := 0.24
+const CLOSE_SECONDS := 0.18
+var _transition: Tween
+var _reveal := 0.0
+var _closing := false
+var _shade: ColorRect
+
 var field: Node
 var _incoming: StringName
 var _outgoing: StringName
@@ -52,6 +61,7 @@ var _margin: MarginContainer
 var _columns: HBoxContainer
 var _roster: VBoxContainer
 var _desk: VBoxContainer
+var _detail_actions: HBoxContainer
 var _point_badge: Label
 var _feedback: Label
 var _close: Button
@@ -82,15 +92,72 @@ func open() -> bool:
 	_inspected = &""
 	_message = ""
 	_return_focus = ""
+	_apply_reveal(0.0)
 	show()
 	refresh()
+	_animate(true)
 	return true
 
 func close() -> void:
+	if visible and not _closing:
+		_animate(false)
+
+func reverse_close() -> void:
+	if visible and _closing:
+		_animate(true)
+
+func is_closing() -> bool:
+	return _closing
+
+func is_transitioning() -> bool:
+	return _transition != null and _transition.is_running()
+
+func close_immediately() -> void:
+	if _transition != null:
+		_transition.kill()
+		_transition = null
+	if not visible:
+		return
+	_apply_reveal(0.0)
+	_finish_close()
+
+func _animate(opening: bool) -> void:
+	if _transition != null:
+		_transition.kill()
+	_closing = not opening
+	var target := 1.0 if opening else 0.0
+	var duration := (OPEN_SECONDS if opening else CLOSE_SECONDS) * maxf(0.18, absf(target - _reveal))
+	_transition = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+	_transition.tween_method(_apply_reveal, _reveal, target, duration).set_trans(Tween.TRANS_CUBIC) \
+		.set_ease(Tween.EASE_OUT if opening else Tween.EASE_IN)
+	_transition.tween_callback(_finish_motion)
+
+func _apply_reveal(value: float) -> void:
+	_reveal = value
+	var anchor := size * Vector2(0.1, 0.88)
+	if is_instance_valid(field):
+		var q := field.get_node_or_null("Interface/CombatHUD/Bottom/Alchemy") as Control
+		if q != null and q.size.x > 0.0:
+			anchor = get_global_transform_with_canvas().affine_inverse() * (q.get_global_transform_with_canvas() * (q.size * 0.5))
+	var center := size * 0.5
+	_margin.pivot_offset = center
+	_margin.position = anchor.lerp(center, value) - center
+	_margin.scale = Vector2(lerpf(0.075, 1.0, value), lerpf(0.045, 1.0, value * (0.75 + 0.25 * value)))
+	_margin.modulate.a = smoothstep(0.0, 0.55, value)
+	_shade.color.a = 0.78 * smoothstep(0.04, 1.0, value)
+
+func _finish_motion() -> void:
+	_transition = null
+	if _closing:
+		_finish_close()
+
+func _finish_close() -> void:
+	_closing = false
 	_clear_choice()
 	_inspected = &""
 	_message = ""
 	hide()
+	closed.emit()
 
 func refresh() -> void:
 	if _busy or not visible or not is_instance_valid(field) or _roster == null:
@@ -107,6 +174,8 @@ func refresh() -> void:
 	_confirm = null
 	_empty(_roster)
 	_empty(_desk)
+	_empty(_detail_actions)
+	_detail_actions.hide()
 	_point_badge.text = "%d" % maxi(0, int(field.skill_points))
 	_build_roster()
 	_build_desk()
@@ -115,15 +184,27 @@ func refresh() -> void:
 	_restore_focus.call_deferred(focus_key)
 
 func _input(event: InputEvent) -> void:
-	if not visible or not event.is_action_pressed("ui_cancel") or event.is_echo():
+	if not visible:
 		return
-	get_viewport().set_input_as_handled()
-	if not _inspected.is_empty():
-		_close_details()
-	elif not _incoming.is_empty():
-		_back_from_replace()
-	else:
-		_request_close()
+	if event.is_action("alchemy"):
+		get_viewport().set_input_as_handled()
+		if event.is_pressed() and not event.is_echo():
+			_request_close()
+		return
+	if event.is_action_pressed("ui_cancel") and not event.is_echo():
+		get_viewport().set_input_as_handled()
+		if is_transitioning():
+			if not _closing:
+				_request_close()
+		elif not _inspected.is_empty():
+			_close_details()
+		elif not _incoming.is_empty():
+			_back_from_replace()
+		else:
+			_request_close()
+		return
+	if is_transitioning() and (event is InputEventKey or event is InputEventMouse):
+		get_viewport().set_input_as_handled()
 
 func _request_close() -> void:
 	if is_instance_valid(field):
@@ -132,13 +213,12 @@ func _request_close() -> void:
 		close()
 
 func _build_shell() -> void:
-	var backdrop := ColorRect.new()
-	backdrop.name = "BattleShade"
-	backdrop.color = Color("#141a16")
-	backdrop.color.a = 0.78
-	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(backdrop)
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_shade = ColorRect.new()
+	_shade.name = "BattleShade"
+	_shade.color = Color("#141a16")
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_shade)
+	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_margin = MarginContainer.new()
 	_margin.name = "WorkbenchMargins"
@@ -202,19 +282,29 @@ func _build_shell() -> void:
 	var separator := VSeparator.new()
 	separator.add_theme_stylebox_override("separator", _style(EDGE))
 	_columns.add_child(separator)
+	var right_column := VBoxContainer.new()
+	right_column.add_theme_constant_override("separation", 7)
+	right_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_column.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_columns.add_child(right_column)
 	var right := ScrollContainer.new()
 	right.name = "AlchemistNotes"
 	right.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	right.follow_focus = true
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_columns.add_child(right)
+	right_column.add_child(right)
 	_desk = VBoxContainer.new()
 	_desk.name = "NewSkillDraft"
 	_desk.add_theme_constant_override("separation", 12)
 	_desk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_desk.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(_desk)
+	_detail_actions = HBoxContainer.new()
+	_detail_actions.name = "SkillDetailActions"
+	_detail_actions.add_theme_constant_override("separation", 9)
+	right_column.add_child(_detail_actions)
+	_detail_actions.hide()
 
 	_rule(stack)
 	var footer := HBoxContainer.new()
@@ -231,7 +321,9 @@ func _build_shell() -> void:
 	_label(footer, "执行", 13, HUSH)
 	_key(footer, "Esc")
 	_label(footer, "返回", 13, HUSH)
-	resized.connect(_layout)
+	resized.connect(func() -> void:
+		_layout()
+		_apply_reveal(_reveal))
 	_layout()
 
 func _build_roster() -> void:
@@ -387,6 +479,7 @@ func _build_equipped_details(runtime: SkillRuntime) -> void:
 	content.add_theme_constant_override("separation", 12)
 	paper.add_child(content)
 	var id := runtime.skill_id
+	var can_upgrade: bool = _incoming.is_empty() and field.can_skill_point_upgrade(id)
 	var heading := HBoxContainer.new()
 	content.add_child(heading)
 	var name_label := _label(heading, _label_for(id), 28, PRINT, true)
@@ -400,15 +493,68 @@ func _build_equipped_details(runtime: SkillRuntime) -> void:
 	_rule(content, CARD_RULE)
 	var fusion: Dictionary = field.alchemy_system.skills.fusion_for(runtime)
 	if fusion.is_empty():
-		var cooldown := _label(content, "当前等级冷却 · %s 秒" % (("%.2f" % runtime.cooldown()).rstrip("0").trim_suffix(".")), 16, CARD_META)
-		cooldown.name = "InspectedSkillCooldown"
+		if not can_upgrade:
+			var actual_cd: float = runtime.cooldown() * field.alchemy_system.skills.cooldown_scale
+			var cooldown := _label(content, "当前等级冷却 · %s 秒" % (("%.2f" % actual_cd).rstrip("0").trim_suffix(".")), 16, CARD_META)
+			cooldown.name = "InspectedSkillCooldown"
 		_detail_line(content, "InspectedSkillEffect", presentation.effect)
+		var combo: Dictionary = field.alchemy_system.upgrades.matching_combo(id)
+		if not combo.is_empty():
+			_detail_line(content, "InspectedSkillCombo", "已解锁组合「%s」，原技能仍可单独施放。" % combo.name)
 	else:
 		_detail_line(content, "InspectedSkillFusion", "当前融合：%s。素材不再单独施放。\n%s" % [fusion.name, fusion.get("description", "")])
 		_detail_line(content, "InspectedSkillEffect", "素材原效果\n" + String(presentation.effect))
 	var active_id := id if fusion.is_empty() else StringName(fusion.id)
 	for rune: Dictionary in _active_runes_for(active_id):
 		_detail_line(content, "InspectedRune", "%s · %s" % [rune.name, rune.desc])
+	if can_upgrade:
+		_build_rank_comparison(content, runtime)
+	elif runtime.level >= MAX_LEVEL:
+		_detail_line(content, "InspectedSkillMaxRank", "已达最高等级")
+
+
+func _build_rank_comparison(content: VBoxContainer, runtime: SkillRuntime) -> void:
+	_rule(content, CARD_RULE)
+	var compare := VBoxContainer.new()
+	compare.name = "SkillRankComparison"
+	compare.add_theme_constant_override("separation", 4)
+	content.add_child(compare)
+	var top := HBoxContainer.new()
+	compare.add_child(top)
+	var heading := _label(top, "升级预览", 18, PRINT, true)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var rank := _label(top, "Lv.%d → Lv.%d" % [runtime.level, runtime.level + 1], 17, SHADE_MINT)
+	rank.name = "InspectedSkillRankProgress"
+	var rows: Array[Dictionary] = field.alchemy_system.upgrades.equipped_rank_stats(runtime)
+	for stat in rows:
+		var line := HBoxContainer.new()
+		line.name = "RankStat" + str(stat.key)
+		compare.add_child(line)
+		var title := _label(line, str(stat.label), 14, CARD_META)
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var before := _label(line, str(stat.before_text), 14, CARD_META)
+		before.name = "Current"
+		before.custom_minimum_size.x = 76
+		before.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		var arrow := _label(line, "→", 13, CARD_META)
+		arrow.custom_minimum_size.x = 26
+		arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var raised := not is_equal_approx(float(stat.before), float(stat.after))
+		var after := _label(line, str(stat.after_text), 14, SHADE_MINT if raised else CARD_META)
+		after.name = "Next"
+		after.custom_minimum_size.x = 76
+		after.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	# The action remains reachable even when longer comparison rows scroll.
+	_detail_actions.show()
+	var hint := _label(_detail_actions, "伤害为基础数值，不含目标状态及符文效果。", 12, HUSH)
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var id := runtime.skill_id
+	var upgrade := _button(_detail_actions, "升级 · 1 点", "details_upgrade:" + String(id), _upgrade_skill.bind(id), true)
+	upgrade.name = "InspectedSkillUpgrade"
+	upgrade.custom_minimum_size = Vector2(108, 36)
+
 
 func _detail_line(parent: VBoxContainer, node_name: String, copy: String) -> void:
 	if copy.strip_edges().is_empty():
@@ -723,7 +869,7 @@ func _upgrade_skill(id: StringName) -> void:
 	if upgraded:
 		var now = _runtime(id)
 		_message = "%s 已升至 Lv.%d。" % [_label_for(id), int(now.level)] if now != null else "技能已升级。"
-		_return_focus = "upgrade:" + String(id)
+		_return_focus = ("details_upgrade:" if _inspected == id else "upgrade:") + String(id)
 		if _resume_if_nothing_to_choose():
 			return
 	else:

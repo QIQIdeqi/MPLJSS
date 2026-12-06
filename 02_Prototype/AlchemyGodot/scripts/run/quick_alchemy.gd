@@ -155,6 +155,7 @@ func settle() -> bool:
 	if draft.reward == "level":
 		state.level += 1
 		state.skill_points = int(state.get("skill_points", 0)) + 1
+		state.level_alchemy_pending = true
 		state.hp = field.MAX_HP
 	result.state = state
 	var before: Dictionary = field.profile_store.snapshot()

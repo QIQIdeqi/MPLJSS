@@ -52,6 +52,27 @@ func dispose(node: Node) -> void:
 		node.queue_free()
 	await process_frame
 
+func check_scene_reveal(route: String) -> void:
+	var full_path := "StoryBookHandoff/Black"
+	var black := root.get_node_or_null(full_path) as ColorRect
+	if not check(black != null and black.color == Color.BLACK and black.size.is_equal_approx(root.get_visible_rect().size),
+			route + " covers the whole destination at the moment of the scene swap"):
+		return
+	await process_frame
+	check(black.color.a == 1.0, route + " waits for the new scene to draw beneath black")
+	var intermediate := false
+	var previous := 1.0
+	var monotonic := true
+	var deadline := Time.get_ticks_msec() + 3000
+	while is_instance_valid(black) and Time.get_ticks_msec() < deadline:
+		await process_frame
+		if is_instance_valid(black):
+			intermediate = intermediate or (black.color.a > 0.1 and black.color.a < 0.9)
+			monotonic = monotonic and black.color.a <= previous
+			previous = black.color.a
+	check(intermediate and monotonic, route + " reveals gameplay progressively without a brightness jump")
+	check(root.get_node_or_null(full_path) == null, route + " releases the temporary screen cover and its hitbox")
+
 func read_save(path: String) -> ConfigFile:
 	var data := ConfigFile.new()
 	check(PROFILE.load_save(data, path) == OK, "isolated real save reloads: " + path.get_file())
@@ -360,9 +381,30 @@ func run_checks() -> void:
 			stop_audio(destination)
 			check(destination.save_path == input_path and destination.startup_complete, "last-page %s input preserves the fixture path through synchronous scene removal" % route)
 			check(opening_completed(read_save(input_path)), "last-page %s input persists completion before village entry" % route)
+			await check_scene_reveal(route)
 			await dispose(destination)
 		else:
 			await dispose(menu)
+	var actual_skip_path := fixture_dir + "/actual_skip.cfg"
+	menu = make_menu(actual_skip_path, false)
+	menu.start_new()
+	if check(has_overlay(menu), "actual skip route opens the prologue"):
+		var overlay: Control = menu.prologue
+		overlay.player._process(overlay.player.BOOK_FADE_IN)
+		overlay.request_skip()
+		overlay.confirm_skip()
+		overlay._process(0.5)
+		overlay.player._process(overlay.player.BOOK_FADE_OUT * 0.5)
+		check(current_scene == menu and overlay.player.book_black.modulate.a < 1.0,
+			"confirmed skip leaves the disappearing book in place until full black")
+		overlay.player._process(overlay.player.BOOK_FADE_OUT)
+		var destination := current_scene
+		if check(destination != menu and destination.scene_file_path == "res://scenes/levels/village_greyford.tscn",
+				"confirmed skip reaches the actual village"):
+			destination.process_mode = Node.PROCESS_MODE_DISABLED
+			stop_audio(destination)
+			await check_scene_reveal("confirmed skip")
+	await dispose(current_scene)
 	# The separate workshop shortcut seeds canonical finish state, not old flag sections.
 	var base := fixture_dir + "/workshop.cfg"
 	var trial := fixture_dir + "/workshop.workshop-demo.cfg"

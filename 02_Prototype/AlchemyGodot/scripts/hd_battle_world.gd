@@ -324,7 +324,10 @@ func update_view(delta: float) -> void:
 	var boss_focus := player_focus
 	var goal := player_focus
 	var distance_scale := 1.0
-	if is_instance_valid(field.boss) and is_instance_valid(field.boss.body) and not field.ended:
+	if is_instance_valid(field.boss_victory):
+		goal = player_focus.lerp(world_at(field.boss_victory.origin) + Vector3.UP * 0.67, 0.71)
+		distance_scale = 1.13
+	elif is_instance_valid(field.boss) and is_instance_valid(field.boss.body) and not field.ended:
 		var boss_at := world_at(field.boss.body.position)
 		var spacing := player_at.distance_to(boss_at)
 		if field.boss.preparation > 0.0 or spacing < 3.2:

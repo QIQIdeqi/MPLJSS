@@ -86,6 +86,12 @@ func run_exploration(id: String, seed: int, heading: Vector2) -> void:
 	var base := heading
 	var turns: Array[float] = [0.0, 0.38, -0.38, 0.83, -0.83, 1.38, -1.38, PI]
 	for frame in 2280:
+		# This test observes optional encounters, not the upgrade desk. A real
+		# level-up may pause the route; close its modal without spending points.
+		if paused and field.skill_alchemy_open():
+			field.skill_alchemy_panel.close_immediately()
+			await physics_frame
+			continue
 		if w.state == w.State.OFFERED and is_zero_approx(offered_at):
 			offered_at = moved_time
 			check(P.outside_camera(field, w.center), id + " first offer and its ground ring are entirely outside the current camera")
@@ -116,7 +122,7 @@ func run_exploration(id: String, seed: int, heading: Vector2) -> void:
 					break
 			set_heading(chosen if chosen != Vector2.ZERO else desired)
 		await physics_frame
-		if field.player.walked_this_frame:
+		if not paused and field.player.walked_this_frame:
 			moved_time += 1.0 / 60.0
 		if field.ended:
 			break
@@ -125,7 +131,9 @@ func run_exploration(id: String, seed: int, heading: Vector2) -> void:
 	if state_seen:
 		check(offered_at >= 16.0 and offered_at <= 28.0, id + " eligible offscreen site is offered near the walking window, %.2fs" % offered_at)
 		check(moved_time - offered_at <= 10.0, id + " first offer is reachable by continuing exploration: %.2fs" % moved_time)
-		check(P.footprint_clear(field.infinite_layout.active_chunks[w.coord], w.center, P.INTERACT_ARENA if w.kind == C.Kind.INTERACT else P.ARENA), id + " clear connected arena")
+		check(P.footprint_clear(field.infinite_layout.active_chunks[w.coord], w.center), id + " clear central arena")
+		if P.has_spaced_sites(w.kind):
+			check(not P.plan_sites(field, w.center, w.kind).is_empty(), id + " all wide objectives remain reachable from the offer")
 		check(w.pool.has(w.kind), id + " chooses a legal regional type")
 		print("WORLD_EVENT_TIMING %s seed=%d walking=%.2fs offered=%.2fs alive_hp=%.1f event=%s" % [id, seed, moved_time, offered_at, field.hp, C.TITLES[w.kind]])
 	else:
@@ -144,8 +152,8 @@ func mechanic(kind: int, player_level := 1, seed := 77) -> void:
 		for y in range(240, int(chunk.bounds.size.y) - 220, 32):
 			for x in range(240, int(chunk.bounds.size.x) - 220, 32):
 				var candidate: Vector2 = chunk.bounds.position + Vector2(x,y)
-				var radius := P.INTERACT_ARENA if kind == C.Kind.INTERACT else P.ARENA
-				if P.footprint_clear(chunk, candidate, radius) and P.clear_of_existing(field, candidate, radius):
+				if P.footprint_clear(chunk, candidate) and P.clear_of_existing(field, candidate) \
+						and (not P.has_spaced_sites(kind) or not P.plan_sites(field, candidate, kind).is_empty()):
 					at = candidate
 					break
 			if at.is_finite():
@@ -175,8 +183,8 @@ func mechanic(kind: int, player_level := 1, seed := 77) -> void:
 	check(w.pressure_budget == budget, "event locks the size budget to acceptance level")
 	match kind:
 		C.Kind.INTERACT:
-			check(w.targets[0].distance_to(w.targets[1]) > 350.0, "three mechanisms have significantly wider spacing")
-			w.elapsed = 25.0
+			check(w.targets[0].distance_to(w.targets[1]) > 705.0, "three mechanisms are at twice the previous separation")
+			w.elapsed = C.MASTERY_SECONDS[kind] + 1.0
 			visit(field, w.targets[0])
 			press_f(field)
 			press_f(field)
@@ -204,6 +212,7 @@ func mechanic(kind: int, player_level := 1, seed := 77) -> void:
 			for mob in w.mobs():
 				kill(field, mob)
 		C.Kind.SECTORS:
+			check(w.targets[0].distance_to(w.targets[1]) > 385.0, "three combat sites are at more than double the previous separation")
 			for i in 3:
 				visit(field, w.targets[i])
 				w.tick(0.1)
@@ -212,6 +221,7 @@ func mechanic(kind: int, player_level := 1, seed := 77) -> void:
 					kill(field, mob)
 				check(w.done.count(true) == i + 1, "sector progress is unique")
 		C.Kind.ALTARS:
+			check(w.targets[0].distance_to(w.targets[1]) >= 487.0, "satellite altars are at double the previous separation")
 			check(w.mobs().is_empty() and not w.elite_live, "central elite cannot be attacked while locked")
 			for i in 2:
 				visit(field, w.targets[i])

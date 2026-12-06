@@ -1,11 +1,16 @@
 extends Control
-## A small screen-space stamina strip below Lilita. A spent cell drains in
-## place; charge refill and visibility are separate from the drain animation.
+## A compact screen-space stamina arc at Lilita's right, independent of
+## camera zoom or facing. A spent segment drains in place before refilling.
 const HIDE_AFTER := 3.0
 const DRAIN_SECONDS := 0.15
 const FADE_IN := 0.16
 const FADE_OUT := 0.25
 const METER := preload("res://ui/story_ui/actor_meter_ink.gd")
+const ARC_MIDPOINT := Vector2(43.0, -33.0)
+const ARC_RADIUS := 56.0
+const ARC_HALF_SWEEP := deg_to_rad(24.0)
+const ARC_GAP := deg_to_rad(4.0)
+const ARC_FILL_WIDTH := 5.0
 const LIGHT := Color("#f9df9d")
 const SHADE := Color("#c5984d")
 var field: Node2D
@@ -53,19 +58,40 @@ func _process(delta: float) -> void:
 		_drain_slot = -1
 	var showing: bool = not player.dash_stamina_full() or player.dash_time_since_use < HIDE_AFTER
 	_opacity = move_toward(_opacity, 1.0 if showing else 0.0, delta / (FADE_IN if showing else FADE_OUT))
-	_at = field.project_dash_stamina_anchor() + Vector2(0, METER.STAMINA_CENTER_Y)
+	_at = field.project_dash_stamina_anchor() + ARC_MIDPOINT
 	visible = _opacity > 0.0 and _at.is_finite() and get_viewport_rect().grow(-8.0).has_point(_at)
 	if visible:
 		queue_redraw()
 
+func _arc_center() -> Vector2:
+	return _at - Vector2(ARC_RADIUS, 0.0)
+
+func _arc_point(theta: float) -> Vector2:
+	return _arc_center() + Vector2.from_angle(theta) * ARC_RADIUS
+
+## The first consumed charge is drawn highest, the last lowest.
+func _cell_angles(slot: int, capacity: int) -> Vector2:
+	var step := (ARC_HALF_SWEEP * 2.0) / capacity
+	var gap := minf(ARC_GAP, step * 0.28) if capacity > 1 else 0.0
+	var from := -ARC_HALF_SWEEP + float(capacity - 1 - slot) * step
+	return Vector2(from + gap * 0.5, from + step - gap * 0.5)
+
 func _draw() -> void:
-	var cells := _fills.size()
-	if cells == 0:
+	if _fills.is_empty() or not _at.is_finite():
 		return
-	var cell_w := clampf(46.0 / cells, 11.0, 38.0)
-	var gap := 3.0
-	var total := cell_w * cells + gap * (cells - 1)
-	var origin := (_at - Vector2(total * 0.5, 4.0)).round()
+	var center := _arc_center()
+	var cells := _fills.size()
 	for i in cells:
-		var slot := Rect2(origin + Vector2((cell_w + gap) * i, 0.0), Vector2(cell_w, METER.HEIGHT))
-		METER.draw_cell(self, slot, _fills[i], _opacity, SHADE, LIGHT)
+		var angles := _cell_angles(i, cells)
+		var a := angles.x
+		var b := angles.y
+		var segments := maxi(3, ceili((b - a) * ARC_RADIUS / 3.0))
+		draw_arc(center, ARC_RADIUS, a, b, segments, Color(METER.INK, _opacity * 0.92), 9.0, true)
+		draw_arc(center, ARC_RADIUS, a, b, segments, Color(METER.EDGE, _opacity * 0.83), 7.0, true)
+		draw_arc(center, ARC_RADIUS, a, b, segments, Color(METER.INK, _opacity * 0.97), ARC_FILL_WIDTH, true)
+		var fill := clampf(_fills[i], 0.0, 1.0)
+		if fill <= 0.0:
+			continue
+		var fill_start := lerpf(b, a, fill)
+		draw_arc(center, ARC_RADIUS, fill_start, b, segments, Color(SHADE, _opacity), ARC_FILL_WIDTH, true)
+		draw_arc(center, ARC_RADIUS - 1.4, fill_start, b, segments, Color(LIGHT, _opacity), 1.9, true)

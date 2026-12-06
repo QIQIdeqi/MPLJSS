@@ -72,9 +72,10 @@ func environment_setup(weather_name: String = "OutdoorWeather") -> void:
 	weather.name = weather_name
 	add_child(weather)
 
-func focus_play_area(nearest_depth: float, farthest_depth: float) -> void:
-	lens.dof_blur_near_distance = maxf(camera.near, nearest_depth - 1.65)
-	lens.dof_blur_far_distance = farthest_depth + 2.65
+func focus_play_area(nearest_depth: float, farthest_depth: float,
+		near_clearance: float = 1.65, far_clearance: float = 2.65) -> void:
+	lens.dof_blur_near_distance = maxf(camera.near, nearest_depth - near_clearance)
+	lens.dof_blur_far_distance = farthest_depth + far_clearance
 
 func build_horizon() -> void:
 	for i in 3:

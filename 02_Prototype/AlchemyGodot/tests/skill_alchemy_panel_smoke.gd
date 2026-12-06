@@ -38,8 +38,14 @@ func _run() -> void:
 	_check(panel.visible and paused, "Real Q opens the live field desk and pauses combat")
 	_check(panel.mouse_filter == Control.MOUSE_FILTER_STOP and panel.process_mode == Node.PROCESS_MODE_ALWAYS,
 		"Panel receives paused input and intercepts world clicks")
-	await process_frame
-	await process_frame
+	var q := field.get_node("Interface/CombatHUD/Bottom/Alchemy") as Control
+	var moving := panel.get_node("WorkbenchMargins") as Control
+	_check(panel.is_transitioning() and moving.scale.x < 0.2
+		and (moving.position + moving.pivot_offset).distance_to(q.get_global_rect().get_center()) < 2.0,
+		"first unfolding frame originates from the actual Q slot")
+	await _wait_motion(panel)
+	_check(moving.scale.is_equal_approx(Vector2.ONE) and moving.position.is_zero_approx(),
+		"unfold ends at the unscaled interface layout")
 	_check(panel.find_child("CandidateCards", true, false) == null, "No candidate cards before paid roll")
 	var inspect := panel.find_child("InspectSlot1", true, false) as Button
 	_check(inspect != null, "Equipped skill is selectable separately from its upgrade")
@@ -50,8 +56,9 @@ func _run() -> void:
 	_check(details != null
 		and panel.find_child("InspectedSkillName", true, false).text == equipped.base.name
 		and panel.find_child("InspectedSkillEffect", true, false).text == equipped.base.description
-		and is_equal_approx(String(panel.find_child("InspectedSkillCooldown", true, false).text).trim_prefix("当前等级冷却 · ").to_float(), equipped.cooldown()),
-		"Real mouse click opens the authored description and current-level cooldown")
+		and _stat_values(panel, "Cooldown") == ["4 秒", "4 秒"]
+		and _stat_values(panel, "Damage") == ["42 点", "48 点"],
+		"Real mouse click opens authored effect and runtime before/after cooldown and damage")
 	_check(field.skill_points == 2 and equipped.level == 1 and paused, "Inspecting is free, does not upgrade and keeps the fight paused")
 	await process_frame
 	var detail_escape := InputEventAction.new()
@@ -78,7 +85,14 @@ func _run() -> void:
 	_check(panel.find_child("PickDraft1", true, false).has_focus(), "Paid roll transfers keyboard focus to a candidate, not another paid reroll")
 	var reroll := panel.find_child("RerollDraft", true, false) as Button
 	_check(reroll != null and reroll.disabled, "Last-point draft can't be rerolled for free")
-	field.toggle_skill_alchemy()
+	# Pressing Q while the panel has focus closes it; pressing again reverses.
+	root.push_input(open_key)
+	_check(panel.is_closing() and panel.visible and paused, "Q begins an animated close without releasing pause")
+	root.push_input(open_key)
+	_check(not panel.is_closing() and paused, "repeated Q reverses without a pause gap")
+	await _wait_motion(panel)
+	root.push_input(open_key)
+	await _wait_motion(panel)
 	_check(not panel.visible and not paused and _ids(field) == ids, "Closing resumes combat without discarding paid candidates")
 	_check(field.toggle_skill_alchemy() and panel.visible and paused and _ids(field) == ids,
 		"At zero points the already-paid draft reopens unchanged")
@@ -87,6 +101,7 @@ func _run() -> void:
 		first.pressed.emit()
 	_check(field.skill_draft.is_empty() and field.skill_points == 0 and manager.has_skill(ids[0]),
 		"Learning takes no second point and consumes only the draft")
+	await _wait_motion(panel)
 	_check(not panel.visible and not paused, "After final paid draft is used, zero-point empty desk closes")
 
 	manager.runtimes.clear()
@@ -95,8 +110,7 @@ func _run() -> void:
 	manager.runtimes[1].level = 3
 	field.skill_points = 2
 	field.toggle_skill_alchemy()
-	await process_frame
-	await process_frame
+	await _wait_motion(panel)
 	_verify_equipped_tags(panel, manager.runtimes, false)
 	(panel.find_child("RollDraft", true, false) as Button).pressed.emit()
 	var prior_draft := _ids(field)
@@ -148,13 +162,79 @@ func _run() -> void:
 	expected[3] = replacement_draft[0]
 	_check(after == expected and after.size() == manager.max_skill_slots and field.skill_points == 0,
 		"Exactly the chosen fourth slot is replaced; no other slot moves and no second cost")
+	await _wait_motion(panel)
 	_check(field.skill_draft.is_empty() and not panel.visible and not paused,
 		"Commit returns to battle with no empty zero-point panel")
+	await _verify_rank_comparison(field, panel, manager, open_key)
 	root.remove_child(field)
 	field.queue_free()
 	await process_frame
 	print("skill_alchemy_panel_smoke: %d/%d checks passed" % [_checks - _errors, _checks])
 	quit(0 if _errors == 0 else 1)
+
+func _stat_values(panel: Control, id: String) -> Array:
+	var row := panel.find_child("RankStat" + id, true, false)
+	if row == null:
+		return []
+	return [row.get_node("Current").text, row.get_node("Next").text]
+
+func _verify_rank_comparison(field: Node, panel: Control, manager: SkillManager, q: InputEventKey) -> void:
+	manager.runtimes.clear()
+	for id: StringName in [&"sk_carbon_paper", &"sk_furnace_lens", &"sk_mist_flask", &"sk_condensing_tube"]:
+		manager.add_skill(id)
+	var high := manager.runtime_for(&"sk_carbon_paper")
+	var low := manager.runtime_for(&"sk_furnace_lens")
+	high.level = 2
+	field.skill_points = 4
+	manager.cooldown_scale = 0.90
+	root.push_input(q)
+	await _wait_motion(panel)
+	panel.find_child("InspectSlot1", true, false).pressed.emit()
+	var compare_cta := panel.find_child("InspectedSkillUpgrade", true, false) as Button
+	_check(compare_cta != null and panel.find_child("InspectedSkillFusion", true, false).text.contains("百叶焰灯")
+		and _stat_values(panel, "ComboRank") == ["1 级", "1 级"]
+		and _stat_values(panel, "ComboDamage") == ["65 点", "65 点"]
+		and _stat_values(panel, "ComboCooldown") == ["4.9 秒", "4.9 秒"]
+		and _stat_values(panel, "Cooldown").is_empty(),
+		"Fused high parent shows unchanged effective rank, damage, and actual combo cooldown")
+	await process_frame
+	if compare_cta != null:
+		_click(compare_cta.get_global_rect().get_center())
+	_check(high.level == 3 and low.level == 1 and field.skill_points == 3 and panel.visible and paused
+		and panel.find_child("InspectedSkillRankProgress", true, false).text == "Lv.3 → Lv.4",
+		"Real right-side upgrade consumes one point and refreshes without resuming")
+	panel.find_child("InspectSlot2", true, false).pressed.emit()
+	_check(_stat_values(panel, "ComboRank") == ["1 级", "2 级"]
+		and _stat_values(panel, "ComboDamage") == ["65 点", "76.7 点"],
+		"Lower fusion parent increases effective rank and shared runtime damage")
+	panel.find_child("InspectedSkillUpgrade", true, false).pressed.emit()
+	_check(low.level == 2 and field.skill_points == 2 and panel.visible and paused
+		and is_equal_approx(manager.combo_rules.scale(&"combo_louver_lamp"), 1.18),
+		"Consecutive right-side upgrade works and combat sees the shown multiplier")
+	panel.find_child("InspectSlot4", true, false).pressed.emit()
+	_check(panel.find_child("InspectedSkillCombo", true, false).text.contains("行雨架")
+		and _stat_values(panel, "Cooldown") == ["2.97 秒", "2.97 秒"]
+		and _stat_values(panel, "Damage") == ["26 点", "30 点"]
+		and _stat_values(panel, "ComboCooldown") == ["7.2 秒", "7.2 秒"]
+		and _stat_values(panel, "ComboDamage") == ["29 点", "29 点"],
+		"Independent combo reports separate unchanged bonus cooldown, with actual equipped cooldown and damage")
+	var player_skill := manager.runtime_for(&"sk_condensing_tube")
+	player_skill.cooldown_left = 1.42
+	player_skill.level = PANEL.MAX_LEVEL
+	panel.refresh()
+	_check(panel.find_child("InspectedSkillMaxRank", true, false) != null
+		and panel.find_child("InspectedSkillUpgrade", true, false) == null
+		and panel.find_child("SkillRankComparison", true, false) == null
+		and is_equal_approx(player_skill.cooldown_left, 1.42),
+		"At max rank there is no next-level offer and inspection does not touch cast timers")
+	root.push_input(q)
+	await _wait_motion(panel)
+
+func _wait_motion(panel: Control) -> void:
+	var deadline := Time.get_ticks_msec() + 2000
+	while panel.is_transitioning() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(not panel.is_transitioning(), "motion completes in paused UI")
 
 func _click(p: Vector2) -> void:
 	var move := InputEventMouseMotion.new()

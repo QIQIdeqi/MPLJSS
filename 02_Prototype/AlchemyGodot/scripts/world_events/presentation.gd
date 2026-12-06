@@ -1,16 +1,19 @@
 extends Node2D
 ## Projected ground ink works both with the HD battle camera and flat fallback.
+const GUIDE := preload("res://ui/story_ui/combat_target_guide.gd")
 const EVENT_TRACKER := preload("res://ui/story_ui/quest_hud.gd")
 const GOLD := Color("#efd49e")
 const MINT := Color("#bad8b7")
 const BRICK := Color("#e7a28f")
-const BONE := Color("#fff2d7")
 const DARK := Color("#281e1a")
 const LOCAL_MARK_HEIGHT := 30.0
 var runtime: RefCounted
 var _was_drawing := false
 var world_ink: Node2D
 var event_tracker: Control
+var guide: GUIDE
+var _last_action: Dictionary = {}
+var _last_action_instance := -1
 var _native_rings: Array[Dictionary] = []
 
 func _ready() -> void:
@@ -26,6 +29,10 @@ func _ready() -> void:
 	# Keep the tracker below the combat modal layer. The world ink below
 	# remains independent and can be occluded by actors as before.
 	var layer := get_parent()
+	guide = GUIDE.new()
+	guide.name = "WorldEventGuide"
+	add_child(guide)
+	guide.interaction_pressed.connect(_interact)
 	layer.add_child(event_tracker)
 	var combat_hud := layer.get_node_or_null("CombatHUD")
 	if combat_hud != null:
@@ -40,6 +47,7 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	var drawing := can_paint()
 	_update_event_tracker(drawing)
+	_update_navigation(drawing)
 	var field: Node2D = runtime.field
 	if is_instance_valid(field.hd_view):
 		field.hd_view.set_event_ground_layer(world_ink, drawing and _has_world_ink())
@@ -47,7 +55,6 @@ func _process(_delta: float) -> void:
 		# Keep screen-space-sized marks but draw them on the world canvas behind actors.
 		world_ink.transform = field.get_global_transform_with_canvas().affine_inverse()
 	if drawing or _was_drawing:
-		queue_redraw()
 		world_ink.queue_redraw()
 	_was_drawing = drawing
 
@@ -109,42 +116,42 @@ func draw_mark(layer: CanvasItem, pos: Vector2, glyph: String, tint: Color) -> v
 ## Intersect the ray with the inset rectangle (not a coordinate-wise clamp,
 ## which would lose the bearing at diagonals). Both HUD scales use this.
 static func pin_position(target: Vector2, origin: Vector2, bounds: Rect2) -> Vector2:
-	if bounds.has_point(target):
-		return target
-	origin = origin.clamp(bounds.position, bounds.end)
-	var delta := target - origin
-	var edge_x := bounds.end.x if delta.x >= 0.0 else bounds.position.x
-	var edge_y := bounds.end.y if delta.y >= 0.0 else bounds.position.y
-	var tx := absf((edge_x - origin.x) / delta.x) if absf(delta.x) > 0.001 else INF
-	var ty := absf((edge_y - origin.y) / delta.y) if absf(delta.y) > 0.001 else INF
-	return origin + delta * clampf(minf(tx, ty), 0.0, 1.0)
+	return GUIDE.pin_position(target, origin, bounds)
 
-func offer_navigation(screen: Rect2, projected: Vector2, caption: String) -> Dictionary:
-	# Leave room for the title and avoid the top-right battle counters/minimap
-	# and the bottom-center skill bar. Preserve the ground anchor when it fits.
-	var title_half := ThemeDB.fallback_font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x * 0.5
-	var pad := maxf(26.0, title_half + 8.0)
-	var top_left := screen.position + Vector2(pad, 138.0)
-	var bottom_right := screen.end - Vector2(maxf(pad, 241.0), 137.0)
-	var safe := Rect2(top_left, (bottom_right - top_left).max(Vector2.ONE))
-	var natural := projected - Vector2(0.0, LOCAL_MARK_HEIGHT)
-	if safe.has_point(natural):
-		return {"point": natural, "pinned": false, "heading": Vector2.ZERO}
-	var origin := safe.get_center()
-	return {"point": pin_position(natural, origin, safe), "pinned": true, "heading": (natural - origin).normalized()}
+func offer_navigation(screen: Rect2, projected: Vector2, _caption: String) -> Dictionary:
+	return GUIDE.navigation(screen, projected - Vector2(0.0, LOCAL_MARK_HEIGHT))
 
-func draw_offer_edge(point: Vector2, bearing: Vector2) -> void:
-	# Keep the exclamation mark distinct from the Boss gate and show direction
-	# with one small outward pennant on the side of the world-event diamond.
-	var tip := point + bearing * 19.0
-	var stem := point + bearing * 12.5
-	var wing := bearing.orthogonal() * 4.0
-	draw_colored_polygon(PackedVector2Array([tip, stem + wing, stem - wing]), GOLD)
+func _event_actions_allowed() -> bool:
+	var field: Node2D = runtime.field
+	return can_paint() and not field._story_queue_overlay_open() and not field.can_interact_with_boss_gate()
+
+func _interact() -> void:
+	if not _event_actions_allowed() or _last_action_instance != int(runtime.next_instance) or _last_action.is_empty():
+		return
+	var actual: Dictionary = runtime.interaction_offer()
+	if actual == _last_action:
+		runtime.interact()
+
+func _update_navigation(drawing: bool) -> void:
+	if not drawing or not runtime.has_navigation_marker():
+		_last_action.clear()
+		guide.dismiss()
+		return
+	var field: Node2D = runtime.field
+	_last_action = runtime.interaction_offer() if _event_actions_allowed() else {}
+	_last_action_instance = int(runtime.next_instance)
+	var other_pin := Vector2.INF
+	if is_instance_valid(field.boss_gate_hud) and field.boss_gate_hud.visible:
+		other_pin = field.boss_gate_hud.door_marker
+	var caption: String = runtime.offer_caption() if runtime.state == runtime.State.OFFERED else runtime.C.TITLES[runtime.kind]
+	# The local offer badge stays on world ink below actors. Only offscreen
+	# navigation and the actionable button live above the render canvas.
+	guide.present(field, runtime.center, caption, _last_action, 0.0, -LOCAL_MARK_HEIGHT, false, other_pin)
 
 func _has_world_ink() -> bool:
 	if runtime.state == runtime.State.OFFERED:
 		var caption: String = runtime.offer_caption()
-		return not offer_navigation(get_viewport_rect(), project(runtime.center), caption).pinned
+		return GUIDE.in_front(runtime.field, runtime.center) and not offer_navigation(get_viewport_rect(), project(runtime.center), caption).pinned
 	return runtime.state == runtime.State.ACTIVE
 
 func show_interaction_prompt() -> bool:
@@ -172,17 +179,6 @@ func _update_event_tracker(drawing: bool) -> void:
 		objective = "守住目标"
 	event_tracker.call("present", title, objective, identity, false, detail)
 
-func _draw() -> void:
-	if not can_paint() or runtime.state != runtime.State.OFFERED:
-		return
-	var field: Node2D = runtime.field
-	var caption: String = runtime.offer_caption()
-	var nav := offer_navigation(get_viewport_rect(), project(runtime.center), caption)
-	if nav.pinned:
-		draw_offer_edge(nav.point, nav.heading)
-		draw_mark(self, nav.point, "!", GOLD)
-		label_at(self, nav.point - Vector2(0, 18), caption, GOLD)
-
 func _draw_world() -> void:
 	_native_rings.clear()
 	_paint_world()
@@ -195,14 +191,14 @@ func _paint_world() -> void:
 		return
 	var field: Node2D = runtime.field
 	var center: Vector2 = runtime.center
-	var at: Vector2 = field.player.position
 	if runtime.state == runtime.State.OFFERED:
 		var caption: String = runtime.offer_caption()
 		var nav := offer_navigation(get_viewport_rect(), project(center), caption)
-		if not nav.pinned:
+		if GUIDE.in_front(field, center) and not nav.pinned:
 			ring(center, runtime.USE_RADIUS, Color(GOLD, 0.87), 0.11)
 			draw_mark(world_ink, nav.point, "!", GOLD)
-			label_at(world_ink, nav.point - Vector2(0, 18), caption, GOLD)
+			if not is_instance_valid(guide) or not guide.button.visible:
+				label_at(world_ink, nav.point - Vector2(0, 18), caption, GOLD)
 		return
 	if runtime.state != runtime.State.ACTIVE:
 		return
@@ -215,8 +211,6 @@ func _paint_world() -> void:
 				var tint := MINT if done else GOLD
 				ring(point, 69.0 if sector else runtime.USE_RADIUS, Color(tint, 0.55 if done else 0.82), 0.045 if done else 0.095)
 				mark(point, "✓" if done else str(i + 1), tint)
-				if not done and not sector and show_interaction_prompt() and at.distance_to(point) <= runtime.USE_RADIUS:
-					label_at(world_ink, project(point) - Vector2(0, 52), "F  激活", GOLD, 14)
 			if runtime.kind == runtime.C.Kind.ALTARS:
 				ring(center, 36, Color(MINT if runtime.elite_live else GOLD, 0.40))
 				if not runtime.elite_live:
@@ -227,8 +221,6 @@ func _paint_world() -> void:
 			for point: Vector2 in runtime.tokens:
 				ring(point, runtime.USE_RADIUS, Color(MINT, 0.86), 0.095)
 				mark(point, "↓", MINT)
-				if show_interaction_prompt() and at.distance_to(point) <= runtime.USE_RADIUS:
-					label_at(world_ink, project(point) - Vector2(0, 52), "F  回收", BONE, 14)
 		runtime.C.Kind.DEFEND:
 			ring(center, 42, Color(GOLD, 0.40))
 			mark_top(center, "盾", GOLD, 43.0)
