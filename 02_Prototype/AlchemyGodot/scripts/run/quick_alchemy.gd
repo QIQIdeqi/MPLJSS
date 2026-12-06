@@ -157,7 +157,7 @@ func settle() -> bool:
 		state.skill_points = int(state.get("skill_points", 0)) + 1
 		state.level_alchemy_pending = field.has_free_skill_slot()
 		state.level_alchemy_remaining = field.LEVEL_ALCHEMY_AUTO_DELAY if state.level_alchemy_pending else 0.0
-		state.hp = field.MAX_HP
+		state.hp = field.max_health()
 	result.state = state
 	var before: Dictionary = field.profile_store.snapshot()
 	field.save.set_value(SECTION, "misses", result.misses)

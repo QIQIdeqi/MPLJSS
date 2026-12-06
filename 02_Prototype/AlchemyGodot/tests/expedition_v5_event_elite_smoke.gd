@@ -1,0 +1,198 @@
+extends SceneTree
+## Real terrain, F, altar channels, support charges and production actor AI.
+const SCENE := "res://scenes/levels/greyford_wilds.tscn"
+const C := preload("res://scripts/world_events/catalog.gd")
+const GEN := preload("res://scripts/expedition_rebuild/terrain_chunk_v5.gd")
+const ENEMY := preload("res://scripts/field_enemy.gd")
+const CURVE := preload("res://scripts/expedition_rebuild/pressure_v5.gd")
+const ELITE := preload("res://scripts/expedition_rebuild/event_elite_v5.gd")
+const LEGACY := preload("res://scripts/world_events/runtime.gd")
+const KEYS := [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+	Vector2i(1, 1), Vector2i(-1, 2), Vector2i(2, -2), Vector2i(3, 2), Vector2i(-4, -2)]
+
+var field
+var event
+var checks := 0
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	field = (load(SCENE) as PackedScene).instantiate()
+	field.stage_active = false
+	field.field_seed = 26
+	field.save_path = "user://wilds_event_elite_%d.cfg" % OS.get_process_id()
+	root.add_child(field)
+	current_scene = field
+	check(field.startup_complete and field.profile_path().is_empty(), "real selectable Wilds and isolated save")
+	if not field.startup_complete:
+		quit(1)
+		return
+	field.set_physics_process(false)
+	field.stage_active = true
+	event = field.world_events
+	check(is_equal_approx(LEGACY.new()._support_damage_per_stack(), .22), "legacy stacks are unchanged")
+	var row = field.enemy_config.row_for_kind(ENEMY.Kind.SKELETON)
+	var bounded_all_ranks := true
+	for lv in range(1, 31):
+		var normal_hp := float(field.enemy_config.ordinary_stats_for(row, lv).hp) * CURVE.common_hp_scale(row.kind, lv, false)
+		var event_hp: float = field.enemy_config.event_stats_for(row, lv).hp
+		var altar_hp := ELITE.health(event_hp, normal_hp, false)
+		var leader_hp := ELITE.health(event_hp, normal_hp, true)
+		for terrain_level: int in [1, lv, 30]:
+			var area_modifier := CURVE.terrain_modifiers(terrain_level, lv).x
+			var area_altar := ELITE.health_after_terrain(altar_hp * area_modifier, altar_hp, normal_hp)
+			var area_leader := ELITE.health_after_terrain(leader_hp * area_modifier, leader_hp, normal_hp)
+			var area_normal_hp := normal_hp * area_modifier
+			bounded_all_ranks = bounded_all_ranks and area_altar >= 5.0 * area_normal_hp - 0.001 				and area_leader <= 10.0 * area_normal_hp + 0.001 and area_leader >= area_altar - 0.001
+	check(bounded_all_ranks, "Lv1–30 keeps both leaders at 5–10× actual same-species ordinary Wilds health")
+	field.level = 3
+	var altar := find_altar()
+	check(not altar.is_empty(), "seed has an actual reachable altar")
+	if not altar.is_empty():
+		press_f()
+		check(event.state == event.State.ACTIVE and event.mobs("elite").is_empty(), "altar requires channels before summon")
+		for target: Vector2 in event.targets.duplicate():
+			field.player.position = target
+			press_f()
+			event.tick(3.01)
+		var leaders: Array[Dictionary] = event.mobs("elite")
+		check(leaders.size() == 1, "two satellite interactions actually summon the altar elite")
+		if not leaders.is_empty():
+			check(leaders[0].body.position.is_equal_approx(altar.position), "the altar elite summons at the ritual center")
+			await exercise(leaders[0], "altar")
+		# Complete whichever branch got exercised, then leave that site.
+		if event.state == event.State.ACTIVE:
+			event.finish(true)
+		field.player.position = altar.position
+		event.tick(4.0)
+	field.level = 4
+	var key := GEN.major_key(26, Vector2i(1, 0))
+	var chunk: Dictionary = field._load_chunk(key)
+	var site: Dictionary = chunk.sites[0]
+	field.player.position = site.position
+	event.tick(0.0)
+	check(event.kind == C.Kind.EMPOWERED and event.state == event.State.OFFERED, "real generated reinforcement territory")
+	if event.kind == C.Kind.EMPOWERED and event.state == event.State.OFFERED:
+		press_f()
+		var leaders: Array[Dictionary] = event.mobs("elite")
+		var ordinary: Array[Dictionary] = event.mobs("support")
+		check(leaders.size() == 1 and ordinary.size() >= 6, "unique true elite through actual F interaction")
+		if not leaders.is_empty() and not ordinary.is_empty():
+			var leader: Dictionary = leaders[0]
+			var damage: float = leader.body.attack_damage_multiplier()
+			check(not ordinary[0].has("event_hit_radius") and is_equal_approx(ordinary[0].body.footprint_radius(), 9.0),
+				"support monsters keep ordinary size and collision")
+			event.tick(32.1)
+			event.tick(18.1)
+			event.tick(18.1)
+			check(event.buffs == 3 and is_equal_approx(leader.body.attack_damage_multiplier(), damage * 1.30),
+				"3 real support charges cap attack at 6.5× ordinary")
+			await exercise(leader, "empowered")
+	print("WILDS EVENT ELITES %d/%d" % [checks - failures, checks])
+	quit(0 if failures == 0 else 1)
+
+func exercise(leader: Dictionary, label: String) -> void:
+	var body: ENEMY = leader.body
+	var at := body.position
+	var row = field.enemy_config.row_for_kind(body.kind)
+	var ordinary: Dictionary = field.add_enemy_at(row, at, 1.0, true)
+	var baseline: ENEMY = ordinary.body
+	var collider: CircleShape2D
+	for child: Node in body.get_children():
+		if child is CollisionShape2D:
+			collider = child.shape as CircleShape2D
+			break
+	check(is_equal_approx(leader.hp, leader.max_hp) and leader.max_hp >= ordinary.hp * 5.0 and leader.max_hp <= ordinary.hp * 10.0,
+		label + " real instance matches 5–10× ordinary HP at same rank/species")
+	check(body.scale.is_equal_approx(Vector2.ONE) and body.art.scale.is_equal_approx(baseline.art.scale * 3.0),
+		label + " is exactly 3× sprite size without scaling the physics body's transforms")
+	var hd_rig: Node3D = load("res://scripts/hd_battle_world.gd").new()
+	# The detached camera rig is not set up, so its two eagerly allocated
+	# children are not yet parented. Fold them into the fixture's cleanup.
+	hd_rig.add_child(hd_rig.attack_effects)
+	hd_rig.add_child(hd_rig.combo_effects)
+	var cards: Dictionary[int, bool] = {}
+	var large_card: Sprite3D = hd_rig.update_card(body.art, at, cards)
+	var normal_card: Sprite3D = hd_rig.update_card(baseline.art, at, cards)
+	check(is_equal_approx(large_card.pixel_size, normal_card.pixel_size * 3.0)
+		and large_card.position == normal_card.position and large_card.offset.is_equal_approx(normal_card.offset),
+		label + " production HD billboard has 3× size and the same world-space base anchor")
+	hd_rig.free()
+	check(leader.event_hit_radius == 27.0 and leader.event_foot_radius == 27.0 and body.footprint_radius() == 27.0
+		and collider != null and collider.radius == 27.0 and field.lab_can_walk(at, 28.0),
+		label + " is born on valid terrain for the actual collision/target footprint")
+	var strikes: Array[float] = []
+	var hit := func(damage: float, _aim: Vector2) -> void: strikes.append(damage)
+	var target := Vector2.INF
+	for i in 8:
+		var p := body.global_position + Vector2.from_angle(i * TAU / 8.0) * 42.0
+		if body.clear_path(p):
+			target = p
+			break
+	check(target.is_finite(), label + " has a reachable melee lane")
+	if target.is_finite():
+		body.advance(.01, target, hit, Callable())
+		check(not body.windup_snapshot().is_empty() and body.windup_snapshot().remaining > .70, label + " readable .713s windup")
+		body.advance(.50, target, hit, Callable())
+		check(strikes.is_empty(), label + " does not hit at the old .46s strike")
+		body.advance(.24, target, hit, Callable())
+		var ratio := 6.5 if label == "empowered" else 5.0
+		check(strikes.size() == 1 and is_equal_approx(strikes[0], ENEMY.DAMAGE * baseline.attack_damage_multiplier() * ratio)
+			and strikes[0] < field.max_health(), label + " actual melee strike at declared multiplier, not full-HP one-shot")
+	body.show_hurt()
+	baseline.show_hurt()
+	check(body.art.scale.is_equal_approx(baseline.art.scale * 3.0), label + " maintains size in hurt pose")
+	# This is deliberately a controlled hit-schedule test, not a human TTK
+	# measurement. The field applies the real rank multiplier and HP pipeline.
+	var hp_before: float = leader.hp
+	field.damage_combat_action(leader, 28.0)
+	check(field.enemies.has(leader) and leader.hp > leader.max_hp * .70, label + " survives an immediate opening rank-I blast")
+	var time := 0.0
+	var bolt_every := .47
+	var bolt_due := .12
+	var blast_due := 3.20
+	var offhand_due := .30
+	while field.enemies.has(leader) and time < 12.0:
+		if time >= bolt_due:
+			bolt_due += bolt_every
+			field.damage_enemy(leader, field.basic_bolt_damage())
+		if time >= blast_due:
+			blast_due += 3.20
+			field.damage_combat_action(leader, 28.0)
+		if time >= offhand_due:
+			offhand_due += .44
+			field.damage_combat_action(leader, 3.6)
+		time += .02
+	check(time >= 5.0 and time <= 10.0 and not field.enemies.has(leader), label + " standard controlled damage schedule takes 5–10s")
+	baseline.play_death()
+	check(body.art.scale.is_equal_approx(baseline.art.scale * 3.0), label + " maintains size in death pose")
+	print("%s · Lv%d · HP %0.0f vs ordinary %0.1f · hit %.1f · controlled TTK %.2fs" % [
+		label, field.level, hp_before, ordinary.max_hp, strikes[0] if strikes.size() == 1 else 0.0, time])
+	field.enemies.erase(ordinary)
+	baseline.queue_free()
+	await process_frame
+
+func find_altar() -> Dictionary:
+	for key: Vector2i in KEYS:
+		var chunk: Dictionary = field._load_chunk(key)
+		for site: Dictionary in chunk.sites:
+			field.player.position = site.position
+			event.tick(0.0)
+			if event.kind == C.Kind.ALTARS and event.state == event.State.OFFERED and event.center == site.position:
+				return site
+	return {}
+
+func press_f() -> void:
+	field._refresh_location()
+	var input := InputEventAction.new()
+	input.action = &"interact"
+	input.pressed = true
+	field._unhandled_input(input)
+
+func check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		push_error(label)

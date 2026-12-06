@@ -172,7 +172,7 @@ func _place_slot_upgrade_button(index: int, slot: Control) -> void:
 
 func attach(world: Node2D, bounds: Rect2) -> void:
 	field = world
-	$Foot.max_value = float(world.MAX_HP)
+	$Foot.max_value = float(world.max_health())
 	map_bounds = bounds
 
 func _process(delta: float) -> void:
@@ -210,6 +210,7 @@ func _process(delta: float) -> void:
 	$Notice.visible = not brewing
 	$Notice/Text.text = field.hint.text
 	var foot: Vector2 = field.project_dash_stamina_anchor()
+	$Foot.max_value = field.max_health()
 	$Foot.present(foot, field.hp, not brewing and not field.ended, delta)
 	$Boss.visible = is_instance_valid(field.boss) and not field.ended and not field.boss_death and not is_instance_valid(field.boss_victory)
 	if $Boss.visible:
@@ -343,6 +344,10 @@ func _tracked_minimap_event() -> Variant:
 ## Clamp only the badge, not the meaning of the position. In-map points inside
 ## the margin (or under the player cursor) keep a visible tether to the real point.
 func world_event_minimap_marker() -> Dictionary:
+	# The Wilds atlas projects terrain and event markers in the same map
+	# window. A second legacy pin reprojects them against stale bounds.
+	if is_instance_valid(field) and field.has_method("owns_world_event_minimap_markers") and field.owns_world_event_minimap_markers():
+		return {}
 	var event = _tracked_minimap_event()
 	if event == null or not map_bounds.has_area():
 		return {}

@@ -3,12 +3,20 @@ extends "res://scripts/world_events/runtime.gd"
 ## never the opportunity's coordinate, type or consumed state.
 
 const WILDS_PRESSURE := preload("res://scripts/expedition_rebuild/pressure_v5.gd")
+const EVENT_ELITE := preload("res://scripts/expedition_rebuild/event_elite_v5.gd")
 const WILDS_EVENT_INK := preload("res://scripts/expedition_rebuild/event_enemy_ink_v5.gd")
 const BIG_SPACE := preload("res://scripts/expedition_rebuild/major_territory_v5.gd")
 const REVEAL_RANGE := 830.0
 const KEEP_RANGE := 950.0
 const EDGE_BUFFER := 108.0
-const STREAMED_ACTIVITY_RANGE := 690.0
+const STREAMED_ACTIVITY_RANGE := 860.0
+const MAJOR_ACTIVITY_MARGIN := 345.0
+const OTHER_EVENT_HANDOFF := 94.0
+const WILDS_SHIELD_MULTIPLIER := 2.0
+const OUTER_SPAWN_LIMIT := 500.0
+const OUTER_SPAWN_SHOULDER := 104.0
+const SUPPORT_PAD_CLEARANCE := 14.0
+const SECTOR_LEASH := 318.0
 # These spans apply only to terrain-owned encounters. Ordinary sites and
 # legacy maps keep all previously verified timers.
 const MAJOR_LIMITS := {
@@ -36,6 +44,7 @@ var _current: Dictionary = {}
 var _visible_sites: Array[Dictionary] = []
 var _suspended := false
 var _support_armed: Array[bool] = []
+var _opening_patrol_placed := false
 
 
 func set_chunk_sites(key: Vector2i, specs: Array) -> void:
@@ -165,15 +174,26 @@ func tick(delta: float) -> void:
 		State.ACTIVE:
 			if _is_major():
 				var world: Rect2 = _current.bounds
-				_advance_attempt(delta, _chunks.has(coord) and world.has_point(at) and BIG_SPACE.clearance(_current,at)<=295.0, INF)
+				_advance_attempt(delta, _chunks.has(coord) and world.has_point(at) and BIG_SPACE.clearance(_current,at)<=MAJOR_ACTIVITY_MARGIN and not _at_peripheral_event(at), INF)
 			else:
-				_advance_attempt(delta, _chunks.has(coord), STREAMED_ACTIVITY_RANGE)
+				_advance_attempt(delta, _chunks.has(coord), activity_range())
 		State.RESULT:
 			result_left -= delta
 			if result_left <= 0.0:
 				_clear_offer()
 				_offer_nearest()
 
+
+
+func activity_range() -> float:
+	return STREAMED_ACTIVITY_RANGE
+
+
+func _at_peripheral_event(at: Vector2) -> bool:
+	for entry: Dictionary in _chunks.get(coord,[]):
+		if not entry.major and not _spent.has(entry.id) and at.distance_to(entry.position) <= OTHER_EVENT_HANDOFF:
+			return true
+	return false
 
 
 func _offer_nearest() -> void:
@@ -268,23 +288,23 @@ func _resolve_profile(site: Dictionary, use: Dictionary = {}) -> void:
 	if not order.has(C.Kind.WAVES):
 		order.append(C.Kind.WAVES)
 	for proposal: int in order:
+		if proposal == C.Kind.ALTARS and not _can_walk(site.position, EVENT_ELITE.CLEARANCE):
+			continue
 		var points: Array[Vector2] = []
 		if Placement.has_spaced_sites(proposal):
 			points = _fixed_mechanisms(site, proposal)
 			if points.is_empty():
 				continue
-		if proposal != C.Kind.INTERACT:
-			var check_at: Array[Vector2] = points
-			if proposal != C.Kind.SECTORS:
-				check_at = []
-				check_at.append(site.position)
-			var viable := true
-			for point: Vector2 in check_at:
-				if _find_pack(site, point, _max_initial_pack(proposal), proposal == C.Kind.SECTORS, [], Vector2.INF).is_empty():
-					viable = false
-					break
-			if not viable:
-				continue
+		var check_at: Array[Vector2] = [site.position]
+		if proposal == C.Kind.SECTORS:
+			check_at = points
+		var viable := true
+		for point: Vector2 in check_at:
+			if _find_pack(site, point, _max_initial_pack(proposal), proposal == C.Kind.SECTORS, [], Vector2.INF).is_empty():
+				viable = false
+				break
+		if not viable:
+			continue
 		site.kind = proposal
 		site.mechanisms = points
 		return
@@ -367,8 +387,53 @@ func spawn_group(site: Vector2, count: int, role: String, sector := -1, hp_scale
 	if _is_major() and role=="sector" and placed>0:
 		for entry: Dictionary in mobs("sector"):
 			if entry.event_sector==sector:
-				entry.expedition_area=Rect2(site-Vector2(275,275),Vector2(550,550))
+				entry.expedition_area=Rect2(site-Vector2.ONE*SECTOR_LEASH,Vector2.ONE*SECTOR_LEASH*2.0)
 	return placed
+
+
+func _support_damage_per_stack() -> float:
+	return EVENT_ELITE.SUPPORT_DAMAGE_PER_STACK
+
+
+func _is_event_elite(role: String) -> bool:
+	return role == "elite" and kind in [C.Kind.ALTARS, C.Kind.EMPOWERED]
+
+
+func _configure_event_member(entry: Dictionary, row: Resource, member_role: String) -> void:
+	var elite := _is_event_elite(member_role)
+	var common_hp := 0.0
+	if elite:
+		var ordinary_event_stats: Dictionary = field.enemy_config.event_stats_for(row, field.level)
+		var ordinary_field_stats: Dictionary = field.enemy_config.ordinary_stats_for(row, field.level)
+		common_hp = float(ordinary_field_stats.hp) * WILDS_PRESSURE.common_hp_scale(row.kind, field.level, false)
+		entry.hp = EVENT_ELITE.health(float(ordinary_event_stats.hp), common_hp, kind == C.Kind.EMPOWERED)
+		# Keep the nearest comparator honest: a normal Wilds skeleton at
+		# this rank, not the easier campaign or the raw resource numbers.
+		var common_attack := float(ordinary_field_stats.damage_multiplier) * WILDS_PRESSURE.ordinary_attack_scale(field.level)
+		entry.body.configure_difficulty(common_attack, entry.body.speed_multiplier)
+		entry.body.configure_event_elite(EVENT_ELITE.BODY_SCALE, EVENT_ELITE.ATTACK_FACTOR)
+		entry.event_foot_radius = entry.body.footprint_radius()
+		entry.event_hit_radius = entry.event_foot_radius
+	elif field.has_method("wilds_event_hp_multiplier"):
+		entry.hp = float(entry.hp) * field.wilds_event_hp_multiplier(entry.body.kind)
+	if field.has_method("apply_wilds_event_terrain"):
+		var nominal_hp: float = entry.hp
+		field.apply_wilds_event_terrain(entry)
+		if elite:
+			entry.hp = EVENT_ELITE.health_after_terrain(entry.hp, nominal_hp, common_hp)
+	entry.max_hp = entry.hp
+	entry.event_base_damage = entry.body.damage_multiplier
+
+
+func _group_spawn_points(site: Vector2, count: int, role: String, occupied: Array[Vector2]) -> Array[Vector2]:
+	if not _is_event_elite(role):
+		return super._group_spawn_points(site, count, role, occupied)
+	if kind == C.Kind.ALTARS and _can_walk(center, EVENT_ELITE.CLEARANCE):
+		return super._group_spawn_points(site, count, role, occupied)
+	# The fallback also keeps already-discovered altar sites from getting
+	# stuck if an older save remembers a center without enough clearance.
+	return _find_pack(_current, site, count, false, occupied, field.player.position,
+		rng.randf() * TAU, Vector2.ZERO, EVENT_ELITE.CLEARANCE)
 
 
 func _spawn_leader(role: String, escort_count: int, hp_scale: float) -> bool:
@@ -397,34 +462,48 @@ func _event_rewards(mastered: bool) -> Array[String]:
 func _max_initial_pack(k: int) -> int:
 	var plan := WILDS_PRESSURE.event(18,false)
 	match k:
+		C.Kind.INTERACT: return plan.mechanism_patrol
 		C.Kind.WAVES: return Pressure.wave_size(1,plan)
 		C.Kind.SECTORS: return plan.sector
 		C.Kind.DEFEND: return plan.raider
 		C.Kind.RECOVER: return plan.recovery
-		C.Kind.ALTARS: return plan.altar_escort
+		C.Kind.ALTARS: return maxi(plan.altar_sentries,plan.altar_escort)
 		C.Kind.EMPOWERED: return plan.support+1
 	return 1
 
 
 func _fixed_mechanisms(site: Dictionary, k: int) -> Array[Vector2]:
 	var count := 2 if k == C.Kind.ALTARS else 3
-	var max_radius: float = minf(float(site.radius) - (110.0 if k == C.Kind.SECTORS else 40.0),
-		Placement.INTERACT_RING if k == C.Kind.INTERACT else Placement.ALTAR_SITE_RING)
+	var cap := 375.0 if k == C.Kind.ALTARS else (328.0 if k == C.Kind.SECTORS else 495.0)
+	var bounds := _site_spawn_bounds(site)
+	var claims: Array[Dictionary] = []
+	if bounds.has_area():
+		claims = _spawn_shoulder_claims(site)
+	var clear_radius := float(site.radius)
+	var free_shoulder := 86.0 if bounds.has_area() and k!=C.Kind.SECTORS else 0.0
+	var max_radius := minf(clear_radius + free_shoulder - (108.0 if k==C.Kind.SECTORS else 16.0),cap)
 	if max_radius < 122.0:
 		return []
 	var start := posmod(hash([site.id, _event_seed(), k]), 24)
-	for shrink: float in [1.0, 0.82, 0.69]:
-		var arm := maxf(122.0, max_radius * shrink)
-		for turn in 18:
+	# Try the wide layouts first, and reserve actual walkable approaches.
+	# A constrained valley may settle for the old footprint, never a point
+	# separated by a wall, on a private encounter pad or outside the chunk.
+	for shrink: float in [1.0, 0.89, 0.78, 0.67, 0.56]:
+		var arm := maxf(122.0,max_radius*shrink)
+		for turn in 24:
 			var theta := float(start + turn) * TAU / 24.0
-			var mechanisms: Array[Vector2] = []
+			var points: Array[Vector2] = []
 			for i in count:
-				var at: Vector2 = site.position + Vector2.from_angle(theta + float(i) * TAU / count) * arm
-				if not _can_walk(at, 32.0) or not _lane_clear(site.position, at, 16.0):
+				var at: Vector2 = site.position + Vector2.from_angle(theta+float(i)*TAU/count)*arm
+				if bounds.has_area() and not bounds.grow(-32.0).has_point(at):
 					break
-				mechanisms.append(at)
-			if mechanisms.size() == count:
-				return mechanisms
+				if arm>clear_radius-25.0 and bounds.has_area() and not _in_spawn_shoulder(site,at,claims):
+					break
+				if not _can_walk(at,32.0) or not _lane_clear(site.position,at,16.0):
+					break
+				points.append(at)
+			if points.size()==count:
+				return points
 	return []
 
 
@@ -437,6 +516,7 @@ func _mechanic_sites() -> Array[Vector2]:
 func start() -> void:
 	if state != State.OFFERED or _current.is_empty() or field.player.position.distance_to(center) > USE_RADIUS:
 		return
+	_opening_patrol_placed = false
 	_support_armed.clear()
 	if _is_major() and kind==C.Kind.EMPOWERED:
 		_support_armed.assign([false,false,false])
@@ -444,6 +524,21 @@ func start() -> void:
 	if state == State.ACTIVE:
 		_spent[_current.id] = "active"
 		_visible_sites = _visible_sites.filter(func(site: Dictionary) -> bool: return site.id != _current.id)
+		if kind in [C.Kind.INTERACT, C.Kind.ALTARS]:
+			tick_mechanic()
+
+
+func tick_mechanic() -> void:
+	super.tick_mechanic()
+	# The mechanism channel, not these patrols, still decides completion.
+	# Use the shared committed-pack path so they get the normal marker, AI
+	# budget and cleanup. Placement retries do not restart the objectives.
+	if state != State.ACTIVE or _opening_patrol_placed or elapsed < spawn_retry_at:
+		return
+	if kind == C.Kind.INTERACT:
+		_opening_patrol_placed = spawn_group(center, pressure_budget.mechanism_patrol, "patrol", -1, 0.76) > 0
+	elif kind == C.Kind.ALTARS and not all_finished():
+		_opening_patrol_placed = spawn_group(center, pressure_budget.altar_sentries, "sentry", -1, 0.82) > 0
 
 
 func finish(success: bool, reason := "") -> void:
@@ -477,39 +572,116 @@ func _lane_clear(from: Vector2, to: Vector2, radius: float) -> bool:
 	return true
 
 
+func _spawn_scan_radius() -> float:
+	return OUTER_SPAWN_LIMIT + 32.0
+
+
+func _defense_damage_scale() -> float:
+	# The shared value is a normalized percentage (HUD and 70% mastery).
+	# At identical enemy damage, the Wilds target survives twice as long.
+	return super._defense_damage_scale() / WILDS_SHIELD_MULTIPLIER
+
+
+func _recovery_position(at: Vector2) -> Vector2:
+	# More distant carriers should still drop at the kill when reachable,
+	# not appear to drop nothing and silently move the item to the center.
+	var leash := minf(activity_range() - USE_RADIUS, _spawn_scan_radius())
+	var bounds := _site_spawn_bounds(_current)
+	if at.distance_to(center) <= leash and (not bounds.has_area() or bounds.has_point(at)) \
+			and _can_walk(at, 12.0) and _lane_clear(center, at, 12.0):
+		return at
+	return center
+
+
+func _site_spawn_bounds(site: Dictionary) -> Rect2:
+	if field.has_method("_chunk_bounds") and site.has("chunk"):
+		var bounds: Rect2 = field._chunk_bounds(site.chunk)
+		return bounds.grow(-18.0)
+	return Rect2()
+
+
+func _spawn_shoulder_claims(site: Dictionary) -> Array[Dictionary]:
+	var claims: Array[Dictionary] = []
+	var key: Vector2i = site.get("chunk", Vector2i.ZERO)
+	for other: Dictionary in _chunks.get(key, []):
+		if other.id == site.id:
+			continue
+		claims.append(other)
+	if field.has_method("_chunk_bounds"):
+		var gate: Dictionary = field.boss_gates.get(key, {})
+		if not gate.is_empty():
+			claims.append({"position":gate.position, "radius":100.0})
+		var terrain: Dictionary = field.chunks.get(key, {})
+		for elite: Dictionary in terrain.get("combat_sites", []):
+			claims.append(elite)
+	return claims
+
+
+func _in_spawn_shoulder(site: Dictionary, point: Vector2, claims: Array[Dictionary]) -> bool:
+	for other: Dictionary in claims:
+		if other.get("major", false):
+			if not BIG_SPACE.allows(other, point, 18.0, 40.0):
+				return false
+		elif point.distance_squared_to(other.position) < (float(other.radius) + 20.0) ** 2:
+			return false
+	return point.distance_to(site.position) <= OUTER_SPAWN_LIMIT
+
+
 func _find_pack(site: Dictionary, at: Vector2, count: int, sector: bool, occupied: Array,
-		hero: Vector2, spin := 0.0, preferred := Vector2.ZERO) -> Array[Vector2]:
-	var out: Array[Vector2] = []
-	# Wide sites keep the original long wind-up distance. A compact terrain
-	# socket uses a shorter ring but never teleports a pack onto the player.
-	var cap := minf(340.0, float(site.radius) - 17.0)
-	if sector:
-		cap = minf(212.0, cap)
-	var minimum := minf(145.0 if sector else 220.0, cap * 0.69)
-	var hero_gap := minf(146.0, cap * 0.69)
-	if cap <= 65.0:
-		return out
-	for row in 8:
-		# Alternate outside and inside sweeps rather than taking a full cluster
-		# from one arc. A fixed rotor makes acceptance repeatable.
-		var range_ratio := float(posmod(row * 5, 8)) / 7.0
-		var distance := lerpf(cap, minimum, range_ratio)
-		for j in 28:
-			var angle := spin + float(posmod(j * 11, 28)) * TAU / 28.0 + float(row) * 0.126
-			var direction := Vector2.from_angle(angle)
-			if sector and not preferred.is_zero_approx() and preferred.dot(direction) < -0.52:
-				continue
-			var p := at + direction * distance
-			if p.distance_squared_to(site.position) > float(site.radius) ** 2:
-				continue
-			if hero.is_finite() and hero.distance_squared_to(p) < hero_gap * hero_gap:
-				continue
-			if occupied.any(func(other: Vector2) -> bool: return p.distance_squared_to(other) < 23.0 ** 2) 					or out.any(func(other: Vector2) -> bool: return p.distance_squared_to(other) < 23.0 ** 2):
-				continue
-			if _can_walk(p, 14.0) and _lane_clear(at, p, 12.0):
-				out.append(p)
-				if out.size() == count:
-					return out
+		hero: Vector2, spin := 0.0, preferred := Vector2.ZERO, clearance := 14.0) -> Array[Vector2]:
+	var major := bool(site.get("major", false))
+	var at_center: bool = at.is_equal_approx(site.position)
+	var bounds := _site_spawn_bounds(site)
+	var legacy_cap := minf(212.0 if sector else 340.0, float(site.radius) - 17.0)
+	var legacy_min := minf(145.0 if sector else 220.0, legacy_cap * 0.69)
+	var outer_cap := minf(OUTER_SPAWN_LIMIT, float(site.radius) - 17.0 + (OUTER_SPAWN_SHOULDER if bounds.has_area() else 0.0))
+	if major:
+		var pad_radius: float = site.hub_radius if at_center else site.pad_radius
+		outer_cap = minf(300.0 if sector else 350.0, pad_radius - SUPPORT_PAD_CLEARANCE)
+	elif sector:
+		outer_cap = minf(286.0, outer_cap)
+	var outer_min := minf(218.0 if sector else 346.0, outer_cap * 0.74)
+	var claims: Array[Dictionary] = []
+	if bounds.has_area() and not major:
+		claims = _spawn_shoulder_claims(site)
+	var result: Array[Vector2] = []
+	# Fall back to the old footprint when terrain actually has no outer
+	# shoulder. Never shorten the old hero clearance or accept a partial pack.
+	for tier in 2:
+		var limit := outer_cap if tier == 0 else legacy_cap
+		var floor_radius := outer_min if tier == 0 else legacy_min
+		var hero_gap := minf(146.0, legacy_cap * 0.69)
+		var spacing := clearance + 9.0
+		if limit <= 65.0:
+			continue
+		result.clear()
+		for row in 8:
+			for j in 28:
+				var angle := spin + float(posmod(j * 11, 28)) * TAU / 28.0 + float(row) * 0.126
+				var direction := Vector2.from_angle(angle)
+				var bias: Vector2 = site.position.direction_to(at) if major and not at_center else preferred
+				if not bias.is_zero_approx() and bias.dot(direction) < (0.02 if tier == 0 else (-0.52 if sector else -1.0)):
+					continue
+				var fraction := float(row) / 7.0 if tier == 0 else float(posmod(row * 5, 8)) / 7.0
+				if tier == 0:
+					fraction = minf(1.0, fraction + float(posmod(j * 7, 17)) / 145.0)
+				var point := at + direction * lerpf(limit, floor_radius, fraction)
+				if bounds.has_area() and not bounds.has_point(point):
+					continue
+				if point.distance_squared_to(site.position) > float(site.radius) ** 2:
+					if tier != 0 or not bounds.has_area() or major or not _in_spawn_shoulder(site, point, claims):
+						continue
+				if tier == 0 and major and BIG_SPACE.clearance(site,point) > 0.0:
+					continue
+				if hero.is_finite() and hero.distance_squared_to(point) < hero_gap ** 2:
+					continue
+				if occupied.any(func(other: Vector2) -> bool: return point.distance_squared_to(other) < spacing ** 2) \
+						or result.any(func(other: Vector2) -> bool: return point.distance_squared_to(other) < spacing ** 2):
+					continue
+				if _can_walk(point, clearance) and _lane_clear(at, point, clearance - 2.0):
+					result.append(point)
+					if result.size() == count:
+						return result
 	return []
 
 

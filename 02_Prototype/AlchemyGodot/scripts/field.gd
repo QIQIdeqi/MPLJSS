@@ -1940,8 +1940,8 @@ func _physics_process(delta: float) -> void:
 	if xp >= required_xp and not _level_alchemy_pending \
 			and (not is_instance_valid(level_feedback) or not level_feedback.is_ceremony_active()):
 		xp -= required_xp
-		heal_player(MAX_HP)
 		level += 1
+		heal_player(max_health())
 		skill_points += 1
 		present_level_gain()
 		record_greyford("level_up", {"level": level})
@@ -2098,7 +2098,7 @@ func advance_basic_projectiles(delta: float) -> void:
 			var distance_to_target := (state.pos as Vector2).distance_to(target.body.position)
 			if not (state.pos as Vector2).is_equal_approx(goal):
 				state.finished = true
-			elif distance_to_target <= (0.001 if state.pierce else 18.0):
+			elif distance_to_target <= (0.001 if state.pierce else float(target.get("event_hit_radius",18.0))):
 				state.finished = not bool(state.get("pierce", false)) or direction.is_zero_approx()
 				if not state.finished:
 					state.pos = target.body.position
@@ -2261,7 +2261,7 @@ func restore_run(state: Dictionary) -> void:
 			set(key, state[key])
 	# Old checkpoints may carry more life than the current playtest cap. Keep
 	# the amount below the cap verbatim; staging into a Boss never heals.
-	hp = clampf(hp, 0.0, MAX_HP)
+	hp = clampf(hp, 0.0, max_health())
 	skill_points = maxi(0, int(state.get("skill_points", 0)))
 	paced_kills = maxi(0, int(state.get("paced_kills", 0)))
 	kills_by_kind = state.get("kills_by_kind", {}).duplicate()
@@ -2665,7 +2665,7 @@ func skill_action_context() -> Dictionary:
 		"walk_from":player.walk_from, "move_from":player.ordinary_from, "move_to":player.ordinary_to,
 		"ordinary_motion":player.ordinary_motion and not player.locked, "forced_motion":player.forced_motion,
 		"walk_speed":player.WALK_SPEED * player.walk_speed_scale, "dodge_ready":player.has_dash_charge(),
-		"facing":player.direction, "missing_health":maxf(0.0, MAX_HP - hp),
+		"facing":player.direction, "missing_health":maxf(0.0, max_health() - hp),
 		"heal":heal_player, "bounds":Rect2() if is_infinite_field() else player.movement_bounds,
 		"heal_feedback":_show_restored_health,
 		"clip_segment":_clip_combo_segment, "clip_walk":_clip_combo_walk,
@@ -2787,10 +2787,19 @@ func _interrupt_combo_attack(entry: Dictionary, token: int, recovery: float) -> 
 	entry.windup = body.windup_snapshot()
 	return true
 
+func max_health() -> float:
+	return MAX_HP
+
+func skill_damage_multiplier() -> float:
+	return 1.0
+
+func damage_combat_action(entry: Dictionary, amount: float) -> float:
+	return damage_enemy(entry,amount*skill_damage_multiplier())
+
 func heal_player(amount: float) -> float:
 	if not stage_active or not combat or ended or boss_death or hp <= 0.0 or amount <= 0.0:
 		return 0.0
-	var restored := minf(amount, maxf(0.0, MAX_HP - hp))
+	var restored := minf(amount, maxf(0.0, max_health() - hp))
 	hp += restored
 	return restored
 
@@ -3079,12 +3088,12 @@ func damage_brew_enemy(entry: Dictionary, damage: float, slow_seconds: float, sl
 					cloud.queue_free())
 		else:
 			burst(entry.body.position, color)
-	return damage_enemy(entry, damage)
+	return damage_combat_action(entry, damage)
 
 func _damage_combo_enemy(_combo_id: StringName, entry: Dictionary, amount: float) -> bool:
 	if ended or boss_death or not enemies.has(entry) or amount <= 0.0 or float(entry.get("hp", 0.0)) <= 0.0:
 		return false
-	return damage_enemy(entry, amount) > 0.0
+	return damage_combat_action(entry, amount) > 0.0
 
 func damage_enemy(entry: Dictionary, damage: float) -> float:
 	if ended or boss_death or not enemies.has(entry) or damage <= 0.0 or float(entry.get("hp", 0.0)) <= 0.0:

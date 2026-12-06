@@ -61,6 +61,8 @@ func run() -> void:
 	expect(recovered.hp == 52.0, "recovering a wounded checkpoint does not top it up")
 	recovered.free()
 	for definition in LEVELS.selectable_levels():
+		if definition.boss_level_id.is_empty():
+			continue # Self-contained Wilds arenas are covered by expedition_wilds_flow_smoke.
 		boss = stage(definition.boss_level_id)
 		var heavy: float = boss.boss.strongest_hit()
 		var lethal := ceili(cap / heavy)

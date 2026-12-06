@@ -31,7 +31,8 @@ func setup(p_field, p_save: ConfigFile) -> void:
 	synergies = SynergyManager.new()
 	synergies.setup(field)
 	upgrades = UpgradeManager.new()
-	upgrades.setup(skills)
+	var damage_projection := Callable(field, "skill_damage_multiplier") if is_instance_valid(field) else Callable()
+	upgrades.setup(skills, damage_projection)
 	alchemy = AlchemyManager.new()
 	alchemy.setup(save)
 	# 开局送技能

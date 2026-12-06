@@ -9,6 +9,7 @@ const SIZE := Vector2i(W, W)
 const SPAN := W * CELL
 const CARDINAL := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 const APERTURE_DEPTH := 3
+const STANDARD_EVENT_BUDGET := 2
 const START_OFFSETS := [Vector2i(24, 83), Vector2i(33, 86), Vector2i(31, 75), Vector2i(56, 55)]
 const TYPES := ["plain", "valley", "maze", "fishbone"]
 const PLAIN_DRESSING := preload("res://scripts/expedition_rebuild/plain_dressing_v5.gd")
@@ -122,7 +123,7 @@ func _generate(seed: int, key: Vector2i) -> Dictionary:
 			_floor[i] = 0
 	_heights = _closed_prefix()
 	var navigation := _connected(spawn, true)
-	var sites := _make_sites(key, _site_targets, navigation, 9 if biome != "fishbone" else 7, 4)
+	var sites := _space_event_sites(seed,key,_make_sites(key, _site_targets, navigation, 9 if biome != "fishbone" else 7, 4))
 	var combat_sites := _make_sites(key, _combat_targets, navigation, 4, 2, "pack")
 	var boss_candidates: Array[Vector2] = []
 	for t: Vector2i in [Vector2i(87, 22), Vector2i(90, 70), Vector2i(23, 22), Vector2i(73, 90), Vector2i(19, 76), Vector2i(48, 31)]:
@@ -238,9 +239,9 @@ func _major_yards(empowered: bool) -> void:
 	# reservation competes with the single large event occupying this chunk.
 	var roll := Vector2i(_rng.randi_range(-4,4),_rng.randi_range(-4,4))
 	var pivot := Vector2i(56,55)
-	var pads: Array[Vector2i] = [Vector2i(29,29)+roll,Vector2i(83,40)-roll,Vector2i(49,86)+roll]
+	var pads: Array[Vector2i] = [Vector2i(25,25)+roll,Vector2i(87,37)-roll,Vector2i(48,90)+roll]
 	if empowered:
-		pads = [Vector2i(25,45)+roll,Vector2i(84,41)-roll,Vector2i(57,84)+roll]
+		pads = [Vector2i(22,42)+roll,Vector2i(88,39)-roll,Vector2i(58,89)+roll]
 		_blob(Vector2(pivot),Vector2(23,19),.13)
 	else:
 		_blob(Vector2(pivot),Vector2(12,10),.14)
@@ -651,6 +652,38 @@ func _connected(at: Vector2i, clearance: bool) -> PackedByteArray:
 			queue[tail]=next
 			tail+=1
 	return seen
+
+func _space_event_sites(seed: int, key: Vector2i, options: Array[Dictionary]) -> Array[Dictionary]:
+	# Trim the generated candidates, rather than making discoveries blink in
+	# and out based on player speed or the order they approach.
+	var quota := STANDARD_EVENT_BUDGET + int(posmod(hash([seed,key.x,key.y,"wilds-open-space"]),17)<13)
+	if options.size()<=quota:
+		return options
+	var available := options.duplicate()
+	var winners: Array[Dictionary] = []
+	while winners.size()<quota:
+		var best := -INF
+		var choice := -1
+		for i in available.size():
+			var candidate: Dictionary = available[i]
+			var rune_pad: bool = candidate.profile in ["altar","ruins"] and candidate.radius>=216.0
+			var radius := float(candidate.radius)
+			var jitter := float(posmod(hash([seed,candidate.id]),61))
+			var score := radius+jitter+(290.0 if rune_pad and winners.is_empty() else 0.0)
+			if not winners.is_empty():
+				var nearest := INF
+				for accepted: Dictionary in winners:
+					var here: Vector2 = candidate.position
+					nearest=minf(nearest,here.distance_to(accepted.position))
+				score += nearest*.40
+			if score>best:
+				best=score
+				choice=i
+		winners.append(available.pop_at(choice))
+	# Keep authored registration order so the deterministic kind allocation
+	# still works independently of reveal direction.
+	return options.filter(func(site: Dictionary) -> bool: return winners.has(site))
+
 
 func _make_sites(key: Vector2i, wanted: Array, navigation: PackedByteArray, initial: int, minimum: int, kind: String = "event") -> Array[Dictionary]:
 	var result: Array[Dictionary] = []

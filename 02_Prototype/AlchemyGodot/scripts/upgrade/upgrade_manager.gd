@@ -42,8 +42,11 @@ const RANK_STATS := {
 	&"vital_scales": [["heal", "命中后治疗", 1.0, " 点"]],
 }
 
-func setup(skills: SkillManager) -> void:
+var _damage_projection := Callable()
+
+func setup(skills: SkillManager, damage_projection := Callable()) -> void:
 	skill_manager = skills
+	_damage_projection = damage_projection
 	rng.randomize()
 
 # 生成三选一候选
@@ -200,7 +203,8 @@ func equipped_rank_stats(runtime: SkillRuntime) -> Array[Dictionary]:
 			var label := "每次基础伤害"
 			if runtime.behavior() in [SKILLS.BEHAVIOR_POOL, SKILLS.BEHAVIOR_MIST, SKILLS.BEHAVIOR_FIRE_OIL]:
 				label = "每跳基础伤害"
-			rows.append(_rank_stat("Damage", label, runtime.damage(), next.damage(), " 点"))
+			var arena_scale := _arena_damage_scale()
+			rows.append(_rank_stat("Damage", label, runtime.damage()*arena_scale, next.damage()*arena_scale, " 点"))
 		for spec: Array in RANK_STATS.get(runtime.behavior(), []):
 			var key: String = spec[0]
 			var before := float(runtime.value(key, 0.0)) * float(spec[2])
@@ -220,10 +224,13 @@ func equipped_rank_stats(runtime: SkillRuntime) -> Array[Dictionary]:
 			rows.append(_rank_stat("ComboRank", prefix + "等级", before, after, " 级"))
 			rows.append(_rank_stat("ComboCooldown", prefix + "冷却", float(chain.cooldown), float(chain.cooldown), " 秒"))
 			if chain.has("base_damage"):
-				var base := float(chain.base_damage)
+				var base := float(chain.base_damage)*_arena_damage_scale()
 				rows.append(_rank_stat("ComboDamage", prefix + "基础伤害",
 					base * COMBO_RULES.scale_for_rank(before), base * COMBO_RULES.scale_for_rank(after), " 点"))
 	return rows
+
+func _arena_damage_scale() -> float:
+	return float(_damage_projection.call()) if _damage_projection.is_valid() else 1.0
 
 func _partner_id(chain: Dictionary, skill_id: StringName) -> StringName:
 	var pair_index: int = chain.parents.find(String(skill_id))

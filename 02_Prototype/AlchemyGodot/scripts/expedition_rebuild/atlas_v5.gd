@@ -7,8 +7,11 @@ const INK := Color("#121d19")
 const FRAME := Color("#56685b")
 const EVENT_INK := Color("#89c6ae")
 const OWNER_MARK := Color("#fff3cd")
+const GATE_INK := Color("#8ce7ed")
 const SURVEY_MEMORY_RADIUS := 2
-const PLAYER_BOSS_CALL_DISTANCE := 230.0
+const GUIDE := preload("res://ui/story_ui/combat_target_guide.gd")
+const DIRECTION := preload("res://ui/story_ui/quest_direction.gd")
+const BOSS_POINTER := preload("res://ui/story_ui/boss_gate_direction.svg")
 const TERRAIN_TINTS := {
 	"field":Color("#62785a"),"plain":Color("#62785a"),"meadow":Color("#62785a"),"grassland":Color("#62785a"),
 	"valley":Color("#547674"),"ford":Color("#547674"),"river":Color("#547674"),"canyon":Color("#5f736f"),
@@ -23,17 +26,52 @@ var _in_arena := false
 var _arena_page: Dictionary = {}
 var _arena_stamp := ""
 var _visited_keys: Dictionary = {}
+var _boss_guide: GUIDE
 
 func setup(source: Node2D) -> void:
 	super.setup(source)
 	name = "WildCountrySurvey"
 	texture_filter = TEXTURE_FILTER_NEAREST
 	_register_active()
+	_boss_guide = GUIDE.new()
+	_boss_guide.name = "WildsBossGateGuide"
+	_boss_guide.tint = GATE_INK
+	_boss_guide.glyph = "门"
+	_boss_guide.lane = DIRECTION.Lane.BOSS_GATE
+	_boss_guide.orbit_art = BOSS_POINTER
+	add_child(_boss_guide)
+	_boss_guide.interaction_pressed.connect(_interact_boss)
+
+func _interact_boss() -> void:
+	if not is_instance_valid(field) or atlas or retry or get_tree().paused or field.world_controls_blocked():
+		return
+	var gate: Dictionary = field.wilds_guided_gate()
+	if not gate.is_empty() and field.nearest_gate.get("id", "") == gate.id:
+		field.use_gate(field.nearest_gate)
+
+func _update_boss_guide() -> void:
+	if _in_arena or atlas or retry or field.ended or not field.stage_active or get_tree().paused or field.world_controls_blocked():
+		_boss_guide.dismiss()
+		return
+	var gate: Dictionary = field.wilds_guided_gate()
+	if gate.is_empty():
+		_boss_guide.dismiss()
+		return
+	var wording := String(gate.get("label", "首领门"))
+	var point: Vector2 = gate.position
+	var intent := {}
+	if field.nearest_gate.get("id", "") == gate.id:
+		intent = {"id":"boss_gate", "label":"挑战首领", "point":point, "height":0.65, "y_offset":0.0}
+	var other_pin := Vector2.INF
+	if is_instance_valid(field.world_events.view) and is_instance_valid(field.world_events.view.guide):
+		other_pin = field.world_events.view.guide.edge_point
+	_boss_guide.present(field, point, wording, intent, 1.58, -18.0, true, other_pin)
 
 func _process(dt: float) -> void:
 	if not is_instance_valid(field):
 		return
 	_register_active()
+	_update_boss_guide()
 	super._process(dt)
 
 func _register_active() -> void:
@@ -114,12 +152,24 @@ func draw_minimap_layer(target: Control) -> void:
 	if not is_instance_valid(field) or not is_instance_valid(field.player) or target.size.x < 32 or target.size.y < 32:
 		return
 	target.draw_rect(Rect2(Vector2.ZERO,target.size),INK)
-	var frame := Rect2(Vector2(6,6),target.size-Vector2(12,12))
-	var extent := Vector2(1740.0 * frame.size.x/frame.size.y,1740.0)
-	var source := Rect2(field.player.position-extent*.5,extent)
+	var frame := Rect2(Vector2.ZERO, target.size).grow(-6.0)
+	_draw_survey(target, _minimap_source(frame), frame, true)
+
+func _minimap_source(frame: Rect2) -> Rect2:
 	if _in_arena and not _arena_page.is_empty():
-		source = _arena_page.world
-	_draw_survey(target,source,frame,true)
+		return _arena_page.world
+	var extent := Vector2(1740.0 * frame.size.x/frame.size.y,1740.0)
+	return Rect2(field.player.position - extent * .5, extent)
+
+func _compact_gate_pin(at: Vector2, source: Rect2, frame: Rect2) -> Dictionary:
+	# Only the currently guided gate is pinned outside the map. Every known
+	# gate inside the map is plotted at its exact terrain coordinate.
+	if not at.is_finite() or source.has_point(at):
+		return {}
+	var target := _map_at(at, source, frame)
+	var origin := _map_at(field.player.position, source, frame)
+	var bearing := origin.direction_to(target)
+	return {"point": GUIDE.pin_position(target, origin, frame.grow(-10.0)), "heading": bearing}
 
 func _draw_survey(c: Control, source: Rect2, frame: Rect2, compact: bool) -> void:
 	if not source.has_area():
@@ -146,20 +196,20 @@ func _draw_survey(c: Control, source: Rect2, frame: Rect2, compact: bool) -> voi
 				continue
 			var p: Vector2 = gate.get("position",Vector2.INF)
 			var id := String(gate.get("id",""))
-			if not field.seen_bosses.has(id) or not source.grow(-28).has_point(p):
+			if not field.seen_bosses.has(id) or not source.has_point(p):
 				continue
 			var at := _map_at(p,source,frame)
 			c.draw_circle(at, 6.0 if compact else 8.0, INK, true, -1.0, true)
-			_diamond(c,at,4.0 if compact else 6.0,BOSS_COLOR)
+			_diamond(c,at,4.0 if compact else 6.0,GATE_INK)
 			if not compact:
-				_mark_survey(c,at,String(gate.get("label","首领门")),BOSS_COLOR,frame)
+				_mark_survey(c,at,String(gate.get("label","首领门")),GATE_INK,frame)
 		var runtime: Variant = field.world_events
 		if is_instance_valid(runtime) and runtime.has_method("markers"):
 			for event: Dictionary in runtime.markers():
 				if not compact and event.has("chunk") and not _survey.has(event.chunk):
 					continue
 				var p: Vector2 = event.get("position", Vector2.INF)
-				if not source.grow(-24).has_point(p):
+				if not source.has_point(p):
 					continue
 				var at := _map_at(p,source,frame)
 				c.draw_circle(at, 5.4, INK, true, -1.0, true)
@@ -176,13 +226,24 @@ func _draw_survey(c: Control, source: Rect2, frame: Rect2, compact: bool) -> voi
 		if is_instance_valid(runtime) and runtime.has_method("active_objective_markers"):
 			for optic: Dictionary in runtime.active_objective_markers():
 				var at: Vector2 = optic.position
-				if not source.grow(-30).has_point(at):
+				if not source.has_point(at):
 					continue
 				var mini_at := _map_at(at,source,frame)
 				c.draw_circle(mini_at,4.4,INK,true,-1,true)
 				c.draw_circle(mini_at,3.1,Color("#e7bd83"),false,1.6,true)
 				if not compact:
 					_mark_survey(c,mini_at,optic.label,Color("#e7bd83"),frame)
+		if compact:
+			var pin := _compact_gate_pin(field.wilds_guided_gate().get("position", Vector2.INF), source, frame)
+			if not pin.is_empty():
+				var point: Vector2 = pin.point
+				var dir: Vector2 = pin.heading
+				# Badge is intentionally inset; arrowhead distinguishes bearing
+				# from an accurate position diamond.
+				var shoulder := point - dir * 3.0
+				var wing := dir.orthogonal() * 4.0
+				c.draw_circle(point, 6.0, INK, true, -1.0, true)
+				c.draw_colored_polygon(PackedVector2Array([point + dir * 5.5, shoulder + wing, shoulder - wing]), GATE_INK)
 	else:
 		var back: Variant = field.get("_return_gate")
 		if back is Dictionary and back.has("position") and source.has_point(back.position):
@@ -240,7 +301,14 @@ func _draw() -> void:
 	draw_rect(header,Color(INK,.90))
 	draw_line(header.position, header.position+Vector2(header.size.x,0),FRAME.lightened(.2),1.4)
 	draw_string(_font,Vector2(32,31),"灰渡 · 无垠边野   /   #%d" % int(field.field_seed),HORIZONTAL_ALIGNMENT_LEFT,-1,14,LIGHT)
-	draw_string(_font,Vector2(32,54),region,HORIZONTAL_ALIGNMENT_LEFT,-1,22,PAPER)
+	# Keep region ink neutral; level danger is a small accent, not a second tracker.
+	draw_string(_font, Vector2(32,54), region, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, PAPER)
+	if not _in_arena:
+		var terrain_level: int = field.terrain_level_for(key)
+		var label := "地形 Lv.%d" % terrain_level
+		var right_align := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		var high: bool = terrain_level >= field.level + 2
+		draw_string(_font, Vector2(277-right_align,54), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, BOSS_COLOR if high else LIGHT)
 	var shortcuts := "M 通行图" if field.from_village_selection else "M 通行图  ·  F6 重开  ·  F7/F8 换种子"
 	draw_string(_font,Vector2(28,size.y-24),shortcuts,HORIZONTAL_ALIGNMENT_LEFT,-1,13,LIGHT)
 	if retry:
@@ -264,7 +332,7 @@ func _draw_atlas() -> void:
 	if _in_arena and not _arena_page.is_empty():
 		source = _arena_page.world
 	_draw_survey(self,source,frame,false)
-	draw_string(_font,Vector2(outer.position.x+22,outer.end.y-18),"金菱 已发现首领门  ·  绿菱 附近世界事件  ·  白点 当前位置      M 关闭",HORIZONTAL_ALIGNMENT_LEFT,-1,14,LIGHT)
+	draw_string(_font,Vector2(outer.position.x+22,outer.end.y-18),"青菱 已发现首领门  ·  绿菱 附近世界事件  ·  白点 当前位置      M 关闭",HORIZONTAL_ALIGNMENT_LEFT,-1,14,LIGHT)
 
 func _chart_source(frame: Rect2) -> Rect2:
 	# Follow the visited masks rather than a wide, mostly blank, fixed viewport.
@@ -294,11 +362,3 @@ func _draw_world_marks() -> void:
 			var dest: Vector2 = field.screen_at(best.position)-Vector2(0,84)
 			_mark(dest,"F  "+String(best.get("label","回到野外")),RETURN_COLOR,true)
 		return
-	for gate: Dictionary in field.boss_gates.values():
-		var p: Vector2 = gate.get("position",Vector2.INF)
-		if not field.seen_bosses.has(String(gate.get("id",""))) or p.distance_squared_to(field.player.position) > PLAYER_BOSS_CALL_DISTANCE*PLAYER_BOSS_CALL_DISTANCE:
-			continue
-		var projected: Vector2 = field.screen_at(p)-Vector2(0,89)
-		if Rect2(Vector2(12,12),size-Vector2(24,24)).has_point(projected):
-			var near: bool = not best.is_empty() and best.get("id") == gate.get("id")
-			_mark(projected, "F  "+String(gate.get("label","挑战首领")) if near else String(gate.get("label","首领门")), BOSS_COLOR,near)

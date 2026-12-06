@@ -108,6 +108,18 @@ func _mechanic_sites() -> Array[Vector2]:
 func _spawn_points(site: Vector2, count: int, sector: bool, occupied: Array[Vector2], preferred: Vector2) -> Array[Vector2]:
 	return Placement.group_points(field, site, count, sector, rng.randf() * TAU, occupied, preferred)
 
+func _spawn_scan_radius() -> float:
+	return 380.0
+
+func activity_range() -> float:
+	return ACTIVITY_RANGE
+
+func _defense_damage_scale() -> float:
+	return Pressure.RAIDER_STRIKE_SCALE
+
+func _recovery_position(at: Vector2) -> Vector2:
+	return at if at.distance_to(center) <= Placement.ARENA - 20.0 else center
+
 func _reward_landing(origin: Vector2, intended: Vector2, occupied: Array[Vector2]) -> Vector2:
 	return Placement.payout_landing(field, origin, intended, occupied)
 
@@ -160,7 +172,7 @@ func tick(delta: float) -> void:
 		elif not discovered and at.distance_to(center) <= DISCOVERY:
 			discovered = true
 	elif state == State.ACTIVE:
-		_advance_attempt(delta, field.infinite_layout.active_chunks.has(coord), ACTIVITY_RANGE)
+		_advance_attempt(delta, field.infinite_layout.active_chunks.has(coord), activity_range())
 	elif state == State.RESULT:
 		result_left -= delta
 		if result_left <= 0.0:
@@ -418,12 +430,15 @@ func tick_mechanic() -> void:
 					buffs += 1
 					var entry: Dictionary = elite[0]
 					var body: Node2D = entry.body
-					body.configure_difficulty(float(entry.event_base_damage) * (1.0 + 0.22 * buffs), body.speed_multiplier + 0.045)
+					body.configure_difficulty(float(entry.event_base_damage) * (1.0 + _support_damage_per_stack() * buffs), body.speed_multiplier + 0.045)
 					entry.hp = minf(entry.max_hp, float(entry.hp) + float(entry.max_hp) * 0.1)
 					field.burst(body.position, Color("#dd94ed"))
 
 func support_charge_delay(first: bool) -> float:
 	return Pressure.CHARGE_FIRST if first else Pressure.CHARGE_REPEAT
+
+func _support_damage_per_stack() -> float:
+	return 0.22
 
 func _spawn_leader(role: String, escort_count: int, hp_scale: float) -> bool:
 	if not escorts_spawned:
@@ -445,18 +460,11 @@ func spawn_group(site: Vector2, count: int, role: String, sector := -1, hp_scale
 		return 0
 	var roster: Array = C.ROSTER[_catalog_level()]
 	var occupied: Array[Vector2] = []
+	var scan_sq := _spawn_scan_radius() ** 2
 	for entry: Dictionary in field.enemies:
-		if is_instance_valid(entry.body) and entry.body.position.distance_squared_to(site) < 380.0 * 380.0:
+		if is_instance_valid(entry.body) and entry.body.position.distance_squared_to(site) < scan_sq:
 			occupied.append(entry.body.position)
-	var points: Array[Vector2] = []
-	if role == "elite" and kind == C.Kind.ALTARS:
-		# The sealed center is a fixed objective, not a random pack location.
-		# If the player is standing on it, wait for a step clear of the seal.
-		if field.player.position.distance_to(center) >= 75.0:
-			points.append(center)
-	else:
-		var preferred := center.direction_to(site) if role == "sector" else Vector2.ZERO
-		points = _spawn_points(site, count, role == "sector", occupied, preferred)
+	var points := _group_spawn_points(site, count, role, occupied)
 	if points.size() != count:
 		spawn_retry_at = elapsed + 0.25
 		return 0
@@ -478,10 +486,26 @@ func spawn_group(site: Vector2, count: int, role: String, sector := -1, hp_scale
 		entry.max_hp = entry.hp
 		entry.merge({"world_event": next_instance, "event_role": member_role, "event_sector": sector,
 			"event_base_damage": entry.body.damage_multiplier, "event_anchor": site})
+		_configure_event_member(entry, row, member_role)
 		new_group.append(entry)
 	for entry in new_group:
 		EnemyArrival.begin(entry)
 	return count
+
+func _group_spawn_points(site: Vector2, count: int, role: String, occupied: Array[Vector2]) -> Array[Vector2]:
+	var points: Array[Vector2] = []
+	if role == "elite" and kind == C.Kind.ALTARS:
+		# The sealed center is a fixed objective, not a random pack location.
+		# If the player is standing on it, wait for a step clear of the seal.
+		if field.player.position.distance_to(center) >= 75.0:
+			points.append(center)
+	else:
+		var preferred := center.direction_to(site) if role == "sector" else Vector2.ZERO
+		points = _spawn_points(site, count, role == "sector", occupied, preferred)
+	return points
+
+func _configure_event_member(_entry: Dictionary, _row: Resource, _member_role: String) -> void:
+	pass
 
 func _pick_group_kind(roster: Array, role: String, slot: int) -> int:
 	if role == "raider":
@@ -516,9 +540,9 @@ func raid_target(entry: Dictionary) -> bool:
 	return state == State.ACTIVE and entry.get("world_event", -1) == next_instance and entry.get("event_role") == "raider"
 
 func hit_objective(amount: float, _direction: Vector2) -> void:
-	if state != State.ACTIVE or field.player.position.distance_to(center) > 620.0:
+	if state != State.ACTIVE or field.player.position.distance_to(center) > activity_range():
 		return
-	objective_hp = maxf(0.0, objective_hp - amount * Pressure.RAIDER_STRIKE_SCALE)
+	objective_hp = maxf(0.0, objective_hp - amount * _defense_damage_scale())
 	field.burst(center, Color("#e59e71"))
 	if objective_hp <= 0.0:
 		finish(false, "守卫目标已损毁")
@@ -542,7 +566,7 @@ func enemy_defeated(entry: Dictionary, at: Vector2) -> void:
 			if entry.event_role == "carrier":
 				carrier_kills += 1
 				# Keep tokens discoverable in the validated arena even if a carrier died far out.
-				tokens.append(at if at.distance_to(center) <= Placement.ARENA - 20.0 else center)
+				tokens.append(_recovery_position(at))
 		C.Kind.ALTARS, C.Kind.EMPOWERED:
 			if entry.event_role == "elite":
 				finish(true)

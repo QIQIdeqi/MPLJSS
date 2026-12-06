@@ -18,6 +18,7 @@ const SPORE_RADIUS := 47.0
 const SLIME_RADIUS := 28.0
 const DAMAGE := 9.0
 const ART_SCALE := 0.86
+const FOOT_RADIUS := 9.0
 const HURT_SECONDS := 0.18
 const HIT_FLASH_SECONDS := 0.1
 const HIT_FLASH_TINT := Color(2.0, 0.18, 0.16, 1.0)
@@ -57,10 +58,33 @@ var death_tween: Tween
 var damage_multiplier := 1.0
 var speed_multiplier := 1.0
 var spawn_reveal_alpha := 1.0
+var _feet_shape: CircleShape2D
+var _body_scale := 1.0
+var _event_attack_factor := 1.0
 
 func configure_difficulty(damage: float, speed: float) -> void:
 	damage_multiplier = clampf(damage, 0.1, 1.8)
 	speed_multiplier = clampf(speed, 0.5, 1.2)
+
+func configure_event_elite(body_scale: float, attack_factor: float) -> void:
+	_body_scale = body_scale
+	_event_attack_factor = attack_factor
+	_feet_shape.radius = footprint_radius()
+	art.scale = Vector2.ONE * ART_SCALE * _body_scale
+	update_art()
+	queue_redraw()
+
+func footprint_radius() -> float:
+	return FOOT_RADIUS * _body_scale
+
+func attack_damage_multiplier() -> float:
+	return damage_multiplier * _event_attack_factor
+
+func _reach_bonus() -> float:
+	return footprint_radius() - FOOT_RADIUS if kind == Kind.SKELETON else 0.0
+
+func windup_length() -> float:
+	return WINDUPS[kind] * (1.55 if _event_attack_factor > 1.0 else 1.0)
 
 func setup(enemy_kind: int, bounds: Rect2, atlas: Texture2D) -> void:
 	travel_bounds = bounds.grow(-14.0)
@@ -70,9 +94,9 @@ func setup(enemy_kind: int, bounds: Rect2, atlas: Texture2D) -> void:
 	collision_mask = 0 if kind == Kind.BAT else 1
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	var feet := CollisionShape2D.new()
-	var radius := CircleShape2D.new()
-	radius.radius = 9.0
-	feet.shape = radius
+	_feet_shape = CircleShape2D.new()
+	_feet_shape.radius = footprint_radius()
+	feet.shape = _feet_shape
 	add_child(feet)
 	art = Sprite2D.new()
 	var flash_material := ShaderMaterial.new()
@@ -119,7 +143,7 @@ func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_web: Callab
 	match state:
 		State.CHASE:
 			facing = direction_row(target_direction)
-			if distance <= RANGES[kind] and (kind == Kind.BAT or clear_path(player_pos)):
+			if distance <= RANGES[kind] + _reach_bonus() and (kind == Kind.BAT or clear_path(player_pos)):
 				if reserve_attack.is_valid() and not reserve_attack.call():
 					velocity = Vector2.ZERO
 					update_art()
@@ -129,7 +153,7 @@ func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_web: Callab
 				locked_target = player_pos
 				state = State.WINDUP
 				attack_token += 1
-				remaining = WINDUPS[kind]
+				remaining = windup_length()
 				velocity = Vector2.ZERO
 			else:
 				var heading := target_direction if not chase_goal.is_finite() else global_position.direction_to(chase_goal)
@@ -147,8 +171,8 @@ func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_web: Callab
 				hop_blocked = false
 				match kind:
 					Kind.SKELETON:
-						if distance <= SWING_RADIUS and aim.dot(target_direction) >= cos(SWING_HALF_ANGLE) and clear_path(player_pos):
-							hurt.call(DAMAGE * damage_multiplier, aim)
+						if distance <= SWING_RADIUS + _reach_bonus() and aim.dot(target_direction) >= cos(SWING_HALF_ANGLE) and clear_path(player_pos):
+							hurt.call(DAMAGE * attack_damage_multiplier(), aim)
 					Kind.SPIDER:
 						emit_web(fire_web, global_position)
 					Kind.MUSHROOM:
@@ -171,15 +195,15 @@ func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_web: Callab
 						remaining = 0.0
 				if kind == Kind.SLIME:
 					if remaining <= 0.0 and global_position.distance_squared_to(player_pos) <= SLIME_RADIUS * SLIME_RADIUS and clear_path(player_pos):
-						hurt.call(DAMAGE * damage_multiplier, aim)
+						hurt.call(DAMAGE * attack_damage_multiplier(), aim)
 				elif not tagged:
 					var nearest := start if start.is_equal_approx(global_position) else Geometry2D.get_closest_point_to_segment(player_pos, start, global_position)
 					if nearest.distance_squared_to(player_pos) <= 24.0 * 24.0 and (kind == Kind.BAT or clear_path(player_pos)):
 						tagged = true
-						hurt.call(DAMAGE * damage_multiplier, aim)
+						hurt.call(DAMAGE * attack_damage_multiplier(), aim)
 			if remaining <= 0.0:
 				state = State.RECOVER
-				remaining = RECOVERY[kind]
+				remaining = RECOVERY[kind] * (1.35 if _event_attack_factor > 1.0 else 1.0)
 				velocity = Vector2.ZERO
 		State.RECOVER:
 			if remaining <= 0.0:
@@ -190,7 +214,7 @@ func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_web: Callab
 func emit_web(receiver: Callable, at: Vector2) -> void:
 	# Existing animation checks and detached monster previews use the original 3-argument callback.
 	if receiver.get_argument_count() >= 4:
-		receiver.call(at, aim, kind, damage_multiplier)
+		receiver.call(at, aim, kind, attack_damage_multiplier())
 	else:
 		receiver.call(at, aim, kind)
 
@@ -254,7 +278,7 @@ func show_reaction_frame(row: int, frame: int) -> void:
 		art.hframes = 6
 		art.vframes = 2
 		art.offset.y = -36 if kind == Kind.WATER_SPIRIT else -34
-	art.scale = Vector2.ONE * REACTION_SCALES[kind][row]
+	art.scale = Vector2.ONE * REACTION_SCALES[kind][row] * _body_scale
 	art.flip_h = reaction_facing == 3
 	art.frame_coords = Vector2i(REACTION_DIRECTION[reaction_facing] * 2 + frame, row)
 
@@ -287,14 +311,14 @@ func update_art() -> void:
 		art.vframes = 4
 		art.offset.y = -34
 		art.flip_h = false
-		art.scale = Vector2.ONE * ART_SCALE
+		art.scale = Vector2.ONE * ART_SCALE * _body_scale
 	art.frame_coords = Vector2i(frame_column, facing)
 
 func _draw() -> void:
 	if dying:
 		return
 	draw_set_transform(Vector2(0, 1), 0.0, Vector2(1.0, 0.39))
-	draw_circle(Vector2.ZERO, 15.0 if kind == Kind.BAT else 13.0, Color(0.09, 0.07, 0.06, 0.36))
+	draw_circle(Vector2.ZERO, (15.0 if kind == Kind.BAT else 13.0) * _body_scale, Color(0.09, 0.07, 0.06, 0.36))
 	draw_set_transform(Vector2.ZERO)
 	if state != State.WINDUP and state != State.STRIKE:
 		return
@@ -302,7 +326,7 @@ func _draw() -> void:
 		Kind.SKELETON:
 			var angle := aim.angle()
 			var color := Color(1.0, 0.73, 0.32, 0.87)
-			draw_arc(Vector2.ZERO, SWING_RADIUS, angle - SWING_HALF_ANGLE, angle + SWING_HALF_ANGLE, 20, color, 4.0 if state == State.STRIKE else 2.0, true)
+			draw_arc(Vector2.ZERO, SWING_RADIUS + _reach_bonus(), angle - SWING_HALF_ANGLE, angle + SWING_HALF_ANGLE, 20, color, 4.0 if state == State.STRIKE else 2.0, true)
 		Kind.BAT:
 			if state == State.WINDUP:
 				draw_line(Vector2.ZERO, aim * DASH_SPEEDS[kind] * STRIKES[kind], Color(0.98, 0.45, 0.54, 0.79), 2.5, true)
@@ -318,10 +342,10 @@ func _draw() -> void:
 		Kind.SLIME:
 			if state == State.WINDUP:
 				var landing: Vector2 = aim * DASH_SPEEDS[kind] * STRIKES[kind]
-				HAZARD_INK.paint(self, landing, SLIME_RADIUS, Color("#78e9af"), WINDUPS[kind] - remaining, false)
+				HAZARD_INK.paint(self, landing, SLIME_RADIUS, Color("#78e9af"), windup_length() - remaining, false)
 		Kind.MUSHROOM:
 			if state == State.WINDUP:
-				HAZARD_INK.paint(self, to_local(locked_target), SPORE_RADIUS, Color("#bf78d8"), WINDUPS[kind] - remaining, false)
+				HAZARD_INK.paint(self, to_local(locked_target), SPORE_RADIUS, Color("#bf78d8"), windup_length() - remaining, false)
 		Kind.WATER_SPIRIT:
 			if state == State.WINDUP:
 				draw_dashed_line(Vector2.ZERO, aim * 115.0, Color("#76dbff"), 2.0, 7.0)

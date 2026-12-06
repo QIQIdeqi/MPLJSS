@@ -2,6 +2,7 @@ extends "res://scripts/expedition_lab/field_lab.gd"
 ## The launch entry is deliberately absent from the production level catalog.
 ## Legacy Field's is_infinite_field() remains false; this independent entry
 ## owns its own deterministic scenery, world events and physical boundaries.
+const WILDS_CURVE := preload("res://scripts/expedition_rebuild/pressure_v5.gd")
 const V5_SCENE := "res://scenes/expedition_rebuild/greyford_wilds.tscn"
 const V5_CHUNK := preload("res://scripts/expedition_rebuild/terrain_chunk_v5.gd")
 const V5_ENCOUNTERS := preload("res://scripts/expedition_rebuild/chunk_encounters_v5.gd")
@@ -13,8 +14,7 @@ const WORLD_SPAN := 2688.0
 const CELL_WIDTH := 24.0
 const LOAD_APPROACH := 1024.0
 const ART_APPROACH := 850.0
-const FIRST_HUNT_DISTANCE := 21000.0
-const GATE_NOTICE := 740.0
+const FIRST_HUNT_DISTANCE := 15500.0
 const HUNT_MATERIALS := ["earth_core","wind_crystal","magic_shard"]
 const HUNT_LABELS := ["古根庭","裂谷坛","遗石院"]
 const WORLD_BOUNDS := Rect2(-2500000,-2500000,5000000,5000000)
@@ -287,6 +287,31 @@ func _pick_gate(key: Vector2i, chunk: Dictionary) -> Dictionary:
 func world_event_screen_edge_distance() -> float:
 	return 680.0
 
+func wilds_guided_gate() -> Dictionary:
+	if not arena_gate.is_empty() or ended or world_controls_blocked():
+		return {}
+	var gate: Dictionary = boss_gates.get(active_key,{})
+	return gate if not gate.is_empty() and seen_bosses.has(gate.id) else {}
+
+
+func owns_world_event_minimap_markers() -> bool:
+	return true
+
+
+func terrain_level_for(key: Vector2i) -> int:
+	return WILDS_CURVE.terrain_level(key)
+
+
+func apply_wilds_event_terrain(entry: Dictionary) -> void:
+	var body: FIELD_ENEMY = entry.body
+	var area := terrain_level_for(chunk_at(body.position))
+	var mods := WILDS_CURVE.terrain_modifiers(area,level)
+	entry.hp *= mods.x
+	entry.max_hp=entry.hp
+	entry.wilds_terrain_level=area
+	body.configure_difficulty(body.damage_multiplier*mods.y,body.speed_multiplier)
+
+
 func _refresh_location() -> void:
 	if not is_instance_valid(player):
 		return
@@ -300,7 +325,7 @@ func _refresh_location() -> void:
 	current_area=String(chunks.get(active_key,{}).get("label","灰渡外野"))
 	for gate: Dictionary in boss_gates.values():
 		var d: float = player.position.distance_to(gate.position)
-		if d < GATE_NOTICE and not seen_bosses.has(gate.id):
+		if gate.key==active_key and not seen_bosses.has(gate.id):
 			seen_bosses[gate.id]=gate.duplicate()
 			if _first_gate_at < 0.0:
 				_first_gate_at = run_time
@@ -329,7 +354,29 @@ func _physics_process(delta: float) -> void:
 func _advance_ordinary_spawns(delta: float) -> void:
 	if not arena_gate.is_empty():
 		return
-	super._advance_ordinary_spawns(delta)
+	encounter.advance(delta)
+	var slots := WILDS_CURVE.ordinary_attacks(level)
+	_refresh_ordinary_attack_budget(slots.x,slots.y)
+
+func skill_damage_multiplier() -> float:
+	return WILDS_CURVE.skill_damage_scale(level)
+
+func max_health() -> float:
+	return WILDS_CURVE.hero_hp(MAX_HP,level)
+
+func wilds_event_hp_multiplier(kind: int) -> float:
+	return WILDS_CURVE.common_hp_scale(kind,level,true)
+
+func add_enemy_at(row: ENEMY_ROW, at: Vector2, hp_scale := 1.0, ordinary_spawn := false, event_spawn := false) -> Dictionary:
+	var entry := super.add_enemy_at(row,at,hp_scale,ordinary_spawn,event_spawn)
+	if entry.is_empty() or not ordinary_spawn or event_spawn:
+		return entry
+	entry.hp *= WILDS_CURVE.common_hp_scale(row.kind,level,false)
+	entry.max_hp=entry.hp
+	var body: FIELD_ENEMY = entry.body
+	body.configure_difficulty(body.damage_multiplier*WILDS_CURVE.ordinary_attack_scale(level),body.speed_multiplier)
+	apply_wilds_event_terrain(entry)
+	return entry
 
 func _update_hint() -> void:
 	if is_instance_valid(hint):
@@ -384,15 +431,17 @@ func _limit_terrain_enemy_motion(a: Vector2,b: Vector2) -> Vector2:
 
 func _terrain_enemy_goal(entry: Dictionary,target: Vector2) -> Vector2:
 	var from: Vector2 = entry.body.position
+	var foot_radius := float(entry.get("event_foot_radius",8.0))
 	var territory: Rect2 = entry.get("expedition_area",Rect2())
 	if territory.has_area() and not territory.grow(300.0).has_point(target):
 		target = territory.get_center()
-	if _clip_line(from,target,8.0).is_equal_approx(target):
+	if _clip_line(from,target,foot_radius).is_equal_approx(target):
 		return target
 	var key := chunk_at(from)
 	if chunk_at(target)!=key or not chunks.has(key):
 		return from
-	if not _chunk_nav.has(key):
+	var sizes: Dictionary = _chunk_nav.get_or_add(key,{})
+	if not sizes.has(foot_radius):
 		var g = _chunk_space[key]
 		var finder := AStarGrid2D.new()
 		finder.region=Rect2i(Vector2i.ZERO,g.dims)
@@ -402,15 +451,15 @@ func _terrain_enemy_goal(entry: Dictionary,target: Vector2) -> Vector2:
 		finder.update()
 		for y in g.dims.y:
 			for x in g.dims.x:
-				finder.set_point_solid(Vector2i(x,y),not g.clear_at(g.cell_center(Vector2i(x,y)),10.0))
-		_chunk_nav[key]=finder
-	var finder: AStarGrid2D = _chunk_nav[key]
+				finder.set_point_solid(Vector2i(x,y),not g.clear_at(g.cell_center(Vector2i(x,y)),maxf(10.0,foot_radius+1.0)))
+		sizes[foot_radius]=finder
+	var finder: AStarGrid2D = sizes[foot_radius]
 	var g = _chunk_space[key]
 	var a: Vector2i = g.point_cell(from)
 	var b: Vector2i = g.point_cell(target)
 	var path := finder.get_point_path(a,b, true)
 	for i in range(mini(path.size()-1,6),0,-1):
-		if _clip_line(from,path[i],8.0).is_equal_approx(path[i]):
+		if _clip_line(from,path[i],foot_radius).is_equal_approx(path[i]):
 			return path[i]
 	return path[0] if not path.is_empty() else from
 
@@ -515,6 +564,14 @@ func _leave_chamber() -> void:
 	world_events.set_suspended(false)
 	place_player_for_gate(home)
 	play_music(preload("res://audio/Music_Field.wav"))
+
+func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null) -> bool:
+	if source is FIELD_ENEMY and source.has_method("footprint_radius") and source.footprint_radius()>20.0:
+		# Terrain and surviving reinforcements can stack with elite attack, but
+		# a healthy player must still get one chance to react.
+		amount=minf(amount,max_health()*.82)
+	return super.hurt(amount,knock_direction,source)
+
 
 func damage_enemy(entry: Dictionary, damage: float) -> float:
 	if entry.get("boss",false):

@@ -1,0 +1,125 @@
+extends SceneTree
+const CURVE := preload("res://scripts/expedition_rebuild/pressure_v5.gd")
+const BASE := preload("res://levels/ordinary_pressure.gd")
+const E := preload("res://scripts/field_enemy.gd")
+const SCENE := "res://scenes/levels/greyford_wilds.tscn"
+var f
+var n := 0
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	check(CURVE.terrain_level(Vector2i.ZERO)==1 and CURVE.terrain_level(Vector2i(-6,4))==7,
+		"terrain tier is fixed by signed geography")
+	check(CURVE.terrain_modifiers(5,5).is_equal_approx(Vector2.ONE), "equal tiers impose no modifier")
+	var red := CURVE.terrain_modifiers(7,3)
+	check(red.x>=1.85 and red.y>=1.25 and CURVE.terrain_modifiers(7,6).x<red.x,
+		"pushing fast gets dangerous; leveling relieves that same area's penalty")
+	var previous := 0.0
+	for l in range(1,19):
+		var fresh := CURVE.ambient(l,0)
+		var rate := float(fresh.batch)/float(fresh.interval)
+		check(rate>=previous, "fresh throughput grows without changing the old ground rules")
+		previous=rate
+	check(CURVE.ambient(4,0).batch==9 and CURVE.ambient(4,78).batch==1,
+		"more enemies when exploring, stragglers after exhausting one area")
+
+	f=(load(SCENE) as PackedScene).instantiate()
+	f.field_seed=26
+	f.stage_active=false
+	f.save_path="user://wilds_depth_curve.cfg"
+	root.add_child(f)
+	current_scene=f
+	f.set_physics_process(false)
+	f.stage_active=true
+	f.level=4
+	f.hp=f.max_health()
+	check(is_equal_approx(f.max_health(),80.6666667),"actual field uses new player maximum")
+	var launch: Vector2=f.player.position
+	var skull=f.enemy_config.row_for_kind(E.Kind.SKELETON)
+	var slime=f.enemy_config.row_for_kind(E.Kind.SLIME)
+	var matched_key := Vector2i(3,0)
+	f._load_chunk(matched_key)
+	var matched_bounds: Rect2=f.chunks[matched_key].bounds
+	var matched_at := matched_bounds.get_center()
+	var a: Dictionary=f.add_enemy_at(skull,matched_at+Vector2(24,0),1.0,true)
+	var b: Dictionary=f.add_enemy_at(slime,matched_at-Vector2(24,0),1.0,true)
+	check(f.alchemy_system.skills.add_skill(&"sk_blast_flask"),"first skill is learned by the real manager")
+	var runtime=f.alchemy_system.skills.runtime_for(&"sk_blast_flask")
+	var raw:float=runtime.damage()
+	var would_hit:=raw*CURVE.skill_damage_scale(4)
+	check(float(a.max_hp)>would_hit and float(b.max_hp)<would_hit, "Lv4 midline survives one rank-1 area hit, fodder does not")
+	var hit:float=f.damage_brew_enemy(a,raw,0,1,Color.WHITE)
+	check(is_equal_approx(hit,would_hit) and a.hp>0.0 and a.hp<1.0, "real damage path applies the same coefficient")
+	var preview: UpgradeManager=f.alchemy_system.upgrades
+	var rows: Array=preview.equipped_rank_stats(runtime)
+	var damage_rows:=rows.filter(func(r: Dictionary)->bool: return r.key=="Damage")
+	check(damage_rows.size()==1 and is_equal_approx(damage_rows[0].before,would_hit),
+		"numeric skill comparison uses real stage damage")
+	check(is_equal_approx(BASE.bolt_damage(4),f.basic_bolt_damage()),"baseline auto attack still has its independent scale")
+	f.hp=34.0
+	f.heal_player(9999)
+	check(is_equal_approx(f.hp,f.max_health()), "healing uses the new cap, not the old constant")
+
+
+	var remote: Dictionary={}
+	for x in range(4,10):
+		var key:=Vector2i(x,0)
+		f._load_chunk(key)
+		if f.boss_gates.has(key):
+			remote=f.boss_gates[key]
+			break
+	check(not remote.is_empty(), "a reachable remote chunk has a seeded gate")
+	if not remote.is_empty():
+		var chunk: Dictionary=f.chunks[remote.key]
+		var actual: Dictionary=f.add_enemy_at(skull,remote.position,1.0,true)
+		check(actual.wilds_terrain_level==CURVE.terrain_level(remote.key) and actual.hp>float(a.max_hp),
+			"real enemies' stats change by their spawn land, not player position")
+		f.player.position=launch
+		f._refresh_location()
+		check(not f.seen_bosses.has(remote.id),"gate in unentered chunk stays unknown")
+		var entry_point:=far_side(chunk,remote.position)
+		check(entry_point.is_finite(),"real same-chunk entrance lies beyond previous visibility")
+		if entry_point.is_finite():
+			f.player.position=entry_point
+			f._refresh_location()
+			check(f.seen_bosses.has(remote.id) and f.wilds_guided_gate().get("id","")==remote.id and f.nearest_gate.is_empty(),
+				"entering the right chunk reveals and guides the gate without premature F")
+
+	f.player.position=launch
+	var k:=Vector2i.ZERO
+	var enc=f.encounter
+	enc._residence[k]={"age":78.0,"next":14.0,"serial":0,"spawned":0,"last_visit":45.0}
+	f.run_time=57.0
+	enc.advance(.02)
+	check(is_equal_approx(enc._residence[k].age,78.0),"short revisit did not reset density")
+	f.run_time=131.0
+	enc.advance(.02)
+	check(float(enc._residence[k].age)>48.0 and float(enc._residence[k].age)<74.0,
+		"long absence recovers only partial local fight capacity")
+	f.hp=42.0
+	f.xp=BASE.xp_needed(4)
+	f._physics_process(.001)
+	check(f.level==5 and is_equal_approx(f.hp,81.6), "actual level up heals to the new rank cap")
+	print("WILDS BALANCE DEPTH ",n-failures,"/",n," | damage=",snappedf(hit,.01)," | bad-push ratios ",red)
+	quit(int(failures!=0))
+
+func far_side(chunk: Dictionary, gate: Vector2) -> Vector2:
+	var best := Vector2.INF
+	var d := 800.0
+	var rect: Rect2=chunk.bounds
+	for y in range(6,48,3):
+		for x in range(6,48,3):
+			var p:=rect.position + Vector2(x,y)*rect.size/54.0
+			if p.distance_to(gate)>d and f.lab_can_walk(p,24.0):
+				d=p.distance_to(gate)
+				best=p
+	return best
+
+func check(ok: bool, why: String) -> void:
+	n+=1
+	if not ok:
+		failures+=1
+		push_error(why)

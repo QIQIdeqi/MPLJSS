@@ -2,8 +2,9 @@ extends "res://scripts/expedition_lab/encounters.gd"
 ## Geography is stable, combat remains the project's existing pack/XP system.
 const WILDS_PRESSURE := preload("res://scripts/expedition_rebuild/pressure_v5.gd")
 const ARRIVAL_WAIT := 0.70
-const WILDS_LIVE_CAP := 36
+const WILDS_LIVE_CAP := 54
 const RETIRE_PULSE_RANGE := 1050.0
+const REGROUP_SECONDS := 65.0
 var _chunk_groups := {}
 var _dormant := {}
 var _residence := {}
@@ -41,8 +42,16 @@ func _pulse(key: Vector2i, delta: float) -> void:
 	if not _pulse_ids.has(key):
 		return
 	# Residency is cumulative within the expedition, including unload/return.
-	# Time away, map, alchemy, and boss arenas never refill this region.
-	var memory: Dictionary = _residence.get_or_add(key,{"age":0.0,"next":ARRIVAL_WAIT,"serial":0,"spawned":0})
+	# Only a long absence can partially refill a safe region; menus do not count.
+	var now: float = field.run_time
+	var memory: Dictionary = _residence.get_or_add(key,{"age":0.0,"next":ARRIVAL_WAIT,"serial":0,"spawned":0,"last_visit":now})
+	var away := now-float(memory.last_visit)
+	# Let a player who tried the frontier regroup on safer ground. Never
+	# reset a discovered region to its fresh entry rush or reward seam dancing.
+	if away >= REGROUP_SECONDS and float(memory.age)>48.0 and field.level>=field.terrain_level_for(key):
+		memory.age=maxf(48.0,float(memory.age)-minf(24.0,away*.28))
+		memory.next=minf(float(memory.next),2.4)
+	memory.last_visit=now
 	memory.age=minf(WILDS_PRESSURE.DRAINED_AT,float(memory.age)+delta)
 	memory.next-=delta
 	if memory.next>0.0:
@@ -52,7 +61,7 @@ func _pulse(key: Vector2i, delta: float) -> void:
 	if field.world_events and field.world_events.state==field.world_events.State.ACTIVE:
 		# Event mobs have their own large budget and do not borrow ordinary
 		# spawns. A few existing ambient attackers remain, not a second horde.
-		pressure=.44
+		pressure=.54
 	var local_count := 0
 	var player_at: Vector2 = field.player.position
 	for entry: Dictionary in owned_enemies:

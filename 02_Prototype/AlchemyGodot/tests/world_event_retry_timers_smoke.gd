@@ -59,13 +59,16 @@ func run() -> void:
 	if events == null:
 		quit(1)
 		return
-	var known: Array = events.registered_sites().filter(func(spec: Dictionary) -> bool: return spec.chunk == Vector2i.ZERO)
 	var choice := Vector2.INF
-	for socket: Dictionary in known:
-		wild.player.position = socket.position
-		events.tick(0.0)
-		if events.state == events.State.OFFERED and events.kind == events.C.Kind.WAVES:
-			choice = socket.position
+	for key in [Vector2i.ZERO,Vector2i.RIGHT,Vector2i.LEFT,Vector2i.UP,Vector2i.DOWN,Vector2i(2,1),Vector2i(-2,1)]:
+		var chunk: Dictionary = wild._load_chunk(key)
+		for socket: Dictionary in chunk.sites:
+			wild.player.position = socket.position
+			events.tick(0.0)
+			if events.state == events.State.OFFERED and events.center == socket.position and events.kind == events.C.Kind.WAVES:
+				choice = socket.position
+				break
+		if choice.is_finite():
 			break
 	check(choice.is_finite(), "choose an actual generated waves event for retry")
 	if choice.is_finite():
@@ -128,23 +131,31 @@ func exercise_retry(field: Node2D, site: Vector2) -> void:
 
 func exercise_nearest(field: Node2D) -> void:
 	var rt: Variant = field.world_events
-	var sites: Array = rt.registered_sites().filter(func(spec: Dictionary) -> bool: return spec.chunk == Vector2i.ZERO)
+	# Spread mode may not reveal the next site when standing directly on
+	# the current one. Probe the actual shared reveal area instead.
+	var sites: Array = rt.registered_sites()
 	for a: Dictionary in sites:
 		for b: Dictionary in sites:
 			var gap: float = a.position.distance_to(b.position)
-			if a.id == b.id or gap > 800.0 or gap < 80.0:
+			if a.id == b.id or gap > 1450.0 or gap < 80.0:
 				continue
-			field.player.position = a.position
+			var near_a: Vector2 = a.position.lerp(b.position,.44)
+			var near_b: Vector2 = a.position.lerp(b.position,.56)
+			if not field.lab_can_walk(near_a,16.0) or not field.lab_can_walk(near_b,16.0):
+				continue
+			field.player.position = near_a
 			rt.tick(0.0)
-			var offer_a: Dictionary = rt.interaction_offer()
-			var both_at_a: int = rt.revealed_sites().size()
-			field.player.position = b.position
+			if rt.center != a.position or rt.revealed_sites().size()<2:
+				continue
+			field.player.position = near_b
 			rt.tick(0.0)
-			var offer_b: Dictionary = rt.interaction_offer()
-			check(offer_a.get("point") == a.position and offer_b.get("point") == b.position and both_at_a >= 2,
-				"only the nearest of two revealed sockets owns the floating event interaction")
+			if rt.center != b.position or rt.revealed_sites().size()<2:
+				continue
+			check(rt.has_navigation_marker() and rt.interaction_offer().is_empty(),
+				"nearest revealed target guides at a distance without exposing an actionable F")
 			check(rt.markers().any(func(p: Dictionary) -> bool: return p.id == a.id)
 					and rt.markers().any(func(p: Dictionary) -> bool: return p.id == b.id),
 				"changing floating focus still preserves both event markers")
 			return
+
 	check(false, "fixture needs two nearby sockets")

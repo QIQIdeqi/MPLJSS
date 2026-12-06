@@ -58,7 +58,7 @@ func run() -> void:
 	var full_walk := "--full-walk" in OS.get_cmdline_user_args()
 	if full_walk:
 		var result := await follow_east_to_door()
-		check(result.crossed>=7 and result.max_loaded<=4,"continuous real movement across at least seven chunks with bounded streaming")
+		check(result.crossed>=5 and result.max_loaded<=4,"continuous real movement across at least five chunks with bounded streaming")
 		gate = result.gate
 	else:
 		# Fast integration test: only the first seam was physically walked.

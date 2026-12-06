@@ -174,11 +174,11 @@ func check_live_wilds() -> void:
 	check(generated.size() >= 3, "multiple actual topology families validated")
 	var probe := Vector2i(6,3)
 	var candidate: Dictionary = field._load_chunk(probe)
-	if candidate.major_event:
+	if candidate.major_event or candidate.sites.size()<2:
 		probe += Vector2i(1,0)
 		candidate=field._load_chunk(probe)
-	check(candidate.sites.size()>2,"real region has several distinct opportunity pads")
-	if candidate.sites.size()>2:
+	check(candidate.sites.size()>=2,"real region has several distinct opportunity pads")
+	if candidate.sites.size()>=2:
 		field.player.position=candidate.sites.front().position
 		rt.tick(0.0)
 		var first_one := _chunk_plan(rt,probe)
