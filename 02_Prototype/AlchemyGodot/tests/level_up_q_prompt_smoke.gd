@@ -49,41 +49,41 @@ func run() -> void:
 	hud.skill_upgrade_pulse = PI * 1.5
 	hud._process(0.0)
 	check(bright - hud.skill_alchemy_ready_rim.modulate.a >= 0.58 and flare.beat == 1, "idle blinking has visible contrast and never retriggers the burst")
-	fx.advance(GAIN.CAPTION_HOLD_SECONDS - 0.01)
-	check(fx.is_active() and not fx.is_ceremony_active() and is_equal_approx(fx.caption_strength(), 1.0) and field.level_camera_shake() == Vector2.ZERO,
-		"three-second text outlasts the unchanged short ceremony, with no prolonged shake")
-	fx.advance(0.04)
-	check(fx.caption_strength() < 1.0 and fx.caption_strength() > 0.0, "text starts fading only after three seconds")
-	fx.advance(GAIN.CAPTION_FADE_SECONDS)
-	check(not fx.visible and not fx.is_active(), "text cleanly retires after fade")
-	field._physics_process(1.0 / 60.0)
+	field._physics_process(0.99)
 	var panel: Control = field.skill_alchemy_panel
-	check(panel.visible and paused, "completed feedback opens the desk automatically")
-	field.level += 1
-	field.skill_points += 1
-	field.present_level_gain()
-	hud._process(0.0)
-	check(flare.pending and not flare.visible and flare.beat == 1, "a gain behind a modal is held, not drawn over it")
+	check(not panel.visible and not paused and fx.is_active(), "no automatic popup before one second")
+	var saved: Dictionary = field.capture_run()
+	check(saved.level_alchemy_pending and is_equal_approx(saved.level_alchemy_remaining, 0.01),
+		"handoff captures the remaining delay instead of replaying a full second")
+	field._physics_process(0.01)
+	check(panel.visible and paused and is_equal_approx(fx.elapsed, 1.0) and fx.is_active(),
+		"at one second the desk opens even though the caption is still active")
 	field.toggle_skill_alchemy()
 	check(panel.visible and panel.is_closing() and paused, "combat stays paused during the fold into Q")
 	await panel.closed
-	hud._process(0.0)
-	check(flare.beat == 2 and flare.active_burst() and not flare.pending, "new gain plays once when Q becomes actionable")
-	# Banked XP waits for the existing ceremony and its own modal; it is not lost.
-	fx.advance(GAIN.CEREMONY_SECONDS)
-	field.xp = field.xp_needed()
-	field._physics_process(1.0 / 60.0)
-	check(field.level == 3 and field.skill_points == 2 and not panel.visible, "extra XP does not cut off the current feedback")
-	fx.advance(GAIN.DURATION)
-	field._physics_process(1.0 / 60.0)
-	check(panel.visible and paused and field.level == 3, "old gain opens exactly once before the next level")
+	fx.advance(GAIN.CAPTION_HOLD_SECONDS - fx.elapsed - 0.01)
+	check(fx.is_active() and not fx.is_ceremony_active() and is_equal_approx(fx.caption_strength(), 1.0) and field.level_camera_shake() == Vector2.ZERO,
+		"caption still holds for three seconds of gameplay with no prolonged shake")
+	fx.advance(0.04)
+	check(fx.caption_strength() < 1.0 and fx.caption_strength() > 0.0, "caption fade timing is separate")
+	fx.advance(GAIN.CAPTION_FADE_SECONDS)
+	check(not fx.visible and not fx.is_active(), "caption cleanly retires after fade")
+
+	field.xp = field.xp_needed() * 3
+	field._physics_process(0.01)
+	check(field.level == 3 and field.skill_points == 2 and not panel.visible, "buffered XP issues one level first")
+	field._physics_process(0.99)
+	check(field.level == 3 and field.skill_points == 2 and not panel.visible, "buffered XP does not outrun the first level delay")
+	field._physics_process(0.01)
+	check(panel.visible and paused and field.level == 3, "first gain opens once before the queued level")
 	field.toggle_skill_alchemy()
 	await panel.closed
-	field._physics_process(1.0 / 60.0)
+	fx.advance(GAIN.CEREMONY_SECONDS - fx.elapsed)
+	field._physics_process(0.01)
 	hud._process(0.0)
-	check(field.level == 4 and field.skill_points == 3 and flare.beat == 3 and not panel.visible,
-		"next buffered level grants its point and begins a separate ceremony")
-	check(fx.caption_lines() == PackedStringArray(["Lv.3 → Lv.4", "技能点 +1"]), "next level has its own caption")
+	check(field.level == 4 and field.skill_points == 3 and not panel.visible,
+		"next buffered level grants its point and begins a separate timer")
+	check(fx.caption_lines() == PackedStringArray(["Lv.2 → Lv.4", "技能点 +2"]), "the existing short chained caption aggregates gains")
 	field.skill_points = 0
 	hud._process(0.0)
 	check(not flare.visible and not flare.pending and not hud.skill_alchemy_ready_rim.visible, "zero points ends the burst and persistent blinking immediately")

@@ -166,11 +166,51 @@ func _run() -> void:
 	_check(field.skill_draft.is_empty() and not panel.visible and not paused,
 		"Commit returns to battle with no empty zero-point panel")
 	await _verify_rank_comparison(field, panel, manager, open_key)
+	await _verify_candidate_width(field, panel, manager)
 	root.remove_child(field)
 	field.queue_free()
 	await process_frame
 	print("skill_alchemy_panel_smoke: %d/%d checks passed" % [_checks - _errors, _checks])
 	quit(0 if _errors == 0 else 1)
+
+func _verify_candidate_width(field: Node, panel: Control, manager: SkillManager) -> void:
+	manager.runtimes.clear()
+	for id: StringName in [&"sk_iceland_prism", &"sk_flow_baffle", &"sk_cinder_moths",
+			&"sk_furnace_lens", &"sk_shadow_shuttle", &"sk_crystal_growth"]:
+		manager.add_skill(id)
+	field.skill_points = 0
+	field.skill_draft.clear()
+	for id: StringName in [&"sk_wind_flask", &"sk_effigy_wax", &"sk_renewal_flask"]:
+		field.skill_draft.append(field.alchemy_system.upgrades.new_skill_card(SKILL_DATA.by_id(id)))
+	field.toggle_skill_alchemy()
+	await _wait_motion(panel)
+	await process_frame
+	var grid := panel.find_child("CandidateCards", true, false) as GridContainer
+	var desk := panel.find_child("AlchemistNotes", true, false) as ScrollContainer
+	var shell := panel.find_child("SkillAlchemyDesk", true, false) as Control
+	var last := panel.find_child("PickDraft3", true, false) as Button
+	var frame := panel.get_global_rect()
+	_check(grid.get_child_count() == 3 and grid.columns == 3 and not desk.get_h_scroll_bar().visible
+		and desk.get_global_rect().encloses(last.get_global_rect())
+		and frame.encloses(shell.get_global_rect()), "Full screenshots' build keeps all three paid candidates and controls on-screen")
+
+	# Reproduce the reported overflow (roughly 432 px per card) independently
+	# of the installed CJK font, as if one card had an oversized text minimum.
+	var widest := grid.get_child(2) as Control
+	widest.custom_minimum_size.x = 432.0
+	for i in 6:
+		await process_frame
+	_check(grid.columns == 1 and frame.encloses(shell.get_global_rect())
+		and not desk.get_h_scroll_bar().visible, "A wide card wraps to a new row rather than pushing the right edge off-screen")
+	last.grab_focus()
+	await process_frame
+	_check(desk.scroll_vertical > 0 and desk.get_global_rect().encloses(last.get_global_rect()),
+		"Last candidate can be focused and scrolled into view when cards wrap")
+	_click(last.get_global_rect().get_center())
+	_check(panel._incoming == &"sk_renewal_flask",
+		"The third candidate remains clickable when cards wrap and enters the normal replacement flow")
+	field.skill_draft.clear()
+	panel.close_immediately()
 
 func _stat_values(panel: Control, id: String) -> Array:
 	var row := panel.find_child("RankStat" + id, true, false)

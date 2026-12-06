@@ -41,12 +41,18 @@ func run() -> void:
 	field._physics_process(0.02)
 	expect(field.hp == field.MAX_HP and field.skill_points == 1 and field.level == 2 and not panel.visible and not paused,
 		"XP grants skill point, heals and does not pause")
-	expect(field.toggle_skill_alchemy() and not panel.visible and not paused, "Q during the ceremony does not cut off the effects")
-	field.level_feedback.advance(field.level_feedback.DURATION - 0.08)
-	field._physics_process(0.02)
-	expect(not panel.visible and field.level_feedback.is_active(), "caption and its fade play in full without covering the scene")
-	field._physics_process(0.08)
-	expect(panel.visible and paused and not field.level_feedback.is_active(), "the desk opens automatically only after the entire feedback ends")
+	field._physics_process(0.20)
+	var q := InputEventAction.new()
+	q.action = &"alchemy"
+	q.pressed = true
+	root.push_input(q)
+	expect(panel.visible and paused and field.level_feedback.is_active(), "real Q opens immediately inside the one-second window")
+	expect(not field.capture_run().level_alchemy_pending, "successful manual open cancels the scheduled opening")
+	field.toggle_skill_alchemy()
+	await panel.closed
+	field._physics_process(1.1)
+	expect(not panel.visible and not paused, "closing manual open does not trigger a second popup after the deadline")
+	expect(field.toggle_skill_alchemy() and paused, "manual reopen remains available while a point is unspent")
 	expect(field.skill_draft.is_empty(), "opening does not spend a point or reveal cards")
 	expect(field.roll_skill_draft() and field.skill_points == 0 and field.skill_draft.size() == 3, "one point pays for three cards")
 	for entry: Dictionary in field.skill_draft:
@@ -81,6 +87,16 @@ func run() -> void:
 			break
 		skills.add_skill(StringName(row.id))
 	var old := skills.runtimes[deck_slot].skill_id
+	var prior_level: int = field.level
+	var prior_points: int = field.skill_points
+	field.hp = field.MAX_HP - 12.0
+	field.xp = field.xp_needed()
+	field._physics_process(0.02)
+	field._physics_process(1.02)
+	expect(field.level == prior_level + 1 and field.skill_points == prior_points + 1 and field.hp == field.MAX_HP,
+		"a full roster still levels, heals and receives the skill point")
+	expect(not field.skill_alchemy_open() and not paused and not field.capture_run().level_alchemy_pending,
+		"a full roster skips auto-opening after the one-second delay")
 	field.skill_points = 3
 	expect(field.toggle_skill_alchemy() and field.roll_skill_draft(), "six-slot roster can still roll new skills")
 	var before: Array = field.skill_draft.map(func(card: Dictionary) -> StringName: return StringName(card.skill_id))

@@ -16,6 +16,8 @@ const MINT := Color("#9cc1ab")
 const SHADE_MINT := Color("#40564a")
 const RUST := Color("#e3a289")
 const OUTFIT_ROWS := 6
+const CANDIDATE_CARD_MIN_WIDTH := 178.0
+const CANDIDATE_CARD_GAP := 11
 const MAX_LEVEL := 5
 const CARD_META := Color("#5b5140")
 const CARD_RULE := Color("#baa783")
@@ -60,6 +62,7 @@ var _serif: SystemFont
 var _margin: MarginContainer
 var _columns: HBoxContainer
 var _roster: VBoxContainer
+var _desk_scroll: ScrollContainer
 var _desk: VBoxContainer
 var _detail_actions: HBoxContainer
 var _point_badge: Label
@@ -289,11 +292,16 @@ func _build_shell() -> void:
 	_columns.add_child(right_column)
 	var right := ScrollContainer.new()
 	right.name = "AlchemistNotes"
-	right.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# A long note or a large font must never increase the width of the
+	# full-screen shell. Reflow candidates first; scroll only as a fallback.
+	right.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	right.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
+	_desk_scroll = right
 	right.follow_focus = true
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_column.add_child(right)
+	right.resized.connect(_layout_candidate_columns)
 	_desk = VBoxContainer.new()
 	_desk.name = "NewSkillDraft"
 	_desk.add_theme_constant_override("separation", 12)
@@ -610,7 +618,8 @@ func _build_candidates(offers: Array) -> void:
 	_cards_grid = GridContainer.new()
 	_cards_grid.name = "CandidateCards"
 	_cards_grid.columns = 3
-	_cards_grid.add_theme_constant_override("h_separation", 11)
+	_cards_grid.add_theme_constant_override("h_separation", CANDIDATE_CARD_GAP)
+	_cards_grid.minimum_size_changed.connect(_layout_candidate_columns.call_deferred)
 	_cards_grid.add_theme_constant_override("v_separation", 12)
 	_cards_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_desk.add_child(_cards_grid)
@@ -639,7 +648,7 @@ func _candidate_card(parent: Control, card: Dictionary, index: int, full: bool) 
 	var id := StringName(card.skill_id)
 	var paper := PanelContainer.new()
 	paper.name = "Candidate%d" % (index + 1)
-	paper.custom_minimum_size = Vector2(148.0, 262.0)
+	paper.custom_minimum_size = Vector2(CANDIDATE_CARD_MIN_WIDTH, 262.0)
 	paper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	paper.add_theme_stylebox_override("panel", _style(SHEET, Color("#b9a179"), 1, 3, 13.0))
 	parent.add_child(paper)
@@ -978,11 +987,22 @@ func _layout() -> void:
 	_margin.add_theme_constant_override("margin_right", pad)
 	_margin.add_theme_constant_override("margin_top", height_pad)
 	_margin.add_theme_constant_override("margin_bottom", height_pad)
-	if is_instance_valid(_cards_grid):
-		_cards_grid.columns = 3 if size.x >= 1050.0 else 2
 	var child := _columns.get_node_or_null("RosterScroll") as ScrollContainer
 	if child != null:
 		child.custom_minimum_size.x = clampf(size.x * 0.25, 225.0, 312.0)
+	_layout_candidate_columns.call_deferred()
+
+func _layout_candidate_columns() -> void:
+	if not is_instance_valid(_cards_grid) or not is_instance_valid(_desk_scroll):
+		return
+	var available := _desk_scroll.size.x - _desk_scroll.get_v_scroll_bar().get_combined_minimum_size().x
+	if available <= 0.0:
+		return
+	var minimum := CANDIDATE_CARD_MIN_WIDTH
+	for card: Control in _cards_grid.get_children():
+		minimum = maxf(minimum, card.get_combined_minimum_size().x)
+	var columns := clampi(floori((available + CANDIDATE_CARD_GAP) / (minimum + CANDIDATE_CARD_GAP)), 1, 3)
+	_cards_grid.columns = mini(columns, maxi(1, _cards_grid.get_child_count()))
 
 func _restore_focus(key: String) -> void:
 	if not visible or not is_inside_tree():

@@ -225,6 +225,7 @@ func test_maxed_skill_fallback() -> void:
 	check(quick.settle() and quick.receipt.reward == "level" and field.level == 2
 		and runtime.level == UpgradeManager.MAX_SKILL_LEVEL, "a skill jackpot with all equipped skills maxed grants a character level")
 	quick.tick(QUICK.REVEAL_SECONDS + 0.01)
-	check(not field.skill_alchemy_open() and field.skill_points == 1,
-		"maxed-skill fallback gives one point without forcing selection")
+	check(not field.skill_alchemy_open() and field.skill_points == 1
+		and is_equal_approx(quick.receipt.state.level_alchemy_remaining, 1.0),
+		"maxed-skill fallback stores the one-second auto-open delay")
 	field.free()
