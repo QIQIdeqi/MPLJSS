@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1880" height="837" viewBox="0 0 1880 837">
+  <rect width="1880" height="837" fill="black"/>
+  <g fill="white">
+    <path d="M107 135 L212 147 L179 215 L76 203 Z"/>
+    <path d="M194 185 L251 172 L309 184 L309 188 L198 200 Z"/>
+  </g>
+  <g fill="black">
+    <path d="M102 173 L107 169 L117 174 L125 168 L119 188 L104 187 Z"/>
+    <path d="M149 176 L154 171 L166 177 L175 171 L168 192 L150 190 Z"/>
+    <path d="M169 120 H201 V148 H169 Z"/>
+  </g>
+</svg>

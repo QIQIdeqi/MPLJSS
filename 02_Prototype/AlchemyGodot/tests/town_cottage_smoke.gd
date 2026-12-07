@@ -1,6 +1,7 @@
 extends SceneTree
 
 const STATE := preload("res://scripts/cottage_interior.gd")
+const WEATHER := preload("res://scripts/hd_village_weather.gd")
 
 var failures := 0
 var passes := 0
@@ -139,10 +140,16 @@ func check_ground_contact(world: Node3D) -> void:
 	var art = world.cottage_art
 	var layout: Node3D = world.scenery.full_layout
 	var ground_triangles := PackedVector3Array()
+	var terrace_triangles := PackedVector3Array()
 	for name in ["NorthBank", "AlchemyTerrace", "AlchemyWestStair", "AlchemyEastStair"]:
 		var mesh := layout.get_node(name) as MeshInstance3D
 		for vertex: Vector3 in mesh.mesh.get_faces():
-			ground_triangles.append(mesh.to_global(vertex))
+			var point := mesh.to_global(vertex)
+			ground_triangles.append(point)
+			if name == "AlchemyTerrace":
+				terrace_triangles.append(point)
+	check_exterior_support(art.exterior, terrace_triangles)
+	check_painted_exterior(world, art.exterior, layout.get_node("AlchemyTerrace"))
 	var stones: MeshInstance3D = art.stone_support
 	var vertices: PackedVector3Array = stones.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var max_joint_gap := 0.0
@@ -195,6 +202,149 @@ func check_ground_contact(world: Node3D) -> void:
 	var painted_edge := a.lerp(b, inverse_lerp(a.x, b.x, door_center.x))
 	var step_edge := step.to_global(vertices[4 * 12])
 	check(step_edge.distance_to(painted_edge) < 0.045, "upper tread joins the painted base at the door centerline")
+
+func check_exterior_support(exterior: Node3D, terrace: PackedVector3Array) -> void:
+	for part in ["PlankedGallery", "VialTableFrame", "StillCounterFrame"]:
+		var surface := exterior.get_node(part) as MeshInstance3D
+		var vertices: PackedVector3Array = surface.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var bottom := surface.mesh.get_aabb().position.y
+		var samples := 0
+		var worst_gap := 0.0
+		var worst_point := Vector3.ZERO
+		for vertex in vertices:
+			# Both surfaces of every plank must fit. For each counter, sample its feet.
+			if part != "PlankedGallery" and vertex.y > bottom + 0.001:
+				continue
+			var point := surface.to_global(vertex)
+			var gap := absf(point.y - ground_height(point, terrace))
+			samples += 1
+			if gap > worst_gap:
+				worst_gap = gap
+				worst_point = point
+		check(samples > 0 and worst_gap <= 0.055,
+			"%s stays on the rendered terrace: largest gap %.4f at %s" % [part, worst_gap, worst_point])
+
+func painted_vertices(surface: MeshInstance3D) -> Dictionary[Vector2i, Vector3]:
+	var arrays := surface.mesh.surface_get_arrays(0)
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var art: Texture2D = (surface.material_override as ShaderMaterial).get_shader_parameter("albedo_texture")
+	var result: Dictionary[Vector2i, Vector3] = {}
+	for i in vertices.size():
+		result[Vector2i((uv[i] * art.get_size()).round())] = surface.to_global(vertices[i])
+	return result
+
+func check_painted_exterior(world: Node3D, exterior: Node3D, terrace: MeshInstance3D) -> void:
+	# The southernmost rim segment is the long stone frontage above the garden.
+	var rim: PackedVector2Array = terrace.get_meta("ground_outline_xz")
+	var front := Vector3.ZERO
+	var front_ends := PackedVector3Array()
+	var south := -INF
+	var terrace_y := terrace.get_aabb().end.y
+	for i in rim.size():
+		var a := terrace.to_global(Vector3(rim[i].x, terrace_y, rim[i].y))
+		var next := rim[(i + 1) % rim.size()]
+		var b := terrace.to_global(Vector3(next.x, terrace_y, next.y))
+		if (a.z + b.z) * 0.5 > south:
+			south = (a.z + b.z) * 0.5
+			front = a.direction_to(b)
+			front_ends = PackedVector3Array([a, b])
+	var roof := painted_vertices(exterior.get_node("TiledRoof"))
+	var left := Vector2i(77, 204)
+	var right := Vector2i(179, 216)
+	var eave: Vector3 = roof.get(right, Vector3.ZERO) - roof.get(left, Vector3.ZERO)
+	check(roof.has_all([left, right]) and absf(eave.y) <= 0.01 and absf(eave.normalized().dot(front)) >= cos(deg_to_rad(2.0)),
+		"painted eave is level and parallel to the rendered southern terrace edge (rise %.4f)" % eave.y)
+
+	var boards := exterior.get_node("PlankedGallery") as MeshInstance3D
+	var beam := painted_vertices(exterior.get_node("CanopyBeam"))
+	var board := boards.get_aabb()
+	var lines := {
+		"roof eave": [roof[left], roof[right]],
+		"shop canopy": [beam[Vector2i(197,199)], beam[Vector2i(309,187)]],
+		"wooden porch": [boards.to_global(Vector3(board.position.x, board.end.y, board.end.z)), boards.to_global(board.end)],
+		"terrace front": front_ends}
+	check_street_door(world, exterior, lines)
+	var deck := PackedVector3Array()
+	for vertex in boards.mesh.get_faces():
+		deck.append(boards.to_global(vertex))
+	var feet := {
+		"VialTable": [Vector2i(124, 270), Vector2i(136, 275), Vector2i(158, 278), Vector2i(172, 276)],
+		"StillCounter": [Vector2i(204, 280), Vector2i(227, 286), Vector2i(257, 280)],
+		"GlassReceiver": [Vector2i(265, 278), Vector2i(272, 281), Vector2i(284, 278)],
+		"PorchPost": [Vector2i(247, 264), Vector2i(253, 263)]}
+	for part: String in feet:
+		var points := painted_vertices(exterior.get_node(part))
+		var gap := 0.0
+		for texel: Vector2i in feet[part]:
+			if not points.has(texel):
+				gap = INF
+				break
+			var point: Vector3 = points[texel]
+			gap = maxf(gap, absf(point.y - ground_height(point, deck)))
+		check(gap <= 0.01, "%s painted feet meet the plank tops (largest gap %.4f)" % [part, gap])
+
+func doorway_obstruction(exterior: Node3D, start: Vector3, finish: Vector3) -> String:
+	for surface: MeshInstance3D in exterior.faces:
+		if not surface.is_visible_in_tree():
+			continue
+		var a := surface.to_local(start)
+		var b := surface.to_local(finish)
+		if surface.get_aabb().grow(0.001).intersects_segment(a, b) == null:
+			continue
+		var tris := surface.mesh.get_faces()
+		for i in range(0, tris.size(), 3):
+			if Geometry3D.segment_intersects_triangle(a, b, tris[i], tris[i+1], tris[i+2]) != null:
+				return String(surface.name)
+	return ""
+
+func check_street_door(world: Node3D, exterior: Node3D, lines: Dictionary) -> void:
+	var center: Vector3 = world.mapping.world_at(STATE.DOOR)
+	var west := exterior.get_node_or_null("DoorJambWest") as MeshInstance3D
+	var east := exterior.get_node_or_null("DoorJambEast") as MeshInstance3D
+	if west != null and east != null:
+		var west_inner := west.to_global(Vector3(west.get_aabb().end.x, 0, 0))
+		var east_inner := east.to_global(Vector3(east.get_aabb().position.x, 0, 0))
+		var left: Vector2 = world.mapping.to_pixel(west_inner)
+		var right: Vector2 = world.mapping.to_pixel(east_inner)
+		check(left.distance_to(Vector2(STATE.DOOR_LEFT, STATE.DOOR.y)) < 3.0 and right.distance_to(Vector2(STATE.DOOR_RIGHT, STATE.DOOR.y)) < 3.0,
+			"visible doorposts frame both edges of the playable door band")
+	else:
+		check(false, "two visible jambs frame the playable door")
+	var blocked := ""
+	for x in [-0.18, 0.0, 0.18]:
+		for y in [0.16, 0.43, 0.69]:
+			var sample := center + Vector3(x, y, 0)
+			blocked = doorway_obstruction(exterior, sample + Vector3.BACK * 0.35, sample + Vector3.FORWARD * 0.23)
+			if not blocked.is_empty():
+				break
+		if not blocked.is_empty():
+			break
+	check(blocked.is_empty(), "real doorway has a clear passage at Lilita's feet, chest, and head (blocker '%s')" % blocked)
+	var original: Vector2 = village.player.position
+	var street: bool = world.street_view
+	var weather_id: int = world.weather.current
+	var forecast: Array = world.weather.upcoming.duplicate()
+	world.street_view = true
+	world.weather.upcoming.assign([WEATHER.Kind.CLEAR, WEATHER.Kind.RAIN, weather_id])
+	for at: Vector3 in [Vector3(-9.35, 0, -2.03), Vector3(-8.31, 0, -2.06)]:
+		world.preview_next_weather()
+		village.player.position = world.mapping.to_pixel(at)
+		world.update_view(0.0)
+		var camera: Camera3D = world.camera
+		var scale_to_1280 := 1280.0 / camera.get_viewport().get_visible_rect().size.x
+		for label: String in lines:
+			var a := camera.unproject_position(lines[label][0])
+			var b := camera.unproject_position(lines[label][1])
+			var rise := absf(a.y - b.y) * scale_to_1280
+			check(rise <= 1.25 and absf(a.x-b.x)*scale_to_1280 > 28.0, "%s at X %.2f is horizontal in the street view (%.2f px over visible edge)" % [label, at.x, rise])
+		blocked = doorway_obstruction(exterior, camera.global_position, center + Vector3(0, 0.39, -0.04))
+		check(blocked.is_empty(), "street view at X %.2f in weather %d sees inside the doorway (blocker '%s')" % [at.x, world.weather.current, blocked])
+	world.preview_next_weather()
+	world.weather.upcoming.assign(forecast)
+	world.street_view = street
+	village.player.position = original
+	world.update_view(0.0)
 
 func ground_height(point: Vector3, triangles: PackedVector3Array) -> float:
 	var top := Vector3(point.x, 3.0, point.z)
@@ -371,7 +521,9 @@ func run() -> void:
 	step_at(Vector2(341, 220), 0.15)
 	village.village_view._process(0.0)
 	check(is_equal_approx(village.cottage.mask_alpha(), 0.545), "mask stays at entry-time alpha even after night changes")
-	check(not world.cottage_art.roof.visible and not world.cottage_art.front.visible and is_zero_approx(world.cottage_art.front.modulate.a) and is_equal_approx(world.cottage_art.interior_front.modulate.a, 0.28) and world.cottage_art.lamp.visible and world.cottage_art.exit_beacon.visible, "exterior disappears, interior front wall reaches 0.28, lamp and exit beacon are visible")
+	for face: MeshInstance3D in world.cottage_art.exterior.faces:
+		check(not face.visible and is_zero_approx(face.get_instance_shader_parameter("card_opacity")), "outdoor art disappears indoors: " + str(face.name))
+	check(is_equal_approx(world.cottage_art.interior_front.modulate.a, 0.28) and world.cottage_art.lamp.visible and world.cottage_art.exit_beacon.visible, "interior front wall reaches 0.28, lamp and exit beacon are visible")
 	check(world.cottage_art.foundation.visible and world.cottage_art.foundation.modulate.a == 1.0, "the foundation and contact shadow are visible at full interior opacity")
 	check(not world.lens.dof_blur_near_enabled and not world.lens.dof_blur_far_enabled and is_zero_approx(world.lens.dof_blur_amount),
 		"indoor camera bypasses outdoor depth of field for painted slices")

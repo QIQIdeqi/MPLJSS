@@ -72,12 +72,17 @@ func run() -> void:
 	place(village,route[0])
 	var success: bool = await walk(village,route,"bridge_loop",shot_view,output)
 	var stairs: Array = full.layout.stairs
-	var entry: Vector3 = full.vec(stairs[0].a)
-	var top: Vector3 = full.vec(stairs[0].b)
-	var other_top: Vector3 = full.vec(stairs[1].b)
-	var exit_point: Vector3 = full.vec(stairs[1].a)
-	place(village,entry)
-	var steps := PackedVector3Array([entry,top,other_top,exit_point])
+	var steps := PackedVector3Array()
+	for row: Dictionary in stairs:
+		var line: PackedVector2Array = full.get_node(NodePath(row.id)).get_meta(&"stair_centerline_xz")
+		var leg := PackedVector3Array()
+		for i in line.size():
+			var height := lerpf(row.a[1], row.b[1], float(i) / (line.size() - 1))
+			leg.append(Vector3(line[i].x, height, line[i].y))
+		if not steps.is_empty():
+			leg.reverse()
+		steps.append_array(leg)
+	place(village,steps[0])
 	var stairs_ok: bool = await walk(village,steps,"alchemy_stairs",shot_view,output)
 	if not output.is_empty():
 		var camera := village.camera as Camera3D
@@ -141,7 +146,7 @@ func walk(village,path: PackedVector3Array,label: String,shot: Viewport,output: 
 		var evidence := ""
 		if label == "bridge_loop" and i in [1,12]:
 			evidence = "west_bridge.png" if i == 1 else "south_bridge.png"
-		elif label == "alchemy_stairs" and i in [1,3]:
+		elif label == "alchemy_stairs" and i in [1,path.size()-1]:
 			evidence = "west_stair.png" if i == 1 else "east_stair.png"
 		elif label == "well_plaza" and i in [2,5,9]:
 			evidence = "well_plaza_street_%d.png" % i
@@ -166,6 +171,9 @@ func walk(village,path: PackedVector3Array,label: String,shot: Viewport,output: 
 		axis("move_down","move_up",0)
 		if not reached:
 			print("ROUTE_FAIL ",label," leg=",i," got=",village.walker.position," expected=",goal)
+			var hit: KinematicCollision3D = village.walker.get_last_slide_collision()
+			if hit != null and hit.get_collider() is Node:
+				print("Last contact: ", hit.get_collider().get_path(), " normal=", hit.get_normal())
 			return false
 	print("ROUTE_PASS ",label," legs=",path.size()-1)
 	return true

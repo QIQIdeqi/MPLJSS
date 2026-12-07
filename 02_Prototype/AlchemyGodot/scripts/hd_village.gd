@@ -705,6 +705,6 @@ func toggle_facet_sample() -> void:
 func update_foreground(delta: float) -> void:
 	var body_h := 0.73 * walker_card.scale.y
 	scenery.update_occlusion(camera.global_position, walker_card.global_position, delta)
-	cottage_art.update_exterior_occlusion(camera.global_position, walker_card.global_position, delta)
+	cottage_art.update_exterior_occlusion(camera.global_position, walker_card.global_position, body_h, delta)
 	if facet_sample_house and facet_sample_house.visible and facet_sample_house.native_facets:
 		facet_sample_house.native_facets.update_occlusion(camera.global_position, walker_card.global_position, body_h, delta)

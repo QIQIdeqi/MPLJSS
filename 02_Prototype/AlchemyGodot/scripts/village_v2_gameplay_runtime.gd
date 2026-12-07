@@ -5,26 +5,19 @@ extends RefCounted
 const DATA := "res://art/village_v2/full_restoration/layout.json"
 const PIXELS_PER_METER := 100.0
 const COTTAGE_ART_ANCHOR := Vector2(327, 230)
+const COTTAGE := preload("res://scripts/cottage_interior.gd")
 const WALK_HULL := [Vector2(-14,-6), Vector2(14,-6), Vector2(14,2.2),
 	Vector2(9,7.4), Vector2(9,9.1), Vector2(-14,9.1)]
 
 var layout: Dictionary
 var anchors: Dictionary[String, Vector3] = {}
-var platform := PackedVector2Array()
 var floor_triangles: Array[Dictionary] = []
+var stair_outlines: Array[PackedVector2Array] = []
 
 func _init() -> void:
 	layout = JSON.parse_string(FileAccess.get_file_as_string(DATA))
 	for row: Dictionary in layout.buildings:
 		anchors[row.id] = vec(row.position)
-	for p: Array in layout.platform:
-		platform.append(xz(vec(p)))
-	for stair: Dictionary in layout.stairs:
-		var end := xz(vec(stair.b))
-		var side := (end - xz(vec(stair.a))).normalized().orthogonal() * float(stair.width) * 0.5
-		platform.append(end - side)
-		platform.append(end + side)
-	platform = Geometry2D.convex_hull(platform)
 
 static func vec(p: Array) -> Vector3:
 	return Vector3(p[0], p[1], p[2])
@@ -80,6 +73,8 @@ func register_floor(full: Node3D) -> void:
 			surfaces.append(row.id)
 	for id in surfaces:
 		var tile := full.get_node(NodePath(id)) as MeshInstance3D
+		if tile.has_meta(&"stair_centerline_xz"):
+			stair_outlines.append(tile.get_meta(&"ground_outline_xz"))
 		var faces := tile.mesh.get_faces()
 		for i in range(0, faces.size(), 3):
 			add_floor_face(tile.to_global(faces[i]), tile.to_global(faces[i + 1]), tile.to_global(faces[i + 2]))
@@ -95,7 +90,14 @@ func world_at(pixel: Vector2) -> Vector3:
 	var world := Vector3(point.x, 0, point.y)
 	# Inside, feet stand on the room floor even where its masonry supports
 	# extend down past the terrace. Outdoors, follow the visible mesh.
-	world.y = anchors["Alchemy"].y if Rect2(215, 115, 235, 148).has_point(pixel) else sample_rendered_floor(world)
+	if Rect2(215, 115, 235, 148).has_point(pixel):
+		world.y = anchors["Alchemy"].y
+		for outline in stair_outlines:
+			if Geometry2D.is_point_in_polygon(point, outline):
+				world.y = sample_rendered_floor(world)
+				break
+	else:
+		world.y = sample_rendered_floor(world)
 	return world
 
 func setup_targets(field) -> void:
@@ -182,16 +184,20 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 			piece.reverse()
 		polygon(body, "River", map_outline(piece))
 	# Match the actual raised terrace perimeter and leave both stair mouths open.
-	if platform[0].is_equal_approx(platform[-1]):
-		platform.remove_at(platform.size() - 1)
+	var platform: PackedVector2Array = full.get_node("AlchemyTerrace").get_meta(&"ground_outline_xz")
 	var openings: Array[PackedVector2Array] = []
 	for stair: Dictionary in layout.stairs:
-		var a := xz(vec(stair.a))
-		var b := xz(vec(stair.b))
-		var axis := (b - a).normalized()
-		var side := axis.orthogonal() * float(stair.width) * 0.5
-		platform = full.clip_platform(platform, b, axis)
-		openings.append(PackedVector2Array([a-side, b+axis-side, b+axis+side, a+side]))
+		var mesh := full.get_node(NodePath(stair.id))
+		var path: PackedVector2Array = mesh.get_meta(&"stair_centerline_xz")
+		var outline: PackedVector2Array = mesh.get_meta(&"ground_outline_xz")
+		var last := path.size()-1
+		var forward := path[last-1].direction_to(path[last]) * 0.20
+		var l := outline[last]
+		var r := outline[last+1]
+		openings.append(PackedVector2Array([l-forward, r-forward, r+forward, l+forward]))
+		for i in range(1,last):
+			wall(body, "StairEdge", outline[i], outline[i+1], 0.034)
+			wall(body, "StairEdge", outline[-i-1], outline[-i-2], 0.034)
 	var room := PackedVector2Array()
 	for p: Vector2 in [Vector2(214,114), Vector2(451,114), Vector2(451,264), Vector2(214,264)]:
 		room.append(xz(world_at(p)))
@@ -212,9 +218,8 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 		rim.append(well + Vector2.from_angle(TAU * i / 12.0) * Vector2(0.31, 0.25))
 	polygon(body, "WellRim", map_outline(rim))
 	full.get_node("Well").set_meta(&"grass_exclusion_xz", rim)
-	# The classic boundary contains a hand-authored doorway inset. Extract the
-	# section which differs from the pre-interior road: both jambs, side walls
-	# and the diagonal exit retain their exact collision outlines.
+	# Retain the authored doorway and jambs. The V2 west landing now occupies
+	# the southwest corner of the classic rectangular house footprint.
 	var boundary := boundaries.get_node("RoadAndRiverbank") as CollisionPolygon2D
 	var edited := boundary.polygon
 	var original: PackedVector2Array = boundary.get_meta("outdoor_road")
@@ -225,9 +230,20 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 	while tail < mini(edited.size(), original.size()) - first and edited[-tail-1] == original[-tail-1]:
 		tail += 1
 	var segments := PackedVector2Array()
-	for i in range(maxi(0, first-1), mini(edited.size()-1, edited.size()-tail)):
-		segments.append(edited[i])
-		segments.append(edited[i+1])
+	var west_path: PackedVector2Array = full.get_node("AlchemyWestStair").get_meta(&"stair_centerline_xz")
+	var landing := to_pixel(Vector3(west_path[-1].x,0,west_path[-1].y))
+	var cottage_rim := PackedVector2Array()
+	for i in range(maxi(0, first-1), mini(edited.size(), edited.size()-tail+1)):
+		var point := edited[i]
+		if point.is_equal_approx(Vector2(COTTAGE.FOOTPRINT_LEFT,COTTAGE.EXIT_Y)):
+			cottage_rim.append(Vector2(landing.x+23,point.y))
+			cottage_rim.append(landing+Vector2(23,-24))
+			cottage_rim.append(Vector2(point.x,landing.y-32))
+		else:
+			cottage_rim.append(point)
+	for i in cottage_rim.size()-1:
+		segments.append(cottage_rim[i])
+		segments.append(cottage_rim[i+1])
 	var cottage_wall := CollisionShape2D.new()
 	cottage_wall.name = "CottageWalls"
 	var wall_segments := ConcavePolygonShape2D.new()

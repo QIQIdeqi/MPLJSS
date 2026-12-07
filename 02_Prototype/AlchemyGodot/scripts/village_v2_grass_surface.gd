@@ -39,6 +39,9 @@ func setup(full: Node3D) -> void:
 				exclude(outline)
 				if node.has_meta(&"rain_floor_y"):
 					roads.append({"outline": outline, "y": node.get_meta(&"rain_floor_y")})
+				elif node.has_meta(&"stair_centerline_xz"):
+					stone.append(outline)
+					index_polygon(shelter, outline)
 				elif String(node.name).begins_with("StoneBank"):
 					stone.append(outline)
 				else:
@@ -56,14 +59,13 @@ func setup(full: Node3D) -> void:
 				timber.append(footprint)
 	for row: Array in full.layout.farm:
 		exclude(full.ground_outline(full.points(row)), true)
-	for walkway: Array in [full.layout.bridges, full.layout.stairs]:
-		for row: Dictionary in walkway:
-			var a := Vector2(row.a[0], row.a[2])
-			var b := Vector2(row.b[0], row.b[2])
-			var edge := a.direction_to(b).orthogonal() * float(row.width) * 0.5
-			var deck := PackedVector2Array([a - edge, b - edge, b + edge, a + edge])
-			timber.append(deck)
-			exclude(deck, true)
+	for row: Dictionary in full.layout.bridges:
+		var a := Vector2(row.a[0], row.a[2])
+		var b := Vector2(row.b[0], row.b[2])
+		var edge := a.direction_to(b).orthogonal() * float(row.width) * 0.5
+		var deck := PackedVector2Array([a - edge, b - edge, b + edge, a + edge])
+		timber.append(deck)
+		exclude(deck, true)
 
 func exclude(outline: PackedVector2Array, blocks_rain := false) -> void:
 	index_polygon(exclusions, outline)

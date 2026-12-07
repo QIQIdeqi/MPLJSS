@@ -73,6 +73,7 @@ func run() -> void:
 	check(rig.camera.current and rig.camera.projection == Camera3D.PROJECTION_PERSPECTIVE and
 			rig.sun.shadow_enabled and rig.atmosphere == rig.get_world_3d().environment, "perspective camera, sky and shadow light are active")
 	await check_world_coordinates()
+	await check_alchemy_stairs(scene)
 	await check_garden(scene.full_layout)
 	await check_mill_garden(scene)
 	await check_fishing_landing()
@@ -111,6 +112,80 @@ func run() -> void:
 	await check_story()
 	print("VILLAGE_MAIN_V2 failures=", failures)
 	quit(1 if failures else 0)
+
+func check_alchemy_stairs(scene: Node3D) -> void:
+	var layout = village.village_layout
+	var original: Vector2 = village.player.position
+	for row: Dictionary in scene.full_layout.layout.stairs:
+		var stair := scene.full_layout.get_node(NodePath(row.id)) as MeshInstance3D
+		var line: PackedVector2Array = stair.get_meta(&"stair_centerline_xz")
+		var halfway := line[line.size() / 2]
+		var chord := Geometry2D.get_closest_point_to_segment(halfway, line[0], line[-1])
+		check(halfway.distance_to(chord) > 0.10 and scene.grass_surface.dry_surface_at(halfway) == &"stone"
+			and is_nan(scene.grass_surface.puddle_ground_height(halfway)), "%s bends around the terrace on dry stone" % row.id)
+		village.player.position = layout.to_pixel(Vector3(line[0].x, 0, line[0].y))
+		var traversed := true
+		var issue := ""
+		for direction in [1, -1]:
+			var waypoints := line.duplicate()
+			if direction == -1:
+				waypoints.reverse()
+			var previous_y: float = layout.world_at(village.player.position).y
+			for point in waypoints:
+				if not await walk_to(layout.to_pixel(Vector3(point.x, 0, point.y))):
+					issue = " blocked on the way to %s at %s" % [point, layout.world_at(village.player.position)]
+					traversed = false
+					break
+				var y: float = layout.world_at(village.player.position).y
+				if (y - previous_y) * direction < -0.025 or absf(y - previous_y) > 0.20:
+					issue = " height %.3f -> %.3f at %s" % [previous_y, y, point]
+					traversed = false
+					break
+				previous_y = y
+			if not traversed:
+				break
+			var endpoint_y: float = row.b[1] if direction == 1 else row.a[1]
+			traversed = absf(previous_y - endpoint_y) < 0.09
+			if not traversed:
+				if issue.is_empty():
+					issue = " landing height %.3f" % previous_y
+				break
+			if direction == 1:
+				await check_stair_doorway(row.id, layout.to_pixel(Vector3(line[-1].x, 0, line[-1].y)))
+		check(traversed, "%s walks up and down to its authored landings without a height jump%s" % [row.id, issue])
+	village.player.position = original
+
+func check_stair_doorway(stair_id: String, landing: Vector2) -> void:
+	var exterior: Node3D = village.village_view.world_view.cottage_art.exterior
+	var sill := exterior.get_node_or_null("DoorSill") as MeshInstance3D
+	if not check(sill != null and sill.is_visible_in_tree(), "%s sees the exterior door sill" % stair_id):
+		return
+	var center: Vector2 = village.village_layout.to_pixel(sill.to_global(sill.get_aabb().get_center()))
+	var approach := center + Vector2.DOWN * 26.0
+	# Round the corner of the house first, before crossing in front of its door.
+	var corner := Vector2(landing.x + signf(center.x - landing.x) * 9.0, approach.y)
+	var saved: Dictionary = village.profile_store.snapshot()
+	var reached: bool = await door_route([corner, approach, center + Vector2.UP * 24.0], ["landing to front walk", "front walk to sill", "through sill"])
+	await frames(20)
+	check(reached and village.cottage.interior_t == 1.0, "%s reaches and enters the visible doorway by walking (interior %.2f)" % [stair_id, village.cottage.interior_t])
+	var outside: bool = await door_route([approach], ["sill to front walk"])
+	await frames(20)
+	var returned: bool = outside and village.cottage.interior_t == 0.0 and await door_route([corner, landing], ["front walk to stair", "return to landing"])
+	check(returned and saved == village.profile_store.snapshot(), "%s returns from the room to its landing with the same story progress" % stair_id)
+
+func door_route(points: Array[Vector2], labels: Array[String]) -> bool:
+	for i in points.size():
+		if await walk_to(points[i]):
+			continue
+		var actor: CharacterBody2D = village.player
+		var hit := KinematicCollision2D.new()
+		var obstruction := "no collision"
+		if actor.test_move(actor.global_transform, points[i] - actor.position, hit):
+			var obstacle := hit.get_collider_shape() as Node
+			obstruction = String(obstacle.name)
+		print("DOOR_ROUTE ", labels[i], " feet=", actor.position, " goal=", points[i], " ", obstruction)
+		return false
+	return true
 
 func check_mill_garden(scene: Node3D) -> void:
 	var layout = village.village_layout

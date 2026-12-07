@@ -42,6 +42,7 @@ func build() -> void:
 	full_layout.name = "FullVillage"
 	add_child(full_layout)
 	full_layout.build(self)
+	preload("res://scripts/village_v2_alchemy_garden.gd").build(full_layout)
 	_place_fishing_bank_rocks()
 	# This is the one enterable house. The live doorway and interior control
 	# movement here, including the short walk behind the front wall.
@@ -179,7 +180,7 @@ func bind_outdoor(rig: Node3D) -> void:
 	var roadside_index := 0
 	for child in full_layout.find_children("*", "Sprite3D", true, false):
 		var card := child as Sprite3D
-		if card.name == &"Pine" or String(card.get_parent().name).begins_with("YoungFir") or card.has_meta("village_fishing_canopy"):
+		if card.name == &"Pine" or String(card.get_parent().name).begins_with("YoungFir") or card.has_meta("village_fishing_canopy") or card.has_meta("village_alchemy_canopy"):
 			_bind_card(card, 0, card_materials)
 		elif card.get_meta("village_art_role", "") == "RoadLamp":
 			# The light is a child of the production rig, driven by its shared TOD.

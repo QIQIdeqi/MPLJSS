@@ -1,14 +1,12 @@
 extends Node3D
 
-const EXTERIOR := preload("res://scripts/hd_cottage_exterior.gd")
 const STATE := preload("res://scripts/cottage_interior.gd")
 const BUILDING := preload("res://scripts/hd_village_building.gd")
 const TERRAIN := preload("res://scripts/hd_village_terrain.gd")
-const ROOF := preload("res://art/village_hd/cottage/Cottage_Roof.png")
+const APOTHECARY := preload("res://scripts/village_v2_apothecary.gd")
 const BASE := preload("res://art/village_hd/cottage/Cottage_InteriorBase.png")
 const FOUNDATION := preload("res://art/village_hd/cottage/Cottage_InteriorFoundation.svg")
 const BENCH := preload("res://art/village_hd/cottage/Cottage_Workbench.png")
-const FRONT := preload("res://art/village_hd/cottage/Cottage_FrontWall.png")
 const INTERIOR_FRONT := preload("res://art/village_hd/cottage/Cottage_InteriorFrontWall.png")
 const SILHOUETTE := [
 	Vector2(52, 362), Vector2(297, 285), Vector2(548, 353),
@@ -25,12 +23,10 @@ var stone_support: MeshInstance3D
 var door_step: MeshInstance3D
 var contact_materials: Array[StandardMaterial3D] = []
 var roof_snow: ShaderMaterial
-var exterior: EXTERIOR
-var roof: Sprite3D
+var exterior: APOTHECARY
 var base: Sprite3D
 var foundation: Sprite3D
 var bench: Sprite3D
-var front: Sprite3D
 var interior_front: Sprite3D
 var lamp: OmniLight3D
 var exit_beacon: MeshInstance3D
@@ -44,20 +40,11 @@ func setup(world: Node3D, height: float, coordinates: VILLAGE_LAYOUT) -> void:
 	base = add_slice(world, BASE, "InteriorBase", interior_height, -3)
 	bench = add_slice(world, BENCH, "Workbench", interior_height, -2)
 	interior_front = add_slice(world, INTERIOR_FRONT, "InteriorFrontWall", interior_height, 3)
-	roof = add_slice(world, ROOF, "Roof", height, 2)
-	roof_snow = BUILDING.snow_material(ROOF, 1)
-	roof_snow.render_priority = 2
-	roof.material_override = roof_snow
-	front = add_slice(world, FRONT, "SouthWall", height, 3)
-	# An alpha-blended front wall inherits the distant backdrop's depth during
-	# DOF. Match the roof's cutout/depth pass, including its doorway fade.
-	var wall_material := BUILDING.snow_material(FRONT, 1)
-	wall_material.render_priority = 3
-	front.material_override = wall_material
-	exterior = EXTERIOR.new()
-	exterior.name = "ProjectedExterior"
+	exterior = APOTHECARY.new()
+	exterior.name = "ReferenceExterior"
 	add_child(exterior)
-	exterior.build_exterior(roof, front, roof_snow, wall_material)
+	exterior.build(height, to_local(mapping.world_at(STATE.DOOR)), mapping)
+	roof_snow = exterior.roof_snow
 	lamp = OmniLight3D.new()
 	lamp.name = "CottageInteriorLight"
 	lamp.light_color = Color("#FFB968")
@@ -180,12 +167,7 @@ func finish_contact_mesh(surface: SurfaceTool, node_name: String, color: Color) 
 
 
 func apply(t: float) -> void:
-	roof.set_instance_shader_parameter("card_opacity", 1.0 - t)
-	roof.hide()
-	front.modulate.a = 1.0 - t
-	front.set_instance_shader_parameter("card_opacity", 1.0 - t)
-	front.hide()
-	exterior.set_cutaway(t)
+	exterior.set_opacity(1.0 - t)
 	interior_front.modulate.a = t * 0.28
 	interior_front.visible = t > 0.0
 	base.modulate.a = t
@@ -205,8 +187,8 @@ func apply(t: float) -> void:
 	exit_beacon.visible = t > 0.0
 	beacon_material.albedo_color = Color(1.0, 0.72, 0.4, 0.33 * t)
 
-func update_exterior_occlusion(eye: Vector3, feet: Vector3, delta: float) -> void:
-	exterior.update_fade(eye, feet, delta)
+func update_exterior_occlusion(eye: Vector3, feet: Vector3, body_height: float, delta: float) -> void:
+	exterior.update_occlusion(eye, feet, body_height, delta)
 
 
 func project_hull(camera: Camera3D) -> PackedVector2Array:

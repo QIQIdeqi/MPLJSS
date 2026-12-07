@@ -5,6 +5,7 @@ const DATA := ASSET_DIR + "full_restoration/layout.json"
 const FACETS := preload("res://scripts/village_v2_faceted_landmark.gd")
 const CORNER_HOUSE := preload("res://scripts/village_v2_corner_house.gd")
 const FARM_SAMPLE := preload("res://scenes/village_v2_farm_edge_sample.tscn")
+const TERRACE_STAIRS := preload("res://scripts/village_v2_terrace_stairs.gd")
 const GARDEN_CROPS := [
 	["carrot_top", "sprout", "carrot_top", "sprout", "carrot_top", "sprout", "carrot_top"],
 	["cabbage", "lettuce", "cabbage", "cabbage", "lettuce", "cabbage", "lettuce"],
@@ -48,34 +49,30 @@ func build(world: Node3D) -> void:
 	build_garden()
 	preload("res://scripts/village_v2_farm_props.gd").build(self)
 	for bridge in layout.bridges:
-		walkway(bridge, true)
+		build_bridge(bridge)
 	var platform := points(layout.platform)
 	var perimeter := PackedVector2Array()
 	for p in platform:
 		perimeter.append(Vector2(p.x,p.z))
+	var stone := TERRACE_STAIRS.stone_material()
+	var mouths: Array[PackedVector2Array] = []
 	for stair in layout.stairs:
-		var end := vec(stair.b)
-		var start := vec(stair.a)
-		var ahead := Vector2(end.x-start.x,end.z-start.z).normalized()
-		var edge := ahead.orthogonal()*float(stair.width)*0.5
-		var center := Vector2(end.x,end.z)
-		perimeter.append(center-edge)
-		perimeter.append(center+edge)
-		walkway(stair,false)
+		var mesh := TERRACE_STAIRS.build(self,stair,stone)
+		var path: PackedVector2Array = mesh.get_meta(&"stair_centerline_xz")
+		var rim: PackedVector2Array = mesh.get_meta(&"ground_outline_xz")
+		var last := path.size()-1
+		perimeter.append(rim[last])
+		perimeter.append(rim[last+1])
+		mouths.append(PackedVector2Array([path[last-1],path[last]]))
 	var platform_points := PackedVector3Array()
 	var hull := Geometry2D.convex_hull(perimeter)
 	hull.remove_at(hull.size()-1)
-	for stair in layout.stairs:
-		var end := vec(stair.b)
-		var start := vec(stair.a)
-		hull = clip_platform(hull,Vector2(end.x,end.z),Vector2(end.x-start.x,end.z-start.z).normalized())
+	for mouth in mouths:
+		hull = clip_platform(hull,mouth[1],mouth[0].direction_to(mouth[1]))
 	for point in hull:
 		platform_points.append(Vector3(point.x,0.71,point.y))
 	surface("AlchemyTerrace", platform_points, host._tiled_mat("tile_dirt_road.png",Vector3.ONE), true)
-	for i in platform_points.size():
-		var a := platform_points[i]
-		var b := platform_points[(i+1)%platform_points.size()]
-		mesh_beam("TerraceFoundation", a-Vector3.UP*0.33,b-Vector3.UP*0.33,0.24,0.64, host._tiled_mat("tile_stone_bank.png",Vector3.ONE))
+	TERRACE_STAIRS.foundation(self,platform_points,stone)
 	place_landmarks()
 	place_greenery()
 	preload("res://scripts/village_v2_mill_garden.gd").build(self)
@@ -335,7 +332,7 @@ func water(north: PackedVector3Array,south: PackedVector3Array) -> void:
 	var water_node := add_mesh("River",tool.commit(),mat,false)
 	water_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-func walkway(data: Dictionary, is_bridge: bool) -> void:
+func build_bridge(data: Dictionary) -> void:
 	var a := vec(data.a)
 	var b := vec(data.b)
 	var width: float = data.width
@@ -348,8 +345,8 @@ func walkway(data: Dictionary, is_bridge: bool) -> void:
 	var dark := StandardMaterial3D.new()
 	dark.albedo_color = Color("#694325")
 	for i in range(steps):
-		var p := tread(a,b,float(i)/steps,data,is_bridge)
-		var q := tread(a,b,float(i+1)/steps,data,is_bridge)
+		var p := bridge_point(a,b,float(i)/steps,data)
+		var q := bridge_point(a,b,float(i+1)/steps,data)
 		var needed := (q-p).cross(side).y > 0.0
 		if needed:
 			emit_triangle(deck,p-side,p+side,q-side)
@@ -358,19 +355,17 @@ func walkway(data: Dictionary, is_bridge: bool) -> void:
 			emit_triangle(deck,p-side,q-side,p+side)
 			emit_triangle(deck,q-side,q+side,p+side)
 		mesh_beam("TreadJoint",p-side+Vector3.UP*0.009,p+side+Vector3.UP*0.009,0.021,0.012,dark)
-		if is_bridge:
-			for sign_side in [-1.0,1.0]:
-				var offset: Vector3 = side * sign_side + Vector3.UP*0.34
-				mesh_beam("Handrail",p+offset,q+offset,0.075,0.07,mat)
-				if i % 4 == 0:
-					var pole: Vector3 = p + side*sign_side
-					host._textured_box(self,"BridgePost",pole+Vector3.UP*0.17,Vector3(0.09,0.35,0.09),"tile_bridge_plank.png",false,0)
+		for sign_side in [-1.0,1.0]:
+			var offset: Vector3 = side * sign_side + Vector3.UP*0.34
+			mesh_beam("Handrail",p+offset,q+offset,0.075,0.07,mat)
+			if i % 4 == 0:
+				var pole: Vector3 = p + side*sign_side
+				host._textured_box(self,"BridgePost",pole+Vector3.UP*0.17,Vector3(0.09,0.35,0.09),"tile_bridge_plank.png",false,0)
 	add_mesh(data.id,deck.commit(),mat,true)
 
-func tread(a: Vector3,b: Vector3,t: float,data: Dictionary, is_bridge: bool) -> Vector3:
+func bridge_point(a: Vector3,b: Vector3,t: float,data: Dictionary) -> Vector3:
 	var p := a.lerp(b,t)
-	if is_bridge:
-		p.y += sin(PI*t)*float(data.rise)
+	p.y += sin(PI*t)*float(data.rise)
 	return p
 
 func mesh_beam(node_name: String,a: Vector3,b: Vector3,width: float,height: float,material: Material) -> void:
