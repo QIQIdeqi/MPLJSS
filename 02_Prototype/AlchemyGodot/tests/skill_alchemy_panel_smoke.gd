@@ -118,11 +118,21 @@ func _run() -> void:
 	var replacement_draft := _ids(field)
 	_check(field.skill_points == 0 and replacement_draft != prior_draft and replacement_draft.size() <= 3,
 		"Reroll consumes exactly one point and swaps offers")
+	var original_card := panel.find_child("Candidate1", true, false) as PanelContainer
+	var original_edge := (original_card.get_theme_stylebox("panel") as StyleBoxFlat).border_color
+	var original_badge := original_card.find_child("QualityBadge", true, false) as TextureRect
+	var original_icon: Texture2D = original_badge.texture if original_badge != null else null
+	var original_quality := original_badge.tooltip_text if original_badge != null else ""
 	var original_slots := manager.runtimes.map(func(rt: SkillRuntime) -> StringName: return rt.skill_id)
 	(panel.find_child("PickDraft1", true, false) as Button).pressed.emit()
 	_check(panel._incoming == replacement_draft[0] and panel._outgoing.is_empty(), "Full roster only arms replacement")
 	var peek := panel.find_child("InspectSlot2", true, false) as Button
 	peek.pressed.emit()
+	var inspected_card := panel.find_child("EquippedSkillDetails", true, false) as PanelContainer
+	var inspected_badge := inspected_card.find_child("QualityBadge", true, false) as TextureRect
+	_check(inspected_badge != null and inspected_badge.texture == PANEL.QUALITY.icon_for(original_slots[1])
+		and (inspected_card.get_theme_stylebox("panel") as StyleBoxFlat).border_width_left == 3,
+		"Inspecting a replacement target shows the existing skill's own quality")
 	_check(panel._incoming == replacement_draft[0] and panel._outgoing.is_empty() and field.skill_points == 0
 		and panel.find_child("InspectedSkillLevel", true, false).text == "Lv.3",
 		"Reading details during replacement does not stage a removal or touch the paid draft")
@@ -135,6 +145,15 @@ func _run() -> void:
 		"Replacement uses the same separated candidate title/cooldown/effect structure")
 	var confirm := panel.find_child("ConfirmReplacement", true, false) as Button
 	_check(confirm != null and confirm.disabled, "Replacement cannot confirm before choosing exact slot")
+	var replacement_badge := panel.find_child("QualityBadge", true, false) as TextureRect
+	var replacement_paper: Node = replacement_badge
+	while replacement_paper != null and not replacement_paper is PanelContainer:
+		replacement_paper = replacement_paper.get_parent()
+	_check(original_icon != null and replacement_badge != null and replacement_badge.texture == original_icon
+		and replacement_badge.tooltip_text == original_quality and not original_quality.is_empty()
+		and replacement_paper != null and ((replacement_paper as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat).border_color == original_edge
+		and confirm.accessibility_description.contains(original_quality),
+		"Replacement preview preserves the incoming card's quality icon, border and accessible description")
 	(panel.find_child("ChooseSlot4", true, false) as Button).pressed.emit()
 	await process_frame
 	await process_frame
@@ -305,6 +324,12 @@ func _verify_equipped_tags(panel: Control, equipped: Array, replacing: bool) -> 
 		var type_icon := tag_area.find_child("CategoryGlyph", true, false) as TextureRect
 		var action_prefix := "ChooseSlot" if replacing else "UpgradeSlot"
 		var action := row.find_child(action_prefix + str(index + 1), true, false) as Button
+		if replacing:
+			var badge := row.find_child("SlotQualityBadge", true, false) as TextureRect
+			_check(badge != null and badge.texture == PANEL.QUALITY.icon_for(rt.skill_id)
+				and (row.get_theme_stylebox("panel") as StyleBoxFlat).border_width_left == 2
+				and action.accessibility_description.contains(PANEL.QUALITY.quality_label(rt.skill_id)),
+				"Replaceable slot %d shows its base skill quality" % (index + 1))
 		attrs[attr.text] = true
 		cats[category.text] = true
 		correct = correct and title.text == rt.base.name and level.text == "Lv.%d" % rt.level and \

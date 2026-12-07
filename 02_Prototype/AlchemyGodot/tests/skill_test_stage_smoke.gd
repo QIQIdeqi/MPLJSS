@@ -1,6 +1,7 @@
 extends SceneTree
 
 const SKILLS := preload("res://data/skills/skill_data.gd")
+const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 const CATALOG := preload("res://scripts/alchemy/workshop_catalog.gd")
 const MENU_PATH := "res://scenes/menu.tscn"
@@ -82,6 +83,18 @@ func _test_panel() -> void:
 	if not _check(equip != null and combo != null and panel._levels.size() == 5,
 		"Panel wires real equip, level and combination controls"):
 		return
+	for row: Dictionary in SKILLS.ROWS:
+		var name_button := panel._skill_names.get(row.id) as Button
+		var label := QUALITY.quality_label(row.id) + "品质"
+		var normal := name_button.get_theme_stylebox("normal") as StyleBoxFlat
+		var selected := name_button.get_theme_stylebox("pressed") as StyleBoxFlat
+		_check(name_button.icon != null and name_button.icon == QUALITY.icon_for(row.id) and name_button.tooltip_text.contains(label)
+			and normal != null and selected != null and normal.border_width_left >= 2
+			and selected.border_color == normal.border_color, "Test selector shows the skill's quality in both states for %s" % row.name)
+	for chain: Dictionary in SKILLS.CHAINS:
+		var preset := panel._combo_buttons.get(chain.id) as Button
+		_check(preset != null and preset.icon == null and not preset.has_theme_stylebox_override("normal")
+			and not preset.tooltip_text.contains("品质"), "Combo preset has no basic-skill decoration for %s" % chain.name)
 	_stage.clear_test_skills()
 	equip.pressed.emit()
 	var flask := _skills.runtime_for(&"sk_blast_flask")

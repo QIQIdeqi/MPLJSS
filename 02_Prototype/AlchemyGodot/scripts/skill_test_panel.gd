@@ -1,6 +1,7 @@
 extends Control
 
 const SKILLS := preload("res://data/skills/skill_data.gd")
+const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 const RUNE_CATALOG := preload("res://scripts/alchemy/workshop_catalog.gd")
 const COMBO_TIPS := {
@@ -257,6 +258,13 @@ func _build_lists() -> void:
 		name_button.add_theme_stylebox_override("pressed", _selection_style)
 		name_button.add_theme_font_size_override("font_size", 15)
 		name_button.tooltip_text = skill.get("description", "点击选择并调整技能等级")
+		var quality_name := QUALITY.quality_label(id)
+		if not quality_name.is_empty():
+			QUALITY.style_choice_button(name_button, id)
+			name_button.icon = QUALITY.icon_for(id)
+			name_button.add_theme_constant_override("icon_max_width", 18)
+			name_button.tooltip_text = "%s品质\n%s" % [quality_name, name_button.tooltip_text]
+			name_button.accessibility_description = name_button.tooltip_text
 		_skill_names[id] = name_button
 		var toggle := _button(row, "", _toggle_skill.bind(id))
 		toggle.name = "Equip_" + String(id)
