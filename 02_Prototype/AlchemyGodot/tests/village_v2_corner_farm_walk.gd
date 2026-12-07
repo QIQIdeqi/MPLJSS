@@ -29,7 +29,7 @@ func run() -> void:
 		push_error("Integrated scene requires SWCornerHouse facets and FarmSample")
 		quit(1)
 		return
-	check(house.position.distance_to(Vector3(-7.74, 0, 6.02)) < 0.005, "corner doorstep at the southwest edge")
+	check(house.position.distance_to(Vector3(-6.44, 0, 5.96)) < 0.005, "corner doorstep at the southwest art anchor")
 	check(model.has_node("Foundation") and house.has_node("ContactShadow"), "fixed foundation and contact shadow")
 	check(model.layers.size() == 23, "all 23 corner house facets registered in sync layers")
 	await physics_frame

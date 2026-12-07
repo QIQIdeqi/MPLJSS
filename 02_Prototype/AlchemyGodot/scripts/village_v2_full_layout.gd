@@ -75,6 +75,7 @@ func build(world: Node3D) -> void:
 	TERRACE_STAIRS.foundation(self,platform_points,stone)
 	place_landmarks()
 	place_greenery()
+	preload("res://scripts/village_v2_se_street_env.gd").build(self)
 	preload("res://scripts/village_v2_mill_garden.gd").build(self)
 
 func build_garden() -> void:
@@ -435,8 +436,16 @@ func place_landmarks() -> void:
 			group.add_child(model)
 			model.rotation_degrees.y = -34.0 if asset=="barn" else -40.0
 			width = 3.30 if asset=="barn" else 2.75
-			model.build(asset,width,height,1.9 if asset=="barn" else 1.58,self)
-			host._solid(model,"Footprint",Vector3(0,0.48,-0.43),Vector3(width*0.82,0.96,1.05))
+			# PaintedFacets depth (20261207f): barn 2.10 / smith 2.55 + InnerBack; not HD shells.
+			var depth := 2.10 if asset=="barn" else 2.55
+			model.build(asset,width,height,depth,self)
+			if asset == "barn":
+				# Cover full painted depth to front (z≈±1.05). Old box ended ~z=0.195 → walk-through.
+				# Front edge at threshold; not past well (~0.58m outside front).
+				host._solid(model, "Footprint", Vector3(0, 0.48, 0.0), Vector3(width * 0.82, 0.96, depth))
+			else:
+				var foot_z := 1.55
+				host._solid(model, "Footprint", Vector3(0, 0.48, -0.43), Vector3(width * 0.82, 0.96, foot_z))
 			landmark_facets.append(model)
 		else:
 			var sprite := card(group,"Card",asset,Vector3.ZERO,height)
@@ -479,18 +488,20 @@ func place_greenery() -> void:
 		add_child(group,true)
 		card(group,"Pine","full_restoration/"+name_shape+".png",Vector3.ZERO,size)
 		host._add_contact_shadow(group,size*0.55,size*0.25)
-	for i in range(30):
-		var x := -23.0+i*1.60
-		var z := -8.9+1.5*sin(i*3.05)
-		var size := 0.95+0.42*(1.0+sin(i*1.43))
+	for i in range(38):
+		var x := -24.0+i*1.28
+		var z := -8.7+1.35*sin(i*3.05)
+		var size := 1.12+0.48*(1.0+sin(i*1.43))
 		var tree := card(self,"RearPine","full_restoration/pine_tall.png",Vector3(x,0,z),size)
-		tree.modulate = Color(0.76,0.85,0.79)
+		tree.modulate = Color(0.52,0.62,0.48)
 	for i in range(3):
-		var row := card(self,"ForestRidge","block1_sw/bg_far_pine.png",Vector3(-19+i*19,-1.65,-14.0),1.55)
+		var row := card(self,"ForestRidge","block1_sw/bg_far_pine.png",Vector3(-19+i*19,-1.55,-13.4),1.85)
 		row.shaded = false
+		row.modulate = Color(0.62,0.70,0.58)
 		row.rotation_degrees.x = 0
-		var mountain := card(self,"MountainRidge","block1_sw/bg_far_mountain.png",Vector3(-24+i*24,-4.05,-21.0),2.15)
+		var mountain := card(self,"MountainRidge","block1_sw/bg_far_mountain.png",Vector3(-24+i*24,-3.75,-20.2),2.45)
 		mountain.shaded = false
+		mountain.modulate = Color(0.78,0.74,0.68)
 		mountain.rotation_degrees.x = 0
 	var bushes: Array = [Vector3(-10.9,0,-3.3),Vector3(-8.9,0,-3.08),Vector3(-5.6,0,-2.9),
 		Vector3(-4.8,0,-2.48),Vector3(-3.9,0,-2.25),Vector3(-0.7,0,-2.8),Vector3(1.4,0,-2.8),

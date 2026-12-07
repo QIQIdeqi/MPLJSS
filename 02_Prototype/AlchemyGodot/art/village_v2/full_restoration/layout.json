@@ -607,7 +607,7 @@
     },
     {
       "id": "SouthEast3",
-      "asset": "full_restoration/se_house1_clean.png",
+      "asset": "full_restoration/se_house3_clean.png",
       "position": [
         7.0639,
         0,
@@ -629,9 +629,9 @@
       "id": "SWCornerHouse",
       "asset": "block1_sw/building_sw_corner_full.png",
       "position": [
-        -7.74,
+        -6.44,
         0,
-        6.02
+        5.96
       ],
       "height": 1.88
     }

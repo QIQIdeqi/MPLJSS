@@ -1,0 +1,46 @@
+{
+  "id": "smithy_forge_fire",
+  "atlas": "forge_fire_atlas.png",
+  "frames": 6,
+  "frame_size_px": [
+    32,
+    32
+  ],
+  "layout": "horizontal_strip",
+  "fps": 10,
+  "frame_duration_ms": 100,
+  "loop": "forward",
+  "ping_pong": false,
+  "anchor": "bottom_center",
+  "world_height_m": 0.62,
+  "material": "Sprite3D unshaded or additive alpha; transparent BG",
+  "mount_local_to_smithy_facets": {
+    "approx_xyz_range": {
+      "x": [
+        0.45,
+        0.65
+      ],
+      "y": [
+        0.5,
+        0.8
+      ],
+      "z": 0.8
+    },
+    "suggested_xyz": [
+      0.55,
+      0.65,
+      0.8
+    ],
+    "note": "Under Smithy PaintedFacets, at forge mouth; +local Z in front of front gable. After group yaw -40°. Snap by eye into arched hearth on smith_front. Sprite3D unshaded/emissive. Keep or boost Omni at +(0.15, 0.78, 0.35) range 2.05."
+  },
+  "source": "sprite-gen 3.5.0 pixel-draw from authored grid.txt (no cloud gen; cost_usd=0)",
+  "license": "project art via sprite-gen skill (aldegad/sprite-gen 3.5.0 @ 419f02c); grid authored for Greyford smithy",
+  "omni_lamp_local": {
+    "offset": [
+      0.15,
+      0.78,
+      0.35
+    ],
+    "range": 2.05
+  }
+}

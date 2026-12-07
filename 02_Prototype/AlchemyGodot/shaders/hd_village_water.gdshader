@@ -1,9 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
-uniform vec4 shallow_color : source_color = vec4(0.27, 0.60, 0.55, 1.0);
-uniform vec4 deep_color : source_color = vec4(0.06, 0.26, 0.29, 1.0);
-uniform vec4 foam_color : source_color = vec4(0.69, 0.86, 0.75, 1.0);
+uniform vec4 shallow_color : source_color = vec4(0.38, 0.44, 0.36, 1.0);
+uniform vec4 deep_color : source_color = vec4(0.14, 0.20, 0.18, 1.0);
+uniform vec4 foam_color : source_color = vec4(0.70, 0.74, 0.62, 1.0);
 uniform float flow_speed : hint_range(0.0, 3.0) = 0.36;
 
 void fragment() {

@@ -84,68 +84,17 @@ func _yard_prop(yard: String, kind: String, at: Vector3, height: float, yaw: flo
 
 
 func build_native_landmark(group: Node3D, row: Dictionary) -> bool:
-	# The reference scene keeps its painted versions. The playable town places
-	# its live meshes at those same feet, with no duplicate facade or shadow.
-	if HOMES.has(row.id):
-		var cfg: Dictionary = HOMES[row.id]
-		var height: float = row.height
-		var house := HOUSE.new()
-		house.name = "House3D"
-		group.add_child(house)
-		snowy_materials.append(house.setup(Vector2.ZERO, height, cfg.yaw, cfg.depth, false, cfg.tint, false, true))
-		house.scale.x = cfg.width
-		houses.append(house)
-		var depth: float = height * cfg.depth
-		var centre := house.basis * Vector3(0, height * 0.25, -depth * 0.5)
-		var body := _solid(group, "Footprint", centre, Vector3(height * float(cfg.width), height * 0.50, depth))
-		body.rotation.y = house.rotation.y
-		_add_contact_shadow(house, height * 1.07, depth)
-		house.get_node("ContactShadow").position.z = -depth * 0.5
-		return true
-	match row.id:
-		"Watermill":
-			var mill := preload("res://scripts/village_v2_watermill.gd").new()
-			mill.name = "WatermillFacets"
-			group.add_child(mill)
-			mill.build_mill(full_layout, float(row.height))
-			full_layout.landmark_facets.append(mill)
-			# Retain the painted building's walkable approaches and door anchor.
-			var width := float(row.height) * mill.CANVAS.aspect()
-			_solid(group, "Footprint", Vector3(0, 0.44, -0.20), Vector3(width * 0.65, 0.88, 0.46))
-			_add_contact_shadow(group, width * 0.92, 0.56)
-		"Well":
-			well = WELL.new()
-			well.name = "Well3D"
-			group.add_child(well)
-			snowy_materials.append(well.setup(Vector2.ZERO, float(row.height), true))
-			_add_contact_shadow(group, 0.74, 0.48)
-		"Granary":
-			warehouse = WAREHOUSE.new()
-			warehouse.name = "Warehouse3D"
-			group.add_child(warehouse)
-			snowy_materials.append(warehouse.setup(Vector2.ZERO, WAREHOUSE.DEFAULT_HEIGHT, -34.0, Color.WHITE, true))
-			# The legacy origin sits in front of the threshold. Centre the
-			# 1.64 x 1.40 roof on the reference's 3.30 x 1.90 footprint.
-			warehouse.scale = Vector3(3.30 / 1.64, float(row.height) / 1.88, 1.90 / 1.40)
-			warehouse.position = warehouse.basis * Vector3(0, 0, 0.78)
-			var body := _solid(group, "Footprint", Vector3.UP * 0.47, Vector3(2.56, 0.94, 1.46))
-			body.rotation.y = warehouse.rotation.y
-			_add_contact_shadow(group, 3.0, 1.56)
-		"Smithy":
-			workshop = WORKSHOP.new()
-			workshop.name = "Workshop3D"
-			group.add_child(workshop)
-			snowy_materials.append(workshop.setup(Vector2.ZERO, WORKSHOP.DEFAULT_HEIGHT, -40.0, Color.WHITE, true))
-			workshop.scale = Vector3(2.75 / 1.34, float(row.height) / 1.62, 1.58 / 1.20)
-			workshop.position = workshop.basis * Vector3(0, 0, 0.38)
-			# Collide with the back and left walls; the open forge front is usable.
-			var rear := _solid(group, "BackWallBody", workshop.transform * Vector3(0, 0.40, -0.84), Vector3(2.13, 1.0, 0.16))
-			rear.rotation.y = workshop.rotation.y
-			var side := _solid(group, "SideWallBody", workshop.transform * Vector3(-0.51, 0.40, -0.37), Vector3(0.16, 1.0, 1.26))
-			side.rotation.y = workshop.rotation.y
-			_add_contact_shadow(group, 2.45, 1.36)
-		_:
-			return false
+	# ponytail: only Watermill native facets; Well stays CardDepth this round (review2).
+	if row.id != "Watermill":
+		return false
+	var mill := preload("res://scripts/village_v2_watermill.gd").new()
+	mill.name = "WatermillFacets"
+	group.add_child(mill)
+	mill.build_mill(full_layout, float(row.height))
+	full_layout.landmark_facets.append(mill)
+	var width := float(row.height) * mill.CANVAS.aspect()
+	_solid(group, "Footprint", Vector3(0, 0.44, -0.20), Vector3(width * 0.65, 0.88, 0.46))
+	_add_contact_shadow(group, width * 0.92, 0.56)
 	return true
 
 
@@ -153,7 +102,12 @@ func bind_outdoor(rig: Node3D) -> void:
 	rig.well_3d = well
 	rig.warehouse_3d = warehouse
 	rig.workshop_3d = workshop
-	rig.add_lamp_at_world(workshop.get_light_world_position(), 2.05)
+	# Forge pool: painted smith has no Workshop3D light anchor; park a lamp at the smithy feet.
+	var smith := full_layout.get_node_or_null("Smithy") as Node3D
+	if workshop != null:
+		rig.add_lamp_at_world(workshop.get_light_world_position(), 2.05)
+	elif smith != null:
+		rig.add_lamp_at_world(smith.global_position + Vector3(0.15, 0.78, 0.35), 2.05)
 	# These cards share the original village's alpha-aware foreground and roof snow.
 	var card_materials: Dictionary[Texture2D, ShaderMaterial] = {}
 	for row: Dictionary in full_layout.layout.buildings:
@@ -205,7 +159,8 @@ func bind_outdoor(rig: Node3D) -> void:
 		if card.name in [&"ContactShadow", &"ForestRidge", &"MountainRidge"] or not card.visible:
 			continue
 		var parent_name := String(card.get_parent().name)
-		if parent_name == "Alchemy" or absf(card.rotation_degrees.x) > 70.0:
+		# Alchemy + Runegate: not blanket snowy_materials (gate portal must stay teal).
+		if parent_name == "Alchemy" or parent_name == "Runegate" or absf(card.rotation_degrees.x) > 70.0:
 			continue
 		var role := String(card.get_meta("village_art_role", card.name)) + " " + parent_name
 		var piece := projected_scenery.project(card, role)
@@ -213,6 +168,16 @@ func bind_outdoor(rig: Node3D) -> void:
 			var material: ShaderMaterial = piece.surface_material
 			if material.shader == SCENERY_PROJECTION.VILLAGE_CARD_MATERIAL and not snowy_materials.has(material):
 				snowy_materials.append(material)
+
+	# Runegate: official gate_snow_mask (kind 9 samples .r). Do not use gate_snow_mask_temp.
+	var runegate_card := full_layout.get_node_or_null("Runegate/Card") as Sprite3D
+	if runegate_card != null and runegate_card.texture != null:
+		_bind_card(runegate_card, 9, card_materials)
+		var gate_mask_path := "res://art/village_v2/runegate_fx/gate_snow_mask.png"
+		if ResourceLoader.exists(gate_mask_path):
+			card_materials[runegate_card.texture].set_shader_parameter("snow_mask_texture", load(gate_mask_path))
+		else:
+			push_warning("gate_snow_mask missing; Runegate bound without mask")
 
 	var weather_shaders: Dictionary[Shader, bool] = {}
 	for landmark in full_layout.landmark_facets:
@@ -313,9 +278,12 @@ func update_occlusion(eye: Vector3, feet: Vector3, delta: float) -> void:
 	var rig := get_parent()
 	var height: float = 0.73 * rig.walker_card.scale.y
 	projected_scenery.update(eye, feet, height, delta)
-	well.update_occlusion(eye, feet, height, delta)
-	warehouse.update_occlusion(eye, feet, height, delta)
-	workshop.update_occlusion(eye, feet, height, delta)
+	if well != null:
+		well.update_occlusion(eye, feet, height, delta)
+	if warehouse != null:
+		warehouse.update_occlusion(eye, feet, height, delta)
+	if workshop != null:
+		workshop.update_occlusion(eye, feet, height, delta)
 	for house in houses:
 		house.update_occlusion(eye, feet, height, delta)
 
