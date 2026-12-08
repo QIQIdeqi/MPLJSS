@@ -62,6 +62,8 @@ var town_gate_badge: Sprite3D
 var town_quest_target_texture: Texture2D
 var _town_card_images: Dictionary[Texture2D, Image] = {}
 var _town_card_anchors: Dictionary[String, Vector2] = {}
+## T-5: GreyfordV2 scenery built off-tree during the prologue (menu.gd). Consumed once by setup().
+static var prebuilt_scenery: Node3D
 
 func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted, field: Node2D) -> void:
 	cottage_state = state
@@ -71,10 +73,15 @@ func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted
 	environment_setup("VillageWeather")
 	weather.enable_cottage_shelter()
 	build_horizon()
-	scenery = V2_SCENERY.new()
-	scenery.name = "GreyfordV2"
-	add_child(scenery)
-	scenery.build()
+	if is_instance_valid(prebuilt_scenery) and prebuilt_scenery.get_parent() == null:
+		scenery = prebuilt_scenery
+		prebuilt_scenery = null
+		add_child(scenery)
+	else:
+		scenery = V2_SCENERY.new()
+		scenery.name = "GreyfordV2"
+		add_child(scenery)
+		scenery.build()
 	mapping.build_collision(field.get_node("WalkBoundaries"), scenery.full_layout)
 	bind_cottage()
 	scenery.bind_outdoor(self)

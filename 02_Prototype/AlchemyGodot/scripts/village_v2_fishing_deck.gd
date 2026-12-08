@@ -38,8 +38,8 @@ static func build(host: Node3D, hut: Node3D, center: Vector3, size: Vector3, yaw
 
 	# A single tread in the open west aisle meets dry ground at the north edge.
 	var tread_size := Vector3(0.62, 0.08, 0.24)
-	var tread_pos := deck.to_global(Vector3(-size.x * 0.5 + 0.33, 0.04 - center.y, -front - 0.095))
-	var step: StaticBody3D = host._solid(hut, "ShoreStep", hut.to_local(tread_pos), tread_size)
+	var tread_pos: Vector3 = host.chain_xform(deck) * Vector3(-size.x * 0.5 + 0.33, 0.04 - center.y, -front - 0.095)
+	var step: StaticBody3D = host._solid(hut, "ShoreStep", host.chain_xform(hut).affine_inverse() * tread_pos, tread_size)
 	step.rotation_degrees.y = yaw
 	var tread := SurfaceTool.new()
 	tread.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -72,7 +72,7 @@ static func build(host: Node3D, hut: Node3D, center: Vector3, size: Vector3, yaw
 		if mooring:
 			var bottom := -0.55 - center.y
 			var midpoint := Vector3(x, (top + bottom) * 0.5, z)
-			var body: StaticBody3D = host._solid(hut, "Pier", hut.to_local(deck.to_global(midpoint)),
+			var body: StaticBody3D = host._solid(hut, "Pier", host.chain_xform(hut).affine_inverse() * (host.chain_xform(deck) * midpoint),
 				Vector3(0.14, top - bottom, 0.14))
 			body.rotation_degrees.y = yaw
 	for side in [-1.0, 1.0]:

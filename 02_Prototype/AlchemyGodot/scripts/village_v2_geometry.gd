@@ -3,6 +3,16 @@ extends Node3D
 ## Art and geometry shared by the calibration scene and the playable village.
 const WATER_SHADER := preload("res://shaders/hd_village_water.gdshader")
 const PIXEL_SIZE_128 := 1.0 / 128.0
+
+## Global transform by walking Node3D parents: identical to global_transform in the tree,
+## and still correct while GreyfordV2 is built off-tree on a worker (T-5 prebuild).
+static func chain_xform(node: Node3D) -> Transform3D:
+	var xform := node.transform
+	var parent := node.get_parent() as Node3D
+	while parent != null:
+		xform = parent.transform * xform
+		parent = parent.get_parent() as Node3D
+	return xform
 const CARD_TILT_DEG := -27.0
 
 var texture_cache: Dictionary[String, Texture2D] = {}

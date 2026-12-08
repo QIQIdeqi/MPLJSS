@@ -378,7 +378,10 @@ func mesh_beam(node_name: String,a: Vector3,b: Vector3,width: float,height: floa
 	beam.material_override = material
 	beam.position = (a+b)*0.5
 	add_child(beam,true)
-	beam.look_at(b)
+	# look_at(b) without the tree (T-5 prebuild): same global look-at, written through the parent chain.
+	var parent_xform: Transform3D = host.chain_xform(self)
+	var origin: Vector3 = parent_xform * beam.position
+	beam.transform = parent_xform.affine_inverse() * Transform3D(Basis.looking_at(b - origin), origin)
 
 func texture(path: String) -> Texture2D:
 	if textures.has(path):

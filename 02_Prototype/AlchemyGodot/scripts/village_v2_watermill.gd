@@ -42,7 +42,7 @@ func build_mill(layout: Node3D, height: float) -> void:
 	var rear_corner := from_pixel(Vector2(223, 218), -0.71)
 	var along := Vector3(rear_corner.x - front_corner.x, 0.0, rear_corner.z - front_corner.z).normalized()
 	wheel_axle_direction = along.cross(Vector3.UP).normalized()
-	var inlet := to_local(TAILRACE_INLET)
+	var inlet: Vector3 = layout.host.chain_xform(self).affine_inverse() * TAILRACE_INLET
 	var distance_along := clampf((inlet - front_corner).dot(along), 0.13,
 			Vector2(front_corner.x, front_corner.z).distance_to(Vector2(rear_corner.x, rear_corner.z)) - 0.13)
 	wheel_bearing_center = front_corner + along * distance_along

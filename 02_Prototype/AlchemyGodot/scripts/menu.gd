@@ -15,6 +15,22 @@ var message: Label
 var prologue: Control
 var pending_prologue: ConfigFile
 var pending_story_progress: RefCounted
+## Village PackedScene threaded prefetch (T-5). gen bumps on cancel_prologue to ignore late results.
+var _village_prefetch_path := ""
+var _village_prefetch_gen := 0
+var _village_prefetch_packed: PackedScene  # claimed via load_threaded_get when LOADED
+## Cap threaded wait under cover; never 120s. Healthy village threaded load is ~2.5–3.5s on box.
+const _VILLAGE_THREADED_WAIT_MS := 5000
+const _VILLAGE_NO_COVER_WAIT_MS := 5000
+## Durable demotion latch: after ResourceLoader threaded wedge, next boot uses sync load only.
+const _VILLAGE_DEMOTE_PATH := "user://village_load_demote.cfg"
+const _VILLAGE_DEMOTE_MAX_ATTEMPTS := 1  # one auto-relaunch; attempts>=2 → fail message, no storm
+const HD_WORLD_PATH := "res://scripts/hd_village.gd"
+var _hd_prebuild_busy := false
+var _hd_prebuild_task := -1
+var _hd_prebuild_gen := -1
+var _hd_prebuild_scenery: Node3D
+var _entering_village := false
 
 func _ready() -> void:
 	if save_path.ends_with(TRIAL_SUFFIX):
@@ -160,6 +176,8 @@ func show_prologue(book: Resource, data: ConfigFile, progress: RefCounted) -> vo
 	$Actions.hide()
 	if is_instance_valid(message):
 		message.hide()
+	# Prefetch village only after prologue is on screen (idle frames — do not contend with first page I/O).
+	_prefetch_village_after_idle.call_deferred()
 
 func complete_prologue() -> void:
 	if not is_instance_valid(prologue) or pending_prologue == null:
@@ -180,6 +198,15 @@ func complete_prologue() -> void:
 func cancel_prologue() -> void:
 	if not is_instance_valid(prologue):
 		return
+	# Drop prefetch tracking; in-flight ResourceLoader request is ignored if it finishes later.
+	_village_prefetch_gen += 1
+	_village_prefetch_path = ""
+	_village_prefetch_packed = null
+	# An in-flight worker build is freed by _finish_hd_prebuild (gen mismatch); a finished one is dropped here.
+	var world: GDScript = load(HD_WORLD_PATH)
+	if is_instance_valid(world.prebuilt_scenery):
+		world.prebuilt_scenery.free()
+	world.prebuilt_scenery = null
 	remove_child(prologue)
 	prologue.queue_free()
 	prologue = null
@@ -241,27 +268,271 @@ func open_workshop_trial() -> void:
 		return
 	enter_village(path, true)
 
-func enter_village(profile_override := "", open_workshop := false) -> bool:
+
+## user://village_load_demote.cfg — hand-deletable. Cross-process; not tied to _village_prefetch_gen.
+static func _village_demote_attempts() -> int:
+	var cfg := ConfigFile.new()
+	if cfg.load(_VILLAGE_DEMOTE_PATH) != OK:
+		return 0
+	return int(cfg.get_value("demote", "attempts", 0))
+
+static func _village_demote_active() -> bool:
+	return _village_demote_attempts() > 0
+
+static func _village_demote_write() -> int:
+	var cfg := ConfigFile.new()
+	cfg.load(_VILLAGE_DEMOTE_PATH)  # missing file ok
+	var attempts := int(cfg.get_value("demote", "attempts", 0)) + 1
+	cfg.set_value("demote", "version", 1)
+	cfg.set_value("demote", "attempts", attempts)
+	cfg.save(_VILLAGE_DEMOTE_PATH)
+	return attempts
+
+static func _village_demote_clear() -> void:
+	if not FileAccess.file_exists(_VILLAGE_DEMOTE_PATH):
+		return
+	var err := DirAccess.open("user://").remove("village_load_demote.cfg")
+
+func _village_relaunch_argv() -> PackedStringArray:
+	var args := PackedStringArray()
+	args.append("--path")
+	args.append(ProjectSettings.globalize_path("res://"))
+	# get_cmdline_args() often omits --rendering-driver/--path; forward live driver so child matches parent.
+	var driver := RenderingServer.get_current_rendering_driver_name()
+	if not driver.is_empty():
+		args.append("--rendering-driver")
+		args.append(driver)
+	var method := RenderingServer.get_current_rendering_method()
+	if not method.is_empty():
+		args.append("--rendering-method")
+		args.append(method)
+	# Re-pass -s/--script so probe closed-loops survive relaunch.
+	var cmdline := OS.get_cmdline_args()
+	var i := 0
+	while i < cmdline.size():
+		if cmdline[i] in ["-s", "--script"] and i + 1 < cmdline.size():
+			args.append(cmdline[i])
+			args.append(cmdline[i + 1])
+			break
+		i += 1
+	args.append("--")
+	for a in OS.get_cmdline_user_args():
+		# One-shot inject flags must not survive into the demoted child.
+		if a in ["--force-village-stuck", "--village-demote-inject"]:
+			continue
+		args.append(a)
+	return args
+
+## Write latch + self-relaunch. Returns true if this process is quitting (caller must not sync-join).
+## dry_run=true: write latch / storm-cap only — tests must not spawn real processes by default.
+func _try_demote_relaunch_on_stuck(dry_run: bool = false) -> bool:
+	var attempts := _village_demote_write()
+	if attempts > _VILLAGE_DEMOTE_MAX_ATTEMPTS:
+		return false
+	if dry_run or OS.get_cmdline_user_args().has("--village-demote-dry-run"):
+		return false  # observe latch without quitting
+	var argv := _village_relaunch_argv()
+	var pid := OS.create_instance(argv)
+	if pid <= 0:
+		return false
+	get_tree().quit()
+	return true
+
+func _village_scene_path() -> String:
 	var catalog = load("res://levels/catalog.tres")
 	var definition = catalog.find_level(&"village_greyford") if catalog else null
-	var path: String = definition.scene_path if definition and definition.enabled and definition.kind == 0 else VILLAGE_FALLBACK
+	if definition and definition.enabled and definition.kind == 0 and String(definition.scene_path) != "":
+		return String(definition.scene_path)
+	return VILLAGE_FALLBACK
+
+func _prefetch_village_after_idle() -> void:
+	var gen := _village_prefetch_gen
+	# Idle frames after prologue overlay is visible — do not contend with first-page I/O.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if gen != _village_prefetch_gen or not is_inside_tree():
+		return
+	# Sync-path demotion: latch present → never load_threaded_request (abandon-impossible after wedge).
+	if _village_demote_active():
+		return
+	var path := _village_scene_path()
+	if not ResourceLoader.exists(path, "PackedScene"):
+		return
+	var status := ResourceLoader.load_threaded_get_status(path)
+	if status == ResourceLoader.THREAD_LOAD_LOADED:
+		_village_prefetch_path = path
+		_claim_village_threaded(path, gen)
+		if gen == _village_prefetch_gen and not _entering_village and _village_prefetch_packed != null:
+			_prebuild_hd_scenery(gen)
+		return
+	if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		_village_prefetch_path = path
+	else:
+		var err := ResourceLoader.load_threaded_request(path, "PackedScene", true)  # use_sub_threads=true (arena: false worsened wedge rate)
+		if err != OK:
+			push_warning("village prefetch request failed: %s (%s)" % [path, error_string(err)])
+			return
+		_village_prefetch_path = path
+	# Scenery prebuild starts once the scene is claimed, so it never contends with the load.
+	var progress: Array = []
+	var waited0 := Time.get_ticks_msec()
+	status = ResourceLoader.load_threaded_get_status(path, progress)
+	while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		# Godot #92844 class: loader thread may need RenderingServer flush.
+		RenderingServer.force_sync()
+		await get_tree().process_frame
+		if gen != _village_prefetch_gen:
+			return
+		# Cap: do not spin forever if ResourceLoader wedges at progress~0.125.
+		if Time.get_ticks_msec() - waited0 > _VILLAGE_THREADED_WAIT_MS * 4:
+			return
+		progress.clear()
+		status = ResourceLoader.load_threaded_get_status(path, progress)
+	if gen == _village_prefetch_gen and not _entering_village and status == ResourceLoader.THREAD_LOAD_LOADED:
+		_claim_village_threaded(path, gen)
+		if _village_prefetch_packed != null:
+			_prebuild_hd_scenery(gen)
+
+func _claim_village_threaded(path: String, gen: int) -> void:
+	if gen != _village_prefetch_gen:
+		return
+	if _village_prefetch_packed != null:
+		return
+	if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_LOADED:
+		return
+	_village_prefetch_packed = ResourceLoader.load_threaded_get(path) as PackedScene
+
+func _sync_load_village(path: String) -> PackedScene:
+	return ResourceLoader.load(path, "PackedScene") as PackedScene
+
+func _await_village_packed(path: String, under_cover: bool) -> PackedScene:
+	# Prefer a PackedScene already claimed by prologue prefetch (delta ~0).
+	if _village_prefetch_packed != null and _village_prefetch_path == path:
+		return _village_prefetch_packed
+	# Sync-path demotion: durable latch → ResourceLoader.load only (old path). Never threaded.
+	if _village_demote_active():
+		return _sync_load_village(path)
+	# Injected wedge for closed-loop tests (no real ResourceLoader hang required).
+	if OS.get_cmdline_user_args().has("--force-village-stuck"):
+		if _try_demote_relaunch_on_stuck():
+			return null
+		return null
+	var progress: Array = []
+	var status := ResourceLoader.load_threaded_get_status(path, progress)
+	var wait_ms := _VILLAGE_THREADED_WAIT_MS if under_cover else _VILLAGE_NO_COVER_WAIT_MS
+	# No in-flight threaded task: blocking load is safe (pre-T-5 path). Do not start a new threaded request here —
+	# a wedged THREAD_LOAD_IN_PROGRESS cannot be abandoned, and sync load then deadlocks (box evidence).
+	if status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE or status == ResourceLoader.THREAD_LOAD_FAILED:
+		return _sync_load_village(path)
+	var t0 := Time.get_ticks_msec()
+	var deadline := t0 + wait_ms
+	var progress_at_start: float = float(progress[0]) if not progress.is_empty() else -1.0
+	var last_progress := progress_at_start
+	var last_progress_ms := t0
+	while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		if Time.get_ticks_msec() > deadline:
+			break
+		RenderingServer.force_sync()
+		await get_tree().process_frame
+		progress.clear()
+		status = ResourceLoader.load_threaded_get_status(path, progress)
+		var pnow: float = float(progress[0]) if not progress.is_empty() else last_progress
+		if pnow != last_progress:
+			last_progress = pnow
+			last_progress_ms = Time.get_ticks_msec()
+	var waited := Time.get_ticks_msec() - t0
+	if status == ResourceLoader.THREAD_LOAD_LOADED:
+		_claim_village_threaded(path, _village_prefetch_gen)
+		return _village_prefetch_packed if _village_prefetch_packed != null else ResourceLoader.load_threaded_get(path) as PackedScene
+	# Timed out or FAILED. Sync load while IN_PROGRESS joins the same task: if the task is wedged
+	# (progress stuck ~0.125 for the whole wait), that join deadlocks. Only sync-fallback when safe.
+	var stuck := status == ResourceLoader.THREAD_LOAD_IN_PROGRESS and (Time.get_ticks_msec() - last_progress_ms) >= 2000
+	if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS and stuck:
+		# Fail-fast skip-sync + durable demotion latch + self-relaunch (abandon-impossible).
+		if _try_demote_relaunch_on_stuck():
+			return null
+		return null
+	return _sync_load_village(path)
+
+func _prebuild_hd_scenery(gen: int) -> void:
+	var world: GDScript = load(HD_WORLD_PATH)
+	_hd_prebuild_scenery = world.V2_SCENERY.new()
+	_hd_prebuild_scenery.name = "GreyfordV2"
+	_hd_prebuild_gen = gen
+	_hd_prebuild_busy = true
+	# Mode B: off-tree build on a worker — no main-thread hitch while the prologue plays.
+	_hd_prebuild_task = WorkerThreadPool.add_task(_hd_prebuild_scenery.build, true, "GreyfordV2 prebuild")
+	await _finish_hd_prebuild()
+
+## Idempotent. Never block on the worker: build() posts work the main thread must service, so
+## a blocking join deadlocks. Poll frame by frame instead, then hand the scenery over or free it.
+func _finish_hd_prebuild() -> void:
+	while _hd_prebuild_task != -1 and not WorkerThreadPool.is_task_completed(_hd_prebuild_task):
+		await get_tree().process_frame
+	if not _hd_prebuild_busy:
+		return
+	if _hd_prebuild_task != -1:
+		WorkerThreadPool.wait_for_task_completion(_hd_prebuild_task)
+		_hd_prebuild_task = -1
+	_hd_prebuild_busy = false
+	var world: GDScript = load(HD_WORLD_PATH)
+	if _hd_prebuild_gen == _village_prefetch_gen:
+		world.prebuilt_scenery = _hd_prebuild_scenery
+	else:
+		_hd_prebuild_scenery.free()
+	_hd_prebuild_scenery = null
+
+## Static so it outlives the menu, which is freed once the village takes over.
+static func _free_after_task(task: int, node: Node) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	while not WorkerThreadPool.is_task_completed(task):
+		await tree.process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	node.free()
+
+func enter_village(profile_override := "", open_workshop := false) -> bool:
+	var path := _village_scene_path()
 	if not ResourceLoader.exists(path, "PackedScene"):
 		show_message("村庄场景配置无效，请在关卡总表检查村庄场景。")
 		return false
-	var packed := load(path) as PackedScene
-	var next = packed.instantiate() if packed else null
+	_entering_village = true
+	var tree := get_tree()
+	# Cover first when leaving prologue, so threaded wait stays under black (not a frozen last page).
+	var handoff := BOOK_HANDOFF.cover(tree) if is_instance_valid(prologue) and prologue.completion_requested else null
+	# Main path: no blocking load(path). Wait for threaded prefetch / request.
+	var packed: PackedScene = await _await_village_packed(path, handoff != null)
+	# Unfinished scenery prebuild: drop it and build in place. The worker is frame-bound
+	# (seconds on llvmpipe), so waiting under the cover is slower than rebuilding (~0.3s).
+	if _hd_prebuild_busy:
+		_free_after_task(_hd_prebuild_task, _hd_prebuild_scenery)
+		_hd_prebuild_task = -1
+		_hd_prebuild_busy = false
+		_hd_prebuild_scenery = null
+	if packed == null:
+		_entering_village = false
+		if is_instance_valid(handoff):
+			handoff.queue_free()
+		# Self-relaunch may already be quitting; avoid a misleading "load failed" flash.
+		if get_tree() == null or not is_inside_tree():
+			return false
+		show_message("村庄资源加载失败。游戏将尝试安全重启；若仍失败请手动重开后选「继续游戏」。")
+		return false
+	var next = packed.instantiate()
 	if next == null or not "save_path" in next:
 		if next != null:
 			next.free()
+		if is_instance_valid(handoff):
+			handoff.queue_free()
 		show_message("村庄资源加载失败。请重新打开游戏后选择「继续游戏」。")
 		return false
 	next.save_path = save_path if profile_override.is_empty() else profile_override
-	var tree := get_tree()
-	var handoff := BOOK_HANDOFF.cover(tree) if is_instance_valid(prologue) and prologue.completion_requested else null
 	RunConfig.reset()
 	tree.root.remove_child(self)
 	tree.root.add_child(next)
 	tree.current_scene = next
+	# Latch clear-on-success before menu queue_free (menu is freed once village takes over).
+	if "startup_complete" in next and next.startup_complete:
+		_village_demote_clear()
 	BOOK_HANDOFF.reveal(handoff, next)
 	if open_workshop and next.startup_complete:
 		next.workbench_ui.open()

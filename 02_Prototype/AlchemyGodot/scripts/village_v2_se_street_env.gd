@@ -61,7 +61,7 @@ static func _fence_segs(layout, root: Node3D, id: String, worlds: Array) -> void
 	group.rotation_degrees.y = FENCE_YAW
 	for i in worlds.size():
 		var w: Vector3 = worlds[i]
-		var local := group.to_local(w)
+		var local: Vector3 = layout.host.chain_xform(group).affine_inverse() * w
 		local.y = 0.0
 		var sprite: Sprite3D = layout.card(group, "Seg%d" % i, DIR + "fence_seg.png", local, FENCE_H)
 		sprite.set_meta("village_art_role", id)
