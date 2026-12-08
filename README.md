@@ -1,18 +1,27 @@
 # MPLJSS · 冒牌炼金术士
 
-当前主线为 [Godot 工程](02_Prototype/AlchemyGodot/README.md)。用 Godot 4.7.2 Standard 导入 [project.godot](02_Prototype/AlchemyGodot/project.godot)，按 F5 从开始界面运行。当前流程为封面 → 新游戏 P00 八画序章 → 格雷弗德村庄与工房 → 出战准备 → 外围战斗 → 可选 Boss → 回村。2026-11-25 的序章接入基于 main `9b0d715f`；旧档继续直进村庄，未完序章可继续观看。详见[接入与存档事件记录](04_工具与协作/AgentTeam/2026-11-25_新游戏序章接入与存档事件.md)。
+当前主线为 [Godot 工程](02_Prototype/AlchemyGodot/README.md)（Godot 4.7.2 Standard）。导入 [project.godot](02_Prototype/AlchemyGodot/project.godot)，按 F5 从开始界面运行；拉取更新后先 `godot --headless --path 02_Prototype/AlchemyGodot --import`。
 
-主菜单点「炼金工房试玩」可直接打开备好材料的独立工房，炼出的道具能带进真实关卡。正式进度在村庄按 Q 开炉，将任意两份素材炼成战斗品或建成蓝图，前往右侧雾门按 F 装配。[操作及配方示例](02_Prototype/AlchemyGodot/README.md#村庄炼金工房)
+**当前流程**：封面 → 新游戏十二画序章（P00，播完或确认跳过） → 格雷弗德村庄与炼金工房 → 出战准备（五个目的地） → 无限地图战斗 → 完成随机世界事件后按概率开启 Boss 传送阵（第 5 个成功事件必开，不是按时间） → 可选 Boss → 回村。旧档继续直进村庄，未完序章可从头重看。
 
-当前 Godot 工程有 31 项基础技能、15 项同属性组合技，以及独立魔法弹普攻。基础与组合合计，星火 12 项、潮汐 10 项、晶核 12 项、以太 12 项。[新增十一项技能规格](00_Doc/协作策划/十一项新增基础技能实施规格.md) · [原九组配方和玩法](00_Doc/协作策划/同属性独立技能详细规格.md)
+## 现状一览（`main` = 2026-12-08，`39bec7b`）
 
-六组新配方会把两项素材变成一个新招。主菜单「技能测试场」的「组合技」可直接试放逐火引线、离心铸星、折光晶牢、噬晶滚核、缝影拉链和逆沸天平。[六组配方与一级判定](00_Doc/协作策划/新增基础技能组合技提案.md)
+| 项目 | 现状 | 依据 |
+| --- | --- | --- |
+| 序章 | 12 页（P00-01…12） | `picture_books/prologue/prologue.tres`；[分镜文本](00_Doc/美术/序章绘本/storyboard/P00_十二画.md) |
+| 技能 | 40 项基础技能（星火、潮汐、晶核、以太各 10）+ 20 张配方（10 独立 + 10 融合）+ 独立魔法弹普攻 | `data/skills/skill_data.gd` |
+| 符文 | 7 枚（爆裂、弹射、穿透、分裂、回响、折返、蓄放） | `data/alchemy_abilities/alchemy_ability_data.gd` |
+| Boss 门 | 随机世界事件开启：第 1 个成功事件 0%，第 2/3/4 个依次 20%/45%/75%（条件概率），第 5 个必开 | `scripts/world_events/gate_progress.gd` |
+| 难度 | 普通场压力按主角等级换档，每 20 秒活跃期 + 7.5 秒整备，不随时间抬升 | `levels/ordinary_pressure.gd`；[1.6 数值](00_Doc/协作策划/1.6数值.md) |
+| 村庄 | HD-2D 透视、实时光照与景深，昼夜、随机天气、积雪与融化 | [工程 README](02_Prototype/AlchemyGodot/README.md#格雷弗德-hd-2d-村庄) |
+| 加载 | 序章期间预取主城并预建景物；加载卡死 5 秒快速失败，写降级闩后自动重启走同步加载 | [加载与进村流程](02_Prototype/AlchemyGodot/Docs/加载与进村流程.md) |
 
-主菜单提供「技能测试场」，可直接选技能、配组合、调等级，并切换六枚符文或一键试放代表搭配。面板展示当前符文的说明和适用名单。[Windows 六符文试玩包](03_Build/AlchemyGodot_Runes_20261201_Win64.zip) · [测试场操作](02_Prototype/AlchemyGodot/README.md#技能测试场)
+玩法与操作入口：
 
-2026-11-28 试玩调整涵盖脆化刻印投瓶、照影范围踩踏和雷衣、回浪镜、回流锚的战斗表现。测试场的回流锚按钮会额外生成临时追兵。玩家范围技能由特效自身表现覆盖范围。[现行技能说明](00_Doc/协作策划/同属性独立技能详细规格.md)
-
-局外村庄使用 HD-2D 透视、实时光照与景深，支持昼夜、随机天气、积雪与融化。普通战斗和 Boss 场地使用两层随机生成，可在 Godot 的「Alchemy 关卡」面板调整配置。
+- 主菜单「炼金工房试玩」可直接打开备好材料的独立工房，炼出的道具能带进真实关卡。正式进度在村庄按 Q 开炉，右侧雾门按 F 装配。[操作及配方示例](02_Prototype/AlchemyGodot/README.md#村庄炼金工房) · [按键表（含战斗中 B 打开技能背包）](02_Prototype/AlchemyGodot/Docs/操作与按键.md)
+- 主菜单「技能测试场」可直接选技能、配组合、调等级、切换七枚符文或一键试放代表搭配。[测试场操作](02_Prototype/AlchemyGodot/README.md#技能测试场) · [技能规格](00_Doc/协作策划/同属性独立技能详细规格.md) · [新增十一项基础技能规格](00_Doc/协作策划/十一项新增基础技能实施规格.md) · [六组新配方与一级判定](00_Doc/协作策划/新增基础技能组合技提案.md) · [九项新招与五组配方](00_Doc/协作策划/四系基础技能扩充_九项新招与五组配方.md)
+- 普通战斗按种子无限区块展开，五个目的地各有关联的独立 Boss 场。[关卡总表与工具说明](02_Prototype/AlchemyGodot/Docs/关卡总表与出战准备.md) · [关卡方案](00_Doc/协作策划/1.4关卡.md)
+- 五关美术需求：[需求 Excel](outputs/five_regions_art_20261124/五关_场景美术需求案.xlsx)（5 页、40 条需求、40 张参考图，尺寸用 px） · [素材联系表](outputs/five_regions_art_20261124/素材联系表.png) · [离线玩法预览 HTML](outputs/infinite_level_preview_20261124/五关玩法预览.html)
 
 ## 获取工程
 
@@ -27,26 +36,22 @@ Git LFS 用于仓库中的部分共享素材和试玩包。
 
 ## Windows 试玩
 
-[下载 2026-11-11 Windows 64 位试玩 ZIP](03_Build/AlchemyGodot_Win64_20261111.zip) · [SHA-256](03_Build/AlchemyGodot_Win64_20261111.zip.sha256)
+Windows 包落后于 `main`：**三个包都早于 12-02，不含四系各 10 技能、七符文、村庄后续更新和 T-5 加载**。要验证最新内容请拉 `main` 从源码运行。
 
-该包对应 11 月 11 日版本。11 月 24 日的技能和工房更新在上述 Godot 源工程中运行。
+| 包 | 日期 | 对应源码 | 启动 |
+| --- | --- | --- | --- |
+| [AlchemyGodot_Win64_20261111.zip](03_Build/AlchemyGodot_Win64_20261111.zip)（[SHA-256](03_Build/AlchemyGodot_Win64_20261111.zip.sha256)） | 2026-11-11 | `4ef6725`（包内 `VERSION.txt`） | 解压整个 ZIP，双击 `AlchemyGodot.exe`；`AlchemyGodot.pck` 需在同目录 |
+| [AlchemyWorkshop_V2_20261201.zip](03_Build/AlchemyWorkshop_V2_20261201.zip)（[SHA-256](03_Build/AlchemyWorkshop_V2_20261201.zip.sha256)） | 2026-12-01 | `63c92da` | 完整解压，双击 `Play.cmd`（炼金工房试玩，存档在 `PlayData`） |
+| [AlchemyGodot_Runes_20261201_Win64.zip](03_Build/AlchemyGodot_Runes_20261201_Win64.zip)（[SHA-256](03_Build/AlchemyGodot_Runes_20261201_Win64.zip.sha256)） | 2026-12-01 | `f6df04b` | 完整解压，双击 `Play.cmd`（六符文版完整主菜单） |
 
-本次序章仅更新 Godot 源工程，Windows 试玩 ZIP 尚未重新打包。
-
-解压整个 ZIP，双击 `AlchemyGodot.exe`。`AlchemyGodot.pck` 需放在同目录，源工程提交号见包内的 `VERSION.txt`。
+ZIP 走 Git LFS，克隆后要 `git lfs pull`。导出方法与打包约定见[导出与打包](02_Prototype/AlchemyGodot/Docs/导出与打包.md)；各包与提交对照见 [CHANGELOG](CHANGELOG.md)。
 
 ## 策划与协作
 
-- [1.2 场景](00_Doc/协作策划/1.2场景.md) · [1.4 关卡](00_Doc/协作策划/1.4关卡.md) · [1.5 系统](00_Doc/协作策划/1.5系统.md) · [1.6 数值](00_Doc/协作策划/1.6数值.md)
-- [制作人工作台](04_工具与协作/AgentTeam/工作台.md) · [团队执行说明](04_工具与协作/AgentTeam/执行说明.md) · [官网源码说明](04_Web/README.md)
+- 策划正文入口：[1.2 场景](00_Doc/协作策划/1.2场景.md) · [1.4 关卡](00_Doc/协作策划/1.4关卡.md) · [1.5 系统](00_Doc/协作策划/1.5系统.md) · [1.6 数值](00_Doc/协作策划/1.6数值.md) · [协作策划目录索引](00_Doc/协作策划/README.md)。角色、怪物档案和原文案在 wolai 维护，不在仓库里。
+- 协作：[制作人工作台](04_工具与协作/AgentTeam/工作台.md)（当前状态与在制任务） · [团队执行说明](04_工具与协作/AgentTeam/执行说明.md) · [项目协作规则 AGENTS.md](AGENTS.md)
+- 工程文档：[加载与进村流程](02_Prototype/AlchemyGodot/Docs/加载与进村流程.md) · [测试与验证](02_Prototype/AlchemyGodot/Docs/测试与验证.md) · [操作与按键](02_Prototype/AlchemyGodot/Docs/操作与按键.md) · [导出与打包](02_Prototype/AlchemyGodot/Docs/导出与打包.md) · [资源工作流](02_Prototype/AlchemyGodot/Docs/资源工作流.md) · [CHANGELOG](CHANGELOG.md)
+- 官网源码说明：[04_Web](04_Web/README.md)（站点为 Unreal 时期快照，已冻结）。
+- 已归档的历史文档（Unreal 时期验收记录、Demo V0.1 策划案等）在各目录的 `归档/` 下：[AgentTeam 归档](04_工具与协作/AgentTeam/归档/README.md) · [00_Doc 归档](00_Doc/归档/README.md) · [协作策划归档](00_Doc/协作策划/归档/README.md)。
 - [Unreal 工程与 11 月 9 日试玩包历史快照](https://github.com/QIQIdeqi/MPLJSS/tree/fa5c91c74fc1336bb89296af87611b0b8f41ea17)保留在切换前的提交。
 
-## 五关无限地图与美术需求
-
-普通战斗按种子无限区块展开，五个目的地各有关联的独立Boss场，300秒后可自由挑战。关卡总表、数量/密度和怪物波次仍可在Godot编辑器调整。
-
-- [五关场景美术需求Excel](outputs/five_regions_art_20261124/五关_场景美术需求案.xlsx)：每关一页，5页、40条需求、40张参考图，全部尺寸使用px。
-- [素材联系表](outputs/five_regions_art_20261124/素材联系表.png) · [关卡制作与工具说明](02_Prototype/AlchemyGodot/Docs/关卡总表与出战准备.md)。
-- [关卡方案](00_Doc/协作策划/1.4关卡.md) · [离线玩法预览HTML](outputs/infinite_level_preview_20261124/五关玩法预览.html)。
-
-以上对应源工程；Windows试玩包请按包内版本说明区分。

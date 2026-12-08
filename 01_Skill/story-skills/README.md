@@ -86,7 +86,7 @@ The companion `story` CLI treats the story bible as a checkable contract. Its co
 
 ## Quick start
 
-> **Writing in claude.ai without a terminal?** [Writers: start here](docs/writers-start-here.md) shows how to upload a skill as a zip. To skip setup entirely, [Plothold](#prefer-an-app) is a paid, hosted app built on Story Skills.
+> **Writing in claude.ai without a terminal?** [Writers: start here](https://github.com/danjdewhurst/story-skills/blob/main/docs/writers-start-here.md) shows how to upload a skill as a zip. To skip setup entirely, [Plothold](#prefer-an-app) is a paid, hosted app built on Story Skills.
 
 **Claude Code.** Type these inside a Claude Code session, not a shell:
 
@@ -110,15 +110,15 @@ npx skills add danjdewhurst/story-skills   # or: bunx skills add danjdewhurst/st
 
 Then ask your agent to **"Start a new story"**.
 
-- [Install the skills](docs/getting-started.md#install-the-skills) covers the other agents, including GitHub Copilot, Cursor, Windsurf, Gemini CLI, and OpenCode.
-- [Let your agent install it](docs/getting-started.md#let-your-agent-install-it) has a prompt that installs the skills for you.
-- New to Story Skills? [Getting started](docs/getting-started.md) walks through a first session. The [documentation index](docs/README.md) links every guide, and the [documentation website](https://danjdewhurst.github.io/story-skills/) has the same pages with search.
+- [Install the skills](https://github.com/danjdewhurst/story-skills/blob/main/docs/getting-started.md#install-the-skills) covers the other agents, including GitHub Copilot, Cursor, Windsurf, Gemini CLI, and OpenCode.
+- [Let your agent install it](https://github.com/danjdewhurst/story-skills/blob/main/docs/getting-started.md#let-your-agent-install-it) has a prompt that installs the skills for you.
+- New to Story Skills? [Getting started](https://github.com/danjdewhurst/story-skills/blob/main/docs/getting-started.md) walks through a first session. The [documentation index](https://github.com/danjdewhurst/story-skills/blob/main/docs/README.md) links every guide, and the [documentation website](https://danjdewhurst.github.io/story-skills/) has the same pages with search.
 
 ## The continuity engine
 
 Language models are weak at long-range consistency, and prompting does not fix that. Story Skills makes it deterministic. Character deaths, promises and payoffs, open questions, scene casts, and object and knowledge state live in frontmatter. `story continuity` reports contradictions the way a compiler reports type errors.
 
-[`examples/the-unraveled-thread/`](examples/the-unraveled-thread/) is a deliberately broken mystery. Every file is well formed, so it passes `story validate` and `story links`, but the story does not hold together:
+[`examples/the-unraveled-thread/`](https://github.com/danjdewhurst/story-skills/blob/main/examples/the-unraveled-thread/) is a deliberately broken mystery. Every file is well formed, so it passes `story validate` and `story links`, but the story does not hold together:
 
 <!-- replay exit=1 -->
 ```text
@@ -150,7 +150,7 @@ Plothold is a paid product made by the Story Skills maintainer, and its subscrip
 
 ## Skills
 
-Most books move through the skills roughly in this order. `research`, `scene-craft`, `voice-style`, `verse-craft`, and `editorial-review` are used whenever they are needed rather than at one fixed point. `story-maintenance` runs underneath all of them, and `series-continuity` starts the next book. The [Skills catalogue](docs/skills.md) has the full details and how the skills hand work to each other.
+Most books move through the skills roughly in this order. `research`, `scene-craft`, `voice-style`, `verse-craft`, and `editorial-review` are used whenever they are needed rather than at one fixed point. `story-maintenance` runs underneath all of them, and `series-continuity` starts the next book. The [Skills catalogue](https://github.com/danjdewhurst/story-skills/blob/main/docs/skills.md) has the full details and how the skills hand work to each other.
 
 <p align="center">
   <picture>
@@ -205,7 +205,7 @@ Without Node, install the standalone binary with Homebrew on macOS or Linux. Rel
 brew install danjdewhurst/tap/story-skills   # then: story --help
 ```
 
-Check a downloaded archive against the release's checksums file before you run it. [Getting started](docs/getting-started.md#install-the-story-cli) covers every install route, the checksum steps, and running the CLI from a clone.
+Check a downloaded archive against the release's checksums file before you run it. [Getting started](https://github.com/danjdewhurst/story-skills/blob/main/docs/getting-started.md#install-the-story-cli) covers every install route, the checksum steps, and running the CLI from a clone.
 
 These are the commands writers use most:
 
@@ -227,7 +227,7 @@ These are the commands writers use most:
 | `story build [path] --format epub` | Build an EPUB with the cover, publishing metadata, and accessibility metadata |
 | `story build [path] --format html` | Build a review copy whose paragraphs carry anchors such as `ch03-p12` |
 
-Other build formats are `markdown`, `docx`, `shunn`, `print` (a paged HTML interior for Paged.js, WeasyPrint, or Prince, or a PDF with `--pdf`), `narration`, `codex`, `metadata`, `fountain`, `twee`, and `ink`. The [CLI reference](docs/cli-reference.md) lists every command and option.
+Other build formats are `markdown`, `docx`, `shunn`, `print` (a paged HTML interior for Paged.js, WeasyPrint, or Prince, or a PDF with `--pdf`), `narration`, `codex`, `metadata`, `fountain`, `twee`, and `ink`. The [CLI reference](https://github.com/danjdewhurst/story-skills/blob/main/docs/cli-reference.md) lists every command and option.
 
 The CLI only maintains the project. Agents write story content to markdown files and never create project-local build or generator scripts.
 
@@ -240,7 +240,7 @@ story import draft.md --title "The Lost Coast" --genre mystery
 story import brouillon.md --title "La Côte perdue" --language fr
 ```
 
-It reads markdown, plain text, or a Word `.docx`. It splits the manuscript on chapter headings, or imports a folder of chapter files, and builds the full project with word counts and registries. [Import, export, and builds](docs/manuscripts.md#import-an-existing-manuscript) covers the options, including `--force`.
+It reads markdown, plain text, or a Word `.docx`. It splits the manuscript on chapter headings, or imports a folder of chapter files, and builds the full project with word counts and registries. [Import, export, and builds](https://github.com/danjdewhurst/story-skills/blob/main/docs/manuscripts.md#import-an-existing-manuscript) covers the options, including `--force`.
 
 ## How it works
 
@@ -290,7 +290,7 @@ my-story/
 
 </details>
 
-Some files appear only when needed: `matter/` for front and back matter, `research/` for research notes, `progress.md` for the session log, and `continuity/exemptions.md` for dismissed findings. The [Project format reference](docs/project-format.md) and [`schemas/story.schema.json`](schemas/story.schema.json) define the contract.
+Some files appear only when needed: `matter/` for front and back matter, `research/` for research notes, `progress.md` for the session log, and `continuity/exemptions.md` for dismissed findings. The [Project format reference](https://github.com/danjdewhurst/story-skills/blob/main/docs/project-format.md) and [`schemas/story.schema.json`](https://github.com/danjdewhurst/story-skills/blob/main/schemas/story.schema.json) define the contract.
 
 ## Examples
 
@@ -305,13 +305,13 @@ Example projects in this repository:
 <tr>
 <td width="50%" valign="top">
 
-**[the-last-ember](examples/the-last-ember/)**<br>
+**[the-last-ember](https://github.com/danjdewhurst/story-skills/blob/main/examples/the-last-ember/)**<br>
 A fantasy with a magic system, a plot arc with foreshadowing, and a drafted chapter
 
 </td>
 <td width="50%" valign="top">
 
-**[the-fall-of-the-citadel](examples/the-fall-of-the-citadel/)**<br>
+**[the-fall-of-the-citadel](https://github.com/danjdewhurst/story-skills/blob/main/examples/the-fall-of-the-citadel/)**<br>
 A prequel to The Last Ember, linked with `series`. Run `story series examples/the-last-ember` for the chronology
 
 </td>
@@ -319,13 +319,13 @@ A prequel to The Last Ember, linked with `series`. Run `story series examples/th
 <tr>
 <td width="50%" valign="top">
 
-**[harbor-of-second-light](examples/harbor-of-second-light/)**<br>
+**[harbor-of-second-light](https://github.com/danjdewhurst/story-skills/blob/main/examples/harbor-of-second-light/)**<br>
 A near-future mystery with memory technology and populated continuity state
 
 </td>
 <td width="50%" valign="top">
 
-**[the-gull-rock-light](examples/the-gull-rock-light/)**<br>
+**[the-gull-rock-light](https://github.com/danjdewhurst/story-skills/blob/main/examples/the-gull-rock-light/)**<br>
 A short branching story, built to Twine and ink
 
 </td>
@@ -333,13 +333,13 @@ A short branching story, built to Twine and ink
 <tr>
 <td width="50%" valign="top">
 
-**[bo-and-the-missing-moon](examples/bo-and-the-missing-moon/)**<br>
+**[bo-and-the-missing-moon](https://github.com/danjdewhurst/story-skills/blob/main/examples/bo-and-the-missing-moon/)**<br>
 A 32-page picture book with spread briefs
 
 </td>
 <td width="50%" valign="top">
 
-**[the-left-luggage-office](examples/the-left-luggage-office/)**<br>
+**[the-left-luggage-office](https://github.com/danjdewhurst/story-skills/blob/main/examples/the-left-luggage-office/)**<br>
 A weekly serial with episode questions and cliffhangers
 
 </td>
@@ -347,13 +347,13 @@ A weekly serial with episode questions and cliffhangers
 <tr>
 <td width="50%" valign="top">
 
-**[salt-and-lantern](examples/salt-and-lantern/)**<br>
+**[salt-and-lantern](https://github.com/danjdewhurst/story-skills/blob/main/examples/salt-and-lantern/)**<br>
 An anthology of three stories by different writers
 
 </td>
 <td width="50%" valign="top">
 
-**[the-unraveled-thread](examples/the-unraveled-thread/)**<br>
+**[the-unraveled-thread](https://github.com/danjdewhurst/story-skills/blob/main/examples/the-unraveled-thread/)**<br>
 A deliberately broken project that shows the continuity findings
 
 </td>
@@ -361,13 +361,13 @@ A deliberately broken project that shows the continuity findings
 <tr>
 <td width="50%" valign="top">
 
-**[quatre-heures-dix-sept](examples/quatre-heures-dix-sept/)**<br>
+**[quatre-heures-dix-sept](https://github.com/danjdewhurst/story-skills/blob/main/examples/quatre-heures-dix-sept/)**<br>
 A short story in French
 
 </td>
 <td width="50%" valign="top">
 
-**[kirimi-eki-no-wasuremono](examples/kirimi-eki-no-wasuremono/)**<br>
+**[kirimi-eki-no-wasuremono](https://github.com/danjdewhurst/story-skills/blob/main/examples/kirimi-eki-no-wasuremono/)**<br>
 A short story in Japanese, set in vertical columns
 
 </td>
@@ -375,7 +375,7 @@ A short story in Japanese, set in vertical columns
 <tr>
 <td width="50%" valign="top">
 
-**[laysat-lil-bay](examples/laysat-lil-bay/)**<br>
+**[laysat-lil-bay](https://github.com/danjdewhurst/story-skills/blob/main/examples/laysat-lil-bay/)**<br>
 A short story in Arabic, built right to left
 
 </td>
@@ -383,21 +383,21 @@ A short story in Arabic, built right to left
 </tr>
 </table>
 
-[Writing in other languages](docs/languages.md) covers what works in each language and script.
+[Writing in other languages](https://github.com/danjdewhurst/story-skills/blob/main/docs/languages.md) covers what works in each language and script.
 
 ## Write a book with pull requests
 
-A story project with deterministic checks is one an agent can advance unattended. The [`templates/github/`](templates/github/) workflows turn a story repository into a self-drafting book:
+A story project with deterministic checks is one an agent can advance unattended. The [`templates/github/`](https://github.com/danjdewhurst/story-skills/blob/main/templates/github/) workflows turn a story repository into a self-drafting book:
 
-- [`story-checks.yml`](templates/github/story-checks.yml) runs `story check` and `story report --actionable` on every push to `main` and every pull request, so a chapter PR with a continuity contradiction fails its checks. Mark the `story-checks` job as a required status check to block the merge.
-- [`draft-next-chapter.yml`](templates/github/draft-next-chapter.yml) runs [Claude Code](https://github.com/anthropics/claude-code-action) on a schedule. It drafts the next chapter within word, turn, and spend budgets, then opens a pull request for review. The agent cannot push.
-- [`review-copy.yml`](templates/github/review-copy.yml) publishes an HTML review copy to GitHub Pages, and [`manuscript-note.yml`](templates/github/ISSUE_TEMPLATE/manuscript-note.yml) gives readers an issue form for notes on exact paragraphs.
+- [`story-checks.yml`](https://github.com/danjdewhurst/story-skills/blob/main/templates/github/story-checks.yml) runs `story check` and `story report --actionable` on every push to `main` and every pull request, so a chapter PR with a continuity contradiction fails its checks. Mark the `story-checks` job as a required status check to block the merge.
+- [`draft-next-chapter.yml`](https://github.com/danjdewhurst/story-skills/blob/main/templates/github/draft-next-chapter.yml) runs [Claude Code](https://github.com/anthropics/claude-code-action) on a schedule. It drafts the next chapter within word, turn, and spend budgets, then opens a pull request for review. The agent cannot push.
+- [`review-copy.yml`](https://github.com/danjdewhurst/story-skills/blob/main/templates/github/review-copy.yml) publishes an HTML review copy to GitHub Pages, and [`manuscript-note.yml`](https://github.com/danjdewhurst/story-skills/blob/main/templates/github/ISSUE_TEMPLATE/manuscript-note.yml) gives readers an issue form for notes on exact paragraphs.
 
-Copy the workflows into `.github/workflows/`, add an `ANTHROPIC_API_KEY` secret for the drafting workflow, and set **Settings > Pages > Source** to GitHub Actions for the review copy. GitHub Pages sites are public unless your plan supports private Pages. For a private manuscript, see [keeping the manuscript private](docs/automation.md#keeping-the-manuscript-private). [Automation and CI](docs/automation.md) covers the rest, including the note form's label.
+Copy the workflows into `.github/workflows/`, add an `ANTHROPIC_API_KEY` secret for the drafting workflow, and set **Settings > Pages > Source** to GitHub Actions for the review copy. GitHub Pages sites are public unless your plan supports private Pages. For a private manuscript, see [keeping the manuscript private](https://github.com/danjdewhurst/story-skills/blob/main/docs/automation.md#keeping-the-manuscript-private). [Automation and CI](https://github.com/danjdewhurst/story-skills/blob/main/docs/automation.md) covers the rest, including the note form's label.
 
 ## Contributing
 
-Contributions are welcome. Start with [CONTRIBUTING.md](https://github.com/danjdewhurst/story-skills/blob/main/CONTRIBUTING.md) and the [Code of Conduct](https://github.com/danjdewhurst/story-skills/blob/main/CODE_OF_CONDUCT.md). User-visible changes are listed in the [changelog](CHANGELOG.md). The [development guide](docs/development.md) covers the repository layout, the CLI, tests, and releases.
+Contributions are welcome. Start with [CONTRIBUTING.md](https://github.com/danjdewhurst/story-skills/blob/main/CONTRIBUTING.md) and the [Code of Conduct](https://github.com/danjdewhurst/story-skills/blob/main/CODE_OF_CONDUCT.md). User-visible changes are listed in the [changelog](https://github.com/danjdewhurst/story-skills/blob/main/CHANGELOG.md). The [development guide](https://github.com/danjdewhurst/story-skills/blob/main/docs/development.md) covers the repository layout, the CLI, tests, and releases.
 
 ```shell
 bun install

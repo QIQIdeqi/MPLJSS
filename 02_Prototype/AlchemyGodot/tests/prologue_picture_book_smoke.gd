@@ -8,7 +8,7 @@ const Page = preload("res://scripts/picture_book/page.gd")
 const Story = preload("res://scripts/story_workbench/plan.gd")
 const BOOK_PATH := "res://picture_books/prologue/prologue.tres"
 const STORY_PATH := "res://stories/town_quest_plan.tres"
-const SOURCE := "res://../../00_Doc/美术/序章绘本/storyboard/P00_十一画.md"
+const SOURCE := "res://../../00_Doc/美术/序章绘本/storyboard/P00_十二画.md"
 const LINE_GROUPS := [["很久很久以前，人们在这片土地上过着安稳的日子。"], ["那时，我最先记住的是妈妈的笑。"], ["妈妈会照顾生病的邻居，用草药让他们好起来。"], ["我要成为妈妈那样的人！但是照猫画虎还是搞砸了。"], ["妈妈教我辨识草药，先看叶子再看根茎。"], ["后来，远方传来了坏消息。人们说，是巫术打破了这片土地的平衡。"], ["村里一些人开始叫她魔女。", "\"那个捡来的孩子还叫她妈妈。\"", "\"那一定是巫术！嗨呀，她看过来了！\""], ["不知从哪里出来的魔物越来越多。如今商队得雇人护送，有的人干脆不走了。"], ["士兵开始找他们口中的魔女。后来，连买药的人也得报上名字。"], ["那晚她还没睡。我以为她明天会晚一点起床。"], ["妈妈，你看！我配出来了！", "妈妈？"], ["把线索都翻出来！", "魔女格蕾丝在哪？"]]
 
 var failures := 0

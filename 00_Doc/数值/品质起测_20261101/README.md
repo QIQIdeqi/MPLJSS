@@ -1,5 +1,7 @@
 # 品质起测候选：非运行配置
 
+> **状态（2026-12-09 标注）**：这是 Unreal 工程时期的 3–10 料品质起测候选，**从未应用**，Unreal 工程已移除（历史在提交 `fa5c91c`）。Godot 现行工房（双槽 V2、七符文）不使用这套 DT 品质表。仅保留作数据追溯。
+
 本目录整理Git已确认的3–10料品质目标，供应用前审阅。**目标尚未应用。** [1.6数值](../../协作策划/1.6数值.md)明确“新普通基础表仍待另轮授权应用”；本批没有覆盖实际DT、native种子或生产CSV，也没有恢复暂停中的第17问。
 
 ## 可审阅配置
@@ -37,7 +39,7 @@
 
 ## 运行表只读核对
 
-2026-11-01通过[InspectQualityTables.py](../../../02_Prototype/AlchemyHD2D/Tools/InspectQualityTables.py)加载工程9张已保存地图，读出Designer属性及所有引用品质表，导出实际默认DT。结果见[绑定快照](runtime_bindings_snapshot.json)：没有另一张自定义品质表；373个Content资产/地图及玩家存档文件SHA256前后相同，其中玩家存档11份。实际默认表、生产种子CSV与native旧表八档一致。
+2026-11-01通过[InspectQualityTables.py](https://github.com/QIQIdeqi/MPLJSS/blob/fa5c91c/02_Prototype/AlchemyHD2D/Tools/InspectQualityTables.py)加载工程9张已保存地图，读出Designer属性及所有引用品质表，导出实际默认DT。结果见[绑定快照](runtime_bindings_snapshot.json)：没有另一张自定义品质表；373个Content资产/地图及玩家存档文件SHA256前后相同，其中玩家存档11份。实际默认表、生产种子CSV与native旧表八档一致。
 
 选择规则来自`LoadDesignConfig`：BeginPlay取第一个已加载Designer的QualityTable，空则取`/Game/Design/DT_Quality`；Greyford切关只改Designer，不重新加载RuntimeQuality。因此这里记录的是保存属性与加载规则，不把Editor读回冒称实际Craft/PIE概率验收，也不声称逐关更换Designer会自动换表。
 

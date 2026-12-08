@@ -1,7 +1,7 @@
 {
   "story_plan": "res://stories/town_quest_plan.tres",
   "story_book_id": "P00",
-  "storyboard": "00_Doc/美术/序章绘本/storyboard/P00_十一画.md",
+  "storyboard": "00_Doc/美术/序章绘本/storyboard/P00_十二画.md",
   "art_format": "1920×1080 lossless WebP; exported from generated PNG masters with center crop and Lanczos resize",
   "reading_hold_total_seconds": 77.8,
   "playback_total_seconds": 102.39,

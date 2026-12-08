@@ -2,11 +2,11 @@
   "tool": "OpenAI ImageGen",
   "base_prompt": "Full-bleed 16:9 landscape game picture-book illustration, high quality heirloom illustrated folktale plate. Use supplied ink reference ONLY for mark-making and palette, not people or composition; use character sheet only for identities, never color it in. Pale clean warm parchment #E8D8B6 (no border/vignette), rich dark sepia #513B2B pressure-varied pen contours, natural taper and broken texture, precisely directional crosshatching of overlapping planes, controlled dark ink accents, organic old wood, worn cloth seams, stone grain, clay irregularity and layered lived-in medieval environments; background slightly lighter and less detailed than primary action but substantively constructed. Clear footholds, natural body posture, plausible object contacts and perspective. Illustrative warm stylized figures, not anime rendering or photorealism. Grace: mature slender mother, chestnut hair rendered sepia in low braided bun with stray locks, knotted wool shawl, rolled sleeves, two-pocket linen apron, long skirt, practical herb satchel as appropriate. Lilita: white paper-tone long hair and huge single big curled forelock, small roses, scarf and short cloak in age-appropriate silhouette, no staff in prologue. No readable letters, typography, borders, UI, panels, glow or magic. The bottom 18 percent is a low-contrast lightly inked foreground where dark subtitles remain legible, not a blank rectangular banner, no text generated. All objects remain inside safe 16:9 crop.",
   "references": {
-    "ink": "00_Doc/美术/序章绘本/storyboard/scene-05.png",
+    "ink": "05_Art/archive/剧情绘本/P00_v1_八画/历史分镜与验证/scene-05.png",
     "characters": "05_Art/概念图/角色/莉莉塔与格蕾丝.jpg",
     "greyford": "05_Art/概念图/场景/格雷弗德.jpg",
     "old_road": "05_Art/概念图/场景/旧商路与受灾村庄.jpg",
-    "bedroom": "00_Doc/美术/序章绘本/storyboard/scene-07.png"
+    "bedroom": "05_Art/archive/剧情绘本/P00_v1_八画/历史分镜与验证/scene-07.png"
   },
   "shots": [
     {

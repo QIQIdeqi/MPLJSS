@@ -32,9 +32,9 @@ def copy_asset(path, name=None):
     return '/assets/' + quote(target.name)
 
 images = {
-    'hero': copy_asset(PROJECT / '00_Doc/场景设计/2026-10-30_Greyford/village-concept-wolai.jpg', 'village-concept.jpg'),
-    'outskirts': copy_asset(PROJECT / '00_Doc/场景设计/2026-10-30_Greyford/outskirts-concept-wolai.jpg', 'outskirts-concept.jpg'),
-    'combat': copy_asset(PROJECT / '00_Doc/场景设计/2026-10-30_Greyford/verification/editor-final-combat.jpg', 'combat-editor.jpg'),
+    'hero': copy_asset(PROJECT / '00_Doc/归档/场景设计_UE时期_2026-10-30/village-concept-wolai.jpg', 'village-concept.jpg'),
+    'outskirts': copy_asset(PROJECT / '00_Doc/归档/场景设计_UE时期_2026-10-30/outskirts-concept-wolai.jpg', 'outskirts-concept.jpg'),
+    'combat': copy_asset(PROJECT / '00_Doc/归档/场景设计_UE时期_2026-10-30/verification/editor-final-combat.jpg', 'combat-editor.jpg'),
     'alchemy': copy_asset(PROJECT / '02_Prototype/AlchemyHD2D/Evidence/ALCH002_Alchemy.png', 'alchemy-prototype.png'),
 }
 for material in ['FirePowder','Dew','MagicShard']:
@@ -50,10 +50,10 @@ entries = [
     ('balance','1.6 数值','概率曲线、技能基线与起测参数。',SOURCE / '1.6数值.md'),
     ('village','格雷弗德边境村庄','村庄设定、布局与场景素材。',SOURCE / '场景_格雷弗德边境村庄.md'),
     ('outskirts','村庄外围（第一关）','草原场景、走位空间与素材清单。',SOURCE / '场景_村庄外围_第一关.md'),
-    ('level-record','关卡持续确认记录','关卡设计的历次确认与待办。',PROJECT / '00_Doc/关卡策划_持续确认记录.md'),
+    ('level-record','关卡持续确认记录','关卡设计的历次确认与待办。',PROJECT / '00_Doc/归档/Demo_V0.1_UE时期/关卡策划_持续确认记录.md'),
     ('system-record','系统持续设计记录','系统设计的历次确认与待办。',PROJECT / '00_Doc/系统/1.5系统_持续设计记录.md'),
     ('balance-record','数值持续设计记录','数值设计的历次确认与待办。',PROJECT / '00_Doc/数值/1.6数值_持续设计记录.md'),
-    ('boss','雾界草甸 · Boss 场地','Boss 场地方案与规格记录。',PROJECT / '00_Doc/场景设计/2026-10-30_Greyford/Boss_雾界草甸/README.md'),
+    ('boss','雾界草甸 · Boss 场地','Boss 场地方案与规格记录。',PROJECT / '00_Doc/归档/场景设计_UE时期_2026-10-30/Boss_雾界草甸/README.md'),
     ('tools','UE 关卡与技能编辑器','原生编辑工具的操作说明。',PROJECT / '00_Doc/工具/UE关卡与技能编辑器使用说明.md'),
 ]
 for path in sorted((SOURCE / '附件').glob('*.md')):
