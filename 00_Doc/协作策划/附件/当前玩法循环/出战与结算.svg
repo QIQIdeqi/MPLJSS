@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1750" viewBox="0 0 1600 1750" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">双路线出战与结算</title>
+<desc id="desc">共同的战斗与升级循环分流至五个常规地区和无垠边野，列出开门条件、挑战与撤退方式、死亡与胜利结算以及第一关的剧情推进条件。</desc>
+<defs>
+ <marker id="arr" viewBox="0 0 12 12" markerWidth="8" markerHeight="8" refX="10" refY="6" orient="auto"><path d="M1 1L11 6L1 11Z" fill="#50665c"/></marker>
+ <marker id="failure" viewBox="0 0 12 12" markerWidth="8" markerHeight="8" refX="10" refY="6" orient="auto"><path d="M1 1L11 6L1 11Z" fill="#a35347"/></marker>
+ <marker id="back" viewBox="0 0 12 12" markerWidth="8" markerHeight="8" refX="10" refY="6" orient="auto"><path d="M1 1L11 6L1 11Z" fill="#287776"/></marker>
+ <style>
+ text {font-family:"Microsoft YaHei","Noto Sans CJK SC","PingFang SC",sans-serif;}
+ .title{font-size:51px;font-weight:700;fill:#fff5db}.lead{font-size:24px;fill:#e2e8dd}
+ .node{font-size:30px;font-weight:700;fill:#1c3b34}.body{font-size:23px;fill:#263c39}
+ .small{font-size:20px;fill:#52655e}.band{font-size:29px;font-weight:700;fill:#fff9e8}.light{font-size:23px;fill:#edf5ec}
+ .flow,.exit,.retreat{fill:none;stroke-linejoin:round;stroke-linecap:round}.flow{stroke:#50665c;stroke-width:3.5;marker-end:url(#arr)}
+ .exit{stroke:#a35347;stroke-width:3;stroke-dasharray:8 8;marker-end:url(#failure)}.retreat{stroke:#287776;stroke-width:3;marker-end:url(#back)}
+ </style>
+</defs>
+<rect width="1600" height="1750" fill="#f4f1e8"/>
+<path d="M0 0H1600V148H0Z" fill="#203d36"/>
+<path d="M0 145H1600" stroke="#bd9c5e" stroke-width="6"/>
+<text x="64" y="74" class="title">双路线出战与结算</text>
+<text x="66" y="119" class="lead">格雷弗德村庄雾门出发，五个常规地区与无垠边野各自独立。每次出战只选一个目的地。</text>
+<path d="M800 269V298" class="flow"/>
+<path d="M800 438V462H420V486" class="flow"/>
+<path d="M800 462H1180V486" class="flow"/>
+<path d="M420 644V676" class="flow"/>
+<path d="M1180 644V676" class="flow"/>
+<path d="M420 849V883" class="flow"/>
+<path d="M1180 849V883" class="flow"/>
+<path d="M420 1051V1074H1050V1104" class="flow"/>
+<path d="M1180 1051V1104" class="flow"/>
+<path d="M64 377H23V1177H59" class="exit"/>
+<path d="M1536 975H1571V574H1541" class="retreat"/>
+<path d="M420 1266V1292H800V1316" class="flow"/>
+<path d="M1180 1266V1292H804" class="flow"/>
+<path d="M800 1466V1490H420V1518" class="flow"/>
+<path d="M800 1490H1180V1518" class="flow"/>
+<rect x="64" y="172" width="1472" height="97" rx="12" fill="#fbfaf5" stroke="#a6b5a8" stroke-width="2"/>
+<text x="91" y="209" class="node">出战准备</text>
+<text x="91" y="249" class="body">选目的地和携带物 → 确认出战 → 生成关卡与本局账本。加载与保存成功后扣除携带库存；取消可重选。</text>
+<rect x="64" y="302" width="1472" height="136" rx="12" fill="#294b43" stroke="#294b43" stroke-width="2"/>
+<text x="91" y="347" class="band">局内共同循环</text>
+<text x="91" y="388" class="light">走位、闪避 → 自动攻击 → 击杀 → 靠近吸取经验球、金币和素材 → 经验满则升级、回满生命、取得 1 技能点。</text>
+<text x="91" y="422" class="light">Q 可花 1 点抽卡、刷新或升级已装备技能。学习已有候选免费，最多 6 槽；配方满足时解锁组合技或融合技。</text>
+<rect x="64" y="489" width="716" height="155" rx="12" fill="#fff9e9" stroke="#cdbd98" stroke-width="2"/>
+<path d="M65,505v123" stroke="#9a722d" stroke-width="6"/>
+<text x="90" y="534" class="node">五个常规地区</text>
+<text x="90" y="572" class="body">外围、旧商路、贵族庄园、朝圣路、王都下城。</text>
+<text x="90" y="605" class="body">移动探索 → 遇到地区事件 → 靠近按 F 接取。</text>
+<text x="90" y="638" class="body">战斗与回收期交替；第 1 关另有快速炼金点。</text>
+<rect x="820" y="489" width="716" height="155" rx="12" fill="#ecf5f1" stroke="#a6c5ba" stroke-width="2"/>
+<path d="M821,505v123" stroke="#287776" stroke-width="6"/>
+<text x="846" y="534" class="node">无垠边野 · 无限探索</text>
+<text x="846" y="572" class="body">穿过区块边界持续探索；越向外，地形等级越高。</text>
+<text x="846" y="605" class="body">留在原地，刷怪会逐渐变稀；可回安全区练级。</text>
+<text x="846" y="638" class="body">沿途事件自愿参加，成功给物资。</text>
+<rect x="64" y="681" width="716" height="168" rx="12" fill="#fff9e9" stroke="#cdbd98" stroke-width="2"/>
+<path d="M65,697v136" stroke="#9a722d" stroke-width="6"/>
+<text x="90" y="726" class="node">完成事件，出现挑战门</text>
+<text x="90" y="764" class="body">每个不同区块首次成功才计入开门次数。</text>
+<text x="90" y="797" class="body">第 1～5 次依次有 0%、20%、45%、75%、100% 机会。</text>
+<text x="90" y="830" class="body">门出现后可继续刷怪；近门按 F，再确认挑战。</text>
+<rect x="820" y="681" width="716" height="168" rx="12" fill="#ecf5f1" stroke="#a6c5ba" stroke-width="2"/>
+<path d="M821,697v136" stroke="#287776" stroke-width="6"/>
+<text x="846" y="726" class="node">找到地图上预设的首领门</text>
+<text x="846" y="764" class="body">远离出生区，进入有门的合适区块后显示指引。</text>
+<text x="846" y="797" class="body">区块中心距出生地至少 15,500 逻辑像素。</text>
+<text x="846" y="830" class="body">可绕开世界事件；按 F 入门，三类门各偏一种素材。</text>
+<rect x="64" y="888" width="716" height="163" rx="12" fill="#fff9e9" stroke="#cdbd98" stroke-width="2"/>
+<path d="M65,904v131" stroke="#9a722d" stroke-width="6"/>
+<text x="90" y="933" class="node">普通 Boss · 独立场地</text>
+<text x="90" y="971" class="body">生命、技能等级和冷却、金币、已拾素材随局转场。</text>
+<text x="90" y="1004" class="body">五个地区各有对应首领；读预警，找空隙输出。</text>
+<text x="90" y="1037" class="body">进场后，胜利、倒地或主动退出结束这趟出征。</text>
+<rect x="820" y="888" width="716" height="163" rx="12" fill="#ecf5f1" stroke="#a6c5ba" stroke-width="2"/>
+<path d="M821,904v131" stroke="#287776" stroke-width="6"/>
+<text x="846" y="933" class="node">边野 Boss · 可在战中撤出</text>
+<text x="846" y="971" class="body">三个门当前均挑战腐化之源，生命为 240＋30×进门等级。</text>
+<text x="846" y="1004" class="body">打不过可走南侧撤退门回原地表门位，继续练级。</text>
+<text x="846" y="1037" class="body">再次进门，首领满血；击杀后改开回村门。</text>
+<rect x="64" y="1108" width="716" height="158" rx="12" fill="#fff3ec" stroke="#d0b7a9" stroke-width="2"/>
+<path d="M65,1124v126" stroke="#a35347" stroke-width="6"/>
+<text x="90" y="1153" class="node">倒地或提前结束</text>
+<text x="90" y="1191" class="body">地表探索和首领战均可触发。</text>
+<text x="90" y="1224" class="body">生命降到 0 弹结算；暂停菜单也能主动退出。</text>
+<text x="90" y="1257" class="body">已消耗的物品与快速炼金投入不返还。</text>
+<rect x="820" y="1108" width="716" height="158" rx="12" fill="#f1f6e9" stroke="#b5c5a5" stroke-width="2"/>
+<path d="M821,1124v126" stroke="#558154" stroke-width="6"/>
+<text x="846" y="1153" class="node">击败首领</text>
+<text x="846" y="1191" class="body">播放死亡演出 → 分五波喷出首领奖励 → 自动入账。</text>
+<text x="846" y="1224" class="body">开启回村门；靠近按 F 看击杀、首领用时和材料。</text>
+<text x="846" y="1257" class="body">取消可留场查看；确认后进入返回流程。</text>
+<rect x="64" y="1320" width="1472" height="146" rx="12" fill="#294b43" stroke="#294b43" stroke-width="2"/>
+<text x="91" y="1365" class="band">本局收益只入账一次</text>
+<text x="91" y="1406" class="light">已拾取且尚余的材料进村庄仓库，本局已获得金币全额加入村庄余额；地面未拾素材、局内经验与技能构筑不带出。</text>
+<text x="91" y="1443" class="light">系统按本局编号去重，保存失败可留场重试。回村时播放已排队的战后绘本，落在村庄雾门前。</text>
+<rect x="64" y="1523" width="716" height="160" rx="12" fill="#fbfaf5" stroke="#adb9aa" stroke-width="2"/>
+<path d="M65,1539v128" stroke="#558154" stroke-width="6"/>
+<text x="90" y="1568" class="node">每次返村可接下一局</text>
+<text x="90" y="1606" class="body">在已解锁的工房用材料合成，或保留素材。</text>
+<text x="90" y="1639" class="body">金币可投入已开放的天赋节点。</text>
+<text x="90" y="1672" class="body">返回雾门 → 选择新的目的地与携带物。</text>
+<rect x="820" y="1523" width="716" height="160" rx="12" fill="#fff9e9" stroke="#cdbd98" stroke-width="2"/>
+<path d="M821,1539v128" stroke="#9a722d" stroke-width="6"/>
+<text x="846" y="1568" class="node">序章首通专有推进</text>
+<text x="846" y="1606" class="body">已完成 V02 时，首次击败「格雷弗德外围」Boss，</text>
+<text x="846" y="1639" class="body">成功结算后记录近郊首通，发放露水、火粉各 1。</text>
+<text x="846" y="1672" class="body">返村向东路队长报告 → 回药屋检查药台。</text>
+<text x="65" y="1725" class="small">当前本地 Godot 工程 · 2026-12-08</text>
+<text x="902" y="1725" class="small">实线路径为推进或撤退，左侧虚线为可提前结束的路径。</text>
+</svg>

@@ -3,6 +3,9 @@ extends "res://scripts/eleven_skill_painter.gd"
 
 const EXTRA := preload("res://scripts/simple_family_sheets.gd").SHEETS
 
+const QUALITY_IDS := preload("res://scripts/skills/quality_skill_catalog.gd").NEW_IDS
+const QUALITY_ART := preload("res://scripts/skills/quality_skill_fx.gd")
+
 var source := Vector2.ZERO
 var aim := Vector2.ZERO
 var forward := Vector2.RIGHT
@@ -43,6 +46,14 @@ func setup(info: Dictionary) -> void:
 
 
 func render(delta: float) -> bool:
+	if id in QUALITY_IDS:
+		cursor = 0
+		draw_order = 0
+		if not QUALITY_ART.render(self, delta):
+			return false
+		for i in range(cursor, sprites.size()):
+			sprites[i].hide()
+		return true
 	if event_name != "cast" or state.get("finished", false):
 		return false
 	time = float(state.get("age", time + delta))

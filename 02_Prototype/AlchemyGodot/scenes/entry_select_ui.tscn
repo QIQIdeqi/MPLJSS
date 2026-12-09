@@ -146,7 +146,7 @@ text = "出 战 准 备"
 [node name="Subtitle" type="Label" parent="Panel/Margin/Content/Header/Titles" unique_id=467582727]
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
-text = "选好目的地与本局携带的道具，再从雾门出发。"
+text = "选好目的地，确认出战技能后从雾门出发。"
 
 [node name="Close" type="Button" parent="Panel/Margin/Content/Header" unique_id=1940962726]
 unique_name_in_owner = true
@@ -240,7 +240,7 @@ autowrap_mode = 3
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "点击左侧关卡更新预览。
-切换目的地会保留已选道具。"
+切换目的地会保留当前编成。"
 autowrap_mode = 3
 
 [node name="Divider" type="VSeparator" parent="Panel/Margin/Content/Columns" unique_id=2050692828]
@@ -255,41 +255,24 @@ theme_override_constants/separation = 10
 [node name="Heading" type="Label" parent="Panel/Margin/Content/Columns/Abilities" unique_id=1925111841]
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
-text = "② 本局战斗道具 · 携带 1 件"
+text = "② 出战编成"
 
-[node name="AbilityScroll" type="ScrollContainer" parent="Panel/Margin/Content/Columns/Abilities" unique_id=1810379176]
-layout_mode = 2
-size_flags_vertical = 3
-horizontal_scroll_mode = 0
-
-[node name="AbilityContent" type="VBoxContainer" parent="Panel/Margin/Content/Columns/Abilities/AbilityScroll" unique_id=1191765261]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 6
-
-[node name="InitialAbility" type="VBoxContainer" parent="Panel/Margin/Content/Columns/Abilities/AbilityScroll/AbilityContent" unique_id=1824087281]
+[node name="SkillList" type="VBoxContainer" parent="Panel/Margin/Content/Columns/Abilities"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_constants/separation = 5
 
-[node name="AbilityGrid" type="GridContainer" parent="Panel/Margin/Content/Columns/Abilities/AbilityScroll/AbilityContent" unique_id=1852160464]
+[node name="EditSkills" type="Button" parent="Panel/Margin/Content/Columns/Abilities"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/h_separation = 9
-theme_override_constants/v_separation = 9
-columns = 2
-
-[node name="AbilityHint" type="Label" parent="Panel/Margin/Content/Columns/Abilities" unique_id=1584246178]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "基础炼金可免费出战，成品可在村庄工房制作。"
-autowrap_mode = 3
+custom_minimum_size = Vector2(0, 40)
+text = "编辑技能编成　›"
 
 [node name="Feedback" type="Label" parent="Panel/Margin/Content" unique_id=855709811]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
-text = "确认入场后消耗所选成品一件。"
+text = ""
 autowrap_mode = 3
 
 [node name="FooterLine" type="HSeparator" parent="Panel/Margin/Content" unique_id=1382162517]
@@ -323,29 +306,13 @@ layout_mode = 2
 [node name="Label" type="Label" parent="Panel/Margin/Content/Footer/AbilityInfo" unique_id=481554713]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
-text = "本局携带"
+text = "本局编成"
 
-[node name="AbilitySummary" type="Label" parent="Panel/Margin/Content/Footer/AbilityInfo" unique_id=850553313]
+[node name="SkillSummary" type="Label" parent="Panel/Margin/Content/Footer/AbilityInfo" unique_id=850553313]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
-text = "基础炼金"
-text_overrun_behavior = 3
-
-[node name="CostInfo" type="VBoxContainer" parent="Panel/Margin/Content/Footer" unique_id=1536800242]
-custom_minimum_size = Vector2(210, 0)
-layout_mode = 2
-
-[node name="Label" type="Label" parent="Panel/Margin/Content/Footer/CostInfo" unique_id=533948862]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "本次消耗"
-
-[node name="CostSummary" type="Label" parent="Panel/Margin/Content/Footer/CostInfo" unique_id=585724804]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "不消耗"
+text = "技能 0/5"
 text_overrun_behavior = 3
 
 [node name="Cancel" type="Button" parent="Panel/Margin/Content/Footer" unique_id=810580575]

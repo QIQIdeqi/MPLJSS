@@ -44,7 +44,8 @@ func _ready() -> void:
 	topology_ui.setup(self)
 	_refresh_location()
 	# A repeatable starter build; normal XP and Q still govern later growth.
-	alchemy_system.skills.add_skill(&"sk_thunder_salt")
+	if not quality_battle:
+		alchemy_system.skills.add_skill(&"sk_thunder_salt")
 	queue_redraw()
 
 func profile_path() -> String:

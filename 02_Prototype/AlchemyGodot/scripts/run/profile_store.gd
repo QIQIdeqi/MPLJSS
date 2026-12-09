@@ -9,6 +9,9 @@ const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd
 const CATALOG := preload("res://scripts/alchemy/workshop_catalog.gd")
 const LEGACY_RECIPES := preload("res://data/materials/recipe_data.gd")
 const ENTRY_ITEM_LIMIT := 6
+const QUALITY_SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
+const QUALITY_SKILL_LIMIT := 5
+const QUALITY_SAVE_VERSION := 1
 
 const SAVE_SECTION_MATERIAL := "material_inventory"
 const SAVE_SECTION_ABILITY := "ability_inventory"
@@ -72,6 +75,64 @@ func load_profile() -> void:
 		_migrate_discoveries()
 	_migrate_collision_recipe()
 	_retire_homing_rune()
+	_migrate_quality_skills()
+
+func _migrate_quality_skills() -> void:
+	if _future_save(save):
+		return
+	save.set_value("quality_skills","version",QUALITY_SAVE_VERSION)
+	if not save.has_section_key("quality_skills","levels"):
+		var levels := {"sk_soul_needle":1}
+		if _legacy_salt_credit():
+			levels["sk_thunder_salt"] = 1
+		save.set_value("quality_skills","levels",levels)
+	if not save.has_section_key("quality_skills", "crafted"):
+		_migrate_crafted_skills()
+	if save.has_section_key("quality_skills","loadout") and not save.has_section_key("quality_skills","migration"):
+		var stored: Variant = save.get_value("quality_skills","loadout")
+		var known := quality_skill_levels()
+		var clean := quality_loadout()
+		if stored is Array and stored == clean:
+			return
+		var notes := PackedStringArray()
+		var accepted := []
+		if stored is Array or stored is PackedStringArray:
+			for raw in stored:
+				var id := str(raw)
+				if accepted.has(id):
+					notes.append("重复 · " + QUALITY_SKILLS.title(id))
+				elif not known.has(id):
+					notes.append("无效或未习得 · " + id)
+				elif accepted.size() >= QUALITY_SKILL_LIMIT:
+					notes.append("移回技能册 · " + QUALITY_SKILLS.title(id))
+				else:
+					accepted.append(id)
+		save.set_value("quality_skills","migration",{"original":stored,"notes":notes})
+		save.set_value("quality_skills","loadout",clean)
+
+func _legacy_salt_credit() -> bool:
+	if recipe_state("recipe_burst") != RECIPE_STATE_FOUND:
+		return false
+	var record: Dictionary = workshop.discoveries.get("recipe_burst", {})
+	var note := String(record.get("last", ""))
+	if note.ends_with("×1") or note == "旧档已发现":
+		return true
+	for key in ability_inventory:
+		if String(key).get_slice("~", 0) == "burst" and ability_count(key) > 0:
+			return true
+	return false
+
+func _migrate_crafted_skills() -> void:
+	var crafted := {}
+	var levels := quality_skill_levels()
+	var receipt: Dictionary = save.get_value("quality_skills", "receipt", {})
+	for id: String in levels:
+		# These two level-one skills could be given to a player without a successful brew.
+		var granted := id == "sk_soul_needle" or (id == "sk_thunder_salt" and _legacy_salt_credit())
+		var confirmed: bool = receipt.get("learned", false) and receipt.get("skill", "") == id
+		if not granted or levels[id] > 1 or confirmed:
+			crafted[id] = true
+	save.set_value("quality_skills", "crafted", crafted)
 
 static func _replacement_item(key: String) -> String:
 	if key.get_slice("~", 0) == "collision":
@@ -170,6 +231,8 @@ func save_profile() -> bool:
 
 # 空路径用于内存测试；实际游戏统一经此写盘，避免切场景丢失工房产出。
 static func write_save(data: ConfigFile, path: String) -> Error:
+	if _future_save(data):
+		return ERR_FILE_UNRECOGNIZED
 	if not data.has_section_key("profile", "workshop_seed"):
 		data.set_value("profile", "workshop_seed", randi())
 	data.set_value("profile", "schema_version", 2)
@@ -192,25 +255,44 @@ static func write_save(data: ConfigFile, path: String) -> Error:
 static func load_save(data: ConfigFile, path: String) -> Error:
 	var err := data.load(path)
 	if err == OK:
-		return _prepare_loaded_config(data)
+		return _prepare_loaded_config(data,path)
 	# 文件缺失但备份仍在时同样可恢复；不会把坏文件当作新档覆盖。
 	var backup := ConfigFile.new()
 	if backup.load(path + ".bak") == OK:
-		if int(backup.get_value("profile", "schema_version", 0)) > 2:
+		if _future_save(backup):
 			return ERR_FILE_UNRECOGNIZED
 		var recovered := DirAccess.copy_absolute(ProjectSettings.globalize_path(path + ".bak"), ProjectSettings.globalize_path(path))
 		if recovered != OK:
 			return recovered
 		data.clear()
 		var parsed := data.parse(backup.encode_to_text())
-		return _prepare_loaded_config(data) if parsed == OK else parsed
+		return _prepare_loaded_config(data,path) if parsed == OK else parsed
 	return err
 
 # An old file may be opened or closed many times before its first V2 write.
 # Derive its first seed from the untouched file contents, before menus mutate it.
-static func _prepare_loaded_config(data: ConfigFile) -> Error:
-	if int(data.get_value("profile", "schema_version", 0)) > 2:
+static func _future_save(data: ConfigFile) -> bool:
+	return int(data.get_value("profile","schema_version",0)) > 2 or int(data.get_value("quality_skills","version",0)) > QUALITY_SAVE_VERSION
+
+static func _prepare_loaded_config(data: ConfigFile, path: String) -> Error:
+	if _future_save(data):
 		return ERR_FILE_UNRECOGNIZED
+	if not data.has_section_key("quality_skills","version"):
+		var source := ProjectSettings.globalize_path(path)
+		var digest := FileAccess.get_sha256(source)
+		if digest.is_empty():
+			return ERR_CANT_OPEN
+		var archive := "%s.before_quality_v1.%s.bak" % [source,digest.left(16)]
+		if not FileAccess.file_exists(archive) or FileAccess.get_sha256(archive) != digest:
+			var tmp := archive + ".tmp"
+			var copied := DirAccess.copy_absolute(source,tmp)
+			if copied != OK:
+				return copied
+			if FileAccess.get_sha256(tmp) != digest:
+				return ERR_FILE_CORRUPT
+			var moved := DirAccess.rename_absolute(tmp,archive)
+			if moved != OK:
+				return moved
 	if not data.has_section_key("profile", "workshop_seed"):
 		data.set_value("profile", "workshop_seed", data.encode_to_text().hash())
 	return OK
@@ -284,6 +366,74 @@ func commit_entry_items(items: Array, level_id: String, entry_id: String) -> boo
 	return false
 
 # ---- 素材库存 ----
+func has_crafted_skill(id: String) -> bool:
+	var crafted: Dictionary = save.get_value("quality_skills", "crafted", {})
+	return crafted.get(id, false) == true
+
+func record_crafted_skill(id: String) -> void:
+	var crafted: Dictionary = save.get_value("quality_skills", "crafted", {}).duplicate()
+	crafted[id] = true
+	save.set_value("quality_skills", "crafted", crafted)
+
+func quality_skill_levels() -> Dictionary:
+	var levels := {"sk_soul_needle":1}
+	var stored: Variant = save.get_value("quality_skills", "levels", {})
+	if stored is Dictionary:
+		for id in QUALITY_SKILLS.ids():
+			var lv: Variant = stored.get(id, 0)
+			if lv is int and lv > 0:
+				levels[String(id)] = mini(5, lv)
+	return levels
+
+func quality_loadout() -> Array:
+	var levels := quality_skill_levels()
+	var ordered := []
+	var stored: Variant = save.get_value("quality_skills", "loadout", ["sk_soul_needle"])
+	if stored is Array or stored is PackedStringArray:
+		for key in stored:
+			if (key is String or key is StringName) and levels.has(String(key)) and not ordered.has(String(key)):
+				ordered.append(String(key))
+			if ordered.size() == QUALITY_SKILL_LIMIT:
+				break
+	if ordered.is_empty():
+		ordered.append("sk_soul_needle")
+	return ordered
+
+func set_quality_loadout(ordered: Array) -> bool:
+	var levels := quality_skill_levels()
+	if ordered.is_empty() or ordered.size() > QUALITY_SKILL_LIMIT:
+		return false
+	var normalized := []
+	for key in ordered:
+		if not (key is String or key is StringName) or not levels.has(String(key)) or normalized.has(String(key)):
+			return false
+		normalized.append(String(key))
+	if normalized == quality_loadout():
+		return true
+	var before := snapshot()
+	save.set_value("quality_skills", "loadout", normalized)
+	save.set_value("quality_skills", "levels", levels)
+	if save_profile():
+		return true
+	restore(before)
+	return false
+
+func tracked_quality_material() -> String:
+	var id := String(save.get_value("quality_skills", "tracked_material", ""))
+	return id if not MATERIALS.by_id(id).is_empty() and id != "ember_core" else ""
+
+func set_tracked_quality_material(id: String) -> bool:
+	if id != "" and (MATERIALS.by_id(id).is_empty() or id == "ember_core"):
+		return false
+	if id == tracked_quality_material():
+		return true
+	var before := snapshot()
+	save.set_value("quality_skills", "tracked_material", id)
+	if save_profile():
+		return true
+	restore(before)
+	return false
+
 func material_count(material_id: String) -> int:
 	return int(material_inventory.get(material_id, 0))
 

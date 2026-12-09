@@ -1,7 +1,9 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/alchemy/workbench_ui.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/alchemy/workbench_cauldron.gd" id="2"]
+
+[ext_resource type="Script" path="res://scripts/alchemy/workbench_ingredient_button.gd" id="3"]
 
 [ext_resource type="Texture2D" path="res://assets/ui/UI.png" id="VillageFrame"]
 
@@ -67,6 +69,10 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 28
 text = "炼金工房"
 
+[node name="Codex" type="Button" parent="Panel/Page/Header/Bar"]
+unique_name_in_owner = true
+text = "技能图鉴"
+
 [node name="LowFlash" type="CheckButton" parent="Panel/Page/Header/Bar"]
 unique_name_in_owner = true
 text = "低闪"
@@ -93,31 +99,20 @@ size_flags_vertical = 3
 custom_minimum_size = Vector2(361, 0)
 theme_override_constants/separation = 6
 
-[node name="TabRow" type="HBoxContainer" parent="Panel/Page/Padding/Stack/Columns/Left"]
-
-[node name="BagTab" type="Button" parent="Panel/Page/Padding/Stack/Columns/Left/TabRow"]
-unique_name_in_owner = true
+[node name="BagTitle" type="Label" parent="Panel/Page/Padding/Stack/Columns/Left"]
 text = "素材背包"
-
-[node name="WallTab" type="Button" parent="Panel/Page/Padding/Stack/Columns/Left/TabRow"]
-unique_name_in_owner = true
-text = "配方涂鸦墙"
+theme_override_font_sizes/font_size = 23
 
 [node name="Bag" type="VBoxContainer" parent="Panel/Page/Padding/Stack/Columns/Left"]
 unique_name_in_owner = true
 size_flags_vertical = 3
-theme_override_constants/separation = 2
-
-[node name="Wall" type="VBoxContainer" parent="Panel/Page/Padding/Stack/Columns/Left"]
-unique_name_in_owner = true
-size_flags_vertical = 3
-visible = false
 theme_override_constants/separation = 4
 
 [node name="BagHint" type="Label" parent="Panel/Page/Padding/Stack/Columns/Left"]
 unique_name_in_owner = true
 autowrap_mode = 3
 theme_override_font_sizes/font_size = 15
+text = "单击材料或拖入托盘。选中托盘可替换材料，右键取回。"
 
 [node name="Divider" type="VSeparator" parent="Panel/Page/Padding/Stack/Columns"]
 
@@ -132,13 +127,41 @@ size_flags_horizontal = 3
 text = "炼金炉"
 theme_override_font_sizes/font_size = 23
 
-[node name="Flip" type="Button" parent="Panel/Page/Padding/Stack/Columns/Right/FurnaceHeading"]
-unique_name_in_owner = true
-text = "翻看工房蓝图  B"
-
 [node name="Trays" type="HBoxContainer" parent="Panel/Page/Padding/Stack/Columns/Right"]
 unique_name_in_owner = true
 theme_override_constants/separation = 6
+
+[node name="Slot0" type="HBoxContainer" parent="Panel/Page/Padding/Stack/Columns/Right/Trays"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Tray0" type="Button" parent="Panel/Page/Padding/Stack/Columns/Right/Trays/Slot0"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 40)
+text = "空托盘"
+script = ExtResource("3")
+
+[node name="Remove0" type="Button" parent="Panel/Page/Padding/Stack/Columns/Right/Trays/Slot0"]
+unique_name_in_owner = true
+text = "×"
+tooltip_text = "取回材料"
+
+[node name="Slot1" type="HBoxContainer" parent="Panel/Page/Padding/Stack/Columns/Right/Trays"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Tray1" type="Button" parent="Panel/Page/Padding/Stack/Columns/Right/Trays/Slot1"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 40)
+text = "空托盘"
+script = ExtResource("3")
+
+[node name="Remove1" type="Button" parent="Panel/Page/Padding/Stack/Columns/Right/Trays/Slot1"]
+unique_name_in_owner = true
+text = "×"
+tooltip_text = "取回材料"
 
 [node name="Pot" type="Control" parent="Panel/Page/Padding/Stack/Columns/Right"]
 unique_name_in_owner = true
@@ -160,18 +183,6 @@ autowrap_mode = 3
 [node name="Counters" type="Label" parent="Panel/Page/Padding/Stack/Columns/Right"]
 unique_name_in_owner = true
 theme_override_font_sizes/font_size = 15
-
-[node name="Residue" type="Label" parent="Panel/Page/Padding/Stack/Columns/Right"]
-unique_name_in_owner = true
-theme_override_font_sizes/font_size = 15
-autowrap_mode = 3
-
-[node name="ProcessOptions" type="HBoxContainer" parent="Panel/Page/Padding/Stack/Columns/Right"]
-unique_name_in_owner = true
-
-[node name="Gestures" type="Label" parent="Panel/Page/Padding/Stack/Columns/Right"]
-unique_name_in_owner = true
-theme_override_font_sizes/font_size = 15
 autowrap_mode = 3
 
 [node name="Rule" type="HSeparator" parent="Panel/Page/Padding/Stack"]
@@ -184,7 +195,7 @@ size_flags_horizontal = 3
 autowrap_mode = 3
 theme_override_font_sizes/font_size = 16
 
-[node name="Bellows" type="Button" parent="Panel/Page/Padding/Stack/Foot"]
+[node name="Brew" type="Button" parent="Panel/Page/Padding/Stack/Foot"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(230, 43)
-text = "拉风箱开炉   Enter"
+text = "开炉   Enter"

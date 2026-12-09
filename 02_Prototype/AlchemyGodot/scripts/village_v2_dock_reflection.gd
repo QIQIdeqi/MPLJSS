@@ -6,12 +6,22 @@ const MIRROR := Vector3(1, -1, 1)
 const WATER_Y := -0.13
 
 var source_camera: Camera3D
-var mirror_camera := Camera3D.new()
+var mirror_camera: Camera3D
 var capture_light := Environment.new()
 var river_material := ShaderMaterial.new()
 var wharf: Vector3
 
 func setup(layout: Node3D, river: MeshInstance3D, camera: Camera3D) -> void:
+	# Deferred setup may arrive after the village has already handed off to battle.
+	if not _live(self) or not _live(layout) or not _live(river) or not _live(camera):
+		return
+	var ancestor := get_parent()
+	while ancestor != null:
+		if ancestor.is_queued_for_deletion():
+			return
+		ancestor = ancestor.get_parent()
+	if camera.get_viewport() == null or is_instance_valid(mirror_camera):
+		return
 	source_camera = camera
 	wharf = layout.get_node("FishingHut").global_position
 	world_3d = layout.get_world_3d()
@@ -22,9 +32,10 @@ func setup(layout: Node3D, river: MeshInstance3D, camera: Camera3D) -> void:
 	capture_light.background_mode = Environment.BG_COLOR
 	capture_light.background_color = Color.BLACK
 	capture_light.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	mirror_camera = Camera3D.new()
+	add_child(mirror_camera)
 	mirror_camera.environment = capture_light
 	mirror_camera.cull_mask = REFLECTION_LAYER
-	add_child(mirror_camera)
 	mirror_camera.current = true
 
 	var dock_groups := []
@@ -53,8 +64,11 @@ func setup(layout: Node3D, river: MeshInstance3D, camera: Camera3D) -> void:
 	process_priority = 10
 	_process(0.0)
 
+func _live(node: Variant) -> bool:
+	return is_instance_valid(node) and node.is_inside_tree() and not node.is_queued_for_deletion()
+
 func _process(_delta: float) -> void:
-	if source_camera == null:
+	if not _live(self) or not _live(source_camera) or not _live(mirror_camera):
 		return
 	# The opposite shore is outside both playable lenses at this distance.
 	var nearby := source_camera.global_position.distance_squared_to(wharf) < 16.0 * 16.0
@@ -62,7 +76,10 @@ func _process(_delta: float) -> void:
 	river_material.set_shader_parameter("near_dock", nearby)
 	if not nearby:
 		return
-	var view_size := source_camera.get_viewport().get_visible_rect().size
+	var viewport := source_camera.get_viewport()
+	if viewport == null:
+		return
+	var view_size := viewport.get_visible_rect().size
 	size = Vector2i((view_size * minf(0.375, 640.0 / maxf(1.0, view_size.x))).round()).max(Vector2i(2,2))
 	var main := source_camera.global_transform
 	var eye := main.origin * MIRROR + Vector3.UP * (2.0 * WATER_Y)

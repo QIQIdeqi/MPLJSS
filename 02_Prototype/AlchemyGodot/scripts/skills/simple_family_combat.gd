@@ -33,6 +33,9 @@ static func try_base(manager, runtime: SkillRuntime, origin: Vector2, enemies: A
 		return true
 	s.runtime = runtime
 	s.damage = runtime.damage()
+	if manager.quality_mode and s.id == WASH:
+		s.direct = s.target
+		s.reverse_level = manager.rune_rank(s.id,"reversal",int(manager._family_cast.get("serial",0)))
 	_start(manager, s, runtime.base.color, runtime.range_px(), runtime.radius_px(), context)
 	return true
 
@@ -139,7 +142,11 @@ static func _start(manager, s: Dictionary, color: Color, reach: float, radius: f
 			s.duration = 0.52
 		WAX, RECORD:
 			s.impact_at = 0.10
-	manager.active.append(s)
+	if s.id == WASH and int(s.get("reverse_level",0)) > 0:
+		s.duration += 0.4
+	if s.id == SPRING and manager.quality_mode:
+		s.duration = maxf(s.duration, float(s.impact_at) + 0.6)
+	manager._add_active(s)
 	if is_instance_valid(manager.field) and manager.field.has_method("play_skill_fx"):
 		var payload := {"skill_id":s.id, "event":"cast", "from":s.origin, "color":color, "state":s}
 		for key in ["origin", "target", "direction", "width", "length", "radius", "angle", "targets", "impact_at", "duration", "sweep_end"]:
@@ -155,8 +162,19 @@ static func advance(manager, s: Dictionary, delta: float, enemies: Array, apply_
 			if manager._living(s.locked[index]):
 				s.targets[index] = s.locked[index].body.position
 		s.target = s.targets[0]
+	if manager.quality_mode and s.id == WASH and s.has("direct") and not s.get("direct_done", false) and s.age >= s.impact_at:
+		s.direct_done = true
+		var primary: Dictionary = manager.nearest_enemy(s.origin, s.radius, enemies)
+		if not primary.is_empty():
+			manager._hit(s.runtime, primary, apply_hit, 12.0 / 18.0)
 	if not s.resolved and s.age >= s.impact_at:
 		var candidates: Array = s.locked if s.id in [WAX, RECORD] else enemies.duplicate()
+		if manager.quality_mode:
+			var full := s.duplicate(false)
+			full.age = SWEEP_END if s.id == WASH else s.age
+			var contact := candidates.filter(func(e): return manager._living(e) and _touches(manager,full,e.body.position,0.0,context))
+			s.divisor = maxi(1,mini(3,contact.size()))
+			s.family_cast.share = float(s.divisor) / maxi(1,contact.size())
 		for entry: Dictionary in candidates:
 			if not manager._living(entry):
 				continue
@@ -170,8 +188,29 @@ static func advance(manager, s: Dictionary, delta: float, enemies: Array, apply_
 			if s.finished:
 				return true
 		s.resolved = s.id != WASH or s.age >= SWEEP_END
+	if manager.quality_mode and s.id == WASH and int(s.get("reverse_level",0)) > 0 and s.age >= 0.50:
+		var projected := s.duplicate(false)
+		projected.age = maxf(s.impact_at, SWEEP_END - (float(s.age)-0.5))
+		var old_angle := maxf(s.impact_at, SWEEP_END - maxf(0.0, previous-0.5))
+		var reverse: Dictionary = s.get("reverse_hits",{})
+		for entry in enemies.duplicate():
+			if not manager._living(entry) or reverse.has(entry.body.get_instance_id()):
+				continue
+			var from_angle := projected.age as float
+			projected.age = old_angle
+			if _touches(manager,projected,entry.body.position,from_angle,context):
+				reverse[entry.body.get_instance_id()] = true
+				var ratio: float = [0.0,0.6,0.75,0.9][s.reverse_level]
+				if manager._hit(s.runtime,entry,apply_hit,ratio / int(s.get("divisor",1)),0.0,0.0,false) > 0.0:
+					manager.quality_runes.trigger(s.id,"reversal",int(s.family_cast.serial))
+			projected.age = from_angle
+		s.reverse_hits = reverse
 	if s.has("lifted"):
 		_animate_lifts(s)
+	if manager.quality_mode and s.get("pin_target", {}) != {} and s.age >= minf(float(s.duration), float(s.impact_at) + 0.6):
+		if manager.quality_runes != null and manager._living(s.pin_target):
+			manager.quality_runes.on_displace(s.runtime.skill_id, s.pin_target, 1.0)
+		s.erase("pin_target")
 	return s.age >= s.duration
 
 
@@ -216,7 +255,7 @@ static func _wash_angle(s: Dictionary, age: float) -> float:
 
 static func _hit(manager, s: Dictionary, entry: Dictionary, apply_hit: Callable, context: Dictionary) -> void:
 	if s.runtime != null:
-		manager._hit(s.runtime, entry, apply_hit, 1.0, 0.0, 0.0, true, s.damage)
+		manager._hit(s.runtime, entry, apply_hit, 1.0 / int(s.get("divisor",1)), 0.0, 0.0, true, s.damage)
 	else:
 		var combo_damage: Callable = context.get("combo_damage", Callable())
 		if combo_damage.is_valid():
@@ -233,6 +272,10 @@ static func _hit(manager, s: Dictionary, entry: Dictionary, apply_hit: Callable,
 		return
 	match s.id:
 		BAFFLE, SLAB:
+			if manager.quality_mode and s.id == BAFFLE:
+				if int(s.get("pushed",0)) < 2 and manager.quality_move(s.runtime, s.family_cast, entry, Vector2(s.direction).orthogonal() * DATA.UNIT) > 0.0:
+					s.pushed = int(s.get("pushed",0)) + 1
+				return
 			var body: Node2D = entry.body
 			var distance := 44.0 if s.id == BAFFLE else 64.0
 			var desired := body.position + Vector2(s.direction).orthogonal() * distance
@@ -243,7 +286,14 @@ static func _hit(manager, s: Dictionary, entry: Dictionary, apply_hit: Callable,
 			else:
 				body.position = end
 		SPRING:
-			entry.freeze_left = maxf(float(entry.get("freeze_left", 0.0)), AIR_TIME)
+			if manager.quality_mode:
+				if s.get("lift_one", false):
+					return
+				s.lift_one = true
+				manager.quality_freeze(s.runtime, s.family_cast, entry, 0.6)
+				s.pin_target = entry
+			else:
+				entry.freeze_left = maxf(float(entry.get("freeze_left", 0.0)), AIR_TIME)
 			var art := (entry.body as Node2D).get_node_or_null("Art") as Sprite2D
 			if art != null:
 				if not s.has("lifted"):

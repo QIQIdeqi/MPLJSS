@@ -51,6 +51,8 @@ const TEST_CONDITIONS := {
 var stage
 var _panel: PanelContainer
 var _body: VBoxContainer
+var _family_options: OptionButton
+var _retry_family: Button
 var _fold_button: Button
 var _status: Label
 var _runes: OptionButton
@@ -95,7 +97,7 @@ func toggle_panel() -> void:
 
 
 func _process(delta: float) -> void:
-	if not is_instance_valid(stage) or not _body.visible:
+	if not is_visible_in_tree() or not is_instance_valid(stage) or not _body.visible:
 		return
 	_refresh_left -= delta
 	if _refresh_left <= 0.0:
@@ -138,6 +140,7 @@ func _build() -> void:
 	_body.add_theme_constant_override("separation", 8)
 	contents.add_child(_body)
 	_body.add_child(_label("WASD 移动   空格 闪避   Tab 面板", 13, Color("#bfccc1")))
+	_button(_body, "五槽构筑 · 炼金反应测试　›", stage.open_quality_test)
 	_status = _label("", 14, Color("#dbe5d6"))
 	_body.add_child(_status)
 	_build_arena_controls()
@@ -192,6 +195,16 @@ func _build() -> void:
 
 
 func _build_arena_controls() -> void:
+	var presets := HBoxContainer.new()
+	_body.add_child(presets)
+	presets.add_child(_label("四系触发测试", 14))
+	_family_options = OptionButton.new()
+	_family_options.add_item("普通测试")
+	for attribute: String in stage.FAMILY_PRESETS:
+		_family_options.add_item(attribute + " · 一级")
+	presets.add_child(_family_options)
+	_family_options.item_selected.connect(_choose_family)
+	_retry_family = _button(presets, "重试本系", func(): _choose_family(_family_options.selected))
 	var options := HBoxContainer.new()
 	_runes = OptionButton.new()
 	_runes.name = "TestRune"
@@ -231,6 +244,15 @@ func _build_arena_controls() -> void:
 	_rune_text = _label("", 13, Color("#f6d38d"))
 	_rune_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body.add_child(_rune_text)
+
+
+func _choose_family(index: int) -> void:
+	var attribute: String = "" if index == 0 else stage.FAMILY_PRESETS.keys()[index - 1]
+	stage.apply_family_preset(attribute)
+	_selected_skill = stage.FAMILY_PRESETS.get(attribute, &"")
+	_selected_combo = &""
+	_tabs.current_tab = 0
+	_refresh()
 
 
 func _choose_rune(index: int) -> void:
@@ -400,6 +422,8 @@ func _refresh() -> void:
 
 
 func _refresh_status() -> void:
+	_family_options.select(stage.FAMILY_PRESETS.keys().find(stage.family_preset) + 1)
+	_retry_family.disabled = stage.family_preset.is_empty()
 	var manager: SkillManager = stage.test_skills()
 	_status.text = "已装备 %d   组合 %d   生命 %.0f / %.0f" % [
 		manager.runtimes.size(), manager.unlocked_chains().size(), stage.hp, stage.MAX_HP]

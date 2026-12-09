@@ -21,6 +21,8 @@ const POINT_ROW_GAP := 3.0
 const UPGRADE_SLOT_GAP := 4.0
 const UPGRADE_BUTTON_SIZE := Vector2(34.0, 25.0)
 
+const QUALITY_METER := preload("res://scripts/quality_reaction_hud.gd")
+var quality_meter: QUALITY_METER
 var field
 var panel := ""
 var map_bounds: Rect2
@@ -220,6 +222,13 @@ func _process(delta: float) -> void:
 	skill_upgrade_pulse = fposmod(skill_upgrade_pulse + maxf(0.0, delta) * POINT_PULSE_RATE, TAU)
 	update_slots()
 	_refresh_skill_point_readout(delta)
+	if field.get("quality_battle") != null:
+		if not quality_meter:
+			quality_meter = QUALITY_METER.new()
+			$Top.add_child(quality_meter)
+			quality_meter.setup(self)
+		quality_meter.visible = not brewing and not field.ended
+		quality_meter.refresh(self, field.quality_battle, delta)
 	$Bottom/Bag.disabled = _another_modal_has_input() or panel == "pause"
 	minimap.queue_redraw()
 	minimap_event_ink.queue_redraw()
@@ -294,9 +303,12 @@ func show_skill_point_gain() -> void:
 
 func _refresh_skill_point_readout(delta := 0.0) -> void:
 	var points := int(field.skill_points) if field.has_method("can_skill_point_upgrade") else 0
+	var quality_mode := field.get("quality_battle") != null
+	if quality_mode:
+		points = field.quality_battle.runes.pending_count()
 	skill_point_caption.visible = points > 0
 	if points > 0:
-		var text_value := "技能点 ×%d" % points
+		var text_value := ("待选符文 ×%d" if quality_mode else "技能点 ×%d") % points
 		if skill_point_caption.text != text_value:
 			skill_point_caption.text = text_value
 		skill_point_caption.modulate.a = 0.90 + 0.10 * sin(skill_upgrade_pulse)
@@ -320,7 +332,9 @@ func _refresh_skill_point_readout(delta := 0.0) -> void:
 	skill_alchemy_ready_rim.modulate.a = 0.40 + 0.60 * breath
 	$Bottom/Alchemy/Key.self_modulate = ALCHEMY_KEY_READY.lightened(0.38 * breath) if spotlight else Color.WHITE
 	skill_alchemy_glint.update_glint(delta, spotlight, points, breath)
-	if not can_open:
+	if quality_mode:
+		action.tooltip_text = "选择符文 [Q]" if points > 0 else "查看和调整已获符文 [Q]"
+	elif not can_open:
 		action.tooltip_text = "技能炼制 [Q] · 当前不可开启"
 	elif not field.skill_draft.is_empty():
 		action.tooltip_text = "继续技能炼制 [Q] · 查看已支付的候选"
@@ -550,6 +564,18 @@ func open_panel(kind: String) -> void:
 		title.text = "已装备技能 · 分裂炼金" if _has_split_alchemy() else "已装备技能"
 		var skills: SkillManager = field.alchemy_system.skills if is_instance_valid(field.alchemy_system) else null
 		var runtimes: Array = skills.runtimes if skills != null else []
+		if field.get("quality_battle") != null:
+			title.text = "出战技能"
+			var build = field.quality_battle
+			for i in build.planned.size():
+				var id := String(build.planned[i])
+				var data = build.CATALOG
+				var state := "Lv.%d" % int(build.levels[id]) if i < build.active.size() else "角色 Lv.%d 启用" % i
+				var mark: Dictionary = QUALITY_METER.QUALITY.MARKS[StringName(data.quality(id))]
+				add_action("%s　%s · %s　%s%s" % [data.title(id), data.FAMILY_NAMES[data.family(id)], mark.label, state, _equipped_rune_text(build.runes, id)], Callable())
+			add_action("魔法弹　独立普攻%s" % _equipped_rune_text(build.runes, "magic_bolt"), Callable())
+			add_action("关闭", close_panel)
+			return
 		if runtimes.is_empty():
 			var empty := Label.new()
 			empty.text = "升级获得新技能"
@@ -581,6 +607,14 @@ func open_panel(kind: String) -> void:
 				note.add_theme_color_override("font_color", Color("#ddc5a5"))
 				actions.add_child(note)
 		add_action("返回战斗", close_panel)
+
+func _equipped_rune_text(runes, host: String) -> String:
+	var names := PackedStringArray()
+	for uid in runes.slots.get(host, []):
+		if runes.instances.has(uid):
+			var item: Dictionary = runes.instances[uid]
+			names.append("%s%s" % [runes.NAMES[item.rune], ["Ⅰ", "Ⅱ", "Ⅲ"][int(item.level) - 1]])
+	return "　" + "、".join(names) if not names.is_empty() else ""
 
 func add_action(caption: String, callback: Callable) -> void:
 	var button := Button.new()

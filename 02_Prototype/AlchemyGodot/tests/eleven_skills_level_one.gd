@@ -427,6 +427,7 @@ func _stage_combat() -> void:
 		_expect(false, "practice scene loads with its combat script")
 		stage.free()
 		return
+	stage.start_in_legacy_demo = true
 	root.add_child(stage)
 	stage.set_physics_process(false)
 	stage.player.set_physics_process(false)
@@ -509,14 +510,19 @@ func _production_combat() -> void:
 	target.body.position = field.player.position + Vector2(30,0)
 	target.hp = 1.0
 	field.hp = 50.0
-	skills.add_skill(IDS[10])
-	skills.add_skill(IDS[6])
+	# The default production battle now equips a skill immediately. Isolate the
+	# two skills under test so the opening soul needle cannot take this kill.
+	skills.set_quality_skills([IDS[10],IDS[6]],{IDS[10]:1,IDS[6]:1})
+	_expect(skills.quality_mode and skills.runtimes.size() == 2,"default production battle uses the two selected quality skills")
 	field.advance_combat_skills(.31,false)
 	_expect(field.enemies.has(target) and target.hp == 1.0 and field.hp == 50.0,
 		"production scales projectile launches before damaging its target")
 	field.advance_combat_skills(.29,false)
-	_expect(not field.enemies.has(target) and field.kills == 1 and field.hp == 56.0,
-		"production scales heals exactly once on lethal impact")
-	_expect(skills.mica_layers() == 3 and field.hurt(9) and field.hp == 53.0 and skills.mica_layers() == 2,
+	# The 8-point primary heal and the optional 50% Aether heal are independent.
+	# Only one point of the enemy's remaining life can feed the family trait.
+	var healed_hp: float = field.hp
+	_expect(not field.enemies.has(target) and field.kills == 1 and (is_equal_approx(healed_hp,58.0) or is_equal_approx(healed_hp,58.5)),
+		"quality scales restores 8 on impact, with at most half a point from the family trait")
+	_expect(skills.mica_layers() == 3 and field.hurt(9) and is_equal_approx(field.hp,healed_hp-3.0) and skills.mica_layers() == 2,
 		"production hurt uses mica's actual absorbed amount")
 	field.free()

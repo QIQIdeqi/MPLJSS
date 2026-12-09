@@ -120,8 +120,37 @@ func _ready() -> void:
 	for key: Vector2i in chunks:
 		world_events.set_chunk_sites(key,chunks[key].get("sites",[]))
 		encounter.add_chunk(key,chunks[key],boss_gates.get(key,{}))
+	_restore_quality_location()
 	_refresh_location()
 	_world_terrain.call_deferred()
+
+func quality_checkpoint_record(state: Dictionary) -> Dictionary:
+	var checkpoint := super.quality_checkpoint_record(state)
+	if not arena_gate.is_empty() and is_instance_valid(boss):
+		state.resume_gate = arena_gate.key
+		state.resume_surface = _chamber.return
+		state.resume_fight_time = boss_fight_seconds
+	return checkpoint
+
+func _restore_quality_location() -> void:
+	if not incoming_run.has("resume_position"):
+		return
+	var position_in_run: Vector2 = incoming_run.resume_position
+	if incoming_run.has("resume_gate"):
+		var key: Vector2i = incoming_run.resume_gate
+		_load_chunk(key)
+		if boss_gates.has(key):
+			player.position = incoming_run.get("resume_surface", boss_gates[key].position)
+			_enter_chamber(boss_gates[key])
+			var bounds := _rift_arena.grow(-24)
+			place_player_for_gate(position_in_run.clamp(bounds.position, bounds.end))
+			boss.entry.hp = clampf(float(incoming_run.get("resume_boss_hp", boss.max_hp)), 1, boss.max_hp)
+			boss_fight_seconds = float(incoming_run.get("resume_fight_time", 0))
+		else:
+			place_player_for_gate(spawn_position)
+	else:
+		_load_chunk(chunk_at(position_in_run))
+		place_player_for_gate(position_in_run)
 
 func profile_path() -> String:
 	return save_path if from_village_selection and not OS.get_cmdline_user_args().has("--migration-test") else ""
@@ -1047,8 +1076,11 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 func _hurt_v5_boss(entry: Dictionary, damage: float) -> float:
 	if not is_instance_valid(boss) or not enemies.has(entry) or damage<=0.0 or ended or boss_death:
 		return 0.0
-	var dealt := minf(damage_with_vulnerability(entry,damage),float(entry.hp))
+	var cast: Dictionary = entry.get("_family_cast", {})
+	entry.erase("_family_cast")
+	var dealt := minf(apply_skill_vulnerability(entry,damage),float(entry.hp))
 	entry.hp-=dealt
+	FAMILY_HITS.resolve(self, entry, cast, dealt)
 	show_enemy_hit_feedback(entry,dealt)
 	if entry.hp>0.0:
 		return dealt
@@ -1056,6 +1088,7 @@ func _hurt_v5_boss(entry: Dictionary, damage: float) -> float:
 	var at: Vector2 = body.position
 	defeated_art[body]=boss.art
 	enemies.erase(entry)
+	FAMILY_HITS.on_death(self, entry)
 	cleared_bosses[arena_gate.id]=true
 	kills+=1
 	kills_by_kind[boss.display_name]=int(kills_by_kind.get(boss.display_name,0))+1
@@ -1097,13 +1130,21 @@ func finish(victory: bool) -> void:
 	player.locked=true
 	_cancel_level_alchemy_open()
 	if skill_alchemy_open():
-		skill_alchemy_panel.close_immediately()
+		if quality_battle:
+			quality_rune_panel.close()
+		else:
+			skill_alchemy_panel.close_immediately()
 	world_events.set_suspended(true)
 	clear_combat_effects()
 	clear_webs()
 	var summary := $Interface/RunSettlement/Panel/Summary
 	summary.get_node("Title").text="此次探索结束"
 	summary.get_node("Materials").text="击倒 %d · 素材 %d · 首领战 %.0f 秒" % [kills,run_manager.ledger.total(),boss_fight_seconds]
+	if quality_battle:
+		var lines := quality_battle.report_lines()
+		if not lines.is_empty():
+			summary.get_node("Materials").text += "\n" + lines[0]
+			summary.get_node("Materials").tooltip_text = "\n".join(lines)
 	if from_village_selection:
 		var saved := settle_run()
 		summary.get_node("Status").text = "收益已结算" if saved else "保存未完成，可按 F 重试"

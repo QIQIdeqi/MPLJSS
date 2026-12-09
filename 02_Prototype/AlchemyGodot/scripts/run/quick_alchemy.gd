@@ -32,7 +32,7 @@ static func resume_state(saved: Dictionary) -> Dictionary:
 	var chosen: Dictionary = saved.get("selected", {})
 	if not chosen.is_empty():
 		state.quick_alchemy_pick = chosen
-	elif saved.get("reward") == "level" and not state.has("skill_points"):
+	elif saved.get("reward") == "level" and not state.has("quality_battle") and not state.has("skill_points"):
 		state.skill_points = 1
 	return state
 
@@ -40,7 +40,7 @@ func available_materials() -> Dictionary:
 	var ledger: RunMaterialLedger = field.run_manager.ledger
 	var eligible := {}
 	for id in MATERIALS.ids():
-		if ledger.count(id) > 0:
+		if ledger.count(id) > 0 and not MATERIALS.by_id(id).get("skill_only", false):
 			eligible[id] = ledger.count(id)
 	return eligible
 
@@ -105,7 +105,12 @@ func lock_draw(materials: Dictionary) -> Dictionary:
 	elif grade == 3:
 		reward = "level"
 		label = "等级 +1 · 技能点 +1"
-		if rng.randi_range(0, 1) == 1:
+		if field.quality_battle:
+			label = "等级 +1 · 符文选择 +1"
+			if rng.randi_range(0, 1) == 1:
+				reward = "rune"
+				label = "符文选择 +1"
+		elif rng.randi_range(0, 1) == 1:
 			var eligible := []
 			for runtime in field.alchemy_system.skills.runtimes:
 				if runtime.level < UpgradeManager.MAX_SKILL_LEVEL:
@@ -154,14 +159,21 @@ func settle() -> bool:
 	var result := draft.duplicate(true)
 	if draft.reward == "level":
 		state.level += 1
-		state.skill_points = int(state.get("skill_points", 0)) + 1
-		state.level_alchemy_pending = field.has_free_skill_slot()
+		if not field.quality_battle:
+			state.skill_points = int(state.get("skill_points", 0)) + 1
+		state.level_alchemy_pending = field.quality_battle != null or field.has_free_skill_slot()
 		state.level_alchemy_remaining = field.LEVEL_ALCHEMY_AUTO_DELAY if state.level_alchemy_pending else 0.0
 		state.hp = field.max_health()
+	if draft.reward == "rune":
+		state.quality_quick_reward = String(field.run_manager.run_id) + ":" + POINT_ID
+		state.level_alchemy_pending = true
+		state.level_alchemy_remaining = field.LEVEL_ALCHEMY_AUTO_DELAY
 	result.state = state
 	var before: Dictionary = field.profile_store.snapshot()
 	field.save.set_value(SECTION, "misses", result.misses)
 	field.save.set_value(SECTION, field.run_manager.run_id + ":" + POINT_ID, result)
+	if field.quality_battle:
+		field.save.set_value("quality_run", "active", field.quality_checkpoint_record(state))
 	if not field.profile_store.save_profile():
 		field.profile_store.restore(before)
 		return false
@@ -171,7 +183,13 @@ func settle() -> bool:
 	field.level = state.level
 	field.xp = state.xp
 	field.skill_points = state.skill_points
+	if result.reward == "rune":
+		field.quality_battle.runes.enqueue(state.quality_quick_reward)
+		field._level_alchemy_pending = state.level_alchemy_pending
+		field._level_alchemy_remaining = state.level_alchemy_remaining
 	if result.reward == "level":
+		if field.quality_battle:
+			field._sync_quality_skills(state.level)
 		field.hp = state.hp
 		field.present_level_gain()
 	if result.reward == "skill":

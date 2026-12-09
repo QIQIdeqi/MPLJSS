@@ -75,6 +75,11 @@ func start_dialogue(id: StringName) -> bool:
 	check(village.town_candidate.is_empty(), String(id) + " does not take input before debounce")
 	village.update_town(0.002)
 	key(&"interact")
+	if id == &"V04" and village._town_menu_open():
+		var popup: PopupMenu = village.town_interaction_menu
+		check(popup.item_count == 2 and popup.get_item_text(0) == "剧情对话" and popup.get_item_text(1) == "打开炼金工房", "the book offers its story alongside free access to alchemy")
+		popup.hide()
+		popup.id_pressed.emit(0)
 	var opened: bool = village.active_dialogue == dialogue and village.town_panel.visible and village.player.locked
 	check(opened and village.town_page == 0, String(id) + " opens on page one and locks movement")
 	if opened and village.village_view != null:
@@ -401,7 +406,11 @@ func run() -> void:
 		"objective badge shares the actor alpha")
 	captain_row["alpha"] = 1.0
 	world.update_town_markers(0.0)
-	check_locked(&"V04", "药台上放着一本旧书。先应付队长吧。")
+	step_at(STATE.WORKBENCH, 0.13)
+	var fresh_story: Dictionary = village.profile_store.snapshot()
+	key(&"interact")
+	check(village.workbench_ui.visible and village.profile_store.snapshot() == fresh_story, "new players can use F at the dormant book without advancing or paying for a quest")
+	village.workbench_ui.close()
 	var free_focus: Vector3 = world.mapping.world_at(village.player.position) + Vector3(0, 0.42, -0.24)
 	var house_focus: Vector3 = world.mapping.world_at(STATE.CAMERA_CENTER) + Vector3(0, 0.42, -0.24)
 	world.update_view(0.0)
@@ -462,7 +471,8 @@ func run() -> void:
 	key(&"interact")
 	check(not village.entry_select_ui.visible and not village.town_notice.visible and village.town_speech.npc_id == "npc_guard_stay" and village.town_speech.message == "外面危险，现在千万别出去。", "F at fog gate before V02 gives the guard bubble")
 	key(&"alchemy")
-	check(not village.workbench_ui.visible and village.town_notice.remaining == 2.2, "outdoor Q before V04 gives a stage hint")
+	check(village.workbench_ui.visible and not village.town_done(&"V04"), "outdoor Q opens the workshop before V04")
+	village.workbench_ui.close()
 	complete_both_ways(&"V02")
 	check_repeat(&"V02")
 	check_locked(&"V03", "从东边雾门出去，去近郊补齐草药再回来。")
@@ -535,10 +545,18 @@ func run() -> void:
 		world.update_town_markers(0.25)
 		check(world.town_markers[&"V04"].frame == 1, "awake Raziel animates at 4 FPS")
 	var before: Dictionary = village.profile_store.snapshot()
+	step_at(STATE.WORKBENCH, 0.13)
+	key(&"interact")
+	if village._town_menu_open():
+		var choices: PopupMenu = village.town_interaction_menu
+		choices.hide()
+		choices.id_pressed.emit(1)
+	check(village.workbench_ui.visible and village.profile_store.snapshot() == before and village.town_dialogue_ready(&"V04"), "choosing the workshop at V04 preserves the pending teaching conversation")
+	village.workbench_ui.close()
 	complete(&"V04", false)
 	await process_frame
-	check(village.workbench_ui.visible and village.profile_store.recipe_state("recipe_burst") == "found", "V04 normal completion opens workbench deferred and reveals recipe")
-	check(village.workbench_ui.service.is_recipe_found("recipe_burst") and not village.profile_store.workshop.discoveries.recipe_burst.tried, "teaching reveals the V2 recipe without using its first attempt")
+	check(village.workbench_ui.visible and village.profile_store.recipe_state("recipe_burst") != "found", "V04 opens the furnace without teaching a retired item")
+	check(not village.profile_store.has_crafted_skill("sk_thunder_salt") and village.workbench_ui.get_node("%Brew").disabled, "teaching leaves discovery and first brew to the player")
 	key(&"ui_cancel")
 	check(village.workbench_ui.visible, "deferred workbench ignores residual Esc")
 	village.update_town(0.201)
@@ -548,9 +566,13 @@ func run() -> void:
 	step_at(Vector2(341, 218), 0.0)
 	complete(&"V04", true)
 	await process_frame
-	check(not village.workbench_ui.visible and village.town_notice.remaining == 2.2 and village.profile_store.recipe_state("recipe_burst") == "found", "V04 skip grants same recipe and shows a 2.2 s hint")
+	check(not village.workbench_ui.visible and village.town_notice.remaining == 2.2 and not village.profile_store.has_crafted_skill("sk_thunder_salt"), "V04 skip shows a 2.2 s hint and leaves the skill undiscovered")
 	check(village.profile_store.material_count("dew") == 1 and village.profile_store.material_count("fire_powder") == 1, "normal and skipped V04 never duplicate first-clear materials")
-	check_repeat(&"V04")
+	step_at(STATE.WORKBENCH, 0.13)
+	var finished_story: Dictionary = village.profile_store.snapshot()
+	key(&"interact")
+	check(village.workbench_ui.visible and village.profile_store.snapshot() == finished_story, "F still opens the workbench after teaching without granting a second reward")
+	village.workbench_ui.close()
 	key(&"alchemy")
 	check(village.workbench_ui.visible, "Q can open workbench manually after V04 skip")
 	village.workbench_ui.close()

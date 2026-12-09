@@ -31,6 +31,19 @@ func _run() -> void:
 	_battle.enemy_config = null
 	_battle.field_seed = 20261127
 	root.add_child(_battle)
+	# These assertions document the former dodge distances, cooldowns and global split.
+	# Restore a pre-quality checkpoint through the production scene, including its ledger.
+	var old: Dictionary = _battle.capture_run()
+	old.erase("quality_battle")
+	old.skills = []
+	old.items = []
+	_battle.free()
+	_battle = scene.instantiate()
+	_battle.enemy_config = null
+	_battle.field_seed = 20261127
+	_battle.incoming_run = old
+	root.add_child(_battle)
+	_check(_battle.startup_complete and _battle.quality_battle == null,"unversioned checkpoint restores independent legacy mobility")
 	_battle.set_physics_process(false)
 	_player = _battle.player
 	_player.set_physics_process(false)

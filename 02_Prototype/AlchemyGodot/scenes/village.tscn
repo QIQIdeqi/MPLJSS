@@ -166,19 +166,22 @@ theme_override_font_sizes/font_size = 16
 theme_override_styles/normal = SubResource("CoordinatesBacking")
 
 [node name="Hint" type="Label" parent="Interface" unique_id=260517801]
-anchors_preset = 2
+anchors_preset = 3
+anchor_left = 1.0
 anchor_top = 1.0
+anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 900.0
+offset_left = -290.0
 offset_top = -55.0
-offset_right = 1074.0002
+offset_right = -40.0
 offset_bottom = -11.0
+grow_horizontal = 0
 grow_vertical = 0
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
 theme_override_constants/shadow_offset_x = 2
 theme_override_constants/shadow_offset_y = 2
 theme_override_styles/normal = SubResource("CompactPadding")
-text = "WASD 移动"
+text = "WASD 移动   ·   Q 炼金工房"
 
 [node name="Background" type="NinePatchRect" parent="Interface/Hint" unique_id=11230520]
 show_behind_parent = true

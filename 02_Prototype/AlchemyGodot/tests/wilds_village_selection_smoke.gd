@@ -40,7 +40,7 @@ func run() -> void:
 		return
 	check(town.entry_select_ui.level_buttons.has(&"greyford_01") and town.entry_select_ui.level_buttons.has(&"capital_05"),"original entries remain in same menu")
 	town.entry_select_ui.level_buttons[ID].pressed.emit()
-	town.entry_select_ui.ability_buttons[&"split"].pressed.emit()
+	check(town.entry_select_ui.skill_list.get_child_count() == 5, "fog gate displays five skill slots")
 	check(town.entry_select_ui.selected_level==ID and town.profile_store.ability_count("split")==2,"selecting card costs nothing until confirmation")
 	town.entry_select_ui.confirm_button.pressed.emit()
 	await process_frame
@@ -50,7 +50,7 @@ func run() -> void:
 		exit_test()
 		return
 	check(stage.field_seed>0 and stage.world_events!=null and stage.boss_gate_progress==null,"Wilds uses its own stream/events with fresh run seed")
-	check(stage.alchemy_system.ability_id=="split" and disk().get_value("ability_inventory","split",0)==1,"real loadout transfers and is debited once")
+	check(stage.quality_battle.active == ["sk_soul_needle"] and disk().get_value("ability_inventory","split",0)==2,"equipped skill enters the wilds and old inventory stays intact")
 	stage._restart(7)
 	check(current_scene==stage,"no reset that evades village entry transaction")
 	var gate := {}

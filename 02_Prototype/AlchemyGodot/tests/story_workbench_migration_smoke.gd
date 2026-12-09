@@ -115,6 +115,13 @@ func _start_avg(id: String, expected_override := "") -> bool:
 		position = _field.story_plan.find_avg_step(id)["position"]
 	_at(position)
 	_action(&"interact")
+	if _field._town_menu_open():
+		var choices: PopupMenu = _field.town_interaction_menu
+		for index in choices.item_count:
+			if choices.get_item_text(index) == "剧情对话":
+				choices.hide()
+				choices.id_pressed.emit(choices.get_item_id(index))
+				break
 	if not _check(_field.active_dialogue != null and str(_field.active_dialogue.id) == id and _field.town_page == 0,
 			id + " starts at its configured NPC using F"):
 		return false
@@ -248,8 +255,8 @@ func _actual_flow() -> void:
 	if _start_avg("V04"):
 		_end_avg("V04", false)
 	await process_frame
-	_check(_field.workbench_ui.visible and _field.profile_store.recipe_state("recipe_burst") == "found",
-		"normal V04 opens the workbench with the shared action and discovers the recipe")
+	_check(_field.workbench_ui.visible and not _field.profile_store.has_crafted_skill("sk_thunder_salt"),
+		"normal V04 opens the furnace and leaves the result for the player to discover")
 	_task("", "", "all five tasks and all four AVG interactions conclude")
 	var durable := _disk()
 	var runtime := _saved_runtime(durable)
@@ -311,8 +318,8 @@ func _partial_resume() -> void:
 	if _start_avg("V04"):
 		_end_avg("V04", true)
 	await process_frame
-	_check(not _field.workbench_ui.visible and _field.profile_store.recipe_state("recipe_burst") == "found"
-		and _field.town_notice.line.text.contains("Q"), "skipped V04 grants the recipe and only shows the configured Q hint")
+	_check(not _field.workbench_ui.visible and not _field.profile_store.has_crafted_skill("sk_thunder_salt")
+		and _field.town_notice.line.text.contains("Q"), "skipped V04 shows the configured Q hint without recording a brew")
 	_action(&"alchemy")
 	_check(_field.workbench_ui.visible, "Q still opens the shared workbench after V04 skip")
 	var durable := _disk()
@@ -322,7 +329,7 @@ func _partial_resume() -> void:
 	if not _open(VILLAGE_PATH):
 		return
 	_task("", "", "reopening new-format profile is idempotent")
-	_check(_field.profile_store.recipe_state("recipe_burst") == "found", "skipped recipe survives full reload")
+	_check(not _field.profile_store.has_crafted_skill("sk_thunder_salt") and _field.profile_store.recipe_state("recipe_burst") != "found", "skipping and reloading cannot grant a skill discovery or a retired recipe")
 	await _close()
 
 	var preview := _plan.duplicate(true) as PLAN

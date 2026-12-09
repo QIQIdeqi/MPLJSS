@@ -8,7 +8,7 @@ const STORY_PROFILE_ACTIONS := preload("res://scripts/story_workbench/profile_ac
 const STORY_PLAN := preload("res://scripts/story_workbench/plan.gd")
 const STORY_QUEST := preload("res://scripts/story_workbench/quest_runtime.gd")
 const TRIAL_SUFFIX := ".workshop-demo.cfg"
-const TALENTS := preload("res://scripts/talents/talent_service.gd")
+const MATERIALS := preload("res://data/materials/material_data.gd")
 @export var save_path := "user://progress.cfg"
 @export_file("*.tres") var story_plan_path := "res://stories/town_quest_plan.tres"
 var message: Label
@@ -192,17 +192,8 @@ func open_workshop_trial() -> void:
 	var path := save_path.get_basename() + TRIAL_SUFFIX
 	var data := ConfigFile.new()
 	var err := ProfileStore.load_save(data, path)
-	if err == ERR_FILE_NOT_FOUND:
-		var supplies := {"fire_powder": 16, "dew": 12, "earth_core": 12, "wind_crystal": 12,
-			"magic_shard": 8, "poison_sac": 6, "ember_core": 4, "slag": 6}
-		for id in supplies:
-			data.set_value("material_inventory", id, supplies[id])
-		var ranks := {}
-		for node in TALENTS.WORKSHOP_ROUTE:
-			ranks[String(node.id)] = node.prices.size()
-			if node.id == &"workshop_input_capacity":
-				break
-		data.set_value("talents", "ranks", ranks)
+	var fresh := err == ERR_FILE_NOT_FOUND
+	if fresh:
 		err = OK
 	if err == OK:
 		var plan := load_story_plan()
@@ -220,6 +211,13 @@ func open_workshop_trial() -> void:
 		var progress := STORY_QUEST.new()
 		progress.setup(plan, data, ports, {"profile_store":store, "recipe_source_label":"工房试玩"})
 		var changed: bool = progress.set_opening_completed(true)
+		if not data.get_value("workshop_trial", "skill_supplies_seeded", false):
+			# Older demo profiles already received the original eight supplies.
+			for material in MATERIALS.MATERIALS:
+				if fresh or material.get("skill_only", false):
+					store.material_inventory[material.id] = maxi(store.material_count(material.id), 16)
+			data.set_value("workshop_trial", "skill_supplies_seeded", true)
+			changed = true
 		if not progress.avg_step_done("V04"):
 			progress.refresh()
 			for step_id: String in ["V01", "V02"]:
@@ -264,7 +262,7 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 	tree.current_scene = next
 	BOOK_HANDOFF.reveal(handoff, next)
 	if open_workshop and next.startup_complete:
-		next.workbench_ui.open()
+		next.open_town_workbench()
 	queue_free()
 	return true
 

@@ -94,8 +94,9 @@ func _run() -> void:
 		"actor named gate neither hides its button nor opens the fog gate")
 	_at(WORKSHOP)
 	_press()
-	_check(not field.workbench_ui.visible and "教学" in field.town_notice.line.text,
-		"bound workshop button preserves the teaching gate")
+	_check(field.workbench_ui.visible and not field.town_done(&"V04"),
+		"bound workshop button opens before teaching without advancing the story")
+	field.workbench_ui.close()
 	var runtime := RUNTIME.new()
 	var no_presentation := func(_action: Dictionary, _context: Dictionary) -> Dictionary:
 		return EXECUTOR.result(EXECUTOR.DONE)

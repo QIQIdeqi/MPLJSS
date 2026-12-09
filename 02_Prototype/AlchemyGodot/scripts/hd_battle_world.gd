@@ -410,6 +410,16 @@ func update_actor_cards() -> void:
 		var objective: Sprite2D = field.world_events.objective_art
 		update_card(objective, objective.position, live)
 	_update_loot_cards(live)
+	for source in get_tree().get_nodes_in_group(&"family_trait_visual"):
+		if source.is_queued_for_deletion() or not field.is_ancestor_of(source):
+			continue
+		var card := update_card(source, source.global_position, live, true)
+		card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+		card.position.y += 0.04
+		card.render_priority = 1
+		if source.floor_ratio > 0.0:
+			card.rotation.x = -PI * 0.5
+			card.render_priority = -1
 	for i in range(raised_hits.size() - 1, -1, -1):
 		var hit: Node2D = raised_hits[i]
 		if not is_instance_valid(hit) or hit.is_queued_for_deletion():

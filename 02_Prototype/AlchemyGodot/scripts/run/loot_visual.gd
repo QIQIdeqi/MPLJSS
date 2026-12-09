@@ -1,21 +1,35 @@
 extends RefCounted
-## One cached, translucent sprite per drop: the core denotes the item, the aura denotes tier.
+## The material silhouette identifies the item. Its halo shows crafting quality.
 const MATERIALS := preload("res://data/materials/material_data.gd")
-const COLORS := [Color("#eadbbb"), Color("#83c9d5"), Color("#c69ae8"), Color("#f0c474")]
+const NEUTRAL_AURA := Color("#eadbbb")
+const AURA_GRADES := {"common":0, "fine":1, "epic":2, "legendary":3}
 const COMMON := 0
 const SIZE := 64
 const ITEM_ART := {"dew":preload("res://art/icon_dew.png"),
 	"fire_powder":preload("res://art/icon_fire_powder.png"), "magic_shard":preload("res://art/icon_magic_shard.png")}
+# Pixel silhouettes distinguish small ground items even when their tier aura is identical.
+const REAGENTS := {
+	"nitrate_frost":["b7dfe8",["0001000","0101010","0011100","1112111","0011100","0101010","0001000"]],
+	"mist_moss":["7fa767",["0000000","0010010","0121011","0111121","1211111","1111210","0111100"]],
+	"shale_flake":["7c91a4",["0000000","0000110","0012211","0121110","0111000","1100110","0011100"]],
+	"glow_mycelium":["a5e29d",["0000000","0110010","1200121","0100100","0011000","0112100","1000111"]],
+	"copper_filings":["cf8053",["0000000","0020100","0110120","0101100","0000011","0120010","0100000"]],
+	"shell_lime":["e9d5b0",["0011100","0121210","1212121","1121211","0111110","0011100","0001000"]],
+	"mica_flake":["b5a7d0",["0002210","0021111","0111110","0012100","0121110","1111100","0110000"]],
+	"gel_bead":["69cac9",["0001000","0012100","0121110","1211111","1111121","0111110","0011100"]]
+}
 static var textures := {}
 
 static func tier(material_id: String) -> int:
-	return clampi(int(MATERIALS.by_id(material_id).get("tier", COMMON)), 0, COLORS.size() - 1)
+	# Event finales and reward flight timing use the original drop tiers.
+	return clampi(int(MATERIALS.by_id(material_id).get("tier", COMMON)), 0, 3)
 
 static func color(material_id: String) -> Color:
-	return COLORS[tier(material_id)]
+	return MATERIALS.QUALITY_COLORS.get(MATERIALS.quality_of(material_id), NEUTRAL_AURA)
 
 static func material_sprite(material_id: String, core: Color) -> Texture2D:
-	return _baked(material_id, tier(material_id), core, ITEM_ART.get(material_id))
+	var quality := MATERIALS.quality_of(material_id)
+	return _baked(material_id, AURA_GRADES.get(quality, COMMON), core, ITEM_ART.get(material_id))
 
 static func pickup_sprite(kind: int, icon: Texture2D) -> Texture2D:
 	return _baked("pickup_%d" % kind, COMMON, Color.WHITE, icon, 29)
@@ -23,7 +37,7 @@ static func pickup_sprite(kind: int, icon: Texture2D) -> Texture2D:
 static func _baked(key: String, grade: int, core: Color, icon: Texture2D, icon_size := 25) -> Texture2D:
 	if textures.has(key):
 		return textures[key]
-	var aura: Color = COLORS[grade]
+	var aura := color(key)
 	var result := Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
 	result.fill(Color.TRANSPARENT)
 	var middle := Vector2(SIZE / 2.0 - 0.5, SIZE / 2.0 - 0.5)
@@ -39,7 +53,16 @@ static func _baked(key: String, grade: int, core: Color, icon: Texture2D, icon_s
 			var alpha := maxf(pow(spread, 1.55) * (0.68 + grade * 0.07), beacon)
 			if alpha > 0.014:
 				result.set_pixel(x, y, Color(aura, alpha))
-	if icon:
+	if REAGENTS.has(key):
+		var pigment := Color(String(REAGENTS[key][0]))
+		var rows: Array = REAGENTS[key][1]
+		for y in rows.size():
+			for x in String(rows[y]).length():
+				var mark: String = rows[y][x]
+				if mark != "0":
+					var xy := Vector2i(21+x*3,21+y*3)
+					result.fill_rect(Rect2i(xy,Vector2i(3,3)),pigment.lightened(.45) if mark == "2" else pigment)
+	elif icon:
 		var art := icon.get_image().duplicate() as Image
 		art.convert(Image.FORMAT_RGBA8)
 		var bounds := art.get_used_rect()

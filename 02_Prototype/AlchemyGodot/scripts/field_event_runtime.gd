@@ -42,7 +42,9 @@ func setup(source: Node2D) -> void:
 	quick_ink = Node2D.new()
 	quick_ink.name = "QuickAlchemyMarker"
 	quick_ink.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	field.get_node("Interface").add_child(quick_ink)
+	var ui := field.get_node("Interface")
+	ui.add_child(quick_ink)
+	ui.move_child(quick_ink, ui.get_node("CombatHUD").get_index())
 	quick_ink.draw.connect(draw_quick_point)
 	sync()
 
@@ -175,13 +177,31 @@ func draw_quick_point() -> void:
 			for grade in weights.size():
 				odds.append("%s %s%%" % [QUICK.NAMES[grade], str(weights[grade] / 100.0)])
 			details.append("下一抽  " + " · ".join(odds))
+	var screen := quick_ink.get_viewport_rect().grow(-6.0)
+	if not screen.has_point(at):
+		return
+	var hud := field.get_node("Interface/CombatHUD")
+	var map_frame: Control = hud.get_node("Right/MapFrame")
+	var legend: Control = hud.get_node("Right/ControlsLegend/ControlsFrame")
+	var reserved := map_frame.get_global_rect().merge(legend.get_global_rect()).grow(5.0)
+	# Distant points become visible as the camera moves them out from behind the HUD.
+	if reserved.has_point(at) and field.player.position.distance_to(point) > RADIUS * 2:
+		return
 	quick_ink.draw_texture_rect(art, target, false)
 	var font := ThemeDB.fallback_font
 	details.push_front(label)
+	var width := 0.0
+	for line in details:
+		width = maxf(width, ceilf(font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x) + 6.0)
+	width = minf(width, screen.size.x)
+	var block := Rect2(at - Vector2(width * 0.5, 5), Vector2(width, details.size() * 20))
+	block.position = block.position.clamp(screen.position, screen.end - block.size)
+	if block.intersects(reserved):
+		block.position.x = maxf(screen.position.x, reserved.position.x - width - 4)
 	for line in details.size():
-		var baseline := at + Vector2(-200, 13 + 20 * line)
-		quick_ink.draw_string_outline(font, baseline, details[line], HORIZONTAL_ALIGNMENT_CENTER, 400, 16, 4, Color("#302419"))
-		quick_ink.draw_string(font, baseline, details[line], HORIZONTAL_ALIGNMENT_CENTER, 400, 16, Color("#fff1ba"))
+		var baseline := block.position + Vector2(0, 18 + 20 * line)
+		quick_ink.draw_string_outline(font, baseline, details[line], HORIZONTAL_ALIGNMENT_CENTER, width, 16, 4, Color("#302419"))
+		quick_ink.draw_string(font, baseline, details[line], HORIZONTAL_ALIGNMENT_CENTER, width, 16, Color("#fff1ba"))
 
 func update_result_visibility() -> void:
 	if Time.get_ticks_msec() >= result_hide_at_ms:

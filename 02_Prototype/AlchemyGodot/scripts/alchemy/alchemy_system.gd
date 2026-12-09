@@ -26,6 +26,7 @@ func setup(p_field, p_save: ConfigFile) -> void:
 	field = p_field
 	save = p_save
 	skills = SkillManager.new()
+	skills.basic_crystal_cast.connect(_on_crystal_cast)
 	skills.max_skill_slots = max_skill_slots
 	skills.setup(ability_id, self)  # skills.field 指向本系统，用于联动回调
 	synergies = SynergyManager.new()
@@ -69,6 +70,10 @@ func play_skill_fx(info: Dictionary) -> void:
 # Apply an already-authorized skill reward (e.g. a saved Quick Alchemy choice).
 func apply_upgrade(pick: Dictionary) -> void:
 	upgrades.apply(pick)
+
+func _on_crystal_cast() -> void:
+	if is_instance_valid(field) and field.has_method("skill_action_context"):
+		skills.crystal_trait.on_cast(field.player.position, field.enemies, field.skill_action_context())
 
 func clear_run() -> void:
 	skills.clear()

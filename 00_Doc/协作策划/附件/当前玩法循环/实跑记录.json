@@ -1,0 +1,489 @@
+{
+  "version": "Godot 4.7.2 · work/greyford-wilds @ 3bd698d + local working tree · 2026-12-08",
+  "method": "Isolated new campaign; automated movement and real damage; accelerated pages, NPC positioning, designated interact events and channel timers. Wilds ran separately from an unlocked fixture with a directed legal draw.",
+  "campaign": [
+    {
+      "details": {
+        "pages": 12
+      },
+      "stage": "new_profile_prologue"
+    },
+    {
+      "details": {
+        "level": "village_greyford"
+      },
+      "stage": "first_village"
+    },
+    {
+      "details": {
+        "finished": true,
+        "id": "V01",
+        "pages": 3
+      },
+      "stage": "dialogue"
+    },
+    {
+      "details": {
+        "finished": true,
+        "id": "V02",
+        "pages": 3
+      },
+      "stage": "dialogue"
+    },
+    {
+      "details": {
+        "loadout": "initial",
+        "options": [
+          "greyford_01",
+          "trade_road_02",
+          "manor_03",
+          "pilgrimage_04",
+          "capital_05",
+          "greyford_wilds"
+        ]
+      },
+      "stage": "fog_departure"
+    },
+    {
+      "details": {
+        "hp": 76,
+        "level_id": "greyford_01",
+        "run_id": "run_1796708551_435_12e09c1f3cd1bbde99edaa2a",
+        "terrain_seed": 0
+      },
+      "stage": "surface"
+    },
+    {
+      "details": {
+        "choices": [
+          "sk_renewal_flask",
+          "sk_corrosive_flask",
+          "sk_mercury_ring"
+        ],
+        "level": 2,
+        "selected": "sk_corrosive_flask",
+        "skills": {
+          "sk_corrosive_flask": 1
+        },
+        "t": 10.1666666666668
+      },
+      "stage": "draft"
+    },
+    {
+      "details": {
+        "choices": [
+          "sk_effigy_wax",
+          "sk_vital_scales",
+          "sk_sandcrystal_die"
+        ],
+        "level": 3,
+        "selected": "sk_effigy_wax",
+        "skills": {
+          "sk_corrosive_flask": 1,
+          "sk_effigy_wax": 1
+        },
+        "t": 23.0333333333333
+      },
+      "stage": "draft"
+    },
+    {
+      "details": {
+        "choices": [
+          "sk_mercury_ring",
+          "sk_copper_stamp",
+          "sk_furnace_lens"
+        ],
+        "level": 4,
+        "selected": "sk_mercury_ring",
+        "skills": {
+          "sk_corrosive_flask": 1,
+          "sk_effigy_wax": 1,
+          "sk_mercury_ring": 1
+        },
+        "t": 38.0666666666658
+      },
+      "stage": "draft"
+    },
+    {
+      "details": {
+        "choices": [
+          "sk_obsidian_blade",
+          "sk_blast_flask",
+          "sk_vital_scales"
+        ],
+        "level": 5,
+        "selected": "sk_blast_flask",
+        "skills": {
+          "sk_blast_flask": 1,
+          "sk_corrosive_flask": 1,
+          "sk_effigy_wax": 1,
+          "sk_mercury_ring": 1
+        },
+        "t": 48.5833333333319
+      },
+      "stage": "draft"
+    },
+    {
+      "details": {
+        "coins": 28,
+        "hp": 69.1003428571429,
+        "kills": 93,
+        "level": 6,
+        "seconds": 66.0333333333309,
+        "skills": {
+          "sk_blast_flask": 1,
+          "sk_corrosive_flask": 1,
+          "sk_effigy_wax": 1,
+          "sk_mercury_ring": 1
+        }
+      },
+      "stage": "surface_farm"
+    },
+    {
+      "details": {
+        "chunk": [
+          1,
+          1
+        ],
+        "count": 1,
+        "gate": false,
+        "state": 3,
+        "targets": 3
+      },
+      "stage": "event"
+    },
+    {
+      "details": {
+        "chunk": [
+          2,
+          1
+        ],
+        "count": 2,
+        "gate": false,
+        "state": 3,
+        "targets": 3
+      },
+      "stage": "event"
+    },
+    {
+      "details": {
+        "chunk": [
+          3,
+          1
+        ],
+        "count": 3,
+        "gate": true,
+        "state": 3,
+        "targets": 3
+      },
+      "stage": "event"
+    },
+    {
+      "details": {
+        "boss": "腐化之源",
+        "boss_hp": 1150,
+        "hp": 69.1003428571429,
+        "level_id": "greyford_01_boss",
+        "run_id": "run_1796708551_435_12e09c1f3cd1bbde99edaa2a",
+        "skills": {
+          "sk_blast_flask": 1,
+          "sk_corrosive_flask": 1,
+          "sk_effigy_wax": 1,
+          "sk_mercury_ring": 1
+        }
+      },
+      "stage": "boss"
+    },
+    {
+      "details": {
+        "blocked": false,
+        "boss_death": null,
+        "boss_hp": 1150,
+        "brew": false,
+        "desk": false,
+        "hp": 69.1003428571429,
+        "paused": false,
+        "points": 1,
+        "portal": false,
+        "seconds": 0,
+        "tick": 0
+      },
+      "stage": "boss_status"
+    },
+    {
+      "details": {
+        "choices": [],
+        "level": 6,
+        "selected": "upgrade sk_corrosive_flask",
+        "skills": {
+          "sk_blast_flask": 1,
+          "sk_corrosive_flask": 2,
+          "sk_effigy_wax": 1,
+          "sk_mercury_ring": 1
+        },
+        "t": 66.0333333333309
+      },
+      "stage": "draft"
+    },
+    {
+      "details": {
+        "blocked": false,
+        "boss_death": null,
+        "boss_hp": 397.533333333333,
+        "brew": false,
+        "desk": false,
+        "hp": 76,
+        "paused": false,
+        "points": 0,
+        "portal": false,
+        "seconds": 17.9833333333336,
+        "tick": 1200
+      },
+      "stage": "boss_status"
+    },
+    {
+      "details": {
+        "boss_hp": 0,
+        "boss_seconds": 28.0166666666664,
+        "coins": 28,
+        "ended": true,
+        "hp": 76,
+        "kills": 94,
+        "materials": {
+          "dew": 14,
+          "earth_core": 11,
+          "ember_core": 1,
+          "fire_powder": 19,
+          "magic_shard": 8,
+          "wind_crystal": 10
+        },
+        "victory": true
+      },
+      "stage": "fight_end"
+    },
+    {
+      "details": {
+        "dew": 15,
+        "fire": 20,
+        "first_clear": true,
+        "settled": true,
+        "village": "village_greyford"
+      },
+      "stage": "returned"
+    },
+    {
+      "details": {
+        "finished": true,
+        "id": "V03",
+        "pages": 3
+      },
+      "stage": "dialogue"
+    },
+    {
+      "details": {
+        "finished": true,
+        "id": "V04",
+        "pages": 3
+      },
+      "stage": "dialogue"
+    },
+    {
+      "details": {
+        "inventory": {
+          "bounce": 0,
+          "burst": 1,
+          "echo": 0,
+          "pierce": 0,
+          "reserve": 0,
+          "reversal": 0,
+          "split": 0
+        },
+        "receipt": {
+          "ability_id": "burst",
+          "error": "",
+          "grade": "common",
+          "message": "爆裂符文·普通 ×1　｜　消耗 露水 ×1、火粉 ×1　｜　低阶保底 0/3",
+          "mode": "normal",
+          "ok": true,
+          "outcome": "small_success",
+          "quantity": 1,
+          "recipe_id": "recipe_burst",
+          "returned": "",
+          "sequence": 1,
+          "spent": {
+            "dew": 1,
+            "fire_powder": 1
+          },
+          "success": true
+        },
+        "recipe": [
+          "dew",
+          "fire_powder"
+        ]
+      },
+      "stage": "first_brew"
+    },
+    {
+      "details": {
+        "V04": true
+      },
+      "stage": "finished"
+    }
+  ],
+  "next_entry": {
+    "V04": true,
+    "current_scene": "village_greyford",
+    "next_departure": {
+      "active_item": "burst",
+      "after": 0,
+      "before": 1,
+      "hp": 76,
+      "item": "burst",
+      "level": 1,
+      "level_id": "greyford_01",
+      "run_id": "run_1796708588_212_3d129609312df6b9ed0f5e64",
+      "selected": [
+        "burst"
+      ],
+      "skills": 0
+    },
+    "stock": {
+      "bounce": 0,
+      "burst": 1,
+      "echo": 0,
+      "pierce": 0,
+      "reserve": 0,
+      "reversal": 0,
+      "split": 0
+    },
+    "talent": {
+      "feedback": "已学习",
+      "gold_after": 23,
+      "gold_before": 28,
+      "id": "combat_hp_1",
+      "readout": {
+        "description": "提高最大生命。",
+        "large": false,
+        "max_rank": 1,
+        "parent": "root",
+        "price": 0,
+        "rank": 1,
+        "route": "combat",
+        "status": "maxed",
+        "title": "生命值"
+      }
+    }
+  },
+  "wilds": {
+    "seed": 20513892,
+    "recipe": "combo_hot_rivet",
+    "levels": [
+      {
+        "kills": 6,
+        "level": 2,
+        "time": 9.766666666666731
+      },
+      {
+        "kills": 17,
+        "level": 3,
+        "time": 10.850000000000119
+      },
+      {
+        "kills": 37,
+        "level": 4,
+        "time": 25.43333333333317
+      },
+      {
+        "kills": 55,
+        "level": 5,
+        "time": 42.09999999999889
+      }
+    ],
+    "gate_time": 139.300000000003,
+    "gate_level": 5,
+    "gate_kills": 75,
+    "gate_id": "wilds_gate_6_0",
+    "gate_hp": 81.6,
+    "boss_start_hp": 390,
+    "boss_seconds": 24.96666666666653,
+    "kills": 76,
+    "active_seconds": 164.26666666666952,
+    "total_seconds": 172.08333333333334,
+    "starting_skills": {
+      "sk_thunder_salt": 1
+    },
+    "last_skills": {
+      "sk_copper_stamp": 2,
+      "sk_ember_flail": 2,
+      "sk_thunder_salt": 1
+    },
+    "choices": [
+      {
+        "after": {
+          "sk_copper_stamp": 1,
+          "sk_thunder_salt": 1
+        },
+        "hero_level": 2,
+        "id": "sk_copper_stamp",
+        "options": [
+          "sk_brittle_mark",
+          "sk_copper_stamp",
+          "sk_mithril_drop"
+        ],
+        "time": 9.800000000000066,
+        "type": "learn"
+      },
+      {
+        "after": {
+          "sk_copper_stamp": 1,
+          "sk_ember_flail": 1,
+          "sk_thunder_salt": 1
+        },
+        "hero_level": 3,
+        "id": "sk_ember_flail",
+        "options": [
+          "sk_mercury_ring",
+          "sk_mica_armor",
+          "sk_ember_flail"
+        ],
+        "time": 11.000000000000126,
+        "type": "learn"
+      },
+      {
+        "after": {
+          "sk_copper_stamp": 2,
+          "sk_ember_flail": 1,
+          "sk_thunder_salt": 1
+        },
+        "hero_level": 4,
+        "id": "sk_copper_stamp",
+        "time": 25.999999999999805,
+        "type": "upgrade"
+      },
+      {
+        "after": {
+          "sk_copper_stamp": 2,
+          "sk_ember_flail": 2,
+          "sk_thunder_salt": 1
+        },
+        "hero_level": 5,
+        "id": "sk_ember_flail",
+        "time": 42.99999999999884,
+        "type": "upgrade"
+      }
+    ],
+    "rewards": {
+      "dew": 14,
+      "earth_core": 8,
+      "ember_core": 1,
+      "fire_powder": 7,
+      "magic_shard": 3,
+      "wind_crystal": 6
+    },
+    "terminal": "win_returned_no_chief",
+    "portal_confirmed": true,
+    "returned_village": true,
+    "return_at_fog_gate": true,
+    "settled": true
+  }
+}

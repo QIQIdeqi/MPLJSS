@@ -35,6 +35,7 @@ func _run() -> void:
 	var packed: PackedScene = load(STAGE)
 	stage = packed.instantiate()
 	stage.field_seed = 22147
+	stage.start_in_legacy_demo = true
 	root.add_child(stage)
 	stage.set_physics_process(false)
 	stage.player.set_physics_process(false)

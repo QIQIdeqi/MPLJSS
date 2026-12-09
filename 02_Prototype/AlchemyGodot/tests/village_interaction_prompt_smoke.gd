@@ -52,7 +52,7 @@ func run() -> void:
 	check(not prompt.visible, "no F action to show before approaching a target")
 	var villager: Resource = field.town_dialogue_at(&"V02")
 	position_at(villager.location + Vector2(40, 4))
-	check(prompt.visible and prompt.key_view.text == "F" and prompt.action_text == "对话" and field.hint.visible and field.hint.text == "WASD 移动",
+	check(prompt.visible and prompt.key_view.text == "F" and prompt.action_text == "对话" and field.hint.visible and field.hint.text == "WASD 移动   ·   Q 炼金工房",
 		"F and action stay in the contextual pill; corner movement hint stays independently")
 	var anchor: Dictionary = field.village_view.world_view.project_town_action_anchor("npc_villager_01")
 	check(prompt.object_anchor.is_equal_approx(anchor.point) and absf(prompt.get_rect().get_center().y - anchor.point.y) < 1.0
@@ -65,7 +65,7 @@ func run() -> void:
 	position_at(villager.location + Vector2(224, 100))
 	check(not prompt.visible, "walking away removes the old prompt")
 	position_at(field.GATE)
-	check(prompt.visible and prompt.action_text == "雾门" and field.hint.visible and field.hint.text == "WASD 移动",
+	check(prompt.visible and prompt.action_text == "雾门" and field.hint.visible and field.hint.text == "WASD 移动   ·   Q 炼金工房",
 		"fog-gate prompt is attached to the gate rather than the persistent corner hint")
 	position_at(Vector2(341, 229))
 	position_at(field.town_dialogue_at(&"V01").location)

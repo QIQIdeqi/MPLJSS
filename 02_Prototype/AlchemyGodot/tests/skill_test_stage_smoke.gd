@@ -42,6 +42,13 @@ func _run() -> void:
 	if not _check(_stage.has_method("test_skills"), "Dedicated stage initializes its testing controller"):
 		_finish()
 		return
+	_check(_stage._build_panel.is_visible_in_tree(), "Menu starts in the five-slot range")
+	var legacy := _stage._build_panel.find_child("LegacyMode", true, false) as Button
+	if not _check(legacy != null and legacy.is_visible_in_tree(), "Legacy demonstrations are accessible from the new range"):
+		_finish()
+		return
+	legacy.pressed.emit()
+	_check(_stage._panel.is_visible_in_tree() and _stage.quality_battle == null, "Legacy demonstrations use the original rules")
 	_stage.set_physics_process(false)
 	_stage.player.set_physics_process(false)
 	_skills = _stage.test_skills()
@@ -51,6 +58,7 @@ func _run() -> void:
 	_check(_stage.profile_path().is_empty() and _stage.profile_store == null and _stage.run_manager == null,
 		"The test stage has no campaign profile writer or run ledger")
 	_check(not _stage.test_basic_attack, "Basic attack starts disabled for isolated skill tests")
+	_test_family_presets()
 	_test_panel()
 	_test_rune_controls()
 	_test_catalog()
@@ -71,6 +79,113 @@ func _wait_for_scene(path: String) -> bool:
 			return true
 		await process_frame
 	return false
+
+
+func _test_family_presets() -> void:
+	var panel = _stage._panel
+	_stage._start_test_pursuit(_stage.player.position)
+	for frame in 135:
+		_stage._advance_test_pursuit(STEP)
+	for entry in _stage._test_pursuers:
+		_check(entry.body.position.distance_to(_stage.player.position) > SKILLS.CRYSTAL_CONTACT_RADIUS,
+			"Ordinary pursuers stop outside crystal contact range")
+	for index in range(1, panel._family_options.item_count):
+		panel._family_options.item_selected.emit(index)
+		var attribute: String = _stage.family_preset
+		var runtime := _skills.runtime_for(_stage.FAMILY_PRESETS[attribute])
+		_check(_skills.runtimes.size() == 1 and runtime.level == 1, "One level-one skill in " + attribute)
+		if attribute == SKILLS.ATTRIBUTE_STARFIRE:
+			_test_starfire_preset()
+			continue
+		var suspended := false
+		var last_positions: Array[Vector2] = []
+		var triggered := false
+		for frame in 145:
+			last_positions.clear()
+			for enemy in _stage._test_pursuers:
+				last_positions.append(enemy.body.position)
+			_stage._physics_process(STEP)
+			match attribute:
+				SKILLS.ATTRIBUTE_AETHER:
+					triggered = _stage.hp >= _stage.MAX_HP * 0.5 + 1
+				SKILLS.ATTRIBUTE_TIDE:
+					for enemy in _stage._test_pursuers:
+						triggered = triggered or is_equal_approx(_stage.FAMILY_HITS.walk_scale(enemy), 0.7)
+				SKILLS.ATTRIBUTE_CRYSTAL_CORE:
+					suspended = suspended or _skills.crystal_trait.remaining > 0
+					if suspended and _skills.crystal_trait.remaining == 0:
+						for n in _stage._test_pursuers.size():
+							var point: Vector2 = _stage._test_pursuers[n].body.position
+							triggered = triggered or point.distance_to(last_positions[n]) >= SKILLS.CRYSTAL_PUSH_DISTANCE - 2.0
+			if triggered:
+				break
+		_check(triggered, "Automatic family effect in " + attribute)
+	panel._retry_family.pressed.emit()
+	_check(_skills.crystal_trait.remaining == 0 and _stage._test_pursuers.size() == 2, "Retry rebuilds crystal encounter")
+	panel._family_options.item_selected.emit(0)
+	_check(_stage.family_preset.is_empty() and _stage.enemies.size() == 3 and _skills.runtimes.is_empty(),
+		"Ordinary range restored")
+
+
+func _test_starfire_preset() -> void:
+	var target: Dictionary = _stage.enemies[0]
+	var near_dummy: Dictionary = _stage.enemies[1]
+	var far_dummy: Dictionary = _stage.enemies[2]
+	var start_hp := float(target.hp)
+	for frame in 330:
+		_advance(1)
+		if target.get("family_fire_mark", false):
+			break
+	if not _check(target.get("family_fire_mark", false) and target.hp > 0 and target.hp < start_hp,
+		"Level-one Thunder Salt leaves a mark on the surviving first target"):
+		return
+	_check(near_dummy.hp == near_dummy.max_hp and far_dummy.hp == far_dummy.max_hp,
+		"Marking the target deals no explosion damage")
+	var mark := target.body.get_node_or_null("TraitOil") as Sprite2D
+	_check(_visible_trait(mark) and mark.texture.resource_path.get_file() == "star_wick.png",
+		"A visible animated PixelFX mark is attached to the struck target")
+	var art: Sprite2D = target.body.art
+	var head: Vector2 = art.position + art.get_rect().position * art.scale
+	_check(is_instance_valid(mark) and is_zero_approx(mark.position.x - art.position.x)
+		and mark.position.y + mark.offset.y * mark.scale.y < head.y,
+		"The Starfire flame is centered above the target's head")
+	for frame in 330:
+		_advance(1)
+		if not target.get("family_fire_mark", false):
+			break
+	_check(not target.get("family_fire_mark", false) and not target.body.has_node("TraitOil")
+		and target.hp == target.max_hp, "Lethal damage consumes the mark and rearms the same practice target")
+	_check(near_dummy.hp == near_dummy.max_hp - SKILLS.STARFIRE_MARK_DAMAGE and far_dummy.hp == far_dummy.max_hp,
+		"The marked death damages only the neighbor inside the real Starfire radius")
+	var blast: Sprite2D
+	for effect: Sprite2D in get_nodes_in_group(&"family_trait_visual"):
+		if effect.is_queued_for_deletion() or not _stage.is_ancestor_of(effect) or not effect.texture:
+			continue
+		if effect.texture.resource_path.get_file() == "grenade_blast_24f.png":
+			blast = effect
+			break
+	_check(_visible_trait(blast) and blast.global_position.is_equal_approx(target.body.global_position),
+		"A separate animated PixelFX explosion appears at the marked death position")
+	_stage._panel._retry_family.pressed.emit()
+	_check(not is_instance_valid(blast) or blast.is_queued_for_deletion() or not blast.is_visible_in_tree(),
+		"Retry clears the previous practice explosion")
+	_check(_stage.enemies.all(func(e: Dictionary) -> bool: return not e.get("family_fire_mark", false)),
+		"Retry starts with unmarked targets")
+
+
+func _visible_trait(effect: Sprite2D) -> bool:
+	if not is_instance_valid(effect) or not effect.is_visible_in_tree() or not effect.texture:
+		return false
+	# Both selected PixelFX sheets contain 24 frames laid out in six columns.
+	if effect.hframes != 6 or effect.vframes != 4 or effect.modulate.a <= 0.0:
+		return false
+	if not is_instance_valid(_stage.hd_view):
+		return true
+	var world = _stage.hd_view.world_view
+	world.update_actor_cards()
+	var card := world.actor_cards.get(effect.get_instance_id()) as Sprite3D
+	return (is_instance_valid(card) and card.is_visible_in_tree() and card.texture == effect.texture
+		and card.frame_coords == effect.frame_coords and card.modulate.a > 0.0)
 
 
 func _test_panel() -> void:

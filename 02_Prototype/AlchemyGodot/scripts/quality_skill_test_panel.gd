@@ -1,0 +1,606 @@
+extends Control
+
+const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
+const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
+const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
+const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
+const INK := Color("#f3eddc")
+const MUTED := Color("#b5c3b9")
+const GOLD := Color("#f1cc88")
+const TIER := ["Ⅰ","Ⅱ","Ⅲ"]
+const FAMILY_EXAMPLE := {"star":"sk_thunder_salt","tide":"sk_mithril_drop","crystal":"sk_obsidian_blade","aether":"sk_spirit_gel"}
+const FAMILY_TIPS := {
+	"star":"命中后观察木桩头顶印记。印记目标倒下时，近旁木桩受爆炸伤害。",
+	"tide":"观察追兵被命中后的减速，以及潮汐效果消退时的移动速度。",
+	"crystal":"观察施放后角色身上的晶壳。等普通敌人靠近，晶壳消耗并推开附近敌人。",
+	"aether":"角色缺血时观察伤敌后回流的药露与实际生命变化。"
+}
+
+var stage
+var panel := PanelContainer.new()
+var scroll := ScrollContainer.new()
+var body := VBoxContainer.new()
+var fold := Button.new()
+var tabs := TabBar.new()
+var pages: Array[VBoxContainer] = []
+var actor_level := OptionButton.new()
+var filter_menu := OptionButton.new()
+var picks: Array[OptionButton] = []
+var slot_states: Array[Button] = []
+var roster: Array = ["sk_soul_needle"]
+var focused := "sk_soul_needle"
+var hint_host := ""
+var solo := ""
+var family_demo := ""
+var focus_slot := 0
+var host_menu := OptionButton.new()
+var slot_menu := OptionButton.new()
+var rune_menu := OptionButton.new()
+var rank_menu := OptionButton.new()
+var stock_label := Label.new()
+var pending_label := Label.new()
+var status := Label.new()
+var skills_label := Label.new()
+var detail := Label.new()
+var detail_name := Label.new()
+var rune_detail := Label.new()
+var solo_button: Button
+var example_button: Button
+var remove_rune: Button
+var target_count := OptionButton.new()
+var bolt := CheckButton.new()
+var formation_label := Label.new()
+var return_group: Button
+var group_bolt := false
+var pending: Array = []
+var elapsed_ui := 0.0
+var rebuilding := false
+
+func setup(source) -> void:
+	stage = source
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.name = "BuildConsole"
+	add_child(panel)
+	panel.add_theme_stylebox_override("panel",_box(Color("#17231ef5"),Color("#71826c")))
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation",5)
+	panel.add_child(outer)
+	var header := _row(outer)
+	var title := _label(header,"炼金演练",20,GOLD)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(header,"旧版演示",stage.close_quality_test,"LegacyMode")
+	_button(header,"菜单",stage.return_to_menu,"ReturnMenu")
+	fold = _button(header,"收起",toggle_panel,"Fold")
+	fold.tooltip_text = "Tab 收起或展开，战斗继续。"
+	_attach_label(outer,skills_label,14,INK,"ActiveSkills")
+	_attach_label(outer,status,13,MUTED,"CombatStatus")
+	tabs.name = "TestTabs"
+	for tab in ["技能编组","符文","场地演示"]:
+		tabs.add_tab(tab)
+	tabs.focus_mode = Control.FOCUS_NONE
+	outer.add_child(tabs)
+	outer.add_child(scroll)
+	scroll.name = "PageScroll"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(body)
+	for i in 3:
+		var page := VBoxContainer.new()
+		page.add_theme_constant_override("separation",5)
+		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		body.add_child(page)
+		pages.append(page)
+	_build_skills()
+	_build_runes()
+	_build_arena()
+	_attach_label(outer,pending_label,13,GOLD,"ActionResult")
+	tabs.tab_changed.connect(_show_page)
+	resized.connect(_size_panel)
+	body.minimum_size_changed.connect(_size_panel)
+	panel.minimum_size_changed.connect(_size_panel)
+	_size_panel()
+	_show_page(0)
+	_refresh_all()
+
+func _box(bg: Color, edge: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = bg
+	box.border_color = edge
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(4)
+	box.content_margin_left = 9
+	box.content_margin_right = 9
+	box.content_margin_top = 5
+	box.content_margin_bottom = 5
+	return box
+
+func _row(parent: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",5)
+	parent.add_child(row)
+	return row
+
+func _button(parent: Control, title: String, action: Callable, key: String) -> Button:
+	var button := Button.new()
+	button.name = key
+	button.text = title
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size.y = 27
+	button.add_theme_font_size_override("font_size",14)
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
+
+func _attach_label(parent: Control, label: Label, font_size: int, tint: Color, key: String) -> void:
+	label.name = key
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size",font_size)
+	label.add_theme_color_override("font_color",tint)
+	parent.add_child(label)
+
+func _label(parent: Control, title: String, font_size := 14, tint := INK) -> Label:
+	var label := Label.new()
+	label.text = title
+	label.add_theme_font_size_override("font_size",font_size)
+	label.add_theme_color_override("font_color",tint)
+	parent.add_child(label)
+	return label
+
+func _menu(parent: Control, menu: OptionButton, key: String) -> void:
+	menu.name = key
+	menu.fit_to_longest_item = false
+	menu.clip_text = true
+	menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu.custom_minimum_size.y = 28
+	menu.add_theme_font_size_override("font_size",14)
+	menu.get_popup().max_size = Vector2i(0,410)
+	menu.get_popup().add_theme_font_size_override("font_size",15)
+	parent.add_child(menu)
+
+func _item(menu: OptionButton, text: String, value: String) -> void:
+	menu.add_item(text)
+	menu.set_item_metadata(menu.item_count-1,value)
+
+func _value(menu: OptionButton) -> String:
+	return str(menu.get_item_metadata(menu.selected)) if menu.selected>=0 and menu.item_count else ""
+
+func _select(menu: OptionButton, value: String) -> void:
+	for i in menu.item_count:
+		if menu.get_item_metadata(i)==value:
+			menu.select(i)
+			return
+	if menu.item_count:
+		menu.select(0)
+
+func _build_skills() -> void:
+	var page := pages[0]
+	var line := _row(page)
+	_label(line,"角色等级",14,MUTED)
+	_menu(line,actor_level,"ActorLevel")
+	for n in range(1,5):
+		actor_level.add_item("Lv.%d · 启用%d项"%[n,n+1])
+	actor_level.select(3)
+	actor_level.item_selected.connect(_level_changed)
+	_menu(line,filter_menu,"SkillFamilyFilter")
+	_item(filter_menu,"全部技能","")
+	_item(filter_menu,"新增技能（8）","new")
+	for family in SKILLS.FAMILY_NAMES:
+		_item(filter_menu,SKILLS.FAMILY_NAMES[family],family)
+	filter_menu.item_selected.connect(func(_i): _refresh_picks())
+	for i in 5:
+		var row := _row(page)
+		_label(row,"%02d"%(i+1),14,MUTED)
+		var pick := OptionButton.new()
+		_menu(row,pick,"SkillSlot%d"%(i+1))
+		pick.item_selected.connect(_pick_changed.bind(i))
+		picks.append(pick)
+		var inspect := _button(row,"详情",_inspect_slot.bind(i),"InspectSlot%d"%(i+1))
+		inspect.custom_minimum_size.x = 54
+		inspect.tooltip_text = "查看此槽的技能说明和试放条件。"
+		slot_states.append(inspect)
+	page.add_child(HSeparator.new())
+	_attach_label(page,detail_name,18,GOLD,"SelectedSkill")
+	_attach_label(page,detail,14,INK,"SkillDescription")
+	var controls := _row(page)
+	solo_button = _button(controls,"单独试放",_toggle_solo,"SoloPreview")
+	example_button = _button(controls,"布置条件",_example.bind(false),"PrepareExample")
+	_button(controls,"重试 F5",apply_draft,"RetryBuild")
+	var hint := _label(page,"选招即生效　·　空位自动前移　·　技能统一 Lv.1",12,MUTED)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+func _build_runes() -> void:
+	var page := pages[1]
+	var line := _row(page)
+	_label(line,"宿主",14,MUTED)
+	_menu(line,host_menu,"RuneHost")
+	_menu(line,slot_menu,"RuneSocket")
+	slot_menu.add_item("第一槽 · 通用")
+	slot_menu.add_item("第二槽")
+	host_menu.item_selected.connect(func(_i): _refresh_runes())
+	slot_menu.item_selected.connect(func(_i): _refresh_runes())
+	line = _row(page)
+	_menu(line,rune_menu,"RuneChoice")
+	_menu(line,rank_menu,"RuneTier")
+	rank_menu.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	rank_menu.custom_minimum_size.x = 78
+	for tier in TIER:
+		rank_menu.add_item("等级 "+tier)
+	rune_menu.item_selected.connect(func(_i): _bind())
+	rank_menu.item_selected.connect(func(_i): _bind())
+	_attach_label(page,rune_detail,14,INK,"RuneDescription")
+	line = _row(page)
+	remove_rune = _button(line,"卸下",_unbind,"RemoveRune")
+	_button(line,"布置符文条件",_example.bind(true),"PrepareRuneExample")
+	_attach_label(page,stock_label,14,GOLD,"EquippedRunes")
+
+func _build_arena() -> void:
+	var page := pages[2]
+	_label(page,"木桩与角色",17,GOLD)
+	var row := _row(page)
+	_menu(row,target_count,"DummyCount")
+	for n in [1,3,5]:
+		target_count.add_item("%d 根木桩"%n,n)
+	target_count.select(1)
+	target_count.item_selected.connect(func(i): stage.set_test_dummy_count(target_count.get_item_id(i)))
+	bolt.text = "魔法弹"
+	bolt.name = "BasicAttack"
+	bolt.toggled.connect(func(enabled):
+		stage.test_basic_attack = enabled
+		if solo=="":
+			group_bolt = enabled)
+	row.add_child(bolt)
+	_button(row,"受伤",stage.practice_hurt,"PracticeHurt")
+	row = _row(page)
+	_button(row,"追兵",stage.practice_chase,"PracticePursuit")
+	_button(row,"经验球",func(): stage.add_pickup(stage.player.position+Vector2(75,0),1),"PracticePickup")
+	_button(row,"半血",stage.set_test_half_health.bind(true),"HalfHealth")
+	_button(row,"满血",stage.set_test_half_health.bind(false),"FullHealth")
+	page.add_child(HSeparator.new())
+	_label(page,"四系触发演示",17,GOLD)
+	row = _row(page)
+	for key in SKILLS.FAMILY_NAMES:
+		var b := _button(row,SKILLS.FAMILY_NAMES[key],_family.bind(key),"Demo_"+str(key))
+		b.add_theme_color_override("font_color",SKILLS.COLORS[key])
+		b.tooltip_text = FAMILY_TIPS[key]
+	_attach_label(page,formation_label,14,INK,"FormationHint")
+	return_group = _button(page,"返回当前编组",_leave_solo,"ReturnBuild")
+	return_group.hide()
+	page.add_child(HSeparator.new())
+	_label(page,"反应预设",17,GOLD)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	page.add_child(grid)
+	for key in stage.BUILD_PRESETS:
+		var b := _button(grid,REACTIONS.DEFINITIONS[key][0],_preset.bind(key),"Preset_"+str(key))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var help := _label(page,"预设会替换编组与符文。WASD 移动，空格闪避，Tab 收起。",13,MUTED)
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+func _size_panel() -> void:
+	panel.anchor_bottom = 0
+	panel.offset_left = 10
+	panel.offset_right = 10+clampf(size.x*.34,320,440)
+	panel.offset_top = 10
+	var needed := panel.get_combined_minimum_size().y
+	if scroll.visible:
+		needed += body.get_combined_minimum_size().y+8
+	panel.offset_bottom = 10+minf(maxf(0,size.y-20),needed)
+
+func toggle_panel() -> void:
+	scroll.visible = not scroll.visible
+	tabs.visible = scroll.visible
+	pending_label.visible = scroll.visible
+	fold.text = "收起" if scroll.visible else "展开"
+	_size_panel()
+	_update_status()
+
+func _show_page(index: int) -> void:
+	for i in pages.size():
+		pages[i].visible = i==index
+	scroll.scroll_vertical = 0
+	if index==1:
+		_refresh_hosts()
+
+func _ids() -> Array:
+	return roster.duplicate()
+
+func _refresh_picks() -> void:
+	var family := _value(filter_menu)
+	for i in picks.size():
+		var pick := picks[i]
+		var id := str(roster[i]) if i<roster.size() else ""
+		pick.clear()
+		_item(pick,"空位","")
+		for candidate in SKILLS.ids():
+			if candidate!=id and ((family=="new" and candidate not in SKILLS.NEW_IDS) or (family not in ["","new"] and SKILLS.family(candidate)!=family)):
+				continue
+			var mark: Dictionary = QUALITY.MARKS[SKILLS.quality(candidate)]
+			var caption := "%s　%s · %s"%[SKILLS.title(candidate),SKILLS.FAMILY_NAMES[SKILLS.family(candidate)],mark.label]
+			pick.add_icon_item(mark.icon,caption+(" · 新" if candidate in SKILLS.NEW_IDS else ""))
+			pick.set_item_metadata(pick.item_count-1,candidate)
+			pick.get_popup().set_item_tooltip(pick.item_count-1,SKILLS.TUNING[candidate].description)
+		_select(pick,id)
+		var edge := Color("#536255") if id=="" else Color(QUALITY.MARKS[SKILLS.quality(id)].edge)
+		pick.add_theme_stylebox_override("normal",_box(Color("#24312b"),edge))
+		pick.tooltip_text = SKILLS.TUNING[id].description if id!="" else "选择技能后立刻加入编组。"
+		slot_states[i].disabled = id==""
+
+func _pick_changed(option: int, index: int) -> void:
+	if rebuilding:
+		return
+	var id := str(picks[index].get_item_metadata(option))
+	var old := str(roster[index]) if index<roster.size() else ""
+	if old==id:
+		return
+	var previous := roster.duplicate()
+	if id=="":
+		roster.remove_at(index)
+	elif roster.has(id):
+		var original := roster.find(id)
+		if index<roster.size():
+			roster[original]=old
+			roster[index]=id
+		else:
+			roster.remove_at(original)
+			roster.append(id)
+	elif index>=roster.size():
+		roster.append(id)
+	else:
+		roster[index]=id
+	focus_slot = maxi(0,mini(index,roster.size()-1))
+	focused = str(roster[focus_slot]) if not roster.is_empty() else ""
+	solo = ""
+	family_demo = ""
+	if not _apply_build():
+		roster = previous
+		focused = str(roster.front()) if not roster.is_empty() else ""
+		_refresh_all()
+		return
+	pending = pending.filter(func(b): return b.host=="magic_bolt" or b.host in roster)
+	_select(host_menu,focused)
+	_refresh_runes()
+	pending_label.text = "编组已更新。"
+
+func _inspect_slot(index: int) -> void:
+	if index>=roster.size():
+		return
+	focus_slot = index
+	focused = roster[index]
+	_refresh_detail()
+	_select(host_menu,focused)
+	_refresh_runes()
+
+func _level_changed(_index: int) -> void:
+	solo = ""
+	family_demo = ""
+	if _apply_build():
+		pending_label.text = "角色等级已生效，候补随启用位数调整。"
+
+func _refresh_hosts() -> void:
+	var old := _value(host_menu)
+	host_menu.clear()
+	var hosts := roster.duplicate()
+	if solo!="" and solo not in hosts:
+		hosts.append(solo)
+	hosts.append("magic_bolt")
+	for host in hosts:
+		var prefix := ""
+		if stage.quality_battle!=null and host!="magic_bolt" and host not in stage.quality_battle.active:
+			prefix = " · 候补"
+		_item(host_menu,RUNES.host_name(host)+prefix,host)
+	_select(host_menu,old if old in hosts else focused)
+	_refresh_runes()
+
+func _get_binding(host: String, index: int) -> Dictionary:
+	for item in pending:
+		if item.host==host and int(item.slot)==index:
+			return item
+	return {}
+
+func _refresh_runes() -> void:
+	var host := _value(host_menu)
+	if host=="":
+		return
+	var index := slot_menu.selected
+	slot_menu.set_item_text(1,"第二槽 · 通用" if host in RUNES.TWO_GENERAL else "第二槽 · 专用")
+	var binding := _get_binding(host,index)
+	rune_menu.clear()
+	_item(rune_menu,"空槽","")
+	var pool: Array = RUNES.GENERAL if index==0 or host in RUNES.TWO_GENERAL else RUNES.SPECIAL
+	var other := _get_binding(host,1-index)
+	for rune in pool:
+		if RUNES.supports(host,rune) and rune!=other.get("rune",""):
+			_item(rune_menu,RUNES.NAMES[rune],rune)
+			rune_menu.get_popup().set_item_tooltip(rune_menu.item_count-1,RUNES.DESCRIPTIONS[rune])
+	_select(rune_menu,str(binding.get("rune","")))
+	rank_menu.select(int(binding.get("level",1))-1)
+	rank_menu.disabled = binding.is_empty()
+	remove_rune.disabled = binding.is_empty()
+	rune_detail.text = "选择符文即可装备。等级可随时切换。" if binding.is_empty() else RUNES.DESCRIPTIONS[binding.rune]
+	if host==hint_host and not str(stage.build_hint).is_empty():
+		rune_detail.text += "\n演示条件　"+String(stage.build_hint)
+	var lines := PackedStringArray()
+	for item in pending:
+		lines.append("%s · %s%s"%[RUNES.host_name(item.host),RUNES.NAMES[item.rune],TIER[int(item.level)-1]])
+	stock_label.text = "已配置　"+("无" if lines.is_empty() else "、".join(lines))
+
+func _bind() -> void:
+	if rebuilding:
+		return
+	var rune := _value(rune_menu)
+	if rune=="":
+		_unbind()
+		return
+	var host := _value(host_menu)
+	var previous := pending.duplicate(true)
+	pending = pending.filter(func(b): return b.host!=host or int(b.slot)!=slot_menu.selected)
+	pending.append({"host":host,"slot":slot_menu.selected,"rune":rune,"level":rank_menu.selected+1})
+	if not _apply_build():
+		pending = previous
+		_refresh_all()
+		return
+	pending_label.text = "%s已装备%s%s。"%[RUNES.host_name(host),RUNES.NAMES[rune],TIER[rank_menu.selected]]
+	if host!="magic_bolt" and host not in stage.quality_battle.active:
+		pending_label.text += " 随宿主启用。"
+
+func _unbind() -> void:
+	var host := _value(host_menu)
+	var previous := pending.duplicate(true)
+	pending = pending.filter(func(b): return b.host!=host or int(b.slot)!=slot_menu.selected)
+	if not _apply_build():
+		pending = previous
+		_refresh_all()
+		return
+	pending_label.text = "已卸下符文。"
+
+func _refresh_detail() -> void:
+	var selected := focused
+	if selected=="":
+		detail_name.text = "未选择技能"
+		detail.text = "在空位选择一项技能即可试放。"
+	else:
+		var grade: Dictionary = QUALITY.MARKS[SKILLS.quality(selected)]
+		detail_name.text = "%s　%s · %s　Lv.1"%[SKILLS.title(selected),SKILLS.FAMILY_NAMES[SKILLS.family(selected)],grade.label]
+		detail_name.add_theme_color_override("font_color",SKILLS.COLORS[SKILLS.family(selected)])
+		detail.text = SKILLS.TUNING[selected].description
+		if selected==hint_host and not str(stage.build_hint).is_empty():
+			detail.text += "\n演示条件　"+String(stage.build_hint)
+	solo_button.disabled = selected=="" and solo==""
+	solo_button.text = "返回编组" if solo!="" and solo==selected else "单独试放"
+	return_group.visible = solo!=""
+	example_button.disabled = selected==""
+	for i in slot_states.size():
+		var inspected: bool = i<roster.size() and roster[i]==selected
+		slot_states[i].add_theme_color_override("font_color",GOLD if inspected else MUTED)
+
+func _refresh_all() -> void:
+	rebuilding = true
+	_refresh_picks()
+	_refresh_hosts()
+	_refresh_detail()
+	_update_status()
+	rebuilding = false
+
+func _apply_build() -> bool:
+	var actual: Array = roster.duplicate() if solo=="" else [solo]
+	var binds := pending.filter(func(b): return b.host in actual or b.host=="magic_bolt")
+	if not stage.configure_quality_test(actual,binds,actor_level.selected+1):
+		pending_label.text = "这组配置未通过测试场校验。"
+		return false
+	stage.test_basic_attack = group_bolt if solo=="" else false
+	bolt.set_pressed_no_signal(stage.test_basic_attack)
+	hint_host = str(stage.quality_battle.active[0]) if not stage.quality_battle.active.is_empty() else ""
+	if family_demo!="":
+		stage.prepare_quality_family(family_demo)
+	_refresh_all()
+	return true
+
+func apply_draft() -> void:
+	var entering: bool = stage.quality_battle==null
+	if _apply_build():
+		pending_label.text = "选择技能即可试放。" if entering else "已重试当前配置。"
+
+func _preset(key: String) -> void:
+	if not stage.BUILD_PRESETS.has(key):
+		return
+	roster = stage.BUILD_PRESETS[key].duplicate()
+	focused = str(roster[0])
+	focus_slot = 0
+	solo = ""
+	family_demo = ""
+	pending.clear()
+	actor_level.select(3)
+	if _apply_build():
+		pending_label.text = "已载入%s预设。"%REACTIONS.DEFINITIONS[key][0]
+
+func _toggle_solo() -> void:
+	if solo!="" and solo==focused:
+		_leave_solo()
+		return
+	family_demo = ""
+	solo = focused
+	if _apply_build():
+		pending_label.text = "只试放%s，原编组已保留。"%SKILLS.title(solo)
+
+func _leave_solo() -> void:
+	family_demo = ""
+	solo = ""
+	focused = str(roster[focus_slot]) if focus_slot<roster.size() else ""
+	if _apply_build():
+		formation_label.text = ""
+		pending_label.text = "已恢复编组。"
+
+func _example(use_rune: bool) -> void:
+	var host := _value(host_menu) if use_rune else focused
+	if host=="":
+		return
+	if host!="magic_bolt" and (stage.quality_battle==null or host not in stage.quality_battle.active):
+		solo = host
+		focused = host
+		family_demo = ""
+		if not _apply_build():
+			return
+	var rune := _value(rune_menu) if use_rune else ""
+	if host=="magic_bolt":
+		stage.test_basic_attack = true
+		if solo=="":
+			group_bolt = true
+		bolt.set_pressed_no_signal(true)
+	stage.prepare_quality_example(host,rune)
+	hint_host = host
+	_refresh_detail()
+	_refresh_runes()
+	pending_label.text = "已为"+RUNES.host_name(host)+"布置测试条件。"
+
+func _family(key: String) -> void:
+	family_demo = key
+	solo = FAMILY_EXAMPLE[key]
+	focused = solo
+	if _apply_build():
+		formation_label.text = FAMILY_TIPS[key]
+		pending_label.text = "正在演示"+SKILLS.FAMILY_NAMES[key]+"，技能页可返回编组。"
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree() or not is_instance_valid(stage):
+		return
+	elapsed_ui += delta
+	if elapsed_ui>=.15:
+		elapsed_ui = 0
+		_update_status()
+
+func _update_status() -> void:
+	var battle = stage.quality_battle
+	if battle==null:
+		return
+	var active_names := PackedStringArray()
+	for id in battle.active:
+		active_names.append(SKILLS.title(id))
+	var active_text := "、".join(active_names) if not active_names.is_empty() else "无"
+	var member_names := PackedStringArray()
+	for id in battle.last.get("members",[]):
+		member_names.append(SKILLS.title(id))
+	var last := str(battle.last.get("label","等待首次反应"))
+	if not member_names.is_empty():
+		last += " · "+"、".join(member_names)
+	skills_label.text = ("单独试放　" if solo!="" else "已启用　")+active_text
+	var opened: int = actor_level.selected+2
+	for i in slot_states.size():
+		var name_button := slot_states[i]
+		if i>=roster.size():
+			name_button.text = "空位"
+		elif roster[i] in battle.active:
+			name_button.text = "启用 ›"
+		else:
+			name_button.text = "候补 ›" if i>=opened else "暂停 ›"
+	var cast: String = stage.build_last_cast
+	var latest := SKILLS.title(cast) if cast!="" else "等待施放"
+	if cast=="magic_bolt":
+		latest = "魔法弹"
+	if cast!="":
+		latest += " ×%d"%int(stage.build_casts.get(cast,0))
+	var reaction := "未编入基础技能" if battle.active.is_empty() else "%s　·　下轮 %.1f 秒"%[last,maxf(0,6.0-battle.elapsed)]
+	status.text = "%s\n%s　命中 %d　实伤 %.1f　生命 %.0f"%[reaction,latest,stage.build_hits,stage.build_damage,stage.hp]
+	target_count.select(target_count.get_item_index(stage.test_dummy_count))
+	bolt.set_pressed_no_signal(stage.test_basic_attack)

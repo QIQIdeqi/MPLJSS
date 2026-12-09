@@ -31,6 +31,7 @@ func _run() -> void:
 	scene.set_script(load("res://tests/rune_matrix_stage_fixture.gd"))
 	scene.set("combat", combat)
 	stage = scene
+	stage.start_in_legacy_demo = true
 	root.add_child(stage)
 	stage.set_physics_process(false)
 	stage.player.set_physics_process(false)

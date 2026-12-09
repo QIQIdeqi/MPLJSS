@@ -4,6 +4,7 @@ const HD_BATTLE := preload("res://scripts/hd_battle_view.gd")
 const SKILLS := preload("res://data/skills/skill_data.gd")
 const RUNES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 const FIELD_ENEMY := preload("res://scripts/field_enemy.gd")
+const LEGACY := preload("res://tests/legacy_combo_checkpoint.gd")
 const STEP := 1.0 / 60.0
 const OUTPUT := "res://.godot/independent_combo_review"
 
@@ -39,6 +40,7 @@ func _run() -> void:
 		battle.free()
 		quit(1)
 		return
+	battle.start_in_legacy_demo = true
 	root.add_child(battle)
 	battle.set_physics_process(false)
 	battle.player.set_physics_process(false)
@@ -550,6 +552,7 @@ func _actual_kill() -> void:
 		return
 	var field = scene.instantiate()
 	field.field_seed = 22147
+	field.incoming_run = LEGACY.create("independent_combo_kill")
 	root.add_child(field)
 	field.set_physics_process(false)
 	field.player.set_physics_process(false)
@@ -582,6 +585,7 @@ func _actual_kill() -> void:
 func _carry_rune_to_boss(rune: String) -> void:
 	var field = load("res://scenes/battle.tscn").instantiate()
 	field.field_seed = 22147
+	field.incoming_run = LEGACY.create("independent_combo_" + rune)
 	root.add_child(field)
 	field.set_physics_process(false)
 	var manager: SkillManager = field.alchemy_system.skills
@@ -613,6 +617,7 @@ func _carry_rune_to_boss(rune: String) -> void:
 
 func _terminal_boss_volley(counter_kill: bool) -> void:
 	var field = load("res://scenes/levels/greyford_01_boss.tscn").instantiate()
+	field.incoming_run = LEGACY.create("independent_boss_" + str(counter_kill))
 	root.add_child(field)
 	field.set_physics_process(false)
 	field.player.set_physics_process(false)

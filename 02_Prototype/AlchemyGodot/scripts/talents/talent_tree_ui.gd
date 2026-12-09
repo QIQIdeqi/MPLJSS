@@ -209,8 +209,11 @@ func _refresh_details() -> void:
 		var route_name := "出战" if data.route == TALENTS.COMBAT else "工房"
 		_tag.text = "%s   /   %s" % [route_name, "功能节点" if data.large else "属性节点"]
 		_summary.text = "等级 %s / %s" % [_rank_label(_displayed_rank), _rank_label(data.max_rank)]
-		var workshop_action := _selected == &"workshop_success_rate" or _selected == &"workshop_input_capacity"
-		_description.text = String(data.description) if workshop_action else "%s\n\n当前版本仅记录等级。" % data.description
+		_description.text = "%s\n\n当前版本仅记录等级。" % data.description
+		if _selected in [&"workshop_success_rate", &"workshop_input_capacity"]:
+			_description.text = "旧工艺等级保留。当前炉台按技能配方结算，这项天赋暂不影响炼成。"
+		if _selected in [&"combat_specialization", &"combat_opening_pick", &"combat_reroll", &"combat_skill_form"]:
+			_description.text = "%s\n\n五槽出战暂未接入此效果，已购等级保留。" % data.description
 		var parent: Dictionary = _node_info[data.parent]
 		_requirement.text = "前置：%s · %s" % [parent.title, "已点亮" if data.parent == TALENTS.ROOT_ID else "Ⅰ级"]
 		_requirement.show()

@@ -7,6 +7,18 @@ const ATTRIBUTE_TIDE := "潮汐"
 const ATTRIBUTE_CRYSTAL_CORE := "晶核"
 const ATTRIBUTE_AETHER := "以太"
 
+# Automatic traits on basic skills. Distances are world pixels.
+const TRAIT_CHANCE := 0.30
+const STARFIRE_MARK_DAMAGE := 8.0
+const STARFIRE_MARK_RADIUS := 64.0
+const AETHER_HEAL_RATIO := 0.50
+const TIDE_SPEED_FACTOR := 0.70
+const TIDE_SLOW_SECONDS := 1.0
+const CRYSTAL_GUARD_SECONDS := 3.0
+const CRYSTAL_CONTACT_RADIUS := 24.0
+const CRYSTAL_BURST_RADIUS := 96.0
+const CRYSTAL_PUSH_DISTANCE := 48.0
+
 # 2026-12-08 无垠边野全流程 50 局：每属性基础技能按综合评分排名 1 / 2–4 / 5–10。
 const QUALITY_EPIC := &"epic"
 const QUALITY_FINE := &"fine"
@@ -320,6 +332,9 @@ static func by_id(id: StringName) -> Dictionary:
 	for row in ROWS:
 		if StringName(row.id) == id:
 			return row
+	const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
+	if String(id) in CATALOG.NEW_IDS:
+		return CATALOG.definition(id)
 	return {}
 
 static func quality_of(id: StringName) -> StringName:
