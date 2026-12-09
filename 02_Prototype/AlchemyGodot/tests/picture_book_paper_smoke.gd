@@ -14,6 +14,7 @@ func run() -> void:
 	var menu = load("res://scenes/menu.tscn").instantiate()
 	root.add_child(menu)
 	current_scene = menu
+	menu.save_path = "user://picture_book_paper_smoke_%d.cfg" % OS.get_process_id()
 	var original_aspect = root.content_scale_aspect
 	menu.get_node("Actions/Start").pressed.emit()
 	var overlay = menu.prologue

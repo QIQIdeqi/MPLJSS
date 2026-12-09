@@ -14,6 +14,7 @@ const TALENTS := preload("res://scripts/talents/talent_service.gd")
 var message: Label
 var prologue: Control
 var pending_prologue: ConfigFile
+var new_game_dialog: ConfirmationDialog
 var pending_story_progress: RefCounted
 ## Village PackedScene threaded prefetch (T-5). gen bumps on cancel_prologue to ignore late results.
 var _village_prefetch_path := ""
@@ -35,7 +36,7 @@ var _entering_village := false
 func _ready() -> void:
 	if save_path.ends_with(TRIAL_SUFFIX):
 		save_path = save_path.trim_suffix(TRIAL_SUFFIX) + ".cfg"
-	$Actions/Start.pressed.connect(start_new)
+	$Actions/Start.pressed.connect(request_start_new)
 	$Actions/Continue.pressed.connect(continue_game)
 	$Actions/Workshop.pressed.connect(open_workshop_trial)
 	$Actions/SkillTest.pressed.connect(open_skill_test)
@@ -69,6 +70,23 @@ func open_skill_test() -> void:
 	if get_tree().change_scene_to_node(stage) != OK:
 		stage.free()
 		show_message("技能测试场加载失败。")
+
+func request_start_new() -> void:
+	if is_instance_valid(prologue):
+		return
+	var path := profile_path()
+	if not path.is_empty() and (FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak")):
+		if new_game_dialog == null:
+			new_game_dialog = ConfirmationDialog.new()
+			new_game_dialog.dialog_text = "开始新游戏会覆盖当前进度"
+			new_game_dialog.ok_button_text = "开始新游戏"
+			new_game_dialog.cancel_button_text = "取消"
+			new_game_dialog.exclusive = true
+			new_game_dialog.confirmed.connect(start_new)
+			add_child(new_game_dialog)
+		new_game_dialog.popup_centered()
+		return
+	start_new()
 
 func start_new() -> void:
 	if is_instance_valid(prologue):

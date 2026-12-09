@@ -103,7 +103,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		return_to_menu()
+		_ask_return_to_menu()
 
 
 func damage_enemy(entry: Dictionary, damage: float) -> float:
@@ -392,6 +392,10 @@ func _clear_test_pursuit() -> void:
 		enemies.erase(entry)
 		entry.body.queue_free()
 	_test_pursuers.clear()
+
+
+func _leave_to_menu() -> void:
+	return_to_menu()
 
 
 func return_to_menu() -> void:

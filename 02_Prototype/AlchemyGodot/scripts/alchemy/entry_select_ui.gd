@@ -31,7 +31,6 @@ var remove_buttons: Dictionary = {}
 @onready var preview: TextureRect = %LevelPreview
 @onready var destination_title: Label = %DestinationTitle
 @onready var destination_description: Label = %DestinationDescription
-@onready var boss_rule: Label = %BossRule
 @onready var destination_summary: Label = %DestinationSummary
 @onready var ability_summary: Label = %AbilitySummary
 @onready var cost_summary: Label = %CostSummary
@@ -68,7 +67,10 @@ func open() -> void:
 		%Cancel.grab_focus()
 
 func close() -> void:
+	var was_open := visible
 	visible = false
+	if was_open and field != null:
+		field.town_escape_guard = 0.2
 	busy = false
 
 func show_error(message: String) -> void:
@@ -177,7 +179,6 @@ func _refresh_selection() -> void:
 	destination_description.text = entry.description if entry else "请在「Alchemy 关卡」中配置可出发的普通关卡。"
 	preview.texture = entry.preview if entry else null
 	preview.visible = preview.texture != null
-	boss_rule.text = "自由挑战 · 5 分钟后可自愿进入 Boss 场" if entry and not String(entry.boss_level_id).is_empty() else ""
 	destination_summary.text = entry.display_name if entry else "未选择目的地"
 	ability_summary.text = "携带 %d/%d" % [selected_items.size(), ProfileStore.ENTRY_ITEM_LIMIT]
 	cost_summary.text = "不消耗" if selected_items.is_empty() else "入场扣除 %d 件" % selected_items.size()

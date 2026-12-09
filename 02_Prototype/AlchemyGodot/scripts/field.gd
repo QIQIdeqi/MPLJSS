@@ -182,6 +182,7 @@ var town_soldier_near := false
 var town_locked_notice := ""
 var town_captain_post: StringName = &"V01"
 var town_escape_guard := 0.0
+var menu_confirm_dialog: ConfirmationDialog
 var town_page := 0
 var town_first_clear := false
 var story_quest := STORY_QUEST.new()
@@ -854,6 +855,7 @@ func _open_talent_tree() -> void:
 		talent_tree_ui.open()
 
 func _on_talent_tree_closed() -> void:
+	town_escape_guard = 0.2
 	player.locked = active_dialogue != null or entry_busy or entry_select_ui.visible or workbench_ui.visible
 	if talent_button:
 		talent_button.disabled = not _can_open_talent_tree()
@@ -869,6 +871,7 @@ func _input(event: InputEvent) -> void:
 	if _town_menu_open():
 		if event.is_action_pressed("ui_cancel"):
 			town_interaction_menu.hide()
+			town_escape_guard = 0.2
 			get_viewport().set_input_as_handled()
 		return
 	if _talent_tree_open():
@@ -1260,6 +1263,28 @@ func refresh_town_speech() -> void:
 	var gap := 12.0 if from_player else (57.0 if town_task_tracks_npc(id) else 31.0)
 	town_speech.place(head, gap)
 
+
+func _ask_return_to_menu() -> void:
+	if menu_confirm_dialog == null:
+		menu_confirm_dialog = ConfirmationDialog.new()
+		menu_confirm_dialog.title = "返回主菜单"
+		menu_confirm_dialog.dialog_text = "返回主菜单？"
+		menu_confirm_dialog.ok_button_text = "返回主菜单"
+		menu_confirm_dialog.cancel_button_text = "留在这里"
+		menu_confirm_dialog.exclusive = true
+		menu_confirm_dialog.confirmed.connect(_leave_to_menu)
+		$Interface.add_child(menu_confirm_dialog)
+	if not menu_confirm_dialog.visible:
+		menu_confirm_dialog.popup_centered()
+
+func _leave_to_menu() -> void:
+	var packed := load("res://scenes/menu.tscn") as PackedScene
+	if packed == null:
+		show_town_notice("开始界面加载失败，请重试返回。")
+		return
+	RunConfig.reset()
+	_replace_scene(packed.instantiate())
+
 func town_input(event: InputEvent) -> void:
 	if _talent_tree_open() or _town_menu_open():
 		return
@@ -1288,12 +1313,7 @@ func town_input(event: InputEvent) -> void:
 		elif entry_select_ui.visible:
 			entry_select_ui.close()
 		else:
-			var packed := load("res://scenes/menu.tscn") as PackedScene
-			if packed == null:
-				show_town_notice("开始界面加载失败，请重试返回。")
-				return
-			RunConfig.reset()
-			_replace_scene(packed.instantiate())
+			_ask_return_to_menu()
 
 func _activate_town_candidate() -> void:
 	if town_candidate == town_fog_gate_handle:
@@ -1405,6 +1425,7 @@ func _on_story_interaction_menu_hidden() -> void:
 func _clear_closed_story_menu(revision: int) -> void:
 	if revision != town_menu_revision or _town_menu_open():
 		return
+	town_escape_guard = 0.2
 	town_menu_npc_id = ""
 	town_menu_choices = []
 

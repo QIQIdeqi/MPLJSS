@@ -316,6 +316,10 @@ func run_checks() -> void:
 		cancel.action = "ui_cancel"
 		cancel.pressed = true
 		village._unhandled_input(cancel)
+		var quit_dialog: ConfirmationDialog = village.menu_confirm_dialog
+		check(current_scene == village and is_instance_valid(quit_dialog) and quit_dialog.visible, "real village ui_cancel asks before returning to the menu")
+		if is_instance_valid(quit_dialog):
+			quit_dialog.get_ok_button().pressed.emit()
 		var returned := current_scene as Control
 		if check(returned != village and returned != null and returned.scene_file_path == MENU_PATH, "real village ui_cancel input returns to the production menu"):
 			returned.process_mode = Node.PROCESS_MODE_DISABLED

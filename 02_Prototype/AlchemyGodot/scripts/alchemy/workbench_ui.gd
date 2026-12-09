@@ -267,8 +267,11 @@ func close() -> void:
 	if cycle in ["lock","show"]:
 		_finish_cycle()
 		return
+	var was_open := visible
 	visible = false
 	set_process(false)
+	if was_open and field != null:
+		field.town_escape_guard = 0.2
 
 func _tag_color(tag: String) -> Color:
 	return Color("#" + String(TAG_COLORS.get(tag,"899282")))
