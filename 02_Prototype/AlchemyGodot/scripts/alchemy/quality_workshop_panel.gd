@@ -166,7 +166,7 @@ func open(p_profile, workshop: bool) -> void:
 	is_codex = workshop
 	draft = profile.quality_loadout()
 	slot_index = 0
-	selected_id = "" if workshop else String(draft[0])
+	selected_id = "" if workshop or draft.is_empty() else String(draft[0])
 	caption.text = "技能图鉴" if workshop else "村口 · 出战编成"
 	back_button.text = "返回炼金炉" if workshop else "返回出战"
 	exit_button.visible = workshop
@@ -174,7 +174,8 @@ func open(p_profile, workshop: bool) -> void:
 	quality_filter.select(0)
 	previewing = false
 	goal_for.clear()
-	result.text = "首次炼成会记录技能和配方。" if workshop else "选中技能和目标格后装入，保存后生效。"
+	goal.clear()
+	result.text = "每炉成功产出 1 份技能，首次成功会记录配方。" if workshop else "选好技能和目标格后装入。出发时每格携带 1 份，候补也计入本局消耗。"
 	var migration: Dictionary = profile.save.get_value("quality_skills","migration",{})
 	var notes: PackedStringArray = migration.get("notes",PackedStringArray())
 	if not workshop and not notes.is_empty():
@@ -198,7 +199,7 @@ func _material_label(id: String) -> String:
 	return "%s（%s）" % [MATERIALS.name_of(id), MATERIALS.QUALITY_NAMES[MATERIALS.quality_of(id)]]
 
 func _list_skills() -> void:
-	var levels: Dictionary = profile.quality_skill_levels()
+	var stock: Dictionary = profile.quality_skill_stock()
 	var family: Variant = filter.get_item_metadata(filter.selected) if filter.selected > 0 else ""
 	var grade: Variant = quality_filter.get_item_metadata(quality_filter.selected) if quality_filter.selected > 0 else ""
 	list.clear()
@@ -207,13 +208,13 @@ func _list_skills() -> void:
 		var crafted: bool = profile.has_crafted_skill(id)
 		if crafted:
 			discovered += 1
-		if not is_codex and not levels.has(id):
+		if not is_codex and not stock.has(id):
 			continue
 		if is_codex and not crafted and (family != "" or grade != ""):
 			continue
 		if (family != "" and SKILLS.family(id) != family) or (grade != "" and SKILLS.quality(id) != grade):
 			continue
-		var line := "？？？" if is_codex and not crafted else "%s   Lv.%d" % [SKILLS.title(id), levels.get(id, 0)]
+		var line := "？？？" if is_codex and not crafted else "%s　×%d" % [SKILLS.title(id), stock.get(id, 0)]
 		var i := list.add_item(line)
 		list.set_item_metadata(i,id)
 		if not is_codex or crafted:
@@ -254,20 +255,19 @@ func _show_skill() -> void:
 		detail.text = "首次成功炼成后，将记录技能名称与效果。"
 		costs.text = ""
 	elif current.is_empty():
-		title.text = "此条件下暂无已记录的技能" if is_codex else "此条件下暂无已习得技能"
-		detail.text = ""
+		title.text = "此条件下暂无已记录的技能" if is_codex else "此条件下暂无技能库存"
+		detail.text = "" if is_codex else "可回工房炼制技能，或空编成出战使用魔法弹。"
 		costs.text = ""
 	else:
 		var quality: String = SKILLS.quality(selected_id)
 		title.text = "%s　·　%s　·　%s" % [SKILLS.title(selected_id),FORGE.FAMILY_NAMES[SKILLS.family(selected_id)],FORGE.QUALITY_NAMES[quality]]
 		title.add_theme_color_override("font_color",FORGE.QUALITY_COLORS[quality])
 		detail.text = SKILLS.definition(selected_id).get("description","")
-		var learned := "已习得 Lv.%d" % current.level if current.level else "尚未习得"
+		var stock_text := "库存 %d 份" % current.stock
 		if is_codex:
-			costs.text = "%s　　%s %d/%d　·　%s %d/%d　（持有/所需）\n成功率 %d%%　%s" % [learned,_material_label(current.main),profile.material_count(current.main),current.main_units,_material_label(current.aux),profile.material_count(current.aux),current.aux_units,current.rate,"教学首炉必成" if current.teaching else "连续失手 %d/3，失手只扣 1 份主料" % current.failures]
+			costs.text = "%s　　%s %d/%d　·　%s %d/%d　（持有/所需）\n成功率 %d%%　%s" % [stock_text,_material_label(current.main),profile.material_count(current.main),current.main_units,_material_label(current.aux),profile.material_count(current.aux),current.aux_units,current.rate,"教学首炉必成" if current.teaching else "连续失手 %d/3，失手只扣 1 份主料" % current.failures]
 		else:
-			costs.text = learned
-		recipe_button.disabled = current.level >= 5
+			costs.text = stock_text
 	_refresh_slots()
 
 func _reveal_hint() -> void:
@@ -294,8 +294,8 @@ func _refresh_slots() -> void:
 		b.tooltip_text = b.text
 		b.set_pressed_no_signal(i == slot_index)
 		b.disabled = i > draft.size()
-	equip_button.disabled = current.is_empty() or int(current.get("level",0)) == 0 or draft.has(selected_id)
-	clear_button.disabled = draft.size() <= 1 or slot_index >= draft.size()
+	equip_button.disabled = current.is_empty() or int(current.get("stock",0)) == 0 or draft.has(selected_id)
+	clear_button.disabled = slot_index >= draft.size()
 	earlier.disabled = slot_index == 0 or slot_index >= draft.size()
 	later.disabled = slot_index >= draft.size()-1
 	save_button.disabled = draft == profile.quality_loadout()
@@ -371,8 +371,9 @@ func _completion_goal(existing: Array) -> Dictionary:
 	var examined := {}
 	var best := {}
 	var size_needed := 1
+	var stock: Dictionary = profile.quality_skill_stock()
 	for id in SKILLS.ids():
-		if draft.has(id) or not profile.has_crafted_skill(id):
+		if draft.has(id) or (is_codex and not profile.has_crafted_skill(id)) or (not is_codex and not stock.has(id)):
 			continue
 		var family: String = SKILLS.family(id)
 		var grade: String = SKILLS.quality(id)
@@ -420,7 +421,7 @@ func _clear_slot() -> void:
 	if clear_button.disabled:
 		return
 	draft.remove_at(slot_index)
-	slot_index = mini(slot_index,draft.size()-1)
+	slot_index = clampi(slot_index, 0, maxi(0, draft.size() - 1))
 	_changed()
 
 func _move(offset: int) -> void:

@@ -682,8 +682,9 @@ func _pick_gate(key: Vector2i, chunk: Dictionary) -> Dictionary:
 	var pick := posmod(hash([terrain_seed,key,"boss_anchor"]),valid.size())
 	var identity := posmod(hash([terrain_seed,key,"boss_type"]),HUNT_LABELS.size())
 	var material: String = HUNT_MATERIALS[identity]
+	var reward_label := "随机素材" if DROP_TABLE.TEST_ALL_MATERIALS else MATERIALS.name_of(material)
 	return {"id":"wilds_gate_%d_%d" % [key.x,key.y],"kind":"boss","key":key,
-		"position":valid[pick], "label":"%s · %s" % [HUNT_LABELS[identity],MATERIALS.name_of(material)],
+		"position":valid[pick], "label":"%s · %s" % [HUNT_LABELS[identity],reward_label],
 		"style":0,"identity":identity,"material":material}
 
 func world_event_screen_edge_distance() -> float:
@@ -1103,7 +1104,7 @@ func _hurt_v5_boss(entry: Dictionary, damage: float) -> float:
 
 func _roll_material_drops(enemy_type: String, mushroom := false) -> Dictionary:
 	var payout := super._roll_material_drops(enemy_type,mushroom)
-	if enemy_type=="boss" and not arena_gate.is_empty():
+	if not DROP_TABLE.TEST_ALL_MATERIALS and enemy_type=="boss" and not arena_gate.is_empty():
 		var material := String(arena_gate.get("material",""))
 		if not material.is_empty():
 			for id: String in HUNT_MATERIALS:

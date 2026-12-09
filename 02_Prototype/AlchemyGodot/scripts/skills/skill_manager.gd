@@ -63,7 +63,7 @@ func set_quality_run_state(state: RefCounted) -> void:
 func get_quality_run_state() -> RefCounted:
 	return quality_state
 
-func set_quality_skills(ordered_ids: Array, levels: Dictionary) -> void:
+func set_quality_skills(ordered_ids: Array) -> void:
 	enable_quality_build()
 	var wanted: Array[StringName] = []
 	for id in ordered_ids:
@@ -75,7 +75,6 @@ func set_quality_skills(ordered_ids: Array, levels: Dictionary) -> void:
 	for id in wanted:
 		if not has_skill(id):
 			add_skill(id)
-		runtime_for(id).level = clampi(int(levels.get(String(id), 1)), 1, 5)
 	runtimes.sort_custom(func(a: SkillRuntime, b: SkillRuntime): return wanted.find(a.skill_id) < wanted.find(b.skill_id))
 
 func rune_rank(id: StringName, rune: String, serial := 0) -> int:

@@ -1,4 +1,8 @@
 extends RefCounted
+const MATERIAL_DATA := preload("res://data/materials/material_data.gd")
+# 测试期所有怪物共用素材池；关闭后恢复各怪物掉落表和关卡节奏。
+const TEST_ALL_MATERIALS := true
+
 # 怪物掉落表（V1.1 第8.1节 DropTableData）
 # 绑定 material_id，由数据表控制概率与数量，不硬编码在怪物脚本。
 # 字段：enemy_id / entries（掉落条目）/ chance（概率）/ min_amount / max_amount
@@ -46,3 +50,23 @@ static func for_enemy_type(enemy_type: String) -> Array:
 			return BOSS_DROPS
 		_:
 			return COMMON_DROPS
+
+static func roll_enemy(rng: RandomNumberGenerator, enemy_type: String, mushroom := false) -> Dictionary:
+	if TEST_ALL_MATERIALS:
+		var material: Dictionary = MATERIAL_DATA.MATERIALS[rng.randi_range(0, MATERIAL_DATA.MATERIALS.size() - 1)]
+		return {String(material.id): 1}
+	return roll_configured(rng, enemy_type, mushroom)
+
+static func roll_configured(rng: RandomNumberGenerator, enemy_type: String, mushroom := false) -> Dictionary:
+	var drops := for_enemy_type(enemy_type)
+	if mushroom:
+		drops = drops + MUSHROOM_BONUS
+	var amounts := {}
+	for entry: Dictionary in drops:
+		if rng.randf() > float(entry.chance):
+			continue
+		var amount := rng.randi_range(int(entry.min), int(entry.max))
+		if amount > 0:
+			var id := String(entry.material_id)
+			amounts[id] = int(amounts.get(id, 0)) + amount
+	return amounts

@@ -140,5 +140,5 @@ static func definition(id: String, legacy: Dictionary = {}) -> Dictionary:
 	row.attribute = FAMILY_NAMES[family(id)]
 	row.color = COLORS[family(id)]
 	row.cooldowns = 3.0 if id == "sk_thunder_salt" else (2.0 if id == "sk_soul_needle" else 6.0)
-	row.power = [1.0, 1.08, 1.16, 1.24, 1.32]
+	row.power = 1.0
 	return row

@@ -5,6 +5,7 @@ const EXTRA := preload("res://scripts/simple_family_sheets.gd").SHEETS
 
 const QUALITY_IDS := preload("res://scripts/skills/quality_skill_catalog.gd").NEW_IDS
 const QUALITY_ART := preload("res://scripts/skills/quality_skill_fx.gd")
+const RUNE_ART := preload("res://scripts/skills/quality_rune_fx.gd")
 
 var source := Vector2.ZERO
 var aim := Vector2.ZERO
@@ -22,9 +23,10 @@ var ink := Color.WHITE
 
 
 func _sheet(key: String) -> Texture2D:
-	if EXTRA.has(key):
-		return EXTRA[key]
-	return super._sheet(key)
+	var tex: Texture2D = EXTRA[key] if EXTRA.has(key) else super._sheet(key)
+	if id == RUNE_ART.ID and event_name in ["focus", "focus_hit"]:
+		return PALETTE.texture_for(tex, String(state.get("host", "")))
+	return tex
 
 
 func setup(info: Dictionary) -> void:
@@ -46,10 +48,11 @@ func setup(info: Dictionary) -> void:
 
 
 func render(delta: float) -> bool:
-	if id in QUALITY_IDS:
+	if id in QUALITY_IDS or id == RUNE_ART.ID:
 		cursor = 0
 		draw_order = 0
-		if not QUALITY_ART.render(self, delta):
+		var active := RUNE_ART.render(self, delta) if id == RUNE_ART.ID else QUALITY_ART.render(self, delta)
+		if not active:
 			return false
 		for i in range(cursor, sprites.size()):
 			sprites[i].hide()

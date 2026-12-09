@@ -13,7 +13,7 @@ var art := Painter.new()
 
 
 static func supports(id: String) -> bool:
-	return id in IDS or id in Painter.QUALITY_IDS
+	return id in IDS or id in Painter.QUALITY_IDS or id == Painter.RUNE_ART.ID
 
 
 func start(info: Dictionary) -> void:
@@ -36,6 +36,7 @@ static func start_canvas(parent: Node2D, info: Dictionary) -> void:
 	var playback := CanvasPlayback.new()
 	playback.set_meta("skill_expansion_fx", true)
 	playback.set_meta("skill_id", info.skill_id)
+	playback.set_meta("event", info.event)
 	playback.z_index = 3
 	parent.add_child(playback)
 	playback.art.canvas = playback

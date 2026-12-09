@@ -512,7 +512,7 @@ func _production_combat() -> void:
 	field.hp = 50.0
 	# The default production battle now equips a skill immediately. Isolate the
 	# two skills under test so the opening soul needle cannot take this kill.
-	skills.set_quality_skills([IDS[10],IDS[6]],{IDS[10]:1,IDS[6]:1})
+	skills.set_quality_skills([IDS[10],IDS[6]])
 	_expect(skills.quality_mode and skills.runtimes.size() == 2,"default production battle uses the two selected quality skills")
 	field.advance_combat_skills(.31,false)
 	_expect(field.enemies.has(target) and target.hp == 1.0 and field.hp == 50.0,

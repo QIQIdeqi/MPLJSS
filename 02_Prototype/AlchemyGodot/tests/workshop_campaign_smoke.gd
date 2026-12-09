@@ -48,7 +48,7 @@ func _check_archive() -> void:
 	old.setup(cfg, path + ".absent/progress.cfg")
 	var before := old.snapshot()
 	var preview := FORGE.preview(old, SALT)
-	var failed := FORGE.brew(old, SALT, preview.level, preview.sequence)
+	var failed := FORGE.brew(old, SALT, preview.stock, preview.sequence)
 	_check(not failed.ok and old.snapshot() == before, "write failure restores old inventory and skill discovery")
 	var readback := ConfigFile.new()
 	_check(ProfileStore.load_save(readback, path) == OK, "original save still loads")
@@ -115,6 +115,7 @@ func _run() -> void:
 	field._physics_process(0.0)
 	for id in PAIR:
 		_check(field.run_manager.material_count(id) == 1, "ground pickup " + id)
+	_check(field.profile_store.quality_skill_stock().is_empty(), "departure reserves the last two copies for this run")
 	var run_id: String = field.run_manager.run_id
 	field.portal_ready = true
 	field.player.position = field.portal_position
@@ -129,7 +130,7 @@ func _run() -> void:
 	if not _check(returned != boss and not returned.combat and returned.save_path == trial_path, "return reaches original trial village"):
 		await _finish()
 		return
-	_check(returned.profile_store.has_crafted_skill(SALT) and returned.profile_store.quality_loadout().has(SALT), "learned skill and discovery survive return")
+	_check(returned.profile_store.has_crafted_skill(SALT) and returned.profile_store.quality_loadout().is_empty() and returned.profile_store.quality_skill_stock().is_empty(), "retreat consumes equipped copies, the discovered recipe survives")
 	for id in PAIR:
 		_check(returned.profile_store.material_count(id) == original[id], "picked materials settled exactly once " + id)
 	_check(returned.profile_store.ability_inventory == stocks, "no retired consumables awarded by the furnace or return")

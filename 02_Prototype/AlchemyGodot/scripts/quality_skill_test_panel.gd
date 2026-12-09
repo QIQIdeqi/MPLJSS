@@ -207,7 +207,7 @@ func _build_skills() -> void:
 	solo_button = _button(controls,"单独试放",_toggle_solo,"SoloPreview")
 	example_button = _button(controls,"布置条件",_example.bind(false),"PrepareExample")
 	_button(controls,"重试 F5",apply_draft,"RetryBuild")
-	var hint := _label(page,"选招即生效　·　空位自动前移　·　技能统一 Lv.1",12,MUTED)
+	var hint := _label(page,"选招即生效　·　空位自动前移　·　试放不消耗库存",12,MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func _build_runes() -> void:
@@ -462,7 +462,7 @@ func _refresh_detail() -> void:
 		detail.text = "在空位选择一项技能即可试放。"
 	else:
 		var grade: Dictionary = QUALITY.MARKS[SKILLS.quality(selected)]
-		detail_name.text = "%s　%s · %s　Lv.1"%[SKILLS.title(selected),SKILLS.FAMILY_NAMES[SKILLS.family(selected)],grade.label]
+		detail_name.text = "%s　%s · %s"%[SKILLS.title(selected),SKILLS.FAMILY_NAMES[SKILLS.family(selected)],grade.label]
 		detail_name.add_theme_color_override("font_color",SKILLS.COLORS[SKILLS.family(selected)])
 		detail.text = SKILLS.TUNING[selected].description
 		if selected==hint_host and not str(stage.build_hint).is_empty():

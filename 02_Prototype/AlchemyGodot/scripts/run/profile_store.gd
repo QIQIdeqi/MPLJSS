@@ -11,7 +11,7 @@ const LEGACY_RECIPES := preload("res://data/materials/recipe_data.gd")
 const ENTRY_ITEM_LIMIT := 6
 const QUALITY_SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const QUALITY_SKILL_LIMIT := 5
-const QUALITY_SAVE_VERSION := 1
+const QUALITY_SAVE_VERSION := 2
 
 const SAVE_SECTION_MATERIAL := "material_inventory"
 const SAVE_SECTION_ABILITY := "ability_inventory"
@@ -78,22 +78,28 @@ func load_profile() -> void:
 	_migrate_quality_skills()
 
 func _migrate_quality_skills() -> void:
-	if _future_save(save):
+	if _future_save(save) or int(save.get_value("quality_skills", "version", 0)) >= QUALITY_SAVE_VERSION:
 		return
-	save.set_value("quality_skills","version",QUALITY_SAVE_VERSION)
-	if not save.has_section_key("quality_skills","levels"):
-		var levels := {"sk_soul_needle":1}
-		if _legacy_salt_credit():
-			levels["sk_thunder_salt"] = 1
-		save.set_value("quality_skills","levels",levels)
+	# The old profile always granted a needle, including before the first brew.
+	var levels := {"sk_soul_needle": 1}
+	var old: Variant = save.get_value("quality_skills", "levels", {})
+	if old is Dictionary:
+		for id in QUALITY_SKILLS.ids():
+			var rank: Variant = old.get(id, 0)
+			if rank is int and rank > 0:
+				levels[id] = mini(rank, 5)
+	if not save.has_section_key("quality_skills", "levels") and _legacy_salt_credit():
+		levels["sk_thunder_salt"] = 1
 	if not save.has_section_key("quality_skills", "crafted"):
-		_migrate_crafted_skills()
-	if save.has_section_key("quality_skills","loadout") and not save.has_section_key("quality_skills","migration"):
-		var stored: Variant = save.get_value("quality_skills","loadout")
-		var known := quality_skill_levels()
-		var clean := quality_loadout()
-		if stored is Array and stored == clean:
-			return
+		_migrate_crafted_skills(levels)
+	save.set_value("quality_skills", "stock", levels)
+	if save.has_section_key("quality_skills", "levels"):
+		save.erase_section_key("quality_skills", "levels")
+	var stored: Variant = save.get_value("quality_skills", "loadout", ["sk_soul_needle"])
+	if not save.has_section_key("quality_skills", "loadout"):
+		save.set_value("quality_skills", "loadout", stored)
+	var clean := quality_loadout()
+	if not (stored is Array and stored == clean) and not save.has_section_key("quality_skills", "migration"):
 		var notes := PackedStringArray()
 		var accepted := []
 		if stored is Array or stored is PackedStringArray:
@@ -101,14 +107,15 @@ func _migrate_quality_skills() -> void:
 				var id := str(raw)
 				if accepted.has(id):
 					notes.append("重复 · " + QUALITY_SKILLS.title(id))
-				elif not known.has(id):
-					notes.append("无效或未习得 · " + id)
+				elif not levels.has(id):
+					notes.append("无库存 · " + id)
 				elif accepted.size() >= QUALITY_SKILL_LIMIT:
-					notes.append("移回技能册 · " + QUALITY_SKILLS.title(id))
+					notes.append("保留在仓库 · " + QUALITY_SKILLS.title(id))
 				else:
 					accepted.append(id)
 		save.set_value("quality_skills","migration",{"original":stored,"notes":notes})
-		save.set_value("quality_skills","loadout",clean)
+	save.set_value("quality_skills", "loadout", clean)
+	save.set_value("quality_skills", "version", QUALITY_SAVE_VERSION)
 
 func _legacy_salt_credit() -> bool:
 	if recipe_state("recipe_burst") != RECIPE_STATE_FOUND:
@@ -122,9 +129,8 @@ func _legacy_salt_credit() -> bool:
 			return true
 	return false
 
-func _migrate_crafted_skills() -> void:
+func _migrate_crafted_skills(levels: Dictionary) -> void:
 	var crafted := {}
-	var levels := quality_skill_levels()
 	var receipt: Dictionary = save.get_value("quality_skills", "receipt", {})
 	for id: String in levels:
 		# These two level-one skills could be given to a player without a successful brew.
@@ -277,12 +283,13 @@ static func _future_save(data: ConfigFile) -> bool:
 static func _prepare_loaded_config(data: ConfigFile, path: String) -> Error:
 	if _future_save(data):
 		return ERR_FILE_UNRECOGNIZED
-	if not data.has_section_key("quality_skills","version"):
+	var old_version := int(data.get_value("quality_skills", "version", 0))
+	if old_version < QUALITY_SAVE_VERSION:
 		var source := ProjectSettings.globalize_path(path)
 		var digest := FileAccess.get_sha256(source)
 		if digest.is_empty():
 			return ERR_CANT_OPEN
-		var archive := "%s.before_quality_v1.%s.bak" % [source,digest.left(16)]
+		var archive := "%s.before_quality_v%d.%s.bak" % [source, old_version + 1, digest.left(16)]
 		if not FileAccess.file_exists(archive) or FileAccess.get_sha256(archive) != digest:
 			var tmp := archive + ".tmp"
 			var copied := DirAccess.copy_absolute(source,tmp)
@@ -322,7 +329,7 @@ func restore(state: Dictionary) -> void:
 func commit_entry_ability(ability_id: String, level_id: String, entry_id: String) -> bool:
 	return commit_entry_items([] if ability_id == ABILITIES.ABILITY_INITIAL else [ability_id], level_id, entry_id)
 
-func commit_entry_items(items: Array, level_id: String, entry_id: String) -> bool:
+func commit_entry_items(items: Array, level_id: String, entry_id: String, quality_entry: Dictionary = {}) -> bool:
 	if level_id.is_empty() or entry_id.is_empty() or items.size() > ENTRY_ITEM_LIMIT:
 		last_error = ERR_INVALID_PARAMETER
 		return false
@@ -338,10 +345,22 @@ func commit_entry_items(items: Array, level_id: String, entry_id: String) -> boo
 			return false
 		counts[key] = int(counts.get(key, 0)) + 1
 		item_keys.append(key)
+	var planned: Array = []
+	if not quality_entry.is_empty():
+		var state: Variant = quality_entry.get("state")
+		if quality_entry.get("run_id") != entry_id or quality_entry.get("entry_level") != level_id \
+				or quality_entry.get("scene_level") != level_id or not state is Dictionary \
+				or state.get("run_id") != entry_id or not state.get("quality_battle") is Dictionary \
+				or not state.quality_battle.get("planned") is Array:
+			last_error = ERR_INVALID_PARAMETER
+			return false
+		planned = state.quality_battle.planned
 	if String(save.get_value("entry", "last_id", "")) == entry_id:
 		var legacy := String(save.get_value("entry", "ability_id", "initial"))
 		var saved: Array = save.get_value("entry", "items", [] if legacy == "initial" else [legacy])
 		var same := saved == item_keys and String(save.get_value("entry", "level_id", "")) == level_id
+		if not quality_entry.is_empty():
+			same = same and save.has_section_key("entry", "skill_copies") and save.get_value("entry", "skill_copies") == planned
 		last_error = OK if same else ERR_INVALID_PARAMETER
 		return same
 	for key in counts:
@@ -349,6 +368,14 @@ func commit_entry_items(items: Array, level_id: String, entry_id: String) -> boo
 			last_error = ERR_UNAVAILABLE
 			return false
 	var before := snapshot()
+	if not quality_entry.is_empty():
+		if has_settled(entry_id) or not reserve_quality_skills(planned):
+			last_error = ERR_UNAVAILABLE
+			return false
+		save.set_value("entry", "skill_copies", planned.duplicate())
+		save.set_value("quality_run", "active", quality_entry.duplicate(true))
+	elif save.has_section_key("entry", "skill_copies"):
+		save.erase_section_key("entry", "skill_copies")
 	for key in counts:
 		ability_inventory[key] = ability_count(key) - counts[key]
 	save.set_value("entry", "last_id", entry_id)
@@ -375,48 +402,70 @@ func record_crafted_skill(id: String) -> void:
 	crafted[id] = true
 	save.set_value("quality_skills", "crafted", crafted)
 
-func quality_skill_levels() -> Dictionary:
-	var levels := {"sk_soul_needle":1}
-	var stored: Variant = save.get_value("quality_skills", "levels", {})
+func quality_skill_stock() -> Dictionary:
+	var stock := {}
+	var stored: Variant = save.get_value("quality_skills", "stock", {})
 	if stored is Dictionary:
 		for id in QUALITY_SKILLS.ids():
-			var lv: Variant = stored.get(id, 0)
-			if lv is int and lv > 0:
-				levels[String(id)] = mini(5, lv)
-	return levels
+			var units: Variant = stored.get(id, 0)
+			if units is int and units > 0:
+				stock[id] = units
+	return stock
+
+# Compatibility view for older consumers of the combat API.
+func quality_skill_levels() -> Dictionary:
+	var base_ranks := {}
+	for id in quality_skill_stock():
+		base_ranks[id] = 1
+	return base_ranks
 
 func quality_loadout() -> Array:
-	var levels := quality_skill_levels()
+	var stock := quality_skill_stock()
 	var ordered := []
-	var stored: Variant = save.get_value("quality_skills", "loadout", ["sk_soul_needle"])
+	var stored: Variant = save.get_value("quality_skills", "loadout", [])
 	if stored is Array or stored is PackedStringArray:
 		for key in stored:
-			if (key is String or key is StringName) and levels.has(String(key)) and not ordered.has(String(key)):
+			if (key is String or key is StringName) and stock.has(String(key)) and not ordered.has(String(key)):
 				ordered.append(String(key))
 			if ordered.size() == QUALITY_SKILL_LIMIT:
 				break
-	if ordered.is_empty():
-		ordered.append("sk_soul_needle")
 	return ordered
 
-func set_quality_loadout(ordered: Array) -> bool:
-	var levels := quality_skill_levels()
-	if ordered.is_empty() or ordered.size() > QUALITY_SKILL_LIMIT:
+func _can_pack_skills(ordered: Array, stock: Dictionary) -> bool:
+	if ordered.size() > QUALITY_SKILL_LIMIT:
 		return false
-	var normalized := []
+	var seen := {}
 	for key in ordered:
-		if not (key is String or key is StringName) or not levels.has(String(key)) or normalized.has(String(key)):
+		if not (key is String or key is StringName) or not stock.has(String(key)) or seen.has(String(key)):
 			return false
-		normalized.append(String(key))
-	if normalized == quality_loadout():
+		seen[String(key)] = true
+	return true
+
+func set_quality_loadout(ordered: Array) -> bool:
+	if not _can_pack_skills(ordered, quality_skill_stock()):
+		return false
+	if ordered == quality_loadout():
 		return true
 	var before := snapshot()
-	save.set_value("quality_skills", "loadout", normalized)
-	save.set_value("quality_skills", "levels", levels)
+	save.set_value("quality_skills", "loadout", Array(PackedStringArray(ordered)))
 	if save_profile():
 		return true
 	restore(before)
 	return false
+
+# The caller saves the copy deduction together with the new run checkpoint.
+func reserve_quality_skills(ids: Array) -> bool:
+	var stock := quality_skill_stock()
+	if not _can_pack_skills(ids, stock):
+		return false
+	for key in ids:
+		var id := String(key)
+		stock[id] -= 1
+		if stock[id] == 0:
+			stock.erase(id)
+	save.set_value("quality_skills", "stock", stock)
+	save.set_value("quality_skills", "loadout", quality_loadout())
+	return true
 
 func tracked_quality_material() -> String:
 	var id := String(save.get_value("quality_skills", "tracked_material", ""))

@@ -37,25 +37,24 @@ static func preview(profile, id: String) -> Dictionary:
 	var p := recipe(id)
 	if p.is_empty():
 		return {}
-	var levels: Dictionary = profile.quality_skill_levels()
-	p.level = int(levels.get(id, 0))
+	p.stock = int(profile.quality_skill_stock().get(id, 0))
 	var story: Dictionary = profile.save.get_value("story_workbench","progress",{})
-	p.teaching = id == TEACH_SKILL and p.level == 0 and bool(story.get("facts",{}).get("c01_cleared",false))
+	p.teaching = id == TEACH_SKILL and not profile.has_crafted_skill(id) and bool(story.get("facts",{}).get("c01_cleared",false))
 	var pity: Dictionary = profile.save.get_value("quality_skills", "pity", {})
 	p.failures = clampi(int(pity.get(id, 0)), 0, 3)
 	if p.teaching or p.failures >= 3:
 		p.rate = 100
-	p.ready = p.level < 5 and profile.material_count(p.main) >= p.main_units and profile.material_count(p.aux) >= p.aux_units
+	p.ready = profile.material_count(p.main) >= p.main_units and profile.material_count(p.aux) >= p.aux_units
 	p.sequence = int(profile.save.get_value("quality_skills", "next_sequence", 1))
 	return p
 
-static func brew(profile, id: String, expected_level: int, sequence: int) -> Dictionary:
+static func brew(profile, id: String, expected_stock: int, sequence: int) -> Dictionary:
 	var p := preview(profile, id)
 	var latest: Dictionary = profile.save.get_value("quality_skills", "receipt", {})
-	if latest.get("sequence", -1) == sequence and latest.get("skill", "") == id and latest.get("before", -1) == expected_level:
+	if latest.get("sequence", -1) == sequence and latest.get("skill", "") == id and latest.get("before", -1) == expected_stock:
 		return latest.duplicate(true)
-	if p.is_empty() or p.sequence != sequence or p.level != expected_level or not p.ready:
-		return {"ok":false, "message":"库存或技能等级已经变化，请重新查看配方。"}
+	if p.is_empty() or p.sequence != sequence or p.stock != expected_stock or not p.ready:
+		return {"ok":false, "message":"库存或炉次已经变化，请重新查看配方。"}
 	var backup: Dictionary = profile.snapshot()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("%s:quality:%s:%s" % [profile.workshop.seed, id, sequence]).hash()
@@ -64,17 +63,17 @@ static func brew(profile, id: String, expected_level: int, sequence: int) -> Dic
 	profile.material_inventory[p.main] = profile.material_count(p.main) - (int(p.main_units) if learned else 1)
 	if learned:
 		profile.material_inventory[p.aux] = profile.material_count(p.aux) - int(p.aux_units)
-		var levels: Dictionary = profile.quality_skill_levels()
-		levels[id] = expected_level + 1
-		profile.save.set_value("quality_skills", "levels", levels)
+		var stock: Dictionary = profile.quality_skill_stock()
+		stock[id] = expected_stock + 1
+		profile.save.set_value("quality_skills", "stock", stock)
 		profile.record_crafted_skill(id)
 		pity.erase(id)
 	else:
 		pity[id] = mini(3, int(p.failures) + 1)
-	var message := "%s已习得，Lv.1。可在出战编成中装入。" % SKILLS.title(id) if expected_level == 0 else "%s已复炼至 Lv.%d。" % [SKILLS.title(id), expected_level+1]
+	var message := "炼成%s ×1，现有 %d 份。出战时可携带 1 份供本局使用。" % [SKILLS.title(id), expected_stock + 1]
 	if not learned:
 		message = "本炉失手，消耗 1 份主料，辅料全数保留。"
-	var result := {"ok":true,"learned":learned,"before":expected_level,"sequence":sequence,"skill":id,"message":message}
+	var result := {"ok":true,"learned":learned,"before":expected_stock,"sequence":sequence,"skill":id,"message":message}
 	profile.save.set_value("quality_skills","pity",pity)
 	profile.save.set_value("quality_skills","next_sequence",sequence+1)
 	profile.save.set_value("quality_skills","receipt",result)

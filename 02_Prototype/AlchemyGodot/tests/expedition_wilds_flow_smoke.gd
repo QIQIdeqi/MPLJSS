@@ -5,6 +5,8 @@ const SCENE := "res://scenes/expedition_rebuild/greyford_wilds.tscn"
 const GEN := preload("res://scripts/expedition_rebuild/terrain_chunk_v5.gd")
 const SPACE := preload("res://scripts/expedition_rebuild/grid_space.gd")
 const OLD_STAGE := "res://scenes/menu.tscn"
+const DROPS := preload("res://data/materials/drop_table.gd")
+const MATERIALS := preload("res://data/materials/material_data.gd")
 var field
 var passed := 0
 var total := 0
@@ -86,8 +88,11 @@ func run() -> void:
 	if not is_instance_valid(field.boss):
 		quit(1)
 		return
-	var reward: String = gate.material
-	check(field._roll_material_drops("boss").get(reward,0)==6,"exploration gate has a guaranteed material focus")
+	var roll: Dictionary = field._roll_material_drops("boss")
+	if DROPS.TEST_ALL_MATERIALS:
+		check(roll.size() == 1 and roll.values()[0] == 1 and MATERIALS.ids().has(roll.keys()[0]), "Wilds gate uses the single-material test pool")
+	else:
+		check(roll.get(gate.material, 0) == 6, "exploration gate has a guaranteed material focus")
 	field.player.position=field._return_gate.position
 	await frames(4)
 	press(KEY_F)
@@ -101,12 +106,17 @@ func run() -> void:
 	if not is_instance_valid(field.boss):
 		quit(1)
 		return
+	var ledger_before: int = field.run_manager.ledger.total()
 	field.damage_enemy(field.boss.entry,99999.0)
 	await frames(690)
 	check(field.ended and field.run_victory and field.cleared_bosses.size()==1,"one victory ends the run via actual closure")
 	check(field.victory_return_gate and is_instance_valid(field.portal) and not field.player.locked
-		and not field.get_node("Interface/RunSettlement").visible and not field.victory_summary_open()
-		and field.run_manager.ledger.count(reward)>=6,"victory enables the shared exit portal without the legacy summary")
+		and not field.get_node("Interface/RunSettlement").visible and not field.victory_summary_open(),
+		"victory enables the shared exit portal without the legacy summary")
+	if DROPS.TEST_ALL_MATERIALS:
+		check(field.run_manager.ledger.total() == ledger_before + 1, "real Wilds Boss death credits exactly one material")
+	else:
+		check(field.run_manager.ledger.count(gate.material) >= 6, "standard Wilds Boss credits gate focus")
 	check(ProjectSettings.get_setting("application/run/main_scene")==OLD_STAGE or OS.get_cmdline_user_args().has("--packed-test"),"source formal main scene unmodified")
 	if field.victory_return_gate:
 		var isolated := String(field.save_path)

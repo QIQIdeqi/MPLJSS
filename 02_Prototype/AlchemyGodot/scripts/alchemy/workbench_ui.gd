@@ -285,20 +285,19 @@ func build_ui() -> void:
 		return
 	var known := profile.has_crafted_skill(selected_skill)
 	var title := FORGE.SKILLS.title(selected_skill) if known else "？？？"
-	%Forecast.text = "预计炼成　" + title
+	%Forecast.text = "预计炼成　%s ×1" % title
+	if known:
+		%Forecast.text += "　·　现有 %d 份" % forecast.stock
 	var costs := PackedStringArray()
 	for id in [forecast.main, forecast.aux]:
 		costs.append("%s　%d / %d" % [MATERIALS.name_of(id), profile.material_count(id), _units(id)])
 	%Risk.text = "持有 / 需要　　 " + "　　 ".join(costs)
-	if forecast.level >= 5:
-		%Counters.text = "已达最高等级"
-	else:
-		var reason := ""
-		if not forecast.ready:
-			reason = "　　 材料不足"
-		elif forecast.teaching or forecast.failures >= 3:
-			reason = "　　 本炉必成"
-		%Counters.text = "成功率　%d%%%s" % [forecast.rate, reason]
+	var reason := ""
+	if not forecast.ready:
+		reason = "　　 材料不足"
+	elif forecast.teaching or forecast.failures >= 3:
+		reason = "　　 本炉必成"
+	%Counters.text = "成功率　%d%%%s" % [forecast.rate, reason]
 
 func _liquid_color(id: String) -> Color:
 	if id == "":
@@ -309,7 +308,7 @@ func _brew() -> void:
 	if settling or not visible or skill_page.visible or not forecast.get("ready", false):
 		return
 	settling = true
-	var transaction := FORGE.brew(profile, selected_skill, forecast.level, forecast.sequence)
+	var transaction := FORGE.brew(profile, selected_skill, forecast.stock, forecast.sequence)
 	settling = false
 	receipt = transaction
 	feedback.text = str(transaction.message)

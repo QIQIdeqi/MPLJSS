@@ -97,7 +97,10 @@ static func _start(m, rt: SkillRuntime, origin: Vector2, targets: Array, cast: D
 	for entry: Dictionary in s.targets:
 		s.points.append(Vector2(entry.body.position))
 	m._add_active(s)
-	if id in CAT.NEW_IDS:
+	if m.rune_rank(id, "focus", int(cast.get("serial",0))) > 0:
+		m._emit_fx(rt, "focus", origin, pos, {"fx_id":"quality_rune_fx", "host":id,
+			"target_body":target.body, "duration":0.22})
+	elif id in CAT.NEW_IDS:
 		m._emit_fx(rt, "cast", origin, pos, s)
 	else:
 		_impact(m, s, s.pos, 22.0)
@@ -139,10 +142,12 @@ static func advance(m, s: Dictionary, dt: float, player: Vector2, enemies: Array
 		if s.age < 0.22:
 			return false
 		if m._living(victim):
+			var hit_at: Vector2 = victim.body.position
 			var original := 10.0 if id == SIEVE else (30.0 if id == "sk_wash_bottle" else rt.damage() / float(rt.value("power")))
 			var raw := original * float(rt.value("power")) * float([1.0,1.30,1.55,1.8][focus_level])
 			if m._hit(rt, victim, hit, 1.0, 0.0, 0.0, true, raw) > 0.0:
-				_impact(m, s, victim.body.position)
+				m._emit_fx(rt, "focus_hit", hit_at, hit_at, {"fx_id":"quality_rune_fx",
+					"host":id, "duration":0.24})
 				m.quality_runes.trigger(id, "focus", serial)
 		return true
 	match id:

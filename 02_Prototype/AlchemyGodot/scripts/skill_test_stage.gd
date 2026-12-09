@@ -52,6 +52,7 @@ var build_damage := 0.0
 var _reviving: Array[Dictionary] = []
 var _test_pursuers: Array[Dictionary] = []
 var _pursuit_left := 0.0
+var _pursuit_stop_distance := 60.0
 
 
 class StarfirePreview:
@@ -209,6 +210,8 @@ func open_quality_test() -> void:
 	_build_panel.apply_draft()
 
 func close_quality_test() -> void:
+	if quality_battle:
+		quality_battle.runes.clear_visuals()
 	quality_battle = null
 	test_skills().set_quality_run_state(null)
 	test_skills().clear()
@@ -225,17 +228,13 @@ func close_quality_test() -> void:
 func configure_quality_test(ids: Array, bindings: Array, actor_level: int = 4) -> bool:
 	if ids.size() > 5:
 		return false
-	var ranks := {}
+	var seen := {}
 	for id in ids:
-		if not BUILD_SKILLS.ids().has(id) or ranks.has(id):
+		if not BUILD_SKILLS.ids().has(id) or seen.has(id):
 			return false
-		ranks[id] = 1
+		seen[id] = true
 	var next := QUALITY_BATTLE.new()
-	next.setup(self,ids,ranks)
-	if ids.is_empty():
-		next.planned.clear()
-		next.levels.clear()
-		next.runes.set_hosts([])
+	next.setup(self, ids)
 	next.activate_level(actor_level)
 	for bind in bindings:
 		if not bind is Dictionary:
@@ -264,7 +263,7 @@ func configure_quality_test(ids: Array, bindings: Array, actor_level: int = 4) -
 	quality_battle = next
 	alchemy_system.max_skill_slots = 5
 	test_skills().set_quality_run_state(quality_battle)
-	test_skills().set_quality_skills(quality_battle.active,ranks)
+	test_skills().set_quality_skills(quality_battle.active)
 	player.position = TEST_SPAWN
 	hp = MAX_HP
 	hurt_cooldown = 0.0
@@ -330,7 +329,10 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 		"bounce":
 			offsets = [Vector2(75,-6),Vector2(141,44),Vector2(205,15),Vector2(258,-24),Vector2(302,22)]
 		"trap":
-			offsets[0] = Vector2(9,0)
+			_clear_test_pursuit()
+			_start_test_pursuit(player.position, 30.0)
+			_pursuit_left = 16.0
+			build_hint = "原地稍候，观察脚下的伏印。追兵踩入后，伏印会引发技能。"
 		"gather","extract":
 			_clear_quality_pickups()
 			for i in 3:
@@ -348,12 +350,21 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 			if rune == "slowfield":
 				fire_web(actors.to_global(player.position + Vector2(200, 0)), Vector2.LEFT)
 		"link":
-			build_hint = "观察命中其中一根木桩时另一根的血量变化。"
+			offsets = [Vector2(74,-40),Vector2(94,70),Vector2(208,-12),Vector2(241,62),Vector2(260,-62)]
+			build_hint = "两根木桩之间会出现连线。单独打中一端，沿线亮起的脉冲会指向另一端。"
+		"film":
+			build_hint = "观察角色身上的薄膜，演示攻击击中时会闪亮一次。"
+		"pin":
+			build_hint = "观察被推开的木桩，钉痕会留在它停下的位置。"
+		"focus":
+			build_hint = "观察原本分散的攻击收向同一根木桩，以及哪根木桩实际掉血。"
 		"store":
-			build_hint += " 满血施放后将受到一次演示伤害；药滴须先拾取。"
+			build_hint += " 满血储下治疗后将受到一次演示伤害，观察存药与回血的两次反馈。"
 		"gild","overflow":
 			if not enemies.is_empty():
 				enemies[0].hp = 5.0
+			if rune == "overflow":
+				build_hint = "击杀低血木桩时，观察余伤飞向哪一根邻近木桩。"
 	for i in mini(test_dummy_count, mini(enemies.size(), offsets.size())):
 		enemies[i].anchored = false
 		enemies[i].body.position = player.position + offsets[i]
@@ -425,6 +436,8 @@ func toggle_test_skill(id: StringName) -> void:
 
 
 func set_test_skill_level(id: StringName, rank: int) -> void:
+	if test_skills().quality_mode:
+		return
 	var runtime := test_skills().runtime_for(id)
 	if runtime != null:
 		runtime.level = clampi(rank, 1, 5)
@@ -487,6 +500,8 @@ func skill_action_context() -> Dictionary:
 
 
 func reset_test_cooldowns() -> void:
+	if quality_battle:
+		quality_battle.runes.reset_practice_effects()
 	if not family_preset.is_empty():
 		for fx in get_tree().get_nodes_in_group(&"family_trait_visual"):
 			if is_ancestor_of(fx):
@@ -696,7 +711,8 @@ func _prepare_recipe_example(id: StringName) -> void:
 	for index in offsets.size():
 		enemies[index].body.position = TEST_SPAWN + offsets[index]
 
-func _start_test_pursuit(at: Vector2) -> void:
+func _start_test_pursuit(at: Vector2, stop_distance := 60.0) -> void:
+	_pursuit_stop_distance = stop_distance
 	for offset: Vector2 in [Vector2(190, -60), Vector2(-175, 45)]:
 		var point := _clip_combo_walk(at, at + offset)
 		if point.distance_to(at) < 70.0:
@@ -717,7 +733,7 @@ func _advance_test_pursuit(delta: float) -> void:
 	if _pursuit_left <= 0.0:
 		_clear_test_pursuit()
 		return
-	var stop_distance := 12.0 if family_preset == SKILLS.ATTRIBUTE_CRYSTAL_CORE else 60.0
+	var stop_distance := 12.0 if family_preset == SKILLS.ATTRIBUTE_CRYSTAL_CORE else _pursuit_stop_distance
 	for entry in _test_pursuers:
 		var body: FIELD_ENEMY = entry.body
 		var destination: Vector2 = quality_battle.runes.enemy_goal(entry,player.position) if quality_battle else player.position

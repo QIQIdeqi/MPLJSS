@@ -4,6 +4,7 @@ extends SceneTree
 
 const STAGE := "res://scenes/expedition_lab/greyford_expedition.tscn"
 const GRAPH := preload("res://scripts/expedition_lab/topology.gd")
+const DROPS := preload("res://data/materials/drop_table.gd")
 var checks := 0
 var errors := 0
 var capture_dir := ""
@@ -98,12 +99,17 @@ func _run() -> void:
 			await _capture("02-boss")
 		# Fast finish to exercise portal lifecycle without asserting player's skill.
 		var boss_entry: Dictionary = field.boss.entry
+		var units_before: int = field.material_drops.size() + field.run_manager.ledger.total()
 		_check(field.damage_enemy(boss_entry, 99999.0) > 0.0, "Existing damage pipeline defeats arena Boss")
+		_check(field.damage_enemy(boss_entry, 99999.0) == 0.0, "second hit cannot claim the defeated pocket Boss")
 		for i in 70:
 			await physics_frame
 			if field.boss == null:
 				break
 		_check(field.boss == null and field.cleared_bosses.has(String(gate.id)) and not field.ended, "Clearing a pocket does not terminate the topology test")
+		if DROPS.TEST_ALL_MATERIALS:
+			_check(field.material_drops.size() + field.run_manager.ledger.total() == units_before + 1,
+				"clearing this pocket Boss adds a single test material")
 		var back: Dictionary = routes[gate.pair_id]
 		field.player.position = back.position
 		await _frames(2)

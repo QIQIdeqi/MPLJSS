@@ -4,6 +4,8 @@ const CATALOG := preload("res://levels/catalog.tres")
 const PRESSURE := preload("res://levels/ordinary_pressure.gd")
 const FIRST_TABLE := preload("res://levels/first_level_enemies.tres")
 const FIELD_ENEMY := preload("res://scripts/field_enemy.gd")
+const DROPS := preload("res://data/materials/drop_table.gd")
+const MATERIALS := preload("res://data/materials/material_data.gd")
 
 var checks := 0
 var failures := 0
@@ -89,13 +91,16 @@ func _review() -> void:
 	for index in initial_mobs.size():
 		var entry: Dictionary = initial_mobs[index]
 		field.damage_enemy(entry, entry.hp)
-		if index < 3:
+		if DROPS.TEST_ALL_MATERIALS:
+			_check(field.material_drops.size() == material_drops_before + index + 1, "each opening kill drops one material")
+		elif index < 3:
 			_check(field.material_drops.size() == material_drops_before, "early normal kill doesn't roll workshop materials")
 	var coins: int = field.pickups.filter(func(item: Dictionary) -> bool: return item.kind == 0).size()
 	var experience: int = field.pickups.filter(func(item: Dictionary) -> bool: return item.kind == 1).size()
 	_check(field.paced_kills == 4 and coins == 1 and experience == 4, "XP stays on every kill; one coin in four normal kills")
-	_check(4 % FIRST_TABLE.normal_material_every == 0 and 3 % FIRST_TABLE.normal_material_every != 0
-		and field.material_drops.size() > material_drops_before, "seeded fourth kill rolls actual workshop materials")
+	if not DROPS.TEST_ALL_MATERIALS:
+		_check(4 % FIRST_TABLE.normal_material_every == 0 and 3 % FIRST_TABLE.normal_material_every != 0
+			and field.material_drops.size() > material_drops_before, "seeded fourth kill rolls actual workshop materials")
 	var run_snapshot: Dictionary = field.capture_run()
 	_check(int(run_snapshot.paced_kills) == 4, "ordinary reward count is kept in the run checkpoint")
 	field.level = 1
@@ -141,6 +146,8 @@ func _review() -> void:
 	_check(field._reserve_paced_attack(FIELD_ENEMY.Kind.SPIDER) and not field._reserve_paced_attack(FIELD_ENEMY.Kind.WATER_SPIRIT)
 		and field._reserve_paced_attack(FIELD_ENEMY.Kind.SKELETON), "a ranged channel does not consume unused melee capacity")
 	_check(field.xp_needed() == 87 and field.basic_bolt_damage() == 6.0, "real stage exposes the selected progression curve")
+	if DROPS.TEST_ALL_MATERIALS:
+		_check_test_drops(field)
 	field.stage_is_boss = true
 	field.level_id = &"greyford_01_boss"
 	_check(field.basic_bolt_damage() == 6.0 and field.xp_needed() == PRESSURE.xp_needed(10),
@@ -182,3 +189,46 @@ func _review() -> void:
 		await process_frame
 	print("GREYFORD_LEVEL_PACING_", "PASS" if failures == 0 else "FAIL", " checks=", checks, " failures=", failures)
 	quit(0 if failures == 0 else 1)
+
+func _check_test_drops(field: Node2D) -> void:
+	var ids := MATERIALS.ids()
+	field.rng.seed = 1729
+	for type: String in ["common", "elite", "boss"]:
+		for mushroom: bool in [false, true]:
+			var seen := {}
+			var valid := true
+			for i in 4096:
+				var roll: Dictionary = field._roll_material_drops(type, mushroom)
+				if roll.size() != 1:
+					valid = false
+					break
+				var id: String = roll.keys()[0]
+				if roll[id] != 1 or not ids.has(id):
+					valid = false
+					break
+				seen[id] = int(seen.get(id, 0)) + 1
+			_check(valid and seen.size() == ids.size(), "%s mushroom=%s can roll exactly one of every active material" % [type, mushroom])
+			var mean := 4096.0 / ids.size()
+			for id in ids:
+				_check(absf(float(seen.get(id, 0)) - mean) < mean * 0.35, "%s mushroom=%s has no gross weighting bias for %s" % [type, mushroom, id])
+
+	var ledger: RunMaterialLedger = field.run_manager.ledger
+	for row in FIRST_TABLE.rows:
+		for elite: bool in [false, true]:
+			var before: int = field.material_drops.size()
+			var entry: Dictionary = field.add_enemy_at(row, field.player.position, 1.0, not elite, elite)
+			entry.elite = elite
+			field.damage_enemy(entry, 1.0)
+			_check(field.material_drops.size() == before, "non-lethal hit leaves no material")
+			field.damage_enemy(entry, entry.hp)
+			field.damage_enemy(entry, 100.0)
+			_check(field.material_drops.size() == before + 1, "%s elite=%s produces only one drop after repeated hits" % [row.display_name, elite])
+	var expected := ledger.summary()
+	for drop: Dictionary in field.material_drops:
+		_check(ids.has(drop.material_id) and drop.amount == 1, "physical drops are single units from the material catalog")
+		expected[drop.material_id] = int(expected.get(drop.material_id, 0)) + int(drop.amount)
+	for drop: Dictionary in field.material_drops.duplicate():
+		field.player.position = drop.sprite.position
+		field._update_loot(0.016)
+	field._update_loot(0.016)
+	_check(field.material_drops.is_empty() and ledger.summary() == expected, "physical pickup credits exactly the material units on the ground once")

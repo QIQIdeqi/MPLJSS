@@ -239,8 +239,8 @@ autowrap_mode = 3
 [node name="ChooseHint" type="Label" parent="Panel/Margin/Content/Columns/Destination/Row/Details/DescriptionScroll/DescriptionContent" unique_id=1788762092]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
-text = "点击左侧关卡更新预览。
-切换目的地会保留当前编成。"
+text = "在原目的地可以继续未结束的战斗。
+确认前往其他目的地会开启新的一局。"
 autowrap_mode = 3
 
 [node name="Divider" type="VSeparator" parent="Panel/Margin/Content/Columns" unique_id=2050692828]

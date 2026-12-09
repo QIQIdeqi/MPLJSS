@@ -30,7 +30,7 @@ func _run() -> void:
 	var p := STORE.new()
 	p.setup(cfg)
 	check(MAT.ids().size() == 16 and CATALOG.ids().size() == 48,"catalog counts")
-	check(p.quality_loadout() == [FORGE.SEED_SKILL] and p.quality_skill_levels() == {FORGE.SEED_SKILL:1},"new profile")
+	check(p.quality_loadout() == [FORGE.SEED_SKILL] and p.quality_skill_stock() == {FORGE.SEED_SKILL:1},"new profile")
 	for id in CATALOG.ids():
 		var r := FORGE.recipe(id)
 		check(not r.is_empty() and r.main != r.aux and MAT.ids().has(r.main) and MAT.ids().has(r.aux),"valid inputs: "+id)
@@ -44,8 +44,8 @@ func _run() -> void:
 	var rec := FORGE.brew(p,thunder,0,1)
 	check(rec.get("learned",false) and p.material_count("fire_powder") == 0 and p.material_count("dew") == 0,"teaching guarantee")
 	check(p.has_crafted_skill(thunder) and not p.has_crafted_skill(FORGE.SEED_SKILL),"first brew unlocks only its actual product")
-	check(FORGE.brew(p,thunder,0,1) == rec and p.quality_skill_levels()[thunder] == 1,"replayed receipt")
-	check(not p.set_quality_loadout([thunder,thunder]) and not p.set_quality_loadout([]),"reject invalid drafts")
+	check(FORGE.brew(p,thunder,0,1) == rec and p.quality_skill_stock()[thunder] == 1,"replayed receipt")
+	check(not p.set_quality_loadout([thunder,thunder]) and p.set_quality_loadout([]) and p.quality_loadout().is_empty(),"empty loadout allowed and duplicates rejected")
 	check(p.set_quality_loadout([thunder,FORGE.SEED_SKILL]) and p.quality_loadout()[0] == thunder,"persist skill order")
 	check(p.set_tracked_quality_material("slag") and p.tracked_quality_material() == "slag" and p.set_tracked_quality_material("glow_mycelium") and not p.set_tracked_quality_material("ember_core"),"track restrictions")
 	for id in MAT.ids():
@@ -56,7 +56,7 @@ func _run() -> void:
 	var tries := 0
 	while tries < 40 and failed < 3:
 		var last := FORGE.preview(p,epic)
-		if last.level > 0:
+		if last.stock > 0:
 			break
 		var rng := RandomNumberGenerator.new()
 		p.workshop.seed = tries
@@ -70,11 +70,20 @@ func _run() -> void:
 		check(not rec.learned and not p.has_crafted_skill(epic) and not CATALOG.title(epic) in rec.message and p.material_count(base.main) == before_main-1 and p.material_count(base.aux) == before_aux,"failure costs")
 		failed += 1
 	check(failed == 3 and FORGE.preview(p,epic).rate == 100,"fourth brew guarantee")
-	for lv in 5:
+	for count in 7:
 		cfg.set_value("quality_skills","pity",{epic:3})
 		var q := FORGE.preview(p,epic)
-		check(FORGE.brew(p,epic,lv,q.sequence).learned and p.quality_skill_levels()[epic] == lv+1,"learn/refine: "+str(lv))
-	check(not FORGE.preview(p,epic).ready,"level cap")
+		check(FORGE.brew(p,epic,count,q.sequence).learned and p.quality_skill_stock()[epic] == count+1,"successful batch adds one more copy: "+str(count))
+	check(FORGE.preview(p,epic).ready and FORGE.preview(p,epic).stock == 7,"more than five copies are allowed")
+	var before_invalid := p.quality_skill_stock()
+	check(not p.reserve_quality_skills([epic,"no_such_skill"]) and p.quality_skill_stock() == before_invalid,"invalid last slot rejects entire reservation")
+	check(not p.reserve_quality_skills([epic,epic]) and p.quality_skill_stock() == before_invalid,"duplicates cannot consume a partial party")
+	check(p.reserve_quality_skills([thunder,FORGE.SEED_SKILL]) and not p.quality_skill_stock().has(thunder),"last copies leave the warehouse")
+	p.setup(cfg)
+	check(p.has_crafted_skill(thunder) and not p.quality_skill_stock().has(FORGE.SEED_SKILL) and not FORGE.preview(p,thunder).teaching,"reloading empty slots grants neither a starter nor another teaching guarantee")
+	p.save.set_value("quality_skills","pity",{thunder:3})
+	var again := FORGE.preview(p,thunder)
+	check(again.stock == 0 and FORGE.brew(p,thunder,0,again.sequence).learned and p.quality_skill_stock()[thunder] == 1,"known depleted skill can be crafted again")
 	var failing := FailingStore.new()
 	failing.setup(ConfigFile.new())
 	failing.material_inventory.fire_powder = 2
@@ -160,6 +169,18 @@ func _exercise_codex() -> void:
 	entry._close_skills()
 	check(entry.get_node("Panel/Margin").visible,"return to departure")
 	entry.free()
+	check(p.reserve_quality_skills([FORGE.TEACH_SKILL]),"use the final salt copy")
+	var book = WORKBENCH.instantiate()
+	root.add_child(book)
+	book.setup(null,p)
+	book.open()
+	book.get_node("%Codex").pressed.emit()
+	page = book.skill_page
+	_choose(page,FORGE.TEACH_SKILL)
+	check("雷盐" in page.title.text and "库存 0" in page.costs.text and page.recipe_button.visible, "depleted skill keeps its revealed recipe in the codex")
+	page.recipe_button.pressed.emit()
+	check(book.selected_skill == FORGE.TEACH_SKILL and book.forecast.ready and book.forecast.stock == 0, "refill a depleted recipe from its codex entry")
+	book.free()
 
 func _check_known_build() -> void:
 	var cfg := ConfigFile.new()
@@ -196,16 +217,18 @@ func _check_grants_and_success_receipts() -> void:
 	cfg.set_value(STORE.SAVE_SECTION_ABILITY, "burst~fine", 1)
 	var profile := STORE.new()
 	profile.setup(cfg)
-	check(profile.quality_skill_levels().get(FORGE.TEACH_SKILL) == 1 and not profile.has_crafted_skill(FORGE.TEACH_SKILL), "old rune credit grants salt but does not discover its new recipe")
+	check(profile.quality_skill_stock().get(FORGE.TEACH_SKILL) == 1 and not profile.has_crafted_skill(FORGE.TEACH_SKILL), "old rune credit grants salt but does not discover its new recipe")
 	check(not profile.has_crafted_skill(FORGE.SEED_SKILL), "gifted level-one needle is not a brew")
 	# Simulate the last schema, which stored learned levels and one final brew receipt.
+	cfg.set_value("quality_skills", "version", 1)
+	cfg.erase_section_key("quality_skills", "stock")
 	cfg.erase_section_key("quality_skills", "crafted")
 	cfg.set_value("quality_skills", "receipt", {"ok":true, "learned":true, "skill":FORGE.TEACH_SKILL})
 	cfg.set_value("quality_skills", "levels", {FORGE.TEACH_SKILL:1, FORGE.SEED_SKILL:2})
 	profile.setup(cfg)
 	check(profile.has_crafted_skill(FORGE.TEACH_SKILL) and profile.has_crafted_skill(FORGE.SEED_SKILL), "positive receipt and gifted skill refinement both survive migration")
 	profile.setup(cfg)
-	check(profile.has_crafted_skill(FORGE.TEACH_SKILL) and profile.has_crafted_skill(FORGE.SEED_SKILL), "repeated load preserves verified discoveries")
+	check(profile.has_crafted_skill(FORGE.TEACH_SKILL) and profile.has_crafted_skill(FORGE.SEED_SKILL) and profile.quality_skill_stock() == {FORGE.TEACH_SKILL:1,FORGE.SEED_SKILL:2}, "repeated load preserves converted stock and discoveries")
 
 func _disk_migration(dir: String) -> void:
 	var path := dir.path_join("migration-fixture-%d.cfg" % Time.get_ticks_usec())
@@ -227,7 +250,7 @@ func _disk_migration(dir: String) -> void:
 	check(STORE.load_save(data,path) == OK and FileAccess.get_sha256(archive) == digest,"exact original archived before migration")
 	var profile := STORE.new()
 	profile.setup(data,path)
-	check(profile.quality_loadout() == ids.slice(0,5) and profile.quality_skill_levels().has(ids[5]),"sixth skill still learned")
+	check(profile.quality_loadout() == ids.slice(0,5) and profile.quality_skill_stock().get(ids[5]) == 2,"overflow skill retains both copies")
 	check(profile.has_crafted_skill(ids[0]) and profile.has_crafted_skill(ids[5]) and not profile.has_crafted_skill(FORGE.SEED_SKILL), "legacy craft levels backfill the book and gifted skill stays unknown")
 	var record: Dictionary = data.get_value("quality_skills","migration",{})
 	check(record.get("original",[]) == ids and record.get("notes",[]).size() == 1,"migration receipt preserves original order and overflow")

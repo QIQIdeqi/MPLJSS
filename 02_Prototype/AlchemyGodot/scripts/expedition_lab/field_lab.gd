@@ -317,6 +317,8 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 		remove_defeated(dead_body)
 		_remove_active_boss()
 		boss_death = null
+		if DROP_TABLE.TEST_ALL_MATERIALS:
+			spawn_material_rewards(point, _roll_material_drops("boss"))
 		for delta_pos in [Vector2(-22, 0), Vector2(0, 18), Vector2(22, 0)]:
 			add_pickup(point + delta_pos, 1)
 		burst(point, GATE_TINT)

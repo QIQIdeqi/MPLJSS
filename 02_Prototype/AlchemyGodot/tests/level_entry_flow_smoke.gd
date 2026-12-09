@@ -46,7 +46,10 @@ func run_checks() -> void:
 	fixture.set_value("material_inventory", "fire_powder", 5)
 	fixture.set_value("ability_inventory", "split", 2)
 	fixture.set_value("ability_inventory", "spark", 2)
-	fixture.set_value("quality_skills","levels",{PLANNED[0]:3,PLANNED[1]:1,PLANNED[2]:1,PLANNED[3]:1,PLANNED[4]:1})
+	var initial_stock := {PLANNED[0]:3,PLANNED[1]:1,PLANNED[2]:1,PLANNED[3]:1,PLANNED[4]:1, "sk_thunder_salt":3}
+	var remaining := {PLANNED[0]:2, "sk_thunder_salt":3}
+	fixture.set_value("quality_skills", "version", PROFILE.QUALITY_SAVE_VERSION)
+	fixture.set_value("quality_skills", "stock", initial_stock)
 	fixture.set_value("quality_skills","loadout",PLANNED)
 	check(PROFILE.write_save(fixture, SAVE_PATH) == OK, "fixture starts with two split abilities")
 	config = root.get_node("RunConfig")
@@ -75,6 +78,7 @@ func run_checks() -> void:
 	active.on_entry_confirmed(&"unknown_level", [])
 	check(current_scene == active and active.entry_select_ui.visible, "unknown destination keeps village preparation open")
 	check(int(read_disk().get_value("ability_inventory", "split", 0)) == 2, "invalid destination does not debit disk")
+	check(active.profile_store.quality_skill_stock() == initial_stock, "invalid destination preserves all skill stock")
 	var real_catalog = active.level_catalog
 	var invalid_catalog = real_catalog.duplicate(true)
 	var invalid_scene := Node2D.new()
@@ -87,13 +91,16 @@ func run_checks() -> void:
 	active.on_entry_confirmed(&"greyford_01", [])
 	check(current_scene == active and not active.entry_busy and active.entry_select_ui.visible, "uninitializable gameplay scene rolls back to preparation")
 	check(not config.entry_confirmed and active.profile_store.ability_count("split") == 2, "failed scene never confirms or consumes ability")
+	check(active.profile_store.quality_skill_stock() == initial_stock, "failed stage initialization preserves all skill stock")
 	active.level_catalog = real_catalog
 	# A directory where the temporary save file must be created forces a real I/O failure.
 	check(DirAccess.make_dir_absolute(ProjectSettings.globalize_path(SAVE_PATH + ".tmp")) == OK, "fixture forces a temporary-file write failure")
 	active.on_entry_confirmed(&"greyford_01", [])
 	check(current_scene == active and not active.entry_busy and active.entry_select_ui.visible, "arrival save failure keeps original village")
 	check(not config.entry_confirmed and active.profile_store.ability_count("split") == 2, "arrival save failure restores confirmation and stock")
-	check(int(read_disk().get_value("ability_inventory", "split", 0)) == 2, "arrival save failure leaves disk stock intact")
+	var failed_disk := read_disk()
+	check(active.profile_store.quality_skill_stock() == initial_stock and failed_disk.get_value("quality_skills", "stock", {}) == initial_stock, "failed arrival save rolls back all five copies in memory and on disk")
+	check(failed_disk.get_value("quality_run", "active", {}).is_empty(), "failed arrival creates no continuation")
 	check(DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH + ".tmp")) == OK, "fixture removes forced failure directory")
 	var village := active
 	active.entry_select_ui.level_buttons[&"greyford_01"].pressed.emit()
@@ -111,9 +118,14 @@ func run_checks() -> void:
 	check(active.scene_file_path == "res://scenes/levels/greyford_01.tscn" and active.level_id == &"greyford_01", "normal stable ID maps to its own scene")
 	check(active.save_path == SAVE_PATH and active.profile_store.save_path == SAVE_PATH, "battle inherits isolated profile path")
 	check(active.quality_battle != null and active.profile_store.ability_count("spark") == 2 and active.profile_store.ability_count("split") == 2, "existing goods and rune remain archived")
-	check(active.quality_battle.planned == PLANNED and active.quality_battle.active == PLANNED.slice(0,2),"five permanent skills planned and first two active")
+	check(active.quality_battle.planned == PLANNED and active.quality_battle.active == PLANNED.slice(0,2),"five packed skills planned and first two active")
+	check(active.profile_store.quality_skill_stock() == remaining and read_disk().get_value("quality_skills","stock",{}) == remaining, "first entry charges one per slot including inactive reserves, never the other skills")
 	check(read_disk().get_value("entry","items",["unexpected"]).is_empty(),"fresh arrival has a durable empty item receipt")
-	check(active.profile_store.commit_entry_items([],"greyford_01",config.entry_id) and active.profile_store.ability_count("spark") == 2,"repeated arrival receipt is idempotent")
+	var paid_receipt: Dictionary = read_disk().get_value("quality_run","active", {})
+	check(active.profile_store.commit_entry_items([],"greyford_01",config.entry_id,paid_receipt) and active.profile_store.quality_skill_stock() == remaining,"replaying the same departure receipt cannot consume a second copy")
+	var other_receipt := paid_receipt.duplicate(true)
+	other_receipt.state.quality_battle.planned = ["sk_thunder_salt"]
+	check(not active.profile_store.commit_entry_items([],"greyford_01",config.entry_id,other_receipt) and active.profile_store.quality_skill_stock() == remaining,"a different skill party cannot claim the same departure receipt")
 	active.hp = active.MAX_HP - 33.0
 	active.xp = 7
 	active.level = 4
@@ -169,13 +181,14 @@ func run_checks() -> void:
 	active.process_mode = Node.PROCESS_MODE_DISABLED
 	check(active.scene_file_path != normal_path and active.level_id == &"greyford_01_boss", "Boss stable ID has separate scene")
 	check(active.startup_complete and active.boss != null, "Boss controller starts inside its own stage")
-	check(active.quality_battle != null and active.quality_battle.planned == PLANNED, "Boss continues permanent skill loadout")
+	check(active.quality_battle != null and active.quality_battle.planned == PLANNED, "Boss continues the loadout reserved for this run")
+	check(active.profile_store.quality_skill_stock() == remaining, "Boss handoff never reserves the same supplies twice")
 	check(active.run_manager.run_id == run_id and config.entry_confirmed, "Boss is the same confirmed run")
 	check(active.hp == active.MAX_HP - 33.0 and active.xp == 7 and active.level == 4 and active.coins == 13 and active.kills == 29, "Boss preserves health XP level coins kills")
 	check(active.run_time == 301.0 and is_equal_approx(active.until_attack, 0.31) and is_equal_approx(active.hurt_cooldown, 0.72), "Boss preserves elapsed time and combat cooldowns")
 	check(active.inventory == [3,2,1,0,0,0] and is_equal_approx(active.player.cooldown, 0.41), "Boss preserves inventory and player cooldown")
 	runtime = active.alchemy_system.skills.runtime_for(&"sk_blast_flask")
-	check(runtime != null and runtime.level == 3 and is_equal_approx(runtime.cooldown_left, 1.23) and active.alchemy_system.skills.runtime_for("sk_soul_needle").config.get("needle_index") == 2, "Boss preserves skill level cooldown and configuration")
+	check(runtime != null and runtime.level == 1 and is_equal_approx(runtime.cooldown_left, 1.23) and active.alchemy_system.skills.runtime_for("sk_soul_needle").config.get("needle_index") == 2, "Boss resumes base strength while retaining cooldown and configuration")
 	check(runtime != null and is_equal_approx(runtime.cooldown_total, cast_duration), "Boss preserves the cooldown HUD progress denominator")
 	var unlocked: Array = active.alchemy_system.skills.unlocked_chains()
 	check(active.alchemy_system.skills.runtimes.size() == 5 and unlocked.is_empty() and active.alchemy_system.skills.chain_cooldowns.is_empty(), "quality handoff restores five skills without fixed recipes")
@@ -192,6 +205,7 @@ func run_checks() -> void:
 	check(active.ended and active.run_rewards_saved, "finish settles complete run")
 	check(int(disk.get_value("village", "coins", 0)) == 23, "final coins written once")
 	check(int(disk.get_value("material_inventory", "dew", 0)) == 7 and int(disk.get_value("material_inventory", "fire_powder", 0)) == 7, "material ledger written once")
+	check(disk.get_value("quality_skills","stock",{}) == remaining, "exiting cannot return or consume another copy")
 	check(disk.get_value("settled_runs", "ids", []).has(run_id), "settled run ID is durable")
 	active.finish(true)
 	check(active.settle_run(), "repeat finish and settlement succeed idempotently")

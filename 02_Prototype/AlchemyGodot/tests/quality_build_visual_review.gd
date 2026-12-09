@@ -96,10 +96,10 @@ func _battle(dir: String) -> bool:
 	var cfg := ConfigFile.new()
 	profile.setup(cfg,path)
 	var ids := ["sk_thunder_salt","sk_soul_needle","sk_frost_powder","sk_mist_flask","sk_blast_flask"]
-	var levels := {}
+	var stock := {}
 	for id in ids:
-		levels[id] = 1
-	cfg.set_value("quality_skills","levels",levels)
+		stock[id] = 1
+	cfg.set_value("quality_skills","stock",stock)
 	cfg.set_value("tutorial","brew_introduced",true)
 	if not profile.set_quality_loadout(ids):
 		return false

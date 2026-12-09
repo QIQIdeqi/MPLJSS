@@ -233,7 +233,7 @@ func _physics_process(delta: float) -> void:
 		_discovered_caches[current_area]=true
 		# A small, one-time material and XP reward makes authored side spaces
 		# meaningful without introducing new combat or story entities.
-		drop_materials(at,true)
+		spawn_material_rewards(at, DROP_TABLE.roll_configured(rng, "elite"))
 		add_pickup(at+Vector2(14,0),1)
 		add_pickup(at+Vector2(-14,5),1)
 		burst(at,Color("#e9c68a"))

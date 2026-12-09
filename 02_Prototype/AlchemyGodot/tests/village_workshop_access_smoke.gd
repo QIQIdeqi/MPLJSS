@@ -116,12 +116,12 @@ func _run() -> void:
 		_finish()
 		return
 	var attempts := 0
-	while attempts < 4 and not profile.quality_skill_levels().has(THUNDER):
+	while attempts < 4 and not profile.quality_skill_stock().has(THUNDER):
 		if attempts > 0:
 			_pick_salt(furnace)
 		furnace.get_node("%Brew").pressed.emit()
 		attempts += 1
-	_check(profile.quality_skill_levels().get(THUNDER) == 1 and profile.material_count("fire_powder") == 4 - attempts and profile.material_count("dew") == 0, "the real button teaches Thunder Salt and consumes exactly the normal recipe cost")
+	_check(profile.quality_skill_stock().get(THUNDER) == 1 and profile.material_count("fire_powder") == 4 - attempts and profile.material_count("dew") == 0, "the real button crafts one Thunder Salt and consumes exactly the normal recipe cost")
 	_check(profile.has_crafted_skill(THUNDER), "successful physical brew reveals the codex entry")
 	_check(_story(village) == progress and not village.town_done(&"c01_cleared") and not village.town_done(&"V04"), "actual brewing never awards a quest or first-clear flag")
 	var regular_hash := FileAccess.get_sha256(path)

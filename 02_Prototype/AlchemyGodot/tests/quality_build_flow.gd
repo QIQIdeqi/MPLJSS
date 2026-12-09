@@ -3,6 +3,7 @@ extends SceneTree
 const PROFILE := preload("res://scripts/run/profile_store.gd")
 const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
 const VILLAGE := "res://scenes/levels/village_greyford.tscn"
+const SPARE := "sk_fire_oil"
 const BUILD := ["sk_thunder_salt", "sk_soul_needle", "sk_frost_powder", "sk_mist_flask", "sk_blast_flask"]
 var failures: Array[String] = []
 var checks := 0
@@ -21,11 +22,11 @@ func _run() -> void:
 	var file := ConfigFile.new()
 	var profile := PROFILE.new()
 	profile.setup(file, path)
-	var ranks := {}
+	var stock := {SPARE:1}
 	for id in BUILD:
-		ranks[id] = 1
-	file.set_value("quality_skills", "levels", ranks)
-	check(profile.set_quality_loadout(BUILD), "永久五槽写入")
+		stock[id] = 1
+	file.set_value("quality_skills", "stock", stock)
+	check(profile.set_quality_loadout(BUILD), "保存本局五槽出战预设")
 	check(profile.save_profile(), "独立档落盘")
 	var village: PackedScene = load(VILLAGE)
 	var town = village.instantiate()
@@ -42,6 +43,7 @@ func _run() -> void:
 	field.set_physics_process(false)
 	var build = field.quality_battle
 	var runes = build.runes
+	check(field.profile_store.quality_skill_stock() == {SPARE:1} and not build.snapshot().has("levels"), "五份全部装入本局，仓库只留下未携带的一份")
 	check(build.active == BUILD.slice(0, 2), "开局自动启用前两个技能")
 	check(field.alchemy_system.skills.runtimes.size() == 2, "实装技能数与开局一致")
 	check(runes.pending_count() == 0, "开局无升级奖励")
@@ -88,6 +90,14 @@ func _run() -> void:
 	check(full.kind == "four" and full.members.size() == 4, "第五槽开放后四系共鸣认定")
 	var pending: Array = runes.current_offers()
 	var handoff: Dictionary = field.capture_run()
+	var base_damage: float = field.alchemy_system.skills.runtime_for(BUILD[0]).damage()
+	check(not handoff.quality_battle.has("levels") and handoff.skills.all(func(saved): return not saved.has("level")), "新检查点不会写回永久等级")
+	# Previous versions saved both the rank and rank-derived stats inside each runtime.
+	handoff.quality_battle.levels = {BUILD[0]:5}
+	for saved: Dictionary in handoff.skills:
+		if saved.id == BUILD[0]:
+			saved.level = 5
+			saved.config.base_damage = base_damage * 10.0
 	var arena = field.prepare_stage(&"greyford_01_boss", handoff)
 	if arena == null:
 		check(false, "首领房准备完成")
@@ -96,6 +106,8 @@ func _run() -> void:
 	field.publish_stage(arena)
 	arena.set_physics_process(false)
 	check(is_instance_valid(arena.boss) and arena.quality_battle.active == BUILD, "进入首领房保留五槽")
+	var restored_runtime = arena.alchemy_system.skills.runtime_for(BUILD[0])
+	check(restored_runtime.level == 1 and is_equal_approx(restored_runtime.damage(), base_damage), "旧检查点的技能等级与强化伤害不会延续到本局")
 	check(arena.quality_battle.runes.current_offers() == pending and arena.quality_battle.runes.pending_count() == 4, "跨房保留未领候选")
 	check(arena.quality_battle.runes.rank(target.host, rune) == 1, "跨房保留已绑定符文")
 	arena.boss.entry.hp = 83.0
@@ -110,7 +122,15 @@ func _run() -> void:
 	current_scene = restart
 	root.remove_child(arena)
 	arena.queue_free()
-	restart.on_entry_confirmed(&"greyford_01", [])
+	var prep = restart.entry_select_ui
+	prep.open()
+	prep.select_level(&"greyford_wilds")
+	check(not prep.resuming and "结束上次" in prep.feedback.text and restart.quality_resume_record().get("run_id") == record.run_id, "选择其他目的地提示另开新局，切换预览仍保留原局")
+	prep.select_level(&"greyford_01")
+	check(prep.resuming and prep.edit_skills.disabled and prep.skill_list.get_child_count() == BUILD.size(), "续局准备页显示已经装入的五招")
+	for row in prep.skill_list.get_children():
+		check("已携带" in row.get_child(2).text, "续局显示本局持有的技能")
+	prep.confirm_button.pressed.emit()
 	var recovered = current_scene
 	if recovered == restart or not is_instance_valid(recovered.boss):
 		check(false, "村庄出发恢复未完成首领战")
@@ -118,6 +138,7 @@ func _run() -> void:
 		return
 	check(is_equal_approx(float(recovered.boss.entry.hp), 83.0) and recovered.player.position == saved_position, "恢复首领血量与玩家位置")
 	check(recovered.quality_battle.runes.current_offers() == pending and recovered.quality_battle.runes.pending_count() == 4, "读盘候选与收据一致")
+	check(recovered.profile_store.quality_skill_stock() == {SPARE:1} and recovered.quality_battle.active == BUILD, "续局从检查点恢复已携带技能，仓库不再扣份")
 	check(recovered.run_manager.run_id == record.run_id, "读盘续用原局标识")
 	check(recovered.damage_enemy(recovered.boss.entry, 1000) == 83.0, "真实首领伤害触发击败")
 	recovered._save_quality_checkpoint()
@@ -136,7 +157,7 @@ func _run() -> void:
 		check(false, "返回正式村庄")
 		_finish()
 		return
-	check(village_after.profile_store.quality_loadout() == BUILD, "回村保留永久技能和出战次序")
+	check(village_after.profile_store.quality_loadout().is_empty() and village_after.profile_store.quality_skill_stock() == {SPARE:1}, "胜利返村只剩未携带的成品")
 	_check_wilds(village_after, path)
 	_finish()
 
@@ -147,6 +168,7 @@ func _check_wilds(town, path: String) -> void:
 		check(false, "进入无垠边野")
 		return
 	wilds.set_physics_process(false)
+	check(wilds.quality_battle.planned.is_empty() and wilds.alchemy_system.skills.runtimes.is_empty() and wilds.profile_store.quality_skill_stock() == {SPARE:1}, "空编成可出战，上局技能不会重现")
 	var gate := {}
 	for x in range(3, 10):
 		var key := Vector2i(x, 2)
@@ -181,7 +203,37 @@ func _check_wilds(town, path: String) -> void:
 	if is_instance_valid(resumed.boss_victory):
 		resumed._advance_boss_victory(8)
 	resumed.leave_run()
-	check(current_scene != resumed and not current_scene.combat, "无垠边野胜利后回到正式村庄")
+	if current_scene == resumed or current_scene.combat:
+		check(false, "无垠边野胜利后回到正式村庄")
+		return
+	check(current_scene.profile_store.set_quality_loadout([SPARE]), "给下一局装入最后一份仓库余量")
+	var previous = current_scene
+	previous.on_entry_confirmed(&"greyford_01", [])
+	var final_field = current_scene
+	if final_field == previous or not final_field.combat:
+		check(false, "最后一份可在新局使用")
+		return
+	check(final_field.quality_battle.active == [SPARE] and final_field.profile_store.quality_skill_stock().is_empty(), "新局只启用新编成")
+	final_field.set_physics_process(false)
+	final_field.hp = 1.0
+	final_field.hurt_cooldown = 0
+	final_field.hurt(10000)
+	check(final_field.ended and not final_field.run_victory, "战败走正式本局结算")
+	final_field.leave_run(false)
+	check(current_scene != final_field and not current_scene.combat and current_scene.profile_store.quality_skill_stock().is_empty(), "死亡返村没有补发魂针或返还技能")
+	var empty_town = current_scene
+	empty_town.on_entry_confirmed(&"greyford_01", [])
+	var empty = current_scene
+	if empty == empty_town or not empty.combat:
+		check(false, "技能库存完全耗尽仍可出战")
+		return
+	empty.set_physics_process(false)
+	check(empty.quality_battle.planned.is_empty() and empty.alchemy_system.skills.runtimes.is_empty(), "空库存重开没有赠送技能")
+	var target: Dictionary = empty.enemies[0]
+	empty.player.position = target.body.position
+	empty.until_attack = 0
+	empty.advance_combat_skills(0.016)
+	check(not empty.basic_projectiles.is_empty(), "空编成仍可正常发射独立魔法弹")
 
 func _finish() -> void:
 	print("QUALITY_BUILD_FLOW checks=%d failures=%d %s" % [checks, failures.size(), failures])

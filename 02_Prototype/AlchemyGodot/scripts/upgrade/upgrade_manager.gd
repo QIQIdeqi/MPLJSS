@@ -137,6 +137,8 @@ func _build_pool() -> Array:
 	return pool
 
 func apply(pick: Dictionary) -> void:
+	if skill_manager.quality_mode:
+		return
 	var skill_id := StringName(pick.get("skill_id", ""))
 	match pick.get("type", ""):
 		CAT_NEW_SKILL:

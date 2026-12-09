@@ -1,5 +1,7 @@
 extends SceneTree
 const PROFILE := preload("res://scripts/run/profile_store.gd")
+const MATERIALS := preload("res://data/materials/material_data.gd")
+const DROPS := preload("res://data/materials/drop_table.gd")
 const RUNTIME := preload("res://scripts/story_workbench/quest_runtime.gd")
 const PLAN := "res://stories/town_quest_plan.tres"
 const ID := &"greyford_wilds"
@@ -73,6 +75,8 @@ func run() -> void:
 		exit_test()
 		return
 	var retreat_at: Vector2 = stage._return_gate.position
+	var starting_inventory := saved_materials()
+	var before_boss: int = stage.run_manager.ledger.total()
 	stage.damage_enemy(stage.boss.entry,99999.0)
 	stage._unhandled_input(f_key())
 	check(current_scene == stage and not stage.portal_ready and not stage.victory_summary_open(),
@@ -81,10 +85,15 @@ func run() -> void:
 		if stage.ended:
 			break
 		await physics_frame
-	check(stage.ended and stage.run_rewards_saved and disk().get_value("material_inventory",gate.material,0)>=6,
-		"boss payout durably settled to correct profile")
-	var amount = disk().get_value("material_inventory",gate.material,0)
-	check(stage.settle_run() and disk().get_value("material_inventory",gate.material,0)==amount,
+	if DROPS.TEST_ALL_MATERIALS:
+		check(stage.run_manager.ledger.total() == before_boss + 1, "Wilds Boss adds just one unit to prior drops")
+	else:
+		check(stage.run_manager.ledger.count(gate.material) >= 6, "standard Wilds Boss credits gate focus")
+	var expected := starting_inventory.duplicate()
+	for id: String in stage.run_manager.ledger.summary():
+		expected[id] += stage.run_manager.ledger.count(id)
+	check(stage.ended and stage.run_rewards_saved and saved_materials() == expected, "all actual drops durably settled to correct profile")
+	check(stage.settle_run() and saved_materials() == expected,
 		"repeated settlement does not multiply loot")
 	check(stage.victory_return_gate and is_instance_valid(stage.portal) and not stage.player.locked
 		and not stage.victory_summary_open() and not stage.get_node("Interface/RunSettlement").visible,
@@ -120,7 +129,7 @@ func run() -> void:
 	check(returned.scene_file_path==VILLAGE and returned.save_path==fixture and returned.return_at_fog_gate
 		and returned.player.position.distance_to(returned.village_layout.fog_gate_return_spawn()) < 1.0,
 		"confirmation returns by fog gate to the real village")
-	check(returned.scene_file_path==VILLAGE and disk().get_value("material_inventory",gate.material,0)==amount,
+	check(returned.scene_file_path==VILLAGE and saved_materials() == expected,
 		"cancel, reopen and confirm never multiply rewards")
 	check(not returned.town_done(&"c01_cleared"),"Wilds win does not count as C01 story clear")
 	check(returned.town_done(&"V02"),"old gate readiness retained")
@@ -130,6 +139,13 @@ func disk() -> ConfigFile:
 	var c:=ConfigFile.new()
 	c.load(fixture)
 	return c
+
+func saved_materials() -> Dictionary:
+	var save := disk()
+	var result := {}
+	for id in MATERIALS.ids():
+		result[id] = int(save.get_value("material_inventory", id, 0))
+	return result
 
 func f_key() -> InputEventKey:
 	var e:=InputEventKey.new()

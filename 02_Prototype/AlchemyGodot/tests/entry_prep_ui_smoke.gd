@@ -27,10 +27,10 @@ func _run() -> void:
 	profile.ability_inventory["burst"] = 2
 	profile.ability_inventory["spark"] = 1
 	var planned := ["sk_thunder_salt","sk_soul_needle","sk_frost_powder","sk_mist_flask","sk_blast_flask"]
-	var levels := {}
+	var stock := {}
 	for id in planned:
-		levels[id] = 1
-	save.set_value("quality_skills","levels",levels)
+		stock[id] = 1
+	save.set_value("quality_skills","stock",stock)
 	check(profile.set_quality_loadout(planned),"five-slot preparation fixture")
 	var initial_inventory: Dictionary = profile.ability_inventory.duplicate(true)
 	var ui = UI.instantiate()
@@ -56,8 +56,8 @@ func _run() -> void:
 	for i in planned.size():
 		var slot = ui.skill_list.get_child(i)
 		check(slot.get_child(1).text == ui.SKILLS.title(planned[i]), "saved order in slot %d" % i)
-		check(slot.get_child(0).text == ("入场启用" if i < 2 else "Lv.%d 启用" % i), "real activation order in slot %d" % i)
-		check(slot.get_child(2).size.x >= 80 and slot.get_child(2).text.contains("Lv.1"), "quality and skill level fit in slot %d" % i)
+		check(slot.get_child(0).text == ("入场启用" if i < 2 else "角色%d级启用" % i), "real activation order in slot %d" % i)
+		check(slot.get_child(2).size.x >= 80 and "库存 1" in slot.get_child(2).text and not slot.get_child(2).text.contains("Lv."), "stock and quality fit in slot %d" % i)
 	ui.edit_skills.pressed.emit()
 	check(ui.skill_page.visible and ui.skill_page.list.item_count == 5,"skill editor opens from real entry button")
 	ui.skill_page.back_button.pressed.emit()
@@ -108,7 +108,7 @@ func _run() -> void:
 	cancel_event.pressed = true
 	ui._input(cancel_event)
 	check(not ui.visible and cancellations == 1, "Escape closes once and emits cancellation")
-	check(profile.ability_inventory == initial_inventory, "cancellation leaves inventory unchanged")
+	check(profile.ability_inventory == initial_inventory and profile.quality_skill_stock() == stock, "cancellation leaves all inventory unchanged")
 	ui.free()
 	await process_frame
 	print("ENTRY_PREP_UI_SMOKE: %d checks, %d failures" % [checks, failures.size()])

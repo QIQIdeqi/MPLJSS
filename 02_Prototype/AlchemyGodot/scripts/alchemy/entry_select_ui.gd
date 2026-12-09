@@ -1,5 +1,5 @@
 extends CanvasLayer
-## 村口读取角色的永久技能编成，field 负责确认入场。
+## 村口预览本次携带的技能，field 负责确认入场。
 
 signal confirmed(level_id: StringName, items: Array)
 signal cancelled
@@ -15,6 +15,7 @@ var profile: ProfileStore
 var catalog: Resource
 var selected_level: StringName = &""
 var busy := false
+var resuming := false
 var level_buttons: Dictionary = {}
 var skill_page
 
@@ -87,9 +88,8 @@ func set_busy(value: bool) -> void:
 		feedback.add_theme_color_override("font_color", MUTED)
 
 func build_ui() -> void:
-	for container in [level_list, skill_list]:
-		for child in container.get_children():
-			child.free()
+	for child in level_list.get_children():
+		child.free()
 	level_buttons.clear()
 	var levels: Array = catalog.selectable_levels() if catalog else []
 	if levels.is_empty():
@@ -107,15 +107,30 @@ func build_ui() -> void:
 		button.pressed.connect(select_level.bind(entry.level_id))
 		level_list.add_child(button)
 		level_buttons[entry.level_id] = button
+	_refresh_skills()
+	_refresh_selection()
+
+func _refresh_skills() -> void:
+	for child in skill_list.get_children():
+		child.free()
+	var resume: Dictionary = field.quality_resume_record() if field else {}
+	resuming = not resume.is_empty() and resume.get("entry_level", "") == String(selected_level)
 	var loadout := profile.quality_loadout() if profile else []
-	var ranks := profile.quality_skill_levels() if profile else {}
+	var stock := profile.quality_skill_stock() if profile else {}
+	var actor_level := 1
+	if resuming:
+		var state: Dictionary = resume.get("state", {})
+		loadout.assign(state.get("quality_battle", {}).get("planned", []))
+		actor_level = int(state.get("level", 1))
 	for i in ProfileStore.QUALITY_SKILL_LIMIT:
 		var row := HBoxContainer.new()
 		row.name = "SkillSlot%d" % (i+1)
 		row.custom_minimum_size.y = 36
 		row.add_theme_constant_override("separation", 8)
 		skill_list.add_child(row)
-		var activation := _label("入场启用" if i < 2 else "Lv.%d 启用" % i, 14, GOLD if i < 2 else MUTED)
+		var active := i < clampi(actor_level + 1, 2, ProfileStore.QUALITY_SKILL_LIMIT)
+		var active_label := "已启用" if resuming else "入场启用"
+		var activation := _label(active_label if active else "角色%d级启用" % i, 14, GOLD if active else MUTED)
 		activation.custom_minimum_size.x = 88
 		row.add_child(activation)
 		var id := String(loadout[i]) if i < loadout.size() else ""
@@ -124,13 +139,18 @@ func build_ui() -> void:
 		row.add_child(name_label)
 		if not id.is_empty():
 			var mark: Dictionary = SKILL_QUALITY.MARKS[SKILLS.quality(id)]
-			var rank := _label("%s　Lv.%d" % [mark.label, ranks[id]], 14, Color(mark.edge))
-			rank.custom_minimum_size.x = 88
-			rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			row.add_child(rank)
-	feedback.text = ""
+			var availability := "已携带" if resuming else "库存 %d" % stock.get(id, 0)
+			var count := _label("%s　%s" % [mark.label, availability], 14, Color(mark.edge))
+			count.custom_minimum_size.x = 96
+			count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			row.add_child(count)
+	feedback.text = "空编成出战，使用魔法弹普攻。" if loadout.is_empty() else "本次携带 %d 份技能，含候补。启用后可反复施放，离开本局即消耗。" % loadout.size()
+	if resuming:
+		feedback.text = "继续上次出战，沿用本局携带的技能，无需再消耗库存。"
+	elif not resume.is_empty():
+		feedback.text = "确认出发将结束上次未完成的出战。" + feedback.text
 	feedback.add_theme_color_override("font_color", MUTED)
-	_refresh_selection()
+	skill_summary.text = "技能 %d/%d" % [loadout.size(), ProfileStore.QUALITY_SKILL_LIMIT]
 
 func select_level(level_id: StringName) -> void:
 	if busy:
@@ -139,6 +159,7 @@ func select_level(level_id: StringName) -> void:
 	if not entry or not entry.enabled or not entry.selectable:
 		return
 	selected_level = level_id
+	_refresh_skills()
 	_refresh_selection()
 
 func _refresh_selection() -> void:
@@ -147,16 +168,15 @@ func _refresh_selection() -> void:
 	var entry = catalog.find_level(selected_level) if catalog else null
 	for id in level_buttons:
 		_style_card(level_buttons[id], id == selected_level, busy)
-	edit_skills.disabled = busy or profile == null
+	edit_skills.disabled = busy or profile == null or resuming
 	destination_title.text = entry.display_name if entry else "暂无可选关卡"
 	destination_description.text = entry.description if entry else "请在「Alchemy 关卡」中配置可出发的普通关卡。"
 	preview.texture = entry.preview if entry else null
 	preview.visible = preview.texture != null
 	boss_rule.text = "自由挑战 · 5 分钟后可自愿进入 Boss 场" if entry and not String(entry.boss_level_id).is_empty() else ""
 	destination_summary.text = entry.display_name if entry else "未选择目的地"
-	skill_summary.text = "技能 %d/%d" % [profile.quality_loadout().size(), ProfileStore.QUALITY_SKILL_LIMIT] if profile else "技能 0/5"
 	confirm_button.disabled = busy or entry == null or not entry.enabled or not entry.selectable
-	confirm_button.text = "准备中…" if busy else "确认出发  ›"
+	confirm_button.text = "准备中…" if busy else ("继续本局  ›" if resuming else "确认出发  ›")
 
 func _destination_card(title: String) -> Button:
 	var button := Button.new()
@@ -212,7 +232,7 @@ func _input(event: InputEvent) -> void:
 			_cancel()
 
 func _open_skills() -> void:
-	if not busy and profile:
+	if not busy and not resuming and profile:
 		$Panel/Margin.hide()
 		skill_page.open(profile,false)
 

@@ -8,7 +8,6 @@ const VERSION := 1
 const REPORT_FORMAT := {"damage":"额外伤害 %.1f","heal":"有效治疗 %.1f","absorb":"实际吸收 %.1f","control":"额外控制 %.1f 秒","movement":"额外位移 %.1f 格"}
 var runes := RUNES.new()
 var planned: Array[String] = []
-var levels := {}
 var active: Array[String] = []
 var groups: Array[Dictionary] = []
 var elapsed := 0.0
@@ -20,18 +19,14 @@ var occurrences := {}
 var beat := 0
 var rewarded_level := 1
 
-func setup(field: Node, ids: Array, ranks: Dictionary) -> void:
+func setup(field: Node, ids: Array) -> void:
 	runes.setup(field)
 	for raw_id in ids:
 		var id := String(raw_id)
 		if planned.size() == 5:
 			break
-		if CATALOG.recipe_index(id) > 0 and int(ranks.get(id, 0)) > 0 and not planned.has(id):
+		if CATALOG.recipe_index(id) > 0 and not planned.has(id):
 			planned.append(id)
-			levels[id] = clampi(int(ranks[id]), 1, 5)
-	if planned.is_empty():
-		planned.append("sk_soul_needle")
-		levels["sk_soul_needle"] = 1
 
 func activate_level(level: int) -> void:
 	var count := mini(planned.size(), clampi(level + 1, 2, 5))
@@ -99,7 +94,7 @@ func report_lines() -> PackedStringArray:
 	return lines
 
 func snapshot() -> Dictionary:
-	return {"version":VERSION, "planned":planned.duplicate(), "levels":levels.duplicate(), "elapsed":elapsed,
+	return {"version":VERSION, "planned":planned.duplicate(), "elapsed":elapsed,
 		"beat":beat, "rewarded_level":rewarded_level, "last":last.duplicate(true), "shares":shares.duplicate(), "remaining":remaining.duplicate(),
 		"totals":totals.duplicate(true), "occurrences":occurrences.duplicate(), "runes":runes.snapshot()}
 

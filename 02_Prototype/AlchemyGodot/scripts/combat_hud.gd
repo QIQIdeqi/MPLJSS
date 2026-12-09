@@ -227,7 +227,7 @@ func _process(delta: float) -> void:
 			quality_meter = QUALITY_METER.new()
 			$Top.add_child(quality_meter)
 			quality_meter.setup(self)
-		quality_meter.visible = not brewing and not field.ended
+		quality_meter.visible = not brewing and not field.ended and not field.quality_battle.planned.is_empty()
 		quality_meter.refresh(self, field.quality_battle, delta)
 	$Bottom/Bag.disabled = _another_modal_has_input() or panel == "pause"
 	minimap.queue_redraw()
@@ -260,7 +260,7 @@ func update_slots() -> void:
 			continue
 		slot_cooldowns[i].show_runtime(rt)
 		if rt != null:
-			rank.text = "Lv.%d" % rt.level
+			rank.text = "" if field.get("quality_battle") != null else "Lv.%d" % rt.level
 			slot.tooltip_text = "%s · %s" % [rt.base.name, rt.base.attribute]
 		else:
 			rank.text = ""
@@ -570,7 +570,7 @@ func open_panel(kind: String) -> void:
 			for i in build.planned.size():
 				var id := String(build.planned[i])
 				var data = build.CATALOG
-				var state := "Lv.%d" % int(build.levels[id]) if i < build.active.size() else "角色 Lv.%d 启用" % i
+				var state := "已启用" if i < build.active.size() else "角色%d级启用" % i
 				var mark: Dictionary = QUALITY_METER.QUALITY.MARKS[StringName(data.quality(id))]
 				add_action("%s　%s · %s　%s%s" % [data.title(id), data.FAMILY_NAMES[data.family(id)], mark.label, state, _equipped_rune_text(build.runes, id)], Callable())
 			add_action("魔法弹　独立普攻%s" % _equipped_rune_text(build.runes, "magic_bolt"), Callable())

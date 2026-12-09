@@ -571,8 +571,7 @@ func setup_combat_canvas() -> void:
 
 func _setup_quality_battle(state: Dictionary) -> void:
 	quality_battle = QUALITY_BATTLE.new()
-	quality_battle.setup(self, state.get("planned", profile_store.quality_loadout()),
-		state.get("levels", profile_store.quality_skill_levels()))
+	quality_battle.setup(self, state.get("planned", profile_store.quality_loadout()))
 	alchemy_system.skills.enable_quality_build()
 	alchemy_system.max_skill_slots = 5
 	alchemy_system.skills.set_quality_run_state(quality_battle)
@@ -591,7 +590,7 @@ func _setup_quality_battle(state: Dictionary) -> void:
 
 func _sync_quality_skills(actor_level: int) -> void:
 	quality_battle.sync_level(actor_level, run_manager.run_id)
-	alchemy_system.skills.set_quality_skills(quality_battle.active, quality_battle.levels)
+	alchemy_system.skills.set_quality_skills(quality_battle.active)
 
 # Persist outside input handling, after a choice and the rest of its transaction have finished.
 func _queue_quality_checkpoint() -> void:
@@ -721,6 +720,13 @@ func prepare_stage(id: StringName, handoff: Dictionary = {}) -> Node2D:
 		return null
 	return next
 
+func quality_resume_record() -> Dictionary:
+	var previous_id := String(save.get_value("entry", "last_id", ""))
+	var checkpoint: Dictionary = save.get_value("quality_run", "active", {})
+	if previous_id.is_empty() or checkpoint.get("run_id", "") != previous_id or profile_store.has_settled(previous_id):
+		return {}
+	return checkpoint
+
 func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 	if entry_busy:
 		return
@@ -738,8 +744,8 @@ func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 	entry_select_ui.set_busy(true)
 	# The village reuses the active Greyford entry if a reveal was saved before interruption.
 	var previous_id := String(save.get_value("entry", "last_id", ""))
-	var checkpoint: Dictionary = save.get_value("quality_run", "active", {})
-	if not previous_id.is_empty() and checkpoint.get("run_id", "") == previous_id and checkpoint.get("entry_level", "") == String(id) and not profile_store.has_settled(previous_id):
+	var checkpoint := quality_resume_record()
+	if checkpoint.get("entry_level", "") == String(id):
 		var state: Dictionary = checkpoint.get("state", {})
 		var resumed = prepare_stage(StringName(checkpoint.get("scene_level", id)), state)
 		if resumed != null and resumed._commit_prepared_story_profile():
@@ -789,9 +795,9 @@ func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 		if quest.has_failed_action():
 			next.queue_free()
 			entry_select_ui.show_error(str(quest.last_action_result.get("message", "剧情动作失败，未扣库存。")))
-		elif not next.profile_store.commit_entry_items(RunConfig.selected_items, String(id), RunConfig.entry_id):
+		elif not next._commit_skill_departure(id, profile_store.quality_loadout()):
 			next.queue_free()
-			entry_select_ui.show_error("出战进度保存失败，请重试。")
+			entry_select_ui.show_error("技能库存已变动或出战进度保存失败，请检查编成后重试。")
 		else:
 			next._accept_story_effects()
 			RunConfig.confirm_entry()
@@ -804,6 +810,12 @@ func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 	RunConfig.cancel_entry()
 	entry_busy = false
 	entry_select_ui.set_busy(false)
+
+func _commit_skill_departure(id: StringName, selected: Array) -> bool:
+	if not quality_battle or quality_battle.planned != selected:
+		return false
+	var checkpoint := quality_checkpoint_record(capture_run())
+	return profile_store.commit_entry_items([], String(id), run_manager.run_id, checkpoint)
 
 func _commit_prepared_story_profile() -> bool:
 	if story_quest.has_failed_action():
@@ -2411,8 +2423,11 @@ func capture_run() -> Dictionary:
 	state.paced_kills = paced_kills
 	state.kills_by_kind = kills_by_kind.duplicate()
 	for runtime in alchemy_system.skills.runtimes:
-		state.skills.append({"id":runtime.skill_id, "level":runtime.level, "cooldown":runtime.cooldown_left,
-			"cooldown_total":runtime.cooldown_total, "config":runtime.config.duplicate(true)})
+		var saved_skill := {"id":runtime.skill_id, "cooldown":runtime.cooldown_left,
+			"cooldown_total":runtime.cooldown_total, "config":runtime.config.duplicate(true)}
+		if not quality_battle:
+			saved_skill.level = runtime.level
+		state.skills.append(saved_skill)
 	for key in ["pills", "equipped", "bag", "cooldowns"]:
 		state.legacy_brew[key] = brew.get(key).duplicate(true)
 	if is_instance_valid(hd_view):
@@ -2453,10 +2468,10 @@ func restore_run(state: Dictionary) -> void:
 	for item in state.skills:
 		if (quality_battle and alchemy_system.skills.runtime_for(item.id) != null) or (not quality_battle and alchemy_system.skills.add_skill(item.id)):
 			var runtime: SkillRuntime = alchemy_system.skills.runtime_for(item.id)
-			runtime.level = int(item.level)
 			if quality_battle:
 				alchemy_system.skills.restore_quality_progress(runtime, item.get("config", {}))
 			else:
+				runtime.level = int(item.level)
 				runtime.config = item.config.duplicate(true)
 			runtime.cooldown_left = float(item.cooldown)
 			runtime.cooldown_total = maxf(runtime.cooldown_left, float(item.get("cooldown_total", runtime.cooldown())))
@@ -3344,11 +3359,10 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 		WORLD_EVENT_ARRIVAL.retire(entry)
 	var death: Tween = body.play_death()
 	death.finished.connect(remove_defeated.bind(body), CONNECT_ONE_SHOT)
-	# 素材掉落（V1.1 第3章）：按掉落表生成，自动拾取写入本局账本
 	var ordinary_spawn: bool = entry.get("ordinary_spawn", false)
 	if ordinary_spawn:
 		paced_kills += 1
-	if entry.get("expedition_elite", false) or not ordinary_spawn or paced_kills % enemy_config.normal_material_every == 0:
+	if DROP_TABLE.TEST_ALL_MATERIALS or entry.get("expedition_elite", false) or not ordinary_spawn or paced_kills % enemy_config.normal_material_every == 0:
 		drop_materials(at, entry.get("elite", false), body.kind == FIELD_ENEMY.Kind.MUSHROOM)
 	if kills == 8 and opening_supply_eligible:
 		for i in 3:
@@ -3421,23 +3435,14 @@ func show_combat_text(at: Vector2, message: String, color: Color, look := {}) ->
 	FLOAT_TEXT.animate(label,label.position + Vector2(offset*.44,-rise),tier,float(look.get("lifetime",.52)),Vector2.RIGHT)
 
 func _roll_material_drops(enemy_type: String, mushroom := false) -> Dictionary:
-	var drops: Array = DROP_TABLE.for_enemy_type(enemy_type)
-	if mushroom:
-		drops = drops + DROP_TABLE.MUSHROOM_BONUS
-	var amounts := {}
-	for entry: Dictionary in drops:
-		if rng.randf() > float(entry.chance):
-			continue
-		var amount := rng.randi_range(int(entry.min), int(entry.max))
-		if amount > 0:
-			var id := String(entry.material_id)
-			amounts[id] = int(amounts.get(id, 0)) + amount
-	return amounts
+	return DROP_TABLE.roll_enemy(rng, enemy_type, mushroom)
 
 func drop_materials(at: Vector2, elite: bool, mushroom := false) -> void:
+	spawn_material_rewards(at, _roll_material_drops("elite" if elite else "common", mushroom))
+
+func spawn_material_rewards(at: Vector2, amounts: Dictionary) -> void:
 	if not run_manager:
 		return
-	var amounts := _roll_material_drops("elite" if elite else "common", mushroom)
 	for id: String in amounts:
 		spawn_material_drop(at, id, int(amounts[id]))
 
@@ -3546,6 +3551,9 @@ func settle_run() -> bool:
 			_rollback_story(before)
 			return false
 	save.set_value("village", "coins", int(save.get_value("village", "coins", 0)) + coins)
+	var checkpoint: Dictionary = save.get_value("quality_run", "active", {})
+	if checkpoint.get("run_id", "") == run_manager.run_id:
+		save.erase_section_key("quality_run", "active")
 	if quick_alchemy and not quick_alchemy.receipt.is_empty():
 		var settled_receipt: Dictionary = quick_alchemy.receipt.duplicate(true)
 		settled_receipt.erase("state")

@@ -86,10 +86,9 @@ func refresh(hud: Control, battle, delta: float) -> void:
 		styles[i].set_border_width_all(3 if selected.has(id) else 1)
 		slot.modulate.a = 1.0 if active else 0.55
 		var rank_label: Label = hud.get_node("Bottom/Level%d" % i)
-		if not active:
-			rank_label.text = "Lv.%d 启用" % i
+		rank_label.text = "" if active else "Lv.%d 启用" % i
 		slot.tooltip_text = "%s　%s · %s%s" % [CATALOG.title(id), CATALOG.FAMILY_NAMES[CATALOG.family(id)], mark.label,
-			"　参与本轮强化" if selected.has(id) else ("" if active else "　候补")]
+			"　参与本轮强化" if selected.has(id) else ("" if active else "　角色%d级启用" % i)]
 		if active:
 			var detail: String = hud.field.alchemy_system.skills.quality_status(id)
 			if not detail.is_empty():
