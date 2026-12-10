@@ -36,12 +36,12 @@ static func advance_flight(drop: Dictionary, delta: float) -> bool:
 		drop.height = 0.0
 	return true
 
-static func advance_magnet(drop: Dictionary, player_at: Vector2, delta: float, clear_path: Callable) -> bool:
+static func advance_magnet(drop: Dictionary, player_at: Vector2, delta: float, clear_path: Callable, extra_reach := 0.0) -> bool:
 	var sprite: Sprite2D = drop.sprite
 	var current: Vector2 = sprite.position
 	var distance := current.distance_squared_to(player_at)
 	var speed := float(drop.get("magnet_speed", 0.0))
-	var radius := RELEASE_RADIUS if speed > 0.0 else ATTRACT_RADIUS
+	var radius := (RELEASE_RADIUS if speed > 0.0 else ATTRACT_RADIUS) + extra_reach
 	if distance > radius * radius or not clear_path.call(current, player_at):
 		if speed > 0.0:
 			drop.magnet_speed = 0.0

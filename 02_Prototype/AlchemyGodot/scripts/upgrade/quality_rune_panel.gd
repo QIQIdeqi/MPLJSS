@@ -14,6 +14,9 @@ var selected := ""
 var select_host := {}
 var bag_uid := ""
 var mode := "reward"
+var talent_action := ""
+var refine_uid := ""
+var reforge_pair: Array = []
 var verify_decline := false
 var offer_id := ""
 
@@ -46,6 +49,9 @@ func open_for(value: RUNES) -> bool:
 	select_host = {}
 	bag_uid = ""
 	verify_decline = false
+	talent_action = ""
+	refine_uid = ""
+	reforge_pair = runes.reforge_inputs.duplicate()
 	mode = "reward" if runes.has_pending() else "build"
 	show()
 	_render()
@@ -110,6 +116,8 @@ func _render() -> void:
 
 func _switch(tab: String) -> void:
 	mode = tab
+	talent_action = ""
+	refine_uid = ""
 	verify_decline = false
 	select_host.clear()
 	bag_uid = ""
@@ -121,6 +129,9 @@ func _render_rewards() -> void:
 		return
 	var offers := runes.current_offers()
 	offer_id = runes.queue[0].id
+	var q: Dictionary = runes.queue[0]
+	if not runes.sealed_type.is_empty():
+		_label(column,"本局已封除　"+str(runes.NAMES.get(runes.sealed_type,"")),15)
 	var cards := _row(column)
 	for index in offers.size():
 		var rune: String = offers[index]
@@ -133,7 +144,14 @@ func _render_rewards() -> void:
 		contents.add_theme_constant_override("separation",6)
 		wrap.add_child(contents)
 		_button(contents,"%d　%s"%[index+1,runes.NAMES[rune]],_select.bind(rune),rune==selected)
-		_label(contents,("通用符文" if rune in runes.GENERAL else "专用符文"),15,GOLD)
+		var tag := "通用符文" if rune in runes.GENERAL else "专用符文"
+		if q.get("fixed","") == rune:
+			tag += "　首炉定纹"
+		if q.get("furnace","") == rune:
+			tag += "　炉纹 · 新装Ⅱ"
+		_label(contents,tag,15,GOLD)
+		if runes.can_seal(offer_id,rune):
+			_button(contents,"封除本局此类",_ask_seal.bind(rune))
 		_label(contents,runes.DESCRIPTIONS[rune],16)
 		var hosts_used := PackedStringArray()
 		for a in runes.targets(rune):
@@ -141,31 +159,90 @@ func _render_rewards() -> void:
 			if title not in hosts_used:
 				hosts_used.append(title)
 		_label(contents,"可装备　"+"、".join(hosts_used),15)
-	if selected in offers:
+	if selected in offers and talent_action != "seal":
 		_label(column,"将%s装给哪项技能？"%runes.NAMES[selected],20)
 		var viewport_list := ScrollContainer.new()
-		viewport_list.custom_minimum_size.y = minf(170,48*runes.targets(selected).size())
+		viewport_list.custom_minimum_size.y = minf(170,48*runes.reward_actions(selected).size())
 		viewport_list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		column.add_child(viewport_list)
 		var target_list := VBoxContainer.new()
 		target_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		viewport_list.add_child(target_list)
-		for a in runes.targets(selected):
-			var suffix := "新装Ⅰ"
+		for a in runes.reward_actions(selected):
+			var tier := ["","Ⅰ","Ⅱ","Ⅲ"][int(a.level)] as String
+			var suffix := "新装"+tier
 			if a.kind=="upgrade":
 				suffix = "符文"+["","Ⅰ","Ⅱ","Ⅲ"][int(a.level)-1]+" → "+["","Ⅰ","Ⅱ","Ⅲ"][int(a.level)]
 			elif a.kind=="swap":
-				suffix = "替换"+_name(a.old)+"，旧符文收入符文袋"
+				suffix = "装入"+tier+"，替换"+_name(a.old)+"，旧符文收入符文袋"
 			var choice := _button(target_list,runes.host_name(a.host)+"　"+suffix,_target.bind(a), a==select_host)
 			if a==select_host:
 				viewport_list.ensure_control_visible.call_deferred(choice)
 		if not select_host.is_empty():
 			_button(column,"确认领取",_confirm,true)
 	var options := _row(column)
-	var refresh_button := _button(options,"刷新（%d）"%runes.refresh_left,_refresh)
-	refresh_button.disabled = runes.refresh_left<=0
+	var refresh_button := _button(options,"刷新（%d）"%runes.refresh_left,_refresh.bind(offer_id,runes.offer_revision()))
+	refresh_button.disabled = not runes.can_refresh() or talent_action=="refresh"
+	if refresh_button.disabled and runes.refresh_left>0:
+		refresh_button.tooltip_text = "只能刷新存在其他可选符文的等级奖励。"
 	_button(options,"确认放弃这次奖励" if verify_decline else "放弃本次",_decline,verify_decline)
 	_button(options,"稍后领取",close)
+	var candidates := runes.refine_targets()
+	if not candidates.is_empty():
+		_button(options,"临场精炼",_ask_refine)
+	if talent_action == "refine":
+		_label(column,"放弃这组候选，将一枚已装备的Ⅰ级符文升至Ⅱ级。",17,GOLD)
+		for item in candidates:
+			_button(column,"%s　%s → Ⅱ" % [runes.host_name(item.host),_name(item.uid)],_pick_refine.bind(item.uid),item.uid==refine_uid)
+		if not refine_uid.is_empty():
+			_button(column,"确认用本次奖励精炼",_confirm_refine,true)
+	elif talent_action == "seal" and selected in offers:
+		_label(column,"本局后续等级候选将排除「%s」及其升级。其余两张保留。" % runes.NAMES[selected],17,GOLD)
+		_button(column,"确认封除",_confirm_seal.bind(offer_id,selected,runes.offer_revision()),true)
+	elif talent_action == "refresh":
+		_button(column,"确认放弃特殊候选并刷新",_commit_refresh.bind(offer_id,runes.offer_revision()),true)
+	if talent_action in ["seal","refresh","refine"]:
+		_button(column,"保留候选",_select.bind(""))
+	if (verify_decline or talent_action in ["refine","refresh"] or (talent_action=="seal" and selected in [q.get("fixed",""),q.get("furnace","")])) and _has_bonus_card():
+		var pinned: String = q.get("fixed","")
+		var heated: String = q.get("furnace","")
+		if not pinned.is_empty():
+			_label(column,"将放弃首炉定纹「%s」。已付主料不会返还。" % runes.NAMES[pinned],15,GOLD)
+		if not heated.is_empty():
+			_label(column,"将放弃炉纹「%s」的新装Ⅱ级机会。" % runes.NAMES[heated],15,GOLD)
+
+func _has_bonus_card() -> bool:
+	return runes.has_pending() and (not str(runes.queue[0].get("fixed","")).is_empty() or not str(runes.queue[0].get("furnace","")).is_empty())
+
+func _ask_seal(rune: String) -> void:
+	selected = rune
+	select_host.clear()
+	talent_action = "seal"
+	verify_decline = false
+	_render()
+
+func _confirm_seal(key: String, rune: String, revision: int) -> void:
+	if runes.seal(key,rune,revision):
+		_select("")
+
+func _ask_refine() -> void:
+	selected = ""
+	select_host.clear()
+	verify_decline = false
+	talent_action = "refine"
+	refine_uid = ""
+	_render()
+
+func _pick_refine(uid: String) -> void:
+	refine_uid = uid
+	_render()
+
+func _confirm_refine() -> void:
+	if runes.refine(offer_id,refine_uid):
+		if runes.has_pending():
+			open_for(runes)
+		else:
+			close()
 
 func _name(uid: String) -> String:
 	var item: Dictionary = runes.instances[uid]
@@ -173,6 +250,7 @@ func _name(uid: String) -> String:
 
 func _select(rune: String) -> void:
 	selected = rune
+	talent_action = ""
 	select_host.clear()
 	verify_decline = false
 	_render()
@@ -190,8 +268,17 @@ func _confirm() -> void:
 	else:
 		close()
 
-func _refresh() -> void:
-	if runes.refresh():
+func _refresh(key: String, revision: int) -> void:
+	if _has_bonus_card():
+		talent_action = "refresh"
+		verify_decline = false
+		select_host.clear()
+		_render()
+		return
+	_commit_refresh(key,revision)
+
+func _commit_refresh(key: String, revision: int) -> void:
+	if runes.refresh(key,revision):
 		_select("")
 
 func _decline() -> void:
@@ -202,6 +289,7 @@ func _decline() -> void:
 			close()
 	else:
 		verify_decline = true
+		talent_action = ""
 		_render()
 
 func _render_build() -> void:
@@ -213,14 +301,19 @@ func _render_build() -> void:
 		if quality!="":
 			title += "　·　"+str(FORGE.QUALITY_NAMES[quality])+str(FORGE.FAMILY_NAMES[runes.CHART.family(host)])
 		_label(row,title,19,FORGE.QUALITY_COLORS.get(quality,GOLD))
-		for slot in 2:
+		var socket_row := row
+		var large: bool = runes.slots[host].size() == 10
+		for slot in runes.slots[host].size():
+			if large and slot%5==0:
+				socket_row = _row(column)
 			var uid := str(runes.slots[host][slot])
 			if uid.is_empty():
-				_label(row,"空通用槽" if slot==0 or host in runes.TWO_GENERAL else "空专用槽",15)
+				var empty_text := "槽 %d　空" % (slot+1) if large else "空%s槽" % runes.slot_type_name(host,slot,large)
+				_label(socket_row,empty_text,15)
 			else:
 				equipped.append(uid)
 				var status := "　已触发" if runes.marks.has(uid) else ""
-				var action := _button(row,_name(uid)+status+"　收回",_remove.bind(uid))
+				var action := _button(socket_row,_name(uid)+status+"　收回",_remove.bind(uid))
 				action.tooltip_text = runes.DESCRIPTIONS[runes.instances[uid].rune]
 	_label(column,"符文袋",21,GOLD)
 	var found := false
@@ -229,10 +322,12 @@ func _render_build() -> void:
 			continue
 		found = true
 		var rune: String = runes.instances[uid].rune
+		if runes.reforge_material(uid) and runes.reforge_inputs.is_empty():
+			_button(column,("%s　已选重铸" if uid in reforge_pair else "%s　选作重铸材料") % _name(uid),_choose_material.bind(uid),uid in reforge_pair)
 		var bag_button := _button(column,_name(uid)+"　"+runes.DESCRIPTIONS[rune],_bag_select.bind(uid),uid==bag_uid)
 		bag_button.clip_text = true
 		bag_button.tooltip_text = runes.DESCRIPTIONS[rune]
-		if uid != bag_uid:
+		if uid != bag_uid or uid in runes.reforge_inputs:
 			continue
 		for host in runes.hosts:
 			if not runes._uid(host,rune).is_empty():
@@ -243,6 +338,37 @@ func _render_build() -> void:
 				_button(column,runes.host_name(host)+"　"+action,_equip.bind(uid,host,index))
 	if not found:
 		_label(column,"符文袋为空。可点击已装符文将其收回。",16)
+	if runes.has_talent("c10") and not runes.reforged:
+		_label(column,"符文重铸　选两枚闲置Ⅰ级符文，换取一枚适配的新符文。",16,GOLD)
+		if not runes.reforge_inputs.is_empty():
+			_label(column,"将消耗　%s、%s" % [_name(runes.reforge_inputs[0]),_name(runes.reforge_inputs[1])],16)
+			for rune in runes.reforge_cache.get("/".join(runes.reforge_inputs),[]):
+				_button(column,"收下「%sⅠ」并消耗两枚材料" % runes.NAMES[rune],_forge.bind(rune))
+			_button(column,"取消重铸并收回材料",_cancel_forge)
+		elif reforge_pair.size()==2:
+			_button(column,"预览重铸结果",_preview_forge)
+
+func _choose_material(uid: String) -> void:
+	if uid in reforge_pair:
+		reforge_pair.erase(uid)
+	elif reforge_pair.size()<2:
+		reforge_pair.append(uid)
+	_render()
+
+func _preview_forge() -> void:
+	if reforge_pair.size()==2:
+		runes.preview_reforge(reforge_pair[0],reforge_pair[1])
+	_render()
+
+func _cancel_forge() -> void:
+	runes.cancel_reforge()
+	reforge_pair.clear()
+	_render()
+
+func _forge(rune: String) -> void:
+	if runes.confirm_reforge(rune):
+		reforge_pair.clear()
+	_render()
 
 func _remove(uid: String) -> void:
 	runes.relocate(uid,"",-1)
@@ -253,7 +379,8 @@ func _bag_select(uid: String) -> void:
 	_render()
 
 func _equip(uid: String, host: String, index: int) -> void:
-	runes.relocate(uid,host,index)
+	if runes.relocate(uid,host,index):
+		reforge_pair.erase(uid)
 	bag_uid = ""
 	_render()
 
@@ -262,7 +389,9 @@ func _input(event: InputEvent) -> void:
 		return
 	match event.keycode:
 		KEY_ESCAPE,KEY_Q:
-			if not select_host.is_empty() or not selected.is_empty():
+			if not talent_action.is_empty() or verify_decline or not select_host.is_empty() or not selected.is_empty():
+				talent_action = ""
+				verify_decline = false
 				selected = ""
 				select_host.clear()
 				_render()
@@ -275,15 +404,15 @@ func _input(event: InputEvent) -> void:
 				if index<offers.size():
 					_select(offers[index])
 		KEY_LEFT,KEY_RIGHT,KEY_DOWN,KEY_UP:
-			if selected.is_empty() or mode!="reward":
+			if selected.is_empty() or mode!="reward" or not talent_action.is_empty():
 				return
-			var actions := runes.targets(selected)
+			var actions := runes.reward_actions(selected)
 			if not actions.is_empty():
 				var step := -1 if event.keycode in [KEY_LEFT,KEY_UP] else 1
 				var at := actions.find(select_host)
 				_target(actions[posmod(at+step,actions.size())])
 		KEY_ENTER,KEY_KP_ENTER:
-			if mode!="reward" or select_host.is_empty():
+			if mode!="reward" or select_host.is_empty() or not talent_action.is_empty():
 				return
 			_confirm()
 		_:

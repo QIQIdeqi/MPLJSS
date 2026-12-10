@@ -11,6 +11,11 @@ const INK := Color("#1e4135")
 const QUIET := Color("#b9c5b7")
 const RUST := Color("#a94b22")
 
+const STAR := preload("res://scripts/alchemy/workshop_talents.gd")
+const STAR_PANEL := preload("res://scripts/alchemy/workshop_talent_panel.gd")
+var talent_button := Button.new()
+var talent_panel := STAR_PANEL.new()
+
 var field
 var profile: ProfileStore
 var selected_materials: Array[String] = ["", ""]
@@ -53,6 +58,13 @@ func _ready() -> void:
 	skill_page.back_requested.connect(_show_furnace)
 	skill_page.leave_requested.connect(close)
 	skill_page.recipe_requested.connect(_fill_known_recipe)
+	panel.add_child(talent_panel)
+	talent_panel.dismissed.connect(_show_furnace)
+	talent_panel.select_recipe.connect(_fill_known_recipe)
+	%Codex.get_parent().add_child(talent_button)
+	%Codex.get_parent().move_child(talent_button,%Codex.get_index())
+	talent_button.text = "村炉天赋"
+	talent_button.pressed.connect(func(): $Panel/Page.hide(); talent_panel.open(profile))
 	%Codex.pressed.connect(_show_codex)
 	%Exit.pressed.connect(close)
 	%Brew.pressed.connect(_brew)
@@ -168,6 +180,9 @@ func _build_inventory() -> void:
 func open() -> void:
 	if not profile:
 		return
+	STAR.ensure_offers(profile)
+	var talents := STAR.ranks(profile)
+	talent_button.visible = ["w2","w3","w5","w6","w9","w10"].any(func(id): return int(talents.get(id,0)) > 0)
 	selected_materials.assign(["", ""])
 	selected_tray = -1
 	receipt.clear()
@@ -181,6 +196,7 @@ func open() -> void:
 			break
 
 func _show_furnace() -> void:
+	talent_panel.hide()
 	skill_page.hide()
 	$Panel/Page.show()
 	build_ui()
@@ -209,6 +225,7 @@ func close() -> void:
 		return
 	hide()
 	skill_page.hide()
+	talent_panel.hide()
 	$Panel/Page.show()
 	_stop_animation()
 	audio.stop()
@@ -298,6 +315,8 @@ func build_ui() -> void:
 	elif forecast.teaching or forecast.failures >= 3:
 		reason = "　　 本炉必成"
 	%Counters.text = "成功率　%d%%%s" % [forecast.rate, reason]
+	if forecast.get("steady_bonus",0) or forecast.get("fire_bonus",0):
+		%Counters.text += "（基础 %d%%　稳火 +%d　炉况 +%d）" % [forecast.base_rate,forecast.steady_bonus,forecast.fire_bonus]
 
 func _liquid_color(id: String) -> Color:
 	if id == "":
@@ -352,16 +371,16 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.keycode == KEY_ESCAPE:
 		if field == null or field.town_escape_guard <= 0.0:
-			if skill_page.visible:
+			if skill_page.visible or talent_panel.visible:
 				_show_furnace()
 			else:
 				close()
 		get_viewport().set_input_as_handled()
-	elif not skill_page.visible:
+	elif not skill_page.visible and not talent_panel.visible:
 		match event.keycode:
 			KEY_ENTER, KEY_KP_ENTER:
 				var focused := get_viewport().gui_get_focus_owner()
-				if focused not in [%Codex, %Exit, %LowFlash]:
+				if focused not in [%Codex, %Exit, %LowFlash, talent_button]:
 					_brew()
 					get_viewport().set_input_as_handled()
 			KEY_DELETE, KEY_BACKSPACE:

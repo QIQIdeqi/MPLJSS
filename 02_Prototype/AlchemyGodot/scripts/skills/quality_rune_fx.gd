@@ -1,6 +1,8 @@
 extends RefCounted
 ## Rune events share the same PixelFX quads in the HD world and in the canvas arena.
 const ID := "quality_rune_fx"
+const SKILL_ART := preload("res://scripts/skills/quality_skill_fx.gd")
+const FLOW_RING := preload("res://art/vfx/family_traits/guard_ring.png")
 
 static func render(p, delta: float) -> bool:
 	var state: Dictionary = p.state
@@ -9,7 +11,8 @@ static func render(p, delta: float) -> bool:
 	p.time += delta
 	var age := float(p.time)
 	var duration := float(state.get("duration", 0.4))
-	if duration > 0.0 and age >= duration:
+	# The slow field's gameplay ticket closes on expiry, removal or replacement.
+	if p.event_name != "slowfield" and duration > 0.0 and age >= duration:
 		return false
 	# A paid transfer finishes at the last visible position if its recipient disappears.
 	var transfer: bool = p.event_name in ["link_hit", "overflow"]
@@ -31,46 +34,52 @@ static func render(p, delta: float) -> bool:
 	match String(p.event_name):
 		"link":
 			# Both anchors sit at torso height so moving the camera or the enemies preserves contact.
-			_strand(p, "aether_filament", from, to, 17, 6, shimmer, Color(1.0, 0.88, 1.0, 0.82))
+			_strand(p, "aether_filament", from, to, 17, 5, shimmer, Color(0.86, 0.74, 0.97, 0.76))
 			for anchor: Vector2 in [from, to]:
 				p.billboard("crystal_prism", shimmer, anchor, 17, 13, 13, Color(1.0, 0.74, 0.99))
 		"link_hit":
-			var moving := from.lerp(to, smoothstep(0.0, 0.82, progress))
-			p.billboard("crystal_prism", 0.35, moving, 17, 20, 19, Color(1.0, 0.86, 1.0, fade))
-			if progress > 0.62:
-				p.billboard("aether_knot", (progress - 0.62) / 0.38, to, 17, 32, 30)
+			_link_pulse(p, from, to, progress)
 		"film":
-			p.billboard("roller_glass", shimmer, from, 30, 66, 82, Color(0.82, 1.0, 0.96, 0.74))
+			p.billboard("roller_glass", shimmer, from, 30, 66, 82, Color(0.82, 1.0, 0.96, 0.52))
 		"film_hit":
-			p.billboard("roller_glass", 0.22 + progress * 0.45, from, 30,
-					66 + 10 * progress, 82 + 8 * progress, Color(1.0, 1.0, 1.0, fade))
-			p.billboard("water_crown", 0.15 + progress * 0.69, from, 26, 64, 49, Color(0.78, 1.0, 1.0, fade))
+			_membrane_rebound(p, from, state.get("direction", Vector2.ZERO), progress)
 		"slowfield":
 			_slow_current(p, from, float(state.get("radius", 128.0)), age)
 		"overflow":
-			var t := ease(progress, 0.72)
-			var moving := from.lerp(to, t)
-			var lift := 14 + 18 * sin(PI * t)
-			_strand(p, "star_trace", from.lerp(to, maxf(0.0, t - 0.17)), moving, lift, 5, 0.48, Color(1.0, 0.8, 0.6, fade))
-			p.billboard("aether_dose", 0.20 + t * 0.38, moving, lift, 23, 20, Color(1.0, 0.9, 0.65, fade))
+			_overflow_arc(p, from, to, progress)
 		"decoy":
-			var lift := 19.0 + 2.0 * sin(6.5 * age)
-			p.billboard("wax_effigy", shimmer, from, lift, 42, 50, Color(0.91, 0.78, 1.0, 0.83 * fade))
+			var rise := smoothstep(0.0, 0.12, age)
+			var lift := 9.0 + 10.0 * rise + 2.0 * sin(6.5 * age)
+			p.billboard("wax_effigy", shimmer, from, lift, 49 - 7 * rise, 29 + 21 * rise, Color(0.91, 0.78, 1.0, 0.83 * fade))
+			if age < 0.20:
+				p.ground("wax_seal", 0.36, from, 2, Vector2.RIGHT * 29, Vector2.DOWN * 16,
+						Color(0.8, 0.70, 0.97, 1.0 - age / 0.20))
 		"pin":
+			var drive := 1.0 - smoothstep(0.0, 0.10, age)
 			p.ground("stone_fault", 0.48, to, 1.0, Vector2(33, 0), Vector2(0, 21), Color(0.73, 0.85, 1.0, fade))
-			p.billboard("crystal_jaws", shimmer, to, 5, 37, 17, Color(0.91, 0.95, 1.0, fade))
+			p.billboard("crystal_jaws", shimmer, to, 5 + 16 * drive, 32 + 5 * drive, 17 + 12 * drive, Color(0.91, 0.95, 1.0, fade))
+			if age < 0.22:
+				p.billboard("crystal_settling_grit", age / 0.22, to, 4, 35, 15)
 		"store", "store_heal":
 			_stored_heal(p, from, progress, p.event_name == "store_heal")
 		"trap":
 			p.ground("wax_seal", shimmer, from, 2.0, Vector2(38, 5), Vector2(-6, 29), Color(1.0, 0.82, 0.55, 0.94))
 			p.billboard("roller_garnet", shimmer, from, 7, 16, 15, Color(1.0, 0.97, 0.78))
 		"trap_fire":
-			p.ground("wax_seal", 0.30 + progress * 0.46, from, 2.0, Vector2.RIGHT * (38 + 12 * progress),
-					Vector2.DOWN * (29 + 8 * progress), Color(1.0, 0.82, 0.55, fade))
-			p.billboard("star_spark", progress * 0.75, from, 8, 38, 36, Color(1.0, 1.0, 0.85, fade))
+			# Pull the seal inward, then throw a few flecks upward to reveal the host's cast.
+			var pinch := smoothstep(0.0, 0.49, progress)
+			p.ground("wax_seal", 0.30 + progress * 0.46, from, 2.0, Vector2.RIGHT * (38 - 24 * pinch),
+					Vector2.DOWN * (29 - 17 * pinch), Color(1.0, 0.82, 0.55, fade))
+			p.billboard("star_spark", 0.12 + 0.7 * progress, from, 6 + 15 * pinch, 24 + 9 * pinch, 18 + 10 * pinch,
+					Color(1.0, 0.95, 0.75, 1.0 - smoothstep(0.34, 0.82, progress)))
 		"reserve_hit":
-			p.billboard("distill_dew", 0.41, to, 17 + 10 * (1.0 - progress), 13, 17, Color(0.91, 1, 0.78, fade))
-			p.billboard("water_crown", 0.16 + 0.67 * progress, to, 12, 36, 26, Color(0.85, 1, 0.63, fade))
+			var drop := smoothstep(0.0, 0.26, progress)
+			if progress < 0.30:
+				p.billboard("distill_dew", 0.41, to, 31 - 17 * drop, 16 - 2 * drop, 15 + 7 * drop,
+						Color(0.97, 1, 0.76))
+			var splash := clampf(inverse_lerp(0.21, 1.0, progress), 0.0, 1.0)
+			if splash > 0.0:
+				p.billboard("water_crown", 0.11 + 0.71 * splash, to, 13, 39 + 6 * splash, 24, Color(0.87, 1, 0.66, fade))
 		"focus", "focus_hit":
 			_focus(p, from, to, progress, p.event_name == "focus_hit")
 		_:
@@ -86,45 +95,93 @@ static func _strand(p, sheet: String, from: Vector2, to: Vector2, lift: float,
 	p.ground(sheet, frame, (from + to) * 0.5, lift, span, span.orthogonal().normalized() * width, tint)
 
 
+static func _link_pulse(p, from: Vector2, to: Vector2, t: float) -> void:
+	# The flash travels once along the existing cord. An idle link never pulses as if it paid damage.
+	var head := smoothstep(0.0, 0.54, t)
+	var tail := smoothstep(0.10, 0.74, t)
+	var tip := from.lerp(to, head)
+	_strand(p, "aether_filament", from.lerp(to, tail), tip, 17, 12, 0.42, Color(1, 0.91, 1))
+	if t < 0.58:
+		p.billboard("crystal_prism", 0.42, tip, 17, 20, 18)
+	if t >= 0.49:
+		var arrival := inverse_lerp(0.49, 1.0, t)
+		p.billboard("aether_knot", 0.12 + 0.72 * arrival, to, 17, 42, 33,
+				Color(1, 0.90, 1, 1.0 - smoothstep(0.55, 1.0, arrival)))
+
+
+static func _overflow_arc(p, from: Vector2, to: Vector2, t: float) -> void:
+	var flight := smoothstep(0.0, 0.62, t)
+	var previous := smoothstep(0.075, 0.71, t)
+	var height := minf(29.0, from.distance_to(to) * 0.32)
+	var tip: Vector3 = p._point(from.lerp(to, flight), 15 + height * sin(flight * PI))
+	var start: Vector3 = p._point(from.lerp(to, previous), 15 + height * sin(previous * PI))
+	var axis := tip - start
+	var facing: Vector3 = p._axis().cross(p._down())
+	if axis.length_squared() > 1.0:
+		p.quad("star_trace", 0.44, (tip + start) * 0.5, axis, facing.cross(axis).normalized() * 8.0,
+				Color(1, 0.81, 0.46))
+	if t < 0.65:
+		p.quad("aether_dose", 0.24 + 0.43 * flight, tip, p._axis() * 22.0, p._down() * 20.0,
+				Color(1, 0.89, 0.68))
+	if t >= 0.60:
+		var arrival := inverse_lerp(0.60, 1.0, t)
+		p.billboard("star_spark", 0.13 + 0.64 * arrival, to, 15, 39, 28, Color(1, 0.90, 0.67, 1.0 - arrival))
+
+
+static func _membrane_rebound(p, at: Vector2, toward_source: Vector2, t: float) -> void:
+	var spring := sin(PI * sqrt(t)) * (1.0 - t)
+	var fade := 1.0 - smoothstep(0.55, 1.0, t)
+	var normal := toward_source.normalized()
+	var rim := at + normal * (19.0 + 6.0 * spring)
+	p.billboard("roller_glass", 0.23 + 0.43 * t, at - normal * (3.0 * spring), 30,
+			65 + 7 * spring, 79 - 6 * spring, Color(0.87, 1.0, 1.0, fade * 0.70))
+	p.billboard("water_crown", 0.14 + 0.67 * t, rim, 27 + 5 * spring,
+			33 + 7 * spring, 28 + 5 * spring, Color(0.79, 1, 1, fade))
+
+
 static func _slow_current(p, at: Vector2, radius: float, age: float) -> void:
-	# Three drifting crests at different depths leave the character and incoming shots readable.
-	for i in 3:
-		var angle := 0.28 + float(i) * TAU / 3.0
-		var radial := Vector2.RIGHT.rotated(angle)
-		var phase := fposmod(age * 0.8 + float(i) / 3.0, 1.0)
-		var alpha := 0.30 + 0.36 * sin(PI * phase)
-		var center := at + radial * radius * (0.42 + 0.42 * phase)
-		p.ground("water_crest", 0.23 + 0.43 * phase, center, 2.0, radial.orthogonal() * radius * 0.57,
-				radial * radius * 0.27, Color(0.62, 0.91, 1.0, alpha))
+	# The authored strand repeats three times. Offset its two banks by half a repeat
+	# so one stays visible where the other thins out. Both keep the true diameter.
+	var diameter := radius * 2.0
+	var heading := age * 0.62
+	var lift := 9.0 # Leave the lower edge in the grass, with the crest just above the blades.
+	var bank := Vector2.from_angle(heading + PI / 3.0) * diameter
+	p.ground_texture(FLOW_RING, at, lift, bank, bank.orthogonal(), Color(0.27, 0.85, 0.86, 0.92))
+	var crest := Vector2.from_angle(heading) * diameter
+	p.ground_texture(FLOW_RING, at, lift + 0.2, crest, crest.orthogonal(), Color(0.67, 1.0, 0.94, 0.94))
+	var wake := Vector2.from_angle(-age * 0.37) * diameter * 0.935
+	p.ground_texture(FLOW_RING, at, lift, wake, wake.orthogonal(), Color(0.32, 0.83, 0.86, 0.46))
 
 
 static func _stored_heal(p, at: Vector2, t: float, pay: bool) -> void:
-	var flask := at + Vector2(15, 0)
+	var flask := at + Vector2(22, 0)
 	var fade := 1.0 - smoothstep(0.66, 1.0, t)
-	p.billboard("water_glass", 0.42, flask, 21, 16, 20, Color(0.79, 1, 0.83, fade))
-	var path := smoothstep(0.08, 0.84, t)
+	var path := smoothstep(0.04, 0.58, t)
+	var tip := 0.52 * sin(path * PI)
+	p.billboard("water_glass", 0.42, flask, 23, 18, 23, Color(0.79, 1, 0.83, fade), tip if pay else -tip)
 	var bead := flask.lerp(at, path) if pay else at.lerp(flask, path)
-	p.billboard("distill_dew", 0.42, bead, 21 + 8 * sin(PI * path), 9, 12, Color(0.92, 1, 0.73, fade))
-	if pay:
-		p.billboard("aether_life", 0.22 + t * 0.48, at, 24 + t * 7, 17, 19, Color(1, 1, 1, fade))
+	p.billboard("distill_dew", 0.42, bead, 21 + 13 * sin(PI * path), 12, 15, Color(0.92, 1, 0.73, fade))
+	if pay and t >= 0.48:
+		var received := inverse_lerp(0.48, 1.0, t)
+		p.billboard("aether_life", 0.13 + 0.67 * received, at, 23 + 9 * received, 31, 29, Color(1, 1, 1, fade))
 
 
 static func _focus(p, from: Vector2, to: Vector2, t: float, hit: bool) -> void:
-	var dir := from.direction_to(to)
+	var dir: Vector2 = p.forward if hit else from.direction_to(to)
 	if dir.is_zero_approx():
 		dir = Vector2.RIGHT
 	var side := dir.orthogonal()
 	var host := String(p.state.get("host", ""))
 	var fade := 1.0 - smoothstep(0.50, 1.0, t)
 	var phase := 0.25 + 0.42 * t
-	if host == "sk_roasting_sieve":
+	if host == SKILL_ART.SIEVE:
 		if hit:
-			p.billboard("star_impact", phase, to, 4, 39, 27, Color(1, 1, 1, fade))
+			SKILL_ART.sieve_hit(p, to, t, true)
 		else:
-			p.billboard("recipe_lamp_bowl", 0.38, to, 48, 42, 16)
-			for i: float in [-1.0, 0.0, 1.0]:
-				var grain := to + side * i * 17.0 * (1.0 - t)
-				p.billboard("star_coal", phase, grain, lerpf(40.0, 9.0, t * t), 14, 12)
+			SKILL_ART.draw_sieve(p, to, [to], t, true)
+		return
+	if host == "sk_carbon_paper":
+		_folded_strike(p, to, dir, t, hit)
 		return
 	var ray := "crystal_ray"
 	var marker := "crystal_prism"
@@ -135,19 +192,45 @@ static func _focus(p, from: Vector2, to: Vector2, t: float, hit: bool) -> void:
 		marker = "water_glass"
 		spark = "water_crown"
 		width = 19.0
-	elif host == "sk_carbon_paper":
-		ray = "star_ribbon"
-		marker = "star_ribbon"
-		spark = "star_spark"
-		width = 9.0
 	if hit:
-		p.billboard(spark, 0.14 + 0.66 * t, to, 13, 37, 31, Color(1, 1, 1, fade))
+		var shock := sin(PI * smoothstep(0.0, 0.68, t))
+		p.billboard(spark, 0.14 + 0.66 * t, to, 13, 38 + 12 * shock, 34 + 8 * shock, Color(1, 1, 1, fade))
+		var chip := "water_bead" if host == "sk_wash_bottle" else "crystal_splinter"
+		for sign_value: float in [-1.0, 1.0]:
+			var splash := dir.rotated(sign_value * 0.58)
+			var ejected := to + splash * (5.0 + 17.0 * ease(t, 0.6))
+			p.ground(chip, 0.22 + t * 0.44, ejected, 13.0 + 5.0 * sin(PI * t), splash * 15, splash.orthogonal() * 9,
+					Color(1, 1, 1, fade))
 		return
-	# The three paths share a single endpoint. Cap their length to keep distant targets readable.
+	# The wide mouth snaps shut and hands the energy to one bolt.
 	var reach := minf(105.0, from.distance_to(to))
 	var mouth := to - dir * reach
-	p.billboard(marker, 0.4, mouth, 15, 20, 23)
+	var neck := mouth.lerp(to, 0.42)
+	var aperture := (1.0 - smoothstep(0.39, 0.96, t)) * minf(22.0, reach * 0.36)
+	p.billboard(marker, 0.4, mouth, 15, 20 + 4 * sin(PI * t), 23)
 	for i: float in [-1.0, 0.0, 1.0]:
-		var start := mouth + side * i * minf(16.0, reach * 0.36)
-		var front := start.lerp(to, 0.2 + 0.8 * smoothstep(0.0, 0.85, t))
-		_strand(p, ray, start, front, 14, width, phase, Color.WHITE)
+		var start := mouth + side * i * aperture
+		var front := start.lerp(neck, 0.12 + 0.88 * smoothstep(0.0, 0.44, t))
+		_strand(p, ray, start, front, 14, width * 0.63, phase, Color(1, 1, 1, 0.73))
+	if t > 0.42:
+		var flight := smoothstep(0.42, 1.0, t)
+		var tip := neck.lerp(to, flight)
+		_strand(p, ray, neck, tip, 14, width * (0.85 + 0.35 * sin(PI * flight)), phase, Color.WHITE)
+		p.billboard("water_bead" if host == "sk_wash_bottle" else "crystal_prism", 0.35 + 0.22 * flight,
+				tip, 14, 16, 16)
+
+
+static func _folded_strike(p, at: Vector2, dir: Vector2, t: float, hit: bool) -> void:
+	var side := dir.orthogonal()
+	if hit:
+		var fading := 1.0 - smoothstep(0.36, 1.0, t)
+		p.ground("star_burn", 0.17 + 0.62 * t, at, 4, dir * (33 + 9 * t), side * 19, Color(1, 0.87, 0.62, fading))
+		p.billboard("star_spark", 0.12 + 0.6 * t, at, 12, 35, 28, Color(1, 0.93, 0.75, fading))
+		return
+	var squeeze := smoothstep(0.18, 0.96, t)
+	for sign_value: float in [-1.0, 1.0]:
+		var offset := side * sign_value
+		var outside := at + offset * lerpf(34.0, 3.5, squeeze)
+		var crease := at + offset * lerpf(10.0, 1.5, squeeze)
+		_strand(p, "star_ribbon", outside, crease, 5 + 7 * sin(PI * squeeze), 22, 0.36, Color(1, 0.80, 0.56))
+		p.billboard("star_coal", 0.24 + 0.29 * squeeze, crease, 8 + 5 * sin(PI * squeeze), 14, 17)

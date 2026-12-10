@@ -5,6 +5,8 @@ extends RefCounted
 enum Tier { NORMAL, HEAVY, BURST, STATUS }
 const MAX_VISIBLE := 24
 const DRIFT_LANES := [0, -14, 14, -25, 25, -7, 7]
+const NEARBY_LANES := [Vector2.ZERO, Vector2(0,-27), Vector2(-39,0), Vector2(39,0),
+		Vector2(-32,-29), Vector2(32,-29), Vector2(0,-54)]
 const HEAVY_RATIO := 1.0
 const BURST_RATIO := 2.4
 const JOLT_SECONDS := .12
@@ -74,6 +76,23 @@ static func admit(popups: Array, new_tier: int) -> bool:
 static func drift(serial: int) -> float:
 	# Deterministic left/right lanes for fast repeats on the same target.
 	return float(DRIFT_LANES[posmod(serial,DRIFT_LANES.size())])
+
+## In local view units, pick the nearest clear position above this victim.
+## A crowded screen still keeps its labels close to the attacks they describe.
+static func clear_lane(size_px: Vector2, occupied: Array[Rect2]) -> Vector2:
+	var best := Vector2.ZERO
+	var least_overlap := INF
+	for offset: Vector2 in NEARBY_LANES:
+		var area := Rect2(offset - size_px * 0.5, size_px)
+		var overlap := 0.0
+		for other: Rect2 in occupied:
+			overlap += area.intersection(other).get_area()
+		if overlap == 0.0:
+			return offset
+		if overlap < least_overlap:
+			best = offset
+			least_overlap = overlap
+	return best
 
 ## Local impact recoil, intentionally independent of global camera shake.
 static func recoil_pixels(seconds: float, tier: int) -> float:

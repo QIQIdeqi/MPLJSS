@@ -21,6 +21,7 @@ const PIERCE_RANGE := 160.0
 
 const QUALITY_CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
 const QUALITY_CASTS := preload("res://scripts/skills/quality_skill_casts.gd")
+const RUNE_CATALOG := preload("res://scripts/skills/quality_rune_catalog.gd")
 var quality_mode := false
 var quality_state: RefCounted
 var quality_runes: Variant
@@ -80,6 +81,16 @@ func set_quality_skills(ordered_ids: Array) -> void:
 func rune_rank(id: StringName, rune: String, serial := 0) -> int:
 	return int(quality_runes.rank(String(id), rune, serial)) if quality_runes != null else 0
 
+func stat_factor(runtime: SkillRuntime, rune: String, cast := {}) -> float:
+	return 1.0 + RUNE_CATALOG.stat_bonus(rune, rune_rank(runtime.skill_id, rune, int(cast.get("serial", 0))))
+
+func zone_extension(runtime: SkillRuntime, cast: Dictionary) -> float:
+	return RUNE_CATALOG.stat_bonus("zone_time", rune_rank(runtime.skill_id, "zone_time", int(cast.get("serial", 0))))
+
+func stat_trigger(runtime: SkillRuntime, rune: String, cast: Dictionary) -> void:
+	if quality_runes != null and rune_rank(runtime.skill_id, rune, int(cast.get("serial", 0))) > 0:
+		quality_runes.trigger(runtime.skill_id, rune, int(cast.get("serial", 0)))
+
 func restore_quality_progress(runtime: SkillRuntime, saved_config: Dictionary) -> void:
 	if runtime.skill_id == &"sk_soul_needle":
 		runtime.config.needle_index = maxi(0,int(saved_config.get("needle_index",0)))
@@ -113,9 +124,11 @@ func quality_status(id: String) -> String:
 		lines.append("%s　%s" % [RUNES.NAMES.get(rune,rune),reason])
 	return "\n".join(lines)
 
-func quality_amount(runtime: SkillRuntime, cast: Dictionary, base: float, cost: float, share := 1.0) -> Dictionary:
+func quality_amount(runtime: SkillRuntime, cast: Dictionary, base: float, cost: float, share := 1.0, stat := "") -> Dictionary:
 	var strength := float(cast.get("power_factor", 1.0))
 	var normal := base * strength
+	if not stat.is_empty():
+		normal *= stat_factor(runtime, stat, cast)
 	var extra := minf(float(cast.get("remaining", 0.0)) / cost, base * float(cast.get("bonus_ratio", 0.0)) * share)
 	return {"base":normal, "extra":extra, "total":normal + extra}
 
@@ -132,22 +145,26 @@ func quality_receipt(runtime: SkillRuntime, cast: Dictionary, result: Dictionary
 func quality_heal(runtime: SkillRuntime, amount: float, heal: Callable, cast: Dictionary) -> float:
 	if not quality_mode:
 		return float(heal.call(amount)) if heal.is_valid() else 0.0
-	var result := quality_amount(runtime, cast, amount * float(runtime.value("power", 1.0)), 2.0)
+	var base_heal := amount * float(runtime.value("power", 1.0))
+	var result := quality_amount(runtime, cast, base_heal, 2.0, 1.0, "heal_up")
 	var actual := 0.0
 	if quality_runes != null:
 		actual = float(quality_runes.on_heal(String(runtime.skill_id), result.total, int(cast.get("serial",0)), float(result.base)))
 	elif heal.is_valid():
 		actual = float(heal.call(result.total))
 	quality_receipt(runtime, cast, result, actual, 2.0, "heal")
+	if actual > base_heal * float(cast.get("power_factor", 1.0)):
+		stat_trigger(runtime, "heal_up", cast)
 	return actual
 
-func quality_move(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, offset: Vector2) -> float:
+func quality_move(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, offset: Vector2, max_distance := INF) -> float:
 	if not _living(enemy) or enemy.get("boss", false) or enemy.get("elite", false) or enemy.get("anchored", false) or enemy.get("rewinding", false):
 		return 0.0
 	var body: Node2D = enemy.body
 	var origin := body.position
-	var result := quality_amount(runtime, cast, offset.length() / SKILLS.UNIT * float(runtime.value("power", 1.0)), 4.0)
-	var goal := origin + offset.normalized() * float(result.total) * SKILLS.UNIT
+	var base_distance := offset.length() * float(runtime.value("power", 1.0))
+	var result := quality_amount(runtime, cast, base_distance / SKILLS.UNIT, 4.0, 1.0, "push_distance")
+	var goal := origin + offset.normalized() * minf(max_distance, float(result.total) * SKILLS.UNIT)
 	var clip: Callable = quality_context.get("clip_walk", Callable())
 	goal = clip.call(origin, goal) if clip.is_valid() else _flight_clip(origin, goal)
 	if body is CharacterBody2D and body.is_inside_tree():
@@ -155,26 +172,39 @@ func quality_move(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, of
 	else:
 		body.position = goal
 	var moved := origin.distance_to(body.position)
+	if moved >= 4.0 and int(cast.get("visible_slides", 0)) < 2:
+		cast.visible_slides = int(cast.get("visible_slides", 0)) + 1
+		_show_contact(runtime, "displace", origin, body.position)
 	quality_receipt(runtime, cast, result, moved / SKILLS.UNIT, 4.0, "movement")
 	if moved > 0.001 and quality_runes != null:
 		quality_runes.on_displace(runtime.skill_id, enemy, moved)
+		if moved > base_distance * float(cast.get("power_factor", 1.0)) + 0.001:
+			stat_trigger(runtime, "push_distance", cast)
 	return moved
 
 func quality_slow(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, fraction: float, seconds: float) -> void:
 	var cost := 10.0 * fraction
-	var result := quality_amount(runtime, cast, seconds * float(runtime.value("power", 1.0)), cost)
+	var result := quality_amount(runtime, cast, seconds * float(runtime.value("power", 1.0)), cost, 1.0, "control_time")
 	var previous := float(enemy.get("slow_left", 0.0))
 	enemy.slow_left = maxf(previous, result.total)
 	enemy.slow_factor = minf(float(enemy.get("slow_factor", 1.0)) if previous > 0.0 else 1.0, 1.0 - fraction)
 	quality_receipt(runtime, cast, result, maxf(0.0, enemy.slow_left - previous), cost, "control")
+	if enemy.slow_left > previous:
+		stat_trigger(runtime, "control_time", cast)
+		if runtime.skill_id == &"sk_mist_flask":
+			var feet: Vector2 = enemy.body.position
+			_emit_fx(runtime, "mist_catch", feet, feet, {"fx_id":"quality_contact_fx",
+				"attribute":runtime.base.attribute, "body":weakref(enemy.body)})
 
 func quality_freeze(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, seconds: float) -> void:
 	if enemy.get("elite", false) or enemy.get("boss", false) or enemy.get("anchored", false):
 		return
-	var result := quality_amount(runtime, cast, seconds * float(runtime.value("power", 1.0)), 10.0)
+	var result := quality_amount(runtime, cast, seconds * float(runtime.value("power", 1.0)), 10.0, 1.0, "control_time")
 	var previous := float(enemy.get("freeze_left", 0.0))
 	enemy.freeze_left = maxf(previous, result.total)
 	quality_receipt(runtime, cast, result, maxf(0.0, enemy.freeze_left - previous), 10.0, "control")
+	if enemy.freeze_left > previous:
+		stat_trigger(runtime, "control_time", cast)
 
 func mica_layers() -> int:
 	return expanded.mica_layers()
@@ -331,15 +361,18 @@ func cast_equipped(delta: float, player_pos: Vector2, enemies: Array, apply_hit:
 		if _cast_extension(runtime, player_pos, enemies, context):
 			continue
 		var target: Dictionary
+		var reach := runtime.range_px() * stat_factor(runtime, "cast_range")
 		if runtime.behavior() == SKILLS.BEHAVIOR_BOTTLE or runtime.skill_id == BRITTLE_FLASK:
-			var cluster_radius := runtime.radius_px() if runtime.skill_id == BRITTLE_FLASK else 96.0
-			target = densest_enemy(player_pos, runtime.range_px(), enemies, cluster_radius)
+			var cluster_radius := runtime.radius_px() * stat_factor(runtime, "area_up") if runtime.skill_id == BRITTLE_FLASK else 96.0
+			target = densest_enemy(player_pos, reach, enemies, cluster_radius)
 		else:
-			target = nearest_enemy(player_pos, runtime.range_px(), enemies)
+			target = nearest_enemy(player_pos, reach, enemies)
 		if target.is_empty():
 			continue # 无有效目标不进入冷却
 		if not _begin_cast(runtime):
 			return
+		if player_pos.distance_to(target.body.position) > runtime.range_px():
+			stat_trigger(runtime, "cast_range", _family_cast)
 		_cast(runtime, player_pos, target, enemies)
 	if generation == _battle_generation:
 		_update_active(delta, player_pos, enemies, apply_hit, context)
@@ -358,7 +391,7 @@ func _add_active(state: Dictionary) -> void:
 
 func _begin_cast(runtime: SkillRuntime) -> bool:
 	var generation := _battle_generation
-	_family_cast = {"attribute":runtime.base.attribute, "rolled":{}}
+	_family_cast = {"attribute":runtime.base.attribute, "skill_id":String(runtime.skill_id), "rolled":{}}
 	if quality_mode:
 		quality_sequence += 1
 		var fraction := minf(runtime.cooldown() / 6.0, 1.0)
@@ -414,7 +447,7 @@ func _cast_extension(runtime: SkillRuntime, from: Vector2, enemies: Array, conte
 					"lane_hits": {}, "finished": false})
 				_emit_fx(runtime, "cast", from, from + facing * 24.0)
 		SKILLS.BEHAVIOR_MERCURY_RING:
-			var radius := runtime.radius_px()
+			var radius := runtime.radius_px() * stat_factor(runtime, "area_up")
 			if not nearest_enemy(from, radius, enemies).is_empty():
 				if not _begin_cast(runtime):
 					return true
@@ -440,11 +473,13 @@ func _cast_extension(runtime: SkillRuntime, from: Vector2, enemies: Array, conte
 
 func _cast_extension_toss(runtime: SkillRuntime, from: Vector2, enemies: Array, split: bool) -> void:
 	var frost := runtime.behavior() == SKILLS.BEHAVIOR_FROST_POWDER
-	var target := _extension_toss_target(from, runtime.range_px(), enemies, frost)
+	var target := _extension_toss_target(from, runtime.range_px() * stat_factor(runtime, "cast_range"), enemies, frost)
 	if target.is_empty():
 		return
 	if not _begin_cast(runtime):
 		return
+	if from.distance_to(target.body.position) > runtime.range_px():
+		stat_trigger(runtime, "cast_range", _family_cast)
 	if not split:
 		_start_extension_toss(runtime, from, target, frost, Vector2.ZERO, 0)
 		return
@@ -488,11 +523,12 @@ func _start_extension_toss(runtime: SkillRuntime, from: Vector2, target: Diction
 		landing += landing_offset
 	var speed := float(runtime.value("speed", 720.0))
 	var duration := maxf(.08, from.distance_to(landing) / speed) if frost else float(runtime.value("flight_time", .32))
+	duration /= stat_factor(runtime, "shot_speed", _family_cast)
 	var state := {
 		"kind": "extension_toss", "runtime": runtime, "frost": frost, "pos": from, "origin": from,
 		"target": target, "landing": landing, "direction": from.direction_to(landing),
 		"left": duration, "duration": duration, "flight_height": 0.0, "speed": from.distance_to(landing) / duration,
-		"radius": runtime.radius_px() * (1.0 if side == 0 else ABILITIES.SPLIT_AREA_RATIO),
+		"radius": runtime.radius_px() * stat_factor(runtime, "area_up", _family_cast) * (1.0 if side == 0 else ABILITIES.SPLIT_AREA_RATIO),
 		"ratio": 1.0 if side == 0 else split_ratio(), "split_side": side, "finished": false,
 	}
 	_add_active(state)
@@ -511,7 +547,7 @@ func _start_mercury_ring(runtime: SkillRuntime, at: Vector2, radius: float, side
 
 func _cast_wind_flask(runtime: SkillRuntime, from: Vector2, facing: Vector2, enemies: Array, split: bool,
 		bounds: Rect2) -> void:
-	var radius := runtime.range_px()
+	var radius := runtime.range_px() * stat_factor(runtime, "area_up")
 	var half_angle := deg_to_rad(float(runtime.value("half_angle_degrees")))
 	var candidates: Array[Dictionary] = []
 	for entry: Dictionary in enemies:
@@ -563,7 +599,10 @@ func _cast_wind_flask(runtime: SkillRuntime, from: Vector2, facing: Vector2, ene
 			if away.is_zero_approx():
 				away = angle
 			if quality_mode:
+				var in_extended_area := from.distance_to(body.position) > runtime.range_px()
 				if displaced.size() < 5 and quality_move(runtime, _family_cast, entry, away * 1.3 * SKILLS.UNIT) > 0.0:
+					if in_extended_area:
+						stat_trigger(runtime, "area_up", _family_cast)
 					displaced.append(entry)
 				continue
 			var displacement := away * push * (.5 if bool(entry.get("elite", false)) else 1.0)
@@ -590,10 +629,10 @@ func _clamp_to_bounds(point: Vector2, bounds: Rect2) -> Vector2:
 	return point.clamp(bounds.position, bounds.end) if bounds.has_area() else point
 
 func _start_renewal_pool(runtime: SkillRuntime, at: Vector2, side: int, hits := {}) -> void:
-	var duration := float(runtime.value("duration"))
+	var duration := float(runtime.value("duration")) + zone_extension(runtime, _family_cast)
 	_add_effect_state({
 		"kind": "renewal_pool", "shared_hits": hits, "runtime": runtime, "pos": at, "left": duration, "duration": duration,
-		"radius": runtime.radius_px() * (1.0 if side == 0 else ABILITIES.SPLIT_AREA_RATIO), "split_side": side,
+		"radius": runtime.radius_px() * stat_factor(runtime, "area_up", _family_cast) * (1.0 if side == 0 else ABILITIES.SPLIT_AREA_RATIO), "split_side": side,
 		"next_tick": float(runtime.value("tick_interval")),
 		"amount": float(runtime.value("heal")) * (1.0 if side == 0 else split_ratio()),
 	}, "zone_start")
@@ -657,7 +696,7 @@ func _cast_branch(runtime: SkillRuntime, from: Vector2, target: Dictionary, bran
 	match behavior:
 		SKILLS.BEHAVIOR_CRYSTAL:
 			var direction := from.direction_to(point)
-			var radius := 42.0 * _branch_area_ratio(branch)
+			var radius := 42.0 * _branch_area_ratio(branch) * stat_factor(runtime, "area_up", _family_cast)
 			var count := int(runtime.value("count", 5))
 			if branch.has("split_side"):
 				count = maxi(1, ceili(float(count - int(branch.split_index)) / split_rays()))
@@ -704,6 +743,7 @@ func _apply_brittle_mark(runtime: SkillRuntime, target: Dictionary, branch: Dict
 	if not existing.is_empty():
 		if quality_mode:
 			existing.brittle = branch.brittle
+			existing.erase("opened")
 		existing.left = duration
 		existing.vulnerability = maxf(float(existing.vulnerability), vulnerability)
 		basic_skill_hit.emit(target, target.body.position)
@@ -762,6 +802,9 @@ func quality_vulnerable_damage(entry: Dictionary, damage: float) -> float:
 	var gain := clampf(float(entry.hp) - damage, 0.0, float(result.total))
 	cap.remaining = maxf(0.0, float(cap.remaining) - minf(raw, gain))
 	quality_receipt(rt, cap.cast, result, gain, 1.0, "damage")
+	if gain > 0.0 and not mark.get("opened", false):
+		mark.opened = true
+		_show_contact(rt, "brittle_open", entry.body.position, entry.body.position)
 	if float(cap.remaining) <= 0.0001:
 		for key in brittle_marks.keys():
 			if is_same(brittle_marks[key].get("brittle"), cap):
@@ -777,10 +820,10 @@ func _launch_ground_flask(runtime: SkillRuntime, from: Vector2, landing: Vector2
 		"origin": from,
 		"landing": landing,
 		"direction": from.direction_to(landing),
-		"radius": runtime.radius_px() * _branch_area_ratio(branch),
+		"radius": runtime.radius_px() * _branch_area_ratio(branch) * stat_factor(runtime, "area_up", _family_cast),
 		"ratio": float(branch.get("ratio", 1.0)),
 		"split_side": int(branch.get("split_side", 0)),
-		"speed": maxf(1.0, float(runtime.config.get("speed", 310.0))),
+		"speed": maxf(1.0, float(runtime.config.get("speed", 310.0))) * stat_factor(runtime, "shot_speed", _family_cast),
 		"finished": false,
 	}
 	_add_active(state)
@@ -792,16 +835,17 @@ func _spawn_projectile(runtime: SkillRuntime, from: Vector2, target: Dictionary,
 		return
 	var point: Vector2 = target.body.position
 	var speed := maxf(1.0, float(runtime.config.get("speed", 420.0)))
+	var flight_factor := stat_factor(runtime, "shot_speed", _family_cast)
 	var state := {"kind":"projectile", "runtime":runtime, "pos":from,
 		"target":target, "direction":from.direction_to(point), "impact":impact,
-		"ratio":ratio, "speed":speed, "left":maxf(.35, runtime.range_px() / speed + .25),
+		"ratio":ratio, "speed":speed * flight_factor, "left":maxf(.35, runtime.range_px() * stat_factor(runtime, "cast_range", _family_cast) / speed + .25) / flight_factor,
 		"finished":false}
 	if impact in ["zone_on_hit", "pull_on_hit", "blast_on_hit"]:
 		# 药剂和引力石在出手时锁定地面，目标消失不会中断落地。
 		point = branch.get("landing", point)
 		state.landing = point
 		state.direction = from.direction_to(point)
-		state.radius = runtime.radius_px() * _branch_area_ratio(branch)
+		state.radius = runtime.radius_px() * _branch_area_ratio(branch) * stat_factor(runtime, "area_up", _family_cast)
 	state.split_side = int(branch.get("split_side", 0))
 	state.cast = branch.get("cast", {})
 	state.fork_count = branch.get("fork_count", 1)
@@ -855,7 +899,7 @@ func _update_active(delta: float, player_pos: Vector2, enemies: Array, apply_hit
 				state.left = float(state.left) - delta
 				if state.left <= 0.0:
 					var runtime: SkillRuntime = state.runtime
-					if _living(state.target) and player_pos.distance_to(state.target.body.position) <= runtime.range_px():
+					if _living(state.target) and player_pos.distance_to(state.target.body.position) <= runtime.range_px() * stat_factor(runtime, "cast_range", _family_cast):
 						var branch: Dictionary = state.branch
 						var origin: Vector2 = player_pos + (branch.get("split_offset", Vector2.ZERO) as Vector2)
 						_spawn_projectile(runtime, origin, state.target, "needle_on_hit",
@@ -873,11 +917,13 @@ func _update_active(delta: float, player_pos: Vector2, enemies: Array, apply_hit
 				state.pos = (state.pos as Vector2).move_toward(landing, float(state.speed) * delta)
 				if state.pos == landing:
 					var runtime: SkillRuntime = state.runtime
+					stat_trigger(runtime, "shot_speed", _family_cast)
 					_emit_state_fx(state, "impact", landing, landing)
 					if runtime.skill_id == BRITTLE_FLASK:
 						for entry: Dictionary in enemies.duplicate():
 							if _living(entry) and landing.distance_to(entry.body.position) <= float(state.radius):
 								_apply_brittle_mark(runtime, entry, state)
+								_area_receipt(runtime, landing.distance_to(entry.body.position), state.radius)
 								if state.finished:
 									return
 					else:
@@ -892,9 +938,12 @@ func _update_active(delta: float, player_pos: Vector2, enemies: Array, apply_hit
 				else:
 					finished = _advance_projectile(state, delta, enemies, apply_hit)
 			"zone":
-				state.left = float(state.left) - delta
-				state.tick_left = float(state.tick_left) - delta
-				if state.tick_left <= 0.00001:
+				var step := minf(delta, maxf(0.0, float(state.left)))
+				state.left = maxf(0.0, float(state.left) - step)
+				state.tick_left = float(state.tick_left) - step
+				while state.tick_left <= 0.00001:
+					var tick_at := combat_clock - delta + step + float(state.tick_left)
+					var age := float(state.duration) - float(state.left) + float(state.tick_left)
 					state.tick_left += .5
 					_emit_state_fx(state, "zone_tick", state.pos, state.pos)
 					var in_zone := enemies.filter(func(e): return _living(e) and state.pos.distance_to(e.body.position) <= state.radius)
@@ -906,15 +955,17 @@ func _update_active(delta: float, player_pos: Vector2, enemies: Array, apply_hit
 						if not _living(entry) or state.pos.distance_to(entry.body.position) > state.radius:
 							continue
 						var id: int = entry.body.get_instance_id()
-						if combat_clock + .00001 >= float(state.shared_hits.get(id, 0.0)):
-							state.shared_hits[id] = combat_clock + .5
+						if tick_at + .00001 >= float(state.shared_hits.get(id, 0.0)):
+							state.shared_hits[id] = tick_at + .5
 							var slow := float(state.slow)
 							if quality_mode and slow > 0.0:
 								if state.get("slow_claimed", false):
 									slow = 0.0
 								else:
 									state.slow_claimed = true
-							_hit(state.runtime, entry, apply_hit, float(state.ratio) / divisor, slow, state.slow_duration)
+							var distance: float = state.pos.distance_to(entry.body.position)
+							if _hit(state.runtime, entry, apply_hit, float(state.ratio) / divisor, slow, state.slow_duration) > 0.0:
+								_zone_receipt(state, distance, age)
 							if state.finished:
 								return
 				if state.left <= 0.0:
@@ -935,7 +986,8 @@ func _update_active(delta: float, player_pos: Vector2, enemies: Array, apply_hit
 							and entry.body.position.distance_to(state.pos) <= float(state.radius):
 						if quality_mode:
 							if state.pull_targets.has(entry):
-								quality_move(state.runtime, _family_cast, entry, (Vector2(state.pos) - Vector2(entry.body.position)).limit_length(SKILLS.UNIT * minf(delta, maxf(0.0, float(state.left) + delta))))
+								var to_center := Vector2(state.pos) - Vector2(entry.body.position)
+								quality_move(state.runtime, _family_cast, entry, to_center.limit_length(SKILLS.UNIT * minf(delta, maxf(0.0, float(state.left) + delta))), to_center.length())
 						else:
 							entry.body.position = entry.body.position.lerp(state.pos, minf(.12, delta * .55) * strength)
 				if state.left <= 0.0:
@@ -964,6 +1016,7 @@ func _advance_extension_toss(state: Dictionary, delta: float, enemies: Array, ap
 	state.flight_height = 4.0 * float(runtime.value("flight_height")) * progress * (1.0 - progress)
 	if float(state.left) > 0.00001:
 		return false
+	stat_trigger(runtime, "shot_speed", _family_cast)
 	_emit_state_fx(state, "impact", landing, landing)
 	if frost:
 		var duration := float(runtime.value("duration")) * float(state.ratio)
@@ -977,12 +1030,16 @@ func _advance_extension_toss(state: Dictionary, delta: float, enemies: Array, ap
 					if frozen >= 2:
 						break
 					quality_freeze(runtime, _family_cast, entry, duration)
+					if float(entry.get("freeze_left", 0.0)) <= 0.0:
+						continue
+					if float(entry.freeze_left) > previous_freeze:
+						_area_receipt(runtime, landing.distance_to(entry.body.position), state.radius)
 					frozen += 1
 				else:
 					entry.freeze_left = maxf(duration, previous_freeze)
 				if previous_freeze <= 0.0:
 					_emit_fx(runtime, "freeze_start", landing, entry.body.position, {
-						"radius": 24.0, "duration": duration, "freeze_target": entry, "split_side": state.split_side,
+						"radius": 24.0, "duration": entry.freeze_left, "freeze_target": entry, "split_side": state.split_side,
 					})
 				basic_skill_hit.emit(entry, entry.body.position)
 				if state.finished:
@@ -1021,10 +1078,10 @@ func _advance_oil_trail(state: Dictionary, delta: float, player_pos: Vector2, bo
 	return float(state.left) <= 0.00001
 
 func _start_oil_patch(runtime: SkillRuntime, at: Vector2, side: int, lane_hits: Dictionary) -> void:
-	var duration := float(runtime.value("duration"))
+	var duration := float(runtime.value("duration")) + zone_extension(runtime, _family_cast)
 	_add_effect_state({
 		"kind": "oil_patch", "runtime": runtime, "pos": at, "left": duration, "duration": duration,
-		"radius": runtime.radius_px() * (1.0 if side == 0 else ABILITIES.SPLIT_AREA_RATIO),
+		"radius": runtime.radius_px() * stat_factor(runtime, "area_up", _family_cast) * (1.0 if side == 0 else ABILITIES.SPLIT_AREA_RATIO),
 		"ratio": 1.0 if side == 0 else split_ratio(), "split_side": side,
 		"next_tick": float(runtime.value("tick_interval")), "lane_hits": lane_hits,
 	}, "zone_start")
@@ -1032,12 +1089,16 @@ func _start_oil_patch(runtime: SkillRuntime, at: Vector2, side: int, lane_hits: 
 func _advance_oil_patch(state: Dictionary, delta: float, enemies: Array, apply_hit: Callable) -> bool:
 	var runtime: SkillRuntime = state.runtime
 	var interval := float(runtime.value("tick_interval"))
-	state.left = maxf(0.0, float(state.left) - delta)
+	var step := minf(delta, float(state.left))
+	state.left = maxf(0.0, float(state.left) - step)
 	var elapsed := float(state.duration) - float(state.left)
-	if elapsed + 0.00001 >= float(state.next_tick):
+	while elapsed + 0.00001 >= float(state.next_tick):
+		var age := float(state.next_tick)
+		var tick_at := combat_clock - delta + step - (elapsed - age)
 		state.next_tick = float(state.next_tick) + interval
 		var point: Vector2 = state.pos
 		var footprint := enemies.filter(func(e): return _living(e) and point.distance_to(e.body.position) <= float(state.radius))
+		var flared := false
 		var divisor := maxi(1,mini(3,footprint.size())) if quality_mode else 1
 		if quality_mode:
 			_family_cast.share = float(divisor) / maxi(1,footprint.size())
@@ -1045,9 +1106,14 @@ func _advance_oil_patch(state: Dictionary, delta: float, enemies: Array, apply_h
 			if not _living(entry) or point.distance_to(entry.body.position) > float(state.radius):
 				continue
 			var id: int = entry.body.get_instance_id()
-			if combat_clock + 0.00001 >= float(state.lane_hits.get(id, 0.0)):
-				state.lane_hits[id] = combat_clock + interval
-				_hit(runtime, entry, apply_hit, float(state.ratio) / divisor)
+			if tick_at + 0.00001 >= float(state.lane_hits.get(id, 0.0)):
+				state.lane_hits[id] = tick_at + interval
+				var distance := point.distance_to(entry.body.position)
+				if _hit(runtime, entry, apply_hit, float(state.ratio) / divisor) > 0.0:
+					_zone_receipt(state, distance, age)
+					if not flared and not state.finished:
+						flared = true
+						_emit_state_fx(state, "oil_flare", point, point)
 				if state.finished:
 					return true
 	return float(state.left) <= 0.00001
@@ -1081,7 +1147,8 @@ func _advance_mercury_ring(state: Dictionary, delta: float, enemies: Array, appl
 		var id: int = entry.body.get_instance_id()
 		if not state.hit.has(id):
 			state.hit[id] = true
-			_hit(state.runtime, entry, apply_hit, float(state.ratio) / divisor)
+			if _hit(state.runtime, entry, apply_hit, float(state.ratio) / divisor) > 0.0:
+				_area_receipt(state.runtime, distance, radius)
 			if state.finished:
 				return true
 			struck.append(entry)
@@ -1094,24 +1161,39 @@ func _advance_mercury_ring(state: Dictionary, delta: float, enemies: Array, appl
 
 func _advance_renewal_pool(state: Dictionary, delta: float, player_pos: Vector2, heal: Callable) -> bool:
 	var runtime: SkillRuntime = state.runtime
-	state.left = maxf(0.0, float(state.left) - delta)
+	var step := minf(delta, float(state.left))
+	state.left = maxf(0.0, float(state.left) - step)
 	var elapsed := float(state.duration) - float(state.left)
 	var point: Vector2 = state.pos
 	var interval := float(runtime.value("tick_interval"))
 	while elapsed + 0.00001 >= float(state.next_tick):
+		var age := float(state.next_tick)
+		var tick_at := combat_clock - delta + step - (elapsed - age)
 		state.next_tick = float(state.next_tick) + interval
-		if heal.is_valid() and point.distance_to(player_pos) <= float(state.radius) and combat_clock >= float(state.shared_hits.get("next", 0.0)) - .00001:
-			state.shared_hits.next = combat_clock + interval
+		if heal.is_valid() and point.distance_to(player_pos) <= float(state.radius) and tick_at >= float(state.shared_hits.get("next", 0.0)) - .00001:
+			state.shared_hits.next = tick_at + interval
 			var recovered := quality_heal(runtime, float(state.amount), heal, _family_cast)
 			if state.finished:
 				return true
 			if recovered > 0.0:
+				_zone_receipt(state, point.distance_to(player_pos), age)
 				_emit_state_fx(state, "heal", point, player_pos)
 	return float(state.left) <= 0.00001
 
+func _area_receipt(runtime: SkillRuntime, distance: float, radius: float) -> void:
+	var factor := stat_factor(runtime, "area_up", _family_cast)
+	if factor > 1.0 and distance > radius / factor:
+		stat_trigger(runtime, "area_up", _family_cast)
+
+func _zone_receipt(state: Dictionary, distance: float, age: float) -> void:
+	_area_receipt(state.runtime, distance, state.radius)
+	if age > float(state.runtime.value("duration")) + 0.00001:
+		stat_trigger(state.runtime, "zone_time", _family_cast)
+
 func _advance_projectile(state: Dictionary, delta: float, enemies: Array, apply_hit: Callable) -> bool:
-	state.left -= delta
 	var ground := state.has("landing")
+	var flight_step := delta if ground else minf(delta, maxf(0.0, float(state.left)))
+	state.left -= delta
 	if not ground and (not _living(state.target) or not enemies.has(state.target)):
 		return true
 	var goal: Vector2 = state.landing if ground else state.target.body.position
@@ -1121,9 +1203,10 @@ func _advance_projectile(state: Dictionary, delta: float, enemies: Array, apply_
 		state.direction = dir
 	elif state.direction.is_zero_approx():
 		state.direction = Vector2.RIGHT
-	state.pos = old.move_toward(goal, float(state.speed) * delta)
+	state.pos = old.move_toward(goal, float(state.speed) * flight_step)
 	var tolerance := 0.0 if ground else 18.0
 	if state.pos.distance_to(goal) <= tolerance:
+		stat_trigger(state.runtime, "shot_speed", _family_cast)
 		var contact := goal
 		if _supports_modifier(state.runtime, ABILITIES.ABILITY_PIERCE):
 			contact = state.pos
@@ -1241,8 +1324,9 @@ func _resolve_projectile(state: Dictionary, point: Vector2, enemies: Array, appl
 			_add_effect_state({"kind":"pull", "runtime":runtime, "pos":point,
 				"left":float(runtime.value("duration", 2.4)), "radius":radius, "split_side":side}, "zone_start")
 		"zone_on_hit":
+			var duration := float(runtime.value("duration", 3.0)) + zone_extension(runtime, _family_cast)
 			_add_effect_state({"kind":"zone", "runtime":runtime, "shared_hits":state.shared_hits, "pos":point,
-				"left":float(runtime.value("duration", 3.0)), "tick_left":.5,
+				"left":duration, "duration":duration, "tick_left":.5,
 				"radius":radius, "ratio":ratio, "slow":float(runtime.value("slow", 0.0)),
 				"slow_duration":2.0, "split_side":side}, "zone_start")
 		"pierce_on_hit":
@@ -1316,11 +1400,12 @@ func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio :
 		entry["_family_cast"] = _family_cast
 	var raw := base_damage * ratio * (damage_scale if primary else 1.0)
 	var hp_before := float(entry.get("hp", 0.0))
+	var body_id: int = entry.body.get_instance_id()
 	var result := {}
 	var cast := _family_cast
 	var serial := int(cast.get("serial", 0))
 	if quality_mode and primary:
-		result = quality_amount(runtime, cast, raw, 1.0, float(cast.get("share", 1.0)))
+		result = quality_amount(runtime, cast, raw, 1.0, float(cast.get("share", 1.0)), "damage_up")
 		raw = float(result.base)
 		if quality_runes != null:
 			raw = float(quality_runes.before_hit(runtime.skill_id, entry, raw, serial))
@@ -1334,7 +1419,10 @@ func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio :
 	var has_receipt := typeof(receipt) in [TYPE_FLOAT, TYPE_INT]
 	if quality_mode and primary and generation == _battle_generation:
 		var actual := float(receipt) if has_receipt else maxf(0.0, hp_before - float(entry.get("hp", hp_before)))
+		if actual > 0.0 and not cast.get("contact_shown", false):
+			_accent_contact(runtime, cast, body_id, point, actual >= hp_before)
 		if quality_runes != null and actual > 0.0:
+			stat_trigger(runtime, "damage_up", cast)
 			quality_runes.after_hit(runtime.skill_id, entry, hp_before, effective, actual, serial)
 		var additional := 0.0
 		if actual > 0.0 and result.extra > 0.0 and _living(entry) and generation == _battle_generation:
@@ -1350,6 +1438,22 @@ func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio :
 		basic_skill_hit.emit(entry, point)
 	return float(receipt) if has_receipt else 0.0
 
+# One accent per cast. Repeated ticks on the same foe do not count as a crowd.
+func _accent_contact(runtime: SkillRuntime, cast: Dictionary, body_id: int, point: Vector2, lethal: bool) -> void:
+	if not lethal:
+		var contacts: Array = cast.get("contact_ids", [])
+		if contacts.has(body_id):
+			return
+		contacts.append(body_id)
+		cast.contact_ids = contacts
+		if contacts.size() < 3:
+			return
+	cast.contact_shown = true
+	_show_contact(runtime, "finish" if lethal else "cluster", point, point)
+
+func _show_contact(runtime: SkillRuntime, event: String, origin: Vector2, point: Vector2) -> void:
+	_emit_fx(runtime, event, origin, point, {"fx_id":"quality_contact_fx", "attribute":runtime.base.attribute})
+
 func _hit_area(runtime: SkillRuntime, at: Vector2, radius: float, enemies: Array, apply_hit: Callable,
 		ratio := 1.0, slow := 0.0, slow_duration := 0.0, primary := true) -> void:
 	var generation := _battle_generation
@@ -1359,7 +1463,9 @@ func _hit_area(runtime: SkillRuntime, at: Vector2, radius: float, enemies: Array
 		_family_cast.share = float(divisor) / maxi(1, victims.size())
 	for entry in victims:
 		if _living(entry):
-			_hit(runtime, entry, apply_hit, ratio / divisor, slow, slow_duration, primary)
+			var distance := at.distance_to(entry.body.position)
+			if _hit(runtime, entry, apply_hit, ratio / divisor, slow, slow_duration, primary) > 0.0 and primary:
+				_area_receipt(runtime, distance, radius)
 			if generation != _battle_generation:
 				return
 

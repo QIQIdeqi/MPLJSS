@@ -73,6 +73,12 @@ func refresh(hud: Control, battle, delta: float) -> void:
 	for id in selected:
 		names.append(CATALOG.title(id))
 	caption.text = "首次反应　%.1f 秒" % (6.0 - battle.elapsed) if names.is_empty() else "%s　·　%s" % [battle.last.label, "、".join(names)]
+	progress.visible = not battle.active.is_empty()
+	if battle.planned.is_empty():
+		var slots: Array = battle.runes.slots.get("magic_bolt", [])
+		caption.text = "魔法弹　十纹 %d/10" % (slots.size() - slots.count("")) if slots.size() == 10 else "魔法弹"
+	if hud.field.talent_run.ranks.get("c5", 0):
+		caption.text += "　◇ 回生 %d/1" % (0 if hud.field.talent_run.revived else 1)
 	meter_fill.size = Vector2(progress.size.x * clampf(battle.elapsed / 6.0, 0.0, 1.0), progress.size.y)
 	for i in frames.size():
 		var slot: Control = hud.get_node("Bottom/Slot%d" % i)

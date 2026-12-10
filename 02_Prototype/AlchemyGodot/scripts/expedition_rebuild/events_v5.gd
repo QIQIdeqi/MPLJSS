@@ -158,6 +158,8 @@ func markers() -> Array[Dictionary]:
 		entry.state = _spent.get(id, "available")
 		if entry.get("major",false):
 			entry.label=C.TITLES[int(entry.kind)]+" · 大型"
+		if field.has_method("talent_site_caption"):
+			entry.label = String(entry.get("label", C.TITLES[int(entry.kind)])) + field.talent_site_caption(id)
 		out.append(entry)
 	return out
 
@@ -275,8 +277,14 @@ func _sync_visible(at: Vector2) -> void:
 		var left := at.distance_squared_to(a.position)
 		var right := at.distance_squared_to(b.position)
 		return String(a.id) < String(b.id) if is_equal_approx(left, right) else left < right)
+	if field.has_method("talent_discover_site"):
+		for site in near:
+			field.talent_discover_site(String(site.id))
 	_visible_sites = near
 
+
+func talent_site_key() -> String:
+	return String(_current.get("id", ""))
 
 func _select(site: Dictionary) -> void:
 	_pack_epoch += 1
@@ -535,7 +543,7 @@ func active_limit() -> float:
 
 
 func offer_caption() -> String:
-	return "开启大型事件" if _is_major() and state == State.OFFERED else super.offer_caption()
+	return "开启大型事件" + _compass_caption() if _is_major() and state == State.OFFERED else super.offer_caption()
 
 
 func navigation_target() -> Vector2:

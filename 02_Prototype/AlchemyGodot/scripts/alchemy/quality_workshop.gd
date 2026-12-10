@@ -1,5 +1,7 @@
 extends RefCounted
 
+const STAR_WORKSHOP := preload("res://scripts/alchemy/workshop_talents.gd")
+
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const MAIN := {"star":"fire_powder", "tide":"dew", "crystal":"earth_core", "aether":"magic_shard"}
 const AUX := {
@@ -42,8 +44,7 @@ static func preview(profile, id: String) -> Dictionary:
 	p.teaching = id == TEACH_SKILL and not profile.has_crafted_skill(id) and bool(story.get("facts",{}).get("c01_cleared",false))
 	var pity: Dictionary = profile.save.get_value("quality_skills", "pity", {})
 	p.failures = clampi(int(pity.get(id, 0)), 0, 3)
-	if p.teaching or p.failures >= 3:
-		p.rate = 100
+	STAR_WORKSHOP.adjust_preview(profile,id,p)
 	p.ready = profile.material_count(p.main) >= p.main_units and profile.material_count(p.aux) >= p.aux_units
 	p.sequence = int(profile.save.get_value("quality_skills", "next_sequence", 1))
 	return p
@@ -73,6 +74,7 @@ static func brew(profile, id: String, expected_stock: int, sequence: int) -> Dic
 	var message := "炼成%s ×1，现有 %d 份。出战时可携带 1 份供本局使用。" % [SKILLS.title(id), expected_stock + 1]
 	if not learned:
 		message = "本炉失手，消耗 1 份主料，辅料全数保留。"
+	message += STAR_WORKSHOP.record_brew(profile,id,p,learned,rng)
 	var result := {"ok":true,"learned":learned,"before":expected_stock,"sequence":sequence,"skill":id,"message":message}
 	profile.save.set_value("quality_skills","pity",pity)
 	profile.save.set_value("quality_skills","next_sequence",sequence+1)

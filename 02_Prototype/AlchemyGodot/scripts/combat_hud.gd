@@ -227,7 +227,9 @@ func _process(delta: float) -> void:
 			quality_meter = QUALITY_METER.new()
 			$Top.add_child(quality_meter)
 			quality_meter.setup(self)
-		quality_meter.visible = not brewing and not field.ended and not field.quality_battle.planned.is_empty()
+		var build = field.quality_battle
+		quality_meter.visible = not brewing and not field.ended and (
+			not build.planned.is_empty() or build.runes.ten_bolt_slots or field.talent_run.ranks.get("c5",0)>0)
 		quality_meter.refresh(self, field.quality_battle, delta)
 	$Bottom/Bag.disabled = _another_modal_has_input() or panel == "pause"
 	minimap.queue_redraw()
@@ -573,7 +575,10 @@ func open_panel(kind: String) -> void:
 				var state := "已启用" if i < build.active.size() else "角色%d级启用" % i
 				var mark: Dictionary = QUALITY_METER.QUALITY.MARKS[StringName(data.quality(id))]
 				add_action("%s　%s · %s　%s%s" % [data.title(id), data.FAMILY_NAMES[data.family(id)], mark.label, state, _equipped_rune_text(build.runes, id)], Callable())
-			add_action("魔法弹　独立普攻%s" % _equipped_rune_text(build.runes, "magic_bolt"), Callable())
+			if build.runes.ten_bolt_slots:
+				_show_ten_bolt_slots(build.runes)
+			else:
+				add_action("魔法弹　独立普攻%s" % _equipped_rune_text(build.runes, "magic_bolt"), Callable())
 			add_action("关闭", close_panel)
 			return
 		if runtimes.is_empty():
@@ -615,6 +620,28 @@ func _equipped_rune_text(runes, host: String) -> String:
 			var item: Dictionary = runes.instances[uid]
 			names.append("%s%s" % [runes.NAMES[item.rune], ["Ⅰ", "Ⅱ", "Ⅲ"][int(item.level) - 1]])
 	return "　" + "、".join(names) if not names.is_empty() else ""
+
+func _show_ten_bolt_slots(runes) -> void:
+	var title := Label.new()
+	title.text = "魔法弹　十纹"
+	actions.add_child(title)
+	var grid := GridContainer.new()
+	grid.columns = 5
+	actions.add_child(grid)
+	for i in runes.slots.magic_bolt.size():
+		var uid: String = runes.slots.magic_bolt[i]
+		var item: Dictionary = runes.instances.get(uid,{})
+		var cell := Label.new()
+		var value := "空位"
+		if not item.is_empty():
+			value = str(runes.NAMES[item.rune])+["Ⅰ","Ⅱ","Ⅲ"][int(item.level)-1]
+		cell.text = "%02d  %s" % [i+1,value]
+		cell.tooltip_text = cell.text
+		cell.mouse_filter = Control.MOUSE_FILTER_PASS
+		cell.add_theme_font_size_override("font_size",14)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		grid.add_child(cell)
 
 func add_action(caption: String, callback: Callable) -> void:
 	var button := Button.new()

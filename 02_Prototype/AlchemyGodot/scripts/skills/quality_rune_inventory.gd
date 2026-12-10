@@ -17,6 +17,41 @@ var spent: Dictionary = {}
 var cast_sequence := 0
 var casts: Dictionary = {}
 
+var talent_ranks: Dictionary = {}
+var talent_configured := false
+var ten_bolt_slots := false
+var fixed_rune := ""
+var furnace_pending := false
+var sealed_type := ""
+var refined := false
+var reforged := false
+var reforge_cache := {}
+var reforge_inputs: Array = []
+
+func configure_talents(ranks: Dictionary, empty_loadout: bool, fixed: String, furnace: bool) -> void:
+	if talent_configured:
+		return
+	talent_configured = true
+	talent_ranks = ranks.duplicate()
+	refresh_left = clampi(int(ranks.get("c1",0)),0,3)
+	ten_bolt_slots = empty_loadout and has_talent("c9")
+	fixed_rune = fixed if has_talent("w7") and fixed in GENERAL+SPECIAL else ""
+	furnace_pending = furnace and has_talent("w5")
+	specialization = ""
+	specialization_weight = 1.0
+	if ten_bolt_slots:
+		while slots["magic_bolt"].size() < 10:
+			slots["magic_bolt"].append("")
+
+func has_talent(id: String) -> bool:
+	return int(talent_ranks.get(id,0)) > 0
+
+func _empty_slots(host: String) -> Array:
+	var empty := []
+	empty.resize(10 if ten_bolt_slots and host == "magic_bolt" else 2)
+	empty.fill("")
+	return empty
+
 func set_hosts(ids: Array) -> void:
 	hosts.clear()
 	for id in ids:
@@ -26,13 +61,13 @@ func set_hosts(ids: Array) -> void:
 	hosts.append("magic_bolt")
 	for previous in slots.keys():
 		if previous not in hosts:
-			for index in 2:
+			for index in slots[previous].size():
 				if not str(slots[previous][index]).is_empty():
 					_unbind(previous,index)
 			slots.erase(previous)
 	for host in hosts:
 		if not slots.has(host):
-			slots[host] = ["",""]
+			slots[host] = _empty_slots(host)
 
 func _uid(host: String, rune: String) -> String:
 	for uid in slots.get(host,[]):
@@ -84,11 +119,12 @@ func take_contributions() -> Dictionary:
 	return results
 
 func _legal_slots(host: String, rune: String) -> Array:
-	if host not in hosts or not supports(host,rune):
+	if host not in hosts:
 		return []
-	if rune in SPECIAL:
-		return [1]
-	return [0,1] if host in TWO_GENERAL else [0]
+	return _supported_slots(host,rune)
+
+func _supported_slots(host: String, rune: String) -> Array:
+	return supported_slots(host,rune,ten_bolt_slots)
 
 func targets(rune: String) -> Array:
 	var actions := []
@@ -147,11 +183,13 @@ func _draw_one(pool: Array) -> String:
 			return pool[index]
 	return pool.back()
 
-func _deal(avoid: Array = []) -> Array:
+func _deal(avoid: Array = [], excluded := "") -> Array:
 	var primary := []
 	var swaps := []
 	var offers := []
 	for rune in GENERAL+SPECIAL:
+		if rune == excluded:
+			continue
 		var choices := targets(rune)
 		if choices.is_empty():
 			continue
@@ -174,31 +212,192 @@ func _deal(avoid: Array = []) -> Array:
 		offers.append(_draw_one(fresh if not fresh.is_empty() else pool))
 	return offers
 
+func reward_level(key: String) -> int:
+	if not key.contains(":level:"):
+		return 0
+	var level := key.get_slice(":level:",1)
+	return int(level) if level.is_valid_int() else 0
+
+func compass_choices(exclude: Array = []) -> Array:
+	var choices := []
+	for rune in GENERAL+SPECIAL:
+		if rune != sealed_type and rune not in exclude and not targets(rune).is_empty():
+			choices.append(rune)
+	return choices
+
+func grant_bag(key: String, rune: String) -> bool:
+	if key.is_empty() or receipts.has(key) or rune not in GENERAL+SPECIAL:
+		return false
+	var uid := str(next_item)
+	next_item += 1
+	instances[uid] = {"rune":rune,"level":1}
+	receipts[key] = {"uid":uid,"rune":rune}
+	changed.emit()
+	return true
+
 func current_offers() -> Array:
 	if not has_pending():
 		return []
 	var q: Dictionary = queue[0]
-	var valid: Array = q.offers.filter(func(r): return not targets(r).is_empty())
-	if valid.size() < 3:
-		for r in _deal(valid):
-			if r not in valid and valid.size()<3:
-				valid.append(r)
-		if valid != q.offers:
-			q.offers = valid
-			changed.emit()
-	return valid.duplicate()
+	var level := reward_level(q.id)
+	var excluded := sealed_type if level > 0 else ""
+	var offers: Array = q.offers.filter(func(r): return r != excluded and not targets(r).is_empty())
+	var changed_offer := false
+	if offers.size()<3:
+		var state_before := random.state
+		var size_before := offers.size()
+		for r in _deal(offers,excluded):
+			if r not in offers and offers.size()<3:
+				offers.append(r)
+		if offers.size() == size_before:
+			random.state = state_before
+	if not q.get("revealed",false):
+		if level == 2 and not fixed_rune.is_empty() and not targets(fixed_rune).is_empty():
+			if fixed_rune not in offers:
+				offers.push_front(fixed_rune)
+				offers.resize(mini(3,offers.size()))
+			q.fixed = fixed_rune
+		if level >= 3 and furnace_pending:
+			var eligible := offers.filter(func(r): return targets(r).any(func(action): return action.kind!="upgrade"))
+			if not eligible.is_empty():
+				q.furnace = _draw_one(eligible)
+				furnace_pending = false
+		q.revealed = true
+		changed_offer = true
+	if offers != q.offers or changed_offer:
+		q.offers = offers
+		changed.emit()
+	return offers.duplicate()
 
-func refresh() -> bool:
-	if refresh_left<=0 or not has_pending():
+func reward_actions(rune: String) -> Array:
+	var actions := targets(rune)
+	if has_pending() and queue[0].get("furnace","") == rune:
+		for action in actions:
+			if action.kind != "upgrade":
+				action.level = 2
+	return actions
+
+func can_refresh() -> bool:
+	if refresh_left<=0 or not has_pending() or (talent_configured and reward_level(queue[0].id)<2):
+		return false
+	return not compass_choices(queue[0].offers).is_empty()
+
+func offer_revision() -> int:
+	return int(queue[0].get("revision",0)) if has_pending() else -1
+
+func refresh(expected_key := "", expected_revision := -1) -> bool:
+	if not can_refresh() or (expected_key != "" and queue[0].id != expected_key) or (expected_revision >= 0 and expected_revision != offer_revision()):
 		return false
 	var previous := current_offers()
-	var fresh := _deal(previous)
-	if fresh.size()!=3 or fresh.all(func(r): return r in previous):
-		return false
+	var state_before := random.state
+	var fresh := _deal(previous,sealed_type)
+	if fresh.is_empty() or fresh.all(func(r): return r in previous):
+		var alternatives := compass_choices(previous)
+		if alternatives.is_empty() or fresh.is_empty():
+			random.state = state_before
+			return false
+		fresh[fresh.size()-1] = _draw_one(alternatives)
 	queue[0].offers = fresh
+	queue[0].revision = offer_revision()+1
+	queue[0].erase("fixed")
+	queue[0].erase("furnace")
 	refresh_left -= 1
 	changed.emit()
 	return true
+
+func can_seal(key: String, rune: String) -> bool:
+	if not has_talent("c8") or not sealed_type.is_empty() or not has_pending():
+		return false
+	var q: Dictionary = queue[0]
+	return q.id == key and reward_level(key)>=2 and rune in q.offers and not compass_choices(q.offers).is_empty()
+
+func seal(key: String, rune: String, expected_revision := -1) -> bool:
+	if not can_seal(key,rune) or (expected_revision >= 0 and expected_revision != offer_revision()):
+		return false
+	var q: Dictionary = queue[0]
+	var index: int = q.offers.find(rune)
+	q.offers[index] = _draw_one(compass_choices(q.offers))
+	q.revision = offer_revision()+1
+	sealed_type = rune
+	if q.get("fixed","") == rune:
+		q.erase("fixed")
+	if q.get("furnace","") == rune:
+		q.erase("furnace")
+	changed.emit()
+	return true
+
+func refine_targets() -> Array:
+	var result := []
+	if refined or not has_talent("c6") or not has_pending() or reward_level(queue[0].id)<2:
+		return result
+	for host in hosts:
+		for uid in slots[host]:
+			if instances.has(uid) and int(instances[uid].level)==1:
+				result.append({"uid":uid,"host":host})
+	return result
+
+func refine(key: String, uid: String) -> bool:
+	if not has_pending() or queue[0].id != key or not refine_targets().any(func(a): return a.uid==uid):
+		return false
+	refined = true
+	instances[uid].level = 2
+	receipts[key] = {"refined":uid,"level":2}
+	queue.pop_front()
+	changed.emit()
+	return true
+
+func reforge_material(uid: String) -> bool:
+	if not has_talent("c10") or reforged or not instances.has(uid) or int(instances[uid].level)!=1:
+		return false
+	return not slots.values().any(func(equipped): return uid in equipped)
+
+func preview_reforge(first: String, second: String) -> Array:
+	if first==second or not reforge_material(first) or not reforge_material(second):
+		return []
+	var pair := [first,second]
+	pair.sort()
+	var key := "/".join(pair)
+	if not reforge_inputs.is_empty() and reforge_inputs != pair:
+		return []
+	if not reforge_cache.has(key):
+		var excluded := [instances[first].rune,instances[second].rune]
+		var pool := []
+		for rune in GENERAL+SPECIAL:
+			if rune not in excluded and not targets(rune).is_empty():
+				pool.append(rune)
+		if pool.is_empty():
+			return []
+		var choices := []
+		while choices.size()<3 and not pool.is_empty():
+			var rune := _draw_one(pool)
+			choices.append(rune)
+			pool.erase(rune)
+		reforge_cache[key] = choices
+	reforge_inputs = pair
+	changed.emit()
+	return reforge_cache[key].duplicate()
+
+func cancel_reforge() -> void:
+	if not reforge_inputs.is_empty():
+		reforge_inputs.clear()
+		changed.emit()
+
+func confirm_reforge(rune: String) -> bool:
+	if reforge_inputs.size()!=2 or targets(rune).is_empty():
+		return false
+	for uid in reforge_inputs:
+		if not reforge_material(uid):
+			return false
+	if rune not in reforge_cache.get("/".join(reforge_inputs),[]):
+		return false
+	for uid in reforge_inputs:
+		instances.erase(uid)
+		marks.erase(uid)
+		spent.erase(uid)
+	reforge_inputs.clear()
+	reforge_cache.clear()
+	reforged = true
+	return grant_bag("talent:reforge",rune)
 
 func decline(key: String) -> bool:
 	if not has_pending() or queue[0].id != key:
@@ -211,7 +410,7 @@ func decline(key: String) -> bool:
 func claim(key: String, rune: String, host: String, index: int, expected_old: String) -> bool:
 	if not has_pending() or queue[0].id != key or rune not in queue[0].offers:
 		return false
-	for action in targets(rune):
+	for action in reward_actions(rune):
 		if action.host != host or int(action.slot)!=index or action.old!=expected_old:
 			continue
 		if action.kind == "upgrade":
@@ -219,7 +418,7 @@ func claim(key: String, rune: String, host: String, index: int, expected_old: St
 		else:
 			var uid := str(next_item)
 			next_item += 1
-			instances[uid] = {"rune":rune,"level":1}
+			instances[uid] = {"rune":rune,"level":action.level}
 			if not expected_old.is_empty():
 				_unbind(host,index)
 			slots[host][index] = uid
@@ -239,7 +438,7 @@ func _on_detach(_uid_value: String) -> void:
 	pass
 
 func relocate(uid: String, host: String, index: int) -> bool:
-	if not instances.has(uid):
+	if not instances.has(uid) or uid in reforge_inputs:
 		return false
 	var rune: String = instances[uid].rune
 	if not host.is_empty():
@@ -265,11 +464,23 @@ func relocate(uid: String, host: String, index: int) -> bool:
 	return true
 
 func snapshot() -> Dictionary:
-	return {"version":1,"slots":slots.duplicate(true),"items":instances.duplicate(true),"next":next_item,
+	return {"version":2,"talents":talent_ranks.duplicate(),"configured":talent_configured,"ten":ten_bolt_slots,
+		"fixed":fixed_rune,"furnace":furnace_pending,"sealed":sealed_type,"refined":refined,"reforged":reforged,
+		"forge_cache":reforge_cache.duplicate(true),"forge_inputs":reforge_inputs.duplicate(),"slots":slots.duplicate(true),"items":instances.duplicate(true),"next":next_item,
 		"queue":queue.duplicate(true),"receipts":receipts.duplicate(true),"refresh":refresh_left,"rng":str(random.state),
 		"marks":marks.duplicate(true),"spent":spent.duplicate(true),"spec":specialization,"weight":specialization_weight}
 
 func restore(data: Dictionary) -> void:
+	talent_ranks = data.get("talents",{}).duplicate() if data.get("talents") is Dictionary else {}
+	talent_configured = data.get("configured",false)
+	ten_bolt_slots = data.get("ten",false) and has_talent("c9")
+	fixed_rune = str(data.get("fixed",""))
+	furnace_pending = data.get("furnace",false)
+	sealed_type = str(data.get("sealed",""))
+	refined = data.get("refined",false)
+	reforged = data.get("reforged",false)
+	reforge_cache = data.get("forge_cache",{}).duplicate(true) if data.get("forge_cache") is Dictionary else {}
+	reforge_inputs = data.get("forge_inputs",[]).duplicate() if data.get("forge_inputs") is Array else []
 	instances.clear()
 	slots.clear()
 	next_item = maxi(1,int(data.get("next",1)))
@@ -288,19 +499,23 @@ func restore(data: Dictionary) -> void:
 			var host := str(key)
 			if not supports(host,"split") or not saved_slots[key] is Array:
 				continue
-			slots[host] = ["",""]
-			for index in mini(2,saved_slots[key].size()):
+			slots[host] = _empty_slots(host)
+			for index in mini(slots[host].size(),saved_slots[key].size()):
 				var uid := str(saved_slots[key][index])
 				if not instances.has(uid) or equipped.has(uid):
 					continue
 				var rune: String = instances[uid].rune
-				if not supports(host,rune) or (index==0 and rune in SPECIAL) or (index==1 and rune in GENERAL and host not in TWO_GENERAL) or not _uid(host,rune).is_empty():
+				if index not in _supported_slots(host,rune) or not _uid(host,rune).is_empty():
 					continue
 				slots[host][index] = uid
 				equipped[uid] = true
 	for host in hosts:
 		if not slots.has(host):
-			slots[host] = ["",""]
+			slots[host] = _empty_slots(host)
+	if reforge_inputs.size() != 2 or reforge_inputs[0] == reforge_inputs[1] or not reforge_material(str(reforge_inputs[0])) or not reforge_material(str(reforge_inputs[1])):
+		reforge_inputs.clear()
+	elif not reforge_cache.get("/".join(reforge_inputs)) is Array:
+		reforge_inputs.clear()
 	queue.clear()
 	receipts = data.receipts.duplicate(true) if data.get("receipts") is Dictionary else {}
 	var pending := {}
@@ -314,7 +529,8 @@ func restore(data: Dictionary) -> void:
 				for candidate in row.offers:
 					if offers.size()<3 and candidate in GENERAL+SPECIAL and candidate not in offers:
 						offers.append(candidate)
-			queue.append({"id":str(row.id),"offers":offers})
+			queue.append({"id":str(row.id),"offers":offers,"revision":maxi(0,int(row.get("revision",0))),"revealed":bool(row.get("revealed",not offers.is_empty())),
+				"fixed":str(row.get("fixed","")),"furnace":str(row.get("furnace",""))})
 			pending[row.id] = true
 	marks = data.marks.duplicate(true) if data.get("marks") is Dictionary else {}
 	for uid in marks.keys():
@@ -322,7 +538,7 @@ func restore(data: Dictionary) -> void:
 			marks.erase(uid)
 	spent = data.spent.duplicate(true) if data.get("spent") is Dictionary else {}
 	refresh_left = maxi(0,int(data.get("refresh",0)))
-	specialization = str(data.get("spec",""))
-	specialization_weight = float(data.get("weight",1))
+	specialization = "" if talent_configured else str(data.get("spec",""))
+	specialization_weight = 1.0 if talent_configured else float(data.get("weight",1))
 	if data.has("rng"):
 		random.state = int(data.rng)

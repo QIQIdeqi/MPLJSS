@@ -252,6 +252,19 @@ func _runtime(host: String):
 		return field.alchemy_system.skills.runtime_for(host)
 	return null
 
+func recharge_reaction(active_order: Array, members: Array, seconds: float) -> void:
+	var selected := ""
+	var longest := 0.0
+	for id in active_order:
+		if id not in members or rank(id,"stride")>0:
+			continue
+		var runtime = _runtime(id)
+		if runtime != null and float(runtime.cooldown_left)>longest:
+			longest = float(runtime.cooldown_left)
+			selected = id
+	if not selected.is_empty():
+		_cooldown_progress(selected,seconds)
+
 func _cooldown_progress(host: String, seconds: float) -> bool:
 	if not is_instance_valid(field):
 		return false
@@ -287,14 +300,14 @@ func on_loot_collected(drop: Dictionary) -> void:
 	if drop.has("_qr_gather"):
 		attracted.erase(drop)
 
-func absorb_damage(amount: float) -> float:
+func absorb_damage(amount: float, toward_source := Vector2.ZERO) -> float:
 	if shield.is_empty() or float(shield.end)<=clock:
 		return amount
 	var used := minf(amount,float(shield.amount))
 	shield.amount = float(shield.amount)-used
 	if used>0:
 		trigger(shield.host,"film")
-		_player_fx("film_hit", shield.uid, 0.24)
+		_player_fx("film_hit", shield.uid, 0.24, {"direction":toward_source.normalized()})
 	if float(shield.amount)<=0:
 		_finish_visuals("film", shield.uid)
 		shield.clear()
@@ -505,8 +518,7 @@ func _advance_flights(delta: float) -> void:
 			f.duration = maxf(.14,Vector2(f.from).distance_to(f.target.body.position)/540)
 			f.remaining = 150.0
 			f.visual = {"kind":"projectile","rune_flight":"bounce","pos":f.from,"direction":dir,"rune_progress":0.0,"finished":false}
-			f.look = "sk_soul_needle" if f.host=="sk_dual_chamber_needle" else f.host
-			field.play_skill_fx({"skill_id":f.look,"event":"flight","from":f.from,"target":f.target.body.position,"state":f.visual,"color":Color("#b494d4"),"speed":540.0})
+			field.play_skill_fx({"skill_id":f.host,"event":"flight","from":f.from,"target":f.target.body.position,"state":f.visual,"color":Color("#b494d4"),"speed":540.0})
 		var point: Vector2 = f.target.body.position
 		var start: Vector2 = f.from
 		var time_left := maxf(delta,float(f.duration)-float(f.elapsed))
@@ -527,7 +539,7 @@ func _advance_flights(delta: float) -> void:
 			f.visited.append(f.target)
 			if _derived(f.target,float(f.damage))>0:
 				trigger(f.host,"bounce",f.serial)
-				field.play_skill_fx({"skill_id":f.look,"event":"impact","from":start,"target":next,"state":f.visual,"radius":12.0,"color":Color("#b494d4")})
+				field.play_skill_fx({"skill_id":f.host,"event":"impact","from":start,"target":next,"state":f.visual,"radius":12.0,"color":Color("#b494d4")})
 			f.left = int(f.left)-1
 			f.target = {}
 			if int(f.left)<=0:

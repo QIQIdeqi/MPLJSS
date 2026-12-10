@@ -141,6 +141,7 @@ func _build() -> void:
 	contents.add_child(_body)
 	_body.add_child(_label("WASD 移动   空格 闪避   Tab 面板", 13, Color("#bfccc1")))
 	_button(_body, "五槽构筑 · 炼金反应测试　›", stage.open_quality_test)
+	_button(_body, "基础符文试放　›", stage.open_quality_test.bind(true)).name = "OpenBaseRuneTrials"
 	_status = _label("", 14, Color("#dbe5d6"))
 	_body.add_child(_status)
 	_build_arena_controls()

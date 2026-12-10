@@ -2,6 +2,8 @@ extends SceneTree
 
 const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
 const STEP := 1.0 / 60.0
+const SIEVE := "sk_roasting_sieve"
+const RUNE_FX := "quality_rune_fx"
 var stage: Variant
 var failures := 0
 var checks := 0
@@ -33,6 +35,13 @@ func _run() -> void:
 	stage._build_panel.hide()
 	use_hd = is_instance_valid(stage.hd_view)
 	_check(output.is_empty() or use_hd,"image requests use the rendered HD view")
+	for count in [0, 1, 4, 5]:
+		await _check_sieve(count, false)
+	await _check_sieve(5, true)
+	if "--sieve-only" in OS.get_cmdline_user_args():
+		print("SIEVE_PREVIEW checks=%d failures=%d hd=%s" % [checks, failures, use_hd])
+		quit(1 if failures else 0)
+		return
 	var signatures := {}
 	for id: String in CATALOG.NEW_IDS:
 		_check(stage.configure_quality_test([id],[]), id + " configured")
@@ -119,6 +128,91 @@ func _run() -> void:
 func _step(frames: int) -> void:
 	for frame in frames:
 		stage._physics_process(STEP)
+
+func _check_sieve(count: int, focused: bool) -> void:
+	var bindings := [{"host": SIEVE, "rune": "focus", "level": 1, "slot": 1}] if focused else []
+	stage.set_test_dummy_count(5)
+	_check(stage.configure_quality_test([SIEVE], bindings, 1), "sieve fixture equips on the first skill")
+	stage.test_basic_attack = false
+	var offsets := [Vector2(128, -63), Vector2(63, -42), Vector2(157, 6), Vector2(78, 63), Vector2(169, 74)]
+	for i in stage.enemies.size():
+		stage.enemies[i].body.position = stage.player.position + (offsets[i] if i < count else Vector2(1200 + 50 * i, 0))
+	# Five eligible dummies force the sieve to skip the already marked one.
+	if count == 5:
+		stage.enemies[0].family_fire_mark = true
+	var expected := 1 if focused else mini(4, count)
+	var label := "focus" if focused else "base-%d" % count
+	var art_id := RUNE_FX if focused else SIEVE
+	var event := "focus" if focused else "cast"
+	var impact := "focus_hit" if focused else "impact"
+	var preview := count == 5 and not output.is_empty() and use_hd
+	_step(2)
+	if count == 0:
+		_step(30)
+		_check(stage.build_casts.is_empty() and _effect(SIEVE, "cast") == null and stage.build_hits == 0,
+				"the sieve never appears or damages anything with no target in range")
+		return
+	var cast := _effect(art_id, event)
+	_check(is_instance_valid(cast), label + " launches the correct renderer")
+	if not cast:
+		return
+	# Freeze the render clock during captures so frame rate cannot skip the short windup.
+	cast.set_process(false)
+	cast.art.render(2 * STEP)
+	if preview:
+		await _sieve_frame("sieve-" + label + "-lift")
+	if focused:
+		cast.art.state.target_body.position += Vector2(9, 4)
+	else:
+		var moving: Node2D = cast.art.state.targets[0].body
+		moving.position += Vector2(9, 4)
+	var falling_frames := 7 if focused else 4
+	_step(falling_frames)
+	cast.art.render(falling_frames * STEP)
+	_check(stage.build_hits == 0, label + " windup precedes all damage")
+	var endpoints: Array = [cast.art.aim] if focused else cast.art.state.points.duplicate()
+	_check(endpoints.size() == expected, label + " shows one destination per selected enemy")
+	_check(cast.art.sprites.any(func(s): return s.visible and s.texture != null and s.region_rect.has_area()),
+			label + " draws textured frames")
+	_check(_sheet_count(cast.art, "roller_garnet") == expected, label + " draws one incandescent grain per destination")
+	_check(_sheet_count(cast.art, "recipe_lamp_bowl") == 0 and _sheet_count(cast.art, "star_glyph") == 0,
+			label + " never displays the old floating bowl or glyph")
+	if preview:
+		await _sieve_frame("sieve-" + label + "-fall")
+	_step(10)
+	cast.set_process(true)
+	# Let the old sieve end before photographing the impact, as happens during play.
+	cast._process(10 * STEP)
+	var hit_nodes: Array[Node] = []
+	var layer: Node = stage.hd_view.world_view.attack_effects if use_hd else stage.effects
+	for node in layer.get_children():
+		if node.get_meta("skill_id", "") == art_id and not node.is_queued_for_deletion() and node.art.event_name == impact:
+			hit_nodes.append(node)
+			node.set_process(false)
+			node.art.render(0.06)
+	var hurt: Array = stage.enemies.filter(func(e): return e.hp < e.max_hp)
+	_check(hurt.size() == expected and stage.build_hits == expected, label + " each selected dummy is hit once")
+	_check(hit_nodes.size() == expected, label + " creates one impact for each real hit")
+	for target in hurt:
+		_check(target.body.position in endpoints and hit_nodes.any(func(n): return n.art.aim == target.body.position),
+				label + " falling sand and impact agree with the hurt dummy's current position")
+	if count == 5:
+		_check(stage.enemies[0].hp == stage.enemies[0].max_hp, label + " prefers unmarked targets")
+	if preview:
+		await _sieve_frame("sieve-" + label + "-impact")
+	for node in hit_nodes:
+		node.set_process(true)
+	_step(20)
+	_check(stage.build_hits == expected, label + " fading sparks cannot deal extra damage")
+
+func _sieve_frame(label: String) -> void:
+	await process_frame
+	await RenderingServer.frame_post_draw
+	_check(root.get_texture().get_image().save_png(output.path_join(label + ".png")) == OK, label + " captured")
+
+func _sheet_count(art, key: String) -> int:
+	var texture: Texture2D = art.PALETTE.texture_for(art._sheet(key), art.id)
+	return art.sprites.filter(func(sprite): return sprite.visible and sprite.texture == texture).size()
 
 func _effect(id: String,event: String) -> Node:
 	var parent: Node = stage.hd_view.world_view.attack_effects if use_hd else stage.effects

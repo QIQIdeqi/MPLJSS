@@ -6,6 +6,8 @@ const EXTRA := preload("res://scripts/simple_family_sheets.gd").SHEETS
 const QUALITY_IDS := preload("res://scripts/skills/quality_skill_catalog.gd").NEW_IDS
 const QUALITY_ART := preload("res://scripts/skills/quality_skill_fx.gd")
 const RUNE_ART := preload("res://scripts/skills/quality_rune_fx.gd")
+const CONTACT := preload("res://scripts/fx/skill_contact_feedback.gd")
+const HAZARD := preload("res://scripts/fx/hazard_ground_ink.gd")
 
 var source := Vector2.ZERO
 var aim := Vector2.ZERO
@@ -24,6 +26,10 @@ var ink := Color.WHITE
 
 func _sheet(key: String) -> Texture2D:
 	var tex: Texture2D = EXTRA[key] if EXTRA.has(key) else super._sheet(key)
+	if id == HAZARD.SPORE_FX:
+		return PALETTE.texture_for(tex, PALETTE.DATA.ATTRIBUTE_AETHER)
+	if id == CONTACT.ID:
+		return PALETTE.texture_for(tex, state.attribute)
 	if id == RUNE_ART.ID and event_name in ["focus", "focus_hit"]:
 		return PALETTE.texture_for(tex, String(state.get("host", "")))
 	return tex
@@ -34,7 +40,7 @@ func setup(info: Dictionary) -> void:
 	event_name = String(info.event)
 	state = info.get("state", info)
 	source = state.get("origin", info.get("from", Vector2.ZERO))
-	aim = state.get("target", info.get("target", source))
+	aim = info.get("target", source) if event_name == "bolt_flight" else state.get("target", info.get("target", source))
 	forward = state.get("direction", source.direction_to(aim))
 	if forward.is_zero_approx():
 		forward = Vector2.RIGHT
@@ -48,10 +54,15 @@ func setup(info: Dictionary) -> void:
 
 
 func render(delta: float) -> bool:
-	if id in QUALITY_IDS or id == RUNE_ART.ID:
+	if id in QUALITY_IDS or id == RUNE_ART.ID or id == CONTACT.ID or id == HAZARD.SPORE_FX:
 		cursor = 0
 		draw_order = 0
-		var active := RUNE_ART.render(self, delta) if id == RUNE_ART.ID else QUALITY_ART.render(self, delta)
+		var active: bool
+		match id:
+			HAZARD.SPORE_FX: active = HAZARD.spore_wafts(self)
+			CONTACT.ID: active = CONTACT.render(self, delta)
+			RUNE_ART.ID: active = RUNE_ART.render(self, delta)
+			_: active = QUALITY_ART.render(self, delta)
 		if not active:
 			return false
 		for i in range(cursor, sprites.size()):
@@ -137,31 +148,40 @@ func _splash(at: Vector2, span: float, progress: float) -> void:
 
 func _wash() -> void:
 	var sweep_end := float(state.get("sweep_end", 0.31))
-	var sweep := clampf((time - impact) / maxf(sweep_end - impact, 0.001), 0.0, 1.0)
+	var returning := int(state.get("reverse_level", 0)) > 0 and time >= 0.50
+	var sweep_time := maxf(impact, sweep_end - (time - 0.50)) if returning else time
+	var sweep := clampf((sweep_time - impact) / maxf(sweep_end - impact, 0.001), 0.0, 1.0)
 	var ray := forward.rotated(arc * sweep)
 	var mouth := source + ray * 10.0
 	billboard("water_glass", 0.46, mouth, 17.0, 19.0, 24.0, ink, -0.45 * signf(ray.x))
 	if time >= impact:
+		var since_sweep := time - (0.50 + sweep_end - impact if returning else sweep_end)
+		var jet_ink := Color(1.0,1.0,1.0,1.0 - smoothstep(0.0,0.075,since_sweep))
 		var reach := maxf(radius - 10.0, 1.0)
 		var center := mouth + ray * reach * 0.5
 		# The original jet occupies only the middle of its crop. Its upright face
 		# provides water depth while keeping its ground footprint ten pixels wide.
 		var depth := Vector3.DOWN * 27.0 + _ground(ray.orthogonal() * width * 0.45)
 		quad("water_jet", sweep, _point(center, 12.0), _ground(ray * reach), depth,
-			Color(0.20, 0.81, 0.84, ink.a))
+			Color(0.20, 0.81, 0.84, jet_ink.a))
 		ground("water_jet", sweep, center, 15.0, ray * reach, ray.orthogonal() * width,
-			Color(0.82, 1.0, 0.98, ink.a))
+			Color(0.82, 1.0, 0.98, jet_ink.a))
+		if state.has("direct_at") and time < impact + 0.13:
+			var at: Vector2 = state.direct_at
+			billboard("water_crown", clampf((time - impact) / 0.13, 0.0, 1.0), at, 10, 25, 27)
 
 
 func _baffle() -> void:
 	var slap := smoothstep(0.0, 1.0, wind)
 	var plate_dir := forward.rotated(-arc * 0.5 + arc * slap)
 	var center := source + plate_dir * radius * 0.52
+	var plate_ink := Color(0.68,0.89,0.95,1.0 - smoothstep(0.05,0.61,after))
 	quad("water_shutter", 0.35, _point(center, 11.0), _ground(plate_dir * radius * 0.92),
-		_ground(plate_dir.orthogonal() * 13.0) + Vector3.DOWN * 19.0, ink)
+		_ground(plate_dir.orthogonal() * 13.0) + Vector3.DOWN * 19.0, plate_ink)
 	if time >= impact:
-		ground("water_crest", after, source + forward * radius * 0.63, 4.0, side * radius * 1.24,
-			forward * radius * 0.64, ink)
+		var leading := source + forward * radius * 0.53 + side * radius * ease(after,0.42) * 0.33
+		ground("water_crest", 0.23 + after * 0.65, leading, 4.0, side * radius * 0.78,
+			forward * radius * 0.65, ink)
 
 
 func _rain() -> void:
@@ -255,7 +275,10 @@ func _fork() -> void:
 			16.0, 4.0, ink, PI * 0.5 + shake * sign_value)
 	if time >= impact:
 		var span := radius * 2.0 * lerpf(0.88, 1.0, ease(after, 0.40))
-		ground("wax_resonance", after, aim, 3.0, Vector2.RIGHT * span, Vector2.DOWN * span, ink)
+		ground("wax_resonance", 0.15 + 0.77 * after, aim, 3.0, Vector2.RIGHT * span, Vector2.DOWN * span, ink)
+		var ring := 1.0 - smoothstep(0.0, 0.36, after)
+		if ring > 0.0:
+			billboard("aether_knot", 0.21 + after, aim, 20, 20, 23, Color(0.94,0.84,1.0,ring))
 
 
 func _record() -> void:

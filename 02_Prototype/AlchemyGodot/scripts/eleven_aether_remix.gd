@@ -50,6 +50,13 @@ static func _boiling_distillate(p) -> void:
 		var warm := age / 0.40
 		p.billboard("aether_simmer", warm, p.state.pos, 3.0, 24.0 + warm * 24.0, 13.0 + warm * 5.0)
 		return
+	var returning := bool(p.state.get("reversal", false)) and age >= 0.72
+	var pass_time := age - (0.72 if returning else 0.40)
+	if pass_time < 0.32:
+		var travel := end.direction_to(start) if returning else start.direction_to(end)
+		var width := 57.6 * float(p.state.get("area_scale", 1.0))
+		p.ground("aether_simmer", 0.28 + 0.48 * pass_time / 0.32, p.state.pos, 4.0,
+				travel * 18.0, travel.orthogonal() * width, Color(0.95,0.84,1.0))
 	# Each vent stays rooted where the damaging front passed, then falls back into its own pool.
 	for index in 5:
 		var along := index * 0.25
@@ -64,8 +71,11 @@ static func _boiling_distillate(p) -> void:
 		var at := start.lerp(end, along)
 		var fade := 1.0 - smoothstep(0.66, 1.0, phase)
 		var tint := Color(1, 1, 1, fade)
-		p.billboard("aether_simmer", phase, at, 3.0, 58.0, 16.0, tint)
-		p.billboard("aether_eruption", phase, p.state.vents[index], 25.0, 47.0, 57.0, tint)
+		var area := float(p.state.get("area_scale", 1.0))
+		p.billboard("aether_simmer", phase, at, 3.0, 58.0 * area, 16.0, tint)
+		var plume := 1.0 - smoothstep(0.22, 0.92, phase)
+		p.billboard("aether_eruption", phase, p.state.vents[index], 13.0 + 11.0 * plume,
+				(39.0 + 8.0 * plume) * area, 28.0 + 30.0 * plume, tint)
 
 
 static func _vital_scales(p) -> void:

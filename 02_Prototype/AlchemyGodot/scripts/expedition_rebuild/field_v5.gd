@@ -117,6 +117,7 @@ func _ready() -> void:
 	previous.queue_free()
 	world_events = V5_EVENTS.new()
 	world_events.setup(self)
+	world_events.restore_checkpoint(incoming_run.get("world_events", {}))
 	for key: Vector2i in chunks:
 		world_events.set_chunk_sites(key,chunks[key].get("sites",[]))
 		encounter.add_chunk(key,chunks[key],boss_gates.get(key,{}))
@@ -144,7 +145,7 @@ func _restore_quality_location() -> void:
 			_enter_chamber(boss_gates[key])
 			var bounds := _rift_arena.grow(-24)
 			place_player_for_gate(position_in_run.clamp(bounds.position, bounds.end))
-			boss.entry.hp = clampf(float(incoming_run.get("resume_boss_hp", boss.max_hp)), 1, boss.max_hp)
+			_restore_boss_checkpoint()
 			boss_fight_seconds = float(incoming_run.get("resume_fight_time", 0))
 		else:
 			place_player_for_gate(spawn_position)
@@ -799,10 +800,10 @@ func _advance_ordinary_spawns(delta: float) -> void:
 	_refresh_ordinary_attack_budget(slots.x,slots.y)
 
 func skill_damage_multiplier() -> float:
-	return WILDS_CURVE.skill_damage_scale(level)
+	return WILDS_CURVE.skill_damage_scale(level) * talent_run.attack_scale()
 
 func max_health() -> float:
-	return WILDS_CURVE.hero_hp(MAX_HP,level)
+	return WILDS_CURVE.hero_hp(MAX_HP,level) + talent_run.extra_health()
 
 func wilds_event_hp_multiplier(kind: int) -> float:
 	return WILDS_CURVE.common_hp_scale(kind,level,true)
@@ -1081,12 +1082,14 @@ func _hurt_v5_boss(entry: Dictionary, damage: float) -> float:
 	entry.erase("_family_cast")
 	var dealt := minf(apply_skill_vulnerability(entry,damage),float(entry.hp))
 	entry.hp-=dealt
+	_talent_skill_hit(entry, cast, dealt)
 	FAMILY_HITS.resolve(self, entry, cast, dealt)
 	show_enemy_hit_feedback(entry,dealt)
 	if entry.hp>0.0:
 		return dealt
 	var body = boss.body
 	var at: Vector2 = body.position
+	_talent_enemy_defeated(entry, at)
 	defeated_art[body]=boss.art
 	enemies.erase(entry)
 	FAMILY_HITS.on_death(self, entry)

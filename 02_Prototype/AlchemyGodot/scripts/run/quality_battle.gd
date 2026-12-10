@@ -28,6 +28,14 @@ func setup(field: Node, ids: Array) -> void:
 		if CATALOG.recipe_index(id) > 0 and not planned.has(id):
 			planned.append(id)
 
+func configure_talents(ranks: Dictionary, run_id: String, fixed_rune := "", carries_furnace := false) -> void:
+	if runes.talent_configured:
+		return
+	activate_level(1)
+	runes.configure_talents(ranks, planned.is_empty(), fixed_rune, carries_furnace)
+	if runes.has_talent("c2") and not run_id.is_empty():
+		runes.enqueue("%s:level:2" % run_id)
+
 func activate_level(level: int) -> void:
 	var count := mini(planned.size(), clampi(level + 1, 2, 5))
 	if count == active.size():
@@ -58,6 +66,8 @@ func advance(delta: float, fighting: bool) -> void:
 			continue
 		last = {"label":chosen.label, "members":chosen.members.duplicate(), "kind":chosen.kind}
 		occurrences[last.label] = int(occurrences.get(last.label, 0)) + 1
+		if runes.has_talent("c7"):
+			runes.recharge_reaction(active,chosen.members,0.5*clampi(int(runes.talent_ranks.c7),1,2))
 		var share := float(chosen.power) / float(chosen.members.size())
 		for id in chosen.members:
 			shares[id] = share

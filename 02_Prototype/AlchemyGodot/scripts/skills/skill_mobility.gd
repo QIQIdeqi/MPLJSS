@@ -17,6 +17,9 @@ var _feather_walk_scale := 1.0
 var _return_left := 0.0
 var _may_open_return := false
 var _dew_charge := 0.0
+var _dew_visual := {}
+var _dash_visual := {}
+var _return_visual := {}
 var _dew_interrupted := false
 var _quality_dash := {}
 var _quality_feather := {}
@@ -29,6 +32,11 @@ func setup(skills: SkillManager, player: Node2D, play_fx: Callable) -> void:
 	_player.set("resolve_gate_dodge", _take_gate)
 
 func clear() -> void:
+	for visual in [_dew_visual, _dash_visual, _return_visual]:
+		visual.finished = true
+	_dew_visual = {}
+	_dash_visual = {}
+	_return_visual = {}
 	walk_speed_scale = 1.0
 	_feather_charge = 0.0
 	_feather_left = 0.0
@@ -56,6 +64,13 @@ func tick(delta: float, at: Vector2, enemies: Array, context: Dictionary) -> voi
 	_dew_interrupted = false
 
 func interrupt_dew() -> void:
+	if not _dew_visual.is_empty():
+		var progress := float(_dew_visual.progress)
+		_dew_visual.finished = true
+		_dew_visual = {}
+		var runtime := _skills.runtime_for(DEW_TONIC)
+		if runtime != null and _dew_charge > 0.18:
+			_emit(runtime, "spill", _player.position, _player.position, 0, 0.17, false, {"progress":progress})
 	_dew_charge = 0.0
 	_dew_interrupted = true
 	if _skills != null and _skills.quality_mode:
@@ -93,6 +108,8 @@ func choose_dodge(at: Vector2, heading: Vector2, ordinary_ready: bool, base_dist
 	var return_wind := _skills.runtime_for(RETURN_WIND)
 	if _return_left > 0.0 and _available(return_wind):
 		_return_left = 0.0
+		_return_visual.finished = true
+		_return_visual = {}
 		_may_open_return = false
 		if _skills.quality_mode:
 			var scale := _begin_dash(return_wind, at, 0.0, 3.5, base_distance)
@@ -121,6 +138,10 @@ func choose_dodge(at: Vector2, heading: Vector2, ordinary_ready: bool, base_dist
 	return scale
 
 func on_dodge_finished(at: Vector2, heading: Vector2) -> void:
+	if not _dash_visual.is_empty():
+		_dash_visual.tip = at
+		_dash_visual.closed = true
+		_dash_visual = {}
 	if not _quality_dash.is_empty():
 		var d := _quality_dash
 		_quality_dash = {}
@@ -132,7 +153,8 @@ func on_dodge_finished(at: Vector2, heading: Vector2) -> void:
 		var runtime := _skills.runtime_for(RETURN_WIND)
 		if _available(runtime):
 			_return_left = float(runtime.value("window"))
-			_emit(runtime, "ready", at, at + heading, 0, _return_left, true)
+			_return_visual = {"finished":false}
+			_emit(runtime, "ready", at, at + heading, 0, _return_left, true, _return_visual)
 	_may_open_return = false
 	if independent != null:
 		independent.finish_ordinary_dodge(at)
@@ -148,6 +170,8 @@ func _take_gate(at: Vector2) -> Variant:
 		return null
 	var target: Variant = independent.use_gate(at, true)
 	if target is Vector2:
+		_return_visual.finished = true
+		_return_visual = {}
 		_may_open_return = false
 		_return_left = 0.0
 	return target
@@ -183,18 +207,24 @@ func _tick_feather(delta: float, at: Vector2, moving: bool) -> void:
 func _tick_dew(delta: float, at: Vector2, enemies: Array, moving: bool, context: Dictionary) -> void:
 	var runtime := _skills.runtime_for(DEW_TONIC)
 	var heal: Callable = context.get("heal", Callable())
-	if runtime == null or not heal.is_valid():
-		_dew_charge = 0.0
-		return
-	if not _available(runtime) or not moving or _dew_interrupted or (float(context.get("missing_health", 0.0)) <= 0.0 and _skills.rune_rank(runtime.skill_id, "store") == 0):
-		_dew_charge = 0.0
-		return
-	if _skills.nearest_enemy(at, runtime.range_px(), enemies).is_empty():
+	if not _available(runtime) or not heal.is_valid() or not moving or _dew_interrupted \
+			or (float(context.get("missing_health", 0.0)) <= 0.0 and _skills.rune_rank(runtime.skill_id, "store") == 0) \
+			or _skills.nearest_enemy(at, runtime.range_px(), enemies).is_empty():
+		if not _dew_visual.is_empty():
+			_dew_visual.finished = true
+			_dew_visual = {}
 		_dew_charge = 0.0
 		return
 	_dew_charge += delta
-	if _dew_charge < float(runtime.value("charge_time")):
+	var duration := float(runtime.value("charge_time"))
+	if _dew_charge < duration:
+		if _dew_visual.is_empty():
+			_dew_visual = {"progress":0.0, "finished":false}
+			_emit(runtime, "charge", at, at, 0, duration, true, _dew_visual)
+		_dew_visual.progress = _dew_charge / duration
 		return
+	_dew_visual.finished = true
+	_dew_visual = {}
 	_dew_charge = 0.0
 	_start(runtime)
 	var amount := float(runtime.value("heal"))
@@ -206,13 +236,16 @@ func _heal_dew(runtime: SkillRuntime, at: Vector2, heal: Callable, amount: float
 		_emit(runtime, "heal", at, at, side, 0.0)
 
 func _play_dodge(runtime: SkillRuntime, from: Vector2, target: Vector2) -> void:
-	_emit(runtime, "dash", from, target, 0, 0.0, true)
+	_dash_visual = {"tip":from, "closed":false}
+	_emit(runtime, "dash", from, target, 0, 0.0, true, _dash_visual)
 
-func _emit(runtime: SkillRuntime, event: String, from: Vector2, target: Vector2, side: int, duration: float, follow := false) -> void:
+func _emit(runtime: SkillRuntime, event: String, from: Vector2, target: Vector2, side: int, duration: float, follow := false, visual := {}) -> void:
 	if _play_fx.is_valid():
 		var info := {"skill_id":runtime.skill_id, "event":event, "from":from, "target":target,
 			"color":runtime.config.get("color", Color.WHITE), "radius":24.0,
 			"duration":duration, "split_side":side}
 		if follow:
 			info.follow = _player
+		if not visual.is_empty():
+			info.state = visual
 		_play_fx.call(info)

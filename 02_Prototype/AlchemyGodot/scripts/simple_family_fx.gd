@@ -13,7 +13,7 @@ var art := Painter.new()
 
 
 static func supports(id: String) -> bool:
-	return id in IDS or id in Painter.QUALITY_IDS or id == Painter.RUNE_ART.ID
+	return id in IDS or id in Painter.QUALITY_IDS or id in [Painter.RUNE_ART.ID, Painter.CONTACT.ID, Painter.HAZARD.SPORE_FX]
 
 
 func start(info: Dictionary) -> void:

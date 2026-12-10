@@ -3,6 +3,7 @@ extends RefCounted
 ## clipped endpoints, hit timestamps, and remaining armour layers.
 
 const BEAM_TINTS := [Color("#d9e5ff"), Color("#f1dbff"), Color("#d3ffe2")]
+const JAWS_CLOSED_FRAME := 0.36
 
 static func draw(p) -> void:
 	match p.id:
@@ -33,7 +34,7 @@ static func _prism(p) -> void:
 			var tint: Color = BEAM_TINTS[i]
 			tint.a = 1.0 - smoothstep(0.34, 1.0, progress)
 			p.ground("crystal_ray", fposmod(progress + 0.2 * i, 1.0),
-				jewel + ray * 0.5, 9.0, ray, ray.normalized().orthogonal() * 18.0, tint)
+				jewel + ray * 0.5, 9.0, ray, ray.normalized().orthogonal() * 18.0 * float(p.state.get("area_scale", 1.0)), tint)
 	var opening := lerpf(0.68, 1.0, smoothstep(0.0, 0.13, t))
 	var clear := 1.0 - smoothstep(0.25, 0.34, t)
 	p.billboard("crystal_prism", clampf(t / 0.34, 0.0, 1.0), jewel, 19.0,
@@ -41,13 +42,21 @@ static func _prism(p) -> void:
 
 static func _jaws(p) -> void:
 	var t: float = p.time
+	var impact_at := float(p.state.get("impact_at", JAWS_CLOSED_FRAME))
+	if not is_equal_approx(impact_at, JAWS_CLOSED_FRAME):
+		# A planted jaw closes sooner. Play its existing hold and shatter at full length.
+		if t < impact_at:
+			t *= JAWS_CLOSED_FRAME / impact_at
+		else:
+			t = JAWS_CLOSED_FRAME + (t - impact_at)
 	var c: Vector2 = p.state.center
 	var dir: Vector2 = p.state.dir
 	var n := dir.orthogonal()
 	var outline: PackedVector2Array = p.state.outline
-	var closing := smoothstep(0.26, 0.36, t)
+	var area := float(p.state.get("area_scale", 1.0))
+	var closing := smoothstep(0.26, JAWS_CLOSED_FRAME, t)
 	var reopening := smoothstep(1.01, 1.18, t)
-	var separation := lerpf(17.0, 8.5, closing) + reopening * 5.0
+	var separation := (lerpf(17.0, 8.5, closing) + reopening * 5.0) * area
 	# Ramp to PixelFX's fully formed row of ice blades, keep its faceted
 	# faces through the hold, then advance the same clip into its shatter.
 	var phase := lerpf(0.01, 0.50, smoothstep(0.0, 0.31, t))
@@ -62,8 +71,8 @@ static func _jaws(p) -> void:
 	for side: float in [-near_side, near_side]:
 		var outward := n * side
 		var across := c + outward * separation
-		var along := dir * (76.8 * side)
-		var span := outward * lerpf(20.0, 28.0, closing)
+		var along := dir * (76.8 * side * area)
+		var span := outward * lerpf(20.0, 28.0, closing) * area
 		# From outer heel to inner tip the teeth physically rise. Two joined
 		# faces share the crest; the wider outside face is in shadow.
 		var heel_width := 6.0 * emerged
@@ -71,7 +80,7 @@ static func _jaws(p) -> void:
 		var shade := Color(0.40, 0.36, 0.56, opacity)
 		var lit := Color(0.87, 0.85, 1.0, opacity) if side != near_side else Color(1.0, 0.97, 1.0, opacity)
 		for lobe in range(3):
-			var base := across + dir * ((lobe - 1) * 19.0) + outward * 2.0
+			var base := across + dir * ((lobe - 1) * 19.0 * area) + outward * 2.0
 			if Geometry2D.is_point_in_polygon(base, outline):
 				p.billboard("crystal_shell", 0.2 + 0.55 * closing, base, 4.0 + 4.0 * emerged,
 						50.0 * emerged, (29.0 if lobe == 1 else 24.0) * emerged, lit)
@@ -81,7 +90,7 @@ static func _jaws(p) -> void:
 			along, span, outline, lit, shoulder_height - rise)
 		# Raised facets give the near and far halves a distinct silhouette at shallow camera angles.
 		for tooth in range(3):
-			var heel := across + dir * ((tooth - 1) * 21.0 + side * 3.0)
+			var heel := across + dir * ((tooth - 1) * 21.0 + side * 3.0) * area
 			var lean := -outward * (5.0 + 4.0 * closing)
 			if not Geometry2D.is_point_in_polygon(heel, outline) or not Geometry2D.is_point_in_polygon(heel + lean, outline):
 				continue
@@ -167,7 +176,7 @@ static func _die(p) -> void:
 		var tumble := floorf(turns) + smoothstep(0.0, 1.0, within_step)
 		var angle := rotation_sign * tumble * PI / 2.0
 		p.billboard("crystal_cube", 0.4 * turns / steps, current, 19.0 + 12.0 * sin(within_step * PI),
-			47.0, 43.0, Color.WHITE, angle)
+			47.0 * float(p.state.get("area_scale", 1.0)), 43.0, Color.WHITE, angle)
 	else:
 		_die_settle(p, current, t - end_time, rotation_sign, 0 if settled else steps)
 	for i in range(1, steps):
@@ -176,7 +185,7 @@ static func _die(p) -> void:
 			continue
 		var phase := age / 0.16
 		var contact := origin + dir * (64.0 * i)
-		p.billboard("crystal_sand", phase, contact, 7.0, 37.0, 17.0,
+		p.billboard("crystal_sand", phase, contact, 7.0, 37.0 * float(p.state.get("area_scale", 1.0)), 17.0,
 			Color(1.0, 1.0, 1.0, 1.0 - smoothstep(0.73, 1.0, phase)))
 
 static func _die_settle(p, at: Vector2, age: float, direction: float, steps: int) -> void:

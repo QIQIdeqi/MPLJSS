@@ -106,6 +106,11 @@ func ground(key: String, phase: float, at: Vector2, height: float, axis: Vector2
 		cross_axis: Vector2, tint := Color.WHITE) -> void:
 	quad(key, phase, _point(at, height), _ground(axis), _ground(cross_axis), tint)
 
+func ground_texture(texture: Texture2D, at: Vector2, height: float, axis: Vector2,
+		cross_axis: Vector2, tint: Color) -> void:
+	_textured_quad(texture, Rect2(Vector2.ZERO, texture.get_size()), _point(at, height),
+			_ground(axis), _ground(cross_axis), tint)
+
 
 func _sheet(key: String) -> Texture2D:
 	return SHEETS[key]
@@ -197,10 +202,13 @@ func _draw_clipped(tex: Texture2D, polygon: PackedVector2Array, uv: PackedVector
 
 func quad(key: String, phase: float, center: Vector3, right: Vector3, down: Vector3,
 		tint := Color.WHITE) -> void:
+	var tex := PALETTE.texture_for(_sheet(key), id)
+	_textured_quad(tex, _region(tex, phase), center, right, down, tint)
+
+func _textured_quad(tex: Texture2D, region: Rect2, center: Vector3, right: Vector3, down: Vector3,
+		tint: Color) -> void:
 	if right.cross(down).length_squared() < 0.00001 or tint.a <= 0.005:
 		return
-	var tex := PALETTE.texture_for(_sheet(key), id)
-	var region := _region(tex, phase)
 	var cell := region.size
 	if cursor == sprites.size():
 		if world != null:

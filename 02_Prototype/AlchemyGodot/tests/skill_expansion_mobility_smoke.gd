@@ -1,12 +1,14 @@
 extends SceneTree
 
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
+const EXPANSION_FX := preload("res://scripts/skill_expansion_fx.gd")
 
 var _battle
 var _player
 var _manager: SkillManager
 var _checks := 0
 var _failures := 0
+var _fx: Array[Dictionary] = []
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -51,6 +53,7 @@ func _run() -> void:
 	_player.collision_mask = 0
 	_player.position = Vector2(600.0, 400.0)
 	_manager = _battle.alchemy_system.skills
+	_battle.skill_mobility.setup(_manager, _player, _capture_fx)
 	for id in [&"sk_feather_draught", &"sk_wind_boots", &"sk_return_wind_powder", &"sk_dew_tonic"]:
 		_check(_manager.add_skill(id), "equip %s through the normal manager" % id)
 	if _failures == 0:
@@ -63,6 +66,10 @@ func _run() -> void:
 	await create_timer(0.25, true, false, true).timeout
 	print("SKILL_MOBILITY_SMOKE checks=%d failures=%d" % [_checks, _failures])
 	quit(1 if _failures else 0)
+
+func _capture_fx(info: Dictionary) -> void:
+	_fx.append(info)
+	_battle.play_skill_fx(info)
 
 func _test_dodges() -> void:
 	var boots := _manager.runtime_for(&"sk_wind_boots")
@@ -124,6 +131,23 @@ func _test_movement() -> void:
 	var stopped: Dictionary = _battle.skill_action_context()
 	mobility.tick(1.05, _player.position, [], stopped)
 	_check(not stopped.moving and feather.ready(), "holding into a clamped wall produces no movement charge")
+	var phase_gate: Callable = _player.valid_dodge_destination
+	_player.valid_dodge_destination = func(_from: Vector2, to: Vector2): return _player.movement_bounds.has_point(to)
+	_player.position -= Vector2(4.0, 0.0)
+	_player.cooldown = 0.0
+	_manager.runtime_for(&"sk_wind_boots").cooldown_left = 0.0
+	_fx.clear()
+	await _press_dodge("move_right")
+	await _finish_current_dodge()
+	var dashes := _fx.filter(func(e): return e.skill_id == "sk_wind_boots" and e.event == "dash")
+	if dashes.size() == 1:
+		var dash: Dictionary = dashes[0]
+		var rendered_tip: Vector2 = dash.from + EXPANSION_FX.Motion.dash_offset(dash, dash.state, 0.2)
+		_check(dash.state.closed and rendered_tip.is_equal_approx(_player.position) and dash.from.x < rendered_tip.x and rendered_tip.x < dash.target.x,
+			"the wind ribbon ends at the wall with the player, short of the requested dash")
+	else:
+		_check(false, "a ready wind boot emits exactly one live dash for the wall test")
+	_player.valid_dodge_destination = phase_gate
 	_player.movement_bounds = old_bounds
 	_player.clamp_to_battle_bounds = old_clamp
 	await _walk_one_tick(&"move_left")
@@ -158,14 +182,21 @@ func _test_healing() -> void:
 	moving.moving = true
 	mobility.tick(1.25, _player.position, [], moving)
 	_check(dew.ready() and is_equal_approx(_battle.hp, _battle.MAX_HP - 20.0), "dew needs a living enemy in range")
+	_fx.clear()
 	mobility.tick(1.25, _player.position, foes, moving)
 	_player.dodge = 0.0
 	_check(_battle.hurt(10.0), "a real hit is accepted by field")
 	mobility.tick(1.0, _player.position, foes, moving)
 	_check(dew.ready() and is_equal_approx(_battle.hp, _battle.MAX_HP - 30.0), "receiving damage resets dew charge")
+	var charges := _fx.filter(func(e): return e.event == "charge")
+	var spills := _fx.filter(func(e): return e.event == "spill")
+	_check(charges.size() == 1 and charges[0].state.finished and spills.size() == 1
+		and is_equal_approx(float(charges[0].state.progress), float(spills[0].state.progress))
+		and not _fx.any(func(e): return e.event == "heal"), "hurt closes the live charge and spills it from its actual fill level without a healing pulse")
 	mobility.tick(1.25, _player.position, foes, moving)
 	mobility.tick(0.76, _player.position, foes, moving)
 	_check(is_equal_approx(_battle.hp, _battle.MAX_HP - 22.0) and not dew.ready(), "split leaves full ordinary healing")
+	_check(_fx.filter(func(e): return e.event == "heal").size() == 1, "completing the next dew charge emits exactly one healing pulse")
 	mobility.tick(0.12, _player.position, foes, moving)
 	_check(is_equal_approx(_battle.hp, _battle.MAX_HP - 22.0), "second split pulse is not immediate")
 	mobility.tick(0.13, _player.position, foes, moving)

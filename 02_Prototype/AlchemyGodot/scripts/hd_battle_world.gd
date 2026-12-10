@@ -812,6 +812,18 @@ func show_combat_text(at: Vector2, message: String, color: Color, look := {}) ->
 	_damage_serial += 1
 	var camera_right := camera.global_transform.basis.x if is_instance_valid(camera) else Vector3.RIGHT
 	number.position = world_at(at) + Vector3.UP * 0.85 + camera_right * side
+	var camera_up := camera.global_transform.basis.y if is_instance_valid(camera) else Vector3.UP
+	var font_size_px := number.font_size * number.pixel_size / UNITS_PER_PIXEL
+	var extent := Vector2(maxf(20, message.length() * font_size_px * 0.62 + 6.0), font_size_px + 5.0)
+	number.set_meta(&"popup_extent", extent)
+	var occupied: Array[Rect2] = []
+	for previous in damage_numbers:
+		var relative := (previous.position - number.position) / UNITS_PER_PIXEL
+		var center := Vector2(relative.dot(camera_right), -relative.dot(camera_up))
+		var size_px: Vector2 = previous.get_meta(&"popup_extent")
+		occupied.append(Rect2(center - size_px * 0.5, size_px))
+	var lane := FLOAT_TEXT.clear_lane(extent, occupied)
+	number.position += (camera_right * lane.x - camera_up * lane.y) * UNITS_PER_PIXEL
 	number.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	attack_effects.add_child(number)
 	damage_numbers.append(number)

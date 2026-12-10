@@ -20,8 +20,31 @@ func _run() -> void:
 	await physics_frame
 	stage.set_physics_process(false)
 	check(stage.quality_battle != null and stage._build_panel.visible and not stage._panel.visible,"open from actual map")
+	var console = stage._build_panel
+	console.find_child("PresetTenBolt",true,false).pressed.emit()
+	check(stage.quality_battle.runes.ten_bolt_slots and stage.test_basic_attack and console.slot_menu.item_count==10,"ten-bolt practice preset uses the real socket policy")
+	console.slot_menu.select(9)
+	console._refresh_runes()
+	console._select(console.rune_menu,"pierce")
+	console._bind()
+	check(stage.quality_battle.runes.rank("magic_bolt","pierce")==1 and stage.quality_battle.runes.slots.magic_bolt[9]!="" and console.stock_label.text.contains("10 穿透Ⅰ"),"equip special in tenth socket with two-row summary")
+	var hud = load("res://scenes/combat_hud.tscn").instantiate()
+	hud.field = stage
+	root.add_child(hud)
+	hud.open_panel("bag")
+	var grid = hud.actions.find_children("*","GridContainer",true,false)[0]
+	check(grid.columns==5 and grid.get_child_count()==10 and grid.get_child(9).text.contains("穿透Ⅰ"),"normal combat bag shows all ten cells in two rows")
+	hud.close_panel()
+	hud.free()
+	console.slot_menu.select(0)
+	console._refresh_runes()
+	var menu_types := []
+	for i in console.rune_menu.item_count:
+		menu_types.append(console.rune_menu.get_item_metadata(i))
+	check("pierce" not in menu_types and "follow" not in menu_types and "gild" in menu_types,"ten-slot list filters duplicates and incompatible runes")
 	for key in stage.BUILD_PRESETS:
 		stage._build_panel._preset(key)
+		check(not stage.quality_battle.runes.ten_bolt_slots and console.slot_menu.item_count==2,"ordinary preset restores two sockets")
 		for frame in 380:
 			stage._physics_process(1.0/60.0)
 		check(stage.quality_battle.last.kind == key,"actual clock triggers "+key)

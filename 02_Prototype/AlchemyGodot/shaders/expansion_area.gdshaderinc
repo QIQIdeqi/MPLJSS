@@ -8,6 +8,7 @@ uniform bool branch_palette = false;
 uniform vec2 heading = vec2(1.0, 0.0);
 uniform float half_angle = 0.61;
 uniform float ring_inner = 0.9;
+uniform float oil_flash = -1.0;
 
 vec2 frame_uv(vec2 uv, int frame) {
 	vec2 tile = vec2(float(frame % 8), float(frame / 8));
@@ -144,6 +145,18 @@ vec4 ground_ink(vec2 uv) {
 	}
 	vec2 tile = vec2(float(atlas_frame % 8), float(atlas_frame / 8));
 	vec4 art = texture(effect_atlas, (tile + clamp(sheet_uv, vec2(0.004), vec2(0.996))) / vec2(8.0, 3.0));
+	if (motif == 0 && oil_flash >= 0.0) {
+		// Uneven strips of the original hot oil travel through the footprint on a paid tick.
+		float crest = mix(-0.90, 0.90, smoothstep(0.0, 0.91, oil_flash));
+		float lane = p.x * 0.76 + p.y * 0.34 + sin(p.y * 8.0) * 0.11;
+		float wave = 1.0 - smoothstep(0.05, 0.41, abs(lane - crest));
+		float grain = frost_grain(floor(p * 16.0));
+		float flame = art.a * (0.60 + sprite_mix * 0.40);
+		float edge = 1.0 - smoothstep(bank - 0.14, bank, r);
+		vec3 hot = mix(ink.rgb * 0.90, vec3(1.0, 0.83, 0.44), smoothstep(0.24, 0.89, art.r));
+		return vec4(hot, wave * edge * opacity * max(flame, grain * 0.13));
+	}
+	if (motif == 0) { sprite_mix *= 0.51; }
 	art.a *= sprite_mix;
 	float light = dot(art.rgb, vec3(0.22, 0.68, 0.10));
 	vec3 print_color = branch_palette ? ink.rgb * (0.28 + light) : art.rgb;

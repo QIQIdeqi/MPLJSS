@@ -168,6 +168,7 @@ func tick(delta: float) -> void:
 			reset_distance(not discovered and next_instance == 1)
 		elif not discovered and at.distance_to(center) <= DISCOVERY:
 			discovered = true
+			_talent_discover()
 	elif state == State.ACTIVE:
 		_advance_attempt(delta, field.infinite_layout.active_chunks.has(coord), activity_range())
 	elif state == State.RESULT:
@@ -212,6 +213,7 @@ func _offer_near_retry(at: Vector2) -> bool:
 	coord = selected.chunk
 	kind = selected.kind
 	discovered = true
+	_talent_discover()
 	_retry_selected = true
 	state = State.OFFERED
 	return true
@@ -240,9 +242,19 @@ func has_navigation_marker() -> bool:
 func navigation_target() -> Vector2:
 	return center
 
+func talent_site_key() -> String:
+	return "%s:%d:%d:%d" % [field.level_id, roundi(center.x), roundi(center.y), kind]
+
+func _talent_discover() -> void:
+	if field.has_method("talent_discover_site"):
+		field.talent_discover_site(talent_site_key())
+
+func _compass_caption() -> String:
+	return field.talent_site_caption(talent_site_key()) if discovered and field.has_method("talent_site_caption") else ""
+
 func offer_caption() -> String:
 	# Do not spoil the selected encounter until the player opens the event.
-	return "开启事件" if state == State.OFFERED else ""
+	return "开启事件" + _compass_caption() if state == State.OFFERED else ""
 
 ## Query the same nearest actionable target for the HUD and F. The click
 ## path revalidates it; a moving player cannot activate a stale button.
@@ -359,6 +371,7 @@ func start() -> void:
 			return
 	interaction.clear()
 	discovered = true
+	_talent_discover()
 	used[coord] = true
 	state = State.ACTIVE
 	elapsed = 0.0
@@ -608,6 +621,9 @@ func finish(success: bool, reason := "") -> void:
 	if success:
 		_retry_sites.erase(center)
 		_reward_fountain(mastered)
+		if field.has_method("talent_complete_site"):
+			field.talent_complete_site(talent_site_key())
+			result += _compass_caption()
 		_on_event_success()
 	else:
 		# The socket survives; the attempt does not. No partial objectives,

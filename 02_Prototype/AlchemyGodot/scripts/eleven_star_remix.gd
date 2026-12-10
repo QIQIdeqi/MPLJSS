@@ -43,7 +43,7 @@ static func _ribbon(p) -> void:
 			head_dir = -head_dir
 		var at: Vector2 = state.pos - head_dir * 10.0
 		p.ground("star_burn", fposmod((t - 0.18) * 2.0, 1.0), at, 5.0,
-			head_dir * 48.0, head_dir.orthogonal() * 32.0)
+			head_dir * 48.0, head_dir.orthogonal() * 32.0 * float(state.get("area_scale", 1.0)))
 
 ## Wrap one continuous upstream frame along the actual path, including partial deployment and ash.
 static func _ribbon_span(p, key: String, phase: float, start: float, end: float,
@@ -52,6 +52,7 @@ static func _ribbon_span(p, key: String, phase: float, start: float, end: float,
 		return
 	var path: PackedVector2Array = p.state.points
 	var total: float = p.state.length
+	width *= float(p.state.get("area_scale", 1.0))
 	var centers := PackedVector2Array()
 	var fractions := PackedFloat32Array()
 	var walked := 0.0
@@ -111,10 +112,11 @@ static func _moths(p) -> void:
 		hits = int(state.hits.get(body.get_instance_id(), 0))
 	for i in 3:
 		var launch := 0.20 + float(i) * 0.22
-		var contact := launch + 0.20
+		var dive_time := float(state.get("dive_time", 0.20))
+		var contact := launch + dive_time
 		if (int(state.moth_mask) & (1 << i)) != 0:
 			var at: Vector2 = state.moths[i]
-			var dive := clampf((t - launch) / 0.20, 0.0, 1.0)
+			var dive := clampf((t - launch) / dive_time, 0.0, 1.0)
 			var height := 23.0 + 10.0 * sin(dive * PI)
 			var bank := at.direction_to(c).x * lerpf(0.12, 0.44, dive)
 			p.billboard("star_moth", fposmod(t * 1.9 + i * 0.31, 1.0), at, height,
@@ -125,7 +127,9 @@ static func _moths(p) -> void:
 
 static func _stamp(p) -> void:
 	var state: Dictionary = p.state
-	var t: float = p.time
+	# The old demo lands at .42 s; the production cast and its trap land at .45 s.
+	var contact := float(state.get("impact_at", 0.42))
+	var t := 0.42 * minf(float(p.time) / contact, 1.0) + maxf(0.0, float(p.time) - contact)
 	var c: Vector2 = state.center
 	var d: Vector2 = state.dir
 	var n := d.orthogonal()
@@ -165,6 +169,10 @@ static func _stamp(p) -> void:
 	if t >= 0.42:
 		var hit_time := clampf((t - 0.42) / 0.36, 0, 1)
 		var dust_alpha := 1.0 - smoothstep(0.63, 1.0, hit_time)
+		var flash := 1.0 - smoothstep(0.0, 0.19, hit_time)
+		if flash > 0.0:
+			p.ground_clipped("star_glyph", 0.45, c, 2.2, face * 0.94, depth * 0.94, outline,
+					Color(1.0, 0.88, 0.65, flash))
 		# The crop contains the low dust plumes and ejected hot fragments from ground-slam.
 		for side: float in [-1.0, 1.0]:
 			var foot := c + n * 29.0 * side + d * 12.0
@@ -202,8 +210,9 @@ static func _flail(p) -> void:
 		lateral = p.state.dir
 	# The cropped comet nose meets the damaging head; its tail points back along the swing.
 	var tangent := -lateral
-	var size := lerpf(31.0, 55.0, heat)
+	var head_scale := float(p.state.get("area_scale", 1.0))
+	var size := lerpf(31.0, 55.0, heat) * head_scale
 	p.ground("star_coal", fposmod(t * 1.8, 1.0), head - tangent * 0.24 * size, 11.0,
 		tangent * size, tangent.orthogonal() * size * 0.74, Color(1, 1, 1, alpha * heat))
-	p.billboard("star_hammerstone", fposmod(t * 2.6, 1.0), head, 13.0, 32.0, 30.0,
+	p.billboard("star_hammerstone", fposmod(t * 2.6, 1.0), head, 13.0, 32.0 * head_scale, 30.0 * head_scale,
 		Color(1, 1, 1, alpha), minf(0.82, t) * 3.8)

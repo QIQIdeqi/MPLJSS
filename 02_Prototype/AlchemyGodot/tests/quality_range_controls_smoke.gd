@@ -5,6 +5,7 @@ extends SceneTree
 const MENU := "res://scenes/menu.tscn"
 const STAGE := "res://scenes/skill_test_stage.tscn"
 const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
+const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
 const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 var checks := 0
 var failures: Array[String] = []
@@ -129,6 +130,15 @@ func _run() -> void:
 	check(stage.quality_battle.runes.rank("sk_calcite_anvil", "split") == 3, "rune and rank applied without restarting")
 	control("RemoveRune").pressed.emit()
 	check(stage.quality_battle.runes.rank("sk_calcite_anvil", "split") == 0, "removing rune applies immediately")
+	control("RuneSocket").get_popup().index_pressed.emit(1)
+	check(choose(control("RuneChoice"), "push_distance") and stage.quality_battle.runes.rank("sk_calcite_anvil", "push_distance") == 1, "new push rune equips through actual second-slot selector")
+	rank_box.get_popup().index_pressed.emit(2)
+	check(stage.quality_battle.runes.rank("sk_calcite_anvil", "push_distance") == 3, "new push rune can be raised to tier three in the test UI")
+	check(not choose(control("RuneChoice"), "heal_up"), "incompatible healing rune hidden from anvil")
+	if not screenshot_dir.is_empty():
+		await _capture("numeric-rune-selection")
+	await check_base_rune_trials(tabs)
+	control("RemoveRune").pressed.emit()
 	control("Fold").pressed.emit()
 	check(control("ActiveSkills").is_visible_in_tree(), "folded view still identifies the actual build")
 	control("Fold").pressed.emit()
@@ -141,10 +151,79 @@ func _run() -> void:
 	check(stage.quality_battle.active == ["sk_calcite_anvil", "sk_pulse_bandage", "sk_dual_chamber_needle"], "family demos restore the player build")
 	control("LegacyMode").pressed.emit()
 	check(stage.quality_battle == null and stage._panel.is_visible_in_tree(), "legacy practice remains accessible")
+	var shortcut := stage._panel.find_child("OpenBaseRuneTrials", true, false) as Button
+	if check(shortcut != null and shortcut.is_visible_in_tree(), "legacy practice offers current base rune trials"):
+		shortcut.pressed.emit()
+		check(panel.is_visible_in_tree() and tabs.current_tab == 3 and stage.quality_battle != null,
+			"legacy shortcut opens an active base rune trial")
 	change_scene_to_file(STAGE)
 	await scene_changed
 	check(current_scene.quality_battle != null and current_scene._build_panel.is_visible_in_tree(), "running the range scene directly opens the five-slot controls")
 	_finish()
+
+func check_base_rune_trials(tabs: TabBar) -> void:
+	var original_skills: Array = stage.quality_battle.active.duplicate()
+	if not check(tabs.tab_count > 3, "base runes have a dedicated tab"):
+		return
+	tabs.current_tab = 3
+	var choices := control("BaseRuneChoice") as OptionButton
+	var tiers := control("BaseRuneTier") as OptionButton
+	if not check(choices != null and tiers != null and choices.is_visible_in_tree() and tiers.is_visible_in_tree(),
+			"base rune selectors visible without selecting a host or socket"):
+		tabs.current_tab = 1
+		return
+	check(tiers.selected == 1 and tiers.item_count == 4, "trials start at tier one and offer an unruned baseline")
+	for rune: String in ["quick", "damage_up", "area_up", "heal_up", "control_time", "cast_range", "zone_time", "push_distance", "shot_speed"]:
+		if not check(choose(choices, rune) and stage.quality_battle.active.size() == 1, "opens single-skill trial for " + rune):
+			continue
+		var host: String = stage.quality_battle.active[0]
+		var inventory = stage.quality_battle.runes
+		var slot: int = inventory.slots[host].find(inventory._uid(host, rune))
+		check(inventory.rank(host, rune) == 1 and slot in RUNES.supported_slots(host, rune, false),
+			"trial equips tier one in a compatible socket for " + rune)
+		if rune == "area_up":
+			check_trial_hits(host, 2, "tier one fork reaches the closer edge dummy")
+			if not screenshot_dir.is_empty():
+				await _capture("base-rune-area-trial")
+		elif rune == "cast_range":
+			check_trial_hits(host, 1, "tier one casting range reaches a stationary target")
+		tiers.get_popup().index_pressed.emit(0)
+		check(stage.quality_battle.active == [host] and stage.quality_battle.runes.rank(host, rune) == 0,
+			"baseline removes the rune and preserves the trial skill for " + rune)
+		if rune == "area_up":
+			check_trial_hits(host, 1, "baseline fork hits only the central dummy")
+		elif rune == "cast_range":
+			check_trial_hits(host, 0, "baseline casting range cannot reach any stationary target")
+		tiers.get_popup().index_pressed.emit(3)
+		check(stage.quality_battle.active == [host] and stage.quality_battle.runes.rank(host, rune) == 3,
+			"tier three reaches the live trial for " + rune)
+		if rune == "area_up":
+			check_trial_hits(host, 3, "tier three fork reaches both edge dummies")
+		tiers.get_popup().index_pressed.emit(1)
+	tabs.current_tab = 1
+	check(stage.quality_battle.active == original_skills and stage.quality_battle.runes.rank("sk_calcite_anvil", "push_distance") == 3,
+		"leaving trials restores the original skills and equipped rune")
+	var choices_restored := control("RuneChoice") as OptionButton
+	var restored_slot := control("RuneSocket") as OptionButton
+	check(restored_slot.selected == 1 and choices_restored.selected >= 0
+		and choices_restored.get_item_metadata(choices_restored.selected) == "push_distance",
+		"leaving trials restores the selected manual socket")
+
+func check_trial_hits(host: String, expected: int, message: String) -> void:
+	var targets: Array = stage.enemies.duplicate()
+	var before := PackedFloat64Array()
+	for target: Dictionary in targets:
+		before.append(float(target.hp))
+	# Long enough for the initial cast to land, shorter than either host's next cast.
+	for frame in 45:
+		stage._physics_process(1.0 / 30.0)
+	var struck := 0
+	for i in targets.size():
+		if float(targets[i].hp) < before[i]:
+			struck += 1
+	var casts := int(stage.build_casts.get(host, 0))
+	check(struck == expected and casts == (0 if expected == 0 else 1),
+		"%s (%d targets hit, %d casts)" % [message, struck, casts])
 
 func observe_family(family: String) -> bool:
 	var target: Dictionary = stage.enemies[0]
@@ -178,5 +257,8 @@ func observe_family(family: String) -> bool:
 	return false
 
 func _finish() -> void:
+	if is_instance_valid(current_scene):
+		current_scene.free()
+	await process_frame
 	print("QUALITY_RANGE_CONTROLS checks=%d failures=%d" % [checks,failures.size()])
 	quit(0 if failures.is_empty() else 1)

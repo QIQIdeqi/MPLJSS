@@ -19,6 +19,7 @@ const ACID_PIXEL_RANGE := preload("res://shaders/acid_pixelfx_range.gdshader")
 const ACID_LIQUID := preload("res://scripts/acid_liquid_fx.gd")
 const MIST_ZONE := preload("res://art/vfx/v2/pixelfx/mist_zone.png")
 const CRYSTAL_IMPACT := preload("res://art/vfx/v2/pixelfx/crystal_impact.png")
+const RUNE_BURST := preload("res://art/vfx/family/starfire/star_impact.png")
 const OBSIDIAN_IMPACT := preload("res://art/vfx/v2/pixelfx/obsidian_impact.png")
 const NEEDLE_FLIGHT := preload("res://art/vfx/v2/pixelfx/needle_flight.png")
 const SPIRIT_GEL_FLIGHT := preload("res://art/vfx/v2/spirit_gel/spirit_gel_flight_24f.png")
@@ -380,6 +381,7 @@ func _impact(event_tint: Color) -> void:
 			_library_burst(CRYSTAL_IMPACT, 0.54, world_radius * 1.78 / 57.0, world_radius * 0.64, true)
 			_ground(world_radius, FOOTPRINT.Pattern.CRYSTAL, PALETTE.main_color(skill_id).darkened(0.45), PALETTE.light_color(skill_id))
 		"sk_alchemy_burst":
+			_library_burst(RUNE_BURST, 0.26, world_radius * 1.05 / (RUNE_BURST.get_width() / 6.0), world_radius * 0.17, false, 6)
 			_ground(world_radius, FOOTPRINT.Pattern.BLAST, Color("#9e3f1a"), event_tint)
 			SKILL_LIGHT.add(self, Vector3.UP * 0.13, world_radius, Color(event_tint, 0.8), 0.16, 0.4)
 		"sk_alchemy_echo":
@@ -411,9 +413,11 @@ func _library_sprite(texture: Texture2D, parent: Node3D, pixel: float) -> Sprite
 	card.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	return card
 
-func _library_burst(texture: Texture2D, duration: float, pixel: float, height: float, directional := false) -> void:
+func _library_burst(texture: Texture2D, duration: float, pixel: float, height: float, directional := false, columns := ATLAS_COLUMNS) -> void:
 	lifetime = duration
 	library_card = _library_sprite(texture, self, pixel)
+	library_card.hframes = columns
+	library_card.vframes = ATLAS_FRAMES / columns
 	library_card.position.y = height
 	var camera := _world_camera()
 	if camera:
@@ -701,6 +705,12 @@ static func show_canvas_impact(parent: Node2D, skill: String, point: Vector2, ra
 	var offset := Vector2.ZERO
 	var columns := ATLAS_COLUMNS
 	match skill:
+		"sk_alchemy_burst":
+			texture = RUNE_BURST
+			columns = 6
+			duration = 0.26
+			size = radius * 1.05 / (RUNE_BURST.get_width() / 6.0)
+			at = point + Vector2.UP * radius * 0.17
 		"sk_blast_flask":
 			texture = BOTTLE_IMPACT.BLAST
 			duration = BOTTLE_IMPACT.LIFETIME

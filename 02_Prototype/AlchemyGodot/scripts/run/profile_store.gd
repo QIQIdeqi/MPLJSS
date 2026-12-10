@@ -93,6 +93,10 @@ func _migrate_quality_skills() -> void:
 	if not save.has_section_key("quality_skills", "crafted"):
 		_migrate_crafted_skills(levels)
 	save.set_value("quality_skills", "stock", levels)
+	if old is Dictionary and not old.has("sk_soul_needle"):
+		var provenance: Dictionary = save.get_value("star_workshop","state",{}).duplicate(true)
+		provenance.gifted = {"sk_soul_needle":1}
+		save.set_value("star_workshop","state",provenance)
 	if save.has_section_key("quality_skills", "levels"):
 		save.erase_section_key("quality_skills", "levels")
 	var stored: Variant = save.get_value("quality_skills", "loadout", ["sk_soul_needle"])
@@ -278,7 +282,8 @@ static func load_save(data: ConfigFile, path: String) -> Error:
 # An old file may be opened or closed many times before its first V2 write.
 # Derive its first seed from the untouched file contents, before menus mutate it.
 static func _future_save(data: ConfigFile) -> bool:
-	return int(data.get_value("profile","schema_version",0)) > 2 or int(data.get_value("quality_skills","version",0)) > QUALITY_SAVE_VERSION
+	var star_version: Variant = data.get_value("talents","star_version",0)
+	return not star_version is int or star_version not in [0,1] or int(data.get_value("profile","schema_version",0)) > 2 or int(data.get_value("quality_skills","version",0)) > QUALITY_SAVE_VERSION
 
 static func _prepare_loaded_config(data: ConfigFile, path: String) -> Error:
 	if _future_save(data):
@@ -329,6 +334,25 @@ func restore(state: Dictionary) -> void:
 func commit_entry_ability(ability_id: String, level_id: String, entry_id: String) -> bool:
 	return commit_entry_items([] if ability_id == ABILITIES.ABILITY_INITIAL else [ability_id], level_id, entry_id)
 
+# A different destination cannot silently replace earned star-workshop benefits.
+# The entry screen first settles this checkpoint through the real field scene.
+func pending_star_return() -> Dictionary:
+	var previous: Variant = save.get_value("quality_run","active",{})
+	if not previous is Dictionary or previous.is_empty():
+		return {}
+	var old_id := str(previous.get("run_id",""))
+	if old_id.is_empty() or old_id != str(save.get_value("entry","last_id","")) or has_settled(old_id):
+		return {}
+	var old_ranks: Variant = save.get_value("talents","ranks",{})
+	var needs_migration: bool = int(save.get_value("talents","star_version",0)) == 0 and old_ranks is Dictionary and not old_ranks.is_empty()
+	var receipt: Dictionary = save.get_value("talents","migration_receipt",{})
+	if needs_migration or receipt.get("run_id","") == old_id:
+		return previous
+	var old_state: Dictionary = previous.get("state",{})
+	var star: Dictionary = old_state.get("talent_run",{})
+	var active_ranks: Dictionary = star.get("ranks",{})
+	return previous if not active_ranks.is_empty() else {}
+
 func commit_entry_items(items: Array, level_id: String, entry_id: String, quality_entry: Dictionary = {}) -> bool:
 	if level_id.is_empty() or entry_id.is_empty() or items.size() > ENTRY_ITEM_LIMIT:
 		last_error = ERR_INVALID_PARAMETER
@@ -363,15 +387,22 @@ func commit_entry_items(items: Array, level_id: String, entry_id: String, qualit
 			same = same and save.has_section_key("entry", "skill_copies") and save.get_value("entry", "skill_copies") == planned
 		last_error = OK if same else ERR_INVALID_PARAMETER
 		return same
+	if not pending_star_return().is_empty():
+		last_error = ERR_BUSY
+		return false
 	for key in counts:
 		if ability_count(key) < counts[key]:
 			last_error = ERR_UNAVAILABLE
 			return false
 	var before := snapshot()
 	if not quality_entry.is_empty():
-		if has_settled(entry_id) or not reserve_quality_skills(planned):
+		var workshop_talents = preload("res://scripts/alchemy/workshop_talents.gd")
+		var preparation: Dictionary = workshop_talents.prepare_entry(self,level_id,planned)
+		var advertised: Dictionary = quality_entry.state.get("talent_run",{}).get("prep",preparation)
+		if not preparation.ok or preparation != advertised or has_settled(entry_id) or not reserve_quality_skills(planned):
 			last_error = ERR_UNAVAILABLE
 			return false
+		workshop_talents.accept_entry(self,entry_id,planned,preparation)
 		save.set_value("entry", "skill_copies", planned.duplicate())
 		save.set_value("quality_run", "active", quality_entry.duplicate(true))
 	elif save.has_section_key("entry", "skill_copies"):

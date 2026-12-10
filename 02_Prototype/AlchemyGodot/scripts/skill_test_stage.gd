@@ -204,9 +204,17 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 			entry.hp = entry.max_hp
 	return dealt
 
-func open_quality_test() -> void:
+func open_quality_test(base_runes := false) -> void:
 	_panel.hide()
 	_build_panel.show()
+	if base_runes and not _build_panel.scroll.visible:
+		_build_panel.toggle_panel()
+	if base_runes and _build_panel.tabs.current_tab != BUILD_TEST_PANEL.BASE_RUNE_PAGE:
+		_build_panel.tabs.current_tab = BUILD_TEST_PANEL.BASE_RUNE_PAGE
+		return
+	if not base_runes and _build_panel.tabs.current_tab == BUILD_TEST_PANEL.BASE_RUNE_PAGE:
+		_build_panel.tabs.current_tab = 0
+		return
 	_build_panel.apply_draft()
 
 func close_quality_test() -> void:
@@ -225,8 +233,8 @@ func close_quality_test() -> void:
 	_panel.show()
 	_panel._refresh()
 
-func configure_quality_test(ids: Array, bindings: Array, actor_level: int = 4) -> bool:
-	if ids.size() > 5:
+func configure_quality_test(ids: Array, bindings: Array, actor_level: int = 4, ten_bolt_slots := false) -> bool:
+	if ids.size() > 5 or (ten_bolt_slots and not ids.is_empty()):
 		return false
 	var seen := {}
 	for id in ids:
@@ -235,6 +243,8 @@ func configure_quality_test(ids: Array, bindings: Array, actor_level: int = 4) -
 		seen[id] = true
 	var next := QUALITY_BATTLE.new()
 	next.setup(self, ids)
+	if ten_bolt_slots:
+		next.configure_talents({"c9":1},"practice")
 	next.activate_level(actor_level)
 	for bind in bindings:
 		if not bind is Dictionary:
@@ -247,7 +257,7 @@ func configure_quality_test(ids: Array, bindings: Array, actor_level: int = 4) -
 		var rune := String(bind.get("rune",""))
 		var tier := int(bind.get("level",0))
 		var slot := int(bind.get("slot",-1))
-		if tier not in [1,2,3] or rune.is_empty() or slot not in [0,1] or not String(next.runes.slots[host][slot]).is_empty() or next.runes.rank(host,rune) > 0:
+		if tier not in [1,2,3] or slot not in next.runes._legal_slots(host,rune) or not String(next.runes.slots[host][slot]).is_empty() or next.runes.rank(host,rune) > 0:
 			return false
 		# Only the test inventory creates a free item; equipping uses the production slot rules.
 		var uid := str(next.runes.next_item)
@@ -298,7 +308,8 @@ func _on_quality_skill_started(id: String) -> void:
 func prepare_quality_example(id: String, rune: String = "", resize_layout := true) -> void:
 	if quality_battle == null or (id != "magic_bolt" and id not in quality_battle.active):
 		return
-	if resize_layout and (rune in ["link","overflow","bounce","pierce"] or id == "sk_siphon_tube") and test_dummy_count < 3:
+	var fork_edges := rune == "area_up" and id == "sk_tuning_fork"
+	if resize_layout and (rune in ["link","overflow","bounce","pierce"] or id == "sk_siphon_tube" or fork_edges) and test_dummy_count < 3:
 		set_test_dummy_count(3)
 	if resize_layout and id == "sk_roasting_sieve" and test_dummy_count < 5:
 		set_test_dummy_count(5)
@@ -324,6 +335,41 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 		"sk_feather_draught", "sk_dew_tonic":
 			build_hint = "在木桩旁持续行走，观察角色增益。"
 	match rune:
+		"quick":
+			build_hint = "站在原地，观察同一时间内的施放次数。"
+		"cast_range":
+			if id == "sk_thunder_salt":
+				var base_reach := float(BUILD_SKILLS.TUNING[id].range_units) * SKILLS.UNIT
+				for i in offsets.size():
+					offsets[i] = Vector2.RIGHT.rotated(0.14 * (i - 2)) * base_reach * 1.05
+				build_hint = "木桩在雷盐原射程的 105% 处。站在原地即可测试新增射程。"
+			else:
+				build_hint = "远离木桩并比较装备前后的最远出手位置。"
+		"zone_time":
+			build_hint += " 观察同一轮场地从出现到消退的时间，以及额外生效的次数。"
+		"shot_speed":
+			if id == "sk_dual_chamber_needle":
+				for i in offsets.size():
+					offsets[i] = Vector2(180 + i * 24,0)
+			build_hint += " 比较药弹从出手到命中前排木桩的时间。"
+		"heal_up":
+			build_hint += " 已预留缺失生命，可比较同一次治疗前后的生命数值。"
+		"push_distance":
+			build_hint += " 观察木桩被推开或拉近后最终停下的位置。"
+		"control_time":
+			build_hint += " 观察冻结、夹持或减速从命中到结束的时间。"
+		"area_up":
+			if fork_edges:
+				var radius := float(BUILD_SKILLS.TUNING[id].radius_units) * SKILLS.UNIT
+				offsets[1] = offsets[0] + Vector2.DOWN * radius * 1.04
+				offsets[2] = offsets[0] + Vector2.UP * radius * 1.17
+				offsets[3] = Vector2(225,50)
+				offsets[4] = Vector2(225,-50)
+				build_hint = "音叉敲在中间木桩。观察上下两根木桩从哪一级开始被声波击中。"
+			else:
+				build_hint += " 比较实际覆盖边缘，注意哪些相邻木桩开始受到影响。"
+		"damage_up":
+			build_hint += " 比较同技能命中木桩时的伤害数值。"
 		"pierce","reversal":
 			offsets = [Vector2(65,0),Vector2(127,0),Vector2(192,0),Vector2(228,0),Vector2(255,0)]
 		"bounce":

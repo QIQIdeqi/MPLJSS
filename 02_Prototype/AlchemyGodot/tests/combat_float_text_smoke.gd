@@ -24,6 +24,10 @@ func run() -> void:
 	var edge := TEXT.classify(benchmark,4.0)
 	var heavy := TEXT.classify(17.0,4.0)
 	var burst := TEXT.classify(32.0,4.0)
+	var occupied: Array[Rect2] = [Rect2(-15,-11,30,22)]
+	check(TEXT.clear_lane(Vector2(30,22), []) == Vector2.ZERO and
+			TEXT.clear_lane(Vector2(30,22), occupied) == Vector2(0,-27),
+			"a lone hit stays above its victim and a second nearby hit gets a clear lane")
 	check(normal.tier == TEXT.Tier.NORMAL and normal.size < edge.size and edge.tier == TEXT.Tier.NORMAL,"normal sizes grow to the exact ordinary boundary")
 	check(heavy.tier == TEXT.Tier.HEAVY and heavy.size > edge.size and heavy.ink == TEXT.HONEY,"heavy is sized and colored from the same benchmark")
 	check(burst.tier == TEXT.Tier.BURST and burst.text == "−32!" and burst.ink == TEXT.EMBER and burst.lifetime > heavy.lifetime,"burst carries its own punctuation/color/linger")

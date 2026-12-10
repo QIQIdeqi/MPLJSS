@@ -44,6 +44,16 @@ func _review() -> void:
 	battle = scene.instantiate()
 	battle.field_seed = 22147
 	root.add_child(battle)
+	# This review exercises the former skill desk and global split, exposed by legacy runs.
+	var legacy: Dictionary = battle.capture_run()
+	legacy.erase("quality_battle")
+	legacy.skills = []
+	legacy.items = []
+	battle.free()
+	battle = scene.instantiate()
+	battle.field_seed = 22147
+	battle.incoming_run = legacy
+	root.add_child(battle)
 	battle.set_physics_process(false)
 	battle.player.set_physics_process(false)
 	if not is_instance_valid(battle.hd_view):
@@ -60,7 +70,7 @@ func _review() -> void:
 		_fail("Battle fixture needs two or more targets")
 		return
 	await process_frame
-	if not _check_reward_cards():
+	if not await _check_reward_cards():
 		return
 
 	for use_split in [false, true]:
@@ -84,15 +94,16 @@ func _check_reward_cards() -> bool:
 			return _fail("Draft card is missing its attribute or role")
 	battle.skill_points = 1
 	battle.skill_draft = picks
-	if not battle.toggle_skill_alchemy() or not battle.learn_draft_skill(StringName(picks[1].skill_id)):
+	if not battle.toggle_skill_alchemy() or not battle.learn_draft_skill(&"sk_wind_boots"):
 		return _fail("A paid draft can equip a skill in the dedicated panel")
 	battle.toggle_skill_alchemy()
-	if paused or skills.runtimes.size() != 1 or not skills.has_skill(StringName(picks[1].skill_id)):
+	await battle.skill_alchemy_panel.closed
+	if paused or skills.runtimes.size() != 1 or not skills.has_skill(&"sk_wind_boots"):
 		return _fail("Closing the craft panel resumes battle")
 	var upgrades: Array = battle.alchemy_system.upgrades._build_pool()
 	var upgrade: Dictionary = upgrades.back()
-	if upgrade.skill_id != "sk_wind_boots" or not upgrade.desc.contains("30→34%"):
-		return _fail("The wind boots card should show 30→34%%, got %s %s" % [upgrade.skill_id, upgrade.desc])
+	if upgrade.skill_id != "sk_wind_boots" or not upgrade.desc.replace(" ", "").contains("30%→34%"):
+		return _fail("Missing wind boots distance progression: %s %s" % [upgrade.skill_id, upgrade.desc])
 	if not battle.spend_skill_point_upgrade(&"sk_wind_boots") or skills.runtime_for(&"sk_wind_boots").level != 2:
 		return _fail("A point applied to the selected skill should grant its next level")
 	var hud := battle.get_node("Interface/CombatHUD")

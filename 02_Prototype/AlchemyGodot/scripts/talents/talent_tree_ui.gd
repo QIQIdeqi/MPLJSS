@@ -1,22 +1,12 @@
 extends CanvasLayer
 
 signal closed
-
 const TALENTS := preload("res://scripts/talents/talent_service.gd")
-const MAP_SIZE := Vector2(900, 620)
-const MAP_CENTER := Vector2(450, 320)
-const NODE_DISTANCES: Array[float] = [58.0, 94.0, 134.0, 172.0, 210.0, 250.0, 288.0, 326.0, 366.0, 402.0, 439.0, 477.0]
-const SEALED_DISTANCES: Array[float] = [0.0, 62.0, 106.0, 150.0, 200.0]
-const RANK_LABELS: Array[String] = ["0", "Ⅰ", "Ⅱ", "Ⅲ"]
-const UNLIT := Color(0.075, 0.075, 0.075)
-const MUTED := Color(0.43, 0.43, 0.43)
-const INACTIVE_LINE := Color(0.25, 0.25, 0.25)
-const LIT := Color(0.91, 0.91, 0.91)
-
+const VIEW := preload("res://scripts/talents/star_chart_view.gd")
+const RANKS := ["0", "Ⅰ", "Ⅱ", "Ⅲ"]
+@onready var _graph: VIEW = $Overlay/Layout/Body/Map/Graph
 @onready var _gold: Label = $Overlay/Layout/Header/Gold
 @onready var _back: Button = $Overlay/Layout/Header/Back
-@onready var _map: Panel = $Overlay/Layout/Body/Map
-@onready var _graph: Control = $Overlay/Layout/Body/Map/Graph
 @onready var _tag: Label = $Overlay/Layout/Body/Details/Scroll/Content/Tag
 @onready var _title: Label = $Overlay/Layout/Body/Details/Scroll/Content/Name
 @onready var _summary: Label = $Overlay/Layout/Body/Details/Scroll/Content/Summary
@@ -25,289 +15,154 @@ const LIT := Color(0.91, 0.91, 0.91)
 @onready var _status: Label = $Overlay/Layout/Body/Details/Scroll/Content/Status
 @onready var _purchase: Button = $Overlay/Layout/Body/Details/Scroll/Content/Purchase
 @onready var _feedback: Label = $Overlay/Layout/Body/Details/Scroll/Content/Feedback
-
 var _service: TALENTS
-var _routes: Array[Array] = []
-var _route_labels: Array[Label] = []
-var _node_buttons: Dictionary[StringName, Button] = {}
-var _node_positions: Dictionary[StringName, Vector2] = {}
-var _node_info: Dictionary[StringName, Dictionary] = {}
-var _selected := TALENTS.ROOT_ID
-var _displayed_rank := 0
-
+var _selected := "root"
+var _states := {}
+var _quote := {}
+var _confirming := false
+var _shown_rank := 0
+var _can_edit := false
 
 func _ready() -> void:
 	hide()
-	_back.pressed.connect(close)
+	_back.pressed.connect(_exit)
 	_purchase.pressed.connect(_on_purchase)
-	_map.resized.connect(_fit_graph)
-	_graph.draw.connect(_draw_graph)
-	_fit_graph()
-
+	# Put the action before the long description so it remains reachable at 720p.
+	var content := _purchase.get_parent()
+	content.move_child(_purchase, _description.get_index())
+	content.move_child(_feedback, _purchase.get_index()+1)
+	_graph.selected.connect(_select_node)
+	var fit := Button.new()
+	fit.name = "Overview"
+	fit.text = "全景"
+	fit.custom_minimum_size.x = 78
+	fit.pressed.connect(_graph.fit)
+	var header := _back.get_parent()
+	header.add_child(fit)
+	header.move_child(fit,_back.get_index())
+	$Overlay.color = Color("#0d1721")
+	var panel := StyleBoxFlat.new()
+	panel.bg_color = Color("#16232d")
+	panel.set_border_width_all(1)
+	panel.border_color = Color("#665b46")
+	$Overlay/Layout/Body/Details/Background.hide()
+	$Overlay/Layout/Body/Details.add_theme_stylebox_override("panel",panel)
+	_feedback.add_theme_color_override("font_color",VIEW.GOLD)
 
 func setup(service: TALENTS) -> void:
 	_service = service
-	_routes = [_service.ordered_ids(TALENTS.COMBAT), _service.ordered_ids(TALENTS.WORKSHOP)]
-	_add_node(TALENTS.ROOT_ID, MAP_CENTER, 48.0, "阵心")
-	_add_caption("阵心", Rect2(296, 329, 120, 24), 18, HORIZONTAL_ALIGNMENT_RIGHT)
-	for route_index in _routes.size():
-		var sign_x := -1.0 if route_index == 0 else 1.0
-		var direction := Vector2(0.83 * sign_x, -0.55).normalized()
-		var route := _routes[route_index]
-		var label_x := 34.0 if route_index == 0 else 606.0
-		_route_labels.append(_add_caption("", Rect2(label_x, 7, 260, 28), 21))
-		for i in route.size():
-			var id: StringName = route[i]
-			var data := _service.node_info(id)
-			var point := MAP_CENTER + direction * NODE_DISTANCES[i]
-			var is_large: bool = data.large
-			_add_node(id, point, 38.0 if is_large else 24.0, data.title)
-			if is_large:
-				# The two innermost captions face away from the shared center.
-				var near_center := i == 2
-				var caption_on_right := (route_index == 0) != near_center
-				var caption_x := point.x + 27.0 if caption_on_right else point.x - 167.0
-				var caption_y := point.y + 4.0 if near_center else point.y - 14.0
-				var alignment := HORIZONTAL_ALIGNMENT_LEFT if caption_on_right else HORIZONTAL_ALIGNMENT_RIGHT
-				_add_caption(data.title, Rect2(caption_x, caption_y, 140, 28), 17, alignment)
-		_link_route_focus(route, route_index == 0)
-	_add_node(TALENTS.SEALED_ID, MAP_CENTER + Vector2.DOWN * SEALED_DISTANCES[-1], 40.0, "未开放路线")
-	_add_caption("未开放路线", Rect2(330, 545, 240, 26), 18, HORIZONTAL_ALIGNMENT_CENTER)
-	_add_caption("实心 已学习     白边 可学习     灰边 前置锁定", Rect2(20, 584, 860, 25), 16, HORIZONTAL_ALIGNMENT_CENTER, Color(0.76, 0.76, 0.76))
-	var root_button := _node_buttons[TALENTS.ROOT_ID]
-	var sealed_button := _node_buttons[TALENTS.SEALED_ID]
-	root_button.focus_neighbor_left = root_button.get_path_to(_node_buttons[_routes[0][0]])
-	root_button.focus_neighbor_right = root_button.get_path_to(_node_buttons[_routes[1][0]])
-	root_button.focus_neighbor_bottom = root_button.get_path_to(sealed_button)
-	sealed_button.focus_neighbor_top = sealed_button.get_path_to(root_button)
-	_refresh()
-
+	_can_edit = _service.migrate_in_village()
 
 func open() -> void:
-	if not is_instance_valid(_service):
-		return
-	_selected = TALENTS.ROOT_ID
-	_feedback.text = ""
+	if not _service: return
+	_can_edit = _service.migrate_in_village()
+	_selected = "root"
+	_confirming = false
+	_tell(_service.migration_status)
+	_graph.fit()
 	show()
 	_refresh()
-	_node_buttons[_selected].grab_focus()
-
+	_graph.grab_focus()
 
 func close() -> void:
-	if visible:
-		hide()
-		closed.emit()
+	if not visible: return
+	if _confirming:
+		_confirming = false
+		_tell("")
+		_refresh()
+	elif _selected != "root":
+		_select_node("root")
+	else:
+		_exit()
 
+func _exit() -> void:
+	hide()
+	closed.emit()
 
-func _input(event: InputEvent) -> void:
-	if not visible or not _purchase.is_visible_in_tree():
-		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.double_click:
-		var local_event := _purchase.make_input_local(event) as InputEventMouseButton
-		if Rect2(Vector2.ZERO, _purchase.size).has_point(local_event.position):
-			get_viewport().set_input_as_handled()
-	elif _purchase.has_focus() and event.is_echo() and event.is_action_pressed("ui_accept", true):
-		get_viewport().set_input_as_handled()
+func _tell(message: String) -> void:
+	_feedback.text = message if _can_edit else _service.migration_status
+	_feedback.visible = not _feedback.text.is_empty()
 
-
-func _fit_graph() -> void:
-	var style := _map.get_theme_stylebox("panel")
-	var available := _map.size - style.get_minimum_size()
-	var zoom := maxf(0.01, minf(available.x / MAP_SIZE.x, available.y / MAP_SIZE.y))
-	_graph.scale = Vector2.ONE * zoom
-	_graph.position = style.get_offset() + (available - MAP_SIZE * zoom) * 0.5
-
-
-func _add_node(id: StringName, point: Vector2, size_px: float, title: String) -> void:
-	var button := Button.new()
-	button.name = id
-	button.theme_type_variation = &"TalentMapButton"
-	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.tooltip_text = title
-	_graph.add_child(button)
-	var extent := Vector2.ONE * (size_px + 8.0)
-	button.size = extent
-	button.position = point - extent / 2.0
-	button.focus_entered.connect(_select_node.bind(id))
-	button.pressed.connect(_select_node.bind(id))
-	button.mouse_entered.connect(_graph.queue_redraw)
-	button.mouse_exited.connect(_graph.queue_redraw)
-	_node_buttons[id] = button
-	_node_positions[id] = point
-
-
-func _add_caption(value: String, rect: Rect2, font_size: int, alignment := HORIZONTAL_ALIGNMENT_LEFT, color := LIT) -> Label:
-	var label := Label.new()
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.horizontal_alignment = alignment
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.text = value
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	_graph.add_child(label)
-	label.position = rect.position
-	label.size = rect.size
-	return label
-
-
-func _link_route_focus(route: Array, left_route: bool) -> void:
-	for i in route.size():
-		var button := _node_buttons[route[i]]
-		var inward := _node_buttons[TALENTS.ROOT_ID if i == 0 else route[i - 1]]
-		var outward := _node_buttons[route[i + 1]] if i + 1 < route.size() else button
-		button.focus_neighbor_top = button.get_path_to(outward)
-		button.focus_neighbor_bottom = button.get_path_to(inward)
-		button.focus_neighbor_left = button.get_path_to(outward if left_route else inward)
-		button.focus_neighbor_right = button.get_path_to(inward if left_route else outward)
-
-
-func _select_node(id: StringName) -> void:
-	if id == _selected:
-		return
+func _select_node(id: String) -> void:
 	_selected = id
-	_feedback.text = ""
-	_refresh_details()
-	_graph.queue_redraw()
-
+	_confirming = false
+	_tell("")
+	_refresh()
 
 func _refresh() -> void:
+	_states = _service.all_states()
+	_quote = _service.cheapest_route(_selected)
+	_graph.set_state(_states,_selected,_quote)
+	var state: Dictionary = _states[_selected]
+	_shown_rank = state.rank
 	_gold.text = "金币 %d" % _service.gold()
-	_node_info[TALENTS.ROOT_ID] = _service.node_info(TALENTS.ROOT_ID)
-	_node_info[TALENTS.SEALED_ID] = _service.node_info(TALENTS.SEALED_ID)
-	for i in _routes.size():
-		var learned := 0
-		for id: StringName in _routes[i]:
-			var data := _service.node_info(id)
-			_node_info[id] = data
-			if data.rank > 0:
-				learned += 1
-		var route_name := "出战" if i == 0 else "工房"
-		_route_labels[i].text = "%s   ·   已学习 %d / %d" % [route_name, learned, _routes[i].size()]
-	_refresh_details()
-	_graph.queue_redraw()
-
-
-func _refresh_details() -> void:
-	var data := _node_info[_selected]
-	var status: StringName = data.status
-	_displayed_rank = data.rank
-	_title.text = data.title
-	_purchase.visible = _selected != TALENTS.ROOT_ID and _selected != TALENTS.SEALED_ID and status != TALENTS.STATUS_MAXED
-	_purchase.disabled = status != TALENTS.STATUS_READY
-	_requirement.hide()
-	if _selected == TALENTS.ROOT_ID:
-		_tag.text = "共享阵心"
-		_summary.text = "默认点亮"
-		_description.text = "沿出战或工房路线花费金币学习。每两个属性节点之后有一个功能节点。"
-		_status.text = "工房路线可解锁风箱加工手势。"
-	elif _selected == TALENTS.SEALED_ID:
-		_tag.text = "封印"
-		_summary.text = "暂未开放"
-		_description.text = "这条路线保留在炼金阵上。"
-		_status.text = ""
+	_title.text = state.title
+	_description.text = state.description
+	_tag.text = "共享阵心" if _selected == "root" else (("出战" if state.route == "combat" else "工房") + (" · 大节点" if state.large else " · 小节点"))
+	_tag.add_theme_color_override("font_color",VIEW.GOLD if _selected == "root" else (VIEW.COPPER if state.route == "combat" else VIEW.JADE))
+	if _selected == "root":
+		_summary.text = "已点亮 %d / 68" % _service.rank_snapshot().size()
+		_description.text = "从相连的小星起步，沿明线点亮两系天赋。两色星路相接处可以换向。"
+		_requirement.text = "灰星  未点亮\n银边  可购买\n铜色  出战已点亮\n青色  工房已点亮"
+		_status.text = "拖动平移　滚轮缩放\n点击星点查看路线与花费"
+		_purchase.hide()
+		return
+	_summary.text = "等级 %s / %s" % [RANKS[state.rank],RANKS[state.max_rank]] if state.max_rank > 1 else ("已点亮" if state.rank else "未点亮")
+	if state.max_rank > 1 and state.rank < state.max_rank:
+		var values: Array = {"c1":["0 次","1 次","2 次","3 次"],"c7":["0 秒","0.5 秒","1 秒"],"w1":["0","5","10","15"]}[_selected]
+		var unit := " 个百分点" if _selected == "w1" else ""
+		_summary.text += "　%s → %s%s" % [values[state.rank],values[state.rank+1],unit]
+	var place := "本次村庄可用" if _selected in ["w1","w2","w3","w5","w6","w9","w10"] else "下一次正式出战生效"
+	_requirement.text = place
+	_status.text = "已点满" if state.status == TALENTS.STATUS_MAXED else "本级花费　%d 金" % state.price
+	if not _quote.is_empty() and _quote.path.size() > 1:
+		var names := PackedStringArray()
+		for id in _quote.path:
+			names.append("%s %d" % [_states[id].title, _states[id].prices[0]])
+		_requirement.text += "\n\n最低投入　%d 金\n%s" % [_quote.cost," → ".join(names)]
+	_purchase.visible = state.status != TALENTS.STATUS_MAXED
+	_purchase.disabled = not _can_edit
+	if not _can_edit:
+		_purchase.text = "暂不能点亮"
+		return
+	if state.status == TALENTS.STATUS_LOCKED:
+		_purchase.text = "确认整路点亮 · %d 金" % _quote.cost if _confirming else "预览整条路线"
+		if _confirming:
+			_purchase.disabled = not _can_edit or _quote.cost > _service.gold()
+			_status.text = "还差 %d 金" % (_quote.cost - _service.gold()) if _quote.cost > _service.gold() else "同时点亮 %d 颗星" % _quote.path.size()
+	elif state.status == TALENTS.STATUS_NO_GOLD:
+		_purchase.text = "金币不足 · 还差 %d 金" % (state.price - _service.gold())
+		_purchase.disabled = true
 	else:
-		var route_name := "出战" if data.route == TALENTS.COMBAT else "工房"
-		_tag.text = "%s   /   %s" % [route_name, "功能节点" if data.large else "属性节点"]
-		_summary.text = "等级 %s / %s" % [_rank_label(_displayed_rank), _rank_label(data.max_rank)]
-		_description.text = "%s\n\n当前版本仅记录等级。" % data.description
-		if _selected in [&"workshop_success_rate", &"workshop_input_capacity"]:
-			_description.text = "旧工艺等级保留。当前炉台按技能配方结算，这项天赋暂不影响炼成。"
-		if _selected in [&"combat_specialization", &"combat_opening_pick", &"combat_reroll", &"combat_skill_form"]:
-			_description.text = "%s\n\n五槽出战暂未接入此效果，已购等级保留。" % data.description
-		var parent: Dictionary = _node_info[data.parent]
-		_requirement.text = "前置：%s · %s" % [parent.title, "已点亮" if data.parent == TALENTS.ROOT_ID else "Ⅰ级"]
-		_requirement.show()
-		match status:
-			TALENTS.STATUS_LOCKED: _status.text = "前置锁定"
-			TALENTS.STATUS_MAXED: _status.text = "已满级"
-			TALENTS.STATUS_NO_GOLD: _status.text = "还差 %d 金币" % (int(data.price) - _service.gold())
-			_: _status.text = "可学习" if _displayed_rank == 0 else "可升级"
-		var action := "学习" if _displayed_rank == 0 else "升级至%s级" % _rank_label(_displayed_rank + 1)
-		_purchase.text = "%s · %d 金币" % [action, data.price]
-	_update_tab_order()
+		_purchase.text = "%s · %d 金" % ["升级" if state.rank else "点亮",state.price]
 
-
-func _update_tab_order() -> void:
-	var selected_button := _node_buttons[_selected]
-	var next := _back if _purchase.disabled or not _purchase.visible else _purchase
-	for button in _node_buttons.values():
-		button.focus_previous = button.get_path_to(_back)
-		button.focus_next = button.get_path_to(next)
-	_purchase.focus_previous = _purchase.get_path_to(selected_button)
-	_purchase.focus_next = _purchase.get_path_to(_back)
-	_back.focus_previous = _back.get_path_to(selected_button if next == _back else _purchase)
-	_back.focus_next = _back.get_path_to(selected_button)
-
+func _input(event: InputEvent) -> void:
+	if not visible: return
+	# Rapid clicks or held Return must not buy the next rank or confirm a route.
+	if _purchase.has_focus() and event.is_echo() and event.is_action_pressed("ui_accept", true):
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.double_click and _purchase.get_global_rect().has_point(event.position):
+		get_viewport().set_input_as_handled()
+		_purchase.set_pressed_no_signal(false)
 
 func _on_purchase() -> void:
-	if _purchase.disabled or not visible or not _purchase.visible:
+	if not _can_edit: return
+	var state: Dictionary = _states[_selected]
+	if state.status == TALENTS.STATUS_LOCKED and not _confirming:
+		_confirming = true
+		_refresh()
+		_tell("沿途已学星点免付。按 Esc 可取消。")
 		return
-	var keep_focus := _purchase.has_focus()
-	_purchase.disabled = true
-	var result := _service.purchase(_selected, _displayed_rank)
+	var result: StringName
+	if _confirming:
+		result = _service.purchase_route(_selected,_quote)
+	else:
+		result = _service.purchase(_selected, _shown_rank)
+	_confirming = false
 	_refresh()
 	match result:
-		TALENTS.STATUS_PURCHASED: _feedback.text = "已学习" if _displayed_rank == 1 else "已升级"
-		TALENTS.STATUS_SAVE_FAILED: _feedback.text = "保存失败，未扣金币，请重试。"
-		TALENTS.STATUS_STALE: _feedback.text = "等级已更新，请重新确认。"
-		_: _feedback.text = "购买条件已更新，请查看当前状态。"
-	if keep_focus:
-		if _purchase.visible and not _purchase.disabled:
-			_purchase.grab_focus()
-		else:
-			_node_buttons[_selected].grab_focus()
-
-
-func _draw_graph() -> void:
-	if _node_info.is_empty():
-		return
-	for route in _routes:
-		var last := TALENTS.ROOT_ID
-		for id: StringName in route:
-			var line_color := INACTIVE_LINE
-			if _node_info[last].rank > 0:
-				line_color = LIT if _node_info[id].rank > 0 else MUTED
-			_graph.draw_line(_node_positions[last], _node_positions[id], line_color, 2.0, true)
-			last = id
-	for i in SEALED_DISTANCES.size() - 1:
-		var start := MAP_CENTER + Vector2.DOWN * SEALED_DISTANCES[i]
-		var finish := MAP_CENTER + Vector2.DOWN * SEALED_DISTANCES[i + 1]
-		_graph.draw_dashed_line(start, finish, MUTED, 2.0, 5.0)
-		if i > 0:
-			_graph.draw_rect(Rect2(start - Vector2.ONE * 9.0, Vector2.ONE * 18.0), UNLIT)
-			_graph.draw_rect(Rect2(start - Vector2.ONE * 9.0, Vector2.ONE * 18.0), MUTED, false, 1.0)
-	for id in _node_buttons:
-		_draw_node(id)
-
-
-func _draw_node(id: StringName) -> void:
-	var data := _node_info[id]
-	var center := _node_positions[id]
-	var button := _node_buttons[id]
-	var extent := button.size - Vector2.ONE * 8.0
-	var rect := Rect2(center - extent / 2.0, extent)
-	var learned: bool = data.rank > 0
-	var face := LIT if learned else UNLIT
-	var edge := MUTED if data.status in [TALENTS.STATUS_LOCKED, TALENTS.STATUS_INVALID] else LIT
-	if not learned and button.is_hovered():
-		face = Color(0.21, 0.21, 0.21)
-	_graph.draw_rect(rect, face)
-	_graph.draw_rect(rect, edge, false, 2.0)
-	if _selected == id:
-		_graph.draw_rect(rect.grow(4.0), Color.WHITE, false, 1.5)
-	if id == TALENTS.SEALED_ID:
-		_draw_marker(center, "×", MUTED)
-	elif data.max_rank > 1:
-		_draw_marker(center, _rank_label(data.rank), UNLIT if learned else edge)
-
-
-func _draw_marker(center: Vector2, value: String, color: Color) -> void:
-	var font := _graph.get_theme_default_font()
-	const FONT_SIZE := 16
-	var width := font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x
-	var baseline := (font.get_ascent(FONT_SIZE) - font.get_descent(FONT_SIZE)) * 0.5
-	_graph.draw_string(font, center + Vector2(-width / 2.0, baseline), value, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, color)
-
-
-func _rank_label(rank: int) -> String:
-	return RANK_LABELS[rank] if rank >= 0 and rank < RANK_LABELS.size() else str(rank)
+		TALENTS.STATUS_PURCHASED: _tell("%s已点亮。" % state.title if state.rank == 0 else "%s已升级。" % state.title)
+		TALENTS.STATUS_STALE: _tell("路线或等级已变动，请重新核对。")
+		TALENTS.STATUS_NO_GOLD: _tell("金币不足。")
+		TALENTS.STATUS_SAVE_FAILED: _tell("存档未写入，金币和等级已还原。")
+		_: _tell("当前无法购买。")

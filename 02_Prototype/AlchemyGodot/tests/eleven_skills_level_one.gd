@@ -487,7 +487,8 @@ func _stage_combat() -> void:
 	_expect(is_equal_approx(enemy.hp,before - 24) and stage.hp == base_hp - 10,
 		"training field waits for the airborne dose to hit")
 	manager_in_scene.cast_equipped(.30,at,stage.enemies,stage.damage_brew_enemy,stage.skill_action_context())
-	_expect(is_equal_approx(enemy.hp,before - 24 - 18) and stage.hp == base_hp - 4,
+	# Aether can additionally heal half of the 18 damage, capped by the 10 HP deficit.
+	_expect(is_equal_approx(enemy.hp,before - 24 - 18) and (stage.hp == base_hp - 4 or stage.hp == base_hp),
 		"training field applies both actual scales damage and healing on impact")
 	stage.free()
 

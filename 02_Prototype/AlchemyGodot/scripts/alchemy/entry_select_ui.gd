@@ -18,6 +18,11 @@ var busy := false
 var resuming := false
 var level_buttons: Dictionary = {}
 var skill_page
+const STAR := preload("res://scripts/alchemy/workshop_talents.gd")
+const STAR_PANEL := preload("res://scripts/alchemy/workshop_talent_panel.gd")
+var talent_button := Button.new()
+var talent_panel := STAR_PANEL.new()
+var talent_options: Dictionary = {}
 
 @onready var panel: Control = $Panel
 @onready var panel_origin := Vector2(panel.offset_left, panel.offset_top)
@@ -37,6 +42,12 @@ var skill_page
 func _ready() -> void:
 	hide()
 	skill_page = QUALITY_PANEL.new()
+	panel.add_child(talent_panel)
+	talent_panel.dismissed.connect(_close_skills)
+	talent_panel.prepared.connect(func(value): talent_options = value; _close_skills())
+	edit_skills.get_parent().add_child(talent_button)
+	talent_button.text = "天赋备战"
+	talent_button.pressed.connect(func(): $Panel/Margin.hide(); talent_panel.open(profile,String(selected_level),talent_options))
 	panel.add_child(skill_page)
 	skill_page.hide()
 	skill_page.back_requested.connect(_close_skills)
@@ -56,6 +67,7 @@ func setup(p_field, p_profile, p_catalog = null) -> void:
 		selected_level = run_config.selected_level_id
 
 func open() -> void:
+	talent_options = {}
 	busy = false
 	%Cancel.disabled = false
 	%Close.disabled = false
@@ -68,6 +80,7 @@ func open() -> void:
 		%Cancel.grab_focus()
 
 func close() -> void:
+	talent_panel.hide()
 	skill_page.hide()
 	$Panel/Margin.show()
 	visible = false
@@ -151,6 +164,23 @@ func _refresh_skills() -> void:
 		feedback.text = "确认出发将结束上次未完成的出战。" + feedback.text
 	feedback.add_theme_color_override("font_color", MUTED)
 	skill_summary.text = "技能 %d/%d" % [loadout.size(), ProfileStore.QUALITY_SKILL_LIMIT]
+	var talents := STAR.ranks(profile)
+	talent_button.visible = not resuming and (talents.get("w4",0) or talents.get("w7",0) or (talents.get("w8",0) and STAR.can_compass(String(selected_level))))
+	if not resuming and profile:
+		if int(talents.get("c9",0)) > 0:
+			skill_summary.text += "　魔法弹 %d 槽" % (10 if loadout.is_empty() else 2)
+		var prep := STAR.prepare_entry(profile,String(selected_level),loadout,talent_options)
+		var details := PackedStringArray()
+		if prep.elite_material != "": details.append("精英：" + STAR.MATERIALS.name_of(prep.elite_material))
+		if prep.fixed_rune != "": details.append("定纹：" + STAR.RUNES.NAMES[prep.fixed_rune])
+		if prep.compass: details.append("罗盘已校准")
+		if prep.bounty_skill != "": details.append("试方：" + SKILLS.title(prep.bounty_skill))
+		if prep.charged: details.append("携带炉纹")
+		if not prep.costs.is_empty():
+			var costs := PackedStringArray()
+			for id in prep.costs: costs.append("%s ×%d" % [STAR.MATERIALS.name_of(id),prep.costs[id]])
+			details.append("入场扣 " + "、".join(costs))
+		if not details.is_empty(): feedback.text = "　".join(details)
 
 func select_level(level_id: StringName) -> void:
 	if busy:
@@ -177,6 +207,9 @@ func _refresh_selection() -> void:
 	destination_summary.text = entry.display_name if entry else "未选择目的地"
 	confirm_button.disabled = busy or entry == null or not entry.enabled or not entry.selectable
 	confirm_button.text = "准备中…" if busy else ("继续本局  ›" if resuming else "确认出发  ›")
+	if not busy and not resuming and profile and not profile.pending_star_return().is_empty():
+		confirm_button.text = "结算上次出战并返村"
+		feedback.text = "确认后结束上次探索，结算收益并返回村庄。想续玩请先选回原关卡。"
 
 func _destination_card(title: String) -> Button:
 	var button := Button.new()
@@ -214,8 +247,45 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 func _confirm() -> void:
 	if busy or confirm_button.disabled:
 		return
+	if not resuming:
+		var prep := STAR.prepare_entry(profile,String(selected_level),profile.quality_loadout(),talent_options)
+		if not prep.ok:
+			show_error(prep.reason)
+			return
+		var pending := profile.pending_star_return()
+		if not pending.is_empty():
+			_settle_previous(pending)
+			return
+		if talent_options != profile.save.get_value(STAR.SECTION,"draft",{}):
+			var backup := profile.snapshot()
+			profile.save.set_value(STAR.SECTION,"draft",talent_options.duplicate(true))
+			if not profile.save_profile():
+				profile.restore(backup)
+				show_error("备战选择保存失败，材料尚未扣除。")
+				return
 	set_busy(true)
 	confirmed.emit(selected_level, [])
+
+func _settle_previous(checkpoint: Dictionary) -> void:
+	set_busy(true)
+	# Reuse the real scene's return transaction, including earned material, coins,
+	# event progress and the rune that may still be waiting to be shown.
+	var stage = field.prepare_stage(StringName(checkpoint.scene_level),checkpoint.state) if field else null
+	if stage == null:
+		show_error("上次出战暂时无法恢复，请选择原关卡续玩。")
+		return
+	var ended_ok: bool = stage.run_manager.run_id == checkpoint.run_id and stage.settle_run()
+	if ended_ok:
+		profile.restore(stage.profile_store.snapshot())
+	stage.queue_free()
+	if not ended_ok:
+		show_error("结算失败，上次出战仍可继续。")
+		return
+	var tree_service = load("res://scripts/talents/talent_service.gd").new(profile)
+	var migrated: bool = tree_service.migrate_in_village()
+	set_busy(false)
+	build_ui()
+	feedback.text = "上次出战已结算。确认出发将开始新局。" if migrated else tree_service.migration_status
 
 func _cancel() -> void:
 	if busy:
@@ -226,7 +296,7 @@ func _cancel() -> void:
 func _input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		if skill_page.visible:
+		if skill_page.visible or talent_panel.visible:
 			_close_skills()
 		else:
 			_cancel()
@@ -237,6 +307,7 @@ func _open_skills() -> void:
 		skill_page.open(profile,false)
 
 func _close_skills() -> void:
+	talent_panel.hide()
 	skill_page.hide()
 	$Panel/Margin.show()
 	build_ui()
