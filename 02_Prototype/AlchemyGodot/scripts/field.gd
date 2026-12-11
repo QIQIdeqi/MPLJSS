@@ -450,7 +450,7 @@ func _ready() -> void:
 		run_manager.start_run(active_run_id if not active_run_id.is_empty() else RunConfig.new_run_id())
 		run_manager.material_collected.connect(on_material_collected)
 		var quality_state: Dictionary = incoming_run.get("quality_battle", {})
-		if incoming_run.has("quality_battle") and int(quality_state.get("version", 0)) != QUALITY_BATTLE.VERSION:
+		if incoming_run.has("quality_battle") and int(quality_state.get("version", 0)) not in [1, QUALITY_BATTLE.VERSION]:
 			startup_error = "此局使用其他版本的战斗规则，请保留原存档。"
 			return
 		if incoming_run.is_empty() or not quality_state.is_empty():
@@ -580,6 +580,8 @@ func setup_combat_canvas() -> void:
 func _setup_quality_battle(state: Dictionary) -> void:
 	quality_battle = QUALITY_BATTLE.new()
 	quality_battle.setup(self, state.get("planned", profile_store.quality_loadout()))
+	quality_battle.fifth_changed.connect(_on_resonance_fifth_changed)
+	quality_battle.checkpoint_requested.connect(_queue_quality_checkpoint)
 	alchemy_system.skills.enable_quality_build()
 	alchemy_system.max_skill_slots = 5
 	alchemy_system.skills.set_quality_run_state(quality_battle)
@@ -611,6 +613,21 @@ func _setup_quality_battle(state: Dictionary) -> void:
 func _sync_quality_skills(actor_level: int) -> void:
 	quality_battle.sync_level(actor_level, run_manager.run_id)
 	alchemy_system.skills.set_quality_skills(quality_battle.active)
+
+func _on_resonance_fifth_changed(previous: String, _current: String) -> void:
+	if skill_mobility:
+		skill_mobility.cancel_preparation(previous)
+	alchemy_system.skills.set_quality_skills(quality_battle.active)
+
+func can_handle_resonance_catalyst() -> bool:
+	return quality_battle != null and startup_complete and combat and stage_active and not ended \
+		and hp > 0.0 and not boss_death and not skill_alchemy_open() and not _story_queue_overlay_open()
+
+func use_resonance_catalyst() -> bool:
+	return can_handle_resonance_catalyst() and quality_battle.use_catalyst()
+
+func discard_resonance_catalyst() -> bool:
+	return can_handle_resonance_catalyst() and quality_battle.discard_catalyst()
 
 # Persist outside input handling, after a choice and the rest of its transaction have finished.
 func _queue_quality_checkpoint() -> void:
@@ -2190,6 +2207,8 @@ func advance_combat_skills(delta: float, basic_attack_enabled := true) -> void:
 	if quality_battle:
 		talent_run.battle_clock += delta
 		quality_battle.advance(delta, _quality_encounter_active())
+		if ended or boss_death:
+			return
 	for equipped in workshop_loadout:
 		if not equipped.item.is_empty():
 			equipped.advance(delta, self, alchemy_system.skills, false)
@@ -2245,7 +2264,7 @@ func update_field_hint() -> void:
 	if pickup_notice_time > 0.0:
 		hint.text = pickup_notice if pickup_notice.begins_with("发现") else "获得  %s   ·   本局素材 %d" % [pickup_notice, _run_mat_total()]
 		return
-	hint.text = "WASD 移动   ·   Space 闪避   ·   自动攻击   ·   素材 %d" % _run_mat_total()
+	hint.text = "" if quality_battle else "WASD 移动   ·   Space 闪避   ·   自动攻击   ·   素材 %d" % _run_mat_total()
 
 func _run_mat_total() -> int:
 	return run_manager.ledger.total() if (run_manager and run_manager.ledger) else 0
@@ -2558,6 +2577,10 @@ func level_camera_shake() -> Vector2:
 	if not stage_active or ended or world_controls_blocked() or get_tree().paused:
 		return Vector2.ZERO
 	var offset: Vector2 = level_feedback.shake_offset() if is_instance_valid(level_feedback) else Vector2.ZERO
+	if quality_battle and quality_battle.impact_time_left > 0.0:
+		var progress: float = 1.0 - quality_battle.impact_time_left / 0.26
+		var weight := float({"star":6.0, "tide":3.5, "crystal":6.5, "aether":2.5}.get(quality_battle.last.get("family"), 0))
+		offset += Vector2(sin(progress * 19.0), cos(progress * 24.0)) * weight * pow(1.0 - progress, 2.0)
 	if portal_ready and boss_gate_reveal_age < 0.76:
 		# A single heavy kick with a quickly dying tail, independent of level-up shake.
 		var t := boss_gate_reveal_age
@@ -3086,6 +3109,7 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 	if quality_battle:
 		var toward_attacker: Vector2 = player.position.direction_to(source.position) if is_instance_valid(source) else -knock_direction.normalized()
 		received = quality_battle.runes.absorb_damage(received, toward_attacker)
+		received = quality_battle.effects.incoming(received)
 	var previous_hp := hp
 	hp = maxf(0.0, hp - received)
 	if hp < previous_hp:
@@ -3114,6 +3138,22 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 		if not coat.is_empty():
 			independent_guard.counter(player.position, source, enemies, float(coat.counter_damage), skill_action_context())
 	return true
+
+func resonance_settle_debt(amount: float) -> void:
+	if amount <= 0.0 or ended or hp <= 0.0 or boss_death:
+		return
+	var lost := minf(hp, amount)
+	hp -= lost
+	last_hp_loss_frame = Engine.get_physics_frames()
+	quality_battle.runes.on_player_hurt(lost)
+	player.show_hurt()
+	if hp <= 0.0 and not _talent_revive():
+		player.show_death()
+		finish(false)
+
+func resonance_hit_receipt(entry: Dictionary, cast: Dictionary, before: float, uncapped: float, actual: float) -> void:
+	if quality_battle and actual > 0.0 and not cast.is_empty() and not cast.get("resonance_derived", false):
+		quality_battle.effects.hit(String(cast.get("skill_id", "")), cast, entry, before, uncapped, actual)
 
 func _talent_skill_hit(entry: Dictionary, cast: Dictionary, dealt: float) -> void:
 	if not quality_battle or dealt <= 0.0 or not talent_run.joint_hit(entry, String(cast.get("skill_id", "")), quality_battle.active):
@@ -3169,7 +3209,9 @@ func talent_site_caption(site: String) -> String:
 	var name_text := talent_run.compass_name(site)
 	return " · 罗盘：" + name_text if not name_text.is_empty() else ""
 
-func talent_complete_site(site: String) -> void:
+func talent_complete_site(site: String, combat_encounter := true) -> void:
+	if quality_battle and combat_encounter:
+		quality_battle.offer_catalyst(false)
 	if quality_battle and talent_run.complete(site, run_manager.run_id, quality_battle.runes):
 		_queue_quality_checkpoint()
 
@@ -3285,8 +3327,14 @@ func fire_web(at: Vector2, direction: Vector2, kind: int = FIELD_ENEMY.Kind.SPID
 		_next_hazard_id += 1
 	else:
 		var water := kind == FIELD_ENEMY.Kind.WATER_SPIRIT
+		var resonance_speed := 1.0
+		if quality_battle and is_instance_valid(source):
+			for entry: Dictionary in enemies:
+				if entry.get("body") == source:
+					resonance_speed = quality_battle.effects.projectile_factor(entry, true)
+					break
 		web_shots.append({"position": at, "direction": direction, "remaining": 1.0 if water else 1.15,
-			"water": water, "damage_multiplier": damage_multiplier, "source": source})
+			"water": water, "damage_multiplier": damage_multiplier, "source": source, "resonance_speed":resonance_speed})
 	web_layer.queue_redraw()
 
 func advance_webs(delta: float) -> void:
@@ -3299,7 +3347,7 @@ func advance_webs(delta: float) -> void:
 	for i in range(web_shots.size() - 1, -1, -1):
 		var shot := web_shots[i]
 		var at: Vector2 = shot.position
-		var speed := 330.0 if shot.water else 280.0
+		var speed := (330.0 if shot.water else 280.0) * float(shot.get("resonance_speed", 1.0))
 		if quality_battle:
 			speed *= quality_battle.runes.projectile_speed_scale(actors.to_local(at))
 		var step: Vector2 = shot.direction * speed * minf(delta, shot.remaining)
@@ -3369,7 +3417,7 @@ func _reflect_enemy_shots(delta: float) -> void:
 	var flying: Array[Dictionary] = []
 	for shot in web_shots:
 		flying.append({"owner":web_shots, "shot":shot, "pos":actors.to_local(shot.position),
-			"direction":shot.direction, "speed":330.0 if shot.water else 280.0, "left":shot.remaining})
+			"direction":shot.direction, "speed":(330.0 if shot.water else 280.0) * float(shot.get("resonance_speed",1.0)), "left":shot.remaining})
 	if is_instance_valid(boss):
 		for shot: Dictionary in boss.shots:
 			if float(shot.fade) < 0.0:
@@ -3413,6 +3461,8 @@ func draw_webs() -> void:
 	for shot in web_shots:
 		var at := web_layer.to_local(shot.position)
 		var direction: Vector2 = shot.direction
+		if float(shot.get("resonance_speed", 1.0)) < 1.0:
+			web_layer.draw_line(at - direction * 25.0, at - direction * 7.0, Color("#66c6c4ad"), 3.0, true)
 		if shot.water:
 			web_layer.draw_line(at - direction * 18.0, at, Color("#319bcf"), 5.0, true)
 			web_layer.draw_circle(at, 6.0, Color("#48c2fb"))
@@ -3453,10 +3503,14 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 		return 0.0
 	damage = apply_skill_vulnerability(entry, damage)
 	var body: Node2D = entry.body
-	var dealt := minf(damage, float(entry.hp))
+	var before := float(entry.hp)
+	var dealt := minf(damage, before)
 	entry.hp -= dealt
 	_talent_skill_hit(entry, cast, dealt)
 	FAMILY_HITS.resolve(self, entry, cast, dealt)
+	resonance_hit_receipt(entry, cast, before, damage, dealt)
+	if not enemies.has(entry):
+		return dealt
 	show_enemy_hit_feedback(entry, dealt)
 	if entry.hp > 0:
 		if hit_sound_cooldown <= 0.0:
@@ -3464,6 +3518,10 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 			hit_sound_cooldown = .07
 		return dealt
 	var at := body.position
+	if quality_battle:
+		quality_battle.effects.enemy_died(entry)
+		if entry.get("elite",false) and not entry.get("boss", false):
+			quality_battle.offer_catalyst(true)
 	enemies.erase(entry)
 	_talent_enemy_defeated(entry, at)
 	if quality_gathering:
@@ -3519,9 +3577,9 @@ func show_enemy_hit_feedback(entry: Dictionary, damage: float) -> void:
 		hd_view.world_view.show_damage_feedback(body.position, damage, basic_bolt_damage())
 	else:
 		show_damage_number(body.position, damage)
-	if entry.boss:
+	if entry.boss and is_instance_valid(boss) and body == boss.body:
 		boss.show_hurt()
-	else:
+	elif body.has_method("show_hurt"):
 		body.show_hurt()
 
 func remove_defeated(body: Node2D) -> void:

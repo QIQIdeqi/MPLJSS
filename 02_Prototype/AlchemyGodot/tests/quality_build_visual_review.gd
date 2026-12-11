@@ -67,7 +67,7 @@ func _run() -> void:
 	change_scene_to_file("res://scenes/skill_test_stage.tscn")
 	await scene_changed
 	var arena = current_scene
-	arena._build_panel._preset("four")
+	arena._build_panel._preset("star_32")
 	var controls = arena._build_panel
 	controls.tabs.current_tab = 1
 	for index in controls.host_menu.item_count:
@@ -84,6 +84,7 @@ func _run() -> void:
 		quit(1)
 		return
 	controls.tabs.current_tab = 0
+	arena.quality_battle.charge_practice()
 	for i in 390:
 		await physics_frame
 	arena._build_panel._update_status()

@@ -7,6 +7,8 @@ signal cancelled
 const SKILL_QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const QUALITY_PANEL := preload("res://scripts/alchemy/quality_workshop_panel.gd")
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
+const QUALITY_BATTLE := preload("res://scripts/run/quality_battle.gd")
+const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
 const GOLD := Color("f0d498")
 const MUTED := Color("b4a58b")
 
@@ -133,8 +135,8 @@ func _refresh_skills() -> void:
 	var actor_level := 1
 	if resuming:
 		var state: Dictionary = resume.get("state", {})
-		loadout.assign(state.get("quality_battle", {}).get("planned", []))
 		actor_level = int(state.get("level", 1))
+		loadout.assign(QUALITY_BATTLE.saved_slot_order(state.get("quality_battle", {}), actor_level))
 	for i in ProfileStore.QUALITY_SKILL_LIMIT:
 		var row := HBoxContainer.new()
 		row.name = "SkillSlot%d" % (i+1)
@@ -150,6 +152,8 @@ func _refresh_skills() -> void:
 		var name_label := _label("空位" if id.is_empty() else SKILLS.title(id), 17, MUTED if id.is_empty() else Color.WHITE)
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(name_label)
+		if i == 0 or i == 4:
+			row.add_child(_label("主属性" if i == 0 else "可催化",13,MUTED))
 		if not id.is_empty():
 			var mark: Dictionary = SKILL_QUALITY.MARKS[SKILLS.quality(id)]
 			var availability := "已携带" if resuming else "库存 %d" % stock.get(id, 0)
@@ -163,7 +167,12 @@ func _refresh_skills() -> void:
 	elif not resume.is_empty():
 		feedback.text = "确认出发将结束上次未完成的出战。" + feedback.text
 	feedback.add_theme_color_override("font_color", MUTED)
+	var recipe := REACTIONS.preview(loadout)
 	skill_summary.text = "技能 %d/%d" % [loadout.size(), ProfileStore.QUALITY_SKILL_LIMIT]
+	skill_summary.tooltip_text = ""
+	if not recipe.is_empty():
+		skill_summary.text += "　" + recipe.label
+		skill_summary.tooltip_text = "%s\n%s" % [recipe.description,recipe.details]
 	var talents := STAR.ranks(profile)
 	talent_button.visible = not resuming and (talents.get("w4",0) or talents.get("w7",0) or (talents.get("w8",0) and STAR.can_compass(String(selected_level))))
 	if not resuming and profile:

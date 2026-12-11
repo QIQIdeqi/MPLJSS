@@ -144,12 +144,13 @@ func _render_rewards() -> void:
 		contents.add_theme_constant_override("separation",6)
 		wrap.add_child(contents)
 		_button(contents,"%d　%s"%[index+1,runes.NAMES[rune]],_select.bind(rune),rune==selected)
-		var tag := "通用符文" if rune in runes.GENERAL else "专用符文"
+		var tag := ""
 		if q.get("fixed","") == rune:
-			tag += "　首炉定纹"
+			tag = "首炉定纹"
 		if q.get("furnace","") == rune:
-			tag += "　炉纹 · 新装Ⅱ"
-		_label(contents,tag,15,GOLD)
+			tag = (tag + "　炉纹 · 新装Ⅱ").strip_edges()
+		if not tag.is_empty():
+			_label(contents,tag,15,GOLD)
 		if runes.can_seal(offer_id,rune):
 			_button(contents,"封除本局此类",_ask_seal.bind(rune))
 		_label(contents,runes.DESCRIPTIONS[rune],16)
@@ -175,7 +176,8 @@ func _render_rewards() -> void:
 				suffix = "符文"+["","Ⅰ","Ⅱ","Ⅲ"][int(a.level)-1]+" → "+["","Ⅰ","Ⅱ","Ⅲ"][int(a.level)]
 			elif a.kind=="swap":
 				suffix = "装入"+tier+"，替换"+_name(a.old)+"，旧符文收入符文袋"
-			var choice := _button(target_list,runes.host_name(a.host)+"　"+suffix,_target.bind(a), a==select_host)
+			suffix += _catalyst_note(a.host,selected)
+			var choice := _button(target_list,"%s　槽 %d　%s" % [runes.host_name(a.host),int(a.slot)+1,suffix],_target.bind(a), a==select_host)
 			if a==select_host:
 				viewport_list.ensure_control_visible.call_deferred(choice)
 		if not select_host.is_empty():
@@ -292,7 +294,19 @@ func _decline() -> void:
 		talent_action = ""
 		_render()
 
+func _catalyst_note(host: String, rune: String) -> String:
+	if runes.borrowed_skill.is_empty() or runes.borrowed_owner != host:
+		return ""
+	return "　%s借用" % runes.host_name(runes.borrowed_skill) if runes.supports(runes.borrowed_skill,rune) else "　催化期间休眠"
+
 func _render_build() -> void:
+	var moving: Dictionary = runes.instances.get(bag_uid,{})
+	if not moving.is_empty():
+		var selection := _row(column)
+		_label(selection,"将「%s」移入亮起的符文位" % _name(bag_uid),17,GOLD)
+		if runes.slots.values().any(func(e): return bag_uid in e):
+			_button(selection,"收回符文袋",_remove.bind(bag_uid))
+		_button(selection,"取消选择",_bag_select.bind(bag_uid))
 	var equipped := []
 	for host in runes.hosts:
 		var row := _row(column)
@@ -301,20 +315,34 @@ func _render_build() -> void:
 		if quality!="":
 			title += "　·　"+str(FORGE.QUALITY_NAMES[quality])+str(FORGE.FAMILY_NAMES[runes.CHART.family(host)])
 		_label(row,title,19,FORGE.QUALITY_COLORS.get(quality,GOLD))
-		var socket_row := row
-		var large: bool = runes.slots[host].size() == 10
+		var socket_row: HBoxContainer
 		for slot in runes.slots[host].size():
-			if large and slot%5==0:
+			if slot % runes.SOCKET_COUNT == 0:
 				socket_row = _row(column)
 			var uid := str(runes.slots[host][slot])
-			if uid.is_empty():
-				var empty_text := "槽 %d　空" % (slot+1) if large else "空%s槽" % runes.slot_type_name(host,slot,large)
-				_label(socket_row,empty_text,15)
+			var caption := "槽 %d　%s" % [slot+1, "空" if uid.is_empty() else _name(uid)]
+			var cell: Button
+			if moving.is_empty() or bag_uid == uid:
+				cell = _button(socket_row,caption,_bag_select.bind(uid),not uid.is_empty() and bag_uid==uid)
+				cell.disabled = uid.is_empty()
 			else:
+				var bound: String = runes._uid(host,moving.rune)
+				cell = _button(socket_row,caption,_equip.bind(bag_uid,host,slot))
+				cell.disabled = not runes.supports(host,moving.rune) or (not bound.is_empty() and bound != bag_uid)
+				if not cell.disabled:
+					cell.text = "槽 %d　%s" % [slot+1, "装入" if uid.is_empty() else "替换"+_name(uid)]
+			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			cell.clip_text = true
+			if not uid.is_empty():
 				equipped.append(uid)
-				var status := "　已触发" if runes.marks.has(uid) else ""
-				var action := _button(socket_row,_name(uid)+status+"　收回",_remove.bind(uid))
-				action.tooltip_text = runes.DESCRIPTIONS[runes.instances[uid].rune]
+				var status: String = _catalyst_note(host,runes.instances[uid].rune)
+				if runes.marks.has(uid):
+					status += "　已触发"
+				cell.tooltip_text = _name(uid)+status+"\n"+str(runes.DESCRIPTIONS[runes.instances[uid].rune])
+				if not status.is_empty():
+					cell.text += status
+			cell.name = "RuneSlot_%s_%d" % [host,slot+1]
+			cell.accessibility_name = "%s　%s" % [runes.host_name(host),cell.text]
 	_label(column,"符文袋",21,GOLD)
 	var found := false
 	for uid in runes.instances:
@@ -327,17 +355,9 @@ func _render_build() -> void:
 		var bag_button := _button(column,_name(uid)+"　"+runes.DESCRIPTIONS[rune],_bag_select.bind(uid),uid==bag_uid)
 		bag_button.clip_text = true
 		bag_button.tooltip_text = runes.DESCRIPTIONS[rune]
-		if uid != bag_uid or uid in runes.reforge_inputs:
-			continue
-		for host in runes.hosts:
-			if not runes._uid(host,rune).is_empty():
-				continue
-			for index in runes._legal_slots(host,rune):
-				var old := str(runes.slots[host][index])
-				var action := "装入" if old.is_empty() else "替换"+_name(old)
-				_button(column,runes.host_name(host)+"　"+action,_equip.bind(uid,host,index))
+		bag_button.disabled = uid in runes.reforge_inputs
 	if not found:
-		_label(column,"符文袋为空。可点击已装符文将其收回。",16)
+		_label(column,"符文袋为空。点选已装符文可移动或收回。",16)
 	if runes.has_talent("c10") and not runes.reforged:
 		_label(column,"符文重铸　选两枚闲置Ⅰ级符文，换取一枚适配的新符文。",16,GOLD)
 		if not runes.reforge_inputs.is_empty():
@@ -358,6 +378,8 @@ func _choose_material(uid: String) -> void:
 func _preview_forge() -> void:
 	if reforge_pair.size()==2:
 		runes.preview_reforge(reforge_pair[0],reforge_pair[1])
+		if bag_uid in runes.reforge_inputs:
+			bag_uid = ""
 	_render()
 
 func _cancel_forge() -> void:
@@ -372,11 +394,15 @@ func _forge(rune: String) -> void:
 
 func _remove(uid: String) -> void:
 	runes.relocate(uid,"",-1)
+	bag_uid = ""
 	_render()
 
 func _bag_select(uid: String) -> void:
 	bag_uid = uid if bag_uid!=uid else ""
 	_render()
+	if not bag_uid.is_empty():
+		var scroll := column.get_parent() as ScrollContainer
+		scroll.set_deferred("scroll_vertical",0)
 
 func _equip(uid: String, host: String, index: int) -> void:
 	if runes.relocate(uid,host,index):
@@ -389,7 +415,8 @@ func _input(event: InputEvent) -> void:
 		return
 	match event.keycode:
 		KEY_ESCAPE,KEY_Q:
-			if not talent_action.is_empty() or verify_decline or not select_host.is_empty() or not selected.is_empty():
+			if not bag_uid.is_empty() or not talent_action.is_empty() or verify_decline or not select_host.is_empty() or not selected.is_empty():
+				bag_uid = ""
 				talent_action = ""
 				verify_decline = false
 				selected = ""

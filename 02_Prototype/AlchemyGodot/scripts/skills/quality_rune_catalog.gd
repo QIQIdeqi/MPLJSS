@@ -29,28 +29,28 @@ const DESCRIPTIONS := {
 	"zone_time":"本技能的场地多保留 0.5／1／1.5 秒，按原有间隔继续生效。",
 	"push_distance":"本技能推开或拉动敌人的距离增加 15／30／45%。",
 	"shot_speed":"本技能的投射物飞行速度提高 20／35／50%，更早抵达目标。",
-	"split":"再释放一次；整轮冷却为原来的 170／156／140%。完成追加时支援反应。",
-	"quick":"冷却缩短 15／22／30%。完成缩短后的冷却并再次发动时支援反应。",
-	"film":"发动时获得 4／7／10 点护盾，持续 2 秒。实际挡伤时支援反应。",
-	"gather":"收拢 2.5／4／6 格内的材料和经验球。实际收取吸来的掉落时支援反应。",
-	"concentrate":"主效果增强 30／45／60%，冷却延长 25%。主效果实际生效时支援反应。",
-	"slowfield":"身边敌人和敌弹减速 25／40／55%，持续 2 秒。实际减速时支援反应。",
-	"stride":"改为步行恢复，所需路程为原冷却可行距离的 75／65／55%。走到就绪时支援反应。",
-	"link":"连起两敌，单独打伤一端时传递 20／35／50% 实伤。传伤扣血时支援反应。",
-	"extract":"每颗经验球恢复本招完整冷却的 5／8／10%。真实缩短冷却时支援反应。",
-	"overflow":"过量击杀向另一敌转移 50／75／100% 余伤。转移成功时支援反应。",
-	"burst":"首击炸伤邻敌，半径为基准的 150／170／200%。炸伤另一敌时支援反应。",
-	"bounce":"从首个敌人再弹向 1／2／3 个新敌人。下一跳命中时支援反应。",
-	"pierce":"贯穿前排再打中最多 1／2／3 敌。打中后排时支援反应。",
-	"reversal":"回程再次命中，伤害为去程的 60／75／90%。回程命中时支援反应。",
-	"follow":"持续区随身，半径为原来的 60／75／90%。移动半格后区域生效时支援反应。",
-	"decoy":"机动后留影 1.5 秒，最多引走 2／4／6 名普通怪。改变敌人追逐目标时支援反应。",
-	"focus":"把多路攻击收束到一敌，单敌基准伤害 ×1.30／1.55／1.80。重击生效时支援反应。",
-	"pin":"位移结束后将普通怪钉住 0.6／1.0／1.4 秒。实际定住敌人时支援反应。",
-	"store":"满血时储存一次治疗的 60／80／100%。受伤后兑现回血时支援反应。",
-	"trap":"脚下埋伏，最多同时保留 1／2／3 处，各持续 18 秒。实际踩中时支援反应。",
-	"reserve_damage":"储存本次实伤的 15／25／35%，补入下次本体伤害。额外扣血时支援反应。",
-	"gild":"本招击杀额外掉落 1 金1经验／1金2经验／2金2经验。实际发放时支援反应。"
+	"split":"再释放一次；整轮冷却为原来的 170／156／140%。",
+	"quick":"冷却缩短 15／22／30%。",
+	"film":"发动时获得 4／7／10 点护盾，持续 2 秒。",
+	"gather":"收拢 2.5／4／6 格内的材料和经验球。",
+	"concentrate":"主效果增强 30／45／60%，冷却延长 25%。",
+	"slowfield":"身边敌人和敌弹减速 25／40／55%，持续 2 秒。",
+	"stride":"改为步行恢复，所需路程为原冷却可行距离的 75／65／55%。",
+	"link":"连起两敌，单独打伤一端时传递 20／35／50% 实伤。",
+	"extract":"每颗经验球恢复本招完整冷却的 5／8／10%。",
+	"overflow":"过量击杀向另一敌转移 50／75／100% 余伤。",
+	"burst":"首击炸伤邻敌，半径为基准的 150／170／200%。",
+	"bounce":"从首个敌人再弹向 1／2／3 个新敌人。",
+	"pierce":"贯穿前排再打中最多 1／2／3 敌。",
+	"reversal":"回程再次命中，伤害为去程的 60／75／90%。",
+	"follow":"持续区随身，半径为原来的 60／75／90%。",
+	"decoy":"机动后留影 1.5 秒，最多引走 2／4／6 名普通怪。",
+	"focus":"把多路攻击收束到一敌，单敌基准伤害 ×1.30／1.55／1.80。",
+	"pin":"位移结束后将普通怪钉住 0.6／1.0／1.4 秒。",
+	"store":"满血时储存一次治疗的 60／80／100%。",
+	"trap":"脚下埋伏，最多同时保留 1／2／3 处，各持续 18 秒。",
+	"reserve_damage":"储存本次实伤的 15／25／35%，补入下次本体伤害。",
+	"gild":"本招击杀额外掉落 1 金1经验／1金2经验／2金2经验。"
 }
 const WHITELIST := {
 	"area_up": [
@@ -101,7 +101,8 @@ const WHITELIST := {
 	"trap":["sk_condensing_tube","sk_copper_stamp","sk_crystal_spring","sk_tuning_fork","sk_geode_jaws","sk_blast_flask","sk_quartz_reed"]
 }
 const NO_DAMAGE := ["sk_brittle_mark","sk_frost_powder","sk_wind_flask","sk_feather_draught","sk_wind_boots","sk_return_wind_powder","sk_renewal_flask","sk_dew_tonic","sk_mica_armor","sk_pulse_bandage"]
-const TWO_GENERAL := ["sk_brittle_mark","sk_frost_powder","sk_mica_armor"]
+const SOCKET_COUNT := 5
+const TEN_BOLT_SOCKET_COUNT := 10
 const NEW := CHART.NEW_IDS
 
 static func stat_bonus(rune: String, level: int) -> float:
@@ -123,20 +124,10 @@ static func host_name(host: String) -> String:
 		return "魔法弹"
 	return CHART.title(host)
 
+static func socket_count(host: String, ten_bolt_slots: bool) -> int:
+	return TEN_BOLT_SOCKET_COUNT if host == "magic_bolt" and ten_bolt_slots else SOCKET_COUNT
+
 static func supported_slots(host: String, rune: String, ten_bolt_slots: bool) -> Array:
 	if not supports(host,rune):
 		return []
-	if host == "magic_bolt" and ten_bolt_slots:
-		return range(10)
-	if rune in SPECIAL:
-		return [1]
-	return [0,1] if host in TWO_GENERAL else [0]
-
-static func slot_type_name(host: String, slot: int, ten_bolt_slots: bool) -> String:
-	if host == "magic_bolt" and ten_bolt_slots:
-		return "通用／专用"
-	if slot == 0:
-		return "通用"
-	if host in TWO_GENERAL:
-		return "通用／专用" if SPECIAL.any(func(rune): return supports(host, rune)) else "通用"
-	return "专用"
+	return range(socket_count(host,ten_bolt_slots))

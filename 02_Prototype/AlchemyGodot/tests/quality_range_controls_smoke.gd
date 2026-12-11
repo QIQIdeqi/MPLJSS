@@ -114,7 +114,7 @@ func _run() -> void:
 	level.get_popup().index_pressed.emit(3)
 	check(stage.quality_battle.active.size() == 3, "higher actor level enables third slot")
 	choose(slot, "sk_calcite_anvil")
-	check(stage.quality_battle.planned == ["sk_calcite_anvil","sk_pulse_bandage","sk_dual_chamber_needle"], "picking an equipped skill swaps slots")
+	check(stage.quality_battle.active == ["sk_calcite_anvil","sk_pulse_bandage","sk_dual_chamber_needle"], "picking an equipped skill swaps active slots")
 	control("SoloPreview").pressed.emit()
 	check(stage.quality_battle.active == ["sk_calcite_anvil"], "single-skill preview isolates the selected skill")
 	control("SoloPreview").pressed.emit()

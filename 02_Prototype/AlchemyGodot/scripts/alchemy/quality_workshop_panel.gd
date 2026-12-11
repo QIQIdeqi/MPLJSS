@@ -27,6 +27,7 @@ var result := Label.new()
 var slots := HBoxContainer.new()
 var reactions := ItemList.new()
 var reaction_title := Label.new()
+var resonance_preview := Label.new()
 var current_view := Button.new()
 var goal_button := Button.new()
 var previewing := false
@@ -118,7 +119,7 @@ func _ready() -> void:
 	track.item_selected.connect(_set_tracking)
 	right.add_child(HSeparator.new())
 	var slot_help := Label.new()
-	slot_help.text = "出战编成　前两格入场启用，后三格随角色达到 2、3、4 级依次启用。"
+	slot_help.text = "村庄编成　首格定主属性，第五格可催化。前两格入场启用，后三格随等级依次启用。"
 	slot_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(slot_help)
 	right.add_child(slots)
@@ -155,6 +156,8 @@ func _ready() -> void:
 	current_view.text = "查看当前反应"
 	preview_row.add_child(current_view)
 	current_view.pressed.connect(func(): previewing = false; _refresh_slots())
+	resonance_preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right.add_child(resonance_preview)
 	reactions.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	reactions.focus_mode = Control.FOCUS_NONE
 	right.add_child(reactions)
@@ -290,8 +293,11 @@ func _display_name(id: String) -> String:
 func _refresh_slots() -> void:
 	for i in slots.get_child_count():
 		var b := slots.get_child(i) as Button
-		b.text = "%d · %s" % [i+1,_display_name(draft[i]) if i < draft.size() else "空位"]
+		var slot_label := "主属性" if i == 0 else ("可催化" if i == 4 else "槽 %d" % (i+1))
+		b.text = "%s\n%s" % [slot_label,_display_name(draft[i]) if i < draft.size() else "空位"]
 		b.tooltip_text = b.text
+		if i < draft.size() and (not is_codex or profile.has_crafted_skill(draft[i])):
+			b.tooltip_text += "　" + SKILLS.FAMILY_NAMES[SKILLS.family(draft[i])]
 		b.set_pressed_no_signal(i == slot_index)
 		b.disabled = i > draft.size()
 	equip_button.disabled = current.is_empty() or int(current.get("stock",0)) == 0 or draft.has(selected_id)
@@ -306,98 +312,65 @@ func _select_slot(i: int) -> void:
 	previewing = true
 	_refresh_slots()
 
-func _group_key(group: Dictionary) -> String:
-	var members := PackedStringArray(group.members)
-	members.sort()
-	return String(group.kind) + "|" + "|".join(members)
-
-func _add_group(group: Dictionary, prefix: String = "") -> void:
-	var names := PackedStringArray()
-	for id in group.members:
-		names.append(_display_name(id))
-	var index := reactions.add_item(prefix + "%s　·　%s" % [group.label,"、".join(names)])
-	reactions.set_item_tooltip(index,reactions.get_item_text(index))
-
 func _show_reactions() -> void:
-	var existing := REACTIONS.candidates(draft)
+	var shown := draft.duplicate()
+	var changing := previewing and not current.is_empty() and not selected_id in shown
+	current_view.visible = changing
+	reaction_title.text = "当前编成"
+	if changing:
+		reaction_title.text = "预览第 %d 格 · %s" % [slot_index+1, _display_name(selected_id)]
+		if slot_index < shown.size():
+			shown[slot_index] = selected_id
+		else:
+			shown.append(selected_id)
+	var known := not is_codex or shown.all(func(id): return profile.has_crafted_skill(id))
+	var next := REACTIONS.preview(shown) if known else {}
+	reactions.clear()
+	reactions.visible = not next.is_empty()
+	if not known:
+		resonance_preview.text = "？？？　记录技能后可查看对应共鸣。"
+	elif next.is_empty():
+		resonance_preview.text = "已编入 %d/5　·　五槽启用后产生共鸣。" % shown.size()
+	else:
+		var shape := PackedStringArray()
+		for digit in String(next.shape):
+			shape.append(digit)
+		resonance_preview.text = "%s　%s　%s\n%s" % [SKILLS.FAMILY_NAMES[next.family], "＋".join(shape), next.label, next.description]
+		for line in String(next.details).split("；",false):
+			var index := reactions.add_item(line)
+			reactions.set_item_tooltip(index,line)
+		if changing:
+			var previous := REACTIONS.preview(draft)
+			if not previous.is_empty():
+				reaction_title.text += "　当前　%s" % previous.label
 	if goal_for != draft:
 		goal_for = draft.duplicate()
-		goal = _completion_goal(existing)
+		goal = _completion_goal()
 	goal_button.visible = not goal.is_empty()
 	if goal_button.visible:
-		goal_button.text = goal.text + ("　查看配方 ›" if is_codex else "")
-		goal_button.tooltip_text = goal.text
+		goal_button.text = goal.text
+		goal_button.tooltip_text = "在图鉴中查看可形成另一种共鸣的配方"
 		goal_button.disabled = not is_codex
-	reactions.clear()
-	current_view.visible = previewing and not current.is_empty()
-	var already := draft.find(selected_id)
-	if not previewing or current.is_empty() or already >= 0:
-		reaction_title.text = "当前编成的炼金反应"
-		if previewing and already >= 0:
-			reaction_title.text = "%s已装在第 %d 格　·　当前反应" % [_display_name(selected_id),already+1]
-		for group in existing:
-			_add_group(group)
-		return
-	var next := draft.duplicate()
-	var operation := "放入空位"
-	if slot_index < next.size():
-		operation = "替换" + _display_name(next[slot_index])
-		next[slot_index] = selected_id
-	else:
-		next.append(selected_id)
-	reaction_title.text = "预览第 %d 格　%s%s" % [slot_index+1,_display_name(selected_id),operation]
-	var next_groups := REACTIONS.candidates(next)
-	var old_keys := {}
-	var new_keys := {}
-	for group in existing:
-		old_keys[_group_key(group)] = true
-	for group in next_groups:
-		var key := _group_key(group)
-		new_keys[key] = true
-		if not old_keys.has(key):
-			_add_group(group,"新增　")
-	for group in existing:
-		if not new_keys.has(_group_key(group)):
-			_add_group(group,"失去　")
-	if reactions.item_count == 0:
-		reactions.add_item("反应组合没有变化")
 
-# Try one representative per distinct family/quality through the battle resolver.
-# This also checks that a proposed replacement fits an actual slot in a full build.
-func _completion_goal(existing: Array) -> Dictionary:
-	var formed := {}
-	for group in existing:
-		formed[group.kind] = true
-	var examined := {}
-	var best := {}
-	var size_needed := 1
+func _completion_goal() -> Dictionary:
+	if draft.size() < 4 or (is_codex and not draft.all(func(id): return profile.has_crafted_skill(id))):
+		return {}
+	var formed: String = String(REACTIONS.preview(draft).get("kind",""))
 	var stock: Dictionary = profile.quality_skill_stock()
 	for id in SKILLS.ids():
 		if draft.has(id) or (is_codex and not profile.has_crafted_skill(id)) or (not is_codex and not stock.has(id)):
 			continue
-		var family: String = SKILLS.family(id)
-		var grade: String = SKILLS.quality(id)
-		var signature := family + "|" + grade
-		if examined.has(signature):
-			continue
-		examined[signature] = true
-		var first := 0 if draft.size() == 5 else draft.size()
-		for slot in range(first,mini(draft.size()+1,5)):
+		for slot in range(4 if draft.size() == 4 else 0,5):
 			var next := draft.duplicate()
 			if slot == next.size():
 				next.append(id)
 			else:
 				next[slot] = id
-			for group in REACTIONS.candidates(next):
-				if formed.has(group.kind) or not group.members.has(id) or group.members.size() <= size_needed:
-					continue
-				size_needed = group.members.size()
-				var target_grade := "" if group.kind == "family" else grade
-				var condition := String(FORGE.FAMILY_NAMES[family]) + String(FORGE.QUALITY_NAMES.get(target_grade,""))
-				var where := "第 %d 格换入" % (slot+1) if draft.size() == 5 else "补入"
-				best = {"family":family,"grade":target_grade,"slot":slot,"id":id,
-					"text":"构筑目标　%s 1 项%s可形成%s" % [where,condition,group.label]}
-	return best
+			var recipe := REACTIONS.preview(next)
+			if not recipe.is_empty() and recipe.kind != formed:
+				return {"family":SKILLS.family(id),"grade":SKILLS.quality(id),"slot":slot,"id":id,
+					"text":"第 %d 槽装入%s，可形成%s" % [slot+1,_display_name(id),recipe.label]}
+	return {}
 
 func _filter_goal() -> void:
 	if goal.is_empty() or not is_codex:

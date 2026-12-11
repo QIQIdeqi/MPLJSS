@@ -7,6 +7,7 @@ static func resolve(field, entry: Dictionary, cast: Dictionary, dealt: float, fo
 		starfire_visuals: GDScript = VFX) -> void:
 	if dealt <= 0.0 or cast.is_empty():
 		return
+	cast.erase("res_tide_target")
 	var body: Node2D = entry.body
 	var attribute: String = cast.attribute
 	if attribute == DATA.ATTRIBUTE_AETHER:
@@ -30,6 +31,7 @@ static func resolve(field, entry: Dictionary, cast: Dictionary, dealt: float, fo
 		starfire_visuals.oil(body)
 	else:
 		entry.family_tide_left = DATA.TIDE_SLOW_SECONDS
+		cast.res_tide_target = id
 		VFX.tide(body)
 
 static func on_death(field, entry: Dictionary, starfire_visuals: GDScript = VFX) -> void:

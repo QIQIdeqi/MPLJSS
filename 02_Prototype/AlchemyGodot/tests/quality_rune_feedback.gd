@@ -99,8 +99,8 @@ func _link_cases() -> void:
 	_hit(b, 10.0, serial)
 	_check(runes.relocate(runes.slots[host][0], "", -1) and beam.get("finished", false), "解绑即时撤掉连线")
 	_tick()
-	_check(is_equal_approx(a.hp, 84.0) and _events("link_hit").size() == 1 and runes.take_contributions().is_empty(),
-		"中击后解绑时已入队的两点传伤照常结算，旧连线不闪烁也不支援反应")
+	_check(is_equal_approx(a.hp, 84.0) and _events("link_hit").size() == 1 and runes.marks.is_empty(),
+		"中击后解绑时已入队的两点传伤照常结算，旧连线没有额外闪光或活动标记")
 	_equip(SALT, "link", 0)
 	runes.cast_started(host)
 	beam = _state("link")

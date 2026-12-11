@@ -6,6 +6,9 @@ const EXTRA := preload("res://scripts/simple_family_sheets.gd").SHEETS
 const QUALITY_IDS := preload("res://scripts/skills/quality_skill_catalog.gd").NEW_IDS
 const QUALITY_ART := preload("res://scripts/skills/quality_skill_fx.gd")
 const RUNE_ART := preload("res://scripts/skills/quality_rune_fx.gd")
+const ULTIMATE_ART := preload("res://scripts/skills/resonance_ultimate_fx.gd")
+const MIXED_ART := preload("res://scripts/skills/resonance_mixed_fx.gd")
+const ULTIMATE_SHEETS := preload("res://scripts/resonance_ultimate_sheets.gd").SHEETS
 const CONTACT := preload("res://scripts/fx/skill_contact_feedback.gd")
 const HAZARD := preload("res://scripts/fx/hazard_ground_ink.gd")
 
@@ -25,6 +28,8 @@ var ink := Color.WHITE
 
 
 func _sheet(key: String) -> Texture2D:
+	if ULTIMATE_SHEETS.has(key):
+		return ULTIMATE_SHEETS[key]
 	var tex: Texture2D = EXTRA[key] if EXTRA.has(key) else super._sheet(key)
 	if id == HAZARD.SPORE_FX:
 		return PALETTE.texture_for(tex, PALETTE.DATA.ATTRIBUTE_AETHER)
@@ -54,11 +59,13 @@ func setup(info: Dictionary) -> void:
 
 
 func render(delta: float) -> bool:
-	if id in QUALITY_IDS or id == RUNE_ART.ID or id == CONTACT.ID or id == HAZARD.SPORE_FX:
+	if id in QUALITY_IDS or id in [RUNE_ART.ID, CONTACT.ID, HAZARD.SPORE_FX, "resonance_ultimate_fx", "resonance_mixed_fx"]:
 		cursor = 0
 		draw_order = 0
 		var active: bool
 		match id:
+			"resonance_ultimate_fx": active = ULTIMATE_ART.render(self, delta)
+			"resonance_mixed_fx": active = MIXED_ART.render(self, delta)
 			HAZARD.SPORE_FX: active = HAZARD.spore_wafts(self)
 			CONTACT.ID: active = CONTACT.render(self, delta)
 			RUNE_ART.ID: active = RUNE_ART.render(self, delta)

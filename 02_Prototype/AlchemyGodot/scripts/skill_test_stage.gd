@@ -2,13 +2,33 @@ extends "res://scripts/field.gd"
 
 const PANEL := preload("res://scripts/skill_test_panel.gd")
 const BUILD_TEST_PANEL := preload("res://scripts/quality_skill_test_panel.gd")
+const RACK_HUD := preload("res://scripts/quality_reaction_hud.gd")
 const BUILD_SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const BUILD_PRESETS := {
-	"solo":["sk_soul_needle"],
-	"pair":["sk_thunder_salt","sk_soul_needle"],
-	"ladder":["sk_thunder_salt","sk_sulfur_wick_lamp","sk_blast_flask"],
-	"four":["sk_thunder_salt","sk_mist_flask","sk_crystal_spring","sk_soul_needle"],
-	"family":["sk_thunder_salt","sk_fire_oil","sk_magnesium_ribbon","sk_brittle_mark","sk_cinder_moths"]
+	"star_5": ["sk_thunder_salt", "sk_magnesium_ribbon", "sk_cinder_moths", "sk_sulfur_wick_lamp", "sk_roasting_sieve"],
+	"star_41": ["sk_thunder_salt", "sk_copper_stamp", "sk_magnesium_ribbon", "sk_blast_flask", "sk_renewal_flask"],
+	"star_32": ["sk_thunder_salt", "sk_copper_stamp", "sk_magnesium_ribbon", "sk_soul_needle", "sk_spirit_gel"],
+	"star_311": ["sk_fire_oil", "sk_copper_stamp", "sk_carbon_paper", "sk_soul_needle", "sk_frost_powder"],
+	"star_221": ["sk_thunder_salt", "sk_sulfur_wick_lamp", "sk_soul_needle", "sk_spirit_gel", "sk_mist_flask"],
+	"star_2111": ["sk_thunder_salt", "sk_blast_flask", "sk_mist_flask", "sk_frost_powder", "sk_renewal_flask"],
+	"tide_5": ["sk_mist_flask", "sk_condensing_tube", "sk_gravity_stone", "sk_drip_weir", "sk_mercury_ring"],
+	"tide_41": ["sk_gravity_stone", "sk_flow_baffle", "sk_mist_flask", "sk_thunder_salt", "sk_wind_flask"],
+	"tide_32": ["sk_corrosive_flask", "sk_mist_flask", "sk_gravity_stone", "sk_thunder_salt", "sk_magnesium_ribbon"],
+	"tide_311": ["sk_mist_flask", "sk_drip_weir", "sk_corrosive_flask", "sk_thunder_salt", "sk_frost_powder"],
+	"tide_221": ["sk_return_wind_powder", "sk_condensing_tube", "sk_renewal_flask", "sk_soul_needle", "sk_sulfur_wick_lamp"],
+	"tide_2111": ["sk_mist_flask", "sk_drip_weir", "sk_soul_needle", "sk_magnesium_ribbon", "sk_rift_wedge"],
+	"crystal_5": ["sk_crystal_spring", "sk_frost_powder", "sk_rift_wedge", "sk_obsidian_blade", "sk_sandcrystal_die"],
+	"crystal_41": ["sk_frost_powder", "sk_crystal_spring", "sk_rift_wedge", "sk_mica_armor", "sk_corrosive_flask"],
+	"crystal_32": ["sk_frost_powder", "sk_crystal_spring", "sk_mist_flask", "sk_condensing_tube", "sk_flow_baffle"],
+	"crystal_311": ["sk_frost_powder", "sk_mica_armor", "sk_geode_jaws", "sk_thunder_salt", "sk_soul_needle"],
+	"crystal_221": ["sk_frost_powder", "sk_obsidian_blade", "sk_soul_needle", "sk_spirit_gel", "sk_thunder_salt"],
+	"crystal_2111": ["sk_crystal_spring", "sk_frost_powder", "sk_dew_tonic", "sk_mist_flask", "sk_thunder_salt"],
+	"aether_5": ["sk_soul_needle", "sk_spirit_gel", "sk_renewal_flask", "sk_dual_chamber_needle", "sk_tuning_fork"],
+	"aether_41": ["sk_soul_needle", "sk_spirit_gel", "sk_renewal_flask", "sk_tuning_fork", "sk_copper_stamp"],
+	"aether_32": ["sk_renewal_flask", "sk_soul_needle", "sk_mist_flask", "sk_condensing_tube", "sk_flow_baffle"],
+	"aether_311": ["sk_renewal_flask", "sk_thunder_salt", "sk_fire_oil", "sk_magnesium_ribbon", "sk_mica_armor"],
+	"aether_221": ["sk_soul_needle", "sk_spirit_gel", "sk_cinder_moths", "sk_thunder_salt", "sk_frost_powder"],
+	"aether_2111": ["sk_soul_needle", "sk_spirit_gel", "sk_brittle_mark", "sk_wind_flask", "sk_rift_wedge"],
 }
 const DUMMY := preload("res://scripts/skill_test_dummy.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
@@ -43,9 +63,11 @@ var _pressure_demo_left := -1.0
 var _demo_extra_hits := 0
 var _panel: PANEL
 var _build_panel
+var practice_rack := RACK_HUD.RACK.new()
 var build_casts := {}
 var build_last_cast := ""
 var build_hint := ""
+var range_shot_timer := 0.0
 var build_hits := 0
 var build_dummy_kills := 0
 var build_damage := 0.0
@@ -96,6 +118,10 @@ func _ready() -> void:
 		add_child(hd_view)
 		hd_view.attach(self)
 	queue_redraw()
+	practice_rack.name = "ApothecaryRack"
+	$Interface.add_child(practice_rack)
+	RACK_HUD.place_rack(practice_rack)
+	practice_rack.hide()
 	_panel = PANEL.new()
 	_panel.name = "SkillTestPanel"
 	$Interface.add_child(_panel)
@@ -114,6 +140,13 @@ func _ready() -> void:
 func profile_path() -> String:
 	return ""
 
+func _process(delta: float) -> void:
+	if not startup_complete:
+		return
+	practice_rack.visible = quality_battle != null
+	if practice_rack.is_visible_in_tree():
+		practice_rack.refresh(self, quality_battle, delta)
+
 
 func _physics_process(delta: float) -> void:
 	if not startup_complete:
@@ -127,6 +160,7 @@ func _physics_process(delta: float) -> void:
 	advance_fallback_skill_visuals(delta)
 	advance_webs(delta)
 	if quality_battle:
+		_advance_range_shots(delta)
 		_update_loot(delta)
 		for sleeper in _reviving.duplicate():
 			sleeper.delay -= delta
@@ -185,7 +219,9 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 	entry.erase("_family_cast")
 	if damage <= 0.0 or not enemies.has(entry) or float(entry.hp) <= 0.0:
 		return 0.0
-	var dealt := minf(float(entry.hp), apply_skill_vulnerability(entry, damage))
+	var hp_before := float(entry.hp)
+	var uncapped := apply_skill_vulnerability(entry,damage)
+	var dealt := minf(hp_before,uncapped)
 	entry.hp -= dealt
 	if quality_battle and dealt > 0:
 		build_hits += 1
@@ -193,7 +229,11 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 	var preview_proc: bool = not family_preset.is_empty() and cast.get("attribute") == family_preset
 	FAMILY_HITS.resolve(self, entry, cast, dealt, preview_proc, StarfirePreview)
 	show_enemy_hit_feedback(entry, dealt)
-	if entry.hp <= 0.0:
+	var killed := float(entry.hp) <= 0.0
+	resonance_hit_receipt(entry,cast,hp_before,uncapped,dealt)
+	if killed:
+		if quality_battle:
+			quality_battle.effects.enemy_died(entry)
 		FAMILY_HITS.on_death(self, entry, StarfirePreview)
 		if quality_battle and entry.body is DUMMY:
 			build_dummy_kills += 1
@@ -219,6 +259,7 @@ func open_quality_test(base_runes := false) -> void:
 
 func close_quality_test() -> void:
 	if quality_battle:
+		quality_battle.cancel_windup()
 		quality_battle.runes.clear_visuals()
 	quality_battle = null
 	test_skills().set_quality_run_state(null)
@@ -243,8 +284,7 @@ func configure_quality_test(ids: Array, bindings: Array, actor_level: int = 4, t
 		seen[id] = true
 	var next := QUALITY_BATTLE.new()
 	next.setup(self, ids)
-	if ten_bolt_slots:
-		next.configure_talents({"c9":1},"practice")
+	next.configure_talents({"c9":1} if ten_bolt_slots else {}, "practice")
 	next.activate_level(actor_level)
 	for bind in bindings:
 		if not bind is Dictionary:
@@ -271,12 +311,14 @@ func configure_quality_test(ids: Array, bindings: Array, actor_level: int = 4, t
 	test_skills().clear()
 	test_skills().enable_quality_build()
 	quality_battle = next
+	quality_battle.fifth_changed.connect(_on_resonance_fifth_changed)
 	alchemy_system.max_skill_slots = 5
 	test_skills().set_quality_run_state(quality_battle)
 	test_skills().set_quality_skills(quality_battle.active)
 	player.position = TEST_SPAWN
 	hp = MAX_HP
 	hurt_cooldown = 0.0
+	range_shot_timer = 0.0
 	build_hits = 0
 	build_damage = 0.0
 	build_dummy_kills = 0
@@ -455,6 +497,29 @@ func _clear_quality_pickups() -> void:
 			drop.sprite.queue_free()
 	pickups.clear()
 
+# This fixture fires a normal, source-attributed enemy bullet for the interception trial.
+func _advance_range_shots(delta: float) -> void:
+	if quality_battle.recipe.get("kind","") != "tide_2111" or enemies.is_empty():
+		return
+	range_shot_timer -= delta
+	if range_shot_timer > 0:
+		return
+	range_shot_timer = 0.55
+	var shooter: Dictionary = enemies.front()
+	for entry: Dictionary in enemies:
+		if float(entry.get("family_tide_left",0)) > 0:
+			shooter = entry
+			break
+	if is_instance_valid(shooter.get("body")):
+		var at: Vector2 = shooter.body.position
+		fire_web(at,at.direction_to(player.position),FIELD_ENEMY.Kind.SPIDER,0.25,shooter.body)
+
+func shift_practice_dummies() -> void:
+	for enemy: Dictionary in enemies:
+		if enemy.get("body") is DUMMY:
+			var offset: Vector2 = enemy.body.position - player.position
+			enemy.body.position = _clip_combo_walk(player.position,player.position - offset)
+
 func practice_hurt() -> void:
 	if hp <= 15:
 		heal_player(MAX_HP)
@@ -547,6 +612,7 @@ func skill_action_context() -> Dictionary:
 
 func reset_test_cooldowns() -> void:
 	if quality_battle:
+		quality_battle.cancel_windup()
 		quality_battle.runes.reset_practice_effects()
 	if not family_preset.is_empty():
 		for fx in get_tree().get_nodes_in_group(&"family_trait_visual"):

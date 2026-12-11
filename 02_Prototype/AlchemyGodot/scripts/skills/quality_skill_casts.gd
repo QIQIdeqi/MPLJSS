@@ -21,6 +21,12 @@ static func repeat_cast(m, s: Dictionary, origin: Vector2, enemies: Array, conte
 		return false
 	if String(rt.skill_id) in MOBILITY:
 		rt.config["repeat_ready"] = true
+		rt.config["repeat_source_cast"] = {
+			"skill_id": String(rt.skill_id),
+			"resonance_serial": int(s.family_cast.get("resonance_serial", s.family_cast.get("serial", 0))),
+			"res_stat_kind": str(s.family_cast.get("res_stat_kind", "")),
+			"res_size": int(s.family_cast.get("res_size", 0))
+		}
 		return true
 	var before: int = m.quality_sequence
 	m._repeat_cast = true
@@ -297,7 +303,7 @@ static func advance(m, s: Dictionary, dt: float, player: Vector2, enemies: Array
 				if m.quality_heal(rt, float(rt.value("heal")), context.get("heal", Callable()), s.family_cast) > 0.0:
 					_impact(m, s, player, 32.0, "heal")
 			else:
-				return s.age >= 3.0
+				return s.age >= 3.0 * m.resonance_factor(rt,"duration",s.family_cast)
 		"sk_blast_flask", "sk_copper_stamp", "sk_geode_jaws":
 			if s.age < s.impact_at:
 				return false

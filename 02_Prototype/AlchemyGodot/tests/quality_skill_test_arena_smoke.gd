@@ -42,15 +42,54 @@ func _run() -> void:
 	for i in console.rune_menu.item_count:
 		menu_types.append(console.rune_menu.get_item_metadata(i))
 	check("pierce" not in menu_types and "follow" not in menu_types and "gild" in menu_types,"ten-slot list filters duplicates and incompatible runes")
+	check(stage.BUILD_PRESETS.size()==24,"all four families have six practice recipes")
 	for key in stage.BUILD_PRESETS:
-		stage._build_panel._preset(key)
-		check(not stage.quality_battle.runes.ten_bolt_slots and console.slot_menu.item_count==2,"ordinary preset restores two sockets")
+		console._preset(key)
+		var state = stage.quality_battle
+		check(not state.runes.ten_bolt_slots and console.slot_menu.item_count==5,"ordinary preset restores five sockets")
+		check(state.recipe.get("kind","")==key,"preset resolves to "+key)
+		state.advance(19.9,true)
 		for frame in 380:
 			stage._physics_process(1.0/60.0)
-		check(stage.quality_battle.last.kind == key,"actual clock triggers "+key)
+		check(state.last.get("kind","") == key,"actual clock triggers "+key)
 		check(stage.build_hits > 0,"actual skill hits on "+key)
+		await process_frame
+	console._preset("tide_41")
+	var trial = stage.quality_battle
+	check(console.find_child("MoveSkillEarlier",true,false)==null and not stage.has_method("apply_resonance_order"),"practice has no live reorder command")
+	console.tabs.current_tab = 2
+	console._select(console.catalyst_kind,"crystal")
+	console.grant_bottle.pressed.emit()
+	var before: Dictionary = trial.catalyst_preview()
+	check(before.get("usable",false) and before.before.kind=="tide_41" and before.after.kind=="tide_311","deterministic typed bottle previews both recipes")
+	console.inspect_bottle.pressed.emit()
+	var modal = console.get_node_or_null("CatalystPreview")
+	check(paused and modal!=null,"real fifth-slot preview pauses the practice battle")
+	if modal:
+		await _capture_preview()
+		var esc := InputEventAction.new()
+		esc.action = "ui_cancel"
+		esc.pressed = true
+		modal._input(esc)
+		await process_frame
+	check(not paused and trial.catalyst_preview().get("target","")==before.target,"Esc keeps the pre-drawn bottle")
+	var first_id: String = trial.active[0]
+	var first_runtime = stage.test_skills().runtime_for(first_id)
+	first_runtime.cooldown_left = 1.75
+	console.inspect_bottle.pressed.emit()
+	modal = console.get_node_or_null("CatalystPreview")
+	if modal:
+		modal.confirm.pressed.emit()
+		await process_frame
+	check(not paused and trial.active[4]==before.target and trial.planned==stage.BUILD_PRESETS.tide_41,"real use temporarily replaces slot five")
+	check(trial.catalyst.is_empty() and is_same(first_runtime,stage.test_skills().runtime_for(first_id)) and is_equal_approx(first_runtime.cooldown_left,1.75),"bottle used once and other slots keep their runtime")
+	console.charge.pressed.emit()
+	check(trial.last.get("kind","")=="tide_311" and trial.window_left>0,"practice release enters the regular eight-second window")
+	trial.advance(trial.WINDOW,true)
+	console._update_status()
+	check(trial.active==trial.planned and trial.temporary_skill.is_empty() and console.status.text.contains(trial.recipe.label),"original fifth skill and recipe return when resonance ends")
 	var picked: Array = ["sk_soul_needle","sk_dual_chamber_needle","sk_pulse_bandage","sk_siphon_tube","sk_calcite_anvil"]
-	check(stage.configure_quality_test(picked,[{"host":"sk_soul_needle","rune":"pierce","level":3,"slot":1}]),"accept new skill and correct special")
+	check(stage.configure_quality_test(picked,[{"host":"sk_soul_needle","rune":"pierce","level":3,"slot":4}]),"accept matching pierce rune in fifth socket")
 	check(stage.quality_battle.runes.rank("sk_soul_needle","pierce")==3,"actual scoped rune III")
 	check(not stage.configure_quality_test(picked,[{"host":"sk_soul_needle","rune":"follow","level":1,"slot":1}]),"reject incompatible rune")
 	check(stage.configure_quality_test(picked,[],1) and stage.quality_battle.active.size()==2,"Lv.1 opening two")
@@ -99,3 +138,16 @@ func _run() -> void:
 	stage.free()
 	print("QUALITY_TEST_ARENA checks=%d failures=%d" % [checks,bad.size()])
 	quit(0 if bad.is_empty() else 1)
+
+func _capture_preview() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--proof-png="):
+			if DisplayServer.get_name()=="headless":
+				check(false,"proof PNG needs the rendering display")
+				return
+			await process_frame
+			await process_frame
+			await RenderingServer.frame_post_draw
+			var target: String = arg.trim_prefix("--proof-png=")
+			check(root.get_texture().get_image().save_png(target)==OK,"save catalyst preview proof")
+			return

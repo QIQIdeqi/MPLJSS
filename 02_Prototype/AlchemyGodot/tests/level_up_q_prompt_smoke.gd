@@ -1,6 +1,7 @@
 extends SceneTree
 const GAIN := preload("res://scripts/fx/level_up_feedback.gd")
 const GLINT := preload("res://ui/story_ui/q_level_glint.gd")
+const LEGACY := preload("res://tests/legacy_combo_checkpoint.gd")
 
 var checks := 0
 var failures := 0
@@ -17,6 +18,7 @@ func check(ok: bool, label: String) -> void:
 func run() -> void:
 	var field: Node2D = (load("res://scenes/levels/greyford_01.tscn") as PackedScene).instantiate()
 	field.field_seed = 77
+	field.incoming_run = LEGACY.create("legacy_level_prompt")
 	root.add_child(field)
 	current_scene = field
 	field.set_physics_process(false)

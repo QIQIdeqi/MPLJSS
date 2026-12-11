@@ -64,6 +64,13 @@ func tick(delta: float, at: Vector2, enemies: Array, context: Dictionary) -> voi
 	_dew_interrupted = false
 
 func interrupt_dew() -> void:
+	if _skills != null and _skills.quality_mode:
+		for state in _skills.active:
+			if state.get("id") == "sk_pulse_bandage":
+				state.injured = true
+		var run = _skills.quality_state
+		if dew_is_charging() and run != null and run.effects.protect_dew():
+			return
 	if not _dew_visual.is_empty():
 		var progress := float(_dew_visual.progress)
 		_dew_visual.finished = true
@@ -73,10 +80,23 @@ func interrupt_dew() -> void:
 			_emit(runtime, "spill", _player.position, _player.position, 0, 0.17, false, {"progress":progress})
 	_dew_charge = 0.0
 	_dew_interrupted = true
-	if _skills != null and _skills.quality_mode:
-		for state in _skills.active:
-			if state.get("id") == "sk_pulse_bandage":
-				state.injured = true
+
+func dew_is_charging() -> bool:
+	return _dew_charge > 0
+
+func cancel_preparation(id: String) -> void:
+	match id:
+		"sk_dew_tonic":
+			_dew_charge = 0
+			_dew_visual.finished = true
+			_dew_visual = {}
+		"sk_return_wind_powder":
+			_may_open_return = false
+			_return_left = 0
+			_return_visual.finished = true
+			_return_visual = {}
+		"sk_feather_draught":
+			_feather_charge = 0
 
 func _available(rt: SkillRuntime) -> bool:
 	return rt != null and (rt.ready() or bool(rt.config.get("repeat_ready", false)))
@@ -86,6 +106,9 @@ func _start(rt: SkillRuntime) -> Dictionary:
 		rt.reset_cooldown()
 		return {}
 	_skills._repeat_cast = bool(rt.config.get("repeat_ready", false))
+	if _skills._repeat_cast:
+		_skills._family_cast = rt.config.get("repeat_source_cast", {})
+		rt.config.erase("repeat_source_cast")
 	rt.config.erase("repeat_ready")
 	_skills._begin_cast(rt)
 	if _skills._repeat_cast and _skills.quality_runes != null:
@@ -95,7 +118,7 @@ func _start(rt: SkillRuntime) -> Dictionary:
 
 func _begin_dash(rt: SkillRuntime, at: Vector2, ordinary: float, base_extra: float, base_distance: float) -> float:
 	var cast := _start(rt)
-	var result := _skills.quality_amount(rt, cast, base_extra * float(rt.value("power")), 8.0)
+	var result := _skills.quality_amount(rt, cast, base_extra * float(rt.value("power")) * _skills.resonance_factor(rt,"dash",cast), 8.0)
 	_quality_dash = {"runtime":rt, "cast":cast, "origin":at, "travel":0.0, "ordinary":ordinary, "result":result}
 	var total := ordinary + float(result.total) * 64.0
 	return total / maxf(1.0, base_distance)
@@ -147,12 +170,13 @@ func on_dodge_finished(at: Vector2, heading: Vector2) -> void:
 		_quality_dash = {}
 		var actual := maxf(0.0, float(d.travel) - float(d.ordinary)) / 64.0
 		_skills.quality_receipt(d.runtime, d.cast, d.result, actual, 8.0, "movement")
+		_skills.resonance_event(d.runtime, d.cast, "self", actual)
 		if actual > 0.0 and _skills.quality_runes != null:
 			_skills.quality_runes.on_mobility(d.runtime.skill_id, d.origin)
 	if _may_open_return:
 		var runtime := _skills.runtime_for(RETURN_WIND)
 		if _available(runtime):
-			_return_left = float(runtime.value("window"))
+			_return_left = float(runtime.value("window")) * _skills.resonance_factor(runtime,"duration")
 			_return_visual = {"finished":false}
 			_emit(runtime, "ready", at, at + heading, 0, _return_left, true, _return_visual)
 	_may_open_return = false
@@ -196,12 +220,13 @@ func _tick_feather(delta: float, at: Vector2, moving: bool) -> void:
 		return
 	_feather_charge = 0.0
 	var cast := _start(runtime)
-	_feather_left = float(runtime.value("duration"))
+	_feather_left = float(runtime.value("duration")) * _skills.resonance_factor(runtime,"duration",cast)
 	_feather_walk_scale = 1.0 + float(runtime.value("speed_bonus"))
 	if _skills.quality_mode:
 		var result := _skills.quality_amount(runtime, cast, 4.75 * float(runtime.value("power")), 8.0)
-		_feather_walk_scale = 1.0 + float(result.total) / 6.25
+		_feather_walk_scale = 1.0 + float(result.total) / 6.25 * _skills.resonance_factor(runtime,"speed",cast)
 		_quality_feather = {"runtime":runtime, "cast":cast, "origin":at, "travel":0.0, "result":result}
+		_skills.resonance_event(runtime,cast,"self",_feather_walk_scale-1.0)
 	_emit(runtime, "buff_start", at, at, 0, _feather_left, true)
 
 func _tick_dew(delta: float, at: Vector2, enemies: Array, moving: bool, context: Dictionary) -> void:
@@ -209,7 +234,7 @@ func _tick_dew(delta: float, at: Vector2, enemies: Array, moving: bool, context:
 	var heal: Callable = context.get("heal", Callable())
 	if not _available(runtime) or not heal.is_valid() or not moving or _dew_interrupted \
 			or (float(context.get("missing_health", 0.0)) <= 0.0 and _skills.rune_rank(runtime.skill_id, "store") == 0) \
-			or _skills.nearest_enemy(at, runtime.range_px(), enemies).is_empty():
+			or _skills.nearest_enemy(at, runtime.range_px()*_skills.resonance_factor(runtime,"range"), enemies).is_empty():
 		if not _dew_visual.is_empty():
 			_dew_visual.finished = true
 			_dew_visual = {}

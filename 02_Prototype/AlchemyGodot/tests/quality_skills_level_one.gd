@@ -119,53 +119,36 @@ func _single(id: String) -> void:
 	_check(manager.quality_sequence > cast_before and evidence, "%s cast=%s damage=%.2f support=%s" % [id,manager.quality_sequence,float(stage.build_damage),witnessed])
 	cases += 1
 
-func _grant(id: String, amount: float) -> void:
-	stage.quality_battle.shares[id] = amount
-	stage.quality_battle.remaining[id] = amount
-
 func _calibrate() -> void:
-	for targets in [1,3,5]:
+	# A partial loadout never receives bonus damage from the previous six-second system.
+	for targets in [1, 3, 5]:
 		_setup("sk_blast_flask",targets)
-		_grant("sk_blast_flask",12.0)
 		_step(20)
-		var per_enemy: float = 42.0 / mini(3, targets) + 12.0 / targets
+		var per_enemy: float = 42.0 / mini(3, targets)
 		for e in stage.enemies:
-			_check(is_equal_approx(2000.0 - float(e.hp),per_enemy), "flask %d targets, expected %.2f actual %.2f" % [targets,per_enemy,2000-float(e.hp)])
-	_check(stage.quality_battle.totals.get("sk_blast_flask",{}).get("damage",0.0) > 11.99,"area reaction cap")
+			_check(is_equal_approx(2000.0-float(e.hp),per_enemy), "base flask shared over %d targets" % targets)
 	for id in ["sk_thunder_salt","sk_soul_needle","sk_renewal_flask"]:
 		_setup(id,1)
-		_grant(id,4.0)
 		var start_hp := float(stage.hp)
 		_step(149)
 		if id == "sk_renewal_flask":
-			_check(absf(float(stage.hp)-start_hp-14.0) < 0.001,"unruned healing 12 + 2")
+			_check(is_equal_approx(float(stage.hp)-start_hp,12.0),"base healing ticks: 12")
 		else:
-			_check(absf(float(stage.build_damage)-24.0) < 0.001,id + " unruned 20 + 4")
-	_setup("sk_thunder_salt",1)
-	_grant("sk_thunder_salt",14.0)
-	_step(119)
-	_check(is_equal_approx(stage.build_damage,34.0), "salt two casts 20 + 14 = %.3f" % stage.build_damage)
-	_setup("sk_soul_needle",1)
-	_grant("sk_soul_needle",14.0)
-	_step(148)
-	_check(absf(float(stage.build_damage)-34.0) < 0.01, "needle 7+7+6 plus shared 14 = %.3f" % stage.build_damage)
+			_check(is_equal_approx(float(stage.build_damage),20.0),id+" base attack sequence: 20")
 	_setup("sk_mica_armor",1)
-	_grant("sk_mica_armor",12.0)
 	_step(1)
 	var total := manager.absorb_mica(3.0,stage.player.position)
 	total += manager.absorb_mica(30.0,stage.player.position)
 	total += manager.absorb_mica(30.0,stage.player.position)
-	_check(is_equal_approx(total,19.0), "mica actual shield 3+8+8")
+	_check(is_equal_approx(total,15.0),"three original armor layers absorb 3 + 6 + 6")
 	_setup("sk_renewal_flask",1)
-	stage.hp = stage.max_health() - 3.0
-	_grant("sk_renewal_flask",8.0)
+	stage.hp = stage.max_health()-3.0
 	_step(74)
-	_check(is_equal_approx(stage.hp,stage.max_health()) and float(stage.quality_battle.totals.get("sk_renewal_flask",{}).get("heal",0.0)) == 0.0,"pool overheal credits zero")
+	_check(is_equal_approx(stage.hp,stage.max_health()),"pool clamps to maximum HP")
 	_setup("sk_frost_powder",3)
-	_grant("sk_frost_powder",4.0)
 	stage.enemies[2].boss = true
 	_step(18)
-	_check(absf(float(stage.enemies[0].get("freeze_left",0.0))-1.3) < 0.001 and absf(float(stage.enemies[1].get("freeze_left",0.0))-1.3) < 0.001 and float(stage.enemies[2].get("freeze_left",0.0)) == 0.0,"frost 1.3s twice, boss immune")
+	_check(is_equal_approx(float(stage.enemies[0].get("freeze_left",0)),1.1) and is_equal_approx(float(stage.enemies[1].get("freeze_left",0)),1.1) and not stage.enemies[2].get("freeze_left",0),"native two-target freeze and boss immunity")
 
 func _rune_reaction() -> void:
 	var ids := ["sk_thunder_salt","sk_soul_needle","sk_blast_flask"]
@@ -182,7 +165,7 @@ func _rune_reaction() -> void:
 	stage.quality_battle.runes.on_xp_pickup()
 	_check(needle.cooldown_left < old,"needle extract II shortens active cooldown")
 	stage.quality_battle.advance(6.0,true)
-	_check(stage.quality_battle.last.get("kind") == "pair" and stage.quality_battle.shares.get(ids[0]) == 14.0 and stage.quality_battle.shares.get(ids[1]) == 14.0,"two common skills earn 14 each, epic earns zero")
+	_check(stage.quality_battle.last.is_empty() and is_zero_approx(stage.quality_battle.elapsed),"runes work with three skills while five-slot resonance stays dormant")
 
 func _stat_setup(host: String, rune: String, tier: int) -> void:
 	var bindings := []
@@ -236,10 +219,11 @@ func _base_stat_runes() -> void:
 		_step(25)
 		_check((stage.build_damage > 0.0) == (tier > 0), "stamp hits only inside enlarged square tier %d" % tier)
 		if tier > 0:
-			_check(stage.quality_battle.runes.take_contributions().get("sk_copper_stamp",0) == 12, "expanded stamp contact contributes once")
+			var mark_uid: String = stage.quality_battle.runes.slots.sk_copper_stamp[1]
+			_check(stage.quality_battle.runes.marks.get(mark_uid,{}).get("host") == "sk_copper_stamp", "expanded stamp contact activates the equipped area rune")
 			_stat_setup("sk_copper_stamp", "area_up", tier)
 			_step(27)
-			_check(stage.build_damage > 0 and stage.quality_battle.runes.take_contributions().is_empty(), "ordinary center contact does not earn an expanded-area contribution")
+			_check(stage.build_damage > 0 and stage.quality_battle.runes.marks.is_empty(), "ordinary center contact does not mark the area rune")
 		_stat_setup("sk_drip_weir", "zone_time", tier)
 		_step(112)
 		_check(is_equal_approx(stage.build_damage, 36.0 if tier else 24.0), "weir keeps its original one-second pulse tier %d actual %.2f" % [tier, stage.build_damage])
@@ -256,7 +240,7 @@ func _base_stat_runes() -> void:
 	var equipped = stage.quality_battle.runes
 	equipped.relocate(equipped.slots.sk_copper_stamp[1], "", -1)
 	_step(23)
-	_check(is_equal_approx(stage.build_damage,36.0*1.22) and equipped.take_contributions().is_empty(), "in-flight stamp keeps its original damage but detached rune earns no further contribution")
+	_check(is_equal_approx(stage.build_damage,36.0*1.22) and equipped.marks.is_empty(), "in-flight stamp keeps original damage and detached rune stays inactive")
 
 	_setup("sk_thunder_salt", 1)
 	var bindings := []
@@ -278,20 +262,17 @@ func _base_stat_runes() -> void:
 	stage.clear_combat_effects()
 
 func _hud_reasons() -> void:
-	var hud: Control = preload("res://scenes/combat_hud.tscn").instantiate()
-	stage.add_child(hud)
-	hud.call("attach",stage,Rect2(-512,-512,1024,1024))
-	hud.set_process(false)
-	var meter := preload("res://scripts/quality_reaction_hud.gd").new()
-	hud.get_node("Top").add_child(meter)
-	meter.setup(hud)
+	var rack = stage.practice_rack
 	_setup("sk_renewal_flask",1)
 	stage.hp = stage.max_health()
 	_step(2)
-	meter.refresh(hud,stage.quality_battle,0.1)
-	_check("满血" in hud.get_node("Bottom/Slot0").tooltip_text,"full health reason displayed on HUD slot")
+	stage._process(0.1)
+	rack.get_node("BottleHit0").mouse_entered.emit()
+	stage._process(0.1)
+	_check("满血" in rack.tip_body.text,"full health reason displayed on HUD flask")
 	_setup("sk_soul_needle",1,[{"host":"sk_soul_needle","rune":"pierce","slot":1,"level":2}])
 	_step(42)
-	meter.refresh(hud,stage.quality_battle,0.1)
-	_check("未命中后排" in hud.get_node("Bottom/Slot0").tooltip_text,"no rear enemy reason displayed on HUD slot")
-	hud.queue_free()
+	stage._process(0.1)
+	rack.get_node("BottleHit0").mouse_entered.emit()
+	stage._process(0.1)
+	_check("未命中后排" in rack.tip_body.text,"no rear enemy reason displayed on HUD flask")

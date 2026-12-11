@@ -1,0 +1,242 @@
+extends SceneTree
+
+const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
+const STOCK := ["sk_thunder_salt", "sk_mist_flask", "sk_frost_powder", "sk_soul_needle", "sk_copper_stamp"]
+const LOADOUT := [
+	["quick","burst","split","link","damage_up"],
+	["follow","gather","zone_time","quick","film"],
+	["control_time","quick","split","gather","film"],
+	["pierce","shot_speed","quick","extract","split"],
+	["trap","film","split","link","stride"]
+]
+const STEP := 0.05
+var stage
+var hud
+var meter
+var rack
+var battle
+var folder := ""
+var checks := 0
+var failures := 0
+var pointer_entered := false
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, message: String) -> bool:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("RACK_FAIL ", message)
+	return ok
+
+func run() -> void:
+	for opt in OS.get_cmdline_user_args():
+		if opt.begins_with("--capture-dir="):
+			folder = opt.trim_prefix("--capture-dir=").replace("\\","/")
+	if not folder.is_empty() and not check(DisplayServer.get_name() != "headless" and DirAccess.make_dir_recursive_absolute(folder) == OK, "capture needs a display and writable directory"):
+		quit(1)
+		return
+	if not await enter_field():
+		quit(1)
+		return
+	hud = stage.get_node("Interface/CombatHUD")
+	hud.set_process(false)
+	tick()
+	meter = hud.quality_meter
+	rack = meter.rack
+	check(rack.is_visible_in_tree() and not hud.get_node("Bottom").visible, "formal rack replaces the legacy tray")
+	for level in range(1,5):
+		if level > 1:
+			stage.xp = stage.xp_needed()
+			stage._physics_process(0.016)
+			# Dismiss the same automatic upgrade picker a player sees between levels.
+			if not stage.skill_alchemy_open():
+				stage.toggle_skill_alchemy()
+			if stage.skill_alchemy_open():
+				stage.quality_rune_panel.close()
+			stage.level_feedback.advance(stage.level_feedback.DURATION)
+		tick()
+		check(stage.level == level and battle.active.size() == level+1, "active bottles at level %d" % level)
+		for i in 5:
+			var count: int = battle.active.size()
+			check(rack.get_node("Stream%d" % i).visible == (i+1 < count or i == 4 and count == 5), "connected neighbour %d at level %d" % [i, level])
+	if not equip_runes():
+		quit(1)
+		return
+	check_colors(STOCK)
+	await actions()
+	await inspect_hover()
+	await catalyst()
+	print("APOTHECARY_HUD checks=%d failures=%d display=%s" % [checks,failures,DisplayServer.get_name()])
+	quit(0 if failures == 0 else 1)
+
+func enter_field() -> bool:
+	var cfg := ConfigFile.new()
+	var save_path := "user://hud-proof-%d.cfg" % Time.get_ticks_usec()
+	var profile := ProfileStore.new()
+	profile.setup(cfg,save_path)
+	var stock := {}
+	for host in STOCK:
+		stock[host] = 1
+	cfg.set_value("quality_skills","stock",stock)
+	cfg.set_value("tutorial","brew_introduced",true)
+	if not check(profile.set_quality_loadout(STOCK) and profile.save_profile(), "five carried skills"):
+		return false
+	stage = load("res://scenes/levels/greyford_01.tscn").instantiate()
+	stage.save_path = save_path
+	stage.save = cfg
+	stage.field_seed = 813598
+	stage.stage_active = false
+	change_scene_to_node(stage)
+	await scene_changed
+	if not check(stage.startup_complete and stage._commit_skill_departure(&"greyford_01",STOCK),"formal field departure transaction"):
+		return false
+	stage.activate_stage()
+	stage.set_physics_process(false)
+	stage.player.set_physics_process(false)
+	await physics_frame
+	await process_frame
+	battle = stage.quality_battle
+	var row = stage.enemy_config.row_for_kind(stage.FIELD_ENEMY.Kind.SLIME)
+	for offset in [Vector2(-92,36),Vector2(118,-16),Vector2(158,36)]:
+		stage.add_enemy_at(row,stage.player.position+offset,90.0)
+	if is_instance_valid(stage.hd_view):
+		stage.hd_view.world_view.update_view(0)
+	return check(battle != null and battle.planned == STOCK, "formal field owns the requested build")
+
+func equip_runes() -> bool:
+	for i in STOCK.size():
+		var host: String = STOCK[i]
+		for j in 5:
+			var rune: String = LOADOUT[i][j]
+			var key := "%s-%d" % [host,j]
+			var kit = battle.runes
+			if not check(kit.grant_bag(key,rune) and kit.relocate(kit.receipts[key].uid,host,j), "equip %s %s @%d" % [host,rune,j]):
+				return false
+			check(rack.has_node("RuneHit%d_%d" % [i,j]), "visible socket target")
+	return true
+
+func tick(delta := STEP) -> void:
+	hud._process(delta)
+
+func check_colors(order: Array) -> void:
+	for i in 5:
+		var expected: Color = CATALOG.COLORS[CATALOG.family(order[i])]
+		var shader_color: Color = rack.get_node("Stream%d" % i).material.get_shader_parameter("source_tint")
+		check(rack.segment_color(i).is_equal_approx(expected) and shader_color.is_equal_approx(expected), "segment %d follows the bottle at its left, %s" % [i,order[i]])
+
+func mouse(point: Vector2) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	if not pointer_entered:
+		root.notify_mouse_entered()
+		pointer_entered = true
+	root.push_input(motion,true)
+
+func over(control: Control) -> Vector2:
+	var point: Vector2 = control.get_global_transform_with_canvas() * (control.size*0.5)
+	mouse(point)
+	return point
+
+func click(control: Button) -> void:
+	var point := over(control)
+	if DisplayServer.get_name() == "headless" and root.gui_get_hovered_control() != control:
+		control.pressed.emit()
+	else:
+		for down in [true,false]:
+			var btn := InputEventMouseButton.new()
+			btn.position = point
+			btn.global_position = point
+			btn.button_index = MOUSE_BUTTON_LEFT
+			btn.pressed = down
+			root.push_input(btn,true)
+	await process_frame
+	tick()
+
+func actions() -> void:
+	stage.run_time = 77.0
+	stage.kills += 3
+	stage.coins += 5
+	tick()
+	check(hud.get_node("Top/Time").text == "01:17" and hud.get_node("Right/Kills").text == str(stage.kills) and hud.get_node("Right/Coins").text == str(stage.coins), "live counter and timer labels")
+	check(hud.get_node("Right/CoinsFrame").highlight > 0.0, "coin increase lights brass")
+	check(battle.runes.has_pending() and not meter.pick.disabled, "level rewards enable runes")
+	await click(meter.pick)
+	check(stage.skill_alchemy_open(), "Q footer opens reward panel")
+	if stage.skill_alchemy_open():
+		stage.quality_rune_panel.close()
+		await process_frame
+		tick()
+	await click(meter.bag)
+	check(hud.panel == "bag" and not rack.is_visible_in_tree(), "B footer opens inventory modal")
+	hud.close_panel()
+	await process_frame
+	tick()
+	check(rack.is_visible_in_tree(), "closing inventory restores rack")
+
+func inspect_hover() -> void:
+	mouse(Vector2(220,460))
+	battle.advance(18.2-battle.elapsed,true)
+	tick()
+	await still("01-战斗常态")
+	var first_beat: int = battle.beat
+	for frame in 76:
+		match frame:
+			7: point_at("BottleHit0")
+			32: point_at("RuneHit0_0")
+			60: mouse(Vector2(220,460))
+		battle.advance(STEP,true)
+		tick()
+		if frame == 15:
+			check(rack.hovered_slot == 0 and rack.hovered_rune == -1 and rack.tip_title.text.contains("雷盐") and rack.tip_body.text.contains(CATALOG.TUNING[STOCK[0]].description), "real mouse hover shows skill data")
+			await still("02-悬停雷盐")
+		if frame == 40:
+			check(rack.hovered_rune == 0 and rack.tip_title.text.contains("速炼") and rack.tip_body.text.contains("15%") and rack.tip_body.text.contains("5 / 5"), "real mouse hover shows bound rune tier and host sockets")
+			await still("03-悬停速炼")
+		if not folder.is_empty():
+			await process_frame
+			await RenderingServer.frame_post_draw
+			var shot := root.get_texture().get_image()
+			# Use the visible HUD anchors at the current render size.
+			var sx := shot.get_width()/1280.0
+			var sy := shot.get_height()/720.0
+			var crop := Rect2i(roundi(212*sx),roundi(374*sy),roundi(804*sx),roundi(346*sy))
+			check(shot.get_region(crop).save_png(folder.path_join("rack-%03d.png" % frame)) == OK,"captured HUD animation")
+	check(battle.beat == first_beat+1 and battle.window_left > 0.0,"recording crosses the production mixed resonance beat")
+
+func point_at(node_name: String) -> void:
+	var hit: Control = rack.get_node(node_name)
+	over(hit)
+	if DisplayServer.get_name()=="headless" and root.gui_get_hovered_control()!=hit:
+		hit.mouse_entered.emit()
+
+func catalyst() -> void:
+	battle.advance(battle.window_left,false)
+	check(battle.grant_catalyst("crystal"),"obtain crystal catalyst for orange fifth bottle")
+	tick()
+	await click(meter.bottle)
+	var modal = hud.get_node_or_null("CatalystPreview")
+	if not check(is_instance_valid(modal) and paused, "catalyst button opens actual preview"):
+		return
+	await click(modal.confirm)
+	if not check(not paused and not battle.temporary_skill.is_empty(), "confirm releases modal and replaces the skill"):
+		return
+	var order: Array = battle.slot_order()
+	check(order.slice(0,4) == STOCK.slice(0,4) and CATALOG.family(order[4])=="crystal","only fifth bottle changes")
+	check_colors(order)
+	mouse(Vector2(220,460))
+	await still("04-催化换色")
+	battle.advance(battle.PERIOD-battle.elapsed,true)
+	battle.advance(battle.window_left,false)
+	tick()
+	check(battle.slot_order()==STOCK,"expiry restores original fifth reagent")
+	check_colors(STOCK)
+
+func still(name_tag: String) -> void:
+	if folder.is_empty():
+		return
+	await process_frame
+	await RenderingServer.frame_post_draw
+	check(root.get_texture().get_image().save_png(folder.path_join(name_tag+".png"))==OK,"captured "+name_tag)

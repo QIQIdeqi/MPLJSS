@@ -25,6 +25,7 @@ const RUNE_CATALOG := preload("res://scripts/skills/quality_rune_catalog.gd")
 var quality_mode := false
 var quality_state: RefCounted
 var quality_runes: Variant
+var resonance: Variant
 var quality_sequence := 0
 var _repeat_cast := false
 var quality_origin := Vector2.ZERO
@@ -60,6 +61,7 @@ func enable_quality_build() -> void:
 func set_quality_run_state(state: RefCounted) -> void:
 	quality_state = state
 	quality_runes = state.get("runes") if state != null else null
+	resonance = state.get("effects") if state != null else null
 
 func get_quality_run_state() -> RefCounted:
 	return quality_state
@@ -70,6 +72,11 @@ func set_quality_skills(ordered_ids: Array) -> void:
 	for id in ordered_ids:
 		if QUALITY_CATALOG.SKILLS.has(String(id)) and not wanted.has(StringName(id)) and wanted.size() < 5:
 			wanted.append(StringName(id))
+	var fifth_progress := -1.0
+	if runtimes.size() == 5 and wanted.size() == 5 and runtimes[4].skill_id != wanted[4]:
+		var outgoing := runtimes[4]
+		if not wanted.has(outgoing.skill_id):
+			fifth_progress = clampf(outgoing.cooldown_left / maxf(0.001, outgoing.cooldown_total), 0.0, 1.0)
 	for runtime in runtimes.duplicate():
 		if not wanted.has(runtime.skill_id):
 			runtimes.erase(runtime)
@@ -77,17 +84,31 @@ func set_quality_skills(ordered_ids: Array) -> void:
 		if not has_skill(id):
 			add_skill(id)
 	runtimes.sort_custom(func(a: SkillRuntime, b: SkillRuntime): return wanted.find(a.skill_id) < wanted.find(b.skill_id))
+	if fifth_progress >= 0.0 and runtimes.size() == 5:
+		var incoming := runtimes[4]
+		var cycle_scale := float(quality_runes.cooldown_factor(incoming.skill_id)) if quality_runes != null else 1.0
+		incoming.cooldown_total = incoming.cooldown() * cycle_scale
+		incoming.cooldown_left = incoming.cooldown_total * fifth_progress
 
 func rune_rank(id: StringName, rune: String, serial := 0) -> int:
 	return int(quality_runes.rank(String(id), rune, serial)) if quality_runes != null else 0
 
 func stat_factor(runtime: SkillRuntime, rune: String, cast := {}) -> float:
-	return 1.0 + RUNE_CATALOG.stat_bonus(rune, rune_rank(runtime.skill_id, rune, int(cast.get("serial", 0))))
+	return (1.0 + RUNE_CATALOG.stat_bonus(rune, rune_rank(runtime.skill_id, rune, int(cast.get("serial", 0))))) * resonance_factor(runtime, rune, cast)
+
+func resonance_factor(runtime: SkillRuntime, key: String, cast := {}) -> float:
+	return float(resonance.factor(String(runtime.skill_id), key, cast)) if resonance != null else 1.0
+
+func resonance_event(runtime: SkillRuntime, cast: Dictionary, kind: String, amount: float, enemy := {}) -> void:
+	if resonance != null and amount > 0.0:
+		resonance.event(String(runtime.skill_id), cast, kind, amount, enemy)
 
 func zone_extension(runtime: SkillRuntime, cast: Dictionary) -> float:
 	return RUNE_CATALOG.stat_bonus("zone_time", rune_rank(runtime.skill_id, "zone_time", int(cast.get("serial", 0))))
 
 func stat_trigger(runtime: SkillRuntime, rune: String, cast: Dictionary) -> void:
+	if resonance != null and rune in ["cast_range","area_up"] and rune_rank(runtime.skill_id,rune,int(cast.get("serial",0)))==0:
+		resonance.fringe_receipt(String(runtime.skill_id),cast,rune)
 	if quality_runes != null and rune_rank(runtime.skill_id, rune, int(cast.get("serial", 0))) > 0:
 		quality_runes.trigger(runtime.skill_id, rune, int(cast.get("serial", 0)))
 
@@ -96,8 +117,11 @@ func restore_quality_progress(runtime: SkillRuntime, saved_config: Dictionary) -
 		runtime.config.needle_index = maxi(0,int(saved_config.get("needle_index",0)))
 	if rune_rank(runtime.skill_id,"split") > 0 and bool(saved_config.get("repeat_ready",false)):
 		runtime.config.repeat_ready = true
+		var origin: Dictionary = saved_config.get("repeat_source_cast", {})
+		if origin.get("skill_id") == String(runtime.skill_id):
+			runtime.config.repeat_source_cast = origin.duplicate()
 
-func quality_status(id: String) -> String:
+func quality_status(id: String, include_descriptions := true) -> String:
 	const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
 	if not quality_mode or quality_state == null or quality_runes == null:
 		return ""
@@ -117,26 +141,27 @@ func quality_status(id: String) -> String:
 			reason = "本轮已触发"
 		elif rune == "pierce" and int(runtime.config.get("empty_rear_beat",-1)) == int(quality_state.get("beat")):
 			reason = "本轮穿过首敌，沿途未命中后排"
-		else:
+		elif include_descriptions:
 			var desc := String(RUNES.DESCRIPTIONS.get(rune,""))
 			var sentences := desc.split("。", false)
 			reason = String(sentences[-1]) if not sentences.is_empty() else desc
-		lines.append("%s　%s" % [RUNES.NAMES.get(rune,rune),reason])
+		if not reason.is_empty():
+			lines.append("%s　%s" % [RUNES.NAMES.get(rune,rune),reason])
 	return "\n".join(lines)
 
-func quality_amount(runtime: SkillRuntime, cast: Dictionary, base: float, cost: float, share := 1.0, stat := "") -> Dictionary:
+func quality_amount(runtime: SkillRuntime, cast: Dictionary, base: float, _cost: float, _share := 1.0, stat := "") -> Dictionary:
 	var strength := float(cast.get("power_factor", 1.0))
 	var normal := base * strength
 	if not stat.is_empty():
 		normal *= stat_factor(runtime, stat, cast)
-	var extra := minf(float(cast.get("remaining", 0.0)) / cost, base * float(cast.get("bonus_ratio", 0.0)) * share)
-	return {"base":normal, "extra":extra, "total":normal + extra}
+	return {"base":normal, "total":normal}
 
-func quality_receipt(runtime: SkillRuntime, cast: Dictionary, result: Dictionary, actual: float, cost: float, kind: String) -> void:
-	var extra := clampf(actual - float(result.base), 0.0, float(result.extra))
-	cast.remaining = maxf(0.0, float(cast.get("remaining", 0.0)) - extra * cost)
-	if extra > 0.00001 and quality_state != null:
-		quality_state.call("record_actual", String(runtime.skill_id), kind, extra)
+func quality_receipt(runtime: SkillRuntime, cast: Dictionary, _result: Dictionary, actual: float, _cost: float, _kind: String) -> void:
+	if resonance != null and _kind in ["absorb","movement"] and cast.has("res_stat_receipt"):
+		var key := "absorb" if _kind=="absorb" else ("speed" if runtime.skill_id==&"sk_feather_draught" else "dash")
+		var boosted := resonance_factor(runtime,key,cast)
+		if boosted>1.0:
+			resonance.stat_receipt(String(runtime.skill_id),cast,key,actual,float(_result.base)/boosted)
 	if actual > 0.0 and quality_runes != null:
 		quality_runes.on_primary_effect(String(runtime.skill_id), int(cast.get("serial", 0)))
 		if float(cast.get("follow_distance", 0.0)) >= SKILLS.UNIT * 0.5:
@@ -147,12 +172,17 @@ func quality_heal(runtime: SkillRuntime, amount: float, heal: Callable, cast: Di
 		return float(heal.call(amount)) if heal.is_valid() else 0.0
 	var base_heal := amount * float(runtime.value("power", 1.0))
 	var result := quality_amount(runtime, cast, base_heal, 2.0, 1.0, "heal_up")
+	if resonance != null:
+		result.total = resonance.prepare_heal(String(runtime.skill_id), cast, result.total)
 	var actual := 0.0
 	if quality_runes != null:
 		actual = float(quality_runes.on_heal(String(runtime.skill_id), result.total, int(cast.get("serial",0)), float(result.base)))
 	elif heal.is_valid():
 		actual = float(heal.call(result.total))
 	quality_receipt(runtime, cast, result, actual, 2.0, "heal")
+	if resonance != null and cast.has("res_stat_receipt"):
+		resonance.stat_receipt(String(runtime.skill_id),cast,"heal",actual,float(result.base)/resonance_factor(runtime,"heal",cast))
+	resonance_event(runtime, cast, "heal", actual)
 	if actual > base_heal * float(cast.get("power_factor", 1.0)):
 		stat_trigger(runtime, "heal_up", cast)
 	return actual
@@ -172,10 +202,13 @@ func quality_move(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, of
 	else:
 		body.position = goal
 	var moved := origin.distance_to(body.position)
+	if resonance != null and cast.has("res_stat_receipt"):
+		resonance.stat_receipt(String(runtime.skill_id),cast,"push",moved,float(result.base)*SKILLS.UNIT/resonance_factor(runtime,"push",cast))
 	if moved >= 4.0 and int(cast.get("visible_slides", 0)) < 2:
 		cast.visible_slides = int(cast.get("visible_slides", 0)) + 1
 		_show_contact(runtime, "displace", origin, body.position)
 	quality_receipt(runtime, cast, result, moved / SKILLS.UNIT, 4.0, "movement")
+	resonance_event(runtime, cast, "move", moved, enemy)
 	if moved > 0.001 and quality_runes != null:
 		quality_runes.on_displace(runtime.skill_id, enemy, moved)
 		if moved > base_distance * float(cast.get("power_factor", 1.0)) + 0.001:
@@ -190,6 +223,9 @@ func quality_slow(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, fr
 	enemy.slow_factor = minf(float(enemy.get("slow_factor", 1.0)) if previous > 0.0 else 1.0, 1.0 - fraction)
 	quality_receipt(runtime, cast, result, maxf(0.0, enemy.slow_left - previous), cost, "control")
 	if enemy.slow_left > previous:
+		if resonance != null and cast.has("res_stat_receipt"):
+			resonance.stat_receipt(String(runtime.skill_id),cast,"control",enemy.slow_left,maxf(previous,float(result.base)/resonance_factor(runtime,"control",cast)))
+		resonance_event(runtime, cast, "slow", enemy.slow_left - previous, enemy)
 		stat_trigger(runtime, "control_time", cast)
 		if runtime.skill_id == &"sk_mist_flask":
 			var feet: Vector2 = enemy.body.position
@@ -204,6 +240,9 @@ func quality_freeze(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, 
 	enemy.freeze_left = maxf(previous, result.total)
 	quality_receipt(runtime, cast, result, maxf(0.0, enemy.freeze_left - previous), 10.0, "control")
 	if enemy.freeze_left > previous:
+		if resonance != null and cast.has("res_stat_receipt"):
+			resonance.stat_receipt(String(runtime.skill_id),cast,"control",enemy.freeze_left,maxf(previous,float(result.base)/resonance_factor(runtime,"control",cast)))
+		resonance_event(runtime, cast, "freeze", enemy.freeze_left - previous, enemy)
 		stat_trigger(runtime, "control_time", cast)
 
 func mica_layers() -> int:
@@ -351,7 +390,12 @@ func cast_equipped(delta: float, player_pos: Vector2, enemies: Array, apply_hit:
 		if generation != _battle_generation:
 			return
 		var rate := float(quality_runes.time_tick_factor(runtime.skill_id)) if quality_runes != null else 1.0
-		runtime.tick(delta * rate / maxf(cooldown_scale, 0.001))
+		var base_step := delta * rate / maxf(cooldown_scale, 0.001)
+		var factor := float(resonance.cooldown_factor(String(runtime.skill_id))) if resonance != null else 1.0
+		var before := runtime.cooldown_left
+		runtime.tick(base_step * factor)
+		if factor>1.0 and base_step>0.0:
+			resonance.cooldown_receipt(String(runtime.skill_id),before,runtime.cooldown_left,base_step,"急流定时提前秒")
 		if not quality_mode:
 			SIMPLE_FAMILY.try_recipe(self, runtime, player_pos, enemies, context)
 		if generation != _battle_generation:
@@ -387,22 +431,22 @@ func _add_active(state: Dictionary) -> void:
 			state.radius *= float([1.0,0.60,0.75,0.90][rune_rank(host, "follow", int(_family_cast.get("serial",0)))])
 	if state.get("runtime") != null and not state.has("family_cast"):
 		state.family_cast = _family_cast
+	if resonance != null:
+		resonance.prepare_state(state)
 	active.append(state)
 
 func _begin_cast(runtime: SkillRuntime) -> bool:
 	var generation := _battle_generation
+	var parent_cast := _family_cast if _repeat_cast and _family_cast.get("skill_id") == String(runtime.skill_id) else {}
 	_family_cast = {"attribute":runtime.base.attribute, "skill_id":String(runtime.skill_id), "rolled":{}}
 	if quality_mode:
 		quality_sequence += 1
-		var fraction := minf(runtime.cooldown() / 6.0, 1.0)
-		var bonus := float(quality_state.call("take_bonus", String(runtime.skill_id), fraction)) if quality_state != null and not _repeat_cast else 0.0
-		_family_cast.merge({"serial":quality_sequence, "remaining":bonus, "power_factor":float(quality_runes.power_factor(runtime.skill_id)) if quality_runes != null else 1.0,
-			"bonus_ratio":bonus / maxf(1.0, QUALITY_CATALOG.budget(runtime.skill_id) * fraction * float(runtime.value("power", 1.0)))})
+		_family_cast.serial = quality_sequence
+		_family_cast.power_factor = float(quality_runes.power_factor(runtime.skill_id)) if quality_runes != null else 1.0
 		if runtime.skill_id == &"sk_soul_needle":
 			var shot := int(runtime.config.get("needle_index", 0))
 			runtime.config.base_damage = [7.0, 7.0, 6.0][shot % 3]
 			runtime.config.needle_index = shot + 1
-			_family_cast.bonus_ratio = bonus / maxf(runtime.damage(), 1.0)
 		_family_cast.base_damage = runtime.damage()
 		if not _repeat_cast:
 			runtime.reset_cooldown()
@@ -414,6 +458,13 @@ func _begin_cast(runtime: SkillRuntime) -> bool:
 					_add_active({"kind":"quality_repeat", "runtime":runtime, "left":0.22})
 		elif quality_runes != null:
 			_family_cast.serial = quality_runes.start_serial(runtime.skill_id)
+		_family_cast.resonance_serial = int(parent_cast.get("resonance_serial", _family_cast.serial))
+		if not parent_cast.is_empty():
+			for key in ["res_stat_kind", "res_size", "res_stat_receipt"]:
+				if parent_cast.has(key):
+					_family_cast[key] = parent_cast[key]
+		elif resonance != null:
+			resonance.begin_cast(String(runtime.skill_id), _family_cast)
 		quality_skill_started.emit(String(runtime.skill_id))
 		return generation == _battle_generation
 	runtime.reset_cooldown()
@@ -733,7 +784,7 @@ func _apply_brittle_mark(runtime: SkillRuntime, target: Dictionary, branch: Dict
 		return
 	var body_id: int = target.body.get_instance_id()
 	var duration := float(runtime.value("duration"))
-	var vulnerability := float(runtime.value("vulnerability"))
+	var vulnerability := float(runtime.value("vulnerability")) * resonance_factor(runtime,"vulnerability",_family_cast)
 	if quality_mode:
 		var cast := _family_cast
 		if not cast.has("brittle"):
@@ -746,6 +797,7 @@ func _apply_brittle_mark(runtime: SkillRuntime, target: Dictionary, branch: Dict
 			existing.erase("opened")
 		existing.left = duration
 		existing.vulnerability = maxf(float(existing.vulnerability), vulnerability)
+		resonance_event(runtime, _family_cast, "vulnerable", duration, target)
 		basic_skill_hit.emit(target, target.body.position)
 		return
 	var point: Vector2 = target.body.position
@@ -757,6 +809,7 @@ func _apply_brittle_mark(runtime: SkillRuntime, target: Dictionary, branch: Dict
 	if quality_mode:
 		mark.brittle = branch.brittle
 	brittle_marks[body_id] = mark
+	resonance_event(runtime, _family_cast, "vulnerable", duration, target)
 	_emit_state_fx(mark, "mark_start", point, point)
 	basic_skill_hit.emit(target, point)
 
@@ -800,6 +853,10 @@ func quality_vulnerable_damage(entry: Dictionary, damage: float) -> float:
 	var raw := minf(damage * float(mark.vulnerability), float(cap.remaining))
 	var result := quality_amount(rt, cap.cast, raw, 1.0)
 	var gain := clampf(float(entry.hp) - damage, 0.0, float(result.total))
+	if resonance != null and cap.cast.has("res_stat_receipt"):
+		var normal_ratio := float(mark.vulnerability)/resonance_factor(rt,"vulnerability",cap.cast)
+		var base_gain := minf(damage*normal_ratio,float(cap.remaining))*float(cap.cast.get("power_factor",1.0))
+		resonance.stat_receipt(String(rt.skill_id),cap.cast,"vulnerability",gain,base_gain)
 	cap.remaining = maxf(0.0, float(cap.remaining) - minf(raw, gain))
 	quality_receipt(rt, cap.cast, result, gain, 1.0, "damage")
 	if gain > 0.0 and not mark.get("opened", false):
@@ -1181,6 +1238,10 @@ func _advance_renewal_pool(state: Dictionary, delta: float, player_pos: Vector2,
 	return float(state.left) <= 0.00001
 
 func _area_receipt(runtime: SkillRuntime, distance: float, radius: float) -> void:
+	if resonance != null and _family_cast.has("res_stat_receipt"):
+		var resonance_scale := resonance_factor(runtime,"area_up",_family_cast)
+		if resonance_scale>1.0 and distance>radius/resonance_scale and distance<=radius:
+			resonance.fringe_receipt(String(runtime.skill_id),_family_cast,"area_up")
 	var factor := stat_factor(runtime, "area_up", _family_cast)
 	if factor > 1.0 and distance > radius / factor:
 		stat_trigger(runtime, "area_up", _family_cast)
@@ -1395,11 +1456,7 @@ func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio :
 	var point: Vector2 = entry.body.position
 	var generation := _battle_generation
 	var base_damage := float(_family_cast.get("base_damage", runtime.damage())) if cast_damage < 0.0 else cast_damage
-	# The damage receiver consumes this before resolving death or secondary explosions.
-	if not _family_cast.is_empty():
-		entry["_family_cast"] = _family_cast
 	var raw := base_damage * ratio * (damage_scale if primary else 1.0)
-	var hp_before := float(entry.get("hp", 0.0))
 	var body_id: int = entry.body.get_instance_id()
 	var result := {}
 	var cast := _family_cast
@@ -1409,9 +1466,17 @@ func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio :
 		raw = float(result.base)
 		if quality_runes != null:
 			raw = float(quality_runes.before_hit(runtime.skill_id, entry, raw, serial))
+		if resonance != null:
+			raw = float(resonance.prepare_hit(String(runtime.skill_id), cast, entry, raw))
 	if quality_mode and primary and slow > 0.0 and slow_duration > 0.0:
 		quality_slow(runtime, cast, entry, slow, slow_duration)
 		slow_duration = 0.0
+	if not _living(entry):
+		return 0.0
+	# Side effects above can damage the same target. Only the host hit carries its receipt.
+	var hp_before := float(entry.get("hp", 0.0))
+	if not cast.is_empty() and (primary or not quality_mode):
+		entry["_family_cast"] = cast
 	var effective := raw * brittle_damage_multiplier(entry)
 	var receipt: Variant = apply_hit.call(entry, raw,
 		slow_duration, maxf(0.0, 1.0 - slow), runtime.base.color)
@@ -1424,14 +1489,7 @@ func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio :
 		if quality_runes != null and actual > 0.0:
 			stat_trigger(runtime, "damage_up", cast)
 			quality_runes.after_hit(runtime.skill_id, entry, hp_before, effective, actual, serial)
-		var additional := 0.0
-		if actual > 0.0 and result.extra > 0.0 and _living(entry) and generation == _battle_generation:
-			entry["_quality_reaction_hit"] = true
-			var increment: Variant = apply_hit.call(entry, float(result.extra), 0.0, 1.0, runtime.base.color)
-			entry.erase("_quality_reaction_hit")
-			if increment is float or increment is int:
-				additional = minf(float(increment), result.extra)
-		quality_receipt(runtime, cast, result, float(result.base) + additional if actual > 0.0 else 0.0, 1.0, "damage")
+		quality_receipt(runtime, cast, result, actual, 1.0, "damage")
 	if primary and generation == _battle_generation and (not has_receipt or float(receipt) > 0.0):
 		if runtime.behavior() not in [SKILLS.BEHAVIOR_POOL, SKILLS.BEHAVIOR_MIST, SKILLS.BEHAVIOR_FIRE_OIL]:
 			echo_hit(runtime.skill_id, entry)

@@ -22,6 +22,7 @@ const UPGRADE_SLOT_GAP := 4.0
 const UPGRADE_BUTTON_SIZE := Vector2(34.0, 25.0)
 
 const QUALITY_METER := preload("res://scripts/quality_reaction_hud.gd")
+const CATALYST_PANEL := preload("res://scripts/resonance_catalyst_panel.gd")
 var quality_meter: QUALITY_METER
 var field
 var panel := ""
@@ -187,11 +188,8 @@ func _process(delta: float) -> void:
 		phase_caption.text += " · 分裂炼金（等待首个技能）" if field.alchemy_system.skills.runtimes.is_empty() else " · 分裂炼金"
 	$Right/Kills.text = str(field.kills)
 	$Right/Coins.text = str(field.coins)
-	$Bottom/Level.text = "Lv.%d" % field.level
-	var required_xp: int = field.xp_needed()
-	$Bottom/XP.max_value = required_xp
-	$Bottom/XP.value = field.xp
-	$Bottom/XPText.text = "%d / %d" % [field.xp, required_xp]
+	$Right/KillsFrame.set_amount(field.kills)
+	$Right/CoinsFrame.set_amount(field.coins)
 	var brewing: bool = is_instance_valid(field.brew) and field.brew.blocks_world()
 	phase_caption.visible = not field.stage_is_boss and not brewing
 	if field.workshop_combat:
@@ -208,7 +206,8 @@ func _process(delta: float) -> void:
 			lines.append(kit.tracking_text)
 		workshop_caption.text = "\n".join(lines)
 		workshop_caption.visible = not brewing and not field.ended
-	$Bottom.visible = not brewing
+	var build = field.get("quality_battle")
+	$Bottom.visible = not brewing and build == null
 	$Notice.visible = not brewing
 	$Notice/Text.text = field.hint.text
 	var foot: Vector2 = field.project_dash_stamina_anchor()
@@ -220,18 +219,28 @@ func _process(delta: float) -> void:
 		$Boss/Health.max_value = field.boss.max_hp
 		$Boss/Health.value = field.boss.entry.hp
 	skill_upgrade_pulse = fposmod(skill_upgrade_pulse + maxf(0.0, delta) * POINT_PULSE_RATE, TAU)
-	update_slots()
-	_refresh_skill_point_readout(delta)
-	if field.get("quality_battle") != null:
+	if build != null:
 		if not quality_meter:
 			quality_meter = QUALITY_METER.new()
-			$Top.add_child(quality_meter)
+			add_child(quality_meter)
+			move_child(quality_meter, overlay.get_index())
 			quality_meter.setup(self)
-		var build = field.quality_battle
-		quality_meter.visible = not brewing and not field.ended and (
-			not build.planned.is_empty() or build.runes.ten_bolt_slots or field.talent_run.ranks.get("c5",0)>0)
-		quality_meter.refresh(self, field.quality_battle, delta)
-	$Bottom/Bag.disabled = _another_modal_has_input() or panel == "pause"
+		quality_meter.visible = not brewing and not field.ended
+		if quality_meter.visible:
+			quality_meter.refresh(self, build, 0.0 if get_tree().paused else delta)
+		$Notice.offset_top = -224.0
+		$Notice.offset_bottom = -194.0
+	else:
+		if quality_meter:
+			quality_meter.hide()
+		var required_xp: int = field.xp_needed()
+		$Bottom/Level.text = "Lv.%d" % field.level
+		$Bottom/XP.max_value = required_xp
+		$Bottom/XP.value = field.xp
+		$Bottom/XPText.text = "%d / %d" % [field.xp, required_xp]
+		update_slots()
+		_refresh_skill_point_readout(delta)
+		$Bottom/Bag.disabled = _another_modal_has_input() or panel == "pause"
 	minimap.queue_redraw()
 	minimap_event_ink.queue_redraw()
 
@@ -300,17 +309,21 @@ func _spend_point_on_slot(index: int) -> void:
 		_refresh_skill_point_readout()
 
 func show_skill_point_gain() -> void:
-	skill_alchemy_glint.on_level_gain()
+	if quality_meter and field.get("quality_battle") != null:
+		quality_meter.level_glint.on_level_gain()
+	else:
+		skill_alchemy_glint.on_level_gain()
 
 
 func _refresh_skill_point_readout(delta := 0.0) -> void:
+	if field.get("quality_battle") != null:
+		if quality_meter and quality_meter.visible:
+			quality_meter.refresh(self, field.quality_battle, delta)
+		return
 	var points := int(field.skill_points) if field.has_method("can_skill_point_upgrade") else 0
-	var quality_mode := field.get("quality_battle") != null
-	if quality_mode:
-		points = field.quality_battle.runes.pending_count()
 	skill_point_caption.visible = points > 0
 	if points > 0:
-		var text_value := ("待选符文 ×%d" if quality_mode else "技能点 ×%d") % points
+		var text_value := "技能点 ×%d" % points
 		if skill_point_caption.text != text_value:
 			skill_point_caption.text = text_value
 		skill_point_caption.modulate.a = 0.90 + 0.10 * sin(skill_upgrade_pulse)
@@ -334,9 +347,7 @@ func _refresh_skill_point_readout(delta := 0.0) -> void:
 	skill_alchemy_ready_rim.modulate.a = 0.40 + 0.60 * breath
 	$Bottom/Alchemy/Key.self_modulate = ALCHEMY_KEY_READY.lightened(0.38 * breath) if spotlight else Color.WHITE
 	skill_alchemy_glint.update_glint(delta, spotlight, points, breath)
-	if quality_mode:
-		action.tooltip_text = "选择符文 [Q]" if points > 0 else "查看和调整已获符文 [Q]"
-	elif not can_open:
+	if not can_open:
 		action.tooltip_text = "技能炼制 [Q] · 当前不可开启"
 	elif not field.skill_draft.is_empty():
 		action.tooltip_text = "继续技能炼制 [Q] · 查看已支付的候选"
@@ -548,9 +559,23 @@ func toggle_bag() -> void:
 	elif panel.is_empty():
 		open_panel("bag")
 
+func open_catalyst() -> bool:
+	if not is_instance_valid(field) or not field._skill_economy_available() or _another_modal_has_input():
+		return false
+	if panel == "bag":
+		close_panel()
+	if not panel.is_empty():
+		return false
+	return CATALYST_PANEL.present(self,field)
+
 func open_panel(kind: String) -> void:
+	if kind not in ["pause","bag"]:
+		return
 	panel = kind
 	var half_height := 99.0 if kind == "pause" else 150.0
+	var half_width := 180.0
+	$Overlay/Frame.offset_left = -half_width
+	$Overlay/Frame.offset_right = half_width
 	$Overlay/Frame.offset_top = -half_height
 	$Overlay/Frame.offset_bottom = half_height
 	get_tree().paused = true
@@ -569,12 +594,15 @@ func open_panel(kind: String) -> void:
 		if field.get("quality_battle") != null:
 			title.text = "出战技能"
 			var build = field.quality_battle
-			for i in build.planned.size():
-				var id := String(build.planned[i])
+			var order: Array = build.slot_order()
+			if not build.catalyst_preview().is_empty():
+				add_action("查看催化液", open_catalyst)
+			for i in order.size():
+				var id := String(order[i])
 				var data = build.CATALOG
 				var state := "已启用" if i < build.active.size() else "角色%d级启用" % i
 				var mark: Dictionary = QUALITY_METER.QUALITY.MARKS[StringName(data.quality(id))]
-				add_action("%s　%s · %s　%s%s" % [data.title(id), data.FAMILY_NAMES[data.family(id)], mark.label, state, _equipped_rune_text(build.runes, id)], Callable())
+				add_action("%s　%s · %s　%s%s" % [data.title(id), data.FAMILY_NAMES[data.family(id)], mark.label, "催化中" if id == build.temporary_skill else state, _equipped_rune_text(build.runes, id)], Callable())
 			if build.runes.ten_bolt_slots:
 				_show_ten_bolt_slots(build.runes)
 			else:
@@ -615,9 +643,12 @@ func open_panel(kind: String) -> void:
 
 func _equipped_rune_text(runes, host: String) -> String:
 	var names := PackedStringArray()
-	for uid in runes.slots.get(host, []):
+	var source: String = runes.borrowed_owner if not runes.borrowed_skill.is_empty() and host == runes.borrowed_skill else host
+	for uid in runes.slots.get(source, []):
 		if runes.instances.has(uid):
 			var item: Dictionary = runes.instances[uid]
+			if host != source and not runes.supports(host,item.rune):
+				continue
 			names.append("%s%s" % [runes.NAMES[item.rune], ["Ⅰ", "Ⅱ", "Ⅲ"][int(item.level) - 1]])
 	return "　" + "、".join(names) if not names.is_empty() else ""
 
@@ -657,6 +688,9 @@ func equip_skill(id: int) -> void:
 	open_panel("bag")
 
 func close_panel() -> void:
+	var catalyst := get_node_or_null("CatalystPreview") as CATALYST_PANEL
+	if catalyst and not catalyst.is_queued_for_deletion():
+		catalyst.dismiss()
 	overlay.hide()
 	panel = ""
 	get_tree().paused = false

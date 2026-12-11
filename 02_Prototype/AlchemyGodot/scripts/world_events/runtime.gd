@@ -622,7 +622,7 @@ func finish(success: bool, reason := "") -> void:
 		_retry_sites.erase(center)
 		_reward_fountain(mastered)
 		if field.has_method("talent_complete_site"):
-			field.talent_complete_site(talent_site_key())
+			field.talent_complete_site(talent_site_key(), kind != C.Kind.INTERACT)
 			result += _compass_caption()
 		_on_event_success()
 	else:

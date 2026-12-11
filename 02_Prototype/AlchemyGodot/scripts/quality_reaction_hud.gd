@@ -1,101 +1,76 @@
 extends Control
-
-const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
+## Five-slot battle HUD. The footer and the practice arena share the same rack.
+const RACK := preload("res://ui/combat/apothecary_rack.gd")
+const FOOTER := preload("res://ui/combat/apothecary_footer.tscn")
 const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
-var caption := Label.new()
-var progress := ColorRect.new()
-var meter_fill := ColorRect.new()
-var frames: Array[Panel] = []
-var styles: Array[StyleBoxFlat] = []
-var last_beat := -1
-var last_group := ""
-var pulse := 0.0
+const GLINT := preload("res://ui/story_ui/q_level_glint.gd")
+
+var rack := RACK.new()
+var footer: Control
+var pick: Button
+var bag: Button
+var bottle: Button
+var context: Label
+var xp: ProgressBar
+var level_glint := GLINT.new()
+
+static func place_rack(widget: Control) -> void:
+	widget.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	widget.offset_left = -330.0
+	widget.offset_right = 330.0
+	widget.offset_top = -181.0
+	widget.offset_bottom = -36.0
 
 func setup(hud: Control) -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	position = Vector2(-135, 74)
-	size = Vector2(475, 28)
-	add_child(caption)
-	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	caption.size = Vector2(size.x, 20)
-	caption.add_theme_font_size_override("font_size", 14)
-	caption.add_theme_color_override("font_color", Color("#fae5b5"))
-	caption.add_theme_constant_override("outline_size", 4)
-	caption.add_theme_color_override("font_outline_color", Color("#27271e"))
-	add_child(progress)
-	progress.position = Vector2(150, 22)
-	progress.size = Vector2(175, 4)
-	progress.color = Color("#373931")
-	progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	meter_fill.color = Color("#cca962")
-	meter_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	progress.add_child(meter_fill)
+	name = "ApothecaryHUD"
+	mouse_filter = MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	rack.name = "ApothecaryRack"
+	add_child(rack)
+	place_rack(rack)
+	footer = FOOTER.instantiate()
+	add_child(footer)
+	pick = footer.get_node("Runes")
+	bag = footer.get_node("Bag")
+	bottle = footer.get_node("Catalyst")
+	context = footer.get_node("Context")
+	xp = footer.get_node("Experience")
+	pick.pressed.connect(hud.toggle_alchemy)
+	bag.pressed.connect(hud.toggle_bag)
+	bottle.pressed.connect(hud.open_catalyst)
+	pick.add_child(level_glint)
 	var legend := hud.get_node("Right/ControlsLegend")
 	legend.get_node("Key2").show()
 	legend.get_node("KeyText2").text = "Q"
 	legend.get_node("Action2").text = "符文"
-	for i in 6:
-		var slot: TextureRect = hud.get_node("Bottom/Slot%d" % i)
-		var rank: Label = hud.get_node("Bottom/Level%d" % i)
-		var icon: TextureRect = hud.get_node("Bottom/Icon%d" % i)
-		if i == 5:
-			slot.hide()
-			rank.hide()
-			icon.hide()
-			continue
-		slot.position.x += 27.0
-		icon.position.x += 27.0
-		rank.position.x += 27.0
-		slot.mouse_filter = Control.MOUSE_FILTER_PASS
-		var border := Panel.new()
-		border.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(border)
-		border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		var style := StyleBoxFlat.new()
-		style.draw_center = false
-		style.set_corner_radius_all(4)
-		border.add_theme_stylebox_override("panel", style)
-		frames.append(border)
-		styles.append(style)
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rank.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func refresh(hud: Control, battle, delta: float) -> void:
-	var selected: Array = battle.last.get("members", [])
-	if last_beat != battle.beat:
-		last_beat = battle.beat
-		var word := ",".join(selected)
-		pulse = 0.85 if word != last_group else 0.32
-		last_group = word
-	pulse = maxf(0, pulse - delta)
-	var names := PackedStringArray()
-	for id in selected:
-		names.append(CATALOG.title(id))
-	caption.text = "首次反应　%.1f 秒" % (6.0 - battle.elapsed) if names.is_empty() else "%s　·　%s" % [battle.last.label, "、".join(names)]
-	progress.visible = not battle.active.is_empty()
+	var field = hud.field
+	var available: bool = hud._skill_actions_available()
+	rack.visible = hud.panel.is_empty() and not hud._another_modal_has_input()
+	if rack.visible:
+		rack.refresh(field, battle, delta)
+	pick.disabled = not (available and field.can_open_skill_alchemy())
+	bag.disabled = not available
+	bag.text = "B  背包 · 素材 %d" % field._run_mat_total()
+	bottle.visible = not battle.catalyst.is_empty()
+	bottle.disabled = not available
+	var pending: int = battle.runes.pending_count()
+	pick.text = "Q  符文 ×%d" % pending if pending > 0 else "Q  符文"
+	pick.tooltip_text = "有 %d 次符文选择" % pending if pending > 0 else "查看和调整已获符文"
+	var spotlight: bool = not pick.disabled and pending > 0
+	level_glint.update_glint(delta, spotlight, pending, 0.5 + 0.5 * sin(hud.skill_upgrade_pulse))
+	var required: int = field.xp_needed()
+	xp.max_value = required
+	xp.value = field.xp
+	footer.get_node("Level").text = "Lv.%d" % field.level
+	footer.get_node("Experience/Value").text = "%d / %d" % [field.xp, required]
+	var details := PackedStringArray()
 	if battle.planned.is_empty():
-		var slots: Array = battle.runes.slots.get("magic_bolt", [])
-		caption.text = "魔法弹　十纹 %d/10" % (slots.size() - slots.count("")) if slots.size() == 10 else "魔法弹"
-	if hud.field.talent_run.ranks.get("c5", 0):
-		caption.text += "　◇ 回生 %d/1" % (0 if hud.field.talent_run.revived else 1)
-	meter_fill.size = Vector2(progress.size.x * clampf(battle.elapsed / 6.0, 0.0, 1.0), progress.size.y)
-	for i in frames.size():
-		var slot: Control = hud.get_node("Bottom/Slot%d" % i)
-		var id := String(battle.planned[i]) if i < battle.planned.size() else ""
-		frames[i].visible = not id.is_empty()
-		if id.is_empty():
-			continue
-		var mark: Dictionary = QUALITY.MARKS[StringName(CATALOG.quality(id))]
-		var active: bool = i < battle.active.size()
-		styles[i].border_color = (mark.edge as Color).lightened(0.45 * pulse if selected.has(id) else 0.0)
-		styles[i].set_border_width_all(3 if selected.has(id) else 1)
-		slot.modulate.a = 1.0 if active else 0.55
-		var rank_label: Label = hud.get_node("Bottom/Level%d" % i)
-		rank_label.text = "" if active else "Lv.%d 启用" % i
-		slot.tooltip_text = "%s　%s · %s%s" % [CATALOG.title(id), CATALOG.FAMILY_NAMES[CATALOG.family(id)], mark.label,
-			"　参与本轮强化" if selected.has(id) else ("" if active else "　角色%d级启用" % i)]
-		if active:
-			var detail: String = hud.field.alchemy_system.skills.quality_status(id)
-			if not detail.is_empty():
-				slot.tooltip_text += "\n" + detail
+		var sockets: Array = battle.runes.slots.get("magic_bolt", [])
+		details.append("魔法弹%s　%d/%d" % [" · 十纹" if battle.runes.ten_bolt_slots else "",
+				sockets.size() - sockets.count(""), sockets.size()])
+	if field.talent_run.ranks.get("c5", 0):
+		details.append("回生 %d/1" % (0 if field.talent_run.revived else 1))
+	context.text = "　·　".join(details)
+	context.visible = not details.is_empty()

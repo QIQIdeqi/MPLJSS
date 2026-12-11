@@ -8,6 +8,7 @@ const INK := Color("#f3eddc")
 const MUTED := Color("#b5c3b9")
 const GOLD := Color("#f1cc88")
 const TIER := ["Ⅰ","Ⅱ","Ⅲ"]
+const CATALYST_PANEL := preload("res://scripts/resonance_catalyst_panel.gd")
 const BASE_RUNE_PAGE := 3
 const BASE_RUNE_EXAMPLES := {
 	"damage_up":"sk_thunder_salt", "quick":"sk_soul_needle", "area_up":"sk_tuning_fork",
@@ -33,6 +34,13 @@ var actor_level := OptionButton.new()
 var filter_menu := OptionButton.new()
 var picks: Array[OptionButton] = []
 var slot_states: Array[Button] = []
+var preset_family := OptionButton.new()
+var preset_reaction := OptionButton.new()
+var catalyst_kind := OptionButton.new()
+var grant_bottle: Button
+var inspect_bottle: Button
+var charge: Button
+var recipe_details := Label.new()
 var roster: Array = ["sk_soul_needle"]
 var focused := "sk_soul_needle"
 var hint_host := ""
@@ -220,7 +228,7 @@ func _build_skills() -> void:
 	solo_button = _button(controls,"单独试放",_toggle_solo,"SoloPreview")
 	example_button = _button(controls,"布置条件",_example.bind(false),"PrepareExample")
 	_button(controls,"重试 F5",apply_draft,"RetryBuild")
-	var hint := _label(page,"选招即生效　·　空位自动前移　·　试放不消耗库存",12,MUTED)
+	var hint := _label(page,"更改技能会重新开局；试放不消耗库存。",12,MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func _build_runes() -> void:
@@ -229,8 +237,6 @@ func _build_runes() -> void:
 	_label(line,"宿主",14,MUTED)
 	_menu(line,host_menu,"RuneHost")
 	_menu(line,slot_menu,"RuneSocket")
-	slot_menu.add_item("第一槽 · 通用")
-	slot_menu.add_item("第二槽")
 	host_menu.item_selected.connect(func(_i): _refresh_runes())
 	slot_menu.item_selected.connect(func(_i): _refresh_runes())
 	line = _row(page)
@@ -280,7 +286,7 @@ func _run_base_trial() -> void:
 	# Both sides of a comparison start with the same targets and resources.
 	stage.prepare_quality_example(host,rune)
 	base_details.text = "%s · %s\n%s\n%s" % [SKILLS.title(host),
-		RUNES.slot_type_name(host,slots[0],false),RUNES.DESCRIPTIONS[rune],stage.build_hint.strip_edges()]
+		RUNES.NAMES[rune],RUNES.DESCRIPTIONS[rune],stage.build_hint.strip_edges()]
 	pending_label.text = "正在试放%s · %s" % [RUNES.NAMES[rune],base_tier.get_item_text(tier)]
 	_update_status()
 
@@ -303,6 +309,7 @@ func _build_arena() -> void:
 	_button(row,"受伤",stage.practice_hurt,"PracticeHurt")
 	row = _row(page)
 	_button(row,"追兵",stage.practice_chase,"PracticePursuit")
+	_button(row,"移动木桩",stage.shift_practice_dummies,"MovePracticeDummies")
 	_button(row,"经验球",func(): stage.add_pickup(stage.player.position+Vector2(75,0),1),"PracticePickup")
 	_button(row,"半血",stage.set_test_half_health.bind(true),"HalfHealth")
 	_button(row,"满血",stage.set_test_half_health.bind(false),"FullHealth")
@@ -317,15 +324,52 @@ func _build_arena() -> void:
 	return_group = _button(page,"返回当前编组",_leave_solo,"ReturnBuild")
 	return_group.hide()
 	page.add_child(HSeparator.new())
-	_label(page,"反应预设",17,GOLD)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	page.add_child(grid)
-	for key in stage.BUILD_PRESETS:
-		var b := _button(grid,REACTIONS.DEFINITIONS[key][0],_preset.bind(key),"Preset_"+str(key))
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var help := _label(page,"预设会替换编组与符文。WASD 移动，空格闪避，Tab 收起。",13,MUTED)
-	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label(page,"炼金共鸣",17,GOLD)
+	row = _row(page)
+	_menu(row,preset_family,"ResonanceFamily")
+	for family in SKILLS.FAMILY_NAMES:
+		_item(preset_family,SKILLS.FAMILY_NAMES[family],family)
+	_menu(row,preset_reaction,"ResonanceRecipe")
+	_fill_presets()
+	preset_family.item_selected.connect(func(_i): _fill_presets())
+	preset_reaction.item_selected.connect(func(_i): _show_preset_info())
+	_attach_label(page,recipe_details,13,MUTED,"ResonanceExample")
+	row = _row(page)
+	_button(row,"用此编组重新开局",func(): _preset(_value(preset_reaction)),"LoadResonancePreset")
+	charge = _button(row,"充满共鸣",_charge,"ChargeResonance")
+	charge.tooltip_text = "充满当前满编队伍的共鸣，在有敌人时按正式规则发动。"
+	row = _row(page)
+	_menu(row,catalyst_kind,"PracticeCatalystType")
+	for kind in CATALYST_PANEL.BOTTLE_NAMES:
+		_item(catalyst_kind,CATALYST_PANEL.BOTTLE_NAMES[kind],kind)
+	grant_bottle = _button(row,"领取药瓶",_grant_catalyst,"RequestCatalyst")
+	inspect_bottle = _button(row,"预览换技",func(): CATALYST_PANEL.present(self,stage),"PreviewCatalyst")
+	_show_preset_info()
+
+func _fill_presets() -> void:
+	preset_reaction.clear()
+	for key: String in stage.BUILD_PRESETS:
+		if key.begins_with(_value(preset_family)+"_"):
+			var recipe := REACTIONS.preview(stage.BUILD_PRESETS[key])
+			var shape := PackedStringArray()
+			for digit in String(recipe.shape):
+				shape.append(digit)
+			_item(preset_reaction, "＋".join(shape)+"　"+recipe.label,key)
+	_show_preset_info()
+
+func _show_preset_info() -> void:
+	var recipe := REACTIONS.preview(stage.BUILD_PRESETS[_value(preset_reaction)])
+	recipe_details.text = "%s\n%s" % [recipe.description,recipe.details]
+
+func _charge() -> void:
+	if stage.quality_battle and stage.quality_battle.preview_charge():
+		pending_label.text = "共鸣正在蓄势。" if not stage.quality_battle.windup_visual.is_empty() else "已发动本组共鸣。"
+	_update_status()
+
+func _grant_catalyst() -> void:
+	if stage.quality_battle and stage.quality_battle.grant_catalyst(_value(catalyst_kind)):
+		pending_label.text = "已领取，可预览第五槽的换技结果。"
+	_update_status()
 
 func _size_panel() -> void:
 	panel.anchor_bottom = 0
@@ -336,6 +380,11 @@ func _size_panel() -> void:
 	if scroll.visible:
 		needed += body.get_combined_minimum_size().y+8
 	panel.offset_bottom = 10+minf(maxf(0,size.y-20),needed)
+	var rack: Control = stage.practice_rack
+	var centred_left := (size.x-rack.size.x)*0.5
+	var clear_left := panel.offset_right+8 if scroll.visible else centred_left
+	var rack_left := clampf(maxf(centred_left, clear_left), 0, maxf(0,size.x-rack.size.x-8))
+	rack.position.x = rack_left
 
 func toggle_panel() -> void:
 	scroll.visible = not scroll.visible
@@ -420,7 +469,7 @@ func _pick_changed(option: int, index: int) -> void:
 	pending = pending.filter(func(b): return b.host=="magic_bolt" or b.host in roster)
 	_select(host_menu,focused)
 	_refresh_runes()
-	pending_label.text = "编组已更新。"
+	pending_label.text = "已按新编组重新开局。"
 
 func _inspect_slot(index: int) -> void:
 	if index>=roster.size():
@@ -465,11 +514,8 @@ func _refresh_runes() -> void:
 	var index := slot_menu.selected
 	var ten: bool = host=="magic_bolt" and stage.quality_battle != null and stage.quality_battle.runes.ten_bolt_slots
 	slot_menu.clear()
-	for socket in (10 if ten else 2):
-		var caption := "第 %d 槽" % (socket+1)
-		if not ten:
-			caption += " · " + RUNES.slot_type_name(host,socket,ten)
-		slot_menu.add_item(caption)
+	for socket in RUNES.socket_count(host,ten):
+		slot_menu.add_item("第 %d 槽" % (socket+1))
 	index = clampi(index,0,slot_menu.item_count-1)
 	slot_menu.select(index)
 	var binding := _get_binding(host,index)
@@ -587,6 +633,10 @@ func apply_draft() -> void:
 func _preset(key: String) -> void:
 	if not stage.BUILD_PRESETS.has(key):
 		return
+	_select(preset_family,key.get_slice("_",0))
+	_fill_presets()
+	_select(preset_reaction,key)
+	_show_preset_info()
 	if ten_bolt_preset:
 		group_bolt = bolt_before_ten
 	ten_bolt_preset = false
@@ -598,7 +648,14 @@ func _preset(key: String) -> void:
 	pending.clear()
 	actor_level.select(3)
 	if _apply_build():
-		pending_label.text = "已载入%s预设。"%REACTIONS.DEFINITIONS[key][0]
+		pending_label.text = "已载入%s预设。"%REACTIONS.preview(roster).label
+		if key == "crystal_32" or key == "crystal_2111" or key == "tide_32":
+			stage.practice_chase()
+		if key == "star_2111" or key == "aether_2111":
+			for enemy in stage.enemies:
+				enemy.hp = minf(15,enemy.hp)
+		if key.begins_with("aether_3") or key == "crystal_2111":
+			stage.set_test_half_health(true)
 
 func _preset_ten_bolt() -> void:
 	if not ten_bolt_preset:
@@ -677,12 +734,6 @@ func _update_status() -> void:
 	for id in battle.active:
 		active_names.append(SKILLS.title(id))
 	var active_text := "、".join(active_names) if not active_names.is_empty() else "无"
-	var member_names := PackedStringArray()
-	for id in battle.last.get("members",[]):
-		member_names.append(SKILLS.title(id))
-	var last := str(battle.last.get("label","等待首次反应"))
-	if not member_names.is_empty():
-		last += " · "+"、".join(member_names)
 	var preview := solo!="" or tabs.current_tab == BASE_RUNE_PAGE
 	skills_label.text = ("单独试放　" if preview else "已启用　")+active_text
 	var opened: int = actor_level.selected+2
@@ -700,7 +751,21 @@ func _update_status() -> void:
 		latest = "魔法弹"
 	if cast!="":
 		latest += " ×%d"%int(stage.build_casts.get(cast,0))
-	var reaction := "未编入基础技能" if battle.active.is_empty() else "%s　·　下轮 %.1f 秒"%[last,maxf(0,6.0-battle.elapsed)]
+	var full: bool = battle.active.size() == 5
+	var reaction := "已启用 %d/5" % battle.active.size()
+	charge.disabled = not full or battle.window_left > 0
+	grant_bottle.disabled = not full or not battle.catalyst.is_empty()
+	inspect_bottle.disabled = battle.catalyst.is_empty()
+	status.tooltip_text = ""
+	if full:
+		var expected: Dictionary = battle.recipe
+		if battle.window_left > 0:
+			reaction = "%s　强化剩余 %.1f 秒" % [battle.last.get("label",""),battle.window_left]
+		else:
+			reaction = "%s　距共鸣 %.1f 秒" % [expected.get("label",""),maxf(0,battle.PERIOD-battle.elapsed)]
+		status.tooltip_text = "%s\n%s" % [expected.get("description",""),expected.get("details","")]
+		if not battle.temporary_skill.is_empty():
+			reaction += "　催化：" + SKILLS.title(battle.temporary_skill)
 	status.text = "%s\n%s　命中 %d　实伤 %.1f　生命 %.0f"%[reaction,latest,stage.build_hits,stage.build_damage,stage.hp]
 	target_count.select(target_count.get_item_index(stage.test_dummy_count))
 	bolt.set_pressed_no_signal(stage.test_basic_attack)

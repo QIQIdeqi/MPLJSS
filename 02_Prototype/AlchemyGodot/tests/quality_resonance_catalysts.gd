@@ -1,0 +1,112 @@
+extends SceneTree
+
+const BATTLE := preload("res://scripts/run/quality_battle.gd")
+const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
+const MANIFEST := ["sk_gravity_stone","sk_flow_baffle","sk_wind_flask","sk_thunder_salt","sk_mist_flask"]
+var failures := 0
+var assertions := 0
+
+func check(ok: bool, message: String) -> void:
+	assertions += 1
+	if not ok:
+		failures += 1
+		push_error(message)
+
+func fresh(ids := MANIFEST):
+	var battle := BATTLE.new()
+	battle.setup(null,ids)
+	battle.configure_talents({},"catalyst-proof")
+	battle.sync_level(4,"catalyst-proof")
+	return battle
+
+func resumed(ids: Array, snapshot: Dictionary):
+	var battle := BATTLE.new()
+	battle.setup(null,ids)
+	battle.restore(snapshot,4)
+	return battle
+
+func _initialize() -> void:
+	for bottle in BATTLE.CATALYST_TYPES:
+		var battle = fresh()
+		check(battle.grant_catalyst(bottle),"grant "+str(bottle))
+		var offer: Dictionary = battle.catalyst_preview()
+		check(offer.usable and offer.type==bottle and offer.source==MANIFEST[4] and offer.target not in MANIFEST,"legal preview "+str(bottle))
+		check(CATALOG.quality(offer.target)=="common" and (bottle=="wild" or CATALOG.family(offer.target)==bottle),"grade and family match")
+		check(not battle.grant_catalyst("star"),"full bag cannot replace the preview")
+		var copy = resumed(MANIFEST,battle.snapshot())
+		check(copy.catalyst_preview()==offer,"resume never rerolls the offer")
+		check(copy.use_catalyst() and copy.catalyst.is_empty() and copy.active[4]==offer.target and copy.active.slice(0,4)==MANIFEST.slice(0,4),"only the fifth active slot changes")
+		check(copy.planned==MANIFEST and copy.recipe.family=="tide","ownership and lead are fixed")
+		check(copy.grant_catalyst("wild") and not copy.use_catalyst(),"second bottle waits")
+		check(copy.catalyst.source==MANIFEST[4] and copy.catalyst.target not in MANIFEST,"next bottle uses original roster")
+		var live = resumed(MANIFEST,copy.snapshot())
+		check(live.active==copy.active and live.temporary_skill==offer.target,"temporary replacement survives handoff")
+		live.advance(19.5,true)
+		live.advance(35.0,false)
+		check(is_equal_approx(live.elapsed,19.5) and live.window_left==0,"empty exploration pauses charging")
+		live.advance(0.5,true)
+		check(live.window_left==8 and live.beat==1 and live.last==offer.after,"one automatic mixed resonance")
+		live.advance(3.0,true)
+		var running = resumed(MANIFEST,live.snapshot())
+		check(running.window_left==5.0 and running.effects.kind==running.recipe.kind and running.beat==1,"preserve paid window without retrigger")
+		running.advance(5.0,false)
+		check(running.active==MANIFEST and running.window_left==0 and running.elapsed==3.0,"window expires on playable exploration time")
+		check(running.catalyst_preview().usable,"held second bottle becomes usable after return")
+		running.advance(17.0,true)
+		check(running.beat==2 and running.last==running.recipe,"same cadence continues on original recipe")
+		var after = resumed(MANIFEST,running.snapshot())
+		check(after.discard_catalyst() and running.discard_catalyst(),"player can discard without changing skills")
+		check(after.grant_catalyst("wild") and running.grant_catalyst("wild") and after.catalyst==running.catalyst,"future RNG unchanged by loading")
+	_test_borrowing()
+	_test_exhausted()
+	_test_migration()
+	print("CATALYST_FLOW checks=",assertions," failures=",failures)
+	quit(0 if failures==0 else 1)
+
+func _test_borrowing() -> void:
+	var battle = fresh()
+	var owner: String = MANIFEST[4]
+	var kit = battle.runes
+	for item in [["quick",3],["follow",4]]:
+		check(kit.grant_bag(item[0],item[0]),"grant original rune")
+		var uid: String = kit.receipts[item[0]].uid
+		check(kit.relocate(uid,owner,item[1]),"equip original rune")
+	var in_flight: int = kit.start_serial(owner)
+	battle.grant_catalyst("crystal")
+	var offer: Dictionary = battle.catalyst_preview()
+	check(offer.borrowed==["速炼"] and offer.dormant==["随行"],"explicit active and dormant rune names")
+	battle.use_catalyst()
+	var guest: String = battle.temporary_skill
+	var guest_cast: int = kit.start_serial(guest)
+	check(kit.rank(guest,"quick")==1 and kit.rank(guest,"follow")==0,"guest borrows supported rune only")
+	check(kit.rank(guest,"quick",guest_cast)==1 and kit.rank(owner,"follow",in_flight)==1,"both cast snapshots keep own runes")
+	check(owner in kit.hosts and guest not in kit.hosts and owner not in kit.combat_hosts() and guest in kit.combat_hosts(),"rewards use original hosts and combat uses live skills")
+	var target_exists: bool = kit.targets("follow").any(func(t): return t.host == owner and t.kind == "upgrade")
+	check(target_exists,"original dormant rune can still be upgraded")
+	var saved = resumed(MANIFEST,battle.snapshot())
+	check(saved.runes.rank(guest,"quick")==1 and saved.runes.rank(guest,"follow")==0,"borrowed mapping survives save")
+	battle.advance(28.0,true)
+	check(kit.rank(owner,"follow")==1 and kit.rank(guest,"quick")==0 and kit.rank(guest,"quick",guest_cast)==1,"return restores original slot while launched spells retain guest snapshot")
+	check(kit.slots[owner].size()==5 and kit.instances.size()==2,"fifth skill keeps all five sockets and its two original items")
+
+func _test_exhausted() -> void:
+	var ids := ["sk_roasting_sieve","sk_blast_flask","sk_soul_needle","sk_mist_flask","sk_calcite_anvil"]
+	var battle = fresh(ids)
+	check(battle.grant_catalyst("star") and not battle.catalyst_preview().usable and not battle.use_catalyst(),"two existing epic star skills exhaust typed pool")
+	check(not battle.catalyst.is_empty() and battle.active==ids and battle.discard_catalyst(),"failed use costs nothing and discard frees space")
+	check(battle.grant_catalyst("wild") and CATALOG.family(battle.catalyst.target)!="star" and CATALOG.quality(battle.catalyst.target)=="epic","wild skips exhausted family")
+	var partial = fresh(ids.slice(0,4))
+	check(not partial.offer_catalyst(true) and not partial.grant_catalyst("wild"),"incomplete group cannot roll bottles")
+	var first = fresh(ids)
+	check(first.offer_catalyst(false) and first.first_bottle_received,"first completed encounter grants guaranteed bottle")
+	first.discard_catalyst()
+	check(not first.offer_catalyst(false),"subsequent ordinary encounter gives no bottle")
+
+func _test_migration() -> void:
+	var battles = fresh()
+	var old := {"version":1,"planned":MANIFEST.duplicate(),"active_order":[MANIFEST[4],MANIFEST[2],MANIFEST[0],MANIFEST[1],MANIFEST[3]],
+		"elapsed":5.99,"beat":24,"rewarded_level":4,"shares":{"a":14},"remaining":{"a":8},"runes":battles.runes.snapshot()}
+	var current = resumed(MANIFEST,old)
+	check(current.active==MANIFEST and BATTLE.saved_slot_order(old,4)==MANIFEST,"v1 ignores obsolete order")
+	check(current.elapsed==0 and current.beat==0 and current.window_left==0 and current.last.is_empty(),"migration grants no free resonance")
+	check(not current.snapshot().has("active_order") and not current.snapshot().has("shares"),"new checkpoints omit removed state")

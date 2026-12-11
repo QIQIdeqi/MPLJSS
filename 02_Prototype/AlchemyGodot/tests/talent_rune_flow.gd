@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	_five_socket_inventory()
 	_numeric_rewards()
 	var battle := BATTLE.new()
 	battle.setup(null, [])
@@ -91,7 +92,7 @@ func _run() -> void:
 	var ordinary := BATTLE.new()
 	ordinary.setup(null,["sk_soul_needle"])
 	ordinary.configure_talents({"c9":1},"other")
-	check(ordinary.runes.slots.magic_bolt.size()==2,"one supplied skill prevents ten-slot build")
+	check(ordinary.runes.slots.magic_bolt.size()==5,"one supplied skill gives magic bolt its ordinary five sockets")
 	var clock_field := ClockField.new()
 	var clocks := BATTLE.new()
 	clocks.setup(clock_field,["sk_thunder_salt","sk_soul_needle"])
@@ -104,9 +105,9 @@ func _run() -> void:
 	var leading = clock_field.alchemy_system.skills.runtimes[0]
 	var following = clock_field.alchemy_system.skills.runtimes[1]
 	clocks.advance(5.9,true)
-	check(leading.cooldown_left==3,"no recharge before reaction")
+	check(leading.cooldown_left==3,"no recharge before the six-second support interval")
 	clocks.advance(0.1,true)
-	check(leading.cooldown_left==2 and following.cooldown_left==3,"real reaction decrements first tied runtime only")
+	check(leading.cooldown_left==2 and following.cooldown_left==3 and clocks.beat==0,"support with two slots decrements first tied runtime without a resonance")
 	clocks.runes.grant_bag("stride","stride")
 	clocks.runes.relocate("1",clocks.active[1],0)
 	clocks.advance(6,true)
@@ -115,6 +116,56 @@ func _run() -> void:
 	panel.free()
 	print("TALENT_RUNE_FLOW failures=", errors)
 	quit(1 if errors else 0)
+
+func _five_socket_inventory() -> void:
+	var host := "sk_thunder_salt"
+	var battle := BATTLE.new()
+	battle.setup(null, [host])
+	battle.activate_level(1)
+	var kit = battle.runes
+	for rune in ["quick", "burst", "film", "link", "split", "gather"]:
+		check(kit.grant_bag("bag:"+rune, rune), "create rune "+rune)
+	check(kit.relocate("1",host,0) and kit.relocate("2",host,1), "old two-slot loadout")
+	var old := battle.snapshot()
+	old.runes.version = 2
+	old.runes.slots[host] = ["1","2"]
+	old.runes.slots.magic_bolt = ["",""]
+	var migrated := BATTLE.new()
+	migrated.setup(null, [host])
+	migrated.restore(old,1)
+	kit = migrated.runes
+	check(kit.slots[host] == ["1","2","","",""] and kit.slots.magic_bolt.size()==5, "legacy bindings expand without a duplicate grant")
+	check(kit.relocate("2",host,4) and kit.relocate("1",host,1) and kit.relocate("2",host,0), "matching runes move freely between all five equal slots")
+	check(kit.relocate("3",host,2) and kit.relocate("4",host,3) and kit.relocate("5",host,4), "five simultaneously equipped")
+	var cast: int = kit.start_serial(host)
+	for rune in ["quick","burst","film","link","split"]:
+		check(kit.rank(host,rune,cast)==1,"one cast snapshots all five runes: "+rune)
+	check(kit.targets("gather").filter(func(a): return a.host==host and a.kind=="swap").size()==5, "one replacement choice per socket on full host")
+	check(kit.relocate("6",host,4) and kit.instances.has("5") and kit.rank(host,"split")==0 and kit.rank(host,"split",cast)==1,
+			"replaced item returns to bag and an in-flight cast keeps its snapshot")
+	check(not kit.relocate("2","magic_bolt",4) and kit.slots[host][0]=="2","incompatible host rejected without detaching the source")
+	check(not kit.relocate("5",host,5), "sixth ordinary slot cannot be equipped")
+	check(kit.relocate("2",host,3) and kit.instances.has("4") and kit.slots[host][0]=="", "moving to an occupied position returns displaced rune to bag")
+	check(kit.grant_bag("another-burst","burst") and not kit.relocate(kit.receipts["another-burst"].uid,host,0), "identical rune cannot be duplicated on one skill")
+	var again := BATTLE.new()
+	again.setup(null,[host])
+	again.restore(migrated.snapshot(),1)
+	check(again.runes.slots==kit.slots and again.runes.instances==kit.instances, "five-slot bindings and bag round-trip")
+	var panel := PANEL.new()
+	root.add_child(panel)
+	panel.open_for(again.runes)
+	panel._switch("build")
+	var from := panel.column.find_child("RuneSlot_sk_thunder_salt_4",true,false) as Button
+	check(is_instance_valid(from) and not from.disabled, "equipped fourth rune has a real selection target")
+	if is_instance_valid(from):
+		from.pressed.emit()
+		var to := panel.column.find_child("RuneSlot_sk_thunder_salt_1",true,false) as Button
+		var illegal := panel.column.find_child("RuneSlot_magic_bolt_1",true,false) as Button
+		check(is_instance_valid(to) and not to.disabled and is_instance_valid(illegal) and illegal.disabled,"build panel offers only compatible destinations")
+		if is_instance_valid(to):
+			to.pressed.emit()
+			check(again.runes.slots[host][0]=="2" and again.runes.slots[host][3]=="","actual buttons can move a rune within the same host")
+	panel.free()
 
 func _numeric_rewards() -> void:
 	var loadout := ["sk_frost_powder", "sk_renewal_flask", "sk_thunder_salt", "sk_wind_flask", "sk_dual_chamber_needle"]

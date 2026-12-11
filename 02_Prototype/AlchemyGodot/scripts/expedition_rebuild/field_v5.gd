@@ -1080,15 +1080,22 @@ func _hurt_v5_boss(entry: Dictionary, damage: float) -> float:
 		return 0.0
 	var cast: Dictionary = entry.get("_family_cast", {})
 	entry.erase("_family_cast")
-	var dealt := minf(apply_skill_vulnerability(entry,damage),float(entry.hp))
+	var before := float(entry.hp)
+	var uncapped := apply_skill_vulnerability(entry,damage)
+	var dealt := minf(uncapped,before)
 	entry.hp-=dealt
 	_talent_skill_hit(entry, cast, dealt)
 	FAMILY_HITS.resolve(self, entry, cast, dealt)
+	resonance_hit_receipt(entry, cast, before, uncapped, dealt)
+	if not enemies.has(entry):
+		return dealt
 	show_enemy_hit_feedback(entry,dealt)
 	if entry.hp>0.0:
 		return dealt
 	var body = boss.body
 	var at: Vector2 = body.position
+	if quality_battle:
+		quality_battle.effects.enemy_died(entry)
 	_talent_enemy_defeated(entry, at)
 	defeated_art[body]=boss.art
 	enemies.erase(entry)

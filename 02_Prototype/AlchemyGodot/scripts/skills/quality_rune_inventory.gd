@@ -4,7 +4,7 @@ signal changed
 
 var hosts: Array = ["magic_bolt"]
 var instances: Dictionary = {}
-var slots: Dictionary = {"magic_bolt":["",""]}
+var slots: Dictionary = {}
 var next_item := 1
 var queue: Array = []
 var receipts: Dictionary = {}
@@ -16,6 +16,8 @@ var marks: Dictionary = {}
 var spent: Dictionary = {}
 var cast_sequence := 0
 var casts: Dictionary = {}
+var borrowed_owner := ""
+var borrowed_skill := ""
 
 var talent_ranks: Dictionary = {}
 var talent_configured := false
@@ -27,6 +29,9 @@ var refined := false
 var reforged := false
 var reforge_cache := {}
 var reforge_inputs: Array = []
+
+func _init() -> void:
+	slots["magic_bolt"] = _empty_slots("magic_bolt")
 
 func configure_talents(ranks: Dictionary, empty_loadout: bool, fixed: String, furnace: bool) -> void:
 	if talent_configured:
@@ -40,7 +45,7 @@ func configure_talents(ranks: Dictionary, empty_loadout: bool, fixed: String, fu
 	specialization = ""
 	specialization_weight = 1.0
 	if ten_bolt_slots:
-		while slots["magic_bolt"].size() < 10:
+		while slots["magic_bolt"].size() < socket_count("magic_bolt", true):
 			slots["magic_bolt"].append("")
 
 func has_talent(id: String) -> bool:
@@ -48,7 +53,7 @@ func has_talent(id: String) -> bool:
 
 func _empty_slots(host: String) -> Array:
 	var empty := []
-	empty.resize(10 if ten_bolt_slots and host == "magic_bolt" else 2)
+	empty.resize(socket_count(host, ten_bolt_slots))
 	empty.fill("")
 	return empty
 
@@ -69,7 +74,24 @@ func set_hosts(ids: Array) -> void:
 		if not slots.has(host):
 			slots[host] = _empty_slots(host)
 
+func set_borrowed_host(owner: String, guest: String) -> void:
+	borrowed_owner = owner if not guest.is_empty() else ""
+	borrowed_skill = guest
+
+func combat_hosts() -> Array:
+	if borrowed_skill.is_empty():
+		return hosts
+	var result := hosts.duplicate()
+	var index := result.find(borrowed_owner)
+	if index >= 0:
+		result[index] = borrowed_skill
+	return result
+
 func _uid(host: String, rune: String) -> String:
+	if not borrowed_skill.is_empty() and borrowed_skill == host:
+		if not supports(host,rune):
+			return ""
+		host = borrowed_owner
 	for uid in slots.get(host,[]):
 		if instances.has(uid) and instances[uid].rune == rune:
 			return str(uid)
@@ -86,37 +108,34 @@ func rank(host: String, rune: String, serial := 0) -> int:
 
 func start_serial(host: String) -> int:
 	cast_sequence += 1
-	var data := {"_host":host}
-	for uid in slots.get(host,[]):
-		if instances.has(uid):
+	var owner := borrowed_owner if host == borrowed_skill and not borrowed_skill.is_empty() else host
+	var data := {"_host":host,"_owner":owner}
+	for uid in slots.get(owner,[]):
+		if instances.has(uid) and supports(host,instances[uid].rune):
 			data[instances[uid].rune] = {"uid":uid, "level":instances[uid].level}
 	casts[cast_sequence] = data
 	casts.erase(cast_sequence - 512)
 	return cast_sequence
 
 func trigger(host: String, rune: String, serial := 0) -> void:
-	var uid := _uid(host,rune)
-	if uid.is_empty() or spent.has(uid) or host == "magic_bolt" or not hosts.has(host):
+	var owner := str(casts.get(serial,{}).get("_owner",host)) if serial>0 else (borrowed_owner if host==borrowed_skill else host)
+	var uid := _uid(owner,rune)
+	if uid.is_empty() or spent.has(uid) or host == "magic_bolt":
 		return
-	var level := rank(host,rune)
+	if serial<=0 and rank(host,rune)<=0:
+		return
 	if serial > 0:
 		if casts.get(serial,{}).get("_host","") != host:
 			return
 		var snap: Dictionary = casts.get(serial,{}).get(rune,{})
 		if uid != snap.get("uid",""):
 			return
-		level = int(snap.level)
 	spent[uid] = true
-	marks[uid] = {"host":host, "value":[5,8,12][level-1]}
+	marks[uid] = {"host":owner}
 
-func take_contributions() -> Dictionary:
-	var results := {}
-	for m in marks.values():
-		if hosts.has(m.host):
-			results[m.host] = int(results.get(m.host,0)) + int(m.value)
+func clear_activity() -> void:
 	marks.clear()
 	spent.clear()
-	return results
 
 func _legal_slots(host: String, rune: String) -> Array:
 	if host not in hosts:
@@ -442,7 +461,8 @@ func relocate(uid: String, host: String, index: int) -> bool:
 		return false
 	var rune: String = instances[uid].rune
 	if not host.is_empty():
-		if index not in _legal_slots(host,rune) or not _uid(host,rune).is_empty():
+		var same := _uid(host,rune)
+		if index not in _legal_slots(host,rune) or (not same.is_empty() and same != uid):
 			return false
 	var source := ""
 	var source_slot := -1
@@ -454,7 +474,12 @@ func relocate(uid: String, host: String, index: int) -> bool:
 			break
 	if host.is_empty() and source.is_empty():
 		return false
-	if source_slot>=0:
+	if source == host and source_slot == index:
+		return false
+	if source == host:
+		# Moving a rune in the same skill preserves its live effects and cast credit.
+		slots[source][source_slot] = ""
+	elif source_slot>=0:
 		_unbind(source,source_slot)
 	if not host.is_empty():
 		if slots[host][index] != "":
@@ -464,7 +489,7 @@ func relocate(uid: String, host: String, index: int) -> bool:
 	return true
 
 func snapshot() -> Dictionary:
-	return {"version":2,"talents":talent_ranks.duplicate(),"configured":talent_configured,"ten":ten_bolt_slots,
+	return {"version":3,"talents":talent_ranks.duplicate(),"configured":talent_configured,"ten":ten_bolt_slots,
 		"fixed":fixed_rune,"furnace":furnace_pending,"sealed":sealed_type,"refined":refined,"reforged":reforged,
 		"forge_cache":reforge_cache.duplicate(true),"forge_inputs":reforge_inputs.duplicate(),"slots":slots.duplicate(true),"items":instances.duplicate(true),"next":next_item,
 		"queue":queue.duplicate(true),"receipts":receipts.duplicate(true),"refresh":refresh_left,"rng":str(random.state),

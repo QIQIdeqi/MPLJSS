@@ -32,6 +32,26 @@ static func render(p, delta: float) -> bool:
 	var fade := 1.0 - smoothstep(0.58, 1.0, progress)
 	var shimmer := 0.4 + 0.13 * sin(age * 7.0)
 	match String(p.event_name):
+		"fusion_beam", "fusion_chain":
+			_fusion_stream(p, from, to, progress)
+		"fusion_burst", "fusion_wave":
+			_fusion_splash(p, to, progress)
+		"fusion_crystal":
+			var collapse := smoothstep(0.12,0.74,progress)
+			var tint: Color = state.tint.lightened(0.35)
+			tint.a = fade
+			p.ground("stone_fault",progress,to,1,Vector2(66,0),Vector2(0,36),tint)
+			for i in 3:
+				var axis := Vector2.from_angle(float(i)*TAU/3.0 + 0.35)
+				var at := to + axis * (5.0+12.0*collapse)
+				p.billboard("crystal_prism",progress,at,9 + 16*sin(PI*collapse),18,30*(1.0-0.6*collapse),tint,axis.x*collapse)
+		"fusion_aether":
+			var tint: Color = state.tint.lightened(0.35)
+			tint.a = fade
+			p.ground("aether_dose",progress,to,1,Vector2(53,0),Vector2(0,31),tint)
+			p.billboard("aether_knot",progress,to,14,32,40,tint)
+			var point := to.lerp(from,smoothstep(0.12,1.0,progress))
+			p.billboard("distill_dew",progress,point,12+sin(PI*progress)*18,14,14,tint)
 		"link":
 			# Both anchors sit at torso height so moving the camera or the enemies preserves contact.
 			_strand(p, "aether_filament", from, to, 17, 5, shimmer, Color(0.86, 0.74, 0.97, 0.76))
@@ -85,6 +105,46 @@ static func render(p, delta: float) -> bool:
 		_:
 			return false
 	return true
+
+static func _fusion_stream(p, from: Vector2, to: Vector2, progress: float) -> void:
+	var tint: Color = p.state.tint
+	var t := progress
+	if p.event_name == "fusion_chain":
+		# Stagger the flashes so a three-hop discharge reads in travel order.
+		var delay := 0.06 * int(p.state.hop)
+		if p.time < delay:
+			return
+		t = clampf((float(p.time) - delay) / 0.38, 0.0, 1.0)
+		var tip := from.lerp(to, smoothstep(0.0, 0.34, t))
+		var tail := from.lerp(to, smoothstep(0.23, 0.88, t))
+		_strand(p, "aether_filament", tail, tip, 16, 13, 0.25 + 0.5 * t, tint.lightened(0.42))
+		p.billboard("aether_knot", 0.2 + 0.65 * t, tip, 16, 24, 21, tint.lightened(0.32))
+		return
+	# The two bands run once along the actual wall-clipped attack corridor.
+	var tip := from.lerp(to, smoothstep(0.0, 0.18, t))
+	var after := 1.0 - smoothstep(0.22, 1.0, t)
+	var width := 2.0 * float(p.state.radius)
+	tint.a *= after
+	_strand(p, "crystal_ray", from, tip, 13, width * (0.5 + 0.5 * after), 0.22 + 0.53 * t, tint)
+	_strand(p, "star_trace", from, tip, 15, width * after * 0.33, 0.42 + 0.25 * t, tint.lightened(0.75))
+
+static func _fusion_splash(p, center: Vector2, t: float) -> void:
+	var tint: Color = p.state.tint
+	var radius := float(p.state.radius)
+	var wave: bool = p.event_name == "fusion_wave"
+	var spread := 1.0 - pow(1.0 - t, 3.0)
+	tint.a *= 1.0 - smoothstep(0.48, 1.0, t)
+	if not wave:
+		p.billboard("star_impact", 0.16 + t * 0.74, center, 14 + 13 * spread, 66, 54, tint.lightened(0.42))
+	for i in 8:
+		var direction := Vector2.from_angle(float(i) * TAU / 8)
+		var crest := center + direction * (radius * (0.18 + 0.80 * spread))
+		if wave:
+			p.ground("water_crown", 0.18 + 0.68 * t, crest, 8, direction.orthogonal() * (radius * 0.62),
+					direction * (radius * 0.25), tint.lightened(0.45))
+		else:
+			p.ground("star_trace", 0.23 + 0.60 * t, crest, 7 + 5 * sin(PI * t), direction * (radius * 0.4),
+					direction.orthogonal() * 12.0, tint)
 
 
 static func _strand(p, sheet: String, from: Vector2, to: Vector2, lift: float,

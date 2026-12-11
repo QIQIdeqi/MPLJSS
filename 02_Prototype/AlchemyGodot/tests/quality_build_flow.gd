@@ -57,7 +57,7 @@ func _run() -> void:
 	build.advance(6, false)
 	check(build.elapsed == idle_clock and build.last.is_empty(), "脱战不推进反应")
 	build.advance(6, true)
-	check(build.last.get("kind") == "pair" and build.last.members == BUILD.slice(0, 2), "首个交战六秒同质共鸣")
+	check(build.last.is_empty() and is_zero_approx(build.elapsed), "前两槽照常战斗且不提前蓄共鸣")
 	var first: String
 	for next in range(2, 7):
 		field.xp = field.xp_needed()
@@ -86,8 +86,8 @@ func _run() -> void:
 	field._sync_quality_skills(6)
 	check(runes.pending_count() == 4, "重复同步等级不重复发奖")
 	check(field.alchemy_system.skills.unlocked_chains().is_empty(), "新版编成不额外释放旧组合技")
-	var full: Dictionary = REACTIONS.choose(build.groups, {})
-	check(full.kind == "four" and full.members.size() == 4, "第五槽开放后四系共鸣认定")
+	var full: Dictionary = REACTIONS.preview(build.active)
+	check(full.get("label") == "余火接棒", "首槽星火与二带三单得到余火接棒")
 	var pending: Array = runes.current_offers()
 	var handoff: Dictionary = field.capture_run()
 	var base_damage: float = field.alchemy_system.skills.runtime_for(BUILD[0]).damage()
@@ -129,7 +129,7 @@ func _run() -> void:
 	prep.select_level(&"greyford_01")
 	check(prep.resuming and prep.edit_skills.disabled and prep.skill_list.get_child_count() == BUILD.size(), "续局准备页显示已经装入的五招")
 	for row in prep.skill_list.get_children():
-		check("已携带" in row.get_child(2).text, "续局显示本局持有的技能")
+		check(row.get_children().any(func(label): return label is Label and "已携带" in label.text), "续局显示本局持有的技能")
 	prep.confirm_button.pressed.emit()
 	var recovered = current_scene
 	if recovered == restart or not is_instance_valid(recovered.boss):

@@ -1,5 +1,8 @@
 extends RefCounted
 
+signal created
+signal contact(entry: Dictionary)
+
 const VFX := preload("res://scripts/family_trait_vfx.gd")
 const COMBO_RULES := preload("res://scripts/skills/skill_combo_rules.gd")
 const DATA := preload("res://data/skills/skill_data.gd")
@@ -16,6 +19,7 @@ func on_cast(origin: Vector2, enemies: Array, context: Dictionary) -> void:
 	_player = context.get("player")
 	if is_instance_valid(_player):
 		VFX.crystal(_player)
+	created.emit()
 	_check_contact(origin, enemies, context)
 
 
@@ -43,6 +47,7 @@ func _check_contact(origin: Vector2, enemies: Array, context: Dictionary) -> voi
 			reset()
 			if is_instance_valid(player):
 				VFX.wind(player)
+			contact.emit(entry)
 			_repulse(origin, enemies, context)
 			return
 

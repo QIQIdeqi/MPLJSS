@@ -91,7 +91,7 @@ func _run() -> void:
 		await process_frame
 	_check(stage.configure_quality_test([],[]),"empty configuration")
 	_step(390)
-	_check(stage.build_casts.is_empty() and stage.build_damage == 0 and stage.quality_battle.groups.is_empty(),"empty arena does not silently equip a preset")
+	_check(stage.build_casts.is_empty() and stage.build_damage == 0 and stage.quality_battle.recipe.is_empty(),"empty arena does not silently equip a preset")
 	stage.configure_quality_test(["sk_thunder_salt"],[])
 	stage.prepare_quality_family("star")
 	_step(60)

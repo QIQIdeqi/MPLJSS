@@ -201,13 +201,19 @@ func _check_known_build() -> void:
 			page.quality_filter.select(grade)
 			page._filter_changed(0)
 			check(page.list.item_count == [6,4,2][grade-1],"discovered count for %d/%d" % [family,grade])
-	check(not page.goal.is_empty() and page.goal.text.contains("三质递进"),"known recipe suggests a real missing reaction")
+	check(not page.goal.is_empty(),"known recipe suggests an alternative resonance")
+	if page.goal.is_empty():
+		page.free()
+		return
+	var candidate := draft.duplicate()
+	candidate[int(page.goal.slot)] = page.goal.id
+	var reactions := preload("res://scripts/run/quality_reactions.gd")
+	var old_recipe: Dictionary = reactions.preview(draft)
+	var new_recipe: Dictionary = reactions.preview(candidate)
+	check(old_recipe.kind != new_recipe.kind and page.goal.text.contains(new_recipe.label),"suggestion names a reachable different resonance")
 	page._filter_goal()
-	page._select_slot(2)
-	var lines: Array = []
-	for i in page.reactions.item_count:
-		lines.append(page.reactions.get_item_text(i))
-	check(lines.any(func(line): return line.begins_with("新增　三质递进")) and lines.any(func(line): return line.begins_with("失去　四系共鸣")),"known replacement previews both changed reactions")
+	page._select_slot(int(page.goal.slot))
+	check(page.resonance_preview.text.contains(new_recipe.label) and page.reaction_title.text.contains(old_recipe.label),"known replacement previews both changed reactions")
 	check(page.draft == draft and page.slots.get_child_count() == 5,"preview leaves five-slot build intact")
 	page.free()
 

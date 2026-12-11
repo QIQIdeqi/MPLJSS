@@ -252,11 +252,11 @@ func _runtime(host: String):
 		return field.alchemy_system.skills.runtime_for(host)
 	return null
 
-func recharge_reaction(active_order: Array, members: Array, seconds: float) -> void:
+func recharge_reaction(active_skills: Array, seconds: float) -> void:
 	var selected := ""
 	var longest := 0.0
-	for id in active_order:
-		if id not in members or rank(id,"stride")>0:
+	for id in active_skills:
+		if rank(id,"stride")>0:
 			continue
 		var runtime = _runtime(id)
 		if runtime != null and float(runtime.cooldown_left)>longest:
@@ -279,7 +279,7 @@ func _cooldown_progress(host: String, seconds: float) -> bool:
 	return true
 
 func on_xp_pickup() -> void:
-	for host in hosts:
+	for host in combat_hosts():
 		var level := rank(host,"extract")
 		if level==0:
 			continue
@@ -318,11 +318,12 @@ func on_heal(host: String, amount: float, serial := 0, base_amount := -1.0) -> f
 		return 0.0
 	var level := rank(host,"store",serial)
 	if float(field.hp)>=float(field.max_health()) and level>0:
-		var uid := _uid(host,"store")
+		var owner := str(casts.get(serial,{}).get("_owner",borrowed_owner if host==borrowed_skill else host))
+		var uid := _uid(owner,"store")
 		var is_bound: bool = not uid.is_empty() and (serial==0 or casts.get(serial,{}).get("store",{}).get("uid","")==uid)
 		if is_bound and not healing.has(uid):
 			var stored := amount if base_amount<0.0 else minf(base_amount,amount)
-			healing[uid] = {"host":host,"amount":stored * [.6,.8,1.0][level-1]}
+			healing[uid] = {"host":owner,"amount":stored * [.6,.8,1.0][level-1]}
 			if stored > 0:
 				_player_fx("store", uid, 0.48)
 		return 0.0
@@ -423,7 +424,8 @@ func _remove_trap(trap: Dictionary) -> void:
 
 func before_hit(host: String, e: Dictionary, raw: float, serial := 0) -> float:
 	var level := rank(host,"reserve_damage",serial)
-	var uid := _uid(host,"reserve_damage")
+	var owner := str(casts.get(serial,{}).get("_owner",host))
+	var uid := _uid(owner,"reserve_damage")
 	if level==0 or uid.is_empty() or raw<=0 or not is_instance_valid(e.get("body")):
 		return raw
 	if serial>0 and casts.get(serial,{}).get("reserve_damage",{}).get("uid","") != uid:
@@ -606,12 +608,20 @@ func tick(delta: float, player_pos: Vector2, visible_enemies: Array) -> void:
 	if not player.walked_this_frame or player.forced_motion or player.locked:
 		return
 	var distance: float = Vector2(player.walk_from).distance_to(hero)
-	for host in hosts:
+	for host in combat_hosts():
 		var level := rank(host,"stride")
 		if level==0:
 			continue
 		var restore_seconds: float = distance / (float(player.WALK_SPEED)*[.75,.65,.55][level-1])
+		var base_progress := restore_seconds
+		var before := 0.0
+		if field.get("quality_battle") != null:
+			var runtime = _runtime(host)
+			before = runtime.cooldown_left if runtime != null else 0.0
+			restore_seconds *= field.quality_battle.effects.cooldown_factor(host)
 		if _cooldown_progress(host,restore_seconds):
+			if restore_seconds > base_progress and before > 0.0:
+				field.quality_battle.effects.cooldown_receipt(host,before,_runtime(host).cooldown_left,base_progress,"急流步进提前秒")
 			var ready: bool = field.until_attack<=0 if host=="magic_bolt" else _runtime(host).cooldown_left<=0
 			if ready:
 				trigger(host,"stride")

@@ -1,6 +1,6 @@
 extends RefCounted
 
-# Stable save IDs are shared with legacy profiles. Recipe order is never a reaction key.
+# Stable recipe indices are also the public numbers for ordered resonance.
 const SKILLS := {
 	"sk_thunder_salt": ["雷盐", "star", 1],
 	"sk_fire_oil": ["火油", "star", 2],
