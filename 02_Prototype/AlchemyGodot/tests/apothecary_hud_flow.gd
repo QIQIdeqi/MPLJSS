@@ -1,5 +1,6 @@
 extends SceneTree
 
+const BATTLE := preload("res://scripts/run/quality_battle.gd")
 const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
 const STOCK := ["sk_thunder_salt", "sk_mist_flask", "sk_frost_powder", "sk_soul_needle", "sk_copper_stamp"]
 const LOADOUT := [
@@ -46,6 +47,7 @@ func run() -> void:
 	meter = hud.quality_meter
 	rack = meter.rack
 	check(rack.is_visible_in_tree() and not hud.get_node("Bottom").visible, "formal rack replaces the legacy tray")
+	await partial_loadouts()
 	for level in range(1,5):
 		if level > 1:
 			stage.xp = stage.xp_needed()
@@ -57,19 +59,55 @@ func run() -> void:
 				stage.quality_rune_panel.close()
 			stage.level_feedback.advance(stage.level_feedback.DURATION)
 		tick()
-		check(stage.level == level and battle.active.size() == level+1, "active bottles at level %d" % level)
+		check(stage.level == level and battle.active == STOCK, "active bottles at level %d" % level)
 		for i in 5:
-			var count: int = battle.active.size()
-			check(rack.get_node("Stream%d" % i).visible == (i+1 < count or i == 4 and count == 5), "connected neighbour %d at level %d" % [i, level])
+			check(rack.get_node("Stream%d" % i).visible, "connected neighbour %d at level %d" % [i, level])
 	if not equip_runes():
 		quit(1)
 		return
 	check_colors(STOCK)
 	await actions()
+	await rune_paths()
 	await inspect_hover()
 	await catalyst()
 	print("APOTHECARY_HUD checks=%d failures=%d display=%s" % [checks,failures,DisplayServer.get_name()])
 	quit(0 if failures == 0 else 1)
+
+func partial_loadouts() -> void:
+	var last_width := 0.0
+	for count in 5:
+		var subset := BATTLE.new()
+		subset.setup(stage, STOCK.slice(0,count))
+		subset.advance(21.0,true)
+		meter.refresh(hud,subset,STEP)
+		check(subset.active.size()==count and subset.beat==0 and rack._recipe.is_empty(), "partial lineup has no charge or resonance %d" % count)
+		check(rack.get_node("OrbHit").visible and not hud.get_node("Right/ControlsLegend").visible,"empty flask and compact footer")
+		for i in 5:
+			check(rack.get_node("BottleHit%d"%i).visible==(i<count), "only active skills have targets")
+			check(not rack.get_node("Stream%d"%i).visible, "partial slots have no connections")
+		var span: float = meter.bag.position.x-meter.pick.position.x
+		if count>1:
+			check(span>last_width,"shorter roster uses less space")
+		last_width = span
+		await still("编成-%d招"%count)
+		if count>0:
+			point_at("BottleHit%d"%(count-1))
+			meter.refresh(hud,subset,.4)
+			for j in 5:
+				check(rack.get_node("RuneHit%d_%d"%[count-1,j]).visible, "last skill has five inspectable sockets")
+			if count==1:
+				await still("编成-单招悬停")
+		point_at("OrbHit")
+		meter.refresh(hud,subset,.4)
+		check(rack.tip_title.text=="空瓶" and rack.tip_body.text.contains("携带五个"),"empty bottle explains requirement")
+		mouse(Vector2(200,325))
+	tick()
+	check(rack._recipe.label=="余火接棒" and meter.bag.position.x-meter.pick.position.x>last_width,"five skills restore full recipe and links")
+	point_at("OrbHit")
+	tick(.3)
+	check(rack.tip_title.text=="余火接棒" and rack.tip_body.text.contains("溢伤"),"hover displays current reaction")
+	await still("05-余火接棒")
+	mouse(Vector2(200,325))
 
 func enter_field() -> bool:
 	var cfg := ConfigFile.new()
@@ -130,7 +168,7 @@ func mouse(point: Vector2) -> void:
 	var motion := InputEventMouseMotion.new()
 	motion.position = point
 	motion.global_position = point
-	if not pointer_entered:
+	if not pointer_entered and DisplayServer.get_name()=="headless":
 		root.notify_mouse_entered()
 		pointer_entered = true
 	root.push_input(motion,true)
@@ -171,10 +209,28 @@ func actions() -> void:
 		tick()
 	await click(meter.bag)
 	check(hud.panel == "bag" and not rack.is_visible_in_tree(), "B footer opens inventory modal")
+	await still("06-背包详情")
 	hud.close_panel()
 	await process_frame
 	tick()
 	check(rack.is_visible_in_tree(), "closing inventory restores rack")
+
+func rune_paths() -> void:
+	for i in 5:
+		for j in 5:
+			point_at("BottleHit%d"%i)
+			tick(.3)
+			var source: Vector2 = rack.bottle_rect(i).get_center()
+			var dest: Vector2 = rack.rune_rect(i,j).get_center()
+			for step in range(1,13):
+				mouse(rack.get_global_transform_with_canvas()*source.lerp(dest,step/12.0))
+			check(rack.hovered_slot==i and rack.hovered_rune==j, "pointer reaches rune %d / %d"%[i,j])
+		if i==4:
+			tick(.2)
+			await still("07-第五招符文")
+	mouse(Vector2(220,460))
+	tick()
+	check(not rack.tip.visible and rack.hovered_slot<0,"leaving the tray closes the popover")
 
 func inspect_hover() -> void:
 	mouse(Vector2(220,460))
@@ -188,6 +244,11 @@ func inspect_hover() -> void:
 			32: point_at("RuneHit0_0")
 			60: mouse(Vector2(220,460))
 		battle.advance(STEP,true)
+		# The fixture holds world physics still. Advance each real skill clock
+		# at the same rate as the captured HUD and its resonance clock.
+		for host in STOCK:
+			var runtime = stage.alchemy_system.skills.runtime_for(host)
+			runtime.tick(STEP)
 		tick()
 		if frame == 15:
 			check(rack.hovered_slot == 0 and rack.hovered_rune == -1 and rack.tip_title.text.contains("雷盐") and rack.tip_body.text.contains(CATALOG.TUNING[STOCK[0]].description), "real mouse hover shows skill data")

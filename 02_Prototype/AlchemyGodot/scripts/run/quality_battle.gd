@@ -44,34 +44,29 @@ func setup(field: Node, ids: Array) -> void:
 			break
 		if CATALOG.SKILLS.has(id) and id not in planned:
 			planned.append(id)
+	_activate_roster()
+
+func _activate_roster() -> void:
+	active.assign(planned)
+	runes.set_hosts(planned)
+	recipe = REACTIONS.preview(active)
 
 func configure_talents(ranks: Dictionary, run_id: String, fixed_rune := "", carries_furnace := false) -> void:
 	if runes.talent_configured:
 		return
-	activate_level(1)
 	runes.configure_talents(ranks, planned.is_empty(), fixed_rune, carries_furnace)
 	if not run_id.is_empty():
 		catalyst_random.seed = ("catalyst/" + run_id).hash()
 		if runes.has_talent("c2"):
 			runes.enqueue("%s:level:2" % run_id)
 
-func activate_level(level: int) -> void:
-	var unlocked := planned.slice(0, clampi(level + 1, 2, 5))
-	if active.size() == unlocked.size():
-		return
-	runes.set_hosts(unlocked)
-	active.assign(unlocked)
-	if active.size() == 5 and not temporary_skill.is_empty():
-		active[4] = temporary_skill
-	recipe = REACTIONS.preview(active)
-
 func slot_order() -> Array:
-	return active + planned.slice(active.size())
+	return active.duplicate()
 
-static func saved_slot_order(state: Dictionary, level: int) -> Array:
+static func saved_slot_order(state: Dictionary) -> Array:
 	var ids: Array = state.get("planned",[]).duplicate()
 	var guest := str(state.get("temporary_skill",""))
-	if int(state.get("version",0)) == VERSION and level >= 4 and _legal_guest(ids,guest):
+	if int(state.get("version",0)) == VERSION and _legal_guest(ids,guest):
 		ids[4] = guest
 	return ids
 
@@ -79,7 +74,6 @@ func preview_resonance(order: Array) -> Dictionary:
 	return recipe if order == active else REACTIONS.preview(order)
 
 func sync_level(level: int, run_id: String) -> void:
-	activate_level(level)
 	for next in range(rewarded_level + 1, level + 1):
 		rewarded_level = next
 		runes.enqueue("%s:level:%d" % [run_id, next])
@@ -226,7 +220,7 @@ func offer_catalyst(elite: bool) -> bool:
 
 func _catalyst_reason() -> String:
 	if active.size()!=5:
-		return "需要先启用全部五槽。"
+		return "携带五个技能时才可使用催化液。"
 	if not temporary_skill.is_empty():
 		return "本次临时换技归还后可用。"
 	if window_left>0.0:
@@ -329,13 +323,10 @@ func snapshot() -> Dictionary:
 func restore(state: Dictionary, level: int) -> void:
 	cancel_windup()
 	impact_time_left = 0.0
-	# Reset the transient fifth slot before restoring inventory. Existing in-flight
-	# saves can have pending level rewards even though the slot is already usable.
-	active.clear()
+	# Formerly locked skills are already paid for in the saved manifest.
 	temporary_skill = ""
 	catalyst.clear()
 	first_bottle_received = false
-	recipe = {}
 	last = {}
 	elapsed = 0.0
 	window_left = 0.0
@@ -344,15 +335,15 @@ func restore(state: Dictionary, level: int) -> void:
 	effects.restore({})
 	runes.set_borrowed_host("","")
 	rewarded_level = clampi(int(state.get("rewarded_level",level)),1,maxi(1,level))
-	activate_level(level)
 	runes.restore(state.get("runes",{}))
-	runes.set_hosts(planned.slice(0,active.size()))
+	_activate_roster()
 	fusion_damage = maxf(0.0,float(state.get("fusion_damage",0.0)))
 	totals = state.totals.duplicate(true) if state.get("totals") is Dictionary else {}
 	occurrences = state.occurrences.duplicate(true) if state.get("occurrences") is Dictionary else {}
 	if int(state.get("version",0)) != VERSION:
 		return
-	elapsed = clampf(float(state.get("elapsed",0.0)),0.0,PERIOD)
+	if not recipe.is_empty():
+		elapsed = clampf(float(state.get("elapsed",0.0)),0.0,PERIOD)
 	support_elapsed = clampf(float(state.get("support_elapsed",0.0)),0.0,6.0)
 	beat = maxi(0,int(state.get("beat",0)))
 	if active.size()==5:
@@ -376,3 +367,9 @@ func restore(state: Dictionary, level: int) -> void:
 	window_left = clampf(float(state.get("window_left",0.0)),0.0,WINDOW) if not last.is_empty() and last==recipe and last.shape!="5" else 0.0
 	if state.get("effects") is Dictionary:
 		effects.restore(state.effects)
+	# Pre-majority saves may carry another family's window on the same skills.
+	# Preserve its remaining time without replaying a trigger or carrying over the old family's counters.
+	if window_left > 0.0 and effects.kind != recipe.kind:
+		effects.begin(recipe)
+	elif window_left <= 0.0:
+		effects.finish()

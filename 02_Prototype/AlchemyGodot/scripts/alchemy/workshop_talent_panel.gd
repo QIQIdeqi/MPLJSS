@@ -204,7 +204,7 @@ func _render_prep(ranks: Dictionary) -> void:
 		_section("首炉定纹　·　4 份普通主料")
 		var row := _row()
 		var hosts := {"magic_bolt":"魔法弹"}
-		for id in profile.quality_loadout().slice(0,2):
+		for id in profile.quality_loadout():
 			hosts[id] = SKILLS.title(id)
 		var host := _choices(row,hosts,draft.get("fixed_host","magic_bolt"))
 		draft.fixed_host = _chosen(host)

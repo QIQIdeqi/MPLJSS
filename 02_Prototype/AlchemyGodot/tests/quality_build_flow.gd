@@ -44,8 +44,9 @@ func _run() -> void:
 	var build = field.quality_battle
 	var runes = build.runes
 	check(field.profile_store.quality_skill_stock() == {SPARE:1} and not build.snapshot().has("levels"), "五份全部装入本局，仓库只留下未携带的一份")
-	check(build.active == BUILD.slice(0, 2), "开局自动启用前两个技能")
-	check(field.alchemy_system.skills.runtimes.size() == 2, "实装技能数与开局一致")
+	check(build.active == BUILD, "开局立即启用所带五招")
+	check(field.alchemy_system.skills.runtimes.size() == BUILD.size(), "实装技能数与编成一致")
+	var fifth = field.alchemy_system.skills.runtime_for(BUILD[4])
 	check(runes.pending_count() == 0, "开局无升级奖励")
 	var actual_position: Vector2 = field.player.position
 	field.player.position = actual_position + Vector2(10000, 10000)
@@ -57,13 +58,13 @@ func _run() -> void:
 	build.advance(6, false)
 	check(build.elapsed == idle_clock and build.last.is_empty(), "脱战不推进反应")
 	build.advance(6, true)
-	check(build.last.is_empty() and is_zero_approx(build.elapsed), "前两槽照常战斗且不提前蓄共鸣")
+	check(build.last.is_empty() and is_equal_approx(build.elapsed,6.0), "满编从一级开始积累共鸣")
 	var first: String
 	for next in range(2, 7):
 		field.xp = field.xp_needed()
 		field._physics_process(0.016)
 		check(field.level == next, "从实际经验入口升到 %d 级" % next)
-		check(build.active == BUILD.slice(0, mini(5, next + 1)), "等级 %d 启用正确的有序槽" % next)
+		check(build.active == BUILD and is_same(fifth,field.alchemy_system.skills.runtime_for(BUILD[4])), "等级 %d 升级不重建技能" % next)
 		check(runes.pending_count() == next - 1 and field.skill_points == 0, "等级 %d 恰好产生一份符文奖励" % next)
 		check(field.toggle_skill_alchemy() and paused, "从 Q 面板查看第 %d 级奖励" % next)
 		check(runes.current_offers().size() == 3, "三项可落位的候选")
@@ -87,7 +88,7 @@ func _run() -> void:
 	check(runes.pending_count() == 4, "重复同步等级不重复发奖")
 	check(field.alchemy_system.skills.unlocked_chains().is_empty(), "新版编成不额外释放旧组合技")
 	var full: Dictionary = REACTIONS.preview(build.active)
-	check(full.get("label") == "余火接棒", "首槽星火与二带三单得到余火接棒")
+	check(full.get("label") == "余火接棒", "星火数量最多，二带三单得到余火接棒")
 	var pending: Array = runes.current_offers()
 	var handoff: Dictionary = field.capture_run()
 	var base_damage: float = field.alchemy_system.skills.runtime_for(BUILD[0]).damage()

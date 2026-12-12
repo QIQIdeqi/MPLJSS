@@ -43,7 +43,9 @@ func run() -> void:
 	field.add_pickup(field.player.position, 1)
 	field.xp = 5
 	field._physics_process(.016)
-	expect(field.level == 2 and field.hp == cap and field.skill_points == 1 and not paused, "real XP pickup restores to the new full cap")
+	field.get_node("Interface/CombatHUD")._process(0.2)
+	expect(field.level == 2 and field.hp == cap and bar.value == cap and not paused, "real XP pickup restores both gameplay and displayed health")
+	expect(field.skill_points == 0 and field.quality_battle.runes.pending_count() == 1, "one rune reward replaces the former skill point")
 	field.hp = cap - 24.0
 	expect(GATE.open(field), "can reach existing event Boss gate for handoff")
 	var data: Dictionary = field.capture_run()

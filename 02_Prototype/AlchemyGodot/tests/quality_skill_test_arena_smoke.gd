@@ -20,6 +20,12 @@ func _run() -> void:
 	await physics_frame
 	stage.set_physics_process(false)
 	check(stage.quality_battle != null and stage._build_panel.visible and not stage._panel.visible,"open from actual map")
+	stage.set_test_half_health(true)
+	stage._process(0.25)
+	var dash = stage.get_node("Interface/DashStamina")
+	dash._process(0.25)
+	check(dash.visible and dash.foot==stage.get_node("Interface/Foot") and is_equal_approx(dash.foot.ratio,0.5),"practice projects the same two gauges and half-life preset")
+	stage.set_test_half_health(false)
 	var console = stage._build_panel
 	console.find_child("PresetTenBolt",true,false).pressed.emit()
 	check(stage.quality_battle.runes.ten_bolt_slots and stage.test_basic_attack and console.slot_menu.item_count==10,"ten-bolt practice preset uses the real socket policy")
@@ -92,8 +98,8 @@ func _run() -> void:
 	check(stage.configure_quality_test(picked,[{"host":"sk_soul_needle","rune":"pierce","level":3,"slot":4}]),"accept matching pierce rune in fifth socket")
 	check(stage.quality_battle.runes.rank("sk_soul_needle","pierce")==3,"actual scoped rune III")
 	check(not stage.configure_quality_test(picked,[{"host":"sk_soul_needle","rune":"follow","level":1,"slot":1}]),"reject incompatible rune")
-	check(stage.configure_quality_test(picked,[],1) and stage.quality_battle.active.size()==2,"Lv.1 opening two")
-	check(stage.configure_quality_test(picked,[],4) and stage.quality_battle.active.size()==5,"Lv.4 opens all")
+	check(stage.configure_quality_test(picked,[],1) and stage.quality_battle.active==picked,"all five equipped from level one")
+	check(stage.configure_quality_test(picked,[],4) and stage.quality_battle.active==picked,"actor level never limits the build")
 	var d: Dictionary = stage.enemies[0]
 	d.hp = 5
 	check(stage.damage_enemy(d,1000) == 5 and d.hp == 0 and stage.build_dummy_kills == 1,"overkill sees actual five HP")

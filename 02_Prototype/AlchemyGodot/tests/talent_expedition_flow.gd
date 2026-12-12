@@ -39,6 +39,8 @@ func run() -> void:
 	current_scene = menu
 	check(menu.enter_village(), "menu opens village")
 	var town = current_scene
+	var dodge_display = town.get_node("Interface/DashStamina")
+	check(dodge_display.foot==null, "village retains its independent stamina arc")
 	var stars = town.talent_service
 	for id in SERVICE.CHART.NODES:
 		if id == "root":
@@ -128,6 +130,10 @@ func run() -> void:
 	check(field.use_gate(gate), "enters real boss arena")
 	var boss = field.boss
 	var entry: Dictionary = boss.entry
+	var hud = field.get_node("Interface/CombatHUD")
+	hud._process(0.016)
+	var health = hud.get_node("Boss/Health")
+	check(hud.get_node("Boss").visible and health.boss_meter and health.value==boss.max_hp, "in-place Wilds boss uses the same full bar")
 	var skills = field.alchemy_system.skills
 	for skill in HEROES:
 		var runtime_skill = skills.runtime_for(skill)
@@ -142,6 +148,8 @@ func run() -> void:
 	var before := field.capture_run() as Dictionary
 	check(before.talent_run.revived and before.talent_run.bounty and before.talent_run.elite_drops == 2, "checkpoint includes spent revive, bounty and elite counter")
 	field.damage_enemy(entry, 999999.0)
+	hud._process(0.016)
+	check(not hud.get_node("Boss").visible,"in-place boss death clears the header before settlement")
 	field.set_physics_process(true)
 	for frame in 450:
 		if field.ended:

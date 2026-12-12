@@ -6,6 +6,7 @@ const RULES := preload("res://scripts/run/quality_reactions.gd")
 const VFX := preload("res://scripts/family_trait_vfx.gd")
 const DATA := preload("res://data/skills/skill_data.gd")
 const WORLD := preload("res://scripts/run/resonance_world_effects.gd")
+const EMBER_SHARE := 0.35
 
 var field
 var window := {}
@@ -323,9 +324,16 @@ func hit(id: String, cast: Dictionary, enemy: Dictionary, hp_before: float, unca
 		return
 	var size := size_of(id)
 	if kind == "star_2111" and size == 2 and actual >= hp_before:
-		memory.excess = minf(window.budget * 0.50, float(memory.get("excess",0)) + 0.35 * maxf(uncapped - hp_before,0))
+		memory.excess = minf(window.budget * 0.50, float(memory.get("excess",0)) + EMBER_SHARE * maxf(uncapped - hp_before,0))
 	if kind == "aether_32" and size == 3:
 		memory.red = minf(field.max_health() * 0.15,float(memory.get("red",0)) + actual * 0.1)
+	elif kind == "aether_32" and size == 2 and memory.has("red") and field.hp < field.max_health():
+		# Healing skills currently all belong to the majority family. Pay red on
+		# confirmed damage only when neither member of the pair can use it for a heal.
+		var pair: Array = window.groups[CAT.family(id)]
+		if not pair.any(func(host): return RULES.capable(host,"heal")):
+			var healed: float = field.heal_player(_withdraw("red"))
+			credit(id,healed,"红瓶治疗")
 	event(id,cast,"damage",actual,enemy)
 	if kind == "tide_2111" and size == 2 and cast.get("res_tide_target",-1) == enemy.body.get_instance_id():
 		bucket("slowed")[str(enemy.body.get_instance_id())] = clock + float(enemy.family_tide_left)

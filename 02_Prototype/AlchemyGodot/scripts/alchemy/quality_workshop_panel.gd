@@ -119,7 +119,7 @@ func _ready() -> void:
 	track.item_selected.connect(_set_tracking)
 	right.add_child(HSeparator.new())
 	var slot_help := Label.new()
-	slot_help.text = "村庄编成　首格定主属性，第五格可催化。前两格入场启用，后三格随等级依次启用。"
+	slot_help.text = "入场全部启用，第五格可催化。满五招时数量最多的属性主导共鸣，同数取靠前者。"
 	slot_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(slot_help)
 	right.add_child(slots)
@@ -178,7 +178,7 @@ func open(p_profile, workshop: bool) -> void:
 	previewing = false
 	goal_for.clear()
 	goal.clear()
-	result.text = "每炉成功产出 1 份技能，首次成功会记录配方。" if workshop else "选好技能和目标格后装入。出发时每格携带 1 份，候补也计入本局消耗。"
+	result.text = "每炉成功产出 1 份技能，首次成功会记录配方。" if workshop else "选好技能和目标格后装入。出发时每格消耗 1 份，本局可反复施放。"
 	var migration: Dictionary = profile.save.get_value("quality_skills","migration",{})
 	var notes: PackedStringArray = migration.get("notes",PackedStringArray())
 	if not workshop and not notes.is_empty():
@@ -293,7 +293,7 @@ func _display_name(id: String) -> String:
 func _refresh_slots() -> void:
 	for i in slots.get_child_count():
 		var b := slots.get_child(i) as Button
-		var slot_label := "主属性" if i == 0 else ("可催化" if i == 4 else "槽 %d" % (i+1))
+		var slot_label := "可催化" if i == 4 else "槽 %d" % (i+1)
 		b.text = "%s\n%s" % [slot_label,_display_name(draft[i]) if i < draft.size() else "空位"]
 		b.tooltip_text = b.text
 		if i < draft.size() and (not is_codex or profile.has_crafted_skill(draft[i])):
@@ -330,7 +330,7 @@ func _show_reactions() -> void:
 	if not known:
 		resonance_preview.text = "？？？　记录技能后可查看对应共鸣。"
 	elif next.is_empty():
-		resonance_preview.text = "已编入 %d/5　·　五槽启用后产生共鸣。" % shown.size()
+		resonance_preview.text = "已编入 %d/5　·　带满五招可产生共鸣。" % shown.size()
 	else:
 		var shape := PackedStringArray()
 		for digit in String(next.shape):

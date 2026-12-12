@@ -56,7 +56,7 @@ func _run() -> void:
 	for i in planned.size():
 		var slot = ui.skill_list.get_child(i)
 		check(slot.get_child(1).text == ui.SKILLS.title(planned[i]), "saved order in slot %d" % i)
-		check(slot.get_child(0).text == ("入场启用" if i < 2 else "角色%d级启用" % i), "real activation order in slot %d" % i)
+		check(slot.get_child(0).text == "入场启用", "no level gate in slot %d" % i)
 		check(slot.get_child(2).size.x >= 80 and "库存 1" in slot.get_child(2).text and not slot.get_child(2).text.contains("Lv."), "stock and quality fit in slot %d" % i)
 	ui.edit_skills.pressed.emit()
 	check(ui.skill_page.visible and ui.skill_page.list.item_count == 5,"skill editor opens from real entry button")

@@ -108,11 +108,8 @@ func _run() -> void:
 	choose(slot, "sk_dual_chamber_needle")
 	choose(control("SkillSlot2"), "sk_pulse_bandage")
 	choose(control("SkillSlot3"), "sk_calcite_anvil")
-	var level := control("ActorLevel") as OptionButton
-	level.get_popup().index_pressed.emit(0)
-	check(stage.quality_battle.active == ["sk_dual_chamber_needle","sk_pulse_bandage"], "actor level immediately controls active seats")
-	level.get_popup().index_pressed.emit(3)
-	check(stage.quality_battle.active.size() == 3, "higher actor level enables third slot")
+	check(stage.quality_battle.active == ["sk_dual_chamber_needle","sk_pulse_bandage","sk_calcite_anvil"], "all three skills start together")
+	check(stage.quality_battle.recipe.is_empty(), "three skills do not activate resonance")
 	choose(slot, "sk_calcite_anvil")
 	check(stage.quality_battle.active == ["sk_calcite_anvil","sk_pulse_bandage","sk_dual_chamber_needle"], "picking an equipped skill swaps active slots")
 	control("SoloPreview").pressed.emit()

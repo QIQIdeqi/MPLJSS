@@ -5,6 +5,10 @@ const FOOTER := preload("res://ui/combat/apothecary_footer.tscn")
 const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const GLINT := preload("res://ui/story_ui/q_level_glint.gd")
 
+const LIGHT := preload("res://ui/combat/apothecary_light.gd")
+const DARK := Color("#171f1c")
+const BONE := Color("#fff0cf")
+var _pending := 0
 var rack := RACK.new()
 var footer: Control
 var pick: Button
@@ -18,8 +22,8 @@ static func place_rack(widget: Control) -> void:
 	widget.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	widget.offset_left = -330.0
 	widget.offset_right = 330.0
-	widget.offset_top = -181.0
-	widget.offset_bottom = -36.0
+	widget.offset_top = -307.0
+	widget.offset_bottom = 0.0
 
 func setup(hud: Control) -> void:
 	name = "ApothecaryHUD"
@@ -39,38 +43,82 @@ func setup(hud: Control) -> void:
 	bag.pressed.connect(hud.toggle_bag)
 	bottle.pressed.connect(hud.open_catalyst)
 	pick.add_child(level_glint)
-	var legend := hud.get_node("Right/ControlsLegend")
-	legend.get_node("Key2").show()
-	legend.get_node("KeyText2").text = "Q"
-	legend.get_node("Action2").text = "符文"
+	hud.get_node("Right/ControlsLegend").hide()
+	pick.draw.connect(_shortcut.bind(pick,"Q","符文"))
+	bag.draw.connect(_shortcut.bind(bag,"B","背包"))
+	xp.draw.connect(_xp_trim)
+	xp.mouse_entered.connect(xp.get_node("Value").show)
+	xp.mouse_exited.connect(xp.get_node("Value").hide)
+	var shade := GradientTexture2D.new()
+	shade.fill_from = Vector2(.5,0)
+	shade.fill_to = Vector2(.5,1)
+	shade.gradient = Gradient.new()
+	shade.gradient.colors = PackedColorArray([Color("#08161600"),Color("#08161679")])
+	var wash := TextureRect.new()
+	wash.name = "HudShade"
+	wash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	wash.texture = shade
+	wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(wash)
+	move_child(wash,0)
+	wash.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	wash.offset_top = -139
+
+func _shortcut(button: Button, key: String, caption: String) -> void:
+	var pending := _pending if button==pick else 0
+	var hover := button.is_hovered() and not button.disabled
+	var glow := Color("#ffe5a0") if pending>0 or hover else BONE
+	var font := get_theme_default_font()
+	var mid := Vector2(12,button.size.y*.5)
+	var label := mid+Vector2(17,5)
+	LIGHT.halo(button,mid+Vector2(17,0),43,Color("#121c1aaa"))
+	button.draw_rect(Rect2(mid-Vector2(12,12),Vector2(24,24)),DARK)
+	button.draw_rect(Rect2(mid-Vector2(10,10),Vector2(20,20)),glow if pending>0 or hover else Color("#20302c"))
+	button.draw_rect(Rect2(mid-Vector2(10,10),Vector2(20,20)),glow,false,1)
+	button.draw_string(font,mid+Vector2(-10,5),key,HORIZONTAL_ALIGNMENT_CENTER,20,14,DARK if pending>0 or hover else glow)
+	button.draw_string_outline(font,label,caption,HORIZONTAL_ALIGNMENT_LEFT,-1,14,4,DARK)
+	button.draw_string(font,label,caption,HORIZONTAL_ALIGNMENT_LEFT,-1,14,glow)
+	if pending>0:
+		var point := mid+Vector2(62,0)
+		button.draw_circle(point,11,DARK,true,-1,true)
+		button.draw_circle(point,10,glow,true,-1,true)
+		button.draw_string(font,point+Vector2(-10,4),str(pending),HORIZONTAL_ALIGNMENT_CENTER,20,12,DARK)
+
+func _xp_trim() -> void:
+	var mid := Vector2(0,xp.size.y*.5)
+	LIGHT.diamond(xp,mid,2.9,Color("#d5ae64"))
+	LIGHT.diamond(xp,mid+Vector2(xp.size.x,0),2.9,Color("#d5ae64"))
+	LIGHT.diamond(xp,mid+Vector2(xp.size.x*xp.ratio,0),3.2,Color("#c1ffe2"))
 
 func refresh(hud: Control, battle, delta: float) -> void:
 	var field = hud.field
 	var available: bool = hud._skill_actions_available()
-	rack.visible = hud.panel.is_empty() and not hud._another_modal_has_input()
-	if rack.visible:
-		rack.refresh(field, battle, delta)
-	pick.disabled = not (available and field.can_open_skill_alchemy())
-	bag.disabled = not available
-	bag.text = "B  背包 · 素材 %d" % field._run_mat_total()
+	rack.visible = available
+	footer.visible = available
+	if not available:
+		return
+	rack.refresh(field, battle, delta)
+	pick.disabled = not field.can_open_skill_alchemy()
+	pick.position.x = rack.button_left()
+	bag.position.x = rack.button_right()
 	bottle.visible = not battle.catalyst.is_empty()
-	bottle.disabled = not available
+	bottle.position.x = bag.position.x+bag.size.x+10
 	var pending: int = battle.runes.pending_count()
-	pick.text = "Q  符文 ×%d" % pending if pending > 0 else "Q  符文"
-	pick.tooltip_text = "有 %d 次符文选择" % pending if pending > 0 else "查看和调整已获符文"
-	var spotlight: bool = not pick.disabled and pending > 0
-	level_glint.update_glint(delta, spotlight, pending, 0.5 + 0.5 * sin(hud.skill_upgrade_pulse))
+	if _pending != pending:
+		_pending = pending
+		pick.queue_redraw()
+	pick.tooltip_text = "有 %d 次符文选择" % pending if pending>0 else "查看和调整已获符文"
+	level_glint.update_glint(delta, not pick.disabled, pending, 0.5+0.5*sin(hud.skill_upgrade_pulse))
 	var required: int = field.xp_needed()
 	xp.max_value = required
 	xp.value = field.xp
-	footer.get_node("Level").text = "Lv.%d" % field.level
-	footer.get_node("Experience/Value").text = "%d / %d" % [field.xp, required]
-	var details := PackedStringArray()
-	if battle.planned.is_empty():
-		var sockets: Array = battle.runes.slots.get("magic_bolt", [])
-		details.append("魔法弹%s　%d/%d" % [" · 十纹" if battle.runes.ten_bolt_slots else "",
-				sockets.size() - sockets.count(""), sockets.size()])
-	if field.talent_run.ranks.get("c5", 0):
-		details.append("回生 %d/1" % (0 if field.talent_run.revived else 1))
-	context.text = "　·　".join(details)
-	context.visible = not details.is_empty()
+	var inset := (5-maxi(1,battle.planned.size()))*RACK.STEP*.5
+	xp.position.x = 145+inset
+	xp.size.x = 417-2*inset
+	footer.get_node("Level").position.x = xp.position.x-86
+	footer.get_node("Level").text = "Lv. %d" % field.level
+	footer.get_node("Experience/Value").text = "%d / %d" % [field.xp,required]
+	context.visible = field.talent_run.ranks.get("c5",0)>0
+	if context.visible:
+		context.position.x = pick.position.x-125
+		context.text = "回生 %d/1" % (0 if field.talent_run.revived else 1)

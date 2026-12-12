@@ -15,7 +15,7 @@ const DESCRIPTIONS := {
 	"star": ["全屏重击，同时引爆已有星火印。","五招主要效果增强，单招增幅最高。","三招组留火印，两招组命中时提前引爆。","两个单招为三招组的下一次施放抢出先手。","两对交替击中同一敌人，把后到的伤害扩散给邻敌。","两招组收集溢伤，三个单招用它强化下一次攻击、治疗或护盾。"],
 	"tide": ["全屏高伤，幸存者短暂减速。","五招加快回转，单招最快。","三招组记下敌人位置，两招组命中时将它拉回。","三招组的空药区可移到单招的新命中处。","每对就绪后空等的技能帮搭档缩短冷却，多余时间交给单招。","两招组减速的敌人射出慢弹，三个单招可将普通慢弹冲散。"],
 	"crystal": ["全屏晶裂，补满随身晶。","强化覆盖范围或防护，单招增幅最高。","三招组铸晶，两招组存入弱化原招，普通怪撞碎晶体时释放。","两个单招可为三招组保住一次即将消失的场地、护甲或控制。","两对先后作用于同敌，让后到的原效果折向第二个目标。","两招组的随身晶可替正在施放的单招挡下一次受击打断。"],
-	"aether": ["全屏高伤，按实际扣血回流生命。","五招实际生效时回血，单招回流最高，满血溢出形成短盾。","三招组实伤存红瓶、治疗存白瓶，两招组取用来增疗或增伤。","三招组生效后延付部分来伤，两个单招的治疗或新盾优先抵掉欠伤。","两对各绑定一敌，原攻击传伤至另一端，单招可更换一端。","两招组标记的敌人死亡后，单招可把未用尽的易伤或减速移交新敌。"],
+	"aether": ["全屏高伤，按实际扣血回流生命。","五招实际生效时回血，单招回流最高，满血溢出形成短盾。","三招组伤害存红瓶、治疗存白瓶。两招组用白瓶增伤、红瓶增疗，无治疗时命中可用红瓶回血。","三招组生效后延付部分来伤，两个单招的治疗或新盾优先抵掉欠伤。","两对各绑定一敌，原攻击传伤至另一端，单招可更换一端。","两招组标记的敌人死亡后，单招可把未用尽的易伤或减速移交新敌。"],
 }
 # Each successive entry maps to the stable recipe index within its family.
 const PRIMARY := {
@@ -82,7 +82,13 @@ static func preview(ids: Array) -> Dictionary:
 	var shape := ""
 	for count in counts:
 		shape += str(count)
-	var lead := CATALOG.family(members[0])
+	# Only tied majorities use slot order. A singleton in front cannot lead.
+	var lead := ""
+	for id in members:
+		var family := CATALOG.family(id)
+		if groups[family].size() == counts[0]:
+			lead = family
+			break
 	var index := SHAPES.find(shape)
 	var kind := "%s_%s" % [lead,shape]
 	return {"shape":shape, "kind":kind, "family":lead, "members":members, "groups":groups,
@@ -115,7 +121,7 @@ static func _details(kind: String, groups: Dictionary, shape: String) -> String:
 		"crystal_311": parts.append(_capability_line("可续一次",by_size[3],["extend"],"三招组无可延长效果"))
 		"aether_311": parts.append(_capability_line("原招可抵欠",by_size[1],["heal","shield"],"单招没有固有治疗或护盾"))
 		"aether_32":
-			parts.append(_capability_line("红瓶治疗端",by_size[2],["heal"],"两招组没有固有治疗"))
+			parts.append(_capability_line("红瓶治疗端",by_size[2],["heal"],"两招组无固有治疗，缺血时造成伤害可取用红瓶回血"))
 			parts.append(_capability_line("白瓶供给",by_size[3],["heal"],"三招组没有固有治疗"))
 		"tide_2111": parts.append(_capability_line("可施潮汐减速",by_size[2],["tide"],"两招组缺少潮汐技能"))
 		"tide_32": parts.append("首领免疫拖回")

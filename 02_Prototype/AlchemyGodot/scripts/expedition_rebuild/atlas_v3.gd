@@ -81,6 +81,8 @@ func _draw_chart(c: Control, section: Dictionary, bounds: Rect2, compact: bool) 
 		var span := Vector2(1840.0 * ratio,1840.0).min(whole.size)
 		var corner: Vector2 = (field.player.position-span*0.5).clamp(whole.position,whole.end-span)
 		source = Rect2(corner,span)
+	if compact:
+		bounds = COMPASS.page_frame(c.size, source.size)
 	var frame := _map_rect(source,source,bounds)
 	var occupied: Array[Rect2] = []
 	var tex: Texture2D = chart.ink
@@ -138,8 +140,11 @@ func _draw_chart(c: Control, section: Dictionary, bounds: Rect2, compact: bool) 
 		c.draw_circle(p,2.8 if compact else 4.6,tint,false,1.5,true)
 	if String(field.current_section)==id and source.has_point(field.player.position):
 		var at := _map_at(field.player.position,source,bounds)
-		c.draw_circle(at,4.4 if compact else 7,Color(BLACK,0.82),true,-1,true)
-		c.draw_circle(at,3.2 if compact else 5.0,Color("#fff5d7"),true,-1,true)
+		if compact:
+			COMPASS.draw_player(c, at, field.player.direction)
+		else:
+			c.draw_circle(at,7.0,Color(BLACK,0.82),true,-1,true)
+			c.draw_circle(at,5.0,Color("#fff5d7"),true,-1,true)
 
 func _chart_label(c: Control, label: String, point: Vector2, tint: Color, font_px: int,
 		occupied: Array[Rect2], frame: Rect2, is_landmark: bool) -> void:
@@ -169,18 +174,18 @@ func draw_minimap_layer(control: Control) -> void:
 	var s: Dictionary = field.layout.sections[_section_index()]
 	_draw_chart(control,s,Rect2(Vector2(6,6),control.size-Vector2(12,12)),true)
 
+func hud_region() -> String:
+	var room: Dictionary = field.area_index.get(field.current_area, {})
+	var section: Dictionary = field.layout.sections[_section_index()]
+	return String(room.get("label",section.label))
+
+func hud_details() -> String:
+	var expedition := "灰渡 · 沉谷外野" if int(field.layout.get("edition",3)) >= 4 else "灰渡 · 沉谷远征"
+	return "%s · #%d\nM 实际地形图   ·   F6 重开   ·   F7/F8 换种子" % [expedition,_ui_seed]
+
 func _draw() -> void:
 	if not is_instance_valid(field) or charts.is_empty() or c_font==null:
 		return
-	var room: Dictionary = field.area_index.get(field.current_area,{})
-	var section: Dictionary = field.layout.sections[_section_index()]
-	var title := String(room.get("label",section.label))
-	draw_rect(Rect2(20,20,380,75),Color(BLACK,0.89))
-	draw_line(Vector2(20,20),Vector2(400,20),Color("#acb499"),1.1)
-	var expedition := "灰渡 · 沉谷外野" if int(field.layout.get("edition",3)) >= 4 else "灰渡 · 沉谷远征"
-	draw_string(c_font,Vector2(35,43),"%s  /  #%d" % [expedition,_ui_seed],HORIZONTAL_ALIGNMENT_LEFT,-1,14,LIGHT)
-	draw_string(c_font,Vector2(35,67),title,HORIZONTAL_ALIGNMENT_LEFT,-1,22,PAPER)
-	draw_string(c_font,Vector2(35,87),"M 实际地形图   ·   F6 重开   ·   F7/F8 换种子",HORIZONTAL_ALIGNMENT_LEFT,-1,13,LIGHT)
 	if not atlas and not retry:
 		_draw_world_marks()
 	if atlas:

@@ -32,6 +32,7 @@ func load_case(kind: String, bindings := []) -> void:
 		enemy.body.position = field.player.position+Vector2(92+i*27,0)
 	verify(field.quality_battle.charge_practice(),"charge "+kind)
 	fx = field.quality_battle.effects
+	verify(fx.kind == kind,"active effect matches "+kind)
 
 func begin(id: String) -> SkillRuntime:
 	var rt := m.runtime_for(id)
@@ -211,12 +212,12 @@ func tide() -> void:
 func crystal() -> void:
 	load_case("crystal_32")
 	var target: Dictionary = field.enemies[0]
-	begin("sk_condensing_tube")
 	begin("sk_frost_powder")
-	verify(fx.memory.get("stored","")=="sk_frost_powder","off-colour triple seals the real frost powder")
+	begin("sk_spirit_gel")
+	verify(fx.memory.get("stored","")=="sk_spirit_gel","crystal triple seals spirit gel from the pair")
 	target.body.position = field.player.position
 	m.crystal_trait.tick(0.02,field.player.position,field.enemies,field.skill_action_context())
-	verify(float(target.get("freeze_left",0))>0 and not fx.memory.has("stored"),"guard breaks and releases frost at the contact")
+	verify(float(target.get("slow_left",0))>0 and not fx.memory.has("stored"),"guard releases the stored slow at contact")
 	load_case("crystal_311")
 	target = field.enemies[0]
 	strike("sk_thunder_salt",target)
@@ -243,30 +244,29 @@ func crystal() -> void:
 
 func aether() -> void:
 	load_case("aether_32")
-	var list: Array = field.BUILD_PRESETS.aether_32
-	var triple := ""
-	var healer := ""
-	for id: String in list:
-		if fx.size_of(id)==3 and m.runtime_for(id).damage()>0:
-			triple=id
-		if fx.size_of(id)==2 and id in ["sk_renewal_flask","sk_pulse_bandage","sk_dew_tonic"]:
-			healer=id
-	if triple!="" and healer!="":
-		strike(triple,field.enemies[0],50.0)
-		field.hp = field.max_health()*0.3
-		var rt := begin(healer)
-		var paid := m.quality_heal(rt,5.0,field.heal_player,m._family_cast)
-		verify(paid>5 and not fx.memory.has("red"),"actual damage pays into actual original heal")
-	else:
-		verify(false,"red-white preset has a payable pair")
+	var target: Dictionary = field.enemies[0]
+	field.hp = field.max_health()
+	strike("sk_soul_needle",target,50.0)
+	strike("sk_thunder_salt",target)
+	verify(is_equal_approx(fx.memory.get("red",0.0),5.0),"full health leaves red stored")
+	field.hp = field.max_health()*0.3
+	var rt := begin("sk_renewal_flask")
+	var paid := m.quality_heal(rt,6,field.heal_player,m._family_cast)
+	var before: float = field.hp
+	fx.hit("sk_thunder_salt",{},target,100.0,10.0,0.0)
+	verify(is_equal_approx(field.hp,before) and fx.memory.has("red"),"no actual damage cannot spend red")
+	var boosted := strike("sk_thunder_salt",target)
+	verify(is_equal_approx(boosted,10.0+paid*0.5) and not fx.memory.has("white"),"white from actual healing empowers damage")
+	verify(is_equal_approx(field.hp,before+5.0) and not fx.memory.has("red") and is_equal_approx(report("sk_thunder_salt","红瓶治疗"),5.0),"nonhealing pair spends red after a real hit")
+	strike("sk_thunder_salt",target)
+	verify(is_equal_approx(field.hp,before+5.0),"red spent at most once")
 	load_case("aether_311")
 	var hp := float(field.hp)
-	strike("sk_thunder_salt",field.enemies[0])
+	strike("sk_soul_needle",field.enemies[0])
 	field.hurt(40.0)
 	verify(is_equal_approx(field.hp,hp-28.0) and is_equal_approx(fx.debt,12.0),"forty hit defers twelve")
-	var heal_rt := begin("sk_renewal_flask")
-	m.quality_heal(heal_rt,10,field.heal_player,m._family_cast)
-	verify(is_equal_approx(fx.debt,2.0) and is_equal_approx(field.hp,hp-28.0),"repayment is not double healing")
+	var armor: float = fx.prepare_guard("sk_mica_armor",5.0,2)
+	verify(is_zero_approx(armor) and is_equal_approx(fx.debt,2.0) and is_equal_approx(field.hp,hp-28.0),"single mica shield pays debt without double absorption")
 	field.quality_battle.advance(3.01,true)
 	verify(is_zero_approx(fx.debt) and is_equal_approx(field.hp,hp-30.0),"deferred damage settles after three seconds")
 	load_case("aether_221")

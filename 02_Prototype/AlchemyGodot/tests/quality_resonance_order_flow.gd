@@ -43,7 +43,7 @@ func expedition(level_id: StringName) -> void:
 		return
 	field.set_physics_process(false)
 	var battle = field.quality_battle
-	check(battle.active == MANIFEST.slice(0,2) and field.profile_store.quality_skill_stock().is_empty(),"two active, five paid once: %s / %s / %s" % [battle.active,battle.planned,field.profile_store.quality_skill_stock()])
+	check(battle.active == MANIFEST and field.profile_store.quality_skill_stock().is_empty(),"five active, paid once: %s / %s / %s" % [battle.active,battle.planned,field.profile_store.quality_skill_stock()])
 	var event := InputEventKey.new()
 	event.physical_keycode = KEY_R
 	event.keycode = KEY_R
@@ -52,12 +52,12 @@ func expedition(level_id: StringName) -> void:
 	event.pressed = false
 	root.push_input(event,true)
 	check(not field.has_method("apply_resonance_order") and not paused,"R does not expose a combat editor")
-	battle.advance(25.0,true)
-	check(battle.last.is_empty() and is_zero_approx(battle.elapsed),"no ultimates during partial roster")
+	battle.advance(5.0,true)
+	check(battle.last.is_empty() and is_equal_approx(battle.elapsed,5.0),"immediate charge at level one")
 	for lvl in range(2,5):
 		field.xp = field.xp_needed()
 		field._physics_process(.016)
-		if not check(field.level == lvl and battle.active == MANIFEST.slice(0,lvl+1),"natural unlock %d, actual %d, slots %s" % [lvl,field.level,battle.active]):
+		if not check(field.level == lvl and battle.active == MANIFEST,"level %d does not change active skills, actual %d, slots %s" % [lvl,field.level,battle.active]):
 			return
 		if field.toggle_skill_alchemy():
 			field.quality_rune_panel.close()

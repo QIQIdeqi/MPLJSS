@@ -18,6 +18,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_five_socket_inventory()
 	_numeric_rewards()
+	_fifth_skill_opening()
 	var battle := BATTLE.new()
 	battle.setup(null, [])
 	var runes = battle.runes
@@ -117,11 +118,26 @@ func _run() -> void:
 	print("TALENT_RUNE_FLOW failures=", errors)
 	quit(1 if errors else 0)
 
+func _fifth_skill_opening() -> void:
+	var crew := ["sk_thunder_salt","sk_cinder_moths","sk_soul_needle","sk_spirit_gel","sk_mist_flask"]
+	var battle := BATTLE.new()
+	battle.setup(null,crew)
+	var legacy := battle.snapshot()
+	for host in crew.slice(2):
+		legacy.runes.slots.erase(host)
+	battle.restore(legacy,1)
+	check(battle.active == crew and battle.runes.slots.has(crew[4]),"level-one checkpoint unlocks paid skills missing from its old rune bindings")
+	battle.configure_talents({"c2":1,"w7":1},"fifth","follow")
+	var runes = battle.runes
+	check("follow" in runes.current_offers() and runes.queue[0].fixed=="follow","fifth skill's exclusive rune is available on the opening offer")
+	check(runes.claim("fifth:level:2","follow",crew[4],0,""),"fifth skill accepts its rune before level two")
+	battle.sync_level(2,"fifth")
+	check(not runes.has_pending() and runes.rank(crew[4],"follow")==1,"level two preserves the fifth skill and cannot duplicate the opening reward")
+
 func _five_socket_inventory() -> void:
 	var host := "sk_thunder_salt"
 	var battle := BATTLE.new()
 	battle.setup(null, [host])
-	battle.activate_level(1)
 	var kit = battle.runes
 	for rune in ["quick", "burst", "film", "link", "split", "gather"]:
 		check(kit.grant_bag("bag:"+rune, rune), "create rune "+rune)

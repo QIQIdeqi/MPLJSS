@@ -113,7 +113,7 @@ func _battle(dir: String) -> bool:
 	await RenderingServer.frame_post_draw
 	village.on_entry_confirmed(&"greyford_01",[])
 	var field = current_scene
-	if field == village or field.quality_battle == null or field.quality_battle.active.size() != 2:
+	if field == village or field.quality_battle == null or field.quality_battle.active != ids:
 		return false
 	for i in 270:
 		await physics_frame

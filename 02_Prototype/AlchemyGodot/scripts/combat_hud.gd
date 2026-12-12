@@ -5,15 +5,16 @@ const INGREDIENTS := preload("res://scripts/brew.gd").ICONS
 const Q_LEVEL_GLINT := preload("res://ui/story_ui/q_level_glint.gd")
 const SLOT_COOLDOWN := preload("res://scripts/skill_slot_cooldown.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
-const COMBAT_GUIDE := preload("res://ui/story_ui/combat_target_guide.gd")
+const COMPASS := preload("res://ui/combat/apothecary_instrument.gd")
+const QUEST_TYPE := preload("res://ui/story_ui/quest_hud.gd")
 const MAX_VISIBLE_SKILLS := 6
 const POINT_AMBER := Color("#ffe17b")
 const EVENT_PIN_GOLD := Color("#ffd75e")
 const EVENT_PIN_DARK := Color("#292218")
 const EVENT_PIN_RADIUS := 9.0
 const EVENT_PIN_CLEARANCE := 19.0
-const EVENT_PIN_EDGE := Vector2(25.0, 25.0)
-const EVENT_PIN_INSET := Vector2(13.0, 13.0)
+const EVENT_PIN_EDGE := 25.0
+const EVENT_PIN_INSET := 13.0
 const ALCHEMY_KEY_READY := Color("#ffd470")
 const POINT_PULSE_RATE := 3.6
 const POINT_CAPTION_HEIGHT := 25.0
@@ -39,27 +40,43 @@ var skill_upgrade_pulse := 0.0
 var notice_default_y := 0.0
 
 @onready var minimap: Control = $Right/Map
+@onready var terrain_ink: Control = $Right/Map/Terrain
 @onready var minimap_event_ink: Control = $Right/MapEventInk
 @onready var overlay: ColorRect = $Overlay
 @onready var title: Label = $Overlay/Frame/Content/Title
 @onready var actions: VBoxContainer = $Overlay/Frame/Content/Scroll/Actions
 
 func _ready() -> void:
+	# Finish the 3D camera projection before placing the two actor gauges.
+	process_priority = 22
+	var boss_face := FontVariation.new()
+	boss_face.base_font = QUEST_TYPE._serif_font()
+	boss_face.variation_embolden = 0.73
+	$Boss/Name.add_theme_font_override("font", boss_face)
+	var figure_face := FontVariation.new()
+	figure_face.base_font = $Boss/Percentage.get_theme_default_font()
+	figure_face.variation_embolden = 0.4
+	$Boss/Percentage.add_theme_font_override("font", figure_face)
 	phase_caption = Label.new()
 	phase_caption.name = "PacingPhase"
-	phase_caption.position = Vector2(-230, 46)
-	phase_caption.size = Vector2(664, 32)
-	phase_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	phase_caption.position = Vector2(24,105)
+	phase_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	phase_caption.add_theme_font_size_override("font_size", 14)
 	phase_caption.add_theme_color_override("font_color", Color("#f0dca9"))
-	phase_caption.add_theme_color_override("font_shadow_color", Color("#10140f"))
-	phase_caption.add_theme_constant_override("shadow_offset_x", 1)
-	phase_caption.add_theme_constant_override("shadow_offset_y", 1)
-	phase_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color("#122420ed")
+	plate.border_color = Color("#aa9761")
+	plate.set_border_width_all(1)
+	plate.set_corner_radius_all(5)
+	plate.set_content_margin_all(8.0)
+	phase_caption.add_theme_stylebox_override("normal", plate)
+	$Right/MapHint.add_theme_stylebox_override("normal", plate)
+	phase_caption.hide()
+	$Right/MapHint.hide()
 	$Top.add_child(phase_caption)
 	workshop_caption = Label.new()
 	workshop_caption.name = "WorkshopItem"
-	workshop_caption.position = Vector2(22, 22)
+	workshop_caption.position = Vector2(26, 111)
 	workshop_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	workshop_caption.add_theme_font_size_override("font_size", 15)
 	workshop_caption.add_theme_color_override("font_color", Color("#f1e5c9"))
@@ -76,7 +93,7 @@ func _ready() -> void:
 	notice_default_y = $Notice.offset_top
 	_build_skill_point_caption()
 	$Bottom/Bag.pressed.connect(toggle_bag)
-	minimap.draw.connect(draw_minimap)
+	terrain_ink.draw.connect(draw_minimap)
 	minimap_event_ink.draw.connect(draw_world_event_minimap_marker)
 	minimap.item_rect_changed.connect(_place_minimap_event_ink)
 	_place_minimap_event_ink()
@@ -181,17 +198,8 @@ func attach(world: Node2D, bounds: Rect2) -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(field):
 		return
-	$Top/Time.text = "%02d:%02d" % [floori(field.run_time / 60.0), int(field.run_time) % 60]
-	var definition = field.level_catalog.find_level(field.level_id)
-	phase_caption.text = "%s · %s" % [definition.display_name if definition else "战斗", field.combat_phase_name()]
-	if _has_split_alchemy():
-		phase_caption.text += " · 分裂炼金（等待首个技能）" if field.alchemy_system.skills.runtimes.is_empty() else " · 分裂炼金"
-	$Right/Kills.text = str(field.kills)
-	$Right/Coins.text = str(field.coins)
-	$Right/KillsFrame.set_amount(field.kills)
-	$Right/CoinsFrame.set_amount(field.coins)
 	var brewing: bool = is_instance_valid(field.brew) and field.brew.blocks_world()
-	phase_caption.visible = not field.stage_is_boss and not brewing
+	_refresh_traveler(brewing)
 	if field.workshop_combat:
 		var lines := PackedStringArray()
 		var kit = field.workshop_combat
@@ -212,12 +220,22 @@ func _process(delta: float) -> void:
 	$Notice/Text.text = field.hint.text
 	var foot: Vector2 = field.project_dash_stamina_anchor()
 	$Foot.max_value = field.max_health()
-	$Foot.present(foot, field.hp, not brewing and not field.ended, delta)
-	$Boss.visible = is_instance_valid(field.boss) and not field.ended and not field.boss_death and not is_instance_valid(field.boss_victory)
+	var seconds := 0.0 if get_tree().paused else delta
+	$Foot.present(foot, field.hp, field.stage_active and not brewing and not field.ended, seconds)
+	var boss_active: bool = is_instance_valid(field.boss) and not field.ended and not field.boss_death and not is_instance_valid(field.boss_victory)
+	if $Boss.visible and not boss_active:
+		$Boss/Health.update_life(0.0,false,0.0)
+	$Boss.visible = boss_active
 	if $Boss.visible:
 		$Boss/Name.text = field.boss.display_name
+		# Keep the entrance countdown. The tactic is available on inspection,
+		# leaving only the title and percentage visible during normal play.
+		var hovered := get_viewport().gui_get_hovered_control()
+		var inspecting := hovered == $Boss or hovered == $Boss/Percentage
+		$Notice.visible = not brewing and (field.boss.preparation > 0.0 or inspecting)
 		$Boss/Health.max_value = field.boss.max_hp
-		$Boss/Health.value = field.boss.entry.hp
+		$Boss/Health.update_life(field.boss.entry.hp,true,seconds)
+		$Boss/Percentage.text = "%d%%" % ceili($Boss/Health.ratio * 100.0)
 	skill_upgrade_pulse = fposmod(skill_upgrade_pulse + maxf(0.0, delta) * POINT_PULSE_RATE, TAU)
 	if build != null:
 		if not quality_meter:
@@ -228,8 +246,7 @@ func _process(delta: float) -> void:
 		quality_meter.visible = not brewing and not field.ended
 		if quality_meter.visible:
 			quality_meter.refresh(self, build, 0.0 if get_tree().paused else delta)
-		$Notice.offset_top = -224.0
-		$Notice.offset_bottom = -194.0
+		$Notice.position.y = 69.0 if boss_active else size.y - 224.0
 	else:
 		if quality_meter:
 			quality_meter.hide()
@@ -241,7 +258,8 @@ func _process(delta: float) -> void:
 		update_slots()
 		_refresh_skill_point_readout(delta)
 		$Bottom/Bag.disabled = _another_modal_has_input() or panel == "pause"
-	minimap.queue_redraw()
+	if minimap.visible:
+		terrain_ink.queue_redraw()
 	minimap_event_ink.queue_redraw()
 
 func _has_split_alchemy() -> bool:
@@ -332,6 +350,8 @@ func _refresh_skill_point_readout(delta := 0.0) -> void:
 	var hint_y := notice_default_y
 	if skill_point_caption.visible:
 		hint_y = minf(hint_y, $Bottom.offset_top + skill_point_caption.position.y - notice.size.y - 5.0)
+	if $Boss.visible:
+		hint_y = 69.0 - size.y
 	if not is_equal_approx(notice.offset_top, hint_y):
 		var hint_height := notice.size.y
 		notice.offset_top = hint_y
@@ -354,8 +374,87 @@ func _refresh_skill_point_readout(delta := 0.0) -> void:
 	else:
 		action.tooltip_text = "技能炼制 [Q] · 抽取或重抽消耗 1 技能点"
 
+func _refresh_traveler(brewing: bool) -> void:
+	var definition = field.level_catalog.find_level(field.level_id)
+	var title_text := String(definition.display_name) if definition else "战斗"
+	var survey = field.get("topology_ui")
+	var can_inspect: bool = not brewing and not field.ended and panel.is_empty() and not get_tree().paused
+	var cursor := get_local_mouse_position()
+	var location: Label = $Top/Location
+	var region := title_text.get_slice(" · ", 1).trim_suffix(" Boss") if title_text.begins_with("第") else title_text
+	var details := "%s · %s" % [title_text, field.combat_phase_name()]
+	if is_instance_valid(survey) and survey.has_method("hud_region"):
+		region = survey.hud_region()
+		details = survey.hud_details()
+	if _has_split_alchemy():
+		details += " · 分裂炼金（等待首个技能）" if field.alchemy_system.skills.runtimes.is_empty() else " · 分裂炼金"
+	if phase_caption.text != details:
+		phase_caption.text = details
+		phase_caption.reset_size()
+	phase_caption.visible = can_inspect and $Top.get_rect().has_point(cursor)
+	workshop_caption.position.y = 111.0 + (phase_caption.size.y + 6.0 if phase_caption.visible else 0.0)
+	var gathering = field.get("quality_gathering")
+	if is_instance_valid(gathering) and gathering.status.visible:
+		gathering.status.position.y = workshop_caption.position.y
+		if workshop_caption.visible and not workshop_caption.text.is_empty():
+			gathering.status.position.y += workshop_caption.size.y+6.0
+
+	# The divider follows the measured region name, including dynamic Wilds regions.
+	location.text = region
+	var divider := location.position.x + location.get_combined_minimum_size().x + 24.0
+	$Top/ClockFrame.size.x = divider + 92.0
+	$Top/Time.position.x = divider + 16.0
+	$Top/Time.text = "%02d:%02d" % [floori(field.run_time / 60.0), int(field.run_time) % 60]
+	var terrain: Label = $Top/Terrain
+	terrain.visible = field.has_method("terrain_level_for") and field.arena_gate.is_empty()
+	if terrain.visible:
+		var level: int = field.terrain_level_for(field.active_key)
+		terrain.position.x = divider + 96.0
+		terrain.text = "地形 Lv.%d" % level
+		terrain.modulate = Color("#ffa79a") if level >= field.level + 2 else Color("#dfedcf")
+	$Top.size.x = terrain.position.x + terrain.size.x if terrain.visible else divider + 92.0
+
+	var x := _set_trip_count(42.0, field.kills, $Right/Kills, $Right/KillsIcon, $Right/KillsFrame)
+	x = _set_trip_count(x, field.coins, $Right/Coins, $Right/CoinsIcon, $Right/CoinsFrame)
+	_set_trip_count(x, field._run_mat_total(), $Right/Materials, $Right/MaterialsIcon, $Right/MaterialsFrame)
+	# The authored Wilds arena still needs its return-gate marker. A separate
+	# campaign Boss room has no map objective until its victory gate appears.
+	minimap.visible = not field.stage_is_boss or field.victory_return_gate
+	$Right/MapFrame.visible = minimap.visible
+	minimap_event_ink.visible = minimap.visible
+	var hint: Label = $Right/MapHint
+	var center := minimap.get_rect().get_center()
+	hint.position.x = center.x - hint.size.x * 0.5
+	hint.visible = can_inspect and is_instance_valid(survey) and minimap.visible and $Right.get_local_mouse_position().distance_to(center) <= minimap.size.x * 0.5
+
+func _set_trip_count(x: float, amount: int, label: Label, icon: TextureRect, frame: Control) -> float:
+	icon.position.x = x - icon.size.x * 0.5
+	frame.position.x = x - frame.size.x * 0.5
+	frame.set_amount(amount)
+	label.text = str(amount)
+	label.position.x = x + icon.size.x * 0.5 + 6.0
+	return maxf(x + 74.0, label.position.x + label.get_combined_minimum_size().x + 26.0)
+
+# Shared by event text and the quick cauldron. The hover card and the
+# occasional workshop reminder both reserve space only while they are open.
+func traveler_rect() -> Rect2:
+	var bounds: Rect2 = $Top.get_global_rect()
+	if phase_caption.visible:
+		bounds = bounds.merge(phase_caption.get_global_rect())
+	if workshop_caption.visible and not workshop_caption.text.is_empty():
+		bounds = bounds.merge(workshop_caption.get_global_rect())
+	var gathering = field.get("quality_gathering")
+	if is_instance_valid(gathering) and gathering.status.is_visible_in_tree():
+		bounds = bounds.merge(gathering.status.get_global_rect())
+	return bounds
+
+func _map_scale() -> float:
+	if field.is_infinite_field():
+		return minimap.size.x / maxf(map_bounds.size.x, 1.0)
+	return COMPASS.page_frame(minimap.size, map_bounds.size).size.x / maxf(map_bounds.size.x, 1.0)
+
 func map_point(at: Vector2) -> Vector2:
-	return (at - map_bounds.position) / map_bounds.size * minimap.size
+	return minimap.size * 0.5 + (at - map_bounds.get_center()) * _map_scale()
 
 func _place_minimap_event_ink() -> void:
 	# Dedicated layer above the frame retains the arrow and badge at the minimap edges.
@@ -382,26 +481,33 @@ func world_event_minimap_marker() -> Dictionary:
 	return _combat_minimap_marker(event.center, boss_marker.get("point", Vector2.INF))
 
 func _combat_minimap_marker(world_target: Vector2, other := Vector2.INF) -> Dictionary:
-	var all := Rect2(Vector2.ZERO, minimap.size)
-	var edge := all.grow_individual(-EVENT_PIN_EDGE.x, -EVENT_PIN_EDGE.y, -EVENT_PIN_EDGE.x, -EVENT_PIN_EDGE.y)
-	if not edge.has_area():
+	var center := minimap.size * 0.5
+	var radius := minf(center.x, center.y)
+	if radius <= EVENT_PIN_EDGE:
 		return {}
 	var target := map_point(world_target)
 	var origin := map_point(field.player.position)
-	if not all.has_point(target):
-		var ray_origin := origin.clamp(edge.position, edge.end)
-		var bearing := (target - ray_origin).normalized()
-		var pin := COMBAT_GUIDE.pin_position(target, ray_origin, edge)
-		return {"point":COMBAT_GUIDE.separate_pin(pin, other, edge, 21.0),
-			"heading":bearing, "pinned":true, "target":target, "displaced":false}
-	var safe := all.grow_individual(-EVENT_PIN_INSET.x, -EVENT_PIN_INSET.y, -EVENT_PIN_INSET.x, -EVENT_PIN_INSET.y)
-	var point := target.clamp(safe.position, safe.end)
+	if not Rect2(Vector2.ZERO, minimap.size).has_point(target):
+		var bearing := origin.direction_to(target)
+		var limit := radius - EVENT_PIN_EDGE
+		# Circular lens: intersect the bearing ray with its safe radius, even
+		# in a finite arena where the player isn't in the center.
+		var start := (origin - center).limit_length(limit)
+		var dot := start.dot(bearing)
+		var distance := sqrt(maxf(0.0, dot * dot + limit * limit - start.length_squared())) - dot
+		var radial := start + bearing * distance
+		if other.is_finite() and (center + radial).distance_to(other) < 21.0:
+			var side := signf((other - center).angle_to(radial))
+			radial = radial.rotated((1.0 if side == 0.0 else side) * PI / 5.0)
+		return {"point":center + radial, "heading":bearing, "pinned":true, "target":target, "displaced":false}
+	var safe := radius - EVENT_PIN_INSET
+	var point := center + (target - center).limit_length(safe)
 	if origin.distance_to(point) < EVENT_PIN_CLEARANCE or (other.is_finite() and point.distance_to(other) < 21.0):
 		var nearest := INF
 		var offset_point := point
 		for i in 16:
-			for distance: float in [EVENT_PIN_CLEARANCE + 2.0, (EVENT_PIN_CLEARANCE + 2.0) * 1.55]:
-				var candidate := (target + Vector2.from_angle(i * TAU / 16.0) * distance).clamp(safe.position, safe.end)
+			for separation: float in [EVENT_PIN_CLEARANCE + 2.0, (EVENT_PIN_CLEARANCE + 2.0) * 1.55]:
+				var candidate := center + (target - center + Vector2.from_angle(i * TAU / 16.0) * separation).limit_length(safe)
 				var displacement := candidate.distance_squared_to(target)
 				if origin.distance_to(candidate) >= EVENT_PIN_CLEARANCE and (not other.is_finite() or candidate.distance_to(other) >= 21.0) and displacement < nearest:
 					nearest = displacement
@@ -417,7 +523,8 @@ func draw_world_event_minimap_marker() -> void:
 	var at: Vector2 = marker.point.round()
 	var ink := minimap_event_ink
 	if marker.displaced:
-		var aim: Vector2 = marker.target
+		var center := minimap.size * 0.5
+		var aim: Vector2 = center + (Vector2(marker.target) - center).limit_length(minf(center.x, center.y) - 3.0)
 		# The player arrow stays visible: draw the tether to the exact point under it.
 		var tip := aim
 		var cursor := map_point(field.player.position)
@@ -466,50 +573,49 @@ func _draw_boss_gate_minimap_marker() -> void:
 		var tip: Vector2 = marker.target
 		if origin.distance_to(tip) < 7.0:
 			tip += tip.direction_to(at) * 7.0
-		minimap.draw_line(at, tip, dark, 3.4, true)
-		minimap.draw_line(at, tip, cyan, 1.5, true)
+		terrain_ink.draw_line(at, tip, dark, 3.4, true)
+		terrain_ink.draw_line(at, tip, cyan, 1.5, true)
 	var ring := PackedVector2Array()
 	for i in range(25):
 		var radial := Vector2.from_angle(TAU * float(i) / 24.0)
 		ring.append(at + radial * Vector2(5.0, 8.5))
-	minimap.draw_polyline(ring, dark, 5.0, true)
-	minimap.draw_polyline(ring, cyan, 2.2, true)
-	minimap.draw_circle(at - Vector2(0, 8.0), 1.7, Color("#defcfa"), true, -1.0, true)
+	terrain_ink.draw_polyline(ring, dark, 5.0, true)
+	terrain_ink.draw_polyline(ring, cyan, 2.2, true)
+	terrain_ink.draw_circle(at - Vector2(0, 8.0), 1.7, Color("#defcfa"), true, -1.0, true)
 	if marker.pinned:
 		var dir: Vector2 = marker.heading
 		var wing := dir.orthogonal() * 2.5
 		var stem := at + dir * 7.0
-		minimap.draw_colored_polygon(PackedVector2Array([at + dir * 10.0, stem + wing, stem - wing]), cyan)
+		terrain_ink.draw_colored_polygon(PackedVector2Array([at + dir * 10.0, stem + wing, stem - wing]), cyan)
 
 func draw_minimap() -> void:
-	if is_instance_valid(field) and field.has_method("draw_authored_minimap"):
-		field.draw_authored_minimap(minimap)
-		return
 	if not is_instance_valid(field):
 		return
+	if field.has_method("draw_authored_minimap"):
+		field.draw_authored_minimap(terrain_ink)
+		return
 	if field.is_infinite_field():
-		map_bounds = Rect2(field.player.position - Vector2(640, 360), Vector2(1280, 720))
-	minimap.draw_rect(Rect2(Vector2.ZERO, minimap.size), Color("#292820"))
+		map_bounds = Rect2(field.player.position - Vector2(640, 640), Vector2(1280, 1280))
+	terrain_ink.draw_rect(Rect2(Vector2.ZERO, minimap.size), Color("#31463f"))
 	for tile in field.tiles:
 		var bounds: Rect2 = tile.rect
 		if not bounds.intersects(map_bounds):
 			continue
 		bounds = bounds.intersection(map_bounds)
 		var path: String = tile.texture.resource_path
-		var tone := Color("#4e5538")
+		var tone := Color("#50604a")
 		if path.ends_with("/dirt.png"):
-			tone = Color("#7b6345")
+			tone = Color("#a18b63")
 		elif path.ends_with("/cobblestone.png"):
-			tone = Color("#6c695a")
-		minimap.draw_rect(Rect2(map_point(bounds.position), bounds.size / map_bounds.size * minimap.size), tone)
+			tone = Color("#857c64")
+		terrain_ink.draw_rect(Rect2(map_point(bounds.position), bounds.size * _map_scale()), tone)
 	for prop in field.props:
 		if map_bounds.has_point(prop.position):
-			minimap.draw_circle(map_point(prop.position), 1.8, Color("#242d20"))
+			terrain_ink.draw_circle(map_point(prop.position), 2.2, Color("#273f31"))
 	for enemy in field.enemies:
 		if is_instance_valid(enemy.body) and map_bounds.has_point(enemy.body.position):
-			minimap.draw_circle(map_point(enemy.body.position), 4.0 if enemy.boss else 2.4, Color("#e26d61"))
-	var at := map_point(field.player.position)
-	minimap.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(5, 5), at + Vector2(0, 2), at + Vector2(-5, 5)]), Color("#ffe3a1"))
+			COMPASS.draw_contact(terrain_ink, map_point(enemy.body.position), enemy.boss)
+	COMPASS.draw_player(terrain_ink, map_point(field.player.position), field.player.direction)
 	_draw_boss_gate_minimap_marker()
 
 ## Unhandled routing lets the focused crafting/choice window receive Q/B/Esc first.
@@ -572,8 +678,12 @@ func open_panel(kind: String) -> void:
 	if kind not in ["pause","bag"]:
 		return
 	panel = kind
-	var half_height := 99.0 if kind == "pause" else 150.0
+	var half_height := 129.0 if kind == "pause" else 150.0
 	var half_width := 180.0
+	if kind=="bag" and field.get("quality_battle")!=null:
+		half_width = minf(342.0,size.x*.5-20)
+		var rows: int = field.quality_battle.planned.size()
+		half_height = minf(120.0+rows*24.0+(25 if not field.quality_battle.catalyst.is_empty() else 0),size.y*.5-20)
 	$Overlay/Frame.offset_left = -half_width
 	$Overlay/Frame.offset_right = half_width
 	$Overlay/Frame.offset_top = -half_height
@@ -585,6 +695,11 @@ func open_panel(kind: String) -> void:
 		item.queue_free()
 	if kind == "pause":
 		title.text = "暂停"
+		var keys := Label.new()
+		keys.text = "WASD 移动　空格 闪避　Esc 继续"
+		keys.add_theme_font_size_override("font_size",15)
+		keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		actions.add_child(keys)
 		add_action("继续战斗", close_panel)
 		add_action("返回开始界面", return_to_menu)
 	else:
@@ -595,14 +710,27 @@ func open_panel(kind: String) -> void:
 			title.text = "出战技能"
 			var build = field.quality_battle
 			var order: Array = build.slot_order()
+			if not build.recipe.is_empty():
+				var reaction := Label.new()
+				reaction.text = "%s · %s　%s\n%s" % [build.CATALOG.FAMILY_NAMES[build.recipe.family],build.recipe.label,build.recipe.description,build.recipe.details]
+				reaction.add_theme_font_size_override("font_size",14)
+				reaction.add_theme_color_override("font_color",Color("#f8dfaa"))
+				reaction.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				reaction.custom_minimum_size.x = 274
+				actions.add_child(reaction)
 			if not build.catalyst_preview().is_empty():
 				add_action("查看催化液", open_catalyst)
 			for i in order.size():
 				var id := String(order[i])
 				var data = build.CATALOG
-				var state := "已启用" if i < build.active.size() else "角色%d级启用" % i
+				var state := " · 催化中" if id == build.temporary_skill else ""
 				var mark: Dictionary = QUALITY_METER.QUALITY.MARKS[StringName(data.quality(id))]
-				add_action("%s　%s · %s　%s%s" % [data.title(id), data.FAMILY_NAMES[data.family(id)], mark.label, "催化中" if id == build.temporary_skill else state, _equipped_rune_text(build.runes, id)], Callable())
+				add_action("%s　%s · %s%s　%s" % [data.title(id), data.FAMILY_NAMES[data.family(id)], mark.label, state, _equipped_rune_text(build.runes, id)], Callable())
+				var row := actions.get_child(-1) as Button
+				var edge := row.get_theme_stylebox("disabled").duplicate() as StyleBoxFlat
+				edge.border_width_left = 4
+				edge.border_color = data.COLORS[data.family(id)]
+				row.add_theme_stylebox_override("disabled",edge)
 			if build.runes.ten_bolt_slots:
 				_show_ten_bolt_slots(build.runes)
 			else:
@@ -679,6 +807,12 @@ func add_action(caption: String, callback: Callable) -> void:
 	button.text = caption
 	button.custom_minimum_size.y = 38
 	button.disabled = not callback.is_valid()
+	if panel=="bag" and button.disabled and field.get("quality_battle")!=null:
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.add_theme_color_override("font_disabled_color",Color("#e7e9d7"))
+		button.custom_minimum_size.x = 274
+		button.add_theme_font_size_override("font_size",15)
 	actions.add_child(button)
 	if callback.is_valid():
 		button.pressed.connect(callback)

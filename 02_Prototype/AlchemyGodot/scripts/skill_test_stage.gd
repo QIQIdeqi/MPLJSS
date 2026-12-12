@@ -19,14 +19,14 @@ const BUILD_PRESETS := {
 	"tide_2111": ["sk_mist_flask", "sk_drip_weir", "sk_soul_needle", "sk_magnesium_ribbon", "sk_rift_wedge"],
 	"crystal_5": ["sk_crystal_spring", "sk_frost_powder", "sk_rift_wedge", "sk_obsidian_blade", "sk_sandcrystal_die"],
 	"crystal_41": ["sk_frost_powder", "sk_crystal_spring", "sk_rift_wedge", "sk_mica_armor", "sk_corrosive_flask"],
-	"crystal_32": ["sk_frost_powder", "sk_crystal_spring", "sk_mist_flask", "sk_condensing_tube", "sk_flow_baffle"],
+	"crystal_32": ["sk_frost_powder", "sk_crystal_spring", "sk_geode_jaws", "sk_spirit_gel", "sk_soul_needle"],
 	"crystal_311": ["sk_frost_powder", "sk_mica_armor", "sk_geode_jaws", "sk_thunder_salt", "sk_soul_needle"],
 	"crystal_221": ["sk_frost_powder", "sk_obsidian_blade", "sk_soul_needle", "sk_spirit_gel", "sk_thunder_salt"],
 	"crystal_2111": ["sk_crystal_spring", "sk_frost_powder", "sk_dew_tonic", "sk_mist_flask", "sk_thunder_salt"],
 	"aether_5": ["sk_soul_needle", "sk_spirit_gel", "sk_renewal_flask", "sk_dual_chamber_needle", "sk_tuning_fork"],
 	"aether_41": ["sk_soul_needle", "sk_spirit_gel", "sk_renewal_flask", "sk_tuning_fork", "sk_copper_stamp"],
-	"aether_32": ["sk_renewal_flask", "sk_soul_needle", "sk_mist_flask", "sk_condensing_tube", "sk_flow_baffle"],
-	"aether_311": ["sk_renewal_flask", "sk_thunder_salt", "sk_fire_oil", "sk_magnesium_ribbon", "sk_mica_armor"],
+	"aether_32": ["sk_renewal_flask", "sk_soul_needle", "sk_spirit_gel", "sk_thunder_salt", "sk_magnesium_ribbon"],
+	"aether_311": ["sk_renewal_flask", "sk_soul_needle", "sk_spirit_gel", "sk_thunder_salt", "sk_mica_armor"],
 	"aether_221": ["sk_soul_needle", "sk_spirit_gel", "sk_cinder_moths", "sk_thunder_salt", "sk_frost_powder"],
 	"aether_2111": ["sk_soul_needle", "sk_spirit_gel", "sk_brittle_mark", "sk_wind_flask", "sk_rift_wedge"],
 }
@@ -118,6 +118,8 @@ func _ready() -> void:
 		add_child(hd_view)
 		hd_view.attach(self)
 	queue_redraw()
+	_install_dash_stamina($Interface/Foot)
+	$Interface/Foot.max_value = MAX_HP
 	practice_rack.name = "ApothecaryRack"
 	$Interface.add_child(practice_rack)
 	RACK_HUD.place_rack(practice_rack)
@@ -143,6 +145,7 @@ func profile_path() -> String:
 func _process(delta: float) -> void:
 	if not startup_complete:
 		return
+	$Interface/Foot.present(project_dash_stamina_anchor(),hp,stage_active and not ended,delta)
 	practice_rack.visible = quality_battle != null
 	if practice_rack.is_visible_in_tree():
 		practice_rack.refresh(self, quality_battle, delta)
@@ -274,7 +277,7 @@ func close_quality_test() -> void:
 	_panel.show()
 	_panel._refresh()
 
-func configure_quality_test(ids: Array, bindings: Array, actor_level: int = 4, ten_bolt_slots := false) -> bool:
+func configure_quality_test(ids: Array, bindings: Array, _actor_level: int = 1, ten_bolt_slots := false) -> bool:
 	if ids.size() > 5 or (ten_bolt_slots and not ids.is_empty()):
 		return false
 	var seen := {}
@@ -285,15 +288,12 @@ func configure_quality_test(ids: Array, bindings: Array, actor_level: int = 4, t
 	var next := QUALITY_BATTLE.new()
 	next.setup(self, ids)
 	next.configure_talents({"c9":1} if ten_bolt_slots else {}, "practice")
-	next.activate_level(actor_level)
 	for bind in bindings:
 		if not bind is Dictionary:
 			return false
 		var host := String(bind.get("host",""))
 		if host not in ids and host != "magic_bolt":
 			return false
-		if not next.active.has(host) and host != "magic_bolt":
-			continue
 		var rune := String(bind.get("rune",""))
 		var tier := int(bind.get("level",0))
 		var slot := int(bind.get("slot",-1))

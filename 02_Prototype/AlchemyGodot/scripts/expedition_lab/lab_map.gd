@@ -1,6 +1,7 @@
 extends Control
 ## Region topology and projected in-world markers. As in the shipped HUD,
 ## the minimap is display only and does not intercept input.
+const COMPASS := preload("res://ui/combat/apothecary_instrument.gd")
 const BOSS_COLOR := Color("#e4bd77")
 const RETURN_COLOR := Color("#8ec9bb")
 const ELITE_COLOR := Color("#e39b85")
@@ -42,7 +43,7 @@ static func draw_minimap(target: Control, field_: Node2D) -> void:
 	if target.size.x < 40.0 or field_.layout.is_empty():
 		return
 	target.draw_rect(Rect2(Vector2.ZERO, target.size), DARK)
-	_draw_terrain(target, field_, Rect2(Vector2(6, 6), target.size - Vector2(12, 12)), true)
+	_draw_terrain(target, field_, COMPASS.page_frame(target.size, field_.layout.bounds.size), true)
 
 static func _map_at(at: Vector2, source: Rect2, draw_rect_: Rect2) -> Vector2:
 	var scale_ := minf(draw_rect_.size.x / source.size.x, draw_rect_.size.y / source.size.y)
@@ -94,23 +95,26 @@ static func _draw_terrain(c: Control, f: Node2D, frame: Rect2, compact: bool) ->
 			tint = Color("#809786")
 		if not compact or gate.kind == "boss":
 			_diamond(c, p, 3.2 if compact else 6.0, tint)
-	c.draw_circle(_map_at(f.player.position, source, frame), 4.5 if compact else 6.0, Color("#fff4c8"), true, -1, true)
+	var player_at := _map_at(f.player.position, source, frame)
+	if compact:
+		COMPASS.draw_player(c, player_at, f.player.direction)
+	else:
+		c.draw_circle(player_at, 6.0, Color("#fff4c8"), true, -1, true)
 
 static func _diamond(c: Control, at: Vector2, radius: float, tint: Color) -> void:
 	c.draw_colored_polygon(PackedVector2Array([at + Vector2.UP * radius, at + Vector2.RIGHT * radius,
 		at + Vector2.DOWN * radius, at + Vector2.LEFT * radius]), tint)
 
+func hud_region() -> String:
+	var zone: Dictionary = field.area_index.get(field.current_area, {})
+	return String(zone.get("label", "区域之间 · 沿道路前进"))
+
+func hud_details() -> String:
+	return "灰渡远征 · 技术验证 · %s · #%d\nM 拓扑图  ·  F6 重开  ·  F7/F8 换种子" % [String(field.layout.variant), int(field.layout.seed)]
+
 func _draw() -> void:
 	if not is_instance_valid(field) or field.layout.is_empty() or _font == null:
 		return
-	var zone = field.area_index.get(field.current_area, {})
-	var caption := String(zone.get("label", "区域之间 · 沿道路前进"))
-	var shell := Rect2(22, 21, 410, 79)
-	draw_rect(shell, Color(DARK, 0.88))
-	draw_line(shell.position + Vector2(0, 1), shell.position + Vector2(shell.size.x, 1), Color("#b4be9b"), 1.2)
-	draw_string(_font, Vector2(38, 45), "灰渡远征   /   技术验证   /   %s" % String(field.layout.variant), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, LIGHT)
-	draw_string(_font, Vector2(38, 74), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, PAPER)
-	draw_string(_font, Vector2(38, 93), "M 拓扑图  ·  F6 重开  ·  F7/F8 换种子  ·  #%d" % int(field.layout.seed), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, LIGHT)
 	if not atlas and not retry:
 		_draw_world_marks()
 	if atlas:

@@ -167,13 +167,18 @@ func targets(rune: String) -> Array:
 				actions.append({"host":host,"slot":index,"kind":"swap","level":1,"old":slots[host][index]})
 	return actions
 
+func _reward_row(key: String, offers: Array, saved: Dictionary = {}) -> Dictionary:
+	return {"id":key,"offers":offers,"revision":maxi(0,int(saved.get("revision",0))),
+		"revealed":bool(saved.get("revealed",not offers.is_empty())),
+		"fixed":str(saved.get("fixed","")),"furnace":str(saved.get("furnace",""))}
+
 func enqueue(key: String) -> void:
 	if key.is_empty() or receipts.has(key):
 		return
 	for q in queue:
 		if q.id == key:
 			return
-	queue.append({"id":key,"offers":[]})
+	queue.append(_reward_row(key,[]))
 	changed.emit()
 
 func has_pending() -> bool:
@@ -318,8 +323,8 @@ func refresh(expected_key := "", expected_revision := -1) -> bool:
 		fresh[fresh.size()-1] = _draw_one(alternatives)
 	queue[0].offers = fresh
 	queue[0].revision = offer_revision()+1
-	queue[0].erase("fixed")
-	queue[0].erase("furnace")
+	queue[0].fixed = ""
+	queue[0].furnace = ""
 	refresh_left -= 1
 	changed.emit()
 	return true
@@ -339,9 +344,9 @@ func seal(key: String, rune: String, expected_revision := -1) -> bool:
 	q.revision = offer_revision()+1
 	sealed_type = rune
 	if q.get("fixed","") == rune:
-		q.erase("fixed")
+		q.fixed = ""
 	if q.get("furnace","") == rune:
-		q.erase("furnace")
+		q.furnace = ""
 	changed.emit()
 	return true
 
@@ -554,8 +559,7 @@ func restore(data: Dictionary) -> void:
 				for candidate in row.offers:
 					if offers.size()<3 and candidate in GENERAL+SPECIAL and candidate not in offers:
 						offers.append(candidate)
-			queue.append({"id":str(row.id),"offers":offers,"revision":maxi(0,int(row.get("revision",0))),"revealed":bool(row.get("revealed",not offers.is_empty())),
-				"fixed":str(row.get("fixed","")),"furnace":str(row.get("furnace",""))})
+			queue.append(_reward_row(str(row.id),offers,row))
 			pending[row.id] = true
 	marks = data.marks.duplicate(true) if data.get("marks") is Dictionary else {}
 	for uid in marks.keys():

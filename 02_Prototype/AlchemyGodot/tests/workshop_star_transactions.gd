@@ -65,6 +65,10 @@ func _run() -> void:
 	STAR.village_action(p,"incubate",skill)
 	check(STAR.state(p).incubator.skill == skill,"reserve")
 	var draft := {"elite_material":"dew","fixed_host":"magic_bolt","fixed_rune":"split","compass":true}
+	var crew := ["sk_thunder_salt","sk_cinder_moths","sk_soul_needle","sk_spirit_gel","sk_mist_flask"]
+	var fifth := {"fixed_host":crew[4],"fixed_rune":"follow"}
+	check(STAR.prepare_entry(p,"greyford_wilds",crew,fifth).ok,"a rune selected for the fifth skill is legal at departure")
+	check(not STAR.prepare_entry(p,"greyford_wilds",crew.slice(0,4),fifth).ok,"a removed host still blocks payment")
 	p.save.set_value(STAR.SECTION,"draft",draft)
 	var prep := STAR.prepare_entry(p,"greyford_wilds",[rare_skill])
 	check(prep.ok and prep.compass and prep.charged and prep.bounty_skill == rare_skill and prep.fixed_rune == "split" and prep.costs == {"fire_powder":8},"paid setup options and signed sample")

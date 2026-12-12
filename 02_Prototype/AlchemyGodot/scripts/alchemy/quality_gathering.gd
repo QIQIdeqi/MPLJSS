@@ -18,7 +18,7 @@ var eligible_kills := 0
 var paid := 0
 var origin := Vector2.ZERO
 var first_chunk := Vector2i.ZERO
-var layer := CanvasLayer.new()
+var layer := Control.new()
 var status := Label.new()
 
 func setup(p_field, state: Dictionary = {}) -> void:
@@ -44,11 +44,19 @@ func setup(p_field, state: Dictionary = {}) -> void:
 	for drop in state.get("uncollected",[]):
 		if drop is Dictionary and MATERIALS.ids().has(drop.get("material","")) and drop.get("at") is Vector2:
 			_spawn(drop.at,drop.material,drop.source)
-	layer.layer = 2
-	add_child(layer)
+	# Screen-space names belong under the combat controls and all their modals.
+	# The skill range has an Interface layer but no campaign HUD.
+	var hud: Node = field.get_node("Interface")
+	layer.name = "GatheringHints"
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(layer)
+	hud.move_child(layer,0)
+	tree_exiting.connect(layer.queue_free,CONNECT_ONE_SHOT)
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(status)
-	status.position = Vector2(18,116)
+	status.position = Vector2(32,111)
 	_style(status, target)
+	status.add_theme_font_size_override("font_size",15)
 	for i in material_ids.size():
 		var marker := Label.new()
 		_style(marker, material_ids[i])

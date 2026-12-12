@@ -554,12 +554,18 @@ func _ready() -> void:
 		if boss_gate_hud:
 			boss_gate_hud.attach(self)
 		record_greyford("run_start", {})
-	var stamina_ui := DASH_STAMINA_HUD.new()
-	stamina_ui.field = self
-	$Interface.add_child(stamina_ui)
+	_install_dash_stamina(get_node_or_null("Interface/CombatHUD/Foot") if combat else null)
 	startup_complete = startup_error.is_empty()
 	if stage_active and startup_complete:
 		_flush_story_ui.call_deferred()
+
+func _install_dash_stamina(foot: ProgressBar) -> void:
+	var stamina_ui := DASH_STAMINA_HUD.new()
+	stamina_ui.field = self
+	stamina_ui.foot = foot
+	$Interface.add_child(stamina_ui)
+	if foot:
+		$Interface.move_child(stamina_ui,0)
 
 func project_dash_stamina_anchor() -> Vector2:
 	if is_instance_valid(hd_view):
@@ -2008,7 +2014,7 @@ func _physics_process(delta: float) -> void:
 	if ended or boss_death:
 		return
 	if boss:
-		hint.text = "%s   ·   %s" % [boss.display_name, "准备 %d" % ceili(boss.preparation) if boss.preparation > 0 else "生命 %d%%   ·   先读地面预警，再横向移动   ·   Space 闪避" % ceili(float(boss.entry.hp) * 100.0 / boss.max_hp)]
+		hint.text = "准备 %d" % ceili(boss.preparation) if boss.preparation > 0 else boss.attack_hint() + "   ·   Space 闪避"
 		boss.advance(delta, player, hurt.bind(boss.body), burst, _reflect_enemy_shots, independent_field.boss_sweep)
 		boss.entry.windup = boss.windup_snapshot()
 		if ended or boss_death or boss.preparation > 0:
@@ -2103,7 +2109,8 @@ func _physics_process(delta: float) -> void:
 			skill_points += 1
 		present_level_gain()
 		record_greyford("level_up", {"level": level})
-	if not stage_is_boss:
+	# In-place Wilds encounters also own the hint under the boss gauge.
+	if not stage_is_boss and not is_instance_valid(boss):
 		update_field_hint()
 
 var _loot_ray := PhysicsRayQueryParameters2D.new()

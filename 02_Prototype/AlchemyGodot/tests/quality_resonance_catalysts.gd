@@ -60,6 +60,7 @@ func _initialize() -> void:
 	_test_borrowing()
 	_test_exhausted()
 	_test_migration()
+	_test_opening_and_lead()
 	print("CATALYST_FLOW checks=",assertions," failures=",failures)
 	quit(0 if failures==0 else 1)
 
@@ -107,6 +108,37 @@ func _test_migration() -> void:
 	var old := {"version":1,"planned":MANIFEST.duplicate(),"active_order":[MANIFEST[4],MANIFEST[2],MANIFEST[0],MANIFEST[1],MANIFEST[3]],
 		"elapsed":5.99,"beat":24,"rewarded_level":4,"shares":{"a":14},"remaining":{"a":8},"runes":battles.runes.snapshot()}
 	var current = resumed(MANIFEST,old)
-	check(current.active==MANIFEST and BATTLE.saved_slot_order(old,4)==MANIFEST,"v1 ignores obsolete order")
+	check(current.active==MANIFEST and BATTLE.saved_slot_order(old)==MANIFEST,"v1 ignores obsolete order")
 	check(current.elapsed==0 and current.beat==0 and current.window_left==0 and current.last.is_empty(),"migration grants no free resonance")
 	check(not current.snapshot().has("active_order") and not current.snapshot().has("shares"),"new checkpoints omit removed state")
+
+func _test_opening_and_lead() -> void:
+	var ids := ["sk_thunder_salt","sk_soul_needle","sk_fire_oil","sk_spirit_gel","sk_mist_flask"]
+	for count in 5:
+		var partial := BATTLE.new()
+		partial.setup(null,ids.slice(0,count))
+		partial.configure_talents({},"partial")
+		partial.sync_level(5,"partial")
+		partial.advance(42.0,true)
+		check(partial.active==ids.slice(0,count) and partial.recipe.is_empty() and partial.beat==0 and partial.elapsed==0.0 and partial.runes.pending_count()==4, "partial build %d never gains slots or charges" % count)
+	var battle := BATTLE.new()
+	battle.setup(null,ids)
+	battle.configure_talents({},"opening")
+	check(battle.recipe.kind=="star_221" and battle.runes.hosts.has(ids[4]), "level one uses the first tied pair, fifth slot already accepts runes")
+	check(battle.grant_catalyst("aether") and battle.catalyst_preview().after.kind=="aether_32" and battle.use_catalyst(), "guest switches majority away from the first slot")
+	var snapshot := battle.snapshot()
+	var live := BATTLE.new()
+	live.setup(null,ids)
+	live.restore(snapshot,1)
+	check(live.active==battle.active and live.active==BATTLE.saved_slot_order(snapshot) and live.recipe.kind=="aether_32", "level-one saved guest uses the same preview and battle recipe")
+	live.sync_level(2,"opening")
+	check(live.active==battle.active and live.runes.pending_count()==1,"upgrading preserves the guest and grants a reward")
+	live.advance(20.0,true)
+	check(live.effects.kind=="aether_32" and live.window_left==8,"majority effect reaches the gameplay window")
+	var old := live.snapshot()
+	old.effects.window.kind="star_32"
+	old.effects.memory={"previous_family":true}
+	live.restore(old,2)
+	check(live.effects.kind=="aether_32" and not live.effects.memory.has("previous_family") and live.window_left==8 and live.beat==1,"former first-color saves retain timing and migrate effect without duplicate trigger")
+	live.advance(8.0,false)
+	check(live.active==ids and live.recipe.kind=="star_221", "guest expiry returns to first tied pair")

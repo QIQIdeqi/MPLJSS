@@ -132,28 +132,23 @@ func _refresh_skills() -> void:
 	resuming = not resume.is_empty() and resume.get("entry_level", "") == String(selected_level)
 	var loadout := profile.quality_loadout() if profile else []
 	var stock := profile.quality_skill_stock() if profile else {}
-	var actor_level := 1
 	if resuming:
 		var state: Dictionary = resume.get("state", {})
-		actor_level = int(state.get("level", 1))
-		loadout.assign(QUALITY_BATTLE.saved_slot_order(state.get("quality_battle", {}), actor_level))
+		loadout.assign(QUALITY_BATTLE.saved_slot_order(state.get("quality_battle", {})))
 	for i in ProfileStore.QUALITY_SKILL_LIMIT:
 		var row := HBoxContainer.new()
 		row.name = "SkillSlot%d" % (i+1)
 		row.custom_minimum_size.y = 36
 		row.add_theme_constant_override("separation", 8)
 		skill_list.add_child(row)
-		var active := i < clampi(actor_level + 1, 2, ProfileStore.QUALITY_SKILL_LIMIT)
+		var id := String(loadout[i]) if i < loadout.size() else ""
 		var active_label := "已启用" if resuming else "入场启用"
-		var activation := _label(active_label if active else "角色%d级启用" % i, 14, GOLD if active else MUTED)
+		var activation := _label("第 %d 格" % (i + 1) if id.is_empty() else active_label, 14, MUTED if id.is_empty() else GOLD)
 		activation.custom_minimum_size.x = 88
 		row.add_child(activation)
-		var id := String(loadout[i]) if i < loadout.size() else ""
 		var name_label := _label("空位" if id.is_empty() else SKILLS.title(id), 17, MUTED if id.is_empty() else Color.WHITE)
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(name_label)
-		if i == 0 or i == 4:
-			row.add_child(_label("主属性" if i == 0 else "可催化",13,MUTED))
 		if not id.is_empty():
 			var mark: Dictionary = SKILL_QUALITY.MARKS[SKILLS.quality(id)]
 			var availability := "已携带" if resuming else "库存 %d" % stock.get(id, 0)
@@ -161,7 +156,9 @@ func _refresh_skills() -> void:
 			count.custom_minimum_size.x = 96
 			count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			row.add_child(count)
-	feedback.text = "空编成出战，使用魔法弹普攻。" if loadout.is_empty() else "本次携带 %d 份技能，含候补。启用后可反复施放，离开本局即消耗。" % loadout.size()
+			if i == 4:
+				row.add_child(_label("可催化",13,MUTED))
+	feedback.text = "空编成出战，使用魔法弹普攻。" if loadout.is_empty() else "携带 %d 份技能，入场全部启用，仅限本局反复施放。" % loadout.size()
 	if resuming:
 		feedback.text = "继续上次出战，沿用本局携带的技能，无需再消耗库存。"
 	elif not resume.is_empty():
@@ -169,15 +166,16 @@ func _refresh_skills() -> void:
 	feedback.add_theme_color_override("font_color", MUTED)
 	var recipe := REACTIONS.preview(loadout)
 	skill_summary.text = "技能 %d/%d" % [loadout.size(), ProfileStore.QUALITY_SKILL_LIMIT]
-	skill_summary.tooltip_text = ""
 	if not recipe.is_empty():
 		skill_summary.text += "　" + recipe.label
-		skill_summary.tooltip_text = "%s\n%s" % [recipe.description,recipe.details]
+		skill_summary.tooltip_text = "%s共鸣 · 数量最多的属性优先，同数取靠前者。\n%s\n%s" % [SKILLS.FAMILY_NAMES[recipe.family],recipe.description,recipe.details]
+	else:
+		skill_summary.tooltip_text = "带满五招后可触发炼金共鸣。"
 	var talents := STAR.ranks(profile)
 	talent_button.visible = not resuming and (talents.get("w4",0) or talents.get("w7",0) or (talents.get("w8",0) and STAR.can_compass(String(selected_level))))
 	if not resuming and profile:
 		if int(talents.get("c9",0)) > 0:
-			skill_summary.text += "　魔法弹 %d 槽" % (10 if loadout.is_empty() else 2)
+			skill_summary.text += "　魔法弹 %d 槽" % STAR.RUNES.socket_count("magic_bolt", loadout.is_empty())
 		var prep := STAR.prepare_entry(profile,String(selected_level),loadout,talent_options)
 		var details := PackedStringArray()
 		if prep.elite_material != "": details.append("精英：" + STAR.MATERIALS.name_of(prep.elite_material))

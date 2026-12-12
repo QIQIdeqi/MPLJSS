@@ -30,7 +30,6 @@ var body := VBoxContainer.new()
 var fold: Button
 var tabs := TabBar.new()
 var pages: Array[VBoxContainer] = []
-var actor_level := OptionButton.new()
 var filter_menu := OptionButton.new()
 var picks: Array[OptionButton] = []
 var slot_states: Array[Button] = []
@@ -198,12 +197,7 @@ func _select(menu: OptionButton, value: String) -> void:
 func _build_skills() -> void:
 	var page := pages[0]
 	var line := _row(page)
-	_label(line,"角色等级",14,MUTED)
-	_menu(line,actor_level,"ActorLevel")
-	for n in range(1,5):
-		actor_level.add_item("Lv.%d · 启用%d项"%[n,n+1])
-	actor_level.select(3)
-	actor_level.item_selected.connect(_level_changed)
+	_label(line,"全部入场启用，满五招共鸣",14,MUTED)
 	_menu(line,filter_menu,"SkillFamilyFilter")
 	_item(filter_menu,"全部技能","")
 	_item(filter_menu,"新增技能（8）","new")
@@ -480,12 +474,6 @@ func _inspect_slot(index: int) -> void:
 	_select(host_menu,focused)
 	_refresh_runes()
 
-func _level_changed(_index: int) -> void:
-	solo = ""
-	family_demo = ""
-	if _apply_build():
-		pending_label.text = "角色等级已生效，候补随启用位数调整。"
-
 func _refresh_hosts() -> void:
 	var old := _value(host_menu)
 	host_menu.clear()
@@ -496,7 +484,7 @@ func _refresh_hosts() -> void:
 	for host in hosts:
 		var prefix := ""
 		if stage.quality_battle!=null and host!="magic_bolt" and host not in stage.quality_battle.active:
-			prefix = " · 候补"
+			prefix = " · 暂停"
 		_item(host_menu,RUNES.host_name(host)+prefix,host)
 	_select(host_menu,old if old in hosts else focused)
 	_refresh_runes()
@@ -607,7 +595,7 @@ func _apply_build() -> bool:
 	var ten := ten_bolt_preset and actual.is_empty()
 	if ten_bolt_preset and not ten:
 		binds = binds.filter(func(b): return b.slot in RUNES.supported_slots(b.host,b.rune,false))
-	if not stage.configure_quality_test(actual,binds,actor_level.selected+1,ten):
+	if not stage.configure_quality_test(actual,binds,1,ten):
 		pending_label.text = "这组配置未通过测试场校验。"
 		return false
 	if ten_bolt_preset and not roster.is_empty():
@@ -646,7 +634,6 @@ func _preset(key: String) -> void:
 	solo = ""
 	family_demo = ""
 	pending.clear()
-	actor_level.select(3)
 	if _apply_build():
 		pending_label.text = "已载入%s预设。"%REACTIONS.preview(roster).label
 		if key == "crystal_32" or key == "crystal_2111" or key == "tide_32":
@@ -736,7 +723,6 @@ func _update_status() -> void:
 	var active_text := "、".join(active_names) if not active_names.is_empty() else "无"
 	var preview := solo!="" or tabs.current_tab == BASE_RUNE_PAGE
 	skills_label.text = ("单独试放　" if preview else "已启用　")+active_text
-	var opened: int = actor_level.selected+2
 	for i in slot_states.size():
 		var name_button := slot_states[i]
 		if i>=roster.size():
@@ -744,7 +730,7 @@ func _update_status() -> void:
 		elif roster[i] in battle.active:
 			name_button.text = "启用 ›"
 		else:
-			name_button.text = "候补 ›" if i>=opened else "暂停 ›"
+			name_button.text = "暂停 ›"
 	var cast: String = stage.build_last_cast
 	var latest := SKILLS.title(cast) if cast!="" else "等待施放"
 	if cast=="magic_bolt":
