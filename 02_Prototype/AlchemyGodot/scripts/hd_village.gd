@@ -532,11 +532,14 @@ func add_lamp_at_world(world_pos: Vector3, range_radius: float = 2.35) -> void:
 	lamp.omni_range = range_radius
 	lamp.position = world_pos
 	add_child(lamp)
+	lamp.set_meta("quality_ambient_lamp",true)
 	local_lights.append(lamp)
 
 func add_particles(at: Vector2, mist: bool) -> void:
 	var particles := CPUParticles3D.new()
 	particles.amount = 16 if mist else 12
+	particles.set_meta("quality_base_count",particles.amount)
+	particles.add_to_group("quality_village_emitter")
 	particles.lifetime = 3.0 if mist else 2.2
 	particles.preprocess = particles.lifetime
 	particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -625,10 +628,7 @@ func update_view(delta: float) -> void:
 	focus_play_area(minf(depth, partner_depth), maxf(depth, partner_depth), FOCUS_NEAR_CLEARANCE, FOCUS_FAR_CLEARANCE)
 	# Painted cutaway slices and transparent furniture do not share the
 	# opaque depth buffer. Fade out the outdoor lens as the roof opens.
-	var outdoor_focus := 1.0 - float(cottage_state.interior_t)
-	lens.dof_blur_amount = OUTDOOR_DOF * outdoor_focus
-	lens.dof_blur_far_enabled = outdoor_focus > 0.0
-	lens.dof_blur_near_enabled = outdoor_focus > 0.0
+	update_lens(1.0 - float(cottage_state.interior_t))
 	weather.advance(delta, at)
 	update_puddles(at, delta)
 	puddles.apply_to_grass(scenery.interactive_grass)

@@ -148,31 +148,43 @@ func exercise(leader: Dictionary, label: String) -> void:
 	body.show_hurt()
 	baseline.show_hurt()
 	check(body.art.scale.is_equal_approx(baseline.art.scale * 3.0), label + " maintains size in hurt pose")
-	# This is deliberately a controlled hit-schedule test, not a human TTK
-	# measurement. The field applies the real rank multiplier and HP pipeline.
+	# Leave exactly the real spawned leader targeted. This controls distance
+	# and movement, but actually launches the production bolts and starter
+	# skill: no hand-entered offhand cadence or damage receipts for TTK.
 	var hp_before: float = leader.hp
-	field.damage_combat_action(leader, 28.0)
-	check(field.enemies.has(leader) and leader.hp > leader.max_hp * .70, label + " survives an immediate opening rank-I blast")
+	field.damage_combat_action(leader, 42.0)
+	check(field.enemies.has(leader) and leader.hp > leader.max_hp * .35,
+		label + " survives even an immediate authored 42-damage area payload")
+	leader.hp = hp_before
+	var bystanders: Array[Dictionary] = []
+	for candidate: Dictionary in field.enemies.duplicate():
+		if not is_same(candidate, leader):
+			bystanders.append(candidate)
+			field.enemies.erase(candidate)
+	var manager: SkillManager = field.alchemy_system.skills
+	manager.clear_active()
+	field.basic_projectiles.clear()
+	field.until_attack = 0.0
+	var starter: SkillRuntime = manager.runtime_for(&"sk_soul_needle")
+	check(starter != null and manager.runtimes.size()==1, "formal fresh profile has exactly the starter quality skill")
+	if starter != null:
+		starter.cooldown_left = 0.0
+		starter.config.needle_index = 0
+	field.player.position = target
 	var time := 0.0
-	var bolt_every := .47
-	var bolt_due := .12
-	var blast_due := 3.20
-	var offhand_due := .30
-	while field.enemies.has(leader) and time < 12.0:
-		if time >= bolt_due:
-			bolt_due += bolt_every
-			field.damage_enemy(leader, field.basic_bolt_damage())
-		if time >= blast_due:
-			blast_due += 3.20
-			field.damage_combat_action(leader, 28.0)
-		if time >= offhand_due:
-			offhand_due += .44
-			field.damage_combat_action(leader, 3.6)
-		time += .02
-	check(time >= 5.0 and time <= 10.0 and not field.enemies.has(leader), label + " standard controlled damage schedule takes 5–10s")
+	const STEP := 1.0 / 60.0
+	while target.is_finite() and field.enemies.has(leader) and time < 12.0:
+		field.advance_basic_projectiles(STEP)
+		field.advance_combat_skills(STEP)
+		time += STEP
+	check(time >= 5.0 and time <= 10.0 and not field.enemies.has(leader),
+		label + " real starter soul-needle/bolt rotation takes 5–10s against an isolated leader")
+	for candidate: Dictionary in bystanders:
+		if is_instance_valid(candidate.body) and not candidate.body.is_queued_for_deletion():
+			field.enemies.append(candidate)
 	baseline.play_death()
 	check(body.art.scale.is_equal_approx(baseline.art.scale * 3.0), label + " maintains size in death pose")
-	print("%s · Lv%d · HP %0.0f vs ordinary %0.1f · hit %.1f · controlled TTK %.2fs" % [
+	print("%s · Lv%d · HP %0.0f vs ordinary %0.1f · hit %.1f · actual-cast TTK %.2fs" % [
 		label, field.level, hp_before, ordinary.max_hp, strikes[0] if strikes.size() == 1 else 0.0, time])
 	field.enemies.erase(ordinary)
 	baseline.queue_free()

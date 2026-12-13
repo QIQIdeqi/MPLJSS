@@ -2,6 +2,7 @@
 extends Node3D
 
 ## The sampler accepts world XZ and returns the root height, or NAN outside grass.
+const QUALITY := preload("res://scripts/settings/quality_profile.gd")
 const CHUNK_SIZE := 3.0
 const VISIBLE_RADIUS := 3
 const GrassSettings := preload("res://levels/grass_settings.gd")
@@ -13,6 +14,8 @@ var _bounds: Rect2
 var _sample_height: Callable
 var _seed: int
 var _density: float
+var _visual_density := -1.0
+var _visible_radius := VISIBLE_RADIUS
 var _height: float
 var _chunks: Dictionary[Vector2i, MultiMeshInstance3D] = {}
 var _pending: Array[Vector2i] = []
@@ -47,6 +50,7 @@ func configure(bounds_xz: Rect2, sample_height: Callable, seed_value: int,
 	_pending.clear()
 	_center = Vector2i.MAX
 	_has_actor = false
+	_visual_density = -1.0
 	top_level = true
 	transform = Transform3D.IDENTITY
 	_bounds = bounds_xz.abs()
@@ -62,6 +66,18 @@ func configure(bounds_xz: Rect2, sample_height: Callable, seed_value: int,
 func update_actor(feet: Vector3, delta: float, snow_cover: float = 0.0, wind_strength: float = 1.0) -> void:
 	if _density <= 0.0 or _height <= 0.0:
 		return
+	var density := 1.0 if Engine.is_editor_hint() else float(QUALITY.current().ambient_density)
+	if not is_equal_approx(density,_visual_density):
+		_visual_density = density
+		_visible_radius = 2 if density < .5 else VISIBLE_RADIUS
+		for patch: MultiMeshInstance3D in _chunks.values():
+			if is_instance_valid(patch):
+				patch.hide()
+				remove_child(patch)
+				patch.queue_free()
+		_chunks.clear()
+		_pending.clear()
+		_center = Vector2i.MAX
 	if not _has_actor or _previous_feet.distance_squared_to(feet) > 4.0:
 		_trailing_feet = feet
 	else:
@@ -87,13 +103,13 @@ func update_actor(feet: Vector3, delta: float, snow_cover: float = 0.0, wind_str
 func queue_nearby_chunks() -> void:
 	_pending.clear()
 	for key: Vector2i in _chunks.keys():
-		if maxi(absi(key.x - _center.x), absi(key.y - _center.y)) > VISIBLE_RADIUS:
+		if maxi(absi(key.x - _center.x), absi(key.y - _center.y)) > _visible_radius:
 			var old := _chunks[key]
 			if old != null:
 				old.free()
 			_chunks.erase(key)
-	for z in range(-VISIBLE_RADIUS, VISIBLE_RADIUS + 1):
-		for x in range(-VISIBLE_RADIUS, VISIBLE_RADIUS + 1):
+	for z in range(-_visible_radius, _visible_radius + 1):
+		for x in range(-_visible_radius, _visible_radius + 1):
 			var key := _center + Vector2i(x, z)
 			var area := Rect2(Vector2(key) * CHUNK_SIZE, Vector2.ONE * CHUNK_SIZE)
 			if not _chunks.has(key) and area.intersects(_bounds):
@@ -109,7 +125,7 @@ func build_chunk(key: Vector2i) -> MultiMeshInstance3D:
 	var offset := Vector2(random.randf(), random.randf())
 	var transforms: Array[Transform3D] = []
 	var desired := _density * CHUNK_SIZE * CHUNK_SIZE
-	var count := floori(desired + random.randf())
+	var count := maxi(1,floori(desired * maxf(.01,_visual_density) + random.randf()))
 	for i in count:
 		# R2 low-discrepancy points avoid both grid lines and large random gaps.
 		var fraction := (offset + i * Vector2(0.75487767, 0.56984029)).posmod(1.0)

@@ -10,6 +10,7 @@ const V5_EVENTS := preload("res://scripts/expedition_rebuild/events_v5.gd")
 const V5_ATLAS := preload("res://scripts/expedition_rebuild/atlas_v5.gd")
 const V5_ART := preload("res://scripts/expedition_rebuild/scenery_v5.gd")
 const V5_SPACE := preload("res://scripts/expedition_rebuild/grid_space.gd")
+const SURFACE_V5 := preload("res://scripts/expedition_rebuild/terrain_surface_v5.gd")
 const ROUTE_GRID := preload("res://scripts/expedition_rebuild/route_grid_v5.gd")
 const ROUTE_REFRESH_MIN := 8
 const ROUTES_PER_TICK := 6
@@ -37,7 +38,10 @@ var boss_gates: Dictionary = {}
 var seen_bosses: Dictionary = {}
 var active_key := Vector2i.ZERO
 var _chunk_space := {}
+var _elevated_keys := {}
 var _chunk_physics := {}
+var _gorge_bodies: Dictionary = {}
+var _gorge_rids: Array[RID] = []
 var _chunk_nav := {}
 var _chunk_art := {}
 var _gate_art := {}
@@ -65,6 +69,7 @@ var _nav_budget := ROUTES_PER_TICK
 class ChunkJob extends RefCounted:
 	var payload: Dictionary
 	var solids: Array[Rect2] = []
+	var pits: Array[Rect2] = []
 	var routes: Dictionary
 	var paint_data: Dictionary
 
@@ -76,6 +81,9 @@ class ChunkJob extends RefCounted:
 		space.setup(payload)
 		solids = space.solid_rectangles(false)
 		routes = make_routes(space, solids)
+		if payload.get("canyon",false):
+			solids = space.solid_rectangles(false, payload.grid.gorge)
+			pits = space.solid_rectangles(false, payload.grid.gorge, true)
 		if art_unit > 0.0:
 			paint_data = V5_ART.prepare_ground(payload, art_unit)
 
@@ -198,6 +206,54 @@ func _starter_lookout(origin: Dictionary) -> Vector2:
 func chunk_at(at: Vector2) -> Vector2i:
 	return Vector2i((at / WORLD_SPAN).floor())
 
+func surface_height_px(at: Vector2) -> float:
+	if not at.is_finite() or not arena_gate.is_empty():
+		return 0.0
+	var key := chunk_at(at)
+	return SURFACE_V5.sample_grid(chunks[key].grid,at) if _elevated_keys.has(key) else 0.0
+
+
+func has_elevated_surface() -> bool:
+	return not _elevated_keys.is_empty() and arena_gate.is_empty()
+
+
+func ground_contact_between(from: Vector2, to: Vector2, tolerance := 30.0) -> bool:
+	if super.ground_contact_between(from,to,tolerance):
+		return true
+	var gap := from.distance_to(to)
+	if gap>190.0:
+		return false
+	var steps := maxi(1,ceili(gap/18.0))
+	var height := surface_height_px(from)
+	for step in range(steps+1):
+		var at := from.lerp(to,float(step)/steps)
+		var at_key := chunk_at(at)
+		var ground = _chunk_space.get(at_key)
+		if ground==null or not _elevated_keys.has(at_key):
+			return false
+		var g:Dictionary=chunks[at_key].grid
+		if g.get("elevation_version",1)!=2 or not ground.contains(at):
+			return false
+		var next := surface_height_px(at)
+		if absf(next-height)>minf(tolerance,14.0):
+			return false
+		height=next
+	return true
+
+
+func ground_effect_reaches(from: Vector2, to: Vector2) -> bool:
+	if not has_elevated_surface():
+		return true
+	if not ground_contact_between(from,to):
+		return false
+	var a := chunk_at(from)
+	var b := chunk_at(to)
+	if a == b:
+		var space = _chunk_space.get(a)
+		return space != null and space.segment_clear(from,to,0.0)
+	return _clip_combo_walk(from,to).distance_squared_to(to) <= 0.1
+
+
 func _chunk_bounds(key: Vector2i) -> Rect2:
 	return Rect2(Vector2(key)*WORLD_SPAN,Vector2.ONE*WORLD_SPAN)
 
@@ -211,8 +267,18 @@ func _load_chunk(key: Vector2i, generated: Dictionary = {}, prepared: ChunkJob =
 	grid.setup(chunk)
 	chunks[key] = chunk
 	_chunk_space[key] = grid
-	var solids: Array[Rect2] = prepared.solids if prepared != null else grid.solid_rectangles(false)
-	_chunk_physics[key] = _mount_physics(solids, Vector2(key) * WORLD_SPAN)
+	if not chunk.grid.get("height_px",PackedFloat32Array()).is_empty():
+		_elevated_keys[key] = true
+	var base := Vector2(key) * WORLD_SPAN
+	if chunk.get("canyon",false):
+		var walls := prepared.solids if prepared != null else grid.solid_rectangles(false, chunk.grid.gorge)
+		var pits := prepared.pits if prepared != null else grid.solid_rectangles(false, chunk.grid.gorge, true)
+		_chunk_physics[key] = _mount_physics(walls, base)
+		var body := _mount_physics(pits, base)
+		_gorge_bodies[key] = body
+		_gorge_rids.append(body.get_rid())
+	else:
+		_chunk_physics[key] = _mount_physics(prepared.solids if prepared != null else grid.solid_rectangles(false), base)
 	if prepared != null:
 		_chunk_nav[key] = prepared.routes
 		if not prepared.paint_data.is_empty():
@@ -244,7 +310,9 @@ func _retire_chunk(key: Vector2i) -> void:
 		world_events.retire_chunk(key)
 	encounter.retire_chunk(key)
 	_suspend_chunk_drops(key)
-	for dict: Dictionary in [_chunk_physics,_chunk_art,_gate_art]:
+	if _gorge_bodies.has(key):
+		_gorge_rids.erase(_gorge_bodies[key].get_rid())
+	for dict: Dictionary in [_chunk_physics,_gorge_bodies,_chunk_art,_gate_art]:
 		if is_instance_valid(dict.get(key)):
 			var node: Node = dict[key]
 			if node.get_parent():
@@ -255,6 +323,7 @@ func _retire_chunk(key: Vector2i) -> void:
 	_art_preparations.erase(key)
 	_chunk_nav.erase(key)
 	_chunk_space.erase(key)
+	_elevated_keys.erase(key)
 	chunks.erase(key)
 	boss_gates.erase(key)
 
@@ -370,7 +439,7 @@ func _wanted_keys(at: Vector2, margin: float) -> Array[Vector2i]:
 ## Actual floor footprint of the camera, independent of the wider backend
 ## preparation band. Clipping to detail depth avoids loading horizon chunks
 ## when a nearly level street view looks into the sky.
-static func _camera_floor(camera: Camera3D, unit: float) -> PackedVector2Array:
+static func _camera_floor(camera: Camera3D, unit: float, relief := 0.0) -> PackedVector2Array:
 	if not is_instance_valid(camera) or not camera.is_inside_tree() or unit <= 0.0:
 		return PackedVector2Array()
 	var viewport := camera.get_viewport().get_visible_rect()
@@ -384,11 +453,18 @@ static func _camera_floor(camera: Camera3D, unit: float) -> PackedVector2Array:
 		var start := camera.project_ray_origin(corner)
 		var direction := camera.project_ray_normal(corner)
 		var rate := maxf(.001, direction.dot(camera_forward))
-		var distance := (start.y + .032) / -direction.y if direction.y < -.0001 else INF
 		var limit := minf(camera.far, VIEW_DETAIL_DEPTH) / rate
-		var p := start + direction * clampf(distance, 0.0, limit)
-		floor.append(Vector2(p.x, p.z) / unit)
-	return floor
+		var samples := [-.032] if relief <= 0.0 else [-.032-relief,-.032+relief]
+		for elevation: float in samples:
+			var distance := (start.y - elevation) / -direction.y if direction.y < -.0001 else INF
+			var p := start + direction * clampf(distance, 0.0, limit)
+			floor.append(Vector2(p.x, p.z) / unit)
+	if relief <= 0.0:
+		return floor
+	var hull := Geometry2D.convex_hull(floor)
+	if hull.size() >= 4:
+		hull.resize(hull.size()-1)
+	return hull
 
 
 func _camera_residency_view() -> PackedVector2Array:
@@ -396,7 +472,7 @@ func _camera_residency_view() -> PackedVector2Array:
 	if _view_frame != frame:
 		_view_frame = frame
 		var camera: Camera3D = hd_view.world_view.camera if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view) else null
-		_view_footprint = _camera_floor(camera, _art_unit)
+		_view_footprint = _camera_floor(camera,_art_unit,SURFACE_V5.MAX_RELIEF_PX*_art_unit)
 	return _view_footprint
 
 
@@ -539,7 +615,7 @@ func _stream_arena_outside() -> void:
 	_arena_outdoor_suspended = true
 	# Preserve a single deterministic retreat anchor without any outdoor
 	# collider/mesh/portal still registered to the arena's live SceneTree.
-	for lookup: Dictionary in [_chunk_physics, _chunk_art, _gate_art]:
+	for lookup: Dictionary in [_chunk_physics, _gorge_bodies, _chunk_art, _gate_art]:
 		var node: Node = lookup.get(home_key)
 		if is_instance_valid(node) and is_instance_valid(node.get_parent()):
 			var owner := node.get_parent()
@@ -864,8 +940,37 @@ func _combo_ground_clear(at: Vector2) -> bool:
 func _valid_dodge_destination(a: Vector2,b: Vector2) -> bool:
 	return _clip_line(a,b,12.0).is_equal_approx(b)
 
+func _shot_exclusions() -> Array[RID]:
+	return _gorge_rids
+
+# Physics handles rock and other authored blockers. Empty space past a streamed
+# seam is not an open canyon; stop the trace before it exits loaded terrain.
+func _loaded_shot_end(a: Vector2, b: Vector2) -> Vector2:
+	if not a.is_finite() or not b.is_finite():
+		return a
+	if not arena_gate.is_empty():
+		return _clip_line(a,b,1.0)
+	var start_key := chunk_at(a)
+	if not _chunk_space.has(start_key):
+		return a
+	if start_key == chunk_at(b):
+		return b
+	var count := maxi(1, ceili(a.distance_to(b) / 8.0))
+	for i in range(1, count+1):
+		if not _chunk_space.has(chunk_at(a.lerp(b, float(i)/count))):
+			return a.lerp(b, float(i-1)/count)
+	return b
+
+func _clip_combo_segment(a: Vector2, b: Vector2) -> Vector2:
+	return super._clip_combo_segment(a, _loaded_shot_end(a,b))
+
+func _clip_skill_width(a: Vector2, b: Vector2, width: float) -> Vector2:
+	return super._clip_skill_width(a, _loaded_shot_end(a,b), width)
+
 func _clip_terrain_bolt(a: Vector2,b: Vector2) -> Vector2:
-	return _clip_line(a,b,1.0)
+	if _gorge_rids.is_empty() or not arena_gate.is_empty():
+		return _clip_line(a,b,1.0)
+	return _clip_combo_segment(a,b)
 
 func _limit_terrain_enemy_motion(a: Vector2,b: Vector2) -> Vector2:
 	return b if a.distance_squared_to(b)<=48.0*48.0 else _clip_line(a,b,8.0)
@@ -888,8 +993,8 @@ func _terrain_enemy_goal(entry: Dictionary, target: Vector2) -> Vector2:
 	if body.state != FIELD_ENEMY.State.CHASE or not target.is_finite():
 		return target
 	var foot_radius := float(entry.get("event_foot_radius", 8.0))
-	var territory: Rect2 = entry.get("expedition_area", Rect2())
-	if territory.has_area() and not territory.grow(300.0).has_point(target):
+	var territory := V5_EVENTS.pursuit_area(entry)
+	if territory.has_area() and not territory.has_point(target):
 		target = territory.get_center()
 	var key := chunk_at(from)
 	var target_key := chunk_at(target)
@@ -1094,6 +1199,7 @@ func _hurt_v5_boss(entry: Dictionary, damage: float) -> float:
 		return dealt
 	var body = boss.body
 	var at: Vector2 = body.position
+	_play_enemy_death_sound(true)
 	if quality_battle:
 		quality_battle.effects.enemy_died(entry)
 	_talent_enemy_defeated(entry, at)
@@ -1158,11 +1264,11 @@ func finish(victory: bool) -> void:
 			summary.get_node("Materials").tooltip_text = "\n".join(lines)
 	if from_village_selection:
 		var saved := settle_run()
-		summary.get_node("Status").text = "收益已结算" if saved else "保存未完成，可按 F 重试"
-		summary.get_node("Return").text = "F 返回格雷弗德村庄"
+		summary.get_node("Status").text = "收益已结算" if saved else "保存未完成，可按 %s 重试" % BINDINGS.label("interact")
+		summary.get_node("Return").text = BINDINGS.label("interact") + " 返回格雷弗德村庄"
 	else:
 		summary.get_node("Status").text="独立验证结果，不写入正式存档"
-		summary.get_node("Return").text="F 退出试玩   ·   F6 原种子重开   ·   F7 换种子"
+		summary.get_node("Return").text=BINDINGS.label("interact") + " 退出试玩   ·   F6 原种子重开   ·   F7 换种子"
 	$Interface/RunSettlement.show()
 
 func leave_run(to_menu := false) -> void:

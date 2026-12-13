@@ -1,5 +1,7 @@
 extends Control
 
+const BINDINGS := preload("res://scripts/settings/controls.gd")
+
 const SKILLS := preload("res://data/skills/skill_data.gd")
 const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
@@ -139,7 +141,7 @@ func _build() -> void:
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body.add_theme_constant_override("separation", 8)
 	contents.add_child(_body)
-	_body.add_child(_label("WASD 移动   空格 闪避   Tab 面板", 13, Color("#bfccc1")))
+	_body.add_child(_label("%s 移动   %s 闪避   Tab 面板" % [BINDINGS.movement(), BINDINGS.label("dodge")], 13, Color("#bfccc1")))
 	_button(_body, "五槽构筑 · 炼金反应测试　›", stage.open_quality_test)
 	_button(_body, "基础符文试放　›", stage.open_quality_test.bind(true)).name = "OpenBaseRuneTrials"
 	_status = _label("", 14, Color("#dbe5d6"))
@@ -308,7 +310,7 @@ func _build_lists() -> void:
 		button.add_theme_font_size_override("font_size", 14)
 		button.toggle_mode = true
 		button.add_theme_stylebox_override("pressed", _selection_style)
-		button.tooltip_text = COMBO_TIPS.get(id, "")
+		button.tooltip_text = str(COMBO_TIPS.get(id, "")).replace("空格", BINDINGS.label("dodge"))
 		_combo_buttons[id] = button
 
 
@@ -413,9 +415,9 @@ func _refresh() -> void:
 			SKILLS.by_id(pair[1]).name, "  ◆" if ABILITIES.supports(manager.ability_id, id) else ""]
 		_combo_buttons[id].set_pressed_no_signal(id == _selected_combo)
 	_basic_attack_toggle.text = "魔法弹 ◆" if ABILITIES.supports(manager.ability_id, "magic_bolt") else "魔法弹"
-	_combo_tip.text = COMBO_TIPS.get(_selected_combo, "装好技能后，仍按原本的条件触发。")
+	_combo_tip.text = str(COMBO_TIPS.get(_selected_combo, "装好技能后，仍按原本的条件触发。")).replace("空格", BINDINGS.label("dodge"))
 	if _selected_combo == &"combo_crystal_gate" and manager.has_rune(&"reversal"):
-		_combo_tip.text += " 穿过去后，在出口再按一次空格可以返回。"
+		_combo_tip.text += " 穿过去后，在出口再按一次%s可以返回。" % BINDINGS.label("dodge")
 	elif _selected_combo == &"combo_hot_rivet" and manager.has_rune(&"bounce"):
 		_combo_tip.text += " 碎星打中后，观察侧面木桩能否接到弹射。"
 	_refresh_test_condition_button()

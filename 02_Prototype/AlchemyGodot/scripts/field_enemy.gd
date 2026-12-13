@@ -14,6 +14,12 @@ const WALK := [0, 1, 0, 2]
 const SWING_RADIUS := 54.0
 const SWING_HALF_ANGLE := 0.92
 const DASH_SPEEDS := [0.0, 420.0, 0.0, 350.0, 180.0, 0.0, 0.0]
+const DASH_CONTACT_RADIUS := 24.0
+const PROJECTILE_CONTACT_RADIUS := 15.0
+const SPIDER_SHOT_SPEED := 280.0
+const WATER_SHOT_SPEED := 330.0
+const SPIDER_SHOT_SECONDS := 1.15
+const WATER_SHOT_SECONDS := 1.0
 const SPORE_RADIUS := 47.0
 const SLIME_RADIUS := 28.0
 const DAMAGE := 9.0
@@ -43,6 +49,18 @@ var kind: Kind
 var state := State.CHASE
 var remaining := 0.0
 var aim := Vector2.DOWN
+var _preview_pace := 1.0
+var _warning_motion_limiter: Callable
+var _warning_dash_token := -1
+var _warning_dash_at := Vector2.INF
+var _warning_dash_speed := -1.0
+var _warning_dash_path: PackedVector2Array
+var _warning_sector_token := -1
+var _warning_sector_at := Vector2.INF
+var _warning_sector_aim := Vector2.ZERO
+var _warning_sector: PackedVector2Array
+var warning_shot_scale := 1.0
+var warning_shot_bounds := Rect2()
 var locked_target := Vector2.ZERO
 var travel_bounds: Rect2
 var facing := 0
@@ -132,10 +150,13 @@ func committing_attack() -> bool:
 	return not dying and state in [State.WINDUP, State.STRIKE]
 
 func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_web: Callable, slow: float = 1.0,
-		chase_goal := Vector2.INF, limit_motion: Callable = Callable(), reserve_attack: Callable = Callable()) -> void:
+		chase_goal := Vector2.INF, limit_motion: Callable = Callable(), reserve_attack: Callable = Callable(),
+		ground_contact: Callable = Callable()) -> void:
 	if dying:
 		return
+	var same_surface := not ground_contact.is_valid() or bool(ground_contact.call())
 	hurt_left = maxf(0.0, hurt_left - delta)
+	_preview_pace = slow
 	var offset := player_pos - global_position
 	var distance := offset.length()
 	var target_direction := offset.normalized() if distance > 0.1 else aim
@@ -143,7 +164,7 @@ func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_web: Callab
 	match state:
 		State.CHASE:
 			facing = direction_row(target_direction)
-			if distance <= RANGES[kind] + _reach_bonus() and (kind == Kind.BAT or clear_path(player_pos)):
+			if same_surface and distance <= RANGES[kind] + _reach_bonus() and (kind == Kind.BAT or clear_path(player_pos)):
 				if reserve_attack.is_valid() and not reserve_attack.call():
 					velocity = Vector2.ZERO
 					update_art()
@@ -171,7 +192,7 @@ func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_web: Callab
 				hop_blocked = false
 				match kind:
 					Kind.SKELETON:
-						if distance <= SWING_RADIUS + _reach_bonus() and aim.dot(target_direction) >= cos(SWING_HALF_ANGLE) and clear_path(player_pos):
+						if same_surface and distance <= SWING_RADIUS + _reach_bonus() and aim.dot(target_direction) >= cos(SWING_HALF_ANGLE) and clear_path(player_pos):
 							hurt.call(DAMAGE * attack_damage_multiplier(), aim)
 					Kind.SPIDER:
 						emit_web(fire_web, global_position)
@@ -188,17 +209,18 @@ func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_web: Callab
 					movement = step_end - start
 				var obstacle := move_and_collide(movement) if not hop_blocked else null
 				global_position = global_position.clamp(travel_bounds.position, travel_bounds.end)
+				same_surface = not ground_contact.is_valid() or bool(ground_contact.call())
 				if obstacle:
 					if kind == Kind.SLIME:
 						hop_blocked = true
 					else:
 						remaining = 0.0
 				if kind == Kind.SLIME:
-					if remaining <= 0.0 and global_position.distance_squared_to(player_pos) <= SLIME_RADIUS * SLIME_RADIUS and clear_path(player_pos):
+					if remaining <= 0.0 and same_surface and global_position.distance_squared_to(player_pos) <= SLIME_RADIUS * SLIME_RADIUS and clear_path(player_pos):
 						hurt.call(DAMAGE * attack_damage_multiplier(), aim)
 				elif not tagged:
 					var nearest := start if start.is_equal_approx(global_position) else Geometry2D.get_closest_point_to_segment(player_pos, start, global_position)
-					if nearest.distance_squared_to(player_pos) <= 24.0 * 24.0 and (kind == Kind.BAT or clear_path(player_pos)):
+					if same_surface and nearest.distance_squared_to(player_pos) <= DASH_CONTACT_RADIUS * DASH_CONTACT_RADIUS and (kind == Kind.BAT or clear_path(player_pos)):
 						tagged = true
 						hurt.call(DAMAGE * attack_damage_multiplier(), aim)
 			if remaining <= 0.0:
@@ -208,6 +230,7 @@ func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_web: Callab
 		State.RECOVER:
 			if remaining <= 0.0:
 				state = State.CHASE
+	_warning_motion_limiter = limit_motion if state == State.WINDUP else Callable()
 	update_art()
 	queue_redraw()
 
@@ -314,38 +337,90 @@ func update_art() -> void:
 		art.scale = Vector2.ONE * ART_SCALE * _body_scale
 	art.frame_coords = Vector2i(frame_column, facing)
 
+func _melee_warning_sector() -> PackedVector2Array:
+	if _warning_sector_token == attack_token and _warning_sector_at == global_position and _warning_sector_aim == aim:
+		return _warning_sector
+	_warning_sector_token = attack_token
+	_warning_sector_at = global_position
+	_warning_sector_aim = aim
+	_warning_sector = PackedVector2Array([Vector2.ZERO])
+	var world := get_world_2d().direct_space_state
+	var radius := SWING_RADIUS + _reach_bonus()
+	for i in 19:
+		var direction := aim.rotated(lerpf(-SWING_HALF_ANGLE,SWING_HALF_ANGLE,float(i)/18.0))
+		var goal := global_position+direction*radius
+		var cut := world.intersect_ray(PhysicsRayQueryParameters2D.create(global_position,goal,1))
+		_warning_sector.append(to_local(cut.get("position",goal)))
+	return _warning_sector
+
+func _dash_warning_path() -> PackedVector2Array:
+	var speed := float(DASH_SPEEDS[kind]) * _preview_pace
+	if _warning_dash_token == attack_token and _warning_dash_at == global_position and is_equal_approx(speed,_warning_dash_speed):
+		return _warning_dash_path
+	_warning_dash_token = attack_token
+	_warning_dash_at = global_position
+	_warning_dash_speed = speed
+	var pos := global_position
+	_warning_dash_path = PackedVector2Array([Vector2.ZERO])
+	var previous_heading := Vector2.ZERO
+	var remaining_path: float = STRIKES[kind]
+	var tick := 1.0/float(Engine.physics_ticks_per_second)
+	var simulated := global_transform
+	while remaining_path > 0.0001 and speed > 0.001:
+		var step := minf(tick,remaining_path)
+		var target := pos+aim*speed*step
+		if _warning_motion_limiter.is_valid():
+			target = _warning_motion_limiter.call(pos,target)
+		var hit := false
+		if collision_mask and is_inside_tree():
+			simulated.origin = pos
+			var collision := KinematicCollision2D.new()
+			hit = test_move(simulated,target-pos,collision)
+			if hit:
+				target = pos+collision.get_travel()
+		target = target.clamp(travel_bounds.position,travel_bounds.end)
+		var heading := pos.direction_to(target)
+		if previous_heading != Vector2.ZERO and heading != Vector2.ZERO and previous_heading.dot(heading) < 0.998:
+			_warning_dash_path.append(to_local(pos))
+		if heading != Vector2.ZERO:
+			previous_heading = heading
+		if target.is_equal_approx(pos):
+			break
+		pos = target
+		remaining_path -= step
+		if hit:
+			break
+	_warning_dash_path.append(to_local(pos))
+	return _warning_dash_path
+
 func _draw() -> void:
 	if dying:
 		return
 	draw_set_transform(Vector2(0, 1), 0.0, Vector2(1.0, 0.39))
 	draw_circle(Vector2.ZERO, (15.0 if kind == Kind.BAT else 13.0) * _body_scale, Color(0.09, 0.07, 0.06, 0.36))
 	draw_set_transform(Vector2.ZERO)
-	if state != State.WINDUP and state != State.STRIKE:
+	if state != State.WINDUP:
 		return
+	var progress := 1.0 - remaining / windup_length()
 	match kind:
 		Kind.SKELETON:
-			var angle := aim.angle()
-			var color := Color(1.0, 0.73, 0.32, 0.87)
-			draw_arc(Vector2.ZERO, SWING_RADIUS + _reach_bonus(), angle - SWING_HALF_ANGLE, angle + SWING_HALF_ANGLE, 20, color, 4.0 if state == State.STRIKE else 2.0, true)
-		Kind.BAT:
-			if state == State.WINDUP:
-				draw_line(Vector2.ZERO, aim * DASH_SPEEDS[kind] * STRIKES[kind], Color(0.98, 0.45, 0.54, 0.79), 2.5, true)
-		Kind.SPIDER:
-			if state == State.WINDUP:
-				draw_dashed_line(Vector2.ZERO, aim * 80.0, Color(0.88, 0.93, 1.0, 0.78), 2.0, 6.0)
-		Kind.WOLF:
-			if state == State.WINDUP:
-				var end: Vector2 = aim * DASH_SPEEDS[kind] * STRIKES[kind]
-				var color := Color("#ffc46e")
-				draw_line(Vector2.ZERO, end, color, 2.0, true)
-				draw_polyline(PackedVector2Array([end - aim.rotated(0.6) * 11.0, end, end - aim.rotated(-0.6) * 11.0]), color, 2.0, true)
-		Kind.SLIME:
-			if state == State.WINDUP:
-				var landing: Vector2 = aim * DASH_SPEEDS[kind] * STRIKES[kind]
-				HAZARD_INK.paint(self, landing, SLIME_RADIUS, Color("#78e9af"), windup_length() - remaining, false)
+			HAZARD_INK.footprint(self,_melee_warning_sector(),Color("#c9753c"),progress)
+		Kind.BAT, Kind.WOLF, Kind.SLIME:
+			var path := _dash_warning_path()
+			if kind == Kind.SLIME:
+				HAZARD_INK.radial(self,path[-1],SLIME_RADIUS,Color("#82f1ac"),progress)
+			else:
+				var color := Color("#ff7381") if kind == Kind.BAT else Color("#ffac56")
+				HAZARD_INK.swept(self,path,DASH_CONTACT_RADIUS,color,progress)
+		Kind.SPIDER, Kind.WATER_SPIRIT:
+			var water := kind == Kind.WATER_SPIRIT
+			var color := Color("#76dbff") if water else Color("#ffb1b8")
+			var distance := WATER_SHOT_SPEED*WATER_SHOT_SECONDS if water else SPIDER_SHOT_SPEED*SPIDER_SHOT_SECONDS
+			var end := HAZARD_INK.ray_end(global_position,aim*distance*warning_shot_scale,
+				warning_shot_bounds if warning_shot_bounds.has_area() else travel_bounds)
+			var ray := PhysicsRayQueryParameters2D.create(global_position,end,1)
+			ray.hit_from_inside = true
+			var hit := get_world_2d().direct_space_state.intersect_ray(ray)
+			HAZARD_INK.tracer(self,Vector2.ZERO,to_local(hit.get("position",end)),color,progress,PROJECTILE_CONTACT_RADIUS)
 		Kind.MUSHROOM:
-			if state == State.WINDUP:
-				HAZARD_INK.paint(self, to_local(locked_target), SPORE_RADIUS, Color("#bf78d8"), windup_length() - remaining, false)
-		Kind.WATER_SPIRIT:
-			if state == State.WINDUP:
-				draw_dashed_line(Vector2.ZERO, aim * 115.0, Color("#76dbff"), 2.0, 7.0)
+			HAZARD_INK.radial(self,to_local(locked_target),SPORE_RADIUS,Color("#e290e9"),progress)

@@ -201,7 +201,7 @@ func _near_screen(at: Vector2, keep: bool) -> bool:
 	if not projection.is_finite():
 		return false
 	var camera = field.hd_view.world_view.camera
-	if camera.is_position_behind(field.hd_view.world_view.world_at(at)):
+	if camera.is_position_behind(field.hd_view.world_view.surface_at(at)):
 		return false
 	return field.get_viewport_rect().grow(EDGE_BUFFER + (45.0 if keep else 0.0)).has_point(projection)
 
@@ -237,6 +237,31 @@ func tick(delta: float) -> void:
 
 func activity_range() -> float:
 	return STREAMED_ACTIVITY_RANGE
+
+
+func activity_outline() -> PackedVector2Array:
+	if not _is_major():
+		return super.activity_outline()
+	var exclusions: Array[Vector2] = []
+	for entry: Dictionary in _chunks.get(coord, []):
+		if not entry.major and not _spent.has(entry.id):
+			exclusions.append(entry.position)
+	return BIG_SPACE.outline(_current, MAJOR_ACTIVITY_MARGIN, exclusions, OTHER_EVENT_HANDOFF)
+
+
+static func pursuit_area(entry: Dictionary) -> Rect2:
+	var territory: Rect2 = entry.get("expedition_area", Rect2())
+	return territory.grow(300.0) if territory.has_area() else Rect2()
+
+
+func pursuit_areas() -> Array[Rect2]:
+	var areas: Array[Rect2] = []
+	if _is_major() and kind == C.Kind.SECTORS:
+		for entry in mobs("sector"):
+			var area := pursuit_area(entry)
+			if area.has_area() and not areas.has(area):
+				areas.append(area)
+	return areas
 
 
 func _at_peripheral_event(at: Vector2) -> bool:

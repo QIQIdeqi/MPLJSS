@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const BINDINGS := preload("res://scripts/settings/controls.gd")
+
 const WORLD := preload("res://scripts/hd_battle_world.gd")
 const GAMEPLAY_CANVAS_LAYER := 2
 
@@ -106,7 +108,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			world_view.preview_next_time()
 		KEY_Y:
 			world_view.preview_next_weather()
-		KEY_V:
+		_ when BINDINGS.pressed(event, "view_angle"):
 			world_view.cycle_view_angle()
 		_:
 			return

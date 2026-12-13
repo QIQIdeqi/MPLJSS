@@ -12,6 +12,8 @@ const APERTURE_DEPTH := 3
 const STANDARD_EVENT_BUDGET := 2
 const START_OFFSETS := [Vector2i(24, 83), Vector2i(33, 86), Vector2i(31, 75), Vector2i(56, 55)]
 const TYPES := ["plain", "valley", "maze", "fishbone"]
+const RELIEF := preload("res://scripts/expedition_rebuild/macro_relief_v5.gd")
+const ELEVATION := preload("res://scripts/expedition_rebuild/surface_elevation_v5.gd")
 const PLAIN_DRESSING := preload("res://scripts/expedition_rebuild/plain_dressing_v5.gd")
 const BIG_SPACE := preload("res://scripts/expedition_rebuild/major_territory_v5.gd")
 const EVENT_KIND := preload("res://scripts/world_events/catalog.gd").Kind
@@ -22,6 +24,8 @@ const LABELS := {
 	BIG_SECTORS:"三隘营地", BIG_EMPOWERED:"引援古垒",
 }
 
+var _gorge := PackedByteArray()
+var _bridge := PackedByteArray()
 var _floor := PackedByteArray()
 var _rng := RandomNumberGenerator.new()
 var _origin := Vector2.ZERO
@@ -34,9 +38,10 @@ var _combat_targets: Array = []
 var _major: Dictionary = {}
 var _heights: PackedInt32Array
 var _season := 0.0
+var _landform: Dictionary = {}
 
-static func generate(seed: int, key: Vector2i) -> Dictionary:
-	return new()._generate(seed, key)
+static func generate(seed: int, key: Vector2i, legacy_relief := false) -> Dictionary:
+	return new()._generate(seed, key, legacy_relief)
 
 static func biome_at(seed: int, key: Vector2i) -> String:
 	if key == Vector2i.ZERO:
@@ -80,19 +85,23 @@ static func shared_seam(seed: int, key: Vector2i, direction: Vector2i) -> Dictio
 	var outside := Vector2(cell) + Vector2.ONE * .5 + Vector2(direction) * .5
 	return {
 		"token":token, "cell":cell, "center":center, "width_cells":width,
+		"height_px":RELIEF.edge_height(seed,canonical,axis,token),
 		"position": Vector2(key) * SPAN + outside * CELL,
 		"surface":"stepping_stone" if width <= 15 and (here == "valley" or other == "valley") else "grass",
 	}
 
-func _generate(seed: int, key: Vector2i) -> Dictionary:
+func _generate(seed: int, key: Vector2i, legacy_relief:bool) -> Dictionary:
 	_origin = Vector2(key) * SPAN
 	_rng.seed = hash([seed, key.x, key.y, "v5-local-geometry"])
 	_season = _rng.randf_range(0.0, TAU)
 	_floor.resize(W * W)
+	_gorge.resize(W * W)
+	_bridge.resize(W * W)
 	_ports = {}
 	for d: Vector2i in CARDINAL:
 		_ports[d] = shared_seam(seed, key, d)
 	var biome := biome_at(seed, key)
+	var canyon := biome == "valley" and posmod(hash([seed,key,"high-bridge"]),2) == 0
 	var actual_ports := _ports
 	var turns := 0 if key==Vector2i.ZERO else posmod(hash([seed,key,"wind"]),4)
 	if turns != 0:
@@ -103,9 +112,12 @@ func _generate(seed: int, key: Vector2i) -> Dictionary:
 			_ports[d] = edge
 	match biome:
 		"plain": _plain()
-		"valley": _valley()
-		"maze": _maze()
-		"fishbone": _fishbone()
+		"valley": _valley(canyon)
+		"maze":
+			_maze()
+			if not legacy_relief:
+				_forest_return()
+		"fishbone": _fishbone(not legacy_relief)
 		BIG_SECTORS: _major_yards(false)
 		BIG_EMPOWERED: _major_yards(true)
 	if turns != 0:
@@ -122,6 +134,7 @@ func _generate(seed: int, key: Vector2i) -> Dictionary:
 		if connected[i] == 0:
 			_floor[i] = 0
 	_heights = _closed_prefix()
+	var grid := {"gorge":_gorge,"bridge":_bridge,"size":SIZE,"cell_size":CELL,"open":_floor,"origin":_origin}
 	var navigation := _connected(spawn, true)
 	var sites := _space_event_sites(seed,key,_make_sites(key, _site_targets, navigation, 9 if biome != "fishbone" else 7, 4))
 	var combat_sites := _make_sites(key, _combat_targets, navigation, 4, 2, "pack")
@@ -172,17 +185,27 @@ func _generate(seed: int, key: Vector2i) -> Dictionary:
 		var dress := PLAIN_DRESSING.dress(seed,key,W,CELL,_floor,_ports,_landmarks[0].center,
 			_world(spawn),sites,combat_sites,boss_candidates)
 		_floor=dress.open
+		grid.open=_floor
 		_paths.append_array(dress.paths)
 		dressing_props=dress.props
 		dressing_clusters=dress.clusters
 	var bounds := Rect2(_origin, Vector2.ONE * SPAN)
-	return {
-		"key": key, "seed":seed, "biome":biome, "label":LABELS[biome], "bounds":bounds,
-		"grid":{"size":SIZE,"cell_size":CELL,"open":_floor,"origin":_origin},
+	var result := {
+		"key": key, "seed":seed, "biome":biome, "label":"断谷高桥" if canyon else LABELS[biome], "bounds":bounds,
+		"canyon":canyon, "bridge_axis":Vector2i.RIGHT if turns % 2 == 0 else Vector2i.DOWN,
+		"grid":grid,
 		"start":_world(spawn), "seams":_ports, "sites":sites, "combat_sites":combat_sites,
 		"boss_candidates":boss_candidates, "terrain_marks":_terrain, "landmarks":_landmarks,
 		"paths":_paths, "roads":_paths, "dressing_props":dressing_props, "dressing_clusters":dressing_clusters, "major_event": not _major.is_empty(),
 	}
+	if legacy_relief:
+		ELEVATION.apply(result, turns)
+	else:
+		# Resolve the handoff after dressing. The final obstacle, event and
+		# bridge masks feed one projection, never a second navigation grid.
+		_landform.phase = _season
+		RELIEF.apply(grid,biome,_landform,_ports,turns)
+	return result
 
 static func _turn_local(p: Vector2, turns: int) -> Vector2:
 	var v := p
@@ -200,14 +223,20 @@ func _turn_world(p: Vector2, turns: int) -> Vector2:
 	var local := (p-_origin)/CELL-Vector2.ONE*.5
 	return _origin + (_turn_local(local,turns)+Vector2.ONE*.5)*CELL
 
-func _rotate_layout(turns: int) -> void:
+func _rotate_mask(mask: PackedByteArray, turns: int) -> PackedByteArray:
 	var next := PackedByteArray()
 	next.resize(W*W)
-	for i in _floor.size():
-		if _floor[i] != 0:
+	for i in mask.size():
+		if mask[i] != 0:
 			var p := Vector2i(_turn_local(Vector2(i%W,floori(float(i)/W)),turns))
 			next[_i(p.x,p.y)] = 1
-	_floor = next
+	return next
+
+func _rotate_layout(turns: int) -> void:
+	_floor = _rotate_mask(_floor, turns)
+	if _bridge.has(1):
+		_gorge = _rotate_mask(_gorge, turns)
+		_bridge = _rotate_mask(_bridge, turns)
 	if not _major.is_empty():
 		_major.pivot = _turn_world(_major.pivot,turns)
 		var pads: PackedVector2Array = _major.pads
@@ -338,6 +367,8 @@ func _plain() -> void:
 			if nx*nx*nx + ny*ny*ny < 1.0 + wiggle:
 				_floor[_i(x,y)] = 1
 	var oak := Vector2i(58,52)+ Vector2i(_rng.randi_range(-11,11),_rng.randi_range(-12,12))
+	_landform.pivot=Vector2(oak)
+	_landform.facing=1.0 if sin(_season) > 0.0 else -1.0
 	_cut_island(oak, Vector2(14, 11), "giant_tree", "苍根巨木")
 	var root := _world(oak)
 	_landmarks.append({"id":"giant_oak","label":"苍根巨木","module":"giant_oak","kind":"landmark","center":root,
@@ -366,9 +397,21 @@ func _plain() -> void:
 	_combat_targets = [[Vector2i(24, 77),"open"],[Vector2i(34, 37),"ruins"],[Vector2i(49, 25),"open"],
 		[Vector2i(83, 54),"open"],[Vector2i(44, 84),"open"],[Vector2i(82, 96),"open"],[Vector2i(98, 67),"open"]]
 
-func _valley() -> void:
+func _valley(canyon: bool) -> void:
 	var north_ford := _rng.randi_range(28, 34)
 	var south_ford := _rng.randi_range(77, 85)
+	# Two crossings contend for the same destination, but play differently.
+	# The stock width is preserved at the pinch; its wider twin adds a place
+	# to peel off the route and accumulate a pack on either landing.
+	var pinch_north := _rng.randf() < 0.5
+	var narrow := north_ford if pinch_north else south_ford
+	var broad := south_ford if pinch_north else north_ford
+	_landform.canyon=canyon
+	_landform.pinch=float(narrow)
+	_landform.pullback=float(broad)
+	_landform.facing=1.0 if cos(_season) > 0.0 else -1.0
+	var broad_half := 4 if canyon else 6
+	var narrow_half := 2 if canyon else 3
 	for y in range(4, W-4):
 		var cur := _river_x(y)
 		var water_width := 4.5 + (0.5 + sin(y*.087 + _season)*.5)*3.1
@@ -377,13 +420,14 @@ func _valley() -> void:
 			var edge_rel := Vector2(float(x)-55.0, float(y)-54.0)
 			var nx := absf(edge_rel.x) / 49.0
 			var ny := absf(edge_rel.y) / 51.0
-			if (flank > water_width or absi(y - north_ford) <= 3 or absi(y - south_ford) <= 5) \
+			if (canyon or flank > water_width or absi(y - narrow) <= narrow_half or absi(y - broad) <= broad_half) \
 				and nx*nx*nx + ny*ny*ny < 1.02 + sin(edge_rel.angle()*7.0 + _season)*.07:
 				_floor[_i(x,y)] = 1
 	# River marks follow the actual channel in short strokes, allowing the
 	# renderer to tint bends without coloring the complete valley as water.
-	for y in range(6, 109, 11):
-		_mark(Vector2(_river_x(y),float(y)), Vector2(8.6,10.4), "river", "寒溪")
+	if not canyon:
+		for y in range(6, 109, 11):
+			_mark(Vector2(_river_x(y),float(y)), Vector2(8.6,10.4), "river", "寒溪")
 	_cut_island(Vector2i(28, 61), Vector2(7.0, 14.0), "ridge", "冲蚀石墙")
 	_cut_island(Vector2i(83, 54), Vector2(8.0, 11.0), "ridge", "断脊")
 	_approach(Vector2i.LEFT,Vector2i(17,52),11.5)
@@ -394,13 +438,52 @@ func _valley() -> void:
 		var y := 15 if d.y < 0 else 95
 		var x := 39 if c.x < _river_x(y) else 74
 		_approach(d,Vector2i(x,y),10.0)
+	# Pullback pockets are reachable before crossing, and connect past the
+	# bridgehead instead of becoming dead-end nooks. Keep the bank's middle
+	# unpainted here; the collision channel is carved last.
+	var broad_x := _river_x(broad)
+	var bank_before := _floor.duplicate() if not canyon else PackedByteArray()
+	for side: float in [-1.0, 1.0]:
+		var landing := Vector2(broad_x + 16.0 * side, broad)
+		var retreat := landing + Vector2(8.0 * side, -8.0 if pinch_north else 8.0)
+		_blob(landing, Vector2(10.0, 10.0), 0.10)
+		_blob(retreat, Vector2(9.0, 8.0), 0.12)
+		_ink_line([landing, retreat], 5.5, "trail")
+	if not canyon:
+		for row in range(broad - 20, broad + 21):
+			var river_x := _river_x(row)
+			var width := 4.5 + (0.5 + sin(row * .087 + _season) * .5) * 3.1
+			for col in range(ceili(river_x - width), floori(river_x + width) + 1):
+				var i := _i(col, row)
+				_floor[i] = bank_before[i]
+	# Keep the authored seams and ridge islands intact. Recess the middle
+	# of the valley *after* blending its approaches so they cannot paint
+	# a false third bridge. Both decks remain wide enough for a large mob.
+	if canyon:
+		for row in range(15, 98):
+			var middle := _river_x(row)
+			var half := (5.0 + 1.6 * sin(row * 0.16 + _season)) * smoothstep(14, 23, row) * (1.0 - smoothstep(88, 97, row))
+			for ford: int in [north_ford,south_ford]:
+				var blend := 1.0 - smoothstep(3, 9, absi(row - ford))
+				middle = lerpf(middle, roundf(_river_x(ford)), blend)
+				half = lerpf(half, 7.0, blend)
+			var deck := absi(row - narrow) <= narrow_half or absi(row - broad) <= broad_half
+			for col in range(ceili(middle-half),floori(middle+half)+1):
+				var idx := _i(col,row)
+				if deck:
+					_bridge[idx] = 1
+				else:
+					_floor[idx] = 0
+					_gorge[idx] = 1
 	for y: int in [north_ford,south_ford]:
 		var x := _river_x(y)
 		var pos := _world(Vector2i(roundi(x),y))
-		_landmarks.append({"id":"ford_%d"%y,"label":"寒溪渡口","module":"ford","kind":"landmark",
+		_landmarks.append({"id":"ford_%d"%y,"label":"断谷高桥" if canyon else "寒溪渡口","module":"ford","kind":"landmark",
 			"center":pos,"bounds":Rect2(pos-Vector2(240,100),Vector2(480,200)),
-			"radius":170.0,"section":"surface","entrances":[]})
-		_ink_line([Vector2(x-16.0,y),Vector2(x+16.0,y)], 7.0 if y==north_ford else 10.0, "causeway")
+			"radius":170.0,"section":"surface","entrances":[],
+			"crossing_role":"pullback" if y == broad else "pinch"})
+		var road_width := float(broad_half * 2 + 1 if y == broad else narrow_half * 2 + 1)
+		_ink_line([Vector2(x-16.0,y),Vector2(x+16.0,y)], road_width, "causeway")
 	_site_targets = [[Vector2i(35,25),"altar"],[Vector2i(76,64),"defense"],
 		[Vector2i(35,93),"open"],[Vector2i(78,90),"ruins"]]
 	_combat_targets = [[Vector2i(19,42),"open"],[Vector2i(34,64),"ruins"],[Vector2i(43,84),"open"],
@@ -420,7 +503,10 @@ func _maze() -> void:
 			var ny := absf(rel.y) / 49.0
 			if nx*nx*nx + ny*ny*ny < 1.0 + sin(rel.angle()*8.0+_season)*.08:
 				_floor[_i(x,y)] = 1
-	_cut_island(Vector2i(53+_rng.randi_range(-4,4),51+_rng.randi_range(-3,5)),Vector2(_rng.randf_range(11.0,14.0),_rng.randf_range(22.0,30.0)),"woods","乌桦重林")
+	var watershed := Vector2i(53+_rng.randi_range(-4,4),51+_rng.randi_range(-3,5))
+	_landform.pivot=Vector2(watershed)
+	_landform.facing=1.0 if cos(_season) > 0.0 else -1.0
+	_cut_island(watershed,Vector2(_rng.randf_range(11.0,14.0),_rng.randf_range(22.0,30.0)),"woods","乌桦重林")
 	_cut_island(Vector2i(24,34)+Vector2i(_rng.randi_range(-3,3),_rng.randi_range(-5,5)),Vector2(9.5,12.5),"ridge","断石垣")
 	_cut_island(Vector2i(76,74),Vector2(14.5,8.8),"woods","倒木林岛")
 	_cut_island(Vector2i(90,49),Vector2(7.0,11.0),"woods","雾棘")
@@ -434,12 +520,38 @@ func _maze() -> void:
 	_combat_targets = [[Vector2i(21,21),"ruins"],[Vector2i(31,52),"open"],[Vector2i(34,86),"open"],
 		[Vector2i(76,37),"open"],[Vector2i(76,65),"ruins"],[Vector2i(90,88),"open"]]
 
-func _fishbone() -> void:
-	# Progression spine: its three necks impose left-to-right order. Each
-	# short optional loop hugs a single engagement basin and never jumps a neck.
+# Two actual, independently walkable passages wrap the same watershed.
+# Both knots are shared. The dry inner lane hugs a rocky spur while the
+# bottom trail flares into a clearing before climbing to the second knot.
+# These strokes run BEFORE the clearance flood, event and gate placement.
+func _forest_return() -> void:
+	var tree: Vector2 = _landform.pivot
+	var facing: float = _landform.facing
+	var ridge := tree + Vector2(facing * 32.0, sin(_season) * 5.0)
+	_ellipse(ridge, Vector2(7.3, 15.5), .19, false)
+	var north := Vector2(tree.x - facing * 1.5, maxf(12.0,tree.y - 35.0))
+	var south := Vector2(tree.x + facing * 2.5, minf(96.0,tree.y + 36.0))
+	for upper: bool in [true, false]:
+		var side := facing if upper else -facing
+		var reach := 19.5 if upper else 26.0
+		var shoulder := tree + Vector2(reach * side, sin(_season) * 5.0)
+		var route := [north, tree + Vector2(side * 15.0,-25.0),
+			tree + Vector2(side * (reach + 1.0),-13.0), shoulder,
+			tree + Vector2(side * reach,14.0),tree + Vector2(side * 14.0,26.0),south]
+		_stroke(route, 3.75 if upper else 6.25, false)
+		if not upper:
+			_blob(shoulder, Vector2(10.0,11.5),.18)
+		_ink_line(route, 6.5 if upper else 9.0, "ridge_pass" if upper else "basin_return")
+
+
+func _fishbone(with_relief: bool) -> void:
+	# The main road is still the short route. Two flanking toll yards now
+	# share a slower pack trail around the pair of central choke points.
 	var flip := -1.0 if posmod(hash(str(_season)),2)==0 else 1.0
 	var spine := [Vector2(10,56),Vector2(24,55-7*flip),Vector2(43,57+4*flip),
 		Vector2(56,54),Vector2(70,58+6*flip),Vector2(88,54-5*flip),Vector2(101,58)]
+	_landform.spine=PackedVector2Array(spine)
+	_landform.crest=PackedFloat32Array([-32,-13,36,68,61,29,5]) if cos(_season) > 0.0 else PackedFloat32Array([4,32,62,68,32,-14,-34])
 	_stroke(spine, 4.0, true)
 	for i in [1,3,5]:
 		var p: Vector2 = spine[i]
@@ -452,8 +564,7 @@ func _fishbone() -> void:
 		_blob(basin+Vector2(0.0,5.0*side),Vector2(6.9,7.2),.3)
 	_approach(Vector2i.LEFT,Vector2i(10,56),5.2)
 	_approach(Vector2i.RIGHT,Vector2i(101,58),5.3)
-	# North/south are optional branches off the western/eastern engagement
-	# basins, not a shortcut around the center throat.
+	# North/south still feed the western/eastern engagement basins.
 	var branch_n := Vector2i(24,27)
 	var branch_s := Vector2i(88,84)
 	_fishbone_feeder(Vector2i.UP,branch_n)
@@ -465,10 +576,32 @@ func _fishbone() -> void:
 	_blob(Vector2(56,54)+Vector2(0, 7*flip),Vector2(9.0,8.2),.27)
 	_blob(Vector2(28,55-7*flip),Vector2(11.0,9.0),.22)
 	_blob(Vector2(88,54-5*flip),Vector2(11.0,9.0),.22)
+	_fishbone_pack_trail(spine[1], spine[5], -flip, with_relief)
 	_site_targets = [[branch_n,"ruins"],[branch_s,"defense"],
 		[Vector2i(56,54)+Vector2i(0,roundi(7*flip)),"altar"],[Vector2i(25,50),"open"]]
 	_combat_targets = [[Vector2i(13,55),"ruins"],[Vector2i(28,50),"open"],[Vector2i(42,56),"ruins"],
 		[Vector2i(58,59),"open"],[Vector2i(70,60),"altar"],[Vector2i(88,55),"open"],[Vector2i(80,80),"ruins"]]
+
+func _fishbone_pack_trail(west: Vector2, east: Vector2, side: float, with_relief: bool) -> void:
+	# Take off from the inner shoulders of the two outer rings. Vary the
+	# location of the bend without consuming the event/encounter RNG stream.
+	var a := west + Vector2(8, 17.5 * side)
+	var b := east + Vector2(-8, 17.5 * side)
+	var shoulder := .43 + .12 * sin(_season)
+	var trail: Array[Vector2] = []
+	for n in 17:
+		var t := float(n) / 16.0
+		var bend := t / shoulder if t < shoulder else (1.0 - t) / (1.0 - shoulder)
+		var sway := 3.0 * sin(TAU * t) + (6.0 + 2.0 * cos(_season)) * smoothstep(0.0, 1.0, bend)
+		trail.append(a.lerp(b, t) - Vector2(0.0, side * sway))
+	_stroke(trail, 4.75 if with_relief else 3.5, true)
+	if with_relief:
+		# The detour is no longer a second thin corridor: one wide meadow
+		# on the OUTSIDE of its bend gives a pack room to peel away.
+		var meadow := trail[roundi(shoulder * 16)] + Vector2(0, side * 4.25)
+		_blob(meadow, Vector2(8.5, 7.25), .15)
+	# A passing place opens toward the outer bank, not into the fast lane.
+	_blob(trail[roundi(shoulder * 16)] + Vector2(0.0, side * 2.0), Vector2(6.7, 5.5), .25)
 
 func _fishbone_feeder(direction: Vector2i, target: Vector2i) -> void:
 	# Sliding seam mouths must not let diagonal entry paint through other

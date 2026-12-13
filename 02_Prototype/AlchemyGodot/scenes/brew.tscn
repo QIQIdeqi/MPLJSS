@@ -294,6 +294,7 @@ position = Vector2(248, 329)
 z_index = 2
 
 [node name="Sound" type="AudioStreamPlayer" parent="."]
+bus = &"SFX"
 volume_db = -12.0
 
 [node name="Title" type="Label" parent="Panel"]

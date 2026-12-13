@@ -41,6 +41,7 @@ func _sheet(key: String) -> Texture2D:
 
 
 func setup(info: Dictionary) -> void:
+	sample_height = info.get("surface_y", Callable())
 	id = String(info.skill_id)
 	event_name = String(info.event)
 	state = info.get("state", info)

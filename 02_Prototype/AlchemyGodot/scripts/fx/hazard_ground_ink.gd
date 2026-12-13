@@ -53,3 +53,88 @@ static func paint(layer: CanvasItem, at: Vector2, radius: float, tint: Color, ph
 		for piece: PackedVector2Array in pieces:
 			if piece.size() >= 3 and not Geometry2D.triangulate_polygon(piece).is_empty():
 				layer.draw_colored_polygon(piece, color)
+
+# Render in the same local physics pixels as the attack. The battle view
+# already projects this canvas onto GroundEffects in HD, including Wilds.
+const FLARE := Color("#fff0ba")
+
+static func _arc(at: Vector2, radius: float, start: float, sweep: float, steps: int) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in steps+1:
+		points.append(at + Vector2.from_angle(start + sweep*i/steps)*radius)
+	return points
+
+static func _stroke(layer: CanvasItem, shape: PackedVector2Array, tint: Color, progress: float) -> void:
+	var heat := smoothstep(0.72,1.0,progress)
+	var line := tint.lerp(FLARE,heat*0.12)
+	line.a = tint.a * (0.17+heat*0.12)
+	layer.draw_polyline(shape,line,0.85,true)
+
+static func radial(layer: CanvasItem, at: Vector2, radius: float, tint: Color, progress: float,
+		angle := 0.0, half := PI) -> void:
+	var t := clampf(progress,0.0,1.0)
+	var steps := 32 if half == PI else 16
+	var shape := _arc(at,radius,angle-half,half*2.0,steps)
+	if half < PI:
+		shape.append(at)
+	else:
+		shape.remove_at(steps)
+	layer.draw_colored_polygon(shape,Color(tint,0.068+0.049*t))
+	shape.append(shape[0])
+	_stroke(layer,shape,tint,t)
+
+static func footprint(layer: CanvasItem, polygon: PackedVector2Array, tint: Color, progress:float) -> void:
+	if polygon.size() < 3:
+		return
+	var t := clampf(progress,0.0,1.0)
+	layer.draw_colored_polygon(polygon,Color(tint,tint.a*(0.068+0.049*t)))
+	var perimeter := polygon.duplicate()
+	perimeter.append(polygon[0])
+	_stroke(layer,perimeter,tint,t)
+
+static func capsule(origin:Vector2, end:Vector2,radius:float) -> PackedVector2Array:
+	if origin.distance_squared_to(end) < 0.01:
+		var disc := _arc(origin,radius,0.0,TAU,32)
+		disc.remove_at(disc.size()-1)
+		return disc
+	var angle := origin.direction_to(end).angle()-PI*.5
+	var shape := _arc(origin,radius,angle+PI,PI,12)
+	shape.append_array(_arc(end,radius,angle,PI,12))
+	return shape
+
+# The footprint is the swept player-contact radius, not the enemy foot disc.
+static func rush(layer:CanvasItem, origin:Vector2, end:Vector2, radius:float,
+		tint:Color, progress:float, locked:=true) -> void:
+	footprint(layer,capsule(origin,end,radius),Color(tint,tint.a*(1.0 if locked else 0.70)),progress)
+
+static func swept(layer:CanvasItem,path:PackedVector2Array,radius:float,tint:Color,progress:float) -> void:
+	if path.size()<2:
+		return
+	var current := capsule(path[0],path[1],radius)
+	for i in range(2,path.size()):
+		var merged := Geometry2D.merge_polygons(current,capsule(path[i-1],path[i],radius))
+		if merged.size()==1:
+			current = merged[0]
+	footprint(layer,current,tint,progress)
+
+# A moving projectile occupies the current contact width, never the entire
+# line at once: thin dashed center path plus a very faint width/depth hint.
+static func tracer(layer: CanvasItem, origin: Vector2, end: Vector2, tint: Color, progress: float, radius:float) -> void:
+	if origin.distance_squared_to(end) < 1.0:
+		return
+	var side := origin.direction_to(end).orthogonal()*radius
+	var path := PackedVector2Array([origin-side,end-side,end+side,origin+side])
+	layer.draw_colored_polygon(path,Color(tint,0.048))
+	layer.draw_line(origin-side,end-side,Color(tint,0.11),0.85,true)
+	layer.draw_line(origin+side,end+side,Color(tint,0.11),0.85,true)
+	layer.draw_dashed_line(origin,end,Color(tint,0.28+0.12*clampf(progress,0.0,1.0)),1.10,8.5,true,true)
+
+# Clamping a ray's x/y independently would bend the preview at arena edges.
+static func ray_end(origin: Vector2, delta: Vector2, bounds: Rect2) -> Vector2:
+	var fraction := 1.0
+	for axis in 2:
+		if is_zero_approx(delta[axis]):
+			continue
+		var limit := bounds.end[axis] if delta[axis] > 0.0 else bounds.position[axis]
+		fraction = minf(fraction,(limit-origin[axis])/delta[axis])
+	return origin + delta*maxf(fraction,0.0)

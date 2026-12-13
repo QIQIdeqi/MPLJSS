@@ -55,4 +55,5 @@ layout_mode = 2
 text = "F 返回村庄"
 horizontal_alignment = 1
 [node name="Music" type="AudioStreamPlayer" parent="."]
+bus = &"Music"
 volume_db = -15

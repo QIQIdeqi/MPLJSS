@@ -32,6 +32,7 @@ enum Pose { IDLE, WALK, DEAD, DODGE }
 @export var clamp_to_battle_bounds := true
 @export_range(1, 8, 1) var dash_capacity := 1
 
+var play_tool: CanvasLayer
 var facing := Facing.DOWN
 var pose := Pose.IDLE
 var elapsed := 0.0
@@ -79,6 +80,7 @@ func _ready() -> void:
 	art.region_filter_clip_enabled = true
 	art.position.y = -FEET_OFFSET * art.scale.y
 	hurt_sound = AudioStreamPlayer.new()
+	hurt_sound.bus = &"SFX"
 	hurt_sound.name = "HurtSound"
 	hurt_sound.stream = HURT_SOUND
 	hurt_sound.volume_db = -10.0
@@ -160,6 +162,8 @@ func _physics_process(delta: float) -> void:
 		update_pose(Pose.DODGE, delta)
 		return
 	velocity = direction * DODGE_SPEED * _dodge_speed_scale if dodge > 0.0 else move * WALK_SPEED * walk_speed_scale * talent_walk_scale
+	if dodge <= 0.0 and is_instance_valid(play_tool) and OS.has_feature("editor") and not OS.has_feature("template") and not Engine.is_editor_hint():
+		velocity *= play_tool.walk_factor()
 	var knocked_back := knockback_time > 0.0
 	if knocked_back:
 		velocity = knockback

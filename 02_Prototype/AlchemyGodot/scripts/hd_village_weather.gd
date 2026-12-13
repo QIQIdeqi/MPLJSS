@@ -43,6 +43,7 @@ func _ready() -> void:
 	rain = make_precipitation(false)
 	snow = make_precipitation(true)
 	thunder = AudioStreamPlayer.new()
+	thunder.bus = &"SFX"
 	thunder.stream = THUNDER
 	thunder.volume_db = -14
 	add_child(thunder)

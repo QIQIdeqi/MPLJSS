@@ -63,7 +63,9 @@ func clip(from: Vector2, to: Vector2, radius: float = 9.0) -> Vector2:
 func segment_clear(from: Vector2, to: Vector2, radius: float = 9.0) -> bool:
 	return clip(from, to, radius).distance_squared_to(to) <= 0.1
 
-func solid_rectangles(include_border := true) -> Array[Rect2]:
+## Optional mask separates walk-only obstructions from walls. With no mask,
+## preserve the original cell union used by pathfinding and older maps.
+func solid_rectangles(include_border := true, gorge := PackedByteArray(), gorge_only := false) -> Array[Rect2]:
 	var active: Dictionary = {}
 	var out: Array[Rect2] = []
 	var pad := 2 if include_border else 0
@@ -72,6 +74,9 @@ func solid_rectangles(include_border := true) -> Array[Rect2]:
 		var start := -3
 		for x in range(-pad, dims.x+pad+1):
 			var solid := x < dims.x + pad and not is_open(x,y)
+			if solid and not gorge.is_empty():
+				var over_void := x >= 0 and x < dims.x and y >= 0 and y < dims.y and gorge[y*dims.x+x] != 0
+				solid = over_void == gorge_only
 			if solid and start == -3:
 				start = x
 			elif not solid and start != -3:

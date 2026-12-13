@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled;
 
 uniform sampler2D scene_reflection : source_color, filter_linear, repeat_disable;
+uniform bool reflection_enabled = false;
 uniform float wetness;
 uniform float rain_amount;
 uniform float clock;
@@ -43,7 +44,10 @@ void fragment() {
 		cos(ground_point.x * 9.0 - clock));
 	vec2 distortion = (flow + 3.0 * wake + 1.4 * drip * drop) / VIEWPORT_SIZE;
 	vec2 uv = clamp(vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + distortion, vec2(0.002), vec2(0.998));
-	vec3 reflection = texture(scene_reflection, uv).rgb;
+	vec3 reflection = vec3(0.30, 0.39, 0.39);
+	if (reflection_enabled) {
+		reflection = texture(scene_reflection, uv).rgb;
+	}
 	// Shallow water reveals more soil when seen from above. At grazing angles
 	// reflected scenery is stronger, including the silhouettes on the far bank.
 	vec3 eye = normalize(CAMERA_POSITION_WORLD - vec3(ground_point.x, NODE_POSITION_WORLD.y, ground_point.y));

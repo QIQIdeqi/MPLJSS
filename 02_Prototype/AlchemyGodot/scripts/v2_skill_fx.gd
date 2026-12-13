@@ -52,6 +52,8 @@ var lifetime := 0.0
 var world_radius := 0.6
 var launch_point := Vector2.ZERO
 var heading := Vector2.RIGHT
+var sample_height := Callable()
+var impact_point := Vector2.ZERO
 var body: Node3D
 var body_card: Sprite3D
 var echo_badge: Sprite2D
@@ -70,6 +72,8 @@ func start(info: Dictionary) -> void:
 	var pixel_range := skill_id == "sk_corrosive_flask"
 	launch_point = info.get("from", Vector2.ZERO)
 	var target: Vector2 = info.get("target", launch_point)
+	impact_point = target
+	sample_height = info.get("surface_y", Callable())
 	state = info.get("state", info.get("projectile", {}))
 	split_side = int(info.get("split_side", state.get("split_side", 0)))
 	if split_side != 0:
@@ -81,7 +85,7 @@ func start(info: Dictionary) -> void:
 	if skill_id == "sk_gravity_stone" and event_name == "impact":
 		radius_px = float(info.get("impact_radius", radius_px * 0.62))
 	world_radius = radius_px * WORLD_SCALE if radius_px > 0.0 else 0.42
-	position = _world_at(target)
+	position = _surface_at(target)
 	match event_name:
 		"flight":
 			if state.is_empty():
@@ -95,7 +99,7 @@ func start(info: Dictionary) -> void:
 				queue_free()
 				return
 			lifetime = -1.0
-			position = _world_at(state.get("pos", target))
+			position = _surface_at(state.get("pos", target))
 			if liquid_variant:
 				_make_acid_liquid()
 			elif pixel_range:
@@ -217,7 +221,7 @@ func _process(delta: float) -> void:
 		"flight":
 			_move_flight()
 		"zone_start":
-			position = _world_at(state.get("pos", Vector2.ZERO))
+			position = _surface_at(state.get("pos", Vector2.ZERO))
 			_update_zone()
 		"mark_start":
 			_move_mark()
@@ -269,6 +273,9 @@ func _move_flight() -> void:
 	if not direction.is_zero_approx():
 		heading = direction
 	position = _world_at(at)
+	var chord := launch_point.distance_to(impact_point)
+	var ratio := clampf(launch_point.distance_to(at) / maxf(chord,1.0),0.0,1.0)
+	position.y = lerpf(_elevation(launch_point),_elevation(impact_point),ratio)
 	body.rotation.y = -heading.angle()
 	body.position.y = 0.31
 	if skill_id == "sk_corrosive_flask" or skill_id == "sk_mist_flask":
@@ -344,13 +351,13 @@ func _move_mark() -> void:
 		if not is_instance_valid(victim) or victim.is_queued_for_deletion() or view == null:
 			echo_badge.hide()
 			return
-		position = _world_at(victim.global_position)
+		position = _surface_at(victim.global_position)
 		# Enemy cards tilt towards the camera. Project their actual top into the HUD.
 		var head := global_position + Vector3.UP.rotated(Vector3.RIGHT, deg_to_rad(-27.0)) * _head_pixels(victim) * WORLD_SCALE
 		echo_badge.visible = not view.is_position_behind(head)
 		echo_badge.position = view.unproject_position(head).round() + Vector2.UP * 20.0
 		return
-	position = _world_at(state.get("pos", launch_point))
+	position = _surface_at(state.get("pos", launch_point))
 	body.position = Vector3.UP * _mark_height(state)
 	var camera := _world_camera()
 	if camera:
@@ -440,7 +447,7 @@ func _hop(target: Vector2, from: Vector2) -> void:
 	var tint := PALETTE.light_color(skill_id) if metallic else PALETTE.main_color(skill_id)
 	if split_side != 0:
 		tint = tint.lerp(SPLIT_ALCHEMY_FX.branch_color(split_side), 0.57)
-	var previous := _world_at(from - target) + Vector3.UP * 0.27
+	var previous := _surface_at(from) - _surface_at(target) + Vector3.UP * 0.27
 	var end := Vector3.UP * 0.27
 	var sideways := Vector3.UP.cross(previous.direction_to(end))
 	var joint := previous.lerp(end, 0.45) + sideways * (0.075 if metallic else 0.0)
@@ -793,3 +800,9 @@ static func fallback_projectile(skill: String, state: Dictionary) -> AnimatedSpr
 
 static func _world_at(point: Vector2) -> Vector3:
 	return Vector3(point.x, 0.0, point.y) * WORLD_SCALE
+
+func _elevation(point: Vector2) -> float:
+	return float(sample_height.call(point)) * WORLD_SCALE if sample_height.is_valid() else 0.0
+
+func _surface_at(point: Vector2) -> Vector3:
+	return _world_at(point) + Vector3.UP * _elevation(point)

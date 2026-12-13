@@ -1,6 +1,8 @@
 extends "res://scripts/expedition_lab/encounters.gd"
 ## Geography is stable, combat remains the project's existing pack/XP system.
 const WILDS_PRESSURE := preload("res://scripts/expedition_rebuild/pressure_v5.gd")
+const LANES := preload("res://scripts/expedition_rebuild/spawn_lanes_v5.gd")
+const FEED_GAP := 0.31
 const ARRIVAL_WAIT := 0.70
 const WILDS_LIVE_CAP := 54
 const DISENGAGE_RANGE := 1050.0
@@ -11,6 +13,9 @@ const PULSE_ROUTE_STEP := 8.0
 const PULSE_ROUTE_ELBOW := 124.0
 const RETURN_SAFE_GAP := 52.0
 const RETURN_SCAN_INTERVAL := 0.25
+var _travel_anchor := Vector2.INF
+var _heading := Vector2.ZERO
+var _planning: LANES
 var _chunk_groups := {}
 var _dormant := {}
 var _residence := {}
@@ -25,6 +30,8 @@ var _detached_groups: Dictionary = {}
 
 func setup(source: Node, map: Dictionary) -> void:
 	super.setup(source,map)
+	_travel_anchor = Vector2.INF
+	_heading = Vector2.ZERO
 	_chunk_groups.clear()
 	_dormant.clear()
 	_pulse_ids.clear()
@@ -51,12 +58,21 @@ func advance(delta: float) -> void:
 			_resume_chunk_members(key)
 	_combat_clock += delta
 	_cull_disengaged(key)
+	var pos: Vector2 = field.player.position
+	if not _travel_anchor.is_finite() or _travel_anchor.distance_squared_to(pos) > 320.0 ** 2:
+		_heading = Vector2.ZERO
+		_travel_anchor = pos
+	elif _travel_anchor.distance_squared_to(pos) >= 24.0 ** 2:
+		_heading = _travel_anchor.direction_to(pos)
+		_travel_anchor = pos
 	_pulse(key,delta)
 	super.advance(delta)
 
 func sync_active_chunk(key: Vector2i) -> void:
 	if _combat_key_valid and _combat_key == key:
 		return
+	if _residence.has(_combat_key):
+		_residence[_combat_key].erase("feed")
 	_combat_key = key
 	_combat_key_valid = true
 	_resume_chunk_members(key)
@@ -230,6 +246,42 @@ func _spawn(group: Dictionary, at: Vector2, kind: int, elite: bool, arrival: boo
 func local_pressure(key: Vector2i, level: int) -> Dictionary:
 	return WILDS_PRESSURE.ambient(level,float(_residence.get(key,{}).get("age",0.0)))
 
+func _lanes(hero: Vector2) -> LANES:
+	var key: Vector2i = field.chunk_at(hero)
+	var lane := LANES.new()
+	lane.setup(field.chunks[key], field._chunk_space[key], hero, _heading)
+	var rt = field.world_events
+	if rt and rt.state in [rt.State.ACTIVE, rt.State.OFFERED]:
+		lane.reserved.append(rt.center)
+		for point: Vector2 in rt.targets:
+			lane.reserved.append(point)
+	return lane
+
+# Revalidate authored warnings at materialization. Never move a telegraph.
+func _positions(group: Dictionary, player_at: Vector2, count: int) -> Array[Vector2]:
+	_planning = _lanes(player_at)
+	var result := super._positions(group,player_at,count)
+	_planning = null
+	return result
+
+func _spawn_wave(group: Dictionary, point_of_view: Vector2) -> bool:
+	_planning = _lanes(point_of_view)
+	var spawned := super._spawn_wave(group,point_of_view)
+	_planning = null
+	return spawned
+
+func _valid_position(at: Vector2, player_at: Vector2, chosen: Array) -> bool:
+	if _planning != null and not _planning.allowed(at):
+		return false
+	if not super._valid_position(at, player_at, chosen):
+		return false
+	if _planning != null:
+		for entry: Dictionary in field.enemies:
+			if entry.has("world_event") and is_instance_valid(entry.body) and at.distance_squared_to(entry.body.position) < SPACING ** 2:
+				return false
+		return _reachable_pulse(player_at,at,_pulse_floor(player_at))
+	return true
+
 func _pulse(key: Vector2i, delta: float) -> void:
 	if not _pulse_ids.has(key):
 		return
@@ -246,8 +298,13 @@ func _pulse(key: Vector2i, delta: float) -> void:
 	memory.last_visit=now
 	memory.age=minf(WILDS_PRESSURE.DRAINED_AT,float(memory.age)+delta)
 	memory.next-=delta
-	if memory.next>0.0:
-		return
+	var feeding: bool = memory.has("feed") and memory.next > 0.0
+	if memory.next > 0.0:
+		if not feeding:
+			return
+		memory.feed.wait -= delta
+		if memory.feed.wait > 0.0:
+			return
 	var plan := local_pressure(key,field.level)
 	var pressure := 1.0
 	if field.world_events and field.world_events.state==field.world_events.State.ACTIVE:
@@ -260,27 +317,50 @@ func _pulse(key: Vector2i, delta: float) -> void:
 		var body: Node2D = entry.get("body")
 		if is_instance_valid(body) and (field.chunk_at(body.position)==key or player_at.distance_squared_to(body.position)<410.0*410.0):
 			local_count+=1
-	var count := mini(maxi(1,roundi(int(plan.batch)*pressure)),maxi(0,roundi(int(plan.cap)*pressure)-local_count))
-	count=mini(count,maxi(0,WILDS_LIVE_CAP-owned_enemies.size()-2))
-	memory.next=float(plan.interval)/sqrt(pressure)
-	if count<=0:
+	# A narrow road spends the SAME batch over short sub-pulses. No debt
+	# crosses a scheduled wave, a boundary or a changed event pressure.
+	var room := mini(roundi(int(plan.cap)*pressure)-local_count, WILDS_LIVE_CAP-owned_enemies.size()-2)
+	var batch := maxi(1,roundi(int(plan.batch)*pressure))
+	var serial := int(memory.serial)
+	var offset := 0
+	if feeding:
+		if pressure != memory.feed.pressure:
+			memory.erase("feed")
+			return
+		batch = memory.feed.left
+		serial = memory.feed.serial
+		offset = memory.feed.offset
+	else:
+		memory.next = float(plan.interval)/sqrt(pressure)
+	memory.erase("feed")
+	var count := mini(batch,room)
+	if count <= 0:
 		return
+	var lane := _lanes(player_at)
+	var take := lane.burst_size(count)
+	if take < count:
+		memory.feed = {"left":count-take, "offset":offset+take, "wait":FEED_GAP, "serial":serial, "pressure":pressure}
+	if not feeding:
+		memory.serial += 1
 	var group: Dictionary = _groups[_pulse_ids[key]]
 	var roller := RandomNumberGenerator.new()
-	roller.seed=hash([_seed,key,int(memory.serial),"ambience"])
-	memory.serial+=1
-	var points := _pulse_positions(group.rect,player_at,count,roller)
+	roller.seed = hash([_seed,key,serial,batch,"lanes"])
+	var points := _pulse_positions(group.rect,player_at,take,roller,lane)
+	# Terrain rejection and delayed batches must not reroll the enemy mix.
+	roller.seed = hash([_seed,key,serial,"ambience"])
+	for skip in offset:
+		roller.randf()
 	for i in points.size():
 		var row = field.enemy_config.pick_row(field.level,roller.randf())
 		if row==null:
 			continue
-		var entry := _spawn(group,points[i],int(row.kind),false,true,i)
+		var entry := _spawn(group,points[i],int(row.kind),false,true,offset+i)
 		if not entry.is_empty():
 			memory.spawned+=1
-	if points.is_empty():
+	if points.is_empty() and not feeding:
 		memory.next=minf(float(memory.next),1.65)
 
-func _pulse_positions(rect: Rect2, hero: Vector2, count: int, roller: RandomNumberGenerator) -> Array[Vector2]:
+func _pulse_positions(rect: Rect2, hero: Vector2, count: int, roller: RandomNumberGenerator, lane: LANES = null) -> Array[Vector2]:
 	var positions: Array[Vector2] = []
 	var heading := roller.randf()*TAU
 	var inset := rect.grow(-26.0)
@@ -292,9 +372,17 @@ func _pulse_positions(rect: Rect2, hero: Vector2, count: int, roller: RandomNumb
 		var mob: Node2D = entry.get("body")
 		if is_instance_valid(mob) and mob.position.distance_squared_to(hero)<600.0*600.0:
 			nearby.append(mob.position)
+	var attempt := 0
 	for chance in count*15+20:
-		var bearing := heading+roller.randf_range(-.72,.72)+((chance%2)*1.85) if chance<count*6 else roller.randf()*TAU
-		var p := hero+Vector2.from_angle(bearing)*roller.randf_range(224.0,414.0)
+		var p: Vector2
+		if lane:
+			p = lane.candidate(roller,positions.size() + int(attempt > 12),attempt)
+			attempt += 1
+			if not lane.allowed(p):
+				continue
+		else:
+			var bearing := heading+roller.randf_range(-.72,.72)+((chance%2)*1.85) if chance<count*6 else roller.randf()*TAU
+			p = hero+Vector2.from_angle(bearing)*roller.randf_range(224.0,414.0)
 		if not inset.has_point(p) or not _valid_position(p,hero,positions):
 			continue
 		if nearby.any(func(other: Vector2) -> bool: return p.distance_squared_to(other)<36.0*36.0):
@@ -302,6 +390,7 @@ func _pulse_positions(rect: Rect2, hero: Vector2, count: int, roller: RandomNumb
 		if not _reachable_pulse(hero,p,floor_mask):
 			continue
 		positions.append(p)
+		attempt = 0
 		if positions.size()>=count:
 			break
 	return positions

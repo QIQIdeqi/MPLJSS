@@ -11,6 +11,7 @@ var _material := StandardMaterial3D.new()
 var _cards: Array[Sprite3D] = []
 var _glows: Array[MeshInstance3D] = []
 var _glow_quad := QuadMesh.new()
+var _sample_height := Callable()
 
 
 func _ready() -> void:
@@ -30,6 +31,7 @@ func _ready() -> void:
 
 
 func show_effect(info: Dictionary) -> void:
+	_sample_height = info.get("surface_y",Callable())
 	_fx.show_effect(info)
 
 
@@ -135,5 +137,6 @@ func _render_glows() -> void:
 		material.set_shader_parameter("strength", info.strength)
 
 
-static func _world(point: Vector2, height: float) -> Vector3:
-	return Vector3(point.x, height, point.y) * WORLD_SCALE
+func _world(point: Vector2, height: float) -> Vector3:
+	var elevation := float(_sample_height.call(point)) if _sample_height.is_valid() else 0.0
+	return Vector3(point.x, height+elevation, point.y) * WORLD_SCALE

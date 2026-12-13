@@ -4,6 +4,7 @@ enum ViewAngle { LOW, MID, OVERHEAD }
 
 const LANDSCAPE := preload("res://scripts/hd_battle_landscape.gd")
 const PORTAL_LIGHT := preload("res://shaders/hd_battle_portal_light.gdshader")
+const SURFACE_INK := preload("res://shaders/hd_battle_surface_ink.gdshader")
 const EVENT_GROUND_SHADER := preload("res://shaders/hd_battle_event_ground.gdshader")
 const BOUNDARY_SHADER := preload("res://shaders/hd_battle_boundary.gdshader")
 const GLOW := preload("res://scenes/fx/glow.tres")
@@ -71,8 +72,74 @@ var _damage_serial := 0
 var _hit_burst_frame := -1
 var _hit_bursts := 0
 
+var _ground_patches: Array[MeshInstance3D] = []
+var _surface_ink: ShaderMaterial
+var _draped := false
+var _ring_elevated := false
+var _ring_heights := {}
+
 static func world_at(point: Vector2) -> Vector3:
 	return Vector3(point.x, 0.0, point.y) * UNITS_PER_PIXEL
+
+# Absolute gameplay positions only. Directions and offsets use world_at().
+func surface_at(point: Vector2) -> Vector3:
+	var at := world_at(point)
+	if field:
+		at.y = field.surface_height_px(point)*UNITS_PER_PIXEL
+	return at
+
+
+# Surface patches belong to streamed ground instances, not the HUD. Reuse
+# mesh RIDs and one shared shader per pass. Flat maps use the old single quad.
+func register_surface_mesh(ground: MeshInstance3D) -> void:
+	_ground_patches.append(ground)
+	_previous_event_rings.clear()
+
+
+func _overlay_patch(ground: MeshInstance3D, label: String, material: Material, lift: float) -> MeshInstance3D:
+	var patch := MeshInstance3D.new()
+	patch.name = label
+	patch.mesh = ground.mesh
+	patch.position.y = lift - ground.position.y
+	patch.material_override = material
+	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ground.add_child(patch)
+	return patch
+
+
+func _sync_ground_ink(player_at: Vector3) -> void:
+	var elevated: bool = field.has_elevated_surface()
+	var active := false
+	for i in range(_ground_patches.size()-1,-1,-1):
+		var ground := _ground_patches[i]
+		if not is_instance_valid(ground):
+			_ground_patches.remove_at(i)
+			continue
+		var fx := ground.get_node_or_null("SurfaceEffects") as MeshInstance3D
+		var marks := ground.get_node_or_null("SurfaceHints") as MeshInstance3D
+		if elevated and ground.is_visible_in_tree():
+			active = true
+			if not fx:
+				if not _surface_ink:
+					_surface_ink = ShaderMaterial.new()
+					_surface_ink.shader = SURFACE_INK
+					_surface_ink.render_priority = 1
+					_surface_ink.set_shader_parameter("effects",ground_effect_overlay.mesh.material.albedo_texture)
+					_surface_ink.set_shader_parameter("span",field.MAP.size*UNITS_PER_PIXEL)
+				fx = _overlay_patch(ground,"SurfaceEffects",_surface_ink,0.035)
+			if event_ground_active and not marks:
+				marks = _overlay_patch(ground,"SurfaceHints",event_ground_overlay.material_override,0.014)
+		if fx:
+			fx.visible = elevated
+		if marks:
+			marks.visible = elevated and event_ground_active
+	_draped = active
+	if active:
+		_surface_ink.set_shader_parameter("focus_xz",Vector2(player_at.x,player_at.z))
+	ground_effect_overlay.visible = not active
+	if event_ground_overlay:
+		event_ground_overlay.visible = event_ground_active and not active
+
 
 func setup(source: Node2D, canvas_texture: Texture2D) -> void:
 	field = source
@@ -111,7 +178,7 @@ func setup(source: Node2D, canvas_texture: Texture2D) -> void:
 	quad.material = material
 	overlay.mesh = quad
 	overlay.rotation_degrees.x = -90.0
-	overlay.position = world_at(field.MAP.get_center()) + Vector3.UP * 0.035
+	overlay.position = surface_at(field.MAP.get_center()) + Vector3.UP * 0.035
 	overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(overlay)
 	ground_effect_overlay = overlay
@@ -142,12 +209,12 @@ func puddle_ground_height(xz: Vector2) -> float:
 	for area in rain_obstacles:
 		if area.has_point(xz):
 			return NAN
-	return 0.0
+	return surface_at(xz / UNITS_PER_PIXEL).y
 
 func _on_ground_step() -> void:
 	if field.ended or field.world_controls_blocked():
 		return
-	var feet := world_at(field.player.position)
+	var feet := surface_at(field.player.position)
 	play_ground_step(field.player, feet, dry_surface_at(Vector2(feet.x, feet.z)))
 
 ## Place the display over the flat landscape, but keep it in the normal world depth test.
@@ -165,20 +232,26 @@ func install_event_ground(capture: Texture2D) -> void:
 	overlay.render_priority = -100
 	event_ground_overlay.material_override = overlay
 	event_ground_overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	event_ground_overlay.position = world_at(field.player.position) + Vector3.UP * 0.014
+	event_ground_overlay.position = surface_at(field.player.position) + Vector3.UP * 0.014
 	add_child(event_ground_overlay)
 
 func set_event_ground_visible(active: bool) -> void:
+	var changed := active != event_ground_active
 	event_ground_active = active
-	event_ground_overlay.visible = active
+	event_ground_overlay.visible = active and not _draped
+	if changed and _draped:
+		_sync_ground_ink(surface_at(field.player.position))
 	if is_instance_valid(event_ring_geometry):
 		event_ring_geometry.visible = active and not _previous_event_rings.is_empty()
 
 ## Real XZ geometry. No view transform or screen-space approximation is used for the radius.
 ## The feather and stroke are both on the inner side of the exact gameplay radius.
 func set_event_ground_rings(rings: Array[Dictionary]) -> void:
-	if rings == _previous_event_rings:
+	var elevated: bool = field != null and field.has_elevated_surface()
+	if rings == _previous_event_rings and _ring_elevated == elevated:
 		return
+	_ring_elevated = elevated
+	_ring_heights.clear()
 	_previous_event_rings.assign(rings)
 	if rings.is_empty():
 		if is_instance_valid(event_ring_geometry):
@@ -207,6 +280,9 @@ func set_event_ground_rings(rings: Array[Dictionary]) -> void:
 	event_ring_mesh.clear_surfaces()
 	event_ring_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, event_ring_material)
 	for ring_data: Dictionary in rings:
+		if ring_data.has("lines"):
+			_event_boundary(ring_data.lines, origin, ring_data.width, ring_data.color)
+			continue
 		var center := world_at(ring_data.center) - origin + Vector3.UP * EVENT_RING_HEIGHT
 		var outside: float = float(ring_data.radius) * UNITS_PER_PIXEL
 		var shade: Color = ring_data.color
@@ -221,17 +297,45 @@ func set_event_ground_rings(rings: Array[Dictionary]) -> void:
 			var left := Vector3(a.x, 0.0, a.y)
 			var right := Vector3(b.x, 0.0, b.y)
 			if fill.a > 0.0:
+				# Subdivide the fan on slopes so the centre cannot cut through a hill.
+				var steps := maxi(1,ceili(inner / .24)) if elevated else 1
+				var step := inner / steps
 				_ring_vertex(center, fill)
-				_ring_vertex(center + left * inner, fill)
-				_ring_vertex(center + right * inner, fill)
+				_ring_vertex(center + left * step, fill)
+				_ring_vertex(center + right * step, fill)
+				for j in range(1,steps):
+					_ring_band(center,left,right,step*j,step*(j+1),fill,fill)
 			_ring_band(center, left, right, inner, inner + feather, fill, edge)
 			_ring_band(center, left, right, inner + feather, inner + feather * 2.0, edge, shade)
 			_ring_band(center, left, right, inner + feather * 2.0, outside - feather * 2.0, shade, shade)
 			_ring_band(center, left, right, outside - feather * 2.0, outside - feather, shade, edge)
 			_ring_band(center, left, right, outside - feather, outside, edge, Color(edge, 0.0))
 	event_ring_mesh.surface_end()
+	_ring_heights.clear()
+
+# Reuse the native ground mesh, depth testing and draw order of objective rings.
+func _event_boundary(lines: PackedVector2Array, origin: Vector3, width: float, tint: Color) -> void:
+	var fade := Color(tint, 0.0)
+	var lift := Vector3.UP * EVENT_RING_HEIGHT - origin
+	for i in range(0, lines.size(), 2):
+		var a := world_at(lines[i]) + lift
+		var b := world_at(lines[i + 1]) + lift
+		var side := (b - a).normalized().cross(Vector3.UP) * width * UNITS_PER_PIXEL * 0.5
+		for offset: Vector3 in [side, -side]:
+			_ring_vertex(a, tint)
+			_ring_vertex(b, tint)
+			_ring_vertex(a + offset, fade)
+			_ring_vertex(a + offset, fade)
+			_ring_vertex(b, tint)
+			_ring_vertex(b + offset, fade)
 
 func _ring_vertex(at: Vector3, color: Color) -> void:
+	if _ring_elevated:
+		var absolute := event_ring_geometry.position + at
+		var point := Vector2(absolute.x,absolute.z) / UNITS_PER_PIXEL
+		if not _ring_heights.has(point):
+			_ring_heights[point] = field.surface_height_px(point)*UNITS_PER_PIXEL
+		at.y += _ring_heights[point]
 	event_ring_mesh.surface_set_color(color)
 	event_ring_mesh.surface_add_vertex(at)
 
@@ -273,7 +377,7 @@ func update_boundary(bounds: Rect2) -> void:
 				var at_end := i == 2 or i == 4 or i == 5
 				surface.set_color(Color(1.0, 1.0, 1.0, alpha))
 				surface.set_uv(Vector2((distance + (side_length if at_end else 0.0)) / perimeter, 0.0))
-				surface.add_vertex(world_at(vertices[i]) + Vector3.UP * 0.024)
+				surface.add_vertex(surface_at(vertices[i]) + Vector3.UP * 0.024)
 			distance += side_length
 	boundary.mesh = surface.commit()
 
@@ -320,7 +424,7 @@ func rebuild() -> void:
 		update_boundary(field.player.movement_bounds)
 
 func screen_at(point: Vector2, height := 0.0) -> Vector2:
-	var target := world_at(point) + Vector3.UP * height
+	var target := surface_at(point) + Vector3.UP * height
 	var projected := camera.unproject_position(target)
 	if camera.is_position_behind(target):
 		return get_viewport().get_visible_rect().size - projected
@@ -333,22 +437,24 @@ func update_view(delta: float) -> void:
 	update_world_zoom(delta, field.stage_active and not field.ended and not field.boss_death
 			and not is_instance_valid(field.boss_victory) and not field.world_controls_blocked()
 			and not preview_environment_paused)
-	var player_at := world_at(field.player.position)
+	var player_at := surface_at(field.player.position)
 	if player_lantern:
 		player_lantern.position = player_at + Vector3(0.24, 0.69, 0.22)
 	if field.follows_player_combat_canvas() and ground_effect_overlay:
 		ground_effect_overlay.position = player_at + Vector3.UP * 0.035
 	if event_ground_overlay:
 		event_ground_overlay.position = player_at + Vector3.UP * 0.014
+	if ground_effect_overlay and (not _ground_patches.is_empty() or _draped):
+		_sync_ground_ink(player_at)
 	var player_focus := player_at + Vector3.UP * 0.39
 	var boss_focus := player_focus
 	var goal := player_focus
 	var distance_scale := 1.0
 	if is_instance_valid(field.boss_victory):
-		goal = player_focus.lerp(world_at(field.boss_victory.origin) + Vector3.UP * 0.67, 0.71)
+		goal = player_focus.lerp(surface_at(field.boss_victory.origin) + Vector3.UP * 0.67, 0.71)
 		distance_scale = 1.13
 	elif is_instance_valid(field.boss) and is_instance_valid(field.boss.body) and not field.ended:
-		var boss_at := world_at(field.boss.body.position)
+		var boss_at := surface_at(field.boss.body.position)
 		var spacing := player_at.distance_to(boss_at)
 		if field.boss.preparation > 0.0 or spacing < 3.2:
 			boss_focus = boss_at + Vector3.UP * 0.48
@@ -431,7 +537,7 @@ func update_actor_cards() -> void:
 		if not portal_beam:
 			portal_beam = make_portal_beam()
 		var strike := pow(1.0 - clampf(field.boss_gate_reveal_age / 1.02, 0.0, 1.0), 2.0)
-		portal_beam.position = world_at(field.portal.position) + Vector3.UP * lerpf(1.9, 3.0, strike)
+		portal_beam.position = surface_at(field.portal.position) + Vector3.UP * lerpf(1.9, 3.0, strike)
 		portal_beam.scale = Vector3(lerpf(2.5, 7.8, strike), lerpf(20.0, 38.0, strike), 1.0)
 		portal_beam.modulate = Color(0.61, 0.95, 1.0, lerpf(0.31, 0.88, strike))
 	if portal_beam:
@@ -479,7 +585,7 @@ func _update_loot_card(source: Sprite2D, height: float, live: Dictionary[int, bo
 			motes_2d.emitting = false
 	if not source.visible or not source.texture:
 		return
-	var pos := world_at(source.position) + Vector3.UP * height
+	var pos := surface_at(source.position) + Vector3.UP * height
 	for plane in planes:
 		if plane.distance_to(pos) > LOOT_FRUSTUM_MARGIN:
 			return
@@ -587,7 +693,7 @@ func update_effect_cards(effect: Node2D, live: Dictionary[int, bool], height: fl
 		var card := update_card(effect.cards[i], effect.global_position, live, true)
 		if not card:
 			continue
-		card.position.y = height
+		card.position.y += height
 		if grounded_portal:
 			# The Portal atlas artwork ends near row 108 of its 116px frame.
 			# Anchor that painted foot to the actual event center in 3D.
@@ -609,7 +715,7 @@ func raise_attack(impact: Node2D, from: Vector2, at: Vector2, tint: Color) -> vo
 	var fade := Gradient.new()
 	fade.colors = PackedColorArray([tint, Color(tint, 0.0)])
 	var trail := add_particles(attack_effects, fade)
-	trail.position = world_at(from) + Vector3.UP * 0.34
+	trail.position = surface_at(from) + Vector3.UP * 0.34
 	trail.amount = 14
 	trail.lifetime = 0.25
 	trail.spread = 180.0
@@ -617,7 +723,7 @@ func raise_attack(impact: Node2D, from: Vector2, at: Vector2, tint: Color) -> vo
 	trail.initial_velocity_max = 0.26
 	trail.emitting = true
 	var travel := trail.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
-	travel.tween_property(trail, "position", world_at(at) + Vector3.UP * 0.24, 0.18)
+	travel.tween_property(trail, "position", surface_at(at) + Vector3.UP * 0.24, 0.18)
 	travel.tween_callback(trail.set_emitting.bind(false))
 	travel.tween_interval(trail.lifetime)
 	travel.tween_callback(trail.queue_free)
@@ -649,7 +755,7 @@ func show_skill_fx(info: Dictionary) -> void:
 	var split_side := int(info.get("split_side", state.get("split_side", 0)))
 	if event_name == "split_cast":
 		var fork := SPLIT_ALCHEMY_FX.new()
-		fork.position = world_at(from)
+		fork.position = surface_at(from)
 		_add_v2_effect(fork, skill_id, event_name)
 		fork.start_cast(from.direction_to(target))
 		return
@@ -664,7 +770,8 @@ func show_skill_fx(info: Dictionary) -> void:
 		if not state.is_empty():
 			var bottle := BLAST_FLASK_FLIGHT.new()
 			_add_v2_effect(bottle, skill_id, event_name)
-			bottle.start(state, from, target, Color("#ffd28f") if skill_id == "sk_brittle_mark" else Color.WHITE)
+			bottle.start(state, from, target, Color("#ffd28f") if skill_id == "sk_brittle_mark" else Color.WHITE,
+				info.get("surface_y", Callable()))
 			if split_side != 0:
 				var accent := SPLIT_ALCHEMY_FX.new()
 				bottle.set_meta("split_side", split_side)
@@ -674,7 +781,7 @@ func show_skill_fx(info: Dictionary) -> void:
 	if skill_id == "sk_blast_flask":
 		if event_name == "impact":
 			var impact := BLAST_FLASK_IMPACT.new()
-			impact.position = world_at(target)
+			impact.position = surface_at(target)
 			_add_v2_effect(impact, skill_id, event_name)
 			var blast_radius := float(state.get("radius", info.get("radius", radius)))
 			var edge := Color("#ffc373") if split_side == 0 else SPLIT_ALCHEMY_FX.branch_color(split_side)
@@ -737,7 +844,7 @@ func _track_projectile(state: Dictionary, tint: Color) -> void:
 	var node := Node3D.new()
 	node.name = "SkillProjectile"
 	attack_effects.add_child(node)
-	node.position = world_at(state.pos) + Vector3.UP * 0.34
+	node.position = surface_at(state.pos) + Vector3.UP * 0.34
 	var core := Sprite3D.new()
 	core.texture = GLOW
 	core.pixel_size = 18.0 * UNITS_PER_PIXEL / GLOW.get_width()
@@ -770,7 +877,7 @@ func _update_tracked_fx(delta: float) -> void:
 			clear.tween_callback(entry.node.queue_free)
 			tracked_projectiles.remove_at(i)
 			continue
-		entry.node.position = world_at(state.pos) + Vector3.UP * 0.34
+		entry.node.position = surface_at(state.pos) + Vector3.UP * 0.34
 		entry.particles.speed_scale = 1.0 if delta > 0.0 else 0.0
 
 func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0) -> void:
@@ -782,9 +889,10 @@ func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0) -> void:
 	if frame != _hit_burst_frame:
 		_hit_burst_frame = frame
 		_hit_bursts = 0
-	if _hit_bursts < 8:
+	var density := float(QUALITY.current().decorative_density)
+	if _hit_bursts < maxi(2, roundi(8.0*density)):
 		_hit_bursts += 1
-		_skill_burst(at, Color("#e9e3c2"), 7, 0.48, 0.14)
+		_skill_burst(at, Color("#e9e3c2"), maxi(2,roundi(7.0*density)), 0.48, 0.14)
 	var look := FLOAT_TEXT.classify(amount,basic_hit)
 	show_combat_text(at,look.text,look.ink,look)
 
@@ -811,7 +919,7 @@ func show_combat_text(at: Vector2, message: String, color: Color, look := {}) ->
 	var side := FLOAT_TEXT.drift(_damage_serial) * UNITS_PER_PIXEL if not look.is_empty() else 0.0
 	_damage_serial += 1
 	var camera_right := camera.global_transform.basis.x if is_instance_valid(camera) else Vector3.RIGHT
-	number.position = world_at(at) + Vector3.UP * 0.85 + camera_right * side
+	number.position = surface_at(at) + Vector3.UP * 0.85 + camera_right * side
 	var camera_up := camera.global_transform.basis.y if is_instance_valid(camera) else Vector3.UP
 	var font_size_px := number.font_size * number.pixel_size / UNITS_PER_PIXEL
 	var extent := Vector2(maxf(20, message.length() * font_size_px * 0.62 + 6.0), font_size_px + 5.0)
@@ -853,7 +961,7 @@ func _skill_sheet(at: Vector2, atlas: Texture2D, diameter_px: float) -> void:
 	effect.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	effect.shaded = false
 	effect.no_depth_test = true
-	effect.position = world_at(at) + Vector3.UP * 0.33
+	effect.position = surface_at(at) + Vector3.UP * 0.33
 	effect.animation_finished.connect(effect.queue_free)
 	attack_effects.add_child(effect)
 	effect.play("default")
@@ -867,7 +975,7 @@ func _add_v2_effect(effect: Node3D, skill_id: String, event_name: String) -> voi
 func _skill_travel(from: Vector2, to: Vector2, tint: Color, duration: float, amount: int,
 		scale: float, delay := 0.0) -> void:
 	var trail := add_particles(attack_effects, _skill_fade(tint))
-	trail.position = world_at(from) + Vector3.UP * 0.34
+	trail.position = surface_at(from) + Vector3.UP * 0.34
 	trail.amount = amount
 	trail.lifetime = maxf(duration, 0.08)
 	trail.spread = 22.0
@@ -879,14 +987,14 @@ func _skill_travel(from: Vector2, to: Vector2, tint: Color, duration: float, amo
 	if delay > 0.0:
 		travel.tween_interval(delay)
 	travel.tween_callback(trail.set_emitting.bind(true))
-	travel.tween_property(trail, "position", world_at(to) + Vector3.UP * 0.30, maxf(duration, 0.08))
+	travel.tween_property(trail, "position", surface_at(to) + Vector3.UP * 0.30, maxf(duration, 0.08))
 	travel.tween_callback(trail.set_emitting.bind(false))
 	travel.tween_interval(trail.lifetime)
 	travel.tween_callback(trail.queue_free)
 
 func _skill_burst(at: Vector2, tint: Color, amount: int, scale: float, lifetime := 0.36) -> void:
 	var burst := add_particles(attack_effects, _skill_fade(tint))
-	burst.position = world_at(at) + Vector3.UP * 0.27
+	burst.position = surface_at(at) + Vector3.UP * 0.27
 	burst.amount = amount
 	burst.lifetime = lifetime
 	burst.spread = 180.0
@@ -901,7 +1009,7 @@ func _skill_burst(at: Vector2, tint: Color, amount: int, scale: float, lifetime 
 
 func _skill_strike(at: Vector2, tint: Color, amount: int, scale: float) -> void:
 	var strike := add_particles(attack_effects, _skill_fade(tint))
-	strike.position = world_at(at) + Vector3.UP * 1.08
+	strike.position = surface_at(at) + Vector3.UP * 1.08
 	strike.amount = amount
 	strike.lifetime = 0.30
 	strike.direction = Vector3.DOWN
@@ -964,7 +1072,7 @@ func update_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool], pic
 		add_child(card)
 		actor_cards[id] = card
 		source.visibility_layer = SOURCE_HIDDEN_LAYER
-	card.position = world_at(at)
+	card.position = surface_at(at)
 	# Sprite2D's positive Y points down. Keep each source frame anchored at its gameplay feet.
 	var unit := maxf(absf(source.global_scale.y), 0.0001)
 	card.pixel_size = unit * UNITS_PER_PIXEL

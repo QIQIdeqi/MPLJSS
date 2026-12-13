@@ -1,5 +1,7 @@
 extends Node2D
 
+const BINDINGS := preload("res://scripts/settings/controls.gd")
+
 const FAMILY_HITS := preload("res://scripts/family_hit_traits.gd")
 const FIELD_ENEMY := preload("res://scripts/field_enemy.gd")
 const ENEMY_WAVES := preload("res://levels/enemy_wave_table.gd")
@@ -31,6 +33,7 @@ const TOWN_GUARD_ID := &"npc_guard_stay"
 const FOG_GATE_GUARD_WARNING := "外面危险，现在千万别出去。"
 const BREW := preload("res://scenes/brew.tscn")
 const BOSS := preload("res://scenes/boss_arena.tscn")
+const CONTACT_FEEDBACK := preload("res://scripts/run/combat_contact_feedback.gd")
 const FX := preload("res://scripts/battle_fx.gd")
 const SKILL_FX := preload("res://scripts/skill_fx.gd")
 const HAZARD_INK := preload("res://scripts/fx/hazard_ground_ink.gd")
@@ -158,7 +161,10 @@ var return_at_fog_gate := false
 const ENEMY_KILL_LABELS := ["骷髅", "蝙蝠", "蜘蛛", "狼", "史莱姆", "蘑菇怪", "水精灵"]
 var enemy_death_sound: AudioStreamPlayer
 var enemy_hit_sound: AudioStreamPlayer
+var contact_feedback: CONTACT_FEEDBACK
 var hit_sound_cooldown := 0.0
+var _last_hit_sound_weight := 0
+var _last_death_audio_msec := -1000
 var basic_projectiles: Array[Dictionary] = []
 var fallback_skill_visuals: Array[Dictionary] = []
 var inventory := [0, 0, 0, 0, 0, 0]
@@ -273,6 +279,21 @@ func chunk_at(at: Vector2) -> Vector2i:
 func follows_player_combat_canvas() -> bool:
 	return is_infinite_field()
 
+## XZ remains the movement space. Flat levels return zero and never
+## opt into height checks, keeping all existing adventure content intact.
+func surface_height_px(_at: Vector2) -> float:
+	return 0.0
+
+func has_elevated_surface() -> bool:
+	return false
+
+func ground_contact_between(from: Vector2, to: Vector2, tolerance := 30.0) -> bool:
+	return not has_elevated_surface() or absf(surface_height_px(from)-surface_height_px(to)) <= tolerance
+
+func ground_effect_reaches(from: Vector2, to: Vector2) -> bool:
+	return ground_contact_between(from,to)
+
+
 ## Optional shared navigation policy for authored layouts with real boundaries.
 func _terrain_enemy_goal(_entry: Dictionary, _target: Vector2) -> Vector2:
 	return Vector2.INF
@@ -368,7 +389,44 @@ func props_by_chunk() -> Dictionary:
 func profile_path() -> String:
 	return "" if OS.get_cmdline_user_args().has("--migration-test") else save_path
 
+func _refresh_bindings() -> void:
+	if talent_button:
+		talent_button.text = "炼金天赋 [%s]" % BINDINGS.label("talent_tree")
+	var controls := get_node_or_null("Interface/TownDialogue/Lines/Controls")
+	if controls:
+		controls.text = BINDINGS.label("interact") + " / 左键  继续     Esc  跳过"
+	var exit_hint := get_node_or_null("Interface/RunSettlement/Panel/Summary/Return")
+	if exit_hint:
+		exit_hint.text = BINDINGS.label("interact") + " 返回村庄"
+
+# The optional tool lives under addons/ (excluded from exported packs).
+# Never preload it, register it as an autoload, or use debug as a gate:
+# standalone debug exports also run on the template binary.
+var _play_tool: CanvasLayer
+
+func _editor_play() -> bool:
+	return OS.has_feature("editor") and not OS.has_feature("template") and not Engine.is_editor_hint()
+
+func _enter_tree() -> void:
+	if _editor_play():
+		ready.connect(_attach_play_tool, CONNECT_ONE_SHOT)
+
+func _attach_play_tool() -> void:
+	var path := "res://addons/editor_gm/panel.gd"
+	if not _editor_play() or not startup_complete or is_instance_valid(_play_tool) or not ResourceLoader.exists(path):
+		return
+	_play_tool = load(path).new()
+	add_child(_play_tool)
+	player.play_tool = _play_tool
+
+func _tool_active() -> bool:
+	return is_instance_valid(_play_tool) and _editor_play()
+
+func experience_award(amount: int) -> int:
+	return _play_tool.experience(amount) if _tool_active() else amount
+
 func _ready() -> void:
+	BINDINGS.watch(self)
 	if not OS.get_cmdline_user_args().has("--migration-test"):
 		var load_error := ProfileStore.load_save(save, save_path)
 		if load_error != OK and load_error != ERR_FILE_NOT_FOUND:
@@ -420,13 +478,18 @@ func _ready() -> void:
 			return
 		setup_enemy_hazards()
 		enemy_death_sound = AudioStreamPlayer.new()
+		enemy_death_sound.bus = &"SFX"
 		enemy_death_sound.stream = preload("res://audio/S_EnemyDeath.wav")
 		enemy_death_sound.volume_db = -16
 		add_child(enemy_death_sound)
 		enemy_hit_sound = AudioStreamPlayer.new()
+		enemy_hit_sound.bus = &"SFX"
 		enemy_hit_sound.stream = preload("res://audio/S_EnemyHit.wav")
 		enemy_hit_sound.volume_db = -13.0
 		add_child(enemy_hit_sound)
+		contact_feedback = CONTACT_FEEDBACK.new()
+		$Interface.add_child(contact_feedback)
+		contact_feedback.attach(self)
 		brew = BREW.instantiate()
 		$Interface.add_child(brew)
 		brew.attach(self)
@@ -435,6 +498,7 @@ func _ready() -> void:
 		$Interface.add_child(level_feedback)
 		level_feedback.setup(self)
 		level_sound = AudioStreamPlayer.new()
+		level_sound.bus = &"SFX"
 		level_sound.stream = preload("res://audio/S_BrewDone.wav")
 		level_sound.volume_db = -12.0
 		add_child(level_sound)
@@ -1062,7 +1126,7 @@ func town_priority_input(event: InputEvent) -> bool:
 	var cancel := event.is_action_pressed("ui_cancel", true)
 	var alchemy := event.is_action_pressed("alchemy", true)
 	var click: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed
-	var view_toggle: bool = event is InputEventKey and event.physical_keycode == KEY_V and event.pressed
+	var view_toggle: bool = BINDINGS.pressed(event, "view_angle")
 	if view_toggle and not cottage.active_building_id.is_empty():
 		get_viewport().set_input_as_handled()
 		return true
@@ -1288,7 +1352,7 @@ func _story_notice_choice(button: Dictionary, short: bool) -> String:
 
 func _story_notice_text(row: Dictionary, short: bool) -> String:
 	var brief := str(row.get("short", row.get("brief", "")))
-	return brief if short and not brief.is_empty() else str(row.get("text", ""))
+	return BINDINGS.story_hint(brief if short and not brief.is_empty() else str(row.get("text", "")))
 
 func show_town_locked_hint(id: StringName) -> void:
 	var lines: PackedStringArray
@@ -1441,6 +1505,11 @@ func _ask_return_to_menu() -> void:
 		menu_confirm_dialog.cancel_button_text = "留在这里"
 		menu_confirm_dialog.exclusive = true
 		menu_confirm_dialog.confirmed.connect(_leave_to_menu)
+		menu_confirm_dialog.add_button("设置", true, &"settings")
+		menu_confirm_dialog.custom_action.connect(func(action: StringName):
+			if action == &"settings":
+				menu_confirm_dialog.hide()
+				GameSettings.open_panel())
 		$Interface.add_child(menu_confirm_dialog)
 	if not menu_confirm_dialog.visible:
 		menu_confirm_dialog.popup_centered()
@@ -1519,7 +1588,7 @@ func _talk_to_town_npc(dialogue: Resource) -> void:
 		_apply_story_action({"kind":"play_dialogue", "id":String(dialogue.id)}, {"source":"system"})
 	elif town_done(dialogue.id):
 		if not dialogue.repeat_hint.is_empty():
-			show_town_speech(dialogue.repeat_hint, String(dialogue.npc_id), false)
+			show_town_speech(BINDINGS.story_hint(dialogue.repeat_hint), String(dialogue.npc_id), false)
 		else:
 			show_town_notice(town_objective())
 	elif _can_show_avg_fallback(dialogue):
@@ -1808,7 +1877,7 @@ func update_town(delta: float) -> void:
 	refresh_town_interaction_prompt()
 	# Keep only general controls in the persistent hint. The contextual F lives
 	# beside the object and is never duplicated in the corner.
-	hint.text = "" if quest_ui_suppressed() else "WASD 移动   ·   Q 炼金工房"
+	hint.text = "" if quest_ui_suppressed() else BINDINGS.movement() + " 移动   ·   " + BINDINGS.label("alchemy") + " 炼金工房"
 	hint.visible = not hint.text.is_empty()
 	_update_town_quest_ui(delta)
 
@@ -1919,7 +1988,7 @@ func town_objective() -> String:
 	if not step.is_empty():
 		var description := str(step.get("description", ""))
 		return description if not description.is_empty() else str(step.get("title", ""))
-	return "Q 炼金工房   ·   前往东侧雾门"
+	return BINDINGS.label("alchemy") + " 炼金工房   ·   前往东侧雾门"
 
 func _route_world_camera_wheel(event: InputEvent) -> bool:
 	if not event is InputEventMouseButton or not event.pressed or event.button_index not in [
@@ -2035,7 +2104,7 @@ func _physics_process(delta: float) -> void:
 	if ended or boss_death:
 		return
 	if boss:
-		hint.text = "准备 %d" % ceili(boss.preparation) if boss.preparation > 0 else boss.attack_hint() + "   ·   Space 闪避"
+		hint.text = "准备 %d" % ceili(boss.preparation) if boss.preparation > 0 else boss.attack_hint() + "   ·   " + BINDINGS.label("dodge") + " 闪避"
 		boss.advance(delta, player, hurt.bind(boss.body), burst, _reflect_enemy_shots, independent_field.boss_sweep)
 		boss.entry.windup = boss.windup_snapshot()
 		if ended or boss_death or boss.preparation > 0:
@@ -2089,10 +2158,12 @@ func _physics_process(delta: float) -> void:
 					if terrain_goal.is_finite():
 						goal = terrain_goal
 			var on_contact: Callable = world_events.hit_objective if raid else hurt.bind(body)
+			var aimed_decoy := false
 			if quality_battle and not raid:
 				var decoy_goal: Vector2 = quality_battle.runes.enemy_goal(entry, goal)
 				if decoy_goal.is_finite() and decoy_goal != goal:
 					goal = decoy_goal
+					aimed_decoy = true
 					target = actors.to_global(decoy_goal)
 					on_contact = func(_damage: float, _direction: Vector2) -> void: pass
 			var motion_limit := func(from: Vector2, to: Vector2) -> Vector2:
@@ -2103,9 +2174,22 @@ func _physics_process(delta: float) -> void:
 				reserve = _reserve_paced_attack.bind(body.kind)
 			elif world_events and entry.has("world_event") and entry.event_role != "elite":
 				reserve = world_events.reserve_attack
+			if body.kind in [FIELD_ENEMY.Kind.SPIDER,FIELD_ENEMY.Kind.WATER_SPIRIT]:
+				var limits := active_map_bounds()
+				body.warning_shot_bounds = Rect2(actors.to_global(limits.position),limits.size)
+				body.warning_shot_scale = quality_battle.effects.projectile_factor(entry,true) if quality_battle else 1.0
+			# Ranged attacks keep their own projectile/ground rules. Contact
+			# attacks re-check height at windup and at the actual strike.
+			var ground_check := Callable()
+			if has_elevated_surface() and body.kind in [FIELD_ENEMY.Kind.SKELETON,
+					FIELD_ENEMY.Kind.BAT,FIELD_ENEMY.Kind.SLIME]:
+				var contact_point := target
+				ground_check = func() -> bool:
+					var target_now: Vector2 = actors.to_local(contact_point) if raid or aimed_decoy else player.position
+					return ground_contact_between(body.position,target_now)
 			body.advance(delta, target, on_contact, fire_web.bind(body), slow,
 				actors.to_global(goal) if goal.is_finite() else goal, motion_limit,
-				reserve)
+				reserve, ground_check)
 			entry.windup = body.windup_snapshot()
 			if ended:
 				return
@@ -2137,6 +2221,8 @@ func _physics_process(delta: float) -> void:
 var _loot_ray := PhysicsRayQueryParameters2D.new()
 
 func _loot_path_clear(from: Vector2, to: Vector2) -> bool:
+	if not ground_contact_between(from,to,24.0):
+		return false
 	if from.is_equal_approx(to):
 		return true
 	_loot_ray.from = actors.to_global(from)
@@ -2161,7 +2247,7 @@ func _update_loot(delta: float) -> void:
 			if drop.kind == 0:
 				coins += 1
 			else:
-				xp += talent_run.orb_experience()
+				xp += experience_award(talent_run.orb_experience())
 				if quality_battle:
 					quality_battle.runes.on_xp_pickup()
 			if quality_battle:
@@ -2232,6 +2318,8 @@ func _quality_encounter_active() -> bool:
 	return false
 
 func advance_combat_skills(delta: float, basic_attack_enabled := true) -> void:
+	if _tool_active() and alchemy_system:
+		_play_tool.before_casts(alchemy_system.skills)
 	if quality_battle:
 		talent_run.battle_clock += delta
 		quality_battle.advance(delta, _quality_encounter_active())
@@ -2292,7 +2380,7 @@ func update_field_hint() -> void:
 	if pickup_notice_time > 0.0:
 		hint.text = pickup_notice if pickup_notice.begins_with("发现") else "获得  %s   ·   本局素材 %d" % [pickup_notice, _run_mat_total()]
 		return
-	hint.text = "" if quality_battle else "WASD 移动   ·   Space 闪避   ·   自动攻击   ·   素材 %d" % _run_mat_total()
+	hint.text = "" if quality_battle else BINDINGS.movement() + " 移动   ·   " + BINDINGS.label("dodge") + " 闪避   ·   自动攻击   ·   素材 %d" % _run_mat_total()
 
 func _run_mat_total() -> int:
 	return run_manager.ledger.total() if (run_manager and run_manager.ledger) else 0
@@ -2532,6 +2620,8 @@ func capture_run() -> Dictionary:
 		state.event_gate = boss_gate_progress.snapshot()
 	if world_events:
 		state.world_events = world_events.checkpoint()
+	if _tool_active():
+		_play_tool.sanitize_loadout(state)
 	return state
 
 func restore_run(state: Dictionary) -> void:
@@ -2755,6 +2845,9 @@ func on_synergy_effect(syn: Dictionary, at: Vector2) -> void:
 # 技能释放视觉表现（由 SkillManager 通过 alchemy_system 回调触发）
 # info: {"skill_id", "event", "from", "target", "color", "radius", "speed", "split_side", "state"}
 func play_skill_fx(info: Dictionary) -> void:
+	if has_elevated_surface():
+		info = info.duplicate()
+		info.surface_y = surface_height_px
 	var skill_id: String = String(info.get("skill_id", ""))
 	if skill_id == "magic_bolt" and info.get("state", {}).has("serial"):
 		if info.event != "cast":
@@ -2978,7 +3071,7 @@ func skill_action_context() -> Dictionary:
 		"walk_speed":player.WALK_SPEED * player.walk_speed_scale * player.talent_walk_scale, "dodge_ready":player.has_dash_charge(),
 		"facing":player.direction, "missing_health":maxf(0.0, max_health() - hp),
 		"heal":heal_player, "bounds":Rect2() if is_infinite_field() else player.movement_bounds,
-		"heal_feedback":_show_restored_health,
+		"heal_feedback":_show_restored_health, "ground_effect_reaches":ground_effect_reaches,
 		"clip_segment":_clip_combo_segment, "clip_walk":_clip_combo_walk,
 		"clip_skill_width":_clip_skill_width,
 		"valid_dew_ground":_combo_ground_clear, "valid_combo_ground":_combo_ground_clear,
@@ -2990,12 +3083,17 @@ func _bounded_combo_target(from: Vector2, target: Vector2) -> Vector2:
 	var bounds: Rect2 = active_map_bounds() if is_infinite_field() else player.movement_bounds
 	return alchemy_system.skills.combo_rules.clip({"bounds": bounds}, from, target)
 
+## Movement-only colliders never block a projectile (e.g. a gorge).
+func _shot_exclusions() -> Array[RID]:
+	return []
+
 func _clip_combo_segment(from: Vector2, target: Vector2) -> Vector2:
 	var end := _bounded_combo_target(from, target)
 	if from.is_equal_approx(end):
 		return end
 	var query := PhysicsRayQueryParameters2D.create(actors.to_global(from), actors.to_global(end), 1)
 	query.hit_from_inside = true
+	query.exclude = _shot_exclusions()
 	var hit := get_world_2d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return end
@@ -3029,6 +3127,7 @@ func _clip_skill_width(from: Vector2, target: Vector2, width: float) -> Vector2:
 	var query := PhysicsShapeQueryParameters2D.new()
 	query.shape = shape
 	query.collision_mask = 1
+	query.exclude = _shot_exclusions()
 	query.transform = actors.global_transform * Transform2D(dir.angle(), from)
 	var space := get_world_2d().direct_space_state
 	if not space.intersect_shape(query, 1).is_empty():
@@ -3125,6 +3224,8 @@ func _show_restored_health(amount: float, at: Vector2) -> void:
 func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null) -> bool:
 	if ended or boss_death or hurt_cooldown > 0 or player.dodge > 0 or amount <= 0.0:
 		return false
+	if _tool_active() and _play_tool.protected_player():
+		return false
 	hurt_cooldown = 0.55
 	var coat := independent_guard.mitigate(amount, player.position) if independent_guard else {}
 	var after_coat := float(coat.get("amount", amount))
@@ -3140,7 +3241,9 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 		received = quality_battle.effects.incoming(received)
 	var previous_hp := hp
 	hp = maxf(0.0, hp - received)
+	var incoming: Vector2 = player.position.direction_to(source.position) if is_instance_valid(source) else -knock_direction.normalized()
 	if hp < previous_hp:
+		_present_damage_taken(previous_hp - hp,incoming)
 		last_hp_loss_frame = Engine.get_physics_frames()
 		if quality_battle:
 			quality_battle.runes.on_player_hurt(previous_hp - hp)
@@ -3153,7 +3256,10 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 			show_combat_text(player.position, text, gold)
 	if skill_mobility:
 		skill_mobility.interrupt_dew()
-	player.show_hurt()
+	if hp < previous_hp:
+		player.show_hurt()
+	elif is_instance_valid(contact_feedback):
+		contact_feedback.blocked(incoming)
 	if hp <= 0 and _talent_revive():
 		return true
 	if hp <= 0:
@@ -3170,14 +3276,22 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 func resonance_settle_debt(amount: float) -> void:
 	if amount <= 0.0 or ended or hp <= 0.0 or boss_death:
 		return
+	if _tool_active() and _play_tool.protected_player():
+		return
 	var lost := minf(hp, amount)
 	hp -= lost
+	_present_damage_taken(lost,Vector2.ZERO)
 	last_hp_loss_frame = Engine.get_physics_frames()
 	quality_battle.runes.on_player_hurt(lost)
 	player.show_hurt()
 	if hp <= 0.0 and not _talent_revive():
 		player.show_death()
 		finish(false)
+
+func _present_damage_taken(amount:float, toward_source:Vector2) -> void:
+	if is_instance_valid(contact_feedback):
+		contact_feedback.received(amount,max_health(),toward_source)
+
 
 func resonance_hit_receipt(entry: Dictionary, cast: Dictionary, before: float, uncapped: float, actual: float) -> void:
 	if quality_battle and actual > 0.0 and not cast.is_empty() and not cast.get("resonance_derived", false):
@@ -3361,7 +3475,7 @@ func fire_web(at: Vector2, direction: Vector2, kind: int = FIELD_ENEMY.Kind.SPID
 				if entry.get("body") == source:
 					resonance_speed = quality_battle.effects.projectile_factor(entry, true)
 					break
-		web_shots.append({"position": at, "direction": direction, "remaining": 1.0 if water else 1.15,
+		web_shots.append({"position": at, "direction": direction, "remaining": FIELD_ENEMY.WATER_SHOT_SECONDS if water else FIELD_ENEMY.SPIDER_SHOT_SECONDS,
 			"water": water, "damage_multiplier": damage_multiplier, "source": source, "resonance_speed":resonance_speed})
 	web_layer.queue_redraw()
 
@@ -3375,7 +3489,7 @@ func advance_webs(delta: float) -> void:
 	for i in range(web_shots.size() - 1, -1, -1):
 		var shot := web_shots[i]
 		var at: Vector2 = shot.position
-		var speed := (330.0 if shot.water else 280.0) * float(shot.get("resonance_speed", 1.0))
+		var speed := (FIELD_ENEMY.WATER_SHOT_SPEED if shot.water else FIELD_ENEMY.SPIDER_SHOT_SPEED) * float(shot.get("resonance_speed", 1.0))
 		if quality_battle:
 			speed *= quality_battle.runes.projectile_speed_scale(actors.to_local(at))
 		var step: Vector2 = shot.direction * speed * minf(delta, shot.remaining)
@@ -3386,7 +3500,7 @@ func advance_webs(delta: float) -> void:
 		var player_at: Vector2 = player.global_position
 		var end: Vector2 = obstacle.get("position", goal)
 		var nearest := Geometry2D.get_closest_point_to_segment(player_at, at, end)
-		var hit_player := nearest.distance_squared_to(player_at) <= 15.0 * 15.0
+		var hit_player := nearest.distance_squared_to(player_at) <= FIELD_ENEMY.PROJECTILE_CONTACT_RADIUS ** 2
 		if hit_player and not obstacle.is_empty():
 			hit_player = (player_at - at).dot(shot.direction) < at.distance_to(end)
 		shot.remaining -= delta
@@ -3411,6 +3525,8 @@ func advance_spores(delta: float) -> void:
 		patch.next_hit -= delta
 		if patch.next_hit <= 0.0 and player.global_position.distance_squared_to(patch.position) <= FIELD_ENEMY.SPORE_RADIUS ** 2:
 			patch.next_hit = 0.68
+			if not ground_contact_between(actors.to_local(patch.position),player.position,28.0):
+				continue
 			if skill_mobility and skill_mobility.independent.hazard_safe(int(patch.get("id", -1)), player.position):
 				continue
 			hurt(FIELD_ENEMY.DAMAGE * float(patch.get("damage_multiplier", 1.0)), Vector2.ZERO,
@@ -3541,9 +3657,6 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 		return dealt
 	show_enemy_hit_feedback(entry, dealt)
 	if entry.hp > 0:
-		if hit_sound_cooldown <= 0.0:
-			_play_audio(enemy_hit_sound)
-			hit_sound_cooldown = .07
 		return dealt
 	var at := body.position
 	if quality_battle:
@@ -3562,7 +3675,7 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 	kills += 1
 	var label: String = boss.display_name if entry.boss else ENEMY_KILL_LABELS[body.kind]
 	kills_by_kind[label] = int(kills_by_kind.get(label, 0)) + 1
-	_play_audio(enemy_death_sound)
+	_play_enemy_death_sound(entry.get("boss",false) or entry.get("elite",false))
 	burst(at, Color(0.4, 0.8, 0.6))
 	if entry.boss:
 		defeated_art[body] = boss.art
@@ -3599,8 +3712,37 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 	add_pickup(at + Vector2(9, 0), 1)
 	return dealt
 
+func _play_enemy_death_sound(priority:bool=false) -> void:
+	if not is_instance_valid(enemy_death_sound):
+		return
+	var now := Time.get_ticks_msec()
+	if now - _last_death_audio_msec < (85 if priority else 175):
+		return
+	_last_death_audio_msec = now
+	enemy_death_sound.volume_db = -13.0 if priority else -17.0
+	_play_audio(enemy_death_sound)
+
+func _play_contact_sound(grade:int) -> void:
+	if not is_instance_valid(enemy_hit_sound) or grade >= CONTACT_FEEDBACK.Weight.FINISHER:
+		return
+	var heavy := grade == CONTACT_FEEDBACK.Weight.HEAVY
+	if hit_sound_cooldown > 0.0 and grade <= _last_hit_sound_weight:
+		return
+	_last_hit_sound_weight = grade
+	var variation := float(posmod(Engine.get_physics_frames(),7)-3)*.016
+	enemy_hit_sound.pitch_scale = (.83 if heavy else 1.04) + variation
+	enemy_hit_sound.volume_db = -9.5 if heavy else -15.0
+	hit_sound_cooldown = .108 if heavy else .075
+	_play_audio(enemy_hit_sound)
+
 func show_enemy_hit_feedback(entry: Dictionary, damage: float) -> void:
 	var body: Node2D = entry.body
+	var basic := basic_bolt_damage()
+	var dead := float(entry.get("hp",0.0)) <= 0.0
+	if damage > 0.0:
+		_play_contact_sound(CONTACT_FEEDBACK.weight_of(damage,basic,dead))
+	if is_instance_valid(contact_feedback):
+		contact_feedback.opponent(body.position,player.position,damage,basic,dead)
 	if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view):
 		hd_view.world_view.show_damage_feedback(body.position, damage, basic_bolt_damage())
 	else:
@@ -3615,9 +3757,8 @@ func remove_defeated(body: Node2D) -> void:
 	body.queue_free()
 
 func apply_skill_vulnerability(entry: Dictionary, damage: float) -> float:
-	if quality_battle:
-		return alchemy_system.skills.quality_vulnerable_damage(entry, damage)
-	return damage_with_vulnerability(entry, damage)
+	var resolved: float = alchemy_system.skills.quality_vulnerable_damage(entry, damage) if quality_battle else damage_with_vulnerability(entry, damage)
+	return _play_tool.outgoing(resolved, float(entry.hp)) if _tool_active() and resolved > 0.0 else resolved
 
 func damage_with_vulnerability(entry: Dictionary, damage: float) -> float:
 	if alchemy_system and alchemy_system.skills:

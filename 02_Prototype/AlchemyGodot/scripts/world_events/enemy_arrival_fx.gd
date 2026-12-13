@@ -2,11 +2,15 @@ extends Node2D
 ## A short, ground-space ink entrance. The field advances this on the same
 ## gameplay clock as the monster grace period; no nodes are spawned per mote.
 
+const QUALITY := preload("res://scripts/settings/quality_profile.gd")
 const HOLD_SECONDS := 1.0
 const INK := Color("#432d3c")
 const EDGE := Color("#d3ad75")
 const SCATTER := 6
 const DESPAWN_EPSILON := 0.00001
+
+static var _ink_ring: ArrayMesh
+static var _dust: ArrayMesh
 
 var progress := 0.0
 var phase := 0.0
@@ -63,6 +67,13 @@ func _draw() -> void:
 	var open := smoothstep(0.0, 0.38, progress)
 	var fade := 1.0 - smoothstep(0.48, 0.94, progress)
 	var radius := lerpf(9.0, 31.0, open)
+	if fade <= 0.0:
+		return
+	# Keep the artist's full-quality strokes. Lower settings share two meshes,
+	# not 13 separately antialiased primitives per monster at wave startup.
+	if QUALITY.current().decorative_density < 1.0:
+		_draw_shared_ink(radius, fade)
+		return
 	var ink_fill := Color(INK, 0.28 * fade)
 	draw_circle(Vector2.ZERO, lerpf(7.0, 19.0, open), ink_fill, true, -1.0, true)
 	for i in 3:
@@ -75,3 +86,43 @@ func _draw() -> void:
 		var at := direction * (13.0 + drift * (15.0 + posmod(i * 7, 8)))
 		var alpha := (0.60 if i % 2 == 0 else 0.43) * (1.0 - smoothstep(0.17, 0.72, progress))
 		draw_line(at, at - direction.orthogonal() * (2.0 + i % 3), Color(EDGE if i % 2 == 0 else INK, alpha), 2.1, true)
+
+
+func _draw_shared_ink(radius: float, fade: float) -> void:
+	if not _ink_ring:
+		_ink_ring = _build_ink(false)
+		_dust = _build_ink(true)
+	var ring := Transform2D(phase, Vector2.ZERO).scaled(Vector2.ONE * radius / 31.0)
+	draw_mesh(_ink_ring, null, ring, Color(1, 1, 1, fade))
+	if progress < 0.72:
+		var spread := lerpf(0.43, 1.0, smoothstep(0.03, 0.65, progress))
+		var dust := Transform2D(phase, Vector2.ZERO).scaled(Vector2.ONE * spread)
+		draw_mesh(_dust, null, dust, Color(1, 1, 1, 1.0 - smoothstep(0.17, 0.72, progress)))
+
+static func _build_ink(dust: bool) -> ArrayMesh:
+	var mesh := SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if dust:
+		for i in SCATTER:
+			var r := 28.0 + posmod(i * 7, 8)
+			var color := Color(EDGE, 0.60) if i % 2 == 0 else Color(INK, 0.43)
+			_band(mesh, r - 1.05, r + 1.05, i * TAU / SCATTER, (2.0 + i % 3) / r, 1, color)
+	else:
+		_band(mesh, 0.0, 19.0, 0.0, TAU, 32, Color(INK, 0.28))
+		for i in 3:
+			var a := float(i) * TAU / 3.0
+			_band(mesh, 29.65, 32.35, a, 1.31, 11, Color(INK, 0.66))
+			_band(mesh, 27.3, 28.7, a + 0.09, 0.92, 8, Color(EDGE, 0.72))
+	return mesh.commit()
+
+static func _band(mesh: SurfaceTool, inner: float, outer: float, angle: float,
+		sweep: float, segments: int, tint: Color) -> void:
+	mesh.set_color(tint)
+	for i in segments:
+		var a := Vector2.from_angle(angle + sweep * i / segments)
+		var b := Vector2.from_angle(angle + sweep * (i + 1) / segments)
+		var vertices := [a * inner, a * outer, b * outer]
+		if inner > 0.0:
+			vertices.append_array([b * outer, b * inner, a * inner])
+		for p: Vector2 in vertices:
+			mesh.add_vertex(Vector3(p.x, p.y, 0.0))

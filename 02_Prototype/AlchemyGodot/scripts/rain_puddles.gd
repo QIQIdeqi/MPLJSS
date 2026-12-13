@@ -12,6 +12,12 @@ const GrassField := preload("res://scripts/interactive_grass_field.gd")
 const MASK_SIZE := 384
 
 var wetness := 0.0
+var reflection_quality := 1.0:
+	set(value):
+		reflection_quality = clampf(value,0.0,1.0)
+		if is_instance_valid(_mirror_view) and reflection_quality == 0.0:
+			_mirror_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_material.set_shader_parameter("reflection_enabled",_mirror_view != null and reflection_quality > 0.0)
 var _clock := 0.0
 var _storm := 0
 var _seed := 0
@@ -48,6 +54,7 @@ func setup(camera: Camera3D, surface_height: Callable, seed_value: int) -> void:
 	_mirror_camera.current = true
 	_mirror_view.add_child(_mirror_camera)
 	_material.set_shader_parameter("scene_reflection", _mirror_view.get_texture())
+	_material.set_shader_parameter("reflection_enabled", reflection_quality > 0.0)
 	var rig := camera.get_parent()
 	for node in rig.find_children("*", "VisualInstance3D", true, false):
 		_mark_reflector(node)
@@ -88,7 +95,7 @@ func update_weather(feet: Vector3, rain: float, delta: float) -> void:
 	_material.set_shader_parameter("wetness", wetness)
 	_material.set_shader_parameter("rain_amount", rain)
 	_material.set_shader_parameter("clock", _clock)
-	if _mirror_view:
+	if _mirror_view and reflection_quality > 0.0:
 		_update_reflection(feet)
 
 func invalidate_layout(seed_value: int) -> void:
@@ -234,7 +241,7 @@ func step_at(feet: Vector3) -> bool:
 
 func _update_reflection(feet: Vector3) -> void:
 	var main_size := _camera.get_viewport().get_visible_rect().size
-	var size_px := Vector2i((main_size * minf(0.375, 512.0 / maxf(1.0, main_size.x))).round()).max(Vector2i(2,2))
+	var size_px := Vector2i((main_size * reflection_quality * minf(0.375, 512.0 / maxf(1.0, main_size.x))).round()).max(Vector2i(2,2))
 	if _mirror_view.size != size_px:
 		_mirror_view.size = size_px
 	# All pools near the actor share this capture. Choose the nearest wet
