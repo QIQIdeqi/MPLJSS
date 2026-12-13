@@ -1,7 +1,6 @@
 extends RefCounted
 ## Wilds-only budgets. Residence changes how many common enemies appear,
 ## never their stats, which still scale with character level.
-const ENEMY := preload("res://scripts/field_enemy.gd")
 const STANDARD_EVENT := preload("res://scripts/world_events/pressure.gd")
 const ORDINARY_LEVEL := preload("res://levels/ordinary_pressure.gd")
 const STARTER_ROUTE_XP := 55
@@ -29,7 +28,10 @@ static func _growth(level: int) -> float:
 
 static func skill_damage_scale(level: int) -> float:
 	var n := _growth(level)
-	return .55 + .18*n/(n+9.0)
+	# Quality skills use a fixed authored rank; leveling offers runes, not
+	# the old skill-rank multiplier. Keep their opening payload and give a
+	# small always-on gain independent of which three runes are offered.
+	return .95 + .20*n/(n+5.0)
 
 static func hero_hp(base: float, level: int) -> float:
 	var n := _growth(level)
@@ -43,13 +45,16 @@ static func ordinary_attacks(level: int) -> Vector2i:
 	var n := _growth(level)
 	return Vector2i(mini(6,3+floori(n/5.0)),1+int(n>=8.0))
 
-static func common_hp_scale(kind: int, level: int, from_event: bool) -> float:
-	var n := _growth(level)
-	if kind in [ENEMY.Kind.SLIME, ENEMY.Kind.BAT]:
-		# Trash still falls to a good area hit and makes the crowd readable.
-		return 1.0+.13*n/(n+7.0)
-	var hardening := (.98 if from_event else .81) if kind in [ENEMY.Kind.SKELETON,ENEMY.Kind.SPIDER] else (.94 if from_event else .70)
-	return 1.0+hardening*n/(n+2.5)*smoothstep(0.0,3.0,n)
+static func common_hp_scale(_kind: int, level: int, from_event: bool) -> float:
+	var n := ORDINARY_LEVEL.progress(level)
+	if from_event:
+		# A separate wave/role budget is already applied. Keep authored
+		# per-role HP and a small residual from the event curve.
+		return 1.0/(1.0+minf(.30,.023*n))
+	# The shared campaign curve already scales by archetype sturdiness.
+	# Remove its shared floor once; leave the sturdy delta and fixed terrain
+	# effective, without putting a second player-level factor on every mob.
+	return 1.0/(1.0+.089*n/(1.0+.018*n))
 
 
 static func _build_terrain_xp_by_level() -> PackedInt32Array:

@@ -1,5 +1,6 @@
 extends RefCounted
 ## One optional encounter at a time. References to enemies are held by field, not saved.
+const BOUNDARY := preload("res://scripts/world_events/boundary.gd")
 const C := preload("res://scripts/world_events/catalog.gd")
 const KarmaDraw := preload("res://scripts/world_events/karma_draw.gd")
 const Pressure := preload("res://scripts/world_events/pressure.gd")
@@ -107,6 +108,13 @@ func _spawn_points(site: Vector2, count: int, sector: bool, occupied: Array[Vect
 
 func _spawn_scan_radius() -> float:
 	return 380.0
+
+func activity_outline() -> PackedVector2Array:
+	return BOUNDARY.segments([BOUNDARY.circle(center, activity_range())])
+
+func pursuit_areas() -> Array[Rect2]:
+	# Normal event mobs leave with the event, not at a second distance.
+	return []
 
 func activity_range() -> float:
 	return ACTIVITY_RANGE

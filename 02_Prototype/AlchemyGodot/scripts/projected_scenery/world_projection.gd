@@ -2,6 +2,7 @@ extends RefCounted
 ## Scoping, material reuse and occlusion updates for village and world chunks.
 ## Gameplay continues to use original placement and collision objects.
 
+const MESH_GROUP := preload("res://scripts/projected_scenery/mesh_occluder.gd")
 const PROFILE := preload("res://scripts/projected_scenery/profile.gd")
 const GEOMETRY := preload("res://scripts/projected_scenery/card_geometry.gd")
 const OBJECT := preload("res://scripts/projected_scenery/card_object.gd")
@@ -9,6 +10,8 @@ const VILLAGE_MATERIAL := preload("res://scripts/hd_village_prop_snow.gdshader")
 const VILLAGE_CARD_MATERIAL := preload("res://shaders/village_painted_card.gdshader")
 const BLOSSOM_SHADER := preload("res://shaders/village_v2_bank_blossoms.gdshader")
 
+var occluded_coverage := preload("res://scripts/projected_object_fade.gd").OCCLUDED_COVERAGE
+var mesh_groups: Array[MESH_GROUP] = []
 var objects: Array[OBJECT] = []
 var geometry := GEOMETRY.new()
 var _shadow_materials: Dictionary[Texture2D, StandardMaterial3D] = {}
@@ -17,11 +20,15 @@ var _converted_materials: Dictionary[ShaderMaterial, ShaderMaterial] = {}
 
 
 func project(card: Sprite3D, role: String, shading: ShaderMaterial = null,
-		uniform_fade := false, occludes := true) -> OBJECT:
+		uniform_fade := false, occludes := true, authored: Dictionary = {}) -> OBJECT:
 	if card.texture == null or card.region_enabled or not card.visible:
 		return null
 	var kind := PROFILE.choose(role, card.texture, StringName(card.get_meta("projected_profile", &"")))
-	var data := geometry.build(card, kind)
+	var data := authored
+	if data.is_empty():
+		data = geometry.build(card, kind)
+	else:
+		kind = &"painted_facets"
 	if data.is_empty():
 		return null
 	var material := shading if shading else card.material_override as ShaderMaterial
@@ -39,6 +46,7 @@ func project(card: Sprite3D, role: String, shading: ShaderMaterial = null,
 			&"material_card_opacity" if material.shader == VILLAGE_CARD_MATERIAL else &"")
 	node.build(card, data, geometry.image_for(card.texture), material, shadow_for(card.texture),
 			kind, fade_uniform, occludes and material.shader != BLOSSOM_SHADER)
+	node.group_fade.occluded_coverage = occluded_coverage
 	objects.append(node)
 	return node
 
@@ -82,7 +90,18 @@ func shadow_for(texture: Texture2D) -> StandardMaterial3D:
 	return _shadow_materials[texture]
 
 
+func register_mesh_group(anchor: Node3D, translucent: Shader) -> void:
+	var group := MESH_GROUP.new()
+	group.group_fade.occluded_coverage = occluded_coverage
+	group.setup(anchor, translucent)
+	mesh_groups.append(group)
+
+
 func remove_scope(scope: Node) -> void:
+	for i in range(mesh_groups.size() - 1, -1, -1):
+		var anchor := mesh_groups[i].anchor
+		if not is_instance_valid(anchor) or anchor == scope or scope.is_ancestor_of(anchor):
+			mesh_groups.remove_at(i)
 	for i in range(objects.size() - 1, -1, -1):
 		if not is_instance_valid(objects[i]) or scope.is_ancestor_of(objects[i]):
 			objects.remove_at(i)
@@ -93,6 +112,8 @@ func update(eye: Vector3, feet: Vector3, height: float, delta: float) -> void:
 		return
 	var samples: Array[Vector3] = [feet + Vector3.UP * height * 0.84,
 		feet + Vector3(-0.12, height * 0.54, 0), feet + Vector3(0.12, height * 0.54, 0)]
+	for group in mesh_groups:
+		group.group_fade.update(group.blocks(eye, samples), delta)
 	for piece in objects:
 		if not is_instance_valid(piece):
 			continue

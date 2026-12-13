@@ -60,6 +60,17 @@ func run() -> void:
 	var launch: Vector2=f.player.position
 	var skull=f.enemy_config.row_for_kind(E.Kind.SKELETON)
 	var slime=f.enemy_config.row_for_kind(E.Kind.SLIME)
+	# Home biome: test the actual damage receipt and three-hit beginner rule.
+	f.level = 1
+	for kind in [E.Kind.SLIME, E.Kind.SKELETON]:
+		var opening: Dictionary = f.add_enemy_at(f.enemy_config.row_for_kind(kind), launch, 1.0, true)
+		var hp0: float = opening.hp
+		for _step in range(2):
+			f.damage_enemy(opening, f.basic_bolt_damage())
+		check(f.enemies.has(opening) and opening.hp > 0.0 and hp0 <= 3.0 * f.basic_bolt_damage(),
+			"an opening regular reaches exactly the third naked basic hit")
+		f.damage_enemy(opening, f.basic_bolt_damage())
+		check(not f.enemies.has(opening), "actual hit receipt kills the third-hit regular")
 	var matched_key := Vector2i(1,0)
 	var matched_level := CURVE.terrain_level(matched_key)
 	f.level=matched_level
@@ -68,11 +79,14 @@ func run() -> void:
 	var matched_at := matched_bounds.get_center()
 	var a: Dictionary=f.add_enemy_at(skull,matched_at+Vector2(24,0),1.0,true)
 	var b: Dictionary=f.add_enemy_at(slime,matched_at-Vector2(24,0),1.0,true)
-	check(f.alchemy_system.skills.add_skill(&"sk_blast_flask"),"first skill is learned by the real manager")
-	var runtime=f.alchemy_system.skills.runtime_for(&"sk_blast_flask")
+	var c: Dictionary=f.add_enemy_at(f.enemy_config.row_for_kind(E.Kind.WOLF),matched_at+Vector2(0,32),1.0,true)
+	var runtime=f.alchemy_system.skills.runtime_for(&"sk_soul_needle")
 	var raw:float=runtime.damage()
 	var would_hit:=raw*CURVE.skill_damage_scale(matched_level)
-	check(float(a.max_hp)>would_hit and float(b.max_hp)<would_hit, "equal-tier midline survives one rank-1 area hit, fodder does not")
+	check(float(a.max_hp)>would_hit and float(b.max_hp)>would_hit and float(c.max_hp)>would_hit + f.basic_bolt_damage(),
+		"same-tier starter does not one-shot a healthy mob; heavy keeps a distinct second-response breakpoint")
+	check(float(a.max_hp)<=would_hit + f.basic_bolt_damage() and float(b.max_hp)<=would_hit + f.basic_bolt_damage(),
+		"matched starter skill plus one basic hit can now finish common trash and the standard skeleton")
 	var hit:float=f.damage_brew_enemy(a,raw,0,1,Color.WHITE)
 	check(is_equal_approx(hit,would_hit) and a.hp>0.0 and is_equal_approx(a.hp, a.max_hp-hit), "real damage path applies the same coefficient")
 	var preview: UpgradeManager=f.alchemy_system.upgrades
@@ -81,6 +95,8 @@ func run() -> void:
 	check(damage_rows.size()==1 and is_equal_approx(damage_rows[0].before,would_hit),
 		"numeric skill comparison uses real stage damage")
 	check(is_equal_approx(BASE.bolt_damage(matched_level),f.basic_bolt_damage()),"baseline auto attack still has its independent scale")
+	check(is_equal_approx(CURVE.skill_damage_scale(1),.95) and CURVE.skill_damage_scale(4)>CURVE.skill_damage_scale(1),
+		"quality skill payload includes an unconditional early character power gain")
 	f.level=4
 	f.hp=34.0
 	f.heal_player(9999)

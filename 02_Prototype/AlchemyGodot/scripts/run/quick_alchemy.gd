@@ -142,7 +142,7 @@ func settle() -> bool:
 		"coins":
 			state.coins += draft.amount
 		"xp":
-			state.xp += draft.amount
+			state.xp += field.experience_award(draft.amount)
 		"material":
 			var ledger := RunMaterialLedger.new()
 			ledger.materials = state.materials

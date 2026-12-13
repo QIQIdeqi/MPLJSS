@@ -9,11 +9,16 @@ const BOTTLE_PIXEL_SIZE := 0.0045
 var projectile: Dictionary
 var launch_point: Vector2
 var travel_distance: float
+var terrain_launch := 0.0
+var terrain_impact := 0.0
 
-func start(state: Dictionary, from: Vector2, target: Vector2, tint := Color.WHITE) -> void:
+func start(state: Dictionary, from: Vector2, target: Vector2, tint := Color.WHITE, sample_height := Callable()) -> void:
 	projectile = state
 	launch_point = from
 	travel_distance = maxf(0.001, from.distance_to(target))
+	if sample_height.is_valid():
+		terrain_launch = float(sample_height.call(from)) * WORLD_UNITS_PER_PIXEL
+		terrain_impact = float(sample_height.call(target)) * WORLD_UNITS_PER_PIXEL
 	texture = PALETTE.texture_for(BOTTLE, "sk_blast_flask")
 	texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	pixel_size = BOTTLE_PIXEL_SIZE
@@ -29,7 +34,7 @@ func _process(_delta: float) -> void:
 		return
 	var at: Vector2 = projectile.pos
 	var progress := clampf(launch_point.distance_to(at) / travel_distance, 0.0, 1.0)
-	position = Vector3(at.x * WORLD_UNITS_PER_PIXEL, flight_height(progress), at.y * WORLD_UNITS_PER_PIXEL)
+	position = Vector3(at.x * WORLD_UNITS_PER_PIXEL, flight_height(progress) + lerpf(terrain_launch,terrain_impact,progress), at.y * WORLD_UNITS_PER_PIXEL)
 	rotation = Vector3(deg_to_rad(-27.0), 0.0, flight_roll(progress))
 
 static func flight_height(progress: float) -> float:

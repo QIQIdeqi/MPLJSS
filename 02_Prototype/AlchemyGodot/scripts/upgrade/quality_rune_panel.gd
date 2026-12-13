@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const BINDINGS := preload("res://scripts/settings/controls.gd")
+
 signal closed
 
 const RUNES := preload("res://scripts/skills/quality_runes.gd")
@@ -143,7 +145,7 @@ func _render_rewards() -> void:
 		var contents := VBoxContainer.new()
 		contents.add_theme_constant_override("separation",6)
 		wrap.add_child(contents)
-		_button(contents,"%d　%s"%[index+1,runes.NAMES[rune]],_select.bind(rune),rune==selected)
+		_button(contents,"%s　%s"%[BINDINGS.label("rune_%d" % (index+1)),runes.NAMES[rune]],_select.bind(rune),rune==selected)
 		var tag := ""
 		if q.get("fixed","") == rune:
 			tag = "首炉定纹"
@@ -410,11 +412,17 @@ func _equip(uid: String, host: String, index: int) -> void:
 	bag_uid = ""
 	_render()
 
+func _offer_index(event: InputEvent) -> int:
+	for index in 3:
+		if BINDINGS.pressed(event, "rune_%d" % (index+1)):
+			return index
+	return -1
+
 func _input(event: InputEvent) -> void:
 	if not visible or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	match event.keycode:
-		KEY_ESCAPE,KEY_Q:
+		_ when event.keycode == KEY_ESCAPE or BINDINGS.pressed(event, "alchemy"):
 			if not bag_uid.is_empty() or not talent_action.is_empty() or verify_decline or not select_host.is_empty() or not selected.is_empty():
 				bag_uid = ""
 				talent_action = ""
@@ -424,10 +432,10 @@ func _input(event: InputEvent) -> void:
 				_render()
 			else:
 				close()
-		KEY_1,KEY_2,KEY_3:
+		_ when _offer_index(event) >= 0:
 			if mode=="reward" and runes.has_pending():
 				var offers := runes.current_offers()
-				var index: int = event.keycode-KEY_1
+				var index: int = _offer_index(event)
 				if index<offers.size():
 					_select(offers[index])
 		KEY_LEFT,KEY_RIGHT,KEY_DOWN,KEY_UP:

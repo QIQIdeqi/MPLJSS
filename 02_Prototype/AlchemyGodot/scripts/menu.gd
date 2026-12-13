@@ -40,10 +40,12 @@ func _ready() -> void:
 	$Actions/Continue.pressed.connect(continue_game)
 	$Actions/Workshop.pressed.connect(open_workshop_trial)
 	$Actions/SkillTest.pressed.connect(open_skill_test)
+	$Actions/Settings.pressed.connect(GameSettings.open_panel.bind(false))
 	$Actions/Quit.pressed.connect(get_tree().quit)
 	refresh_continue()
 	$Actions/Start.grab_focus()
 	var music := AudioStreamPlayer.new()
+	music.bus = &"Music"
 	add_child(music)
 	music.stream = preload("res://audio/Music_Menu.wav")
 	var loop := music.stream.duplicate() as AudioStreamWAV

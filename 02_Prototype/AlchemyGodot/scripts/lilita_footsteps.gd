@@ -20,6 +20,7 @@ var rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	for side in ["Left", "Right"]:
 		var voice := AudioStreamPlayer.new()
+		voice.bus = &"SFX"
 		voice.name = side
 		add_child(voice)
 		voices.append(voice)

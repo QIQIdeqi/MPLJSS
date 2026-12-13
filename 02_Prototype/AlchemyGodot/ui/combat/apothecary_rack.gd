@@ -1,4 +1,6 @@
 extends Control
+
+const BINDINGS := preload("res://scripts/settings/controls.gd")
 ## Both the arena and the campaign use the same compact, read-only battle view.
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
@@ -380,7 +382,7 @@ func _update_tip() -> void:
 			detail = "%s · 符文位 %d / 5" % [host,hovered_rune+1]
 			if item.is_empty():
 				heading = "空符文位"
-				body = "按 Q 查看可装备的符文。"
+				body = "按 %s 查看可装备的符文。" % BINDINGS.label("alchemy")
 			else:
 				var rune := str(item.rune)
 				heading = "%s %s" % [RUNES.NAMES[rune],["Ⅰ","Ⅱ","Ⅲ"][clampi(item.level-1,0,2)]]

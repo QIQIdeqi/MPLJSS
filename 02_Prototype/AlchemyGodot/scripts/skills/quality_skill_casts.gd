@@ -50,6 +50,11 @@ static func _targets(m, at: Vector2, reach: float, enemies: Array) -> Array:
 	list.sort_custom(func(a, b): return at.distance_squared_to(a.body.position) < at.distance_squared_to(b.body.position))
 	return list
 
+static func _ground_allowed(context: Dictionary, at: Vector2, target: Vector2) -> bool:
+	var covers: Callable = context.get("ground_effect_reaches",Callable())
+	return not covers.is_valid() or bool(covers.call(at,target))
+
+
 static func _ratio(e: Dictionary) -> float:
 	return float(e.hp) / maxf(float(e.get("max_hp", e.hp)), 1.0)
 
@@ -60,6 +65,8 @@ static func try_cast(m, rt: SkillRuntime, origin: Vector2, enemies: Array, conte
 	if not id in CAT.NEW_IDS and not trap and not focus:
 		return false
 	var targets := _targets(m, origin, rt.range_px() * m.stat_factor(rt, "cast_range"), enemies)
+	if not focus and id in [WEIR,ANVIL,REED,"sk_blast_flask","sk_copper_stamp","sk_geode_jaws"]:
+		targets = targets.filter(func(e): return _ground_allowed(context,origin,e.body.position))
 	if targets.is_empty():
 		return true
 	if id == BANDAGE and float(context.get("missing_health", 0.0)) <= 0.0 and m.rune_rank(id, "store") == 0:
@@ -213,6 +220,8 @@ static func advance(m, s: Dictionary, dt: float, player: Vector2, enemies: Array
 				if not m._living(e):
 					continue
 				var offset: Vector2 = e.body.position - s.pos
+				if not _ground_allowed(context,s.pos,e.body.position):
+					continue
 				if absf(offset.dot(s.dir)) <= 1.4 * U and absf(offset.cross(s.dir)) <= s.radius:
 					inside.append(e)
 					var extra_width := absf(offset.cross(s.dir)) > float(s.radius) / float(s.area_scale)
@@ -254,6 +263,8 @@ static func advance(m, s: Dictionary, dt: float, player: Vector2, enemies: Array
 			var fringe: Array = []
 			var scale: float = s.area_scale
 			for e in _targets(m, s.pos, 1.5 * U * scale, enemies):
+				if not _ground_allowed(context,s.pos,e.body.position):
+					continue
 				var offset: Vector2 = e.body.position - s.pos
 				if offset.dot(s.dir) >= -16 * scale and absf(offset.cross(s.dir)) < 0.75 * U * scale:
 					caught.append(e)
@@ -310,7 +321,8 @@ static func advance(m, s: Dictionary, dt: float, player: Vector2, enemies: Array
 			if s.step == 0:
 				s.step = 1
 				var at: Vector2 = s.origin
-				var caught := _targets(m, at, s.radius, enemies)
+				var caught := _targets(m, at, s.radius, enemies).filter(
+					func(e): return _ground_allowed(context,at,e.body.position))
 				var base_radius := float(s.radius) / float(s.area_scale)
 				var fringe := caught.filter(func(e): return at.distance_to(e.body.position) > base_radius)
 				if id == m.BLAST_FLASK:

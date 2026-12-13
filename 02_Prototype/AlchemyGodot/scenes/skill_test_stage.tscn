@@ -32,4 +32,5 @@ script = ExtResource("health")
 visible = false
 
 [node name="Music" type="AudioStreamPlayer" parent="." unique_id=2147325388]
+bus = &"Music"
 volume_db = -22.0

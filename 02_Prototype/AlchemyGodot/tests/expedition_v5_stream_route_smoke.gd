@@ -132,6 +132,7 @@ func run() -> void:
 			and field.lab_can_walk(gate_pos, 12.0), "retreat reattaches the same collision/art before restoring player control")
 	else:
 		check(false, "fixture has a legal distant boss gate")
+	_verify_elevation(host)
 	print("WILDS STREAM + ROUTE %d/%d" % [checks-failures,checks])
 	quit(int(failures > 0))
 
@@ -155,6 +156,32 @@ func _passable_east_seam(chunk: Dictionary) -> Vector2:
 	return Vector2.INF
 
 
+func _verify_elevation(host: Node3D) -> void:
+	const CHUNK := preload("res://scripts/expedition_rebuild/terrain_chunk_v5.gd")
+	const ELEVATION := preload("res://scripts/expedition_rebuild/terrain_surface_v5.gd")
+	var sample := CHUNK.generate(26, Vector2i(2,0))
+	var prep := V5_ART.prepare_ground(sample,0.01)
+	var painter := V5_ART.new()
+	var painted: Node3D = painter.begin_chunk(host,sample,0.01,prep)
+	painter.paint_next()
+	var rect := ground_bounds(painted)
+	check(rect.position.is_equal_approx(sample.grid.origin*0.01) and rect.size.is_equal_approx(sample.bounds.size*0.01),
+		"elevated terrain retains the entire world footprint")
+	var ground := painted.get_node("ContinuousWalkMaskGround") as MeshInstance3D
+	check(ground.mesh is ArrayMesh and ground.mesh.get_aabb().size.y > 0.1,
+		"rolling road mounts a non-flat painted surface")
+	var points: PackedVector3Array = ground.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var ok := true
+	for pos in points:
+		var logical := (Vector2(pos.x,pos.z)+rect.size*0.5)*100.0
+		var expected := ELEVATION.sample_grid(sample.grid,logical+sample.grid.origin)
+		if absf(expected-pos.y*100.0) > 0.01:
+			ok = false
+			break
+	check(ok, "mesh heights match gameplay samples at every vertex including flat seams")
+	painted.free()
+
+
 func has_ground(node: Node) -> bool:
 	return ground_bounds(node).has_area()
 
@@ -163,9 +190,10 @@ func ground_bounds(node: Node) -> Rect2:
 	if not is_instance_valid(node):
 		return Rect2()
 	var ground := node.get_node_or_null("ContinuousWalkMaskGround") as MeshInstance3D
-	if not is_instance_valid(ground) or not ground.mesh is PlaneMesh:
+	if not is_instance_valid(ground) or not is_instance_valid(ground.mesh):
 		return Rect2()
-	var size := (ground.mesh as PlaneMesh).size
+	var box := ground.mesh.get_aabb()
+	var size := Vector2(box.size.x,box.size.z)
 	return Rect2(Vector2(ground.global_position.x, ground.global_position.z) - size * .5, size)
 
 

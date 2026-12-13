@@ -1,5 +1,7 @@
 extends Node
 
+const BINDINGS := preload("res://scripts/settings/controls.gd")
+
 const MATERIALS := preload("res://data/materials/material_data.gd")
 const ROUTES := {
 	"greyford_01":["nitrate_frost","mist_moss"], "trade_road_02":["shale_flake","copper_filings"],
@@ -127,7 +129,7 @@ func _physics_process(_delta: float) -> void:
 			var material: String = material_ids[i]
 			marker.text = "◇ " + String(LANDMARKS[material])
 			if near:
-				marker.text = "[F] 采集 %s · %s（%s）" % [LANDMARKS[material], MATERIALS.name_of(material), MATERIALS.QUALITY_NAMES[MATERIALS.quality_of(material)]]
+				marker.text = "[%s] 采集 %s · %s（%s）" % [BINDINGS.label("interact"), LANDMARKS[material], MATERIALS.name_of(material), MATERIALS.QUALITY_NAMES[MATERIALS.quality_of(material)]]
 			var screen: Vector2 = field.hd_view.screen_at(at) if is_instance_valid(field.hd_view) else field.actors.get_global_transform_with_canvas() * at
 			marker.position = screen - Vector2(marker.size.x * 0.5,25)
 

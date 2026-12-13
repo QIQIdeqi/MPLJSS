@@ -31,6 +31,7 @@ static var _stroke_mesh := BoxMesh.new()
 static var _parcels: Dictionary = {}
 
 var _info: Dictionary
+var _sample_height := Callable()
 var _state: Dictionary
 var _style: Dictionary
 var _card: Sprite3D
@@ -55,6 +56,7 @@ static func supports(skill_id: String) -> bool:
 
 func start(info: Dictionary) -> void:
 	_info = info
+	_sample_height = info.get("surface_y",Callable())
 	_state = info.get("state", {})
 	_style = _profile(info)
 	if _style.is_empty():
@@ -70,7 +72,7 @@ func start(info: Dictionary) -> void:
 	if side != 0:
 		set_meta("split_side", side)
 	var point := Motion.anchor(_info, _state, kind, 0.0)
-	position = _world(point)
+	position = _surface_at(point)
 	var texture := _event_texture(skill_id, kind)
 	_card = Sprite3D.new()
 	_card.texture = texture
@@ -133,7 +135,13 @@ func _process(delta: float) -> void:
 			queue_free()
 			return
 	var phase := clampf(_age / time, 0.0, 1.0)
-	position = _world(Motion.anchor(_info, _state, kind, phase))
+	var anchor := Motion.anchor(_info, _state, kind, phase)
+	position = _surface_at(anchor)
+	if kind == "arc":
+		var source: Vector2 = _info.get("from",anchor)
+		var goal: Vector2 = _info.get("target",anchor)
+		var progress := clampf(source.distance_to(anchor) / maxf(source.distance_to(goal),1.0),0.0,1.0)
+		position.y = lerpf(_surface_at(source).y,_surface_at(goal).y,progress)
 	var fade := Motion.fade(_age, time, kind)
 	_card.modulate = Color(_card_tint, fade * float(_style.get("opacity", 0.88)))
 	if kind == "spark":
@@ -165,7 +173,7 @@ func _process(delta: float) -> void:
 		_ground_ink.set_shader_parameter("ring_inner", Motion.ring_inner(_state, current))
 	elif kind == "dash":
 		var traced := Motion.dash_offset(_info, _state, _age)
-		_card.position = _world(traced) + Vector3.UP * 0.12
+		_card.position = _surface_at(anchor+traced) - position + Vector3.UP * 0.12
 		if _state.get("closed", false) and _landed_at < 0.0:
 			_landed_at = _age
 			_card.texture = PALETTE.texture_for(WIND_EDGE, _info.skill_id)
@@ -335,6 +343,11 @@ static func _heading(info: Dictionary, state: Dictionary) -> Vector2:
 
 static func _width(texture: Texture2D, kind: String) -> float:
 	return float(texture.get_width()) / (1.0 if kind in ["arc", "spark"] else float(Motion.columns(kind)))
+
+
+func _surface_at(point: Vector2) -> Vector3:
+	var elevation := float(_sample_height.call(point)) if _sample_height.is_valid() else 0.0
+	return _world(point) + Vector3.UP * elevation * SCALE
 
 
 static func _world(point: Vector2) -> Vector3:

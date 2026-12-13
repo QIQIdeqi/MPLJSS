@@ -1,4 +1,6 @@
 extends Control
+
+const BINDINGS := preload("res://scripts/settings/controls.gd")
 ## Five-slot battle HUD. The footer and the practice arena share the same rack.
 const RACK := preload("res://ui/combat/apothecary_rack.gd")
 const FOOTER := preload("res://ui/combat/apothecary_footer.tscn")
@@ -44,8 +46,9 @@ func setup(hud: Control) -> void:
 	bottle.pressed.connect(hud.open_catalyst)
 	pick.add_child(level_glint)
 	hud.get_node("Right/ControlsLegend").hide()
-	pick.draw.connect(_shortcut.bind(pick,"Q","符文"))
-	bag.draw.connect(_shortcut.bind(bag,"B","背包"))
+	pick.draw.connect(_shortcut.bind(pick,"alchemy","符文"))
+	bag.draw.connect(_shortcut.bind(bag,"skill_bag","背包"))
+	BINDINGS.watch(self)
 	xp.draw.connect(_xp_trim)
 	xp.mouse_entered.connect(xp.get_node("Value").show)
 	xp.mouse_exited.connect(xp.get_node("Value").hide)
@@ -64,7 +67,12 @@ func setup(hud: Control) -> void:
 	wash.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	wash.offset_top = -139
 
-func _shortcut(button: Button, key: String, caption: String) -> void:
+func _refresh_bindings() -> void:
+	pick.queue_redraw()
+	bag.queue_redraw()
+
+func _shortcut(button: Button, action: String, caption: String) -> void:
+	var key := BINDINGS.label(action, true)
 	var pending := _pending if button==pick else 0
 	var hover := button.is_hovered() and not button.disabled
 	var glow := Color("#ffe5a0") if pending>0 or hover else BONE

@@ -1,0 +1,130 @@
+章	关卡数据目录标题	区域等级	类型	目录来源	画面覆盖	画面证据	拓扑覆盖	行为覆盖	地图实物证据（旧版样本）	已观察的平面结构（不等于高差）	高差功能实证状态	实机复核事项
+1	The Riverbank	1	待排查	https://poe2db.tw/Act_1	局部实机静帧	https://www.poe2wiki.net/wiki/File:The_Riverbank_area_screenshot.jpg	未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Clearfell Encampment	15	城镇	https://poe2db.tw/Act_1	未核验		未核验	未核验			非战斗区，待独立观察	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Clearfell	2	待排查	https://poe2db.tw/Act_1	局部实机静帧	https://www.poe2wiki.net/wiki/File:Clearfell_area_screenshot.jpg	未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/layouts/Clearfell-Seed-1-Pilot.png	起点在一侧，中心有成片的可走面和多处边缘缺口，营地与洞口分向两翼；上端有首领。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Mud Burrow	3	待排查	https://poe2db.tw/Act_1	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	The Grelwood	4	待排查	https://poe2db.tw/Act_1	局部实机静帧	https://www.poe2wiki.net/wiki/File:The_Grelwood_area_screenshot.jpg	未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/layouts/Grelwood-Pilot.png	多个样本把大树、房屋、出口和首领场塞入不同的凹口。攻略概括为菱形分布，不代表玩家走菱形公路。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Lost Catacombs	12	待排查	https://poe2db.tw/Act_1	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	The Red Vale	5	待排查	https://poe2db.tw/Act_1	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/layouts/Red-Vale-Pilot.png	外围可巡回，内部有块状留白，三座祭坛分别可能出现在边缘和较内侧。图中彩线是攻略路线。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	The Grim Tangle	6	待排查	https://poe2db.tw/Act_1	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/layouts/Grim-Tangle-Pilot.png	样本由几个相互错位的宽段与喉口组成；跨越长轴才接近尽端，沿途有短支。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Cemetery of the Eternals	7	待排查	https://poe2db.tw/Act_1	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/layouts/Cemetery-Pilot.png	多张样图中，两个地穴口、门与起点围绕几片建筑状空洞排列。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Mausoleum of the Praetor	8	待排查	https://poe2db.tw/Act_1	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/layouts/Praetor-Pilot.png	陵墓样本中央为不规则密室群，向外伸出数段窄连接；上方独立圆厅是醒目的目的地。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Tomb of the Consort	8	待排查	https://poe2db.tw/Act_1	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/layouts/Consort-Pilot.png	同是墓室，这张由斜向长廊串起紧凑厅室，东北端接大圆室；与前者对比，看的是厅室的排列和转折，不是墙面换皮。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Root Hollow	15	待排查	https://poe2db.tw/Act_1	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Hunting Grounds	10	待排查	https://poe2db.tw/Act_1	局部实机静帧	https://www.poe2wiki.net/wiki/File:The_Hunting_Grounds_area_screenshot.jpg	未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/layouts/Hunting-Grounds-Pilot.png	边缘分布多个出口和首领场，中间有可选目的地。入口截图可见两侧陡坎夹出的短漏斗，另有路牌。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Freythorn	11	待排查	https://poe2db.tw/Act_1	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/layouts/Freythorn-Pilot.png	三处仪式位于互相弯折的细长地带，连接处方向多次改变；样本路径密、外轮廓有深凹口。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Ogham Farmlands	12	待排查	https://poe2db.tw/Act_1	局部实机静帧	https://cdn.mobalytics.gg/assets/poe-2/images/layouts/Ogham-Clue.png	未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/layouts/Ogham-Farmlands-Pilot.png	大体横穿区域，内部是长条田块、狭缝与较宽场地；实机截图标注长屋和车，两者共同切断到目标小屋的直线。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Ogham Village	13	待排查	https://poe2db.tw/Act_1	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/layouts/Ogham-Village-Pilot.png	样本中多排建筑状障碍被一条贯穿道路和横巷分隔，主路未形成完全直线。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	The Manor Ramparts	14	待排查	https://poe2db.tw/Act_1	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/layouts/Manor-Ramparts-Pilot.png	狭长折线主路，多次短拐，门前空间变宽。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Ogham Manor	15	待排查	https://poe2db.tw/Act_1	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/layouts/Ogham-Manor-First.png; https://cdn.mobalytics.gg/assets/poe-2/images/layouts/Ogham-Manor-Second.png; https://cdn.mobalytics.gg/assets/poe-2/images/layouts/Ogham-Manor-Third.png	三层的视觉锚点分别是长桥、碎房间间的走廊和末端八角厅。攻略注明层间宏观方向反转且入口可互换。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Forest Outpost	5	待排查	https://poe2db.tw/Act_1	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Corrupted Hamlet	7	待排查	https://poe2db.tw/Act_1	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Threatened Village	13	待排查	https://poe2db.tw/Act_1	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Crimson Cemetery	8	待排查	https://poe2db.tw/Act_1	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+1	Ogham Prison	15	待排查	https://poe2db.tw/Act_1	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Vastiri Outskirts	16	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a2-layouts/A2-01-Vastiri-Outskirts-No-Text.png	倾斜入口、折向展开的外场、最后一道通往首领的狭窄峡口。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	The Ardura Caravan	32	城镇	https://poe2db.tw/Act_2	未核验		未核验	未核验			非战斗区，待独立观察	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Traitor's Passage	19	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	The Halani Gates	20	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a2-layouts/A2-05-Halani-Gates.png	多张样本中的窄道和桥串向终点，旋转朝向后仍易凭桥找路。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	The Halani Gates	20	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a2-layouts/A2-05-Halani-Gates.png	多张样本中的窄道和桥串向终点，旋转朝向后仍易凭桥找路。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Keth	21	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a2-layouts/A2-06-Keth.png	多处小型封闭轮廓隔出密集的可绕区域。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	The Lost City	22	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Buried Shrines	23	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Mastodon Badlands	21	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a2-layouts/A2-13-Mastodon-Badlands.png	多个样本轮廓宽阔、边缘不规则，间或出现较大的内部留白，目标不总位于同一侧。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	The Bone Pits	22	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a2-layouts/A2-14-Bone-Pits.png	轮廓凹凸，局部小团块以短口相连，通向边缘更大节点。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Lightless Passage	22	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	The Well of Souls	22	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Valley of the Titans	21	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a2-layouts/A2-09-Valley-Of-The-Titans.png	较大中央不可达裂谷与外围边缘构成内外两圈搜索面；攻略指出封印也可能在内缘。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	The Titan Grotto	22	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Deshar	28	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a2-layouts/A2-11-Deshar.png	开阔主体被不规则成团留白打断，局部出现多条近似平行的短路。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Path of Mourning	29	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a2-layouts/A2-12-Path-Of-Mourning.png	作者叠图的 3-3-3 示例中主线上有多个先分流后汇合的短环，顶部另例则短枝多。图片不含高度值，不能由桥的样式断定升降或命中行为。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	The Spires of Deshar	30	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a2-layouts/A2-15-Spires-of-Deshar.png	相似的平台与细连边，但局部连接密度更高，部分边可形成短环。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Mawdun Quarry	17	待排查	https://poe2db.tw/Act_2	局部实机静帧	https://www.poe2wiki.net/wiki/File:Mawdun_Quarry_area_screenshot.jpg	未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a2-layouts/A2-02-Mawdun-Quarry.png	攻略作者手绘两种路线。两块大面积可走面之间串接至少一处带梯纹的窄连接；标成 Loop 的样本也不能由图确认真实闭环。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Mawdun Mine	18	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a2-layouts/A2-03-Mawdun-Mine.png	外框近菱形，入口和目标分占对角。中央矿岩成簇切碎可走面，却保留多条向前支路。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Dreadnought	31	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a2-layouts/A2-16-Dreadnought.png	从细窄连桥跳到小平台，再从不同方向转接；大片空白分开甲板，右端为终点。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Trial of the Sekhemas	22	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Skull of the Titan	28	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	The Halani Gates	20	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a2-layouts/A2-05-Halani-Gates.png	多张样本中的窄道和桥串向终点，旋转朝向后仍易凭桥找路。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Bandit Caravan	20	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Sacred Temple	28	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Arid Reservoir	32	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Serpent Clan Stronghold	24	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+2	Fortified Gate	23	待排查	https://poe2db.tw/Act_2	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	Sandswept Marsh	33	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a3-layouts/A3-01-Sandswept-Marsh.png	狭长横向区域，边缘曲折，内部的几片留白拆出长短不同的绕路。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	Ziggurat Encampment	44	城镇	https://poe2db.tw/Act_3	未核验		未核验	未核验			非战斗区，待独立观察	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	Infested Barrens	35	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a3-layouts/A3-03-Infested-Barrens.png	大区边缘多出口，其中一支有明显的长桥形状，攻略指向 Azak Bog。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	Mystic Refuge	35	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	The Matlan Waterways	39	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a3-layouts/A3-07-Matlan-Waterways.png	长条水道分成多段平台，攻略记载通过压力板降水推进。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	Jungle Ruins	34	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a3-layouts/A3-02-Jungle-Ruins-2.png	相对庞大的宽面，多处不等大的内岛和贯通主方向，分区标记并不等于固定房间网格。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	The Venom Crypts	35	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	Chimeral Wetlands	36	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a3-layouts/A3-04-Chimeral%20Wetlands.png	多种方向的平行长条通路及横向连接，将宽区细分。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	Jiquani's Machinarium	37	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a3-layouts/A3-05-Jinquanis-Machinarium.png	外围体块由窄通道相接，右部有明显圆厅和相邻长轴，图上多个标记分散。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	Jiquani's Sanctum	38	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a3-layouts/A3-06-Jinquanis-Sanctum.png	中央起点附近是大圆形结构，左右廊道分别通往外围房团；与前一区同题材但导航改为以核心定位。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	The Azak Bog	40	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a3-layouts/A3-14-Azak-Bog.png	不同样本均有密集的短缺口、细分支和较宽目的地，两端位置有变化。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	The Drowned City	40	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验	https://cdn.mobalytics.gg/uploads/images/poe-2/A3-Drowned-City-Update.png	大块矩形留白和若干斜向穿连接口，边缘支路呈梳齿。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	The Molten Vault	41	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	The Temple of Chaos	38	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	Apex of Filth	41	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	Temple of Kopec	42	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a3-layouts/A3-10-Temple-of-Kopec.png	作者叠图两层都保留可识别的三角外框，二层的中心缺口把内部连通改为沿边；未核实玩家换层视角、层间是否直接可视、何处能攻击。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	Utzaal	43	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	Aggorat	44	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	The Black Chambers	45	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验	https://cdn.mobalytics.gg/assets/poe-2/images/guides/a3-layouts/A3-13-Black-Chambers.png	西南的大型厅室群经过长短桥串联，向东北收拢到两个不同尺度的圆厅。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	Azak Village	38	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	Imperilled Encampment	35	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	Menacing Ritual Site	40	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+3	Foreboding Village	44	待排查	https://poe2db.tw/Act_3	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Kingsmarch	53	城镇	https://poe2db.tw/Act_4	未核验		未核验	未核验			非战斗区，待独立观察	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Isle of Kin	46	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验	https://cdn.mobalytics.gg/uploads/images/poe-2/A4-01-Isle_of_Kin.png	宽阔不规则轮廓，内含数个大缺口和长边通路。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Volcanic Warrens	47	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Kedge Bay	46	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验	https://cdn.mobalytics.gg/uploads/images/poe-2/A4-03-Kedge%20Bay.png	数片宽区之间有明显狭窄连接，局部轮廓向外伸出。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Journey's End	47	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验	https://cdn.mobalytics.gg/uploads/images/poe-2/A4-04-Journeys_End.png	长条通路和角状横道组织几个较宽节点。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Whakapanu Island	46	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验	https://cdn.mobalytics.gg/uploads/images/poe-2/A4-06-Whakapanu_Island.png	大体纵向延展，不规则窄线穿过宽地，侧边有规模不同的分叉。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Singing Caverns	47	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验	https://cdn.mobalytics.gg/uploads/images/poe-2/A4-07-Singing-Caverns.png	南侧和中部是多条弯曲并行洞道，北端收成一条长支线；内侧空白是连续岩肋而不是散点石块。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Eye of Hinekora	46	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Halls of the Dead	47	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Trial of the Ancestors	51	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Abandoned Prison	46	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Solitary Confinement	47	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验	https://cdn.mobalytics.gg/uploads/images/poe-2/A4-09-Solitary-Confinement.png	线性大方向不妨碍局部绕环，单侧外边界连续、内部房间不齐，终点打开为宽厅。攻略以浪打墙为路标。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Shrike Island	46	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验	https://cdn.mobalytics.gg/uploads/images/poe-2/A4-05-Shrike%20Island.png	岸线多次拐弯但推进路线基本单一，终点在路的尽头。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Arastas	52	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验	https://cdn.mobalytics.gg/uploads/images/poe-2/A4-12-Arastas.png	两段街区之间夹一段沿海脊线，攻略指出后段建筑变稀，岩草地增多。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Arastas	52	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验	https://cdn.mobalytics.gg/uploads/images/poe-2/A4-12-Arastas.png	两段街区之间夹一段沿海脊线，攻略指出后段建筑变稀，岩草地增多。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	The Excavation	52	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验	https://cdn.mobalytics.gg/uploads/images/poe-2/A4-13-Excavation.png	两块大区之间的小连接区可在样本定位，攻略提示从第一片穿过中心节点后再寻第二片的外围。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Ngakanu	53	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验	https://cdn.mobalytics.gg/uploads/images/poe-2/A4-14-Ngakanu.png	攻略说明先过建筑、再穿篱笆开口，进入较大场地后可沿边抵达下一处。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Ngakanu	53	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验	https://cdn.mobalytics.gg/uploads/images/poe-2/A4-14-Ngakanu.png	攻略说明先过建筑、再穿篱笆开口，进入较大场地后可沿边抵达下一处。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Heart of the Tribe	53	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Plunder's Point	53	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Kinfolk Bestiary	47	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Lost Men Ritual Site	47	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Raider Village	47	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+4	Embattled Tribe	47	待排查	https://poe2db.tw/Act_4	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	Oriath Harbour	54	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	The Hideaway	60	城镇	https://poe2db.tw/Act_5	未核验		未核验	未核验			非战斗区，待独立观察	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	Slums of Theopolis	54	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	The Cisterns	55	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	Den of Pleasure	59	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	Plaza of Patrons	55	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	The Grand Arena	56	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	Eternal Pantheon	56	待排查	https://poe2db.tw/Act_5	已看局部实机静帧	https://gamertagmythras.com/images/blog/path-of-exile-2/path-of-exile-2-campaign-walkthrough/act-5-phanos-eternal-pantheon.webp	未核验	未核验		Phanos 段：可见施法与两处地面火圈位于开阔铺石面；镜头没有显示玩家换层；画面不能排除关卡其它区有高差。	未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	The Hallowed Tombs	56	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	Blighted Crypt	58	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	Gardens of Cecilia	57	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	Fallen Estates	57	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	Estate of the High Templar	58	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	The Undercroft	58	待排查	https://poe2db.tw/Act_5	局部实机静帧 03:23:28	https://www.twitch.tv/videos/2956390053?t=03h23m26s	未核验	未核验			室内墙和室间开口约束局部走线；取样未见角色跨高度，未确认完整路线。	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	Cradle of the Nine	59	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	The Procession Hall	59	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	Noble Terraces	60	待排查	https://poe2db.tw/Act_5	局部连续实机取样（约 03:37:20–03:37:36，未全走）	https://www.twitch.tv/videos/2956390053?t=03h37m18s	局部路段：弧形窄道衔接露台	局部同段连续观察，未全区			多次画面确认角色由带栏杆的弧形窄道抵达较宽露台与检查点；跨过深处的石体和露台同时入镜；不凭这段断言下方可走或每条支路可回环。	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	Square of the Saviour	60	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	Garrisoned Estate	58	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	Twilight Watchtower	60	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	Enslavement Quarry	55	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+5	Heretical Temple	60	待排查	https://poe2db.tw/Act_5	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+6	All That Remains	64	城镇	https://poe2db.tw/Act_6	未核验		未核验	未核验			非战斗区，待独立观察	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+6	Corrupted Expanse	61	待排查	https://poe2db.tw/Act_6	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+6	Asala's Dream	61	待排查	https://poe2db.tw/Act_6	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+6	Doryani's Dream	61	待排查	https://poe2db.tw/Act_6	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+6	Tavakai's Dream	61	待排查	https://poe2db.tw/Act_6	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+6	Oriana's Dream	63	待排查	https://poe2db.tw/Act_6	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+6	Domain of the Beast	64	待排查	https://poe2db.tw/Act_6	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+6	Nexus of Nightmare	64	待排查	https://poe2db.tw/Act_6	未核验		未核验	未核验			未看连续行进，不下功能判断	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码
+6	The Ziggurat Refuge	65	城镇	https://poe2db.tw/Act_6	未核验		未核验	未核验			非战斗区，待独立观察	能否越层直达；何处改变走法；同一敌组怎么接战/脱离；证据的版本与时码

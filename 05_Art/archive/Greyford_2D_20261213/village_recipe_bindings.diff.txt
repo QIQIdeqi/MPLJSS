@@ -1,0 +1,52 @@
+diff --git a/02_Prototype/AlchemyGodot/scripts/hd_village_v2_layout.gd b/02_Prototype/AlchemyGodot/scripts/hd_village_v2_layout.gd
+index 9c8a14c..5f6b271 100644
+--- a/02_Prototype/AlchemyGodot/scripts/hd_village_v2_layout.gd
++++ b/02_Prototype/AlchemyGodot/scripts/hd_village_v2_layout.gd
+@@ -11,2 +11,3 @@ const PROPS := preload("res://scripts/hd_village_props3d.gd")
+ const HOUSE := preload("res://scripts/hd_village_house3d.gd")
++const RELIEF := preload("res://scripts/projected_scenery/village_relief.gd")
+ const SCENERY_PROJECTION := preload("res://scripts/projected_scenery/world_projection.gd")
+@@ -165,3 +166,4 @@ func bind_outdoor(rig: Node3D) -> void:
+ 		var role := String(card.get_meta("village_art_role", card.name)) + " " + parent_name
+-		var piece := projected_scenery.project(card, role)
++		var relief := RELIEF.new().from_card(card, parent_name) if parent_name == "Well" else {}
++		var piece := projected_scenery.project(card, role, null, false, true, relief)
+ 		if piece != null:
+@@ -181,2 +183,7 @@ func bind_outdoor(rig: Node3D) -> void:
+
++		var gate := projected_scenery.project(runegate_card, "Runegate", null, false, true,
++				RELIEF.new().from_card(runegate_card, "Runegate"))
++		if gate and not snowy_materials.has(gate.surface_material):
++			snowy_materials.append(gate.surface_material)
++
+ 	var weather_shaders: Dictionary[Shader, bool] = {}
+@@ -193,2 +200,3 @@ func bind_outdoor(rig: Node3D) -> void:
+
++	preload("res://scripts/projected_scenery/village_trim.gd").new().assemble(full_layout, projected_scenery, snowy_materials)
+ 	_bind_ground()
+diff --git a/02_Prototype/AlchemyGodot/scripts/village_v2_full_layout.gd b/02_Prototype/AlchemyGodot/scripts/village_v2_full_layout.gd
+index 33e6a8d..6c13249 100644
+--- a/02_Prototype/AlchemyGodot/scripts/village_v2_full_layout.gd
++++ b/02_Prototype/AlchemyGodot/scripts/village_v2_full_layout.gd
+@@ -357,9 +357,10 @@ func build_bridge(data: Dictionary) -> void:
+ 			emit_triangle(deck,q-side,q+side,p+side)
+-		mesh_beam("TreadJoint",p-side+Vector3.UP*0.009,p+side+Vector3.UP*0.009,0.021,0.012,dark)
++		mesh_beam("TreadJoint",p-side+Vector3.UP*0.009,p+side+Vector3.UP*0.009,0.021,0.012,dark,data.id)
+ 		for sign_side in [-1.0,1.0]:
+ 			var offset: Vector3 = side * sign_side + Vector3.UP*0.34
+-			mesh_beam("Handrail",p+offset,q+offset,0.075,0.07,mat)
++			mesh_beam("Handrail",p+offset,q+offset,0.075,0.07,mat,data.id)
+ 			if i % 4 == 0:
+ 				var pole: Vector3 = p + side*sign_side
+-				host._textured_box(self,"BridgePost",pole+Vector3.UP*0.17,Vector3(0.09,0.35,0.09),"tile_bridge_plank.png",false,0)
++				var post: Node3D = host._textured_box(self,"BridgePost",pole+Vector3.UP*0.17,Vector3(0.09,0.35,0.09),"tile_bridge_plank.png",false,0)
++				post.set_meta("paint_span",data.id)
+ 	add_mesh(data.id,deck.commit(),mat,true)
+@@ -371,5 +372,6 @@ func bridge_point(a: Vector3,b: Vector3,t: float,data: Dictionary) -> Vector3:
+
+-func mesh_beam(node_name: String,a: Vector3,b: Vector3,width: float,height: float,material: Material) -> void:
++func mesh_beam(node_name: String,a: Vector3,b: Vector3,width: float,height: float,material: Material,span := "") -> void:
+ 	var beam := MeshInstance3D.new()
+ 	beam.name = node_name
++	beam.set_meta("paint_span",span)
+ 	var box := BoxMesh.new()

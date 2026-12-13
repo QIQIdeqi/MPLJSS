@@ -268,4 +268,5 @@ text = "F / 左键  继续     Esc  跳过"
 horizontal_alignment = 2
 
 [node name="Music" type="AudioStreamPlayer" parent="." unique_id=2058718424]
+bus = &"Music"
 volume_db = -15.0

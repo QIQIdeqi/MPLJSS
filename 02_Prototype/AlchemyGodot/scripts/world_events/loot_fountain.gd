@@ -1,4 +1,5 @@
 extends Node2D
+const QUALITY := preload("res://scripts/settings/quality_profile.gd")
 ## Visual layer only. The plan lists the real units consumed by Field once;
 ## flecks/rings never create pickups or touch the run ledger.
 const BONE := Color("#fff0cc")
@@ -74,7 +75,8 @@ func play(origin: Vector2, rewards: Array[Dictionary], seed: int, ceremonial := 
 	# A broad trophy burst plus thin material-tinted streamers from each unit.
 	# Cosmetic fragments are deliberately smaller and shaped differently than loot.
 	var base := random.randf_range(0.0, TAU)
-	var burst_count := BURST_FLECKS * (2 if ceremonial else 1)
+	var density := float(QUALITY.current().loot_density)
+	var burst_count := maxi(3,roundi(float(BURST_FLECKS * (2 if ceremonial else 1))*density))
 	for i in burst_count:
 		var angle := base + TAU * float(i) / burst_count + random.randf_range(-0.13, 0.13)
 		var tint := BONE.lerp(_fountain_tint, random.randf_range(0.14, 0.84))
@@ -83,7 +85,7 @@ func play(origin: Vector2, rewards: Array[Dictionary], seed: int, ceremonial := 
 	for reward: Dictionary in units:
 		var tint := _reward_tint(String(reward.material_id))
 		duration = maxf(duration, float(reward.delay) + float(reward.airtime) + 0.64)
-		for i in UNIT_FLECKS:
+		for i in maxi(1,roundi(float(UNIT_FLECKS)*density)):
 			var arc: float = float(reward.bearing) + random.randf_range(-0.21, 0.21)
 			var radius := center.distance_to(reward.landing) * random.randf_range(0.46, 0.94)
 			_add_fleck(random, arc, radius, float(reward.delay) + float(i) * 0.022,
@@ -130,7 +132,7 @@ func _project(at: Vector2, height: float = 0.0) -> Vector2:
 	if is_instance_valid(hd) and is_instance_valid(hd.world_view):
 		var world: Node3D = hd.world_view
 		var camera: Camera3D = world.camera
-		var elevated: Vector3 = world.world_at(at) + Vector3.UP * (height * world.UNITS_PER_PIXEL)
+		var elevated: Vector3 = world.surface_at(at) + Vector3.UP * (height * world.UNITS_PER_PIXEL)
 		if camera.is_position_behind(elevated):
 			return Vector2.INF
 		return camera.unproject_position(elevated)

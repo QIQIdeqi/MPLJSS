@@ -71,6 +71,7 @@ func _ready() -> void:
 	%LowFlash.toggled.connect(_set_low_flash)
 	%LowFlash.set_pressed_no_signal(low_flash)
 	%Pot.reduced = low_flash
+	audio.bus = &"SFX"
 	audio.volume_db = -11
 	add_child(audio)
 	get_viewport().size_changed.connect(_fit_panel)

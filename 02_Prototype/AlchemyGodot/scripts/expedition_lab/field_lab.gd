@@ -211,7 +211,7 @@ func world_controls_blocked() -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and not super.world_controls_blocked():
-		if event.physical_keycode == KEY_M and is_instance_valid(topology_ui):
+		if BINDINGS.pressed(event, "world_map") and is_instance_valid(topology_ui):
 			topology_ui.toggle_atlas()
 			get_viewport().set_input_as_handled()
 			return

@@ -42,10 +42,10 @@ func run() -> void:
 		"the F action and edge guide have priority over floating markers")
 	var channel_layer := event.channel.get_parent() as CanvasLayer
 	var combat_hud := interface.get_node("CombatHUD") as Control
-	var alchemy := field.skill_alchemy_panel as Control
+	var alchemy := field.quality_rune_panel as CanvasLayer
 	expect(channel_layer == interface and interface.layer > 0,
 		"channel progress uses the interface canvas above the scene")
-	expect(event.channel.z_index < combat_hud.z_index and event.channel.z_index < alchemy.z_index,
+	expect(event.channel.z_index < combat_hud.z_index and interface.layer < alchemy.layer,
 		"channel draws below both the fixed HUD and the modal panel")
 	var center := FIXTURE.clear_center(field, Vector2i.ZERO, PLACEMENT.INTERACT_ARENA)
 	expect(center.is_finite(), "fixture has a valid world encounter near grass")
@@ -130,9 +130,9 @@ func run() -> void:
 		"the real Q modal opens while the interaction is underway")
 	event.channel._process(0.0)
 	expect(event.channel.visible and event.channel.channel_rect == anchored_bar
-		and is_equal_approx(event.channel._time_left,2.0) and event.channel.z_index < alchemy.z_index,
+		and is_equal_approx(event.channel._time_left,2.0) and interface.layer < alchemy.layer,
 		"Q covers the anchored bar without clearing or resetting it")
-	alchemy.close_immediately()
+	alchemy.close()
 	await process_frame
 	event.channel._process(0.0)
 	expect(not paused and not alchemy.visible and event.channel.visible

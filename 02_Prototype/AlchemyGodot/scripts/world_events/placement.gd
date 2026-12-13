@@ -81,7 +81,7 @@ static func outside_camera(field: Node2D, center: Vector2) -> bool:
 		var point := center + corner * OFFER_FOOTPRINT
 		var screen: Vector2
 		if has_hd:
-			var world_point: Vector3 = hd.world_view.world_at(point)
+			var world_point: Vector3 = hd.world_view.surface_at(point)
 			if hd.world_view.camera.is_position_behind(world_point):
 				continue
 			screen = hd.world_view.screen_at(point)

@@ -1,0 +1,129 @@
+extends "res://scripts/projected_scenery/painted_batch.gd"
+## The calibration scene stores measured, oriented guides. At the formal
+## handoff, replace the visible trim with a single painted surface per run.
+## Never touch the marked floor, solid body, shadow decal or moving parts.
+const FENCE := preload("res://art/village_v2/se_env_redraw/fence_seg.png")
+const WOODS := preload("res://art/expedition_rebuild/painted_wilds/forest_salvage.png")
+const TRIM := {"FencePost":"post","BridgePost":"post","WestRailPost":"post",
+	"FenceRail":"rail","Handrail":"rail","ChuteRim":"rail","WestStairRail":"rail",
+	"TreadJoint":"joint","BermEdge":"berm","PostCollar":"collar","MasonryCourse":"stone",
+	"StoneCap":"stone","LowQuayStone":"stone"}
+var _center := Vector3.ZERO
+
+
+func assemble(layout:Node3D, projection, snowy:Array[ShaderMaterial]) -> void:
+	var runs := {}
+	for guide:MeshInstance3D in layout.find_children("*","MeshInstance3D",true,false):
+		if not guide.visible or not guide.mesh is BoxMesh or guide.get_child_count()!=0:
+			continue
+		var owner_node := guide.get_parent() as Node3D
+		var tag := String(guide.name).rstrip("0123456789_")
+		var category:String = TRIM.get(tag,"")
+		if String(owner_node.name).begins_with("WillowFence") and tag in ["Rail","Post"]:
+			category = tag.to_lower()
+		if category.is_empty():
+			continue
+		# Bridge centre, not world's zero, must drive the occlusion broad phase.
+		var zone:String = guide.get_meta("paint_span",tag if owner_node==layout else "")
+		var family := "stone" if category in ["stone","berm","collar"] else "wood"
+		var key := [owner_node,zone,family]
+		if not runs.has(key):
+			runs[key] = []
+		runs[key].append([guide,category])
+	for key:Array in runs:
+		_mount(key[0],projection,snowy,runs[key],key[2]=="stone")
+
+
+func _mount(parent:Node3D,projection,snowy:Array[ShaderMaterial],run:Array,stone:bool) -> void:
+	_points = PackedVector3Array()
+	_uv = PackedVector2Array()
+	_indices = PackedInt32Array()
+	texture = WOODS if stone else FENCE
+	_center = Vector3.ZERO
+	for item:Array in run:
+		_center += item[0].position
+	_center /= run.size()
+	for item:Array in run:
+		var guide:MeshInstance3D = item[0]
+		var t := guide.transform
+		t.origin -= _center
+		var span:Vector3 = guide.mesh.size
+		match item[1]:
+			"post":
+				_post(t,span*.5)
+			"rail","joint":
+				_plank(t,span*.5,item[1]=="joint")
+			"berm","stone","collar":
+				_edging(t,span*.5,item[1]=="berm")
+	var source := Sprite3D.new()
+	source.name = "PaintedTrim"
+	source.texture = texture
+	source.position = _center
+	source.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(source,true)
+	var result = projection.project(source,"trim",null,false,true,recipe())
+	if result == null:
+		source.queue_free()
+		return
+	if not snowy.has(result.surface_material):
+		snowy.append(result.surface_material)
+	result.set_meta("painted_parts",run.size())
+	for item:Array in run:
+		# The stand-alone layout also serves editor calibration. Keep its
+		# locators and dimensions for that use without drawing a second model.
+		item[0].hide()
+
+
+func _post(t:Transform3D,h:Vector3) -> void:
+	var x := t.basis.x*h.x
+	var up := t.basis.y*h.y
+	var z := t.basis.z*h.z
+	var hi := t.origin+up
+	var lo := t.origin-up
+	# Timber ink includes the nail, split and end grain. Two intersecting
+	# directional strips are offset to meet on the near rim of the cut.
+	var sign_x := 1.0 if x.z >= 0.0 else -1.0
+	var sign_z := 1.0 if z.z >= 0.0 else -1.0
+	x *= sign_x
+	z *= sign_z
+	patch(hi-x-z,hi+x-z,hi+x+z,hi-x+z,Rect2(7,1,12,6))
+	patch(hi-x+z,hi+x+z,lo+x+z,lo-x+z,Rect2(6,3,16,52))
+	patch(hi+x+z,hi+x-z,lo+x-z,lo+x+z,Rect2(97,3,13,52))
+
+
+func _plank(t:Transform3D,h:Vector3,joint:bool) -> void:
+	var along := t.basis.x*h.x if h.x>h.z else t.basis.z*h.z
+	var side := t.basis.z*h.z if h.x>h.z else t.basis.x*h.x
+	var a := t.origin-along
+	var b := t.origin+along
+	if joint:
+		# The deck already carries plank grain. Just paint a hairline on it.
+		var seam := side*.4
+		patch(a-seam,b-seam,b+seam,a+seam,Rect2(25,22,65,2))
+		return
+	var up := t.basis.y*h.y
+	patch(a+up-side,b+up-side,b+up+side,a+up+side,Rect2(25,13,66,6))
+	for sign_:float in [-1.,1.]:
+		var lip := side*sign_
+		patch(a+up+lip,b+up+lip,b-up+lip,a-up+lip,Rect2(24,15,68,11))
+
+
+func _edging(t:Transform3D,h:Vector3,earth:bool) -> void:
+	var x := t.basis.x*h.x
+	var z := t.basis.z*h.z
+	var up := t.basis.y*h.y
+	var hi := t.origin+up
+	var lo := t.origin-up
+	if earth:
+		# Low soil lips use the tufts/roots, not an elevated rock wall.
+		patch(hi-x-z,hi-x+z,hi+x+z,hi+x-z,Rect2(74,973,498,78))
+		for sign_:float in [-1.,1.]:
+			var side := x*sign_
+			patch(hi-z+side,hi+z+side,lo+z+side,lo-z+side,Rect2(48,1001,518,47))
+		return
+	patch(hi-x-z,hi+x-z,hi+x+z,hi-x+z,Rect2(35,860,185,43))
+	for section in [[x,z],[z,x]]:
+		for sign_:float in [-1.,1.]:
+			var shift:Vector3 = section[1]*sign_
+			var span:Vector3 = section[0]
+			patch(hi-span+shift,hi+span+shift,lo+span+shift,lo-span+shift,Rect2(27,890,190,145))

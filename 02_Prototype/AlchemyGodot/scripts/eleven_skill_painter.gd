@@ -29,9 +29,11 @@ var sprites: Array[Node] = []
 var clipped_surfaces: Array[Node] = []
 var surfaces_used := 0
 var draw_order := 0
+var sample_height := Callable()
 
 
 func setup(info: Dictionary) -> void:
+	sample_height = info.get("surface_y", Callable())
 	id = String(info.skill_id)
 	event_name = String(info.event)
 	state = info.state
@@ -247,7 +249,11 @@ func _textured_quad(tex: Texture2D, region: Rect2, center: Vector3, right: Vecto
 
 
 func _point(at: Vector2, height: float = 0.0) -> Vector3:
-	return Vector3(at.x, height + FLOOR_HEIGHT, at.y)
+	return Vector3(at.x, height + FLOOR_HEIGHT + floor_elevation(at), at.y)
+
+
+func floor_elevation(at: Vector2) -> float:
+	return float(sample_height.call(at)) if world != null and sample_height.is_valid() else 0.0
 
 
 func _ground(v: Vector2) -> Vector3:

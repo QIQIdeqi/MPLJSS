@@ -1,5 +1,6 @@
 extends SceneTree
-## Cut only each narrow neck, leaving the rest of the raster untouched.
+## Block each road neck. The pack trail must carry traffic, and closing
+## both routes must still sever the crossing (no accidental third bypass).
 ## Then close direct travel through each basin to probe the local side ring.
 const CHUNK := preload("res://scripts/expedition_rebuild/terrain_chunk_v5.gd")
 const SPACE := preload("res://scripts/expedition_rebuild/grid_space.gd")
@@ -45,7 +46,14 @@ func _verify_chunk(actual: Dictionary, turns: int) -> void:
 		_close(mask,Rect2i(at-Vector2i(1,6),Vector2i(3,13)))
 		var cut := SPACE.new()
 		cut.setup({"grid":{"size":CHUNK.SIZE,"origin":Vector2.ZERO,"cell_size":CHUNK.CELL,"open":mask}})
-		_check(not _can_reach(cut,left,right),identity+" mandatory neck %d has no hidden bypass"%i)
+		_check(_can_reach(cut,left,right),identity+" pack trail bypasses neck %d"%i)
+		var trail := _local_points(actual.paths[-1].points,actual.grid.origin,turns)
+		var flank: Vector2i = trail[4 if i==2 else 13]
+		_check(absi(flank.y-at.y)>13,identity+" separated shoulder %d"%i)
+		_close(mask,Rect2i(flank-Vector2i(1,7),Vector2i(3,15)))
+		var isolated := SPACE.new()
+		isolated.setup({"grid":{"size":CHUNK.SIZE,"origin":Vector2.ZERO,"cell_size":CHUNK.CELL,"open":mask}})
+		_check(not _can_reach(isolated,left,right),identity+" no hidden third bypass at neck %d"%i)
 	var usable_rings := 0
 	for j in range(1,4):
 		var p: Vector2i = spine[(j-1)*2+1]

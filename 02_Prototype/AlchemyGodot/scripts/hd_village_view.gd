@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const BINDINGS := preload("res://scripts/settings/controls.gd")
+
 const WORLD := preload("res://scripts/hd_village.gd")
 const MASK_SHADER := preload("res://scripts/cottage_mask.gdshader")
 
@@ -126,7 +128,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			world_view.toggle_facet_sample()
 		KEY_Y:
 			world_view.preview_next_weather()
-		KEY_V:
+		_ when BINDINGS.pressed(event, "view_angle"):
 			if village.cottage.active_building_id.is_empty():
 				world_view.street_view = not world_view.street_view
 		_:

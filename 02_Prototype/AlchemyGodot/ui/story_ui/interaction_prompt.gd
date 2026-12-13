@@ -1,5 +1,7 @@
 @tool
 extends Button
+
+const BINDINGS := preload("res://scripts/settings/controls.gd")
 ## The only prompt is the currently actionable object. Pointer and F share the
 ## author's original action; this UI does not resolve story targets itself.
 const EDGE := Color("#aa9168")
@@ -44,7 +46,10 @@ func _ready() -> void:
 	chip.add_theme_stylebox_override("panel", key_skin)
 	box.add_child(chip)
 	key_view = _line(13, INK)
-	key_view.text = "F" if Engine.is_editor_hint() else _binding_text()
+	if Engine.is_editor_hint():
+		key_view.text = "F"
+	else:
+		BINDINGS.watch(self)
 	key_view.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	key_view.custom_minimum_size.x = 10
 	chip.add_child(key_view)
@@ -107,13 +112,8 @@ func dismiss() -> void:
 	object_anchor = Vector2.INF
 	hide()
 
-func _binding_text() -> String:
-	for event in InputMap.action_get_events(&"interact"):
-		if event is InputEventKey:
-			var label := OS.get_keycode_string(event.physical_keycode if event.physical_keycode != 0 else event.keycode)
-			if not label.is_empty():
-				return label
-	return "F"
+func _refresh_bindings() -> void:
+	key_view.text = BINDINGS.label("interact")
 
 func _line(font_size: int, color: Color) -> Label:
 	var label := Label.new()

@@ -124,8 +124,11 @@ func _seal(actor: Node2D, hd: CanvasLayer, inv: Transform2D, center: Vector2) ->
 	var radius := lerpf(12.0, 64.0, bloom)
 	var outer := _circle(actor, hd, inv, radius)
 	var inner := _circle(actor, hd, inv, radius * 0.72)
-	# The decal is a true ground-plane projection; in 3D it flattens and foreshortens.
-	draw_colored_polygon(inner, _ink(AMBER, intensity * 0.065))
+	# A projected ring may fold across a terrace lip. Keep its highlights
+	# and text, but omit a fill that would ask the canvas to triangulate
+	# a self-intersecting path (the outline itself closes normally).
+	var fill := inner.slice(0,-1)
+	_safe_seal_fill(fill,_ink(AMBER,intensity*0.065))
 	draw_polyline(outer, _ink(INK, intensity * 0.82), 6.4, true)
 	draw_polyline(outer, _ink(BRASS, intensity * 0.99), 3.1, true)
 	draw_polyline(inner, _ink(AMBER, intensity * 0.76), 1.6, true)
@@ -145,7 +148,7 @@ func _seal(actor: Node2D, hd: CanvasLayer, inv: Transform2D, center: Vector2) ->
 				_project(actor, hd, d - normal * 6.0, inv),
 				_project(actor, hd, d - tangent * 5.0, inv),
 			])
-			draw_colored_polygon(corners, _ink(BONE, intensity * 0.92))
+			_safe_seal_fill(corners,_ink(BONE,intensity*0.92))
 			corners.append(corners[0])
 			draw_polyline(corners, _ink(INK, intensity * 0.71), 1.7, true)
 		else:
@@ -156,6 +159,16 @@ func _seal(actor: Node2D, hd: CanvasLayer, inv: Transform2D, center: Vector2) ->
 	if elapsed < 0.30:
 		var ember := smoothstep(0.010, 0.05, elapsed) * (1.0 - smoothstep(0.11, 0.30, elapsed))
 		draw_circle(center, 3.0 + 5.0 * bloom, _ink(BONE, ember * 0.78), true, -1.0, true)
+
+
+func _safe_seal_fill(points: PackedVector2Array, tint: Color) -> void:
+	if points.size() < 3:
+		return
+	for p: Vector2 in points:
+		if not p.is_finite():
+			return
+	if not Geometry2D.triangulate_polygon(points).is_empty():
+		draw_colored_polygon(points,tint)
 
 
 func _rising_ink(center: Vector2, scale_: float) -> void:

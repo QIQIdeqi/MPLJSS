@@ -17,6 +17,7 @@ config/features=PackedStringArray("4.7")
 [autoload]
 
 RunConfig="*res://scripts/run/run_config.gd"
+GameSettings="*res://scripts/settings/service.gd"
 
 [display]
 

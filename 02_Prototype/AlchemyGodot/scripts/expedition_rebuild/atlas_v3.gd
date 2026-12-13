@@ -181,7 +181,7 @@ func hud_region() -> String:
 
 func hud_details() -> String:
 	var expedition := "灰渡 · 沉谷外野" if int(field.layout.get("edition",3)) >= 4 else "灰渡 · 沉谷远征"
-	return "%s · #%d\nM 实际地形图   ·   F6 重开   ·   F7/F8 换种子" % [expedition,_ui_seed]
+	return "%s · #%d\n%s 实际地形图   ·   F6 重开   ·   F7/F8 换种子" % [expedition,_ui_seed,BINDINGS.label("world_map")]
 
 func _draw() -> void:
 	if not is_instance_valid(field) or charts.is_empty() or c_font==null:
@@ -225,7 +225,7 @@ func _draw_atlas() -> void:
 		tabs += ("  [ %s ]" if idx==i else "     %s") % String(sections[i].label)
 	draw_string(c_font,outer.position+Vector2(20,78),tabs,HORIZONTAL_ALIGNMENT_LEFT,outer.size.x-40,16,ROUTE_INK)
 	_draw_chart(self,s,map_frame,false)
-	draw_string(c_font,outer.end-Vector2(outer.size.x-20,16),"金菱 首领门   /   青菱 区域门   /   橙圈 精英场   /   白点 当前位置     ·     Tab 换图层   /   M 关闭",HORIZONTAL_ALIGNMENT_LEFT,-1,15,LIGHT)
+	draw_string(c_font,outer.end-Vector2(outer.size.x-20,16),"金菱 首领门   /   青菱 区域门   /   橙圈 精英场   /   白点 当前位置     ·     Tab 换图层   /   " + BINDINGS.label("world_map") + " 关闭",HORIZONTAL_ALIGNMENT_LEFT,-1,15,LIGHT)
 
 func _input(event: InputEvent) -> void:
 	if atlas and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_TAB:

@@ -5,6 +5,9 @@ const REACTION := preload("res://art/enemies/reactions/boss.png")
 const ATTACK := preload("res://audio/S_BossAttack.wav")
 const LOCK := preload("res://audio/BossLock.wav")
 const START := Vector2(640, 270)
+const DASH_CONTACT_RADIUS := 29.0
+const SHOT_CONTACT_RADIUS := 15.0
+const SHOT_SECONDS := 5.0
 const DASH_DISTANCE := 240.0
 const DASH_SPEED := 400.0
 const SHOT_SPEED := 160.0
@@ -84,6 +87,7 @@ func setup(actors: Node2D, dash_first: bool, playable_bounds: Rect2 = BOUNDS, st
 	body.position = START.clamp(travel_bounds.position + Vector2(25, 25), travel_bounds.end - Vector2(25, 25))
 	entry = {"body": body, "hp": max_hp, "max_hp": max_hp, "boss": true}
 	sound = AudioStreamPlayer.new()
+	sound.bus = &"SFX"
 	sound.volume_db = -13
 	add_child(sound)
 	next_dash = dash_first
@@ -202,7 +206,7 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 			if check_wall.is_valid():
 				check_wall.call(before, body.position, RADIUS)
 			dash_remaining -= step
-			if not dash_hit and Geometry2D.get_closest_point_to_segment(player.position, before, body.position).distance_to(player.position) <= 29.0:
+			if not dash_hit and Geometry2D.get_closest_point_to_segment(player.position, before, body.position).distance_to(player.position) <= DASH_CONTACT_RADIUS:
 				dash_hit = hurt.call(float(DASH_DAMAGE[boss_style]), aim)
 				if attacks_stopped:
 					return
@@ -253,7 +257,7 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 		if shot.life <= 0.0 or not travel_bounds.has_point(shot.point) or wall_hit(before, shot.point) != shot.point:
 			shots.remove_at(i)
 			continue
-		if Geometry2D.get_closest_point_to_segment(player.position, before, shot.point).distance_to(player.position) <= 15.0 and hurt.call(float(FAN_DAMAGE[boss_style]), Vector2.ZERO):
+		if Geometry2D.get_closest_point_to_segment(player.position, before, shot.point).distance_to(player.position) <= SHOT_CONTACT_RADIUS and hurt.call(float(FAN_DAMAGE[boss_style]), Vector2.ZERO):
 			if attacks_stopped:
 				return
 			for sibling in shots:
@@ -293,7 +297,7 @@ func fire() -> void:
 	wave += 1
 	if boss_style in [0, 1]:
 		for i in 5:
-			shots.append({"point": body.position, "direction": aim.rotated(deg_to_rad(-30 + i * 15)), "life": 5.0, "fade": -1.0, "wave": wave})
+			shots.append({"point": body.position, "direction": aim.rotated(deg_to_rad(-30 + i * 15)), "life": SHOT_SECONDS, "fade": -1.0, "wave": wave})
 	if boss_style == 1:
 		add_zone(target, 63.0, 1.20, 2.0)
 	elif boss_style == 2:
@@ -310,7 +314,7 @@ func fire() -> void:
 
 func add_zone(at: Vector2, radius: float, warning: float, active_seconds: float) -> void:
 	zones.append({"position": at.clamp(travel_bounds.position + Vector2.ONE * radius, travel_bounds.end - Vector2.ONE * radius),
-		"radius": radius, "remaining": warning + active_seconds, "active_seconds": active_seconds, "next_hit": warning})
+		"radius": radius, "warning": warning, "remaining": warning + active_seconds, "active_seconds": active_seconds, "next_hit": warning})
 
 func strongest_hit() -> float:
 	return maxf(DASH_DAMAGE[boss_style], maxf(FAN_DAMAGE[boss_style], ZONE_DAMAGE[boss_style]))
@@ -334,31 +338,18 @@ func _draw() -> void:
 	if dying or not is_instance_valid(body):
 		return
 	if preparation <= 0.0 and phase == Phase.AIM_DASH:
-		var side := aim.orthogonal() * 20.0
-		var travel := aim * attack_distance()
-		if body.test_move(body.transform, travel):
-			var low := 0.0
-			var high := 1.0
-			for i in 8:
-				var mid := (low + high) * 0.5
-				if body.test_move(body.transform, travel * mid):
-					high = mid
-				else:
-					low = mid
-			travel *= low
-		var end := (body.position + travel).clamp(travel_bounds.position, travel_bounds.end)
-		var tint := Color(1.0, 0.38, 0.12, 0.95)
-		draw_line(body.position - side, body.position + side, tint, 2, true)
-		draw_line(end - side, end + side, tint, 2, true)
-		for offset in [side, -side]:
-			if locked:
-				draw_line(body.position + offset, end + offset, tint, 2, true)
-			else:
-				draw_dashed_line(body.position + offset, end + offset, tint, 2, 9, true, true)
-	elif preparation <= 0.0 and boss_style in [0, 1] and (phase == Phase.AIM_FAN or (phase == Phase.SECOND_FAN and locked)):
+		var end := HAZARD_INK.ray_end(body.position,aim*attack_distance(),travel_bounds)
+		var contact := KinematicCollision2D.new()
+		if body.test_move(body.global_transform,end-body.position,contact):
+			end = body.position + contact.get_travel()
+		HAZARD_INK.rush(self,body.position,end,DASH_CONTACT_RADIUS,Color("#ff712d"),elapsed,locked)
+	elif preparation <= 0.0 and boss_style in [0,1] and phase in [Phase.AIM_FAN,Phase.SECOND_FAN]:
+		var progress := elapsed / (1.25 if phase == Phase.AIM_FAN else 0.8)
+		var tint := Color("#67e6ff") if locked else Color("#52aaba")
 		for i in 5:
-			var end := (body.position + aim.rotated(deg_to_rad(-30 + i * 15)) * SHOT_SPEED * 5.0).clamp(travel_bounds.position, travel_bounds.end)
-			draw_line(body.position, wall_hit(body.position, end), Color(0.15, 0.9, 1.0, 0.5), 3, true)
+			var travel := aim.rotated(deg_to_rad(-30+i*15))*SHOT_SPEED*SHOT_SECONDS
+			var end := HAZARD_INK.ray_end(body.position,travel,travel_bounds)
+			HAZARD_INK.tracer(self,body.position,wall_hit(body.position,end),tint,progress,SHOT_CONTACT_RADIUS)
 	for shot in shots:
 		var alpha: float = 1.0 if shot.fade < 0.0 else shot.fade / 0.15
 		draw_circle(shot.point, 9, Color(0.2, 0.85, 1.0, alpha * 0.23))
@@ -366,4 +357,7 @@ func _draw() -> void:
 	for zone in zones:
 		var active: bool = zone.remaining <= zone.active_seconds
 		var tint := Color("#c276dd") if boss_style == 2 else Color("#e38d51")
-		HAZARD_INK.paint(self, zone.position, zone.radius, tint, -float(zone.remaining), active)
+		var progress := 1.0 - (float(zone.remaining)-float(zone.active_seconds))/float(zone.get("warning",1.0))
+		HAZARD_INK.radial(self,zone.position,zone.radius,tint,progress)
+		if active:
+			HAZARD_INK.paint(self,zone.position,zone.radius,tint,-float(zone.remaining),true)

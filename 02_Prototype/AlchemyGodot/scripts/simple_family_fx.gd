@@ -54,7 +54,7 @@ func _update_resonance_light() -> void:
 		at += Vector2(axis.x, axis.z) * float(art.state.reach) * lerpf(-0.60, 0.80, smoothstep(0.0, 0.72, phase))
 	elif art.event_name == "ultimate_aether":
 		lift = 1.75
-	resonance_light.position = Vector3(at.x * 0.01, lift, at.y * 0.01)
+	resonance_light.position = Vector3(at.x * 0.01, lift+art.floor_elevation(at)*0.01, at.y * 0.01)
 	var amplitude := smoothstep(0.0, 1.0, phase) * 0.7 if winding else pow(1.0 - phase, 2.0) * 2.4
 	resonance_light.light_energy = amplitude
 	resonance_light.omni_range = 2.1 if winding else 4.8

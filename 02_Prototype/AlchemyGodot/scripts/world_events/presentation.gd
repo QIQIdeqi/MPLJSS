@@ -16,6 +16,10 @@ var _combat_hud: Control
 var guide: GUIDE
 var _last_action: Dictionary = {}
 var _last_action_instance := -1
+var _outline_instance := -1
+var _outline := PackedVector2Array()
+var _areas: Array[Rect2] = []
+var _dashes := PackedVector2Array()
 var _native_rings: Array[Dictionary] = []
 
 func _ready() -> void:
@@ -207,16 +211,43 @@ func _offer_badge() -> Vector2:
 		return anchor
 	return Vector2.INF
 
+func _boundary(lines: PackedVector2Array, tint: Color, width: float) -> void:
+	if lines.is_empty():
+		return
+	if is_instance_valid(runtime.field.hd_view):
+		_native_rings.append({"center": runtime.center, "lines": lines, "color": tint, "width": width})
+	else:
+		var screen := PackedVector2Array()
+		for p in lines:
+			screen.append(project(p))
+		world_ink.draw_multiline(screen, tint, width, true)
+
+func _paint_boundaries() -> void:
+	if _outline_instance != runtime.next_instance:
+		_outline_instance = runtime.next_instance
+		_outline = runtime.activity_outline()
+	_boundary(_outline, Color(GOLD, 0.46), 2.4)
+	var areas: Array[Rect2] = runtime.pursuit_areas()
+	if areas != _areas:
+		_areas = areas
+		var paths: Array[PackedVector2Array] = []
+		for area in areas:
+			paths.append(runtime.BOUNDARY.box(area))
+		_dashes = runtime.BOUNDARY.segments(paths, true)
+	_boundary(_dashes, Color(BRICK, 0.40), 2.1)
+
 func _paint_world() -> void:
 	if not can_paint():
 		return
 	var center: Vector2 = runtime.center
 	if runtime.state == runtime.State.OFFERED:
 		if _offer_badge().is_finite():
+			_paint_boundaries()
 			ring(center, runtime.USE_RADIUS, Color(GOLD, 0.87), 0.11)
 		return
 	if runtime.state != runtime.State.ACTIVE:
 		return
+	_paint_boundaries()
 	match runtime.kind:
 		runtime.C.Kind.INTERACT, runtime.C.Kind.ALTARS, runtime.C.Kind.SECTORS:
 			for i in runtime.targets.size():

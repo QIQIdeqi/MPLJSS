@@ -1,5 +1,7 @@
 extends Control
 
+const BINDINGS := preload("res://scripts/settings/controls.gd")
+
 const SKILLS := preload("res://data/brew_skills.gd").ROWS
 const INGREDIENTS := preload("res://scripts/brew.gd").ICONS
 const Q_LEVEL_GLINT := preload("res://ui/story_ui/q_level_glint.gd")
@@ -46,6 +48,22 @@ var notice_default_y := 0.0
 @onready var title: Label = $Overlay/Frame/Content/Title
 @onready var actions: VBoxContainer = $Overlay/Frame/Content/Scroll/Actions
 
+func _pause_hint() -> String:
+	return "%s 移动　%s 闪避　Esc 继续" % [BINDINGS.movement(), BINDINGS.label("dodge")]
+
+func _refresh_bindings() -> void:
+	if actions and actions.has_node("PauseBindings"):
+		actions.get_node("PauseBindings").text = _pause_hint()
+	$Right/MapHint.text = BINDINGS.label("world_map") + "  查看地图"
+	$Bottom/Alchemy/KeyText.text = BINDINGS.label("alchemy", true)
+	$Bottom/Bag/KeyText.text = BINDINGS.label("skill_bag", true)
+	$Bottom/Bag.tooltip_text = "技能背包 [%s]" % BINDINGS.label("skill_bag")
+	$Bottom/Alchemy.tooltip_text = "技能炼制 [%s]" % BINDINGS.label("alchemy")
+	$Right/ControlsLegend/KeyText1.text = BINDINGS.label("dodge")
+	$Right/ControlsLegend/KeyText3.text = BINDINGS.label("skill_bag", true)
+	for i in BINDINGS.DIRECTIONS.size():
+		$Right/ControlsLegend.get_node("MoveKeyText%d" % i).text = BINDINGS.label(BINDINGS.DIRECTIONS[i], true)
+
 func _ready() -> void:
 	# Finish the 3D camera projection before placing the two actor gauges.
 	process_priority = 22
@@ -85,7 +103,7 @@ func _ready() -> void:
 	add_child(workshop_caption)
 	move_child(workshop_caption, overlay.get_index())
 	$Bottom/Alchemy.pressed.connect(toggle_alchemy)
-	$Bottom/Alchemy.tooltip_text = "技能炼制 [Q]"
+	BINDINGS.watch(self)
 	$Bottom/Alchemy.disabled = true
 	_build_skill_alchemy_ready_rim()
 	skill_alchemy_glint = Q_LEVEL_GLINT.new()
@@ -368,11 +386,11 @@ func _refresh_skill_point_readout(delta := 0.0) -> void:
 	$Bottom/Alchemy/Key.self_modulate = ALCHEMY_KEY_READY.lightened(0.38 * breath) if spotlight else Color.WHITE
 	skill_alchemy_glint.update_glint(delta, spotlight, points, breath)
 	if not can_open:
-		action.tooltip_text = "技能炼制 [Q] · 当前不可开启"
+		action.tooltip_text = "技能炼制 [" + BINDINGS.label("alchemy") + "] · 当前不可开启"
 	elif not field.skill_draft.is_empty():
-		action.tooltip_text = "继续技能炼制 [Q] · 查看已支付的候选"
+		action.tooltip_text = "继续技能炼制 [" + BINDINGS.label("alchemy") + "] · 查看已支付的候选"
 	else:
-		action.tooltip_text = "技能炼制 [Q] · 抽取或重抽消耗 1 技能点"
+		action.tooltip_text = "技能炼制 [" + BINDINGS.label("alchemy") + "] · 抽取或重抽消耗 1 技能点"
 
 func _refresh_traveler(brewing: bool) -> void:
 	var definition = field.level_catalog.find_level(field.level_id)
@@ -634,7 +652,7 @@ func _skill_actions_available() -> bool:
 	return panel.is_empty() and not _another_modal_has_input()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _another_modal_has_input():
+	if GameSettings.panel_open() or _another_modal_has_input():
 		return
 	if event.is_action_pressed("alchemy"):
 		if toggle_alchemy():
@@ -678,7 +696,7 @@ func open_panel(kind: String) -> void:
 	if kind not in ["pause","bag"]:
 		return
 	panel = kind
-	var half_height := 129.0 if kind == "pause" else 150.0
+	var half_height := 155.0 if kind == "pause" else 150.0
 	var half_width := 180.0
 	if kind=="bag" and field.get("quality_battle")!=null:
 		half_width = minf(342.0,size.x*.5-20)
@@ -696,11 +714,13 @@ func open_panel(kind: String) -> void:
 	if kind == "pause":
 		title.text = "暂停"
 		var keys := Label.new()
-		keys.text = "WASD 移动　空格 闪避　Esc 继续"
+		keys.name = "PauseBindings"
+		keys.text = _pause_hint()
 		keys.add_theme_font_size_override("font_size",15)
 		keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		actions.add_child(keys)
 		add_action("继续战斗", close_panel)
+		add_action("设置", GameSettings.open_panel)
 		add_action("返回开始界面", return_to_menu)
 	else:
 		title.text = "已装备技能 · 分裂炼金" if _has_split_alchemy() else "已装备技能"

@@ -8,6 +8,13 @@ const FRAME := Color("#56685b")
 const EVENT_INK := Color("#89c6ae")
 const OWNER_MARK := Color("#fff3cd")
 const GATE_INK := Color("#8ce7ed")
+const MAP_ART_DIR := "res://art/ui/wilds_atlas/"
+const MAP_ART_KEYS := ["player","boss_gate","return_gate","collect","objective","elite","event",
+	"event_interact","event_waves","event_sectors","event_altars","event_recover","event_defend","event_empowered"]
+const EVENT_ART := ["event_interact","event_waves","event_sectors","event_altars","event_recover","event_defend","event_empowered"]
+const MATERIALS := preload("res://data/materials/material_data.gd")
+const MAP_GOLD := Color("#f5ce88")
+const MAP_PEARL := Color("#ffecc4")
 const SURVEY_MEMORY_RADIUS := 2
 const GUIDE := preload("res://ui/story_ui/combat_target_guide.gd")
 const DIRECTION := preload("res://ui/story_ui/quest_direction.gd")
@@ -27,11 +34,18 @@ var _arena_page: Dictionary = {}
 var _arena_stamp := ""
 var _visited_keys: Dictionary = {}
 var _boss_guide: GUIDE
+var _map_art: Dictionary = {}
 
 func setup(source: Node2D) -> void:
 	super.setup(source)
 	name = "WildCountrySurvey"
 	texture_filter = TEXTURE_FILTER_NEAREST
+	for key: String in MAP_ART_KEYS:
+		var path := MAP_ART_DIR + key + ".png"
+		if ResourceLoader.exists(path):
+			var tex := load(path) as Texture2D
+			if tex:
+				_map_art[key] = tex
 	_register_active()
 	_boss_guide = GUIDE.new()
 	_boss_guide.name = "WildsBossGateGuide"
@@ -101,56 +115,14 @@ func _register_active() -> void:
 			_survey.erase(old)
 
 func _capture(chunk: Dictionary) -> Dictionary:
-	var grid: Dictionary = chunk.get("grid", {})
-	var extent: Vector2i = grid.get("size", Vector2i.ZERO)
-	var cell_size := float(grid.get("cell_size", 24.0))
-	var origin: Vector2 = grid.get("origin", Vector2.ZERO)
-	var mask: PackedByteArray = grid.get("open", PackedByteArray())
-	if extent.x < 1 or extent.y < 1 or mask.size() != extent.x * extent.y:
-		return {}
-	var top_color: Color = TERRAIN_TINTS.get(String(chunk.get("biome", "arena" if _in_arena else "field")), Color("#61745d"))
-	var edge_color := top_color.lightened(.35)
-	var body := PackedByteArray()
-	body.resize(mask.size()*4)
-	for y in extent.y:
-		for x in extent.x:
-			var n := x+y*extent.x
-			if mask[n] == 0:
-				continue
-			# Do not artificially outline the seam of two adjoining chunks.
-			var edge: bool = (x>0 and mask[n-1]==0) or (x<extent.x-1 and mask[n+1]==0) or (y>0 and mask[n-extent.x]==0) or (y<extent.y-1 and mask[n+extent.x]==0)
-			var c := edge_color if edge else top_color.lightened(float(posmod(x*17+y*23,4))*.013)
-			body[n*4] = c.r8
-			body[n*4+1] = c.g8
-			body[n*4+2] = c.b8
-			body[n*4+3] = 246
-	# The faint tracks are terrain ink, not player markers, and are clipped to
-	# the surveyed page. The unmarked meadow on either side is still walkable.
-	for trail: Dictionary in chunk.get("paths", []):
-		if trail.get("kind","")!="plain_worn_track":
-			continue
-		for point: Vector2 in trail.points:
-			var p := Vector2i(((point-origin)/cell_size).floor())
-			for d: Vector2i in [Vector2i.ZERO,Vector2i.RIGHT,Vector2i.DOWN]:
-				var q := p+d
-				if not Rect2i(Vector2i.ZERO,extent).has_point(q):
-					continue
-				var n := q.x+q.y*extent.x
-				if mask[n]!=0:
-					var ink := top_color.lerp(Color("#c5b483"),.32 if d==Vector2i.ZERO else .17)
-					body[n*4]=ink.r8
-					body[n*4+1]=ink.g8
-					body[n*4+2]=ink.b8
-	return {
-		"picture": ImageTexture.create_from_image(Image.create_from_data(extent.x,extent.y,false,Image.FORMAT_RGBA8,body)),
-		"world": Rect2(origin, Vector2(extent)*cell_size),
-		"label": String(chunk.get("label","封闭试炼场")),
-		"landmarks": chunk.get("terrain_marks", [])
-	}
+	var biome := String(chunk.get("biome","arena" if _in_arena else "field"))
+	var ground: Color = TERRAIN_TINTS.get(biome,Color("#61745d"))
+	return preload("res://scripts/expedition_rebuild/survey_terrain_v5.gd").capture(chunk,ground)
 
 func draw_minimap_layer(target: Control) -> void:
 	if not is_instance_valid(field) or not is_instance_valid(field.player) or target.size.x < 32 or target.size.y < 32:
 		return
+	target.texture_filter = TEXTURE_FILTER_NEAREST
 	target.draw_rect(Rect2(Vector2.ZERO,target.size),INK)
 	var frame := Rect2(Vector2.ZERO, target.size)
 	var source := _minimap_source(frame)
@@ -170,10 +142,10 @@ func _compact_gate_pin(at: Vector2, source: Rect2, frame: Rect2) -> Dictionary:
 		return {}
 	var target := _map_at(at, source, frame)
 	var radius := minf(frame.size.x, frame.size.y) * 0.5
-	if source.has_point(at) and frame.get_center().distance_to(target) <= radius - 6.0:
+	if source.has_point(at) and frame.get_center().distance_to(target) <= radius - 10.0:
 		return {}
 	var bearing := frame.get_center().direction_to(target)
-	return {"point": frame.get_center() + bearing * (radius - 9.0), "heading": bearing}
+	return {"point": frame.get_center() + bearing * (radius - 15.0), "heading": bearing}
 
 func _draw_survey(c: Control, source: Rect2, frame: Rect2, compact: bool) -> void:
 	if not source.has_area():
@@ -194,84 +166,178 @@ func _draw_survey(c: Control, source: Rect2, frame: Rect2, compact: bool) -> voi
 			var p := world.position + world.size * Vector2(.10, .15)
 			if source.grow(-40).has_point(p):
 				c.draw_string(_font, _map_at(p, source, frame), String(page.label), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, LIGHT)
-	if compact:
-		# Only add contacts over the player's own surveyed terrain.
-		for enemy in field.enemies:
-			if not is_instance_valid(enemy.body) or not source.has_point(enemy.body.position):
-				continue
-			if _in_arena or _visited_keys.has(field.chunk_at(enemy.body.position)):
-				COMPASS.draw_contact(c, _map_at(enemy.body.position, source, frame), enemy.boss)
+	_draw_map_marks(c, source, frame, compact)
+
+static func map_event_art(kind: int) -> String:
+	return EVENT_ART[kind] if kind >= 0 and kind < EVENT_ART.size() else "event"
+
+func _is_mapped(at: Vector2) -> bool:
+	return at.is_finite() and (_in_arena or _survey.has(field.chunk_at(at)))
+
+func _map_marks(source: Rect2, compact: bool) -> Array[Dictionary]:
+	var marks: Array[Dictionary] = []
 	if not _in_arena:
 		for gate: Dictionary in _known_gates():
-			if not compact and gate.has("key") and not _survey.has(gate.key):
-				continue
-			var p: Vector2 = gate.get("position",Vector2.INF)
-			var id := String(gate.get("id",""))
-			if not field.seen_bosses.has(id) or not source.has_point(p):
-				continue
-			var at := _map_at(p,source,frame)
-			if compact and not _compact_gate_pin(p, source, frame).is_empty():
-				continue
-			c.draw_circle(at, 6.0 if compact else 8.0, INK, true, -1.0, true)
-			_diamond(c,at,4.0 if compact else 6.0,GATE_INK)
-			if not compact:
-				_mark_survey(c,at,String(gate.get("label","首领门")),GATE_INK,frame)
+			var at: Vector2 = gate.get("position",Vector2.INF)
+			if source.has_point(at) and _is_mapped(at):
+				marks.append({"at":at,"art":"boss_gate","label":String(gate.get("label","首领门")),"ink":GATE_INK,"priority":90})
 		var runtime: Variant = field.world_events
 		if is_instance_valid(runtime) and runtime.has_method("markers"):
 			for event: Dictionary in runtime.markers():
-				if not compact and event.has("chunk") and not _survey.has(event.chunk):
+				var at: Vector2 = event.get("position",Vector2.INF)
+				if not source.has_point(at) or not _is_mapped(at):
 					continue
-				var p: Vector2 = event.get("position", Vector2.INF)
-				if not source.has_point(p):
-					continue
-				var at := _map_at(p,source,frame)
-				if compact:
-					at = COMPASS.edge_safe(frame, at)
-				c.draw_circle(at, 5.4, INK, true, -1.0, true)
-				var state := String(event.get("state", "available"))
-				var ink := EVENT_INK if not state in ["completed","failed"] else FRAME.lightened(.18)
-				_diamond(c,at,3.3 if compact else 4.7,ink)
-				if not compact:
-					var label := String(event.get("label","世界事件"))
-					if state == "completed":
-						label += " · 完成"
-					elif state == "failed":
-						label += " · 已结束"
-					_mark_survey(c,at,label,ink,frame)
+				var state := String(event.get("state","available"))
+				var done := state in ["completed","failed"]
+				var label := String(event.get("label","世界事件"))
+				if done:
+					label += " · 完成" if state == "completed" else " · 已结束"
+				marks.append({"at":at,"art":map_event_art(int(event.get("kind",-1))),"label":label,
+					"ink":EVENT_INK,"muted":done,"priority":30 if done else 74})
 		if is_instance_valid(runtime) and runtime.has_method("active_objective_markers"):
-			for optic: Dictionary in runtime.active_objective_markers():
-				var at: Vector2 = optic.position
-				if not source.has_point(at):
-					continue
-				var mini_at := _map_at(at,source,frame)
-				if compact:
-					mini_at = COMPASS.edge_safe(frame, mini_at)
-				c.draw_circle(mini_at,4.4,INK,true,-1,true)
-				c.draw_circle(mini_at,3.1,Color("#e7bd83"),false,1.6,true)
-				if not compact:
-					_mark_survey(c,mini_at,optic.label,Color("#e7bd83"),frame)
-		if compact:
-			var pin := _compact_gate_pin(field.wilds_guided_gate().get("position", Vector2.INF), source, frame)
-			if not pin.is_empty():
-				var point: Vector2 = pin.point
-				var dir: Vector2 = pin.heading
-				# Badge is intentionally inset; arrowhead distinguishes bearing
-				# from an accurate position diamond.
-				var shoulder := point - dir * 3.0
-				var wing := dir.orthogonal() * 4.0
-				c.draw_circle(point, 6.0, INK, true, -1.0, true)
-				c.draw_colored_polygon(PackedVector2Array([point + dir * 5.5, shoulder + wing, shoulder - wing]), GATE_INK)
+			for objective: Dictionary in runtime.active_objective_markers():
+				var at: Vector2 = objective.position
+				if source.has_point(at) and _is_mapped(at):
+					marks.append({"at":at,"art":"objective","label":objective.label,"ink":MAP_GOLD,"priority":76})
 	else:
 		var back: Variant = field.get("_return_gate")
 		if back is Dictionary and back.has("position") and source.has_point(back.position):
-			_diamond(c,_map_at(back.position,source,frame),4.0 if compact else 6.0,RETURN_COLOR)
-	if source.has_point(field.player.position):
-		var point := _map_at(field.player.position,source,frame)
-		if compact:
-			COMPASS.draw_player(c, point, field.player.direction)
-		else:
-			c.draw_circle(point, 8.0, INK, true, -1.0, true)
-			c.draw_circle(point, 5.2, OWNER_MARK, true, -1.0, true)
+			marks.append({"at":back.position,"art":"return_gate","label":String(back.get("label","回村")),"ink":RETURN_COLOR,"priority":95})
+	# Display only existing, nearby important material in the run; never reveal
+	# remembered/offloaded drops, basic XP/currency, or unopened event rewards.
+	var notable: Array[Dictionary] = []
+	for drop: Dictionary in field.material_drops:
+		if int(drop.get("tier",0)) < 2 or not is_instance_valid(drop.get("sprite")) \
+			or drop.has("landing") or float(drop.get("magnet_speed",0.0)) > 0.0:
+			continue
+		var at: Vector2 = drop.sprite.position
+		var distance: float = field.player.position.distance_squared_to(at)
+		if distance <= 900.0 * 900.0 and source.has_point(at) and _is_mapped(at):
+			notable.append({"at":at,"art":"collect","label":MATERIALS.name_of(String(drop.material_id)),
+				"ink":Color("#efc978"),"priority":60,"distance":distance})
+	notable.sort_custom(func(a:Dictionary,b:Dictionary)->bool: return a.distance < b.distance)
+	for i in mini(notable.size(), 4 if compact else 8):
+		marks.append(notable[i])
+	for enemy: Dictionary in field.enemies:
+		if not is_instance_valid(enemy.get("body")):
+			continue
+		var at: Vector2 = enemy.body.position
+		if not source.has_point(at) or not _is_mapped(at):
+			continue
+		if bool(enemy.get("boss",false)) or enemy.get("event_role","") == "elite":
+			marks.append({"at":at,"art":"elite","label":"首领" if enemy.get("boss",false) else "精英",
+				"ink":ELITE_COLOR,"priority":69})
+	return marks
+
+func _draw_map_marks(c: Control, source: Rect2, frame: Rect2, compact: bool) -> void:
+	var marks := _map_marks(source,compact)
+	var center := frame.get_center()
+	var radius := minf(frame.size.x,frame.size.y)*0.5
+	var hero_is_visible := source.has_point(field.player.position)
+	var hero := _map_at(field.player.position,source,frame).round()
+	var icon_size := 16.0 if compact else 24.0
+	var hero_size := 24.0 if compact else 32.0
+	if compact:
+		_draw_contacts(c,source,frame)
+	var claimed: Array[Rect2] = []
+	if hero_is_visible:
+		claimed.append(Rect2(hero - Vector2.ONE * (hero_size*.5+1),Vector2.ONE * (hero_size+2)))
+	# Remove overlapping lower-priority symbols instead of shifting their world
+	# anchors. Compact map uses the true marker center or the explicit Boss bearing.
+	marks.sort_custom(func(a:Dictionary,b:Dictionary)->bool: return a.priority > b.priority)
+	var accepted: Array[Dictionary] = []
+	for mark: Dictionary in marks:
+		var at := _map_at(mark.at,source,frame).round()
+		if compact and center.distance_to(at) > radius - (icon_size*.5+1):
+			continue
+		var box := Rect2(at - Vector2.ONE*icon_size*.5,Vector2.ONE*icon_size)
+		if claimed.any(func(other:Rect2)->bool: return other.intersects(box)):
+			if mark.priority < 60:
+				continue
+			var placed := _nearby_pin(at,center,frame,radius,compact,icon_size,claimed)
+			if not placed.has_area():
+				continue
+			box = placed
+			mark.leader = at
+		if not frame.encloses(box):
+			continue
+		claimed.append(box.grow(1))
+		mark.box = box
+		accepted.append(mark)
+	accepted.reverse()
+	for mark: Dictionary in accepted:
+		var box: Rect2 = mark.box
+		if mark.has("leader"):
+			c.draw_line(mark.leader,box.get_center(),INK,3.0,false)
+			c.draw_line(mark.leader,box.get_center(),mark.ink,1.0,false)
+		_draw_icon(c,mark.art,box,mark.ink,bool(mark.get("muted",false)))
+	if compact and not _in_arena:
+		var pin := _compact_gate_pin(field.wilds_guided_gate().get("position",Vector2.INF),source,frame)
+		if not pin.is_empty():
+			var point: Vector2 = pin.point.round()
+			var dir: Vector2 = pin.heading
+			_draw_icon(c,"boss_gate",Rect2(point-Vector2(8,8),Vector2(16,16)),GATE_INK)
+			_bearing(c,point,dir,7.0,GATE_INK)
+	if hero_is_visible:
+		_draw_icon(c,"player",Rect2(hero-Vector2.ONE*hero_size*.5,Vector2.ONE*hero_size),MAP_PEARL)
+		var heading: Vector2 = field.player.direction
+		if heading.length_squared() > .01:
+			_bearing(c,hero,heading.normalized(),hero_size*.5-1,MAP_PEARL)
+	if not compact:
+		var pointer := c.get_local_mouse_position()
+		for mark: Dictionary in accepted:
+			if mark.box.grow(3).has_point(pointer):
+				_mark_survey(c,mark.box.get_center()+Vector2(5,0),mark.label,mark.ink,frame)
+				break
+
+# Only use an offset for true collisions, prefer the shortest separation
+# away from the portrait; a leader connects every offset pin to its anchor.
+static func _nearby_pin(at:Vector2, center:Vector2, frame:Rect2, radius:float, compact:bool,
+		side:float, claimed:Array[Rect2])->Rect2:
+	var preferred := center.direction_to(at) if at.distance_squared_to(center) > 1.0 else Vector2.UP
+	for ring: int in [1,2]:
+		for eighth: int in [0,1,-1,2,-2,3,-3,4]:
+			var candidate := (at + preferred.rotated(PI*.25*eighth) * (side*.75+8.0)*ring).round()
+			if compact and center.distance_to(candidate) > radius-side*.5-2.0:
+				continue
+			var box := Rect2(candidate-Vector2.ONE*side*.5,Vector2.ONE*side)
+			if frame.encloses(box) and not claimed.any(func(other:Rect2)->bool: return other.intersects(box)):
+				return box
+	return Rect2()
+
+func _draw_contacts(c:Control, source:Rect2, frame:Rect2) -> void:
+	var radius := minf(frame.size.x,frame.size.y)*0.5-3
+	var count := 0
+	for enemy: Dictionary in field.enemies:
+		if count >= 96:
+			return
+		if not is_instance_valid(enemy.get("body")) or bool(enemy.get("boss",false)) or enemy.get("event_role","") == "elite":
+			continue
+		var at: Vector2 = enemy.body.position
+		if not source.has_point(at) or not _is_mapped(at):
+			continue
+		var xy := _map_at(at,source,frame).round()
+		if frame.get_center().distance_squared_to(xy) < radius*radius:
+			c.draw_rect(Rect2(xy-Vector2.ONE,Vector2(2,2)),Color("#9d6659aa"))
+			count += 1
+
+func _draw_icon(c: Control, art: String, bounds: Rect2, ink: Color, muted := false) -> void:
+	var tex := _map_art.get(art) as Texture2D
+	if tex:
+		var modulate_ := Color(.66,.67,.64,.60) if muted else Color.WHITE
+		c.draw_texture_rect(tex,bounds,false,modulate_)
+	else:
+		var center := bounds.get_center()
+		c.draw_rect(Rect2(center-Vector2(4,4),Vector2(8,8)),INK)
+		_diamond(c,center,2.8,ink)
+
+static func _bearing(c: Control, at: Vector2, dir: Vector2, ridge: float, fill: Color) -> void:
+	var stem := at+dir*ridge
+	var wing := dir.orthogonal()*3.0
+	var points := PackedVector2Array([(stem+dir*6).round(),(stem+wing).round(),(stem-wing).round()])
+	c.draw_colored_polygon(points,fill)
+	points.append(points[0])
+	c.draw_polyline(points,Color("#202321"),2.0,false)
 
 func _known_gates() -> Array[Dictionary]:
 	var collected := {}
@@ -294,7 +360,10 @@ func _draw_page(c: Control, page: Dictionary, source: Rect2, frame: Rect2) -> vo
 	var tex: Texture2D = page.picture
 	var scale_px := tex.get_size() / original.size
 	var tex_source := Rect2((expose.position-original.position)*scale_px, expose.size*scale_px)
-	c.draw_texture_rect_region(tex,_map_rect(expose,source,frame),tex_source)
+	var target := _map_rect(expose,source,frame)
+	c.draw_texture_rect_region(tex,target,tex_source)
+	if page.has("edges"):
+		preload("res://scripts/expedition_rebuild/survey_terrain_v5.gd").draw_edges(c,page.edges,tex_source,target)
 
 func _mark_survey(c: Control, at: Vector2, label: String, ink: Color, frame: Rect2) -> void:
 	var label_size := _font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,13)
@@ -313,7 +382,7 @@ func hud_region() -> String:
 	return String(current.get("label","野外"))
 
 func hud_details() -> String:
-	var shortcuts := "M 通行图" if field.from_village_selection else "M 通行图  ·  F6 重开  ·  F7/F8 换种子"
+	var shortcuts := BINDINGS.label("world_map") + " 通行图" + ("" if field.from_village_selection else "  ·  F6 重开  ·  F7/F8 换种子")
 	return "灰渡 · 无垠边野   /   #%d\n%s" % [int(field.field_seed), shortcuts]
 
 func _draw() -> void:
@@ -343,7 +412,20 @@ func _draw_atlas() -> void:
 	if _in_arena and not _arena_page.is_empty():
 		source = _arena_page.world
 	_draw_survey(self,source,frame,false)
-	draw_string(_font,Vector2(outer.position.x+22,outer.end.y-18),"青菱 已发现首领门  ·  绿菱 附近世界事件  ·  白点 当前位置      M 关闭",HORIZONTAL_ALIGNMENT_LEFT,-1,14,LIGHT)
+	var legend_x := outer.position.x+22
+	var legend_y := outer.end.y-22
+	var tags: Array = [["player","莉莉塔"],["event","世界事件"],["boss_gate","首领门"],
+		["collect","重要素材"],["objective","事件目标"],["return_gate","离开首领房"]]
+	var close := BINDINGS.label("world_map") + " 关闭"
+	var close_width := _font.get_string_size(close,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x
+	if outer.size.x < 560:
+		tags = tags.slice(0,4)
+	for tag: Array in tags:
+		_draw_icon(self,tag[0],Rect2(Vector2(legend_x,legend_y-11),Vector2(15,15)),MAP_PEARL)
+		draw_string(_font,Vector2(legend_x+20,legend_y+1),tag[1],HORIZONTAL_ALIGNMENT_LEFT,-1,13,LIGHT)
+		legend_x += _font.get_string_size(tag[1],HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+38
+	draw_string(_font,Vector2(outer.end.x-22-close_width,
+		legend_y+1),close,HORIZONTAL_ALIGNMENT_LEFT,-1,13,PAPER)
 
 func _chart_source(frame: Rect2) -> Rect2:
 	# Follow the visited masks rather than a wide, mostly blank, fixed viewport.
@@ -371,5 +453,5 @@ func _draw_world_marks() -> void:
 	if _in_arena:
 		if not best.is_empty() and best.get("kind") == "return":
 			var dest: Vector2 = field.screen_at(best.position)-Vector2(0,84)
-			_mark(dest,"F  "+String(best.get("label","回到野外")),RETURN_COLOR,true)
+			_mark(dest,BINDINGS.label("interact")+"  "+String(best.get("label","回到野外")),RETURN_COLOR,true)
 		return

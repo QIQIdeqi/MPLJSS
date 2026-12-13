@@ -1,4 +1,6 @@
 extends Control
+
+const BINDINGS := preload("res://scripts/settings/controls.gd")
 ## Region topology and projected in-world markers. As in the shipped HUD,
 ## the minimap is display only and does not intercept input.
 const COMPASS := preload("res://ui/combat/apothecary_instrument.gd")
@@ -110,7 +112,7 @@ func hud_region() -> String:
 	return String(zone.get("label", "区域之间 · 沿道路前进"))
 
 func hud_details() -> String:
-	return "灰渡远征 · 技术验证 · %s · #%d\nM 拓扑图  ·  F6 重开  ·  F7/F8 换种子" % [String(field.layout.variant), int(field.layout.seed)]
+	return "灰渡远征 · 技术验证 · %s · #%d\n%s 拓扑图  ·  F6 重开  ·  F7/F8 换种子" % [String(field.layout.variant), int(field.layout.seed), BINDINGS.label("world_map")]
 
 func _draw() -> void:
 	if not is_instance_valid(field) or field.layout.is_empty() or _font == null:
@@ -136,7 +138,7 @@ func _draw_atlas() -> void:
 	topology.position.y += 24
 	topology.size.y -= 58
 	_draw_terrain(self, field, topology, false)
-	draw_string(_font, frame.end - Vector2(frame.size.x - 20, 15), "浅色道路   /   金色首领门   /   橙色精英场   /   白点当前位置   ·   M 关闭", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, LIGHT)
+	draw_string(_font, frame.end - Vector2(frame.size.x - 20, 15), "浅色道路   /   金色首领门   /   橙色精英场   /   白点当前位置   ·   " + BINDINGS.label("world_map") + " 关闭", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, LIGHT)
 
 func _draw_world_marks() -> void:
 	for point: Dictionary in field.encounter.warning_points:
@@ -157,7 +159,7 @@ func _draw_world_marks() -> void:
 			continue
 		var tint := BOSS_COLOR if gate.kind == "boss" else RETURN_COLOR
 		var near: bool = field.nearest_gate == gate
-		var prefix := "F  " if near else ""
+		var prefix := BINDINGS.label("interact") + "  " if near else ""
 		_mark(pt, prefix + String(gate.label), tint, near)
 	for mark: Dictionary in field.layout.elites:
 		var p: Vector2 = mark.position

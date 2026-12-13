@@ -88,6 +88,32 @@ func run() -> void:
 	var start: Vector2 = field.chunks[key].start
 	field.place_player_for_gate(start)
 	field.active_key = key
+	for kind in C.TITLES.size():
+		check(Atlas.map_event_art(kind) == Atlas.EVENT_ART[kind],
+			"world event kind %s has explicit unique map artwork" % kind)
+	check(Atlas.EVENT_ART.size() == 7 and Atlas.map_event_art(-1) == "event",
+		"all seven event types plus unknown fallback")
+	for key_name: String in Atlas.MAP_ART_KEYS:
+		var icon := atlas._map_art.get(key_name) as Texture2D
+		check(icon != null and icon.get_width() >= 16 and icon.get_width() == icon.get_height(),
+			"valid packaged image for map art " + key_name)
+	var material_at := start + Vector2(180,60)
+	var scrap_at := start + Vector2(-150,-80)
+	var survey_extent := Rect2(start-Vector2.ONE*450,Vector2.ONE*900)
+	field.spawn_material_drop(material_at,"ember_core",1,false)
+	field.spawn_material_drop(scrap_at,"dew",1,false)
+	var survey_marks := atlas._map_marks(survey_extent,true)
+	check(survey_marks.any(func(mark:Dictionary)->bool: return mark.art == "collect" and mark.at == material_at),
+		"grounded rare material has its true world coordinate")
+	check(not survey_marks.any(func(mark:Dictionary)->bool: return mark.art == "collect" and mark.at == scrap_at),
+		"ordinary materials, experience and currency do not become map clutter")
+	field.material_drops[0].magnet_speed = 500.0
+	check(not atlas._map_marks(survey_extent,true).any(func(mark:Dictionary)->bool: return mark.art == "collect"),
+		"material no longer has a pin once player is attracting it")
+	field.material_drops[0].magnet_speed = 0.0
+	check(not atlas._map_marks(Rect2(start-Vector2.ONE*30,Vector2.ONE*60),false).any(
+		func(mark:Dictionary)->bool: return mark.art == "collect"),
+		"same source clipping for atlas loot")
 	var fake_gate := {"id":"atlas_test_gate", "kind":"boss", "key":key,
 		"position":start + Vector2(770.0, -870.0), "label":"首领门", "style":0, "identity":0, "material":"earth_core"}
 	field.boss_gates[key] = fake_gate

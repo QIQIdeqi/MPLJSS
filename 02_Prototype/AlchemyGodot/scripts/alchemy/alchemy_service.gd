@@ -1,6 +1,8 @@
 class_name AlchemyService
 extends RefCounted
 
+const BINDINGS := preload("res://scripts/settings/controls.gd")
+
 signal experiment_result(result: Dictionary)
 const CATALOG := preload("res://scripts/alchemy/workshop_catalog.gd")
 const MATERIALS := preload("res://data/materials/material_data.gd")
@@ -76,7 +78,7 @@ func preview(materials: Array, purpose: String = "battle", held_ms: int = 0, sta
 	if not bp.is_empty() and not profile.workshop.blueprints.has(bp.id):
 		p.blueprint_id = bp.id
 		p.blueprint_title = bp.name
-		p.blueprint_desc = bp.desc
+		p.blueprint_desc = BINDINGS.story_hint(bp.desc)
 	if purpose not in ["battle","blueprint"] or (purpose == "blueprint" and p.blueprint_id == ""):
 		p.error = "当前材料没有可开工的蓝图"
 		return p
