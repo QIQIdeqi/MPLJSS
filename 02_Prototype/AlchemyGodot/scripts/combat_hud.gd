@@ -345,9 +345,7 @@ func _spend_point_on_slot(index: int) -> void:
 		_refresh_skill_point_readout()
 
 func show_skill_point_gain() -> void:
-	if quality_meter and field.get("quality_battle") != null:
-		quality_meter.level_glint.on_level_gain()
-	else:
+	if field.get("quality_battle") == null:
 		skill_alchemy_glint.on_level_gain()
 
 
@@ -654,10 +652,10 @@ func _skill_actions_available() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if GameSettings.panel_open() or _another_modal_has_input():
 		return
-	if event.is_action_pressed("alchemy"):
+	if field.get("quality_battle") == null and event.is_action_pressed("alchemy"):
 		if toggle_alchemy():
 			get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("skill_bag") and panel != "pause":
+	elif field.get("quality_battle") == null and event.is_action_pressed("skill_bag") and panel != "pause":
 		toggle_bag()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_cancel"):
@@ -668,7 +666,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func toggle_alchemy() -> bool:
-	if not _skill_actions_available() or not field.has_method("can_open_skill_alchemy") or not field.can_open_skill_alchemy():
+	if not _skill_actions_available() or field.get("quality_battle") != null or not field.has_method("can_open_skill_alchemy") or not field.can_open_skill_alchemy():
 		return false
 	var toggled: bool = field.toggle_skill_alchemy()
 	if toggled:
@@ -676,32 +674,43 @@ func toggle_alchemy() -> bool:
 	return toggled
 
 func toggle_bag() -> void:
-	if _another_modal_has_input():
+	if _another_modal_has_input() or field.get("quality_battle") != null:
 		return
 	if panel == "bag":
 		close_panel()
 	elif panel.is_empty():
 		open_panel("bag")
 
+func open_rune_editor(host: String) -> void:
+	if _skill_actions_available() and not GameSettings.panel_open() and field.has_method("open_rune_editor"):
+		field.open_rune_editor(host)
+
+func open_reaction_details() -> void:
+	if _skill_actions_available() and not GameSettings.panel_open() and field.get("quality_battle") != null and field._skill_economy_available():
+		open_panel("resonance")
+
 func open_catalyst() -> bool:
 	if not is_instance_valid(field) or not field._skill_economy_available() or _another_modal_has_input():
 		return false
-	if panel == "bag":
+	if panel in ["bag", "resonance"]:
 		close_panel()
 	if not panel.is_empty():
 		return false
 	return CATALYST_PANEL.present(self,field)
 
 func open_panel(kind: String) -> void:
-	if kind not in ["pause","bag"]:
+	# Historical callers inspect the current build through "bag".
+	if kind == "bag" and field.get("quality_battle") != null:
+		kind = "resonance"
+	if kind not in ["pause","bag","resonance"] or (kind == "resonance" and field.get("quality_battle") == null):
 		return
 	panel = kind
 	var half_height := 155.0 if kind == "pause" else 150.0
 	var half_width := 180.0
-	if kind=="bag" and field.get("quality_battle")!=null:
+	if kind == "resonance":
 		half_width = minf(342.0,size.x*.5-20)
 		var rows: int = field.quality_battle.planned.size()
-		half_height = minf(120.0+rows*24.0+(25 if not field.quality_battle.catalyst.is_empty() else 0),size.y*.5-20)
+		half_height = minf(maxf(185.0,120.0+rows*24.0+(25 if not field.quality_battle.catalyst.is_empty() else 0)),size.y*.5-20)
 	$Overlay/Frame.offset_left = -half_width
 	$Overlay/Frame.offset_right = half_width
 	$Overlay/Frame.offset_top = -half_height
@@ -726,20 +735,24 @@ func open_panel(kind: String) -> void:
 		title.text = "已装备技能 · 分裂炼金" if _has_split_alchemy() else "已装备技能"
 		var skills: SkillManager = field.alchemy_system.skills if is_instance_valid(field.alchemy_system) else null
 		var runtimes: Array = skills.runtimes if skills != null else []
-		if field.get("quality_battle") != null:
-			title.text = "出战技能"
+		if kind == "resonance":
 			var build = field.quality_battle
 			var order: Array = build.slot_order()
+			var reaction := Label.new()
 			if not build.recipe.is_empty():
-				var reaction := Label.new()
-				reaction.text = "%s · %s　%s\n%s" % [build.CATALOG.FAMILY_NAMES[build.recipe.family],build.recipe.label,build.recipe.description,build.recipe.details]
-				reaction.add_theme_font_size_override("font_size",14)
-				reaction.add_theme_color_override("font_color",Color("#f8dfaa"))
-				reaction.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				reaction.custom_minimum_size.x = 274
-				actions.add_child(reaction)
+				title.text = "%s共鸣 · %s" % [build.CATALOG.FAMILY_NAMES[build.recipe.family],build.recipe.label]
+				reaction.text = "%s\n%s" % [build.recipe.description,build.recipe.details]
+			else:
+				title.text = "共鸣空瓶 · %d / 5" % order.size()
+				reaction.text = "携带五个技能出战即可触发炼金共鸣。魔法弹不占出战槽。"
+			reaction.add_theme_font_size_override("font_size",14)
+			reaction.add_theme_color_override("font_color",Color("#f8dfaa"))
+			reaction.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			reaction.custom_minimum_size.x = 274
+			actions.add_child(reaction)
 			if not build.catalyst_preview().is_empty():
 				add_action("查看催化液", open_catalyst)
+				actions.get_child(-1).name = "InspectCatalyst"
 			for i in order.size():
 				var id := String(order[i])
 				var data = build.CATALOG
@@ -827,7 +840,7 @@ func add_action(caption: String, callback: Callable) -> void:
 	button.text = caption
 	button.custom_minimum_size.y = 38
 	button.disabled = not callback.is_valid()
-	if panel=="bag" and button.disabled and field.get("quality_battle")!=null:
+	if panel == "resonance" and button.disabled:
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.add_theme_color_override("font_disabled_color",Color("#e7e9d7"))

@@ -59,38 +59,63 @@ func _run() -> void:
 	check(build.elapsed == idle_clock and build.last.is_empty(), "脱战不推进反应")
 	build.advance(6, true)
 	check(build.last.is_empty() and is_equal_approx(build.elapsed,6.0), "满编从一级开始积累共鸣")
-	var first: String
+	var panel = field.quality_rune_panel
+	var rune: String
+	var target: Dictionary
+	paused = true
+	check(not field.open_rune_editor(BUILD[0]) and paused, "不会接管其他窗口的暂停")
+	paused = false
+	check(not field.open_rune_editor(SPARE) and not paused, "不能为本局未携带的技能打开改配")
 	for next in range(2, 7):
 		field.xp = field.xp_needed()
 		field._physics_process(0.016)
 		check(field.level == next, "从实际经验入口升到 %d 级" % next)
 		check(build.active == BUILD and is_same(fifth,field.alchemy_system.skills.runtime_for(BUILD[4])), "等级 %d 升级不重建技能" % next)
-		check(runes.pending_count() == next - 1 and field.skill_points == 0, "等级 %d 恰好产生一份符文奖励" % next)
-		check(field.toggle_skill_alchemy() and paused, "从 Q 面板查看第 %d 级奖励" % next)
-		check(runes.current_offers().size() == 3, "三项可落位的候选")
+		check(runes.pending_count() == 1 and field.skill_points == 0, "等级 %d 恰好产生一份符文奖励" % next)
+		field._physics_process(field.LEVEL_ALCHEMY_AUTO_DELAY)
+		check(panel.visible and panel.mode == "reward" and panel.actor_level == next and paused and not field.level_feedback.is_active(), "升级后自动暂停，收起升级提示，打开第 %d 级选择" % next)
+		panel._process(1.3)
+		var offered: Array = runes.current_offers()
+		if offered.size() != 3:
+			check(false, "三项可落位的候选")
+			_finish()
+			return
+		var key: String = runes.queue[0].id
+		check(runes.reward_level(key) == next, "第 %d 级奖励属于本次升级" % next)
+		check(not field.toggle_skill_alchemy() and not field.open_rune_editor(BUILD[0]) and paused, "奖励选择不重入、不跳过")
+		_escape()
+		check(paused and panel.visible and runes.current_offers() == offered, "Esc 不跳过待领选择，也不重抽")
+		panel._select(offered[0])
+		check(runes.has_pending() and not runes.receipts.has(key), "选中卡片只预览")
 		if next == 2:
-			first = runes.queue[0].id
-		field.quality_rune_panel.close()
-		check(not paused and runes.has_pending(), "关闭面板保留奖励并继续")
-		field.level_feedback.advance(field.level_feedback.DURATION)
-	var offered: Array = runes.current_offers()
-	var rune: String = offered[0]
-	var target: Dictionary = runes.targets(rune)[0]
-	check(runes.claim(first, rune, target.host, target.slot, target.old), "首次领取成功")
-	check(not runes.claim(first, rune, target.host, target.slot, target.old), "重复点击不再发放")
-	var hud = field.get_node("Interface/CombatHUD")
-	hud.open_panel("bag")
-	var bag_rows: Array = hud.actions.get_children().map(func(row): return String(row.text))
-	check(bag_rows.any(func(row: String): return row.begins_with("魔法弹　独立普攻")), "背包独立显示魔法弹")
-	check(bag_rows.any(func(row: String): return runes.NAMES[rune] + "Ⅰ" in row), "背包列出真实符文绑定")
-	hud.close_panel()
+			rune = offered[0]
+			target = runes.reward_actions(rune)[0]
+			panel._target(target)
+			panel._confirm()
+			check(runes.rank(target.host, rune) == 1, "首次领取成功并绑定到所选宿主")
+			check(not runes.claim(key, rune, target.host, target.slot, target.old), "重复点击不再发放")
+		else:
+			panel._reserve()
+		panel._process(1.3)
+		check(runes.receipts.has(key) and not runes.has_pending() and not paused and not panel.visible, "领取第 %d 份后自动恢复战斗" % (next - 1))
 	field._sync_quality_skills(6)
-	check(runes.pending_count() == 4, "重复同步等级不重复发奖")
+	check(not runes.has_pending() and runes.reserve_ids().size() == 4, "连续四份奖励分别入备用区，重复同步等级不重复发奖")
+	check(field.open_rune_editor("magic_bolt") and paused and panel.mode == "build" and panel.preferred == "magic_bolt", "魔法弹可独立进入改配")
+	check(panel.runes.rank(target.host, rune) == 1 and panel.runes.hosts.has("magic_bolt"), "改配使用局内真实符文绑定与独立魔法弹")
+	panel.close()
+	check(not paused, "关闭改配恢复战斗")
 	check(field.alchemy_system.skills.unlocked_chains().is_empty(), "新版编成不额外释放旧组合技")
 	var full: Dictionary = REACTIONS.preview(build.active)
 	check(full.get("label") == "余火接棒", "星火数量最多，二带三单得到余火接棒")
+	# Simulate a legacy save with four outstanding level rewards and an open picker.
+	field.level = 10
+	field._sync_quality_skills(10)
+	field._physics_process(0.016)
+	check(paused and panel.visible and runes.pending_count() == 4, "一次同步多级也只打开一层面板")
 	var pending: Array = runes.current_offers()
 	var handoff: Dictionary = field.capture_run()
+	check(handoff.level_alchemy_pending, "三选一打开时中断也会保存待领取状态")
+	handoff.level_alchemy_pending = false
 	var base_damage: float = field.alchemy_system.skills.runtime_for(BUILD[0]).damage()
 	check(not handoff.quality_battle.has("levels") and handoff.skills.all(func(saved): return not saved.has("level")), "新检查点不会写回永久等级")
 	# Previous versions saved both the rank and rank-derived stats inside each runtime.
@@ -106,6 +131,9 @@ func _run() -> void:
 		return
 	field.publish_stage(arena)
 	arena.set_physics_process(false)
+	check(not paused and arena._level_alchemy_pending, "切场释放旧暂停，旧档的未领队列重新排入自动弹窗")
+	arena.boss.preparation = 1.0
+	check(not arena._maybe_open_level_alchemy(0.1) and not paused, "首领入场期间暂缓选卡")
 	check(is_instance_valid(arena.boss) and arena.quality_battle.active == BUILD, "进入首领房保留五槽")
 	var restored_runtime = arena.alchemy_system.skills.runtime_for(BUILD[0])
 	check(restored_runtime.level == 1 and is_equal_approx(restored_runtime.damage(), base_damage), "旧检查点的技能等级与强化伤害不会延续到本局")
@@ -141,6 +169,10 @@ func _run() -> void:
 	check(recovered.quality_battle.runes.current_offers() == pending and recovered.quality_battle.runes.pending_count() == 4, "读盘候选与收据一致")
 	check(recovered.profile_store.quality_skill_stock() == {SPARE:1} and recovered.quality_battle.active == BUILD, "续局从检查点恢复已携带技能，仓库不再扣份")
 	check(recovered.run_manager.run_id == record.run_id, "读盘续用原局标识")
+	recovered.boss.preparation = 0.0
+	recovered._physics_process(0.016)
+	check(paused and recovered.skill_alchemy_open(), "首领续局完成后自动接回选卡")
+	_claim_queue(recovered, 4)
 	check(recovered.damage_enemy(recovered.boss.entry, 1000) == 83.0, "真实首领伤害触发击败")
 	recovered._save_quality_checkpoint()
 	var during_death: Dictionary = recovered.save.get_value("quality_run", "active", {})
@@ -161,6 +193,23 @@ func _run() -> void:
 	check(village_after.profile_store.quality_loadout().is_empty() and village_after.profile_store.quality_skill_stock() == {SPARE:1}, "胜利返村只剩未携带的成品")
 	_check_wilds(village_after, path)
 	_finish()
+
+func _claim_queue(field, count: int) -> void:
+	var panel = field.quality_rune_panel
+	var runes = field.quality_battle.runes
+	for left in range(count, 0, -1):
+		panel._process(1.3)
+		var offers: Array = runes.current_offers()
+		if not paused or not panel.visible or runes.pending_count() != left or offers.size() != 3:
+			check(false, "连续奖励中始终保持暂停并逐份三选一")
+			panel.close()
+			return
+		var key: String = runes.queue[0].id
+		panel._select(offers[0])
+		panel._reserve()
+		panel._process(1.3)
+		check(runes.receipts.has(key) and runes.pending_count() == left - 1, "只结算当前一枚")
+		check(paused == (left > 1) and panel.visible == paused, "只在最后一份入袋后恢复战斗")
 
 func _check_wilds(town, path: String) -> void:
 	town.on_entry_confirmed(&"greyford_wilds", [])
@@ -199,6 +248,10 @@ func _check_wilds(town, path: String) -> void:
 		return
 	check(resumed.arena_gate.id == gate.id and resumed.boss.entry.hp == 61, "无垠边野恢复正确的门和首领血量")
 	check(resumed.quality_battle.runes.current_offers() == offers, "无垠边野恢复符文候选")
+	resumed.boss.preparation = 0.0
+	resumed._physics_process(0.016)
+	check(paused and resumed.skill_alchemy_open(), "无垠边野续局自动接回非升级来源奖励")
+	_claim_queue(resumed, 1)
 	check(resumed.damage_enemy(resumed.boss.entry, 1000) == 61, "无垠边野击杀首领")
 	resumed.boss_death.custom_step(8)
 	if is_instance_valid(resumed.boss_victory):
@@ -209,6 +262,9 @@ func _check_wilds(town, path: String) -> void:
 		return
 	check(current_scene.profile_store.set_quality_loadout([SPARE]), "给下一局装入最后一份仓库余量")
 	var previous = current_scene
+	previous.save.set_value("village", "coins", 100)
+	var stars = previous.talent_service
+	check(stars.purchase_route("c2", stars.cheapest_route("c2")) == stars.STATUS_PURCHASED, "点亮起手试配")
 	previous.on_entry_confirmed(&"greyford_01", [])
 	var final_field = current_scene
 	if final_field == previous or not final_field.combat:
@@ -216,6 +272,7 @@ func _check_wilds(town, path: String) -> void:
 		return
 	check(final_field.quality_battle.active == [SPARE] and final_field.profile_store.quality_skill_stock().is_empty(), "新局只启用新编成")
 	final_field.set_physics_process(false)
+	_check_early_choice(final_field, SPARE, false)
 	final_field.hp = 1.0
 	final_field.hurt_cooldown = 0
 	final_field.hurt(10000)
@@ -235,6 +292,55 @@ func _check_wilds(town, path: String) -> void:
 	empty.until_attack = 0
 	empty.advance_combat_skills(0.016)
 	check(not empty.basic_projectiles.is_empty(), "空编成仍可正常发射独立魔法弹")
+	_check_early_choice(empty, "magic_bolt", true)
+
+func _escape() -> void:
+	var event := InputEventKey.new()
+	event.pressed = true
+	event.keycode = KEY_ESCAPE
+	event.physical_keycode = KEY_ESCAPE
+	root.push_input(event, true)
+	event.pressed = false
+	root.push_input(event, true)
+
+func _check_early_choice(field, host: String, take_now: bool) -> void:
+	var runes = field.quality_battle.runes
+	var panel = field.quality_rune_panel
+	field._physics_process(0.016)
+	check(runes.is_early_choice(field.level) and not paused, "起手试配在一级可选，不自动打断")
+	check(field.open_rune_editor(host) and paused, "点击技能可提前试配")
+	panel._process(1.3)
+	var early: Array = runes.current_offers()
+	_escape()
+	panel._process(1.3)
+	check(not paused and not panel.visible and early == runes.current_offers(), "一级暂不领取，退出保留原候选")
+	# Both jackpot branches can arrive while the optional Lv.2 draft exists.
+	var quick = field.quick_alchemy
+	field.run_manager.collect_material("fire_powder", 2)
+	quick.draft = {"grade":3, "reward":"level" if take_now else "rune", "label":"符文选择 +1",
+		"cost":{"fire_powder":2}, "misses":0}
+	if take_now:
+		check(field.open_rune_editor(host) and paused, "重新打开起手试配")
+		_claim_queue(field, 1)
+		check(quick.settle() and "提前领取" in quick.receipt.label, "快速炼金升至二级时也识别已预领")
+	else:
+		check(quick.settle(), "快速炼金独立奖励入队")
+		field._physics_process(field.LEVEL_ALCHEMY_AUTO_DELAY)
+		check(paused and runes.pending_count() == 2 and runes.reward_level(runes.queue[0].id) == 0, "已获得的奖励优先于可选的提前试配")
+		panel._process(1.3)
+		panel._select(runes.current_offers()[0])
+		panel._reserve()
+		panel._process(1.3)
+		check(not paused and runes.is_early_choice(1) and early == runes.current_offers(), "快速炼金领取后保留原二级候选并继续战斗")
+		field.xp = field.xp_needed()
+		field._physics_process(0.016)
+	check(field.level == 2, "预领与否都不影响正常升级")
+	if take_now:
+		check(not runes.has_pending() and "符文已提前领取" in field.level_feedback.caption_lines(), "已预领时二级不重复发奖或提示加一")
+	else:
+		field._physics_process(field.LEVEL_ALCHEMY_AUTO_DELAY)
+		check(paused and panel.visible and early == runes.current_offers(), "未预领时二级自动打开原候选")
+		_claim_queue(field, 1)
 
 func _finish() -> void:
 	print("QUALITY_BUILD_FLOW checks=%d failures=%d %s" % [checks, failures.size(), failures])

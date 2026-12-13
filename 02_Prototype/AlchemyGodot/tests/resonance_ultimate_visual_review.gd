@@ -265,9 +265,15 @@ func formal_entry(stock: Array) -> void:
 	for level in range(2, 5):
 		stage.xp = stage.xp_needed()
 		stage._physics_process(0.016)
-		if stage.toggle_skill_alchemy():
-			stage.quality_rune_panel.close()
-		stage.level_feedback.advance(stage.level_feedback.DURATION)
+		stage._physics_process(stage.LEVEL_ALCHEMY_AUTO_DELAY)
+		if not check(stage.skill_alchemy_open() and paused, "automatic rune reward at level %d" % level):
+			return
+		stage.quality_rune_panel._process(1.3)
+		stage.quality_rune_panel._select(stage.quality_battle.runes.current_offers()[0])
+		stage.quality_rune_panel._reserve()
+		stage.quality_rune_panel._process(1.3)
+		if not check(not paused and not stage.quality_battle.runes.has_pending(), "resume with unmodified ultimate"):
+			return
 	var target: Dictionary = stage.add_enemy_at(stage.enemy_config.row_for_kind(stage.FIELD_ENEMY.Kind.SLIME), stage.player.position + Vector2(67, 5), 20.0)
 	var battle = stage.quality_battle
 	var hp_before: float = target.hp

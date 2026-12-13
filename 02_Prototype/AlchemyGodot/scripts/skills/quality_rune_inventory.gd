@@ -172,12 +172,12 @@ func _reward_row(key: String, offers: Array, saved: Dictionary = {}) -> Dictiona
 		"revealed":bool(saved.get("revealed",not offers.is_empty())),
 		"fixed":str(saved.get("fixed","")),"furnace":str(saved.get("furnace",""))}
 
+func _unused_key(key: String) -> bool:
+	return not key.is_empty() and not receipts.has(key) and not queue.any(func(q): return q.id == key)
+
 func enqueue(key: String) -> void:
-	if key.is_empty() or receipts.has(key):
+	if not _unused_key(key):
 		return
-	for q in queue:
-		if q.id == key:
-			return
 	queue.append(_reward_row(key,[]))
 	changed.emit()
 
@@ -186,6 +186,19 @@ func has_pending() -> bool:
 
 func pending_count() -> int:
 	return queue.size()
+
+func _early_reward_first(actor_level: int) -> bool:
+	return actor_level == 1 and has_talent("c2") and has_pending() and reward_level(queue[0].id) == 2
+
+func is_early_choice(actor_level: int) -> bool:
+	return queue.size() == 1 and _early_reward_first(actor_level)
+
+func prioritize_earned_rewards(actor_level: int) -> void:
+	# Event rewards are due immediately. Keep the optional Lv.2 draft intact
+	# behind them so finishing the event returns to battle at Lv.1.
+	if queue.size() > 1 and _early_reward_first(actor_level):
+		queue.append(queue.pop_front())
+		changed.emit()
 
 func _draw_one(pool: Array) -> String:
 	var weights := []
@@ -249,14 +262,30 @@ func compass_choices(exclude: Array = []) -> Array:
 			choices.append(rune)
 	return choices
 
-func grant_bag(key: String, rune: String) -> bool:
-	if key.is_empty() or receipts.has(key) or rune not in GENERAL+SPECIAL:
-		return false
+## The reserve is a view over the existing instances, including locked reforge inputs.
+func reserve_ids() -> Array:
+	var equipped := {}
+	for row in slots.values():
+		for uid in row:
+			if uid != "":
+				equipped[uid] = true
+	return instances.keys().filter(func(uid): return not equipped.has(uid))
+
+func _create_item(rune: String, level: int) -> String:
 	var uid := str(next_item)
 	next_item += 1
-	instances[uid] = {"rune":rune,"level":1}
-	receipts[key] = {"uid":uid,"rune":rune}
+	instances[uid] = {"rune":rune,"level":level}
+	return uid
+
+func _award_reserve(key: String, rune: String, level: int) -> void:
+	var uid := _create_item(rune,level)
+	receipts[key] = {"uid":uid,"rune":rune,"level":level}
 	changed.emit()
+
+func grant_bag(key: String, rune: String) -> bool:
+	if not _unused_key(key) or rune not in GENERAL+SPECIAL:
+		return false
+	_award_reserve(key,rune,1)
 	return true
 
 func current_offers() -> Array:
@@ -276,7 +305,7 @@ func current_offers() -> Array:
 		if offers.size() == size_before:
 			random.state = state_before
 	if not q.get("revealed",false):
-		if level == 2 and not fixed_rune.is_empty() and not targets(fixed_rune).is_empty():
+		if level == 2 and fixed_rune != excluded and not fixed_rune.is_empty() and not targets(fixed_rune).is_empty():
 			if fixed_rune not in offers:
 				offers.push_front(fixed_rune)
 				offers.resize(mini(3,offers.size()))
@@ -288,6 +317,12 @@ func current_offers() -> Array:
 				furnace_pending = false
 		q.revealed = true
 		changed_offer = true
+	elif offers != q.offers:
+		# Revalidating an old draft can replace an unavailable card after a load.
+		q.revision = offer_revision() + 1
+		for bonus in ["fixed", "furnace"]:
+			if q[bonus] not in offers:
+				q[bonus] = ""
 	if offers != q.offers or changed_offer:
 		q.offers = offers
 		changed.emit()
@@ -313,6 +348,8 @@ func refresh(expected_key := "", expected_revision := -1) -> bool:
 	if not can_refresh() or (expected_key != "" and queue[0].id != expected_key) or (expected_revision >= 0 and expected_revision != offer_revision()):
 		return false
 	var previous := current_offers()
+	if expected_revision >= 0 and expected_revision != offer_revision():
+		return false
 	var state_before := random.state
 	var fresh := _deal(previous,sealed_type)
 	if fresh.is_empty() or fresh.all(func(r): return r in previous):
@@ -407,10 +444,10 @@ func cancel_reforge() -> void:
 		changed.emit()
 
 func confirm_reforge(rune: String) -> bool:
-	if reforge_inputs.size()!=2 or targets(rune).is_empty():
+	if reforge_inputs.size()!=2 or not _unused_key("talent:reforge") or targets(rune).is_empty():
 		return false
 	for uid in reforge_inputs:
-		if not reforge_material(uid):
+		if not reforge_material(uid) or instances[uid].rune == rune:
 			return false
 	if rune not in reforge_cache.get("/".join(reforge_inputs),[]):
 		return false
@@ -421,7 +458,8 @@ func confirm_reforge(rune: String) -> bool:
 	reforge_inputs.clear()
 	reforge_cache.clear()
 	reforged = true
-	return grant_bag("talent:reforge",rune)
+	_award_reserve("talent:reforge",rune,1)
+	return true
 
 func decline(key: String) -> bool:
 	if not has_pending() or queue[0].id != key:
@@ -431,18 +469,36 @@ func decline(key: String) -> bool:
 	changed.emit()
 	return true
 
-func claim(key: String, rune: String, host: String, index: int, expected_old: String) -> bool:
-	if not has_pending() or queue[0].id != key or rune not in queue[0].offers:
+func _matches_offer(key: String, rune: String, revision: int) -> bool:
+	return has_pending() and queue[0].id == key and not receipts.has(key) \
+		and (revision == -1 or revision == offer_revision()) and rune in queue[0].offers
+
+func claim_reserve(key: String, rune: String, expected_revision: int) -> bool:
+	if expected_revision < 0 or not _matches_offer(key,rune,expected_revision) or targets(rune).is_empty():
+		return false
+	# A stored reward always creates its own instance, even if a host could upgrade.
+	var level := 2 if queue[0].get("furnace","") == rune else 1
+	queue.pop_front()
+	_award_reserve(key,rune,level)
+	return true
+
+func claim(key: String, rune: String, host: String, index: int, expected_old: String, expected_revision := -1) -> bool:
+	if not _matches_offer(key,rune,expected_revision):
 		return false
 	for action in reward_actions(rune):
-		if action.host != host or int(action.slot)!=index or action.old!=expected_old:
+		if action.host != host or action.old != expected_old:
+			continue
+		# Clicking the bottle uses the suggested first vacancy. A direct drop
+		# may address another legal vacancy, never a different occupied slot.
+		if action.kind == "equip":
+			if index not in _legal_slots(host,rune) or slots[host][index] != "":
+				continue
+		elif int(action.slot) != index:
 			continue
 		if action.kind == "upgrade":
 			instances[expected_old].level = action.level
 		else:
-			var uid := str(next_item)
-			next_item += 1
-			instances[uid] = {"rune":rune,"level":action.level}
+			var uid := _create_item(rune,action.level)
 			if not expected_old.is_empty():
 				_unbind(host,index)
 			slots[host][index] = uid

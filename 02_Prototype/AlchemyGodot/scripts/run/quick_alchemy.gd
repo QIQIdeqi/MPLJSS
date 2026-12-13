@@ -161,7 +161,11 @@ func settle() -> bool:
 		state.level += 1
 		if not field.quality_battle:
 			state.skill_points = int(state.get("skill_points", 0)) + 1
-		state.level_alchemy_pending = field.quality_battle != null or field.has_free_skill_slot()
+		if state.level == 2 and field.level_two_rune_preclaimed():
+			result.label = "等级 +1 · 符文已提前领取"
+			state.level_alchemy_pending = field.quality_battle.runes.has_pending()
+		else:
+			state.level_alchemy_pending = field.quality_battle != null or field.has_free_skill_slot()
 		state.level_alchemy_remaining = field.LEVEL_ALCHEMY_AUTO_DELAY if state.level_alchemy_pending else 0.0
 		state.hp = field.max_health()
 	if draft.reward == "rune":

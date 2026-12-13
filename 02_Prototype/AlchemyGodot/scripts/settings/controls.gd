@@ -2,7 +2,7 @@ extends VBoxContainer
 ## Rebind physical keys only. Keep UI navigation, developer previews and non-key devices intact.
 const NAMES := {
 	"move_up":"向上移动", "move_left":"向左移动", "move_down":"向下移动", "move_right":"向右移动",
-	"dodge":"闪避", "interact":"交互 / 继续对话", "alchemy":"炼金 / 符文", "skill_bag":"技能背包",
+	"dodge":"闪避", "interact":"交互 / 继续对话", "alchemy":"村庄炼金工房",
 	"talent_tree":"炼金天赋", "world_map":"无垠边野通行图", "view_angle":"切换视角",
 	"rune_1":"符文候选一", "rune_2":"符文候选二", "rune_3":"符文候选三",
 }

@@ -1,455 +1,632 @@
 extends CanvasLayer
-
-const BINDINGS := preload("res://scripts/settings/controls.gd")
-
+## The inventory owns the queue, instances, slots and receipts. This layer only
+## owns the current gesture, the preview and the time before the next reveal.
 signal closed
 
+const BINDINGS := preload("res://scripts/settings/controls.gd")
 const RUNES := preload("res://scripts/skills/quality_runes.gd")
-const FORGE := preload("res://scripts/alchemy/quality_workshop.gd")
-const INK := Color("#e8e1c8")
-const MOSS := Color("#253b35")
-const GOLD := Color("#cba969")
+const VIEW := preload("res://ui/combat/rune_draft_view.gd")
+const TIERS := ["","Ⅰ","Ⅱ","Ⅲ"]
+const PAGE := 10
+const DRAG_THRESHOLD := 6.0
+const REVEAL_TIME := 1.04
+
 var runes: RUNES
 var root_control: ColorRect
-var column: VBoxContainer
+var column: VIEW
+var mode := "reward"
+var actor_level := 0
+var offer_id := ""
+var revision := -1
+var cards: Array = []
 var selected := ""
 var select_host := {}
-var bag_uid := ""
-var mode := "reward"
+var moving := ""
+var replace_host := ""
+var preferred := ""
 var talent_action := ""
 var refine_uid := ""
 var reforge_pair: Array = []
-var verify_decline := false
-var offer_id := ""
+var reserve: Array = []
+var page := 0
+
+var hover := {}
+var held := {}
+var dragging := false
+var press_point := Vector2.ZERO
+var pointer := Vector2.ZERO
+var trail := PackedVector2Array()
+var clock := 0.0
+var age := 0.0
+var focus_age := 0.0
+var notice := ""
+var notice_time := 0.0
+var hit := {}
+var finishing := false
+var _focus_key := ""
+var _actions := {}
+var _before_drag := ""
 
 func _ready() -> void:
-	layer = 101
+	layer = 125
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	root_control = ColorRect.new()
-	root_control.color = Color("#131d19ed")
-	root_control.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root_control.name = "PauseVeil"
+	root_control.color = Color("#071513c7")
 	add_child(root_control)
-	var frame := MarginContainer.new()
-	root_control.add_child(frame)
-	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side in ["left","right","top","bottom"]:
-		frame.add_theme_constant_override("margin_"+side,24)
-	var scroll := ScrollContainer.new()
-	frame.add_child(scroll)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	column = VBoxContainer.new()
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.add_theme_constant_override("separation",10)
-	scroll.add_child(column)
+	root_control.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	column = VIEW.new()
+	column.name = "RuneDraft"
+	column.panel = self
+	root_control.add_child(column)
+	root_control.resized.connect(_layout)
+	_layout()
 	hide()
+	set_process(false)
 
-func open_for(value: RUNES) -> bool:
+func _layout() -> void:
+	column.size = Vector2(1280,720)
+	column.scale = Vector2.ONE * minf(root_control.size.x/1280.0,root_control.size.y/720.0)
+	column.position = (root_control.size-column.size*column.scale)*0.5
+
+func open_for(value: RUNES, preferred_host := "", current_level := 0) -> bool:
 	if value == null:
 		return false
 	runes = value
-	selected = ""
-	select_host = {}
-	bag_uid = ""
-	verify_decline = false
-	talent_action = ""
-	refine_uid = ""
-	reforge_pair = runes.reforge_inputs.duplicate()
-	mode = "reward" if runes.has_pending() else "build"
+	actor_level = current_level
+	preferred = preferred_host if preferred_host in runes.hosts else runes.borrowed_owner if preferred_host == runes.borrowed_skill else ""
+	page = 0
+	clock = 0.0
 	show()
-	_render()
+	set_process(true)
+	_layout()
+	_switch("reward" if runes.has_pending() else "build")
 	return true
 
 func close() -> void:
 	if visible:
 		hide()
+		set_process(false)
+		_cancel_gesture()
 		closed.emit()
-
-func _style(color: Color, focused := false) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.set_corner_radius_all(4)
-	box.set_border_width_all(2 if focused else 1)
-	box.border_color = GOLD if focused else Color("#607166")
-	box.content_margin_left = 12
-	box.content_margin_right = 12
-	box.content_margin_top = 9
-	box.content_margin_bottom = 9
-	return box
-
-func _label(parent: Control, value: String, size := 17, tint := INK) -> Label:
-	var label := Label.new()
-	label.text = value
-	label.add_theme_font_size_override("font_size",size)
-	label.add_theme_color_override("font_color",tint)
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(label)
-	return label
-
-func _row(parent: Control) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation",8)
-	parent.add_child(row)
-	return row
-
-func _button(parent: Control, title: String, action: Callable, active := false) -> Button:
-	var b := Button.new()
-	b.text = title
-	b.add_theme_stylebox_override("normal",_style(MOSS,active))
-	b.add_theme_stylebox_override("hover",_style(Color("#38534a"),true))
-	b.add_theme_color_override("font_color",INK)
-	b.pressed.connect(action)
-	parent.add_child(b)
-	return b
-
-func _render() -> void:
-	for child in column.get_children():
-		column.remove_child(child)
-		child.queue_free()
-	var top := _row(column)
-	_label(top,"战斗炼金",28,GOLD)
-	_button(top,"符文候选（%d）"%runes.pending_count(),_switch.bind("reward"), mode=="reward")
-	_button(top,"已装符文与符文袋",_switch.bind("build"),mode=="build")
-	_button(top,"返回战斗",close)
-	if mode=="build":
-		_render_build()
-	else:
-		_render_rewards()
 
 func _switch(tab: String) -> void:
 	mode = tab
+	cards.clear()
+	offer_id = ""
+	revision = -1
+	age = 0.0
+	hit.clear()
+	finishing = false
+	_cancel_gesture()
+	hover = {}
+	_clear_choice()
+	reforge_pair = runes.reforge_inputs.duplicate()
+	if mode == "reward" and runes.has_pending():
+		cards = runes.current_offers()
+		offer_id = runes.queue[0].id
+		revision = runes.offer_revision()
+	elif mode == "build" and reforge_pair.size() == 2:
+		cards = runes.preview_reforge(reforge_pair[0],reforge_pair[1])
+		talent_action = "forge"
+	_rebuild()
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	clock += delta
+	age += delta
+	focus_age += delta
+	notice_time -= delta
+	if not hit.is_empty():
+		hit.time += delta
+		if finishing and hit.time >= REVEAL_TIME:
+			if runes.has_pending() and not runes.is_early_choice(actor_level):
+				_switch("reward")
+			else:
+				close()
+			return
+		if hit.time > 1.3:
+			hit.clear()
+	if dragging:
+		_push_trail()
+	column.queue_redraw()
+
+func _rebuild() -> void:
+	reserve = runes.reserve_ids()
+	page = clampi(page,0,maxi(0,ceili(reserve.size()/float(PAGE))-1))
+	_focus_key = ""
+	_actions.clear()
+	_update_focus()
+	column.rebuild()
+	column.queue_redraw()
+
+func _clear_choice() -> void:
+	selected = ""
+	select_host = {}
+	moving = ""
+	replace_host = ""
 	talent_action = ""
 	refine_uid = ""
-	verify_decline = false
-	select_host.clear()
-	bag_uid = ""
-	_render()
-
-func _render_rewards() -> void:
-	if not runes.has_pending():
-		_label(column,"当前没有待领符文。")
-		return
-	var offers := runes.current_offers()
-	offer_id = runes.queue[0].id
-	var q: Dictionary = runes.queue[0]
-	if not runes.sealed_type.is_empty():
-		_label(column,"本局已封除　"+str(runes.NAMES.get(runes.sealed_type,"")),15)
-	var cards := _row(column)
-	for index in offers.size():
-		var rune: String = offers[index]
-		var wrap := PanelContainer.new()
-		wrap.add_theme_stylebox_override("panel",_style(MOSS,rune==selected))
-		wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		wrap.custom_minimum_size.y = 180
-		cards.add_child(wrap)
-		var contents := VBoxContainer.new()
-		contents.add_theme_constant_override("separation",6)
-		wrap.add_child(contents)
-		_button(contents,"%s　%s"%[BINDINGS.label("rune_%d" % (index+1)),runes.NAMES[rune]],_select.bind(rune),rune==selected)
-		var tag := ""
-		if q.get("fixed","") == rune:
-			tag = "首炉定纹"
-		if q.get("furnace","") == rune:
-			tag = (tag + "　炉纹 · 新装Ⅱ").strip_edges()
-		if not tag.is_empty():
-			_label(contents,tag,15,GOLD)
-		if runes.can_seal(offer_id,rune):
-			_button(contents,"封除本局此类",_ask_seal.bind(rune))
-		_label(contents,runes.DESCRIPTIONS[rune],16)
-		var hosts_used := PackedStringArray()
-		for a in runes.targets(rune):
-			var title := runes.host_name(a.host)
-			if title not in hosts_used:
-				hosts_used.append(title)
-		_label(contents,"可装备　"+"、".join(hosts_used),15)
-	if selected in offers and talent_action != "seal":
-		_label(column,"将%s装给哪项技能？"%runes.NAMES[selected],20)
-		var viewport_list := ScrollContainer.new()
-		viewport_list.custom_minimum_size.y = minf(170,48*runes.reward_actions(selected).size())
-		viewport_list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		column.add_child(viewport_list)
-		var target_list := VBoxContainer.new()
-		target_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		viewport_list.add_child(target_list)
-		for a in runes.reward_actions(selected):
-			var tier := ["","Ⅰ","Ⅱ","Ⅲ"][int(a.level)] as String
-			var suffix := "新装"+tier
-			if a.kind=="upgrade":
-				suffix = "符文"+["","Ⅰ","Ⅱ","Ⅲ"][int(a.level)-1]+" → "+["","Ⅰ","Ⅱ","Ⅲ"][int(a.level)]
-			elif a.kind=="swap":
-				suffix = "装入"+tier+"，替换"+_name(a.old)+"，旧符文收入符文袋"
-			suffix += _catalyst_note(a.host,selected)
-			var choice := _button(target_list,"%s　槽 %d　%s" % [runes.host_name(a.host),int(a.slot)+1,suffix],_target.bind(a), a==select_host)
-			if a==select_host:
-				viewport_list.ensure_control_visible.call_deferred(choice)
-		if not select_host.is_empty():
-			_button(column,"确认领取",_confirm,true)
-	var options := _row(column)
-	var refresh_button := _button(options,"刷新（%d）"%runes.refresh_left,_refresh.bind(offer_id,runes.offer_revision()))
-	refresh_button.disabled = not runes.can_refresh() or talent_action=="refresh"
-	if refresh_button.disabled and runes.refresh_left>0:
-		refresh_button.tooltip_text = "只能刷新存在其他可选符文的等级奖励。"
-	_button(options,"确认放弃这次奖励" if verify_decline else "放弃本次",_decline,verify_decline)
-	_button(options,"稍后领取",close)
-	var candidates := runes.refine_targets()
-	if not candidates.is_empty():
-		_button(options,"临场精炼",_ask_refine)
-	if talent_action == "refine":
-		_label(column,"放弃这组候选，将一枚已装备的Ⅰ级符文升至Ⅱ级。",17,GOLD)
-		for item in candidates:
-			_button(column,"%s　%s → Ⅱ" % [runes.host_name(item.host),_name(item.uid)],_pick_refine.bind(item.uid),item.uid==refine_uid)
-		if not refine_uid.is_empty():
-			_button(column,"确认用本次奖励精炼",_confirm_refine,true)
-	elif talent_action == "seal" and selected in offers:
-		_label(column,"本局后续等级候选将排除「%s」及其升级。其余两张保留。" % runes.NAMES[selected],17,GOLD)
-		_button(column,"确认封除",_confirm_seal.bind(offer_id,selected,runes.offer_revision()),true)
-	elif talent_action == "refresh":
-		_button(column,"确认放弃特殊候选并刷新",_commit_refresh.bind(offer_id,runes.offer_revision()),true)
-	if talent_action in ["seal","refresh","refine"]:
-		_button(column,"保留候选",_select.bind(""))
-	if (verify_decline or talent_action in ["refine","refresh"] or (talent_action=="seal" and selected in [q.get("fixed",""),q.get("furnace","")])) and _has_bonus_card():
-		var pinned: String = q.get("fixed","")
-		var heated: String = q.get("furnace","")
-		if not pinned.is_empty():
-			_label(column,"将放弃首炉定纹「%s」。已付主料不会返还。" % runes.NAMES[pinned],15,GOLD)
-		if not heated.is_empty():
-			_label(column,"将放弃炉纹「%s」的新装Ⅱ级机会。" % runes.NAMES[heated],15,GOLD)
-
-func _has_bonus_card() -> bool:
-	return runes.has_pending() and (not str(runes.queue[0].get("fixed","")).is_empty() or not str(runes.queue[0].get("furnace","")).is_empty())
-
-func _ask_seal(rune: String) -> void:
-	selected = rune
-	select_host.clear()
-	talent_action = "seal"
-	verify_decline = false
-	_render()
-
-func _confirm_seal(key: String, rune: String, revision: int) -> void:
-	if runes.seal(key,rune,revision):
-		_select("")
-
-func _ask_refine() -> void:
-	selected = ""
-	select_host.clear()
-	verify_decline = false
-	talent_action = "refine"
-	refine_uid = ""
-	_render()
-
-func _pick_refine(uid: String) -> void:
-	refine_uid = uid
-	_render()
-
-func _confirm_refine() -> void:
-	if runes.refine(offer_id,refine_uid):
-		if runes.has_pending():
-			open_for(runes)
-		else:
-			close()
+	notice_time = 0.0
+	_focus_key = ""
 
 func _name(uid: String) -> String:
+	if not runes.instances.has(uid):
+		return ""
 	var item: Dictionary = runes.instances[uid]
-	return str(runes.NAMES[item.rune])+["","Ⅰ","Ⅱ","Ⅲ"][int(item.level)]
+	return str(runes.NAMES[item.rune])+" "+TIERS[item.level]
 
-func _select(rune: String) -> void:
-	selected = rune
-	talent_action = ""
-	select_host.clear()
-	verify_decline = false
-	_render()
+func owner_of(uid: String) -> String:
+	if not uid.is_empty():
+		for host in runes.hosts:
+			if uid in runes.slots[host]:
+				return host
+	return ""
 
-func _target(action: Dictionary) -> void:
-	select_host = action.duplicate()
-	_render()
+func preview_uid() -> String:
+	if not moving.is_empty():
+		return moving
+	var uid := str(hover.get("uid",""))
+	if runes.instances.has(uid):
+		return uid
+	if preferred in runes.hosts:
+		for slot in runes.slots[preferred]:
+			if runes.instances.has(slot):
+				return slot
+	return ""
 
-func _confirm() -> void:
-	if select_host.is_empty() or not runes.claim(offer_id,selected,select_host.host,select_host.slot,select_host.old):
-		_render()
+func focus_rune() -> String:
+	if not selected.is_empty():
+		return selected
+	if hover.get("kind") == "card":
+		return hover.rune
+	return ""
+
+func _update_focus() -> void:
+	var rune := focus_rune()
+	if rune == _focus_key:
 		return
-	if runes.has_pending():
-		open_for(runes)
-	else:
-		close()
+	_focus_key = rune
+	focus_age = 0.0
+	_actions.clear()
+	if mode == "reward" and not rune.is_empty() and not finishing:
+		for action in runes.reward_actions(rune):
+			if not _actions.has(action.host):
+				_actions[action.host] = action
 
-func _refresh(key: String, revision: int) -> void:
-	if _has_bonus_card():
-		talent_action = "refresh"
-		verify_decline = false
-		select_host.clear()
-		_render()
-		return
-	_commit_refresh(key,revision)
+func target_for(host: String) -> Dictionary:
+	return _actions.get(host,{})
 
-func _commit_refresh(key: String, revision: int) -> void:
-	if runes.refresh(key,revision):
-		_select("")
-
-func _decline() -> void:
-	if verify_decline and runes.decline(offer_id):
-		if runes.has_pending():
-			open_for(runes)
-		else:
-			close()
-	else:
-		verify_decline = true
-		talent_action = ""
-		_render()
+func can_move_to(host: String) -> bool:
+	if not runes.instances.has(moving) or moving in runes.reforge_inputs:
+		return false
+	var rune: String = runes.instances[moving].rune
+	if not runes.supports(host,rune):
+		return false
+	for uid in runes.slots[host]:
+		if not uid.is_empty() and uid != moving and runes.instances[uid].rune == rune:
+			return false
+	return true
 
 func _catalyst_note(host: String, rune: String) -> String:
 	if runes.borrowed_skill.is_empty() or runes.borrowed_owner != host:
 		return ""
-	return "　%s借用" % runes.host_name(runes.borrowed_skill) if runes.supports(runes.borrowed_skill,rune) else "　催化期间休眠"
+	return " · %s借用" % runes.host_name(runes.borrowed_skill) if runes.supports(runes.borrowed_skill,rune) else " · 催化期间休眠"
 
-func _render_build() -> void:
-	var moving: Dictionary = runes.instances.get(bag_uid,{})
-	if not moving.is_empty():
-		var selection := _row(column)
-		_label(selection,"将「%s」移入亮起的符文位" % _name(bag_uid),17,GOLD)
-		if runes.slots.values().any(func(e): return bag_uid in e):
-			_button(selection,"收回符文袋",_remove.bind(bag_uid))
-		_button(selection,"取消选择",_bag_select.bind(bag_uid))
-	var equipped := []
-	for host in runes.hosts:
-		var row := _row(column)
-		var quality := runes.CHART.quality(host)
-		var title := runes.host_name(host)
-		if quality!="":
-			title += "　·　"+str(FORGE.QUALITY_NAMES[quality])+str(FORGE.FAMILY_NAMES[runes.CHART.family(host)])
-		_label(row,title,19,FORGE.QUALITY_COLORS.get(quality,GOLD))
-		var socket_row: HBoxContainer
-		for slot in runes.slots[host].size():
-			if slot % runes.SOCKET_COUNT == 0:
-				socket_row = _row(column)
-			var uid := str(runes.slots[host][slot])
-			var caption := "槽 %d　%s" % [slot+1, "空" if uid.is_empty() else _name(uid)]
-			var cell: Button
-			if moving.is_empty() or bag_uid == uid:
-				cell = _button(socket_row,caption,_bag_select.bind(uid),not uid.is_empty() and bag_uid==uid)
-				cell.disabled = uid.is_empty()
+func _message(s: String, duration := 1.6) -> void:
+	notice = s
+	notice_time = duration
+
+func _current() -> bool:
+	return runes.has_pending() and runes.queue[0].id == offer_id and revision == runes.offer_revision()
+
+func _resync() -> void:
+	if runes.has_pending():
+		_switch("reward")
+	else:
+		close()
+
+func _select(rune: String) -> void:
+	if finishing or (not rune.is_empty() and rune not in cards):
+		return
+	_clear_choice()
+	selected = rune
+	_rebuild()
+
+func _target(action: Dictionary) -> void:
+	select_host = action.duplicate()
+
+func _confirm() -> void:
+	if finishing or select_host.is_empty() or selected.is_empty():
+		return
+	var a := select_host
+	if not _current() or not runes.claim(offer_id,selected,a.host,a.slot,a.old,revision):
+		_resync()
+		return
+	var what := "升级" if a.kind=="upgrade" else "镶嵌"
+	var extra := " · 换下的符文已暂存" if a.kind=="swap" else _catalyst_note(a.host,selected)
+	_finish("%s · %s%s %s%s" % [runes.host_name(a.host),what,runes.NAMES[selected],TIERS[a.level],extra],a.host,a.slot,selected,a.kind=="upgrade")
+
+func _install(host: String, slot: int) -> void:
+	if selected.is_empty():
+		_message("先选择一枚符文石")
+		return
+	var action := target_for(host)
+	if action.is_empty():
+		_message(runes.host_name(host)+"无法镶嵌这枚符文")
+		return
+	if action.kind == "swap":
+		if replace_host != host or slot < 0:
+			replace_host = host
+			_rebuild()
+			return
+		for option in runes.reward_actions(selected):
+			if option.host == host and option.slot == slot and option.kind == "swap":
+				_target(option)
+				_confirm()
+				return
+		return
+	# Aiming at an empty hole honours that choice. A same-name award always upgrades in place.
+	if action.kind == "equip" and slot >= 0:
+		if runes.slots[host][slot] != "":
+			_message("这个孔位已有符文，请选空孔或点击药瓶自动装入")
+			return
+		action = action.duplicate()
+		action.slot = slot
+	_target(action)
+	_confirm()
+
+func _reserve() -> void:
+	if finishing or selected.is_empty() or mode != "reward":
+		_message("先选择要暂存的符文")
+		return
+	if not _current() or not runes.claim_reserve(offer_id,selected,revision):
+		_resync()
+		return
+	var uid: String = runes.receipts[offer_id].uid
+	_finish("已暂存「%s」 · 点击底栏技能可再次镶嵌" % _name(uid),"",-1,selected,false,uid)
+
+func _finish(message: String, host: String, index: int, rune: String, upgraded := false, uid := "") -> void:
+	var origin := column.reward_origin(rune)
+	var from_drag := dragging
+	finishing = true
+	_clear_choice()
+	hover = {}
+	_cancel_gesture()
+	_rebuild()
+	_impact(message,host,index,rune,upgraded,uid)
+	hit.origin = pointer if from_drag else origin
+	hit.from_drag = from_drag
+
+func _impact(message: String, host: String, index: int, rune: String, upgraded := false, uid := "") -> void:
+	if uid in reserve:
+		page = floori(reserve.find(uid)/float(PAGE))
+		column.rebuild()
+	hit = {"host":host,"slot":index,"time":0.0,"upgrade":upgraded,"rune":rune,"uid":uid}
+	_message(message,1.35)
+
+func _has_bonus_card() -> bool:
+	return _current() and (not str(runes.queue[0].fixed).is_empty() or not str(runes.queue[0].furnace).is_empty())
+
+func _refresh(key: String, rev: int) -> void:
+	if not _current() or offer_id != key or revision != rev or not runes.can_refresh():
+		return
+	if _has_bonus_card():
+		_clear_choice()
+		talent_action = "refresh"
+		_rebuild()
+	else:
+		_commit_refresh()
+
+func _commit_refresh() -> void:
+	if runes.refresh(offer_id,revision):
+		_switch("reward")
+	else:
+		_resync()
+
+func _ask_seal(rune: String) -> void:
+	if _current() and runes.can_seal(offer_id,rune):
+		_select(rune)
+		talent_action = "seal"
+		_rebuild()
+
+func _refine() -> void:
+	if _current() and runes.refine(offer_id,refine_uid):
+		var host := owner_of(refine_uid)
+		var rune: String = runes.instances[refine_uid].rune
+		_finish("%s · %s Ⅰ → Ⅱ" % [runes.host_name(host),runes.NAMES[rune]],host,runes.slots[host].find(refine_uid),rune,true)
+	else:
+		_resync()
+
+func _confirm_special() -> void:
+	match talent_action:
+		"refresh":
+			_commit_refresh()
+		"seal":
+			if runes.seal(offer_id,selected,revision):
+				_switch("reward")
 			else:
-				var bound: String = runes._uid(host,moving.rune)
-				cell = _button(socket_row,caption,_equip.bind(bag_uid,host,slot))
-				cell.disabled = not runes.supports(host,moving.rune) or (not bound.is_empty() and bound != bag_uid)
-				if not cell.disabled:
-					cell.text = "槽 %d　%s" % [slot+1, "装入" if uid.is_empty() else "替换"+_name(uid)]
-			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			cell.clip_text = true
-			if not uid.is_empty():
-				equipped.append(uid)
-				var status: String = _catalyst_note(host,runes.instances[uid].rune)
-				if runes.marks.has(uid):
-					status += "　已触发"
-				cell.tooltip_text = _name(uid)+status+"\n"+str(runes.DESCRIPTIONS[runes.instances[uid].rune])
-				if not status.is_empty():
-					cell.text += status
-			cell.name = "RuneSlot_%s_%d" % [host,slot+1]
-			cell.accessibility_name = "%s　%s" % [runes.host_name(host),cell.text]
-	_label(column,"符文袋",21,GOLD)
-	var found := false
-	for uid in runes.instances:
-		if uid in equipped:
-			continue
-		found = true
-		var rune: String = runes.instances[uid].rune
-		if runes.reforge_material(uid) and runes.reforge_inputs.is_empty():
-			_button(column,("%s　已选重铸" if uid in reforge_pair else "%s　选作重铸材料") % _name(uid),_choose_material.bind(uid),uid in reforge_pair)
-		var bag_button := _button(column,_name(uid)+"　"+runes.DESCRIPTIONS[rune],_bag_select.bind(uid),uid==bag_uid)
-		bag_button.clip_text = true
-		bag_button.tooltip_text = runes.DESCRIPTIONS[rune]
-		bag_button.disabled = uid in runes.reforge_inputs
-	if not found:
-		_label(column,"符文袋为空。点选已装符文可移动或收回。",16)
-	if runes.has_talent("c10") and not runes.reforged:
-		_label(column,"符文重铸　选两枚闲置Ⅰ级符文，换取一枚适配的新符文。",16,GOLD)
-		if not runes.reforge_inputs.is_empty():
-			_label(column,"将消耗　%s、%s" % [_name(runes.reforge_inputs[0]),_name(runes.reforge_inputs[1])],16)
-			for rune in runes.reforge_cache.get("/".join(runes.reforge_inputs),[]):
-				_button(column,"收下「%sⅠ」并消耗两枚材料" % runes.NAMES[rune],_forge.bind(rune))
-			_button(column,"取消重铸并收回材料",_cancel_forge)
-		elif reforge_pair.size()==2:
-			_button(column,"预览重铸结果",_preview_forge)
+				_resync()
+		"refine":
+			if not refine_uid.is_empty():
+				_refine()
+		"decline":
+			if _current() and runes.decline(offer_id):
+				_resync()
 
-func _choose_material(uid: String) -> void:
-	if uid in reforge_pair:
+func _move(uid: String, host: String, slot: int) -> void:
+	if not runes.instances.has(uid):
+		return
+	var rune: String = runes.instances[uid].rune
+	if not host.is_empty():
+		if not can_move_to(host):
+			_message("目标技能不兼容，或已有同名符文")
+			return
+		if slot < 0:
+			slot = runes.slots[host].find("")
+			if slot < 0:
+				if owner_of(uid) == host:
+					_message("这枚符文已装在这里，可点击孔位调整位置")
+					return
+				replace_host = host
+				_message("点选要替换的孔位，旧符文将移至备用区")
+				_rebuild()
+				return
+		if runes.slots[host][slot] == uid:
+			moving = ""
+			replace_host = ""
+			_rebuild()
+			return
+	var name_before := _name(uid)
+	if runes.relocate(uid,host,slot):
+		moving = ""
+		replace_host = ""
+		preferred = host
+		hover = {}
+		_rebuild()
+		_impact(name_before+(" 已卸下" if host.is_empty() else " → "+runes.host_name(host)),host,slot,rune,false,uid if host.is_empty() else "")
+	else:
+		_message("这枚符文无法移到这里")
+
+func _build_pick(uid: String) -> void:
+	if uid in runes.reforge_inputs:
+		_message("该材料正用于重铸，取消重铸后可移动")
+		return
+	if not runes.instances.has(uid):
+		return
+	moving = "" if moving == uid else uid
+	replace_host = ""
+	_rebuild()
+
+func _material(uid: String) -> void:
+	if not runes.reforge_material(uid):
+		_message("请选择备用区中的Ⅰ级符文")
+	elif uid in reforge_pair:
 		reforge_pair.erase(uid)
-	elif reforge_pair.size()<2:
+	elif reforge_pair.size() < 2:
 		reforge_pair.append(uid)
-	_render()
+	_rebuild()
 
 func _preview_forge() -> void:
-	if reforge_pair.size()==2:
-		runes.preview_reforge(reforge_pair[0],reforge_pair[1])
-		if bag_uid in runes.reforge_inputs:
-			bag_uid = ""
-	_render()
-
-func _cancel_forge() -> void:
-	runes.cancel_reforge()
-	reforge_pair.clear()
-	_render()
+	if reforge_pair.size() == 2:
+		cards = runes.preview_reforge(reforge_pair[0],reforge_pair[1])
+		if not cards.is_empty():
+			talent_action = "forge"
+			age = 0.0
+			hover = {}
+			_rebuild()
 
 func _forge(rune: String) -> void:
 	if runes.confirm_reforge(rune):
-		reforge_pair.clear()
-	_render()
+		var uid: String = runes.receipts["talent:reforge"].uid
+		_switch("build")
+		_impact("重铸成功 · "+_name(uid)+" 已收入备用区","",-1,rune,true,uid)
+	else:
+		_message("材料或目标已改变，请重新选择")
 
-func _remove(uid: String) -> void:
-	runes.relocate(uid,"",-1)
-	bag_uid = ""
-	_render()
+func _cancel_choice() -> void:
+	_cancel_gesture()
+	if not talent_action.is_empty():
+		if talent_action in ["forge","materials"]:
+			runes.cancel_reforge()
+			_switch("build")
+		else:
+			_select("")
+	elif not replace_host.is_empty():
+		replace_host = ""
+		_rebuild()
+	elif not moving.is_empty() or not selected.is_empty():
+		_select("")
+	elif mode == "build" or runes.is_early_choice(actor_level):
+		close()
+	else:
+		_message("选择一枚符文，装入技能或点击暂存")
 
-func _bag_select(uid: String) -> void:
-	bag_uid = uid if bag_uid!=uid else ""
-	_render()
-	if not bag_uid.is_empty():
-		var scroll := column.get_parent() as ScrollContainer
-		scroll.set_deferred("scroll_vertical",0)
+func activate(zone: Dictionary) -> void:
+	if finishing or zone.is_empty() or not visible:
+		return
+	if mode == "reward" and not _current():
+		_resync()
+		return
+	var uid := str(zone.get("uid",""))
+	match zone.kind:
+		"card":
+			if talent_action == "forge":
+				selected = zone.rune
+				_rebuild()
+			else:
+				_select(zone.rune)
+		"host","hole":
+			if talent_action == "refine":
+				if uid != "" and runes.instances[uid].level == 1:
+					refine_uid = uid
+					_rebuild()
+			elif mode == "reward":
+				_install(zone.host,zone.get("slot",-1))
+			elif moving.is_empty():
+				if uid.is_empty():
+					preferred = zone.host
+					_message("点击或拖动符文，可在亮起的技能之间移装")
+				else:
+					_build_pick(uid)
+			else:
+				_move(moving,zone.host,zone.get("slot",-1))
+		"stored":
+			if mode == "reward":
+				_reserve()
+			elif talent_action == "materials":
+				_material(uid)
+			elif moving != "" and not owner_of(moving).is_empty() and dragging:
+				_move(moving,"",-1)
+			else:
+				_build_pick(uid)
+		"reserve":
+			if mode == "reward":
+				_reserve()
+			elif moving != "" and not owner_of(moving).is_empty():
+				_move(moving,"",-1)
+		"prev","next":
+			page += -1 if zone.kind == "prev" else 1
+			hover = {}
+			_rebuild()
+		"refresh":
+			_refresh(offer_id,revision)
+		"refine","decline","materials":
+			_clear_choice()
+			talent_action = zone.kind
+			_rebuild()
+		"seal":
+			_ask_seal(selected)
+		"confirm":
+			_confirm_special()
+		"preview":
+			_preview_forge()
+		"forge":
+			_forge(selected)
+		"cancel":
+			_cancel_choice()
+		"close":
+			if mode == "build" or runes.is_early_choice(actor_level):
+				close()
 
-func _equip(uid: String, host: String, index: int) -> void:
-	if runes.relocate(uid,host,index):
-		reforge_pair.erase(uid)
-	bag_uid = ""
-	_render()
+func _cancel_gesture() -> void:
+	held = {}
+	dragging = false
+	trail.clear()
 
-func _offer_index(event: InputEvent) -> int:
-	for index in 3:
-		if BINDINGS.pressed(event, "rune_%d" % (index+1)):
-			return index
-	return -1
+func _push_trail() -> void:
+	trail.append(pointer)
+	if trail.size()>12:
+		trail.remove_at(0)
+
+func _track(point: Vector2) -> void:
+	if not select_host.is_empty() and point.distance_squared_to(pointer)>1.0:
+		select_host = {}
+	pointer = point
+	hover = column.hit_at(pointer)
+	if not held.is_empty() and not dragging and point.distance_to(press_point) >= DRAG_THRESHOLD and talent_action == "":
+		var from := held
+		if from.kind == "card":
+			_before_drag = selected
+			_select(from.rune)
+			dragging = true
+		elif mode == "build" and from.kind in ["stored","hole"] and not str(from.get("uid","")).is_empty():
+			_before_drag = moving
+			moving = from.uid
+			dragging = true
+			_rebuild()
+		if dragging:
+			trail.append(press_point)
+	if dragging:
+		_push_trail()
+	_update_focus()
+
+func _release_pointer() -> void:
+	var dest := hover
+	if dragging:
+		if dest.get("kind","") in ["host","hole","reserve","stored"]:
+			if mode == "reward" and dest.get("kind") in ["host","hole"] and target_for(dest.host).is_empty():
+				_select(_before_drag)
+				_message("该技能不适配，符文未领取")
+			elif mode == "build" and dest.get("kind") in ["host","hole"] and not can_move_to(dest.host):
+				moving = _before_drag
+				_rebuild()
+				_message("该技能不适配或已有同名符文")
+			elif mode == "build" and dest.get("kind") in ["reserve","stored"] and owner_of(moving).is_empty():
+				moving = _before_drag
+				_rebuild()
+			else:
+				activate(dest)
+		elif mode == "reward":
+			_select(_before_drag)
+		else:
+			moving = _before_drag
+			_rebuild()
+	elif not held.is_empty() and held == dest and not dest.get("disabled",false):
+		activate(dest)
+	_cancel_gesture()
+
+func _keyboard(event: InputEventKey) -> void:
+	if event.keycode == KEY_ESCAPE:
+		_cancel_choice()
+		return
+	if mode != "reward" or not talent_action.is_empty():
+		return
+	for i in cards.size():
+		if BINDINGS.pressed(event, "rune_%d" % (i+1)):
+			_select(cards[i])
+			return
+	if selected.is_empty():
+		return
+	if event.keycode in [KEY_LEFT,KEY_UP,KEY_RIGHT,KEY_DOWN]:
+		var choices := runes.reward_actions(selected)
+		if not choices.is_empty():
+			var step := -1 if event.keycode in [KEY_LEFT,KEY_UP] else 1
+			var index := choices.find(select_host)
+			_target(choices[posmod(index+step if index>=0 else (0 if step==1 else -1),choices.size())])
+	elif event.keycode in [KEY_ENTER,KEY_KP_ENTER]:
+		_confirm()
 
 func _input(event: InputEvent) -> void:
-	if not visible or not event is InputEventKey or not event.pressed or event.echo:
+	if not visible:
 		return
-	match event.keycode:
-		_ when event.keycode == KEY_ESCAPE or BINDINGS.pressed(event, "alchemy"):
-			if not bag_uid.is_empty() or not talent_action.is_empty() or verify_decline or not select_host.is_empty() or not selected.is_empty():
-				bag_uid = ""
-				talent_action = ""
-				verify_decline = false
-				selected = ""
-				select_host.clear()
-				_render()
-			else:
-				close()
-		_ when _offer_index(event) >= 0:
-			if mode=="reward" and runes.has_pending():
-				var offers := runes.current_offers()
-				var index: int = _offer_index(event)
-				if index<offers.size():
-					_select(offers[index])
-		KEY_LEFT,KEY_RIGHT,KEY_DOWN,KEY_UP:
-			if selected.is_empty() or mode!="reward" or not talent_action.is_empty():
-				return
-			var actions := runes.reward_actions(selected)
-			if not actions.is_empty():
-				var step := -1 if event.keycode in [KEY_LEFT,KEY_UP] else 1
-				var at := actions.find(select_host)
-				_target(actions[posmod(at+step,actions.size())])
-		KEY_ENTER,KEY_KP_ENTER:
-			if mode!="reward" or select_host.is_empty() or not talent_action.is_empty():
-				return
-			_confirm()
-		_:
-			return
-	get_viewport().set_input_as_handled()
+	if event is InputEventKey:
+		get_viewport().set_input_as_handled()
+		if event.pressed and not event.echo and not finishing:
+			if event.keycode == KEY_ESCAPE or held.is_empty():
+				_keyboard(event)
+		return
+	if not event is InputEventMouse:
+		return
+	var point: Vector2 = column.get_global_transform_with_canvas().affine_inverse() * event.position
+	if event is InputEventMouseButton:
+		get_viewport().set_input_as_handled()
+	if finishing:
+		return
+	_track(point)
+	if event is InputEventMouseButton:
+		match event.button_index:
+			MOUSE_BUTTON_RIGHT:
+				if event.pressed:
+					if mode == "build" and talent_action == "" and not dragging and hover.get("kind") == "hole" and hover.get("uid","") != "":
+						_cancel_gesture()
+						_move(hover.uid,"",-1)
+					else:
+						_cancel_choice()
+			MOUSE_BUTTON_LEFT:
+				if event.pressed:
+					held = hover if not hover.get("disabled",false) else {}
+					press_point = point
+				else:
+					_release_pointer()
+			MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:
+				if event.pressed and reserve.size()>PAGE and point.y > 520 and not dragging:
+					activate({"kind":"prev" if event.button_index==MOUSE_BUTTON_WHEEL_UP else "next"})
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_MOUSE_EXIT,NOTIFICATION_APPLICATION_FOCUS_OUT] and visible:
+		hover = {}
+		_update_focus()
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not held.is_empty():
+		_cancel_gesture()

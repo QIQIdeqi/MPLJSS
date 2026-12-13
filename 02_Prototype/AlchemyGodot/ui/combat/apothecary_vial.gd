@@ -1,0 +1,37 @@
+extends RefCounted
+## Shared glass, liquid and bubbles for the combat rack and socket picker.
+const LIGHT := preload("res://ui/combat/apothecary_light.gd")
+const FLASK := preload("res://ui/combat/resonance_flask.gd")
+const VIAL := preload("res://art/ui/combat/apothecary/focus_vial.png")
+const FLUID := [Color("#ae3516"), Color("#028e80"), Color("#4478cb"), Color("#8b51cf"), Color("#b17928")]
+
+static func paint(view: Control, family: int, fill: float, clock: float, wobble: float) -> void:
+	var tint: Color = FLASK.RIM[family] if family < 4 else Color("#f0c977")
+	var glass: Color = FLASK.GLASS[family] if family < 4 else Color("#fff2b0")
+	var bottom := PackedVector2Array([Vector2(51,46),Vector2(49,52),Vector2(40,56),Vector2(-40,56),Vector2(-49,52),Vector2(-51,46)])
+	var hollow := PackedVector2Array([Vector2(-11,-24),Vector2(-11,-43),Vector2(11,-43),Vector2(11,-24)])
+	hollow.append_array(bottom)
+	view.draw_colored_polygon(hollow,Color("#15222ceb"))
+	if fill > 0.015:
+		var level := 54.0 - 77.0 * fill
+		var wave := PackedVector2Array()
+		var ripple := 4.0 * fill * (1.0 - fill)
+		var width := minf(50.0,11.0+(level+24.0)*.56)
+		for k in 33:
+			var x := width*(k/16.0-1.0)
+			var offset := sin(x*.113+clock*2.75)*(1.0+absf(wobble)*3)+x*(.012*sin(clock*2.26)+wobble*.18)
+			wave.append(Vector2(x,level+ripple*offset))
+		var liquid := wave.duplicate()
+		for pt in bottom:
+			if pt.y > level+1.0:
+				liquid.append(pt)
+		view.draw_colored_polygon(liquid,FLUID[family])
+		view.draw_polyline(wave,glass,2.4,true)
+		view.draw_polyline(wave,Color("#f8eaca"),.9,true)
+		for j in 13:
+			var t := fposmod(clock*(.24+.05*(j%4))+.377*j,1.0)
+			var y := lerpf(50.0,level+2,t)
+			var p := Vector2(sin(4.66*j+t*2)*(8.0+(y+24)*.45),y)
+			view.draw_circle(p,1.05+.66*(j%3),Color(glass,.86*sin(t*PI)),false,.9,true)
+		LIGHT.halo(view,Vector2(0,32),33,Color(tint,.36*fill))
+	view.draw_texture_rect(VIAL,Rect2(-57.6,-64,115.2,128),false)

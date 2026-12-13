@@ -96,6 +96,10 @@ func run() -> void:
 	var found := false
 	for site in eligible:
 		field.player.position = site.position
+		# A rendered field checks visibility through its camera. Teleport the
+		# camera in the same test step so the new location is on screen.
+		if is_instance_valid(field.hd_view):
+			field.hd_view.world_view.update_view(0.0)
 		runtime.tick(0.0)
 		if runtime.state == runtime.State.OFFERED and runtime.interaction_offer().get("id", "") == "event_open" and runtime.interact():
 			found = true

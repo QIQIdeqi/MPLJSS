@@ -656,7 +656,8 @@ func _setup_quality_battle(state: Dictionary) -> void:
 	alchemy_system.skills.enable_quality_build()
 	alchemy_system.max_skill_slots = 5
 	alchemy_system.skills.set_quality_run_state(quality_battle)
-	quality_battle.restore(state, maxi(1, int(incoming_run.get("level", 1))))
+	var actor_level := maxi(1, int(incoming_run.get("level", 1)))
+	quality_battle.restore(state, actor_level)
 	if incoming_run.is_empty():
 		var service := TALENT_SERVICE.new(profile_store)
 		talent_run.ranks = service.rank_snapshot()
@@ -669,12 +670,13 @@ func _setup_quality_battle(state: Dictionary) -> void:
 		talent_run.restore(incoming_run.get("talent_run", {}))
 	player.talent_walk_scale = 1.0 + 0.01 * int(talent_run.stats.get("move", 0))
 	player.dash_recovery = player.DODGE_COOLDOWN - 0.02 * int(talent_run.stats.get("dodge", 0))
-	_sync_quality_skills(maxi(1, int(incoming_run.get("level", 1))))
+	_sync_quality_skills(actor_level)
 	quality_rune_panel = QUALITY_PANEL.new()
 	add_child(quality_rune_panel)
 	quality_rune_panel.closed.connect(_release_skill_alchemy_pause)
 	if incoming_run.has("quality_quick_reward"):
 		quality_battle.runes.enqueue(String(incoming_run.quality_quick_reward))
+	quality_battle.runes.prioritize_earned_rewards(actor_level)
 	quality_battle.runes.changed.connect(_queue_quality_checkpoint)
 	if not stage_is_boss:
 		quality_gathering = QUALITY_GATHERING.new()
@@ -2596,7 +2598,8 @@ func capture_run() -> Dictionary:
 	if quality_gathering:
 		state.gathering = quality_gathering.snapshot()
 	state.skill_points = skill_points
-	state.level_alchemy_pending = _level_alchemy_pending
+	# A checkpoint can be taken while a revealed reward is already on screen.
+	state.level_alchemy_pending = _rune_reward_due() if quality_battle else _level_alchemy_pending
 	state.level_alchemy_remaining = _level_alchemy_remaining
 	state.skill_draft = skill_draft.duplicate(true)
 	state.paced_kills = paced_kills
@@ -2638,7 +2641,8 @@ func restore_run(state: Dictionary) -> void:
 	skill_points = maxi(0, int(state.get("skill_points", 0)))
 	paced_kills = maxi(0, int(state.get("paced_kills", 0)))
 	kills_by_kind = state.get("kills_by_kind", {}).duplicate()
-	_level_alchemy_pending = bool(state.get("level_alchemy_pending", false))
+	# Older saves clear the popup flag as soon as the panel opens, before a claim.
+	_level_alchemy_pending = _rune_reward_due() if quality_battle else bool(state.get("level_alchemy_pending", false))
 	_level_alchemy_remaining = clampf(float(state.get("level_alchemy_remaining", 0.0)), 0.0, LEVEL_ALCHEMY_AUTO_DELAY) if _level_alchemy_pending else 0.0
 	skill_draft.assign(Array(state.get("skill_draft", [])).filter(func(card: Variant) -> bool:
 		return card is Dictionary and card.has("skill_id")))
@@ -2679,14 +2683,20 @@ func on_brew_settled(accepted: bool, result: Dictionary) -> void:
 		save.set_value("tutorial", "recipes", discoveries)
 		persist()
 
+func level_two_rune_preclaimed() -> bool:
+	return quality_battle != null and quality_battle.runes.receipts.has("%s:level:2" % run_manager.run_id)
+
 func present_level_gain(points_gained: int = 1) -> void:
 	if not stage_active or ended:
 		return
-	_level_alchemy_pending = quality_battle.runes.has_pending() if quality_battle else skill_points > 0 and has_free_skill_slot()
+	_level_alchemy_pending = _rune_reward_due() if quality_battle else skill_points > 0 and has_free_skill_slot()
 	_level_alchemy_remaining = LEVEL_ALCHEMY_AUTO_DELAY if _level_alchemy_pending else 0.0
+	if level == 2 and level_two_rune_preclaimed():
+		points_gained = 0
 	if is_instance_valid(level_feedback):
 		level_feedback.play(level, points_gained)
-		$Interface/CombatHUD.show_skill_point_gain()
+		if points_gained > 0:
+			$Interface/CombatHUD.show_skill_point_gain()
 		_play_audio(level_sound)
 
 func level_camera_shake() -> Vector2:
@@ -2719,7 +2729,9 @@ func _skill_economy_available() -> bool:
 
 func can_open_skill_alchemy() -> bool:
 	if quality_battle:
-		return _skill_economy_available() and is_instance_valid(quality_rune_panel) and not _story_queue_overlay_open() and (not get_tree().paused or skill_alchemy_open())
+		return startup_complete and hp > 0.0 and _skill_economy_available() and is_instance_valid(quality_rune_panel) \
+			and not _story_queue_overlay_open() and not GameSettings.panel_open() \
+			and (skill_alchemy_open() or (not get_tree().paused and not world_controls_blocked()))
 	return _skill_economy_available() and is_instance_valid(skill_alchemy_panel) \
 		and not _story_queue_overlay_open() and (not get_tree().paused or skill_alchemy_open()) and (skill_points > 0 or not skill_draft.is_empty())
 
@@ -2731,29 +2743,51 @@ func _cancel_level_alchemy_open() -> void:
 	_level_alchemy_pending = false
 	_level_alchemy_remaining = 0.0
 
+func _rune_reward_due() -> bool:
+	return quality_battle.runes.has_pending() and not quality_battle.runes.is_early_choice(level)
+
 func _maybe_open_level_alchemy(delta: float) -> bool:
+	# A queued reward always takes precedence over editing, except optional Lv.1 pre-claim.
+	if quality_battle:
+		if skill_alchemy_open():
+			return false
+		_level_alchemy_pending = _rune_reward_due()
 	if not _level_alchemy_pending:
 		return false
-	if (quality_battle and not quality_battle.runes.has_pending()) or (not quality_battle and (skill_points <= 0 or not has_free_skill_slot())):
+	if not quality_battle and (skill_points <= 0 or not has_free_skill_slot()):
 		_cancel_level_alchemy_open()
 		return false
 	_level_alchemy_remaining = move_toward(_level_alchemy_remaining, 0.0, maxf(0.0, delta))
 	# The caption has its own duration and must not gate the panel.
-	if not is_zero_approx(_level_alchemy_remaining) or not can_open_skill_alchemy():
+	if not is_zero_approx(_level_alchemy_remaining):
 		return false
-	return toggle_skill_alchemy()
+	return open_rune_editor("") if quality_battle else toggle_skill_alchemy()
+
+func open_rune_editor(host: String) -> bool:
+	if not quality_battle or skill_alchemy_open() or not can_open_skill_alchemy():
+		return false
+	var runes := quality_battle.runes
+	if not host.is_empty() and host not in runes.hosts and host != runes.borrowed_skill:
+		return false
+	# An independent furnace award must not force a Lv.2 pre-claim at Lv.1.
+	runes.prioritize_earned_rewards(level)
+	if not quality_rune_panel.open_for(runes, host, level):
+		return false
+	_cancel_level_alchemy_open()
+	if is_instance_valid(level_feedback):
+		level_feedback.advance(LEVEL_FEEDBACK.DURATION)
+	_skill_alchemy_in_charge_of_pause = true
+	get_tree().paused = true
+	return true
 
 func toggle_skill_alchemy() -> bool:
 	if quality_battle:
 		if skill_alchemy_open():
+			if _rune_reward_due():
+				return false
 			quality_rune_panel.close()
 			return true
-		if not can_open_skill_alchemy() or not quality_rune_panel.open_for(quality_battle.runes):
-			return false
-		_cancel_level_alchemy_open()
-		_skill_alchemy_in_charge_of_pause = true
-		get_tree().paused = true
-		return true
+		return open_rune_editor("")
 	if skill_alchemy_open():
 		if skill_alchemy_panel.is_closing():
 			skill_alchemy_panel.reverse_close()

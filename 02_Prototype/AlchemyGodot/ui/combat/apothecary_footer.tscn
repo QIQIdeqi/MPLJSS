@@ -17,17 +17,11 @@ bg_color = Color(0.51,0.91,0.8,1)
 content_margin_top = 0.0
 content_margin_bottom = 0.0
 
-[sub_resource type="StyleBoxEmpty" id="Bare"]
-
 [sub_resource type="Theme" id="Kit"]
 default_font_size = 14
 Label/colors/font_color = Color(0.98,0.93,0.8,1)
 Label/colors/font_outline_color = Color(0.09,0.1,0.08,1)
 Label/constants/outline_size = 4
-Button/styles/normal = SubResource("Bare")
-Button/styles/disabled = SubResource("Bare")
-Button/styles/hover = SubResource("Bare")
-Button/styles/pressed = SubResource("Bare")
 
 [node name="Footer" type="Control"]
 anchor_left = 0.5
@@ -40,24 +34,17 @@ offset_right = 330.0
 mouse_filter = 2
 theme = SubResource("Kit")
 
-[node name="Runes" type="Button" parent="."]
-offset_left = 24.0
-offset_top = 9.0
-offset_right = 114.0
-offset_bottom = 41.0
-focus_mode = 0
-mouse_default_cursor_shape = 2
-accessibility_name = "符文 Q"
-
-[node name="Bag" type="Button" parent="."]
-offset_left = 583.0
-offset_top = 9.0
-offset_right = 660.0
-offset_bottom = 41.0
-focus_mode = 0
-mouse_default_cursor_shape = 2
-accessibility_name = "背包 B"
-tooltip_text = "查看出战技能与符文"
+[node name="StarterHint" type="Label" parent="."]
+visible = false
+offset_left = 160.0
+offset_top = -47.0
+offset_right = 500.0
+offset_bottom = -23.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1,0.88,0.59,1)
+text = "起手试配 · 点击技能提前选符文"
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="Level" type="Label" parent="."]
 offset_left = 59.0
@@ -89,22 +76,6 @@ mouse_filter = 2
 theme_override_font_sizes/font_size = 12
 horizontal_alignment = 1
 vertical_alignment = 1
-
-[node name="Catalyst" type="Button" parent="."]
-visible = false
-offset_left = 682.0
-offset_top = 8.0
-offset_right = 782.0
-offset_bottom = 41.0
-focus_mode = 0
-theme_override_colors/font_color = Color(1,0.9,0.64,1)
-theme_override_styles/normal = SubResource("Leather")
-theme_override_styles/hover = SubResource("Leather")
-theme_override_styles/pressed = SubResource("Leather")
-theme_override_styles/disabled = SubResource("Leather")
-mouse_default_cursor_shape = 2
-text = "使用催化液"
-tooltip_text = "预览第五槽的临时换技"
 
 [node name="Context" type="Label" parent="."]
 visible = false

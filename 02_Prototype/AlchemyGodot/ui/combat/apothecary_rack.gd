@@ -1,25 +1,28 @@
 extends Control
 
-const BINDINGS := preload("res://scripts/settings/controls.gd")
-## Both the arena and the campaign use the same compact, read-only battle view.
+## Only the campaign connects these signals. Practice retains inspect-only hover.
+signal edit_requested(host: String)
+signal reaction_requested
+
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
 const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const LIGHT := preload("res://ui/combat/apothecary_light.gd")
 const FLASK := preload("res://ui/combat/resonance_flask.gd")
 const GLYPHS := preload("res://art/ui/combat/apothecary/glyphs.svg")
-const VIAL := preload("res://art/ui/combat/apothecary/focus_vial.png")
+const VIAL := preload("res://ui/combat/apothecary_vial.gd")
+const RUNE_SHEET := preload("res://art/ui/combat/rune_draft/mini.png")
 const STREAM := preload("res://ui/combat/resonance_stream.gdshader")
 const TRACE := preload("res://art/vfx/eleven/sheets/star_trace.png")
 const RUNE_GLYPHS := RUNES.GENERAL + RUNES.SPECIAL
 const STEP := 57.0
 const ORB := 5
+const BOLT := 6
 const ROW_Y := 250.0
 const GOLD := Color("#ffdfa0")
 const INK := Color("#f8eaca")
 const DARK := Color("#171915")
 const BRASS := Color("#c29e60")
-const FLUID := [Color("#ae3516"),Color("#028e80"),Color("#4478cb"),Color("#8b51cf")]
 
 var hovered_slot := -1
 var hovered_rune := -1
@@ -36,6 +39,9 @@ var _streams: Array[ColorRect] = []
 var _bottle_hits: Array[Control] = []
 var _rune_hits: Array[Control] = []
 var _orb_hit: Control
+var _caption_hit: Control
+var _bolt_hit: Control
+var _magnified_hit: Control
 var _pulses := PackedFloat32Array([0,0,0,0,0])
 var _cooldowns := PackedFloat32Array([0,0,0,0,0])
 var _last_beat := -1
@@ -55,7 +61,7 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_tiers.compile(r"([0-9.]+)／([0-9.]+)／([0-9.]+)")
 	var cell := GLYPHS.get_width() / 12.0
-	for i in 48 + RUNE_GLYPHS.size():
+	for i in 48:
 		var frame := AtlasTexture.new()
 		frame.atlas = GLYPHS
 		frame.region = Rect2((i % 12)*cell, floori(i / 12.0)*cell,cell,cell)
@@ -77,6 +83,9 @@ func _ready() -> void:
 		for j in 5:
 			_rune_hits.append(_hit("RuneHit%d_%d"%[i,j], i, j))
 	_orb_hit = _hit("OrbHit", ORB, -1)
+	_caption_hit = _hit("CaptionHit", ORB, -1)
+	_bolt_hit = _hit("BoltHit", BOLT, -1)
+	_magnified_hit = _hit("MagnifiedHit", -1, -1)
 	_create_tip()
 	visibility_changed.connect(_on_visibility)
 	_layout()
@@ -85,10 +94,29 @@ func _hit(id: String, slot: int, rune: int) -> Control:
 	var area := Control.new()
 	area.name = id
 	area.mouse_filter = Control.MOUSE_FILTER_PASS
-	area.mouse_entered.connect(_point.bind(slot,rune))
+	if slot >= 0:
+		area.mouse_entered.connect(_point.bind(slot,rune))
+	if edit_requested.has_connections():
+		area.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		area.gui_input.connect(_on_hit.bind(slot,area))
 	area.hide()
 	add_child(area)
 	return area
+
+func _on_hit(event: InputEvent, slot: int, area: Control) -> void:
+	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
+		return
+	if not area.is_visible_in_tree() or not is_instance_valid(_world) or _battle != _world.quality_battle:
+		return
+	if slot < 0:
+		slot = hovered_slot
+	area.accept_event()
+	if slot == ORB:
+		reaction_requested.emit()
+	elif slot == BOLT and _ids.is_empty():
+		edit_requested.emit("magic_bolt")
+	elif slot >= 0 and slot < _ids.size() and _ids == _battle.active:
+		edit_requested.emit(_ids[slot])
 
 func _place(node: Control, bounds: Rect2) -> void:
 	node.position = bounds.position
@@ -100,8 +128,10 @@ func _layout() -> void:
 	_first_x = 330.0 - (STEP * (n-1) + 77.0) * 0.5 - (21.5 if n==5 else 0.0)
 	_orb_x = _first_x + STEP * (n-1) + 77.0
 	if n==0:
-		_first_x = 271.0
+		_first_x = 253.0
 		_orb_x = 388.0
+	_bolt_hit.visible = n==0
+	_place(_bolt_hit,Rect2(_center(BOLT)-Vector2(28,25),Vector2(124,54)))
 	for i in ORB:
 		_bottle_hits[i].visible = i < n
 		_place(_bottle_hits[i],bottle_rect(i))
@@ -113,15 +143,13 @@ func _layout() -> void:
 		flow.material.set_shader_parameter("source_tint",segment_color(i))
 	_place(_orb_hit,orb_rect())
 	_orb_hit.show()
+	_caption_hit.visible = n == 5 and reaction_requested.has_connections()
+	_place(_caption_hit, Rect2(_center(ORB)+Vector2(35,-42),Vector2(96,70)))
 	_dots.queue_redraw()
 
-func button_left() -> float:
-	return _first_x - 132.0
-
-func button_right() -> float:
-	return _orb_x + (142.0 if _ids.size()==5 else 61.0)
-
 func _center(i: int) -> Vector2:
+	if i==BOLT:
+		return Vector2(_first_x,ROW_Y)
 	return Vector2(_orb_x if i==ORB else _first_x+i*STEP,ROW_Y)
 
 func _focus(i: int) -> Vector2:
@@ -150,6 +178,7 @@ func _point(slot: int, rune: int) -> void:
 		return
 	if hovered_slot != slot:
 		_hover_age = 0.0
+		_magnified_hit.hide()
 		for i in _rune_hits.size():
 			_rune_hits[i].visible = slot >= 0 and slot < _ids.size() and floori(i / 5.0) == slot
 	hovered_slot = slot
@@ -163,6 +192,9 @@ func _input(event: InputEvent) -> void:
 	# A contiguous hover corridor connects the small icon, five runes and card.
 	# Check sockets first so a diagonal trip across the bottle never closes it.
 	var p := make_canvas_position_local(event.position)
+	if _bolt_hit.visible and _bolt_hit.get_rect().has_point(p):
+		_point(BOLT,-1)
+		return
 	if hovered_slot<ORB:
 		for j in 5:
 			if rune_rect(hovered_slot,j).has_point(p):
@@ -172,12 +204,12 @@ func _input(event: InputEvent) -> void:
 		if bottle_rect(i).has_point(p):
 			_point(i,-1)
 			return
-	if orb_rect().has_point(p):
+	if orb_rect().has_point(p) or (_caption_hit.visible and _caption_hit.get_rect().has_point(p)):
 		_point(ORB,-1)
 		return
 	var pos := _focus(hovered_slot)
 	var bridge := Rect2(pos-Vector2(94,92),Vector2(188,ROW_Y-pos.y+70))
-	if (hovered_slot!=ORB or not _recipe.is_empty()) and bridge.has_point(p):
+	if hovered_slot!=BOLT and (hovered_slot!=ORB or not _recipe.is_empty()) and bridge.has_point(p):
 		_point(hovered_slot,-1)
 	elif tip.visible and tip.get_rect().grow(14).has_point(p):
 		return
@@ -215,6 +247,10 @@ func refresh(field, battle, delta: float) -> void:
 		_layout()
 	_clock = fmod(_clock+maxf(delta,0.0),600.0)
 	_hover_age += delta
+	if edit_requested.has_connections() and _hover_age>.12 and (hovered_slot>=0 and hovered_slot<_ids.size() or hovered_slot==ORB and _ids.size()==5):
+		var pos := _focus(hovered_slot)
+		_place(_magnified_hit, Rect2(pos-Vector2(58,70),Vector2(116,133)))
+		_magnified_hit.show()
 	_flash = maxf(0.0,_flash-delta)
 	if _last_beat != battle.beat:
 		_last_beat = battle.beat
@@ -268,19 +304,7 @@ func _create_tip() -> void:
 	tip.name = "RackTooltip"
 	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tip.z_index = 2
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color("#14221ffb")
-	box.border_color = BRASS
-	box.set_border_width_all(1)
-	box.set_corner_radius_all(8)
-	box.corner_detail = 1
-	box.shadow_color = Color("#0a16169a")
-	box.shadow_size = 9
-	box.content_margin_left = 17
-	box.content_margin_right = 17
-	box.content_margin_top = 13
-	box.content_margin_bottom = 14
-	tip.add_theme_stylebox_override("panel",box)
+	tip.add_theme_stylebox_override("panel",LIGHT.tip_box())
 	tip.draw.connect(_draw_tip_trim)
 	add_child(tip)
 	var col := VBoxContainer.new()
@@ -313,14 +337,7 @@ func _create_tip() -> void:
 	tip.hide()
 
 func _draw_tip_trim() -> void:
-	var s := tip.size
-	var accent := _detail.get_theme_color("font_color")
-	tip.draw_rect(Rect2(Vector2(4,4),s-Vector2(8,8)),Color("#99815a55"),false,1.0)
-	tip.draw_line(Vector2(s.x*.28,1),Vector2(s.x*.72,1),accent,1.3,true)
-	LIGHT.diamond(tip,Vector2(s.x*.5,1),3.6,accent)
-	for x in [7.0,s.x-7]:
-		for y in [7.0,s.y-7]:
-			LIGHT.diamond(tip,Vector2(x,y),1.7,GOLD)
+	LIGHT.tip_trim(tip,Rect2(Vector2.ZERO,tip.size),_detail.get_theme_color("font_color"))
 
 func _draw_elements() -> void:
 	for i in _ids.size():
@@ -360,6 +377,7 @@ func _update_tip() -> void:
 	var state := ""
 	var tint := GOLD
 	var orb := hovered_slot==ORB
+	var clickable := edit_requested.has_connections()
 	if orb:
 		if _recipe.is_empty():
 			heading = "空瓶"
@@ -371,6 +389,13 @@ func _update_tip() -> void:
 			tint = SKILLS.COLORS[_recipe.family].lightened(0.21)
 			state = _time_label()
 			body = _reaction_text()
+		if clickable:
+			body += "\n点击查看共鸣详情" if _battle.catalyst.is_empty() else "\n点击查看共鸣详情与催化液"
+	elif hovered_slot==BOLT:
+		var slots: Array = _battle.runes.slots.get("magic_bolt",[])
+		heading = "魔法弹"
+		detail = "独立普攻 · 符文 %d / %d" % [slots.size()-slots.count(""),slots.size()]
+		body = "未携带技能时，仍可给魔法弹镶嵌符文。"
 	else:
 		var id := str(_ids[hovered_slot])
 		var owner := _owner(id)
@@ -382,7 +407,7 @@ func _update_tip() -> void:
 			detail = "%s · 符文位 %d / 5" % [host,hovered_rune+1]
 			if item.is_empty():
 				heading = "空符文位"
-				body = "按 %s 查看可装备的符文。" % BINDINGS.label("alchemy")
+				body = "可镶嵌与本技能相容的符文。"
 			else:
 				var rune := str(item.rune)
 				heading = "%s %s" % [RUNES.NAMES[rune],["Ⅰ","Ⅱ","Ⅲ"][clampi(item.level-1,0,2)]]
@@ -405,6 +430,8 @@ func _update_tip() -> void:
 				var status: String = manager.quality_status(id,false)
 				if not status.is_empty():
 					body += "\n"+status
+	if clickable and not orb:
+		body += "\n点击领取符文" if _battle.runes.has_pending() else "\n点击调整符文"
 	if tip_title.text!=heading or tip_body.text!=body or _detail.text!=detail:
 		tip_title.text = heading
 		tip_body.text = body
@@ -449,14 +476,14 @@ func _mini(i: int) -> void:
 	const R := 18.3
 	var fill := 1.0-_cooldowns[i]
 	if fill >= 0.998:
-		draw_circle(p,R,FLUID[family],true,-1,true)
+		draw_circle(p,R,VIAL.FLUID[family],true,-1,true)
 		LIGHT.halo(self,p+Vector2(0,4),R,Color(tint,0.67))
 	elif fill>0.01:
 		var a := asin(1.0-2.0*fill)
 		var surface := PackedVector2Array()
 		for k in 41:
 			surface.append(p+Vector2.from_angle(lerpf(a,PI-a,k/40.0))*R)
-		draw_colored_polygon(surface,FLUID[family])
+		draw_colored_polygon(surface,VIAL.FLUID[family])
 		draw_line(surface[0],surface[-1],FLASK.GLASS[family],2.0,true)
 		draw_line(surface[0],surface[-1],Color("#fff9ce"),0.8,true)
 	draw_texture_rect(_glyph(i),Rect2(p-Vector2(14,14),Vector2(28,28)),false)
@@ -481,34 +508,8 @@ func _vial(i: int, amount: float, wobble: float) -> void:
 	draw_set_transform(center,-.09*wobble,Vector2.ONE*zoom)
 	LIGHT.halo(self,Vector2(0,16),93,Color("#0d191b9b"))
 	LIGHT.halo(self,Vector2(0,22),77,Color(tint,.44+.08*sin(_clock*4)))
-	var bottom := PackedVector2Array([Vector2(51,46),Vector2(49,52),Vector2(40,56),Vector2(-40,56),Vector2(-49,52),Vector2(-51,46)])
-	var hollow := PackedVector2Array([Vector2(-11,-24),Vector2(-11,-43),Vector2(11,-43),Vector2(11,-24)])
-	hollow.append_array(bottom)
-	draw_colored_polygon(hollow,Color("#15222ceb"))
 	var fill := 1.0-_cooldowns[i]
-	if fill>0.015:
-		var level := 54.0-77.0*fill
-		var wave := PackedVector2Array()
-		var ripple := 4.0*fill*(1.0-fill)
-		var width := minf(50.0,11.0+(level+24.0)*.56)
-		for k in 33:
-			var x := width*(k/16.0-1.0)
-			var offset := (sin(x*.113+_clock*2.75)*(1.0+absf(wobble)*3)+x*(.012*sin(_clock*2.26)+wobble*.18))
-			wave.append(Vector2(x,level+ripple*offset))
-		var liquid := wave.duplicate()
-		for pt in bottom:
-			if pt.y > level+1.0:
-				liquid.append(pt)
-		draw_colored_polygon(liquid,FLUID[family])
-		draw_polyline(wave,FLASK.GLASS[family],2.4,true)
-		draw_polyline(wave,INK,.9,true)
-		for j in 13:
-			var t := fposmod(_clock*(.24+.05*(j%4))+.377*j,1.0)
-			var y := lerpf(50.0,level+2,t)
-			var p := Vector2(sin(4.66*j+t*2)*(8.0+(y+24)*.45),y)
-			draw_circle(p,1.05+.66*(j%3),Color(FLASK.GLASS[family],.86*sin(t*PI)),false,.9,true)
-		LIGHT.halo(self,Vector2(0,32),33,Color(tint,.36*fill))
-	draw_texture_rect(VIAL,Rect2(-57.6,-64,115.2,128),false)
+	VIAL.paint(self,family,fill,_clock,wobble)
 	if fill>=1.0:
 		LIGHT.star(self,Vector2(26,-4),7.8+sin(_clock*5),INK)
 		for j in 5:
@@ -553,7 +554,8 @@ func _runes(i: int) -> void:
 			var at := RUNE_GLYPHS.find(str(item.rune))
 			if at>=0:
 				var tint := Color.WHITE if RUNES.supports(_ids[i],item.rune) else Color("#aaa39a85")
-				draw_texture_rect(_icons_cache[48+at],Rect2(pos-Vector2(10,11),Vector2(20,20)),false,tint)
+				var cell := Rect2((at%6)*90,floori(at/6.0)*90,90,90)
+				draw_texture_rect_region(RUNE_SHEET,Rect2(pos-Vector2(10,11),Vector2(20,20)),cell,tint)
 			for k in int(item.level):
 				LIGHT.diamond(self,pos+Vector2((k-(item.level-1)*.5)*4.5,11.5),1.75,GOLD)
 
@@ -567,10 +569,20 @@ func _draw() -> void:
 	if not _recipe.is_empty():
 		_text_line(orb+Vector2(39,-4),_recipe.label,16,INK)
 		_text_line(orb+Vector2(39,17),_time_label(),14,GOLD)
+		if not _battle.catalyst.is_empty() and hovered_slot in [-1,ORB]:
+			LIGHT.star(self,orb+Vector2(41,-31),4.0+sin(_clock*4.0),GOLD)
+			_text_line(orb+Vector2(51,-26),"催化液",13,GOLD)
 	elif _ids.is_empty():
+		var p := _center(BOLT)
+		LIGHT.halo(self,p,32,Color("#fcc26966") if hovered_slot==BOLT else Color("#0b1414cc"))
+		draw_circle(p,23,DARK,true,-1,true)
+		draw_arc(p,21,0,TAU,52,GOLD if hovered_slot==BOLT else BRASS,1.7,true)
+		draw_circle(p,18,Color("#9e6423"),true,-1,true)
+		draw_arc(p,10,0,TAU,36,INK,1.2,true)
+		LIGHT.star(self,p,14,INK)
 		var slots: Array = _battle.runes.slots.get("magic_bolt",[])
-		_text_line(Vector2(_first_x-18,ROW_Y-4),"魔法弹",16,INK)
-		_text_line(Vector2(_first_x-18,ROW_Y+16),"符文 %d/%d"%[slots.size()-slots.count(""),slots.size()],13,GOLD)
+		_text_line(p+Vector2(30,-4),"魔法弹",16,INK)
+		_text_line(p+Vector2(30,16),"符文 %d/%d"%[slots.size()-slots.count(""),slots.size()],13,GOLD)
 	if hovered_slot<0:
 		return
 	var t := clampf(_hover_age/.17,0.0,1.0)
@@ -582,7 +594,7 @@ func _draw() -> void:
 		if not _recipe.is_empty():
 			var point := orb.lerp(_focus(ORB),amt)-Vector2(0,8*lift)
 			FLASK.paint(self,point,1+1.04*amt+.07*lift,_recipe,_charge,_window,_flash,_clock,true,true)
-	else:
+	elif hovered_slot<ORB:
 		_vial(hovered_slot,amt,lift)
 
 func _text_line(at: Vector2, text: String, font_size: int, tint: Color) -> void:

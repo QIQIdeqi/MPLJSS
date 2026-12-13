@@ -52,11 +52,14 @@ func run() -> void:
 		if level > 1:
 			stage.xp = stage.xp_needed()
 			stage._physics_process(0.016)
-			# Dismiss the same automatic upgrade picker a player sees between levels.
+			# Let the production delay expire and consume each queued reward.
 			if not stage.skill_alchemy_open():
-				stage.toggle_skill_alchemy()
-			if stage.skill_alchemy_open():
+				stage._maybe_open_level_alchemy(2.0)
+			if check(stage.skill_alchemy_open() and paused and battle.runes.has_pending(), "level-up opens a compulsory reward"):
+				var offers: Array = battle.runes.current_offers()
+				check(offers.size() == 3 and battle.runes.claim_reserve(battle.runes.queue[0].id, offers[0], battle.runes.offer_revision()), "store one of three choices")
 				stage.quality_rune_panel.close()
+				check(not paused and not battle.runes.has_pending(), "resume after awarding the last card")
 			stage.level_feedback.advance(stage.level_feedback.DURATION)
 		tick()
 		check(stage.level == level and battle.active == STOCK, "active bottles at level %d" % level)
@@ -82,10 +85,11 @@ func partial_loadouts() -> void:
 		meter.refresh(hud,subset,STEP)
 		check(subset.active.size()==count and subset.beat==0 and rack._recipe.is_empty(), "partial lineup has no charge or resonance %d" % count)
 		check(rack.get_node("OrbHit").visible and not hud.get_node("Right/ControlsLegend").visible,"empty flask and compact footer")
+		check(rack.get_node("BoltHit").visible==(count==0), "empty loadout gives the basic attack its own edit target")
 		for i in 5:
 			check(rack.get_node("BottleHit%d"%i).visible==(i<count), "only active skills have targets")
 			check(not rack.get_node("Stream%d"%i).visible, "partial slots have no connections")
-		var span: float = meter.bag.position.x-meter.pick.position.x
+		var span: float = rack.orb_rect().get_center().x-rack.bottle_rect(0).get_center().x
 		if count>1:
 			check(span>last_width,"shorter roster uses less space")
 		last_width = span
@@ -102,7 +106,7 @@ func partial_loadouts() -> void:
 		check(rack.tip_title.text=="空瓶" and rack.tip_body.text.contains("携带五个"),"empty bottle explains requirement")
 		mouse(Vector2(200,325))
 	tick()
-	check(rack._recipe.label=="余火接棒" and meter.bag.position.x-meter.pick.position.x>last_width,"five skills restore full recipe and links")
+	check(rack._recipe.label=="余火接棒" and rack.orb_rect().get_center().x-rack.bottle_rect(0).get_center().x>last_width,"five skills restore full recipe and links")
 	point_at("OrbHit")
 	tick(.3)
 	check(rack.tip_title.text=="余火接棒" and rack.tip_body.text.contains("溢伤"),"hover displays current reaction")
@@ -178,9 +182,10 @@ func over(control: Control) -> Vector2:
 	mouse(point)
 	return point
 
-func click(control: Button) -> void:
+func click(control: Control) -> void:
 	var point := over(control)
-	if DisplayServer.get_name() == "headless" and root.gui_get_hovered_control() != control:
+	var fallback := DisplayServer.get_name() == "headless" and root.gui_get_hovered_control() != control
+	if fallback and control is BaseButton:
 		control.pressed.emit()
 	else:
 		for down in [true,false]:
@@ -189,7 +194,10 @@ func click(control: Button) -> void:
 			btn.global_position = point
 			btn.button_index = MOUSE_BUTTON_LEFT
 			btn.pressed = down
-			root.push_input(btn,true)
+			if fallback:
+				control.gui_input.emit(btn)
+			else:
+				root.push_input(btn,true)
 	await process_frame
 	tick()
 
@@ -200,20 +208,30 @@ func actions() -> void:
 	tick()
 	check(hud.get_node("Top/Time").text == "01:17" and hud.get_node("Right/Kills").text == str(stage.kills) and hud.get_node("Right/Coins").text == str(stage.coins), "live counter and timer labels")
 	check(hud.get_node("Right/CoinsFrame").highlight > 0.0, "coin increase lights brass")
-	check(battle.runes.has_pending() and not meter.pick.disabled, "level rewards enable runes")
-	await click(meter.pick)
-	check(stage.skill_alchemy_open(), "Q footer opens reward panel")
+	check(not meter.footer.has_node("Runes") and not meter.footer.has_node("Bag"), "no obsolete footer controls")
+	for action in ["alchemy","skill_bag"]:
+		var event := InputEventAction.new()
+		event.action = action
+		event.pressed = true
+		hud._unhandled_input(event)
+		check(not paused and not stage.skill_alchemy_open() and hud.panel.is_empty(), "retired combat shortcut ignored: "+action)
+	point_at("BottleHit0")
+	tick(.3)
+	check(not paused and rack.tip_body.text.contains("点击调整符文"), "hover only inspects the skill")
+	await click(rack.get_node("BottleHit0"))
+	check(stage.skill_alchemy_open() and paused and not rack.is_visible_in_tree(), "skill click opens the rune editor")
 	if stage.skill_alchemy_open():
+		check(stage.quality_rune_panel.mode=="build" and stage.quality_rune_panel.preferred==STOCK[0], "skill click focuses the selected host")
 		stage.quality_rune_panel.close()
 		await process_frame
 		tick()
-	await click(meter.bag)
-	check(hud.panel == "bag" and not rack.is_visible_in_tree(), "B footer opens inventory modal")
-	await still("06-背包详情")
+	await click(rack.get_node("OrbHit"))
+	check(hud.panel == "resonance" and not rack.is_visible_in_tree() and hud.title.text.contains("余火接棒"), "resonance bottle opens the current reaction")
+	await still("06-共鸣详情")
 	hud.close_panel()
 	await process_frame
 	tick()
-	check(rack.is_visible_in_tree(), "closing inventory restores rack")
+	check(rack.is_visible_in_tree(), "closing resonance details restores rack")
 
 func rune_paths() -> void:
 	for i in 5:
@@ -277,7 +295,10 @@ func catalyst() -> void:
 	battle.advance(battle.window_left,false)
 	check(battle.grant_catalyst("crystal"),"obtain crystal catalyst for orange fifth bottle")
 	tick()
-	await click(meter.bottle)
+	await click(rack.get_node("OrbHit"))
+	if not check(hud.actions.has_node("InspectCatalyst"),"resonance details expose the held catalyst"):
+		return
+	await click(hud.actions.get_node("InspectCatalyst"))
 	var modal = hud.get_node_or_null("CatalystPreview")
 	if not check(is_instance_valid(modal) and paused, "catalyst button opens actual preview"):
 		return
@@ -289,6 +310,12 @@ func catalyst() -> void:
 	check_colors(order)
 	mouse(Vector2(220,460))
 	await still("04-催化换色")
+	await click(rack.get_node("BottleHit4"))
+	if check(stage.skill_alchemy_open(), "catalyzed skill still opens the editor"):
+		check(stage.quality_rune_panel.preferred==STOCK[4], "catalysis edits the original host")
+		stage.quality_rune_panel.close()
+		await process_frame
+		tick()
 	battle.advance(battle.PERIOD-battle.elapsed,true)
 	battle.advance(battle.window_left,false)
 	tick()

@@ -1,0 +1,167 @@
+extends SceneTree
+
+const RUNES := preload("res://scripts/skills/quality_runes.gd")
+const NEEDLE := "sk_soul_needle"
+const SALT := "sk_thunder_salt"
+const BOLT := "magic_bolt"
+
+var failures := 0
+var changes := 0
+
+func _initialize() -> void:
+	_test_queue_and_reserve()
+	_test_early_reward_order()
+	_test_socket_drop()
+	_test_upgrade_and_move()
+	_test_full_slots_and_reforge()
+	_test_legacy_load()
+	print("RUNE_DRAFT_INVENTORY ", "PASS" if failures == 0 else "FAIL", " failures=", failures)
+	quit(0 if failures == 0 else 1)
+
+func _check(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(label)
+
+func _test_queue_and_reserve() -> void:
+	var kit := RUNES.new()
+	kit.set_hosts([NEEDLE, SALT])
+	kit.random.seed = 9107
+	kit.configure_talents({"c1": 2, "c2": 1, "c8": 1, "w5": 1, "w7": 1}, false, "pierce", true)
+	var first := "draft:level:2"
+	var second := "draft:level:3"
+	kit.enqueue(first)
+	_check(kit.is_early_choice(1) and not kit.is_early_choice(2), "Only the advance choice at level one has the opening caption")
+	kit.enqueue(second)
+	_check(not kit.is_early_choice(1), "A backlog of rewards is not an opening choice")
+	kit.enqueue(first)
+	var cards := kit.current_offers()
+	_check(kit.pending_count() == 2 and cards.size() == 3 and "pierce" in cards, "Queue deduplicates rewards and honours the fixed offer")
+	var rev := kit.offer_revision()
+	var other: String = cards[1] if cards[0] == "pierce" else cards[0]
+	_check(kit.seal(first, other, rev), "Seal only the other card")
+	var before := kit.snapshot()
+	_check(not kit.claim_reserve(first, "pierce", rev) and not kit.claim(first, "pierce", NEEDLE, 0, "", rev), "Old card callbacks expire even for retained offers")
+	rev = kit.offer_revision()
+	_check(not kit.claim_reserve(second, "pierce", rev) and not kit.claim_reserve(first, other, rev), "Cannot claim queued or removed cards")
+	_check(not kit.claim_reserve(first, "pierce", -1) and not kit.grant_bag(first, "pierce"), "Reserve needs a revision and cannot bypass the queue")
+	_check(not kit.claim(first, "pierce", SALT, 0, "", rev) and before == kit.snapshot(), "Failed drops leave RNG, inventory and receipts intact")
+	kit.changed.connect(func(): changes += 1)
+	_check(kit.claim_reserve(first, "pierce", rev) and changes == 1, "Storing an offer emits one checkpoint")
+	var uid: String = kit.receipts[first].uid
+	_check(kit.reserve_ids() == [uid] and kit.queue[0].id == second and kit.queue[0].offers.is_empty(), "Next reward remains unrevealed")
+	_check(not kit.claim_reserve(first, "pierce", rev) and not kit.claim(first, "pierce", NEEDLE, 0, ""), "A second release cannot spend another reward")
+	var shown := kit.current_offers()
+	var heated: String = kit.queue[0].furnace
+	_check(heated in shown and other not in shown, "Furnace and seal apply to the next level")
+	var saved := kit.snapshot()
+	kit.restore(saved)
+	_check(kit.current_offers() == shown and kit.reserve_ids() == [uid], "Resume preserves revealed choices and reserves")
+	_check(kit.claim_reserve(second, heated, kit.offer_revision()), "Furnace rune can be stored")
+	var hot_uid: String = kit.receipts[second].uid
+	var target: String = kit.targets(heated)[0].host
+	_check(kit.instances[hot_uid].level == 2 and kit.relocate(hot_uid, target, 0), "Stored furnace reward equips at rank II")
+	kit.restore(kit.snapshot())
+	_check(kit.rank(target, heated) == 2 and kit.reserve_ids() == [uid] and not kit.has_pending(), "Restored furnace rank II is not duplicated in reserve")
+	kit.enqueue("draft:level:4")
+	var old := kit.current_offers()
+	var key: String = kit.queue[0].id
+	rev = kit.offer_revision()
+	_check(kit.refresh(key, rev) and not kit.refresh(key, rev) and kit.refresh_left == 1, "Repeated refresh costs exactly one charge")
+	_check(kit.current_offers().any(func(r): return r not in old) and other not in kit.current_offers(), "Refresh really changes the choices and keeps the seal")
+
+func _test_early_reward_order() -> void:
+	var kit := RUNES.new()
+	kit.configure_talents({"c2": 1}, true, "", false)
+	kit.enqueue("early:level:2")
+	kit.current_offers()
+	var early: Dictionary = kit.queue[0].duplicate(true)
+	kit.enqueue("quick:1")
+	kit.enqueue("quick:2")
+	kit.prioritize_earned_rewards(2)
+	_check(kit.queue[0] == early, "Once earned, the Lv.2 choice stays in queue order")
+	kit.prioritize_earned_rewards(1)
+	kit.prioritize_earned_rewards(1)
+	_check(kit.queue[0].id == "quick:1" and kit.queue[1].id == "quick:2" and kit.queue[2] == early, "Immediate rewards precede the optional draft in original order")
+	for key in ["quick:1", "quick:2"]:
+		var offers := kit.current_offers()
+		_check(kit.claim_reserve(key,offers[0],kit.offer_revision()), "Claim additional reward without pre-claiming")
+	_check(kit.is_early_choice(1) and kit.queue[0] == early, "Previously revealed optional draft remains intact")
+
+func _test_socket_drop() -> void:
+	var kit := RUNES.new()
+	kit.set_hosts([NEEDLE])
+	kit.configure_talents({"w7": 1}, false, "pierce", false)
+	kit.grant_bag("start", "quick")
+	kit.relocate(kit.receipts.start.uid, NEEDLE, 2)
+	var key := "drop:level:2"
+	kit.enqueue(key)
+	kit.current_offers()
+	var rev := kit.offer_revision()
+	var saved := kit.snapshot()
+	_check(kit.reward_actions("pierce")[0].slot == 0, "A bottle click still targets the first vacancy")
+	for slot in [-1, 2, 5]:
+		_check(not kit.claim(key, "pierce", NEEDLE, slot, "", rev), "Reject occupied or out-of-bounds socket %d" % slot)
+	_check(not kit.claim(key, "pierce", NEEDLE, 2, kit.receipts.start.uid, rev) and saved == kit.snapshot(), "No implicit replacement while empty slots remain")
+	_check(kit.claim(key, "pierce", NEEDLE, 3, "", rev), "Drop on the fourth empty socket")
+	_check(kit.slots[NEEDLE][0] == "" and kit.slots[NEEDLE][3] == kit._uid(NEEDLE, "pierce") and kit.rank(NEEDLE, "pierce") == 1, "A direct drop respects the chosen socket")
+
+func _test_upgrade_and_move() -> void:
+	var kit := RUNES.new()
+	kit.set_hosts([NEEDLE, SALT])
+	kit.configure_talents({"w7": 1}, false, "pierce", false)
+	kit.grant_bag("start", "pierce")
+	var uid: String = kit.receipts.start.uid
+	_check(kit.relocate(uid, NEEDLE, 0), "Equip needle")
+	kit.enqueue("move:level:2")
+	kit.current_offers()
+	_check(kit.claim("move:level:2", "pierce", NEEDLE, 0, uid, kit.offer_revision()), "Receiving a duplicate upgrades this host")
+	_check(kit.instances.size() == 1 and kit.rank(NEEDLE, "pierce") == 2, "Upgrade reuses the bound instance")
+	kit.grant_bag("extra", "pierce")
+	var extra: String = kit.receipts.extra.uid
+	_check(not kit.relocate(extra, NEEDLE, 1) and not kit.relocate(uid, SALT, 0), "No manual merge or incompatible transfer")
+	var cast := kit.start_serial(NEEDLE)
+	_check(kit.relocate(uid, BOLT, 4) and kit.rank(BOLT, "pierce") == 2, "Move retains rank")
+	_check(kit.rank(NEEDLE, "pierce") == 0 and kit.rank(NEEDLE, "pierce", cast) == 2, "In-flight cast keeps its original snapshot")
+	_check(kit.relocate(uid, "", -1) and not kit.relocate(uid, "", -1), "Unequip returns the item exactly once")
+	_check(kit.reserve_ids() == [uid, extra] and kit.instances[uid].level == 2, "Reserve distinguishes same-type items")
+
+func _test_full_slots_and_reforge() -> void:
+	var kit := RUNES.new()
+	kit.configure_talents({"w7": 1, "c9": 1, "c10": 1}, true, "pierce", false)
+	for i in kit.GENERAL.size():
+		var rune: String = kit.GENERAL[i]
+		kit.grant_bag(rune, rune)
+		_check(kit.relocate(kit.receipts[rune].uid, BOLT, i), "Equip ten-slot magic bolt")
+	kit.enqueue("full:level:2")
+	kit.current_offers()
+	var old: String = kit.slots[BOLT][9]
+	var rev := kit.offer_revision()
+	_check(kit.reward_actions("pierce").size() == 10, "Full host requires a replacement slot")
+	_check(not kit.claim("full:level:2", "pierce", BOLT, 9, "", rev), "A stale empty slot cannot overwrite an item")
+	_check(kit.claim("full:level:2", "pierce", BOLT, 9, old, rev) and kit.reserve_ids() == [old], "Displaced item returns to reserve")
+	kit.grant_bag("material", "film")
+	var second: String = kit.receipts.material.uid
+	var options := kit.preview_reforge(old, second)
+	_check(options.size() == 3 and not kit.relocate(old, BOLT, 9), "Reforge locks the inputs")
+	kit.restore(kit.snapshot())
+	_check(kit.reserve_ids() == [old, second] and not kit.relocate(second, BOLT, 9), "Locked inputs stay visible after resume")
+	kit.cancel_reforge()
+	_check(kit.preview_reforge(second, old) == options, "Reopening a reforge cannot reroll that pair")
+	var saved := kit.snapshot()
+	_check(not kit.confirm_reforge("film") and kit.snapshot() == saved, "Invalid reforge never eats the materials")
+	_check(kit.confirm_reforge(options[0]) and not kit.confirm_reforge(options[0]), "Reforge pays exactly once")
+	_check(kit.reserve_ids() == [kit.receipts["talent:reforge"].uid] and kit.slots[BOLT].size() == 10, "Only the new item remains in reserve")
+
+func _test_legacy_load() -> void:
+	var kit := RUNES.new()
+	kit.set_hosts([NEEDLE])
+	kit.grant_bag("legacy", "quick")
+	kit.relocate(kit.receipts.legacy.uid, NEEDLE, 1)
+	kit.grant_bag("legacy_extra", "gather")
+	var saved := kit.snapshot()
+	saved.version = 2
+	saved.slots[NEEDLE].resize(2)
+	saved.slots[BOLT].resize(2)
+	kit.restore(saved)
+	_check(kit.slots[NEEDLE].size() == 5 and kit.rank(NEEDLE, "quick") == 1 and kit.reserve_ids() == [kit.receipts.legacy_extra.uid], "Legacy two-slot save restores bindings and unbound items")

@@ -59,9 +59,15 @@ func expedition(level_id: StringName) -> void:
 		field._physics_process(.016)
 		if not check(field.level == lvl and battle.active == MANIFEST,"level %d does not change active skills, actual %d, slots %s" % [lvl,field.level,battle.active]):
 			return
-		if field.toggle_skill_alchemy():
-			field.quality_rune_panel.close()
-		field.level_feedback.advance(field.level_feedback.DURATION)
+		field._physics_process(field.LEVEL_ALCHEMY_AUTO_DELAY)
+		if not check(paused and field.skill_alchemy_open(), "upgrade opens rune picker"):
+			return
+		field.quality_rune_panel._process(1.3)
+		field.quality_rune_panel._select(battle.runes.current_offers()[0])
+		field.quality_rune_panel._reserve()
+		field.quality_rune_panel._process(1.3)
+		if not check(not paused and not battle.runes.has_pending(), "reserve award without changing the build"):
+			return
 	check(battle.recipe.label == "急流配方","ready four-tide recipe")
 	var manager: SkillManager = field.alchemy_system.skills
 	var rt := manager.runtime_for(MANIFEST[4])
@@ -81,6 +87,7 @@ func expedition(level_id: StringName) -> void:
 	var hud = field.get_node("Interface/CombatHUD")
 	hud.open_catalyst()
 	check(paused and battle.catalyst_preview().target == preview.target,"opening the HUD shows a stable result and pauses")
+	check(not field.open_rune_editor(MANIFEST[4]) and paused, "cannot edit through a catalyst preview")
 	hud.close_panel()
 	if not check(field.use_resonance_catalyst(),"accept the preview"):
 		return
@@ -89,6 +96,10 @@ func expedition(level_id: StringName) -> void:
 	if not check(guest!=null and manager.runtime_for(MANIFEST[4])==null and is_same(manager.runtime_for(MANIFEST[0]),first),"real runtime replacement preserves the other four"):
 		return
 	check(is_equal_approx(guest.cooldown_left / guest.cooldown_total,.65) and is_equal_approx(old_clock,battle.elapsed),"fifth cooldown fraction and gauge preserved")
+	check(field.open_rune_editor(preview.target) and paused and field.quality_rune_panel.preferred == MANIFEST[4], "temporary fifth opens its owner's rune slots")
+	check(not field.can_handle_resonance_catalyst(), "cannot open a second modal while editing")
+	field.quality_rune_panel.close()
+	check(not paused and battle.runes.borrowed_owner == MANIFEST[4], "editing preserves temporary fifth ownership")
 	battle.advance(20.0-battle.elapsed,true)
 	check(battle.last.label=="移池" and is_equal_approx(battle.window_left,8.0),"20-second trigger opens mixed window")
 	battle.advance(2.5,false)

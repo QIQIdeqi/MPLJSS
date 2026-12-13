@@ -3,6 +3,33 @@ extends RefCounted
 ## Common brass accents for the combat instruments, skill rack and flask.
 static var _glow: GradientTexture2D
 
+## The rack uses a PanelContainer. The draft paints the same popover without
+## adding a Control that could intercept a drag or change its destination.
+static func tip_box() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color("#14221ffb")
+	box.border_color = Color("#c29e60")
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(8)
+	box.corner_detail = 1
+	box.shadow_color = Color("#0a16169a")
+	box.shadow_size = 9
+	box.content_margin_left = 17
+	box.content_margin_right = 17
+	box.content_margin_top = 13
+	box.content_margin_bottom = 14
+	return box
+
+static func tip_trim(view: CanvasItem, rect: Rect2, accent: Color) -> void:
+	var s := rect.size
+	var p := rect.position
+	view.draw_rect(rect.grow(-4),Color("#99815a55"),false,1.0)
+	view.draw_line(p+Vector2(s.x*.28,1),p+Vector2(s.x*.72,1),accent,1.3,true)
+	diamond(view,p+Vector2(s.x*.5,1),3.6,accent)
+	for x in [7.0,s.x-7]:
+		for y in [7.0,s.y-7]:
+			diamond(view,p+Vector2(x,y),1.7,Color("#ffdfa0"))
+
 static func diamond(view: CanvasItem, p: Vector2, r: float, tint: Color) -> void:
 	if r <= 0.05 or tint.a <= 0.0:
 		return
