@@ -1,4 +1,27 @@
 {
+  "salt_arc": {"source":"lightning/lightning-strike","seed":5,"range":[0.256,0.54],"foregroundOnly":true,"options":{"palette":["#351720","#822d26","#c14320","#ea6326","#ff9335","#ffbc58","#ffe7a0","#fffae4"],"sparks":["#351720","#822d26","#c14320","#ea6326","#ff9335","#ffbc58","#ffe7a0","#fffae4"]}},
+  "salt_charge": {"source":"lightning/zap-hit","seed":3,"range":[0.07,0.61],"pivot":[76,56],"options":{"palette":["#351720","#822d26","#c14320","#ea6326","#ff9335","#ffbc58","#ffe7a0","#fffae4"],"sparks":["#351720","#822d26","#c14320","#ea6326","#ff9335","#ffbc58","#ffe7a0","#fffae4"]}},
+  "oil_column": {"source":"fire/flame-pillar","seed":5,"range":[0.05,0.58],"options":{"palette":["#351720","#822d26","#c14320","#ea6326","#ff9335","#ffbc58","#ffe7a0","#fffae4"]}},
+  "wind_foam": {"source":"ice/frost-breath","seed":11,"range":[0,1],"options":{"palette":["#0a2831","#0f4854","#156568","#228580","#3fafa7","#76d9cc","#b2f4e7","#f2fff8"],"spread":0.31}},
+  "mercury_bead": {"source":"water/water-orb","seed":2,"range":[0,1],"crop":[3,6,94,77],"options":{"palette":["#0a2831","#0f4854","#156568","#228580","#3fafa7","#76d9cc","#b2f4e7","#f2fff8"]}},
+  "frost_petals": {"source":"ice/snowflake-burst","seed":8,"range":[0.057,0.53],"pivot":[70,58],"options":{"palette":["#162039","#2a3f60","#3c5a89","#6385b1","#90b8e6","#b2dcff","#d9f5ff","#ffffff"]}},
+  "skate_shard": {"source":"ice/ice-lance","seed":13,"range":[0,1],"options":{"palette":["#162039","#2a3f60","#3c5a89","#6385b1","#90b8e6","#b2dcff","#d9f5ff","#ffffff"]}},
+  "wing_fall": {"source":"holy/feather-burst","seed":4,"range":[0.048,0.71],"options":{"palette":["#22152e","#3e2458","#694783","#9361ae","#bd87dd","#deaff7","#f0daff","#fff4ff"]}},
+  "vital_root": {"source":"holy/heal-aoe","seed":6,"range":[0.145,0.92],"options":{"palette":["#22152e","#3e2458","#694783","#9361ae","#bd87dd","#deaff7","#f0daff","#fff4ff"]}},
+  "dew_halo": {"source":"holy/blessing","seed":7,"range":[0,1],"noActorMask":true,"options":{"palette":["#22152e","#3e2458","#694783","#9361ae","#bd87dd","#deaff7","#f0daff","#fff4ff"]}},
+  "mana_release": {"source":"arcane/mana-burst","seed":9,"range":[0.118,0.54],"pivot":[104,96],"options":{"palette":["#22152e","#3e2458","#694783","#9361ae","#bd87dd","#deaff7","#f0daff","#fff4ff"]}},
+  "mana_wisp": {"source":"lightning/ball-lightning","seed":9,"range":[0,0.33],"stabilize":true,"options":{"palette":["#22152e","#3e2458","#694783","#9361ae","#bd87dd","#deaff7","#f0daff","#fff4ff"],"sparks":["#22152e","#3e2458","#694783","#9361ae","#bd87dd","#deaff7","#f0daff","#fff4ff"]}},
+  "cast_glint": {
+    "source": "impacts/parry", "range": [0, 0.26], "pivot": [100, 66], "seed": 11
+  },
+  "contact_spark": {
+    "source": "impacts/hit-spark", "range": [0, 0.65], "pivot": [44, 44], "seed": 4,
+    "options": {"aim": 0}
+  },
+  "contact_burst": {
+    "source": "impacts/crit-hit", "range": [0, 0.49], "pivot": [84, 80], "seed": 3,
+    "options": {"aim": 0}
+  },
   "water_jet": {
     "source": "water/water-jet",
     "options": {"palette":["#102b34","#18434e","#245e63","#368983","#59b1a8","#93dfd2","#bdf2e5","#e6fff8"]},

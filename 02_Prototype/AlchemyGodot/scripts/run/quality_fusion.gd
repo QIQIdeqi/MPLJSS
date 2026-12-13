@@ -115,7 +115,7 @@ static func play_resonance(field, recipe: Dictionary, targets: Array, windup := 
 	var duration := WINDUP_SECONDS if windup else (float(RELEASE_SECONDS[family]) if pure else 0.80)
 	var state := {"shape":recipe.shape, "points":points, "duration":duration,
 		"reach":clampf(field.get_viewport_rect().size.x * 0.5 / screen_scale, 180.0, 1050.0)}
-	if windup or not pure:
+	if windup or not pure or family in ["crystal", "aether"]:
 		state.source_body = field.player
 	if windup:
 		state.age = age

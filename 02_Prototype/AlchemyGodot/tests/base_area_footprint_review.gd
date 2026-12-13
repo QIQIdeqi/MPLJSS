@@ -31,7 +31,10 @@ func _run() -> void:
 		battle.add_child(battle.hd_view)
 		battle.hd_view.attach(battle)
 	world = battle.hd_view.world_view
-	manager = battle.alchemy_system.skills
+	# The legacy footprint probes below use the pre-five-slot radii and
+	# ability IDs. Entering battle now installs the five-slot manager. Use
+	# a separate instance so setup() actually exercises the legacy path.
+	manager = SkillManager.new()
 	origin = battle.player.position
 
 	_trial(&"sk_blast_flask", 96.0, "impact", 1)
@@ -39,7 +42,9 @@ func _run() -> void:
 	_trial(&"sk_corrosive_flask", 102.4, "zone_start", 6)
 	_trial(&"sk_mist_flask", 140.8, "zone_start", 8)
 	_trial(&"sk_gravity_stone", 140.8 * 0.62, "impact", 1)
-	_trial(&"sk_soul_needle", 54.0, "impact", 1, &"burst", &"sk_alchemy_burst")
+	# Soul Needle no longer accepts burst. Check the supported single-target
+	# salt cast instead, including the default 1.5x legacy radius.
+	_trial(&"sk_thunder_salt", 81.0, "impact", 1, &"burst", &"sk_alchemy_burst")
 	_split_crystals()
 	_canvas_fallback()
 	battle.queue_free()
@@ -64,8 +69,11 @@ func _probe(point: Vector2) -> void:
 	body.position = point
 	enemies.append({"body": body, "hp": 1000.0, "count": 0})
 
-func _record(entry: Dictionary, _damage: float, _slow: float, _factor: float, _tint: Color) -> void:
+func _record(entry: Dictionary, damage: float, _slow: float, _factor: float, _tint: Color) -> float:
 	entry.count += 1
+	var dealt := minf(entry.hp, damage)
+	entry.hp -= dealt
+	return dealt
 
 func _trial(id: StringName, radius: float, event: String, hits: int,
 		ability := &"initial", effect_id := &"") -> void:

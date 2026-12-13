@@ -57,6 +57,8 @@ func run() -> void:
 	var gold: Label = field._combat_popups[1]
 	var fire: Label = field._combat_popups[2]
 	check(small.text == "−3" and fire.text == "−32!" and small.position != fire.position,"fallback path uses real hit text and alternating offsets")
+	check(small.z_index > 64 and small.scale.x > 1.0 and gold.scale.x > small.scale.x and fire.scale.x > gold.scale.x,
+		"all 2D damage tiers pop above combat effects immediately")
 	check(small.get_theme_font_size("font_size") < gold.get_theme_font_size("font_size")
 		and gold.get_theme_font_size("font_size") < fire.get_theme_font_size("font_size"),"2D fonts are ordered by hit strength")
 	check(gold.get_theme_font("font") == TEXT.face(TEXT.Tier.HEAVY) and fire.get_theme_font("font") == TEXT.face(TEXT.Tier.BURST),"2D path uses weight and italic face tiers")
@@ -83,7 +85,8 @@ func run() -> void:
 		and big.font == TEXT.face(TEXT.Tier.BURST) and big.font_size > hd.damage_numbers.front().font_size
 		and big.render_priority > hd.damage_numbers.front().render_priority,
 		"HD follows the same typography and a burst displaces a weak hit under load")
-	check(big.scale.x < 1.0,"burst starts compressed for the impact beat")
+	check(big.scale.x > 1.0 and hd.damage_numbers.front().outline_render_priority > 64,
+		"HD burst starts fully legible, above even the last PixelFX layer")
 	await create_timer(.30).timeout
 	check(is_instance_valid(big) and is_equal_approx(big.scale.x,1.0),"burst eases back after the punch")
 	await create_timer(.55).timeout

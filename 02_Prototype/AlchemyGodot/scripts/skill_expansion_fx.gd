@@ -1,6 +1,7 @@
 extends Node3D
 
 const SKILL_LIGHT := preload("res://scripts/v2_skill_light.gd")
+const DETAILS := preload("res://scripts/expansion_motion.gd")
 const PALETTE := preload("res://scripts/fx/skill_family_palette.gd")
 const SPLIT_FX := preload("res://scripts/split_alchemy_fx.gd")
 const AREA_WORLD := preload("res://shaders/expansion_area.gdshader")
@@ -48,6 +49,7 @@ var _heal_mark: Node3D
 var _heal_origin: Vector3
 var _age := 0.0
 var _lifetime := 0.0
+var _motion := DETAILS.new()
 
 
 static func supports(skill_id: String) -> bool:
@@ -69,6 +71,7 @@ func start(info: Dictionary) -> void:
 	var side := int(info.get("split_side", _state.get("split_side", 0)))
 	_accent = PALETTE.light_color(skill_id) if side == 0 else SPLIT_FX.branch_color(side)
 	_card_tint = Color.WHITE if side == 0 else Color.WHITE.lerp(_accent, 0.34)
+	_motion.bind(self, info, kind, _heading(info, _state), Motion.radius(info, _state), _card_tint)
 	if side != 0:
 		set_meta("split_side", side)
 	var point := Motion.anchor(_info, _state, kind, 0.0)
@@ -125,6 +128,7 @@ func _process(delta: float) -> void:
 	if Motion.thawing(kind, _state):
 		_thaw = maxf(_thaw, 0.0) + delta
 		if _thaw < 0.14:
+			_motion.thaw(_thaw / 0.14)
 			_card.frame = mini(23, 13 + floori(_thaw * 76))
 			_card.modulate.a = 1.0 - _thaw / 0.14
 			return
@@ -161,6 +165,9 @@ func _process(delta: float) -> void:
 		_card.position = Vector3(pose.x * SCALE, pose.y * SCALE, 0.0)
 		_card.scale = Vector3.ONE * pose.z
 	var radius := Motion.radius(_info, _state)
+	_motion.play(_age, phase, fade, _card.position.y / SCALE,
+		Motion.dash_offset(_info, _state, _age) if kind == "dash" else Vector2.ZERO,
+		Motion.ring_radius(_state, _info, _age) if kind == "ring" else 0.0, Vector2(position.x, position.z) / SCALE)
 	if _ground:
 		_ground_ink.set_shader_parameter("atlas_frame", _card.frame)
 		_ground_ink.set_shader_parameter("opacity", 1.0 if kind == "zone" else fade)
@@ -277,7 +284,7 @@ static func _profile(info: Dictionary) -> Dictionary:
 				return {"kind":"arc", "time":0.32, "size":0.30}
 			if event == "impact":
 				return {"kind":"burst", "time":0.38, "size":1.44, "height":FLOOR,
-					"offset":Vector2(0, -96), "light":0.54}
+					"offset":Vector2(0, -96), "opacity":0.43, "light":0.86}
 		"sk_fire_oil":
 			if event == "cast":
 				return {"kind":"burst", "time":0.24, "size":0.62, "height":0.16, "light":0.33}
@@ -304,12 +311,12 @@ static func _profile(info: Dictionary) -> Dictionary:
 				return {"kind":"follow", "time":2.0, "size":0.90, "height":0.20, "opacity":0.78}
 		"sk_wind_boots":
 			if event in ["dash", "boost"]:
-				return {"kind":"dash", "time":0.34, "size":0.88, "height":0.18, "light":0.38}
+				return {"kind":"dash", "time":0.46, "size":0.88, "height":0.18, "light":0.38}
 		"sk_return_wind_powder":
 			if event == "ready":
-				return {"kind":"return_ready", "time":0.42, "size":0.76, "height":0.28, "opacity":0.84}
+				return {"kind":"return_ready", "time":0.35, "size":0.26, "height":0.08, "opacity":0.92}
 			if event in ["dash", "boost"]:
-				return {"kind":"dash", "time":0.34, "size":0.97, "height":0.23, "light":0.43}
+				return {"kind":"dash", "time":0.46, "size":0.97, "height":0.23, "light":0.43}
 		"sk_renewal_flask":
 			if event == "zone_start":
 				return {"kind":"zone", "ground":Ground.RENEWAL, "time":3.0, "size":diameter}
@@ -362,6 +369,8 @@ static func _event_texture(skill_id: String, kind: String) -> Texture2D:
 		return _parcel_texture(skill_id)
 	elif kind == "freeze":
 		texture = FROZEN_SHARDS
+	elif kind == "return_ready":
+		texture = DETAILS.EXTRA["water_bead"]
 	elif kind in ["charge", "spill", "recovery"]:
 		texture = DEW_BEAD
 	return PALETTE.texture_for(texture, skill_id)
@@ -370,23 +379,14 @@ static func _event_texture(skill_id: String, kind: String) -> Texture2D:
 static func _parcel_texture(skill_id: String) -> Texture2D:
 	if _parcels.has(skill_id):
 		return _parcels[skill_id]
-	var salt := skill_id == "sk_thunder_salt"
-	var pattern := ["...#...", "..#B#..", ".#BWB#.", "#BWWHB#", ".#BHB#.", "..#B#..", "...#..."] if salt else \
-		["..##...", ".#WW#..", "..#B#..", ".#BHB#.", "#HWHBB#", "#WHBBB#", ".#####."]
-	var family_id := "sk_thunder_salt" if skill_id == "rune_spark" else skill_id
-	var base := PALETTE.main_color(family_id)
-	var shine := PALETTE.light_color(family_id)
-	var palette := {"#":base.darkened(0.63), "B":base, "H":shine, "W":shine.lightened(0.58)}
-	if skill_id == "rune_spark":
-		pattern = [".....###.......", "...##BW#.......", ".##BWWB#####...",
-			"#WWWWWBBHWWW##.", ".####BWWWWWWHW#", "....##WWB#####.", "...#BWW##......", "..#####........"]
-	var art := Image.create_empty(pattern[0].length(), pattern.size(), false, Image.FORMAT_RGBA8)
-	for y in pattern.size():
-		for x in pattern[y].length():
-			var symbol: String = pattern[y][x]
-			if palette.has(symbol):
-				art.set_pixel(x, y, palette[symbol])
-	var texture := ImageTexture.create_from_image(art)
+	var salt := skill_id != "sk_frost_powder"
+	var key := "salt_charge" if skill_id == "rune_spark" else ("star_coal" if salt else "crystal_prism")
+	var source: Texture2D = DETAILS.EXTRA[key] if DETAILS.EXTRA.has(key) else DETAILS.SHEETS[key]
+	var texture := AtlasTexture.new()
+	texture.atlas = PALETTE.texture_for(source, "sk_thunder_salt" if salt else skill_id)
+	var cell := texture.atlas.get_size() / Vector2(6, 4)
+	texture.region = Rect2(cell * Vector2(3, 1), cell)
+	texture.filter_clip = true
 	_parcels[skill_id] = texture
 	return texture
 
@@ -411,6 +411,7 @@ static func start_fallback(parent: Node2D, info: Dictionary) -> void:
 	effect.time = _duration(info, state, style)
 	effect.radius = Motion.radius(info, state)
 	effect.heading = _heading(info, state)
+	effect.motion.bind(effect, info, kind, effect.heading, effect.radius, effect.card_tint)
 	effect.card = Sprite2D.new()
 	effect.card.texture = texture
 	effect.card.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -441,7 +442,7 @@ static func start_fallback(parent: Node2D, info: Dictionary) -> void:
 
 class Motion:
 	static func columns(kind: String) -> int:
-		return 6 if kind in ["charge", "spill", "recovery"] else COLUMNS
+		return 6 if kind in ["charge", "spill", "recovery", "return_ready"] else COLUMNS
 
 	static func thawing(kind: String, state: Dictionary) -> bool:
 		if kind != "freeze" or not state.has("freeze_target"):
@@ -547,6 +548,7 @@ class Motion:
 
 
 class FallbackEffect extends Node2D:
+	var motion := DETAILS.new()
 	var info: Dictionary
 	var state: Dictionary
 	var style: Dictionary
@@ -570,6 +572,7 @@ class FallbackEffect extends Node2D:
 		if Motion.thawing(kind, state):
 			thaw = maxf(thaw, 0.0) + delta
 			if thaw < 0.14:
+				motion.thaw(thaw / 0.14)
 				card.frame = mini(23, 13 + floori(thaw * 76))
 				card.modulate.a = 1.0 - thaw / 0.14
 				return
@@ -594,6 +597,9 @@ class FallbackEffect extends Node2D:
 			card.position = Vector2(pose.x, -pose.y)
 			card.scale *= pose.z
 		var fade := Motion.fade(age, time, kind)
+		motion.play(age, phase, fade, -card.position.y,
+			Motion.dash_offset(info, state, age) if kind == "dash" else Vector2.ZERO,
+			Motion.ring_radius(state, info, age) if kind == "ring" else 0.0, global_position)
 		card.modulate = Color(card_tint, fade * float(style.get("opacity", 0.88)))
 		if ground:
 			ground_ink.set_shader_parameter("atlas_frame", card.frame)

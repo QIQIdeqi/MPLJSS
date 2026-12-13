@@ -112,9 +112,13 @@ func pure_case(family: String) -> void:
 	var peak_visible := false
 	var windup_visible := false
 	var max_release_nodes := 0
+	var max_sprites := 0
 	var fx_layer := effect_layer()
 	var arrivals := {}
+	var numbers: Array[Node] = []
 	var on_added := func(item: Node) -> void:
+		if (item is Label3D or item is Label) and item.has_meta(&"combat_text_tier") and item.text.begins_with("−"):
+			numbers.append(item)
 		if item.get_meta("skill_id", "") == PURE:
 			var name_tag: String = item.get_meta("event", "")
 			arrivals[name_tag] = int(arrivals.get(name_tag, 0)) + 1
@@ -131,10 +135,24 @@ func pure_case(family: String) -> void:
 			if frame == 8:
 				check(is_equal_approx(float(stage.enemies[0].hp), before), family + " buildup does not hit")
 		elif pulse.size() == 1 and textured(pulse[0]):
+			var art = pulse[0].art
+			max_sprites = maxi(max_sprites, art.sprites.size())
+			if not peak_visible:
+				check(numbers.size() == OFFSETS.size() and numbers.all(func(n): return n.is_visible_in_tree() and n.scale.x >= 1.0),
+						family + " displays all five numbers on the actual release frame")
+				var contacts := 0
+				for sprite in art.sprites:
+					if sprite.visible and sprite.texture == art._sheet("star_spark") and sprite.modulate.a > 0.0:
+						contacts += 1
+				check(contacts == OFFSETS.size() and stage.enemies.all(func(e): return e.hp < e.max_hp),
+						family + " flashes on all five targets in the first damage frame")
+				if family in ["crystal", "aether"]:
+					check(art.state.get("source_body") == stage.player, family + " can recall to the moving caster")
 			peak_visible = true
 		if not output_dir.is_empty() and (KEYFRAMES.has(frame) or sequence and frame <= 48):
 			await capture_frame(family, frame)
 	check(windup_visible and peak_visible, family + " renders textured buildup and release")
+	check(max_sprites <= 3 + 2 * FUSION.MAX_IMPACT_POINTS, family + " limits the field effect and target accents")
 	check(int(arrivals.get(event + "_windup", 0)) == 1 and int(arrivals.get(event, 0)) == 1 and max_release_nodes == 1, family + " five targets share one release")
 	check(battle.beat == 1 and stage.enemies.all(func(e): return e.hp < e.max_hp), family + " hits all five at the same release")
 	check(effects_for(PURE).is_empty(), family + " presentation ends")
@@ -144,7 +162,7 @@ func capture_frame(family: String, frame: int) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
-	if KEYFRAMES.has(frame):
+	if KEYFRAMES.has(frame) and family in FAMILIES:
 		check(image.save_png(output_dir.path_join(family + "-" + KEYFRAMES[frame] + ".png")) == OK, family + " saves " + KEYFRAMES[frame])
 	if sequence and frame <= 48:
 		var width := mini(900, image.get_width())
@@ -161,13 +179,22 @@ func mixed_cases(family: String) -> void:
 		battle.advance(20.0, true)
 		var found := effects_for(MIXED, "mixed_" + family)
 		if check(found.size() == 1, key + " launches one mixed resonance"):
-			tick_art(MIXED, 0.12)
+			if sequence and not output_dir.is_empty():
+				for frame in range(1, 4):
+					tick_art(MIXED, 0.04)
+					await capture_frame(key, frame)
+			else:
+				tick_art(MIXED, 0.12)
 			check(found[0].art.state.get("shape") == shape and textured(found[0]), key + " draws textures for this configuration")
 			if family == "star" and not output_dir.is_empty():
 				await process_frame
 				await RenderingServer.frame_post_draw
 				var path := output_dir.path_join("mixed-" + key + ".png")
 				check(root.get_texture().get_image().save_png(path) == OK, key + " captures mixed at 120 ms")
+			if sequence and not output_dir.is_empty():
+				for frame in range(4, 26):
+					tick_art(MIXED, 0.04)
+					await capture_frame(key, frame)
 		check(battle.window_left > 0 and effects_for(PURE).is_empty(), key + " enters its window")
 		tick_art(MIXED, 3.0)
 

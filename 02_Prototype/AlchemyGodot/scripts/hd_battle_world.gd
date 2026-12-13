@@ -907,8 +907,8 @@ func show_combat_text(at: Vector2, message: String, color: Color, look := {}) ->
 	number.font_size = roundi(28.0 * float(look.get("size",1.0)))
 	number.outline_size = 7 if tier == FLOAT_TEXT.Tier.BURST else 5
 	number.outline_modulate = FLOAT_TEXT.UMBER
-	number.render_priority = tier * 2
-	number.outline_render_priority = tier * 2 - 1
+	number.render_priority = FLOAT_TEXT.FIRST_LAYER + tier * 2
+	number.outline_render_priority = number.render_priority - 1
 	if tier in [FLOAT_TEXT.Tier.HEAVY,FLOAT_TEXT.Tier.BURST]:
 		number.font = FLOAT_TEXT.face(tier)
 	number.pixel_size = 0.0075

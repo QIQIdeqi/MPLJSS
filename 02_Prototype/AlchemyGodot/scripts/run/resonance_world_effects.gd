@@ -5,6 +5,8 @@ const CAT := preload("res://scripts/skills/quality_skill_catalog.gd")
 const MOVABLE := ["sk_mist_flask","sk_corrosive_flask","sk_drip_weir"]
 const HEAL_POOL := "sk_renewal_flask"
 const FROST := "sk_frost_powder"
+const COPY_LANDINGS := ["sk_condensing_tube", "sk_crystal_spring", "sk_geode_jaws",
+	"sk_copper_stamp", "sk_effigy_wax", "sk_tuning_fork"]
 const COPIES := [FROST,HEAL_POOL,"sk_mist_flask","sk_corrosive_flask","sk_drip_weir","sk_blast_flask",
 	"sk_condensing_tube","sk_thunder_salt","sk_soul_needle","sk_sulfur_wick_lamp","sk_effigy_wax",
 	"sk_spirit_gel","sk_geode_jaws","sk_brittle_mark","sk_tuning_fork","sk_crystal_spring","sk_copper_stamp"]
@@ -290,6 +292,14 @@ func replay(id: String, target: Dictionary, original: float, from_guard: bool) -
 func _copy_fx(id: String, action: String, at: Vector2, s: Dictionary) -> void:
 	var e = host.get_ref()
 	if e.field.has_method("play_skill_fx"):
+		if action == "impact" and id in COPY_LANDINGS:
+			e.field.play_skill_fx({"skill_id":"quality_contact_fx","event":"copy_impact","from":at,"target":at,
+				"state":{"host":id, "attribute":CAT.FAMILY_NAMES[CAT.family(id)]}})
+			return
+		if id == "sk_drip_weir":
+			# The original painter follows the copy's own lifetime and pulse clock.
+			s.dir = s.direction
+			action = "cast" if action == "zone_start" else "impact"
 		e.field.play_skill_fx({"skill_id":id,"event":action,"from":at,"target":at,"radius":s.radius,
 			"color":CAT.COLORS[CAT.family(id)],"state":s})
 

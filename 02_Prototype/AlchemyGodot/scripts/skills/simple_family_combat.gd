@@ -342,7 +342,8 @@ static func _hit(manager, s: Dictionary, entry: Dictionary, apply_hit: Callable,
 
 
 static func _animate_lifts(s: Dictionary) -> void:
-	var t := clampf((float(s.age) - float(s.impact_at)) / AIR_TIME, 0.0, 1.0)
+	var airtime := maxf(0.001, float(s.get("lift_duration", AIR_TIME)))
+	var t := clampf((float(s.age) - float(s.impact_at)) / airtime, 0.0, 1.0)
 	for lift: Dictionary in s.lifted:
 		var art: Sprite2D = lift.art if is_instance_valid(lift.art) else null
 		if art == null or float(lift.entry.hp) <= 0.0:

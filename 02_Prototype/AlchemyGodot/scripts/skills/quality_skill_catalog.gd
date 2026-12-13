@@ -107,7 +107,7 @@ const TUNING := {
 	"sk_wind_boots": {"description":"技能就绪时下一次普通闪避沿原方向额外移动最多 3 格，墙体截短。完成真实闪避才算发动。"},
 	"sk_rift_wedge": {"base_damage":26,"description":"岩楔自最近敌人脚下朝其身后劈开地裂，沿线共 26 伤。"},
 	"sk_sandcrystal_die": {"base_damage":9,"description":"方晶沿怪群方向翻三格，三次压地各共 9、9、10 伤，到尽头碎散。"},
-	"sk_geode_jaws": {"base_damage":20,"description":"两侧晶齿合拢，共 20 伤；夹住最近一名普通怪 1 秒。"},
+	"sk_geode_jaws": {"base_damage":20,"description":"两侧晶齿合拢造成 20 点伤害，夹住范围内一名普通怪 1 秒。"},
 	"sk_quartz_reed": {"base_damage":32,"description":"在最近敌人脚下敲下一片倒伏石英，0.6 秒后弹起，沿敌人来向喷三片晶屑，总计共 32 伤；同敌最多中一次。"},
 	"sk_obsidian_blade": {"base_damage":14,"targets":3,"description":"飞刃横扫前方，最多擦过三名不同敌人，依次 14、10、10 伤。"},
 	"sk_mica_armor": {"absorb":6,"layers":3,"description":"有近敌且无旧甲时在身后生三片护甲，每次受击剥去一片，最多各吸收 6 点。"},

@@ -20,6 +20,8 @@ const FLAIL_END := 0.82
 const STAMP_DROP_START := 0.245
 const STAMP_IMPACT := 0.42
 const JAWS_IMPACT := 0.36
+const DIE_START := 0.12
+const DIE_BEAT := 0.20
 const LIFETIMES := {RIBBON:0.96, MOTHS:0.96, STAMP:0.78, FLAIL:1.06, PRISM:0.34,
 	JAWS:1.18, MICA:INF, DIE:1.42,
 	SHUTTLE:0.64, DISTILLATE:0.90, SCALES:0.82}
@@ -111,9 +113,9 @@ func try_cast(manager, runtime: SkillRuntime, origin: Vector2, enemies: Array, c
 	if state.reversal:
 		match id:
 			RIBBON: state.turn_at = 0.78
-			DIE: state.turn_at = 0.12 + int(state.steps) * 0.20
+			DIE: state.turn_at = DIE_START + int(state.steps) * DIE_BEAT
 			DISTILLATE: state.turn_at = 0.72
-		var leg_start := 0.18 if id == RIBBON else (0.12 if id == DIE else 0.40)
+		var leg_start := 0.18 if id == RIBBON else (DIE_START if id == DIE else 0.40)
 		state.leg_duration = float(state.turn_at) - leg_start
 		state.duration += state.leg_duration
 	if id == RIBBON:
@@ -220,7 +222,15 @@ func prepare_geode_jaws(manager, state: Dictionary, center: Vector2, impact_at :
 	state.center = center
 	state.outline = _outline(manager, center, state.dir, 0.6 * size, 0.35 * size)
 	state.impact_at = impact_at
+	state.show_control = manager.quality_mode
 	state.duration = impact_at + (float(LIFETIMES[JAWS]) - JAWS_IMPACT)
+
+func bind_jaws(manager, state: Dictionary, entry: Dictionary) -> void:
+	# Follow the duration of THIS control receipt, never an older freeze.
+	var hold: float = manager.quality_freeze(state.runtime, state.family_cast, entry, 1.0)
+	if hold > 0.0 and not state.finished and manager._living(entry):
+		state.jaw_lock = {"body":weakref(entry.body), "until":state.age + hold}
+		state.duration = maxf(state.duration, state.jaw_lock.until + 0.12)
 
 func _prepare(manager, s: Dictionary, context: Dictionary) -> bool:
 	var dir: Vector2 = s.dir
@@ -296,7 +306,8 @@ func _prepare(manager, s: Dictionary, context: Dictionary) -> bool:
 				steps = i
 			s.pos = p
 			s.steps = steps
-			s.duration = 0.12 + steps * 0.2 + 0.70
+			s.duration = DIE_START + steps * DIE_BEAT + 0.70
+			s.roll = {"landed":0, "last":p, "at":-1.0, "fraction":0.0, "stride":U}
 			return steps > 0
 		SHUTTLE:
 			s.pos = p
@@ -380,7 +391,7 @@ func advance(manager, s: Dictionary, delta: float, player_pos: Vector2, enemies:
 							if jaws and manager._living(entry) and not entry.get("boss", false) and not entry.get("elite", false):
 								if manager.quality_mode:
 									if not s.get("locked_one", false):
-										manager.quality_freeze(s.runtime, s.family_cast, entry, 1.0)
+										bind_jaws(manager, s, entry)
 										s.locked_one = true
 								else:
 									entry.root_left = maxf(float(entry.get("root_left", 0.0)), 0.65)
@@ -725,26 +736,33 @@ func _advance_flail(manager, s: Dictionary, old: float, enemies: Array, apply_hi
 		start = s.pos
 
 func _advance_die(manager, s: Dictionary, enemies: Array, apply_hit: Callable) -> void:
-	var distance := clampf((float(s.age) - 0.12) / 0.20, 0.0, float(s.steps))
+	var turns := maxf(0.0, (float(s.age) - DIE_START) / DIE_BEAT)
+	var distance := minf(turns, float(s.steps))
 	s.pos = s.origin + s.dir * U * distance
 	for step in int(s.steps):
-		if not _once(s, step, 0.12 + 0.20 * (step + 1)):
+		if not _once(s, step, DIE_START + DIE_BEAT * (step + 1)):
 			continue
 		_land_die(manager, s, step, false, enemies, apply_hit)
 		if s.finished:
 			return
 	if _returning(manager, s):
-		var retreat := clampf((float(s.age) - float(s.turn_at)) / 0.20, 0.0, float(s.steps))
+		var retreat := clampf((float(s.age) - float(s.turn_at)) / DIE_BEAT, 0.0, float(s.steps))
 		s.pos = s.origin + s.dir * U * (int(s.steps) - retreat)
 		for step in int(s.steps):
-			if _once(s, 3 + step, float(s.turn_at) + 0.20 * (step + 1)):
+			if _once(s, 3 + step, float(s.turn_at) + DIE_BEAT * (step + 1)):
 				_land_die(manager, s, int(s.steps) - step, true, enemies, apply_hit)
 				if s.finished:
 					return
+	s.roll.fraction = clampf(turns - int(s.roll.landed), 0.0, 1.0)
 
 func _land_die(manager, s: Dictionary, step: int, returning: bool, enemies: Array, apply_hit: Callable) -> void:
 	var start: Vector2 = s.origin + s.dir * step * U
 	var end: Vector2 = start + s.dir * (-U if returning else U)
+	# The entire strip lands on this tick. Its midpoint, not the far edge,
+	# is the visual centre for both the regular and the returning face.
+	s.roll.landed += 1
+	s.roll.last = (start + end) * 0.5
+	s.roll.at = s.age
 	for entry: Dictionary in enemies.duplicate():
 		if not manager._living(entry):
 			continue

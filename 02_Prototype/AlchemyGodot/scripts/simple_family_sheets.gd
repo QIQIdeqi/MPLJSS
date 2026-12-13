@@ -2,6 +2,21 @@
 extends RefCounted
 
 const SHEETS := {
+	"salt_arc": preload("res://art/vfx/simple_family/salt_arc.png"),
+	"salt_charge": preload("res://art/vfx/simple_family/salt_charge.png"),
+	"oil_column": preload("res://art/vfx/simple_family/oil_column.png"),
+	"wind_foam": preload("res://art/vfx/simple_family/wind_foam.png"),
+	"mercury_bead": preload("res://art/vfx/simple_family/mercury_bead.png"),
+	"frost_petals": preload("res://art/vfx/simple_family/frost_petals.png"),
+	"skate_shard": preload("res://art/vfx/simple_family/skate_shard.png"),
+	"wing_fall": preload("res://art/vfx/simple_family/wing_fall.png"),
+	"vital_root": preload("res://art/vfx/simple_family/vital_root.png"),
+	"dew_halo": preload("res://art/vfx/simple_family/dew_halo.png"),
+	"mana_release": preload("res://art/vfx/simple_family/mana_release.png"),
+	"mana_wisp": preload("res://art/vfx/simple_family/mana_wisp.png"),
+	"cast_glint": preload("res://art/vfx/simple_family/cast_glint.png"),
+	"contact_spark": preload("res://art/vfx/simple_family/contact_spark.png"),
+	"contact_burst": preload("res://art/vfx/simple_family/contact_burst.png"),
 	"water_jet": preload("res://art/vfx/simple_family/water_jet.png"),
 	"water_bead": preload("res://art/vfx/simple_family/water_bead.png"),
 	"water_crown": preload("res://art/vfx/simple_family/water_crown.png"),

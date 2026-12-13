@@ -111,6 +111,10 @@ static func _start(m, rt: SkillRuntime, origin: Vector2, targets: Array, cast: D
 		"radius":0.55 * U * area, "area_scale":area, "seen":{}, "missing":float(m.quality_context.get("missing_health", 0.0))}
 	if id == WEIR:
 		s.duration = 2.0 + m.zone_extension(rt, cast)
+	if id == LAMP:
+		s.impact_at = 0.25
+	elif id == REED:
+		s.impact_at = 0.60
 	if id == NEEDLE:
 		s.pos = origin
 		s.speed = 475.0 * m.stat_factor(rt, "shot_speed", cast)
@@ -148,6 +152,8 @@ static func _impact(m, s: Dictionary, at: Vector2, radius := 42.0, effect := "im
 	if direction.is_zero_approx():
 		direction = s.direction
 	var visual := {"radius":radius, "direction":direction, "points":s.points, "effect":effect, "area_scale":s.area_scale}
+	if s.id == REED:
+		visual.origin = s.pos
 	m._emit_fx(s.runtime, "impact", at, at, visual)
 
 static func _hit_list(m, s: Dictionary, enemies: Array, hit: Callable, fringe: Array = []) -> bool:
@@ -196,7 +202,7 @@ static func advance(m, s: Dictionary, dt: float, player: Vector2, enemies: Array
 		return true
 	match id:
 		LAMP:
-			if s.age < 0.25:
+			if s.age < s.impact_at:
 				return false
 			if m._living(victim):
 				var contact: Vector2 = victim.body.position
@@ -257,7 +263,7 @@ static func advance(m, s: Dictionary, dt: float, player: Vector2, enemies: Array
 					var to_middle := middle - Vector2(e.body.position)
 					m.quality_move(rt, s.family_cast, e, to_middle.limit_length(1.5 * U), to_middle.length())
 		REED, ANVIL:
-			if s.age < (0.6 if id == REED else 0.32):
+			if s.age < (s.impact_at if id == REED else 0.32):
 				return false
 			var caught: Array = []
 			var fringe: Array = []
@@ -308,13 +314,14 @@ static func advance(m, s: Dictionary, dt: float, player: Vector2, enemies: Array
 				m.stat_trigger(rt, "shot_speed", s.family_cast)
 				s.step = 1
 				s.age = 0.0
+				s.pickup_duration = 3.0 * m.resonance_factor(rt, "duration", s.family_cast)
 				_impact(m, s, goal)
 				return false
 			if player.distance_to(s.pos) <= 24.0:
 				if m.quality_heal(rt, float(rt.value("heal")), context.get("heal", Callable()), s.family_cast) > 0.0:
 					_impact(m, s, player, 32.0, "heal")
 			else:
-				return s.age >= 3.0 * m.resonance_factor(rt,"duration",s.family_cast)
+				return s.age >= s.pickup_duration
 		"sk_blast_flask", "sk_copper_stamp", "sk_geode_jaws":
 			if s.age < s.impact_at:
 				return false
@@ -329,6 +336,6 @@ static func advance(m, s: Dictionary, dt: float, player: Vector2, enemies: Array
 					_impact(m, s, at, s.radius)
 				_hit_list(m, s, caught, hit, fringe)
 				if id == m.expanded.JAWS and not s.finished and not caught.is_empty() and m._living(caught[0]):
-					m.quality_freeze(rt, s.family_cast, caught[0], 1.0)
+					m.expanded.bind_jaws(m, s, caught[0])
 			return s.age >= float(s.get("duration", 0.0))
 	return true

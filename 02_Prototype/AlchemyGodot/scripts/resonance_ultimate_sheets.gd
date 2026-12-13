@@ -5,5 +5,8 @@ const SHEETS := {
 	"ultimate_ignition": preload("res://art/vfx/resonance_ultimate/ultimate_ignition.png"),
 	"ultimate_breaker": preload("res://art/vfx/resonance_ultimate/ultimate_breaker.png"),
 	"ultimate_spires": preload("res://art/vfx/resonance_ultimate/ultimate_spires.png"),
+	"ultimate_firefront": preload("res://art/vfx/resonance_ultimate/ultimate_firefront.png"),
+	"ultimate_pool": preload("res://art/vfx/resonance_ultimate/ultimate_pool.png"),
+	"ultimate_soul": preload("res://art/vfx/resonance_ultimate/ultimate_soul.png"),
 	"ultimate_void": preload("res://art/vfx/resonance_ultimate/ultimate_void.png"),
 }

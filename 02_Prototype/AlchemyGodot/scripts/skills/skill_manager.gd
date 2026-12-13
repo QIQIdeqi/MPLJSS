@@ -180,6 +180,9 @@ func quality_heal(runtime: SkillRuntime, amount: float, heal: Callable, cast: Di
 	elif heal.is_valid():
 		actual = float(heal.call(result.total))
 	quality_receipt(runtime, cast, result, actual, 2.0, "heal")
+	if actual > 0.0 and combat_clock >= float(cast.get("next_heal_glint", 0.0)):
+		cast.next_heal_glint = combat_clock + 0.18
+		_show_contact(runtime, "restore", quality_origin, quality_origin)
 	if resonance != null and cast.has("res_stat_receipt"):
 		resonance.stat_receipt(String(runtime.skill_id),cast,"heal",actual,float(result.base)/resonance_factor(runtime,"heal",cast))
 	resonance_event(runtime, cast, "heal", actual)
@@ -232,9 +235,9 @@ func quality_slow(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, fr
 			_emit_fx(runtime, "mist_catch", feet, feet, {"fx_id":"quality_contact_fx",
 				"attribute":runtime.base.attribute, "body":weakref(enemy.body)})
 
-func quality_freeze(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, seconds: float) -> void:
+func quality_freeze(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, seconds: float) -> float:
 	if enemy.get("elite", false) or enemy.get("boss", false) or enemy.get("anchored", false):
-		return
+		return 0.0
 	var result := quality_amount(runtime, cast, seconds * float(runtime.value("power", 1.0)), 10.0, 1.0, "control_time")
 	var previous := float(enemy.get("freeze_left", 0.0))
 	enemy.freeze_left = maxf(previous, result.total)
@@ -244,6 +247,7 @@ func quality_freeze(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, 
 			resonance.stat_receipt(String(runtime.skill_id),cast,"control",enemy.freeze_left,maxf(previous,float(result.base)/resonance_factor(runtime,"control",cast)))
 		resonance_event(runtime, cast, "freeze", enemy.freeze_left - previous, enemy)
 		stat_trigger(runtime, "control_time", cast)
+	return float(result.total)
 
 func mica_layers() -> int:
 	return expanded.mica_layers()
@@ -465,7 +469,12 @@ func _begin_cast(runtime: SkillRuntime) -> bool:
 					_family_cast[key] = parent_cast[key]
 		elif resonance != null:
 			resonance.begin_cast(String(runtime.skill_id), _family_cast)
+		_family_cast.fx_origin = quality_origin
 		quality_skill_started.emit(String(runtime.skill_id))
+		if generation == _battle_generation:
+			# The player's release stays by the casting hand, even for remote traps.
+			var facing: Vector2 = quality_context.get("facing", Vector2.DOWN)
+			_show_contact(runtime, "release", quality_origin, quality_origin + facing)
 		return generation == _battle_generation
 	runtime.reset_cooldown()
 	return generation == _battle_generation
@@ -1429,6 +1438,8 @@ func _hit_projectile_chain(state: Dictionary, enemies: Array, apply_hit: Callabl
 		hit_order.append(current)
 		if turn > 0:
 			_emit_state_fx(state, "hop", previous, point)
+			if quality_mode:
+				_family_cast.fx_origin = previous
 		var scale := float(state.get("ratio", 1.0))
 		if quality_mode:
 			var stages := [19.0,12.0,7.0] if runtime.skill_id == &"sk_mithril_drop" else [14.0,10.0,10.0]
@@ -1484,7 +1495,7 @@ func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio :
 	var has_receipt := typeof(receipt) in [TYPE_FLOAT, TYPE_INT]
 	if quality_mode and primary and generation == _battle_generation:
 		var actual := float(receipt) if has_receipt else maxf(0.0, hp_before - float(entry.get("hp", hp_before)))
-		if actual > 0.0 and not cast.get("contact_shown", false):
+		if actual > 0.0:
 			_accent_contact(runtime, cast, body_id, point, actual >= hp_before)
 		if quality_runes != null and actual > 0.0:
 			stat_trigger(runtime, "damage_up", cast)
@@ -1496,18 +1507,30 @@ func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio :
 		basic_skill_hit.emit(entry, point)
 	return float(receipt) if has_receipt else 0.0
 
-# One accent per cast. Repeated ticks on the same foe do not count as a crowd.
+# A receipt owns the impact. Bound one dense burst without suppressing later pulses.
 func _accent_contact(runtime: SkillRuntime, cast: Dictionary, body_id: int, point: Vector2, lethal: bool) -> void:
-	if not lethal:
+	var accent := "touch"
+	if not cast.get("cluster_shown", false):
 		var contacts: Array = cast.get("contact_ids", [])
-		if contacts.has(body_id):
-			return
-		contacts.append(body_id)
-		cast.contact_ids = contacts
-		if contacts.size() < 3:
-			return
-	cast.contact_shown = true
-	_show_contact(runtime, "finish" if lethal else "cluster", point, point)
+		if not contacts.has(body_id):
+			contacts.append(body_id)
+			cast.contact_ids = contacts
+		if contacts.size() == 3:
+			cast.cluster_shown = true
+			accent = "cluster"
+	# The third foe may also be the first kill. Count both milestones and
+	# display just the stronger one, without moving the cluster to foe four.
+	if lethal and not cast.get("finish_shown", false):
+		cast.finish_shown = true
+		accent = "finish"
+	if combat_clock >= float(cast.get("next_contact_window", 0.0)):
+		cast.next_contact_window = combat_clock + 0.10
+		cast.visible_contacts = []
+	var visible: Array = cast.visible_contacts
+	if accent == "touch" and (visible.size() >= 4 or visible.has(body_id)):
+		return
+	visible.append(body_id)
+	_show_contact(runtime, accent, cast.get("fx_origin", quality_origin), point)
 
 func _show_contact(runtime: SkillRuntime, event: String, origin: Vector2, point: Vector2) -> void:
 	_emit_fx(runtime, event, origin, point, {"fx_id":"quality_contact_fx", "attribute":runtime.base.attribute})

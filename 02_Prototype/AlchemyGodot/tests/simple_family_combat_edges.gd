@@ -75,11 +75,11 @@ func _lift_and_land() -> void:
 	_check(target.hp < 200.0 and is_equal_approx(target.get("freeze_left", 0.0), 0.6)
 			and target.body.art.position.y < rest.y - 5.0 and target.body.position.is_equal_approx(feet),
 			"crystal spring interrupts the real actor and lifts its sprite while feet stay grounded")
-	# The visual arc lands before the quality skill's 0.6-second interruption ends.
+	# The catalogue promises a 0.6-second lift. The collision body never leaves the ground.
 	field.until_attack = 10.0
 	field._physics_process(.30)
-	_check(is_equal_approx(target.get("freeze_left", 0.0), 0.30) and target.body.art.position.is_equal_approx(rest)
-			and target.body.position.is_equal_approx(feet), "sprite lands while the target is still interrupted")
+	_check(is_equal_approx(target.get("freeze_left", 0.0), 0.30) and target.body.art.position.y < rest.y - 10.0
+			and target.body.position.is_equal_approx(feet), "sprite is still airborne halfway through the lift")
 	field._physics_process(.30)
 	_check(is_zero_approx(target.get("freeze_left", 0.0)) and target.body.art.position.is_equal_approx(rest)
 			and target.body.position.is_equal_approx(feet), "grounded actor recovers when the full interruption expires")

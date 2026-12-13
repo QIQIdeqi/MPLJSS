@@ -261,8 +261,9 @@ func aether() -> void:
 	strike("sk_thunder_salt",target)
 	verify(is_equal_approx(field.hp,before+5.0),"red spent at most once")
 	load_case("aether_311")
-	var hp := float(field.hp)
 	strike("sk_soul_needle",field.enemies[0])
+	# Soul Needle can heal on hit. Measure deferred damage from the HP just before hurt.
+	var hp := float(field.hp)
 	field.hurt(40.0)
 	verify(is_equal_approx(field.hp,hp-28.0) and is_equal_approx(fx.debt,12.0),"forty hit defers twelve")
 	var armor: float = fx.prepare_guard("sk_mica_armor",5.0,2)

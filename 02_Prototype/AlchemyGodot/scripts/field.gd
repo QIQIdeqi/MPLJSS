@@ -2849,6 +2849,12 @@ func play_skill_fx(info: Dictionary) -> void:
 		info = info.duplicate()
 		info.surface_y = surface_height_px
 	var skill_id: String = String(info.get("skill_id", ""))
+	# The combat state may already have moved to the next bounce. Freeze each leg
+	# in its own coordinates and let HD and canvas use the same PixelFX path.
+	if info.get("event") == "hop" and skill_id in ["sk_mithril_drop", "sk_obsidian_blade"]:
+		info = {"skill_id":"quality_contact_fx", "event":"ricochet", "from":info.from,
+			"target":info.target, "state":{"attribute":SKILLS.ATTRIBUTE_TIDE if skill_id == "sk_mithril_drop" else SKILLS.ATTRIBUTE_CRYSTAL_CORE}}
+		skill_id = "quality_contact_fx"
 	if skill_id == "magic_bolt" and info.get("state", {}).has("serial"):
 		if info.event != "cast":
 			return # The real damage receipt owns the impact art.
@@ -2889,6 +2895,7 @@ func play_skill_fx(info: Dictionary) -> void:
 	if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view):
 		hd_view.world_view.show_skill_fx(info)
 		return
+	V2_SKILL_FX.start_motion_canvas(effects, info)
 	if NEW_SKILL_FX.supports(skill_id):
 		NEW_SKILL_FX.start_canvas(effects, info)
 		return
@@ -2927,6 +2934,8 @@ func play_skill_fx(info: Dictionary) -> void:
 		return
 	if state_kind in ["projectile", "blast_flask"]:
 		if event_name in ["cast", "flight"]:
+			if skill_id == "sk_obsidian_blade":
+				return # Canvas motion already carries the moving blade.
 			var ball: Node2D
 			if skill_id in ["sk_soul_needle", "sk_spirit_gel", "sk_mithril_drop", "sk_gravity_stone"]:
 				ball = V2_SKILL_FX.fallback_projectile(skill_id, state)
@@ -3650,12 +3659,14 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 	var before := float(entry.hp)
 	var dealt := minf(damage, before)
 	entry.hp -= dealt
+	# Secondary effects can remove this enemy during the call below. The
+	# originating hit must be visible first, even in that case.
+	show_enemy_hit_feedback(entry, dealt)
 	_talent_skill_hit(entry, cast, dealt)
 	FAMILY_HITS.resolve(self, entry, cast, dealt)
 	resonance_hit_receipt(entry, cast, before, damage, dealt)
 	if not enemies.has(entry):
 		return dealt
-	show_enemy_hit_feedback(entry, dealt)
 	if entry.hp > 0:
 		return dealt
 	var at := body.position
@@ -3780,7 +3791,7 @@ func show_combat_text(at: Vector2, message: String, color: Color, look := {}) ->
 		return
 	var label := Label.new()
 	label.set_meta(&"combat_text_tier",tier)
-	label.z_index = tier
+	label.z_index = FLOAT_TEXT.FIRST_LAYER + tier * 2
 	label.text = message
 	var font_px := roundi(18.0 * float(look.get("size",1.0)))
 	label.add_theme_font_size_override("font_size",font_px)

@@ -1189,12 +1189,12 @@ func _hurt_v5_boss(entry: Dictionary, damage: float) -> float:
 	var uncapped := apply_skill_vulnerability(entry,damage)
 	var dealt := minf(uncapped,before)
 	entry.hp-=dealt
+	show_enemy_hit_feedback(entry,dealt)
 	_talent_skill_hit(entry, cast, dealt)
 	FAMILY_HITS.resolve(self, entry, cast, dealt)
 	resonance_hit_receipt(entry, cast, before, uncapped, dealt)
 	if not enemies.has(entry):
 		return dealt
-	show_enemy_hit_feedback(entry,dealt)
 	if entry.hp>0.0:
 		return dealt
 	var body = boss.body

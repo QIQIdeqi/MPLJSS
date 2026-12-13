@@ -114,7 +114,23 @@ func ground_texture(texture: Texture2D, at: Vector2, height: float, axis: Vector
 			_ground(axis), _ground(cross_axis), tint)
 
 
+# Use the faceted top of PixelFX ice-crystal, cutting at its broad belt.
+# The belt stays embedded in the floor. Only the tip rises and rotates,
+# so there is no flat transparent sheet bridging separate crystals.
+func _ground_shard(foot: Vector2, lean: Vector2, rise: float, breadth: float, light: Color) -> void:
+	if rise <= 0.1 or breadth <= 0.1:
+		return
+	var tex := PALETTE.texture_for(_sheet("crystal_prism"), id)
+	var region := _region(tex, 0.42)
+	region = Rect2(region.position + Vector2(11.0, 7.0), Vector2(20.0, 23.0))
+	var spine := _ground(lean) + Vector3.UP * rise
+	var root := _point(foot, -3.0)
+	_textured_quad(tex, region, root + spine * 0.5, _axis() * breadth, -spine, light)
+
+
 func _sheet(key: String) -> Texture2D:
+	if key == "stone_fault":
+		return preload("res://art/vfx/simple_family/stone_fault.png")
 	return SHEETS[key]
 
 
@@ -265,7 +281,8 @@ func _flat(v: Vector3) -> Vector2:
 
 
 func _axis() -> Vector3:
-	if world != null:
+	# A projectile can paint frame zero before its world is attached.
+	if world != null and world.is_inside_tree():
 		var cam := world.get_viewport().get_camera_3d()
 		if cam != null:
 			return cam.global_basis.x.normalized()
@@ -273,7 +290,7 @@ func _axis() -> Vector3:
 
 
 func _down() -> Vector3:
-	if world != null:
+	if world != null and world.is_inside_tree():
 		var cam := world.get_viewport().get_camera_3d()
 		if cam != null:
 			return -cam.global_basis.y.normalized()

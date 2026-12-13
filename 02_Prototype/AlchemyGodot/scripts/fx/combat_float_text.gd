@@ -4,6 +4,9 @@ extends RefCounted
 
 enum Tier { NORMAL, HEAVY, BURST, STATUS }
 const MAX_VISIBLE := 24
+# PixelFX sorts its layers through 64. Draw the outline as well as the
+# glyph above the brightest contact frame, in both renderers.
+const FIRST_LAYER := 80
 const DRIFT_LANES := [0, -14, 14, -25, 25, -7, 7]
 const NEARBY_LANES := [Vector2.ZERO, Vector2(0,-27), Vector2(-39,0), Vector2(39,0),
 		Vector2(-32,-29), Vector2(32,-29), Vector2(0,-54)]
@@ -110,9 +113,9 @@ static func animate(label: Node, destination: Variant, tier: int, lifetime: floa
 		tween.tween_property(label,"position",destination,lifetime).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	var fade_duration := .21 if tier == Tier.BURST else .17
 	tween.tween_property(label,"modulate:a",0.0,fade_duration).set_delay(lifetime-fade_duration)
-	if tier in [Tier.HEAVY,Tier.BURST]:
+	if tier != Tier.STATUS:
 		var base_scale: Variant = label.get("scale")
-		var pop_time := .21 if tier == Tier.BURST else .15
+		var pop_time := .15 if tier == Tier.BURST else (.12 if tier == Tier.HEAVY else .09)
 		_punch(0.0,label,base_scale,tier)
 		tween.tween_method(_punch.bind(label,base_scale,tier),0.0,1.0,pop_time)
 	tween.chain().tween_callback(label.queue_free)
@@ -123,6 +126,8 @@ static func _travel(phase: float, label: Node, origin: Variant, destination: Var
 	label.set("position",origin.lerp(destination,rise) + recoil_axis * recoil_pixels(phase*lifetime,tier))
 
 static func _punch(phase: float, label: Node, base_scale: Variant, tier: int) -> void:
-	var peak := 1.18 if tier == Tier.BURST else 1.09
-	var kick := lerpf(.76,peak,smoothstep(0.0,.36,phase)) if phase < .36 else lerpf(peak,1.0,smoothstep(.36,1.0,phase))
+	# The full glyph is already present when HP changes. Settle from the
+	# impact instead of waiting for a small label to grow into view.
+	var peak := 1.18 if tier == Tier.BURST else (1.13 if tier == Tier.HEAVY else 1.09)
+	var kick := lerpf(peak,1.0,smoothstep(0.12,1.0,phase))
 	label.set("scale",base_scale * kick)

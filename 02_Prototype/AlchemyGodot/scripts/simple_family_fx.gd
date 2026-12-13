@@ -45,17 +45,25 @@ func _process(delta: float) -> void:
 func _update_resonance_light() -> void:
 	var phase := clampf(art.time / art.lifetime, 0.0, 1.0)
 	var winding := art.event_name.ends_with("_windup")
+	var family := art.event_name.trim_suffix("_windup")
 	var at: Vector2 = art.source
 	var lift := 1.0
-	if winding and is_instance_valid(art.state.get("source_body")):
-		at = art.state.source_body.position
-	elif art.event_name == "ultimate_tide":
-		var axis := art._axis()
-		at += Vector2(axis.x, axis.z) * float(art.state.reach) * lerpf(-0.60, 0.80, smoothstep(0.0, 0.72, phase))
-	elif art.event_name == "ultimate_aether":
-		lift = 1.75
-	resonance_light.position = Vector3(at.x * 0.01, lift+art.floor_elevation(at)*0.01, at.y * 0.01)
+	var reach := clampf(float(art.state.get("reach", 400.0)), 180.0, 820.0)
 	var amplitude := smoothstep(0.0, 1.0, phase) * 0.7 if winding else pow(1.0 - phase, 2.0) * 2.4
+	if (winding or family == "ultimate_aether") and is_instance_valid(art.state.get("source_body")):
+		at = art.state.source_body.position
+	if family == "ultimate_tide":
+		# Follow the bright lip in the atlas, then the foam where it breaks.
+		var axis := art._axis()
+		var sweep := lerpf(-0.31, -0.09, smoothstep(0.0, 1.0, phase)) if winding else lerpf(-0.09, 0.28, smoothstep(0.0, 0.34, phase))
+		at += Vector2(axis.x, axis.z) * reach * sweep
+	elif family == "ultimate_aether":
+		lift = 0.81 if winding else lerpf(1.47, 0.67, smoothstep(0.28, 0.70, phase))
+		if not winding:
+			amplitude += 0.70 * smoothstep(0.37, 0.56, phase) * (1.0 - smoothstep(0.56, 0.85, phase))
+	elif family == "ultimate_crystal" and not winding:
+		amplitude += 0.55 * smoothstep(0.31, 0.39, phase) * (1.0 - smoothstep(0.39, 0.49, phase))
+	resonance_light.position = Vector3(at.x * 0.01, lift + art.floor_elevation(at) * 0.01, at.y * 0.01)
 	resonance_light.light_energy = amplitude
 	resonance_light.omni_range = 2.1 if winding else 4.8
 

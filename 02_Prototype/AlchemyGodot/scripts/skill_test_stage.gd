@@ -193,6 +193,10 @@ func _physics_process(delta: float) -> void:
 	if _pressure_demo_left > 0.0:
 		_pressure_demo_left -= delta
 		if _pressure_demo_left <= 0.0:
+			# The three scheduled armour checks can outlive the last layer.
+			# As with manual practice hits, never end a run from the test room.
+			if hp <= 18.0:
+				hp = MAX_HP
 			hurt(18.0, Vector2.ZERO, enemies[0].body if not enemies.is_empty() else null)
 			if _demo_extra_hits > 0:
 				_demo_extra_hits -= 1
@@ -226,12 +230,12 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 	var uncapped := apply_skill_vulnerability(entry,damage)
 	var dealt := minf(hp_before,uncapped)
 	entry.hp -= dealt
+	show_enemy_hit_feedback(entry, dealt)
 	if quality_battle and dealt > 0:
 		build_hits += 1
 		build_damage += dealt
 	var preview_proc: bool = not family_preset.is_empty() and cast.get("attribute") == family_preset
 	FAMILY_HITS.resolve(self, entry, cast, dealt, preview_proc, StarfirePreview)
-	show_enemy_hit_feedback(entry, dealt)
 	var killed := float(entry.hp) <= 0.0
 	resonance_hit_receipt(entry,cast,hp_before,uncapped,dealt)
 	if killed:

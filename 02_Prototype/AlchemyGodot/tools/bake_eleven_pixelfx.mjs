@@ -54,6 +54,13 @@ function bodyCenter(rgba, width, box) {
 
 async function bake(key, spec) {
   const fx = await loadEffect(spec.source);
+  // A few modules draw silhouettes or scenery as part of their own effect
+  // even with actor/background compositing disabled. Isolate the local copy.
+  if (spec.noActorMask) fx.meta.actor = false;
+  if (spec.foregroundOnly) {
+    const create = fx.mod.create;
+    fx.mod.create = options => ({ ...create(options), drawBack: undefined });
+  }
   const rendered = renderFrames(fx, { actor: false, bg: 'none', seed: spec.seed ?? 1, options: spec.options ?? {} });
   const crop = spec.crop ?? [0, 0, rendered.w, rendered.h];
   if (crop[0] < 0 || crop[1] < 0 || crop[0] + crop[2] > rendered.w || crop[1] + crop[3] > rendered.h)
@@ -64,7 +71,9 @@ async function bake(key, spec) {
     const time = start + (end - start) * f / (frames - 1);
     const rgba = rendered.frames[Math.round(time * (rendered.n - 1))].clear;
     const box = bounds(rgba, rendered.w, crop);
-    const center = spec.stabilize && box ? bodyCenter(rgba, rendered.w, box) : null;
+    // A directional spray is deliberately asymmetric. Keep its strike on the
+    // supplied source pixel rather than following the flying fragments.
+    const center = box ? spec.pivot ?? (spec.stabilize ? bodyCenter(rgba, rendered.w, box) : null) : null;
     return { rgba, box, center };
   });
   const boxes = samples.map(f => f.box).filter(Boolean);
@@ -72,14 +81,14 @@ async function bake(key, spec) {
   const left = Math.min(...boxes.map(b => b[0])), top = Math.min(...boxes.map(b => b[1]));
   const stableSpan = axis => 1 + 2 * Math.max(...samples.filter(f => f.box).map(({ box, center }) =>
     Math.max(center[axis] - box[axis], box[axis + 2] - center[axis])));
-  const cellW = spec.stabilize ? stableSpan(0) : Math.max(...boxes.map(b => b[2])) - left + 1;
-  const cellH = spec.stabilize ? stableSpan(1) : Math.max(...boxes.map(b => b[3])) - top + 1;
+  const cellW = spec.stabilize || spec.pivot ? stableSpan(0) : Math.max(...boxes.map(b => b[2])) - left + 1;
+  const cellH = spec.stabilize || spec.pivot ? stableSpan(1) : Math.max(...boxes.map(b => b[3])) - top + 1;
   const w = columns * cellW, h = (frames / columns) * cellH, sheet = new Uint8Array(w * h * 4);
   for (const [i, { rgba, box, center }] of samples.entries()) {
     if (!box) continue;
     const [x0, y0, x1, y1] = box, bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-    const dx = (i % columns) * cellW + (spec.stabilize ? Math.floor(cellW / 2) + x0 - center[0] : x0 - left);
-    const dy = Math.floor(i / columns) * cellH + (spec.stabilize ? Math.floor(cellH / 2) + y0 - center[1] : y0 - top);
+    const dx = (i % columns) * cellW + (center ? Math.floor(cellW / 2) + x0 - center[0] : x0 - left);
+    const dy = Math.floor(i / columns) * cellH + (center ? Math.floor(cellH / 2) + y0 - center[1] : y0 - top);
     for (let y = 0; y < bh; y++) {
       const offset = ((y0 + y) * rendered.w + x0) * 4;
       sheet.set(rgba.subarray(offset, offset + bw * 4), ((dy + y) * w + dx) * 4);

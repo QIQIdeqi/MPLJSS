@@ -1,6 +1,7 @@
 extends Node3D
 
 const PALETTE := preload("res://scripts/fx/skill_family_palette.gd")
+const MOTION := preload("res://scripts/v2_skill_motion.gd")
 const BLAST := preload("res://art/vfx/v2/px_blast_flask/grenade_blast_24f.png")
 const FOOTPRINT := preload("res://scripts/fx/skill_ground_footprint.gd")
 const COLUMNS := 6
@@ -14,6 +15,7 @@ var age := 0.0
 var blast: Sprite3D
 var flash: OmniLight3D
 var footprint: ShaderMaterial
+var motion := MOTION.new()
 
 func start(radius: float, accent := Color("#ffc373")) -> void:
 	footprint = FOOTPRINT.add_to(self, radius, FOOTPRINT.Pattern.BLAST, Color("#923d24"), accent, 0.04)
@@ -30,6 +32,9 @@ func start(radius: float, accent := Color("#ffc373")) -> void:
 	blast.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	blast.position.y = 0.07
 	add_child(blast)
+	motion.world = self
+	motion.setup({"skill_id":"sk_blast_flask", "event":"impact", "radius":radius * 100.0})
+	motion.render(0.0)
 
 	flash = OmniLight3D.new()
 	flash.light_color = PALETTE.main_color("sk_blast_flask")
@@ -45,7 +50,10 @@ func _process(delta: float) -> void:
 		queue_free()
 		return
 
-	blast.frame = mini(floori(age * FRAME_COUNT / LIFETIME), FRAME_COUNT - 1)
+	motion.render(delta)
+	# The hot front arrives promptly. The thrown fragments take longer to settle.
+	var phase := 1.0 - pow(1.0 - age / LIFETIME, 1.46)
+	blast.frame = mini(floori(phase * FRAME_COUNT), FRAME_COUNT - 1)
 	footprint.set_shader_parameter("age", age)
 	footprint.set_shader_parameter("wave_radius", lerpf(0.12, 0.97, smoothstep(0.0, 0.18, age)))
 	footprint.set_shader_parameter("strength", 1.0 - smoothstep(0.08, 0.31, age))

@@ -53,9 +53,12 @@ func run() -> void:
 	stage._build_panel.hide()
 	layer = stage.hd_view.world_view.attack_effects if is_instance_valid(stage.hd_view) else stage.effects
 	layer.child_entered_tree.connect(on_effect)
-	for count in [2, 3, 5]:
+	for count in [1, 2, 3, 5]:
 		review_contacts(count, false)
 	review_contacts(1, true)
+	review_payment()
+	await review_optics()
+	await review_refraction()
 	for enabled in [false, true]:
 		await review_weir(enabled)
 		await review_shove(enabled)
@@ -126,12 +129,99 @@ func review_contacts(count: int, lethal: bool) -> void:
 	if lethal:
 		stage.enemies[0].hp = 1.0
 	step(5)
-	check(stage.build_hits == 0 and events(CONTACT, "finish") + events(CONTACT, "cluster") == 0,
+	check(events(CONTACT, "release") == 1, "one hand glint for the actual cast")
+	check(stage.build_hits == 0 and events(CONTACT, "touch") + events(CONTACT, "finish") + events(CONTACT, "cluster") == 0,
 			"windup has no damage or result accent")
 	step(18)
 	check(stage.build_hits == mini(4,count) and stage.build_dummy_kills == int(lethal), "sieve paid hits only")
+	check(events(CONTACT, "touch") + events(CONTACT, "finish") + events(CONTACT, "cluster") == stage.build_hits,
+			"each paid sieve contact gets one visual including a single, surviving target")
 	check(events(CONTACT, "cluster") == int(count >= 3) and events(CONTACT, "finish") == int(lethal),
-			"two, three, four contacts and lethal single each respect the one-accent rule: " + str(count))
+			"single, two, three, four contacts and lethal single respect the stronger accent: " + str(count))
+
+func review_payment() -> void:
+	if not setup_build([SIEVE], []):
+		return
+	var manager: SkillManager = stage.test_skills()
+	var rt := manager.runtime_for(SIEVE)
+	manager.quality_origin = stage.player.position
+	manager._begin_cast(rt)
+	var victim: Dictionary = stage.enemies[0]
+	manager._hit(rt, victim, func(_e, _raw, _time, _slow, _color): return 0.0)
+	check(events(CONTACT, "touch") == 0, "zero damage does not flash")
+	for hit in 6:
+		manager._hit(rt, victim, stage.damage_brew_enemy, 1.0, 0.0, 0.0, true, 1.0)
+	check(events(CONTACT, "touch") == 1 and events(CONTACT, "cluster") == 0,
+			"six same-frame hits on the same body only light it once")
+	manager.combat_clock += 0.12
+	manager._hit(rt, victim, stage.damage_brew_enemy, 1.0, 0.0, 0.0, true, 1.0)
+	check(events(CONTACT, "touch") == 2, "the next pulse can flash the same target")
+	manager._begin_cast(rt)
+	stage.enemies[2].hp = 1.0
+	for index in 4:
+		manager._hit(rt, stage.enemies[index], stage.damage_brew_enemy, 1.0, 0.0, 0.0, true, 1.0)
+	check(events(CONTACT, "finish") == 1 and events(CONTACT, "cluster") == 0 and events(CONTACT, "touch") == 5,
+			"lethal third contact takes the sole accent and the fourth stays light")
+
+func review_optics() -> void:
+	for host in ["sk_iceland_prism", "sk_furnace_lens", "sk_mithril_drop", "sk_obsidian_blade",
+			"sk_sulfur_wick_lamp", "sk_quartz_reed"]:
+		if not setup_build([host], [], 3):
+			return
+		for i in 3:
+			stage.enemies[i].body.position = stage.player.position + [Vector2(108, 0), Vector2(185, -55), Vector2(201, 48)][i]
+		for tick in range(1, 43):
+			step(1)
+			if not motion_output.is_empty() and tick % 2 == 0:
+				await save_frame(motion_output.path_join("%s-%03d.png" % [host, tick / 2]))
+			if tick in [6, 12, 17, 24]:
+				await capture("%s-%03d" % [host, tick])
+		check(events(CONTACT, "release") == 1, host + " has one launch")
+		check(stage.build_hits > 0 and events(CONTACT, "touch") > 0, host + " pays and shows the first contact")
+		if host in ["sk_mithril_drop", "sk_obsidian_blade"]:
+			check(events(CONTACT, "ricochet") == 2, host + " has a separate visual for both subsequent legs")
+
+func review_refraction() -> void:
+	var ids := ["sk_frost_powder", "sk_obsidian_blade", "sk_copper_stamp", "sk_thunder_salt", "sk_soul_needle"]
+	if not setup_build(ids, [], 2):
+		return
+	var manager: SkillManager = stage.test_skills()
+	manager.quality_context = stage.skill_action_context()
+	manager.quality_origin = stage.player.position
+	manager.quality_enemies = stage.enemies
+	stage.enemies[1].body.position = stage.player.position + Vector2(203, -31)
+	check(stage.quality_battle.charge_practice(), "activate paired mirrors")
+	var fx = stage.quality_battle.effects
+	check(fx.kind == "crystal_221", "crystal owns the tie")
+	for tick in range(1, 48):
+		if tick == 21:
+			var frost := manager.runtime_for("sk_frost_powder")
+			var stamp := manager.runtime_for("sk_copper_stamp")
+			manager._begin_cast(frost)
+			manager.quality_freeze(frost, manager._family_cast, stage.enemies[0], 1.0)
+			manager._begin_cast(stamp)
+			var before := float(stage.enemies[1].hp)
+			manager._hit(stamp, stage.enemies[0], stage.damage_brew_enemy, 1.0, 0.0, 0.0, true, 10.0)
+			var mirror = live("resonance_mixed_fx","mixed_crystal_trace")
+			var paid = live(CONTACT, "copy_impact")
+			check(mirror != null and paid != null and paid.state.host == "sk_copper_stamp"
+					and mirror.aim == paid.aim and paid.aim == stage.enemies[1].body.position
+					and is_equal_approx(before - float(stage.enemies[1].hp), 5.0), "mirror and half-damage copy share the recipient")
+		step_art()
+		if tick in [17, 23, 30]:
+			await capture("refraction-%03d" % tick)
+		if not motion_output.is_empty() and tick % 2 == 0:
+			await save_frame(motion_output.path_join("refraction-%03d.png" % (tick / 2)))
+	for host in fx.world.COPY_LANDINGS:
+		fx.world.replay(host, stage.enemies[1], 2.0, true)
+		var art = live(CONTACT, "copy_impact")
+		check(art != null and art.cursor > 0 and art.state.host == host, host + " borrowed impact draws")
+		for tick in 23:
+			step_art()
+	fx.world.replay(WEIR, stage.enemies[1], 0, true)
+	check(live(WEIR,"cast") != null, "copied weir remains visible until its pulses")
+	fx.world.advance(1.01, true)
+	check(live(WEIR,"impact") != null, "copied weir shows the actual pulse")
 
 func review_weir(follows: bool) -> void:
 	var runes := [bind_rune(WEIR, "follow", 1)] if follows else []
@@ -155,6 +245,7 @@ func review_weir(follows: bool) -> void:
 	step(60)
 	check(events(WEIR, "impact") == 2 and events(CONTACT,"cluster") == 0,
 			label + " two damaging pulses against the same two bodies do not produce a crowd accent")
+	check(events(CONTACT,"touch") >= 2, label + " later pulses retain contact sparks")
 
 func review_shove(pins: bool) -> void:
 	var runes := [bind_rune(ANVIL, "pin", 1)] if pins else []
@@ -204,14 +295,15 @@ func review_needle(linked: bool, eligible := 2) -> void:
 	check(events(RUNE, "link_hit") == int(link_expected), label + " no transfer without a second legal target")
 	check(stage.enemies.filter(func(e): return e.hp < e.max_hp).size() == (2 if link_expected else 1),
 			label + " transfer matches the number of hurt dummies")
-	check(stage.hp == start_hp and events(NEEDLE, "impact") == 1, label + " medicine left where the needle hit")
+	check(stage.hp == start_hp and events(NEEDLE, "impact") == 1 and events(CONTACT, "restore") == 0,
+			label + " medicine left where the needle hit")
 	if eligible >= 2:
 		await capture(label + "-contact")
 	stage.hp = start_hp - 20.0
 	var before_pickup: float = stage.hp
 	stage.player.position = stage.enemies[0].body.position
 	step(1)
-	check(is_equal_approx(stage.hp - before_pickup, 10.0) and events(NEEDLE, "impact") == 2,
+	check(is_equal_approx(stage.hp - before_pickup, 10.0) and events(NEEDLE, "impact") == 2 and events(CONTACT, "restore") == 1,
 			label + " only picking up the dose grants the ten health")
 	if eligible >= 2:
 		await capture(label + "-pickup")

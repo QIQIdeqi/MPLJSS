@@ -8,9 +8,12 @@ const ORIGINAL := "v2/pixelfx/"
 const EXPANDED := "skill_expansion/"
 const COMBOS := "fixed_combos/"
 const ICE_WIND := "pixelfx_ice_wind/"
+const SIMPLE := "simple_family/"
+const CONTACT := "cast_glint contact_spark contact_burst"
 const SOURCES := {
 	"星火": {
-		ELEVEN: "star_ribbon star_trace star_burn star_moth star_wick star_spark star_copper star_glyph star_impact star_lash star_coal star_hammerstone recipe_rivet_thud",
+		SIMPLE: CONTACT + " fire_fan",
+		ELEVEN: "star_ribbon star_trace star_burn star_moth star_wick star_spark star_copper star_glyph star_impact star_lash star_coal star_hammerstone recipe_rivet_thud roller_glass roller_garnet recipe_lamp_bowl",
 		ORIGINAL: "brittle_mark_break",
 		EXPANDED: "thunder_salt fire_oil",
 		COMBOS: "furnace thunder_coat",
@@ -18,18 +21,21 @@ const SOURCES := {
 		"res://scenes/fx/": "brew_result_vial"
 	},
 	"潮汐": {
+		SIMPLE: CONTACT + " water_jet water_bead water_crown water_glass water_shutter water_crest water_vapour",
 		ORIGINAL: "mithril_flight mithril_impact gravity_flight gravity_zone acid_impact acid_zone mist_zone",
 		EXPANDED: "mercury_ring wind_flask return_wind",
 		COMBOS: "rewind_anchor cleanser", ICE_WIND: "tide_mirror tide_wave wind_burst",
 		"v2/": "mist_flask_cloud_24f", "res://scenes/fx/": "brew_result_vial"
 	},
 	"晶核": {
+		SIMPLE: CONTACT + " stone_fault",
 		ELEVEN: "crystal_prism crystal_ray crystal_jaws crystal_shell crystal_mica crystal_cube crystal_sand crystal_settling_grit crystal_splinter roller_garnet roller_glass",
 		ORIGINAL: "crystal_impact obsidian_impact", EXPANDED: "wind_boots",
 		COMBOS: "crystal_gate", ICE_WIND: "ice_wall frost_nova"
 	},
 	"以太": {
-		ELEVEN: "aether_filament aether_shuttle aether_knot aether_simmer aether_eruption aether_pan aether_fulcrum aether_dose aether_life copy_film_strip distill_mouth valve_steam star_copper",
+		SIMPLE: CONTACT + " wax_effigy wax_resonance wax_seal",
+		ELEVEN: "aether_filament aether_shuttle aether_knot aether_simmer aether_eruption aether_pan aether_fulcrum aether_dose aether_life copy_film_strip distill_mouth valve_steam star_copper distill_dew distill_surge",
 		ORIGINAL: "needle_flight", "v2/spirit_gel/": "spirit_gel_flight_24f spirit_gel_impact_24f",
 		EXPANDED: "feather_draught renewal_flask dew_tonic", COMBOS: "opening_counter dew_pickup"
 	}
@@ -37,6 +43,7 @@ const SOURCES := {
 
 func _initialize() -> void:
 	var count := 0
+	var only_missing := "--missing-only" in OS.get_cmdline_user_args()
 	for family: String in SOURCES:
 		var folder := PALETTE.ROOT.path_join(PALETTE.FOLDERS[family])
 		if DirAccess.make_dir_recursive_absolute(folder) != OK:
@@ -53,6 +60,8 @@ func _initialize() -> void:
 			var directory := group if group.begins_with("res://") else VFX.path_join(group)
 			for stem: String in SOURCES[family][group].split(" "):
 				var name := stem + ".png"
+				if only_missing and FileAccess.file_exists(folder.path_join(name)):
+					continue
 				if not _bake(directory.path_join(name), folder.path_join(name), lut):
 					quit(1)
 					return
