@@ -1,5 +1,6 @@
 extends SceneTree
 
+const METERS := preload("res://ui/story_ui/actor_meter_ink.gd")
 var field: Node2D
 var hero: CharacterBody2D
 var hud: Control
@@ -73,7 +74,7 @@ func run() -> void:
 	var origin: Vector2 = hero.position
 	reset(origin)
 	hud._process(0.6)
-	check(hero.dash_capacity == 1 and hero.has_dash_charge() and not hud.visible, "full stamina starts hidden, with one available charge")
+	check(hero.dash_capacity == 1 and hero.has_dash_charge() and hud.visible and hud._fills[0]==1.0, "full stamina is visible on entry")
 	var length: float = hero.DODGE_SPEED * hero.DODGE_DURATION
 	var wall := block(origin + Vector2(41, 0), Vector2(12, 120))
 	await physics_frame
@@ -83,20 +84,14 @@ func run() -> void:
 	hud._process(0.016)
 	check(hero.dodge > 0.0 and hero.last_dash_slot == 0 and not hero.has_dash_charge() and hero._phase_endpoint.is_finite(),
 		"real Space spends one charge and enables a phase only for a clear destination")
-	check(hud.visible and hud._opacity > 0.0 and hud._opacity < 1.0 and is_equal_approx(hud._fills[0], 1.0),
-		"first fade-in frame starts with a filled cell, not a disappearing slot")
-	var arc_mid: Vector2 = hud._arc_point(0.0)
-	var arc_top: Vector2 = hud._arc_point(-hud.ARC_HALF_SWEEP)
-	var arc_bottom: Vector2 = hud._arc_point(hud.ARC_HALF_SWEEP)
-	var foot: Vector2 = field.project_dash_stamina_anchor()
-	check(arc_mid.x > foot.x + 35.0 and arc_mid.y < foot.y - 25.0
-		and arc_mid.x > arc_top.x and arc_mid.x > arc_bottom.x
-		and arc_top.y < arc_mid.y and arc_bottom.y > arc_mid.y,
-		"stamina uses a gently outward-bowed arc beside the projected torso")
-	hud._process(0.075)
-	check(hud._fills[0] > 0.05 and hud._fills[0] < 0.95, "spending animates a fast, continuously shrinking fill")
-	hud._process(0.075)
-	check(hud._fills[0] <= 0.001 and hud.visible, "the drained cell remains visible as a track")
+	check(hud.visible and is_equal_approx(hud._fills[0],hero.dash_slot_fill(0)),
+		"spending removes the ready signal in the very same frame")
+	var bar: ProgressBar = field.get_node("Interface/CombatHUD/Foot")
+	var slot := METERS.dash_slot(hud._at,0,1)
+	check(slot.get_center().x == bar.get_rect().get_center().x and slot.position.y>bar.get_rect().end.y,
+		"stamina is under the projected life gauge")
+	hud._process(0.15)
+	check(hud._fills[0] <= 0.001 and hud.visible, "UI time alone cannot refill the charge")
 	till_still()
 	check(hero.position.is_equal_approx(origin + Vector2(length, 0)) and hero.collision_mask == 1 and hero.dodge == 0.0,
 		"clear endpoint phases through the wall without changing collision layers")
@@ -108,14 +103,10 @@ func run() -> void:
 	hero._physics_process(0.61)
 	hud._process(0.61)
 	check(hero.has_dash_charge() and is_equal_approx(hud._fills[0], 1.0) and hud.visible, "default one cell refills at the existing cooldown and stays shown")
-	hero.dash_time_since_use = 2.98
-	hud._process(0.08)
-	check(is_equal_approx(hud._opacity, 1.0), "full bar does not fade before three seconds since last successful dash")
+	check(hud._flash[0] > 0.0, "the recovered cell gives one ready flash")
 	hero.dash_time_since_use = 3.0
-	hud._process(0.1)
-	check(hud.visible and hud._opacity > 0.0 and hud._opacity < 1.0, "full and idle beyond three seconds fades rather than jumps")
-	hud._process(0.2)
-	check(not hud.visible, "fade-out ends with no stamina UI")
+	hud._process(0.27)
+	check(hud.visible and is_zero_approx(hud._flash[0]), "the shimmer fades but battle stamina stays visible")
 	# Same obstacle + an endpoint only 9 pixels from a wall: center alone fits, feet do not.
 	reset(origin)
 	var endpoint_wall := block(origin + Vector2(length + 12, 0), Vector2(6, 120))
@@ -133,12 +124,14 @@ func run() -> void:
 	reset(origin, 3)
 	hud._process(0.3)
 	check(hud._fills == PackedFloat32Array([1.0, 1.0, 1.0]), "UI expands from a single cell to three automatically")
-	var top_slot: Vector2 = hud._cell_angles(2, 3)
-	var middle_slot: Vector2 = hud._cell_angles(1, 3)
-	var bottom_slot: Vector2 = hud._cell_angles(0, 3)
-	check(top_slot.y < middle_slot.x and middle_slot.y < bottom_slot.x
-		and top_slot.x >= -hud.ARC_HALF_SWEEP and bottom_slot.y <= hud.ARC_HALF_SWEEP + 0.00001,
-		"multiple charges remain distinct, consume top-first, and fit the same arc")
+	for capacity in range(1,9):
+		var first := METERS.dash_slot(hud._at,0,capacity)
+		var last := METERS.dash_slot(hud._at,capacity-1,capacity)
+		check(first.merge(last).size.x<=METERS.WIDTH and first.merge(last).get_center().x==hud._at.x, "centered strip for %d charges"%capacity)
+		for i in range(1,capacity):
+			var left := METERS.dash_slot(hud._at,i-1,capacity)
+			var right := METERS.dash_slot(hud._at,i,capacity)
+			check(left.end.x<right.position.x and right.size.x>=6.0,"visible gaps for %d charges"%capacity)
 	for i in 3:
 		await press_space()
 		check(hero.last_dash_slot == 2 - i, "consecutive valid dashes consume different available slots")

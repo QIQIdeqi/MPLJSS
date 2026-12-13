@@ -8,6 +8,7 @@ const WAVE_COUNT := 2
 const RAID_COUNT := 3
 const CHARGE_FIRST := 8.0
 const CHARGE_REPEAT := 5.0
+const EMPOWERED_MASTERY_TIME := 45.0
 
 static func plan(level: int) -> Dictionary:
 	var n := CURVE.progress(level)
@@ -21,7 +22,7 @@ static func plan(level: int) -> Dictionary:
 		"attack_slots": mini(6, 3 + roundi(0.27 * n))}
 
 static func wave_size(index: int, budget: Dictionary) -> int:
-	return int(budget.first_wave) + index * 2
+	return int(budget.first_wave) + index * int(budget.get("wave_step",2))
 
 static func wave_total(budget: Dictionary) -> int:
 	return wave_size(0, budget) + wave_size(1, budget)

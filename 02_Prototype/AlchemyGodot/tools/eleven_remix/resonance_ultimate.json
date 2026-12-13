@@ -1,0 +1,18 @@
+{
+  "ultimate_ignition": {
+    "source": "explosions/big-explosion", "range": [0, 0.30], "seed": 11,
+    "options": {"palette": ["#45151e","#a72a20","#e9471c","#ff7b23","#ffa939","#ffd768","#fff3ac","#fff9dc"], "stone": "#72434a"}
+  },
+  "ultimate_breaker": {
+    "source": "water/wave-crash", "range": [0.06, 0.94], "crop": [0, 0, 224, 86], "seed": 6,
+    "options": {"palette": ["#0c2837","#104555","#176572","#22858c","#40abb2","#75d4cf","#b5f1e5","#f0fff6"]}
+  },
+  "ultimate_spires": {
+    "source": "ice/ice-spikes", "range": [0.03, 0.92], "seed": 3,
+    "options": {"palette": ["#242d41","#354a61","#48657a","#728da1","#9eb6c3","#bfd9db","#daeae5","#fff6d9"]}
+  },
+  "ultimate_void": {
+    "source": "shadow/black-hole", "seed": 4,
+    "options": {"palette": ["#211732","#392550","#593a7a","#8054a5","#a474c1","#c397dc","#e2bfef","#fce5ff"], "rock": ["#241b34","#493651","#705276","#ac8daf"]}
+  }
+}

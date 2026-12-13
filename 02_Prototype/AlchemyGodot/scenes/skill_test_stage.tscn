@@ -1,22 +1,35 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3 uid="uid://crmcodh2s56mf"]
 
-[ext_resource type="Script" path="res://scripts/skill_test_stage.gd" id="1"]
+[ext_resource type="Script" uid="uid://28by60kchmyy" path="res://scripts/skill_test_stage.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/lilita.tscn" id="2"]
+[ext_resource type="Script" path="res://ui/story_ui/player_health_hud.gd" id="health"]
 
-[node name="SkillTestStage" type="Node2D"]
+[sub_resource type="StyleBoxEmpty" id="blank"]
+
+[node name="SkillTestStage" type="Node2D" unique_id=56505801]
 script = ExtResource("1")
 combat = true
 
-[node name="Actors" type="Node2D" parent="."]
+[node name="Actors" type="Node2D" parent="." unique_id=1960135417]
 y_sort_enabled = true
 
-[node name="Lilita" parent="Actors" instance=ExtResource("2")]
+[node name="Lilita" parent="Actors" unique_id=136186118 instance=ExtResource("2")]
 position = Vector2(540, 410)
 
-[node name="Interface" type="CanvasLayer" parent="."]
+[node name="Interface" type="CanvasLayer" parent="." unique_id=2140012373]
 
-[node name="Hint" type="Label" parent="Interface"]
+[node name="Foot" type="ProgressBar" parent="Interface"]
+offset_right = 72.0
+offset_bottom = 6.0
+mouse_filter = 2
+theme_override_styles/background = SubResource("blank")
+theme_override_styles/fill = SubResource("blank")
+step = 0.0
+show_percentage = false
+script = ExtResource("health")
+
+[node name="Hint" type="Label" parent="Interface" unique_id=2006515786]
 visible = false
 
-[node name="Music" type="AudioStreamPlayer" parent="."]
+[node name="Music" type="AudioStreamPlayer" parent="." unique_id=2147325388]
 volume_db = -22.0

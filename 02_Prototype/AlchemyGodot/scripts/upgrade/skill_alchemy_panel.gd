@@ -3,6 +3,7 @@ extends Control
 ## to Field; this view owns only inspection and pending replacement choices.
 
 const SKILLS := preload("res://data/skills/skill_data.gd")
+const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const RUNES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 const INK := Color("#222820")
 const RECESS := Color("#191f1a")
@@ -364,6 +365,8 @@ func _roster_row(index: int, runtime: SkillRuntime) -> void:
 	var row_color := SHADE_MINT if selected else Color("#323022") if inspecting else RECESS
 	var row_edge := BRASS if inspecting else MINT if selected else Color("#384237")
 	var trim := _style(row_color, row_edge, 1, 3, 8.0)
+	if not _incoming.is_empty():
+		QUALITY.apply_frame(trim, id, 2)
 	trim.set_content_margin(SIDE_TOP, 4.0)
 	trim.set_content_margin(SIDE_BOTTOM, 4.0)
 	panel.add_theme_stylebox_override("panel", trim)
@@ -406,7 +409,9 @@ func _roster_row(index: int, runtime: SkillRuntime) -> void:
 	rank.name = "EquippedSkillLevel"
 	rank.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var presentation := _candidate_presentation(id, {})
-	_skill_tags(details, presentation.attribute, presentation.category, true)
+	var tags := _skill_tags(details, presentation.attribute, presentation.category, true)
+	if not _incoming.is_empty():
+		_add_quality_badge(tags, id, true)
 	panel.tooltip_text = _equipped_skill_tooltip(runtime, skill_name, presentation.effect)
 	inspect.tooltip_text = panel.tooltip_text
 	if _incoming.is_empty():
@@ -423,11 +428,15 @@ func _roster_row(index: int, runtime: SkillRuntime) -> void:
 		choice.name = "ChooseSlot%d" % (index + 1)
 		choice.custom_minimum_size = Vector2(82, 39)
 		choice.tooltip_text = "标记「%s」Lv.%d 为待替换技能；确认前不消耗也不移除。" % [skill_name, lv]
+		choice.accessibility_description = panel.tooltip_text
 		if _preferred_focus == null:
 			_preferred_focus = choice
 
 func _equipped_skill_tooltip(runtime: SkillRuntime, skill_name: String, effect: String) -> String:
 	var heading := "%s · Lv.%d" % [skill_name, runtime.level]
+	var tier := QUALITY.quality_label(runtime.skill_id)
+	if not tier.is_empty():
+		heading += " · " + tier + "品质"
 	var fusion: Dictionary = field.alchemy_system.skills.fusion_for(runtime)
 	var target := runtime.skill_id
 	if not fusion.is_empty():
@@ -481,7 +490,9 @@ func _build_equipped_details(runtime: SkillRuntime) -> void:
 	_button(head, back, "details_back", _close_details)
 	var paper := PanelContainer.new()
 	paper.name = "EquippedSkillDetails"
-	paper.add_theme_stylebox_override("panel", _style(SHEET, CARD_RULE, 1, 3, 21.0))
+	var frame := _style(SHEET, CARD_RULE, 1, 3, 21.0)
+	QUALITY.apply_frame(frame, runtime.skill_id)
+	paper.add_theme_stylebox_override("panel", frame)
 	_desk.add_child(paper)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 12)
@@ -497,7 +508,7 @@ func _build_equipped_details(runtime: SkillRuntime) -> void:
 	var rank := _label(heading, "Lv.%d" % runtime.level, 18, CARD_META)
 	rank.name = "InspectedSkillLevel"
 	var presentation := _candidate_presentation(id, {})
-	_skill_tags(content, presentation.attribute, presentation.category)
+	_add_quality_badge(_skill_tags(content, presentation.attribute, presentation.category), id)
 	_rule(content, CARD_RULE)
 	var fusion: Dictionary = field.alchemy_system.skills.fusion_for(runtime)
 	if fusion.is_empty():
@@ -650,7 +661,9 @@ func _candidate_card(parent: Control, card: Dictionary, index: int, full: bool) 
 	paper.name = "Candidate%d" % (index + 1)
 	paper.custom_minimum_size = Vector2(CANDIDATE_CARD_MIN_WIDTH, 262.0)
 	paper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	paper.add_theme_stylebox_override("panel", _style(SHEET, Color("#b9a179"), 1, 3, 13.0))
+	var frame := _style(SHEET, Color("#b9a179"), 1, 3, 13.0)
+	QUALITY.apply_frame(frame, id)
+	paper.add_theme_stylebox_override("panel", frame)
 	parent.add_child(paper)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 8)
@@ -659,6 +672,10 @@ func _candidate_card(parent: Control, card: Dictionary, index: int, full: bool) 
 	var button := _button(content, "选择并替换…" if full else "学习此技能", "learn:" + String(id), _pick.bind(id), true)
 	button.name = "PickDraft%d" % (index + 1)
 	button.custom_minimum_size.y = 41.0
+	button.accessibility_name = "%s · %s" % [button.text, _label_for(id, card)]
+	var tier := QUALITY.quality_label(id)
+	if not tier.is_empty():
+		button.accessibility_description = tier + "品质"
 	button.tooltip_text = "不额外消耗技能点。"
 	return button
 
@@ -696,7 +713,8 @@ func _skill_card_copy(parent: VBoxContainer, id: StringName, card: Dictionary, p
 	seconds.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	seconds.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
-	_skill_tags(parent, presentation.attribute, presentation.category)
+	var tags := _skill_tags(parent, presentation.attribute, presentation.category)
+	_add_quality_badge(tags, id)
 	_rule(parent, CARD_RULE)
 
 	var text_block := VBoxContainer.new()
@@ -724,7 +742,7 @@ func _skill_card_copy(parent: VBoxContainer, id: StringName, card: Dictionary, p
 		hint.mouse_filter = Control.MOUSE_FILTER_PASS
 		hint.tooltip_text = rune.desc
 
-func _skill_tags(parent: VBoxContainer, attribute: String, category: String, roster := false) -> void:
+func _skill_tags(parent: VBoxContainer, attribute: String, category: String, roster := false) -> HBoxContainer:
 	var tags := HBoxContainer.new()
 	tags.name = "EquippedSkillTags" if roster else "SkillTags"
 	tags.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -733,6 +751,7 @@ func _skill_tags(parent: VBoxContainer, attribute: String, category: String, ros
 	parent.add_child(tags)
 	_card_tag(tags, attribute, ATTRIBUTE_GLYPHS.get(attribute), "Attribute", roster)
 	_card_tag(tags, category, CATEGORY_GLYPHS.get(category), "Category", roster)
+	return tags
 
 func _card_tag(parent: HBoxContainer, text: String, glyph: Texture2D, key: String, roster: bool) -> void:
 	if text.is_empty():
@@ -749,6 +768,18 @@ func _card_tag(parent: HBoxContainer, text: String, glyph: Texture2D, key: Strin
 	var copy := _label(tag, text, 12 if roster else 14, HUSH if roster else CARD_META)
 	copy.name = key + "Label"
 	copy.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+func _add_quality_badge(tags: HBoxContainer, id: StringName, compact := false) -> void:
+	var icon := QUALITY.icon_for(id)
+	if icon == null:
+		return
+	var badge := _card_glyph(tags, icon, 15 if compact else 21)
+	badge.name = "SlotQualityBadge" if compact else "QualityBadge"
+	badge.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
+	# Compact marks live inside the inspect button; let the button receive the click and show its tooltip.
+	if not compact:
+		badge.mouse_filter = Control.MOUSE_FILTER_PASS
+		badge.tooltip_text = QUALITY.quality_label(id) + "品质"
 
 func _roster_stamp_material(attribute: String) -> ShaderMaterial:
 	var tint: Color = ROSTER_STAMP_TINTS.get(attribute, HUSH)
@@ -830,7 +861,9 @@ func _build_replace_desk() -> void:
 	var notice := _label(_desk, "技能栏已满。用左侧「替换此栏」指定旧技能，再确认。", 16, BRASS)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var paper := PanelContainer.new()
-	paper.add_theme_stylebox_override("panel", _style(SHEET, Color("#b9a179"), 1, 3, 19.0))
+	var frame := _style(SHEET, Color("#b9a179"), 1, 3, 19.0)
+	QUALITY.apply_frame(frame, _incoming)
+	paper.add_theme_stylebox_override("panel", frame)
 	_desk.add_child(paper)
 	var inside := VBoxContainer.new()
 	inside.add_theme_constant_override("separation", 8)
@@ -851,6 +884,9 @@ func _build_replace_desk() -> void:
 	_button(actions, "返回候选", "back", _back_from_replace)
 	_confirm = _button(actions, "确认替换", "confirm", _confirm_replacement, true)
 	_confirm.name = "ConfirmReplacement"
+	var tier := QUALITY.quality_label(_incoming)
+	if not tier.is_empty():
+		_confirm.accessibility_description = "%s · %s品质" % [_label_for(_incoming, card), tier]
 	_confirm.custom_minimum_size.x = 146.0
 	_confirm.disabled = _outgoing.is_empty()
 

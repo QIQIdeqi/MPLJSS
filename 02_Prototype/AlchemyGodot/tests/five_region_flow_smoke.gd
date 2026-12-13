@@ -19,8 +19,10 @@ func run_checks() -> void:
 	check(OS.get_cmdline_user_args().has("--migration-test"), "isolated save mode is required")
 	var catalog = load("res://levels/catalog.tres")
 	check(catalog.validation_errors().is_empty(), "five region catalog validates")
-	check(catalog.entries.size() == 11 and catalog.selectable_levels().size() == 5, "village exposes five normal scenes and five linked Boss scenes")
+	check(catalog.selectable_levels().filter(func(e): return not e.uses_scene_layout).size() == 5, "five original linked stages still selectable")
 	for definition in catalog.selectable_levels():
+		if definition.uses_scene_layout:
+			continue
 		for seed_value in [1,77,2026,99173]:
 			var stream = load("res://scripts/infinite_field_layout.gd").new()
 			stream.setup(definition.layout, seed_value, definition.level_id, definition.spawn_position)

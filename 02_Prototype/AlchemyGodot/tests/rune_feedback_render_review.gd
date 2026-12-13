@@ -24,6 +24,7 @@ func _run() -> void:
 	OS.add_logger(logger)
 	stage = load(STAGE).instantiate()
 	stage.field_seed = 22147
+	stage.start_in_legacy_demo = true
 	root.add_child(stage)
 	stage.set_physics_process(false)
 	stage.player.set_physics_process(false)

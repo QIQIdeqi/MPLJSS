@@ -1,0 +1,123 @@
+extends SceneTree
+## Exercises the actual 3D loot synchronizer at the production camera scale.
+## Camera culling / card lifetime is tested independently of a graphics driver.
+const WORLD := preload("res://scripts/hd_battle_world.gd")
+var checks := 0
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func expect(ok: bool, cue: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("HD_LOOT_STREAM_FAIL ", cue)
+
+func aim(camera: Camera3D, target: Vector2) -> void:
+	var world_target := WORLD.world_at(target)
+	camera.position = world_target + Vector3(0, 6.65, 3.84)
+	camera.look_at(world_target)
+	camera.force_update_transform()
+
+func run() -> void:
+	if not OS.get_cmdline_user_args().has("--migration-test"):
+		quit(1)
+		return
+	var field := (load("res://scenes/levels/greyford_01.tscn") as PackedScene).instantiate()
+	field.field_seed = 77
+	field.stage_active = false
+	root.add_child(field)
+	current_scene = field
+	field.set_physics_process(false)
+	field.player.set_physics_process(false)
+	await physics_frame
+	var hero: Vector2 = field.player.position
+	var far := hero + Vector2(1500.0, 0.0)
+	# Avoid baking the ground renderer: only the real card synchronizer is required.
+	var world := WORLD.new()
+	world.add_child(world.attack_effects)
+	world.add_child(world.combo_effects)
+	world.field = field
+	root.add_child(world)
+	var camera := Camera3D.new()
+	camera.fov = 43.0
+	camera.far = 60.0
+	world.add_child(camera)
+	world.camera = camera
+	camera.current = true
+	aim(camera, hero)
+	await process_frame
+	var edge_at_world := WORLD.world_at(hero) + Vector3.UP * 0.12
+	for i in 1200:
+		if not camera.is_position_in_frustum(edge_at_world):
+			break
+		edge_at_world.x += 0.02
+	var edge := Vector2(edge_at_world.x, edge_at_world.z) / WORLD.UNITS_PER_PIXEL
+	field.add_pickup(hero + Vector2(120.0, 0.0), 1)
+	var xp: Dictionary = field.pickups[0]
+	var far_drop: Dictionary = field.spawn_material_drop(far, "dew", 3, false)
+	var edge_drop: Dictionary = field.spawn_material_drop(edge, "fire_powder", 1, false)
+	world.update_actor_cards()
+	var xp_id: int = xp.sprite.get_instance_id()
+	var far_id: int = far_drop.sprite.get_instance_id()
+	var edge_id: int = edge_drop.sprite.get_instance_id()
+	expect(world.actor_cards.has(xp_id) and not world.actor_cards.has(far_id), "near XP is rendered but a distant drop has no 3D instance")
+	expect(not camera.is_position_in_frustum(Vector3(edge_at_world.x, 0.12, edge_at_world.z))
+		and world.actor_cards.has(edge_id), "an aura whose center just crosses the frame is conservatively retained")
+	expect(far_drop.sprite.visible and far_drop.sprite.visibility_layer == WORLD.SOURCE_HIDDEN_LAYER
+		and field.material_drops.size() == 2 and field.run_manager.ledger.total() == 0, "presentation culls without touching the actual item or reward ledger")
+	if not world.actor_cards.has(xp_id):
+		field.queue_free()
+		world.queue_free()
+		quit(1)
+		return
+	var xp_card: Sprite3D = world.actor_cards[xp_id]
+	var motes: CPUParticles3D = xp_card.get_meta(&"loot_motes")
+	expect(xp_card.texture == xp.sprite.texture and is_instance_valid(motes) and motes.emitting
+		and not xp.motes.emitting, "on-camera XP retains its glow and only the projected motes emit")
+	field._update_loot(.11)
+	world.update_actor_cards()
+	expect(world.actor_cards[xp_id] == xp_card and is_equal_approx(xp_card.position.y,
+		0.07 + (5.0 + 2.5 * sin(field.run_time * 7.0) + float(xp.get("height", 0.0))) * WORLD.UNITS_PER_PIXEL),
+		"glow card is stable and its height still follows the authored bob")
+
+	aim(camera, far)
+	world.update_actor_cards()
+	expect(world.actor_cards.has(far_id) and not world.actor_cards.has(xp_id) and not motes.emitting
+		and not xp_card.visible and world._loot_card_pool.has(xp_card), "leaving frame sleeps old motes and exposes the distant item immediately")
+	aim(camera, hero)
+	world.update_actor_cards()
+	expect(world.actor_cards.has(xp_id) and not world.actor_cards.has(far_id)
+		and world._loot_card_pool.size() <= WORLD.LOOT_CARD_POOL_LIMIT, "camera return reuses cards without growing the cache")
+	expect(xp.sprite.position == hero + Vector2(120.0, 0.0) and far_drop.sprite.position == far
+		and field.xp == 0, "camera changes never initiate gameplay pickup")
+
+	# Empty collection radius avoids geometry-dependent scene collisions and confirms
+	# that a presentation cull cannot prevent the original direct claim.
+	field.player.position = far
+	field._update_loot(1.0 / 60.0)
+	world.update_actor_cards()
+	expect(field.run_manager.ledger.count("dew") == 3 and not field.material_drops.has(far_drop)
+		and not world.actor_cards.has(far_id), "even a culled drop grants its exact reward when reached")
+
+	aim(camera, hero)
+	var origin := hero + Vector2(-165.0, 0.0)
+	field.player.position = hero
+	field.spawn_event_reward(origin, origin + Vector2(20.0, 0.0), "magic_shard", 0.18, 0.50, 58.0)
+	var flight: Dictionary = field.material_drops.back()
+	var flight_id: int = flight.sprite.get_instance_id()
+	world.update_actor_cards()
+	expect(not world.actor_cards.has(flight_id) and not flight.sprite.visible, "fountain's original pending delay creates no premature card")
+	field._update_loot(0.30)
+	world.update_actor_cards()
+	expect(world.actor_cards.has(flight_id) and flight.height > 0 and flight.has("landing"), "fountain is mounted in-flight with its original height")
+	field._update_loot(.45)
+	world.update_actor_cards()
+	expect(world.actor_cards.has(flight_id) and not flight.has("landing") and field.run_manager.ledger.count("magic_shard") == 0,
+		"fountain landing stays visible and does not silently claim")
+	field.queue_free()
+	world.queue_free()
+	await process_frame
+	print("HD_LOOT_STREAM checks=%d failures=%d" % [checks, failures])
+	quit(int(failures > 0))

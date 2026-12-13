@@ -53,6 +53,8 @@ var ordinary_to := Vector2.ZERO
 var ordinary_motion := false
 var forced_motion := false
 var walk_speed_scale := 1.0
+var talent_walk_scale := 1.0
+var dash_recovery := DODGE_COOLDOWN
 var resolve_dodge: Callable
 var resolve_gate_dodge: Callable
 var track_dodge_motion: Callable
@@ -157,7 +159,7 @@ func _physics_process(delta: float) -> void:
 	if _gate_dodging:
 		update_pose(Pose.DODGE, delta)
 		return
-	velocity = direction * DODGE_SPEED * _dodge_speed_scale if dodge > 0.0 else move * WALK_SPEED * walk_speed_scale
+	velocity = direction * DODGE_SPEED * _dodge_speed_scale if dodge > 0.0 else move * WALK_SPEED * walk_speed_scale * talent_walk_scale
 	var knocked_back := knockback_time > 0.0
 	if knocked_back:
 		velocity = knockback
@@ -209,9 +211,9 @@ func dash_slot_fill(index: int) -> float:
 	if cooldown <= 0.0:
 		return 1.0
 	if _dash_queue.is_empty():
-		return 1.0 - clampf(cooldown / DODGE_COOLDOWN, 0.0, 1.0) if index == dash_capacity - 1 else 1.0
+		return 1.0 - clampf(cooldown / dash_recovery, 0.0, 1.0) if index == dash_capacity - 1 else 1.0
 	if index == _dash_queue[0]:
-		return 1.0 - clampf(cooldown / DODGE_COOLDOWN, 0.0, 1.0)
+		return 1.0 - clampf(cooldown / dash_recovery, 0.0, 1.0)
 	return 0.0 if _dash_queue.has(index) else 1.0
 
 func _ready_dash_slot() -> int:
@@ -233,7 +235,7 @@ func _advance_dash_stamina(delta: float) -> void:
 	while not _dash_queue.is_empty() and delta >= cooldown:
 		delta -= cooldown
 		_dash_queue.pop_front()
-		cooldown = DODGE_COOLDOWN
+		cooldown = dash_recovery
 	cooldown = maxf(0.0, cooldown - delta) if not _dash_queue.is_empty() else 0.0
 
 func _spend_dash_stamina() -> void:
@@ -245,12 +247,12 @@ func _spend_dash_stamina() -> void:
 	if slot >= 0:
 		_dash_queue.append(slot)
 		if _dash_queue.size() == 1:
-			cooldown = DODGE_COOLDOWN
+			cooldown = dash_recovery
 	else:
 		# Return Wind can explicitly grant an extra dodge at zero charges.
 		# Keep its existing cost: restart the active recharge, with no debt.
 		slot = _dash_queue[0]
-		cooldown = DODGE_COOLDOWN
+		cooldown = dash_recovery
 	last_dash_slot = slot
 	dash_time_since_use = 0.0
 	dash_use_id += 1
@@ -260,7 +262,7 @@ func dash_recharge_slots() -> Array[int]:
 
 func restore_dash_stamina(timer: float, slots: Array) -> void:
 	_dash_queue.clear()
-	cooldown = clampf(timer, 0.0, DODGE_COOLDOWN)
+	cooldown = clampf(timer, 0.0, dash_recovery)
 	for value: Variant in slots:
 		if value is int and value >= 0 and value < dash_capacity and not _dash_queue.has(value):
 			_dash_queue.append(value)

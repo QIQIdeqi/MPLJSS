@@ -55,7 +55,7 @@ func emit_rune_burst(at: Vector2, radius: float) -> void:
 func scale(id: StringName) -> float:
 	var manager: Variant = _manager.get_ref() if _manager != null else null
 	var recipe := SKILLS.combo_by_id(id)
-	if manager == null or recipe.is_empty():
+	if manager == null or manager.quality_mode or recipe.is_empty():
 		return 0.0
 	var first: SkillRuntime = manager.runtime_for(recipe.parents[0])
 	var second: SkillRuntime = manager.runtime_for(recipe.parents[1])

@@ -1,5 +1,6 @@
 extends Node2D
 
+const FAMILY_HITS := preload("res://scripts/family_hit_traits.gd")
 const FIELD_ENEMY := preload("res://scripts/field_enemy.gd")
 const ENEMY_WAVES := preload("res://levels/enemy_wave_table.gd")
 const ENEMY_ROW := preload("res://levels/enemy_spawn_row.gd")
@@ -53,6 +54,7 @@ const INFINITE_LAYOUT := preload("res://scripts/infinite_field_layout.gd")
 const QUICK_ALCHEMY := preload("res://scripts/run/quick_alchemy.gd")
 const FIELD_EVENTS := preload("res://scripts/field_event_runtime.gd")
 const WORLD_EVENTS := preload("res://scripts/world_events/runtime.gd")
+const FLOAT_TEXT := preload("res://scripts/fx/combat_float_text.gd")
 const WORLD_EVENT_ARRIVAL := preload("res://scripts/world_events/enemy_arrival_fx.gd")
 const BOSS_VICTORY := preload("res://scripts/run/boss_victory.gd")
 const BATTLE_SUMMARY := preload("res://ui/battle_summary.gd")
@@ -60,10 +62,14 @@ const LOOT_MOTION := preload("res://scripts/run/loot_motion.gd")
 const LOOT_VISUAL := preload("res://scripts/run/loot_visual.gd")
 const LEVEL_FEEDBACK := preload("res://scripts/fx/level_up_feedback.gd")
 const LEVEL_ALCHEMY_AUTO_DELAY := 1.0
+const QUALITY_BATTLE := preload("res://scripts/run/quality_battle.gd")
+const QUALITY_PANEL := preload("res://scripts/upgrade/quality_rune_panel.gd")
+const QUALITY_GATHERING := preload("res://scripts/alchemy/quality_gathering.gd")
+const TALENT_EXPEDITION := preload("res://scripts/run/talent_expedition.gd")
+const WORKSHOP_TALENTS := preload("res://scripts/alchemy/workshop_talents.gd")
 const GATE_PROGRESS := preload("res://scripts/world_events/gate_progress.gd")
 const ALCHEMY_SYSTEM := preload("res://scripts/alchemy/alchemy_system.gd")
 const WORKSHOP_COMBAT := preload("res://scripts/alchemy/workshop_combat.gd")
-const ALCHEMY_MANAGER := preload("res://scripts/alchemy/alchemy_manager.gd")
 const SKILL_ALCHEMY := preload("res://scripts/upgrade/skill_alchemy_panel.gd")
 const ENTRY_SELECT := preload("res://scenes/entry_select_ui.tscn")
 const WORKBENCH := preload("res://scenes/workbench_ui.tscn")
@@ -84,6 +90,9 @@ const MAP := LEVEL_PRESET.MAP_BOUNDS
 const CAMERA_ZOOM := 1.45
 const MAX_HP := 76.0
 const ORDINARY_PRESSURE := preload("res://levels/ordinary_pressure.gd")
+const BASIC_BOLT_REACH := 148.0
+const BASIC_BOLT_SPEED := 620.0
+const BASIC_BOLT_RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
 
 @export var combat := false
 @export var enemy_config: ENEMY_WAVES
@@ -126,6 +135,11 @@ var hp := MAX_HP
 var level_feedback: LEVEL_FEEDBACK
 var _level_alchemy_pending := false
 var _level_alchemy_remaining := 0.0
+var quality_battle: QUALITY_BATTLE
+var quality_rune_panel: QUALITY_PANEL
+var quality_checkpoint_pending := false
+var talent_run := TALENT_EXPEDITION.new()
+var quality_gathering: QUALITY_GATHERING
 var skill_points := 0
 var skill_draft: Array = []
 var skill_alchemy_panel: Control
@@ -159,7 +173,6 @@ var star_recipes := STAR_RECIPES.new()
 var crystal_recipes := CRYSTAL_RECIPES.new()
 var aether_recipes := AETHER_RECIPES.new()
 var combo_fx_canvas: COMBO_FX_CANVAS
-var village_alchemy  # 村庄场景的炼金管理器（入场选择用）
 var entry_select_ui
 var workbench_ui
 var talent_tree_ui
@@ -255,6 +268,20 @@ func is_infinite_field() -> bool:
 func chunk_at(at: Vector2) -> Vector2i:
 	var size := Vector2(layout_preset.chunk_size)
 	return Vector2i(floori(at.x / size.x), floori(at.y / size.y))
+
+## A finite map can extend beyond the fixed-sized effects capture.
+func follows_player_combat_canvas() -> bool:
+	return is_infinite_field()
+
+## Optional shared navigation policy for authored layouts with real boundaries.
+func _terrain_enemy_goal(_entry: Dictionary, _target: Vector2) -> Vector2:
+	return Vector2.INF
+
+func _limit_terrain_enemy_motion(_from: Vector2, to: Vector2) -> Vector2:
+	return to
+
+func _clip_terrain_bolt(_from: Vector2, to: Vector2) -> Vector2:
+	return to
 
 func active_map_bounds() -> Rect2:
 	return player.movement_bounds if is_infinite_field() else MAP
@@ -423,10 +450,17 @@ func _ready() -> void:
 		var active_run_id := String(incoming_run.get("run_id", RunConfig.entry_id))
 		run_manager.start_run(active_run_id if not active_run_id.is_empty() else RunConfig.new_run_id())
 		run_manager.material_collected.connect(on_material_collected)
-		skill_alchemy_panel = SKILL_ALCHEMY.new()
-		$Interface.add_child(skill_alchemy_panel)
-		skill_alchemy_panel.call("setup", self)
-		skill_alchemy_panel.closed.connect(_release_skill_alchemy_pause)
+		var quality_state: Dictionary = incoming_run.get("quality_battle", {})
+		if incoming_run.has("quality_battle") and int(quality_state.get("version", 0)) not in [1, QUALITY_BATTLE.VERSION]:
+			startup_error = "此局使用其他版本的战斗规则，请保留原存档。"
+			return
+		if incoming_run.is_empty() or not quality_state.is_empty():
+			_setup_quality_battle(quality_state)
+		else:
+			skill_alchemy_panel = SKILL_ALCHEMY.new()
+			$Interface.add_child(skill_alchemy_panel)
+			skill_alchemy_panel.call("setup", self)
+			skill_alchemy_panel.closed.connect(_release_skill_alchemy_pause)
 		first_brew = not bool(save.get_value("tutorial", "brew_introduced", false))
 		opening_supply_eligible = not first_brew
 		if first_brew and incoming_run.is_empty():
@@ -446,7 +480,7 @@ func _ready() -> void:
 		$Interface.add_child(portal_dialog)
 		if not incoming_run.is_empty():
 			restore_run(incoming_run)
-			if incoming_run.has("quick_alchemy_pick"):
+			if not quality_battle and incoming_run.has("quick_alchemy_pick"):
 				apply_upgrade(incoming_run.quick_alchemy_pick)
 		if level_id == &"greyford_01" or not QUICK_ALCHEMY.saved_receipt(save, run_manager.run_id).is_empty():
 			quick_alchemy = QUICK_ALCHEMY.new()
@@ -461,14 +495,19 @@ func _ready() -> void:
 				var roll := (i + phase) / count
 				add_enemy(enemy_config.pick_row(level, roll), true)
 			until_spawn = float(opening.interval)
+		if incoming_run.has("resume_position"):
+			player.position = incoming_run.resume_position
+		if stage_is_boss and incoming_run.has("resume_boss_hp"):
+			_restore_boss_checkpoint()
 		if stage_active:
 			activate_stage()
 	else:
 		profile_store = ProfileStore.new()
 		profile_store.setup(save, profile_path())
 		_refresh_story_after_loading()
-		village_alchemy = ALCHEMY_MANAGER.new()
-		village_alchemy.setup(save)
+		talent_service = TALENT_SERVICE.new(profile_store)
+		if startup_error.is_empty():
+			talent_service.migrate_in_village()
 		var last_level := StringName(save.get_value("entry", "level_id", "greyford_01"))
 		if level_catalog and level_catalog.find_level(last_level):
 			RunConfig.selected_level_id = last_level
@@ -477,11 +516,9 @@ func _ready() -> void:
 		entry_select_ui.setup(self, profile_store, level_catalog)
 		entry_select_ui.confirmed.connect(on_entry_confirmed)
 		entry_select_ui.cancelled.connect(RunConfig.cancel_entry)
-		var alchemy_service := AlchemyService.new()
-		alchemy_service.setup(profile_store)
 		workbench_ui = WORKBENCH.instantiate()
 		add_child(workbench_ui)
-		workbench_ui.setup(self, alchemy_service, profile_store)
+		workbench_ui.setup(self, profile_store)
 		_setup_town_story()
 		_setup_town_action_prompt()
 		_setup_town_quest_ui()
@@ -494,7 +531,6 @@ func _ready() -> void:
 		add_child(village_view)
 		village_view.attach(self)
 		if talent_button:
-			talent_service = TALENT_SERVICE.new(profile_store)
 			talent_tree_ui = TALENT_TREE.instantiate()
 			add_child(talent_tree_ui)
 			talent_tree_ui.setup(talent_service)
@@ -519,12 +555,18 @@ func _ready() -> void:
 		if boss_gate_hud:
 			boss_gate_hud.attach(self)
 		record_greyford("run_start", {})
-	var stamina_ui := DASH_STAMINA_HUD.new()
-	stamina_ui.field = self
-	$Interface.add_child(stamina_ui)
+	_install_dash_stamina(get_node_or_null("Interface/CombatHUD/Foot") if combat else null)
 	startup_complete = startup_error.is_empty()
 	if stage_active and startup_complete:
 		_flush_story_ui.call_deferred()
+
+func _install_dash_stamina(foot: ProgressBar) -> void:
+	var stamina_ui := DASH_STAMINA_HUD.new()
+	stamina_ui.field = self
+	stamina_ui.foot = foot
+	$Interface.add_child(stamina_ui)
+	if foot:
+		$Interface.move_child(stamina_ui,0)
 
 func project_dash_stamina_anchor() -> Vector2:
 	if is_instance_valid(hd_view):
@@ -541,6 +583,96 @@ func setup_combat_canvas() -> void:
 	effects = Node2D.new()
 	effects.y_sort_enabled = true
 	actors.add_child(effects)
+
+func _setup_quality_battle(state: Dictionary) -> void:
+	quality_battle = QUALITY_BATTLE.new()
+	quality_battle.setup(self, state.get("planned", profile_store.quality_loadout()))
+	quality_battle.fifth_changed.connect(_on_resonance_fifth_changed)
+	quality_battle.checkpoint_requested.connect(_queue_quality_checkpoint)
+	alchemy_system.skills.enable_quality_build()
+	alchemy_system.max_skill_slots = 5
+	alchemy_system.skills.set_quality_run_state(quality_battle)
+	quality_battle.restore(state, maxi(1, int(incoming_run.get("level", 1))))
+	if incoming_run.is_empty():
+		var service := TALENT_SERVICE.new(profile_store)
+		talent_run.ranks = service.rank_snapshot()
+		talent_run.stats = service.stat_counts()
+		talent_run.prep = WORKSHOP_TALENTS.prepare_entry(profile_store, String(level_id), quality_battle.planned)
+		quality_battle.configure_talents(talent_run.ranks, run_manager.run_id,
+			String(talent_run.prep.get("fixed_rune", "")), bool(talent_run.prep.get("charged", false)))
+		hp = max_health()
+	else:
+		talent_run.restore(incoming_run.get("talent_run", {}))
+	player.talent_walk_scale = 1.0 + 0.01 * int(talent_run.stats.get("move", 0))
+	player.dash_recovery = player.DODGE_COOLDOWN - 0.02 * int(talent_run.stats.get("dodge", 0))
+	_sync_quality_skills(maxi(1, int(incoming_run.get("level", 1))))
+	quality_rune_panel = QUALITY_PANEL.new()
+	add_child(quality_rune_panel)
+	quality_rune_panel.closed.connect(_release_skill_alchemy_pause)
+	if incoming_run.has("quality_quick_reward"):
+		quality_battle.runes.enqueue(String(incoming_run.quality_quick_reward))
+	quality_battle.runes.changed.connect(_queue_quality_checkpoint)
+	if not stage_is_boss:
+		quality_gathering = QUALITY_GATHERING.new()
+		add_child(quality_gathering)
+		quality_gathering.setup(self, incoming_run.get("gathering", {}))
+
+func _sync_quality_skills(actor_level: int) -> void:
+	quality_battle.sync_level(actor_level, run_manager.run_id)
+	alchemy_system.skills.set_quality_skills(quality_battle.active)
+
+func _on_resonance_fifth_changed(previous: String, _current: String) -> void:
+	if skill_mobility:
+		skill_mobility.cancel_preparation(previous)
+	alchemy_system.skills.set_quality_skills(quality_battle.active)
+
+func can_handle_resonance_catalyst() -> bool:
+	return quality_battle != null and startup_complete and combat and stage_active and not ended \
+		and hp > 0.0 and not boss_death and not skill_alchemy_open() and not _story_queue_overlay_open()
+
+func use_resonance_catalyst() -> bool:
+	return can_handle_resonance_catalyst() and quality_battle.use_catalyst()
+
+func discard_resonance_catalyst() -> bool:
+	return can_handle_resonance_catalyst() and quality_battle.discard_catalyst()
+
+# Persist outside input handling, after a choice and the rest of its transaction have finished.
+func _queue_quality_checkpoint() -> void:
+	if not quality_checkpoint_pending and stage_active and startup_complete:
+		quality_checkpoint_pending = true
+		_save_quality_checkpoint.call_deferred()
+
+func _save_quality_checkpoint() -> void:
+	quality_checkpoint_pending = false
+	if quality_battle == null or not is_inside_tree() or not stage_active or ended or run_rewards_saved or not run_manager:
+		return
+	# Defeat and its material payout commit together at the end of the ceremony.
+	if boss_death or is_instance_valid(boss_victory):
+		return
+	if not save_path.is_empty() and run_manager.is_run_active() and not profile_store.has_settled(run_manager.run_id):
+		var previous: Dictionary = save.get_value("quality_run", "active", {})
+		save.set_value("quality_run", "active", quality_checkpoint_record(capture_run()))
+		if not profile_store.save_profile():
+			save.set_value("quality_run", "active", previous)
+			if is_instance_valid(hint):
+				hint.text = "战斗进度暂未写入，仍可继续游玩。"
+
+func quality_checkpoint_record(state: Dictionary) -> Dictionary:
+	state.stage_seed = terrain_seed if terrain_seed != 0 else state.stage_seed
+	state.resume_position = player.position
+	if is_instance_valid(boss) and enemies.has(boss.entry):
+		state.resume_boss_hp = boss.entry.hp
+		state.boss_talent_hits = boss.entry.get("talent_skill_hits", {}).duplicate()
+	return {"run_id":run_manager.run_id, "entry_level":String(RunConfig.selected_level_id),
+		"scene_level":String(level_id), "state":state}
+
+func _restore_boss_checkpoint() -> void:
+	boss.entry.hp = clampf(float(incoming_run.get("resume_boss_hp", boss.max_hp)), 1.0, boss.max_hp)
+	boss.entry.talent_skill_hits = incoming_run.get("boss_talent_hits", {}).duplicate()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and startup_complete and quality_battle != null:
+		_save_quality_checkpoint()
 
 func setup_combat_skills(loadout: Variant) -> void:
 	# 新炼金能力与技能联动系统
@@ -637,11 +769,15 @@ func prepare_stage(id: StringName, handoff: Dictionary = {}) -> Node2D:
 		return null
 	return next
 
+func quality_resume_record() -> Dictionary:
+	var previous_id := String(save.get_value("entry", "last_id", ""))
+	var checkpoint: Dictionary = save.get_value("quality_run", "active", {})
+	if previous_id.is_empty() or checkpoint.get("run_id", "") != previous_id or profile_store.has_settled(previous_id):
+		return {}
+	return checkpoint
+
 func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 	if entry_busy:
-		return
-	if loadout is Array and loadout.size() > ProfileStore.ENTRY_ITEM_LIMIT:
-		entry_select_ui.show_error("每局最多携带 %d 件道具。" % ProfileStore.ENTRY_ITEM_LIMIT)
 		return
 	var definition = level_catalog.find_level(id) if level_catalog else null
 	if not definition or not definition.enabled or not definition.selectable or definition.kind != 1:
@@ -657,6 +793,22 @@ func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 	entry_select_ui.set_busy(true)
 	# The village reuses the active Greyford entry if a reveal was saved before interruption.
 	var previous_id := String(save.get_value("entry", "last_id", ""))
+	var checkpoint := quality_resume_record()
+	if checkpoint.get("entry_level", "") == String(id):
+		var state: Dictionary = checkpoint.get("state", {})
+		var resumed = prepare_stage(StringName(checkpoint.get("scene_level", id)), state)
+		if resumed != null and resumed._commit_prepared_story_profile():
+			RunConfig.begin_entry(id, state.get("items", []))
+			RunConfig.entry_id = previous_id
+			RunConfig.confirm_entry()
+			publish_stage(resumed)
+			return
+		if resumed != null:
+			resumed.queue_free()
+		entry_select_ui.show_error("未能恢复上次出战，存档与库存已保留。")
+		entry_busy = false
+		entry_select_ui.set_busy(false)
+		return
 	var previous := QUICK_ALCHEMY.saved_receipt(save, previous_id)
 	if id == &"greyford_01" and previous.has("state") and not profile_store.has_settled(previous_id):
 		var resume := QUICK_ALCHEMY.resume_state(previous)
@@ -673,10 +825,16 @@ func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 		entry_busy = false
 		entry_select_ui.set_busy(false)
 		return
-	RunConfig.begin_entry(id, loadout)
+	var skills_only: bool = loadout.is_empty() if loadout is Array else loadout == &"initial"
+	if not skills_only:
+		entry_select_ui.show_error("新出战仅使用已保存的技能编成。")
+		entry_busy = false
+		entry_select_ui.set_busy(false)
+		return
+	RunConfig.begin_entry(id, [])
 	var next = prepare_stage(id)
 	if next == null:
-		entry_select_ui.show_error("关卡加载或布局生成失败，未扣库存。请检查关卡配置。")
+		entry_select_ui.show_error("关卡加载或布局生成失败，请检查关卡配置。")
 	else:
 		var quest: RefCounted = next.story_quest
 		var batch: Array[Dictionary] = quest.queue_snapshot("pre")
@@ -686,9 +844,9 @@ func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 		if quest.has_failed_action():
 			next.queue_free()
 			entry_select_ui.show_error(str(quest.last_action_result.get("message", "剧情动作失败，未扣库存。")))
-		elif not next.profile_store.commit_entry_items(RunConfig.selected_items, String(id), RunConfig.entry_id):
+		elif not next._commit_skill_departure(id, profile_store.quality_loadout()):
 			next.queue_free()
-			entry_select_ui.show_error("库存不足或保存失败，未扣库存，请重新选择。")
+			entry_select_ui.show_error("技能库存已变动或出战进度保存失败，请检查编成后重试。")
 		else:
 			next._accept_story_effects()
 			RunConfig.confirm_entry()
@@ -701,6 +859,12 @@ func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 	RunConfig.cancel_entry()
 	entry_busy = false
 	entry_select_ui.set_busy(false)
+
+func _commit_skill_departure(id: StringName, selected: Array) -> bool:
+	if not quality_battle or quality_battle.planned != selected:
+		return false
+	var checkpoint := quality_checkpoint_record(capture_run())
+	return profile_store.commit_entry_items([], String(id), run_manager.run_id, checkpoint)
 
 func _commit_prepared_story_profile() -> bool:
 	if story_quest.has_failed_action():
@@ -744,6 +908,8 @@ func activate_stage() -> void:
 		queue_redraw()
 		play_music(preload("res://audio/Music_Boss.wav") if stage_is_boss else preload("res://audio/Music_Field.wav"))
 		player.locked = stage_is_boss
+		if quality_battle:
+			_queue_quality_checkpoint()
 	_flush_story_ui.call_deferred()
 
 func _play_audio(player_node: AudioStreamPlayer) -> void:
@@ -1225,7 +1391,9 @@ func finish_town_dialogue(skipped: bool) -> void:
 
 
 func open_town_workbench(guard_escape := false) -> void:
-	if not is_inside_tree() or cottage.transitioning() or active_dialogue != null or entry_select_ui.visible or workbench_ui.visible or _talent_tree_open():
+	if not is_inside_tree() or combat or not startup_error.is_empty() or entry_busy or _story_queue_overlay_open():
+		return
+	if cottage.transitioning() or active_dialogue != null or entry_select_ui.visible or workbench_ui.visible or _talent_tree_open():
 		return
 	workbench_ui.open()
 	player.locked = true
@@ -1507,9 +1675,6 @@ func _story_port_workshop(action: Dictionary, context: Dictionary) -> Dictionary
 		return STORY_EXECUTOR.result(STORY_EXECUTOR.DONE)
 	if combat or workbench_ui == null:
 		return STORY_EXECUTOR.result(STORY_EXECUTOR.BLOCKED, "只能在村内打开炼金工房。")
-	if not town_done(&"V04"):
-		show_town_notice("工房要等到药屋的药台教学后开放。")
-		return STORY_EXECUTOR.result(STORY_EXECUTOR.BLOCKED)
 	if not startup_error.is_empty():
 		return STORY_EXECUTOR.result(STORY_EXECUTOR.BLOCKED, startup_error)
 	open_town_workbench(str(context.get("completion", "")) == "natural")
@@ -1643,7 +1808,7 @@ func update_town(delta: float) -> void:
 	refresh_town_interaction_prompt()
 	# Keep only general controls in the persistent hint. The contextual F lives
 	# beside the object and is never duplicated in the corner.
-	hint.text = "" if quest_ui_suppressed() else "WASD 移动"
+	hint.text = "" if quest_ui_suppressed() else "WASD 移动   ·   Q 炼金工房"
 	hint.visible = not hint.text.is_empty()
 	_update_town_quest_ui(delta)
 
@@ -1861,6 +2026,7 @@ func _physics_process(delta: float) -> void:
 		pickup_notice_time = maxf(0.0, pickup_notice_time - delta)
 	hurt_cooldown = maxf(0.0, hurt_cooldown - delta)
 	for entry in enemies:
+		FAMILY_HITS.advance(entry, delta)
 		if float(entry.get("freeze_left", 0.0)) > 0.0:
 			entry.windup = {}
 	var actor_context := skill_action_context()
@@ -1869,7 +2035,7 @@ func _physics_process(delta: float) -> void:
 	if ended or boss_death:
 		return
 	if boss:
-		hint.text = "%s   ·   %s" % [boss.display_name, "准备 %d" % ceili(boss.preparation) if boss.preparation > 0 else "生命 %d%%   ·   先读地面预警，再横向移动   ·   Space 闪避" % ceili(float(boss.entry.hp) * 100.0 / boss.max_hp)]
+		hint.text = "准备 %d" % ceili(boss.preparation) if boss.preparation > 0 else boss.attack_hint() + "   ·   Space 闪避"
 		boss.advance(delta, player, hurt.bind(boss.body), burst, _reflect_enemy_shots, independent_field.boss_sweep)
 		boss.entry.windup = boss.windup_snapshot()
 		if ended or boss_death or boss.preparation > 0:
@@ -1904,24 +2070,40 @@ func _physics_process(delta: float) -> void:
 			if independent_field.is_rewinding(entry):
 				entry.windup = {}
 				continue
-			var slow := float(entry.get("slow_factor", 1.0)) if slow_left > 0.0 else 1.0
+			var slow := FAMILY_HITS.walk_scale(entry)
 			if skill_mobility:
 				slow = minf(slow, skill_mobility.independent.enemy_walk_scale(body.position))
 			if rooted or crystal_recipes.holds(entry):
 				slow = 0.0
-			var goal: Vector2 = independent_field.enemy_steering(entry, player.position)
-			var motion_limit := func(from: Vector2, to: Vector2) -> Vector2:
-				return actors.to_global(independent_field.stop_enemy_motion(entry, actors.to_local(from), actors.to_local(to)))
+			if quality_battle:
+				slow = minf(slow, quality_battle.runes.enemy_speed_scale(entry, slow))
 			var raid := world_events != null and world_events.raid_target(entry)
 			var target: Vector2 = actors.to_global(world_events.center) if raid else player.global_position
-			if raid:
-				goal = Vector2.INF
+			var goal := Vector2.INF
+			if not raid:
+				goal = independent_field.enemy_steering(entry, player.position)
+				# Without a temporary wall, legacy steering returns the player's
+				# exact position. Let authored terrain route the chasing enemy.
+				if not goal.is_finite() or goal.is_equal_approx(player.position):
+					var terrain_goal := _terrain_enemy_goal(entry, player.position)
+					if terrain_goal.is_finite():
+						goal = terrain_goal
+			var on_contact: Callable = world_events.hit_objective if raid else hurt.bind(body)
+			if quality_battle and not raid:
+				var decoy_goal: Vector2 = quality_battle.runes.enemy_goal(entry, goal)
+				if decoy_goal.is_finite() and decoy_goal != goal:
+					goal = decoy_goal
+					target = actors.to_global(decoy_goal)
+					on_contact = func(_damage: float, _direction: Vector2) -> void: pass
+			var motion_limit := func(from: Vector2, to: Vector2) -> Vector2:
+				var p := _limit_terrain_enemy_motion(actors.to_local(from), actors.to_local(to))
+				return actors.to_global(independent_field.stop_enemy_motion(entry, actors.to_local(from), p))
 			var reserve := Callable()
 			if entry.get("ordinary_spawn", false):
 				reserve = _reserve_paced_attack.bind(body.kind)
 			elif world_events and entry.has("world_event") and entry.event_role != "elite":
 				reserve = world_events.reserve_attack
-			body.advance(delta, target, world_events.hit_objective if raid else hurt.bind(body), fire_web.bind(body), slow,
+			body.advance(delta, target, on_contact, fire_web.bind(body), slow,
 				actors.to_global(goal) if goal.is_finite() else goal, motion_limit,
 				reserve)
 			entry.windup = body.windup_snapshot()
@@ -1940,56 +2122,76 @@ func _physics_process(delta: float) -> void:
 	if xp >= required_xp and not _level_alchemy_pending \
 			and (not is_instance_valid(level_feedback) or not level_feedback.is_ceremony_active()):
 		xp -= required_xp
-		heal_player(MAX_HP)
 		level += 1
-		skill_points += 1
+		heal_player(max_health())
+		if quality_battle:
+			_sync_quality_skills(level)
+		else:
+			skill_points += 1
 		present_level_gain()
 		record_greyford("level_up", {"level": level})
-	if not stage_is_boss:
+	# In-place Wilds encounters also own the hint under the boss gauge.
+	if not stage_is_boss and not is_instance_valid(boss):
 		update_field_hint()
+
+var _loot_ray := PhysicsRayQueryParameters2D.new()
 
 func _loot_path_clear(from: Vector2, to: Vector2) -> bool:
 	if from.is_equal_approx(to):
 		return true
-	var query := PhysicsRayQueryParameters2D.create(actors.to_global(from), actors.to_global(to), 1)
+	_loot_ray.from = actors.to_global(from)
+	_loot_ray.to = actors.to_global(to)
+	_loot_ray.collision_mask = 1
 	# Ignore a ray's starting overlap: edge drops can spawn partially inside a prop.
-	return get_world_2d().direct_space_state.intersect_ray(query).is_empty()
+	return get_world_2d().direct_space_state.intersect_ray(_loot_ray).is_empty()
 
 func _update_loot(delta: float) -> void:
 	var attract: Callable = _loot_path_clear
+	var extra_reach := 8.0 * int(talent_run.stats.get("pickup", 0))
 	var hero: Vector2 = player.position
+	# The HD view animates bob only for rendered cards. Keep identical 2D
+	# presentation when no HD view is attached (including headless fixtures).
+	var mirror_loot := is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view)
 	material_drop_float += delta
 	for i in range(pickups.size() - 1, -1, -1):
 		var drop := pickups[i]
 		var art: Sprite2D = drop.sprite
-		var claimed := LOOT_MOTION.advance_magnet(drop, hero, delta, attract)
-		var lift := float(drop.get("height", 0.0))
-		art.offset.y = -(5.0 + 2.5 * sin(run_time * 7 + i) + lift) / maxf(0.01, art.scale.y)
-		if is_instance_valid(drop.motes):
-			FX.update_xp_motes(art, drop.motes)
+		var claimed := LOOT_MOTION.advance_magnet(drop, hero, delta, attract, extra_reach)
 		if claimed:
 			if drop.kind == 0:
 				coins += 1
 			else:
-				xp += 1
+				xp += talent_run.orb_experience()
+				if quality_battle:
+					quality_battle.runes.on_xp_pickup()
+			if quality_battle:
+				quality_battle.runes.on_loot_collected(drop)
 			art.queue_free()
 			pickups.remove_at(i)
+		elif not mirror_loot:
+			var lift := float(drop.get("height", 0.0))
+			art.offset.y = -(5.0 + 2.5 * sin(run_time * 7 + i) + lift) / maxf(0.01, art.scale.y)
+			if is_instance_valid(drop.motes):
+				FX.update_xp_motes(art, drop.motes)
 	for i in range(material_drops.size() - 1, -1, -1):
 		var drop := material_drops[i]
 		var art: Sprite2D = drop.sprite
 		if not is_instance_valid(art):
 			material_drops.remove_at(i)
 			continue
-		var flying := LOOT_MOTION.advance_flight(drop, delta)
-		if not flying and LOOT_MOTION.advance_magnet(drop, hero, delta, attract):
+		var flying := drop.has("landing") and LOOT_MOTION.advance_flight(drop, delta)
+		if not flying and LOOT_MOTION.advance_magnet(drop, hero, delta, attract, extra_reach):
 			if run_manager:
 				run_manager.collect_material(String(drop.material_id), int(drop.amount))
+				if quality_battle:
+					quality_battle.runes.on_loot_collected(drop)
 			art.queue_free()
 			material_drops.remove_at(i)
 			continue
-		# Keep bob in visuals, never drift the logical point or shift its chunk.
-		var bob := 2.0 + sin(material_drop_float * 6.0 + i) * 1.4 if not flying else 0.0
-		art.offset.y = -(float(drop.get("height", 0.0)) + bob) / maxf(0.01, art.scale.y)
+		if not mirror_loot:
+			# Keep bob in visuals, never drift the logical point or shift its chunk.
+			var bob := 2.0 + sin(material_drop_float * 6.0 + i) * 1.4 if not flying else 0.0
+			art.offset.y = -(float(drop.get("height", 0.0)) + bob) / maxf(0.01, art.scale.y)
 
 
 func on_world_event_completed(chunk: Vector2i, at: Vector2) -> bool:
@@ -2016,7 +2218,25 @@ func record_greyford(event: String, data: Dictionary) -> void:
 		print("GREYFORD ", JSON.stringify({"event": event, "time": run_time,
 			"run_id": run_manager.ledger.run_id, "data": data}))
 
+func _quality_encounter_active() -> bool:
+	if is_instance_valid(boss):
+		return boss.preparation <= 0.0 and enemies.has(boss.entry)
+	# Sleeping enemies in distant streamed chunks cannot start a reaction.
+	var reach := 384.0
+	for runtime: SkillRuntime in alchemy_system.skills.runtimes:
+		reach = maxf(reach, runtime.range_px())
+	for enemy: Dictionary in enemies:
+		var body: Node2D = enemy.get("body")
+		if is_instance_valid(body) and float(enemy.get("hp", 0.0)) > 0.0 and player.position.distance_squared_to(body.position) <= reach * reach:
+			return true
+	return false
+
 func advance_combat_skills(delta: float, basic_attack_enabled := true) -> void:
+	if quality_battle:
+		talent_run.battle_clock += delta
+		quality_battle.advance(delta, _quality_encounter_active())
+		if ended or boss_death:
+			return
 	for equipped in workshop_loadout:
 		if not equipped.item.is_empty():
 			equipped.advance(delta, self, alchemy_system.skills, false)
@@ -2024,18 +2244,28 @@ func advance_combat_skills(delta: float, basic_attack_enabled := true) -> void:
 			return
 	_update_workshop_modifiers()
 	if basic_attack_enabled:
-		until_attack -= delta
+		until_attack -= delta * (quality_battle.runes.time_tick_factor("magic_bolt") if quality_battle else 1.0)
 		if until_attack <= 0:
 			var nearest: Dictionary = {}
-			var reach := 148.0
+			var reach := BASIC_BOLT_REACH
+			if quality_battle:
+				reach *= 1.0 + BASIC_BOLT_RUNES.stat_bonus("cast_range", quality_battle.runes.rank("magic_bolt", "cast_range"))
 			for entry in enemies:
 				var dist: float = player.position.distance_to(entry.body.position)
-				if dist < reach:
+				if dist < reach and _clip_terrain_bolt(player.position, entry.body.position).distance_squared_to(entry.body.position) < 0.20:
 					reach = dist
 					nearest = entry
 			if not nearest.is_empty():
 				until_attack = ORDINARY_PRESSURE.BOLT_INTERVAL
-				launch_basic_projectile(nearest)
+				var serial := 0
+				if quality_battle:
+					until_attack *= quality_battle.runes.cooldown_factor("magic_bolt")
+					serial = quality_battle.runes.cast_started("magic_bolt")
+				var split: bool = quality_battle != null and quality_battle.runes.rank("magic_bolt", "split", serial) > 0
+				launch_basic_projectile(nearest, serial, -1 if split else 0)
+				if split:
+					launch_basic_projectile(nearest, serial, 1)
+					quality_battle.runes.trigger("magic_bolt", "split", serial)
 	if ended or boss_death:
 		return
 	# 新技能系统：炼金能力改造 + 元素联动（替换旧 brew.cast_equipped）
@@ -2062,20 +2292,34 @@ func update_field_hint() -> void:
 	if pickup_notice_time > 0.0:
 		hint.text = pickup_notice if pickup_notice.begins_with("发现") else "获得  %s   ·   本局素材 %d" % [pickup_notice, _run_mat_total()]
 		return
-	hint.text = "WASD 移动   ·   Space 闪避   ·   自动攻击   ·   素材 %d" % _run_mat_total()
+	hint.text = "" if quality_battle else "WASD 移动   ·   Space 闪避   ·   自动攻击   ·   素材 %d" % _run_mat_total()
 
 func _run_mat_total() -> int:
 	return run_manager.ledger.total() if (run_manager and run_manager.ledger) else 0
 
-func launch_basic_projectile(target: Dictionary) -> void:
+func launch_basic_projectile(target: Dictionary, serial := 0, visual_branch := 0) -> void:
 	if ended or boss_death or not enemies.has(target) or not is_instance_valid(target.get("body")):
 		return
 	var state := {"kind":"projectile", "skill_id":"magic_bolt", "pos":player.position,
-		"target":target, "left":2.0, "finished":false, "damage":basic_bolt_damage(),
+		"target":target, "speed":BASIC_BOLT_SPEED, "left":2.0, "finished":false, "damage":basic_bolt_damage() * talent_run.attack_scale(),
 		"pierce":alchemy_system.skills.combo_rules.rune(&"magic_bolt", &"pierce")}
+	if quality_battle:
+		state.serial = serial
+		state.visual_branch = visual_branch
+		state.origin = player.position
+		state.direction = player.position.direction_to(target.body.position)
+		state.attribute = SKILLS.ATTRIBUTE_AETHER
+		state.damage *= quality_battle.runes.power_factor("magic_bolt")
+		state.damage *= 1.0 + BASIC_BOLT_RUNES.stat_bonus("damage_up", quality_battle.runes.rank("magic_bolt", "damage_up", serial))
+		var speed_factor := 1.0 + BASIC_BOLT_RUNES.stat_bonus("shot_speed", quality_battle.runes.rank("magic_bolt", "shot_speed", serial))
+		state.speed *= speed_factor
+		state.left /= speed_factor
+		state.rear_limit = quality_battle.runes.rank("magic_bolt", "pierce", serial)
+		state.pierce = state.rear_limit > 0
+		state.hit_ids = [target.body.get_instance_id()]
 	basic_projectiles.append(state)
 	play_skill_fx({"skill_id":"magic_bolt", "event":"cast", "from":player.position,
-		"target":target.body.position, "color":Color(0.65, 0.30, 1.00), "speed":620.0, "state":state})
+		"target":target.body.position, "color":Color(0.65, 0.30, 1.00), "speed":state.speed, "state":state})
 
 func advance_basic_projectiles(delta: float) -> void:
 	for index in range(basic_projectiles.size() - 1, -1, -1):
@@ -2093,27 +2337,47 @@ func advance_basic_projectiles(delta: float) -> void:
 		else:
 			var start: Vector2 = state.pos
 			var direction := start.direction_to(target.body.position)
-			var goal := start.move_toward(target.body.position, 620.0 * delta)
-			state.pos = _clip_combo_segment(start, goal) if state.pierce else goal
+			state.direction = direction
+			var speed := float(state.get("speed", BASIC_BOLT_SPEED))
+			var goal := start.move_toward(target.body.position, speed * delta)
+			state.pos = _clip_combo_segment(start, goal) if state.pierce else _clip_terrain_bolt(start, goal)
 			var distance_to_target := (state.pos as Vector2).distance_to(target.body.position)
 			if not (state.pos as Vector2).is_equal_approx(goal):
 				state.finished = true
-			elif distance_to_target <= (0.001 if state.pierce else 18.0):
+			elif distance_to_target <= (0.001 if state.pierce else float(target.get("event_hit_radius",18.0))):
 				state.finished = not bool(state.get("pierce", false)) or direction.is_zero_approx()
 				if not state.finished:
 					state.pos = target.body.position
 					state.onward = direction
-					state.left = 144.0 / 620.0
+					state.left = (144.0 + 64.0 * maxi(0, int(state.get("rear_limit", 1)) - 1)) / speed
 				play_skill_fx({"skill_id":"magic_bolt", "event":"impact", "from":state.pos,
 					"target":target.body.position, "color":Color(0.65, 0.30, 1.00), "state":state})
-				damage_enemy(target, float(state.damage))
+				_apply_bolt_hit(target, float(state.damage), state, false)
 		if state.finished and index < basic_projectiles.size() and is_same(basic_projectiles[index], state):
 			basic_projectiles.remove_at(index)
+
+func _apply_bolt_hit(entry: Dictionary, raw: float, state: Dictionary, rear: bool) -> void:
+	if state.get("talent_joint", false) or not quality_battle:
+		damage_enemy(entry, raw)
+		return
+	var serial := int(state.get("serial", 0))
+	var before := float(entry.get("hp", 0.0))
+	var contact: Vector2 = entry.body.position
+	var amount := quality_battle.runes.before_hit("magic_bolt", entry, raw, serial)
+	var effective := damage_with_vulnerability(entry, amount)
+	var actual := damage_enemy(entry, amount)
+	quality_battle.runes.after_hit("magic_bolt", entry, before, effective, actual, serial)
+	if actual > 0.0:
+		play_skill_fx({"skill_id":"quality_contact_fx", "event":"bolt_hit", "from":contact, "target":contact,
+			"state":{"attribute":SKILLS.ATTRIBUTE_AETHER, "direction":state.get("direction", Vector2.RIGHT), "rear":rear}})
+		quality_battle.runes.on_primary_effect("magic_bolt", serial)
+		if rear:
+			quality_battle.runes.trigger("magic_bolt", "pierce", serial)
 
 func _advance_piercing_bolt(state: Dictionary, delta: float) -> void:
 	var start: Vector2 = state.pos
 	var direction: Vector2 = state.onward
-	var goal: Vector2 = start + direction * minf(delta, maxf(0.0, float(state.left) + delta)) * 620.0
+	var goal: Vector2 = start + direction * minf(delta, maxf(0.0, float(state.left) + delta)) * float(state.get("speed", BASIC_BOLT_SPEED))
 	var end := _clip_combo_segment(start, goal)
 	state.pos = end
 	state.finished = not end.is_equal_approx(goal) or state.left <= 0.0
@@ -2125,6 +2389,8 @@ func _advance_piercing_bolt(state: Dictionary, delta: float) -> void:
 	for enemy: Dictionary in enemies:
 		if is_same(enemy, state.target) or not is_instance_valid(enemy.get("body")) or float(enemy.get("hp", 0)) <= 0:
 			continue
+		if quality_battle and state.hit_ids.has(enemy.body.get_instance_id()):
+			continue
 		var offset: Vector2 = enemy.body.position - start
 		var along := offset.dot(direction)
 		if along < 0 or along > distance or absf(offset.cross(direction)) > 12.0 or along >= best:
@@ -2135,10 +2401,14 @@ func _advance_piercing_bolt(state: Dictionary, delta: float) -> void:
 		next = enemy
 		best = along
 	if not next.is_empty():
-		state.rear_hit = true
+		if quality_battle:
+			state.hit_ids.append(next.body.get_instance_id())
+			state.rear_hit = state.hit_ids.size() - 1 >= int(state.rear_limit)
+		else:
+			state.rear_hit = true
 		play_skill_fx({"skill_id":"magic_bolt", "event":"impact", "from":start + direction * best,
 			"target":next.body.position, "color":Color(0.65, 0.30, 1.00), "state":state})
-		damage_enemy(next, float(state.damage) * 0.70)
+		_apply_bolt_hit(next, float(state.damage) * 0.70, state, true)
 
 func clear_combat_effects() -> void:
 	for recipes in [star_recipes, crystal_recipes, aether_recipes]:
@@ -2160,6 +2430,11 @@ func clear_combat_effects() -> void:
 		if is_instance_valid(visual.node):
 			visual.node.queue_free()
 	fallback_skill_visuals.clear()
+	for popup in _combat_popups:
+		if is_instance_valid(popup):
+			popup.hide()
+			popup.queue_free()
+	_combat_popups.clear()
 	if is_instance_valid(combo_fx_canvas):
 		combo_fx_canvas.clear_effects()
 	if is_instance_valid(effects):
@@ -2227,6 +2502,11 @@ func capture_run() -> Dictionary:
 		"player_cooldown": player.cooldown, "player_dash_slots": player.dash_recharge_slots(), "legacy_brew": {}, "outdoor": {}}
 	for key in ["hp", "xp", "level", "coins", "kills", "run_time", "until_attack", "hurt_cooldown", "inventory", "first_brew", "opening_supply_eligible"]:
 		state[key] = get(key).duplicate(true) if get(key) is Array else get(key)
+	if quality_battle:
+		state.quality_battle = quality_battle.snapshot()
+		state.talent_run = talent_run.capture()
+	if quality_gathering:
+		state.gathering = quality_gathering.snapshot()
 	state.skill_points = skill_points
 	state.level_alchemy_pending = _level_alchemy_pending
 	state.level_alchemy_remaining = _level_alchemy_remaining
@@ -2234,8 +2514,11 @@ func capture_run() -> Dictionary:
 	state.paced_kills = paced_kills
 	state.kills_by_kind = kills_by_kind.duplicate()
 	for runtime in alchemy_system.skills.runtimes:
-		state.skills.append({"id":runtime.skill_id, "level":runtime.level, "cooldown":runtime.cooldown_left,
-			"cooldown_total":runtime.cooldown_total, "config":runtime.config.duplicate(true)})
+		var saved_skill := {"id":runtime.skill_id, "cooldown":runtime.cooldown_left,
+			"cooldown_total":runtime.cooldown_total, "config":runtime.config.duplicate(true)}
+		if not quality_battle:
+			saved_skill.level = runtime.level
+		state.skills.append(saved_skill)
 	for key in ["pills", "equipped", "bag", "cooldowns"]:
 		state.legacy_brew[key] = brew.get(key).duplicate(true)
 	if is_instance_valid(hd_view):
@@ -2261,7 +2544,7 @@ func restore_run(state: Dictionary) -> void:
 			set(key, state[key])
 	# Old checkpoints may carry more life than the current playtest cap. Keep
 	# the amount below the cap verbatim; staging into a Boss never heals.
-	hp = clampf(hp, 0.0, MAX_HP)
+	hp = clampf(hp, 0.0, max_health())
 	skill_points = maxi(0, int(state.get("skill_points", 0)))
 	paced_kills = maxi(0, int(state.get("paced_kills", 0)))
 	kills_by_kind = state.get("kills_by_kind", {}).duplicate()
@@ -2274,10 +2557,13 @@ func restore_run(state: Dictionary) -> void:
 	run_manager.ledger.materials = state.materials.duplicate(true)
 	run_manager.ledger.settlement_status = state.settlement_status
 	for item in state.skills:
-		if alchemy_system.skills.add_skill(item.id):
+		if (quality_battle and alchemy_system.skills.runtime_for(item.id) != null) or (not quality_battle and alchemy_system.skills.add_skill(item.id)):
 			var runtime: SkillRuntime = alchemy_system.skills.runtime_for(item.id)
-			runtime.level = int(item.level)
-			runtime.config = item.config.duplicate(true)
+			if quality_battle:
+				alchemy_system.skills.restore_quality_progress(runtime, item.get("config", {}))
+			else:
+				runtime.level = int(item.level)
+				runtime.config = item.config.duplicate(true)
 			runtime.cooldown_left = float(item.cooldown)
 			runtime.cooldown_total = maxf(runtime.cooldown_left, float(item.get("cooldown_total", runtime.cooldown())))
 	alchemy_system.skills.chain_cooldowns.clear()
@@ -2306,7 +2592,7 @@ func on_brew_settled(accepted: bool, result: Dictionary) -> void:
 func present_level_gain(points_gained: int = 1) -> void:
 	if not stage_active or ended:
 		return
-	_level_alchemy_pending = skill_points > 0 and has_free_skill_slot()
+	_level_alchemy_pending = quality_battle.runes.has_pending() if quality_battle else skill_points > 0 and has_free_skill_slot()
 	_level_alchemy_remaining = LEVEL_ALCHEMY_AUTO_DELAY if _level_alchemy_pending else 0.0
 	if is_instance_valid(level_feedback):
 		level_feedback.play(level, points_gained)
@@ -2319,6 +2605,10 @@ func level_camera_shake() -> Vector2:
 	if not stage_active or ended or world_controls_blocked() or get_tree().paused:
 		return Vector2.ZERO
 	var offset: Vector2 = level_feedback.shake_offset() if is_instance_valid(level_feedback) else Vector2.ZERO
+	if quality_battle and quality_battle.impact_time_left > 0.0:
+		var progress: float = 1.0 - quality_battle.impact_time_left / 0.26
+		var weight := float({"star":6.0, "tide":3.5, "crystal":6.5, "aether":2.5}.get(quality_battle.last.get("family"), 0))
+		offset += Vector2(sin(progress * 19.0), cos(progress * 24.0)) * weight * pow(1.0 - progress, 2.0)
 	if portal_ready and boss_gate_reveal_age < 0.76:
 		# A single heavy kick with a quickly dying tail, independent of level-up shake.
 		var t := boss_gate_reveal_age
@@ -2327,6 +2617,8 @@ func level_camera_shake() -> Vector2:
 	return offset.limit_length(28.0)
 
 func skill_alchemy_open() -> bool:
+	if quality_battle:
+		return is_instance_valid(quality_rune_panel) and quality_rune_panel.visible
 	return is_instance_valid(skill_alchemy_panel) and skill_alchemy_panel.visible
 
 func _skill_economy_available() -> bool:
@@ -2336,6 +2628,8 @@ func _skill_economy_available() -> bool:
 		and not (is_instance_valid(portal_dialog) and portal_dialog.visible)
 
 func can_open_skill_alchemy() -> bool:
+	if quality_battle:
+		return _skill_economy_available() and is_instance_valid(quality_rune_panel) and not _story_queue_overlay_open() and (not get_tree().paused or skill_alchemy_open())
 	return _skill_economy_available() and is_instance_valid(skill_alchemy_panel) \
 		and not _story_queue_overlay_open() and (not get_tree().paused or skill_alchemy_open()) and (skill_points > 0 or not skill_draft.is_empty())
 
@@ -2350,7 +2644,7 @@ func _cancel_level_alchemy_open() -> void:
 func _maybe_open_level_alchemy(delta: float) -> bool:
 	if not _level_alchemy_pending:
 		return false
-	if skill_points <= 0 or not has_free_skill_slot():
+	if (quality_battle and not quality_battle.runes.has_pending()) or (not quality_battle and (skill_points <= 0 or not has_free_skill_slot())):
 		_cancel_level_alchemy_open()
 		return false
 	_level_alchemy_remaining = move_toward(_level_alchemy_remaining, 0.0, maxf(0.0, delta))
@@ -2360,6 +2654,16 @@ func _maybe_open_level_alchemy(delta: float) -> bool:
 	return toggle_skill_alchemy()
 
 func toggle_skill_alchemy() -> bool:
+	if quality_battle:
+		if skill_alchemy_open():
+			quality_rune_panel.close()
+			return true
+		if not can_open_skill_alchemy() or not quality_rune_panel.open_for(quality_battle.runes):
+			return false
+		_cancel_level_alchemy_open()
+		_skill_alchemy_in_charge_of_pause = true
+		get_tree().paused = true
+		return true
 	if skill_alchemy_open():
 		if skill_alchemy_panel.is_closing():
 			skill_alchemy_panel.reverse_close()
@@ -2383,7 +2687,7 @@ func _release_skill_alchemy_pause() -> void:
 			tree.paused = false
 
 func can_skill_point_upgrade(skill_id: StringName) -> bool:
-	if skill_points <= 0 or not _skill_economy_available() or (get_tree().paused and not skill_alchemy_open()):
+	if quality_battle or skill_points <= 0 or not _skill_economy_available() or (get_tree().paused and not skill_alchemy_open()):
 		return false
 	var runtime: SkillRuntime = alchemy_system.skills.runtime_for(skill_id)
 	return runtime != null and runtime.level < UpgradeManager.MAX_SKILL_LEVEL
@@ -2397,7 +2701,7 @@ func spend_skill_point_upgrade(skill_id: StringName) -> bool:
 	return true
 
 func can_roll_skill_draft() -> bool:
-	return _skill_economy_available() and skill_alchemy_open() and skill_points > 0 \
+	return not quality_battle and _skill_economy_available() and skill_alchemy_open() and skill_points > 0 \
 		and alchemy_system.upgrades.can_roll_new()
 
 func roll_skill_draft() -> bool:
@@ -2415,7 +2719,7 @@ func roll_skill_draft() -> bool:
 	return true
 
 func learn_draft_skill(skill_id: StringName, replace_id: StringName = &"") -> bool:
-	if not _skill_economy_available() or not skill_alchemy_open() \
+	if quality_battle or not _skill_economy_available() or not skill_alchemy_open() \
 		or not skill_draft.any(func(entry: Dictionary) -> bool: return StringName(entry.skill_id) == skill_id):
 		return false
 	var skills: SkillManager = alchemy_system.skills
@@ -2432,7 +2736,7 @@ func learn_draft_skill(skill_id: StringName, replace_id: StringName = &"") -> bo
 
 # Only legacy saved Quick Alchemy choices use this former route.
 func apply_upgrade(pick: Dictionary) -> void:
-	if alchemy_system:
+	if alchemy_system and not quality_battle:
 		alchemy_system.apply_upgrade(pick)
 		upgrades_chosen += 1
 
@@ -2452,6 +2756,13 @@ func on_synergy_effect(syn: Dictionary, at: Vector2) -> void:
 # info: {"skill_id", "event", "from", "target", "color", "radius", "speed", "split_side", "state"}
 func play_skill_fx(info: Dictionary) -> void:
 	var skill_id: String = String(info.get("skill_id", ""))
+	if skill_id == "magic_bolt" and info.get("state", {}).has("serial"):
+		if info.event != "cast":
+			return # The real damage receipt owns the impact art.
+		info = info.duplicate()
+		skill_id = "quality_contact_fx"
+		info.skill_id = skill_id
+		info.event = "bolt_flight"
 	if SIMPLE_FAMILY_FX.supports(skill_id):
 		if not ended and not boss_death:
 			if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view):
@@ -2661,11 +2972,11 @@ func advance_fallback_skill_visuals(delta: float) -> void:
 				fallback_skill_visuals.remove_at(index)
 
 func skill_action_context() -> Dictionary:
-	return {"moving":player.walked_this_frame and not player.locked,
+	return {"player":player, "moving":player.walked_this_frame and not player.locked,
 		"walk_from":player.walk_from, "move_from":player.ordinary_from, "move_to":player.ordinary_to,
 		"ordinary_motion":player.ordinary_motion and not player.locked, "forced_motion":player.forced_motion,
-		"walk_speed":player.WALK_SPEED * player.walk_speed_scale, "dodge_ready":player.has_dash_charge(),
-		"facing":player.direction, "missing_health":maxf(0.0, MAX_HP - hp),
+		"walk_speed":player.WALK_SPEED * player.walk_speed_scale * player.talent_walk_scale, "dodge_ready":player.has_dash_charge(),
+		"facing":player.direction, "missing_health":maxf(0.0, max_health() - hp),
 		"heal":heal_player, "bounds":Rect2() if is_infinite_field() else player.movement_bounds,
 		"heal_feedback":_show_restored_health,
 		"clip_segment":_clip_combo_segment, "clip_walk":_clip_combo_walk,
@@ -2787,10 +3098,19 @@ func _interrupt_combo_attack(entry: Dictionary, token: int, recovery: float) -> 
 	entry.windup = body.windup_snapshot()
 	return true
 
+func max_health() -> float:
+	return MAX_HP + talent_run.extra_health()
+
+func skill_damage_multiplier() -> float:
+	return talent_run.attack_scale()
+
+func damage_combat_action(entry: Dictionary, amount: float) -> float:
+	return damage_enemy(entry,amount*skill_damage_multiplier())
+
 func heal_player(amount: float) -> float:
 	if not stage_active or not combat or ended or boss_death or hp <= 0.0 or amount <= 0.0:
 		return 0.0
-	var restored := minf(amount, maxf(0.0, MAX_HP - hp))
+	var restored := minf(amount, maxf(0.0, max_health() - hp))
 	hp += restored
 	return restored
 
@@ -2814,10 +3134,16 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 	var received := after_coat - mica
 	if received > 0.0 and aether_recipes.is_guarding():
 		received = aether_recipes.intercept_damage(received, player.position, enemies, skill_action_context())
+	if quality_battle:
+		var toward_attacker: Vector2 = player.position.direction_to(source.position) if is_instance_valid(source) else -knock_direction.normalized()
+		received = quality_battle.runes.absorb_damage(received, toward_attacker)
+		received = quality_battle.effects.incoming(received)
 	var previous_hp := hp
 	hp = maxf(0.0, hp - received)
 	if hp < previous_hp:
 		last_hp_loss_frame = Engine.get_physics_frames()
+		if quality_battle:
+			quality_battle.runes.on_player_hurt(previous_hp - hp)
 	if not coat.is_empty():
 		var text := "雷衣 减伤 %.1f" % (amount - after_coat)
 		var gold := Color("#ffde87")
@@ -2828,6 +3154,8 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 	if skill_mobility:
 		skill_mobility.interrupt_dew()
 	player.show_hurt()
+	if hp <= 0 and _talent_revive():
+		return true
 	if hp <= 0:
 		player.show_death()
 		finish(false)
@@ -2838,6 +3166,82 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 		if not coat.is_empty():
 			independent_guard.counter(player.position, source, enemies, float(coat.counter_damage), skill_action_context())
 	return true
+
+func resonance_settle_debt(amount: float) -> void:
+	if amount <= 0.0 or ended or hp <= 0.0 or boss_death:
+		return
+	var lost := minf(hp, amount)
+	hp -= lost
+	last_hp_loss_frame = Engine.get_physics_frames()
+	quality_battle.runes.on_player_hurt(lost)
+	player.show_hurt()
+	if hp <= 0.0 and not _talent_revive():
+		player.show_death()
+		finish(false)
+
+func resonance_hit_receipt(entry: Dictionary, cast: Dictionary, before: float, uncapped: float, actual: float) -> void:
+	if quality_battle and actual > 0.0 and not cast.is_empty() and not cast.get("resonance_derived", false):
+		quality_battle.effects.hit(String(cast.get("skill_id", "")), cast, entry, before, uncapped, actual)
+
+func _talent_skill_hit(entry: Dictionary, cast: Dictionary, dealt: float) -> void:
+	if not quality_battle or dealt <= 0.0 or not talent_run.joint_hit(entry, String(cast.get("skill_id", "")), quality_battle.active):
+		return
+	var state := {"kind":"projectile", "skill_id":"magic_bolt", "pos":player.position,
+		"target":entry, "left":2.0, "finished":false, "pierce":false, "talent_joint":true,
+		"damage":0.5 * basic_bolt_damage() * talent_run.attack_scale()}
+	basic_projectiles.append(state)
+	play_skill_fx({"skill_id":"magic_bolt", "event":"cast", "from":player.position,
+		"target":entry.body.position, "color":Color("#edbd82"), "speed":620.0, "state":state})
+	_queue_quality_checkpoint()
+
+func _talent_enemy_defeated(entry: Dictionary, at: Vector2) -> void:
+	if not quality_battle:
+		return
+	var material := talent_run.record_defeat(entry, quality_battle.active)
+	if not material.is_empty():
+		var drop := spawn_material_drop(at, material, 1)
+		drop.quality_source = "%s:elite:%d" % [run_manager.run_id, talent_run.elite_drops]
+	if not material.is_empty() or talent_run.prep.get("has_incubator", false) or talent_run.prep.get("bounty_skill", "") != "":
+		_queue_quality_checkpoint()
+
+func _talent_revive() -> bool:
+	if not quality_battle or not talent_run.ranks.get("c5", 0) or talent_run.revived:
+		return false
+	talent_run.revived = true
+	hp = ceilf(max_health() * 0.30)
+	hurt_cooldown = 1.0
+	player.knockback_time = 0.0
+	for enemy in enemies:
+		var body: Node2D = enemy.get("body")
+		if not is_instance_valid(body) or talent_run.strong_enemy(enemy) or enemy.get("anchored", false) or enemy.get("rewinding", false):
+			continue
+		var offset: Vector2 = body.position - player.position
+		if offset.length() > 3.0 * SKILLS.UNIT:
+			continue
+		var away: Vector2 = offset.normalized() if not offset.is_zero_approx() else Vector2.RIGHT
+		var destination := _clip_combo_walk(body.position, body.position + away * 2.0 * SKILLS.UNIT)
+		if body is CharacterBody2D:
+			body.move_and_collide(destination - body.position)
+		else:
+			body.position = destination
+	burst(player.position, Color("#e4bd8e"))
+	_show_restored_health(hp, player.position)
+	_queue_quality_checkpoint()
+	return true
+
+func talent_discover_site(site: String) -> void:
+	if quality_battle and talent_run.discover(site, run_manager.run_id, quality_battle.runes):
+		_queue_quality_checkpoint()
+
+func talent_site_caption(site: String) -> String:
+	var name_text := talent_run.compass_name(site)
+	return " · 罗盘：" + name_text if not name_text.is_empty() else ""
+
+func talent_complete_site(site: String, combat_encounter := true) -> void:
+	if quality_battle and combat_encounter:
+		quality_battle.offer_catalyst(false)
+	if quality_battle and talent_run.complete(site, run_manager.run_id, quality_battle.runes):
+		_queue_quality_checkpoint()
 
 func xp_needed() -> int:
 	return ORDINARY_PRESSURE.xp_needed(level)
@@ -2941,13 +3345,24 @@ func add_enemy_at(row: ENEMY_ROW, at: Vector2, hp_scale := 1.0, ordinary_spawn :
 func fire_web(at: Vector2, direction: Vector2, kind: int = FIELD_ENEMY.Kind.SPIDER,
 		damage_multiplier := 1.0, source: Node2D = null) -> void:
 	if kind == FIELD_ENEMY.Kind.MUSHROOM:
-		spore_patches.append({"id": _next_hazard_id, "position": at, "remaining": 2.8,
-			"next_hit": 0.32, "damage_multiplier": damage_multiplier, "source": source})
+		var patch := {"id": _next_hazard_id, "position": at, "remaining": 2.8,
+			"next_hit": 0.32, "damage_multiplier": damage_multiplier, "source": source}
+		spore_patches.append(patch)
+		if is_instance_valid(hd_view):
+			var ground_point := actors.to_local(at)
+			play_skill_fx({"skill_id":HAZARD_INK.SPORE_FX, "event":"deposit", "from":ground_point, "target":ground_point,
+				"state":{"patch":patch, "radius":FIELD_ENEMY.SPORE_RADIUS, "cleanser":skill_mobility.independent if skill_mobility else null}})
 		_next_hazard_id += 1
 	else:
 		var water := kind == FIELD_ENEMY.Kind.WATER_SPIRIT
+		var resonance_speed := 1.0
+		if quality_battle and is_instance_valid(source):
+			for entry: Dictionary in enemies:
+				if entry.get("body") == source:
+					resonance_speed = quality_battle.effects.projectile_factor(entry, true)
+					break
 		web_shots.append({"position": at, "direction": direction, "remaining": 1.0 if water else 1.15,
-			"water": water, "damage_multiplier": damage_multiplier, "source": source})
+			"water": water, "damage_multiplier": damage_multiplier, "source": source, "resonance_speed":resonance_speed})
 	web_layer.queue_redraw()
 
 func advance_webs(delta: float) -> void:
@@ -2960,7 +3375,9 @@ func advance_webs(delta: float) -> void:
 	for i in range(web_shots.size() - 1, -1, -1):
 		var shot := web_shots[i]
 		var at: Vector2 = shot.position
-		var speed := 330.0 if shot.water else 280.0
+		var speed := (330.0 if shot.water else 280.0) * float(shot.get("resonance_speed", 1.0))
+		if quality_battle:
+			speed *= quality_battle.runes.projectile_speed_scale(actors.to_local(at))
 		var step: Vector2 = shot.direction * speed * minf(delta, shot.remaining)
 		var goal := at + step
 		var ray := PhysicsRayQueryParameters2D.create(at, goal, 1)
@@ -3003,6 +3420,8 @@ func advance_spores(delta: float) -> void:
 
 func clear_webs() -> void:
 	web_shots.clear()
+	for patch in spore_patches:
+		patch.remaining = 0.0
 	spore_patches.clear()
 	if is_instance_valid(web_layer):
 		web_layer.queue_redraw()
@@ -3026,13 +3445,30 @@ func _reflect_enemy_shots(delta: float) -> void:
 	var flying: Array[Dictionary] = []
 	for shot in web_shots:
 		flying.append({"owner":web_shots, "shot":shot, "pos":actors.to_local(shot.position),
-			"direction":shot.direction, "speed":330.0 if shot.water else 280.0, "left":shot.remaining})
+			"direction":shot.direction, "speed":(330.0 if shot.water else 280.0) * float(shot.get("resonance_speed",1.0)), "left":shot.remaining})
 	if is_instance_valid(boss):
 		for shot: Dictionary in boss.shots:
 			if float(shot.fade) < 0.0:
 				flying.append({"owner":boss.shots, "shot":shot, "pos":shot.point,
 					"direction":shot.direction, "speed":boss.SHOT_SPEED, "left":shot.life,
 					"clip":_clip_boss_combo_shot})
+	if player.dodge > 0.0 and talent_run.ranks.get("c3", 0) and not player.forced_motion:
+		for index in range(flying.size() - 1, -1, -1):
+			var flight := flying[index]
+			if flight.shot.get("uncancellable", false):
+				continue
+			var start: Vector2 = flight.pos
+			var pace := float(quality_battle.runes.projectile_speed_scale(start)) if quality_battle else 1.0
+			var end: Vector2 = start + flight.direction * float(flight.speed) * minf(delta, float(flight.left)) * pace
+			end = flight.clip.call(start, end) if flight.has("clip") else _clip_terrain_bolt(start, end)
+			var before: Vector2 = player.ordinary_from if player.ordinary_motion else player.position
+			var relative_start := start - before
+			var relative_end: Vector2 = end - player.position
+			var nearest := relative_start if relative_start.is_equal_approx(relative_end) else Geometry2D.get_closest_point_to_segment(Vector2.ZERO, relative_start, relative_end)
+			if nearest.length_squared() <= 225.0:
+				flight.owner.erase(flight.shot)
+				flying.remove_at(index)
+				burst(end, Color("#cfad81"))
 	independent_guard.intercept(delta, player.position, flying, skill_action_context())
 
 func _clip_boss_combo_shot(from: Vector2, target: Vector2) -> Vector2:
@@ -3053,6 +3489,8 @@ func draw_webs() -> void:
 	for shot in web_shots:
 		var at := web_layer.to_local(shot.position)
 		var direction: Vector2 = shot.direction
+		if float(shot.get("resonance_speed", 1.0)) < 1.0:
+			web_layer.draw_line(at - direction * 25.0, at - direction * 7.0, Color("#66c6c4ad"), 3.0, true)
 		if shot.water:
 			web_layer.draw_line(at - direction * 18.0, at, Color("#319bcf"), 5.0, true)
 			web_layer.draw_circle(at, 6.0, Color("#48c2fb"))
@@ -3079,20 +3517,28 @@ func damage_brew_enemy(entry: Dictionary, damage: float, slow_seconds: float, sl
 					cloud.queue_free())
 		else:
 			burst(entry.body.position, color)
-	return damage_enemy(entry, damage)
+	return damage_combat_action(entry, damage)
 
 func _damage_combo_enemy(_combo_id: StringName, entry: Dictionary, amount: float) -> bool:
 	if ended or boss_death or not enemies.has(entry) or amount <= 0.0 or float(entry.get("hp", 0.0)) <= 0.0:
 		return false
-	return damage_enemy(entry, amount) > 0.0
+	return damage_combat_action(entry, amount) > 0.0
 
 func damage_enemy(entry: Dictionary, damage: float) -> float:
+	var cast: Dictionary = entry.get("_family_cast", {})
+	entry.erase("_family_cast")
 	if ended or boss_death or not enemies.has(entry) or damage <= 0.0 or float(entry.get("hp", 0.0)) <= 0.0:
 		return 0.0
-	damage = damage_with_vulnerability(entry, damage)
+	damage = apply_skill_vulnerability(entry, damage)
 	var body: Node2D = entry.body
-	var dealt := minf(damage, float(entry.hp))
+	var before := float(entry.hp)
+	var dealt := minf(damage, before)
 	entry.hp -= dealt
+	_talent_skill_hit(entry, cast, dealt)
+	FAMILY_HITS.resolve(self, entry, cast, dealt)
+	resonance_hit_receipt(entry, cast, before, damage, dealt)
+	if not enemies.has(entry):
+		return dealt
 	show_enemy_hit_feedback(entry, dealt)
 	if entry.hp > 0:
 		if hit_sound_cooldown <= 0.0:
@@ -3100,7 +3546,15 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 			hit_sound_cooldown = .07
 		return dealt
 	var at := body.position
+	if quality_battle:
+		quality_battle.effects.enemy_died(entry)
+		if entry.get("elite",false) and not entry.get("boss", false):
+			quality_battle.offer_catalyst(true)
 	enemies.erase(entry)
+	_talent_enemy_defeated(entry, at)
+	if quality_gathering:
+		quality_gathering.defeated(entry, at)
+	FAMILY_HITS.on_death(self, entry)
 	if world_events:
 		world_events.enemy_defeated(entry, at)
 	if alchemy_system and alchemy_system.skills:
@@ -3129,11 +3583,10 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 		WORLD_EVENT_ARRIVAL.retire(entry)
 	var death: Tween = body.play_death()
 	death.finished.connect(remove_defeated.bind(body), CONNECT_ONE_SHOT)
-	# 素材掉落（V1.1 第3章）：按掉落表生成，自动拾取写入本局账本
 	var ordinary_spawn: bool = entry.get("ordinary_spawn", false)
 	if ordinary_spawn:
 		paced_kills += 1
-	if not ordinary_spawn or paced_kills % enemy_config.normal_material_every == 0:
+	if DROP_TABLE.TEST_ALL_MATERIALS or entry.get("expedition_elite", false) or not ordinary_spawn or paced_kills % enemy_config.normal_material_every == 0:
 		drop_materials(at, entry.get("elite", false), body.kind == FIELD_ENEMY.Kind.MUSHROOM)
 	if kills == 8 and opening_supply_eligible:
 		for i in 3:
@@ -3149,59 +3602,76 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 func show_enemy_hit_feedback(entry: Dictionary, damage: float) -> void:
 	var body: Node2D = entry.body
 	if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view):
-		hd_view.world_view.show_damage_feedback(body.position, damage)
+		hd_view.world_view.show_damage_feedback(body.position, damage, basic_bolt_damage())
 	else:
 		show_damage_number(body.position, damage)
-	if entry.boss:
+	if entry.boss and is_instance_valid(boss) and body == boss.body:
 		boss.show_hurt()
-	else:
+	elif body.has_method("show_hurt"):
 		body.show_hurt()
 
 func remove_defeated(body: Node2D) -> void:
 	defeated_art.erase(body)
 	body.queue_free()
 
+func apply_skill_vulnerability(entry: Dictionary, damage: float) -> float:
+	if quality_battle:
+		return alchemy_system.skills.quality_vulnerable_damage(entry, damage)
+	return damage_with_vulnerability(entry, damage)
+
 func damage_with_vulnerability(entry: Dictionary, damage: float) -> float:
 	if alchemy_system and alchemy_system.skills:
 		return damage * alchemy_system.skills.brittle_damage_multiplier(entry)
 	return damage
 
-func show_damage_number(at: Vector2, damage: float) -> void:
-	show_combat_text(at, "−%d" % ceili(damage), Color(0.91, 1.0, .77))
+var _combat_popups: Array[Label] = []
+var _combat_popup_serial := 0
 
-func show_combat_text(at: Vector2, message: String, color: Color) -> void:
+func show_damage_number(at: Vector2, damage: float) -> void:
+	if damage <= 0.0:
+		return
+	var look := FLOAT_TEXT.classify(damage,basic_bolt_damage())
+	show_combat_text(at,look.text,look.ink,look)
+
+func show_combat_text(at: Vector2, message: String, color: Color, look := {}) -> void:
+	var tier := int(look.get("tier",FLOAT_TEXT.Tier.STATUS))
+	if not FLOAT_TEXT.admit(_combat_popups,tier):
+		return
 	var label := Label.new()
+	label.set_meta(&"combat_text_tier",tier)
+	label.z_index = tier
 	label.text = message
-	label.add_theme_font_size_override("font_size", 18)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color(.06, .09, .06, .85))
-	label.add_theme_constant_override("outline_size", 3)
+	var font_px := roundi(18.0 * float(look.get("size",1.0)))
+	label.add_theme_font_size_override("font_size",font_px)
+	label.add_theme_color_override("font_color",color)
+	label.add_theme_color_override("font_outline_color",FLOAT_TEXT.UMBER)
+	label.add_theme_constant_override("outline_size",4 if tier == FLOAT_TEXT.Tier.BURST else 3)
+	if tier in [FLOAT_TEXT.Tier.BURST,FLOAT_TEXT.Tier.HEAVY]:
+		label.add_theme_font_override("font",FLOAT_TEXT.face(tier))
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	effects.add_child(label)
-	label.position = at - Vector2(label.get_combined_minimum_size().x * 0.5, 76.0)
-	var tween := label.create_tween().set_parallel(true)
-	tween.tween_property(label, "position:y", label.position.y - 22.0, .52).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(label, "modulate:a", 0.0, .52)
-	tween.chain().tween_callback(label.queue_free)
+	label.pivot_offset = label.get_combined_minimum_size() * .5
+	var offset := FLOAT_TEXT.drift(_combat_popup_serial) if not look.is_empty() else 0.0
+	_combat_popup_serial += 1
+	label.position = at + Vector2(offset - label.pivot_offset.x,-76.0)
+	var center := label.position + label.pivot_offset
+	var occupied: Array[Rect2] = []
+	for previous in _combat_popups:
+		occupied.append(Rect2(previous.position - center, previous.pivot_offset * 2.0))
+	label.position += FLOAT_TEXT.clear_lane(label.pivot_offset * 2.0, occupied)
+	_combat_popups.append(label)
+	var rise := 35.0 if tier == FLOAT_TEXT.Tier.BURST else (27.0 if tier == FLOAT_TEXT.Tier.HEAVY else 22.0)
+	FLOAT_TEXT.animate(label,label.position + Vector2(offset*.44,-rise),tier,float(look.get("lifetime",.52)),Vector2.RIGHT)
 
 func _roll_material_drops(enemy_type: String, mushroom := false) -> Dictionary:
-	var drops: Array = DROP_TABLE.for_enemy_type(enemy_type)
-	if mushroom:
-		drops = drops + DROP_TABLE.MUSHROOM_BONUS
-	var amounts := {}
-	for entry: Dictionary in drops:
-		if rng.randf() > float(entry.chance):
-			continue
-		var amount := rng.randi_range(int(entry.min), int(entry.max))
-		if amount > 0:
-			var id := String(entry.material_id)
-			amounts[id] = int(amounts.get(id, 0)) + amount
-	return amounts
+	return DROP_TABLE.roll_enemy(rng, enemy_type, mushroom)
 
 func drop_materials(at: Vector2, elite: bool, mushroom := false) -> void:
+	spawn_material_rewards(at, _roll_material_drops("elite" if elite else "common", mushroom))
+
+func spawn_material_rewards(at: Vector2, amounts: Dictionary) -> void:
 	if not run_manager:
 		return
-	var amounts := _roll_material_drops("elite" if elite else "common", mushroom)
 	for id: String in amounts:
 		spawn_material_drop(at, id, int(amounts[id]))
 
@@ -3268,7 +3738,8 @@ func on_material_collected(run_id: String, material_id: String, amount: int) -> 
 		workshop_combat.refresh_tracking(profile_store, run_manager.ledger)
 	# HUD 获得提示（V1.1 第3.3节）：短暂显示最近获得的素材
 	var name := MATERIALS.name_of(material_id)
-	show_pickup_notice("%s ×%d" % [name, amount])
+	var quality: String = MATERIALS.QUALITY_NAMES.get(MATERIALS.quality_of(material_id), "")
+	show_pickup_notice("%s ×%d　%s" % [name, amount, quality])
 
 # 短暂获得提示（覆盖 hint 约 1.2 秒）
 func show_pickup_notice(text: String) -> void:
@@ -3308,7 +3779,13 @@ func settle_run() -> bool:
 			story_transaction_error = str(story_quest.last_action_result.get("message", ""))
 			_rollback_story(before)
 			return false
+	if quality_battle and not talent_run.prep.is_empty():
+		WORKSHOP_TALENTS.settle(profile_store, run_manager.run_id,
+			talent_run.settlement(run_victory or hp > 0.0, quality_battle.runes.furnace_pending))
 	save.set_value("village", "coins", int(save.get_value("village", "coins", 0)) + coins)
+	var checkpoint: Dictionary = save.get_value("quality_run", "active", {})
+	if checkpoint.get("run_id", "") == run_manager.run_id:
+		save.erase_section_key("quality_run", "active")
 	if quick_alchemy and not quick_alchemy.receipt.is_empty():
 		var settled_receipt: Dictionary = quick_alchemy.receipt.duplicate(true)
 		settled_receipt.erase("state")
@@ -3386,6 +3863,10 @@ func attack_feedback(at: Vector2) -> void:
 		FX.trail(effects, player.position - Vector2(0, 30), at, tint)
 
 func finish(victory: bool) -> void:
+	_finish_combat_run(victory)
+
+## Shared campaign return flow, also used by independently streamed Boss arenas.
+func _finish_combat_run(victory: bool) -> void:
 	if ended:
 		return
 	run_victory = victory
@@ -3395,7 +3876,10 @@ func finish(victory: bool) -> void:
 		level_feedback.advance(LEVEL_FEEDBACK.DURATION)
 	_cancel_level_alchemy_open()
 	if skill_alchemy_open():
-		skill_alchemy_panel.close_immediately()
+		if quality_battle:
+			quality_rune_panel.close()
+		else:
+			skill_alchemy_panel.close_immediately()
 	if field_events:
 		field_events.reset_charge("hp_loss" if hp <= 0.0 and last_hp_loss_frame == Engine.get_physics_frames() else "run_ended")
 	clear_combat_effects()
@@ -3425,6 +3909,8 @@ func finish(victory: bool) -> void:
 		var count := ledger.count(id)
 		if count > 0:
 			lines.append("%s ×%d" % [MATERIALS.name_of(id), count])
+	if quality_battle:
+		lines.append_array(quality_battle.report_lines())
 	var summary := $Interface/RunSettlement/Panel/Summary
 	summary.get_node("Title").text = "%s已击败" % boss.display_name if victory else "试炼结束"
 	summary.get_node("Materials").text = "\n".join(lines)
@@ -3470,5 +3956,6 @@ func request_victory_return() -> void:
 		battle_summary.cancel_requested.connect(_cancel_victory_return)
 		add_child(battle_summary)
 	battle_summary.present({"boss_name":boss.display_name, "kills":rows, "total_kills":kills,
+		"reactions":quality_battle.report_lines() if quality_battle else PackedStringArray(),
 		"boss_seconds":boss_fight_seconds, "materials":materials, "total_materials":ledger.total(),
 		"status":"已结算 %d 金币" % coins if run_rewards_saved else _story_failure_text("保存失败，本局收益已保留。")})

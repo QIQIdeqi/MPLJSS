@@ -2,6 +2,7 @@ extends SceneTree
 ## Run without --migration-test. Both cases use their own SSD save under .godot.
 
 const MATERIALS := preload("res://data/materials/material_data.gd")
+const DROPS := preload("res://data/materials/drop_table.gd")
 const START_COINS := 23
 const RUN_COINS := 13
 
@@ -76,8 +77,15 @@ func test_return(save_path: String, fail_first_write: bool) -> bool:
 	var unit_count := 0
 	for count: int in ceremony.payout.values():
 		unit_count += count
-	check(ceremony.drops.size() == unit_count and unit_count >= 13 and ceremony.fountain._waves.size() == 5,
-		"all real reward units are emitted over five waves")
+	var expected_rewards := ledger.summary()
+	for id: String in ceremony.payout:
+		expected_rewards[id] = int(expected_rewards.get(id, 0)) + int(ceremony.payout[id])
+	check(ceremony.drops.size() == unit_count, "ceremony emits one visual drop per material unit")
+	if DROPS.TEST_ALL_MATERIALS:
+		check(unit_count == 1 and ceremony.drops.size() == 1 and MATERIALS.ids().has(ceremony.drops.front().material_id)
+			and ceremony.payout.get(ceremony.drops.front().material_id) == 1, "Boss emits one random crafting material")
+	else:
+		check(unit_count >= 13 and ceremony.fountain._waves.size() == 5, "standard Boss payout spans five waves")
 	check(not boss.can_open_skill_alchemy() and not boss.settle_run() and ledger.total() == 2,
 		"ceremony blocks early return and credits no duplicate drops")
 	boss.leave_run()
@@ -92,9 +100,7 @@ func test_return(save_path: String, fail_first_write: bool) -> bool:
 			"completed ceremony opens gate and resumes movement without popup"):
 		return false
 	var rewards := ledger.summary()
-	check(rewards.size() == preload("res://data/materials/drop_table.gd").BOSS_DROPS.size()
-		and ledger.count("dew") > 2 and ledger.count("ember_core") == 1,
-		"settlement includes earlier material and one Boss core")
+	check(rewards == expected_rewards, "ledger contains previous pickups plus the exact ceremony payout once")
 	boss.player.position = boss.portal_position - Vector2(140, 0)
 	press_f()
 	await process_frame

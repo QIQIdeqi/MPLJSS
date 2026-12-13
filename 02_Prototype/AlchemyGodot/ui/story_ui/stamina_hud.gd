@@ -1,6 +1,6 @@
 extends Control
-## A compact screen-space stamina arc at Lilita's right, independent of
-## camera zoom or facing. A spent segment drains in place before refilling.
+## In battle each charge sits under the life gauge. Village movement keeps
+## its temporary arc, since it has no health gauge to anchor to.
 const HIDE_AFTER := 3.0
 const DRAIN_SECONDS := 0.15
 const FADE_IN := 0.16
@@ -14,6 +14,8 @@ const ARC_FILL_WIDTH := 5.0
 const LIGHT := Color("#f9df9d")
 const SHADE := Color("#c5984d")
 var field: Node2D
+var foot: ProgressBar
+var _flash := PackedFloat32Array()
 var _opacity := 0.0
 var _last_use := 0
 var _drain_slot := -1
@@ -26,18 +28,21 @@ func _ready() -> void:
 	name = "DashStamina"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_priority = 24
-	z_index = 13
+	z_index = 0 if foot else 13
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hide()
 
 func _process(delta: float) -> void:
 	var player = field.player
 	if not field.stage_active or player.dead or field._story_queue_overlay_open() \
-		or (field.combat and field.world_controls_blocked()) or (not field.combat and field.quest_ui_suppressed()):
+		or (field.combat and (field.ended or field.world_controls_blocked())) or (not field.combat and field.quest_ui_suppressed()):
 		hide()
 		return
 	var capacity: int = player.dash_capacity
 	var previous_size := _fills.size()
+	if foot:
+		_refresh_battle_cells(capacity,delta)
+		return
 	if capacity != previous_size:
 		_fills.resize(capacity)
 		for i in range(previous_size, capacity):
@@ -63,6 +68,25 @@ func _process(delta: float) -> void:
 	if visible:
 		queue_redraw()
 
+func _refresh_battle_cells(capacity: int, delta: float) -> void:
+	var reset := _fills.size() != capacity or not visible
+	_fills.resize(capacity)
+	_flash.resize(capacity)
+	for i in capacity:
+		var charge: float = field.player.dash_slot_fill(i)
+		if reset or charge < 1.0:
+			_flash[i] = 0.0
+		elif _fills[i] < 1.0:
+			_flash[i] = 1.0
+		else:
+			_flash[i] = maxf(0.0,_flash[i]-delta/0.24)
+		_fills[i] = charge
+	# Reuse the exact rounded position the health gauge drew this frame.
+	_at = foot.position + Vector2(foot.size.x*0.5,METER.DASH_Y-METER.HEALTH_Y)
+	visible = capacity > 0 and foot.is_visible_in_tree() and _at.is_finite()
+	if visible:
+		queue_redraw()
+
 func _arc_center() -> Vector2:
 	return _at - Vector2(ARC_RADIUS, 0.0)
 
@@ -78,6 +102,9 @@ func _cell_angles(slot: int, capacity: int) -> Vector2:
 
 func _draw() -> void:
 	if _fills.is_empty() or not _at.is_finite():
+		return
+	if foot:
+		METER.draw_dash(self,_at,_fills,_flash)
 		return
 	var center := _arc_center()
 	var cells := _fills.size()

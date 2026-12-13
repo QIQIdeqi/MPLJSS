@@ -27,6 +27,7 @@ func _run() -> void:
 		return
 	OS.add_logger(render_log)
 	stage = load(STAGE).instantiate()
+	stage.start_in_legacy_demo = true
 	root.add_child(stage)
 	stage.set_physics_process(false)
 	stage.player.set_physics_process(false)

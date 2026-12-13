@@ -231,6 +231,10 @@ func _draw_fleck(mote: Dictionary) -> void:
 	if head.distance_squared_to(tail) > 0.08:
 		draw_line(tail, head, Color(INK.lerp(Color(mote.tint), 0.32), 0.25 * alpha), float(mote.width) * 2.2, true)
 		draw_line(tail, head, Color(mote.tint, 0.66 * alpha), float(mote.width) * 1.45, true)
+	# The Wilds boss portal can move the camera far from an active surface fountain.
+	# A screen-space fleck outside the viewport has no visible polygon to draw.
+	if not get_viewport_rect().grow(4.0).has_point(head):
+		return
 	if mote.broad:
 		var dir := (head - tail).normalized() if head.distance_squared_to(tail) > 0.08 else Vector2.UP
 		var side := dir.orthogonal() * 1.9

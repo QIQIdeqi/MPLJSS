@@ -11,6 +11,7 @@ const SLAG_EXCHANGE_COST := 2
 
 var profile: ProfileStore
 var processing := false
+var quality_supplies_only := false
 var _talents: TALENTS
 var _catalog_valid := false
 
@@ -61,11 +62,16 @@ func preview(materials: Array, purpose: String = "battle", held_ms: int = 0, sta
 	var b := MATERIALS.by_id(str(materials[1]))
 	if a.is_empty() or b.is_empty():
 		return p
+	if a.get("skill_only", false) or b.get("skill_only", false):
+		p.error = "此素材用于技能配方，请在技能炼成页选取目标。"
+		return p
 	if not profile.has_materials(_counts(materials)):
 		p.error = "两份投料的库存不足"
 		return p
 	p.key = CATALOG.tag_key([a.tag,b.tag])
 	var r := CATALOG.recipe_for(p.key, profile.workshop.blueprints)
+	if quality_supplies_only and not r.is_empty() and not CATALOG.quality_entry_item(r.base):
+		r = {}
 	var bp: Dictionary = CATALOG.BLUEPRINTS.get(p.key,{})
 	if not bp.is_empty() and not profile.workshop.blueprints.has(bp.id):
 		p.blueprint_id = bp.id
@@ -248,6 +254,8 @@ func journal() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	var ws: Dictionary = profile.workshop
 	for r in CATALOG.RECIPES:
+		if quality_supplies_only and not CATALOG.quality_entry_item(r.base):
+			continue
 		var known := is_recipe_found(r.id)
 		var record: Dictionary = ws.discoveries.get(r.id,{})
 		rows.append({"recipe_id":r.id,"title":r.name if known else "未发现专方","known":known,

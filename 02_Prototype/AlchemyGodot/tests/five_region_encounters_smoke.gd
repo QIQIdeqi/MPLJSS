@@ -22,8 +22,8 @@ func run() -> void:
 	if catalog == null:
 		quit(1)
 		return
-	check(catalog.validation_errors().is_empty(), "eleven independent scene entries validate")
-	check(catalog.selectable_levels().size() == 5, "five normal regions selectable from village")
+	check(catalog.validation_errors().is_empty(), "catalog including Wilds validates")
+	check(catalog.selectable_levels().filter(func(e): return not e.uses_scene_layout).size() == 5, "five original regions selectable from village")
 	var seen_layouts := {}
 	var seen_waves := {}
 	for index in IDS.size():

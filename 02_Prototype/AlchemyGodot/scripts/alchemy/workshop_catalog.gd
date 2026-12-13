@@ -50,6 +50,10 @@ const GRADE_EFFECTS := {
 	"bounce":[{"extra_jumps":1},{"extra_jumps":2},{"extra_jumps":3}],
 }
 const GRADES := ["common","fine","superior"]
+const QUALITY_SUPPLIES := ["spark","fire_ring","venom_wind"]
+
+static func quality_entry_item(key: String) -> bool:
+	return key.get_slice("~",0) in QUALITY_SUPPLIES and not item(key).is_empty()
 const GRADE_NAMES := ["普通","精良","优质"]
 
 static func item_key(base: String, flawed: bool = false, quench: int = 0, stamp: String = "", aftershock: bool = false, grade: String = "common") -> String:
