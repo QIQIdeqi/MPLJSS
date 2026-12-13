@@ -1,0 +1,130 @@
+extends SceneTree
+
+const STAGE := "res://scenes/skill_test_stage.tscn"
+const FUSION := preload("res://scripts/run/quality_fusion.gd")
+const DATA := preload("res://data/skills/skill_data.gd")
+var field
+var checks := 0
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func verify(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("PURE_RESONANCE_FAIL ",label)
+
+func prepare(family: String) -> void:
+	field.set_test_dummy_count(5)
+	verify(field.configure_quality_test(field.BUILD_PRESETS[family+"_5"],[]),"enter "+family)
+	for i in 5:
+		var enemy: Dictionary = field.enemies[i]
+		enemy.hp = 500.0
+		enemy.max_hp = 500.0
+		enemy.anchored = false
+		enemy.body.position = field.player.position + Vector2(-60+30*i,0)
+	field.enemies[1].elite = true
+	field.enemies[2].boss = true
+	field.enemies[3].invulnerable = true
+	field.enemies[4].body.position += Vector2(25000,0)
+
+func run() -> void:
+	field = load(STAGE).instantiate()
+	root.add_child(field)
+	current_scene = field
+	await process_frame
+	field.set_physics_process(false)
+	for family in ["star","tide","crystal","aether"]:
+		test_full_screen(family)
+	test_marks()
+	test_heal_receipts()
+	test_hold()
+	print("PURE_RESONANCE_OUTCOMES checks=",checks," failures=",failures)
+	field.queue_free()
+	await process_frame
+	quit(1 if failures else 0)
+
+func test_full_screen(family: String) -> void:
+	prepare(family)
+	var battle = field.quality_battle
+	var budget := float(battle.recipe.budget)
+	var targets: Array = field.enemies.duplicate()
+	field.enemies.append(targets[2])
+	var survivors := FUSION.visible_enemies(field)
+	verify(survivors.size()==3 and targets[3] not in survivors and targets[4] not in survivors,family+" uses viewport and immunity")
+	field.hp = 1.0
+	var crystal = field.test_skills().crystal_trait
+	crystal.remaining = 0.25
+	targets[1].slow_factor = 0.50
+	targets[1].slow_left = 4.0
+	targets[2].slow_immune = true
+	battle.advance(19.9,true)
+	verify(battle.beat==0 and is_equal_approx(targets[0].hp,500),family+" waits at 19.9 seconds")
+	battle.advance(0.1,true)
+	field.enemies.pop_back()
+	for i in 5:
+		var scale: float = [1.0,0.85,0.65,0.0,0.0][i]
+		verify(is_equal_approx(500.0-float(targets[i].hp),budget*scale),"%s target %d actual %.2f expected %.2f" % [family,i,500.0-float(targets[i].hp),budget*scale])
+	verify(is_equal_approx(battle.fusion_damage,budget*2.5) and is_equal_approx(field.build_damage,budget*2.5),family+" pays three real damage receipts")
+	verify(battle.beat==1 and battle.window_left==0 and battle.last.kind==family+"_5",family+" instant settles once")
+	battle.advance(0.1,true)
+	verify(battle.beat==1 and is_equal_approx(battle.fusion_damage,budget*2.5),family+" no duplicate next frame")
+	match family:
+		"tide":
+			verify(is_equal_approx(targets[0].slow_left,2) and is_equal_approx(targets[0].slow_factor,0.7),"surviving ordinary enemy receives slow")
+			verify(is_equal_approx(targets[1].slow_left,4) and is_equal_approx(targets[1].slow_factor,0.5),"existing stronger longer slow survives")
+			verify(float(targets[2].get("slow_left",0))==0,"immune boss damaged without slow")
+		"crystal": verify(is_equal_approx(crystal.remaining,3.0),"refresh existing single guard to base lifetime")
+		"aether": verify(is_equal_approx(field.hp-1.0,minf(budget*2.5*0.08,field.max_health()*0.20)),"return life from actual damage only")
+
+func test_marks() -> void:
+	prepare("star")
+	var b = field.quality_battle
+	var base := float(b.recipe.budget)
+	var targets: Array = field.enemies.duplicate()
+	targets[0].family_fire_mark = true
+	targets[0].hp = 1.0
+	targets[1].family_fire_mark = true
+	targets[4].family_fire_mark = true
+	var marks_at := Vector2(targets[0].body.position)
+	targets[1].body.position = marks_at+Vector2(12,0)
+	targets[2].body.position = marks_at+Vector2(24,0)
+	b.advance(20.0,true)
+	verify(not targets[0].has("family_fire_mark") and not targets[1].has("family_fire_mark") and targets[4].has("family_fire_mark"),"only visible marks consumed, including killed marked enemy")
+	verify(float(targets[0].hp)==0 and field.build_dummy_kills==1,"lethal marked target killed once")
+	verify(is_equal_approx(500.0-float(targets[2].hp),base*0.65+DATA.STARFIRE_MARK_DAMAGE),"overlapping two marks pay at most one nearby explosion")
+	var total := 1.0+base*1.5+2.0*DATA.STARFIRE_MARK_DAMAGE
+	verify(is_equal_approx(b.fusion_damage,total) and is_equal_approx(field.build_damage,total),"pre-cleared death mark prevents recursive explosions")
+
+func test_heal_receipts() -> void:
+	prepare("aether")
+	for n in 3:
+		field.enemies[n].hp = 1.0
+	field.hp = 1.0
+	field.quality_battle.advance(20.0,true)
+	verify(is_equal_approx(field.quality_battle.fusion_damage,3.0) and is_equal_approx(field.hp,1.24),"overkill cannot be converted into healing")
+	prepare("aether")
+	for target in field.enemies:
+		target.erase("invulnerable")
+		target.elite = false
+		target.boss = false
+		target.body.position = field.player.position
+	field.hp=1.0
+	field.quality_battle.advance(20,true)
+	verify(is_equal_approx(field.hp-1.0,minf(field.max_health()*0.2,field.quality_battle.fusion_damage*0.08)),"large enemy group respects absolute healing cap")
+
+func test_hold() -> void:
+	prepare("crystal")
+	var b = field.quality_battle
+	for target in field.enemies:
+		target.invulnerable=true
+	b.advance(30,true)
+	verify(b.beat==0 and b.elapsed==20 and is_zero_approx(b.fusion_damage),"no target holds one full charge")
+	b.advance(5,false)
+	verify(b.beat==0 and b.elapsed==20,"charged meter persists while traveling")
+	var target: Dictionary = field.enemies[0]
+	target.erase("invulnerable")
+	b.advance(0.1,true)
+	verify(b.beat==1 and is_equal_approx(500.0-target.hp,b.recipe.budget) and is_equal_approx(b.elapsed,0.1),"one legal target releases held charge once")

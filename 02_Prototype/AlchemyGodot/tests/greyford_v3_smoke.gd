@@ -64,9 +64,14 @@ func boss_loot_gate() -> void:
 	check(ProfileStore.load_save(saved, save_path) == OK, "G0 Boss rewards persist to an isolated SSD save")
 	var reloaded := ProfileStore.new()
 	reloaded.setup(saved, save_path)
-	for entry in DROP_TABLE.BOSS_DROPS:
-		var amount := reloaded.material_count(entry.material_id)
-		check(amount >= int(entry.min) and amount <= int(entry.max), "G0 reloaded material matches single Boss roll: " + entry.material_id)
+	if DROP_TABLE.TEST_ALL_MATERIALS:
+		var payout: Dictionary = field.run_manager.ledger.summary()
+		check(payout.size() == 1 and field.run_manager.ledger.total() == 1
+			and reloaded.material_count(payout.keys()[0]) == 1, "G0 one random Boss material survives a failed save and retry")
+	else:
+		for entry in DROP_TABLE.BOSS_DROPS:
+			var amount := reloaded.material_count(entry.material_id)
+			check(amount >= int(entry.min) and amount <= int(entry.max), "G0 reloaded material matches single Boss roll: " + entry.material_id)
 	var replay := RunManager.new()
 	replay.setup(reloaded)
 	replay.start_run(field.run_manager.run_id)

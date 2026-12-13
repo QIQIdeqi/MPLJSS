@@ -2,6 +2,8 @@ extends SceneTree
 const VISUAL := preload("res://scripts/run/loot_visual.gd")
 const GAIN := preload("res://scripts/fx/level_up_feedback.gd")
 const MATERIALS := preload("res://data/materials/material_data.gd")
+const FORGE := preload("res://scripts/alchemy/quality_workshop.gd")
+const LEGACY_RUN := preload("res://tests/legacy_combo_checkpoint.gd")
 var checks := 0
 var failures := 0
 func _initialize() -> void:
@@ -11,21 +13,45 @@ func expect(condition: bool, label: String) -> void:
 	if not condition:
 		failures += 1
 		printerr("RARITY_LEVEL_FAIL ", label)
+func check_material_grades() -> void:
+	var coverage := {}
+	for id in FORGE.SKILLS.ids():
+		var recipe := FORGE.recipe(id)
+		var quality := FORGE.SKILLS.quality(id)
+		for material in [recipe.main, recipe.aux]:
+			if not coverage.has(material):
+				coverage[material] = {"common":0, "fine":0, "epic":0}
+			coverage[material][quality] += 1
+	var colors := {}
+	for material_id in MATERIALS.ids():
+		var mix: Dictionary = coverage.get(material_id, {})
+		expect(not mix.is_empty(), "active material has skill recipes " + material_id)
+		if mix.is_empty():
+			continue
+		var total: int = mix.common + mix.fine + mix.epic
+		var expected := "common"
+		if not FORGE.MAIN.values().has(material_id):
+			if mix.epic * 2 >= total:
+				expected = "epic"
+			elif (mix.epic + mix.fine) * 2 >= total:
+				expected = "fine"
+		expect(MATERIALS.quality_of(material_id) == expected, "material grade follows recipe coverage " + material_id)
+		expect(VISUAL.tier(material_id) == MATERIALS.by_id(material_id).tier, "event drop tier preserved " + material_id)
+		expect(VISUAL.color(material_id) == MATERIALS.QUALITY_COLORS[expected], "ground halo matches inventory grade " + material_id)
+		colors[VISUAL.color(material_id)] = true
+	expect(colors.size() == 3 and MATERIALS.QUALITY_NAMES.has("legendary") and not colors.has(MATERIALS.QUALITY_COLORS.legendary),
+		"three active grades and one reserved legendary grade")
+	var common := VISUAL.material_sprite("dew", Color.WHITE).get_image().get_pixel(32, 8)
+	var epic := VISUAL.material_sprite("mica_flake", Color.WHITE).get_image().get_pixel(32, 8)
+	expect(epic.a > common.a + 0.08 and epic.r > epic.b, "epic material has a stronger gold halo in the baked texture")
+
 func run() -> void:
 	if not OS.get_cmdline_user_args().has("--migration-test"):
 		quit(1)
 		return
-	var colors := {}
-	for material_id in MATERIALS.ids():
-		var grade := VISUAL.tier(material_id)
-		expect(grade == MATERIALS.by_id(material_id).tier, "visual tier uses existing rarity " + material_id)
-		colors[grade] = VISUAL.color(material_id)
-	expect(colors.size() == 3 and colors[0] != colors[1] and colors[1] != colors[2] and colors[0] != colors[2],
-		"all three active grades have distinguishable aura colors")
-	var common := VISUAL.material_sprite("dew", Color.WHITE).get_image().get_pixel(32, 8)
-	var rare := VISUAL.material_sprite("magic_shard", Color.WHITE).get_image().get_pixel(32, 8)
-	expect(rare.a > common.a + 0.08 and rare.b > rare.g, "higher-tier glow has a stronger orchid marker in the baked texture")
+	check_material_grades()
 	var field := (load("res://scenes/levels/greyford_01.tscn") as PackedScene).instantiate()
+	field.incoming_run = LEGACY_RUN.create("historical_reward_level_check")
 	field.stage_active = false
 	field.field_seed = 77
 	field.process_mode = Node.PROCESS_MODE_DISABLED

@@ -105,6 +105,24 @@ func _fire_oil() -> void:
 	_run(manager, .90, Vector2(56, 0), [enemy])
 	check(hits.size() == 3, "split oil applies one tick per interval to this enemy")
 
+	manager = _skill(&"sk_fire_oil")
+	var oil := manager.runtimes[0]
+	var point := Vector2(40, 0)
+	manager._start_oil_patch(oil, point, 0, {})
+	var interval := float(oil.value("tick_interval"))
+	var neighbor := _enemy(point)
+	var paid := func(victim: Dictionary, amount: float, _slow: float, _factor: float, _color: Color) -> float:
+		victim.hp -= amount
+		return amount
+	var blocked := func(_victim, _amount, _slow, _factor, _color) -> float: return 0.0
+	manager.cast_equipped(interval, point, [], paid)
+	manager.cast_equipped(interval, point, [enemy], blocked)
+	check(_sides_for("oil_flare").is_empty(), "empty and zero-damage oil ticks leave the bed dark")
+	manager.cast_equipped(interval, point, [enemy, neighbor], paid)
+	var waves := emitted.filter(func(fx): return fx.event == "oil_flare")
+	check(enemy.hp < 100.0 and neighbor.hp < 100.0 and waves.size() == 1 and waves[0].target == point and waves[0].radius == oil.radius_px(),
+		"one paid patch tick hitting two foes lights a single wave at the real patch center and radius")
+
 func _mercury_ring() -> void:
 	var enemy := _enemy(Vector2(100, 0))
 	var manager := _skill(&"sk_mercury_ring", true)
@@ -156,6 +174,9 @@ func _renewal_flask() -> void:
 	missing_health = .5
 	_run(manager, .50, Vector2.ZERO, [], context)
 	check(missing_health == 0.0, "combined heal is capped by missing health")
+	var pulses := _sides_for("heal").size()
+	_run(manager, .50, Vector2.ZERO, [], context)
+	check(pulses == 2 and _sides_for("heal").size() == pulses, "the two real pool heals pulse, the next full-health tick does not")
 
 func _rune_behaviors() -> void:
 	var a := _enemy(Vector2(80, 0))

@@ -51,7 +51,8 @@ func is_ceremony_active() -> bool:
 
 
 func caption_lines() -> PackedStringArray:
-	return PackedStringArray(["Lv.%d → Lv.%d" % [from_level, current_level], "技能点 +%d" % points_gained])
+	var reward := "符文选择 +%d" if is_instance_valid(source_field) and source_field.get("quality_battle") != null else "技能点 +%d"
+	return PackedStringArray(["Lv.%d → Lv.%d" % [from_level, current_level], reward % points_gained])
 
 
 func caption_strength() -> float:

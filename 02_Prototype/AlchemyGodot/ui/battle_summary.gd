@@ -18,6 +18,7 @@ var _boss_time: Label
 var _materials_total: Label
 var _kills_list: VBoxContainer
 var _materials_list: VBoxContainer
+var _reaction: Label
 var _status: Label
 var _cancel: Button
 
@@ -34,6 +35,10 @@ func present(report: Dictionary) -> void:
 	_materials_total.text = str(maxi(0, int(report.get("total_materials", 0))))
 	_fill_rows(_kills_list, report.get("kills", {}), "未记录击杀")
 	_fill_rows(_materials_list, report.get("materials", {}), "没有获得材料")
+	var lines: PackedStringArray = report.get("reactions", PackedStringArray())
+	_reaction.visible = not lines.is_empty()
+	_reaction.text = "\n".join(lines.slice(0, 2))
+	_reaction.tooltip_text = "\n".join(lines)
 	set_status(String(report.get("status", "")))
 	show()
 	_cancel.grab_focus()
@@ -113,6 +118,9 @@ func _build() -> void:
 	_kills_list = _column(columns, "怪物击杀", "击杀数")
 	_materials_list = _column(columns, "材料收获", "数量")
 
+	_reaction = _label("", 14, INK)
+	_reaction.mouse_filter = Control.MOUSE_FILTER_PASS
+	content.add_child(_reaction)
 	content.add_child(_rule())
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 10)

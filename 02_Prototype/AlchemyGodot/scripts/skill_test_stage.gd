@@ -1,6 +1,35 @@
 extends "res://scripts/field.gd"
 
 const PANEL := preload("res://scripts/skill_test_panel.gd")
+const BUILD_TEST_PANEL := preload("res://scripts/quality_skill_test_panel.gd")
+const RACK_HUD := preload("res://scripts/quality_reaction_hud.gd")
+const BUILD_SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
+const BUILD_PRESETS := {
+	"star_5": ["sk_thunder_salt", "sk_magnesium_ribbon", "sk_cinder_moths", "sk_sulfur_wick_lamp", "sk_roasting_sieve"],
+	"star_41": ["sk_thunder_salt", "sk_copper_stamp", "sk_magnesium_ribbon", "sk_blast_flask", "sk_renewal_flask"],
+	"star_32": ["sk_thunder_salt", "sk_copper_stamp", "sk_magnesium_ribbon", "sk_soul_needle", "sk_spirit_gel"],
+	"star_311": ["sk_fire_oil", "sk_copper_stamp", "sk_carbon_paper", "sk_soul_needle", "sk_frost_powder"],
+	"star_221": ["sk_thunder_salt", "sk_sulfur_wick_lamp", "sk_soul_needle", "sk_spirit_gel", "sk_mist_flask"],
+	"star_2111": ["sk_thunder_salt", "sk_blast_flask", "sk_mist_flask", "sk_frost_powder", "sk_renewal_flask"],
+	"tide_5": ["sk_mist_flask", "sk_condensing_tube", "sk_gravity_stone", "sk_drip_weir", "sk_mercury_ring"],
+	"tide_41": ["sk_gravity_stone", "sk_flow_baffle", "sk_mist_flask", "sk_thunder_salt", "sk_wind_flask"],
+	"tide_32": ["sk_corrosive_flask", "sk_mist_flask", "sk_gravity_stone", "sk_thunder_salt", "sk_magnesium_ribbon"],
+	"tide_311": ["sk_mist_flask", "sk_drip_weir", "sk_corrosive_flask", "sk_thunder_salt", "sk_frost_powder"],
+	"tide_221": ["sk_return_wind_powder", "sk_condensing_tube", "sk_renewal_flask", "sk_soul_needle", "sk_sulfur_wick_lamp"],
+	"tide_2111": ["sk_mist_flask", "sk_drip_weir", "sk_soul_needle", "sk_magnesium_ribbon", "sk_rift_wedge"],
+	"crystal_5": ["sk_crystal_spring", "sk_frost_powder", "sk_rift_wedge", "sk_obsidian_blade", "sk_sandcrystal_die"],
+	"crystal_41": ["sk_frost_powder", "sk_crystal_spring", "sk_rift_wedge", "sk_mica_armor", "sk_corrosive_flask"],
+	"crystal_32": ["sk_frost_powder", "sk_crystal_spring", "sk_geode_jaws", "sk_spirit_gel", "sk_soul_needle"],
+	"crystal_311": ["sk_frost_powder", "sk_mica_armor", "sk_geode_jaws", "sk_thunder_salt", "sk_soul_needle"],
+	"crystal_221": ["sk_frost_powder", "sk_obsidian_blade", "sk_soul_needle", "sk_spirit_gel", "sk_thunder_salt"],
+	"crystal_2111": ["sk_crystal_spring", "sk_frost_powder", "sk_dew_tonic", "sk_mist_flask", "sk_thunder_salt"],
+	"aether_5": ["sk_soul_needle", "sk_spirit_gel", "sk_renewal_flask", "sk_dual_chamber_needle", "sk_tuning_fork"],
+	"aether_41": ["sk_soul_needle", "sk_spirit_gel", "sk_renewal_flask", "sk_tuning_fork", "sk_copper_stamp"],
+	"aether_32": ["sk_renewal_flask", "sk_soul_needle", "sk_spirit_gel", "sk_thunder_salt", "sk_magnesium_ribbon"],
+	"aether_311": ["sk_renewal_flask", "sk_soul_needle", "sk_spirit_gel", "sk_thunder_salt", "sk_mica_armor"],
+	"aether_221": ["sk_soul_needle", "sk_spirit_gel", "sk_cinder_moths", "sk_thunder_salt", "sk_frost_powder"],
+	"aether_2111": ["sk_soul_needle", "sk_spirit_gel", "sk_brittle_mark", "sk_wind_flask", "sk_rift_wedge"],
+}
 const DUMMY := preload("res://scripts/skill_test_dummy.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 const RUNE_CATALOG := preload("res://scripts/alchemy/workshop_catalog.gd")
@@ -17,14 +46,55 @@ const DUMMY_OFFSETS := [
 	Vector2(236.0, -12.0), Vector2(236.0, 62.0),
 ]
 
+const FAMILY_PRESETS := {
+	SKILLS.ATTRIBUTE_STARFIRE: &"sk_thunder_salt",
+	SKILLS.ATTRIBUTE_AETHER: &"sk_spirit_gel",
+	SKILLS.ATTRIBUTE_TIDE: &"sk_mithril_drop",
+	SKILLS.ATTRIBUTE_CRYSTAL_CORE: &"sk_obsidian_blade",
+}
+
+@export var start_in_legacy_demo := false
+
+var family_preset := ""
 var test_dummy_count := 3
 var test_basic_attack := false
 var _temporary_layout := false
 var _pressure_demo_left := -1.0
 var _demo_extra_hits := 0
 var _panel: PANEL
+var _build_panel
+var practice_rack := RACK_HUD.RACK.new()
+var build_casts := {}
+var build_last_cast := ""
+var build_hint := ""
+var range_shot_timer := 0.0
+var build_hits := 0
+var build_dummy_kills := 0
+var build_damage := 0.0
+var _reviving: Array[Dictionary] = []
 var _test_pursuers: Array[Dictionary] = []
 var _pursuit_left := 0.0
+var _pursuit_stop_distance := 60.0
+
+
+class StarfirePreview:
+	const FX := preload("res://scripts/family_trait_vfx.gd")
+	const FLAME := preload("res://art/vfx/eleven/sheets/star_wick.png")
+	const BLAST := preload("res://art/vfx/v2/px_blast_flask/grenade_blast_24f.png")
+
+	static func oil(target: Node2D) -> void:
+		var mark := FX._attached(target, &"TraitOil", FLAME, Vector2(0, -50), 0.65, -1.0)
+		mark.hframes = 6
+		mark.vframes = 4
+
+	static func furnace(target: Node2D) -> void:
+		# The ground fire marks the hit radius. The flash starts at the target's chest.
+		FX.furnace(target)
+		var flash := FX._burst(target, BLAST, FX.DATA.STARFIRE_MARK_RADIUS / 70.0, 0.70)
+		flash.hframes = 6
+		flash.vframes = 4
+		# The ground pivot in each 300 x 200 PixelFX frame is (150, 170).
+		flash.height = 22.0 + 70.0 * flash.scale.y
 
 
 func _ready() -> void:
@@ -40,6 +110,7 @@ func _ready() -> void:
 		return
 	setup_combat_skills(ABILITIES.ABILITY_INITIAL)
 	setup_enemy_hazards()
+	test_skills().quality_skill_started.connect(_on_quality_skill_started)
 	test_skills().max_skill_slots = SKILLS.ROWS.size()
 	set_test_dummy_count(test_dummy_count)
 	if DisplayServer.get_name() != "headless":
@@ -47,15 +118,37 @@ func _ready() -> void:
 		add_child(hd_view)
 		hd_view.attach(self)
 	queue_redraw()
+	_install_dash_stamina($Interface/Foot)
+	$Interface/Foot.max_value = MAX_HP
+	practice_rack.name = "ApothecaryRack"
+	$Interface.add_child(practice_rack)
+	RACK_HUD.place_rack(practice_rack)
+	practice_rack.hide()
 	_panel = PANEL.new()
 	_panel.name = "SkillTestPanel"
 	$Interface.add_child(_panel)
 	_panel.setup(self)
+	_build_panel = BUILD_TEST_PANEL.new()
+	_build_panel.name = "QualitySkillTestControls"
+	$Interface.add_child(_build_panel)
+	_build_panel.setup(self)
 	startup_complete = true
+	if start_in_legacy_demo:
+		_build_panel.hide()
+	else:
+		open_quality_test()
 
 
 func profile_path() -> String:
 	return ""
+
+func _process(delta: float) -> void:
+	if not startup_complete:
+		return
+	$Interface/Foot.present(project_dash_stamina_anchor(),hp,stage_active and not ended,delta)
+	practice_rack.visible = quality_battle != null
+	if practice_rack.is_visible_in_tree():
+		practice_rack.refresh(self, quality_battle, delta)
 
 
 func _physics_process(delta: float) -> void:
@@ -69,6 +162,17 @@ func _physics_process(delta: float) -> void:
 	advance_basic_projectiles(delta)
 	advance_fallback_skill_visuals(delta)
 	advance_webs(delta)
+	if quality_battle:
+		_advance_range_shots(delta)
+		_update_loot(delta)
+		for sleeper in _reviving.duplicate():
+			sleeper.delay -= delta
+			if sleeper.delay <= 0:
+				var target: Dictionary = sleeper.target
+				target.hp = target.max_hp
+				target.body.show()
+				enemies.append(target)
+				_reviving.erase(sleeper)
 	_advance_test_pursuit(delta)
 	for dummy in enemies:
 		if _temporary_layout and dummy.body is FIELD_ENEMY and not _test_pursuers.has(dummy):
@@ -76,6 +180,7 @@ func _physics_process(delta: float) -> void:
 			if body.hurt_left > 0.0:
 				body.hurt_left = maxf(0.0, body.hurt_left - delta)
 				body.update_art()
+		FAMILY_HITS.advance(dummy, delta)
 		dummy.freeze_left = maxf(0.0, float(dummy.get("freeze_left", 0.0)) - delta)
 		dummy.slow_left = maxf(0.0, float(dummy.get("slow_left", 0.0)) - delta)
 		dummy.root_left = maxf(0.0, float(dummy.get("root_left", 0.0)) - delta)
@@ -96,7 +201,13 @@ func _physics_process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if is_instance_valid(_panel) and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
-		_panel.toggle_panel()
+		if is_instance_valid(_build_panel) and _build_panel.visible:
+			_build_panel.toggle_panel()
+		else:
+			_panel.toggle_panel()
+		get_viewport().set_input_as_handled()
+	elif quality_battle and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F5:
+		_build_panel.apply_draft()
 		get_viewport().set_input_as_handled()
 
 
@@ -107,14 +218,318 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func damage_enemy(entry: Dictionary, damage: float) -> float:
-	if damage <= 0.0 or not enemies.has(entry):
+	var cast: Dictionary = entry.get("_family_cast", {})
+	entry.erase("_family_cast")
+	if damage <= 0.0 or not enemies.has(entry) or float(entry.hp) <= 0.0:
 		return 0.0
-	var dealt := minf(float(entry.hp), damage_with_vulnerability(entry, damage))
+	var hp_before := float(entry.hp)
+	var uncapped := apply_skill_vulnerability(entry,damage)
+	var dealt := minf(hp_before,uncapped)
 	entry.hp -= dealt
+	if quality_battle and dealt > 0:
+		build_hits += 1
+		build_damage += dealt
+	var preview_proc: bool = not family_preset.is_empty() and cast.get("attribute") == family_preset
+	FAMILY_HITS.resolve(self, entry, cast, dealt, preview_proc, StarfirePreview)
 	show_enemy_hit_feedback(entry, dealt)
-	if entry.hp <= 0.0:
-		entry.hp = entry.max_hp
+	var killed := float(entry.hp) <= 0.0
+	resonance_hit_receipt(entry,cast,hp_before,uncapped,dealt)
+	if killed:
+		if quality_battle:
+			quality_battle.effects.enemy_died(entry)
+		FAMILY_HITS.on_death(self, entry, StarfirePreview)
+		if quality_battle and entry.body is DUMMY:
+			build_dummy_kills += 1
+			enemies.erase(entry)
+			entry.body.hide()
+			_reviving.append({"target":entry, "delay":0.55})
+		else:
+			entry.hp = entry.max_hp
 	return dealt
+
+func open_quality_test(base_runes := false) -> void:
+	_panel.hide()
+	_build_panel.show()
+	if base_runes and not _build_panel.scroll.visible:
+		_build_panel.toggle_panel()
+	if base_runes and _build_panel.tabs.current_tab != BUILD_TEST_PANEL.BASE_RUNE_PAGE:
+		_build_panel.tabs.current_tab = BUILD_TEST_PANEL.BASE_RUNE_PAGE
+		return
+	if not base_runes and _build_panel.tabs.current_tab == BUILD_TEST_PANEL.BASE_RUNE_PAGE:
+		_build_panel.tabs.current_tab = 0
+		return
+	_build_panel.apply_draft()
+
+func close_quality_test() -> void:
+	if quality_battle:
+		quality_battle.cancel_windup()
+		quality_battle.runes.clear_visuals()
+	quality_battle = null
+	test_skills().set_quality_run_state(null)
+	test_skills().clear()
+	test_skills().quality_mode = false
+	test_skills().max_skill_slots = SKILLS.ROWS.size()
+	alchemy_system.max_skill_slots = SKILLS.ROWS.size()
+	reset_test_cooldowns()
+	set_test_dummy_count(3)
+	test_basic_attack = false
+	_build_panel.hide()
+	_panel.show()
+	_panel._refresh()
+
+func configure_quality_test(ids: Array, bindings: Array, _actor_level: int = 1, ten_bolt_slots := false) -> bool:
+	if ids.size() > 5 or (ten_bolt_slots and not ids.is_empty()):
+		return false
+	var seen := {}
+	for id in ids:
+		if not BUILD_SKILLS.ids().has(id) or seen.has(id):
+			return false
+		seen[id] = true
+	var next := QUALITY_BATTLE.new()
+	next.setup(self, ids)
+	next.configure_talents({"c9":1} if ten_bolt_slots else {}, "practice")
+	for bind in bindings:
+		if not bind is Dictionary:
+			return false
+		var host := String(bind.get("host",""))
+		if host not in ids and host != "magic_bolt":
+			return false
+		var rune := String(bind.get("rune",""))
+		var tier := int(bind.get("level",0))
+		var slot := int(bind.get("slot",-1))
+		if tier not in [1,2,3] or slot not in next.runes._legal_slots(host,rune) or not String(next.runes.slots[host][slot]).is_empty() or next.runes.rank(host,rune) > 0:
+			return false
+		# Only the test inventory creates a free item; equipping uses the production slot rules.
+		var uid := str(next.runes.next_item)
+		next.runes.next_item += 1
+		next.runes.instances[uid] = {"rune":rune,"level":tier}
+		if not next.runes.relocate(uid,host,slot):
+			return false
+	_clear_quality_pickups()
+	set_test_rune(ABILITIES.ABILITY_INITIAL)
+	set_test_dummy_count(test_dummy_count)
+	test_skills().clear()
+	test_skills().enable_quality_build()
+	quality_battle = next
+	quality_battle.fifth_changed.connect(_on_resonance_fifth_changed)
+	alchemy_system.max_skill_slots = 5
+	test_skills().set_quality_run_state(quality_battle)
+	test_skills().set_quality_skills(quality_battle.active)
+	player.position = TEST_SPAWN
+	hp = MAX_HP
+	hurt_cooldown = 0.0
+	range_shot_timer = 0.0
+	build_hits = 0
+	build_damage = 0.0
+	build_dummy_kills = 0
+	build_casts.clear()
+	build_last_cast = ""
+	build_hint = ""
+	skill_mobility.clear()
+	if not next.active.is_empty():
+		var first: String = next.active[0]
+		var first_rune := ""
+		for bind in bindings:
+			if bind.host == first:
+				first_rune = String(bind.rune)
+				break
+		prepare_quality_example(first, first_rune, false)
+	return true
+
+func play_skill_fx(info: Dictionary) -> void:
+	if quality_battle != null and info.get("skill_id") == "magic_bolt" and info.get("event") == "cast":
+		_on_quality_skill_started("magic_bolt")
+	super.play_skill_fx(info)
+
+func _on_quality_skill_started(id: String) -> void:
+	if quality_battle != null:
+		build_casts[id] = int(build_casts.get(id, 0)) + 1
+		build_last_cast = id
+
+# Stage fixtures only. The equipped skill still owns its targets, clock and damage.
+func prepare_quality_example(id: String, rune: String = "", resize_layout := true) -> void:
+	if quality_battle == null or (id != "magic_bolt" and id not in quality_battle.active):
+		return
+	var fork_edges := rune == "area_up" and id == "sk_tuning_fork"
+	if resize_layout and (rune in ["link","overflow","bounce","pierce"] or id == "sk_siphon_tube" or fork_edges) and test_dummy_count < 3:
+		set_test_dummy_count(3)
+	if resize_layout and id == "sk_roasting_sieve" and test_dummy_count < 5:
+		set_test_dummy_count(5)
+	var offsets := [Vector2(72,0),Vector2(99,16),Vector2(108,-20),Vector2(142,18),Vector2(172,-20)]
+	build_hint = ""
+	match id:
+		"sk_fire_oil":
+			offsets[0] = Vector2(25,0)
+			build_hint = "沿木桩走过，观察脚下油迹。"
+		"sk_ember_flail":
+			offsets = [Vector2(92,0),Vector2(-91,2),Vector2(0,92),Vector2(0,-90),Vector2(64,65)]
+		"sk_siphon_tube":
+			offsets = [Vector2(85,-34),Vector2(88,36),Vector2(205,2),Vector2(217,-47),Vector2(240,39)]
+		"sk_effigy_wax":
+			if enemies.size() > 1:
+				enemies[1].elite = true
+		"sk_dual_chamber_needle":
+			build_hint = "药针命中后，走到木桩脚下拾取药滴回血。"
+		"sk_wind_boots":
+			build_hint = "朝空地方向闪避，观察加长的滑行。"
+		"sk_return_wind_powder":
+			build_hint = "先闪避一次，再在返风窗口内闪避。"
+		"sk_feather_draught", "sk_dew_tonic":
+			build_hint = "在木桩旁持续行走，观察角色增益。"
+	match rune:
+		"quick":
+			build_hint = "站在原地，观察同一时间内的施放次数。"
+		"cast_range":
+			if id == "sk_thunder_salt":
+				var base_reach := float(BUILD_SKILLS.TUNING[id].range_units) * SKILLS.UNIT
+				for i in offsets.size():
+					offsets[i] = Vector2.RIGHT.rotated(0.14 * (i - 2)) * base_reach * 1.05
+				build_hint = "木桩在雷盐原射程的 105% 处。站在原地即可测试新增射程。"
+			else:
+				build_hint = "远离木桩并比较装备前后的最远出手位置。"
+		"zone_time":
+			build_hint += " 观察同一轮场地从出现到消退的时间，以及额外生效的次数。"
+		"shot_speed":
+			if id == "sk_dual_chamber_needle":
+				for i in offsets.size():
+					offsets[i] = Vector2(180 + i * 24,0)
+			build_hint += " 比较药弹从出手到命中前排木桩的时间。"
+		"heal_up":
+			build_hint += " 已预留缺失生命，可比较同一次治疗前后的生命数值。"
+		"push_distance":
+			build_hint += " 观察木桩被推开或拉近后最终停下的位置。"
+		"control_time":
+			build_hint += " 观察冻结、夹持或减速从命中到结束的时间。"
+		"area_up":
+			if fork_edges:
+				var radius := float(BUILD_SKILLS.TUNING[id].radius_units) * SKILLS.UNIT
+				offsets[1] = offsets[0] + Vector2.DOWN * radius * 1.04
+				offsets[2] = offsets[0] + Vector2.UP * radius * 1.17
+				offsets[3] = Vector2(225,50)
+				offsets[4] = Vector2(225,-50)
+				build_hint = "音叉敲在中间木桩。观察上下两根木桩从哪一级开始被声波击中。"
+			else:
+				build_hint += " 比较实际覆盖边缘，注意哪些相邻木桩开始受到影响。"
+		"damage_up":
+			build_hint += " 比较同技能命中木桩时的伤害数值。"
+		"pierce","reversal":
+			offsets = [Vector2(65,0),Vector2(127,0),Vector2(192,0),Vector2(228,0),Vector2(255,0)]
+		"bounce":
+			offsets = [Vector2(75,-6),Vector2(141,44),Vector2(205,15),Vector2(258,-24),Vector2(302,22)]
+		"trap":
+			_clear_test_pursuit()
+			_start_test_pursuit(player.position, 30.0)
+			_pursuit_left = 16.0
+			build_hint = "原地稍候，观察脚下的伏印。追兵踩入后，伏印会引发技能。"
+		"gather","extract":
+			_clear_quality_pickups()
+			for i in 3:
+				add_pickup(player.position + Vector2(95 + 18 * i, 28),1)
+			build_hint = "靠近经验球拾取，观察经验与宿主技能冷却。"
+		"stride","follow":
+			build_hint += " 沿木桩移动，观察技能冷却或药区位置。"
+		"slowfield","decoy":
+			build_hint += " 追兵将向角色靠近。"
+			if rune == "decoy":
+				build_hint += "触发移动类宿主后，观察敌人的转向。"
+			_clear_test_pursuit()
+			_start_test_pursuit(player.position)
+			_pursuit_left = 16.0
+			if rune == "slowfield":
+				fire_web(actors.to_global(player.position + Vector2(200, 0)), Vector2.LEFT)
+		"link":
+			offsets = [Vector2(74,-40),Vector2(94,70),Vector2(208,-12),Vector2(241,62),Vector2(260,-62)]
+			build_hint = "两根木桩之间会出现连线。单独打中一端，沿线亮起的脉冲会指向另一端。"
+		"film":
+			build_hint = "观察角色身上的薄膜，演示攻击击中时会闪亮一次。"
+		"pin":
+			build_hint = "观察被推开的木桩，钉痕会留在它停下的位置。"
+		"focus":
+			build_hint = "观察原本分散的攻击收向同一根木桩，以及哪根木桩实际掉血。"
+		"store":
+			build_hint += " 满血储下治疗后将受到一次演示伤害，观察存药与回血的两次反馈。"
+		"gild","overflow":
+			if not enemies.is_empty():
+				enemies[0].hp = 5.0
+			if rune == "overflow":
+				build_hint = "击杀低血木桩时，观察余伤飞向哪一根邻近木桩。"
+	for i in mini(test_dummy_count, mini(enemies.size(), offsets.size())):
+		enemies[i].anchored = false
+		enemies[i].body.position = player.position + offsets[i]
+	var active: Array = quality_battle.active
+	for host in ["sk_pulse_bandage","sk_renewal_flask","sk_dual_chamber_needle","sk_vital_scales","sk_dew_tonic"]:
+		if host in active:
+			hp = minf(hp, MAX_HP * 0.5)
+			break
+	if "sk_mica_armor" in active or rune == "film":
+		_pressure_demo_left = 1.0
+		_demo_extra_hits = 2
+	if rune == "store":
+		hp = MAX_HP
+		_pressure_demo_left = 3.0
+		_demo_extra_hits = 0
+	if id == "sk_sulfur_wick_lamp" and not enemies.is_empty():
+		enemies[0].hp = 0.62 * float(enemies[0].max_hp)
+
+func prepare_quality_family(family: String) -> void:
+	if quality_battle == null or not BUILD_SKILLS.FAMILY_NAMES.has(family):
+		return
+	family_preset = String(BUILD_SKILLS.FAMILY_NAMES[family])
+	if family == "aether":
+		hp = minf(hp, MAX_HP * 0.5)
+	elif family == "star" and not enemies.is_empty():
+		# Survives its first salt hit with a visible mark, dies on a subsequent hit.
+		enemies[0].max_hp = 15.0
+		enemies[0].hp = 15.0
+		if enemies.size() > 1:
+			enemies[1].body.position = enemies[0].body.position + Vector2(33, 18)
+	elif family in ["crystal", "tide"]:
+		_clear_test_pursuit()
+		# Let the first real hit land on a walking pursuer so the slow or repulse is visible.
+		for i in enemies.size():
+			enemies[i].body.position = player.position + Vector2(330 + i * 30, 20 * (i % 2))
+		_start_test_pursuit(player.position)
+		_pursuit_left = INF
+
+func _clear_quality_pickups() -> void:
+	for drop in pickups:
+		if is_instance_valid(drop.sprite):
+			drop.sprite.queue_free()
+	pickups.clear()
+
+# This fixture fires a normal, source-attributed enemy bullet for the interception trial.
+func _advance_range_shots(delta: float) -> void:
+	if quality_battle.recipe.get("kind","") != "tide_2111" or enemies.is_empty():
+		return
+	range_shot_timer -= delta
+	if range_shot_timer > 0:
+		return
+	range_shot_timer = 0.55
+	var shooter: Dictionary = enemies.front()
+	for entry: Dictionary in enemies:
+		if float(entry.get("family_tide_left",0)) > 0:
+			shooter = entry
+			break
+	if is_instance_valid(shooter.get("body")):
+		var at: Vector2 = shooter.body.position
+		fire_web(at,at.direction_to(player.position),FIELD_ENEMY.Kind.SPIDER,0.25,shooter.body)
+
+func shift_practice_dummies() -> void:
+	for enemy: Dictionary in enemies:
+		if enemy.get("body") is DUMMY:
+			var offset: Vector2 = enemy.body.position - player.position
+			enemy.body.position = _clip_combo_walk(player.position,player.position - offset)
+
+func practice_hurt() -> void:
+	if hp <= 15:
+		heal_player(MAX_HP)
+	hurt_cooldown = 0.0
+	hurt(12.0)
+
+func practice_chase() -> void:
+	_clear_test_pursuit()
+	_start_test_pursuit(player.position)
+	_pursuit_left = 30.0
 
 
 func test_skills() -> SkillManager:
@@ -132,6 +547,8 @@ func toggle_test_skill(id: StringName) -> void:
 
 
 func set_test_skill_level(id: StringName, rank: int) -> void:
+	if test_skills().quality_mode:
+		return
 	var runtime := test_skills().runtime_for(id)
 	if runtime != null:
 		runtime.level = clampi(rank, 1, 5)
@@ -159,7 +576,51 @@ func clear_test_skills() -> void:
 	reset_test_cooldowns()
 
 
+func apply_family_preset(attribute: String) -> void:
+	if not attribute.is_empty() and not FAMILY_PRESETS.has(attribute):
+		return
+	test_skills().runtimes.clear()
+	set_test_rune(ABILITIES.ABILITY_INITIAL)
+	set_test_dummy_count(3 if attribute in ["", SKILLS.ATTRIBUTE_STARFIRE] else 1)
+	alchemy_system.synergies.clear()
+	player.position = TEST_SPAWN
+	test_basic_attack = false
+	hp = MAX_HP * 0.5 if attribute == SKILLS.ATTRIBUTE_AETHER else MAX_HP
+	hurt_cooldown = 0.0
+	family_preset = attribute
+	if attribute.is_empty():
+		return
+	test_skills().add_skill(FAMILY_PRESETS[attribute])
+	match attribute:
+		SKILLS.ATTRIBUTE_STARFIRE:
+			enemies[0].hp = 60.0
+			enemies[0].max_hp = enemies[0].hp
+			enemies[1].body.position = enemies[0].body.position + Vector2(42, 32)
+			enemies[2].body.position = TEST_SPAWN + Vector2(230, 30)
+		SKILLS.ATTRIBUTE_TIDE, SKILLS.ATTRIBUTE_CRYSTAL_CORE:
+			enemies[0].body.position = TEST_SPAWN + Vector2(330, 0)
+			_start_test_pursuit(TEST_SPAWN)
+			_pursuit_left = INF
+
+
+func skill_action_context() -> Dictionary:
+	var context := super.skill_action_context()
+	if family_preset == SKILLS.ATTRIBUTE_CRYSTAL_CORE:
+		context.force_crystal_proc = true
+	return context
+
+
 func reset_test_cooldowns() -> void:
+	if quality_battle:
+		quality_battle.cancel_windup()
+		quality_battle.runes.reset_practice_effects()
+	if not family_preset.is_empty():
+		for fx in get_tree().get_nodes_in_group(&"family_trait_visual"):
+			if is_ancestor_of(fx):
+				fx.hide()
+				fx.queue_free()
+		_temporary_layout = true
+		family_preset = ""
 	_pressure_demo_left = -1.0
 	_demo_extra_hits = 0
 	clear_combat_effects()
@@ -176,6 +637,9 @@ func reset_test_cooldowns() -> void:
 	player.cooldown = 0.0
 	until_attack = 0.0
 	for dummy in enemies:
+		if dummy.erase("family_fire_mark"):
+			FAMILY_HITS.VFX.clear_oil(dummy.body)
+		FAMILY_HITS.clear_tide(dummy)
 		dummy.freeze_left = 0.0
 		dummy.root_left = 0.0
 		dummy.slow_left = 0.0
@@ -246,6 +710,9 @@ func set_test_dummy_count(count: int) -> void:
 	_spawn_practice_dummies()
 
 func _spawn_practice_dummies() -> void:
+	for sleeper in _reviving:
+		sleeper.target.body.queue_free()
+	_reviving.clear()
 	for entry in enemies:
 		entry.body.queue_free()
 	enemies.clear()
@@ -356,7 +823,8 @@ func _prepare_recipe_example(id: StringName) -> void:
 	for index in offsets.size():
 		enemies[index].body.position = TEST_SPAWN + offsets[index]
 
-func _start_test_pursuit(at: Vector2) -> void:
+func _start_test_pursuit(at: Vector2, stop_distance := 60.0) -> void:
+	_pursuit_stop_distance = stop_distance
 	for offset: Vector2 in [Vector2(190, -60), Vector2(-175, 45)]:
 		var point := _clip_combo_walk(at, at + offset)
 		if point.distance_to(at) < 70.0:
@@ -377,10 +845,13 @@ func _advance_test_pursuit(delta: float) -> void:
 	if _pursuit_left <= 0.0:
 		_clear_test_pursuit()
 		return
+	var stop_distance := 12.0 if family_preset == SKILLS.ATTRIBUTE_CRYSTAL_CORE else _pursuit_stop_distance
 	for entry in _test_pursuers:
 		var body: FIELD_ENEMY = entry.body
-		if float(entry.get("root_left", 0.0)) <= 0.0 and not crystal_recipes.holds(entry) and not independent_field.is_rewinding(entry) and body.position.distance_squared_to(player.position) > 60.0 * 60.0:
-			var target := body.position.move_toward(player.position, 96.0 * delta)
+		var destination: Vector2 = quality_battle.runes.enemy_goal(entry,player.position) if quality_battle else player.position
+		if float(entry.get("root_left", 0.0)) <= 0.0 and not crystal_recipes.holds(entry) and not independent_field.is_rewinding(entry) and body.position.distance_squared_to(destination) > stop_distance * stop_distance:
+			var speed_scale: float = quality_battle.runes.enemy_speed_scale(entry) if quality_battle else 1.0
+			var target := body.position.move_toward(destination, 96.0 * delta * FAMILY_HITS.walk_scale(entry) * speed_scale)
 			body.facing = body.direction_row(body.position.direction_to(target))
 			body.position = _clip_combo_walk(body.position, target)
 			body.motion_time += delta

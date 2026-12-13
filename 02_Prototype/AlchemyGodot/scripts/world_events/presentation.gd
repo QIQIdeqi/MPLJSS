@@ -12,6 +12,7 @@ var _was_drawing := false
 var world_ink: Node2D
 var hint_ink: Node2D
 var event_tracker: Control
+var _combat_hud: Control
 var guide: GUIDE
 var _last_action: Dictionary = {}
 var _last_action_instance := -1
@@ -26,7 +27,6 @@ func _ready() -> void:
 	event_tracker = EVENT_TRACKER.new()
 	event_tracker.name = "WorldEventTracker"
 	event_tracker.process_mode = Node.PROCESS_MODE_ALWAYS
-	event_tracker.set("content_origin", Vector2(51, 80))
 	# Keep the tracker below the combat modal layer. The world ink below
 	# remains independent and can be occluded by actors as before.
 	var layer := get_parent()
@@ -42,9 +42,9 @@ func _ready() -> void:
 	add_child(guide)
 	guide.interaction_pressed.connect(_interact)
 	layer.add_child(event_tracker)
-	var combat_hud := layer.get_node_or_null("CombatHUD")
-	if combat_hud != null:
-		layer.move_child(event_tracker, combat_hud.get_index())
+	_combat_hud = layer.get_node_or_null("CombatHUD")
+	if _combat_hud != null:
+		layer.move_child(event_tracker, _combat_hud.get_index())
 	world_ink = Node2D.new()
 	world_ink.name = "WorldEventGroundInk"
 	world_ink.draw.connect(_draw_world)
@@ -157,7 +157,7 @@ func _update_navigation(drawing: bool) -> void:
 	var caption: String = runtime.offer_caption() if runtime.state == runtime.State.OFFERED else runtime.C.TITLES[runtime.kind]
 	# The local badge uses the projected hint layer below this shared guide.
 	# Offscreen navigation and the actionable F button stay on the guide itself.
-	guide.present(field, runtime.center, caption, _last_action, 0.0, -LOCAL_MARK_HEIGHT, false, other_pin)
+	guide.present(field, runtime.navigation_target(), caption, _last_action, 0.0, -LOCAL_MARK_HEIGHT, false, other_pin)
 
 func _has_world_ink() -> bool:
 	if runtime.state == runtime.State.OFFERED:
@@ -173,6 +173,11 @@ func _update_event_tracker(drawing: bool) -> void:
 	if not drawing or runtime.state not in [runtime.State.ACTIVE, runtime.State.RESULT]:
 		event_tracker.call("present", "", "", "", false)
 		return
+	if is_instance_valid(_combat_hud) and _combat_hud.has_method("traveler_rect"):
+		var occupied: Rect2 = _combat_hud.traveler_rect()
+		var origin := Vector2(32, occupied.end.y + 16.0)
+		if event_tracker.get("content_origin") != origin:
+			event_tracker.set("content_origin", origin)
 	var title: String = runtime.C.TITLES[runtime.kind]
 	var identity := "world-event:%d" % runtime.next_instance
 	if runtime.state == runtime.State.RESULT:
@@ -181,13 +186,13 @@ func _update_event_tracker(drawing: bool) -> void:
 		event_tracker.call("present", title, lines[0], identity + ":result", false, result_detail)
 		return
 	var objective: String = runtime.objective()
-	var detail: String = runtime.mastery_label()
+	var detail: String = runtime.hard_timer_label()
 	if runtime.kind == runtime.C.Kind.DEFEND:
 		# Countdown and HP change without restarting the title/background.
-		detail = "耐久 %d%%   ·   %d 秒   ·   精通 ≥70%%" % [ceili(runtime.objective_hp),
+		detail += "   ·   耐久 %d%%   ·   坚守 %d 秒" % [ceili(runtime.objective_hp),
 			ceili(maxf(0.0, runtime.DEFEND_TIME - runtime.elapsed))]
 		objective = "守住目标"
-	event_tracker.call("present", title, objective, identity, false, detail)
+	event_tracker.call("present", title, objective, identity, false, detail, runtime.mastery_label())
 
 func _draw_world() -> void:
 	_native_rings.clear()

@@ -33,7 +33,7 @@ func run() -> void:
 		"the real combat HUD reads actual maximum and initially paints full HP")
 	var at: Vector2 = field.project_dash_stamina_anchor()
 	check(bar.position == (at + Vector2(-bar.size.x * 0.5, METERS.HEALTH_Y)).round() and bar.size.y == METERS.HEIGHT,
-		"HP continues using the centered foot projection and original 7 px height")
+		"life gauge uses the centered foot projection and the shared height")
 	check(bar.mouse_filter == Control.MOUSE_FILTER_IGNORE and bar.get_theme_stylebox("fill") is StyleBoxEmpty,
 		"old stock fill is removed and the custom strip does not intercept gameplay input")
 	# The dummy audio thread cannot flush one-shot playback before immediate scene teardown.
@@ -61,13 +61,15 @@ func run() -> void:
 	check(is_equal_approx(bar.shown_ratio, (wounded + 9.25) / field.MAX_HP), "heal fill settles at exact HP")
 	field.player._spend_dash_stamina()
 	stamina._process(0.10)
-	var arc_bottom: Vector2 = stamina._arc_point(stamina.ARC_HALF_SWEEP)
-	check(stamina.visible and stamina._at.x > at.x + 34.0
-		and arc_bottom.y + 5.0 < bar.position.y - METERS.TRIM,
-		"gold stamina curves at the character's right without intersecting foot HP")
+	var cell := METERS.dash_slot(stamina._at,0,1)
+	check(stamina.visible and cell.get_center().x == bar.get_rect().get_center().x
+		and cell.position.y - 1.0 > bar.get_rect().end.y + METERS.TRIM
+		and cell.size.x < bar.size.x,
+		"teal dodge readout sits below health without touching the frame")
 	field.ended = true
 	hud._process(0.0)
-	check(not bar.visible, "run ending keeps original HUD visibility behavior")
+	stamina._process(0.0)
+	check(not bar.visible and not stamina.visible, "run ending retires both player gauges")
 	field.ended = false
 	hud._process(0.016)
 	hud._process(0.016)

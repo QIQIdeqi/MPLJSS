@@ -3,6 +3,7 @@ extends SceneTree
 
 const DATA := preload("res://data/skills/skill_data.gd")
 const ENEMY := preload("res://scripts/field_enemy.gd")
+const LEGACY := preload("res://tests/legacy_combo_checkpoint.gd")
 const FUSE := &"combo_moth_lamp"
 const STAR := &"combo_hot_rivet"
 const CAGE := &"combo_polarizer"
@@ -37,6 +38,7 @@ func _run() -> void:
 	var logger := RuntimeLog.new()
 	OS.add_logger(logger)
 	var stage = load("res://scenes/skill_test_stage.tscn").instantiate()
+	stage.start_in_legacy_demo = true
 	root.add_child(stage)
 	stage.set_physics_process(false)
 	if stage.has_method("test_skills") and stage.startup_complete:
@@ -172,6 +174,7 @@ func _health(stage) -> Array:
 func _battle() -> void:
 	var field = load("res://scenes/battle.tscn").instantiate()
 	field.field_seed = 22147
+	field.incoming_run = LEGACY.create("six_recipes_campaign")
 	root.add_child(field)
 	field.set_physics_process(false)
 	if not field.has_method("advance_combat_skills") or not field.startup_complete:

@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/talents/talent_tree_ui.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/talents/star_chart_view.gd" id="ChartView"]
 
 [ext_resource type="Texture2D" path="res://assets/ui/UI.png" id="VillageFrame"]
 
@@ -207,10 +208,15 @@ patch_margin_right = 52
 patch_margin_bottom = 42
 
 [node name="Graph" type="Control" parent="Overlay/Layout/Body/Map"]
-layout_mode = 0
-offset_right = 900.0
-offset_bottom = 620.0
-mouse_filter = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 14.0
+offset_top = 13.0
+offset_right = -14.0
+offset_bottom = -13.0
+script = ExtResource("ChartView")
 
 [node name="Details" type="Panel" parent="Overlay/Layout/Body"]
 custom_minimum_size = Vector2(320, 0)

@@ -89,7 +89,7 @@ func screen_at(point: Vector2) -> Vector2:
 
 func _process(delta: float) -> void:
 	if is_instance_valid(world_view):
-		if field.is_infinite_field():
+		if field.follows_player_combat_canvas():
 			effects_capture.canvas_transform = Transform2D(0.0, field.MAP.size * 0.5 - field.player.position)
 		world_view.update_view(delta)
 

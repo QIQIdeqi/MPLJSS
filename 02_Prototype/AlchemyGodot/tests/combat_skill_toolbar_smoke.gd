@@ -1,6 +1,7 @@
 extends SceneTree
 ## PC toolbar integration: actual field, actual mouse and keyboard event routing.
 const FIELD := "res://scenes/levels/greyford_01.tscn"
+const LEGACY := preload("res://tests/legacy_combo_checkpoint.gd")
 const FIRST := &"sk_blast_flask"
 const SECOND := &"sk_gravity_stone"
 
@@ -49,6 +50,7 @@ func run() -> void:
 	# Isolated save, unrelated to normal progress.
 	scene.save_path = "user://combat-skill-toolbar-%d.cfg" % OS.get_process_id()
 	scene.field_seed = 170414
+	scene.incoming_run = LEGACY.create("legacy_toolbar")
 	root.add_child(scene)
 	current_scene = scene
 	scene.set_physics_process(false)
@@ -121,12 +123,19 @@ func run() -> void:
 	check(scene.skill_alchemy_open() and hud.panel.is_empty(), "B is ignored under alchemy modal")
 	check(scene.roll_skill_draft() and scene.skill_points == 0 and not scene.skill_draft.is_empty(), "one paid draft remains after point is consumed")
 	await tap(KEY_ESCAPE)
+	if scene.skill_alchemy_panel.is_closing():
+		await scene.skill_alchemy_panel.closed
+	await process_frame
+	hud._process(0.0)
 	check(not scene.skill_alchemy_open() and hud.panel.is_empty() and not paused, "Esc dismisses only the alchemy modal")
 	check(not action.disabled and action.tooltip_text.contains("候选") and not hud.skill_upgrade_buttons[1].visible, "zero-point draft can reopen via Q but cannot offer a plus")
 	check(not ready_rim.visible and keycap.self_modulate == normal_keycap, "paid draft at zero stays usable without the positive-point highlight")
 	await tap(KEY_Q)
 	check(scene.skill_alchemy_open() and scene.skill_points == 0 and not scene.skill_draft.is_empty(), "paid draft reopens without charging again")
 	await tap(KEY_ESCAPE)
+	if scene.skill_alchemy_panel.is_closing():
+		await scene.skill_alchemy_panel.closed
+	await process_frame
 	scene.skill_draft.clear()
 	await process_frame
 	check(action.disabled and not points.visible, "no points and no pending draft disables Q and hides the count again")

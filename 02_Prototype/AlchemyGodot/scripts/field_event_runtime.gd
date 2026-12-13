@@ -2,6 +2,7 @@ extends RefCounted
 ## Quick Alchemy point and charge presentation; independent of events and the Boss gate.
 
 const QUICK := preload("res://scripts/run/quick_alchemy.gd")
+const LIGHT := preload("res://ui/combat/apothecary_light.gd")
 const QUICK_ART := [
 	preload("res://game/art/ui/quick_alchemy/miss.png"),
 	preload("res://game/art/ui/quick_alchemy/small.png"),
@@ -23,6 +24,7 @@ var field: Node2D
 var points: Dictionary = {}
 var ink: Node2D
 var quick_ink: Node2D
+var _quick_card := StyleBoxFlat.new()
 var result_hide_at_ms := 0
 var charging := false
 var progress_s := 0.0
@@ -39,10 +41,16 @@ func setup(source: Node2D) -> void:
 	field.add_child(ink)
 	field.move_child(ink, field.actors.get_index())
 	ink.draw.connect(draw_marks)
+	_quick_card.bg_color = Color("#122420ed")
+	_quick_card.border_color = Color("#bfa569")
+	_quick_card.set_border_width_all(1)
+	_quick_card.set_corner_radius_all(5)
 	quick_ink = Node2D.new()
 	quick_ink.name = "QuickAlchemyMarker"
 	quick_ink.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	field.get_node("Interface").add_child(quick_ink)
+	var ui := field.get_node("Interface")
+	ui.add_child(quick_ink)
+	ui.move_child(quick_ink, ui.get_node("CombatHUD").get_index())
 	quick_ink.draw.connect(draw_quick_point)
 	sync()
 
@@ -143,6 +151,7 @@ func draw_quick_point() -> void:
 	var ready_to_show := not quick.receipt.is_empty() and quick.reveal_left <= 0.0
 	var art: Texture2D = QUICK_ART[quick.receipt.grade] if ready_to_show else CAULDRON
 	var target := Rect2(at + Vector2(-36, -74), Vector2(72, 72))
+	var nearby: bool = field.player.position.distance_squared_to(point) <= (RADIUS * 2.0) ** 2
 	var label := "快速炼金"
 	var details: Array[String] = []
 	if ready_to_show:
@@ -164,8 +173,8 @@ func draw_quick_point() -> void:
 		var total := quick.material_count()
 		var missing := QUICK.MIN_MATERIALS - total
 		if missing > 0:
-			label += " · 还缺 %d 份本局素材" % missing
-		if field.player.position.distance_squared_to(point) <= (RADIUS * 2.0) ** 2:
+			details.append("还缺 %d 份本局素材" % missing)
+		if nearby:
 			if total == QUICK.MIN_MATERIALS:
 				details.append("扣除 %d 份本局素材" % total)
 			elif total > QUICK.MIN_MATERIALS:
@@ -175,13 +184,43 @@ func draw_quick_point() -> void:
 			for grade in weights.size():
 				odds.append("%s %s%%" % [QUICK.NAMES[grade], str(weights[grade] / 100.0)])
 			details.append("下一抽  " + " · ".join(odds))
+	var screen := quick_ink.get_viewport_rect().grow(-6.0)
+	if not screen.has_point(at):
+		return
+	var hud := field.get_node("Interface/CombatHUD")
+	var map_frame: Control = hud.get_node("Right/MapFrame")
+	var legend: Control = hud.get_node("Right/ControlsLegend/ControlsFrame")
+	var reserved := map_frame.get_global_rect().grow(5.0)
+	if legend.is_visible_in_tree():
+		reserved = reserved.merge(legend.get_global_rect().grow(5.0))
+	var top: Rect2 = hud.traveler_rect().grow(5.0)
+	# Distant points become visible as the camera moves them out from behind the HUD.
+	if (reserved.has_point(at) or top.has_point(at)) and not nearby:
+		return
 	quick_ink.draw_texture_rect(art, target, false)
+	var inspect := target.has_point(quick_ink.get_local_mouse_position())
+	var idle: bool = quick.receipt.is_empty() and quick.draft.is_empty()
+	if idle and not nearby and not inspect:
+		return
+	if inspect and idle:
+		LIGHT.diamond(quick_ink, target.get_center() - Vector2(0,28), 6.0, Color("#ffdc84"))
 	var font := ThemeDB.fallback_font
 	details.push_front(label)
+	var width := 180.0
+	for line in details:
+		width = maxf(width, ceilf(font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x) + 24.0)
+	width = minf(width, screen.size.x)
+	var block := Rect2(at - Vector2(width * 0.5, 1), Vector2(width, details.size() * 21 + 14))
+	block.position = block.position.clamp(screen.position, screen.end - block.size)
+	if block.intersects(reserved):
+		block.position.x = maxf(screen.position.x, reserved.position.x - width - 4)
+	if block.intersects(top):
+		block.position.y = top.end.y + 4.0
+	quick_ink.draw_style_box(_quick_card, block)
 	for line in details.size():
-		var baseline := at + Vector2(-200, 13 + 20 * line)
-		quick_ink.draw_string_outline(font, baseline, details[line], HORIZONTAL_ALIGNMENT_CENTER, 400, 16, 4, Color("#302419"))
-		quick_ink.draw_string(font, baseline, details[line], HORIZONTAL_ALIGNMENT_CENTER, 400, 16, Color("#fff1ba"))
+		var baseline := block.position + Vector2(0, 23 + 21 * line)
+		var color := Color("#fff1ba") if line == 0 else Color("#e4ceb1")
+		quick_ink.draw_string(font, baseline, details[line], HORIZONTAL_ALIGNMENT_CENTER, width, 16 if line == 0 else 14, color)
 
 func update_result_visibility() -> void:
 	if Time.get_ticks_msec() >= result_hide_at_ms:

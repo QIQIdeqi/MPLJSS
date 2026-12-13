@@ -16,12 +16,13 @@ func check(condition: bool, message: String) -> void:
 		failed += 1
 		printerr("QUICK_ALCHEMY_FAIL: ", message)
 
-func make_field(seed_value: int) -> Node2D:
+func make_field(seed_value: int, handoff: Dictionary = {}) -> Node2D:
 	var packed := load("res://scenes/levels/greyford_01.tscn") as PackedScene
 	var field := packed.instantiate()
 	field.process_mode = Node.PROCESS_MODE_DISABLED
 	field.stage_active = false
 	field.field_seed = seed_value
+	field.incoming_run = handoff
 	field.save_path = save_path
 	root.add_child(field)
 	current_scene = field
@@ -30,6 +31,21 @@ func make_field(seed_value: int) -> Node2D:
 	field.enemies.clear()
 	field.until_spawn = 999.0
 	return field
+
+func lock_reward(field: Node2D, grade: int, reward: String, fixture: String) -> bool:
+	var original: String = field.run_manager.run_id
+	var quick: QUICK = field.quick_alchemy
+	var pool := quick.available_materials()
+	for attempt in 2048:
+		field.run_manager.run_id = "%s_%d" % [fixture, attempt]
+		var draw := quick.lock_draw(pool)
+		if draw.grade == grade and draw.reward == reward:
+			field.run_manager.run_id = original
+			quick.draft = draw
+			return true
+	field.run_manager.run_id = original
+	check(false, "could not roll %s at grade %d in %s" % [reward,grade,fixture])
+	return false
 
 func run() -> void:
 	run_config = root.get_node("RunConfig")
@@ -92,13 +108,10 @@ func run() -> void:
 	field.stream_field()
 	check(events.points[EVENTS.QUICK_POINT] == point, "returning restores the same point")
 	# Exercise the character-upgrade branch for the save/reload case.
-	while true:
-		var draw: Dictionary = field.quick_alchemy.lock_draw(field.quick_alchemy.available_materials())
-		if draw.reward == "level":
-			field.quick_alchemy.draft = draw
-			break
-		field.run_manager.run_id += "a"
-	field.run_manager.run_id = id
+	if not lock_reward(field,3,"level","quick_level"):
+		field.free()
+		quit(1)
+		return
 	field.profile_store.save_path = "user://missing_parent_" + id + "/progress.cfg"
 	field.hp = 37.0
 	events.tick_charge(1.5, false)
@@ -109,8 +122,8 @@ func run() -> void:
 	check(is_equal_approx(field.hp, 37.0), "failed write does not heal or trigger a level-up")
 	field.profile_store.save_path = save_path
 	events.tick_charge(1.5, false)
-	check(field.quick_alchemy.receipt.cost == locked.cost and field.level == 2 and field.skill_points == 1,
-		"retry commits the same draw with a saved upgrade")
+	check(field.quick_alchemy.receipt.cost == locked.cost and field.level == 2 and field.skill_points == 0
+		and field.quality_battle.runes.pending_count()==1, "retry commits the same draw with one level reward")
 	check(field.hp == field.MAX_HP and field.quick_alchemy.receipt.state.hp == field.MAX_HP,
 		"successful character-level jackpot heals once and persists the healed HP")
 	check(field.run_manager.ledger.total() == 0 and field.profile_store.material_count("fire_powder") == 3,
@@ -127,12 +140,14 @@ func run() -> void:
 	village.on_entry_confirmed(&"greyford_01", [])
 	field = current_scene
 	check(field != village and field.run_manager.run_id == id and field.level == 2, "village reload resumes the saved run once")
-	check(field.quick_alchemy.reveal_left == 0.0 and not field.skill_alchemy_open() and field.skill_points == 1, "reentry restores saved skill point without opening a selection")
+	check(field.quick_alchemy.reveal_left == 0.0 and not field.skill_alchemy_open() and field.skill_points == 0
+		and field.quality_battle.runes.pending_count()==1, "reentry restores exactly one rune selection")
 	check(field.hp == field.MAX_HP, "reentry restores saved health without replaying healing")
 	check(field.save.get_value(QUICK.SECTION, "misses", -1) == 0, "jackpot resets cross-run pity")
 	field.free()
 	field = make_field(1001)
-	check(field.level == 2 and field.skill_points == 1 and field.upgrades_chosen == 0, "saved reward restores one point without rolling any cards")
+	check(field.level == 2 and field.skill_points == 0 and field.upgrades_chosen == 0
+		and field.quality_battle.runes.pending_count()==1, "repeated restore cannot duplicate the rune selection")
 	field.run_manager.collect_material("poison_sac", 1)
 	check(field.settle_run() and field.settle_run(), "normal exit is idempotent")
 	check(field.profile_store.material_count("fire_powder") == 3 and field.profile_store.material_count("poison_sac") == 1,
@@ -144,7 +159,8 @@ func run() -> void:
 	check(field.save.get_value(QUICK.SECTION, "misses", -1) == 0, "new run reads prior pity from disk")
 	field.free()
 	test_cross_run_pity()
-	test_maxed_skill_fallback()
+	test_legacy_skill_reward(false)
+	test_legacy_skill_reward(true)
 	print("QUICK_ALCHEMY checks=%d failures=%d" % [checks, failed])
 	quit(0 if failed == 0 else 1)
 
@@ -160,21 +176,13 @@ func test_cross_run_pity() -> void:
 		var eligible := quick.available_materials()
 		check(eligible == {"poison_sac": 1, "ember_core": 1, "earth_core": 6}, "rare materials enter the pool by unit")
 		var expected: int = [0, 1, 2, 1, 1, 2, 2, 3][index]
-		var reward: String = ["none", "xp", "material", "material", "coins", "xp", "coins", "skill"][index]
+		var reward: String = ["none", "xp", "material", "material", "coins", "xp", "coins", "rune"][index]
 		var amount := 2 if expected == 1 else 5
 		var starting_xp := 2 if index == 5 else 0
-		var maxed_id := StringName(UpgradeManager.SKILLS.ROWS[1].id)
-		var skill_id := StringName(UpgradeManager.SKILLS.ROWS[0].id)
 		field.xp = starting_xp
-		if reward == "skill":
-			field.alchemy_system.skills.add_skill(skill_id)
-			field.alchemy_system.skills.add_skill(maxed_id)
-			field.alchemy_system.skills.runtime_for(maxed_id).level = UpgradeManager.MAX_SKILL_LEVEL
-		# Select a stable run identifier which naturally rolls the grade under test.
-		var salt := 0
-		while quick.lock_draw(eligible).grade != expected or quick.lock_draw(eligible).reward != reward:
-			salt += 1
-			field.run_manager.run_id = "quick_grade_%d_%d" % [index, salt]
+		if not lock_reward(field,expected,reward,"quick_grade_%d" % index):
+			field.free()
+			return
 		check(quick.settle() and quick.receipt.grade == expected, "the expected grade settles")
 		var consumed := 0
 		for count: int in quick.receipt.cost.values():
@@ -194,38 +202,54 @@ func test_cross_run_pity() -> void:
 		if index == 5:
 			field.stage_active = true
 			field._physics_process(0.01)
-			check(field.level == 2 and field.xp == 1 and field.skill_points == 1 and not field.skill_alchemy_open(),
-				"experience reward awards a regular skill point without opening cards")
+			check(field.level == 2 and field.xp == 1 and field.skill_points == 0 and not field.skill_alchemy_open()
+				and field.quality_battle.runes.pending_count()==1, "experience crosses one level and queues one rune")
 
-		if reward == "skill":
-			check(quick.receipt.skill_id == skill_id and field.alchemy_system.skills.runtime_for(skill_id).level == 2
-				and field.alchemy_system.skills.runtime_for(maxed_id).level == UpgradeManager.MAX_SKILL_LEVEL,
-				"jackpot upgrades the eligible equipped skill exactly once and skips the maxed skill")
+		if reward == "rune":
+			var instance_id: String = field.run_manager.run_id+":"+QUICK.POINT_ID
+			check(field.level==1 and field.skill_points==0 and field.quality_battle.runes.pending_count()==1
+				and field.quality_battle.runes.queue[0].id==instance_id, "furnace awards one unique selection without a level")
+			var copy := make_field(1002,QUICK.resume_state(quick.receipt))
+			check(copy.level==1 and copy.quality_battle.runes.pending_count()==1 and copy._level_alchemy_pending,
+				"restoring the furnace receipt resumes one delayed rune selection")
+			copy.free()
 		check(field.settle_run(), "the tested run settles")
 		field.free()
 	var readback := ConfigFile.new()
 	check(readback.load(save_path) == OK and readback.get_value(QUICK.SECTION, "misses", -1) == 0,
 		"eighth actual transaction clears pity")
 
-func test_maxed_skill_fallback() -> void:
-	var field := make_field(1002)
+func test_legacy_skill_reward(maxed: bool) -> void:
+	var fresh := make_field(1002)
+	var legacy: Dictionary = fresh.capture_run()
+	fresh.free()
+	legacy.erase("quality_battle")
+	legacy.erase("gathering")
+	legacy.skills = []
+	var field := make_field(1002,legacy)
 	var quick: QUICK = field.quick_alchemy
+	check(field.quality_battle==null,"old checkpoint retains skill reinforcement rules")
 	field.save.set_value(QUICK.SECTION, "misses", QUICK.PITY_LIMIT)
 	field.run_manager.collect_material("dew", 2)
 	var skill_id := StringName(UpgradeManager.SKILLS.ROWS[0].id)
 	field.alchemy_system.skills.add_skill(skill_id)
 	var runtime: SkillRuntime = field.alchemy_system.skills.runtime_for(skill_id)
-	# Find a seed that rolls skill reinforcement, then replay it with every slot maxed.
-	var salt := 0
-	while quick.lock_draw(quick.available_materials()).reward != "skill":
-		salt += 1
-		field.run_manager.run_id = "quick_maxed_%d" % salt
-	for equipped: SkillRuntime in field.alchemy_system.skills.runtimes:
-		equipped.level = UpgradeManager.MAX_SKILL_LEVEL
-	check(quick.settle() and quick.receipt.reward == "level" and field.level == 2
-		and runtime.level == UpgradeManager.MAX_SKILL_LEVEL, "a skill jackpot with all equipped skills maxed grants a character level")
-	quick.tick(QUICK.REVEAL_SECONDS + 0.01)
-	check(not field.skill_alchemy_open() and field.skill_points == 1
-		and is_equal_approx(quick.receipt.state.level_alchemy_remaining, 1.0),
-		"maxed-skill fallback stores the one-second auto-open delay")
+	var other := StringName(UpgradeManager.SKILLS.ROWS[1].id)
+	field.alchemy_system.skills.add_skill(other)
+	field.alchemy_system.skills.runtime_for(other).level = UpgradeManager.MAX_SKILL_LEVEL
+	if not lock_reward(field,3,"skill","legacy_quick"):
+		field.free()
+		return
+	if maxed:
+		runtime.level = UpgradeManager.MAX_SKILL_LEVEL
+		check(quick.settle() and quick.receipt.reward == "level" and field.level == 2
+			and runtime.level == UpgradeManager.MAX_SKILL_LEVEL, "old skill jackpot falls back to a level when all skills are maxed")
+		quick.tick(QUICK.REVEAL_SECONDS + 0.01)
+		check(not field.skill_alchemy_open() and field.skill_points == 1
+			and is_equal_approx(quick.receipt.state.level_alchemy_remaining, 1.0),
+			"old fallback grants a skill point with the one-second delay")
+	else:
+		check(quick.settle() and quick.settle() and quick.receipt.skill_id==skill_id and runtime.level==2
+			and field.alchemy_system.skills.runtime_for(other).level==UpgradeManager.MAX_SKILL_LEVEL,
+			"old jackpot upgrades the eligible skill exactly once")
 	field.free()

@@ -3,15 +3,15 @@ extends ProgressBar
 ## trace are presentation only and never alter damage, healing, or hit tests.
 
 const METER := preload("res://ui/story_ui/actor_meter_ink.gd")
-const SHADE := Color("#ad3e38")
-const LIGHT := Color("#fa937f")
-const TRAIL := Color("#f1a07f")
-const LOW_EDGE := Color("#e09a72")
+const GAUGE := preload("res://ui/combat/life_gauge.gdshader")
 const DAMAGE_SECONDS := 0.12
 const HEAL_SECONDS := 0.17
 const TRAIL_HOLD_SECONDS := 0.10
 const TRAIL_FADE_SECONDS := 0.29
 
+@export var boss_meter := false
+var _gauge := ShaderMaterial.new()
+var _pulse_time := 0.0
 var shown_ratio := 0.0
 var damage_trail_ratio := 0.0
 var damage_trail_alpha := 0.0
@@ -22,14 +22,22 @@ var _duration := 0.0
 var _hit_age := INF
 var _initialized := false
 
+func _ready() -> void:
+	_gauge.shader = GAUGE
+	_gauge.set_shader_parameter("boss", boss_meter)
+	material = _gauge
+
 func present(at: Vector2, hp: float, can_show: bool, delta: float) -> void:
-	value = clampf(hp, min_value, max_value)
-	var ratio := clampf((value - min_value) / maxf(0.01, max_value - min_value), 0.0, 1.0)
 	visible = can_show and at.is_finite()
 	if visible:
 		position = (at + Vector2(-size.x * 0.5, METER.HEALTH_Y)).round()
-	if not _initialized or not visible:
-		_initialized = visible
+	update_life(hp,visible,delta)
+
+func update_life(hp: float, active: bool, delta: float) -> void:
+	value = clampf(hp, min_value, max_value)
+	var ratio := clampf((value - min_value) / maxf(0.01, max_value - min_value), 0.0, 1.0)
+	if not _initialized or not active:
+		_initialized = active
 		_target = ratio
 		_from = ratio
 		_age = 0.0
@@ -38,7 +46,8 @@ func present(at: Vector2, hp: float, can_show: bool, delta: float) -> void:
 		damage_trail_ratio = ratio
 		damage_trail_alpha = 0.0
 		_hit_age = INF
-		if visible:
+		_pulse_time = 0.0
+		if active:
 			queue_redraw()
 		return
 	if not is_equal_approx(ratio, _target):
@@ -54,6 +63,10 @@ func present(at: Vector2, hp: float, can_show: bool, delta: float) -> void:
 		_target = ratio
 		_age = 0.0
 	var seconds := maxf(0.0, delta)
+	if not boss_meter and ratio > 0.0 and ratio < 0.30:
+		_pulse_time = fposmod(_pulse_time + seconds, 0.9)
+	else:
+		_pulse_time = 0.0
 	_age += seconds
 	_hit_age += seconds
 	var t := 1.0 if _duration <= 0.0 else clampf(_age / _duration, 0.0, 1.0)
@@ -62,6 +75,15 @@ func present(at: Vector2, hp: float, can_show: bool, delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	var low := 1.0 - smoothstep(0.12, 0.32, _target)
-	METER.draw_cell(self, Rect2(Vector2.ZERO, size), shown_ratio, 1.0, SHADE, LIGHT,
-		METER.EDGE.lerp(LOW_EDGE, low), damage_trail_ratio, Color(TRAIL, damage_trail_alpha))
+	var warning := 0.0
+	if _pulse_time > 0.0:
+		warning = 0.58 + 0.42 * sin(_pulse_time * TAU / 0.9)
+	var track := Rect2(Vector2.ZERO, size)
+	if not boss_meter:
+		track = track.grow(METER.TRIM)
+	_gauge.set_shader_parameter("track_size", track.size)
+	_gauge.set_shader_parameter("life", shown_ratio)
+	_gauge.set_shader_parameter("previous_life", damage_trail_ratio)
+	_gauge.set_shader_parameter("trail_alpha", damage_trail_alpha)
+	_gauge.set_shader_parameter("warning", warning)
+	draw_rect(track.grow(1.0), Color.WHITE)

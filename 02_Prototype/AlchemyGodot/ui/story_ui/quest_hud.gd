@@ -62,16 +62,17 @@ func _ready() -> void:
 ## Same identity keeps the title and scrim standing. A changed semantic
 ## description dissolves locally; a ticking number belongs in detail_text.
 ## A completely empty presentation always fades out the current tracker.
-func present(title_text: String, description_text: String, identity: String = "", show_icon: bool = true, detail_text: String = "") -> void:
+func present(title_text: String, description_text: String, identity: String = "", show_icon: bool = true, detail_text: String = "", extra_detail_text: String = "") -> void:
 	var title := _single_line(title_text)
 	var description := _single_line(description_text)
 	var detail := _single_line(detail_text)
+	var extra_detail := _single_line(extra_detail_text)
 	var next: Dictionary = {}
-	if not title.is_empty() or not description.is_empty() or not detail.is_empty():
-		var fallback_identity := title if not title.is_empty() else (description if not description.is_empty() else detail)
+	if not title.is_empty() or not description.is_empty() or not detail.is_empty() or not extra_detail.is_empty():
+		var fallback_identity := title if not title.is_empty() else (description if not description.is_empty() else (detail if not detail.is_empty() else extra_detail))
 		next = {
 			"identity": identity if not identity.is_empty() else fallback_identity,
-			"icon": show_icon, "title": title, "description": description, "detail": detail,
+			"icon": show_icon, "title": title, "description": description, "detail": detail, "extra_detail": extra_detail,
 		}
 	if _state == next:
 		return
@@ -193,7 +194,7 @@ func _stop_body_swap() -> void:
 func _set_layer_text_alpha(alpha: float, layer: Dictionary) -> void:
 	if layer == _foreground:
 		_new_text_alpha = alpha
-	for key in ["icon", "title", "description", "detail"]:
+	for key in ["icon", "title", "description", "detail", "extra_detail"]:
 		layer[key].modulate.a = alpha
 	if layer == _foreground and _body_ghost != null:
 		_body_ghost.modulate.a = alpha
@@ -211,12 +212,15 @@ func _build_layer(parent: Control, primary := false) -> Dictionary:
 	_style_minor(description)
 	var detail := _line(parent, "TaskDetail", DETAIL_SIZE, DETAIL_COLOR)
 	_style_minor(detail)
-	return {"scrim": scrim, "icon": icon, "title": title, "description": description, "detail": detail}
+	var extra_detail := _line(parent, "TaskExtraDetail", DETAIL_SIZE, Color("#efcf92"))
+	_style_minor(extra_detail)
+	return {"scrim": scrim, "icon": icon, "title": title, "description": description, "detail": detail,
+		"extra_detail": extra_detail}
 
 func _apply_state(layer: Dictionary, state: Dictionary) -> void:
 	layer.scrim.visible = not state.is_empty()
 	layer.icon.visible = state.get("icon", false)
-	for key in ["title", "description", "detail"]:
+	for key in ["title", "description", "detail", "extra_detail"]:
 		var label: Label = layer[key]
 		label.text = state.get(key, "")
 		label.visible = not label.text.is_empty()
@@ -240,8 +244,9 @@ func _layout_layer(layer: Dictionary, state: Dictionary) -> void:
 	var title: Label = layer.title
 	var description: Label = layer.description
 	var detail: Label = layer.detail
-	var text_width := maxf(_text_width(title, TITLE_SIZE), maxf(
-		_text_width(description, DESCRIPTION_SIZE), _text_width(detail, DETAIL_SIZE)))
+	var extra_detail: Label = layer.extra_detail
+	var text_width := maxf(_text_width(title, TITLE_SIZE), maxf(_text_width(description, DESCRIPTION_SIZE),
+		maxf(_text_width(detail, DETAIL_SIZE), _text_width(extra_detail, DETAIL_SIZE))))
 	if title == _foreground.get("title") and _body_ghost.visible:
 		text_width = maxf(text_width, _text_width(_body_ghost, DESCRIPTION_SIZE))
 	text_width = minf(available, minf(MAX_TEXT_WIDTH, ceilf(text_width) + 4.0))
@@ -254,15 +259,19 @@ func _layout_layer(layer: Dictionary, state: Dictionary) -> void:
 	# Keep the village's existing trim and line spacing.
 	var description_offset := SECOND_LINE_OFFSET if has_title else 7.0
 	var detail_offset := description_offset + DETAIL_LINE_GAP if has_description else description_offset
+	var extra_offset := detail_offset + DETAIL_LINE_GAP if has_detail else detail_offset
 	var line_height := maxf(title_height if has_title else 0.0, maxf(
-		(description_offset + description_height) if has_description else 0.0,
-		(detail_offset + detail_height) if has_detail else 0.0))
+		(description_offset + description_height) if has_description else 0.0, maxf(
+		(detail_offset + detail_height) if has_detail else 0.0,
+		(extra_offset + detail_height) if not extra_detail.text.is_empty() else 0.0)))
 	title.position = Vector2(text_x, origin.y)
 	title.size = Vector2(text_width, title_height)
 	description.position = Vector2(text_x, origin.y + description_offset)
 	description.size = Vector2(text_width, description_height)
 	detail.position = Vector2(text_x, origin.y + detail_offset)
 	detail.size = Vector2(text_width, detail_height)
+	extra_detail.position = Vector2(text_x, origin.y + extra_offset)
+	extra_detail.size = Vector2(text_width, detail_height)
 	layer.icon.size = Vector2(ICON_SIZE, ICON_SIZE)
 	layer.icon.position = Vector2(origin.x, roundf(origin.y + maxf(line_height, 40.0) * 0.5 - ICON_SIZE * 0.5))
 	layer.scrim.position = origin - Vector2(28, 13)
