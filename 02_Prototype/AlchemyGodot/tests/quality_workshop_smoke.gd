@@ -99,7 +99,7 @@ func _run() -> void:
 	var pool := GATHER.LANDMARKS
 	check(pool.size() == 8 and GATHER.ROUTES.size() == 5,"natural route configuration")
 	var args := OS.get_cmdline_user_args()
-	if args.size() == 1:
+	if args.size() == 1 and not args[0].begins_with("--"):
 		_disk_migration(args[0])
 	print("QUALITY_WORKSHOP checks=%d failures=%d" % [checks,failures.size()])
 	quit(0 if failures.is_empty() else 1)
@@ -142,6 +142,11 @@ func _exercise_codex() -> void:
 	station.material_rows.fire_powder.button.pressed.emit()
 	check("？？？" in station.get_node("%Forecast").text and not station.get_node("%Brew").disabled,"undiscovered forecast is anonymous")
 	station.get_node("%Brew").pressed.emit()
+	station._process(1.0)
+	station._skip()
+	station._process(2.4)
+	station._process(1.8)
+	station._return_to_recipe()
 	check(p.has_crafted_skill(FORGE.TEACH_SKILL) and p.material_count("dew")==3 and "雷盐" in station.get_node("%Feedback").text,"confirm produces a real skill and reveals it once")
 	station.get_node("%Codex").pressed.emit()
 	_choose(page,FORGE.TEACH_SKILL)

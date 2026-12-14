@@ -45,11 +45,16 @@ func _run() -> void:
 		return
 	var ok := await _shot(dir,"workshop")
 	station.get_node("%Brew").pressed.emit()
+	station._process(1.0)
+	station._skip()
+	station._process(2.4)
+	station._process(1.8)
 	if not p.has_crafted_skill("sk_thunder_salt"):
 		push_error("The first confirmed craft did not register.")
 		quit(1)
 		return
 	ok = await _shot(dir,"workshop-first-skill") and ok
+	station._return_to_recipe()
 	station.get_node("%Codex").pressed.emit()
 	var page = station.skill_page
 	ok = await _shot(dir,"skill-codex") and ok

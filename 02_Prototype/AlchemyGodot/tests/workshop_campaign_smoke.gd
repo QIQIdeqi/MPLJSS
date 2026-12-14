@@ -82,6 +82,11 @@ func _run() -> void:
 		await _finish()
 		return
 	ui.get_node("%Brew").pressed.emit()
+	ui._process(1.0)
+	ui._skip()
+	ui._process(2.4)
+	ui._process(1.8)
+	ui._return_to_recipe()
 	_check(ui.receipt.learned and village.profile_store.has_crafted_skill(SALT), "actual furnace grants a skill and a codex entry")
 	_check(village.profile_store.ability_inventory == stocks, "no old item was produced")
 	for id in PAIR:

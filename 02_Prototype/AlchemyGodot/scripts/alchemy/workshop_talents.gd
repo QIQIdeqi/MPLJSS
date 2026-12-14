@@ -75,8 +75,9 @@ static func ensure_offers(profile) -> void:
 	put(profile,data)
 	_commit(profile,backup)
 
-static func adjust_preview(profile, id: String, p: Dictionary) -> void:
-	var talents := ranks(profile)
+# Within a batch ranks stay fixed, but the single-use fire bonus changes per attempt.
+static func adjust_preview(profile, id: String, p: Dictionary, rank_snapshot: Variant = null) -> void:
+	var talents: Dictionary = ranks(profile) if rank_snapshot == null else rank_snapshot
 	var data := state(profile)
 	p.base_rate = p.rate
 	p.steady_bonus = 5 * int(talents.get("w1",0))
@@ -89,15 +90,17 @@ static func adjust_preview(profile, id: String, p: Dictionary) -> void:
 		p.fire_bonus = 15
 	p.rate = mini(95, int(p.base_rate+p.steady_bonus+p.fire_bonus))
 
-static func record_brew(profile, id: String, p: Dictionary, learned: bool, rng: RandomNumberGenerator) -> String:
+static func record_brew(profile, id: String, p: Dictionary, learned: bool, rng: RandomNumberGenerator,
+		copies: int = 1, rank_snapshot: Variant = null) -> String:
 	var data := state(profile)
-	var talents := ranks(profile)
+	var talents: Dictionary = ranks(profile) if rank_snapshot == null else rank_snapshot
 	var extra := ""
 	if p.fire_bonus > 0:
 		data.hot_used = true
 	if learned:
 		var personal: Dictionary = data.get("personal",{})
-		personal[id] = int(personal.get(id,0)) + 1
+		# Both twins are personal stock. Samples and charge rolls belong to the brew.
+		personal[id] = int(personal.get(id,0)) + copies
 		data.personal = personal
 		if int(talents.get("w6",0)) > 0 and id in data.get("offers",[]):
 			var samples: Dictionary = data.get("samples",{})

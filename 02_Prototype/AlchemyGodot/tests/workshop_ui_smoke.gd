@@ -85,16 +85,24 @@ func run() -> void:
 	ui.slot_buttons[1]._drop_data(Vector2.ZERO, payload)
 	check(ui.selected_materials == ["dew","fire_powder"] and ui.selected_skill == SALT and not pot.disabled, "reversed ingredients resolve")
 	check(ui.get_node("%Forecast").text.contains("？？？") and not ui.get_node("%Forecast").text.contains("雷盐"), "unknown preview hides the skill")
-	check(ui.get_node("%Counters").text.contains("100%") and ui.get_node("%Risk").text.contains("8 / 1"), "chance and amount match actual stock")
+	check(ui.get_node("%Counters").text.contains("100%") and ui.forecast.max_batch == 3 and ui._units("fire_powder") == 1, "chance and amount match actual stock")
 	var serial: int = ui.forecast.sequence
 	key(KEY_ENTER,true)
 	key(KEY_ENTER,true,true)
 	key(KEY_ENTER,false)
 	tap(KEY_ENTER)
+	check(ui.stage == "pour" and profile.snapshot() == before, "pour and repeated Enter do not spend inventory")
+	ui._process(1.0)
+	tap(KEY_SPACE)
+	check(ui.stage == "brew" and ui.receipt.buff == 0, "space skips the bonus")
+	ui._process(2.4)
+	ui._process(1.8)
+	check(ui.stage == "receipt" and pot.disabled, "the receipt blocks a second brew")
+	tap(KEY_ENTER)
 	check(ui.receipt.learned and ui.receipt.skill == SALT and ui.receipt.sequence == serial, "Enter actually brews the skill")
 	check(profile.has_crafted_skill(SALT) and ui.feedback.text.contains("雷盐"), "first success reveals name and discovery")
 	check(profile.material_count("dew") == 2 and profile.material_count("fire_powder") == 7, "double and repeated key charged once")
-	check(pot.disabled and ui.selected_materials == ["",""], "settlement clears the trays")
+	check(ui.stage == "idle" and ui.selected_materials == ["dew","fire_powder"], "return keeps both materials for the next batch")
 	click(book)
 	check(ui.skill_page.is_visible_in_tree() and ui.skill_page.caption.text == "技能图鉴", "codex opens separately")
 	var page = ui.skill_page
@@ -114,17 +122,24 @@ func run() -> void:
 	click(book)
 	tap(KEY_ESCAPE)
 	check(ui.get_node("Panel/Page").is_visible_in_tree(), "escape from codex restores furnace")
-	click(ui.get_node("%LowFlash"))
-	check(ui.get_node("%Pot").reduced, "low-flash toggle works")
-	for viewport_size in [Vector2i(960,540),Vector2i(1280,720),Vector2i(1600,1000)]:
+	check(ui.get_node_or_null("%LowFlash") == null, "flash control belongs only to game settings")
+	var settings := root.get_node("GameSettings")
+	settings.write_value("graphics","workshop_low_flash",true)
+	check(ui.get_node("%Pot").reduced, "the workshop reflects reduced flash")
+	settings.reset_section("graphics")
+	check(not ui.get_node("%Pot").reduced, "reset restores full effects")
+	for viewport_size in [Vector2i(960,540),Vector2i(1280,720),Vector2i(1600,1000),Vector2i(1920,1080)]:
 		root.size = viewport_size
 		await process_frame
 		await process_frame
 		var frame := root.get_visible_rect().grow(2)
-		for path in ["%Header","%Codex","%Brew","%Tray0","%Feedback","%BagHint"]:
+		for path in ["%Header","%Codex","%Brew","%Tray0","%Feedback","%BagHint","%Count","%Counters"]:
 			var node: Control = ui.get_node(path)
 			var bounds := node.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, node.size)
 			check(frame.encloses(bounds), "%s fits %s" % [path,viewport_size])
+			if path in ["%Count","%Counters"]:
+				check(node.get_global_transform_with_canvas().get_scale().is_equal_approx(Vector2.ONE),
+						"%s uses native viewport text size at %s" % [path, viewport_size])
 	tap(KEY_ESCAPE)
 	check(not ui.visible, "escape closes furnace")
 	ui.free()

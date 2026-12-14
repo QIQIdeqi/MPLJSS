@@ -5,13 +5,25 @@ const CHART := preload("res://data/talents/star_chart.gd")
 const TALENTS := preload("res://scripts/talents/talent_service.gd")
 var failures := []
 var save_path := ""
+var memory_profile: ConfigFile
 func check(value: bool, message: String) -> void:
 	if not value:
 		failures.append(message)
 		push_error(message)
 
 func _initialize() -> void:
+	if OS.get_cmdline_user_args().has("--migration-test"):
+		node_added.connect(_handoff_in_memory)
 	call_deferred("_test")
+
+func _handoff_in_memory(node: Node) -> void:
+	# Field deliberately skips disk I/O with --migration-test. Give each new
+	# village/expedition a fresh copy of this fixture's previous checkpoint.
+	if node.get_parent() != root or not node.has_method("activate_stage") or node.save_path != save_path:
+		return
+	if memory_profile != null:
+		check(node.save.parse(memory_profile.encode_to_text()) == OK, "checkpoint reload")
+	memory_profile = node.save
 
 func village():
 	var stage = load("res://scenes/levels/village_greyford.tscn").instantiate()
@@ -24,7 +36,7 @@ func village():
 func _test() -> void:
 	save_path = "user://star-return-%s.cfg" % Time.get_ticks_usec()
 	var p := ProfileStore.new()
-	p.setup(ConfigFile.new(),save_path)
+	p.setup(ConfigFile.new(),"" if OS.get_cmdline_user_args().has("--migration-test") else save_path)
 	var ranks := {}
 	for id in CHART.NODES:
 		ranks[id] = 1
@@ -36,6 +48,7 @@ func _test() -> void:
 	STAR.put(p,{"personal":{"sk_soul_needle":1},"samples":{"sk_soul_needle":1},"charged":true,
 		"incubator":{"skill":"sk_soul_needle","inputs":{"dew":1},"kills":25}})
 	p.save_profile()
+	memory_profile = p.save
 	var town = village()
 	town.entry_select_ui.open()
 	town.entry_select_ui.select_level(&"greyford_01")
@@ -70,7 +83,8 @@ func _test() -> void:
 	check(int(town.save.get_value("village","coins",0)) == 19 and town.profile_store.material_count("dew") == 3,"bounty, coins and collected material restored once")
 	check(town.profile_store.pending_star_return().is_empty() and not ui.confirm_button.text.contains("结算"),"next departure now enabled")
 	var disk := ConfigFile.new()
-	check(ProfileStore.load_save(disk,save_path) == OK and int(disk.get_value("village","coins",0)) == 19,"durable settlement")
+	var err := disk.parse(memory_profile.encode_to_text()) if OS.get_cmdline_user_args().has("--migration-test") else ProfileStore.load_save(disk,save_path)
+	check(err == OK and int(disk.get_value("village","coins",0)) == 19,"durable settlement")
 	root.remove_child(town)
 	town.free()
 	test_legacy_resume()
@@ -78,6 +92,7 @@ func _test() -> void:
 	quit(0 if failures.is_empty() else 1)
 
 func test_legacy_resume() -> void:
+	memory_profile = null
 	save_path = "user://star-legacy-return-%s.cfg" % Time.get_ticks_usec()
 	var town = village()
 	town.entry_select_ui.open()
@@ -99,7 +114,7 @@ func test_legacy_resume() -> void:
 	data.erase_section_key("talents", "star_version")
 	data.set_value("talents", "ranks", {"combat_hp_1":1})
 	data.set_value("village", "coins", 1358)
-	check(ProfileStore.write_save(data, save_path) == OK, "legacy checkpoint fixture written")
+	check(ProfileStore.write_save(data, "" if OS.get_cmdline_user_args().has("--migration-test") else save_path) == OK, "legacy checkpoint fixture written")
 	root.remove_child(stage)
 	stage.free()
 	town = village()

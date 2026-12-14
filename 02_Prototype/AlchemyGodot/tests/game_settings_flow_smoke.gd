@@ -50,12 +50,19 @@ func run() -> void:
 		panel._tab_button[key].pressed.emit()
 		await process_frame
 		check(panel._section == key and panel._content.get_child_count() == 1 and not panel._content.get_child(0) is Label, "creates real tab " + key)
+		if key == "graphics":
+			var flash := panel._content.find_child("WorkshopFlash", true, false) as OptionButton
+			check(flash != null and flash.selected == 0, "workshop defaults to full flash")
+			if flash:
+				flash.select(1)
+				flash.item_selected.emit(1)
 	settings.write_value("audio", "music", 40)
 	check(settings.read_value("audio", "music", 100) == 40, "applies a real write")
 	check(is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index("Music")), 0.4), "the music slider changes the actual bus")
 	check(settings.flush() == OK, "settings stored outside the profile")
 	var saved := ConfigFile.new()
 	check(saved.load(settings.config_path) == OK and saved.get_value("audio", "music", -1) == 40, "persisted on disk")
+	check(saved.get_value("graphics", "workshop_low_flash", false) == true, "workshop flash persisted with graphics")
 	panel._frame.find_child("ResetSection", true, false).pressed.emit()
 	check(settings.read_value("audio", "music", 100) == 100, "reset affects selected category")
 	esc()
@@ -64,11 +71,24 @@ func run() -> void:
 	await clear_stage()
 	var village := load_stage("res://scenes/levels/village_greyford.tscn")
 	await process_frame
+	var workshop = village.workbench_ui
+	workshop.open()
+	check(workshop.visible and workshop.get_node_or_null("%LowFlash") == null and workshop.get_node("%Pot").reduced, "village furnace uses low flash without a local toggle")
+	workshop.close()
 	village._ask_return_to_menu()
 	village.menu_confirm_dialog.custom_action.emit(&"settings")
 	await process_frame
 	check(panel.visible and not village.menu_confirm_dialog.visible, "existing village Esc dialog can open settings")
+	panel._tab_button["graphics"].pressed.emit()
+	var restored := panel._content.find_child("WorkshopFlash", true, false) as OptionButton
+	check(restored != null and restored.selected == 1, "changing tabs and resetting audio preserves workshop low flash")
+	panel._frame.find_child("ResetSection", true, false).pressed.emit()
+	var reset := panel._content.find_child("WorkshopFlash", true, false) as OptionButton
+	check(reset != null and reset.selected == 0, "graphics reset restores full flash")
 	panel.close()
+	workshop.open()
+	check(workshop.visible and not workshop.get_node("%Pot").reduced, "reopening the same furnace reads the new setting")
+	workshop.close()
 	await clear_stage()
 	var field := load_stage("res://scenes/levels/greyford_01.tscn")
 	await process_frame

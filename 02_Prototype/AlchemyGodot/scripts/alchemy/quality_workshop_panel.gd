@@ -178,7 +178,7 @@ func open(p_profile, workshop: bool) -> void:
 	previewing = false
 	goal_for.clear()
 	goal.clear()
-	result.text = "每炉成功产出 1 份技能，首次成功会记录配方。" if workshop else "选好技能和目标格后装入。出发时每格消耗 1 份，本局可反复施放。"
+	result.text = "每炉成功获得 1 份技能，双生金露可增至 2 份。首次炼成会记录配方。" if workshop else "选好技能和目标格后装入。出发时每格消耗 1 份，本局可反复施放。"
 	var migration: Dictionary = profile.save.get_value("quality_skills","migration",{})
 	var notes: PackedStringArray = migration.get("notes",PackedStringArray())
 	if not workshop and not notes.is_empty():

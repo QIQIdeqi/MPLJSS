@@ -583,6 +583,8 @@ func _ready() -> void:
 		workbench_ui = WORKBENCH.instantiate()
 		add_child(workbench_ui)
 		workbench_ui.setup(self, profile_store)
+		# Only the world should show through the workshop's translucent background.
+		workbench_ui.visibility_changed.connect(func(): $Interface.visible = stage_active and not workbench_ui.visible)
 		_setup_town_story()
 		_setup_town_action_prompt()
 		_setup_town_quest_ui()

@@ -22,8 +22,9 @@ func check(condition: bool, description: String) -> void:
 func reset_fixture() -> void:
 	var data := ConfigFile.new()
 	var ranks := {}
-	for node in TALENTS.WORKSHOP_ROUTE:
-		ranks[String(node.id)] = node.prices.size()
+	# Exercise the frozen two-slot recipes using their original rank table.
+	for node in TALENTS.LEGACY_ROUTES[1]:
+		ranks[String(node[0])] = node[1].size()
 	data.set_value("talents", "ranks", ranks)
 	for material in MATERIALS.ids():
 		data.set_value("material_inventory", material, 20)

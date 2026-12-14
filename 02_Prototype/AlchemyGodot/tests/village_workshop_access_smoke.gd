@@ -117,9 +117,13 @@ func _run() -> void:
 		return
 	var attempts := 0
 	while attempts < 4 and not profile.quality_skill_stock().has(THUNDER):
-		if attempts > 0:
-			_pick_salt(furnace)
+		furnace._process(0.4)
 		furnace.get_node("%Brew").pressed.emit()
+		furnace._process(1.0)
+		furnace._skip()
+		furnace._process(2.4)
+		furnace._process(1.8)
+		furnace._return_to_recipe()
 		attempts += 1
 	_check(profile.quality_skill_stock().get(THUNDER) == 1 and profile.material_count("fire_powder") == 4 - attempts and profile.material_count("dew") == 0, "the real button crafts one Thunder Salt and consumes exactly the normal recipe cost")
 	_check(profile.has_crafted_skill(THUNDER), "successful physical brew reveals the codex entry")

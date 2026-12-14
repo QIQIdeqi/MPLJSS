@@ -4,6 +4,7 @@ extends RefCounted
 ## gameplay/event capture buffers, which are also used for projection.
 const GROUP := &"settings_outdoor_rigs"
 const SECTION := "graphics"
+const WORKSHOP_LOW_FLASH := "workshop_low_flash"
 const QUALITY := preload("res://scripts/settings/quality_profile.gd")
 const OPTIONS := QUALITY.OPTIONS
 const PRESETS := QUALITY.PRESETS
@@ -17,6 +18,12 @@ static func _index(settings: Node, key: String, fallback: int, count: int) -> in
 
 static func _profile(settings: Node) -> Dictionary:
 	return QUALITY.decode(settings.read_value(SECTION, "quality", {}))
+
+static func workshop_low_flash(settings: Node) -> bool:
+	if settings == null:
+		return false
+	var value: Variant = settings.read_value(SECTION, WORKSHOP_LOW_FLASH, false)
+	return value is bool and value
 
 static func attach(rig: Node) -> void:
 	rig.add_to_group(GROUP)
@@ -122,6 +129,11 @@ static func create_tab(settings: Node) -> Control:
 			func(i: int): settings.write_value(SECTION, "fps", i))
 		_row(box, "垂直同步", ["关闭", "开启"], _index(settings, "vsync", 1, 2),
 			func(i: int): settings.write_value(SECTION, "vsync", i))
+	# Keep flash comfort independent of performance presets and outdoor rig quality.
+	var flash := _row(box, "炼金工房闪光", ["高闪", "低闪"], int(workshop_low_flash(settings)),
+		func(i: int): settings.write_value(SECTION, WORKSHOP_LOW_FLASH, i == 1))
+	flash.name = "WorkshopFlash"
+	flash.tooltip_text = "低闪会减弱炼金时的光晕、粒子和炉身震动。"
 	box.add_child(HSeparator.new())
 	var profile := _profile(settings)
 	var controls := {}

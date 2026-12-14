@@ -1,20 +1,23 @@
 extends CanvasLayer
-## Material selection is a preview. The skill recipe transaction is the only inventory writer.
+## Each batch has one gesture and one durable transaction. All later stages only
+## read its receipt, including when the player skips or returns to the recipe.
 const MATERIALS := preload("res://data/materials/material_data.gd")
 const FORGE := preload("res://scripts/alchemy/quality_workshop.gd")
 const QUALITY_PANEL := preload("res://scripts/alchemy/quality_workshop_panel.gd")
 const INGREDIENT_BUTTON := preload("res://scripts/alchemy/workbench_ingredient_button.gd")
-const BREW_START := preload("res://audio/S_BrewStart.wav")
-const BREW_DONE := preload("res://audio/S_BrewDone.wav")
-const PAPER := Color("#f6f2e7")
-const INK := Color("#1e4135")
-const QUIET := Color("#b9c5b7")
-const RUST := Color("#a94b22")
-
+const ANOMALY := preload("res://scripts/alchemy/workshop_anomaly.gd")
+const GRAPHICS := preload("res://scripts/settings/graphics.gd")
 const STAR := preload("res://scripts/alchemy/workshop_talents.gd")
 const STAR_PANEL := preload("res://scripts/alchemy/workshop_talent_panel.gd")
-var talent_button := Button.new()
-var talent_panel := STAR_PANEL.new()
+const BREW_START := preload("res://audio/S_BrewStart.wav")
+const BREW_DONE := preload("res://audio/S_BrewDone.wav")
+const CANVAS := Vector2(1440, 810)
+const CHANT_TIME := 2.35
+const PAPER := Color("#fff0d2")
+const GOLD := Color("#edbf78")
+const SOFT := Color("#d8b993")
+const MINT := Color("#9fe5be")
+const WARN := Color("#ffab82")
 
 var field
 var profile: ProfileStore
@@ -24,17 +27,27 @@ var selected_skill := ""
 var forecast: Dictionary = {}
 var receipt: Dictionary = {}
 var material_rows := {}
-var settling := false
-var animation_time := 0.0
-static var low_flash := false
+var batch_count := 1
+var stage := "idle"
+var kind := 0
+var anomaly := ANOMALY.new()
+var elapsed := 0.0
+var clock := 0.0
+var batch_start := 0.0
+var _gate := 0.0
+var _writing := false
 var audio := AudioStreamPlayer.new()
-var skill_page
-@onready var panel: Panel = $Panel
-@onready var panel_origin := Vector2(panel.offset_left, panel.offset_top)
-@onready var panel_size := Vector2(panel.offset_right, panel.offset_bottom) - panel_origin
+var skill_page := QUALITY_PANEL.new()
+var talent_panel := STAR_PANEL.new()
+var _choices := PanelContainer.new()
+var _text_layout := {}
+@onready var panel: Control = $Panel
+@onready var settings := get_node_or_null("/root/GameSettings")
+@onready var pot = %Pot
+@onready var talent_button: Button = %Talent
 @onready var feedback: Label = %Feedback
+@onready var bag_hint: Label = %BagHint
 @onready var slot_buttons: Array[Button] = [%Tray0, %Tray1]
-@onready var remove_buttons: Array[Button] = [%Remove0, %Remove1]
 
 func setup(p_field, p_profile) -> void:
 	field = p_field
@@ -42,17 +55,25 @@ func setup(p_field, p_profile) -> void:
 
 func _ready() -> void:
 	hide()
+	pot.ui = self
+	# Fade the selection art and its controls together, keeping the live scene behind the kettle.
+	%Selection.ui = self
+	%Selection.draw.connect(%Selection.selection)
 	_style_page()
+	panel.oversampling_with_scale = CanvasItem.OVERSAMPLING_WITH_SCALE_ENABLED
+	for control in %Selection.get_children() + [%Skip, %Return]:
+		if control is Label or (control is Button and not control.text.is_empty()):
+			control.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			_text_layout[control] = {"rect":control.get_rect(), "font_size":control.get_theme_font_size("font_size")}
 	_build_inventory()
+	%Basin.set_drag_forwarding(Callable(),_can_drop_in_pot,_drop_in_pot)
+	_build_choices()
 	for i in slot_buttons.size():
 		var tray = slot_buttons[i]
 		tray.tray = i
 		tray.drop_material = _drop_on_tray
-		tray.tooltip_text = "选择托盘后可替换材料。右键或 Delete 可取回。"
 		tray.pressed.connect(_pick_tray.bind(i))
 		tray.gui_input.connect(_tray_input.bind(i))
-		remove_buttons[i].pressed.connect(_remove_material.bind(i))
-	skill_page = QUALITY_PANEL.new()
 	panel.add_child(skill_page)
 	skill_page.hide()
 	skill_page.back_requested.connect(_show_furnace)
@@ -61,16 +82,19 @@ func _ready() -> void:
 	panel.add_child(talent_panel)
 	talent_panel.dismissed.connect(_show_furnace)
 	talent_panel.select_recipe.connect(_fill_known_recipe)
-	%Codex.get_parent().add_child(talent_button)
-	%Codex.get_parent().move_child(talent_button,%Codex.get_index())
-	talent_button.text = "村炉天赋"
-	talent_button.pressed.connect(func(): $Panel/Page.hide(); talent_panel.open(profile))
+	talent_button.pressed.connect(_show_talents)
 	%Codex.pressed.connect(_show_codex)
+	%Clear.pressed.connect(_clear_selection)
 	%Exit.pressed.connect(close)
 	%Brew.pressed.connect(_brew)
-	%LowFlash.toggled.connect(_set_low_flash)
-	%LowFlash.set_pressed_no_signal(low_flash)
-	%Pot.reduced = low_flash
+	%Minus.pressed.connect(func(): _set_batch(batch_count - 1))
+	%Plus.pressed.connect(func(): _set_batch(batch_count + 1))
+	%Maximum.pressed.connect(func(): _set_batch(forecast.get("max_batch", 1)))
+	%Count.pressed.connect(func(): _choices.visible = not _choices.visible)
+	%Skip.pressed.connect(_skip)
+	%Return.pressed.connect(_return_to_recipe)
+	if settings:
+		settings.changed.connect(_on_setting_changed)
 	audio.bus = &"SFX"
 	audio.volume_db = -11
 	add_child(audio)
@@ -78,117 +102,145 @@ func _ready() -> void:
 	set_process(false)
 
 func _fit_panel() -> void:
-	if not is_inside_tree():
-		return
 	var available := get_viewport().get_visible_rect().size
-	var factor := clampf(minf((available.x - 24.0) / panel_size.x, (available.y - 24.0) / panel_size.y), 0.1, 1.0)
-	panel.size = panel_size
-	panel.scale = Vector2.ONE * factor
-	panel.position = available * 0.5 + panel_origin * factor
+	var ratio := minf(available.x / CANVAS.x, available.y / CANVAS.y)
+	if ratio <= 0.0:
+		return
+	panel.scale = Vector2.ONE * ratio
+	panel.position = ((available - CANVAS * panel.scale) * 0.5).round()
+	# Size the native text controls in viewport units. Leave only the window's
+	# built-in font oversampling, without resampling each glyph at panel scale.
+	for control: Control in _text_layout:
+		var rect: Rect2 = _text_layout[control].rect
+		control.add_theme_font_size_override("font_size", roundi(_text_layout[control].font_size * ratio))
+		control.scale = Vector2.ONE / ratio
+		control.position = (rect.position * ratio).round() / ratio
+		control.size = (rect.size * ratio).round()
+	_fit_batch_count()
+	%Selection.queue_redraw()
+	pot.queue_redraw()
 
-func _box(fill_color: Color, edge: Color) -> StyleBoxFlat:
+func _fit_batch_count() -> void:
+	var points: int = 16 if batch_count >= 1000 else _text_layout[%Count].font_size
+	%Count.add_theme_font_size_override("font_size", roundi(points * panel.scale.x))
+
+func _box(fill: Color, edge: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = fill_color
+	box.bg_color = fill
 	box.border_color = edge
 	box.set_border_width_all(1)
-	box.set_corner_radius_all(3)
-	box.content_margin_left = 8
-	box.content_margin_right = 8
+	box.set_corner_radius_all(5)
+	box.content_margin_left = 7
+	box.content_margin_right = 7
 	box.content_margin_top = 4
 	box.content_margin_bottom = 4
 	return box
 
 func _style_page() -> void:
+	# This theme is local, so the shared loadout and talent panels keep their other callers' styling.
 	var skin := Theme.new()
 	skin.default_font_size = 17
 	skin.set_color("font_color", "Label", PAPER)
-	for control in ["Button", "CheckButton"]:
-		for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-			skin.set_color(key, control, INK)
-		skin.set_color("font_disabled_color", control, Color("#738073"))
-		for item in [["normal", Color("#ebece0")], ["hover", Color("#dbe4ce")], ["pressed", Color("#c2d5b4")], ["disabled", Color("#efede3")]]:
-			skin.set_stylebox(item[0], control, _box(item[1], Color("#ccd0ba")))
-		var focus := _box(Color.TRANSPARENT, Color("#b56e2d"))
+	for cls in ["Button","OptionButton","CheckButton"]:
+		for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color"]:
+			skin.set_color(key, cls, PAPER)
+		skin.set_color("font_disabled_color", cls, Color("#91785e"))
+		skin.set_stylebox("normal", cls, _box(Color("#311e14e0"), Color("#956436")))
+		skin.set_stylebox("hover", cls, _box(Color("#593723"), GOLD))
+		skin.set_stylebox("pressed", cls, _box(Color("#784f2b"), GOLD))
+		skin.set_stylebox("disabled", cls, _box(Color("#23150e"), Color("#503824")))
+		var focus := _box(Color.TRANSPARENT, GOLD)
 		focus.draw_center = false
-		focus.set_border_width_all(2)
-		skin.set_stylebox("focus", control, focus)
+		skin.set_stylebox("focus", cls, focus)
 	panel.theme = skin
-	for label in [%BagHint, %Risk, %Counters]:
-		label.add_theme_color_override("font_color", QUIET)
-	for key in ["normal", "hover", "pressed"]:
-		%Brew.add_theme_stylebox_override(key, _box(RUST.lightened(0.08) if key == "hover" else RUST, RUST))
-	for key in ["font_color", "font_pressed_color", "font_hover_color", "font_focus_color"]:
-		%Brew.add_theme_color_override(key, Color.WHITE)
+	var emphasis := FontVariation.new()
+	emphasis.base_font = ThemeDB.fallback_font
+	emphasis.variation_embolden = 0.22
+	for title in [%Header,%Bag,%Recipe,%Forecast,%Counters,%Brew,%Return]:
+		title.add_theme_font_override("font",emphasis)
+	for control in [%Forecast,%Rate,%Counters]:
+		control.mouse_filter = Control.MOUSE_FILTER_PASS
+	%Rate.tooltip_text = "显示下一炉的实际成功率。连炼时每炉分别判定，保底与炉况会随之变化。"
+	for b in [%Brew,%Return,%Codex,%Clear,%Minus,%Plus,%Maximum,%Count,%Tray0,%Tray1]:
+		_flat_button(b)
+	for b in [%Brew,%Return]:
+		for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
+			b.add_theme_color_override(key,Color("#321b0e"))
+		b.add_theme_color_override("font_disabled_color",Color("#dac29b"))
+	for b in [%Clear,%Codex,%Maximum]:
+		b.add_theme_color_override("font_color",GOLD)
+	for l in [%Risk,%Costs,%Rate,%Amount,%Feedback]:
+		l.add_theme_color_override("font_color",SOFT)
 
-func _label(parent: Control, caption: String, width := 0.0) -> Label:
-	var label := Label.new()
-	label.text = caption
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.custom_minimum_size.x = width
-	if width == 0.0:
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(label)
-	return label
+func _flat_button(button: Button) -> void:
+	for style in ["normal","hover","pressed","disabled"]:
+		button.add_theme_stylebox_override(style, StyleBoxEmpty.new())
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_color_override("font_hover_color", Color("#fffccc"))
 
 func _build_inventory() -> void:
-	var head := HBoxContainer.new()
-	%Bag.add_child(head)
-	_label(head, "材料")
-	_label(head, "品质", 82)
-	_label(head, "持有", 51)
-	var scroll := ScrollContainer.new()
-	scroll.name = "MaterialScroll"
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
-	%Bag.add_child(scroll)
-	var rows := VBoxContainer.new()
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(rows)
 	var ids := MATERIALS.ids()
 	for grade in MATERIALS.QUALITY_NAMES:
 		for id in ids:
 			if MATERIALS.quality_of(id) != grade:
 				continue
+			var i := material_rows.size()
 			var button := INGREDIENT_BUTTON.new()
 			button.name = "Material_" + id
 			button.material_id = id
-			button.custom_minimum_size.y = 33
-			var grade_name: String = MATERIALS.QUALITY_NAMES[grade]
-			button.tooltip_text = MATERIALS.name_of(id) + " · " + grade_name
-			if id == "slag":
-				button.tooltip_text += "。可通过出战寻材获得。"
+			var icon := AtlasTexture.new()
+			var sprite_index: int = pot.MATERIAL_ORDER.find(id)
+			icon.atlas = pot.ART.materials
+			icon.region = Rect2((sprite_index%4)*144,floori(sprite_index/4.0)*144,144,144)
+			button.drag_icon = icon
+			button.position = Vector2(93 + 86 * (i % 4), 209 + 93 * floori(i / 4.0))
+			button.size = Vector2(74,80)
+			_flat_button(button)
+			%Selection.add_child(button)
+			button.tooltip_text = MATERIALS.name_of(id) + " · " + MATERIALS.QUALITY_NAMES[grade]
 			button.pressed.connect(_select_material.bind(id))
-			rows.add_child(button)
-			var line := HBoxContainer.new()
-			button.add_child(line)
-			line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			line.offset_left = 9
-			line.offset_right = -6
-			line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var chip := ColorRect.new()
-			chip.color = MATERIALS.QUALITY_COLORS[grade]
-			chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			chip.custom_minimum_size = Vector2(6,18)
-			chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			line.add_child(chip)
-			_label(line, MATERIALS.name_of(id)).add_theme_color_override("font_color", INK)
-			_label(line, grade_name, 77).add_theme_color_override("font_color", INK)
-			var count := _label(line, "0", 40)
-			count.add_theme_color_override("font_color", INK)
-			material_rows[id] = {"button": button, "have": count}
+			button.mouse_entered.connect(_hover_material.bind(id))
+			button.mouse_exited.connect(_hover_material.bind(""))
+			button.gui_input.connect(_material_input.bind(id))
+			material_rows[id] = {"button":button, "tier":MATERIALS.QUALITY_NAMES.keys().find(grade)}
+
+func _hover_material(id: String) -> void:
+	if is_instance_valid(bag_hint):
+		bag_hint.text = MATERIALS.name_of(id) if not id.is_empty() else ""
+
+func _build_choices() -> void:
+	%Selection.add_child(_choices)
+	_choices.hide()
+	_choices.position = Vector2(1058, 469)
+	_choices.add_theme_stylebox_override("panel", _box(Color("#24150ffb"),GOLD))
+	var list := HBoxContainer.new()
+	_choices.add_child(list)
+	for n in [1,5,10,0]:
+		var b := Button.new()
+		b.text = "%d 炉" % n if n else "最大"
+		b.custom_minimum_size = Vector2(63,40)
+		b.pressed.connect(_preset.bind(n))
+		list.add_child(b)
+
+func _preset(n: int) -> void:
+	_set_batch(n if n else forecast.get("max_batch",1))
 
 func open() -> void:
-	if not profile:
+	if not profile or visible:
 		return
 	STAR.ensure_offers(profile)
 	var talents := STAR.ranks(profile)
 	talent_button.visible = ["w2","w3","w5","w6","w9","w10"].any(func(id): return int(talents.get(id,0)) > 0)
 	selected_materials.assign(["", ""])
 	selected_tray = -1
-	receipt.clear()
-	feedback.text = ""
+	batch_count = 1
+	receipt = {}
+	_gate = 0.0
+	pot.clear_flights()
+	pot.reduced = GRAPHICS.workshop_low_flash(settings)
 	visible = true
+	set_process(true)
 	_fit_panel()
 	_show_furnace()
 	for id in material_rows:
@@ -200,13 +252,20 @@ func _show_furnace() -> void:
 	talent_panel.hide()
 	skill_page.hide()
 	$Panel/Page.show()
+	_change_stage("idle")
 	build_ui()
-	%Codex.grab_focus()
 
 func _show_codex() -> void:
-	if not settling:
+	if stage == "idle":
+		_choices.hide()
 		$Panel/Page.hide()
 		skill_page.open(profile, true)
+
+func _show_talents() -> void:
+	if stage == "idle":
+		_choices.hide()
+		$Panel/Page.hide()
+		talent_panel.open(profile)
 
 func _fill_known_recipe(id: String) -> void:
 	if not profile.has_crafted_skill(id):
@@ -216,178 +275,328 @@ func _fill_known_recipe(id: String) -> void:
 		return
 	selected_materials.assign([recipe.main, recipe.aux])
 	selected_tray = -1
+	batch_count = 1
 	_show_furnace()
-	feedback.text = "已按图鉴放入材料。"
+	for i in selected_materials.size():
+		pot.fly_in(i)
 	if not %Brew.disabled:
 		%Brew.grab_focus()
 
 func close() -> void:
-	if settling:
+	if _writing or stage != "idle":
 		return
 	var was_open := visible
 	hide()
 	skill_page.hide()
 	talent_panel.hide()
-	$Panel/Page.show()
-	_stop_animation()
+	_choices.hide()
+	set_process(false)
 	audio.stop()
 	if was_open and field != null:
 		field.town_escape_guard = 0.2
 
-func _pick_tray(index: int) -> void:
-	selected_tray = -1 if selected_tray == index else index
+func _pick_tray(i: int) -> void:
+	selected_tray = -1 if selected_tray == i else i
 	build_ui()
+
+func _material_input(event: InputEvent, id: String) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		_remove_material(selected_materials.find(id))
+		get_viewport().set_input_as_handled()
 
 func _tray_input(event: InputEvent, index: int) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		_remove_material(index)
 		get_viewport().set_input_as_handled()
 
-func _drop_on_tray(index: int, id: String) -> void:
-	if index < 0 or index >= selected_materials.size() or not material_rows.has(id):
+func _can_drop_in_pot(_at: Vector2, data: Variant) -> bool:
+	return stage == "idle" and data is Dictionary and material_rows.has(data.get("workbench_material",""))
+
+func _drop_in_pot(at: Vector2, data: Variant) -> void:
+	if _can_drop_in_pot(at,data):
+		var origin: Vector2 = data.get("release_at", %Basin.position + at)
+		_select_material(data.workbench_material, origin if %Basin.get_rect().has_point(origin) else pot.CENTER)
+
+func _drop_on_tray(index: int, id: String, origin := Vector2.INF) -> void:
+	if stage != "idle" or index < 0 or index > 1 or not material_rows.has(id):
 		return
 	selected_tray = index
-	_select_material(id)
+	var tray := slot_buttons[index].get_rect()
+	_select_material(id, origin if tray.has_point(origin) else tray.get_center())
 
-func _select_material(id: String) -> void:
-	if not material_rows.has(id) or settling:
+func _select_material(id: String, origin := Vector2.INF) -> void:
+	if not material_rows.has(id) or stage != "idle":
 		return
 	var index := selected_tray if selected_tray >= 0 else selected_materials.find("")
 	if index < 0:
-		feedback.text = "先点选要替换的托盘，再选材料。"
-		return
+		if selected_materials.has(id):
+			_remove_material(selected_materials.find(id))
+			return
+		# Keep the matching half of a recipe whenever a new ingredient can use it.
+		index = 0 if FORGE.match_materials(id, selected_materials[1]) != "" else 1
 	selected_materials[index] = id
 	_selection_changed()
+	pot.fly_in(index, origin)
+
+func _clear_selection() -> void:
+	if stage == "idle":
+		selected_materials.assign(["",""])
+		pot.clear_flights()
+		_selection_changed()
 
 func _remove_material(index: int) -> void:
-	if not settling and index >= 0 and index < selected_materials.size():
+	if stage == "idle" and index in [0,1]:
 		selected_materials[index] = ""
+		pot.clear_flights(index)
 		_selection_changed()
 
 func _selection_changed() -> void:
 	selected_tray = -1
-	feedback.text = ""
-	_stop_animation()
+	batch_count = 1
 	build_ui()
+
+func _set_batch(count: int) -> void:
+	if stage != "idle":
+		return
+	batch_count = count
+	build_ui()
+
+func build_ui() -> void:
+	_choices.hide()
+	var filled := 2 - selected_materials.count("")
+	%Costs.text = "投料  %d / 2" % filled
+	selected_skill = FORGE.match_materials(selected_materials[0], selected_materials[1])
+	forecast = FORGE.preview(profile, selected_skill) if selected_skill != "" else {}
+	var capacity := int(forecast.get("max_batch", 0))
+	batch_count = clampi(batch_count,1,maxi(1,capacity))
+	%Minus.disabled = batch_count <= 1
+	%Plus.disabled = batch_count >= capacity
+	%Count.disabled = capacity <= 1
+	%Maximum.disabled = batch_count >= capacity
+	%Count.text = "%d  ▾" % batch_count if capacity > 1 else str(batch_count)
+	_fit_batch_count()
+	%Count.tooltip_text = "当前最多可炼 %d 炉" % capacity
+	for b in _choices.get_child(0).get_children():
+		b.disabled = b.text.to_int() > capacity
+	%Brew.disabled = stage != "idle" or capacity == 0
+	%Brew.text = "连炼 %d 炉" % batch_count if batch_count > 1 else "开炉"
+	%Clear.visible = not selected_materials.all(func(id): return id.is_empty())
+	feedback.text = ""
+	%Details.add_theme_color_override("font_color", SOFT)
+	%Counters.add_theme_color_override("font_color", MINT)
+	%Counters.tooltip_text = ""
+	%Forecast.tooltip_text = ""
+	for i in 2:
+		var id := selected_materials[i]
+		var cost := _units(id)
+		slot_buttons[i].tooltip_text = ("每炉 %s × %d。点击后可换料，右键取回。" % [MATERIALS.name_of(id),cost]) if cost else "点击后选择素材，右键取回。"
+	if forecast.is_empty():
+		%Forecast.text = ["待投料","待投料","无法调和"][filled]
+		%Details.text = ["选择两种不同的材料","再加入一种材料","请替换一种材料"][filled]
+		%Counters.text = "—"
+		feedback.text = "初次开炉可试试火粉和露水各一份。" if not profile.has_crafted_skill(FORGE.TEACH_SKILL) else "点击素材或拖入炉中，右键可取回。"
+		if filled == 2:
+			feedback.text = "这组材料没有配方，已选素材仍在仓库中。"
+	else:
+		var known := profile.has_crafted_skill(selected_skill)
+		var quality := FORGE.SKILLS.quality(selected_skill)
+		%Forecast.text = FORGE.SKILLS.title(selected_skill) if known else "？？？"
+		%Details.text = "%s  ·  %s" % [FORGE.FAMILY_NAMES[FORGE.SKILLS.family(selected_skill)],FORGE.QUALITY_NAMES[quality]] if known else "首次炼成后揭晓"
+		if known:
+			%Forecast.tooltip_text = FORGE.SKILLS.definition(selected_skill).get("description","")
+			%Details.add_theme_color_override("font_color", FORGE.QUALITY_COLORS[quality])
+		%Counters.text = "%d%%" % forecast.rate
+		%Counters.tooltip_text = "基础 %d%%　稳火 +%d　炉况 +%d" % [forecast.base_rate,forecast.steady_bonus,forecast.fire_bonus]
+		var notes := PackedStringArray()
+		if capacity == 0:
+			notes.append("材料不足")
+			%Counters.add_theme_color_override("font_color",WARN)
+		if forecast.teaching:
+			notes.append("教学首炉必成")
+		elif forecast.failures >= 3:
+			notes.append("下一炉保底必成")
+		elif forecast.failures:
+			notes.append("已连续失手 %d / 3 次" % forecast.failures)
+		if known:
+			notes.append("成品库存 %d 份" % forecast.stock)
+		notes.append("常规失手只扣 1 份%s，连续失手 3 次后下一炉必成。" % MATERIALS.name_of(forecast.main))
+		feedback.text = "　·　".join(notes)
+	if selected_tray >= 0:
+		feedback.text = "选择素材放入标记的位置，按 Delete 可取回。"
+	%Selection.queue_redraw()
+	pot.queue_redraw()
 
 func _units(id: String) -> int:
 	if forecast.is_empty():
 		return 0
 	return int(forecast.main_units) if id == forecast.main else int(forecast.aux_units)
 
-func build_ui() -> void:
-	selected_skill = FORGE.match_materials(selected_materials[0], selected_materials[1])
-	forecast = FORGE.preview(profile, selected_skill) if selected_skill != "" else {}
-	for id in material_rows:
-		material_rows[id].have.text = str(profile.material_count(id))
-	for i in slot_buttons.size():
-		var id := selected_materials[i]
-		var text := "空托盘" if id == "" else MATERIALS.name_of(id)
-		if _units(id) > 0:
-			text += " ×%d" % _units(id)
-		slot_buttons[i].text = "%s　%s%s" % [["A","B"][i], text, " ◀" if selected_tray == i else ""]
-		remove_buttons[i].disabled = id == ""
-	%Pot.filled = 2 - selected_materials.count("")
-	%Pot.active_color = _liquid_color(selected_materials[0])
-	%Pot.second_color = _liquid_color(selected_materials[1])
-	%Pot.queue_redraw()
-	%Brew.disabled = settling or not forecast.get("ready", false)
-	%Risk.text = ""
-	%Counters.text = ""
-	if forecast.is_empty():
-		if %Pot.filled == 2:
-			%Forecast.text = "这组材料无法炼成技能"
-			%Risk.text = "可替换任意一项，已选材料仍在村仓中。"
-		elif %Pot.filled == 1:
-			%Forecast.text = "再放入一种材料"
-		else:
-			%Forecast.text = "选两种材料投入炼金炉"
-			%Risk.text = "可在技能图鉴查看已发现的配方。" if profile.has_crafted_skill(FORGE.TEACH_SKILL) else "初次开炉可试试火粉和露水各一份。"
-		return
-	var known := profile.has_crafted_skill(selected_skill)
-	var title := FORGE.SKILLS.title(selected_skill) if known else "？？？"
-	%Forecast.text = "预计炼成　%s ×1" % title
-	if known:
-		%Forecast.text += "　·　现有 %d 份" % forecast.stock
-	var costs := PackedStringArray()
-	for id in [forecast.main, forecast.aux]:
-		costs.append("%s　%d / %d" % [MATERIALS.name_of(id), profile.material_count(id), _units(id)])
-	%Risk.text = "持有 / 需要　　 " + "　　 ".join(costs)
-	var reason := ""
-	if not forecast.ready:
-		reason = "　　 材料不足"
-	elif forecast.teaching or forecast.failures >= 3:
-		reason = "　　 本炉必成"
-	%Counters.text = "成功率　%d%%%s" % [forecast.rate, reason]
-	if forecast.get("steady_bonus",0) or forecast.get("fire_bonus",0):
-		%Counters.text += "（基础 %d%%　稳火 +%d　炉况 +%d）" % [forecast.base_rate,forecast.steady_bonus,forecast.fire_bonus]
-
-func _liquid_color(id: String) -> Color:
-	if id == "":
-		return Color("#dce4ca")
-	return MATERIALS.QUALITY_COLORS[MATERIALS.quality_of(id)]
+func _on_setting_changed(section: String, key: String, _value: Variant) -> void:
+	if section == GRAPHICS.SECTION and key in ["", GRAPHICS.WORKSHOP_LOW_FLASH]:
+		pot.reduced = GRAPHICS.workshop_low_flash(settings)
+		pot.queue_redraw()
 
 func _brew() -> void:
-	if settling or not visible or skill_page.visible or not forecast.get("ready", false):
+	if not visible or stage != "idle" or not $Panel/Page.visible or _gate > 0 or _writing:
 		return
-	settling = true
-	var transaction := FORGE.brew(profile, selected_skill, forecast.stock, forecast.sequence)
-	settling = false
-	receipt = transaction
-	feedback.text = str(transaction.message)
-	if not transaction.ok:
+	if not forecast.get("ready",false):
+		return
+	var current := FORGE.preview(profile, selected_skill)
+	if current != forecast or batch_count > current.max_batch:
 		build_ui()
+		feedback.text = "库存或炉况已经变化，请重新确认。"
 		return
-	selected_materials.assign(["", ""])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("%s:phenomenon:%s" % [profile.workshop.seed,forecast.sequence]).hash()
+	var roll := rng.randi_range(1,100)
+	kind = 1 if roll <= 45 else (2 if roll <= 60 else 3)
+	receipt = {}
+	batch_start = clock
 	selected_tray = -1
-	build_ui()
-	_start_animation(transaction.learned)
+	_choices.hide()
+	%Brew.disabled = true
+	_change_stage("pour")
+	_play(BREW_START)
 
-func _set_low_flash(enabled: bool) -> void:
-	low_flash = enabled
-	%Pot.reduced = enabled
-	%Pot.queue_redraw()
+func _settle(buff: int) -> void:
+	if stage != "play" or _writing:
+		return
+	_writing = true
+	receipt = FORGE.brew_batch(profile, selected_skill,forecast.stock,forecast.sequence,batch_count,buff)
+	_writing = false
+	if not receipt.ok:
+		_show_furnace()
+		feedback.text = receipt.message
+		return
+	_change_stage("brew")
 
-func _start_animation(learned: bool) -> void:
-	animation_time = 0
-	%Pot.state = "show"
-	%Pot.outcome = "success" if learned else "failure"
-	audio.stream = BREW_DONE if learned else BREW_START
+func _change_stage(next: String) -> void:
+	stage = next
+	elapsed = 0.0
+	%Selection.visible = stage in ["idle","pour"]
+	%Header.visible = stage == "idle"
+	%Exit.visible = stage == "idle"
+	%Selection.modulate.a = 1.0
+	if stage != "idle":
+		get_viewport().gui_release_focus()
+	%Skip.visible = stage in ["pour","play","brew","result"]
+	%Skip.text = "▶▶  跳过加成" if stage == "play" else "▶▶  跳过演出"
+	%Return.visible = stage == "receipt"
+	if stage == "play":
+		pot.clear_flights()
+		anomaly.start(kind)
+	elif stage == "result":
+		_play(BREW_DONE if receipt.learned else BREW_START)
+	pot.queue_redraw()
+
+func _skip() -> void:
+	if _gate > 0.0 or _writing:
+		return
+	match stage:
+		"pour":
+			_change_stage("play")
+		"play":
+			_settle(0)
+		"brew","result":
+			_change_stage("receipt")
+		_:
+			return
+	_gate = 0.32
+
+func _return_to_recipe() -> void:
+	if stage != "receipt":
+		return
+	_gate = 0.36
+	_show_furnace()
+	feedback.text = str(receipt.message) + ("　材料不足，无法继续开炉。" if not forecast.ready else "")
+
+func _play(stream: AudioStream) -> void:
+	audio.stream = stream
 	audio.play()
-	set_process(true)
-	%Pot.queue_redraw()
-
-func _stop_animation() -> void:
-	set_process(false)
-	%Pot.state = "idle"
-	%Pot.phase = 0
-	%Pot.queue_redraw()
 
 func _process(delta: float) -> void:
-	animation_time += delta
-	%Pot.phase = animation_time
-	%Pot.queue_redraw()
-	if animation_time >= 0.85:
-		_stop_animation()
+	if not visible:
+		return
+	clock += delta
+	_gate = maxf(0.0,_gate - delta)
+	elapsed += delta
+	if not $Panel/Page.visible:
+		return
+	match stage:
+		"idle":
+			%Selection.queue_redraw()
+		"pour":
+			%Selection.modulate.a = 1.0 - smoothstep(0.0,0.7,elapsed)
+			if elapsed >= 0.92:
+				_change_stage("play")
+		"brew":
+			if elapsed >= CHANT_TIME:
+				_change_stage("result")
+		"result":
+			if elapsed >= (1.72 if receipt.learned else 1.55):
+				_change_stage("receipt")
+	pot.queue_redraw()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		anomaly.cancel_drag()
 
 func _input(event: InputEvent) -> void:
-	if not visible or not event is InputEventKey or not event.pressed or event.echo:
+	if not visible:
 		return
-	if event.keycode == KEY_ESCAPE:
+	if event is InputEventMouse and $Panel/Page.visible:
+		var pos: Vector2 = pot.get_global_transform_with_canvas().affine_inverse() * event.position
+		if stage == "play":
+			if anomaly.pointer(event,pos,clock - batch_start):
+				_settle(kind)
+				get_viewport().set_input_as_handled()
+		elif stage == "idle" and event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			# Keep the release event in panel coordinates. A forwarded drop can
+			# sample the desktop cursor after it has already left the target.
+			var drag: Variant = get_viewport().gui_get_drag_data()
+			if drag is Dictionary and drag.has("workbench_material"):
+				drag.release_at = pos
+		elif stage == "idle" and event is InputEventMouseButton and event.pressed:
+			if _choices.visible and not _choices.get_rect().has_point(pos):
+				_choices.hide()
+				get_viewport().set_input_as_handled()
+			elif event.button_index == MOUSE_BUTTON_RIGHT and Rect2(510,225,420,340).has_point(pos):
+				_clear_selection()
+				get_viewport().set_input_as_handled()
+		# Fading buttons remain visible for a moment but can no longer receive clicks.
+		elif stage == "pour" and not %Skip.get_global_rect().has_point(event.position):
+			get_viewport().set_input_as_handled()
+		return
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	var key: Key = event.keycode
+	if stage != "idle":
+		if stage == "receipt" and key in [KEY_ENTER,KEY_KP_ENTER,KEY_ESCAPE]:
+			_return_to_recipe()
+		elif key == KEY_SPACE or (key == KEY_ESCAPE and stage != "play"):
+			_skip()
+		get_viewport().set_input_as_handled()
+		return
+	if key == KEY_ESCAPE:
 		if field == null or field.town_escape_guard <= 0.0:
-			if skill_page.visible or talent_panel.visible:
+			if _choices.visible:
+				_choices.hide()
+			elif skill_page.visible or talent_panel.visible:
 				_show_furnace()
 			else:
 				close()
 		get_viewport().set_input_as_handled()
-	elif not skill_page.visible and not talent_panel.visible:
-		match event.keycode:
+	elif $Panel/Page.visible and not _choices.visible:
+		match key:
 			KEY_ENTER, KEY_KP_ENTER:
 				var focused := get_viewport().gui_get_focus_owner()
-				if focused not in [%Codex, %Exit, %LowFlash, talent_button]:
+				if focused not in [%Codex,%Exit,talent_button]:
 					_brew()
 					get_viewport().set_input_as_handled()
 			KEY_DELETE, KEY_BACKSPACE:
 				var index := slot_buttons.find(get_viewport().gui_get_focus_owner())
 				_remove_material(selected_tray if index < 0 else index)
+				get_viewport().set_input_as_handled()
+			KEY_MINUS, KEY_KP_SUBTRACT, KEY_PLUS, KEY_EQUAL, KEY_KP_ADD:
+				_set_batch(batch_count + (-1 if key in [KEY_MINUS,KEY_KP_SUBTRACT] else 1))
 				get_viewport().set_input_as_handled()
