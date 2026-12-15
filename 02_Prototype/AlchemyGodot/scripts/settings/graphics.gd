@@ -33,7 +33,8 @@ static func _apply_rig(rig: Node, q: Dictionary) -> void:
 	rig.atmosphere.fog_enabled = q.fog_enabled
 	rig.focus_strength = q.focus_strength
 	rig.update_lens(rig.outdoor_visibility)
-	rig.puddles.reflection_quality = q.puddle_scale
+	if rig.puddles:
+		rig.puddles.reflection_quality = q.puddle_scale
 	for emitter: CPUParticles3D in [rig.weather.rain, rig.weather.snow]:
 		if emitter == null:
 			continue

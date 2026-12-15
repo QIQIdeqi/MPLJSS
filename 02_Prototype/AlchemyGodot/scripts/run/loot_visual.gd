@@ -1,6 +1,7 @@
 extends RefCounted
 ## The material silhouette identifies the item. Its halo shows crafting quality.
 const MATERIALS := preload("res://data/materials/material_data.gd")
+const ALCHEMY_ART := preload("res://scripts/hd2d/alchemy_art.gd")
 const NEUTRAL_AURA := Color("#eadbbb")
 const AURA_GRADES := {"common":0, "fine":1, "epic":2, "legendary":3}
 const COMMON := 0
@@ -29,14 +30,18 @@ static func color(material_id: String) -> Color:
 
 static func material_sprite(material_id: String, core: Color) -> Texture2D:
 	var quality := MATERIALS.quality_of(material_id)
+	if ALCHEMY_ART.enabled() and material_id in ALCHEMY_ART.MATERIALS:
+		return _baked(material_id, AURA_GRADES.get(quality, COMMON), core, ALCHEMY_ART.ingredient(material_id), 25, true)
 	return _baked(material_id, AURA_GRADES.get(quality, COMMON), core, ITEM_ART.get(material_id))
 
 static func pickup_sprite(kind: int, icon: Texture2D) -> Texture2D:
 	return _baked("pickup_%d" % kind, COMMON, Color.WHITE, icon, 29)
 
-static func _baked(key: String, grade: int, core: Color, icon: Texture2D, icon_size := 25) -> Texture2D:
-	if textures.has(key):
-		return textures[key]
+static func _baked(key: String, grade: int, core: Color, icon: Texture2D, icon_size := 25, illustrated := false) -> Texture2D:
+	# Returning to the menu can change art while these texture caches survive.
+	var cache_key := "hd2d/" + key if illustrated else key
+	if textures.has(cache_key):
+		return textures[cache_key]
 	var aura := color(key)
 	var result := Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
 	result.fill(Color.TRANSPARENT)
@@ -53,7 +58,7 @@ static func _baked(key: String, grade: int, core: Color, icon: Texture2D, icon_s
 			var alpha := maxf(pow(spread, 1.55) * (0.68 + grade * 0.07), beacon)
 			if alpha > 0.014:
 				result.set_pixel(x, y, Color(aura, alpha))
-	if REAGENTS.has(key):
+	if not illustrated and REAGENTS.has(key):
 		var pigment := Color(String(REAGENTS[key][0]))
 		var rows: Array = REAGENTS[key][1]
 		for y in rows.size():
@@ -69,7 +74,8 @@ static func _baked(key: String, grade: int, core: Color, icon: Texture2D, icon_s
 		if bounds.has_area():
 			art = art.get_region(bounds)
 			var factor := float(icon_size) / maxf(art.get_width(), art.get_height())
-			art.resize(maxi(1, roundi(art.get_width() * factor)), maxi(1, roundi(art.get_height() * factor)), Image.INTERPOLATE_BILINEAR)
+			art.resize(maxi(1, roundi(art.get_width() * factor)), maxi(1, roundi(art.get_height() * factor)),
+				Image.INTERPOLATE_NEAREST if illustrated else Image.INTERPOLATE_BILINEAR)
 			result.blend_rect(art, Rect2i(Vector2i.ZERO, art.get_size()), (Vector2i(SIZE, SIZE) - art.get_size()) / 2)
 	else:
 		# Compact faceted core when the material has no item portrait yet.
@@ -81,5 +87,5 @@ static func _baked(key: String, grade: int, core: Color, icon: Texture2D, icon_s
 				elif d < 11.7:
 					result.set_pixel(x, y, Color("#493829"))
 	var texture := ImageTexture.create_from_image(result)
-	textures[key] = texture
+	textures[cache_key] = texture
 	return texture

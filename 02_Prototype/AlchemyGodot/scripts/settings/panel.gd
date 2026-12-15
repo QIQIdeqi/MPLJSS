@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const ART := preload("res://scripts/hd2d/art_direction.gd")
+const F := preload("res://scripts/hd2d/folio.gd")
 const INK := Color("#171c1c")
 const PANEL_COLOR := Color("#232b29")
 const RULE := Color("#4d5a50")
@@ -55,6 +57,11 @@ func _build() -> void:
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_frame = PanelContainer.new()
 	_frame.add_theme_stylebox_override("panel", _style(PANEL_COLOR, RULE, 1, 10))
+	if ART.enabled():
+		_root.theme = get_tree().root.theme
+		_root.color = Color("#071623a5")
+		_frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		_frame.draw.connect(F.draw_frame.bind(_frame))
 	_root.add_child(_frame)
 	var inset := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
@@ -66,6 +73,9 @@ func _build() -> void:
 	var head := HBoxContainer.new()
 	rows.add_child(head)
 	var title := _label("设置", 30, TEXT)
+	if ART.enabled():
+		title.add_theme_font_override("font", F.display_font())
+		title.add_theme_color_override("font_color", F.GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	var exit := _button("关闭")
@@ -175,6 +185,9 @@ func _button(caption: String) -> Button:
 	button.add_theme_stylebox_override("normal", _style(INK, RULE, 1, 6))
 	button.add_theme_stylebox_override("hover", _style(Color("#333e38"), RULE, 1, 6))
 	button.add_theme_stylebox_override("pressed", _style(Color("#38352c"), GOLD, 1, 6))
+	if ART.enabled():
+		F.action(button, caption == "关闭")
+		button.custom_minimum_size.x = 84
 	return button
 
 func _style(color: Color, edge: Color, weight: int, radius: int) -> StyleBoxFlat:

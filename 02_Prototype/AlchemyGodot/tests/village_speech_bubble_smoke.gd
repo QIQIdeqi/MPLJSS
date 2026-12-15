@@ -76,9 +76,17 @@ func run() -> void:
 		"speaker projection updates as the character and camera move")
 	village.show_town_notice("系统提示")
 	expect(not speech.visible and village.town_notice.visible, "genuine system notices use the new screen banner")
-	place(village, Vector2(341, 232))
+	# Cross the actual V2 threshold rather than an old absolute map point.
+	place(village, village.cottage.DOOR + Vector2.DOWN * 12.0)
+	place(village, village.cottage.DOOR + Vector2.UP * 20.0)
+	expect(village.cottage.interior_t == 1.0, "speech test reaches the medicine house")
 	place(village, village.town_dialogue_at(&"V04").location)
 	act(village, &"interact")
+	# The live plan now opens the workbench here from the start of a game.
+	# Its optional locked-story bark still belongs to Lilita.
+	expect(village.workbench_ui.visible and not speech.visible, "the workbench takes priority over the optional book bark")
+	village.workbench_ui.close()
+	village.show_town_locked_hint(&"V04")
 	expect(speech.from_player and "旧书" in speech.message, "reading a silent book is Lilita's own line")
 	place(village, village.town_dialogue_at(&"V01").location)
 	act(village, &"interact")

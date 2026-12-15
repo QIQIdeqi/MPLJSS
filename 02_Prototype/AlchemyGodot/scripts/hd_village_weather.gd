@@ -2,12 +2,14 @@ extends Node3D
 
 enum Kind { CLEAR, RAIN, THUNDER, STORM, SNOW }
 
-const NAMES := ["鏅村ぉ", "涓嬮洦", "鎵撻浄", "闆烽洦", "涓嬮洩"]
+const NAMES := ["晴天", "下雨", "打雷", "雷雨", "下雪"]
 const WEATHER_SECONDS := 12.0
 const COTTAGE_WEATHER := preload("res://shaders/village_cottage_weather.gdshader")
+const ART := preload("res://scripts/hd2d/art_direction.gd")
 const THUNDER := preload("res://audio/S_VillageThunder.wav")
 
 var current := Kind.CLEAR
+var fixed_sky := false
 var elapsed := 0.0
 var flash := 0.0
 var cloud_cover := 0.0
@@ -20,7 +22,8 @@ var thunder: AudioStreamPlayer
 var rng := RandomNumberGenerator.new()
 var cutaway_materials: Array[ShaderMaterial] = []
 
-## Only the village has the roof-cutaway. Battle precipitation keeps its original material.
+## The village projects a shelter mask. HD fields reuse the same depth-limited
+## precipitation, with no mask or change to weather timing and quality limits.
 func enable_cottage_shelter() -> void:
 	if not cutaway_materials.is_empty():
 		return
@@ -28,20 +31,26 @@ func enable_cottage_shelter() -> void:
 		var material := ShaderMaterial.new()
 		material.shader = COTTAGE_WEATHER
 		material.set_shader_parameter("snowflake", emitter == snow)
+		material.set_shader_parameter("hd2d", ART.enabled())
 		emitter.mesh.material = material
 		cutaway_materials.append(material)
 
-func update_cottage_shelter(hull: PackedVector2Array, amount: float) -> void:
+func update_cottage_shelter(hull: PackedVector2Array, amount: float, extent := Vector2.ZERO) -> void:
 	for material in cutaway_materials:
 		material.set_shader_parameter("shelter_hull_size", hull.size())
 		material.set_shader_parameter("shelter_amount", amount)
 		if not hull.is_empty():
 			material.set_shader_parameter("shelter_hull", hull)
+			material.set_shader_parameter("shelter_extent", extent)
 
 func _ready() -> void:
+	if fixed_sky:
+		return
 	upcoming.shuffle()
 	rain = make_precipitation(false)
 	snow = make_precipitation(true)
+	if ART.enabled():
+		enable_cottage_shelter()
 	thunder = AudioStreamPlayer.new()
 	thunder.bus = &"SFX"
 	thunder.stream = THUNDER

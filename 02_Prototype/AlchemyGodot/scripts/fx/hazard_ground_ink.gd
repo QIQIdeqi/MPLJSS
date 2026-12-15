@@ -1,5 +1,8 @@
 extends RefCounted
 
+const ART := preload("res://scripts/hd2d/art_direction.gd")
+const WARNINGS := preload("res://scripts/hd2d/combat/warnings.gd")
+
 const SPORE_FX := "enemy_spore_wafts"
 
 ## Small rising clusters reveal a deposit above tall HD grass. Its ground ink owns the footprint.
@@ -79,6 +82,9 @@ static func radial(layer: CanvasItem, at: Vector2, radius: float, tint: Color, p
 		shape.append(at)
 	else:
 		shape.remove_at(steps)
+	if ART.enabled():
+		WARNINGS.footprint(layer, shape, tint, t)
+		return
 	layer.draw_colored_polygon(shape,Color(tint,0.068+0.049*t))
 	shape.append(shape[0])
 	_stroke(layer,shape,tint,t)
@@ -87,6 +93,9 @@ static func footprint(layer: CanvasItem, polygon: PackedVector2Array, tint: Colo
 	if polygon.size() < 3:
 		return
 	var t := clampf(progress,0.0,1.0)
+	if ART.enabled():
+		WARNINGS.footprint(layer, polygon, tint, t)
+		return
 	layer.draw_colored_polygon(polygon,Color(tint,tint.a*(0.068+0.049*t)))
 	var perimeter := polygon.duplicate()
 	perimeter.append(polygon[0])
@@ -123,6 +132,9 @@ static func tracer(layer: CanvasItem, origin: Vector2, end: Vector2, tint: Color
 	if origin.distance_squared_to(end) < 1.0:
 		return
 	var side := origin.direction_to(end).orthogonal()*radius
+	if ART.enabled():
+		WARNINGS.tracer(layer, origin, end, tint, clampf(progress,0.0,1.0), side)
+		return
 	var path := PackedVector2Array([origin-side,end-side,end+side,origin+side])
 	layer.draw_colored_polygon(path,Color(tint,0.048))
 	layer.draw_line(origin-side,end-side,Color(tint,0.11),0.85,true)

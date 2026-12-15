@@ -1,5 +1,7 @@
 extends Node3D
 
+const HD_ATLAS := preload("res://scripts/hd2d/combat/atlas.gd")
+
 const PALETTE := preload("res://scripts/fx/skill_family_palette.gd")
 const FOOTPRINT := preload("res://scripts/fx/skill_ground_footprint.gd")
 const SKILL_LIGHT := preload("res://scripts/v2_skill_light.gd")
@@ -128,6 +130,16 @@ func start(info: Dictionary) -> void:
 		queue_free()
 	elif split_side != 0:
 		_add_split_accent(split_side)
+	if HD_ATLAS.ART.enabled():
+		# Flight sprites are parented to a moving body. Impact sprites are
+		# direct children. Dress either after the first pose fixes its facing.
+		for card: Sprite3D in [body_card, impact_card, library_card]:
+			if card:
+				HD_ATLAS.dress(card)
+		for bubble in pixel_bubbles:
+			# 97 x 36 is the painted crop *inside* a 140 x 100 frame.
+			bubble.material_override = HD_ATLAS.sheet(bubble.texture, Vector2i(ATLAS_COLUMNS,ATLAS_ROWS),
+					bubble.billboard, bubble.render_priority)
 
 func _make_acid_liquid() -> void:
 	acid_liquid = ACID_LIQUID.new()
@@ -297,7 +309,9 @@ func _move_flight() -> void:
 				var center := library_card.global_position
 				var ahead := center + _world_at(heading * 36.0)
 				var projected := camera.unproject_position(ahead) - camera.unproject_position(center)
-				library_card.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+				if library_card.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
+					library_card.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+					HD_ATLAS.dress(library_card)
 				library_card.global_basis = camera.global_basis * Basis(Vector3.BACK, -projected.angle())
 
 func _make_zone() -> void:

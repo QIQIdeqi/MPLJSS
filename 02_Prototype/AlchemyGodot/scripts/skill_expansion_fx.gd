@@ -1,5 +1,7 @@
 extends Node3D
 
+const HD_ATLAS := preload("res://scripts/hd2d/combat/atlas.gd")
+
 const SKILL_LIGHT := preload("res://scripts/v2_skill_light.gd")
 const PALETTE := preload("res://scripts/fx/skill_family_palette.gd")
 const SPLIT_FX := preload("res://scripts/split_alchemy_fx.gd")
@@ -110,6 +112,11 @@ func start(info: Dictionary) -> void:
 		_dash_ribbon = _card.duplicate() as Sprite3D
 		_dash_ribbon.pixel_size = SCALE
 		add_child(_dash_ribbon)
+		HD_ATLAS.dress(_dash_ribbon)
+	# Salt and rune parcels are cached 7 x 7 ImageTextures with no file path.
+	# The spark direction is set by the first pose below.
+	if kind != "spark":
+		HD_ATLAS.dress(_card, kind == "arc")
 	if kind == "heal" and skill_id == "sk_dew_tonic":
 		_add_heal_mark(side)
 	if _style.has("light"):
@@ -152,6 +159,7 @@ func _process(delta: float) -> void:
 			var projected := camera.unproject_position(ahead) - camera.unproject_position(center)
 			_card.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 			_card.global_basis = camera.global_basis * Basis(Vector3.BACK, -projected.angle())
+		HD_ATLAS.dress(_card, true)
 	elif kind == "arc":
 		_card.position.y = Motion.arc_height(_state, phase)
 	else:
@@ -177,6 +185,7 @@ func _process(delta: float) -> void:
 		if _state.get("closed", false) and _landed_at < 0.0:
 			_landed_at = _age
 			_card.texture = PALETTE.texture_for(WIND_EDGE, _info.skill_id)
+			HD_ATLAS.dress(_card)
 			_card.pixel_size = 0.70 / _width(_card.texture, kind)
 		var foot := Motion.dash_head(_age, _landed_at)
 		_card.scale = Vector3(foot.x, foot.y, 1.0)

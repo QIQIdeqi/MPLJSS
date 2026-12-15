@@ -1,15 +1,21 @@
 extends Node2D
 
+const CHARACTER_ART := preload("res://scripts/hd2d/character_art.gd")
+
 static var _texture: ImageTexture
 var art := Sprite2D.new()
 var _flash_left := 0.0
 
 
 func _ready() -> void:
-	if _texture == null:
-		_texture = _make_texture()
 	art.name = "Art"
-	art.texture = _texture
+	if CHARACTER_ART.enabled():
+		art.texture = load(CHARACTER_ART.ROOT + "dummy.png")
+		art.scale = Vector2.ONE * (40.0 / 52.0)
+	else:
+		if _texture == null:
+			_texture = _make_texture()
+		art.texture = _texture
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	art.position.y = -20.0
 	add_child(art)

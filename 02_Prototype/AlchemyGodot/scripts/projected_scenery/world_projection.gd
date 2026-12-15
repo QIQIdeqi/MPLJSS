@@ -112,8 +112,16 @@ func update(eye: Vector3, feet: Vector3, height: float, delta: float) -> void:
 		return
 	var samples: Array[Vector3] = [feet + Vector3.UP * height * 0.84,
 		feet + Vector3(-0.12, height * 0.54, 0), feet + Vector3(0.12, height * 0.54, 0)]
-	for group in mesh_groups:
-		group.group_fade.update(group.blocks(eye, samples), delta)
+	if not mesh_groups.is_empty():
+		# Two successive crowns or a rail on a downhill approach can mask just
+		# the skirt and feet. Check each solid independently, also below the
+		# shoulders. Painted cards keep their original three sightlines.
+		var solid: Array[Vector3] = [samples[0], samples[1], samples[2],
+			feet + Vector3.UP * height * 0.36, feet + Vector3.UP * height * 0.14,
+			feet + Vector3.UP * height * 0.58]
+		for group in mesh_groups:
+			var blocked := group.blocks(eye, solid if group.has_voxels() else samples)
+			group.group_fade.update(blocked, delta)
 	for piece in objects:
 		if not is_instance_valid(piece):
 			continue

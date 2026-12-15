@@ -4,6 +4,14 @@
 
 **当前流程**：封面 → 新游戏十二画序章（P00，播完或确认跳过） → 格雷弗德村庄与炼金工房 → 出战准备 → 关卡探索与战斗 → 发现 Boss 传送阵 → 可选 Boss → 回村。旧档继续直进村庄，未完序章可从头重看。
 
+## 格雷弗德的晨光 · HD-2D 美术分支
+
+`codex/hd2d-voxel-art` 以 `76db9a9` 为起点。首次默认显示像素人物和三维体素场景。主菜单右下角可切回经典画面，保留游玩进度。两套画面都从正式菜单进村，沿用 V2 坐标、同一关卡目录和同一套战斗规则。
+
+本机验收目录为 `03_Build/Previews/HD2D-20261215/`。双击 `Play/Play.cmd` 试玩，打开 `Review/Greyford-HD2D.mp4` 看 69 秒实机导览，双击 `Review/index.html` 查看 186 组对照。验收文件留在本机，未更新下方的公开包或官网。
+
+[美术手册](00_Doc/美术/HD2D/Art_Bible.md) · [程序化战场生产规范](02_Prototype/AlchemyGodot/scripts/hd2d/regions/README.md) · [技术美术与重建步骤](02_Prototype/AlchemyGodot/Docs/HD2D美术制作.md) · [实测与验收记录](04_工具与协作/AgentTeam/2026-12-15_HD2D美术升级验收.md)
+
 ## 现状一览
 
 | 项目 | 现状 | 依据 |
@@ -54,4 +62,3 @@ ZIP 走 Git LFS，克隆后要 `git lfs pull`。导出方法与打包约定见[�
 - 官网源码说明：[04_Web](04_Web/README.md)（站点为 Unreal 时期快照，已冻结）。
 - 已归档的历史文档（Unreal 时期验收记录、Demo V0.1 策划案等）在各目录的 `归档/` 下：[AgentTeam 归档](04_工具与协作/AgentTeam/归档/README.md) · [00_Doc 归档](00_Doc/归档/README.md) · [协作策划归档](00_Doc/协作策划/归档/README.md)。
 - [Unreal 工程与 11 月 9 日试玩包历史快照](https://github.com/QIQIdeqi/MPLJSS/tree/fa5c91c74fc1336bb89296af87611b0b8f41ea17)保留在切换前的提交。
-

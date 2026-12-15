@@ -29,4 +29,5 @@ func run() -> void:
 		push_error("player still locked")
 		quit(1); return
 	print("sync_fallback_direct_ok")
+	await preload("res://tests/support/release_fixture.gd").finish(self)
 	quit(0)

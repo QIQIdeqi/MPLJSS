@@ -35,7 +35,7 @@ func attach(source: Node2D) -> void:
 	effects_capture.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(effects_capture)
 
-	var container := SubViewportContainer.new()
+	var container := preload("res://scripts/hd2d/world_frame.gd").new()
 	container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	container.stretch = true
 	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -44,7 +44,7 @@ func attach(source: Node2D) -> void:
 	viewport.own_world_3d = true
 	viewport.gui_disable_input = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	container.add_child(viewport)
+	container.install(viewport)
 	world_view = WORLD.new()
 	viewport.add_child(world_view)
 	world_view.setup(field, effects_capture.get_texture())

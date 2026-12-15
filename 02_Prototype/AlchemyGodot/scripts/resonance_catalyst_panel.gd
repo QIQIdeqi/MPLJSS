@@ -2,6 +2,9 @@ extends CanvasLayer
 
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
+const SKIN := preload("res://scripts/hd2d/skill_folio.gd")
+const F := SKIN.F
+var _illustrated := SKIN.ART.enabled()
 const BOTTLE_NAMES := {"star":"星火", "tide":"潮汐", "crystal":"晶核", "aether":"以太", "wild":"全属性"}
 
 var field
@@ -27,6 +30,9 @@ func _ready() -> void:
 	shade.color = Color("#0d161bdc")
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
+	if _illustrated:
+		SKIN.install(shade)
+		shade.color = Color("#061522bc")
 	var center := CenterContainer.new()
 	shade.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -38,7 +44,11 @@ func _ready() -> void:
 	style.set_corner_radius_all(5)
 	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
 		style.set_content_margin(side,18)
-	pane.add_theme_stylebox_override("panel",style)
+	if _illustrated:
+		SKIN.panel(pane, 24)
+		pane.draw.connect(F.draw_frame.bind(pane))
+	else:
+		pane.add_theme_stylebox_override("panel",style)
 	center.add_child(pane)
 	var content := VBoxContainer.new()
 	pane.add_child(content)
@@ -47,13 +57,27 @@ func _ready() -> void:
 	var data: Dictionary = field.quality_battle.catalyst_preview()
 	var title := _line(content, BOTTLE_NAMES[data.type]+"催化液", 21)
 	title.add_theme_color_override("font_color", Color("#f3d39a"))
+	if _illustrated:
+		SKIN.heading(title, 24, "pot" if data.type == "wild" else data.type, 36)
+		SKIN.rule(content)
 	var target := String(data.target)
 	if not target.is_empty():
 		var grade: Dictionary = QUALITY.MARKS[SKILLS.quality(target)]
-		var change := _line(content,"第五槽　%s → %s　%s" % [SKILLS.title(data.source),SKILLS.title(target),grade.label],19)
+		var changes: Control = content
+		if _illustrated:
+			changes = HBoxContainer.new()
+			content.add_child(changes)
+			changes.add_child(SKIN.badge(SKIN.SPELLS.texture(data.source), 48))
+		var change := _line(changes,"第五槽　%s → %s　%s" % [SKILLS.title(data.source),SKILLS.title(target),grade.label],19)
 		change.add_theme_color_override("font_color",(grade.edge as Color).lightened(0.32))
+		if _illustrated:
+			change.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			change.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			changes.add_child(SKIN.badge(SKIN.SPELLS.texture(target), 48))
 		_line(content, SKILLS.TUNING[target].description)
-		_line(content, "共鸣　%s → %s" % [data.before.label,data.after.label])
+		var resonance := _line(content, "共鸣　%s → %s" % [data.before.label,data.after.label])
+		if _illustrated:
+			resonance.add_theme_color_override("font_color", F.MINT)
 		_line(content, String(data.after.description))
 		_line(content, "借用符文　%s\n暂时休眠　%s" % [_names(data.borrowed),_names(data.dormant)])
 	content.add_child(message)
@@ -73,6 +97,13 @@ func _ready() -> void:
 	bar.add_child(discard)
 	discard.text = "弃瓶"
 	discard.pressed.connect(_discard)
+	if _illustrated:
+		message.add_theme_color_override("font_color", F.GOLD)
+		message.add_theme_font_size_override("font_size", 16)
+		for action: Button in [confirm, keep, discard]:
+			F.action(action, action == confirm)
+			action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			action.custom_minimum_size.y = 39
 	keep.grab_focus()
 
 func _line(parent: Control, value: String, points := 16) -> Label:

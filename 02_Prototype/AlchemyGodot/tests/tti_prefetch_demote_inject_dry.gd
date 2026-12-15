@@ -57,4 +57,5 @@ func run() -> void:
 		return
 	print("demote_inject_dry_ok")
 	menu._village_demote_clear()
+	await preload("res://tests/support/release_fixture.gd").finish(self)
 	quit(0)

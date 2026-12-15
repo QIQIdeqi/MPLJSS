@@ -46,4 +46,5 @@ func run() -> void:
 		quit(1)
 		return
 	print("cancel_continue_ok")
+	await preload("res://tests/support/release_fixture.gd").finish(self)
 	quit(0)
