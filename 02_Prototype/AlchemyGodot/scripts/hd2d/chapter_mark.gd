@@ -23,9 +23,9 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var p := (size * .5).round()
 	var c := p - Vector2(0,24)
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#08151e"))
+	draw_rect(Rect2(Vector2.ZERO, size), F.DEEP)
 	for i in 32:
-		draw_circle(c, 300 - i * 7.5, Color(F.TEAL,.024), true, -1, true)
+		draw_circle(c, 300 - i * 7.5, Color(F.COPPER,.024), true, -1, true)
 	draw_arc(c, 80, 0, TAU, 92, F.LINE, 1, true)
 	draw_arc(c, 76, -.8, 3.94, 68, Color(F.BRASS, .5), 1, true)
 	for i in 24:

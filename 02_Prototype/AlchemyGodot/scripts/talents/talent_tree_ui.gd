@@ -47,9 +47,13 @@ func _ready() -> void:
 		_folio = FOLIO.new()
 		_folio.install(self, fit)
 		return
-	$Overlay.color = Color("#0d1721")
+	FOLIO.F.veil($Overlay)
+	FOLIO.F.action(fit)
+	FOLIO.F.action(_purchase, true)
+	_back.get_node("Background").hide()
+	FOLIO.F.action(_back)
 	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color("#16232d")
+	panel.bg_color = FOLIO.F.INK
 	panel.set_border_width_all(1)
 	panel.border_color = Color("#665b46")
 	$Overlay/Layout/Body/Details/Background.hide()

@@ -333,6 +333,14 @@ func _pressure() -> void:
 	_quality(0)
 	bank.cast(world,event)
 	_check(bank._lights.is_empty(), "low detail omits reflections")
+	bank.burst(base, 2)
+	bank.burst(base + Vector3.RIGHT, 2)
+	bank.cast(world, {"skill_id":"quality_contact_fx", "event":"touch", "target":origin,
+			"state":{"attribute":"潮汐"}})
+	_check(bank._bursts.size() == 2 and bank._bursts[0].colour == bank.PALETTE.main_color("潮汐")
+			and bank._bursts[1].colour == bank.OCHRE and bank._lights.is_empty(),
+			"only the damaged target inherits the skill colour without another emitter")
+	bank.clear()
 	_quality(2)
 	seed(101)
 	var expected := randi()
@@ -379,6 +387,12 @@ func _cache() -> void:
 	sprite.shaded = false
 	sprite.texture = SHEET
 	ATLAS.dress(sprite)
+	sprite.region_enabled = true
+	sprite.region_rect = Rect2(11, 7, 20, 23)
+	ATLAS.dress(sprite, grid)
+	_check(sprite.material_override.get_shader_parameter("cells") == grid, "partial shard retains full cell bounds")
+	ATLAS.dress(sprite, Vector2i.ONE)
+	_check(sprite.material_override.get_shader_parameter("cells") == Vector2i.ONE, "reuse resets single texture grid")
 	var crop := AtlasTexture.new()
 	crop.atlas = SHEET
 	sprite.texture = crop

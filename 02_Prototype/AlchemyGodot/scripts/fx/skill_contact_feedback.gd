@@ -85,14 +85,18 @@ static func _strike(p, t: float, heavy: bool, strength: float) -> void:
 	# Hold the first hot pixels long enough to survive a 30 Hz frame; the spray
 	# disperses along the projected incoming hit, with its pivot fixed on the body.
 	var phase := smoothstep(0.0, 1.0, t)
-	var snap := 1.0 + 0.22 * sin(PI * minf(1.0, t * 2.1))
-	var size := (184.0 if heavy else 152.0) * strength * snap
+	var snap := 1.0 + 0.28 * sin(PI * minf(1.0, t * 2.7))
+	var size := (181.0 if heavy else 148.0) * strength * snap
+	# Let a short ivory core collapse into the host colour. Keep the
+	# travel axis visible even when several sparks overlap on one target.
+	var edge: Color = p.PALETTE.main_color(String(p.state.get("attribute", "")))
+	var ink := Color.WHITE.lerp(edge, 0.74 * smoothstep(0.04, 0.46, t))
 	if not heavy and t < 0.42 and strength >= 1.0:
 		# Cross the incoming ray for a short, readable cut on the first frame.
-		p.billboard("contact_spark", phase * 1.6, p.aim, 19.0, 0.71 * size, 0.46 * size,
-				Color(1, 1, 1, 0.86 * (1.0 - smoothstep(0.12, 0.42, t))), angle - 1.19)
+		p.billboard("contact_spark", phase * 1.6, p.aim, 19.0, 0.80 * size, 0.29 * size,
+				Color(edge, 0.93 * (1.0 - smoothstep(0.12, 0.42, t))), angle - 1.19)
 	p.billboard("contact_burst" if heavy else "contact_spark", phase, p.aim, 19.0, size,
-			size * (0.68 if heavy else 0.50), Color(1, 1, 1, 1.0 - smoothstep(0.48, 1.0, t)), angle)
+			size * (0.58 if heavy else 0.39), Color(ink, 1.0 - smoothstep(0.40, 1.0, t)), angle)
 
 static func _ricochet(p) -> bool:
 	var t := float(p.time) / 0.20

@@ -22,7 +22,7 @@ const BOLT := 6
 const ROW_Y := 250.0
 const GOLD := Color("#ffdfa0")
 const INK := Color("#f8eaca")
-const DARK := Color("#171915")
+const DARK := Color("#28160f")
 const BRASS := Color("#c29e60")
 
 var hovered_slot := -1
@@ -466,11 +466,11 @@ func _mini(i: int) -> void:
 	var hot := hovered_slot==i
 	var ready := _cooldowns[i]<=0.0
 	var tint: Color = FLASK.RIM[family]
-	LIGHT.halo(self,p,36,Color("#081412d0"))
+	LIGHT.halo(self,p,36,Color("#241209d0"))
 	if hot or ready or _pulses[i]>0:
 		LIGHT.halo(self,p,35,Color(tint,0.56 if ready else 0.28))
 	draw_circle(p,23,DARK,true,-1,true)
-	draw_circle(p,21.3,Color("#14212b"),true,-1,true)
+	draw_circle(p,21.3,Color("#311e14"),true,-1,true)
 	draw_arc(p,21.2,0,TAU,56,Color("#ba8b56"),1.8,true)
 	draw_arc(p,21.2,-2.66,-0.56,24,Color("#ffdead"),1.45,true)
 	draw_arc(p,18.9,0,TAU,52,Color("#795d3d"),1.0,true)
@@ -509,7 +509,7 @@ func _vial(i: int, amount: float, wobble: float) -> void:
 	var center := _center(i).lerp(_focus(i),amount)-Vector2(0,wobble*6.4)
 	var zoom := .28+.72*amount+.05*wobble
 	draw_set_transform(center,-.09*wobble,Vector2.ONE*zoom)
-	LIGHT.halo(self,Vector2(0,16),93,Color("#0d191b9b"))
+	LIGHT.halo(self,Vector2(0,16),93,Color("#24150f9b"))
 	LIGHT.halo(self,Vector2(0,22),77,Color(tint,.44+.08*sin(_clock*4)))
 	var fill := 1.0-_cooldowns[i]
 	VIAL.paint(self,family,fill,_clock,wobble)
@@ -549,7 +549,7 @@ func _runes(i: int) -> void:
 			LIGHT.halo(self,pos,26,Color(segment_color(i),.78))
 			LIGHT.star(self,pos-Vector2(0,17),3.5,INK)
 		draw_circle(pos,radius+1.4,DARK,true,-1,true)
-		draw_circle(pos,radius,segment_color(i).darkened(.49) if hot else Color("#182521"),true,-1,true)
+		draw_circle(pos,radius,segment_color(i).darkened(.49) if hot else Color("#311e14"),true,-1,true)
 		draw_arc(pos,radius,0,TAU,36,GOLD if hot else BRASS,1.5 if hot else 1.0,true)
 		if item.is_empty():
 			LIGHT.diamond(self,pos,2.3,Color("#98855f"))
@@ -577,7 +577,7 @@ func _draw() -> void:
 			_text_line(orb+Vector2(51,-26),"催化液",13,GOLD)
 	elif _ids.is_empty():
 		var p := _center(BOLT)
-		LIGHT.halo(self,p,32,Color("#fcc26966") if hovered_slot==BOLT else Color("#0b1414cc"))
+		LIGHT.halo(self,p,32,Color("#fcc26966") if hovered_slot==BOLT else Color("#28160fcc"))
 		draw_circle(p,23,DARK,true,-1,true)
 		draw_arc(p,21,0,TAU,52,GOLD if hovered_slot==BOLT else BRASS,1.7,true)
 		draw_circle(p,18,Color("#9e6423"),true,-1,true)

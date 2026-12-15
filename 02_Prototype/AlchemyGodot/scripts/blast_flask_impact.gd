@@ -1,5 +1,6 @@
 extends Node3D
 
+const HD_ATLAS := preload("res://scripts/hd2d/combat/atlas.gd")
 const PALETTE := preload("res://scripts/fx/skill_family_palette.gd")
 const MOTION := preload("res://scripts/v2_skill_motion.gd")
 const BLAST := preload("res://art/vfx/v2/px_blast_flask/grenade_blast_24f.png")
@@ -32,6 +33,7 @@ func start(radius: float, accent := Color("#ffc373")) -> void:
 	blast.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	blast.position.y = 0.07
 	add_child(blast)
+	HD_ATLAS.dress(blast)
 	motion.world = self
 	motion.setup({"skill_id":"sk_blast_flask", "event":"impact", "radius":radius * 100.0})
 	motion.render(0.0)

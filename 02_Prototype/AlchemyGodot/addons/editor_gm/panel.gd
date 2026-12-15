@@ -66,7 +66,7 @@ func _ready() -> void:
 	_tab.gui_input.connect(_tab_input)
 	add_child(_tab)
 	_shade.name = "Modal"
-	_shade.color = Color(0.03,0.04,0.07,0.55)
+	preload("res://scripts/hd2d/folio.gd").veil(_shade)
 	_shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	_shade.mouse_force_pass_scroll_events = false
 	_shade.hide()
@@ -136,8 +136,8 @@ func _show_page(index: int) -> void:
 
 func _frame(padding: int) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#202634")
-	style.border_color = Color("#c6a768")
+	style.bg_color = Color("#311e14")
+	style.border_color = Color("#c28c51")
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(8)
 	style.set_content_margin_all(padding)

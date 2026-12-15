@@ -5,13 +5,14 @@ extends Control
 const SKILLS := preload("res://data/skills/skill_data.gd")
 const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const RUNES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
-const INK := Color("#222820")
-const RECESS := Color("#191f1a")
+const F := preload("res://scripts/hd2d/folio.gd")
+const INK := F.INK
+const RECESS := F.DEEP
 const SHEET := Color("#e8dabc")
 const PRINT := Color("#3f3827")
 const BIRCH := Color("#f1e8cb")
-const HUSH := Color("#b5bcac")
-const EDGE := Color("#566354")
+const HUSH := F.MUTED
+const EDGE := F.LINE
 const BRASS := Color("#d6ad73")
 const MINT := Color("#9cc1ab")
 const SHADE_MINT := Color("#40564a")
@@ -219,7 +220,7 @@ func _request_close() -> void:
 func _build_shell() -> void:
 	_shade = ColorRect.new()
 	_shade.name = "BattleShade"
-	_shade.color = Color("#141a16")
+	F.veil(_shade)
 	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_shade)
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -362,8 +363,8 @@ func _roster_row(index: int, runtime: SkillRuntime) -> void:
 	panel.name = "Slot%d" % (index + 1)
 	panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	panel.custom_minimum_size.y = 52.0
-	var row_color := SHADE_MINT if selected else Color("#323022") if inspecting else RECESS
-	var row_edge := BRASS if inspecting else MINT if selected else Color("#384237")
+	var row_color := F.COPPER if selected else INK if inspecting else RECESS
+	var row_edge := BRASS if inspecting else F.HONEY if selected else F.EDGE
 	var trim := _style(row_color, row_edge, 1, 3, 8.0)
 	if not _incoming.is_empty():
 		QUALITY.apply_frame(trim, id, 2)
@@ -456,7 +457,7 @@ func _active_runes_for(id: StringName) -> Array:
 func _empty_slot(index: int) -> void:
 	var slot := PanelContainer.new()
 	slot.custom_minimum_size.y = 45
-	slot.add_theme_stylebox_override("panel", _style(INK, Color("#3e493b"), 1, 3, 9.0))
+	slot.add_theme_stylebox_override("panel", _style(INK, F.EDGE, 1, 3, 9.0))
 	_roster.add_child(slot)
 	_label(slot, "%02d     空技能栏" % (index + 1), 14, Color("#a6ae9c"))
 
@@ -1086,20 +1087,7 @@ func _button(parent: Node, caption: String, key: String, callback: Callable, pri
 	result.set_meta("focus_key", key)
 	result.custom_minimum_size = Vector2(40.0, 42.0)
 	result.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	result.add_theme_font_size_override("font_size", 16)
-	var fill := MINT if primary else Color("#34443a")
-	var top := Color("#b6d2bf") if primary else Color("#41564a")
-	var color := INK if primary else BIRCH
-	result.add_theme_color_override("font_color", color)
-	result.add_theme_color_override("font_hover_color", color)
-	result.add_theme_color_override("font_focus_color", color)
-	result.add_theme_color_override("font_pressed_color", color)
-	result.add_theme_color_override("font_disabled_color", Color("#adb5a7"))
-	result.add_theme_stylebox_override("normal", _button_style(fill, Color("#57806a") if primary else EDGE))
-	result.add_theme_stylebox_override("hover", _button_style(top, MINT))
-	result.add_theme_stylebox_override("pressed", _button_style(fill.darkened(0.12), MINT))
-	result.add_theme_stylebox_override("disabled", _button_style(Color("#40463e"), Color("#60675c")))
-	result.add_theme_stylebox_override("focus", _button_style(Color.TRANSPARENT, BRASS, 2))
+	F.action(result, primary)
 	result.pressed.connect(callback)
 	parent.add_child(result)
 	return result

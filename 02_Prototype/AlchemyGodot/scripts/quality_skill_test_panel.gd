@@ -90,7 +90,7 @@ func setup(source) -> void:
 		SKIN.install(panel)
 		SKIN.panel(panel, 11)
 	else:
-		panel.add_theme_stylebox_override("panel",_box(Color("#17231ef5"),Color("#71826c")))
+		panel.add_theme_stylebox_override("panel",_box(Color("#24150ff5"),Color("#956436")))
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation",5)
 	panel.add_child(outer)
@@ -483,7 +483,7 @@ func _refresh_picks() -> void:
 			_pictures[i].texture = SKIN.SPELLS.texture(id)
 			pick.add_theme_stylebox_override("normal", F.plate(F.INK, F.EDGE if id.is_empty() else edge))
 		else:
-			pick.add_theme_stylebox_override("normal",_box(Color("#24312b"),edge))
+			pick.add_theme_stylebox_override("normal",_box(Color("#311e14"),edge))
 		pick.tooltip_text = SKILLS.TUNING[id].description if id!="" else "选择技能后立刻加入编组。"
 		slot_states[i].disabled = id==""
 

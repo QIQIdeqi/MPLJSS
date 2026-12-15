@@ -65,14 +65,12 @@ func burst(at: Vector3, count: int) -> void:
 		if prior.age < 0.055 and centre.distance_squared_to(prior.at) < 0.0081:
 			return
 	var seed_value := hash(Vector3i((at * 100.0).round()))
-	_bursts.append({"at":centre, "age":0.0, "n":clampi(count,2,6),
+	_bursts.append({"at":centre, "age":0.0, "n":clampi(count,2,6), "colour":OCHRE,
 			"spin":(seed_value & 255) * (TAU / 256.0)})
 
 
 func cast(world, info: Dictionary) -> void:
 	var density := float(QUALITY.current().decorative_density)
-	if density < 0.50 or _lights.size() >= roundi(MAX_LIGHTS*density):
-		return
 	var id := String(info.get("skill_id", ""))
 	var event := String(info.get("event", ""))
 	var at: Vector2
@@ -82,7 +80,8 @@ func cast(world, info: Dictionary) -> void:
 			return
 		at = info.get("target", info.get("from",Vector2.ZERO))
 		var state: Dictionary = info.get("state",info)
-		colour = PALETTE.light_color(String(state.get("attribute","以太")), Color("#d4afff"))
+		var family := String(state.get("attribute","以太"))
+		colour = PALETTE.main_color(family, Color("#b494d4"))
 	elif event in ["cast","impact","zone_tick"] and (CAT.SKILLS.has(id) or id.begins_with("combo_")):
 		if event == "cast":
 			if not info.has("from"):
@@ -96,10 +95,20 @@ func cast(world, info: Dictionary) -> void:
 	else:
 		return
 	var spot: Vector3 = world.surface_at(at)
+	# Damage creates the chips first. Tint only this frame's corresponding
+	# burst, even on the lowest preset where floor reflections are disabled.
+	if id == "quality_contact_fx" and event in ["touch", "cluster", "finish", "bolt_hit", "copy_impact"]:
+		var contact := spot + Vector3.UP*0.24
+		for hit in _bursts:
+			if hit.age == 0.0 and contact.distance_squared_to(hit.at) < 0.0081:
+				hit.colour = colour
+				break
+	if density < 0.50 or _lights.size() >= roundi(MAX_LIGHTS*density):
+		return
 	for prior in _lights:
 		if spot.distance_squared_to(prior.at) < 0.075:
 			return
-	var width := 0.63 if event == "cast" else 0.52
+	var width := 0.62 if event in ["cast","release"] else (0.92 if event in ["finish","cluster"] else 0.73)
 	var floor_basis := _floor(world, at, width)
 	_lights.append({"at":spot + Vector3.UP * 0.013, "basis":floor_basis, "age":0.0, "colour":colour})
 
@@ -155,16 +164,18 @@ func end_view() -> void:
 	for hit in _bursts:
 		var t := float(hit.age) / CONTACT_LIFE
 		var count: int = hit.n
+		var ink: Color = hit.colour
+		var glint := ink.lerp(IVORY, .72 * (1.0 - t))
 		for i in count:
 			var angle: float = hit.spin + TAU * i / count + 0.16*sin(i*14.5)
 			var dir := _eye.x * cos(angle) + _eye.y * sin(angle)
-			var range_m := 0.21 + 0.036*(i%3)
-			var distance := 0.052 + range_m*t*(1.60-0.60*t)
-			var point: Vector3 = hit.at + dir*distance + Vector3.UP*(0.26*t - 0.34*t*t)
-			var wide := 0.064 - 0.041*t
-			var x := dir * wide * (2.3 - t)
+			var range_m := 0.24 + 0.051*(i%3)
+			var distance := 0.068 + range_m*(1.0 - pow(1.0 - t, 2.5))
+			var point: Vector3 = hit.at + dir*distance + Vector3.UP*(0.34*t - 0.49*t*t)
+			var wide := 0.072 - 0.051*t
+			var x := dir * wide * (2.95 - 1.74*t)
 			var y := _eye.z.cross(dir) * wide
-			_quad(Transform3D(Basis(x,y,_eye.z),point),IVORY if i%3 else OCHRE,CHIP,t)
+			_quad(Transform3D(Basis(x,y,_eye.z),point),glint if i%2 else ink,CHIP,t)
 	if _drawn != multimesh.visible_instance_count:
 		multimesh.visible_instance_count = _drawn
 		visible = _drawn > 0

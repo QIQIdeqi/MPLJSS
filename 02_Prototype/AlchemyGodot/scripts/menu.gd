@@ -655,7 +655,7 @@ func refresh_message_style() -> void:
 	# The bottom-right art selector stays usable after a failed or cancelled load.
 	message.offset_right = 0 if ART.forced() else -212
 	if ART.enabled():
-		message.add_theme_stylebox_override("normal", FOLIO.plate(Color("#08151ef3"), FOLIO.LINE, 16))
+		message.add_theme_stylebox_override("normal", FOLIO.plate(Color("#24150ff3"), FOLIO.LINE, 16))
 		message.add_theme_font_size_override("font_size", 16)
 		message.add_theme_color_override("font_color", FOLIO.PAPER)
 		message.offset_top = -35

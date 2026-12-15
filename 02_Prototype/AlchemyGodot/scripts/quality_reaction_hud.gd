@@ -41,7 +41,7 @@ func setup(hud: Control) -> void:
 	shade.fill_from = Vector2(.5,0)
 	shade.fill_to = Vector2(.5,1)
 	shade.gradient = Gradient.new()
-	shade.gradient.colors = PackedColorArray([Color("#08161600"),Color("#08161679")])
+	shade.gradient.colors = PackedColorArray([Color("#20100a00"),Color("#20100a79")])
 	var wash := TextureRect.new()
 	wash.name = "HudShade"
 	wash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

@@ -18,16 +18,16 @@ void fragment() {
 		vec2 q = abs(floor(uv * vec2(6.0,3.0)) + 0.5) / vec2(6.0,3.0);
 		float d = q.x + q.y * 0.92;
 		if (d > 1.0) { discard; }
-		dye *= uv.y > 0.0 && d > 0.57 ? vec3(0.43,0.21,0.10) : vec3(1.12);
+		dye *= uv.y > 0.0 && d > 0.57 ? vec3(0.26,0.28,0.39) : vec3(1.38);
 		opacity *= 1.0-smoothstep(0.48,1.0,t);
 	} else if (kind < 1.5) {
-		// A patch of reflected light, 26–32 px radius. No bright ring,
+		// A patch of reflected light. No bright ring,
 		// bloom pass, extra point lights or screen-space flash.
 		vec2 q = (floor(uv*16.0)+0.5)/16.0;
-		float falloff = max(0.0,1.0-dot(q,q));
+		float falloff = max(0.0,1.0-dot(q,q)/(0.44 + 0.56*smoothstep(0.0,.64,t)));
 		float wet = hd2d_weather.z;
-		dye *= 1.18;
-		opacity *= falloff*falloff * (0.40+0.09*wet) * (1.0 - smoothstep(0.0,1.0,t));
+		dye *= mix(1.64,1.12,hd2d_weather.y);
+		opacity *= falloff*falloff * (0.54+0.10*wet) * (1.0 - smoothstep(.13,1.0,t));
 	} else if (kind < 2.5) {
 		// Disconnected gilded chevrons sit at the feet of an elite or boss.
 		// They never close to imply a circular attack or a collision radius.

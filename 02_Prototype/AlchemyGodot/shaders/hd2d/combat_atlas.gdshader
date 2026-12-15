@@ -31,10 +31,15 @@ void vertex() {
 void fragment() {
 	vec4 texel = texture(sheet, UV);
 	vec3 dye = texel.rgb * COLOR.rgb;
-	float hot = smoothstep(0.30,0.98,max(dye.r,max(dye.g,dye.b)));
-	// On the highest detail tier, place one dark face *inside* the original
-	// cutout. Pad taps at the frame boundary, never sample another animation.
-	if (detail && texel.a > 0.05 && hot < 0.87) {
+	float peak = max(dye.r,max(dye.g,dye.b));
+	float core = smoothstep(.70,1.0,peak) * smoothstep(.48,.94,texel.a);
+	// Separate the translucent baked light from the opaque pigment. Preserve
+	// small white sparks, but don't turn the whole spray into a white veil.
+	float luma = dot(dye,vec3(.23,.68,.09));
+	dye = max(vec3(0.0),mix(vec3(luma),dye,1.24 - .16*core));
+	// Two texels on the shaded side give the shape a lower lip on pale
+	// ground. Clamp to this animation cell, including single-frame crops.
+	if (detail && texel.a > 0.16) {
 		ivec2 extent = textureSize(sheet,0);
 		ivec2 px = clamp(ivec2(UV*vec2(extent)),ivec2(0),extent-1);
 		ivec2 size = max(extent/cells,ivec2(1));
@@ -42,14 +47,14 @@ void fragment() {
 		ivec2 last = min(origin + size - 1,extent-1);
 		float south = texelFetch(sheet,min(last,px+ivec2(0,1)),0).a;
 		float east = texelFetch(sheet,min(last,px+ivec2(1,0)),0).a;
-		float shade = max(0.0,texel.a-min(south,east));
-		dye *= 1.0 - shade * (1.0-hot) * 0.38;
+		float shade = smoothstep(.10,.92,texel.a - (south*.67 + east*.33));
+		dye *= 1.0 - shade * mix(.66,.26,core);
 	}
-	// The coloured body receives the ambient hue. Keep the flash confined
-	// to the original brightest grains, with a lower ceiling at night.
-	vec3 reflected = mix(vec3(1.0),light_at_cast,0.42);
-	reflected *= mix(vec3(1.0),vec3(0.88,0.92,1.05),hd2d_weather.y);
-	float core = mix(1.23,1.09,hd2d_weather.y);
-	ALBEDO = dye * mix(reflected,vec3(core),hot);
-	ALPHA = texel.a * COLOR.a;
+	float night = hd2d_weather.y;
+	vec3 reflected = mix(vec3(1.0),light_at_cast,.54);
+	reflected *= mix(vec3(.94,.95,.99),vec3(.76,.81,.92),night);
+	ALBEDO = dye * mix(reflected,vec3(mix(1.34,1.05,night)),core);
+	// Shape the authored glow only. The animation still owns the entire fade.
+	float body = smoothstep(.02,.53,texel.a);
+	ALPHA = texel.a * COLOR.a * mix(.63 - .11*night,1.0,body);
 }

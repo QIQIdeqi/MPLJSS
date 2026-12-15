@@ -258,7 +258,7 @@ func _crystal_crest(at: Vector2, t: float) -> void:
 	var root := _point(at, -2.0)
 	var shade := Color.WHITE.lerp(Color("#88addc"), settle)
 	_textured_quad(texture, region, root - down * (24.0 / 76.0), right * width * mirror, down,
-			Color(shade, alpha))
+			Color(shade, alpha), Vector2i(8, 3))
 	# Use only the scattered chips, never the intact block in the shatter clip.
 	if time < 0.19:
 		var chips := time / 0.19
@@ -282,7 +282,7 @@ func _zone(at: Vector2) -> void:
 			var region := Rect2(cell * Vector2(frame % 8, floori(frame / 8.0)), cell)
 			var size := minf(76.0, radius * 0.58) * (0.90 + cos(time * TAU * 2.0) * 0.08) * fade
 			_textured_quad(tex, region, _point(at, 9), _ground(Vector2.RIGHT * size),
-					_ground(Vector2.DOWN * size), Color(1,1,1,fade))
+					_ground(Vector2.DOWN * size), Color(1,1,1,fade), Vector2i(8, 3))
 			# Pull lines originate only from actual, still eligible bodies.
 			for entry: Dictionary in state.get("pull_targets", []):
 				if not is_instance_valid(entry.get("body")) or entry.body.is_queued_for_deletion() \

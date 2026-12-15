@@ -16,6 +16,7 @@ vec3 sun_patch(vec3 position) {
 	if (hd2d_sun.z <= 0.001) {
 		return vec3(1.0);
 	}
-	vec3 light = mix(vec3(.61,.71,.89), vec3(1.10,1.06,1.015), sky_gap(position));
+	// Cloud cover filters the key. A gap should not relight a sunlit face.
+	vec3 light = mix(vec3(.74,.81,.91), vec3(1.0), sky_gap(position));
 	return mix(vec3(1.0), light, hd2d_sun.z);
 }

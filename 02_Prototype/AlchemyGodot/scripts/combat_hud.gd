@@ -70,15 +70,15 @@ func _refresh_bindings() -> void:
 		$Right/ControlsLegend.get_node("MoveKeyText%d" % i).text = BINDINGS.label(BINDINGS.DIRECTIONS[i], true)
 
 func _ready() -> void:
+	F.veil(overlay)
+	$Overlay/Frame.texture = null
+	$Overlay/Frame/Grain.hide()
+	$Overlay/Frame.draw.connect(F.draw_frame.bind($Overlay/Frame))
+	$Overlay/Frame/Content.theme = get_tree().root.theme
+	actions.minimum_size_changed.connect(_fit_folio)
+	resized.connect(_fit_folio)
+	title.add_theme_color_override("font_color", F.GOLD)
 	if ART.enabled():
-		overlay.color = Color("#0716239e")
-		$Overlay/Frame.texture = null
-		$Overlay/Frame/Grain.hide()
-		$Overlay/Frame.draw.connect(F.draw_frame.bind($Overlay/Frame))
-		$Overlay/Frame/Content.theme = get_tree().root.theme
-		actions.minimum_size_changed.connect(_fit_folio)
-		resized.connect(_fit_folio)
-		title.add_theme_color_override("font_color", F.GOLD)
 		title.add_theme_font_override("font", F.display_font())
 	# Finish the 3D camera projection before placing the two actor gauges.
 	process_priority = 22
@@ -97,7 +97,7 @@ func _ready() -> void:
 	phase_caption.add_theme_font_size_override("font_size", 14)
 	phase_caption.add_theme_color_override("font_color", Color("#f0dca9"))
 	var plate := StyleBoxFlat.new()
-	plate.bg_color = Color("#122420ed")
+	plate.bg_color = Color("#311e14ed")
 	plate.border_color = Color("#aa9761")
 	plate.set_border_width_all(1)
 	plate.set_corner_radius_all(5)
@@ -113,7 +113,7 @@ func _ready() -> void:
 	workshop_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	workshop_caption.add_theme_font_size_override("font_size", 15)
 	workshop_caption.add_theme_color_override("font_color", Color("#f1e5c9"))
-	workshop_caption.add_theme_color_override("font_outline_color", Color("#252928"))
+	workshop_caption.add_theme_color_override("font_outline_color", Color("#281710"))
 	workshop_caption.add_theme_constant_override("outline_size", 4)
 	add_child(workshop_caption)
 	move_child(workshop_caption, overlay.get_index())
@@ -598,7 +598,7 @@ func _draw_boss_gate_minimap_marker() -> void:
 		return
 	var at: Vector2 = marker.point
 	var cyan := Color("#8ce7ed")
-	var dark := Color("#142e31")
+	var dark := Color("#291811")
 	if marker.displaced:
 		var origin := map_point(field.player.position)
 		var tip: Vector2 = marker.target
@@ -752,8 +752,7 @@ func open_panel(kind: String) -> void:
 	$Overlay/Frame.offset_bottom = half_height
 	get_tree().paused = true
 	overlay.show()
-	if ART.enabled():
-		_fit_folio.call_deferred()
+	_fit_folio.call_deferred()
 	for item in actions.get_children():
 		actions.remove_child(item)
 		item.queue_free()
@@ -905,8 +904,7 @@ func add_action(caption: String, callback: Callable) -> void:
 	button.text = caption
 	button.custom_minimum_size.y = 38
 	button.disabled = not callback.is_valid()
-	if ART.enabled():
-		F.action(button, callback == close_panel, 17)
+	F.action(button, callback == close_panel, 17)
 	if panel == "resonance" and button.disabled:
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT

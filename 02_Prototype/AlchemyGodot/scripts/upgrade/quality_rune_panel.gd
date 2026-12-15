@@ -52,7 +52,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	root_control = ColorRect.new()
 	root_control.name = "PauseVeil"
-	root_control.color = Color("#071513c7")
+	preload("res://scripts/hd2d/folio.gd").veil(root_control)
 	add_child(root_control)
 	root_control.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	column = VIEW.new()

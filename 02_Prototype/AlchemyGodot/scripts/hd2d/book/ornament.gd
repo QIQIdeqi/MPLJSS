@@ -61,9 +61,9 @@ static func _vine(sheet: Control) -> void:
 
 static func draw_dialog(node: Control, paused: bool) -> void:
 	var area := Rect2(Vector2.ZERO, node.size).grow(24)
-	var rim := F.box(Color("#0b1c28"), F.BRASS, 9)
+	var rim := F.box(Color("#24150f"), F.BRASS, 9)
 	rim.shadow_size = 16
-	rim.shadow_color = Color("#020e16aa")
+	rim.shadow_color = Color("#160805aa")
 	node.draw_style_box(rim, area)
 	node.draw_style_box(F.box(Color.TRANSPARENT, Color("#584d3f"), 5), area.grow(-6))
 	F.corners(node, -15.0, 31.0)

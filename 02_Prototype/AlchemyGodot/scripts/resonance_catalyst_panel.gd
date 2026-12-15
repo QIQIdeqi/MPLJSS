@@ -27,19 +27,18 @@ static func present(owner: Node, source) -> bool:
 func _ready() -> void:
 	layer = 105
 	var shade := ColorRect.new()
-	shade.color = Color("#0d161bdc")
+	F.veil(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 	if _illustrated:
 		SKIN.install(shade)
-		shade.color = Color("#061522bc")
 	var center := CenterContainer.new()
 	shade.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var pane := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#202d2e")
-	style.border_color = Color("#8e986d")
+	style.bg_color = Color("#311e14")
+	style.border_color = Color("#956436")
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(5)
 	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
@@ -77,7 +76,7 @@ func _ready() -> void:
 		_line(content, SKILLS.TUNING[target].description)
 		var resonance := _line(content, "共鸣　%s → %s" % [data.before.label,data.after.label])
 		if _illustrated:
-			resonance.add_theme_color_override("font_color", F.MINT)
+			resonance.add_theme_color_override("font_color", F.HONEY)
 		_line(content, String(data.after.description))
 		_line(content, "借用符文　%s\n暂时休眠　%s" % [_names(data.borrowed),_names(data.dormant)])
 	content.add_child(message)

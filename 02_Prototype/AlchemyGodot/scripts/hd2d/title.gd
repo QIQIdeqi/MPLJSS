@@ -38,9 +38,9 @@ func install(menu: Control, actions: VBoxContainer, cover: TextureRect) -> void:
 	_mode.name = "SwitchArt"
 	_mode.focus_mode = FOCUS_ALL
 	_mode.add_theme_font_size_override("font_size", 16)
-	_mode.add_theme_stylebox_override("normal", FOLIO.plate(Color("#0a1924cf"), Color("#ac926390"), 16))
+	_mode.add_theme_stylebox_override("normal", FOLIO.plate(Color("#311e14cf"), Color("#ac926390"), 16))
 	_mode.add_theme_stylebox_override("hover", FOLIO.plate(FOLIO.INK, FOLIO.GOLD, 16))
-	_mode.add_theme_stylebox_override("pressed", FOLIO.plate(FOLIO.DEEP, FOLIO.MINT, 16))
+	_mode.add_theme_stylebox_override("pressed", FOLIO.plate(FOLIO.DEEP, FOLIO.HONEY, 16))
 	_mode.add_theme_stylebox_override("focus", FOLIO.box(Color.TRANSPARENT, FOLIO.GOLD))
 	_mode.add_theme_color_override("font_color", FOLIO.PAPER)
 	_mode.add_theme_color_override("font_focus_color", FOLIO.GOLD)
@@ -141,7 +141,7 @@ func _apply() -> void:
 		_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_note.add_theme_font_size_override("font_size", 15)
 		_note.add_theme_color_override("font_color", FOLIO.PAPER)
-		_note.add_theme_stylebox_override("normal", FOLIO.plate(Color("#0b1b25e8"),FOLIO.LINE,14))
+		_note.add_theme_stylebox_override("normal", FOLIO.plate(Color("#24150fe8"),FOLIO.LINE,14))
 		_track.add_child(_note)
 		_note.set_anchors_and_offsets_preset(PRESET_CENTER_LEFT)
 		_note.offset_left = 71
@@ -190,12 +190,12 @@ func _title_theme() -> Theme:
 	theme.set_font("font", "Button", FOLIO.display_font())
 	theme.set_font_size("font_size", "Button", 25)
 	theme.set_constant("outline_size", "Button", 4)
-	theme.set_color("font_outline_color", "Button", Color("#091a24be"))
+	theme.set_color("font_outline_color", "Button", Color("#24150fbe"))
 	theme.set_color("font_color", "Button", Color("#f5ead9"))
 	theme.set_color("font_hover_color", "Button", FOLIO.PAPER)
 	theme.set_color("font_focus_color", "Button", Color("#ffda8b"))
-	theme.set_color("font_pressed_color", "Button", FOLIO.MINT)
-	theme.set_color("font_disabled_color", "Button", Color("#a1a49e9e"))
+	theme.set_color("font_pressed_color", "Button", FOLIO.HONEY)
+	theme.set_color("font_disabled_color", "Button", Color("#c5ab8a9e"))
 	return theme
 
 

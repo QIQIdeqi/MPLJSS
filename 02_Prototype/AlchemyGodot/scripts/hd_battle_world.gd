@@ -12,6 +12,7 @@ const GLOW := preload("res://scenes/fx/glow.tres")
 const MONSTER_FLASH_SHADER := preload("res://shaders/monster_hit_flash_3d.gdshader")
 const HD_HIT := preload("res://shaders/hd2d/combat_hit.gdshader")
 const ACCENTS := preload("res://scripts/hd2d/combat/accents.gd")
+const HD_ATLAS := preload("res://scripts/hd2d/combat/atlas.gd")
 const FIRE_SHEET := preload("res://art/vfx/generated/fire_projectile_24f_concept.png")
 const ICE_SHEET := preload("res://art/vfx/generated/ice_ring_24f_concept.png")
 const EARTH_SHEET := preload("res://art/vfx/generated/earth_strike_24f_concept.png")
@@ -560,6 +561,7 @@ func update_actor_cards() -> void:
 		if source.floor_ratio > 0.0:
 			card.rotation.x = -PI * 0.5
 			card.render_priority = -1
+		HD_ATLAS.dress(card)
 	for i in range(raised_hits.size() - 1, -1, -1):
 		var hit: Node2D = raised_hits[i]
 		if not is_instance_valid(hit) or hit.is_queued_for_deletion():

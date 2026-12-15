@@ -62,7 +62,7 @@ func _draw() -> void:
 		Face.BOSS:
 			_draw_boss_frame()
 		Face.BOSS_SHADE:
-			LIGHT.halo(self, Vector2(size.x * 0.5, -107), 357, Color(0.075,0.094,0.075,0.65))
+			LIGHT.halo(self, Vector2(size.x * 0.5, -107), 357, Color(0.14,0.075,0.045,0.65))
 
 func _draw_boss_frame() -> void:
 	for i in range(1, 4):
@@ -80,8 +80,8 @@ func _draw_boss_frame() -> void:
 func _draw_location() -> void:
 	const GOLD := Color("#f3d496")
 	const CENTER := Vector2(44, 40)
-	LIGHT.halo(self, Vector2(45, 12), 250.0, Color("#0b181691"))
-	LIGHT.halo(self, Vector2(size.x - 170.0, 14), 229.0, Color("#0b18147a"))
+	LIGHT.halo(self, Vector2(45, 12), 250.0, Color("#28140891"))
+	LIGHT.halo(self, Vector2(size.x - 170.0, 14), 229.0, Color("#2814087a"))
 	for radius: float in [16.0, 11.8]:
 		draw_arc(CENTER, radius, 0.0, TAU, 64, GOLD, 1.0, true)
 	draw_polyline(PackedVector2Array([Vector2(44,21),Vector2(58,48),Vector2(30,48),Vector2(44,21)]), GOLD, 1.3, true)
@@ -126,7 +126,7 @@ static func draw_player(view: Control, at: Vector2, direction: Vector2) -> void:
 	var arrow := PackedVector2Array([tip, base + wing, at - heading * 3.5, base - wing])
 	view.draw_colored_polygon(arrow, Color("#fff3ce"))
 	arrow.append(tip)
-	view.draw_polyline(arrow, Color("#1c3831"), 1.3, true)
+	view.draw_polyline(arrow, Color("#321e14"), 1.3, true)
 
 # Preserve the full finite page including the player indicator at the corners.
 static func page_frame(extent: Vector2, page: Vector2) -> Rect2:
@@ -138,7 +138,7 @@ func _draw_map_rim() -> void:
 	var center := size * 0.5
 	var radius := minf(center.x, center.y)
 	draw_arc(center, radius + 0.5, 0, TAU, 150, Color("#201c15"), 2.0, true)
-	draw_arc(center, radius - 4.4, 0, TAU, 150, Color("#111f1d"), 9.4, true)
+	draw_arc(center, radius - 4.4, 0, TAU, 150, Color("#301e13"), 9.4, true)
 	draw_arc(center, radius - 2.0, 0, TAU, 150, Color("#d3b578"), 1.5, true)
 	draw_arc(center, radius - 8.4, 0, TAU, 150, Color("#837157"), 1.2, true)
 	for i in 48:
@@ -152,5 +152,5 @@ func _draw_map_rim() -> void:
 		LIGHT.diamond(self, at, 3.4, Color("#ead098"))
 	var north := center + Vector2.UP * (radius - 3.0)
 	LIGHT.diamond(self, north, 10.0, Color("#b89c64"))
-	LIGHT.diamond(self, north, 8.8, Color("#19221e"))
+	LIGHT.diamond(self, north, 8.8, Color("#311e14"))
 	draw_string(get_theme_default_font(), north + Vector2(-10, 4), "N", HORIZONTAL_ALIGNMENT_CENTER, 20, 12, Color("#fff3ce"))

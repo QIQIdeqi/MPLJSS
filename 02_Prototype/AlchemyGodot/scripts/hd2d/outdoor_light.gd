@@ -26,13 +26,12 @@ func install(rig: Node3D, region := 0) -> void:
 	_forward = RenderingServer.get_current_rendering_method() == "forward_plus"
 	main.shadow_bias = 0.035
 	main.shadow_normal_bias = 0.65
-	main.shadow_blur = 1.2
+	main.shadow_blur = 1.32
+	main.light_angular_distance = 0.35
 	main.directional_shadow_blend_splits = true
 	main.directional_shadow_split_1 = 0.16
 	main.directional_shadow_split_2 = 0.37
 	main.directional_shadow_split_3 = 0.65
-	main.light_angular_distance = 0.35
-	main.light_specular = 0.72
 	portrait_fill = DirectionalLight3D.new()
 	portrait_fill.name = "PortraitFill"
 	portrait_fill.light_cull_mask = PORTRAITS
@@ -42,11 +41,8 @@ func install(rig: Node3D, region := 0) -> void:
 	portrait_fill.rotation_degrees = Vector3(-21, 8, 0)
 	rig.add_child(portrait_fill)
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.04
 	env.tonemap_white = 5.6
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.035
-	env.adjustment_saturation = 1.035
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_begin = 6.2
 	env.fog_depth_end = 37.5
@@ -54,12 +50,10 @@ func install(rig: Node3D, region := 0) -> void:
 	env.fog_sky_affect = 0.32
 	env.fog_sun_scatter = 0.18
 	env.ssao_radius = 0.38
-	env.ssao_intensity = 2.1
 	env.ssao_power = 1.32
 	env.ssao_detail = 0.66
 	env.ssao_light_affect = 0.22
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	env.glow_intensity = 0.53
 	env.glow_strength = 0.93
 	env.glow_hdr_threshold = 1.06
 	env.glow_hdr_scale = 1.38
@@ -134,6 +128,15 @@ func update(rig: Node3D, delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("hd2d_air", Vector4(
 			_rainfall, _quality.decorative_density, cloud, rig.outdoor_visibility))
 	var lamp := clampf(0.76 * dusk + night, 0.0, 1.0)
+	# Trade direct sun for skylight instead of underexposing shaded streets.
+	# Keep the original room and lamplit grade as the outdoor rig fades out.
+	var day: float = (1.0 - lamp) * rig.outdoor_visibility
+	# Snow accumulates continuously, so roofs and ground brighten without a jump.
+	env.tonemap_exposure = lerpf(1.04, 0.875 - 0.055 * rig.weather.snow_cover, day)
+	env.adjustment_contrast = lerpf(1.035, 0.97, day)
+	env.adjustment_saturation = lerpf(1.035, 0.92, day)
+	env.ssao_intensity = lerpf(2.1, 1.52, day)
+	key.light_specular = lerpf(0.72, 0.38, day)
 	RenderingServer.global_shader_parameter_set("hd2d_weather", Vector4(
 			float(rig.weather.snow_cover), lamp, _wet, dusk))
 	# A diagonal sun reveals shingle depth and leaves walkable areas legible.
@@ -147,11 +150,13 @@ func update(rig: Node3D, delta: float) -> void:
 			Vector4(direction.x / direction.y, direction.z / direction.y, sunlight, rig.clock))
 	if _air and _air.visible:
 		_air.global_position = rig.camera.global_position - rig.camera.global_basis.z * rig.camera_offset.length() + Vector3.UP
-	key.light_energy = (1.68 - 0.42 * dusk - 1.29 * night) * (1.0 - cloud * 0.73) + flash
-	key.light_color = regional_air.sun.lerp(TWILIGHT, dusk).lerp(MOON, maxf(night, flash))
-	key.light_volumetric_fog_energy = 1.25 + 0.64 * dusk
+	var sun_energy := 1.68 - 0.42 * dusk - 1.29 * night - 0.40 * day
+	key.light_energy = sun_energy * (1.0 - cloud * 0.73) + flash * 0.62
+	var sun_tint: Color = regional_air.sun.lerp(Color("#ffefd9"), 0.28 * day)
+	key.light_color = sun_tint.lerp(TWILIGHT, dusk).lerp(MOON, maxf(night, flash))
+	key.light_volumetric_fog_energy = 1.25 + 0.64 * dusk - 0.33 * day
 	env.ambient_light_color = regional_air.bounce.lerp(Color("#a4a0dd"), dusk).lerp(Color("#809bea"), night)
-	env.ambient_light_energy = (0.50 - 0.04 * dusk - 0.14 * night) * (1.0 - cloud * 0.13)
+	env.ambient_light_energy = (0.50 - 0.04 * dusk - 0.14 * night + 0.065 * day) * (1.0 - cloud * 0.13)
 	portrait_fill.light_color = Color("#fff2df").lerp(Color("#ffe4d3"), dusk).lerp(Color("#c1d7ff"), night)
 	portrait_fill.light_energy = 0.38 + 0.19 * dusk + 0.44 * night + cloud * 0.21
 	sky.sky_top_color = Color("#5ca9d9").lerp(Color("#805b91"), dusk).lerp(Color("#12214b"), night).lerp(Color("#4e6073"), cloud * .6)
@@ -161,7 +166,7 @@ func update(rig: Node3D, delta: float) -> void:
 	env.fog_density = 0.69 + cloud * .24
 	env.volumetric_fog_density = (0.0026 + 0.002 * dusk + 0.0036 * cloud) * (1.0 - .4 * night)
 	env.volumetric_fog_albedo = Color("#ffecd1").lerp(Color("#ecaf88"), dusk).lerp(Color("#6078b9"), night)
-	env.glow_intensity = 0.48 + 0.17 * dusk + 0.24 * night
+	env.glow_intensity = 0.48 + 0.17 * dusk + 0.24 * night - 0.23 * day
 
 
 func lamp_energy(rig: Node3D, index: int) -> float:

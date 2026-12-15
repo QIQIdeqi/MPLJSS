@@ -366,7 +366,9 @@ func review_boss_warning() -> void:
 	await scene_changed
 	var incoming: Dictionary = field.capture_run()
 	incoming.quality_battle = loadout
-	incoming.level = 4
+	# All five hosts are live at entry. An invented level-up would open the
+	# rune picker and freeze the telegraph before the first combat tick.
+	incoming.level = loadout.rewarded_level
 	incoming.skills = []
 	var arena = load("res://scenes/levels/greyford_01_boss.tscn").instantiate()
 	arena.incoming_run = incoming
@@ -377,6 +379,8 @@ func review_boss_warning() -> void:
 	await scene_changed
 	if not check(arena.startup_complete and arena.boss != null and arena.quality_battle.active.size() == 5,
 			"actual boss scene received the five-skill build"):
+		return
+	if not check(not arena.quality_battle.runes.has_pending(), "no pending draft on the boss handoff"):
 		return
 	arena.activate_stage()
 	arena.set_physics_process(false)

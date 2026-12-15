@@ -11,7 +11,7 @@ void fragment() {
 	float glint = (1.0 - smoothstep(0.0, .58, length(uv - vec2(.15, -.12)))) * hd2d_sun.z;
 	vec3 ink = mix(vec3(.017,.033,.074), vec3(.022,.035,.103), hd2d_weather.y);
 	float dark = edge * (.20 + .12 * uv.y);
-	float amber = glint * .14;
+	float amber = glint * .055;
 	float sum = dark * (1.0 - glint) + amber;
 	COLOR = vec4(mix(ink, vec3(1.0,.71,.34), amber / max(sum,.0001)), sum);
 }

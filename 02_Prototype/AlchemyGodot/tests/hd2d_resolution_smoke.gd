@@ -58,7 +58,7 @@ func _run() -> void:
 	await _settle()
 	var popup: ConfirmationDialog = village.menu_confirm_dialog
 	var shade := village.get_node("Interface/DialogShade") as ColorRect
-	_check(shade.visible == ART.enabled() and popup.visible, "modal backing")
+	_check(shade.visible and shade.material == preload("res://ui/workshop_veil.tres") and popup.visible, "modal backing")
 	popup.hide()
 	await process_frame
 	_check(not shade.visible, "dismissal")

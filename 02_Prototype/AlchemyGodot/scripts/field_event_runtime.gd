@@ -41,7 +41,7 @@ func setup(source: Node2D) -> void:
 	field.add_child(ink)
 	field.move_child(ink, field.actors.get_index())
 	ink.draw.connect(draw_marks)
-	_quick_card.bg_color = Color("#122420ed")
+	_quick_card.bg_color = Color("#311e14ed")
 	_quick_card.border_color = Color("#bfa569")
 	_quick_card.set_border_width_all(1)
 	_quick_card.set_corner_radius_all(5)

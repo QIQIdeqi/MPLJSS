@@ -26,6 +26,7 @@ var pause_base_offsets := Vector2.ZERO
 var confirm_base_offsets := Vector2.ZERO
 
 func _ready() -> void:
+	preload("res://scripts/hd2d/folio.gd").veil($Modal)
 	pause_base_offsets = Vector2($Modal/Pause.offset_top, $Modal/Pause.offset_bottom)
 	confirm_base_offsets = Vector2($Modal/Confirm.offset_top, $Modal/Confirm.offset_bottom)
 	previous_scale_aspect = get_window().content_scale_aspect

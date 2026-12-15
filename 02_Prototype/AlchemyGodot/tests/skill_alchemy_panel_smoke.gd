@@ -14,6 +14,8 @@ func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	var field: Node2D = (load(STAGE) as PackedScene).instantiate()
 	field.field_seed = 49209
+	# The Q desk is only available to runs that predate the five-slot rune draft.
+	field.incoming_run = preload("res://tests/legacy_combo_checkpoint.gd").create("legacy_skill_desk")
 	root.add_child(field)
 	current_scene = field
 	field.set_physics_process(false)

@@ -86,22 +86,24 @@ func _check_lilita_art(source: Image) -> void:
 		var row: int = EXPRESSIVE[index]
 		var hit_row := 10 + index
 		for col in (4 if row < 4 else 6):
-			var body := Rect2i(col * 160, row * 112 + 54, 160, 58)
-			var face := Rect2i(col * 160, row * 112 + 30, 160, 24)
+			# On the original sheet expression pixels span rows 39 through 56.
+			var body := Rect2i(col * 160, row * 112 + 57, 160, 55)
+			var face := Rect2i(col * 160, row * 112 + 39, 160, 18)
 			var clothing := source.get_region(body).get_data()
 			var expressions := [source.get_region(face).get_data()]
 			for target: int in [hit_row, hit_row + 6]:
-				body.position.y = target * 112 + 54
-				face.position.y = target * 112 + 30
+				body.position.y = target * 112 + 57
+				face.position.y = target * 112 + 39
 				var eyes := source.get_region(face).get_data()
 				_check(source.get_region(body).get_data() == clothing and not eyes in expressions,
 					"Lilita expression %d,%d keeps the body still" % [col, target])
 				expressions.append(eyes)
+	# The contact foot shifts between the two half-strides. The boots
+	# overlap the cell center on this sheet, especially in the rear view.
 	for row: int in [4, 5]:
-		for col in 6:
-			var sole := source.get_region(Rect2i(col * 160, row * 112 + 105, 160, 1)).get_used_rect()
-			_check(sole.has_area() and (sole.end.x <= 80 if col < 3 else sole.position.x > 80),
-				"Lilita alternates planted boots %d,%d" % [col, row])
+		var left := source.get_region(Rect2i(0, row * 112 + 105, 160, 1)).get_used_rect()
+		var right := source.get_region(Rect2i(3 * 160, row * 112 + 105, 160, 1)).get_used_rect()
+		_check(left.get_center().x < right.get_center().x, "Lilita alternates planted boots, row %d" % row)
 
 
 func _check_cast(hd: bool) -> void:
@@ -110,9 +112,8 @@ func _check_cast(hd: bool) -> void:
 	var player := HERO.instantiate()
 	_actors.add_child(player)
 	player.set_physics_process(false)
-	_check((player.art.texture == player.SHEET) != hd, "hero atlas")
-	if hd:
-		_sheet(player.art.texture, Vector2i(160, 112), 6, 22, 106)
+	_check(player.art.texture == preload("res://art/lilita_motion/sprite_gen_sheet.png"), "original hero atlas")
+	_sheet(player.art.texture, Vector2i(160, 112), 6, 22, 106)
 	for facing in 4:
 		player.facing = facing
 		player.update_pose(player.Pose.WALK, 0.12)

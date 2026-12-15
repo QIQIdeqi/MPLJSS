@@ -68,8 +68,14 @@ static func _contacts(p, event: String, points: Array, t: float) -> void:
 						p._point(at, 3.0), p._axis() * size * 1.38, p._down() * size, Color(FOAM, alpha))
 			"ultimate_crystal":
 				tint = QUARTZ
-				p.billboard("crystal_splinter", 0.094 + local * 0.64, at, 14.0,
-						size, size * 0.78, Color(QUARTZ, alpha))
+				# Plant the small nova under each target. Its origin is at
+				# the base, and frames 0–4 contain a baked caster silhouette.
+				var cell := FROST.get_size() / Vector2(8, 3)
+				var frame := mini(23, 5 + floori(local * 19.0))
+				var region := Rect2(Vector2(frame % 8, floori(frame / 8.0)) * cell, cell)
+				var fall: Vector3 = p._down() * size * 0.72
+				p._textured_quad(FROST, region, p._point(at, 3) - fall * 0.26,
+						p._axis() * size, fall, Color(QUARTZ, alpha), Vector2i(8, 3))
 			"ultimate_aether":
 				tint = LILAC
 		if t < 0.12:
@@ -113,29 +119,40 @@ static func _ignition(p, origin: Vector2, right: Vector2, reach: float, t: float
 	var down: Vector3 = p._down()
 	# The flame front outruns the column. Their two ground pivots stay locked
 	# even as the wide skirt and the narrow mushroom rise at different speeds.
-	var wave := reach * lerpf(1.08, 1.89, 1.0 - pow(1.0 - t, 6.0))
+	var spread := 1.0 - pow(1.0 - t, 6.0)
+	var wave := reach * lerpf(0.48, 1.12, spread)
 	# The near half must run towards the camera along the floor. On a
 	# vertical billboard the soil would cut off the flames at the equator.
 	_anchored(p, "ultimate_firefront", 0.16 + t * 0.84, Vector2(0.5, 77.0 / 111.0),
-			p._point(origin, 6.0), rx * wave, p._ground(-right.orthogonal() * wave * 0.81),
-			Color(1.0, 0.92, 0.80, 0.80 * (1.0 - smoothstep(0.50, 1.0, t))))
+			p._point(origin, 6.0), rx * wave, p._ground(-right.orthogonal() * wave * 0.71),
+			Color(1.0, 0.69, 0.50, 0.55 * (1.0 - smoothstep(0.24, 0.62, t))))
+	# The five coals drawn in during windup fly back out of the blast.
+	# Their lit ends lead, then arc down and fragment at different depths.
+	if t >= 0.12 and t < 0.73:
+		var flight := inverse_lerp(0.12, 0.73, t)
+		var travel := 1.0 - pow(1.0 - flight, 2.4)
+		for i in 5:
+			var dir := right.rotated(TAU * i / 5.0 + 1.22 + travel * 0.29)
+			var land := origin + dir * reach * (0.04 + (0.56 + 0.055 * (i % 3)) * travel)
+			var lift := (0.09 + 0.055 * (i % 3)) * reach * sin(PI * flight)
+			# Project the tangent before turning the sprite so a coal travelling
+			# straight at the camera never collapses into a single line.
+			var angle := atan2(dir.dot(-right.orthogonal()) * 0.68, dir.dot(right))
+			var axis := rx * cos(angle) + down * sin(angle)
+			var normal := down * cos(angle) - rx * sin(angle)
+			var span := reach * (0.23 - 0.16 * flight)
+			_anchored(p, "star_coal", fposmod(flight + i * 0.17, 1.0), Vector2(0.66, 0.5),
+					p._point(land, 8.0 + lift), axis * span, normal * span * 0.54,
+					Color(FLAME, 1.0 - smoothstep(0.55, 1.0, flight)))
 	var width := reach * lerpf(0.50, 1.03, 1.0 - pow(1.0 - t, 8.0))
 	var smoke := 1.0 - smoothstep(0.31, 0.89, t)
 	_anchored(p, "ultimate_ignition", t, Vector2(156.0 / 305.0, 216.0 / 243.0),
-			floor_point, rx * width, down * width * 0.69, Color(1.0, 0.96, 0.90, smoke))
+			floor_point, rx * width, down * width * 0.81, Color(1.0, 0.96, 0.90, smoke))
 	# Keep a hot core as the outer sheet breaks into isolated cinders.
 	if t < 0.74:
 		var column := reach * (0.23 + 0.28 * sin(PI * t / 0.74))
 		_anchored(p, "oil_column", t / 0.74, Vector2(0.5, 0.87), p._point(origin, 6),
 				rx * column * 0.91, down * column, Color(1, 0.94, 0.80, 0.86 * smoke))
-	if t > 0.16:
-		var fall := inverse_lerp(0.16, 1.0, t)
-		for i in 5:
-			var dir := right.rotated(0.37 + i * TAU / 5.0)
-			var land := origin + dir * reach * (0.13 + 0.53 * fall)
-			p.billboard("star_coal", fposmod(fall + i * 0.17, 1.0), land,
-					9 + reach * (0.19 + 0.05 * (i % 3)) * sin(PI * fall),
-					62 - 30 * fall, 46 - 22 * fall, Color(FLAME, sin(PI * fall)), 3.5 * fall + i)
 
 
 static func _breaker(p, origin: Vector2, right: Vector2, reach: float, t: float, winding: bool) -> void:
@@ -154,7 +171,12 @@ static func _breaker(p, origin: Vector2, right: Vector2, reach: float, t: float,
 	var crest := 0.04 + 0.27 * pull if winding else 0.31 + 0.61 * t
 	var alpha := smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.64, 0.95, u))
 	_anchored(p, "ultimate_breaker", crest, Vector2(108.0 / 200.0, 61.0 / 76.0),
-			p._point(front), p._axis() * width, p._down() * width * 0.38, Color(FOAM, alpha))
+			p._point(front, 3.0), p._axis() * width, p._down() * width * 0.38, Color(FOAM, 0.90 * alpha))
+	# A low bow wave travels with the lip. It conceals the straight bottom
+	# of the standing sheet as the face folds onto the horizontal pool.
+	var lip := front + right * width * lerpf(-0.29, 0.14, smoothstep(0.02, 0.50, u))
+	p.ground("wind_foam", u, lip, 5.0, right * width * 0.54, depth * width * 0.17,
+			Color(FOAM, 0.85 * alpha))
 	if winding:
 		# Draw the incoming water into the foot of the wave.
 		for i in 4:
@@ -173,11 +195,11 @@ static func _breaker(p, origin: Vector2, right: Vector2, reach: float, t: float,
 			var at := front + axis * reach * (0.09 + 0.55 * spill)
 			p.ground("wind_foam", spill, at, 5.0, axis * reach * 0.68,
 					axis.orthogonal() * reach * 0.48, Color(FOAM, sin(PI * spill) * 0.79))
-	var foam := reach * (0.48 + 0.83 * surge)
-	var wash_at := origin + (depth * 0.13 + right * 0.21) * reach * surge
-	_anchored(p, "water_crown", minf(t * 1.12, 1.0), Vector2(60.0 / 113.0, 50.0 / 70.0),
-			p._point(wash_at), p._axis() * foam, p._ground(depth * foam * 0.69),
-			Color(FOAM, 0.76 * (1.0 - smoothstep(0.32, 0.86, t))))
+		var foam := reach * (0.48 + 0.83 * surge)
+		var wash_at := origin + (depth * 0.13 + right * 0.21) * reach * surge
+		_anchored(p, "water_crown", minf(t * 1.12, 1.0), Vector2(60.0 / 113.0, 50.0 / 70.0),
+				p._point(wash_at), p._axis() * foam, p._ground(depth * foam * 0.69),
+				Color(FOAM, 0.76 * (1.0 - smoothstep(0.32, 0.86, t))))
 
 
 static func _faults(p, origin: Vector2, right: Vector2, reach: float, t: float) -> void:
@@ -199,26 +221,25 @@ static func _faults(p, origin: Vector2, right: Vector2, reach: float, t: float) 
 
 static func _spires(p, origin: Vector2, hero: Vector2, right: Vector2, reach: float, t: float) -> void:
 	var burst := 1.0 - pow(1.0 - t, 7.0)
-	# The original nova is 8x3. Skip its baked humanoid windup; only the
-	# expanding crystal bed and its dissolving floor are used here.
-	var cell := FROST.get_size() / Vector2(8, 3)
-	var frame := clampi(5 + floori(t * 22.0), 5, 23)
-	var region := Rect2(Vector2(frame % 8, floori(frame / 8.0)) * cell, cell)
-	var bed := reach * (0.63 + 1.20 * burst)
+	var bed := reach * (0.32 + 0.67 * burst)
 	var down: Vector3 = p._down()
 	var base: Vector3 = p._point(origin)
-	var across: Vector3 = p._ground(-right.orthogonal() * bed * 0.76)
-	p._textured_quad(FROST, region, p._point(origin, 4.0) - across * 0.25, p._axis() * bed, across,
-			Color(QUARTZ, 0.61 * (1.0 - smoothstep(0.52, 0.90, t))))
+	p.ground("frost_petals", 0.02 + t * 0.85, origin, 3.0, right * bed,
+			-right.orthogonal() * bed, Color(QUARTZ, 0.60 * (1.0 - smoothstep(0.18, 0.62, t))))
 	# Banks hinge outwards along the ground. Their glints and fracture come
 	# from ice-spikes itself, culminating in the collapse of the central gem.
 	for i in 2:
 		var dir := right.rotated(-0.39 if i == 0 else PI + 0.26)
-		var width := reach * (1.15 if i == 0 else 1.02)
+		var width := reach * (1.03 if i == 0 else 0.92)
 		var height := width * (0.42 if i == 0 else 0.35)
 		var phase := minf(1.0, (0.065 if i == 0 else 0.045) + t * 1.08)
+		if t >= 0.12 and t < 0.55:
+			var ridge := width * (0.12 + 0.81 * burst)
+			p.ground("stone_fault", phase, origin + dir * ridge * 0.48, 2.0,
+					dir * ridge, dir.orthogonal() * width * 0.15,
+					Color(0.55, 0.73, 1.0, 1.0 - smoothstep(0.29, 0.55, t)))
 		_anchored(p, "ultimate_spires", phase, Vector2(20.0 / 257.0, 74.0 / 88.0),
-				base, p._ground(dir * width), down * height,
+				base, p._ground(dir * width), down * height + p._ground(dir * height * 0.14),
 				Color(0.86, 0.94, 1.0, 1.0 - smoothstep(0.60, 0.90, t)))
 	if t > 0.12 and t < 0.85:
 		# Fracture advances along the same two ridges. Leave the returned
@@ -227,15 +248,15 @@ static func _spires(p, origin: Vector2, hero: Vector2, right: Vector2, reach: fl
 			var crack := clampf((t - 0.12 - 0.10 * (i % 2)) / 0.61, 0.0, 1.0)
 			var dir := right.rotated(-0.39 if i < 2 else PI + 0.26)
 			var point := origin + dir * reach * (0.23 + 0.30 * (i % 2) + 0.09 * crack)
-			var height := reach * (0.06 + 0.13 * sin(PI * crack))
+			var height := reach * (0.035 + 0.10 * sin(PI * crack))
 			p.billboard("frost_petals", 0.03 + 0.91 * crack, point, height, reach * 0.36,
 					reach * 0.33, Color(QUARTZ, sin(PI * crack)), 0.5 * crack + i)
-	if t > 0.37:
+	if t > 0.48:
 		var return_t := smoothstep(0.39, 0.95, t)
 		var size := lerpf(55.0, 19.0, return_t)
 		var at := (origin + right * reach * 0.26).lerp(hero + right * 15.0, return_t)
 		p.billboard("crystal_prism", 0.26 + t * 0.62, at, 20.0 + 55.0 * sin(PI * return_t), size * 0.83, size,
-				Color(QUARTZ, smoothstep(0.37, 0.49, t) * (1.0 - smoothstep(0.90, 1.0, t))), 0.81 * (1.0 - return_t))
+				Color(QUARTZ, smoothstep(0.48, 0.55, t) * (1.0 - smoothstep(0.90, 1.0, t))), 0.81 * (1.0 - return_t))
 
 
 static func _accretion(p, origin: Vector2, reach: float, t: float) -> void:
@@ -266,14 +287,14 @@ static func _return_current(p, hero: Vector2, reach: float, t: float, points: Ar
 	var close := smoothstep(0.28, 0.70, t)
 	var width := reach * (0.36 + 0.52 * open) * (1.0 - close)
 	var heart: Vector3 = p._point(hero, 18.0)
-	var core: Vector3 = heart + Vector3.UP * (41.0 + reach * open * 0.13) * (1.0 - close)
+	var core: Vector3 = heart + Vector3.UP * (41.0 + reach * open * 0.19) * (1.0 - close)
 	if width > 1.0:
 		_void(p, core, width, 0.26 + 0.73 * t, 1.0 - close * close)
 	if t < 0.53:
 		var burst := t / 0.53
-		var size := reach * (0.47 + 0.92 * (1.0 - pow(1.0 - burst, 3.0)))
+		var size := reach * (0.22 + 0.64 * (1.0 - pow(1.0 - burst, 3.0)))
 		p.quad("mana_release", burst, core, p._axis() * size, p._down() * size * 0.74,
-				Color(LILAC, 0.74 * (1.0 - smoothstep(0.33, 1.0, burst))))
+				Color(LILAC, 0.46 * (1.0 - smoothstep(0.19, 1.0, burst))))
 	for i in points.size():
 		var flight := t * (1.03 + 0.043 * (i % 4))
 		if flight >= 1.0:

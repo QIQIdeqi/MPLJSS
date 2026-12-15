@@ -3,13 +3,13 @@ extends "res://scripts/expedition_lab/lab_map.gd"
 ## Atlas terrain comes from the exact same chunks as world collision. Only
 ## physically entered chunks enter the long-lived survey; no gates are leaked.
 
-const INK := Color("#121d19")
+const INK := Color("#2c190f")
 const ART := preload("res://scripts/hd2d/art_direction.gd")
 const F := preload("res://scripts/hd2d/folio.gd")
 const RELIEF := preload("res://scripts/hd2d/cartography/relief.gd")
 const CHART := preload("res://scripts/hd2d/cartography/atlas.gd")
 const LENS := preload("res://scripts/hd2d/cartography/field_chart.gd")
-const FRAME := Color("#56685b")
+const FRAME := Color("#815437")
 const EVENT_INK := Color("#89c6ae")
 const OWNER_MARK := Color("#fff3cd")
 const GATE_INK := Color("#8ce7ed")
@@ -40,9 +40,16 @@ var _arena_stamp := ""
 var _visited_keys: Dictionary = {}
 var _boss_guide: GUIDE
 var _map_art: Dictionary = {}
+var _map_veil := ColorRect.new()
 
 func setup(source: Node2D) -> void:
 	super.setup(source)
+	_map_veil.mouse_filter = MOUSE_FILTER_IGNORE
+	_map_veil.show_behind_parent = true
+	_map_veil.visible = atlas
+	F.veil(_map_veil)
+	add_child(_map_veil)
+	_map_veil.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	name = "WildCountrySurvey"
 	texture_filter = TEXTURE_FILTER_NEAREST
 	for key: String in MAP_ART_KEYS:
@@ -60,6 +67,10 @@ func setup(source: Node2D) -> void:
 	_boss_guide.orbit_art = BOSS_POINTER
 	add_child(_boss_guide)
 	_boss_guide.interaction_pressed.connect(_interact_boss)
+
+func toggle_atlas() -> void:
+	super.toggle_atlas()
+	_map_veil.visible = atlas
 
 func _interact_boss() -> void:
 	if not is_instance_valid(field) or atlas or retry or get_tree().paused or field.world_controls_blocked():
@@ -393,7 +404,7 @@ func _mark_survey(c: Control, at: Vector2, label: String, ink: Color, frame: Rec
 	if not frame.encloses(plate):
 		return
 	if ART.enabled():
-		c.draw_style_box(F.box(Color("#0a1825df"), F.LINE, 3), plate.grow(2))
+		c.draw_style_box(F.box(Color("#311e14df"), F.LINE, 3), plate.grow(2))
 	else:
 		c.draw_rect(plate,Color(INK,.94))
 	c.draw_string(_font,plate.position+Vector2(5,14),label,HORIZONTAL_ALIGNMENT_LEFT,-1,13,ink)
@@ -431,7 +442,6 @@ func _draw_atlas() -> void:
 			window = _arena_page.world
 		_draw_survey(self, window, page, false)
 		return
-	draw_rect(Rect2(Vector2.ZERO,size),Color("#101916eb"))
 	var outer := Rect2(size*Vector2(.065,.085),size*Vector2(.87,.83))
 	draw_rect(outer,INK)
 	draw_rect(outer,FRAME.lightened(.14),false,1.2)

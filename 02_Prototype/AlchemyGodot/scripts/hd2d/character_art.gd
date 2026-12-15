@@ -17,10 +17,6 @@ static func enabled() -> bool:
 	return DIRECTION.enabled()
 
 
-static func hero(classic: Texture2D) -> Texture2D:
-	return load(ROOT + "lilita.png") as Texture2D if enabled() else classic
-
-
 static func npc(appearance: String) -> Texture2D:
 	var path := appearance
 	if enabled() and appearance.get_base_dir() + "/" == TOWN and appearance.get_file() in RESIDENTS:

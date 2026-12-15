@@ -60,8 +60,16 @@ func _ready() -> void:
 	%Close.pressed.connect(_cancel)
 	confirm_button.pressed.connect(_confirm)
 	_atlas = ART.enabled()
+	ATLAS.F.veil($Shade)
+	# The narrow destination list needs its original 16 px type in classic art.
+	var skin := ATLAS.F.theme()
+	skin.default_font_size = panel.theme.default_font_size
+	panel.theme = skin
+	# Five skills add the resonance name to the footer in either style.
+	var ability_info := $Panel/Margin/Content/Footer/AbilityInfo as VBoxContainer
+	ability_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ability_info.custom_minimum_size.x = 286
 	if _atlas:
-		$Shade.color = Color("#061522bc")
 		ATLAS.install(panel, talent_button)
 	get_viewport().size_changed.connect(_fit_panel)
 	_fit_panel()

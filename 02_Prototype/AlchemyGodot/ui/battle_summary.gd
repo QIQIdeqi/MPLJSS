@@ -6,7 +6,7 @@ signal cancel_requested
 
 const INK := Color("#342f21")
 const SUBTLE := Color("#6f634b")
-const OLIVE := Color("#393c32")
+const F := preload("res://scripts/hd2d/folio.gd")
 const GOLD := Color("#d4af74")
 const PAPER := Color("#efe1c6")
 const LIGHT_PAPER := Color("#f7ecd6")
@@ -57,7 +57,7 @@ func _input(event: InputEvent) -> void:
 
 func _build() -> void:
 	var backdrop := ColorRect.new()
-	backdrop.color = Color(0.055, 0.048, 0.031, 0.64)
+	F.veil(backdrop)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(backdrop)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -74,7 +74,7 @@ func _build() -> void:
 	card.add_child(stack)
 
 	var dark := PanelContainer.new()
-	var header_style := _box(OLIVE, OLIVE, 0, 0)
+	var header_style := _box(F.INK, F.INK, 0, 0)
 	header_style.corner_radius_top_left = 7
 	header_style.corner_radius_top_right = 7
 	dark.add_theme_stylebox_override("panel", header_style)
@@ -217,17 +217,7 @@ func _button(title: String, primary: bool) -> Button:
 	var button := Button.new()
 	button.text = title
 	button.custom_minimum_size = Vector2(134 if primary else 95, 37)
-	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.add_theme_font_size_override("font_size", 16)
-	var fill := OLIVE if primary else LIGHT_PAPER
-	var text := Color("#fff0ce") if primary else INK
-	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		button.add_theme_color_override(state, text)
-	button.add_theme_stylebox_override("normal", _box(fill, RULE, 4, 1))
-	button.add_theme_stylebox_override("hover", _box(fill.lightened(0.10), GOLD, 4, 1))
-	button.add_theme_stylebox_override("pressed", _box(fill.darkened(0.08), GOLD, 4, 1))
-	var focus := _box(Color.TRANSPARENT, GOLD, 4, 2)
-	button.add_theme_stylebox_override("focus", focus)
+	F.action(button, primary)
 	return button
 
 

@@ -5,7 +5,7 @@ const F := preload("res://scripts/hd2d/folio.gd")
 const TRIM := preload("res://scripts/hd2d/alchemy_art.gd")
 const DIAL := preload("res://scripts/hd2d/talents/astrolabe.gd")
 const SERVICE := preload("res://scripts/talents/talent_service.gd")
-const EDGE := Color("#435763")
+const EDGE := Color("#745035")
 const LEGEND := [
 	["未解锁", DIAL.DORMANT, SERVICE.STATUS_LOCKED, false],
 	["金币不足", DIAL.SHORT, SERVICE.STATUS_NO_GOLD, false],
@@ -36,7 +36,7 @@ func install(ui, fit: Button) -> void:
 	_scroll = details.get_node("Scroll")
 	var root_theme := layout.get_tree().root.theme
 	overlay.theme = root_theme if root_theme != null else F.theme()
-	overlay.color = Color("#050f19c8")
+	F.veil(overlay)
 	layout.offset_left = 40
 	layout.offset_top = 29
 	layout.offset_right = -40
@@ -89,7 +89,7 @@ func install(ui, fit: Button) -> void:
 	_label(ui._description, 17, Color("#dce7df"))
 	_label(ui._status, 16, F.PAPER)
 	_label(ui._requirement, 16, F.MUTED)
-	_label(ui._feedback, 16, F.MINT)
+	_label(ui._feedback, 16, F.HONEY)
 	ui._description.add_theme_constant_override("line_spacing", 3)
 	TRIM.brass_rule(content.get_node("Divider"))
 
@@ -98,7 +98,7 @@ func install(ui, fit: Button) -> void:
 	progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	progress.show_percentage = false
 	progress.custom_minimum_size.y = 5
-	progress.add_theme_stylebox_override("background", F.box(Color("#06141f"), EDGE, 2))
+	progress.add_theme_stylebox_override("background", F.box(Color("#20120d"), EDGE, 2))
 	progress.add_theme_stylebox_override("fill", F.box(F.GOLD, F.GOLD, 2, 0))
 	content.add_child(progress)
 	content.move_child(progress, ui._summary.get_index() + 1)
@@ -186,9 +186,9 @@ static func _button(button: Button) -> void:
 static func _purchase_style(button: Button) -> void:
 	button.add_theme_stylebox_override("normal", F.plate(F.GOLD, F.PAPER))
 	button.add_theme_stylebox_override("hover", F.plate(F.PAPER, F.GOLD))
-	button.add_theme_stylebox_override("pressed", F.plate(F.MINT, F.PAPER))
-	button.add_theme_stylebox_override("focus", F.box(Color.TRANSPARENT, F.MINT, 4, 2))
-	button.add_theme_stylebox_override("disabled", F.plate(Color("#172c36"), EDGE))
+	button.add_theme_stylebox_override("pressed", F.plate(F.HONEY, F.PAPER))
+	button.add_theme_stylebox_override("focus", F.box(Color.TRANSPARENT, F.HONEY, 4, 2))
+	button.add_theme_stylebox_override("disabled", F.plate(Color("#23150e"), EDGE))
 	for key in ["font_color", "font_pressed_color", "font_hover_color", "font_focus_color"]:
 		button.add_theme_color_override(key, F.DEEP)
 	button.add_theme_color_override("font_disabled_color", F.MUTED)
@@ -196,8 +196,8 @@ static func _purchase_style(button: Button) -> void:
 
 static func _draw_frame(box: Control) -> void:
 	var paper := Rect2(Vector2.ZERO, box.size).grow(19)
-	var panel := F.box(Color("#0a1924fa"), Color("#bb925e"), 8)
-	panel.shadow_color = Color("#050c13a8")
+	var panel := F.box(Color("#24150ffa"), Color("#bb925e"), 8)
+	panel.shadow_color = Color("#180a05a8")
 	panel.shadow_size = 12
 	box.draw_style_box(panel, paper)
 	box.draw_style_box(F.box(Color.TRANSPARENT, Color("#594c38"), 5), paper.grow(-6))
@@ -229,7 +229,7 @@ static func _draw_instrument(label: Label) -> void:
 			ring.append(p + dir * cos(a) * 23 + dir.orthogonal() * sin(a) * 9)
 		label.draw_polyline(ring, F.GOLD, 1.2, true)
 	TRIM.diamond(label, p, 8.0, F.DEEP)
-	TRIM.diamond(label, p, 5.5, F.MINT)
+	TRIM.diamond(label, p, 5.5, F.HONEY)
 
 
 func _draw_badge() -> void:
@@ -247,7 +247,7 @@ func _fit_legend() -> void:
 
 
 func _draw_legend() -> void:
-	var panel := F.box(Color("#0b1b26"), Color("#334852"))
+	var panel := F.box(Color("#26160f"), Color("#68452d"))
 	legend.draw_style_box(panel, Rect2(Vector2.ZERO, legend.size))
 	var compact := legend.custom_minimum_size.y < 150
 	var font := legend.get_theme_default_font()

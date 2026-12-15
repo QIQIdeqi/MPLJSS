@@ -8,28 +8,30 @@ const REPORT := preload("res://ui/battle_summary.gd")
 
 
 static func close_run(summary: VBoxContainer, level: StringName, kinds: int) -> void:
-	if not ART.enabled() or summary.has_meta("hd_results"):
+	if summary.has_meta("hd_results"):
 		return
 	summary.set_meta("hd_results", true)
 	var card := summary.get_parent() as PanelContainer
 	var backdrop := card.get_parent() as CenterContainer
+	backdrop.material = F.VEIL
 	backdrop.draw.connect(_shade.bind(backdrop))
 	card.custom_minimum_size.x = 516
 	var frame := _frame()
 	frame.set_content_margin_all(18)
 	card.add_theme_stylebox_override("panel", frame)
-	var view := _banner(level, Vector2(0, 122))
-	if view:
-		summary.add_child(view)
-		summary.move_child(view, 0)
+	if ART.enabled():
+		var view := _banner(level, Vector2(0, 122))
+		if view:
+			summary.add_child(view)
+			summary.move_child(view, 0)
+		_ledger(summary, kinds)
 	var title := summary.get_node("Title") as Label
 	title.add_theme_font_override("font", F.display_font())
 	title.add_theme_color_override("font_color", F.PAPER)
 	title.add_theme_font_size_override("font_size", 29)
-	_ledger(summary, kinds)
 	var status := summary.get_node("Status") as Label
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status.add_theme_color_override("font_color", F.MINT)
+	status.add_theme_color_override("font_color", F.HONEY)
 	status.add_theme_font_size_override("font_size", 16)
 	var back := summary.get_node("Return") as Label
 	back.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -100,18 +102,17 @@ static func victory(report: REPORT, level: StringName) -> void:
 		return
 	report.set_meta("hd_results", true)
 	var backdrop := report.get_child(0) as ColorRect
-	backdrop.color = Color("#04111ebd")
 	var card := backdrop.get_child(0).get_child(0) as PanelContainer
 	card.add_theme_stylebox_override("panel", _frame())
 	var head := report._boss.get_parent().get_parent() as HBoxContainer
 	var ribbon := head.get_parent().get_parent() as PanelContainer
-	ribbon.add_theme_stylebox_override("panel", F.box(F.TEAL, F.LINE, 5))
+	ribbon.add_theme_stylebox_override("panel", F.box(F.COPPER, F.LINE, 5))
 	var badge := head.get_child(0) as PanelContainer
 	badge.add_theme_stylebox_override("panel", F.box(F.INK, F.BRASS))
 	var heading := report._boss.get_parent().get_child(0) as Label
 	heading.add_theme_font_override("font", F.display_font())
 	heading.add_theme_color_override("font_color", F.PAPER)
-	report._boss.add_theme_color_override("font_color", F.MINT)
+	report._boss.add_theme_color_override("font_color", F.HONEY)
 	var view := _banner(level, Vector2(192, 62))
 	if view:
 		head.add_child(view)
@@ -129,10 +130,8 @@ static func victory(report: REPORT, level: StringName) -> void:
 		line.color = F.LINE
 	report._reaction.add_theme_color_override("font_color", F.PAPER)
 	report._reaction.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	report._status.add_theme_color_override("font_color", F.MINT)
+	report._status.add_theme_color_override("font_color", F.HONEY)
 	report._status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	for button: Button in card.find_children("*", "Button", true, false):
-		F.action(button, button != report._cancel)
 
 
 static func _rows(list: VBoxContainer) -> void:
@@ -144,7 +143,7 @@ static func _rows(list: VBoxContainer) -> void:
 			item.add_theme_stylebox_override("panel", F.box(fill, fill, 2, 0))
 			var row := item.get_child(0).get_child(0)
 			row.get_child(0).add_theme_color_override("font_color", F.PAPER)
-			row.get_child(1).add_theme_color_override("font_color", F.MINT)
+			row.get_child(1).add_theme_color_override("font_color", F.HONEY)
 
 
 static func _banner(level: StringName, dimensions: Vector2) -> TextureRect:
@@ -165,10 +164,10 @@ static func _banner(level: StringName, dimensions: Vector2) -> TextureRect:
 
 static func _frame() -> StyleBoxFlat:
 	var style := F.box(F.DEEP, F.BRASS, 6)
-	style.shadow_color = Color("#03111ce0")
+	style.shadow_color = Color("#170904e0")
 	style.shadow_size = 12
 	return style
 
 
 static func _shade(rect: Control) -> void:
-	rect.draw_rect(Rect2(Vector2.ZERO, rect.size), Color("#04121ca0"))
+	rect.draw_rect(Rect2(Vector2.ZERO, rect.size), Color(1, 1, 1, 0.87))

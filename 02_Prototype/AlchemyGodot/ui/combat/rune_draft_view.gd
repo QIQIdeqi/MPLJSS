@@ -217,7 +217,7 @@ func _caption(key: String, x: float, muted: bool) -> void:
 	var tint := GHOST if muted else DULL
 	if panel.finishing:
 		if key==panel.hit.get("rune"):
-			words("已强化" if panel.hit.upgrade else "已暂存" if panel.hit.host=="" else "已镶嵌",Vector2(x,379),15,MINT,true)
+			words("已强化" if panel.hit.upgrade else "已暂存" if panel.hit.host=="" else "已镶嵌",Vector2(x,379),15,HONEY,true)
 		return
 	if upgrades.size() and panel.talent_action!="forge":
 		var msg := PackedStringArray()
@@ -225,7 +225,7 @@ func _caption(key: String, x: float, muted: bool) -> void:
 			msg.append(RUNES.host_name(host)+" ↑"+ROMAN[upgrades[host]])
 		if upgrades.size()<hosts.size():
 			msg.append("另可新装")
-		words("  ".join(msg) if msg.size()<=3 else "可升级 %d 项 · 下方查看"%upgrades.size(),Vector2(x,379),14,MINT,false,222)
+		words("  ".join(msg) if msg.size()<=3 else "可升级 %d 项 · 下方查看"%upgrades.size(),Vector2(x,379),14,HONEY,false,222)
 	elif hosts.size()==panel.runes.hosts.size() and hosts.size()>1:
 		words("全部技能可用",Vector2(x,379),15,tint)
 	elif hosts.size()<=2:
@@ -253,9 +253,9 @@ func _offer(i: int) -> void:
 	if panel.finishing:
 		accent = (1.0-smoothstep(0,.4,panel.hit.time)*.55) if active else 0.0
 	var edge := Color("#dbb96d92") if active else Color("#99876561")
-	gradient(Rect2(x-119,126,238,180),Color("#06151100"),Color("#06151191"))
-	gradient(Rect2(x-119,306,238,82),Color("#06151191"),Color("#071612a0"))
-	draw_colored_polygon(PackedVector2Array([Vector2(x-119,388),Vector2(x+119,388),Vector2(x+109,398),Vector2(x-109,398)]),Color("#071612a0"))
+	gradient(Rect2(x-119,126,238,180),Color("#321a0b00"),Color("#321a0b91"))
+	gradient(Rect2(x-119,306,238,82),Color("#321a0b91"),Color("#21130da0"))
+	draw_colored_polygon(PackedVector2Array([Vector2(x-119,388),Vector2(x+119,388),Vector2(x+109,398),Vector2(x-109,398)]),Color("#21130da0"))
 	for side in [-1,1]:
 		gradient(Rect2(x+side*119,200,1,188),Color(edge,0),edge)
 		draw_line(Vector2(x+side*119,388),Vector2(x+side*109,398),edge,1,true)
@@ -309,7 +309,7 @@ func _detail() -> void:
 		place += " · 已触发"
 	if not edit:
 		place = "精炼后  "+value_text(item.rune,2)
-	words(place,Vector2(508,start+35),14,MINT,false,465,HORIZONTAL_ALIGNMENT_LEFT)
+	words(place,Vector2(508,start+35),14,HONEY,false,465,HORIZONTAL_ALIGNMENT_LEFT)
 
 func _special() -> void:
 	var kit = panel.runes
@@ -379,7 +379,7 @@ func _draw_equipped_tip() -> void:
 	LIGHT.tip_trim(self,rect,GOLD)
 	stone(tip.rune,p+Vector2(38,33),48,0.25)
 	words(tip.title,p+Vector2(68,23),20,GOLD,true,164,HORIZONTAL_ALIGNMENT_LEFT)
-	words("已装备",p+Vector2(282,24),14,MINT)
+	words("已装备",p+Vector2(282,24),14,HONEY)
 	words(tip.detail,p+Vector2(68,47),14,DULL,false,rect.size.x-84,HORIZONTAL_ALIGNMENT_LEFT)
 	draw_line(p+Vector2(17,62),p+Vector2(rect.size.x-17,62),Color("#967442"))
 	var width := rect.size.x-34
@@ -468,14 +468,14 @@ func _top() -> void:
 			_offer(i)
 		if panel.cards.is_empty() and not panel.finishing:
 			words("本次没有可用的候选",Vector2(640,193),19)
-		words(_hint(),Vector2(640,431),16,MINT if panel.notice_time>0 else BONE,true,514)
+		words(_hint(),Vector2(640,431),16,HONEY if panel.notice_time>0 else BONE,true,514)
 
 func _rack() -> void:
 	var kit = panel.runes
 	var top := 269.0 if edit else 458.0
 	var width := clampf(kit.hosts.size()*176+28,405,1084)
-	gradient(Rect2(640-width/2,top,width,edit_height()*.5),Color("#06161408"),Color("#06161488"))
-	gradient(Rect2(640-width/2,top+edit_height()*.5,width,edit_height()*.5),Color("#06161488"),Color("#06161408"))
+	gradient(Rect2(640-width/2,top,width,edit_height()*.5),Color("#2d180e08"),Color("#2d180e88"))
+	gradient(Rect2(640-width/2,top+edit_height()*.5,width,edit_height()*.5),Color("#2d180e88"),Color("#2d180e08"))
 	rule(Vector2(640,top),width,Color("#dbba7b92"))
 	LIGHT.diamond(self,Vector2(640,top),3.6,GOLD)
 	var focus: String = panel.focus_rune()
@@ -513,8 +513,8 @@ func _rack() -> void:
 			var label = "选择替换" if a.kind=="swap" else "新装 Ⅱ"
 			if a.kind=="upgrade":
 				label = ROMAN[a.level-1]+" → "+ROMAN[a.level]
-			cut(Rect2(pos.x-38,top-4,76,21),5,DARK,Color(MINT,.65))
-			words(label,Vector2(pos.x,top+6),13,MINT,true,74)
+			cut(Rect2(pos.x-38,top-4,76,21),5,DARK,Color(HONEY,.65))
+			words(label,Vector2(pos.x,top+6),13,HONEY,true,74)
 		for i in kit.slots[host].size():
 			var uid: String = kit.slots[host][i]
 			var here: bool = panel.hover.get("host")==host and panel.hover.get("slot")==i
@@ -533,9 +533,9 @@ func _rack() -> void:
 			var hidden_item: bool = (panel.dragging and uid==panel.moving) or (flash and panel.hit.slot==i and panel.hit.time<.2 and not panel.hit.upgrade)
 			badge("" if hidden_item else uid,at,mark and not muted,muted or (refine and not mark) or resting)
 			if (here and (mark or uid!="")) or (refine and uid==panel.refine_uid and uid!=""):
-				LIGHT.diamond(self,at+Vector2.DOWN*19,3,MINT)
+				LIGHT.diamond(self,at+Vector2.DOWN*19,3,HONEY)
 			if not muted and a.get("kind")=="upgrade" and a.slot==i:
-				words("↑",at+Vector2(11,-13),14,MINT,true,20)
+				words("↑",at+Vector2(11,-13),14,HONEY,true,20)
 
 func edit_height() -> float:
 	return 246.0 if edit else 179.0
@@ -543,7 +543,7 @@ func edit_height() -> float:
 func _draw_reserve() -> void:
 	var on: bool = panel.hover.get("kind") in ["stored","reserve"] or panel.hit.get("host","none")==""
 	var center := _reserve_rect.get_center()
-	cut(_reserve_rect,9,Color("#51452b") if on else Color("#13221fe8"),BONE if on else Color("#a68c5f94"))
+	cut(_reserve_rect,9,Color("#704221") if on else Color("#382215f3"),BONE if on else Color("#a68c5f94"))
 	if edit:
 		words("备用符文  ·  %d"%panel.reserve.size(),Vector2(640,540),17,GOLD,true)
 	if panel.reserve.is_empty():
@@ -566,7 +566,7 @@ func _draw_reserve() -> void:
 			var muted: bool = panel.talent_action=="materials" and not panel.runes.reforge_material(uid)
 			badge("" if panel.dragging and panel.moving==uid else uid,_stored(i),mark,muted,16.2)
 	if edit:
-		words(_hint(),Vector2(640,639),16,MINT if panel.notice_time>0 else DULL,false,820)
+		words(_hint(),Vector2(640,639),16,HONEY if panel.notice_time>0 else DULL,false,820)
 
 func _effects() -> void:
 	if panel.dragging:
@@ -608,9 +608,9 @@ func _effects() -> void:
 func _draw() -> void:
 	if not is_instance_valid(panel) or not panel.runes:
 		return
-	gradient(Rect2(0,103,1280,235),Color("#03131100"),Color("#0313117e"))
-	gradient(Rect2(0,338,1280,124),Color("#0313117e"),Color("#05171324"))
-	gradient(Rect2(0,375,1280,345),Color("#07171300"),Color("#061311dc"))
+	gradient(Rect2(0,103,1280,235),Color("#26140700"),Color("#26140740"))
+	gradient(Rect2(0,338,1280,124),Color("#26140740"),Color("#30160a14"))
+	gradient(Rect2(0,375,1280,345),Color("#29130600"),Color("#190c07b0"))
 	_top()
 	if panel.talent_action in ["","materials","refine"]:
 		_rack()
@@ -618,7 +618,7 @@ func _draw() -> void:
 			_draw_reserve()
 	for item in controls:
 		var over: bool = panel.hover.get("kind")==item.id and item.enabled
-		cut(item.box,6,GOLD if over else Color("#10221f"),GOLD if over else Color("#8d754f") if item.enabled else Color("#49544a"))
+		cut(item.box,6,GOLD if over else Color("#382115"),GOLD if over else Color("#8d754f") if item.enabled else Color("#765236"))
 		words(item.text,item.box.get_center(),15,DARK if over else BONE if item.enabled else GHOST,over,item.box.size.x-6)
 	if not edit and panel.talent_action=="" and panel.clock<1.1:
 		fx("rise",Vector2(640,240),panel.clock*2.55,1.4,.62*(1.0-smoothstep(.32,1.04,panel.clock)))

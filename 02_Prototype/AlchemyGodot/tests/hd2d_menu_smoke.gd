@@ -40,7 +40,8 @@ func inspect(hd: bool) -> void:
 		check(not mode.visible or not menu.message.get_global_rect().intersects(mode.get_global_rect()), "art switch clear of notice")
 	check(menu.profile_path().is_empty(), "no profile access")
 	check(music == menu.find_children("*","AudioStreamPlayer",false,false).front(), "original music node")
-	check(root.theme != null if hd else root.theme == null, "root theme")
+	var button_plate := root.theme.get_stylebox("normal", "Button") as StyleBoxFlat if root.theme else null
+	check(button_plate != null and button_plate.bg_color == settings.FOLIO.INK, "workshop buttons in both art sets")
 
 
 func stress_reentry() -> void:

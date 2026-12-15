@@ -20,7 +20,7 @@ static func install(field: Node, sky: Node3D) -> void:
 		label.add_theme_font_size_override("font_size", 18 if label == status else 16)
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var surface := F.plate(Color("#0a1924d9"), Color("#ac9263cc"), 16)
+		var surface := F.plate(Color("#311e14d9"), Color("#ac9263cc"), 16)
 		if label == status:
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			surface.content_margin_left = 58
@@ -44,7 +44,7 @@ static func install(field: Node, sky: Node3D) -> void:
 		surface.content_margin_left = 40
 		surface.content_margin_right = 12
 		if state == "normal" or state == "disabled":
-			surface.bg_color = Color("#0a1924d9")
+			surface.bg_color = Color("#311e14d9")
 			surface.border_color = Color("#ac9263cc")
 	talent.draw.connect(_astrolabe.bind(talent))
 	field.town_panel.visibility_changed.connect(_show_exploration.bind(field))

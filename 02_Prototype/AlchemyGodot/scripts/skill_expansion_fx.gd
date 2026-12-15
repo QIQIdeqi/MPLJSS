@@ -1,5 +1,6 @@
 extends Node3D
 
+const HD_ATLAS := preload("res://scripts/hd2d/combat/atlas.gd")
 const SKILL_LIGHT := preload("res://scripts/v2_skill_light.gd")
 const DETAILS := preload("res://scripts/expansion_motion.gd")
 const PALETTE := preload("res://scripts/fx/skill_family_palette.gd")
@@ -92,6 +93,12 @@ func start(info: Dictionary) -> void:
 	if kind not in ["arc", "spark"]:
 		_card.hframes = Motion.columns(kind)
 		_card.vframes = FRAMES / _card.hframes
+	elif texture is AtlasTexture and HD_ATLAS.ART.enabled():
+		# These parcels are exactly one 6 x 4 sheet cell. Preserve the
+		# cropped width used above and pass the original UVs to the shader.
+		_card.texture = texture.atlas
+		_card.region_enabled = true
+		_card.region_rect = texture.region
 	add_child(_card)
 	if _style.has("ground"):
 		var quad := QuadMesh.new()
@@ -113,6 +120,8 @@ func start(info: Dictionary) -> void:
 		_dash_ribbon = _card.duplicate() as Sprite3D
 		_dash_ribbon.pixel_size = SCALE
 		add_child(_dash_ribbon)
+		HD_ATLAS.dress(_dash_ribbon)
+	HD_ATLAS.dress(_card)
 	if kind == "heal" and skill_id == "sk_dew_tonic":
 		_add_heal_mark(side)
 	if _style.has("light"):
@@ -154,7 +163,9 @@ func _process(delta: float) -> void:
 			var center := _card.global_position
 			var ahead := center + _world(_heading(_info, _state) * 28.0)
 			var projected := camera.unproject_position(ahead) - camera.unproject_position(center)
-			_card.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+			if _card.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
+				_card.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+				HD_ATLAS.dress(_card)
 			_card.global_basis = camera.global_basis * Basis(Vector3.BACK, -projected.angle())
 	elif kind == "arc":
 		_card.position.y = Motion.arc_height(_state, phase)
@@ -184,6 +195,7 @@ func _process(delta: float) -> void:
 		if _state.get("closed", false) and _landed_at < 0.0:
 			_landed_at = _age
 			_card.texture = PALETTE.texture_for(WIND_EDGE, _info.skill_id)
+			HD_ATLAS.dress(_card)
 			_card.pixel_size = 0.70 / _width(_card.texture, kind)
 		var foot := Motion.dash_head(_age, _landed_at)
 		_card.scale = Vector3(foot.x, foot.y, 1.0)

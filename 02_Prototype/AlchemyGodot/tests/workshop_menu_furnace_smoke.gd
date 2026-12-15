@@ -58,9 +58,11 @@ func _run() -> void:
 	if not _require(ui.visible and ui.stage == "idle" and village.player.locked
 			and not village.get_node("Interface").visible, "Q opens the furnace without village HUD bleed-through"):
 		return
-	var shade := ui.get_node("Shade") as TextureRect
-	if not _require(shade != null and shade.texture != null and shade.self_modulate.a > 0.0
-			and shade.self_modulate.a < 1.0, "workshop keeps the live village visible"):
+	var shade := ui.get_node("Shade") as ColorRect
+	if not _require(shade != null and shade.material == preload("res://ui/workshop_veil.tres")
+			and shade.material.get_shader_parameter("seals") is Texture2D
+			and is_equal_approx(shade.self_modulate.a * shade.color.a, 0.87),
+			"workshop keeps the live village visible under the animated seals"):
 		return
 	_tap(KEY_ESCAPE)
 	village.update_town(0.3)

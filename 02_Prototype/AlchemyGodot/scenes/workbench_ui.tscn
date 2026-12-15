@@ -3,7 +3,7 @@
 [ext_resource type="Script" uid="uid://nq55i4givajk" path="res://scripts/alchemy/workbench_ui.gd" id="1"]
 [ext_resource type="Script" uid="uid://jybq5rw77064" path="res://scripts/alchemy/workbench_cauldron.gd" id="2"]
 [ext_resource type="Script" uid="uid://bo7dmsyps1rbs" path="res://scripts/alchemy/workbench_ingredient_button.gd" id="3"]
-[ext_resource type="Texture2D" path="res://art/ui/workshop/room.png" id="4"]
+[ext_resource type="Material" path="res://ui/workshop_veil.tres" id="4"]
 [ext_resource type="Script" path="res://scripts/alchemy/workshop_canvas.gd" id="5"]
 
 [node name="WorkbenchUI" type="CanvasLayer" unique_id=1724681426]
@@ -11,14 +11,12 @@ process_mode = 3
 layer = 14
 script = ExtResource("1")
 
-[node name="Shade" type="TextureRect" parent="."]
+[node name="Shade" type="ColorRect" parent="."]
 self_modulate = Color(1, 1, 1, 0.87)
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-texture = ExtResource("4")
-expand_mode = 1
-stretch_mode = 6
+material = ExtResource("4")
 
 [node name="Panel" type="Control" parent="."]
 offset_right = 1440.0

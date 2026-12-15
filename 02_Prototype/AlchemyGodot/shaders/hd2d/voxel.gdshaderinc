@@ -1,6 +1,7 @@
 // RGB is the master sRGB palette, alpha stores one of four surface kinds.
 // UV.x = baked corner light. UV.y = overhead sky exposure on upward faces.
 global uniform vec4 hd2d_weather;
+global uniform vec4 hd2d_air;
 #include "res://shaders/hd2d/open_sky.gdshaderinc"
 uniform vec4 pigment : source_color = vec4(1.0);
 uniform float exposure_to_weather : hint_range(0.0, 1.0) = 1.0;
@@ -50,17 +51,22 @@ void fragment() {
 	vec2 roll = (rim.zw - rim.xy) * (.59 + .12 * surface.x);
 	NORMAL = normalize(NORMAL + face_u * roll.x + face_v * roll.y);
 	float night = hd2d_weather.y;
+	float daylight = (1.0 - night) * hd2d_air.w * exposure_to_weather;
 	float ao = UV.x * (1.0 - under * 0.16);
 	vec3 base = clay * (1.0 + patina) * mix(vec3(0.85, 0.88, 1.0), vec3(1.0), ao);
 	base *= mix(vec3(1.0), vec3(0.72, 0.83, 0.93), rain);
 	base *= 1.0 + tuft * (world_n.y * 0.14 + (tooth - 0.5) * 0.15);
+	// The upward faces already receive direct sun. Keep a matte canopy
+	// and reduce the extra warm rim on the repeating rows of roof tiles.
+	base *= mix(vec3(1.0), vec3(.73,.84,.97), daylight * tuft * max(world_n.y,0.0));
 	base = mix(base, vec3(0.78, 0.88, 0.99) * (0.95 + fleck * 0.08), snow * 0.94);
-	ALBEDO = base * ao * (1.0 + .18 * length(roll));
+	base *= 1.0 - .19 * snow * daylight;
+	ALBEDO = base * ao * (1.0 + mix(.18,.035,daylight) * length(roll));
 	ALBEDO *= mix(vec3(1.0), sun_patch(world_pos), exposure_to_weather * (1.0 - fire));
 	// A soft cool bounce keeps the shape of each voxel in shadow.
 	float shimmer = sin(TIME * 2.7 + world_pos.x * 3.7 + world_pos.z * 2.3) * 0.035;
 	EMISSION = base * (vec3(.026,.036,.061) * (1.0 - 0.42 * night)
-			+ fire * (0.76 + 2.64 * night + shimmer) + tuft * 0.044);
+			+ fire * (0.76 - .25 * daylight + 2.64 * night + shimmer) + tuft * 0.044);
 	ROUGHNESS = clamp(0.88 - 0.41 * surface.x - 0.37 * rain + snow * 0.19, 0.28, 0.98);
 	METALLIC = surface.x * 0.35;
 	SPECULAR = 0.18 + 0.31 * surface.x + 0.14 * rain;

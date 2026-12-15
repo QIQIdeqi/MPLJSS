@@ -1,17 +1,24 @@
 extends RefCounted
 ## Small common palette for the atlas, forge, title and system controls.
-## Root theme is an overlay. Removing it restores the project's authored theme.
-const INK := Color("#10222d")
-const DEEP := Color("#0b1824")
-const LINE := Color("#866341")
-const GOLD := Color("#edc483")
-const PAPER := Color("#fff0cd")
+## Both art sets share the same interactive controls and modal backdrops.
+const VEIL := preload("res://ui/workshop_veil.tres")
+const INK := Color("#311e14")
+const DEEP := Color("#20120d")
+const LINE := Color("#956436")
+const GOLD := Color("#edbf78")
+const PAPER := Color("#fff0d2")
 const MINT := Color("#92d9ca")
-const MUTED := Color("#acb6b3")
-const EDGE := Color("#344952")
-const TEAL := Color("#1c3a44")
-const BRASS := Color("#bd965e")
+const HONEY := Color("#ffda94")
+const MUTED := Color("#d8b993")
+const EDGE := Color("#61412c")
+const COPPER := Color("#593723")
+const BRASS := Color("#c28c51")
 static var _display_font: SystemFont
+
+
+static func veil(shade: ColorRect) -> void:
+	shade.material = VEIL
+	shade.color = Color(1, 1, 1, 0.87)
 
 
 static func box(fill: Color, edge: Color, r := 4, width := 1) -> StyleBoxFlat:
@@ -47,7 +54,7 @@ static func plate(fill: Color, edge: Color, pad := 8.0) -> StyleBoxFlat:
 static func theme() -> Theme:
 	var t := preload("res://ui/theme.tres").duplicate() as Theme
 	var outer := box(DEEP, LINE, 7)
-	outer.shadow_color = Color("#050b1299")
+	outer.shadow_color = Color("#16090499")
 	outer.shadow_size = 8
 	t.set_stylebox("panel", "Panel", outer)
 	var dialog := plate(INK, LINE, 24)
@@ -59,7 +66,7 @@ static func theme() -> Theme:
 	t.set_constant("buttons_min_height", "AcceptDialog", 41)
 	var border := box(DEEP, BRASS, 7)
 	border.expand_margin_top = 38
-	border.shadow_color = Color("#040913a6")
+	border.shadow_color = Color("#130705a6")
 	border.shadow_size = 10
 	t.set_stylebox("embedded_border", "Window", border)
 	t.set_stylebox("embedded_unfocused_border", "Window", border)
@@ -72,19 +79,19 @@ static func theme() -> Theme:
 	t.set_stylebox("panel", "PanelContainer", box(INK, LINE))
 	t.set_stylebox("panel", "PopupPanel", outer)
 	t.set_stylebox("panel", "PopupMenu", outer)
-	t.set_stylebox("hover", "PopupMenu", box(Color("#2b484b"), MINT))
+	t.set_stylebox("hover", "PopupMenu", box(COPPER, HONEY))
 	t.set_color("font_color", "PopupMenu", PAPER)
 	t.set_color("font_hover_color", "PopupMenu", GOLD)
-	t.set_color("font_disabled_color", "PopupMenu", Color("#829695"))
+	t.set_color("font_disabled_color", "PopupMenu", Color("#b2987a"))
 	t.set_constant("v_separation", "PopupMenu", 10)
 	t.set_constant("h_separation", "PopupMenu", 9)
 	t.set_color("font_color", "Label", PAPER)
 	t.set_color("default_color", "RichTextLabel", PAPER)
 	var focus := box(Color.TRANSPARENT, GOLD, 4, 2)
-	var normal := plate(Color("#172e39"), Color("#78664e"))
-	var hover := plate(Color("#22404a"), GOLD)
-	var pressed := plate(Color("#384046"), GOLD)
-	var disabled := plate(Color("#122431"), Color("#31424c"))
+	var normal := plate(INK, LINE)
+	var hover := plate(COPPER, GOLD)
+	var pressed := plate(Color("#784f2b"), GOLD)
+	var disabled := plate(Color("#23150e"), Color("#503824"))
 	for kind: String in ["Button", "OptionButton", "MenuButton", "CheckButton", "CheckBox"]:
 		if kind != "CheckBox" and kind != "CheckButton":
 			t.set_stylebox("normal", kind, normal)
@@ -96,31 +103,31 @@ static func theme() -> Theme:
 		t.set_color("font_color", kind, PAPER)
 		t.set_color("font_focus_color", kind, GOLD)
 		t.set_color("font_hover_color", kind, GOLD)
-		t.set_color("font_pressed_color", kind, MINT)
-		t.set_color("font_hover_pressed_color", kind, MINT)
-		t.set_color("font_disabled_color", kind, Color("#829695"))
+		t.set_color("font_pressed_color", kind, HONEY)
+		t.set_color("font_hover_pressed_color", kind, HONEY)
+		t.set_color("font_disabled_color", kind, Color("#b2987a"))
 	t.set_stylebox("normal", "LineEdit", plate(DEEP, LINE))
 	t.set_stylebox("focus", "LineEdit", focus)
 	t.set_color("font_color", "LineEdit", PAPER)
 	t.set_color("caret_color", "LineEdit", GOLD)
-	t.set_color("selection_color", "LineEdit", Color("#285859"))
+	t.set_color("selection_color", "LineEdit", Color("#784f2b"))
 	t.set_stylebox("tab_unselected", "TabContainer", normal)
 	t.set_stylebox("tab_selected", "TabContainer", pressed)
 	t.set_stylebox("tab_hovered", "TabContainer", hover)
 	t.set_stylebox("panel", "TabContainer", box(DEEP, LINE))
 	t.set_color("font_selected_color", "TabContainer", GOLD)
 	t.set_color("font_unselected_color", "TabContainer", MUTED)
-	t.set_color("font_hovered_color", "TabContainer", MINT)
+	t.set_color("font_hovered_color", "TabContainer", HONEY)
 	for kind: String in ["HScrollBar", "VScrollBar"]:
-		var track := box(Color("#081620"), Color.TRANSPARENT, 3, 0)
+		var track := box(Color("#170e09"), Color.TRANSPARENT, 3, 0)
 		track.set_content_margin_all(4)
 		var grip := box(Color("#a98b60"), Color.TRANSPARENT, 3, 0)
 		grip.set_content_margin_all(4)
 		t.set_stylebox("scroll", kind, track)
 		t.set_stylebox("grabber", kind, grip)
 		t.set_stylebox("grabber_highlight", kind, box(GOLD, Color.TRANSPARENT, 3, 0))
-		t.set_stylebox("grabber_pressed", kind, box(MINT, Color.TRANSPARENT, 3, 0))
-	var tooltip := plate(Color("#0b1b27f9"), LINE, 12.0)
+		t.set_stylebox("grabber_pressed", kind, box(HONEY, Color.TRANSPARENT, 3, 0))
+	var tooltip := plate(Color("#24150ff9"), LINE, 12.0)
 	tooltip.content_margin_top = 8
 	tooltip.content_margin_bottom = 8
 	t.set_stylebox("panel", "TooltipPanel", tooltip)
@@ -134,7 +141,7 @@ static func theme() -> Theme:
 static func attach_dialog(dialog: ConfirmationDialog) -> void:
 	var shade := ColorRect.new()
 	shade.name = "DialogShade"
-	shade.color = Color("#02132286")
+	veil(shade)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shade.hide()
 	dialog.get_parent().add_child(shade,true)
@@ -145,34 +152,36 @@ static func attach_dialog(dialog: ConfirmationDialog) -> void:
 
 static func prepare_dialog(dialog: ConfirmationDialog) -> void:
 	# The theme affects the minimum size and must precede popup_centered().
-	dialog.theme = dialog.get_tree().root.theme if preload("res://scripts/hd2d/art_direction.gd").enabled() else null
+	dialog.theme = dialog.get_tree().root.theme
 
 
 static func _sync_shade(dialog: ConfirmationDialog, shade: ColorRect) -> void:
 	if is_instance_valid(shade):
-		shade.visible = dialog.visible and preload("res://scripts/hd2d/art_direction.gd").enabled()
+		shade.visible = dialog.visible
 
 
 static func action(button: Button, primary := false, size := 16) -> void:
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_size_override("font_size", size)
-	button.add_theme_stylebox_override("normal", plate(GOLD if primary else Color("#192f39"), PAPER if primary else LINE))
-	button.add_theme_stylebox_override("hover", plate(PAPER if primary else TEAL, GOLD))
-	button.add_theme_stylebox_override("pressed", plate(BRASS if primary else DEEP, MINT))
+	button.add_theme_stylebox_override("normal", plate(GOLD if primary else INK, PAPER if primary else LINE))
+	button.add_theme_stylebox_override("hover", plate(PAPER if primary else COPPER, GOLD))
+	var pressed := plate(BRASS if primary else DEEP, HONEY)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("hover_pressed", pressed)
 	button.add_theme_stylebox_override("disabled", plate(INK, EDGE))
-	button.add_theme_stylebox_override("focus", box(Color.TRANSPARENT, MINT if primary else GOLD, 4, 2))
-	for state in ["font_color", "font_pressed_color", "font_focus_color", "font_hover_color"]:
+	button.add_theme_stylebox_override("focus", box(Color.TRANSPARENT, HONEY if primary else GOLD, 4, 2))
+	for state in ["font_color", "font_pressed_color", "font_focus_color", "font_hover_color", "font_hover_pressed_color"]:
 		button.add_theme_color_override(state, DEEP if primary else (PAPER if state == "font_color" else GOLD))
 	button.add_theme_color_override("font_disabled_color", MUTED)
 
 
 static func draw_frame(node: Control) -> void:
 	var area := Rect2(Vector2.ZERO, node.size)
-	var rim := box(Color("#0a1924fa"), BRASS, 8)
-	rim.shadow_color = Color("#050c13b0")
+	var rim := box(Color("#24150ffa"), BRASS, 8)
+	rim.shadow_color = Color("#180a05b0")
 	rim.shadow_size = 14
 	node.draw_style_box(rim, area)
-	node.draw_style_box(box(Color.TRANSPARENT, Color("#594c38"), 5), area.grow(-6))
+	node.draw_style_box(box(Color.TRANSPARENT, Color("#73482c"), 5), area.grow(-6))
 	corners(node, 9, 26)
 	for y: float in [6.0, node.size.y - 6]:
 		var center := Vector2(node.size.x / 2, y)

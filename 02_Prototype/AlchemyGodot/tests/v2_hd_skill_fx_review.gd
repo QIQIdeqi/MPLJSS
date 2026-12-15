@@ -49,6 +49,8 @@ func _review() -> void:
 
 	var packed: PackedScene = load("res://scenes/battle.tscn")
 	battle = packed.instantiate()
+	# This fixture still equips through apply_upgrade, which only runs on legacy saves.
+	battle.incoming_run = preload("res://tests/legacy_combo_checkpoint.gd").create("legacy_v2_fx")
 	battle.field_seed = 22147
 	root.add_child(battle)
 	battle.set_physics_process(false)
@@ -127,9 +129,13 @@ func _review_skill(test: Dictionary) -> bool:
 		skill_manager._update_active(STEP, from, targets, _record_hit)
 		marked_more_than_one = marked_more_than_one or skill_manager.brittle_marks.size() > 1
 		for node in attack_effects.get_children():
-			if String(node.get_meta("skill_id", "")) != id:
-				continue
+			var host := String(node.get_meta("skill_id", ""))
 			var event := String(node.get_meta("event", ""))
+			# The field freezes each hop in its own shared ricochet player.
+			if host == "quality_contact_fx" and event == "ricochet" and required.has("hop"):
+				event = "hop"
+			elif host != id:
+				continue
 			if required.has(event):
 				required[event] = true
 			if capture and event in test.capture and not capture_schedule.has(event):

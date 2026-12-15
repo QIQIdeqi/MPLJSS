@@ -28,7 +28,8 @@ func _ready() -> void:
 	if not config_path.is_empty() and _values.load(config_path) != OK:
 		_values.clear()
 	ART.configure(read_value("presentation", "hd2d", true))
-	if self == get_node_or_null("/root/GameSettings") and ART.enabled():
+	# Scene art can change at the title, but both sets share the workshop controls.
+	if self == get_node_or_null("/root/GameSettings"):
 		get_tree().root.theme = FOLIO.theme()
 	_save_timer = Timer.new()
 	_save_timer.one_shot = true
@@ -48,7 +49,6 @@ func select_art(hd2d: bool) -> void:
 		return
 	ART.configure(hd2d)
 	if self == get_node_or_null("/root/GameSettings"):
-		get_tree().root.theme = FOLIO.theme() if ART.enabled() else null
 		# The settings dialog has local overrides. Rebuild on the next open.
 		if is_instance_valid(_panel) and not _panel.visible:
 			_panel.queue_free()

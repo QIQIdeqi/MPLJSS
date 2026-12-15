@@ -112,7 +112,7 @@ func _process(delta: float) -> void:
 
 func _build() -> void:
 	_selection_style = StyleBoxFlat.new()
-	_selection_style.bg_color = Color("#394331")
+	_selection_style.bg_color = Color("#593723")
 	_selection_style.border_color = Color("#869575")
 	_selection_style.set_border_width_all(1)
 	_selection_style.set_corner_radius_all(3)
@@ -130,7 +130,7 @@ func _build() -> void:
 		SKIN.install(_panel)
 		SKIN.panel(_panel, 10)
 		_panel.offset_right = 428
-		_selection_style.bg_color = F.TEAL
+		_selection_style.bg_color = F.COPPER
 		_selection_style.border_color = F.GOLD
 	else:
 		_panel.add_theme_stylebox_override("panel", _panel_style())
@@ -505,7 +505,7 @@ func _label(content: String, size: int, color := Color("#f1eadb")) -> Label:
 
 func _panel_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#17231eed")
+	style.bg_color = Color("#24150fed")
 	style.border_color = Color("#6c8068")
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(7)

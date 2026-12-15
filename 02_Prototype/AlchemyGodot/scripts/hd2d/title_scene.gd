@@ -2,7 +2,6 @@ extends "res://scripts/hd_outdoor_rig.gd"
 ## A close-up of the playable apothecary. No gameplay nodes, saves, spawns,
 ## physics or random state are consumed by this small menu set.
 const VOX := preload("res://scripts/hd2d/voxel.gd")
-const CAST := preload("res://scripts/hd2d/character_art.gd")
 const TERRAIN := preload("res://shaders/hd2d/village_terrain.gdshader")
 const HERO := preload("res://scripts/lilita.gd")
 const AIM := Vector3(-1.06, 0.77, -0.25)
@@ -159,7 +158,7 @@ func _garden() -> void:
 func _cast() -> void:
 	_girl = Sprite3D.new()
 	_girl.name = "Lilita"
-	_girl.texture = CAST.hero(null)
+	_girl.texture = HERO.SHEET
 	_girl.region_enabled = true
 	_girl.offset.y = float(HERO.FEET_OFFSET)
 	_girl.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST

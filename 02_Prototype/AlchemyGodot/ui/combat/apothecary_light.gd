@@ -7,12 +7,12 @@ static var _glow: GradientTexture2D
 ## adding a Control that could intercept a drag or change its destination.
 static func tip_box() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color("#14221ffb")
+	box.bg_color = Color("#24150ffb")
 	box.border_color = Color("#c29e60")
 	box.set_border_width_all(1)
 	box.set_corner_radius_all(8)
 	box.corner_detail = 1
-	box.shadow_color = Color("#0a16169a")
+	box.shadow_color = Color("#190b059a")
 	box.shadow_size = 9
 	box.content_margin_left = 17
 	box.content_margin_right = 17

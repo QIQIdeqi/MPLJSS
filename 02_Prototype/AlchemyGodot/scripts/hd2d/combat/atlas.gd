@@ -16,7 +16,7 @@ static func clear() -> void:
 	_oldest = 0
 
 
-static func dress(sprite: Sprite3D, cached_parcel := false) -> void:
+static func dress(sprite: Sprite3D, grid_override := Vector2i.ZERO) -> void:
 	if not ART.enabled():
 		return
 	var source := sprite.texture
@@ -25,12 +25,15 @@ static func dress(sprite: Sprite3D, cached_parcel := false) -> void:
 	if sprite.material_override and (not sprite.material_override is ShaderMaterial or sprite.material_override.shader != INK):
 		return
 	if not source or sprite.shaded or sprite.no_depth_test or source is AtlasTexture \
-			or (source.resource_path.is_empty() and not cached_parcel):
+			or source.resource_path.is_empty():
 		if sprite.material_override:
 			sprite.material_override = null
 		return
 	var grid := Vector2i(sprite.hframes, sprite.vframes)
-	if sprite.region_enabled and sprite.region_rect.has_area():
+	# A cut-out (flame crest, shard, bubble) may use only part of a frame.
+	if grid_override != Vector2i.ZERO:
+		grid = grid_override
+	elif sprite.region_enabled and sprite.region_rect.has_area():
 		grid = Vector2i((source.get_size() / sprite.region_rect.size).round())
 	var page := sheet(source, grid, sprite.billboard, sprite.render_priority)
 	if sprite.material_override != page:

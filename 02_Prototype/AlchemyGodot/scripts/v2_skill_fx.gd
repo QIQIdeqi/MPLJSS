@@ -1,5 +1,6 @@
 extends Node3D
 
+const HD_ATLAS := preload("res://scripts/hd2d/combat/atlas.gd")
 const PALETTE := preload("res://scripts/fx/skill_family_palette.gd")
 const MOTION := preload("res://scripts/v2_skill_motion.gd")
 const FOOTPRINT := preload("res://scripts/fx/skill_ground_footprint.gd")
@@ -128,6 +129,11 @@ func start(info: Dictionary) -> void:
 	if is_zero_approx(lifetime):
 		queue_free()
 		return
+	# The first pose establishes orientation and each burst's actual grid.
+	if HD_ATLAS.ART.enabled():
+		for card: Sprite3D in [body_card, impact_card, library_card]:
+			if card:
+				HD_ATLAS.dress(card)
 	if not liquid_variant and MOTION.supports(skill_id, event_name):
 		motion = MOTION.new()
 		motion.world = self
@@ -174,6 +180,8 @@ func _make_pixel_pool() -> void:
 		var card := _card(PALETTE.texture_for(ACID_ZONE, skill_id), self, pixel, tint)
 		card.region_enabled = true
 		card.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		# The upright 97 x 36 bubbles are cropped inside 140 x 100 cells.
+		HD_ATLAS.dress(card, Vector2i(ATLAS_COLUMNS, ATLAS_ROWS))
 		card.position = Vector3(sites[i].x, 0.0, sites[i].y) * world_radius
 		pixel_bubbles.append(card)
 	_update_pixel_pool()
@@ -304,7 +312,9 @@ func _move_flight() -> void:
 				var center := library_card.global_position
 				var ahead := center + _world_at(heading * 36.0)
 				var projected := camera.unproject_position(ahead) - camera.unproject_position(center)
-				library_card.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+				if library_card.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
+					library_card.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+					HD_ATLAS.dress(library_card)
 				library_card.global_basis = camera.global_basis * Basis(Vector3.BACK, -projected.angle())
 
 func _make_zone() -> void:

@@ -10,12 +10,12 @@ const STONES := preload("res://art/ui/combat/rune_draft/stones.png")
 const LIT := preload("res://art/ui/combat/rune_draft/lit.png")
 const MINI := preload("res://art/ui/combat/rune_draft/mini.png")
 const ORDER := RUNES.GENERAL + RUNES.SPECIAL
-const GOLD := Color("#e7bc78")
-const BONE := Color("#fff0cd")
-const DULL := Color("#c7c8b5")
-const MINT := Color("#9cecd5")
-const DARK := Color("#091412")
-const GHOST := Color("#838e84")
+const GOLD := Color("#edbf78")
+const BONE := Color("#fff0d2")
+const DULL := Color("#dfc7a5")
+const HONEY := Color("#ffdb99")
+const DARK := Color("#25150e")
+const GHOST := Color("#b1987f")
 const ROMAN := ["","Ⅰ","Ⅱ","Ⅲ"]
 # PixelFX transparent sheets, at 30 fps. Texture, dimensions, pivot, frames, columns.
 const FX := {
@@ -52,7 +52,7 @@ func words(value: String, p: Vector2, font_size: int, color := BONE, bold := fal
 	while font_px > 12 and face.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px).x > width:
 		font_px -= 1
 	var base := p + Vector2(-width/2.0 if align == HORIZONTAL_ALIGNMENT_CENTER else 0.0,(face.get_ascent(font_px)-face.get_descent(font_px))*.5)
-	draw_string(face,base+Vector2(1,1.6),value,align,width,font_px,Color("#040b0dda"))
+	draw_string(face,base+Vector2(1,1.6),value,align,width,font_px,Color("#190c08da"))
 	draw_string(face,base,value,align,width,font_px,color)
 
 func gradient(rect: Rect2, a: Color, b: Color, lateral := false) -> void:
@@ -114,7 +114,7 @@ func stone(key: String, p: Vector2, width: float, light: float, opacity := 1.0, 
 	var source := Rect2(Vector2(id%6,floori(id/6.0))*tile,tile)
 	var zoom := width/160.0
 	draw_set_transform(p,tilt,Vector2.ONE*zoom)
-	LIGHT.halo(self,Vector2(0,12),96,Color("#020705",.84*opacity))
+	LIGHT.halo(self,Vector2(0,12),96,Color("#190a05",.84*opacity))
 	if light>0:
 		LIGHT.halo(self,Vector2.ZERO,115,Color("#ffad38",.36*light*opacity))
 	draw_texture_rect_region(STONES,Rect2(-tile*.5,tile),source,Color(Color.WHITE,opacity))
@@ -197,5 +197,5 @@ func bottle(host: String, pos: Vector2, large: bool, bright: bool, muted: bool, 
 	skill_icon(host,Vector2(0,23),43)
 	if muted:
 		# A translucent wash dims the art without greying out adjacent targets.
-		draw_colored_polygon(PackedVector2Array([Vector2(-16,-64),Vector2(16,-64),Vector2(15,-28),Vector2(63,45),Vector2(54,66),Vector2(-54,66),Vector2(-63,45),Vector2(-15,-28)]),Color("#081614b4"))
+		draw_colored_polygon(PackedVector2Array([Vector2(-16,-64),Vector2(16,-64),Vector2(15,-28),Vector2(63,45),Vector2(54,66),Vector2(-54,66),Vector2(-63,45),Vector2(-15,-28)]),Color("#23130eb4"))
 	draw_set_transform(Vector2.ZERO)

@@ -7,9 +7,9 @@ const LEGEND := [
 	["player","莉莉塔"], ["event","世界事件"], ["objective","事件目标"],
 	["boss_gate","首领门"], ["elite","首领与精英"], ["collect","重要素材"], ["return_gate","离开首领房"],
 ]
-const LINE := Color("#455052")
-const DIM := Color("#acbcbf")
-const SURFACE := Color("#102631")
+const LINE := Color("#825733")
+const DIM := Color("#d8b993")
+const SURFACE := Color("#321d12")
 
 
 static func frame(size: Vector2) -> Rect2:
@@ -34,8 +34,7 @@ static func draw_page(chart: Control, font: Font, close: String) -> Rect2:
 	var header_y := roundf((outer.position.y + plate.position.y) * 0.5) + 1
 	var footer_y := roundf((outer.end.y + plate.end.y) * 0.5)
 	var display := F.display_font()
-	chart.draw_rect(Rect2(Vector2.ZERO, size), Color("#040f1eda"))
-	chart.draw_style_box(F.box(Color("#0a1c29fb"), F.BRASS, 9), outer)
+	chart.draw_style_box(F.box(Color("#24150ffb"), F.BRASS, 9), outer)
 	chart.draw_style_box(F.box(Color.TRANSPARENT, Color("#594934"), 5), outer.grow(-6))
 	F.corners(chart, edge + 10, 25)
 	_compass(chart, Vector2(x0 + 20, header_y), 18 if size.y < 640 else 22)
@@ -113,9 +112,9 @@ static func _grid(chart: Control, plate: Rect2) -> void:
 	# Faint dividers engraved into the chart table, always below the survey.
 	var center := plate.get_center()
 	var radius := minf(plate.size.x, plate.size.y) * 0.46
-	var rim := Color("#6a959647")
+	var rim := Color("#c28c5147")
 	chart.draw_arc(center, radius, 0.0, TAU, 128, rim, 1.0, true)
-	chart.draw_arc(center, radius - 8, 0.0, TAU, 128, Color("#6a959622"), 1.0, true)
+	chart.draw_arc(center, radius - 8, 0.0, TAU, 128, Color("#c28c5122"), 1.0, true)
 	for i in 48:
 		var direction := Vector2.UP.rotated(TAU * i / 48)
 		var tick := direction * (10 if i % 6 == 0 else 4)
@@ -128,7 +127,7 @@ static func _grid(chart: Control, plate: Rect2) -> void:
 			var b := plate.end
 			a[axis] = plate.get_center()[axis] + i * step
 			b[axis] = a[axis]
-			chart.draw_line(a, b, Color("#54727e42"))
+			chart.draw_line(a, b, Color("#ab784442"))
 			var tick := a.direction_to(b) * (7 if i % 3 == 0 else 4)
 			chart.draw_line(a, a + tick, F.LINE)
 			chart.draw_line(b, b - tick, F.LINE)

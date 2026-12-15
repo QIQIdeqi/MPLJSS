@@ -2,12 +2,10 @@ extends CanvasLayer
 
 const ART := preload("res://scripts/hd2d/art_direction.gd")
 const F := preload("res://scripts/hd2d/folio.gd")
-const INK := Color("#171c1c")
-const PANEL_COLOR := Color("#232b29")
-const RULE := Color("#4d5a50")
-const TEXT := Color("#f3eddf")
-const SUBTLE := Color("#aeb9ab")
-const GOLD := Color("#e5bd78")
+const PANEL_COLOR := Color("#24150f")
+const RULE := F.LINE
+const TEXT := F.PAPER
+const SUBTLE := F.MUTED
 const TABS := {"graphics": "画面", "controls": "操作", "audio": "声音"}
 const DESCRIPTIONS := {
 	"graphics": "显示方式与已有画面效果",
@@ -50,7 +48,7 @@ func open(settings: Node, pause_scene: bool) -> void:
 
 func _build() -> void:
 	_root = ColorRect.new()
-	_root.color = Color(0.045, 0.058, 0.054, 0.78)
+	F.veil(_root)
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.mouse_force_pass_scroll_events = false
 	add_child(_root)
@@ -59,7 +57,6 @@ func _build() -> void:
 	_frame.add_theme_stylebox_override("panel", _style(PANEL_COLOR, RULE, 1, 10))
 	if ART.enabled():
 		_root.theme = get_tree().root.theme
-		_root.color = Color("#071623a5")
 		_frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		_frame.draw.connect(F.draw_frame.bind(_frame))
 	_root.add_child(_frame)
@@ -179,14 +176,8 @@ func _button(caption: String) -> Button:
 	var button := Button.new()
 	button.text = caption
 	button.custom_minimum_size.y = 39
-	button.add_theme_font_size_override("font_size", 16)
-	button.add_theme_color_override("font_color", TEXT)
-	button.add_theme_color_override("font_pressed_color", GOLD)
-	button.add_theme_stylebox_override("normal", _style(INK, RULE, 1, 6))
-	button.add_theme_stylebox_override("hover", _style(Color("#333e38"), RULE, 1, 6))
-	button.add_theme_stylebox_override("pressed", _style(Color("#38352c"), GOLD, 1, 6))
+	F.action(button, caption == "关闭")
 	if ART.enabled():
-		F.action(button, caption == "关闭")
 		button.custom_minimum_size.x = 84
 	return button
 

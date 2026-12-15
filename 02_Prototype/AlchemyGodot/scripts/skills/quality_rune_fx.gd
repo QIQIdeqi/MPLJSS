@@ -54,7 +54,8 @@ static func render(p, delta: float) -> bool:
 			p.billboard("distill_dew",progress,point,12+sin(PI*progress)*18,14,14,tint)
 		"link":
 			# Both anchors sit at torso height so moving the camera or the enemies preserves contact.
-			_strand(p, "aether_filament", from, to, 17, 5, shimmer, Color(0.86, 0.74, 0.97, 0.76))
+			_strand(p, "aether_filament", from, to, 17, 10, shimmer, Color(0.42, 0.20, 0.56, 0.88))
+			_strand(p, "aether_filament", from, to, 17.2, 5, shimmer, Color(0.98, 0.83, 1.0, 0.93))
 			for anchor: Vector2 in [from, to]:
 				p.billboard("crystal_prism", shimmer, anchor, 17, 13, 13, Color(1.0, 0.74, 0.99))
 		"link_hit":

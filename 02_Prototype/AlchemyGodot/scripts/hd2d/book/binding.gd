@@ -116,7 +116,6 @@ static func _controls(overlay: Control) -> void:
 	var modal := overlay.get_node("Modal") as ColorRect
 	var pause := modal.get_node("Pause") as Control
 	var confirm := modal.get_node("Confirm") as VBoxContainer
-	modal.color = Color("#071522a3")
 	pause.draw.connect(TRIM.draw_dialog.bind(pause, true))
 	confirm.draw.connect(TRIM.draw_dialog.bind(confirm, false))
 	var mark := pause.get_node("Symbol") as Label
@@ -137,7 +136,7 @@ static func _controls(overlay: Control) -> void:
 	var quick := overlay.get_node("QuickSkip") as Button
 	quick.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	for state: String in ["normal", "hover", "pressed", "focus"]:
-		var fill := Color.TRANSPARENT if state == "focus" else (Color("#142531dc") if state == "normal" else F.TEAL)
+		var fill := Color.TRANSPARENT if state == "focus" else (Color("#311e14dc") if state == "normal" else F.COPPER)
 		var tile := F.box(fill, F.BRASS if state == "normal" else F.GOLD, 5)
 		tile.set_content_margin_all(0.0)
 		tile.set_expand_margin_all(3.0)

@@ -60,31 +60,31 @@ static func menu(field: OptionButton, extent := 22) -> void:
 
 
 static func panel(pane: PanelContainer, pad: int) -> void:
-	var edge := F.box(Color("#0b1b27fa"), F.BRASS, 6)
+	var edge := F.box(Color("#24150ffa"), F.BRASS, 6)
 	edge.set_content_margin_all(pad)
 	edge.shadow_size = 8
-	edge.shadow_color = Color("#030c15a0")
+	edge.shadow_color = Color("#180a05a0")
 	pane.add_theme_stylebox_override("panel", edge)
 
 
 static func tab_bar(tabs: TabBar) -> void:
 	tabs.add_theme_font_size_override("font_size", 15)
-	tabs.add_theme_stylebox_override("tab_selected", F.plate(F.TEAL, F.GOLD))
+	tabs.add_theme_stylebox_override("tab_selected", F.plate(F.COPPER, F.GOLD))
 	tabs.add_theme_stylebox_override("tab_unselected", F.plate(F.INK, F.EDGE))
-	tabs.add_theme_stylebox_override("tab_hovered", F.plate(F.TEAL, F.MINT))
+	tabs.add_theme_stylebox_override("tab_hovered", F.plate(F.COPPER, F.HONEY))
 	tabs.add_theme_color_override("font_selected_color", F.GOLD)
 	tabs.add_theme_color_override("font_unselected_color", F.MUTED)
-	tabs.add_theme_color_override("font_hovered_color", F.MINT)
+	tabs.add_theme_color_override("font_hovered_color", F.HONEY)
 
 
 static func reader(list: ItemList, with_icons: bool) -> void:
 	list.add_theme_stylebox_override("panel", F.plate(F.INK, F.EDGE, 6))
 	list.add_theme_stylebox_override("focus", F.box(Color.TRANSPARENT, F.LINE))
-	var selected := F.box(Color("#24434b"), F.GOLD, 3)
+	var selected := F.box(F.COPPER, F.GOLD, 3)
 	selected.border_width_left = 3
 	for state in ["selected", "selected_focus", "hovered_selected", "hovered_selected_focus"]:
 		list.add_theme_stylebox_override(state, selected)
-	list.add_theme_stylebox_override("hovered", F.box(F.TEAL, F.EDGE))
+	list.add_theme_stylebox_override("hovered", F.box(F.COPPER, F.EDGE))
 	for state in ["cursor", "cursor_unfocused"]:
 		list.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	list.add_theme_color_override("font_color", F.PAPER if with_icons else F.MUTED)
@@ -102,8 +102,8 @@ static func slot(button: Button) -> void:
 	button.custom_minimum_size.y = 57
 	button.add_theme_font_size_override("font_size", 15)
 	button.add_theme_stylebox_override("normal", F.plate(F.INK, F.EDGE, 5))
-	button.add_theme_stylebox_override("pressed", F.plate(F.TEAL, F.GOLD, 5))
-	button.add_theme_stylebox_override("hover_pressed", F.plate(F.TEAL, F.MINT, 5))
+	button.add_theme_stylebox_override("pressed", F.plate(F.COPPER, F.GOLD, 5))
+	button.add_theme_stylebox_override("hover_pressed", F.plate(F.COPPER, F.HONEY, 5))
 	button.draw.connect(func():
 		if button.button_pressed:
 			F.diamond(button, Vector2(button.size.x - 9, 9), 4, F.GOLD))

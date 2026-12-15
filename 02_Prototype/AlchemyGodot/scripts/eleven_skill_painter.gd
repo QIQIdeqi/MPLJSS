@@ -1,6 +1,7 @@
 extends RefCounted
 ## Playback of transparent upstream PixelFX frames in the battle's ground coordinates.
 
+const HD_ATLAS := preload("res://scripts/hd2d/combat/atlas.gd")
 const SHEETS := preload("res://scripts/eleven_pixelfx_sheets.gd").SHEETS
 const PALETTE := preload("res://scripts/fx/skill_family_palette.gd")
 const STAR := preload("res://scripts/eleven_star_remix.gd")
@@ -111,7 +112,7 @@ func ground(key: String, phase: float, at: Vector2, height: float, axis: Vector2
 func ground_texture(texture: Texture2D, at: Vector2, height: float, axis: Vector2,
 		cross_axis: Vector2, tint: Color) -> void:
 	_textured_quad(texture, Rect2(Vector2.ZERO, texture.get_size()), _point(at, height),
-			_ground(axis), _ground(cross_axis), tint)
+			_ground(axis), _ground(cross_axis), tint, Vector2i.ONE)
 
 
 # Use the faceted top of PixelFX ice-crystal, cutting at its broad belt.
@@ -173,12 +174,13 @@ func _draw_clipped(tex: Texture2D, polygon: PackedVector2Array, uv: PackedVector
 		if world != null:
 			var surface := MeshInstance3D.new()
 			surface.mesh = ImmediateMesh.new()
-			var material := StandardMaterial3D.new()
-			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			material.cull_mode = BaseMaterial3D.CULL_DISABLED
-			material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-			surface.material_override = material
+			if not HD_ATLAS.ART.enabled():
+				var material := StandardMaterial3D.new()
+				material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				material.cull_mode = BaseMaterial3D.CULL_DISABLED
+				material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+				surface.material_override = material
 			surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			world.add_child(surface)
 			clipped_surfaces.append(surface)
@@ -192,13 +194,19 @@ func _draw_clipped(tex: Texture2D, polygon: PackedVector2Array, uv: PackedVector
 	draw_order += 1
 	surface.show()
 	if world != null:
-		var material: StandardMaterial3D = surface.material_override
-		material.albedo_texture = tex
-		material.albedo_color = tint
-		material.render_priority = mini(draw_order, 64)
+		var hd := HD_ATLAS.ART.enabled()
+		if hd:
+			surface.material_override = HD_ATLAS.sheet(tex, Vector2i(GRID), 0, mini(draw_order, 64))
+		else:
+			var material: StandardMaterial3D = surface.material_override
+			material.albedo_texture = tex
+			material.albedo_color = tint
+			material.render_priority = mini(draw_order, 64)
 		var mesh: ImmediateMesh = surface.mesh
 		mesh.clear_surfaces()
 		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+		if hd:
+			mesh.surface_set_color(tint)
 		for index in indices:
 			mesh.surface_set_uv(uv[index] / tex.get_size())
 			mesh.surface_add_vertex(_point(polygon[index], heights[index]) * 0.01)
@@ -224,7 +232,7 @@ func quad(key: String, phase: float, center: Vector3, right: Vector3, down: Vect
 	_textured_quad(tex, _region(tex, phase), center, right, down, tint)
 
 func _textured_quad(tex: Texture2D, region: Rect2, center: Vector3, right: Vector3, down: Vector3,
-		tint: Color) -> void:
+		tint: Color, grid := Vector2i(GRID)) -> void:
 	if right.cross(down).length_squared() < 0.00001 or tint.a <= 0.005:
 		return
 	var cell := region.size
@@ -259,6 +267,7 @@ func _textured_quad(tex: Texture2D, region: Rect2, center: Vector3, right: Vecto
 	if world != null:
 		sprite.transform = Transform3D(Basis(x, -y, x.cross(-y).normalized()), center * 0.01)
 		sprite.render_priority = draw_order - 32 if behind_player else mini(draw_order, 64)
+		HD_ATLAS.dress(sprite, grid)
 	else:
 		sprite.transform = Transform2D(_flat(x), _flat(y), _flat(center) - canvas.position)
 		sprite.z_index = 0 if behind_player else mini(draw_order, 64)

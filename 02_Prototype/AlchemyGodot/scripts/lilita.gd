@@ -3,8 +3,8 @@ extends CharacterBody2D
 signal dodge_finished(at: Vector2, heading: Vector2)
 signal footstep
 
+# Both scene styles and the title use Lilita's original motion sheet.
 const SHEET := preload("res://art/lilita_motion/sprite_gen_sheet.png")
-const CHARACTER_ART := preload("res://scripts/hd2d/character_art.gd")
 const FRAME_WIDTH := 160
 const FRAME_HEIGHT := 112
 const STANDING_HEIGHT := 103
@@ -76,7 +76,7 @@ var _hurt_base_modulate := Color.WHITE
 @onready var art: Sprite2D = $Art
 
 func _ready() -> void:
-	art.texture = CHARACTER_ART.hero(SHEET)
+	art.texture = SHEET
 	art.region_enabled = true
 	art.region_filter_clip_enabled = true
 	art.position.y = -FEET_OFFSET * art.scale.y

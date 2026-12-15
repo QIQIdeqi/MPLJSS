@@ -80,7 +80,7 @@ static func install(panel: Control, talent: Button) -> void:
 	description.size_flags_vertical = Control.SIZE_FILL
 	var notes := description.get_node("DescriptionContent") as VBoxContainer
 	notes.add_theme_constant_override("separation", 4)
-	_text(notes.get_node("DestinationDescription"), Color("#d5dfda"), 15)
+	_text(notes.get_node("DestinationDescription"), Color("#edd6b6"), 15)
 	_text(notes.get_node("ChooseHint"), F.MUTED, 13)
 	abilities.get_node("SkillList").size_flags_vertical = Control.SIZE_EXPAND_FILL
 	abilities.get_node("SkillList").add_theme_constant_override("separation", 6)
@@ -89,13 +89,11 @@ static func install(panel: Control, talent: Button) -> void:
 	talent.custom_minimum_size.y = 36
 	_text(content.get_node("Feedback"), F.MUTED, 14)
 	var footer := content.get_node("Footer") as HBoxContainer
-	footer.get_node("AbilityInfo").size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer.get_node("AbilityInfo").custom_minimum_size.x = 286
 	for side in ["DestinationInfo", "AbilityInfo"]:
 		var info := footer.get_node(side) as VBoxContainer
 		info.add_theme_constant_override("separation", 0)
 		_text(info.get_child(0), F.MUTED, 13)
-		_text(info.get_child(1), F.PAPER if side == "DestinationInfo" else F.MINT, 17)
+		_text(info.get_child(1), F.PAPER if side == "DestinationInfo" else F.HONEY, 17)
 	F.action(footer.get_node("Cancel"))
 	F.action(footer.get_node("Confirm"), true, 18)
 
@@ -124,7 +122,7 @@ static func card(button: Button, entry: LevelEntry, ordinal: int) -> void:
 
 static func select(button: Button, chosen: bool) -> void:
 	button.set_meta("hd_selected", chosen)
-	var fill := F.TEAL if chosen else Color("#132731")
+	var fill := F.COPPER if chosen else Color("#311e14")
 	var edge := F.GOLD if chosen else F.EDGE
 	for state: String in ["normal", "hover", "pressed", "disabled"]:
 		var highlight := state == "hover" or state == "pressed"
@@ -132,9 +130,9 @@ static func select(button: Button, chosen: bool) -> void:
 		box.content_margin_left = 81
 		box.content_margin_right = 20
 		button.add_theme_stylebox_override(state, box)
-	button.add_theme_stylebox_override("focus", F.box(Color.TRANSPARENT, F.GOLD if chosen else F.MINT, 3, 2))
+	button.add_theme_stylebox_override("focus", F.box(Color.TRANSPARENT, F.GOLD if chosen else F.HONEY, 3, 2))
 	button.add_theme_color_override("font_color", F.GOLD if chosen else F.PAPER)
-	button.add_theme_color_override("font_focus_color", F.GOLD if chosen else F.MINT)
+	button.add_theme_color_override("font_focus_color", F.GOLD if chosen else F.HONEY)
 	button.add_theme_color_override("font_hover_color", F.GOLD)
 	button.modulate = Color(1, 1, 1, 0.62) if button.disabled else Color.WHITE
 	button.queue_redraw()
@@ -157,8 +155,8 @@ static func skill(row: HBoxContainer, id: String) -> void:
 	var title := row.get_child(1) as Label
 	activation.custom_minimum_size.x = 122
 	activation.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_text(activation, F.MUTED if id.is_empty() else F.MINT, 14)
-	_text(title, Color("#869a9f") if id.is_empty() else F.PAPER, 17)
+	_text(activation, F.MUTED if id.is_empty() else F.HONEY, 14)
+	_text(title, Color("#bc9f7d") if id.is_empty() else F.PAPER, 17)
 	if not id.is_empty():
 		var stock := row.get_child(2) as Label
 		var quality := stock.get_theme_color("font_color").lightened(0.45)
@@ -196,7 +194,7 @@ static func _draw_card(button: Button, image: Texture2D, number: String) -> void
 	if image:
 		button.draw_texture_rect(image, rect, false, Color.WHITE if chosen else Color("#d3d8da"))
 	button.draw_rect(rect, F.BRASS if chosen else F.EDGE, false, 1)
-	button.draw_rect(Rect2(rect.position, Vector2(22, 17)), Color("#081724ed"))
+	button.draw_rect(Rect2(rect.position, Vector2(22, 17)), Color("#24150fed"))
 	button.draw_string(button.get_theme_font("font"), rect.position + Vector2(0, 13), number, HORIZONTAL_ALIGNMENT_CENTER, 22, 12, F.GOLD if chosen else F.PAPER)
 	if chosen:
 		F.diamond(button, Vector2(button.size.x - 13, button.size.y / 2), 5, F.GOLD)
@@ -204,7 +202,7 @@ static func _draw_card(button: Button, image: Texture2D, number: String) -> void
 
 static func _draw_slot(row: HBoxContainer, icon: Texture2D, accent: Color, backing: bool) -> void:
 	var middle := Vector2(27, roundf(row.size.y / 2))
-	var panel := F.box(F.INK.lerp(accent, 0.075) if icon else Color("#101f29"), F.EDGE if icon else Color("#233740"), 3)
+	var panel := F.box(F.INK.lerp(accent, 0.075) if icon else Color("#23150e"), F.EDGE if icon else Color("#503824"), 3)
 	row.draw_style_box(panel, Rect2(Vector2.ZERO, row.size))
 	if icon:
 		row.draw_rect(Rect2(0, 4, 3, row.size.y - 8), accent)
@@ -215,7 +213,7 @@ static func _draw_slot(row: HBoxContainer, icon: Texture2D, accent: Color, backi
 	else:
 		F.diamond(row, middle, 15, F.EDGE)
 		F.diamond(row, middle, 13, F.DEEP)
-		F.diamond(row, middle, 4, Color("#507077"))
+		F.diamond(row, middle, 4, Color("#805b38"))
 
 
 static func _draw_seal(node: Control) -> void:
@@ -229,4 +227,4 @@ static func _draw_seal(node: Control) -> void:
 		node.draw_colored_polygon(PackedVector2Array([center - wing, tip, center]), F.GOLD)
 		node.draw_colored_polygon(PackedVector2Array([center + wing, tip, center]), F.LINE)
 	F.diamond(node, center, 8, F.DEEP)
-	F.diamond(node, center, 5, F.MINT)
+	F.diamond(node, center, 5, F.HONEY)
