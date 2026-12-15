@@ -1,0 +1,100 @@
+{
+  "image": "Lilita_AnimationAtlas.png",
+  "reference": "../Lilita_大头版像素三视图_背发调整.png",
+  "cell_width": 128,
+  "cell_height": 112,
+  "pivot_x": 64,
+  "pivot_y": 102,
+  "clips": [
+    {
+      "name": "idle",
+      "label": "待机",
+      "row": 0,
+      "frame_count": 4,
+      "loop": true,
+      "duration_ms": [
+        780,
+        520,
+        110,
+        380
+      ]
+    },
+    {
+      "name": "walk_down",
+      "label": "向下移动",
+      "row": 1,
+      "frame_count": 4,
+      "loop": true,
+      "duration_ms": [
+        130,
+        120,
+        130,
+        120
+      ]
+    },
+    {
+      "name": "walk_up",
+      "label": "向上移动",
+      "row": 2,
+      "frame_count": 4,
+      "loop": true,
+      "duration_ms": [
+        130,
+        120,
+        130,
+        120
+      ]
+    },
+    {
+      "name": "walk_left",
+      "label": "向左移动",
+      "row": 3,
+      "frame_count": 4,
+      "loop": true,
+      "duration_ms": [
+        130,
+        120,
+        130,
+        120
+      ]
+    },
+    {
+      "name": "walk_right",
+      "label": "向右移动",
+      "row": 4,
+      "frame_count": 4,
+      "loop": true,
+      "duration_ms": [
+        130,
+        120,
+        130,
+        120
+      ]
+    },
+    {
+      "name": "hurt",
+      "label": "受击",
+      "row": 5,
+      "frame_count": 3,
+      "loop": false,
+      "duration_ms": [
+        140,
+        75,
+        160
+      ]
+    },
+    {
+      "name": "death",
+      "label": "死亡",
+      "row": 6,
+      "frame_count": 4,
+      "loop": false,
+      "duration_ms": [
+        95,
+        225,
+        230,
+        1300
+      ]
+    }
+  ]
+}

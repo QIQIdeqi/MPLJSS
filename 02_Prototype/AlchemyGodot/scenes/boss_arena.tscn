@@ -1,4 +1,6 @@
-[gd_scene load_steps=2 format=3]
-[ext_resource type="Script" path="res://scripts/boss_arena.gd" id="1"]
-[node name="GreyfordBoss" type="Node2D"]
+[gd_scene format=3 uid="uid://bl7hv1cxir0k6"]
+
+[ext_resource type="Script" uid="uid://bbfm1c04t2wti" path="res://scripts/boss_arena.gd" id="1"]
+
+[node name="GreyfordBoss" type="Node2D" unique_id=2077576038]
 script = ExtResource("1")

@@ -1,23 +1,32 @@
-[gd_scene load_steps=3 format=3]
-[ext_resource type="Texture2D" path="res://art/cover.png" id="1"]
-[ext_resource type="Script" path="res://scripts/menu.gd" id="2"]
-[node name="MainMenu" type="Control"]
+[gd_scene format=3 uid="uid://dvla8w706ghfv"]
+
+[ext_resource type="Texture2D" uid="uid://bv1f7yiel7jpq" path="res://art/cover.png" id="1"]
+[ext_resource type="Script" uid="uid://bvrwd88mjl535" path="res://scripts/menu.gd" id="2"]
+
+[node name="MainMenu" type="Control" unique_id=2077697441]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 script = ExtResource("2")
-[node name="Cover" type="TextureRect" parent="."]
+
+[node name="Cover" type="TextureRect" parent="." unique_id=1893854999]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 texture = ExtResource("1")
 expand_mode = 1
 stretch_mode = 6
-mouse_filter = 2
-[node name="Actions" type="VBoxContainer" parent="."]
+
+[node name="Actions" type="VBoxContainer" parent="." unique_id=1836345247]
 layout_mode = 1
+anchors_preset = 7
 anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
@@ -26,23 +35,37 @@ offset_left = -130.0
 offset_top = -343.0
 offset_right = 130.0
 offset_bottom = -39.0
+grow_horizontal = 2
+grow_vertical = 0
 theme_override_constants/separation = 8
-[node name="Start" type="Button" parent="Actions"]
+
+[node name="Start" type="Button" parent="Actions" unique_id=1050660189]
 custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
 text = "开始游戏"
-[node name="Continue" type="Button" parent="Actions"]
+
+[node name="Continue" type="Button" parent="Actions" unique_id=2125348525]
 custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
 text = "继续游戏"
-[node name="SkillTest" type="Button" parent="Actions"]
+
+[node name="SkillTest" type="Button" parent="Actions" unique_id=48080588]
 custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
 text = "技能测试场"
-[node name="Workshop" type="Button" parent="Actions"]
+
+[node name="Workshop" type="Button" parent="Actions" unique_id=1071927803]
 custom_minimum_size = Vector2(0, 44)
-text = "炼金工房试玩"
+layout_mode = 2
 tooltip_text = "进入独立试玩档。首次备好材料并开放三个风箱手势；本次炼出的成品可带进真实关卡。"
-[node name="Settings" type="Button" parent="Actions"]
+text = "炼金工房试玩"
+
+[node name="Settings" type="Button" parent="Actions" unique_id=680338400]
 custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
 text = "设置"
-[node name="Quit" type="Button" parent="Actions"]
+
+[node name="Quit" type="Button" parent="Actions" unique_id=886936335]
 custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
 text = "退出游戏"

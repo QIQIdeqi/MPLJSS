@@ -4,58 +4,62 @@
 [ext_resource type="Script" uid="uid://jybq5rw77064" path="res://scripts/alchemy/workbench_cauldron.gd" id="2"]
 [ext_resource type="Script" uid="uid://bo7dmsyps1rbs" path="res://scripts/alchemy/workbench_ingredient_button.gd" id="3"]
 [ext_resource type="Material" path="res://ui/workshop_veil.tres" id="4"]
-[ext_resource type="Script" path="res://scripts/alchemy/workshop_canvas.gd" id="5"]
+[ext_resource type="Script" uid="uid://iwfrgr8sgyhs" path="res://scripts/alchemy/workshop_canvas.gd" id="5"]
 
 [node name="WorkbenchUI" type="CanvasLayer" unique_id=1724681426]
 process_mode = 3
 layer = 14
 script = ExtResource("1")
 
-[node name="Shade" type="ColorRect" parent="."]
+[node name="Shade" type="ColorRect" parent="." unique_id=1436084947]
 self_modulate = Color(1, 1, 1, 0.87)
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 material = ExtResource("4")
 
-[node name="Panel" type="Control" parent="."]
+[node name="Panel" type="Control" parent="." unique_id=2092065677]
+layout_mode = 3
+anchors_preset = 0
 offset_right = 1440.0
 offset_bottom = 810.0
 
-[node name="Page" type="Control" parent="Panel"]
+[node name="Page" type="Control" parent="Panel" unique_id=417854276]
+anchors_preset = 0
 offset_right = 1440.0
 offset_bottom = 810.0
 
-[node name="Selection" type="Control" parent="Panel/Page"]
+[node name="Selection" type="Control" parent="Panel/Page" unique_id=1745243599]
 unique_name_in_owner = true
-offset_left = 0.0
-offset_top = 0.0
+anchors_preset = 0
 offset_right = 1440.0
 offset_bottom = 810.0
 mouse_filter = 2
 script = ExtResource("5")
 
-[node name="Basin" type="Control" parent="Panel/Page/Selection"]
+[node name="Basin" type="Control" parent="Panel/Page/Selection" unique_id=1623187316]
 unique_name_in_owner = true
+anchors_preset = 0
 offset_left = 490.0
 offset_top = 205.0
 offset_right = 950.0
 offset_bottom = 580.0
 
-[node name="Header" type="Label" parent="Panel/Page/Selection"]
+[node name="Header" type="Label" parent="Panel/Page/Selection" unique_id=21273099]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 540.0
 offset_top = 54.0
 offset_right = 900.0
 offset_bottom = 115.0
-mouse_filter = 2
 theme_override_font_sizes/font_size = 36
 text = "炼金工房"
-vertical_alignment = 1
 horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="Exit" type="Button" parent="Panel/Page/Selection"]
+[node name="Exit" type="Button" parent="Panel/Page/Selection" unique_id=1760079394]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 1254.0
 offset_top = 40.0
 offset_right = 1380.0
@@ -63,8 +67,9 @@ offset_bottom = 84.0
 theme_override_font_sizes/font_size = 18
 text = "返回  Esc"
 
-[node name="Talent" type="Button" parent="Panel/Page/Selection"]
+[node name="Talent" type="Button" parent="Panel/Page/Selection" unique_id=1078192362]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 62.0
 offset_top = 40.0
 offset_right = 197.0
@@ -72,19 +77,20 @@ offset_bottom = 84.0
 theme_override_font_sizes/font_size = 18
 text = "村炉天赋"
 
-[node name="Bag" type="Label" parent="Panel/Page/Selection"]
+[node name="Bag" type="Label" parent="Panel/Page/Selection" unique_id=1768361111]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 92.0
 offset_top = 146.0
 offset_right = 222.0
 offset_bottom = 190.0
-mouse_filter = 2
 theme_override_font_sizes/font_size = 24
 text = "素材包"
 vertical_alignment = 1
 
-[node name="Clear" type="Button" parent="Panel/Page/Selection"]
+[node name="Clear" type="Button" parent="Panel/Page/Selection" unique_id=233948359]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 355.0
 offset_top = 147.0
 offset_right = 439.0
@@ -92,29 +98,30 @@ offset_bottom = 191.0
 theme_override_font_sizes/font_size = 16
 text = "清空"
 
-[node name="BagHint" type="Label" parent="Panel/Page/Selection"]
+[node name="BagHint" type="Label" parent="Panel/Page/Selection" unique_id=1034168731]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 93.0
 offset_top = 580.0
 offset_right = 428.0
 offset_bottom = 624.0
-mouse_filter = 2
 theme_override_font_sizes/font_size = 17
 vertical_alignment = 1
 
-[node name="Recipe" type="Label" parent="Panel/Page/Selection"]
+[node name="Recipe" type="Label" parent="Panel/Page/Selection" unique_id=1302636566]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 1015.0
 offset_top = 146.0
 offset_right = 1145.0
 offset_bottom = 190.0
-mouse_filter = 2
 theme_override_font_sizes/font_size = 24
 text = "配方"
 vertical_alignment = 1
 
-[node name="Codex" type="Button" parent="Panel/Page/Selection"]
+[node name="Codex" type="Button" parent="Panel/Page/Selection" unique_id=716853391]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 1261.0
 offset_top = 144.0
 offset_right = 1365.0
@@ -122,52 +129,53 @@ offset_bottom = 194.0
 theme_override_font_sizes/font_size = 17
 text = "技能图鉴"
 
-[node name="Forecast" type="Label" parent="Panel/Page/Selection"]
+[node name="Forecast" type="Label" parent="Panel/Page/Selection" unique_id=85170242]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 1114.0
 offset_top = 216.0
 offset_right = 1357.0
 offset_bottom = 264.0
-mouse_filter = 2
 theme_override_font_sizes/font_size = 25
 text = "待投料"
 vertical_alignment = 1
 
-[node name="Details" type="Label" parent="Panel/Page/Selection"]
+[node name="Details" type="Label" parent="Panel/Page/Selection" unique_id=1497603589]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 1114.0
 offset_top = 256.0
 offset_right = 1359.0
 offset_bottom = 298.0
-mouse_filter = 2
 theme_override_font_sizes/font_size = 16
 vertical_alignment = 1
 
-[node name="Costs" type="Label" parent="Panel/Page/Selection"]
+[node name="Costs" type="Label" parent="Panel/Page/Selection" unique_id=1345521518]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 1016.0
 offset_top = 310.0
 offset_right = 1179.0
 offset_bottom = 348.0
-mouse_filter = 2
 theme_override_font_sizes/font_size = 16
 text = "投料  0 / 2"
 vertical_alignment = 1
 
-[node name="Risk" type="Label" parent="Panel/Page/Selection"]
+[node name="Risk" type="Label" parent="Panel/Page/Selection" unique_id=1005774065]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 1185.0
 offset_top = 310.0
 offset_right = 1346.0
 offset_bottom = 348.0
-mouse_filter = 2
 theme_override_font_sizes/font_size = 16
 text = "最多所需 / 持有"
-vertical_alignment = 1
 horizontal_alignment = 2
+vertical_alignment = 1
 
-[node name="Tray0" type="Button" parent="Panel/Page/Selection"]
+[node name="Tray0" type="Button" parent="Panel/Page/Selection" unique_id=1071124244]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 1008.0
 offset_top = 351.0
 offset_right = 1353.0
@@ -175,8 +183,9 @@ offset_bottom = 399.0
 theme_override_font_sizes/font_size = 18
 script = ExtResource("3")
 
-[node name="Tray1" type="Button" parent="Panel/Page/Selection"]
+[node name="Tray1" type="Button" parent="Panel/Page/Selection" unique_id=388230880]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 1008.0
 offset_top = 405.0
 offset_right = 1353.0
@@ -184,19 +193,20 @@ offset_bottom = 453.0
 theme_override_font_sizes/font_size = 18
 script = ExtResource("3")
 
-[node name="Amount" type="Label" parent="Panel/Page/Selection"]
+[node name="Amount" type="Label" parent="Panel/Page/Selection" unique_id=741128061]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 1016.0
 offset_top = 491.0
 offset_right = 1091.0
 offset_bottom = 534.0
-mouse_filter = 2
 theme_override_font_sizes/font_size = 18
 text = "炉数"
 vertical_alignment = 1
 
-[node name="Minus" type="Button" parent="Panel/Page/Selection"]
+[node name="Minus" type="Button" parent="Panel/Page/Selection" unique_id=2063837836]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 1099.0
 offset_top = 490.0
 offset_right = 1143.0
@@ -204,8 +214,9 @@ offset_bottom = 534.0
 theme_override_font_sizes/font_size = 23
 text = "−"
 
-[node name="Count" type="Button" parent="Panel/Page/Selection"]
+[node name="Count" type="Button" parent="Panel/Page/Selection" unique_id=787378928]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 1147.0
 offset_top = 490.0
 offset_right = 1217.0
@@ -213,8 +224,9 @@ offset_bottom = 534.0
 theme_override_font_sizes/font_size = 21
 text = "1 ▾"
 
-[node name="Plus" type="Button" parent="Panel/Page/Selection"]
+[node name="Plus" type="Button" parent="Panel/Page/Selection" unique_id=604786023]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 1221.0
 offset_top = 490.0
 offset_right = 1265.0
@@ -222,8 +234,9 @@ offset_bottom = 534.0
 theme_override_font_sizes/font_size = 23
 text = "+"
 
-[node name="Maximum" type="Button" parent="Panel/Page/Selection"]
+[node name="Maximum" type="Button" parent="Panel/Page/Selection" unique_id=1445663896]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 1298.0
 offset_top = 490.0
 offset_right = 1363.0
@@ -231,31 +244,32 @@ offset_bottom = 534.0
 theme_override_font_sizes/font_size = 16
 text = "最大"
 
-[node name="Rate" type="Label" parent="Panel/Page/Selection"]
+[node name="Rate" type="Label" parent="Panel/Page/Selection" unique_id=2023838277]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 1016.0
 offset_top = 552.0
 offset_right = 1206.0
 offset_bottom = 596.0
-mouse_filter = 2
 theme_override_font_sizes/font_size = 18
 text = "下一炉成功率"
 vertical_alignment = 1
 
-[node name="Counters" type="Label" parent="Panel/Page/Selection"]
+[node name="Counters" type="Label" parent="Panel/Page/Selection" unique_id=1496706880]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 1212.0
 offset_top = 548.0
 offset_right = 1346.0
 offset_bottom = 596.0
-mouse_filter = 2
 theme_override_font_sizes/font_size = 29
 text = "—"
-vertical_alignment = 1
 horizontal_alignment = 2
+vertical_alignment = 1
 
-[node name="Brew" type="Button" parent="Panel/Page/Selection"]
+[node name="Brew" type="Button" parent="Panel/Page/Selection" unique_id=529712236]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 581.0
 offset_top = 633.0
 offset_right = 859.0
@@ -263,26 +277,28 @@ offset_bottom = 695.0
 theme_override_font_sizes/font_size = 23
 text = "开炉"
 
-[node name="Feedback" type="Label" parent="Panel/Page/Selection"]
+[node name="Feedback" type="Label" parent="Panel/Page/Selection" unique_id=191799177]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 173.0
 offset_top = 709.0
 offset_right = 1267.0
 offset_bottom = 758.0
-mouse_filter = 2
 theme_override_font_sizes/font_size = 17
-vertical_alignment = 1
 horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="Pot" type="Control" parent="Panel/Page"]
+[node name="Pot" type="Control" parent="Panel/Page" unique_id=1752646894]
 unique_name_in_owner = true
+anchors_preset = 0
 offset_right = 1440.0
 offset_bottom = 810.0
 mouse_filter = 2
 script = ExtResource("2")
 
-[node name="Skip" type="Button" parent="Panel/Page"]
+[node name="Skip" type="Button" parent="Panel/Page" unique_id=701794274]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 1218.0
 offset_top = 39.0
 offset_right = 1390.0
@@ -290,8 +306,9 @@ offset_bottom = 87.0
 theme_override_font_sizes/font_size = 19
 text = "跳过演出"
 
-[node name="Return" type="Button" parent="Panel/Page"]
+[node name="Return" type="Button" parent="Panel/Page" unique_id=2065517818]
 unique_name_in_owner = true
+layout_mode = 0
 offset_left = 581.0
 offset_top = 696.0
 offset_right = 859.0

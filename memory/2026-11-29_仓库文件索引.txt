@@ -1,0 +1,2026 @@
+《冒牌炼金术士》｜项目文件索引｜2026-11-29（北京时间）
+Git 基线：aa9a959d46914eb2b821f776dbd4a47654e058fd（本地 main）；本机 origin/main 引用：4df714a14c19f541ce13ae2c7840651faecde2dc
+目录范围：MPLJSS 工作区（含隐藏与 Git 忽略文件，排除 .git 对象库等仓库元数据及本索引自身）。
+Git 列依据通过校验和检查的 .git/index；本机列为 Git 索引外、未被忽略且纳入逐项记录的文件。
+本机 QA 副本、引擎缓存、可重建依赖、历史副本与本地存档归入目录汇总。列出的媒体和压缩包以路径与字节大小登记。
+快照中的大小以索引生成时为准。
+实际枚举 17145 个文件；Git 索引 1714 条；逐项 1984 条；本机目录汇总 15161 个。
+逐项类型：LFS 指针 46，文本 1333，资源／其他 605
+
+一、目录概况
+目录	实际枚举	Git 索引	额外逐项	本机汇总	逐项文件主要扩展名
+(根目录)	5	5	0	0	.md 2 .gitattributes 1 .gitignore 1 .ps1 1
+.agents	133	133	0	0	.md 131 .json 1 .js 1
+.codex_tmp	6509	0	0	6509	
+.cursor	2	2	0	0	.mdc 2
+.workbuddy	3	0	0	3	
+00_Doc	211	211	0	0	.png 86 .md 48 .json 25 .txt 19 .jpg 17
+01_Skill	3807	235	0	3572	.md 183 .yaml 11 .json 10 .py 9 .go 8
+02_Prototype	5942	896	2	5044	.import 230 .png 222 .uid 170 .gd 154 .tscn 32
+03_Build	7	2	0	5	.zip 1 .sha256 1
+04_Archive	23	0	0	23	
+04_Web	62	62	0	0	.png 15 .md 14 .html 13 .jpg 9 .json 4
+04_工具与协作	43	38	0	5	.md 38
+ArtSource	293	25	268	0	.png 220 .json 27 .gif 22 .txt 10 .log 10
+memory	54	54	0	0	.md 38 .json 16
+outputs	24	24	0	0	.json 7 .py 4 .xlsx 3 .png 2 .js 2
+scripts	27	27	0	0	.mjs 14 .py 3 .cmd 3 .ps1 3 .json 2
+
+二、本机目录汇总
+目录或类别	文件数
+.codex_tmp	6509
+.workbuddy	3
+01_Skill/installed/sprite-gen	3572
+02_Prototype/AlchemyGodot/.godot	4189
+02_Prototype/AlchemyGodot/Evidence	560
+02_Prototype/AlchemyHD2D	295
+03_Build/HD2D_PC_UI（含本机运行数据）	5
+04_Archive	23
+04_工具与协作（忽略项）	5
+
+三、项目文件逐项索引
+范围	字节	类型	相对路径	文档标题（最多三条）
+Git	7407	文本	.agents/skills/adaptation/references/audiobook.md	Audiobook | Narration Script | Pronunciation
+Git	4099	文本	.agents/skills/adaptation/references/comics-script.md	Comics And Graphic Novel Script | Methods | Length
+Git	5611	文本	.agents/skills/adaptation/references/fountain.md	Screenplay In Fountain | Scene List From Scene Records | Scene List: {Title}
+Git	7843	文本	.agents/skills/adaptation/references/interactive-fiction.md	Interactive Fiction | Branch Map From Scenes | Branch Map: {Title}
+Git	7120	文本	.agents/skills/adaptation/references/picture-book.md	Picture Book | Pagination | Spreads And The CLI Checks
+Git	6487	文本	.agents/skills/adaptation/references/translation.md	Translation | Glossary As Term Base | Second Light
+Git	14536	文本	.agents/skills/adaptation/SKILL.md	Adaptation | Overview | Prerequisites
+Git	1675	文本	.agents/skills/chapter-writing/references/chapter-template.md	Chapter Template | Outline | Chapter Text
+Git	4026	文本	.agents/skills/chapter-writing/references/scene-template.md	Scene Template | Purpose | Sequel
+Git	2844	文本	.agents/skills/chapter-writing/references/writing-guidelines.md	Writing Guidelines | Show, Don't Tell | POV Consistency
+Git	19336	文本	.agents/skills/chapter-writing/SKILL.md	Chapter Writing | Overview | Prerequisites
+Git	5382	文本	.agents/skills/character-management/references/character-template.md	Character Template | died-in: {chapter-NN}  (deceased characters only) | Appearance
+Git	2028	文本	.agents/skills/character-management/references/ensemble-cast.md	Ensemble Cast | Anchor Character | A/B/C Story Braiding
+Git	3402	文本	.agents/skills/character-management/references/relationship-types.md	Relationship Types Reference | Family | Social
+Git	1641	文本	.agents/skills/character-management/references/supporting-characters.md	Supporting Characters | Role Vocabulary | Every Supporting Character Needs
+Git	16599	文本	.agents/skills/character-management/SKILL.md	Character Management | Overview | Prerequisites
+Git	3844	文本	.agents/skills/discovery-drafting/references/dead-ends.md	Cutting Dead Ends | Recognizing a dead end | Cutting procedure
+Git	3915	文本	.agents/skills/discovery-drafting/references/drafting-cadence.md	Drafting Cadence and Sprints | Daily targets | Draft Log
+Git	4611	文本	.agents/skills/discovery-drafting/references/reconcile-loop.md	The Reconcile Loop | The loop (run after every chapter, before the next) | Post-hoc chapter notes
+Git	3075	文本	.agents/skills/discovery-drafting/references/story-kernel.md	The Story Kernel | Kernel contents | Recording the kernel
+Git	8417	文本	.agents/skills/discovery-drafting/SKILL.md	Discovery Drafting | Overview | Prerequisites
+Git	4213	文本	.agents/skills/editorial-review/references/collaboration.md	Collaboration and Backups | Multi-author books | Git workflow
+Git	7235	文本	.agents/skills/editorial-review/references/editor-rounds.md	Editor Rounds and Review Copies | Types of edit | Sending a round
+Git	5988	文本	.agents/skills/editorial-review/references/real-people-and-permissions.md	Real People and Permissions | Real-people pass | Permissions for quoted material
+Git	4582	文本	.agents/skills/editorial-review/references/sensitivity-reader-brief.md	Sensitivity and Authenticity Readers | When to suggest one | Finding and paying readers
+Git	15417	文本	.agents/skills/editorial-review/SKILL.md	Editorial Review | Overview | Prerequisites
+Git	3313	文本	.agents/skills/feedback-triage/references/feedback-template.md	Reader Feedback Template | source: simulated   # only for a reader-panel persona read; omit for a human reader | persona: {persona}  # the reader-panel persona's file id, with source: simulated
+Git	4108	文本	.agents/skills/feedback-triage/references/synthesis-template.md	Synthesis Template | source: simulated   # only when the round is a reader-panel round | Synthesis — Round {N}
+Git	17496	文本	.agents/skills/feedback-triage/SKILL.md	Feedback Triage | Overview | Prerequisites
+Git	13052	文本	.agents/skills/genre-craft/references/comedy.md	Comedy Craft | Escalation | Reversals
+Git	5546	文本	.agents/skills/genre-craft/references/fantasy.md	Fantasy Craft | Quest and journey structure | Magic rules and payoff
+Git	4772	文本	.agents/skills/genre-craft/references/historical.md	Historical Craft | Period voice vs. readability | Anachronism checks
+Git	3094	文本	.agents/skills/genre-craft/references/horror.md	Horror Craft | Dread vs. terror vs. gross-out | The uncanny
+Git	3129	文本	.agents/skills/genre-craft/references/mg-ya.md	MG and YA Craft | Word-count norms | Age-appropriate voice and stakes
+Git	7002	文本	.agents/skills/genre-craft/references/mystery-fair-play.md	Mystery: Fair Play and the Clue Ledger | Fair-play rules | Clue-planting techniques
+Git	3693	文本	.agents/skills/genre-craft/references/romance-beats.md	Romance: Beats and the HEA Contract | The reader contract: HEA / HFN | Beat concepts (paraphrased)
+Git	3672	文本	.agents/skills/genre-craft/references/scifi-pipeline.md	The Sci-Fi Pipeline: Worldbuilding → Plot | The load-bearing test | Rules stated before exploited
+Git	5620	文本	.agents/skills/genre-craft/references/serial-episodic.md	Serial / Episodic Structure | The release schedule | The season/volume goal
+Git	3472	文本	.agents/skills/genre-craft/references/thriller.md	Thriller Craft | The ticking clock (honored once promised) | Power imbalance
+Git	10895	文本	.agents/skills/genre-craft/SKILL.md	Genre Craft | Overview | Prerequisites
+Git	4228	文本	.agents/skills/interactive-fiction/references/choice-graph.md	Choice Graph | Structures | Designing Choices
+Git	6407	文本	.agents/skills/interactive-fiction/references/path-continuity.md	Path Continuity | What The Checker Follows By Path | What Still Reads Chapter Numbers
+Git	13430	文本	.agents/skills/interactive-fiction/SKILL.md	Interactive Fiction | Overview | Prerequisites
+Git	4791	文本	.agents/skills/line-editing/references/copyedit-checklist.md	Copyedit and Proof Checklist | Grammar and usage | Punctuation
+Git	2826	文本	.agents/skills/line-editing/references/edit-note-format.md	Edit Note Format | One edit | A batch
+Git	6252	文本	.agents/skills/line-editing/references/language-conventions.md	Dialogue And Punctuation By Language | Applying it | Conventions by language
+Git	5089	文本	.agents/skills/line-editing/references/line-edit-checklist.md	Line Edit Checklist | Clarity | Precision
+Git	3437	文本	.agents/skills/line-editing/references/read-aloud-guide.md	Read-Aloud Guide | Build the narration script | Listening options
+Git	12911	文本	.agents/skills/line-editing/SKILL.md	Line Editing | Overview | Prerequisites
+Git	1294	文本	.agents/skills/plot-structure/references/arc-template.md	Arc Template | Setup | Rising Action
+Git	2132	文本	.agents/skills/plot-structure/references/mice-quotient.md	MICE Quotient | The Four Thread Types | Thread Rules
+Git	2244	文本	.agents/skills/plot-structure/references/outlining-ladder.md	Outlining Ladder | Rung 1: Premise | Rung 2: Beat Sheet
+Git	492	文本	.agents/skills/plot-structure/references/promise-template.md	Promise Template | Setup | Payoff
+Git	768	文本	.agents/skills/plot-structure/references/question-template.md	Question Template | Question | Evidence
+Git	1701	文本	.agents/skills/plot-structure/references/short-story-form.md	Short Story Form | Record the Form | One Dominant Change
+Git	7600	文本	.agents/skills/plot-structure/references/snowflake.md	Snowflake Method | Step 1: One-Sentence Summary | Step 2: One-Paragraph Summary
+Git	6042	文本	.agents/skills/plot-structure/references/structure-models.md	Story Structure Models Reference | Three-Act Structure | Hero's Journey (Campbell/Vogler)
+Git	16846	文本	.agents/skills/plot-structure/SKILL.md	Plot Structure | Overview | Prerequisites
+Git	4124	文本	.agents/skills/premise-workshop/references/form-choice.md	Form Choice | Count the moving parts | The forms
+Git	3784	文本	.agents/skills/premise-workshop/references/premise-tests.md	Premise Tests | Logline stress tests | Stakes on three levels
+Git	4175	文本	.agents/skills/premise-workshop/references/title-and-comps.md	Titles and Comparable Books | Brainstorm across families | Cut to a shortlist of five
+Git	3656	文本	.agents/skills/premise-workshop/references/what-if-generation.md	What-If Generation | Start from the kind of spark | Angles
+Git	11948	文本	.agents/skills/premise-workshop/SKILL.md	Premise Workshop | Overview | Prerequisites
+Git	4788	文本	.agents/skills/publishing/references/contract-red-flags.md	Contract Red Flags | How To Use | Rights Granted
+Git	5692	文本	.agents/skills/publishing/references/copyright-page.md	Copyright Page | Template | Optional Lines
+Git	9538	文本	.agents/skills/publishing/references/launch-plan.md	Distribution, Pricing, And Launch Plan | Plan File | Launch Plan: {Title}
+Git	8675	文本	.agents/skills/publishing/references/metadata-checklist.md	Metadata Checklist | Fields | ISBNs
+Git	5161	文本	.agents/skills/publishing/references/print-interior.md	Print Interior | Trim Size | Page Count Estimate
+Git	4669	文本	.agents/skills/publishing/references/rights-one-sheet.md	Rights Inventory And One-Sheets | Rights Inventory | Rights: {Title}
+Git	17902	文本	.agents/skills/publishing/SKILL.md	Publishing | Overview | Prerequisites
+Git	1718	文本	.agents/skills/reader-panel/references/continuity-reader.md	Continuity-Minded Reader | Before reading | Read for
+Git	1177	文本	.agents/skills/reader-panel/references/first-page-reader.md	First-Page Reader | Read for | Do not comment on
+Git	1868	文本	.agents/skills/reader-panel/references/genre-reader.md	Target-Genre Reader | Before reading | Read for
+Git	1881	文本	.agents/skills/reader-panel/references/line-editor.md	Line Editor | Before reading | Read for
+Git	2118	文本	.agents/skills/reader-panel/references/sensitivity-reader.md	Sensitivity Persona | Read for | How to write notes
+Git	14372	文本	.agents/skills/reader-panel/SKILL.md	Reader Panel | Overview | Prerequisites
+Git	3907	文本	.agents/skills/research/references/interviews-and-site-visits.md	Interviews and Site Visits | Preparing an interview | Recording an interview
+Git	5766	文本	.agents/skills/research/references/research-practice.md	Research Practice | What needs checking | Forming questions
+Git	10264	文本	.agents/skills/research/SKILL.md	Research | Overview | Prerequisites
+Git	12692	文本	.agents/skills/revision-continuity/references/pass-checklists.md	Revision Pass Checklists | Adding a pass | {Pass name}
+Git	23165	文本	.agents/skills/revision-continuity/SKILL.md	Revision Continuity | Overview | Prerequisites
+Git	4017	文本	.agents/skills/scene-craft/references/deep-pov.md	Deep POV and Psychic Distance | Psychic distance as a zoom level | Checkable deep-POV rules
+Git	3863	文本	.agents/skills/scene-craft/references/dialogue-subtext.md	Dialogue: Subtext and Voice Differentiation | Subtext as a planning input | Dialogue as negotiation
+Git	3201	文本	.agents/skills/scene-craft/references/exposition.md	Exposition Craft | The info-dump warning | Drip-feed
+Git	4223	文本	.agents/skills/scene-craft/references/flashbacks-time.md	Flashbacks and Time Skips | Flashback entry and exit mechanics | The flashback-as-tension-cheat warning
+Git	3274	文本	.agents/skills/scene-craft/references/openings.md	Openings and Character Introductions | In medias res | The first-page hook check
+Git	2870	文本	.agents/skills/scene-craft/references/scene-cards.md	Scene Cards | Card contents | Reordering
+Git	3750	文本	.agents/skills/scene-craft/references/scene-sequel.md	Scene Sequel Mechanics | When a scene needs a sequel | The four beats
+Git	3842	文本	.agents/skills/scene-craft/references/try-fail.md	Try/Fail Cycles and the Five Commandments | Try/Fail cycles | Scene outcomes
+Git	9748	文本	.agents/skills/scene-craft/SKILL.md	Scene Craft | Overview | Prerequisites
+Git	8966	文本	.agents/skills/series-continuity/references/series-bible.md	Series Bible And Multi-Book Pitch | Where the bible lives | Reading the bible
+Git	15688	文本	.agents/skills/series-continuity/SKILL.md	Series Continuity | Overview | When to Use
+Git	5420	文本	.agents/skills/story-init/references/manual-setup.md	Manual Setup | Characters | Registry
+Git	1745	文本	.agents/skills/story-init/references/title-logline.md	Title & Logline | Title Craft | Logline Recipe
+Git	12893	文本	.agents/skills/story-init/SKILL.md	Story Initialization | Overview | When to Use
+Git	9521	文本	.agents/skills/story-maintenance/references/builds.md	Builds | build | html
+Git	3662	文本	.agents/skills/story-maintenance/references/commands.md	Command Catalogue
+Git	26703	文本	.agents/skills/story-maintenance/references/continuity-checks.md	Continuity and Analysis Checks | continuity | Branching books
+Git	7165	文本	.agents/skills/story-maintenance/references/conventions.md	Story Conventions | Files and identifiers | Project files
+Git	12470	文本	.agents/skills/story-maintenance/references/editing-commands.md	Editing Commands | add, rename, and remove | move
+Git	26	文本	.agents/skills/story-maintenance/scripts/package.json	
+Git	1587874	文本	.agents/skills/story-maintenance/scripts/story.js	
+Git	23788	文本	.agents/skills/story-maintenance/SKILL.md	Story Maintenance | Overview | CLI Access
+Git	1998	文本	.agents/skills/submission/references/blurb.md	Blurb And Retailer Description | Template | Blurb: {Title}
+Git	1825	文本	.agents/skills/submission/references/comp-titles.md	Comp Titles | Template | Comp Titles: {Title}
+Git	2845	文本	.agents/skills/submission/references/query-letter.md	Query Letter | Template | Query: {Title}
+Git	10180	文本	.agents/skills/submission/references/short-fiction-markets.md	Short-Fiction Markets | How short-fiction submission differs | Simultaneous and exclusive submissions
+Git	2288	文本	.agents/skills/submission/references/tracker-template.md	Submission Tracker Template | Submission Tracker: {Title} | Summary
+Git	2665	文本	.agents/skills/submission/references/word-count-norms.md	Word-Count Norms | How to report
+Git	17989	文本	.agents/skills/submission/SKILL.md	Submission | Overview | Prerequisites
+Git	3336	文本	.agents/skills/theme-craft/references/antagonist-design.md	Antagonist Design | The worthy opponent | The antagonist believes they are right
+Git	3454	文本	.agents/skills/theme-craft/references/controlling-idea.md	The Controlling Idea | The sentence | The counter-premise
+Git	3941	文本	.agents/skills/theme-craft/references/lie-truth.md	Lie, Truth, Ghost Wound, and Arc Types | The lie and the truth | Arc types
+Git	2868	文本	.agents/skills/theme-craft/references/motif-symbolism.md	Motif and Symbolism | Plant-and-vary | Object-symbol resonance with the ending
+Git	3587	文本	.agents/skills/theme-craft/references/theme-audit.md	Theme Audit | Audit procedure | The five audit questions
+Git	7615	文本	.agents/skills/theme-craft/SKILL.md	Theme Craft | Overview | Prerequisites
+Git	5342	文本	.agents/skills/verse-craft/references/forms.md	Verse Forms | Limerick | Sonnet
+Git	6605	文本	.agents/skills/verse-craft/references/meter-and-scansion.md	Meter and Scansion | Feet | Meters
+Git	3876	文本	.agents/skills/verse-craft/references/rhyme.md	Rhyme | Kinds of rhyme | Scheme notation
+Git	10460	文本	.agents/skills/verse-craft/SKILL.md	Verse Craft | Overview | Prerequisites
+Git	6630	文本	.agents/skills/voice-style/references/prose-checks.md	Prose Checks | Other languages | Limits
+Git	4828	文本	.agents/skills/voice-style/references/style-sheet-guide.md	Style Sheet Guide | Frontmatter | Sections
+Git	12427	文本	.agents/skills/voice-style/SKILL.md	Voice & Style | Overview | Prerequisites
+Git	694	文本	.agents/skills/worldbuilding/references/artifact-template.md	Artifact Template | Description | Function
+Git	6237	文本	.agents/skills/worldbuilding/references/calendars.md	Calendars, Seasons, and Moons | Add the calendar to story.md | Dating scenes
+Git	3501	文本	.agents/skills/worldbuilding/references/economy-logistics.md	Economy, Logistics, and Costs | Prices and wages | Supply lines
+Git	677	文本	.agents/skills/worldbuilding/references/faction-template.md	Faction Template | Purpose | Power Base
+Git	2459	文本	.agents/skills/worldbuilding/references/location-template.md	Location Template | Description | History
+Git	7043	文本	.agents/skills/worldbuilding/references/maps-and-routes.md	Maps and Routes | Recording routes | Setting plausible hours
+Git	3524	文本	.agents/skills/worldbuilding/references/naming-languages.md	Naming Languages | Phonology sketch | Naming rules
+Git	1039	文本	.agents/skills/worldbuilding/references/system-template.md	System Template | Overview | Rules & Limitations
+Git	2874	文本	.agents/skills/worldbuilding/references/world-element-types.md	World Element Types Reference | Magic System | Political System
+Git	15252	文本	.agents/skills/worldbuilding/SKILL.md	Worldbuilding | Overview | Prerequisites
+Git	945	文本	.cursor/rules/planning-sources.mdc	策划正文维护
+Git	782	文本	.cursor/rules/version-boundary.mdc	项目版本状态
+Git	909	文本	.gitattributes	
+Git	8865	文本	.gitignore	
+Git	22388	文本	00_Doc/《冒牌炼金术士》Demo 修改方案.md	《冒牌炼金术士》Demo 修改意见簿 | 1. 四份主策划案与数值配置表：职责和保护边界 | 2. 本轮修改总览
+Git	16738	文本	00_Doc/《冒牌炼金术士》Demo 核心系统修改方案 .md	《冒牌炼金术士》Demo 修改意见簿 V0.2 | ALCH-002：普通材料自由投料、品质概率与技能连锁 | 一、修改目标
+Git	299583	资源／其他	00_Doc/关卡可视化/_qa/layout-desktop.png	
+Git	194655	资源／其他	00_Doc/关卡可视化/_qa/layout-mobile.png	
+Git	265963	资源／其他	00_Doc/关卡可视化/_qa/rules-desktop.png	
+Git	866	文本	00_Doc/关卡可视化/_qa/verification.json	
+Git	42758	文本	00_Doc/关卡可视化/index.html	
+Git	11703	文本	00_Doc/关卡可视化/layout-review-data.json	
+Git	6029	文本	00_Doc/关卡可视化/verify.cjs	
+Git	7798	文本	00_Doc/关卡策划_UE落地记录_2026-10-30.md	关卡策划UE落地记录 · 2026-10-30 | 试玩入口 | 设计与实现对照
+Git	128787	文本	00_Doc/关卡策划_持续确认记录.md	关卡策划 · 持续确认记录 | 一、核心体验与范围 | 二、已确认规则与当前实现
+Git	45769	文本	00_Doc/冒牌炼金术士_Demo关卡策划案_V0.1.md	目录 | 1. 文档目的与范围 | 1.1 本文覆盖
+Git	62943	文本	00_Doc/冒牌炼金术士_Demo战斗策划案.md	《冒牌炼金术士》Demo 战斗策划案 | 版本修订记录 | 目录
+Git	41602	文本	00_Doc/冒牌炼金术士_Demo数值策划案_V0.1.md	《冒牌炼金术士》Demo 数值策划案 | 目录 | 1. 设计目标与数值原则
+Git	65724	文本	00_Doc/冒牌炼金术士_Demo系统策划案_V0.1.md	《冒牌炼金术士》Demo 系统策划案 | 目录 | 1. 文档目的、范围与状态标记
+Git	9514252	资源／其他	00_Doc/冒牌炼金术士商业分析PPT.pptx	
+Git	4301	文本	00_Doc/协作策划/1.2场景.md	1.2 场景 | 2026-11-04 局内随机地图方向
+Git	7725	文本	00_Doc/协作策划/1.4关卡.md	1.4 关卡｜五关与无限地图 | 技能测试场 | 五关分别练什么
+Git	66020	文本	00_Doc/协作策划/1.5系统.md	1.5系统 | 2026-11-29 炼金天赋灰盒 | 2026-11-29 炼金天赋三向界面评审记录
+Git	49749	文本	00_Doc/协作策划/1.6数值.md	1.6数值 | 2026-11-26 Godot 刻印技能起测参数 | 当前 Godot 五关的难度起测参数（2026-11-24）
+Git	10982	文本	00_Doc/协作策划/2026-11-24_新旧策划差异核对.md	新旧策划差异核对 | 阅读依据 | 主要差异
+Git	1211	文本	00_Doc/协作策划/README.md	协作策划
+Git	20929	文本	00_Doc/协作策划/同属性独立技能详细规格.md	冒牌炼金术士同属性独立技能说明 | 配方与玩法总览 | 共用战斗规则
+Git	27889	文本	00_Doc/协作策划/同属性组合技能设计.md	《冒牌炼金术士》同属性固定组合技能设计 | 1. 共用规则 | 2. 首测速查
+Git	10401	文本	00_Doc/协作策划/场景_村庄外围_第一关.md	村庄外围（第一关）｜美术与关卡制作说明 | 1. 这次要做成什么 | 2. 地面与物件怎样搭配
+Git	20791	文本	00_Doc/协作策划/场景_格雷弗德边境村庄.md	格雷弗德边境村庄 | 现行工程：村庄近景与流程入口 · 2026-10-31 | 当前编辑功能：手动碰撞轮廓 · 2026-10-31
+Git	15467	文本	00_Doc/协作策划/天赋系统灰盒落地方案.md	炼金天赋系统灰盒落地方案 | 1. 交付范围 | 2. 入口和操作
+Git	15166	文本	00_Doc/协作策划/天赋系统首版规格.md	炼金天赋首版规格 | 玩家从哪里进入 | 基础天赋
+Git	7087	文本	00_Doc/协作策划/附件/53qcxEAzKDxfSeQ1Lny3iP_Boss_雾界草甸_V01_设计提案.md	独立 Boss 场地提案：雾界草甸 | 设计结论 | 依据与沿用范围
+Git	296503	资源／其他	00_Doc/协作策划/附件/8RNuxiPt8vnVMqevcaDUwo_combat-gap-5-wolai.jpg	
+Git	167666	资源／其他	00_Doc/协作策划/附件/95kZVnLV6MsiR1S5oLV1hG_Boss_雾界草甸_俯视提案_V01.png	
+Git	344390	资源／其他	00_Doc/协作策划/附件/a75zUkndy3xvp63N3eDeby_asset-contact-wolai.jpg	
+Git	344390	资源／其他	00_Doc/协作策划/附件/ahBicEfSsGA1TkaAeNiaZZ_asset-contact-wolai.jpg	
+Git	105062	资源／其他	00_Doc/协作策划/附件/aHrsnVzrpWpinpuMUtz5YE_village-overview-wolai.jpg	
+Git	89688	资源／其他	00_Doc/协作策划/附件/bB1YzwUBCo6bqHbNBwSN7q_outskirts-layout.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/GreyfordReference_approved.png	
+Git	87620	资源／其他	00_Doc/协作策划/附件/pD4t6fSaPTXGRLeG8BAR2H_village-layout.png	
+Git	946397	资源／其他	00_Doc/协作策划/附件/qdDPWUVug7gD6crGPBqCcp_village-concept-wolai.jpg	
+Git	682714	资源／其他	00_Doc/协作策划/附件/st7a57M3aNF8ee28VKokuR_outskirts-concept-wolai.jpg	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordAmbient_4x3.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordAmbient_bridge.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordAmbient_hedge.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordAmbient_overview.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordAmbient_play.png	
+Git	131	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordCollisionEditor.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordFlow_01-village.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordFlow_02-bridge-deck.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordFlow_04-bridge-behind.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordFlow_05-portal-guide.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordFlow_07-boss.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordFlow_countdown-0.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordFlow_countdown-1.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordReference_4x3.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordReference_bridge.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordReference_play.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordReference_well-behind.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordReference_well-front.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordScale_01-village.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordScale_02-bridge-deck.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordScale_03-bridge-front.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordScale_04-bridge-behind.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordScale_05-portal-guide.png	
+Git	131	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordScale_06-confirm-portal.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordScale_07-boss.png	
+Git	131	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordScale_08-boss-skills.png	
+Git	131	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordScale_09-boss-alchemy.png	
+Git	131	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordScale_10-victory.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordScale_11-returned-village.png	
+Git	131	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordScale_boss-texture-export.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordScale_countdown-0.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordScale_countdown-1.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordSpatial_bridge.png	
+Git	131	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordSpatial_compare.jpg	
+Git	131	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordSpatial_contacts_1.jpg	
+Git	131	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordSpatial_contacts_2.jpg	
+Git	131	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordSpatial_contacts_3.jpg	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordSpatial_coverage.jpg	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordVillageCompact_01-village.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordVillageCompact_02-bridge-deck.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordVillageCompact_04-bridge-behind.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordVillageLife_01-village.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordVillageLife_02-bridge-deck.png	
+Git	130	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordVillageLife_layout.png	
+Git	132	LFS 指针	00_Doc/协作策划/附件/UE_GreyfordVillageLife_overview.png	
+Git	49646	资源／其他	00_Doc/协作策划/附件/冒牌炼金术士_同属性独立技能说明_V1.0.docx	
+Git	44098	资源／其他	00_Doc/协作策划/附件/冒牌炼金术士_技能扩展实装方案.docx	
+Git	2462275	资源／其他	00_Doc/参考图/2026-10-28_用户确认_场景斜俯视参考.png	
+Git	649	文本	00_Doc/场景设计/2026-10-30_Greyford/artifact-hashes.json	
+Git	344390	资源／其他	00_Doc/场景设计/2026-10-30_Greyford/asset-contact-wolai.jpg	
+Git	164267	资源／其他	00_Doc/场景设计/2026-10-30_Greyford/Boss_雾界草甸/boss-layout-wolai.jpg	
+Git	167666	资源／其他	00_Doc/场景设计/2026-10-30_Greyford/Boss_雾界草甸/boss-layout.png	
+Git	65286	文本	00_Doc/场景设计/2026-10-30_Greyford/Boss_雾界草甸/README.md	独立 Boss 场地提案：雾界草甸 | 设计结论 | 依据与沿用范围
+Git	5094	文本	00_Doc/场景设计/2026-10-30_Greyford/Boss_雾界草甸/render_plan.py	
+Git	1962008	资源／其他	00_Doc/场景设计/2026-10-30_Greyford/Boss_雾界草甸/UE/01-preparation.png	
+Git	1962301	资源／其他	00_Doc/场景设计/2026-10-30_Greyford/Boss_雾界草甸/UE/02-dash-aiming.png	
+Git	1963185	资源／其他	00_Doc/场景设计/2026-10-30_Greyford/Boss_雾界草甸/UE/03-dash-locked.png	
+Git	1964729	资源／其他	00_Doc/场景设计/2026-10-30_Greyford/Boss_雾界草甸/UE/05-second-wave-lock.png	
+Git	1960447	资源／其他	00_Doc/场景设计/2026-10-30_Greyford/Boss_雾界草甸/UE/06-two-wave-flight.png	
+Git	4557	文本	00_Doc/场景设计/2026-10-30_Greyford/Boss_雾界草甸/UE/verification.json	
+Git	10909	文本	00_Doc/场景设计/2026-10-30_Greyford/Boss_雾界草甸/UI/boss-countdown.html	
+Git	3675	文本	00_Doc/场景设计/2026-10-30_Greyford/flow-integration-verification.json	
+Git	2817	文本	00_Doc/场景设计/2026-10-30_Greyford/implementation-verification.json	
+Git	642	文本	00_Doc/场景设计/2026-10-30_Greyford/layout-validation.json	
+Git	14502	文本	00_Doc/场景设计/2026-10-30_Greyford/layout.json	
+Git	2251	文本	00_Doc/场景设计/2026-10-30_Greyford/outskirts-concept-prompt.txt	
+Git	682714	资源／其他	00_Doc/场景设计/2026-10-30_Greyford/outskirts-concept-wolai.jpg	
+Git	3521872	资源／其他	00_Doc/场景设计/2026-10-30_Greyford/outskirts-concept.png	
+Git	89688	资源／其他	00_Doc/场景设计/2026-10-30_Greyford/outskirts-layout.png	
+Git	20104	文本	00_Doc/场景设计/2026-10-30_Greyford/p1-playtest-verification.json	
+Git	14076	文本	00_Doc/场景设计/2026-10-30_Greyford/p2-combat-visual-verification.json	
+Git	38384	文本	00_Doc/场景设计/2026-10-30_Greyford/scale-verification.json	
+Git	7893	文本	00_Doc/场景设计/2026-10-30_Greyford/scene-proposal.json	
+Git	259	文本	00_Doc/场景设计/2026-10-30_Greyford/verification/collision-editor/editor-check.json	
+Git	113	文本	00_Doc/场景设计/2026-10-30_Greyford/verification/collision-editor/ui-save-reopen.json	
+Git	1842	文本	00_Doc/场景设计/2026-10-30_Greyford/verification/collision-editor/verification.json	
+Git	338	文本	00_Doc/场景设计/2026-10-30_Greyford/verification/combat-result.txt	
+Git	505	文本	00_Doc/场景设计/2026-10-30_Greyford/verification/combat-route.csv	
+Git	178332	资源／其他	00_Doc/场景设计/2026-10-30_Greyford/verification/editor-final-combat.jpg	
+Git	486797	资源／其他	00_Doc/场景设计/2026-10-30_Greyford/verification/keyboard-alchemy.png	
+Git	5745	文本	00_Doc/场景设计/2026-10-30_Greyford/village-compact-verification.json	
+Git	2200	文本	00_Doc/场景设计/2026-10-30_Greyford/village-concept-prompt.txt	
+Git	946397	资源／其他	00_Doc/场景设计/2026-10-30_Greyford/village-concept-wolai.jpg	
+Git	4100153	资源／其他	00_Doc/场景设计/2026-10-30_Greyford/village-concept.png	
+Git	87620	资源／其他	00_Doc/场景设计/2026-10-30_Greyford/village-layout.png	
+Git	1714	文本	00_Doc/场景设计/2026-10-30_Greyford/windows-package-verification.json	
+Git	1298	文本	00_Doc/场景设计/2026-10-30_Greyford/wolai-p1-sync-receipt.json	
+Git	3450	文本	00_Doc/场景设计/2026-10-30_Greyford/wolai-p2-sync-receipt.json	
+Git	56132	文本	00_Doc/工具/GitHubSupport/obsolete-and-retain-objects.json	
+Git	1283	文本	00_Doc/工具/GitHubSupport/提交说明.txt	
+Git	2404	文本	00_Doc/工具/GitHubSupport/清理申请英文.txt	
+Git	2822	文本	00_Doc/工具/旧LFS对象清理核实-2026-10-29.txt	
+Git	3063	文本	00_Doc/工具/本机工作区占用检查-2026-10-28.txt	
+Git	22408	文本	00_Doc/故事/冒牌炼金术士_故事总纲.md	《冒牌炼金术士》故事总纲 | 一、故事概述 | 二、世界背景与主要地点
+Git	18740	文本	00_Doc/故事/第一幕分场大纲.md	《冒牌炼金术士》第一幕分场大纲 | 一、叙事如何进入游戏循环 | 二、第一幕的三个主线战斗节点
+Git	24017	文本	00_Doc/数值/1.6数值_持续设计记录.md	1.6数值 | 一、依据、状态与单位 | 二、体验指标与调参顺序
+Git	11378	文本	00_Doc/数值/品质起测_20261101/analyze.py	
+Git	330	文本	00_Doc/数值/品质起测_20261101/DT_Quality_runtime_snapshot.csv	
+Git	282	文本	00_Doc/数值/品质起测_20261101/DT_Quality_target.csv	
+Git	86994	文本	00_Doc/数值/品质起测_20261101/model.csv	
+Git	642809	文本	00_Doc/数值/品质起测_20261101/model.json	
+Git	5212	文本	00_Doc/数值/品质起测_20261101/README.md	品质起测候选：非运行配置 | 可审阅配置 | 收益口径与取舍
+Git	4970	文本	00_Doc/数值/品质起测_20261101/runtime_bindings_snapshot.json	
+Git	2869877	资源／其他	00_Doc/测试素材/2026-10-27/alchemy-cottage-test.png	
+Git	3262	文本	00_Doc/版本发布/2026-10-31_Windows/bootstrap.checks.txt	
+Git	1443031	资源／其他	00_Doc/版本发布/2026-10-31_Windows/boss-countdown-4x3.png	
+Git	1964836	资源／其他	00_Doc/版本发布/2026-10-31_Windows/boss-second-wave.png	
+Git	3262	文本	00_Doc/版本发布/2026-10-31_Windows/BossPlan-packaged-rules.log.checks.txt	
+Git	75	文本	00_Doc/版本发布/2026-10-31_Windows/BossPlan-packaged-visual.log.checks.txt	
+Git	434	文本	00_Doc/版本发布/2026-10-31_Windows/build.checks.txt	
+Git	149	文本	00_Doc/版本发布/2026-10-31_Windows/coverage.txt	
+Git	135	文本	00_Doc/版本发布/2026-10-31_Windows/packaged-layout-smoke.log.checks.txt	
+Git	2890	文本	00_Doc/版本发布/2026-10-31_Windows/README.md	Windows 试玩版历史验收记录 · 2026-10-31 | 本轮验证
+Git	3015	文本	00_Doc/版本发布/2026-10-31_Windows/release-verification.json	
+Git	4159	文本	00_Doc/版本发布/2026-10-31_Windows/spatial-packaged-flow-tall.log.checks.txt	
+Git	4159	文本	00_Doc/版本发布/2026-10-31_Windows/spatial-packaged-flow-wide.log.checks.txt	
+Git	15903	文本	00_Doc/版本发布/2026-10-31_Windows/spatial-packaged-spatial.log.checks.txt	
+Git	216	文本	00_Doc/版本发布/2026-10-31_Windows/validation.checks.txt	
+Git	1517896	资源／其他	00_Doc/版本发布/2026-10-31_Windows/village.png	
+Git	2587	文本	00_Doc/版本更新日志/2026-10-28_Demo更新日志_QQ群版.txt	
+Git	27758	文本	00_Doc/系统/1.5系统_持续设计记录.md	1.5系统 | 一、系统目标与整体循环 | 二、当前系统盘点与证据边界
+Git	4507	文本	00_Doc/系统/ALCH-002_技能分配草案.md	ALCH-002 七组用途与21技能分配草案 | 映射变化与必要效果调整 | 尚不能视为通过的设计检查
+Git	4625	文本	00_Doc/系统/ALCH-002_规则确认与实施补充.md	ALCH-002 规则确认与实施补充 | 首次教学 | 品质、概率与连锁
+Git	11279	文本	00_Doc/系统/《冒牌炼金术士》Demo 主界面系统.md	《冒牌炼金术士》主界面系统策划案 | 一、系统设计目标 | 二、主界面整体布局
+Git	17291	文本	00_Doc/系统/《冒牌炼金术士》Demo 核心系统修改方案 .md	《冒牌炼金术士》Demo 修改意见簿 V0.2 | ALCH-002：普通材料自由投料、品质概率与技能连锁 | 一、修改目标
+Git	58087	资源／其他	00_Doc/系统/冒牌炼金术士_V1.1_局内素材带出与局外炼金流程修订执行方案.docx	
+Git	2724888	资源／其他	00_Doc/系统/冒牌炼金术士_局内战斗HUD系统调整与交互落地方案.docx	
+Git	225847	资源／其他	00_Doc/系统/冒牌炼金术士_炼丹UI与交互系统策划案 (1).docx	
+Git	55522	资源／其他	00_Doc/系统/冒牌炼金术士_炼金能力与技能联动系统策划案_V1.0.docx	
+Git	6327	文本	00_Doc/系统/局内突发事件与商人方案_2026-10-29.txt	
+Git	11758	文本	00_Doc/系统/当前实际实现盘点_2026-11-22.md	当前实际实现盘点 | 1. 当前可走通的玩家流程 | 2. 已实际接入的系统与内容
+Git	3495	文本	00_Doc/美术/序章绘本/storyboard/README.md	序章八画｜图片总览 | 01／她的笑 | 02／先吃这一口
+Git	1352	文本	00_Doc/美术/序章绘本/storyboard/scene-01.md	序章01｜她的笑 | 画面与旁白 | 未来演出提示
+Git	2908701	资源／其他	00_Doc/美术/序章绘本/storyboard/scene-01.png	
+Git	1361	文本	00_Doc/美术/序章绘本/storyboard/scene-02.md	序章02｜先吃这一口 | 画面与旁白 | 未来演出提示
+Git	3330804	资源／其他	00_Doc/美术/序章绘本/storyboard/scene-02.png	
+Git	1355	文本	00_Doc/美术/序章绘本/storyboard/scene-03.md	序章03｜门边的小观察者 | 画面与旁白 | 未来演出提示
+Git	2940690	资源／其他	00_Doc/美术/序章绘本/storyboard/scene-03.png	
+Git	1391	文本	00_Doc/美术/序章绘本/storyboard/scene-04.md	序章04｜动静倒不小 | 画面与旁白 | 未来演出提示
+Git	3137942	资源／其他	00_Doc/美术/序章绘本/storyboard/scene-04.png	
+Git	1373	文本	00_Doc/美术/序章绘本/storyboard/scene-05.md	序章05｜一起蹲下来 | 画面与旁白 | 未来演出提示
+Git	3038222	资源／其他	00_Doc/美术/序章绘本/storyboard/scene-05.png	
+Git	1352	文本	00_Doc/美术/序章绘本/storyboard/scene-06.md	序章06｜集市里的小声音 | 画面与旁白 | 未来演出提示
+Git	3401222	资源／其他	00_Doc/美术/序章绘本/storyboard/scene-06.png	
+Git	1367	文本	00_Doc/美术/序章绘本/storyboard/scene-07.md	序章07｜那晚还没睡 | 画面与旁白 | 未来演出提示
+Git	3358031	资源／其他	00_Doc/美术/序章绘本/storyboard/scene-07.png	
+Git	1346	文本	00_Doc/美术/序章绘本/storyboard/scene-08.md	序章08｜妈妈？ | 画面与旁白 | 未来演出提示
+Git	3137736	资源／其他	00_Doc/美术/序章绘本/storyboard/scene-08.png	
+Git	10733	文本	00_Doc/美术/序章绘本/Style_Bible.md	《冒牌炼金术士》序章绘本 Style Bible | 1. 核心观感 | 2. 纸面、线条与明暗
+Git	32763	文本	00_Doc/美术/序章绘本/制作记录/序章八画_生图记录.json	
+Git	37133	文本	00_Doc/美术/序章绘本/制作记录/生成记录.json	
+Git	691439	资源／其他	00_Doc/美术/序章绘本/参考/莉莉塔_用户原始三视图.jpg	
+Git	4358565	资源／其他	00_Doc/美术/序章绘本/参考/风格参考_01_单色排线.png	
+Git	3306225	资源／其他	00_Doc/美术/序章绘本/参考/风格参考_02_书页排版.png	
+Git	4505428	资源／其他	00_Doc/美术/序章绘本/参考/风格参考_03_特殊彩色.png	
+Git	7192	文本	00_Doc/美术/序章绘本/序章构图与节奏.md	序章构图与节奏 | 构图原则 | 八画方案
+Git	7014	文本	00_Doc/美术/序章绘本/探索/旧彩色方案/Style_Bible.md	《冒牌炼金术士》序章绘本 Style Bible | 1. 画面基调 | 2. 角色基准
+Git	2606991	资源／其他	00_Doc/美术/序章绘本/探索/旧彩色方案/画面/P01_多了一只小碗.png	
+Git	2832344	资源／其他	00_Doc/美术/序章绘本/探索/旧彩色方案/画面/P02_有用的草好看的花.png	
+Git	2584642	资源／其他	00_Doc/美术/序章绘本/探索/旧彩色方案/画面/P03_合药与蜂蜜_已弃用.png	
+Git	2913840	资源／其他	00_Doc/美术/序章绘本/探索/旧彩色方案/画面/P04_回家_已弃用.png	
+Git	2218959	资源／其他	00_Doc/美术/序章绘本/探索/旧彩色方案/角色/格蕾丝_34岁_绘本基准.png	
+Git	2386637	资源／其他	00_Doc/美术/序章绘本/探索/旧彩色方案/角色/格蕾丝_42岁_绘本基准.png	
+Git	2760591	资源／其他	00_Doc/美术/序章绘本/探索/旧彩色方案/角色/莉莉塔_14岁_绘本基准.png	
+Git	2542650	资源／其他	00_Doc/美术/序章绘本/探索/旧彩色方案/角色/莉莉塔_6岁_绘本基准.png	
+Git	968706	资源／其他	00_Doc/美术/序章绘本/探索/纯轮廓试验/格蕾丝_纯轮廓.png	
+Git	735163	资源／其他	00_Doc/美术/序章绘本/探索/纯轮廓试验/莉莉塔_纯轮廓.png	
+Git	4445	文本	00_Doc/美术/序章绘本/角色/grace.md	格蕾丝｜绘本角色设计规格 | 来源 | 设计意图与身份
+Git	4546	文本	00_Doc/美术/序章绘本/角色/lilita.md	莉莉塔｜绘本角色设计规格 | 来源 | 设计意图与身份
+Git	1558121	资源／其他	00_Doc/美术/序章绘本/角色/格蕾丝_排线风格候选.png	
+Git	1681568	资源／其他	00_Doc/美术/序章绘本/角色/莉莉塔_排线风格候选.png	
+Git	3728	文本	00_Doc/美术/序章绘本/验证/验证记录.md	画风与构图验证状态 | 本轮交付核对 | 历史探索（本轮未复用为正式画面）
+Git	18354	文本	01_Skill/awesome-gamedev-agent-skills-install.json	
+Git	2292	文本	01_Skill/awesome-gamedev-agent-skills-使用说明.txt	
+Git	140642	资源／其他	01_Skill/frameronin-codex-skill.zip	
+Git	5811	资源／其他	01_Skill/gameplay-creative-director.zip	
+Git	25939	文本	01_Skill/installed/animators-survival-kit/SKILL.md	The Animator's Survival Kit -- Professional Workflow | Decision Flowchart | When to Use This Skill
+Git	17879	文本	01_Skill/installed/awesome-gamedev-agent-skills/ai-behavior-trees-utility-ai/references/behavior-tree-core.md	Behavior Tree core — Blackboard, nodes, leaves, composites, decorators | Blackboard — the shared state system | The node base and status
+Git	5928	文本	01_Skill/installed/awesome-gamedev-agent-skills/ai-behavior-trees-utility-ai/references/best-practices-and-pitfalls.md	Best practices & pitfalls — performance, memory, hybrid AI | Memory management | Performance & profiling
+Git	8149	文本	01_Skill/installed/awesome-gamedev-agent-skills/ai-behavior-trees-utility-ai/references/practical-examples.md	Practical examples — guard AI, villager needs, hybrid agent | 1. Enemy guard — Patrol → Combat behavior tree | 2. Villager needs — Utility AI
+Git	8739	文本	01_Skill/installed/awesome-gamedev-agent-skills/ai-behavior-trees-utility-ai/references/utility-ai-system.md	Utility AI system — curves, considerations, evaluator | Response-curve library | Considerations — one fact, one curve
+Git	9412	文本	01_Skill/installed/awesome-gamedev-agent-skills/ai-behavior-trees-utility-ai/SKILL.md	Behavior Trees & Utility AI | When to use | Core workflow
+Git	5227	文本	01_Skill/installed/awesome-gamedev-agent-skills/audio-design/references/adaptive-music.md	Adaptive (dynamic) music | Vertical layering | Keep N stem players in sync (same position), and fade volumes by intensity.
+Git	9752	文本	01_Skill/installed/awesome-gamedev-agent-skills/audio-design/SKILL.md	Audio design | When to use | Core workflow
+Git	11893	文本	01_Skill/installed/awesome-gamedev-agent-skills/bevy-ecs/references/queries-and-scheduling.md	Bevy queries & scheduling detail (0.20) | Query anatomy | Avoiding conflicting access
+Git	10428	文本	01_Skill/installed/awesome-gamedev-agent-skills/bevy-ecs/SKILL.md	Bevy ECS | When to use | Core workflow
+Git	5845	文本	01_Skill/installed/awesome-gamedev-agent-skills/camera-systems/references/follow-and-framing.md	Follow & framing — depth for `camera-systems` | 1. Why `1 - exp(-rate*dt)` (frame-rate-independent smoothing) | 2. Full 2D rig: deadzone + look-ahead + bounds
+Git	9413	文本	01_Skill/installed/awesome-gamedev-agent-skills/camera-systems/SKILL.md	Camera systems | When to use | Core workflow
+Git	6358	文本	01_Skill/installed/awesome-gamedev-agent-skills/card-game/references/effect-resolution.md	Card effect resolution and structure (depth) | 1. Effects as data + an interpreter | A handful of ops cover most card games. Extend deliberately.
+Git	7231	文本	01_Skill/installed/awesome-gamedev-agent-skills/card-game/SKILL.md	Card Game | When to use | Core loop
+Git	235	文本	01_Skill/installed/awesome-gamedev-agent-skills/create-game-assets/agents/openai.yaml	
+Git	900	文本	01_Skill/installed/awesome-gamedev-agent-skills/create-game-assets/assets/art-direction-brief.md	Art direction brief | Game frame | Visual system
+Git	1010	文本	01_Skill/installed/awesome-gamedev-agent-skills/create-game-assets/assets/asset-manifest.json	
+Git	3945	文本	01_Skill/installed/awesome-gamedev-agent-skills/create-game-assets/references/art-direction.md	Art direction and consistency | Describe a system, not a mood word | Build a visual target
+Git	2652	文本	01_Skill/installed/awesome-gamedev-agent-skills/create-game-assets/references/provenance.md	Asset rights and provenance | Record per shipped asset | Decision rules
+Git	4305	文本	01_Skill/installed/awesome-gamedev-agent-skills/create-game-assets/references/raster-pipeline.md	Raster, sprite, tile, background, and UI pipeline | Sprites and animation | Tiles and repeatable textures
+Git	3216	文本	01_Skill/installed/awesome-gamedev-agent-skills/create-game-assets/references/three-d-pipeline.md	3D concept-to-runtime pipeline | Default pipeline | Geometry gates
+Git	5532	文本	01_Skill/installed/awesome-gamedev-agent-skills/create-game-assets/scripts/asset_report.py	
+Git	3441	文本	01_Skill/installed/awesome-gamedev-agent-skills/create-game-assets/scripts/build_preview_sheet.py	
+Git	16	文本	01_Skill/installed/awesome-gamedev-agent-skills/create-game-assets/scripts/requirements.txt	
+Git	8289	文本	01_Skill/installed/awesome-gamedev-agent-skills/create-game-assets/SKILL.md	Create Game Assets | Core workflow | Choose the production path
+Git	233	文本	01_Skill/installed/awesome-gamedev-agent-skills/defold-core/agents/openai.yaml	
+Git	7047	文本	01_Skill/installed/awesome-gamedev-agent-skills/defold-core/references/build-and-run.md	Build and run with Bob (Defold 1.14.0) | Get the tools | Commands
+Git	7690	文本	01_Skill/installed/awesome-gamedev-agent-skills/defold-core/references/file-formats.md	Defold file formats (1.14.0) | game.project | .input_binding
+Git	30335	文本	01_Skill/installed/awesome-gamedev-agent-skills/defold-core/scripts/check_defold_project.py	
+Git	13188	文本	01_Skill/installed/awesome-gamedev-agent-skills/defold-core/SKILL.md	Defold Core | When to use | Workflow
+Git	5811	文本	01_Skill/installed/awesome-gamedev-agent-skills/dialogue-systems/references/ink-and-yarn.md	Ink and Yarn Spinner — syntax cheat sheet | Side-by-side | Ink essentials
+Git	5674	文本	01_Skill/installed/awesome-gamedev-agent-skills/dialogue-systems/references/runner.md	A custom dialogue runner | Graph schema | Variable store and expression evaluation
+Git	8101	文本	01_Skill/installed/awesome-gamedev-agent-skills/dialogue-systems/SKILL.md	Dialogue systems | When to use | Core workflow
+Git	211	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/agents/openai.yaml	
+Git	5311	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/assets/ci/github-actions.yml	
+Git	1795	资源／其他	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/assets/starter/assets.go	
+Git	2615	资源／其他	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/assets/starter/game.go	
+Git	3296	资源／其他	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/assets/starter/input.go	
+Git	1949	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/assets/starter/licenses/Go-Fonts.txt	
+Git	1793	资源／其他	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/assets/starter/main.go	
+Git	6147	资源／其他	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/assets/starter/scenes.go	
+Git	1783	资源／其他	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/assets/starter/sound.go	
+Git	945	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/assets/starter/web/index.html	
+Git	4919	资源／其他	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/assets/starter/world/world.go	
+Git	3888	资源／其他	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/assets/starter/world/world_test.go	
+Git	11657	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/references/architecture-and-testing.md	Architecture and testing | Package layout | Scenes
+Git	4340	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/references/assets-and-animation.md	Assets that belong to one game | Establish shared visual rules and integration data | Keep animation registration stable
+Git	7131	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/references/audio.md	Audio | Rules | Effects and music
+Git	4282	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/references/ci-and-release.md	CI and release automation | Workflow asset and its limits | Version stamping and traceability
+Git	8345	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/references/design-and-quality.md	Design and finish a game | Establish the product before choosing systems | Choose structure from the game
+Git	12659	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/references/gameplay-systems.md	Gameplay systems: tweens, animation, particles, juice, Tiled maps, physics | Tweens and easing | Animation state
+Git	9432	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/references/input.md	Input | Rules | Actions instead of keys
+Git	5612	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/references/monetization.md	Ads, purchases and store services | Pick the integration actually needed | Game-side contract
+Git	7569	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/references/networking.md	Networking and multiplayer | Choose the model from latency and trust requirements | Fixed simulation and determinism
+Git	3912	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/references/playtest-diagnostics.md	Observe interactions, not just screenshots | Define a scenario with intermediate outcomes | Pair rendered evidence with actual state
+Git	7789	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/references/project-and-builds.md	Project setup and builds | Requirements | New project
+Git	6843	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/references/publishing-and-platforms.md	Publishing and platforms | Target selection | Windows
+Git	11085	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/references/rendering.md	Rendering | Images are GPU resources | Transforms
+Git	14584	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/references/text-and-ui.md	Text and UI | Fonts | Drawing and alignment
+Git	12798	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/references/tilemaps.md	Tiled maps | Finite orthogonal JSON subset
+Git	16763	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/scripts/check_ebitengine.py	
+Git	6732	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/scripts/new_game.py	
+Git	9067	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/scripts/package_macos_app.py	
+Git	11936	文本	01_Skill/installed/awesome-gamedev-agent-skills/ebitengine-game/SKILL.md	Ebitengine game | Delivery workflow | Starting a project
+Git	6114	文本	01_Skill/installed/awesome-gamedev-agent-skills/fps-shooter/references/shooting-and-feel.md	FPS shooting model and feel (depth) | 1. Hitscan vs. projectile | 2. Hitscan shot
+Git	6834	文本	01_Skill/installed/awesome-gamedev-agent-skills/fps-shooter/SKILL.md	FPS Shooter | When to use | Core loop
+Git	5779	文本	01_Skill/installed/awesome-gamedev-agent-skills/game-ai/references/behavior-trees.md	Behavior trees, FSMs, and the blackboard | Node taxonomy | Stateful composites and RUNNING
+Git	6312	文本	01_Skill/installed/awesome-gamedev-agent-skills/game-ai/references/pathfinding.md	Pathfinding: A* in full | Complete A* (engine-neutral Python) | Heuristics by movement type
+Git	8494	文本	01_Skill/installed/awesome-gamedev-agent-skills/game-ai/SKILL.md	Game AI: decisions, steering, and pathfinding | When to use | Core workflow
+Git	6268	文本	01_Skill/installed/awesome-gamedev-agent-skills/game-feel/references/feedback-recipes.md	Feedback recipes — depth for `game-feel` | 1. The trauma model (why shake feels good) | 1D value-noise-ish sampler without an addon: layered sines at incommensurate rates.
+Git	9694	文本	01_Skill/installed/awesome-gamedev-agent-skills/game-feel/SKILL.md	Game feel (juice) | When to use | Core principle: feedback is layered and exaggerated
+Git	9073	文本	01_Skill/installed/awesome-gamedev-agent-skills/game-jam/SKILL.md	Game Jam | When to use | Core workflow
+Git	7789	文本	01_Skill/installed/awesome-gamedev-agent-skills/game-ui-ux/references/layout-and-flow.md	Layout, scaling & flow — depth for `game-ui-ux` | 1. Scaling modes per engine | 2. Safe-area math
+Git	10257	文本	01_Skill/installed/awesome-gamedev-agent-skills/game-ui-ux/SKILL.md	Game UI/UX | When to use | Core workflow
+Git	3597	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-2d-movement/references/controller-recipes.md	2D controller recipes (Godot 4.7) | Variable jump height (release to cut the jump short) | Jump buffering (press slightly before landing still jumps)
+Git	6431	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-2d-movement/SKILL.md	Godot 2D Movement (4.x) | When to use | Core workflow
+Git	4434	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-3d-essentials/references/scene-and-environment.md	3D scene & environment reference (Godot 4.7) | Transform3D | Camera3D
+Git	6093	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-3d-essentials/SKILL.md	Godot 3D Essentials (4.x) | When to use | Core workflow
+Git	4780	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-animation/references/animation-tree-and-tween.md	AnimationTree & Tween reference (Godot 4.7) | AnimationPlayer essentials | AnimationTree nodes
+Git	6117	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-animation/SKILL.md	Godot Animation (4.x) | When to use | Core workflow
+Git	4034	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-audio/references/buses-and-effects.md	Audio buses & effects reference (Godot 4.7) | The bus layout | AudioServer API
+Git	5668	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-audio/SKILL.md	Godot Audio (4.x) | When to use | Core workflow
+Git	4410	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-csharp/references/csharp-setup-and-interop.md	Godot C# setup & interop reference (Godot 4.7 .NET) | Project setup | Export attributes
+Git	6949	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-csharp/SKILL.md	Godot C# / .NET (4.x) | When to use | Core workflow
+Git	4985	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-export/references/presets-and-cli.md	Export presets & CLI reference (Godot 4.7) | export_presets.cfg | Useful command-line flags
+Git	6150	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-export/SKILL.md	Godot Export & Builds (4.x) | When to use | Core workflow
+Git	10067	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-gdscript-headless-testing/SKILL.md	Godot GDScript headless testing (4.x) | When to use | Workflow
+Git	3972	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-gdscript/references/annotations-and-typing.md	GDScript annotations & typing reference (Godot 4.7) | Common export annotations | Other annotations
+Git	5858	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-gdscript/SKILL.md	Godot GDScript (4.x) | When to use | Core workflow
+Git	6153	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-multiplayer/references/replication-and-rpc.md	Replication & RPC reference (Godot 4.7) | The @rpc annotation in full | MultiplayerSpawner
+Git	7697	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-multiplayer/SKILL.md	Godot Multiplayer (4.x high-level) | When to use | Core workflow
+Git	3089	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-nodes-scenes/references/tree-and-instancing.md	Scene tree & instancing reference (Godot 4.7) | Node paths | Loading and instancing
+Git	56167	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-nodes-scenes/scripts/check_godot_project.py	
+Git	6753	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-nodes-scenes/SKILL.md	Godot Nodes & Scenes (4.x) | When to use | Core workflow
+Git	4256	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-physics/references/bodies-and-queries.md	Physics bodies & space queries reference (Godot 4.7) | Body type cheat sheet | Collision layer/mask helpers
+Git	9113	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-physics/SKILL.md	Godot Physics (4.x, 2D + 3D) | When to use | Core workflow
+Git	3887	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-resources/references/resource-patterns.md	Resource patterns reference (Godot 4.7) | File formats | Threaded (background) loading
+Git	5590	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-resources/SKILL.md	Godot Resources (4.x) | When to use | Core workflow
+Git	4186	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-shaders/references/shading-language.md	Godot Shading Language reference (Godot 4.7) | Shader types and processor functions | Common built-ins
+Git	6056	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-shaders/SKILL.md	Godot Shaders (4.x) | When to use | Core workflow
+Git	4882	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-signals-groups/references/signal-patterns.md	Signal & group patterns reference (Godot 4.7) | Connection flags | bind vs unbind
+Git	5452	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-signals-groups/SKILL.md	Godot Signals & Groups (4.x) | When to use | Core workflow
+Git	4189	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-tilemap/references/tileset-and-terrains.md	TileSet & terrains reference (Godot 4.7) | TileSet sources | Per-tile data layers
+Git	6218	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-tilemap/SKILL.md	Godot TileMap (4.7 TileMapLayer) | When to use | Core workflow
+Git	5167	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-ui-control/references/layout-and-theming.md	Control layout & theming reference (Godot 4.7) | Anchors and offsets | Container types
+Git	6329	文本	01_Skill/installed/awesome-gamedev-agent-skills/godot-ui-control/SKILL.md	Godot UI / Control nodes (4.x) | When to use | Core workflow
+Git	5300	文本	01_Skill/installed/awesome-gamedev-agent-skills/input-systems/references/buffering-and-accessibility.md	Input buffering, game feel, devices, and accessibility | Buffering and coyote time, tuned | Jump feel (where input meets physics)
+Git	11124	文本	01_Skill/installed/awesome-gamedev-agent-skills/input-systems/SKILL.md	Input systems | When to use | Core workflow
+Git	6410	文本	01_Skill/installed/awesome-gamedev-agent-skills/itch-publish/references/butler-ci.md	butler: CI/CD, full flag reference, and the update-check API | 1. Authentication for CI (`BUTLER_API_KEY`) | 2. Installing butler in CI (use `broth`, not the page link)
+Git	9228	文本	01_Skill/installed/awesome-gamedev-agent-skills/itch-publish/SKILL.md	itch.io Publish (butler) | When to use | Core workflow
+Git	4594	文本	01_Skill/installed/awesome-gamedev-agent-skills/level-design/references/pacing-and-flow.md	Pacing, flow, teaching, and guidance | The difficulty / tension curve | The teaching loop (mechanic introduction)
+Git	9076	文本	01_Skill/installed/awesome-gamedev-agent-skills/level-design/SKILL.md	Level design | When to use | Core workflow
+Git	11596	资源／其他	01_Skill/installed/awesome-gamedev-agent-skills/LICENSE	
+Git	4799	文本	01_Skill/installed/awesome-gamedev-agent-skills/love2d-core/references/state-stack.md	Screen state stack (LÖVE 11.5) | `state_stack.lua` | Wiring it in `main.lua`
+Git	6912	文本	01_Skill/installed/awesome-gamedev-agent-skills/love2d-core/SKILL.md	LÖVE (Love2D) Core | When to use | Core workflow
+Git	898	资源／其他	01_Skill/installed/awesome-gamedev-agent-skills/NOTICE	
+Git	7469	文本	01_Skill/installed/awesome-gamedev-agent-skills/performance-optimization/references/profiling-and-budgets.md	Profiling & budgets — depth for `performance-optimization` | 1. CPU-vs-GPU triage (decide before you fix) | 2. Per-engine profiler quick start
+Git	10265	文本	01_Skill/installed/awesome-gamedev-agent-skills/performance-optimization/SKILL.md	Performance optimization | When to use | The golden rule: measure first, never guess
+Git	6540	文本	01_Skill/installed/awesome-gamedev-agent-skills/phaser-arcade-physics/references/bodies-and-collision.md	Arcade body anatomy & collision detail (Phaser 4.2) | Dynamic vs static bodies | Movement properties
+Git	8388	文本	01_Skill/installed/awesome-gamedev-agent-skills/phaser-arcade-physics/SKILL.md	Phaser 4 Arcade Physics | When to use | Core workflow
+Git	4408	文本	01_Skill/installed/awesome-gamedev-agent-skills/phaser-core/references/scene-flow.md	Phaser scene flow (Phaser 4.2; core lifecycle also applies to 3.90) | Lifecycle order | Transition verbs
+Git	9270	文本	01_Skill/installed/awesome-gamedev-agent-skills/phaser-core/SKILL.md	Phaser 4 Core | When to use | Core workflow
+Git	5977	文本	01_Skill/installed/awesome-gamedev-agent-skills/physics-tuning/references/timestep-and-ccd.md	Fixed timestep, interpolation, CCD, and stability | Why a fixed timestep | The accumulator loop (engine-neutral)
+Git	8872	文本	01_Skill/installed/awesome-gamedev-agent-skills/physics-tuning/SKILL.md	Physics tuning | When to use | Core workflow
+Git	6268	文本	01_Skill/installed/awesome-gamedev-agent-skills/pixijs-rendering/references/assets-and-display.md	PixiJS v8 assets & display objects | The `Assets` system (v8) | Texture settings
+Git	10207	文本	01_Skill/installed/awesome-gamedev-agent-skills/pixijs-rendering/SKILL.md	PixiJS 8.22 Rendering | When to use | Core workflow
+Git	7255	文本	01_Skill/installed/awesome-gamedev-agent-skills/platformer/references/feel-tuning.md	Platformer feel tuning (depth) | 1. Deriving jump physics | airtime shortens; the arc looks like a fast, weighty drop after a quick pop up.
+Git	7809	文本	01_Skill/installed/awesome-gamedev-agent-skills/platformer/SKILL.md	Platformer | When to use | Core loop
+Git	7850	文本	01_Skill/installed/awesome-gamedev-agent-skills/procedural-gen/references/dungeon-generation.md	Dungeon and level generation | A. Rooms and corridors | B. BSP (binary space partitioning)
+Git	4514	文本	01_Skill/installed/awesome-gamedev-agent-skills/procedural-gen/references/noise.md	Noise for terrain, biomes, and scatter | Frequency and wavelength | Octaves (fractal Brownian motion)
+Git	8803	文本	01_Skill/installed/awesome-gamedev-agent-skills/procedural-gen/SKILL.md	Procedural generation | When to use | Core workflow
+Git	6143	文本	01_Skill/installed/awesome-gamedev-agent-skills/prototype-fast/SKILL.md	Prototype Fast | When to use | Core workflow
+Git	6026	文本	01_Skill/installed/awesome-gamedev-agent-skills/puzzle/references/board-and-resolution.md	Puzzle board models and resolution (depth) | 1. Match-3 full resolution | 2. Deadlock detection and reshuffle (match-3)
+Git	7398	文本	01_Skill/installed/awesome-gamedev-agent-skills/puzzle/SKILL.md	Puzzle | When to use | Core loop
+Git	4365	文本	01_Skill/installed/awesome-gamedev-agent-skills/pygame-core/references/sprites-and-collision.md	pygame sprites, collision & media (pygame-ce 2.5+) | Group variants | Collision functions
+Git	8016	文本	01_Skill/installed/awesome-gamedev-agent-skills/pygame-core/SKILL.md	pygame Core | When to use | Core workflow
+Git	213	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-characters/agents/openai.yaml	
+Git	2673	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-characters/references/lifecycle-and-animation.md	Character lifecycle and animation verification | Durable player, replaceable character | Custom character checklist
+Git	9194	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-characters/SKILL.md	Roblox characters | When to use | Workflow
+Git	6864	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-datastores/references/sessions-and-limits.md	Roblox DataStores: sessions, limits & metadata (current engine) | Session locking (preventing duplicate / clobbered data) | Versioning & metadata
+Git	9225	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-datastores/SKILL.md	Roblox DataStores | When to use | Core workflow
+Git	4936	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-luau/references/client-server.md	Roblox client/server model & communication (current engine) | Where code runs | RemoteEvent vs RemoteFunction
+Git	9846	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-luau/SKILL.md	Roblox Luau Scripting | When to use | Core workflow
+Git	210	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-networking/agents/openai.yaml	
+Git	3734	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-networking/references/validation-and-testing.md	Roblox remote validation and multi-client testing | Contract worksheet | Validation order
+Git	12690	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-networking/SKILL.md	Roblox networking | When to use | Workflow
+Git	203	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-physics/agents/openai.yaml	
+Git	3492	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-physics/references/queries-and-ownership.md	Roblox physics queries, collision policy, and ownership | Separate the three flags | Query selection
+Git	8906	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-physics/SKILL.md	Roblox physics | When to use | Decide the system first
+Git	226	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-studio-workflow/agents/openai.yaml	
+Git	4579	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-studio-workflow/references/studio-verification.md	Roblox Studio verification evidence | Select modes by risk | Evidence record
+Git	11275	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-studio-workflow/SKILL.md	Roblox Studio workflow | When to use | Workflow
+Git	194	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-ui/agents/openai.yaml	
+Git	12454	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-ui/assets/inventory-quality-test.model.json	
+Git	241	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-ui/assets/inventory-quality-test.project.json	
+Git	4915	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-ui/references/input-navigation.md	Roblox UI input, selection, and motion | Control contract | Selection graph
+Git	7086	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-ui/references/responsive-layout.md	Responsive Roblox UI | Choose structure before coordinates | Roblox layout primitives
+Git	12906	文本	01_Skill/installed/awesome-gamedev-agent-skills/roblox-ui/SKILL.md	Roblox UI | When to use | Workflow
+Git	6864	文本	01_Skill/installed/awesome-gamedev-agent-skills/roguelike/references/generation-fov-loot.md	Roguelike generation, FOV, and loot (depth) | 1. Dungeon generation approaches | Place non-overlapping rooms, then connect their centers with L-shaped tunnels.
+Git	8148	文本	01_Skill/installed/awesome-gamedev-agent-skills/roguelike/SKILL.md	Roguelike | When to use | What makes it a roguelike (design anchor)
+Git	225	文本	01_Skill/installed/awesome-gamedev-agent-skills/router/agents/openai.yaml	
+Git	6649	文本	01_Skill/installed/awesome-gamedev-agent-skills/router/references/engine-detection.md	Engine detection — full project fingerprint | Detect the installed version | Disambiguation rules (must-handle ambiguities)
+Git	14197	文本	01_Skill/installed/awesome-gamedev-agent-skills/router/references/routing-table.md	Full routing table — every authored skill | Engine skills | Disciplines (`skills/disciplines/`) — cross-engine concepts, load **with** the engine skill
+Git	17466	文本	01_Skill/installed/awesome-gamedev-agent-skills/router/SKILL.md	Master Router — Game-Development Skill Dispatcher | When to use | Routing algorithm
+Git	5298	文本	01_Skill/installed/awesome-gamedev-agent-skills/rpg/references/stats-combat-quests.md	RPG stats, combat, and quests (depth) | 1. Stat block: base, derived, and modifiers | Base attributes (what leveling/allocation changes)
+Git	6711	文本	01_Skill/installed/awesome-gamedev-agent-skills/rpg/SKILL.md	RPG | When to use | Core loop
+Git	6446	文本	01_Skill/installed/awesome-gamedev-agent-skills/save-systems/references/versioning-and-migration.md	Save versioning, migration, and robustness | The version field is non-negotiable | The migration chain
+Git	9432	文本	01_Skill/installed/awesome-gamedev-agent-skills/save-systems/SKILL.md	Save systems | When to use | Core workflow
+Git	8228	文本	01_Skill/installed/awesome-gamedev-agent-skills/shader-programming/references/effects.md	Shader effects and GLSL↔HLSL mapping | GLSL ↔ HLSL quick reference | 2D sprite outline (sample the alpha neighborhood)
+Git	8530	文本	01_Skill/installed/awesome-gamedev-agent-skills/shader-programming/SKILL.md	Shader programming (cross-engine) | When to use | Core workflow
+Git	10824	文本	01_Skill/installed/awesome-gamedev-agent-skills/steam-publish/references/steampipe-build-scripts.md	SteamPipe: advanced build scripts, branches, CI/CD, troubleshooting | 1. App build script with separate depot scripts | 2. Running builds (per platform)
+Git	46847	文本	01_Skill/installed/awesome-gamedev-agent-skills/steam-publish/scripts/check_steam_build.py	
+Git	14506	文本	01_Skill/installed/awesome-gamedev-agent-skills/steam-publish/SKILL.md	Steam Publish (Steamworks + SteamPipe) | When to use | Prerequisites (do these once, in order)
+Git	5192	文本	01_Skill/installed/awesome-gamedev-agent-skills/survival-crafting/references/needs-and-crafting.md	Survival needs, crafting trees, and building (depth) | 1. Needs model | Rates as fraction of max per real second (tune so a day cycle has meaningful pressure).
+Git	8004	文本	01_Skill/installed/awesome-gamedev-agent-skills/survival-crafting/SKILL.md	Survival Crafting | When to use | Core loop
+Git	5531	文本	01_Skill/installed/awesome-gamedev-agent-skills/threejs-gltf-loading/references/loaders-and-animation.md	three.js glTF: loaders, compression & animation detail (r186) | Compression: DRACO, Meshopt, KTX2 | Async loading with a progress bar
+Git	8742	文本	01_Skill/installed/awesome-gamedev-agent-skills/threejs-gltf-loading/SKILL.md	three.js glTF Loading | When to use | Core workflow
+Git	6181	文本	01_Skill/installed/awesome-gamedev-agent-skills/threejs-materials-lighting/references/materials-lights-table.md	three.js materials, lights & IBL reference (r155+) | Material cheat-sheet | Light types
+Git	8090	文本	01_Skill/installed/awesome-gamedev-agent-skills/threejs-materials-lighting/SKILL.md	three.js Materials & Lighting | When to use | Core workflow
+Git	4981	文本	01_Skill/installed/awesome-gamedev-agent-skills/threejs-scene-setup/references/scene-graph.md	three.js scene graph, cameras & cleanup (r150+) | Coordinates & conventions | The Object3D hierarchy
+Git	8577	文本	01_Skill/installed/awesome-gamedev-agent-skills/threejs-scene-setup/SKILL.md	three.js Scene Setup | When to use | Core workflow
+Git	6153	文本	01_Skill/installed/awesome-gamedev-agent-skills/tower-defense/references/balancing.md	Tower defense balancing and pathing (depth) | 1. Representing the path | Waypoint following (pseudocode). Spend this step's whole move distance, carrying any
+Git	7025	文本	01_Skill/installed/awesome-gamedev-agent-skills/tower-defense/SKILL.md	Tower Defense | When to use | Core loop
+Git	3533	文本	01_Skill/installed/awesome-gamedev-agent-skills/unity-animation/references/blend-trees-and-ik.md	Blend trees, layers & humanoid IK (Unity 6.3 LTS) | Blend trees | Animation layers + Avatar Masks
+Git	6351	文本	01_Skill/installed/awesome-gamedev-agent-skills/unity-animation/SKILL.md	Unity Animation (Animator / Mecanim) | When to use | Core workflow
+Git	6624	文本	01_Skill/installed/awesome-gamedev-agent-skills/unity-build-pipeline/references/ci-build-script.md	CI / headless build script (Unity 6.3 LTS) | A parameterised build method | Invoking from CI
+Git	8320	文本	01_Skill/installed/awesome-gamedev-agent-skills/unity-build-pipeline/SKILL.md	Unity Build Pipeline | When to use | Core workflow
+Git	6214	文本	01_Skill/installed/awesome-gamedev-agent-skills/unity-csharp-scripting/references/lifecycle-and-coroutines.md	MonoBehaviour lifecycle & coroutines (Unity 6.3 LTS) | Execution order (the parts that matter for gameplay) | Coroutine yield instructions
+Git	37642	文本	01_Skill/installed/awesome-gamedev-agent-skills/unity-csharp-scripting/scripts/check_unity_project.py	
+Git	8083	文本	01_Skill/installed/awesome-gamedev-agent-skills/unity-csharp-scripting/SKILL.md	Unity C# Scripting (MonoBehaviour) | When to use | Core workflow
+Git	3667	文本	01_Skill/installed/awesome-gamedev-agent-skills/unity-input-system/references/rebinding.md	Interactive rebinding & local multiplayer (Input System 1.x) | Interactive rebinding ("press a key to rebind") | Saving & loading rebinds
+Git	8144	文本	01_Skill/installed/awesome-gamedev-agent-skills/unity-input-system/SKILL.md	Unity Input System (new) | When to use | Core workflow
+Git	8259	文本	01_Skill/installed/awesome-gamedev-agent-skills/unity-navmesh/SKILL.md	Unity NavMesh (AI Navigation) | When to use | Core workflow
+Git	3576	文本	01_Skill/installed/awesome-gamedev-agent-skills/unity-physics/references/raycasting-and-joints.md	Raycasting variants & joints (Unity 6.3 LTS PhysX) | LayerMask bit math | Cast variants
+Git	10571	文本	01_Skill/installed/awesome-gamedev-agent-skills/unity-physics/SKILL.md	Unity Physics (Rigidbody / PhysX) | When to use | Core workflow
+Git	4029	文本	01_Skill/installed/awesome-gamedev-agent-skills/unity-scriptableobjects/references/event-channels.md	Event channels & runtime sets (Unity 6.3 LTS ScriptableObjects) | Event channel (publisher/subscriber with no direct references) | Runtime set / registry (a shared, live collection)
+Git	6750	文本	01_Skill/installed/awesome-gamedev-agent-skills/unity-scriptableobjects/SKILL.md	Unity ScriptableObject Architecture | When to use | Core workflow
+Git	6781	文本	01_Skill/installed/awesome-gamedev-agent-skills/unity-tilemap-2d/SKILL.md	Unity 2D Tilemap | When to use | Core workflow
+Git	6688	文本	01_Skill/installed/awesome-gamedev-agent-skills/unreal-behavior-trees/references/custom-bttask.md	Custom BTTask in C++ (UE 5.8) | Instant task (returns immediately) | Latent task (finishes over time)
+Git	6600	文本	01_Skill/installed/awesome-gamedev-agent-skills/unreal-behavior-trees/SKILL.md	Unreal Behavior Trees | When to use | Core workflow
+Git	4056	文本	01_Skill/installed/awesome-gamedev-agent-skills/unreal-blueprints/references/communication.md	Blueprint communication: Cast vs Interface vs Event Dispatcher (UE 5.8) | Decision guide | Casting — the cost
+Git	6206	文本	01_Skill/installed/awesome-gamedev-agent-skills/unreal-blueprints/SKILL.md	Unreal Blueprints (Visual Scripting) | When to use | Core workflow
+Git	4519	文本	01_Skill/installed/awesome-gamedev-agent-skills/unreal-cpp-gameplay/references/components-and-gc.md	Components, garbage collection & replication primer (UE 5.8 C++) | Creating and attaching components | Garbage collection ownership (the #1 newcomer crash)
+Git	6549	文本	01_Skill/installed/awesome-gamedev-agent-skills/unreal-cpp-gameplay/SKILL.md	Unreal C++ Gameplay | When to use | Core workflow
+Git	4983	文本	01_Skill/installed/awesome-gamedev-agent-skills/unreal-enhanced-input/references/cpp-setup.md	Enhanced Input — complete C++ Character (UE 5.8) | Header | Source
+Git	6784	文本	01_Skill/installed/awesome-gamedev-agent-skills/unreal-enhanced-input/SKILL.md	Unreal Enhanced Input | When to use | Core workflow
+Git	6482	文本	01_Skill/installed/awesome-gamedev-agent-skills/unreal-niagara/SKILL.md	Unreal Niagara VFX | When to use | Core workflow
+Git	7143	文本	01_Skill/installed/awesome-gamedev-agent-skills/unreal-packaging/SKILL.md	Unreal Packaging & Cooking | When to use | Core workflow
+Git	5408	文本	01_Skill/installed/awesome-gamedev-agent-skills/visual-novel/references/script-and-flow.md	Visual novel script model and flow (depth) | 1. The script data model | 2. Route structures
+Git	8383	文本	01_Skill/installed/awesome-gamedev-agent-skills/visual-novel/SKILL.md	Visual Novel | When to use | Core loop
+Git	332	文本	01_Skill/installed/gameplay-creative-director/agents/openai.yaml	
+Git	2274	文本	01_Skill/installed/gameplay-creative-director/references/mechanic-lenses.md	机制创意的变换方法 | 检查融合是否成立 | 检查涌现是否可靠
+Git	1666	文本	01_Skill/installed/gameplay-creative-director/references/prototype-validation.md	原型与体验验证 | 原型选择 | 假设与观测
+Git	4341	文本	01_Skill/installed/gameplay-creative-director/SKILL.md	玩法创意导演 | 确定设计空间 | 从机制产生创意
+Git	343	文本	01_Skill/installed/senior-game-systems-designer/agents/openai.yaml	
+Git	2657	文本	01_Skill/installed/senior-game-systems-designer/references/economy-and-balance.md	经济与数值建模 | 存量与流量 | 成长与强度
+Git	2072	文本	01_Skill/installed/senior-game-systems-designer/references/system-contracts.md	可实现的系统规则 | 一条规则应回答的问题 | 规则表达示例
+Git	4579	文本	01_Skill/installed/senior-game-systems-designer/SKILL.md	资深系统策划 | 建立问题边界 | 先画出循环与依赖
+Git	2457	文本	01_Skill/README.md	项目对应的 Skill 原件 | Story Skills
+Git	617	文本	01_Skill/rife-windows-install.json	
+Git	6407	资源／其他	01_Skill/senior-game-systems-designer.zip	
+Git	51101351	资源／其他	01_Skill/sprite-gen-3.5.0-source.zip	
+Git	1009	文本	01_Skill/sprite-gen-install.json	
+Git	547	文本	01_Skill/sprite-gen-source-original.json	
+Git	5617	文本	01_Skill/sprite-gen-使用说明.txt	
+Git	1054	文本	01_Skill/sprite-gen.ps1	
+Git	18237	文本	01_Skill/story-skills-install.json	
+Git	1093	资源／其他	01_Skill/story-skills/LICENSE	
+Git	25795	文本	01_Skill/story-skills/README.md	Quick start | The continuity engine | Prefer an app?
+Git	1651	文本	01_Skill/vibe-game-ui-install-status.json	
+Git	680	文本	01_Skill/video-tools-install.json	
+Git	20	文本	02_Prototype/AlchemyGodot/.gitignore	
+Git	143866	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/bridge_server.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/bridge_server.gd.uid	
+Git	1964	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/core/bridge_port.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/core/bridge_port.gd.uid	
+Git	2227	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/core/runtime_override.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/core/runtime_override.gd.uid	
+Git	31818	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/editor/file_ops.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/editor/file_ops.gd.uid	
+Git	2581	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/editor/game_relay.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/editor/game_relay.gd.uid	
+Git	8002	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/editor/import_ops.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/editor/import_ops.gd.uid	
+Git	14228	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/editor/script_ops.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/editor/script_ops.gd.uid	
+Git	16179	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/editor/shader_ops.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/editor/shader_ops.gd.uid	
+Git	1214	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/export_plugin.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/export_plugin.gd.uid	
+Git	1093	资源／其他	02_Prototype/AlchemyGodot/addons/godot_mcp/LICENSE	
+Git	252	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/plugin.cfg	
+Git	4425	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/plugin.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/plugin.gd.uid	
+Git	11076	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/mcp_runtime.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/mcp_runtime.gd.uid	
+Git	14267	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_hold.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_hold.gd.uid	
+Git	70633	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_input.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_input.gd.uid	
+Git	42325	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_live.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_live.gd.uid	
+Git	6348	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_output.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_output.gd.uid	
+Git	13648	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_probe.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_probe.gd.uid	
+Git	9864	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_project.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_project.gd.uid	
+Git	8175	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_record.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_record.gd.uid	
+Git	5269	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_registry.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_registry.gd.uid	
+Git	702	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_result.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_result.gd.uid	
+Git	13635	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_script.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_script.gd.uid	
+Git	36238	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_view.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/addons/godot_mcp/runtime/ops/rt_view.gd.uid	
+Git	17085	文本	02_Prototype/AlchemyGodot/addons/level_layout/catalog_dock.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/addons/level_layout/catalog_dock.gd.uid	
+Git	7540	文本	02_Prototype/AlchemyGodot/addons/level_layout/enemy_wave_dock.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/level_layout/enemy_wave_dock.gd.uid	
+Git	3346	文本	02_Prototype/AlchemyGodot/addons/level_layout/map_preview.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/level_layout/map_preview.gd.uid	
+Git	164	文本	02_Prototype/AlchemyGodot/addons/level_layout/plugin.cfg	
+Git	10711	文本	02_Prototype/AlchemyGodot/addons/level_layout/plugin.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/level_layout/plugin.gd.uid	
+Git	4979	文本	02_Prototype/AlchemyGodot/addons/picture_book/canvas.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/picture_book/canvas.gd.uid	
+Git	315	文本	02_Prototype/AlchemyGodot/addons/picture_book/editor.tscn	
+Git	2318	文本	02_Prototype/AlchemyGodot/addons/picture_book/page_card.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/picture_book/page_card.gd.uid	
+Git	170	文本	02_Prototype/AlchemyGodot/addons/picture_book/plugin.cfg	
+Git	1366	文本	02_Prototype/AlchemyGodot/addons/picture_book/plugin.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/picture_book/plugin.gd.uid	
+Git	8860	文本	02_Prototype/AlchemyGodot/addons/picture_book/README.md	绘本编辑器 · 图文时间轴 | 制作一本绘本 | 运行时与范围
+Git	5732	文本	02_Prototype/AlchemyGodot/addons/picture_book/timeline.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/addons/picture_book/timeline.gd.uid	
+Git	30411	文本	02_Prototype/AlchemyGodot/addons/picture_book/workspace.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/picture_book/workspace.gd.uid	
+Git	309	文本	02_Prototype/AlchemyGodot/addons/story_editor/editor.tscn	
+Git	180	文本	02_Prototype/AlchemyGodot/addons/story_editor/plugin.cfg	
+Git	1213	文本	02_Prototype/AlchemyGodot/addons/story_editor/plugin.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/addons/story_editor/plugin.gd.uid	
+Git	5511	文本	02_Prototype/AlchemyGodot/addons/story_editor/README.md	剧情编辑器 · 第一版 | 打开 | 操作闭环
+Git	20383	文本	02_Prototype/AlchemyGodot/addons/story_editor/workspace.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/addons/story_editor/workspace.gd.uid	
+Git	401864	资源／其他	02_Prototype/AlchemyGodot/art/art_cauldron.png	
+Git	944	文本	02_Prototype/AlchemyGodot/art/art_cauldron.png.import	
+Git	226560	资源／其他	02_Prototype/AlchemyGodot/art/boss_corruption.png	
+Git	953	文本	02_Prototype/AlchemyGodot/art/boss_corruption.png.import	
+Git	339123	资源／其他	02_Prototype/AlchemyGodot/art/bush.png	
+Git	918	文本	02_Prototype/AlchemyGodot/art/bush.png.import	
+Git	425635	资源／其他	02_Prototype/AlchemyGodot/art/button_hover.png	
+Git	944	文本	02_Prototype/AlchemyGodot/art/button_hover.png.import	
+Git	403029	资源／其他	02_Prototype/AlchemyGodot/art/button_normal.png	
+Git	947	文本	02_Prototype/AlchemyGodot/art/button_normal.png.import	
+Git	381934	资源／其他	02_Prototype/AlchemyGodot/art/button_pressed.png	
+Git	950	文本	02_Prototype/AlchemyGodot/art/button_pressed.png.import	
+Git	423104	资源／其他	02_Prototype/AlchemyGodot/art/cobblestone.png	
+Git	941	文本	02_Prototype/AlchemyGodot/art/cobblestone.png.import	
+Git	4285	资源／其他	02_Prototype/AlchemyGodot/art/coin.png	
+Git	920	文本	02_Prototype/AlchemyGodot/art/coin.png.import	
+Git	5500195	资源／其他	02_Prototype/AlchemyGodot/art/cover.png	
+Git	923	文本	02_Prototype/AlchemyGodot/art/cover.png.import	
+Git	295894	资源／其他	02_Prototype/AlchemyGodot/art/crates.png	
+Git	926	文本	02_Prototype/AlchemyGodot/art/crates.png.import	
+Git	289347	资源／其他	02_Prototype/AlchemyGodot/art/dirt.png	
+Git	920	文本	02_Prototype/AlchemyGodot/art/dirt.png.import	
+Git	84353	资源／其他	02_Prototype/AlchemyGodot/art/enemies/bat.png	
+Git	924	文本	02_Prototype/AlchemyGodot/art/enemies/bat.png.import	
+Git	98255	资源／其他	02_Prototype/AlchemyGodot/art/enemies/mushroom.png	
+Git	940	文本	02_Prototype/AlchemyGodot/art/enemies/mushroom.png.import	
+Git	57090	资源／其他	02_Prototype/AlchemyGodot/art/enemies/reactions/bat.png	
+Git	935	文本	02_Prototype/AlchemyGodot/art/enemies/reactions/bat.png.import	
+Git	191152	资源／其他	02_Prototype/AlchemyGodot/art/enemies/reactions/boss.png	
+Git	937	文本	02_Prototype/AlchemyGodot/art/enemies/reactions/boss.png.import	
+Git	91565	资源／其他	02_Prototype/AlchemyGodot/art/enemies/reactions/mushroom.png	
+Git	950	文本	02_Prototype/AlchemyGodot/art/enemies/reactions/mushroom.png.import	
+Git	66657	资源／其他	02_Prototype/AlchemyGodot/art/enemies/reactions/skeleton.png	
+Git	950	文本	02_Prototype/AlchemyGodot/art/enemies/reactions/skeleton.png.import	
+Git	58289	资源／其他	02_Prototype/AlchemyGodot/art/enemies/reactions/slime.png	
+Git	941	文本	02_Prototype/AlchemyGodot/art/enemies/reactions/slime.png.import	
+Git	58633	资源／其他	02_Prototype/AlchemyGodot/art/enemies/reactions/spider.png	
+Git	944	文本	02_Prototype/AlchemyGodot/art/enemies/reactions/spider.png.import	
+Git	70729	资源／其他	02_Prototype/AlchemyGodot/art/enemies/reactions/water_spirit.png	
+Git	962	文本	02_Prototype/AlchemyGodot/art/enemies/reactions/water_spirit.png.import	
+Git	68502	资源／其他	02_Prototype/AlchemyGodot/art/enemies/reactions/wolf.png	
+Git	938	文本	02_Prototype/AlchemyGodot/art/enemies/reactions/wolf.png.import	
+Git	97547	资源／其他	02_Prototype/AlchemyGodot/art/enemies/skeleton.png	
+Git	939	文本	02_Prototype/AlchemyGodot/art/enemies/skeleton.png.import	
+Git	60793	资源／其他	02_Prototype/AlchemyGodot/art/enemies/slime.png	
+Git	931	文本	02_Prototype/AlchemyGodot/art/enemies/slime.png.import	
+Git	81603	资源／其他	02_Prototype/AlchemyGodot/art/enemies/spider.png	
+Git	933	文本	02_Prototype/AlchemyGodot/art/enemies/spider.png.import	
+Git	100023	资源／其他	02_Prototype/AlchemyGodot/art/enemies/water_spirit.png	
+Git	952	文本	02_Prototype/AlchemyGodot/art/enemies/water_spirit.png.import	
+Git	94041	资源／其他	02_Prototype/AlchemyGodot/art/enemies/wolf.png	
+Git	928	文本	02_Prototype/AlchemyGodot/art/enemies/wolf.png.import	
+Git	280	资源／其他	02_Prototype/AlchemyGodot/art/enemy0.png	
+Git	926	文本	02_Prototype/AlchemyGodot/art/enemy0.png.import	
+Git	246	资源／其他	02_Prototype/AlchemyGodot/art/enemy1.png	
+Git	926	文本	02_Prototype/AlchemyGodot/art/enemy1.png.import	
+Git	231	资源／其他	02_Prototype/AlchemyGodot/art/enemy2.png	
+Git	926	文本	02_Prototype/AlchemyGodot/art/enemy2.png.import	
+Git	247	资源／其他	02_Prototype/AlchemyGodot/art/enemy3.png	
+Git	926	文本	02_Prototype/AlchemyGodot/art/enemy3.png.import	
+Git	207653	资源／其他	02_Prototype/AlchemyGodot/art/fence.png	
+Git	923	文本	02_Prototype/AlchemyGodot/art/fence.png.import	
+Git	10837	资源／其他	02_Prototype/AlchemyGodot/art/fx/frost_ring.png	
+Git	941	文本	02_Prototype/AlchemyGodot/art/fx/frost_ring.png.import	
+Git	398039	资源／其他	02_Prototype/AlchemyGodot/art/grass.png	
+Git	923	文本	02_Prototype/AlchemyGodot/art/grass.png.import	
+Git	104510	资源／其他	02_Prototype/AlchemyGodot/art/icon_dew.png	
+Git	932	文本	02_Prototype/AlchemyGodot/art/icon_dew.png.import	
+Git	101479	资源／其他	02_Prototype/AlchemyGodot/art/icon_fire_powder.png	
+Git	956	文本	02_Prototype/AlchemyGodot/art/icon_fire_powder.png.import	
+Git	112574	资源／其他	02_Prototype/AlchemyGodot/art/icon_magic_shard.png	
+Git	956	文本	02_Prototype/AlchemyGodot/art/icon_magic_shard.png.import	
+Git	108966	资源／其他	02_Prototype/AlchemyGodot/art/idle_back.png	
+Git	934	文本	02_Prototype/AlchemyGodot/art/idle_back.png.import	
+Git	117941	资源／其他	02_Prototype/AlchemyGodot/art/idle_front.png	
+Git	938	文本	02_Prototype/AlchemyGodot/art/idle_front.png.import	
+Git	96627	资源／其他	02_Prototype/AlchemyGodot/art/idle_side.png	
+Git	935	文本	02_Prototype/AlchemyGodot/art/idle_side.png.import	
+Git	1031151	资源／其他	02_Prototype/AlchemyGodot/art/lilita_back.png	
+Git	941	文本	02_Prototype/AlchemyGodot/art/lilita_back.png.import	
+Git	1142809	资源／其他	02_Prototype/AlchemyGodot/art/lilita_front.png	
+Git	944	文本	02_Prototype/AlchemyGodot/art/lilita_front.png.import	
+Git	3111379	资源／其他	02_Prototype/AlchemyGodot/art/lilita_motion/back.png	
+Git	934	文本	02_Prototype/AlchemyGodot/art/lilita_motion/back.png.import	
+Git	3374637	资源／其他	02_Prototype/AlchemyGodot/art/lilita_motion/front.png	
+Git	936	文本	02_Prototype/AlchemyGodot/art/lilita_motion/front.png.import	
+Git	2982639	资源／其他	02_Prototype/AlchemyGodot/art/lilita_motion/side.png	
+Git	933	文本	02_Prototype/AlchemyGodot/art/lilita_motion/side.png.import	
+Git	870234	资源／其他	02_Prototype/AlchemyGodot/art/lilita_motion/sprite_gen_sheet.png	
+Git	970	文本	02_Prototype/AlchemyGodot/art/lilita_motion/sprite_gen_sheet.png.import	
+Git	1639546	资源／其他	02_Prototype/AlchemyGodot/art/lilita_motion/sprite_sheet.png	
+Git	958	文本	02_Prototype/AlchemyGodot/art/lilita_motion/sprite_sheet.png.import	
+Git	1086591	资源／其他	02_Prototype/AlchemyGodot/art/lilita_side.png	
+Git	940	文本	02_Prototype/AlchemyGodot/art/lilita_side.png.import	
+Git	367511	资源／其他	02_Prototype/AlchemyGodot/art/oak.png	
+Git	917	文本	02_Prototype/AlchemyGodot/art/oak.png.import	
+Git	484036	资源／其他	02_Prototype/AlchemyGodot/art/panel_ornate.png	
+Git	944	文本	02_Prototype/AlchemyGodot/art/panel_ornate.png.import	
+Git	2906	资源／其他	02_Prototype/AlchemyGodot/art/pixelfx/Hit_FrontColor.png	
+Git	957	文本	02_Prototype/AlchemyGodot/art/pixelfx/Hit_FrontColor.png.import	
+Git	18808	资源／其他	02_Prototype/AlchemyGodot/art/pixelfx/Hit_FrontLight.png	
+Git	957	文本	02_Prototype/AlchemyGodot/art/pixelfx/Hit_FrontLight.png.import	
+Git	1115	资源／其他	02_Prototype/AlchemyGodot/art/pixelfx/LICENSE	
+Git	1709	文本	02_Prototype/AlchemyGodot/art/pixelfx/manifest.json	
+Git	390	文本	02_Prototype/AlchemyGodot/art/pixelfx/NOTICE.md	Notices
+Git	495572	资源／其他	02_Prototype/AlchemyGodot/art/pixelfx/Poison_BackColor.png	
+Git	963	文本	02_Prototype/AlchemyGodot/art/pixelfx/Poison_BackColor.png.import	
+Git	494730	资源／其他	02_Prototype/AlchemyGodot/art/pixelfx/Poison_BackLight.png	
+Git	964	文本	02_Prototype/AlchemyGodot/art/pixelfx/Poison_BackLight.png.import	
+Git	277133	资源／其他	02_Prototype/AlchemyGodot/art/pixelfx/Poison_FrontColor.png	
+Git	967	文本	02_Prototype/AlchemyGodot/art/pixelfx/Poison_FrontColor.png.import	
+Git	189954	资源／其他	02_Prototype/AlchemyGodot/art/pixelfx/Poison_FrontLight.png	
+Git	967	文本	02_Prototype/AlchemyGodot/art/pixelfx/Poison_FrontLight.png.import	
+Git	8299	资源／其他	02_Prototype/AlchemyGodot/art/pixelfx/Portal_BackColor.png	
+Git	964	文本	02_Prototype/AlchemyGodot/art/pixelfx/Portal_BackColor.png.import	
+Git	90367	资源／其他	02_Prototype/AlchemyGodot/art/pixelfx/Portal_FrontColor.png	
+Git	966	文本	02_Prototype/AlchemyGodot/art/pixelfx/Portal_FrontColor.png.import	
+Git	757480	资源／其他	02_Prototype/AlchemyGodot/art/pixelfx/Portal_FrontLight.png	
+Git	967	文本	02_Prototype/AlchemyGodot/art/pixelfx/Portal_FrontLight.png.import	
+Git	134691	资源／其他	02_Prototype/AlchemyGodot/art/regions/capital_05/ground.png	
+Git	945	文本	02_Prototype/AlchemyGodot/art/regions/capital_05/ground.png.import	
+Git	20026	资源／其他	02_Prototype/AlchemyGodot/art/regions/capital_05/prop_a.png	
+Git	945	文本	02_Prototype/AlchemyGodot/art/regions/capital_05/prop_a.png.import	
+Git	58110	资源／其他	02_Prototype/AlchemyGodot/art/regions/capital_05/prop_b.png	
+Git	945	文本	02_Prototype/AlchemyGodot/art/regions/capital_05/prop_b.png.import	
+Git	129004	资源／其他	02_Prototype/AlchemyGodot/art/regions/greyford_01/ground.png	
+Git	946	文本	02_Prototype/AlchemyGodot/art/regions/greyford_01/ground.png.import	
+Git	95497	资源／其他	02_Prototype/AlchemyGodot/art/regions/greyford_01/prop_a.png	
+Git	946	文本	02_Prototype/AlchemyGodot/art/regions/greyford_01/prop_a.png.import	
+Git	41408	资源／其他	02_Prototype/AlchemyGodot/art/regions/greyford_01/prop_b.png	
+Git	946	文本	02_Prototype/AlchemyGodot/art/regions/greyford_01/prop_b.png.import	
+Git	138478	资源／其他	02_Prototype/AlchemyGodot/art/regions/manor_03/ground.png	
+Git	943	文本	02_Prototype/AlchemyGodot/art/regions/manor_03/ground.png.import	
+Git	57708	资源／其他	02_Prototype/AlchemyGodot/art/regions/manor_03/prop_a.png	
+Git	943	文本	02_Prototype/AlchemyGodot/art/regions/manor_03/prop_a.png.import	
+Git	54147	资源／其他	02_Prototype/AlchemyGodot/art/regions/manor_03/prop_b.png	
+Git	943	文本	02_Prototype/AlchemyGodot/art/regions/manor_03/prop_b.png.import	
+Git	141258	资源／其他	02_Prototype/AlchemyGodot/art/regions/pilgrimage_04/ground.png	
+Git	948	文本	02_Prototype/AlchemyGodot/art/regions/pilgrimage_04/ground.png.import	
+Git	38119	资源／其他	02_Prototype/AlchemyGodot/art/regions/pilgrimage_04/prop_a.png	
+Git	947	文本	02_Prototype/AlchemyGodot/art/regions/pilgrimage_04/prop_a.png.import	
+Git	54586	资源／其他	02_Prototype/AlchemyGodot/art/regions/pilgrimage_04/prop_b.png	
+Git	948	文本	02_Prototype/AlchemyGodot/art/regions/pilgrimage_04/prop_b.png.import	
+Git	135310	资源／其他	02_Prototype/AlchemyGodot/art/regions/trade_road_02/ground.png	
+Git	948	文本	02_Prototype/AlchemyGodot/art/regions/trade_road_02/ground.png.import	
+Git	46374	资源／其他	02_Prototype/AlchemyGodot/art/regions/trade_road_02/prop_a.png	
+Git	948	文本	02_Prototype/AlchemyGodot/art/regions/trade_road_02/prop_a.png.import	
+Git	67943	资源／其他	02_Prototype/AlchemyGodot/art/regions/trade_road_02/prop_b.png	
+Git	947	文本	02_Prototype/AlchemyGodot/art/regions/trade_road_02/prop_b.png.import	
+Git	374	资源／其他	02_Prototype/AlchemyGodot/art/stone.png	
+Git	922	文本	02_Prototype/AlchemyGodot/art/stone.png.import	
+Git	1169	资源／其他	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/button_default.png	
+Git	967	文本	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/button_default.png.import	
+Git	1183	资源／其他	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/button_disabled.png	
+Git	970	文本	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/button_disabled.png.import	
+Git	1161	资源／其他	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/button_focus.png	
+Git	961	文本	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/button_focus.png.import	
+Git	1166	资源／其他	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/button_hover.png	
+Git	961	文本	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/button_hover.png.import	
+Git	1177	资源／其他	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/button_pressed.png	
+Git	966	文本	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/button_pressed.png.import	
+Git	53894	资源／其他	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/panel_ornate_9.png	
+Git	967	文本	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/panel_ornate_9.png.import	
+Git	275381	资源／其他	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/panel_secondary.png	
+Git	969	文本	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/panel_secondary.png.import	
+Git	989	资源／其他	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/skill_slot.png	
+Git	955	文本	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/skill_slot.png.import	
+Git	125236	资源／其他	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/title_plaque.png	
+Git	960	文本	02_Prototype/AlchemyGodot/art/ui/alchemy_figma/title_plaque.png.import	
+Git	153396	资源／其他	02_Prototype/AlchemyGodot/art/ui/combat/icon_alchemy.png	
+Git	953	文本	02_Prototype/AlchemyGodot/art/ui/combat/icon_alchemy.png.import	
+Git	110957	资源／其他	02_Prototype/AlchemyGodot/art/ui/combat/icon_coin.png	
+Git	945	文本	02_Prototype/AlchemyGodot/art/ui/combat/icon_coin.png.import	
+Git	177381	资源／其他	02_Prototype/AlchemyGodot/art/ui/combat/icon_skill_bag.png	
+Git	960	文本	02_Prototype/AlchemyGodot/art/ui/combat/icon_skill_bag.png.import	
+Git	115105	资源／其他	02_Prototype/AlchemyGodot/art/ui/combat/icon_skull.png	
+Git	948	文本	02_Prototype/AlchemyGodot/art/ui/combat/icon_skull.png.import	
+Git	64915	资源／其他	02_Prototype/AlchemyGodot/art/ui/combat/keycap.png	
+Git	935	文本	02_Prototype/AlchemyGodot/art/ui/combat/keycap.png.import	
+Git	1366	资源／其他	02_Prototype/AlchemyGodot/art/ui/combat/keycap_9.png	
+Git	942	文本	02_Prototype/AlchemyGodot/art/ui/combat/keycap_9.png.import	
+Git	142019	资源／其他	02_Prototype/AlchemyGodot/art/ui/combat/minimap_border.png	
+Git	960	文本	02_Prototype/AlchemyGodot/art/ui/combat/minimap_border.png.import	
+Git	19370	资源／其他	02_Prototype/AlchemyGodot/art/ui/combat/minimap_border_9.png	
+Git	966	文本	02_Prototype/AlchemyGodot/art/ui/combat/minimap_border_9.png.import	
+Git	4379	资源／其他	02_Prototype/AlchemyGodot/art/ui/combat/panel_grain.png	
+Git	950	文本	02_Prototype/AlchemyGodot/art/ui/combat/panel_grain.png.import	
+Git	275381	资源／其他	02_Prototype/AlchemyGodot/art/ui/combat/panel_secondary.png	
+Git	962	文本	02_Prototype/AlchemyGodot/art/ui/combat/panel_secondary.png.import	
+Git	16322	资源／其他	02_Prototype/AlchemyGodot/art/ui/combat/panel_secondary_9.png	
+Git	969	文本	02_Prototype/AlchemyGodot/art/ui/combat/panel_secondary_9.png.import	
+Git	50259	资源／其他	02_Prototype/AlchemyGodot/art/ui/combat/skill_slot.png	
+Git	948	文本	02_Prototype/AlchemyGodot/art/ui/combat/skill_slot.png.import	
+Git	202358	资源／其他	02_Prototype/AlchemyGodot/art/ui/combat/skill_tray.png	
+Git	948	文本	02_Prototype/AlchemyGodot/art/ui/combat/skill_tray.png.import	
+Git	12954	资源／其他	02_Prototype/AlchemyGodot/art/ui/combat/skill_tray_9.png	
+Git	953	文本	02_Prototype/AlchemyGodot/art/ui/combat/skill_tray_9.png.import	
+Git	125236	资源／其他	02_Prototype/AlchemyGodot/art/ui/combat/title_plaque.png	
+Git	953	文本	02_Prototype/AlchemyGodot/art/ui/combat/title_plaque.png.import	
+Git	38760	资源／其他	02_Prototype/AlchemyGodot/art/ui/combat/xp_fill.png	
+Git	939	文本	02_Prototype/AlchemyGodot/art/ui/combat/xp_fill.png.import	
+Git	50429	资源／其他	02_Prototype/AlchemyGodot/art/ui/combat/xp_track.png	
+Git	941	文本	02_Prototype/AlchemyGodot/art/ui/combat/xp_track.png.import	
+Git	500254	资源／其他	02_Prototype/AlchemyGodot/art/ui/preparation/greyford_01_preview.png	
+Git	980	文本	02_Prototype/AlchemyGodot/art/ui/preparation/greyford_01_preview.png.import	
+Git	28182	资源／其他	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/cleanser.png	
+Git	949	文本	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/cleanser.png.import	
+Git	28606	资源／其他	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/crystal_gate.png	
+Git	961	文本	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/crystal_gate.png.import	
+Git	73378	资源／其他	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/crystal_wall.png	
+Git	961	文本	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/crystal_wall.png.import	
+Git	39232	资源／其他	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/dew_pickup.png	
+Git	955	文本	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/dew_pickup.png.import	
+Git	50494	资源／其他	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/furnace.png	
+Git	945	文本	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/furnace.png.import	
+Git	1093	资源／其他	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/LICENSE	
+Git	2350	文本	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/NOTICE.md	九项同属性独立技能特效
+Git	66776	资源／其他	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/opening_counter.png	
+Git	969	文本	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/opening_counter.png.import	
+Git	25903	资源／其他	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/rewind_anchor.png	
+Git	963	文本	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/rewind_anchor.png.import	
+Git	23752	资源／其他	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/thunder_coat.png	
+Git	960	文本	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/thunder_coat.png.import	
+Git	24787	资源／其他	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/tide_mirror.png	
+Git	958	文本	02_Prototype/AlchemyGodot/art/vfx/fixed_combos/tide_mirror.png.import	
+Git	2870136	资源／其他	02_Prototype/AlchemyGodot/art/vfx/generated/arcane_beam_24f.png	
+Git	966	文本	02_Prototype/AlchemyGodot/art/vfx/generated/arcane_beam_24f.png.import	
+Git	3215446	资源／其他	02_Prototype/AlchemyGodot/art/vfx/generated/cyclone_24f.png	
+Git	954	文本	02_Prototype/AlchemyGodot/art/vfx/generated/cyclone_24f.png.import	
+Git	2466715	资源／其他	02_Prototype/AlchemyGodot/art/vfx/generated/earth_spike_24f.png	
+Git	967	文本	02_Prototype/AlchemyGodot/art/vfx/generated/earth_spike_24f.png.import	
+Git	2353469	资源／其他	02_Prototype/AlchemyGodot/art/vfx/generated/earth_strike_24f_concept.png	
+Git	994	文本	02_Prototype/AlchemyGodot/art/vfx/generated/earth_strike_24f_concept.png.import	
+Git	2668885	资源／其他	02_Prototype/AlchemyGodot/art/vfx/generated/fire_projectile_24f_concept.png	
+Git	1003	文本	02_Prototype/AlchemyGodot/art/vfx/generated/fire_projectile_24f_concept.png.import	
+Git	2948721	资源／其他	02_Prototype/AlchemyGodot/art/vfx/generated/ice_ring_24f_concept.png	
+Git	982	文本	02_Prototype/AlchemyGodot/art/vfx/generated/ice_ring_24f_concept.png.import	
+Git	2930	文本	02_Prototype/AlchemyGodot/art/vfx/generated/README.md	当前运行技能特效包（首批） | 接入目标 | 图集规范
+Git	2955392	资源／其他	02_Prototype/AlchemyGodot/art/vfx/generated/thunder_strike_24f.png	
+Git	976	文本	02_Prototype/AlchemyGodot/art/vfx/generated/thunder_strike_24f.png.import	
+Git	2291523	资源／其他	02_Prototype/AlchemyGodot/art/vfx/generated/wind_blade_24f.png	
+Git	964	文本	02_Prototype/AlchemyGodot/art/vfx/generated/wind_blade_24f.png.import	
+Git	194450	资源／其他	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/dew_tonic.png	
+Git	954	文本	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/dew_tonic.png.import	
+Git	40569	资源／其他	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/feather_draught.png	
+Git	972	文本	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/feather_draught.png.import	
+Git	193470	资源／其他	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/fire_oil.png	
+Git	951	文本	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/fire_oil.png.import	
+Git	141635	资源／其他	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/frost_powder.png	
+Git	964	文本	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/frost_powder.png.import	
+Git	1093	资源／其他	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/LICENSE	
+Git	157141	资源／其他	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/mercury_ring.png	
+Git	963	文本	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/mercury_ring.png.import	
+Git	2698	文本	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/NOTICE.md	新增基础技能特效
+Git	241165	资源／其他	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/renewal_flask.png	
+Git	967	文本	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/renewal_flask.png.import	
+Git	41506	资源／其他	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/return_wind.png	
+Git	961	文本	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/return_wind.png.import	
+Git	451411	资源／其他	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/thunder_salt.png	
+Git	964	文本	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/thunder_salt.png.import	
+Git	35284	资源／其他	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/wind_boots.png	
+Git	958	文本	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/wind_boots.png.import	
+Git	50133	资源／其他	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/wind_flask.png	
+Git	958	文本	02_Prototype/AlchemyGodot/art/vfx/skill_expansion/wind_flask.png.import	
+Git	96466	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/blast_flask_impact_24f.png	
+Git	980	文本	02_Prototype/AlchemyGodot/art/vfx/v2/blast_flask_impact_24f.png.import	
+Git	17065	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/clay_homunculus_summon_24f.png	
+Git	993	文本	02_Prototype/AlchemyGodot/art/vfx/v2/clay_homunculus_summon_24f.png.import	
+Git	220480	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/link_blast_homunculus_24f.png	
+Git	989	文本	02_Prototype/AlchemyGodot/art/vfx/v2/link_blast_homunculus_24f.png.import	
+Git	21562	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/link_soulbound_needle_24f.png	
+Git	990	文本	02_Prototype/AlchemyGodot/art/vfx/v2/link_soulbound_needle_24f.png.import	
+Git	90582	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/mist_flask_cloud_24f.png	
+Git	975	文本	02_Prototype/AlchemyGodot/art/vfx/v2/mist_flask_cloud_24f.png.import	
+Git	51847	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/mithril_drop_impact_24f.png	
+Git	984	文本	02_Prototype/AlchemyGodot/art/vfx/v2/mithril_drop_impact_24f.png.import	
+Git	151314	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/acid_impact.png	
+Git	956	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/acid_impact.png.import	
+Git	137471	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/acid_zone.png	
+Git	950	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/acid_zone.png.import	
+Git	531127	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/blast_golem_end.png	
+Git	968	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/blast_golem_end.png.import	
+Git	49198	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/blast_mark_contact.png	
+Git	977	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/blast_mark_contact.png.import	
+Git	173356	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/brittle_mark_break.png	
+Git	977	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/brittle_mark_break.png.import	
+Git	124428	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/clay_strike.png	
+Git	956	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/clay_strike.png.import	
+Git	257378	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/corrosive_mist.png	
+Git	965	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/corrosive_mist.png.import	
+Git	101266	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/crystal_impact.png	
+Git	965	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/crystal_impact.png.import	
+Git	192491	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/crystal_shatter.png	
+Git	967	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/crystal_shatter.png.import	
+Git	331532	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/gravity_flight.png	
+Git	965	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/gravity_flight.png.import	
+Git	168597	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/gravity_zone.png	
+Git	958	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/gravity_zone.png.import	
+Git	1093	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/LICENSE	
+Git	185388	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/mist_zone.png	
+Git	949	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/mist_zone.png.import	
+Git	36804	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/mithril_flight.png	
+Git	965	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/mithril_flight.png.import	
+Git	60858	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/mithril_impact.png	
+Git	964	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/mithril_impact.png.import	
+Git	214650	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/mithril_orbit.png	
+Git	962	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/mithril_orbit.png.import	
+Git	30910	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/needle_flight.png	
+Git	961	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/needle_flight.png.import	
+Git	3036	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/NOTICE.md	V2 skill effect sources
+Git	97269	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/obsidian_impact.png	
+Git	968	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/obsidian_impact.png.import	
+Git	50255	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/soulbound_flight.png	
+Git	970	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/soulbound_flight.png.import	
+Git	111540	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/soulbound_impact.png	
+Git	971	文本	02_Prototype/AlchemyGodot/art/vfx/v2/pixelfx/soulbound_impact.png.import	
+Git	210376	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/px_blast_flask/grenade_blast_24f.png	
+Git	980	文本	02_Prototype/AlchemyGodot/art/vfx/v2/px_blast_flask/grenade_blast_24f.png.import	
+Git	1093	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/px_blast_flask/LICENSE	
+Git	760	文本	02_Prototype/AlchemyGodot/art/vfx/v2/px_blast_flask/NOTICE.md	Blast Flask impact
+Git	1093	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/spirit_gel/LICENSE	
+Git	1311	文本	02_Prototype/AlchemyGodot/art/vfx/v2/spirit_gel/NOTICE.md	Notices | Spirit Gel impact | Upstream notices
+Git	132187	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/spirit_gel/spirit_gel_flight_24f.png	
+Git	989	文本	02_Prototype/AlchemyGodot/art/vfx/v2/spirit_gel/spirit_gel_flight_24f.png.import	
+Git	209458	资源／其他	02_Prototype/AlchemyGodot/art/vfx/v2/spirit_gel/spirit_gel_impact_24f.png	
+Git	989	文本	02_Prototype/AlchemyGodot/art/vfx/v2/spirit_gel/spirit_gel_impact_24f.png.import	
+Git	3747968	资源／其他	02_Prototype/AlchemyGodot/art/village.png	
+Git	929	文本	02_Prototype/AlchemyGodot/art/village.png.import	
+Git	206558	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/BankRocks.png	
+Git	945	文本	02_Prototype/AlchemyGodot/art/village_hd/BankRocks.png.import	
+Git	180925	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/Barrel.png	
+Git	937	文本	02_Prototype/AlchemyGodot/art/village_hd/Barrel.png.import	
+Git	170630	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/Bench.png	
+Git	934	文本	02_Prototype/AlchemyGodot/art/village_hd/Bench.png.import	
+Git	339123	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/Bush.png	
+Git	931	文本	02_Prototype/AlchemyGodot/art/village_hd/Bush.png.import	
+Git	246328	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/Cart.png	
+Git	931	文本	02_Prototype/AlchemyGodot/art/village_hd/Cart.png.import	
+Git	424371	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/Cottage.png	
+Git	940	文本	02_Prototype/AlchemyGodot/art/village_hd/Cottage.png.import	
+Git	295894	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/Crates.png	
+Git	936	文本	02_Prototype/AlchemyGodot/art/village_hd/Crates.png.import	
+Git	160510	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/CropRow.png	
+Git	939	文本	02_Prototype/AlchemyGodot/art/village_hd/CropRow.png.import	
+Git	207653	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/Fence.png	
+Git	934	文本	02_Prototype/AlchemyGodot/art/village_hd/Fence.png.import	
+Git	248349	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/FogGate.png	
+Git	940	文本	02_Prototype/AlchemyGodot/art/village_hd/FogGate.png.import	
+Git	388944	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/Cottage.png	
+Git	950	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/Cottage.png.import	
+Git	322229	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/FogGate.png	
+Git	950	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/FogGate.png.import	
+Git	533822	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenCabbage.png	
+Git	968	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenCabbage.png.import	
+Git	258330	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenFence.png	
+Git	962	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenFence.png.import	
+Git	337494	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenHarvest.png	
+Git	968	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenHarvest.png.import	
+Git	191213	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenPlantBeans.png	
+Git	977	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenPlantBeans.png.import	
+Git	173718	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenPlantBeanSprig.png	
+Git	989	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenPlantBeanSprig.png.import	
+Git	210497	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenPlantCabbage.png	
+Git	983	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenPlantCabbage.png.import	
+Git	187694	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenPlantLettuce.png	
+Git	983	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenPlantLettuce.png.import	
+Git	240694	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenPlantTomato.png	
+Git	980	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenPlantTomato.png.import	
+Git	170437	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenPlantTurnip.png	
+Git	980	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenPlantTurnip.png.import	
+Git	379169	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenRoots.png	
+Git	962	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenRoots.png.import	
+Git	447821	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenTrellis.png	
+Git	968	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenTrellis.png.import	
+Git	362494	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenTrough.png	
+Git	965	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/GardenTrough.png.import	
+Git	380944	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/Oak.png	
+Git	938	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/Oak.png.import	
+Git	271064	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/TerraceCabbage.png	
+Git	971	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/TerraceCabbage.png.import	
+Git	181405	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/TerraceFence.png	
+Git	965	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/TerraceFence.png.import	
+Git	308126	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/TerraceRocks.png	
+Git	965	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/TerraceRocks.png.import	
+Git	385062	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/TerraceRoots.png	
+Git	965	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/TerraceRoots.png.import	
+Git	343608	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/TerraceTrellis.png	
+Git	971	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/TerraceTrellis.png.import	
+Git	363738	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/TerraceTrough.png	
+Git	968	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/TerraceTrough.png.import	
+Git	432031	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/Warehouse.png	
+Git	955	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/Warehouse.png.import	
+Git	261291	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/Well.png	
+Git	941	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/Well.png.import	
+Git	329596	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/generated/Workshop.png	
+Git	952	文本	02_Prototype/AlchemyGodot/art/village_hd/generated/Workshop.png.import	
+Git	204212	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/HerbBed.png	
+Git	940	文本	02_Prototype/AlchemyGodot/art/village_hd/HerbBed.png.import	
+Git	264163	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/HerbRack.png	
+Git	943	文本	02_Prototype/AlchemyGodot/art/village_hd/HerbRack.png.import	
+Git	404698	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/House.png	
+Git	934	文本	02_Prototype/AlchemyGodot/art/village_hd/House.png.import	
+Git	98849	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/Lantern.png	
+Git	940	文本	02_Prototype/AlchemyGodot/art/village_hd/Lantern.png.import	
+Git	367511	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/Oak.png	
+Git	928	文本	02_Prototype/AlchemyGodot/art/village_hd/Oak.png.import	
+Git	171212	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/Planter.png	
+Git	940	文本	02_Prototype/AlchemyGodot/art/village_hd/Planter.png.import	
+Git	183987	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/RuneStone.png	
+Git	946	文本	02_Prototype/AlchemyGodot/art/village_hd/RuneStone.png.import	
+Git	139258	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/StoneWall.png	
+Git	946	文本	02_Prototype/AlchemyGodot/art/village_hd/StoneWall.png.import	
+Git	377164	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/Warehouse.png	
+Git	945	文本	02_Prototype/AlchemyGodot/art/village_hd/Warehouse.png.import	
+Git	238202	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/Waterwheel.png	
+Git	949	文本	02_Prototype/AlchemyGodot/art/village_hd/Waterwheel.png.import	
+Git	287350	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/Well.png	
+Git	930	文本	02_Prototype/AlchemyGodot/art/village_hd/Well.png.import	
+Git	316609	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/WoodGrain.png	
+Git	946	文本	02_Prototype/AlchemyGodot/art/village_hd/WoodGrain.png.import	
+Git	297861	资源／其他	02_Prototype/AlchemyGodot/art/village_hd/Workshop.png	
+Git	943	文本	02_Prototype/AlchemyGodot/art/village_hd/Workshop.png.import	
+Git	2155	资源／其他	02_Prototype/AlchemyGodot/art/xp.png	
+Git	914	文本	02_Prototype/AlchemyGodot/art/xp.png.import	
+Git	194	文本	02_Prototype/AlchemyGodot/assets/ui/picture_fast_forward.svg	
+Git	1071	文本	02_Prototype/AlchemyGodot/assets/ui/picture_fast_forward.svg.import	
+Git	10628	资源／其他	02_Prototype/AlchemyGodot/audio/BossLock.wav	
+Git	487	文本	02_Prototype/AlchemyGodot/audio/BossLock.wav.import	
+Git	2454316	资源／其他	02_Prototype/AlchemyGodot/audio/Music_Boss.wav	
+Git	493	文本	02_Prototype/AlchemyGodot/audio/Music_Boss.wav.import	
+Git	2919724	资源／其他	02_Prototype/AlchemyGodot/audio/Music_Field.wav	
+Git	497	文本	02_Prototype/AlchemyGodot/audio/Music_Field.wav.import	
+Git	4130348	资源／其他	02_Prototype/AlchemyGodot/audio/Music_Menu.wav	
+Git	494	文本	02_Prototype/AlchemyGodot/audio/Music_Menu.wav.import	
+Git	3256620	资源／其他	02_Prototype/AlchemyGodot/audio/Music_Village.wav	
+Git	503	文本	02_Prototype/AlchemyGodot/audio/Music_Village.wav.import	
+Git	52082	资源／其他	02_Prototype/AlchemyGodot/audio/S_BossAttack.wav	
+Git	500	文本	02_Prototype/AlchemyGodot/audio/S_BossAttack.wav.import	
+Git	75896	资源／其他	02_Prototype/AlchemyGodot/audio/S_BrewDone.wav	
+Git	494	文本	02_Prototype/AlchemyGodot/audio/S_BrewDone.wav.import	
+Git	48554	资源／其他	02_Prototype/AlchemyGodot/audio/S_BrewStart.wav	
+Git	496	文本	02_Prototype/AlchemyGodot/audio/S_BrewStart.wav.import	
+Git	37970	资源／其他	02_Prototype/AlchemyGodot/audio/S_EnemyDeath.wav	
+Git	499	文本	02_Prototype/AlchemyGodot/audio/S_EnemyDeath.wav.import	
+Git	10604	资源／其他	02_Prototype/AlchemyGodot/audio/S_EnemyHit.wav	
+Git	494	文本	02_Prototype/AlchemyGodot/audio/S_EnemyHit.wav.import	
+Git	15884	资源／其他	02_Prototype/AlchemyGodot/audio/S_PlayerHurt.wav	
+Git	499	文本	02_Prototype/AlchemyGodot/audio/S_PlayerHurt.wav.import	
+Git	105884	资源／其他	02_Prototype/AlchemyGodot/audio/S_VillageThunder.wav	
+Git	512	文本	02_Prototype/AlchemyGodot/audio/S_VillageThunder.wav.import	
+Git	1384	文本	02_Prototype/AlchemyGodot/audio/tools/generate_feedback_sounds.py	
+Git	3580	文本	02_Prototype/AlchemyGodot/data/alchemy_abilities/alchemy_ability_data.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/data/alchemy_abilities/alchemy_ability_data.gd.uid	
+Git	6355	文本	02_Prototype/AlchemyGodot/data/brew_skills.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/data/brew_skills.gd.uid	
+Git	1848	文本	02_Prototype/AlchemyGodot/data/materials/drop_table.gd	
+Git	19	文本	02_Prototype/AlchemyGodot/data/materials/drop_table.gd.uid	
+Git	1482	文本	02_Prototype/AlchemyGodot/data/materials/material_data.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/data/materials/material_data.gd.uid	
+Git	2769	文本	02_Prototype/AlchemyGodot/data/materials/recipe_data.gd	
+Git	19	文本	02_Prototype/AlchemyGodot/data/materials/recipe_data.gd.uid	
+Git	12020	文本	02_Prototype/AlchemyGodot/data/skills/skill_data.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/data/skills/skill_data.gd.uid	
+Git	2164	文本	02_Prototype/AlchemyGodot/data/synergies/synergy_data.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/data/synergies/synergy_data.gd.uid	
+Git	2	资源／其他	02_Prototype/AlchemyGodot/Docs/images/.gdignore	
+Git	405993	资源／其他	02_Prototype/AlchemyGodot/Docs/images/level_catalog/01_catalog.png	
+Git	417579	资源／其他	02_Prototype/AlchemyGodot/Docs/images/level_catalog/02_create_dialog.png	
+Git	414718	资源／其他	02_Prototype/AlchemyGodot/Docs/images/level_catalog/03_boss_link.png	
+Git	906456	资源／其他	02_Prototype/AlchemyGodot/Docs/images/level_catalog/04_layout.png	
+Git	381486	资源／其他	02_Prototype/AlchemyGodot/Docs/images/level_catalog/05_waves.png	
+Git	413542	资源／其他	02_Prototype/AlchemyGodot/Docs/images/level_catalog/06_validate_save.png	
+Git	364764	资源／其他	02_Prototype/AlchemyGodot/Docs/images/level_catalog/07_boss_scene.png	
+Git	14125	文本	02_Prototype/AlchemyGodot/Docs/关卡总表与出战准备.md	关卡总表与出战准备 | 给玩家的界面 | 跟着编辑器截图操作
+Git	464	文本	02_Prototype/AlchemyGodot/export_presets.cfg	
+Git	2518	文本	02_Prototype/AlchemyGodot/levels/boss.tres	
+Git	613	文本	02_Prototype/AlchemyGodot/levels/brush.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/levels/brush.gd.uid	
+Git	3864	文本	02_Prototype/AlchemyGodot/levels/capital_05_boss_enemies.tres	
+Git	3434	文本	02_Prototype/AlchemyGodot/levels/capital_05_boss_layout.tres	
+Git	3859	文本	02_Prototype/AlchemyGodot/levels/capital_05_enemies.tres	
+Git	3723	文本	02_Prototype/AlchemyGodot/levels/capital_05_layout.tres	
+Git	9573	文本	02_Prototype/AlchemyGodot/levels/catalog.tres	
+Git	548	文本	02_Prototype/AlchemyGodot/levels/enemy_spawn_row.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/levels/enemy_spawn_row.gd.uid	
+Git	5412	文本	02_Prototype/AlchemyGodot/levels/enemy_wave_table.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/levels/enemy_wave_table.gd.uid	
+Git	3870	文本	02_Prototype/AlchemyGodot/levels/first_level_enemies.tres	
+Git	3012	文本	02_Prototype/AlchemyGodot/levels/greyford_01_boss_enemies.tres	
+Git	3472	文本	02_Prototype/AlchemyGodot/levels/greyford_01_boss_layout.tres	
+Git	3754	文本	02_Prototype/AlchemyGodot/levels/greyford_01_layout.tres	
+Git	3863	文本	02_Prototype/AlchemyGodot/levels/manor_03_boss_enemies.tres	
+Git	3429	文本	02_Prototype/AlchemyGodot/levels/manor_03_boss_layout.tres	
+Git	3858	文本	02_Prototype/AlchemyGodot/levels/manor_03_enemies.tres	
+Git	3719	文本	02_Prototype/AlchemyGodot/levels/manor_03_layout.tres	
+Git	2752	文本	02_Prototype/AlchemyGodot/levels/normal.tres	
+Git	3860	文本	02_Prototype/AlchemyGodot/levels/pilgrimage_04_boss_enemies.tres	
+Git	3442	文本	02_Prototype/AlchemyGodot/levels/pilgrimage_04_boss_layout.tres	
+Git	3855	文本	02_Prototype/AlchemyGodot/levels/pilgrimage_04_enemies.tres	
+Git	3733	文本	02_Prototype/AlchemyGodot/levels/pilgrimage_04_layout.tres	
+Git	2287	文本	02_Prototype/AlchemyGodot/levels/preset.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/levels/preset.gd.uid	
+Git	3879	文本	02_Prototype/AlchemyGodot/levels/trade_road_02_boss_enemies.tres	
+Git	3466	文本	02_Prototype/AlchemyGodot/levels/trade_road_02_boss_layout.tres	
+Git	3874	文本	02_Prototype/AlchemyGodot/levels/trade_road_02_enemies.tres	
+Git	3756	文本	02_Prototype/AlchemyGodot/levels/trade_road_02_layout.tres	
+Git	400	文本	02_Prototype/AlchemyGodot/picture_books/demo/evening.svg	
+Git	1041	文本	02_Prototype/AlchemyGodot/picture_books/demo/evening.svg.import	
+Git	400	文本	02_Prototype/AlchemyGodot/picture_books/demo/morning.svg	
+Git	1041	文本	02_Prototype/AlchemyGodot/picture_books/demo/morning.svg.import	
+Git	305	文本	02_Prototype/AlchemyGodot/picture_books/demo/play.tscn	
+Git	1571	文本	02_Prototype/AlchemyGodot/picture_books/demo/sample.tres	
+Git	1995190	资源／其他	02_Prototype/AlchemyGodot/picture_books/prologue/images/blank-paper.png	
+Git	967	文本	02_Prototype/AlchemyGodot/picture_books/prologue/images/blank-paper.png.import	
+Git	2908701	资源／其他	02_Prototype/AlchemyGodot/picture_books/prologue/images/scene-01.png	
+Git	957	文本	02_Prototype/AlchemyGodot/picture_books/prologue/images/scene-01.png.import	
+Git	3330804	资源／其他	02_Prototype/AlchemyGodot/picture_books/prologue/images/scene-02.png	
+Git	958	文本	02_Prototype/AlchemyGodot/picture_books/prologue/images/scene-02.png.import	
+Git	2940690	资源／其他	02_Prototype/AlchemyGodot/picture_books/prologue/images/scene-03.png	
+Git	958	文本	02_Prototype/AlchemyGodot/picture_books/prologue/images/scene-03.png.import	
+Git	3137942	资源／其他	02_Prototype/AlchemyGodot/picture_books/prologue/images/scene-04.png	
+Git	958	文本	02_Prototype/AlchemyGodot/picture_books/prologue/images/scene-04.png.import	
+Git	3038222	资源／其他	02_Prototype/AlchemyGodot/picture_books/prologue/images/scene-05.png	
+Git	957	文本	02_Prototype/AlchemyGodot/picture_books/prologue/images/scene-05.png.import	
+Git	3401222	资源／其他	02_Prototype/AlchemyGodot/picture_books/prologue/images/scene-06.png	
+Git	958	文本	02_Prototype/AlchemyGodot/picture_books/prologue/images/scene-06.png.import	
+Git	3358031	资源／其他	02_Prototype/AlchemyGodot/picture_books/prologue/images/scene-07.png	
+Git	958	文本	02_Prototype/AlchemyGodot/picture_books/prologue/images/scene-07.png.import	
+Git	3137736	资源／其他	02_Prototype/AlchemyGodot/picture_books/prologue/images/scene-08.png	
+Git	958	文本	02_Prototype/AlchemyGodot/picture_books/prologue/images/scene-08.png.import	
+Git	5183	文本	02_Prototype/AlchemyGodot/picture_books/prologue/prologue.tres	
+Git	2424	文本	02_Prototype/AlchemyGodot/picture_books/prologue/README.md	P00｜序章：格蕾丝和我 | 打开与调整 | 演出与操作
+Git	4250	文本	02_Prototype/AlchemyGodot/picture_books/prologue/source_manifest.json	
+Git	3985	文本	02_Prototype/AlchemyGodot/project.godot	
+Git	13103	文本	02_Prototype/AlchemyGodot/README.md	冒牌炼金术士 · Godot 试玩 | 关卡总表与出战准备 | 技能测试场
+Git	2249	文本	02_Prototype/AlchemyGodot/scenes/battle.tscn	
+Git	175	文本	02_Prototype/AlchemyGodot/scenes/boss_arena.tscn	
+Git	33154	文本	02_Prototype/AlchemyGodot/scenes/brew.tscn	
+Git	29357	文本	02_Prototype/AlchemyGodot/scenes/combat_hud.tscn	
+Git	12968	文本	02_Prototype/AlchemyGodot/scenes/entry_select_ui.tscn	
+Git	2847	文本	02_Prototype/AlchemyGodot/scenes/fx/brew_result_reveal.tscn	
+Git	4229	资源／其他	02_Prototype/AlchemyGodot/scenes/fx/brew_result_vial.png	
+Git	962	文本	02_Prototype/AlchemyGodot/scenes/fx/brew_result_vial.png.import	
+Git	771	文本	02_Prototype/AlchemyGodot/scenes/fx/burst.tscn	
+Git	327	文本	02_Prototype/AlchemyGodot/scenes/fx/coin_shine.gdshader	
+Git	21	文本	02_Prototype/AlchemyGodot/scenes/fx/coin_shine.gdshader.uid	
+Git	862	文本	02_Prototype/AlchemyGodot/scenes/fx/furnace.tscn	
+Git	373	文本	02_Prototype/AlchemyGodot/scenes/fx/glow.tres	
+Git	676	文本	02_Prototype/AlchemyGodot/scenes/fx/trail.tscn	
+Git	830	文本	02_Prototype/AlchemyGodot/scenes/fx/xp_motes.tscn	
+Git	666	文本	02_Prototype/AlchemyGodot/scenes/levels/capital_05.tscn	
+Git	611	文本	02_Prototype/AlchemyGodot/scenes/levels/capital_05_boss.tscn	
+Git	670	文本	02_Prototype/AlchemyGodot/scenes/levels/greyford_01.tscn	
+Git	615	文本	02_Prototype/AlchemyGodot/scenes/levels/greyford_01_boss.tscn	
+Git	658	文本	02_Prototype/AlchemyGodot/scenes/levels/manor_03.tscn	
+Git	603	文本	02_Prototype/AlchemyGodot/scenes/levels/manor_03_boss.tscn	
+Git	678	文本	02_Prototype/AlchemyGodot/scenes/levels/pilgrimage_04.tscn	
+Git	623	文本	02_Prototype/AlchemyGodot/scenes/levels/pilgrimage_04_boss.tscn	
+Git	677	文本	02_Prototype/AlchemyGodot/scenes/levels/trade_road_02.tscn	
+Git	622	文本	02_Prototype/AlchemyGodot/scenes/levels/trade_road_02_boss.tscn	
+Git	333	文本	02_Prototype/AlchemyGodot/scenes/levels/village_greyford.tscn	
+Git	488	文本	02_Prototype/AlchemyGodot/scenes/lilita.tscn	
+Git	1263	文本	02_Prototype/AlchemyGodot/scenes/menu.tscn	
+Git	628	文本	02_Prototype/AlchemyGodot/scenes/skill_test_stage.tscn	
+Git	6049	文本	02_Prototype/AlchemyGodot/scenes/story/prologue.tscn	
+Git	6193	文本	02_Prototype/AlchemyGodot/scenes/talent_tree_ui.tscn	
+Git	1376	文本	02_Prototype/AlchemyGodot/scenes/upgrade_ui.tscn	
+Git	5472	文本	02_Prototype/AlchemyGodot/scenes/village.tscn	
+Git	2633	文本	02_Prototype/AlchemyGodot/scenes/workbench_ui.tscn	
+Git	1112	文本	02_Prototype/AlchemyGodot/scripts/alchemy/alchemy_inventory.gd	
+Git	19	文本	02_Prototype/AlchemyGodot/scripts/alchemy/alchemy_inventory.gd.uid	
+Git	2052	文本	02_Prototype/AlchemyGodot/scripts/alchemy/alchemy_manager.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/alchemy/alchemy_manager.gd.uid	
+Git	3714	文本	02_Prototype/AlchemyGodot/scripts/alchemy/alchemy_service.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/alchemy/alchemy_service.gd.uid	
+Git	2918	文本	02_Prototype/AlchemyGodot/scripts/alchemy/alchemy_system.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/alchemy/alchemy_system.gd.uid	
+Git	11078	文本	02_Prototype/AlchemyGodot/scripts/alchemy/entry_select_ui.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/alchemy/entry_select_ui.gd.uid	
+Git	5505	文本	02_Prototype/AlchemyGodot/scripts/alchemy/workbench_ui.gd	
+Git	19	文本	02_Prototype/AlchemyGodot/scripts/alchemy/workbench_ui.gd.uid	
+Git	7485	文本	02_Prototype/AlchemyGodot/scripts/battle_fx.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/battle_fx.gd.uid	
+Git	1377	文本	02_Prototype/AlchemyGodot/scripts/blast_flask_flight.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/blast_flask_flight.gd.uid	
+Git	1321	文本	02_Prototype/AlchemyGodot/scripts/blast_flask_impact.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/blast_flask_impact.gd.uid	
+Git	13150	文本	02_Prototype/AlchemyGodot/scripts/boss_arena.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/boss_arena.gd.uid	
+Git	5320	文本	02_Prototype/AlchemyGodot/scripts/boss_gate_hud.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/boss_gate_hud.gd.uid	
+Git	22898	文本	02_Prototype/AlchemyGodot/scripts/brew.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/brew.gd.uid	
+Git	9239	文本	02_Prototype/AlchemyGodot/scripts/combat_hud.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/combat_hud.gd.uid	
+Git	1492	文本	02_Prototype/AlchemyGodot/scripts/combo_fx_canvas.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/combo_fx_canvas.gd.uid	
+Git	26483	文本	02_Prototype/AlchemyGodot/scripts/combo_fx_composition.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/combo_fx_composition.gd.uid	
+Git	4053	文本	02_Prototype/AlchemyGodot/scripts/combo_fx_world.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/combo_fx_world.gd.uid	
+Git	75624	文本	02_Prototype/AlchemyGodot/scripts/field.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/field.gd.uid	
+Git	11785	文本	02_Prototype/AlchemyGodot/scripts/field_enemy.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/field_enemy.gd.uid	
+Git	9941	文本	02_Prototype/AlchemyGodot/scripts/field_event_runtime.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/field_event_runtime.gd.uid	
+Git	586	文本	02_Prototype/AlchemyGodot/scripts/fx/orbit_blade.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/fx/orbit_blade.gd.uid	
+Git	12438	文本	02_Prototype/AlchemyGodot/scripts/hd_battle_landscape.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/hd_battle_landscape.gd.uid	
+Git	3330	文本	02_Prototype/AlchemyGodot/scripts/hd_battle_view.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/hd_battle_view.gd.uid	
+Git	28435	文本	02_Prototype/AlchemyGodot/scripts/hd_battle_world.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/hd_battle_world.gd.uid	
+Git	6966	文本	02_Prototype/AlchemyGodot/scripts/hd_outdoor_rig.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/hd_outdoor_rig.gd.uid	
+Git	10217	文本	02_Prototype/AlchemyGodot/scripts/hd_village.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/hd_village.gd.uid	
+Git	7990	文本	02_Prototype/AlchemyGodot/scripts/hd_village_building.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/hd_village_building.gd.uid	
+Git	3257	文本	02_Prototype/AlchemyGodot/scripts/hd_village_districts.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/hd_village_districts.gd.uid	
+Git	5423	文本	02_Prototype/AlchemyGodot/scripts/hd_village_gardens.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/hd_village_gardens.gd.uid	
+Git	2714	文本	02_Prototype/AlchemyGodot/scripts/hd_village_prop_snow.gdshader	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/hd_village_prop_snow.gdshader.uid	
+Git	15022	文本	02_Prototype/AlchemyGodot/scripts/hd_village_terrain.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/hd_village_terrain.gd.uid	
+Git	1295	文本	02_Prototype/AlchemyGodot/scripts/hd_village_view.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/hd_village_view.gd.uid	
+Git	3535	文本	02_Prototype/AlchemyGodot/scripts/hd_village_weather.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/hd_village_weather.gd.uid	
+Git	2941	文本	02_Prototype/AlchemyGodot/scripts/infinite_field_layout.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/infinite_field_layout.gd.uid	
+Git	11162	文本	02_Prototype/AlchemyGodot/scripts/level_layout.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/level_layout.gd.uid	
+Git	2436	文本	02_Prototype/AlchemyGodot/scripts/levels/level_catalog.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/levels/level_catalog.gd.uid	
+Git	2594	文本	02_Prototype/AlchemyGodot/scripts/levels/level_entry.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/levels/level_entry.gd.uid	
+Git	6773	文本	02_Prototype/AlchemyGodot/scripts/lilita.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/lilita.gd.uid	
+Git	6852	文本	02_Prototype/AlchemyGodot/scripts/menu.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/menu.gd.uid	
+Git	3526	文本	02_Prototype/AlchemyGodot/scripts/picture_book/book.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/picture_book/book.gd.uid	
+Git	373	文本	02_Prototype/AlchemyGodot/scripts/picture_book/demo.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/picture_book/demo.gd.uid	
+Git	1302	文本	02_Prototype/AlchemyGodot/scripts/picture_book/page.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/picture_book/page.gd.uid	
+Git	12557	文本	02_Prototype/AlchemyGodot/scripts/picture_book/player.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/picture_book/player.gd.uid	
+Git	8252	文本	02_Prototype/AlchemyGodot/scripts/run/profile_store.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/run/profile_store.gd.uid	
+Git	1501	文本	02_Prototype/AlchemyGodot/scripts/run/run_config.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/run/run_config.gd.uid	
+Git	2201	文本	02_Prototype/AlchemyGodot/scripts/run/run_manager.gd	
+Git	19	文本	02_Prototype/AlchemyGodot/scripts/run/run_manager.gd.uid	
+Git	1072	文本	02_Prototype/AlchemyGodot/scripts/run/run_material_ledger.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/run/run_material_ledger.gd.uid	
+Git	18073	文本	02_Prototype/AlchemyGodot/scripts/skill_expansion_fx.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/skill_expansion_fx.gd.uid	
+Git	9923	文本	02_Prototype/AlchemyGodot/scripts/skill_fx.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/skill_fx.gd.uid	
+Git	2453	文本	02_Prototype/AlchemyGodot/scripts/skill_slot_cooldown.gd	
+Git	19	文本	02_Prototype/AlchemyGodot/scripts/skill_slot_cooldown.gd.uid	
+Git	1880	文本	02_Prototype/AlchemyGodot/scripts/skill_test_dummy.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/skill_test_dummy.gd.uid	
+Git	13008	文本	02_Prototype/AlchemyGodot/scripts/skill_test_panel.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/skill_test_panel.gd.uid	
+Git	8303	文本	02_Prototype/AlchemyGodot/scripts/skill_test_stage.gd	
+Git	19	文本	02_Prototype/AlchemyGodot/scripts/skill_test_stage.gd.uid	
+Git	2584	文本	02_Prototype/AlchemyGodot/scripts/skills/attack_context.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/skills/attack_context.gd.uid	
+Git	2440	文本	02_Prototype/AlchemyGodot/scripts/skills/skill_combo_rules.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/skills/skill_combo_rules.gd.uid	
+Git	25129	文本	02_Prototype/AlchemyGodot/scripts/skills/skill_independent_field.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/skills/skill_independent_field.gd.uid	
+Git	8215	文本	02_Prototype/AlchemyGodot/scripts/skills/skill_independent_guard.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/skills/skill_independent_guard.gd.uid	
+Git	13153	文本	02_Prototype/AlchemyGodot/scripts/skills/skill_independent_movement.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/skills/skill_independent_movement.gd.uid	
+Git	34472	文本	02_Prototype/AlchemyGodot/scripts/skills/skill_manager.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/skills/skill_manager.gd.uid	
+Git	6930	文本	02_Prototype/AlchemyGodot/scripts/skills/skill_mobility.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/skills/skill_mobility.gd.uid	
+Git	1391	文本	02_Prototype/AlchemyGodot/scripts/skills/skill_runtime.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/skills/skill_runtime.gd.uid	
+Git	4036	文本	02_Prototype/AlchemyGodot/scripts/split_alchemy_fx.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/split_alchemy_fx.gd.uid	
+Git	9727	文本	02_Prototype/AlchemyGodot/scripts/story/prologue.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/story/prologue.gd.uid	
+Git	1955	文本	02_Prototype/AlchemyGodot/scripts/story_editor/story_document.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/scripts/story_editor/story_document.gd.uid	
+Git	551	文本	02_Prototype/AlchemyGodot/scripts/story_editor/story_node.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/story_editor/story_node.gd.uid	
+Git	2407	文本	02_Prototype/AlchemyGodot/scripts/synergy/synergy_manager.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/synergy/synergy_manager.gd.uid	
+Git	6754	文本	02_Prototype/AlchemyGodot/scripts/talents/talent_service.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/talents/talent_service.gd.uid	
+Git	13012	文本	02_Prototype/AlchemyGodot/scripts/talents/talent_tree_ui.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/talents/talent_tree_ui.gd.uid	
+Git	5962	文本	02_Prototype/AlchemyGodot/scripts/upgrade/upgrade_manager.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/upgrade/upgrade_manager.gd.uid	
+Git	1325	文本	02_Prototype/AlchemyGodot/scripts/upgrade/upgrade_ui.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/upgrade/upgrade_ui.gd.uid	
+Git	24042	文本	02_Prototype/AlchemyGodot/scripts/v2_skill_fx.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/v2_skill_fx.gd.uid	
+Git	1012	文本	02_Prototype/AlchemyGodot/scripts/v2_skill_light.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/scripts/v2_skill_light.gd.uid	
+Git	351	文本	02_Prototype/AlchemyGodot/shaders/battle_light_matte.gdshader	
+Git	20	文本	02_Prototype/AlchemyGodot/shaders/battle_light_matte.gdshader.uid	
+Git	1318	文本	02_Prototype/AlchemyGodot/shaders/blast_flask_flame.gdshader	
+Git	19	文本	02_Prototype/AlchemyGodot/shaders/blast_flask_flame.gdshader.uid	
+Git	901	文本	02_Prototype/AlchemyGodot/shaders/blast_flask_ground.gdshader	
+Git	19	文本	02_Prototype/AlchemyGodot/shaders/blast_flask_ground.gdshader.uid	
+Git	288	文本	02_Prototype/AlchemyGodot/shaders/hd_battle_boundary.gdshader	
+Git	21	文本	02_Prototype/AlchemyGodot/shaders/hd_battle_boundary.gdshader.uid	
+Git	492	文本	02_Prototype/AlchemyGodot/shaders/hd_battle_coin.gdshader	
+Git	21	文本	02_Prototype/AlchemyGodot/shaders/hd_battle_coin.gdshader.uid	
+Git	3468	文本	02_Prototype/AlchemyGodot/shaders/hd_battle_ground.gdshader	
+Git	20	文本	02_Prototype/AlchemyGodot/shaders/hd_battle_ground.gdshader.uid	
+Git	290	文本	02_Prototype/AlchemyGodot/shaders/hd_battle_portal_light.gdshader	
+Git	21	文本	02_Prototype/AlchemyGodot/shaders/hd_battle_portal_light.gdshader.uid	
+Git	467	文本	02_Prototype/AlchemyGodot/shaders/hd_skill_zone.gdshader	
+Git	20	文本	02_Prototype/AlchemyGodot/shaders/hd_skill_zone.gdshader.uid	
+Git	989	文本	02_Prototype/AlchemyGodot/shaders/hd_village_water.gdshader	
+Git	20	文本	02_Prototype/AlchemyGodot/shaders/hd_village_water.gdshader.uid	
+Git	170	文本	02_Prototype/AlchemyGodot/shaders/monster_hit_flash_2d.gdshader	
+Git	21	文本	02_Prototype/AlchemyGodot/shaders/monster_hit_flash_2d.gdshader.uid	
+Git	389	文本	02_Prototype/AlchemyGodot/shaders/monster_hit_flash_3d.gdshader	
+Git	21	文本	02_Prototype/AlchemyGodot/shaders/monster_hit_flash_3d.gdshader.uid	
+Git	568	文本	02_Prototype/AlchemyGodot/shaders/skill_cooldown.gdshader	
+Git	20	文本	02_Prototype/AlchemyGodot/shaders/skill_cooldown.gdshader.uid	
+Git	1287	文本	02_Prototype/AlchemyGodot/shaders/v2_skill_glint.gdshader	
+Git	20	文本	02_Prototype/AlchemyGodot/shaders/v2_skill_glint.gdshader.uid	
+Git	2182	文本	02_Prototype/AlchemyGodot/shaders/v2_skill_ground.gdshader	
+Git	20	文本	02_Prototype/AlchemyGodot/shaders/v2_skill_ground.gdshader.uid	
+Git	716	文本	02_Prototype/AlchemyGodot/stories/prologue.tres	
+Git	871	文本	02_Prototype/AlchemyGodot/tests/battle_startup_smoke.gd	
+Git	19	文本	02_Prototype/AlchemyGodot/tests/battle_startup_smoke.gd.uid	
+Git	4994	文本	02_Prototype/AlchemyGodot/tests/brew_rules_smoke.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/tests/brew_rules_smoke.gd.uid	
+Git	4778	文本	02_Prototype/AlchemyGodot/tests/entry_prep_ui_smoke.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/tests/entry_prep_ui_smoke.gd.uid	
+Git	6255	文本	02_Prototype/AlchemyGodot/tests/entry_profile_smoke.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/entry_profile_smoke.gd.uid	
+Git	4558	文本	02_Prototype/AlchemyGodot/tests/five_region_encounters_smoke.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/tests/five_region_encounters_smoke.gd.uid	
+Git	6665	文本	02_Prototype/AlchemyGodot/tests/five_region_flow_smoke.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/tests/five_region_flow_smoke.gd.uid	
+Git	6972	文本	02_Prototype/AlchemyGodot/tests/flow_smoke.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/flow_smoke.gd.uid	
+Git	6950	文本	02_Prototype/AlchemyGodot/tests/greyford_settlement_smoke.gd	
+本机	19	文本	02_Prototype/AlchemyGodot/tests/greyford_settlement_smoke.gd.uid	
+Git	23412	文本	02_Prototype/AlchemyGodot/tests/greyford_v3_smoke.gd	
+本机	20	文本	02_Prototype/AlchemyGodot/tests/greyford_v3_smoke.gd.uid	
+Git	18716	文本	02_Prototype/AlchemyGodot/tests/hit_feedback_smoke.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/hit_feedback_smoke.gd.uid	
+Git	16413	文本	02_Prototype/AlchemyGodot/tests/independent_combo_scene_smoke.gd	
+Git	19	文本	02_Prototype/AlchemyGodot/tests/independent_combo_scene_smoke.gd.uid	
+Git	10371	文本	02_Prototype/AlchemyGodot/tests/independent_field_skills_smoke.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/independent_field_skills_smoke.gd.uid	
+Git	10236	文本	02_Prototype/AlchemyGodot/tests/independent_movement_smoke.gd	
+Git	19	文本	02_Prototype/AlchemyGodot/tests/independent_movement_smoke.gd.uid	
+Git	4104	文本	02_Prototype/AlchemyGodot/tests/infinite_layout_smoke.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/tests/infinite_layout_smoke.gd.uid	
+Git	8744	文本	02_Prototype/AlchemyGodot/tests/level_catalog_smoke.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/tests/level_catalog_smoke.gd.uid	
+Git	12548	文本	02_Prototype/AlchemyGodot/tests/level_editor_smoke.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/tests/level_editor_smoke.gd.uid	
+Git	16472	文本	02_Prototype/AlchemyGodot/tests/level_entry_flow_smoke.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/tests/level_entry_flow_smoke.gd.uid	
+Git	3383	文本	02_Prototype/AlchemyGodot/tests/level_layout_smoke.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/level_layout_smoke.gd.uid	
+Git	11056	文本	02_Prototype/AlchemyGodot/tests/monster_flash_smoke.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/tests/monster_flash_smoke.gd.uid	
+Git	20111	文本	02_Prototype/AlchemyGodot/tests/new_game_prologue_smoke.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/tests/new_game_prologue_smoke.gd.uid	
+Git	9302	文本	02_Prototype/AlchemyGodot/tests/picture_book_editor_smoke.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/tests/picture_book_editor_smoke.gd.uid	
+Git	3856	文本	02_Prototype/AlchemyGodot/tests/picture_book_paper_smoke.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/tests/picture_book_paper_smoke.gd.uid	
+Git	5664	文本	02_Prototype/AlchemyGodot/tests/picture_book_runtime_smoke.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/picture_book_runtime_smoke.gd.uid	
+Git	4233	文本	02_Prototype/AlchemyGodot/tests/picture_book_timeline_editor_smoke.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/tests/picture_book_timeline_editor_smoke.gd.uid	
+Git	4974	文本	02_Prototype/AlchemyGodot/tests/picture_book_timeline_runtime_smoke.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/picture_book_timeline_runtime_smoke.gd.uid	
+Git	1534	文本	02_Prototype/AlchemyGodot/tests/picture_book_visual_review.gd	
+Git	21	文本	02_Prototype/AlchemyGodot/tests/picture_book_visual_review.gd.uid	
+Git	4543	文本	02_Prototype/AlchemyGodot/tests/prologue_pause_smoke.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/prologue_pause_smoke.gd.uid	
+Git	11408	文本	02_Prototype/AlchemyGodot/tests/prologue_picture_book_smoke.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/prologue_picture_book_smoke.gd.uid	
+Git	4614	文本	02_Prototype/AlchemyGodot/tests/prologue_ui_motion_smoke.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/prologue_ui_motion_smoke.gd.uid	
+Git	7251	文本	02_Prototype/AlchemyGodot/tests/skill_expansion_combat_smoke.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/skill_expansion_combat_smoke.gd.uid	
+Git	8210	文本	02_Prototype/AlchemyGodot/tests/skill_expansion_fx_review.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/skill_expansion_fx_review.gd.uid	
+Git	7222	文本	02_Prototype/AlchemyGodot/tests/skill_expansion_mobility_smoke.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/skill_expansion_mobility_smoke.gd.uid	
+Git	10823	文本	02_Prototype/AlchemyGodot/tests/skill_test_stage_smoke.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/skill_test_stage_smoke.gd.uid	
+Git	10804	文本	02_Prototype/AlchemyGodot/tests/split_alchemy_smoke.gd	
+Git	19	文本	02_Prototype/AlchemyGodot/tests/split_alchemy_smoke.gd.uid	
+Git	10101	文本	02_Prototype/AlchemyGodot/tests/story_editor_smoke.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/story_editor_smoke.gd.uid	
+Git	12949	文本	02_Prototype/AlchemyGodot/tests/talent_tree_smoke.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/talent_tree_smoke.gd.uid	
+Git	10916	文本	02_Prototype/AlchemyGodot/tests/v2_hd_skill_fx_review.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/v2_hd_skill_fx_review.gd.uid	
+Git	4755	文本	02_Prototype/AlchemyGodot/tests/v2_projectile_fx_smoke.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/tests/v2_projectile_fx_smoke.gd.uid	
+Git	4563	文本	02_Prototype/AlchemyGodot/tests/v2_skill_data_smoke.gd	
+Git	19	文本	02_Prototype/AlchemyGodot/tests/v2_skill_data_smoke.gd.uid	
+Git	2118	文本	02_Prototype/AlchemyGodot/tools/normalize_v2_sheet.ps1	
+Git	821	文本	02_Prototype/AlchemyGodot/ui/ingredient.gd	
+Git	20	文本	02_Prototype/AlchemyGodot/ui/ingredient.gd.uid	
+Git	252	文本	02_Prototype/AlchemyGodot/ui/theme.tres	
+Git	78126440	资源／其他	03_Build/AlchemyGodot_Win64_20261111.zip	
+Git	99	文本	03_Build/AlchemyGodot_Win64_20261111.zip.sha256	
+Git	1092	文本	04_Web/migrations/2026-10-30_cloudbase/deployment-state.json	
+Git	1222	文本	04_Web/migrations/2026-10-30_cloudbase/migration-verification.json	
+Git	5402	文本	04_Web/migrations/2026-10-30_cloudbase/prepare.py	
+Git	2120	文本	04_Web/migrations/2026-10-30_cloudbase/public/app.js	
+Git	296503	资源／其他	04_Web/migrations/2026-10-30_cloudbase/public/assets/8RNuxiPt8vnVMqevcaDUwo_combat-gap-5-wolai.jpg	
+Git	167666	资源／其他	04_Web/migrations/2026-10-30_cloudbase/public/assets/95kZVnLV6MsiR1S5oLV1hG_Boss_雾界草甸_俯视提案_V01.png	
+Git	344390	资源／其他	04_Web/migrations/2026-10-30_cloudbase/public/assets/a75zUkndy3xvp63N3eDeby_asset-contact-wolai.jpg	
+Git	344390	资源／其他	04_Web/migrations/2026-10-30_cloudbase/public/assets/ahBicEfSsGA1TkaAeNiaZZ_asset-contact-wolai.jpg	
+Git	105062	资源／其他	04_Web/migrations/2026-10-30_cloudbase/public/assets/aHrsnVzrpWpinpuMUtz5YE_village-overview-wolai.jpg	
+Git	196541	资源／其他	04_Web/migrations/2026-10-30_cloudbase/public/assets/alchemy-prototype.png	
+Git	89688	资源／其他	04_Web/migrations/2026-10-30_cloudbase/public/assets/bB1YzwUBCo6bqHbNBwSN7q_outskirts-layout.png	
+Git	178332	资源／其他	04_Web/migrations/2026-10-30_cloudbase/public/assets/combat-editor.jpg	
+Git	215	资源／其他	04_Web/migrations/2026-10-30_cloudbase/public/assets/Dew.png	
+Git	214	资源／其他	04_Web/migrations/2026-10-30_cloudbase/public/assets/FirePowder.png	
+Git	237	资源／其他	04_Web/migrations/2026-10-30_cloudbase/public/assets/MagicShard.png	
+Git	682714	资源／其他	04_Web/migrations/2026-10-30_cloudbase/public/assets/outskirts-concept.jpg	
+Git	87620	资源／其他	04_Web/migrations/2026-10-30_cloudbase/public/assets/pD4t6fSaPTXGRLeG8BAR2H_village-layout.png	
+Git	946397	资源／其他	04_Web/migrations/2026-10-30_cloudbase/public/assets/qdDPWUVug7gD6crGPBqCcp_village-concept-wolai.jpg	
+Git	682714	资源／其他	04_Web/migrations/2026-10-30_cloudbase/public/assets/st7a57M3aNF8ee28VKokuR_outskirts-concept-wolai.jpg	
+Git	946397	资源／其他	04_Web/migrations/2026-10-30_cloudbase/public/assets/village-concept.jpg	
+Git	29369	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/balance-record.html	
+Git	20913	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/balance-record.md	1.6数值 | 一、依据、状态与单位 | 二、体验指标与调参顺序
+Git	29633	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/balance.html	
+Git	21341	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/balance.md	1.6数值 | 一、依据、状态与单位 | 二、体验指标与调参顺序
+Git	11600	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/boss-proposal.html	
+Git	7087	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/boss-proposal.md	独立 Boss 场地提案：雾界草甸 | 设计结论 | 依据与沿用范围
+Git	17464	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/boss.html	
+Git	12975	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/boss.md	独立 Boss 场地提案：雾界草甸 | 设计结论 | 依据与沿用范围
+Git	62329	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/level-record.html	
+Git	55193	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/level-record.md	关卡策划 · 持续确认记录 | 一、核心体验与范围 | 二、已确认规则与当前实现
+Git	62906	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/level.html	
+Git	55810	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/level.md	1.4关卡 | 一、核心体验与范围 | 二、已确认规则与当前实现
+Git	11014	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/outskirts.html	
+Git	5854	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/outskirts.md	村庄外围（第一关） | 俯视布局、素材清单与走位检查 · 2026-10-30 | 《冒牌炼金术士》场景档案
+Git	3840	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/scene.html	
+Git	366	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/scene.md	1.2 场景
+Git	31366	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/system-record.html	
+Git	25659	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/system-record.md	1.5系统 | 一、系统目标与整体循环 | 二、当前系统盘点与证据边界
+Git	31651	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/system.html	
+Git	25981	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/system.md	1.5系统 | 一、系统目标与整体循环 | 二、当前系统盘点与证据边界
+Git	11935	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/tools.html	
+Git	7289	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/tools.md	UE关卡与技能编辑器 | 第一次打开 | 关卡：生成后直接微调
+Git	9633	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/village.html	
+Git	4843	文本	04_Web/migrations/2026-10-30_cloudbase/public/docs/village.md	格雷弗德边境村庄 | 俯视布局与素材清单 · 2026-10-30 | 格雷弗德边境村庄（Greyford）
+Git	101	文本	04_Web/migrations/2026-10-30_cloudbase/public/downloads/alchemy-demo-win64-2026-10-29.zip.sha256	
+Git	8326	文本	04_Web/migrations/2026-10-30_cloudbase/public/index.html	
+Git	232252	文本	04_Web/migrations/2026-10-30_cloudbase/public/search-index.json	
+Git	10579	文本	04_Web/migrations/2026-10-30_cloudbase/public/style.css	
+Git	4368	文本	04_Web/migrations/2026-10-30_cloudbase/迁移与上线说明.txt	
+Git	1746	文本	04_Web/README.md	官网源码与部署记录
+Git	196541	资源／其他	04_Web/source-inputs/ALCH002_Alchemy.png	
+Git	15026	文本	04_Web/source/build.py	
+Git	1498	文本	04_Web/source/check_site.py	
+Git	906	文本	04_Web/source/README.md	冒牌炼金术士 · 官网与策划档案
+Git	77912	资源／其他	04_Web/verification/cloudbase-deployment-success.png	
+Git	72420	资源／其他	04_Web/verification/cloudbase-docs-search.png	
+Git	178760	资源／其他	04_Web/verification/cloudbase-home-desktop.png	
+Git	7039	资源／其他	04_Web/verification/cloudbase-home-mobile.png	
+Git	57045	资源／其他	04_Web/verification/docs-desktop.png	
+Git	100806	资源／其他	04_Web/verification/home-desktop.png	
+Git	47906	资源／其他	04_Web/verification/home-mobile.png	
+Git	756	文本	04_Web/verification/site-verification-20261030.json	
+Git	5330	文本	04_工具与协作/AgentTeam/2026-10-31_GitUI_V0.2审查.md	制作人审查：Git UI V0.2 | 拉取与合并结果 | 主要问题（合并后本地行号）
+Git	3684	文本	04_工具与协作/AgentTeam/2026-10-31_UI_V0.2修复验收.md	制作人验收：UI V0.2修复与阶段交付 | 已修复 | 实际验证
+Git	6212	文本	04_工具与协作/AgentTeam/2026-10-31_三项问题修复与验证.md	三项问题修复与验证：制作人验收报告 | 制作人结论 | 修复结果
+Git	3837	文本	04_工具与协作/AgentTeam/2026-10-31_团队与内容维护.md	制作人交付：团队职责与Git / wolai内容维护 | 本轮结果 | 验证及证据
+Git	2700	文本	04_工具与协作/AgentTeam/2026-10-31_统一近景与风格验收.md	制作人验收：三处统一近景与场景风格 | 实际验证 | 分工与交付
+Git	2982	文本	04_工具与协作/AgentTeam/2026-10-31_角色与剧情一致性.md	制作人交付：Git与wolai角色剧情对齐 | 交付与验证
+Git	5935	文本	04_工具与协作/AgentTeam/2026-10-31_首次只读试运行.md	首次只读试运行：制作人报告 | 结论 | 1. P1：结果页可被快捷键切走，未领取技能可能被覆盖
+Git	2923	文本	04_工具与协作/AgentTeam/2026-11-01_UI交互修复验收.md	制作人验收：UI交互修复 | 交付与实际问题 | 验收结果
+Git	3181	文本	04_工具与协作/AgentTeam/2026-11-01_UI键盘与悬停验收.md	制作人验收：UI键盘与悬停 | 验收 | 保留边界
+Git	2669	文本	04_工具与协作/AgentTeam/2026-11-01_主线角色档案补齐.md	制作人交付：七名主线角色档案覆盖 | 来源与制作状态
+Git	6275	文本	04_工具与协作/AgentTeam/2026-11-01_制作人阶段盘点.md	制作人阶段盘点 | 已交付及证据范围 | 本轮纠正的说明
+Git	3700	文本	04_工具与协作/AgentTeam/2026-11-01_品质目标候选与运行基线核对.md	制作人交付：品质目标候选与运行基线核对 | 当前边界与交付 | 数学核对与取舍
+Git	3996	文本	04_工具与协作/AgentTeam/2026-11-01_怪物动态图鉴验收.md	制作人阶段交付：怪物动态图鉴 | 行为变化 | 证据与边界
+Git	2456	文本	04_工具与协作/AgentTeam/2026-11-01_怪物生命生成与设置脚本验收.md	制作人反馈：怪物生命生成与设置脚本 | 本轮交付 | 验证
+Git	2439	文本	04_工具与协作/AgentTeam/2026-11-01_怪物配置行为修复验收.md	制作人反馈：怪物配置行为修复 | 两项修复 | 证据
+Git	2721	文本	04_工具与协作/AgentTeam/2026-11-01_战斗反馈时序验收.md	制作人验收：战斗反馈时序 | 验收证据与边界
+Git	3618	文本	04_工具与协作/AgentTeam/2026-11-01_教学遭遇预警兜底验收.md	制作人验收：教学遭遇预警兜底 | 问题与交付 | 验收与范围
+Git	2816	文本	04_工具与协作/AgentTeam/2026-11-01_材料回收边界核对.md	制作人核对：材料回收与Boss切场边界 | 已确认的当前行为 | 待定与后续
+Git	2388	文本	04_工具与协作/AgentTeam/2026-11-01_村庄碰撞导出与入口保护.md	制作人反馈：村庄碰撞导出与入口保护 | 验证
+Git	3061	文本	04_工具与协作/AgentTeam/2026-11-01_死亡离场与升级恢复验收.md	制作人验收：死亡离场与升级恢复 | 结论与改动 | 实际验证
+Git	2852	文本	04_工具与协作/AgentTeam/2026-11-01_流程导航与结算保护验收.md	制作人验收：流程导航与结算保护 | 真实缺陷与交付 | 最终验收
+Git	3115	文本	04_工具与协作/AgentTeam/2026-11-01_莉莉塔三向攻击验收.md	制作人验收：莉莉塔三向攻击 | 实现 | 实际验证
+Git	3914	文本	04_工具与协作/AgentTeam/2026-11-01_超宽精英预警生成验收.md	制作人阶段交付：超宽屏自然精英预警生成 | 已交付行为 | 实际验证
+Git	2603	文本	04_工具与协作/AgentTeam/2026-11-01_返村控制恢复验收.md	制作人验收：返村控制恢复 | P2：局内运动与受击状态带回村庄 | 验收
+Git	2889	文本	04_工具与协作/AgentTeam/2026-11-01_首次教学固定样本观察.md	制作人反馈：首次教学固定样本观察 | 结论 | 验证及交付
+Git	2175	文本	04_工具与协作/AgentTeam/2026-11-01_默认怪物表创建恢复验收.md	制作人反馈：默认怪物表创建恢复 | 结果 | 团队与证据
+Git	4858	文本	04_工具与协作/AgentTeam/2026-11-02_战斗V0.2原型迭代记录.md	战斗 V0.2 首版原型迭代记录 | 当前工作区实现 | 验证状态
+Git	14570	文本	04_工具与协作/AgentTeam/2026-11-03_战斗V0.2十轮自主迭代记录.md	战斗 V0.2 十轮自主迭代记录 | 第1/10轮：建立现行碎片供给口径 | 第2/10轮：拆分可复现的随机流
+Git	5580	文本	04_工具与协作/AgentTeam/2026-11-03_战斗V0.2受控随机迭代验收.md	战斗 V0.2 受控随机迭代与验收 | 第一轮：发现的问题 | 第二轮：解决的问题与方法
+Git	4330	文本	04_工具与协作/AgentTeam/2026-11-04_碎片供给首测.md	碎片供给首测 · 2026-11-04 | 发现了什么 | 解决了什么、如何解决
+Git	2543	文本	04_工具与协作/AgentTeam/2026-11-09_Win64打包与Git上传.md	当前 Win64 可玩包与 Git LFS 上传 · 2026-11-09 | 交付 | 实际验证
+Git	3866	文本	04_工具与协作/AgentTeam/2026-11-24_Godot整合验收.md	Godot 远端整合与验证 | 整合结果 | 备份与记录恢复
+Git	4563	文本	04_工具与协作/AgentTeam/2026-11-24_五关无限地图落地验收.md	五关无限地图｜本地落地与验收 | 实际验证 | 交付入口
+Git	4614	文本	04_工具与协作/AgentTeam/2026-11-24_出战准备与关卡总表验收.md	出战准备与关卡总表验收 | 已落地 | 验证
+Git	5508	文本	04_工具与协作/AgentTeam/2026-11-25_新游戏序章接入与存档事件.md	新游戏序章接入与存档事件｜2026-11-25 | 当前结果 | 本轮实际存档误写
+Git	9922	文本	04_工具与协作/AgentTeam/团队设计_v1.md	《冒牌炼金术士》Agent Team 设计 v1 | 1. 目标与组织 | 2. 现有聊天职责如何归并
+Git	24605	文本	04_工具与协作/AgentTeam/工作台.md	制作人工作台 | 当前 Godot 源码 · 2026-11-28 五项技能试玩调整 | 2026-11-27 九项同属性独立技能首版
+Git	6254	文本	04_工具与协作/AgentTeam/执行说明.md	Agent Team 执行说明 | 制作人入口 | 岗位调度指令
+Git	4875	文本	AGENTS.md	项目协作规则 | 策划正文维护位置（用户于 2026-10-30 确认） | 本机 Codex 工作目录（用户于 2026-11-28 指定）
+本机	1754	文本	ArtSource/Characters/Lilita/AnimationPreview/Lilita_AnimationAtlas.json	
+本机	257783	资源／其他	ArtSource/Characters/Lilita/AnimationPreview/Lilita_AnimationAtlas.png	
+本机	1526837	资源／其他	ArtSource/Characters/Lilita/AnimationPreview/Lilita_动画预览.gif	
+本机	1005962	资源／其他	ArtSource/Characters/Lilita/Lilita_三头身像素三视图.png	
+本机	1120551	资源／其他	ArtSource/Characters/Lilita/Lilita_三头身像素三视图_背发调整.png	
+Git	1316360	资源／其他	ArtSource/Characters/Lilita/Lilita_大头版像素三视图_背发调整.png	
+本机	1080215	资源／其他	ArtSource/Characters/Lilita/Lilita_轻Q像素三视图_v1.png	
+本机	0	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/.run.sg-rwlock	
+本机	327	文本	ArtSource/Characters/Lilita/SpriteGenPreview/directions/alpha-cleanup.json	
+本机	390782	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/directions/down.png	
+本机	355209	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/directions/left.png	
+本机	2053	文本	ArtSource/Characters/Lilita/SpriteGenPreview/directions/slice-sheet.json	
+本机	355513	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/directions/up.png	
+本机	0	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/job-config/.preferences.json.sg-rwlock	
+本机	95	文本	ArtSource/Characters/Lilita/SpriteGenPreview/job-config/preferences.json	
+本机	4917	文本	ArtSource/Characters/Lilita/SpriteGenPreview/lilita-request.json	
+Git	2453907	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/Lilita_sprite-gen_动作预览.gif	
+本机	21737	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/previews/down_death.gif	
+本机	16218	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/previews/down_hurt.gif	
+本机	15922	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/previews/down_idle.gif	
+本机	23269	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/previews/down_walk.gif	
+本机	6615	文本	ArtSource/Characters/Lilita/SpriteGenPreview/previews/gif-manifest.json	
+本机	13148	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/previews/left_idle.gif	
+本机	21335	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/previews/left_walk.gif	
+本机	13684	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/previews/right_idle.gif	
+本机	20675	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/previews/right_walk.gif	
+本机	14266	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/previews/up_idle.gif	
+本机	21638	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/previews/up_walk.gif	
+Git	390782	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/base-source.png	
+本机	609764	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/curation.json	
+本机	18664	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/frame-0.plain.png	
+本机	9550	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/frame-0.png	
+本机	19143	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/frame-1.plain.png	
+本机	9536	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/frame-1.png	
+本机	18206	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/frame-2.plain.png	
+本机	8986	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/frame-2.png	
+本机	18247	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/frame-3.plain.png	
+本机	8902	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/frame-3.png	
+本机	14543	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/frame-4.plain.png	
+本机	7140	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/frame-4.png	
+本机	12452	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/frame-5.plain.png	
+本机	6277	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/frame-5.png	
+本机	193083	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/orig/frame-0.png	
+本机	196908	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/orig/frame-1.png	
+本机	189134	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/orig/frame-2.png	
+本机	187398	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/orig/frame-3.png	
+本机	152205	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/orig/frame-4.png	
+本机	130709	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/death/orig/frame-5.png	
+本机	18243	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/hurt/frame-0.plain.png	
+本机	9677	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/hurt/frame-0.png	
+本机	18103	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/hurt/frame-1.plain.png	
+本机	9678	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/hurt/frame-1.png	
+本机	18167	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/hurt/frame-2.plain.png	
+本机	9463	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/hurt/frame-2.png	
+本机	18118	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/hurt/frame-3.plain.png	
+本机	9436	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/hurt/frame-3.png	
+本机	339647	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/hurt/orig/frame-0.png	
+本机	340412	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/hurt/orig/frame-1.png	
+本机	339464	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/hurt/orig/frame-2.png	
+本机	338098	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/hurt/orig/frame-3.png	
+本机	18328	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/idle/frame-0.plain.png	
+本机	8915	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/idle/frame-0.png	
+本机	18519	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/idle/frame-1.plain.png	
+本机	8696	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/idle/frame-1.png	
+本机	18257	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/idle/frame-2.plain.png	
+本机	8828	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/idle/frame-2.png	
+本机	18592	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/idle/frame-3.plain.png	
+本机	8814	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/idle/frame-3.png	
+本机	354399	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/idle/orig/frame-0.png	
+本机	355294	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/idle/orig/frame-1.png	
+本机	352342	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/idle/orig/frame-2.png	
+本机	354374	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/idle/orig/frame-3.png	
+本机	17349	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/frame-0.plain.png	
+本机	9260	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/frame-0.png	
+本机	17231	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/frame-1.plain.png	
+本机	9122	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/frame-1.png	
+本机	17006	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/frame-2.plain.png	
+本机	8962	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/frame-2.png	
+本机	17197	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/frame-3.plain.png	
+本机	9108	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/frame-3.png	
+本机	17149	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/frame-4.plain.png	
+本机	9188	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/frame-4.png	
+本机	17051	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/frame-5.plain.png	
+本机	9073	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/frame-5.png	
+本机	175714	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/orig/frame-0.png	
+本机	174390	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/orig/frame-1.png	
+本机	171699	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/orig/frame-2.png	
+本机	174704	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/orig/frame-3.png	
+本机	173690	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/orig/frame-4.png	
+本机	172686	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/down/walk/orig/frame-5.png	
+本机	28267	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/frames-manifest.json	
+本机	14478	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/idle/frame-0.plain.png	
+本机	7213	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/idle/frame-0.png	
+本机	14637	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/idle/frame-1.plain.png	
+本机	7173	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/idle/frame-1.png	
+本机	14582	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/idle/frame-2.plain.png	
+本机	7426	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/idle/frame-2.png	
+本机	14135	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/idle/frame-3.plain.png	
+本机	7140	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/idle/frame-3.png	
+本机	367753	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/idle/orig/frame-0.png	
+本机	370776	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/idle/orig/frame-1.png	
+本机	371222	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/idle/orig/frame-2.png	
+本机	362426	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/idle/orig/frame-3.png	
+本机	15778	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/frame-0.plain.png	
+本机	8043	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/frame-0.png	
+本机	15483	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/frame-1.plain.png	
+本机	7820	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/frame-1.png	
+本机	15109	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/frame-2.plain.png	
+本机	7730	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/frame-2.png	
+本机	15571	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/frame-3.plain.png	
+本机	7953	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/frame-3.png	
+本机	15245	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/frame-4.plain.png	
+本机	7936	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/frame-4.png	
+本机	15300	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/frame-5.plain.png	
+本机	7889	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/frame-5.png	
+本机	222106	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/orig/frame-0.png	
+本机	216546	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/orig/frame-1.png	
+本机	213458	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/orig/frame-2.png	
+本机	220094	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/orig/frame-3.png	
+本机	214738	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/orig/frame-4.png	
+本机	213751	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/left/walk/orig/frame-5.png	
+本机	15590	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/idle/frame-0.plain.png	
+本机	7442	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/idle/frame-0.png	
+本机	15663	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/idle/frame-1.plain.png	
+本机	7717	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/idle/frame-1.png	
+本机	15524	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/idle/frame-2.plain.png	
+本机	7746	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/idle/frame-2.png	
+本机	15597	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/idle/frame-3.plain.png	
+本机	7605	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/idle/frame-3.png	
+本机	296841	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/idle/orig/frame-0.png	
+本机	299125	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/idle/orig/frame-1.png	
+本机	297835	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/idle/orig/frame-2.png	
+本机	297255	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/idle/orig/frame-3.png	
+本机	16076	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/frame-0.plain.png	
+本机	8063	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/frame-0.png	
+本机	15762	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/frame-1.plain.png	
+本机	7990	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/frame-1.png	
+本机	15832	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/frame-2.plain.png	
+本机	7897	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/frame-2.png	
+本机	16111	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/frame-3.plain.png	
+本机	7942	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/frame-3.png	
+本机	16069	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/frame-4.plain.png	
+本机	7898	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/frame-4.png	
+本机	15308	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/frame-5.plain.png	
+本机	7744	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/frame-5.png	
+本机	231926	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/orig/frame-0.png	
+本机	227982	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/orig/frame-1.png	
+本机	228490	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/orig/frame-2.png	
+本机	232200	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/orig/frame-3.png	
+本机	232374	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/orig/frame-4.png	
+本机	221660	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/right/walk/orig/frame-5.png	
+本机	15916	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/idle/frame-0.plain.png	
+本机	8039	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/idle/frame-0.png	
+本机	15913	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/idle/frame-1.plain.png	
+本机	7812	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/idle/frame-1.png	
+本机	15998	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/idle/frame-2.plain.png	
+本机	7654	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/idle/frame-2.png	
+本机	16024	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/idle/frame-3.plain.png	
+本机	7895	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/idle/frame-3.png	
+本机	421346	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/idle/orig/frame-0.png	
+本机	418507	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/idle/orig/frame-1.png	
+本机	419704	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/idle/orig/frame-2.png	
+本机	424909	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/idle/orig/frame-3.png	
+本机	16367	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/frame-0.plain.png	
+本机	8303	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/frame-0.png	
+本机	16216	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/frame-1.plain.png	
+本机	8235	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/frame-1.png	
+本机	16225	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/frame-2.plain.png	
+本机	8250	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/frame-2.png	
+本机	16175	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/frame-3.plain.png	
+本机	8375	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/frame-3.png	
+本机	16223	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/frame-4.plain.png	
+本机	8207	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/frame-4.png	
+本机	16229	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/frame-5.plain.png	
+本机	8220	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/frame-5.png	
+本机	237139	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/orig/frame-0.png	
+本机	237202	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/orig/frame-1.png	
+本机	236341	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/orig/frame-2.png	
+本机	235652	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/orig/frame-3.png	
+本机	236210	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/orig/frame-4.png	
+本机	234592	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/frames/up/walk/orig/frame-5.png	
+Git	10190	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/manifest.json	
+本机	2757	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/palette.lock.json	
+本机	6494	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/prompts/down/death.txt	
+本机	6543	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/prompts/down/hurt.txt	
+本机	6387	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/prompts/down/idle.txt	
+本机	6606	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/prompts/down/walk.txt	
+本机	6371	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/prompts/left/idle.txt	
+本机	6586	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/prompts/left/walk.txt	
+本机	6415	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/prompts/right/idle.txt	
+本机	6596	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/prompts/right/walk.txt	
+本机	6394	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/prompts/up/idle.txt	
+本机	6633	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/prompts/up/walk.txt	
+Git	1734	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa-notes.md	莉莉塔 sprite-gen 动画预览 QA
+本机	395497	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/all-contact.png	
+本机	51764	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/down_death-contact.png	
+本机	21767	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/down_death.gif	
+本机	34552	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/down_hurt-contact.png	
+本机	16935	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/down_hurt.gif	
+本机	31225	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/down_idle-contact.png	
+本机	15935	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/down_idle.gif	
+本机	52496	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/down_walk-contact.png	
+本机	23311	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/down_walk.gif	
+本机	27739	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/left_idle-contact.png	
+本机	13164	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/left_idle.gif	
+本机	41275	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/left_walk-contact.png	
+本机	21373	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/left_walk.gif	
+本机	29216	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/right_idle-contact.png	
+本机	13710	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/right_idle.gif	
+本机	44704	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/right_walk-contact.png	
+本机	20704	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/right_walk.gif	
+本机	30253	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/up_idle-contact.png	
+本机	14264	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/up_idle.gif	
+本机	44956	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/up_walk-contact.png	
+本机	21689	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/qa/up_walk.gif	
+本机	1532991	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/down/death.png	
+本机	1532991	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/down/death.png.raw.png	
+本机	1620628	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/down/hurt.png	
+本机	1620628	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/down/hurt.png.raw.png	
+本机	1626721	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/down/idle.png	
+本机	1626721	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/down/idle.png.raw.png	
+本机	1588036	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/down/walk.png	
+本机	1588036	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/down/walk.png.raw.png	
+本机	1625763	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/left/idle.png	
+本机	1625763	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/left/idle.png.raw.png	
+本机	1625115	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/left/walk.png	
+本机	1625115	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/left/walk.png.raw.png	
+本机	1561787	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/right/idle.png	
+本机	1561787	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/right/idle.png.raw.png	
+本机	1633833	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/right/walk.png	
+本机	1633833	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/right/walk.png.raw.png	
+本机	1730326	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/up/idle.png	
+本机	1730326	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/up/idle.png.raw.png	
+本机	1619341	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/up/walk.png	
+本机	1619341	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/raw/up/walk.png.raw.png	
+本机	18849	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/references/anchors/down-anchor-x8.png	
+本机	15268	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/references/anchors/left-anchor-x8.png	
+本机	15756	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/references/anchors/right-anchor-x8.png	
+本机	17164	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/references/anchors/up-anchor-x8.png	
+本机	5200	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/references/generation-plan.json	
+本机	852	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/references/layout-guides/down/death.png	
+本机	705	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/references/layout-guides/down/hurt.png	
+本机	705	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/references/layout-guides/down/idle.png	
+本机	852	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/references/layout-guides/down/walk.png	
+本机	705	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/references/layout-guides/left/idle.png	
+本机	852	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/references/layout-guides/left/walk.png	
+本机	705	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/references/layout-guides/right/idle.png	
+本机	852	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/references/layout-guides/right/walk.png	
+本机	705	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/references/layout-guides/up/idle.png	
+本机	852	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/references/layout-guides/up/walk.png	
+本机	7448	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/down_death.json	
+本机	7570	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/down_death.log	
+本机	7494	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/down_hurt.json	
+本机	7615	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/down_hurt.log	
+本机	7314	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/down_idle.json	
+本机	7435	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/down_idle.log	
+本机	7557	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/down_walk.json	
+本机	7678	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/down_walk.log	
+本机	7297	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/left_idle.json	
+本机	7418	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/left_idle.log	
+本机	7537	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/left_walk.json	
+本机	7658	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/left_walk.log	
+本机	7345	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/right_idle.json	
+本机	7467	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/right_idle.log	
+本机	7551	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/right_walk.json	
+本机	7673	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/right_walk.log	
+本机	4620	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/set.report.json	
+本机	362	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/table.md	
+本机	7315	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/up_idle.json	
+本机	7434	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/up_idle.log	
+本机	7576	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/up_walk.json	
+本机	7695	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/reports/gen-set/up_walk.log	
+本机	17828	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/sprite-inspect.report.json	
+Git	7313	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/sprite-request.json	
+Git	337112	资源／其他	ArtSource/Characters/Lilita/SpriteGenPreview/run/sprite-sheet-alpha.png	
+Git	14648	文本	ArtSource/Characters/Lilita/SpriteGenPreview/run/sprite-sheet-alpha.report.json	
+Git	6540	文本	ArtSource/Regions_20261124/asset_manifest.json	
+Git	2414803	资源／其他	ArtSource/Regions_20261124/capital_05_ground_raw.png	
+Git	484313	资源／其他	ArtSource/Regions_20261124/capital_05_prop_a_raw.png	
+Git	1019730	资源／其他	ArtSource/Regions_20261124/capital_05_prop_b_raw.png	
+Git	13615	文本	ArtSource/Regions_20261124/generated_sources.json	
+Git	1987334	资源／其他	ArtSource/Regions_20261124/greyford_01_ground_raw.png	
+Git	1190638	资源／其他	ArtSource/Regions_20261124/greyford_01_prop_a_raw.png	
+Git	828373	资源／其他	ArtSource/Regions_20261124/greyford_01_prop_b_raw.png	
+Git	2828976	资源／其他	ArtSource/Regions_20261124/manor_03_ground_raw.png	
+Git	753409	资源／其他	ArtSource/Regions_20261124/manor_03_prop_a_raw.png	
+Git	1027077	资源／其他	ArtSource/Regions_20261124/manor_03_prop_b_raw.png	
+Git	2733279	资源／其他	ArtSource/Regions_20261124/pilgrimage_04_ground_raw.png	
+Git	764763	资源／其他	ArtSource/Regions_20261124/pilgrimage_04_prop_a_raw.png	
+Git	776100	资源／其他	ArtSource/Regions_20261124/pilgrimage_04_prop_b_raw.png	
+Git	2385276	资源／其他	ArtSource/Regions_20261124/trade_road_02_ground_raw.png	
+Git	791654	资源／其他	ArtSource/Regions_20261124/trade_road_02_prop_a_raw.png	
+Git	1156652	资源／其他	ArtSource/Regions_20261124/trade_road_02_prop_b_raw.png	
+Git	1082	文本	configure-wolai-mcp.ps1	
+Git	11907	文本	memory/2026-10-25.md	查看 00_Doc 文件 | 重新查看两个文档 | 结合商业分析评估 Demo 修改方向
+Git	23091	文本	memory/2026-10-26.md	2026-10-26 操作记录（北京时间） | UE5.8 全2D片 HD2.5D Demo预研 | 最终交付与验证补记
+Git	77689	文本	memory/2026-10-27.md	2026-10-27 工作区记录 | 关卡策划一问一答辅导 | 第一问已确认：第一关核心体验
+Git	44887	文本	memory/2026-10-28.md	字体调试与便携启动交付完成（续2026-10-27） | 用户确认字号90/72 | 全工作区Git同步（已完成内容同步）
+Git	24004	文本	memory/2026-10-29.md	发送根目录README原文 | 2026-10-29 候选内容清理、旧LFS核实与Support表单 | BystanderAG 无法上传：邀请尚未接受
+Git	200026	文本	memory/2026-10-30.md	wolai MCP 接入 | 2026-10-30 关卡设计续谈：文档状态修正与实现核对 | 2026-10-30 关卡第1问确认与 wolai 栏目建立
+Git	63833	文本	memory/2026-10-31.md	2026-10-31 | 村庄可手调碰撞编辑器完成 · 2026-10-31 00:06:29 +0800 | 内容整理、拉取与发布准备 · 2026-10-31
+Git	97712	文本	memory/2026-11-01.md	00:02 角色剧情对齐阶段远端确认（北京时间，承接10月31日任务） | 00:11 主线角色档案覆盖补齐（北京时间） | 00:32 拉取Git与团队UI复核（北京时间）
+Git	10871	文本	memory/2026-11-02.md	2026-11-02（北京时间） | 根据战斗策划案 V0.2 迭代游戏首版原型 | Story Skills 项目级安装（北京时间）
+Git	7506	文本	memory/2026-11-03.md	2026-11-03（北京时间） | 提交战斗 V0.2 首版原型迭代 | 核对 AlterLab GameForge skills 可读性
+Git	18066	文本	memory/2026-11-04.md	2026-11-04（北京时间） | 同步项目现况并建立专项 rules | 清理旧 Windows 包
+Git	17264	文本	memory/2026-11-05.md	00:18 完成普通局内/Boss两层随机地图（承接11-04用户选择3） | 00:51 每小时Git同步 | 01:47 每小时Git检查
+Git	11479	文本	memory/2026-11-06.md	2026-11-06 | 每小时Git同步 | 关卡 TOD 与实时矩形渐变投影
+Git	20359	文本	memory/2026-11-07.md	2026-11-07 | 第一关大纲重复与物件重摇 | 金币与经验球掉落美术
+Git	12434	文本	memory/2026-11-08.md	2026-11-08 | 每小时Git同步 | 01:36 每小时Git检查
+Git	22266	文本	memory/2026-11-09.md	2026-11-09（北京时间） | 最新 Win64 包与 Git 上传 | 本地工作区保留记录（2026-11-24 整合）
+Git	7985	文本	memory/2026-11-10.md	按菜圃第一版示意图还原 | 菜圃浮空与水槽入河修正 | 菜圃翘边视觉分析
+Git	19172	文本	memory/2026-11-11.md	19:08 每小时Git检查 | Godot 局内 UI 恢复 | 打开新版 Windows UI 试玩
+Git	3292	文本	memory/2026-11-12.md	22:08 每小时Git检查 | 第一关场景美术需求 Excel 复核 | 更新第一关美术需求表并打包场景 PNG
+Git	3994	文本	memory/2026-11-13.md	00:08 每小时Git检查 | 01:09 每小时Git检查 | 02:07 每小时Git检查
+Git	5053	文本	memory/2026-11-14.md	00:38 每小时Git检查 | 01:42 每小时Git检查 | 02:44 每小时Git检查
+Git	9867	文本	memory/2026-11-15.md	00:31 每小时Git检查 | 01:26 每小时Git检查 | 02:30 每小时Git检查
+Git	3842	文本	memory/2026-11-16.md	00:52 每小时Git检查 | 01:54 每小时Git检查 | 02:51 每小时Git检查
+Git	7081	文本	memory/2026-11-17.md	2026-11-17 | 文档预读 | 技能特效预研
+Git	5968	文本	memory/2026-11-18.md	00:10 每小时Git检查 | 01:06 每小时Git检查 | 02:06 每小时Git检查
+Git	243	文本	memory/2026-11-19.md	00:15 每小时Git检查
+Git	3013	文本	memory/2026-11-21.md	12:03 每小时Git检查 | 12:58 每小时Git检查 | 14:06 每小时Git检查
+Git	5081	文本	memory/2026-11-22.md	2026-11-22 | 当前实际实现盘点 | 本地工作区保留记录（2026-11-24 整合）
+Git	15558	文本	memory/2026-11-23.md	2026-11-23 | V2 技能替换与特效制作准备 | V2 特效生成规则与实物接入
+Git	52547	文本	memory/2026-11-24.md	2026-11-24 | Git 合并与无引用资源清理 | 前日成果上传
+Git	20814	文本	memory/2026-11-25.md	2026-11-25 项目记录 | 五关工程与分关美术需求表 Git 交付完成 | 远端本次提交内容说明（只读核对）
+Git	44921	文本	memory/2026-11-26.md	2026-11-26 项目记录 | 莉莉塔轻 Q 像素三视图 | 莉莉塔三头身像素三视图
+Git	15534	文本	memory/2026-11-27.md	2026-11-27 | 新技能用途分类与回复、机动方向 | 已实现技能的 Git 合并与推送
+Git	31397	文本	memory/2026-11-28.md	2026-11-28 | 00:55 Git 定时检查 | 2026-11-28 01:44（北京时间）｜多Agent协作群汇总｜Git 查新与快进同步完成
+Git	10710	文本	memory/2026-11-29.md	2026-11-29 项目记录 | 炼金天赋三向界面 | 天赋节点间距讨论
+Git	832	文本	memory/approved-candidate-cleanup-2026-10-29.json	
+Git	3818	文本	memory/cleanup-2026-10-28.json	
+Git	2958	文本	memory/gameplay-update-2026-10-29.json	
+Git	2761	文本	memory/git-history-cleanup-2026-10-28.md	Git 远端历史瘦身
+Git	1054	文本	memory/git-history-cleanup-verification-2026-10-28.json	
+Git	56132	文本	memory/github-lfs-support-object-list-2026-10-28.json	
+Git	28714	文本	memory/history-cleanup-2026-10-28.json	
+Git	22117	文本	memory/local-storage-audit-2026-10-28.json	
+Git	2921	文本	memory/merchant-animation-release-2026-10-29.json	
+Git	2028	文本	memory/merchant-art-release-2026-10-29.json	
+Git	2486	文本	memory/merchant-feedback-release-2026-10-29.json	
+Git	2796	文本	memory/merchant-release-2026-10-29.json	
+Git	792	文本	memory/old-lfs-deletion-result-2026-10-29.json	
+Git	48402	文本	memory/old-lfs-deletion-review-2026-10-29.json	
+Git	1520	文本	memory/packaged-latest.json	
+Git	1444	文本	memory/post-package-cache-cleanup-2026-10-28.json	
+Git	2563	文本	memory/publish-cleanup-2026-10-28.md	最新 Windows 包、历史清理和 Skill 原件
+Git	772	文本	memory/publish-sync-2026-10-28.json	
+Git	14998	文本	memory/workflows/sprite-gen-to-unreal.md	炼金术士素材生成到 Unreal 的已验证流程 | 工作目录与工具 | 已确认的生成路线
+Git	8752796	资源／其他	outputs/first_level_art_20261105/第一关_场景美术需求案.xlsx	
+Git	15967	文本	outputs/five_regions_art_20261124/_build/build_art_brief.mjs	
+Git	1105	文本	outputs/five_regions_art_20261124/_build/five_sheet_structure.json	
+Git	3326	文本	outputs/five_regions_art_20261124/_build/prepare_assets.py	
+Git	814	文本	outputs/five_regions_art_20261124/_build/verification.json	
+Git	7720559	资源／其他	outputs/five_regions_art_20261124/五关_场景美术需求案.xlsx	
+Git	1156150	资源／其他	outputs/five_regions_art_20261124/素材联系表.png	
+Git	131	文本	outputs/infinite_level_preview_20261124/.gitignore	
+Git	14266	文本	outputs/infinite_level_preview_20261124/_build/asset_manifest.json	
+Git	1825542	文本	outputs/infinite_level_preview_20261124/_build/assets.json	
+Git	1921	文本	outputs/infinite_level_preview_20261124/_build/build_preview.py	
+Git	763	文本	outputs/infinite_level_preview_20261124/_build/capture_regions.py	
+Git	7346	文本	outputs/infinite_level_preview_20261124/_build/content.js	
+Git	1346	文本	outputs/infinite_level_preview_20261124/_build/delivery.json	
+Git	30474	文本	outputs/infinite_level_preview_20261124/_build/page.html	
+Git	17918	文本	outputs/infinite_level_preview_20261124/_build/verification.json	
+Git	10363	文本	outputs/infinite_level_preview_20261124/_build/verify_preview.py	
+Git	19079	文本	outputs/infinite_level_preview_20261124/_build/world.js	
+Git	2666584	资源／其他	outputs/infinite_level_preview_20261124/五关玩法总览.png	
+Git	1882400	文本	outputs/infinite_level_preview_20261124/五关玩法预览.html	
+Git	1313	文本	outputs/infinite_level_preview_20261124/打开与操作说明.txt	
+Git	448	文本	outputs/level_entry_mockups_20261124/figma_placement.json	
+Git	18719	资源／其他	outputs/skill_inventory_20261124/冒牌炼金术士_Skill清单.xlsx	
+Git	16781	文本	outputs/首关v2_客户端实施补充.md	首关 v2 客户端实施补充 | 一、P0-0 前置硬门禁 | 二、首关接线
+Git	3856	文本	README.md	MPLJSS · 冒牌炼金术士 | 获取工程 | Windows 试玩
+Git	3864	文本	scripts/check-sprite-gen-install.py	
+Git	2034	文本	scripts/install-rife-windows-compatible.py	
+Git	1613	文本	scripts/install-sprite-video-tools.py	
+Git	26	文本	scripts/qq-codex-bridge/.gitignore	
+Git	1637	文本	scripts/qq-codex-bridge/access.mjs	
+Git	2557	文本	scripts/qq-codex-bridge/access.test.mjs	
+Git	23299	文本	scripts/qq-codex-bridge/bridge.mjs	
+Git	2508	文本	scripts/qq-codex-bridge/check-stop.mjs	
+Git	2669	文本	scripts/qq-codex-bridge/group-context.mjs	
+Git	2836	文本	scripts/qq-codex-bridge/group-context.test.mjs	
+Git	2756	文本	scripts/qq-codex-bridge/images.mjs	
+Git	2089	文本	scripts/qq-codex-bridge/images.test.mjs	
+Git	1628	文本	scripts/qq-codex-bridge/package-lock.json	
+Git	355	文本	scripts/qq-codex-bridge/package.json	
+Git	14969	文本	scripts/qq-codex-bridge/README.md	QQ 机器人：独立成员对话与共享项目任务 | 当前进度 | 启动
+Git	2916	文本	scripts/qq-codex-bridge/results.mjs	
+Git	3061	文本	scripts/qq-codex-bridge/results.test.mjs	
+Git	4800	文本	scripts/qq-codex-bridge/sandbox.test.mjs	
+Git	1335	文本	scripts/qq-codex-bridge/send-test-image.mjs	
+Git	234	文本	scripts/qq-codex-bridge/Send-TestImage.cmd	
+Git	238	文本	scripts/qq-codex-bridge/Send-TestImage.ps1	
+Git	7463	文本	scripts/qq-codex-bridge/sessions.mjs	
+Git	5758	文本	scripts/qq-codex-bridge/sessions.test.mjs	
+Git	235	文本	scripts/qq-codex-bridge/Start-Bridge.cmd	
+Git	6424	文本	scripts/qq-codex-bridge/Start-Bridge.ps1	
+Git	231	文本	scripts/qq-codex-bridge/Stop-Bridge.cmd	
+Git	1993	文本	scripts/qq-codex-bridge/Stop-Bridge.ps1	

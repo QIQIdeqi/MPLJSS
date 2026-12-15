@@ -1,7 +1,7 @@
 extends SceneTree
 ## Keep the large original outside the export. Use Godot's texture filtering
 ## for both the boot image and the matching native-size taskbar artwork.
-const SOURCE := "res://../../ArtSource/HD2D/06-rose-flask.png"
+const SOURCE := "res://../../05_Art/ArtSource/HD2D/06-rose-flask.png"
 const DEST := "res://art/hd2d/ui/emblem.png"
 
 

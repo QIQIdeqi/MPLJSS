@@ -1,8 +1,9 @@
-[gd_scene load_steps=3 format=3]
-[ext_resource type="PackedScene" path="res://scenes/battle.tscn" id="1"]
-[ext_resource type="Script" path="res://scripts/expedition_rebuild/field_v3.gd" id="2"]
+[gd_scene format=3 uid="uid://bfr6obfgxolle"]
 
-[node name="GreyfordHollows" instance=ExtResource("1")]
+[ext_resource type="PackedScene" uid="uid://bcudf4ax2kqpi" path="res://scenes/battle.tscn" id="1"]
+[ext_resource type="Script" uid="uid://khbeiwwoas6o" path="res://scripts/expedition_rebuild/field_v3.gd" id="2"]
+
+[node name="GreyfordHollows" unique_id=2145026563 instance=ExtResource("1")]
 script = ExtResource("2")
-level_id = &"greyford_hollows_lab"
 save_path = "user://greyford_hollows_unused.cfg"
+level_id = &"greyford_hollows_lab"

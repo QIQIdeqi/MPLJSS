@@ -1,8 +1,8 @@
 [gd_scene format=3 uid="uid://crmcodh2s56mf"]
 
 [ext_resource type="Script" uid="uid://28by60kchmyy" path="res://scripts/skill_test_stage.gd" id="1"]
-[ext_resource type="PackedScene" path="res://scenes/lilita.tscn" id="2"]
-[ext_resource type="Script" path="res://ui/story_ui/player_health_hud.gd" id="health"]
+[ext_resource type="PackedScene" uid="uid://be87v8xco7mp7" path="res://scenes/lilita.tscn" id="2"]
+[ext_resource type="Script" uid="uid://bn6oxsssyke6h" path="res://ui/story_ui/player_health_hud.gd" id="health"]
 
 [sub_resource type="StyleBoxEmpty" id="blank"]
 
@@ -18,7 +18,7 @@ position = Vector2(540, 410)
 
 [node name="Interface" type="CanvasLayer" parent="." unique_id=2140012373]
 
-[node name="Foot" type="ProgressBar" parent="Interface"]
+[node name="Foot" type="ProgressBar" parent="Interface" unique_id=1379029811]
 offset_right = 72.0
 offset_bottom = 6.0
 mouse_filter = 2
@@ -32,5 +32,5 @@ script = ExtResource("health")
 visible = false
 
 [node name="Music" type="AudioStreamPlayer" parent="." unique_id=2147325388]
-bus = &"Music"
 volume_db = -22.0
+bus = &"Music"

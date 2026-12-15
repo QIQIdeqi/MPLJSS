@@ -13,14 +13,7 @@ const MONSTER_FLASH_SHADER := preload("res://shaders/monster_hit_flash_3d.gdshad
 const HD_HIT := preload("res://shaders/hd2d/combat_hit.gdshader")
 const ACCENTS := preload("res://scripts/hd2d/combat/accents.gd")
 const HD_ATLAS := preload("res://scripts/hd2d/combat/atlas.gd")
-const FIRE_SHEET := preload("res://art/vfx/generated/fire_projectile_24f_concept.png")
 const ICE_SHEET := preload("res://art/vfx/generated/ice_ring_24f_concept.png")
-const EARTH_SHEET := preload("res://art/vfx/generated/earth_strike_24f_concept.png")
-const THUNDER_SHEET := preload("res://art/vfx/generated/thunder_strike_24f.png")
-const WIND_SHEET := preload("res://art/vfx/generated/wind_blade_24f.png")
-const CYCLONE_SHEET := preload("res://art/vfx/generated/cyclone_24f.png")
-const BEAM_SHEET := preload("res://art/vfx/generated/arcane_beam_24f.png")
-const EARTH_SPIKE_SHEET := preload("res://art/vfx/generated/earth_spike_24f.png")
 const BLAST_FLASK_IMPACT := preload("res://scripts/blast_flask_impact.gd")
 const BLAST_FLASK_FLIGHT := preload("res://scripts/blast_flask_flight.gd")
 const V2_SKILL_FX := preload("res://scripts/v2_skill_fx.gd")
@@ -844,36 +837,12 @@ func show_skill_fx(info: Dictionary) -> void:
 			if event_name == "cast" and state.get("kind", "") == "projectile":
 				_track_projectile(state, tint)
 			return
-		"fireball":
-			_skill_sheet(from.lerp(target, 0.58), FIRE_SHEET, maxf(104.0, radius * 2.0))
-			_skill_travel(from, target, tint, 0.36, 24, 0.80)
-			_skill_burst(target, tint, 28, clampf(radius / 34.0, 0.72, 1.30))
 		"ice_spike":
 			_skill_sheet(target, ICE_SHEET, 108.0)
 			_skill_travel(from, target, tint, 0.18, 20, 0.62)
 			_skill_burst(target, tint, 18, 0.64)
-		"thunder":
-			_skill_sheet(target, THUNDER_SHEET, 116.0)
-			_skill_strike(target, tint, 32, 0.90)
-		"wind_blade":
-			_skill_sheet(from.lerp(target, 0.56), WIND_SHEET, 76.0)
-			_skill_travel(from, target, tint, 0.17, 18, 0.56)
-			_skill_travel(target, from, tint, 0.17, 12, 0.44, 0.19)
-		"cyclone":
-			_skill_sheet(from, CYCLONE_SHEET, maxf(110.0, radius * 2.4))
-			_skill_burst(from, tint, 30, clampf(radius / 24.0, 0.76, 1.16), 0.52)
 		"poison_fog":
 			_skill_burst(target, tint, 36, clampf(radius / 24.0, 0.86, 1.30), 0.86)
-		"rockfall":
-			_skill_sheet(target, EARTH_SHEET, maxf(112.0, radius * 2.1))
-			_skill_strike(target, tint, 28, clampf(radius / 28.0, 0.76, 1.20))
-		"beam":
-			_skill_sheet(from.lerp(target, 0.62), BEAM_SHEET, 92.0)
-			_skill_travel(from, target, tint, 0.08, 42, 0.42)
-			_skill_burst(target, tint, 16, 0.54)
-		"earth_spike":
-			_skill_sheet(target, EARTH_SPIKE_SHEET, 112.0)
-			_skill_strike(target, tint, 20, 0.66)
 		_:
 			if event_name == "cast":
 				_skill_travel(from, target, tint, 0.24, 14, 0.48)
@@ -1013,7 +982,7 @@ func _add_v2_effect(effect: Node3D, skill_id: String, event_name: String) -> voi
 	attack_effects.add_child(effect, true)
 
 func _skill_travel(from: Vector2, to: Vector2, tint: Color, duration: float, amount: int,
-		scale: float, delay := 0.0) -> void:
+		scale: float) -> void:
 	var trail := add_particles(attack_effects, _skill_fade(tint))
 	trail.position = surface_at(from) + Vector3.UP * 0.34
 	trail.amount = amount
@@ -1024,8 +993,6 @@ func _skill_travel(from: Vector2, to: Vector2, tint: Color, duration: float, amo
 	trail.scale_amount_min = scale * 0.72
 	trail.scale_amount_max = scale
 	var travel := trail.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
-	if delay > 0.0:
-		travel.tween_interval(delay)
 	travel.tween_callback(trail.set_emitting.bind(true))
 	travel.tween_property(trail, "position", surface_at(to) + Vector3.UP * 0.30, maxf(duration, 0.08))
 	travel.tween_callback(trail.set_emitting.bind(false))
@@ -1046,23 +1013,6 @@ func _skill_burst(at: Vector2, tint: Color, amount: int, scale: float, lifetime 
 	var clear := burst.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
 	clear.tween_interval(lifetime * 1.35)
 	clear.tween_callback(burst.queue_free)
-
-func _skill_strike(at: Vector2, tint: Color, amount: int, scale: float) -> void:
-	var strike := add_particles(attack_effects, _skill_fade(tint))
-	strike.position = surface_at(at) + Vector3.UP * 1.08
-	strike.amount = amount
-	strike.lifetime = 0.30
-	strike.direction = Vector3.DOWN
-	strike.spread = 10.0
-	strike.initial_velocity_min = 2.4
-	strike.initial_velocity_max = 3.4
-	strike.scale_amount_min = scale * 0.68
-	strike.scale_amount_max = scale
-	strike.emitting = true
-	var clear := strike.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
-	clear.tween_interval(0.44)
-	clear.tween_callback(strike.queue_free)
-	_skill_burst(at, tint, maxi(10, amount / 2), scale * 0.78, 0.28)
 
 func _skill_fade(tint: Color) -> Gradient:
 	var fade := Gradient.new()

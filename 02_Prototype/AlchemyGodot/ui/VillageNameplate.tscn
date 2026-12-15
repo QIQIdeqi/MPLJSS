@@ -1,84 +1,84 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://cspcwyvwbahoh"]
 
-[ext_resource type="Texture2D" path="res://assets/ui/UI.png" id="1"]
+[ext_resource type="Texture2D" uid="uid://7sfswh6uyjn4" path="res://assets/ui/UI.png" id="1"]
 
-[node name="VillageNameplates" type="Node3D"]
+[node name="VillageNameplates" type="Node3D" unique_id=1695596661]
 
-[node name="V01" type="Node3D" parent="."]
-position = Vector3(-1.5, 0, 0)
+[node name="V01" type="Node3D" parent="." unique_id=1908512017]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 0, 0)
 
-[node name="Nameplate" type="Label3D" parent="V01"]
-position = Vector3(0, 0.74, 0)
-billboard = 1
+[node name="Nameplate" type="Label3D" parent="V01" unique_id=696232312]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.74, 0)
 pixel_size = 0.004
-font_size = 26
-outline_size = 8
+billboard = 1
 text = "！队长"
+font_size = 26
+outline_size = 8
 
-[node name="Background" type="Sprite3D" parent="V01/Nameplate"]
-scale = Vector3(0.85, 0.54, 1)
-billboard = 1
+[node name="Background" type="Sprite3D" parent="V01/Nameplate" unique_id=811111067]
+transform = Transform3D(0.85, 0, 0, 0, 0.54, 0, 0, 0, 1, 0, 0, 0)
 pixel_size = 0.001
+billboard = 1
 render_priority = -2
 texture = ExtResource("1")
 region_enabled = true
 region_rect = Rect2(0, 0, 796, 308)
 
-[node name="V02" type="Node3D" parent="."]
-position = Vector3(-0.5, 0, 0)
+[node name="V02" type="Node3D" parent="." unique_id=1399423391]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 0, 0)
 
-[node name="Nameplate" type="Label3D" parent="V02"]
-position = Vector3(0, 0.878, 0)
-billboard = 1
+[node name="Nameplate" type="Label3D" parent="V02" unique_id=652143186]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.878, 0)
 pixel_size = 0.004
-font_size = 26
-outline_size = 8
+billboard = 1
 text = "！村民"
+font_size = 26
+outline_size = 8
 
-[node name="Background" type="Sprite3D" parent="V02/Nameplate"]
-scale = Vector3(0.85, 0.54, 1)
-billboard = 1
+[node name="Background" type="Sprite3D" parent="V02/Nameplate" unique_id=1162183056]
+transform = Transform3D(0.85, 0, 0, 0, 0.54, 0, 0, 0, 1, 0, 0, 0)
 pixel_size = 0.001
+billboard = 1
 render_priority = -2
 texture = ExtResource("1")
 region_enabled = true
 region_rect = Rect2(0, 0, 796, 308)
 
-[node name="soldier" type="Node3D" parent="."]
-position = Vector3(0.5, 0, 0)
+[node name="soldier" type="Node3D" parent="." unique_id=808392262]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 0)
 
-[node name="Nameplate" type="Label3D" parent="soldier"]
-position = Vector3(0, 0.84, 0)
-billboard = 1
+[node name="Nameplate" type="Label3D" parent="soldier" unique_id=1119015483]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.84, 0)
 pixel_size = 0.004
-font_size = 26
-outline_size = 8
+billboard = 1
 text = "！士兵"
+font_size = 26
+outline_size = 8
 
-[node name="Background" type="Sprite3D" parent="soldier/Nameplate"]
-scale = Vector3(0.85, 0.54, 1)
-billboard = 1
+[node name="Background" type="Sprite3D" parent="soldier/Nameplate" unique_id=1799946453]
+transform = Transform3D(0.85, 0, 0, 0, 0.54, 0, 0, 0, 1, 0, 0, 0)
 pixel_size = 0.001
+billboard = 1
 render_priority = -2
 texture = ExtResource("1")
 region_enabled = true
 region_rect = Rect2(0, 0, 796, 308)
 
-[node name="V04" type="Node3D" parent="."]
-position = Vector3(1.5, 0, 0)
+[node name="V04" type="Node3D" parent="." unique_id=966148888]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0, 0)
 
-[node name="Nameplate" type="Label3D" parent="V04"]
-position = Vector3(0, 0.38, 0)
-billboard = 1
+[node name="Nameplate" type="Label3D" parent="V04" unique_id=752393473]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, 0)
 pixel_size = 0.004
+billboard = 1
+text = "！拉结尔"
 font_size = 26
 outline_size = 8
-text = "！拉结尔"
 
-[node name="Background" type="Sprite3D" parent="V04/Nameplate"]
-scale = Vector3(0.85, 0.54, 1)
-billboard = 1
+[node name="Background" type="Sprite3D" parent="V04/Nameplate" unique_id=1546173803]
+transform = Transform3D(0.85, 0, 0, 0, 0.54, 0, 0, 0, 1, 0, 0, 0)
 pixel_size = 0.001
+billboard = 1
 render_priority = -2
 texture = ExtResource("1")
 region_enabled = true

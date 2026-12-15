@@ -1,6 +1,6 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=3 uid="uid://chohc6o3c3e4m"]
 
-[ext_resource type="Texture2D" path="res://scenes/fx/glow.tres" id="1"]
+[ext_resource type="Texture2D" uid="uid://dkqmsgm8rbc3v" path="res://scenes/fx/glow.tres" id="1"]
 
 [sub_resource type="CanvasItemMaterial" id="Add"]
 blend_mode = 1
@@ -9,15 +9,15 @@ blend_mode = 1
 offsets = PackedFloat32Array(0, 0.12, 0.66, 1)
 colors = PackedColorArray(0.62, 0.25, 1, 0, 0.91, 0.63, 1, 0.96, 0.55, 0.22, 1, 0.48, 0.65, 0.18, 1, 0)
 
-[node name="FurnaceSparks" type="CPUParticles2D"]
-material = SubResource("Add")
-texture_filter = 2
+[node name="FurnaceSparks" type="CPUParticles2D" unique_id=1033662103]
 z_index = 2
+texture_filter = 2
+material = SubResource("Add")
 emitting = false
 amount = 32
+texture = ExtResource("1")
 lifetime = 0.85
 lifetime_randomness = 0.47
-texture = ExtResource("1")
 emission_shape = 1
 emission_sphere_radius = 10.0
 direction = Vector2(0, -1)

@@ -1,12 +1,15 @@
-[gd_scene load_steps=4 format=3]
-[ext_resource type="PackedScene" path="res://scenes/battle.tscn" id="base"]
-[ext_resource type="Resource" path="res://levels/manor_03_boss_layout.tres" id="layout"]
-[ext_resource type="Resource" path="res://levels/manor_03_boss_enemies.tres" id="waves"]
-[node name="Manor03Boss" instance=ExtResource("base")]
+[gd_scene format=3 uid="uid://dy3dw2x03fw0a"]
+
+[ext_resource type="PackedScene" uid="uid://bcudf4ax2kqpi" path="res://scenes/battle.tscn" id="base"]
+[ext_resource type="Resource" uid="uid://c4qe470bx16ke" path="res://levels/manor_03_boss_layout.tres" id="layout"]
+[ext_resource type="Resource" uid="uid://bpr73t2ku7gsd" path="res://levels/manor_03_boss_enemies.tres" id="waves"]
+
+[node name="Manor03Boss" unique_id=223318164 instance=ExtResource("base")]
+enemy_config = ExtResource("waves")
 level_id = &"manor_03_boss"
 layout_preset = ExtResource("layout")
-enemy_config = ExtResource("waves")
 spawn_position = Vector2(640, 450)
 stage_is_boss = true
-[node name="EntrySpawn" type="Marker2D" parent="." index="3"]
+
+[node name="EntrySpawn" type="Marker2D" parent="." index="3" unique_id=1518854449]
 position = Vector2(640, 450)

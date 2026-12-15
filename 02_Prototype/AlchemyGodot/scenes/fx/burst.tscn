@@ -1,6 +1,6 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=3 uid="uid://cmbil2x6247j6"]
 
-[ext_resource type="Texture2D" path="res://scenes/fx/glow.tres" id="1"]
+[ext_resource type="Texture2D" uid="uid://dkqmsgm8rbc3v" path="res://scenes/fx/glow.tres" id="1"]
 
 [sub_resource type="CanvasItemMaterial" id="Add"]
 blend_mode = 1
@@ -9,17 +9,17 @@ blend_mode = 1
 offsets = PackedFloat32Array(0, 0.4, 1)
 colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0.56, 1, 1, 1, 0)
 
-[node name="CombatBurst" type="CPUParticles2D"]
-material = SubResource("Add")
-texture_filter = 2
+[node name="CombatBurst" type="CPUParticles2D" unique_id=498147826]
 z_index = 1
+texture_filter = 2
+material = SubResource("Add")
 emitting = false
 amount = 14
+texture = ExtResource("1")
 lifetime = 0.42
-lifetime_randomness = 0.35
 one_shot = true
 explosiveness = 1.0
-texture = ExtResource("1")
+lifetime_randomness = 0.35
 spread = 180.0
 gravity = Vector2(0, 20)
 initial_velocity_min = 30.0

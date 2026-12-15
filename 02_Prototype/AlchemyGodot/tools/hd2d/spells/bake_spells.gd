@@ -1,6 +1,6 @@
 extends "res://tools/hd2d/alchemy/bake_workbench.gd"
 ## Reuse the workbench's alpha, pixel grid and color quantization.
-## See ArtSource/HD2D/Spells/README.md for layout and source provenance.
+## See 05_Art/ArtSource/HD2D/Spells/README.md for layout and source provenance.
 
 const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
 
@@ -10,7 +10,7 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--spells-root="):
 			project = arg.trim_prefix("--spells-root=").replace("\\", "/")
-	var src := project.path_join("../../ArtSource/HD2D/Spells").simplify_path()
+	var src := project.path_join("../../05_Art/ArtSource/HD2D/Spells").simplify_path()
 	_dst = project.path_join("art/hd2d/spells")
 	if DirAccess.make_dir_recursive_absolute(_dst) != OK:
 		push_error("Cannot write to " + _dst)

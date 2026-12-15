@@ -1,6 +1,6 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=3 uid="uid://cdwxwn37eagka"]
 
-[ext_resource type="Texture2D" path="res://scenes/fx/glow.tres" id="1"]
+[ext_resource type="Texture2D" uid="uid://dkqmsgm8rbc3v" path="res://scenes/fx/glow.tres" id="1"]
 
 [sub_resource type="CanvasItemMaterial" id="Add"]
 blend_mode = 1
@@ -9,14 +9,14 @@ blend_mode = 1
 offsets = PackedFloat32Array(0, 0.12, 0.66, 1)
 colors = PackedColorArray(0.35, 0.75, 1, 0, 0.35, 0.75, 1, 0.94, 0.1, 0.56, 1, 0.52, 0.1, 0.34, 1, 0)
 
-[node name="XPMotes" type="CPUParticles2D"]
-material = SubResource("Add")
-texture_filter = 2
+[node name="XPMotes" type="CPUParticles2D" unique_id=1782297262]
 z_index = 1
+texture_filter = 2
+material = SubResource("Add")
 amount = 9
+texture = ExtResource("1")
 lifetime = 0.68
 lifetime_randomness = 0.3
-texture = ExtResource("1")
 emission_shape = 1
 emission_sphere_radius = 4.0
 direction = Vector2(0, -1)

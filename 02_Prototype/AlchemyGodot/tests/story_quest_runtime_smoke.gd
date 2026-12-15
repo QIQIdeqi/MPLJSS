@@ -26,8 +26,9 @@ func run() -> void:
 			"production captain shares a stable ID across pharmacy and east road")
 		_expect(production.find_task("town_c01_gate").actions[0].materials == {"dew": 1, "fire_powder": 1},
 			"production C01 reward is authored as an action on the gated task")
-		_expect(Plan.avg_actions(production.find_avg_step("V04"), "after").map(func(a: Dictionary) -> String: return a.kind)
-			== ["unlock_recipe", "workshop", "notice"], "production V04 effects are authored in explicit order")
+		var v04_actions := Plan.avg_actions(production.find_avg_step("V04"), "after")
+		_expect(v04_actions.map(func(a: Dictionary) -> String: return "%s:%s" % [a.kind, a.get("on", "")])
+			== ["workshop:natural", "notice:skip"], "V04 teaches brewing without unlocking a recipe")
 		_expect(Catalog.button_action(production.find_interaction_button("greyford_guard_status")).kind == "notice",
 			"production guard uses same action catalog as task and AVG")
 	_test_action_ports()

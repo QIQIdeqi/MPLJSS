@@ -96,6 +96,8 @@ offset_left = -590.0
 offset_top = -310.0
 offset_right = 590.0
 offset_bottom = 310.0
+grow_horizontal = 2
+grow_vertical = 2
 theme = SubResource("theme")
 
 [node name="Background" type="NinePatchRect" parent="Panel" unique_id=894000732]
@@ -230,8 +232,8 @@ text = "随机场地 · 地块和物件每局重新生成"
 autowrap_mode = 3
 
 [node name="BossRule" type="Label" parent="Panel/Margin/Content/Columns/Destination/Row/Details/DescriptionScroll/DescriptionContent" unique_id=227626391]
-layout_mode = 2
 visible = false
+layout_mode = 2
 theme_override_font_sizes/font_size = 14
 autowrap_mode = 3
 
@@ -256,22 +258,21 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "② 出战编成"
 
-[node name="SkillList" type="VBoxContainer" parent="Panel/Margin/Content/Columns/Abilities"]
+[node name="SkillList" type="VBoxContainer" parent="Panel/Margin/Content/Columns/Abilities" unique_id=402748010]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 5
 
-[node name="EditSkills" type="Button" parent="Panel/Margin/Content/Columns/Abilities"]
+[node name="EditSkills" type="Button" parent="Panel/Margin/Content/Columns/Abilities" unique_id=1222254814]
 unique_name_in_owner = true
-layout_mode = 2
 custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
 text = "编辑技能编成　›"
 
 [node name="Feedback" type="Label" parent="Panel/Margin/Content" unique_id=855709811]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
-text = ""
 autowrap_mode = 3
 
 [node name="FooterLine" type="HSeparator" parent="Panel/Margin/Content" unique_id=1382162517]

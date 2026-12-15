@@ -19,6 +19,21 @@ const QUALITY_NAMES := {"common":"普通", "fine":"精良", "epic":"史诗"}
 const QUALITY_COLORS := {"common":Color("#9dc9ec"), "fine":Color("#d5a9e7"), "epic":Color("#edcb7e")}
 enum Buff { NONE, SWIRL, TWINS, PROTECT }
 
+static var _by_material: Dictionary = _index_recipes()
+
+static func _index_recipes() -> Dictionary:
+	var index := {}
+	for id: String in SKILLS.ids():
+		var pair := recipe(id)
+		if pair.is_empty():
+			continue
+		# Retain the first match in catalog order for either slot order.
+		var direct: Dictionary = index.get_or_add(pair.main, {})
+		var reverse: Dictionary = index.get_or_add(pair.aux, {})
+		direct.get_or_add(pair.aux, id)
+		reverse.get_or_add(pair.main, id)
+	return index
+
 static func recipe(id: String) -> Dictionary:
 	var family: String = SKILLS.family(id)
 	var i: int = SKILLS.recipe_index(id) - 1
@@ -30,11 +45,9 @@ static func recipe(id: String) -> Dictionary:
 static func match_materials(first: String, second: String) -> String:
 	if first.is_empty() or second.is_empty() or first == second:
 		return ""
-	for id: String in SKILLS.ids():
-		var pair := recipe(id)
-		if (pair.main == first and pair.aux == second) or (pair.main == second and pair.aux == first):
-			return id
-	return ""
+	if not _by_material.has(first):
+		return ""
+	return _by_material[first].get(second, "")
 
 static func _capacity(profile, p: Dictionary) -> int:
 	# Reserve a full recipe per attempt. Savings never start an extra attempt.

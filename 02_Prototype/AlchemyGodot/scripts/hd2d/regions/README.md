@@ -1,6 +1,6 @@
 # 战斗场景体素资源接入
 
-制作依据见[美术手册](../../../../../00_Doc/美术/HD2D/Art_Bible.md)。[catalog.gd](catalog.gd) 是场景装配和[关卡检查](../../../tests/hd2d_regions_smoke.gd)共同读取的清单。普通关与首领场都从 [levels/catalog.tres](../../../levels/catalog.tres) 取得同一地区的 `theme_id`。
+制作依据见[美术手册](../../../../../00_Doc/关卡/场景与美术.md)。[catalog.gd](catalog.gd) 是场景装配和[关卡检查](../../../tests/hd2d_regions_smoke.gd)共同读取的清单。普通关与首领场都从 [levels/catalog.tres](../../../levels/catalog.tres) 取得同一地区的 `theme_id`。
 
 ## 生成器决定什么
 

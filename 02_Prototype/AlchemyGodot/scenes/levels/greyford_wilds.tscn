@@ -1,14 +1,11 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://6o73gj1uoxmv"]
 
-[ext_resource type="PackedScene" path="res://scenes/expedition_rebuild/greyford_wilds.tscn" id="wilds"]
-[ext_resource type="Resource" path="res://levels/first_level_enemies.tres" id="waves"]
+[ext_resource type="PackedScene" uid="uid://dqij04klmt1io" path="res://scenes/expedition_rebuild/greyford_wilds.tscn" id="wilds"]
 
-[node name="GreyfordWildsSelection" instance=ExtResource("wilds")]
-level_id = &"greyford_wilds"
-save_path = "user://progress.cfg"
-enemy_config = ExtResource("waves")
-spawn_position = Vector2(640, 430)
+[node name="GreyfordWildsSelection" unique_id=653890946 instance=ExtResource("wilds")]
 from_village_selection = true
+save_path = "user://progress.cfg"
+level_id = &"greyford_wilds"
 
-[node name="EntrySpawn" type="Marker2D" parent="."]
+[node name="EntrySpawn" type="Marker2D" parent="." index="3" unique_id=1869217205]
 position = Vector2(640, 430)

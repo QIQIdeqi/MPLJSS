@@ -1,6 +1,6 @@
 extends SceneTree
 ## Atlas compiler for the HD-2D cast. The PNGs in ArtSource are untouched.
-## Run with Godot 4.7.2, see ArtSource/HD2D/Characters/README.md.
+## Run with Godot 4.7.2, see 05_Art/ArtSource/HD2D/Characters/README.md.
 
 const HERO := Vector2i(160, 112)
 const MOB := Vector2i(96, 96)
@@ -39,7 +39,7 @@ func _initialize() -> void:
 	for arg in args:
 		if arg.begins_with("--cast-root="):
 			_project = arg.trim_prefix("--cast-root=").replace("\\", "/")
-	_src = _project.path_join("../../ArtSource/HD2D/Characters").simplify_path()
+	_src = _project.path_join("../../05_Art/ArtSource/HD2D/Characters").simplify_path()
 	_dst = _project.path_join("art/hd2d/characters")
 	if not DirAccess.dir_exists_absolute(_src):
 		push_error("Missing source directory: " + _src)

@@ -1,6 +1,6 @@
-[gd_resource type="Resource" format=3]
+[gd_resource type="Resource" format=3 uid="uid://cjtgg7d4rbshw"]
 
-[ext_resource type="Script" path="res://levels/grass_settings.gd" id="1"]
+[ext_resource type="Script" uid="uid://bwddlp7byadip" path="res://levels/grass_settings.gd" id="1"]
 
 [resource]
 resource_name = "格雷弗德村庄 · 立体草"

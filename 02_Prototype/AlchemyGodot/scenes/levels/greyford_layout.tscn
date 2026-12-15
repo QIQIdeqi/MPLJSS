@@ -1,0 +1,496 @@
+[gd_scene format=3 uid="uid://dyvx3i1usq55t"]
+
+[ext_resource type="Script" uid="uid://b7uq76ej6pxyb" path="res://scripts/village_editor/layout_entry.gd" id="1_entry"]
+[ext_resource type="Script" uid="uid://b4ue6rpqmcan3" path="res://scripts/village_editor/layout_mesh.gd" id="2_mesh"]
+[ext_resource type="PackedScene" uid="uid://b6tjr7ie4sg46" path="res://scenes/levels/greyford_farm_props.tscn" id="3_farm_props"]
+[ext_resource type="Texture2D" uid="uid://cgho45jgx6snd" path="res://art/village_v2/full_restoration/alchemy_clean.png" id="tex_alchemy_clean"]
+[ext_resource type="Texture2D" uid="uid://ci8sn6wqu5w71" path="res://art/village_v2/block1_sw/building_sw_corner_full.png" id="tex_building_sw_corner_full"]
+[ext_resource type="Texture2D" uid="uid://cxbhek8r3cv5y" path="res://art/village_v2/full_restoration/east_house_clean.png" id="tex_east_house_clean"]
+[ext_resource type="Texture2D" uid="uid://meeyycbv4crp" path="res://art/village_v2/full_restoration/fishing_hut_clean.png" id="tex_fishing_hut_clean"]
+[ext_resource type="Texture2D" uid="uid://buypxpdxudsbd" path="res://art/village_v2/full_restoration/gate.png" id="tex_gate"]
+[ext_resource type="Texture2D" uid="uid://cvsc00tva3q54" path="res://art/village_v2/full_restoration/north_hut_clean.png" id="tex_north_hut_clean"]
+[ext_resource type="Texture2D" uid="uid://dw8v4dwymt8ah" path="res://art/village_v2/full_restoration/pine_medium.png" id="tex_pine_medium"]
+[ext_resource type="Texture2D" uid="uid://bgm5qjimx6sf0" path="res://art/village_v2/full_restoration/pine_short.png" id="tex_pine_short"]
+[ext_resource type="Texture2D" uid="uid://jeo32ammj378" path="res://art/village_v2/full_restoration/pine_tall.png" id="tex_pine_tall"]
+[ext_resource type="Texture2D" uid="uid://c7cbcdulpdpxa" path="res://art/village_v2/full_restoration/plaza_house_clean.png" id="tex_plaza_house_clean"]
+[ext_resource type="Texture2D" uid="uid://c6xa8t5ypvmay" path="res://art/village_v2/full_restoration/se_house1_clean.png" id="tex_se_house1_clean"]
+[ext_resource type="Texture2D" uid="uid://ccbudqa51y3t" path="res://art/village_v2/full_restoration/se_house2_clean.png" id="tex_se_house2_clean"]
+[ext_resource type="Texture2D" uid="uid://6yefw3fny8mm" path="res://art/village_hd/Warehouse.png" id="tex_Warehouse"]
+[ext_resource type="Texture2D" uid="uid://d1qcsclebroy0" path="res://art/village_v2/full_restoration/watermill_clean.png" id="tex_watermill_clean"]
+[ext_resource type="Texture2D" uid="uid://bow6vmvbo88r6" path="res://art/village_v2/full_restoration/well_clean.png" id="tex_well_clean"]
+[ext_resource type="Texture2D" uid="uid://bbh60wo0dx1ym" path="res://art/village_hd/Workshop.png" id="tex_Workshop"]
+
+[node name="GreyfordLayout" type="Node3D" unique_id=1201172000]
+editor_description = "格雷弗德村庄摆设。选择建筑或物件，在 XZ 平面移动，保存后按 F6 进入正式村庄。"
+script = ExtResource("1_entry")
+
+[node name="GroundReference" type="MeshInstance3D" parent="." unique_id=1037935233]
+editor_description = "用于对照方位的河岸、道路和台地。"
+cast_shadow = 0
+script = ExtResource("2_mesh")
+metadata/_edit_lock_ = true
+
+[node name="Buildings" type="Node3D" parent="." unique_id=1750374530]
+editor_description = "村庄中的 15 处建筑与地标。原点位于各自的落脚处。"
+
+[node name="Alchemy" type="Sprite3D" parent="Buildings" unique_id=1337041053]
+editor_description = "炼金屋"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, -10.5617, 0.71, -2.5372)
+offset = Vector2(0, 134.5)
+pixel_size = 0.00769231
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_alchemy_clean")
+
+[node name="Granary" type="Sprite3D" parent="Buildings" unique_id=1653763693]
+editor_description = "粮仓"
+transform = Transform3D(1.24, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 0.3336, 0, -0.7271)
+offset = Vector2(0, 231)
+pixel_size = 0.00525346
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_Warehouse")
+
+[node name="Smithy" type="Sprite3D" parent="Buildings" unique_id=2006203929]
+editor_description = "铁匠铺"
+transform = Transform3D(1.07, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 8.6236, 0, -1.2529)
+offset = Vector2(0, 193)
+pixel_size = 0.00627778
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_Workshop")
+
+[node name="Runegate" type="Sprite3D" parent="Buildings" unique_id=1049546858]
+editor_description = "符文门"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 5.6379, 0, -1.9921)
+offset = Vector2(0, 104.5)
+pixel_size = 0.00953052
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_gate")
+
+[node name="Well" type="Sprite3D" parent="Buildings" unique_id=565561139]
+editor_description = "广场水井"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 2.3872, 0, 2.499)
+offset = Vector2(0, 65.5)
+pixel_size = 0.00755556
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_well_clean")
+metadata/_edit_group_ = true
+
+[node name="StonePaving" type="MeshInstance3D" parent="Buildings/Well" unique_id=1287798277]
+transform = Transform3D(1, 0, 0, 0, 0.8910065, -0.45399052, 0, 0.45399052, 0.8910065, 0, 0, 0)
+cast_shadow = 0
+script = ExtResource("2_mesh")
+
+[node name="Watermill" type="Sprite3D" parent="Buildings" unique_id=318334670]
+editor_description = "水磨坊"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, -7.5412, 0, 2.9207)
+offset = Vector2(0, 104.5)
+pixel_size = 0.00765258
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_watermill_clean")
+
+[node name="FishingHut" type="Sprite3D" parent="Buildings" unique_id=385127763]
+editor_description = "渔棚与木码头"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, -2.57, 0, 2.67)
+offset = Vector2(0, 116.4396)
+pixel_size = 0.00764103
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_fishing_hut_clean")
+metadata/_edit_group_ = true
+
+[node name="TimberLanding" type="MeshInstance3D" parent="Buildings/FishingHut" unique_id=1261432317]
+transform = Transform3D(1, 0, 0, 0, 0.8910065, -0.45399052, 0, 0.45399052, 0.8910065, 0, 0, 0)
+cast_shadow = 0
+script = ExtResource("2_mesh")
+
+[node name="RiversideHouse" type="Sprite3D" parent="Buildings" unique_id=1610577283]
+editor_description = "河畔民居"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, -0.5772, 0, 2.4508)
+offset = Vector2(0, 98.5)
+pixel_size = 0.00766169
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_plaza_house_clean")
+
+[node name="NorthHut" type="Sprite3D" parent="Buildings" unique_id=1115656232]
+editor_description = "北侧小屋"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, -2.0695, 0, -3.6209)
+offset = Vector2(0, 91)
+pixel_size = 0.00758065
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_north_hut_clean")
+
+[node name="EastHouse" type="Sprite3D" parent="Buildings" unique_id=946925701]
+editor_description = "东侧民居"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 8.9913, 0, 2.0026)
+offset = Vector2(0, 103.5)
+pixel_size = 0.00767773
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_east_house_clean")
+
+[node name="SouthEast1" type="Sprite3D" parent="Buildings" unique_id=744908328]
+editor_description = "东南民居一"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 5.8849, 0, 4.2281)
+offset = Vector2(0, 94.5)
+pixel_size = 0.00766839
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_se_house1_clean")
+
+[node name="SouthEast2" type="Sprite3D" parent="Buildings" unique_id=1025571981]
+editor_description = "东南民居二"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 6.8962, 0, 4.8835)
+offset = Vector2(0, 89.5)
+pixel_size = 0.00765027
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_se_house2_clean")
+
+[node name="SouthEast3" type="Sprite3D" parent="Buildings" unique_id=247627072]
+editor_description = "东南民居三"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 7.0639, 0, 5.7595)
+offset = Vector2(0, 94.5)
+pixel_size = 0.00601036
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_se_house1_clean")
+
+[node name="BankHouse" type="Sprite3D" parent="Buildings" unique_id=1196310998]
+editor_description = "南岸民居"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 3.2002, 0, 5.1221)
+offset = Vector2(0, 91)
+pixel_size = 0.00763441
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_north_hut_clean")
+
+[node name="SWCornerHouse" type="Sprite3D" parent="Buildings" unique_id=1106221327]
+editor_description = "西南角屋"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, -7.74, 0, 6.02)
+offset = Vector2(0, 150.5)
+pixel_size = 0.00616393
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_building_sw_corner_full")
+
+[node name="Bridges" type="Node3D" parent="." unique_id=809553486]
+editor_description = "跨河桥梁。移动桥面时桥两端一起移动。"
+
+[node name="WestBridge" type="MeshInstance3D" parent="Bridges" unique_id=378444068]
+editor_description = "西侧平桥"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.6901, 0, 0.8533)
+cast_shadow = 0
+script = ExtResource("2_mesh")
+
+[node name="SouthBridge" type="MeshInstance3D" parent="Bridges" unique_id=769358164]
+editor_description = "南侧拱桥"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.58195, 0, 4.40855)
+cast_shadow = 0
+script = ExtResource("2_mesh")
+
+[node name="Stairs" type="Node3D" parent="." unique_id=1102669268]
+editor_description = "连接炼金屋台地的台阶。"
+
+[node name="AlchemyWestStair" type="MeshInstance3D" parent="Stairs" unique_id=1563385991]
+editor_description = "炼金屋西侧台阶"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.7988, 0.355, -1.9002)
+cast_shadow = 0
+script = ExtResource("2_mesh")
+
+[node name="AlchemyEastStair" type="MeshInstance3D" parent="Stairs" unique_id=1861968689]
+editor_description = "炼金屋东侧台阶"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.19805, 0.355, -1.95485)
+cast_shadow = 0
+script = ExtResource("2_mesh")
+
+[node name="Farm" type="Node3D" parent="." unique_id=181081956]
+editor_description = "南岸菜园的五条种植垄。"
+
+[node name="Plot01" type="MeshInstance3D" parent="Farm" unique_id=342143836]
+editor_description = "第1条菜垄与作物"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.07, 0, 4.42)
+cast_shadow = 0
+script = ExtResource("2_mesh")
+
+[node name="Plot02" type="MeshInstance3D" parent="Farm" unique_id=199952884]
+editor_description = "第2条菜垄与作物"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.485, 0, 4.67)
+cast_shadow = 0
+script = ExtResource("2_mesh")
+
+[node name="Plot03" type="MeshInstance3D" parent="Farm" unique_id=795111812]
+editor_description = "第3条菜垄与作物"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.9, 0, 4.92)
+cast_shadow = 0
+script = ExtResource("2_mesh")
+
+[node name="Plot04" type="MeshInstance3D" parent="Farm" unique_id=1302040607]
+editor_description = "第4条菜垄与作物"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.315, 0, 5.17)
+cast_shadow = 0
+script = ExtResource("2_mesh")
+
+[node name="Plot05" type="MeshInstance3D" parent="Farm" unique_id=603266863]
+editor_description = "第5条菜垄与作物"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.73, 0, 5.42)
+cast_shadow = 0
+script = ExtResource("2_mesh")
+
+[node name="FarmProps" parent="." unique_id=431978726 instance=ExtResource("3_farm_props")]
+
+[node name="Trees" type="Node3D" parent="." unique_id=2027940721]
+editor_description = "村庄主要松树，按原始布置顺序编号。"
+
+[node name="Tree01" type="Sprite3D" parent="Trees" unique_id=1018305416]
+editor_description = "松树 1"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, -13.5425, 0, -3.745)
+offset = Vector2(0, 139)
+pixel_size = 0.00833333
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_tall")
+
+[node name="Tree02" type="Sprite3D" parent="Trees" unique_id=917944753]
+editor_description = "松树 2"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, -9.019, 0, -3.5901)
+offset = Vector2(0, 134.5)
+pixel_size = 0.00959707
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_medium")
+
+[node name="Tree03" type="Sprite3D" parent="Trees" unique_id=1531342176]
+editor_description = "松树 3"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, -6.9922, 0, -2.818)
+offset = Vector2(0, 115)
+pixel_size = 0.01235043
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_short")
+
+[node name="Tree04" type="Sprite3D" parent="Trees" unique_id=1472485021]
+editor_description = "松树 4"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, -5.9931, 0, -3.3767)
+offset = Vector2(0, 139)
+pixel_size = 0.00833333
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_tall")
+
+[node name="Tree05" type="Sprite3D" parent="Trees" unique_id=1161308525]
+editor_description = "松树 5"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, -4.9287, 0, -3.1971)
+offset = Vector2(0, 134.5)
+pixel_size = 0.00959707
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_medium")
+
+[node name="Tree06" type="Sprite3D" parent="Trees" unique_id=1232496337]
+editor_description = "松树 6"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, -3.4832, 0, -4.1585)
+offset = Vector2(0, 115)
+pixel_size = 0.01235043
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_short")
+
+[node name="Tree07" type="Sprite3D" parent="Trees" unique_id=1549747981]
+editor_description = "松树 7"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, -0.926, 0, -4.5877)
+offset = Vector2(0, 139)
+pixel_size = 0.00833333
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_tall")
+
+[node name="Tree08" type="Sprite3D" parent="Trees" unique_id=1733712809]
+editor_description = "松树 8"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 0.2726, 0, -4.1585)
+offset = Vector2(0, 134.5)
+pixel_size = 0.00959707
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_medium")
+
+[node name="Tree09" type="Sprite3D" parent="Trees" unique_id=844736471]
+editor_description = "松树 9"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 1.9138, 0, -4.9639)
+offset = Vector2(0, 115)
+pixel_size = 0.01235043
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_short")
+
+[node name="Tree10" type="Sprite3D" parent="Trees" unique_id=507333469]
+editor_description = "松树 10"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 3.2, 0, -4.1909)
+offset = Vector2(0, 139)
+pixel_size = 0.00833333
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_tall")
+
+[node name="Tree11" type="Sprite3D" parent="Trees" unique_id=1757357928]
+editor_description = "松树 11"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 4.4359, 0, -4.6214)
+offset = Vector2(0, 134.5)
+pixel_size = 0.00959707
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_medium")
+
+[node name="Tree12" type="Sprite3D" parent="Trees" unique_id=1304980617]
+editor_description = "松树 12"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 8.2612, 0, -4.3876)
+offset = Vector2(0, 115)
+pixel_size = 0.01235043
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_short")
+
+[node name="Tree13" type="Sprite3D" parent="Trees" unique_id=106138787]
+editor_description = "松树 13"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 12.0286, 0, -3.9977)
+offset = Vector2(0, 139)
+pixel_size = 0.00833333
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_tall")
+
+[node name="Tree14" type="Sprite3D" parent="Trees" unique_id=642794243]
+editor_description = "松树 14"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 13.436, 0, -3.8391)
+offset = Vector2(0, 134.5)
+pixel_size = 0.00959707
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_medium")
+
+[node name="Tree15" type="Sprite3D" parent="Trees" unique_id=2127361538]
+editor_description = "松树 15"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, -9.3216, 0, -0.4294)
+offset = Vector2(0, 115)
+pixel_size = 0.00705128
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_short")
+
+[node name="Tree16" type="Sprite3D" parent="Trees" unique_id=1423305606]
+editor_description = "松树 16"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, -6.07, 0, 0.61)
+offset = Vector2(0, 139)
+pixel_size = 0.00656028
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_tall")
+
+[node name="Tree17" type="Sprite3D" parent="Trees" unique_id=456094274]
+editor_description = "松树 17"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, -4.72, 0, 0.56)
+offset = Vector2(0, 134.5)
+pixel_size = 0.00457875
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_medium")
+
+[node name="Tree18" type="Sprite3D" parent="Trees" unique_id=136871473]
+editor_description = "松树 18"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, -4.02, 0, 0.5)
+offset = Vector2(0, 115)
+pixel_size = 0.00619658
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_short")
+
+[node name="Tree19" type="Sprite3D" parent="Trees" unique_id=2091132978]
+editor_description = "松树 19"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 5.482, 0, 2.5789)
+offset = Vector2(0, 139)
+pixel_size = 0.00585106
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_tall")
+
+[node name="Tree20" type="Sprite3D" parent="Trees" unique_id=237523375]
+editor_description = "松树 20"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 5.765, 0, 3.1454)
+offset = Vector2(0, 134.5)
+pixel_size = 0.00677656
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_medium")
+
+[node name="Tree21" type="Sprite3D" parent="Trees" unique_id=1554424434]
+editor_description = "松树 21"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 1.2279, 0, 4.4041)
+offset = Vector2(0, 115)
+pixel_size = 0.00534188
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_short")
+
+[node name="Tree22" type="Sprite3D" parent="Trees" unique_id=1711015995]
+editor_description = "松树 22"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 2.2483, 0, 5.0209)
+offset = Vector2(0, 139)
+pixel_size = 0.00514184
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_tall")
+
+[node name="Tree23" type="Sprite3D" parent="Trees" unique_id=2125269105]
+editor_description = "松树 23"
+transform = Transform3D(1, 0, 0, 0, 0.8910065, 0.45399052, 0, -0.45399052, 0.8910065, 4.6823, 0, 5.4699)
+offset = Vector2(0, 134.5)
+pixel_size = 0.00604396
+alpha_cut = 1
+alpha_scissor_threshold = 0.46
+texture_filter = 2
+texture = ExtResource("tex_pine_medium")
+
+[editable path="FarmProps"]

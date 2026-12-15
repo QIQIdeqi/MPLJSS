@@ -1,0 +1,992 @@
+{
+  "ok": true,
+  "engine": "component-row",
+  "engine_revision": "3207fb9f956e",
+  "extract_args": {},
+  "run_dir": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run",
+  "cell": {
+    "shape": "rect",
+    "width": 160,
+    "height": 112,
+    "safe_margin_x": 9,
+    "safe_margin_y": 9
+  },
+  "chroma_key": {
+    "name": "cyan",
+    "hex": "#00FFFF",
+    "rgb": [
+      0,
+      255,
+      255
+    ],
+    "selection": "auto",
+    "score": 220.35,
+    "min_subject_distance": 214.04,
+    "background": {
+      "mode": "transparent",
+      "opaque_border_fraction": 0.0,
+      "subject_pixels": 26799
+    },
+    "candidates": [
+      {
+        "name": "magenta",
+        "hex": "#FF00FF",
+        "score": 192.83,
+        "min_subject_distance": 187.87,
+        "clears_erase_radius": true
+      },
+      {
+        "name": "green",
+        "hex": "#00FF00",
+        "score": 195.69,
+        "min_subject_distance": 192.84,
+        "clears_erase_radius": true
+      },
+      {
+        "name": "cyan",
+        "hex": "#00FFFF",
+        "score": 220.35,
+        "min_subject_distance": 214.04,
+        "clears_erase_radius": true
+      },
+      {
+        "name": "blue",
+        "hex": "#004DFF",
+        "score": 190.42,
+        "min_subject_distance": 184.23,
+        "clears_erase_radius": true
+      }
+    ],
+    "selection_reason": "highest 1st-percentile subject distance among the 4 candidate(s) clearing the 96 erase radius"
+  },
+  "rows": [
+    {
+      "state": "down_idle",
+      "frames": 4,
+      "method": "components",
+      "files": [
+        "frames/down/idle/frame-0.png",
+        "frames/down/idle/frame-1.png",
+        "frames/down/idle/frame-2.png",
+        "frames/down/idle/frame-3.png"
+      ],
+      "frame_records": [
+        {
+          "index": 0,
+          "nontransparent_pixels": 5575,
+          "bbox": [
+            38,
+            0,
+            121,
+            103
+          ],
+          "edge_pixels": 22,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 1,
+          "nontransparent_pixels": 5561,
+          "bbox": [
+            38,
+            0,
+            121,
+            103
+          ],
+          "edge_pixels": 22,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 2,
+          "nontransparent_pixels": 5570,
+          "bbox": [
+            38,
+            0,
+            121,
+            103
+          ],
+          "edge_pixels": 22,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 3,
+          "nontransparent_pixels": 5566,
+          "bbox": [
+            38,
+            0,
+            121,
+            103
+          ],
+          "edge_pixels": 22,
+          "chroma_adjacent_pixels": 0
+        }
+      ],
+      "ok": true,
+      "engine_revision": "3207fb9f956e",
+      "plain_files": [
+        "frames/down/idle/frame-0.plain.png",
+        "frames/down/idle/frame-1.plain.png",
+        "frames/down/idle/frame-2.plain.png",
+        "frames/down/idle/frame-3.plain.png"
+      ],
+      "orig_files": [
+        "frames/down/idle/orig/frame-0.png",
+        "frames/down/idle/orig/frame-1.png",
+        "frames/down/idle/orig/frame-2.png",
+        "frames/down/idle/orig/frame-3.png"
+      ]
+    },
+    {
+      "state": "up_idle",
+      "frames": 4,
+      "method": "components",
+      "files": [
+        "frames/up/idle/frame-0.png",
+        "frames/up/idle/frame-1.png",
+        "frames/up/idle/frame-2.png",
+        "frames/up/idle/frame-3.png"
+      ],
+      "frame_records": [
+        {
+          "index": 0,
+          "nontransparent_pixels": 5022,
+          "bbox": [
+            42,
+            2,
+            117,
+            103
+          ],
+          "edge_pixels": 0,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 1,
+          "nontransparent_pixels": 5030,
+          "bbox": [
+            42,
+            1,
+            117,
+            103
+          ],
+          "edge_pixels": 7,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 2,
+          "nontransparent_pixels": 5037,
+          "bbox": [
+            42,
+            0,
+            117,
+            103
+          ],
+          "edge_pixels": 21,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 3,
+          "nontransparent_pixels": 5038,
+          "bbox": [
+            42,
+            2,
+            117,
+            103
+          ],
+          "edge_pixels": 0,
+          "chroma_adjacent_pixels": 0
+        }
+      ],
+      "ok": true,
+      "engine_revision": "3207fb9f956e",
+      "plain_files": [
+        "frames/up/idle/frame-0.plain.png",
+        "frames/up/idle/frame-1.plain.png",
+        "frames/up/idle/frame-2.plain.png",
+        "frames/up/idle/frame-3.plain.png"
+      ],
+      "orig_files": [
+        "frames/up/idle/orig/frame-0.png",
+        "frames/up/idle/orig/frame-1.png",
+        "frames/up/idle/orig/frame-2.png",
+        "frames/up/idle/orig/frame-3.png"
+      ]
+    },
+    {
+      "state": "left_idle",
+      "frames": 4,
+      "method": "components",
+      "files": [
+        "frames/left/idle/frame-0.png",
+        "frames/left/idle/frame-1.png",
+        "frames/left/idle/frame-2.png",
+        "frames/left/idle/frame-3.png"
+      ],
+      "frame_records": [
+        {
+          "index": 0,
+          "nontransparent_pixels": 4192,
+          "bbox": [
+            46,
+            4,
+            113,
+            103
+          ],
+          "edge_pixels": 0,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 1,
+          "nontransparent_pixels": 4239,
+          "bbox": [
+            46,
+            1,
+            113,
+            103
+          ],
+          "edge_pixels": 7,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 2,
+          "nontransparent_pixels": 4196,
+          "bbox": [
+            46,
+            0,
+            113,
+            103
+          ],
+          "edge_pixels": 18,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 3,
+          "nontransparent_pixels": 4144,
+          "bbox": [
+            46,
+            5,
+            113,
+            103
+          ],
+          "edge_pixels": 0,
+          "chroma_adjacent_pixels": 0
+        }
+      ],
+      "ok": true,
+      "engine_revision": "3207fb9f956e",
+      "plain_files": [
+        "frames/left/idle/frame-0.plain.png",
+        "frames/left/idle/frame-1.plain.png",
+        "frames/left/idle/frame-2.plain.png",
+        "frames/left/idle/frame-3.plain.png"
+      ],
+      "orig_files": [
+        "frames/left/idle/orig/frame-0.png",
+        "frames/left/idle/orig/frame-1.png",
+        "frames/left/idle/orig/frame-2.png",
+        "frames/left/idle/orig/frame-3.png"
+      ]
+    },
+    {
+      "state": "right_idle",
+      "frames": 4,
+      "method": "components",
+      "files": [
+        "frames/right/idle/frame-0.png",
+        "frames/right/idle/frame-1.png",
+        "frames/right/idle/frame-2.png",
+        "frames/right/idle/frame-3.png"
+      ],
+      "frame_records": [
+        {
+          "index": 0,
+          "nontransparent_pixels": 4619,
+          "bbox": [
+            47,
+            2,
+            112,
+            103
+          ],
+          "edge_pixels": 0,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 1,
+          "nontransparent_pixels": 4647,
+          "bbox": [
+            47,
+            1,
+            112,
+            103
+          ],
+          "edge_pixels": 6,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 2,
+          "nontransparent_pixels": 4625,
+          "bbox": [
+            47,
+            0,
+            112,
+            103
+          ],
+          "edge_pixels": 17,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 3,
+          "nontransparent_pixels": 4593,
+          "bbox": [
+            47,
+            2,
+            112,
+            103
+          ],
+          "edge_pixels": 0,
+          "chroma_adjacent_pixels": 0
+        }
+      ],
+      "ok": true,
+      "engine_revision": "3207fb9f956e",
+      "plain_files": [
+        "frames/right/idle/frame-0.plain.png",
+        "frames/right/idle/frame-1.plain.png",
+        "frames/right/idle/frame-2.plain.png",
+        "frames/right/idle/frame-3.plain.png"
+      ],
+      "orig_files": [
+        "frames/right/idle/orig/frame-0.png",
+        "frames/right/idle/orig/frame-1.png",
+        "frames/right/idle/orig/frame-2.png",
+        "frames/right/idle/orig/frame-3.png"
+      ]
+    },
+    {
+      "state": "down_walk",
+      "frames": 6,
+      "method": "components",
+      "files": [
+        "frames/down/walk/frame-0.png",
+        "frames/down/walk/frame-1.png",
+        "frames/down/walk/frame-2.png",
+        "frames/down/walk/frame-3.png",
+        "frames/down/walk/frame-4.png",
+        "frames/down/walk/frame-5.png"
+      ],
+      "frame_records": [
+        {
+          "index": 0,
+          "nontransparent_pixels": 4982,
+          "bbox": [
+            41,
+            0,
+            119,
+            103
+          ],
+          "edge_pixels": 20,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 1,
+          "nontransparent_pixels": 4943,
+          "bbox": [
+            41,
+            2,
+            119,
+            103
+          ],
+          "edge_pixels": 0,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 2,
+          "nontransparent_pixels": 4818,
+          "bbox": [
+            41,
+            4,
+            119,
+            103
+          ],
+          "edge_pixels": 0,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 3,
+          "nontransparent_pixels": 4921,
+          "bbox": [
+            41,
+            0,
+            119,
+            103
+          ],
+          "edge_pixels": 17,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 4,
+          "nontransparent_pixels": 4943,
+          "bbox": [
+            41,
+            1,
+            119,
+            103
+          ],
+          "edge_pixels": 9,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 5,
+          "nontransparent_pixels": 4924,
+          "bbox": [
+            41,
+            1,
+            119,
+            103
+          ],
+          "edge_pixels": 9,
+          "chroma_adjacent_pixels": 0
+        }
+      ],
+      "ok": true,
+      "engine_revision": "3207fb9f956e",
+      "plain_files": [
+        "frames/down/walk/frame-0.plain.png",
+        "frames/down/walk/frame-1.plain.png",
+        "frames/down/walk/frame-2.plain.png",
+        "frames/down/walk/frame-3.plain.png",
+        "frames/down/walk/frame-4.plain.png",
+        "frames/down/walk/frame-5.plain.png"
+      ],
+      "orig_files": [
+        "frames/down/walk/orig/frame-0.png",
+        "frames/down/walk/orig/frame-1.png",
+        "frames/down/walk/orig/frame-2.png",
+        "frames/down/walk/orig/frame-3.png",
+        "frames/down/walk/orig/frame-4.png",
+        "frames/down/walk/orig/frame-5.png"
+      ]
+    },
+    {
+      "state": "up_walk",
+      "frames": 6,
+      "method": "components",
+      "files": [
+        "frames/up/walk/frame-0.png",
+        "frames/up/walk/frame-1.png",
+        "frames/up/walk/frame-2.png",
+        "frames/up/walk/frame-3.png",
+        "frames/up/walk/frame-4.png",
+        "frames/up/walk/frame-5.png"
+      ],
+      "frame_records": [
+        {
+          "index": 0,
+          "nontransparent_pixels": 4763,
+          "bbox": [
+            42,
+            0,
+            118,
+            103
+          ],
+          "edge_pixels": 23,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 1,
+          "nontransparent_pixels": 4761,
+          "bbox": [
+            42,
+            0,
+            118,
+            103
+          ],
+          "edge_pixels": 22,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 2,
+          "nontransparent_pixels": 4690,
+          "bbox": [
+            43,
+            0,
+            118,
+            103
+          ],
+          "edge_pixels": 23,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 3,
+          "nontransparent_pixels": 4764,
+          "bbox": [
+            42,
+            0,
+            118,
+            103
+          ],
+          "edge_pixels": 22,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 4,
+          "nontransparent_pixels": 4749,
+          "bbox": [
+            42,
+            0,
+            118,
+            103
+          ],
+          "edge_pixels": 21,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 5,
+          "nontransparent_pixels": 4684,
+          "bbox": [
+            43,
+            0,
+            118,
+            103
+          ],
+          "edge_pixels": 22,
+          "chroma_adjacent_pixels": 0
+        }
+      ],
+      "ok": true,
+      "engine_revision": "3207fb9f956e",
+      "plain_files": [
+        "frames/up/walk/frame-0.plain.png",
+        "frames/up/walk/frame-1.plain.png",
+        "frames/up/walk/frame-2.plain.png",
+        "frames/up/walk/frame-3.plain.png",
+        "frames/up/walk/frame-4.plain.png",
+        "frames/up/walk/frame-5.plain.png"
+      ],
+      "orig_files": [
+        "frames/up/walk/orig/frame-0.png",
+        "frames/up/walk/orig/frame-1.png",
+        "frames/up/walk/orig/frame-2.png",
+        "frames/up/walk/orig/frame-3.png",
+        "frames/up/walk/orig/frame-4.png",
+        "frames/up/walk/orig/frame-5.png"
+      ]
+    },
+    {
+      "state": "left_walk",
+      "frames": 6,
+      "method": "components",
+      "files": [
+        "frames/left/walk/frame-0.png",
+        "frames/left/walk/frame-1.png",
+        "frames/left/walk/frame-2.png",
+        "frames/left/walk/frame-3.png",
+        "frames/left/walk/frame-4.png",
+        "frames/left/walk/frame-5.png"
+      ],
+      "frame_records": [
+        {
+          "index": 0,
+          "nontransparent_pixels": 4355,
+          "bbox": [
+            45,
+            0,
+            115,
+            103
+          ],
+          "edge_pixels": 17,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 1,
+          "nontransparent_pixels": 4270,
+          "bbox": [
+            46,
+            0,
+            115,
+            103
+          ],
+          "edge_pixels": 16,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 2,
+          "nontransparent_pixels": 4136,
+          "bbox": [
+            46,
+            0,
+            115,
+            103
+          ],
+          "edge_pixels": 17,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 3,
+          "nontransparent_pixels": 4287,
+          "bbox": [
+            46,
+            0,
+            115,
+            103
+          ],
+          "edge_pixels": 16,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 4,
+          "nontransparent_pixels": 4211,
+          "bbox": [
+            46,
+            0,
+            115,
+            103
+          ],
+          "edge_pixels": 16,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 5,
+          "nontransparent_pixels": 4221,
+          "bbox": [
+            46,
+            0,
+            115,
+            103
+          ],
+          "edge_pixels": 16,
+          "chroma_adjacent_pixels": 0
+        }
+      ],
+      "ok": true,
+      "engine_revision": "3207fb9f956e",
+      "plain_files": [
+        "frames/left/walk/frame-0.plain.png",
+        "frames/left/walk/frame-1.plain.png",
+        "frames/left/walk/frame-2.plain.png",
+        "frames/left/walk/frame-3.plain.png",
+        "frames/left/walk/frame-4.plain.png",
+        "frames/left/walk/frame-5.plain.png"
+      ],
+      "orig_files": [
+        "frames/left/walk/orig/frame-0.png",
+        "frames/left/walk/orig/frame-1.png",
+        "frames/left/walk/orig/frame-2.png",
+        "frames/left/walk/orig/frame-3.png",
+        "frames/left/walk/orig/frame-4.png",
+        "frames/left/walk/orig/frame-5.png"
+      ]
+    },
+    {
+      "state": "right_walk",
+      "frames": 6,
+      "method": "components",
+      "files": [
+        "frames/right/walk/frame-0.png",
+        "frames/right/walk/frame-1.png",
+        "frames/right/walk/frame-2.png",
+        "frames/right/walk/frame-3.png",
+        "frames/right/walk/frame-4.png",
+        "frames/right/walk/frame-5.png"
+      ],
+      "frame_records": [
+        {
+          "index": 0,
+          "nontransparent_pixels": 4689,
+          "bbox": [
+            47,
+            0,
+            112,
+            103
+          ],
+          "edge_pixels": 24,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 1,
+          "nontransparent_pixels": 4584,
+          "bbox": [
+            48,
+            0,
+            112,
+            103
+          ],
+          "edge_pixels": 27,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 2,
+          "nontransparent_pixels": 4550,
+          "bbox": [
+            47,
+            0,
+            112,
+            103
+          ],
+          "edge_pixels": 25,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 3,
+          "nontransparent_pixels": 4614,
+          "bbox": [
+            48,
+            0,
+            112,
+            103
+          ],
+          "edge_pixels": 24,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 4,
+          "nontransparent_pixels": 4610,
+          "bbox": [
+            47,
+            0,
+            111,
+            103
+          ],
+          "edge_pixels": 26,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 5,
+          "nontransparent_pixels": 4416,
+          "bbox": [
+            48,
+            1,
+            110,
+            103
+          ],
+          "edge_pixels": 9,
+          "chroma_adjacent_pixels": 0
+        }
+      ],
+      "ok": true,
+      "engine_revision": "3207fb9f956e",
+      "plain_files": [
+        "frames/right/walk/frame-0.plain.png",
+        "frames/right/walk/frame-1.plain.png",
+        "frames/right/walk/frame-2.plain.png",
+        "frames/right/walk/frame-3.plain.png",
+        "frames/right/walk/frame-4.plain.png",
+        "frames/right/walk/frame-5.plain.png"
+      ],
+      "orig_files": [
+        "frames/right/walk/orig/frame-0.png",
+        "frames/right/walk/orig/frame-1.png",
+        "frames/right/walk/orig/frame-2.png",
+        "frames/right/walk/orig/frame-3.png",
+        "frames/right/walk/orig/frame-4.png",
+        "frames/right/walk/orig/frame-5.png"
+      ]
+    },
+    {
+      "state": "down_hurt",
+      "frames": 4,
+      "method": "components",
+      "files": [
+        "frames/down/hurt/frame-0.png",
+        "frames/down/hurt/frame-1.png",
+        "frames/down/hurt/frame-2.png",
+        "frames/down/hurt/frame-3.png"
+      ],
+      "frame_records": [
+        {
+          "index": 0,
+          "nontransparent_pixels": 5314,
+          "bbox": [
+            39,
+            0,
+            120,
+            103
+          ],
+          "edge_pixels": 19,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 1,
+          "nontransparent_pixels": 5297,
+          "bbox": [
+            39,
+            0,
+            120,
+            103
+          ],
+          "edge_pixels": 20,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 2,
+          "nontransparent_pixels": 5315,
+          "bbox": [
+            39,
+            0,
+            120,
+            103
+          ],
+          "edge_pixels": 20,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 3,
+          "nontransparent_pixels": 5308,
+          "bbox": [
+            39,
+            0,
+            120,
+            103
+          ],
+          "edge_pixels": 19,
+          "chroma_adjacent_pixels": 0
+        }
+      ],
+      "ok": true,
+      "engine_revision": "3207fb9f956e",
+      "plain_files": [
+        "frames/down/hurt/frame-0.plain.png",
+        "frames/down/hurt/frame-1.plain.png",
+        "frames/down/hurt/frame-2.plain.png",
+        "frames/down/hurt/frame-3.plain.png"
+      ],
+      "orig_files": [
+        "frames/down/hurt/orig/frame-0.png",
+        "frames/down/hurt/orig/frame-1.png",
+        "frames/down/hurt/orig/frame-2.png",
+        "frames/down/hurt/orig/frame-3.png"
+      ]
+    },
+    {
+      "state": "down_death",
+      "frames": 6,
+      "method": "components",
+      "files": [
+        "frames/down/death/frame-0.png",
+        "frames/down/death/frame-1.png",
+        "frames/down/death/frame-2.png",
+        "frames/down/death/frame-3.png",
+        "frames/down/death/frame-4.png",
+        "frames/down/death/frame-5.png"
+      ],
+      "frame_records": [
+        {
+          "index": 0,
+          "nontransparent_pixels": 5434,
+          "bbox": [
+            41,
+            0,
+            123,
+            103
+          ],
+          "edge_pixels": 20,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 1,
+          "nontransparent_pixels": 5506,
+          "bbox": [
+            41,
+            3,
+            125,
+            103
+          ],
+          "edge_pixels": 0,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 2,
+          "nontransparent_pixels": 5244,
+          "bbox": [
+            41,
+            10,
+            126,
+            103
+          ],
+          "edge_pixels": 0,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 3,
+          "nontransparent_pixels": 5069,
+          "bbox": [
+            21,
+            16,
+            127,
+            103
+          ],
+          "edge_pixels": 0,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 4,
+          "nontransparent_pixels": 4063,
+          "bbox": [
+            37,
+            33,
+            137,
+            103
+          ],
+          "edge_pixels": 0,
+          "chroma_adjacent_pixels": 0
+        },
+        {
+          "index": 5,
+          "nontransparent_pixels": 3530,
+          "bbox": [
+            42,
+            46,
+            138,
+            103
+          ],
+          "edge_pixels": 0,
+          "chroma_adjacent_pixels": 0
+        }
+      ],
+      "ok": true,
+      "engine_revision": "3207fb9f956e",
+      "plain_files": [
+        "frames/down/death/frame-0.plain.png",
+        "frames/down/death/frame-1.plain.png",
+        "frames/down/death/frame-2.plain.png",
+        "frames/down/death/frame-3.plain.png",
+        "frames/down/death/frame-4.plain.png",
+        "frames/down/death/frame-5.plain.png"
+      ],
+      "orig_files": [
+        "frames/down/death/orig/frame-0.png",
+        "frames/down/death/orig/frame-1.png",
+        "frames/down/death/orig/frame-2.png",
+        "frames/down/death/orig/frame-3.png",
+        "frames/down/death/orig/frame-4.png",
+        "frames/down/death/orig/frame-5.png"
+      ]
+    }
+  ],
+  "errors": [],
+  "warnings": [
+    "down_idle: pitch disagreement — detect 1.00x1.00 (uniformity 209.7) vs runlen 5.94x5.08 (41.7); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "down_idle: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:449x554, 1:448x554, 2:449x554, 3:447x554",
+    "up_idle: pitch disagreement — detect 1.00x1.00 (uniformity 214.1) vs runlen 6.05x6.06 (33.6); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "up_idle: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:455x617, 1:457x623, 2:457x628, 3:458x617",
+    "left_idle: pitch disagreement — detect 1.00x1.00 (uniformity 204.1) vs runlen 5.12x5.04 (34.0); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "left_idle: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:407x600, 1:402x614, 2:406x622, 3:403x594",
+    "right_idle: pitch disagreement — detect 1.00x1.00 (uniformity 204.2) vs runlen 5.95x5.03 (41.5); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "right_idle: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:366x573, 1:367x578, 2:370x582, 3:367x571",
+    "down_walk: pitch disagreement — detect 1.00x1.00 (uniformity 208.8) vs runlen 2.91x2.95 (36.7); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "down_walk: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:303x398, 1:303x389, 2:302x384, 3:303x398, 4:303x393, 5:303x393",
+    "up_walk: pitch disagreement — detect 1.00x1.00 (uniformity 212.2) vs runlen 3.07x3.08 (31.8); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "up_walk: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:310x420, 1:308x420, 2:306x420, 3:309x420, 4:308x420, 5:307x420",
+    "left_walk: pitch disagreement — detect 1.00x1.00 (uniformity 213.1) vs runlen 3.92x3.93 (38.3); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "left_walk: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:313x462, 1:311x462, 2:309x462, 3:311x462, 4:310x462, 5:311x462",
+    "right_walk: pitch disagreement — detect 1.00x1.00 (uniformity 202.4) vs runlen 3.99x4.85 (46.4); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "right_walk: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:276x434, 1:272x435, 2:275x435, 3:270x435, 4:270x435, 5:263x432",
+    "down_hurt: pitch disagreement — detect 1.00x1.00 (uniformity 200.9) vs runlen 4.88x4.85 (38.1); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "down_hurt: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:452x573, 1:453x573, 2:451x573, 3:452x573",
+    "down_death: pitch disagreement — detect 1.00x1.00 (uniformity 212.6) vs runlen 2.43x2.43 (37.0); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "down_death: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:273x341, 1:278x330, 2:283x308, 3:350x287, 4:330x231, 5:317x190",
+    "palette: pinned (54 colors, palette.lock.json)",
+    "right_walk: frame 01 has 27 non-transparent edge pixels",
+    "right_walk: frame 02 has 25 non-transparent edge pixels",
+    "right_walk: frame 04 has 26 non-transparent edge pixels",
+    "pixel unfake: pitch=1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0 scale=1x logical<=160x112 palette=54"
+  ]
+}

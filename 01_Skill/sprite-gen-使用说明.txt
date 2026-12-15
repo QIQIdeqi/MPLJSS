@@ -62,7 +62,7 @@ OpenAI API/XAI API 可能单独计费；本次安装不调用生成接口、不�
 - workflow 返回 needs-input：这是等待创作/提供方选择的正常状态，不是安装错误。
 - 当前启动环境 PATH 可找到 Node；找不到 ffmpeg、img2webp、rife-ncnn-vulkan。视频处理/循环修复尚未就绪，本次未安装这些可选组件。
 - SKILL.md 和 pyproject.toml 与固定提交的 Git 原始文件字节一致。
-- 安装验证脚本：scripts/check-sprite-gen-install.py；合成测试产物：03_Build/sprite-gen/_installation-check。
+- 安装验证脚本：01_Skill/安装脚本/check-sprite-gen-install.py；合成测试产物：03_Build/sprite-gen/_installation-check。
 
 2026-10-28 视频补齐更新：
 FFmpeg、libwebp/img2webp、RIFE 均已安装并验证；工具实体在 01_Skill/tools，RIFE 在 01_Skill/data/sprite-gen/rife。

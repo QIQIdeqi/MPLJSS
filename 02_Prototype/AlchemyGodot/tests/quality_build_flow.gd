@@ -17,6 +17,17 @@ func check(ok: bool, label: String) -> void:
 		failures.append(label)
 		push_error(label)
 
+# Migration mode skips field._ready() disk I/O. Only reconnect this run's private
+# save, including stages created by prepare_stage() and leave_run().
+func _bind_test_profile(scene, path: String) -> void:
+	if not scene.has_method("profile_path") or scene.save_path != path:
+		return
+	check(PROFILE.load_save(scene.save, path) == OK, "切场读入独立测试档 " + scene.scene_file_path)
+	scene.ready.connect(func():
+		if scene.profile_store != null:
+			scene.profile_store.save_path = path
+	, CONNECT_ONE_SHOT)
+
 func _run() -> void:
 	var path := "user://quality_flow_%d.cfg" % Time.get_ticks_usec()
 	var file := ConfigFile.new()
@@ -28,6 +39,8 @@ func _run() -> void:
 	file.set_value("quality_skills", "stock", stock)
 	check(profile.set_quality_loadout(BUILD), "保存本局五槽出战预设")
 	check(profile.save_profile(), "独立档落盘")
+	if OS.get_cmdline_user_args().has("--migration-test"):
+		root.child_entered_tree.connect(_bind_test_profile.bind(path))
 	var village: PackedScene = load(VILLAGE)
 	var town = village.instantiate()
 	town.save_path = path
@@ -47,6 +60,10 @@ func _run() -> void:
 	check(build.active == BUILD, "开局立即启用所带五招")
 	check(field.alchemy_system.skills.runtimes.size() == BUILD.size(), "实装技能数与编成一致")
 	var fifth = field.alchemy_system.skills.runtime_for(BUILD[4])
+	if fifth == null or field.alchemy_system.skills.runtime_for(BUILD[0]) == null or field.enemies.is_empty():
+		check(false, "第一关需要首末槽技能及开场敌人，当前编成为 %s" % [build.active])
+		_finish()
+		return
 	check(runes.pending_count() == 0, "开局无升级奖励")
 	var actual_position: Vector2 = field.player.position
 	field.player.position = actual_position + Vector2(10000, 10000)
@@ -116,7 +133,12 @@ func _run() -> void:
 	var handoff: Dictionary = field.capture_run()
 	check(handoff.level_alchemy_pending, "三选一打开时中断也会保存待领取状态")
 	handoff.level_alchemy_pending = false
-	var base_damage: float = field.alchemy_system.skills.runtime_for(BUILD[0]).damage()
+	var first = field.alchemy_system.skills.runtime_for(BUILD[0])
+	if first == null:
+		check(false, "升级后首槽技能仍可用")
+		_finish()
+		return
+	var base_damage: float = first.damage()
 	check(not handoff.quality_battle.has("levels") and handoff.skills.all(func(saved): return not saved.has("level")), "新检查点不会写回永久等级")
 	# Previous versions saved both the rank and rank-derived stats inside each runtime.
 	handoff.quality_battle.levels = {BUILD[0]:5}
@@ -125,7 +147,7 @@ func _run() -> void:
 			saved.level = 5
 			saved.config.base_damage = base_damage * 10.0
 	var arena = field.prepare_stage(&"greyford_01_boss", handoff)
-	if arena == null:
+	if arena == null or not is_instance_valid(arena.boss):
 		check(false, "首领房准备完成")
 		_finish()
 		return
@@ -136,7 +158,7 @@ func _run() -> void:
 	check(not arena._maybe_open_level_alchemy(0.1) and not paused, "首领入场期间暂缓选卡")
 	check(is_instance_valid(arena.boss) and arena.quality_battle.active == BUILD, "进入首领房保留五槽")
 	var restored_runtime = arena.alchemy_system.skills.runtime_for(BUILD[0])
-	check(restored_runtime.level == 1 and is_equal_approx(restored_runtime.damage(), base_damage), "旧检查点的技能等级与强化伤害不会延续到本局")
+	check(restored_runtime != null and restored_runtime.level == 1 and is_equal_approx(restored_runtime.damage(), base_damage), "旧检查点的技能等级与强化伤害不会延续到本局")
 	check(arena.quality_battle.runes.current_offers() == pending and arena.quality_battle.runes.pending_count() == 4, "跨房保留未领候选")
 	check(arena.quality_battle.runes.rank(target.host, rune) == 1, "跨房保留已绑定符文")
 	arena.boss.entry.hp = 83.0
@@ -230,7 +252,9 @@ func _check_wilds(town, path: String) -> void:
 		check(false, "无垠边野找到首领门")
 		return
 	wilds.place_player_for_gate(gate.position)
-	check(wilds.use_gate(gate), "使用无垠边野首领门")
+	if not wilds.use_gate(gate) or not is_instance_valid(wilds.boss):
+		check(false, "使用无垠边野首领门进入首领战")
+		return
 	wilds.boss.entry.hp = 61
 	wilds.quality_battle.runes.enqueue("wilds-test")
 	var offers: Array = wilds.quality_battle.runes.current_offers()

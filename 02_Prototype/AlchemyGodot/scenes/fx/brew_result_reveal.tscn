@@ -1,7 +1,15 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene format=3 uid="uid://4a72ie5jh303"]
 
-[ext_resource type="Texture2D" path="res://scenes/fx/glow.tres" id="Glow"]
-[ext_resource type="Texture2D" path="res://scenes/fx/brew_result_vial.png" id="Vial"]
+[ext_resource type="Texture2D" uid="uid://dkqmsgm8rbc3v" path="res://scenes/fx/glow.tres" id="Glow"]
+[ext_resource type="Texture2D" uid="uid://buakh3sjs0iik" path="res://scenes/fx/brew_result_vial.png" id="Vial"]
+
+[sub_resource type="Curve" id="MistSize"]
+_data = [Vector2(0, 0.55), 0.0, 1.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Gradient" id="MistFade"]
+offsets = PackedFloat32Array(0, 0.18, 0.46, 1)
+colors = PackedColorArray(0.61, 0.28, 0.88, 0, 0.64, 0.36, 0.91, 0.23, 0.54, 0.29, 0.81, 0.16, 0.39, 0.2, 0.66, 0)
 
 [sub_resource type="CanvasItemMaterial" id="Additive"]
 blend_mode = 1
@@ -18,25 +26,17 @@ fill = 1
 fill_from = Vector2(0.5, 0.5)
 fill_to = Vector2(1, 0.5)
 
-[sub_resource type="Gradient" id="MistFade"]
-offsets = PackedFloat32Array(0, 0.18, 0.46, 1)
-colors = PackedColorArray(0.61, 0.28, 0.88, 0, 0.64, 0.36, 0.91, 0.23, 0.54, 0.29, 0.81, 0.16, 0.39, 0.2, 0.66, 0)
-
 [sub_resource type="Gradient" id="SparkFade"]
-offsets = PackedFloat32Array(0, 0.18, 0.60, 1)
+offsets = PackedFloat32Array(0, 0.18, 0.6, 1)
 colors = PackedColorArray(1, 0.98, 0.8, 1, 1, 0.72, 0.25, 0.96, 0.87, 0.39, 0.91, 0.58, 0.47, 0.23, 0.9, 0)
 
-[sub_resource type="Curve" id="MistSize"]
-_data = [Vector2(0, 0.55), 0.0, 1.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
-point_count = 2
-
-[node name="BrewResultReveal" type="Node2D"]
+[node name="BrewResultReveal" type="Node2D" unique_id=1975693870]
 z_index = 3
 
-[node name="Mist" type="CPUParticles2D" parent="."]
-texture = ExtResource("Glow")
+[node name="Mist" type="CPUParticles2D" parent="." unique_id=66171409]
 emitting = false
 amount = 13
+texture = ExtResource("Glow")
 lifetime = 0.65
 one_shot = true
 explosiveness = 1.0
@@ -53,23 +53,23 @@ scale_amount_max = 4.0
 scale_amount_curve = SubResource("MistSize")
 color_ramp = SubResource("MistFade")
 
-[node name="Flash" type="Sprite2D" parent="."]
-material = SubResource("Additive")
-texture = ExtResource("Glow")
-scale = Vector2(4.5, 2.4)
+[node name="Flash" type="Sprite2D" parent="." unique_id=1400375043]
 modulate = Color(0.93, 0.57, 1, 0.86)
-
-[node name="Ring" type="Sprite2D" parent="."]
 material = SubResource("Additive")
-texture = SubResource("Ring")
-scale = Vector2(0.32, 0.12)
-modulate = Color(0.83, 0.38, 1, 0.78)
-
-[node name="Sparks" type="CPUParticles2D" parent="."]
-material = SubResource("Additive")
+scale = Vector2(4.5, 2.4)
 texture = ExtResource("Glow")
+
+[node name="Ring" type="Sprite2D" parent="." unique_id=1938494399]
+modulate = Color(0.83, 0.38, 1, 0.78)
+material = SubResource("Additive")
+scale = Vector2(0.32, 0.12)
+texture = SubResource("Ring")
+
+[node name="Sparks" type="CPUParticles2D" parent="." unique_id=630054680]
+material = SubResource("Additive")
 emitting = false
 amount = 21
+texture = ExtResource("Glow")
 lifetime = 0.46
 one_shot = true
 explosiveness = 1.0
@@ -85,9 +85,9 @@ scale_amount_min = 0.19
 scale_amount_max = 0.47
 color_ramp = SubResource("SparkFade")
 
-[node name="Vial" type="Sprite2D" parent="."]
+[node name="Vial" type="Sprite2D" parent="." unique_id=544150997]
+modulate = Color(1, 1, 1, 0)
 texture_filter = 1
-texture = ExtResource("Vial")
 position = Vector2(0, -4)
 scale = Vector2(0.42, 0.42)
-modulate = Color(1, 1, 1, 0)
+texture = ExtResource("Vial")

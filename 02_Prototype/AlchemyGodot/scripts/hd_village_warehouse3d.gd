@@ -73,7 +73,7 @@ func setup(
 	var eaves_y := 1.14 * scale_h
 	var ridge_y := 1.88 * scale_h      # rises clearly above Workshop3D (1.38u) & FogGate (1.12u)
 	var wall_t := 0.10 * scale_h
-	var roof_t := 0.095 * scale_h      # thick warm wheat-straw thatch
+	var roof_t := 0.095 * scale_h
 	var over_x := 0.18 * scale_h
 	var over_z := 0.16 * scale_h
 
@@ -105,7 +105,7 @@ func setup(
 	var uv_under := _get_rect(faces, "timber_underside")
 	var uv_stone := _get_rect(faces, "stone_base")
 
-	# 1. Dual thatch roof slopes (rotated pivots, strict CW top winding for wn.y >= 0.51 snow saturation)
+	# The shingled slopes share the original winding for the directional snow mask.
 	var rise := ridge_y - eaves_y
 	var slope_angle := atan2(rise, hw) # ~49.1 deg -> cos = 0.654 >= 0.51
 	var slope_len := sqrt((hw + over_x) * (hw + over_x) + (rise * (hw + over_x) / hw) * (rise * (hw + over_x) / hw))
@@ -161,10 +161,13 @@ func setup(
 	back_wall_mesh = _build_back_wall(hw, z_back, base_y, eaves_y, ridge_y, wall_t, uv_side_wall, uv_under, st_shadow)
 	add_child(back_wall_mesh)
 
-	right_wall_mesh = _build_side_wall("RightWallMesh", hw, z_front, z_back, base_y, eaves_y, wall_t, true, uv_side_wall, uv_under, st_shadow)
+	# At the outer face of a thick wall, the pitched roof is lower than
+	# the centreline eave. Keep the top board just below the shingles.
+	var wall_top := eaves_y - (rise / hw) * wall_t * 0.5 - 0.002 * scale_h
+	right_wall_mesh = _build_side_wall("RightWallMesh", hw, z_front, z_back, base_y, wall_top, wall_t, true, uv_side_wall, uv_under, st_shadow)
 	add_child(right_wall_mesh)
 
-	left_wall_mesh = _build_side_wall("LeftWallMesh", -hw, z_front, z_back, base_y, eaves_y, wall_t, false, uv_side_wall, uv_under, st_shadow)
+	left_wall_mesh = _build_side_wall("LeftWallMesh", -hw, z_front, z_back, base_y, wall_top, wall_t, false, uv_side_wall, uv_under, st_shadow)
 	add_child(left_wall_mesh)
 
 	# 4. Always-visible grounded cobblestone Base (not in occlusion part_boxes)
@@ -369,7 +372,7 @@ func _build_roof_slope_mesh(
 	var bot_v := [Vector3(x0, y_bot, z0), Vector3(x0, y_bot, z1), Vector3(x1, y_bot, z1), Vector3(x1, y_bot, z0)]
 	_add_quad_with_shadow(st, st_shadow, pivot_xform, bot_v, under_uv, Vector3.DOWN)
 
-	# Thick thatch fascia edges
+	# Timber fascia and verge
 	var edge_uv := _rect_to_quad_uv(uv_edge)
 	var eave_x := x1 if positive_x else x0
 	var eave_n := Vector3(1, 0, 0) if positive_x else Vector3(-1, 0, 0)
@@ -457,7 +460,8 @@ func _build_front_lintel_and_gable(
 
 	# Horizontal wall band above doorway up to eaves
 	var band_h := eaves_y - door_h
-	_add_box_local(st, st_shadow, Vector3(0.0, door_h + band_h * 0.5, z_front), Vector3(hw * 2.0, band_h, wall_t), uv_wall, uv_under)
+	var band_uv := Rect2(uv_wall.position, Vector2(uv_wall.size.x, uv_wall.size.y * band_h / (hw * 2.0)))
+	_add_box_local(st, st_shadow, Vector3(0.0, door_h + band_h * 0.5, z_front), Vector3(hw * 2.0, band_h, wall_t), band_uv, uv_under)
 
 	# Heavy timber lintel beam spanning doorway
 	_add_box_local(st, st_shadow, Vector3(0.0, door_h + 0.03 * scale_h, z_front + 0.025), Vector3(door_hw * 2.0 + 0.14 * scale_h, 0.08 * scale_h, wall_t + 0.06), uv_under, uv_under)
@@ -581,10 +585,13 @@ func _build_grounded_base(
 			var g1 := _local_ground_y(p1) - 0.035
 			var u0 := lerpf(uv_stone.position.x, uv_stone.position.x + uv_stone.size.x, t0)
 			var u1 := lerpf(uv_stone.position.x, uv_stone.position.x + uv_stone.size.x, t1)
+			# The whole swatch covers a broad stone wall. The low plinth
+			# exposes just the upper courses, following the local ground.
 			var vt := uv_stone.position.y
-			var vb := uv_stone.position.y + uv_stone.size.y
+			var vb0 := vt + uv_stone.size.y * clampf((base_y - g0) / hw, 0.0, 1.0)
+			var vb1 := vt + uv_stone.size.y * clampf((base_y - g1) / hw, 0.0, 1.0)
 			var quad_v := [p0, p1, Vector3(p1.x, g1, p1.z), Vector3(p0.x, g0, p0.z)]
-			var quad_uv := PackedVector2Array([Vector2(u0, vt), Vector2(u1, vt), Vector2(u1, vb), Vector2(u0, vb)])
+			var quad_uv := PackedVector2Array([Vector2(u0, vt), Vector2(u1, vt), Vector2(u1, vb1), Vector2(u0, vb0)])
 			_add_quad_local(st, st_shadow, quad_v, quad_uv, n)
 
 	# Low stone threshold slab across doorway

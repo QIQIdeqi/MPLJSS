@@ -1,5 +1,5 @@
 extends SceneTree
-## See ArtSource/HD2D/Alchemy/README.md. Godot 4.7.2, no editor state needed.
+## See 05_Art/ArtSource/HD2D/Alchemy/README.md. Godot 4.7.2, no editor state needed.
 
 const ICON := Vector2i(32, 32)
 const TOOL := Vector2i(48, 48)
@@ -13,7 +13,7 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--alchemy-root="):
 			project = arg.trim_prefix("--alchemy-root=").replace("\\", "/")
-	var src := project.path_join("../../ArtSource/HD2D/Alchemy").simplify_path()
+	var src := project.path_join("../../05_Art/ArtSource/HD2D/Alchemy").simplify_path()
 	_dst = project.path_join("art/hd2d/alchemy")
 	var materials := Image.load_from_file(src.path_join("ingredients.png"))
 	var tools := Image.load_from_file(src.path_join("instruments.png"))

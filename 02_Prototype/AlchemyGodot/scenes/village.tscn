@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://bnilkjgqfk0i3"]
 
 [ext_resource type="Script" uid="uid://tkojt3ss3t1a" path="res://scripts/field.gd" id="1"]
-[ext_resource type="PackedScene" path="res://scenes/lilita.tscn" id="2"]
+[ext_resource type="PackedScene" uid="uid://be87v8xco7mp7" path="res://scenes/lilita.tscn" id="2"]
 [ext_resource type="Texture2D" uid="uid://cevoypf7po64j" path="res://art/village.png" id="3"]
 [ext_resource type="Script" uid="uid://db45cgvydwbeb" path="res://scripts/village_dialogue_panel.gd" id="Dialogue"]
 [ext_resource type="Texture2D" uid="uid://7sfswh6uyjn4" path="res://assets/ui/UI.png" id="VillageFrame"]
@@ -11,17 +11,6 @@ content_margin_left = 20.0
 content_margin_top = 9.0
 content_margin_right = 20.0
 content_margin_bottom = 9.0
-
-[sub_resource type="StyleBoxFlat" id="CoordinatesBacking"]
-content_margin_left = 12.0
-content_margin_top = 8.0
-content_margin_right = 12.0
-content_margin_bottom = 8.0
-bg_color = Color(0.095, 0.085, 0.08, 0.86)
-border_width_left = 2
-border_color = Color(0.78, 0.62, 0.36, 1)
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
 
 [sub_resource type="AtlasTexture" id="Crop_Status"]
 resource_local_to_scene = true
@@ -34,6 +23,17 @@ resource_local_to_scene = true
 atlas = ExtResource("VillageFrame")
 region = Rect2(0, 0, 796, 308)
 filter_clip = true
+
+[sub_resource type="StyleBoxFlat" id="CoordinatesBacking"]
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_right = 12.0
+content_margin_bottom = 8.0
+bg_color = Color(0.095, 0.085, 0.08, 0.86)
+border_width_left = 2
+border_color = Color(0.78, 0.62, 0.36, 1)
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
 
 [sub_resource type="AtlasTexture" id="Crop_Hint"]
 resource_local_to_scene = true
@@ -151,8 +151,9 @@ patch_margin_top = 75
 patch_margin_right = 95
 patch_margin_bottom = 75
 
-[node name="WorldCoordinates" type="Label" parent="Interface"]
+[node name="WorldCoordinates" type="Label" parent="Interface" unique_id=94079425]
 visible = false
+anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -304.0
@@ -160,7 +161,6 @@ offset_top = 76.0
 offset_right = -24.0
 offset_bottom = 156.0
 grow_horizontal = 0
-mouse_filter = 2
 theme_override_colors/font_color = Color(1, 0.94, 0.82, 1)
 theme_override_font_sizes/font_size = 16
 theme_override_styles/normal = SubResource("CoordinatesBacking")
@@ -268,5 +268,5 @@ text = "F / 左键  继续     Esc  跳过"
 horizontal_alignment = 2
 
 [node name="Music" type="AudioStreamPlayer" parent="." unique_id=2058718424]
-bus = &"Music"
 volume_db = -15.0
+bus = &"Music"

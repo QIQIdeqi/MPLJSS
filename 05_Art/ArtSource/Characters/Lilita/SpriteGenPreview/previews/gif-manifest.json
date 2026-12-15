@@ -1,0 +1,277 @@
+{
+  "version": 1,
+  "kind": "sprite-gen-gif-run",
+  "run_dir": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run",
+  "exports": [
+    {
+      "state": "down_idle",
+      "output": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\down_idle.gif",
+      "frames": 4,
+      "fps": 4.0,
+      "loop": true,
+      "gif_report": {
+        "path": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\down_idle.gif",
+        "frames": 4,
+        "delay_ticks": [
+          25,
+          25,
+          25,
+          25
+        ],
+        "loop": 0,
+        "transparent": true,
+        "disposal": [
+          2,
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "state": "up_idle",
+      "output": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\up_idle.gif",
+      "frames": 4,
+      "fps": 4.0,
+      "loop": true,
+      "gif_report": {
+        "path": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\up_idle.gif",
+        "frames": 4,
+        "delay_ticks": [
+          25,
+          25,
+          25,
+          25
+        ],
+        "loop": 0,
+        "transparent": true,
+        "disposal": [
+          2,
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "state": "left_idle",
+      "output": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\left_idle.gif",
+      "frames": 4,
+      "fps": 4.0,
+      "loop": true,
+      "gif_report": {
+        "path": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\left_idle.gif",
+        "frames": 4,
+        "delay_ticks": [
+          25,
+          25,
+          25,
+          25
+        ],
+        "loop": 0,
+        "transparent": true,
+        "disposal": [
+          2,
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "state": "right_idle",
+      "output": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\right_idle.gif",
+      "frames": 4,
+      "fps": 4.0,
+      "loop": true,
+      "gif_report": {
+        "path": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\right_idle.gif",
+        "frames": 4,
+        "delay_ticks": [
+          25,
+          25,
+          25,
+          25
+        ],
+        "loop": 0,
+        "transparent": true,
+        "disposal": [
+          2,
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "state": "down_walk",
+      "output": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\down_walk.gif",
+      "frames": 6,
+      "fps": 10.0,
+      "loop": true,
+      "gif_report": {
+        "path": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\down_walk.gif",
+        "frames": 6,
+        "delay_ticks": [
+          10,
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "loop": 0,
+        "transparent": true,
+        "disposal": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "state": "up_walk",
+      "output": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\up_walk.gif",
+      "frames": 6,
+      "fps": 10.0,
+      "loop": true,
+      "gif_report": {
+        "path": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\up_walk.gif",
+        "frames": 6,
+        "delay_ticks": [
+          10,
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "loop": 0,
+        "transparent": true,
+        "disposal": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "state": "left_walk",
+      "output": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\left_walk.gif",
+      "frames": 6,
+      "fps": 10.0,
+      "loop": true,
+      "gif_report": {
+        "path": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\left_walk.gif",
+        "frames": 6,
+        "delay_ticks": [
+          10,
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "loop": 0,
+        "transparent": true,
+        "disposal": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "state": "right_walk",
+      "output": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\right_walk.gif",
+      "frames": 6,
+      "fps": 10.0,
+      "loop": true,
+      "gif_report": {
+        "path": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\right_walk.gif",
+        "frames": 6,
+        "delay_ticks": [
+          10,
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "loop": 0,
+        "transparent": true,
+        "disposal": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "state": "down_hurt",
+      "output": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\down_hurt.gif",
+      "frames": 4,
+      "fps": 12.0,
+      "loop": false,
+      "gif_report": {
+        "path": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\down_hurt.gif",
+        "frames": 4,
+        "delay_ticks": [
+          8,
+          8,
+          8,
+          8
+        ],
+        "loop": 0,
+        "transparent": true,
+        "disposal": [
+          2,
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "state": "down_death",
+      "output": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\down_death.gif",
+      "frames": 6,
+      "fps": 10.0,
+      "loop": false,
+      "gif_report": {
+        "path": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\previews\\down_death.gif",
+        "frames": 6,
+        "delay_ticks": [
+          10,
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "loop": 0,
+        "transparent": true,
+        "disposal": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ]
+      }
+    }
+  ]
+}

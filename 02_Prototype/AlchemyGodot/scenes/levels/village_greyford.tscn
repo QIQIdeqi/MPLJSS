@@ -1,9 +1,12 @@
-[gd_scene load_steps=3 format=3]
-[ext_resource type="PackedScene" path="res://scenes/village.tscn" id="base"]
+[gd_scene format=3 uid="uid://f14tpiqxp8va"]
+
+[ext_resource type="PackedScene" uid="uid://bnilkjgqfk0i3" path="res://scenes/village.tscn" id="base"]
 [ext_resource type="Resource" path="res://art/village_v2/placement_textures.tres" id="placement_art"]
-[node name="GreyfordVillage" instance=ExtResource("base")]
-metadata/_placement_art = ExtResource("placement_art")
+
+[node name="GreyfordVillage" unique_id=1770518192 instance=ExtResource("base")]
 level_id = &"village_greyford"
 spawn_position = Vector2(643, 384)
-[node name="EntrySpawn" type="Marker2D" parent="." index="5"]
+metadata/_placement_art = ExtResource("placement_art")
+
+[node name="EntrySpawn" type="Marker2D" parent="." index="5" unique_id=459548135]
 position = Vector2(643, 384)

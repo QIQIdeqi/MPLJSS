@@ -4,7 +4,7 @@
 
 ## 项目图集
 
-- `room.png` 仅含程序绘制的棕色渐变和不规则棕金阵。场景中的 `Shade` 全屏覆盖，透明度由节点控制，透出当前村庄。选材图层与炉子分别绘制，转场不重复叠加背景。铜框、按钮、品质格、炉身、炉座和搅拌工具由 2026-12-15 工房原型的分层绘制程序单独导出。
+- `seals.svg` 保存四组棕金法阵，工房与局内面板共用 [背景材质](../../../ui/workshop_veil.tres)。铜框、按钮、品质格、炉身、炉座和搅拌工具由 2026-12-15 工房原型的分层绘制程序单独导出。
 - `materials.png` 为项目工房的 16 种素材图标，4 × 4 格，每格 144 × 144。固定索引见 `workshop_canvas.gd` 的 `MATERIAL_ORDER`。背包位置按品质重新排列。
 - `flasks.png` 复用 `art/ui/combat/apothecary/focus_vial.png` 和 `glyphs.svg`，每格 160 × 160，四行依次为星火、潮汐、晶核、以太，每行 12 个配方序号。
 - `chant.png` 取自 `art/lilita_motion/sprite_gen_sheet.png` 正面第 0 和第 2 列，使用原型已验收的闭眼、嘴型六格序列。每格 160 × 112，身体和握杖位置保持原样。时序、光点和入水节奏见 `workbench_cauldron.gd` 的 `CELLS` 和 `SYLLABLES`。

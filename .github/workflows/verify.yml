@@ -1,0 +1,27 @@
+name: Project checks
+on:
+  pull_request:
+  push:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check guard behavior
+        run: python3 -B -m unittest discover -s 04_工具与协作/项目检查 -p test_check_project.py
+      - name: Check source boundaries and packages
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git rev-parse --verify --quiet "${BASE}^{commit}" >/dev/null; then
+            BASE=$(git rev-list --max-parents=0 HEAD | head -1)
+          fi
+          python3 -B 04_工具与协作/项目检查/check_project.py --base "$BASE"
+      - name: Check project media references
+        shell: pwsh
+        run: ./02_Prototype/AlchemyGodot/tools/audit_unused_art.ps1 -Check

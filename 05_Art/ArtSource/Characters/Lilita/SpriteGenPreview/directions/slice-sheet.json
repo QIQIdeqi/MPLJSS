@@ -1,0 +1,109 @@
+{
+  "kind": "sprite-gen-slice-sheet",
+  "version": 1,
+  "sheet": "Lilita_\u5927\u5934\u7248\u50cf\u7d20\u4e09\u89c6\u56fe_\u80cc\u53d1\u8c03\u6574.png",
+  "grid": [
+    3,
+    1
+  ],
+  "canvas": {
+    "w": 724,
+    "h": 724
+  },
+  "baseline_y": 710.0,
+  "target_height": 694.0,
+  "scale": "sheet",
+  "fit": "contain",
+  "factor": 0.994269340974212,
+  "factor_from": {
+    "rule": "target_height",
+    "cell": "left"
+  },
+  "alpha_cleanup": "alpha-cleanup.json",
+  "cells": [
+    {
+      "name": "down",
+      "file": "down.png",
+      "factor": 0.994269340974212,
+      "factor_from": "target_height",
+      "subject": {
+        "sheet": {
+          "w": 562,
+          "h": 696
+        },
+        "canvas": {
+          "w": 559,
+          "h": 692
+        }
+      },
+      "box": {
+        "x": 83,
+        "y": 18,
+        "w": 559,
+        "h": 692
+      },
+      "anchor": [
+        362.5,
+        710.0
+      ],
+      "clipped_px": 0,
+      "parts": 1
+    },
+    {
+      "name": "left",
+      "file": "left.png",
+      "factor": 0.994269340974212,
+      "factor_from": "target_height",
+      "subject": {
+        "sheet": {
+          "w": 561,
+          "h": 698
+        },
+        "canvas": {
+          "w": 558,
+          "h": 694
+        }
+      },
+      "box": {
+        "x": 84,
+        "y": 16,
+        "w": 558,
+        "h": 694
+      },
+      "anchor": [
+        363.0,
+        710.0
+      ],
+      "clipped_px": 0,
+      "parts": 1
+    },
+    {
+      "name": "up",
+      "file": "up.png",
+      "factor": 0.994269340974212,
+      "factor_from": "target_height",
+      "subject": {
+        "sheet": {
+          "w": 500,
+          "h": 696
+        },
+        "canvas": {
+          "w": 497,
+          "h": 692
+        }
+      },
+      "box": {
+        "x": 114,
+        "y": 18,
+        "w": 497,
+        "h": 692
+      },
+      "anchor": [
+        362.5,
+        710.0
+      ],
+      "clipped_px": 0,
+      "parts": 1
+    }
+  ]
+}

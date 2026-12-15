@@ -2,7 +2,7 @@ extends SceneTree
 ## Import the original four-up plate to a tight, transparent in-game atlas.
 ## Run from the Godot project with --headless --script res://tools/hd2d/bake_portraits.gd
 const SIDE := 120
-const SOURCE := "res://../../ArtSource/HD2D/05-dialogue.png"
+const SOURCE := "res://../../05_Art/ArtSource/HD2D/05-dialogue.png"
 const ATLAS := "res://art/hd2d/ui/dialogue.png"
 
 

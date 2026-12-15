@@ -1,12 +1,15 @@
-[gd_scene load_steps=4 format=3]
-[ext_resource type="PackedScene" path="res://scenes/battle.tscn" id="base"]
-[ext_resource type="Resource" path="res://levels/greyford_01_boss_layout.tres" id="layout"]
-[ext_resource type="Resource" path="res://levels/greyford_01_boss_enemies.tres" id="waves"]
-[node name="Greyford01Boss" instance=ExtResource("base")]
+[gd_scene format=3 uid="uid://dr3thtklb2ylw"]
+
+[ext_resource type="PackedScene" uid="uid://bcudf4ax2kqpi" path="res://scenes/battle.tscn" id="base"]
+[ext_resource type="Resource" uid="uid://7mbohqs24rvb" path="res://levels/greyford_01_boss_layout.tres" id="layout"]
+[ext_resource type="Resource" uid="uid://do2hpm3ayeh42" path="res://levels/greyford_01_boss_enemies.tres" id="waves"]
+
+[node name="Greyford01Boss" unique_id=743836623 instance=ExtResource("base")]
+enemy_config = ExtResource("waves")
 level_id = &"greyford_01_boss"
 layout_preset = ExtResource("layout")
-enemy_config = ExtResource("waves")
 spawn_position = Vector2(640, 450)
 stage_is_boss = true
-[node name="EntrySpawn" type="Marker2D" parent="." index="3"]
+
+[node name="EntrySpawn" type="Marker2D" parent="." index="3" unique_id=938927647]
 position = Vector2(640, 450)

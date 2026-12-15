@@ -1,0 +1,408 @@
+{
+  "ok": true,
+  "engine": "component-row",
+  "kind": "sprite-gen-inspect-report",
+  "run_dir": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run",
+  "states": [
+    "down_idle",
+    "up_idle",
+    "left_idle",
+    "right_idle",
+    "down_walk",
+    "up_walk",
+    "left_walk",
+    "right_walk",
+    "down_hurt",
+    "down_death"
+  ],
+  "thresholds": {
+    "histogram_min": 0.0,
+    "dhash_min": 0.55,
+    "motion_min": 0.01
+  },
+  "rows": [
+    {
+      "state": "down_idle",
+      "source": "frames",
+      "expected_frames": 4,
+      "found_frames": 4,
+      "natural_pose_count": 4,
+      "frame_files": [
+        "frames/down/idle/frame-0.png",
+        "frames/down/idle/frame-1.png",
+        "frames/down/idle/frame-2.png",
+        "frames/down/idle/frame-3.png"
+      ],
+      "metrics": {
+        "histogram_intersection": {
+          "min": 0.9721011826649814,
+          "mean": 0.9792419760130423
+        },
+        "dhash_similarity": {
+          "min": 0.96875,
+          "mean": 0.9817708333333334
+        },
+        "motion_presence": 0.009001608455882352,
+        "centroid_sigma": {
+          "x": 0.03069391516264184,
+          "y": 0.035830489958107496
+        }
+      },
+      "ok": true,
+      "errors": [],
+      "warnings": [
+        "down_idle: pitch disagreement — detect 1.00x1.00 (uniformity 209.7) vs runlen 5.94x5.08 (41.7); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+        "down_idle: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:449x554, 1:448x554, 2:449x554, 3:447x554",
+        "down_idle: motion presence is too low (0.0090 < 0.0100)"
+      ]
+    },
+    {
+      "state": "up_idle",
+      "source": "frames",
+      "expected_frames": 4,
+      "found_frames": 4,
+      "natural_pose_count": 4,
+      "frame_files": [
+        "frames/up/idle/frame-0.png",
+        "frames/up/idle/frame-1.png",
+        "frames/up/idle/frame-2.png",
+        "frames/up/idle/frame-3.png"
+      ],
+      "metrics": {
+        "histogram_intersection": {
+          "min": 0.9441225837890519,
+          "mean": 0.9647348380426398
+        },
+        "dhash_similarity": {
+          "min": 0.921875,
+          "mean": 0.9557291666666666
+        },
+        "motion_presence": 0.031876787173202616,
+        "centroid_sigma": {
+          "x": 0.07393245145996613,
+          "y": 0.8075844073457563
+        }
+      },
+      "ok": true,
+      "errors": [],
+      "warnings": [
+        "up_idle: pitch disagreement — detect 1.00x1.00 (uniformity 214.1) vs runlen 6.05x6.06 (33.6); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+        "up_idle: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:455x617, 1:457x623, 2:457x628, 3:458x617"
+      ]
+    },
+    {
+      "state": "left_idle",
+      "source": "frames",
+      "expected_frames": 4,
+      "found_frames": 4,
+      "natural_pose_count": 4,
+      "frame_files": [
+        "frames/left/idle/frame-0.png",
+        "frames/left/idle/frame-1.png",
+        "frames/left/idle/frame-2.png",
+        "frames/left/idle/frame-3.png"
+      ],
+      "metrics": {
+        "histogram_intersection": {
+          "min": 0.975671580950418,
+          "mean": 0.9801842387792147
+        },
+        "dhash_similarity": {
+          "min": 0.96875,
+          "mean": 0.984375
+        },
+        "motion_presence": 0.03464666628370098,
+        "centroid_sigma": {
+          "x": 0.20169535773989447,
+          "y": 1.3471668806134
+        }
+      },
+      "ok": true,
+      "errors": [],
+      "warnings": [
+        "left_idle: pitch disagreement — detect 1.00x1.00 (uniformity 204.1) vs runlen 5.12x5.04 (34.0); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+        "left_idle: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:407x600, 1:402x614, 2:406x622, 3:403x594"
+      ]
+    },
+    {
+      "state": "right_idle",
+      "source": "frames",
+      "expected_frames": 4,
+      "found_frames": 4,
+      "natural_pose_count": 4,
+      "frame_files": [
+        "frames/right/idle/frame-0.png",
+        "frames/right/idle/frame-1.png",
+        "frames/right/idle/frame-2.png",
+        "frames/right/idle/frame-3.png"
+      ],
+      "metrics": {
+        "histogram_intersection": {
+          "min": 0.9676698946185848,
+          "mean": 0.9781326030839769
+        },
+        "dhash_similarity": {
+          "min": 1.0,
+          "mean": 1.0
+        },
+        "motion_presence": 0.025164116753472222,
+        "centroid_sigma": {
+          "x": 0.09047021866964201,
+          "y": 0.4802105742213317
+        }
+      },
+      "ok": true,
+      "errors": [],
+      "warnings": [
+        "right_idle: pitch disagreement — detect 1.00x1.00 (uniformity 204.2) vs runlen 5.95x5.03 (41.5); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+        "right_idle: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:366x573, 1:367x578, 2:370x582, 3:367x571"
+      ]
+    },
+    {
+      "state": "down_walk",
+      "source": "frames",
+      "expected_frames": 6,
+      "found_frames": 6,
+      "natural_pose_count": 6,
+      "frame_files": [
+        "frames/down/walk/frame-0.png",
+        "frames/down/walk/frame-1.png",
+        "frames/down/walk/frame-2.png",
+        "frames/down/walk/frame-3.png",
+        "frames/down/walk/frame-4.png",
+        "frames/down/walk/frame-5.png"
+      ],
+      "metrics": {
+        "histogram_intersection": {
+          "min": 0.977815849311127,
+          "mean": 0.9818956742178547
+        },
+        "dhash_similarity": {
+          "min": 0.9375,
+          "mean": 0.9760416666666667
+        },
+        "motion_presence": 0.030254863664215686,
+        "centroid_sigma": {
+          "x": 0.045029545679630564,
+          "y": 0.9730584896023607
+        }
+      },
+      "ok": true,
+      "errors": [],
+      "warnings": [
+        "down_walk: pitch disagreement — detect 1.00x1.00 (uniformity 208.8) vs runlen 2.91x2.95 (36.7); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+        "down_walk: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:303x398, 1:303x389, 2:302x384, 3:303x398, 4:303x393, 5:303x393"
+      ]
+    },
+    {
+      "state": "up_walk",
+      "source": "frames",
+      "expected_frames": 6,
+      "found_frames": 6,
+      "natural_pose_count": 6,
+      "frame_files": [
+        "frames/up/walk/frame-0.png",
+        "frames/up/walk/frame-1.png",
+        "frames/up/walk/frame-2.png",
+        "frames/up/walk/frame-3.png",
+        "frames/up/walk/frame-4.png",
+        "frames/up/walk/frame-5.png"
+      ],
+      "metrics": {
+        "histogram_intersection": {
+          "min": 0.9644369556196105,
+          "mean": 0.9773421210084624
+        },
+        "dhash_similarity": {
+          "min": 0.96875,
+          "mean": 0.9895833333333334
+        },
+        "motion_presence": 0.012494686351102941,
+        "centroid_sigma": {
+          "x": 0.29056927566978585,
+          "y": 0.09119526677491153
+        }
+      },
+      "ok": true,
+      "errors": [],
+      "warnings": [
+        "up_walk: pitch disagreement — detect 1.00x1.00 (uniformity 212.2) vs runlen 3.07x3.08 (31.8); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+        "up_walk: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:310x420, 1:308x420, 2:306x420, 3:309x420, 4:308x420, 5:307x420"
+      ]
+    },
+    {
+      "state": "left_walk",
+      "source": "frames",
+      "expected_frames": 6,
+      "found_frames": 6,
+      "natural_pose_count": 6,
+      "frame_files": [
+        "frames/left/walk/frame-0.png",
+        "frames/left/walk/frame-1.png",
+        "frames/left/walk/frame-2.png",
+        "frames/left/walk/frame-3.png",
+        "frames/left/walk/frame-4.png",
+        "frames/left/walk/frame-5.png"
+      ],
+      "metrics": {
+        "histogram_intersection": {
+          "min": 0.9731926448344359,
+          "mean": 0.9802474319435742
+        },
+        "dhash_similarity": {
+          "min": 0.9375,
+          "mean": 0.9697916666666667
+        },
+        "motion_presence": 0.012990962009803922,
+        "centroid_sigma": {
+          "x": 0.14600187869222572,
+          "y": 0.4725097462663025
+        }
+      },
+      "ok": true,
+      "errors": [],
+      "warnings": [
+        "left_walk: pitch disagreement — detect 1.00x1.00 (uniformity 213.1) vs runlen 3.92x3.93 (38.3); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+        "left_walk: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:313x462, 1:311x462, 2:309x462, 3:311x462, 4:310x462, 5:311x462"
+      ]
+    },
+    {
+      "state": "right_walk",
+      "source": "frames",
+      "expected_frames": 6,
+      "found_frames": 6,
+      "natural_pose_count": 6,
+      "frame_files": [
+        "frames/right/walk/frame-0.png",
+        "frames/right/walk/frame-1.png",
+        "frames/right/walk/frame-2.png",
+        "frames/right/walk/frame-3.png",
+        "frames/right/walk/frame-4.png",
+        "frames/right/walk/frame-5.png"
+      ],
+      "metrics": {
+        "histogram_intersection": {
+          "min": 0.9572938300769395,
+          "mean": 0.9687297422874743
+        },
+        "dhash_similarity": {
+          "min": 0.921875,
+          "mean": 0.9666666666666667
+        },
+        "motion_presence": 0.023680491727941178,
+        "centroid_sigma": {
+          "x": 0.45949313653050927,
+          "y": 0.3806281438934353
+        }
+      },
+      "ok": true,
+      "errors": [],
+      "warnings": [
+        "right_walk: pitch disagreement — detect 1.00x1.00 (uniformity 202.4) vs runlen 3.99x4.85 (46.4); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+        "right_walk: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:276x434, 1:272x435, 2:275x435, 3:270x435, 4:270x435, 5:263x432",
+        "right_walk: frame 01 has 27 non-transparent edge pixels",
+        "right_walk: frame 02 has 25 non-transparent edge pixels",
+        "right_walk: frame 04 has 26 non-transparent edge pixels"
+      ]
+    },
+    {
+      "state": "down_hurt",
+      "source": "frames",
+      "expected_frames": 4,
+      "found_frames": 4,
+      "natural_pose_count": 4,
+      "frame_files": [
+        "frames/down/hurt/frame-0.png",
+        "frames/down/hurt/frame-1.png",
+        "frames/down/hurt/frame-2.png",
+        "frames/down/hurt/frame-3.png"
+      ],
+      "metrics": {
+        "histogram_intersection": {
+          "min": 0.9742070578427209,
+          "mean": 0.980147384150383
+        },
+        "dhash_similarity": {
+          "min": 0.9375,
+          "mean": 0.9661458333333334
+        },
+        "motion_presence": 0.006633205039828431,
+        "centroid_sigma": {
+          "x": 0.031849250181645965,
+          "y": 0.03705362362863434
+        }
+      },
+      "ok": true,
+      "errors": [],
+      "warnings": [
+        "down_hurt: pitch disagreement — detect 1.00x1.00 (uniformity 200.9) vs runlen 4.88x4.85 (38.1); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+        "down_hurt: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:452x573, 1:453x573, 2:451x573, 3:452x573",
+        "down_hurt: motion presence is too low (0.0066 < 0.0100)"
+      ]
+    },
+    {
+      "state": "down_death",
+      "source": "frames",
+      "expected_frames": 6,
+      "found_frames": 6,
+      "natural_pose_count": 6,
+      "frame_files": [
+        "frames/down/death/frame-0.png",
+        "frames/down/death/frame-1.png",
+        "frames/down/death/frame-2.png",
+        "frames/down/death/frame-3.png",
+        "frames/down/death/frame-4.png",
+        "frames/down/death/frame-5.png"
+      ],
+      "metrics": {
+        "histogram_intersection": {
+          "min": 0.910667204992114,
+          "mean": 0.9360893212834174
+        },
+        "dhash_similarity": {
+          "min": 0.671875,
+          "mean": 0.7604166666666666
+        },
+        "motion_presence": 0.0783150945925245,
+        "centroid_sigma": {
+          "x": 3.4069256854459975,
+          "y": 9.2278282188853
+        }
+      },
+      "ok": true,
+      "errors": [],
+      "warnings": [
+        "down_death: pitch disagreement — detect 1.00x1.00 (uniformity 212.6) vs runlen 2.43x2.43 (37.0); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+        "down_death: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:273x341, 1:278x330, 2:283x308, 3:350x287, 4:330x231, 5:317x190"
+      ]
+    }
+  ],
+  "errors": [],
+  "warnings": [
+    "down_idle: pitch disagreement — detect 1.00x1.00 (uniformity 209.7) vs runlen 5.94x5.08 (41.7); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "down_idle: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:449x554, 1:448x554, 2:449x554, 3:447x554",
+    "down_idle: motion presence is too low (0.0090 < 0.0100)",
+    "up_idle: pitch disagreement — detect 1.00x1.00 (uniformity 214.1) vs runlen 6.05x6.06 (33.6); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "up_idle: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:455x617, 1:457x623, 2:457x628, 3:458x617",
+    "left_idle: pitch disagreement — detect 1.00x1.00 (uniformity 204.1) vs runlen 5.12x5.04 (34.0); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "left_idle: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:407x600, 1:402x614, 2:406x622, 3:403x594",
+    "right_idle: pitch disagreement — detect 1.00x1.00 (uniformity 204.2) vs runlen 5.95x5.03 (41.5); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "right_idle: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:366x573, 1:367x578, 2:370x582, 3:367x571",
+    "down_walk: pitch disagreement — detect 1.00x1.00 (uniformity 208.8) vs runlen 2.91x2.95 (36.7); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "down_walk: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:303x398, 1:303x389, 2:302x384, 3:303x398, 4:303x393, 5:303x393",
+    "up_walk: pitch disagreement — detect 1.00x1.00 (uniformity 212.2) vs runlen 3.07x3.08 (31.8); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "up_walk: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:310x420, 1:308x420, 2:306x420, 3:309x420, 4:308x420, 5:307x420",
+    "left_walk: pitch disagreement — detect 1.00x1.00 (uniformity 213.1) vs runlen 3.92x3.93 (38.3); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "left_walk: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:313x462, 1:311x462, 2:309x462, 3:311x462, 4:310x462, 5:311x462",
+    "right_walk: pitch disagreement — detect 1.00x1.00 (uniformity 202.4) vs runlen 3.99x4.85 (46.4); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "right_walk: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:276x434, 1:272x435, 2:275x435, 3:270x435, 4:270x435, 5:263x432",
+    "right_walk: frame 01 has 27 non-transparent edge pixels",
+    "right_walk: frame 02 has 25 non-transparent edge pixels",
+    "right_walk: frame 04 has 26 non-transparent edge pixels",
+    "down_hurt: pitch disagreement — detect 1.00x1.00 (uniformity 200.9) vs runlen 4.88x4.85 (38.1); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "down_hurt: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:452x573, 1:453x573, 2:451x573, 3:452x573",
+    "down_hurt: motion presence is too low (0.0066 < 0.0100)",
+    "down_death: pitch disagreement — detect 1.00x1.00 (uniformity 212.6) vs runlen 2.43x2.43 (37.0); detect kept. large gap usually means the raw was drawn finer than the cell contract — reroll with a block-count hint",
+    "down_death: native logical exceeds the physical cap 160x103 — capped frames (reroll candidates): 0:273x341, 1:278x330, 2:283x308, 3:350x287, 4:330x231, 5:317x190"
+  ]
+}

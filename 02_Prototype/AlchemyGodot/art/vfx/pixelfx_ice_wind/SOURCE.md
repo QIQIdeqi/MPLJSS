@@ -10,6 +10,6 @@
 |tide_mirror.png|[water/water-orb](https://github.com/patch-gg/pixelfx/blob/5294518ce7c72e48b6100a744596e0acf57f2826/src/fx/water/water-orb.js)|80×80，镜心 (40,40)|完整采样 3 秒周期。截取水镜与环绕水点，边缘衰减剔除脚下的水纹与投光。|
 |tide_wave.png|[water/wave-crash](https://github.com/patch-gg/pixelfx/blob/5294518ce7c72e48b6100a744596e0acf57f2826/src/fx/water/wave-crash.js)|140×96，浪峰下方 (68,72)，朝右|随波峰取景并去除海面底图，保留翻卷、拍击泡沫和水滴。第 0–9 帧涌起，第 10–15 帧拍落，第 16–23 帧散开。|
 
-导出器只绘制特效自身的透明层。它以每秒 60 次固定更新推进上游模拟，按技能阶段取帧，保留像素网格。需要重新导出时，使用 Node 运行仓库里的 [bake.mjs](../../../../../ArtSource/VFX/PixelFXIceWind/bake.mjs)，第一个参数为上述提交的 PixelFX 源码目录，第二个可选参数为输出目录。
+导出器只绘制特效自身的透明层。它以每秒 60 次固定更新推进上游模拟，按技能阶段取帧，保留像素网格。需要重新导出时，使用 Node 运行仓库里的 [bake.mjs](../../../../../05_Art/ArtSource/VFX/PixelFXIceWind/bake.mjs)，第一个参数为上述提交的 PixelFX 源码目录，第二个可选参数为输出目录。
 
 本目录附有固定提交中的 [MIT LICENSE](LICENSE) 和 [上游 NOTICE](NOTICE.md)。Hugo Duprez 的 Sprite Fusion 特效贡献以该 NOTICE 为准。图集未引入 gallery 字体、场景底图或示例角色。

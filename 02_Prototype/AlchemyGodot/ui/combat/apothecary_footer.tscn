@@ -1,29 +1,31 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://vponvpxx66sk"]
+
+[sub_resource type="Theme" id="Kit"]
+default_font_size = 14
+Label/colors/font_color = Color(0.98, 0.93, 0.8, 1)
+Label/colors/font_outline_color = Color(0.09, 0.1, 0.08, 1)
+Label/constants/outline_size = 4
 
 [sub_resource type="StyleBoxFlat" id="Leather"]
-bg_color = Color(0.08,0.13,0.12,0.95)
+bg_color = Color(0.08, 0.13, 0.12, 0.95)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.72,0.59,0.34,1)
+border_color = Color(0.72, 0.59, 0.34, 1)
 corner_radius_top_left = 4
 corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
 [sub_resource type="StyleBoxFlat" id="Glass"]
-bg_color = Color(0.51,0.91,0.8,1)
 content_margin_top = 0.0
 content_margin_bottom = 0.0
+bg_color = Color(0.51, 0.91, 0.8, 1)
 
-[sub_resource type="Theme" id="Kit"]
-default_font_size = 14
-Label/colors/font_color = Color(0.98,0.93,0.8,1)
-Label/colors/font_outline_color = Color(0.09,0.1,0.08,1)
-Label/constants/outline_size = 4
-
-[node name="Footer" type="Control"]
+[node name="Footer" type="Control" unique_id=706735275]
+layout_mode = 3
+anchors_preset = 7
 anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
@@ -34,29 +36,30 @@ offset_right = 330.0
 mouse_filter = 2
 theme = SubResource("Kit")
 
-[node name="StarterHint" type="Label" parent="."]
+[node name="StarterHint" type="Label" parent="." unique_id=1456541978]
 visible = false
+layout_mode = 0
 offset_left = 160.0
 offset_top = -47.0
 offset_right = 500.0
 offset_bottom = -23.0
-mouse_filter = 2
-theme_override_colors/font_color = Color(1,0.88,0.59,1)
+theme_override_colors/font_color = Color(1, 0.88, 0.59, 1)
 text = "起手试配 · 点击技能提前选符文"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Level" type="Label" parent="."]
+[node name="Level" type="Label" parent="." unique_id=1808640530]
+layout_mode = 0
 offset_left = 59.0
 offset_top = 55.0
 offset_right = 133.0
 offset_bottom = 77.0
-mouse_filter = 2
 text = "Lv. 1"
 horizontal_alignment = 2
 vertical_alignment = 1
 
-[node name="Experience" type="ProgressBar" parent="."]
+[node name="Experience" type="ProgressBar" parent="." unique_id=454128431]
+layout_mode = 0
 offset_left = 145.0
 offset_top = 64.0
 offset_right = 562.0
@@ -66,24 +69,24 @@ theme_override_styles/background = SubResource("Leather")
 theme_override_styles/fill = SubResource("Glass")
 show_percentage = false
 
-[node name="Value" type="Label" parent="Experience"]
+[node name="Value" type="Label" parent="Experience" unique_id=886959205]
 visible = false
+layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_top = -23.0
 offset_bottom = -5.0
-mouse_filter = 2
 theme_override_font_sizes/font_size = 12
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Context" type="Label" parent="."]
+[node name="Context" type="Label" parent="." unique_id=266624648]
 visible = false
+layout_mode = 0
 offset_left = -110.0
 offset_top = 9.0
 offset_right = 5.0
 offset_bottom = 41.0
-mouse_filter = 2
 theme_override_font_sizes/font_size = 13
 horizontal_alignment = 2
 vertical_alignment = 1

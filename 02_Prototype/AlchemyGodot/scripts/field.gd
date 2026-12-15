@@ -3031,32 +3031,11 @@ func play_skill_fx(info: Dictionary) -> void:
 		"magic_bolt":
 			SKILL_FX.magic_bolt(effects, from, target, color, speed)
 			return
-		"fireball":
-			SKILL_FX.fireball(effects, from, target, color, maxf(radius, 30.0), speed)
-			return
 		"ice_spike":
 			SKILL_FX.ice_spike(effects, from, target, color)
 			return
-		"thunder":
-			SKILL_FX.thunder(effects, target, color)
-			return
-		"wind_blade":
-			SKILL_FX.wind_blade(effects, from, target, color)
-			return
-		"cyclone":
-			SKILL_FX.cyclone(effects, from, color, maxf(radius, 40.0))
-			return
 		"poison_fog":
 			SKILL_FX.zone(effects, target, color, maxf(radius, 60.0))
-			return
-		"rockfall":
-			SKILL_FX.rockfall(effects, target, color, maxf(radius, 50.0))
-			return
-		"beam":
-			SKILL_FX.beam_strike(effects, from, target, color)
-			return
-		"earth_spike":
-			SKILL_FX.earth_spike(effects, target, color)
 			return
 	match behavior:
 		"projectile":

@@ -1,6 +1,6 @@
 # HD-2D 美术制作与实机复核
 
-[视觉基准](../../../00_Doc/美术/HD2D/Art_Bible.md) · [生成原稿与选稿依据](../../../ArtSource/HD2D/README.md) · [战斗关卡接入](../scripts/hd2d/regions/README.md) · [特效接入](../scripts/hd2d/combat/README.md) · [本轮记录](../../../04_工具与协作/AgentTeam/2026-12-15_HD2D美术升级验收.md)
+[视觉基准](../../../00_Doc/关卡/场景与美术.md) · [生成原稿与选稿依据](../../../05_Art/ArtSource/HD2D/README.md) · [战斗关卡接入](../scripts/hd2d/regions/README.md) · [特效接入](../scripts/hd2d/combat/README.md) · [本轮记录](../../../04_工具与协作/AgentTeam/2026-12-15_HD2D美术升级验收.md)
 
 ## 先看成品
 
@@ -53,10 +53,10 @@ if ($LASTEXITCODE) { throw '网格转换失败' }
 
 | 原稿 | 运行规格 | 绑定入口 |
 |---|---|---|
-| [莉莉塔、NPC、七类怪、五名首领及训练靶](../../../ArtSource/HD2D/Characters/README.md) | 30 张图集，383 个有效帧。主角和居民 160 × 112，杂兵 96 × 96，首领 128 × 128，最近邻、无 mipmap | [character_art](../scripts/hd2d/character_art.gd) |
-| [工房材料与器具](../../../ArtSource/HD2D/Alchemy/README.md) | 16 份材料、12 个器具、托盘、炉体、台面。材料与掉落同源 | [alchemy_art](../scripts/hd2d/alchemy_art.gd) |
-| [技能图谱](../../../ArtSource/HD2D/Spells/README.md)和[符文](../../../ArtSource/HD2D/Runes/README.md) | 48 枚技能、32 枚符文、独立普攻图。未发现时仍遵守原有保密状态 | [spell_icons](../scripts/hd2d/spell_icons.gd) 与 [rune_icons](../scripts/hd2d/rune_icons.gd) |
-| [对话与瓶徽](../../../ArtSource/HD2D/README.md) | 4 个 120 × 120 头像和 192 × 192 瓶徽。主标题与铜炉大图保存在 [UI](../art/hd2d/ui) | [对话](../scripts/village_dialogue_panel.gd)、[主菜单](../scripts/hd2d/title.gd)、[章节过渡](../scripts/hd2d/chapter_mark.gd) |
+| [莉莉塔、NPC、七类怪、五名首领及训练靶](../../../05_Art/ArtSource/HD2D/Characters/README.md) | 30 张图集，383 个有效帧。主角和居民 160 × 112，杂兵 96 × 96，首领 128 × 128，最近邻、无 mipmap | [character_art](../scripts/hd2d/character_art.gd) |
+| [工房材料与器具](../../../05_Art/ArtSource/HD2D/Alchemy/README.md) | 16 份材料、12 个器具、托盘、炉体、台面。材料与掉落同源 | [alchemy_art](../scripts/hd2d/alchemy_art.gd) |
+| [技能图谱](../../../05_Art/ArtSource/HD2D/Spells/README.md)和[符文](../../../05_Art/ArtSource/HD2D/Runes/README.md) | 48 枚技能、32 枚符文、独立普攻图。未发现时仍遵守原有保密状态 | [spell_icons](../scripts/hd2d/spell_icons.gd) 与 [rune_icons](../scripts/hd2d/rune_icons.gd) |
+| [对话与瓶徽](../../../05_Art/ArtSource/HD2D/README.md) | 4 个 120 × 120 头像和 192 × 192 瓶徽。主标题与铜炉大图保存在 [UI](../art/hd2d/ui) | [对话](../scripts/village_dialogue_panel.gd)、[主菜单](../scripts/hd2d/title.gd)、[章节过渡](../scripts/hd2d/chapter_mark.gd) |
 
 ```powershell
 foreach ($job in 'characters/bake_cast','alchemy/bake_workbench','spells/bake_spells','runes/bake_runes','bake_portraits','bake_emblem') {

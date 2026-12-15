@@ -396,9 +396,12 @@ func texture(path: String) -> Texture2D:
 		img.generate_mipmaps()
 		tex = ImageTexture.create_from_image(img)
 	var image := tex.get_image()
-	var cutoff := image.get_region(Rect2i(0,0,image.get_width(),image.get_height()))
-	var bounds := cutoff.get_used_rect()
-	tex.set_meta("foot_padding_px", image.get_height()-bounds.end.y)
+	# get_image() is a CPU copy. Imported VRAM sheets cannot be blitted while compressed.
+	# Read the alpha bounds on the copy without replacing the rendered texture.
+	if image != null and (not image.is_compressed() or image.decompress() == OK):
+		var bounds := image.get_used_rect()
+		if bounds.has_area():
+			tex.set_meta("foot_padding_px", image.get_height()-bounds.end.y)
 	textures[path] = tex
 	return tex
 

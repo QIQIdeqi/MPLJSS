@@ -1,5 +1,5 @@
 extends "res://tools/hd2d/alchemy/bake_workbench.gd"
-## See ArtSource/HD2D/Runes. Use the same color and opacity rules as the forge.
+## See 05_Art/ArtSource/HD2D/Runes. Use the same color and opacity rules as the forge.
 
 
 func _initialize() -> void:
@@ -7,7 +7,7 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--runes-root="):
 			project = arg.trim_prefix("--runes-root=").replace("\\", "/")
-	var src := project.path_join("../../ArtSource/HD2D/Runes").simplify_path()
+	var src := project.path_join("../../05_Art/ArtSource/HD2D/Runes").simplify_path()
 	_dst = project.path_join("art/hd2d/runes")
 	if DirAccess.make_dir_recursive_absolute(_dst) != OK:
 		push_error("Cannot write to " + _dst)

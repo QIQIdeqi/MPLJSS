@@ -1,9 +1,9 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3 uid="uid://di0kduhhb8ftj"]
 
-[ext_resource type="PackedScene" path="res://scenes/battle.tscn" id="1"]
-[ext_resource type="Script" path="res://scripts/expedition_lab/field_lab.gd" id="2"]
+[ext_resource type="PackedScene" uid="uid://bcudf4ax2kqpi" path="res://scenes/battle.tscn" id="1"]
+[ext_resource type="Script" uid="uid://5fwqhu42vtxy" path="res://scripts/expedition_lab/field_lab.gd" id="2"]
 
-[node name="GreyfordExpeditionLab" instance=ExtResource("1")]
+[node name="GreyfordExpeditionLab" unique_id=1468620886 instance=ExtResource("1")]
 script = ExtResource("2")
-level_id = &"greyford_expedition_lab"
 save_path = "user://expedition_lab_unused.cfg"
+level_id = &"greyford_expedition_lab"

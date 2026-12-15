@@ -1,158 +1,90 @@
-[gd_resource type="Resource" format=3]
+[gd_resource type="Resource" format=3 uid="uid://7va86pvc3kim"]
 
-[ext_resource type="Script" path="res://levels/enemy_wave_table.gd" id="table"]
-
-[ext_resource type="Script" path="res://levels/enemy_spawn_row.gd" id="row"]
-
-
-[ext_resource type="Texture2D" path="res://art/enemies/skeleton.png" id="skeleton"]
-
-[ext_resource type="Texture2D" path="res://art/enemies/bat.png" id="bat"]
-
-[ext_resource type="Texture2D" path="res://art/enemies/spider.png" id="spider"]
-
-[ext_resource type="Texture2D" path="res://art/enemies/wolf.png" id="wolf"]
-
-[ext_resource type="Texture2D" path="res://art/enemies/slime.png" id="slime"]
-
-[ext_resource type="Texture2D" path="res://art/enemies/mushroom.png" id="mushroom"]
-
-[ext_resource type="Texture2D" path="res://art/enemies/water_spirit.png" id="water_spirit"]
+[ext_resource type="Texture2D" uid="uid://nffy6ywrble1" path="res://art/enemies/bat.png" id="bat"]
+[ext_resource type="Texture2D" uid="uid://dmxjdkxs52pya" path="res://art/enemies/mushroom.png" id="mushroom"]
+[ext_resource type="Script" uid="uid://dvbj0404i5gon" path="res://levels/enemy_spawn_row.gd" id="row"]
+[ext_resource type="Texture2D" uid="uid://gmhgnxaxtvj7" path="res://art/enemies/skeleton.png" id="skeleton"]
+[ext_resource type="Texture2D" uid="uid://bpkp3ap4uto0p" path="res://art/enemies/slime.png" id="slime"]
+[ext_resource type="Texture2D" uid="uid://qhf8dhwiadmr" path="res://art/enemies/spider.png" id="spider"]
+[ext_resource type="Script" uid="uid://ct4tym63dc16y" path="res://levels/enemy_wave_table.gd" id="table"]
+[ext_resource type="Texture2D" uid="uid://cc8bx41a4abd7" path="res://art/enemies/water_spirit.png" id="water_spirit"]
+[ext_resource type="Texture2D" uid="uid://cvgeiu0up4c5x" path="res://art/enemies/wolf.png" id="wolf"]
 
 [sub_resource type="Resource" id="enemy_skeleton"]
-
 resource_name = "骨棒骷髅"
-
 script = ExtResource("row")
-
-kind = 0
-
 display_name = "骨棒骷髅"
-
 atlas = ExtResource("skeleton")
-
 mix_weights = PackedFloat32Array(40, 39, 32, 32, 29, 27, 26)
+base_hp = 12.0
 ordinary_base_hp = 9.0
 
-base_hp = 12.0
-
 [sub_resource type="Resource" id="enemy_bat"]
-
 resource_name = "白翼蝙蝠"
-
 script = ExtResource("row")
-
 kind = 1
-
 display_name = "白翼蝙蝠"
-
 atlas = ExtResource("bat")
-
 mix_weights = PackedFloat32Array(0, 0, 12, 11, 9, 9, 10)
-ordinary_base_hp = 8.0
-
 base_hp = 9.0
+ordinary_base_hp = 8.0
 
 [sub_resource type="Resource" id="enemy_spider"]
-
 resource_name = "黑斑蛛"
-
 script = ExtResource("row")
-
 kind = 2
-
 display_name = "黑斑蛛"
-
 atlas = ExtResource("spider")
-
 mix_weights = PackedFloat32Array(0, 0, 0, 8, 7, 8, 8)
+base_hp = 12.0
 ordinary_base_hp = 11.0
 
-base_hp = 12.0
-
 [sub_resource type="Resource" id="enemy_wolf"]
-
 resource_name = "灰鬃幼狼"
-
 script = ExtResource("row")
-
 kind = 3
-
 display_name = "灰鬃幼狼"
-
 atlas = ExtResource("wolf")
-
 mix_weights = PackedFloat32Array(0, 12, 13, 12, 13, 11, 12)
-ordinary_base_hp = 15.0
-
 base_hp = 16.0
+ordinary_base_hp = 15.0
 
 [sub_resource type="Resource" id="enemy_slime"]
-
 resource_name = "水蓝史莱姆"
-
 script = ExtResource("row")
-
 kind = 4
-
 display_name = "水蓝史莱姆"
-
 atlas = ExtResource("slime")
-
 mix_weights = PackedFloat32Array(60, 49, 43, 37, 36, 36, 34)
+base_hp = 8.0
 ordinary_base_hp = 8.0
 
-base_hp = 8.0
-
 [sub_resource type="Resource" id="enemy_mushroom"]
-
 resource_name = "赤斑菇"
-
 script = ExtResource("row")
-
 kind = 5
-
 display_name = "赤斑菇"
-
 atlas = ExtResource("mushroom")
-
 mix_weights = PackedFloat32Array(0, 0, 0, 0, 6, 5, 5)
+base_hp = 16.0
 ordinary_base_hp = 15.0
 
-base_hp = 16.0
-
 [sub_resource type="Resource" id="enemy_water_spirit"]
-
 resource_name = "流水灵"
-
 script = ExtResource("row")
-
 kind = 6
-
 display_name = "流水灵"
-
 atlas = ExtResource("water_spirit")
-
 mix_weights = PackedFloat32Array(0, 0, 0, 0, 0, 4, 5)
+base_hp = 14.0
 ordinary_base_hp = 13.0
 
-base_hp = 14.0
-
 [resource]
-
 script = ExtResource("table")
-
+level_name = "第1关 · 格雷弗德外围"
+opening_count = 4
 mix_levels = PackedInt32Array(1, 2, 3, 5, 7, 10, 14)
+rows = Array[ExtResource("row")]([SubResource("enemy_skeleton"), SubResource("enemy_bat"), SubResource("enemy_spider"), SubResource("enemy_wolf"), SubResource("enemy_slime"), SubResource("enemy_mushroom"), SubResource("enemy_water_spirit")])
 opening_radius = Vector2(370, 510)
 normal_coin_every = 3
 normal_material_every = 4
-
-level_name = "第1关 · 格雷弗德外围"
-
-opening_count = 4
-
-event_region_hp = 1
-
-level_damage_multiplier = 1
-
-rows = Array[ExtResource("row")]([SubResource("enemy_skeleton"), SubResource("enemy_bat"), SubResource("enemy_spider"), SubResource("enemy_wolf"), SubResource("enemy_slime"), SubResource("enemy_mushroom"), SubResource("enemy_water_spirit")])

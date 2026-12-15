@@ -1,24 +1,35 @@
-[gd_scene load_steps=6 format=3]
-[ext_resource type="Script" path="res://scripts/field.gd" id="1"]
-[ext_resource type="PackedScene" path="res://scenes/lilita.tscn" id="2"]
-[ext_resource type="PackedScene" path="res://scenes/combat_hud.tscn" id="3"]
-[ext_resource type="Resource" path="res://levels/first_level_enemies.tres" id="4"]
-[ext_resource type="Script" path="res://scripts/boss_gate_hud.gd" id="5"]
-[node name="Battle" type="Node2D"]
+[gd_scene format=3 uid="uid://bcudf4ax2kqpi"]
+
+[ext_resource type="Script" uid="uid://tkojt3ss3t1a" path="res://scripts/field.gd" id="1"]
+[ext_resource type="PackedScene" uid="uid://be87v8xco7mp7" path="res://scenes/lilita.tscn" id="2"]
+[ext_resource type="PackedScene" uid="uid://txnpg118oaib" path="res://scenes/combat_hud.tscn" id="3"]
+[ext_resource type="Resource" uid="uid://7va86pvc3kim" path="res://levels/first_level_enemies.tres" id="4"]
+[ext_resource type="Script" uid="uid://wixi17kujwcl" path="res://scripts/boss_gate_hud.gd" id="5"]
+
+[node name="Battle" type="Node2D" unique_id=563341560]
 script = ExtResource("1")
 combat = true
 enemy_config = ExtResource("4")
-[node name="Actors" type="Node2D" parent="."]
+
+[node name="Actors" type="Node2D" parent="." unique_id=2081468556]
 y_sort_enabled = true
-[node name="Lilita" parent="Actors" instance=ExtResource("2")]
+
+[node name="Lilita" parent="Actors" unique_id=846791993 instance=ExtResource("2")]
 position = Vector2(640, 430)
-[node name="Interface" type="CanvasLayer" parent="."]
-[node name="Hint" type="Label" parent="Interface"]
+
+[node name="Interface" type="CanvasLayer" parent="." unique_id=2068949501]
+
+[node name="Hint" type="Label" parent="Interface" unique_id=1262092696]
 visible = false
-[node name="CombatHUD" parent="Interface" instance=ExtResource("3")]
-[node name="BossGateHUD" type="Control" parent="Interface"]
-visible = false
+
+[node name="CombatHUD" parent="Interface" unique_id=712036066 instance=ExtResource("3")]
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="BossGateHUD" type="Control" parent="Interface" unique_id=83568224]
 process_mode = 3
+visible = false
+layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -26,7 +37,8 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("5")
-[node name="RunSettlement" type="CenterContainer" parent="Interface"]
+
+[node name="RunSettlement" type="CenterContainer" parent="Interface" unique_id=1832609157]
 visible = false
 anchors_preset = 15
 anchor_right = 1.0
@@ -34,26 +46,33 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-[node name="Panel" type="PanelContainer" parent="Interface/RunSettlement"]
+
+[node name="Panel" type="PanelContainer" parent="Interface/RunSettlement" unique_id=1866536948]
 custom_minimum_size = Vector2(360, 0)
 layout_mode = 2
-[node name="Summary" type="VBoxContainer" parent="Interface/RunSettlement/Panel"]
+
+[node name="Summary" type="VBoxContainer" parent="Interface/RunSettlement/Panel" unique_id=1363112194]
 layout_mode = 2
 theme_override_constants/separation = 10
-[node name="Title" type="Label" parent="Interface/RunSettlement/Panel/Summary"]
+
+[node name="Title" type="Label" parent="Interface/RunSettlement/Panel/Summary" unique_id=125025561]
 layout_mode = 2
 theme_override_font_sizes/font_size = 26
 horizontal_alignment = 1
-[node name="Materials" type="Label" parent="Interface/RunSettlement/Panel/Summary"]
+
+[node name="Materials" type="Label" parent="Interface/RunSettlement/Panel/Summary" unique_id=1009913645]
 layout_mode = 2
 horizontal_alignment = 1
-[node name="Status" type="Label" parent="Interface/RunSettlement/Panel/Summary"]
+
+[node name="Status" type="Label" parent="Interface/RunSettlement/Panel/Summary" unique_id=1512133108]
 layout_mode = 2
 horizontal_alignment = 1
-[node name="Return" type="Label" parent="Interface/RunSettlement/Panel/Summary"]
+
+[node name="Return" type="Label" parent="Interface/RunSettlement/Panel/Summary" unique_id=772217392]
 layout_mode = 2
 text = "F 返回村庄"
 horizontal_alignment = 1
-[node name="Music" type="AudioStreamPlayer" parent="."]
+
+[node name="Music" type="AudioStreamPlayer" parent="." unique_id=582709298]
+volume_db = -15.0
 bus = &"Music"
-volume_db = -15

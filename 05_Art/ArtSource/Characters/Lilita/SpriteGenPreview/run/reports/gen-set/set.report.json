@@ -1,0 +1,101 @@
+{
+  "kind": "sprite-gen-gen-set-report",
+  "run_dir": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run",
+  "states": [
+    "down_walk",
+    "up_walk",
+    "left_walk",
+    "right_walk",
+    "down_hurt",
+    "down_death"
+  ],
+  "ok": 6,
+  "failed": [],
+  "not_started": [],
+  "items": [
+    {
+      "state": "down_walk",
+      "out": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\raw\\down\\walk.png",
+      "report": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\reports\\gen-set\\down_walk.json",
+      "refs": [
+        "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\references\\anchors\\down-anchor-x8.png",
+        "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\references\\layout-guides\\down\\walk.png"
+      ],
+      "provider": "codex",
+      "provider_resolved_from": "explicit",
+      "auth_source": "codex-login",
+      "elapsed_seconds": 198.2,
+      "ok": true
+    },
+    {
+      "state": "up_walk",
+      "out": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\raw\\up\\walk.png",
+      "report": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\reports\\gen-set\\up_walk.json",
+      "refs": [
+        "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\references\\anchors\\up-anchor-x8.png",
+        "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\references\\layout-guides\\up\\walk.png"
+      ],
+      "provider": "codex",
+      "provider_resolved_from": "explicit",
+      "auth_source": "codex-login",
+      "elapsed_seconds": 191.7,
+      "ok": true
+    },
+    {
+      "state": "left_walk",
+      "out": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\raw\\left\\walk.png",
+      "report": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\reports\\gen-set\\left_walk.json",
+      "refs": [
+        "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\references\\anchors\\left-anchor-x8.png",
+        "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\references\\layout-guides\\left\\walk.png"
+      ],
+      "provider": "codex",
+      "provider_resolved_from": "explicit",
+      "auth_source": "codex-login",
+      "elapsed_seconds": 186.7,
+      "ok": true
+    },
+    {
+      "state": "right_walk",
+      "out": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\raw\\right\\walk.png",
+      "report": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\reports\\gen-set\\right_walk.json",
+      "refs": [
+        "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\references\\anchors\\right-anchor-x8.png",
+        "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\references\\layout-guides\\right\\walk.png"
+      ],
+      "provider": "codex",
+      "provider_resolved_from": "explicit",
+      "auth_source": "codex-login",
+      "elapsed_seconds": 187.8,
+      "ok": true
+    },
+    {
+      "state": "down_hurt",
+      "out": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\raw\\down\\hurt.png",
+      "report": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\reports\\gen-set\\down_hurt.json",
+      "refs": [
+        "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\references\\anchors\\down-anchor-x8.png",
+        "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\references\\layout-guides\\down\\hurt.png"
+      ],
+      "provider": "codex",
+      "provider_resolved_from": "explicit",
+      "auth_source": "codex-login",
+      "elapsed_seconds": 187.2,
+      "ok": true
+    },
+    {
+      "state": "down_death",
+      "out": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\raw\\down\\death.png",
+      "report": "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\reports\\gen-set\\down_death.json",
+      "refs": [
+        "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\references\\anchors\\down-anchor-x8.png",
+        "F:\\Fork\\MPLJSS\\ArtSource\\Characters\\Lilita\\SpriteGenPreview\\run\\references\\layout-guides\\down\\death.png"
+      ],
+      "provider": "codex",
+      "provider_resolved_from": "explicit",
+      "auth_source": "codex-login",
+      "elapsed_seconds": 193.3,
+      "ok": true
+    }
+  ]
+}

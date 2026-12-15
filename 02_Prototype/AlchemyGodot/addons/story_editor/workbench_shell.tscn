@@ -1,8 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://csr0oylbhkmns"]
 
-[ext_resource type="Script" path="res://addons/story_editor/workbench_shell.gd" id="1"]
+[ext_resource type="Script" uid="uid://bg258motkde7u" path="res://addons/story_editor/workbench_shell.gd" id="1"]
 
-[node name="StoryWorkbench" type="Control"]
+[node name="StoryWorkbench" type="Control" unique_id=1262856264]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
