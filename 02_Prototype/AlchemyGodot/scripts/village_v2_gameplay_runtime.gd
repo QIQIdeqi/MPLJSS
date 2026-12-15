@@ -5,6 +5,9 @@ extends RefCounted
 const DATA := "res://art/village_v2/full_restoration/layout.json"
 const PIXELS_PER_METER := 100.0
 const COTTAGE_ART_ANCHOR := Vector2(327, 230)
+# 灰驿堡 V2 坐标表 distinguishes this playable doorstep from the original
+# illustration anchor (-6.44, 5.96). The latter covers a trough and crop aisle.
+const SOUTHWEST_DOOR := Vector3(-7.74, 0.0, 6.02)
 const COTTAGE := preload("res://scripts/cottage_interior.gd")
 const WALK_HULL := [Vector2(-14,-6), Vector2(14,-6), Vector2(14,2.2),
 	Vector2(9,7.4), Vector2(9,9.1), Vector2(-14,9.1)]
@@ -18,6 +21,7 @@ func _init() -> void:
 	layout = JSON.parse_string(FileAccess.get_file_as_string(DATA))
 	for row: Dictionary in layout.buildings:
 		anchors[row.id] = vec(row.position)
+	anchors["SWCornerHouse"] = SOUTHWEST_DOOR
 
 static func vec(p: Array) -> Vector3:
 	return Vector3(p[0], p[1], p[2])

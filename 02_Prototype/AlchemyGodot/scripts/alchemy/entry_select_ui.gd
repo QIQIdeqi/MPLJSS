@@ -9,6 +9,8 @@ const QUALITY_PANEL := preload("res://scripts/alchemy/quality_workshop_panel.gd"
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const QUALITY_BATTLE := preload("res://scripts/run/quality_battle.gd")
 const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
+const ART := preload("res://scripts/hd2d/art_direction.gd")
+const ATLAS := preload("res://scripts/hd2d/regions/entry_folio.gd")
 const GOLD := Color("f0d498")
 const MUTED := Color("b4a58b")
 
@@ -25,6 +27,7 @@ const STAR_PANEL := preload("res://scripts/alchemy/workshop_talent_panel.gd")
 var talent_button := Button.new()
 var talent_panel := STAR_PANEL.new()
 var talent_options: Dictionary = {}
+var _atlas := false
 
 @onready var panel: Control = $Panel
 @onready var panel_origin := Vector2(panel.offset_left, panel.offset_top)
@@ -56,6 +59,10 @@ func _ready() -> void:
 	%Cancel.pressed.connect(_cancel)
 	%Close.pressed.connect(_cancel)
 	confirm_button.pressed.connect(_confirm)
+	_atlas = ART.enabled()
+	if _atlas:
+		$Shade.color = Color("#061522bc")
+		ATLAS.install(panel, talent_button)
 	get_viewport().size_changed.connect(_fit_panel)
 	_fit_panel()
 
@@ -121,6 +128,8 @@ func build_ui() -> void:
 		var button := _destination_card(entry.display_name)
 		button.name = "Level_%s" % entry.level_id
 		button.tooltip_text = entry.description
+		if _atlas:
+			ATLAS.card(button, entry, i + 1)
 		button.pressed.connect(select_level.bind(entry.level_id))
 		level_list.add_child(button)
 		level_buttons[entry.level_id] = button
@@ -160,12 +169,17 @@ func _refresh_skills() -> void:
 			row.add_child(count)
 			if i == 4:
 				row.add_child(_label("可催化",13,MUTED))
+		if _atlas:
+			ATLAS.skill(row, id)
 	feedback.text = "空编成出战，使用魔法弹普攻。" if loadout.is_empty() else "携带 %d 份技能，入场全部启用，仅限本局反复施放。" % loadout.size()
 	if resuming:
 		feedback.text = "继续上次出战，沿用本局携带的技能，无需再消耗库存。"
 	elif not resume.is_empty():
 		feedback.text = "确认出发将结束上次未完成的出战。" + feedback.text
 	feedback.add_theme_color_override("font_color", MUTED)
+	if _atlas:
+		feedback.add_theme_color_override("font_color", ATLAS.F.MUTED)
+		destination_description.get_node("../ChooseHint").visible = not resume.is_empty()
 	var recipe := REACTIONS.preview(loadout)
 	skill_summary.text = "技能 %d/%d" % [loadout.size(), ProfileStore.QUALITY_SKILL_LIMIT]
 	if not recipe.is_empty():
@@ -211,6 +225,8 @@ func _refresh_selection() -> void:
 	destination_title.text = entry.display_name if entry else "暂无可选关卡"
 	destination_description.text = entry.description if entry else "请在「Alchemy 关卡」中配置可出发的普通关卡。"
 	preview.texture = entry.preview if entry else null
+	if _atlas and entry:
+		preview.texture = ATLAS.picture(entry.level_id, entry.preview)
 	preview.visible = preview.texture != null
 	destination_summary.text = entry.display_name if entry else "未选择目的地"
 	confirm_button.disabled = busy or entry == null or not entry.enabled or not entry.selectable
@@ -229,6 +245,9 @@ func _destination_card(title: String) -> Button:
 
 func _style_card(button: Button, chosen: bool, disabled: bool) -> void:
 	button.disabled = disabled
+	if _atlas:
+		ATLAS.select(button, chosen)
+		return
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
 		var style := StyleBoxFlat.new()
 		style.bg_color = Color("49351fd9") if chosen else Color("201a16bb")

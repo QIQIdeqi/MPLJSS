@@ -3,6 +3,8 @@ extends Control
 ## this node owns how that content appears, changes and leaves.
 
 const TARGET_ART := preload("res://ui/story_ui/quest_target.svg")
+const ART := preload("res://scripts/hd2d/art_direction.gd")
+const FOLIO := preload("res://scripts/hd2d/folio.gd")
 const BIRCH := Color("#f1e8cb")
 const SECONDARY := Color("#ece0c3")
 const DETAIL_COLOR := Color("#d5c7a7")
@@ -26,8 +28,7 @@ const DESCRIPTION_SWAP_SECONDS := 0.8
 		content_origin = value
 		_layout()
 
-static var _centered_scrim_texture: Texture2D
-static var _scrim_texture: Texture2D
+static var _scrims: Dictionary = {}
 static var _display_serif: SystemFont
 
 var _state: Dictionary = {}
@@ -302,6 +303,15 @@ func _line(parent: Control, node_name: String, font_size: int, color: Color) -> 
 	node.add_theme_constant_override("shadow_offset_x", 1)
 	node.add_theme_constant_override("shadow_offset_y", 2)
 	node.add_theme_constant_override("shadow_outline_size", 2)
+	if ART.enabled():
+		# A centered, fine keyline under the thin Song serifs, including the
+		# ghost line while objectives dissolve over sunlit roofs or snow.
+		node.add_theme_color_override("font_outline_color", Color(FOLIO.DEEP, .86))
+		node.add_theme_constant_override("outline_size", 2)
+		node.add_theme_constant_override("shadow_offset_y", 1)
+		node.add_theme_constant_override("shadow_outline_size", 1)
+		if font_size == TITLE_SIZE:
+			node.add_theme_color_override("font_color", FOLIO.PAPER)
 	parent.add_child(node)
 	return node
 
@@ -325,22 +335,25 @@ static func _serif_font() -> SystemFont:
 	return _display_serif
 
 static func _get_scrim(centered := false) -> Texture2D:
-	if centered and _centered_scrim_texture != null:
-		return _centered_scrim_texture
-	if not centered and _scrim_texture != null:
-		return _scrim_texture
+	# The menu can change art direction between two visits in one process.
+	var hd := ART.enabled()
+	var key := int(centered) + int(hd) * 2
+	if _scrims.has(key):
+		return _scrims[key]
+	var ink := Color(FOLIO.DEEP, .68) if hd else Color(.069, .087, .074, .55)
+	var top := .25 if centered else (.19 if hd else .30)
+	var bottom := .75 if centered else (.78 if hd else .58)
+	var left := .08 if centered else (.10 if hd else .18)
+	var right := .92 if centered else (.77 if hd else .47)
 	const TEX_SIZE := Vector2i(160, 64)
 	var image := Image.create_empty(TEX_SIZE.x, TEX_SIZE.y, false, Image.FORMAT_RGBA8)
 	for y in TEX_SIZE.y:
 		var v := float(y) / float(TEX_SIZE.y - 1)
-		var vertical := smoothstep(0.0, 0.25 if centered else 0.30, v) * (1.0 - smoothstep(0.75 if centered else 0.58, 1.0, v))
+		var vertical := smoothstep(0.0, top, v) * (1.0 - smoothstep(bottom, 1.0, v))
 		for x in TEX_SIZE.x:
 			var u := float(x) / float(TEX_SIZE.x - 1)
-			var horizontal := smoothstep(0.0, 0.08 if centered else 0.18, u) * (1.0 - smoothstep(0.92 if centered else 0.47, 1.0, u))
-			image.set_pixel(x, y, Color(0.069, 0.087, 0.074, 0.55 * horizontal * vertical))
+			var horizontal := smoothstep(0.0, left, u) * (1.0 - smoothstep(right, 1.0, u))
+			image.set_pixel(x, y, Color(ink, ink.a * horizontal * vertical))
 	var texture := ImageTexture.create_from_image(image)
-	if centered:
-		_centered_scrim_texture = texture
-	else:
-		_scrim_texture = texture
+	_scrims[key] = texture
 	return texture

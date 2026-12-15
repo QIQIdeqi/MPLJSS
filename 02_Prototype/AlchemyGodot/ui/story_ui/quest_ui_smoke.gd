@@ -44,6 +44,12 @@ func _run() -> void:
 	_check(hud.get_node("TaskTitle").text == "向队长报告" and hud.get_node("TaskDescription").text == "去东路找队长", "Renders authored text only")
 	_check(hud.get_node("TaskTitle").get_theme_font("font") is SystemFont, "Title uses a CJK serif priority font")
 	var scrim_image: Image = HUD._get_scrim().get_image()
+	var last_glyph := scrim_image.get_pixel(128, 44)
+	if HUD.ART.enabled():
+		_check(last_glyph.a > .6 and last_glyph.b > last_glyph.r, "Last glyph still has an ink backing against snow")
+		_check(hud.get_node("TaskDescription").get_theme_constant("outline_size") == 2, "Thin stroke survives both task lines")
+	else:
+		_check(last_glyph.a < .25, "Classic scrim preserves the original longer falloff")
 	_check(scrim_image.get_pixel(80, 32).a > 0.25 and is_zero_approx(scrim_image.get_pixel(0, 32).a) and is_zero_approx(scrim_image.get_pixel(80, 0).a), "Scrim fades out on both axes, no rectangular borders")
 
 	hud.present("行一\n行二", "说明".repeat(150))
@@ -202,6 +208,10 @@ func _test_world_geometry() -> void:
 		_check(absf(badge_pos.x - head.x) < 0.2 and absf(name_pos.x - head.x) < 0.2 and badge_pos.y < name_pos.y
 			and name_pos.y < head.y, "Name/badge stay vertically above the head at %s" % position)
 		_check(absf(width_px - VILLAGE_WORLD.QUEST_TARGET_SCREEN_SIZE) < 0.3, "Badge retains its larger screen size at each depth")
+		if HUD.ART.enabled():
+			var em := name_pos.distance_to(camera.unproject_position(
+				label.global_position + camera.global_basis.x * (label.font_size * label.pixel_size)))
+			_check(em >= 12.95 and em <= 16.05, "NPC names stay readable at each depth")
 	var short_scrim_width := scrim.scale.x
 	var fixed_badge := badge.global_position
 	label.text = "研究院临时访客"

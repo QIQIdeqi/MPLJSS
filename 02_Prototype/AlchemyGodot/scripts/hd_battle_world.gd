@@ -7,8 +7,11 @@ const PORTAL_LIGHT := preload("res://shaders/hd_battle_portal_light.gdshader")
 const SURFACE_INK := preload("res://shaders/hd_battle_surface_ink.gdshader")
 const EVENT_GROUND_SHADER := preload("res://shaders/hd_battle_event_ground.gdshader")
 const BOUNDARY_SHADER := preload("res://shaders/hd_battle_boundary.gdshader")
+const COURT_BOUNDARY := preload("res://shaders/hd2d/court_boundary.gdshader")
 const GLOW := preload("res://scenes/fx/glow.tres")
 const MONSTER_FLASH_SHADER := preload("res://shaders/monster_hit_flash_3d.gdshader")
+const HD_HIT := preload("res://shaders/hd2d/combat_hit.gdshader")
+const ACCENTS := preload("res://scripts/hd2d/combat/accents.gd")
 const FIRE_SHEET := preload("res://art/vfx/generated/fire_projectile_24f_concept.png")
 const ICE_SHEET := preload("res://art/vfx/generated/ice_ring_24f_concept.png")
 const EARTH_SHEET := preload("res://art/vfx/generated/earth_strike_24f_concept.png")
@@ -49,6 +52,7 @@ var actor_cards: Dictionary[int, Sprite3D] = {}
 var _loot_card_pool: Array[Sprite3D] = []
 var raised_hits: Array[Node2D] = []
 var attack_effects := Node3D.new()
+var battle_accents: ACCENTS
 var combo_effects := COMBO_FX_WORLD.new()
 var particle_mesh: QuadMesh
 var generated_frames: Dictionary = {}
@@ -144,8 +148,10 @@ func _sync_ground_ink(player_at: Vector3) -> void:
 func setup(source: Node2D, canvas_texture: Texture2D) -> void:
 	field = source
 	greyford_visuals = field.level_id in [&"greyford_01", &"greyford_01_boss"]
-	environment_setup("BattleWeather")
+	var region: int = 5 if field.level_id == &"greyford_wilds" else LANDSCAPE.CATALOG.theme_for(field.layout_preset).surface
+	environment_setup("BattleWeather", false, region)
 	landscape = LANDSCAPE.new()
+	landscape.practice = field.has_method("test_skills")
 	landscape.grass_settings = field.layout_preset
 	landscape.ground_noise_scale = field.layout_preset.ground_noise_scale
 	if greyford_visuals:
@@ -159,6 +165,9 @@ func setup(source: Node2D, canvas_texture: Texture2D) -> void:
 		local_lights.append(player_lantern)
 	add_child(landscape)
 	add_child(attack_effects)
+	if LANDSCAPE.ART.enabled():
+		battle_accents = ACCENTS.new()
+		add_child(battle_accents)
 	add_child(combo_effects)
 	combo_effects.name = "ComboEffects"
 	rebuild()
@@ -355,7 +364,7 @@ func update_boundary(bounds: Rect2) -> void:
 		boundary.name = "BattleBoundary"
 		boundary.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var material := ShaderMaterial.new()
-		material.shader = BOUNDARY_SHADER
+		material.shader = COURT_BOUNDARY if LANDSCAPE.ART.enabled() else BOUNDARY_SHADER
 		boundary.material_override = material
 		add_child(boundary)
 	boundary_bounds = bounds
@@ -364,6 +373,9 @@ func update_boundary(bounds: Rect2) -> void:
 	var offsets := PackedFloat32Array([-3.2, -0.8, 0.8, 3.2])
 	var opacity := PackedFloat32Array([0.0, 1.0, 1.0, 0.0])
 	var perimeter := (bounds.size.x + bounds.size.y) * 2.0
+	if LANDSCAPE.ART.enabled():
+		offsets = PackedFloat32Array([-3.5, -0.8, 0.8, 7.5])
+		boundary.material_override.set_shader_parameter("perimeter", perimeter * UNITS_PER_PIXEL)
 	for band in offsets.size() - 1:
 		var inner := boundary_corners(bounds.grow(offsets[band]))
 		var outer := boundary_corners(bounds.grow(offsets[band + 1]))
@@ -376,7 +388,9 @@ func update_boundary(bounds: Rect2) -> void:
 				var alpha := opacity[band] if i == 0 or i == 3 or i == 5 else opacity[band + 1]
 				var at_end := i == 2 or i == 4 or i == 5
 				surface.set_color(Color(1.0, 1.0, 1.0, alpha))
-				surface.set_uv(Vector2((distance + (side_length if at_end else 0.0)) / perimeter, 0.0))
+				var side_offset := offsets[band if i == 0 or i == 3 or i == 5 else band + 1]
+				surface.set_uv(Vector2((distance + (side_length if at_end else 0.0)) / perimeter,
+						side_offset * UNITS_PER_PIXEL))
 				surface.add_vertex(surface_at(vertices[i]) + Vector3.UP * 0.024)
 			distance += side_length
 	boundary.mesh = surface.commit()
@@ -390,6 +404,8 @@ func clear_skill_fx() -> void:
 		return
 	for effect in attack_effects.get_children():
 		effect.queue_free()
+	if battle_accents:
+		battle_accents.clear()
 	combo_effects.clear_effects()
 	raised_hits.clear()
 	tracked_projectiles.clear()
@@ -494,7 +510,15 @@ func update_view(delta: float) -> void:
 	# The wider combat area and moving enemies need a higher floor for night lighting.
 	atmosphere.ambient_light_energy = maxf(0.34, atmosphere.ambient_light_energy)
 	sun.light_energy = maxf(0.19, sun.light_energy)
+	if battle_accents:
+		battle_accents.begin_view(camera.global_basis, delta if advancing else 0.0)
 	update_actor_cards()
+	if battle_accents:
+		if is_instance_valid(field.boss) and not field.boss.dying:
+			for shot: Dictionary in field.boss.shots:
+				var fade := 1.0 if shot.fade < 0.0 else clampf(float(shot.fade) / 0.15, 0.0, 1.0)
+				battle_accents.missile(surface_at(shot.point),shot.direction,fade)
+		battle_accents.end_view()
 	attack_effects.process_mode = Node.PROCESS_MODE_INHERIT if advancing else Node.PROCESS_MODE_DISABLED
 	combo_effects.process_mode = attack_effects.process_mode
 	_update_tracked_fx(delta if advancing else 0.0)
@@ -509,12 +533,22 @@ func update_actor_cards() -> void:
 			continue
 		var source: Sprite2D = field.boss.art if entry.boss else entry.body.art
 		update_enemy_card(source, entry.body.position, live, entry.has("spawn_grace_left"))
+		if battle_accents and (entry.boss or entry.get("elite", false) \
+				or entry.get("expedition_elite", false) or entry.get("event_role", "") == "elite") \
+				and float(entry.get("hp",0.0)) > 0.0 and is_instance_valid(source) and source.visible:
+			battle_accents.opponent(self,entry.body.position,entry.boss,source.modulate.a)
 	for body: Node2D in field.defeated_art:
 		if not body.is_queued_for_deletion():
 			update_enemy_card(field.defeated_art[body], body.position, live)
 	if field.world_events and is_instance_valid(field.world_events.objective_art):
 		var objective: Sprite2D = field.world_events.objective_art
-		update_card(objective, objective.position, live)
+		if LANDSCAPE.ART.enabled():
+			objective.visibility_layer = SOURCE_HIDDEN_LAYER
+			landscape.show_objective(surface_at(objective.position))
+		else:
+			update_card(objective, objective.position, live)
+	else:
+		landscape.clear_objective()
 	_update_loot_cards(live)
 	for source in get_tree().get_nodes_in_group(&"family_trait_visual"):
 		if source.is_queued_for_deletion() or not field.is_ancestor_of(source):
@@ -680,12 +714,12 @@ func update_enemy_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool
 			var flash_material: ShaderMaterial = card.get_meta("hit_flash_material") if card.has_meta("hit_flash_material") else null
 			if not flash_material:
 				flash_material = ShaderMaterial.new()
-				flash_material.shader = MONSTER_FLASH_SHADER
+				flash_material.shader = HD_HIT if battle_accents else MONSTER_FLASH_SHADER
 				card.set_meta("hit_flash_material", flash_material)
 			flash_material.set_shader_parameter("sprite_texture", source.texture)
 			flash_material.set_shader_parameter("opacity", source.modulate.a)
 			card.material_override = flash_material
-		elif card.material_override is ShaderMaterial and card.material_override.shader == MONSTER_FLASH_SHADER:
+		elif card.material_override is ShaderMaterial and card.material_override.shader in [HD_HIT, MONSTER_FLASH_SHADER]:
 			card.material_override = null
 
 func update_effect_cards(effect: Node2D, live: Dictionary[int, bool], height: float, grounded_portal := false) -> void:
@@ -731,6 +765,8 @@ func raise_attack(impact: Node2D, from: Vector2, at: Vector2, tint: Color) -> vo
 # 技能系统的视觉桥接。技能伤害仍在 2D 逻辑层结算；这里仅在 HD 战斗
 # 视图中呈现同一次施法，避免效果被地面捕获画布压暗或遮挡。
 func show_skill_fx(info: Dictionary) -> void:
+	if battle_accents:
+		battle_accents.cast(self,info)
 	var skill_id := String(info.get("skill_id", ""))
 	if SIMPLE_FAMILY_FX.supports(skill_id):
 		var effect := SIMPLE_FAMILY_FX.new()
@@ -883,8 +919,7 @@ func _update_tracked_fx(delta: float) -> void:
 func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0) -> void:
 	if amount <= 0.0:
 		return
-	# The hit flash still happens on every target; only secondary motes are
-	# budgeted to avoid dozens of new GPU emitters for a single AoE frame.
+	# Hit feedback belongs to every target. Only secondary motes are budgeted.
 	var frame := Engine.get_process_frames()
 	if frame != _hit_burst_frame:
 		_hit_burst_frame = frame
@@ -892,7 +927,10 @@ func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0) -> void:
 	var density := float(QUALITY.current().decorative_density)
 	if _hit_bursts < maxi(2, roundi(8.0*density)):
 		_hit_bursts += 1
-		_skill_burst(at, Color("#e9e3c2"), maxi(2,roundi(7.0*density)), 0.48, 0.14)
+		if battle_accents:
+			battle_accents.burst(surface_at(at),roundi(6*density))
+		else:
+			_skill_burst(at, Color("#e9e3c2"), maxi(2,roundi(7.0*density)), 0.48, 0.14)
 	var look := FLOAT_TEXT.classify(amount,basic_hit)
 	show_combat_text(at,look.text,look.ink,look)
 
@@ -1091,4 +1129,7 @@ func update_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool], pic
 	card.flip_h = source.flip_h
 	card.flip_v = source.flip_v
 	card.modulate = source.modulate
+	if lighting and not pickup and card.layers != OUTDOOR_LIGHT.PORTRAITS:
+		var is_boss: bool = is_instance_valid(field.boss) and field.boss.art == source
+		lighting.dress_actor(card, 0.86 if is_boss else (0.50 if source == field.player.art else 0.41))
 	return card

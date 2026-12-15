@@ -1,6 +1,9 @@
 extends Control
 
 const BINDINGS := preload("res://scripts/settings/controls.gd")
+const ART := preload("res://scripts/hd2d/art_direction.gd")
+const F := preload("res://scripts/hd2d/folio.gd")
+const ICONS := preload("res://scripts/hd2d/rune_icons.gd")
 
 const SKILLS := preload("res://data/brew_skills.gd").ROWS
 const INGREDIENTS := preload("res://scripts/brew.gd").ICONS
@@ -8,6 +11,7 @@ const Q_LEVEL_GLINT := preload("res://ui/story_ui/q_level_glint.gd")
 const SLOT_COOLDOWN := preload("res://scripts/skill_slot_cooldown.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 const COMPASS := preload("res://ui/combat/apothecary_instrument.gd")
+const FIELD_CHART := preload("res://scripts/hd2d/cartography/field_chart.gd")
 const QUEST_TYPE := preload("res://ui/story_ui/quest_hud.gd")
 const MAX_VISIBLE_SKILLS := 6
 const POINT_AMBER := Color("#ffe17b")
@@ -30,6 +34,7 @@ var quality_meter: QUALITY_METER
 var field
 var panel := ""
 var map_bounds: Rect2
+var _chart: FIELD_CHART
 var slot_cooldowns: Array[SLOT_COOLDOWN] = []
 var phase_caption: Label
 var workshop_caption: Label
@@ -65,6 +70,16 @@ func _refresh_bindings() -> void:
 		$Right/ControlsLegend.get_node("MoveKeyText%d" % i).text = BINDINGS.label(BINDINGS.DIRECTIONS[i], true)
 
 func _ready() -> void:
+	if ART.enabled():
+		overlay.color = Color("#0716239e")
+		$Overlay/Frame.texture = null
+		$Overlay/Frame/Grain.hide()
+		$Overlay/Frame.draw.connect(F.draw_frame.bind($Overlay/Frame))
+		$Overlay/Frame/Content.theme = get_tree().root.theme
+		actions.minimum_size_changed.connect(_fit_folio)
+		resized.connect(_fit_folio)
+		title.add_theme_color_override("font_color", F.GOLD)
+		title.add_theme_font_override("font", F.display_font())
 	# Finish the 3D camera projection before placing the two actor gauges.
 	process_priority = 22
 	var boss_face := FontVariation.new()
@@ -612,6 +627,19 @@ func draw_minimap() -> void:
 		return
 	if field.is_infinite_field():
 		map_bounds = Rect2(field.player.position - Vector2(640, 640), Vector2(1280, 1280))
+	if ART.enabled():
+		if not _chart:
+			_chart = FIELD_CHART.new()
+		_chart.draw(self)
+	else:
+		_draw_classic_map()
+	for enemy in field.enemies:
+		if is_instance_valid(enemy.body) and map_bounds.has_point(enemy.body.position):
+			COMPASS.draw_contact(terrain_ink, map_point(enemy.body.position), enemy.boss)
+	COMPASS.draw_player(terrain_ink, map_point(field.player.position), field.player.direction)
+	_draw_boss_gate_minimap_marker()
+
+func _draw_classic_map() -> void:
 	terrain_ink.draw_rect(Rect2(Vector2.ZERO, minimap.size), Color("#31463f"))
 	for tile in field.tiles:
 		var bounds: Rect2 = tile.rect
@@ -628,11 +656,6 @@ func draw_minimap() -> void:
 	for prop in field.props:
 		if map_bounds.has_point(prop.position):
 			terrain_ink.draw_circle(map_point(prop.position), 2.2, Color("#273f31"))
-	for enemy in field.enemies:
-		if is_instance_valid(enemy.body) and map_bounds.has_point(enemy.body.position):
-			COMPASS.draw_contact(terrain_ink, map_point(enemy.body.position), enemy.boss)
-	COMPASS.draw_player(terrain_ink, map_point(field.player.position), field.player.direction)
-	_draw_boss_gate_minimap_marker()
 
 ## Unhandled routing lets the focused crafting/choice window receive Q/B/Esc first.
 func _another_modal_has_input() -> bool:
@@ -698,6 +721,18 @@ func open_catalyst() -> bool:
 		return false
 	return CATALYST_PANEL.present(self,field)
 
+func _fit_folio() -> void:
+	if not overlay.visible or not is_inside_tree():
+		return
+	var frame := $Overlay/Frame as Control
+	var title_area := title.get_combined_minimum_size().y + 14
+	var padding := 48
+	var height := ceilf((actions.get_combined_minimum_size().y + title_area + padding) * .5)
+	height = minf(height, size.y * .5 - 20)
+	frame.offset_top = -height
+	frame.offset_bottom = height
+
+
 func open_panel(kind: String) -> void:
 	# Historical callers inspect the current build through "bag".
 	if kind == "bag" and field.get("quality_battle") != null:
@@ -717,6 +752,8 @@ func open_panel(kind: String) -> void:
 	$Overlay/Frame.offset_bottom = half_height
 	get_tree().paused = true
 	overlay.show()
+	if ART.enabled():
+		_fit_folio.call_deferred()
 	for item in actions.get_children():
 		actions.remove_child(item)
 		item.queue_free()
@@ -760,6 +797,7 @@ func open_panel(kind: String) -> void:
 				var mark: Dictionary = QUALITY_METER.QUALITY.MARKS[StringName(data.quality(id))]
 				add_action("%s　%s · %s%s　%s" % [data.title(id), data.FAMILY_NAMES[data.family(id)], mark.label, state, _equipped_rune_text(build.runes, id)], Callable())
 				var row := actions.get_child(-1) as Button
+				_host_icon(row, id)
 				var edge := row.get_theme_stylebox("disabled").duplicate() as StyleBoxFlat
 				edge.border_width_left = 4
 				edge.border_color = data.COLORS[data.family(id)]
@@ -768,6 +806,7 @@ func open_panel(kind: String) -> void:
 				_show_ten_bolt_slots(build.runes)
 			else:
 				add_action("魔法弹　独立普攻%s" % _equipped_rune_text(build.runes, "magic_bolt"), Callable())
+				_host_icon(actions.get_child(-1), "magic_bolt")
 			add_action("关闭", close_panel)
 			return
 		if runtimes.is_empty():
@@ -813,9 +852,21 @@ func _equipped_rune_text(runes, host: String) -> String:
 			names.append("%s%s" % [runes.NAMES[item.rune], ["Ⅰ", "Ⅱ", "Ⅲ"][int(item.level) - 1]])
 	return "　" + "、".join(names) if not names.is_empty() else ""
 
+func _host_icon(button: Button, id: StringName) -> void:
+	var glyph := ICONS.host_texture(id)
+	if not glyph:
+		return
+	button.icon = glyph
+	button.add_theme_constant_override("icon_max_width", 28)
+	button.add_theme_constant_override("h_separation", 9)
+	button.add_theme_color_override("icon_disabled_color", Color.WHITE)
+
+
 func _show_ten_bolt_slots(runes) -> void:
 	var title := Label.new()
 	title.text = "魔法弹　十纹"
+	if ART.enabled():
+		title.add_theme_color_override("font_color", F.GOLD)
 	actions.add_child(title)
 	var grid := GridContainer.new()
 	grid.columns = 5
@@ -833,6 +884,20 @@ func _show_ten_bolt_slots(runes) -> void:
 		cell.add_theme_font_size_override("font_size",14)
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		if ART.enabled():
+			var card := F.plate(F.INK, F.EDGE)
+			card.content_margin_left = 26
+			cell.add_theme_stylebox_override("normal", card)
+			if not item.is_empty():
+				var sigil := TextureRect.new()
+				sigil.texture = ICONS.texture(StringName(item.rune))
+				sigil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				sigil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				sigil.position = Vector2(3,3)
+				sigil.size = Vector2(20,20)
+				cell.add_child(sigil)
+			else:
+				cell.add_theme_color_override("font_color", F.MUTED)
 		grid.add_child(cell)
 
 func add_action(caption: String, callback: Callable) -> void:
@@ -840,6 +905,8 @@ func add_action(caption: String, callback: Callable) -> void:
 	button.text = caption
 	button.custom_minimum_size.y = 38
 	button.disabled = not callback.is_valid()
+	if ART.enabled():
+		F.action(button, callback == close_panel, 17)
 	if panel == "resonance" and button.disabled:
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT

@@ -45,6 +45,9 @@ func run() -> void:
 			break
 		await physics_frame
 	entry.scene_path = village_path
+	var world: GDScript = load("res://scripts/hd_village.gd")
+	check(not menu._hd_prebuild_busy and not is_instance_valid(world.prebuilt_scenery),
+			"invalid catalog scene never publishes V2 art before retry")
 	check(error_label.is_visible_in_tree() and error_label.text.contains("村庄资源") and
 			not is_instance_valid(menu.message), "village load failure shows one retry message in the prologue")
 	var retry := InputEventKey.new()
@@ -110,6 +113,8 @@ func run() -> void:
 		await cross_bridge(bridge)
 	check_pines(scene.full_layout)
 	await check_story()
+	unload_current_scene()
+	await frames(12)
 	print("VILLAGE_MAIN_V2 failures=", failures)
 	quit(1 if failures else 0)
 

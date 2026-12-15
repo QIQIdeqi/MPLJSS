@@ -81,8 +81,11 @@ func _run() -> void:
 		await _carry_rune_to_boss(rune)
 	await _terminal_boss_volley(true)
 	await _terminal_boss_volley(false)
-	# Let the audio mixer release the final hurt playback after scene teardown.
-	await create_timer(0.12).timeout
+	# The final 170 ms hurt sound and the mixer run in real time, even when
+	# fixed simulation steps advance much faster than the audio device.
+	var drain_until := Time.get_ticks_msec() + 320
+	while Time.get_ticks_msec() < drain_until:
+		await process_frame
 	print("INDEPENDENT_COMBO_SCENE checks=%d failures=%d" % [checks, failures])
 	quit(int(failures > 0))
 

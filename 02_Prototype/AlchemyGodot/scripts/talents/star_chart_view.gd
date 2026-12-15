@@ -3,6 +3,8 @@ extends Control
 signal selected(id: String)
 const CHART := preload("res://data/talents/star_chart.gd")
 const SERVICE := preload("res://scripts/talents/talent_service.gd")
+const DIRECTION := preload("res://scripts/hd2d/art_direction.gd")
+const ASTROLABE := preload("res://scripts/hd2d/talents/astrolabe.gd")
 const COPPER := Color("#f4b076")
 const JADE := Color("#8dddc8")
 const GOLD := Color("#e2c181")
@@ -22,6 +24,7 @@ var start_pan := Vector2.ZERO
 var dragging := false
 var glyphs := {}
 var dust := PackedVector2Array()
+var dial: ASTROLABE
 
 func _ready() -> void:
 	clip_contents = true
@@ -29,12 +32,18 @@ func _ready() -> void:
 	mouse_default_cursor_shape = Control.CURSOR_DRAG
 	mouse_exited.connect(func(): hover = ""; queue_redraw())
 	resized.connect(queue_redraw)
+	if DIRECTION.enabled():
+		dial = ASTROLABE.new()
+		dial.install(self)
 	# Rasterize the approved 21 seal symbols once, at a resolution above maximum zoom.
+	var weight := "2.6" if dial else "2"
 	for id in CHART.GLYPHS:
-		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="-20 -20 40 40"><path d="%s" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' % CHART.GLYPHS[id]
+		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="-20 -20 40 40"><path d="%s" fill="none" stroke="white" stroke-width="%s" stroke-linecap="round" stroke-linejoin="round"/></svg>' % [CHART.GLYPHS[id], weight]
 		var image := Image.new()
 		if image.load_svg_from_string(svg, 4) == OK:
 			glyphs[id] = ImageTexture.create_from_image(image)
+	if dial:
+		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 43907
 	for i in 380:
@@ -55,6 +64,8 @@ func set_state(next_states: Dictionary, selected_id: String, quote: Dictionary) 
 	states = next_states
 	choice = selected_id
 	route.clear()
+	if dial:
+		dial.set_quote(quote)
 	if not quote.is_empty():
 		var last: String = quote.start
 		for id in quote.path:
@@ -66,9 +77,10 @@ func set_state(next_states: Dictionary, selected_id: String, quote: Dictionary) 
 func _hit(at: Vector2) -> String:
 	var best := ""
 	var distance := INF
+	var small := ASTROLABE.MINOR + 2.0 if dial else 13.0
 	for id: String in states:
 		var delta := screen_point(id).distance_to(at)
-		var radius := (31.0 if states[id].large else 13.0) * chart_scale()
+		var radius := (31.0 if states[id].large else small) * chart_scale()
 		if delta <= maxf(7.0, radius) and delta < distance:
 			best = id
 			distance = delta
@@ -113,6 +125,7 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 	elif event is InputEventMouseMotion:
 		var pos: Vector2 = event.position
+		var before := hover
 		if pressed_button != MOUSE_BUTTON_NONE and (dragging or press_at.distance_to(pos) >= 6.0):
 			dragging = true
 			pan = start_pan + pos - press_at
@@ -121,7 +134,8 @@ func _gui_input(event: InputEvent) -> void:
 		else:
 			hover = _hit(pos)
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if not hover.is_empty() else Control.CURSOR_DRAG
-		queue_redraw()
+		if not dial or dragging or before != hover:
+			queue_redraw()
 	elif event is InputEventKey and event.pressed:
 		var dir := Vector2.ZERO
 		match event.keycode:
@@ -157,6 +171,9 @@ func _outline(points: PackedVector2Array, color: Color, width: float) -> void:
 	draw_polyline(points,color,width,true)
 
 func _draw() -> void:
+	if dial:
+		dial.paint(self)
+		return
 	draw_rect(Rect2(Vector2.ZERO, size), INK)
 	if states.is_empty(): return
 	var s := chart_scale()

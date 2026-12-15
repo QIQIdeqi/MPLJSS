@@ -4,6 +4,9 @@ const STATE := preload("res://scripts/cottage_interior.gd")
 const BUILDING := preload("res://scripts/hd_village_building.gd")
 const TERRAIN := preload("res://scripts/hd_village_terrain.gd")
 const APOTHECARY := preload("res://scripts/village_v2_apothecary.gd")
+const ART_DIRECTION := preload("res://scripts/hd2d/art_direction.gd")
+const VOXEL_EXTERIOR := preload("res://scripts/hd2d/village/apothecary.gd")
+const VOX := preload("res://scripts/hd2d/voxel.gd")
 const BASE := preload("res://art/village_hd/cottage/Cottage_InteriorBase.png")
 const FOUNDATION := preload("res://art/village_hd/cottage/Cottage_InteriorFoundation.svg")
 const BENCH := preload("res://art/village_hd/cottage/Cottage_Workbench.png")
@@ -31,16 +34,31 @@ var interior_front: Sprite3D
 var lamp: OmniLight3D
 var exit_beacon: MeshInstance3D
 var beacon_material: StandardMaterial3D
+var voxel_room: MeshInstance3D
+var room_surface: ShaderMaterial
+var room_transition: ShaderMaterial
 
 func setup(world: Node3D, height: float, coordinates: VILLAGE_LAYOUT) -> void:
 	mapping = coordinates
-	var interior_height := height * (592.0 / 395.0)
-	foundation = add_slice(world, FOUNDATION, "InteriorFoundation", interior_height, -4)
-	build_ground_contact()
-	base = add_slice(world, BASE, "InteriorBase", interior_height, -3)
-	bench = add_slice(world, BENCH, "Workbench", interior_height, -2)
-	interior_front = add_slice(world, INTERIOR_FRONT, "InteriorFrontWall", interior_height, 3)
-	exterior = APOTHECARY.new()
+	if ART_DIRECTION.enabled():
+		voxel_room = VOX.create("village/interior")
+		voxel_room.name = "OpenApothecary"
+		voxel_room.position.y = -0.020
+		room_surface = VOX.material().duplicate()
+		room_surface.set_shader_parameter("exposure_to_weather", 0.0)
+		room_transition = ShaderMaterial.new()
+		room_transition.shader = VOX.FADE
+		room_transition.set_shader_parameter("exposure_to_weather", 0.0)
+		add_child(voxel_room)
+		exterior = VOXEL_EXTERIOR.new()
+	else:
+		var interior_height := height * (592.0 / 395.0)
+		foundation = add_slice(world, FOUNDATION, "InteriorFoundation", interior_height, -4)
+		build_ground_contact()
+		base = add_slice(world, BASE, "InteriorBase", interior_height, -3)
+		bench = add_slice(world, BENCH, "Workbench", interior_height, -2)
+		interior_front = add_slice(world, INTERIOR_FRONT, "InteriorFrontWall", interior_height, 3)
+		exterior = APOTHECARY.new()
 	exterior.name = "ReferenceExterior"
 	add_child(exterior)
 	exterior.build(height, to_local(mapping.world_at(STATE.DOOR)), mapping)
@@ -64,8 +82,7 @@ func setup(world: Node3D, height: float, coordinates: VILLAGE_LAYOUT) -> void:
 	beacon_material.render_priority = -1
 	exit_beacon.material_override = beacon_material
 	add_child(exit_beacon)
-	# Keep the strip close to the painted landing.
-	exit_beacon.global_position = mapping.world_at(STATE.EXIT_BEACON) + Vector3.UP * 0.22
+	exit_beacon.global_position = mapping.world_at(STATE.EXIT_BEACON) + Vector3.UP * (0.017 if voxel_room else 0.22)
 	apply(0.0)
 
 func add_slice(world: Node3D, texture: Texture2D, part: String, height: float, priority: int) -> Sprite3D:
@@ -168,6 +185,18 @@ func finish_contact_mesh(surface: SurfaceTool, node_name: String, color: Color) 
 
 func apply(t: float) -> void:
 	exterior.set_opacity(1.0 - t)
+	lamp.light_energy = (0.84 if voxel_room else 1.15) * t
+	lamp.visible = t > 0.0
+	exit_beacon.visible = t > 0.0
+	beacon_material.albedo_color = Color(1.0, 0.72, 0.4, 0.33 * t)
+	if voxel_room:
+		voxel_room.visible = t > 0.0
+		if t > 0.0 and t < 1.0:
+			room_transition.set_shader_parameter("card_opacity", t)
+			voxel_room.material_override = room_transition
+		elif voxel_room.material_override != room_surface:
+			voxel_room.material_override = room_surface
+		return
 	interior_front.modulate.a = t * 0.28
 	interior_front.visible = t > 0.0
 	base.modulate.a = t
@@ -182,10 +211,6 @@ func apply(t: float) -> void:
 		material.albedo_color = color
 	bench.modulate.a = t
 	bench.visible = t > 0.0
-	lamp.light_energy = 1.15 * t
-	lamp.visible = t > 0.0
-	exit_beacon.visible = t > 0.0
-	beacon_material.albedo_color = Color(1.0, 0.72, 0.4, 0.33 * t)
 
 func update_exterior_occlusion(eye: Vector3, feet: Vector3, body_height: float, delta: float) -> void:
 	exterior.update_occlusion(eye, feet, body_height, delta)
@@ -193,6 +218,21 @@ func update_exterior_occlusion(eye: Vector3, feet: Vector3, body_height: float, 
 
 func project_hull(camera: Camera3D) -> PackedVector2Array:
 	var points := PackedVector2Array()
+	if voxel_room:
+		# A convex box seen from outside projects to at most six points. The
+		# same outline clips the vignette and shelters the room from weather.
+		var bounds := voxel_room.get_aabb()
+		# The plinth is buried in the terrace. Keeping the mask at the
+		# floor avoids lighting the strip of road below the cutaway.
+		bounds.size.y += bounds.position.y
+		bounds.position.y = 0.0
+		for i in 8:
+			points.append(camera.unproject_position(voxel_room.to_global(bounds.get_endpoint(i))))
+		var outline := Geometry2D.convex_hull(points)
+		outline.remove_at(outline.size() - 1)
+		if Geometry2D.is_polygon_clockwise(outline):
+			outline.reverse()
+		return outline
 	for pixel in SILHOUETTE:
 		var local := Vector3(pixel.x - BASE.get_width() * 0.5, BASE.get_height() - pixel.y, 0)
 		points.append(camera.unproject_position(base.to_global(local * base.pixel_size)))

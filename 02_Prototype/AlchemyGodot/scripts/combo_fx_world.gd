@@ -1,5 +1,7 @@
 extends Node3D
 
+const HD_ATLAS := preload("res://scripts/hd2d/combat/atlas.gd")
+
 const FX := preload("res://scripts/combo_fx_composition.gd")
 const GLINT := preload("res://shaders/v2_skill_glint.gdshader")
 const WORLD_SCALE := 0.01
@@ -110,6 +112,7 @@ func _render_cards() -> void:
 		sprite.flip_h = bool(card.flip)
 		sprite.frame = int(card.frame)
 		sprite.modulate = Color(card.tint, float(card.opacity))
+		HD_ATLAS.dress(sprite)
 
 
 func _render_glows() -> void:

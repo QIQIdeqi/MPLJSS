@@ -24,14 +24,18 @@ func run() -> void:
 		await process_frame
 	if not menu._hd_prebuild_busy:
 		push_error("prebuild never started"); quit(1); return
+	var source := weakref(menu._village_prefetch_packed) as WeakRef
 	menu.cancel_prologue()
-	var world: GDScript = load("res://scripts/hd_village.gd")
+	if menu._village_prefetch_packed or not source.get_ref() or not ResourceLoader.has_cached("res://art/village_v2/placement_textures.tres"):
+		push_error("Cancel must clear the menu selection while preserving in-use artwork")
+		quit(1); return
 	while menu._hd_prebuild_busy:
 		await process_frame
 	await frames(2)
-	if is_instance_valid(menu._hd_prebuild_scenery):
+	if is_instance_valid(menu._hd_prebuild_scenery) or menu._hd_prebuild_source:
 		push_error("prebuild scenery still held after cancel settle")
 		quit(1); return
 	var ok: bool = await menu.enter_village()
+	await preload("res://tests/support/release_fixture.gd").finish(self)
 	print("hd_prebuild_cancel_mid_ok=", ok)
 	quit(0 if ok else 1)

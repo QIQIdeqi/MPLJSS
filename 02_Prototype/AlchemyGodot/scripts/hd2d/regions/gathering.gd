@@ -1,0 +1,200 @@
+extends Control
+## Field visuals read the saved gathering sites after camera projection. They
+## own no interaction, world RNG, collision, persistent position or rewards.
+const ART := preload("res://scripts/hd2d/alchemy_art.gd")
+const VOX := preload("res://scripts/hd2d/voxel.gd")
+const FOLIO := preload("res://scripts/hd2d/folio.gd")
+const METER := preload("res://ui/story_ui/actor_meter_ink.gd")
+
+var _source
+var pieces: Array[MeshInstance3D] = []
+var _dots := PackedVector2Array()
+var _active := PackedByteArray()
+var _occupied: Array[Rect2] = []
+var _safe := Rect2()
+var _previous := PackedInt32Array()
+var _points := PackedVector2Array()
+var _surface: ShaderMaterial
+
+
+func setup(source) -> void:
+	_source = source
+	name = "GatheringLandmarks"
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	process_priority = 20 # The battle camera must be up to date before the labels.
+	source.layer.add_child(self)
+	source.layer.move_child(self, 0)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for i in source.labels.size():
+		var id: String = source.material_ids[i]
+		var marker: Label = source.labels[i]
+		var box := FOLIO.plate(Color("#10212edb"), Color("#b39464b8"), 7)
+		box.content_margin_left = 27
+		box.content_margin_top = 2
+		box.content_margin_bottom = 2
+		marker.add_theme_stylebox_override("normal", box)
+		marker.add_theme_constant_override("outline_size", 0)
+		marker.add_theme_font_size_override("font_size", 14)
+		var quality := marker.get_theme_color("font_color")
+		marker.add_theme_color_override("font_color", quality.lerp(FOLIO.PAPER, 0.58))
+		var icon := ART.icon(ART.ingredient(id), 20)
+		marker.add_child(icon)
+		ART.align_icon(icon, 20)
+		icon.position.x = 4
+		pieces.append(null)
+		_dots.append(Vector2.ZERO)
+		_points.append(Vector2.INF)
+		_active.append(0)
+		_previous.append(-1)
+	# Snow settles on the site skirt. Retain the distinctive tips in a storm.
+	_surface = VOX.material().duplicate() as ShaderMaterial
+	_surface.set_shader_parameter("exposure_to_weather", 0.35)
+
+
+func _exit_tree() -> void:
+	for piece in pieces:
+		if is_instance_valid(piece) and not piece.is_queued_for_deletion():
+			piece.queue_free()
+
+
+func remove_site(i: int) -> void:
+	_active[i] = 0
+	_previous[i] = -1
+	_points[i] = Vector2.INF
+	if is_instance_valid(pieces[i]):
+		pieces[i].hide()
+		pieces[i].queue_free()
+		pieces[i] = null
+	queue_redraw()
+
+
+func _landmark(i: int, world, at: Vector2, distance: float) -> void:
+	if not is_instance_valid(world) or distance >= 570.0:
+		if is_instance_valid(pieces[i]):
+			pieces[i].hide()
+		return
+	var piece := pieces[i]
+	if not is_instance_valid(piece) or piece.get_parent()!=world:
+		if is_instance_valid(piece):
+			piece.queue_free()
+		piece = VOX.create("regions/site_" + _source.material_ids[i])
+		piece.material_override = _surface
+		world.add_child(piece)
+		pieces[i] = piece
+		_points[i] = Vector2.INF
+	# One pivot per site, even when a streamed neighbour replaces its visual
+	# terrain. Resample after returning to range and when the site moves.
+	if not piece.visible or _points[i] != at:
+		_points[i] = at
+		var dx := Vector2(8,0)
+		var dz := Vector2(0,8)
+		var x: Vector3 = world.surface_at(at + dx) - world.surface_at(at - dx)
+		var z: Vector3 = world.surface_at(at + dz) - world.surface_at(at - dz)
+		var normal := z.cross(x).normalized()
+		if normal.y < 0.88:
+			normal = Vector3.UP
+		piece.transform = Transform3D(Basis(Quaternion(Vector3.UP, normal)),world.surface_at(at))
+	piece.show()
+	# Small walk-through deposits yield to the hero's feet as one unit.
+	piece.transparency = maxf(1.0 - smoothstep(2.0, 26.0, distance),smoothstep(450.0, 570.0, distance))
+
+
+func _process(_delta: float) -> void:
+	if not is_instance_valid(_source) or not is_instance_valid(_source.field) or _source.sites.size()!=pieces.size():
+		return
+	var field = _source.field
+	if not is_instance_valid(field.player):
+		return
+	var view = field.hd_view
+	var world = view.world_view if is_instance_valid(view) else null
+	var here: Vector2 = field.player.position
+	var foot: Vector2 = field.project_dash_stamina_anchor()
+	var span := 80.0
+	if is_instance_valid(world):
+		var dx: Vector2 = world.screen_at(here+Vector2(100,0))-foot
+		span = clampf(dx.length()*0.77,70.0,116.0)
+	var half := maxf(METER.WIDTH*0.5 + 10,span * 0.50)
+	_safe = Rect2(foot - Vector2(half,span+7),Vector2(half*2,span+METER.DASH_Y+19))
+	_occupied.assign([_safe, Rect2(0,0,380,155), Rect2(size.x-212,0,212,212),
+			Rect2(size.x*0.5-310,size.y-231,620,231)])
+	var redraw := false
+	for i in pieces.size():
+		var site: Dictionary = _source.sites[i]
+		var marker: Label = _source.labels[i]
+		if site.get("harvested",false) or not site.has("position"):
+			if is_instance_valid(pieces[i]) or _active[i]:
+				remove_site(i)
+			continue
+		var at: Vector2 = site.position
+		var distance := here.distance_to(at)
+		_landmark(i,world,at,distance)
+		if not marker.is_visible_in_tree():
+			if _active[i]:
+				_active[i] = 0
+				_previous[i] = -1
+				redraw = true
+			continue
+		var dot: Vector2 = world.screen_at(at,0.26) if is_instance_valid(world) else field.actors.get_global_transform_with_canvas() * at
+		if not dot.is_finite():
+			continue
+		if marker.size != marker.get_combined_minimum_size():
+			marker.reset_size()
+		var within: bool = distance <= _source.REACH
+		marker.modulate = Color(1,1,1,1.0 if within else lerpf(0.94,0.64,smoothstep(150,390,distance)))
+		marker.position = _place(i,dot,marker.size).round()
+		_occupied.append(marker.get_rect().grow(4))
+		_dots[i] = dot
+		_active[i] = 1
+		redraw = true
+	if redraw:
+		queue_redraw()
+
+
+func _place(i: int, dot: Vector2, extent: Vector2) -> Vector2:
+	var lower := Vector2(9,9)
+	var upper := (size - extent - Vector2(9,92)).max(lower)
+	var center := dot.x - extent.x*0.5
+	var above := Vector2(center,dot.y-extent.y-10)
+	var choices: Array[Vector2] = [above,Vector2(center,dot.y+38),
+			Vector2(center,_safe.position.y-extent.y-10), Vector2(center,_safe.end.y+10),
+			Vector2(_safe.position.x-extent.x-10,above.y),Vector2(_safe.end.x+10,above.y)]
+	# Both sites can have the same screen projection on a slope or at an
+	# entrance. Keep the F prompt visible and give the second name its own row.
+	if _occupied.size()>4:
+		var other: Rect2 = _occupied.back()
+		choices.append(Vector2(center,other.position.y-extent.y-5))
+		choices.append(Vector2(center,other.end.y+5))
+	var best := INF
+	var result := above
+	var picked := -1
+	for j in choices.size():
+		var p := choices[j].clamp(lower,upper)
+		var box := Rect2(p,extent)
+		var score: float = p.distance_to(above) + (0 if j==_previous[i] else 12)
+		for obstacle in _occupied:
+			if obstacle.intersects(box):
+				score += 10000 + obstacle.intersection(box).get_area()
+		if score < best:
+			best = score
+			picked = j
+			result = p
+	_previous[i] = picked
+	return result
+
+
+func _draw() -> void:
+	if not is_instance_valid(_source):
+		return
+	for i in _dots.size():
+		if not _active[i]:
+			continue
+		var point := _dots[i]
+		var rect: Rect2 = _source.labels[i].get_rect()
+		var edge := point.clamp(rect.position + Vector2(5,2),rect.end - Vector2(5,2))
+		# Avoid tracing a line over the hero or through the gauges.
+		if point.distance_to(edge)>88 or _safe.intersects(Rect2(point,edge-point).abs().grow(2.0)):
+			continue
+		draw_line(edge, point, Color("#0b1628bf"), 3, true)
+		draw_line(edge, point, FOLIO.GOLD, 1, true)
+		draw_circle(point, 2.4, FOLIO.DEEP)
+		draw_circle(point, 1.45, FOLIO.PAPER)

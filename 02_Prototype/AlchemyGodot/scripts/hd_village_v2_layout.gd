@@ -21,6 +21,8 @@ const HOMES := {
 const GROUND_SNOW := preload("res://shaders/village_v2_ground_snow.gdshader")
 const TERRAIN := preload("res://shaders/village_v2_terrain.gdshader")
 const TERRAIN_FRINGE := preload("res://shaders/village_v2_terrain_fringe.gdshader")
+const ART_DIRECTION := preload("res://scripts/hd2d/art_direction.gd")
+const VOXEL_VILLAGE := preload("res://scripts/hd2d/village/scenery.gd")
 
 var full_layout: FULL_LAYOUT
 var snowy_materials: Array[ShaderMaterial] = []
@@ -34,7 +36,9 @@ var houses: Array[HOUSE] = []
 var riverside_facets: Dictionary = {}
 var projected_scenery := SCENERY_PROJECTION.new()
 var grass_surface := preload("res://scripts/village_v2_grass_surface.gd").new()
-var interactive_grass := preload("res://scripts/interactive_grass_field.gd").new()
+const GRASS_FIELD := preload("res://scripts/interactive_grass_field.gd")
+var interactive_grass: GRASS_FIELD
+var voxel_village: VOXEL_VILLAGE
 
 
 func build() -> void:
@@ -42,6 +46,9 @@ func build() -> void:
 	full_layout.name = "FullVillage"
 	add_child(full_layout)
 	full_layout.build(self)
+	# Restore the documented game position before sampling any footprints.
+	# The independent V2 calibration scene still uses the image anchor.
+	full_layout.get_node("SWCornerHouse").position = preload("res://scripts/village_v2_gameplay_runtime.gd").SOUTHWEST_DOOR
 	preload("res://scripts/village_v2_alchemy_garden.gd").build(full_layout)
 	_place_fishing_bank_rocks()
 	# This is the one enterable house. The live doorway and interior control
@@ -108,6 +115,34 @@ func bind_outdoor(rig: Node3D) -> void:
 		rig.add_lamp_at_world(workshop.get_light_world_position(), 2.05)
 	elif smith != null:
 		rig.add_lamp_at_world(smith.global_position + Vector3(0.15, 0.78, 0.35), 2.05)
+	# Both versions use the same off-tree prebuild, foot colliders, floor
+	# samples and action markers. Only the presentation is selected here.
+	if ART_DIRECTION.enabled():
+		voxel_village = VOXEL_VILLAGE.new()
+		voxel_village.mount(full_layout, rig, projected_scenery, riverside_facets)
+	else:
+		_bind_illustrations(rig)
+	_bind_ground()
+	grass_surface.setup(full_layout)
+	if voxel_village:
+		voxel_village.finish_dressing(grass_surface)
+	# A cancelled prebuild never binds to the world. Do not allocate an
+	# unattached grass node until there is a viewport and an owner for it.
+	interactive_grass = GRASS_FIELD.new()
+	interactive_grass.name = "InteractiveGrass"
+	add_child(interactive_grass)
+	var meadow := preload("res://levels/village_grass.tres")
+	interactive_grass.configure(grass_surface.bounds, grass_surface.height_at, 1796136,
+			meadow.grass_density, meadow.grass_height)
+	if DisplayServer.get_name() != "headless":
+		var river := full_layout.get_node("River") as MeshInstance3D
+		var reflection := preload("res://scripts/village_v2_dock_reflection.gd").new()
+		reflection.name = "DockReflection"
+		river.add_child(reflection)
+		reflection.setup.call_deferred(full_layout, river, rig.camera)
+
+
+func _bind_illustrations(rig: Node3D) -> void:
 	# These cards share the original village's alpha-aware foreground and roof snow.
 	var card_materials: Dictionary[Texture2D, ShaderMaterial] = {}
 	for row: Dictionary in full_layout.layout.buildings:
@@ -191,20 +226,6 @@ func bind_outdoor(rig: Node3D) -> void:
 			if weather_shaders[material.shader]:
 				snowy_materials.append(material)
 
-	_bind_ground()
-	grass_surface.setup(full_layout)
-	interactive_grass.name = "InteractiveGrass"
-	add_child(interactive_grass)
-	var meadow := preload("res://levels/village_grass.tres")
-	interactive_grass.configure(grass_surface.bounds, grass_surface.height_at, 1796136,
-			meadow.grass_density, meadow.grass_height)
-	if DisplayServer.get_name() != "headless":
-		var river := full_layout.get_node("River") as MeshInstance3D
-		var reflection := preload("res://scripts/village_v2_dock_reflection.gd").new()
-		reflection.name = "DockReflection"
-		river.add_child(reflection)
-		reflection.setup.call_deferred(full_layout, river, rig.camera)
-
 
 func _bind_ground() -> void:
 	# Carry the calibration geometry over to the playable map, then give the
@@ -213,16 +234,18 @@ func _bind_ground() -> void:
 	var grass := _mipped_tile(preload("res://art/grass.png"))
 	var earth := _mipped_tile(preload("res://art/dirt.png"))
 	var stone := _mipped_tile(preload("res://art/cobblestone.png"))
-	materials[_load_block1_tex("tile_grass.png")] = _terrain_material(TERRAIN, grass, 0.39, 0.90)
-	materials[_load_block1_tex("tile_dirt_road.png")] = _terrain_material(TERRAIN, earth, 0.43, 0.55)
-	materials[_load_block1_tex("tile_stone_bank.png")] = _terrain_material(TERRAIN, stone, 0.92, 0.64)
-	var dirt_edge := _terrain_material(TERRAIN_FRINGE, earth, 0.43, 0.55)
+	materials[_load_block1_tex("tile_grass.png")] = _terrain_material(TERRAIN, grass, 0.39, 0.90, 0)
+	materials[_load_block1_tex("tile_dirt_road.png")] = _terrain_material(TERRAIN, earth, 0.43, 0.55, 1)
+	materials[_load_block1_tex("tile_stone_bank.png")] = _terrain_material(TERRAIN, stone, 0.92, 0.64, 2)
+	var dirt_edge := _terrain_material(TERRAIN_FRINGE, earth, 0.43, 0.55, 1)
 	snow_surface.shader = GROUND_SNOW
 	# Ground snow is transparent and does not write depth. Render it with the
 	# terrain, not over the later transparent cottage walls and floor at -4/-3.
 	snow_surface.render_priority = -10
 	for child in full_layout.find_children("*", "MeshInstance3D", true, false):
 		var mesh := child as MeshInstance3D
+		if voxel_village != null and voxel_village.bind_structure(mesh):
+			continue
 		if mesh.has_meta("village_fishing_deck_top"):
 			mesh.set_instance_shader_parameter("snow_retention", 0.48)
 			snow_receivers.append(mesh)
@@ -239,13 +262,17 @@ func _bind_ground() -> void:
 			snow_receivers.append(mesh)
 
 
-func _terrain_material(shader: Shader, tile: Texture2D, tiles_per_unit: float, retention: float) -> ShaderMaterial:
+func _terrain_material(shader: Shader, tile: Texture2D, tiles_per_unit: float, retention: float, surface_id: int) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
-	material.shader = shader
+	if voxel_village:
+		material.shader = VOXEL_VILLAGE.FRINGE if shader == TERRAIN_FRINGE else VOXEL_VILLAGE.TERRAIN
+		material.set_shader_parameter("surface_id", surface_id)
+	else:
+		material.shader = shader
+		snowy_materials.append(material)
 	material.set_shader_parameter("ground_tile", tile)
 	material.set_shader_parameter("tiles_per_unit", tiles_per_unit)
 	material.set_shader_parameter("snow_retention", retention)
-	snowy_materials.append(material)
 	return material
 
 
@@ -272,9 +299,10 @@ func _bind_card(card: Sprite3D, kind: int, materials: Dictionary[Texture2D, Shad
 
 
 func update_occlusion(eye: Vector3, feet: Vector3, delta: float) -> void:
-	for landmark in full_layout.landmark_facets:
-		if landmark.is_visible_in_tree():
-			landmark.update_fade(eye, feet, delta)
+	if voxel_village == null:
+		for landmark in full_layout.landmark_facets:
+			if landmark.is_visible_in_tree():
+				landmark.update_fade(eye, feet, delta)
 	var rig := get_parent()
 	var height: float = 0.73 * rig.walker_card.scale.y
 	projected_scenery.update(eye, feet, height, delta)

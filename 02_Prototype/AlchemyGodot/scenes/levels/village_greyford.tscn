@@ -1,6 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 [ext_resource type="PackedScene" path="res://scenes/village.tscn" id="base"]
+[ext_resource type="Resource" path="res://art/village_v2/placement_textures.tres" id="placement_art"]
 [node name="GreyfordVillage" instance=ExtResource("base")]
+metadata/_placement_art = ExtResource("placement_art")
 level_id = &"village_greyford"
 spawn_position = Vector2(643, 384)
 [node name="EntrySpawn" type="Marker2D" parent="." index="5"]

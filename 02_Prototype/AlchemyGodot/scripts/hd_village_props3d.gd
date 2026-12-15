@@ -3,7 +3,7 @@ class_name HdVillageProps3D
 
 const TERRAIN := preload("res://scripts/hd_village_terrain.gd")
 const SNOW_SHADER := preload("res://scripts/hd_village_prop_snow.gdshader")
-const ATLAS_PATH := "res://art/village_hd/village_props_3d_atlas.png"
+const ATLAS := preload("res://art/village_hd/village_props_3d_atlas.png")
 const STONE_TEX := preload("res://art/cobblestone.png")
 const WOOD_TEX := preload("res://art/village_hd/WoodGrain.png")
 
@@ -19,23 +19,10 @@ const UV_BARREL := Rect2(0.5371, 0.7031, 0.2441, 0.2686)
 const UV_BARREL_LID := Rect2(0.7910, 0.6641, 0.1807, 0.1767)
 const UV_BUSH := Rect2(0.7861, 0.8350, 0.1856, 0.1367)
 
-static var _atlas_tex: Texture2D
-
-static func _get_atlas() -> Texture2D:
-	if _atlas_tex != null:
-		return _atlas_tex
-	var img := Image.new()
-	if img.load(ProjectSettings.globalize_path(ATLAS_PATH)) == OK:
-		img.generate_mipmaps()
-		_atlas_tex = ImageTexture.create_from_image(img)
-	else:
-		_atlas_tex = load(ATLAS_PATH) as Texture2D
-	return _atlas_tex
-
 static func _make_prop_snow_mat(tint: Color = Color.WHITE, snow_thresh: float = 0.45) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = SNOW_SHADER
-	mat.set_shader_parameter("albedo_texture", _get_atlas())
+	mat.set_shader_parameter("albedo_texture", ATLAS)
 	mat.set_shader_parameter("tint", tint)
 	mat.set_shader_parameter("surface_kind", 7)
 	mat.set_shader_parameter("snow_slope_threshold", snow_thresh)

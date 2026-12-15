@@ -61,6 +61,7 @@ const FLOAT_TEXT := preload("res://scripts/fx/combat_float_text.gd")
 const WORLD_EVENT_ARRIVAL := preload("res://scripts/world_events/enemy_arrival_fx.gd")
 const BOSS_VICTORY := preload("res://scripts/run/boss_victory.gd")
 const BATTLE_SUMMARY := preload("res://ui/battle_summary.gd")
+const ENTRY_RESULTS := preload("res://scripts/hd2d/regions/entry_results.gd")
 const LOOT_MOTION := preload("res://scripts/run/loot_motion.gd")
 const LOOT_VISUAL := preload("res://scripts/run/loot_visual.gd")
 const LEVEL_FEEDBACK := preload("res://scripts/fx/level_up_feedback.gd")
@@ -542,6 +543,7 @@ func _ready() -> void:
 		portal_dialog.exclusive = true
 		portal_dialog.confirmed.connect(enter_boss)
 		$Interface.add_child(portal_dialog)
+		preload("res://scripts/hd2d/folio.gd").attach_dialog(portal_dialog)
 		if not incoming_run.is_empty():
 			restore_run(incoming_run)
 			if not quality_battle and incoming_run.has("quick_alchemy_pick"):
@@ -1515,6 +1517,7 @@ func _ask_return_to_menu() -> void:
 				menu_confirm_dialog.hide()
 				GameSettings.open_panel())
 		$Interface.add_child(menu_confirm_dialog)
+		preload("res://scripts/hd2d/folio.gd").attach_dialog(menu_confirm_dialog)
 	if not menu_confirm_dialog.visible:
 		menu_confirm_dialog.popup_centered()
 
@@ -4097,12 +4100,14 @@ func _finish_combat_run(victory: bool) -> void:
 		var count := ledger.count(id)
 		if count > 0:
 			lines.append("%s ×%d" % [MATERIALS.name_of(id), count])
+	var material_kinds := lines.size() - 1
 	if quality_battle:
 		lines.append_array(quality_battle.report_lines())
 	var summary := $Interface/RunSettlement/Panel/Summary
 	summary.get_node("Title").text = "%s已击败" % boss.display_name if victory else "试炼结束"
 	summary.get_node("Materials").text = "\n".join(lines)
 	summary.get_node("Status").text = "已结算 %d 金币" % coins if saved else _story_failure_text("保存失败，本局收益已保留。")
+	ENTRY_RESULTS.close_run(summary, level_id, material_kinds)
 	$Interface/RunSettlement.show()
 
 func victory_summary_open() -> bool:
@@ -4147,3 +4152,4 @@ func request_victory_return() -> void:
 		"reactions":quality_battle.report_lines() if quality_battle else PackedStringArray(),
 		"boss_seconds":boss_fight_seconds, "materials":materials, "total_materials":ledger.total(),
 		"status":"已结算 %d 金币" % coins if run_rewards_saved else _story_failure_text("保存失败，本局收益已保留。")})
+	ENTRY_RESULTS.victory(battle_summary, level_id)

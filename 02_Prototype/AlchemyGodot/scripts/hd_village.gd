@@ -7,6 +7,7 @@ const V2_SCENERY := preload("res://scripts/hd_village_v2_layout.gd")
 const V2_GAMEPLAY := preload("res://scripts/village_v2_gameplay_runtime.gd")
 
 const LILITA := preload("res://scripts/lilita.gd")
+const CHARACTER_ART := preload("res://scripts/hd2d/character_art.gd")
 const TOWN_IDLE_FRAMES := 4
 const TOWN_IDLE_FPS := 4.0
 const TOWN_IDLE_PHASES := {&"V01": 0, &"V02": 1, &"soldier": 2, &"V04": 3}
@@ -95,6 +96,8 @@ func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted
 	walker_card.pixel_size = walker_height * (204.0 / 256.0) / LILITA.STANDING_HEIGHT
 	walker_card.offset.y = float(LILITA.FEET_OFFSET)
 	add_child(walker_card)
+	if lighting:
+		lighting.dress_actor(walker_card, 0.48)
 	if show_height_guide:
 		height_guide = make_height_guide(walker_height)
 		add_child(height_guide)
@@ -130,7 +133,8 @@ func bind_cottage() -> void:
 	add_child(cottage_art)
 	cottage_art.position = mapping.anchors["Alchemy"]
 	cottage_art.setup(self, 2.12, mapping)
-	snow_materials.append(cottage_art.roof_snow)
+	if cottage_art.roof_snow != null:
+		snow_materials.append(cottage_art.roof_snow)
 	landmarks.get_node("Alchemy/Card").hide()
 
 
@@ -151,7 +155,7 @@ func setup_town_markers() -> void:
 			continue
 		var alias := StringName(TOWN_NAMEPLATE_ALIASES.get(npc_id, npc_id))
 		var appearance := str(row.appearance)
-		var texture := load(appearance) as Texture2D if not appearance.is_empty() and ResourceLoader.exists(appearance) else null
+		var texture := CHARACTER_ART.npc(appearance)
 		var height := walker_height if alias == &"V02" else 0.41 if alias == &"V04" else 0.76
 		var card := add_town_marker(nameplates, alias, row.position, row.name, texture, height)
 		var default_appearance := str(village.story_plan.find_npc(npc_id).get("appearance", ""))
@@ -185,6 +189,8 @@ func add_town_marker(nameplates: Node, id: StringName, at: Vector2, caption: Str
 		card.offset.y -= 28.0
 	add_child(card)
 	town_markers[id] = card
+	if lighting:
+		lighting.dress_actor(card, 0.0 if id == &"V04" else 0.52)
 
 	var marker := nameplates.get_node_or_null("%s/Nameplate" % id) as Label3D
 	if marker == null:
@@ -321,6 +327,12 @@ func _place_story_name_scrim(marker: Label3D, screen: Vector2, depth: float) -> 
 		marker.set_meta("scrim_caption", marker.text)
 		marker.set_meta("scrim_text_width", font.get_string_size(marker.text, HORIZONTAL_ALIGNMENT_LEFT, -1, marker.font_size).x)
 	var step := camera.project_position(screen + Vector2.RIGHT, depth).distance_to(marker.global_position)
+	if ART_DIRECTION.enabled() and step > 0.00005:
+		# Distant guards stand against the emissive sigils of the fog gate.
+		# Limit the label's projected em to preserve contrast and headroom
+		# across both camera angles. Keep its depth test and world anchor.
+		var world_em := float(marker.font_size) * 0.004
+		marker.pixel_size = clampf(world_em / step, 13.0, 16.0) * step / marker.font_size
 	var text_world_width := float(marker.get_meta("scrim_text_width", 0.0)) * marker.pixel_size
 	var text_world_height := font.get_height(marker.font_size) * marker.pixel_size
 	var texture_size := scrim.texture.get_size()
@@ -425,6 +437,10 @@ func update_town_markers(delta: float) -> void:
 		var appearance := str(row.appearance)
 		if str(card.get_meta("story_appearance", "")) != appearance:
 			_set_story_card_appearance(card, appearance)
+		if lighting and alias != &"V04":
+			# Foreshortening compensation matches the hero. An authored still
+			# or the tabletop book retains its own framing.
+			card.scale.y = walker_card.scale.y if card.hframes > 1 else 1.0
 		var beat := StringName(row.step_id if not str(row.step_id).is_empty() else row.id)
 		card.position = mapping.world_at(row.position)
 		if alias == &"V04":
@@ -470,12 +486,14 @@ func update_town_markers(delta: float) -> void:
 		var npc_tracked: bool = target == str(row.id) and (not village.has_method("town_task_tracks_npc") or village.town_task_tracks_npc(str(row.id)))
 		badge.visible = tracking_visible and npc_tracked and card.visible and badge.texture != null
 		badge.modulate = Color(Color.WHITE, float(row.alpha))
-		if card.visible:
+		if ART_DIRECTION.enabled() and village.town_panel.visible:
+			marker.hide()
+		elif card.visible:
 			_update_story_name_geometry(card, marker, badge)
 
 
 func _set_story_card_appearance(card: Sprite3D, appearance: String) -> void:
-	var texture := load(appearance) as Texture2D if not appearance.is_empty() and ResourceLoader.exists(appearance, "Texture2D") else null
+	var texture := CHARACTER_ART.npc(appearance)
 	card.texture = texture
 	var alias: StringName = card.name
 	var is_atlas := texture != null and TOWN_IDLE_PHASES.has(alias) and appearance == str(card.get_meta("story_default", ""))
@@ -525,7 +543,7 @@ func make_height_guide(height: float) -> MeshInstance3D:
 	guide.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return guide
 
-func add_lamp_at_world(world_pos: Vector3, range_radius: float = 2.35) -> void:
+func add_lamp_at_world(world_pos: Vector3, range_radius: float = 2.35) -> OmniLight3D:
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color("#ffad5b")
 	lamp.light_energy = 0.28
@@ -534,6 +552,7 @@ func add_lamp_at_world(world_pos: Vector3, range_radius: float = 2.35) -> void:
 	add_child(lamp)
 	lamp.set_meta("quality_ambient_lamp",true)
 	local_lights.append(lamp)
+	return lamp
 
 func add_particles(at: Vector2, mist: bool) -> void:
 	var particles := CPUParticles3D.new()
@@ -612,6 +631,10 @@ func update_view(delta: float) -> void:
 	# Cutaway can use the same saved zoom, but within a narrower movement range
 	# so the roof/furniture relationship stays legible at the doorway.
 	desired_offset = pose_with_world_zoom(desired_offset, lerpf(1.0, 0.35, float(cottage_state.interior_t)))
+	if lighting:
+		# Bring the lit shelves and speakers into the cutaway. This acts only
+		# on the shot, so the user's zoom survives crossing the threshold.
+		desired_offset *= lerpf(1.0, .665, float(cottage_state.interior_t))
 	camera_offset = camera_offset.lerp(desired_offset, angle_blend)
 	if cottage_state.active_building_id.is_empty():
 		camera.fov = lerpf(camera.fov, 47.0 if street_view else 43.0, angle_blend)

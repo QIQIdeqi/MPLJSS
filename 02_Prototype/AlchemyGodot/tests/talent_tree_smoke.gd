@@ -141,9 +141,21 @@ func village_entry() -> void:
 	menu.save_path = path
 	root.add_child(menu)
 	current_scene = menu
-	expect(menu.enter_village(), "production menu enters the village with the isolated save")
+	expect(await menu.enter_village(), "production menu enters the village with the isolated save")
 	var village = current_scene
+	if "--migration-test" in OS.get_cmdline_user_args():
+		# Migration mode intentionally disables automatic profile reads. Inject
+		# only this test's private fixture through the normal migration service.
+		village.save.clear()
+		expect(ProfileStore.load_save(village.save, path) == OK, "isolated fixture loaded")
+		village.profile_store.setup(village.save, path)
 	await process_frame
+	# A cold HD entry also has the root-owned reveal. It consumes mouse
+	# events until it goes away. Always click the real, uncovered controls.
+	var deadline := Time.get_ticks_msec() + 4000
+	while root.has_node("StoryBookHandoff") and Time.get_ticks_msec() < deadline:
+		await process_frame
+	expect(not root.has_node("StoryBookHandoff"), "village revealed before clicking on the chart")
 	expect(village.startup_complete and is_instance_valid(village.talent_tree_ui),"official village has talent table")
 	key_tap(KEY_G)
 	await process_frame
@@ -175,8 +187,7 @@ func village_entry() -> void:
 	expect(ProfileStore.load_save(reloaded,path)==OK and reloaded.get_value("talents","ranks",{}).get("ws4",0)==1 and reloaded.get_value("village","coins")==1361,"rank and debit survive reload")
 	expect(reloaded.get_value("quality_run","active")==checkpoint,"talent purchase preserves unfinished run and its earnings")
 	expect(reloaded.get_value("material_inventory","dew",0)==4,"preserve materials")
-	village.free()
-	await process_frame
+	await preload("res://tests/support/release_fixture.gd").finish(self)
 
 func pointer_click(at: Vector2) -> void:
 	var motion := InputEventMouseMotion.new()

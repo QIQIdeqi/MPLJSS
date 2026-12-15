@@ -13,6 +13,10 @@ config_version=5
 config/name="冒牌炼金术士 · Godot"
 run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7")
+boot_splash/bg_color=Color(0.0314, 0.0824, 0.1176, 1)
+boot_splash/image="res://art/hd2d/ui/emblem.png"
+boot_splash/fullsize=false
+config/icon="res://art/hd2d/ui/emblem.png"
 
 [autoload]
 
@@ -85,3 +89,18 @@ talent_tree={
 
 rendering_device/driver.windows="d3d12"
 environment/defaults/default_clear_color=Color(0.04, 0.03, 0.03, 1)
+
+[shader_globals]
+
+hd2d_air={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 1)
+}
+hd2d_sun={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hd2d_weather={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

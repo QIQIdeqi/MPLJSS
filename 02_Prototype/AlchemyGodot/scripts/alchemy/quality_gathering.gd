@@ -2,6 +2,8 @@ extends Node
 
 const BINDINGS := preload("res://scripts/settings/controls.gd")
 
+const SITES := preload("res://scripts/hd2d/regions/gathering.gd")
+const REACH := 60.0
 const MATERIALS := preload("res://data/materials/material_data.gd")
 const ROUTES := {
 	"greyford_01":["nitrate_frost","mist_moss"], "trade_road_02":["shale_flake","copper_filings"],
@@ -20,13 +22,20 @@ var eligible_kills := 0
 var paid := 0
 var origin := Vector2.ZERO
 var first_chunk := Vector2i.ZERO
+var landmarks: SITES
 var layer := Control.new()
 var status := Label.new()
 
 func setup(p_field, state: Dictionary = {}) -> void:
 	field = p_field
 	var id := String(field.level_id)
+	layer.add_child(status)
 	if id != "greyford_wilds" and not ROUTES.has(id):
+		# The HUD still reads status on stages without a gathering route.
+		# Keep both controls hidden and owned for the lifetime of this stage.
+		add_child(layer)
+		layer.hide()
+		status.hide()
 		set_physics_process(false)
 		return
 	if id == "greyford_wilds":
@@ -55,7 +64,6 @@ func setup(p_field, state: Dictionary = {}) -> void:
 	hud.move_child(layer,0)
 	tree_exiting.connect(layer.queue_free,CONNECT_ONE_SHOT)
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(status)
 	status.position = Vector2(32,111)
 	_style(status, target)
 	status.add_theme_font_size_override("font_size",15)
@@ -65,6 +73,9 @@ func setup(p_field, state: Dictionary = {}) -> void:
 		layer.add_child(marker)
 		labels.append(marker)
 		marker.hide()
+	if SITES.ART.enabled():
+		landmarks = SITES.new()
+		landmarks.setup(self)
 
 func _style(label: Label, id: String) -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -123,13 +134,15 @@ func _physics_process(_delta: float) -> void:
 			if not site.has("position"):
 				continue
 		var at: Vector2 = site.position
-		var near := here.distance_to(at) <= 60.0
+		var near := here.distance_to(at) <= REACH
 		marker.visible = here.distance_to(at) < 400.0
 		if marker.visible:
 			var material: String = material_ids[i]
-			marker.text = "◇ " + String(LANDMARKS[material])
+			marker.text = ("" if landmarks else "◇ ") + String(LANDMARKS[material])
 			if near:
 				marker.text = "[%s] 采集 %s · %s（%s）" % [BINDINGS.label("interact"), LANDMARKS[material], MATERIALS.name_of(material), MATERIALS.QUALITY_NAMES[MATERIALS.quality_of(material)]]
+			if landmarks:
+				continue # Place after the camera has moved for this frame.
 			var screen: Vector2 = field.hd_view.screen_at(at) if is_instance_valid(field.hd_view) else field.actors.get_global_transform_with_canvas() * at
 			marker.position = screen - Vector2(marker.size.x * 0.5,25)
 
@@ -138,9 +151,11 @@ func _input(event: InputEvent) -> void:
 		return
 	for i in sites.size():
 		var site: Dictionary = sites[i]
-		if site.has("position") and not site.get("harvested",false) and field.player.position.distance_to(site.position) <= 60.0:
+		if site.has("position") and not site.get("harvested",false) and field.player.position.distance_to(site.position) <= REACH:
 			site.harvested = true
 			_spawn(site.position, material_ids[i],"site_%d" % i)
 			labels[i].hide()
+			if landmarks:
+				landmarks.remove_site(i)
 			get_viewport().set_input_as_handled()
 			return

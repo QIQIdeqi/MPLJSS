@@ -143,6 +143,6 @@ func run() -> void:
 	tap(KEY_ESCAPE)
 	check(not ui.visible, "escape closes furnace")
 	ui.free()
-	await process_frame
+	await preload("res://tests/support/release_fixture.gd").finish(self)
 	print("WORKSHOP_UI_SMOKE checks=%d failures=%d" % [checks,failures])
 	quit(0 if failures == 0 else 1)

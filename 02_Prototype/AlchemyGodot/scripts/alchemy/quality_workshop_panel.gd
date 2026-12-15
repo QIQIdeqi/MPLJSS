@@ -8,6 +8,12 @@ const FORGE := preload("res://scripts/alchemy/quality_workshop.gd")
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
 const MATERIALS := preload("res://data/materials/material_data.gd")
+const SKIN := preload("res://scripts/hd2d/skill_folio.gd")
+const F := SKIN.F
+var _illustrated := SKIN.ART.enabled()
+var _portrait: TextureRect
+var _formation: Control
+var _accents: Array[Color] = []
 
 var profile
 var is_codex := true
@@ -48,6 +54,11 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left","right","top","bottom"]:
 		add_theme_constant_override("margin_"+side,26)
+	if _illustrated:
+		SKIN.install(self)
+		draw.connect(F.draw_frame.bind(self))
+		add_theme_constant_override("margin_top", 20)
+		add_theme_constant_override("margin_bottom", 18)
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation",8)
 	add_child(page)
@@ -61,6 +72,9 @@ func _ready() -> void:
 	bar.add_child(exit_button)
 	exit_button.text = "关闭工房"
 	exit_button.pressed.connect(func(): leave_requested.emit())
+	if _illustrated:
+		SKIN.heading(caption, 27, "book", 38)
+		SKIN.rule(page)
 	var body := HBoxContainer.new()
 	body.add_theme_constant_override("separation",18)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -68,6 +82,10 @@ func _ready() -> void:
 	var left := VBoxContainer.new()
 	left.custom_minimum_size.x = 258
 	body.add_child(left)
+	if _illustrated:
+		left.custom_minimum_size.x = 282
+		left.add_theme_constant_override("separation", 7)
+		SKIN.rule(body, true)
 	var filters := HBoxContainer.new()
 	left.add_child(filters)
 	filters.add_child(filter)
@@ -96,9 +114,24 @@ func _ready() -> void:
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(right)
+	var summary := right
+	if _illustrated:
+		right.add_theme_constant_override("separation", 7)
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 14)
+		right.add_child(line)
+		_portrait = SKIN.badge(null, 64)
+		line.add_child(_portrait)
+		summary = VBoxContainer.new()
+		summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		summary.alignment = BoxContainer.ALIGNMENT_CENTER
+		line.add_child(summary)
 	for label in [title,detail,costs]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		right.add_child(label)
+		if label == costs:
+			right.add_child(label)
+		else:
+			summary.add_child(label)
 	title.add_theme_font_size_override("font_size",22)
 	var craft_row := HBoxContainer.new()
 	right.add_child(craft_row)
@@ -117,7 +150,10 @@ func _ready() -> void:
 			track.add_item("寻材 · "+_material_label(id))
 			track.set_item_metadata(track.item_count-1,id)
 	track.item_selected.connect(_set_tracking)
-	right.add_child(HSeparator.new())
+	if _illustrated:
+		SKIN.rule(right)
+	else:
+		right.add_child(HSeparator.new())
 	var slot_help := Label.new()
 	slot_help.text = "入场全部启用，第五格可催化。满五招时数量最多的属性主导共鸣，同数取靠前者。"
 	slot_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -131,6 +167,8 @@ func _ready() -> void:
 		slot.toggle_mode = true
 		slot.pressed.connect(_select_slot.bind(i))
 		slots.add_child(slot)
+		if _illustrated:
+			SKIN.slot(slot)
 	var controls := HBoxContainer.new()
 	right.add_child(controls)
 	for b: Button in [equip_button,clear_button,earlier,later,save_button]:
@@ -161,8 +199,49 @@ func _ready() -> void:
 	reactions.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	reactions.focus_mode = Control.FOCUS_NONE
 	right.add_child(reactions)
+	if _illustrated:
+		_formation = Control.new()
+		_formation.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_formation.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_formation.draw.connect(SKIN.formation.bind(_formation, _accents))
+		right.add_child(_formation)
 	result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if _illustrated:
+		SKIN.rule(page)
+		_dress_folio(slot_help)
 	page.add_child(result)
+
+func _dress_folio(slot_help: Label) -> void:
+	SKIN.reader(list, true)
+	SKIN.reader(reactions, false)
+	SKIN.heading(reaction_title, 19)
+	title.add_theme_font_override("font", F.display_font())
+	slots.add_theme_constant_override("separation", 7)
+	for button: Button in [back_button, exit_button, recipe_button, hint_button, equip_button,
+			clear_button, earlier, later, save_button, current_view, goal_button]:
+		F.action(button, button == save_button or button == recipe_button)
+	SKIN.picture(recipe_button, SKIN.ART.instrument("pot"), 24)
+	SKIN.picture(hint_button, SKIN.ART.instrument("bag"), 23)
+	for menu: OptionButton in [filter, quality_filter, track]:
+		SKIN.menu(menu)
+		menu.add_theme_font_size_override("font_size", 16)
+	for i in range(1, track.item_count):
+		track.set_item_icon(i, SKIN.ART.ingredient(track.get_item_metadata(i)))
+	for label: Label in [detail, costs, slot_help, result, resonance_preview, match_count]:
+		label.add_theme_font_size_override("font_size", 16 if label == detail else 15)
+		if label == costs or label == match_count:
+			label.add_theme_color_override("font_color", F.MINT)
+		elif label == slot_help:
+			label.add_theme_color_override("font_color", F.MUTED)
+		elif label == result:
+			label.add_theme_color_override("font_color", F.GOLD)
+
+func _portrait_for(id: String) -> Texture2D:
+	if id.is_empty():
+		return null
+	if is_codex and not profile.has_crafted_skill(id):
+		return SKIN.ART.instrument("sealed")
+	return SKIN.SPELLS.texture(id)
 
 func open(p_profile, workshop: bool) -> void:
 	profile = p_profile
@@ -220,6 +299,8 @@ func _list_skills() -> void:
 		var line := "？？？" if is_codex and not crafted else "%s　×%d" % [SKILLS.title(id), stock.get(id, 0)]
 		var i := list.add_item(line)
 		list.set_item_metadata(i,id)
+		if _illustrated:
+			list.set_item_icon(i, _portrait_for(id))
 		if not is_codex or crafted:
 			list.set_item_custom_fg_color(i,FORGE.QUALITY_COLORS[SKILLS.quality(id)])
 	if is_codex:
@@ -253,6 +334,9 @@ func _show_skill() -> void:
 	recipe_button.visible = is_codex and not current.is_empty()
 	hint_button.visible = unknown
 	title.remove_theme_color_override("font_color")
+	if _illustrated:
+		_portrait.texture = _portrait_for(selected_id)
+		_portrait.visible = _portrait.texture != null
 	if unknown:
 		title.text = "？？？"
 		detail.text = "首次成功炼成后，将记录技能名称与效果。"
@@ -296,6 +380,8 @@ func _refresh_slots() -> void:
 		var slot_label := "可催化" if i == 4 else "槽 %d" % (i+1)
 		b.text = "%s\n%s" % [slot_label,_display_name(draft[i]) if i < draft.size() else "空位"]
 		b.tooltip_text = b.text
+		if _illustrated:
+			SKIN.picture(b, _portrait_for(draft[i]) if i < draft.size() else null, 34)
 		if i < draft.size() and (not is_codex or profile.has_crafted_skill(draft[i])):
 			b.tooltip_text += "　" + SKILLS.FAMILY_NAMES[SKILLS.family(draft[i])]
 		b.set_pressed_no_signal(i == slot_index)
@@ -327,6 +413,13 @@ func _show_reactions() -> void:
 	var next := REACTIONS.preview(shown) if known else {}
 	reactions.clear()
 	reactions.visible = not next.is_empty()
+	if _illustrated:
+		_formation.visible = next.is_empty()
+		_accents.clear()
+		for id in shown:
+			var unlocked: bool = not is_codex or profile.has_crafted_skill(id)
+			_accents.append(SKILLS.COLORS[SKILLS.family(id)] if unlocked else F.MUTED)
+		_formation.queue_redraw()
 	if not known:
 		resonance_preview.text = "？？？　记录技能后可查看对应共鸣。"
 	elif next.is_empty():
@@ -349,6 +442,8 @@ func _show_reactions() -> void:
 	goal_button.visible = not goal.is_empty()
 	if goal_button.visible:
 		goal_button.text = goal.text
+		if _illustrated:
+			SKIN.picture(goal_button, _portrait_for(goal.id), 23)
 		goal_button.tooltip_text = "在图鉴中查看可形成另一种共鸣的配方"
 		goal_button.disabled = not is_codex
 

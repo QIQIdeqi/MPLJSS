@@ -53,7 +53,8 @@ func run() -> void:
 	menu.prologue.get_node("Controls/Skip").pressed.emit()
 	await frames(2)
 	menu.prologue.get_node("Modal/Confirm/Accept").pressed.emit()
-	ok = await wait_until(func(): return not is_instance_valid(menu) or current_scene != menu, 1200)
+	var origin: int = menu.get_instance_id()
+	ok = await wait_until(func(): return not is_instance_id_valid(origin) or (current_scene and current_scene.get_instance_id() != origin), 1200)
 	if not ok:
 		push_error("village never replaced menu")
 		quit(1)
@@ -69,4 +70,5 @@ func run() -> void:
 		quit(1)
 		return
 	print("demote_latch_smoke_ok")
+	await preload("res://tests/support/release_fixture.gd").finish(self)
 	quit(0)

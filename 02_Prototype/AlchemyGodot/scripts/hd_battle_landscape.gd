@@ -17,6 +17,11 @@ const GrassSettings := preload("res://levels/grass_settings.gd")
 const BACKDROP_EXTENT := 33.0
 const BACKDROP_STEP := 0.8
 const Stream := preload("res://scripts/infinite_field_layout.gd")
+const ART := preload("res://scripts/hd2d/art_direction.gd")
+const CATALOG := preload("res://scripts/hd2d/regions/catalog.gd")
+const PROPS := preload("res://scripts/hd2d/regions/props.gd")
+const RELIEF := preload("res://scripts/hd2d/regions/relief.gd")
+const FIELD_SHADER := preload("res://shaders/hd2d/regions_field.gdshader")
 const CAMERA_BASE_FAR := 60.0
 const CAMERA_MAX_FAR := 200.0
 # Beyond this forward depth, render continuous ground rather than streaming more scenery.
@@ -39,17 +44,21 @@ var streamed_ground: MeshInstance3D
 var ground_source: Stream
 var ground_chunk_rect := Rect2i()
 var ground_chunks: Dictionary[Vector2i, Array] = {}
+var practice := false
+var objective_prop: Node3D
+var _voxel_backdrop := false
 
 func rebuild(tiles: Array, props: Array, bounds: Rect2, seed_value := 0, playable_bounds := Rect2()) -> void:
 	streaming = false
 	chunk_nodes.clear()
 	terrain_sets.clear()
 	_reset_generated()
-	_build_ground(tiles, bounds)
-	_build_props(props)
+	_build_ground(tiles, bounds, seed_value)
+	_build_props(props, generated, seed_value, [] if practice else tiles, bounds.get_center() / PIXELS_PER_UNIT)
 	_add_grass(generated, tiles, bounds, bounds if not playable_bounds.has_area() else playable_bounds, seed_value)
 
 func _reset_generated() -> void:
+	clear_objective()
 	if is_instance_valid(generated):
 		remove_child(generated)
 		generated.queue_free()
@@ -88,7 +97,9 @@ func sync_chunks(chunks: Dictionary, props_by_chunk: Dictionary) -> void:
 			chunk.name = "Chunk_%d_%d" % [coord.x, coord.y]
 			generated.add_child(chunk)
 			chunk_nodes[coord] = chunk
-			_build_props(props_by_chunk.get(coord, []), chunk)
+			var seed_value := int(chunks[coord].get("seed", 0)) if chunks[coord] is Dictionary else 0
+			var tiles: Array = chunks[coord].get("tiles", []) if chunks[coord] is Dictionary else []
+			_build_props(props_by_chunk.get(coord, []), chunk, seed_value, tiles)
 			# Prop-only previews pass active coordinates without a terrain layout.
 			if chunks[coord] is Dictionary:
 				var layout: Dictionary = chunks[coord]
@@ -128,7 +139,7 @@ func update_camera_ground(camera: Camera3D, stream: Stream) -> void:
 		plane.size = Vector2.ONE * (CAMERA_MAX_FAR * 5.0)
 		streamed_ground.mesh = plane
 		var material := ShaderMaterial.new()
-		material.shader = GROUND_SHADER
+		material.shader = FIELD_SHADER if ART.enabled() else GROUND_SHADER
 		material.set_shader_parameter("ground_noise_scale", ground_noise_scale)
 		material.set_shader_parameter("camera_detail_depth", GROUND_DETAIL_DEPTH)
 		streamed_ground.material_override = material
@@ -163,13 +174,75 @@ func _add_grass(parent: Node3D, tiles: Array, bounds: Rect2, extent: Rect2, seed
 	var grass := GrassField.new()
 	grass.name = "InteractiveGrass"
 	parent.add_child(grass)
+	var sample := LevelLayout.grass_height_at.bind(tiles, bounds)
+	if ART.enabled():
+		var stone := int(CATALOG.theme_for(grass_settings).surface) >= 2
+		sample = _meadow_height.bind(tiles, bounds, stone, not streaming and not practice)
+		if practice:
+			sample = _practice_height.bind(bounds.get_center() / PIXELS_PER_UNIT, sample)
 	grass.configure(Rect2(extent.position / PIXELS_PER_UNIT, extent.size / PIXELS_PER_UNIT),
-		LevelLayout.grass_height_at.bind(tiles, bounds), seed_value, grass_settings.grass_density, grass_settings.grass_height)
+		sample, seed_value, grass_settings.grass_density, grass_settings.grass_height)
 	grass_fields.append(grass)
+
+
+static func _meadow_height(at: Vector2, tiles: Array, bounds: Rect2, stone: bool, court: bool) -> float:
+	# Erode a brush's grass footprint from the inside. No blade can spill into
+	# an authored route, even when the neighbouring chunk is not yet resident.
+	var pixel := at * PIXELS_PER_UNIT
+	var tile := LevelLayout.tile_at(pixel, tiles, bounds)
+	if not tile.get("grass", false):
+		return NAN
+	var patch := sin(at.x*3.29 + at.y*1.77)*0.58 + sin(at.y*4.83 - at.x*0.68)*0.34 + cos(at.x*9.15 - at.y*6.1)*0.24
+	if patch < (-0.08 if stone else -0.61):
+		return NAN
+	if court and at.distance_to(bounds.get_center() / PIXELS_PER_UNIT) < 3.39 - patch * 0.17:
+		return NAN
+	var rect: Rect2 = tile.rect
+	var inset := (16.0 if stone else 10.0) - patch * 8.0
+	var offset := pixel - rect.get_center()
+	if absf(offset.x) > rect.size.x * 0.5 - inset:
+		var other := pixel + Vector2(signf(offset.x) * inset, 0)
+		if bounds.has_point(other) and not LevelLayout.tile_at(other, tiles, bounds).get("grass", false):
+			return NAN
+	if absf(offset.y) > rect.size.y * 0.5 - inset:
+		var other := pixel + Vector2(0, signf(offset.y) * inset)
+		if bounds.has_point(other) and not LevelLayout.tile_at(other, tiles, bounds).get("grass", false):
+			return NAN
+	return -0.012
+
+
+static func _practice_height(xz: Vector2, center: Vector2, meadow: Callable) -> float:
+	# The practice circle is a laid stone pad. Keep grass on its outside
+	# apron so the brass marks and the feet of small targets stay readable.
+	if xz.distance_squared_to(center) < 3.03 * 3.03:
+		return NAN
+	return meadow.call(xz)
+
 
 func update_grass_actor(at: Vector3, delta: float, wind_strength: float) -> void:
 	for grass in grass_fields:
 		grass.update_actor(at, delta, snow_cover, wind_strength)
+
+
+## V5 can detach and re-attach a live chunk around an isolated boss room.
+## Keep only resident grass in the shared weather / interaction update.
+func add_wild_grass(parent: Node3D, bounds: Rect2, sample: Callable, seed_value: int) -> void:
+	var grass := GrassField.new()
+	grass.name = "InteractiveGrass"
+	grass.tree_entered.connect(_connect_grass.bind(grass))
+	grass.tree_exiting.connect(_disconnect_grass.bind(grass))
+	parent.add_child(grass)
+	grass.configure(bounds, sample, seed_value, 14.0, 0.21)
+
+
+func _connect_grass(grass: GrassField) -> void:
+	if not grass_fields.has(grass):
+		grass_fields.append(grass)
+
+
+func _disconnect_grass(grass: GrassField) -> void:
+	grass_fields.erase(grass)
+
 
 func set_snow_cover(amount: float) -> void:
 	amount = clampf(amount, 0.0, 1.0)
@@ -180,28 +253,35 @@ func set_snow_cover(amount: float) -> void:
 		material.set_shader_parameter("snow_cover", snow_cover)
 	projected_scenery.sync_snow(snow_cover)
 
-func _build_ground(tiles: Array, bounds: Rect2) -> void:
+func _build_ground(tiles: Array, bounds: Rect2, seed_value: int) -> void:
 	var material := ShaderMaterial.new()
-	material.shader = GROUND_SHADER
+	material.shader = FIELD_SHADER if ART.enabled() else GROUND_SHADER
 	material.set_shader_parameter("ground_noise_scale", ground_noise_scale)
 	_set_ground_surface(material, tiles, bounds)
 	_track_snow(material)
 	var field := Rect2(bounds.position / PIXELS_PER_UNIT, bounds.size / PIXELS_PER_UNIT)
 	var ground := MeshInstance3D.new()
 	ground.name = "BattleGround"
-	if backdrop_mesh == null or backdrop_bounds != field:
-		backdrop_mesh = _mountain_mesh(field)
+	if backdrop_mesh == null or backdrop_bounds != field or _voxel_backdrop != ART.enabled():
+		_voxel_backdrop = ART.enabled()
+		backdrop_mesh = RELIEF.arena(field, BACKDROP_EXTENT, BACKDROP_STEP, _mountain_height) \
+			if _voxel_backdrop else _mountain_mesh(field)
 		backdrop_bounds = field
 	ground.mesh = backdrop_mesh
 	ground.material_override = material
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	generated.add_child(ground)
-	_build_backdrop_props(field)
+	if ART.enabled():
+		PROPS.backdrop(generated, field, CATALOG.theme_for(grass_settings),
+				RELIEF.arena_height.bind(BACKDROP_EXTENT, BACKDROP_STEP, _mountain_height), practice, seed_value)
+	else:
+		_build_backdrop_props(field)
 
 func _set_ground_surface(material: ShaderMaterial, tiles: Array, bounds: Rect2) -> void:
 	var tile_size: Vector2 = tiles[0].rect.size if not tiles.is_empty() else bounds.size
 	var grid := Vector2i((bounds.size / tile_size).round())
-	var lookup := Image.create_empty(grid.x, grid.y, false, Image.FORMAT_RF)
+	var voxels := ART.enabled()
+	var lookup := Image.create_empty(grid.x, grid.y, false, Image.FORMAT_RGBAH if voxels else Image.FORMAT_RF)
 	var textures: Array[Texture2D] = [GRASS]
 	for tile: Dictionary in tiles:
 		var texture: Texture2D = tile.texture
@@ -211,27 +291,39 @@ func _set_ground_surface(material: ShaderMaterial, tiles: Array, bounds: Rect2) 
 	textures.sort_custom(func(a: Texture2D, b: Texture2D) -> bool:
 		return a != b and (a == GRASS or (b != GRASS and a.resource_path < b.resource_path)))
 	var layer_ids: Dictionary[Texture2D, int] = {}
+	var pigments: Dictionary[Texture2D, Color] = {}
+	var custom := false
 	for i in textures.size():
 		layer_ids[textures[i]] = i
+		if voxels:
+			var dye := CATALOG.ground_weights(textures[i], i)
+			pigments[textures[i]] = dye
+			custom = custom or dye.a > 0.0
 	for tile: Dictionary in tiles:
 		var texture: Texture2D = tile.texture
 		var tile_rect: Rect2 = tile.rect
 		var cell := Vector2i(((tile_rect.position - bounds.position) / tile_size).round())
 		if cell.x >= 0 and cell.y >= 0 and cell.x < grid.x and cell.y < grid.y:
-			lookup.set_pixelv(cell, Color(float(layer_ids[texture]), 0.0, 0.0))
-	var signature := ""
-	for texture in textures:
-		signature += str(texture.get_instance_id()) + ":"
-	if not terrain_sets.has(signature):
-		var images: Array[Image] = []
+			lookup.set_pixelv(cell, pigments[texture] if voxels else Color(float(layer_ids[texture]), 0.0, 0.0))
+	if voxels:
+		material.set_shader_parameter("region", CATALOG.theme_for(grass_settings).surface)
+		material.set_shader_parameter("practice", practice)
+		material.set_shader_parameter("arena", not streaming and not practice)
+		material.set_shader_parameter("arena_center", bounds.get_center() / PIXELS_PER_UNIT)
+	if not voxels or custom:
+		var signature := ""
 		for texture in textures:
-			images.append(_ground_image(texture))
-		var terrain := Texture2DArray.new()
-		if terrain.create_from_images(images) != OK:
-			push_error("Could not build the battle ground texture array")
-			return
-		terrain_sets[signature] = terrain
-	material.set_shader_parameter("terrain_layers", terrain_sets[signature])
+			signature += str(texture.get_instance_id()) + ":"
+		if not terrain_sets.has(signature):
+			var images: Array[Image] = []
+			for texture in textures:
+				images.append(_ground_image(texture))
+			var terrain := Texture2DArray.new()
+			if terrain.create_from_images(images) != OK:
+				push_error("Could not build the battle ground texture array")
+				return
+			terrain_sets[signature] = terrain
+		material.set_shader_parameter("terrain_layers", terrain_sets[signature])
 	material.set_shader_parameter("tile_lookup", ImageTexture.create_from_image(lookup))
 	material.set_shader_parameter("map_origin", bounds.position / PIXELS_PER_UNIT)
 	material.set_shader_parameter("cell_size", tile_size / PIXELS_PER_UNIT)
@@ -321,7 +413,9 @@ func _ground_image(texture: Texture2D) -> Image:
 	image.generate_mipmaps()
 	return image
 
-func _build_props(props: Array, parent: Node3D = null) -> void:
+func _build_props(props: Array, parent: Node3D, seed_value: int, tiles: Array, ring := Vector2.INF) -> void:
+	if ART.enabled():
+		props = PROPS.field_props(parent, projected_scenery, props, CATALOG.theme_for(grass_settings), seed_value, tiles, ring)
 	var foot_offsets: Dictionary[Texture2D, float] = {}
 	for source: Sprite2D in props:
 		var texture := source.texture
@@ -345,8 +439,22 @@ func _build_props(props: Array, parent: Node3D = null) -> void:
 		card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		if texture != null:
 			card.material_override = _prop_material(texture)
-		(parent if parent else generated).add_child(card, true)
+		parent.add_child(card, true)
 		projected_scenery.project(card, "Prop", _prop_material(texture), true)
+
+
+func show_objective(at: Vector3) -> void:
+	if not is_instance_valid(objective_prop):
+		objective_prop = PROPS.mount(self, projected_scenery, "common/crates", at, 0.43, -0.11, 0.54, 0.39)
+		objective_prop.name = "DefendedSupplies"
+	objective_prop.position = at
+
+
+func clear_objective() -> void:
+	if is_instance_valid(objective_prop):
+		projected_scenery.remove_scope(objective_prop)
+		objective_prop.queue_free()
+		objective_prop = null
 
 func _prop_material(texture: Texture2D) -> ShaderMaterial:
 	if not prop_materials.has(texture):

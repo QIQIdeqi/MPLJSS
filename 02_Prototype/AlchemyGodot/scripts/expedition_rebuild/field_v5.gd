@@ -1138,6 +1138,9 @@ func _make_arena_art(at: Vector2) -> Node3D:
 	var root:=Node3D.new()
 	_source_host.add_child(root)
 	root.position=Vector3(at.x*_art_unit,0,at.y*_art_unit)
+	if V5_ART.ART.enabled():
+		V5_ART.VOXELS.arena(root, _rift_arena.size * _art_unit, int(arena_gate.get("identity", 0)))
+		return root
 	var ground:=MeshInstance3D.new()
 	var plane:=PlaneMesh.new()
 	plane.size=_rift_arena.size*_art_unit
@@ -1269,6 +1272,7 @@ func finish(victory: bool) -> void:
 	else:
 		summary.get_node("Status").text="独立验证结果，不写入正式存档"
 		summary.get_node("Return").text=BINDINGS.label("interact") + " 退出试玩   ·   F6 原种子重开   ·   F7 换种子"
+	ENTRY_RESULTS.close_run(summary, &"greyford_wilds", 0)
 	$Interface/RunSettlement.show()
 
 func leave_run(to_menu := false) -> void:
