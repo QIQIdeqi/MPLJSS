@@ -52,6 +52,8 @@ func _ready() -> void:
 	if book == null or not book.validate().is_empty():
 		show_error("序章绘本无效，请返回开始界面检查剧情配置。")
 		return
+	if preload("res://scripts/hd2d/art_direction.gd").enabled():
+		preload("res://scripts/hd2d/book/binding.gd").install(self)
 	player.play(book)
 
 func _page_changed(index: int) -> void:

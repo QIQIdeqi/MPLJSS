@@ -1,6 +1,9 @@
 extends Node3D
 
 const QUALITY := preload("res://scripts/settings/quality_profile.gd")
+const ART_DIRECTION := preload("res://scripts/hd2d/art_direction.gd")
+const OUTDOOR_LIGHT := preload("res://scripts/hd2d/outdoor_light.gd")
+var lighting: OUTDOOR_LIGHT
 const WORLD_CAMERA_ZOOM := preload("res://scripts/world_camera_zoom.gd")
 const STREET_OFFSET := Vector3(0, 2.90, 6.24)
 const OVERVIEW_OFFSET := Vector3(0, 6.65, 3.84)
@@ -33,7 +36,7 @@ var _budget_time := 0.0
 var _last_light_density := -1.0
 var _last_dressing_density := -1.0
 
-func environment_setup(weather_name: String = "OutdoorWeather") -> void:
+func environment_setup(weather_name: String = "OutdoorWeather", fixed_sky := false, region := 0) -> void:
 	focus_strength = float(QUALITY.current().focus_strength)
 	atmosphere = Environment.new()
 	atmosphere.background_mode = Environment.BG_SKY
@@ -77,7 +80,11 @@ func environment_setup(weather_name: String = "OutdoorWeather") -> void:
 	add_child(camera)
 	weather = WEATHER.new()
 	weather.name = weather_name
+	weather.fixed_sky = fixed_sky
 	add_child(weather)
+	if ART_DIRECTION.enabled():
+		lighting = OUTDOOR_LIGHT.new()
+		lighting.install(self, region)
 
 func focus_play_area(nearest_depth: float, farthest_depth: float,
 		near_clearance: float = 1.65, far_clearance: float = 2.65) -> void:
@@ -85,6 +92,9 @@ func focus_play_area(nearest_depth: float, farthest_depth: float,
 	lens.dof_blur_far_distance = farthest_depth + far_clearance
 
 func build_horizon() -> void:
+	if lighting:
+		OUTDOOR_LIGHT.horizon(self)
+		return
 	for i in 3:
 		var surface := SurfaceTool.new()
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -154,6 +164,17 @@ func update_time_of_day(delta: float) -> void:
 	var dawn := smoothstep(DAWN_AT_SECONDS, DAY_CYCLE_SECONDS, cycle_time)
 	dusk_amount = twilight * (1.0 - after_dusk)
 	night_amount = after_dusk * (1.0 - dawn)
+	_update_dressing_budget(delta)
+	for i in local_lights.size():
+		if not is_instance_valid(local_lights[i]) or not local_lights[i].visible:
+			continue
+		if lighting and local_lights[i].has_meta("quality_ambient_lamp"):
+			local_lights[i].light_energy = lighting.lamp_energy(self, i)
+		else:
+			local_lights[i].light_energy = (0.28 + 0.92 * dusk_amount + 1.18 * night_amount) * (0.93 + 0.07 * sin(clock * (3.0 + i)))
+	if lighting:
+		lighting.update(self, delta)
+		return
 	var clouds := weather.cloud_cover
 	sun.light_energy = (0.95 - 0.56 * dusk_amount - 0.90 * night_amount) * (1.0 - clouds * 0.64) + weather.flash
 	sun.light_color = Color("#fff0d0").lerp(Color("#ffa976"), dusk_amount).lerp(Color("#94b5ff"), maxf(night_amount, weather.flash))
@@ -165,11 +186,6 @@ func update_time_of_day(delta: float) -> void:
 	sky_material.ground_horizon_color = sky_material.sky_horizon_color
 	atmosphere.fog_light_color = sky_material.sky_horizon_color
 	atmosphere.fog_density = 0.007 + clouds * 0.018
-	_update_dressing_budget(delta)
-	for i in local_lights.size():
-		if not is_instance_valid(local_lights[i]) or not local_lights[i].visible:
-			continue
-		local_lights[i].light_energy = (0.28 + 0.92 * dusk_amount + 1.18 * night_amount) * (0.93 + 0.07 * sin(clock * (3.0 + i)))
 
 
 

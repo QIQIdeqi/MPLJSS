@@ -2,6 +2,10 @@
 
 用 Godot 4.7.2 Standard 导入本目录的 `project.godot`，按 F5 从开始界面运行。
 
+**HD-2D 美术分支**　主菜单右下角可在体素版与经典版之间切换。设置与存档分开保存。命令行运行 `godot --path . -- --classic-art` 或 `godot --path . -- --hd2d-art` 可临时锁定一套画面。回到菜单后不带强制参数重新启动，即恢复之前的选择。
+
+[美术手册](../../00_Doc/美术/HD2D/Art_Bible.md) · [制作和重建](Docs/HD2D美术制作.md) · [程序化战场](scripts/hd2d/regions/README.md) · [特效与预警](scripts/hd2d/combat/README.md) · [验收记录](../../04_工具与协作/AgentTeam/2026-12-15_HD2D美术升级验收.md)
+
 直接从命令行试玩时，拉取更新后先在本目录运行 `godot --headless --import`，等资源导入完成再运行 `godot`。封面和村庄使用不同的资源，验证进村需从开始界面经过序章，或用已完成序章的存档选择「继续游戏」。
 
 - 主菜单「技能测试场」直接打开五槽测试面板，选招即生效。配置只在本次练习有效。[技能测试场操作](#技能测试场)

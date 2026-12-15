@@ -33,6 +33,9 @@ func _make_prop_128(parent: Node3D, prop_name: String, file_name: String, pos: V
 func _make_sprite_128(parent: Node3D, node_name: String, tex: Texture2D, pos: Vector3, cast_shadows: bool) -> Sprite3D:
 	var s := Sprite3D.new()
 	s.name = node_name
+	# Godot renames repeated siblings to @Sprite3D@…; retain the authored
+	# role for the optional volumetric representation.
+	s.set_meta(&"village_source", node_name)
 	s.pixel_size = PIXEL_SIZE_128 # Guardrail 2: strictly locked 128 px/u
 	if tex != null:
 		s.texture = tex
@@ -49,15 +52,20 @@ func _make_sprite_128(parent: Node3D, node_name: String, tex: Texture2D, pos: Ve
 
 
 func _add_contact_shadow(parent: Node3D, w: float, d: float) -> void:
-	var tex := _load_block1_tex("contact_shadow.png")
-	if tex == null:
-		return
+	contact_shadow(parent, w, d, 0.012)
+
+
+static func contact_shadow(parent: Node3D, w: float, d: float, y_offset: float) -> void:
+	# These soft footprints are linearly filtered and never use mipmaps.
+	# Share the imported texture without writing to its backing Image during
+	# an in-tree build or when prebuilding the same village on a worker.
+	var tex := preload("res://art/village_v2/block1_sw/contact_shadow.png")
 	var s := Sprite3D.new()
 	s.name = "ContactShadow"
 	s.texture = tex
 	s.pixel_size = w / maxf(1.0, float(tex.get_width()))
 	s.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
-	s.position = Vector3(0.0, 0.012, 0.0)
+	s.position = Vector3(0.0, y_offset, 0.0)
 	s.scale = Vector3(1.0, d / maxf(0.01, w * (float(tex.get_height()) / maxf(1.0, float(tex.get_width())))), 1.0)
 	s.shaded = false
 	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -106,6 +114,11 @@ func _load_block1_tex(file_name: String) -> Texture2D:
 	var tex: Texture2D = null
 	if ResourceLoader.exists(res_path):
 		tex = load(res_path) as Texture2D
+	# The imported terrain tiles already include the full mip chain and
+	# never need a sprite baseline. Don't read them back during prebuild.
+	if tex != null and file_name.begins_with("tile_"):
+		texture_cache[file_name] = tex
+		return tex
 	var img: Image = tex.get_image() if tex != null else null
 	if img == null:
 		var abs_path := ProjectSettings.globalize_path(res_path)
@@ -114,6 +127,8 @@ func _load_block1_tex(file_name: String) -> Texture2D:
 	if img == null or img.is_empty():
 		push_error("Missing V2 texture: " + res_path)
 		return null
+	if img.is_compressed() or not img.has_mipmaps():
+		img = img.duplicate()
 	if img.is_compressed():
 		img.decompress()
 	# Source PNGs may not have import sidecars yet; keep the same filtering contract in F6 and exports.

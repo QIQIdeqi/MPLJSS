@@ -7,6 +7,7 @@ extends Node3D
 const ANCHORS_PATH := "res://art/village_v2/farm_crops/anchors.json"
 const CROP_DIR := "res://art/village_v2/farm_crops/"
 const BLOCK1_DIR := "res://art/village_v2/block1_sw/"
+const GEOMETRY := preload("res://scripts/village_v2_geometry.gd")
 const CARD_TILT_DEG := -27.0
 const BED_Y := 0.028
 const BERM_TOP_Y := 0.044
@@ -131,6 +132,11 @@ func _load_texture(res_path: String, compute_foot_pad: bool = false) -> Texture2
 	var tex: Texture2D = null
 	if ResourceLoader.exists(res_path):
 		tex = load(res_path) as Texture2D
+	# Crop sockets come from anchors.json. Farm tiles and crops ship with
+	# mipmaps, so every bed can use the same texture without a GPU readback.
+	if tex != null and not compute_foot_pad:
+		_tex_cache[res_path] = tex
+		return tex
 	var img: Image = tex.get_image() if tex != null else null
 	if img == null:
 		var abs_path := ProjectSettings.globalize_path(res_path)
@@ -139,6 +145,9 @@ func _load_texture(res_path: String, compute_foot_pad: bool = false) -> Texture2
 	if img == null or img.is_empty():
 		push_error("VillageV2FarmEdgeSample: missing texture " + res_path)
 		return null
+	# In headless builds get_image() can alias the resource's backing Image.
+	if img.is_compressed() or not img.has_mipmaps():
+		img = img.duplicate()
 	if img.is_compressed():
 		img.decompress()
 	if not img.has_mipmaps():
@@ -235,7 +244,6 @@ func _build_crops(corners: PackedVector3Array, config: Dictionary = {}) -> void:
 	var pixel_size := 1.0 / ppu
 	var alpha_thresh := float(_anchor_data.get("alpha_threshold", 0.46))
 	var items: Dictionary = _anchor_data.get("items", {})
-	var shadow_tex := _load_texture(BLOCK1_DIR + "contact_shadow.png")
 	var crop_specs: Array = config.get("crop_layout", CROP_LAYOUT)
 	var crop_scale: float = config.get("crop_scale", 0.72)
 
@@ -276,11 +284,10 @@ func _build_crops(corners: PackedVector3Array, config: Dictionary = {}) -> void:
 		holder.add_child(sprite)
 		_crop_sprites.append(sprite)
 
-		if shadow_tex != null:
-			var canvas_arr: Array = info.get("canvas_px", [44.0, 44.0])
-			var foot_w := clampf((float(canvas_arr[0]) / ppu) * 0.72, 0.18, 0.34)
-			var foot_d := clampf(foot_w * 0.45, 0.09, 0.16)
-			_add_contact_shadow(holder, shadow_tex, foot_w, foot_d, 0.003)
+		var canvas_arr: Array = info.get("canvas_px", [44.0, 44.0])
+		var foot_w := clampf((float(canvas_arr[0]) / ppu) * 0.72, 0.18, 0.34)
+		var foot_d := clampf(foot_w * 0.45, 0.09, 0.16)
+		GEOMETRY.contact_shadow(holder, foot_w, foot_d, 0.003)
 
 
 func _build_fence_and_collision(corners: PackedVector3Array, _host: Node3D, config: Dictionary = {}) -> void:
@@ -306,7 +313,6 @@ func _build_fence_and_collision(corners: PackedVector3Array, _host: Node3D, conf
 	var post_mat := _make_pixel_mat(BLOCK1_DIR + "tile_bridge_plank.png", Color("#b89d7d"), true, Vector3.ONE * 1.2)
 	var rail_mat := _make_pixel_mat(BLOCK1_DIR + "tile_bridge_plank.png", Color("#d4bc9c"), true, Vector3.ONE * 1.1)
 	var collar_mat := _make_pixel_mat(BLOCK1_DIR + "tile_dirt_road.png", Color("#9f896c"), true, Vector3.ONE * 1.4)
-	var shadow_tex := _load_texture(BLOCK1_DIR + "contact_shadow.png")
 
 	# Fence line sits slightly inside the roadside edge (north) with optional west & east returns.
 	var nw := _sample_plot(corners, side_inset, depth_inset, 0.0)
@@ -363,12 +369,11 @@ func _build_fence_and_collision(corners: PackedVector3Array, _host: Node3D, conf
 		collar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		fence_group.add_child(collar)
 
-		if shadow_tex != null:
-			var foot := Node3D.new()
-			foot.name = "PostShadow_%d" % i
-			foot.position = Vector3(p.x, 0.0, p.z)
-			fence_group.add_child(foot)
-			_add_contact_shadow(foot, shadow_tex, 0.16, 0.10, 0.031)
+		var foot := Node3D.new()
+		foot.name = "PostShadow_%d" % i
+		foot.position = Vector3(p.x, 0.0, p.z)
+		fence_group.add_child(foot)
+		GEOMETRY.contact_shadow(foot, 0.16, 0.10, 0.031)
 
 	# Double horizontal rails along enabled spans.
 	var spans := []
@@ -442,7 +447,6 @@ func _build_pebbles_and_tufts(corners: PackedVector3Array, config: Dictionary = 
 
 	# Small grounded grass tufts tucked along corners & fence feet (never protruding onto road).
 	var tuft_tex := _load_texture(BLOCK1_DIR + "prop_bank_bush.png", true)
-	var shadow_tex := _load_texture(BLOCK1_DIR + "contact_shadow.png")
 	if tuft_tex != null:
 		var foot_pad := float(tuft_tex.get_meta("foot_padding_px", 0.0))
 		var visible_h := maxf(1.0, float(tuft_tex.get_height()) - foot_pad) / 128.0
@@ -475,8 +479,7 @@ func _build_pebbles_and_tufts(corners: PackedVector3Array, config: Dictionary = 
 			sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			holder.add_child(sp)
 
-			if shadow_tex != null:
-				_add_contact_shadow(holder, shadow_tex, 0.20, 0.11, 0.004)
+			GEOMETRY.contact_shadow(holder, 0.20, 0.11, 0.004)
 
 
 func _make_oriented_box(node_name: String, a: Vector3, b: Vector3, width: float, height: float, mat: Material) -> MeshInstance3D:
@@ -506,20 +509,6 @@ func _make_oriented_collider(body_name: String, a: Vector3, b: Vector3, width: f
 	col.shape = shape
 	body.add_child(col)
 	return body
-
-
-func _add_contact_shadow(parent: Node3D, shadow_tex: Texture2D, w: float, d: float, y_offset: float) -> void:
-	var s := Sprite3D.new()
-	s.name = "ContactShadow"
-	s.texture = shadow_tex
-	s.pixel_size = w / maxf(1.0, float(shadow_tex.get_width()))
-	s.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
-	s.position = Vector3(0.0, y_offset, 0.0)
-	s.scale = Vector3(1.0, d / maxf(0.01, w * (float(shadow_tex.get_height()) / maxf(1.0, float(shadow_tex.get_width())))), 1.0)
-	s.shaded = false
-	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	parent.add_child(s)
 
 
 func _emit_quad_up(st: SurfaceTool, v0: Vector3, v1: Vector3, v2: Vector3, v3: Vector3, uv0: Vector2, uv1: Vector2, uv2: Vector2, uv3: Vector2) -> void:

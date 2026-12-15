@@ -1,6 +1,7 @@
 extends CharacterBody2D
 
 const HAZARD_INK := preload("res://scripts/fx/hazard_ground_ink.gd")
+const CHARACTER_ART := preload("res://scripts/hd2d/character_art.gd")
 
 enum Kind { SKELETON, BAT, SPIDER, WOLF, SLIME, MUSHROOM, WATER_SPIRIT }
 enum State { CHASE, WINDUP, STRIKE, RECOVER }
@@ -29,7 +30,7 @@ const HURT_SECONDS := 0.18
 const HIT_FLASH_SECONDS := 0.1
 const HIT_FLASH_TINT := Color(2.0, 0.18, 0.16, 1.0)
 const HIT_FLASH_SHADER := preload("res://shaders/monster_hit_flash_2d.gdshader")
-const REACTIONS := [
+const CLASSIC_REACTIONS := [
 	preload("res://art/enemies/reactions/skeleton.png"),
 	preload("res://art/enemies/reactions/bat.png"),
 	preload("res://art/enemies/reactions/spider.png"),
@@ -69,6 +70,8 @@ var tagged := false
 var hop_blocked := false
 var art: Sprite2D
 var movement_atlas: Texture2D
+var REACTIONS: Array = CLASSIC_REACTIONS
+var _matched_reactions := false
 var reaction_facing := 0
 var hurt_left := 0.0
 var dying := false
@@ -107,7 +110,9 @@ func windup_length() -> float:
 func setup(enemy_kind: int, bounds: Rect2, atlas: Texture2D) -> void:
 	travel_bounds = bounds.grow(-14.0)
 	kind = enemy_kind as Kind
-	movement_atlas = atlas
+	movement_atlas = CHARACTER_ART.movement(enemy_kind, atlas)
+	_matched_reactions = movement_atlas != atlas
+	REACTIONS = CHARACTER_ART.reactions() if _matched_reactions else CLASSIC_REACTIONS
 	collision_layer = 4
 	collision_mask = 0 if kind == Kind.BAT else 1
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
@@ -121,7 +126,7 @@ func setup(enemy_kind: int, bounds: Rect2, atlas: Texture2D) -> void:
 	flash_material.shader = HIT_FLASH_SHADER
 	art.material = flash_material
 	art.name = "Art"
-	art.texture = atlas
+	art.texture = movement_atlas
 	art.hframes = 4
 	art.vframes = 4
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -300,8 +305,10 @@ func show_reaction_frame(row: int, frame: int) -> void:
 		art.texture = REACTIONS[kind]
 		art.hframes = 6
 		art.vframes = 2
-		art.offset.y = -36 if kind == Kind.WATER_SPIRIT else -34
-	art.scale = Vector2.ONE * REACTION_SCALES[kind][row] * _body_scale
+		art.offset.y = -36 if kind == Kind.WATER_SPIRIT and not _matched_reactions else -34
+	# The new action and reaction sheets are painted at the same scale.
+	var frame_scale: float = ART_SCALE if _matched_reactions else REACTION_SCALES[kind][row]
+	art.scale = Vector2.ONE * frame_scale * _body_scale
 	art.flip_h = reaction_facing == 3
 	art.frame_coords = Vector2i(REACTION_DIRECTION[reaction_facing] * 2 + frame, row)
 

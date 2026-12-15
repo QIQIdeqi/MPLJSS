@@ -5,6 +5,11 @@ extends "res://scripts/expedition_rebuild/scenery_v3.gd"
 const SURFACE := preload("res://scripts/expedition_rebuild/terrain_surface_v5.gd")
 const QUALITY := preload("res://scripts/settings/quality_profile.gd")
 const ELDER_OAK := preload("res://scripts/expedition_rebuild/elder_oak_v5.gd")
+const ART := preload("res://scripts/hd2d/art_direction.gd")
+const PROPS := preload("res://scripts/hd2d/regions/props.gd")
+const VOXELS := preload("res://scripts/hd2d/regions/wilds.gd")
+const RELIEF := preload("res://scripts/hd2d/regions/relief.gd")
+const WILD_SHADER := preload("res://shaders/hd2d/regions_wilds.gdshader")
 
 const TRAIL_PAINT := preload("res://scripts/projected_scenery/trail_paint.gd")
 const BOUNDARY := preload("res://scripts/expedition_rebuild/natural_boundary_v5.gd")
@@ -25,11 +30,13 @@ var _paint_path := PackedFloat32Array()
 var _ford_tiles := PackedFloat32Array()
 var _phase := 0
 var _mark_index := 0
+var _post_index := 0
 var _prop_index := 0
 var _boundary: Dictionary
 var _grove_index := 0
 var _prepared: Dictionary
 var _prepared_marks: Dictionary
+var _low_voxels := {}
 
 const FADE_SURFACE := preload("res://art/expedition_rebuild/obstacles_v5/landform_fade.gdshader")
 
@@ -101,7 +108,8 @@ static func prepare_ground(chunk: Dictionary, art_unit := 0.0) -> Dictionary:
 	if art_unit > 0.0:
 		data.surface = painter._surface_arrays(art_unit)
 		data.marks = painter._prepare_marks(art_unit)
-		data.boundary = BOUNDARY.prepare(chunk, data.wet, art_unit)
+		data.boundary = VOXELS.prepare(chunk, data.wet, art_unit, data.paths) if ART.enabled() \
+				else BOUNDARY.prepare(chunk, data.wet, art_unit)
 	return data
 
 
@@ -163,7 +171,7 @@ func paint_next() -> bool:
 			var data := _prepared if not _prepared.is_empty() else _ground_arrays()
 			_wet = data.wet
 			_paint_path = data.paths
-			_terrain_surface(ImageTexture.create_from_image(Image.create_from_data(_grid.x, _grid.y, false, Image.FORMAT_RGBA8, data.pixels)), data.get("surface", []))
+			_terrain_surface(ImageTexture.create_from_image(Image.create_from_data(_grid.x, _grid.y, false, Image.FORMAT_RGBA8, data.pixels)), data.get("surface", []), data.chasm)
 			_boundary = data.get("boundary", {})
 			_prepared = {}
 		1:
@@ -174,6 +182,13 @@ func paint_next() -> bool:
 				_paint_mark(marks[_mark_index], _mark_index)
 				_prepared_marks.erase(_mark_index)
 				_mark_index += 1
+				return false
+			if ART.enabled() and _post_index < _boundary.posts.size():
+				var post: Dictionary = _boundary.posts[_post_index]
+				var size: Vector3 = post.size
+				if not post.has("shelf") or QUALITY.keep(post.shelf, QUALITY.current().ambient_density):
+					PROPS.mount(_host, (_host as PaintRoot).projection, post.model, post.at, size.y, post.yaw, size.x, size.z)
+				_post_index += 1
 				return false
 		3:
 			var props: Array = _map.get("dressing_props", [])
@@ -187,7 +202,19 @@ func paint_next() -> bool:
 			if not _paint_grove_batch():
 				return false
 		6:
-			_scatter_low_cover()
+			if ART.enabled():
+				VOXELS.understory(_low_voxels, _boundary.clumps)
+				VOXELS.shore(_low_voxels, _boundary.verge, _biome)
+				var world := _host.get_parent()
+				if world.has_method("register_surface_mesh") and world.get("landscape"):
+					var area := Rect2(_origin * _unit, _chunk_bounds.size * _unit)
+					world.landscape.add_wild_grass(_host, area,
+							VOXELS.grass_floor.bind(_terrain_grid, _wet, _paint_path, _unit), _chunk_seed)
+			else:
+				_scatter_low_cover()
+			if not _low_voxels.is_empty():
+				PROPS.flush(_host, _low_voxels, _chunk_bounds.size.x * _unit / 3.0)
+				_low_voxels.clear()
 		7:
 			var gate: Dictionary = _map.get("boss_gate", {})
 			if not gate.is_empty():
@@ -255,7 +282,55 @@ func _ground_arrays() -> Dictionary:
 				var r := ((Vector2(x+.5,y+.5)-center)/radii).length()
 				if r < 1.2:
 					pixels[idx*4] = roundi(lerpf(130.0,124.0,smoothstep(.45,1.2,r)))
-	return {"pixels":pixels, "wet":_wet, "paths":_paint_path}
+	if ART.enabled() and _map.get("major_event", false) and not _map.sites.is_empty():
+		_court_floor(pixels, _map.sites[0])
+	var cut := PackedByteArray()
+	if _map.get("canyon", false):
+		# Full range UNORM for the two legal masks. The worker only touches
+		# packed bytes, the main thread only uploads the finished image.
+		var gorge: PackedByteArray = _terrain_grid.gorge
+		var bridge: PackedByteArray = _terrain_grid.bridge
+		cut.resize(_cells.size() * 2)
+		for i in _cells.size():
+			cut[2*i] = 255 if gorge[i] else 0
+			cut[2*i+1] = 255 if bridge[i] else 0
+	return {"pixels":pixels, "wet":_wet, "paths":_paint_path, "chasm":cut}
+
+
+func _court_sockets(site: Dictionary) -> PackedVector3Array:
+	# Match the hub and three event pads even when the layout rotates.
+	var result := PackedVector3Array()
+	var centers := PackedVector2Array([site.position])
+	centers.append_array(PackedVector2Array(site.placements))
+	for i in mini(4,centers.size()):
+		var at := (centers[i]-_origin)*_unit
+		var radius := float(site.hub_radius if i == 0 else site.pad_radius) * (0.91 if i == 0 else 0.73)
+		result.append(Vector3(at.x,at.y,radius*_unit))
+	result.resize(4)
+	return result
+
+
+func _court_floor(pixels: PackedByteArray, site: Dictionary) -> void:
+	# Three Yards and Reinforcement Keep have a real hub and three reserved
+	# encounter pads. Paint only those sockets and cut off at the walk mask.
+	var centers := PackedVector2Array([site.position])
+	centers.append_array(PackedVector2Array(site.placements))
+	for i in centers.size():
+		var at := (centers[i] - _origin) / _cell
+		var radius := float(site.hub_radius if i == 0 else site.pad_radius) / _cell * (0.91 if i == 0 else 0.73)
+		for z in range(maxi(2, floori(at.y-radius)), mini(_grid.y-2, ceili(at.y+radius))):
+			for x in range(maxi(2, floori(at.x-radius)), mini(_grid.x-2, ceili(at.x+radius))):
+				var j := z*_grid.x+x
+				if not _cells[j]:
+					continue
+				var point := (Vector2(x+0.5,z+0.5)-at).abs() / radius
+				var depth := maxf(maxf(point.x,point.y), (point.x+point.y) * 0.7071)
+				# Send distance through G, so the pavement can carry an inset
+				# course without meshes, world-space decals or visual drift.
+				var value := 1.0 - smoothstep(0.79, 1.0, depth)
+				pixels[j*4+1] = maxi(pixels[j*4+1], roundi((1.0-depth)*255))
+				_paint_path[j] = maxf(_paint_path[j], value)
+
 
 func _paint_feature_field() -> void:
 	_paint_path.resize(_cells.size())
@@ -386,34 +461,38 @@ func _surface_arrays(unit: float) -> Array:
 	return arrays
 
 
-func _terrain_surface(cartography: ImageTexture, arrays: Array) -> void:
-	if _chunk_shader == null:
+func _terrain_surface(cartography: ImageTexture, arrays: Array, cells: PackedByteArray) -> void:
+	var voxels := ART.enabled()
+	if not voxels and _chunk_shader == null:
 		_chunk_shader = Shader.new()
 		_chunk_shader.code = _ground_shader_source()
 	var mat := ShaderMaterial.new()
-	mat.shader = _chunk_shader
+	mat.shader = WILD_SHADER if voxels else _chunk_shader
 	if _map.get("canyon", false):
 		# Full-range UNORM is essential: a filtered 0/1 byte mask collapses
 		# the painted rim back to hard steps on fixed-precision samplers.
-		if _gorge_shader == null:
-			_gorge_shader = Shader.new()
-			_gorge_shader.code = _ground_shader_source(true)
-		mat.shader = _gorge_shader
-		var cells := PackedByteArray()
-		cells.resize(_grid.x * _grid.y * 2)
-		for i in _map.grid.gorge.size():
-			cells[2*i] = 255 if _map.grid.gorge[i] else 0
-			cells[2*i+1] = 255 if _map.grid.bridge[i] else 0
+		if voxels:
+			mat.set_shader_parameter("canyon", true)
+		else:
+			if _gorge_shader == null:
+				_gorge_shader = Shader.new()
+				_gorge_shader.code = _ground_shader_source(true)
+			mat.shader = _gorge_shader
 		var cut := Image.create_from_data(_grid.x, _grid.y, false, Image.FORMAT_RG8, cells)
 		mat.set_shader_parameter("chasm", ImageTexture.create_from_image(cut))
 	mat.set_shader_parameter("cartography", cartography)
-	mat.set_shader_parameter("meadow", GRASS)
-	mat.set_shader_parameter("dirt", DIRT)
-	mat.set_shader_parameter("stones", STONE)
-	mat.set_shader_parameter("scree", SLATE_CAP)
-	mat.set_shader_parameter("cliff_face", SLATE_FACE)
-	mat.set_shader_parameter("has_cliffs", _terrain_grid.get("elevation_kind","") == "terrace")
-	mat.set_shader_parameter("planks", WOOD)
+	if voxels:
+		mat.set_shader_parameter("ford_along_z", _map.get("bridge_axis", Vector2i.RIGHT) == Vector2i.DOWN)
+		if _map.get("major_event",false) and not _map.sites.is_empty():
+			mat.set_shader_parameter("courts",_court_sockets(_map.sites[0]))
+	else:
+		mat.set_shader_parameter("meadow", GRASS)
+		mat.set_shader_parameter("dirt", DIRT)
+		mat.set_shader_parameter("stones", STONE)
+		mat.set_shader_parameter("scree", SLATE_CAP)
+		mat.set_shader_parameter("cliff_face", SLATE_FACE)
+		mat.set_shader_parameter("has_cliffs", _terrain_grid.get("elevation_kind","") == "terrace")
+		mat.set_shader_parameter("planks", WOOD)
 	var span := _chunk_bounds.size * _unit
 	mat.set_shader_parameter("field_size", span)
 	mat.set_shader_parameter("chunk_origin", _origin * _unit)
@@ -422,6 +501,8 @@ func _terrain_surface(cartography: ImageTexture, arrays: Array) -> void:
 		look = 1.0
 	elif _biome in ["maze","forest","woodland","woods"]:
 		look = 2.0
+	elif voxels and _biome == "three_yards":
+		look = 5.0
 	elif _biome in ["fishbone","road","trade","three_yards"]:
 		look = 3.0
 	elif _biome == "reinforcement_keep":
@@ -434,7 +515,7 @@ func _terrain_surface(cartography: ImageTexture, arrays: Array) -> void:
 	else:
 		mesh = PlaneMesh.new()
 		mesh.size = span
-	var m := _mesh(mesh, Vector3(span.x * 0.5, -0.032, span.y * 0.5), mat, "ContinuousWalkMaskGround")
+	var m := _mesh(mesh, Vector3(span.x * 0.5, -0.004 if voxels else -0.032, span.y * 0.5), mat, "ContinuousWalkMaskGround")
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if _host.get_parent().has_method("register_surface_mesh"):
 		_host.get_parent().register_surface_mesh(m)
@@ -612,6 +693,14 @@ func _paint_mark(world_mark: Dictionary, index: int) -> void:
 	var main: Vector2 = mark.center
 	var k := String(mark.get("kind", ""))
 	if k in ["giant_tree","giant_oak"]:
+		if ART.enabled():
+			var size: Vector2 = mark.bounds.size * _unit
+			var elder := PROPS.mount(_host, (_host as PaintRoot).projection, "regions/elder",
+					_at(main, 0.0), 4.62 * _unit / 0.01, 0.0, size.x * 1.08, size.y * 1.12)
+			elder.name = "ElderOak"
+			elder.set_meta("source_kind", k)
+			elder.set_meta("ground_support_points", PackedVector2Array([main]))
+			return
 		var oak := ELDER_OAK.new()
 		oak.mount(_host,(_host as PaintRoot).projection,mark,_unit)
 		oak.anchor.position = _at(main,0.0)
@@ -640,9 +729,57 @@ func _paint_mark(world_mark: Dictionary, index: int) -> void:
 
 
 func _card(at: Vector2, texture: Texture2D, height: float, tint: Color) -> void:
+	if ART.enabled():
+		_voxel_at(at, texture, height)
+		return
 	super._card(at, texture, height, tint)
 	if texture in [OAK, PINE_A, PINE_B, PINE_C, ROCK]:
 		(_host as PaintRoot).projection.project(_host.get_child(-1) as Sprite3D, "stone" if texture==ROCK else "canopy")
+
+
+func _voxel_at(at: Vector2, texture: Texture2D, height: float) -> void:
+	var g := Vector2i((at / _cell).floor())
+	if not _contains(g):
+		return
+	var index := g.x + g.y * _grid.x
+	var key := PROPS.CATALOG.stamp(_chunk_seed, at + _origin, texture.resource_path)
+	var yaw := float(key & 127) * TAU / 128.0
+	var pos := _at(at, 0.0)
+	if _cells[index]:
+		# Only the low meadow understory may occupy a walkable cell.
+		if texture == BUSH and _wet[index] < 0.20:
+			var low: String = ["common/flowers", "common/bush", "common/foxglove"][(key >> 7) % 3]
+			PROPS.collect(_low_voxels, low, pos, minf(0.235, height * 0.54), yaw)
+		return
+	# Groves already participate in site selection. A separate terrain mark
+	# can also seed an isolated pine or outcrop on the very same rock cap.
+	# Reserve the post plus the decorative prop's contact radius in XZ.
+	for post: Dictionary in _boundary.posts:
+		var p: Vector3 = post.at
+		if Vector2(p.x - pos.x, p.z - pos.z).length_squared() < 1.45 * 1.45:
+			return
+	var levels: PackedFloat32Array = _boundary.levels
+	pos.y = maxf(pos.y - 0.012, levels[index] - 0.025)
+	var id := "common/pine"
+	if texture == ROCK:
+		id = "common/bank" if key & 128 else "common/rock"
+		# Outcrops have a 36 px clear apron. Keep the contact below that
+		# radius at a route edge and allow larger stones on deeper shelves.
+		var deep := _occupied_for_art(at, 68.0)
+		height = minf(0.94 if deep else 0.52, height * 0.64)
+		var width := 1.21 if deep else 0.68
+		PROPS.mount(_host, (_host as PaintRoot).projection, id, pos, height, yaw, width, width * 0.73)
+		return
+	if texture == BUSH:
+		id = "common/bush"
+		height = minf(height, 0.44)
+	elif texture == PINE_A:
+		id = "common/pine_c"
+	elif texture == PINE_B:
+		id = "common/pine_b"
+	elif texture == OAK:
+		id = "common/oak"
+	PROPS.mount(_host, (_host as PaintRoot).projection, id, pos, height, yaw)
 
 
 func _occupied_for_art(p: Vector2, radius: float) -> bool:
@@ -663,6 +800,9 @@ func _paint_plain_prop(prop: Dictionary) -> void:
 	var footprint: Vector2 = prop.bounds.size * _unit
 	var dimensions := Vector2(footprint.y,footprint.x) if prop.vertical else footprint
 	var floor_at := func(x: float, z: float) -> float: return _base_offset(anchor,x,z)
+	if ART.enabled() and VOXELS.trail(anchor, (_host as PaintRoot).projection, prop.kind,
+			dimensions, floor_at, PROPS.CATALOG.stamp(_chunk_seed, prop.center, prop.kind)):
+		return
 	TRAIL_PAINT.new().paint(anchor, (_host as PaintRoot).projection, prop.kind,
 			dimensions, floor_at, hash([_chunk_seed, prop.center, prop.kind]))
 
@@ -707,9 +847,22 @@ func _understory_ok(local: Vector2) -> bool:
 func _mount_boundary() -> void:
 	# Neighbours arrive prebuilt by ChunkJob. Only the synchronous entry
 	# path (or an unprepared diagnostic chunk) computes a surface here.
+	var paint_root := _host as PaintRoot
+	if ART.enabled():
+		if _boundary.is_empty():
+			_boundary = VOXELS.prepare(_map, _wet, _unit, _paint_path)
+		paint_root.relief_material = RELIEF.mount(_host, _boundary, paint_root.projection.occluded_coverage)
+		if not _boundary.ford.is_empty():
+			# Private render grid with the exact same heights. Grass sampling
+			# uses its deck mask too, without touching the original chunk.
+			_terrain_grid = _boundary.ford
+		if _boundary.has("crossing"):
+			VOXELS.bridge(_host, paint_root.projection, _terrain_grid, _boundary.crossing, _unit)
+		_boundary = {"groves": _boundary.groves, "levels": _boundary.levels,
+				"verge": _boundary.verge, "posts": _boundary.posts, "clumps": _boundary.clumps}
+		return
 	if _boundary.is_empty():
 		_boundary = BOUNDARY.prepare(_map, _wet, _unit)
-	var paint_root := _host as PaintRoot
 	paint_root.relief_material = BOUNDARY.mount_painted(_host, _boundary,
 		paint_root.projection.occluded_coverage)
 	_boundary = {"groves":_boundary.groves}
@@ -725,10 +878,16 @@ func _paint_grove_batch() -> bool:
 		var style := groves[_grove_index + 1]
 		var pine: Texture2D = [PINE_A,PINE_B,PINE_C][int(style.y)]
 		var tint := Color("#a6b594").lerp(Color("#839871"), style.z)
-		super._card(Vector2(foot.x,foot.z) / _unit, pine, style.x, tint)
-		var sprite := _host.get_child(-1) as Sprite3D
-		sprite.position.y += foot.y
-		(_host as PaintRoot).projection.project(sprite, "canopy")
+		if ART.enabled():
+			# The legacy projection uses cell corners. Centre the voxel roots
+			# on the exact supporting rock to avoid floating over the next step.
+			var centre := Vector2(foot.x, foot.z) / _unit + Vector2.ONE * _cell * 0.5
+			_voxel_at(centre, pine, style.x)
+		else:
+			super._card(Vector2(foot.x,foot.z) / _unit, pine, style.x, tint)
+			var sprite := _host.get_child(-1) as Sprite3D
+			sprite.position.y += foot.y
+			(_host as PaintRoot).projection.project(sprite, "canopy")
 		_grove_index += 2
 	return _grove_index == groves.size()
 
@@ -828,6 +987,7 @@ func _scatter_low_cover() -> void:
 		clumps.append(Vector2(_visual_rng.randf_range(100,_chunk_bounds.size.x-100), _visual_rng.randf_range(100,_chunk_bounds.size.y-100)))
 	var blades: Array[SurfaceTool] = []
 	var blade_totals := [0,0,0]
+	var deck: PackedByteArray = _terrain_grid.get("bridge", PackedByteArray())
 	for lane in 3:
 		var section := SurfaceTool.new()
 		section.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -841,7 +1001,8 @@ func _scatter_low_cover() -> void:
 			var key := Vector2i((local/_cell).floor())
 			if not _chunk_bounds.grow(-70).has_point(local) or not _is_open(key):
 				continue
-			if _wet[key.y*_grid.x+key.x] > .20 or (_map.get("canyon",false) and _map.grid.bridge[key.y*_grid.x+key.x]):
+			var index := key.y*_grid.x+key.x
+			if _wet[index] > .20 or (not deck.is_empty() and deck[index]):
 				continue
 			var is_meadow := _biome == "plain"
 			var tint := Color("#c9b978").lerp(Color("#7e9465"),_visual_rng.randf()) if is_meadow else Color("#869263")
@@ -931,6 +1092,10 @@ func _add_survey_gate(gate: Dictionary) -> void:
 		return
 	# The runtime owns gate presence, physics and interaction. Art simply
 	# reads its fixed placement so no other template acquires a gate by RNG.
+	if ART.enabled():
+		var arch := PROPS.mount(_host, (_host as PaintRoot).projection, "regions/gate", _at(arrival, 0.0), 1.46)
+		arch.name = "Outline_v5_boss"
+		return
 	var frame := Sprite3D.new()
 	frame.texture = preload("res://art/village_v2/full_restoration/gate.png")
 	frame.name = "Outline_v5_boss"

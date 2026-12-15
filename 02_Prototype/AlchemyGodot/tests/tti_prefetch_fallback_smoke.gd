@@ -43,4 +43,5 @@ func run() -> void:
 		quit(1)
 		return
 	print("fallback_smoke_ok")
+	await preload("res://tests/support/release_fixture.gd").finish(self)
 	quit(0)

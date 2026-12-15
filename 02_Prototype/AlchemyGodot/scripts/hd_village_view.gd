@@ -18,7 +18,7 @@ var last_foot_position := Vector3.INF
 func attach(source: Node2D) -> void:
 	village = source
 	layer = -1
-	var container := SubViewportContainer.new()
+	var container := preload("res://scripts/hd2d/world_frame.gd").new()
 	container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	container.stretch = true
 	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -27,13 +27,15 @@ func attach(source: Node2D) -> void:
 	viewport.own_world_3d = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	viewport.handle_input_locally = false
-	container.add_child(viewport)
+	container.install(viewport)
 	world_view = WORLD.new()
 	viewport.add_child(world_view)
 	var boundary := village.get_node("WalkBoundaries/RoadAndRiverbank")
 	world_view.setup(village.player, boundary.get_meta("outdoor_road"), village.cottage, village)
+	if WORLD.ART_DIRECTION.enabled():
+		preload("res://scripts/hd2d/town_hud.gd").install(village, world_view)
 	coordinates = village.get_node("Interface/WorldCoordinates")
-	coordinates.visible = OS.is_debug_build()
+	coordinates.visible = OS.is_debug_build() and not WORLD.ART_DIRECTION.enabled()
 	var layout := world_view.mapping.layout
 	reference_size = Vector2(layout.reference_size[0], layout.reference_size[1])
 	var eye := WORLD.V2_GAMEPLAY.vec(layout.camera.position)
@@ -68,10 +70,11 @@ func _process(delta: float) -> void:
 		world_view.weather.update_cottage_shelter(PackedVector2Array(), 0.0)
 		return
 	var hull := world_view.cottage_art.project_hull(world_view.camera)
-	world_view.weather.update_cottage_shelter(hull, village.cottage.interior_t)
+	var canvas := world_view.get_viewport().get_visible_rect().size
+	world_view.weather.update_cottage_shelter(hull, village.cottage.interior_t, canvas)
 	mask_material.set_shader_parameter("hull", hull)
 	mask_material.set_shader_parameter("hull_size", hull.size())
-	mask_material.set_shader_parameter("viewport_size", Vector2(world_view.get_viewport().size))
+	mask_material.set_shader_parameter("viewport_size", canvas)
 	mask_material.set_shader_parameter("mask_alpha", village.cottage.mask_alpha())
 	update_walker_mask()
 

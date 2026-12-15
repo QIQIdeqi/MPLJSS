@@ -3,6 +3,8 @@ extends CanvasLayer
 signal closed
 const TALENTS := preload("res://scripts/talents/talent_service.gd")
 const VIEW := preload("res://scripts/talents/star_chart_view.gd")
+const DIRECTION := preload("res://scripts/hd2d/art_direction.gd")
+const FOLIO := preload("res://scripts/hd2d/talents/folio.gd")
 const RANKS := ["0", "Ⅰ", "Ⅱ", "Ⅲ"]
 @onready var _graph: VIEW = $Overlay/Layout/Body/Map/Graph
 @onready var _gold: Label = $Overlay/Layout/Header/Gold
@@ -22,6 +24,7 @@ var _quote := {}
 var _confirming := false
 var _shown_rank := 0
 var _can_edit := false
+var _folio: FOLIO
 
 func _ready() -> void:
 	hide()
@@ -40,6 +43,10 @@ func _ready() -> void:
 	var header := _back.get_parent()
 	header.add_child(fit)
 	header.move_child(fit,_back.get_index())
+	if DIRECTION.enabled():
+		_folio = FOLIO.new()
+		_folio.install(self, fit)
+		return
 	$Overlay.color = Color("#0d1721")
 	var panel := StyleBoxFlat.new()
 	panel.bg_color = Color("#16232d")
@@ -100,6 +107,8 @@ func _refresh() -> void:
 	_description.text = state.description
 	_tag.text = "共享阵心" if _selected == "root" else (("出战" if state.route == "combat" else "工房") + (" · 大节点" if state.large else " · 小节点"))
 	_tag.add_theme_color_override("font_color",VIEW.GOLD if _selected == "root" else (VIEW.COPPER if state.route == "combat" else VIEW.JADE))
+	if _folio:
+		_folio.refresh(self, _selected, state)
 	if _selected == "root":
 		_summary.text = "已点亮 %d / 68" % _service.rank_snapshot().size()
 		_description.text = "从相连的小星起步，沿明线点亮两系天赋。两色星路相接处可以换向。"
@@ -119,7 +128,11 @@ func _refresh() -> void:
 		var names := PackedStringArray()
 		for id in _quote.path:
 			names.append("%s %d" % [_states[id].title, _states[id].prices[0]])
-		_requirement.text += "\n\n最低投入　%d 金\n%s" % [_quote.cost," → ".join(names)]
+		if _folio:
+			_requirement.text += "\n最低投入　%d 金" % _quote.cost
+			_folio.show_route(names, _quote.path, _states)
+		else:
+			_requirement.text += "\n\n最低投入　%d 金\n%s" % [_quote.cost," → ".join(names)]
 	_purchase.visible = state.status != TALENTS.STATUS_MAXED
 	_purchase.disabled = not _can_edit
 	if not _can_edit:

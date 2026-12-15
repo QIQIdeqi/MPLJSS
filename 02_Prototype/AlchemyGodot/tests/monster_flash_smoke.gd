@@ -54,7 +54,10 @@ func run() -> void:
 	root.add_child(actors)
 	world = WORLD.new()
 	root.add_child(world)
+	# This minimal fixture bypasses setup(), which normally parents both
+	# effect layers. Retire the companion meshes with the tested world.
 	world.add_child(world.attack_effects)
+	world.add_child(world.combo_effects)
 	for kind in KINDS.size():
 		test_enemy(kind)
 	test_boss()
@@ -63,6 +66,7 @@ func run() -> void:
 	actors.free()
 	await process_frame
 	await process_frame
+	await preload("res://tests/support/release_fixture.gd").finish(self)
 	var file := FileAccess.open(PREFIX + ".json", FileAccess.WRITE)
 	file.store_string(JSON.stringify({"passed":failures == 0, "failures":failures,
 		"checks":checks, "scope":"Seven real monster sprites, Boss, reaction frame preservation, repeat hits, restoration, death alpha and HD card color copying; pixel appearance requires a graphical check."}, "\t"))

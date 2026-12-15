@@ -1,6 +1,13 @@
 extends Control
 
 const VILLAGE_FALLBACK := "res://scenes/levels/village_greyford.tscn"
+# Every playable destination uses Field. Load this shared script while the
+# boot emblem is still visible. Its nested preloads on a ResourceLoader
+# worker otherwise leave orphaned RefCounteds in Godot 4.7.2. The actual
+# PackedScene and the V2 build still run on their original async paths.
+const FIELD := preload("res://scripts/field.gd")
+const ART := preload("res://scripts/hd2d/art_direction.gd")
+const FOLIO := preload("res://scripts/hd2d/folio.gd")
 const BOOK_HANDOFF := preload("res://scripts/story_workbench/book_handoff.gd")
 const BOOK_PRESENTATION := preload("res://scripts/story_workbench/book_presentation.gd")
 const STORY_ACTIONS := preload("res://scripts/story_workbench/action_executor.gd")
@@ -20,7 +27,7 @@ var pending_story_progress: RefCounted
 var _village_prefetch_path := ""
 var _village_prefetch_gen := 0
 var _village_prefetch_packed: PackedScene  # claimed via load_threaded_get when LOADED
-## Cap threaded wait under cover; never 120s. Healthy village threaded load is ~2.5–3.5s on box.
+## Bound the threaded wait under cover independently from the layout worker.
 const _VILLAGE_THREADED_WAIT_MS := 5000
 const _VILLAGE_NO_COVER_WAIT_MS := 5000
 ## Durable demotion latch: after ResourceLoader threaded wedge, next boot uses sync load only.
@@ -31,7 +38,11 @@ var _hd_prebuild_busy := false
 var _hd_prebuild_task := -1
 var _hd_prebuild_gen := -1
 var _hd_prebuild_scenery: Node3D
+# Holds the scene's placement textures until its worker has finished, even
+# when Cancel immediately drops the pending scene to start another book.
+var _hd_prebuild_source: PackedScene
 var _entering_village := false
+var _menu_loading := false
 
 func _ready() -> void:
 	if save_path.ends_with(TRIAL_SUFFIX):
@@ -43,6 +54,7 @@ func _ready() -> void:
 	$Actions/Settings.pressed.connect(GameSettings.open_panel.bind(false))
 	$Actions/Quit.pressed.connect(get_tree().quit)
 	refresh_continue()
+	preload("res://scripts/hd2d/title.gd").new().install(self, $Actions, $Cover)
 	$Actions/Start.grab_focus()
 	var music := AudioStreamPlayer.new()
 	music.bus = &"Music"
@@ -59,12 +71,15 @@ func _ready() -> void:
 		open_workshop_trial.call_deferred()
 
 func open_skill_test() -> void:
+	if _hd_prebuild_busy:
+		if not await wait_for_scenery() or _entering_village or not $Actions.is_visible_in_tree():
+			return
 	var scene := load("res://scenes/skill_test_stage.tscn") as PackedScene
 	if scene == null:
 		show_message("技能测试场加载失败。")
 		return
 	var stage := scene.instantiate()
-	if stage.get_script() == null:
+	if not stage is FIELD:
 		stage.free()
 		show_message("技能测试场加载失败。")
 		return
@@ -86,6 +101,10 @@ func request_start_new() -> void:
 			new_game_dialog.exclusive = true
 			new_game_dialog.confirmed.connect(start_new)
 			add_child(new_game_dialog)
+			FOLIO.attach_dialog(new_game_dialog)
+			new_game_dialog.set_meta("original_title", new_game_dialog.title)
+		new_game_dialog.title = "开始新游戏" if ART.enabled() else new_game_dialog.get_meta("original_title")
+		FOLIO.prepare_dialog(new_game_dialog)
 		new_game_dialog.popup_centered()
 		return
 	start_new()
@@ -153,6 +172,7 @@ func continue_game() -> void:
 	var progress := STORY_QUEST.new()
 	progress.setup(plan, data)
 	if progress.opening_completed():
+		_menu_loading = true
 		enter_village()
 		return
 	# Missing, old or unknown-version story progress starts at P00. Existing
@@ -222,7 +242,8 @@ func cancel_prologue() -> void:
 	_village_prefetch_gen += 1
 	_village_prefetch_path = ""
 	_village_prefetch_packed = null
-	# An in-flight worker build is freed by _finish_hd_prebuild (gen mismatch); a finished one is dropped here.
+	# Let the running job finish. Its generation is stale, so it will be
+	# freed instead of crossing into the next story or art selection.
 	var world: GDScript = load(HD_WORLD_PATH)
 	if is_instance_valid(world.prebuilt_scenery):
 		world.prebuilt_scenery.free()
@@ -284,6 +305,7 @@ func open_workshop_trial() -> void:
 	if err != OK:
 		show_message("工房试玩档无法读取或保存，请检查存储空间。")
 		return
+	_menu_loading = true
 	enter_village(path, true)
 
 
@@ -391,7 +413,10 @@ func _prefetch_village_after_idle() -> void:
 	if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 		_village_prefetch_path = path
 	else:
-		var err := ResourceLoader.load_threaded_request(path, "PackedScene", true)  # use_sub_threads=true (arena: false worsened wedge rate)
+		# Field is already compiled. Keep the scene and its V2 texture list
+		# on one loader worker. Nested jobs can race the same imported texture
+		# and leave unclaimed RefCounteds on repeated cancellation in 4.7.2.
+		var err := ResourceLoader.load_threaded_request(path, "PackedScene", false)
 		if err != OK:
 			push_warning("village prefetch request failed: %s (%s)" % [path, error_string(err)])
 			return
@@ -477,8 +502,23 @@ func _await_village_packed(path: String, under_cover: bool) -> PackedScene:
 		return null
 	return _sync_load_village(path)
 
+func _exit_tree() -> void:
+	if not _hd_prebuild_busy:
+		return
+	_free_after_task(_hd_prebuild_task, _hd_prebuild_scenery, _hd_prebuild_source)
+	_hd_prebuild_source = null
+	_hd_prebuild_task = -1
+	_hd_prebuild_busy = false
+	_hd_prebuild_scenery = null
+
 func _prebuild_hd_scenery(gen: int) -> void:
+	# Only this scene declares the V2 placement dependencies. A catalog
+	# mistake must reach the book's normal error / retry path without ever
+	# publishing a layout for the wrong scene.
+	if _hd_prebuild_busy or _village_prefetch_path != VILLAGE_FALLBACK or not _village_prefetch_packed:
+		return
 	var world: GDScript = load(HD_WORLD_PATH)
+	_hd_prebuild_source = _village_prefetch_packed
 	_hd_prebuild_scenery = world.V2_SCENERY.new()
 	_hd_prebuild_scenery.name = "GreyfordV2"
 	_hd_prebuild_gen = gen
@@ -490,14 +530,16 @@ func _prebuild_hd_scenery(gen: int) -> void:
 ## Idempotent. Never block on the worker: build() posts work the main thread must service, so
 ## a blocking join deadlocks. Poll frame by frame instead, then hand the scenery over or free it.
 func _finish_hd_prebuild() -> void:
-	while _hd_prebuild_task != -1 and not WorkerThreadPool.is_task_completed(_hd_prebuild_task):
+	var task := _hd_prebuild_task
+	while task == _hd_prebuild_task and task != -1 and not WorkerThreadPool.is_task_completed(task):
 		await get_tree().process_frame
-	if not _hd_prebuild_busy:
+	if not _hd_prebuild_busy or task != _hd_prebuild_task:
 		return
 	if _hd_prebuild_task != -1:
 		WorkerThreadPool.wait_for_task_completion(_hd_prebuild_task)
 		_hd_prebuild_task = -1
 	_hd_prebuild_busy = false
+	_hd_prebuild_source = null
 	var world: GDScript = load(HD_WORLD_PATH)
 	if _hd_prebuild_gen == _village_prefetch_gen:
 		world.prebuilt_scenery = _hd_prebuild_scenery
@@ -506,14 +548,29 @@ func _finish_hd_prebuild() -> void:
 	_hd_prebuild_scenery = null
 
 ## Static so it outlives the menu, which is freed once the village takes over.
-static func _free_after_task(task: int, node: Node) -> void:
+static func _free_after_task(task: int, node: Node, _source: PackedScene) -> void:
 	var tree := Engine.get_main_loop() as SceneTree
 	while not WorkerThreadPool.is_task_completed(task):
 		await tree.process_frame
 	WorkerThreadPool.wait_for_task_completion(task)
 	node.free()
 
+## Retiring a V2 worker can still touch the mesh server. Do not rebuild or
+## destroy a menu stage in parallel. Yield to the task owner between checks.
+func wait_for_scenery() -> bool:
+	var deadline := Time.get_ticks_msec() + _VILLAGE_THREADED_WAIT_MS
+	while _hd_prebuild_busy:
+		if Time.get_ticks_msec() > deadline:
+			show_message("村庄景物仍在准备。请稍后重试。")
+			return false
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return false
+	return true
+
 func enter_village(profile_override := "", open_workshop := false) -> bool:
+	if _entering_village:
+		return false
 	var path := _village_scene_path()
 	if not ResourceLoader.exists(path, "PackedScene"):
 		show_message("村庄场景配置无效，请在关卡总表检查村庄场景。")
@@ -521,16 +578,30 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 	_entering_village = true
 	var tree := get_tree()
 	# Cover first when leaving prologue, so threaded wait stays under black (not a frozen last page).
-	var handoff := BOOK_HANDOFF.cover(tree) if is_instance_valid(prologue) and prologue.completion_requested else null
+	var from_book: bool = is_instance_valid(prologue) and prologue.completion_requested
+	var handoff := BOOK_HANDOFF.cover(tree) if from_book or ART.enabled() else null
+	if handoff and ART.enabled():
+		handoff.get_node("Black").add_child(preload("res://scripts/hd2d/chapter_mark.gd").new())
+		# A cold Continue or workshop has no book on screen while the loader
+		# works. Present the mark before the synchronous fallback starts.
+		if _menu_loading and DisplayServer.get_name() != "headless":
+			_menu_loading = false
+			await RenderingServer.frame_post_draw
+			await tree.process_frame
+			if not is_inside_tree():
+				return false
+	_menu_loading = false
 	# Main path: no blocking load(path). Wait for threaded prefetch / request.
-	var packed: PackedScene = await _await_village_packed(path, handoff != null)
-	# Unfinished scenery prebuild: drop it and build in place. The worker is frame-bound
-	# (seconds on llvmpipe), so waiting under the cover is slower than rebuilding (~0.3s).
-	if _hd_prebuild_busy:
-		_free_after_task(_hd_prebuild_task, _hd_prebuild_scenery)
-		_hd_prebuild_task = -1
-		_hd_prebuild_busy = false
-		_hd_prebuild_scenery = null
+	var packed: PackedScene = await _await_village_packed(path, from_book)
+	# A very fast Skip or Cancel → Continue can arrive during the off-tree
+	# build. It reads the same textures as a fresh build. Avoid concurrent
+	# image readbacks or retiring the worker while the renderer is shutting
+	# down. Let the owner poll and publish/free its result as frames advance.
+	if packed != null and not await wait_for_scenery():
+		_entering_village = false
+		if is_instance_valid(handoff):
+			handoff.queue_free()
+		return false
 	if packed == null:
 		_entering_village = false
 		if is_instance_valid(handoff):
@@ -542,6 +613,7 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 		return false
 	var next = packed.instantiate()
 	if next == null or not "save_path" in next:
+		_entering_village = false
 		if next != null:
 			next.free()
 		if is_instance_valid(handoff):
@@ -570,8 +642,27 @@ func show_message(text: String) -> void:
 		message = Label.new()
 		add_child(message)
 		message.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-		message.offset_top = -30
 		message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		message.add_theme_color_override("font_color", Color("ffb49d"))
+		message.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	refresh_message_style()
 	message.text = text
 	message.show()
+
+
+func refresh_message_style() -> void:
+	if not is_instance_valid(message):
+		return
+	# The bottom-right art selector stays usable after a failed or cancelled load.
+	message.offset_right = 0 if ART.forced() else -212
+	if ART.enabled():
+		message.add_theme_stylebox_override("normal", FOLIO.plate(Color("#08151ef3"), FOLIO.LINE, 16))
+		message.add_theme_font_size_override("font_size", 16)
+		message.add_theme_color_override("font_color", FOLIO.PAPER)
+		message.offset_top = -35
+		message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	else:
+		message.remove_theme_stylebox_override("normal")
+		message.remove_theme_font_size_override("font_size")
+		message.add_theme_color_override("font_color", Color("ffb49d"))
+		message.offset_top = -30
+		message.vertical_alignment = VERTICAL_ALIGNMENT_TOP

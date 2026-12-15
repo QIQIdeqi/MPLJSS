@@ -1,6 +1,7 @@
 extends Control
 
 const BINDINGS := preload("res://scripts/settings/controls.gd")
+const ICONS := preload("res://scripts/hd2d/rune_icons.gd")
 ## Both the arena and the campaign use the same compact, read-only battle view.
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
@@ -429,7 +430,8 @@ func _update_tip() -> void:
 
 func _glyph(i: int) -> Texture2D:
 	var id: String = _ids[i]
-	return _icons_cache[FLASK.ROWS.find(SKILLS.family(id))*12+SKILLS.recipe_index(id)-1]
+	var original := _icons_cache[FLASK.ROWS.find(SKILLS.family(id))*12+SKILLS.recipe_index(id)-1]
+	return ICONS.host_texture(StringName(id), original)
 
 func _mini(i: int) -> void:
 	var p := _center(i)
@@ -459,7 +461,8 @@ func _mini(i: int) -> void:
 		draw_colored_polygon(surface,FLUID[family])
 		draw_line(surface[0],surface[-1],FLASK.GLASS[family],2.0,true)
 		draw_line(surface[0],surface[-1],Color("#fff9ce"),0.8,true)
-	draw_texture_rect(_glyph(i),Rect2(p-Vector2(14,14),Vector2(28,28)),false)
+	var half := Vector2.ONE * (16.0 if ICONS.DIRECTION.enabled() else 14.0)
+	draw_texture_rect(_glyph(i),Rect2(p-half,half*2),false)
 	draw_arc(p,16,-2.74,-2.12,10,Color("#fffde8bd"),1.4,true)
 	if hot:
 		draw_arc(p,23.4,0,TAU,56,GOLD,1.3,true)
@@ -551,9 +554,10 @@ func _runes(i: int) -> void:
 			LIGHT.diamond(self,pos,2.3,Color("#98855f"))
 		else:
 			var at := RUNE_GLYPHS.find(str(item.rune))
-			if at>=0:
+			var glyph := ICONS.texture(StringName(item.rune), _icons_cache[48+at] if at>=0 else null)
+			if glyph:
 				var tint := Color.WHITE if RUNES.supports(_ids[i],item.rune) else Color("#aaa39a85")
-				draw_texture_rect(_icons_cache[48+at],Rect2(pos-Vector2(10,11),Vector2(20,20)),false,tint)
+				draw_texture_rect(glyph,Rect2(pos-Vector2(10,11),Vector2(20,20)),false,tint)
 			for k in int(item.level):
 				LIGHT.diamond(self,pos+Vector2((k-(item.level-1)*.5)*4.5,11.5),1.75,GOLD)
 

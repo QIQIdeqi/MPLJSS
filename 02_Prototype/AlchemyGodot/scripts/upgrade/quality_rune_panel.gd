@@ -6,6 +6,9 @@ signal closed
 
 const RUNES := preload("res://scripts/skills/quality_runes.gd")
 const FORGE := preload("res://scripts/alchemy/quality_workshop.gd")
+const SKIN := preload("res://scripts/hd2d/skill_folio.gd")
+const F := SKIN.F
+var _illustrated := SKIN.ART.enabled()
 const INK := Color("#e8e1c8")
 const MOSS := Color("#253b35")
 const GOLD := Color("#cba969")
@@ -32,6 +35,14 @@ func _ready() -> void:
 	var frame := MarginContainer.new()
 	root_control.add_child(frame)
 	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if _illustrated:
+		SKIN.install(root_control)
+		root_control.color = Color("#061522bc")
+		frame.offset_left = 20
+		frame.offset_right = -20
+		frame.offset_top = 20
+		frame.offset_bottom = -20
+		frame.draw.connect(F.draw_frame.bind(frame))
 	for side in ["left","right","top","bottom"]:
 		frame.add_theme_constant_override("margin_"+side,24)
 	var scroll := ScrollContainer.new()
@@ -40,6 +51,9 @@ func _ready() -> void:
 	column = VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation",10)
+	if _illustrated:
+		column.add_theme_constant_override("separation", 7)
+		scroll.follow_focus = true
 	scroll.add_child(column)
 	hide()
 
@@ -78,6 +92,8 @@ func _style(color: Color, focused := false) -> StyleBoxFlat:
 
 func _label(parent: Control, value: String, size := 17, tint := INK) -> Label:
 	var label := Label.new()
+	if _illustrated:
+		tint = F.PAPER if tint == INK else (F.GOLD if tint == GOLD else tint)
 	label.text = value
 	label.add_theme_font_size_override("font_size",size)
 	label.add_theme_color_override("font_color",tint)
@@ -95,9 +111,17 @@ func _row(parent: Control) -> HBoxContainer:
 func _button(parent: Control, title: String, action: Callable, active := false) -> Button:
 	var b := Button.new()
 	b.text = title
-	b.add_theme_stylebox_override("normal",_style(MOSS,active))
-	b.add_theme_stylebox_override("hover",_style(Color("#38534a"),true))
-	b.add_theme_color_override("font_color",INK)
+	if _illustrated:
+		F.action(b)
+		b.custom_minimum_size.y = 36
+		if active:
+			b.add_theme_stylebox_override("normal", F.plate(F.TEAL, F.GOLD, 14))
+			b.add_theme_color_override("font_color", F.MINT)
+			b.draw.connect(func(): F.diamond(b, Vector2(b.size.x - 9, 9), 4, F.GOLD))
+	else:
+		b.add_theme_stylebox_override("normal",_style(MOSS,active))
+		b.add_theme_stylebox_override("hover",_style(Color("#38534a"),true))
+		b.add_theme_color_override("font_color",INK)
 	b.pressed.connect(action)
 	parent.add_child(b)
 	return b
@@ -107,10 +131,14 @@ func _render() -> void:
 		column.remove_child(child)
 		child.queue_free()
 	var top := _row(column)
-	_label(top,"战斗炼金",28,GOLD)
+	var heading := _label(top,"战斗炼金",28,GOLD)
 	_button(top,"符文候选（%d）"%runes.pending_count(),_switch.bind("reward"), mode=="reward")
-	_button(top,"已装符文与符文袋",_switch.bind("build"),mode=="build")
+	var bag := _button(top,"已装符文与符文袋",_switch.bind("build"),mode=="build")
 	_button(top,"返回战斗",close)
+	if _illustrated:
+		SKIN.heading(heading, 27, "pot", 40)
+		SKIN.picture(bag, SKIN.ART.instrument("bag"), 24)
+		SKIN.rule(column)
 	if mode=="build":
 		_render_build()
 	else:
@@ -135,35 +163,66 @@ func _render_rewards() -> void:
 	if not runes.sealed_type.is_empty():
 		_label(column,"本局已封除　"+str(runes.NAMES.get(runes.sealed_type,"")),15)
 	var cards := _row(column)
+	var full_card := _illustrated and selected.is_empty() and talent_action.is_empty() and not verify_decline
 	for index in offers.size():
 		var rune: String = offers[index]
 		var wrap := PanelContainer.new()
-		wrap.add_theme_stylebox_override("panel",_style(MOSS,rune==selected))
+		if _illustrated:
+			var card := F.box(F.TEAL if rune == selected else F.INK, F.GOLD if rune == selected else F.EDGE)
+			card.set_content_margin_all(13)
+			wrap.add_theme_stylebox_override("panel", card)
+			if rune == selected:
+				wrap.draw.connect(F.corners.bind(wrap, 4, 17))
+		else:
+			wrap.add_theme_stylebox_override("panel",_style(MOSS,rune==selected))
 		wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		wrap.custom_minimum_size.y = 180
+		wrap.custom_minimum_size.y = 215 if _illustrated else 180
+		if full_card:
+			wrap.custom_minimum_size.y = 430
 		cards.add_child(wrap)
 		var contents := VBoxContainer.new()
 		contents.add_theme_constant_override("separation",6)
 		wrap.add_child(contents)
-		_button(contents,"%s　%s"%[BINDINGS.label("rune_%d" % (index+1)),runes.NAMES[rune]],_select.bind(rune),rune==selected)
+		var pick := _button(contents,"%s　%s"%[BINDINGS.label("rune_%d" % (index+1)),runes.NAMES[rune]],_select.bind(rune),rune==selected)
+		if _illustrated:
+			pick.name = "RuneChoice_" + rune
+			pick.custom_minimum_size.y = 68
+			if full_card:
+				SKIN.rune_card(pick, SKIN.RUNES.texture(rune))
+			else:
+				SKIN.picture(pick, SKIN.RUNES.texture(rune), 48)
+				pick.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			pick.add_theme_font_override("font", F.display_font())
+			pick.add_theme_font_size_override("font_size", 22)
 		var tag := ""
 		if q.get("fixed","") == rune:
 			tag = "首炉定纹"
 		if q.get("furnace","") == rune:
 			tag = (tag + "　炉纹 · 新装Ⅱ").strip_edges()
+		if full_card:
+			var kind := "通用符文" if rune in runes.GENERAL else "专用符文"
+			tag = kind if tag.is_empty() else kind + "　·　" + tag
 		if not tag.is_empty():
 			_label(contents,tag,15,GOLD)
 		if runes.can_seal(offer_id,rune):
 			_button(contents,"封除本局此类",_ask_seal.bind(rune))
-		_label(contents,runes.DESCRIPTIONS[rune],16)
+		var effect := _label(contents,runes.DESCRIPTIONS[rune],16)
+		if _illustrated:
+			effect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			effect.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			SKIN.rule(contents)
 		var hosts_used := PackedStringArray()
 		for a in runes.targets(rune):
 			var title := runes.host_name(a.host)
 			if title not in hosts_used:
 				hosts_used.append(title)
-		_label(contents,"可装备　"+"、".join(hosts_used),15)
+		var compatible := _label(contents,"可装备　"+"、".join(hosts_used),15)
+		if _illustrated:
+			compatible.add_theme_color_override("font_color", F.MINT)
 	if selected in offers and talent_action != "seal":
-		_label(column,"将%s装给哪项技能？"%runes.NAMES[selected],20)
+		var prompt := _label(column,"将%s装给哪项技能？"%runes.NAMES[selected],20)
+		if _illustrated:
+			SKIN.heading(prompt, 19)
 		var viewport_list := ScrollContainer.new()
 		viewport_list.custom_minimum_size.y = minf(170,48*runes.reward_actions(selected).size())
 		viewport_list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -180,10 +239,18 @@ func _render_rewards() -> void:
 				suffix = "装入"+tier+"，替换"+_name(a.old)+"，旧符文收入符文袋"
 			suffix += _catalyst_note(a.host,selected)
 			var choice := _button(target_list,"%s　槽 %d　%s" % [runes.host_name(a.host),int(a.slot)+1,suffix],_target.bind(a), a==select_host)
+			if _illustrated:
+				SKIN.picture(choice, SKIN.RUNES.host_texture(a.host), 27)
+				choice.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			if a==select_host:
 				viewport_list.ensure_control_visible.call_deferred(choice)
 		if not select_host.is_empty():
-			_button(column,"确认领取",_confirm,true)
+			var accept := _button(column,"确认领取",_confirm,true)
+			if _illustrated:
+				F.action(accept, true, 18)
+				SKIN.picture(accept, SKIN.RUNES.texture(selected), 26)
+	if _illustrated:
+		SKIN.rule(column)
 	var options := _row(column)
 	var refresh_button := _button(options,"刷新（%d）"%runes.refresh_left,_refresh.bind(offer_id,runes.offer_revision()))
 	refresh_button.disabled = not runes.can_refresh() or talent_action=="refresh"
@@ -191,6 +258,9 @@ func _render_rewards() -> void:
 		refresh_button.tooltip_text = "只能刷新存在其他可选符文的等级奖励。"
 	_button(options,"确认放弃这次奖励" if verify_decline else "放弃本次",_decline,verify_decline)
 	_button(options,"稍后领取",close)
+	if full_card:
+		var note := _label(options, "选择符文后，再选择装备的技能。", 15, F.MUTED)
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var candidates := runes.refine_targets()
 	if not candidates.is_empty():
 		_button(options,"临场精炼",_ask_refine)
@@ -316,7 +386,11 @@ func _render_build() -> void:
 		var title := runes.host_name(host)
 		if quality!="":
 			title += "　·　"+str(FORGE.QUALITY_NAMES[quality])+str(FORGE.FAMILY_NAMES[runes.CHART.family(host)])
-		_label(row,title,19,FORGE.QUALITY_COLORS.get(quality,GOLD))
+		if _illustrated:
+			row.add_child(SKIN.badge(SKIN.RUNES.host_texture(host), 28))
+		var host_name := _label(row,title,19,FORGE.QUALITY_COLORS.get(quality,GOLD))
+		if _illustrated:
+			host_name.add_theme_font_override("font", F.display_font())
 		var socket_row: HBoxContainer
 		for slot in runes.slots[host].size():
 			if slot % runes.SOCKET_COUNT == 0:
@@ -336,6 +410,8 @@ func _render_build() -> void:
 			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			cell.clip_text = true
 			if not uid.is_empty():
+				if _illustrated:
+					SKIN.picture(cell, SKIN.RUNES.texture(runes.instances[uid].rune), 26)
 				equipped.append(uid)
 				var status: String = _catalyst_note(host,runes.instances[uid].rune)
 				if runes.marks.has(uid):
@@ -345,7 +421,9 @@ func _render_build() -> void:
 					cell.text += status
 			cell.name = "RuneSlot_%s_%d" % [host,slot+1]
 			cell.accessibility_name = "%s　%s" % [runes.host_name(host),cell.text]
-	_label(column,"符文袋",21,GOLD)
+	var bag_title := _label(column,"符文袋",21,GOLD)
+	if _illustrated:
+		SKIN.heading(bag_title, 20, "bag", 27)
 	var found := false
 	for uid in runes.instances:
 		if uid in equipped:
@@ -355,6 +433,9 @@ func _render_build() -> void:
 		if runes.reforge_material(uid) and runes.reforge_inputs.is_empty():
 			_button(column,("%s　已选重铸" if uid in reforge_pair else "%s　选作重铸材料") % _name(uid),_choose_material.bind(uid),uid in reforge_pair)
 		var bag_button := _button(column,_name(uid)+"　"+runes.DESCRIPTIONS[rune],_bag_select.bind(uid),uid==bag_uid)
+		if _illustrated:
+			SKIN.picture(bag_button, SKIN.RUNES.texture(rune), 26)
+			bag_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		bag_button.clip_text = true
 		bag_button.tooltip_text = runes.DESCRIPTIONS[rune]
 		bag_button.disabled = uid in runes.reforge_inputs
@@ -365,7 +446,9 @@ func _render_build() -> void:
 		if not runes.reforge_inputs.is_empty():
 			_label(column,"将消耗　%s、%s" % [_name(runes.reforge_inputs[0]),_name(runes.reforge_inputs[1])],16)
 			for rune in runes.reforge_cache.get("/".join(runes.reforge_inputs),[]):
-				_button(column,"收下「%sⅠ」并消耗两枚材料" % runes.NAMES[rune],_forge.bind(rune))
+				var result := _button(column,"收下「%sⅠ」并消耗两枚材料" % runes.NAMES[rune],_forge.bind(rune))
+				if _illustrated:
+					SKIN.picture(result, SKIN.RUNES.texture(rune), 26)
 			_button(column,"取消重铸并收回材料",_cancel_forge)
 		elif reforge_pair.size()==2:
 			_button(column,"预览重铸结果",_preview_forge)

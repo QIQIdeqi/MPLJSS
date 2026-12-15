@@ -7,8 +7,11 @@ const CHUNK_SIZE := 3.0
 const VISIBLE_RADIUS := 3
 const GrassSettings := preload("res://levels/grass_settings.gd")
 const SHADER := preload("res://shaders/interactive_grass.gdshader")
+const DIRECTION := preload("res://scripts/hd2d/art_direction.gd")
 
 static var tuft_mesh: ArrayMesh
+static var reed_mesh: ArrayMesh
+var _profile_mesh: ArrayMesh
 var _material := ShaderMaterial.new()
 var _bounds: Rect2
 var _sample_height: Callable
@@ -59,8 +62,16 @@ func configure(bounds_xz: Rect2, sample_height: Callable, seed_value: int,
 	_density = clampf(density, 0.0, 32.0)
 	_height = clampf(blade_height, 0.0, 0.32)
 	_material.shader = SHADER
-	if tuft_mesh == null:
-		tuft_mesh = make_tuft()
+	var clustered := DIRECTION.enabled()
+	_material.set_shader_parameter("clustered", clustered)
+	if clustered:
+		if reed_mesh == null:
+			reed_mesh = make_reeds()
+		_profile_mesh = reed_mesh
+	else:
+		if tuft_mesh == null:
+			tuft_mesh = make_tuft()
+		_profile_mesh = tuft_mesh
 
 
 func update_actor(feet: Vector3, delta: float, snow_cover: float = 0.0, wind_strength: float = 1.0) -> void:
@@ -150,13 +161,44 @@ func build_chunk(key: Vector2i) -> MultiMeshInstance3D:
 	patch.material_override = _material
 	var mesh := MultiMesh.new()
 	mesh.transform_format = MultiMesh.TRANSFORM_3D
-	mesh.mesh = tuft_mesh
+	mesh.mesh = _profile_mesh
 	mesh.instance_count = transforms.size()
 	for i in transforms.size():
 		mesh.set_instance_transform(i, transforms[i])
 	patch.multimesh = mesh
 	add_child(patch)
 	return patch
+
+
+## Three slim square stems per root. All rotations, density and gameplay
+## sampling are shared with the original interactive grass.
+static func make_reeds() -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var corners := [Vector3(-1,0,-1), Vector3(1,0,-1), Vector3(1,0,1), Vector3(-1,0,1)]
+	for stem in 3:
+		var direction := Vector3(cos(stem * 2.09), 0, sin(stem * 2.09))
+		var base := direction * (0.08 if stem == 0 else 0.21)
+		var tip: Vector3 = base + direction * 0.12 + Vector3.UP * [0.71, 0.47, 0.93][stem]
+		var radius := 0.066 if stem == 0 else 0.055
+		for side in 5:
+			var vertices: Array[Vector3] = []
+			var normal := Vector3.UP
+			if side == 4:
+				for p: Vector3 in corners:
+					vertices.append(tip + p * radius)
+			else:
+				var a: Vector3 = corners[side] * radius
+				var b: Vector3 = corners[(side + 1) % 4] * radius
+				normal = (Vector3.UP * 0.12 + a + b).normalized()
+				vertices.assign([base + a, base + b, tip + b, tip + a])
+			for i in [0, 1, 2, 0, 2, 3]:
+				var p := vertices[i]
+				surface.set_normal(normal)
+				surface.set_uv(Vector2(stem * 0.5, p.y / tip.y))
+				surface.add_vertex(p)
+	surface.index()
+	return surface.commit()
 
 
 static func make_tuft() -> ArrayMesh:

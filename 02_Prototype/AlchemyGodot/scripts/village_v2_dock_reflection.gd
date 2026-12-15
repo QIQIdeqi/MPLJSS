@@ -52,13 +52,16 @@ func setup(layout: Node3D, river: MeshInstance3D, camera: Camera3D) -> void:
 			var part := String(item.name)
 			var bridge_part := part.begins_with("Handrail") or part.begins_with("TreadJoint") or part == "SouthBridge"
 			bridge_part = bridge_part or String(item.get_parent().name).begins_with("BridgePost")
-			if center.distance_squared_to(wharf) > 31.0 or not (item is Sprite3D or item.has_meta("projected_world_card") or bridge_part):
+			if center.distance_squared_to(wharf) > 31.0 or not (item is Sprite3D or item.has_meta("projected_world_card") or item.has_meta(&"voxel_id") or bridge_part):
 				continue
 		item.layers |= REFLECTION_LAYER
 	for light: Light3D in layout.get_parent().get_parent().find_children("*", "Light3D", true, false):
 		light.layers |= REFLECTION_LAYER
 
-	river_material.shader = preload("res://shaders/village_v2_reflecting_water.gdshader")
+	if preload("res://scripts/hd2d/art_direction.gd").enabled():
+		river_material.shader = preload("res://shaders/hd2d/village_water.gdshader")
+	else:
+		river_material.shader = preload("res://shaders/village_v2_reflecting_water.gdshader")
 	river_material.set_shader_parameter("bank_reflection", get_texture())
 	river.material_override = river_material
 	process_priority = 10

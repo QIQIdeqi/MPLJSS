@@ -63,7 +63,16 @@ static func prepare(chunk: Dictionary, wet: PackedFloat32Array, scale: float, di
 	return new()._build(chunk, wet, scale, diagnostics)
 
 
-func _build(chunk: Dictionary, wet: PackedFloat32Array, scale: float, diagnostics: bool) -> Dictionary:
+## Same classified cells, clearances and grove anchors for both art sets.
+## Do not allocate the legacy cutouts on the voxel worker path.
+static func voxel_mask(chunk: Dictionary, wet: PackedFloat32Array, scale: float) -> Dictionary:
+	var source := new()
+	source._prepare_mask(chunk, wet, scale)
+	source._build_groves(chunk.seed)
+	return {"groves":source.thickets, "art_types":source.painted_type, "distance":source.distance}
+
+
+func _prepare_mask(chunk: Dictionary, wet: PackedFloat32Array, scale: float) -> void:
 	size = chunk.grid.size
 	cell = chunk.grid.cell_size
 	origin = chunk.grid.origin
@@ -87,6 +96,11 @@ func _build(chunk: Dictionary, wet: PackedFloat32Array, scale: float, diagnostic
 	strata.frequency = 0.184
 	_classify(chunk, wet)
 	_distance_field()
+	_clear_landmarks(chunk)
+
+
+func _build(chunk: Dictionary, wet: PackedFloat32Array, scale: float, diagnostics: bool) -> Dictionary:
+	_prepare_mask(chunk, wet, scale)
 	var painted := _paper_layers(chunk, wet)
 	_build_groves(chunk.seed)
 	var output := {"groves":thickets, "paper":painted, "art_starts":art_starts,
@@ -243,7 +257,7 @@ static func mount_painted(parent: Node3D, data: Dictionary, occluded := 0.45) ->
 	return ink
 
 
-func _paper_layers(chunk: Dictionary, wet: PackedFloat32Array) -> Array:
+func _clear_landmarks(chunk: Dictionary) -> void:
 	painted_type = kind.duplicate()
 	# Do not encircle the existing artist-owned oak root system with rocks or
 	# fake mini trees. Its collision is still that of the original mark.
@@ -259,6 +273,9 @@ func _paper_layers(chunk: Dictionary, wet: PackedFloat32Array) -> Array:
 			for x in range(first.x, last.x):
 				if ((Vector2(x + 0.5, y + 0.5) - at) / radii).length_squared() < 1.0:
 					painted_type[x + y * size.x] = 0
+
+
+func _paper_layers(chunk: Dictionary, wet: PackedFloat32Array) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([origin, chunk.seed, "painted geological cards v1"])
 	var nav: PackedByteArray = chunk.grid.open
