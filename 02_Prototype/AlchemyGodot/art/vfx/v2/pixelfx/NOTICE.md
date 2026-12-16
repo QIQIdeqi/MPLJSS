@@ -15,7 +15,6 @@ Each sheet uses eight columns and three rows. The preview backgrounds and actors
 | `acid_zone` | `nature/toxic-puddle` | Green bubbling surface sized to the active pool |
 | `mist_zone` | `explosions/smoke-bomb` | Cool fog after the pop, with the demo canister removed |
 | `crystal_impact` | `ice/ice-spikes` | One short crystal cluster for each actual hit point |
-| `obsidian_impact` | `melee/scythe-reap` | Violet cutting arc without the example actor |
 | `needle_flight` | `projectiles/laser-bolt` | Narrow mint streak aligned with actual flight |
 | `blast_golem_end` | `fire/fire-ring` | Growing fire ring on the final burst |
 | `mithril_orbit` | `holy/sunburst` | Silver rays beneath the actual orbiting fragments |

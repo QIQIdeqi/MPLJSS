@@ -31,6 +31,7 @@ var clipped_surfaces: Array[Node] = []
 var surfaces_used := 0
 var draw_order := 0
 var sample_height := Callable()
+var ember_light: OmniLight3D
 
 
 func setup(info: Dictionary) -> void:
@@ -67,6 +68,11 @@ func render(delta: float) -> bool:
 		if peel_elapsed >= 0.30:
 			return false
 		CRYSTAL.peel(self)
+	elif event_name == "cast" and id == "sk_cinder_moths" and state.get("finished", true):
+		# If a moth got the kill, the projectile ends but its landed spark can finish.
+		time = maxf(time, float(state.age)) + delta
+		if not STAR.moth_impact(self):
+			return false
 	elif event_name == "cast" and not state.get("finished", true):
 		time = state.age
 		match id:
@@ -89,6 +95,21 @@ func render(delta: float) -> bool:
 	for index in range(surfaces_used, clipped_surfaces.size()):
 		clipped_surfaces[index].hide()
 	return true
+
+
+func ember(at: Vector2, height: float, energy: float, reach: float) -> void:
+	# One pooled, shadowless light per cast, never a light per moth or fragment.
+	if world == null or float(HD_ATLAS.QUALITY.current().decorative_density) < 0.7:
+		return
+	if ember_light == null:
+		ember_light = OmniLight3D.new()
+		ember_light.light_color = Color("#ff902d")
+		ember_light.shadow_enabled = false
+		ember_light.omni_attenuation = 1.6
+		world.add_child(ember_light)
+	ember_light.position = _point(at,height)*0.01
+	ember_light.light_energy = energy
+	ember_light.omni_range = reach
 
 
 func _looking_at_back() -> bool:

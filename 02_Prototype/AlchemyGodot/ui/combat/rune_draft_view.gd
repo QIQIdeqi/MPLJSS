@@ -169,6 +169,8 @@ func _lines(key: String, tier: int) -> Array:
 			return ["额外施放 1 次","整轮冷却延长 %d%%"%(factor-100)]
 		"pierce":
 			return ["贯穿首个敌人","再命中最多 %d 名敌人"%tier]
+		"kill_chain":
+			return ["击杀后再放，群杀只触发一次","含首次最多连放 "+raw.get_slice(" ",1)+" 次"]
 		"quick":
 			return [raw,"Ⅲ级可提升至 "+value_text(key,3).get_slice(" ",1)] if tier<3 else [raw,""]
 		"link":

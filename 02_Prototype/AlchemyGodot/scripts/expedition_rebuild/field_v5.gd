@@ -1176,14 +1176,14 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 	return super.hurt(amount,knock_direction,source)
 
 
-func damage_enemy(entry: Dictionary, damage: float) -> float:
+func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 	if entry.get("boss",false):
 		# FieldLab uses a repeatable boss-door demo; V5 advances into the
 		# production victory ceremony and campaign return portal.
-		return _hurt_v5_boss(entry,damage)
-	return super.damage_enemy(entry,damage)
+		return _hurt_v5_boss(entry,damage,critical)
+	return super.damage_enemy(entry,damage,critical)
 
-func _hurt_v5_boss(entry: Dictionary, damage: float) -> float:
+func _hurt_v5_boss(entry: Dictionary, damage: float, critical := false) -> float:
 	if not is_instance_valid(boss) or not enemies.has(entry) or damage<=0.0 or ended or boss_death:
 		return 0.0
 	var cast: Dictionary = entry.get("_family_cast", {})
@@ -1192,7 +1192,7 @@ func _hurt_v5_boss(entry: Dictionary, damage: float) -> float:
 	var uncapped := apply_skill_vulnerability(entry,damage)
 	var dealt := minf(uncapped,before)
 	entry.hp-=dealt
-	show_enemy_hit_feedback(entry,dealt)
+	show_enemy_hit_feedback(entry,dealt,critical)
 	_talent_skill_hit(entry, cast, dealt)
 	FAMILY_HITS.resolve(self, entry, cast, dealt)
 	resonance_hit_receipt(entry, cast, before, uncapped, dealt)

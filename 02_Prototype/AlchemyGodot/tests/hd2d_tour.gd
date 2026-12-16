@@ -361,7 +361,7 @@ func journey() -> void:
 
 func skills() -> void:
 	var list := ["sk_magnesium_ribbon","sk_wash_bottle","sk_crystal_spring","sk_wraith_whale"]
-	var names := ["镁带","弯嘴洗瓶","晶簧片","沸腾馏液"]
+	var names := ["热熔带","水流鞭","晶簧片","沸腾馏液"]
 	var groups := ["星火","潮汐","晶核","以太"]
 	for i in list.size():
 		stage("skill_test")

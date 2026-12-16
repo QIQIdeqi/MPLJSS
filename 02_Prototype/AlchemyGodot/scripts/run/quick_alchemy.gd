@@ -194,7 +194,10 @@ func settle() -> bool:
 	if result.reward == "level":
 		if field.quality_battle:
 			field._sync_quality_skills(state.level)
+		var restored: float = state.hp - field.hp
 		field.hp = state.hp
+		if restored > 0.0:
+			field._show_restored_health(restored,field.player.position)
 		field.present_level_gain()
 	if result.reward == "skill":
 		field.alchemy_system.apply_upgrade({"type": UpgradeManager.CAT_SKILL_UPGRADE, "skill_id": result.skill_id})

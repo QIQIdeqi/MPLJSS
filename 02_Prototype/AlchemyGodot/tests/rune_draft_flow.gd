@@ -168,14 +168,16 @@ func _capture(tag: String) -> void:
 	_check(root.get_texture().get_image().save_png(folder.path_join(tag+".png")) == OK, "capture "+tag)
 
 func _first_choice() -> bool:
-	if not await _offer([["pierce","quick","burst"]]):
+	if not await _offer([["pierce","kill_chain","burst"]]):
 		return false
 	var before: Dictionary = kit.snapshot()
 	var key: String = kit.queue[0].id
+	_move(STONE_MIDDLE)
+	panel._process(0.34)
 	await _capture("01-升级三选一")
 	_drag_to(STONE_LEFT, _bottle(SALT))
 	_check(panel.dragging and panel.selected == "pierce" and panel.hover.get("host") == SALT and panel.target_for(SALT).is_empty(), "drag reaches incompatible salt target")
-	await _capture("02-穿透与雷盐不适配")
+	await _capture("02-穿透与闪电瓶不适配")
 	_button(_bottle(SALT),false)
 	_check(not panel.dragging and panel.notice_time > 0, "incompatible drop shows feedback")
 	_settle()
@@ -271,12 +273,12 @@ func _full_skill() -> void:
 	_click(_bottle(SALT))
 	_settle()
 	_check(paused and panel.visible and panel.replace_host == SALT and kit.snapshot() == before, "full skill waits for an explicit replacement socket")
-	await _capture("10-雷盐满孔替换")
+	await _capture("10-闪电瓶满孔替换")
 	_move(_socket(SALT,1))
 	_check_tip(SALT,1)
 	_move(_socket(SALT,2))
 	_check_tip(SALT,2)
-	await _capture("13-雷盐替换前查看护膜")
+	await _capture("13-闪电瓶替换前查看护膜")
 	_check(panel.selected=="split" and panel.replace_host==SALT and kit.snapshot()==before, "inspecting adjacent sockets leaves selection and inventory untouched")
 	_click(_socket(SALT,2))
 	_check(panel.column.equipped_tip().is_empty(), "replacing a rune dismisses the old tooltip immediately")

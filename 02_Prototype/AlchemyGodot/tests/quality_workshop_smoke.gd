@@ -26,10 +26,11 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	_check_retired_skills()
 	var cfg := ConfigFile.new()
 	var p := STORE.new()
 	p.setup(cfg)
-	check(MAT.ids().size() == 16 and CATALOG.ids().size() == 48,"catalog counts")
+	check(MAT.ids().size() == 16 and CATALOG.ids().size() == 44,"catalog counts")
 	check(p.quality_loadout() == [FORGE.SEED_SKILL] and p.quality_skill_stock() == {FORGE.SEED_SKILL:1},"new profile")
 	for id in CATALOG.ids():
 		var r := FORGE.recipe(id)
@@ -126,7 +127,7 @@ func _exercise_codex() -> void:
 	var page = station.skill_page
 	check(station.get_node("%Codex").is_visible_in_tree() and not page.visible and station.material_rows.size() == MAT.ids().size(),"open directly at materials and furnace")
 	station.get_node("%Codex").pressed.emit()
-	check(page.is_visible_in_tree() and page.list.item_count == 48,"gallery contains all skills")
+	check(page.is_visible_in_tree() and page.list.item_count == CATALOG.ids().size(),"gallery contains all skills")
 	for index in page.list.item_count:
 		check(page.list.get_item_text(index) == "？？？","fresh gallery hides title "+str(index))
 	_choose(page,FORGE.SEED_SKILL)
@@ -147,13 +148,13 @@ func _exercise_codex() -> void:
 	station._process(2.4)
 	station._process(1.8)
 	station._return_to_recipe()
-	check(p.has_crafted_skill(FORGE.TEACH_SKILL) and p.material_count("dew")==3 and "雷盐" in station.get_node("%Feedback").text,"confirm produces a real skill and reveals it once")
+	check(p.has_crafted_skill(FORGE.TEACH_SKILL) and p.material_count("dew")==3 and "闪电瓶" in station.get_node("%Feedback").text,"confirm produces a real skill and reveals it once")
 	station.get_node("%Codex").pressed.emit()
 	_choose(page,FORGE.TEACH_SKILL)
-	check("雷盐" in page.title.text and not page.detail.text.is_empty() and "露水" in page.costs.text and page.recipe_button.visible,"first success opens description and known recipe")
+	check("闪电瓶" in page.title.text and not page.detail.text.is_empty() and "露水" in page.costs.text and page.recipe_button.visible,"first success opens description and known recipe")
 	var before := p.snapshot()
 	page.recipe_button.pressed.emit()
-	check(not page.visible and station.selected_skill == FORGE.TEACH_SKILL and "雷盐" in station.get_node("%Forecast").text and p.snapshot()==before,"known recipe fills the pot without charging materials")
+	check(not page.visible and station.selected_skill == FORGE.TEACH_SKILL and "闪电瓶" in station.get_node("%Forecast").text and p.snapshot()==before,"known recipe fills the pot without charging materials")
 	station.close()
 	station.free()
 	var entry = ENTRY.instantiate()
@@ -182,10 +183,94 @@ func _exercise_codex() -> void:
 	book.get_node("%Codex").pressed.emit()
 	page = book.skill_page
 	_choose(page,FORGE.TEACH_SKILL)
-	check("雷盐" in page.title.text and "库存 0" in page.costs.text and page.recipe_button.visible, "depleted skill keeps its revealed recipe in the codex")
+	check("闪电瓶" in page.title.text and "库存 0" in page.costs.text and page.recipe_button.visible, "depleted skill keeps its revealed recipe in the codex")
 	page.recipe_button.pressed.emit()
 	check(book.selected_skill == FORGE.TEACH_SKILL and book.forecast.ready and book.forecast.stock == 0, "refill a depleted recipe from its codex entry")
 	book.free()
+
+func _check_retired_skills() -> void:
+	const BATTLE := preload("res://scripts/run/quality_battle.gd")
+	var old := CATALOG.RETIRED_LAMP
+	check(CATALOG.title(old).is_empty() and FORGE.recipe(old).is_empty() and FORGE.match_materials("fire_powder","copper_filings").is_empty(),"no retired recipe or catalog item")
+	check(CATALOG.recipe_index("sk_ember_flail")==8 and CATALOG.quality("sk_roasting_sieve")=="epic","no shifted recipes")
+	var cfg := ConfigFile.new()
+	cfg.set_value("quality_skills","version",STORE.QUALITY_SAVE_VERSION)
+	cfg.set_value("quality_skills","stock",{old:2,"sk_carbon_paper":3,"sk_roasting_sieve":1})
+	cfg.set_value("quality_skills","loadout",["sk_carbon_paper",old,"sk_roasting_sieve"])
+	var profile := STORE.new()
+	profile.setup(cfg)
+	profile.setup(cfg)
+	check(profile.material_count("fire_powder")==10 and profile.material_count("copper_filings")==6,"refund the old recipe exactly once")
+	check(profile.quality_loadout()==["sk_carbon_paper","sk_roasting_sieve"] and profile.quality_skill_stock()=={"sk_carbon_paper":3,"sk_roasting_sieve":1},"existing crafted skills retain stock and order")
+	var original := {"planned":["sk_copper_stamp",old,"sk_soul_needle","sk_crystal_spring","sk_spirit_gel"],"runes":{"slots":{old:["1"]}}}
+	var updated := BATTLE.compatible_roster(original)
+	check(updated.planned[1]=="sk_furnace_lens" and updated.runes.slots["sk_furnace_lens"]==["1"] and original.planned[1]==old,"restore same-family unused skill and keep rune bindings")
+	check(BATTLE.compatible_roster(updated)==updated,"repeat load is stable")
+
+	var weir := CATALOG.RETIRED_WEIR
+	check(CATALOG.title(weir).is_empty() and FORGE.recipe(weir).is_empty() and FORGE.match_materials("dew","poison_sac").is_empty(), "retired weir no longer appears in recipes")
+	var previous := ConfigFile.new()
+	previous.set_value("quality_skills","version",STORE.QUALITY_SAVE_VERSION)
+	previous.set_value("quality_skills","stock",{weir:2,old:1,"sk_flow_baffle":1})
+	previous.set_value("quality_skills","loadout",[old,weir,"sk_flow_baffle"])
+	var migrated := STORE.new()
+	migrated.setup(previous)
+	migrated.setup(previous)
+	check(migrated.material_count("dew")==10 and migrated.material_count("poison_sac")==6 and migrated.material_count("fire_powder")==5, "retired recipes refund once even when both exist")
+	check(migrated.quality_loadout()==["sk_flow_baffle"] and migrated.quality_skill_stock()=={"sk_flow_baffle":1}, "bubble inherits plate stock and position")
+	var restored := BATTLE.compatible_roster({"planned":[old,weir,"sk_corrosive_flask","sk_flow_baffle"], "runes":{"slots":{weir:["4"]}}})
+	check(restored.planned==["sk_copper_stamp","sk_gravity_stone","sk_corrosive_flask","sk_flow_baffle"] and restored.runes.slots.sk_gravity_stone==["4"],"compatible active expedition keeps existing family, order and sockets")
+
+	var blade := CATALOG.RETIRED_BLADE
+	check(CATALOG.title(blade).is_empty() and FORGE.recipe(blade).is_empty() and FORGE.match_materials("earth_core","copper_filings").is_empty(), "retired blade has no recipe or gallery entry")
+	check(CATALOG.recipe_index("sk_mica_armor")==9 and CATALOG.quality("sk_iceland_prism")=="fine","crystal recipe indices stay fixed")
+	var stock := ConfigFile.new()
+	stock.set_value("quality_skills","version",STORE.QUALITY_SAVE_VERSION)
+	stock.set_value("quality_skills","stock",{blade:2,"sk_mica_armor":1})
+	stock.set_value("quality_skills","loadout",[blade,"sk_mica_armor"])
+	var refunded := STORE.new()
+	refunded.setup(stock)
+	refunded.setup(stock)
+	check(refunded.material_count("earth_core")==12 and refunded.material_count("copper_filings")==6,"refund unused blades once at original recipe cost")
+	check(refunded.quality_loadout()==["sk_mica_armor"] and refunded.quality_skill_stock()=={"sk_mica_armor":1},"no retired bottle in the saved loadout")
+	var roster := ["sk_iceland_prism","sk_soul_needle","sk_fire_oil","sk_dew_tonic",blade]
+	var resumed := BATTLE.compatible_roster({"planned":roster,"runes":{"slots":{blade:["2"]},"marks":{"2":{"host":blade}}},
+		"last":{"members":roster.duplicate()},"catalyst":{"type":"star","source":blade,"target":"sk_copper_stamp"}})
+	check(resumed.planned[4]=="sk_quartz_reed" and resumed.runes.slots.sk_quartz_reed==["2"] and BATTLE.compatible_roster(resumed)==resumed, "paid expedition retains order, family, sockets and unique skills")
+	check(resumed.runes.marks["2"].host=="sk_quartz_reed" and resumed.last.members==resumed.planned and resumed.catalyst.source=="sk_quartz_reed", "rune, active resonance and catalyst follow the substitute")
+	roster[4] = "sk_copper_stamp"
+	var pending := BATTLE.compatible_roster({"planned":roster,"catalyst":{"type":"crystal","source":"sk_copper_stamp","target":blade}})
+	check(pending.catalyst.target=="sk_quartz_reed" and pending.planned==roster,"unspent catalyst points to an available crystal of equal quality")
+	var borrowed := BATTLE.saved_slot_order({"version":BATTLE.VERSION,"planned":roster,"temporary_skill":blade})
+	check(borrowed[4]=="sk_quartz_reed" and roster[4]=="sk_copper_stamp","borrowed retired skill gets a legal replacement without changing the paid roster")
+
+	var wax := CATALOG.RETIRED_WAX
+	check(CATALOG.title(wax).is_empty() and FORGE.recipe(wax).is_empty() and FORGE.match_materials("magic_shard","shell_lime").is_empty(), "retired wax has no recipe or gallery entry")
+	check(CATALOG.recipe_index("sk_feather_draught")==10 and CATALOG.recipe_index("sk_dual_chamber_needle")==11, "aether keeps its recipe indices")
+	var bottles := ConfigFile.new()
+	bottles.set_value("quality_skills","version",STORE.QUALITY_SAVE_VERSION)
+	bottles.set_value("quality_skills","stock",{wax:2, "sk_tuning_fork":1})
+	bottles.set_value("quality_skills","loadout",[wax,"sk_tuning_fork"])
+	var returned := STORE.new()
+	returned.setup(bottles)
+	returned.setup(bottles)
+	check(returned.material_count("magic_shard")==14 and returned.material_count("shell_lime")==6, "refund unused wax at its original cost exactly once")
+	check(returned.quality_loadout()==["sk_tuning_fork"] and returned.quality_skill_stock()=={"sk_tuning_fork":1}, "remove only the retired bottle")
+	var expedition := ["sk_spirit_gel","sk_frost_powder","sk_fire_oil","sk_dew_tonic",wax]
+	var paid := BATTLE.compatible_roster({"planned":expedition,"runes":{"slots":{wax:["1","2"]},
+		"items":{"1":{"rune":"split","level":1},"2":{"rune":"burst","level":1}}},
+		"catalyst":{"type":"star","source":wax,"target":"sk_copper_stamp"}})
+	check(paid.planned[4]=="sk_tuning_fork" and expedition[4]==wax and paid.catalyst.source=="sk_tuning_fork", "paid wax keeps its slot and catalyst source")
+	var sockets := BATTLE.RUNES.new()
+	sockets.set_hosts(paid.planned)
+	sockets.restore(paid.runes)
+	check(sockets.slots.sk_tuning_fork[0]=="1" and sockets.reserve_ids()==["2"], "retired wax preserves fitting runes and reserves incompatible ones")
+	expedition[0] = "sk_tuning_fork"
+	expedition[4] = "sk_copper_stamp"
+	var redirected := BATTLE.compatible_roster({"planned":expedition,"catalyst":{"type":"aether","source":"sk_copper_stamp","target":wax}})
+	check(redirected.catalyst.target=="sk_pulse_bandage" and redirected.planned==expedition, "wax catalyst resolves to an unused fine aether skill")
+	var guest := BATTLE.saved_slot_order({"version":BATTLE.VERSION,"planned":expedition,"temporary_skill":wax})
+	check(guest[4]=="sk_pulse_bandage" and expedition[4]=="sk_copper_stamp", "retired aether guest preserves the fifth paid skill")
 
 func _check_known_build() -> void:
 	var cfg := ConfigFile.new()
@@ -195,7 +280,7 @@ func _check_known_build() -> void:
 	cfg.set_value("quality_skills","levels",ranks)
 	var p := STORE.new()
 	p.setup(cfg)
-	var draft := ["sk_thunder_salt","sk_sulfur_wick_lamp","sk_soul_needle","sk_mist_flask","sk_frost_powder"]
+	var draft := ["sk_thunder_salt","sk_copper_stamp","sk_soul_needle","sk_mist_flask","sk_frost_powder"]
 	p.set_quality_loadout(draft)
 	var page := preload("res://scripts/alchemy/quality_workshop_panel.gd").new()
 	root.add_child(page)
@@ -205,7 +290,8 @@ func _check_known_build() -> void:
 			page.filter.select(family)
 			page.quality_filter.select(grade)
 			page._filter_changed(0)
-			check(page.list.item_count == [6,4,2][grade-1],"discovered count for %d/%d" % [family,grade])
+			var counts := [6,3,2]
+			check(page.list.item_count == counts[grade-1],"discovered count for %d/%d" % [family,grade])
 	check(not page.goal.is_empty(),"known recipe suggests an alternative resonance")
 	if page.goal.is_empty():
 		page.free()

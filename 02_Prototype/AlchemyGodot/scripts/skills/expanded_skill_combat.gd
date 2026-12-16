@@ -544,9 +544,6 @@ func _advance_scales(manager, s: Dictionary, old: float, enemies: Array, apply_h
 		var heal: Callable = context.get("heal", Callable())
 		if heal.is_valid():
 			s.healed = manager.quality_heal(s.runtime, s.heal_amount, heal, s.family_cast)
-			var feedback: Callable = context.get("heal_feedback", Callable())
-			if float(s.healed) > 0.0 and feedback.is_valid() and not s.finished:
-				feedback.call(s.healed, s.player_pos)
 	return false
 
 func _quality_area_contacts(manager, s: Dictionary, part: int) -> int:
@@ -715,6 +712,8 @@ func _advance_moths(manager, s: Dictionary, enemies: Array, apply_hit: Callable)
 			s.moth_mask = int(s.moth_mask) & ~(1 << i)
 			var impact: Vector2 = s.victim.body.position
 			if _hit_once(manager, s, s.victim, apply_hit, i) > 0.0 and not s.finished:
+				# Keep the contact independent of the target's next position or despawn.
+				s.moth_contact = {"at":impact, "age":s.age, "index":i, "dir":start.direction_to(impact)}
 				manager._apply_ability(s.runtime, impact, enemies, apply_hit, s.victim, s)
 			if s.finished or not manager._living(s.victim):
 				return true

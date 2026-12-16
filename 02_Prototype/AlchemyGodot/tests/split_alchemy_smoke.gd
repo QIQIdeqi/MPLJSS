@@ -96,15 +96,20 @@ func _check_skill(id: StringName) -> void:
 		_expect(recorder.select(id, "impact").size() == 2 and recorder.select(id, "mark_start").size() == 2,
 			"the two impacts leave a single status on each enemy")
 		return
-	_expect(not hits.is_empty(), "%s deals actual damage" % id)
-	_expect(hits.all(func(hit: Dictionary) -> bool:
-		return is_equal_approx(hit.damage, expected_damage)), "%s uses the 70 percent split multiplier" % id)
+	if id == &"sk_mist_flask":
+		_expect(hits.is_empty() and enemies.all(func(enemy: Dictionary) -> bool:
+			return is_equal_approx(enemy.get("slow_factor",1.0),0.4) and is_equal_approx(enemy.get("slow_left",0.0),2.0)),
+			"split mist slows both groups at full strength without damage")
+	else:
+		_expect(not hits.is_empty(), "%s deals actual damage" % id)
+		_expect(hits.all(func(hit: Dictionary) -> bool:
+			return is_equal_approx(hit.damage, expected_damage)), "%s uses the 70 percent split multiplier" % id)
 	if id in [&"sk_gravity_stone", &"sk_corrosive_flask", &"sk_mist_flask"]:
 		var zones := recorder.select(id, "zone_start")
 		_expect(zones.size() == 2 and zones.all(func(zone: Dictionary) -> bool:
 			return (is_equal_approx(zone.radius, runtime.radius_px() * 0.8)
 				and is_equal_approx(zone.state.left, float(runtime.value("duration"))))), "%s two 80 percent sized areas with original duration" % id)
-	if id in [&"sk_mist_flask", &"sk_spirit_gel"]:
+	if id == &"sk_spirit_gel":
 		_expect(hits.all(func(hit: Dictionary) -> bool:
 			return is_equal_approx(hit.slow_factor, 0.7) and is_equal_approx(hit.slow_seconds, 2.0)), "%s preserves slow strength and duration" % id)
 
@@ -132,7 +137,7 @@ func _check_retired_combinations() -> void:
 		[&"sk_blast_flask", &"sk_brittle_mark"],
 		[&"sk_mithril_drop", &"sk_gravity_stone"],
 		[&"sk_corrosive_flask", &"sk_mist_flask"],
-		[&"sk_crystal_growth", &"sk_obsidian_blade"],
+		[&"sk_crystal_growth", &"sk_iceland_prism"],
 		[&"sk_spirit_gel", &"sk_soul_needle"],
 	]
 	for ability: StringName in [&"initial", &"split"]:

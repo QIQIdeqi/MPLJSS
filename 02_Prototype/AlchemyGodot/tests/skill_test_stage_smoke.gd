@@ -50,6 +50,7 @@ func _run() -> void:
 	legacy.pressed.emit()
 	_check(_stage._panel.is_visible_in_tree() and _stage.quality_battle == null, "Legacy demonstrations use the original rules")
 	_stage.set_physics_process(false)
+	_stage.crit_chance = 0.0
 	_stage.player.set_physics_process(false)
 	_skills = _stage.test_skills()
 	if not _check(_skills != null, "The range uses a live production SkillManager"):

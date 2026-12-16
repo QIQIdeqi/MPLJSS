@@ -20,15 +20,15 @@ const DESCRIPTIONS := {
 # Each successive entry maps to the stable recipe index within its family.
 const PRIMARY := {
 	"star": ["damage","damage","damage","vulnerability","damage","damage","damage","damage","damage","damage","damage","damage"],
-	"tide": ["damage","damage","damage","push","dash","damage","damage","push","damage","damage","push","damage"],
+	"tide": ["control","damage","damage","push","dash","damage","damage","push","damage","damage","push","damage"],
 	"crystal": ["control","control","dash","damage","damage","control","damage","damage","absorb","damage","push","damage"],
 	"aether": ["damage","damage","heal","damage","heal","damage","heal","damage","damage","speed","damage","heal"],
 }
 const SOLID := {
 	"star": ["range","area","area","area","range","area","range","area","area","area","range","area"],
-	"tide": ["area","area","area","area","duration","area","area","area","area","range","range","area"],
+	"tide": ["area","area","range","area","duration","area","area","area","area","range","range","area"],
 	"crystal": ["area","area","dash","area","area","area","area","area","absorb","area","area","area"],
-	"aether": ["range","duration","area","range","range","area","range","area","range","duration","duration","range"],
+	"aether": ["range","duration","area","range","range","area","range","area","range","duration","area","range"],
 }
 const STAT_LABELS := {
 	"damage":"伤害","heal":"治疗量","control":"控制时间","push":"推拉距离","dash":"闪避距离",
@@ -53,7 +53,7 @@ static func capable(host: String, tag: String) -> bool:
 		"damage": return RUNES.supports(host,"damage_up")
 		"enemy": return host not in SELF_ONLY
 		"store","reflect": return WORLD.supports_copy(host,tag=="store")
-		"inherit": return host in ["sk_brittle_mark","sk_spirit_gel","sk_mist_flask","sk_drip_weir"] or CATALOG.family(host) == "tide"
+		"inherit": return host in ["sk_brittle_mark","sk_spirit_gel"] or CATALOG.family(host) == "tide"
 		"crystal": return CATALOG.family(host) == "crystal"
 		"tide": return CATALOG.family(host) == "tide"
 	return false

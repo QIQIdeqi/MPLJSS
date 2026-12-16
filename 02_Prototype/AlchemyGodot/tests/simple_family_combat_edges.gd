@@ -1,5 +1,7 @@
 extends SceneTree
 
+const FLOAT_TEXT := preload("res://scripts/fx/combat_float_text.gd")
+
 
 var field
 var skills: SkillManager
@@ -21,6 +23,7 @@ func _run() -> void:
 	field.field_seed = 22147
 	root.add_child(field)
 	field.set_physics_process(false)
+	field.crit_chance = 0.0
 	field.player.set_physics_process(false)
 	await physics_frame
 	await physics_frame
@@ -110,17 +113,19 @@ func _wall_and_kill() -> void:
 	field.advance_combat_skills(.50, false)
 	_check(not runtime.ready() and field.kills == previous_kills + 1 and not field.enemies.has(target)
 			and target.body.dying, "opening the line of sight permits a real kill and death reaction")
-	_check(_has_damage_number("−1"), "real hit feedback displays exactly the enemy's remaining health")
+	_check(_has_damage_number("1"), "real hit feedback displays exactly the enemy's remaining health")
 
 
 func _has_damage_number(message: String) -> bool:
 	if is_instance_valid(field.hd_view) and is_instance_valid(field.hd_view.world_view):
 		for number: Label3D in field.hd_view.world_view.damage_numbers:
-			if is_instance_valid(number) and number.text == message:
+			if is_instance_valid(number) and number.text == message \
+					and number.get_meta(&"combat_text_tier", -1) == FLOAT_TEXT.Tier.NORMAL:
 				return true
 	else:
 		for node in field.effects.get_children():
-			if node is Label and node.text == message:
+			if node is Label and node.text == message \
+					and node.get_meta(&"combat_text_tier", -1) == FLOAT_TEXT.Tier.NORMAL:
 				return true
 	return false
 

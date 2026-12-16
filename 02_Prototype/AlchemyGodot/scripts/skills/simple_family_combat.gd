@@ -1,16 +1,16 @@
 extends RefCounted
 ## The cast owns its geometry and clock. Both renderers read the same state
-## that resolves contacts, including the arc actually traversed by the wash jet.
+## that resolves contacts, including the arc swept by the water whip.
 
 const DATA := preload("res://data/skills/skill_data.gd")
-const PAPER := &"sk_carbon_paper"
+const FLAME_JET := &"sk_carbon_paper" # Stable recipe and inventory key.
 const LENS := &"sk_furnace_lens"
 const DROP := &"sk_condensing_tube"
 const WASH := &"sk_wash_bottle"
-const BAFFLE := &"sk_flow_baffle"
+const BUBBLE := &"sk_flow_baffle" # Stable recipe and inventory key.
+const BUBBLE_HOLD := 0.70
 const SPRING := &"sk_crystal_spring"
-const WEDGE := &"sk_rift_wedge"
-const WAX := &"sk_effigy_wax"
+const SHARD_STAR := &"sk_rift_wedge" # Preserve the recipe and saved loadout key.
 const FORK := &"sk_tuning_fork"
 const LAMP := &"combo_louver_lamp"
 const RAIN := &"combo_rain_rack"
@@ -18,10 +18,15 @@ const GATE := &"combo_sluice_gate"
 const SLAB := &"combo_tilting_slab"
 const RECORD := &"combo_soul_record"
 
-const BASE_IDS := [PAPER, LENS, DROP, WASH, BAFFLE, SPRING, WEDGE, WAX, FORK]
+const BASE_IDS := [FLAME_JET, LENS, DROP, WASH, BUBBLE, SPRING, SHARD_STAR, FORK]
 # Only one parent attempts the recipe, independently of equipment order.
-const RECIPE_CASTERS := {PAPER:LAMP, DROP:RAIN, WASH:GATE, SPRING:SLAB, WAX:RECORD}
-const SWEEP_END := 0.31
+const RECIPE_CASTERS := {FLAME_JET:LAMP, DROP:RAIN, WASH:GATE, SPRING:SLAB, FORK:RECORD}
+const JET_ANGLE := 64.0 * PI / 180.0
+const JET_ARC_STEPS := 12
+const WASH_HIT := 0.15
+const WASH_SWING := 0.15
+const WASH_RETURN := WASH_HIT + WASH_SWING + 0.20
+const WASH_SPRAY := 0.135
 const AIR_TIME := 0.26
 
 
@@ -30,9 +35,9 @@ static func try_base(manager, runtime: SkillRuntime, origin: Vector2, enemies: A
 		return false
 	var reach: float = runtime.range_px() * manager.stat_factor(runtime, "cast_range")
 	var area: float = manager.stat_factor(runtime, "area_up")
-	if runtime.skill_id in [BAFFLE, WASH]:
+	if runtime.skill_id == WASH:
 		reach *= area
-	var s := _prepare(manager, runtime.skill_id, origin, reach, enemies, context)
+	var s := _prepare(manager, runtime.skill_id, origin, reach, enemies, context, area)
 	if s.is_empty() or not manager._begin_cast(runtime):
 		return true
 	s.runtime = runtime
@@ -77,32 +82,65 @@ static func try_recipe(manager, runtime: SkillRuntime, origin: Vector2, enemies:
 
 
 static func _choose(manager, origin: Vector2, reach: float, enemies: Array, context: Dictionary,
-		priority: bool, excluded: Array) -> Dictionary:
+		excluded: Array) -> Dictionary:
 	var best := {}
-	var best_rank := -1
 	var best_sq := INF
 	for entry: Dictionary in enemies:
 		if not manager._living(entry) or excluded.has(entry):
 			continue
 		var point: Vector2 = entry.body.position
 		var distance := origin.distance_squared_to(point)
-		if distance > reach * reach:
-			continue
-		var rank := int(priority and (entry.get("boss", false) or entry.get("elite", false)))
-		if rank < best_rank or (rank == best_rank and distance >= best_sq):
+		if distance > reach * reach or distance >= best_sq:
 			continue
 		if manager.combo_rules.clear_path(context, origin, point):
 			best = entry
 			best_sq = distance
-			best_rank = rank
 	return best
 
 
-static func _prepare(manager, id: StringName, origin: Vector2, reach: float, enemies: Array, context: Dictionary) -> Dictionary:
+## Sliding angular window, including a group straddling -PI. Use only unobstructed targets.
+static func _aim_jet(manager, origin: Vector2, reach: float, arc: float, enemies: Array, context: Dictionary) -> Dictionary:
+	var bearings: Array[Dictionary] = []
+	for enemy: Dictionary in enemies:
+		if not manager._living(enemy):
+			continue
+		var offset: Vector2 = enemy.body.position - origin
+		if offset.length_squared() > reach * reach or not manager.combo_rules.clear_path(context,origin,enemy.body.position):
+			continue
+		var angle := offset.angle() if not offset.is_zero_approx() else Vector2(context.get("facing", Vector2.DOWN)).angle()
+		bearings.append({"bearing":angle,"enemy":enemy,"distance":offset.length_squared()})
+	if bearings.is_empty():
+		return {}
+	bearings.sort_custom(func(a,b):return a.bearing < b.bearing)
+	var n := bearings.size()
+	var stop := 0
+	var count := 0
+	var closest := INF
+	var center := 0.0
+	var first := 0
+	for i in n:
+		var start := float(bearings[i].bearing)
+		while stop < i+n:
+			var next := float(bearings[stop%n].bearing) + (TAU if stop >= n else 0.0)
+			if next - start > arc:
+				break
+			stop += 1
+		if stop-i > count or (stop-i == count and bearings[i].distance < closest):
+			count = stop-i
+			closest = bearings[i].distance
+			first = i
+			center = 0.5 * (start + float(bearings[(stop-1)%n].bearing) + (TAU if stop > n else 0.0))
+	var victim: Dictionary = bearings[first].enemy
+	return _cast_state(FLAME_JET,origin,Vector2.from_angle(center),[victim],PackedVector2Array([victim.body.position]))
+
+
+static func _prepare(manager, id: StringName, origin: Vector2, reach: float, enemies: Array, context: Dictionary, area := 1.0) -> Dictionary:
+	if id == FLAME_JET:
+		return _aim_jet(manager,origin,reach,JET_ANGLE*area,enemies,context)
 	var locked: Array[Dictionary] = []
 	var points := PackedVector2Array()
 	for index in (3 if id == RECORD else 1):
-		var target := _choose(manager, origin, reach, enemies, context, id == WAX, locked)
+		var target := _choose(manager, origin, reach, enemies, context, locked)
 		if target.is_empty():
 			break
 		locked.append(target)
@@ -121,21 +159,37 @@ static func _cast_state(id: StringName, origin: Vector2, direction: Vector2, loc
 	return {"kind":"simple_family", "id":id, "origin":origin, "target":points[0], "direction":direction,
 		"locked":locked, "targets":points, "runtime":null, "age":0.0, "finished":false, "resolved":false,
 		"width":0.0, "length":0.0, "angle":0.0, "radius":0.0, "impact_at":0.06, "duration":0.42,
-		"sweep_end":SWEEP_END, "hits":{}}
+		"sweep_end":0.31, "hits":{}}
 
 
 static func _start(manager, s: Dictionary, color: Color, reach: float, radius: float, context: Dictionary) -> void:
 	var area := float(s.get("area_scale", 1.0))
 	match s.id:
-		PAPER:
-			s.width = 128.0 * area
-			s.length = 26.0 * area
-		LENS, WEDGE:
-			var start: Vector2 = s.origin if s.id == LENS else s.target
-			var length := reach if s.id == LENS else 120.0
-			var end: Vector2 = manager.combo_rules.clip(context, start, start + Vector2(s.direction) * length)
+		FLAME_JET:
+			s.angle = JET_ANGLE * area
+			s.radius = reach
+			s.impact_at = 0.05
+			s.sweep_end = 0.32
+			s.duration = 0.55
+			s.front = 0.0
+			var rays := PackedFloat32Array()
+			for index in JET_ARC_STEPS+1:
+				var axis := Vector2(s.direction).rotated(s.angle * (float(index)/JET_ARC_STEPS - 0.5))
+				var tip: Vector2 = manager.combo_rules.clip(context,s.origin,s.origin+axis*reach)
+				rays.append(Vector2(s.origin).distance_to(tip))
+			s.ray_lengths = rays
+		LENS:
+			var start: Vector2 = s.origin
+			var end: Vector2 = manager.combo_rules.clip(context, start, start + Vector2(s.direction) * reach)
 			s.length = start.distance_to(end)
-			s.width = (22.0 if s.id == LENS else 28.0) * area
+			s.width = 22.0 * area
+			s.impact_at = 0.23
+			s.duration = 0.56
+			s.reach = reach
+		SHARD_STAR:
+			s.radius = radius
+			s.impact_at = 0.30
+			s.duration = 0.56
 		DROP:
 			s.radius = radius
 			s.impact_at = 0.20
@@ -144,11 +198,28 @@ static func _start(manager, s: Dictionary, color: Color, reach: float, radius: f
 			s.radius = reach
 			s.width = 10.0 * area
 			s.angle = PI / 3.0
-			s.impact_at = 0.07
-			s.duration = 0.49
-		BAFFLE, LAMP:
+			# Mirror the swept sector with the cast. Positive rotation points up on the left.
+			s.sweep_side = -1.0 if s.direction.x < -0.001 else 1.0
+			s.impact_at = WASH_HIT
+			s.sweep_end = WASH_HIT + WASH_SWING
+			s.duration = s.sweep_end + WASH_SPRAY
+			if int(s.get("reverse_level",0)) > 0:
+				s.duration = WASH_RETURN + WASH_SWING + WASH_SPRAY
+		BUBBLE:
+			# One captive and one delayed strike. Immune enemies carry the
+			# bubble with them until it bursts, without losing movement.
+			var captive: Dictionary = s.locked[0]
+			s.impact_at = BUBBLE_HOLD
+			if not captive.get("rewinding", false) and not captive.get("anchored", false) \
+					and not captive.get("boss", false) and not captive.get("elite", false):
+				if manager.quality_mode:
+					s.impact_at = manager.quality_freeze(s.runtime, manager._family_cast, captive, BUBBLE_HOLD)
+				else:
+					captive.freeze_left = maxf(float(captive.get("freeze_left", 0.0)), BUBBLE_HOLD)
+			s.duration = s.impact_at + 0.27
+		LAMP:
 			s.radius = reach
-			s.angle = deg_to_rad(100.0 if s.id == BAFFLE else 80.0)
+			s.angle = deg_to_rad(80.0)
 		SPRING, FORK:
 			s.radius = radius
 			s.impact_at = 0.09
@@ -165,10 +236,8 @@ static func _start(manager, s: Dictionary, color: Color, reach: float, radius: f
 					s.length = 84.0
 			s.impact_at = 0.14 if s.id == SLAB else 0.16
 			s.duration = 0.52
-		WAX, RECORD:
+		RECORD:
 			s.impact_at = 0.10
-	if s.id == WASH and int(s.get("reverse_level",0)) > 0:
-		s.duration += 0.4
 	if s.get("trapped", false):
 		s.impact_at = 0.18
 	if s.id == SPRING and manager.quality_mode:
@@ -185,23 +254,56 @@ static func _start(manager, s: Dictionary, color: Color, reach: float, radius: f
 static func advance(manager, s: Dictionary, delta: float, enemies: Array, apply_hit: Callable, context: Dictionary) -> bool:
 	var previous := float(s.age)
 	s.age = minf(float(s.duration), previous + delta)
-	if s.id in [WAX, RECORD] and not s.resolved:
+	if s.id == BUBBLE:
+		if not s.resolved:
+			var captive: Dictionary = s.locked[0]
+			if not manager._living(captive) or not enemies.has(captive):
+				return true
+			s.target = captive.body.position
+			if s.age >= s.impact_at:
+				s.resolved = true
+				manager._hit(s.runtime, captive, apply_hit, 1.0, 0.0, 0.0, true, s.damage)
+		return s.age >= s.duration
+	if s.id == FLAME_JET:
+		var progress := clampf(inverse_lerp(s.impact_at,s.sweep_end,s.age),0.0,1.0)
+		s.front = lerpf(minf(16.0,s.radius),s.radius,progress)
+	elif s.id == LENS and not s.resolved:
+		# Follow the caster until ignition, then freeze the optical axis during the afterglow.
+		if is_instance_valid(context.get("player")):
+			s.origin = context.player.position
+		if manager._living(s.locked[0]):
+			s.target = s.locked[0].body.position
+		if not Vector2(s.origin).is_equal_approx(s.target):
+			s.direction = Vector2(s.origin).direction_to(s.target)
+		var end: Vector2 = manager.combo_rules.clip(context,s.origin,s.origin+s.direction*s.reach)
+		s.length = Vector2(s.origin).distance_to(end)
+	if s.id == RECORD and not s.resolved:
 		for index in s.locked.size():
 			if manager._living(s.locked[index]):
 				s.targets[index] = s.locked[index].body.position
 		s.target = s.targets[0]
-	if manager.quality_mode and s.id == WASH and s.has("direct") and not s.get("direct_done", false) and s.age >= s.impact_at:
-		s.direct_done = true
-		var primary: Dictionary = manager.nearest_enemy(s.origin, s.direct_reach, enemies)
-		if not primary.is_empty():
-			var contact: Vector2 = primary.body.position
-			if manager._hit(s.runtime, primary, apply_hit, 12.0 / 18.0) > 0.0:
-				s.direct_at = contact
+	if s.id == WASH:
+		if is_instance_valid(context.get("player")):
+			s.grip_at = context.player.position
+		if manager.quality_mode and s.has("direct") and not s.get("direct_done", false):
+			# Follow the target with the overhead tip, without rotating the sweep sector.
+			if s.age < s.impact_at:
+				if manager._living(s.locked[0]):
+					s.direct = s.locked[0].body.position
+			else:
+				s.direct_done = true
+				var primary: Dictionary = manager.nearest_enemy(s.origin, s.direct_reach, enemies)
+				if not primary.is_empty():
+					s.direct = primary.body.position
+					manager._hit(s.runtime, primary, apply_hit, 12.0 / 18.0)
 	if not s.resolved and s.age >= s.impact_at:
-		var candidates: Array = s.locked if s.id in [WAX, RECORD] else enemies.duplicate()
-		if manager.quality_mode:
+		var candidates: Array = s.locked if s.id == RECORD else enemies.duplicate()
+		if manager.quality_mode and (s.id != FLAME_JET or not s.has("divisor")):
 			var full := s.duplicate(false)
-			full.age = SWEEP_END if s.id == WASH else s.age
+			full.age = s.sweep_end if s.id == WASH else s.age
+			if s.id == FLAME_JET:
+				# All depths of the same jet share one damage split, even after the first kill.
+				full.front = s.radius
 			var contact := candidates.filter(func(e): return manager._living(e) and _touches(manager,full,e.body.position,0.0,context))
 			if s.get("trapped", false):
 				var center: Vector2 = s.target
@@ -214,7 +316,7 @@ static func advance(manager, s: Dictionary, delta: float, enemies: Array, apply_
 		for entry: Dictionary in candidates:
 			if not manager._living(entry):
 				continue
-			if s.id in [WAX, RECORD] and not enemies.has(entry):
+			if s.id == RECORD and not enemies.has(entry):
 				continue
 			var key: int = entry.body.get_instance_id()
 			if s.hits.has(key) or not _touches(manager, s, entry.body.position, previous, context):
@@ -224,23 +326,20 @@ static func advance(manager, s: Dictionary, delta: float, enemies: Array, apply_
 			_hit(manager, s, entry, apply_hit, context, extra)
 			if s.finished:
 				return true
-		s.resolved = s.id != WASH or s.age >= SWEEP_END
-	if manager.quality_mode and s.id == WASH and int(s.get("reverse_level",0)) > 0 and s.age >= 0.50:
+		s.resolved = s.id not in [WASH,FLAME_JET] or s.age >= s.sweep_end
+	if manager.quality_mode and s.id == WASH and int(s.get("reverse_level",0)) > 0 \
+			and s.age >= WASH_RETURN and previous < WASH_RETURN + WASH_SWING:
 		var projected := s.duplicate(false)
-		projected.age = maxf(s.impact_at, SWEEP_END - (float(s.age)-0.5))
-		var old_angle := maxf(s.impact_at, SWEEP_END - maxf(0.0, previous-0.5))
+		projected.returning = true
 		var reverse: Dictionary = s.get("reverse_hits",{})
 		for entry in enemies.duplicate():
 			if not manager._living(entry) or reverse.has(entry.body.get_instance_id()):
 				continue
-			var from_angle := projected.age as float
-			projected.age = old_angle
-			if _touches(manager,projected,entry.body.position,from_angle,context):
+			if _touches(manager,projected,entry.body.position,previous,context):
 				reverse[entry.body.get_instance_id()] = true
 				var ratio: float = [0.0,0.6,0.75,0.9][s.reverse_level]
 				if manager._hit(s.runtime,entry,apply_hit,ratio / int(s.get("divisor",1)),0.0,0.0,false) > 0.0:
 					manager.quality_runes.trigger(s.id,"reversal",int(s.family_cast.serial))
-			projected.age = from_angle
 		s.reverse_hits = reverse
 	if s.has("lifted"):
 		_animate_lifts(s)
@@ -254,29 +353,36 @@ static func advance(manager, s: Dictionary, delta: float, enemies: Array, apply_
 static func _touches(manager, s: Dictionary, point: Vector2, previous: float, context: Dictionary, original := false) -> bool:
 	var start: Vector2 = s.target
 	var axis: Vector2 = s.direction
-	if s.id in [LENS, LAMP, BAFFLE, WASH, WAX, RECORD]:
+	if s.id in [FLAME_JET, LENS, LAMP, WASH, RECORD]:
 		start = s.origin
 	var offset := point - start
 	var along := offset.dot(axis)
 	var across := absf(offset.cross(axis))
 	var size_divisor := float(s.get("area_scale", 1.0)) if original else 1.0
 	match s.id:
-		PAPER, RAIN, GATE, SLAB:
+		FLAME_JET:
+			if offset.length_squared() > s.front*s.front or absf(axis.angle_to(offset)) > s.angle*0.5/size_divisor + 0.0001:
+				return false
+		RAIN, GATE, SLAB:
 			if absf(along) > s.length * 0.5 / size_divisor or across > s.width * 0.5 / size_divisor:
 				return false
-		LENS, WEDGE:
+		LENS:
 			if along < -0.01 or along > s.length + 0.01 or across > s.width * 0.5 / size_divisor:
 				return false
-		DROP, SPRING, FORK:
+		DROP, SPRING, FORK, SHARD_STAR:
 			if offset.length() > s.radius / size_divisor:
 				return false
-		LAMP, BAFFLE, WASH:
+		LAMP, WASH:
 			if offset.length() > s.radius / size_divisor:
 				return false
 			var angle := axis.angle_to(offset) if not offset.is_zero_approx() else 0.0
 			if s.id == WASH:
-				var start_angle := 0.0 if original else _wash_angle(s, previous)
-				var end_angle := float(s.angle) if original else _wash_angle(s, s.age)
+				angle *= float(s.sweep_side)
+				if s.get("returning", false):
+					angle = float(s.angle) - angle
+				var radial := offset.length() / float(s.radius)
+				var start_angle := 0.0 if original else _wash_angle(s, previous, radial)
+				var end_angle := float(s.angle) if original else _wash_angle(s, s.age, radial)
 				# Sweep the whole angular interval on long frames.
 				var half_width := 0.5 * float(s.width) / size_divisor
 				var spread := atan2(half_width, maxf(offset.length(), half_width))
@@ -287,8 +393,17 @@ static func _touches(manager, s: Dictionary, point: Vector2, previous: float, co
 	return manager.combo_rules.clear_path(context, start, point)
 
 
-static func _wash_angle(s: Dictionary, age: float) -> float:
-	return s.angle * clampf(inverse_lerp(s.impact_at, SWEEP_END, age), 0.0, 1.0)
+# Keep a short lead at the wrist. The tip straightens at peak speed.
+# Both passes use this curve for the mesh and the whole swept interval.
+static func wash_phase(t: float, radial: float) -> float:
+	# Hold the taut line on contact, then follow through with the wrist.
+	var drive := smoothstep(0.24, 0.80, t)
+	return drive + drive * (1.0 - drive) * (0.38 - 0.91 * smoothstep(0.32, 0.95, radial))
+
+
+static func _wash_angle(s: Dictionary, age: float, radial: float) -> float:
+	var start := WASH_RETURN if s.get("returning", false) else WASH_HIT
+	return s.angle * wash_phase((age - start) / WASH_SWING, radial)
 
 
 static func _hit(manager, s: Dictionary, entry: Dictionary, apply_hit: Callable, context: Dictionary, expanded_only: bool) -> void:
@@ -311,14 +426,9 @@ static func _hit(manager, s: Dictionary, entry: Dictionary, apply_hit: Callable,
 			or entry.get("anchored", false) or entry.get("rewinding", false):
 		return
 	match s.id:
-		BAFFLE, SLAB:
-			if manager.quality_mode and s.id == BAFFLE:
-				if int(s.get("pushed",0)) < 2 and manager.quality_move(s.runtime, s.family_cast, entry, Vector2(s.direction).orthogonal() * DATA.UNIT) > 0.0:
-					s.pushed = int(s.get("pushed",0)) + 1
-				return
+		SLAB:
 			var body: Node2D = entry.body
-			var distance := 44.0 if s.id == BAFFLE else 64.0
-			var desired := body.position + Vector2(s.direction).orthogonal() * distance
+			var desired := body.position + Vector2(s.direction).orthogonal() * 64.0
 			var walk: Callable = context.get("clip_walk", Callable())
 			var end: Vector2 = walk.call(body.position, desired) if walk.is_valid() else manager.combo_rules.clip(context, body.position, desired)
 			if body is CharacterBody2D and body.is_inside_tree():

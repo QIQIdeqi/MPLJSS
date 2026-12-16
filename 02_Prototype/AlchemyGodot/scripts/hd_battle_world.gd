@@ -790,18 +790,19 @@ func show_skill_fx(info: Dictionary) -> void:
 		_add_v2_effect(fork, skill_id, event_name)
 		fork.start_cast(from.direction_to(target))
 		return
-	if EXPANSION_SKILL_FX.supports(skill_id):
+	var lightning_flight := skill_id == "sk_thunder_salt" and event_name == "cast"
+	if EXPANSION_SKILL_FX.supports(skill_id) and not lightning_flight:
 		var expansion_effect := EXPANSION_SKILL_FX.new()
 		_add_v2_effect(expansion_effect, skill_id, event_name)
 		expansion_effect.start(info)
 		return
 	var bottle_launch := (skill_id == "sk_blast_flask" and event_name == "cast") \
 		or (skill_id == "sk_brittle_mark" and event_name == "flight")
-	if bottle_launch:
+	if bottle_launch or lightning_flight:
 		if not state.is_empty():
 			var bottle := BLAST_FLASK_FLIGHT.new()
 			_add_v2_effect(bottle, skill_id, event_name)
-			bottle.start(state, from, target, Color("#ffd28f") if skill_id == "sk_brittle_mark" else Color.WHITE,
+			bottle.start(state, from, target, Color.WHITE,
 				info.get("surface_y", Callable()))
 			if split_side != 0:
 				var accent := SPLIT_ALCHEMY_FX.new()
@@ -887,7 +888,7 @@ func _update_tracked_fx(delta: float) -> void:
 		entry.node.position = surface_at(state.pos) + Vector3.UP * 0.34
 		entry.particles.speed_scale = 1.0 if delta > 0.0 else 0.0
 
-func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0) -> void:
+func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0, critical := false) -> void:
 	if amount <= 0.0:
 		return
 	# Hit feedback belongs to every target. Only secondary motes are budgeted.
@@ -902,7 +903,7 @@ func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0) -> void:
 			battle_accents.burst(surface_at(at),roundi(6*density))
 		else:
 			_skill_burst(at, Color("#e9e3c2"), maxi(2,roundi(7.0*density)), 0.48, 0.14)
-	var look := FLOAT_TEXT.classify(amount,basic_hit)
+	var look := FLOAT_TEXT.classify(amount,basic_hit,critical)
 	show_combat_text(at,look.text,look.ink,look)
 
 func show_combat_text(at: Vector2, message: String, color: Color, look := {}) -> void:
@@ -913,25 +914,29 @@ func show_combat_text(at: Vector2, message: String, color: Color, look := {}) ->
 	number.name = "HitDamage"
 	number.set_meta(&"combat_text_tier",tier)
 	number.text = message
+	var pixel := FLOAT_TEXT.pixel_text(message)
 	number.font_size = roundi(28.0 * float(look.get("size",1.0)))
-	number.outline_size = 7 if tier == FLOAT_TEXT.Tier.BURST else 5
+	number.outline_size = 0 if pixel else 5
 	number.outline_modulate = FLOAT_TEXT.UMBER
 	number.render_priority = FLOAT_TEXT.FIRST_LAYER + tier * 2
 	number.outline_render_priority = number.render_priority - 1
-	if tier in [FLOAT_TEXT.Tier.HEAVY,FLOAT_TEXT.Tier.BURST]:
-		number.font = FLOAT_TEXT.face(tier)
+	if pixel:
+		number.font = FLOAT_TEXT.PIXEL_FONT.face()
+		number.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	number.pixel_size = 0.0075
 	number.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	number.no_depth_test = true
 	number.shaded = false
 	number.modulate = color
-	var side := FLOAT_TEXT.drift(_damage_serial) * UNITS_PER_PIXEL if not look.is_empty() else 0.0
+	var side := FLOAT_TEXT.drift(_damage_serial) * UNITS_PER_PIXEL if tier != FLOAT_TEXT.Tier.STATUS else 0.0
 	_damage_serial += 1
 	var camera_right := camera.global_transform.basis.x if is_instance_valid(camera) else Vector3.RIGHT
 	number.position = surface_at(at) + Vector3.UP * 0.85 + camera_right * side
 	var camera_up := camera.global_transform.basis.y if is_instance_valid(camera) else Vector3.UP
+	var anchor: Vector2 = look.get("offset",Vector2.ZERO)
+	number.position += (camera_right * anchor.x - camera_up * anchor.y) * UNITS_PER_PIXEL
 	var font_size_px := number.font_size * number.pixel_size / UNITS_PER_PIXEL
-	var extent := Vector2(maxf(20, message.length() * font_size_px * 0.62 + 6.0), font_size_px + 5.0)
+	var extent := Vector2(maxf(20, message.length() * font_size_px * 0.72 + 6.0), font_size_px + 5.0)
 	number.set_meta(&"popup_extent", extent)
 	var occupied: Array[Rect2] = []
 	for previous in damage_numbers:
@@ -944,9 +949,14 @@ func show_combat_text(at: Vector2, message: String, color: Color, look := {}) ->
 	number.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	attack_effects.add_child(number)
 	damage_numbers.append(number)
-	var rise := .43 if tier == FLOAT_TEXT.Tier.BURST else (.36 if tier == FLOAT_TEXT.Tier.HEAVY else .30)
-	FLOAT_TEXT.animate(number,number.position + Vector3.UP * rise + camera_right * side * .44,
-		tier,float(look.get("lifetime",.46)),camera_right * UNITS_PER_PIXEL)
+	var rise: float = .30 if tier == FLOAT_TEXT.Tier.STATUS else FLOAT_TEXT.RISE[tier]*UNITS_PER_PIXEL
+	var drift := camera_right * side * .44
+	var travel := camera_up * rise + drift
+	if look.has("travel"):
+		var delta: Vector2 = look.travel
+		travel = (camera_right * delta.x - camera_up * delta.y) * UNITS_PER_PIXEL
+	FLOAT_TEXT.animate(number,number.position + travel,
+		tier,float(look.get("lifetime",.46)),drift,float(look.get("punch",1.0)))
 
 func _skill_sheet(at: Vector2, atlas: Texture2D, diameter_px: float) -> void:
 	var key := atlas.resource_path

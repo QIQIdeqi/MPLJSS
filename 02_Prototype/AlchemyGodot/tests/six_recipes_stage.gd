@@ -41,6 +41,7 @@ func _run() -> void:
 	stage.start_in_legacy_demo = true
 	root.add_child(stage)
 	stage.set_physics_process(false)
+	stage.crit_chance = 0.0
 	if stage.has_method("test_skills") and stage.startup_complete:
 		stage.player.set_physics_process(false)
 		stage.test_skills().basic_skill_cast.connect(_count_cast)

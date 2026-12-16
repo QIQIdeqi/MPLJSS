@@ -34,7 +34,7 @@ func _run() -> void:
 	_quality(2)
 	await _load(STAGE)
 	await _single("sk_magnesium_ribbon", 13, "01-star")
-	await _single("sk_wash_bottle", 14, "02-tide")
+	await _single("sk_wash_bottle", 7, "02-tide")
 	await _single("sk_crystal_spring", 12, "03-crystal")
 	await _single("sk_wraith_whale", 32, "04-aether")
 	await _single("sk_thunder_salt", 8, "05-salt")

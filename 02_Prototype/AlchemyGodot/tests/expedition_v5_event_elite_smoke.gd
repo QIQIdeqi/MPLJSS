@@ -30,6 +30,7 @@ func run() -> void:
 		quit(1)
 		return
 	field.set_physics_process(false)
+	field.crit_chance = 0.0
 	field.stage_active = true
 	event = field.world_events
 	check(is_equal_approx(LEGACY.new()._support_damage_per_stack(), .22), "legacy stacks are unchanged")

@@ -63,7 +63,62 @@ func configure_talents(ranks: Dictionary, run_id: String, fixed_rune := "", carr
 func slot_order() -> Array:
 	return active.duplicate()
 
+static func compatible_roster(state: Dictionary) -> Dictionary:
+	var current := _replace_retired(state,CATALOG.RETIRED_LAMP,
+		["sk_copper_stamp","sk_furnace_lens","sk_ember_flail","sk_cinder_moths","sk_thunder_salt","sk_magnesium_ribbon"])
+	current = _replace_retired(current,CATALOG.RETIRED_WEIR,
+		["sk_corrosive_flask","sk_gravity_stone","sk_mithril_drop","sk_mist_flask","sk_condensing_tube","sk_wash_bottle"])
+	current = _replace_retired(current,CATALOG.RETIRED_BLADE,
+		["sk_iceland_prism","sk_quartz_reed","sk_mica_armor","sk_crystal_growth","sk_sandcrystal_die","sk_geode_jaws"])
+	return _replace_retired(current,CATALOG.RETIRED_WAX,
+		["sk_tuning_fork","sk_pulse_bandage","sk_feather_draught","sk_soul_needle","sk_spirit_gel","sk_shadow_shuttle"])
+
+static func _replace_retired(state: Dictionary, old: String, choices: Array) -> Dictionary:
+	var ids: Array = state.get("planned",[])
+	var guest := str(state.get("temporary_skill",""))
+	var bottle: Variant = state.get("catalyst",{})
+	var target := str(bottle.get("target","")) if bottle is Dictionary else ""
+	if not ids.has(old) and guest != old and target != old:
+		return state
+	# Only the paid run gets a substitute. Prefer a free same-quality slot,
+	# preserving its family and order without consuming any stock.
+	var migrated := state.duplicate(true)
+	var replacement := ""
+	if ids.has(old):
+		for id in choices:
+			if id not in ids and id != guest:
+				replacement = id
+				break
+		if replacement.is_empty():
+			return state
+		migrated.planned[ids.find(old)] = replacement
+		var slots: Dictionary = migrated.get("runes",{}).get("slots",{})
+		if slots.has(old):
+			slots[replacement] = slots[old]
+			slots.erase(old)
+			for mark in migrated.runes.get("marks",{}).values():
+				if mark is Dictionary and mark.get("host") == old:
+					mark.host = replacement
+		if bottle is Dictionary and bottle.get("source") == old:
+			migrated.catalyst.source = replacement
+	elif guest == old:
+		replacement = _retired_guest(ids, choices)
+		migrated.temporary_skill = replacement
+	if target == old or (not target.is_empty() and target == replacement and ids.has(old)):
+		migrated.catalyst.target = _retired_guest(migrated.planned, choices)
+	var previous: Variant = migrated.get("last")
+	if previous is Dictionary and previous.get("members") is Array and old in previous.members and not replacement.is_empty():
+		previous.members[previous.members.find(old)] = replacement
+	return migrated
+
+static func _retired_guest(ids: Array, choices: Array) -> String:
+	for id in choices:
+		if _legal_guest(ids,id):
+			return id
+	return ""
+
 static func saved_slot_order(state: Dictionary) -> Array:
+	state = compatible_roster(state)
 	var ids: Array = state.get("planned",[]).duplicate()
 	var guest := str(state.get("temporary_skill",""))
 	if int(state.get("version",0)) == VERSION and _legal_guest(ids,guest):
@@ -371,5 +426,7 @@ func restore(state: Dictionary, level: int) -> void:
 	# Preserve its remaining time without replaying a trigger or carrying over the old family's counters.
 	if window_left > 0.0 and effects.kind != recipe.kind:
 		effects.begin(recipe)
+	elif window_left > 0.0 and effects.window != recipe:
+		effects.window = recipe.duplicate(true)
 	elif window_left <= 0.0:
 		effects.finish()

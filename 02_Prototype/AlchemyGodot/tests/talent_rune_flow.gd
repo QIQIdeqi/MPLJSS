@@ -193,7 +193,7 @@ func _numeric_rewards() -> void:
 		runes.decline(runes.queue[0].id)
 	runes.random.seed = 53829
 	var seen := {}
-	check(runes.GENERAL.size() == 10 and runes.SPECIAL.size() == 20, "eight new specialist runes, quick appears once")
+	check(runes.GENERAL.size() == 10 and runes.SPECIAL.size() == 21, "includes kill chain, quick appears once")
 	check(runes.targets("damage_up").all(func(a): return a.host not in ["sk_frost_powder","sk_renewal_flask","sk_wind_flask"]), "no attack bonuses for zero-damage hosts")
 	for i in 160:
 		battle.sync_level(i+5, "numeric")

@@ -1,4 +1,4 @@
-# 冒牌炼金术士 · Godot 试玩 V0.1.1
+# 冒牌炼金术士 · Godot 试玩 V0.1.2
 
 用 Godot 4.7.2 Standard 导入本目录的 [project.godot](project.godot)。按 F5 从[主菜单](scenes/menu.tscn)开始，按 F6 仅运行当前场景。首次命令行启动或拉取资源后，在本目录执行以下命令。
 

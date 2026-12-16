@@ -5,8 +5,8 @@ extends SceneTree
 
 const CATALOG := preload("res://levels/catalog.tres")
 const KEYS := [&"move_right", &"move_left", &"move_down", &"move_up"]
-const AREA := [&"sk_blast_flask", &"sk_fire_oil", &"sk_obsidian_blade", &"sk_corrosive_flask", &"sk_mercury_ring", &"sk_iceland_prism"]
-const SINGLE := [&"sk_thunder_salt", &"sk_sandcrystal_die", &"sk_copper_stamp", &"sk_obsidian_blade"]
+const AREA := [&"sk_blast_flask", &"sk_fire_oil", &"sk_crystal_growth", &"sk_corrosive_flask", &"sk_mercury_ring", &"sk_iceland_prism"]
+const SINGLE := [&"sk_thunder_salt", &"sk_sandcrystal_die", &"sk_copper_stamp", &"sk_iceland_prism"]
 const CONTROL := [&"sk_frost_powder", &"sk_gravity_stone", &"sk_mist_flask", &"sk_wind_flask", &"sk_geode_jaws"]
 var field: Node2D
 var mode := "area"

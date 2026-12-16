@@ -200,7 +200,7 @@ func prepare_hit(id: String, cast: Dictionary, enemy: Dictionary, raw: float) ->
 	# A paid oil/poison cast may leave its last ticks after the eight-second window.
 	# Its own snapshot must still return the amount that was spent on its first hit.
 	if cast.get("rush",false) and not cast.get("rush_advanced",false):
-		var ticks := int({"sk_fire_oil":4,"sk_mist_flask":4,"sk_drip_weir":2,"sk_corrosive_flask":6}.get(id,1))
+		var ticks := int({"sk_fire_oil":4,"sk_corrosive_flask":6}.get(id,1))
 		var key := "rush_hit_" + str(enemy.body.get_instance_id())
 		if ticks > 1:
 			var first := not cast.has(key)
@@ -375,7 +375,7 @@ func event(id: String, cast: Dictionary, action: String, amount: float, enemy :=
 				FUSION.fire_visuals(field).furnace(enemy.body)
 				for other in field.enemies.duplicate():
 					if FUSION.living(other) and enemy.body.position.distance_to(other.body.position) <= DATA.STARFIRE_MARK_RADIUS:
-						derived_hit(id,other,DATA.STARFIRE_MARK_DAMAGE)
+						derived_hit(id,other,DATA.STARFIRE_MARK_DAMAGE,true)
 		"star_311":
 			if size == 1 and once("rush_"+id):
 				memory.rush = int(memory.get("rush",0)) + 1
@@ -419,12 +419,13 @@ func event(id: String, cast: Dictionary, action: String, amount: float, enemy :=
 			if key != "":
 				world.inherit_state(id,enemy)
 
-func derived_hit(id: String, target: Dictionary, amount: float) -> float:
+func derived_hit(id: String, target: Dictionary, amount: float, independent := false) -> float:
 	if not FUSION.living(target) or amount <= 0:
 		return 0
 	var prior := _settling
 	_settling = true
-	var value: float = field.damage_enemy(target,amount)
+	# Only a new flat base value can roll. Transferred damage already used the host hit.
+	var value: float = field.strike_enemy(target,amount) if independent else field.damage_enemy(target,amount)
 	_settling = prior
 	credit(id,value,"共鸣追加伤害")
 	return value

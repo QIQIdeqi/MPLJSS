@@ -10,6 +10,8 @@ const FAMILIES := ["star", "tide", "crystal", "aether"]
 const COLUMNS := 12
 const CELL := 48
 const VIAL := 160
+const RESTAMP := [&"sk_carbon_paper", &"sk_roasting_sieve", &"sk_condensing_tube", &"sk_flow_baffle", &"sk_wash_bottle", &"sk_siphon_tube",
+	&"sk_frost_powder", &"sk_rift_wedge", &"sk_quartz_reed", &"sk_iceland_prism", &"sk_calcite_anvil"]
 static var _sheet: Texture2D
 static var _cache: Dictionary[StringName, Texture2D] = {}
 static var _flasks: Dictionary[StringName, Texture2D] = {}
@@ -83,6 +85,8 @@ static func flask(id: StringName) -> Texture2D:
 	if not _bottles:
 		_bottles = FLASKS.get_image()
 	if not _bottles or _bottles.get_width() < COLUMNS * VIAL:
+		if id in RESTAMP:
+			return glyph(id)
 		var fallback := AtlasTexture.new()
 		fallback.atlas = FLASKS
 		fallback.region = Rect2i(cell * VIAL, Vector2i.ONE * VIAL)
@@ -92,6 +96,14 @@ static func flask(id: StringName) -> Texture2D:
 	var piece := _bottles.get_region(Rect2i(cell * VIAL, Vector2i.ONE * VIAL))
 	if piece.get_format() != Image.FORMAT_RGBA8:
 		piece.convert(Image.FORMAT_RGBA8)
+	if id in RESTAMP:
+		# The old print occupies x=58..101, y=87..128. Recover the liquid
+		# from the clean strip beside it, then apply the same glyph as the HUD.
+		for y in range(86,130):
+			piece.fill_rect(Rect2i(57,y,46,1),piece.get_pixel(103,y))
+		var mark := glyph(id).get_image()
+		mark.resize(64,64,Image.INTERPOLATE_CUBIC)
+		piece.blend_rect(mark,Rect2i(0,0,64,64),Vector2i(48,74))
 	piece.blend_rect(_glass_light(), Rect2i(0, 0, VIAL, VIAL), Vector2i.ZERO)
 	piece.generate_mipmaps()
 	var result := ImageTexture.create_from_image(piece)

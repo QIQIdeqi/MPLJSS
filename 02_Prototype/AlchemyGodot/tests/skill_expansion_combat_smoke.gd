@@ -133,6 +133,18 @@ func _mercury_ring() -> void:
 	check(_sides_for("zone_start") == [0], "one genuine mercury front")
 	check(manager.active.is_empty(), "mercury states finish at maximum radius")
 
+	manager = _skill(&"sk_mercury_ring")
+	var blocked := _enemy(Vector2(50, 0))
+	var resolve := func(victim: Dictionary, amount: float, _slow: float, _factor: float, _color: Color) -> float:
+		if victim.body == blocked.body: return 0.0
+		victim.hp -= amount
+		return amount
+	for frame in 56:
+		manager.cast_equipped(STEP, Vector2.ZERO, [blocked, enemy], resolve)
+	var splashes := emitted.filter(func(fx): return fx.event == "ring_hit")
+	check(splashes.size() == 1 and splashes[0].target == enemy.body.position,
+		"mercury splashes once at the paid contact, never at a blocked front")
+
 func _frost_powder() -> void:
 	var ordinary := _enemy(Vector2(60, 0))
 	var elite := _enemy(Vector2(64, 0), true)

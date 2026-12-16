@@ -9,7 +9,6 @@ const SPLIT_ALCHEMY_FX := preload("res://scripts/split_alchemy_fx.gd")
 const BOTTLE_IMPACT := preload("res://scripts/blast_flask_impact.gd")
 const BOTTLE_FLIGHT := preload("res://scripts/blast_flask_flight.gd")
 const VIAL := preload("res://scenes/fx/brew_result_vial.png")
-const WATER_GLASS := preload("res://art/vfx/simple_family/water_glass.png")
 const BRITTLE_SHATTER := preload("res://art/vfx/v2/pixelfx/brittle_mark_break.png")
 const MITHRIL_FLIGHT := preload("res://art/vfx/v2/pixelfx/mithril_flight.png")
 const MITHRIL_IMPACT := preload("res://art/vfx/v2/pixelfx/mithril_impact.png")
@@ -22,7 +21,6 @@ const ACID_LIQUID := preload("res://scripts/acid_liquid_fx.gd")
 const MIST_ZONE := preload("res://art/vfx/v2/pixelfx/mist_zone.png")
 const CRYSTAL_IMPACT := MOTION.CRYSTAL_IMPACT
 const RUNE_BURST := preload("res://art/vfx/family/starfire/star_impact.png")
-const OBSIDIAN_IMPACT := preload("res://art/vfx/v2/pixelfx/obsidian_impact.png")
 const NEEDLE_FLIGHT := preload("res://art/vfx/v2/pixelfx/needle_flight.png")
 const SPIRIT_GEL_FLIGHT := preload("res://art/vfx/v2/spirit_gel/spirit_gel_flight_24f.png")
 const SPIRIT_GEL_IMPACT := preload("res://art/vfx/v2/spirit_gel/spirit_gel_impact_24f.png")
@@ -263,14 +261,9 @@ func _make_flight() -> void:
 		"sk_gravity_stone":
 			library_card = _library_sprite(GRAVITY_FLIGHT, body, 0.0067)
 		"sk_corrosive_flask", "sk_mist_flask":
-			# Shaded crops of the old bottles vanished in rain or snow.
-			body_card = _card(PALETTE.texture_for(WATER_GLASS, skill_id), body, 0.010, _vial_tint(skill_id))
-			body_card.hframes = 6
-			body_card.vframes = 4
+			body_card = _card(PALETTE.texture_for(VIAL,skill_id), body, BOTTLE_FLIGHT.BOTTLE_PIXEL_SIZE, _vial_tint(skill_id))
+			body_card.render_priority = 6
 			SKILL_LIGHT.add(body, Vector3.ZERO, 0.35, Color(PALETTE.light_color(skill_id), 0.41))
-		"sk_obsidian_blade":
-			# The turning facets themselves are drawn by the shared PixelFX renderer.
-			SKILL_LIGHT.add(body, Vector3(-0.22, 0.0, 0.0), 0.38, Color(PALETTE.main_color(skill_id), 0.48))
 		"sk_spirit_gel":
 			body_card = _card(PALETTE.texture_for(SPIRIT_GEL_FLIGHT, skill_id), body, 0.010, Color.WHITE)
 			body_card.hframes = 8
@@ -294,10 +287,9 @@ func _move_flight() -> void:
 		var end: Vector2 = state.get("landing", state.get("destination", at))
 		var distance := launch_point.distance_to(end)
 		var progress := clampf(launch_point.distance_to(at) / maxf(distance, 0.01), 0.0, 1.0)
-		body.position.y = lerpf(0.32, 0.13, progress) + sin(progress * PI) * 0.25
+		body.position.y = BOTTLE_FLIGHT.flight_height(progress)
 		body.rotation.y = 0.0
-		body_card.frame = floori(age * 32.0) % ATLAS_FRAMES
-		body_card.rotation.z = -age * (8.0 if skill_id == "sk_corrosive_flask" else 6.0)
+		body_card.basis = BOTTLE_FLIGHT.flight_basis(get_viewport().get_camera_3d() if is_inside_tree() else null,progress)
 	elif skill_id == "sk_spirit_gel":
 		body_card.frame = floori(age * 36.0) % ATLAS_FRAMES
 		var wobble := sin(age * 15.0)
@@ -413,10 +405,6 @@ func _impact(event_tint: Color) -> void:
 			SKILL_LIGHT.add(self, Vector3.UP * 0.13, world_radius, Color(event_tint, 0.8), 0.16, 0.4)
 		"sk_alchemy_echo":
 			_ground(world_radius, FOOTPRINT.Pattern.ECHO, Color("#363363"), event_tint)
-		"sk_obsidian_blade":
-			_library_burst(OBSIDIAN_IMPACT, 0.32, 0.0085, 0.32, true)
-			# The painted crescent sits 22px low and 20px left of frame centre.
-			library_card.offset = Vector2(-20 if library_card.flip_h else 20, 22)
 		"sk_spirit_gel":
 			_spirit_gel_impact()
 		"sk_soul_needle":
@@ -657,8 +645,15 @@ static func start_fallback(parent: Node2D, info: Dictionary) -> Node2D:
 			return badge
 		var sprite := Sprite2D.new()
 		var flying := event == "flight" or event == "cast"
-		sprite.texture = PALETTE.texture_for(VIAL, String(info.skill_id)) if flying else _brittle_texture(side)
+		sprite.texture = VIAL if flying else _brittle_texture(side)
+		if flying and info.skill_id in ["sk_mist_flask","sk_corrosive_flask"]:
+			sprite.texture = PALETTE.texture_for(VIAL,String(info.skill_id))
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		if flying:
+			sprite.set_meta("skill_id",String(info.skill_id))
+			sprite.set_meta("event",event)
+			sprite.modulate = _vial_tint(String(info.skill_id))
+			sprite.z_index = 6
 		sprite.scale = Vector2.ONE * (BOTTLE_FLIGHT.BOTTLE_PIXEL_SIZE / WORLD_SCALE if flying else 1.6)
 		parent.add_child(sprite)
 		update_fallback(sprite, live_state)
@@ -687,7 +682,7 @@ static func update_fallback(node: Node2D, live_state: Dictionary) -> void:
 			node.global_position = victim.global_position + Vector2.UP * (_head_pixels(victim) + 20.0)
 		return
 	var at: Vector2 = live_state.get("pos", Vector2.ZERO)
-	if live_state.get("kind", "") == "blast_flask":
+	if live_state.get("kind", "") in ["blast_flask","extension_toss","projectile"]:
 		var progress := _brittle_flight_progress(live_state)
 		node.position = at + Vector2.UP * (BOTTLE_FLIGHT.flight_height(progress) / WORLD_SCALE)
 		node.rotation = -BOTTLE_FLIGHT.flight_roll(progress)
@@ -696,20 +691,13 @@ static func update_fallback(node: Node2D, live_state: Dictionary) -> void:
 	node.modulate.a = minf(float(live_state.get("left", 1.0)) * 7.0, 1.0)
 
 static func _brittle_flight_progress(flight: Dictionary) -> float:
-	var origin: Vector2 = flight.origin
-	return clampf(origin.distance_to(flight.pos) / maxf(origin.distance_to(flight.landing), 0.01), 0.0, 1.0)
+	var origin: Vector2 = flight.get("origin",flight.pos)
+	var goal: Vector2 = flight.get("landing",flight.get("destination",flight.pos))
+	return BOTTLE_FLIGHT.flight_progress(flight,origin.distance_to(flight.pos) / maxf(origin.distance_to(goal), 0.01))
 
 static func _vial_tint(skill: String) -> Color:
 	return Color(0.74, 1.0, 0.84) if skill == "sk_corrosive_flask" else Color.WHITE
 
-static func canvas_vial(skill: String, side: int) -> AnimatedSprite2D:
-	var vial := AnimatedSprite2D.new()
-	vial.sprite_frames = _fallback_frames(PALETTE.texture_for(WATER_GLASS, skill), 0.75, 6)
-	vial.sprite_frames.set_animation_loop(&"default", true)
-	vial.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	vial.modulate = _mark_tint(side) * _vial_tint(skill)
-	vial.play()
-	return vial
 
 ## Play the same authored impact frames in the canvas-only battle view.
 static func show_canvas_impact(parent: Node2D, skill: String, point: Vector2, radius: float, side: int) -> bool:
@@ -743,11 +731,6 @@ static func show_canvas_impact(parent: Node2D, skill: String, point: Vector2, ra
 		"sk_crystal_growth":
 			# CanvasMotion shares the HD shard and ground pivot.
 			return true
-		"sk_obsidian_blade":
-			texture = OBSIDIAN_IMPACT
-			duration = 0.32
-			size = 0.85
-			offset = Vector2(20, -22)
 		"sk_spirit_gel":
 			texture = SPIRIT_GEL_IMPACT
 			duration = ATLAS_FRAMES / SPIRIT_GEL_IMPACT_FPS

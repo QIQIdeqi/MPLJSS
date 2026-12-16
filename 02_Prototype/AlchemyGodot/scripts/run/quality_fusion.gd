@@ -56,7 +56,7 @@ static func cast(field, recipe: Dictionary, active: Array) -> float:
 			continue
 		var at: Vector2 = e.body.position
 		var scale := 0.65 if e.get("boss",false) else (0.85 if e.get("elite",false) else 1.0)
-		total += float(field.damage_enemy(e, float(recipe.budget) * scale))
+		total += float(field.strike_enemy(e, float(recipe.budget) * scale))
 		if not living(e):
 			continue
 		if family == "tide" and not e.get("anchored", false) and not e.get("slow_immune",false):
@@ -65,12 +65,10 @@ static func cast(field, recipe: Dictionary, active: Array) -> float:
 			VFX.tide(e.body)
 		for point: Vector2 in marks:
 			if at.distance_squared_to(point) <= DATA.STARFIRE_MARK_RADIUS ** 2:
-				total += float(field.damage_enemy(e, DATA.STARFIRE_MARK_DAMAGE))
+				total += float(field.strike_enemy(e, DATA.STARFIRE_MARK_DAMAGE))
 				break
 	if family == "aether" and total > 0:
-		var heal: float = field.heal_player(minf(total * 0.08, field.max_health() * 0.20))
-		if heal > 0.0:
-			field._show_restored_health(heal, field.player.position)
+		field.heal_player(minf(total * 0.08, field.max_health() * 0.20))
 	return total
 
 # Start near the player and then span the crowd. Sampling affects art only.

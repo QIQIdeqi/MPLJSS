@@ -75,7 +75,37 @@ func load_profile() -> void:
 		_migrate_discoveries()
 	_migrate_collision_recipe()
 	_retire_homing_rune()
+	_refund_retired_skill(QUALITY_SKILLS.RETIRED_LAMP,{"fire_powder":5,"copper_filings":3})
+	_refund_retired_skill(QUALITY_SKILLS.RETIRED_WEIR,{"dew":5,"poison_sac":3})
+	_refund_retired_skill(QUALITY_SKILLS.RETIRED_BLADE,{"earth_core":6,"copper_filings":3})
+	_refund_retired_skill(QUALITY_SKILLS.RETIRED_WAX,{"magic_shard":7,"shell_lime":3})
 	_migrate_quality_skills()
+
+func _refund_retired_skill(retired: String, cost: Dictionary) -> void:
+	if _future_save(save):
+		return
+	# Return the original recipe once per unspent bottle. Active runs already
+	# paid for their copies and are handled separately by QualityBattle.
+	var current := int(save.get_value("quality_skills","version",0)) >= QUALITY_SAVE_VERSION
+	var key := "stock" if current else "levels"
+	var inventory: Variant = save.get_value("quality_skills",key,{})
+	if not inventory is Dictionary or not inventory.has(retired):
+		return
+	var units: int = inventory[retired] if inventory[retired] is int else 0
+	if not current:
+		units = mini(units,5)
+	var clean: Dictionary = inventory.duplicate()
+	clean.erase(retired)
+	save.set_value("quality_skills",key,clean)
+	if units > 0:
+		for material in cost:
+			material_inventory[material] = material_count(material) + int(cost[material]) * units
+			save.set_value(SAVE_SECTION_MATERIAL,material,material_inventory[material])
+	var loadout: Variant = save.get_value("quality_skills","loadout",[])
+	if (loadout is Array or loadout is PackedStringArray) and retired in loadout:
+		var keep := Array(loadout)
+		keep.erase(retired)
+		save.set_value("quality_skills","loadout",keep)
 
 func _migrate_quality_skills() -> void:
 	if _future_save(save) or int(save.get_value("quality_skills", "version", 0)) >= QUALITY_SAVE_VERSION:

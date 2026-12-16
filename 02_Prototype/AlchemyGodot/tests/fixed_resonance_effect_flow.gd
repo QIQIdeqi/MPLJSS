@@ -53,6 +53,7 @@ func run() -> void:
 	current_scene = field
 	await process_frame
 	field.set_physics_process(false)
+	field.crit_chance = 0.0
 	star()
 	tide()
 	crystal()
@@ -155,7 +156,7 @@ func star() -> void:
 	var neighbor: Dictionary = field.enemies[1]
 	hp = neighbor.hp
 	strike("sk_thunder_salt",target)
-	strike("sk_sulfur_wick_lamp",target)
+	strike("sk_copper_stamp",target)
 	verify(is_equal_approx(hp,neighbor.hp),"same pair cannot spread")
 	strike("sk_soul_needle",target)
 	verify(neighbor.hp<hp,"other pair spreads actual hit")

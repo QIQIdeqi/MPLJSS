@@ -269,8 +269,8 @@ func inspect_hover() -> void:
 			runtime.tick(STEP)
 		tick()
 		if frame == 15:
-			check(rack.hovered_slot == 0 and rack.hovered_rune == -1 and rack.tip_title.text.contains("雷盐") and rack.tip_body.text.contains(CATALOG.TUNING[STOCK[0]].description), "real mouse hover shows skill data")
-			await still("02-悬停雷盐")
+			check(rack.hovered_slot == 0 and rack.hovered_rune == -1 and rack.tip_title.text.contains("闪电瓶") and rack.tip_body.text.contains(CATALOG.TUNING[STOCK[0]].description), "real mouse hover shows skill data")
+			await still("02-悬停闪电瓶")
 		if frame == 40:
 			check(rack.hovered_rune == 0 and rack.tip_title.text.contains("速炼") and rack.tip_body.text.contains("15%") and rack.tip_body.text.contains("5 / 5"), "real mouse hover shows bound rune tier and host sockets")
 			await still("03-悬停速炼")

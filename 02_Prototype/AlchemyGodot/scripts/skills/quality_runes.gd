@@ -247,6 +247,39 @@ func cast_started(host: String) -> int:
 func on_primary_effect(host: String, serial := 0) -> void:
 	trigger(host,"concentrate",serial)
 
+# The cast snapshot, not the host or kill frame, owns the one available
+# follow-up. A late zone tick cannot claim the next natural cast's ticket.
+func claim_kill_chain(host: String, serial: int, hp_before: float, actual: float) -> bool:
+	if serial <= 0 or hp_before <= 0.0 or actual < hp_before:
+		return false
+	var record: Dictionary = casts.get(serial,{})
+	var ticket: Dictionary = record.get("kill_chain",{})
+	if ticket.is_empty() or record._host != host or ticket.get("claimed",false):
+		return false
+	if ticket.uid != _uid(host,"kill_chain") or int(ticket.get("step",1)) >= chain_limit(int(ticket.level)):
+		return false
+	ticket.claimed = true
+	return true
+
+
+func record_repeat(host: String, parent_serial: int, serial: int, chasing: bool) -> void:
+	var parent: Dictionary = casts.get(parent_serial,{}).get("kill_chain",{})
+	var child: Dictionary = casts.get(serial,{})
+	if child.get("_host","") != host:
+		return
+	var ticket: Dictionary = child.get("kill_chain",{})
+	if not ticket.is_empty():
+		if parent.get("uid","") != ticket.uid:
+			child.erase("kill_chain")
+		elif chasing:
+			# The limit is fixed at the start of a chain, even across a level-up.
+			ticket.level = parent.level
+			ticket.step = int(parent.get("step",1)) + 1
+		else:
+			# The split copy shares the original's claim, including a spent one.
+			child.kill_chain = parent
+	trigger(host, "kill_chain" if chasing else "split", parent_serial)
+
 func _runtime(host: String):
 	if is_instance_valid(field) and field.alchemy_system and field.alchemy_system.skills:
 		return field.alchemy_system.skills.runtime_for(host)

@@ -4,6 +4,7 @@ const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
 const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
 const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
+const COMBAT_HUD := preload("res://scripts/combat_hud.gd")
 const SKIN := preload("res://scripts/hd2d/skill_folio.gd")
 const F := SKIN.F
 const INK := Color("#f3eddc")
@@ -17,7 +18,7 @@ const BASE_RUNE_EXAMPLES := {
 	"heal_up":"sk_renewal_flask", "control_time":"sk_frost_powder", "cast_range":"sk_thunder_salt",
 	"zone_time":"sk_renewal_flask", "push_distance":"sk_wind_flask", "shot_speed":"sk_dual_chamber_needle",
 }
-const FAMILY_EXAMPLE := {"star":"sk_thunder_salt","tide":"sk_mithril_drop","crystal":"sk_obsidian_blade","aether":"sk_spirit_gel"}
+const FAMILY_EXAMPLE := {"star":"sk_thunder_salt","tide":"sk_mithril_drop","crystal":"sk_crystal_growth","aether":"sk_spirit_gel"}
 const FAMILY_TIPS := {
 	"star":"命中后观察木桩头顶印记。印记目标倒下时，近旁木桩受爆炸伤害。",
 	"tide":"观察追兵被命中后的减速，以及潮汐效果消退时的移动速度。",
@@ -68,6 +69,7 @@ var example_button: Button
 var remove_rune: Button
 var target_count := OptionButton.new()
 var bolt := CheckButton.new()
+var critical_stats := Label.new()
 var formation_label := Label.new()
 var return_group: Button
 var group_bolt := false
@@ -339,9 +341,10 @@ func _run_base_trial() -> void:
 func _build_arena() -> void:
 	var page := pages[2]
 	_label(page,"木桩与角色",17,GOLD)
+	_attach_label(page,critical_stats,14,INK,"CriticalStats")
 	var row := _row(page)
 	_menu(row,target_count,"DummyCount")
-	for n in [1,3,5]:
+	for n in [1,3,5,6]:
 		target_count.add_item("%d 根木桩"%n,n)
 	target_count.select(1)
 	target_count.item_selected.connect(func(i): stage.set_test_dummy_count(target_count.get_item_id(i)))
@@ -815,5 +818,6 @@ func _update_status() -> void:
 		if not battle.temporary_skill.is_empty():
 			reaction += "　催化：" + SKILLS.title(battle.temporary_skill)
 	status.text = "%s\n%s　命中 %d　实伤 %.1f　生命 %.0f"%[reaction,latest,stage.build_hits,stage.build_damage,stage.hp]
+	critical_stats.text = COMBAT_HUD.critical_stats_text(stage)
 	target_count.select(target_count.get_item_index(stage.test_dummy_count))
 	bolt.set_pressed_no_signal(stage.test_basic_attack)

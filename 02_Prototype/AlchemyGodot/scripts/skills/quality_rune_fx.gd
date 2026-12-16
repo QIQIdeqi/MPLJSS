@@ -8,7 +8,13 @@ static func render(p, delta: float) -> bool:
 	var state: Dictionary = p.state
 	if state.get("finished", false):
 		return false
-	p.time += delta
+	# The short focused stroke must still be visible on the last tick before impact.
+	if state.has("lash_cast"):
+		if state.lash_cast.finished:
+			return false
+		p.time = state.lash_cast.age
+	else:
+		p.time += delta
 	var age := float(p.time)
 	var duration := float(state.get("duration", 0.4))
 	# The slow field's gameplay ticket closes on expiry, removal or replacement.
@@ -235,24 +241,31 @@ static func _focus(p, from: Vector2, to: Vector2, t: float, hit: bool) -> void:
 	var host := String(p.state.get("host", ""))
 	var fade := 1.0 - smoothstep(0.50, 1.0, t)
 	var phase := 0.25 + 0.42 * t
-	if host == SKILL_ART.SIEVE:
+	if host == SKILL_ART.SPARK:
 		if hit:
-			SKILL_ART.sieve_hit(p, to, t, true)
+			SKILL_ART.spark_hit(p, to, t, true)
 		else:
-			SKILL_ART.draw_sieve(p, to, [to], t, true)
+			SKILL_ART.draw_spark(p, from, to, t, 0, true)
 		return
 	if host == "sk_carbon_paper":
-		_folded_strike(p, to, dir, t, hit)
+		_focused_jet(p, from, to, dir, t, hit)
 		return
+	if host == "sk_iceland_prism":
+		p.CRYSTAL.focused_prism(p, from, to, t, hit)
+		return
+	if host == "sk_wash_bottle":
+		if not hit:
+			p.water_lash(from, dir, from.distance_to(to), 12.0, t)
+			return
+		if t < 0.42:
+			p.water_lash(from, from.direction_to(to), from.distance_to(to), 12.0, 1.0,
+					0.0, t * 1.6, maxf(0.0, p.time - 0.05))
 	var ray := "crystal_ray"
 	var marker := "crystal_prism"
 	var spark := "crystal_splinter"
 	var width := 7.0
 	if host == "sk_wash_bottle":
-		ray = "water_jet"
-		marker = "water_glass"
 		spark = "water_crown"
-		width = 19.0
 	if hit:
 		var shock := sin(PI * smoothstep(0.0, 0.68, t))
 		p.billboard(spark, 0.14 + 0.66 * t, to, 13, 38 + 12 * shock, 34 + 8 * shock, Color(1, 1, 1, fade))
@@ -277,21 +290,22 @@ static func _focus(p, from: Vector2, to: Vector2, t: float, hit: bool) -> void:
 		var flight := smoothstep(0.42, 1.0, t)
 		var tip := neck.lerp(to, flight)
 		_strand(p, ray, neck, tip, 14, width * (0.85 + 0.35 * sin(PI * flight)), phase, Color.WHITE)
-		p.billboard("water_bead" if host == "sk_wash_bottle" else "crystal_prism", 0.35 + 0.22 * flight,
+		p.billboard("crystal_prism", 0.35 + 0.22 * flight,
 				tip, 14, 16, 16)
 
 
-static func _folded_strike(p, at: Vector2, dir: Vector2, t: float, hit: bool) -> void:
+static func _focused_jet(p, from: Vector2, at: Vector2, dir: Vector2, t: float, hit: bool) -> void:
 	var side := dir.orthogonal()
 	if hit:
 		var fading := 1.0 - smoothstep(0.36, 1.0, t)
-		p.ground("star_burn", 0.17 + 0.62 * t, at, 4, dir * (33 + 9 * t), side * 19, Color(1, 0.87, 0.62, fading))
-		p.billboard("star_spark", 0.12 + 0.6 * t, at, 12, 35, 28, Color(1, 0.93, 0.75, fading))
+		p.billboard("star_wick",0.17+0.62*t,at,17+12*t,41,61,Color(1,0.87,0.62,fading))
+		p.billboard("star_spark",0.12+0.6*t,at,17,55,43,Color(1,0.93,0.75,fading),dir.angle())
 		return
-	var squeeze := smoothstep(0.18, 0.96, t)
+	var nozzle := from + dir * minf(16.0,from.distance_to(at)*0.42)
+	var tip := nozzle.lerp(at,0.08 + 0.92*smoothstep(0.0,1.0,t))
+	var flare := 1.0-smoothstep(0.1,0.77,t)
+	p.billboard("cast_glint",0.08+0.26*t,nozzle,17,31,31,Color(1,0.73,0.4,flare))
 	for sign_value: float in [-1.0, 1.0]:
-		var offset := side * sign_value
-		var outside := at + offset * lerpf(34.0, 3.5, squeeze)
-		var crease := at + offset * lerpf(10.0, 1.5, squeeze)
-		_strand(p, "star_ribbon", outside, crease, 5 + 7 * sin(PI * squeeze), 22, 0.36, Color(1, 0.80, 0.56))
-		p.billboard("star_coal", 0.24 + 0.29 * squeeze, crease, 8 + 5 * sin(PI * squeeze), 14, 17)
+		var start := nozzle + side*sign_value*(2.0+9.0*flare)
+		_strand(p,"fire_fan",start,tip,17,17+11*flare,0.12+0.55*t,Color(1,0.80,0.56,0.8))
+	p.ground("star_coal",t,tip,17,dir*(19+23*t),side*25,Color.WHITE)

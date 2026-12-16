@@ -5,6 +5,7 @@ extends SceneTree
 const PURE := "resonance_ultimate_fx"
 const MIXED := "resonance_mixed_fx"
 const FUSION := preload("res://scripts/run/quality_fusion.gd")
+const FLOAT_TEXT := preload("res://scripts/fx/combat_float_text.gd")
 const STEP := 1.0 / 24.0
 const FAMILIES := ["star", "tide", "crystal", "aether"]
 const OFFSETS := [Vector2(-194, -60), Vector2(176, -74), Vector2(-104, 90), Vector2(141, 54), Vector2(43, -116)]
@@ -117,7 +118,8 @@ func pure_case(family: String) -> void:
 	var arrivals := {}
 	var numbers: Array[Node] = []
 	var on_added := func(item: Node) -> void:
-		if (item is Label3D or item is Label) and item.has_meta(&"combat_text_tier") and item.text.begins_with("−"):
+		if (item is Label3D or item is Label) \
+				and item.get_meta(&"combat_text_tier", FLOAT_TEXT.Tier.STATUS) != FLOAT_TEXT.Tier.STATUS:
 			numbers.append(item)
 		if item.get_meta("skill_id", "") == PURE:
 			var name_tag: String = item.get_meta("event", "")

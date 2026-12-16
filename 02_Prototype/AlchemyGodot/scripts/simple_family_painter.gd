@@ -2,6 +2,8 @@ extends "res://scripts/eleven_skill_painter.gd"
 ## Transparent, nearest-filtered PixelFX sheets. The combat cast owns age and hit timing.
 
 const EXTRA := preload("res://scripts/simple_family_sheets.gd").SHEETS
+const WHIP := preload("res://scripts/skills/simple_family_combat.gd")
+const JET_PROFILE := [0.08,0.74,1.0,0.015]
 
 const QUALITY_IDS := preload("res://scripts/skills/quality_skill_catalog.gd").NEW_IDS
 const QUALITY_ART := preload("res://scripts/skills/quality_skill_fx.gd")
@@ -90,18 +92,17 @@ func render(delta: float) -> bool:
 	after = clampf((time - impact) / maxf(lifetime - impact, 0.001), 0.0, 1.0)
 	ink = Color(1.0, 1.0, 1.0, 1.0 - smoothstep(0.58, 1.0, after))
 	match id:
-		"sk_carbon_paper": _paper()
+		"sk_carbon_paper": _flame_jet()
 		"sk_furnace_lens": _lens()
 		"combo_louver_lamp": _lamp()
 		"sk_condensing_tube": _condense()
 		"sk_wash_bottle": _wash()
-		"sk_flow_baffle": _baffle()
+		"sk_flow_baffle": _bubble()
 		"combo_rain_rack": _rain()
 		"combo_sluice_gate": _sluice()
 		"sk_crystal_spring": _spring()
-		"sk_rift_wedge": _wedge()
+		"sk_rift_wedge": _shard_star()
 		"combo_tilting_slab": _slab()
-		"sk_effigy_wax": _wax()
 		"sk_tuning_fork": _fork()
 		"combo_soul_record": _record()
 	_hide_unused()
@@ -115,125 +116,135 @@ func _hide_unused() -> void:
 		clipped_surfaces[i].hide()
 
 
-func _paper() -> void:
-	# The shot reaches the target in 60 ms. Keep the folded packet in flight
-	# until that beat, then let the glowing creases spring open at its feet.
-	var travel := ease(wind, 0.82)
-	var center := source.lerp(aim, travel)
-	var height := 19.0 * (1.0 - travel) + 14.0 * sin(PI * travel)
-	var open := smoothstep(0.48, 1.96, time / maxf(impact, 0.001))
-	var settle := smoothstep(0.0, 0.44, after)
-	var span := width * (0.12 + 0.88 * open)
-	var ridge := 8.0 + 12.0 * open - 14.0 * settle
-	var pleat := side.rotated((1.0 - open) * 0.79)
-	var fold := -pleat.orthogonal()
-	var depth := fold * length * (0.68 + 0.32 * open)
+func _flame_jet() -> void:
+	var nozzle := source + forward * 17.0
+	var pressure := smoothstep(0.0,impact,time) * (1.0-smoothstep(0.22,0.35,time))
+	if pressure > 0.0:
+		billboard("cast_glint",0.05+0.09*wind,nozzle,19,35,35,Color(1,0.67,0.27,pressure))
 	if time < impact:
-		var tail := center - source
-		var trail := _ground(tail) + Vector3.UP * (height - 18.0)
-		quad("star_coal", wind * 0.56, _point(center, height + 5.0) - trail * 0.5,
-				trail, _ground(side * 18.0), Color(1, 0.81, 0.58, wind))
-	# Each wing tapers from the first broad fold to a pointed paper tip.
-	# Reuse the instantaneous contact highlights at the outer victims while
-	# the two wings fan out. Only one deal of damage, even on the far edge.
-	var paper := PALETTE.texture_for(_sheet("star_copper"), id)
-	var faces := PackedInt32Array([0, 1, 2, 0, 2, 3])
-	for hand: float in [-1.0, 1.0]:
-		var hinge := center
-		var base := height + 3.0 + 4.0 * open * (1.0 - settle)
-		var previous := base
-		var half := depth * 0.33
-		for i in 3:
-			var u := (i + 1.0) / 3.0
-			var scorch := smoothstep(0.16 + 0.25 * u, 0.62 + 0.37 * u, after)
-			var tip := center + pleat * (u * hand * span * 0.5)
-			var crease := base
-			var lip := depth * 0.50
-			match i:
-				0:
-					crease += ridge
-				1:
-					tip -= depth * open * 0.26
-					lip *= 0.83
-				2:
-					tip += depth * open * 0.48
-					# The far wing is foreshortened by the tilted camera. Lift its
-					# outer fold so it clears the central ridge before burning off.
-					var away := maxf(0.0, -_ground(pleat * hand).dot(_down()))
-					crease += ridge * (0.68 + away * 1.02)
-					lip *= 0.04
-			var light := Color(1.0, 0.88, 0.67) if i != 1 else Color(0.63, 0.35, 0.24)
-			var opacity := 1.0 - scorch
-			if opacity > 0.005:
-				var corners := PackedVector2Array([hinge - half, hinge + half, tip + lip, tip - lip])
-				var y := PackedFloat32Array([previous, previous, crease, crease])
-				var cell := _region(paper, 0.21 + 0.77 * scorch).grow(-0.5)
-				var uv := PackedVector2Array([cell.position, Vector2(cell.end.x, cell.position.y),
-						cell.end, Vector2(cell.position.x, cell.end.y)])
-				_draw_clipped(paper, corners, uv, faces, y, Color(light, opacity))
-				var seam := _point(tip, crease) - _point(hinge, previous)
-				quad("star_ribbon", 0.42, _point(tip, crease + 0.5), _ground(lip * 2.0),
-						seam.normalized() * 3.0, Color(1, 0.81, 0.46, opacity))
-			hinge = tip
-			previous = crease
-			half = lip
-		if time >= impact:
-			var burn := ease(after, 0.57)
-			var at := aim + side * hand * span * (0.11 + 0.36 * burn)
-			var flame := 1.0 - smoothstep(0.39, 1.0, after)
-			var lift := 12.0 + 8.0 * after + ridge * maxf(0.0, -_ground(pleat * hand).dot(_down()))
-			billboard("star_wick", 0.11 + 0.76 * after, at, lift,
-					32.0 + 12.0 * flame, 31.0 + 10.0 * flame, ink, hand * 0.52)
-			billboard("star_spark", after, at, 12.0, 55.0, 40.0, ink, hand * 0.68)
+		return
+	# A constant narrow root and one continuous sheet out to the clipped
+	# advancing front. Read PixelFX's fireball back-to-front: the hot white
+	# core sits at the nozzle, the ragged red tail becomes the edge of the jet.
+	var front := float(state.front)
+	var cooling := smoothstep(float(state.sweep_end),lifetime,time)
+	var heat := (1.0-smoothstep(0.30,0.46,time))*smoothstep(0.02,0.13,after)
+	var rays: PackedFloat32Array = state.ray_lengths
+	var last := rays.size()-1
+	if heat > 0.01:
+		var sheet := _sheet("star_coal")
+		var frame := _region(sheet, fposmod(after*1.46,1.0))
+		var vertices := PackedVector2Array()
+		var indices := PackedInt32Array()
+		var uv := PackedVector2Array()
+		var heights := PackedFloat32Array()
+		for i in rays.size():
+			var u := float(i)/last
+			var axis := forward.rotated(arc*(u-0.5))
+			var roll := sin(23.0*u-21.0*time)
+			var end := minf(rays[i],front*(0.94+0.06*roll))
+			var base := minf(end,13.0+radius*cooling*0.74)
+			vertices.append(source+axis*base)
+			vertices.append(source+axis*end)
+			heights.append(18.0+cooling*13.0)
+			heights.append(14.0+cooling*26.0+roll*5.0)
+			uv.append(frame.position+frame.size*Vector2(0.68,u*0.76+0.12))
+			uv.append(frame.position+frame.size*Vector2(0.018,u*0.76+0.12))
+			if i > 0:
+				var j := 2*i
+				indices.append_array(PackedInt32Array([j-2,j-1,j,j,j-1,j+1]))
+		_draw_clipped(sheet,vertices,uv,indices,heights,Color(1,0.43,0.15,0.58*heat))
+		# Taper each tongue to a tip instead of exposing the cut end of the source sheet.
+		# The six disjoint ribbons share one material and draw call.
+		vertices.clear()
+		uv.clear()
+		heights.clear()
+		indices.clear()
+		for i in range(1,last,2):
+			var u := float(i)/last
+			var roll := sin(25.0*time+float(i)*2.41)
+			var axis := forward.rotated(arc*(u-0.5)+0.027*roll)
+			var distance := minf(rays[i],front)
+			var base := 14.0+distance*cooling*(0.72+0.22*roll)
+			var tip := distance*(0.93+0.07*roll)
+			if tip <= base:
+				continue
+			frame = _region(sheet,fposmod(after*1.4+float(i)*0.17,1.0))
+			var span := (13.0+distance*arc*0.29)*0.5
+			for k in 4:
+				var v := float(k)/3.0
+				var bend := sin(PI*v)*span*roll*0.19
+				var center := source+axis*lerpf(base,tip,v)+axis.orthogonal()*bend
+				var lip := axis.orthogonal()*span*float(JET_PROFILE[k])
+				var height := 18.0+v*roll*6.0+cooling*24.0
+				vertices.append(center-lip)
+				vertices.append(center+lip)
+				uv.append(frame.position+frame.size*Vector2(0.86-0.84*v,0.025))
+				uv.append(frame.position+frame.size*Vector2(0.86-0.84*v,0.975))
+				heights.append(height)
+				heights.append(height)
+				if k > 0:
+					var j := vertices.size()-2
+					indices.append_array(PackedInt32Array([j-2,j-1,j,j,j-1,j+1]))
+		if not indices.is_empty():
+			_draw_clipped(sheet,vertices,uv,indices,heights,Color(1,0.73,0.38,0.72*heat))
+	if time <= 0.24:
+		return
+	for i in range(1,last,2):
+		var u := float(i)/last
+		var roll := sin(25.0*time+float(i)*2.41)
+		var axis := forward.rotated(arc*(u-0.5)+0.027*roll)
+		var distance := minf(rays[i],front)
+		var width_at_tip := (14.0+distance*arc*0.31)
+		if distance > 30.0:
+			var shed := smoothstep(0.24,0.33,time)*(1.0-cooling)
+			var ember := source+axis*distance*(0.91+0.06*roll)
+			billboard("star_spark",0.20+cooling*0.6,ember,17.0+cooling*27.0,
+					width_at_tip,width_at_tip*0.86,Color(1,0.78,0.50,shed),axis.angle())
 
 
 func _lens() -> void:
-	var open := smoothstep(0.0, 1.0, wind)
-	var close := smoothstep(0.36, 0.96, after)
-	var recoil := sin(PI * smoothstep(0.0, 0.32, after))
-	# The mouth, beam and glints share a single moving optical axis. Keep
-	# enough space in front of a point-blank target and respect clipped walls.
-	var gap := minf(length * 0.61, maxf(34.0, source.distance_to(aim) * 0.74))
-	var lens := source + forward * minf(gap, 32.0 + 15.0 * open - 4.0 * recoil)
-	var remaining := maxf(0.0, length - source.distance_to(lens))
-	var angle: float = CRYSTAL.optic_angle(self, forward)
-	var along := _axis() * cos(angle) + _down() * sin(angle)
-	var across := _down() * cos(angle) - _axis() * sin(angle)
-	var rim := _point(lens, CRYSTAL.OPTIC_HEIGHT)
+	# Both the animated seal and the ray read the same, final clipped axis.
+	source = state.origin
+	aim = state.target
+	forward = state.direction
+	length = state.length
+	var aperture := smoothstep(0.0,0.78,wind)
+	var discharge := 1.0-smoothstep(0.0,0.45,after)
+	var remain := 1.0-smoothstep(0.31,1.0,after)
+	var opacity := aperture*remain
+	var gap := minf(42.0,minf(length*0.52,source.distance_to(aim)*0.72))
+	var circle := source+forward*gap
+	var hub := _point(circle,CRYSTAL.OPTIC_HEIGHT)
+	var angle := CRYSTAL.optic_angle(self,forward)
+	var along := _axis()*cos(angle)+_down()*sin(angle)
+	var across := _down()*cos(angle)-_axis()*sin(angle)
+	# Spin inside the projected ellipse: rotating a flat billboard here would
+	# swing the aperture away from the beam's centre as the caster turned.
+	var spin := -1.24*(1.0-smoothstep(0.04,1.0,wind))+0.12*after
+	var diameter := (37.0+16.0*aperture+6.0*sin(PI*(1.0-discharge)))*remain
+	var right := along*diameter*0.79
+	var down := across*diameter
+	var sigil_x := right*cos(spin)+down*sin(spin)
+	var sigil_y := down*cos(spin)-right*sin(spin)
+	_fire_seal(hub,sigil_x,sigil_y,opacity)
+	var glow := smoothstep(0.54,1.0,wind)*discharge
 	if time >= impact:
-		CRYSTAL.pulse_beam(self, "star_trace", lens, source + forward * length,
-				width, after / 0.72, Color("#ed5728"))
-	var diameter := (18.0 + 29.0 * open + 6.0 * recoil) * (1.0 - 0.68 * close)
-	CRYSTAL.lens_face(self, lens, angle, 0.39 * wind + 0.56 * after, diameter,
-			0.15 + 0.49 * open * (1.0 - close), ink.a)
-	# Opposed copper jaws slide open. Filaments meet at the optical centre.
-	for hand: float in [-1.0, 1.0]:
-		var jaw := rim + across * hand * diameter * 0.46
-		var tilt := 0.38 * hand * (1.0 - open + 0.68 * recoil + close)
-		quad("star_copper", 0.19 + after * 0.58, jaw, (along + across * tilt) * 28.0,
-				(across - along * tilt) * 13.0, ink)
-		quad("roller_garnet", 0.10 + wind * 0.28 + after * 0.59, jaw, along * 19.0, across * 15.0, ink)
-		var ray := rim - jaw + along * 2.0
-		quad("star_trace", 0.20 + 0.62 * after, jaw + ray * 0.5, ray, along * 4.0, ink)
-	if time >= impact:
-		quad("star_spark", after, rim + along * 10.0,
-				along * 67.0, across * 38.0, ink)
-		var focus := 1.0 - smoothstep(0.05, 0.53, after)
-		quad("star_coal", 0.22 + after * 0.54, rim + along * 3.0, along * 40.0, across * 22.0,
-				Color(1, 0.96, 0.82, focus))
-		# Carry the orange rim of the hot lens down the *same* lit ray.
-		# The two spark showers skim its edges and converge before it shuts.
-		if after < 0.53 and remaining > 48.0:
-			var travel := ease(after / 0.53, 0.57)
-			for sign_value: float in [-1.0, 1.0]:
-				var glide := 0.24 + 0.60 * travel + 0.06 * sign_value
-				var path := lens + forward * remaining * glide
-				var ember := _point(path, CRYSTAL.OPTIC_HEIGHT) + across * sign_value * width * (0.64 - 0.49 * travel)
-				var size := minf(114.0, remaining * 2.0 * minf(glide, 1.0 - glide))
-				quad("star_coal", 0.18 + 0.68 * travel, ember, along * size * 0.86, across * sign_value * 22.0,
-						Color(1, 0.84, 0.55, 0.9 * focus))
-				quad("star_spark", 0.13 + 0.59 * travel, ember, along * size, across * sign_value * 52.0,
-						Color(1, 0.91, 0.66, focus))
+		CRYSTAL.pulse_beam(self,"star_trace",circle,source+forward*length,width,after/0.75,Color("#ec5423"))
+		quad("star_spark",after,hub,along*71.0,across*48.0,Color(1,0.91,0.73,remain))
+	quad("cast_glint",0.04,hub,along*diameter*0.62,across*diameter*0.62,Color(1,0.94,0.68,glow))
+
+
+func _fire_seal(hub: Vector3, x: Vector3, y: Vector3, opacity: float) -> void:
+	# The closed ring and the three filaments share the beam's focal point.
+	# The fire sign stays within the inner edge as the aperture rotates.
+	quad("cast_glint",0.35,hub,x*2.47,y*2.47,Color(1,0.52,0.18,opacity))
+	for i in 3:
+		var normal := Vector2.from_angle(PI*0.5+i*TAU/3.0)
+		var rim := x*normal.x+y*normal.y
+		var tangent := y*normal.x-x*normal.y
+		quad("star_trace",0.28,hub+rim*0.201,tangent*0.72,rim*0.081,Color(1,0.81,0.45,opacity))
+	quad("cast_glint",0.35,hub,x*0.79,y*0.79,Color(1,0.91,0.56,opacity))
 
 
 func _lamp() -> void:
@@ -285,87 +296,174 @@ func _splash(at: Vector2, span: float, progress: float) -> void:
 
 
 func _wash() -> void:
-	var sweep_end := float(state.get("sweep_end", 0.31))
-	var returning := int(state.get("reverse_level", 0)) > 0 and time >= 0.50
-	var sweep_time := maxf(impact, sweep_end - (time - 0.50)) if returning else time
-	var sweep := clampf((sweep_time - impact) / maxf(sweep_end - impact, 0.001), 0.0, 1.0)
-	var ray := forward.rotated(arc * sweep)
-	var kick := sin(PI * smoothstep(0.0, 0.12, time - impact))
-	var mouth := source + ray * (16.0 - 5.0 * kick)
-	var shoulder := mouth + ray.orthogonal() * 5.0
-	var bend: float = CRYSTAL.optic_angle(self, ray)
-	billboard("water_glass", 0.17 + 0.7 * sweep, shoulder, 15.0, 31.0, 34.0, ink, bend + 0.88)
-	ground("water_shutter", 0.32, mouth + ray * 6.0, 19.0, ray * 14.0, ray.orthogonal() * 5.0, ink)
-	if time >= impact:
-		var since_sweep := time - (0.50 + sweep_end - impact if returning else sweep_end)
-		var jet_ink := Color(1.0,1.0,1.0,1.0 - smoothstep(0.0,0.075,since_sweep))
-		var reach := maxf(radius - source.distance_to(mouth), 1.0)
-		var center := mouth + ray * reach * 0.5
-		# The original jet occupies only the middle of its crop. Its upright face
-		# provides water depth while keeping its ground footprint ten pixels wide.
-		var depth := Vector3.DOWN * 36.0 + _ground(ray.orthogonal() * width * 0.45)
-		quad("water_jet", sweep, _point(center, 12.0), _ground(ray * reach), depth,
-			Color(0.20, 0.81, 0.84, jet_ink.a))
-		ground("water_jet", sweep, center, 15.0, ray * reach, ray.orthogonal() * width,
-			Color(0.82, 1.0, 0.98, jet_ink.a))
-		# Small pressure waves run through the stream. Trailing spray comes
-		# off its swept side, keeping both forward and reversed hits readable.
-		for i in 3:
-			var flow := fposmod((time - impact) * 4.8 + i / 3.0, 1.0)
-			var body := mouth + ray * reach * flow
-			var swell := sin(PI * flow) * jet_ink.a
-			var segment := minf(68.0, reach * 2.0 * minf(flow, 1.0 - flow))
-			# The sheet starts flush against its left edge. Meet two halves
-			# at the crest so both ends taper to foam instead of a square cut.
-			for end: float in [-1.0, 1.0]:
-				var half := _ground(ray * segment * 0.5 * end)
-				quad("water_jet", flow, _point(body, 15.0) + half * 0.5, half,
-						Vector3.DOWN * 42.0, Color(0.77, 1.0, 0.98, swell))
-			var back := clampf(sweep + (1.0 if returning else -1.0) * flow * 0.094, 0.0, 1.0)
-			var spray := source + forward.rotated(arc * back) * radius * flow
-			billboard("mercury_bead", flow, spray, 17.0 + 3.0 * sin(PI * flow),
-					24.0, 17.0, Color(0.79, 0.97, 1.0, swell), bend)
-		# Lagging droplets stay inside the part of the arc already swept, including reversal.
-		for i in 4:
-			var trail := clampf(sweep + (1.0 if returning else -1.0) * (0.025 + i * 0.041), 0.0, 1.0)
-			var pos := source + forward.rotated(arc * trail) * radius * (0.98 - 0.085 * (i % 2))
-			billboard("water_bead", 0.18 + 0.62 * sweep, pos, 12.0 - i * 2.0,
-					12.0 - i, 16.0 - i, jet_ink, bend - 0.7)
-		if state.has("direct_at") and time < impact + 0.13:
-			var at: Vector2 = state.direct_at
-			var jet := at - mouth
-			var flash := (time - impact) / 0.13
-			ground("water_jet", flash, mouth + jet * 0.5, 18.0, jet, jet.normalized().orthogonal() * width,
-					Color(1, 1, 1, 1.0 - smoothstep(0.16, 0.61, flash)))
-			billboard("water_crown", flash * 0.68, at, 12, 42, 36)
+	var sweep := arc * float(state.sweep_side)
+	var hand: Vector2 = state.get("grip_at", source)
+	var back := int(state.get("reverse_level", 0)) > 0 and time >= WHIP.WASH_RETURN - WHIP.WASH_HIT
+	var elapsed := time - (WHIP.WASH_RETURN if back else WHIP.WASH_HIT)
+	var axis := forward.rotated(sweep) if back else forward
+	var swing := -sweep if back else sweep
+	var snap := clampf(1.0 + elapsed / WHIP.WASH_HIT, 0.0, 1.0)
+	var t := clampf(elapsed / WHIP.WASH_SWING, 0.0, 1.0)
+	var release := maxf(0.0, elapsed - WHIP.WASH_SWING)
+	if release < 0.05:
+		var strike_at: Vector2 = source + axis * radius if back else state.get("direct", aim)
+		water_lash(source, axis, radius, width, snap, swing, t, release, hand-source, strike_at)
+	if elapsed > 0.0:
+		_lash_spray(axis, swing, elapsed, WHIP.WASH_SWING)
 
 
-func _baffle() -> void:
-	# The hinge swings towards direction.orthogonal(), the side used by the actual shove.
-	var slap := 0.5 * ease(wind, 1.85) + 0.5 * ease(minf(after * 4.4, 1.0), 0.48)
-	var plate_dir := forward.rotated(arc * (0.5 - slap))
-	var center := source + plate_dir * radius * 0.53
-	var plate_alpha := 1.0 - smoothstep(0.18, 0.56, after)
-	var face := _ground(plate_dir * radius * 0.91)
-	# Bias the glass face toward the viewer. An upright plate seen end-on
-	# still needs a visible bevel along the sweeping edge.
-	var facing := 1.0 if _ground(side).dot(_down()) >= 0.0 else -1.0
-	var slant := _ground(plate_dir.orthogonal() * facing * 11.0) + Vector3.DOWN * 23.0
-	quad("water_shutter", 0.15 + 0.56 * slap, _point(center, 14.0), face,
-			slant, Color(0.29, 0.65, 0.74, plate_alpha * 0.83))
-	quad("water_jet", slap, _point(center, 14.0) - slant * 0.44, face, slant * 0.45,
-			Color(0.9, 1, 1, plate_alpha))
-	ground("water_jet", 0.28 + 0.35 * slap, center, 25.0, plate_dir * radius * 0.91,
-			plate_dir.orthogonal() * 13.0, Color(0.71, 1.0, 0.96, plate_alpha))
-	if time >= impact:
-		var rush := ease(minf(1.0, after * 1.63), 0.39)
+# The lash travels from the wrist around the shoulder and over the head.
+# Its lit section moves to the far end, then burns off on contact.
+func _overhand(hand: Vector2, target: Vector2, bearing: Vector2, breadth: float,
+		snap: float, t: float, sweep_sign: float) -> void:
+	var right := _axis()
+	var down := _down()
+	var axis := _ground(bearing)
+	var projected := _flat(axis) if canvas else Vector2(axis.dot(right), axis.dot(down))
+	var upper := (right * projected.y - down * projected.x).normalized() * sweep_sign
+	# A low return stroke must travel across the floor, never through it.
+	var view := right.cross(down)
+	if upper.y < 0.0 and absf(view.y) > 0.1:
+		upper -= view * (upper.y / view.y)
+	var span := clampf(hand.distance_to(target), 106.0, 216.0)
+	var up := upper * clampf(span * 0.48, 64.0, 98.0)
+	var along := _ground(target - hand)
+	var wrist := _ground(hand) + Vector3.UP * 22.0
+	var behind := axis * minf(76.0, span * 0.55)
+	var crest := wrist - behind * 0.29 + up
+	var end := _ground(target) + Vector3.UP * 17.0
+	var front := 0.10 + 0.90 * smoothstep(0.04, 1.05, snap)
+	var tail := 0.46 * smoothstep(0.47, 1.0, snap) + 0.54 * smoothstep(0.0, 0.34, t)
+	var alpha := smoothstep(0.0, 0.33, snap) * (1.0 - smoothstep(0.0, 0.34, t))
+	if alpha < 0.01:
+		return
+	var path := PackedVector3Array()
+	const STEPS := 24
+	for i in STEPS + 1:
+		var u := lerpf(tail, front, float(i) / STEPS)
+		if u < 0.48:
+			path.append(wrist.bezier_interpolate(wrist - behind * 1.18 - up * 0.06,
+					crest - behind, crest, u / 0.48))
+		else:
+			path.append(crest.bezier_interpolate(crest + along * 0.48,
+					end + up * 0.57 - along * 0.14, end, (u - 0.48) / 0.52))
+	_lash_ribbon(path, breadth * lerpf(0.28, 0.69, smoothstep(0.25, 0.76, snap)), alpha, true)
+	var tip := path[-1]
+	billboard("water_bead", 0.18 + snap * 0.46, Vector2(tip.x,tip.z), tip.y, 12, 10,
+			Color(1, 1, 1, 0.86 * alpha))
+
+
+func water_lash(start: Vector2, bearing: Vector2, reach: float, breadth: float, snap: float,
+		swing := 0.0, t := 0.0, release := 0.0, hand_delta := Vector2.ZERO, strike_at := Vector2.INF) -> void:
+	if reach < 1.0:
+		return
+	var hand := start + hand_delta
+	var sweep_sign := signf(swing) if swing != 0.0 else (-1.0 if bearing.x < -0.001 else 1.0)
+	if t < 0.34:
+		var contact := start + bearing * reach if strike_at == Vector2.INF else strike_at
+		_overhand(hand, contact, bearing, breadth, snap, t, sweep_sign)
+	# A brief straight chord below the overhead streak, then a low follow-through.
+	if snap < 0.89:
+		return
+	var strength := smoothstep(0.89, 1.0, snap)
+	var alpha := strength * (1.0 - smoothstep(0.0, 0.05, release))
+	var grip := minf(14.0, reach * 0.24)
+	var path := PackedVector3Array()
+	const STEPS := 16
+	for i in STEPS + 1:
+		var u := float(i) / STEPS
+		var r := lerpf(grip, reach, u)
+		var axis := bearing.rotated(swing * WHIP.wash_phase(t, r / reach))
+		var point := start + axis * r + hand_delta * (1.0 - smoothstep(0.0, 0.68, u))
+		var height := lerpf(22.0, 16.0, u) - 8.0 * smoothstep(0.80, 1.32, t + release / WHIP.WASH_SWING) * sin(PI * u)
+		path.append(_ground(point) + Vector3.UP * height)
+	_lash_ribbon(path, breadth * (0.39 + 0.21 * sin(t * PI)), alpha, false)
+
+
+func _lash_ribbon(path: PackedVector3Array, breadth: float, alpha: float, trail: bool) -> void:
+	var steps := path.size() - 1
+	var right := _axis()
+	var down := _down()
+	var texture := _sheet("water_jet")
+	var cell := _region(texture, fposmod(time * 3.6, 1.0))
+	var contour := PackedVector2Array()
+	var heights := PackedFloat32Array()
+	var uv := PackedVector2Array()
+	var foam := PackedVector2Array()
+	var faces := PackedInt32Array()
+	for i in steps + 1:
+		var u := float(i) / steps
+		var tangent := path[mini(i+1, steps)] - path[maxi(0, i-1)]
+		var screen := _flat(tangent) if canvas else Vector2(tangent.dot(right), tangent.dot(down))
+		var normal := (down * screen.x - right * screen.y).normalized()
+		var thick := breadth * (sin(PI * u) if trail else 0.58 + 0.22 * u)
+		thick *= 1.0 - 0.89 * smoothstep(0.82, 1.0, u)
+		for edge in 2:
+			var v := path[i] + normal * thick * (edge * 2.0 - 1.0)
+			contour.append(Vector2(v.x,v.z))
+			heights.append(v.y)
+			uv.append(cell.position + Vector2(12+74*u, 4+20*edge))
+			foam.append(cell.position + Vector2(78-66*u, 1+32*edge))
+		if i < steps:
+			var j := i * 2
+			faces.append_array(PackedInt32Array([j,j+2,j+1,j+1,j+2,j+3]))
+	_draw_clipped(texture, contour, uv, faces, heights, Color(0.10, 0.65, 0.76, alpha))
+	_draw_clipped(texture, contour, foam, faces, heights, Color(0.96, 1.0, 1.0, alpha))
+
+
+# Each drop keeps the tangent it had at release, even as the lash reverses.
+func _lash_spray(axis: Vector2, swing: float, elapsed: float, sweep_time: float) -> void:
+	for i in 8:
+		var emission := 0.14 + i * 0.119
+		var age := elapsed - emission * sweep_time
+		var span := 0.093 + (i % 3) * 0.016
+		if age <= 0.0 or age >= span:
+			continue
+		var u := 0.66 + i * 0.047
+		var direction := axis.rotated(swing * WHIP.wash_phase(emission,u))
+		var tangent := direction.rotated(signf(swing) * PI * 0.5)
+		var velocity := tangent * (255.0 + 28.0 * i) + direction * (55.0 + 37.0 * (i % 3))
+		var pos := source + direction * radius * u + velocity * age
+		var height := 16.0 + age * (100.0 + 49.0 * (i % 3) - 1550.0 * age)
+		var size_px := 10.0 + (i % 3) * 2.0
+		var life := age / span
+		var motion := velocity.normalized()
+		ground("water_bead", 0.23 + life * 0.48, pos, maxf(1.0, height),
+				motion * size_px * (3.2 - 2.0 * life), motion.orthogonal() * size_px,
+				Color(1,1,1,sin(PI * life)*0.96))
+
+
+func _bubble() -> void:
+	var at: Vector2 = state.target
+	if time < impact:
+		var rise := smoothstep(0.0, 0.14, time)
+		var pop := smoothstep(0.0, 0.11, impact - time)
+		var wobble := sin(PI * wind * 4.0)
+		var span := (16.0 + 36.0 * rise) * (0.88 + 0.12 * pop)
+		var height := 13.0 + 10.0 * rise + 4.0 * sin(PI * wind)
+		var sx := span * (1.0 + wobble * 0.056)
+		var sy := span * (1.0 - wobble * 0.056)
+		var phase := fposmod(time * 1.23, 1.0)
+		# A translucent water skin keeps the captive legible through the moving rim.
+		billboard("mercury_bead", phase, at, height + sy * 0.14, sx * 2.31, sy * 2.08, Color(0.73, 1, 1, 0.58))
+		billboard("cast_glint", 0.35, at, height, sx * 2.39, sy * 2.39, Color(0.50, 1, 1, 0.73))
+		billboard("cast_glint", 0.08, at + Vector2.LEFT * sx * 0.26, height + sy * 0.37, 30, 30,
+				Color(0.92, 1, 1, 0.78 + 0.20 * wobble))
 		for i in 3:
-			var extent := radius * (0.32 + 0.27 * i)
-			var leading := source + forward * extent + side * extent * (rush * 0.73 - 0.24)
-			ground("water_crest", 0.18 + after * 0.79, leading, 4.0, side * extent * 0.97,
-					forward * radius * 0.40, ink)
-			billboard("water_crown", 0.06 + 0.87 * after, leading, 11.0 + 7.0 * sin(PI * rush),
-					34.0 + i * 9.0, 27.0 + i * 5.0, ink, 0.30 * signf(side.x))
+			var phase_y := fposmod(0.31 * i + time * 1.65, 1.0)
+			var flank := 1.0 if i % 2 else -1.0
+			var pos := at + Vector2.RIGHT * flank * sx * (0.50 + 0.07 * phase_y)
+			billboard("mercury_bead",phase_y,pos,height + sy * (phase_y - 0.24),16,16,
+					Color(1,1,1,rise * sin(PI * phase_y)))
+		return
+	var spread := ease(after, 0.35)
+	billboard("water_crown", 0.05 + after * 0.90, at, 22 - 12 * after, 60 + 18 * spread, 59, ink)
+	for i in 8:
+		var axis := Vector2.from_angle(TAU * float(i) / 8.0 + 0.2)
+		var drop := at + axis * (16.0 + (19.0 + (i % 3) * 8.0) * spread)
+		var size := 13.0 - 7.0 * after
+		billboard("water_bead", 0.24 + 0.48 * after, drop, 19.0 + 12.0 * sin(PI * after) - 16.0 * after,
+				size, size * 1.25, ink, axis.angle())
 
 
 func _rain() -> void:
@@ -426,34 +524,39 @@ func _spring() -> void:
 					radius * 0.34, radius * 0.40, Color(1, 1, 1, 1.0 - flight), hand * flight * 2.2)
 
 
-func _wedge() -> void:
-	var slam := wind * wind
-	var embedded := 1.0 - smoothstep(0.12, 0.60, after)
-	billboard("crystal_prism", 0.13 + 0.71 * wind, aim, 10.0 + 38.0 * (1.0 - slam),
-			38.0, 51.0, Color(1, 1, 1, embedded), -0.42 * signf(forward.x))
-	if time < impact or length < 1.0:
-		return
-	# The entire fissure breaks on impact. Individual teeth kick up from its
-	# alternating banks immediately afterwards, with their feet fixed in place.
-	var middle := aim + forward * length * 0.5
-	ground("stone_fault", 0.72 + 0.28 * after, middle, 0.6,
-			forward * length, side * width * 1.24, Color(0.40, 0.55, 0.73, ink.a))
-	var count := clampi(ceili(length / 16.0), 1, 8)
-	var spacing := length / count
-	for index in count:
-		var u := (index + 0.5) / count
-		var edge := 1.0 if index % 2 == 0 else -1.0
-		var foot := aim + forward * length * u + side * (edge * width * 0.19)
-		var age := clampf(after - 0.17 * u, 0.0, 1.0)
-		var raised := smoothstep(0.0, 0.19, age) * (1.0 - smoothstep(0.26, 0.77, age))
-		var power := 0.65 + 0.35 * sin(PI * u)
-		var height := width * power * (0.24 + 1.13 * raised) * (1.0 - smoothstep(0.72, 1.0, after))
-		var lean := forward * spacing * (0.15 + 0.35 * raised) + side * (edge * width * 0.19 * raised)
-		var tone := Color(0.57, 0.75, 0.96, ink.a) if edge < 0.0 else ink
-		var base := minf(spacing * 1.46, width * 0.84)
-		_ground_shard(foot, lean, height, base, tone)
-		ground("crystal_shell", 0.04, foot, 0.8, forward * spacing * 1.52, side * width * 0.74,
-				Color(0.66, 0.75, 0.91, ink.a))
+func _shard_star() -> void:
+	# All five tips converge on the one damage frame, then leave a short star-shaped flash.
+	var turn := 1.0 - pow(1.0 - wind, 2.0)
+	var close := pow(clampf((wind - 0.49) / 0.51, 0.0, 1.0), 2.15)
+	var appear := smoothstep(0.0, 0.27, wind)
+	var orbit := radius * (0.67 + 0.17 * appear) * (1.0 - close)
+	var height := 14.0 + 10.0 * sin(PI * wind)
+	var size := lerpf(0.45, 1.0, appear) * (1.0 - 0.45 * close)
+	var right := _axis()
+	var down := _down()
+	for i in 5:
+		var ray := Vector2.UP.rotated(TAU * i / 5.0 - 1.36 * (1.0 - turn))
+		var axis := _ground(ray)
+		var screen := _flat(axis) if canvas else Vector2(axis.dot(right), axis.dot(down))
+		var angle := screen.angle()
+		if time < impact:
+			var at := aim + ray * orbit
+			var tail := minf(radius - orbit, 10.0 + 27.0 * close)
+			billboard("crystal_ray", 0.12 + 0.46 * wind, at + ray * (tail * 0.5),
+					height, tail * screen.length(), 7.0, Color(0.6, 0.91, 1.0, appear * 0.62), angle)
+			billboard("crystal_prism", 0.09 + 0.61 * wind, at, height,
+					32.0 * size, 43.0 * size, Color(0.72 + 0.28 * wind, 1.0, 1.0, appear),
+					angle - PI * 0.5 - 0.7 * (1.0 - turn))
+		elif after < 0.79:
+			var lead := 0.38 + 0.62 * (1.0 - pow(1.0 - after, 5.0))
+			var trail := smoothstep(0.09, 0.8, after)
+			var center := aim + ray * (radius * (lead + trail) * 0.5)
+			billboard("crystal_prism", 0.12 + after, center, height, 15.0 * (1.0 - after),
+					(lead - trail) * radius * screen.length() * 1.24,
+					Color(0.81, 1.0, 1.0, 1.0 - after), angle + PI * 0.5)
+	if time >= impact:
+		billboard("crystal_prism", 0.48 + 0.43 * after, aim, height, 64.0, 68.0,
+				Color(0.84, 1.0, 1.0, 1.0 - smoothstep(0.0, 0.79, after)))
 
 
 func _slab() -> void:
@@ -479,34 +582,6 @@ func _slab() -> void:
 	if time >= impact:
 		quad("stone_fault", 0.50 + after * 0.5, top + Vector3.UP * 0.35, long_axis * 0.83, face * 0.32,
 			Color(0.82, 0.88, 0.97, ink.a))
-
-
-func _wax() -> void:
-	# Constrain the sympathetic thread to the live marked body, then cut it
-	# from the caster end while the broken seal stays on the recipient.
-	var marked: Vector2 = state.target
-	var squeeze := smoothstep(0.37, 1.0, wind)
-	var tear := smoothstep(0.04, 0.64, after)
-	var hand := source + forward * minf(26.0, source.distance_to(marked) * 0.45)
-	var doll := hand.lerp(marked, tear)
-	var height := 28.0 - 8.0 * squeeze
-	var thread := marked - doll
-	var body := Color(1, 1, 1, 1.0 - smoothstep(0.0, 0.26, after))
-	ground("aether_filament", 0.15 + 0.60 * wind, doll + thread * 0.5, height,
-			thread, side * (2.5 + 4.5 * squeeze), Color(0.88, 0.72, 1, 0.61 * (1.0 - tear)))
-	billboard("wax_effigy", wind * 0.89, hand, height, 32.0 + 13.0 * squeeze,
-			39.0 - 25.0 * squeeze, body, -0.16 * (1.0 - squeeze))
-	for sign_value: float in [-1.0, 1.0]:
-		var claw := _point(hand, height) + _axis() * sign_value * (19.0 - 13.0 * squeeze)
-		quad("aether_fulcrum", 0.38 + 0.31 * wind, claw, _axis() * 14.0, _down() * 23.0, body)
-	billboard("wax_seal", 0.14 + after * 0.84, marked, 20.0, 26.0 + 12.0 * squeeze,
-			26.0 + 12.0 * squeeze, Color(0.94, 0.79, 1.0, (0.27 + 0.61 * squeeze) * ink.a), -0.47 + 0.58 * wind)
-	if time >= impact:
-		billboard("mana_release", after, marked, 21.0, 83.0, 83.0, ink)
-		for i in 3:
-			var drip := hand + forward.rotated(-1.3 + i * 1.3) * (5.0 + 13.0 * after)
-			billboard("distill_dew", 0.24 + after * 0.66, drip, lerpf(19.0, 2.0, after * after),
-					10.0, 14.0 + after * 5.0, ink)
 
 
 func _fork() -> void:

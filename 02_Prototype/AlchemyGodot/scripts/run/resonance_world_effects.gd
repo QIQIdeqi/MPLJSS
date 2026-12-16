@@ -2,13 +2,13 @@ extends RefCounted
 
 const FUSION := preload("res://scripts/run/quality_fusion.gd")
 const CAT := preload("res://scripts/skills/quality_skill_catalog.gd")
-const MOVABLE := ["sk_mist_flask","sk_corrosive_flask","sk_drip_weir"]
+const MOVABLE := ["sk_mist_flask","sk_corrosive_flask"]
 const HEAL_POOL := "sk_renewal_flask"
 const FROST := "sk_frost_powder"
 const COPY_LANDINGS := ["sk_condensing_tube", "sk_crystal_spring", "sk_geode_jaws",
-	"sk_copper_stamp", "sk_effigy_wax", "sk_tuning_fork"]
-const COPIES := [FROST,HEAL_POOL,"sk_mist_flask","sk_corrosive_flask","sk_drip_weir","sk_blast_flask",
-	"sk_condensing_tube","sk_thunder_salt","sk_soul_needle","sk_sulfur_wick_lamp","sk_effigy_wax",
+	"sk_copper_stamp", "sk_tuning_fork"]
+const COPIES := [FROST,HEAL_POOL,"sk_mist_flask","sk_corrosive_flask","sk_blast_flask",
+	"sk_condensing_tube","sk_thunder_salt","sk_soul_needle",
 	"sk_spirit_gel","sk_geode_jaws","sk_brittle_mark","sk_tuning_fork","sk_crystal_spring","sk_copper_stamp"]
 var host: WeakRef
 var copies: Array = []
@@ -128,8 +128,6 @@ func relocate(id: String, point: Vector2) -> void:
 
 func _inside(zone: Dictionary, point: Vector2) -> bool:
 	var offset: Vector2 = point - Vector2(zone.pos)
-	if zone.get("kind") == "quality_weir":
-		return absf(offset.dot(zone.dir))<=89.6 and absf(offset.cross(zone.dir))<=float(zone.radius)
 	return offset.length_squared() <= float(zone.get("radius",32)) ** 2
 
 func note_control(id: String, enemy: Dictionary) -> void:
@@ -260,12 +258,15 @@ func replay(id: String, target: Dictionary, original: float, from_guard: bool) -
 		"finished":false,"split_side":0,"area_scale":1.0,"age":0.0,"direction":Vector2.RIGHT}
 	if id in MOVABLE or id == HEAL_POOL:
 		visual.id = id
-		visual.interval = 1.0 if id == "sk_drip_weir" else 0.5
+		visual.interval = 0.5
 		visual.next = visual.interval
 		visual.duration = float(tune.get("duration",2))
 		visual.left = visual.duration
 		visual.amount = float(tune.get("heal",tune.get("base_damage",0))) * 0.5
 		visual.bound = 0 if from_guard else int(target.body.get_instance_id())
+		if id == "sk_mist_flask":
+			visual.slowed = {}
+			_copy_mist(visual)
 		copies.append(visual)
 		_copy_fx(id,"zone_start",at,visual)
 		return
@@ -277,17 +278,30 @@ func replay(id: String, target: Dictionary, original: float, from_guard: bool) -
 		if id == FROST:
 			if _immune(enemy) or count>=2:
 				continue
-			enemy.freeze_left = maxf(float(enemy.get("freeze_left",0)),0.55)
+			var held := float(enemy.get("freeze_left",0))
+			enemy.freeze_left = maxf(held,0.55)
+			if enemy.freeze_left > held:
+				_copy_fx(id, "freeze_start", enemy.body.position,
+						{"freeze_target":enemy, "radius":24.0, "duration":enemy.freeze_left})
 			count += 1
 		elif id == "sk_brittle_mark":
 			_vulnerable(enemy,1.25,0.2,13.0)
 		else:
 			var raw := original if original>0 else float(tune.get("base_damage",0))
-			e.derived_hit(id,enemy,raw*0.5)
+			e.derived_hit(id,enemy,raw*0.5,from_guard or original <= 0.0)
 			if id == "sk_spirit_gel":
 				_slow(enemy,1.0,0.7)
 			elif id in ["sk_geode_jaws","sk_crystal_spring"] and not _immune(enemy):
 				enemy.freeze_left = maxf(float(enemy.get("freeze_left",0)),0.5 if id=="sk_geode_jaws" else 0.3)
+
+# Copies have half the original control time and can never deal mist damage.
+func _copy_mist(copy: Dictionary) -> void:
+	for enemy in _near(copy.pos,copy.radius):
+		var key: int = enemy.body.get_instance_id()
+		if copy.slowed.has(key) or (copy.bound and copy.bound != key) or enemy.get("slow_immune",false):
+			continue
+		copy.slowed[key] = true
+		_slow(enemy,1.0,1.0-float(CAT.TUNING.sk_mist_flask.slow))
 
 func _copy_fx(id: String, action: String, at: Vector2, s: Dictionary) -> void:
 	var e = host.get_ref()
@@ -296,10 +310,6 @@ func _copy_fx(id: String, action: String, at: Vector2, s: Dictionary) -> void:
 			e.field.play_skill_fx({"skill_id":"quality_contact_fx","event":"copy_impact","from":at,"target":at,
 				"state":{"host":id, "attribute":CAT.FAMILY_NAMES[CAT.family(id)]}})
 			return
-		if id == "sk_drip_weir":
-			# The original painter follows the copy's own lifetime and pulse clock.
-			s.dir = s.direction
-			action = "cast" if action == "zone_start" else "impact"
 		e.field.play_skill_fx({"skill_id":id,"event":action,"from":at,"target":at,"radius":s.radius,
 			"color":CAT.COLORS[CAT.family(id)],"state":s})
 
@@ -310,12 +320,12 @@ func _cast_shape(mgr, cast: Dictionary, contact: Vector2) -> Dictionary:
 		if not is_same(state.get("family_cast"),cast):
 			continue
 		match String(state.get("kind","")):
-			"zone","quality_weir","oil_patch","renewal_pool":
+			"zone","oil_patch","renewal_pool":
 				if _inside(state,contact):
 					return state
 			"simple_family":
 				if state.id in ["sk_carbon_paper","sk_furnace_lens","sk_rift_wedge","sk_condensing_tube",
-						"sk_crystal_spring","sk_tuning_fork","sk_flow_baffle","sk_wash_bottle"]:
+						"sk_crystal_spring","sk_tuning_fork","sk_wash_bottle"]:
 					return state
 			"mercury_ring","blast_flask":
 				return state
@@ -326,7 +336,7 @@ func _cast_shape(mgr, cast: Dictionary, contact: Vector2) -> Dictionary:
 
 func _shot_inside(mgr, state: Dictionary, point: Vector2, center: Vector2, radius: float) -> bool:
 	match String(state.get("kind","")):
-		"zone","quality_weir","oil_patch","renewal_pool":
+		"zone","oil_patch","renewal_pool":
 			return _inside(state,point)
 		"simple_family":
 			return mgr.SIMPLE_FAMILY._touches(mgr,state,point,float(state.age),mgr.quality_context)
@@ -354,7 +364,7 @@ func clear_shots(id: String, cast: Dictionary, enemy: Dictionary) -> void:
 		radius = rt.radius_px()*mgr.stat_factor(rt,"area_up",cast)
 	var origin: Vector2 = e.field.player.position
 	var state := _cast_shape(mgr,cast,point)
-	var ray := id in ["sk_furnace_lens","sk_rift_wedge","sk_obsidian_blade","sk_magnesium_ribbon"]
+	var ray := id in ["sk_furnace_lens","sk_magnesium_ribbon"]
 	for i in range(shots.size()-1,-1,-1):
 		if used>=3:
 			break
@@ -378,8 +388,12 @@ func advance(dt: float, fighting: bool) -> void:
 	for i in range(copies.size()-1,-1,-1):
 		var copy: Dictionary = copies[i]
 		copy.age += dt
+		if copy.id == "sk_mist_flask" and copy.age <= copy.duration:
+			_copy_mist(copy)
 		while copy.next <= minf(copy.age,copy.duration)+0.0001:
 			copy.next += copy.interval
+			if copy.id == "sk_mist_flask":
+				continue
 			_copy_fx(copy.id,"zone_tick",copy.pos,copy)
 			if copy.id == HEAL_POOL:
 				if copy.pos.distance_to(e.field.player.position)<=copy.radius:
@@ -387,7 +401,7 @@ func advance(dt: float, fighting: bool) -> void:
 			else:
 				for target in _near(copy.pos,copy.radius):
 					if not copy.bound or copy.bound == target.body.get_instance_id():
-						e.derived_hit(copy.id,target,copy.amount)
+						e.derived_hit(copy.id,target,copy.amount,true)
 		if copy.age>=copy.duration:
 			copy.finished = true
 			copies.remove_at(i)
@@ -435,7 +449,7 @@ func _zones(e,mgr,dt: float) -> void:
 		var rt = s.get("runtime")
 		if rt == null or e.size_of(rt.skill_id)!=3 or s.get("finished",false):
 			continue
-		if s.get("kind") not in ["zone","oil_patch","renewal_pool","quality_weir"]:
+		if s.get("kind") not in ["zone","oil_patch","renewal_pool"]:
 			continue
 		if e.kind=="tide_311" and String(rt.skill_id) in MOVABLE and not s.has("follow_offset"):
 			var occupied := false
@@ -447,7 +461,7 @@ func _zones(e,mgr,dt: float) -> void:
 		elif e.kind=="crystal_311":
 			var left := float(s.get("left",float(s.get("duration",0))-float(s.get("age",0))))
 			if left <= dt+0.001 and preserve(s,rt.skill_id):
-				var extra := 1.0 if s.kind=="quality_weir" else 0.5
+				var extra := 0.5
 				s.duration += extra
 				if s.has("left"):
 					s.left += extra

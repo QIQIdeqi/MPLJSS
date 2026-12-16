@@ -4,21 +4,21 @@
 
 | 图集 | 上游效果 | 游戏中的用途 |
 | --- | --- | --- |
-| cast_glint | impacts/parry | 起手的短促亮点，固定在角色身前 |
+| cast_glint | impacts/parry | 起手亮点、熔火射线的闭合圆环和跳火星的原地命中闪光 |
 | contact_spark | impacts/hit-spark | 首击与后续命中火花，按入射方向旋转 |
 | contact_burst | impacts/crit-hit | 首次击杀或群体命中的重音，独立于伤害暴击判定 |
 | fire_fan | fire/flamethrower | 百叶灯的五束铜橙扇光 |
 | water_bead、water_crown | water/drip、water/splash | 重露、落地水冠和雨幕落点 |
-| water_glass、water_jet | pickups/potion、water/water-jet | 洗瓶、喷流、冷凝管与雨柱 |
-| water_shutter、water_crest | ice/ice-shatter、water/wave-crash | 折流板的板面、水浪和合闸夹流 |
+| water_glass、water_jet | pickups/potion、water/water-jet | 水流鞭、喷流、冷凝水滴与雨柱 |
+| water_shutter、water_crest | ice/ice-shatter、water/wave-crash | 碎浪、鞭梢水花和合闸夹流 |
 | water_vapour | explosions/smoke-bomb | 冷凝架上方短暂聚集的薄雾 |
-| stone_fault | nature/quake | 矿楔和翻板击地后的裂纹 |
-| wax_effigy、wax_seal | critters/ghost、shadow/hex-sigil | 捏扁的代形蜡、唱盘与敌人身上的刻印 |
+| stone_fault | nature/quake | 翻板等地面效果的裂纹 |
+| wax_effigy、wax_seal | critters/ghost、shadow/hex-sigil | 诱影符文的替身、共鸣印记、唱盘与敌人身上的刻印 |
 | wax_resonance | water/ripples | 音叉敲响后扩散的雾紫声波 |
-| salt_arc、salt_charge | lightning/lightning-strike、lightning/zap-hit | 雷盐跃动的盐粒、落雷主体与触地电火 |
-| oil_column | fire/flame-pillar | 油迹结算时的短焰柱与炉心轰燃的火芯 |
+| salt_arc、salt_charge | lightning/lightning-strike、lightning/zap-hit | 闪电瓶破碎后的落雷与触地电火 |
+| oil_column | fire/flame-pillar | 炉心轰燃的火芯 |
 | wind_foam、mercury_bead | ice/frost-breath、water/water-orb | 风压的扇形水汽、潮汐的液珠和浪花 |
-| frost_petals、skate_shard | ice/snowflake-burst、ice/ice-lance | 霜粉扩散、晶体破裂、风纹靴冰刃与残影 |
+| frost_petals、skate_shard | ice/snowflake-burst、ice/ice-lance | 旧版扩散、晶体破裂、风纹靴冰刃与残影 |
 | wing_fall、vital_root、dew_halo | holy/feather-burst、holy/heal-aoe、holy/blessing | 轻羽药提速、回春瓶药池与实际回复 |
 | mana_release、mana_wisp | arcane/mana-burst、lightning/ball-lightning | 紫色蓄能、魔法弹与以太回流 |
 

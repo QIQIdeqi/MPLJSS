@@ -11,10 +11,8 @@ const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const LIGHT := preload("res://ui/combat/apothecary_light.gd")
 const FLASK := preload("res://ui/combat/resonance_flask.gd")
 const VIAL := preload("res://ui/combat/apothecary_vial.gd")
-const RUNE_SHEET := preload("res://art/ui/combat/rune_draft/mini.png")
 const STREAM := preload("res://ui/combat/resonance_stream.gdshader")
 const TRACE := preload("res://art/vfx/eleven/sheets/star_trace.png")
-const RUNE_GLYPHS := RUNES.GENERAL + RUNES.SPECIAL
 const STEP := 57.0
 const ORB := 5
 const BOLT := 6
@@ -544,11 +542,8 @@ func _runes(i: int) -> void:
 		if item.is_empty():
 			LIGHT.diamond(self,pos,2.3,Color("#98855f"))
 		else:
-			var at := RUNE_GLYPHS.find(str(item.rune))
-			if at >= 0:
-				var tint := Color.WHITE if RUNES.supports(_ids[i],item.rune) else Color("#aaa39a85")
-				var cell := Rect2((at%6)*90,floori(at/6.0)*90,90,90)
-				draw_texture_rect_region(RUNE_SHEET,Rect2(pos-Vector2(10,11),Vector2(20,20)),cell,tint)
+			var tint := Color.WHITE if RUNES.supports(_ids[i],item.rune) else Color("#aaa39a85")
+			LIGHT.rune_mark(self,item.rune,pos-Vector2(0,1),20,tint)
 			for k in int(item.level):
 				LIGHT.diamond(self,pos+Vector2((k-(item.level-1)*.5)*4.5,11.5),1.75,GOLD)
 

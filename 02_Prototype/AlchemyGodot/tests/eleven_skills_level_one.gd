@@ -430,6 +430,7 @@ func _stage_combat() -> void:
 	stage.start_in_legacy_demo = true
 	root.add_child(stage)
 	stage.set_physics_process(false)
+	stage.crit_chance = 0.0
 	stage.player.set_physics_process(false)
 	stage.set_test_dummy_count(1)
 	var manager_in_scene: SkillManager = stage.test_skills()
@@ -440,8 +441,8 @@ func _stage_combat() -> void:
 	var attribute_counts := {}
 	for row: Dictionary in DATA.ROWS + DATA.CHAINS:
 		attribute_counts[row.attribute] = int(attribute_counts.get(row.attribute, 0)) + 1
-	_expect(pool.size() == 40 and DATA.CHAINS.size() == 20
-		and attribute_counts == {"星火":15, "潮汐":15, "晶核":15, "以太":15},
+	_expect(pool.size() == 38 and DATA.CHAINS.size() == 20
+		and attribute_counts == {"星火":15, "潮汐":15, "晶核":14, "以太":14},
 		"starting reward pool and fixed recipes match the four attribute totals")
 	for id in IDS:
 		var button: Button = stage._panel._skill_toggles.get(id)

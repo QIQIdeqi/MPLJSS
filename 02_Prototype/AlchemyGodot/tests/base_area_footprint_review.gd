@@ -40,7 +40,7 @@ func _run() -> void:
 	_trial(&"sk_blast_flask", 96.0, "impact", 1)
 	_trial(&"sk_brittle_mark", 89.6, "impact", 0)
 	_trial(&"sk_corrosive_flask", 102.4, "zone_start", 6)
-	_trial(&"sk_mist_flask", 140.8, "zone_start", 8)
+	_trial(&"sk_mist_flask", 140.8, "zone_start", 0)
 	_trial(&"sk_gravity_stone", 140.8 * 0.62, "impact", 1)
 	# Soul Needle no longer accepts burst. Check the supported single-target
 	# salt cast instead, including the default 1.5x legacy radius.
@@ -91,6 +91,10 @@ func _trial(id: StringName, radius: float, event: String, hits: int,
 	for tick in 330:
 		manager.cast_equipped(STEP, origin, enemies, _record)
 	_check(enemies[1].count == hits and enemies[2].count == 0, "%s/%s boundary damage counts" % [id, ability])
+	if id == &"sk_mist_flask":
+		_check(enemies[0].count == 0 and is_equal_approx(enemies[0].get("slow_factor", 1.0), 0.4)
+			and is_equal_approx(enemies[1].get("slow_factor", 1.0), 0.4) and not enemies[2].has("slow_factor"),
+			"Mist slows all targets inside the visible edge and never damages them")
 	var source: StringName = id if effect_id.is_empty() else effect_id
 	var roots := _effects(source, event)
 	_check(roots.size() == 1, "Expected one %s/%s footprint event" % [source, event])

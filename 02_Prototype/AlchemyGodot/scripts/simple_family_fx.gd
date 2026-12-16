@@ -6,7 +6,7 @@ const IDS := [
 	"sk_carbon_paper", "sk_furnace_lens", "combo_louver_lamp",
 	"sk_condensing_tube", "sk_wash_bottle", "sk_flow_baffle", "combo_rain_rack", "combo_sluice_gate",
 	"sk_crystal_spring", "sk_rift_wedge", "combo_tilting_slab",
-	"sk_effigy_wax", "sk_tuning_fork", "combo_soul_record",
+	"sk_tuning_fork", "combo_soul_record",
 ]
 
 var art := Painter.new()

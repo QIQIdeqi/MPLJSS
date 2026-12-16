@@ -36,6 +36,7 @@ func run() -> void:
 	current_scene = field
 	await process_frame
 	field.set_physics_process(false)
+	field.crit_chance = 0.0
 	for family in ["star","tide","crystal","aether"]:
 		test_full_screen(family)
 	test_marks()

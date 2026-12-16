@@ -22,11 +22,11 @@ func check(ok: bool, label: String) -> void:
 func play_skill_fx(_event: Dictionary) -> void:
 	fx_count += 1
 
-func damage_enemy(target: Dictionary, amount: float) -> void:
+func strike_enemy(target: Dictionary, amount: float) -> void:
 	target.hp -= amount
 
 func brew_hit(target: Dictionary, amount: float, _seconds: float, _slow: float, _color: Color) -> void:
-	damage_enemy(target, amount)
+	strike_enemy(target, amount)
 
 func kit_for(key: String) -> KIT:
 	var kit := KIT.new()

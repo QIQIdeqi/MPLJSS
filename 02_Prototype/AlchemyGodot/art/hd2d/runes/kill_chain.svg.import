@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b7xrntsla43h8"
-path="res://.godot/imported/obsidian_impact.png-75aa1dfb9293b2765773c82a724bec28.ctex"
+uid="uid://drcgipila2tlv"
+path="res://.godot/imported/kill_chain.svg-d47f1ed482b92c1e4cad3b58925d1c24.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/vfx/v2/pixelfx/obsidian_impact.png"
-dest_files=["res://.godot/imported/obsidian_impact.png-75aa1dfb9293b2765773c82a724bec28.ctex"]
+source_file="res://art/hd2d/runes/kill_chain.svg"
+dest_files=["res://.godot/imported/kill_chain.svg-d47f1ed482b92c1e4cad3b58925d1c24.ctex"]
 
 [params]
 
@@ -41,3 +41,6 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
+svg/scale=1.0
+editor/scale_with_editor_scale=false
+editor/convert_colors_with_editor_theme=false

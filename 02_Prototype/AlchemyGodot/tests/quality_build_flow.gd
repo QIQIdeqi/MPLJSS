@@ -130,6 +130,9 @@ func _run() -> void:
 	field._physics_process(0.016)
 	check(paused and panel.visible and runes.pending_count() == 4, "一次同步多级也只打开一层面板")
 	var pending: Array = runes.current_offers()
+	field.critical_hits.start(12017)
+	field.roll_critical(10.0)
+	var crit_before: Dictionary = field.critical_hits.capture()
 	var handoff: Dictionary = field.capture_run()
 	check(handoff.level_alchemy_pending, "三选一打开时中断也会保存待领取状态")
 	handoff.level_alchemy_pending = false
@@ -161,7 +164,13 @@ func _run() -> void:
 	check(restored_runtime != null and restored_runtime.level == 1 and is_equal_approx(restored_runtime.damage(), base_damage), "旧检查点的技能等级与强化伤害不会延续到本局")
 	check(arena.quality_battle.runes.current_offers() == pending and arena.quality_battle.runes.pending_count() == 4, "跨房保留未领候选")
 	check(arena.quality_battle.runes.rank(target.host, rune) == 1, "跨房保留已绑定符文")
-	arena.boss.entry.hp = 83.0
+	check(arena.critical_hits.capture() == crit_before, "进首领房时延续暴击随机序列")
+	arena.boss.entry.hp = 98.0
+	arena.crit_chance = 1.0
+	check(arena.strike_enemy(arena.boss.entry, 10.0) == 15.0 and arena.boss.entry.hp == 83.0, "首领受到一次暴击，按倍率实扣生命")
+	arena.crit_chance = 0.1
+	arena.roll_critical(10.0)
+	var crit_saved: Dictionary = arena.critical_hits.capture()
 	arena.player.position += Vector2(12, 0)
 	var saved_position: Vector2 = arena.player.position
 	arena._save_quality_checkpoint()
@@ -195,6 +204,7 @@ func _run() -> void:
 		_finish()
 		return
 	check(is_equal_approx(float(recovered.boss.entry.hp), 83.0) and recovered.player.position == saved_position, "恢复首领血量与玩家位置")
+	check(recovered.critical_hits.capture() == crit_saved, "读盘续局后暴击序列从上一次判定继续")
 	check(recovered.quality_battle.runes.current_offers() == pending and recovered.quality_battle.runes.pending_count() == 4, "读盘候选与收据一致")
 	check(recovered.profile_store.quality_skill_stock() == {SPARE:1} and recovered.quality_battle.active == BUILD, "续局从检查点恢复已携带技能，仓库不再扣份")
 	check(recovered.run_manager.run_id == record.run_id, "读盘续用原局标识")

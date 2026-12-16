@@ -1,5 +1,7 @@
 uniform sampler2D effect_atlas : source_color, filter_nearest, repeat_disable;
 uniform sampler2D wind_edge_atlas : source_color, filter_nearest, repeat_disable;
+uniform sampler2D healing_atlas : source_color, filter_nearest, repeat_disable;
+uniform vec3 renewal_clock = vec3(0.0); // Seconds, fraction of the current heal interval, appearance.
 uniform vec4 ink : source_color = vec4(1.0);
 uniform int motif = 0; // Oil, mercury, frost, wind, renewal.
 uniform int atlas_frame = 0;
@@ -8,6 +10,7 @@ uniform bool branch_palette = false;
 uniform vec2 heading = vec2(1.0, 0.0);
 uniform float half_angle = 0.61;
 uniform float ring_inner = 0.9;
+uniform float wake_width = 0.12;
 uniform float oil_flash = -1.0;
 
 vec2 frame_uv(vec2 uv, int frame) {
@@ -25,27 +28,20 @@ float frost_grain(vec2 cell) {
 	return fract(sin(dot(cell, vec2(41.23, 19.73))) * 874.81);
 }
 
+// Sample only the flat underside of the nova. One brief faceted wash
+// marks the footprint. The ice block belongs to the victim, not the floor.
 vec4 frost_print(vec2 p) {
-	// Each patch samples a different fragment of the atlas's original crust and ice tufts.
-	vec2 tiles = mat2(vec2(0.92, 0.39), vec2(-0.39, 0.92)) * p * 2.2;
-	tiles.x += 0.46 * mod(floor(tiles.y), 2.0);
-	float seed = frost_grain(floor(tiles));
-	vec2 local = fract(tiles) - 0.5;
-	vec2 patch_uv = vec2(0.16 + seed * 0.68 + local.x * 0.31, 0.78 + local.y * 0.68);
-	vec4 patch = texture(effect_atlas, frame_uv(patch_uv, atlas_frame));
-	float r = length(p);
+	vec2 cell = floor(p * 45.0 + 0.5) / 45.0;
 	float phase = float(atlas_frame) / 23.0;
-	float front = mix(0.25, 1.00, smoothstep(0.0, 0.40, phase));
-	float spread = 1.0 - smoothstep(front - 0.14, front + 0.08, r);
-	float edges = 1.0 - smoothstep(0.28, 0.50, max(abs(local.x), abs(local.y)));
-	float grain = frost_grain(floor(p * 25.0));
-	float powder = smoothstep(0.84, 0.99, grain) * (0.20 + 0.17 * spread);
-	float crust = patch.a * edges * spread;
-	float silhouette = 1.0 - smoothstep(0.87 + grain * 0.10, 1.00, r);
-	vec3 bed = mix(ink.rgb * 0.31, ink.rgb, grain * 0.80);
-	vec3 color = mix(bed, ice_wind_color(patch.rgb), crust);
-	float alpha = (0.026 + max(powder, crust * 0.68)) * silhouette;
-	return vec4(color, alpha * opacity);
+	float reach = 0.32 + 0.68 * smoothstep(0.0, 0.30, phase);
+	float r = length(cell);
+	float mask = 1.0 - smoothstep(reach - 0.14, reach, r);
+	vec2 facet = abs(cell);
+	float cut = max(facet.y, facet.x * 0.866025 + facet.y * 0.5);
+	float glass = step(0.51, cut) * 0.16 + step(0.72, cut) * 0.13;
+	vec4 frost = texture(effect_atlas, frame_uv(vec2(0.5,0.85) + cell * vec2(0.33,0.036), 10));
+	vec3 pigment = mix(ink.rgb * 0.67, ice_wind_color(frost.rgb), 0.44 + glass);
+	return vec4(pigment, mask * opacity * (0.20 + glass + frost.a * 0.12));
 }
 
 vec4 wind_hook(vec2 uv, int frame) {
@@ -92,13 +88,96 @@ vec4 wind_print(vec2 p, vec2 pos, float distance_from_center) {
 	return vec4(ice_wind_color(air.rgb), air.a * opacity * edge);
 }
 
+// Mercury rolls over a dark undercut. Reflect PixelFX's whirlpool in short
+// facets along the crest, with a broken wake on the already swept side.
+vec4 mercury_print(vec2 pos, float radius) {
+	float width = max(wake_width, 1.0 - ring_inner);
+	if (radius < 1.0 - width) { return vec4(0.0); }
+	float cell = min(0.046, 0.059 * wake_width);
+	vec2 p = (floor(pos / cell) + 0.5) * cell;
+	float along = atan(p.y,p.x + 0.00001);
+	float age = float(atlas_frame) / 23.0;
+	float ripple = sin(7.0 * along - age * 10.0 + 0.81 * sin(11.0 * along));
+	float fold = sin(13.0 * along + age * 6.0);
+	float depth = max(0.0,1.0 - length(p)) / (width * (0.69 + 0.19 * ripple + 0.086 * fold));
+	if (depth > 1.36) { return vec4(0.0); }
+	float spin = along - age * 1.24 + depth * 0.14;
+	vec2 uv = vec2(0.5) + vec2(cos(spin)*0.44,sin(spin)*0.42) * (0.97 - 0.60 * depth);
+	vec4 art = texture(effect_atlas,frame_uv(uv,atlas_frame));
+	float streak = art.a * smoothstep(0.44,0.90,art.g);
+	float roll = sin(5.0 * along + 5.0 * depth - age * 11.0 + ripple);
+	float facet = smoothstep(0.42,0.92,roll) * (1.0 - smoothstep(0.35,0.90,depth));
+	float rim = smoothstep(0.06,0.15,depth) * (1.0 - smoothstep(0.22,0.36,depth));
+	float foam = smoothstep(0.36,0.56,depth) * (1.0 - smoothstep(0.70,1.0,depth));
+	vec3 cold = mix(vec3(0.004,0.044,0.067),ink.rgb,0.18);
+	vec3 body = mix(cold,ink.rgb * 1.24,smoothstep(0.09,0.39,depth));
+	vec3 silver = mix(ink.rgb,vec3(0.86,1.0,1.0),0.82);
+	float gleam = max(rim,max(streak * 0.84,facet * 0.89));
+	gleam = max(gleam,foam * (0.44 + 0.24 * fold));
+	// Break the highlight between crest and foam without darkening the silhouette.
+	float reflection = smoothstep(0.28,0.39,depth) * (1.0 - smoothstep(0.43,0.55,depth));
+	gleam *= 1.0 - reflection * (0.38 + 0.18 * fold);
+	body = mix(body,ink.rgb,reflection);
+	float alpha = 1.0 - smoothstep(0.58,1.0,depth);
+	alpha = max(alpha,streak * (1.0 - smoothstep(0.72,1.36,depth)));
+	return vec4(mix(body,silver,gleam), opacity * alpha);
+}
+
+// PixelFX rune-circle packs upright 3x5 glyphs onto a foreshortened ellipse.
+// Place its three original marks back in local floor space before projection.
+float renewal_letters(vec2 point, float spin) {
+	float angle = atan(point.y, point.x + 0.00001) - spin;
+	float slot = floor(angle * (12.0 / TAU) + 0.5);
+	float symbol = mod(slot, 3.0);
+	vec2 center = symbol < 1.0 ? vec2(102.5, 71.5) : (symbol < 2.0 ? vec2(92.5, 76.5) : vec2(74.5, 79.5));
+	float rad = slot * (TAU / 12.0) + spin;
+	vec2 outward = vec2(cos(rad), sin(rad));
+	vec2 local = vec2(dot(point, vec2(-outward.y, outward.x)), 0.747 - dot(point, outward)) * 31.0;
+	if (any(greaterThanEqual(abs(local), vec2(1.5, 2.5)))) { return 0.0; }
+	vec4 letter = texture(effect_atlas, frame_uv((center + local) / vec2(128.0, 92.0), 0));
+	return letter.a * smoothstep(0.56, 0.82, letter.r);
+}
+
+vec4 renewal_print(vec2 point) {
+	float r = length(point);
+	float spin = 0.4 * renewal_clock.x;
+	float pulse = pow(abs(renewal_clock.y - 0.5) * 2.0, 2.0);
+	vec2 turn = vec2(cos(spin), sin(spin));
+	vec2 local = mat2(turn, vec2(-turn.y, turn.x)) * point;
+	// Both atlases have their perspective baked in. Undo each squash on
+	// the same unit disc. Only the actual game camera supplies perspective.
+	vec2 rune_uv = (vec2(64.5, 71.0) + local * vec2(43.0, 12.9)) / vec2(128.0, 92.0);
+	vec4 rune = texture(effect_atlas, frame_uv(rune_uv, 0));
+	// Preserve the turning square and its inscribed circle without widening
+	// vertical pixels when the 0.3-height source is unfolded.
+	float circle = abs(r - 0.525);
+	float square = abs(max(abs(local.x), abs(local.y)) - 0.371);
+	float seal = (0.58 + 0.42 * rune.a) * (1.0 - smoothstep(0.003, 0.022, min(circle, square)));
+	float letters = renewal_letters(point, spin);
+	// The fully open holy/heal-aoe crest is frame 7 on the 6 by 4 sheet.
+	// Sample only its edge, avoiding the rising crosses and pillar.
+	vec2 crest_uv = (vec2(115.5, 81.5) + local * vec2(108.0, 21.6)) / vec2(230.0, 110.0);
+	vec4 crest = texture(healing_atlas, (vec2(1.0) + crest_uv) / vec2(6.0, 4.0));
+	float bank = 1.0 - smoothstep(0.007, 0.041, abs(r - 0.95));
+	float rim = bank * (0.62 + 0.38 * crest.a);
+	float glint = pow(abs(dot(point, vec2(cos(4.0 * spin), sin(4.0 * spin)))), 8.0);
+	float trace = max(letters * 0.82, max(seal * 0.58, rim * (0.87 + glint)));
+	vec3 pool = mix(ink.rgb * 0.18, ink.rgb * 0.68, r * r + 0.17 * pulse);
+	vec3 silver = mix(ink.rgb, vec3(1.0, 0.96, 1.0), 0.55 + 0.31 * pulse);
+	float strength = clamp(trace * (0.83 + 0.35 * pulse), 0.0, 1.0);
+	float alpha = mix(0.33 + 0.06 * pulse, 0.97, strength);
+	return vec4(mix(pool, silver, strength) + 0.25 * glint * ink.rgb, alpha * renewal_clock.z * (1.0 - smoothstep(0.95, 1.0, r)));
+}
+
 vec4 ground_ink(vec2 uv) {
 	vec2 pos = uv * 2.0 - 1.0;
 	float distance_from_center = length(pos);
 	if (distance_from_center > 1.0) { return vec4(0.0); }
+	if (motif == 1) { return mercury_print(pos,distance_from_center); }
 	vec2 p = (floor(uv * 96.0) + 0.5) / 48.0 - 1.0;
 	if (motif == 2) { return frost_print(p); }
 	if (motif == 3) { return wind_print(p, pos, distance_from_center); }
+	if (motif == 4) { return renewal_print(pos); }
 	float r = length(p);
 	float angle = atan(p.y, p.x + 0.00001);
 	float fleck = sin(angle * 13.0 + sin(angle * 7.0));
@@ -108,8 +187,6 @@ vec4 ground_ink(vec2 uv) {
 	vec3 liquid = ink.rgb * 0.23;
 	float frame_phase = float(atlas_frame) / 24.0;
 	float sprite_mix = 1.0;
-	float shine = 0.0;
-	vec3 gleam = mix(ink.rgb, vec3(1.0), 0.38);
 	if (motif == 0) {
 		// Keep each sampled ember short; the atlas's whole flame bed stretches into stripes.
 		vec2 tiles = mat2(vec2(0.91, 0.41), vec2(-0.41, 0.91)) * p * 3.45;
@@ -124,24 +201,6 @@ vec4 ground_ink(vec2 uv) {
 
 		liquid = mix(vec3(0.031, 0.012, 0.007), ink.rgb * 0.085, 0.27 + seed * 0.28);
 		fill = 0.60;
-	} else if (motif == 1) {
-		if (distance_from_center < ring_inner) { return vec4(0.0); }
-		// The whirlpool's silver striations travel only on the advancing front.
-		float wave = smoothstep(ring_inner, 1.0, r);
-		sheet_uv = vec2(0.5) + vec2(cos(angle) * 0.42, sin(angle) * 0.39) * (0.30 + 0.68 * wave);
-		float sweep = angle * 8.0 + 0.83 * sin(angle * 5.0) - frame_phase * 10.0;
-		float beads = smoothstep(0.06, 0.93, sin(sweep + 2.0 * wave));
-		shine = beads * (0.25 + 0.75 * sin(3.14159 * wave));
-		liquid = ink.rgb * (0.17 + 0.25 * wave);
-		gleam = mix(ink.rgb, vec3(1.0), 0.52) * 1.45;
-		sprite_mix = 0.36 + 0.31 * beads;
-
-		fill = 0.50 + wave * 0.26;
-	} else {
-		// The rune circle occupies the lower ellipse in its 128x92 frame.
-		sheet_uv = vec2(0.5, 0.76) + p * vec2(0.38, 0.18);
-		sprite_mix = 0.70 + 0.20 * cos(angle * 3.0 + frame_phase * 2.0);
-		fill = 0.28;
 	}
 	vec2 tile = vec2(float(atlas_frame % 8), float(atlas_frame / 8));
 	vec4 art = texture(effect_atlas, (tile + clamp(sheet_uv, vec2(0.004), vec2(0.996))) / vec2(8.0, 3.0));
@@ -162,8 +221,7 @@ vec4 ground_ink(vec2 uv) {
 	vec3 print_color = branch_palette ? ink.rgb * (0.28 + light) : art.rgb;
 	vec3 color = mix(liquid, print_color, art.a);
 
-	color = mix(color, gleam, shine);
-	float alpha = max(max(fill, shine * 0.94), art.a * 0.84);
-	if (motif != 1) { alpha *= 1.0 - smoothstep(bank - 0.12, bank, r); }
+	float alpha = max(fill, art.a * 0.84);
+	alpha *= 1.0 - smoothstep(bank - 0.12, bank, r);
 	return vec4(color, opacity * alpha);
 }

@@ -5,23 +5,23 @@ const BUILD_TEST_PANEL := preload("res://scripts/quality_skill_test_panel.gd")
 const RACK_HUD := preload("res://scripts/quality_reaction_hud.gd")
 const BUILD_SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const BUILD_PRESETS := {
-	"star_5": ["sk_thunder_salt", "sk_magnesium_ribbon", "sk_cinder_moths", "sk_sulfur_wick_lamp", "sk_roasting_sieve"],
+	"star_5": ["sk_thunder_salt", "sk_magnesium_ribbon", "sk_cinder_moths", "sk_copper_stamp", "sk_roasting_sieve"],
 	"star_41": ["sk_thunder_salt", "sk_copper_stamp", "sk_magnesium_ribbon", "sk_blast_flask", "sk_renewal_flask"],
 	"star_32": ["sk_thunder_salt", "sk_copper_stamp", "sk_magnesium_ribbon", "sk_soul_needle", "sk_spirit_gel"],
 	"star_311": ["sk_fire_oil", "sk_copper_stamp", "sk_carbon_paper", "sk_soul_needle", "sk_frost_powder"],
-	"star_221": ["sk_thunder_salt", "sk_sulfur_wick_lamp", "sk_soul_needle", "sk_spirit_gel", "sk_mist_flask"],
+	"star_221": ["sk_thunder_salt", "sk_copper_stamp", "sk_soul_needle", "sk_spirit_gel", "sk_mist_flask"],
 	"star_2111": ["sk_thunder_salt", "sk_blast_flask", "sk_mist_flask", "sk_frost_powder", "sk_renewal_flask"],
-	"tide_5": ["sk_mist_flask", "sk_condensing_tube", "sk_gravity_stone", "sk_drip_weir", "sk_mercury_ring"],
+	"tide_5": ["sk_mist_flask", "sk_condensing_tube", "sk_gravity_stone", "sk_flow_baffle", "sk_mercury_ring"],
 	"tide_41": ["sk_gravity_stone", "sk_flow_baffle", "sk_mist_flask", "sk_thunder_salt", "sk_wind_flask"],
 	"tide_32": ["sk_corrosive_flask", "sk_mist_flask", "sk_gravity_stone", "sk_thunder_salt", "sk_magnesium_ribbon"],
-	"tide_311": ["sk_mist_flask", "sk_drip_weir", "sk_corrosive_flask", "sk_thunder_salt", "sk_frost_powder"],
-	"tide_221": ["sk_return_wind_powder", "sk_condensing_tube", "sk_renewal_flask", "sk_soul_needle", "sk_sulfur_wick_lamp"],
-	"tide_2111": ["sk_mist_flask", "sk_drip_weir", "sk_soul_needle", "sk_magnesium_ribbon", "sk_rift_wedge"],
-	"crystal_5": ["sk_crystal_spring", "sk_frost_powder", "sk_rift_wedge", "sk_obsidian_blade", "sk_sandcrystal_die"],
+	"tide_311": ["sk_mist_flask", "sk_wash_bottle", "sk_corrosive_flask", "sk_thunder_salt", "sk_frost_powder"],
+	"tide_221": ["sk_return_wind_powder", "sk_condensing_tube", "sk_renewal_flask", "sk_soul_needle", "sk_copper_stamp"],
+	"tide_2111": ["sk_mist_flask", "sk_corrosive_flask", "sk_soul_needle", "sk_magnesium_ribbon", "sk_rift_wedge"],
+	"crystal_5": ["sk_crystal_spring", "sk_frost_powder", "sk_rift_wedge", "sk_iceland_prism", "sk_sandcrystal_die"],
 	"crystal_41": ["sk_frost_powder", "sk_crystal_spring", "sk_rift_wedge", "sk_mica_armor", "sk_corrosive_flask"],
 	"crystal_32": ["sk_frost_powder", "sk_crystal_spring", "sk_geode_jaws", "sk_spirit_gel", "sk_soul_needle"],
 	"crystal_311": ["sk_frost_powder", "sk_mica_armor", "sk_geode_jaws", "sk_thunder_salt", "sk_soul_needle"],
-	"crystal_221": ["sk_frost_powder", "sk_obsidian_blade", "sk_soul_needle", "sk_spirit_gel", "sk_thunder_salt"],
+	"crystal_221": ["sk_frost_powder", "sk_iceland_prism", "sk_soul_needle", "sk_spirit_gel", "sk_thunder_salt"],
 	"crystal_2111": ["sk_crystal_spring", "sk_frost_powder", "sk_dew_tonic", "sk_mist_flask", "sk_thunder_salt"],
 	"aether_5": ["sk_soul_needle", "sk_spirit_gel", "sk_renewal_flask", "sk_dual_chamber_needle", "sk_tuning_fork"],
 	"aether_41": ["sk_soul_needle", "sk_spirit_gel", "sk_renewal_flask", "sk_tuning_fork", "sk_copper_stamp"],
@@ -43,14 +43,14 @@ const RUNE_EXAMPLES := {
 const TEST_SPAWN := Vector2(540.0, 410.0)
 const DUMMY_OFFSETS := [
 	Vector2(114.0, -6.0), Vector2(176.0, -51.0), Vector2(158.0, 53.0),
-	Vector2(236.0, -12.0), Vector2(236.0, 62.0),
+	Vector2(236.0, -12.0), Vector2(236.0, 62.0), Vector2(292.0, 25.0),
 ]
 
 const FAMILY_PRESETS := {
 	SKILLS.ATTRIBUTE_STARFIRE: &"sk_thunder_salt",
 	SKILLS.ATTRIBUTE_AETHER: &"sk_spirit_gel",
 	SKILLS.ATTRIBUTE_TIDE: &"sk_mithril_drop",
-	SKILLS.ATTRIBUTE_CRYSTAL_CORE: &"sk_obsidian_blade",
+	SKILLS.ATTRIBUTE_CRYSTAL_CORE: &"sk_crystal_growth",
 }
 
 @export var start_in_legacy_demo := false
@@ -221,7 +221,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_ask_return_to_menu()
 
 
-func damage_enemy(entry: Dictionary, damage: float) -> float:
+func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 	var cast: Dictionary = entry.get("_family_cast", {})
 	entry.erase("_family_cast")
 	if damage <= 0.0 or not enemies.has(entry) or float(entry.hp) <= 0.0:
@@ -230,7 +230,7 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 	var uncapped := apply_skill_vulnerability(entry,damage)
 	var dealt := minf(hp_before,uncapped)
 	entry.hp -= dealt
-	show_enemy_hit_feedback(entry, dealt)
+	show_enemy_hit_feedback(entry, dealt, critical)
 	if quality_battle and dealt > 0:
 		build_hits += 1
 		build_damage += dealt
@@ -246,7 +246,7 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 			build_dummy_kills += 1
 			enemies.erase(entry)
 			entry.body.hide()
-			_reviving.append({"target":entry, "delay":0.55})
+			_reviving.append({"target":entry, "delay":5.0 if entry.get("chain_demo",false) else 0.55})
 		else:
 			entry.hp = entry.max_hp
 	return dealt
@@ -355,25 +355,43 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 	if quality_battle == null or (id != "magic_bolt" and id not in quality_battle.active):
 		return
 	var fork_edges := rune == "area_up" and id == "sk_tuning_fork"
-	if resize_layout and (rune in ["link","overflow","bounce","pierce"] or id == "sk_siphon_tube" or fork_edges) and test_dummy_count < 3:
+	if resize_layout and (rune in ["link","overflow","bounce","pierce"] or id in ["sk_siphon_tube","sk_dual_chamber_needle"] or fork_edges) and test_dummy_count < 3:
 		set_test_dummy_count(3)
+	if resize_layout and rune == "kill_chain":
+		_clear_test_pursuit()
+		set_test_dummy_count(6)
+		_temporary_layout = true
 	if resize_layout and id == "sk_roasting_sieve" and test_dummy_count < 5:
 		set_test_dummy_count(5)
 	var offsets := [Vector2(72,0),Vector2(99,16),Vector2(108,-20),Vector2(142,18),Vector2(172,-20)]
 	build_hint = ""
 	match id:
+		"sk_mist_flask":
+			build_hint = "观察入雾后的移速，雾中不会跳出伤害数字。"
+			if resize_layout and rune in ["","zone_time","control_time"]:
+				_clear_test_pursuit()
+				_start_test_pursuit(player.position,24.0)
+				_pursuit_left = 6.0
+		"sk_flow_baffle":
+			build_hint = "观察水泡困敌、漂浮和破裂时的单次伤害。"
+		"sk_wash_bottle":
+			build_hint = "观察直击后的下甩，鞭梢会晚于鞭身扫过。"
 		"sk_fire_oil":
 			offsets[0] = Vector2(25,0)
-			build_hint = "沿木桩走过，观察脚下油迹。"
+			build_hint = "沿木桩移动，观察连续的火焰足迹。"
+		"sk_roasting_sieve":
+			offsets = [Vector2(65,30),Vector2(129,-42),Vector2(220,20),Vector2(290,-55),Vector2(340,40)]
+			build_hint = "火星从命中点跳向 3 格内下一名敌人，落单时原地回弹，最多打四次。"
+		"sk_carbon_paper":
+			offsets = [Vector2(69,0),Vector2(126,33),Vector2(185,-53),Vector2(223,64),Vector2(258,-26)]
+			build_hint = "观察喷火管由近及远横向张开的火舌。"
 		"sk_ember_flail":
 			offsets = [Vector2(92,0),Vector2(-91,2),Vector2(0,92),Vector2(0,-90),Vector2(64,65)]
 		"sk_siphon_tube":
 			offsets = [Vector2(85,-34),Vector2(88,36),Vector2(205,2),Vector2(217,-47),Vector2(240,39)]
-		"sk_effigy_wax":
-			if enemies.size() > 1:
-				enemies[1].elite = true
 		"sk_dual_chamber_needle":
-			build_hint = "药针命中后，走到木桩脚下拾取药滴回血。"
+			offsets = [Vector2(246,0),Vector2(157,-32),Vector2(88,31),Vector2(198,78),Vector2(114,-91)]
+			build_hint = "药针先打最远的木桩。移动角色改变回流路线，药流回身时自动回血。"
 		"sk_wind_boots":
 			build_hint = "朝空地方向闪避，观察加长的滑行。"
 		"sk_return_wind_powder":
@@ -388,7 +406,7 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 				var base_reach := float(BUILD_SKILLS.TUNING[id].range_units) * SKILLS.UNIT
 				for i in offsets.size():
 					offsets[i] = Vector2.RIGHT.rotated(0.14 * (i - 2)) * base_reach * 1.05
-				build_hint = "木桩在雷盐原射程的 105% 处。站在原地即可测试新增射程。"
+				build_hint = "木桩在闪电瓶原射程的 105% 处。站在原地即可测试新增射程。"
 			else:
 				build_hint = "远离木桩并比较装备前后的最远出手位置。"
 		"zone_time":
@@ -397,7 +415,7 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 			if id == "sk_dual_chamber_needle":
 				for i in offsets.size():
 					offsets[i] = Vector2(180 + i * 24,0)
-			build_hint += " 比较药弹从出手到命中前排木桩的时间。"
+			build_hint += " 比较药弹从出手到命中目标木桩的时间。"
 		"heal_up":
 			build_hint += " 已预留缺失生命，可比较同一次治疗前后的生命数值。"
 		"push_distance":
@@ -405,7 +423,11 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 		"control_time":
 			build_hint += " 观察冻结、夹持或减速从命中到结束的时间。"
 		"area_up":
-			if fork_edges:
+			if id == "sk_dual_chamber_needle":
+				offsets[1].y = -50
+				offsets[2].y = 56
+				build_hint = "观察回流。一级扩域能扫到上方木桩，三级还能扫到下方木桩。"
+			elif fork_edges:
 				var radius := float(BUILD_SKILLS.TUNING[id].radius_units) * SKILLS.UNIT
 				offsets[1] = offsets[0] + Vector2.DOWN * radius * 1.04
 				offsets[2] = offsets[0] + Vector2.UP * radius * 1.17
@@ -452,6 +474,16 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 			build_hint = "观察原本分散的攻击收向同一根木桩，以及哪根木桩实际掉血。"
 		"store":
 			build_hint += " 满血储下治疗后将受到一次演示伤害，观察存药与回血的两次反馈。"
+		"kill_chain":
+			offsets.clear()
+			for i in mini(test_dummy_count,enemies.size()):
+				# Keep the left target clear of the open build panel at 1280 px.
+				var distance := (72.0+i*8.0) if id == "magic_bolt" else (117.0+i*6.0)
+				offsets.append(Vector2.RIGHT.rotated(TAU*i/6.0)*distance)
+				enemies[i].chain_demo = true
+				enemies[i].max_hp = 1.0
+				enemies[i].hp = 1.0
+			build_hint = "低血木桩分散在身边。击杀后再施放，含首次最多 4／5／6 次。用闪电瓶可逐次观察。"
 		"gild","overflow":
 			if not enemies.is_empty():
 				enemies[0].hp = 5.0
@@ -472,8 +504,6 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 		hp = MAX_HP
 		_pressure_demo_left = 3.0
 		_demo_extra_hits = 0
-	if id == "sk_sulfur_wick_lamp" and not enemies.is_empty():
-		enemies[0].hp = 0.62 * float(enemies[0].max_hp)
 
 func prepare_quality_family(family: String) -> void:
 	if quality_battle == null or not BUILD_SKILLS.FAMILY_NAMES.has(family):
@@ -483,8 +513,8 @@ func prepare_quality_family(family: String) -> void:
 		hp = minf(hp, MAX_HP * 0.5)
 	elif family == "star" and not enemies.is_empty():
 		# Survives its first salt hit with a visible mark, dies on a subsequent hit.
-		enemies[0].max_hp = 15.0
-		enemies[0].hp = 15.0
+		enemies[0].max_hp = 20.0
+		enemies[0].hp = enemies[0].max_hp
 		if enemies.size() > 1:
 			enemies[1].body.position = enemies[0].body.position + Vector2(33, 18)
 	elif family in ["crystal", "tide"]:
@@ -597,7 +627,7 @@ func apply_family_preset(attribute: String) -> void:
 	test_skills().add_skill(FAMILY_PRESETS[attribute])
 	match attribute:
 		SKILLS.ATTRIBUTE_STARFIRE:
-			enemies[0].hp = 60.0
+			enemies[0].hp = 80.0
 			enemies[0].max_hp = enemies[0].hp
 			enemies[1].body.position = enemies[0].body.position + Vector2(42, 32)
 			enemies[2].body.position = TEST_SPAWN + Vector2(230, 30)
@@ -706,7 +736,7 @@ func set_test_basic_attack(enabled: bool) -> void:
 
 
 func set_test_dummy_count(count: int) -> void:
-	if count not in [1, 3, 5]:
+	if count not in [1, 3, 5, 6]:
 		return
 	_temporary_layout = false
 	reset_test_cooldowns()
@@ -735,7 +765,7 @@ func set_test_half_health(enabled: bool) -> void:
 
 func prepare_test_condition(id: StringName) -> void:
 	if PANEL.BASE_EXAMPLES.has(id) and test_skills().has_skill(id):
-		_prepare_family_dummies(id)
+		_prepare_family_dummies()
 		return
 	if id == &"sk_mica_armor" and test_skills().mica_layers() > 0:
 		if hp <= 20.0:
@@ -751,7 +781,7 @@ func prepare_test_condition(id: StringName) -> void:
 		var at: Vector2 = player.position
 		match id:
 			&"combo_tilting_slab":
-				_prepare_family_dummies(id)
+				_prepare_family_dummies()
 			&"combo_moth_lamp", &"combo_hot_rivet", &"combo_polarizer", &"combo_crystal_rollers", &"combo_copy_film", &"combo_distilling_scales":
 				_prepare_recipe_example(id)
 			&"combo_thunder_coat":
@@ -783,15 +813,12 @@ func prepare_test_condition(id: StringName) -> void:
 				var point: Vector2 = target.body.position if not target.is_empty() else at + Vector2.RIGHT * SKILLS.UNIT
 				independent_field.notify_kill(point, skill_action_context())
 
-func _prepare_family_dummies(id: StringName) -> void:
+func _prepare_family_dummies() -> void:
 	set_test_dummy_count(3)
 	_temporary_layout = true
 	player.position = TEST_SPAWN
 	test_basic_attack = false
 	var offsets := [Vector2(48, 0), Vector2(61, 15), Vector2(57, -15)]
-	if id == &"sk_effigy_wax":
-		offsets = [Vector2(68, -10), Vector2(122, 0), Vector2(90, 48)]
-		enemies[1].elite = true
 	for i in enemies.size():
 		enemies[i].anchored = false
 		enemies[i].body.position = TEST_SPAWN + offsets[i]
@@ -853,7 +880,7 @@ func _advance_test_pursuit(delta: float) -> void:
 	for entry in _test_pursuers:
 		var body: FIELD_ENEMY = entry.body
 		var destination: Vector2 = quality_battle.runes.enemy_goal(entry,player.position) if quality_battle else player.position
-		if float(entry.get("root_left", 0.0)) <= 0.0 and not crystal_recipes.holds(entry) and not independent_field.is_rewinding(entry) and body.position.distance_squared_to(destination) > stop_distance * stop_distance:
+		if float(entry.get("root_left", 0.0)) <= 0.0 and float(entry.get("freeze_left", 0.0)) <= 0.0 and not crystal_recipes.holds(entry) and not independent_field.is_rewinding(entry) and body.position.distance_squared_to(destination) > stop_distance * stop_distance:
 			var speed_scale: float = quality_battle.runes.enemy_speed_scale(entry) if quality_battle else 1.0
 			var target := body.position.move_toward(destination, 96.0 * delta * FAMILY_HITS.walk_scale(entry) * speed_scale)
 			body.facing = body.direction_row(body.position.direction_to(target))

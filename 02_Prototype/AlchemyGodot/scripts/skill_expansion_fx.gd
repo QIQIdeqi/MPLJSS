@@ -7,7 +7,7 @@ const PALETTE := preload("res://scripts/fx/skill_family_palette.gd")
 const SPLIT_FX := preload("res://scripts/split_alchemy_fx.gd")
 const AREA_WORLD := preload("res://shaders/expansion_area.gdshader")
 const AREA_CANVAS := preload("res://shaders/expansion_area_canvas.gdshader")
-const FROZEN_SHARDS := preload("res://art/vfx/v2/pixelfx/crystal_impact.png")
+const ICE_SEAL := preload("res://art/vfx/pixelfx_ice_wind/ice_seal.png")
 const WIND_EDGE := preload("res://art/vfx/skill_expansion/wind_flask.png")
 const DEW_BEAD := preload("res://art/vfx/eleven/sheets/distill_dew.png")
 enum Ground { OIL, MERCURY, FROST, WIND, RENEWAL }
@@ -44,7 +44,7 @@ var _ground_ink: ShaderMaterial
 var _dash_ribbon: Sprite3D
 var _landed_at := -1.0
 var _thaw := -1.0
-var _showed_ring_tip := false
+var _ring_tail := 0.0
 var _feature_materials: Array[StandardMaterial3D] = []
 var _heal_mark: Node3D
 var _heal_origin: Vector3
@@ -56,13 +56,19 @@ var _motion := DETAILS.new()
 static func supports(skill_id: String) -> bool:
 	return SHEETS.has(skill_id)
 
+static func extend_oil(patch: Dictionary) -> bool:
+	var lane: Dictionary = patch.get("oil_path",{})
+	var ref: WeakRef = lane.get("painter")
+	var painter = ref.get_ref() if ref else null
+	return painter != null and painter.append_oil(patch)
+
 
 func start(info: Dictionary) -> void:
 	_info = info
 	_sample_height = info.get("surface_y",Callable())
 	_state = info.get("state", {})
 	_style = _profile(info)
-	if _style.is_empty():
+	if _style.is_empty() or (_style.kind == "freeze" and not _bind_seal(_state, self)):
 		set_process(false)
 		queue_free()
 		return
@@ -104,6 +110,8 @@ func start(info: Dictionary) -> void:
 		var quad := QuadMesh.new()
 		quad.size = Vector2.ONE * (2.0 * SCALE * Motion.radius(info, _state))
 		_ground_ink = _area_material(AREA_WORLD, _style.ground, info, _state, side)
+		if _style.ground == Ground.RENEWAL:
+			_motion.bind_renewal(_ground_ink)
 		_ground_ink.render_priority = -1 if kind == "oil_flare" else -2
 		_ground = MeshInstance3D.new()
 		_ground.name = "AreaFootprint"
@@ -132,21 +140,25 @@ func start(info: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	_age += delta
+	if not _motion.oil.is_empty():
+		if not _motion.paint_oil(_age,_ground,_ground_ink):
+			queue_free()
+		return
 	var time := _lifetime
 	var kind: String = _style.kind
 	if Motion.thawing(kind, _state):
 		_thaw = maxf(_thaw, 0.0) + delta
 		if _thaw < 0.14:
-			_motion.thaw(_thaw / 0.14)
 			_card.frame = mini(23, 13 + floori(_thaw * 76))
 			_card.modulate.a = 1.0 - _thaw / 0.14
 			return
+	elif _thaw >= 0.0:
+		_thaw = -1.0
 	if Motion.expired(_age, time, kind, _state):
-		if not _showed_ring_tip and Motion.reached_ring_edge(kind, _state):
-			_showed_ring_tip = true
-		else:
+		if not Motion.reached_ring_edge(kind, _state) or _ring_tail >= Motion.RING_SETTLE:
 			queue_free()
 			return
+		_ring_tail += delta
 	var phase := clampf(_age / time, 0.0, 1.0)
 	var anchor := Motion.anchor(_info, _state, kind, phase)
 	position = _surface_at(anchor)
@@ -155,7 +167,7 @@ func _process(delta: float) -> void:
 		var goal: Vector2 = _info.get("target",anchor)
 		var progress := clampf(source.distance_to(anchor) / maxf(source.distance_to(goal),1.0),0.0,1.0)
 		position.y = lerpf(_surface_at(source).y,_surface_at(goal).y,progress)
-	var fade := Motion.fade(_age, time, kind)
+	var fade := Motion.fade(_age, time, kind, _ring_tail)
 	_card.modulate = Color(_card_tint, fade * float(_style.get("opacity", 0.88)))
 	if kind == "spark":
 		var camera := get_viewport().get_camera_3d()
@@ -189,6 +201,7 @@ func _process(delta: float) -> void:
 		_ground.visible = current > 0.0
 		_ground.scale = Vector3.ONE * maxf(current / radius, 0.0001)
 		_ground_ink.set_shader_parameter("ring_inner", Motion.ring_inner(_state, current))
+		_ground_ink.set_shader_parameter("wake_width", Motion.wake_width(current,fade))
 	elif kind == "dash":
 		var traced := Motion.dash_offset(_info, _state, _age)
 		_card.position = _surface_at(anchor+traced) - position + Vector3.UP * 0.12
@@ -221,7 +234,7 @@ func _process(delta: float) -> void:
 
 
 static func _ground_only(style: Dictionary) -> bool:
-	return style.get("ground", -1) in [Ground.MERCURY, Ground.WIND, Ground.RENEWAL, Ground.OIL]
+	return style.kind == "ring_hit" or style.get("ground", -1) in [Ground.MERCURY, Ground.WIND, Ground.RENEWAL, Ground.OIL, Ground.FROST]
 
 
 static func _area_material(shader: Shader, motif: int, info: Dictionary, state: Dictionary, side: int) -> ShaderMaterial:
@@ -306,15 +319,16 @@ static func _profile(info: Dictionary) -> Dictionary:
 				return {"kind":"oil_flare", "ground":Ground.OIL, "time":0.22, "size":diameter}
 		"sk_mercury_ring":
 			if event in ["zone_start", "ring_start"]:
-				return {"kind":"ring", "ground":Ground.MERCURY, "time":0.4, "size":diameter}
+				return {"kind":"ring", "ground":Ground.MERCURY, "time":0.4, "size":diameter, "light":0.45}
+			if event == "ring_hit":
+				return {"kind":"ring_hit", "time":0.25}
 		"sk_frost_powder":
 			if event in ["cast", "flight"]:
 				return {"kind":"arc", "time":0.32, "size":0.36}
 			if event == "impact":
-				return {"kind":"burst", "ground":Ground.FROST, "time":0.56, "size":diameter * 0.82,
-					"height":diameter * 0.12, "opacity":0.96, "light":0.54}
+				return {"kind":"burst", "ground":Ground.FROST, "time":0.32, "light":0.28}
 			if event == "freeze_start":
-				return {"kind":"freeze", "time":0.8, "size":0.80, "height":0.18, "opacity":0.94}
+				return {"kind":"freeze", "time":0.8, "size":0.77, "height":0.23, "opacity":1.0}
 		"sk_wind_flask":
 			if event == "impact":
 				return {"kind":"cone", "ground":Ground.WIND, "time":0.36, "light":0.42}
@@ -380,7 +394,7 @@ static func _event_texture(skill_id: String, kind: String) -> Texture2D:
 	if kind == "arc":
 		return _parcel_texture(skill_id)
 	elif kind == "freeze":
-		texture = FROZEN_SHARDS
+		texture = ICE_SEAL
 	elif kind == "return_ready":
 		texture = DETAILS.EXTRA["water_bead"]
 	elif kind in ["charge", "spill", "recovery"]:
@@ -403,6 +417,20 @@ static func _parcel_texture(skill_id: String) -> Texture2D:
 	return texture
 
 
+# Several sources share freeze_left. Only ice casts own a shell, and a
+# second cast on the same target extends the existing shell in place.
+static func _bind_seal(state: Dictionary, effect: Node) -> bool:
+	var body = state.get("freeze_target", {}).get("body")
+	if not is_instance_valid(body):
+		return false
+	if body.has_meta(&"ice_seal_fx"):
+		var active = body.get_meta(&"ice_seal_fx").get_ref()
+		if is_instance_valid(active) and not active.is_queued_for_deletion():
+			return false
+	body.set_meta(&"ice_seal_fx", weakref(effect))
+	return true
+
+
 static func start_fallback(parent: Node2D, info: Dictionary) -> void:
 	var style := _profile(info)
 	if style.is_empty():
@@ -411,6 +439,9 @@ static func start_fallback(parent: Node2D, info: Dictionary) -> void:
 	effect.set_meta("skill_expansion_fx", true)
 	var kind: String = style.kind
 	var state: Dictionary = info.get("state", {})
+	if kind == "freeze" and not _bind_seal(state, effect):
+		effect.free()
+		return
 	var skill_id := String(info.skill_id)
 	var texture := _event_texture(skill_id, kind)
 	effect.style = style
@@ -435,6 +466,8 @@ static func start_fallback(parent: Node2D, info: Dictionary) -> void:
 	effect.card_scale = float(style.get("size", 0.8)) / (SCALE * _width(texture, kind))
 	if style.has("ground"):
 		effect.ground_ink = _area_material(AREA_CANVAS, style.ground, info, state, side)
+		if style.ground == Ground.RENEWAL:
+			effect.motion.bind_renewal(effect.ground_ink)
 		effect.ground = ColorRect.new()
 		effect.ground.name = "AreaFootprint"
 		effect.ground.size = Vector2.ONE * (2.0 * effect.radius)
@@ -453,6 +486,13 @@ static func start_fallback(parent: Node2D, info: Dictionary) -> void:
 
 
 class Motion:
+	const RING_SETTLE := 0.14
+
+	# The leading edge is the actual collision front. Its broken wake lives
+	# inside the area already crossed and stays a fixed width at any tick rate.
+	static func wake_width(current: float, fade: float) -> float:
+		return minf(0.78, (12.0 + 17.0 * fade) / maxf(1.0,current))
+
 	static func columns(kind: String) -> int:
 		return 6 if kind in ["charge", "spill", "recovery", "return_ready"] else COLUMNS
 
@@ -492,7 +532,7 @@ class Motion:
 
 	static func frame(kind: String, phase: float, age: float) -> int:
 		if kind == "freeze":
-			# Keep the grown shard cluster at the target's feet while the status is active.
+			# The lower eight frames freeze upward. Only show fractures on release.
 			return mini(floori(age * 80.0), 12)
 		if kind == "charge":
 			return 6 + floori(phase * 6)
@@ -552,9 +592,11 @@ class Motion:
 	static func arc_height(state: Dictionary, phase: float) -> float:
 		return float(state.get("flight_height", (1.0 - phase) * 34.0 + sin(phase * PI) * 32.0)) * SCALE
 
-	static func fade(age: float, duration: float, kind: String) -> float:
+	static func fade(age: float, duration: float, kind: String, ring_tail := 0.0) -> float:
 		var tail := minf(duration * 0.55, 0.27)
-		if kind in ["arc", "ring", "freeze", "spark", "charge"]:
+		if kind == "ring":
+			return 1.0 - smoothstep(0.03, RING_SETTLE, ring_tail)
+		if kind in ["arc", "freeze", "spark", "charge"]:
 			return 1.0
 		return 1.0 - smoothstep(duration - tail, duration, age)
 
@@ -573,27 +615,31 @@ class FallbackEffect extends Node2D:
 	var age := 0.0
 	var ground: ColorRect
 	var ground_ink: ShaderMaterial
-	var showed_ring_tip := false
+	var ring_tail := 0.0
 	var trail: Sprite2D
 	var thaw := -1.0
 	var landed_at := -1.0
 
 	func _process(delta: float) -> void:
 		age += delta
+		if not motion.oil.is_empty():
+			if not motion.paint_oil(age,ground,ground_ink):
+				queue_free()
+			return
 		var kind: String = style.kind
 		if Motion.thawing(kind, state):
 			thaw = maxf(thaw, 0.0) + delta
 			if thaw < 0.14:
-				motion.thaw(thaw / 0.14)
 				card.frame = mini(23, 13 + floori(thaw * 76))
 				card.modulate.a = 1.0 - thaw / 0.14
 				return
+		elif thaw >= 0.0:
+			thaw = -1.0
 		if Motion.expired(age, time, kind, state):
-			if not showed_ring_tip and Motion.reached_ring_edge(kind, state):
-				showed_ring_tip = true
-			else:
+			if not Motion.reached_ring_edge(kind, state) or ring_tail >= Motion.RING_SETTLE:
 				queue_free()
 				return
+			ring_tail += delta
 		var phase := clampf(age / time, 0.0, 1.0)
 		global_position = Motion.anchor(info, state, kind, phase)
 		card.scale = Vector2.ONE * card_scale
@@ -608,7 +654,7 @@ class FallbackEffect extends Node2D:
 			var pose := Motion.dew_pose(kind, phase, state)
 			card.position = Vector2(pose.x, -pose.y)
 			card.scale *= pose.z
-		var fade := Motion.fade(age, time, kind)
+		var fade := Motion.fade(age, time, kind, ring_tail)
 		motion.play(age, phase, fade, -card.position.y,
 			Motion.dash_offset(info, state, age) if kind == "dash" else Vector2.ZERO,
 			Motion.ring_radius(state, info, age) if kind == "ring" else 0.0, global_position)
@@ -623,6 +669,7 @@ class FallbackEffect extends Node2D:
 			ground.visible = current > 0.0
 			ground.scale = Vector2.ONE * maxf(current / radius, 0.0001)
 			ground_ink.set_shader_parameter("ring_inner", Motion.ring_inner(state, current))
+			ground_ink.set_shader_parameter("wake_width", Motion.wake_width(current,fade))
 		elif kind == "dash":
 			var traced := Motion.dash_offset(info, state, age)
 			card.position = traced + Vector2.UP * 12.0

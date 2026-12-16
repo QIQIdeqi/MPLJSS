@@ -4,9 +4,9 @@ const CHART := preload("res://scripts/skills/quality_skill_catalog.gd")
 const GENERAL := ["split","quick","film","gather","concentrate","slowfield","stride","link","extract","overflow"]
 const SPECIAL := [
 	"burst","bounce","pierce","reversal","follow","decoy","focus","pin","store","trap","reserve_damage","gild",
-	"damage_up","area_up","heal_up","control_time","cast_range","zone_time","push_distance","shot_speed"
+	"damage_up","area_up","heal_up","control_time","cast_range","zone_time","push_distance","shot_speed","kill_chain"
 ]
-const NAMES := {"split":"分裂","quick":"速炼","film":"护膜","gather":"摄取","concentrate":"浓炼","slowfield":"缓流","stride":"步炼","link":"连心","extract":"萃能","overflow":"溢流","burst":"爆裂","bounce":"弹射","pierce":"穿透","reversal":"折返","follow":"随行","decoy":"诱影","focus":"聚束","pin":"钉地","store":"封存","trap":"伏击","reserve_damage":"留剂","gild":"点金",
+const NAMES := {"split":"分裂","quick":"速炼","film":"护膜","gather":"摄取","concentrate":"浓炼","slowfield":"缓流","stride":"步炼","link":"连心","extract":"萃能","overflow":"溢流","burst":"爆裂","bounce":"弹射","pierce":"穿透","reversal":"折返","follow":"随行","decoy":"诱影","focus":"聚束","pin":"钉地","store":"封存","trap":"伏击","reserve_damage":"留剂","gild":"点金","kill_chain":"追击",
 	"damage_up":"强击", "area_up":"扩域", "heal_up":"增效", "control_time":"延控",
 	"cast_range":"施放距离", "zone_time":"场地持续时间", "push_distance":"推拉距离", "shot_speed":"投射物速度"}
 ## Fractional increases for scaled stats; zone_time adds seconds at the original cadence.
@@ -21,6 +21,7 @@ const STAT_BONUSES := {
 	"shot_speed":[0.20, 0.35, 0.50],
 }
 const DESCRIPTIONS := {
+	"kill_chain":"击杀后立即再放一次，群杀只触发一次。含首次最多连放 4／5／6 次。",
 	"damage_up":"本技能直接和持续伤害提高 10／16／22%。",
 	"area_up":"本技能实际生效的半径或宽度增加 8／14／20%。",
 	"heal_up":"本技能的治疗量提高 15／25／35%。",
@@ -56,54 +57,57 @@ const WHITELIST := {
 	"area_up": [
 		"sk_fire_oil", "sk_mercury_ring", "sk_wind_flask", "sk_renewal_flask", "sk_frost_powder",
 		"sk_blast_flask", "sk_brittle_mark", "sk_corrosive_flask", "sk_mist_flask", "sk_gravity_stone",
-		"sk_crystal_growth", "sk_drip_weir", "sk_quartz_reed", "sk_calcite_anvil", "sk_carbon_paper",
-		"sk_furnace_lens", "sk_condensing_tube", "sk_wash_bottle", "sk_flow_baffle", "sk_crystal_spring",
+		"sk_crystal_growth", "sk_quartz_reed", "sk_calcite_anvil", "sk_carbon_paper",
+		"sk_furnace_lens", "sk_condensing_tube", "sk_wash_bottle", "sk_crystal_spring",
 		"sk_rift_wedge", "sk_tuning_fork", "sk_copper_stamp", "sk_geode_jaws", "sk_ember_flail",
-		"sk_magnesium_ribbon", "sk_iceland_prism", "sk_sandcrystal_die", "sk_wraith_whale"
+		"sk_magnesium_ribbon", "sk_iceland_prism", "sk_sandcrystal_die", "sk_wraith_whale", "sk_dual_chamber_needle"
 	],
 	"heal_up": [
 		"sk_renewal_flask", "sk_dew_tonic", "sk_dual_chamber_needle", "sk_pulse_bandage", "sk_vital_scales"
 	],
 	"control_time": [
-		"sk_frost_powder", "sk_spirit_gel", "sk_mist_flask", "sk_drip_weir", "sk_crystal_spring",
-		"sk_geode_jaws"
+		"sk_frost_powder", "sk_spirit_gel", "sk_mist_flask", "sk_crystal_spring",
+		"sk_geode_jaws", "sk_flow_baffle"
 	],
 	"cast_range": [
 		"magic_bolt", "sk_thunder_salt", "sk_frost_powder", "sk_blast_flask", "sk_brittle_mark",
-		"sk_mithril_drop", "sk_gravity_stone", "sk_corrosive_flask", "sk_mist_flask", "sk_obsidian_blade",
-		"sk_spirit_gel", "sk_soul_needle", "sk_sulfur_wick_lamp", "sk_roasting_sieve", "sk_drip_weir",
+		"sk_mithril_drop", "sk_gravity_stone", "sk_corrosive_flask", "sk_mist_flask",
+		"sk_spirit_gel", "sk_soul_needle", "sk_roasting_sieve",
 		"sk_siphon_tube", "sk_quartz_reed", "sk_calcite_anvil", "sk_dual_chamber_needle", "sk_carbon_paper",
-		"sk_furnace_lens", "sk_condensing_tube", "sk_crystal_spring", "sk_rift_wedge", "sk_effigy_wax",
+		"sk_furnace_lens", "sk_condensing_tube", "sk_flow_baffle", "sk_crystal_spring", "sk_rift_wedge",
 		"sk_tuning_fork", "sk_magnesium_ribbon", "sk_cinder_moths", "sk_copper_stamp", "sk_geode_jaws",
 		"sk_shadow_shuttle", "sk_wraith_whale", "sk_vital_scales", "sk_iceland_prism"
 	],
 	"zone_time": [
-		"sk_fire_oil", "sk_renewal_flask", "sk_corrosive_flask", "sk_mist_flask", "sk_drip_weir"
+		"sk_fire_oil", "sk_renewal_flask", "sk_corrosive_flask", "sk_mist_flask"
 	],
 	"push_distance": [
-		"sk_wind_flask", "sk_flow_baffle", "sk_calcite_anvil", "sk_gravity_stone", "sk_siphon_tube"
+		"sk_wind_flask", "sk_calcite_anvil", "sk_gravity_stone", "sk_siphon_tube"
 	],
 	"shot_speed": [
 		"magic_bolt", "sk_thunder_salt", "sk_frost_powder", "sk_blast_flask", "sk_brittle_mark",
-		"sk_mithril_drop", "sk_gravity_stone", "sk_corrosive_flask", "sk_mist_flask", "sk_obsidian_blade",
+		"sk_mithril_drop", "sk_gravity_stone", "sk_corrosive_flask", "sk_mist_flask",
 		"sk_spirit_gel", "sk_soul_needle", "sk_dual_chamber_needle", "sk_shadow_shuttle", "sk_vital_scales",
-		"sk_cinder_moths"
+		"sk_cinder_moths", "sk_roasting_sieve"
 	],
-	"burst":["sk_thunder_salt","sk_cinder_moths","sk_effigy_wax","sk_sulfur_wick_lamp"],
+	"burst":["sk_flow_baffle","sk_thunder_salt","sk_cinder_moths"],
 	"bounce":["sk_spirit_gel","sk_vital_scales","sk_dual_chamber_needle"],
 	"pierce":["sk_soul_needle","magic_bolt"],
 	"reversal":["sk_magnesium_ribbon","sk_sandcrystal_die","sk_wraith_whale","sk_wash_bottle"],
-	"follow":["sk_renewal_flask","sk_mist_flask","sk_corrosive_flask","sk_drip_weir"],
+	"follow":["sk_renewal_flask","sk_mist_flask","sk_corrosive_flask"],
 	"decoy":["sk_wind_boots","sk_return_wind_powder","sk_feather_draught"],
 	"focus":["sk_iceland_prism","sk_carbon_paper","sk_wash_bottle","sk_roasting_sieve"],
-	"pin":["sk_wind_flask","sk_flow_baffle","sk_crystal_spring","sk_siphon_tube","sk_calcite_anvil"],
+	"pin":["sk_wind_flask","sk_crystal_spring","sk_siphon_tube","sk_calcite_anvil"],
 	"store":["sk_dew_tonic","sk_vital_scales","sk_pulse_bandage"],
 	"trap":["sk_condensing_tube","sk_copper_stamp","sk_crystal_spring","sk_tuning_fork","sk_geode_jaws","sk_blast_flask","sk_quartz_reed"]
 }
-const NO_DAMAGE := ["sk_brittle_mark","sk_frost_powder","sk_wind_flask","sk_feather_draught","sk_wind_boots","sk_return_wind_powder","sk_renewal_flask","sk_dew_tonic","sk_mica_armor","sk_pulse_bandage"]
+const NO_DAMAGE := ["sk_mist_flask","sk_brittle_mark","sk_frost_powder","sk_wind_flask","sk_feather_draught","sk_wind_boots","sk_return_wind_powder","sk_renewal_flask","sk_dew_tonic","sk_mica_armor","sk_pulse_bandage"]
 const SOCKET_COUNT := 5
 const TEN_BOLT_SOCKET_COUNT := 10
 const NEW := CHART.NEW_IDS
+
+static func chain_limit(level: int) -> int:
+	return 3 + mini(level, 3) if level > 0 else 1
 
 static func stat_bonus(rune: String, level: int) -> float:
 	if level < 1 or level > 3 or not STAT_BONUSES.has(rune):
@@ -115,7 +119,7 @@ static func supports(host: String, rune: String) -> bool:
 		return false
 	if rune in GENERAL:
 		return true
-	if rune in ["gild","reserve_damage","damage_up"]:
+	if rune in ["gild","reserve_damage","damage_up","kill_chain"]:
 		return host not in NO_DAMAGE
 	return host in WHITELIST.get(rune, [])
 

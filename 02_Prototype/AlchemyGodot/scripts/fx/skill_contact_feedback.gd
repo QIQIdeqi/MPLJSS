@@ -91,6 +91,10 @@ static func _strike(p, t: float, heavy: bool, strength: float) -> void:
 	# travel axis visible even when several sparks overlap on one target.
 	var edge: Color = p.PALETTE.main_color(String(p.state.get("attribute", "")))
 	var ink := Color.WHITE.lerp(edge, 0.74 * smoothstep(0.04, 0.46, t))
+	if p.state.get("lash", false) and not heavy:
+		# A steep, mirrored flash at the point that actually took damage.
+		angle = -0.88 if p.forward.x >= 0.0 else -2.26
+		size *= 1.58 - 0.58 * smoothstep(0.16, 0.50, t)
 	if not heavy and t < 0.42 and strength >= 1.0:
 		# Cross the incoming ray for a short, readable cut on the first frame.
 		p.billboard("contact_spark", phase * 1.6, p.aim, 19.0, 0.80 * size, 0.29 * size,
@@ -138,9 +142,6 @@ static func _copy_impact(p) -> bool:
 				p.billboard("crystal_jaws" if p.state.host == "sk_geode_jaws" else "crystal_mica",
 						phase, shard, 15 + 11 * sin(t * PI), 23, 35, ink, hand * (0.34 + t))
 			p.billboard("crystal_splinter", phase, p.aim, 19 + 12 * t, 61, 54, ink)
-		"sk_effigy_wax":
-			p.billboard("wax_seal", phase, p.aim, 21, 37, 37, ink)
-			p.billboard("aether_knot", phase, p.aim, 22, 45, 49, ink)
 		"sk_tuning_fork":
 			var span := lerpf(24.0, 86.0, ease(t, 0.56))
 			p.ground("wax_resonance", phase, p.aim, 3, Vector2.RIGHT * span, Vector2.DOWN * span, ink)

@@ -1,6 +1,7 @@
 extends SceneTree
 ## Run with --fixed-fps 30. Sample actual stage playbacks at matching combat times.
 const CAT := preload("res://scripts/skills/quality_skill_catalog.gd")
+const FLOAT_TEXT := preload("res://scripts/fx/combat_float_text.gd")
 const V2 := preload("res://scripts/v2_skill_fx.gd")
 const EXPANSION := preload("res://scripts/skill_expansion_fx.gd")
 const STEP := 1.0 / 30.0
@@ -14,6 +15,7 @@ var seen := {}
 var painted := false
 var actors: Array[WeakRef] = []
 var host := ""
+var strip_count := 0
 var hit_frames := false
 var dense_frames := false
 var damage_labels: Array[Node] = []
@@ -60,7 +62,8 @@ func run() -> void:
 	quit(1 if errors else 0)
 
 func record(node: Node) -> void:
-	if (node is Label3D or node is Label) and node.has_meta(&"combat_text_tier") and node.text.begins_with("−"):
+	if (node is Label3D or node is Label) \
+			and node.get_meta(&"combat_text_tier", FLOAT_TEXT.Tier.STATUS) != FLOAT_TEXT.Tier.STATUS:
 		damage_labels.append(node)
 		return
 	var id := str(node.get_meta("skill_id",""))
@@ -73,6 +76,8 @@ func record(node: Node) -> void:
 		id = node.info.skill_id
 		event = node.info.get("event", "cast")
 	if id == host or (host == "magic_bolt" and id == "quality_contact_fx"):
+		if id == "sk_fire_oil" and event == "zone_start":
+			strip_count += 1
 		if id == "sk_crystal_growth" and event == "impact":
 			growth_impacts += 1
 		seen[event] = true
@@ -91,6 +96,7 @@ func textured(node: Node) -> bool:
 
 func shoot(id: String) -> void:
 	host = id
+	strip_count = 0
 	seed(4276 + CAT.recipe_index(id))
 	seen.clear()
 	actors.clear()
@@ -104,16 +110,19 @@ func shoot(id: String) -> void:
 	stage.test_basic_attack = bolt
 	stage.until_attack = 0.0
 	stage.player.direction = Vector2.RIGHT
-	stage.hp = 25.0
+	stage.hp = 25.0 if CAT.family(id) == "aether" else stage.max_health()
 	var start: Vector2 = stage.player.position
 	var loc := [Vector2(114,0),Vector2(168,-48),Vector2(181,43)]
 	match id:
-		"sk_fire_oil": loc = [Vector2(37,0), Vector2(90,4), Vector2(152,-4)]
+		"sk_fire_oil": loc = [Vector2(37,0), Vector2(123,39), Vector2(207,23)]
+		"sk_roasting_sieve": loc = [Vector2(92,48),Vector2(176,-58),Vector2(262,26)]
 		"sk_flow_baffle", "sk_ember_flail", "sk_wind_flask", "sk_tuning_fork", "sk_mercury_ring":
 			loc = [Vector2(56,0), Vector2(91,38), Vector2(94,-41)]
-		"sk_furnace_lens", "sk_rift_wedge", "sk_sandcrystal_die", "sk_carbon_paper":
+		"sk_rift_wedge": loc = [Vector2(92,0), Vector2(104,-42), Vector2(168,0)]
+		"sk_furnace_lens", "sk_sandcrystal_die", "sk_carbon_paper":
 			loc = [Vector2(92,0), Vector2(148,0), Vector2(208,0)]
 		"sk_siphon_tube": loc = [Vector2(115,58),Vector2(120,-65),Vector2(222,-25)]
+		"sk_dual_chamber_needle": loc = [Vector2(76,18),Vector2(151,-29),Vector2(227,0)]
 	for i in 3:
 		var e: Dictionary = stage.enemies[i]
 		e.body.position = start + loc[i]
@@ -123,7 +132,7 @@ func shoot(id: String) -> void:
 	await process_frame
 	var moving := id in ["sk_feather_draught","sk_dew_tonic","sk_fire_oil"]
 	var duration := 36
-	if moving or id in ["sk_pulse_bandage","sk_renewal_flask","sk_drip_weir","sk_thunder_salt","sk_corrosive_flask","sk_mist_flask"]:
+	if moving or id in ["sk_pulse_bandage","sk_renewal_flask","sk_thunder_salt","sk_corrosive_flask","sk_mist_flask"]:
 		duration = 81 if id != "sk_thunder_salt" else 108
 	elif id in ["sk_geode_jaws","sk_gravity_stone","sk_frost_powder","sk_dual_chamber_needle","sk_ember_flail","sk_cinder_moths","sk_mica_armor","sk_vital_scales","sk_wraith_whale"]:
 		duration = 54
@@ -139,7 +148,10 @@ func shoot(id: String) -> void:
 		damage_labels.clear()
 		stage.player.walk_from = stage.player.position
 		stage.player.walked_this_frame = moving
-		if moving:
+		if id == "sk_fire_oil":
+			var step := minf(frame,58.0)
+			stage.player.position = start + Vector2(step * 5.0, sin(step * .064) * 38.0)
+		elif moving:
 			stage.player.position.x += 1.8
 		if dash and frame <= 14:
 			var wind := id == "sk_return_wind_powder"
@@ -158,8 +170,6 @@ func shoot(id: String) -> void:
 					stage.skill_mobility.on_dodge_finished(stage.player.position,Vector2.RIGHT)
 		if id == "sk_mica_armor" and frame in [16,28,40]:
 			stage.test_skills().absorb_mica(12.0, stage.player.position)
-		if id == "sk_dual_chamber_needle" and frame == 34:
-			stage.player.position = start + loc[0]
 		stage._physics_process(STEP)
 		# Check before the next draw or tween. Damage can be split across targets
 		# or tick repeatedly on the same actor, so count each receipt individually.
@@ -186,8 +196,14 @@ func shoot(id: String) -> void:
 			var area := Rect2i(pic.get_width()/2 - 260, pic.get_height()/2 - 207, 728, 384)
 			if pic.get_region(area).save_jpg(folder.path_join("%s-%03d.jpg" % [id, frame]),0.94) != OK:
 				errors += 1
+	if id == "sk_fire_oil" and strip_count != 1:
+		printerr("OIL_STRIP_FAIL expected one continuous shadow, found ",strip_count)
+		errors += 1
 	if id == "sk_crystal_growth" and growth_impacts != int(CAT.TUNING[id].count):
 		printerr("GROWTH_IMPACTS_FAIL ", growth_impacts)
+		errors += 1
+	if id == "sk_dual_chamber_needle" and (hits_at.size() != 4 or float(stage.hp) < 35.0):
+		printerr("NEEDLE_RETURN_FAIL expected one direct hit, three return labels and healing, got ", hits_at, " hp=", stage.hp)
 		errors += 1
 	var damaging := bolt or float(CAT.TUNING[id].get("base_damage", 0.0)) > 0.0
 	if hit_frames and damaging != (not hits_at.is_empty()):

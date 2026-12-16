@@ -28,7 +28,7 @@ func _init() -> void:
 		for bad: String in [key, "", "unknown", " ", key+" ", key+":"+key, key+"|"+key, key.to_upper()]:
 			if SHOP.match_materials(key,bad) != "" or SHOP.match_materials(bad,key) != "":
 				invalid += 1
-	if ids.size() != 48 or materials.size() != 16 or wrong or invalid or forward != ids.size() or reverse != ids.size():
+	if ids.size() != 44 or materials.size() != 16 or wrong or invalid or forward != ids.size() or reverse != ids.size():
 		failures += 1
 	print("LOOKUP ",JSON.stringify({"forward":forward, "reverse":reverse, "invalid":invalid, "wrong":wrong, "pairs":materials.size()*materials.size(), "failures":failures}))
 	if OS.get_cmdline_user_args().has("--lookup-benchmark"):
