@@ -93,6 +93,16 @@ func _ready() -> void:
 	%Count.pressed.connect(func(): _choices.visible = not _choices.visible)
 	%Skip.pressed.connect(_skip)
 	%Return.pressed.connect(_return_to_recipe)
+	followup.name="BrewOil"
+	followup.text="再炼一瓶火油"
+	followup.add_theme_font_size_override("font_size",20)
+	followup.add_theme_color_override("font_color",Color("ffe0a8"))
+	followup.add_theme_stylebox_override("normal",preload("res://scripts/hd2d/folio.gd").box(Color("552914"),Color("dcaa5d"),5,2))
+	followup.position=Vector2(898,696)
+	followup.size=Vector2(252,62)
+	followup.hide()
+	followup.pressed.connect(_brew_oil_next)
+	%Return.get_parent().add_child(followup)
 	if settings:
 		settings.changed.connect(_on_setting_changed)
 	audio.bus = &"SFX"
@@ -226,9 +236,19 @@ func _build_choices() -> void:
 func _preset(n: int) -> void:
 	_set_batch(n if n else forecast.get("max_batch",1))
 
+var lesson
+var followup:=Button.new()
+
+func _brew_oil_next():
+	if stage!="receipt" or not followup.visible: return
+	_change_stage("idle")
+	_clear_selection()
+	lesson.distill(self,"sk_fire_oil")
+
 func open() -> void:
 	if not profile or visible:
 		return
+	panel.show()
 	STAR.ensure_offers(profile)
 	var talents := STAR.ranks(profile)
 	talent_button.visible = ["w2","w3","w5","w6","w9","w10"].any(func(id): return int(talents.get(id,0)) > 0)
@@ -247,6 +267,20 @@ func open() -> void:
 		if profile.material_count(id) > 0:
 			material_rows[id].button.grab_focus()
 			break
+
+	if field and field.has_method("town_done") and profile.save.has_section_key("trial","starter"):
+		var id := ""
+		if field.town_done(&"V04") and not profile.has_crafted_skill("sk_thunder_salt"):
+			id="sk_thunder_salt"
+		elif not field.town_done(&"c01_cleared") and profile.save.get_value("trial","foraged",false) and not profile.quality_skill_stock().has("sk_mist_flask"):
+			id="sk_mist_flask"
+		if not field.town_done(&"c01_cleared") and profile.has_crafted_skill("sk_mist_flask") and not profile.quality_skill_stock().has("sk_fire_oil") and (id=="" or not FORGE.preview(profile,id).get("ready",false)):
+			id="sk_fire_oil"
+		if id!="" and FORGE.preview(profile,id).get("ready",false):
+			if not is_instance_valid(lesson):
+				lesson=preload("res://scripts/novice_page.gd").new()
+				add_child(lesson)
+			lesson.distill(self,id)
 
 func _show_furnace() -> void:
 	talent_panel.hide()
@@ -286,6 +320,8 @@ func close() -> void:
 	if _writing or stage != "idle":
 		return
 	var was_open := visible
+	if is_instance_valid(lesson): lesson.hide()
+	panel.show()
 	hide()
 	skill_page.hide()
 	talent_panel.hide()
@@ -480,8 +516,16 @@ func _change_stage(next: String) -> void:
 	if stage != "idle":
 		get_viewport().gui_release_focus()
 	%Skip.visible = stage in ["pour","play","brew","result"]
-	%Skip.text = "▶▶  跳过加成" if stage == "play" else "▶▶  跳过演出"
+	%Skip.text = "空格 跳过加成" if stage == "play" else "▶▶  跳过演出"
 	%Return.visible = stage == "receipt"
+	followup.visible = stage=="receipt" and is_instance_valid(lesson) and lesson.recipe=="sk_mist_flask" and selected_skill==lesson.recipe and FORGE.preview(profile,"sk_fire_oil").get("ready",false)
+	if followup.visible:
+		followup.text="[%s] 再炼一瓶火油"%preload("res://scripts/settings/controls.gd").label("interact")
+		followup.create_tween().tween_property(followup,"modulate:a",1.0,0.22).from(0.0)
+	if stage == "receipt":
+		%Return.text = "收好成品" if is_instance_valid(lesson) and lesson.recipe == selected_skill else "返回配方"
+		if not receipt.learned and is_instance_valid(lesson) and lesson.recipe==selected_skill:
+			%Return.text="再试一炉" if FORGE.preview(profile,selected_skill).get("ready",false) else "关闭工房"
 	if stage == "play":
 		pot.clear_flights()
 		anomaly.start(kind)
@@ -505,6 +549,17 @@ func _skip() -> void:
 
 func _return_to_recipe() -> void:
 	if stage != "receipt":
+		return
+	if is_instance_valid(lesson) and lesson.recipe == selected_skill:
+		var id:String=lesson.recipe
+		if not receipt.learned and FORGE.preview(profile,id).get("ready",false):
+			_change_stage("idle")
+			_clear_selection()
+			lesson.distill(self,id)
+			return
+		lesson.recipe=""
+		_change_stage("idle")
+		close()
 		return
 	_gate = 0.36
 	_show_furnace()
@@ -544,6 +599,11 @@ func _notification(what: int) -> void:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
+	if is_instance_valid(lesson) and lesson.visible:
+		if event.is_action_pressed("ui_cancel"):
+			close()
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouse and $Panel/Page.visible:
 		var pos: Vector2 = pot.get_global_transform_with_canvas().affine_inverse() * event.position
 		if stage == "play":
@@ -571,9 +631,11 @@ func _input(event: InputEvent) -> void:
 		return
 	var key: Key = event.keycode
 	if stage != "idle":
-		if stage == "receipt" and key in [KEY_ENTER,KEY_KP_ENTER,KEY_ESCAPE]:
+		if stage=="receipt" and followup.visible and event.is_action_pressed("interact") and key not in [KEY_ENTER,KEY_KP_ENTER,KEY_ESCAPE]:
+			_brew_oil_next()
+		elif stage == "receipt" and key in [KEY_ENTER,KEY_KP_ENTER,KEY_ESCAPE]:
 			_return_to_recipe()
-		elif key == KEY_SPACE or (key == KEY_ESCAPE and stage != "play"):
+		elif key in [KEY_SPACE,KEY_ESCAPE]:
 			_skip()
 		get_viewport().set_input_as_handled()
 		return

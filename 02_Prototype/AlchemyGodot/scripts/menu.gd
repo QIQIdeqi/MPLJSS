@@ -143,6 +143,7 @@ func start_new() -> void:
 	if ProfileStore.write_save(data, path) != OK:
 		show_message("新剧情存档保存失败，未开始序章，请检查存储空间后重试。")
 		return
+	TrialGuide.reset_notes()
 	show_prologue(book, data, progress)
 
 func profile_path() -> String:

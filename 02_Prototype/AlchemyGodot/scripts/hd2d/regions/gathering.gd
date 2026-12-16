@@ -7,6 +7,9 @@ const FOLIO := preload("res://scripts/hd2d/folio.gd")
 const METER := preload("res://ui/story_ui/actor_meter_ink.gd")
 
 var _source
+var _spark_from:=Vector2.ZERO
+var _spark_to:=Vector2.ZERO
+var _trace_phase:=0.0
 var pieces: Array[MeshInstance3D] = []
 var _dots := PackedVector2Array()
 var _active := PackedByteArray()
@@ -117,7 +120,17 @@ func _process(_delta: float) -> void:
 	_safe = Rect2(foot - Vector2(half,span+7),Vector2(half*2,span+METER.DASH_Y+19))
 	_occupied.assign([_safe, Rect2(0,0,380,155), Rect2(size.x-212,0,212,212),
 			Rect2(size.x*0.5-310,size.y-231,620,231)])
-	var redraw := false
+	var redraw := _spark_from!=_spark_to
+	_spark_from=foot
+	_spark_to=foot
+	if _source.first_trip and _source.sites.size()==3 and _source.sites[2].has("position"):
+		var aim:Vector2=_source.sites[2].position
+		var ahead:=here+here.direction_to(aim)*minf(here.distance_to(aim),230.0)
+		var goal:Vector2=world.screen_at(ahead) if is_instance_valid(world) else field.actors.get_global_transform_with_canvas()*ahead
+		if goal.is_finite() and goal.distance_to(foot)>90:
+			_spark_to=goal
+			_trace_phase=fposmod(field.run_time*0.72,1.0)
+			redraw=true
 	for i in pieces.size():
 		var site: Dictionary = _source.sites[i]
 		var marker: Label = _source.labels[i]
@@ -185,6 +198,16 @@ func _place(i: int, dot: Vector2, extent: Vector2) -> Vector2:
 func _draw() -> void:
 	if not is_instance_valid(_source):
 		return
+	if _spark_from!=_spark_to:
+		var axis:=_spark_from.direction_to(_spark_to)
+		for n in 6:
+			var t:=fposmod(_trace_phase+n/6.0,1.0)
+			var p:=_spark_from.lerp(_spark_to,lerpf(0.35,1.0,t))+axis.orthogonal()*sin(t*TAU)*7.0
+			if _safe.has_point(p): continue
+			var strength:=sin(t*PI)
+			draw_circle(p,6.0*strength,Color("19455cb3"))
+			draw_circle(p,3.8*strength,Color("65e2d9"))
+			draw_circle(p-Vector2(0,1),1.8*strength,Color("fff9df"))
 	for i in _dots.size():
 		if not _active[i]:
 			continue

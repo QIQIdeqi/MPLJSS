@@ -131,6 +131,10 @@ func _reward_landing(origin: Vector2, intended: Vector2, occupied: Array[Vector2
 func _on_event_success() -> void:
 	if field.on_world_event_completed(coord, center):
 		result += " · Boss 门已出现"
+	elif field.get("quality_gathering") and field.quality_gathering.errand and not field.quality_gathering.first_trip:
+		result += " · 首领门已显形" if field.portal_ready else " · 雾中传来了回响"
+	elif field.get("quality_gathering") and field.quality_gathering.first_trip:
+		result += " · 药屋委托的矿皮已可采集" if not field.quality_gathering.sites[1].get("harvested",false) else " · 继续寻找露水"
 	elif field.boss_gate_progress and field.boss_gate_progress.completed.size() == 1:
 		result += " · 完成更多世界事件可找到 Boss 门"
 

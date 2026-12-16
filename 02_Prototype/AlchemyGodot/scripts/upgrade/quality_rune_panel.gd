@@ -232,6 +232,10 @@ func _select(rune: String) -> void:
 		return
 	_clear_choice()
 	selected = rune
+	if not selected.is_empty():
+		var actions := runes.reward_actions(selected)
+		if actions.size()==1 and actions[0].kind!="swap":
+			select_host = actions[0].duplicate()
 	_rebuild()
 
 func _target(action: Dictionary) -> void:
@@ -298,6 +302,11 @@ func _finish(message: String, host: String, index: int, rune: String, upgraded :
 	_impact(message,host,index,rune,upgraded,uid)
 	hit.origin = pointer if from_drag else origin
 	hit.from_drag = from_drag
+	if runes.introductory and host!="" and is_instance_valid(runes.field.trial_battle):
+		runes.field.save.set_value("trial","rune_used",true)
+		var action_level: int = runes.instances[runes.slots[host][index]].level
+		var description := column.value_text(rune,action_level)
+		runes.field.trial_battle.show_step("applied",runes.host_name(host)+" · "+runes.NAMES[rune]+"生效",description+"  点底栏可改装。")
 
 func _impact(message: String, host: String, index: int, rune: String, upgraded := false, uid := "") -> void:
 	if uid in reserve:

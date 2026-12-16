@@ -10,16 +10,17 @@ config_version=5
 
 [application]
 
-config/name="冒牌炼金术士 · Godot"
-config/version="0.1.1"
+config/name="冒牌炼金术士 · 雾径试炼 V0.2.5"
+config/version="0.2.5"
 run/main_scene="res://scenes/menu.tscn"
-config/features=PackedStringArray("4.8")
+config/features=PackedStringArray("4.7")
 boot_splash/bg_color=Color(0.0314, 0.0824, 0.1176, 1)
 boot_splash/stretch_mode=0
 boot_splash/image="res://art/hd2d/ui/emblem.png"
 config/icon="res://art/hd2d/ui/emblem.png"
 
 [autoload]
+TrialGuide="*res://scripts/trial_guide.gd"
 
 RunConfig="*res://scripts/run/run_config.gd"
 GameSettings="*res://scripts/settings/service.gd"

@@ -57,6 +57,8 @@ func _process(_delta: float) -> void:
 	age = field.boss_gate_reveal_age
 	var can_interact: bool = field.can_interact_with_victory_gate() if returning else field.can_interact_with_boss_gate()
 	var wording := "返回村庄" if returning else "挑战 Boss"
+	if not returning and field.get("quality_gathering") and field.quality_gathering.errand:
+		wording="查看挑战" if can_interact else "首领门"
 	var intent := {"id":"return_gate" if returning else "boss_gate", "label":wording,
 		"point":field.portal_position, "height":0.65, "y_offset":0.0} if can_interact else {}
 	guide.present(field, field.portal_position, wording, intent, 1.58, -18.0)

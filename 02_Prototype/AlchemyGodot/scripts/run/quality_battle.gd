@@ -18,6 +18,18 @@ var effects := EFFECTS.new()
 var runes := RUNES.new()
 var planned: Array[String] = []
 var active: Array[String] = []
+# Expedition-only preparations never enter the paid town loadout.
+const FIELD_FORMULAS := ["sk_soul_needle","sk_fire_oil","sk_mist_flask","sk_brittle_mark","sk_magnesium_ribbon"]
+var field_mix: Array[String] = []
+var gate_brew := ""
+
+func prepare_field_sample(id:String) -> bool:
+	if id not in FIELD_FORMULAS or id in active or active.size()>=4 or field_mix.size()>=2:
+		return false
+	field_mix.append(id)
+	_activate_roster()
+	return true
+
 var recipe := {}
 var elapsed := 0.0
 var window_left := 0.0
@@ -48,7 +60,8 @@ func setup(field: Node, ids: Array) -> void:
 
 func _activate_roster() -> void:
 	active.assign(planned)
-	runes.set_hosts(planned)
+	active.append_array(field_mix)
+	runes.set_hosts(active)
 	recipe = REACTIONS.preview(active)
 
 func configure_talents(ranks: Dictionary, run_id: String, fixed_rune := "", carries_furnace := false) -> void:
@@ -65,6 +78,8 @@ func slot_order() -> Array:
 
 static func saved_slot_order(state: Dictionary) -> Array:
 	var ids: Array = state.get("planned",[]).duplicate()
+	for id in state.get("field_mix",[]):
+		if id in FIELD_FORMULAS and id not in ids and ids.size()<4: ids.append(id)
 	var guest := str(state.get("temporary_skill",""))
 	if int(state.get("version",0)) == VERSION and _legal_guest(ids,guest):
 		ids[4] = guest
@@ -314,7 +329,7 @@ func report_lines() -> PackedStringArray:
 	return lines
 
 func snapshot() -> Dictionary:
-	return {"version":VERSION,"planned":planned.duplicate(),"elapsed":elapsed,"support_elapsed":support_elapsed,
+	return {"version":VERSION,"planned":planned.duplicate(),"field_mix":field_mix.duplicate(),"gate_brew":gate_brew,"elapsed":elapsed,"support_elapsed":support_elapsed,
 		"beat":beat,"rewarded_level":rewarded_level,"last":last.duplicate(true),"window_left":window_left,
 		"totals":totals.duplicate(true),"occurrences":occurrences.duplicate(),"fusion_damage":fusion_damage,
 		"runes":runes.snapshot(),"effects":effects.snapshot(),"temporary_skill":temporary_skill,
@@ -335,6 +350,12 @@ func restore(state: Dictionary, level: int) -> void:
 	effects.restore({})
 	runes.set_borrowed_host("","")
 	rewarded_level = clampi(int(state.get("rewarded_level",level)),1,maxi(1,level))
+	field_mix.clear()
+	gate_brew = state.get("gate_brew","") if state.get("gate_brew","") in ["dew","boil"] else ""
+	for id in state.get("field_mix",[]):
+		if id in FIELD_FORMULAS and id not in planned and id not in field_mix and field_mix.size()<2 and field_mix.size()+planned.size()<4:
+			field_mix.append(id)
+	_activate_roster()
 	runes.restore(state.get("runes",{}))
 	_activate_roster()
 	fusion_damage = maxf(0.0,float(state.get("fusion_damage",0.0)))

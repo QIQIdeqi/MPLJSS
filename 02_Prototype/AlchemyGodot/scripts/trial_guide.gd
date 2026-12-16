@@ -1,0 +1,167 @@
+extends CanvasLayer
+
+const Keys = preload("res://scripts/settings/controls.gd")
+const PATH = "user://trial_notes.cfg"
+var notes := ConfigFile.new()
+var card := Panel.new()
+var heading := Label.new()
+var description := Label.new()
+var track := ColorRect.new()
+var badge := TextureRect.new()
+var playing: Tween
+var held := false
+var active := ""
+var last := []
+var scene_id := 0
+var poll := 0.0
+var pending := []
+
+func _ready():
+	layer = 72
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	notes.load(PATH)
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color("311e14f5")
+	box.border_color = Color("caa76b")
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(6)
+	box.shadow_color = Color("020d15a0")
+	box.shadow_size = 7
+	card.add_theme_stylebox_override("panel",box)
+	add_child(card)
+	card.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	card.size = Vector2(562,92)
+	card.position.x = (get_viewport().get_visible_rect().size.x-card.size.x)/2
+	card.hide()
+	badge.texture = preload("res://art/hd2d/ui/cauldron.png")
+	badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	badge.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	badge.size = Vector2(52,52)
+	badge.position = Vector2(13,18)
+	badge.pivot_offset = badge.size / 2
+	card.add_child(badge)
+	var replay := Label.new()
+	for label in [heading,description,replay]:
+		card.add_child(label)
+		label.add_theme_font_size_override("font_size",19 if label == heading else (16 if label == description else 13))
+		label.add_theme_color_override("font_color",Color("ffdc92") if label == heading else (Color("eef7ea") if label == description else Color("8acbc0")))
+	heading.add_theme_font_override("font",preload("res://scripts/hd2d/folio.gd").display_font())
+	heading.position = Vector2(76,9)
+	description.position = Vector2(76,38)
+	description.size.x = 472
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	replay.text = "H  回看"
+	replay.position = Vector2(486,13)
+	track.color = Color("e9ae5c")
+	card.add_child(track)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in card.get_children():
+		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if ResourceLoader.exists("res://scripts/trial_return.gd"):
+		add_child(load("res://scripts/trial_return.gd").new())
+
+func reset_notes():
+	notes.clear()
+	notes.save(PATH)
+	_clear()
+
+func _clear():
+	pending.clear()
+	last.clear()
+	dismiss(active)
+
+func hint(id: String, title: String, body: String, duration: float = 5.0):
+	_sync_scene()
+	if notes.has_section_key("shown",id) or active == id:
+		return
+	for item in pending:
+		if item[0] == id:
+			return
+	pending.append([id,title,body,duration])
+
+func _show_note(item: Array):
+	active = item[0]
+	last = item
+	notes.set_value("shown",active,true)
+	notes.save(PATH)
+	var art:=preload("res://scripts/hd2d/alchemy_art.gd")
+	if active in ["walk","ask","gate"]: badge.texture=art.instrument("book")
+	elif active in ["outskirts_harvest","outskirts_events","outskirts_train"]: badge.texture=art.ingredient("mist_moss")
+	elif active=="return_equip_mist": badge.texture=preload("res://scripts/hd2d/spell_icons.gd").texture("sk_mist_flask")
+	elif active.begins_with("outskirts"): badge.texture=art.instrument("star")
+	else: badge.texture=preload("res://art/hd2d/ui/cauldron.png")
+	heading.text = item[1]
+	description.text = item[2]
+	var h := maxf(92,description.get_minimum_size().y+51)
+	card.size.y = h
+	track.position = Vector2(6,h-5)
+	track.size = Vector2(550,3)
+	card.show()
+	card.modulate.a = 0
+	card.position.y = 14
+	badge.scale = Vector2.ONE * 0.65
+	held = false
+	playing = create_tween().set_parallel()
+	playing.tween_property(card,"modulate:a",1.0,0.2)
+	playing.tween_property(card,"position:y",22.0 if not get_tree().current_scene.combat else 83.0,0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	playing.tween_property(badge,"scale",Vector2.ONE,0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	playing.tween_property(track,"size:x",0.0,item[3])
+	playing.chain().tween_property(card,"modulate:a",0.0,0.23)
+	playing.chain().tween_callback(func(): card.hide(); active = ""; playing = null)
+
+func dismiss(id: String):
+	pending = pending.filter(func(i): return i[0] != id)
+	if active == id:
+		if playing: playing.kill()
+		active = ""
+		card.hide()
+
+func _unhandled_key_input(event):
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_H and not last.is_empty() and not get_tree().paused:
+		var item := last
+		dismiss(active)
+		_show_note(item)
+		get_viewport().set_input_as_handled()
+
+func _sync_scene():
+	var field := get_tree().current_scene
+	if field and field.get_instance_id() != scene_id:
+		_clear()
+		scene_id = field.get_instance_id()
+
+func _process(delta):
+	poll -= delta
+	if poll > 0: return
+	poll = 0.12
+	_sync_scene()
+	var field := get_tree().current_scene
+	if not field or not field.has_method("_town_task_definition"): return
+	var blocked: bool = get_tree().paused or (not field.combat and field.quest_ui_suppressed())
+	if active != "" and playing and playing.is_valid():
+		if blocked and playing.is_running():
+			held = true
+			playing.pause()
+		elif not blocked and held:
+			held = false
+			playing.play()
+		card.visible = not blocked
+	if blocked: return
+	if field.combat and field.stage_active and field.level_id==&"greyford_01" and field.is_infinite_field() and field.town_done(&"c01_cleared") and field.profile_store.save.has_section_key("trial","starter") and not field.portal_ready:
+		hint("after_errand","这次跟着异变走","按 %s 看地图，完成不同区域的事件，寻找首领门。"%Keys.label("world_map"),7)
+	if not field.combat:
+		var step := str(field._town_task_definition().get("id",""))
+		if step != "V01": dismiss("walk")
+		if step != "V02" or field.town_done(&"V02"): dismiss("ask")
+		match step:
+			"V01":
+				var keys := PackedStringArray()
+				for key in Keys.DIRECTIONS: keys.append(Keys.label(key,true))
+				hint("walk","先去药屋看看","用 %s 移动，靠近队长按 %s 对话。" % [" ".join(keys),Keys.label("interact")],7)
+			"V02":
+				hint("ask","广场上有人在等药","跟着任务标记去问问村民，看看谁见过妈妈。")
+			"town_c01_gate":
+				if not field.profile_store.save.get_value("trial","foraged",false) and field.profile_store.save.get_value("trial","starter","") != "":
+					hint("gate","去东边的雾门","按 %s 查看目的地。到格雷弗德外围找草药。" % Keys.label("interact"))
+	if active.is_empty() and not pending.is_empty():
+		_show_note(pending.pop_front())

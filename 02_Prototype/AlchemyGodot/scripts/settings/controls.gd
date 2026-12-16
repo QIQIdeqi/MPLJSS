@@ -2,11 +2,12 @@ extends VBoxContainer
 ## Rebind physical keys only. Keep UI navigation, developer previews and non-key devices intact.
 const NAMES := {
 	"move_up":"向上移动", "move_left":"向左移动", "move_down":"向下移动", "move_right":"向右移动",
-	"dodge":"闪避", "interact":"交互 / 继续对话", "alchemy":"村庄炼金工房",
+	"dodge":"闪避", "interact":"交互 / 继续对话", "alchemy":"工房 / 野外调和",
 	"talent_tree":"炼金天赋", "world_map":"无垠边野通行图", "view_angle":"切换视角",
+	"herb_return":"近郊撤离", "herb_boss":"近郊追踪首领",
 	"rune_1":"符文候选一", "rune_2":"符文候选二", "rune_3":"符文候选三",
 }
-const EXTRA := {"world_map":KEY_M, "view_angle":KEY_V, "rune_1":KEY_1, "rune_2":KEY_2, "rune_3":KEY_3}
+const EXTRA := {"herb_return":KEY_R, "herb_boss":KEY_B, "world_map":KEY_M, "view_angle":KEY_V, "rune_1":KEY_1, "rune_2":KEY_2, "rune_3":KEY_3}
 const DIRECTIONS := ["move_up","move_left","move_down","move_right"]
 const ABBREV := {KEY_SPACE:"空", KEY_UP:"↑", KEY_DOWN:"↓", KEY_LEFT:"←", KEY_RIGHT:"→", KEY_SHIFT:"⇧", KEY_CTRL:"⌃"}
 static var _capture_owner: WeakRef

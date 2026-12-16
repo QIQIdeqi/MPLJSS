@@ -2,6 +2,7 @@ extends "res://scripts/skills/quality_rune_catalog.gd"
 
 signal changed
 
+var introductory := false
 var hosts: Array = ["magic_bolt"]
 var instances: Dictionary = {}
 var slots: Dictionary = {}
@@ -296,6 +297,11 @@ func current_offers() -> Array:
 	var excluded := sealed_type if level > 0 else ""
 	var offers: Array = q.offers.filter(func(r): return r != excluded and not targets(r).is_empty())
 	var changed_offer := false
+	if introductory and level == 2 and not q.revealed and offers.is_empty() and fixed_rune.is_empty():
+		for key in ["area_up","pierce","quick","damage_up"]:
+			if key != excluded and not targets(key).is_empty():
+				offers.append(key)
+			if offers.size() == 3: break
 	if offers.size()<3:
 		var state_before := random.state
 		var size_before := offers.size()

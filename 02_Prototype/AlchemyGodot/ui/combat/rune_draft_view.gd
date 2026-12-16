@@ -226,8 +226,8 @@ func _caption(key: String, x: float, muted: bool) -> void:
 		if upgrades.size()<hosts.size():
 			msg.append("另可新装")
 		words("  ".join(msg) if msg.size()<=3 else "可升级 %d 项 · 下方查看"%upgrades.size(),Vector2(x,379),14,HONEY,false,222)
-	elif hosts.size()==panel.runes.hosts.size() and hosts.size()>1:
-		words("全部技能可用",Vector2(x,379),15,tint)
+	elif hosts.size()==panel.runes.hosts.size() and hosts.size()>2:
+		words("任选一招生效",Vector2(x,379),15,tint)
 	elif hosts.size()<=2:
 		var width := 0.0
 		for host in hosts:
@@ -388,7 +388,7 @@ func _draw_equipped_tip() -> void:
 	draw_multiline_string(_font,baseline,tip.body,HORIZONTAL_ALIGNMENT_LEFT,width,15,-1,BONE)
 
 func _hint() -> String:
-	if panel.notice_time>0:
+	if panel.notice_time>0 and not (panel.notice.begins_with("战斗暂停中") and panel.focus_rune()!=""):
 		return panel.notice
 	var key: String = panel.focus_rune()
 	var host := str(panel.hover.get("host",""))
@@ -411,7 +411,7 @@ func _hint() -> String:
 		if panel.hover.get("kind")=="stored" and panel.runes.instances.has(uid):
 			var item: Dictionary = panel.runes.instances[uid]
 			return panel._name(uid)+"   "+value_text(item.rune,item.level)+panel._catalyst_note(host,item.rune)
-		return "点选符文后点击技能，或直接拖入药瓶"
+		return "先选符文，再选一招强化。战斗中点底栏可以改装。"
 	if panel.hover.get("kind") in ["reserve","stored"]:
 		return "暂存一枚独立符文，本次奖励结束"
 	var ups: Dictionary = _boosts.get(key,{})
@@ -432,8 +432,13 @@ func _hint() -> String:
 			return RUNES.host_name(host)+"已满 · 选定后指定替换孔位"
 		if panel.hover.get("uid","")!="" and panel.select_host.is_empty():
 			return "这个孔位已有符文，选择空孔或点击药瓶自动装入"
-		return "%s  ＋  %s %s%s"%[RUNES.host_name(host),RUNES.NAMES[key],ROMAN[a.level],note]
-	return "选择技能镶嵌「%s」"%RUNES.NAMES[key]
+		var effect := value_text(key,a.level).replace("本技能","").replace("本招","")
+		var confirm := " · 回车确认" if not panel.select_host.is_empty() else ""
+		return "%s · %s%s" % [RUNES.host_name(host),effect,confirm]
+	var usable: Array = _targets.get(key,[])
+	if usable.size() == 1:
+		return "只能装给%s · 点击下方亮起的图标" % RUNES.host_name(usable[0])
+	return "「%s」只强化一招 · 指向下方图标查看效果" % RUNES.NAMES[key]
 
 func _top() -> void:
 	var kit = panel.runes
@@ -452,7 +457,7 @@ func _top() -> void:
 		var title := "等级提升" if level>0 else "获得符文"
 		if not panel.finishing and kit.is_early_choice(panel.actor_level):
 			title = "起手试配"
-		var sub := "选择一枚符文"
+		var sub := "① 选符文　→　② 选一招生效　·　普攻是自动魔法弹，药剂是独立技能" if kit.hosts.size() > 1 else "选择符文，强化自动发射的魔法弹"
 		if level>0:
 			sub = ("提前领取 " if title=="起手试配" else "")+"Lv. %d   ·   "%level+sub
 		if panel.finishing:
@@ -507,7 +512,14 @@ func _rack() -> void:
 		if display!=host:
 			title += " · 借"+RUNES.host_name(host)
 		elif host=="magic_bolt":
-			title = "十纹魔弹" if kit.ten_bolt_slots else "魔法弹 · 普攻"
+			title = "十纹魔弹" if kit.ten_bolt_slots else "普攻 · 自动魔法弹"
+		if not edit and not flash and kit.hosts.size() <= 2:
+			var tactic: String = {"sk_fire_oil":"火油 · 铺路烧追兵","sk_mist_flask":"迷雾瓶 · 留雾减速","sk_soul_needle":"魂针 · 远程连射"}.get(display,title)
+			title = tactic
+			if looking and not panel.finishing:
+				var tag := "不适配" if a.is_empty() else ("仅此招可装" if _targets.get(focus,[]).size()==1 else ("强化普攻" if host=="magic_bolt" else "强化药剂"))
+				if (a.is_empty() or (a.kind=="equip" and a.level==1)) and not (panel.runes.introductory and not edit and panel.runes.reward_level(panel.offer_id)==2):
+					words(tag,Vector2(pos.x,top+5),14,GHOST if a.is_empty() else HONEY,true,124)
 		words(title,pos+Vector2(0,78 if edit else 58),16,GHOST if muted else BONE,true,167)
 		if not a.is_empty() and not muted and not flash and (a.kind!="equip" or a.level==2):
 			var label = "选择替换" if a.kind=="swap" else "新装 Ⅱ"
@@ -624,3 +636,36 @@ func _draw() -> void:
 		fx("rise",Vector2(640,240),panel.clock*2.55,1.4,.62*(1.0-smoothstep(.32,1.04,panel.clock)))
 	_effects()
 	_draw_equipped_tip()
+	if not edit and panel.runes.introductory and panel.talent_action=="" and not panel.finishing and panel.runes.reward_level(panel.offer_id)==2:
+		_lesson()
+
+func _lesson():
+	var choosing:bool=panel.selected.is_empty()
+	var t:float=(sin(panel.clock*4)+1)*0.5
+	var tint:=Color("ffcf77")
+	var cx:=137 if choosing else mini(300, int(_bottle(panel.runes.hosts[0]).x)-160)
+	var cy:=181 if choosing else 535
+	var tip:=Vector2(cx,cy)
+	var paper:=preload("res://picture_books/prologue/paper/blank-paper.png")
+	draw_set_transform(tip,-0.05)
+	draw_texture_rect(paper,Rect2(-87,-39,174,78),false)
+	draw_rect(Rect2(-83,-35,166,70),Color("ae793e"),false,1)
+	words("挑一枚符文" if choosing else ("回车确认镶嵌" if not panel.select_host.is_empty() else "点发光的招式"),Vector2(0,-13),18,Color("673713"),true,160)
+	words("看它能强化谁" if choosing else "只强化这一招",Vector2(0,14),15,Color("794623"),false,160)
+	draw_set_transform(Vector2.ZERO)
+	for i in 4:
+		var a:=fposmod(panel.clock*0.8+i*0.25,1.0)
+		draw_circle(tip+Vector2(91+a*16,-a*12),2.4*sin(a*PI),tint)
+	var anim:=7.0*t
+	if choosing:
+		for i in panel.cards.size():
+			_point(Vector2(_card_x(i),100+anim),tint)
+	else:
+		for host in panel.runes.hosts:
+			if panel.target_for(host).is_empty(): continue
+			var center:=_bottle(host)
+			draw_arc(center,44+anim*0.4,0,TAU,48,Color(tint,0.52+0.4*t),2.3,true)
+			_point(center+Vector2(0,-52+anim),tint)
+
+func _point(at:Vector2,c:Color):
+	draw_polyline(PackedVector2Array([at+Vector2(-8,-6),at+Vector2(0,1),at+Vector2(8,-6)]),c,3.0,true)

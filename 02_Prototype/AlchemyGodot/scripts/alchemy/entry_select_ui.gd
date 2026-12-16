@@ -101,7 +101,14 @@ func setup(p_field, p_profile, p_catalog = null) -> void:
 		selected_level = config.selected_level_id
 
 
+var novice
+
+func _guided() -> bool:
+	return _first_route and _resume.is_empty() and profile != null and profile.save.has_section_key("trial","starter")
+
 func open() -> void:
+	panel.show()
+	if is_instance_valid(novice): novice.hide()
 	busy = false
 	_ignore_double = false
 	_first_route = field != null and field.has_method("town_done") and not field.town_done(&"c01_cleared")
@@ -113,6 +120,12 @@ func open() -> void:
 	visible = true
 	_fit_panel()
 	build_ui()
+	if _guided():
+		if not is_instance_valid(novice):
+			novice=preload("res://scripts/novice_page.gd").new()
+			add_child(novice)
+		novice.departure(self)
+		return
 	_focus_destination()
 
 
@@ -122,6 +135,7 @@ func build_ui() -> void:
 	level_buttons.clear()
 	_resume = field.quality_resume_record() if field else {}
 	var levels: Array = catalog.selectable_levels() if catalog else []
+	if _guided(): levels=levels.filter(func(e):return e.level_id==&"greyford_01")
 	for entry in levels:
 		var id: StringName = entry.level_id
 		var b := ATLAS.button(level_list,Rect2(0,0,0,72))
@@ -288,6 +302,7 @@ func set_busy(value: bool) -> void:
 
 
 func show_error(message: String) -> void:
+	if is_instance_valid(novice) and novice.visible: novice.tip.text=message
 	set_busy(false)
 	feedback.text = message
 	feedback.add_theme_color_override("font_color",Color("ffafa0"))
@@ -308,6 +323,9 @@ func _cancel() -> void:
 	if skill_page.visible:
 		if not skill_page.cancel_edit():
 			_show_skills(false)
+			if _guided():
+				novice.departure(self)
+				return
 			_focus_destination()
 	else:
 		close()

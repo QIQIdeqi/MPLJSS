@@ -74,6 +74,8 @@ static func preview(profile, id: String) -> Dictionary:
 	p.stock = int(profile.quality_skill_stock().get(id, 0))
 	var story: Dictionary = profile.save.get_value("story_workbench","progress",{})
 	p.teaching = id == TEACH_SKILL and not profile.has_crafted_skill(id) and bool(story.get("facts",{}).get("c01_cleared",false))
+	if id == "sk_mist_flask" and profile.save.get_value("trial","foraged",false) and not profile.has_crafted_skill(id):
+		p.teaching = true
 	var pity: Dictionary = profile.save.get_value("quality_skills", "pity", {})
 	p.failures = clampi(int(pity.get(id, 0)), 0, 3)
 	STAR_WORKSHOP.adjust_preview(profile,id,p)
