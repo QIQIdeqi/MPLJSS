@@ -45,7 +45,7 @@ func walk(f,goal,r=30):
 	print("AT ", f.player.position," ",f.town_candidate)
 func run():
 	print("DIR ",OS.get_user_data_dir())
-	var sandbox=OS.get_environment("ALCHEMY_QA_HOME").replace("\", "/").simplify_path()
+	var sandbox=OS.get_environment("ALCHEMY_QA_HOME").replace("\\", "/").simplify_path()
 	if not sandbox.is_absolute_path() or not sandbox.get_file().begins_with("v02-qa-") or not OS.get_user_data_dir().simplify_path().begins_with(sandbox+"/"):
 		push_error("Use a fresh v02-qa-* directory for APPDATA, LOCALAPPDATA and ALCHEMY_QA_HOME.")
 		quit(4)

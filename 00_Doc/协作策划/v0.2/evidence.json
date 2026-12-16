@@ -1,0 +1,115 @@
+{
+  "version": "0.2.4",
+  "fixed_fps": 15,
+  "clock": "simulated seconds including menus",
+  "runtime_sha256": "40cb7a6e8798bcf16ee90f44981fc0c27fdcccbe4288f15f2b4451556256ea29",
+  "scope": "first boss before first clear; entries_all includes post-clear",
+  "runs": [
+    {
+      "id": "A",
+      "log_sha256": "a274bdbcadd1a20fff34ea3775bea9d0d56630ae82ba06e54c50de1cc000f8b2",
+      "completion": "COMPLETE 1800.0 visits 8",
+      "gate": {
+        "mix": 8
+      },
+      "entries_all": 8,
+      "entry_log": [
+        "BOSS 314.6 4 68.1007692307692",
+        "BOSS 533.8 5 68.7952895752896",
+        "BOSS 772.8 4 72.2066615384615",
+        "BOSS 934.2 4 76.0",
+        "BOSS 1121.4 4 76.0",
+        "BOSS 1366.6 4 76.0",
+        "BOSS 1568.6 4 76.0",
+        "BOSS 1776.4 4 76.0"
+      ],
+      "wins": 0,
+      "losses": 7,
+      "unfinished": 1,
+      "script_errors": 0
+    },
+    {
+      "id": "B",
+      "log_sha256": "112265a8f8e162b129b330e86bebd86d9fed688aa5424b06193cf8f0aab2b68e",
+      "completion": "COMPLETE 1800.0 visits 8",
+      "gate": {
+        "level": 1,
+        "mix": 6
+      },
+      "entries_all": 7,
+      "entry_log": [
+        "BOSS 282.4 6 76.0",
+        "BOSS 505.6 6 76.0",
+        "BOSS 780.8 6 76.0",
+        "BOSS 1024.8 6 76.0",
+        "BOSS 1254.8 6 76.0",
+        "BOSS 1580.0 6 76.0",
+        "BOSS 1761.6 6 76.0"
+      ],
+      "wins": 0,
+      "losses": 7,
+      "unfinished": 0,
+      "script_errors": 0
+    },
+    {
+      "id": "C",
+      "log_sha256": "b33fb2164184c8bced58bb95f09d8b9d888b7188654377d90e25d2f67d464e3c",
+      "completion": "COMPLETE 1800.0 visits 6",
+      "gate": {
+        "trail": 5
+      },
+      "entries_all": 5,
+      "entry_log": [
+        "BOSS 274.8 2 76.0",
+        "BOSS 502.8 2 76.0",
+        "BOSS 909.6 1 76.0",
+        "BOSS 1263.6 2 76.0",
+        "BOSS 1602.8 1 76.0"
+      ],
+      "wins": 0,
+      "losses": 5,
+      "unfinished": 0,
+      "script_errors": 0
+    },
+    {
+      "id": "D",
+      "log_sha256": "685adb651a97662e9089b68649648138ccbc5da46c2edb8f181fe57d8973fa62",
+      "completion": "COMPLETE 1800.0 visits 11",
+      "gate": {
+        "mix": 1
+      },
+      "entries_all": 2,
+      "entry_log": [
+        "BOSS 121.8 3 76.0"
+      ],
+      "wins": 1,
+      "losses": 0,
+      "unfinished": 0,
+      "script_errors": 0
+    },
+    {
+      "id": "E",
+      "log_sha256": "a844a54578df2e7edfa88811dc2a00c9d16596485f28f1bd62235774dabb260f",
+      "completion": "COMPLETE 1800.0 visits 11",
+      "gate": {
+        "event": 7,
+        "level": 1
+      },
+      "entries_all": 8,
+      "entry_log": [
+        "BOSS 167.0 1 76.0",
+        "BOSS 371.8 2 76.0",
+        "BOSS 660.2 3 76.0",
+        "BOSS 931.0 3 76.0",
+        "BOSS 1193.6 4 61.7157224757225",
+        "BOSS 1545.6 5 68.1007692307692",
+        "BOSS 1701.0 3 22.7404545454545",
+        "BOSS 1767.4 2 63.8309090909091"
+      ],
+      "wins": 0,
+      "losses": 7,
+      "unfinished": 1,
+      "script_errors": 0
+    }
+  ]
+}
