@@ -33,6 +33,14 @@ func village():
 	stage.process_mode = Node.PROCESS_MODE_DISABLED
 	return stage
 
+func depart(town) -> void:
+	var ui = town.entry_select_ui
+	ui.open()
+	ui.select_level(&"greyford_01")
+	ui.confirm_button.pressed.emit()
+	check(current_scene == town and ui.skill_page.visible, "new expedition opens the skill page first")
+	ui.confirm_button.pressed.emit()
+
 func _test() -> void:
 	save_path = "user://star-return-%s.cfg" % Time.get_ticks_usec()
 	var p := ProfileStore.new()
@@ -50,9 +58,7 @@ func _test() -> void:
 	p.save_profile()
 	memory_profile = p.save
 	var town = village()
-	town.entry_select_ui.open()
-	town.entry_select_ui.select_level(&"greyford_01")
-	town.entry_select_ui._confirm()
+	depart(town)
 	var stage = current_scene
 	if stage == town:
 		check(false,"fixture departure")
@@ -76,7 +82,7 @@ func _test() -> void:
 	check(town.profile_store.pending_star_return().get("run_id","") == previous,"cancel keeps checkpoint")
 	ui.open()
 	ui.select_level(&"trade_road_02")
-	ui._confirm()
+	ui.confirm_button.pressed.emit()
 	check(current_scene == town and town.profile_store.has_settled(previous),"old run settled; player remains in village")
 	var after := STAR.state(town.profile_store)
 	check(after.charged and int(after.incubator.kills) == 30,"unshown rune returned and incubator matured")
@@ -95,9 +101,7 @@ func test_legacy_resume() -> void:
 	memory_profile = null
 	save_path = "user://star-legacy-return-%s.cfg" % Time.get_ticks_usec()
 	var town = village()
-	town.entry_select_ui.open()
-	town.entry_select_ui.select_level(&"greyford_01")
-	town.entry_select_ui._confirm()
+	depart(town)
 	var stage = current_scene
 	if stage == town:
 		check(false, "legacy fixture departure")
@@ -122,7 +126,8 @@ func test_legacy_resume() -> void:
 	check(town.profile_store.pending_star_return() == checkpoint, "old exploration snapshot survives migration")
 	town.entry_select_ui.open()
 	town.entry_select_ui.select_level(&"greyford_01")
-	town.entry_select_ui._confirm()
+	check(town.entry_select_ui.resuming and not town.entry_select_ui.skill_page.visible, "resume uses the existing expedition without reconfiguration")
+	town.entry_select_ui.confirm_button.pressed.emit()
 	stage = current_scene
 	if stage == town:
 		check(false, "old expedition resumes from the village")
@@ -133,8 +138,6 @@ func test_legacy_resume() -> void:
 	stage.free()
 	town = village()
 	check(town.talent_service.gold() == 1373 and town.profile_store.pending_star_return().is_empty(), "return credits only expedition gold")
-	town.entry_select_ui.open()
-	town.entry_select_ui.select_level(&"greyford_01")
-	town.entry_select_ui._confirm()
+	depart(town)
 	stage = current_scene
 	check(stage != town and stage.run_manager.run_id != run_id and stage.talent_run.stats.get("xp", 0) == 1, "experience star applies to next new expedition")

@@ -186,6 +186,8 @@ func run() -> void:
 	v._unhandled_input(interact)
 	await frame("13-select")
 	v.entry_select_ui.select_level(&"greyford_01")
+	v.entry_select_ui.confirm_button.pressed.emit()
+	await frame("13-skills")
 	seed(8831)
 	v.entry_select_ui.confirm_button.pressed.emit()
 	await frame("14-field",12)

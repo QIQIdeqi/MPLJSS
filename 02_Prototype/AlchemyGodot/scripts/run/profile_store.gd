@@ -462,6 +462,18 @@ func quality_loadout() -> Array:
 				break
 	return ordered
 
+func missing_quality_skills() -> PackedStringArray:
+	var missing := PackedStringArray()
+	var stored: Variant = save.get_value("quality_skills", "loadout", [])
+	if stored is Array or stored is PackedStringArray:
+		var stock := quality_skill_stock()
+		for key in stored:
+			if key is String or key is StringName:
+				var id := String(key)
+				if not stock.has(id) and id in QUALITY_SKILLS.SKILLS and not missing.has(id):
+					missing.append(id)
+	return missing
+
 func _can_pack_skills(ordered: Array, stock: Dictionary) -> bool:
 	if ordered.size() > QUALITY_SKILL_LIMIT:
 		return false
@@ -472,8 +484,19 @@ func _can_pack_skills(ordered: Array, stock: Dictionary) -> bool:
 		seen[String(key)] = true
 	return true
 
+func can_pack_skills(ordered: Array) -> bool:
+	return _can_pack_skills(ordered, quality_skill_stock())
+
+# 只供新建的候选战斗场景使用。commit_entry_items 同时落盘预设、库存和检查点。
+func stage_gate_loadout(ordered: Array) -> bool:
+	if not can_pack_skills(ordered):
+		return false
+	save.set_value("quality_skills", "loadout", Array(PackedStringArray(ordered)))
+	save.set_value("star_workshop", "draft", {})
+	return true
+
 func set_quality_loadout(ordered: Array) -> bool:
-	if not _can_pack_skills(ordered, quality_skill_stock()):
+	if not can_pack_skills(ordered):
 		return false
 	if ordered == quality_loadout():
 		return true

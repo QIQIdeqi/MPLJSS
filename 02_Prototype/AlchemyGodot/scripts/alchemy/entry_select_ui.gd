@@ -1,18 +1,12 @@
 extends CanvasLayer
-## 村口预览本次携带的技能，field 负责确认入场。
-
-signal confirmed(level_id: StringName, items: Array)
+## 雾门先选地区，再编辑本次出战的草稿。只有 field 确认新局才会写入库存。
+signal confirmed(level_id: StringName, skills: Array)
 signal cancelled
 
-const SKILL_QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
-const QUALITY_PANEL := preload("res://scripts/alchemy/quality_workshop_panel.gd")
-const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
-const QUALITY_BATTLE := preload("res://scripts/run/quality_battle.gd")
-const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const ATLAS := preload("res://scripts/hd2d/regions/entry_folio.gd")
-const GOLD := Color("f0d498")
-const MUTED := Color("b4a58b")
+const F := ATLAS.F
+const ART := preload("res://scripts/hd2d/art_direction.gd")
+const SIZE := Vector2(1440,810)
 
 var field
 var profile: ProfileStore
@@ -20,342 +14,348 @@ var catalog: Resource
 var selected_level: StringName = &""
 var busy := false
 var resuming := false
-var level_buttons: Dictionary = {}
-var skill_page
-const STAR := preload("res://scripts/alchemy/workshop_talents.gd")
-const STAR_PANEL := preload("res://scripts/alchemy/workshop_talent_panel.gd")
-var talent_button := Button.new()
-var talent_panel := STAR_PANEL.new()
-var talent_options: Dictionary = {}
-var _atlas := false
+var level_buttons := {}
+var level_list := VBoxContainer.new()
+var preview := TextureRect.new()
+var destination_title: Label
+var destination_description: Label
+var feedback: Label
+var confirm_button: Button
+var back_button: Button
+var _story: Label
+var _heading: Label
+var _scroller := ScrollContainer.new()
+var _resume := {}
+var _first_route := false
+var _ignore_double := false
 
 @onready var panel: Control = $Panel
-@onready var panel_origin := Vector2(panel.offset_left, panel.offset_top)
-@onready var panel_size := Vector2(panel.offset_right, panel.offset_bottom) - panel_origin
-@onready var level_list: VBoxContainer = %LevelList
-@onready var skill_list: VBoxContainer = %SkillList
-@onready var edit_skills: Button = %EditSkills
-@onready var preview: TextureRect = %LevelPreview
-@onready var destination_title: Label = %DestinationTitle
-@onready var destination_description: Label = %DestinationDescription
-@onready var destination_summary: Label = %DestinationSummary
-@onready var skill_summary: Label = %SkillSummary
-@onready var feedback: Label = %Feedback
-@onready var confirm_button: Button = %Confirm
+@onready var gate: Control = $Panel/Destinations
+@onready var skill_page: Control = $Panel/Skills
+@onready var skill_list: Control = skill_page.skill_list
+@onready var replace_run: ConfirmationDialog = $ReplaceRun
+
 
 func _ready() -> void:
 	hide()
-	skill_page = QUALITY_PANEL.new()
-	panel.add_child(talent_panel)
-	talent_panel.dismissed.connect(_close_skills)
-	talent_panel.prepared.connect(func(value): talent_options = value; _close_skills())
-	edit_skills.get_parent().add_child(talent_button)
-	talent_button.text = "天赋备战"
-	talent_button.pressed.connect(func(): $Panel/Margin.hide(); talent_panel.open(profile,String(selected_level),talent_options))
-	panel.add_child(skill_page)
-	skill_page.hide()
-	skill_page.back_requested.connect(_close_skills)
-	edit_skills.pressed.connect(_open_skills)
-	%Cancel.pressed.connect(_cancel)
-	%Close.pressed.connect(_cancel)
+	panel.theme = F.theme()
+	F.veil($Shade)
+	panel.draw.connect(_draw_steps)
+	var seal := Control.new()
+	ATLAS.put(panel,seal,Rect2(100,42,60,60))
+	seal.draw.connect(ATLAS.draw_seal.bind(seal))
+	_heading = ATLAS.label(panel,Rect2(172,43,375,58),"选择目的地",34)
+	back_button = ATLAS.action(panel,Rect2(1142,50,188,44),"返回村庄    Esc")
+	back_button.pressed.connect(_cancel)
+	confirm_button = ATLAS.action(panel,Rect2(1068,696,262,59),"选择技能   ›",true,22)
+	confirm_button.name = "Confirm"
 	confirm_button.pressed.connect(_confirm)
-	_atlas = ART.enabled()
-	ATLAS.F.veil($Shade)
-	# The narrow destination list needs its original 16 px type in classic art.
-	var skin := ATLAS.F.theme()
-	skin.default_font_size = panel.theme.default_font_size
-	panel.theme = skin
-	# Five skills add the resonance name to the footer in either style.
-	var ability_info := $Panel/Margin/Content/Footer/AbilityInfo as VBoxContainer
-	ability_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ability_info.custom_minimum_size.x = 286
-	if _atlas:
-		ATLAS.install(panel, talent_button)
+	confirm_button.gui_input.connect(_check_double_click)
+	feedback = ATLAS.label(panel,Rect2(110,690,918,72),"",18)
+	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_create_gate()
+	skill_page.changed.connect(_update_footer)
+	replace_run.confirmed.connect(_depart)
+	F.attach_dialog(replace_run)
 	get_viewport().size_changed.connect(_fit_panel)
 	_fit_panel()
+
+
+func _create_gate() -> void:
+	gate.draw.connect(_draw_gate)
+	ATLAS.put(gate,_scroller,Rect2(126,158,350,478))
+	_scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroller.follow_focus = true
+	_scroller.add_child(level_list)
+	level_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	level_list.add_theme_constant_override("separation",8)
+	ATLAS.put(gate,preview,Rect2(531,151,790,492))
+	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var shade := TextureRect.new()
+	var gradient := GradientTexture2D.new()
+	gradient.fill_from = Vector2(0,0.38)
+	gradient.fill_to = Vector2(0,1)
+	gradient.gradient = Gradient.new()
+	gradient.gradient.offsets = PackedFloat32Array([0,0.57,1])
+	gradient.gradient.colors = PackedColorArray([Color("21130e00"),Color("21130edc"),Color("21130eff")])
+	shade.texture = gradient
+	ATLAS.put(gate,shade,preview.get_rect())
+	destination_title = ATLAS.label(gate, Rect2(572,489,706,60),"",35)
+	destination_description = ATLAS.label(gate,Rect2(572,562,706,69),"",20)
+	destination_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var divider := ColorRect.new()
+	ATLAS.put(gate,divider,Rect2(571,555,703,1))
+	divider.color = Color("b4824a")
+	_story = ATLAS.label(gate,Rect2(556,175,150,38),"◆  近郊采药",18,F.HONEY,true)
+	_story.add_theme_stylebox_override("normal",F.box(Color("352010eb"),F.BRASS,5))
+
 
 func setup(p_field, p_profile, p_catalog = null) -> void:
 	field = p_field
 	profile = p_profile
 	catalog = p_catalog if p_catalog else load("res://levels/catalog.tres")
-	var run_config := get_node_or_null("/root/RunConfig")
-	if run_config and catalog and catalog.find_level(run_config.selected_level_id):
-		selected_level = run_config.selected_level_id
+	var config := get_node_or_null("/root/RunConfig")
+	if config and catalog.find_level(config.selected_level_id):
+		selected_level = config.selected_level_id
+
 
 func open() -> void:
-	talent_options = {}
 	busy = false
-	%Cancel.disabled = false
-	%Close.disabled = false
-	build_ui()
+	_ignore_double = false
+	_first_route = field != null and field.has_method("town_done") and not field.town_done(&"c01_cleared")
+	_resume = field.quality_resume_record() if field else {}
+	if not _resume.is_empty():
+		selected_level = StringName(_resume.get("entry_level",""))
+	elif _first_route:
+		selected_level = &"greyford_01"
 	visible = true
 	_fit_panel()
+	build_ui()
+	_focus_destination()
+
+
+func build_ui() -> void:
+	for item in level_list.get_children():
+		item.free()
+	level_buttons.clear()
+	_resume = field.quality_resume_record() if field else {}
+	var levels: Array = catalog.selectable_levels() if catalog else []
+	for entry in levels:
+		var id: StringName = entry.level_id
+		var b := ATLAS.button(level_list,Rect2(0,0,0,72))
+		b.name = "Level_%s" % id
+		b.custom_minimum_size.y = 72
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.tooltip_text = entry.display_name
+		b.pressed.connect(select_level.bind(id))
+		b.gui_input.connect(_level_input.bind(id))
+		b.draw.connect(_draw_destination.bind(b,id,_title(entry),_picture(entry)))
+		level_buttons[id] = b
+	if not level_buttons.has(selected_level):
+		selected_level = levels[0].level_id if not levels.is_empty() else &""
+	skill_page.load_inventory(profile)
+	_show_skills(false)
+
+
+func _focus_destination() -> void:
 	if level_buttons.has(selected_level):
 		level_buttons[selected_level].grab_focus()
 	else:
-		%Cancel.grab_focus()
+		back_button.grab_focus()
 
-func close() -> void:
-	var was_open := visible
-	talent_panel.hide()
-	skill_page.hide()
-	$Panel/Margin.show()
-	visible = false
-	if was_open and field != null:
-		field.town_escape_guard = 0.2
-	busy = false
+
+func _show_skills(show_rack: bool) -> void:
+	gate.visible = not show_rack
+	skill_page.visible = show_rack
+	_heading.text = "携带技能" if show_rack else "选择目的地"
+	back_button.text = "返回选关    Esc" if show_rack else "返回村庄    Esc"
+	panel.queue_redraw()
+	_refresh_selection()
+	if show_rack:
+		skill_page.focus_first()
+
+
+func _level_input(event: InputEvent, id: StringName) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and event.double_click:
+		if not busy and not resuming and selected_level == id and not _pending():
+			get_viewport().set_input_as_handled()
+			_confirm()
+
+
+func _check_double_click(event: InputEvent) -> void:
+	# 同一位置的两次快速单击只推进一页，不能顺手消耗库存。
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_ignore_double = event.double_click and skill_page.visible
+
+
+func select_level(id: StringName) -> void:
+	if busy or not level_buttons.has(id):
+		return
+	selected_level = id
+	_refresh_selection()
+
+
+func _picture(entry) -> Texture2D:
+	return ATLAS.picture(entry.level_id,entry.preview) if ART.enabled() else entry.preview
+
+
+func _title(entry) -> String:
+	var value: String = entry.display_name
+	if value.begins_with("第") and " · " in value:
+		return value.get_slice(" · ",1)
+	return value.get_slice(" · ",0) if entry.level_id == &"greyford_wilds" else value
+
+
+func _refresh_selection() -> void:
+	var entry = catalog.find_level(selected_level) if catalog else null
+	resuming = not _resume.is_empty() and _resume.get("entry_level","") == String(selected_level)
+	for id in level_buttons:
+		level_buttons[id].disabled = busy
+		level_buttons[id].queue_redraw()
+	destination_title.text = _title(entry) if entry else "暂无可出发关卡"
+	destination_description.text = ""
+	preview.texture = _picture(entry) if entry else null
+	if entry:
+		match selected_level:
+			&"greyford_wilds":
+				destination_description.text = "向外探索，击败任意首领即可结算。"
+			&"greyford_01":
+				destination_description.text = "完成世界事件，开启通往「腐化之源」的传送阵。"
+			_:
+				var intro: String = entry.description.get_slice("。",0)
+				destination_description.text = intro + "。完成世界事件，开启首领传送阵。"
+	_story.visible = resuming or (_first_route and selected_level == &"greyford_01")
+	_story.text = "◆  可继续本局" if resuming else "◆  近郊采药"
+	_update_footer()
+
+
+func _pending() -> bool:
+	return not resuming and profile != null and not profile.pending_star_return().is_empty()
+
+
+func _update_footer() -> void:
+	if not is_node_ready():
+		return
+	feedback.add_theme_color_override("font_color",F.MUTED)
+	confirm_button.disabled = busy or not level_buttons.has(selected_level) or (skill_page.visible and skill_page.editing())
+	back_button.disabled = busy
+	if busy:
+		confirm_button.text = "准备中…"
+		feedback.text = "正在准备关卡…"
+	elif resuming:
+		confirm_button.text = "继续本局   ›"
+		feedback.text = "沿用本局技能和进度，不会再次消耗库存。"
+	elif _pending():
+		confirm_button.text = "结算上次出战并返村"
+		feedback.text = "结算后结束上次探索。若想继续，请选回原关卡。"
+	elif skill_page.visible:
+		confirm_button.text = "确认出发   ›"
+		var count: int = skill_page.draft.size()
+		var cost := "出发时每招消耗 1 份，共 %d 份。本局可反复施放。" % count if count else "未携带技能，使用魔法弹，不消耗库存。"
+		var route := "前往%s" % destination_title.text
+		if not skill_page.missing.is_empty():
+			route += "　缺货，已移出本次编成：" + "、".join(skill_page.missing)
+		feedback.text = route + "\n" + cost
+		if not _resume.is_empty():
+			feedback.text += "　新局将结束上次出战。"
+	else:
+		confirm_button.text = "选择技能   ›"
+		feedback.text = "◆  首次采药需通关格雷弗德外围。" if _first_route else "◆  双击目的地，可直接选择技能。"
+		if not _resume.is_empty():
+			feedback.text = "上次出战尚未结束。选回原关卡可继续本局。"
+	confirm_button.modulate.a = 0.52 if confirm_button.disabled else 1.0
+	confirm_button.queue_redraw()
+
+
+func _confirm() -> void:
+	if _ignore_double:
+		_ignore_double = false
+		return
+	if busy or confirm_button.disabled or replace_run.visible:
+		return
+	if resuming:
+		_depart()
+	elif _pending():
+		set_busy(true)
+		var result: Dictionary = field.settle_previous_departure(profile.pending_star_return())
+		set_busy(false)
+		if result.ok:
+			build_ui()
+			feedback.text = result.message
+		else:
+			show_error(result.message)
+	elif not skill_page.visible:
+		_show_skills(true)
+	elif not _resume.is_empty():
+		replace_run.popup_centered(Vector2i(510,186))
+	else:
+		_depart()
+
+
+func _depart() -> void:
+	if busy or not visible or confirm_button.disabled:
+		return
+	set_busy(true)
+	confirmed.emit(selected_level, [] if resuming else skill_page.draft.duplicate())
+
+
+func set_busy(value: bool) -> void:
+	busy = value
+	skill_page.set_locked(value)
+	_refresh_selection()
+
 
 func show_error(message: String) -> void:
 	set_busy(false)
 	feedback.text = message
-	feedback.add_theme_color_override("font_color", Color("ffafa0"))
+	feedback.add_theme_color_override("font_color",Color("ffafa0"))
 
-func set_busy(value: bool) -> void:
-	busy = value
-	%Cancel.disabled = value
-	%Close.disabled = value
-	_refresh_selection()
-	if value:
-		feedback.text = "正在准备关卡…"
-		feedback.add_theme_color_override("font_color", MUTED)
 
-func build_ui() -> void:
-	for child in level_list.get_children():
-		child.free()
-	level_buttons.clear()
-	var levels: Array = catalog.selectable_levels() if catalog else []
-	if levels.is_empty():
-		selected_level = &""
-		var empty := _label("暂无可出发关卡\n请检查关卡总表", 16, MUTED)
-		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		level_list.add_child(empty)
-	elif not levels.any(func(entry): return entry.level_id == selected_level):
-		selected_level = levels[0].level_id
-	for i in levels.size():
-		var entry = levels[i]
-		var button := _destination_card(entry.display_name)
-		button.name = "Level_%s" % entry.level_id
-		button.tooltip_text = entry.description
-		if _atlas:
-			ATLAS.card(button, entry, i + 1)
-		button.pressed.connect(select_level.bind(entry.level_id))
-		level_list.add_child(button)
-		level_buttons[entry.level_id] = button
-	_refresh_skills()
-	_refresh_selection()
+func close() -> void:
+	replace_run.hide()
+	skill_page.cancel_edit()
+	if visible and field != null:
+		field.town_escape_guard = 0.2
+	hide()
+	busy = false
 
-func _refresh_skills() -> void:
-	for child in skill_list.get_children():
-		child.free()
-	var resume: Dictionary = field.quality_resume_record() if field else {}
-	resuming = not resume.is_empty() and resume.get("entry_level", "") == String(selected_level)
-	var loadout := profile.quality_loadout() if profile else []
-	var stock := profile.quality_skill_stock() if profile else {}
-	if resuming:
-		var state: Dictionary = resume.get("state", {})
-		loadout.assign(QUALITY_BATTLE.saved_slot_order(state.get("quality_battle", {})))
-	for i in ProfileStore.QUALITY_SKILL_LIMIT:
-		var row := HBoxContainer.new()
-		row.name = "SkillSlot%d" % (i+1)
-		row.custom_minimum_size.y = 36
-		row.add_theme_constant_override("separation", 8)
-		skill_list.add_child(row)
-		var id := String(loadout[i]) if i < loadout.size() else ""
-		var active_label := "已启用" if resuming else "入场启用"
-		var activation := _label("第 %d 格" % (i + 1) if id.is_empty() else active_label, 14, MUTED if id.is_empty() else GOLD)
-		activation.custom_minimum_size.x = 88
-		row.add_child(activation)
-		var name_label := _label("空位" if id.is_empty() else SKILLS.title(id), 17, MUTED if id.is_empty() else Color.WHITE)
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(name_label)
-		if not id.is_empty():
-			var mark: Dictionary = SKILL_QUALITY.MARKS[SKILLS.quality(id)]
-			var availability := "已携带" if resuming else "库存 %d" % stock.get(id, 0)
-			var count := _label("%s　%s" % [mark.label, availability], 14, Color(mark.edge))
-			count.custom_minimum_size.x = 96
-			count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			row.add_child(count)
-			if i == 4:
-				row.add_child(_label("可催化",13,MUTED))
-		if _atlas:
-			ATLAS.skill(row, id)
-	feedback.text = "空编成出战，使用魔法弹普攻。" if loadout.is_empty() else "携带 %d 份技能，入场全部启用，仅限本局反复施放。" % loadout.size()
-	if resuming:
-		feedback.text = "继续上次出战，沿用本局携带的技能，无需再消耗库存。"
-	elif not resume.is_empty():
-		feedback.text = "确认出发将结束上次未完成的出战。" + feedback.text
-	feedback.add_theme_color_override("font_color", MUTED)
-	if _atlas:
-		feedback.add_theme_color_override("font_color", ATLAS.F.MUTED)
-		destination_description.get_node("../ChooseHint").visible = not resume.is_empty()
-	var recipe := REACTIONS.preview(loadout)
-	skill_summary.text = "技能 %d/%d" % [loadout.size(), ProfileStore.QUALITY_SKILL_LIMIT]
-	if not recipe.is_empty():
-		skill_summary.text += "　" + recipe.label
-		skill_summary.tooltip_text = "%s共鸣 · 数量最多的属性优先，同数取靠前者。\n%s\n%s" % [SKILLS.FAMILY_NAMES[recipe.family],recipe.description,recipe.details]
-	else:
-		skill_summary.tooltip_text = "带满五招后可触发炼金共鸣。"
-	var talents := STAR.ranks(profile)
-	talent_button.visible = not resuming and (talents.get("w4",0) or talents.get("w7",0) or (talents.get("w8",0) and STAR.can_compass(String(selected_level))))
-	if not resuming and profile:
-		if int(talents.get("c9",0)) > 0:
-			skill_summary.text += "　魔法弹 %d 槽" % STAR.RUNES.socket_count("magic_bolt", loadout.is_empty())
-		var prep := STAR.prepare_entry(profile,String(selected_level),loadout,talent_options)
-		var details := PackedStringArray()
-		if prep.elite_material != "": details.append("精英：" + STAR.MATERIALS.name_of(prep.elite_material))
-		if prep.fixed_rune != "": details.append("定纹：" + STAR.RUNES.NAMES[prep.fixed_rune])
-		if prep.compass: details.append("罗盘已校准")
-		if prep.bounty_skill != "": details.append("试方：" + SKILLS.title(prep.bounty_skill))
-		if prep.charged: details.append("携带炉纹")
-		if not prep.costs.is_empty():
-			var costs := PackedStringArray()
-			for id in prep.costs: costs.append("%s ×%d" % [STAR.MATERIALS.name_of(id),prep.costs[id]])
-			details.append("入场扣 " + "、".join(costs))
-		if not details.is_empty(): feedback.text = "　".join(details)
-
-func select_level(level_id: StringName) -> void:
-	if busy:
-		return
-	var entry = catalog.find_level(level_id) if catalog else null
-	if not entry or not entry.enabled or not entry.selectable:
-		return
-	selected_level = level_id
-	_refresh_skills()
-	_refresh_selection()
-
-func _refresh_selection() -> void:
-	if not is_node_ready():
-		return
-	var entry = catalog.find_level(selected_level) if catalog else null
-	for id in level_buttons:
-		_style_card(level_buttons[id], id == selected_level, busy)
-	edit_skills.disabled = busy or profile == null or resuming
-	destination_title.text = entry.display_name if entry else "暂无可选关卡"
-	destination_description.text = entry.description if entry else "请在「Alchemy 关卡」中配置可出发的普通关卡。"
-	preview.texture = entry.preview if entry else null
-	if _atlas and entry:
-		preview.texture = ATLAS.picture(entry.level_id, entry.preview)
-	preview.visible = preview.texture != null
-	destination_summary.text = entry.display_name if entry else "未选择目的地"
-	confirm_button.disabled = busy or entry == null or not entry.enabled or not entry.selectable
-	confirm_button.text = "准备中…" if busy else ("继续本局  ›" if resuming else "确认出发  ›")
-	if not busy and not resuming and profile and not profile.pending_star_return().is_empty():
-		confirm_button.text = "结算上次出战并返村"
-		feedback.text = "确认后结束上次探索，结算收益并返回村庄。想续玩请先选回原关卡。"
-
-func _destination_card(title: String) -> Button:
-	var button := Button.new()
-	button.custom_minimum_size = Vector2(0, 72)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.text = title.replace(" · ", "\n")
-	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	return button
-
-func _style_card(button: Button, chosen: bool, disabled: bool) -> void:
-	button.disabled = disabled
-	if _atlas:
-		ATLAS.select(button, chosen)
-		return
-	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color("49351fd9") if chosen else Color("201a16bb")
-		style.border_color = Color("efcc81") if chosen else Color("796246")
-		style.set_border_width_all(2 if chosen or state == "focus" else 1)
-		style.set_corner_radius_all(5)
-		if state == "hover" or state == "focus":
-			style.border_color = GOLD
-			style.bg_color = Color("5a4126e0")
-		elif state == "pressed":
-			style.bg_color = Color("75512bef")
-		button.add_theme_stylebox_override(state, style)
-	button.modulate = Color(1, 1, 1, 0.68) if disabled and not busy else Color.WHITE
-
-func _label(text: String, font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	return label
-
-func _confirm() -> void:
-	if busy or confirm_button.disabled:
-		return
-	if not resuming:
-		var prep := STAR.prepare_entry(profile,String(selected_level),profile.quality_loadout(),talent_options)
-		if not prep.ok:
-			show_error(prep.reason)
-			return
-		var pending := profile.pending_star_return()
-		if not pending.is_empty():
-			_settle_previous(pending)
-			return
-		if talent_options != profile.save.get_value(STAR.SECTION,"draft",{}):
-			var backup := profile.snapshot()
-			profile.save.set_value(STAR.SECTION,"draft",talent_options.duplicate(true))
-			if not profile.save_profile():
-				profile.restore(backup)
-				show_error("备战选择保存失败，材料尚未扣除。")
-				return
-	set_busy(true)
-	confirmed.emit(selected_level, [])
-
-func _settle_previous(checkpoint: Dictionary) -> void:
-	set_busy(true)
-	# Reuse the real scene's return transaction, including earned material, coins,
-	# event progress and the rune that may still be waiting to be shown.
-	var stage = field.prepare_stage(StringName(checkpoint.scene_level),checkpoint.state) if field else null
-	if stage == null:
-		show_error("上次出战暂时无法恢复，请选择原关卡续玩。")
-		return
-	var ended_ok: bool = stage.run_manager.run_id == checkpoint.run_id and stage.settle_run()
-	if ended_ok:
-		profile.restore(stage.profile_store.snapshot())
-	stage.queue_free()
-	if not ended_ok:
-		show_error("结算失败，上次出战仍可继续。")
-		return
-	var tree_service = load("res://scripts/talents/talent_service.gd").new(profile)
-	var migrated: bool = tree_service.migrate_in_village()
-	set_busy(false)
-	build_ui()
-	feedback.text = "上次出战已结算。确认出发将开始新局。" if migrated else tree_service.migration_status
 
 func _cancel() -> void:
 	if busy:
 		return
-	close()
-	cancelled.emit()
+	if skill_page.visible:
+		if not skill_page.cancel_edit():
+			_show_skills(false)
+			_focus_destination()
+	else:
+		close()
+		cancelled.emit()
+
 
 func _input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed("ui_cancel"):
+	if not visible or replace_run.visible:
+		return
+	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		if skill_page.visible or talent_panel.visible:
-			_close_skills()
-		else:
-			_cancel()
+		_cancel()
 
-func _open_skills() -> void:
-	if not busy and not resuming and profile:
-		$Panel/Margin.hide()
-		skill_page.open(profile,false)
-
-func _close_skills() -> void:
-	talent_panel.hide()
-	skill_page.hide()
-	$Panel/Margin.show()
-	build_ui()
-	%Confirm.grab_focus()
 
 func _fit_panel() -> void:
-	# A story overlay can resize the root window while an old UI is detaching.
-	if not is_inside_tree():
+	if not is_inside_tree() or not is_instance_valid(panel):
 		return
-	if not is_instance_valid(panel):
-		return
-	var viewport_size := get_viewport().get_visible_rect().size
-	var factor := minf((viewport_size.x - 40.0) / panel_size.x, (viewport_size.y - 36.0) / panel_size.y)
-	panel.size = panel_size
-	panel.scale = Vector2.ONE * factor
-	panel.position = viewport_size * 0.5 + panel_origin * factor
+	var area := get_viewport().get_visible_rect().size
+	panel.scale = Vector2.ONE * minf(area.x/SIZE.x, area.y/SIZE.y)
+	panel.position = ((area-SIZE*panel.scale)*0.5).round()
+
+
+func _draw_steps() -> void:
+	for i in 2:
+		var x := 596 if i == 0 else 779
+		var current: bool = skill_page.visible == (i == 1)
+		var c := F.HONEY if current else F.MUTED
+		panel.draw_circle(Vector2(x,74),15,F.GOLD if current else F.INK,true,-1,true)
+		panel.draw_circle(Vector2(x,74),15,c,false,1.2,true)
+		ATLAS.text(panel,Vector2(x,74),str(i+1),17,F.INK if current else c)
+		ATLAS.text(panel,Vector2(x+30,74),"目的地" if i==0 else "技能",19,c,HORIZONTAL_ALIGNMENT_LEFT)
+	panel.draw_line(Vector2(695,74),Vector2(748,74),F.BRASS,1.4)
+	F.diamond(panel,Vector2(722,74),4,F.GOLD)
+
+
+func _draw_gate() -> void:
+	ATLAS.frame(gate,Rect2(108,140,380,514))
+	ATLAS.frame(gate,Rect2(520,140,812,514))
+
+
+func _draw_destination(b: Button, id: StringName, title: String, image: Texture2D) -> void:
+	var chosen := id == selected_level
+	var r := Rect2(Vector2.ZERO,b.size).grow(-2)
+	if chosen or b.is_hovered() or b.has_focus():
+		ATLAS.plate(b,r,Color("6d4023") if chosen else F.COPPER,F.INK,F.GOLD if chosen else F.LINE,7,1.5)
+	if image:
+		b.draw_texture_rect(image,Rect2(16,13,76,46),false)
+		b.draw_rect(Rect2(16,13,76,46),F.BRASS,false,1)
+	ATLAS.text(b,Vector2(110,36),title,20,F.HONEY if chosen else F.PAPER,HORIZONTAL_ALIGNMENT_LEFT)
+	if chosen:
+		ATLAS.text(b,Vector2(b.size.x-23,34),"›",30,F.GOLD)

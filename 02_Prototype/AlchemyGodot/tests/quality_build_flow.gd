@@ -176,11 +176,18 @@ func _run() -> void:
 	var prep = restart.entry_select_ui
 	prep.open()
 	prep.select_level(&"greyford_wilds")
-	check(not prep.resuming and "结束上次" in prep.feedback.text and restart.quality_resume_record().get("run_id") == record.run_id, "选择其他目的地提示另开新局，切换预览仍保留原局")
+	check(not prep.resuming and "上次出战" in prep.feedback.text and restart.quality_resume_record().get("run_id") == record.run_id, "切换目的地提示上次未完成的出战，保留原局")
+	prep.confirm_button.pressed.emit()
+	check(prep.skill_page.visible and "结束上次" in prep.feedback.text, "在技能页明确提醒换关将结束原局")
+	prep.confirm_button.pressed.emit()
+	check(prep.replace_run.visible and current_scene == restart, "换关必须再次确认后才能替换原局")
+	prep.replace_run.get_cancel_button().pressed.emit()
+	await process_frame # ConfirmationDialog dismisses the embedded window on the next frame.
+	check(not prep.replace_run.visible and restart.quality_resume_record().get("run_id") == record.run_id, "取消换关保留首领战检查点")
+	prep._cancel()
 	prep.select_level(&"greyford_01")
-	check(prep.resuming and prep.edit_skills.disabled and prep.skill_list.get_child_count() == BUILD.size(), "续局准备页显示已经装入的五招")
-	for row in prep.skill_list.get_children():
-		check(row.get_children().any(func(label): return label is Label and "已携带" in label.text), "续局显示本局持有的技能")
+	check(prep.resuming and not prep.skill_page.visible and "继续本局" in prep.confirm_button.text, "原关卡直接续局，不允许改动已携带技能")
+	check(restart.quality_resume_record().state.quality_battle.planned == BUILD, "切换目的地后仍保留首领战的五招和顺序")
 	prep.confirm_button.pressed.emit()
 	var recovered = current_scene
 	if recovered == restart or not is_instance_valid(recovered.boss):

@@ -3,12 +3,13 @@ extends Control
 const MAT := preload("res://data/materials/material_data.gd")
 const FORGE := preload("res://scripts/alchemy/quality_workshop.gd")
 const SKILLS := FORGE.SKILLS
+const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
 const ART := {
 	"book":preload("res://art/ui/workshop/book.png"),
 	"button":preload("res://art/ui/workshop/button.png"),
 	"chant":preload("res://art/ui/workshop/chant.png"),
 	"copper":preload("res://art/ui/workshop/copper.png"),
-	"flasks":preload("res://art/ui/workshop/flasks.png"),
+	"flasks":SPELLS.FLASKS,
 	"foam":preload("res://art/ui/workshop/foam.png"),
 	"glow":preload("res://art/ui/workshop/glow.png"),
 	"hearth":preload("res://art/ui/workshop/hearth.png"),
@@ -40,7 +41,6 @@ const MATERIAL_ORDER := [
 	"fire_powder","dew","magic_shard","wind_crystal","earth_core","poison_sac","ember_core","slag",
 	"nitrate_frost","mist_moss","shale_flake","glow_mycelium","copper_filings","shell_lime","mica_flake","gel_bead",
 ]
-const FAMILY_ORDER := ["star","tide","crystal","aether"]
 const GOLD := Color("#eabd78")
 const CREAM := Color("#fff1c5")
 const SOFT := Color("#d8b993")
@@ -127,11 +127,11 @@ func material(id: String, pos: Vector2, diameter: float, opacity := 1.0) -> void
 		tile("materials",i,4,Vector2(144,144),pos - Vector2.ONE * diameter * 0.5,Vector2.ONE * diameter,opacity)
 
 func flask(id: String, pos: Vector2, diameter: float, angle := 0.0) -> void:
-	var index := FAMILY_ORDER.find(SKILLS.family(id)) * 12 + SKILLS.recipe_index(id) - 1
-	if index < 0 or diameter < 1:
+	var bottle := SPELLS.flask(id)
+	if not bottle or diameter < 1:
 		return
 	draw_set_transform(pos,angle)
-	tile("flasks",index,12,Vector2(160,160),Vector2.ONE * -diameter * 0.5,Vector2.ONE * diameter)
+	draw_texture_rect(bottle,Rect2(Vector2.ONE * -diameter * .5,Vector2.ONE * diameter),false)
 	draw_set_transform(Vector2.ZERO)
 
 func background(dim: float) -> void:

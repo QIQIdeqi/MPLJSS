@@ -259,6 +259,8 @@ var stage_active := true
 var startup_error := ""
 var startup_complete := false
 var incoming_run: Dictionary = {}
+# null 表示保留旧入口的已保存预设。雾门传入 [] 时明确只用魔法弹。
+var _gate_loadout: Variant = null
 var entry_busy := false
 var run_rewards_saved := false
 var infinite_layout
@@ -509,6 +511,12 @@ func _ready() -> void:
 		# 本局素材账本 + 永久库存（V1.1 资源闭环）
 		profile_store = ProfileStore.new()
 		profile_store.setup(save, profile_path())
+		if _gate_loadout is Array and incoming_run.is_empty():
+			# 仅修改待发布场景自己的档案，失败时整份丢弃。新雾门不继承旧的定纹或罗盘选择。
+			if not profile_store.stage_gate_loadout(_gate_loadout):
+				startup_error = "技能库存已变动，请调整编成。"
+				return
+			_gate_loadout = null
 		_refresh_story_after_loading()
 		run_manager = RunManager.new()
 		run_manager.setup(profile_store)
@@ -580,7 +588,7 @@ func _ready() -> void:
 		entry_select_ui = ENTRY_SELECT.instantiate()
 		add_child(entry_select_ui)
 		entry_select_ui.setup(self, profile_store, level_catalog)
-		entry_select_ui.confirmed.connect(on_entry_confirmed)
+		entry_select_ui.confirmed.connect(on_entry_confirmed.bind(true))
 		entry_select_ui.cancelled.connect(RunConfig.cancel_entry)
 		workbench_ui = WORKBENCH.instantiate()
 		add_child(workbench_ui)
@@ -815,7 +823,7 @@ func setup_enemy_hazards() -> void:
 func world_controls_blocked() -> bool:
 	return (is_instance_valid(brew) and brew.blocks_world()) or (is_instance_valid(portal_dialog) and portal_dialog.visible) or skill_alchemy_open()
 
-func prepare_stage(id: StringName, handoff: Dictionary = {}) -> Node2D:
+func prepare_stage(id: StringName, handoff: Dictionary = {}, gate_loadout: Variant = null) -> Node2D:
 	var definition = level_catalog.find_level(id) if level_catalog else null
 	if not definition or not definition.enabled or definition.kind == 0 or not ResourceLoader.exists(definition.scene_path):
 		return null
@@ -831,6 +839,7 @@ func prepare_stage(id: StringName, handoff: Dictionary = {}) -> Node2D:
 	next.story_plan = story_plan
 	next.stage_active = false
 	next.incoming_run = handoff.duplicate(true)
+	next._gate_loadout = gate_loadout
 	next.field_seed = int(handoff.get("stage_seed", 0))
 	next.process_mode = Node.PROCESS_MODE_DISABLED
 	get_tree().root.add_child(next)
@@ -841,12 +850,35 @@ func prepare_stage(id: StringName, handoff: Dictionary = {}) -> Node2D:
 
 func quality_resume_record() -> Dictionary:
 	var previous_id := String(save.get_value("entry", "last_id", ""))
-	var checkpoint: Dictionary = save.get_value("quality_run", "active", {})
-	if previous_id.is_empty() or checkpoint.get("run_id", "") != previous_id or profile_store.has_settled(previous_id):
+	if previous_id.is_empty() or profile_store.has_settled(previous_id):
 		return {}
-	return checkpoint
+	var checkpoint: Dictionary = save.get_value("quality_run", "active", {})
+	if checkpoint.get("run_id", "") == previous_id:
+		return checkpoint
+	# 旧档可能只留有第一关快速炼金回执。选关和实际入场必须判断出同一份续局。
+	var previous := QUICK_ALCHEMY.saved_receipt(save, previous_id)
+	if previous.has("state"):
+		return {"run_id":previous_id, "entry_level":"greyford_01", "scene_level":"greyford_01",
+			"state":QUICK_ALCHEMY.resume_state(previous)}
+	return {}
 
-func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
+func settle_previous_departure(checkpoint: Dictionary) -> Dictionary:
+	# 恢复原战斗场景结算，以保留途中获得的素材、金币、事件和未领取奖励。
+	if combat or entry_busy or checkpoint.is_empty() or checkpoint != profile_store.pending_star_return():
+		return {"ok":false, "message":"上次出战记录已变化，请重新打开雾门。"}
+	var stage = prepare_stage(StringName(checkpoint.scene_level), checkpoint.state)
+	if stage == null:
+		return {"ok":false, "message":"上次出战暂时无法恢复，请选择原关卡续玩。"}
+	var ended_ok: bool = stage.run_manager.run_id == checkpoint.run_id and stage.settle_run()
+	if ended_ok:
+		profile_store.restore(stage.profile_store.snapshot())
+	stage.queue_free()
+	if not ended_ok:
+		return {"ok":false, "message":"结算失败，上次出战仍可继续。"}
+	var migrated := talent_service.migrate_in_village()
+	return {"ok":true, "message":"上次出战已结算，可准备下一局。" if migrated else talent_service.migration_status}
+
+func on_entry_confirmed(id: StringName, loadout: Variant, from_gate := false) -> void:
 	if entry_busy:
 		return
 	var definition = level_catalog.find_level(id) if level_catalog else null
@@ -861,15 +893,13 @@ func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 		return
 	entry_busy = true
 	entry_select_ui.set_busy(true)
-	# The village reuses the active Greyford entry if a reveal was saved before interruption.
-	var previous_id := String(save.get_value("entry", "last_id", ""))
 	var checkpoint := quality_resume_record()
 	if checkpoint.get("entry_level", "") == String(id):
 		var state: Dictionary = checkpoint.get("state", {})
 		var resumed = prepare_stage(StringName(checkpoint.get("scene_level", id)), state)
 		if resumed != null and resumed._commit_prepared_story_profile():
 			RunConfig.begin_entry(id, state.get("items", []))
-			RunConfig.entry_id = previous_id
+			RunConfig.entry_id = checkpoint.run_id
 			RunConfig.confirm_entry()
 			publish_stage(resumed)
 			return
@@ -877,34 +907,19 @@ func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 			resumed.queue_free()
 		entry_select_ui.show_error("未能恢复上次出战，存档与库存已保留。")
 		entry_busy = false
-		entry_select_ui.set_busy(false)
 		return
-	var previous := QUICK_ALCHEMY.saved_receipt(save, previous_id)
-	if id == &"greyford_01" and previous.has("state") and not profile_store.has_settled(previous_id):
-		var resume := QUICK_ALCHEMY.resume_state(previous)
-		var resumed = prepare_stage(id, resume)
-		if resumed != null and resumed._commit_prepared_story_profile():
-			RunConfig.begin_entry(id, resume.items)
-			RunConfig.entry_id = previous_id
-			RunConfig.confirm_entry()
-			publish_stage(resumed)
-			return
-		if resumed != null:
-			resumed.queue_free()
-		entry_select_ui.show_error("本局炼金回执恢复失败，请检查关卡配置。")
+	var valid: bool = loadout.is_empty() if loadout is Array else loadout == &"initial"
+	if from_gate:
+		valid = loadout is Array and profile_store.can_pack_skills(loadout)
+	if not valid:
+		entry_select_ui.show_error("请选择有库存的技能，每种限带一份，最多五种。")
 		entry_busy = false
-		entry_select_ui.set_busy(false)
 		return
-	var skills_only: bool = loadout.is_empty() if loadout is Array else loadout == &"initial"
-	if not skills_only:
-		entry_select_ui.show_error("新出战仅使用已保存的技能编成。")
-		entry_busy = false
-		entry_select_ui.set_busy(false)
-		return
+	var selected: Array = loadout.duplicate() if from_gate else profile_store.quality_loadout()
 	RunConfig.begin_entry(id, [])
-	var next = prepare_stage(id)
+	var next = prepare_stage(id, {}, selected if from_gate else null)
 	if next == null:
-		entry_select_ui.show_error("关卡加载或布局生成失败，请检查关卡配置。")
+		entry_select_ui.show_error("出战准备失败，请检查技能库存和关卡配置后重试。")
 	else:
 		var quest: RefCounted = next.story_quest
 		var batch: Array[Dictionary] = quest.queue_snapshot("pre")
@@ -914,7 +929,7 @@ func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 		if quest.has_failed_action():
 			next.queue_free()
 			entry_select_ui.show_error(str(quest.last_action_result.get("message", "剧情动作失败，未扣库存。")))
-		elif not next._commit_skill_departure(id, profile_store.quality_loadout()):
+		elif not next._commit_skill_departure(id, selected):
 			next.queue_free()
 			entry_select_ui.show_error("技能库存已变动或出战进度保存失败，请检查编成后重试。")
 		else:
@@ -928,7 +943,6 @@ func on_entry_confirmed(id: StringName, loadout: Variant) -> void:
 			return
 	RunConfig.cancel_entry()
 	entry_busy = false
-	entry_select_ui.set_busy(false)
 
 func _commit_skill_departure(id: StringName, selected: Array) -> bool:
 	if not quality_battle or quality_battle.planned != selected:
@@ -1532,6 +1546,11 @@ func _leave_to_menu() -> void:
 func town_input(event: InputEvent) -> void:
 	if _talent_tree_open() or _town_menu_open():
 		return
+	if entry_select_ui.visible:
+		get_viewport().set_input_as_handled()
+		if event.is_action_pressed("ui_cancel"):
+			entry_select_ui._cancel()
+		return
 	cottage.update(player.position, 0.0, town_night(), active_dialogue != null)
 	_sync_town_story(0.0)
 	update_town_candidate(0.0)
@@ -1548,14 +1567,12 @@ func town_input(event: InputEvent) -> void:
 
 	elif event.is_action_pressed("alchemy"):
 		get_viewport().set_input_as_handled()
-		if not entry_select_ui.visible and not workbench_ui.visible:
+		if not workbench_ui.visible:
 			_apply_story_action({"kind":"workshop"}, {"source":"system"})
 	elif event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		if workbench_ui.visible:
 			workbench_ui.close()
-		elif entry_select_ui.visible:
-			entry_select_ui.close()
 		else:
 			_ask_return_to_menu()
 

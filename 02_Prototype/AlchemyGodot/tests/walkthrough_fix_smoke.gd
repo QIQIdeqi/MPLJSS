@@ -1,5 +1,5 @@
 extends SceneTree
-## 走查修复回归：Esc 防抖与确认、主菜单「开始游戏」覆盖确认、出战准备无「5 分钟」、工房锁定提示含解锁条件。
+## 走查修复回归：Esc 防抖与确认、主菜单「开始游戏」覆盖确认、出战准备无「5 分钟」、教学前可进工房。
 
 var checks := 0
 var failures := 0
@@ -49,11 +49,15 @@ func village_escape_checks() -> void:
 	current_scene = village
 	await frames(2)
 
-	# 工房锁定提示包含解锁条件
+	# V0.1 允许在 V04 教学前开炉，打开工房不推进剧情。
 	check(not village.town_done(&"V04"), "fixture village has not finished V04")
 	village._story_port_workshop({}, {"source":"system"})
-	var hint: String = village.town_notice._message
-	check(hint == "工房要等到药屋的药台教学后开放。", "workshop lock hint is the original text: " + hint)
+	await frames(2)
+	check(village.workbench_ui.visible and not village.town_done(&"V04"), "opening the workshop before V04 does not finish the tutorial")
+	village.workbench_ui.close()
+	await frames(2)
+	village.update_town(0.3)
+	check(not village.workbench_ui.visible, "workshop closes before the talent tree test")
 
 	# 天赋树打开后 Esc 关闭；紧接着再按 Esc 不退出、不弹确认
 	village._open_talent_tree()
@@ -176,8 +180,10 @@ func entry_prep_text_check() -> void:
 		if entry.level_id in ui.level_buttons:
 			ui.level_buttons[entry.level_id].pressed.emit()
 			await process_frame
-		var rule := ui.find_child("BossRule", true, false) as Label
-		var shown: String = ui.destination_description.text + (" " + rule.text if rule != null and rule.is_visible_in_tree() else "")
+		var shown: String = ui.destination_description.text
 		check(not "5 分钟" in shown and not "5分钟" in shown, String(entry.level_id) + " preparation shows no 5-minute rule")
-		check("完成随机事件可能开启 Boss 门" in shown, String(entry.level_id) + " preparation says random events may open the Boss door")
+		if entry.level_id == &"greyford_wilds":
+			check("任意首领" in shown and "结算" in shown, "Wilds explains the alternative boss objective")
+		else:
+			check("世界事件" in shown and "开启" in shown and "传送阵" in shown, String(entry.level_id) + " preparation explains the event and boss portal")
 	village.queue_free()

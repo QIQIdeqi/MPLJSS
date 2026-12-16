@@ -5,7 +5,7 @@ const FLASK := preload("res://ui/combat/resonance_flask.gd")
 const VIAL := preload("res://ui/combat/apothecary_vial.gd")
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
-const GLYPHS := preload("res://art/ui/combat/apothecary/glyphs.svg")
+const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
 const STONES := preload("res://art/ui/combat/rune_draft/stones.png")
 const LIT := preload("res://art/ui/combat/rune_draft/lit.png")
 const MINI := preload("res://art/ui/combat/rune_draft/mini.png")
@@ -174,9 +174,9 @@ func skill_icon(host: String, center: Vector2, width: float, alpha := 1.0) -> vo
 		draw_arc(center,width*.31,0,TAU,24,Color(BONE,alpha),1.3,true)
 		LIGHT.star(self,center,width*.5,Color(BONE,alpha))
 		return
-	var cell := GLYPHS.get_width()/12.0
-	var offset := Vector2(SKILLS.recipe_index(host)-1,family(host))*cell
-	draw_texture_rect_region(GLYPHS,Rect2(center-Vector2.ONE*width*.5,Vector2.ONE*width),Rect2(offset,Vector2.ONE*cell),Color(Color.WHITE,alpha))
+	var glyph := SPELLS.glyph(host)
+	if glyph:
+		draw_texture_rect(glyph,Rect2(center-Vector2.ONE*width*.5,Vector2.ONE*width),false,Color(Color.WHITE,alpha))
 
 func disk(host: String, center: Vector2) -> void:
 	draw_circle(center,12,DARK,true,-1,true)

@@ -4,13 +4,12 @@ extends Control
 signal edit_requested(host: String)
 signal reaction_requested
 
-const ICONS := preload("res://scripts/hd2d/rune_icons.gd")
+const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
 const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const LIGHT := preload("res://ui/combat/apothecary_light.gd")
 const FLASK := preload("res://ui/combat/resonance_flask.gd")
-const GLYPHS := preload("res://art/ui/combat/apothecary/glyphs.svg")
 const VIAL := preload("res://ui/combat/apothecary_vial.gd")
 const RUNE_SHEET := preload("res://art/ui/combat/rune_draft/mini.png")
 const STREAM := preload("res://ui/combat/resonance_stream.gdshader")
@@ -51,7 +50,6 @@ var _clock := 0.0
 var _hover_age := 0.0
 var _charge := 0.0
 var _recipe := {}
-var _icons_cache: Array[AtlasTexture] = []
 var _tiers := RegEx.new()
 var _first_x := 0.0
 var _orb_x := 0.0
@@ -61,13 +59,6 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_tiers.compile(r"([0-9.]+)／([0-9.]+)／([0-9.]+)")
-	var cell := GLYPHS.get_width() / 12.0
-	for i in 48:
-		var frame := AtlasTexture.new()
-		frame.atlas = GLYPHS
-		frame.region = Rect2((i % 12)*cell, floori(i / 12.0)*cell,cell,cell)
-		frame.filter_clip = true
-		_icons_cache.append(frame)
 	for i in ORB:
 		var flow := ColorRect.new()
 		flow.name = "Stream%d" % i
@@ -456,9 +447,7 @@ func _update_tip() -> void:
 	tip.position = Vector2(clampf(start,origin.x,maxf(origin.x,end.x)),maxf(origin.y,pos.y-minf(82,tip.size.y*0.5)))
 
 func _glyph(i: int) -> Texture2D:
-	var id: String = _ids[i]
-	var original := _icons_cache[FLASK.ROWS.find(SKILLS.family(id))*12+SKILLS.recipe_index(id)-1]
-	return ICONS.host_texture(StringName(id), original)
+	return SPELLS.glyph(_ids[i])
 
 func _mini(i: int) -> void:
 	var p := _center(i)
@@ -488,7 +477,8 @@ func _mini(i: int) -> void:
 		draw_colored_polygon(surface,VIAL.FLUID[family])
 		draw_line(surface[0],surface[-1],FLASK.GLASS[family],2.0,true)
 		draw_line(surface[0],surface[-1],Color("#fff9ce"),0.8,true)
-	var half := Vector2.ONE * (16.0 if ICONS.DIRECTION.enabled() else 14.0)
+	draw_arc(p,16.4,.35,1.9,17,Color("#28132251"),2.3,true)
+	var half := Vector2.ONE * 15.0
 	draw_texture_rect(_glyph(i),Rect2(p-half,half*2),false)
 	draw_arc(p,16,-2.74,-2.12,10,Color("#fffde8bd"),1.4,true)
 	if hot:

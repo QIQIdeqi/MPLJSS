@@ -53,6 +53,8 @@ func run() -> void:
 	if not require(village.entry_select_ui.visible, "fog gate opens entry preparation"): return
 	village.entry_select_ui.select_level(&"greyford_01")
 	village.entry_select_ui.confirm_button.pressed.emit()
+	if not require(current_scene == village and village.entry_select_ui.skill_page.visible, "selecting a destination opens the loadout before entry"): return
+	village.entry_select_ui.confirm_button.pressed.emit()
 	var battle := current_scene
 	if not require(battle.tiles.size() > 0 and battle.enemies.size() == battle.enemy_config.opening_count and battle.first_brew and battle.inventory == [1, 1, 1, 0, 0, 0], "generated battle and live teaching starter"): return
 	await capture("battle")

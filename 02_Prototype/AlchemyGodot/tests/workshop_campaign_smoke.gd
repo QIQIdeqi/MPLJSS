@@ -27,14 +27,6 @@ func _open_trial() -> Node:
 	menu.get_node("Actions/Workshop").pressed.emit()
 	return current_scene
 
-func _select_skill(page, id: String) -> bool:
-	for i in page.list.item_count:
-		if page.list.get_item_metadata(i) == id:
-			page.list.select(i)
-			page.list.item_selected.emit(i)
-			return true
-	return false
-
 func _check_archive() -> void:
 	var path := regular_path.get_basename() + ".v1.cfg"
 	var cfg := ConfigFile.new()
@@ -94,24 +86,17 @@ func _run() -> void:
 	ui.get_node("%Exit").pressed.emit()
 	var prep = village.entry_select_ui
 	prep.open()
-	var edit := prep.get_node("%EditSkills") as Button
-	if not _check(edit != null and edit.is_visible_in_tree(), "preparation offers edit loadout"):
-		await _finish()
-		return
-	edit.pressed.emit()
-	var page = prep.skill_page
-	if not _check(_select_skill(page, SALT), "newly learned skill available for preparation"):
-		await _finish()
-		return
-	page.slots.get_child(1).pressed.emit()
-	page.equip_button.pressed.emit()
-	page.save_button.pressed.emit()
-	_check(village.profile_store.quality_loadout() == ["sk_soul_needle", SALT], "saving the preparation equips the skill in slot two")
-	page.back_button.pressed.emit()
 	prep.level_buttons[&"greyford_01"].pressed.emit()
 	prep.confirm_button.pressed.emit()
+	var page = prep.skill_page
+	if not _check(page.is_visible_in_tree() and page.cards.has(SALT), "newly learned skill available for preparation"):
+		await _finish()
+		return
+	page.cards[SALT].pressed.emit()
+	_check(page.draft == ["sk_soul_needle", SALT] and village.profile_store.quality_loadout() == ["sk_soul_needle"], "one click appends salt without saving the draft")
+	prep.confirm_button.pressed.emit()
 	var field = current_scene
-	if not _check(field != village and field.combat and field.quality_battle.active.has(SALT), "village selection begins combat with learned skill"):
+	if not _check(field != village and field.combat and field.quality_battle.active == ["sk_soul_needle", SALT], "village selection begins combat with both skills in order"):
 		await _finish()
 		return
 	field.set_physics_process(false)

@@ -58,8 +58,10 @@ func _exercise(hd: bool) -> void:
 	var blank := Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
 	var fallback := ImageTexture.create_from_image(blank)
 	_check(ICONS.texture(&"", fallback) == fallback and ICONS.texture(&"missing") == null, "unknown fallback")
+	_check(ICONS.glyph(&"missing") == null and ICONS.flask(&"missing") == null, "unknown skill does not reuse another mark or flask")
 	for combo in DATA.CHAINS:
 		_check(ICONS.texture(combo.id, fallback) == fallback, "combo keeps its art " + str(combo.id))
+	_check_shared_art()
 	if not hd:
 		for id: String in CATALOG.ids():
 			_check(ICONS.texture(id, fallback) == fallback and ICONS.texture(id) == null, "classic " + id)
@@ -84,6 +86,26 @@ func _exercise(hd: bool) -> void:
 			_add_proof(piece, id)
 	_check(seen.size() == 48, "all cells")
 	_check_discovery()
+
+
+func _check_shared_art() -> void:
+	var glyphs := {}
+	var flasks := {}
+	for id: String in CATALOG.ids():
+		var glyph := ICONS.glyph(id) as AtlasTexture
+		var flask := ICONS.flask(id) as Texture2D
+		_check(glyph != null and flask != null and ICONS.glyph(id) == glyph and ICONS.flask(id) == flask, "shared graphics cache " + id)
+		if not glyph or not flask:
+			continue
+		var mark := glyph.get_image()
+		var bottle := flask.get_image()
+		var used := bottle.get_used_rect()
+		_check(mark.get_size() == Vector2i(48, 48) and mark.get_used_rect().has_area() and glyph.filter_clip, "glyph cell " + id)
+		_check(bottle.get_size() == Vector2i(160, 160) and used.has_area() and used.position.x > 0
+			and used.position.y > 0 and used.end.x < 160 and used.end.y < 160, "flask with room for highlights " + id)
+		glyphs[hash(mark.get_data())] = id
+		flasks[hash(bottle.get_data())] = id
+	_check(glyphs.size() == 48 and flasks.size() == 48, "all 48 marks and flasks are distinct in either art mode")
 
 
 func _check_discovery() -> void:

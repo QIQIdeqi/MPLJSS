@@ -2,7 +2,7 @@ extends VBoxContainer
 ## Editor-only inspector. Never register a cheat item in profile, reward or handoff data.
 const Skills := preload("res://scripts/skills/quality_skill_catalog.gd")
 const Runes := preload("res://scripts/skills/quality_rune_catalog.gd")
-const Rack := preload("res://ui/combat/apothecary_rack.gd")
+const Spells := preload("res://scripts/hd2d/spell_icons.gd")
 var field
 var before := {}
 var bottles: Array[OptionButton] = []
@@ -113,14 +113,7 @@ func refresh(message := "") -> void:
 					menu.set_item_disabled(at,true)
 			if id.is_empty():
 				menu.select(0)
-			icons[i].texture = null
-			if not id.is_empty():
-				var glyph := AtlasTexture.new()
-				glyph.atlas = Rack.GLYPHS
-				var size := Rack.GLYPHS.get_width()/12.0
-				glyph.region = Rect2((Skills.recipe_index(id)-1)*size,Rack.FLASK.ROWS.find(Skills.family(id))*size,size,size)
-				glyph.filter_clip = true
-				icons[i].texture = glyph
+			icons[i].texture = Spells.glyph(id)
 		var slots: Array = kit.slots.get(id,[])
 		for j in sockets[i].size():
 			var chip: OptionButton = sockets[i][j]

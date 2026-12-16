@@ -1,6 +1,6 @@
-# MPLJSS · 冒牌炼金术士 V0.1
+# MPLJSS · 冒牌炼金术士 V0.1.1
 
-**V0.1 · 2026-12-16**　[版本说明](04_工具与协作/CHANGELOG.md) · [当前玩法与流程](00_Doc/大纲/当前玩法与流程.md) · [运行指南](02_Prototype/AlchemyGodot/README.md)
+**V0.1.1 · 2026-12-16**　[版本说明](04_工具与协作/CHANGELOG.md) · [当前玩法与流程](00_Doc/大纲/当前玩法与流程.md) · [运行指南](02_Prototype/AlchemyGodot/README.md)
 
 当前版本对应 `main` 的 Godot 工程。拉取资源后先执行 `godot --headless --path 02_Prototype/AlchemyGodot --import`，再打开 [project.godot](02_Prototype/AlchemyGodot/project.godot)，按 F5 从开始界面运行。工程标记为 Godot 4.8，本次无界面导入使用 Godot 4.7.2 Standard。
 
@@ -8,7 +8,7 @@
 
 | 目录 | 存放内容 | 常用入口 |
 | --- | --- | --- |
-| [00_Doc](00_Doc/README.md) | V0.1 策划正文、模块关系和参数表 | [玩法与流程](00_Doc/大纲/当前玩法与流程.md) · [数值](00_Doc/数值/README.md) |
+| [00_Doc](00_Doc/README.md) | 策划正文、模块关系和参数表 | [玩法与流程](00_Doc/大纲/当前玩法与流程.md) · [数值](00_Doc/数值/README.md) |
 | [01_Skill](01_Skill/README.md) | 开发辅助技能、安装清单与校验脚本 | [安装脚本](01_Skill/安装脚本/) |
 | [02_Prototype](02_Prototype/AlchemyGodot/README.md) | 正式 Godot 工程、游戏资源和自动测试 | [运行说明](02_Prototype/AlchemyGodot/README.md) · [验证](02_Prototype/AlchemyGodot/Docs/测试与验证.md) |
 | [03_Build](03_Build/) | 历史 Windows 试玩包和校验文件 | 包对应的源码见下方试玩表 |
@@ -42,7 +42,7 @@ Git LFS 用于仓库中的部分共享素材和试玩包。
 
 ## Windows 试玩
 
-以下四个包保留各自打包时的玩法。**体验 V0.1 请拉取 `main` 从源码运行**，本次未重新打包 Windows 版。
+以下四个包保留各自打包时的玩法。**体验 V0.1.1 请拉取 `main` 从源码运行**，本次未重新打包 Windows 版。
 
 | 包 | 日期 | 对应源码 | 启动 |
 | --- | --- | --- | --- |

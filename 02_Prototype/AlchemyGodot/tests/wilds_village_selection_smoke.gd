@@ -42,7 +42,9 @@ func run() -> void:
 		return
 	check(town.entry_select_ui.level_buttons.has(&"greyford_01") and town.entry_select_ui.level_buttons.has(&"capital_05"),"original entries remain in same menu")
 	town.entry_select_ui.level_buttons[ID].pressed.emit()
-	check(town.entry_select_ui.skill_list.get_child_count() == 5, "fog gate displays five skill slots")
+	check(not town.entry_select_ui.skill_page.visible, "destination screen hides the loadout")
+	town.entry_select_ui.confirm_button.pressed.emit()
+	check(town.entry_select_ui.skill_page.visible and town.entry_select_ui.skill_list.get_child_count() == 5, "second step displays five skill slots")
 	check(town.entry_select_ui.selected_level==ID and town.profile_store.ability_count("split")==2,"selecting card costs nothing until confirmation")
 	town.entry_select_ui.confirm_button.pressed.emit()
 	await process_frame

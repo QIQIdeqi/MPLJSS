@@ -138,6 +138,9 @@ func _departure(village: Node) -> bool:
 		return false
 	village.entry_select_ui.select_level(FIELD)
 	village.entry_select_ui.confirm_button.pressed.emit()
+	if not _check(current_scene == village and not village.entry_busy and village.entry_select_ui.skill_page.visible, "selecting a destination cannot start the pre-battle story"):
+		return false
+	village.entry_select_ui.confirm_button.pressed.emit()
 	return _check(current_scene == village and village.entry_busy, "entry waits on pre-battle player before changing scene")
 
 

@@ -2,6 +2,7 @@ extends RefCounted
 ## Shared glass, liquid and bubbles for the combat rack and socket picker.
 const LIGHT := preload("res://ui/combat/apothecary_light.gd")
 const FLASK := preload("res://ui/combat/resonance_flask.gd")
+const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
 const VIAL := preload("res://art/ui/combat/apothecary/focus_vial.png")
 const FLUID := [Color("#ae3516"), Color("#028e80"), Color("#4478cb"), Color("#8b51cf"), Color("#b17928")]
 
@@ -25,7 +26,11 @@ static func paint(view: Control, family: int, fill: float, clock: float, wobble:
 		for pt in bottom:
 			if pt.y > level+1.0:
 				liquid.append(pt)
-		view.draw_colored_polygon(liquid,FLUID[family])
+		var shades := PackedColorArray()
+		for pt in liquid:
+			var depth := smoothstep(level,56.0,pt.y)
+			shades.append(FLUID[family].lerp(tint, .34*(1.0-depth)).darkened(.24*depth))
+		view.draw_polygon(liquid,shades)
 		view.draw_polyline(wave,glass,2.4,true)
 		view.draw_polyline(wave,Color("#f8eaca"),.9,true)
 		for j in 13:
@@ -34,4 +39,5 @@ static func paint(view: Control, family: int, fill: float, clock: float, wobble:
 			var p := Vector2(sin(4.66*j+t*2)*(8.0+(y+24)*.45),y)
 			view.draw_circle(p,1.05+.66*(j%3),Color(glass,.86*sin(t*PI)),false,.9,true)
 		LIGHT.halo(view,Vector2(0,32),33,Color(tint,.36*fill))
+	view.draw_texture_rect(SPELLS.reflection(),Rect2(-62.4,-64,128,128),false)
 	view.draw_texture_rect(VIAL,Rect2(-57.6,-64,115.2,128),false)

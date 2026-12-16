@@ -1,4 +1,4 @@
-# 冒牌炼金术士 · Godot 试玩
+# 冒牌炼金术士 · Godot 试玩 V0.1.1
 
 用 Godot 4.7.2 Standard 导入本目录的 [project.godot](project.godot)。按 F5 从[主菜单](scenes/menu.tscn)开始，按 F6 仅运行当前场景。首次命令行启动或拉取资源后，在本目录执行以下命令。
 
@@ -17,7 +17,7 @@ godot --path .
 
 ## 村庄炼金工房
 
-只想试配方时选主菜单「炼金工房试玩」，独立档会保留上次库存。验证剧情材料、首炉教学或返村结算时，从正式村庄按 Q 或在药台按 F。图鉴和技能编成共用[技能面板](scripts/alchemy/quality_workshop_panel.gd)，炉台见[工房场景](scenes/workbench_ui.tscn)。
+只想试配方时选主菜单「炼金工房试玩」，独立档会保留上次库存。验证剧情材料、首炉教学或返村结算时，从正式村庄按 Q 或在药台按 F。工房内查看[技能图鉴](scripts/alchemy/quality_workshop_panel.gd)，雾门选关后进入[出战药架](scripts/alchemy/entry_rack.gd)，炉台见[工房场景](scenes/workbench_ui.tscn)。
 
 ### 旧版双槽工房试玩包（2026-12-01）
 

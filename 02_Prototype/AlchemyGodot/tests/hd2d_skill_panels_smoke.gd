@@ -106,12 +106,13 @@ func _book(hd: bool) -> void:
 	await _shot("sealed")
 	var entry = ENTRY.instantiate()
 	root.add_child(entry)
-	entry.profile = profile
-	entry.show()
-	entry._open_skills()
-	_check(entry.skill_page.list.get_item_icon(0) == SKIN.SPELLS.texture("sk_soul_needle")
-		and "魂针" in entry.skill_page.title.text, "gift visible at gate")
-	entry.hide()
+	entry.setup(null, profile)
+	entry.open()
+	entry.confirm_button.pressed.emit()
+	_check(entry.skill_page.visible and entry.skill_page.cards.has("sk_soul_needle")
+		and "魂针" in entry.skill_page.cards["sk_soul_needle"].tooltip_text
+		and SKIN.SPELLS.flask("sk_soul_needle") != null, "gift has a named bottle at the gate even before recipe discovery")
+	entry.close()
 	var stock := {}
 	for id: String in CHART.ids():
 		profile.record_crafted_skill(id)
@@ -129,10 +130,13 @@ func _book(hd: bool) -> void:
 	_check(page.current_view.visible and page.reactions.visible, "preview reaction")
 	await _shot("codex")
 	station.free()
-	entry.show()
-	entry._open_skills()
+	entry.open()
+	entry.confirm_button.pressed.emit()
+	var loadout = entry.skill_page
+	_check(loadout.visible and loadout.cards.size() == 48 and loadout.draft == IDS, "all known bottles, selected order")
 	for i in IDS.size():
-		_check(entry.skill_page.slots.get_child(i).icon == SKIN.SPELLS.texture(IDS[i]), "loadout %d" % i)
+		_check(CHART.title(IDS[i]) in loadout.slots[i].tooltip_text
+			and SKIN.SPELLS.flask(IDS[i]) != null, "loadout %d" % i)
 	_check(profile.snapshot() == before, "inspection does not change stock or order")
 	await _shot("loadout")
 	entry.free()

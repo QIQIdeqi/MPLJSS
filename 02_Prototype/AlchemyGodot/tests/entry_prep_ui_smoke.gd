@@ -2,13 +2,14 @@ extends SceneTree
 
 const UI := preload("res://scenes/entry_select_ui.tscn")
 const PROFILE := preload("res://scripts/run/profile_store.gd")
+const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const LEVEL_ENTRY := preload("res://scripts/levels/level_entry.gd")
 const LEVEL_CATALOG := preload("res://scripts/levels/level_catalog.gd")
 var checks := 0
 var failures: Array[String] = []
 var confirmations := 0
 var cancellations := 0
-var arrival_items: Array
+var arrival_skills: Array
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -37,8 +38,8 @@ func _run() -> void:
 	root.add_child(ui)
 	await process_frame
 	ui.setup(null, profile, catalog)
-	ui.confirmed.connect(func(_level, items):
-		arrival_items = items
+	ui.confirmed.connect(func(_level, skills):
+		arrival_skills = skills
 		confirmations += 1)
 	ui.cancelled.connect(func(): cancellations += 1)
 	ui.open()
@@ -50,18 +51,20 @@ func _run() -> void:
 		var destination = catalog.find_level(id)
 		check(destination.kind == LEVEL_ENTRY.Kind.NORMAL and destination.enabled and destination.selectable, "destination is playable: %s" % id)
 	check(not ui.level_buttons.has(&"greyford_01_boss"), "Boss is not a village destination")
-	check(ui.skill_list.get_child_count() == 5 and ui.edit_skills.is_visible_in_tree(), "five slots and skill editor replace former consumables")
+	check(not ui.skill_page.visible and not ui.confirm_button.disabled, "destination selection is separate from the loadout")
 	check(not ui.has_method("select_ability") and ui.find_child("Ability_spark",true,false) == null,"stocked supplies have no entry controls")
-	check(not ui.confirm_button.disabled and ui.skill_summary.text.contains("5/5"), "current loadout can depart")
+	ui.confirm_button.pressed.emit()
+	await process_frame
+	var page = ui.skill_page
+	check(page.is_visible_in_tree() and page.cards.size() == planned.size() and ui.skill_list.get_child_count() == 5, "real next button opens a five-slot draft and available inventory")
+	check(confirmations == 0 and not ui.confirm_button.disabled and page.draft == planned, "saved loadout is ready, not launched")
 	for i in planned.size():
-		var slot = ui.skill_list.get_child(i)
-		check(slot.get_child(1).text == ui.SKILLS.title(planned[i]), "saved order in slot %d" % i)
-		check(slot.get_child(0).text == "入场启用", "no level gate in slot %d" % i)
-		check(slot.get_child(2).size.x >= 80 and "库存 1" in slot.get_child(2).text and not slot.get_child(2).text.contains("Lv."), "stock and quality fit in slot %d" % i)
-	ui.edit_skills.pressed.emit()
-	check(ui.skill_page.visible and ui.skill_page.list.item_count == 5,"skill editor opens from real entry button")
-	ui.skill_page.back_button.pressed.emit()
-	check(profile.ability_inventory == initial_inventory and ui.skill_list.get_child_count() == 5,"return from editor refreshes build without touching stock")
+		var id: String = planned[i]
+		var slot: Button = page.slots[i]
+		check(SKILLS.title(id) in slot.tooltip_text and not slot.disabled and "Lv." not in slot.tooltip_text, "ordered and usable slot %d" % i)
+		check(page.stock.get(id) == 1 and page.cards.has(id) and SKILLS.title(id) in page.cards[id].tooltip_text, "available stock in slot %d" % i)
+	ui._cancel()
+	check(not page.visible and ui.visible and cancellations == 0 and profile.ability_inventory == initial_inventory and profile.quality_skill_stock() == stock, "return to destinations preserves stock")
 	if DisplayServer.get_name() != "headless":
 		for arg in OS.get_cmdline_user_args():
 			if arg.begins_with("--capture-dir="):
@@ -97,15 +100,19 @@ func _run() -> void:
 		var viewport_bounds := Rect2(Vector2.ZERO, root.get_visible_rect().size)
 		check(viewport_bounds.encloses(bounds), "preparation fits viewport %s" % dimensions)
 		check(ui.confirm_button.get_global_rect().end.x <= viewport_bounds.end.x + 1, "confirm remains in viewport %s" % dimensions)
-	ui._confirm()
-	ui._confirm()
-	check(confirmations == 1 and ui.busy and arrival_items.is_empty(), "duplicate confirmation is blocked while entry is pending")
+	ui.confirm_button.pressed.emit()
+	check(page.visible and confirmations == 0, "moving to the next step is not a confirmation")
+	ui.confirm_button.pressed.emit()
+	ui.confirm_button.pressed.emit()
+	check(confirmations == 1 and ui.busy and arrival_skills == planned, "double confirmation sends the ordered draft only once")
 	check(ui.visible and profile.ability_inventory == initial_inventory, "UI does not hide or consume on confirm")
 	ui.show_error("测试场景不可用")
-	check(not ui.busy and ui.feedback.text == "测试场景不可用", "failed entry returns to an editable draft with an error")
+	check(not ui.busy and page.visible and page.draft == planned and ui.feedback.text == "测试场景不可用", "failed entry returns to an editable draft with an error")
 	var cancel_event := InputEventAction.new()
 	cancel_event.action = &"ui_cancel"
 	cancel_event.pressed = true
+	ui._input(cancel_event)
+	check(ui.visible and not page.visible and cancellations == 0, "Escape steps back from loadout to destinations")
 	ui._input(cancel_event)
 	check(not ui.visible and cancellations == 1, "Escape closes once and emits cancellation")
 	check(profile.ability_inventory == initial_inventory and profile.quality_skill_stock() == stock, "cancellation leaves all inventory unchanged")

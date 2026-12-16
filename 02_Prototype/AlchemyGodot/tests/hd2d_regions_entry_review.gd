@@ -112,18 +112,24 @@ func _departure() -> void:
 		button.pressed.emit()
 		await _frame("%02d-%s" % [index, entry.level_id])
 		_check(ui.selected_level == entry.level_id, "selected " + entry.display_name)
-		_check(ui.destination_title.text == entry.display_name and ui.skill_list.get_child_count() == 5, "selection keeps loadout")
+		var title := entry.display_name.get_slice(" · ", 0 if entry.level_id == &"greyford_wilds" else 1)
+		_check(ui.destination_title.text == title and not ui.skill_page.visible, "selection has a dedicated destination page")
 		if ART.enabled():
 			_check(ui.preview.texture != entry.preview and ui.preview.texture.get_size() == Vector2(960, 480), "unique landscape " + entry.display_name)
 			_check(ui.level_list.size.y <= ui.level_list.get_parent().size.y + 1, "all six destinations visible")
 			_check(root.get_visible_rect().encloses(ui.confirm_button.get_global_rect()), "confirm visible")
 		else:
 			_check(ui.preview.texture == entry.preview, "classic preview retained")
+	ui.confirm_button.pressed.emit()
+	await _frame("06-loadout")
+	_check(ui.skill_page.visible and ui.skill_page.draft == PLANNED and ui.skill_list.get_child_count() == 5, "selection keeps loadout")
 	_check(profile.quality_loadout() == PLANNED and profile.quality_skill_stock() == stock, "no hidden cost")
+	ui.close()
 	_check(profile.set_quality_loadout([]), "empty fixture")
-	ui.build_ui()
+	ui.open()
+	ui.confirm_button.pressed.emit()
 	await _frame("06-empty")
-	_check(not ui.confirm_button.disabled and ui.skill_list.get_child(0).get_child(1).text == "空位", "empty departure")
+	_check(not ui.confirm_button.disabled and ui.skill_page.visible and ui.skill_page.draft.is_empty() and ui.skill_page.cards.size() == PLANNED.size(), "empty selection uses the same loadout editor")
 	ui.free()
 	await process_frame
 

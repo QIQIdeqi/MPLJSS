@@ -104,6 +104,8 @@ func run_checks() -> void:
 	check(DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH + ".tmp")) == OK, "fixture removes forced failure directory")
 	var village := active
 	active.entry_select_ui.level_buttons[&"greyford_01"].pressed.emit()
+	active.entry_select_ui.confirm_button.pressed.emit()
+	check(current_scene == village and active.entry_select_ui.skill_page.visible and active.entry_select_ui.skill_page.draft == PLANNED, "destination confirmation opens the saved draft without leaving the village")
 	check(not active.entry_select_ui.has_method("select_ability") and active.entry_select_ui.skill_list.get_child_count() == 5,"only five skill slots in the departure panel")
 	for key in ["split", "spark"]:
 		active.on_entry_confirmed(&"greyford_01",[key])
