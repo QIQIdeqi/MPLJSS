@@ -197,13 +197,9 @@ func departure(entry):
 	button("Depart","仅普攻出发" if needs_bottle else "确认出发   →",482,350,272,entry._depart,not recommend)
 	var route_tip:="先认雾苔，再找硝霜。调和试剂后，就能看见露珠。"
 	if again:
-		route_tip="完成区域事件或升至 5 级，首领门就会显形。"
-		if ids.size()<=2:
-			route_tip="按 %s 调和两次，或完成区域事件，首领门就会显形。"%KEYS.label("alchemy")
-			if entry.profile.save.get_value("trial","retry",false):
-				route_tip="按 %s 调和，门前可封存回春露。"%KEYS.label("alchemy")
-		if not entry.profile.save.has_section_key("trial","spring"):
-			route_tip+="  可选 · 跟随方位找雾泉，按 %s 查验。"%KEYS.label("interact")
+		route_tip="查验雾泉 → 寻找黑雾 → 在三处渗漏点取样，定位首领门。"
+		if entry.profile.save.get_value("trial","retry",false):
+			route_tip="已记下雾痕，无需重新调查。按 %s 调和，门前可封存回春露。"%KEYS.label("alchemy")
 	text_at(route_tip,401,14,"654125")
 
 func distill(bench,id:String):
@@ -273,7 +269,11 @@ func harvest(g,first:=true):
 		get_tree().paused=true
 		image_at(ART.instrument("bag"),400,140)
 		text_at("撤离保留金币和已拾材料，等级、符文与野外调和会重置。",224,18,PAPER)
-		text_at("留在这里也能调和、追踪首领。",274,17,MINT)
+		var note:="留在这里也能调和、追踪首领。"
+		if g.road and not g._road_sampled(): note="废车只有铜屑。要定位首领门，去断层石堆取样。"
+		elif g.road:
+			note="继续追查可进首领门，石粉会将入场生命补到至少 65%。" if g.field.portal_ready else "继续追查 · 石样感应 %d / %d，退出后本局事件进度清零。"%[g.field.boss_gate_progress.completed.size(),g.field.road_goal()]
+		text_at(note,274,17,MINT)
 		button("GoHome","结束探险",55,350,200,func(): resolve(true))
 		button("Explore","继续追查",433,350,308,func(): resolve(false),true)
 		return
@@ -284,7 +284,7 @@ func harvest(g,first:=true):
 	glints(Vector2(400,165),false)
 	text_at("药包已扎好，回村交给广场上的村民。" if g.field._bundle_due() else "可补充迷雾瓶，另有火粉 ×2 和硝霜 ×1 就能炼火油",221,21,GOLD)
 	text_at("返村保留金币和材料。等级、符文、野外调和会重置。",268,16,PAPER)
-	text_at("继续探索时，完成事件或调和满两次，首领门就会显形。",301,15,MINT)
+	text_at("继续探索可沿黑雾调查渗漏点，定位首领门。",301,15,MINT)
 	button("Explore","继续探索",55,350,200,func(): resolve(false))
 	button("GoHome","带药回村   →",433,350,308,func(): resolve(true),true)
 	text_at("探索中按 %s 可再次打开回村选项。"%KEYS.label("herb_return"),401,14,"654125")
@@ -297,7 +297,7 @@ func resolve(home:bool):
 	if home:
 		host.field.leave_run.call_deferred()
 	else:
-		host.field.show_pickup_notice("完成区域事件，寻找首领门。" if host.revisit or host.road else "完成事件或调和满两次，首领门会自动显形。")
+		host.field.show_pickup_notice("完成区域事件，寻找首领门。" if host.revisit or host.road else host.hunt_tip())
 	queue_free()
 
 func _input(event):
@@ -375,13 +375,18 @@ func mix(g):
 		if pairs!="":
 			text_at(pairs+" · "+preload("res://scripts/trial_battle.gd").mix_rule(battle.gate_brew=="boil"),391,15,GOLD)
 		var more:bool=battle.field_mix.size()==1 and battle.active.size()<4
+		if g.patrol:
+			text_at("在哨点寻找小队的踪迹，再击退围堵的魔物。",246,18,PAPER)
+			text_at("第一处调查结束后，还可调和第二招。" if more else "招式已备好。",286,16,MINT)
+			button("Close","继续寻找",260,350,280,close_mix,true)
+			return
 		if g.revisit or g.road:
 			text_at("采一份样本或完成事件，就能再调一招。" if more else "本次调和已满，招式可带入首领战。",246,18,PAPER)
-			text_at("首领门已开，靠近后决定是否进入。" if g.field.portal_ready else ("沿商路寻找区域事件，探查首领门。" if g.road else "完成两个不同区域的事件，首领门就会显形。"),286,16,MINT)
+			text_at("首领门已开，靠近后决定是否进入。" if g.field.portal_ready else ("带着新石样，完成 %d 处事件定位首领门。"%g.field.road_goal() if g.road else "完成两个不同区域的事件，首领门就会显形。"),286,16,MINT)
 			button("Close","继续探索",260,350,280,close_mix,true)
 			return
 		text_at("完成一次区域事件，或升到 3 级，就可以再调和一次。" if more else ("烈沸液已生效，双药反应间隔 3 秒。" if battle.gate_brew=="boil" else "调和会带进首领战。反应后等 5 秒可再次触发。"),246,18,PAPER)
-		text_at("靠近首领门再决定是否挑战。" if g.field.portal_ready else "按 %s 看地图。调和满两次或升到 5 级也能寻门。"%KEYS.label("world_map"),286,16,MINT)
+		text_at("靠近首领门再决定是否挑战。" if g.field.portal_ready else g.hunt_tip(),286,16,MINT)
 		button("Close","继续探索",260,350,280,close_mix,true)
 
 func quick_mix(id:String):
@@ -403,18 +408,20 @@ func choose_mix(id:String, paired:=false):
 		note="雾门已显形。可以先试试搭配，再决定是否挑战。"
 	elif host.mix_available():
 		note="按 %s 可立即调和第二招。"%KEYS.label("alchemy")
+	elif host.patrol:
+		note="继续查验巡逻标记，清出通往小队的路。"
 	elif host.road:
 		note="找断层石堆取样，或完成事件，就能再调一招。" if host.field.quality_battle.field_mix.size()==1 and host.field.quality_battle.active.size()<4 else "把追兵引离蛛丝，找区域事件探查首领门。"
 	elif host.revisit:
 		note="采样或完成事件，再调一招。" if host.field.quality_battle.field_mix.size()==1 and host.field.quality_battle.active.size()<4 else "完成两个不同区域的事件，首领门就会显形。"
 	elif host.field.quality_battle.field_mix.size()>=2:
-		note="药液泛起蓝光，首领门即将显形。"
+		note=host.hunt_tip()
 	elif host.field.quality_battle.active.size()>=4:
-		note="招式已满，完成事件或升至 5 级可寻门。"
+		note=host.hunt_tip()
 	else:
 		note="完成事件或升到 3 级，可以调和第二招。"
 	if paired:
-		note="让两招在 4 秒内命中同一目标。靠近首领门，可封存回春露。"
+		note="让两招在 4 秒内命中同一目标。"+("靠近首领门，可封存回春露。" if host.errand else "带满五种成药后，双药反应会改为五槽共鸣。")
 	text_at(note,298,16,PAPER)
 	button("Close","试试新搭配",260,350,280,close_mix,true)
 
@@ -451,7 +458,7 @@ func _treat(method:String):
 	if host.field.portal_ready:
 		hint="雾泉已查验。首领门已开，可前往挑战。"
 	elif host.errand:
-		hint="按 %s 野外调和，借泉水显露首领门。"%KEYS.label("alchemy") if host.field.quality_battle.field_mix.is_empty() and host.mix_available() else "雾泉已查验。继续追踪腐化之源。"
+		hint=host.hunt_tip()
 	if host.field._water_due():
 		hint="按 %s 撤离，回广场告诉村民。也可先继续探索。"%KEYS.label("herb_return")
 	text_at(hint,284,16,PAPER)

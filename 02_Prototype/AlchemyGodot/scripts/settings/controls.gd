@@ -5,9 +5,9 @@ const NAMES := {
 	"dodge":"闪避", "interact":"交互 / 继续对话", "alchemy":"工房 / 野外调和",
 	"talent_tree":"炼金天赋", "world_map":"无垠边野通行图", "view_angle":"切换视角",
 	"herb_return":"近郊撤离", "herb_boss":"近郊追踪首领",
-	"rune_1":"符文候选一", "rune_2":"符文候选二", "rune_3":"符文候选三",
+	"rune_1":"符文候选一", "rune_2":"符文候选二", "rune_3":"符文候选三", "journal":"任务手记",
 }
-const EXTRA := {"herb_return":KEY_R, "herb_boss":KEY_B, "world_map":KEY_M, "view_angle":KEY_V, "rune_1":KEY_1, "rune_2":KEY_2, "rune_3":KEY_3}
+const EXTRA := {"journal":KEY_J, "herb_return":KEY_R, "herb_boss":KEY_B, "world_map":KEY_M, "view_angle":KEY_V, "rune_1":KEY_1, "rune_2":KEY_2, "rune_3":KEY_3}
 const DIRECTIONS := ["move_up","move_left","move_down","move_right"]
 const ABBREV := {KEY_SPACE:"空", KEY_UP:"↑", KEY_DOWN:"↓", KEY_LEFT:"←", KEY_RIGHT:"→", KEY_SHIFT:"⇧", KEY_CTRL:"⌃"}
 static var _capture_owner: WeakRef
@@ -44,6 +44,11 @@ static func _bindings(settings: Node) -> Dictionary:
 	var result := {}
 	for action in NAMES:
 		var code: Variant = saved.get(action, defaults[action])
+		if action=="journal" and not saved.has(action) and result.values().has(code):
+			for fallback in range(KEY_A,KEY_Z+1):
+				if _allowed(fallback) and fallback!=KEY_H and not result.values().has(fallback):
+					code=fallback
+					break
 		if not code is int or not _allowed(code) or result.values().has(code):
 			return defaults
 		result[action] = code

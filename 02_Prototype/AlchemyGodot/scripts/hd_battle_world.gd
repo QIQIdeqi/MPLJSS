@@ -534,6 +534,10 @@ func update_actor_cards() -> void:
 	for body: Node2D in field.defeated_art:
 		if not body.is_queued_for_deletion():
 			update_enemy_card(field.defeated_art[body], body.position, live)
+	var gather=field.get("quality_gathering")
+	if gather and gather.witness and gather.witness.sprite.visible:
+		var actor:Sprite2D=gather.witness.sprite
+		update_card(actor,actor.position,live)
 	if field.world_events and is_instance_valid(field.world_events.objective_art):
 		var objective: Sprite2D = field.world_events.objective_art
 		if LANDSCAPE.ART.enabled():

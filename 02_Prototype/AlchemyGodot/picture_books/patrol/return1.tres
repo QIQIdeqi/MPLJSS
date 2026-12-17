@@ -1,0 +1,8 @@
+[gd_resource type="AtlasTexture" format=3]
+
+[ext_resource type="Texture2D" path="res://picture_books/patrol/plates.png" id="plates"]
+
+[resource]
+atlas = ExtResource("plates")
+region = Rect2(838, 473, 832, 466)
+filter_clip = true

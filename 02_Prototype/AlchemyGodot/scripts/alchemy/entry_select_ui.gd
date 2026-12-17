@@ -120,9 +120,9 @@ func open() -> void:
 	elif _first_route:
 		selected_level = &"greyford_01"
 	elif field and field.has_method("_town_task_definition"):
-		match field._town_task_definition().get("id",""):
-			"road_lead": selected_level=&"trade_road_02"
-			"spring","salt_supply": selected_level=&"greyford_01"
+		var task:Dictionary=field._town_task_definition()
+		if task.has("level"): selected_level=StringName(task.level)
+		elif task.get("id","") in ["spring","salt_supply"]: selected_level=&"greyford_01"
 	visible = true
 	_fit_panel()
 	build_ui()
@@ -138,13 +138,14 @@ func open() -> void:
 func _badge(id: StringName) -> String:
 	if _resume.get("entry_level","") == String(id):
 		return "继续本局"
+	if id==&"patrol_c02": return "寻找队长"
 	if id == &"greyford_01":
 		if _spring_available:
 			return "可选 · 查验雾泉"
 		if _first_route:
 			return "追查腐化之源" if profile and profile.save.get_value("trial","foraged",false) else "采集草药"
-	if id == &"trade_road_02" and _mission.get("id") == "road_lead":
-		return "可选 · 探访旧商路"
+	if String(id)==_mission.get("level",""):
+		return "取样或追踪" if _mission.id=="road_lead" else ("再战捷径" if _mission.id=="road_retry" else "追踪首领")
 	return ""
 
 
@@ -156,6 +157,10 @@ func build_ui() -> void:
 	level_buttons.clear()
 	_resume = field.quality_resume_record() if field else {}
 	var levels: Array = catalog.selectable_levels() if catalog else []
+	if field and field.has_method("route_available"):
+		levels=levels.filter(func(e):return field.route_available(e.level_id) or _resume.get("entry_level","")==String(e.level_id))
+	else:
+		levels=levels.filter(func(e):return e.level_id!=&"patrol_c02")
 	if _guided(): levels=levels.filter(func(e):return e.level_id==&"greyford_01")
 	for entry in levels:
 		var id: StringName = entry.level_id
@@ -250,10 +255,12 @@ func _refresh_selection() -> void:
 	var badge := _badge(selected_level)
 	_story.visible = not badge.is_empty()
 	_story.text = "◆  "+badge
-	if selected_level == &"greyford_01" and _spring_available and not resuming:
+	if selected_level==&"patrol_c02" and not resuming:
+		destination_description.text="队长一夜未归。调查哨点，再清除围堵小队的魔物。\n推荐带雷盐，路上调和迷雾瓶，可触发雷雾。"
+	elif selected_level == &"greyford_01" and _spring_available and not resuming:
 		destination_description.text = "跟随雾泉方位与步数，查验黑斑，回村告诉村民。\n也可完成世界事件，开启首领传送阵。"
 	elif selected_level == &"trade_road_02" and _mission.get("id") == "road_lead" and not resuming:
-		destination_description.text = "在断层石堆取样，野外能再调一招。\n可带样本撤离，或完成事件寻找首领。"
+		destination_description.text = "从断层石堆取样，再完成两处事件就能找到首领门。\n也可先带样本撤离，给广场村民看。"
 	_update_footer()
 
 
@@ -286,12 +293,17 @@ func _update_footer() -> void:
 			route += "　"+(badge if badge else ("击败任意首领即可结算" if selected_level == &"greyford_wilds" else "完成世界事件，开启首领传送阵"))
 		if not skill_page.missing.is_empty():
 			route += "　缺货，已移出本次编成：" + "、".join(skill_page.missing)
-		if selected_level in [&"greyford_01",&"trade_road_02"] and profile and profile.save.has_section_key("trial","starter") and count<5:
-			var pairs:=preload("res://scripts/trial_battle.gd").pair_summary(skill_page.draft)
+		var pairs:=preload("res://scripts/trial_battle.gd").pair_summary(skill_page.draft)
+		if count>=3:
+			var pattern:="五槽共鸣替代双药" if count==5 else ("双药："+pairs if pairs!="" else "未组成双药")
+			cost="消耗 %d 份 · %s · 完成事件或进入首领战，结算返还%s。"%[count,pattern,"前两槽" if count==5 else "第一槽"]
+		elif selected_level!=&"greyford_wilds" and profile and profile.save.has_section_key("trial","starter"):
 			if pairs!="":
-				cost+="  ·  双药反应："+pairs
-			elif count<4:
-				cost+="  ·  出门按 %s 可调和。"%preload("res://scripts/settings/controls.gd").label("alchemy")
+				cost+="  ·  双药："+pairs+"，满五槽改为共鸣。"
+			elif selected_level in [&"greyford_01",&"trade_road_02",&"patrol_c02"]:
+				cost+="  ·  野外 %s 调和至多四槽。"%preload("res://scripts/settings/controls.gd").label("alchemy")
+			else:
+				cost+="  ·  无双药组合，可试迷雾瓶＋火油，或带满五招共鸣。"
 		feedback.text = route + "\n" + cost
 		if not _resume.is_empty():
 			feedback.text += "　新局将结束上次出战。"
@@ -302,8 +314,8 @@ func _update_footer() -> void:
 			feedback.text = "村内待办  ·  "+str(_mission.get("description",""))
 		elif _spring_available and selected_level==&"greyford_01":
 			feedback.text = "格雷弗德外围  ·  雾泉可提炼护膜、材料或强化双药反应，任选其一。"
-		elif _mission.get("id") == "road_lead":
-			feedback.text = "可选  ·  前往「旧商路与受灾村庄」探路，或自由选择目的地。"
+		elif _mission.has("level"):
+			feedback.text = str(_mission.description) if String(selected_level)==_mission.level else "自由出行  ·  "+str(_mission.title)+"的进度会保留。"
 		if not _resume.is_empty():
 			feedback.text = "上次出战尚未结束。选回原关卡可继续本局。"
 	confirm_button.modulate.a = 0.52 if confirm_button.disabled else 1.0

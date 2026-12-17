@@ -66,7 +66,7 @@ func run() -> void:
 					label + " all interaction spots fit inside the unchanged event bounds and reading time")
 			field.queue_free()
 			await process_frame
-	verify(cases == 24 and seam_paths > 0, "test covers 24 real layouts, including streamed seams")
+	verify(cases == 27 and seam_paths > 0, "test covers 27 real layouts, including streamed seams")
 	print("WORLD_EVENT_SPACING checks=%d failures=%d placements=%d seam_paths=%d" % [checks, failures, cases, seam_paths])
 	quit(int(failures != 0))
 

@@ -57,7 +57,7 @@ func tick(f, delta: float) -> void:
 		elif mixes==1 and f.level<3 and not shown.has("event"):
 			show_step("event","借用异变的力量","按 %s 看地图，完成一次事件或升到 3 级，能再调和一次。"%KEYS.label("world_map"))
 		elif mixes==0 and not shown.has("ready"):
-			show_step("ready","寻找腐化之源","按 %s 找区域事件。完成一次，或升到 5 级，首领门就会显形。"%KEYS.label("world_map"))
+			show_step("ready","寻找腐化之源",f.quality_gathering.hunt_tip())
 		return
 	if f.portal_ready:
 		if not shown.has("gate") and f.boss_gate_reveal_age > 0.9:

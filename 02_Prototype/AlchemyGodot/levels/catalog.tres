@@ -63,6 +63,18 @@ layout = ExtResource("layout_greyford_01_boss")
 enemy_config = ExtResource("waves_greyford_01_boss")
 spawn_position = Vector2(640, 450)
 
+[sub_resource type="Resource" id="Patrol"]
+script = ExtResource("entry")
+level_id = &"patrol_c02"
+display_name = "救援 · 巡逻小路"
+scene_path = "res://scenes/levels/patrol_c02.tscn"
+selectable = true
+sort_order = 15
+description = "队长和调查小队一夜未归。沿小路查验巡逻点，清除围堵伤员的魔物。"
+preview = ExtResource("preview_greyford_01")
+layout = ExtResource("layout_greyford_01")
+enemy_config = ExtResource("waves_greyford_01")
+
 [sub_resource type="Resource" id="Normal1"]
 script = ExtResource("entry")
 level_id = &"trade_road_02"
@@ -185,4 +197,4 @@ enemy_config = ExtResource("waves_greyford_01")
 
 [resource]
 script = ExtResource("catalog")
-entries = Array[ExtResource("entry")]([SubResource("Village"), SubResource("Normal0"), SubResource("Boss0"), SubResource("Normal1"), SubResource("Boss1"), SubResource("Normal2"), SubResource("Boss2"), SubResource("Normal3"), SubResource("Boss3"), SubResource("Normal4"), SubResource("Boss4"), SubResource("Wilds")])
+entries = Array[ExtResource("entry")]([SubResource("Village"), SubResource("Normal0"), SubResource("Boss0"), SubResource("Patrol"), SubResource("Normal1"), SubResource("Boss1"), SubResource("Normal2"), SubResource("Boss2"), SubResource("Normal3"), SubResource("Boss3"), SubResource("Normal4"), SubResource("Boss4"), SubResource("Wilds")])

@@ -1,0 +1,26 @@
+trail30 0 0 TRAIL30 failures=0
+guide273 0 0 FAILURES 0
+spring27_checks 0 0 SPRING TEST 9 checks, failures 0
+revisit26 0 0 REVISIT CHECKS failed=0
+quality_resonance_order_flow 0 0 FIXED_RESONANCE_FLOW checks=78 failures=0
+resonance_pattern_checks 0 0 RESONANCE_PATTERNS checks=448 failures=0
+settings_controls_smoke 0 0 CONTROLS_SMOKE_PASS
+talent_tree_smoke 0 0 STAR_CHART_RESULT checks=110 failures=0
+talent_expedition_flow 0 0 TALENT_EXPEDITION_FLOW checks=74 failures=[]
+talent_rune_flow 0 0 TALENT_RUNE_FLOW failures=0
+quality_resonance_catalysts 0 0 CATALYST_FLOW checks=128 failures=0
+quality_resonance_outcomes 0 0 PURE_RESONANCE_OUTCOMES checks=62 failures=0
+event_boss_gate_smoke 0 0 EVENT_GATE checks=64 failures=0
+world_event_guidance_smoke 0 0 WORLD_EVENT_GUIDANCE checks=36 failures=0
+world_event_smoke 0 0 WORLD_EVENT_PASS checks=157 failures=0
+world_event_channel_smoke 0 0 WORLD_EVENT_CHANNEL checks=27 failures=0
+workshop_star_transactions 0 0 WORKSHOP STAR TRANSACTIONS: PASS
+road_ink_regression 0 0 WEB_INK_CASES 80
+workshop_star_return 0 0 WORKSHOP STAR INTERRUPTED RETURN: PASS
+story_quest_runtime_smoke 0 0 STORY_QUEST_RUNTIME 111/111 checks passed
+story_workbench_boundaries_smoke 0 0 STORY_WORKBENCH_BOUNDARIES_SMOKE: 84 checks, 0 failed
+village_quest_ui_runtime_smoke 0 0 VILLAGE_QUEST_UI_RUNTIME: 22 checks, 0 failed
+level_catalog_smoke 0 0 LEVEL_CATALOG_SMOKE PASS 185 checks
+patrol29 0 0 PATROL29 failures=0
+world_event_enemy_arrival_smoke 0 0 WORLD_EVENT_ENEMY_ARRIVAL: 17 checks, 0 failed
+world_event_spacing_smoke 0 0 WORLD_EVENT_SPACING checks=109 failures=0 placements=27 seam_paths=20

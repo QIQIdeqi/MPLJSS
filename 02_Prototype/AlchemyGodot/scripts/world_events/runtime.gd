@@ -59,6 +59,7 @@ var escorts_spawned := false
 var attack_slots_left := 0
 var spawn_retry_at := 0.0
 var objective_hp := 100.0
+var stone_patch_used := false
 var objective_art: Sprite2D
 var waves := 0
 var elite_live := false
@@ -95,7 +96,7 @@ func _pressure_plan() -> Dictionary:
 	return Pressure.plan(field.level)
 
 func _catalog_level() -> StringName:
-	return field.level_id
+	return &"greyford_01" if field.level_id==&"patrol_c02" else field.level_id
 
 func _event_seed() -> int:
 	return int(field.infinite_layout.seed_value)
@@ -120,7 +121,59 @@ func activity_range() -> float:
 	return ACTIVITY_RANGE
 
 func _defense_damage_scale() -> float:
-	return Pressure.RAIDER_STRIKE_SCALE
+	# An early road encounter has neither the altar upgrades nor a full rack.
+	return Pressure.RAIDER_STRIKE_SCALE * (0.75 if field.level_id==&"trade_road_02" else 1.0)
+
+func _can_patch() -> bool:
+	if kind!=C.Kind.DEFEND or state!=State.ACTIVE or not is_instance_valid(field) or field.level_id!=&"trade_road_02" or stone_patch_used or objective_hp>75.0:
+		return false
+	var gathering=field.get("quality_gathering")
+	return gathering!=null and gathering.road and gathering._road_sampled()
+
+func _investigation() -> bool:
+	if not is_instance_valid(field) or field.level_id!=&"greyford_01": return false
+	var g=field.get("quality_gathering")
+	return g!=null and g.errand and not g.first_trip and not field.save.get_value("trial","retry",false)
+
+func name_for_site() -> String:
+	if not is_instance_valid(field): return C.TITLES[kind]
+	if field.level_id==&"patrol_c02": return "哨兵的求援" if kind==C.Kind.INTERACT else "解救巡逻队"
+	if _investigation() and kind==C.Kind.INTERACT: return "黑雾的源头"
+	if field.level_id==&"trade_road_02":
+		match kind:
+			C.Kind.DEFEND: return "商队的药箱"
+			C.Kind.INTERACT: return "车辙里的石粉"
+			C.Kind.WAVES: return "断桥伏兵"
+			C.Kind.SECTORS: return "蛛巢封路"
+	return C.TITLES[kind]
+
+func _probe_name() -> String:
+	if not is_instance_valid(field): return "机关"
+	match field.level_id:
+		&"patrol_c02": return "路标"
+		&"trade_road_02": return "车辙"
+	return "渗漏点" if _investigation() else "机关"
+
+func _probe_verb() -> String:
+	if kind!=C.Kind.INTERACT: return "激活"
+	match _probe_name():
+		"车辙": return "比对"
+		"路标": return "辨认"
+		"渗漏点": return "查验"
+	return "激活"
+
+func _probe_feedback(index:int) -> void:
+	if kind!=C.Kind.INTERACT: return
+	var findings:Array=[]
+	match field.level_id:
+		&"patrol_c02": findings=["刻痕很新，刀口还没干。","同样的记号。小队从这里撤走了。","最后一支箭指向林间，远处有人呼救。"]
+		&"trade_road_02": findings=["车辙里沾着银灰色石粉。","轮印在这里拐了个弯。","蛛丝上也有石粉。商队遇袭了！"]
+		&"greyford_01":
+			if _investigation(): findings=["泉水里那种黑斑，也长在石缝里。","试剂冒泡了。雾气来自地下。","三瓶都变蓝了！黑雾在向同一处汇聚。"]
+	if not findings.is_empty():
+		field.show_pickup_notice(findings[clampi(done.count(true)-1,0,2)])
+		field.burst(targets[index],Color("#70eed9"))
+
 
 func _recovery_position(at: Vector2) -> Vector2:
 	return at if at.distance_to(center) <= Placement.ARENA - 20.0 else center
@@ -131,17 +184,29 @@ func _reward_landing(origin: Vector2, intended: Vector2, occupied: Array[Vector2
 func _on_event_success() -> void:
 	if field.on_world_event_completed(coord, center):
 		result += " · Boss 门已出现"
+	elif field.level_id==&"patrol_c02":
+		if field.patrol_safe():
+			result_left=5.0
+			field.clear_webs()
+			field.clear_combat_effects()
+		result="找到队长了！他还活着。" if field.patrol_safe() else "哨兵指向林子。沿路找下一处动静。"
 	elif field.get("quality_gathering") and field.quality_gathering.errand and not field.quality_gathering.first_trip:
 		result += " · 首领门已显形" if field.portal_ready else " · 雾中传来了回响"
 	elif field.get("quality_gathering") and field.quality_gathering.first_trip:
 		result += " · 药屋委托的矿皮已可采集" if not field.quality_gathering.sites[1].get("harvested",false) else " · 继续寻找露水"
+	elif field.level_id==&"trade_road_02" and field.get("quality_gathering") and field.quality_gathering.road and field.quality_gathering._road_sampled():
+		result+=" · 石样还差 %d 处回响"%maxi(0,field.road_goal()-field.boss_gate_progress.completed.size())
 	elif field.boss_gate_progress and field.boss_gate_progress.completed.size() == 1:
-		result += " · 完成更多世界事件可找到 Boss 门"
+		result += " · 继续查找线索，定位首领门"
 
 func reset_distance(first: bool) -> void:
 	var interval := FIRST_WALK if first else NEXT_WALK
 	# Baseline speed is intentional: boosts shorten the walk, and time AFK never counts.
 	distance_due = rng.randf_range(interval.x, interval.y) * field.player.WALK_SPEED
+	if field.level_id==&"patrol_c02":
+		distance_due *= 0.38 if first else 0.5
+	elif field.level_id==&"trade_road_02" and field.get("save") and field.save.get_value("trial","road_retry",false) and first:
+		distance_due *= 0.5
 	walked = 0.0
 	retry_seconds = 0.0
 
@@ -150,6 +215,10 @@ func tick(delta: float) -> void:
 		return
 	if is_instance_valid(fountain):
 		fountain.advance(delta)
+	if field.level_id==&"patrol_c02" and field.patrol_safe():
+		result_left-=delta
+		if result_left<=0.0 and not field.ended: field.finish(true)
+		return
 	var at: Vector2 = field.player.position
 	var step := at - last_position
 	last_position = at
@@ -234,6 +303,9 @@ func _on_event_retry() -> void:
 	_retry_sites[center] = {"chunk":coord,"kind":kind,"position":center}
 
 func peek_next_kind() -> int:
+	if _investigation(): return C.Kind.INTERACT
+	if field.level_id==&"patrol_c02":
+		return C.Kind.INTERACT if field.boss_gate_progress.completed.is_empty() else C.Kind.WAVES
 	return karma_draw.peek()
 
 func offer(at: Vector2) -> void:
@@ -242,7 +314,7 @@ func offer(at: Vector2) -> void:
 	next_instance += 1
 	center = at
 	coord = field.chunk_at(at)
-	kind = karma_draw.take()
+	kind = peek_next_kind() if field.level_id==&"patrol_c02" or _investigation() else karma_draw.take()
 	discovered = false
 	state = State.OFFERED
 
@@ -278,10 +350,12 @@ func interaction_offer() -> Dictionary:
 		return {"id":"event_open", "label":offer_caption(), "point":center}
 	if state != State.ACTIVE or (field.player.dodge > 0.0 and not field.player.forced_motion):
 		return {}
+	if _can_patch() and at.distance_to(center)<=USE_RADIUS:
+		return {"id":"stone_patch","label":"石粉修补","point":center}
 	if kind == C.Kind.INTERACT or kind == C.Kind.ALTARS:
 		var index := closest_pending(at, targets)
 		if index >= 0:
-			return {"id":"activate", "label":"激活", "point":targets[index], "index":index}
+			return {"id":"activate", "label":_probe_verb(), "point":targets[index], "index":index}
 	elif kind == C.Kind.RECOVER:
 		var index := closest_pending(at, tokens, false)
 		if index >= 0:
@@ -295,6 +369,12 @@ func interact() -> bool:
 	var offer := interaction_offer()
 	if offer.is_empty():
 		return false
+	if offer.id=="stone_patch":
+		stone_patch_used=true
+		objective_hp=minf(100.0,objective_hp+30.0)
+		field.burst(center,Color("#70eed9"))
+		field.show_pickup_notice("石粉封住裂缝 · 药箱耐久恢复至 %d%%，石样仍可寻门"%ceili(objective_hp))
+		return true
 	if offer.id == "event_open":
 		start()
 		return state == State.ACTIVE
@@ -346,6 +426,7 @@ func _tick_interaction(delta: float) -> void:
 		"activate":
 			if state == State.ACTIVE and index >= 0 and index < done.size() and not done[index]:
 				done[index] = true
+				_probe_feedback(index)
 				if all_finished():
 					if kind == C.Kind.INTERACT:
 						finish(true)
@@ -359,9 +440,44 @@ func _tick_interaction(delta: float) -> void:
 					finish(true)
 
 # Use the same pending list as the interaction. The compass keeps the event centre.
+# Only enemies tied to this instance can finish its objective. Keep ordinary
+# spawns out of the bearing and the overhead mark.
+func focus_enemy(here:Vector2,sector:=-1) -> Vector2:
+	if not is_instance_valid(field) or state!=State.ACTIVE: return Vector2.INF
+	if kind not in [C.Kind.SECTORS,C.Kind.WAVES,C.Kind.RECOVER,C.Kind.EMPOWERED,C.Kind.DEFEND,C.Kind.ALTARS]:
+		return Vector2.INF
+	var nearest:=Vector2.INF
+	var score:=INF
+	for entry in field.enemies:
+		if entry.get("world_event",-1)!=next_instance or not is_instance_valid(entry.body): continue
+		if sector>=0 and entry.get("event_sector",-1)!=sector: continue
+		if kind==C.Kind.RECOVER and entry.event_role!="carrier": continue
+		if kind==C.Kind.EMPOWERED and entry.event_role!="support": continue
+		var point:Vector2=entry.body.position
+		var d:=point.distance_squared_to(center if kind==C.Kind.DEFEND else here)
+		if d<score:
+			score=d
+			nearest=point
+	return nearest
+
+func _target_step(here:Vector2,caption:String,sector:=-1) -> Dictionary:
+	var target:=focus_enemy(here,sector)
+	if not target.is_finite(): return {}
+	var step:={"text":caption}
+	if here.distance_to(target)>150 and center.distance_to(target)<activity_range()-40:
+		step.offset=target-here
+	return step
+
 func field_step(here:Vector2, key:String) -> Dictionary:
 	if state!=State.ACTIVE: return {}
-	if not interaction.is_empty(): return {"text":"正在"+("回收" if interaction.action=="recover" else "激活")+" · 站稳，移动会中断"}
+	if not interaction.is_empty(): return {"text":"正在"+("回收" if interaction.action=="recover" else _probe_verb())+" · 站稳，移动会中断"}
+	if _can_patch():
+		if here.distance_to(center)<=USE_RADIUS: return {"text":"按 %s 用石粉修补药箱 · 限一次"%key}
+		return {"text":"回药箱旁用石粉修补","offset":center-here}
+	if kind==C.Kind.WAVES: return _target_step(here,"击退金标伏兵")
+	if kind==C.Kind.DEFEND: return _target_step(here,"拦住靠近物资的袭击者")
+	if kind==C.Kind.EMPOWERED: return _target_step(here,"先击倒为首领增援的魔物")
+	if kind==C.Kind.RECOVER and tokens.is_empty(): return _target_step(here,"击倒携带遗物的魔物")
 	var collect:=kind==C.Kind.RECOVER
 	if not collect and kind not in [C.Kind.INTERACT,C.Kind.ALTARS,C.Kind.SECTORS]: return {}
 	var points:=tokens if collect else targets
@@ -369,12 +485,22 @@ func field_step(here:Vector2, key:String) -> Dictionary:
 	if i<0: return {}
 	var to:Vector2=points[i]-here
 	if kind==C.Kind.SECTORS:
-		if armed[i]: return {"text":"击败清剿区内的事件敌人"}
+		var active_guard:=_road_guard()
+		if active_guard>=0: i=active_guard
+		if armed[i]:
+			var threat:=_target_step(here,"击败金标守卫",i)
+			return threat if not threat.is_empty() else {"text":"击败清剿区内的事件敌人"}
 		return {"text":"靠近清剿区","offset":to}
-	var item:="遗物" if collect else ("祭坛" if kind==C.Kind.ALTARS else "机关")
+	var item:="遗物" if collect else ("祭坛" if kind==C.Kind.ALTARS else _probe_name())
 	if to.length()<=USE_RADIUS:
-		return {"text":"停步按 %s %s%s · 站稳 3 秒"%[key,"回收" if collect else "激活",item]}
+		return {"text":"停步按 %s %s%s · 站稳 3 秒"%[key,"回收" if collect else _probe_verb(),item]}
 	return {"text":item,"offset":to}
+
+func _road_guard() -> int:
+	if is_instance_valid(field) and field.level_id==&"trade_road_02":
+		for i in armed.size():
+			if armed[i] and not done[i]: return i
+	return -1
 
 func closest_pending(at: Vector2, points: Array[Vector2], check_done := true, radius:=USE_RADIUS+0.001) -> int:
 	var best := -1
@@ -413,6 +539,11 @@ func start() -> void:
 	kill_count = 0
 	carrier_kills = 0
 	pressure_budget = _pressure_plan()
+	stone_patch_used=false
+	if kind==C.Kind.DEFEND and field.level_id==&"trade_road_02":
+		pressure_budget.raider=maxi(1,int(pressure_budget.raider)-1)
+	if kind==C.Kind.SECTORS and field.level_id==&"trade_road_02":
+		pressure_budget.sector=maxi(1,int(pressure_budget.sector)-1)
 	escorts_spawned = false
 	attack_slots_left = 0
 	spawn_retry_at = 0.0
@@ -448,6 +579,7 @@ func tick_mechanic() -> void:
 					waves += 1
 		C.Kind.SECTORS:
 			for i in targets.size():
+				if _road_guard()>=0: break
 				if not armed[i] and field.player.position.distance_to(targets[i]) <= 69.0:
 					armed[i] = spawn_group(targets[i], int(pressure_budget.sector), "sector", i, 0.92) > 0
 		C.Kind.ALTARS:
@@ -734,7 +866,7 @@ func restore_checkpoint(snapshot: Dictionary) -> void:
 func objective() -> String:
 	var complete := done.count(true)
 	match kind:
-		C.Kind.INTERACT: return "激活机关  %d / 3" % complete
+		C.Kind.INTERACT: return "查验%s  %d / 3" % [_probe_name(),complete]
 		C.Kind.WAVES: return "击败事件敌人  %d / %d" % [kill_count, Pressure.wave_total(pressure_budget)]
 		C.Kind.SECTORS: return "清剿区域  %d / 3" % complete
 		C.Kind.ALTARS: return "解除外围祭坛  %d / 2" % complete if complete < 2 else "击败中央精英"

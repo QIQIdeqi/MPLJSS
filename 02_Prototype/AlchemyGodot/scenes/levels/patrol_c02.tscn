@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://bcudf4ax2kqpi" path="res://scenes/battle.tscn" id="base"]
+[ext_resource type="Resource" uid="uid://vv6b2jsslgf3" path="res://levels/greyford_01_layout.tres" id="layout"]
+
+[node name="PatrolC02" unique_id=786630468 instance=ExtResource("base")]
+level_id = &"patrol_c02"
+layout_preset = ExtResource("layout")
+
+[node name="EntrySpawn" type="Marker2D" parent="." index="3" unique_id=815746628]
+position = Vector2(640, 430)
+
+[node name="BossPortal" type="Marker2D" parent="." index="4" unique_id=1585482327]
+position = Vector2(1120, 330)

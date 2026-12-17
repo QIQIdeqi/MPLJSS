@@ -75,6 +75,7 @@ base_hp = 14.0
 
 [resource]
 script = ExtResource("table")
+normal_coin_every = 3
 level_name = "第3关 · 贵族庄园"
 opening_count = 5
 mix_levels = PackedInt32Array(1, 2, 5, 8, 14)

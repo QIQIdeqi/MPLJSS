@@ -23,27 +23,27 @@ func store_with(coins: int) -> ProfileStore:
 	return profile
 
 func run() -> void:
-	var profile := store_with(506)
+	var profile := store_with(1664)
 	var service := SERVICE.new(profile)
 	expect(service.migrate_in_village(),"new profile starts star rules")
 	expect(service.all_states().size()==69 and CHART.LINKS.size()==78,"approved star graph")
 	expect(service.neighbors.root.size()==6,"six exits from root")
-	var cost_table := {"c1":8,"c2":12,"c3":10,"c4":31,"c5":24,"c6":26,"c7":40,"c8":46,"c9":49,"c10":81,"w1":8,"w2":10,"w3":12,"w4":24,"w5":23,"w6":34,"w7":42,"w8":46,"w9":56,"w10":65}
+	var cost_table := {"c1":10,"c2":12,"c3":10,"c4":50,"c5":38,"c6":46,"c7":119,"c8":140,"c9":151,"c10":283,"w1":10,"w2":10,"w3":12,"w4":38,"w5":40,"w6":56,"w7":120,"w8":145,"w9":158,"w10":244}
 	for id: String in cost_table:
 		expect(service.cheapest_route(id).cost == cost_table[id],"lowest travel cost " + id)
 	var quote := service.cheapest_route("w10")
-	expect("c7" in quote.path,"65 gold crosses through reaction recharge")
+	expect("c7" in quote.path,"244 gold crosses through reaction recharge")
 	expect(service.purchase("w10",0) == SERVICE.STATUS_LOCKED,"unconnected single purchase blocked")
-	expect(service.purchase_route("w10",quote) == SERVICE.STATUS_PURCHASED and service.gold()==441,"route atomic cost")
-	expect(service.purchase_route("w10",quote) == SERVICE.STATUS_STALE and service.gold()==441,"stale path cannot double spend")
+	expect(service.purchase_route("w10",quote) == SERVICE.STATUS_PURCHASED and service.gold()==1420,"route atomic cost")
+	expect(service.purchase_route("w10",quote) == SERVICE.STATUS_STALE and service.gold()==1420,"stale path cannot double spend")
 	for id: String in CHART.NODES:
 		if id == "root" or service.node_info(id).rank > 0: continue
 		expect(service.purchase_route(id,service.cheapest_route(id)) == SERVICE.STATUS_PURCHASED,"acquire path " + id)
-	expect(service.gold()==98 and service.rank_snapshot().size()==68,"all first ranks cost 408")
+	expect(service.gold()==318 and service.rank_snapshot().size()==68,"all first ranks cost 1346")
 	for id: String in ["c1","c7","w1"]:
 		for rank in range(1,CHART.NODES[id].prices.size()):
 			expect(service.purchase(id,rank)==SERVICE.STATUS_PURCHASED,"rank up " + id)
-	expect(service.gold()==0,"whole star chart costs 506")
+	expect(service.gold()==0,"whole star chart costs 1664")
 	expect(service.stat_counts()=={"hp":9,"move":10,"attack":5,"pickup":6,"xp":10,"dodge":8},"small stat distribution")
 	var old_profile := store_with(9)
 	old_profile.save.set_value("talents","ranks",{"combat_hp_1":1,"combat_move_1":1,"combat_specialization":3,"combat_skill_form":1,"unknown":6})
@@ -118,7 +118,7 @@ func exercise_panel() -> void:
 	expect(not panel._confirming and panel.visible,"Esc cancels confirmation")
 	panel._purchase.pressed.emit()
 	panel._purchase.pressed.emit()
-	expect(tree.gold()==7 and tree.node_info("c1").rank == 1,"confirmed purchase")
+	expect(tree.gold()==5 and tree.node_info("c1").rank == 1,"confirmed purchase")
 	expect(panel._purchase.disabled,"insufficient funds for next rank")
 	panel.close()
 	panel.close()

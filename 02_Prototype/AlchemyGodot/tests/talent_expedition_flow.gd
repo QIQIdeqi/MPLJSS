@@ -29,7 +29,7 @@ func run() -> void:
 	var cfg := ConfigFile.new()
 	var p := PROFILE.new()
 	p.setup(cfg, path)
-	cfg.set_value("village", "coins", 520)
+	cfg.set_value("village", "coins", 1678)
 	cfg.set_value("quality_skills", "stock", {HEROES[0]:1, HEROES[1]:1})
 	p.material_inventory["fire_powder"] = 8
 	check(p.set_quality_loadout(HEROES), "two skills saved")
@@ -50,7 +50,7 @@ func run() -> void:
 			check(stars.purchase_route(id, stars.cheapest_route(id)) == SERVICE.STATUS_PURCHASED, "purchase route to "+id)
 		for rank in range(1, info.max_rank):
 			check(stars.purchase(id, rank) == SERVICE.STATUS_PURCHASED, "upgrade "+id)
-	check(stars.gold() == 14, "full tree costs exactly 506")
+	check(stars.gold() == 14, "full tree costs exactly 1664")
 	var data := SHOP.state(town.profile_store)
 	data.charged = true
 	data.samples = {HEROES[1]:1}
@@ -179,7 +179,7 @@ func run_restart(path: String, resume: bool) -> void:
 		var cfg := ConfigFile.new()
 		var profile := PROFILE.new()
 		profile.setup(cfg, path)
-		cfg.set_value("village", "coins", 510)
+		cfg.set_value("village", "coins", 1668)
 		check(profile.set_quality_loadout([]) and profile.save_profile(), "empty expedition profile")
 	var menu = load("res://scenes/menu.tscn").instantiate()
 	menu.save_path = path

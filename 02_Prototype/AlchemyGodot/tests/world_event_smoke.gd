@@ -180,6 +180,11 @@ func mechanic(kind: int, player_level := 1, seed := 77) -> void:
 	press_f(field)
 	check(w.state == w.State.ACTIVE and w.interaction.is_empty(), C.TITLES[kind] + " starts from real F without an opening channel")
 	var budget: Dictionary = w.Pressure.plan(player_level)
+	if kind==C.Kind.DEFEND and field.level_id==&"trade_road_02":
+		budget.raider=int(budget.raider)-1
+		check(player_level!=1 or budget.raider==4,"first road defense has four attackers per wave")
+	if kind==C.Kind.SECTORS and field.level_id==&"trade_road_02":
+		budget.sector=int(budget.sector)-1
 	check(w.pressure_budget == budget, "event locks the size budget to acceptance level")
 	match kind:
 		C.Kind.INTERACT:

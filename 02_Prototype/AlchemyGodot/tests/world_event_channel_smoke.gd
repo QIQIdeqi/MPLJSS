@@ -73,8 +73,8 @@ func run() -> void:
 	expect(bar.target_marker == display.channel_marker(offer) and bar.channel_rect == CHANNEL.fixed_above(bar.target_marker), "bar is centered right above the projected target")
 	expect(bar._last_fraction == 0.0 and bar._time_left == 3.0 and event.INTERACTION_SECONDS == 3.0, "timer starts at three seconds")
 	var overlay := bar.get_parent() as CanvasLayer
-	expect(overlay != null and overlay.layer > field.get_node("Interface").layer and display.world_ink != bar,
-		"the anchored bar draws independently on top of Interface and all terrain, actors, drops and VFX")
+	expect(overlay == field.get_node("Interface") and overlay.layer>0 and bar.z_index==CHANNEL.WORLD_UI_Z and bar.z_index<0 and display.world_ink != bar,
+		"the anchored bar is on Interface above terrain and below HUD and modals")
 	var anchor := Vector2(1030, 250)
 	var fixed: Rect2 = CHANNEL.fixed_above(anchor)
 	expect(fixed.has_area() and fixed.get_center().x == anchor.x and fixed.end.y == anchor.y - CHANNEL.TARGET_GAP,

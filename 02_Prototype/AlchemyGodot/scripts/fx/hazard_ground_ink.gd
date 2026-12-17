@@ -31,6 +31,11 @@ static func spore_wafts(p) -> bool:
 # Cleanser removes only the part of a deposit inside its actual safe polygon.
 static func paint(layer: CanvasItem, at: Vector2, radius: float, tint: Color, phase: float,
 		armed: bool, visibility := 1.0, cuts: Array = []) -> void:
+	# Triangulate tiny flecks near the origin. Far from spawn the world-space
+	# polygon area suffers cancellation. Clipping still uses world coordinates.
+	if cuts.is_empty():
+		layer.draw_set_transform(at)
+		at=Vector2.ZERO
 	var count := clampi(ceili(radius * 0.52), 15, 72)
 	for index in count:
 		var turn := index * 2.39996
@@ -56,6 +61,8 @@ static func paint(layer: CanvasItem, at: Vector2, radius: float, tint: Color, ph
 		for piece: PackedVector2Array in pieces:
 			if piece.size() >= 3 and not Geometry2D.triangulate_polygon(piece).is_empty():
 				layer.draw_colored_polygon(piece, color)
+	if cuts.is_empty():
+		layer.draw_set_transform(Vector2.ZERO)
 
 # Render in the same local physics pixels as the attack. The battle view
 # already projects this canvas onto GroundEffects in HD, including Wilds.

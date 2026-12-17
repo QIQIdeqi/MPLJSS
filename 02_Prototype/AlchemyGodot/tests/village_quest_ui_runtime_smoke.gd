@@ -47,7 +47,7 @@ func run() -> void:
 		expect(false, "game mounts both task Controls in the village")
 		quit(1)
 		return
-	expect(hud.visible and _caption(field,"TaskTitle") == "队长在找谁" and _caption(field,"TaskDescription") == "去西北侧的药屋找队长",
+	expect(hud.visible and _caption(field,"TaskTitle") == "队长在找谁" and _caption(field,"TaskDescription") == field.story_plan.find_task("V01").description,
 		"HUD shows exact authored task title and description")
 	expect("主线" not in _caption(field,"TaskTitle") and not field.hint.text.contains("去西北侧的药屋"), "does not duplicate the top HUD in bottom hint")
 	expect(field.town_task_tracks_npc("npc_captain") and not field.town_task_tracks_fog_gate(), "typed target points to captain")

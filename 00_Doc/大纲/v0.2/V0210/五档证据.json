@@ -1,0 +1,228 @@
+[
+  {
+    "label": "A",
+    "complete": [
+      [
+        "1802001",
+        "1802.0"
+      ]
+    ],
+    "mcp": true,
+    "sha256": "14eeaef20fc7d5ab71ae46a089ee459944f44023cb045519194ea055a87c0330",
+    "start": [
+      "NEW A 2026-12-18T01:56:04"
+    ],
+    "gate": [
+      8.02
+    ],
+    "rescue": true,
+    "stages": [
+      "greyford_01",
+      "greyford_01_boss",
+      "patrol_c02",
+      "trade_road_02",
+      "trade_road_02_boss",
+      "manor_03"
+    ],
+    "price": 0,
+    "nodes": 0,
+    "buys": 0,
+    "pairs": 52,
+    "cycles": 0,
+    "journal": 59,
+    "closed": 59,
+    "retries": [
+      69.5
+    ],
+    "errors": 0,
+    "last": [
+      [
+        "1786.6",
+        "manor_03",
+        "17"
+      ]
+    ]
+  },
+  {
+    "label": "B",
+    "complete": [
+      [
+        "1802000",
+        "1802.0"
+      ]
+    ],
+    "mcp": true,
+    "sha256": "81881ca311355ba565c160c8b9f82af359a02208812248b3974b29841876bf6b",
+    "start": [
+      "NEW B 2026-12-18T01:55:56"
+    ],
+    "gate": [
+      8.02,
+      8.02,
+      8.02
+    ],
+    "rescue": true,
+    "stages": [
+      "greyford_01",
+      "greyford_01_boss",
+      "patrol_c02",
+      "trade_road_02",
+      "trade_road_02_boss"
+    ],
+    "price": 0,
+    "nodes": 0,
+    "buys": 0,
+    "pairs": 54,
+    "cycles": 0,
+    "journal": 0,
+    "closed": 0,
+    "retries": [
+      26.1,
+      16.1,
+      71.5
+    ],
+    "errors": 0,
+    "last": [
+      [
+        "1782.4",
+        "trade_road_02_boss",
+        "37"
+      ]
+    ]
+  },
+  {
+    "label": "C",
+    "complete": [
+      [
+        "1802001",
+        "1802.0"
+      ]
+    ],
+    "mcp": true,
+    "sha256": "ee16ff2385b544ae897e0eee45a6e1b20ee1319591e8844c5516eebf24f80ffd",
+    "start": [
+      "NEW C 2026-12-18T01:56:01"
+    ],
+    "gate": [
+      8.02
+    ],
+    "rescue": true,
+    "stages": [
+      "greyford_01",
+      "greyford_01_boss",
+      "patrol_c02",
+      "trade_road_02",
+      "trade_road_02_boss",
+      "manor_03"
+    ],
+    "price": 0,
+    "nodes": 0,
+    "buys": 0,
+    "pairs": 19,
+    "cycles": 3,
+    "journal": 0,
+    "closed": 0,
+    "retries": [
+      94.5
+    ],
+    "errors": 0,
+    "last": [
+      [
+        "1782.13333333333",
+        "manor_03",
+        "413"
+      ]
+    ]
+  },
+  {
+    "label": "D",
+    "complete": [
+      [
+        "1802651",
+        "1802.0"
+      ]
+    ],
+    "mcp": true,
+    "sha256": "275d1f2487f031ec9531db9fb6081cd13896b4f23caee35c8113a7acaf6acf53",
+    "start": [
+      "NEW D 2026-12-18T01:57:15"
+    ],
+    "gate": [
+      8.02
+    ],
+    "rescue": true,
+    "stages": [
+      "greyford_01",
+      "greyford_01_boss",
+      "patrol_c02",
+      "trade_road_02",
+      "trade_road_02_boss"
+    ],
+    "price": 106,
+    "nodes": 25,
+    "buys": 25,
+    "pairs": 103,
+    "cycles": 0,
+    "journal": 0,
+    "closed": 0,
+    "retries": [
+      60.1,
+      60.5,
+      59.2,
+      65.2,
+      77.3
+    ],
+    "errors": 0,
+    "last": [
+      [
+        "1792.4",
+        "trade_road_02_boss",
+        "32"
+      ]
+    ]
+  },
+  {
+    "label": "E",
+    "complete": [
+      [
+        "1802000",
+        "1802.0"
+      ]
+    ],
+    "mcp": true,
+    "sha256": "271d88efc9e074b4a4ba5241613c4129900bc27a15d06615f5e2a6bf0440ea3c",
+    "start": [
+      "NEW C 2026-12-18T01:57:28"
+    ],
+    "gate": [
+      8.02
+    ],
+    "rescue": true,
+    "stages": [
+      "greyford_01",
+      "greyford_01_boss",
+      "patrol_c02",
+      "trade_road_02",
+      "trade_road_02_boss",
+      "manor_03"
+    ],
+    "price": 0,
+    "nodes": 0,
+    "buys": 0,
+    "pairs": 51,
+    "cycles": 0,
+    "journal": 0,
+    "closed": 0,
+    "retries": [
+      79.2
+    ],
+    "errors": 0,
+    "last": [
+      [
+        "1775.13333333333",
+        "manor_03",
+        "29"
+      ]
+    ]
+  }
+]

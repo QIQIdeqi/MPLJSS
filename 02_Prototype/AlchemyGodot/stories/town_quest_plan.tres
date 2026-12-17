@@ -12,7 +12,7 @@ chapters = Array[Dictionary]([{
 "kind": "start_avg",
 "uid": "V01_talk"
 }],
-"description": "去西北侧的药屋找队长",
+"description": "进西北药屋，找队长打听妈妈的下落。",
 "id": "V01",
 "target_id": "npc_captain",
 "title": "队长在找谁",
@@ -79,6 +79,20 @@ chapters = Array[Dictionary]([{
 "id": "",
 "kind": "immediate"
 }
+}, {
+"id": "town_c02_gate",
+"title": "一夜未归",
+"target_id": "gate",
+"description": "从东侧雾门走巡逻小路，寻找队长和调查小队。",
+"when": {"kind":"fact", "id":"c02_cleared"},
+"actions": []
+}, {
+"id": "V05",
+"title": "救人的药，也成了嫌疑",
+"target_id": "npc_captain",
+"description": "回西北药屋门前，问问受伤的队长。",
+"when": {"kind":"immediate","id":""},
+"actions": [{"kind":"start_avg","id":"avg_v05","uid":"V05_talk"}]
 }],
 "title": "格雷弗德 · 村内序幕"
 }])
@@ -155,6 +169,21 @@ avgs = Array[Dictionary]([{
 "speakers": ["旧书", "莉莉塔", "拉结尔"]
 }],
 "title": "回药屋检查药台"
+}, {
+"id": "avg_v05",
+"title": "救人的药，也成了嫌疑",
+"steps": [{
+"id":"V05",
+"area":"exterior",
+"position":Vector2(362, 292),
+"direction":Vector2(0, 1),
+"entry":"spawn",
+"exit":"stay",
+"npc_id":"npc_captain",
+"speakers":["村民","等药的村民","队长","莉莉塔","队长","村民","莉莉塔"],
+"lines":["格蕾丝的事还没查清，就让她女儿接着配药？把药屋关了吧！","可我家那口子的伤还在渗血。他等得起吗？","我带人翻过这间屋子。名单上有格蕾丝，可我没见过这孩子害人。倒是我这条命，是她救回来的。","我只会配几种药。伤口还没合上，今天的药不能断。","那就先供药。村里有伤员，也没人拿得出她害人的证据。格蕾丝的事，我还会查。","好。药屋还开着，这事我也会告诉教会。","妈妈要是去过河畔集镇，来往的商旅一定见过她。我得先打通旧商路。"],
+"repeat_hint":"我会守着药屋。旧商路那边，小心地上的蛛丝。"
+}]
 }])
 npcs = Array[Dictionary]([{
 "appearance": "res://art/village_hd/npcs/npc_captain_down_idle.png",
@@ -232,5 +261,7 @@ interaction_buttons = Array[Dictionary]([{
 "label": "打开炼金工房"
 }])
 books = {
+"N02": "res://picture_books/patrol/night.tres",
+"N03": "res://picture_books/patrol/return.tres",
 "P00": "res://picture_books/prologue/prologue.tres"
 }

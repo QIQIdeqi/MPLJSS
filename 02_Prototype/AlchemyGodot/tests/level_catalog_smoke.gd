@@ -24,8 +24,8 @@ func _run() -> void:
 		quit(1)
 		return
 	check(catalog.validation_errors().is_empty(), "现行总表校验通过：%s" % catalog.validation_errors())
-	check(catalog.entries.size() == 12, "登记村庄、五组战斗场及无垠边野")
-	check(catalog.selectable_levels().size() == 6, "原五关和无垠边野均可从村庄选择")
+	check(catalog.entries.size() == 13, "登记村庄、五组战斗场、巡逻小路及无垠边野")
+	check(catalog.selectable_levels().size() == 7, "原五关、巡逻小路和无垠边野均登记为可选")
 	check(catalog.selectable_levels()[0].level_id == &"greyford_01", "首关稳定 ID")
 	check(catalog.find_level(&"does_not_exist") == null, "未知 ID 不回退成其他关卡")
 	for entry in catalog.entries:
@@ -75,10 +75,10 @@ func _run() -> void:
 	extra.level_id = &"test_only_second"
 	extra.sort_order = source.sort_order - 1
 	bad.entries.append(extra)
-	check(bad.selectable_levels().size() == 7, "表内新增普通关自动进入选择列表")
+	check(bad.selectable_levels().size() == 8, "表内新增普通关自动进入选择列表")
 	check(bad.selectable_levels()[0].level_id == &"test_only_second", "多关卡按排序值排列")
 	extra.enabled = false
-	check(bad.selectable_levels().size() == 6, "停用关卡不显示")
+	check(bad.selectable_levels().size() == 7, "停用关卡不显示")
 	var a := catalog.duplicate_battle_configs(source, false, "配置 A")
 	var b := catalog.duplicate_battle_configs(source, true, "配置 B")
 	check(a.layout != source.layout and b.layout != a.layout, "新建关卡的随机配置互相独立")

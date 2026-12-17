@@ -21,6 +21,27 @@ var _outline := PackedVector2Array()
 var _areas: Array[Rect2] = []
 var _dashes := PackedVector2Array()
 var _native_rings: Array[Dictionary] = []
+const CLUES:={
+	&"greyford_01": preload("res://art/field_clues/mist.svg"),
+	&"patrol_c02": preload("res://art/field_clues/patrol.svg"),
+	&"trade_road_02": preload("res://art/field_clues/road.svg")
+}
+
+func _draw_clue(i:int,done:bool) -> void:
+	var stage=runtime.field.level_id
+	var point:Vector2=runtime.targets[i]
+	var icon:Texture2D=CLUES.get(stage)
+	if icon==null or (stage==&"greyford_01" and not runtime._investigation()):
+		mark(point,"✓" if done else str(i+1),MINT if done else GOLD)
+		return
+	var base:=hint_anchor(point,0)
+	if not base.is_finite(): return
+	var near:bool=runtime.field.player.position.distance_to(point)<=runtime.USE_RADIUS
+	var tint:=Color.WHITE if not done else Color(0.7,1.0,0.88,0.56)
+	if near: tint.a*=0.55
+	hint_ink.draw_texture(icon,base.round()-Vector2(24,45),tint)
+	if not near or done:
+		draw_mark(hint_ink,base-Vector2(0,60),"✓" if done else str(i+1),MINT if done else GOLD)
 
 func _ready() -> void:
 	name = "WorldEventDisplay"
@@ -158,7 +179,7 @@ func _update_navigation(drawing: bool) -> void:
 	var other_pin := Vector2.INF
 	if is_instance_valid(field.boss_gate_hud) and field.boss_gate_hud.visible:
 		other_pin = field.boss_gate_hud.door_marker
-	var caption: String = runtime.offer_caption() if runtime.state == runtime.State.OFFERED else runtime.C.TITLES[runtime.kind]
+	var caption: String = runtime.offer_caption() if runtime.state == runtime.State.OFFERED else runtime.name_for_site()
 	# The local badge uses the projected hint layer below this shared guide.
 	# Offscreen navigation and the actionable F button stay on the guide itself.
 	guide.present(field, runtime.navigation_target(), caption, _last_action, 0.0, -LOCAL_MARK_HEIGHT, false, other_pin)
@@ -182,7 +203,7 @@ func _update_event_tracker(drawing: bool) -> void:
 		var origin := Vector2(32, occupied.end.y + 16.0)
 		if event_tracker.get("content_origin") != origin:
 			event_tracker.set("content_origin", origin)
-	var title: String = runtime.C.TITLES[runtime.kind]
+	var title: String = runtime.name_for_site()
 	var identity := "world-event:%d" % runtime.next_instance
 	if runtime.state == runtime.State.RESULT:
 		var lines: PackedStringArray = str(runtime.result).split(" · ", true, 1)
@@ -195,7 +216,7 @@ func _update_event_tracker(drawing: bool) -> void:
 		# Countdown and HP change without restarting the title/background.
 		detail += "   ·   耐久 %d%%   ·   坚守 %d 秒" % [ceili(runtime.objective_hp),
 			ceili(maxf(0.0, runtime.DEFEND_TIME - runtime.elapsed))]
-		objective = "守住目标"
+		objective = "守护药箱，优先拦截袭击者" if runtime.field.level_id==&"trade_road_02" else "守住物资"
 	event_tracker.call("present", title, objective, identity, false, detail, runtime.mastery_label())
 
 func _draw_world() -> void:
@@ -295,11 +316,25 @@ func _draw_hints() -> void:
 		return
 	if runtime.state != runtime.State.ACTIVE:
 		return
+	var here:Vector2=runtime.field.player.position
+	var sector:=-1
+	if runtime.kind==runtime.C.Kind.SECTORS:
+		sector=runtime.closest_pending(here,runtime.targets,true,INF)
+	var threat:Vector2=runtime.focus_enemy(here,sector)
+	if threat.is_finite() and (runtime.kind!=runtime.C.Kind.RECOVER or runtime.tokens.is_empty()):
+		var at:=hint_anchor(threat,70)
+		if at.is_finite():
+			var pin:=PackedVector2Array([at+Vector2(-6,-4),at+Vector2(0,1),at+Vector2(6,-4)])
+			hint_ink.draw_polyline(pin,DARK,5.0,true)
+			hint_ink.draw_polyline(pin,Color("#ffd374"),2.5,true)
 	match runtime.kind:
 		runtime.C.Kind.INTERACT, runtime.C.Kind.ALTARS, runtime.C.Kind.SECTORS:
 			for i in runtime.targets.size():
 				var done: bool = runtime.done[i]
-				mark(runtime.targets[i], "✓" if done else str(i + 1), MINT if done else GOLD)
+				if runtime.kind==runtime.C.Kind.INTERACT:
+					_draw_clue(i,done)
+				else:
+					mark(runtime.targets[i], "✓" if done else str(i + 1), MINT if done else GOLD)
 			if runtime.kind == runtime.C.Kind.ALTARS and not runtime.elite_live:
 				mark(center, "×", GOLD)
 		runtime.C.Kind.RECOVER:

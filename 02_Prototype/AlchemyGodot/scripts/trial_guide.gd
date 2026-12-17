@@ -148,9 +148,15 @@ func _process(delta):
 		card.visible = not blocked
 	if blocked: return
 	if field.combat and field.stage_active and field.level_id==&"greyford_01" and field.is_infinite_field() and field.town_done(&"c01_cleared") and field.profile_store.save.has_section_key("trial","starter") and not field.portal_ready:
-		hint("after_errand","这次跟着异变走","按 %s 看地图，完成不同区域的事件，寻找首领门。"%Keys.label("world_map"),7)
+		if not field.save.has_section_key("trial","spring"):
+			hint("spring_arrival","找一找冒黑泡的泉水","看左侧方位找到雾泉，靠近按 %s 查验。按 %s 查看手记。"%[Keys.label("interact"),Keys.label("journal")],7)
+		else: hint("after_errand","这次跟着异变走","按 %s 看地图，完成不同区域的事件，寻找首领门。"%Keys.label("world_map"),7)
+	if field.combat and field.stage_active and field.level_id==&"patrol_c02":
+		hint("patrol","沿巡逻小路找人","沿路前行。哨点出现后跟随方位，靠近按 %s。手记 [%s] 随时可查。"%[Keys.label("interact"),Keys.label("journal")],6)
 	if field.combat and field.stage_active and field.level_id==&"trade_road_02" and field.save.has_section_key("trial","starter") and not field.save.get_value("trial","road_visited",false):
-		hint("road_arrive","旧商路与受灾村庄 · 初探","去断层石堆取样，按 %s 调和。也可绕开蛛丝，找区域事件。"%Keys.label("alchemy"),7)
+		hint("road_arrive","旧商路与受灾村庄 · 初探","取石样后完成两处事件找首领，也可先回村。按 %s 查看手记。"%Keys.label("journal"),7)
+	if field.combat and field.stage_active and String(field.level_id) in ["manor_03","pilgrimage_04","capital_05"] and field.save.has_section_key("trial","starter"):
+		hint("route_"+String(field.level_id),field.level_catalog.find_level(field.level_id).display_name,"按 %s 找不同区域的事件，第 2–5 次完成时开门。按 %s 查进度。"%[Keys.label("world_map"),Keys.label("journal")],7)
 	if not field.combat:
 		var step := str(field._town_task_definition().get("id",""))
 		if step != "V01": dismiss("walk")
@@ -162,6 +168,8 @@ func _process(delta):
 				hint("walk","先去药屋看看","用 %s 移动，靠近队长按 %s 对话。" % [" ".join(keys),Keys.label("interact")],7)
 			"V02":
 				hint("ask","广场上有人在等药","跟着任务标记去问问村民，看看谁见过妈妈。")
+			"town_c02_gate": hint("patrol_out","队长整夜没回来","到东侧雾门选巡逻小路，找找调查小队留下的记号。",6)
+			"V05": hint("captain_home","药屋门前吵起来了","队长已经回村。去西北药屋门外听听大家在争什么。",6)
 			"town_c01_gate":
 				if not field.profile_store.save.get_value("trial","foraged",false) and field.profile_store.save.get_value("trial","starter","") != "":
 					hint("gate","去东边的雾门","按 %s 查看目的地。到格雷弗德外围找草药。" % Keys.label("interact"))

@@ -193,6 +193,30 @@ static func accept_entry(profile, run_id: String, planned: Array, prep: Dictiona
 	put(profile,data)
 	profile.save.set_value(SECTION,"draft",{})
 
+# Reclaim only paid slots. Field mixes and catalyst substitutions are temporary.
+static func _reclaim(profile, run_id:String, report:Dictionary, data:Dictionary) -> String:
+	if not report.get("reached_boss",false) and not report.get("boss",false) and int(report.get("events",0))<1:
+		return ""
+	if profile.save.get_value("entry","last_id","")!=run_id:
+		return ""
+	var paid:Variant=profile.save.get_value("entry","skill_copies",[])
+	if not paid is Array or paid.size()<3 or paid.size()>5:
+		return ""
+	var seen:Dictionary={}
+	for id in paid:
+		if not id is String or not SKILLS.SKILLS.has(id) or seen.has(id): return ""
+		seen[id]=true
+	var stock:Dictionary=profile.quality_skill_stock()
+	var gifted:Dictionary=data.get("gifted",{})
+	var names:=PackedStringArray()
+	for id in paid.slice(0,2 if paid.size()==5 else 1):
+		stock[id]=int(stock.get(id,0))+1
+		gifted[id]=int(gifted.get(id,0))+1
+		names.append(SKILLS.title(id))
+	data.gifted=gifted
+	profile.save.set_value("quality_skills","stock",stock)
+	return "留样入库："+"、".join(names)
+
 static func settle(profile, run_id: String, report: Dictionary) -> void:
 	var data := state(profile)
 	if run_id.is_empty() or data.get("last_settled","") == run_id:
@@ -201,6 +225,8 @@ static func settle(profile, run_id: String, report: Dictionary) -> void:
 	if entry.get("id","") != run_id:
 		return
 	var notes: Array = []
+	data.reclaim=_reclaim(profile,run_id,report,data)
+	if data.reclaim!="": notes.append(data.reclaim)
 	if report.get("safe",false) and (report.get("boss",false) or int(report.get("events",0)) > 0):
 		data.cycle = run_id
 		data.offers = []
