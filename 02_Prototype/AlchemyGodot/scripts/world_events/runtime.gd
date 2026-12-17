@@ -358,9 +358,27 @@ func _tick_interaction(delta: float) -> void:
 				if carrier_kills == Pressure.RECOVERY_ITEMS and tokens.is_empty():
 					finish(true)
 
-func closest_pending(at: Vector2, points: Array[Vector2], check_done := true) -> int:
+# Use the same pending list as the interaction. The compass keeps the event centre.
+func field_step(here:Vector2, key:String) -> Dictionary:
+	if state!=State.ACTIVE: return {}
+	if not interaction.is_empty(): return {"text":"正在"+("回收" if interaction.action=="recover" else "激活")+" · 站稳，移动会中断"}
+	var collect:=kind==C.Kind.RECOVER
+	if not collect and kind not in [C.Kind.INTERACT,C.Kind.ALTARS,C.Kind.SECTORS]: return {}
+	var points:=tokens if collect else targets
+	var i:=closest_pending(here,points,not collect,INF)
+	if i<0: return {}
+	var to:Vector2=points[i]-here
+	if kind==C.Kind.SECTORS:
+		if armed[i]: return {"text":"击败清剿区内的事件敌人"}
+		return {"text":"靠近清剿区","offset":to}
+	var item:="遗物" if collect else ("祭坛" if kind==C.Kind.ALTARS else "机关")
+	if to.length()<=USE_RADIUS:
+		return {"text":"停步按 %s %s%s · 站稳 3 秒"%[key,"回收" if collect else "激活",item]}
+	return {"text":item,"offset":to}
+
+func closest_pending(at: Vector2, points: Array[Vector2], check_done := true, radius:=USE_RADIUS+0.001) -> int:
 	var best := -1
-	var distance := USE_RADIUS + 0.001
+	var distance := radius
 	for i in points.size():
 		var d := points[i].distance_to(at)
 		if (not check_done or not done[i]) and d < distance:

@@ -233,8 +233,9 @@ func _process(delta: float) -> void:
 		return
 	var brewing: bool = is_instance_valid(field.brew) and field.brew.blocks_world()
 	_refresh_traveler(brewing)
+	var build = field.get("quality_battle")
+	var lines := PackedStringArray()
 	if field.workshop_combat:
-		var lines := PackedStringArray()
 		var kit = field.workshop_combat
 		if not kit.item.is_empty():
 			var label := String(kit.item.get("name", ""))
@@ -245,9 +246,20 @@ func _process(delta: float) -> void:
 			lines.append(label)
 		if not kit.tracking_text.is_empty():
 			lines.append(kit.tracking_text)
-		workshop_caption.text = "\n".join(lines)
-		workshop_caption.visible = not brewing and not field.ended
-	var build = field.get("quality_battle")
+	if build and field.trial_battle:
+		var effects:=PackedStringArray()
+		if build.seal>0:
+			var source:="封签" if build.spring!="clear" else ("苔膜" if build.planned.is_empty() else "封签与苔膜")
+			effects.append("%s 剩 %s"%[source,String.num(build.seal,1).trim_suffix(".0")])
+		if build.gate_brew=="reserve": effects.append("回春露 · 缺 24 生命时喝")
+		if build.gate_brew=="ward" and is_instance_valid(field.boss):
+			effects.append("凝甲 · 下次抵挡 14" if field.boss.ward_ready else "双药反应可凝甲")
+		elif build.gate_brew=="boil": effects.append("烈沸液 · 反应间隔 3 秒")
+		if is_instance_valid(field.boss) and field.boss.quenched: effects.append("淬火 · 下次双药 +24")
+		if build.spring=="spark": effects.append("泉水催化 +50%")
+		if not effects.is_empty(): lines.append("  /  ".join(effects))
+	workshop_caption.text = "\n".join(lines)
+	workshop_caption.visible = not brewing and not field.ended
 	$Bottom.visible = not brewing and build == null
 	$Notice.visible = not brewing
 	$Notice/Text.text = field.hint.text
@@ -261,11 +273,10 @@ func _process(delta: float) -> void:
 	$Boss.visible = boss_active
 	if $Boss.visible:
 		$Boss/Name.text = field.boss.display_name
-		# Keep the entrance countdown. The tactic is available on inspection,
-		# leaving only the title and percentage visible during normal play.
+		# The outskirts teach the attack cues without a hover gesture.
 		var hovered := get_viewport().gui_get_hovered_control()
 		var inspecting := hovered == $Boss or hovered == $Boss/Percentage
-		$Notice.visible = not brewing and (field.boss.preparation > 0.0 or inspecting)
+		$Notice.visible = not brewing and (field.boss.preparation > 0.0 or inspecting or field.boss.mist_hunt)
 		$Boss/Health.max_value = field.boss.max_hp
 		$Boss/Health.update_life(field.boss.entry.hp,true,seconds)
 		$Boss/Percentage.text = "%d%%" % ceili($Boss/Health.ratio * 100.0)
@@ -778,6 +789,10 @@ func open_panel(kind: String) -> void:
 			if not build.recipe.is_empty():
 				title.text = "%s共鸣 · %s" % [build.CATALOG.FAMILY_NAMES[build.recipe.family],build.recipe.label]
 				reaction.text = "%s\n%s" % [build.recipe.description,build.recipe.details]
+			elif field.trial_battle and field.save.has_section_key("trial","starter") and order.size()<5:
+				var details:=preload("res://scripts/trial_battle.gd").pair_summary(order,true)
+				title.text="双药反应 · 已触发 %d 次"%build.pair_hits if not details.is_empty() else "药剂搭配"
+				reaction.text=(details+"\n"+preload("res://scripts/trial_battle.gd").mix_rule(build.gate_brew=="boil") if not details.is_empty() else "魂针配迷雾可回血，火油配迷雾可蒸爆。")+"\n带满五招后改为炼金共鸣。"
 			else:
 				title.text = "共鸣空瓶 · %d / 5" % order.size()
 				reaction.text = "携带五个技能出战即可触发炼金共鸣。魔法弹不占出战槽。"

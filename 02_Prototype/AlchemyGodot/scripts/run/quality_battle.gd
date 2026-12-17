@@ -22,6 +22,14 @@ var active: Array[String] = []
 const FIELD_FORMULAS := ["sk_soul_needle","sk_fire_oil","sk_mist_flask","sk_brittle_mark","sk_magnesium_ribbon"]
 var field_mix: Array[String] = []
 var gate_brew := ""
+var pair_hits:=0
+var pair_counts:Dictionary={}
+var pair_heal:=0.0
+var sealed_waves:=0
+var absorbed:=0.0
+var ward_block:=0.0
+var seal:=0.0
+var spring:=""
 
 func prepare_field_sample(id:String) -> bool:
 	if id not in FIELD_FORMULAS or id in active or active.size()>=4 or field_mix.size()>=2:
@@ -311,6 +319,19 @@ func record_resonance(host: String, label: String, amount: float) -> void:
 
 func report_lines() -> PackedStringArray:
 	var lines := PackedStringArray()
+	var effects:=PackedStringArray()
+	if absorbed>0:
+		var source:="封签" if spring!="clear" else ("苔膜" if planned.is_empty() else "封签与苔膜")
+		effects.append("%s抵挡 %s"%[source,String.num(absorbed,1).trim_suffix(".0")])
+	if pair_hits>0:
+		var counts:=PackedStringArray()
+		for reaction in pair_counts:
+			counts.append("%s ×%d"%[reaction,pair_counts[reaction]])
+		if pair_heal>0: counts.append("实回 %s 生命"%String.num(pair_heal,1).trim_suffix(".0"))
+		effects.append("双药反应 %d 次"%pair_hits if counts.is_empty() else "  ".join(counts))
+	if ward_block>0: effects.append("凝甲抵挡 %s"%String.num(ward_block,1).trim_suffix(".0"))
+	if sealed_waves>0: effects.append("封住扇弹 %d 次"%sealed_waves)
+	if not effects.is_empty(): lines.append("  ·  ".join(effects))
 	var most := ""
 	for label in occurrences:
 		if most.is_empty() or int(occurrences[label]) > int(occurrences[most]):
@@ -325,11 +346,11 @@ func report_lines() -> PackedStringArray:
 			parts.append(str(REPORT_FORMAT.get(kind,str(kind)+" %.1f")) % totals[id][kind])
 		if not parts.is_empty():
 			var title := CATALOG.title(id)
-			lines.append("%s　%s" % [title if id in planned else "第五槽临时·"+title,"　".join(parts)])
+			lines.append("%s　%s" % [title if id in planned else ("野外调和·" if id in field_mix else "第五槽临时·")+title,"　".join(parts)])
 	return lines
 
 func snapshot() -> Dictionary:
-	return {"version":VERSION,"planned":planned.duplicate(),"field_mix":field_mix.duplicate(),"gate_brew":gate_brew,"elapsed":elapsed,"support_elapsed":support_elapsed,
+	return {"version":VERSION,"planned":planned.duplicate(),"field_mix":field_mix.duplicate(),"pair_hits":pair_hits,"pair_counts":pair_counts.duplicate(),"pair_heal":pair_heal,"sealed_waves":sealed_waves,"absorbed":absorbed,"spring":spring,"seal":seal,"gate_brew":gate_brew,"elapsed":elapsed,"support_elapsed":support_elapsed,
 		"beat":beat,"rewarded_level":rewarded_level,"last":last.duplicate(true),"window_left":window_left,
 		"totals":totals.duplicate(true),"occurrences":occurrences.duplicate(),"fusion_damage":fusion_damage,
 		"runes":runes.snapshot(),"effects":effects.snapshot(),"temporary_skill":temporary_skill,
@@ -351,7 +372,19 @@ func restore(state: Dictionary, level: int) -> void:
 	runes.set_borrowed_host("","")
 	rewarded_level = clampi(int(state.get("rewarded_level",level)),1,maxi(1,level))
 	field_mix.clear()
-	gate_brew = state.get("gate_brew","") if state.get("gate_brew","") in ["dew","boil"] else ""
+	pair_hits=maxi(0,int(state.get("pair_hits",0)))
+	pair_counts.clear()
+	var counts=state.get("pair_counts",{})
+	if counts is Dictionary:
+		for pair in preload("res://scripts/trial_battle.gd").PAIRS:
+			var amount:=clampi(int(counts.get(pair[2],0)),0,pair_hits)
+			if amount>0: pair_counts[pair[2]]=amount
+	pair_heal=clampf(float(state.get("pair_heal",0)),0.0,4.0*int(pair_counts.get("凝露",0)))
+	sealed_waves=maxi(0,int(state.get("sealed_waves",0)))
+	absorbed=clampf(float(state.get("absorbed",0.0)),0,34)
+	spring=state.get("spring","") if state.get("spring","") in ["clear","pure","spark"] else ""
+	seal=clampf(float(state.get("seal",0.0)),0.0,34.0)
+	gate_brew = state.get("gate_brew","") if state.get("gate_brew","") in ["dew","boil","reserve","ward"] else ""
 	for id in state.get("field_mix",[]):
 		if id in FIELD_FORMULAS and id not in planned and id not in field_mix and field_mix.size()<2 and field_mix.size()+planned.size()<4:
 			field_mix.append(id)

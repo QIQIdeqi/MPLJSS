@@ -640,8 +640,9 @@ func _ready() -> void:
 		record_greyford("run_start", {})
 	_install_dash_stamina(get_node_or_null("Interface/CombatHUD/Foot") if combat else null)
 	startup_complete = startup_error.is_empty()
-	if startup_complete and quality_battle and level_id in [&"greyford_01", &"greyford_01_boss"] and not town_done(&"c01_cleared") and has_node("/root/TrialGuide"):
-		trial_battle = preload("res://scripts/trial_battle.gd").new(get_node("/root/TrialGuide"))
+	if startup_complete and quality_battle and (level_id in [&"greyford_01", &"greyford_01_boss"] or (level_id in [&"trade_road_02",&"trade_road_02_boss"] and save.has_section_key("trial","starter"))) and has_node("/root/TrialGuide"):
+		# After the first clear keep the reaction clock, without replaying the tutorial.
+		trial_battle = preload("res://scripts/trial_battle.gd").new(null if town_done(&"c01_cleared") or level_id in [&"trade_road_02",&"trade_road_02_boss"] else get_node("/root/TrialGuide"))
 	if stage_active and startup_complete:
 		_flush_story_ui.call_deferred()
 
@@ -680,6 +681,8 @@ func _setup_quality_battle(state: Dictionary) -> void:
 	alchemy_system.skills.set_quality_run_state(quality_battle)
 	var actor_level := maxi(1, int(incoming_run.get("level", 1)))
 	quality_battle.restore(state, actor_level)
+	if incoming_run.is_empty() and level_id==&"greyford_01" and save.get_value("trial","seal",false) and not quality_battle.planned.is_empty():
+		quality_battle.seal=18.0
 	if incoming_run.is_empty():
 		var service := TALENT_SERVICE.new(profile_store)
 		talent_run.ranks = service.rank_snapshot()
@@ -1103,19 +1106,38 @@ func request_boss_gate() -> bool:
 	portal_dialog.dialog_text = "挑战%s？\n保留当前生命、已拾材料和能力；地面未拾物品离场清除。" % (target.boss_name if target else "Boss")
 	if quality_gathering and quality_gathering.errand:
 		portal_dialog.title = "挑战腐化之源"
-		portal_dialog.dialog_text = "当前 %d 级  ·  生命 %d  ·  建议 6 级以上、状态良好\n%s\n进入后保留生命和符文，未拾取的物品将消失。" % [level,ceili(hp),"可以取消，留在外围升级。" if level < 6 else "看到预警后向侧面闪避。"]
+		var tactic:="近身闪过冲锋可淬火，下次双药反应追加 24 点伤害。"
+		if level<3 and save.get_value("trial","retry",false) and quality_gathering.has_spring():
+			tactic="往雾泉走一趟，用雾苔过滤，能多挡 16 点伤害。"
+		elif level<3:
+			tactic="可以直接进。也可先试出双药反应，升到 3 级再来。"
+		elif "sk_fire_oil" in quality_battle.active and "sk_mist_flask" in quality_battle.active:
+			tactic="绕雾边铺油，引首领冲进火路，再横移。"
+		if not preload("res://scripts/trial_battle.gd").can_react(quality_battle.active) and level>=3:
+			tactic="橙线锁定时侧闪，躲过冲锋再靠近反击。"
+		portal_dialog.dialog_text = "当前 %d 级  ·  生命 %d / %d\n%s\n进入后保留生命和符文，未拾取的物品将消失。" % [level,ceili(hp),ceili(max_health()),tactic]
 		if hp < max_health()*0.75:
-			portal_dialog.dialog_text = "当前 %d 级  ·  生命 %d / %d  ·  建议 6 级以上\n可以先继续探索，拾取经验球，升级时回满生命。\n进入后保留当前生命和符文，未拾取的物品将消失。" % [level,ceili(hp),ceili(max_health())]
+			portal_dialog.dialog_text = "当前 %d 级  ·  生命 %d / %d  ·  生命偏低\n可以先继续探索，拾取经验球，升级时回满生命。\n进入后保留当前生命和符文，未拾取的物品将消失。" % [level,ceili(hp),ceili(max_health())]
 			print("GATE_LOW_HP ",portal_dialog.dialog_text)
 	if quality_gathering and quality_gathering.errand and quality_gathering.mix_available():
 		portal_dialog.dialog_text += "\n还能调和。可先继续探索，按 %s 补一招再进门。"%BINDINGS.label("alchemy")
 	elif quality_battle and quality_battle.active.size()==1 and "sk_mist_flask" in quality_battle.active and quality_gathering and quality_gathering.errand:
 		portal_dialog.dialog_text += "\n迷雾瓶偏控制。可先取消，在野外调和输出药剂。"
 	if gate_brew_button:
-		gate_brew_button.visible=quality_gathering!=null and quality_gathering.errand and quality_battle.gate_brew.is_empty()
+		gate_brew_button.visible=quality_gathering!=null and quality_gathering.errand and quality_battle.gate_brew.is_empty() and (hp<max_health() or save.get_value("trial","retry",false) or preload("res://scripts/trial_battle.gd").can_react(quality_battle.active))
 		if quality_battle and quality_battle.gate_brew!="":
-			portal_dialog.dialog_text+="\n"+("回春露已用，本次已恢复生命。" if quality_battle.gate_brew=="dew" else "烈沸液生效，双药反应间隔缩短至 3 秒。")
+			portal_dialog.dialog_text+="\n"+{"dew":"已喝下回春露。","reserve":"回春露已封存，首领战缺少 24 生命时自动喝一次。","ward":"凝甲露生效，双药反应可抵挡下一击的 14 点伤害。","boil":"烈沸液生效，8 秒内可接续双药，间隔 3 秒。"}[quality_battle.gate_brew]
+	if quality_gathering and quality_gathering.road and quality_gathering.mix_available():
+		portal_dialog.dialog_text+="\n石粉还够调一招。可先按 %s 调和，再来挑战。"%BINDINGS.label("alchemy")
+	if quality_gathering and quality_gathering.revisit:
+		if quality_battle.spring!="":
+			portal_dialog.dialog_text+="\n雾泉样本 · 双药反应可封住下一轮扇弹的第二击。"
+		if hp<max_health()*0.6:
+			portal_dialog.dialog_text+="\n生命偏低，可先拾经验球升级回满。"
+		portal_dialog.dialog_text+="\n"+("还能按 %s 调和，补好搭配再来。"%BINDINGS.label("alchemy") if quality_gathering.mix_available() else "注意扇弹，等余弹散尽再靠近。")
 	portal_dialog.popup_centered()
+	if quality_gathering and quality_gathering.errand and level<3 and save.get_value("trial","retry",false) and quality_battle.gate_brew.is_empty():
+		portal_dialog.get_cancel_button().grab_focus()
 	if not first_gate_confirm and level_id == &"greyford_01":
 		first_gate_confirm = true
 		record_greyford("gate_f", {"search_seconds": run_time - boss_gate_opened_at})
@@ -1388,6 +1410,8 @@ func _first_npc_notice(npc: Dictionary) -> Dictionary:
 	return {}
 
 func town_soldier_hint(short := false) -> String:
+	if save.get_value("trial","foraged",false):
+		return town_objective()
 	var npc: Dictionary = story_npcs.rows.get(String(TOWN_GUARD_ID), {})
 	return _story_notice_choice(_first_npc_notice(npc), short)
 
@@ -1408,6 +1432,9 @@ func _story_notice_text(row: Dictionary, short: bool) -> String:
 	return BINDINGS.story_hint(brief if short and not brief.is_empty() else str(row.get("text", "")))
 
 func show_town_locked_hint(id: StringName) -> void:
+	if id in [&"V03",&"V04"] and save.get_value("trial","foraged",false):
+		show_town_notice(town_objective())
+		return
 	var lines: PackedStringArray
 	match id:
 		&"V02":
@@ -1485,6 +1512,16 @@ func advance_town_dialogue() -> void:
 	else:
 		town_panel.show_page(active_dialogue.speakers[town_page], active_dialogue.lines[town_page])
 
+func _bundle_due() -> bool:
+	return save.get_value("trial","bundle",false) and not town_done(&"c01_cleared")
+
+func _water_due() -> bool:
+	return save.has_section_key("trial","spring") and not save.get_value("trial","reported",false) and not _bundle_due() and (not town_done(&"c01_cleared") or town_done(&"V04"))
+
+func _deliver_bundle() -> void:
+	save.set_value("trial","bundle",false)
+	save.set_value("trial","seal",true)
+
 func finish_town_dialogue(skipped: bool) -> void:
 	if active_dialogue == null:
 		return
@@ -1493,11 +1530,33 @@ func finish_town_dialogue(skipped: bool) -> void:
 	town_panel.hide()
 	town_escape_guard = 0.2
 	player.locked = false
+	if dialogue.id==&"spring_report":
+		if not _water_due(): return
+		var backup:Dictionary=profile_store.snapshot()
+		save.set_value("trial","reported",true)
+		if not _commit_story_change(backup,true):
+			show_town_notice("保存失败，请重新对话。")
+			return
+		show_town_notice("水情已告知 · 村民改喝井水了")
+		print("WATER_REPORTED")
+		return
+	if dialogue.id==&"herb_delivery":
+		if not _bundle_due(): return
+		var prior:Dictionary=profile_store.snapshot()
+		_deliver_bundle()
+		if not _commit_story_change(prior,true):
+			show_town_notice("药包还在，保存失败，请再试一次。")
+			return
+		show_town_notice("药包已交付 · 带成药出战可抵挡 18 点伤害",3.0)
+		print("BUNDLE_DELIVERED villager")
+		return
 	if town_done(dialogue.id):
 		return
 	var before: Dictionary = profile_store.snapshot()
 	var step: Dictionary = story_quest.active_avg_step()
 	var completed := story_quest.complete_avg_step(String(dialogue.id), "skip" if skipped else "natural")
+	if completed and dialogue.id==&"V03" and save.get_value("trial","bundle",false):
+		_deliver_bundle()
 	if not _commit_story_change(before, completed):
 		show_town_notice(_story_failure_text("保存失败，请重新对话。"))
 		return
@@ -1674,6 +1733,18 @@ func story_npc_interaction_options(npc: Dictionary) -> Array[Dictionary]:
 	return options
 
 func _press_story_npc(npc: Dictionary, dialogue: Resource) -> void:
+	if npc.get("id","")=="npc_villager_01" and _water_due():
+		var finding:String={"pure":"我蒸了一瓶水。看看瓶底，这些黑渣原来都在水里。","clear":"黑斑全贴在了苔膜上。水看着清了，石缝里还在冒黑泡。","spark":"药锅差点炸了！那水碰到两种药，就会突然沸起来。"}.get(save.get_value("trial","spring",""),"泉里还有黑斑。")
+		_begin_town_lines(_dialogue_adapter({"id":"spring_report","speakers":["莉莉塔","村民"],"lines":[finding,"我这就挨家说一声，先去井边打水。你也别一个人往泉底钻！"]},npc))
+		return
+	if npc.get("id","")=="npc_villager_01" and _bundle_due():
+		var report:=_dialogue_adapter({"id":"herb_delivery","speakers":["莉莉塔","村民","莉莉塔","村民"],
+			"lines":["药包配齐了。帮我给村东那几家捎过去，好吗？",
+			"总算等到了！药屋的封签还给你。出门带上封好的成药，能替你挡伤。",
+			"难怪我在路上调的那锅，回村就散了……咦，您袖口怎么也有黑斑？",
+			"这黑斑是打水时沾上的。你再去格雷弗德外围，能帮我看看那口雾泉吗？"]},npc)
+		_begin_town_lines(report)
+		return
 	var options := story_npc_interaction_options(npc)
 	if not options.is_empty() and options[0].id == "V04" and not town_done(&"V04"):
 		_dispatch_story_interaction(npc, options[0])
@@ -1761,13 +1832,20 @@ func _story_port_play_dialogue(action: Dictionary, context: Dictionary) -> Dicti
 	var npc: Dictionary = story_npcs.rows.get(String(dialogue.npc_id), {})
 	if npc.is_empty() or not _town_can_reach_npc(npc) or str(context.get("npc_id", npc.id)) != str(npc.id):
 		return STORY_EXECUTOR.result(STORY_EXECUTOR.BLOCKED, "请先靠近对话角色。")
+	if id==&"V03" and save.get_value("trial","bundle",false):
+		dialogue=dialogue.duplicate()
+		dialogue.speakers=PackedStringArray(["莉莉塔","队长"])+dialogue.speakers
+		dialogue.lines=PackedStringArray(["这包药请捎给村东那几家。泉水也有些古怪。","交给我。拿好药屋封签，带上工房成药就能挡伤。说说路上的事。"])+dialogue.lines
+	_begin_town_lines(dialogue)
+	return STORY_EXECUTOR.result(STORY_EXECUTOR.WAITING)
+
+func _begin_town_lines(dialogue:Resource) -> void:
 	if is_instance_valid(town_speech):
 		town_speech.clear()
 	active_dialogue = dialogue
 	player.locked = true
 	town_page = -1
 	advance_town_dialogue()
-	return STORY_EXECUTOR.result(STORY_EXECUTOR.WAITING)
 
 func _story_port_notice(action: Dictionary, context: Dictionary) -> Dictionary:
 	if _stage_story_ui(action, context):
@@ -1896,6 +1974,8 @@ func refresh_town_interaction_prompt() -> void:
 		elif options.size() == 1 and str(STORY_ACTION_CATALOG.button_action(options[0]).get("kind", "")) != "play_dialogue":
 			caption = TOWN_INTERACTION_PROMPT.registered_caption(options[0])
 			icon = _story_interaction_icon(options[0])
+	if npc_id==&"npc_villager_01" and _bundle_due(): caption="交药包"
+	if npc_id==&"npc_villager_01" and _water_due(): caption="告知水情"
 	var geometry := _town_interaction_anchor(npc_id, gate)
 	town_prompt.present(town_candidate, geometry.get("point", Vector2.INF), caption, icon, float(geometry.get("clearance", 24.0)))
 
@@ -1957,16 +2037,34 @@ func quest_ui_suppressed() -> bool:
 func _town_task_definition() -> Dictionary:
 	if combat:
 		return {}
-	var task := story_quest.active_step()
-	if task.get("id","") == "town_c01_gate" and save.get_value("trial","foraged",false):
-		task = task.duplicate()
-		task.title = "追查近郊异变"
-		task.description = "从东侧雾门出发，击败腐化之源。"
-		if not profile_store.has_crafted_skill("sk_mist_flask") and not profile_store.quality_skill_stock().has("sk_mist_flask") and profile_store.material_count("dew")>0 and profile_store.material_count("mist_moss")>0:
-			task.title="追查近郊异变"
-			task.description="从东侧雾门出发。可先按 %s 炼迷雾瓶。" % BINDINGS.label("alchemy")
-			task.optional_mist=true
-	return task
+	var task := story_quest.active_step().duplicate()
+	if _bundle_due():
+		return {"id":"herb_delivery","title":"药包已备好","description":"去广场找村民交药包。炼金材料留给自己。","target_id":"npc_villager_01"}
+	if _water_due() and (task.is_empty() or task.get("id")=="town_c01_gate"):
+		return {"id":"spring_report","title":"雾泉里的黑斑","description":"去广场告诉村民，别再喝雾泉的水。","target_id":"npc_villager_01"}
+	match task.get("id",""):
+		"V01": task.description="进西北药屋，找队长打听妈妈的下落。"
+		"V02": task.description="到屋外广场问问等药的村民。"
+		"V03": task.description="去东侧雾门旁，向队长报告异变。"
+		"V04": task.description="进西北药屋，靠近药台按 %s 听旧书说话。"%BINDINGS.label("interact")
+		"town_c01_gate":
+			task.description="东侧雾门 → 格雷弗德外围，采齐三份药材。"
+			if save.get_value("trial","foraged",false):
+				task.title="追查近郊异变"
+				task.description="东侧雾门 → 格雷弗德外围，击败腐化之源。"
+				task.optional_mist=not profile_store.has_crafted_skill("sk_mist_flask") and not profile_store.quality_skill_stock().has("sk_mist_flask") and profile_store.material_count("dew")>0 and profile_store.material_count("mist_moss")>0
+	if not task.is_empty() or not town_done(&"V04") or not save.has_section_key("trial","starter"):
+		return task
+	if not profile_store.has_crafted_skill("sk_thunder_salt"):
+		if profile_store.material_count("fire_powder")>0 and profile_store.material_count("dew")>0:
+			return {"id":"salt","title":"旧书的配方","description":"按 %s 打开工房，投入火粉和露水炼雷盐。"%BINDINGS.label("alchemy"),"target_id":"npc_raziel_bench"}
+		return {"id":"salt_supply","title":"旧书的配方","description":"工房追踪缺料，再从雾门去格雷弗德外围。","target_id":"gate"}
+	if not save.has_section_key("trial","spring"):
+		return {"id":"spring","title":"可选 · 雾泉的黑斑","description":"东侧雾门 → 格雷弗德外围，循方位查验雾泉。","target_id":"gate"}
+	if not save.get_value("trial","road_visited",false):
+		return {"id":"road_lead","title":"可选 · 探访旧商路","description":"东侧雾门 → 旧商路与受灾村庄，探索并结算。","target_id":"gate"}
+	return {}
+
 
 func _town_quest_target(task: Dictionary) -> Dictionary:
 	if task.is_empty() or combat:
@@ -2053,7 +2151,7 @@ func refresh_town_quest_direction() -> void:
 
 
 func town_objective() -> String:
-	var step: Dictionary = story_quest.active_step()
+	var step := _town_task_definition()
 	if not step.is_empty():
 		var description := str(step.get("description", ""))
 		return description if not description.is_empty() else str(step.get("title", ""))
@@ -2179,7 +2277,16 @@ func _physics_process(delta: float) -> void:
 		return
 	if boss:
 		hint.text = "准备 %d" % ceili(boss.preparation) if boss.preparation > 0 else boss.attack_hint() + "   ·   " + BINDINGS.label("dodge") + " 闪避"
+		var was_charged:bool=boss.spring_charge
+		var was_dash:bool=boss.first_encounter and boss.phase==boss.Phase.DASH
 		boss.advance(delta, player, hurt.bind(boss.body), burst, _reflect_enemy_shots, independent_field.boss_sweep)
+		if was_dash and not ended and boss.phase==boss.Phase.RECOVER and boss.dash_threat and not boss.dash_hit and not boss.quenched and preload("res://scripts/trial_battle.gd").can_react(quality_battle.active):
+			boss.quenched=true
+			_hero_receipt("闪过冲锋 · 药剂淬火",Color("#ffde83"),player.position)
+			print("QUENCH_READY ",boss_fight_seconds)
+		if was_charged and is_instance_valid(boss) and not boss.spring_charge:
+			quality_battle.sealed_waves+=1
+			_hero_receipt("雾泉封住第二击",Color("#93ffe5"),player.position)
 		boss.entry.windup = boss.windup_snapshot()
 		if ended or boss_death or boss.preparation > 0:
 			return
@@ -2361,8 +2468,11 @@ func on_world_event_completed(chunk: Vector2i, at: Vector2) -> bool:
 		# The first investigation uses the same event ledger, with no random gate roll.
 		boss_gate_progress.completed[chunk] = true
 		return false
+	var before := boss_gate_progress.completed.size()
 	if not boss_gate_progress.complete(chunk, at):
-		return false
+		if not quality_gathering or not quality_gathering.revisit or before!=1 or boss_gate_progress.completed.size()!=2:
+			return false
+		boss_gate_progress.gate_position=at
 	_open_event_gate(at)
 	return true
 
@@ -2652,7 +2762,8 @@ func start_boss_actor() -> void:
 	add_child(boss)
 	var definition = level_catalog.find_level(level_id) if level_catalog else null
 	boss.setup(actors, rng.randf() < 0.5, player.movement_bounds, definition.boss_style if definition else 0, definition.boss_name if definition else "腐化之源")
-	boss.first_encounter = level_id == &"greyford_01_boss" and save.has_section_key("trial","starter") and not town_done(&"c01_cleared")
+	boss.mist_hunt = level_id == &"greyford_01_boss" and save.has_section_key("trial","starter")
+	boss.first_encounter = boss.mist_hunt and not town_done(&"c01_cleared")
 	enemies.append(boss.entry)
 	update_camera(0.0)
 
@@ -3320,7 +3431,9 @@ func heal_player(amount: float) -> float:
 
 func _show_restored_health(amount: float, at: Vector2) -> void:
 	var message := "+%s" % String.num(amount, 1).trim_suffix(".0")
-	var tint := Color("#b3efad")
+	_hero_receipt(message,Color("#b3efad"),at)
+
+func _hero_receipt(message:String,tint:Color,at:Vector2) -> void:
 	if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view):
 		hd_view.world_view.show_combat_text(at, message, tint)
 	else:
@@ -3344,6 +3457,21 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 		var toward_attacker: Vector2 = player.position.direction_to(source.position) if is_instance_valid(source) else -knock_direction.normalized()
 		received = quality_battle.runes.absorb_damage(received, toward_attacker)
 		received = quality_battle.effects.incoming(received)
+	if quality_battle and quality_battle.seal>0 and received>0:
+		var blocked:=minf(quality_battle.seal,received)
+		received-=blocked
+		quality_battle.seal-=blocked
+		quality_battle.absorbed+=blocked
+		var protection:="封签" if quality_battle.spring!="clear" else ("苔膜" if quality_battle.planned.is_empty() else "封签与苔膜")
+		_hero_receipt("%s 挡下 %s"%[protection,String.num(blocked,1).trim_suffix(".0")],Color("#ffdc89"),player.position)
+		print("SEAL_BLOCK ",blocked," left ",quality_battle.seal)
+	if received>0 and is_instance_valid(boss) and boss.ward_ready and quality_battle and quality_battle.gate_brew=="ward":
+		boss.ward_ready=false
+		var guard:=minf(received,14.0)
+		quality_battle.ward_block+=guard
+		received-=guard
+		_hero_receipt("凝甲挡下 %s"%String.num(guard,1).trim_suffix(".0"),Color("#a2eafa"),player.position)
+		print("WARD_BLOCK ",guard)
 	var previous_hp := hp
 	hp = maxf(0.0, hp - received)
 	var incoming: Vector2 = player.position.direction_to(source.position) if is_instance_valid(source) else -knock_direction.normalized()
@@ -3365,6 +3493,12 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 		player.show_hurt()
 	elif is_instance_valid(contact_feedback):
 		contact_feedback.blocked(incoming)
+	if hp>0 and hp<previous_hp and stage_is_boss and quality_battle and quality_battle.gate_brew=="reserve" and max_health()-hp>=24.0:
+		quality_battle.gate_brew="dew"
+		var restored:=heal_player(24.0)
+		_hero_receipt("回春露 +%s"%String.num(restored,1).trim_suffix(".0"),Color("#a1ffd6"),player.position)
+		record_greyford("reserve_used",{"gain":restored})
+		print("RESERVE_USED ",restored)
 	if hp <= 0 and _talent_revive():
 		return true
 	if hp <= 0:
@@ -3755,11 +3889,11 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 	damage = apply_skill_vulnerability(entry, damage)
 	if trial_battle and save.has_section_key("trial","starter"):
 		damage += trial_battle.react(self,entry,String(cast.get("skill_id","")))
-		if entry.get("boss",false) and is_instance_valid(boss) and boss.first_encounter and boss.phase==boss.Phase.RECOVER and boss.shots.is_empty() and player.position.distance_to(boss.body.position)<=220.0:
+		if entry.get("boss",false) and is_instance_valid(boss) and boss.mist_hunt and boss.phase==boss.Phase.RECOVER and boss.shots.is_empty() and player.position.distance_to(boss.body.position)<=220.0:
 			damage*=1.5
 			if not trial_battle.shown.has("opening"):
 				trial_battle.shown.opening=true
-				show_pickup_notice("抓住喘息！近身伤害提高 50%")
+				_hero_receipt("喘息反击 +50%",Color("#ffdf87"),player.position)
 				print("MIST_OPENING ",boss_fight_seconds)
 	var body: Node2D = entry.body
 	var before := float(entry.hp)
@@ -4124,12 +4258,33 @@ func finish(victory: bool) -> void:
 	_finish_combat_run(victory)
 
 ## Shared campaign return flow, also used by independently streamed Boss arenas.
+var _first_road_visit:=false
+
+func _return_objective() -> String:
+	if not save.has_section_key("trial","starter"): return ""
+	if _first_road_visit and save.get_value("trial","reported",false): return " · 旧商路初探完成，无需交接"
+	if not town_done(&"V03") and (town_done(&"c01_cleared") or town_first_clear):
+		return " · 回村找东侧雾门旁的队长报告"
+	if _bundle_due(): return " · 回村找广场村民交药包"
+	if _water_due(): return " · 回村向广场村民报告水情"
+	if town_done(&"V03") and not town_done(&"V04"): return " · 回西北药屋检查药台"
+	if town_done(&"V04"):
+		if not profile_store.has_crafted_skill("sk_thunder_salt"): return " · 回村在工房炼雷盐"
+		if not save.has_section_key("trial","spring"): return " · 可去格雷弗德外围查验雾泉"
+		if not save.get_value("trial","road_visited",false): return " · 可从雾门探访旧商路"
+	return ""
+
 func _finish_combat_run(victory: bool) -> void:
 	if ended:
 		return
 	run_victory = victory
+	if level_id in [&"trade_road_02",&"trade_road_02_boss"] and save.has_section_key("trial","starter") and not save.get_value("trial","road_visited",false):
+		_first_road_visit=true
+		save.set_value("trial","road_visited",true)
 	if not victory and is_instance_valid(boss) and boss.first_encounter and hp<=0:
 		save.set_value("trial","retry",true)
+		save.set_value("trial","mist_losses",int(save.get_value("trial","mist_losses",0))+1)
+		save.set_value("trial","last_boss_left",clampi(ceili(100.0*boss.entry.hp/boss.max_hp),1,100))
 	town_first_clear = victory and level_id == &"greyford_01_boss" and town_done(&"V02")
 	ended = true
 	if is_instance_valid(level_feedback):
@@ -4176,15 +4331,23 @@ func _finish_combat_run(victory: bool) -> void:
 	summary.get_node("Title").text = "%s已击败" % boss.display_name if victory else "试炼结束"
 	summary.get_node("Materials").text = "\n".join(lines)
 	summary.get_node("Status").text = "已结算 %d 金币" % coins if saved else _story_failure_text("保存失败，本局收益已保留。")
+	if saved and quality_battle and save.get_value("trial","seal",false) and not quality_battle.planned.is_empty() and level_id in [&"greyford_01",&"greyford_01_boss"]:
+		summary.get_node("Status").text+="  ·  封签抵挡 %.1f"%clampf(18.0+(16.0 if quality_battle.spring=="clear" else 0.0)-quality_battle.seal,0,18)
 	if saved and level_id == &"greyford_01_boss" and not town_done(&"c01_cleared") and is_instance_valid(boss):
 		summary.get_node("Title").text = "腐化之源还剩 %d%% 生命" % ceili(100.0 * boss.entry.hp / boss.max_hp)
-		var plan := "再出门可直接调和两次，等首领喘息时靠近增伤。"
+		var plan:="空手出门按 %s，可直接选两招。门前能封存回春露。"%BINDINGS.label("alchemy")
 		if boss.entry.hp<=boss.max_hp*0.1:
-			plan="只差一点！再出门可连调两招，门前取露可回血。"
-		if quality_battle and quality_battle.active.size()<=1:
-			plan="空手出门也能按 %s 连调两招，不必再等 3 级。"%BINDINGS.label("alchemy")
+			plan="只差一点！再战前封存回春露，受伤时自动喝。"
+		elif boss.counters>0:
+			plan="已淬火反击 %d 次。再试试魂针配迷雾，边打边回血。"%boss.counters if "sk_soul_needle" not in quality_battle.active else "已淬火反击 %d 次。门前还能封存回春露。"%boss.counters
+		elif "sk_soul_needle" not in quality_battle.active:
+			plan="再出门按 %s 选魂针＋迷雾，触发凝露回血。"%BINDINGS.label("alchemy")
+		if int(save.get_value("trial","mist_losses",0))>=2 and quality_battle.gate_brew!="ward":
+			plan="再战可在门前选凝甲露，双药反应能抵挡伤害。"
 		summary.get_node("Status").text += "\n"+first_boss_tip+"\n"+plan
 		print("FIRST_BOSS_RETRY ",first_boss_tip," ",plan)
+	if saved:
+		summary.get_node("Status").text += _return_objective()
 	ENTRY_RESULTS.close_run(summary, level_id, material_kinds)
 	$Interface/RunSettlement.show()
 
@@ -4226,8 +4389,9 @@ func request_victory_return() -> void:
 		battle_summary.return_requested.connect(leave_run)
 		battle_summary.cancel_requested.connect(_cancel_victory_return)
 		add_child(battle_summary)
+	var follow_up:=_return_objective()
 	battle_summary.present({"boss_name":boss.display_name, "kills":rows, "total_kills":kills,
 		"reactions":quality_battle.report_lines() if quality_battle else PackedStringArray(),
 		"boss_seconds":boss_fight_seconds, "materials":materials, "total_materials":ledger.total(),
-		"status":"已结算 %d 金币" % coins if run_rewards_saved else _story_failure_text("保存失败，本局收益已保留。")})
+		"status":("已结算 %d 金币" % coins)+follow_up if run_rewards_saved else _story_failure_text("保存失败，本局收益已保留。")})
 	ENTRY_RESULTS.victory(battle_summary, level_id)

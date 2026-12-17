@@ -62,7 +62,14 @@ var _pixel_cast := false
 var _idle_time := 0.0
 var _release_left := 0.0
 var art_scale := 86.0 / ART.get_height()
+var spring_charge:=false
+var mist_hunt := false
 var first_encounter := false
+var dodge_side:=Vector2.ZERO
+var dash_threat:=false
+var quenched:=false
+var counters:=0
+var ward_ready:=false
 var boss_style := 0
 var display_name := "腐化之源"
 var max_hp := MAX_HP
@@ -226,7 +233,7 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 	art.flip_h = aim.x < 0.0
 	match phase:
 		Phase.AIM_DASH:
-			lock_aim(0.38 if first_encounter else 0.6)
+			lock_aim(0.25 if mist_hunt or first_encounter else 0.6)
 			if elapsed >= 1.0:
 				phase = Phase.DASH
 				dash_remaining = attack_distance()
@@ -250,24 +257,28 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 			if collision or next != before + movement or dash_remaining <= 0.0:
 				recover()
 		Phase.AIM_FAN:
-			lock_aim(0.65 if first_encounter else 0.95)
+			lock_aim(0.65 if mist_hunt or first_encounter else 0.95)
 			if elapsed >= 1.25:
 				fire()
-				if boss_style in [2, 4] or (first_encounter and entry.hp>max_hp*0.6):
+				if spring_charge:
+					spring_charge=false
+					print("SPRING_CANCEL_SECOND_FAN")
+					recover()
+				elif boss_style in [2, 4] or (first_encounter and entry.hp>max_hp*0.6):
 					recover()
 				else:
 					phase = Phase.SECOND_FAN
 					elapsed = 0.0
 					locked = false
 		Phase.SECOND_FAN:
-			lock_aim(0.28 if first_encounter else 0.5)
+			lock_aim(0.28 if mist_hunt or first_encounter else 0.5)
 			if elapsed >= 0.8:
 				fire()
 				recover()
 		Phase.RECOVER:
 			var ordinary_rest := 1.45 if boss_style == 1 else (2.0 if boss_style == 2 else 1.0)
-			if first_encounter and boss_style==0:
-				ordinary_rest=1.75
+			if (mist_hunt or first_encounter) and boss_style==0:
+				ordinary_rest=2.15 if not next_dash and not dash_hit else 1.75
 			var rest := (0.45 if dash_chain == 0 else 1.5) if boss_style == 3 else ordinary_rest
 			if elapsed >= rest:
 				if boss_style == 3 and dash_chain == 0:
@@ -325,6 +336,10 @@ func start_attack() -> void:
 func lock_aim(at: float) -> void:
 	if elapsed >= at and not locked:
 		locked = true
+		if first_encounter and phase==Phase.AIM_DASH:
+			dash_threat=target.distance_to(body.position)<=attack_distance()+DASH_CONTACT_RADIUS
+			dodge_side=aim.orthogonal()
+			if dodge_side.dot(travel_bounds.get_center()-target)<0: dodge_side=-dodge_side
 		attack_token += 1
 		play(LOCK)
 
@@ -366,12 +381,19 @@ func attack_distance() -> float:
 	return 300.0 if boss_style == 3 else DASH_DISTANCE
 
 func attack_hint() -> String:
-	if first_encounter:
+	if mist_hunt or first_encounter:
 		match phase:
 			Phase.AIM_DASH, Phase.DASH:
-				return "橙线锁定，向两侧闪避" if locked else "冲锋蓄力，先往侧面走"
+				if not locked: return "冲锋蓄力，先往侧面走"
+				if first_encounter and not dodge_side.is_zero_approx():
+					var bearing:=["右","右下","下","左下","左","左上","上","右上"][posmod(roundi(dodge_side.angle()*4/PI),8)] as String
+					return "橙线已定 · 向%s侧闪"%bearing
+				if absf(aim.x)>absf(aim.y)*1.5: return "橙线已定 · 往上或下闪"
+				if absf(aim.y)>absf(aim.x)*1.5: return "橙线已定 · 往左或右闪"
+				return "橙线已定 · 横穿橙线闪避"
 			Phase.AIM_FAN:
-				return "双轮扇弹 · 还会再射一次" if entry.hp<=max_hp*0.6 else "扇形弹 · 跑出蓝线"
+				if spring_charge: return "雾泉反应 · 第二轮已封住"
+				return "双轮扇弹 · 还会再射一次" if not first_encounter or entry.hp<=max_hp*0.6 else "扇形弹 · 跑出蓝线"
 			Phase.SECOND_FAN:
 				return "第二轮 · 继续横移"
 			Phase.RECOVER:

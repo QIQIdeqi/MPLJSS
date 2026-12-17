@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="冒牌炼金术士 · 雾径试炼 V0.2.5"
+config/name="冒牌炼金术士 · 雾泉手记 V0.2.7.3"
 config/version="0.2.5"
 run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7")

@@ -375,6 +375,10 @@ func _update_tip() -> void:
 			heading = "空瓶"
 			detail = "出战技能 %d / 5"%_ids.size()
 			body = "携带五个技能出战后，瓶中才会产生炼金共鸣。"
+			if is_instance_valid(_world) and _world.get("trial_battle") and _world.save.has_section_key("trial","starter"):
+				var pairs:=preload("res://scripts/trial_battle.gd").pair_summary(_ids)
+				heading="双药 · "+pairs if pairs!="" else "药剂搭配"
+				body=preload("res://scripts/trial_battle.gd").mix_rule(_battle.gate_brew=="boil") if pairs!="" else "试试魂针配迷雾。带满五招后改为共鸣。"
 		else:
 			heading = str(_recipe.label)
 			detail = SKILLS.FAMILY_NAMES[_recipe.family]+"共鸣"

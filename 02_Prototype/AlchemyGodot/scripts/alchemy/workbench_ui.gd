@@ -330,6 +330,8 @@ func close() -> void:
 	audio.stop()
 	if was_open and field != null:
 		field.town_escape_guard = 0.2
+		if field.has_method("_water_due") and field._water_due() and field.town_done(&"V04"):
+			field.show_town_notice("出药屋，沿标记去广场告诉村民水情。" if field.cottage.interior_t>0 else "去广场告诉村民水情。",3.0)
 
 func _pick_tray(i: int) -> void:
 	selected_tray = -1 if selected_tray == i else i
@@ -524,6 +526,8 @@ func _change_stage(next: String) -> void:
 		followup.create_tween().tween_property(followup,"modulate:a",1.0,0.22).from(0.0)
 	if stage == "receipt":
 		%Return.text = "收好成品" if is_instance_valid(lesson) and lesson.recipe == selected_skill else "返回配方"
+		if receipt.learned and selected_skill=="sk_thunder_salt" and is_instance_valid(lesson) and lesson.recipe==selected_skill and field.has_method("_water_due") and field._water_due():
+			%Return.text="收好雷盐，去广场"
 		if not receipt.learned and is_instance_valid(lesson) and lesson.recipe==selected_skill:
 			%Return.text="再试一炉" if FORGE.preview(profile,selected_skill).get("ready",false) else "关闭工房"
 	if stage == "play":

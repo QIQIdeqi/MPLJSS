@@ -149,6 +149,8 @@ func _process(delta):
 	if blocked: return
 	if field.combat and field.stage_active and field.level_id==&"greyford_01" and field.is_infinite_field() and field.town_done(&"c01_cleared") and field.profile_store.save.has_section_key("trial","starter") and not field.portal_ready:
 		hint("after_errand","这次跟着异变走","按 %s 看地图，完成不同区域的事件，寻找首领门。"%Keys.label("world_map"),7)
+	if field.combat and field.stage_active and field.level_id==&"trade_road_02" and field.save.has_section_key("trial","starter") and not field.save.get_value("trial","road_visited",false):
+		hint("road_arrive","旧商路与受灾村庄 · 初探","去断层石堆取样，按 %s 调和。也可绕开蛛丝，找区域事件。"%Keys.label("alchemy"),7)
 	if not field.combat:
 		var step := str(field._town_task_definition().get("id",""))
 		if step != "V01": dismiss("walk")

@@ -28,6 +28,8 @@ var _scroller := ScrollContainer.new()
 var _resume := {}
 var _first_route := false
 var _ignore_double := false
+var _mission := {}
+var _spring_available := false
 
 @onready var panel: Control = $Panel
 @onready var gate: Control = $Panel/Destinations
@@ -88,7 +90,7 @@ func _create_gate() -> void:
 	var divider := ColorRect.new()
 	ATLAS.put(gate,divider,Rect2(571,555,703,1))
 	divider.color = Color("b4824a")
-	_story = ATLAS.label(gate,Rect2(556,175,150,38),"◆  近郊采药",18,F.HONEY,true)
+	_story = ATLAS.label(gate,Rect2(556,175,218,38),"",18,F.HONEY,true)
 	_story.add_theme_stylebox_override("normal",F.box(Color("352010eb"),F.BRASS,5))
 
 
@@ -117,6 +119,10 @@ func open() -> void:
 		selected_level = StringName(_resume.get("entry_level",""))
 	elif _first_route:
 		selected_level = &"greyford_01"
+	elif field and field.has_method("_town_task_definition"):
+		match field._town_task_definition().get("id",""):
+			"road_lead": selected_level=&"trade_road_02"
+			"spring","salt_supply": selected_level=&"greyford_01"
 	visible = true
 	_fit_panel()
 	build_ui()
@@ -129,7 +135,22 @@ func open() -> void:
 	_focus_destination()
 
 
+func _badge(id: StringName) -> String:
+	if _resume.get("entry_level","") == String(id):
+		return "继续本局"
+	if id == &"greyford_01":
+		if _spring_available:
+			return "可选 · 查验雾泉"
+		if _first_route:
+			return "追查腐化之源" if profile and profile.save.get_value("trial","foraged",false) else "采集草药"
+	if id == &"trade_road_02" and _mission.get("id") == "road_lead":
+		return "可选 · 探访旧商路"
+	return ""
+
+
 func build_ui() -> void:
+	_mission = field._town_task_definition() if field and field.has_method("_town_task_definition") else {}
+	_spring_available = profile and profile.save.has_section_key("trial","starter") and not profile.save.has_section_key("trial","spring") and (not _first_route or profile.save.get_value("trial","foraged",false))
 	for item in level_list.get_children():
 		item.free()
 	level_buttons.clear()
@@ -147,6 +168,12 @@ func build_ui() -> void:
 		b.gui_input.connect(_level_input.bind(id))
 		b.draw.connect(_draw_destination.bind(b,id,_title(entry),_picture(entry)))
 		level_buttons[id] = b
+		var badge := _badge(id)
+		if not badge.is_empty():
+			var mark := ATLAS.label(b,Rect2(110,39,196,24),"◆  "+badge,15,Color("8be8ef") if "雾泉" in badge else F.GOLD)
+			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			mark.modulate.a = 0.45
+			mark.create_tween().tween_property(mark,"modulate:a",1.0,0.6)
 	if not level_buttons.has(selected_level):
 		selected_level = levels[0].level_id if not levels.is_empty() else &""
 	skill_page.load_inventory(profile)
@@ -220,8 +247,13 @@ func _refresh_selection() -> void:
 			_:
 				var intro: String = entry.description.get_slice("。",0)
 				destination_description.text = intro + "。完成世界事件，开启首领传送阵。"
-	_story.visible = resuming or (_first_route and selected_level == &"greyford_01")
-	_story.text = "◆  可继续本局" if resuming else "◆  近郊采药"
+	var badge := _badge(selected_level)
+	_story.visible = not badge.is_empty()
+	_story.text = "◆  "+badge
+	if selected_level == &"greyford_01" and _spring_available and not resuming:
+		destination_description.text = "跟随雾泉方位与步数，查验黑斑，回村告诉村民。\n也可完成世界事件，开启首领传送阵。"
+	elif selected_level == &"trade_road_02" and _mission.get("id") == "road_lead" and not resuming:
+		destination_description.text = "在断层石堆取样，野外能再调一招。\n可带样本撤离，或完成事件寻找首领。"
 	_update_footer()
 
 
@@ -249,14 +281,29 @@ func _update_footer() -> void:
 		var count: int = skill_page.draft.size()
 		var cost := "出发时每招消耗 1 份，共 %d 份。本局可反复施放。" % count if count else "未携带技能，使用魔法弹，不消耗库存。"
 		var route := "前往%s" % destination_title.text
+		if skill_page.missing.is_empty():
+			var badge := _badge(selected_level)
+			route += "　"+(badge if badge else ("击败任意首领即可结算" if selected_level == &"greyford_wilds" else "完成世界事件，开启首领传送阵"))
 		if not skill_page.missing.is_empty():
 			route += "　缺货，已移出本次编成：" + "、".join(skill_page.missing)
+		if selected_level in [&"greyford_01",&"trade_road_02"] and profile and profile.save.has_section_key("trial","starter") and count<5:
+			var pairs:=preload("res://scripts/trial_battle.gd").pair_summary(skill_page.draft)
+			if pairs!="":
+				cost+="  ·  双药反应："+pairs
+			elif count<4:
+				cost+="  ·  出门按 %s 可调和。"%preload("res://scripts/settings/controls.gd").label("alchemy")
 		feedback.text = route + "\n" + cost
 		if not _resume.is_empty():
 			feedback.text += "　新局将结束上次出战。"
 	else:
 		confirm_button.text = "选择技能   ›"
-		feedback.text = "◆  首次采药需通关格雷弗德外围。" if _first_route else "◆  双击目的地，可直接选择技能。"
+		feedback.text = "◆  双击目的地，可直接选择技能。"
+		if _mission.get("target_id","") != "" and _mission.get("target_id") != "gate":
+			feedback.text = "村内待办  ·  "+str(_mission.get("description",""))
+		elif _spring_available and selected_level==&"greyford_01":
+			feedback.text = "格雷弗德外围  ·  雾泉可提炼护膜、材料或强化双药反应，任选其一。"
+		elif _mission.get("id") == "road_lead":
+			feedback.text = "可选  ·  前往「旧商路与受灾村庄」探路，或自由选择目的地。"
 		if not _resume.is_empty():
 			feedback.text = "上次出战尚未结束。选回原关卡可继续本局。"
 	confirm_button.modulate.a = 0.52 if confirm_button.disabled else 1.0
@@ -374,6 +421,6 @@ func _draw_destination(b: Button, id: StringName, title: String, image: Texture2
 	if image:
 		b.draw_texture_rect(image,Rect2(16,13,76,46),false)
 		b.draw_rect(Rect2(16,13,76,46),F.BRASS,false,1)
-	ATLAS.text(b,Vector2(110,36),title,20,F.HONEY if chosen else F.PAPER,HORIZONTAL_ALIGNMENT_LEFT)
+	ATLAS.text(b,Vector2(110,36 if _badge(id).is_empty() else 23),title,20,F.HONEY if chosen else F.PAPER,HORIZONTAL_ALIGNMENT_LEFT)
 	if chosen:
 		ATLAS.text(b,Vector2(b.size.x-23,34),"›",30,F.GOLD)

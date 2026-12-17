@@ -25,10 +25,15 @@ func _process(delta: float) -> void:
 func _update_town(town) -> Control:
 	var profile = town.profile_store
 	var bench = town.workbench_ui
+	if town._bundle_due() or (town._water_due() and town.town_done(&"V04") and not (is_instance_valid(bench) and bench.visible)):
+		_show("")
+		return null
 	if not town.town_done(&"c01_cleared"):
 		if not town.quest_ui_suppressed() and profile.save.get_value("trial","foraged",false):
-			if town._town_task_definition().get("optional_mist",false):
-				_show("mist","试试露水和雾苔？","按 %s 开工房炼迷雾瓶，也可以直接出发，在野外调和。"%preload("res://scripts/settings/controls.gd").label("alchemy"))
+			if town._water_due():
+				_show("water","泉水的消息","到广场告诉村民水里有黑斑，再出发追查腐化之源。")
+			elif town._town_task_definition().get("optional_mist",false):
+				_show("mist","封一瓶带走？","%s 工房可存药。带成药出战可挡 18 点伤害，也可直接出发。"%preload("res://scripts/settings/controls.gd").label("alchemy"))
 			else:
 				_show("hunt","采药委托已完成","去东侧雾门追查腐化之源。药用完也能出发，在野外调和。")
 		else:
@@ -50,15 +55,17 @@ func _update_town(town) -> Control:
 	elif not town.town_done(&"V04"):
 		_show("book", "药屋里的声音", "回西北药屋，靠近药台按 %s 听魔法书说话。暂时别开工房。" % preload("res://scripts/settings/controls.gd").label("interact"))
 	elif learned:
-		if profile.quality_skill_stock().has(SALT):
+		if profile.save.get_value("trial","reported",false):
+			_show("")
+		elif profile.quality_skill_stock().has(SALT):
 			if profile.quality_loadout().has(SALT):
-				_show("salt_ready", "雷盐已装好", "去东侧雾门再试一局。遇见精英时，留意从天而降的雷光。")
+				_show("salt_ready", "雷盐已装好", "去格雷弗德外围找雾泉。遇见精英时，留意从天而降的雷光。")
 			else:
-				_show("salt_pack", "让雷盐上场", "到雾门装入雷盐。下次出发，完成不同区域的事件寻找首领门。")
+				_show("salt_pack", "让雷盐上场", "到雾门装入雷盐。选格雷弗德外围，沿方位提示找雾泉。")
 		else:
-			_show("known", "配方已经记下", "再去近郊收集火粉与露水，就能补充雷盐。")
+			_show("known", "配方已经记下", "格雷弗德外围的雾泉能蒸出露水和雾苔。循方位找找看。")
 	elif profile.material_count("fire_powder") < 1 or profile.material_count("dew") < 1:
-		_show("short", "还差一点材料", "在工房追踪缺少的火粉或露水，再去近郊补齐。")
+		_show("short", "还差一点材料", "在工房追踪缺少的火粉或露水，去格雷弗德外围补齐。")
 	else:
 		_show("forge", "第一炉有魔法书照看", "打开工房，跟随金框投料。这一炉雷盐必成。")
 	return null
