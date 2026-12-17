@@ -2,22 +2,21 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b3wvvtkh6qld4"
-path="res://.godot/imported/obsidian_impact.png-e606344cdbdc0169baca8f82abc15468.ctex"
+uid="uid://b5j05dkydgkac"
+path="res://.godot/imported/ice_seal.png-45b4f5c6ad4c0a14b89dd188b4fb9c1a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/vfx/family/crystal/obsidian_impact.png"
-dest_files=["res://.godot/imported/obsidian_impact.png-e606344cdbdc0169baca8f82abc15468.ctex"]
+source_file="res://art/vfx/pixelfx_ice_wind/ice_seal.png"
+dest_files=["res://.godot/imported/ice_seal.png-45b4f5c6ad4c0a14b89dd188b4fb9c1a.ctex"]
 
 [params]
 
 compress/mode=0
 compress/high_quality=false
-compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
@@ -26,8 +25,6 @@ compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=false
 mipmaps/limit=-1
-mipmaps/preserve_alpha_test_coverage=false
-mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
 roughness/src_normal=""
 process/channel_remap/red=0

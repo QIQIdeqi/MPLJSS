@@ -47,7 +47,7 @@ const ABILITIES := [
 	{
 		"id": "echo", "effect_type": "echo", "name": "回响符文", "trait": "留印接力",
 		"desc": "在一名敌人头顶留下回响印。另一项技能直接打伤它时，消耗印记并缩短留印技能的冷却。",
-		"skills": ["sk_blast_flask", "sk_brittle_mark", "sk_gravity_stone", "sk_obsidian_blade", "sk_mercury_ring", "sk_wind_flask",
+		"skills": ["sk_blast_flask", "sk_brittle_mark", "sk_gravity_stone", "sk_mercury_ring", "sk_wind_flask",
 			"sk_ember_flail", "sk_iceland_prism", "sk_geode_jaws", "sk_shadow_shuttle",
 			"combo_furnace", "combo_opening_counter", "combo_rewind_anchor", "combo_polarizer", "combo_copy_film"],
 	},

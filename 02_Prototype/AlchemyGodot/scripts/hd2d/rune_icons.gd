@@ -6,6 +6,7 @@ const DIRECTION := preload("res://scripts/hd2d/art_direction.gd")
 const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
 const BOLT := "res://art/hd2d/runes/bolt.png"
 const SHEET := "res://art/hd2d/runes/runes.png"
+const CHAIN := preload("res://art/hd2d/runes/kill_chain.svg")
 const ORDER := [
 	"split", "quick", "film", "gather",
 	"concentrate", "slowfield", "stride", "link",
@@ -35,6 +36,17 @@ static func texture(id: StringName, fallback: Texture2D = null) -> Texture2D:
 	if not DIRECTION.enabled():
 		return fallback
 	if _cache.has(id):
+		return _cache[id]
+	if id == &"kill_chain":
+		# Keep the legacy atlas indices stable, including the practice marks.
+		var pixels := CHAIN.get_image()
+		for y in pixels.get_height():
+			for x in pixels.get_width():
+				var c := pixels.get_pixel(x,y)
+				c.a = 1.0 if c.a > 0.48 else 0.0
+				pixels.set_pixel(x,y,c)
+		pixels.fix_alpha_edges()
+		_cache[id] = ImageTexture.create_from_image(pixels)
 		return _cache[id]
 	var index := ORDER.find(String(id))
 	if index < 0 or not ResourceLoader.exists(SHEET, "Texture2D"):

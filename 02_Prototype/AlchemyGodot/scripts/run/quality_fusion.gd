@@ -1,9 +1,9 @@
 extends RefCounted
 
 const GUIDE := preload("res://ui/story_ui/combat_target_guide.gd")
-const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
 const DATA := preload("res://data/skills/skill_data.gd")
 const VFX := preload("res://scripts/family_trait_vfx.gd")
+const SOUND := preload("res://scripts/run/resonance_sound.gd")
 const WINDUP_SECONDS := 0.48
 const RELEASE_SECONDS := {"star":1.38, "tide":1.45, "crystal":1.30, "aether":1.48}
 const MAX_IMPACT_POINTS := 6
@@ -56,7 +56,7 @@ static func cast(field, recipe: Dictionary, active: Array) -> float:
 			continue
 		var at: Vector2 = e.body.position
 		var scale := 0.65 if e.get("boss",false) else (0.85 if e.get("elite",false) else 1.0)
-		total += float(field.damage_enemy(e, float(recipe.budget) * scale))
+		total += float(field.damage_enemy(e, float(recipe.budget) * scale * (4.0/3.0 if recipe.get("strong",false) else 1.0)))
 		if not living(e):
 			continue
 		if family == "tide" and not e.get("anchored", false) and not e.get("slow_immune",false):
@@ -68,9 +68,7 @@ static func cast(field, recipe: Dictionary, active: Array) -> float:
 				total += float(field.damage_enemy(e, DATA.STARFIRE_MARK_DAMAGE))
 				break
 	if family == "aether" and total > 0:
-		var heal: float = field.heal_player(minf(total * 0.08, field.max_health() * 0.20))
-		if heal > 0.0:
-			field._show_restored_health(heal, field.player.position)
+		field.heal_player(minf(total * 0.08, field.max_health() * 0.20))
 	return total
 
 # Start near the player and then span the crowd. Sampling affects art only.
@@ -104,7 +102,8 @@ static func _impact_points(enemies: Array, source: Vector2) -> Array[Vector2]:
 static func play_resonance(field, recipe: Dictionary, targets: Array, windup := false, age := 0.0) -> Dictionary:
 	if not is_instance_valid(field) or not field.has_method("play_skill_fx") or not is_instance_valid(field.get("player")):
 		return {}
-	var pure: bool = recipe.shape == "5"
+	if recipe.shape != "5":
+		return {}
 	var source: Vector2 = field.player.position
 	var center := GUIDE.project(field, source)
 	var dx := GUIDE.project(field, source + Vector2(64, 0)) - center
@@ -112,21 +111,16 @@ static func play_resonance(field, recipe: Dictionary, targets: Array, windup := 
 	var screen_scale := maxf(Vector2(dx.x, dy.x).length() / 64.0, 0.1)
 	var points := _impact_points(targets, source)
 	var family := String(recipe.family)
-	var duration := WINDUP_SECONDS if windup else (float(RELEASE_SECONDS[family]) if pure else 0.80)
-	var state := {"shape":recipe.shape, "points":points, "duration":duration,
+	var duration := WINDUP_SECONDS if windup else float(RELEASE_SECONDS[family])
+	var state := {"strong":bool(recipe.get("strong",false)), "shape":recipe.shape, "points":points, "duration":duration,
 		"reach":clampf(field.get_viewport_rect().size.x * 0.5 / screen_scale, 180.0, 1050.0)}
-	if windup or not pure or family in ["crystal", "aether"]:
+	if windup or family in ["crystal", "aether"]:
 		state.source_body = field.player
 	if windup:
 		state.age = age
-	var event := ("ultimate_" if pure else "mixed_") + family
-	field.play_skill_fx({"skill_id":"resonance_ultimate_fx" if pure else "resonance_mixed_fx",
+	SOUND.play(field,recipe,"windup" if windup else "ultimate")
+	var event := "ultimate_" + family
+	field.play_skill_fx({"skill_id":"resonance_ultimate_fx",
 		"event":event + ("_windup" if windup else ""), "from":source,
 		"target":source if points.is_empty() else points[0], "state":state})
 	return state
-
-static func show(field, effect: String, start: Vector2, end: Vector2, family: String, radius := 24.0) -> void:
-	if field.has_method("play_skill_fx"):
-		var art_id := "resonance_mixed_fx" if effect.begins_with("mixed_") else "quality_rune_fx"
-		field.play_skill_fx({"skill_id":art_id, "event":effect, "from":start, "target":end,
-			"state":{"duration":0.35,"radius":radius,"hop":0,"tint":CATALOG.COLORS[family]}})

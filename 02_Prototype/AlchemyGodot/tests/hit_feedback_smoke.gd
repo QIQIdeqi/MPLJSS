@@ -2,6 +2,7 @@ extends SceneTree
 
 # Run with -- --migration-test. Exercises production logic; never loads or writes a real save.
 const MANAGER := preload("res://scripts/skills/skill_manager.gd")
+const VIAL := preload("res://scripts/blast_flask_flight.gd")
 const WORLD := preload("res://scripts/hd_battle_world.gd")
 const ENEMY := preload("res://scripts/field_enemy.gd")
 const SKELETON := preload("res://art/enemies/skeleton.png")
@@ -54,6 +55,7 @@ func _run() -> void:
 	battle.field_seed = 20261124
 	root.add_child(battle)
 	battle.set_physics_process(false)
+	battle.crit_chance = 0.0
 	battle.player.set_physics_process(false)
 	battle.player.collision_mask = 0
 	battle.player.position = Vector2(600, 400)
@@ -61,6 +63,7 @@ func _run() -> void:
 		_finish()
 		return
 	_test_basic()
+	_test_quality_mist()
 	_test_zones()
 	_test_fallback_zone()
 	_test_mark_fallback()
@@ -115,11 +118,41 @@ func _test_basic() -> void:
 	foe.queue_free()
 	completed.append("basic")
 
+func _test_quality_mist() -> void:
+	var manager := MANAGER.new()
+	manager.set_quality_skills(["sk_mist_flask"])
+	var sink := EffectSink.new()
+	var enemies: Array = []
+	for offset: int in [0, 94, 104, 12, 36]:
+		var body := Node2D.new()
+		body.position = Vector2(120 + offset, 0)
+		enemies.append({"body":body,"hp":100.0})
+	enemies[3].slow_immune = true
+	enemies[4].slow_factor = 0.2
+	enemies[4].slow_left = 3.0
+	manager.cast_equipped(0.0, Vector2.ZERO, enemies, sink.apply_hit)
+	manager._update_active(0.45,Vector2.ZERO,enemies,sink.apply_hit)
+	check(is_equal_approx(float(enemies[0].get("slow_left",0)),2.0) and is_equal_approx(float(enemies[1].get("slow_factor",1)),0.4),
+		"Mist catches multiple enemies at landing before the first visual pulse")
+	check(not enemies[2].has("slow_left") and not enemies[3].has("slow_left") and enemies[4].slow_factor == 0.2 and enemies[4].slow_left == 3.0,
+		"Mist respects the edge, immunity and stronger existing slows")
+	enemies[2].body.position.x -= 16.0
+	enemies[0].slow_left = 1.75
+	manager._update_active(0.25,Vector2.ZERO,enemies,sink.apply_hit)
+	check(enemies[0].slow_left == 1.75 and is_equal_approx(float(enemies[2].get("slow_left",0)),2.0),
+		"Mist catches late arrivals between pulses without refreshing previous contacts")
+	manager._update_active(1.8,Vector2.ZERO,enemies,sink.apply_hit)
+	check(sink.hits == 0 and manager.active.is_empty(),"Mist expires with zero damage callbacks")
+	for enemy in enemies:
+		enemy.body.free()
+	completed.append("mist_control")
+
 func _test_zones() -> void:
-	for skill_level in [1, 4]:
+	for skill_level in [1]:
 		var world := WORLD.new()
 		root.add_child(world)
 		world.add_child(world.attack_effects)
+		world.add_child(world.combo_effects)
 		var sink := EffectSink.new()
 		sink.world = world
 		var manager := MANAGER.new()
@@ -148,7 +181,8 @@ func _test_zones() -> void:
 		for step in 90:
 			manager._update_active(.01, Vector2.ZERO, enemies, sink.apply_hit)
 			_advance_skill_nodes(world, .01)
-		check(not zone.finished and zone.left > 0 and sink.hits > 0 and _skill_nodes(world, "zone_start") == 1, "mist Lv%d still damages and remains visible after initial 0.8s sheet" % skill_level)
+		check(not zone.finished and zone.left > 0 and sink.hits == 0 and is_equal_approx(entry.get("slow_factor",1.0),0.4)
+			and _skill_nodes(world, "zone_start") == 1, "mist Lv%d slows without damage and remains visible after initial 0.8s sheet" % skill_level)
 		for step in int((duration - .9 - .1) * 100):
 			manager._update_active(.01, Vector2.ZERO, enemies, sink.apply_hit)
 			_advance_skill_nodes(world, .01)
@@ -244,9 +278,11 @@ func _test_mark_fallback() -> void:
 		var start_roll := vial.rotation
 		manager._update_active(.08, battle.player.position, battle.enemies, battle.damage_brew_enemy)
 		battle.advance_fallback_skill_visuals(.08)
-		check(vial.position.x > start.x and vial.position.y < start.y
-			and not is_equal_approx(vial.rotation, start_roll) and vial.scale.is_equal_approx(Vector2.ONE * 0.45),
+		check(vial.position.x > start.x and vial.position.y < start.y and not is_equal_approx(vial.rotation, start_roll),
 			"the small 2D vial advances, rises and tumbles")
+		var bottle_scale := VIAL.BOTTLE_PIXEL_SIZE / VIAL.WORLD_UNITS_PER_PIXEL
+		check(vial is Sprite2D and (vial as Sprite2D).texture == VIAL.BOTTLE and vial.scale.is_equal_approx(Vector2.ONE * bottle_scale),
+			"2D and HD use the same vial and gameplay size")
 	manager._update_active(.25, battle.player.position, battle.enemies, battle.damage_brew_enemy)
 	battle.advance_fallback_skill_visuals(.25)
 	if check(battle.fallback_skill_visuals.size() == 2, "the two enemies in the landing circle show persistent marks"):
@@ -298,6 +334,8 @@ func _test_player() -> void:
 	check(player.art.region_rect.position.y == 10 * player.FRAME_HEIGHT, "front-facing hit immediately selects the expression frame")
 	var world := WORLD.new()
 	root.add_child(world)
+	world.add_child(world.attack_effects)
+	world.add_child(world.combo_effects)
 	var live: Dictionary[int, bool] = {}
 	var card := world.update_card(player.art, player.position, live)
 	check(card.region_rect == player.art.region_rect and card.modulate == player.art.modulate, "HD card shows the hurt expression and red flash together")
@@ -344,7 +382,7 @@ func _test_player() -> void:
 
 func _finish() -> void:
 	Input.action_release(&"move_right")
-	check(completed == ["basic", "zone1", "zone4", "fallback", "mark_fallback", "player"], "every regression section reached its final check")
+	check(completed == ["basic", "mist_control", "zone1", "fallback", "mark_fallback", "player"], "every regression section reached its final check")
 	if is_instance_valid(battle):
 		for sound in battle.find_children("*", "AudioStreamPlayer", true, false):
 			sound.stop()

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="bronze" x2=".2" y2="1">
+      <stop stop-color="#fff7af"/><stop offset=".34" stop-color="#ffce3c"/>
+      <stop offset=".72" stop-color="#dd5a06"/><stop offset="1" stop-color="#782409"/>
+    </linearGradient>
+    <radialGradient id="coal">
+      <stop stop-color="#fffac0"/><stop offset=".44" stop-color="#ffb11a"/>
+      <stop offset=".8" stop-color="#ef3611"/><stop offset="1" stop-color="#851915"/>
+    </radialGradient>
+  </defs>
+  <g stroke="#290d06" stroke-linejoin="round" stroke-width="2">
+    <path fill="url(#bronze)" d="M3 24Q8 3 29 6L30 1 45 15 25 17 28 12Q11 9 3 24Z"/>
+    <path fill="url(#bronze)" d="M45 24Q40 45 19 42L18 47 3 33 23 31 20 36Q37 39 45 24Z"/>
+    <path fill="url(#coal)" d="M24 12 28 20 38 24 28 28 24 36 20 28 10 24 20 20Z"/>
+  </g>
+  <path fill="none" stroke="#fffbd6" stroke-width="1.5" d="M10 13 Q18 6 30 8L31 5 39 12 M37 34Q32 40 18 39L17 42 10 35 M20 24H28 M24 20V28"/>
+</svg>

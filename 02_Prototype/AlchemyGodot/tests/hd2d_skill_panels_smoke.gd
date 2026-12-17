@@ -11,7 +11,7 @@ const MARKS := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const RUNES := preload("res://scripts/upgrade/quality_rune_panel.gd")
 const CATALYST := preload("res://scripts/resonance_catalyst_panel.gd")
 const BATTLE := preload("res://scripts/run/quality_battle.gd")
-const IDS := ["sk_thunder_salt", "sk_sulfur_wick_lamp", "sk_soul_needle", "sk_mist_flask", "sk_frost_powder"]
+const IDS := ["sk_thunder_salt", "sk_copper_stamp", "sk_soul_needle", "sk_mist_flask", "sk_frost_powder"]
 var _folder := ""
 var _checks := 0
 var _errors := 0
@@ -96,7 +96,7 @@ func _book(hd: bool) -> void:
 	station.get_node("%Codex").pressed.emit()
 	var page = station.skill_page
 	var seal := SKIN.ART.instrument("sealed") if hd else null
-	_check(page.list.item_count == 48, "fresh gallery")
+	_check(page.list.item_count == 44, "fresh gallery")
 	for i in page.list.item_count:
 		_check(page.list.get_item_text(i) == "？？？" and page.list.get_item_icon(i) == seal, "sealed %d" % i)
 	_choose(page, "sk_soul_needle")
@@ -133,7 +133,7 @@ func _book(hd: bool) -> void:
 	entry.open()
 	entry.confirm_button.pressed.emit()
 	var loadout = entry.skill_page
-	_check(loadout.visible and loadout.cards.size() == 48 and loadout.draft == IDS, "all known bottles, selected order")
+	_check(loadout.visible and loadout.cards.size() == 44 and loadout.draft == IDS, "all known bottles, selected order")
 	for i in IDS.size():
 		_check(CHART.title(IDS[i]) in loadout.slots[i].tooltip_text
 			and SKIN.SPELLS.flask(IDS[i]) != null, "loadout %d" % i)
@@ -163,7 +163,7 @@ func _runes(hd: bool) -> void:
 			seen[key] = true
 		else:
 			_check(texture == blank, "classic " + rune)
-	_check(not hd or seen.size() == 32, "30 rewards and 2 original marks")
+	_check(not hd or seen.size() == 33, "31 rewards and 2 original marks")
 	runes.random.seed = 783
 	battle.configure_talents({"c1": 1, "c2": 1, "c6": 1, "w7": 1}, "fixture", "split")
 	var panel := RUNES.new()
@@ -204,7 +204,7 @@ func _practice(hd: bool) -> void:
 	stage.player.set_physics_process(false)
 	var controls = stage._build_panel
 	var first := controls.picks[0] as OptionButton
-	_check(first.item_count == 49, "all 48 practice entries plus empty")
+	_check(first.item_count == 45, "all 44 practice entries plus empty")
 	for i in range(1, first.item_count):
 		var id: String = first.get_item_metadata(i)
 		_check(first.get_item_icon(i) == MARKS.MARKS[CHART.quality(id)].icon, "quality " + id)

@@ -27,7 +27,18 @@ func _run() -> void:
 				quit(2)
 				return
 	root.size = Vector2i(1280, 720)
-	field = (load(STAGE) as PackedScene).instantiate()
+	# The old three-skill desk only exists when continuing a pre-rune run.
+	var arena := load(STAGE) as PackedScene
+	var fresh = arena.instantiate()
+	fresh.field_seed = 49209
+	root.add_child(fresh)
+	var legacy: Dictionary = fresh.capture_run()
+	legacy.erase("quality_battle")
+	legacy.skills = []
+	legacy.items = []
+	fresh.free()
+	field = arena.instantiate()
+	field.incoming_run = legacy
 	field.field_seed = 49209
 	root.add_child(field)
 	current_scene = field
@@ -35,7 +46,7 @@ func _run() -> void:
 	field.player.set_physics_process(false)
 	field.stage_active = true
 	field.alchemy_system.skills.add_skill(&"sk_geode_jaws")
-	field.alchemy_system.skills.add_skill(&"sk_obsidian_blade")
+	field.alchemy_system.skills.add_skill(&"sk_iceland_prism")
 	field.alchemy_system.upgrades.rng.seed = 1199
 	field.skill_points = 2
 	field.toggle_skill_alchemy()
@@ -100,7 +111,9 @@ func _verify_quality_catalog() -> void:
 		counts[tier] = counts.get(tier, 0) + 1
 	_expect(families.size() == 4, "Quality ranks use four separate basic-skill pools")
 	for family: String in families:
-		_expect(families[family] == {&"epic":1, &"fine":3, &"common":6}, family + " has one gold, three purple and six blue skills")
+		var fine := 2 if family == SKILLS.ATTRIBUTE_CRYSTAL_CORE else 3
+		var common := 5 if family == SKILLS.ATTRIBUTE_AETHER else 6
+		_expect(families[family] == {&"epic":1, &"fine":fine, &"common":common}, family + " keeps the original tiers of the remaining skills")
 	for id: StringName in [&"sk_blast_flask", &"sk_mercury_ring", &"sk_crystal_growth", &"sk_feather_draught"]:
 		_expect(SKILLS.quality_of(id) == &"epic", "Per-family scoring winner " + String(id) + " is epic")
 	_expect(SKILLS.CHAINS.size() == 20 and SKILLS.CHAINS.all(func(combo: Dictionary) -> bool:

@@ -4,14 +4,14 @@
 
 | 技能 | 上游模块（相对 src/fx） | 游戏里的用法 |
 | --- | --- | --- |
-| 镁带 | `ui/quest-complete`、`arcane/arcane-beam`、`fire/fireball` | 把横幅和银白光纹铺在弯曲带面上，火球头沿同一条曲线推进。 |
-| 扑灯火蛾 | `critters/butterfly`、`fire/spirit-flame`、`impacts/hit-spark` | 翅膀和粉尘保留原动画，重心随三只火蛾移动；目标挂火芯，接触时闪出火星。 |
-| 赤铜烙印 | `ice/ice-shatter`、`shadow/hex-sigil`、`impacts/ground-slam` | 将方块纹面贴在铜模顶面和侧壁。铜模从高处撞地时叠加地面碎砂与印纹。 |
+| 热熔带 | `ui/quest-complete`、`arcane/arcane-beam`、`fire/fireball` | 把横幅和银白光纹铺在弯曲带面上，火球头沿同一条曲线推进。 |
+| 火蛾 | `critters/butterfly`、`fire/spirit-flame`、`impacts/hit-spark` | 翅膀和粉尘保留原动画，重心随三只火蛾移动；目标挂火芯，接触时闪出火星。 |
+| 熔火印章 | `ice/ice-shatter`、`shadow/hex-sigil`、`impacts/ground-slam` | 将方块纹面贴在铜模顶面和侧壁。铜模从高处撞地时叠加地面碎砂与印纹。 |
 | 流火摆锤 | `melee/whip-crack`、`ui/quest-complete`、`nature/boulder`、`fire/fireball` | 鞭索与铜色带芯连接角色和锤头，滚石形成锤身，火球提供外侧尾焰。 |
-| 冰洲棱镜 | `ice/ice-crystal`、`arcane/arcane-beam` | 冰晶折出三束独立裁切的光带，光带内部保留上游流动纹理。 |
-| 合牙石 | `nature/boulder`、`ice/ice-spikes`、`ice/ice-crystal`、`ice/ice-shatter` | 矿石组成厚实的齿根，两排冰刺附在向内倾斜的面上，棱晶从前后两排齿根长出。闭合帧接冰屑。 |
-| 云母叠甲 | `pickups/crystal-shard`、`ice/ice-shatter` | 每个防护层挂一片晶体；实际抵扣一次时剥落一片。 |
-| 砂晶滚骰 | `ice/ice-shatter`、`explosions/dirt-explosion` | 方块和碎裂沿用同一材质，接入扬尘的后半段，末格留出 0.70 秒落砂。 |
+| 棱镜射线 | `ice/ice-crystal`、`arcane/arcane-beam` | 镜面转正后分出三束光带，光带内部保留上游流动纹理。 |
+| 合牙石 | `nature/boulder`、`ice/ice-spikes`、`ice/ice-crystal`、`ice/ice-shatter` | 现用两片弧形晶牙咬合并跟随夹持目标。 |
+| 晶体甲 | `pickups/crystal-shard`、`ice/ice-shatter` | 每个防护层挂一片晶体；实际抵扣一次时剥落一片。 |
+| 晶体滚骰 | `ice/ice-shatter`、`explosions/dirt-explosion` | 骰面围绕落地棱边滚动，接触地面时扬尘，末格接碎裂落砂。 |
 | 缝影梭 | `projectiles/laser-bolt`、`arcane/arcane-beam`、`impacts/hit-spark` | 窄光弹从玩家脚下射出，短光束跟随梭头，第一、第二次碰撞分开闪光。 |
 | 沸腾馏液 | `water/geyser` | 取喷泉的沸泡和喷发两段，改为药液色。液面先沿地面移动，五处喷口沿伤害方向依次沸起。 |
 | 秤命天平 | `pickups/potion`、`shadow/soul-drain`、`arcane/arcane-beam`、`water/water-orb`、`impacts/hit-spark`、`pickups/heart-pickup` | 药瓶底、支点及细光束构成头顶天平。药珠向敌人飞行，命中闪光与实际恢复提示分别播放。 |

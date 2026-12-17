@@ -53,6 +53,7 @@ func run() -> void:
 	root.add_child(f)
 	current_scene=f
 	f.set_physics_process(false)
+	f.crit_chance = 0.0
 	f.stage_active=true
 	f.level=4
 	f.hp=f.max_health()

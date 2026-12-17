@@ -13,6 +13,42 @@ func click(node: Control) -> void:
 	press_at(at,true)
 	press_at(at,false)
 
+func check_critical_controls(gm, tab: Control) -> void:
+	hud = stage.get_node("Interface/CombatHUD")
+	hud.open_panel("pause")
+	await process_frame
+	if DisplayServer.get_name() != "headless":
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--capture-dir="):
+				await RenderingServer.frame_post_draw
+				root.get_texture().get_image().save_png(arg.trim_prefix("--capture-dir=").path_join("critical_pause.png"))
+	var line := hud.actions.get_node("CriticalStats") as Label
+	check(line.is_visible_in_tree() and line.text.contains("暴击率 10%") and line.text.contains("暴击伤害为平时的 150%"), "pause shows base chance and total critical damage")
+	click(tab)
+	await process_frame
+	var chance := gm._inputs.critical_chance as SpinBox
+	var multiplier := gm._inputs.critical_multiplier as SpinBox
+	chance.value = 100
+	multiplier.value = 200
+	check(is_equal_approx(stage.critical_chance(),0.1) and is_equal_approx(stage.critical_multiplier(),1.5), "unchecked controls keep base stats")
+	click(gm._switches.critical_chance)
+	click(gm._switches.critical_multiplier)
+	gm._close()
+	await process_frame
+	await process_frame
+	check(paused and line.text.contains("100%") and line.text.contains("200%"), "updating GM during pause refreshes both displayed stats")
+	check(line.get_combined_minimum_size().x <= hud.actions.get_parent().size.x, "critical readout fits the pause sheet")
+	hud.close_panel()
+	var target: Dictionary = stage.enemies[0]
+	var initial_hp: float = target.hp
+	target.hp = 100.0
+	check(stage.strike_enemy(target,2.0) == 4.0, "100% chance applies total multiplier once")
+	chance.value = 0
+	check(stage.strike_enemy(target,2.0) == 2.0, "0% chance keeps normal damage")
+	target.hp = initial_hp
+	gm._reset()
+	check(chance.value == 10 and multiplier.value == 150 and is_equal_approx(stage.critical_chance(),0.1) and is_equal_approx(stage.critical_multiplier(),1.5), "reset restores critical controls and live stats")
+
 func run() -> void:
 	if not OS.get_cmdline_user_args().has("--migration-test") or not await enter_field():
 		quit(1)
@@ -31,6 +67,7 @@ func run() -> void:
 	root.push_input(motion,true)
 	press_at(motion.position,false)
 	check(not paused and tab.position == Vector2.ZERO,"drag clamps and does not click")
+	await check_critical_controls(gm,tab)
 	click(tab)
 	await process_frame
 	check(paused and gm._shade.visible,"click opens modal")

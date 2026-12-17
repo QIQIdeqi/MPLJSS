@@ -184,12 +184,12 @@ func _run() -> void:
 	ui._confirm()
 	await process_frame
 	await process_frame
-	_check(rack.cards.size() == 48 and rack._scroll.get_v_scroll_bar().visible,"full inventory scrolls under the fixed shelf")
+	_check(rack.cards.size() == 44 and rack._scroll.get_v_scroll_bar().visible,"full inventory scrolls under the fixed shelf")
 	_check("1000" in rack.cards[FIVE[0]].tooltip_text and "伤" in rack.cards[FIVE[0]].tooltip_text,"tooltip keeps exact count and skill description")
 	_click(rack._filters[4])
 	await process_frame
 	await process_frame
-	_check(rack.cards.values().filter(func(card): return card.visible).size() == 12 and not rack.cards[FIVE[0]].visible,"family filter reduces inventory to twelve")
+	_check(rack.cards.values().filter(func(card): return card.visible).size() == 11 and not rack.cards[FIVE[0]].visible,"family filter shows eleven aether skills")
 	_check(rack.draft == FIVE and rack._scroll.scroll_vertical == 0,"filter keeps equipped bottles")
 	_click(rack._filters[0])
 	await process_frame
@@ -200,7 +200,7 @@ func _run() -> void:
 	var last := String(SKILLS.ids().back())
 	_click(rack.cards[last])
 	_click(rack.slots[4])
-	_check(rack.draft[4] == last, "last of all 48 inventory cards works after scrolling")
+	_check(rack.draft[4] == last, "last of all 44 inventory cards works after scrolling")
 	await _shot("inventory")
 	print("GATE_POINTER checks=%d failures=%d" % [checks,fails])
 	quit(int(fails>0))

@@ -25,15 +25,14 @@ const COMBO_TIPS := {
 	&"combo_copy_film": "两根可移动木桩会被拉向同一个缝口。夹合时观察它们的位置与掉血时刻。",
 	&"combo_distilling_scales": "布置后会受到一次 18 点测试攻击。观察秤盘承压反倾、蒸汽喷敌，以及实际扣血。",
 	&"combo_louver_lamp": "面对木桩站定，看扇形火光一次扫中前方的目标。",
-	&"combo_rain_rack": "雨架会自行落雨。可同时观察迷雾瓶铺雾、冷凝管落水和雨架齐落。",
+	&"combo_rain_rack": "雨架会自行落雨。可同时观察迷雾瓶铺雾、冷凝水滴落水和雨架齐落。",
 	&"combo_sluice_gate": "看两侧水闸同时合拢，夹在中间的木桩各受一次伤害。",
 	&"combo_tilting_slab": "点「布置可移动木桩」，观察一块岩板把多根木桩掀向同一侧。",
 	&"combo_soul_record": "选择五根木桩，观察最近三根身上的蜡印同时震响。",
 }
 const BASE_EXAMPLES := {
-	&"sk_flow_baffle": "布置可移动木桩",
+	&"sk_flow_baffle": "布置水泡目标",
 	&"sk_crystal_spring": "布置可移动木桩",
-	&"sk_effigy_wax": "布置远近与精英",
 }
 const TEST_CONDITIONS := {
 	&"combo_tilting_slab": "布置可移动木桩",
@@ -248,7 +247,7 @@ func _build_arena_controls() -> void:
 	_dummy_options = OptionButton.new()
 	_dummy_options.name = "DummyCount"
 	_dummy_options.focus_mode = Control.FOCUS_NONE
-	for count in [1, 3, 5]:
+	for count in [1, 3, 5, 6]:
 		_dummy_options.add_item("%d 根木桩" % count, count)
 	_dummy_options.item_selected.connect(_change_dummy_count)
 	tools.add_child(_dummy_options)

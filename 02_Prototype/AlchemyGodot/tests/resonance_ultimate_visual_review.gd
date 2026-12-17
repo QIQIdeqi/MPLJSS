@@ -5,14 +5,17 @@ extends SceneTree
 const PURE := "resonance_ultimate_fx"
 const MIXED := "resonance_mixed_fx"
 const FUSION := preload("res://scripts/run/quality_fusion.gd")
-const STEP := 1.0 / 24.0
+const FLOAT_TEXT := preload("res://scripts/fx/combat_float_text.gd")
+const BASE_FPS := 24
 const FAMILIES := ["star", "tide", "crystal", "aether"]
 const OFFSETS := [Vector2(-194, -60), Vector2(176, -74), Vector2(-104, 90), Vector2(141, 54), Vector2(43, -116)]
-const KEYFRAMES := {8:"windup", 14:"impact", 20:"crest", 30:"release"}
+const KEYFRAMES_24 := {8:"windup", 14:"impact", 20:"crest", 30:"release"}
 
 var stage
 var output_dir := ""
 var sequence := false
+var fps := BASE_FPS
+var keyframes := {}
 var checks := 0
 var failures := 0
 
@@ -28,7 +31,11 @@ func check(value: bool, message: String) -> bool:
 
 func run() -> void:
 	var options := OS.get_cmdline_user_args()
-	sequence = options.has("--sequence")
+	var pure_only := options.has("--pure-only")
+	fps = 60 if options.has("--fps60") else BASE_FPS
+	sequence = options.has("--sequence") or fps == 60
+	for frame: int in KEYFRAMES_24:
+		keyframes[roundi(float(frame * fps) / BASE_FPS)] = KEYFRAMES_24[frame]
 	for option in options:
 		if option.begins_with("--capture-dir="):
 			output_dir = option.trim_prefix("--capture-dir=").replace("\\", "/")
@@ -50,11 +57,13 @@ func run() -> void:
 	await process_frame
 	for family: String in FAMILIES:
 		await pure_case(family)
-		await mixed_cases(family)
-	check_preset_change()
+		if not pure_only:
+			await mixed_cases(family)
+	await check_preset_change()
 	await held_charge()
-	var stock: Array = stage.BUILD_PRESETS.star_5.duplicate()
-	await formal_entry(stock)
+	if not pure_only:
+		var stock: Array = stage.BUILD_PRESETS.star_5.duplicate()
+		await formal_entry(stock)
 	print("ULTIMATE_FX_REVIEW checks=%d failures=%d display=%s" % [checks, failures, DisplayServer.get_name()])
 	quit(0 if failures == 0 else 1)
 
@@ -80,6 +89,27 @@ func textured(effect: Node) -> bool:
 		if sprite.visible and sprite.texture != null and sprite.region_rect.has_area() and sprite.modulate.a > 0.01:
 			return true
 	return false
+
+func check_animation(effect: Node, label: String, winding: bool) -> ColorRect:
+	var layer := effect.get_node_or_null("FieldAnimation") as CanvasLayer
+	var screen := effect.get_node_or_null("FieldAnimation/Frame") as ColorRect
+	if not check(layer != null and screen != null and screen.is_visible_in_tree(), label + " visible field animation"):
+		return null
+	# The battle subviewport can use a logical size override at non-native resolutions.
+	var bounds := effect.get_viewport().get_visible_rect()
+	var area := screen.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, screen.size)
+	check(bounds.has_area() and area.grow(0.5).encloses(bounds), label + " covers the battle viewport")
+	check(screen.mouse_filter == Control.MOUSE_FILTER_IGNORE, label + " does not intercept clicks")
+	var shader := screen.material as ShaderMaterial
+	if not check(shader != null and shader.shader != null, label + " material is bound"):
+		return null
+	var beat: Variant = shader.get_shader_parameter("beat")
+	var pivot: Variant = shader.get_shader_parameter("pivot")
+	var aspect: Variant = shader.get_shader_parameter("aspect")
+	check(beat is float and ((-1.0 <= beat and beat < 0.0) if winding else (0.0 <= beat and beat <= 1.0)), label + " signed animation phase")
+	check(pivot is Vector2 and Rect2(0, 0, 1, 1).has_point(pivot), label + " normalized origin on screen")
+	check(aspect is float and is_equal_approx(aspect, bounds.size.aspect()), label + " matches the viewport proportions")
+	return screen
 
 func prepare(key: String) -> bool:
 	stage.set_test_dummy_count(5)
@@ -117,27 +147,36 @@ func pure_case(family: String) -> void:
 	var arrivals := {}
 	var numbers: Array[Node] = []
 	var on_added := func(item: Node) -> void:
-		if (item is Label3D or item is Label) and item.has_meta(&"combat_text_tier") and item.text.begins_with("−"):
+		if (item is Label3D or item is Label) \
+				and item.get_meta(&"combat_text_tier", FLOAT_TEXT.Tier.STATUS) != FLOAT_TEXT.Tier.STATUS:
 			numbers.append(item)
 		if item.get_meta("skill_id", "") == PURE:
 			var name_tag: String = item.get_meta("event", "")
 			arrivals[name_tag] = int(arrivals.get(name_tag, 0)) + 1
 	fx_layer.child_entered_tree.connect(on_added)
-	for frame in range(1, 55):
-		battle.advance(STEP, true)
-		tick_art(PURE, STEP)
+	var step := 1.0 / fps
+	var hit_frame := roundi(fps * 0.5)
+	var buildup: ColorRect
+	var blast: ColorRect
+	for frame in range(1, roundi(2.25 * fps) + 1):
+		battle.advance(step, true)
+		tick_art(PURE, step)
 		var pulse := effects_for(PURE, event)
 		max_release_nodes = maxi(max_release_nodes, pulse.size())
-		if frame < 12:
+		if frame < hit_frame:
 			var warning := effects_for(PURE, event + "_windup")
 			if warning.size() == 1 and textured(warning[0]):
 				windup_visible = true
-			if frame == 8:
+			if keyframes.get(frame) == "windup":
 				check(is_equal_approx(float(stage.enemies[0].hp), before), family + " buildup does not hit")
+				if check(warning.size() == 1, family + " one windup at the cue"):
+					buildup = check_animation(warning[0], family + " windup", true)
 		elif pulse.size() == 1 and textured(pulse[0]):
 			var art = pulse[0].art
 			max_sprites = maxi(max_sprites, art.sprites.size())
 			if not peak_visible:
+				check(frame == hit_frame, family + " visible impact on the first damage frame")
+				blast = check_animation(pulse[0], family + " release", false)
 				check(numbers.size() == OFFSETS.size() and numbers.all(func(n): return n.is_visible_in_tree() and n.scale.x >= 1.0),
 						family + " displays all five numbers on the actual release frame")
 				var contacts := 0
@@ -149,7 +188,7 @@ func pure_case(family: String) -> void:
 				if family in ["crystal", "aether"]:
 					check(art.state.get("source_body") == stage.player, family + " can recall to the moving caster")
 			peak_visible = true
-		if not output_dir.is_empty() and (KEYFRAMES.has(frame) or sequence and frame <= 48):
+		if not output_dir.is_empty() and (keyframes.has(frame) or sequence and frame <= fps * 2):
 			await capture_frame(family, frame)
 	check(windup_visible and peak_visible, family + " renders textured buildup and release")
 	check(max_sprites <= 3 + 2 * FUSION.MAX_IMPACT_POINTS, family + " limits the field effect and target accents")
@@ -157,14 +196,16 @@ func pure_case(family: String) -> void:
 	check(battle.beat == 1 and stage.enemies.all(func(e): return e.hp < e.max_hp), family + " hits all five at the same release")
 	check(effects_for(PURE).is_empty(), family + " presentation ends")
 	fx_layer.child_entered_tree.disconnect(on_added)
+	await process_frame
+	check(not is_instance_valid(buildup) and not is_instance_valid(blast), family + " frees both screen passes")
 
 func capture_frame(family: String, frame: int) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
-	if KEYFRAMES.has(frame) and family in FAMILIES:
-		check(image.save_png(output_dir.path_join(family + "-" + KEYFRAMES[frame] + ".png")) == OK, family + " saves " + KEYFRAMES[frame])
-	if sequence and frame <= 48:
+	if keyframes.has(frame) and family in FAMILIES:
+		check(image.save_png(output_dir.path_join(family + "-" + keyframes[frame] + ".png")) == OK, family + " saves " + keyframes[frame])
+	if sequence and frame <= fps * 2:
 		var width := mini(900, image.get_width())
 		var height := roundi(float(image.get_height()) * width / image.get_width())
 		image.resize(width, height, Image.INTERPOLATE_BILINEAR)
@@ -177,15 +218,20 @@ func mixed_cases(family: String) -> void:
 			return
 		var battle = stage.quality_battle
 		battle.advance(20.0, true)
-		var found := effects_for(MIXED, "mixed_" + family)
-		if check(found.size() == 1, key + " launches one mixed resonance"):
+		# A silent skill uses the first reserved fusion slot at 1.6s.
+		if shape == "2111":
+			battle.advance(1.61, true)
+		var action: String = {"41":"boost","32":"relay_set","311":"domain_open","221":"joint_set","2111":"blend"}[shape]
+		var found := effects_for(MIXED, "reaction_" + action)
+		if check(found.size() == 1, key + " launches the expected reaction"):
 			if sequence and not output_dir.is_empty():
 				for frame in range(1, 4):
 					tick_art(MIXED, 0.04)
 					await capture_frame(key, frame)
 			else:
 				tick_art(MIXED, 0.12)
-			check(found[0].art.state.get("shape") == shape and textured(found[0]), key + " draws textures for this configuration")
+			check(found[0].art.state.get("shape") == shape and (textured(found[0]) or found[0].art.surfaces_used > 0), key + " draws textures for this configuration")
+			check(not found[0].has_node("FieldAnimation"), key + " mixed resonance does not take over the screen")
 			if family == "star" and not output_dir.is_empty():
 				await process_frame
 				await RenderingServer.frame_post_draw
@@ -206,11 +252,17 @@ func check_preset_change() -> void:
 	var old: Dictionary = battle.windup_visual
 	if not check(not old.is_empty(), "practice button starts the windup"):
 		return
+	var warning := effects_for(PURE, "ultimate_star_windup")
+	if not check(warning.size() == 1, "practice button creates one buildup"):
+		return
+	var old_screen := warning[0].get_node_or_null("FieldAnimation/Frame")
 	if not prepare("tide_5"):
 		return
-	tick_art(PURE, STEP)
+	tick_art(PURE, 1.0 / fps)
 	check(old.get("finished", false) and effects_for(PURE).is_empty(), "changing preset retires the old windup")
 	check(stage.quality_battle.elapsed == 0.0, "new preset starts with a fresh charge")
+	await process_frame
+	check(not is_instance_valid(old_screen), "preset change removes the screen animation")
 
 func held_charge() -> void:
 	if not prepare("crystal_5"):
@@ -229,8 +281,21 @@ func held_charge() -> void:
 	paused = false
 	check(is_equal_approx(charge, battle.elapsed) and battle.beat == 0, "paused stage holds the charged state")
 	stage.enemies[0].invulnerable = false
-	battle.advance(STEP, true)
-	check(battle.beat == 1 and effects_for(PURE, "ultimate_crystal").size() == 1, "a legal target releases stored charge exactly once")
+	battle.advance(1.0 / fps, true)
+	var pulse := effects_for(PURE, "ultimate_crystal")
+	if not check(battle.beat == 1 and pulse.size() == 1, "a legal target releases stored charge exactly once"):
+		return
+	var blast := check_animation(pulse[0], "stored charge", false)
+	if blast == null:
+		return
+	# Unlike the capture loop, this playback still processes on the scene clock.
+	var material := blast.material as ShaderMaterial
+	var beat: Variant = material.get_shader_parameter("beat")
+	paused = true
+	await process_frame
+	await process_frame
+	check(is_instance_valid(blast) and material.get_shader_parameter("beat") == beat, "pause freezes the field animation")
+	paused = false
 
 func formal_entry(stock: Array) -> void:
 	var path := "user://resonance_visual_%d.cfg" % Time.get_ticks_usec()
@@ -289,4 +354,10 @@ func formal_entry(stock: Array) -> void:
 	var blasts := effects_for(PURE, "ultimate_star")
 	if check(blasts.size() == 1, "field release reaches the same renderer as the arena"):
 		tick_art(PURE, 0.12)
+		check_animation(blasts[0], "field release", false)
 		check(textured(blasts[0]) and target.hp < hp_before, "field impact has both PixelFX and damage")
+		if not output_dir.is_empty():
+			await process_frame
+			await RenderingServer.frame_post_draw
+			var screenshot := output_dir.path_join("field-star-hud.png")
+			check(root.get_texture().get_image().save_png(screenshot) == OK, "capture field with battle HUD")

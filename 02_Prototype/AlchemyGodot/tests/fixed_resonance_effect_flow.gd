@@ -30,7 +30,7 @@ func load_case(kind: String, bindings := []) -> void:
 		enemy.hp = 500.0
 		enemy.anchored = false
 		enemy.body.position = field.player.position+Vector2(92+i*27,0)
-	verify(field.quality_battle.charge_practice(),"charge "+kind)
+	verify(field.quality_battle.charge_practice(0),"charge "+kind)
 	fx = field.quality_battle.effects
 	verify(fx.kind == kind,"active effect matches "+kind)
 
@@ -53,10 +53,11 @@ func run() -> void:
 	current_scene = field
 	await process_frame
 	field.set_physics_process(false)
-	star()
-	tide()
-	crystal()
-	aether()
+	field.crit_chance = 0.0
+	_test_blends()
+	_test_cycle()
+	_test_resume()
+	_test_enhancements()
 	four_plus_one()
 	print("FIXED_RESONANCE_EFFECTS checks=%d failures=%d" % [checks,failures])
 	field.queue_free()
@@ -130,160 +131,159 @@ func four_plus_one() -> void:
 	target=field.enemies[0]
 	m._hit(rt,target,field.damage_brew_enemy,1,0,0,true,10)
 	var expected_shield: float = field.max_health()*0.04-1
-	verify(is_equal_approx(report(single,"回流治疗"),1) and is_equal_approx(report(single,"回流新生护盾"),expected_shield),"effective heal and actual new shield accounted separately")
+	verify(is_equal_approx(report(single,"回流治疗"),1) and is_equal_approx(fx.shield,expected_shield),"effective heal and actual new shield accounted separately")
 	m._hit(rt,target,field.damage_brew_enemy,1,0,0,true,10)
-	verify(is_equal_approx(report(single,"回流新生护盾"),expected_shield),"repeat impact cannot claim second overheal shield")
+	verify(is_equal_approx(fx.shield,expected_shield),"repeat impact cannot claim second overheal shield")
 
-func star() -> void:
-	load_case("star_32")
-	var target: Dictionary = field.enemies[0]
-	strike("sk_thunder_salt",target)
-	verify(target.get("family_fire_mark",false),"live fire mark")
-	var hp := float(target.hp)
-	strike("sk_soul_needle",target)
-	verify(target.hp<hp-10 and not target.has("family_fire_mark"),"alive target detonates once")
-	load_case("star_311")
-	target = field.enemies[0]
-	strike("sk_soul_needle",target)
-	var rt := begin("sk_fire_oil")
-	var d1 := m._hit(rt,target,field.damage_brew_enemy,1,0,0,true,10)
-	field.quality_battle.advance(8.01,true)
-	var d2 := m._hit(rt,target,field.damage_brew_enemy,1,0,0,true,10)
-	verify(is_equal_approx(d1,19) and is_equal_approx(d2,7),"oil frontloads and deducts ticks beyond its window")
-	load_case("star_221")
-	target = field.enemies[0]
-	var neighbor: Dictionary = field.enemies[1]
-	hp = neighbor.hp
-	strike("sk_thunder_salt",target)
-	strike("sk_sulfur_wick_lamp",target)
-	verify(is_equal_approx(hp,neighbor.hp),"same pair cannot spread")
-	strike("sk_soul_needle",target)
-	verify(neighbor.hp<hp,"other pair spreads actual hit")
-	load_case("star_2111")
-	target = field.enemies[0]
-	target.hp = 10.0
-	neighbor = field.enemies[1]
-	strike("sk_thunder_salt",target,100)
-	verify(is_equal_approx(float(fx.memory.get("excess",0)),minf(31.5,fx.window.budget*0.5)),"overkill bank uses uncapped hit")
-	var follow := strike("sk_mist_flask",neighbor)
-	verify(follow>10 and not fx.memory.has("excess"),"singleton takes excess once")
+	verify(is_zero_approx(fx.incoming(0.5)) and is_equal_approx(report(single,"共鸣护盾吸收"),0.5),"actual block only")
 
-func tide() -> void:
-	load_case("tide_32")
-	var target: Dictionary = field.enemies[0]
-	var start: Vector2 = target.body.position
-	strike("sk_mist_flask",target)
-	target.body.position += Vector2(70,0)
-	strike("sk_thunder_salt",target)
-	verify(target.body.position.distance_to(start)<3,"pair recalls ordinary enemy")
-	load_case("tide_311")
-	target = field.enemies[0]
-	var rt := begin("sk_mist_flask")
-	var old: Vector2 = field.player.position-Vector2(140,0)
-	var zone := {"kind":"zone","runtime":rt,"pos":old,"radius":34.0,"duration":2.0,"left":1.5,"tick_left":0.23,"shared_hits":{}}
-	m._add_active(zone)
-	strike("sk_thunder_salt",target)
-	verify(zone.pos==old,"occupied or too early zone stays")
-	field.quality_battle.advance(0.41,true)
-	strike("sk_thunder_salt",target)
-	verify(zone.pos==target.body.position and is_equal_approx(zone.tick_left,0.23),"same zone moves without resetting tick")
-	load_case("tide_221")
-	for r: SkillRuntime in m.runtimes:
-		r.cooldown_left = 5.0
-	m.runtime_for("sk_renewal_flask").cooldown_left = 0
-	rt = m.runtime_for("sk_soul_needle")
-	field.quality_battle.advance(1,true)
-	verify(is_equal_approx(rt.cooldown_left,4.5),"ready healing partner lends half a second")
-	field.quality_battle.advance(1,false)
-	verify(is_equal_approx(rt.cooldown_left,4.5),"exploration earns no idle credit")
-	load_case("tide_2111")
-	target = field.enemies[0]
-	field.family_preset = m.SKILLS.ATTRIBUTE_TIDE
-	strike("sk_mist_flask",target)
-	verify(is_equal_approx(fx.projectile_factor(target,true),0.65) and is_equal_approx(fx.projectile_factor(target,false),1.0),"only ordinary missiles inherit tide")
-	# Missiles use world coordinates while the five slots resolve on the actors layer.
-	field.actors.position += Vector2(60,20)
-	var shot := {"position":target.body.global_position,"resonance_speed":0.65}
-	field.web_shots.append(shot)
-	strike("sk_soul_needle",target)
-	verify(not field.web_shots.has(shot),"singleton dispels tagged missile")
-	field.actors.position -= Vector2(60,20)
-
-func crystal() -> void:
-	load_case("crystal_32")
-	var target: Dictionary = field.enemies[0]
-	begin("sk_frost_powder")
-	begin("sk_spirit_gel")
-	verify(fx.memory.get("stored","")=="sk_spirit_gel","crystal triple seals spirit gel from the pair")
-	target.body.position = field.player.position
-	m.crystal_trait.tick(0.02,field.player.position,field.enemies,field.skill_action_context())
-	verify(float(target.get("slow_left",0))>0 and not fx.memory.has("stored"),"guard releases the stored slow at contact")
-	load_case("crystal_311")
-	target = field.enemies[0]
-	strike("sk_thunder_salt",target)
-	var rt := begin("sk_frost_powder")
-	m.quality_freeze(rt,m._family_cast,target,0.04)
-	field.quality_battle.advance(0.05,true)
-	verify(target.freeze_left>0.4 and fx.memory.get("fix",0)==0,"one expiring freeze is extended")
-	load_case("crystal_221")
-	target = field.enemies[0]
-	var neighbor: Dictionary = field.enemies[1]
-	rt = begin("sk_frost_powder")
-	m.quality_freeze(rt,m._family_cast,target,1.0)
-	var hp := float(neighbor.hp)
-	strike("sk_soul_needle",target)
-	verify(is_equal_approx(neighbor.hp,hp-5),"second pair refracts its own attack")
-	load_case("crystal_2111")
-	field.family_preset = m.SKILLS.ATTRIBUTE_CRYSTAL_CORE
-	begin(String(field.BUILD_PRESETS.crystal_2111[0]))
-	field.skill_mobility._dew_charge = 0.8
-	field.skill_mobility.interrupt_dew()
-	verify(field.skill_mobility.dew_is_charging() and m.crystal_trait.remaining<=0,"guard preserves active dew charge once")
-	field.skill_mobility.interrupt_dew()
-	verify(not field.skill_mobility.dew_is_charging(),"next injury really interrupts")
-
-func aether() -> void:
-	load_case("aether_32")
-	var target: Dictionary = field.enemies[0]
+func _targets(kind: String, count := 1):
+	field.set_test_dummy_count(count)
+	verify(field.configure_quality_test(field.BUILD_PRESETS[kind],[]),"set "+kind)
 	field.hp = field.max_health()
-	strike("sk_soul_needle",target,50.0)
-	strike("sk_thunder_salt",target)
-	verify(is_equal_approx(fx.memory.get("red",0.0),5.0),"full health leaves red stored")
-	field.hp = field.max_health()*0.3
-	var rt := begin("sk_renewal_flask")
-	var paid := m.quality_heal(rt,6,field.heal_player,m._family_cast)
-	var before: float = field.hp
-	fx.hit("sk_thunder_salt",{},target,100.0,10.0,0.0)
-	verify(is_equal_approx(field.hp,before) and fx.memory.has("red"),"no actual damage cannot spend red")
-	var boosted := strike("sk_thunder_salt",target)
-	verify(is_equal_approx(boosted,10.0+paid*0.5) and not fx.memory.has("white"),"white from actual healing empowers damage")
-	verify(is_equal_approx(field.hp,before+5.0) and not fx.memory.has("red") and is_equal_approx(report("sk_thunder_salt","红瓶治疗"),5.0),"nonhealing pair spends red after a real hit")
-	strike("sk_thunder_salt",target)
-	verify(is_equal_approx(field.hp,before+5.0),"red spent at most once")
-	load_case("aether_311")
-	strike("sk_soul_needle",field.enemies[0])
-	# Soul Needle can heal on hit. Measure deferred damage from the HP just before hurt.
-	var hp := float(field.hp)
-	field.hurt(40.0)
-	verify(is_equal_approx(field.hp,hp-28.0) and is_equal_approx(fx.debt,12.0),"forty hit defers twelve")
-	var armor: float = fx.prepare_guard("sk_mica_armor",5.0,2)
-	verify(is_zero_approx(armor) and is_equal_approx(fx.debt,2.0) and is_equal_approx(field.hp,hp-28.0),"single mica shield pays debt without double absorption")
-	field.quality_battle.advance(3.01,true)
-	verify(is_zero_approx(fx.debt) and is_equal_approx(field.hp,hp-30.0),"deferred damage settles after three seconds")
-	load_case("aether_221")
-	var left: Dictionary=field.enemies[0]
-	var right: Dictionary=field.enemies[1]
-	strike("sk_soul_needle",left)
-	strike("sk_thunder_salt",right)
-	hp=right.hp
-	strike("sk_soul_needle",left,20)
-	verify(is_equal_approx(right.hp,hp-5),"two living endpoints transfer one quarter")
-	load_case("aether_2111")
-	left=field.enemies[0]
-	right=field.enemies[1]
-	m.quality_slow(begin("sk_spirit_gel"),m._family_cast,left,0.3,1.4)
-	strike("sk_soul_needle",left)
-	field.damage_enemy(left,left.hp)
-	field.quality_battle.advance(0.2,true)
-	strike("sk_rift_wedge",right)
-	verify(float(right.get("slow_left",0))>=1.19 and float(right.get("slow_left",0))<=1.21,"death carries only remaining slow duration")
+	field.crit_chance = 1.0
+	m = field.test_skills()
+	m.quality_context = field.skill_action_context()
+	m.quality_origin = field.player.position
+	m.quality_enemies = field.enemies
+	for i in field.enemies.size():
+		var e: Dictionary = field.enemies[i]
+		e.hp = 10000.0
+		e.max_hp = 10000.0
+		e.anchored = false
+		e.body.position = field.player.position + Vector2(92+18*i,0)
+		e.boss = true
+		e.elite = false
+		e.invulnerable = false
+	return field.quality_battle
+
+func _test_blends() -> void:
+	var ratios := {"star":{"tide":0.23,"crystal":0.25,"aether":0.21},
+		"tide":{"star":0.24,"crystal":0.228,"aether":0.216},
+		"crystal":{"star":0.23,"tide":0.24,"aether":0.20},
+		"aether":{"star":0.24,"tide":0.21,"crystal":0.20}}
+	for main in ratios:
+		for accent in ratios[main]:
+			for mode in [0,1]:
+				var key := "%s_%s %s" % [main,accent,mode]
+				var b = _targets(main+"_2111")
+				var e: Dictionary = field.enemies[0]
+				var init := float(e.hp)
+				verify(b.charge_practice(mode,accent),key+" start")
+				var ratio := float(ratios[main][accent])
+				if mode==1:
+					verify(b.last.extra!=accent and b.last.extra!=main,key+" different bonus")
+					ratio += float(ratios[main][b.last.extra])/3.0
+				var delta: float = ratio*float(b.recipe.budget)*0.65
+				for i in 91:
+					b.advance(0.1,true)
+				verify(absf(init-float(e.hp)-5.0*delta)<0.001,"%s one dose per slot on a single boss expected %.4f actual %.4f" % [key,5.0*delta,init-e.hp])
+				verify(is_zero_approx(b.window_left) and b.effects.world.blends.pending.is_empty(),key+" no outstanding release")
+				verify(b.effects.shield <= field.max_health()*0.08+0.0001,key+" shield cap")
+	var b = _targets("star_2111")
+	var e: Dictionary = field.enemies[0]
+	b.charge_practice(0,"tide")
+	var test_id := str(b.active[4])
+	for i in 8:
+		b.effects.event(test_id,{"serial":i},"heal",1.0)
+	b.advance(0.1,true)
+	verify(is_equal_approx(10000.0-e.hp,b.recipe.budget*0.65*0.23),"repeats and heals still consume one charge")
+	b.advance(7.9,true)
+	verify(is_equal_approx(10000.0-e.hp,b.last.budget*0.65*0.23*5.0),"deadlines never repeat a spent slot")
+
+func _test_cycle() -> void:
+	var b = _targets("star_2111")
+	var target: Dictionary = field.enemies[0]
+	var prev := ""
+	var last_strong := 0
+	var batch := []
+	for n in range(1,37):
+		var before: Dictionary = b.cycle.snapshot()
+		var rolled: Dictionary = b.cycle.preview(b.recipe)
+		verify(rolled == b.recipe and before==b.cycle.snapshot(),"preview is read-only")
+		target.invulnerable = true
+		b.advance(20.0,true)
+		verify(b.beat==n-1 and b.elapsed==20 and before==b.cycle.snapshot(),"invulnerable never eats a roll")
+		target.invulnerable = false
+		b.advance(0.01,true)
+		verify(b.beat==n and b.last==rolled and b.last.accent!=prev,"new non-repeating deal")
+		prev = b.last.accent
+		batch.append(prev)
+		if n%3==0:
+			verify("tide" in batch and "aether" in batch and "crystal" in batch,"all three secondary families")
+			batch.clear()
+		if b.last.strong:
+			verify(n-last_strong in [2,3,4],"interval 2-4")
+			last_strong=n
+		verify(n-last_strong<4,"no dry streak")
+		var pre := float(b.window_left)
+		target.invulnerable = true
+		b.advance(4.0,true)
+		verify(is_equal_approx(b.window_left,pre),"no legal targets stops both clocks")
+		target.invulnerable = false
+		b.advance(pre,true)
+		if rolled.strong:
+			verify(b.recipe.accent==rolled.extra,"borrow does not spend the next dose")
+		target.hp=10000.0
+
+func _test_resume() -> void:
+	var b = _targets("crystal_2111")
+	b.charge_practice(0,"aether")
+	b.advance(1.61,true)
+	var save: Dictionary = b.snapshot()
+	var prior: Dictionary = b.cycle.snapshot()
+	b.restore(save,1)
+	verify(b.cycle.snapshot()==prior and b.recipe.accent=="aether","slot deck and pending shell survive save")
+	b.advance(0.3,true)
+	b.effects.incoming(2)
+	b.advance(0.05,true)
+	var target: Dictionary = field.enemies[0]
+	var unit: float = b.last.budget*0.65*0.20
+	verify(is_equal_approx(10000.0-target.hp,unit),"shield break fires once early")
+	b.advance(7.2,true)
+	verify(is_equal_approx(10000.0-target.hp,unit*5.0),"one shot per shell after transfer")
+	for family in ["crystal","aether"]:
+		var shell = _targets(family+"_2111",3)
+		var pile: Array = field.enemies
+		for dummy in pile:
+			dummy.body.position = pile[0].body.position
+		shell.charge_practice(0,"aether" if family=="crystal" else "crystal")
+		shell.advance(1.61,true)
+		var total_hp := 0.0
+		for dummy in pile:
+			total_hp += dummy.hp
+		shell.effects.incoming(2)
+		shell.advance(0.05,true)
+		var hit: float = shell.last.budget*0.65*(0.20 if family=="crystal" else 0.07)
+		for dummy in pile:
+			total_hp -= dummy.hp
+		verify(absf(total_hp-hit)<0.001,family+" shell hits only one overlapping target")
+	var d = _targets("tide_311")
+	d.charge_practice(1)
+	d.advance(2.2,true)
+	var mid: Dictionary = d.snapshot()
+	var hp := float(field.enemies[0].hp)
+	d.restore(mid,1)
+	verify(d.last.strong and d.window_left>5 and is_equal_approx(hp,field.enemies[0].hp),"load neither loses strong window nor replays first beat")
+	d.advance(5.8,true)
+	verify(is_zero_approx(d.window_left) and field.enemies[0].hp<hp,"domain finishes after restore")
+
+func _test_enhancements() -> void:
+	for main in ["star","tide","crystal","aether"]:
+		var b = _targets(main+"_5")
+		b.charge_practice(1)
+		verify(is_equal_approx(10000.0-field.enemies[0].hp,b.last.budget*0.65*4.0/3.0),main+" 5 strong no extra critical")
+		b = _targets(main+"_41")
+		b.charge_practice(1)
+		for id in b.active:
+			var single: bool = b.effects.size_of(id)==1
+			if main in ["star","crystal"]:
+				var key: String = b.REACTIONS.stat_field(id,main=="crystal")
+				verify(is_equal_approx(b.effects.factor(id,key),1.4 if single else 1.3),main+" weighted 4+1")
+			elif main=="tide":
+				verify(is_equal_approx(b.effects.cooldown_factor(id),1.5 if single else 1.375),"tide 4+1")
+			else:
+				field.hp=5
+				b.effects.event(id,{"serial":1},"heal",1.0)
+				verify(is_equal_approx(field.hp-5.0,field.max_health()*(0.04 if single else 0.03)),"aether 4+1")
+	field.crit_chance = 0.0

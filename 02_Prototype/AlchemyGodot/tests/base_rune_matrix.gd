@@ -34,6 +34,7 @@ func _run() -> void:
 	stage.start_in_legacy_demo = true
 	root.add_child(stage)
 	stage.set_physics_process(false)
+	stage.crit_chance = 0.0
 	stage.player.set_physics_process(false)
 	var selector: OptionButton = stage.find_child("TestRune", true, false)
 	if selector == null or selector.item_count != RUNES.ABILITIES.size() + 1 + CATALOG.GRADE_EFFECTS.size() * 2:

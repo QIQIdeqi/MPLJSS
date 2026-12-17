@@ -3,7 +3,7 @@ extends SceneTree
 const CAT := preload("res://scripts/skills/quality_skill_catalog.gd")
 const STAGE := "res://scenes/skill_test_stage.tscn"
 const STEP := 1.0 / 30.0
-const SUPPORT := ["sk_brittle_mark","sk_frost_powder","sk_mica_armor","sk_wind_flask","sk_wind_boots",
+const SUPPORT := ["sk_mist_flask","sk_brittle_mark","sk_frost_powder","sk_mica_armor","sk_wind_flask","sk_wind_boots",
 	"sk_feather_draught","sk_return_wind_powder","sk_dew_tonic","sk_renewal_flask","sk_pulse_bandage"]
 
 var stage: Variant
@@ -36,12 +36,14 @@ func _run() -> void:
 		quit(1)
 		return
 	stage.set_physics_process(false)
+	stage.crit_chance = 0.0
 	stage.player.set_physics_process(false)
 	manager = stage.test_skills()
 	for id: String in CAT.ids():
 		_single(id)
 		await process_frame
 	_calibrate()
+	_dual_chamber()
 	_rune_reaction()
 	_base_stat_runes()
 	_hud_reasons()
@@ -107,6 +109,17 @@ func _single(id: String) -> void:
 		"sk_wind_flask":
 			_step(3)
 			witnessed = start.distance_to(body.position) > 5.0
+
+		"sk_mist_flask":
+			var entrants: Array = []
+			var record := func(enemy): entrants.append(enemy.body.get_instance_id())
+			manager.mist_contact.connect(record)
+			_step(28)
+			manager.mist_contact.disconnect(record)
+			_check(entrants.size()==stage.enemies.size() and stage.enemies.all(func(e): return e.body.get_instance_id() in entrants), "first mist contact registers each reagent target once")
+			witnessed = stage.enemies.all(func(enemy):return enemy.get("slow_left",0.0) > 0 and is_equal_approx(float(enemy.slow_factor),0.4))
+			_step(85)
+			_check(stage.build_hits == 0 and stage.build_damage == 0.0 and stage.enemies.all(func(enemy):return enemy.hp == 2000.0), "mist slows every entrant without a damage tick")
 		"sk_brittle_mark":
 			_step(35)
 			witnessed = manager.brittle_damage_multiplier(stage.enemies[0]) > 1.0
@@ -149,6 +162,63 @@ func _calibrate() -> void:
 	stage.enemies[2].boss = true
 	_step(18)
 	_check(is_equal_approx(float(stage.enemies[0].get("freeze_left",0)),1.1) and is_equal_approx(float(stage.enemies[1].get("freeze_left",0)),1.1) and not stage.enemies[2].get("freeze_left",0),"native two-target freeze and boss immunity")
+
+func _dual_chamber() -> void:
+	var host := "sk_dual_chamber_needle"
+	_setup(host, 5)
+	var origin: Vector2 = stage.player.position
+	var offsets := [Vector2(260,0), Vector2(182,-15), Vector2(118,10), Vector2(68,0), Vector2(25,0)]
+	for i in offsets.size():
+		stage.enemies[i].body.position = origin + offsets[i]
+	stage.hp = stage.max_health()
+	_step(15)
+	_check(stage.build_hits == 0, "needle ignores nearer targets on its outward flight")
+	_step(4)
+	_check(stage.build_hits == 1 and is_equal_approx(stage.enemies[0].hp, 1980.0),
+			"the farthest enemy takes 20 and the needle pauses before opening")
+	_step(45)
+	_check(stage.build_hits == 4 and is_equal_approx(stage.build_damage, 50.0)
+			and is_equal_approx(stage.enemies[0].hp, 1970.0)
+			and stage.enemies.filter(func(e): return is_equal_approx(e.hp, 1990.0)).size() == 2,
+			"at most three distinct return hits deal ten each, including the anchor")
+
+	# At y=50 the side dummy is outside 48 px, inside the first +8% upgrade.
+	for wide in [false, true]:
+		var bindings := [{"host":host, "slot":0, "level":1, "rune":"area_up"}] if wide else []
+		_setup(host, 3, bindings)
+		stage.enemies[0].body.position = stage.player.position + Vector2(226,0)
+		stage.enemies[1].body.position = stage.player.position + Vector2(122,50)
+		stage.enemies[2].body.position = stage.player.position + Vector2(113,-64)
+		_step(45)
+		_check(is_equal_approx(stage.enemies[1].hp, 1990.0 if wide else 2000.0)
+				and is_equal_approx(stage.enemies[2].hp, 2000.0),
+				"needle return only reaches the extra target with a wider sweep, expanded=%s" % wide)
+		if wide:
+			var uid: String = stage.quality_battle.runes.slots[host][0]
+			_check(stage.quality_battle.runes.marks.has(uid), "the additional return hit activates the area rune")
+
+	_setup(host, 3, [{"host":host, "slot":0, "level":1, "rune":"bounce"}])
+	stage.enemies[0].body.position = stage.player.position + Vector2(224,0)
+	stage.enemies[1].body.position = stage.player.position + Vector2(150,86)
+	stage.enemies[2].body.position = stage.player.position + Vector2(34,-132)
+	stage.hp = stage.max_health()
+	_step(24)
+	# All damage is complete, so the random family trait cannot affect this heal.
+	stage.hp -= 30.0
+	var before_return := float(stage.hp)
+	_step(40)
+	_check(stage.build_hits == 3 and is_equal_approx(stage.enemies[0].hp, 1970.0)
+			and is_equal_approx(stage.enemies[1].hp, 1987.0) and is_equal_approx(stage.enemies[2].hp, 2000.0),
+			"a single bounce deals 65% of 20 to an off-axis target without another sweep")
+	_check(is_equal_approx(stage.hp - before_return, 10.0), "the bounced projectile does not produce a second heal")
+
+	_setup(host, 1)
+	var before_miss := float(stage.hp)
+	_step(2)
+	stage.enemies[0].hp = 0.0
+	_step(60)
+	_check(stage.build_hits == 0 and is_equal_approx(stage.hp, before_miss) and manager.active.is_empty(),
+			"losing the only target in flight cancels the return and healing")
 
 func _rune_reaction() -> void:
 	var ids := ["sk_thunder_salt","sk_soul_needle","sk_blast_flask"]
@@ -224,9 +294,10 @@ func _base_stat_runes() -> void:
 			_stat_setup("sk_copper_stamp", "area_up", tier)
 			_step(27)
 			_check(stage.build_damage > 0 and stage.quality_battle.runes.marks.is_empty(), "ordinary center contact does not mark the area rune")
-		_stat_setup("sk_drip_weir", "zone_time", tier)
-		_step(112)
-		_check(is_equal_approx(stage.build_damage, 36.0 if tier else 24.0), "weir keeps its original one-second pulse tier %d actual %.2f" % [tier, stage.build_damage])
+		_stat_setup("sk_mist_flask", "zone_time", tier)
+		_step(90)
+		var pools: Array = manager.active.filter(func(item):return item.kind == "zone" and not item.get("finished",false))
+		_check(pools.size() == (1 if tier else 0) and stage.build_hits == 0,"extended mist stays harmless tier %d"%tier)
 		_stat_setup("sk_dual_chamber_needle", "shot_speed", tier)
 		stage.enemies[0].body.position = stage.player.position + Vector2.RIGHT * 180.0
 		var frames := 0

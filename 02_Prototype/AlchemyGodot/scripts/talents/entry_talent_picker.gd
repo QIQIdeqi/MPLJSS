@@ -12,7 +12,7 @@ const ICONS := {
 	"aether": preload("res://ui/skill_alchemy/aether.svg"),
 }
 const EXAMPLES := {"starfire": "sk_blast_flask", "tide": "sk_corrosive_flask",
-	"crystal_core": "sk_obsidian_blade", "aether": "sk_soul_needle"}
+	"crystal_core": "sk_crystal_growth", "aether": "sk_soul_needle"}
 
 var choice_key := ""
 var selection := ""

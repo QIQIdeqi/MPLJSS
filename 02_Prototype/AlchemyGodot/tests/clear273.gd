@@ -52,18 +52,22 @@ func pace():
 	var wait_ms=n*1000.0/15.0-elapsed
 	if wait_ms>0:pass
 func run():
-	if not OS.get_cmdline_user_args().has("--migration-test"):
+	# Scene transitions need real persistence in a fresh sandbox. Migration mode disables it.
+	if OS.get_cmdline_user_args().has("--migration-test") or not OS.get_cmdline_user_args().has("--isolated-journey"):
 		quit(4)
 		return
 	print("DIR ",OS.get_user_data_dir())
-	if not OS.get_user_data_dir().contains("Trial273/v02-qa-clear"):
+	var sandbox := OS.get_environment("APPDATA").replace("\\","/").trim_suffix("/").simplify_path()
+	if not sandbox.ends_with("/Trial273/v02-qa-clear") or not OS.get_user_data_dir().simplify_path().begins_with(sandbox+"/"):
+		quit(4)
+		return
+	if not DirAccess.get_files_at("user://").is_empty():
 		quit(4)
 		return
 	var menu=load("res://scenes/menu.tscn").instantiate()
 	root.add_child(menu)
 	current_scene=menu
 	await create_timer(1).timeout
-	if FileAccess.file_exists("user://progress.cfg"):quit(7);return
 	start_ms=Time.get_ticks_msec()
 	begin_frame=Engine.get_process_frames()
 	process_frame.connect(pace)
@@ -103,7 +107,16 @@ func run():
 	if f.entry_select_ui.visible: tap(KEY_ENTER)
 	await create_timer(2).timeout
 	print("FIELD ",current_scene)
+	if current_scene==f:
+		push_error("First departure failed: "+f.entry_select_ui.feedback.text)
+		quit(5)
+		return
 	await play()
+	move(Vector2.ZERO)
+	if is_instance_valid(current_scene):
+		current_scene.queue_free()
+	await process_frame
+	await process_frame
 	quit()
 
 
@@ -265,8 +278,11 @@ func play():
 				if f.battle_summary and f.battle_summary.visible:
 					var dep=button(f.battle_summary,"返回村庄")
 					if dep: dep.pressed.emit()
-				elif here.distance_to(f.portal_position)<48:tap(KEY_F)
-				else:move(here.direction_to(f.portal_position))
+				elif here.distance_to(f.portal_position)<48:
+					move(Vector2.ZERO)
+					tap(KEY_F)
+				else:
+					await walk(f,f.portal_position,46)
 			else:
 				move(Vector2.ZERO)
 				tap(KEY_F)

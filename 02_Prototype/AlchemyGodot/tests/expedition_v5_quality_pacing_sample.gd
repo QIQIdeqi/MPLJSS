@@ -7,7 +7,7 @@ const SCENE := "res://scenes/levels/greyford_wilds.tscn"
 const KEYS := [&"move_right", &"move_left", &"move_down", &"move_up"]
 const STARTER := ["sk_soul_needle"]
 const AREA := ["sk_blast_flask", "sk_fire_oil", "sk_copper_stamp", "sk_crystal_growth", "sk_mercury_ring"]
-const BURST := ["sk_thunder_salt", "sk_sulfur_wick_lamp", "sk_cinder_moths", "sk_vital_scales", "sk_soul_needle"]
+const BURST := ["sk_thunder_salt", "sk_copper_stamp", "sk_cinder_moths", "sk_vital_scales", "sk_soul_needle"]
 const GUARD := ["sk_frost_powder", "sk_wind_flask", "sk_mica_armor", "sk_renewal_flask", "sk_dew_tonic"]
 var field
 var mode := "starter"

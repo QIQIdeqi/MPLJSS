@@ -2,7 +2,7 @@ extends SceneTree
 
 const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
 const STEP := 1.0 / 60.0
-const SIEVE := "sk_roasting_sieve"
+const SPARK := "sk_roasting_sieve"
 const RUNE_FX := "quality_rune_fx"
 var stage: Variant
 var failures := 0
@@ -35,11 +35,14 @@ func _run() -> void:
 	stage._build_panel.hide()
 	use_hd = is_instance_valid(stage.hd_view)
 	_check(output.is_empty() or use_hd,"image requests use the rendered HD view")
-	for count in [0, 1, 4, 5]:
-		await _check_sieve(count, false)
-	await _check_sieve(5, true)
-	if "--sieve-only" in OS.get_cmdline_user_args():
-		print("SIEVE_PREVIEW checks=%d failures=%d hd=%s" % [checks, failures, use_hd])
+	var crit_chance: float = stage.crit_chance
+	stage.crit_chance = 0.0
+	for count in [0, 1, 2, 4, 5]:
+		await _check_spark(count, false)
+	await _check_spark(5, true)
+	stage.crit_chance = crit_chance
+	if "--sieve-only" in OS.get_cmdline_user_args() or "--spark-only" in OS.get_cmdline_user_args():
+		print("SPARK_PREVIEW checks=%d failures=%d hd=%s" % [checks, failures, use_hd])
 		quit(1 if failures else 0)
 		return
 	var signatures := {}
@@ -48,10 +51,11 @@ func _run() -> void:
 		stage.prepare_quality_example(id)
 		stage.test_basic_attack = false
 		var before_hp := float(stage.hp)
+		var launch: Vector2 = stage.player.position
 		var target: Dictionary = stage.enemies[0]
 		var before_pos := Vector2(target.body.position)
 		var sample_time := 0.10
-		if id == "sk_drip_weir" or id == "sk_pulse_bandage":
+		if id == "sk_pulse_bandage":
 			sample_time = 0.76
 		elif id == "sk_quartz_reed":
 			sample_time = 0.35
@@ -75,10 +79,9 @@ func _run() -> void:
 			print("PREVIEW ",id," ",signature)
 		_step(135)
 		if id == "sk_dual_chamber_needle":
-			var before_pickup := float(stage.hp)
-			stage.player.position = target.body.position
-			_step(1)
-			_check(is_equal_approx(float(stage.hp) - before_pickup, 10.0), "needle pickup restores ten on actual contact")
+			_check(launch.is_equal_approx(stage.player.position) and float(stage.hp) - before_hp >= 10.0,
+					"the returning dose reaches a stationary player without walking to the target")
+			_check(stage.build_hits >= 2, "needle has both outbound and returning contacts")
 		_check(stage.build_casts.keys() == [id] and stage.build_last_cast == id,id + " only this skill cast")
 		if id in ["sk_dual_chamber_needle","sk_pulse_bandage"]:
 			_check(float(stage.hp) > before_hp, id + " real healing")
@@ -86,8 +89,8 @@ func _run() -> void:
 			_check(stage.build_hits > 0 and stage.build_damage > 0, id + " real hit")
 		if id in ["sk_calcite_anvil","sk_siphon_tube"]:
 			_check(before_pos.distance_to(target.body.position) > 10,id + " actual displacement")
-		if id == "sk_roasting_sieve":
-			_check(stage.build_hits == 4, "sieve actually hits four distinct targets")
+		if id == SPARK:
+			_check(stage.build_hits == 4, "spark finishes all four hops")
 		await process_frame
 	_check(stage.configure_quality_test([],[]),"empty configuration")
 	_step(390)
@@ -105,7 +108,7 @@ func _run() -> void:
 	stage.prepare_quality_family("tide")
 	_step(68)
 	_check(stage._test_pursuers.any(func(e): return e.get("family_tide_left",0.0) > 0.0),"tide slow visible on moving pursuer")
-	stage.configure_quality_test(["sk_obsidian_blade"],[])
+	stage.configure_quality_test(["sk_crystal_growth"],[])
 	stage.prepare_quality_family("crystal")
 	_step(2)
 	_check(stage.player.has_node("TraitCrystal"),"crystal actual cast grants shield")
@@ -122,90 +125,97 @@ func _run() -> void:
 	var aether_before := float(stage.hp)
 	_step(80)
 	_check(stage.hp > aether_before,"aether damage restores actual health")
-	print("QUALITY_PREVIEW eight_skills=%d checks=%d failures=%d hd=%s" % [CATALOG.NEW_IDS.size(),checks,failures,use_hd])
+	print("QUALITY_PREVIEW skills=%d checks=%d failures=%d hd=%s" % [CATALOG.NEW_IDS.size(),checks,failures,use_hd])
 	quit(1 if failures else 0)
 
 func _step(frames: int) -> void:
 	for frame in frames:
 		stage._physics_process(STEP)
 
-func _check_sieve(count: int, focused: bool) -> void:
-	var bindings := [{"host": SIEVE, "rune": "focus", "level": 1, "slot": 1}] if focused else []
+func _check_spark(count: int, focused: bool) -> void:
+	var bindings := [{"host": SPARK, "rune": "focus", "level": 1, "slot": 1}] if focused else []
 	stage.set_test_dummy_count(5)
-	_check(stage.configure_quality_test([SIEVE], bindings, 1), "sieve fixture equips on the first skill")
+	_check(stage.configure_quality_test([SPARK], bindings, 1), "spark fixture equips on the first skill")
 	stage.test_basic_attack = false
-	var offsets := [Vector2(128, -63), Vector2(63, -42), Vector2(157, 6), Vector2(78, 63), Vector2(169, 74)]
+	var offsets := [Vector2(146, -63), Vector2(63, -42), Vector2(222, 6), Vector2(78, 63), Vector2(249, 90)]
 	for i in stage.enemies.size():
-		stage.enemies[i].body.position = stage.player.position + (offsets[i] if i < count else Vector2(1200 + 50 * i, 0))
-	# Five eligible dummies force the sieve to skip the already marked one.
-	if count == 5:
-		stage.enemies[0].family_fire_mark = true
-	var expected := 1 if focused else mini(4, count)
+		var target: Dictionary = stage.enemies[i]
+		target.body.position = stage.player.position + (offsets[i] if i < count else Vector2(1200 + 50 * i, 0))
+		target.hp = 500.0
+		target.max_hp = 500.0
 	var label := "focus" if focused else "base-%d" % count
-	var art_id := RUNE_FX if focused else SIEVE
+	var art_id := RUNE_FX if focused else SPARK
 	var event := "focus" if focused else "cast"
 	var impact := "focus_hit" if focused else "impact"
-	var preview := count == 5 and not output.is_empty() and use_hd
+	var preview := count in [1,5] and not output.is_empty() and use_hd
+	var layer: Node = stage.hd_view.world_view.attack_effects if use_hd else stage.effects
 	_step(2)
 	if count == 0:
 		_step(30)
-		_check(stage.build_casts.is_empty() and _effect(SIEVE, "cast") == null and stage.build_hits == 0,
-				"the sieve never appears or damages anything with no target in range")
+		_check(stage.build_casts.is_empty() and _effect(SPARK, "cast") == null and stage.build_hits == 0,
+				"no spark without a reachable target")
 		return
 	var cast := _effect(art_id, event)
 	_check(is_instance_valid(cast), label + " launches the correct renderer")
 	if not cast:
 		return
-	# Freeze the render clock during captures so frame rate cannot skip the short windup.
 	cast.set_process(false)
 	cast.art.render(2 * STEP)
+	var moving: Node2D = stage.enemies[0 if count == 1 else 1].body
+	moving.position += Vector2(9, 4)
+	_step(4)
+	cast.art.render(4 * STEP)
+	_check(stage.build_hits == 0, label + " flight precedes damage")
+	_check(_sheet_count(cast.art,"star_coal") == 1 and _sheet_count(cast.art,"star_trace") > 0,
+			label + " one curved PixelFX trail and a single luminous head")
+	_check(_sheet_count(cast.art,"star_glyph") == 0, label + " no ground sigil")
 	if preview:
-		await _sieve_frame("sieve-" + label + "-lift")
-	if focused:
-		cast.art.state.target_body.position += Vector2(9, 4)
-	else:
-		var moving: Node2D = cast.art.state.targets[0].body
-		moving.position += Vector2(9, 4)
-	var falling_frames := 7 if focused else 4
-	_step(falling_frames)
-	cast.art.render(falling_frames * STEP)
-	_check(stage.build_hits == 0, label + " windup precedes all damage")
-	var endpoints: Array = [cast.art.aim] if focused else cast.art.state.points.duplicate()
-	_check(endpoints.size() == expected, label + " shows one destination per selected enemy")
-	_check(cast.art.sprites.any(func(s): return s.visible and s.texture != null and s.region_rect.has_area()),
-			label + " draws textured frames")
-	_check(_sheet_count(cast.art, "roller_garnet") == expected, label + " draws one incandescent grain per destination")
-	_check(_sheet_count(cast.art, "recipe_lamp_bowl") == 0 and _sheet_count(cast.art, "star_glyph") == 0,
-			label + " never displays the old floating bowl or glyph")
-	if preview:
-		await _sieve_frame("sieve-" + label + "-fall")
-	_step(10)
+		await _spark_frame("spark-" + label + "-flight")
+	var expected := 1 if focused else 4
+	var hits := 0
+	var hurt := {}
+	for tick in 80:
+		var victim: Node2D = moving if focused else cast.art.state.victim.body
+		var target: Dictionary = stage.enemies.filter(func(e): return e.body == victim).front()
+		var hp_before: float = target.hp
+		_step(1)
+		var active: bool = cast.art.render(STEP)
+		if stage.build_hits == hits:
+			if preview and hits == 1 and not focused and float(cast.art.state.phase) >= 0.42:
+				await _spark_frame("spark-" + label + "-hop")
+				preview = false
+			continue
+		hits += 1
+		_check(stage.build_hits == hits and is_equal_approx(hp_before - float(target.hp), 52.0 if focused else 10.0),
+				label + " one payment per arrival")
+		_check(hits > count or not hurt.has(victim),label + " prefer new targets")
+		hurt[victim] = true
+		var last: Node
+		for node in layer.get_children():
+			if not node.is_queued_for_deletion() and node.get_meta("skill_id", "") == art_id and node.art.event_name == impact:
+				last = node
+		_check(last != null and last.art.aim.is_equal_approx(victim.position),label + " impact follows the current victim")
+		if last:
+			last.art.render(0.0)
+			_check(_sheet_count(last.art,"cast_glint") == 1 and _sheet_count(last.art,"star_burn") == 0
+					and _sheet_count(last.art,"star_spark") == 0 and _sheet_count(last.art,"star_trace") == 0,
+					label + " the hit flashes in place without its own directional tail")
+		if hits == expected:
+			break
+		_check(active and cast.art.state.leg_start.is_equal_approx(victim.position),
+				label + " the next hop starts at the last contact")
+		_check(_sheet_count(cast.art,"star_trace") == 0 and _sheet_count(cast.art,"star_coal") == 0,
+				label + " no stale trail or default-facing head before the next leg moves")
+		if preview and hits == 1:
+			await _spark_frame("spark-" + label + "-impact")
 	cast.set_process(true)
-	# Let the old sieve end before photographing the impact, as happens during play.
-	cast._process(10 * STEP)
-	var hit_nodes: Array[Node] = []
-	var layer: Node = stage.hd_view.world_view.attack_effects if use_hd else stage.effects
-	for node in layer.get_children():
-		if node.get_meta("skill_id", "") == art_id and not node.is_queued_for_deletion() and node.art.event_name == impact:
-			hit_nodes.append(node)
-			node.set_process(false)
-			node.art.render(0.06)
-	var hurt: Array = stage.enemies.filter(func(e): return e.hp < e.max_hp)
-	_check(hurt.size() == expected and stage.build_hits == expected, label + " each selected dummy is hit once")
-	_check(hit_nodes.size() == expected, label + " creates one impact for each real hit")
-	for target in hurt:
-		_check(target.body.position in endpoints and hit_nodes.any(func(n): return n.art.aim == target.body.position),
-				label + " falling sand and impact agree with the hurt dummy's current position")
-	if count == 5:
-		_check(stage.enemies[0].hp == stage.enemies[0].max_hp, label + " prefers unmarked targets")
-	if preview:
-		await _sieve_frame("sieve-" + label + "-impact")
-	for node in hit_nodes:
-		node.set_process(true)
 	_step(20)
-	_check(stage.build_hits == expected, label + " fading sparks cannot deal extra damage")
+	_check(hits == expected and hurt.size() == mini(count,expected) and stage.build_hits == expected,
+			label + " four distinct hits, returning to a surviving target only if needed")
+	if preview:
+		await _spark_frame("spark-" + label + "-impact")
 
-func _sieve_frame(label: String) -> void:
+func _spark_frame(label: String) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	_check(root.get_texture().get_image().save_png(output.path_join(label + ".png")) == OK, label + " captured")

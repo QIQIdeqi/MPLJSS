@@ -9,7 +9,6 @@ const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
 const STONES := preload("res://art/ui/combat/rune_draft/stones.png")
 const LIT := preload("res://art/ui/combat/rune_draft/lit.png")
 const MINI := preload("res://art/ui/combat/rune_draft/mini.png")
-const ORDER := RUNES.GENERAL + RUNES.SPECIAL
 const GOLD := Color("#edbf78")
 const BONE := Color("#fff0d2")
 const DULL := Color("#dfc7a5")
@@ -87,6 +86,8 @@ func fx(key: String, center: Vector2, elapsed: float, zoom: float, alpha := 1.0)
 	draw_texture_rect_region(info[0],Rect2(center-pivot*zoom,tile*zoom),src,Color(Color.WHITE,alpha))
 
 func _stone_light(key: String, progress: float, side: int) -> Vector2:
+	if key == "kill_chain":
+		return Vector2.from_angle(PI+.22+progress*(PI-.67))*26.0*side
 	if key == "pierce":
 		return Vector2(-30,30).lerp(Vector2(30,-30),progress)
 	if key == "split":
@@ -107,8 +108,8 @@ func _stone_light(key: String, progress: float, side: int) -> Vector2:
 	return Vector2(0,0)
 
 func stone(key: String, p: Vector2, width: float, light: float, opacity := 1.0, tilt := 0.0) -> void:
-	var id := ORDER.find(key)
-	if id < 0 or width < 1:
+	var id := LIGHT.STONE_KEYS.find("gild" if key=="kill_chain" else key)
+	if id < 0 or id >= 30 or width < 1:
 		return
 	var tile := Vector2(160,168)
 	var source := Rect2(Vector2(id%6,floori(id/6.0))*tile,tile)
@@ -120,12 +121,21 @@ func stone(key: String, p: Vector2, width: float, light: float, opacity := 1.0, 
 	draw_texture_rect_region(STONES,Rect2(-tile*.5,tile),source,Color(Color.WHITE,opacity))
 	if light>0.0:
 		draw_texture_rect_region(LIT,Rect2(-tile*.5,tile),source,Color(Color.WHITE,light*opacity))
+	if key=="kill_chain":
+		var hub := Vector2(0,-4)
+		draw_circle(hub,32,Color("#17232a",minf(1.0,opacity*2.0)))
+		LIGHT.halo(self,hub,34,Color("#ec7b17",light*.65*opacity))
+		LIGHT.chain_cut(self,hub+Vector2(0,2),75,Color("#160f0a",opacity),3)
+		LIGHT.chain_cut(self,hub,75,Color("#a86b29",opacity),1)
+		LIGHT.chain_cut(self,hub,75,Color(HONEY.lerp(Color.WHITE,light),opacity),-2)
+		LIGHT.chain_cut(self,hub-Vector2(0,1),75,Color("#fffaed",opacity*.88),-5)
+	if light>0.0:
 		if width > 92.0:
 			var phase := fposmod(panel.focus_age,2.24)/.87
 			var glow := smoothstep(0,.14,phase)*(1.0-smoothstep(.78,1.0,phase))*light*opacity
-			if phase < 1 and key in ["split","pierce","quick"]:
+			if phase < 1 and key in ["split","pierce","quick","kill_chain"]:
 				for side in [-1,1]:
-					if side<0 and (phase<.25 or key=="pierce"):
+					if side<0 and key!="kill_chain" and (phase<.25 or key=="pierce"):
 						continue
 					var spot := _stone_light(key,phase,side)-Vector2(0,4)
 					LIGHT.halo(self,spot,19,Color("#ffb947",glow))
@@ -158,10 +168,7 @@ func badge(uid: String, p: Vector2, active: bool, muted: bool, radius := 13.5) -
 	if item.is_empty():
 		LIGHT.diamond(self,p,3,Color(GOLD if active else GHOST,alpha*.72))
 		return
-	var index := ORDER.find(item.rune)
-	var source := Rect2(Vector2(index%6,floori(index/6.0))*90,Vector2(90,90))
-	var half := Vector2.ONE*radius*.71
-	draw_texture_rect_region(MINI,Rect2(p-half,half*2),source,Color(Color.WHITE,alpha))
+	LIGHT.rune_mark(self,item.rune,p,radius*1.42,Color(Color.WHITE,alpha))
 	if item.level>1:
 		cut(Rect2(p+Vector2(1,4),Vector2(14,13)),3,Color("#2a2018"),GOLD)
 		words(ROMAN[item.level],p+Vector2(8,10),10,BONE,true,14)

@@ -140,7 +140,6 @@ func react(f, enemy:Dictionary, id:String) -> float:
 		if pair[2]=="凝露":
 			var gain:float=f.heal_player(4.0)
 			f.quality_battle.pair_heal+=gain
-			if gain>0: f._show_restored_health(gain,f.player.position)
 		if f.quality_battle.gate_brew=="ward" and enemy.get("boss",false) and is_instance_valid(f.boss) and f.boss.first_encounter and not f.boss.ward_ready:
 			f.boss.ward_ready=true
 			f._hero_receipt("凝甲 · 下次抵挡 14",Color("#a2eafa"),f.player.position)

@@ -3,7 +3,9 @@ extends SceneTree
 const SKILLS := preload("res://data/skills/skill_data.gd")
 
 func _init() -> void:
-	assert(SKILLS.ROWS.size() == 40, "四系共四十个可装备基础技能")
+	assert(SKILLS.ROWS.size() == 38, "旧版测试池共三十八个可装备基础技能")
+	assert(not SKILLS.ids().has(preload("res://scripts/skills/quality_skill_catalog.gd").RETIRED_BLADE))
+	assert(not SKILLS.ids().has(preload("res://scripts/skills/quality_skill_catalog.gd").RETIRED_WAX))
 	assert(not SKILLS.ids().has("magic_bolt"), "魔法弹必须留在独立普通攻击")
 	assert(SKILLS.CHAINS.size() == 20, "四系共二十组固定配方")
 	var expected := ["熔火炉", "雷衣", "回浪镜", "回流锚", "净路剂", "晶门", "寒晶墙", "照影", "收露瓶",
@@ -18,12 +20,12 @@ func _init() -> void:
 		assert(values.size() == 5, "%s 的效果等级表不完整" % row.id)
 		assert((row.cooldowns as Array).size() == 5, "%s 的冷却等级表不完整" % row.id)
 		attribute_counts[row.attribute] = int(attribute_counts.get(row.attribute, 0)) + 1
-	assert(attribute_counts == {"星火": 10, "潮汐": 10, "晶核": 10, "以太": 10})
+	assert(attribute_counts == {"星火": 10, "潮汐": 10, "晶核": 9, "以太": 9})
 	for chain: Dictionary in SKILLS.CHAINS:
 		attribute_counts[chain.attribute] += 1
-	assert(attribute_counts == {"星火": 15, "潮汐": 15, "晶核": 15, "以太": 15})
+	assert(attribute_counts == {"星火": 15, "潮汐": 15, "晶核": 14, "以太": 14})
 	var ids := SKILLS.ids()
-	assert(ids.has("sk_brittle_mark") and not ids.has("sk_clay_homunculus"), "脆化刻印应替代炼金魔偶奖励")
+	assert(ids.has("sk_brittle_mark") and not ids.has("sk_clay_homunculus"), "脆化瓶应替代炼金魔偶奖励")
 	_check_upgrade_pool()
 	print("V2_SKILL_DATA_SMOKE_PASS")
 	quit()
@@ -45,7 +47,10 @@ func _check_upgrade_pool() -> void:
 		skills.clear()
 		var parents: Array = chain.parents
 		for parent_id: String in parents:
-			assert(not paired.has(parent_id))
+			if paired.has(parent_id):
+				var shared := [paired[parent_id], chain.id]
+				assert((parent_id == "sk_crystal_growth" and &"combo_crystal_gate" in shared and &"combo_crystal_wall" in shared)
+					or (parent_id == "sk_soul_needle" and &"combo_opening_counter" in shared and &"combo_soul_record" in shared))
 			assert(SKILLS.by_id(parent_id).attribute == chain.attribute)
 			paired[parent_id] = chain.id
 		assert(not skills.add_skill(chain.id))
@@ -63,13 +68,23 @@ func _check_upgrade_pool() -> void:
 		assert(is_equal_approx(skills.combo_rules.commit(chain.id), 1.36))
 		assert(float(skills.chain_cooldowns.get(chain.id)) == chain.cooldown)
 		assert(skills.combo_rules.commit(chain.id) == 0.0)
-	assert(paired.size() == 40 and paired["sk_mist_flask"] == &"combo_rain_rack")
+	assert(paired.size() == SKILLS.ROWS.size() and paired["sk_mist_flask"] == &"combo_rain_rack")
+	skills.clear()
+	for id in [&"sk_crystal_growth", &"sk_frost_powder", &"sk_wind_boots"]:
+		assert(skills.add_skill(id))
+	assert(skills.unlocked_chains().size() == 2)
+	assert(skills.combo_rules.ready(&"combo_crystal_gate") and skills.combo_rules.ready(&"combo_crystal_wall"))
+	skills.clear()
+	for id in [&"sk_soul_needle", &"sk_tuning_fork", &"sk_feather_draught"]:
+		assert(skills.add_skill(id))
+	assert(skills.unlocked_chains().size() == 2)
+	assert(skills.combo_rules.ready(&"combo_opening_counter") and skills.combo_rules.ready(&"combo_soul_record"))
 
 	var retired := {
 		"link_blast_mark": ["sk_blast_flask", "sk_brittle_mark"],
 		"link_mithril_orbit": ["sk_mithril_drop", "sk_gravity_stone"],
 		"link_corrosive_mist": ["sk_corrosive_flask", "sk_mist_flask"],
-		"link_crystal_shatter_blade": ["sk_crystal_growth", "sk_obsidian_blade"],
+		"link_crystal_shatter_blade": ["sk_crystal_growth", "sk_iceland_prism"],
 		"link_soulbound_needle": ["sk_spirit_gel", "sk_soul_needle"],
 	}
 	for combo_id: String in retired:

@@ -106,11 +106,33 @@ func partial_loadouts() -> void:
 		check(rack.tip_title.text=="空瓶" and rack.tip_body.text.contains("携带五个"),"empty bottle explains requirement")
 		mouse(Vector2(200,325))
 	tick()
-	check(rack._recipe.label=="余火接棒" and rack.orb_rect().get_center().x-rack.bottle_rect(0).get_center().x>last_width,"five skills restore full recipe and links")
+	check(rack._recipe.label=="流焰变方" and rack.orb_rect().get_center().x-rack.bottle_rect(0).get_center().x>last_width,"five skills restore full recipe and links")
 	point_at("OrbHit")
 	tick(.3)
-	check(rack.tip_title.text=="余火接棒" and rack.tip_body.text.contains("溢伤"),"hover displays current reaction")
-	await still("05-余火接棒")
+	check(rack.tip_title.text=="流焰变方" and rack.tip_body.text.contains("副剂") and rack.tip_body.text.contains(BATTLE.REACTIONS.blend_title("star",battle.recipe.accent)),"hover displays current blend")
+	await still("05-流焰变方")
+	# Swapping battle instances clears the rack focus. Move off first so the
+	# same bottle receives a real mouse_entered event in the next fixture.
+	mouse(Vector2(200,325))
+	var boosted := BATTLE.new()
+	boosted.setup(stage,STOCK)
+	boosted.recipe = boosted.cycle.preview(boosted.recipe,1,"tide")
+	boosted.elapsed = 17.99
+	meter.refresh(hud,boosted,STEP)
+	check(rack._warned_beat==-1,"strong cue held until final two seconds")
+	boosted.elapsed = 18.0
+	meter.refresh(hud,boosted,STEP)
+	point_at("OrbHit")
+	meter.refresh(hud,boosted,STEP)
+	check(rack._warned_beat==boosted.beat and rack.has_node("StrongResonanceCue"),"strong bottle warning and sound share a threshold")
+	var borrowed := BATTLE.REACTIONS.blend_title("star",boosted.recipe.extra)
+	check(rack.tip.visible and rack.tip_body.text.contains("蒸汽爆开") and rack.tip_body.text.contains("借用") and not borrowed.is_empty() and rack.tip_body.text.contains(borrowed) and rack.tip_body.text.contains("强效"),"boosted tooltip names both ingredients: "+rack.tip_body.text)
+	meter.refresh(hud,boosted,.30)
+	await process_frame
+	meter.refresh(hud,boosted,STEP)
+	check(rack.tip.get_rect().end.y < rack.bottle_rect(0).position.y,"borrowed reagent tooltip leaves the skill bar visible")
+	await still("05b-强效双星")
+	tick()
 	mouse(Vector2(200,325))
 
 func enter_field() -> bool:
@@ -142,7 +164,7 @@ func enter_field() -> bool:
 	battle = stage.quality_battle
 	var row = stage.enemy_config.row_for_kind(stage.FIELD_ENEMY.Kind.SLIME)
 	for offset in [Vector2(-92,36),Vector2(118,-16),Vector2(158,36)]:
-		stage.add_enemy_at(row,stage.player.position+offset,90.0)
+		stage.add_enemy_at(row,stage.player.position+offset,500.0)
 	if is_instance_valid(stage.hd_view):
 		stage.hd_view.world_view.update_view(0)
 	return check(battle != null and battle.planned == STOCK, "formal field owns the requested build")
@@ -226,7 +248,7 @@ func actions() -> void:
 		await process_frame
 		tick()
 	await click(rack.get_node("OrbHit"))
-	check(hud.panel == "resonance" and not rack.is_visible_in_tree() and hud.title.text.contains("余火接棒"), "resonance bottle opens the current reaction")
+	check(hud.panel == "resonance" and not rack.is_visible_in_tree() and hud.title.text.contains("流焰变方"), "resonance bottle opens the current reaction")
 	await still("06-共鸣详情")
 	hud.close_panel()
 	await process_frame
@@ -269,8 +291,8 @@ func inspect_hover() -> void:
 			runtime.tick(STEP)
 		tick()
 		if frame == 15:
-			check(rack.hovered_slot == 0 and rack.hovered_rune == -1 and rack.tip_title.text.contains("雷盐") and rack.tip_body.text.contains(CATALOG.TUNING[STOCK[0]].description), "real mouse hover shows skill data")
-			await still("02-悬停雷盐")
+			check(rack.hovered_slot == 0 and rack.hovered_rune == -1 and rack.tip_title.text.contains("闪电瓶") and rack.tip_body.text.contains(CATALOG.TUNING[STOCK[0]].description), "real mouse hover shows skill data")
+			await still("02-悬停闪电瓶")
 		if frame == 40:
 			check(rack.hovered_rune == 0 and rack.tip_title.text.contains("速炼") and rack.tip_body.text.contains("15%") and rack.tip_body.text.contains("5 / 5"), "real mouse hover shows bound rune tier and host sockets")
 			await still("03-悬停速炼")
@@ -292,7 +314,10 @@ func point_at(node_name: String) -> void:
 		hit.mouse_entered.emit()
 
 func catalyst() -> void:
+	var remaining: float = battle.window_left
 	battle.advance(battle.window_left,false)
+	check(battle.window_left==remaining,"out-of-combat interval holds the mixed window")
+	battle.advance(remaining,true)
 	check(battle.grant_catalyst("crystal"),"obtain crystal catalyst for orange fifth bottle")
 	tick()
 	await click(rack.get_node("OrbHit"))
@@ -317,7 +342,7 @@ func catalyst() -> void:
 		await process_frame
 		tick()
 	battle.advance(battle.PERIOD-battle.elapsed,true)
-	battle.advance(battle.window_left,false)
+	battle.advance(battle.window_left,true)
 	tick()
 	check(battle.slot_order()==STOCK,"expiry restores original fifth reagent")
 	check_colors(STOCK)

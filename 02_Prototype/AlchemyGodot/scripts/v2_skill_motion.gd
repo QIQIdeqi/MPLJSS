@@ -4,18 +4,15 @@ extends "res://scripts/eleven_skill_painter.gd"
 const EXTRA := preload("res://scripts/simple_family_sheets.gd").SHEETS
 const VORTEX := preload("res://art/vfx/v2/pixelfx/gravity_flight.png")
 const CRYSTAL_IMPACT := preload("res://art/vfx/v2/pixelfx/crystal_impact.png")
-const BLAST := "sk_blast_flask"
-const MARK := "sk_brittle_mark"
 const MIST := "sk_mist_flask"
 const ACID := "sk_corrosive_flask"
 const GRAVITY := "sk_gravity_stone"
 const SILVER := "sk_mithril_drop"
 const GROWTH := "sk_crystal_growth"
-const BLADE := "sk_obsidian_blade"
 const GEL := "sk_spirit_gel"
 const NEEDLE := "sk_soul_needle"
-const IMPACT_TIME := {BLAST:0.51, MARK:0.36, MIST:0.37, ACID:0.49, GRAVITY:0.37,
-		SILVER:0.34, GROWTH:0.38, BLADE:0.32, GEL:0.53, NEEDLE:0.21}
+const IMPACT_TIME := {MIST:0.37, ACID:0.49, GRAVITY:0.37,
+		SILVER:0.34, GROWTH:0.38, GEL:0.53, NEEDLE:0.21}
 
 var source: Vector2
 var aim: Vector2
@@ -31,7 +28,7 @@ static func supports(skill: String, event: String) -> bool:
 		return skill in [MIST, GRAVITY, ACID]
 	if event == "zone_tick":
 		return skill in [MIST, ACID]
-	return event in ["flight", "impact"] or (event == "cast" and skill == BLAST)
+	return event in ["flight", "impact"]
 
 
 func setup(info: Dictionary) -> void:
@@ -94,24 +91,8 @@ func _flight(at: Vector2, distance: float) -> void:
 	var phase := fposmod(time * 2.5, 1.0)
 	var height := (31.0 if world else 24.0) - FLOOR_HEIGHT
 	match id:
-		BLAST, MARK:
-			# A blast trails a burning fuse. The non-damaging brittle vial instead
-			# turns two flakes of copper about its axis before the seal opens.
-			var spin := 0.38 + progress * TAU
-			height = (lerpf(39.0, 14.0, progress) + sin(progress * PI) * 30.0) - FLOOR_HEIGHT
-			var neck := _point(at, height) + (_axis() * sin(spin) - _down() * cos(spin)) * 10.0
-			if id == BLAST:
-				quad("star_wick", phase, neck - _down() * 6.0, _axis() * 22, _down() * 29)
-				billboard("star_spark", 0.13 + 0.40 * phase, at - forward * (11.0 * trail),
-						height + 4, 37, 23, Color(1, 0.81, 0.56, trail), angle + PI)
-			else:
-				for sign_value: float in [-1.0, 1.0]:
-					var orbit := (_axis() * cos(spin) + _down() * sin(spin)) * sign_value
-					var edge := _down() * cos(spin) - _axis() * sin(spin)
-					quad("star_copper", phase, _point(at, height) + orbit * 14.0, orbit * 4.0, edge * 12.0)
 		MIST, ACID:
-			if world:
-				height = lerpf(32.0, 13.0, progress) + sin(progress * PI) * 25.0 - FLOOR_HEIGHT
+			height = lerpf(39.0,14.0,progress) + sin(progress * PI) * 30.0 - FLOOR_HEIGHT
 			draw_order = -3
 			if id == MIST:
 				billboard("water_vapour", phase, at - forward * (21.0 * trail), height + 6,
@@ -133,15 +114,6 @@ func _flight(at: Vector2, distance: float) -> void:
 			ground("water_jet", 0.27 + 0.35 * phase, at - axis * 0.5, height, -axis,
 					forward.orthogonal() * 11, Color(0.71, 0.98, 1.0, trail))
 			billboard("mercury_bead", phase, at, height, 34, 32, Color.WHITE, angle)
-		BLADE:
-			# A broad, dark facet turns edge-on. Both faces share the projectile's pivot.
-			var spin := sin(time * 22.0)
-			var width := 8.0 + 14.0 * absf(spin)
-			var axis: float = angle + 0.27 * spin
-			billboard("skate_shard", 0.22 + 0.47 * phase, at - forward * (21 * trail), height, 60 * trail,
-					22.0, Color(0.64,0.81,1.0,0.87), angle)
-			billboard("crystal_mica", 0.38, at, height, width, 50, Color(0.18,0.26,0.42,1), axis + PI * 0.5)
-			billboard("crystal_mica", 0.38, at, height + 2.0, width * 0.55, 46, Color.WHITE, axis + PI * 0.5)
 		GEL:
 			var stretch := sin(phase * TAU)
 			draw_order = -3
@@ -167,25 +139,6 @@ func _impact(at: Vector2, t: float) -> void:
 	var burst := 1.0 - pow(1.0 - t, 4.0)
 	var side := forward.orthogonal()
 	match id:
-		BLAST:
-			# The upright grenade atlas carries the column. A handful of hot
-			# brands ejected along the floor mark the active edge at touchdown.
-			draw_order = -9
-			for i in 5:
-				var dir := forward.rotated(1.256637 * i + 0.26 + sin(2.31 * i) * 0.25)
-				var dist := radius * (0.18 + (0.51 + 0.07 * cos(i * 2.6)) * burst)
-				var width := radius * (0.56 - t * 0.22 + 0.09 * sin(i * 2.0))
-				ground("star_burn", fposmod(t + i * 0.18, 1.0), at + dir * dist,
-						1.0 + 11.0 * sin(t * PI), dir * width, dir.orthogonal() * width * 0.55,
-						Color(1, 0.71 + 0.16 * (i % 2), 0.47, 0.90 * decay))
-		MARK:
-			# Open the seal once below the returning chips. Never use the
-			# damage-hit burst here; the debuff itself has no direct damage.
-			draw_order = -5
-			var span := radius * (0.50 + 1.18 * burst)
-			var axis := Vector2.RIGHT.rotated(-0.3 + burst * 0.51)
-			ground("star_glyph", t, at, 6.0, axis * span, axis.orthogonal() * span,
-					Color(1.0,0.89,0.62,0.92 * decay))
 		MIST:
 			for i in 3:
 				var dir := forward.rotated(i * TAU / 3.0)
@@ -206,11 +159,6 @@ func _impact(at: Vector2, t: float) -> void:
 			billboard("water_crown", 0.10 + 0.79 * t, at, 9.0 + 12.0 * sin(t * PI), 54, 33, ink)
 		GROWTH:
 			_crystal_crest(at, t)
-		BLADE:
-			var angle: float = CRYSTAL.optic_angle(self, forward)
-			billboard("skate_shard", t * 0.72, at + forward * (25 * burst - 12), 23,
-					83 - 28 * t, 32 - 9 * t, ink, angle - 0.47 + 0.28 * burst)
-			billboard("crystal_splinter", 0.12 + t * 0.36, at, 23, 62, 39, ink, angle)
 		GEL:
 			# Stretch and flatten along the incoming axis, then sag off the body.
 			var squash := sin(PI * smoothstep(0.0, 0.41, t))

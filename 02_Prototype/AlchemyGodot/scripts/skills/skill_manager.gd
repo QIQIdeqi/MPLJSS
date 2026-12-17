@@ -2,6 +2,7 @@ class_name SkillManager
 extends RefCounted
 
 signal quality_skill_started(id: String)
+signal mist_contact(enemy: Dictionary)
 signal basic_crystal_cast
 signal basic_skill_cast
 signal basic_skill_hit(entry: Dictionary, at: Vector2)
@@ -25,9 +26,11 @@ const RUNE_CATALOG := preload("res://scripts/skills/quality_rune_catalog.gd")
 var quality_mode := false
 var quality_state: RefCounted
 var quality_runes: Variant
+var critical_factor: Callable
 var resonance: Variant
 var quality_sequence := 0
 var _repeat_cast := false
+var _kill_repeats: Array[Dictionary] = []
 var quality_origin := Vector2.ZERO
 var quality_context := {}
 var quality_enemies: Array = []
@@ -172,8 +175,6 @@ func quality_heal(runtime: SkillRuntime, amount: float, heal: Callable, cast: Di
 		return float(heal.call(amount)) if heal.is_valid() else 0.0
 	var base_heal := amount * float(runtime.value("power", 1.0))
 	var result := quality_amount(runtime, cast, base_heal, 2.0, 1.0, "heal_up")
-	if resonance != null:
-		result.total = resonance.prepare_heal(String(runtime.skill_id), cast, result.total)
 	var actual := 0.0
 	if quality_runes != null:
 		actual = float(quality_runes.on_heal(String(runtime.skill_id), result.total, int(cast.get("serial",0)), float(result.base)))
@@ -220,7 +221,8 @@ func quality_move(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, of
 
 func quality_slow(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, fraction: float, seconds: float) -> void:
 	var cost := 10.0 * fraction
-	var result := quality_amount(runtime, cast, seconds * float(runtime.value("power", 1.0)), cost, 1.0, "control_time")
+	var power := float(runtime.value("power", 1.0)) if quality_mode else 1.0
+	var result := quality_amount(runtime, cast, seconds * power, cost, 1.0, "control_time")
 	var previous := float(enemy.get("slow_left", 0.0))
 	enemy.slow_left = maxf(previous, result.total)
 	enemy.slow_factor = minf(float(enemy.get("slow_factor", 1.0)) if previous > 0.0 else 1.0, 1.0 - fraction)
@@ -230,7 +232,7 @@ func quality_slow(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, fr
 			resonance.stat_receipt(String(runtime.skill_id),cast,"control",enemy.slow_left,maxf(previous,float(result.base)/resonance_factor(runtime,"control",cast)))
 		resonance_event(runtime, cast, "slow", enemy.slow_left - previous, enemy)
 		stat_trigger(runtime, "control_time", cast)
-		if runtime.skill_id == &"sk_mist_flask":
+		if quality_mode and runtime.skill_id == &"sk_mist_flask":
 			var feet: Vector2 = enemy.body.position
 			_emit_fx(runtime, "mist_catch", feet, feet, {"fx_id":"quality_contact_fx",
 				"attribute":runtime.base.attribute, "body":weakref(enemy.body)})
@@ -354,6 +356,7 @@ func clear() -> void:
 
 func clear_active() -> void:
 	_battle_generation += 1
+	_kill_repeats.clear()
 	_family_cast = {}
 	crystal_trait.reset()
 	expanded.clear()
@@ -424,10 +427,24 @@ func cast_equipped(delta: float, player_pos: Vector2, enemies: Array, apply_hit:
 		_cast(runtime, player_pos, target, enemies)
 	if generation == _battle_generation:
 		_update_active(delta, player_pos, enemies, apply_hit, context)
+	# Commit only after the full set of hits for this step. Never target a
+	# second casualty of the same area attack or mutate its live cast data.
+	if generation == _battle_generation and not _kill_repeats.is_empty():
+		var pending := _kill_repeats
+		_kill_repeats = []
+		for repeat in pending:
+			if generation != _battle_generation or quality_runes == null:
+				return
+			if is_instance_valid(field) and (field.get("ended") or field.get("boss_death")):
+				return
+			if runtime_for(repeat.runtime.skill_id) != repeat.runtime:
+				continue
+			_family_cast = repeat.family_cast
+			QUALITY_CASTS.repeat_cast(self, repeat, player_pos, enemies, context)
 
 # All delayed stages and rune branches of a cast share its per-target roll history.
 func _add_active(state: Dictionary) -> void:
-	if quality_mode and quality_runes != null and state.kind in ["zone", "renewal_pool", "quality_weir"]:
+	if quality_mode and quality_runes != null and state.kind in ["zone", "renewal_pool"]:
 		var host: String = state.runtime.skill_id
 		if rune_rank(host, "follow", int(_family_cast.get("serial",0))) > 0:
 			state.follow_offset = Vector2.ZERO
@@ -464,14 +481,15 @@ func _begin_cast(runtime: SkillRuntime) -> bool:
 			_family_cast.serial = quality_runes.start_serial(runtime.skill_id)
 		_family_cast.resonance_serial = int(parent_cast.get("resonance_serial", _family_cast.serial))
 		if not parent_cast.is_empty():
-			for key in ["res_stat_kind", "res_size", "res_stat_receipt"]:
+			for key in ["res_stat_kind", "res_size", "res_stat_receipt", "res_strong"]:
 				if parent_cast.has(key):
 					_family_cast[key] = parent_cast[key]
 		elif resonance != null:
 			resonance.begin_cast(String(runtime.skill_id), _family_cast)
 		_family_cast.fx_origin = quality_origin
 		quality_skill_started.emit(String(runtime.skill_id))
-		if generation == _battle_generation:
+		# Water lash has a directional backswing of its own.
+		if generation == _battle_generation and runtime.skill_id != SIMPLE_FAMILY.WASH:
 			# The player's release stays by the casting hand, even for remote traps.
 			var facing: Vector2 = quality_context.get("facing", Vector2.DOWN)
 			_show_contact(runtime, "release", quality_origin, quality_origin + facing)
@@ -775,8 +793,6 @@ func _cast_branch(runtime: SkillRuntime, from: Vector2, target: Dictionary, bran
 			_spawn_projectile(runtime, from, target, "blast_on_hit", ratio, branch)
 		SKILLS.BEHAVIOR_BOUNCE:
 			_spawn_projectile(runtime, from, target, "bounce_on_hit", ratio, branch)
-		SKILLS.BEHAVIOR_BLADE:
-			_spawn_projectile(runtime, from, target, "pierce_on_hit", ratio, branch)
 		SKILLS.BEHAVIOR_GEL:
 			_spawn_projectile(runtime, from, target, "gel_on_hit", ratio, branch)
 
@@ -909,6 +925,7 @@ func _spawn_projectile(runtime: SkillRuntime, from: Vector2, target: Dictionary,
 	if impact in ["zone_on_hit", "pull_on_hit", "blast_on_hit"]:
 		# 药剂和引力石在出手时锁定地面，目标消失不会中断落地。
 		point = branch.get("landing", point)
+		state.origin = from
 		state.landing = point
 		state.direction = from.direction_to(point)
 		state.radius = runtime.radius_px() * _branch_area_ratio(branch) * stat_factor(runtime, "area_up", _family_cast)
@@ -945,7 +962,7 @@ func _update_active(delta: float, player_pos: Vector2, enemies: Array, apply_hit
 				if state.left <= 0.0:
 					finished = QUALITY_CASTS.repeat_cast(self, state, player_pos, enemies, context)
 
-			"quality_skill", "quality_weir":
+			"quality_skill":
 				finished = QUALITY_CASTS.advance(self, state, delta, player_pos, enemies, apply_hit, context)
 			"simple_family":
 				finished = SIMPLE_FAMILY.advance(self, state, delta, enemies, apply_hit, context)
@@ -1007,11 +1024,18 @@ func _update_active(delta: float, player_pos: Vector2, enemies: Array, apply_hit
 				var step := minf(delta, maxf(0.0, float(state.left)))
 				state.left = maxf(0.0, float(state.left) - step)
 				state.tick_left = float(state.tick_left) - step
+				var mist: bool = state.runtime.behavior() == SKILLS.BEHAVIOR_MIST
+				if mist and step > 0.0:
+					_catch_mist(state, enemies)
+					if state.finished:
+						return
 				while state.tick_left <= 0.00001:
 					var tick_at := combat_clock - delta + step + float(state.tick_left)
 					var age := float(state.duration) - float(state.left) + float(state.tick_left)
 					state.tick_left += .5
 					_emit_state_fx(state, "zone_tick", state.pos, state.pos)
+					if mist:
+						continue # Vapour pulses are visual only.
 					var in_zone := enemies.filter(func(e): return _living(e) and state.pos.distance_to(e.body.position) <= state.radius)
 					var divisor := maxi(1, mini(3, in_zone.size())) if quality_mode else 1
 					if quality_mode:
@@ -1023,14 +1047,8 @@ func _update_active(delta: float, player_pos: Vector2, enemies: Array, apply_hit
 						var id: int = entry.body.get_instance_id()
 						if tick_at + .00001 >= float(state.shared_hits.get(id, 0.0)):
 							state.shared_hits[id] = tick_at + .5
-							var slow := float(state.slow)
-							if quality_mode and slow > 0.0:
-								if state.get("slow_claimed", false):
-									slow = 0.0
-								else:
-									state.slow_claimed = true
 							var distance: float = state.pos.distance_to(entry.body.position)
-							if _hit(state.runtime, entry, apply_hit, float(state.ratio) / divisor, slow, state.slow_duration) > 0.0:
+							if _hit(state.runtime, entry, apply_hit, float(state.ratio) / divisor) > 0.0:
 								_zone_receipt(state, distance, age)
 							if state.finished:
 								return
@@ -1103,7 +1121,7 @@ func _advance_extension_toss(state: Dictionary, delta: float, enemies: Array, ap
 					frozen += 1
 				else:
 					entry.freeze_left = maxf(duration, previous_freeze)
-				if previous_freeze <= 0.0:
+				if float(entry.freeze_left) > previous_freeze:
 					_emit_fx(runtime, "freeze_start", landing, entry.body.position, {
 						"radius": 24.0, "duration": entry.freeze_left, "freeze_target": entry, "split_side": state.split_side,
 					})
@@ -1134,22 +1152,24 @@ func _advance_oil_trail(state: Dictionary, delta: float, player_pos: Vector2, bo
 				var offset := (float(index) - (lanes - 1) * .5) * SPLIT_LAUNCH_OFFSET * 2.0
 				var point := origin + direction * traveled + direction.orthogonal() * offset
 				if not bounds.has_area() or bounds.has_point(point):
-					_start_oil_patch(runtime, point, side, state.lane_hits)
+					var lanes_fx: Dictionary = state.get_or_add("oil_paths",{})
+					_start_oil_patch(runtime, point, side, state.lane_hits, lanes_fx.get_or_add(index,{}))
 			traveled += spacing
 		state.sample_distance = spacing - (traveled - distance)
 	else:
 		state.sample_distance = 0.0
+		state.erase("oil_paths")
 	state.pos = player_pos
 	state.left = float(state.left) - delta
 	return float(state.left) <= 0.00001
 
-func _start_oil_patch(runtime: SkillRuntime, at: Vector2, side: int, lane_hits: Dictionary) -> void:
+func _start_oil_patch(runtime: SkillRuntime, at: Vector2, side: int, lane_hits: Dictionary, oil_path := {}) -> void:
 	var duration := float(runtime.value("duration")) + zone_extension(runtime, _family_cast)
 	_add_effect_state({
 		"kind": "oil_patch", "runtime": runtime, "pos": at, "left": duration, "duration": duration,
 		"radius": runtime.radius_px() * stat_factor(runtime, "area_up", _family_cast) * (1.0 if side == 0 else ABILITIES.SPLIT_AREA_RATIO),
 		"ratio": 1.0 if side == 0 else split_ratio(), "split_side": side,
-		"next_tick": float(runtime.value("tick_interval")), "lane_hits": lane_hits,
+		"next_tick": float(runtime.value("tick_interval")), "lane_hits": lane_hits, "oil_path":oil_path,
 	}, "zone_start")
 
 func _advance_oil_patch(state: Dictionary, delta: float, enemies: Array, apply_hit: Callable) -> bool:
@@ -1184,6 +1204,31 @@ func _advance_oil_patch(state: Dictionary, delta: float, enemies: Array, apply_h
 					return true
 	return float(state.left) <= 0.00001
 
+# A bottle catches each enemy on first contact, even between the visual pulses.
+# The split branches of the same throw share this set, independent casts do not.
+func _catch_mist(zone: Dictionary, enemies: Array) -> void:
+	var center: Vector2 = zone.pos
+	var radius_sq := float(zone.radius) * float(zone.radius)
+	# A trial reaction can kill the target and remove it from the live array.
+	for enemy: Dictionary in enemies.duplicate() if mist_contact.has_connections() else enemies:
+		if not _living(enemy) or enemy.get("slow_immune", false):
+			continue
+		var distance_sq := center.distance_squared_to(enemy.body.position)
+		if distance_sq > radius_sq:
+			continue
+		var id: int = enemy.body.get_instance_id()
+		if zone.shared_hits.has(id):
+			continue
+		zone.shared_hits[id] = true
+		quality_slow(zone.runtime, zone.family_cast, enemy, zone.slow, zone.slow_duration)
+		if zone.finished:
+			return
+		_zone_receipt(zone, sqrt(distance_sq), float(zone.duration) - float(zone.left))
+		if quality_mode and zone.runtime.skill_id == &"sk_mist_flask":
+			mist_contact.emit(enemy)
+			if zone.finished:
+				return
+
 func _advance_mercury_ring(state: Dictionary, delta: float, enemies: Array, apply_hit: Callable) -> bool:
 	if float(state.delay) > 0.0:
 		state.delay = float(state.delay) - delta
@@ -1213,8 +1258,14 @@ func _advance_mercury_ring(state: Dictionary, delta: float, enemies: Array, appl
 		var id: int = entry.body.get_instance_id()
 		if not state.hit.has(id):
 			state.hit[id] = true
+			var contact: Vector2 = entry.body.position
 			if _hit(state.runtime, entry, apply_hit, float(state.ratio) / divisor) > 0.0:
 				_area_receipt(state.runtime, distance, radius)
+				# The wake itself is continuous. Throw up droplets only on a paid
+				# contact, with a cap for very dense packs.
+				if not state.finished and int(state.get("splashes", 0)) < 5:
+					state.splashes = int(state.get("splashes", 0)) + 1
+					_emit_fx(state.runtime, "ring_hit", point, contact, {"split_side":state.split_side})
 			if state.finished:
 				return true
 			struck.append(entry)
@@ -1395,12 +1446,14 @@ func _resolve_projectile(state: Dictionary, point: Vector2, enemies: Array, appl
 				"left":float(runtime.value("duration", 2.4)), "radius":radius, "split_side":side}, "zone_start")
 		"zone_on_hit":
 			var duration := float(runtime.value("duration", 3.0)) + zone_extension(runtime, _family_cast)
-			_add_effect_state({"kind":"zone", "runtime":runtime, "shared_hits":state.shared_hits, "pos":point,
+			var zone := {"kind":"zone", "runtime":runtime, "shared_hits":state.shared_hits, "pos":point,
 				"left":duration, "duration":duration, "tick_left":.5,
 				"radius":radius, "ratio":ratio, "slow":float(runtime.value("slow", 0.0)),
-				"slow_duration":2.0, "split_side":side}, "zone_start")
-		"pierce_on_hit":
-			_hit_projectile_chain(state, enemies, apply_hit, runtime.range_px())
+				"slow_duration":float(runtime.value("slow_duration", 2.0)), "split_side":side}
+			_add_effect_state(zone, "zone_start")
+			if runtime.behavior() == SKILLS.BEHAVIOR_MIST:
+				_catch_mist(zone, enemies)
+				return
 		"gel_on_hit":
 			_hit(runtime, state.target, apply_hit, ratio, float(runtime.value("slow", .3)),
 				float(runtime.value("slow_duration", 2.0)))
@@ -1442,7 +1495,7 @@ func _hit_projectile_chain(state: Dictionary, enemies: Array, apply_hit: Callabl
 				_family_cast.fx_origin = previous
 		var scale := float(state.get("ratio", 1.0))
 		if quality_mode:
-			var stages := [19.0,12.0,7.0] if runtime.skill_id == &"sk_mithril_drop" else [14.0,10.0,10.0]
+			var stages := [19.0,12.0,7.0]
 			scale *= float(stages[mini(turn,2)]) / float(stages[0])
 		_hit(runtime, current, apply_hit, scale)
 		if state.finished:
@@ -1475,6 +1528,10 @@ func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio :
 	if quality_mode and primary:
 		result = quality_amount(runtime, cast, raw, 1.0, float(cast.get("share", 1.0)), "damage_up")
 		raw = float(result.base)
+	# Roll per target, before stored damage is released. Never mark the shared cast.
+	var factor := float(critical_factor.call(raw)) if critical_factor.is_valid() else 0.0
+	raw *= maxf(1.0, factor)
+	if quality_mode and primary:
 		if quality_runes != null:
 			raw = float(quality_runes.before_hit(runtime.skill_id, entry, raw, serial))
 		if resonance != null:
@@ -1489,8 +1546,10 @@ func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio :
 	if not cast.is_empty() and (primary or not quality_mode):
 		entry["_family_cast"] = cast
 	var effective := raw * brittle_damage_multiplier(entry)
+	entry["_skill_critical"] = factor > 0.0
 	var receipt: Variant = apply_hit.call(entry, raw,
 		slow_duration, maxf(0.0, 1.0 - slow), runtime.base.color)
+	entry.erase("_skill_critical")
 	entry.erase("_family_cast")
 	var has_receipt := typeof(receipt) in [TYPE_FLOAT, TYPE_INT]
 	if quality_mode and primary and generation == _battle_generation:
@@ -1499,6 +1558,8 @@ func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio :
 			_accent_contact(runtime, cast, body_id, point, actual >= hp_before)
 		if quality_runes != null and actual > 0.0:
 			stat_trigger(runtime, "damage_up", cast)
+			if quality_runes.claim_kill_chain(runtime.skill_id, serial, hp_before, actual):
+				_kill_repeats.append({"runtime":runtime, "family_cast":cast, "kill_chain":true})
 			quality_runes.after_hit(runtime.skill_id, entry, hp_before, effective, actual, serial)
 		quality_receipt(runtime, cast, result, actual, 1.0, "damage")
 	if primary and generation == _battle_generation and (not has_receipt or float(receipt) > 0.0):
@@ -1533,7 +1594,8 @@ func _accent_contact(runtime: SkillRuntime, cast: Dictionary, body_id: int, poin
 	_show_contact(runtime, accent, cast.get("fx_origin", quality_origin), point)
 
 func _show_contact(runtime: SkillRuntime, event: String, origin: Vector2, point: Vector2) -> void:
-	_emit_fx(runtime, event, origin, point, {"fx_id":"quality_contact_fx", "attribute":runtime.base.attribute})
+	_emit_fx(runtime, event, origin, point, {"fx_id":"quality_contact_fx", "attribute":runtime.base.attribute,
+			"lash":runtime.skill_id == SIMPLE_FAMILY.WASH})
 
 func _hit_area(runtime: SkillRuntime, at: Vector2, radius: float, enemies: Array, apply_hit: Callable,
 		ratio := 1.0, slow := 0.0, slow_duration := 0.0, primary := true) -> void:

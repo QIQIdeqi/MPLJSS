@@ -13,7 +13,7 @@ const CONTACT := "cast_glint contact_spark contact_burst"
 const SOURCES := {
 	"星火": {
 		SIMPLE: CONTACT + " fire_fan",
-		ELEVEN: "star_ribbon star_trace star_burn star_moth star_wick star_spark star_copper star_glyph star_impact star_lash star_coal star_hammerstone recipe_rivet_thud roller_glass roller_garnet recipe_lamp_bowl",
+		ELEVEN: "star_ribbon star_trace star_burn star_moth star_wick star_spark star_copper star_glyph star_impact star_lash star_coal star_hammerstone recipe_rivet_thud roller_glass roller_garnet",
 		ORIGINAL: "brittle_mark_break",
 		EXPANDED: "thunder_salt fire_oil",
 		COMBOS: "furnace thunder_coat",
@@ -30,7 +30,7 @@ const SOURCES := {
 	"晶核": {
 		SIMPLE: CONTACT + " stone_fault",
 		ELEVEN: "crystal_prism crystal_ray crystal_jaws crystal_shell crystal_mica crystal_cube crystal_sand crystal_settling_grit crystal_splinter roller_garnet roller_glass",
-		ORIGINAL: "crystal_impact obsidian_impact", EXPANDED: "wind_boots",
+		ORIGINAL: "crystal_impact", EXPANDED: "wind_boots",
 		COMBOS: "crystal_gate", ICE_WIND: "ice_wall frost_nova"
 	},
 	"以太": {

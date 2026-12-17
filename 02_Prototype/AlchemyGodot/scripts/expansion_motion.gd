@@ -3,12 +3,22 @@ extends "res://scripts/eleven_skill_painter.gd"
 ## tracking, branch, expiry and terrain mask remain authoritative in both views.
 const EXTRA := preload("res://scripts/simple_family_sheets.gd").SHEETS
 const WIND := "sk_return_wind_powder"
+const TRAIL_3D := preload("res://shaders/fire_trail.gdshader")
+const TRAIL_2D := preload("res://shaders/fire_trail_canvas.gdshader")
+const FIRE := preload("res://art/vfx/skill_expansion/fire_oil.png")
+var oil: Array[Dictionary] = []
+var oil_points := PackedVector4Array()
+var terrain := Callable()
+var bed_origin := Vector2.ZERO
+var bed_height := 0.0
 var heading := Vector2.RIGHT
 var radius := 0.0
 var kind := ""
 var base := Color.WHITE
 var drift := Vector2.ZERO
 var previous := Vector2.ZERO
+var renewal_ink: ShaderMaterial
+var renewal_interval := 0.5
 
 func _sheet(key: String) -> Texture2D:
 	return EXTRA[key] if EXTRA.has(key) else super._sheet(key)
@@ -26,13 +36,83 @@ func bind(host: Node, info: Dictionary, mode: String, dir: Vector2, reach: float
 	else:
 		canvas = Node2D.new()
 		host.add_child(canvas)
+	if id == "sk_fire_oil" and mode == "zone":
+		terrain = info.get("surface_y",Callable())
+		bed_origin = state.pos
+		bed_height = terrain.call(bed_origin) if terrain.is_valid() else 0.0
+		oil.append(state)
+		oil_points.resize(32)
+		if state.has("oil_path"):
+			state.oil_path.painter = weakref(self)
 
-func thaw(t: float) -> void:
+func bind_renewal(material: ShaderMaterial) -> void:
+	renewal_ink = material
+	renewal_ink.set_shader_parameter("healing_atlas", _sheet("vital_root"))
+	var runtime = state.get("runtime")
+	renewal_interval = float(runtime.value("tick_interval")) if runtime else float(state.get("interval", 0.5))
+
+# The first patch owns the strip. Combat still ticks each footprint independently.
+func append_oil(patch: Dictionary) -> bool:
+	if oil.is_empty() or oil.size() >= oil_points.size():
+		return false
+	var last: Dictionary = oil.back()
+	if last.finished or Vector2(last.pos).distance_to(patch.pos) > 45.0:
+		return false
+	if terrain.is_valid() and absf(float(terrain.call(patch.pos)) - bed_height) > 5.0:
+		return false
+	oil.append(patch)
+	return true
+
+func paint_oil(age: float, floor_node: Node, ink: ShaderMaterial) -> bool:
+	while not oil.is_empty() and oil.front().finished:
+		oil.pop_front()
+	if oil.is_empty():
+		return false
+	var shader := TRAIL_3D if world else TRAIL_2D
+	if ink.shader != shader:
+		ink.shader = shader
+		ink.set_shader_parameter("width_px",radius)
+	var area := Rect2(Vector2(oil.front().pos)-bed_origin,Vector2.ZERO)
 	cursor = 0
-	draw_order = 2
-	billboard("crystal_splinter", 0.31 + t * 0.61, Vector2.ZERO, 12.0, 54.0, 46.0, Color(base, 1.0 - t))
-	for i in range(cursor, sprites.size()):
+	draw_order = -8
+	for i in oil.size():
+		var patch: Dictionary = oil[i]
+		var at: Vector2 = patch.pos - bed_origin
+		var elapsed := float(patch.duration) - float(patch.left)
+		var warm := smoothstep(-0.035,0.13,elapsed) * smoothstep(0.0,0.42,patch.left)
+		area = area.expand(at)
+		oil_points[i] = Vector4(at.x,at.y,warm,0.73+0.27*warm)
+		if warm < 0.02:
+			continue
+		var seed_phase := fposmod(patch.pos.x * 0.0173 + patch.pos.y * 0.0327,1.0)
+		var flick := sin(TAU * (elapsed * 1.37 + seed_phase))
+		var gust := sin(age * 4.8 + at.x * 0.026 - at.y * 0.018)
+		var heat := warm * (0.80 + 0.12 * flick + 0.06 * gust)
+		# Play only the living flame band of the PixelFX oil atlas. Its baked
+		# dark pools are cropped off, so the shadow cannot double up on bends.
+		var frame := 4 + floori((0.5+0.5*sin(TAU*(seed_phase+elapsed*0.86)))*6.99)
+		var cell := FIRE.get_size() / Vector2(8,3)
+		var uv := Rect2(cell*Vector2(frame%8,floorf(frame/8.0))+Vector2(19,15),Vector2(82,40))
+		var size_y := radius * (0.98 + 0.28*seed_phase + 0.12*flick) * (0.55+0.45*heat)
+		var base_point := _point(at,2.0)
+		var axis := _down()*size_y - _axis()*(flick*3.5 + gust*6.0)
+		_textured_quad(FIRE,uv,base_point-axis*0.46,_axis()*radius*1.42,axis,
+			Color(1.0,0.94,0.77,minf(1.0,heat*1.17)),Vector2i(8,3))
+	for i in range(cursor,sprites.size()):
 		sprites[i].hide()
+	area = area.grow(radius)
+	ink.set_shader_parameter("span",area.size)
+	ink.set_shader_parameter("low",area.position)
+	ink.set_shader_parameter("seconds",age)
+	ink.set_shader_parameter("path",oil_points)
+	ink.set_shader_parameter("count",oil.size())
+	if floor_node is MeshInstance3D:
+		floor_node.scale = Vector3(area.size.x,area.size.y,2.0*radius) / (2.0*radius)
+		floor_node.position = _ground(area.get_center())*0.01 + Vector3.UP*0.057
+	else:
+		floor_node.position = area.position
+		floor_node.size = area.size
+	return true
 
 func play(age: float, phase: float, fade: float, lift: float, tip: Vector2, current: float, position: Vector2) -> void:
 	cursor = 0
@@ -59,71 +139,36 @@ func play(age: float, phase: float, fade: float, lift: float, tip: Vector2, curr
 					head - along * 0.5, along, _ground(side * (19.0 if salt else 18.0)), tint)
 			if salt:
 				billboard("salt_charge", 0.16 + beat * 0.29, at, lift, 54, 39, tint, age * 7.0)
-			else:
-				billboard("frost_petals", 0.12 + 0.14 * progress, at, lift, 43, 43, tint, -age * 4.0)
 		"burst":
 			match id:
 				"sk_thunder_salt":
 					# One stroke from sky to target. The secondary branches are
 					# condensed into the same short receipt, without a second hit.
 					var power := 1.0 - smoothstep(0.25, 1.0, phase)
-					billboard("salt_arc", phase * 0.38, at, 97, 116 + 61 * power, 214, tint)
-					billboard("salt_charge", 0.12 + 0.87 * phase, at, 20, 89, 67, tint)
-					ground("star_glyph", phase, at, 1.0, Vector2.RIGHT * 53, Vector2.DOWN * 44, Color(base, power * 0.72))
+					var strike := smoothstep(0.02,0.13,phase)
+					billboard("salt_arc", 0.045 + phase * 0.37, at, 97, 116 + 61 * power, 214, Color(base, strike * power))
+					billboard("salt_charge", 0.14 + 0.77 * phase, at, 19, 74, 60, tint)
 				"sk_fire_oil":
 					for edge: float in [-1.0, 1.0]:
 						billboard("star_coal", 0.3 + phase * 0.41, -f * (6 + 16 * phase) + side * edge * phase * 10.0,
 								5.0 + 9.0 * sin(PI * phase), 21, 19, tint, edge * phase)
-				"sk_frost_powder":
-					# Fragments land inside the same area as the powder.
-					var reach := radius * ease(minf(1.0, phase * 3.5), 0.48)
-					for i in 6:
-						var ray := Vector2.from_angle(i * TAU / 6.0 + 0.22)
-						var scale := 0.87 if i % 2 == 0 else 0.66
-						ground("skate_shard", phase, ray * reach * scale * 0.67, 4.0, ray * reach * 0.67,
-								ray.orthogonal() * 16, tint)
-					billboard("frost_petals", phase, at, 13.0 + 21.0 * sin(PI * phase), radius * 1.44, radius * 1.12, tint)
-		"freeze":
-			# Only the two targets selected by the actual freeze event get facets.
-			for edge: float in [-1.0, 1.0]:
-				var settle := smoothstep(0.0, 0.16, age)
-				billboard("crystal_mica", beat, Vector2.RIGHT * edge * (20.0 - 8.0 * settle),
-						9 + 6 * settle, 18, 28 * settle, Color(base, 0.88), edge * 0.37)
-			billboard("frost_petals", 0.20 + beat * 0.3, at, 20, 52, 54, Color(base, 0.65))
 		"zone":
-			if id == "sk_fire_oil":
-				# The trail smoulders. Only oil_flare can raise a column.
-				var fire := 0.5 + 0.5 * sin(age * 13.0 + position.x * 0.17 + position.y * 0.11)
-				billboard("star_wick", beat, at, 9.0 + fire * 3.0, radius * 1.41,
-						radius * (0.86 + 0.56 * fire), Color(base, fade * 0.94))
-				var tail := -f * radius * 0.47
-				ground("star_coal", beat, tail, 6.0, f * radius * 1.54, side * radius * 0.64,
-						Color(base, fade * (0.52 + fire * 0.29)))
-			else:
-				# A low glass reservoir. Four petals inhale just before each heal.
-				var pulse := fposmod(age, 0.5) * 2.0
-				var pool := radius * 2.12
-				ground("vital_root", 0.21 + pulse * 0.40, at, 1.0, Vector2.RIGHT * pool,
-						Vector2.DOWN * pool, Color(base, (0.64 + 0.25 * sin(PI * pulse)) * fade))
-				for i in 4:
-					var ray := Vector2.from_angle(TAU * i / 4.0 + age * 0.72)
-					var spot := ray * radius * (0.81 - 0.27 * smoothstep(0.50, 1.0, pulse))
-					billboard("distill_dew", beat, spot, 5.0 + sin(PI * pulse) * 6.0,
-							13.0, 17.0, Color(base, fade * (1.0 - smoothstep(0.78, 1.0, pulse))))
+			if renewal_ink:
+				_renewal(age)
 		"oil_flare":
-			billboard("oil_column", phase, at, 16.0 + 8 * sin(PI * phase), 39.0, 56.0, tint)
-			billboard("star_spark", phase, at, 14, 46, 28, tint)
+			# Keep damage feedback close to the embers, with no rising pillar.
+			billboard("star_spark", phase, at, 8.0 + 4.0 * phase, 47, 29, tint)
 		"ring":
-			if current > 1.0:
-				# Spherical moving beads stay on the live annulus, never fill its centre.
-				var count := clampi(int(current / 12.0), 5, 12)
-				for i in count:
-					var ray := Vector2.from_angle(TAU * i / count + phase * 0.94)
-					var size := 21.0 + 5.0 * cos(3.0 * age + i * 1.8)
-					var bead := ray * current
-					billboard("mercury_bead", beat, bead, 7.0, size * 1.25, size, Color(base, 0.94))
-					ground("water_jet", 0.22 + 0.3 * phase, bead - ray * minf(12.0, current * 0.25),
-							4, ray * minf(30, current * 0.5), ray.orthogonal() * 12.0, Color(base, 0.74))
+			_mercury_front(current,age,fade)
+		"ring_hit":
+			var burst := 1.0 - pow(1.0-phase,3.0)
+			billboard("water_crown",phase*0.75,at,12.0+5.0*burst,72,53,tint)
+			billboard("cast_glint",phase*0.28,at,16.0,57,45,Color(base,fade*(1.0-phase)))
+			for i in 3:
+				var drop := f.rotated((i-1)*1.14)*burst*(14.0+6.0*i)
+				var height := sin(PI*phase)*(19.0+8.0*(i%2))
+				var size := (18.0+5.0*(i%2))*(1.0-0.52*phase)
+				billboard("mercury_bead",beat,drop,8.0+height,size,size,tint)
 		"cone":
 			var half := float(state.get("half_angle", deg_to_rad(35.0)))
 			var reach := radius * lerpf(0.33, 1.0, ease(minf(1.0, phase * 3.0), 0.4))
@@ -202,3 +247,52 @@ func play(age: float, phase: float, fade: float, lift: float, tip: Vector2, curr
 	previous = position
 	for i in range(cursor, sprites.size()):
 		sprites[i].hide()
+
+
+func _renewal(age: float) -> void:
+	# Real pools count down, resonance copies count up. Use the same clock for the
+	# ground mark and the four droplets even when the pool follows the player.
+	var duration := float(state.get("duration", 2.0))
+	var elapsed := float(state.get("age", age))
+	if state.get("kind") == "renewal_pool":
+		elapsed = duration - float(state.left)
+	var pulse := fposmod(elapsed / maxf(renewal_interval, 0.01), 1.0)
+	var life := smoothstep(0.0, 0.13, elapsed) * smoothstep(0.0, 0.17, duration - elapsed)
+	renewal_ink.set_shader_parameter("renewal_clock", Vector3(elapsed, pulse, life))
+	var rise := sin(pulse * PI)
+	var size := minf(13.0, radius * 0.18)
+	for i in 4:
+		var ray := Vector2.from_angle(TAU * i / 4.0 + elapsed * 0.40)
+		var spot := ray * radius * (0.87 - 0.49 * smoothstep(0.22, 1.0, pulse))
+		billboard("distill_dew", 0.24 + pulse * 0.43, spot, 4.0 + rise * 7.0,
+				size, size * 1.22, Color(base, rise * life * 0.87))
+
+
+func _mercury_front(current: float, seconds: float, fade: float) -> void:
+	if current < 1.0:
+		return
+	# Keep a fixed set of travelling crests. Re-spacing them whenever the
+	# radius changed made all the droplets teleport at once.
+	var rise := smoothstep(6.0,70.0,current)
+	var release := 1.0-smoothstep(0.0,0.19,seconds)
+	if release > 0.0:
+		billboard("water_crown",seconds*3.2,Vector2.ZERO,8.0,current*1.9,current*0.75,
+			Color(base,0.92*release))
+	for i in 9:
+		var seed_phase := fposmod(i*0.618,1.0)
+		var angle := TAU*i/9.0 + 0.16*sin(i*4.2) + seconds*(1.1+seed_phase)
+		var normal := Vector2.from_angle(angle)
+		var sweep := normal.orthogonal()
+		var launch := fposmod(seed_phase+seconds*2.1,1.0)
+		var lift := sin(PI*launch)*rise*fade
+		var length := minf(current*0.55,30.0+32.0*seed_phase)
+		var head := normal*maxf(0.0,current-6.0-4.0*launch)
+		var streak := (sweep*0.92+normal*0.38)*length
+		ground("water_jet",0.15+launch*0.38,head-streak*0.5,3.0,streak,
+			normal*(9.0+10.0*lift),Color(base,fade*rise*(0.46+0.42*lift)))
+		var size := 12.0+lift*(16.0+11.0*seed_phase)
+		billboard("mercury_bead",launch,head,3.0+lift*(5.0+13.0*seed_phase),
+			size*1.12,size,Color(base,lift))
+		if i%2 == 0:
+			billboard("water_bead",launch,head-sweep*(11.0+11.0*launch),
+				7.0+25.0*lift,13,12,Color(base,lift))

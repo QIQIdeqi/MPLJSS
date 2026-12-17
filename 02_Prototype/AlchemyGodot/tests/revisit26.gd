@@ -28,9 +28,20 @@ func _initialize():
 	g.field.boss_gate_progress.completed[Vector2i.ZERO]=true
 	check(g.mix_available(),"event unlock")
 	check(battle.prepare_field_sample(Pair.OIL) and not g.mix_available(),"two sample cap")
+	battle.cycle.reset("mixed-roster")
 	battle.gate_brew="reserve"
+	battle.pair_counts={"凝露":1}
+	battle.pair_hits=1
+	battle.pair_heal=3.0
 	var saved=battle.snapshot()
+	battle.cycle.reset("another-run")
 	battle.restore(saved,1)
+	check(battle.cycle.snapshot()==saved.cycle,"resonance queue retained")
+	check(Pair.MIST in battle.runes.hosts and Pair.OIL in battle.runes.hosts,"field rune targets retained")
+	check(battle.pair_heal==3.0 and battle.pair_counts=={"凝露":1},"pair feedback retained")
+	saved.erase("cycle")
+	battle.restore(saved,1)
+	check(battle.recipe.is_empty() and battle.planned==[Pair.SALT],"legacy trial save leaves paid slots intact")
 	check(battle.gate_brew=="reserve" and battle.active==[Pair.SALT,Pair.MIST,Pair.OIL],"restore")
 	g.layer.free()
 	g.status.free()

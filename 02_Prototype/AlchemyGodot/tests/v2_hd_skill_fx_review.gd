@@ -11,7 +11,6 @@ const TESTS := [
 	{"id": "sk_corrosive_flask", "events": ["flight", "impact", "zone_start", "zone_tick"], "capture": ["flight", "zone_tick"]},
 	{"id": "sk_mist_flask", "events": ["flight", "impact", "zone_start", "zone_tick"], "capture": ["flight", "zone_tick"]},
 	{"id": "sk_crystal_growth", "events": ["impact"], "capture": ["impact"]},
-	{"id": "sk_obsidian_blade", "events": ["flight", "impact", "hop"], "capture": ["flight", "hop"]},
 	{"id": "sk_spirit_gel", "events": ["flight", "impact"], "capture": ["flight", "impact"]},
 	{"id": "sk_soul_needle", "events": ["flight", "impact"], "capture": ["flight", "impact"]},
 ]
@@ -159,7 +158,11 @@ func _review_skill(test: Dictionary) -> bool:
 	for event in required:
 		if not required[event]:
 			return _fail("%s did not create a node for %s" % [id, event])
-	if hits == 0 and not applies_vulnerability:
+	if id == "sk_mist_flask":
+		var caught := targets.filter(func(enemy): return is_equal_approx(enemy.get("slow_factor",1.0),0.4))
+		if hits > 0 or caught.size() < 2:
+			return _fail("Mist must slow multiple nearby targets without damage")
+	elif hits == 0 and not applies_vulnerability:
 		return _fail("%s caused no hit in a stationary enemy group" % id)
 	# Give transient visuals time to finish before checking the persistent battlefield.
 	# The flask blast plays for 0.85 seconds, including in headless mode.
@@ -183,7 +186,7 @@ func _capture_overlap() -> bool:
 	world.cycle_time = 38.0 if capture_night else 0.0
 	world.update_time_of_day(0.0)
 	for id in [&"sk_corrosive_flask", &"sk_mist_flask", &"sk_gravity_stone",
-			&"sk_mithril_drop", &"sk_crystal_growth", &"sk_obsidian_blade"]:
+			&"sk_mithril_drop", &"sk_crystal_growth", &"sk_soul_needle"]:
 		skill_manager.add_skill(id)
 	skill_manager.cast_equipped(STEP, from, battle.enemies, _record_hit)
 	for frame in 58:

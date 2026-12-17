@@ -174,7 +174,7 @@ func check_slowfield(effect: Node) -> void:
 func trap_effect_id(node: Node) -> String:
 	if node.has_meta("skill_id"):
 		return str(node.get_meta("skill_id"))
-	if node is Sprite2D and node.texture == PALETTE.texture_for(V2.VIAL, FLASK):
+	if node is Sprite2D and node.texture == V2.VIAL:
 		return FLASK
 	if node is AnimatedSprite2D and node.sprite_frames.get_frame_count(&"default") > 0:
 		var frame := node.sprite_frames.get_frame_texture(&"default", 0) as AtlasTexture
@@ -225,7 +225,7 @@ func check_trapped_skill(host: String) -> void:
 	if check(casts.size() == 1, host + " starts exactly one native cast renderer"):
 		var effect: Node = casts[0].get_ref()
 		if host == FLASK:
-			check((effect is Sprite2D or effect is Sprite3D) and effect.texture == PALETTE.texture_for(V2.VIAL, FLASK),
+			check((effect is Sprite2D or effect is Sprite3D) and effect.texture == V2.VIAL,
 				"trap raises the original flask sprite")
 		else:
 			effect.art.render(0)

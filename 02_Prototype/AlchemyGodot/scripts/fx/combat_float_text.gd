@@ -1,8 +1,15 @@
 extends RefCounted
-## Shared combat feedback policy for the legacy 2D and HD paths. Uses net
-## damage, not potential overkill. These values never affect combat maths.
-
-enum Tier { NORMAL, HEAVY, BURST, STATUS }
+## Both renderers show the HP actually removed. Only a combat roll may add the critical mark.
+const PIXEL_FONT := preload("res://scripts/fx/combat_pixel_font.gd")
+enum Tier { NORMAL, HEAVY, BURST, CRITICAL, STATUS }
+const IVORY := Color("#fff2ce")
+const ORANGE_RED := Color("#ff6937")
+const GRASS := Color("#9af07e")
+const CORAL := Color("#ff7872")
+const GOLD := Color("#ffd578")
+const UMBER := Color("#2d201a")
+const LIFETIME := [0.42,0.50,0.60,0.60]
+const RISE := [17.0,24.0,30.0,32.0]
 const MAX_VISIBLE := 24
 # PixelFX sorts its layers through 64. Draw the outline as well as the
 # glyph above the brightest contact frame, in both renderers.
@@ -10,49 +17,53 @@ const FIRST_LAYER := 80
 const DRIFT_LANES := [0, -14, 14, -25, 25, -7, 7]
 const NEARBY_LANES := [Vector2.ZERO, Vector2(0,-27), Vector2(-39,0), Vector2(39,0),
 		Vector2(-32,-29), Vector2(32,-29), Vector2(0,-54)]
-const HEAVY_RATIO := 1.0
-const BURST_RATIO := 2.4
-const JOLT_SECONDS := .12
-const JOLT_PIXELS := 3.8
-const PARCHMENT := Color("#f1e7cf")
-const HONEY := Color("#f4c76d")
-const EMBER := Color("#ffab63")
-const UMBER := Color("#2d201aff")
 
-static var _heavy_face: FontVariation
-static var _burst_face: FontVariation
-
-static func classify(amount: float, basic_hit: float) -> Dictionary:
-	var benchmark := maxf(1.0,basic_hit * 3.0)
-	var ratio := maxf(0.0,amount) / benchmark
-	var tier: Tier = Tier.BURST if ratio >= BURST_RATIO else (Tier.HEAVY if ratio > HEAVY_RATIO else Tier.NORMAL)
-	var size := lerpf(.72,1.0,sqrt(minf(1.0,ratio)))
-	if tier == Tier.HEAVY:
-		size = lerpf(1.0,1.40,inverse_lerp(HEAVY_RATIO,BURST_RATIO,ratio))
-	elif tier == Tier.BURST:
-		size = lerpf(1.48,1.72,clampf(inverse_lerp(BURST_RATIO,4.8,ratio),0.0,1.0))
+static func classify(amount: float, basic_hit: float, critical := false) -> Dictionary:
+	var benchmark := maxf(1.0, basic_hit*3.0)
+	var ratio := maxf(amount,0.0) / benchmark
+	var tier := Tier.NORMAL
+	var size := lerpf(0.84,1.0,sqrt(minf(1.0,ratio)))
+	if critical:
+		tier = Tier.CRITICAL
+		size = lerpf(1.33,1.54,minf(ratio/2.4,1.0))
+	elif ratio >= 2.4:
+		tier = Tier.BURST
+		size = 1.25
+	elif ratio > 1.0:
+		tier = Tier.HEAVY
+		size = lerpf(1.04,1.20,inverse_lerp(1.0,2.4,ratio))
 	return {
-		"text":"−%d%s" % [ceili(amount),"!" if tier == Tier.BURST else ""],
+		"text":"%d%s" % [ceili(amount),"!" if critical else ""],
 		"tier":tier, "size":size, "benchmark":benchmark,
-		"ink":EMBER if tier == Tier.BURST else (HONEY if tier == Tier.HEAVY else PARCHMENT),
-		"lifetime":.66 if tier == Tier.BURST else (.51 if tier == Tier.HEAVY else .40),
+		"ink":ORANGE_RED if critical else IVORY,
+		"lifetime":LIFETIME[tier],
 	}
 
-static func face(tier: int) -> Font:
-	if tier == Tier.HEAVY:
-		if _heavy_face == null:
-			_heavy_face = FontVariation.new()
-			_heavy_face.base_font = ThemeDB.fallback_font
-			_heavy_face.variation_embolden = .55
-		return _heavy_face
-	if tier == Tier.BURST:
-		if _burst_face == null:
-			_burst_face = FontVariation.new()
-			_burst_face.base_font = ThemeDB.fallback_font
-			_burst_face.variation_embolden = .92
-			_burst_face.variation_transform = Transform2D(Vector2.RIGHT,Vector2(-.14,1.0),Vector2.ZERO)
-		return _burst_face
-	return ThemeDB.fallback_font
+## Screen offsets from the normal hit anchor. Keep losses clear of the hero's face.
+static func player_health(delta: float) -> Dictionary:
+	if is_zero_approx(delta):
+		return {}
+	var amount := absf(delta)
+	var digits := String.num(amount,1).trim_suffix(".0") if amount >= 0.05 else "<0.1"
+	if delta > 0.0:
+		return {"text":"+"+digits, "ink":GRASS, "size":1.05, "lifetime":0.54,
+			"offset":Vector2(0,-16), "travel":Vector2(0,-32)}
+	return {"text":"-"+digits, "ink":CORAL, "size":1.23, "lifetime":0.54,
+		"offset":Vector2(-34-7*digits.length(),21), "travel":Vector2(-8,16), "punch":1.14}
+
+static func player_block() -> Dictionary:
+	return {"text":PIXEL_FONT.SHIELD, "ink":GOLD, "size":1.24, "lifetime":0.31,
+		"offset":Vector2(-36,28), "travel":Vector2(-3,0), "punch":1.18}
+
+static func pixel_text(message: String) -> bool:
+	if message == PIXEL_FONT.SHIELD:
+		return true
+	if message.is_empty():
+		return false
+	for character in message:
+		if not PIXEL_FONT.MARKS.has(character):
+			return false
+	return true
 
 ## Keep heavy hits readable in AoE. A full screen of equal or stronger
 ## messages doesn't allocate any more nodes/tweens for this hit.
@@ -97,37 +108,40 @@ static func clear_lane(size_px: Vector2, occupied: Array[Rect2]) -> Vector2:
 			least_overlap = overlap
 	return best
 
-## Local impact recoil, intentionally independent of global camera shake.
-static func recoil_pixels(seconds: float, tier: int) -> float:
-	if tier != Tier.BURST or seconds <= 0.0 or seconds >= JOLT_SECONDS:
-		return 0.0
-	var phase := seconds / JOLT_SECONDS
-	return sin(phase * TAU * 1.8) * JOLT_PIXELS * (1.0-phase) ** 2
+## A 版。接触帧即读数，分步跳到顶点，再落回约三成。只移动文字，不暂停战斗。
+static func jump(phase: float) -> float:
+	if phase <= 0.42:
+		return 1.0 - pow(1.0 - phase / 0.42, 3.0)
+	var down := clampf((phase - 0.42) / 0.49, 0.0, 1.0)
+	return 1.0 - 0.32 * down * down
 
-static func animate(label: Node, destination: Variant, tier: int, lifetime: float, recoil_axis: Variant) -> void:
+static func animate(label: Node, destination: Variant, tier: int, lifetime: float, sideways: Variant, punch := 1.0) -> void:
 	var tween := label.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP).set_parallel(true)
-	if tier == Tier.BURST:
-		var origin: Variant = label.get("position")
-		tween.tween_method(_travel.bind(label,origin,destination,recoil_axis,tier,lifetime),0.0,1.0,lifetime)
-	else:
+	if tier == Tier.STATUS:
 		tween.tween_property(label,"position",destination,lifetime).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	var fade_duration := .21 if tier == Tier.BURST else .17
-	tween.tween_property(label,"modulate:a",0.0,fade_duration).set_delay(lifetime-fade_duration)
-	if tier != Tier.STATUS:
-		var base_scale: Variant = label.get("scale")
-		var pop_time := .15 if tier == Tier.BURST else (.12 if tier == Tier.HEAVY else .09)
-		_punch(0.0,label,base_scale,tier)
-		tween.tween_method(_punch.bind(label,base_scale,tier),0.0,1.0,pop_time)
+		if punch > 1.0:
+			var scale_at_rest: Variant = label.get("scale")
+			label.set("scale",scale_at_rest*punch)
+			tween.tween_property(label,"scale",scale_at_rest,0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	else:
+		var origin: Variant = label.get("position")
+		var base: Variant = label.get("scale")
+		var travel: Variant = destination-origin-sideways
+		var motion := _step.bind(label,origin,travel,sideways,base,lifetime,RISE[tier])
+		motion.call(0.0)
+		tween.tween_method(motion,0.0,1.0,lifetime)
+	var fade := lifetime * 0.32
+	tween.tween_property(label,"modulate:a",0.0,fade).set_delay(lifetime-fade)
 	tween.chain().tween_callback(label.queue_free)
 
-static func _travel(phase: float, label: Node, origin: Variant, destination: Variant,
-		recoil_axis: Variant, tier: int, lifetime: float) -> void:
-	var rise := 1.0 - (1.0-phase) ** 2
-	label.set("position",origin.lerp(destination,rise) + recoil_axis * recoil_pixels(phase*lifetime,tier))
-
-static func _punch(phase: float, label: Node, base_scale: Variant, tier: int) -> void:
-	# The full glyph is already present when HP changes. Settle from the
-	# impact instead of waiting for a small label to grow into view.
-	var peak := 1.18 if tier == Tier.BURST else (1.13 if tier == Tier.HEAVY else 1.09)
-	var kick := lerpf(peak,1.0,smoothstep(0.12,1.0,phase))
-	label.set("scale",base_scale * kick)
+static func _step(t: float, label: Node, origin: Variant, vertical: Variant, side: Variant, base: Variant, life: float, height: float) -> void:
+	var frame := floori(t * life * 30.0)
+	var phase := frame / (life * 30.0)
+	var lift := roundf(jump(phase) * height) / height
+	label.set("position", origin + vertical*lift + side*phase)
+	var sx := 1.12 + height*0.004 if frame == 0 else (0.97 if frame < 3 else 1.0)
+	var sy := 0.94 if frame == 0 else (1.12 if frame < 3 else 1.0)
+	if base is Vector3:
+		label.set("scale", base * Vector3(sx,sy,1.0))
+	else:
+		label.set("scale", base * Vector2(sx,sy))

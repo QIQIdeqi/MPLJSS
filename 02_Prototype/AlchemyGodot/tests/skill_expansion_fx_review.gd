@@ -129,6 +129,9 @@ func _review_skill(id: String, use_split: bool) -> bool:
 			enemy.body.position = origin + (Vector2(90.0, 64.0) if i == 0 else Vector2(70.0, -88.0))
 		enemy.hp = 1000.0
 		enemy.freeze_left = 0.0
+		if id == "sk_frost_powder" and not use_split and i == 0:
+			# A shorter jaw hold already occupies the shared control timer.
+			enemy.freeze_left = 0.25
 	await process_frame
 	battle.apply_upgrade({"type": "new_skill", "skill_id": id})
 	if not skills.has_skill(StringName(id)):
@@ -178,6 +181,15 @@ func _review_skill(id: String, use_split: bool) -> bool:
 				if frame_with_fx < 0:
 					frame_with_fx = frame
 		if frame_with_fx >= 0 and checked_sides.size() >= required_sides:
+			if id == "sk_frost_powder" and not use_split:
+				var target: Dictionary = battle.enemies[0]
+				var seals := 0
+				for effect in world.attack_effects.get_children():
+					if effect.get_meta("event", "") == "freeze_start" and not effect.is_queued_for_deletion():
+						if effect._state.freeze_target.body == target.body:
+							seals += 1
+				if target.freeze_left <= 0.25 or seals != 1:
+					return _fail("Ice must seal a previously held target once when extending control")
 			if not capture:
 				break
 			var frames_until_capture := 8
@@ -228,6 +240,27 @@ func _check_area(id: String, effect: Node, side: int, use_split: bool) -> bool:
 		var direction: Vector2 = mat.get_shader_parameter("heading")
 		if not direction.is_equal_approx(state.direction) or not is_equal_approx(float(mat.get_shader_parameter("half_angle")), state.half_angle):
 			return _fail("Wind sector must use this branch's direction and combat aperture")
+	elif id == "sk_renewal_flask":
+		var crest := mat.get_shader_parameter("healing_atlas") as Texture2D
+		if not crest or not mat.get_shader_parameter("effect_atlas"):
+			return _fail("Renewal runes and crest must share the ground projection")
+		# Sample a moving pool between ticks, then hand back the untouched combat fixture.
+		var left := float(state.left)
+		var at := center + Vector2(28, -17)
+		state.pos = at
+		state.left = float(state.duration) - 0.25
+		effect._process(0.0)
+		var beat: Vector3 = mat.get_shader_parameter("renewal_clock")
+		var follow := Vector2(ground.global_position.x, ground.global_position.z)
+		var duplicate_crest := false
+		for child in effect.get_children():
+			if child is Sprite3D and child.visible and child.texture == crest:
+				duplicate_crest = true
+		state.pos = center
+		state.left = left
+		effect._process(0.0)
+		if duplicate_crest or not follow.is_equal_approx(at * 0.01) or not is_equal_approx(beat.x, 0.25):
+			return _fail("Renewal must move in one piece on the gameplay clock")
 	return true
 
 func _save_frame(id: String, use_split: bool, focus: Vector2) -> bool:

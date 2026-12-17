@@ -40,7 +40,7 @@ func _run() -> void:
 	base.sort()
 	var all := CATALOG.ids()
 	all.sort()
-	_check(base.size() == 48 and base == all, "40 base and 8 extended IDs")
+	_check(base.size() == 44 and base == all, "38 base and 6 extended IDs")
 	var cached := ICONS.texture(&"sk_soul_needle")
 	_exercise(initial)
 	if not ICONS.DIRECTION.forced():
@@ -84,7 +84,7 @@ func _exercise(hd: bool) -> void:
 			and area.position.y > 0 and area.end.x < 48 and area.end.y < 48, "crisp margin " + id)
 		if _proof:
 			_add_proof(piece, id)
-	_check(seen.size() == 48, "all cells")
+	_check(seen.size() == 44, "all cells")
 	_check_discovery()
 
 
@@ -105,7 +105,7 @@ func _check_shared_art() -> void:
 			and used.position.y > 0 and used.end.x < 160 and used.end.y < 160, "flask with room for highlights " + id)
 		glyphs[hash(mark.get_data())] = id
 		flasks[hash(bottle.get_data())] = id
-	_check(glyphs.size() == 48 and flasks.size() == 48, "all 48 marks and flasks are distinct in either art mode")
+	_check(glyphs.size() == 44 and flasks.size() == 44, "all 44 marks and flasks are distinct in either art mode")
 
 
 func _check_discovery() -> void:

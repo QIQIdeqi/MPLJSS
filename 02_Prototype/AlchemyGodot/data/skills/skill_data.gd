@@ -43,7 +43,6 @@ const BEHAVIOR_PULL := &"pull"
 const BEHAVIOR_POOL := &"pool"
 const BEHAVIOR_MIST := &"mist"
 const BEHAVIOR_CRYSTAL := &"crystal"
-const BEHAVIOR_BLADE := &"blade"
 const BEHAVIOR_GEL := &"gel"
 const BEHAVIOR_NEEDLE := &"needle"
 const BEHAVIOR_THUNDER_SALT := &"thunder_salt"
@@ -71,26 +70,25 @@ const UNIT := 64.0
 
 const ROWS := [
 	{"id":"sk_blast_flask", "quality":QUALITY_EPIC, "name":"爆裂药瓶", "attribute":ATTRIBUTE_STARFIRE, "behavior":BEHAVIOR_BOTTLE, "color":COLOR_STARFIRE, "base_damage":28.0, "power":[1.0,1.2,1.2,1.5,1.75], "cooldowns":[2.8,2.8,2.8,2.8,2.5], "radius_units":[1.5,1.5,1.75,1.75,1.9], "range_units":[6.0,6.0,6.5,6.5,7.0], "speed":310.0},
-	{"id":"sk_brittle_mark", "quality":QUALITY_COMMON, "name":"脆化刻印", "attribute":ATTRIBUTE_STARFIRE, "behavior":BEHAVIOR_MARK,
+	{"id":"sk_brittle_mark", "quality":QUALITY_COMMON, "name":"脆化瓶", "attribute":ATTRIBUTE_STARFIRE, "behavior":BEHAVIOR_MARK,
 		"color":COLOR_STARFIRE, "cooldowns":[3.4,3.4,3.2,3.2,3.0], "range_units":[6.0,6.0,6.5,6.5,7.0],
 		"radius_units":1.4, "speed":380.0, "duration":2.5, "vulnerability":[.20,.21,.22,.23,.24],
 		"description":"向怪群抛出药瓶，使落点内的敌人进入脆弱状态，2.5 秒内受到的伤害提高 20%。"},
 	{"id":"sk_mithril_drop", "quality":QUALITY_FINE, "name":"秘银液滴", "attribute":ATTRIBUTE_TIDE, "behavior":BEHAVIOR_BOUNCE, "color":COLOR_TIDE, "base_damage":24.0, "power":[.55,.64,.74,.84,.95], "cooldowns":[1.9,1.9,1.9,1.8,1.7], "targets":[3,3,4,4,5], "bounce_units":[3.2,3.2,3.5,3.5,3.8], "range_units":[6.0,6.0,6.5,6.5,7.0], "speed":470.0},
 	{"id":"sk_gravity_stone", "quality":QUALITY_COMMON, "name":"引力石", "attribute":ATTRIBUTE_TIDE, "behavior":BEHAVIOR_PULL, "color":COLOR_TIDE, "base_damage":23.0, "power":[.30,.36,.42,.48,.55], "cooldowns":[5.0,5.0,5.0,5.0,4.6], "radius_units":[2.2,2.2,2.4,2.4,2.6], "duration":[2.4,2.4,2.6,2.6,2.8], "range_units":[6.0,6.0,6.4,6.4,6.8], "speed":360.0},
 	{"id":"sk_corrosive_flask", "quality":QUALITY_FINE, "name":"蚀骨药剂", "attribute":ATTRIBUTE_TIDE, "behavior":BEHAVIOR_POOL, "color":COLOR_TIDE, "base_damage":20.0, "power":[.18,.21,.24,.28,.32], "cooldowns":[3.8,3.8,3.8,3.8,3.5], "radius_units":[1.6,1.6,1.8,1.8,2.0], "duration":[3.0,3.0,3.0,3.5,3.5], "ticks":[6,6,6,7,7], "range_units":[6.0,6.0,6.4,6.4,6.8], "speed":330.0},
-	{"id":"sk_mist_flask", "quality":QUALITY_COMMON, "name":"迷雾瓶", "attribute":ATTRIBUTE_TIDE, "behavior":BEHAVIOR_MIST, "color":COLOR_TIDE, "base_damage":18.0, "power":[.10,.12,.14,.16,.18], "cooldowns":[5.0,5.0,5.0,5.0,4.8], "radius_units":[2.2,2.2,2.4,2.4,2.6], "duration":[4.0,4.0,4.0,4.5,4.5], "ticks":[8,8,8,9,9], "slow":[.30,.30,.30,.30,.35], "range_units":[6.0,6.0,6.5,6.5,7.0], "speed":310.0},
+	{"id":"sk_mist_flask", "quality":QUALITY_COMMON, "name":"迷雾瓶", "attribute":ATTRIBUTE_TIDE, "behavior":BEHAVIOR_MIST, "color":COLOR_TIDE, "category":"控制", "description":"雾中敌人首次入雾时减速 60%，持续 2 秒。", "base_damage":0.0, "power":[.10,.12,.14,.16,.18], "cooldowns":[5.0,5.0,5.0,5.0,4.8], "radius_units":[2.2,2.2,2.4,2.4,2.6], "duration":[4.0,4.0,4.0,4.5,4.5], "ticks":[8,8,8,9,9], "slow":[.60,.60,.60,.60,.60], "range_units":[6.0,6.0,6.5,6.5,7.0], "speed":310.0},
 	{"id":"sk_crystal_growth", "quality":QUALITY_EPIC, "name":"晶簇", "attribute":ATTRIBUTE_CRYSTAL_CORE, "behavior":BEHAVIOR_CRYSTAL, "color":COLOR_CRYSTAL_CORE, "base_damage":25.0, "power":[.9,1.05,1.2,1.4,1.6], "cooldowns":[2.5,2.5,2.5,2.3,2.2], "count":[5,5,6,6,7], "range_units":[6.0,6.0,7.1,7.1,8.2], "step_delay":.06},
-	{"id":"sk_obsidian_blade", "quality":QUALITY_FINE, "name":"黑曜飞刃", "attribute":ATTRIBUTE_CRYSTAL_CORE, "behavior":BEHAVIOR_BLADE, "color":COLOR_CRYSTAL_CORE, "base_damage":24.0, "power":[.72,.84,.96,1.10,1.25], "cooldowns":[2.0,2.0,2.0,1.9,1.8], "targets":[3,3,4,4,5], "range_units":[7.0,7.0,7.5,7.5,8.2], "speed":1024.0},
-	{"id":"sk_spirit_gel", "quality":QUALITY_COMMON, "name":"灵胶", "attribute":ATTRIBUTE_AETHER, "behavior":BEHAVIOR_GEL, "color":COLOR_AETHER, "base_damage":24.0, "power":[.5,.6,.7,.8,.9], "cooldowns":[1.9,1.9,1.9,1.9,1.7], "slow":[.30,.30,.30,.30,.35], "slow_duration":[2.0,2.0,2.5,2.5,3.0], "range_units":[6.0,6.0,6.5,6.5,7.0], "speed":430.0},
+	{"id":"sk_spirit_gel", "quality":QUALITY_COMMON, "name":"灵胶", "attribute":ATTRIBUTE_AETHER, "behavior":BEHAVIOR_GEL, "color":COLOR_AETHER, "base_damage":24.0, "power":[.5,.6,.7,.8,.9], "cooldowns":[1.9,1.9,1.9,1.9,1.7], "slow":[.60,.60,.60,.60,.60], "slow_duration":[2.0,2.0,2.5,2.5,3.0], "range_units":[6.0,6.0,6.5,6.5,7.0], "speed":430.0},
 	{"id":"sk_soul_needle", "quality":QUALITY_COMMON, "name":"魂针", "attribute":ATTRIBUTE_AETHER, "behavior":BEHAVIOR_NEEDLE, "color":COLOR_AETHER, "base_damage":22.0, "power":[.22,.26,.26,.31,.34], "cooldowns":[1.3,1.3,1.3,1.3,1.2], "count":[3,3,4,4,4], "interval":.12, "range_units":[7.0,7.0,7.5,7.5,8.2], "speed":1180.0},
 	{
-		"id": "sk_thunder_salt", "quality": QUALITY_COMMON, "name": "雷盐", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": BEHAVIOR_THUNDER_SALT,
-		"description": "抛出雷盐，引下一道雷重击单个敌人。优先攻击精英和首领。",
+		"id": "sk_thunder_salt", "quality": QUALITY_COMMON, "name": "闪电瓶", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": BEHAVIOR_THUNDER_SALT,
+		"description": "闪电瓶碎裂时，引下一道闪电重击目标。优先攻击精英和首领。",
 		"color": COLOR_STARFIRE, "base_damage": 1.0, "power": [42.0, 48.0, 55.0, 63.0, 72.0],
 		"cooldowns": [4.0, 4.0, 3.8, 3.8, 3.5], "range_units": 6.0, "flight_time": .32, "flight_height": 42.0,
 	},
 	{
-		"id": "sk_fire_oil", "quality": QUALITY_COMMON, "name": "火油", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": BEHAVIOR_FIRE_OIL,
+		"id": "sk_fire_oil", "quality": QUALITY_COMMON, "name": "火焰足迹", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": BEHAVIOR_FIRE_OIL,
 		"description": "附近有敌人时，移动会在身后留下一段燃烧的油迹。油迹持续灼烧踩入的敌人。",
 		"color": COLOR_STARFIRE, "base_damage": 1.0, "power": [8.0, 9.0, 10.0, 11.0, 13.0],
 		"cooldowns": [5.0, 5.0, 4.8, 4.8, 4.5], "range_units": 4.0, "radius_units": .75, "lay_time": 1.15,
@@ -103,8 +101,8 @@ const ROWS := [
 		"cooldowns": [3.4, 3.4, 3.2, 3.2, 3.0], "range_units": 2.4, "radius_units": 2.4, "speed": 448.0,
 	},
 	{
-		"id": "sk_frost_powder", "quality": QUALITY_COMMON, "name": "霜粉", "category": "控制", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": BEHAVIOR_FROST_POWDER,
-		"description": "朝最近的普通怪撒出霜粉，短暂冻住落点附近的普通怪。",
+		"id": "sk_frost_powder", "quality": QUALITY_COMMON, "name": "冰晶封印", "category": "控制", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": BEHAVIOR_FROST_POWDER,
+		"description": "向最近的普通怪投出冰晶，短暂封住落点附近的普通怪。",
 		"color": COLOR_CRYSTAL_CORE, "base_damage": 0.0, "power": [0.0, 0.0, 0.0, 0.0, 0.0],
 		"cooldowns": [5.4, 5.4, 5.2, 5.2, 4.8], "range_units": 6.0, "radius_units": 1.4, "speed": 720.0,
 		"duration": [.85, 1.0, 1.05, 1.15, 1.25], "flight_height": 24.0,
@@ -146,19 +144,19 @@ const ROWS := [
 		"cooldowns": [9.0, 9.0, 8.5, 8.5, 8.0], "charge_time": 2.0, "range_units": 6.0, "heal": [8.0, 9.0, 10.0, 11.0, 12.0],
 	},
 	{
-		"id": "sk_magnesium_ribbon", "quality": QUALITY_COMMON, "name": "镁带", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": &"magnesium_ribbon",
-		"description": "朝怪群甩开一条弯曲的镁带。白热火头沿带烧过，碰到的敌人各受一次伤害。",
+		"id": "sk_magnesium_ribbon", "quality": QUALITY_COMMON, "name": "热熔带", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": &"magnesium_ribbon",
+		"description": "朝怪群甩开一条弯曲的热熔带。白热火头沿带烧过，碰到的敌人各受一次伤害。",
 		"color": COLOR_STARFIRE, "base_damage": 1.0, "power": [26.0, 30.0, 34.0, 38.0, 42.0],
 		"cooldowns": [4.2, 4.2, 4.03, 4.03, 3.86], "range_units": 5.5,
 	},
 	{
-		"id": "sk_cinder_moths", "quality": QUALITY_COMMON, "name": "扑灯火蛾", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": &"cinder_moths",
+		"id": "sk_cinder_moths", "quality": QUALITY_COMMON, "name": "火蛾", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": &"cinder_moths",
 		"description": "在最近敌人身上点亮灯芯。三只火蛾从不同方向先后扑中同一目标。",
 		"color": COLOR_STARFIRE, "base_damage": 1.0, "power": [10.0, 12.0, 13.0, 15.0, 16.0],
 		"cooldowns": [4.0, 4.0, 3.84, 3.84, 3.68], "range_units": 5.0,
 	},
 	{
-		"id": "sk_copper_stamp", "quality": QUALITY_FINE, "name": "赤铜烙印", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": &"copper_stamp",
+		"id": "sk_copper_stamp", "quality": QUALITY_FINE, "name": "熔火印章", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": &"copper_stamp",
 		"description": "铜模从怪群上空砸下，一击压伤落地时仍在印面下的敌人。",
 		"color": COLOR_STARFIRE, "base_damage": 1.0, "power": [38.0, 44.0, 49.0, 55.0, 61.0],
 		"cooldowns": [5.2, 5.2, 4.99, 4.99, 4.78], "range_units": 5.0,
@@ -170,26 +168,26 @@ const ROWS := [
 		"cooldowns": [3.4, 3.4, 3.26, 3.26, 3.13], "range_units": 1.9,
 	},
 	{
-		"id": "sk_iceland_prism", "quality": QUALITY_FINE, "name": "冰洲棱镜", "category": "进攻", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": &"iceland_prism",
-		"description": "在最近敌人方向展开棱镜。同时射出三束窄光，每个敌人只受一击。",
+		"id": "sk_iceland_prism", "quality": QUALITY_FINE, "name": "棱镜射线", "category": "进攻", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": &"iceland_prism",
+		"description": "在最近敌人方向展开镜面。同时射出三束窄光，每个敌人只受一击。",
 		"color": COLOR_CRYSTAL_CORE, "base_damage": 1.0, "power": [24.0, 28.0, 31.0, 35.0, 38.0],
 		"cooldowns": [3.8, 3.8, 3.65, 3.65, 3.5], "range_units": 5.5,
 	},
 	{
 		"id": "sk_geode_jaws", "quality": QUALITY_COMMON, "name": "合牙石", "category": "控制", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": &"geode_jaws",
-		"description": "在最近敌人两侧翻起晶齿。合拢时夹伤敌人，额外定住普通怪。",
+		"description": "两片弧形晶牙从最近敌人的两侧升起。合拢时夹伤敌人，额外定住普通怪。",
 		"color": COLOR_CRYSTAL_CORE, "base_damage": 1.0, "power": [20.0, 23.0, 26.0, 29.0, 32.0],
 		"cooldowns": [5.5, 5.5, 5.28, 5.28, 5.06], "range_units": 4.5,
 	},
 	{
-		"id": "sk_mica_armor", "quality": QUALITY_FINE, "name": "云母叠甲", "category": "防护", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": &"mica_armor",
-		"description": "敌人靠近时，三片云母浮在背后。每次有效受击剥落一片，抵消部分伤害。",
+		"id": "sk_mica_armor", "quality": QUALITY_FINE, "name": "晶体甲", "category": "防护", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": &"mica_armor",
+		"description": "敌人靠近时，三片晶甲浮在背后。每次有效受击剥落一片，抵消部分伤害。",
 		"color": COLOR_CRYSTAL_CORE, "base_damage": 0.0, "power": [0.0, 0.0, 0.0, 0.0, 0.0],
 		"cooldowns": [12.0, 12.0, 11.52, 11.52, 11.04], "range_units": 3.0, "absorb": [6.0, 7.0, 8.0, 9.0, 10.0],
 	},
 	{
-		"id": "sk_sandcrystal_die", "quality": QUALITY_COMMON, "name": "砂晶滚骰", "category": "进攻", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": &"sandcrystal_die",
-		"description": "朝怪群推出方晶，每翻过一格压伤路上的敌人。最多滚三格，停下后碎成砂。",
+		"id": "sk_sandcrystal_die", "quality": QUALITY_COMMON, "name": "晶体滚骰", "category": "进攻", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": &"sandcrystal_die",
+		"description": "朝怪群滚出晶骰，每翻过一格压伤路上的敌人。最多滚三格，停下后碎成砂。",
 		"color": COLOR_CRYSTAL_CORE, "base_damage": 1.0, "power": [12.0, 14.0, 16.0, 17.0, 19.0],
 		"cooldowns": [4.4, 4.4, 4.22, 4.22, 4.05], "range_units": 4.8,
 	},
@@ -212,34 +210,34 @@ const ROWS := [
 		"cooldowns": [8.0, 8.0, 7.68, 7.68, 7.36], "range_units": 4.0, "heal": [6.0, 7.0, 8.0, 9.0, 10.0],
 	},
 	{
-		"id": "sk_carbon_paper", "quality": QUALITY_FINE, "name": "炭纹折纸", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": &"carbon_paper",
-		"description": "火纸在最近敌人脚下向左右弹开，横扫一排敌人。",
+		"id": "sk_carbon_paper", "quality": QUALITY_FINE, "name": "喷火管", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": &"carbon_paper",
+		"description": "向怪群喷出扇形火舌，火焰由近及远推进，每个敌人只受一次伤害。",
 		"color": COLOR_STARFIRE, "base_damage": 1.0, "power": [25.0, 29.0, 33.0, 36.0, 40.0],
 		"cooldowns": [3.3, 3.3, 3.17, 3.17, 3.04], "range_units": 4.5,
 	},
 	{
-		"id": "sk_furnace_lens", "quality": QUALITY_FINE, "name": "炉芯透镜", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": &"furnace_lens",
-		"description": "朝最近敌人射出一束细火光，贯穿它和身后的敌人。",
+		"id": "sk_furnace_lens", "quality": QUALITY_FINE, "name": "熔火射线", "category": "进攻", "attribute": ATTRIBUTE_STARFIRE, "behavior": &"furnace_lens",
+		"description": "法阵在身前展开并旋转，射出贯穿敌人的熔火射线。",
 		"color": COLOR_STARFIRE, "base_damage": 1.0, "power": [30.0, 34.0, 39.0, 43.0, 48.0],
 		"cooldowns": [3.8, 3.8, 3.65, 3.65, 3.5], "range_units": 5.5,
 	},
 	{
-		"id": "sk_condensing_tube", "quality": QUALITY_COMMON, "name": "冷凝管", "category": "进攻", "attribute": ATTRIBUTE_TIDE, "behavior": &"condensing_tube",
+		"id": "sk_condensing_tube", "quality": QUALITY_COMMON, "name": "冷凝水滴", "category": "进攻", "attribute": ATTRIBUTE_TIDE, "behavior": &"condensing_tube",
 		"description": "朝最近敌人砸下一颗重水滴，打伤落点附近的怪。",
 		"color": COLOR_TIDE, "base_damage": 1.0, "power": [26.0, 30.0, 34.0, 38.0, 42.0],
 		"cooldowns": [3.3, 3.3, 3.17, 3.17, 3.04], "range_units": 5.0, "radius_units": 0.72,
 	},
 	{
-		"id": "sk_wash_bottle", "quality": QUALITY_FINE, "name": "弯嘴洗瓶", "category": "进攻", "attribute": ATTRIBUTE_TIDE, "behavior": &"wash_bottle",
-		"description": "朝最近敌人喷出一股细水柱，再向一侧扫过。",
+		"id": "sk_wash_bottle", "quality": QUALITY_FINE, "name": "水流鞭", "category": "进攻", "attribute": ATTRIBUTE_TIDE, "behavior": &"wash_bottle",
+		"description": "先抽击最近敌人，再从上往下甩鞭扫过。",
 		"color": COLOR_TIDE, "base_damage": 1.0, "power": [23.0, 26.0, 30.0, 33.0, 37.0],
 		"cooldowns": [3.0, 3.0, 2.88, 2.88, 2.76], "range_units": 3.0,
 	},
 	{
-		"id": "sk_flow_baffle", "quality": QUALITY_COMMON, "name": "折流板", "category": "控制", "attribute": ATTRIBUTE_TIDE, "behavior": &"flow_baffle",
-		"description": "斜板向侧面拍开近身敌人。普通怪被拨开，首领只受伤害。",
+		"id": "sk_flow_baffle", "quality": QUALITY_COMMON, "name": "水牢泡泡", "category": "控制", "attribute": ATTRIBUTE_TIDE, "behavior": &"flow_baffle",
+		"description": "用水泡困住最近的普通怪 0.7 秒，泡破时造成伤害。精英、首领及免控敌人只受伤害。",
 		"color": COLOR_TIDE, "base_damage": 1.0, "power": [18.0, 21.0, 23.0, 26.0, 29.0],
-		"cooldowns": [3.7, 3.7, 3.55, 3.55, 3.4], "range_units": 1.8,
+		"cooldowns": [3.7, 3.7, 3.55, 3.55, 3.4], "range_units": 4.0,
 	},
 	{
 		"id": "sk_crystal_spring", "quality": QUALITY_COMMON, "name": "晶簧片", "category": "控制", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": &"crystal_spring",
@@ -248,16 +246,10 @@ const ROWS := [
 		"cooldowns": [3.8, 3.8, 3.65, 3.65, 3.5], "range_units": 4.0, "radius_units": 0.58,
 	},
 	{
-		"id": "sk_rift_wedge", "quality": QUALITY_COMMON, "name": "裂岩楔", "category": "进攻", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": &"rift_wedge",
-		"description": "矿楔从最近敌人脚下向后劈出一道地裂，打伤沿线的怪。",
+		"id": "sk_rift_wedge", "quality": QUALITY_COMMON, "name": "碎晶星", "category": "进攻", "attribute": ATTRIBUTE_CRYSTAL_CORE, "behavior": &"rift_wedge",
+		"description": "五枚飞晶在最近敌人身边旋转，向内合击一次，打伤一格内的敌人。",
 		"color": COLOR_CRYSTAL_CORE, "base_damage": 1.0, "power": [30.0, 34.0, 39.0, 43.0, 48.0],
-		"cooldowns": [4.0, 4.0, 3.84, 3.84, 3.68], "range_units": 4.75,
-	},
-	{
-		"id": "sk_effigy_wax", "quality": QUALITY_COMMON, "name": "代形蜡", "category": "进攻", "attribute": ATTRIBUTE_AETHER, "behavior": &"effigy_wax",
-		"description": "捏碎蜡像，重创对应敌人。优先选择精英或首领。",
-		"color": COLOR_AETHER, "base_damage": 1.0, "power": [44.0, 51.0, 57.0, 64.0, 70.0],
-		"cooldowns": [4.5, 4.5, 4.32, 4.32, 4.14], "range_units": 5.0,
+		"cooldowns": [4.0, 4.0, 3.84, 3.84, 3.68], "range_units": 4.75, "radius_units": 1.0,
 	},
 	{
 		"id": "sk_tuning_fork", "quality": QUALITY_FINE, "name": "传音叉", "category": "进攻", "attribute": ATTRIBUTE_AETHER, "behavior": &"tuning_fork",
@@ -281,7 +273,7 @@ const CHAINS: Array[Dictionary] = [
 		"attribute": ATTRIBUTE_TIDE, "cooldown": 10.0, "color": COLOR_TIDE},
 	{"id": &"combo_crystal_gate", "name": "晶门", "parents": ["sk_crystal_growth", "sk_wind_boots"],
 		"attribute": ATTRIBUTE_CRYSTAL_CORE, "cooldown": 10.0, "color": COLOR_CRYSTAL_CORE},
-	{"id": &"combo_crystal_wall", "name": "寒晶墙", "parents": ["sk_obsidian_blade", "sk_frost_powder"],
+	{"id": &"combo_crystal_wall", "name": "寒晶墙", "parents": ["sk_crystal_growth", "sk_frost_powder"],
 		"attribute": ATTRIBUTE_CRYSTAL_CORE, "cooldown": 12.0, "color": COLOR_CRYSTAL_CORE},
 	{"id": &"combo_opening_counter", "name": "照影", "parents": ["sk_soul_needle", "sk_feather_draught"],
 		"attribute": ATTRIBUTE_AETHER, "cooldown": 8.0, "color": COLOR_AETHER},
@@ -317,7 +309,7 @@ const CHAINS: Array[Dictionary] = [
 	{"id": &"combo_tilting_slab", "name": "翻岩台", "fusion": true, "parents": ["sk_crystal_spring", "sk_rift_wedge"],
 		"attribute": ATTRIBUTE_CRYSTAL_CORE, "cooldown": 5.0, "color": COLOR_CRYSTAL_CORE, "base_damage": 58.0, "range_units": 4.5,
 		"description": "近敌脚下的岩板侧翻，把一片普通怪掀向同一侧。首领留在原位受击。"},
-	{"id": &"combo_soul_record", "name": "刻魂唱盘", "fusion": true, "parents": ["sk_effigy_wax", "sk_tuning_fork"],
+	{"id": &"combo_soul_record", "name": "刻魂唱盘", "fusion": true, "parents": ["sk_tuning_fork", "sk_soul_needle"],
 		"attribute": ATTRIBUTE_AETHER, "cooldown": 4.8, "color": COLOR_AETHER, "base_damage": 48.0, "range_units": 5.0,
 		"description": "唱针一落，最近至多三名敌人的蜡印同时震响，各受一击。"},
 ]

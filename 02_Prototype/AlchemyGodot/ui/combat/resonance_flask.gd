@@ -3,6 +3,8 @@ extends RefCounted
 ## relative to the center of the glass. No local timers or preview recipes.
 
 const LIGHT := preload("res://ui/combat/apothecary_light.gd")
+const GRAPHICS := preload("res://scripts/settings/graphics.gd")
+const WARNING_SECONDS := 2.0
 const BATTLE := preload("res://scripts/run/quality_battle.gd")
 const REACTIONS := BATTLE.REACTIONS
 const MARKS := preload("res://art/ui/combat/apothecary/resonance_marks.png")
@@ -62,6 +64,14 @@ static func paint(view: Control, center: Vector2, zoom: float, recipe: Dictionar
 		_clock_arc(view, clampf(charge, 0.0, 1.0), Color("#fff1a4") if window else RIM[row])
 	if full and (large or selected):
 		LIGHT.star(view, Vector2(-21.5,-11.8), 1.8 + 0.9 * sin(clock * 4.3), Color("#fffceb"))
+	if full and recipe.get("strong",false) and (window or flash > 0.0 or charge >= 1.0-WARNING_SECONDS/BATTLE.PERIOD):
+		var quiet := GRAPHICS.workshop_low_flash(view.get_node_or_null("/root/GameSettings"))
+		for sign_x in [-1,1]:
+			var p := Vector2(sign_x*6.5,-35.0)
+			var glint := 5.5 if quiet else 6.0+0.9*sin(clock*5.0)
+			LIGHT.halo(view,p,10.0,Color("#ffb84466"))
+			LIGHT.star(view,p,glint+1.7,EDGE)
+			LIGHT.star(view,p,glint,Color("#fff5b5"))
 	view.draw_set_transform(Vector2.ZERO)
 
 static func _emblem(view: Control, row: int, column: int, charge: float,

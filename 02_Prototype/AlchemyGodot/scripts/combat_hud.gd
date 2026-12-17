@@ -33,6 +33,7 @@ const CATALYST_PANEL := preload("res://scripts/resonance_catalyst_panel.gd")
 var quality_meter: QUALITY_METER
 var field
 var panel := ""
+var _pause_stats: Label
 var map_bounds: Rect2
 var _chart: FIELD_CHART
 var slot_cooldowns: Array[SLOT_COOLDOWN] = []
@@ -55,6 +56,10 @@ var notice_default_y := 0.0
 
 func _pause_hint() -> String:
 	return "%s 移动　%s 闪避　Esc 继续" % [BINDINGS.movement(), BINDINGS.label("dodge")]
+
+static func critical_stats_text(source) -> String:
+	return "暴击率 %d%%　暴击伤害为平时的 %d%%" % [
+		roundi(source.critical_chance() * 100.0), roundi(source.critical_multiplier() * 100.0)]
 
 func _refresh_bindings() -> void:
 	if actions and actions.has_node("PauseBindings"):
@@ -231,6 +236,9 @@ func attach(world: Node2D, bounds: Rect2) -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(field):
 		return
+	if panel == "pause":
+		# Editor overrides can change while the pause menu stays open.
+		_pause_stats.text = critical_stats_text(field)
 	var brewing: bool = is_instance_valid(field.brew) and field.brew.blocks_world()
 	_refresh_traveler(brewing)
 	var build = field.get("quality_battle")
@@ -769,6 +777,13 @@ func open_panel(kind: String) -> void:
 		item.queue_free()
 	if kind == "pause":
 		title.text = "暂停"
+		_pause_stats = Label.new()
+		_pause_stats.name = "CriticalStats"
+		_pause_stats.text = critical_stats_text(field)
+		_pause_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_pause_stats.add_theme_font_size_override("font_size",15)
+		_pause_stats.add_theme_color_override("font_color", F.HONEY)
+		actions.add_child(_pause_stats)
 		var keys := Label.new()
 		keys.name = "PauseBindings"
 		keys.text = _pause_hint()
@@ -787,8 +802,9 @@ func open_panel(kind: String) -> void:
 			var order: Array = build.slot_order()
 			var reaction := Label.new()
 			if not build.recipe.is_empty():
-				title.text = "%s共鸣 · %s" % [build.CATALOG.FAMILY_NAMES[build.recipe.family],build.recipe.label]
-				reaction.text = "%s\n%s" % [build.recipe.description,build.recipe.details]
+				var current: Dictionary = build.last if build.window_left > 0.0 else build.recipe
+				title.text = "%s共鸣 · %s　%s" % [build.CATALOG.FAMILY_NAMES[current.family],current.label,build.REACTIONS.ratio(current)]
+				reaction.text = build.REACTIONS.full_text(current)
 			elif field.trial_battle and field.save.has_section_key("trial","starter") and order.size()<5:
 				var details:=preload("res://scripts/trial_battle.gd").pair_summary(order,true)
 				title.text="双药反应 · 已触发 %d 次"%build.pair_hits if not details.is_empty() else "药剂搭配"

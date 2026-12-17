@@ -58,6 +58,7 @@ const QUICK_ALCHEMY := preload("res://scripts/run/quick_alchemy.gd")
 const FIELD_EVENTS := preload("res://scripts/field_event_runtime.gd")
 const WORLD_EVENTS := preload("res://scripts/world_events/runtime.gd")
 const FLOAT_TEXT := preload("res://scripts/fx/combat_float_text.gd")
+const CRITICAL_HITS := preload("res://scripts/run/critical_hits.gd")
 const WORLD_EVENT_ARRIVAL := preload("res://scripts/world_events/enemy_arrival_fx.gd")
 const BOSS_VICTORY := preload("res://scripts/run/boss_victory.gd")
 const BATTLE_SUMMARY := preload("res://ui/battle_summary.gd")
@@ -101,6 +102,9 @@ const BASIC_BOLT_RUNES := preload("res://scripts/skills/quality_rune_catalog.gd"
 @export var combat := false
 @export var enemy_config: ENEMY_WAVES
 @export var field_seed: int = 0
+@export_range(0.0, 1.0, 0.01) var crit_chance := CRITICAL_HITS.BASE_CHANCE
+@export_range(1.0, 10.0, 0.01) var crit_multiplier := CRITICAL_HITS.BASE_MULTIPLIER
+var critical_hits := CRITICAL_HITS.new()
 var terrain_seed := 0
 @export var save_path := "user://progress.cfg"
 @export var level_id: StringName = &""
@@ -478,6 +482,7 @@ func _ready() -> void:
 			rng.randomize()
 		else:
 			rng.seed = field_seed
+		critical_hits.start(rng.seed)
 		if not generate_field(stage_is_boss, rng.seed):
 			startup_error = "关卡随机布局无法生成，请调整物件数量或密度。"
 			stage_active = false
@@ -643,6 +648,8 @@ func _ready() -> void:
 	if startup_complete and quality_battle and (level_id in [&"greyford_01", &"greyford_01_boss"] or (level_id in [&"trade_road_02",&"trade_road_02_boss"] and save.has_section_key("trial","starter"))) and has_node("/root/TrialGuide"):
 		# After the first clear keep the reaction clock, without replaying the tutorial.
 		trial_battle = preload("res://scripts/trial_battle.gd").new(null if town_done(&"c01_cleared") or level_id in [&"trade_road_02",&"trade_road_02_boss"] else get_node("/root/TrialGuide"))
+		if save.has_section_key("trial","starter"):
+			alchemy_system.skills.mist_contact.connect(_on_trial_mist_contact)
 	if stage_active and startup_complete:
 		_flush_story_ui.call_deferred()
 
@@ -671,6 +678,7 @@ func setup_combat_canvas() -> void:
 	actors.add_child(effects)
 
 func _setup_quality_battle(state: Dictionary) -> void:
+	state = QUALITY_BATTLE.compatible_roster(state)
 	quality_battle = QUALITY_BATTLE.new()
 	quality_battle.setup(self, state.get("planned", profile_store.quality_loadout()))
 	quality_battle.runes.introductory = not save.get_value("trial","rune_used",false) and level_id == &"greyford_01" and save.has_section_key("trial","starter") and not town_done(&"c01_cleared")
@@ -783,6 +791,7 @@ func setup_combat_skills(loadout: Variant) -> void:
 	workshop_combat = workshop_loadout[0]
 	alchemy_system.ability_id = workshop_combat.active_ability()
 	alchemy_system.setup(self, save)
+	alchemy_system.skills.critical_factor = _critical_factor
 	for equipped in workshop_loadout:
 		alchemy_system.skills.basic_skill_cast.connect(equipped.on_basic_cast)
 	alchemy_system.skills.basic_skill_hit.connect(_on_workshop_hit)
@@ -800,6 +809,14 @@ func setup_combat_skills(loadout: Variant) -> void:
 		recipes.setup(combo_rules)
 	player.resolve_dodge = skill_mobility.choose_dodge
 	player.dodge_finished.connect(skill_mobility.on_dodge_finished)
+
+# Mist itself only slows. The additional hit belongs to the two-reagent reaction.
+func _on_trial_mist_contact(enemy: Dictionary) -> void:
+	if ended or boss_death or not trial_battle or not enemies.has(enemy):
+		return
+	var bonus: float = trial_battle.react(self, enemy, trial_battle.MIST)
+	if bonus > 0.0:
+		damage_enemy(enemy, bonus)
 
 func _on_workshop_hit(entry: Dictionary, at: Vector2) -> void:
 	for equipped in workshop_loadout:
@@ -2358,7 +2375,6 @@ func _physics_process(delta: float) -> void:
 			if body.kind in [FIELD_ENEMY.Kind.SPIDER,FIELD_ENEMY.Kind.WATER_SPIRIT]:
 				var limits := active_map_bounds()
 				body.warning_shot_bounds = Rect2(actors.to_global(limits.position),limits.size)
-				body.warning_shot_scale = quality_battle.effects.projectile_factor(entry,true) if quality_battle else 1.0
 			# Ranged attacks keep their own projectile/ground rules. Contact
 			# attacks re-check height at windup and at the actual strike.
 			var ground_check := Callable()
@@ -2522,26 +2538,7 @@ func advance_combat_skills(delta: float, basic_attack_enabled := true) -> void:
 	if basic_attack_enabled:
 		until_attack -= delta * (quality_battle.runes.time_tick_factor("magic_bolt") if quality_battle else 1.0)
 		if until_attack <= 0:
-			var nearest: Dictionary = {}
-			var reach := BASIC_BOLT_REACH
-			if quality_battle:
-				reach *= 1.0 + BASIC_BOLT_RUNES.stat_bonus("cast_range", quality_battle.runes.rank("magic_bolt", "cast_range"))
-			for entry in enemies:
-				var dist: float = player.position.distance_to(entry.body.position)
-				if dist < reach and _clip_terrain_bolt(player.position, entry.body.position).distance_squared_to(entry.body.position) < 0.20:
-					reach = dist
-					nearest = entry
-			if not nearest.is_empty():
-				until_attack = ORDINARY_PRESSURE.BOLT_INTERVAL
-				var serial := 0
-				if quality_battle:
-					until_attack *= quality_battle.runes.cooldown_factor("magic_bolt")
-					serial = quality_battle.runes.cast_started("magic_bolt")
-				var split: bool = quality_battle != null and quality_battle.runes.rank("magic_bolt", "split", serial) > 0
-				launch_basic_projectile(nearest, serial, -1 if split else 0)
-				if split:
-					launch_basic_projectile(nearest, serial, 1)
-					quality_battle.runes.trigger("magic_bolt", "split", serial)
+			_try_basic_bolt()
 	if ended or boss_death:
 		return
 	# 新技能系统：炼金能力改造 + 元素联动（替换旧 brew.cast_equipped）
@@ -2572,6 +2569,36 @@ func update_field_hint() -> void:
 
 func _run_mat_total() -> int:
 	return run_manager.ledger.total() if (run_manager and run_manager.ledger) else 0
+
+func _try_basic_bolt(parent_serial := 0) -> void:
+	var nearest: Dictionary = {}
+	var reach := BASIC_BOLT_REACH
+	if quality_battle:
+		reach *= 1.0 + BASIC_BOLT_RUNES.stat_bonus("cast_range", quality_battle.runes.rank("magic_bolt", "cast_range"))
+	for entry in enemies:
+		if not is_instance_valid(entry.get("body")) or entry.body.is_queued_for_deletion() or float(entry.get("hp",0)) <= 0.0:
+			continue
+		var dist: float = player.position.distance_to(entry.body.position)
+		if dist < reach and _clip_terrain_bolt(player.position, entry.body.position).distance_squared_to(entry.body.position) < 0.20:
+			reach = dist
+			nearest = entry
+	if nearest.is_empty():
+		return
+	if parent_serial > 0:
+		var followup := quality_battle.runes.start_serial("magic_bolt")
+		quality_battle.runes.record_repeat("magic_bolt", parent_serial, followup, true)
+		launch_basic_projectile(nearest, followup)
+		return
+	until_attack = ORDINARY_PRESSURE.BOLT_INTERVAL
+	var serial := 0
+	if quality_battle:
+		until_attack *= quality_battle.runes.cooldown_factor("magic_bolt")
+		serial = quality_battle.runes.cast_started("magic_bolt")
+	var split: bool = quality_battle != null and quality_battle.runes.rank("magic_bolt", "split", serial) > 0
+	launch_basic_projectile(nearest, serial, -1 if split else 0)
+	if split:
+		launch_basic_projectile(nearest, serial, 1)
+		quality_battle.runes.trigger("magic_bolt", "split", serial)
 
 func launch_basic_projectile(target: Dictionary, serial := 0, visual_branch := 0) -> void:
 	if ended or boss_death or not enemies.has(target) or not is_instance_valid(target.get("body")):
@@ -2634,14 +2661,16 @@ func advance_basic_projectiles(delta: float) -> void:
 
 func _apply_bolt_hit(entry: Dictionary, raw: float, state: Dictionary, rear: bool) -> void:
 	if state.get("talent_joint", false) or not quality_battle:
-		damage_enemy(entry, raw)
+		strike_enemy(entry, raw)
 		return
 	var serial := int(state.get("serial", 0))
 	var before := float(entry.get("hp", 0.0))
 	var contact: Vector2 = entry.body.position
-	var amount := quality_battle.runes.before_hit("magic_bolt", entry, raw, serial)
+	var factor := _critical_factor(raw)
+	# Banked damage already contains its original hit's multiplier.
+	var amount := quality_battle.runes.before_hit("magic_bolt", entry, raw * maxf(1.0, factor), serial)
 	var effective := damage_with_vulnerability(entry, amount)
-	var actual := damage_enemy(entry, amount)
+	var actual := damage_enemy(entry, amount, factor > 0.0)
 	quality_battle.runes.after_hit("magic_bolt", entry, before, effective, actual, serial)
 	if actual > 0.0:
 		play_skill_fx({"skill_id":"quality_contact_fx", "event":"bolt_hit", "from":contact, "target":contact,
@@ -2649,6 +2678,8 @@ func _apply_bolt_hit(entry: Dictionary, raw: float, state: Dictionary, rear: boo
 		quality_battle.runes.on_primary_effect("magic_bolt", serial)
 		if rear:
 			quality_battle.runes.trigger("magic_bolt", "pierce", serial)
+		if not ended and not boss_death and quality_battle.runes.claim_kill_chain("magic_bolt", serial, before, actual):
+			_try_basic_bolt(serial)
 
 func _advance_piercing_bolt(state: Dictionary, delta: float) -> void:
 	var start: Vector2 = state.pos
@@ -2773,6 +2804,7 @@ func capture_run() -> Dictionary:
 		"items": workshop_loadout.map(func(equipped): return equipped.item_key),
 		"workshop_items": workshop_loadout.map(func(equipped): return equipped.snapshot()),
 		"stage_seed": rng.seed, "rng_seed": rng.seed, "rng_state": rng.state, "run_rewards_saved": run_rewards_saved,
+		"critical_rng": critical_hits.capture(),
 		"materials": run_manager.ledger.materials.duplicate(true),
 		"settlement_status": run_manager.ledger.settlement_status, "skills": [],
 		"chain_cooldowns": alchemy_system.skills.chain_cooldowns.duplicate(true),
@@ -2838,6 +2870,7 @@ func restore_run(state: Dictionary) -> void:
 		return card is Dictionary and card.has("skill_id")))
 	rng.seed = int(state.get("rng_seed", rng.seed))
 	rng.state = int(state.get("rng_state", rng.state))
+	critical_hits.restore(state.get("critical_rng"))
 	run_manager.ledger.materials = state.materials.duplicate(true)
 	run_manager.ledger.settlement_status = state.settlement_status
 	for item in state.skills:
@@ -3077,11 +3110,13 @@ func play_skill_fx(info: Dictionary) -> void:
 		info = info.duplicate()
 		info.surface_y = surface_height_px
 	var skill_id: String = String(info.get("skill_id", ""))
+	if skill_id == "sk_fire_oil" and info.event == "zone_start" and EXPANSION_FX.extend_oil(info.state):
+		return
 	# The combat state may already have moved to the next bounce. Freeze each leg
 	# in its own coordinates and let HD and canvas use the same PixelFX path.
-	if info.get("event") == "hop" and skill_id in ["sk_mithril_drop", "sk_obsidian_blade"]:
+	if info.get("event") == "hop" and skill_id == "sk_mithril_drop":
 		info = {"skill_id":"quality_contact_fx", "event":"ricochet", "from":info.from,
-			"target":info.target, "state":{"attribute":SKILLS.ATTRIBUTE_TIDE if skill_id == "sk_mithril_drop" else SKILLS.ATTRIBUTE_CRYSTAL_CORE}}
+			"target":info.target, "state":{"attribute":SKILLS.ATTRIBUTE_TIDE}}
 		skill_id = "quality_contact_fx"
 	if skill_id == "magic_bolt" and info.get("state", {}).has("serial"):
 		if info.event != "cast":
@@ -3127,7 +3162,8 @@ func play_skill_fx(info: Dictionary) -> void:
 	if NEW_SKILL_FX.supports(skill_id):
 		NEW_SKILL_FX.start_canvas(effects, info)
 		return
-	if EXPANSION_FX.supports(skill_id):
+	var lightning_flight := skill_id == "sk_thunder_salt" and event_name == "cast"
+	if EXPANSION_FX.supports(skill_id) and not lightning_flight:
 		EXPANSION_FX.start_fallback(effects, info)
 		return
 	var split_side := int(info.get("split_side", 0))
@@ -3142,7 +3178,8 @@ func play_skill_fx(info: Dictionary) -> void:
 	var state: Dictionary = info.get("state", {})
 	var blast_flight := skill_id == "sk_blast_flask" and event_name == "cast"
 	var echo_mark := skill_id == "sk_alchemy_echo" and event_name == "mark_start"
-	if skill_id == "sk_brittle_mark" or blast_flight or echo_mark:
+	var tide_flight := skill_id in ["sk_corrosive_flask","sk_mist_flask"] and event_name == "flight"
+	if skill_id == "sk_brittle_mark" or blast_flight or lightning_flight or tide_flight or echo_mark:
 		if event_name == "impact" and radius > 0.0:
 			SKILL_AREA_CANVAS.show_at(effects, target, radius, Color("#ffc77d"), 0.35)
 		var visual := V2_SKILL_FX.start_fallback(effects, info)
@@ -3162,15 +3199,11 @@ func play_skill_fx(info: Dictionary) -> void:
 		return
 	if state_kind in ["projectile", "blast_flask"]:
 		if event_name in ["cast", "flight"]:
-			if skill_id == "sk_obsidian_blade":
-				return # Canvas motion already carries the moving blade.
 			var ball: Node2D
 			if skill_id in ["sk_soul_needle", "sk_spirit_gel", "sk_mithril_drop", "sk_gravity_stone"]:
 				ball = V2_SKILL_FX.fallback_projectile(skill_id, state)
 				if skill_id == "sk_soul_needle":
 					ball.rotation = (state.get("direction", Vector2.RIGHT) as Vector2).angle()
-			elif skill_id in ["sk_corrosive_flask", "sk_mist_flask"]:
-				ball = V2_SKILL_FX.canvas_vial(skill_id, split_side)
 			else:
 				var sprite := Sprite2D.new()
 				var glow := GradientTexture2D.new()
@@ -3287,7 +3320,7 @@ func skill_action_context() -> Dictionary:
 		"walk_speed":player.WALK_SPEED * player.walk_speed_scale * player.talent_walk_scale, "dodge_ready":player.has_dash_charge(),
 		"facing":player.direction, "missing_health":maxf(0.0, max_health() - hp),
 		"heal":heal_player, "bounds":Rect2() if is_infinite_field() else player.movement_bounds,
-		"heal_feedback":_show_restored_health, "ground_effect_reaches":ground_effect_reaches,
+		"ground_effect_reaches":ground_effect_reaches,
 		"clip_segment":_clip_combo_segment, "clip_walk":_clip_combo_walk,
 		"clip_skill_width":_clip_skill_width,
 		"valid_dew_ground":_combo_ground_clear, "valid_combo_ground":_combo_ground_clear,
@@ -3419,25 +3452,53 @@ func max_health() -> float:
 func skill_damage_multiplier() -> float:
 	return talent_run.attack_scale()
 
+func critical_chance() -> float:
+	var chance: float = _play_tool.critical_chance(crit_chance) if _tool_active() else crit_chance
+	return clampf(chance, 0.0, 1.0) if is_finite(chance) else CRITICAL_HITS.BASE_CHANCE
+
+func critical_multiplier() -> float:
+	var multiplier: float = _play_tool.critical_multiplier(crit_multiplier) if _tool_active() else crit_multiplier
+	return clampf(multiplier, 1.0, 10.0) if is_finite(multiplier) else CRITICAL_HITS.BASE_MULTIPLIER
+
+func roll_critical(damage: float) -> bool:
+	return damage > 0.0 and critical_hits.roll(critical_chance())
+
+# Zero denotes an ordinary hit, so even a 100% total damage override can crit.
+func _critical_factor(damage: float) -> float:
+	return critical_multiplier() if roll_critical(damage) else 0.0
+
+func strike_enemy(entry: Dictionary, damage: float) -> float:
+	if damage <= 0.0 or entry.get("hp",0.0) <= 0.0 or not enemies.has(entry) or ended or boss_death:
+		return 0.0
+	var factor := _critical_factor(damage)
+	return damage_enemy(entry, damage * maxf(1.0, factor), factor > 0.0)
+
 func damage_combat_action(entry: Dictionary, amount: float) -> float:
-	return damage_enemy(entry,amount*skill_damage_multiplier())
+	return strike_enemy(entry,amount*skill_damage_multiplier())
 
 func heal_player(amount: float) -> float:
 	if not stage_active or not combat or ended or boss_death or hp <= 0.0 or amount <= 0.0:
 		return 0.0
 	var restored := minf(amount, maxf(0.0, max_health() - hp))
 	hp += restored
+	if restored > 0.0:
+		_show_restored_health(restored,player.position)
 	return restored
 
 func _show_restored_health(amount: float, at: Vector2) -> void:
-	var message := "+%s" % String.num(amount, 1).trim_suffix(".0")
-	_hero_receipt(message,Color("#b3efad"),at)
+	if amount > 0.0:
+		_show_player_feedback(at,FLOAT_TEXT.player_health(amount))
 
-func _hero_receipt(message:String,tint:Color,at:Vector2) -> void:
+func _hero_receipt(message: String, tint: Color, at: Vector2) -> void:
+	_show_player_feedback(at, {"text":message, "ink":tint})
+
+func _show_player_feedback(at: Vector2, look: Dictionary) -> void:
+	if look.is_empty():
+		return
 	if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view):
-		hd_view.world_view.show_combat_text(at, message, tint)
+		hd_view.world_view.show_combat_text(at,look.text,look.ink,look)
 	else:
-		show_combat_text(at, message, tint)
+		show_combat_text(at,look.text,look.ink,look)
 
 func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null) -> bool:
 	if ended or boss_death or hurt_cooldown > 0 or player.dodge > 0 or amount <= 0.0:
@@ -3474,25 +3535,24 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 		print("WARD_BLOCK ",guard)
 	var previous_hp := hp
 	hp = maxf(0.0, hp - received)
+	# A stored heal may refill HP during on_player_hurt. It cannot turn the hit into a block.
+	var lost := previous_hp - hp
 	var incoming: Vector2 = player.position.direction_to(source.position) if is_instance_valid(source) else -knock_direction.normalized()
-	if hp < previous_hp:
-		_present_damage_taken(previous_hp - hp,incoming)
+	if lost > 0.0:
+		_present_damage_taken(lost,incoming)
 		last_hp_loss_frame = Engine.get_physics_frames()
 		if quality_battle:
-			quality_battle.runes.on_player_hurt(previous_hp - hp)
-	if not coat.is_empty():
-		var text := "雷衣 减伤 %.1f" % (amount - after_coat)
-		var gold := Color("#ffde87")
-		if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view):
-			hd_view.world_view.show_combat_text(player.position, text, gold)
-		else:
-			show_combat_text(player.position, text, gold)
+			quality_battle.runes.on_player_hurt(lost)
+		if not coat.is_empty():
+			_show_player_feedback(player.position,{"text":"雷衣 减伤 %.1f" % (amount - after_coat),"ink":Color("#ffde87")})
 	if skill_mobility:
 		skill_mobility.interrupt_dew()
-	if hp < previous_hp:
+	if lost > 0.0:
 		player.show_hurt()
-	elif is_instance_valid(contact_feedback):
-		contact_feedback.blocked(incoming)
+	elif received <= 0.0:
+		_show_player_feedback(player.position,FLOAT_TEXT.player_block())
+		if is_instance_valid(contact_feedback):
+			contact_feedback.blocked(incoming)
 	if hp>0 and hp<previous_hp and stage_is_boss and quality_battle and quality_battle.gate_brew=="reserve" and max_health()-hp>=24.0:
 		quality_battle.gate_brew="dew"
 		var restored:=heal_player(24.0)
@@ -3530,6 +3590,7 @@ func resonance_settle_debt(amount: float) -> void:
 		finish(false)
 
 func _present_damage_taken(amount:float, toward_source:Vector2) -> void:
+	_show_player_feedback(player.position,FLOAT_TEXT.player_health(-amount))
 	if is_instance_valid(contact_feedback):
 		contact_feedback.received(amount,max_health(),toward_source)
 
@@ -3710,14 +3771,8 @@ func fire_web(at: Vector2, direction: Vector2, kind: int = FIELD_ENEMY.Kind.SPID
 		_next_hazard_id += 1
 	else:
 		var water := kind == FIELD_ENEMY.Kind.WATER_SPIRIT
-		var resonance_speed := 1.0
-		if quality_battle and is_instance_valid(source):
-			for entry: Dictionary in enemies:
-				if entry.get("body") == source:
-					resonance_speed = quality_battle.effects.projectile_factor(entry, true)
-					break
 		web_shots.append({"position": at, "direction": direction, "remaining": FIELD_ENEMY.WATER_SHOT_SECONDS if water else FIELD_ENEMY.SPIDER_SHOT_SECONDS,
-			"water": water, "damage_multiplier": damage_multiplier, "source": source, "resonance_speed":resonance_speed})
+			"water": water, "damage_multiplier": damage_multiplier, "source": source})
 	web_layer.queue_redraw()
 
 func advance_webs(delta: float) -> void:
@@ -3730,7 +3785,7 @@ func advance_webs(delta: float) -> void:
 	for i in range(web_shots.size() - 1, -1, -1):
 		var shot := web_shots[i]
 		var at: Vector2 = shot.position
-		var speed := (FIELD_ENEMY.WATER_SHOT_SPEED if shot.water else FIELD_ENEMY.SPIDER_SHOT_SPEED) * float(shot.get("resonance_speed", 1.0))
+		var speed := FIELD_ENEMY.WATER_SHOT_SPEED if shot.water else FIELD_ENEMY.SPIDER_SHOT_SPEED
 		if quality_battle:
 			speed *= quality_battle.runes.projectile_speed_scale(actors.to_local(at))
 		var step: Vector2 = shot.direction * speed * minf(delta, shot.remaining)
@@ -3802,7 +3857,7 @@ func _reflect_enemy_shots(delta: float) -> void:
 	var flying: Array[Dictionary] = []
 	for shot in web_shots:
 		flying.append({"owner":web_shots, "shot":shot, "pos":actors.to_local(shot.position),
-			"direction":shot.direction, "speed":(330.0 if shot.water else 280.0) * float(shot.get("resonance_speed",1.0)), "left":shot.remaining})
+			"direction":shot.direction, "speed":330.0 if shot.water else 280.0, "left":shot.remaining})
 	if is_instance_valid(boss):
 		for shot: Dictionary in boss.shots:
 			if float(shot.fade) < 0.0:
@@ -3846,8 +3901,6 @@ func draw_webs() -> void:
 	for shot in web_shots:
 		var at := web_layer.to_local(shot.position)
 		var direction: Vector2 = shot.direction
-		if float(shot.get("resonance_speed", 1.0)) < 1.0:
-			web_layer.draw_line(at - direction * 25.0, at - direction * 7.0, Color("#66c6c4ad"), 3.0, true)
 		if shot.water:
 			web_layer.draw_line(at - direction * 18.0, at, Color("#319bcf"), 5.0, true)
 			web_layer.draw_circle(at, 6.0, Color("#48c2fb"))
@@ -3860,6 +3913,8 @@ func draw_webs() -> void:
 			web_layer.draw_circle(at, 4.0, tint)
 
 func damage_brew_enemy(entry: Dictionary, damage: float, slow_seconds: float, slow_factor: float, color: Color) -> float:
+	var prepared: Variant = entry.get("_skill_critical")
+	entry.erase("_skill_critical")
 	if ended or not enemies.has(entry):
 		return 0.0
 	if slow_seconds > 0.0 and slow_factor < 1.0:
@@ -3874,6 +3929,8 @@ func damage_brew_enemy(entry: Dictionary, damage: float, slow_seconds: float, sl
 					cloud.queue_free())
 		else:
 			burst(entry.body.position, color)
+	if prepared is bool:
+		return damage_enemy(entry, damage * skill_damage_multiplier(), prepared)
 	return damage_combat_action(entry, damage)
 
 func _damage_combo_enemy(_combo_id: StringName, entry: Dictionary, amount: float) -> bool:
@@ -3881,7 +3938,8 @@ func _damage_combo_enemy(_combo_id: StringName, entry: Dictionary, amount: float
 		return false
 	return damage_combat_action(entry, amount) > 0.0
 
-func damage_enemy(entry: Dictionary, damage: float) -> float:
+# Already calculated receipts, scripted HP changes and reflected damage never roll again.
+func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 	var cast: Dictionary = entry.get("_family_cast", {})
 	entry.erase("_family_cast")
 	if ended or boss_death or not enemies.has(entry) or damage <= 0.0 or float(entry.get("hp", 0.0)) <= 0.0:
@@ -3901,7 +3959,7 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 	entry.hp -= dealt
 	# Secondary effects can remove this enemy during the call below. The
 	# originating hit must be visible first, even in that case.
-	show_enemy_hit_feedback(entry, dealt)
+	show_enemy_hit_feedback(entry, dealt, critical)
 	_talent_skill_hit(entry, cast, dealt)
 	FAMILY_HITS.resolve(self, entry, cast, dealt)
 	resonance_hit_receipt(entry, cast, before, damage, dealt)
@@ -3911,7 +3969,6 @@ func damage_enemy(entry: Dictionary, damage: float) -> float:
 		return dealt
 	var at := body.position
 	if quality_battle:
-		quality_battle.effects.enemy_died(entry)
 		if entry.get("elite",false) and not entry.get("boss", false):
 			quality_battle.offer_catalyst(true)
 	enemies.erase(entry)
@@ -3986,7 +4043,7 @@ func _play_contact_sound(grade:int) -> void:
 	hit_sound_cooldown = .108 if heavy else .075
 	_play_audio(enemy_hit_sound)
 
-func show_enemy_hit_feedback(entry: Dictionary, damage: float) -> void:
+func show_enemy_hit_feedback(entry: Dictionary, damage: float, critical := false) -> void:
 	var body: Node2D = entry.body
 	var basic := basic_bolt_damage()
 	var dead := float(entry.get("hp",0.0)) <= 0.0
@@ -3995,9 +4052,9 @@ func show_enemy_hit_feedback(entry: Dictionary, damage: float) -> void:
 	if is_instance_valid(contact_feedback):
 		contact_feedback.opponent(body.position,player.position,damage,basic,dead)
 	if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view):
-		hd_view.world_view.show_damage_feedback(body.position, damage, basic_bolt_damage())
+		hd_view.world_view.show_damage_feedback(body.position, damage, basic, critical)
 	else:
-		show_damage_number(body.position, damage)
+		show_damage_number(body.position, damage, critical)
 	if entry.boss and is_instance_valid(boss) and body == boss.body:
 		boss.show_hurt()
 	elif body.has_method("show_hurt"):
@@ -4019,10 +4076,10 @@ func damage_with_vulnerability(entry: Dictionary, damage: float) -> float:
 var _combat_popups: Array[Label] = []
 var _combat_popup_serial := 0
 
-func show_damage_number(at: Vector2, damage: float) -> void:
+func show_damage_number(at: Vector2, damage: float, critical := false) -> void:
 	if damage <= 0.0:
 		return
-	var look := FLOAT_TEXT.classify(damage,basic_bolt_damage())
+	var look := FLOAT_TEXT.classify(damage,basic_bolt_damage(),critical)
 	show_combat_text(at,look.text,look.ink,look)
 
 func show_combat_text(at: Vector2, message: String, color: Color, look := {}) -> void:
@@ -4033,27 +4090,32 @@ func show_combat_text(at: Vector2, message: String, color: Color, look := {}) ->
 	label.set_meta(&"combat_text_tier",tier)
 	label.z_index = FLOAT_TEXT.FIRST_LAYER + tier * 2
 	label.text = message
-	var font_px := roundi(18.0 * float(look.get("size",1.0)))
+	var pixel := FLOAT_TEXT.pixel_text(message)
+	var font_px := roundi((18.0 if pixel else 16.0) * float(look.get("size",1.0)))
 	label.add_theme_font_size_override("font_size",font_px)
 	label.add_theme_color_override("font_color",color)
 	label.add_theme_color_override("font_outline_color",FLOAT_TEXT.UMBER)
-	label.add_theme_constant_override("outline_size",4 if tier == FLOAT_TEXT.Tier.BURST else 3)
-	if tier in [FLOAT_TEXT.Tier.BURST,FLOAT_TEXT.Tier.HEAVY]:
-		label.add_theme_font_override("font",FLOAT_TEXT.face(tier))
+	label.add_theme_constant_override("outline_size",0 if pixel else 3)
+	if pixel:
+		label.add_theme_font_override("font",FLOAT_TEXT.PIXEL_FONT.face())
+		label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	effects.add_child(label)
 	label.pivot_offset = label.get_combined_minimum_size() * .5
-	var offset := FLOAT_TEXT.drift(_combat_popup_serial) if not look.is_empty() else 0.0
+	var offset := FLOAT_TEXT.drift(_combat_popup_serial) if tier != FLOAT_TEXT.Tier.STATUS else 0.0
 	_combat_popup_serial += 1
-	label.position = at + Vector2(offset - label.pivot_offset.x,-76.0)
+	var anchor: Vector2 = look.get("offset",Vector2.ZERO)
+	label.position = (at + Vector2(offset,-66.0) + anchor - label.pivot_offset).round()
 	var center := label.position + label.pivot_offset
 	var occupied: Array[Rect2] = []
 	for previous in _combat_popups:
 		occupied.append(Rect2(previous.position - center, previous.pivot_offset * 2.0))
 	label.position += FLOAT_TEXT.clear_lane(label.pivot_offset * 2.0, occupied)
 	_combat_popups.append(label)
-	var rise := 35.0 if tier == FLOAT_TEXT.Tier.BURST else (27.0 if tier == FLOAT_TEXT.Tier.HEAVY else 22.0)
-	FLOAT_TEXT.animate(label,label.position + Vector2(offset*.44,-rise),tier,float(look.get("lifetime",.52)),Vector2.RIGHT)
+	var rise: float = 22.0 if tier == FLOAT_TEXT.Tier.STATUS else FLOAT_TEXT.RISE[tier]
+	var side := Vector2(offset*0.44,0)
+	var travel: Vector2 = look.get("travel",side + Vector2.UP*rise)
+	FLOAT_TEXT.animate(label,label.position + travel,tier,float(look.get("lifetime",.52)),side,float(look.get("punch",1.0)))
 
 func _roll_material_drops(enemy_type: String, mushroom := false) -> Dictionary:
 	return DROP_TABLE.roll_enemy(rng, enemy_type, mushroom)

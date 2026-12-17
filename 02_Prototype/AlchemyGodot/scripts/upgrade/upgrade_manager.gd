@@ -10,7 +10,7 @@ var rng := RandomNumberGenerator.new()
 # 候选类别
 ## Starter damage dealers that can connect with several nearby enemies on
 ## their first unmodified activation. At least one is offered, never auto-learned.
-const OPENING_SWEEP_SKILLS := [&"sk_blast_flask", &"sk_corrosive_flask", &"sk_obsidian_blade",
+const OPENING_SWEEP_SKILLS := [&"sk_blast_flask", &"sk_corrosive_flask", &"sk_crystal_growth",
 	&"sk_fire_oil", &"sk_iceland_prism", &"sk_geode_jaws"]
 
 const CAT_NEW_SKILL := "new_skill"
@@ -28,7 +28,6 @@ const RANK_STATS := {
 	SKILLS.BEHAVIOR_POOL: [["radius_units", "腐蚀半径", 1.0, " 格"], ["duration", "持续时间", 1.0, " 秒"]],
 	SKILLS.BEHAVIOR_MIST: [["radius_units", "迷雾半径", 1.0, " 格"], ["duration", "持续时间", 1.0, " 秒"], ["slow", "减速", 100.0, "%"]],
 	SKILLS.BEHAVIOR_CRYSTAL: [["count", "晶簇数量", 1.0, " 个"]],
-	SKILLS.BEHAVIOR_BLADE: [["targets", "最多命中", 1.0, " 个"]],
 	SKILLS.BEHAVIOR_GEL: [["slow", "减速", 100.0, "%"], ["slow_duration", "减速时长", 1.0, " 秒"]],
 	SKILLS.BEHAVIOR_NEEDLE: [["count", "魂针数量", 1.0, " 枚"]],
 	SKILLS.BEHAVIOR_FROST_POWDER: [["duration", "冻结时长", 1.0, " 秒"]],
@@ -282,7 +281,6 @@ func _behavior_name(b: StringName) -> String:
 		SKILLS.BEHAVIOR_POOL: return "投出药剂，命中后留下腐蚀区域，持续伤害其中的敌人。"
 		SKILLS.BEHAVIOR_MIST: return "投出迷雾瓶，命中后留下迷雾，使进入范围的敌人减速。"
 		SKILLS.BEHAVIOR_CRYSTAL: return "朝目标方向依次升起地面晶簇，击中沿途的敌人。"
-		SKILLS.BEHAVIOR_BLADE: return "朝敌人掷出飞刃，穿过并伤害沿途多个敌人。"
 		SKILLS.BEHAVIOR_GEL: return "投出会追踪敌人的灵胶，命中时使其减速。"
 		SKILLS.BEHAVIOR_NEEDLE: return "连续发射一簇高速魂针，打击射线上的敌人。"
 		SKILLS.BEHAVIOR_PROJECTILE: return "投射"

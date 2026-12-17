@@ -2,13 +2,20 @@ extends CanvasLayer
 ## Editor play sessions only. This entire directory is excluded from all packs.
 ## Static values follow the player across scenes, never through profile data.
 
+const CRITICAL_HITS := preload("res://scripts/run/critical_hits.gd")
 const ROWS := {
 	"speed":"移动速度", "damage":"主角伤害", "xp":"经验获取",
+	"critical_chance":"暴击率", "critical_multiplier":"暴击伤害（总计）",
 	"invincible":"无敌模式", "lethal":"一击必杀", "instant":"技能无冷却",
+}
+const DEFAULT_FACTORS := {
+	"speed":2.0, "damage":2.0, "xp":2.0,
+	"critical_chance":CRITICAL_HITS.BASE_CHANCE * 100.0,
+	"critical_multiplier":CRITICAL_HITS.BASE_MULTIPLIER * 100.0,
 }
 const DRAG_THRESHOLD := 6.0
 static var _enabled := {}
-static var _factors := {"speed":2.0, "damage":2.0, "xp":2.0}
+static var _factors := DEFAULT_FACTORS.duplicate()
 static var _last_position := Vector2.INF
 var _tab := PanelContainer.new()
 var _shade := ColorRect.new()
@@ -33,6 +40,12 @@ func experience(amount: int) -> int:
 
 func protected_player() -> bool:
 	return _enabled.get("invincible", false)
+
+func critical_chance(base: float) -> float:
+	return _factors.critical_chance / 100.0 if _enabled.get("critical_chance", false) else base
+
+func critical_multiplier(base: float) -> float:
+	return _factors.critical_multiplier / 100.0 if _enabled.get("critical_multiplier", false) else base
 
 func outgoing(amount: float, hp: float) -> float:
 	if _enabled.get("lethal", false) and amount > 0.0:
@@ -158,10 +171,16 @@ func _add_row(list: VBoxContainer, key: String) -> void:
 	if not _factors.has(key):
 		return
 	var number := SpinBox.new()
-	number.min_value = 1
-	number.max_value = 10 if key == "speed" else 100
-	number.step = 1 if key == "xp" else 0.1
-	number.suffix = "×"
+	if key in ["critical_chance","critical_multiplier"]:
+		number.min_value = 0 if key == "critical_chance" else 100
+		number.max_value = 100 if key == "critical_chance" else 1000
+		number.step = 1
+		number.suffix = "%"
+	else:
+		number.min_value = 1
+		number.max_value = 10 if key == "speed" else 100
+		number.step = 1 if key == "xp" else 0.1
+		number.suffix = "×"
 	number.value = _factors[key]
 	number.custom_minimum_size.x = 120
 	number.value_changed.connect(func(value: float) -> void: _factors[key] = value)
@@ -172,7 +191,7 @@ func _reset() -> void:
 	for key in _switches:
 		_switches[key].button_pressed = false
 	for key in _inputs:
-		_inputs[key].value = 2.0
+		_inputs[key].value = DEFAULT_FACTORS[key]
 
 func _layout() -> void:
 	if not is_inside_tree() or not is_instance_valid(_card) or not is_instance_valid(_tab):

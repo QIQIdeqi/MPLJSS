@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="冒牌炼金术士 · 雾泉手记 V0.2.7.3"
-config/version="0.2.5"
+config/version="0.2.7.3"
 run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7")
 boot_splash/bg_color=Color(0.0314, 0.0824, 0.1176, 1)

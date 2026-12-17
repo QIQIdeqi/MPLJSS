@@ -66,7 +66,7 @@ func on_basic_hit(entry: Dictionary, at: Vector2, field) -> void:
 		return
 	aftershock_used = true
 	_impact(field, at, 22.0, Color("#9ce9cd"))
-	field.damage_enemy(entry, 10.0)
+	field.strike_enemy(entry, 10.0)
 
 func advance(delta: float, field, skills: SkillManager, apply_modifiers := true) -> void:
 	elapsed += delta
@@ -86,7 +86,7 @@ func advance(delta: float, field, skills: SkillManager, apply_modifiers := true)
 			poison_ticks -= 1
 			next_poison_tick += 1.0
 			_impact(field, poison_target.body.position, 18.0, Color("#83d47d"))
-			field.damage_enemy(poison_target, 8.0)
+			field.strike_enemy(poison_target, 8.0)
 			if field.ended or field.boss_death:
 				return
 		if poison_ticks == 0:
@@ -104,7 +104,7 @@ func advance(delta: float, field, skills: SkillManager, apply_modifiers := true)
 			next_pulse = elapsed + 8.0
 			_impact(field, origin, 96.0, Color("#ffad4e"))
 			for target in targets:
-				field.damage_enemy(target, 24.0 if flawed else 18.0)
+				field.strike_enemy(target, 24.0 if flawed else 18.0)
 				if field.ended or field.boss_death:
 					return
 		"spark", "venom_wind":
@@ -114,7 +114,7 @@ func advance(delta: float, field, skills: SkillManager, apply_modifiers := true)
 			if base == "spark" or flawed:
 				spent = true
 				_impact(field, target.body.position, 21.0, Color("#f5cc85") if base == "spark" else Color("#83d47d"))
-				field.damage_enemy(target, 12.0 if base == "spark" else 16.0)
+				field.strike_enemy(target, 12.0 if base == "spark" else 16.0)
 			else:
 				poison_target = target
 				poison_ticks = 3

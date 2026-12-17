@@ -124,11 +124,11 @@ capital_05-near 王都下城 · 近身采集
 greyford_wilds-pair 无垠边野 · 山野双点
 greyford_wilds-near 无垠边野 · 近身采集"""),
     ("战斗", "combat", "1 级技能、组合与符文。先读危险范围，再看粒子层次和受击反馈。可用左右方向键换帧。",
-     """01-star 星火 · 镁带
-02-tide 潮汐 · 弯嘴洗瓶
+     """01-star 星火 · 热熔带
+02-tide 潮汐 · 水流鞭
 03-crystal 晶核 · 晶簧片
 04-aether 以太 · 沸腾馏液
-05-salt 雷盐
+05-salt 闪电瓶
 06-growth 晶簇
 07-link 魂针与符文
 08-wall 组合 · 晶墙

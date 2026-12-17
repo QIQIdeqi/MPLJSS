@@ -201,7 +201,7 @@ func _verify_candidate_width(field: Node, panel: Control, manager: SkillManager)
 		manager.add_skill(id)
 	field.skill_points = 0
 	field.skill_draft.clear()
-	for id: StringName in [&"sk_wind_flask", &"sk_effigy_wax", &"sk_renewal_flask"]:
+	for id: StringName in [&"sk_wind_flask", &"sk_tuning_fork", &"sk_renewal_flask"]:
 		field.skill_draft.append(field.alchemy_system.upgrades.new_skill_card(SKILL_DATA.by_id(id)))
 	field.toggle_skill_alchemy()
 	await _wait_motion(panel)
@@ -400,7 +400,7 @@ func _verify_legacy_card_copy(panel: Control) -> void:
 		old.effect == "先使敌人虚弱 2.5 秒。" and old.combo_hint.contains("雷衣"),
 		"Legacy cards strip only standalone cooldown while keeping effect timing and combo hint")
 	var fused: Dictionary = panel._candidate_presentation(&"sk_magnesium_ribbon", {
-		"desc": "与扑灯火蛾融合为「逐火引线」\n融合引线特效\n两项素材停止单独施放",
+		"desc": "与火蛾融合为「逐火引线」\n融合引线特效\n两项素材停止单独施放",
 	})
 	_check(fused.fuses and fused.combo_hint.contains("逐火引线") and is_equal_approx(fused.cooldown, 4.2) and
 		fused.effect == SKILL_DATA.by_id(&"sk_magnesium_ribbon").description,

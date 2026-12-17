@@ -2,14 +2,15 @@ extends RefCounted
 
 const CAT := preload("res://scripts/skills/quality_skill_catalog.gd")
 const U := 64.0
-const LAMP := "sk_sulfur_wick_lamp"
-const SIEVE := "sk_roasting_sieve"
-const WEIR := "sk_drip_weir"
+const SPARK := "sk_roasting_sieve" # Existing stock and rune bindings keep the recipe ID.
+const SPARK_HITS := 4
+const HOP_RANGE := 3.0 * U
 const SIPHON := "sk_siphon_tube"
 const REED := "sk_quartz_reed"
 const ANVIL := "sk_calcite_anvil"
 const BANDAGE := "sk_pulse_bandage"
 const NEEDLE := "sk_dual_chamber_needle"
+const NEEDLE_OPEN := 0.15
 const MOBILITY := ["sk_wind_boots", "sk_return_wind_powder", "sk_feather_draught", "sk_dew_tonic"]
 
 
@@ -39,7 +40,8 @@ static func repeat_cast(m, s: Dictionary, origin: Vector2, enemies: Array, conte
 			m._cast(rt, origin, target, enemies)
 	m._repeat_cast = false
 	if m.quality_sequence > before and m.quality_runes != null:
-		m.quality_runes.trigger(rt.skill_id, "split", int(s.family_cast.get("serial",0)))
+		m.quality_runes.record_repeat(rt.skill_id, int(s.family_cast.get("serial",0)),
+				int(m._family_cast.get("serial",0)), bool(s.get("kill_chain",false)))
 	return true
 
 static func _targets(m, at: Vector2, reach: float, enemies: Array) -> Array:
@@ -55,9 +57,6 @@ static func _ground_allowed(context: Dictionary, at: Vector2, target: Vector2) -
 	return not covers.is_valid() or bool(covers.call(at,target))
 
 
-static func _ratio(e: Dictionary) -> float:
-	return float(e.hp) / maxf(float(e.get("max_hp", e.hp)), 1.0)
-
 static func try_cast(m, rt: SkillRuntime, origin: Vector2, enemies: Array, context: Dictionary) -> bool:
 	var id := String(rt.skill_id)
 	var trap: bool = m.rune_rank(id, "trap") > 0
@@ -65,7 +64,7 @@ static func try_cast(m, rt: SkillRuntime, origin: Vector2, enemies: Array, conte
 	if not id in CAT.NEW_IDS and not trap and not focus:
 		return false
 	var targets := _targets(m, origin, rt.range_px() * m.stat_factor(rt, "cast_range"), enemies)
-	if not focus and id in [WEIR,ANVIL,REED,"sk_blast_flask","sk_copper_stamp","sk_geode_jaws"]:
+	if not focus and id in [ANVIL,REED,"sk_blast_flask","sk_copper_stamp","sk_geode_jaws"]:
 		targets = targets.filter(func(e): return _ground_allowed(context,origin,e.body.position))
 	if targets.is_empty():
 		return true
@@ -86,11 +85,8 @@ static func try_cast(m, rt: SkillRuntime, origin: Vector2, enemies: Array, conte
 
 static func _start(m, rt: SkillRuntime, origin: Vector2, targets: Array, cast: Dictionary, trapped: bool) -> void:
 	var id := String(rt.skill_id)
-	if id == LAMP:
-		targets.sort_custom(func(a, b): return _ratio(a) < _ratio(b))
-	elif id == SIEVE:
-		targets.sort_custom(func(a, b): return not a.get("family_fire_mark", false) and b.get("family_fire_mark", false))
-	var target: Dictionary = targets[0]
+	# Pick the far end of a lane so both chambers can sweep back through the pack.
+	var target: Dictionary = targets.back() if id == NEEDLE else targets[0]
 	var pos: Vector2 = target.body.position
 	if not trapped and origin.distance_to(pos) > rt.range_px():
 		m.stat_trigger(rt, "cast_range", cast)
@@ -105,19 +101,19 @@ static func _start(m, rt: SkillRuntime, origin: Vector2, targets: Array, cast: D
 	if trapped and id in [m.SIMPLE_FAMILY.DROP, m.SIMPLE_FAMILY.SPRING, m.SIMPLE_FAMILY.FORK]:
 		m.SIMPLE_FAMILY.start_trap(m, rt, origin, dir, target, cast, area)
 		return
-	var s := {"kind":"quality_weir" if id == WEIR else "quality_skill", "runtime":rt, "id":id,
+	var s := {"kind":"quality_skill", "runtime":rt, "id":id,
 		"family_cast":cast, "origin":origin, "pos":pos, "dir":dir, "age":0.0, "step":0,
 		"victim":target, "targets":targets.slice(0, 4), "finished":false, "trapped":trapped,
 		"radius":0.55 * U * area, "area_scale":area, "seen":{}, "missing":float(m.quality_context.get("missing_health", 0.0))}
-	if id == WEIR:
-		s.duration = 2.0 + m.zone_extension(rt, cast)
-	if id == LAMP:
-		s.impact_at = 0.25
-	elif id == REED:
+	if id == REED:
 		s.impact_at = 0.60
 	if id == NEEDLE:
 		s.pos = origin
-		s.speed = 475.0 * m.stat_factor(rt, "shot_speed", cast)
+		s.speed_factor = m.stat_factor(rt, "shot_speed", cast)
+		s.speed = float(rt.value("speed")) * s.speed_factor
+		s.radius = rt.radius_px() * area
+		s.open_time = NEEDLE_OPEN
+		s.travel = 0.0
 	if id == ANVIL:
 		s.pos = pos - dir * (0.5 * U)
 	if trapped:
@@ -135,18 +131,75 @@ static func _start(m, rt: SkillRuntime, origin: Vector2, targets: Array, cast: D
 	s.points = []
 	for entry: Dictionary in s.targets:
 		s.points.append(Vector2(entry.body.position))
-	if id == SIEVE:
-		var center := Vector2.ZERO
-		for point: Vector2 in s.points:
-			center += point
-		s.sieve_center = center / s.points.size()
-		s.impact_at = 0.15
+	if id == SPARK:
+		s.pos = origin
+		s.speed_factor = m.stat_factor(rt, "shot_speed", cast)
+		_start_hop(s, target)
 	m._add_active(s)
 	if m.rune_rank(id, "focus", int(cast.get("serial",0))) > 0:
-		m._emit_fx(rt, "focus", origin, pos, {"fx_id":"quality_rune_fx", "host":id,
-			"target_body":target.body, "duration":0.22})
+		s.focus_time = 0.22 / float(s.get("speed_factor", 1.0))
+		var focus_fx := {"fx_id":"quality_rune_fx", "host":id, "target_body":target.body, "duration":s.focus_time}
+		if id == m.SIMPLE_FAMILY.WASH:
+			focus_fx.lash_cast = s
+		if id in [m.SIMPLE_FAMILY.WASH, m.expanded.PRISM] and is_instance_valid(m.quality_context.get("player")):
+			focus_fx.source_body = m.quality_context.player
+		m._emit_fx(rt, "focus", origin, pos, focus_fx)
 	else:
 		m._emit_fx(rt, "cast", origin, origin if trapped else pos, s)
+
+static func _start_hop(s: Dictionary, target: Dictionary) -> void:
+	s.victim = target
+	s.leg_start = s.pos
+	s.goal = target.body.position
+	s.leg_age = 0.0
+	s.phase = 0.0
+	var distance: float = s.leg_start.distance_to(s.goal)
+	var duration := clampf(0.09 + distance / 1250.0, 0.14, 0.28) if distance > 16.0 else 0.18
+	s.leg_time = duration / float(s.speed_factor)
+	if distance > 0.0:
+		s.direction = s.leg_start.direction_to(s.goal)
+
+static func _next_hop(m, s: Dictionary, enemies: Array) -> bool:
+	# Re-evaluate from the actual impact, including enemies which moved into reach.
+	var previous := {}
+	var other := {}
+	for entry: Dictionary in _targets(m, s.pos, HOP_RANGE, enemies):
+		var body_id: int = entry.body.get_instance_id()
+		if not s.seen.has(body_id):
+			_start_hop(s, entry)
+			return true
+		if body_id == s.last_id:
+			previous = entry
+		elif other.is_empty():
+			other = entry
+	var target := previous if other.is_empty() else other
+	if target.is_empty():
+		return false
+	_start_hop(s, target)
+	return true
+
+static func _advance_spark(m, s: Dictionary, dt: float, enemies: Array, hit: Callable) -> bool:
+	var target: Dictionary = s.victim
+	if not m._living(target):
+		return not _next_hop(m, s, enemies)
+	s.leg_age += dt
+	s.phase = minf(1.0, float(s.leg_age) / float(s.leg_time))
+	s.goal = target.body.position
+	var intended: Vector2 = s.leg_start.lerp(s.goal, s.phase)
+	if not Vector2(m._flight_clip(s.pos, intended)).is_equal_approx(intended):
+		return true
+	s.pos = intended
+	if s.phase < 1.0:
+		return false
+	s.last_id = target.body.get_instance_id()
+	s.seen[s.last_id] = true
+	var dealt: float = m._hit(s.runtime, target, hit)
+	if dealt <= 0.0 or s.finished:
+		return true
+	s.step += 1
+	m.stat_trigger(s.runtime, "shot_speed", s.family_cast)
+	_impact(m, s, s.pos, 20.0, "final" if s.step == SPARK_HITS else "spark")
+	return s.step >= SPARK_HITS or not _next_hop(m, s, enemies)
 
 static func _impact(m, s: Dictionary, at: Vector2, radius := 42.0, effect := "impact", direction := Vector2.ZERO) -> void:
 	if direction.is_zero_approx():
@@ -173,83 +226,123 @@ static func _hit_list(m, s: Dictionary, enemies: Array, hit: Callable, fringe: A
 	s.family_cast.share = 1.0
 	return landed
 
+static func _advance_needle(m, s: Dictionary, dt: float, player: Vector2, enemies: Array,
+		hit: Callable, context: Dictionary) -> bool:
+	var rt: SkillRuntime = s.runtime
+	var start: Vector2 = s.pos
+	var outbound := int(s.step) == 0
+	# Stop a lost shot and bound the lifetime even if the target teleports.
+	if s.age > 2.0 or (outbound and not m._living(s.victim)):
+		return true
+	var goal: Vector2 = s.victim.body.position if outbound else player
+	if not start.is_equal_approx(goal):
+		s.direction = start.direction_to(goal)
+	if not outbound:
+		s.remaining = start.distance_to(goal)
+		dt = clampf(float(s.age) - NEEDLE_OPEN, 0.0, dt)
+		if dt <= 0.0:
+			return false
+	var intended := start.move_toward(goal, dt * float(s.speed))
+	var end: Vector2 = m._flight_clip(start, intended)
+	s.travel += start.distance_to(end)
+	s.pos = end
+	if outbound:
+		if not end.is_equal_approx(intended):
+			return true
+		if end.distance_to(goal) > 0.01:
+			return false
+		if m._hit(rt, s.victim, hit) <= 0.0 or s.finished:
+			return true
+		m.stat_trigger(rt, "shot_speed", s.family_cast)
+		_impact(m, s, goal, s.radius, "open")
+		# One cast owns both legs. A ricochet is only an extra outbound projectile.
+		s.step = 1
+		s.age = 0.0
+		s.travel = 0.0
+		s.remaining = goal.distance_to(player)
+		s.direction = goal.direction_to(player) if s.remaining > 0.01 else -Vector2(s.direction)
+		s.speed = float(rt.value("return_speed")) * s.speed_factor
+		return false
+	s.remaining = end.distance_to(player)
+	_sweep_needle(m, s, start, end, enemies, hit)
+	if s.finished or not end.is_equal_approx(intended):
+		return true
+	if s.remaining > 0.01:
+		return false
+	if m.quality_heal(rt, float(rt.value("heal")), context.get("heal", Callable()), s.family_cast) > 0.0:
+		_impact(m, s, player, 32.0, "heal")
+	return true
+
+
+static func _sweep_needle(m, s: Dictionary, start: Vector2, end: Vector2, enemies: Array, hit: Callable) -> void:
+	var rt: SkillRuntime = s.runtime
+	var limit := int(rt.value("return_limit"))
+	if s.seen.size() >= limit:
+		return
+	# Sweep the distance travelled this frame in path order. A wide hitbox
+	# must not reach around walls or score a second hit while turning.
+	var length := start.distance_to(end)
+	var forward: Vector2 = s.direction
+	var candidates: Array[Dictionary] = []
+	for enemy: Dictionary in enemies:
+		if not m._living(enemy) or s.seen.has(enemy.body.get_instance_id()):
+			continue
+		var pos: Vector2 = enemy.body.position
+		var offset := pos - start
+		var along := offset.dot(forward)
+		if along < -6.0 or along > length + 6.0:
+			continue
+		var across := absf(offset.cross(forward))
+		if across > s.radius:
+			continue
+		var foot := start + forward * clampf(along, 0.0, length)
+		if m._flight_clip(foot, pos).is_equal_approx(pos):
+			candidates.append({"enemy":enemy, "along":along, "across":across})
+	candidates.sort_custom(func(a,b): return a.along < b.along)
+	for candidate in candidates:
+		var enemy: Dictionary = candidate.enemy
+		if not m._living(enemy):
+			continue
+		s.seen[enemy.body.get_instance_id()] = true
+		s.family_cast.fx_origin = start
+		if m._hit(rt, enemy, hit, float(rt.value("return_ratio"))) > 0.0:
+			m._area_receipt(rt, candidate.across, s.radius)
+		if s.finished or s.seen.size() >= limit:
+			break
+
+
 static func advance(m, s: Dictionary, dt: float, player: Vector2, enemies: Array, hit: Callable, context: Dictionary) -> bool:
 	var rt: SkillRuntime = s.runtime
 	var id: String = s.id
 	s.age += dt
 	var victim: Dictionary = s.victim
-	if id == LAMP and m._living(victim):
-		s.pos = victim.body.position
-	elif id in [SIEVE, SIPHON]:
+	if id == SIPHON:
 		s.points.clear()
-		var ends: Array = s.targets.slice(0, 2) if id == SIPHON else s.targets
-		for end: Dictionary in ends:
+		for end: Dictionary in s.targets.slice(0, 2):
 			if m._living(end):
 				s.points.append(Vector2(end.body.position))
 	var serial := int(s.family_cast.get("serial",0))
 	var focus_level: int = m.rune_rank(id, "focus", serial)
 	if focus_level > 0:
-		if s.age < 0.22:
+		if s.age < s.focus_time:
 			return false
 		if m._living(victim):
 			var hit_at: Vector2 = victim.body.position
-			var original := 10.0 if id == SIEVE else (30.0 if id == "sk_wash_bottle" else rt.damage() / float(rt.value("power")))
-			var raw := original * float(rt.value("power")) * float([1.0,1.30,1.55,1.8][focus_level])
+			var original := 30.0 * float(rt.value("power")) if id == "sk_wash_bottle" else rt.damage()
+			if id == SPARK:
+				original *= SPARK_HITS
+			var raw := original * float([1.0,1.30,1.55,1.8][focus_level])
 			if m._hit(rt, victim, hit, 1.0, 0.0, 0.0, true, raw) > 0.0:
-				m._emit_fx(rt, "focus_hit", hit_at, hit_at, {"fx_id":"quality_rune_fx",
+				var hit_from := player if id in [m.SIMPLE_FAMILY.WASH, m.expanded.PRISM] else hit_at
+				m._emit_fx(rt, "focus_hit", hit_from, hit_at, {"fx_id":"quality_rune_fx",
 					"host":id, "duration":0.24, "direction":Vector2(s.origin).direction_to(hit_at)})
 				m.quality_runes.trigger(id, "focus", serial)
+				if id == SPARK:
+					m.stat_trigger(rt, "shot_speed", s.family_cast)
 		return true
 	match id:
-		LAMP:
-			if s.age < s.impact_at:
-				return false
-			if m._living(victim):
-				var contact: Vector2 = victim.body.position
-				if m._hit(rt, victim, hit) > 0.0 and not s.finished:
-					_impact(m, s, contact)
-		SIEVE:
-			if s.age < s.impact_at:
-				return false
-			for e: Dictionary in s.targets:
-				if m._living(e):
-					var contact: Vector2 = e.body.position
-					var dealt: float = m._hit(rt, e, hit)
-					if s.finished:
-						break
-					if dealt > 0.0:
-						_impact(m, s, contact, 20.0)
-		WEIR:
-			var inside: Array = []
-			var fringe: Array = []
-			for e in enemies.duplicate():
-				if not m._living(e):
-					continue
-				var offset: Vector2 = e.body.position - s.pos
-				if not _ground_allowed(context,s.pos,e.body.position):
-					continue
-				if absf(offset.dot(s.dir)) <= 1.4 * U and absf(offset.cross(s.dir)) <= s.radius:
-					inside.append(e)
-					var extra_width := absf(offset.cross(s.dir)) > float(s.radius) / float(s.area_scale)
-					if extra_width:
-						fringe.append(e)
-					var key: int = e.body.get_instance_id()
-					if s.seen.size() < 2 and not s.seen.has(key):
-						s.seen[key] = true
-						var before := float(e.get("slow_left", 0.0))
-						m.quality_slow(rt, s.family_cast, e, 0.4, 1.0)
-						if e.get("slow_left", 0.0) > before:
-							if extra_width:
-								m.stat_trigger(rt, "area_up", s.family_cast)
-							if s.age > 2.0 and s.duration > 2.0:
-								m.stat_trigger(rt, "zone_time", s.family_cast)
-			while int(s.step) + 1 <= minf(s.age + 0.0001, s.duration):
-				s.step += 1
-				if _hit_list(m, s, inside, hit, fringe):
-					if s.step > 2:
-						m.stat_trigger(rt, "zone_time", s.family_cast)
-				_impact(m, s, s.pos, s.radius)
-			return s.age >= s.duration
+		SPARK:
+			return _advance_spark(m, s, dt, enemies, hit)
 		SIPHON:
 			if s.age < 0.22:
 				return false
@@ -298,30 +391,7 @@ static func advance(m, s: Dictionary, dt: float, player: Vector2, enemies: Array
 			if m.quality_heal(rt, float(rt.value("heal")), context.get("heal", Callable()), s.family_cast) > 0.0:
 				_impact(m, s, player, 42.0, "heal")
 		NEEDLE:
-			if s.step == 0:
-				if not m._living(victim):
-					return true
-				var goal: Vector2 = victim.body.position
-				s.direction = Vector2(s.pos).direction_to(goal)
-				var intended := Vector2(s.pos).move_toward(goal, dt * float(s.speed))
-				s.pos = m._flight_clip(s.pos, intended)
-				if not Vector2(s.pos).is_equal_approx(intended):
-					return true
-				if Vector2(s.pos).distance_to(goal) > 1.0:
-					return false
-				if m._hit(rt, victim, hit) <= 0.0:
-					return true
-				m.stat_trigger(rt, "shot_speed", s.family_cast)
-				s.step = 1
-				s.age = 0.0
-				s.pickup_duration = 3.0 * m.resonance_factor(rt, "duration", s.family_cast)
-				_impact(m, s, goal)
-				return false
-			if player.distance_to(s.pos) <= 24.0:
-				if m.quality_heal(rt, float(rt.value("heal")), context.get("heal", Callable()), s.family_cast) > 0.0:
-					_impact(m, s, player, 32.0, "heal")
-			else:
-				return s.age >= s.pickup_duration
+			return _advance_needle(m, s, dt, player, enemies, hit, context)
 		"sk_blast_flask", "sk_copper_stamp", "sk_geode_jaws":
 			if s.age < s.impact_at:
 				return false

@@ -16,241 +16,316 @@ static func draw(p) -> void:
 
 
 static func _ribbon(p) -> void:
+	# The hot end and the band are one moving object. Never paint unburnt ground
+	# ahead of the cast, including during the short throw to the first bend.
 	var state: Dictionary = p.state
 	var t: float = p.time
-	var returning := bool(state.get("reversal", false)) and t >= 0.78
-	if returning:
-		# Shrink the glowing span toward the original wick as the head returns.
-		t = maxf(0.18, 1.56 - t)
-	var points: PackedVector2Array = state.points
+	var path: PackedVector2Array = state.points
 	var length: float = state.length
-	var laid := clampf(t / 0.18, 0.0, 1.0) * length
-	var burned := clampf((t - 0.18) / 0.60, 0.0, 1.0) * length
-	var ash_alpha := 0.66 * (1.0 - smoothstep(float(state.duration) - 0.18, state.duration, p.time))
-	# Throw the fuse to the head of the actual curved strip. The throw is a
-	# compact ember; only the burning front gets the full damage width.
-	if t < 0.18 and not returning:
-		var throw_t := t / 0.18
-		var launch: Vector2 = state.origin
-		var tip := launch.lerp(points[0], throw_t)
-		var angle := launch.direction_to(points[0]).angle()
-		p.billboard("star_coal", throw_t * 0.86, tip, 16.0 + 16.0 * sin(PI * throw_t) - 10.0 * throw_t,
-				36.0, 20.0, Color.WHITE, angle)
-	if returning:
-		_ribbon_span(p, "star_ribbon", 1.0, 0.0, length, 10.0, 0.6, Color(0.38, 0.29, 0.24, ash_alpha))
-		_ribbon_span(p, "star_trace", fposmod(p.time, 1.0), burned, minf(burned + 18.0, length),
-			14.0, 2.2, Color(1, 0.81, 0.53, ash_alpha))
-	else:
-		_ribbon_span(p, "star_ribbon", 1.0, 0.0, burned, 10.0, 0.6, Color(0.38, 0.29, 0.24, ash_alpha))
-		_ribbon_span(p, "star_ribbon", t, burned, laid, 18.0, 3.8, Color(0.62, 0.33, 0.24))
-		_ribbon_span(p, "star_trace", fposmod(t * 1.1, 1.0), burned, laid, 15.0, 4.1, Color(1, 1, 0.94))
-	if t >= 0.18 and t <= 0.78 and (not returning or p.time < 1.38):
+	var back := bool(state.get("reversal", false)) and t >= 0.78
+	var leg := clampf((t - (0.78 if back else 0.18)) / 0.60, 0.0, 1.0)
+	var end_time := 1.38 if back else 0.78
+	var cool := smoothstep(end_time, float(state.duration), t)
+	var heat := 1.0 - cool
+	var width := float(state.get("area_scale", 1.0))
+	var launch: Vector2 = state.origin
+	var start := path[0]
+	var toss := clampf(t / 0.18, 0.0, 1.0)
+	var airborne := 0.0
+	var lead := 0.0
+	var toss_path := PackedVector2Array()
+	var tip: Vector2 = state.pos
+	var altitude := 10.0
+	var heading: Vector2 = state.dir
+	if not back and launch.distance_squared_to(start) > 1.0:
+		launch = launch.move_toward(start,minf(14,launch.distance_to(start)*0.40))
+		if t < 0.18:
+			tip = launch
+		var bend := start - start.direction_to(path[1])*minf(launch.distance_to(start)*0.37,24)
+		toss_path.append(launch)
+		for i in range(1,9):
+			var at := launch.bezier_interpolate(launch.lerp(start,0.32),bend,start,i/8.0)
+			var prev := toss_path[i-1]
+			var segment := prev.distance_to(at)
+			var part := clampf(toss*8.0-(i-1),0,1)
+			airborne += segment
+			lead += part*segment
+			if t < 0.18 and part > 0.0:
+				tip = prev.lerp(at,part)
+				heading = prev.direction_to(at)
+			toss_path.append(at)
+		if t < 0.18:
+			altitude = _toss_height(lead,airborne)
+	if t >= 0.18:
 		var walked := 0.0
-		var head_dir: Vector2 = state.dir
-		for index in range(1, points.size()):
-			var span := points[index] - points[index - 1]
-			if span.length_squared() > 0.0001:
-				head_dir = span.normalized()
-			walked += span.length()
-			if walked >= burned:
+		for i in range(1,path.size()):
+			var a := path[-i] if back else path[i-1]
+			var b := path[-i-1] if back else path[i]
+			walked += a.distance_to(b)
+			if walked >= leg * length:
+				heading = a.direction_to(b)
 				break
-		if returning:
-			head_dir = -head_dir
-		var area := float(state.get("area_scale", 1.0))
-		var at: Vector2 = state.pos - head_dir * 13.0
-		var tail := clampf(burned + (50.0 if returning else -50.0), 0.0, length)
-		_ribbon_span(p, "star_trace", fposmod(p.time * 2.3, 1.0), minf(tail, burned), maxf(tail, burned),
-				21.0, 2.0, Color(1.0, 0.76, 0.48, 0.94))
-		p.ground("star_burn", fposmod((t - 0.18) * 2.0, 1.0), at, 5.0,
-			head_dir * 56.0, head_dir.orthogonal() * 37.0 * area)
-		var phase := fposmod(p.time * 5.0, 1.0)
-		p.ground("star_spark", 0.06 + 0.18 * phase, at, 8.0,
-				-head_dir * 74.0, head_dir.orthogonal() * 55.0 * area, Color(1, 1, 1, 0.92))
-		p.billboard("star_wick", fposmod(p.time * 2.0, 1.0), state.pos, 14.0,
-				40.0, 39.0 + 6.0 * sin(phase * TAU), Color(1, 1, 1, 0.83), -0.4 * head_dir.x)
-	var last := 1.38 if returning else 0.78
-	if p.time >= last:
-		var cool := clampf((p.time - last) / 0.18, 0.0, 1.0)
-		p.billboard("star_spark", 0.21 + 0.69 * cool, state.pos, 12 + 13 * cool,
-				56, 34, Color(1, 0.89, 0.71, 1.0 - cool), -1.3)
+	var trail := minf(104.0,length*0.66) * (1.0 - 0.80*cool)
+	if not back and airborne > 0.1:
+		toss_path.append_array(path.slice(1))
+		_ribbon_span(p,toss_path,lead+leg*length,trail,airborne,heat)
+	elif t >= 0.18:
+		if back:
+			# Let the old wake catch up instead of flipping the full trail on one frame.
+			if leg*length < trail:
+				_ribbon_span(p,path,length*(1.0+leg),trail,0.0,heat*(1.0-leg*length/trail))
+			path = path.duplicate()
+			path.reverse()
+		_ribbon_span(p,path,leg*length,trail,0.0,heat)
+	var scale := lerpf(0.42,1.0,smoothstep(0.0,0.18,t)) * (1.0 - cool*0.42)
+	var radius := minf(width,1.75)
+	var phase := fposmod(1.95*t,1.0)
+	var center: Vector3 = p._point(tip,altitude)
+	var axis: Vector3 = p._ground(heading)
+	var cross_axis: Vector3 = p._ground(heading.orthogonal())
+	p.quad("star_coal",phase,center-axis*6.0*scale,axis*46.0*scale,cross_axis*29.0*scale*width,
+			Color(1,1,0.88,heat))
+	p.billboard("star_spark",0.02+0.05*phase,tip,altitude,40.0*scale*radius,33.0*scale*radius,
+			Color(1,0.85,0.58,heat*0.80),heading.angle())
+	if t > end_time:
+		p.billboard("star_spark",0.20+0.58*cool,tip,altitude+15*cool,67,45,Color(1,0.9,0.66,heat),-1.2)
+	p.ember(tip,altitude+10.0,0.42*scale*heat,0.83*radius)
 
-## Wrap one continuous upstream frame along the actual path, including partial deployment and ash.
-static func _ribbon_span(p, key: String, phase: float, start: float, end: float,
-		width: float, height: float, tint: Color) -> void:
-	if end - start < 0.1 or tint.a <= 0.005:
+
+static func _toss_height(distance: float, flight: float) -> float:
+	var u := minf(distance/flight,1.0)
+	return lerpf(18.0,10.0,smoothstep(0,1,u)) + minf(18.0,flight*0.12)*pow(sin(PI*u),2)
+
+
+static func _ribbon_span(p, path: PackedVector2Array, lead: float, trail: float,
+		flight: float, alpha: float) -> void:
+	if lead <= 0.01 or alpha <= 0.005:
 		return
-	var path: PackedVector2Array = p.state.points
-	var total: float = p.state.length
-	width *= float(p.state.get("area_scale", 1.0))
 	var centers := PackedVector2Array()
-	var fractions := PackedFloat32Array()
+	var progress := PackedFloat32Array()
+	var heights := PackedFloat32Array()
 	var walked := 0.0
-	for i in range(1, path.size()):
-		var span := path[i] - path[i - 1]
-		var length := span.length()
-		var first := maxf(start, walked)
-		var last := minf(end, walked + length)
-		if last - first > 0.001:
-			if centers.is_empty():
-				centers.append(path[i - 1] + span * ((first - walked) / length))
-				fractions.append(first / total)
-			centers.append(path[i - 1] + span * ((last - walked) / length))
-			fractions.append(last / total)
+	for i in range(1,path.size()):
+		var a := path[i-1]
+		var b := path[i]
+		var length := a.distance_to(b)
+		var start := maxf(walked,lead-trail)
+		var end := minf(walked+length,lead)
+		if end-start > 0.01:
+			for distance: float in [start,end] if centers.is_empty() else [end]:
+				centers.append(a.lerp(b,(distance-walked)/length))
+				var u := 1.0 - (lead-distance)/trail
+				progress.append(u)
+				var altitude := _toss_height(distance,flight) if flight > 0.0 else 10.0
+				heights.append(altitude + 7.0*sin(PI*u) - 4.0*(1.0-u))
 		walked += length
-	if centers.size() < 2:
+		if walked >= lead:
+			break
+	var count := centers.size()
+	if count < 2:
 		return
-	var tex: Texture2D = p.SHEETS[key]
-	var region: Rect2 = p._region(tex, phase)
+	var triangles := PackedInt32Array()
+	for i in range(count-1):
+		var j := 2*count-1-i
+		triangles.append_array(PackedInt32Array([i,i+1,j,i+1,j-1,j]))
+	# One continuous PixelFX frame per curved band. The cooling end narrows and twists.
 	var polygon := PackedVector2Array()
 	var uv := PackedVector2Array()
-	var count := centers.size()
-	polygon.resize(2 * count)
-	uv.resize(2 * count)
-	for i in count:
-		var tangent := centers[maxi(0, i - 1)].direction_to(centers[mini(count - 1, i + 1)])
-		var u := fractions[i]
-		var taper := 0.34 + 0.66 * sin(PI * u)
-		var edge := tangent.orthogonal() * width * taper * 0.5
-		var opposite := 2 * count - 1 - i
-		polygon[i] = centers[i] + edge
-		polygon[opposite] = centers[i] - edge
-		var px := region.position.x + 0.5 + u * (region.size.x - 1.0)
-		uv[i] = Vector2(px, region.position.y + 0.5)
-		uv[opposite] = Vector2(px, region.end.y - 0.5)
-	# A quad per centerline interval keeps the material following both bends of the strip.
-	var triangles := PackedInt32Array()
-	for i in range(count - 1):
-		var opposite := 2 * count - 1 - i
-		triangles.append_array(PackedInt32Array([i, i + 1, opposite, i + 1, opposite - 1, opposite]))
-	var heights := PackedFloat32Array()
-	heights.resize(polygon.size())
-	heights.fill(height)
-	p._draw_clipped(tex, polygon, uv, triangles, heights, tint)
+	polygon.resize(2*count)
+	uv.resize(2*count)
+	heights.resize(2*count)
+	for layer in 2:
+		var tex: Texture2D = p.SHEETS["star_trace" if layer == 0 else "star_ribbon"]
+		var region: Rect2 = p._region(tex,fposmod(float(p.time)*1.25,1.0))
+		var width := (13.5 if layer == 0 else 4.8) * float(p.state.get("area_scale",1.0))
+		for i in count:
+			var tangent := centers[maxi(0,i-1)].direction_to(centers[mini(count-1,i+1)])
+			var u := progress[i]
+			var other := 2*count-1-i
+			var twist := sin(u*TAU+float(p.time)*6.0)
+			var span := width * smoothstep(0.0,0.76,u) * (0.97-0.23*absf(twist))
+			var edge := tangent.orthogonal()*span
+			polygon[i] = centers[i]+edge
+			polygon[other] = centers[i]-edge
+			var altitude := heights[i] if layer == 0 else (heights[i]+heights[other])*0.5+0.3
+			heights[i] = altitude + twist*span*0.38
+			heights[other] = altitude - twist*span*0.38
+			var x := region.position.x+0.5+u*(region.size.x-1.0)
+			uv[i] = Vector2(x,region.position.y+0.5)
+			uv[other] = Vector2(x,region.end.y-0.5)
+		var ink := Color(1,0.55,0.32,0.62*alpha) if layer == 0 else Color(1,0.92,0.77,alpha)
+		p._draw_clipped(tex,polygon,uv,triangles,heights,ink)
 
 
 static func _moths(p) -> void:
 	var state: Dictionary = p.state
 	var t: float = p.time
 	var c: Vector2 = state.center
-	var ember_alpha := 1.0 - smoothstep(0.83, 0.96, t)
-	var dive_time := float(state.get("dive_time", 0.20))
-	var beat := fposmod(t - 0.20 - dive_time, 0.22) if t >= 0.20 + dive_time else 0.22
-	var flare := 1.0 - smoothstep(0.0, 0.15, beat)
-	p.billboard("star_wick", fposmod(t * 1.35, 1.0), c, 32.0 + 7.0 * flare,
-			48.0 + 26.0 * flare, 52.0 + 20.0 * flare, Color(1, 1, 1, ember_alpha))
-	var wing_cell: Vector2 = p.SHEETS["star_moth"].get_size() / p.GRID
-	var hits := 0
-	var body = state.victim.get("body")
-	if is_instance_valid(body):
-		hits = int(state.hits.get(body.get_instance_id(), 0))
+	var fade := smoothstep(0.0,0.10,t) * (1.0 - smoothstep(0.79,float(state.duration),t))
+	var dive_time := float(state.get("dive_time",0.20))
+	var hit: Dictionary = state.get("moth_contact",{})
+	var pulse := 0.0 if hit.is_empty() else 1.0-smoothstep(0.0,0.16,t-float(hit.age))
+	# Keep a small candle on the marked enemy. The wings are always brighter
+	# than the candle until the precise frame on which their dive connects.
+	p.billboard("star_wick",fposmod(t*1.35,1.0),c,28.0,43.0+20.0*pulse,
+			46.0+22.0*pulse,Color(1,0.95,0.83,fade))
+	var wing_cell: Vector2 = p.SHEETS["star_moth"].get_size()/p.GRID
 	for i in 3:
-		var launch := 0.20 + float(i) * 0.22
-		var contact := launch + dive_time
-		if (int(state.moth_mask) & (1 << i)) != 0:
-			var at: Vector2 = state.moths[i]
-			var dive := clampf((t - launch) / dive_time, 0.0, 1.0)
-			var wing := fposmod(t * 1.9 + i * 0.31, 1.0)
-			var height := 25.0 + 4.0 * sin(wing * TAU) * (1.0 - dive) + 13.0 * sin(dive * PI)
-			var bank := at.direction_to(c).x * lerpf(0.15, 0.78, dive)
-			# Keep the source aspect intact, and show the open-wing pose on approach.
-			var scale := (0.62 + 0.59 * smoothstep(0.0, 0.11, t)) * (1.0 + 0.19 * sin(PI * dive))
-			if dive > 0.0:
-				var behind := at.direction_to(state.moth_starts[i])
-				var streak := behind * minf(at.distance_to(state.moth_starts[i]), 29.0)
-				p.ground("star_burn", dive, at + streak * 0.37, height, -streak * 1.63,
-						behind.orthogonal() * 19.0, Color(1, 0.76, 0.53, 0.88))
-				wing = lerpf(wing, 0.80, smoothstep(0.12, 0.60, dive))
-			var frame := int(WING_BEAT[int(wing * WING_BEAT.size()) % WING_BEAT.size()])
-			p.billboard("star_moth", (frame + 0.5) / 24.0, at, height, wing_cell.x * scale, wing_cell.y * scale, Color.WHITE, bank)
-		elif (hits & (1 << i)) != 0 and t >= contact and t < contact + 0.12:
-			p.billboard("star_spark", (t - contact) / 0.12, c, 24.0, 42.0, 36.0, Color.WHITE, float(i) * 2.1)
+		if not (int(state.moth_mask) & (1<<i)):
+			continue
+		var launch := 0.20+float(i)*0.22
+		var at: Vector2 = state.moths[i]
+		var dive := clampf((t-launch)/dive_time,0.0,1.0)
+		var wing := fposmod(t*1.9+i*0.31,1.0)
+		var ignite := smoothstep(launch-0.09,launch,t)
+		var appear := smoothstep(-0.02,0.10,t-i*0.025)
+		var height := 25.0+4.0*sin(wing*TAU)*(1.0-dive)+13.0*sin(dive*PI)
+		var toward := at.direction_to(c)
+		var bank := toward.x*lerpf(0.15,0.72,dive)
+		var scale := (0.72+0.48*appear)*(1.0+0.16*sin(PI*dive))
+		if dive > 0.0:
+			var behind := at.direction_to(state.moth_starts[i])
+			var streak := behind*minf(at.distance_to(state.moth_starts[i]),32.0)
+			p.ground("star_burn",dive,at+streak*0.44,height,-streak*1.5,
+					behind.orthogonal()*22.0,Color(1,0.78,0.38,0.87))
+			wing = lerpf(wing,0.80,smoothstep(0.12,0.60,dive))
+		var flame := 0.24+0.13*sin(wing*TAU)+0.62*ignite
+		p.billboard("star_spark",0.025,at,height,61*scale,51*scale,Color(1,0.63,0.23,flame*appear),bank)
+		var frame := int(WING_BEAT[int(wing*WING_BEAT.size())%WING_BEAT.size()])
+		p.billboard("star_moth",(frame+0.5)/24.0,at,height,wing_cell.x*scale,wing_cell.y*scale,
+				Color(1,1,1,appear),bank)
+	if not moth_impact(p):
+		p.ember(c,31.0,(0.18+0.055*sin(22*t))*fade,1.12)
+
+
+static func moth_impact(p) -> bool:
+	var hit: Dictionary = p.state.get("moth_contact",{})
+	if hit.is_empty():
+		return false
+	var age := float(p.time)-float(hit.age)
+	var last := int(hit.index) == 2
+	var u := age / (0.20 if last else 0.16)
+	if u < 0.0 or u >= 1.0:
+		return false
+	var c: Vector2 = hit.at
+	var direction: Vector2 = hit.dir
+	var size: float = [58.0,66.0,85.0][int(hit.index)]
+	var flash := 1.0-smoothstep(0.0,0.60,u)
+	var opacity := 1.0-smoothstep(0.56,1.0,u)
+	p.ember(c,29.0,0.17*opacity+(0.87 if last else 0.68)*flash,1.38 if last else 1.13)
+	p.billboard("star_spark",u*0.78,c,25.0,size,size*0.80,Color(1,1,0.90,opacity),direction.angle())
+	# Stagger the crossed highlights; only the last strike opens both sides.
+	p.billboard("star_spark",0.025,c,25.0,size*1.14,size*0.68,Color(1,0.62,0.31,flash),
+			direction.angle()+PI*0.5)
+	if last:
+		p.billboard("recipe_rivet_thud",0.08+0.24*u,c,23.0,size,size*0.78,Color(1,0.85,0.58,opacity*0.64))
+	return true
 
 
 static func _stamp(p) -> void:
 	var state: Dictionary = p.state
-	# The old demo lands at .42 s; the production cast and its trap land at .45 s.
-	var contact := float(state.get("impact_at", 0.42))
-	var t := 0.42 * minf(float(p.time) / contact, 1.0) + maxf(0.0, float(p.time) - contact)
+	var contact := float(state.get("impact_at",COMBAT.STAMP_IMPACT))
+	var t: float = p.time
+	var elapsed := t-contact
 	var c: Vector2 = state.center
 	var d: Vector2 = state.dir
 	var n := d.orthogonal()
 	var outline: PackedVector2Array = state.outline
-	var height := lerpf(53.0, 129.0, smoothstep(0.0, 0.19, t))
-	var descent := clampf((t - 0.245) / 0.175, 0.0, 1.0)
-	height *= 1.0 - descent * descent
-	var phase := clampf(t / 0.42, 0.0, 1.0)
-	var opacity := 1.0 - smoothstep(0.46, 0.62, t)
-	var diameter := 2.0 * float(state.get("stamp_half", 57.6))
-	var face := d * diameter
-	var depth := n * diameter
-	var thickness := 22.0 - 7.0 * sin(PI * clampf((t - 0.42) / 0.095, 0, 1))
-	if t < 0.46:
-		var shadow_alpha := lerpf(0.21, 0.51, descent)
-		p.ground_clipped("star_copper", 0.0, c, 0.3, face * 0.94, depth * 0.94, outline, Color(0.18, 0.12, 0.14, shadow_alpha))
-		if t < 0.42:
-			# The hot imprint brightens exactly under the hanging die. Side
-			# streaks are vertical; they never expand the clipped footprint.
-			p.ground_clipped("star_glyph", phase, c, 1.0, -face, depth, outline,
-					Color(1.0, 0.78, 0.51, 0.24 + 0.56 * descent))
-			if descent > 0.0:
-				var drag := 58.0 * descent
-				for side: float in [-1.0, 1.0]:
-					var flank := c + n * diameter * 0.34 * side
-					if Geometry2D.is_point_in_polygon(flank, outline):
-						p.quad("star_coal", descent, p._point(flank, height + thickness + drag * 0.26),
-								Vector3.DOWN * drag, p._axis() * 26.0, Color(1.0, 0.84, 0.61, 0.86 * descent))
-	if t >= 0.42:
-		var ember := 1.0 - smoothstep(0.51, 0.78, t)
-		p.ground_clipped("star_glyph", phase, c, 1.0, -face * 0.94, depth * 0.955, outline, Color(1.0, 0.61, 0.30, ember))
-	if opacity > 0.01:
-		# The edge follows the same wall-clipped polygon as the top face.
-		var edge_index := 0
-		while edge_index < outline.size():
-			var a := outline[edge_index]
-			var next_index := edge_index + 1
-			var edge := a.direction_to(outline[next_index % outline.size()])
-			while next_index < outline.size() and edge.dot(outline[next_index].direction_to(outline[(next_index + 1) % outline.size()])) > 0.999:
-				next_index += 1
-			var b := outline[next_index % outline.size()]
-			if a.distance_squared_to(b) > 0.01:
-				var shade := 0.52 + 0.15 * edge.dot(Vector2(-0.6, 0.8))
-				p.quad("star_copper", phase, p._point((a + b) * 0.5, height + thickness * 0.5),
-					p._ground(b - a), Vector3.DOWN * thickness, Color(shade, shade * 0.81, shade * 0.72, opacity))
-			edge_index = next_index
-		p.ground_clipped("star_copper", phase * 0.58, c, height + thickness, face, depth, outline,
-				Color(0.86, 0.66, 0.47, opacity))
-		p.ground_clipped("star_glyph", phase, c, height + thickness + 0.9, face * 0.96, depth * 0.96, outline,
-				Color(1.0, 0.87, 0.63, opacity))
-		# The press has a raised, bevelled anvil head. Its four side faces
-		# are narrow strips of the same metal, not a painted emblem floating
-		# on a flat sheet. Skip the bevel where the wall cuts its base.
-		var cap := 0.34 * diameter
-		var top := height + thickness + 2.0
-		var neck := 0.15 * diameter
-		for outward: Vector2 in [d, n, -d, -n]:
-			var flank := c + outward * cap * 0.5
-			var along := outward.orthogonal() * cap
-			if Geometry2D.is_point_in_polygon(flank + along * 0.5, outline) and Geometry2D.is_point_in_polygon(flank - along * 0.5, outline):
-				var tone := 0.54 + outward.dot(Vector2(-0.6, -0.8)) * 0.16
-				p.quad("star_copper", 0.3, p._point(flank, top + neck * 0.5), p._ground(along),
-						Vector3.DOWN * (neck + 3.0), Color(tone, tone * 0.64, tone * 0.5, opacity))
-		p.ground_clipped("star_copper", 0.22, c, top + neck, d * cap, n * cap, outline,
-				Color(0.9, 0.56, 0.36, opacity))
-		p.ground_clipped("star_glyph", 0.50, c, top + neck + 1.0, d * cap, n * cap, outline,
-				Color(1, 1, 0.96, opacity))
-	if t >= 0.42:
-		var hit_time := clampf((p.time - contact) / maxf(0.01, float(state.duration) - contact), 0, 1)
-		var dust_alpha := 1.0 - smoothstep(0.63, 1.0, hit_time)
-		var flash := 1.0 - smoothstep(0.0, 0.19, hit_time)
-		if flash > 0.0:
-			p.ground_clipped("star_glyph", 0.45, c, 2.2, face * 0.94, depth * 0.94, outline,
-					Color(1.0, 0.88, 0.65, flash))
-		# The crop contains the low dust plumes and ejected hot fragments from ground-slam.
-		for side: float in [-1.0, 1.0]:
-			var foot := c + n * diameter * (0.31 + 0.13 * hit_time) * side + d * diameter * 0.10
-			if Geometry2D.is_point_in_polygon(foot, outline):
-				p.billboard("star_impact", hit_time, foot, 17.0, diameter * 0.79 * side, 45.0,
-						Color(1, 0.91, 0.79, dust_alpha))
+	var diameter := 2.0*float(state.get("stamp_half",57.6))
+	var rise := smoothstep(0.0,COMBAT.STAMP_DROP_START,t)
+	var drop := clampf((t-COMBAT.STAMP_DROP_START)/(contact-COMBAT.STAMP_DROP_START),0,1)
+	var speed := drop*drop
+	var energy := smoothstep(0.0,0.12,t)
+	var recoil := 5.0*sin(PI*clampf(elapsed/0.12,0.0,1.0))
+	var height := lerpf(43.0,105.0,rise)*(1.0-speed*drop)+recoil
+	var dissolve := smoothstep(0.034,0.17,elapsed)
+	var solid := smoothstep(-0.015,0.115,t)*(1.0-dissolve)
+	var strike := clampf(elapsed/(float(state.duration)-contact),0.0,1.0)
+	var flash := 1.0-smoothstep(0.0,0.36,strike) if elapsed >= 0.0 else 0.0
+	var face := d*diameter
+	var side := n*diameter
+	if elapsed < 0.0:
+		p.ground_clipped("star_spark",0.01,c+face*0.12,0.8,face*1.32,side*1.08,
+				outline,Color(1,0.53,0.21,energy*(0.08+0.50*speed)))
+		# The descending metal trails short vertical streaks; the hit remains on the floor.
+		if speed > 0:
+			for direction: Vector2 in [d,n,-d,-n]:
+				var edge := c + direction*diameter*0.36
+				if Geometry2D.is_point_in_polygon(edge,outline):
+					p.quad("star_coal",0.2+drop*0.56,p._point(edge,height+18+speed*22),
+							Vector3.DOWN*(speed*72.0),p._axis()*20,Color(1,0.68,0.39,0.74*speed))
+	else:
+		# The embers scatter within the footprint; no solid square after the die lifts.
+		var remain := 1.0-smoothstep(0.44,1.0,strike)
+		p.ground_clipped("recipe_rivet_thud",0.12+0.73*strike,c,1.0,face*1.13,side*1.13,
+				outline,Color(1,0.82,0.59,remain))
+	if solid > 0.01:
+		# A dark bevel, a hot sole and a narrow copper grip read as a seal even at small scale.
+		var scale := diameter * (0.76+0.24*energy)*(1.0-0.12*dissolve)
+		var squeeze := 1.0-0.18*sin(PI*clampf(elapsed/0.085,0,1))
+		var base := scale*0.16*squeeze
+		_die_block(p,c,d,n,height,base*0.31,scale*0.92,Color(1,0.88,0.61,solid),true)
+		_die_block(p,c,d,n,height+base*0.31,base*0.69,scale*0.91,Color(0.66,0.50,0.38,solid))
+		_die_block(p,c,d,n,height+base,scale*0.047,scale*0.79,Color(0.76,0.56,0.44,solid))
+		var deck := height+base+scale*0.047
+		_die_block(p,c,d,n,deck,scale*0.155*squeeze,scale*0.235,Color(0.55,0.32,0.23,solid))
+		var grip := deck+scale*0.155*squeeze
+		_die_block(p,c,d,n,grip,scale*0.090,scale*0.405,Color(0.96,0.72,0.53,solid))
+		p.ground_clipped("roller_garnet",0.14+0.42*rise,c,grip+scale*0.096,
+				d*scale*0.26,n*scale*0.27,outline,Color(1.0,0.92,0.72,solid))
+	if elapsed >= 0.0:
+		var dust := 1.0-smoothstep(0.38,0.86,strike)
+		var spread := 0.27+0.21*(1.0-pow(1.0-strike,3))
+		var front := d if absf(d.y) > absf(n.y) else n
+		if front.y < 0:
+			front = -front
+		for sign_x: float in [-1.0,1.0]:
+			var foot := c+diameter*(front*0.36+front.orthogonal()*spread*sign_x)
+			if Geometry2D.is_point_in_polygon(foot,outline):
+				p.billboard("star_impact",0.04+strike*0.89,foot,14+7*strike,
+						diameter*0.60*sign_x,41*minf(1.35,diameter/106.0),Color(1,0.86,0.68,dust),sign_x*0.23)
+		p.billboard("star_spark",0.005+strike*0.43,c,13,diameter*1.2,47,Color(1,0.87,0.57,flash))
+	p.ember(c,height+22.0,solid*0.26+flash*0.62,clampf(diameter*0.012,0.76,1.73))
+
+
+static func _die_block(p, c: Vector2, d: Vector2, n: Vector2, bottom: float,
+		thickness: float, width: float, ink: Color, molten := false) -> void:
+	# Chamfer each tier before clipping against walls. Batch all side facets into
+	# one mesh so four simultaneous split stamps do not create a node per edge.
+	var half := width*0.5
+	var shape := PackedVector2Array()
+	for heading: Vector2 in [d,n,-d,-n]:
+		var edge := heading.orthogonal()*half*0.73
+		shape.append(c+heading*half-edge)
+		shape.append(c+heading*half+edge)
+	if Geometry2D.is_polygon_clockwise(shape):
+		shape.reverse()
+	var tex: Texture2D = p.SHEETS["star_copper"]
+	var region: Rect2 = p._region(tex,0.03)
+	var top := bottom+thickness
+	for clipped in Geometry2D.intersect_polygons(shape,p.state.outline):
+		if clipped.size() < 3:
+			continue
+		var vertices := PackedVector2Array()
+		var heights := PackedFloat32Array()
+		var uv := PackedVector2Array()
+		var indices := PackedInt32Array()
+		for i in clipped.size():
+			var a: Vector2 = clipped[i]
+			var b: Vector2 = clipped[(i+1)%clipped.size()]
+			if a.distance_squared_to(b) < 0.01:
+				continue
+			var index := vertices.size()
+			vertices.append_array(PackedVector2Array([a,b,b,a]))
+			heights.append_array(PackedFloat32Array([bottom,bottom,top,top]))
+			var rect := region.grow(-1)
+			uv.append_array(PackedVector2Array([Vector2(rect.position.x,rect.end.y),rect.end,
+					Vector2(rect.end.x,rect.position.y),rect.position]))
+			indices.append_array(PackedInt32Array([index,index+1,index+2,index,index+2,index+3]))
+		if not indices.is_empty():
+			var shade := Color(1,0.92,0.72) if molten else Color(0.61,0.56,0.50)
+			p._draw_clipped(tex,vertices,uv,indices,heights,ink*shade)
+		p.ground_clipped("star_copper",0.07,c,top,d*width,n*width,clipped,ink)
 
 
 static func _flail_chain(p, head: Vector2, tangent: Vector2, t: float, alpha: float) -> void:

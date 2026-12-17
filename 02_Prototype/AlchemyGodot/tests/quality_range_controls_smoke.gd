@@ -74,7 +74,7 @@ func _run() -> void:
 	if not check(slot != null and slot.is_visible_in_tree(), "first live selector is visible"):
 		_finish()
 		return
-	check(slot.item_count == 49, "picker offers all 48 skills and an empty slot")
+	check(slot.item_count == 45, "picker offers all 44 skills and an empty slot")
 	if not screenshot_dir.is_empty():
 		stage.hd_view.world_view.attack_effects.child_entered_tree.connect(_hd_effect)
 		await _capture("five-slot-controls")

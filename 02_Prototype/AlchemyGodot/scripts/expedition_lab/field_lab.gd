@@ -295,14 +295,14 @@ func _remove_active_boss() -> void:
 		old.body.queue_free()
 	old.queue_free()
 
-func damage_enemy(entry: Dictionary, damage: float) -> float:
+func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 	if not entry.get("boss", false):
-		return super.damage_enemy(entry, damage)
+		return super.damage_enemy(entry, damage, critical)
 	if not is_instance_valid(boss) or not enemies.has(entry) or damage <= 0.0 or ended:
 		return 0.0
 	var dealt := minf(damage_with_vulnerability(entry, damage), float(entry.hp))
 	entry.hp -= dealt
-	show_enemy_hit_feedback(entry, dealt)
+	show_enemy_hit_feedback(entry, dealt, critical)
 	if entry.hp > 0.0:
 		return dealt
 	var dead_body = boss.body
