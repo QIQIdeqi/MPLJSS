@@ -60,7 +60,6 @@ var _warning_sector_token := -1
 var _warning_sector_at := Vector2.INF
 var _warning_sector_aim := Vector2.ZERO
 var _warning_sector: PackedVector2Array
-var warning_shot_scale := 1.0
 var warning_shot_bounds := Rect2()
 var locked_target := Vector2.ZERO
 var travel_bounds: Rect2
@@ -423,7 +422,7 @@ func _draw() -> void:
 			var water := kind == Kind.WATER_SPIRIT
 			var color := Color("#76dbff") if water else Color("#ffb1b8")
 			var distance := WATER_SHOT_SPEED*WATER_SHOT_SECONDS if water else SPIDER_SHOT_SPEED*SPIDER_SHOT_SECONDS
-			var end := HAZARD_INK.ray_end(global_position,aim*distance*warning_shot_scale,
+			var end := HAZARD_INK.ray_end(global_position,aim*distance,
 				warning_shot_bounds if warning_shot_bounds.has_area() else travel_bounds)
 			var ray := PhysicsRayQueryParameters2D.create(global_position,end,1)
 			ray.hit_from_inside = true

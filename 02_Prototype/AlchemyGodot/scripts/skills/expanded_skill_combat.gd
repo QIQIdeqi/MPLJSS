@@ -42,11 +42,7 @@ func mica_layers() -> int:
 func absorb_mica(manager, amount: float, at: Vector2) -> float:
 	if amount <= 0.0 or mica_layers() <= 0:
 		return 0.0
-	var keep_layer := false
-	if _mica.layers == 1 and manager.resonance != null:
-		keep_layer = manager.resonance.world.preserve(_mica, MICA)
-	if not keep_layer:
-		_mica.layers -= 1
+	_mica.layers -= 1
 	_mica.pos = at
 	_mica.player_pos = at
 	var absorbed := minf(amount, float(_mica.absorb))
@@ -122,8 +118,6 @@ func try_cast(manager, runtime: SkillRuntime, origin: Vector2, enemies: Array, c
 		_ribbon_casts += 1
 	if id == MICA:
 		state.absorb = float(state.absorb) * manager.resonance_factor(runtime,"absorb",manager._family_cast)
-		if manager.resonance != null:
-			state.absorb = manager.resonance.prepare_guard(String(id), float(state.absorb), int(state.layers))
 		_mica = state
 		_mica_enemies = enemies
 		manager.resonance_event(runtime, manager._family_cast,"guard",float(state.layers)*float(state.absorb))

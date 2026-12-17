@@ -43,6 +43,8 @@ var _magnified_hit: Control
 var _pulses := PackedFloat32Array([0,0,0,0,0])
 var _cooldowns := PackedFloat32Array([0,0,0,0,0])
 var _last_beat := -1
+var _warned_beat := -1
+var _chime: AudioStreamPlayer
 var _flash := 0.0
 var _clock := 0.0
 var _hover_age := 0.0
@@ -215,6 +217,18 @@ func _benefit(host: String) -> void:
 	if slot>=0:
 		_pulses[slot] = 0.42
 
+func _warn_strong() -> void:
+	if _chime == null:
+		_chime = AudioStreamPlayer.new()
+		_chime.name = "StrongResonanceCue"
+		_chime.bus = &"SFX"
+		_chime.stream = preload("res://audio/S_BrewDone.wav")
+		_chime.volume_db = -16.0
+		add_child(_chime)
+	_chime.pitch_scale = 1.12
+	_chime.play()
+	create_tween().tween_property(_chime,"pitch_scale",1.72,0.35)
+
 func refresh(field, battle, delta: float) -> void:
 	if not is_node_ready() or battle == null:
 		return
@@ -226,6 +240,9 @@ func refresh(field, battle, delta: float) -> void:
 		_battle = battle
 		battle.skill_benefited.connect(_benefit)
 		_last_beat = battle.beat
+		_warned_beat = -1
+		if _chime != null:
+			_chime.stop()
 		_flash = 0.0
 		_pulses.fill(0)
 		_cooldowns.fill(0)
@@ -251,6 +268,9 @@ func refresh(field, battle, delta: float) -> void:
 	if _ids.size()==5:
 		_recipe = battle.last if _window or battle.impact_time_left>0 else battle.recipe
 		_charge = clampf(battle.window_left/battle.WINDOW if _window else battle.elapsed/battle.PERIOD,0.0,1.0)
+		if _recipe.get("strong",false) and battle.elapsed >= battle.PERIOD-FLASK.WARNING_SECONDS and _warned_beat != battle.beat:
+			_warned_beat = battle.beat
+			_warn_strong()
 	for i in _ids.size():
 		_pulses[i] = maxf(0.0,_pulses[i]-delta)
 		var remaining := 0.0
@@ -343,20 +363,6 @@ func _time_label() -> String:
 		return "已就绪"
 	return ("蓄势 " if not _battle.windup_visual.is_empty() else "蓄能 ") + "%.1f 秒"%left
 
-func _reaction_text() -> String:
-	if _recipe.kind != "star_2111":
-		return _recipe.description
-	var senders := PackedStringArray()
-	var receivers := PackedStringArray()
-	for id in _recipe.members:
-		if SKILLS.family(id)==_recipe.family:
-			senders.append(SKILLS.title(id))
-		elif _battle.REACTIONS.capable(id,"damage") or _battle.REACTIONS.capable(id,"heal") or _battle.REACTIONS.capable(id,"shield"):
-			receivers.append(SKILLS.title(id))
-	if receivers.is_empty():
-		return "两招组可储存溢伤，当前三个单招均无法取用。"
-	return "%s击杀时，储存 %d%% 溢伤供%s取用。" % ["或".join(senders),roundi(_battle.EFFECTS.EMBER_SHARE*100),"、".join(receivers)]
-
 func _update_tip() -> void:
 	if hovered_slot<0 or _battle==null or not is_visible_in_tree():
 		tip.hide()
@@ -375,10 +381,10 @@ func _update_tip() -> void:
 			body = "携带五个技能出战后，瓶中才会产生炼金共鸣。"
 		else:
 			heading = str(_recipe.label)
-			detail = SKILLS.FAMILY_NAMES[_recipe.family]+"共鸣"
+			detail = "%s共鸣 · %s" % [SKILLS.FAMILY_NAMES[_recipe.family],_battle.REACTIONS.ratio(_recipe)]
 			tint = SKILLS.COLORS[_recipe.family].lightened(0.21)
 			state = _time_label()
-			body = _reaction_text()
+			body = _battle.REACTIONS.summary(_recipe)
 		if clickable:
 			body += "\n点击查看共鸣详情" if _battle.catalyst.is_empty() else "\n点击查看共鸣详情与催化液"
 	elif hovered_slot==BOLT:
@@ -437,12 +443,15 @@ func _update_tip() -> void:
 	var bounds := get_viewport_rect()
 	var origin := inverse*bounds.position+Vector2(8,8)
 	var end := inverse*bounds.end-tip.size-Vector2(8,8)
+	if orb:
+		# Extra lines for the borrowed reagent should grow upward, clear of the five skills.
+		end.y = minf(end.y, ROW_Y - 40.0 - tip.size.y)
 	var left := pos.x-tip.size.x-92
 	var right := pos.x+92
 	var start := left if (orb or pos.x>370) and left>=origin.x else right
 	if start>end.x and left>=origin.x:
 		start = left
-	tip.position = Vector2(clampf(start,origin.x,maxf(origin.x,end.x)),maxf(origin.y,pos.y-minf(82,tip.size.y*0.5)))
+	tip.position = Vector2(clampf(start,origin.x,maxf(origin.x,end.x)),clampf(pos.y-minf(82,tip.size.y*0.5),origin.y,maxf(origin.y,end.y)))
 
 func _glyph(i: int) -> Texture2D:
 	return SPELLS.glyph(_ids[i])

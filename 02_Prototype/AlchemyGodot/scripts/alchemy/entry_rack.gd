@@ -425,8 +425,8 @@ func _preview() -> void:
 		_effect.text = "带满五招即可共鸣。\n未满五招也能出发。"
 		_info.tooltip_text = ""
 	else:
-		_effect.text = recipe.description
-		_info.tooltip_text = "数量最多的属性主导共鸣，同数取靠前者。\n" + str(recipe.details).replace("；","\n")
+		_effect.text = REACTIONS.summary(recipe)
+		_info.tooltip_text = "数量最多的属性主导共鸣，同数取靠前者。\n" + REACTIONS.full_text(recipe)
 		if not _candidate.is_empty():
 			var lead: String = recipe.family
 			var tags := PackedStringArray()
@@ -434,7 +434,7 @@ func _preview() -> void:
 				if recipe.groups[key].size() == recipe.groups[lead].size():
 					tags.append(SKILLS.FAMILY_NAMES[key])
 			if tags.size() > 1:
-				_effect.text = "%s各有 %d 招。\n%s在前，%s主导。" % ["和".join(tags),recipe.groups[lead].size(),SKILLS.title(recipe.groups[lead][0]),SKILLS.FAMILY_NAMES[lead]]
+				_effect.text = "%s各有 %d 招。\n%s在前，%s主导。\n%s" % ["和".join(tags),recipe.groups[lead].size(),SKILLS.title(recipe.groups[lead][0]),SKILLS.FAMILY_NAMES[lead],REACTIONS.role(recipe)]
 	queue_redraw()
 
 func _center(i: int) -> Vector2:

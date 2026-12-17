@@ -38,6 +38,9 @@ var picks: Array[OptionButton] = []
 var slot_states: Array[Button] = []
 var preset_family := OptionButton.new()
 var preset_reaction := OptionButton.new()
+var charge_mode := OptionButton.new()
+var blend_accent := OptionButton.new()
+var _blend_family := ""
 var catalyst_kind := OptionButton.new()
 var grant_bottle: Button
 var inspect_bottle: Button
@@ -375,7 +378,10 @@ func _build_arena() -> void:
 	return_group = _button(page,"返回当前编组",_leave_solo,"ReturnBuild")
 	return_group.hide()
 	page.add_child(HSeparator.new())
-	_label(page,"炼金共鸣",17,GOLD)
+	row = _row(page)
+	var resonance_heading := _label(row,"炼金共鸣",17,GOLD)
+	resonance_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(row,"载入预设",func(): _preset(_value(preset_reaction)),"LoadResonancePreset")
 	row = _row(page)
 	_menu(row,preset_family,"ResonanceFamily")
 	for family in SKILLS.FAMILY_NAMES:
@@ -386,9 +392,15 @@ func _build_arena() -> void:
 	preset_reaction.item_selected.connect(func(_i): _show_preset_info())
 	_attach_label(page,recipe_details,13,MUTED,"ResonanceExample")
 	row = _row(page)
-	_button(row,"用此编组重新开局",func(): _preset(_value(preset_reaction)),"LoadResonancePreset")
+	_menu(row,charge_mode,"ResonanceMode")
+	for mode in ["自动","普通","强效"]:
+		charge_mode.add_item(mode)
+	charge_mode.tooltip_text = "仅用于充满共鸣。自动依照实战节奏，普通或强效用于对比。"
+	_menu(row,blend_accent,"ResonanceAccent")
+	blend_accent.hide()
+	blend_accent.tooltip_text = "当前阵容为四系融合，可指定本次副剂。"
 	charge = _button(row,"充满共鸣",_charge,"ChargeResonance")
-	charge.tooltip_text = "充满当前满编队伍的共鸣，在有敌人时按正式规则发动。"
+	charge.tooltip_text = "作用于当前已启用的五招。更换示例后先点载入预设。"
 	row = _row(page)
 	_menu(row,catalyst_kind,"PracticeCatalystType")
 	for kind in CATALYST_PANEL.BOTTLE_NAMES:
@@ -402,19 +414,42 @@ func _fill_presets() -> void:
 	for key: String in stage.BUILD_PRESETS:
 		if key.begins_with(_value(preset_family)+"_"):
 			var recipe := REACTIONS.preview(stage.BUILD_PRESETS[key])
-			var shape := PackedStringArray()
-			for digit in String(recipe.shape):
-				shape.append(digit)
-			_item(preset_reaction, "＋".join(shape)+"　"+recipe.label,key)
+			_item(preset_reaction,REACTIONS.ratio(recipe)+"　"+recipe.label,key)
 	_show_preset_info()
 
 func _show_preset_info() -> void:
 	var recipe := REACTIONS.preview(stage.BUILD_PRESETS[_value(preset_reaction)])
-	recipe_details.text = "%s\n%s" % [recipe.description,recipe.details]
+	recipe_details.text = "预设 · "+REACTIONS.summary(recipe)
+	recipe_details.tooltip_text = REACTIONS.full_text(recipe)
+
+func _sync_blend_menu(recipe: Dictionary) -> void:
+	var family := str(recipe.family) if recipe.get("shape") == "2111" else ""
+	if family == _blend_family:
+		return
+	_blend_family = family
+	blend_accent.clear()
+	blend_accent.visible = not family.is_empty()
+	if family.is_empty():
+		return
+	_item(blend_accent,"副剂轮换","")
+	for other in REACTIONS.BLENDS[family]:
+		_item(blend_accent,SKILLS.FAMILY_NAMES[other]+"·"+REACTIONS.blend_title(family,other),other)
+	blend_accent.select(0)
 
 func _charge() -> void:
-	if stage.quality_battle and stage.quality_battle.preview_charge():
-		pending_label.text = "共鸣正在蓄势。" if not stage.quality_battle.windup_visual.is_empty() else "已发动本组共鸣。"
+	var battle = stage.quality_battle
+	if battle == null or battle.recipe.is_empty():
+		return
+	_sync_blend_menu(battle.recipe)
+	if battle.preview_charge(charge_mode.selected-1,_value(blend_accent)):
+		var preparing: bool = not battle.windup_visual.is_empty()
+		var current: Dictionary = battle.recipe if preparing else battle.last
+		var strength := "强效" if current.get("strong",false) else "普通"
+		pending_label.text = "%s · %s%s" % [strength,current.get("label","共鸣"),"蓄势中" if preparing else "已发动"]
+		if current.get("shape") == "2111":
+			pending_label.text += "　"+REACTIONS.role(current).replace("\n","　")
+	else:
+		pending_label.text = "等待可受击的敌人，或等本轮强化结束。"
 	_update_status()
 
 func _grant_catalyst() -> void:
@@ -701,13 +736,10 @@ func _preset(key: String) -> void:
 	pending.clear()
 	if _apply_build():
 		pending_label.text = "已载入%s预设。"%REACTIONS.preview(roster).label
-		if key == "crystal_32" or key == "crystal_2111" or key == "tide_32":
-			stage.practice_chase()
-		if key == "star_2111" or key == "aether_2111":
-			for enemy in stage.enemies:
-				enemy.hp = minf(15,enemy.hp)
-		if key.begins_with("aether_3") or key == "crystal_2111":
+		if key.begins_with("aether_") and key != "aether_32":
 			stage.set_test_half_health(true)
+		elif key == "aether_32":
+			stage.set_test_half_health(false)
 
 func _preset_ten_bolt() -> void:
 	if not ten_bolt_preset:
@@ -804,17 +836,20 @@ func _update_status() -> void:
 		latest += " ×%d"%int(stage.build_casts.get(cast,0))
 	var full: bool = battle.active.size() == 5
 	var reaction := "已启用 %d/5" % battle.active.size()
-	charge.disabled = not full or battle.window_left > 0
+	_sync_blend_menu(battle.recipe)
+	charge.disabled = not full or battle.window_left > 0 or not battle.windup_visual.is_empty()
 	grant_bottle.disabled = not full or not battle.catalyst.is_empty()
 	inspect_bottle.disabled = battle.catalyst.is_empty()
 	status.tooltip_text = ""
 	if full:
-		var expected: Dictionary = battle.recipe
+		var expected: Dictionary = battle.last if battle.window_left > 0 else battle.recipe
 		if battle.window_left > 0:
 			reaction = "%s　强化剩余 %.1f 秒" % [battle.last.get("label",""),battle.window_left]
 		else:
 			reaction = "%s　距共鸣 %.1f 秒" % [expected.get("label",""),maxf(0,battle.PERIOD-battle.elapsed)]
-		status.tooltip_text = "%s\n%s" % [expected.get("description",""),expected.get("details","")]
+		if expected.get("strong",false):
+			reaction = "强效 · "+reaction
+		status.tooltip_text = REACTIONS.full_text(expected)
 		if not battle.temporary_skill.is_empty():
 			reaction += "　催化：" + SKILLS.title(battle.temporary_skill)
 	status.text = "%s\n%s　命中 %d　实伤 %.1f　生命 %.0f"%[reaction,latest,stage.build_hits,stage.build_damage,stage.hp]

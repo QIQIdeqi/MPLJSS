@@ -14,6 +14,7 @@ const WINDOW := 8.0
 const VERSION := 2
 const CATALYST_TYPES := ["star","tide","crystal","aether","wild"]
 const REPORT_FORMAT := {"damage":"额外伤害 %.1f","heal":"有效治疗 %.1f","absorb":"实际吸收 %.1f","control":"额外控制 %.1f 秒","movement":"额外位移 %.1f 格"}
+var cycle := preload("res://scripts/run/resonance_cycle.gd").new()
 var effects := EFFECTS.new()
 var runes := RUNES.new()
 var planned: Array[String] = []
@@ -36,6 +37,7 @@ var windup_visual := {}
 var impact_time_left := 0.0
 
 func setup(field: Node, ids: Array) -> void:
+	cycle.reset()
 	runes.setup(field)
 	effects.setup(field)
 	for raw_id in ids:
@@ -49,7 +51,7 @@ func setup(field: Node, ids: Array) -> void:
 func _activate_roster() -> void:
 	active.assign(planned)
 	runes.set_hosts(planned)
-	recipe = REACTIONS.preview(active)
+	recipe = cycle.preview(REACTIONS.preview(active))
 
 func configure_talents(ranks: Dictionary, run_id: String, fixed_rune := "", carries_furnace := false) -> void:
 	if runes.talent_configured:
@@ -57,6 +59,9 @@ func configure_talents(ranks: Dictionary, run_id: String, fixed_rune := "", carr
 	runes.configure_talents(ranks, planned.is_empty(), fixed_rune, carries_furnace)
 	if not run_id.is_empty():
 		catalyst_random.seed = ("catalyst/" + run_id).hash()
+		if beat == 0 and elapsed == 0.0:
+			cycle.reset(run_id)
+			recipe = cycle.preview(recipe)
 		if runes.has_talent("c2"):
 			runes.enqueue("%s:level:2" % run_id)
 
@@ -126,7 +131,7 @@ static func saved_slot_order(state: Dictionary) -> Array:
 	return ids
 
 func preview_resonance(order: Array) -> Dictionary:
-	return recipe if order == active else REACTIONS.preview(order)
+	return recipe if order == active else cycle.preview(REACTIONS.preview(order))
 
 func sync_level(level: int, run_id: String) -> void:
 	for next in range(rewarded_level + 1, level + 1):
@@ -154,6 +159,10 @@ func advance(delta: float, fighting: bool) -> void:
 		return
 	var left := delta
 	while left > 0.000001:
+		if window_left > 0.0 and (not fighting or not effects.can_release(false)):
+			effects.suspended = true
+			return
+		effects.suspended = false
 		var step := left
 		if window_left > 0.0:
 			step = minf(step,window_left)
@@ -173,6 +182,7 @@ func advance(delta: float, fighting: bool) -> void:
 					window_left = 0.0
 					effects.finish()
 					_restore_original()
+					recipe = cycle.preview(recipe)
 					checkpoint_requested.emit()
 		if fighting and elapsed + 0.000001 >= PERIOD:
 			if not _fire():
@@ -189,21 +199,21 @@ func _fire() -> bool:
 		return false
 	var pure := str(recipe.shape) == "5"
 	cancel_windup()
-	if pure and not effects.has_targets():
+	if not effects.can_release(pure):
 		return false
-	last = recipe
+	last = recipe.duplicate(true)
+	cycle.consume(last)
 	elapsed = 0.0
 	beat += 1
 	occurrences[last.label] = int(occurrences.get(last.label,0))+1
 	window_left = 0.0 if pure else WINDOW
 	if pure:
 		impact_time_left = 0.26
-	else:
-		FUSION.play_resonance(effects.field, last, FUSION.visible_enemies(effects.field))
 	fusion_damage += effects.begin(last)
 	if pure:
 		effects.finish()
 		_restore_original()
+		recipe = cycle.preview(recipe)
 	checkpoint_requested.emit()
 	return true
 
@@ -223,19 +233,21 @@ func _update_windup() -> void:
 	else:
 		windup_visual.age = age
 
-func preview_charge() -> bool:
+func preview_charge(mode := -1, accent := "") -> bool:
 	if recipe.is_empty() or window_left > 0.0:
 		return false
 	if recipe.shape != "5" or not effects.has_targets():
-		return charge_practice()
+		return charge_practice(mode,accent)
+	recipe = cycle.preview(recipe,mode,accent)
 	elapsed = maxf(elapsed, PERIOD - FUSION.WINDUP_SECONDS)
 	_update_windup()
 	return true
 
 # The test panel invokes the ordinary commit so snapshots, payouts and timers match.
-func charge_practice() -> bool:
+func charge_practice(mode := -1, accent := "") -> bool:
 	if recipe.is_empty() or window_left > 0.0:
 		return false
+	recipe = cycle.preview(recipe,mode,accent)
 	elapsed = PERIOD
 	return _fire()
 
@@ -291,14 +303,14 @@ func catalyst_preview() -> Dictionary:
 	var target := str(result.target)
 	result.reason = _catalyst_reason()
 	result.usable = str(result.reason).is_empty()
-	result.before = REACTIONS.preview(planned)
+	result.before = cycle.preview(REACTIONS.preview(planned))
 	result.after = {}
 	result.borrowed = []
 	result.dormant = []
 	if _legal_guest(planned,target):
 		var next := planned.duplicate()
 		next[4] = target
-		result.after = REACTIONS.preview(next)
+		result.after = cycle.preview(REACTIONS.preview(next))
 		for uid in runes.slots.get(planned[4],[]):
 			if not runes.instances.has(uid):
 				continue
@@ -330,7 +342,7 @@ func _change_fifth(target: String) -> void:
 	var current := planned[4] if target.is_empty() else target
 	active[4] = current
 	runes.set_borrowed_host(planned[4],target)
-	recipe = REACTIONS.preview(active)
+	recipe = cycle.preview(REACTIONS.preview(active))
 	fifth_changed.emit(previous,current)
 
 func _restore_original() -> void:
@@ -369,7 +381,7 @@ func report_lines() -> PackedStringArray:
 	return lines
 
 func snapshot() -> Dictionary:
-	return {"version":VERSION,"planned":planned.duplicate(),"elapsed":elapsed,"support_elapsed":support_elapsed,
+	return {"version":VERSION,"cycle":cycle.snapshot(),"planned":planned.duplicate(),"elapsed":elapsed,"support_elapsed":support_elapsed,
 		"beat":beat,"rewarded_level":rewarded_level,"last":last.duplicate(true),"window_left":window_left,
 		"totals":totals.duplicate(true),"occurrences":occurrences.duplicate(),"fusion_damage":fusion_damage,
 		"runes":runes.snapshot(),"effects":effects.snapshot(),"temporary_skill":temporary_skill,
@@ -388,6 +400,7 @@ func restore(state: Dictionary, level: int) -> void:
 	support_elapsed = 0.0
 	beat = 0
 	effects.restore({})
+	cycle.restore(state.get("cycle",{}))
 	runes.set_borrowed_host("","")
 	rewarded_level = clampi(int(state.get("rewarded_level",level)),1,maxi(1,level))
 	runes.restore(state.get("runes",{}))
@@ -407,7 +420,7 @@ func restore(state: Dictionary, level: int) -> void:
 			temporary_skill = guest
 			active[4] = guest
 			runes.set_borrowed_host(planned[4],guest)
-			recipe = REACTIONS.preview(active)
+			recipe = cycle.preview(REACTIONS.preview(active))
 		var bottle: Variant = state.get("catalyst",{})
 		if bottle is Dictionary and bottle.get("type") in CATALYST_TYPES and bottle.get("source")==planned[4]:
 			var candidate := str(bottle.get("target",""))
@@ -418,15 +431,18 @@ func restore(state: Dictionary, level: int) -> void:
 		catalyst_random.state = int(state.catalyst_rng)
 	var old_last: Variant = state.get("last",{})
 	if old_last is Dictionary and old_last.get("members") is Array:
-		last = REACTIONS.preview(old_last.members)
-	window_left = clampf(float(state.get("window_left",0.0)),0.0,WINDOW) if not last.is_empty() and last==recipe and last.shape!="5" else 0.0
+		var base := REACTIONS.preview(old_last.members)
+		if not base.is_empty():
+			last = cycle.preview(base,int(bool(old_last.get("strong",false))),str(old_last.get("accent","")))
+			if last.strong and last.shape == "2111" and old_last.get("extra") in CATALYST_TYPES.slice(0,4):
+				last.extra = old_last.extra
+	if not last.is_empty() and last.members == active and last.shape != "5":
+		window_left = clampf(float(state.get("window_left",0.0)),0.0,WINDOW)
+	if window_left > 0.0:
+		recipe = last.duplicate(true)
 	if state.get("effects") is Dictionary:
 		effects.restore(state.effects)
-	# Pre-majority saves may carry another family's window on the same skills.
-	# Preserve its remaining time without replaying a trigger or carrying over the old family's counters.
-	if window_left > 0.0 and effects.kind != recipe.kind:
-		effects.begin(recipe)
-	elif window_left > 0.0 and effects.window != recipe:
-		effects.window = recipe.duplicate(true)
-	elif window_left <= 0.0:
+	if window_left > 0.0:
+		effects.resume(recipe,WINDOW-window_left)
+	else:
 		effects.finish()

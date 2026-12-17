@@ -6,10 +6,10 @@ const FAMILIES := ["star","tide","crystal","aether"]
 const ROWS := {
 	"5":["炉心轰燃","覆潮","万晶崩解","万灵归流"],
 	"41":["烈性配方","急流配方","固形配方","回流配方"],
-	"32":["活印点爆","回潮留客","晶中藏招","红白分馏"],
-	"311":["抢火","移池","定形","缓付伤口"],
-	"221":["交叉爆破","借潮","对镜折射","双生命契"],
-	"2111":["余火接棒","截流","稳式晶甲","遗效继承"],
+	"32":["引火齐爆","退潮回卷","裂晶回击","抽魂回脉"],
+	"311":["踏火炉场","随身漩涡","环身镜阵","汲灵之庭"],
+	"221":["烈焰合击","潮门合流","晶棱重压","双脉归一"],
+	"2111":["流焰变方","潮汐变方","活晶变方","灵药变方"],
 }
 var checks := 0
 var failures := 0
@@ -26,6 +26,18 @@ func _initialize() -> void:
 		families[family] = []
 	for id in SKILLS.ids():
 		families[SKILLS.family(id)].append(id)
+	var forms := {}
+	for id in SKILLS.ids():
+		var shape_name := RECIPES.form(id)
+		forms[shape_name] = int(forms.get(shape_name,0))+1
+	check(forms == {"point":11,"area":8,"line":6,"sweep":6,"chain":2,"self":7,"path":4}, "44 hosts have seven joint outlines")
+	check(RECIPES.form("sk_wash_bottle")=="sweep" and RECIPES.form("sk_renewal_flask")=="self" and RECIPES.form("sk_return_wind_powder")=="path","whip, healing and movement guide different strikes")
+	var blends := {}
+	for family in FAMILIES:
+		for accent in FAMILIES:
+			if family != accent:
+				blends[RECIPES.blend_title(family,accent)] = true
+	check(blends.size()==12 and not blends.has(""),"all twelve ordered ingredient pairs are distinct")
 	var totals := {}
 	var kinds := {}
 	for sample in 1024:
@@ -53,6 +65,12 @@ func _initialize() -> void:
 			shape += str(size)
 		var recipe := RECIPES.preview(input)
 		check(recipe.get("label","") == ROWS[shape][lead] and recipe.family == FAMILIES[lead] and recipe.members == input, "wrong recipe "+str(input))
+		if shape == "221":
+			for slot in 5:
+				if counts[order[slot]]==1:
+					check(RECIPES.role(recipe).contains(SKILLS.title(input[slot])),"singleton in slot %d leads joint strike"%slot)
+		if not kinds.has(recipe.kind):
+			check(not RECIPES.boost_text(recipe).is_empty() and RECIPES.full_text(recipe).contains("强效"), "boost preview "+recipe.kind)
 		kinds[recipe.kind] = true
 		totals[shape] = int(totals.get(shape,0))+1
 	check(totals == {"5":4,"41":60,"32":120,"311":240,"221":360,"2111":240}, "classification totals")

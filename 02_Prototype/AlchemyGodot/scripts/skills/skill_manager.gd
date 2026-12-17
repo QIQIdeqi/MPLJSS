@@ -174,8 +174,6 @@ func quality_heal(runtime: SkillRuntime, amount: float, heal: Callable, cast: Di
 		return float(heal.call(amount)) if heal.is_valid() else 0.0
 	var base_heal := amount * float(runtime.value("power", 1.0))
 	var result := quality_amount(runtime, cast, base_heal, 2.0, 1.0, "heal_up")
-	if resonance != null:
-		result.total = resonance.prepare_heal(String(runtime.skill_id), cast, result.total)
 	var actual := 0.0
 	if quality_runes != null:
 		actual = float(quality_runes.on_heal(String(runtime.skill_id), result.total, int(cast.get("serial",0)), float(result.base)))
@@ -482,7 +480,7 @@ func _begin_cast(runtime: SkillRuntime) -> bool:
 			_family_cast.serial = quality_runes.start_serial(runtime.skill_id)
 		_family_cast.resonance_serial = int(parent_cast.get("resonance_serial", _family_cast.serial))
 		if not parent_cast.is_empty():
-			for key in ["res_stat_kind", "res_size", "res_stat_receipt"]:
+			for key in ["res_stat_kind", "res_size", "res_stat_receipt", "res_strong"]:
 				if parent_cast.has(key):
 					_family_cast[key] = parent_cast[key]
 		elif resonance != null:

@@ -131,8 +131,9 @@ func run() -> void:
 	stage.crit_multiplier = 2.0
 	check(skill_hit(mid) == 20.0,"multiplier configured")
 	var effects = stage.quality_battle.effects
-	check(effects.derived_hit(SALT,mid,8.0,true) == 16.0 and numbers().back().text == "16!","independent resonance damage crits")
-	check(effects.derived_hit(SALT,mid,8.0) == 8.0 and numbers().back().text == "8","transfer never rolls again")
+	var critical_stream: Dictionary = stage.critical_hits.capture()
+	check(effects.world.pay_hit(mid,0.1,"共鸣",SALT,80.0) == 8.0 and numbers().back().text == "8","reaction uses the fixed budget even at 100% critical chance")
+	check(critical_stream == stage.critical_hits.capture(),"reactions leave subsequent skill rolls untouched")
 	check(stage.damage_enemy(mid,2.0) == 2.0 and numbers().back().text == "2","scripted receipt is not a new roll")
 	stage.crit_multiplier = 1.0
 	check(stage.strike_enemy(first,2.0) == 2.0 and numbers().back().text == "2!","roll independent of numeric threshold")

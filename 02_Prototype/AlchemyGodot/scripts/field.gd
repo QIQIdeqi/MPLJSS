@@ -2208,7 +2208,6 @@ func _physics_process(delta: float) -> void:
 			if body.kind in [FIELD_ENEMY.Kind.SPIDER,FIELD_ENEMY.Kind.WATER_SPIRIT]:
 				var limits := active_map_bounds()
 				body.warning_shot_bounds = Rect2(actors.to_global(limits.position),limits.size)
-				body.warning_shot_scale = quality_battle.effects.projectile_factor(entry,true) if quality_battle else 1.0
 			# Ranged attacks keep their own projectile/ground rules. Contact
 			# attacks re-check height at windup and at the actual strike.
 			var ground_check := Callable()
@@ -3564,14 +3563,8 @@ func fire_web(at: Vector2, direction: Vector2, kind: int = FIELD_ENEMY.Kind.SPID
 		_next_hazard_id += 1
 	else:
 		var water := kind == FIELD_ENEMY.Kind.WATER_SPIRIT
-		var resonance_speed := 1.0
-		if quality_battle and is_instance_valid(source):
-			for entry: Dictionary in enemies:
-				if entry.get("body") == source:
-					resonance_speed = quality_battle.effects.projectile_factor(entry, true)
-					break
 		web_shots.append({"position": at, "direction": direction, "remaining": FIELD_ENEMY.WATER_SHOT_SECONDS if water else FIELD_ENEMY.SPIDER_SHOT_SECONDS,
-			"water": water, "damage_multiplier": damage_multiplier, "source": source, "resonance_speed":resonance_speed})
+			"water": water, "damage_multiplier": damage_multiplier, "source": source})
 	web_layer.queue_redraw()
 
 func advance_webs(delta: float) -> void:
@@ -3584,7 +3577,7 @@ func advance_webs(delta: float) -> void:
 	for i in range(web_shots.size() - 1, -1, -1):
 		var shot := web_shots[i]
 		var at: Vector2 = shot.position
-		var speed := (FIELD_ENEMY.WATER_SHOT_SPEED if shot.water else FIELD_ENEMY.SPIDER_SHOT_SPEED) * float(shot.get("resonance_speed", 1.0))
+		var speed := FIELD_ENEMY.WATER_SHOT_SPEED if shot.water else FIELD_ENEMY.SPIDER_SHOT_SPEED
 		if quality_battle:
 			speed *= quality_battle.runes.projectile_speed_scale(actors.to_local(at))
 		var step: Vector2 = shot.direction * speed * minf(delta, shot.remaining)
@@ -3656,7 +3649,7 @@ func _reflect_enemy_shots(delta: float) -> void:
 	var flying: Array[Dictionary] = []
 	for shot in web_shots:
 		flying.append({"owner":web_shots, "shot":shot, "pos":actors.to_local(shot.position),
-			"direction":shot.direction, "speed":(330.0 if shot.water else 280.0) * float(shot.get("resonance_speed",1.0)), "left":shot.remaining})
+			"direction":shot.direction, "speed":330.0 if shot.water else 280.0, "left":shot.remaining})
 	if is_instance_valid(boss):
 		for shot: Dictionary in boss.shots:
 			if float(shot.fade) < 0.0:
@@ -3700,8 +3693,6 @@ func draw_webs() -> void:
 	for shot in web_shots:
 		var at := web_layer.to_local(shot.position)
 		var direction: Vector2 = shot.direction
-		if float(shot.get("resonance_speed", 1.0)) < 1.0:
-			web_layer.draw_line(at - direction * 25.0, at - direction * 7.0, Color("#66c6c4ad"), 3.0, true)
 		if shot.water:
 			web_layer.draw_line(at - direction * 18.0, at, Color("#319bcf"), 5.0, true)
 			web_layer.draw_circle(at, 6.0, Color("#48c2fb"))
@@ -3762,7 +3753,6 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 		return dealt
 	var at := body.position
 	if quality_battle:
-		quality_battle.effects.enemy_died(entry)
 		if entry.get("elite",false) and not entry.get("boss", false):
 			quality_battle.offer_catalyst(true)
 	enemies.erase(entry)

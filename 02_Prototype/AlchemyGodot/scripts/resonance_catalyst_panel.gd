@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
+const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
 const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const SKIN := preload("res://scripts/hd2d/skill_folio.gd")
 const F := SKIN.F
@@ -74,10 +75,16 @@ func _ready() -> void:
 			change.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			changes.add_child(SKIN.badge(SKIN.SPELLS.texture(target), 48))
 		_line(content, SKILLS.TUNING[target].description)
-		var resonance := _line(content, "共鸣　%s → %s" % [data.before.label,data.after.label])
+		var resonance := _line(content, "共鸣　%s %s → %s %s" % [
+			data.before.label,REACTIONS.ratio(data.before),data.after.label,REACTIONS.ratio(data.after)])
 		if _illustrated:
 			resonance.add_theme_color_override("font_color", F.HONEY)
-		_line(content, String(data.after.description))
+		_line(content, "原配方　"+REACTIONS.role(data.before).replace("\n","　"),15)
+		_line(content, "换技后　"+REACTIONS.role(data.after).replace("\n","　"),15)
+		var result := str(data.after.description)
+		if data.after.get("strong",false):
+			result += "\n本轮强效 · "+REACTIONS.boost_text(data.after)
+		_line(content, result)
 		_line(content, "借用符文　%s\n暂时休眠　%s" % [_names(data.borrowed),_names(data.dormant)])
 	content.add_child(message)
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

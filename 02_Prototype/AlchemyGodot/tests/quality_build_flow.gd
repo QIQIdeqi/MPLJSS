@@ -123,7 +123,7 @@ func _run() -> void:
 	check(not paused, "关闭改配恢复战斗")
 	check(field.alchemy_system.skills.unlocked_chains().is_empty(), "新版编成不额外释放旧组合技")
 	var full: Dictionary = REACTIONS.preview(build.active)
-	check(full.get("label") == "余火接棒", "星火数量最多，二带三单得到余火接棒")
+	check(full.get("label") == "流焰变方" and REACTIONS.role(full).contains("副剂"), "星火数量最多，二带三单得到流焰变方")
 	# Simulate a legacy save with four outstanding level rewards and an open picker.
 	field.level = 10
 	field._sync_quality_skills(10)

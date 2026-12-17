@@ -11,6 +11,7 @@ const RUNE_ART := preload("res://scripts/skills/quality_rune_fx.gd")
 const ULTIMATE_ART := preload("res://scripts/skills/resonance_ultimate_fx.gd")
 const MIXED_ART := preload("res://scripts/skills/resonance_mixed_fx.gd")
 const ULTIMATE_SHEETS := preload("res://scripts/resonance_ultimate_sheets.gd").SHEETS
+const GRAPHICS := preload("res://scripts/settings/graphics.gd")
 const CONTACT := preload("res://scripts/fx/skill_contact_feedback.gd")
 const HAZARD := preload("res://scripts/fx/hazard_ground_ink.gd")
 
@@ -27,6 +28,9 @@ var impact := 0.0
 var wind := 0.0
 var after := 0.0
 var ink := Color.WHITE
+var field_animation: CanvasLayer
+var reaction_family := ""
+var low_flash := false
 
 
 func _sheet(key: String) -> Texture2D:
@@ -38,8 +42,7 @@ func _sheet(key: String) -> Texture2D:
 	if id == CONTACT.ID:
 		return PALETTE.texture_for(tex, state.attribute)
 	if id == "resonance_mixed_fx":
-		var family := event_name.get_slice("_", 1)
-		return PALETTE.texture_for(tex, MIXED_ART.CATALOG.FAMILY_NAMES.get(family, ""))
+		return PALETTE.texture_for(tex, MIXED_ART.CATALOG.FAMILY_NAMES.get(reaction_family, ""))
 	if id == RUNE_ART.ID and event_name in ["focus", "focus_hit"]:
 		return PALETTE.texture_for(tex, String(state.get("host", "")))
 	return tex
@@ -50,6 +53,12 @@ func setup(info: Dictionary) -> void:
 	id = String(info.skill_id)
 	event_name = String(info.event)
 	state = info.get("state", info)
+	if id in ["resonance_mixed_fx","resonance_ultimate_fx"]:
+		reaction_family = state.get("family", event_name.get_slice("_", 1))
+		var owner_fx: Node = world if world != null else canvas
+		if is_instance_valid(owner_fx) and owner_fx.is_inside_tree():
+			low_flash = GRAPHICS.workshop_low_flash(owner_fx.get_node_or_null("/root/GameSettings"))
+		low_flash = low_flash or state.get("low_flash", false)
 	source = state.get("origin", info.get("from", Vector2.ZERO))
 	aim = info.get("target", source) if event_name == "bolt_flight" else state.get("target", info.get("target", source))
 	forward = state.get("direction", source.direction_to(aim))

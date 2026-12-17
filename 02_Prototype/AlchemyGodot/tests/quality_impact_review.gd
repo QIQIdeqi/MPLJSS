@@ -59,7 +59,7 @@ func run() -> void:
 	review_contacts(1, true)
 	review_payment()
 	await review_optics()
-	await review_refraction()
+	await review_joint_strike()
 	for enabled in [false, true]:
 		await review_mist(enabled)
 		await review_shove(enabled)
@@ -182,50 +182,36 @@ func review_optics() -> void:
 		if host == "sk_mithril_drop":
 			check(events(CONTACT, "ricochet") == 2, host + " has a separate visual for both subsequent legs")
 
-func review_refraction() -> void:
+func review_joint_strike() -> void:
 	var ids := ["sk_frost_powder", "sk_iceland_prism", "sk_copper_stamp", "sk_thunder_salt", "sk_soul_needle"]
 	if not setup_build(ids, [], 2):
 		return
-	var manager: SkillManager = stage.test_skills()
-	manager.quality_context = stage.skill_action_context()
-	manager.quality_origin = stage.player.position
-	manager.quality_enemies = stage.enemies
-	stage.enemies[1].body.position = stage.player.position + Vector2(203, -31)
-	check(stage.quality_battle.charge_practice(), "activate paired mirrors")
-	var fx = stage.quality_battle.effects
-	check(fx.kind == "crystal_221", "crystal owns the tie")
-	for tick in range(1, 48):
-		if tick == 21:
-			var frost := manager.runtime_for("sk_frost_powder")
-			var stamp := manager.runtime_for("sk_copper_stamp")
-			manager._begin_cast(frost)
-			manager.quality_freeze(frost, manager._family_cast, stage.enemies[0], 1.0)
-			manager._begin_cast(stamp)
-			var before := float(stage.enemies[1].hp)
-			manager._hit(stamp, stage.enemies[0], stage.damage_brew_enemy, 1.0, 0.0, 0.0, true, 10.0)
-			var mirror = live("resonance_mixed_fx","mixed_crystal_trace")
-			var paid = live(CONTACT, "copy_impact")
-			check(mirror != null and paid != null and paid.state.host == "sk_copper_stamp"
-					and mirror.aim == paid.aim and paid.aim == stage.enemies[1].body.position
-					and is_equal_approx(before - float(stage.enemies[1].hp), 5.0), "mirror and half-damage copy share the recipient")
+	var battle = stage.quality_battle
+	for i in 2:
+		stage.enemies[i].hp = 2000.0
+		stage.enemies[i].max_hp = 2000.0
+	check(battle.charge_practice(0), "activate joint strike")
+	check(battle.effects.kind == "crystal_221", "crystal owns the tie")
+	var setup = live("resonance_mixed_fx","reaction_joint_set")
+	check(setup != null and setup.state.form == "point" and setup.state.points.size() == 2,
+		"two pairs converge on the soul needle")
+	var hit_tick := -1
+	for tick in range(1, 52):
+		battle.advance(STEP, true)
 		step_art()
-		if tick in [17, 23, 30]:
-			await capture("refraction-%03d" % tick)
+		if stage.enemies[0].hp < 2000.0 and hit_tick < 0:
+			hit_tick = tick
+			var hit = live("resonance_mixed_fx","reaction_joint_hit")
+			check(hit != null and setup != null and hit.aim.is_equal_approx(setup.aim) and hit.cursor > 0,
+				"joint strike pressure lands on the forecast point at the damage frame")
+			check(is_equal_approx(float(stage.enemies[0].hp),float(stage.enemies[1].hp)),
+				"both nearby targets receive the same single strike")
+		if tick in [13, 24, 30]:
+			await capture("crystal-joint-%03d" % tick)
 		if not motion_output.is_empty() and tick % 2 == 0:
-			await save_frame(motion_output.path_join("refraction-%03d.png" % (tick / 2)))
-	for host in fx.world.COPY_LANDINGS:
-		fx.world.replay(host, stage.enemies[1], 2.0, true)
-		var art = live(CONTACT, "copy_impact")
-		check(art != null and art.cursor > 0 and art.state.host == host, host + " borrowed impact draws")
-		for tick in 23:
-			step_art()
-	var victim: Dictionary = stage.enemies[1]
-	var hp_before := float(victim.hp)
-	victim.slow_left = 0.0
-	fx.world.replay(MIST,victim,0,true)
-	fx.world.advance(0.51,true)
-	check(is_equal_approx(float(victim.hp),hp_before) and is_equal_approx(float(victim.slow_factor),0.4)
-			and is_equal_approx(float(victim.slow_left),1.0), "copied mist applies half-duration control without damage")
+			await save_frame(motion_output.path_join("crystal-joint-%03d.png" % (tick / 2)))
+	check(hit_tick in [24,25], "0.4 second lead-in, no early damage")
+	check(int(counts.get("resonance_mixed_fx:reaction_joint_hit",0)) == 1, "one joint impact for both flanks")
 
 func review_mist(follows: bool) -> void:
 	var runes := [bind_rune(MIST, "follow", 1)] if follows else []

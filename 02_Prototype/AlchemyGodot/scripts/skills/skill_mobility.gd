@@ -68,9 +68,6 @@ func interrupt_dew() -> void:
 		for state in _skills.active:
 			if state.get("id") == "sk_pulse_bandage":
 				state.injured = true
-		var run = _skills.quality_state
-		if dew_is_charging() and run != null and run.effects.protect_dew():
-			return
 	if not _dew_visual.is_empty():
 		var progress := float(_dew_visual.progress)
 		_dew_visual.finished = true

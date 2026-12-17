@@ -791,8 +791,9 @@ func open_panel(kind: String) -> void:
 			var order: Array = build.slot_order()
 			var reaction := Label.new()
 			if not build.recipe.is_empty():
-				title.text = "%s共鸣 · %s" % [build.CATALOG.FAMILY_NAMES[build.recipe.family],build.recipe.label]
-				reaction.text = "%s\n%s" % [build.recipe.description,build.recipe.details]
+				var current: Dictionary = build.last if build.window_left > 0.0 else build.recipe
+				title.text = "%s共鸣 · %s　%s" % [build.CATALOG.FAMILY_NAMES[current.family],current.label,build.REACTIONS.ratio(current)]
+				reaction.text = build.REACTIONS.full_text(current)
 			else:
 				title.text = "共鸣空瓶 · %d / 5" % order.size()
 				reaction.text = "携带五个技能出战即可触发炼金共鸣。魔法弹不占出战槽。"

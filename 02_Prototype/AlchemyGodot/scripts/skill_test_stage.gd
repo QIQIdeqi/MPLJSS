@@ -7,28 +7,28 @@ const BUILD_SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const BUILD_PRESETS := {
 	"star_5": ["sk_thunder_salt", "sk_magnesium_ribbon", "sk_cinder_moths", "sk_copper_stamp", "sk_roasting_sieve"],
 	"star_41": ["sk_thunder_salt", "sk_copper_stamp", "sk_magnesium_ribbon", "sk_blast_flask", "sk_renewal_flask"],
-	"star_32": ["sk_thunder_salt", "sk_copper_stamp", "sk_magnesium_ribbon", "sk_soul_needle", "sk_spirit_gel"],
-	"star_311": ["sk_fire_oil", "sk_copper_stamp", "sk_carbon_paper", "sk_soul_needle", "sk_frost_powder"],
-	"star_221": ["sk_thunder_salt", "sk_copper_stamp", "sk_soul_needle", "sk_spirit_gel", "sk_mist_flask"],
-	"star_2111": ["sk_thunder_salt", "sk_blast_flask", "sk_mist_flask", "sk_frost_powder", "sk_renewal_flask"],
+	"star_32": ["sk_thunder_salt", "sk_cinder_moths", "sk_furnace_lens", "sk_wash_bottle", "sk_gravity_stone"],
+	"star_311": ["sk_fire_oil", "sk_carbon_paper", "sk_ember_flail", "sk_gravity_stone", "sk_mica_armor"],
+	"star_221": ["sk_cinder_moths", "sk_copper_stamp", "sk_sandcrystal_die", "sk_quartz_reed", "sk_wash_bottle"],
+	"star_2111": ["sk_cinder_moths", "sk_copper_stamp", "sk_wash_bottle", "sk_mica_armor", "sk_renewal_flask"],
 	"tide_5": ["sk_mist_flask", "sk_condensing_tube", "sk_gravity_stone", "sk_flow_baffle", "sk_mercury_ring"],
 	"tide_41": ["sk_gravity_stone", "sk_flow_baffle", "sk_mist_flask", "sk_thunder_salt", "sk_wind_flask"],
-	"tide_32": ["sk_corrosive_flask", "sk_mist_flask", "sk_gravity_stone", "sk_thunder_salt", "sk_magnesium_ribbon"],
-	"tide_311": ["sk_mist_flask", "sk_wash_bottle", "sk_corrosive_flask", "sk_thunder_salt", "sk_frost_powder"],
-	"tide_221": ["sk_return_wind_powder", "sk_condensing_tube", "sk_renewal_flask", "sk_soul_needle", "sk_copper_stamp"],
-	"tide_2111": ["sk_mist_flask", "sk_corrosive_flask", "sk_soul_needle", "sk_magnesium_ribbon", "sk_rift_wedge"],
+	"tide_32": ["sk_condensing_tube", "sk_wash_bottle", "sk_mercury_ring", "sk_sandcrystal_die", "sk_crystal_growth"],
+	"tide_311": ["sk_wash_bottle", "sk_gravity_stone", "sk_corrosive_flask", "sk_copper_stamp", "sk_crystal_growth"],
+	"tide_221": ["sk_wash_bottle", "sk_gravity_stone", "sk_sandcrystal_die", "sk_quartz_reed", "sk_furnace_lens"],
+	"tide_2111": ["sk_mist_flask", "sk_wind_flask", "sk_brittle_mark", "sk_frost_powder", "sk_renewal_flask"],
 	"crystal_5": ["sk_crystal_spring", "sk_frost_powder", "sk_rift_wedge", "sk_iceland_prism", "sk_sandcrystal_die"],
 	"crystal_41": ["sk_frost_powder", "sk_crystal_spring", "sk_rift_wedge", "sk_mica_armor", "sk_corrosive_flask"],
-	"crystal_32": ["sk_frost_powder", "sk_crystal_spring", "sk_geode_jaws", "sk_spirit_gel", "sk_soul_needle"],
-	"crystal_311": ["sk_frost_powder", "sk_mica_armor", "sk_geode_jaws", "sk_thunder_salt", "sk_soul_needle"],
-	"crystal_221": ["sk_frost_powder", "sk_iceland_prism", "sk_soul_needle", "sk_spirit_gel", "sk_thunder_salt"],
-	"crystal_2111": ["sk_crystal_spring", "sk_frost_powder", "sk_dew_tonic", "sk_mist_flask", "sk_thunder_salt"],
+	"crystal_32": ["sk_rift_wedge", "sk_geode_jaws", "sk_iceland_prism", "sk_cinder_moths", "sk_magnesium_ribbon"],
+	"crystal_311": ["sk_geode_jaws", "sk_mica_armor", "sk_iceland_prism", "sk_carbon_paper", "sk_renewal_flask"],
+	"crystal_221": ["sk_sandcrystal_die", "sk_quartz_reed", "sk_cinder_moths", "sk_copper_stamp", "sk_return_wind_powder"],
+	"crystal_2111": ["sk_rift_wedge", "sk_mica_armor", "sk_thunder_salt", "sk_mist_flask", "sk_dual_chamber_needle"],
 	"aether_5": ["sk_soul_needle", "sk_spirit_gel", "sk_renewal_flask", "sk_dual_chamber_needle", "sk_tuning_fork"],
 	"aether_41": ["sk_soul_needle", "sk_spirit_gel", "sk_renewal_flask", "sk_tuning_fork", "sk_copper_stamp"],
-	"aether_32": ["sk_renewal_flask", "sk_soul_needle", "sk_spirit_gel", "sk_thunder_salt", "sk_magnesium_ribbon"],
-	"aether_311": ["sk_renewal_flask", "sk_soul_needle", "sk_spirit_gel", "sk_thunder_salt", "sk_mica_armor"],
-	"aether_221": ["sk_soul_needle", "sk_spirit_gel", "sk_cinder_moths", "sk_thunder_salt", "sk_frost_powder"],
-	"aether_2111": ["sk_soul_needle", "sk_spirit_gel", "sk_brittle_mark", "sk_wind_flask", "sk_rift_wedge"],
+	"aether_32": ["sk_renewal_flask", "sk_dew_tonic", "sk_pulse_bandage", "sk_wind_boots", "sk_mica_armor"],
+	"aether_311": ["sk_soul_needle", "sk_renewal_flask", "sk_tuning_fork", "sk_mist_flask", "sk_mica_armor"],
+	"aether_221": ["sk_soul_needle", "sk_dual_chamber_needle", "sk_mist_flask", "sk_wash_bottle", "sk_mica_armor"],
+	"aether_2111": ["sk_soul_needle", "sk_renewal_flask", "sk_roasting_sieve", "sk_mercury_ring", "sk_crystal_growth"],
 }
 const DUMMY := preload("res://scripts/skill_test_dummy.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
@@ -67,7 +67,6 @@ var practice_rack := RACK_HUD.RACK.new()
 var build_casts := {}
 var build_last_cast := ""
 var build_hint := ""
-var range_shot_timer := 0.0
 var build_hits := 0
 var build_dummy_kills := 0
 var build_damage := 0.0
@@ -163,7 +162,6 @@ func _physics_process(delta: float) -> void:
 	advance_fallback_skill_visuals(delta)
 	advance_webs(delta)
 	if quality_battle:
-		_advance_range_shots(delta)
 		_update_loot(delta)
 		for sleeper in _reviving.duplicate():
 			sleeper.delay -= delta
@@ -239,8 +237,6 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 	var killed := float(entry.hp) <= 0.0
 	resonance_hit_receipt(entry,cast,hp_before,uncapped,dealt)
 	if killed:
-		if quality_battle:
-			quality_battle.effects.enemy_died(entry)
 		FAMILY_HITS.on_death(self, entry, StarfirePreview)
 		if quality_battle and entry.body is DUMMY:
 			build_dummy_kills += 1
@@ -322,7 +318,6 @@ func configure_quality_test(ids: Array, bindings: Array, _actor_level: int = 1, 
 	player.position = TEST_SPAWN
 	hp = MAX_HP
 	hurt_cooldown = 0.0
-	range_shot_timer = 0.0
 	build_hits = 0
 	build_damage = 0.0
 	build_dummy_kills = 0
@@ -530,23 +525,6 @@ func _clear_quality_pickups() -> void:
 		if is_instance_valid(drop.sprite):
 			drop.sprite.queue_free()
 	pickups.clear()
-
-# This fixture fires a normal, source-attributed enemy bullet for the interception trial.
-func _advance_range_shots(delta: float) -> void:
-	if quality_battle.recipe.get("kind","") != "tide_2111" or enemies.is_empty():
-		return
-	range_shot_timer -= delta
-	if range_shot_timer > 0:
-		return
-	range_shot_timer = 0.55
-	var shooter: Dictionary = enemies.front()
-	for entry: Dictionary in enemies:
-		if float(entry.get("family_tide_left",0)) > 0:
-			shooter = entry
-			break
-	if is_instance_valid(shooter.get("body")):
-		var at: Vector2 = shooter.body.position
-		fire_web(at,at.direction_to(player.position),FIELD_ENEMY.Kind.SPIDER,0.25,shooter.body)
 
 func shift_practice_dummies() -> void:
 	for enemy: Dictionary in enemies:

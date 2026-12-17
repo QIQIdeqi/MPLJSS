@@ -1203,8 +1203,6 @@ func _hurt_v5_boss(entry: Dictionary, damage: float, critical := false) -> float
 	var body = boss.body
 	var at: Vector2 = body.position
 	_play_enemy_death_sound(true)
-	if quality_battle:
-		quality_battle.effects.enemy_died(entry)
 	_talent_enemy_defeated(entry, at)
 	defeated_art[body]=boss.art
 	enemies.erase(entry)

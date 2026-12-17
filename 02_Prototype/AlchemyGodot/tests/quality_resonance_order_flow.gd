@@ -22,6 +22,15 @@ func run() -> void:
 	print("FIXED_RESONANCE_FLOW checks=%d failures=%d" % [checks,failures])
 	quit(1 if failures else 0)
 
+func place_target(field) -> void:
+	var enemy: Dictionary = field.add_enemy_at(field.enemy_config.row_for_kind(0),field.player.position+Vector2(24,0),100.0,true)
+	if not check(not enemy.is_empty(),"formal field target exists"):
+		return
+	enemy.hp = 1200.0
+	enemy.max_hp = 1200.0
+	enemy.erase("spawn_grace_left")
+	enemy.invulnerable = false
+
 func expedition(level_id: StringName) -> void:
 	var cfg := ConfigFile.new()
 	var profile := ProfileStore.new()
@@ -91,7 +100,7 @@ func expedition(level_id: StringName) -> void:
 	hud.close_panel()
 	if not check(field.use_resonance_catalyst(),"accept the preview"):
 		return
-	check(battle.recipe.label == "移池" and battle.active == MANIFEST.slice(0,4)+[preview.target],"replacement changes recipe and fifth slot")
+	check(battle.recipe.label == "随身漩涡" and battle.active == MANIFEST.slice(0,4)+[preview.target],"replacement changes recipe and fifth slot")
 	var guest := manager.runtime_for(preview.target)
 	if not check(guest!=null and manager.runtime_for(MANIFEST[4])==null and is_same(manager.runtime_for(MANIFEST[0]),first),"real runtime replacement preserves the other four"):
 		return
@@ -100,10 +109,13 @@ func expedition(level_id: StringName) -> void:
 	check(not field.can_handle_resonance_catalyst(), "cannot open a second modal while editing")
 	field.quality_rune_panel.close()
 	check(not paused and battle.runes.borrowed_owner == MANIFEST[4], "editing preserves temporary fifth ownership")
+	place_target(field)
 	battle.advance(20.0-battle.elapsed,true)
-	check(battle.last.label=="移池" and is_equal_approx(battle.window_left,8.0),"20-second trigger opens mixed window")
+	check(battle.last.get("label","")=="随身漩涡" and is_equal_approx(battle.window_left,8.0),"20-second trigger opens mixed window")
 	battle.advance(2.5,false)
-	check(is_equal_approx(battle.window_left,5.5) and is_zero_approx(battle.elapsed),"exploration expires buff without charging")
+	check(is_equal_approx(battle.window_left,8.0) and is_zero_approx(battle.elapsed),"both clocks pause during exploration")
+	battle.advance(2.5,true)
+	check(is_equal_approx(battle.window_left,5.5) and is_equal_approx(battle.elapsed,2.5),"both clocks resume during combat")
 	field._save_quality_checkpoint()
 	var village = load(VILLAGE).instantiate()
 	village.save_path=path
@@ -118,6 +130,7 @@ func expedition(level_id: StringName) -> void:
 	resumed.set_physics_process(false)
 	var recovered=resumed.quality_battle
 	check(recovered.active[4]==preview.target and recovered.planned==MANIFEST and is_equal_approx(recovered.window_left,5.5),"guest, paid manifest and window restore")
+	place_target(resumed)
 	recovered.advance(5.5,true)
 	check(recovered.active==MANIFEST and recovered.temporary_skill.is_empty() and recovered.beat==1,"restore original after one mixed ultimate")
 	check(resumed.profile_store.quality_skill_stock().is_empty(),"no guest added to permanent stock")

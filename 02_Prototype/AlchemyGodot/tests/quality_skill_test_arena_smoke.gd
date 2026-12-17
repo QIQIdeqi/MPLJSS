@@ -60,6 +60,32 @@ func _run() -> void:
 		check(state.last.get("kind","") == key,"actual clock triggers "+key)
 		check(stage.build_hits > 0,"actual skill hits on "+key)
 		await process_frame
+	console.tabs.current_tab = 2
+	console._preset("star_2111")
+	# Direct clock advance does not tick the stage's dummy revival loop.
+	# Keep legal targets through both rounds, including all five steam hits.
+	for dummy in stage.enemies:
+		dummy.hp = 1000.0
+		dummy.max_hp = 1000.0
+	var strength: OptionButton = console.find_child("ResonanceMode",true,false)
+	var accent: OptionButton = console.find_child("ResonanceAccent",true,false)
+	check(strength.selected==0 and accent.visible and accent.item_count==4,"arena offers automatic selection and the three legal secondary families")
+	strength.select(2)
+	console._select(accent,"tide")
+	console.charge.pressed.emit()
+	var blend = stage.quality_battle
+	check(blend.last.get("strong",false) and blend.last.accent=="tide" and blend.last.extra in ["crystal","aether"],"manual strong charge borrows a different ingredient")
+	check(console.pending_label.text.contains("蒸汽爆开") and console.status.tooltip_text.contains("借用") and console.charge.disabled,"strong preview describes both ingredients and prevents double release")
+	blend.advance(blend.WINDOW,true)
+	console._update_status()
+	check(not console.charge.disabled and blend.window_left==0.0 and blend.effects.can_release(false),"second round has live targets and the first window has finished")
+	strength.select(1)
+	console._select(accent,"crystal")
+	console.charge.pressed.emit()
+	check(blend.beat==2 and not blend.last.get("strong",true) and blend.last.accent=="crystal" and blend.last.extra.is_empty() and console.pending_label.text.contains("熔晶飞散"),"ordinary charge only uses the selected ingredient: "+console.pending_label.text)
+	strength.select(0)
+	console._preset("star_221")
+	check(not accent.visible and console.recipe_details.text.contains("水流鞭带队"),"joint preset identifies the single guiding skill and hides ingredient overrides")
 	console._preset("tide_41")
 	var trial = stage.quality_battle
 	check(console.find_child("MoveSkillEarlier",true,false)==null and not stage.has_method("apply_resonance_order"),"practice has no live reorder command")
