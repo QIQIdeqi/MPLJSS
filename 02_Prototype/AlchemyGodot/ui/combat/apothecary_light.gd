@@ -2,30 +2,12 @@
 extends RefCounted
 ## Common brass accents for the combat instruments, skill rack and flask.
 static var _glow: GradientTexture2D
-const STONE_KEYS := preload("res://scripts/hd2d/rune_icons.gd").ORDER
-const STONE_MINI := preload("res://art/ui/combat/rune_draft/mini.png")
+const STONE_ART := preload("res://scripts/hd2d/rune_icons.gd")
 
-## Reward order can change independently of the six-column engraving sheet.
 static func rune_mark(view: CanvasItem, key: String, p: Vector2, width: float, tint: Color) -> void:
-	if key == "kill_chain":
-		chain_cut(view,p,width,Color("#ffe8b9") * tint)
-		return
-	var at := STONE_KEYS.find(key)
-	if at < 0 or at >= 30:
-		return
-	var cell := Rect2((at%6)*90,floori(at/6.0)*90,90,90)
-	var bounds := Rect2(p-Vector2.ONE*width*.5,Vector2.ONE*width)
-	view.draw_texture_rect_region(STONE_MINI,bounds,cell,tint)
-
-static func chain_cut(view: CanvasItem, p: Vector2, width: float, tint: Color, edge := 0.0) -> void:
-	var r := width*.344
-	var weight := maxf(1.5,width*.093+edge)
-	for side: int in [-1,1]:
-		var angle := PI if side == -1 else 0.0
-		view.draw_arc(p,r,angle+PI+.22,angle+TAU-.45,22,tint,weight,true)
-		var tip := p + Vector2(.9,-.435)*r*side
-		view.draw_polyline(PackedVector2Array([tip+Vector2(-.66,.08)*r*side,tip,tip+Vector2(-.08,-.66)*r*side]),tint,weight,true)
-	star(view,p,r*.58+edge*.5,tint)
+	var mark := STONE_ART.texture(key)
+	if mark:
+		view.draw_texture_rect(mark,Rect2(p-Vector2.ONE*width*.5,Vector2.ONE*width),false,tint)
 
 ## The rack uses a PanelContainer. The draft paints the same popover without
 ## adding a Control that could intercept a drag or change its destination.

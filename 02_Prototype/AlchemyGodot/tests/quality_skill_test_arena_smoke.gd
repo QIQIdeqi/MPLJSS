@@ -48,11 +48,22 @@ func _run() -> void:
 	for i in console.rune_menu.item_count:
 		menu_types.append(console.rune_menu.get_item_metadata(i))
 	check("pierce" not in menu_types and "follow" not in menu_types and "gild" in menu_types,"ten-slot list filters duplicates and incompatible runes")
+	console._select(console.rune_menu,"quick")
+	console._bind()
+	console._select(console.picks[0],"sk_soul_needle")
+	console.picks[0].item_selected.emit(console.picks[0].selected)
+	check(console.slot_menu.item_count==3 and stage.quality_battle.runes.slots.magic_bolt.size()==3
+		and stage.quality_battle.runes.rank("magic_bolt","quick")==1 and stage.quality_battle.runes.rank("magic_bolt","pierce")==0
+		and console.pending_label.text.contains("暂存"),"leaving ten-bolt retains the first three sockets and announces parked extras")
+	console._preset_ten_bolt()
+	check(stage.quality_battle.runes.slots.magic_bolt[9]!="" and stage.quality_battle.runes.rank("magic_bolt","pierce")==1,
+		"reopening ten-bolt restores its original tenth socket")
 	check(stage.BUILD_PRESETS.size()==24,"all four families have six practice recipes")
 	for key in stage.BUILD_PRESETS:
 		console._preset(key)
 		var state = stage.quality_battle
-		check(not state.runes.ten_bolt_slots and console.slot_menu.item_count==5,"ordinary preset restores five sockets")
+		check(not state.runes.ten_bolt_slots and console.slot_menu.item_count==3 and state.active.size()==5
+			and state.runes.slots.values().all(func(row): return row.size()==3),"five-skill preset restores three sockets per skill and bolt")
 		check(state.recipe.get("kind","")==key,"preset resolves to "+key)
 		state.advance(19.9,true)
 		for frame in 380:
@@ -121,8 +132,28 @@ func _run() -> void:
 	console._update_status()
 	check(trial.active==trial.planned and trial.temporary_skill.is_empty() and console.status.text.contains(trial.recipe.label),"original fifth skill and recipe return when resonance ends")
 	var picked: Array = ["sk_soul_needle","sk_dual_chamber_needle","sk_pulse_bandage","sk_siphon_tube","sk_calcite_anvil"]
-	check(stage.configure_quality_test(picked,[{"host":"sk_soul_needle","rune":"pierce","level":3,"slot":4}]),"accept matching pierce rune in fifth socket")
+	check(stage.configure_quality_test(picked,[{"host":"sk_soul_needle","rune":"pierce","level":3,"slot":2}]),"accept matching pierce rune in third socket")
 	check(stage.quality_battle.runes.rank("sk_soul_needle","pierce")==3,"actual scoped rune III")
+	var retained = stage.quality_battle
+	for id in ["sk_soul_needle","magic_bolt"]:
+		for index in [3,4]:
+			var invalid := [{"host":id,"rune":"pierce","level":3,"slot":index}]
+			check(not stage.configure_quality_test(picked,invalid) and is_same(retained,stage.quality_battle),
+				"reject ordinary slot %d without changing the stage" % (index+1))
+			check(not stage.configure_rune_trial(id,invalid,true,"boss",false,false) and is_same(retained,stage.quality_battle),
+				"bare comparisons cannot bypass capacity")
+	check(not stage.configure_quality_test(picked,[],1,true) and is_same(retained,stage.quality_battle),
+		"ten-bolt talent requires an empty skill loadout")
+	var full := []
+	for id in picked + ["magic_bolt"]:
+		for index in 3:
+			full.append({"host":id, "rune":["split","quick","film"][index], "level":1, "slot":index})
+	check(stage.configure_quality_test(picked,full) and stage.quality_battle.runes.instances.size()==18,
+		"each of five skills and the normal projectile has its own three slots")
+	full.append({"host":"sk_soul_needle","rune":"pierce","level":1,"slot":3})
+	retained = stage.quality_battle
+	check(not stage.configure_quality_test(picked,full) and is_same(retained,stage.quality_battle),
+		"reject an entire overfull loadout instead of truncating it")
 	check(not stage.configure_quality_test(picked,[{"host":"sk_soul_needle","rune":"follow","level":1,"slot":1}]),"reject incompatible rune")
 	check(stage.configure_quality_test(picked,[],1) and stage.quality_battle.active==picked,"all five equipped from level one")
 	check(stage.configure_quality_test(picked,[],4) and stage.quality_battle.active==picked,"actor level never limits the build")

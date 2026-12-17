@@ -112,17 +112,17 @@ func four_plus_one() -> void:
 	m.cast_equipped(0.2,field.player.position,[],field.damage_brew_enemy,field.skill_action_context())
 	verify(is_equal_approx(report(salt,"急流定时提前秒"),0.1),"ordinary time already enough to ready skill")
 	load_case("tide_41",[{"host":salt,"rune":"stride","level":1,"slot":0}])
-	rt=m.runtime_for(salt)
+	rt=begin(salt)
 	rt.cooldown_left=1
 	field.player.locked=false
 	field.player.walked_this_frame=true
 	field.player.forced_motion=false
 	field.player.walk_from=field.player.position-Vector2(30,0)
 	field.quality_battle.runes.tick(0.1,field.player.position,[])
-	verify(is_equal_approx(report(salt,"急流步进提前秒"),0.1) and is_zero_approx(report(salt,"急流定时提前秒")),"stride contributes walking progress only")
+	verify(is_equal_approx(report(salt,"急流步进提前秒"),30.0/64.0*.12*.5) and is_zero_approx(report(salt,"急流定时提前秒")),"stride contributes walking progress only")
 	field.player.walked_this_frame=false
 	field.quality_battle.runes.tick(0.1,field.player.position,[])
-	verify(is_equal_approx(report(salt,"急流步进提前秒"),0.1),"no stride benefit while standing")
+	verify(is_equal_approx(report(salt,"急流步进提前秒"),30.0/64.0*.12*.5),"no stride benefit while standing")
 
 	load_case("aether_41")
 	single="sk_copper_stamp"

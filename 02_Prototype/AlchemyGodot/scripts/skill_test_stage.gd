@@ -68,6 +68,11 @@ var build_casts := {}
 var build_last_cast := ""
 var build_hint := ""
 var build_hits := 0
+var _trial_host := ""
+var _trial_force_critical := false
+var _trial_crit_enabled := false
+var _trial_hits := PackedStringArray()
+var _trial_round := 0
 var build_dummy_kills := 0
 var build_damage := 0.0
 var _reviving: Array[Dictionary] = []
@@ -226,17 +231,21 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 	if damage <= 0.0 or not enemies.has(entry) or float(entry.hp) <= 0.0:
 		return 0.0
 	var hp_before := float(entry.hp)
-	var uncapped := apply_skill_vulnerability(entry,damage)
+	var uncapped := damage if entry.get("_qr_settled",false) else apply_skill_vulnerability(entry,damage)
 	var dealt := minf(hp_before,uncapped)
 	entry.hp -= dealt
 	show_enemy_hit_feedback(entry, dealt, critical)
 	if quality_battle and dealt > 0:
 		build_hits += 1
 		build_damage += dealt
+		if not _trial_host.is_empty() and _trial_round < 2 and _trial_hits.size() < 64:
+			_trial_hits.append("%.2f" % dealt + ("!" if critical else ""))
 	var preview_proc: bool = not family_preset.is_empty() and cast.get("attribute") == family_preset
-	FAMILY_HITS.resolve(self, entry, cast, dealt, preview_proc, StarfirePreview)
+	if not entry.get("_qr_side",false):
+		FAMILY_HITS.resolve(self, entry, cast, dealt, preview_proc, StarfirePreview)
 	var killed := float(entry.hp) <= 0.0
-	resonance_hit_receipt(entry,cast,hp_before,uncapped,dealt)
+	if not entry.get("_qr_side",false):
+		resonance_hit_receipt(entry,cast,hp_before,uncapped,dealt)
 	if killed:
 		FAMILY_HITS.on_death(self, entry, StarfirePreview)
 		if quality_battle and entry.body is DUMMY:
@@ -262,6 +271,9 @@ func open_quality_test(base_runes := false) -> void:
 	_build_panel.apply_draft()
 
 func close_quality_test() -> void:
+	if _build_panel.practice.active:
+		_build_panel.practice.leave()
+	_trial_host = ""
 	if quality_battle:
 		quality_battle.cancel_windup()
 		quality_battle.runes.clear_visuals()
@@ -278,7 +290,24 @@ func close_quality_test() -> void:
 	_panel.show()
 	_panel._refresh()
 
-func configure_quality_test(ids: Array, bindings: Array, _actor_level: int = 1, ten_bolt_slots := false) -> bool:
+func _valid_test_bindings(ids: Array, bindings: Array, ten: bool) -> bool:
+	var used := {}
+	for bind in bindings:
+		if not bind is Dictionary:
+			return false
+		var host := String(bind.get("host", ""))
+		var rune := String(bind.get("rune", ""))
+		if host != "magic_bolt" and host not in ids:
+			return false
+		if bind.get("level") not in [1,2,3] or bind.get("slot") not in BASIC_BOLT_RUNES.supported_slots(host,rune,ten):
+			return false
+		var sockets: Dictionary = used.get_or_add(host, {})
+		if sockets.has(bind.slot) or sockets.values().has(rune):
+			return false
+		sockets[bind.slot] = rune
+	return true
+
+func configure_quality_test(ids: Array, bindings: Array, _actor_level: int = 1, ten_bolt_slots := false, auto_prepare := true) -> bool:
 	if ids.size() > 5 or (ten_bolt_slots and not ids.is_empty()):
 		return false
 	var seen := {}
@@ -286,25 +315,17 @@ func configure_quality_test(ids: Array, bindings: Array, _actor_level: int = 1, 
 		if not BUILD_SKILLS.ids().has(id) or seen.has(id):
 			return false
 		seen[id] = true
+	if not _valid_test_bindings(ids, bindings, ten_bolt_slots):
+		return false
 	var next := QUALITY_BATTLE.new()
 	next.setup(self, ids)
 	next.configure_talents({"c9":1} if ten_bolt_slots else {}, "practice")
 	for bind in bindings:
-		if not bind is Dictionary:
-			return false
-		var host := String(bind.get("host",""))
-		if host not in ids and host != "magic_bolt":
-			return false
-		var rune := String(bind.get("rune",""))
-		var tier := int(bind.get("level",0))
-		var slot := int(bind.get("slot",-1))
-		if tier not in [1,2,3] or slot not in next.runes._legal_slots(host,rune) or not String(next.runes.slots[host][slot]).is_empty() or next.runes.rank(host,rune) > 0:
-			return false
 		# Only the test inventory creates a free item; equipping uses the production slot rules.
 		var uid := str(next.runes.next_item)
 		next.runes.next_item += 1
-		next.runes.instances[uid] = {"rune":rune,"level":tier}
-		if not next.runes.relocate(uid,host,slot):
+		next.runes.instances[uid] = {"rune":String(bind.rune),"level":int(bind.level)}
+		if not next.runes.relocate(uid,String(bind.host),int(bind.slot)):
 			return false
 	_clear_quality_pickups()
 	set_test_rune(ABILITIES.ABILITY_INITIAL)
@@ -320,13 +341,16 @@ func configure_quality_test(ids: Array, bindings: Array, _actor_level: int = 1, 
 	hp = MAX_HP
 	hurt_cooldown = 0.0
 	build_hits = 0
+	_trial_host = ""
+	_trial_hits.clear()
+	_trial_round = 0
 	build_damage = 0.0
 	build_dummy_kills = 0
 	build_casts.clear()
 	build_last_cast = ""
 	build_hint = ""
 	skill_mobility.clear()
-	if not next.active.is_empty():
+	if auto_prepare and not next.active.is_empty():
 		var first: String = next.active[0]
 		var first_rune := ""
 		for bind in bindings:
@@ -336,6 +360,90 @@ func configure_quality_test(ids: Array, bindings: Array, _actor_level: int = 1, 
 		prepare_quality_example(first, first_rune, false)
 	return true
 
+func critical_chance() -> float:
+	if _trial_host.is_empty():
+		return super.critical_chance()
+	if _trial_force_critical:
+		return 1.0
+	return super.critical_chance() if _trial_crit_enabled else 0.0
+
+func _trial_crit_label() -> String:
+	if _trial_host.is_empty() or not quality_battle:
+		return ""
+	if not _trial_crit_enabled and not _trial_force_critical:
+		return "关闭暴击"
+	var q = quality_battle.runes
+	var chance := critical_chance()+BASIC_BOLT_RUNES.stat_bonus("crit_chance",q.rank(_trial_host,"crit_chance"))
+	var factor := critical_multiplier()+BASIC_BOLT_RUNES.stat_bonus("crit_damage",q.rank(_trial_host,"crit_damage"))
+	return "%s%d%% · 爆伤%d%%" % ["演示" if _trial_force_critical else "暴击",roundi(minf(1.0,chance)*100),roundi(minf(10.0,factor)*100)]
+
+func trial_summary() -> String:
+	if _trial_hits.is_empty():
+		return "首轮实伤　"+("无伤害" if _trial_round >= 2 else "等待命中")+" · "+_trial_crit_label()
+	var limit := 3 if _trial_force_critical or _trial_crit_enabled else 5
+	var summary := "首轮实伤　"+" / ".join(_trial_hits.slice(0,limit))+(" …" if _trial_hits.size() > limit else "")
+	return summary+"  "+_trial_crit_label() if limit==3 else summary
+
+func trial_breakdown() -> String:
+	var rows := PackedStringArray(["主招第二轮施放前的实伤，最多记录 64 段。包含辅助普攻。",_trial_crit_label()+"。带 ! 为暴击。试装关闭共鸣，十纹预设保留开槽天赋。"])
+	for i in range(0,_trial_hits.size(),6):
+		rows.append("%02d　%s" % [i+1," / ".join(_trial_hits.slice(i,i+6))])
+	if not build_hint.is_empty():
+		rows.append(build_hint.strip_edges())
+	return "\n".join(rows)
+
+# Keep the same fixture for both sides of the comparison, even without equipped runes.
+func configure_rune_trial(host: String, bindings: Array, bare: bool, mode: String, ten: bool, assist: bool, force_critical := false) -> bool:
+	var ids := [] if host == "magic_bolt" else [host]
+	# Bare comparisons retain their original loadout. Reject invalid drafts before
+	# changing the fixture, even on the side of the comparison that equips nothing.
+	if bindings.any(func(b): return not b is Dictionary or b.get("host") != host):
+		return false
+	if bare and not _valid_test_bindings(ids, bindings, ten):
+		return false
+	var count := test_dummy_count
+	test_dummy_count = {"boss":1,"weak":6}.get(mode,5)
+	if not configure_quality_test(ids,[] if bare else bindings,1,ten,false):
+		test_dummy_count = count
+		return false
+	_trial_host = host
+	_trial_force_critical = force_critical
+	_trial_crit_enabled = bindings.any(func(b): return b.rune in ["crit_chance","crit_damage"])
+	test_basic_attack = host == "magic_bolt" or assist
+	var setup_rune := ""
+	var equipped := {}
+	for item in bindings:
+		equipped[item.rune] = true
+	if mode == "auto":
+		for rune in ["kill_chain","trap","decoy","slowfield","store","overflow","gild","pierce","reversal","bounce","link","extract","gather","area_up","cast_range","shot_speed","follow","stride","control_time","zone_time"]:
+			if equipped.has(rune):
+				setup_rune = rune
+				break
+	elif mode == "weak":
+		setup_rune = "kill_chain"
+	prepare_quality_example(host,setup_rune,mode == "auto")
+	if mode == "boss":
+		var boss: Dictionary = enemies[0]
+		boss.boss = true
+		boss.anchored = true
+		boss.max_hp = 100000.0
+		boss.hp = boss.max_hp
+		boss.body.position = player.position + Vector2(60,0)
+		build_hint = "仅一根带首领判定的木桩，可观察单体补偿。"
+	elif mode == "group":
+		var offsets := [Vector2(58,0),Vector2(101,0),Vector2(149,0),Vector2(87,51),Vector2(118,-44)]
+		for i in enemies.size():
+			enemies[i].body.position = player.position + offsets[i]
+		build_hint = "前后三桩，侧方两桩。切换裸招沿用同样的站位。"
+	if "store" in equipped:
+		hp = MAX_HP
+		_pressure_demo_left = 3.0
+		_demo_extra_hits = 0
+	elif "film" in equipped or "retort" in equipped:
+		_pressure_demo_left = 1.0
+		_demo_extra_hits = 2
+	return true
+
 func play_skill_fx(info: Dictionary) -> void:
 	if quality_battle != null and info.get("skill_id") == "magic_bolt" and info.get("event") == "cast":
 		_on_quality_skill_started("magic_bolt")
@@ -343,6 +451,10 @@ func play_skill_fx(info: Dictionary) -> void:
 
 func _on_quality_skill_started(id: String) -> void:
 	if quality_battle != null:
+		if id == _trial_host:
+			var runes = quality_battle.runes
+			if not runes.is_copy(runes.cast_sequence):
+				_trial_round += 1
 		build_casts[id] = int(build_casts.get(id, 0)) + 1
 		build_last_cast = id
 
@@ -425,8 +537,8 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 				build_hint = "观察回流。一级扩域能扫到上方木桩，三级还能扫到下方木桩。"
 			elif fork_edges:
 				var radius := float(BUILD_SKILLS.TUNING[id].radius_units) * SKILLS.UNIT
-				offsets[1] = offsets[0] + Vector2.DOWN * radius * 1.04
-				offsets[2] = offsets[0] + Vector2.UP * radius * 1.17
+				offsets[1] = offsets[0] + Vector2.DOWN * radius * 1.12
+				offsets[2] = offsets[0] + Vector2.UP * radius * 1.65
 				offsets[3] = Vector2(225,50)
 				offsets[4] = Vector2(225,-50)
 				build_hint = "音叉敲在中间木桩。观察上下两根木桩从哪一级开始被声波击中。"
@@ -860,8 +972,10 @@ func _advance_test_pursuit(delta: float) -> void:
 		var body: FIELD_ENEMY = entry.body
 		var destination: Vector2 = quality_battle.runes.enemy_goal(entry,player.position) if quality_battle else player.position
 		if float(entry.get("root_left", 0.0)) <= 0.0 and float(entry.get("freeze_left", 0.0)) <= 0.0 and not crystal_recipes.holds(entry) and not independent_field.is_rewinding(entry) and body.position.distance_squared_to(destination) > stop_distance * stop_distance:
-			var speed_scale: float = quality_battle.runes.enemy_speed_scale(entry) if quality_battle else 1.0
-			var target := body.position.move_toward(destination, 96.0 * delta * FAMILY_HITS.walk_scale(entry) * speed_scale)
+			var speed_scale: float = FAMILY_HITS.walk_scale(entry)
+			if quality_battle:
+				speed_scale = minf(speed_scale,quality_battle.runes.enemy_speed_scale(entry,speed_scale))
+			var target := body.position.move_toward(destination, 96.0 * delta * speed_scale)
 			body.facing = body.direction_row(body.position.direction_to(target))
 			body.position = _clip_combo_walk(body.position, target)
 			body.motion_time += delta

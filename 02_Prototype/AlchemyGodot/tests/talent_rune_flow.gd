@@ -16,7 +16,8 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
-	_five_socket_inventory()
+	_three_socket_inventory()
+	_five_socket_migration()
 	_numeric_rewards()
 	_fifth_skill_opening()
 	var battle := BATTLE.new()
@@ -93,7 +94,7 @@ func _run() -> void:
 	var ordinary := BATTLE.new()
 	ordinary.setup(null,["sk_soul_needle"])
 	ordinary.configure_talents({"c9":1},"other")
-	check(ordinary.runes.slots.magic_bolt.size()==5,"one supplied skill gives magic bolt its ordinary five sockets")
+	check(ordinary.runes.slots.magic_bolt.size()==3,"one supplied skill gives magic bolt its ordinary three sockets")
 	var clock_field := ClockField.new()
 	var clocks := BATTLE.new()
 	clocks.setup(clock_field,["sk_thunder_salt","sk_soul_needle"])
@@ -112,7 +113,7 @@ func _run() -> void:
 	clocks.runes.grant_bag("stride","stride")
 	clocks.runes.relocate("1",clocks.active[1],0)
 	clocks.advance(6,true)
-	check(leading.cooldown_left==1 and following.cooldown_left==3,"stride runtime excluded even with longer cooldown")
+	check(leading.cooldown_left==2 and following.cooldown_left==2,"stride retains natural cooldown and remains eligible for support")
 	clock_field.free()
 	panel.free()
 	print("TALENT_RUNE_FLOW failures=", errors)
@@ -126,7 +127,7 @@ func _fifth_skill_opening() -> void:
 	for host in crew.slice(2):
 		legacy.runes.slots.erase(host)
 	battle.restore(legacy,1)
-	check(battle.active == crew and battle.runes.slots.has(crew[4]),"level-one checkpoint unlocks paid skills missing from its old rune bindings")
+	check(battle.active == crew and crew.all(func(host): return battle.runes.slots.get(host,[]).size()==3),"level-one checkpoint unlocks paid skills missing from its old rune bindings")
 	battle.configure_talents({"c2":1,"w7":1},"fifth","follow")
 	var runes = battle.runes
 	check("follow" in runes.current_offers() and runes.queue[0].fixed=="follow","fifth skill's exclusive rune is available on the opening offer")
@@ -134,12 +135,12 @@ func _fifth_skill_opening() -> void:
 	battle.sync_level(2,"fifth")
 	check(not runes.has_pending() and runes.rank(crew[4],"follow")==1,"level two preserves the fifth skill and cannot duplicate the opening reward")
 
-func _five_socket_inventory() -> void:
+func _three_socket_inventory() -> void:
 	var host := "sk_thunder_salt"
 	var battle := BATTLE.new()
 	battle.setup(null, [host])
 	var kit = battle.runes
-	for rune in ["quick", "burst", "film", "link", "split", "gather"]:
+	for rune in ["quick", "pull", "film", "link", "split", "gather"]:
 		check(kit.grant_bag("bag:"+rune, rune), "create rune "+rune)
 	check(kit.relocate("1",host,0) and kit.relocate("2",host,1), "old two-slot loadout")
 	var old := battle.snapshot()
@@ -150,29 +151,30 @@ func _five_socket_inventory() -> void:
 	migrated.setup(null, [host])
 	migrated.restore(old,1)
 	kit = migrated.runes
-	check(kit.slots[host] == ["1","2","","",""] and kit.slots.magic_bolt.size()==5, "legacy bindings expand without a duplicate grant")
-	check(kit.relocate("2",host,4) and kit.relocate("1",host,1) and kit.relocate("2",host,0), "matching runes move freely between all five equal slots")
-	check(kit.relocate("3",host,2) and kit.relocate("4",host,3) and kit.relocate("5",host,4), "five simultaneously equipped")
+	check(kit.slots[host] == ["1","2",""] and kit.slots.magic_bolt.size()==3, "two-slot bindings expand without a duplicate grant")
+	check(kit.relocate("2",host,2) and kit.relocate("1",host,1) and kit.relocate("2",host,0), "matching runes move freely between all three equal slots")
+	check(kit.relocate("5",host,2), "three simultaneously equipped")
 	var cast: int = kit.start_serial(host)
-	for rune in ["quick","burst","film","link","split"]:
-		check(kit.rank(host,rune,cast)==1,"one cast snapshots all five runes: "+rune)
-	check(kit.targets("gather").filter(func(a): return a.host==host and a.kind=="swap").size()==5, "one replacement choice per socket on full host")
-	check(kit.relocate("6",host,4) and kit.instances.has("5") and kit.rank(host,"split")==0 and kit.rank(host,"split",cast)==1,
+	for rune in ["quick","pull","split"]:
+		check(kit.rank(host,rune,cast)==1,"one cast snapshots all three runes: "+rune)
+	check(kit.targets("gather").filter(func(a): return a.host==host and a.kind=="swap").size()==3, "one replacement choice per socket on full host")
+	check(kit.relocate("6",host,2) and "5" in kit.reserve_ids() and kit.rank(host,"split")==0 and kit.rank(host,"split",cast)==1,
 			"replaced item returns to bag and an in-flight cast keeps its snapshot")
-	check(not kit.relocate("2","magic_bolt",4) and kit.slots[host][0]=="2","incompatible host rejected without detaching the source")
-	check(not kit.relocate("5",host,5), "sixth ordinary slot cannot be equipped")
-	check(kit.relocate("2",host,3) and kit.instances.has("4") and kit.slots[host][0]=="", "moving to an occupied position returns displaced rune to bag")
-	check(kit.grant_bag("another-burst","burst") and not kit.relocate(kit.receipts["another-burst"].uid,host,0), "identical rune cannot be duplicated on one skill")
+	check(not kit.relocate("2","magic_bolt",2) and kit.slots[host][0]=="2","incompatible host rejected without detaching the source")
+	check(not kit.relocate("5",host,3) and not kit.relocate("5",host,4), "fourth and fifth ordinary sockets rejected")
+	check(kit.relocate("2",host,2) and "6" in kit.reserve_ids() and kit.slots[host][0]=="", "moving to an occupied position returns displaced rune to bag")
+	check(kit.grant_bag("another-pull","pull") and not kit.relocate(kit.receipts["another-pull"].uid,host,0), "identical rune cannot be duplicated on one skill")
 	var again := BATTLE.new()
 	again.setup(null,[host])
 	again.restore(migrated.snapshot(),1)
-	check(again.runes.slots==kit.slots and again.runes.instances==kit.instances, "five-slot bindings and bag round-trip")
+	check(again.runes.slots==kit.slots and again.runes.instances==kit.instances, "three-slot bindings and bag round-trip")
 	var panel := PANEL.new()
 	root.add_child(panel)
 	panel.open_for(again.runes)
 	panel._switch("build")
-	var from := panel.column.find_child("RuneSlot_sk_thunder_salt_4",true,false) as Button
-	check(is_instance_valid(from) and not from.disabled, "equipped fourth rune has a real selection target")
+	check(panel.column.find_child("RuneSlot_sk_thunder_salt_4",true,false)==null, "no hidden fourth socket on build panel")
+	var from := panel.column.find_child("RuneSlot_sk_thunder_salt_3",true,false) as Button
+	check(is_instance_valid(from) and not from.disabled, "equipped third rune has a real selection target")
 	if is_instance_valid(from):
 		from.pressed.emit()
 		var to := panel.column.find_child("RuneSlot_sk_thunder_salt_1",true,false) as Button
@@ -180,8 +182,37 @@ func _five_socket_inventory() -> void:
 		check(is_instance_valid(to) and not to.disabled and is_instance_valid(illegal) and illegal.disabled,"build panel offers only compatible destinations")
 		if is_instance_valid(to):
 			to.pressed.emit()
-			check(again.runes.slots[host][0]=="2" and again.runes.slots[host][3]=="","actual buttons can move a rune within the same host")
+			check(again.runes.slots[host][0]=="2" and again.runes.slots[host][2]=="","actual buttons can move a rune within the same host")
 	panel.free()
+
+func _five_socket_migration() -> void:
+	var host := "sk_thunder_salt"
+	var battle := BATTLE.new()
+	battle.setup(null,[host])
+	battle.configure_talents({"c9":1},"legacy")
+	for rune in ["quick","pull","split","film","link","damage_up","crit_chance","crit_damage"]:
+		battle.runes.grant_bag("legacy:"+rune,rune)
+	battle.runes.enqueue("legacy:level:2")
+	var offers := battle.runes.current_offers()
+	var old := battle.snapshot()
+	old.runes.ten = true # A non-empty starting roster cannot restore ten sockets.
+	old.runes.slots[host] = ["1","2","3","4","5"]
+	old.runes.slots.magic_bolt = ["","6","","7","8"]
+	old.runes.items["4"].level = 3
+	old.runes.items["8"].level = 2
+	old.runes.combat.shield = {"uid":"4","value":15.0}
+	old.runes.marks["4"] = {"host":host}
+	var original := old.duplicate(true)
+	battle.restore(old,2)
+	var kit = battle.runes
+	check(kit.slots[host]==["1","2","3"] and kit.slots.magic_bolt==["7","6","8"],"keep positions and fill vacancies from old sockets in order")
+	check(kit.reserve_ids()==["4","5"] and kit.instances==original.runes.items and kit.rank("magic_bolt","crit_damage")==2,"all instances and ranks conserved")
+	check(kit.rank(host,"film")==0 and kit.shield.is_empty() and kit.marks.is_empty(),"stowed rune cannot retain its combat effects")
+	check(kit.current_offers()==offers and kit.receipts==original.runes.receipts and old==original,"preserve the draft, receipts and input snapshot")
+	var next := battle.snapshot()
+	battle.restore(next,2)
+	check(kit.slots==next.runes.slots and kit.reserve_ids()==["4","5"],"loading the migrated checkpoint is idempotent")
+	check(kit.relocate("4",host,1) and kit.rank(host,"film")==3 and "2" in kit.reserve_ids(),"equip the recovered rune at its original level")
 
 func _numeric_rewards() -> void:
 	var loadout := ["sk_frost_powder", "sk_renewal_flask", "sk_thunder_salt", "sk_wind_flask", "sk_dual_chamber_needle"]
@@ -193,7 +224,7 @@ func _numeric_rewards() -> void:
 		runes.decline(runes.queue[0].id)
 	runes.random.seed = 53829
 	var seen := {}
-	check(runes.GENERAL.size() == 10 and runes.SPECIAL.size() == 21, "includes kill chain, quick appears once")
+	check(runes.GENERAL.size() == 10 and runes.SPECIAL.size() == 31, "includes kill chain, quick appears once")
 	check(runes.targets("damage_up").all(func(a): return a.host not in ["sk_frost_powder","sk_renewal_flask","sk_wind_flask"]), "no attack bonuses for zero-damage hosts")
 	for i in 160:
 		battle.sync_level(i+5, "numeric")
@@ -218,4 +249,4 @@ func _numeric_rewards() -> void:
 		seen[selected] = true
 		if seen.size() == runes.STAT_BONUSES.size():
 			break
-	check(seen.size() == 8, "all eight numeric runes offered to matching hosts in genuine three-choice pool")
+	check(seen.size() == runes.STAT_BONUSES.size() and seen.has("crit_chance") and seen.has("crit_damage"), "all numeric runes offered to matching hosts in genuine three-choice pool")

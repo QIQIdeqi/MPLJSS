@@ -11,12 +11,40 @@ const UMBER := Color("#2d201a")
 const LIFETIME := [0.42,0.50,0.60,0.60]
 const RISE := [17.0,24.0,30.0,32.0]
 const MAX_VISIBLE := 24
+const RUNE_MERGE_SECONDS := 0.08
 # PixelFX sorts its layers through 64. Draw the outline as well as the
 # glyph above the brightest contact frame, in both renderers.
 const FIRST_LAYER := 80
 const DRIFT_LANES := [0, -14, 14, -25, 25, -7, 7]
 const NEARBY_LANES := [Vector2.ZERO, Vector2(0,-27), Vector2(-39,0), Vector2(39,0),
 		Vector2(-32,-29), Vector2(32,-29), Vector2(0,-54)]
+
+# Only visible, still-live numbers can receive another receipt. Keep the first
+# hit's animation and timestamp so a continuous stream cannot extend its window.
+static func damage_look(popups: Array, amount: float, basic_hit: float, critical: bool, key: String, now: float) -> Dictionary:
+	if key.is_empty() or critical:
+		return classify(amount,basic_hit,critical)
+	for i in range(popups.size()-1,-1,-1):
+		var label = popups[i]
+		if not is_instance_valid(label) or label.is_queued_for_deletion() or not label.has_meta(&"rune_receipt"):
+			continue
+		var hit: Dictionary = label.get_meta(&"rune_receipt")
+		if hit.key != key:
+			continue
+		var elapsed := now - float(hit.time)
+		if elapsed < 0.0 or elapsed > RUNE_MERGE_SECONDS + .000001:
+			break
+		hit.amount += amount
+		# Round the total once. Adding individually rounded digits inflates small hits.
+		label.text = str(ceili(hit.amount))
+		if label is Label3D and label.has_meta(&"popup_extent"):
+			var extent: Vector2 = label.get_meta(&"popup_extent")
+			extent.x = maxf(extent.x,label.text.length() * (extent.y - 5.0) * .72 + 6.0)
+			label.set_meta(&"popup_extent",extent)
+		return {}
+	var look := classify(amount,basic_hit)
+	look.rune_receipt = {"key":key,"time":now,"amount":amount}
+	return look
 
 static func classify(amount: float, basic_hit: float, critical := false) -> Dictionary:
 	var benchmark := maxf(1.0, basic_hit*3.0)

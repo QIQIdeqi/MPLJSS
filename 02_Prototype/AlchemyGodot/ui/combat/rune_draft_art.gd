@@ -8,7 +8,6 @@ const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
 const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
 const STONES := preload("res://art/ui/combat/rune_draft/stones.png")
 const LIT := preload("res://art/ui/combat/rune_draft/lit.png")
-const MINI := preload("res://art/ui/combat/rune_draft/mini.png")
 const GOLD := Color("#edbf78")
 const BONE := Color("#fff0d2")
 const DULL := Color("#dfc7a5")
@@ -27,23 +26,16 @@ const FX := {
 var panel
 var _font: Font
 var _titles: FontVariation
-var _tier_numbers := RegEx.new()
+const RUNE_TEXT := preload("res://ui/combat/rune_text.gd")
 
 func _ready() -> void:
 	_font = get_theme_default_font()
 	_titles = FontVariation.new()
 	_titles.base_font = _font
 	_titles.variation_embolden = 0.52
-	_tier_numbers.compile(r"([0-9.]+)／([0-9.]+)／([0-9.]+)")
 
 func value_text(key: String, level: int) -> String:
-	if key == "gild":
-		return "本招击杀额外掉落 "+["1 金币与 1 经验","1 金币与 2 经验","2 金币与 2 经验"][level-1]
-	var result: String = RUNES.DESCRIPTIONS[key]
-	var group := _tier_numbers.search(result)
-	if group:
-		result = result.replace(group.get_string(),group.get_string(level))
-	return result.trim_suffix("。")
+	return RUNE_TEXT.effect(key,level)
 
 func words(value: String, p: Vector2, font_size: int, color := BONE, bold := false, width := 260.0, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
 	var face: Font = _titles if bold else _font
@@ -85,34 +77,13 @@ func fx(key: String, center: Vector2, elapsed: float, zoom: float, alpha := 1.0)
 	var src := Rect2(Vector2(frame%cols,floori(float(frame)/cols))*tile,tile)
 	draw_texture_rect_region(info[0],Rect2(center-pivot*zoom,tile*zoom),src,Color(Color.WHITE,alpha))
 
-func _stone_light(key: String, progress: float, side: int) -> Vector2:
-	if key == "kill_chain":
-		return Vector2.from_angle(PI+.22+progress*(PI-.67))*26.0*side
-	if key == "pierce":
-		return Vector2(-30,30).lerp(Vector2(30,-30),progress)
-	if key == "split":
-		if progress < .25:
-			return Vector2(0,lerpf(39,16.6,progress/.25))
-		if progress < .67:
-			var angle := PI * (progress-.25)/.42
-			return Vector2(side*15.6*sin(angle),1+15.6*cos(angle))
-		var v := (progress-.67)/.33
-		return Vector2(side*(38*v-13*v*v),-14.6-17*v*v)
-	if key == "quick":
-		if progress < .25:
-			return Vector2(0,lerpf(38,12,progress/.25))
-		if progress < .46:
-			return Vector2(side*28*(progress-.25)/.21,12)
-		var v := (progress-.46)/.54
-		return Vector2(side*28*(1-v),lerpf(12,-34,v))
-	return Vector2(0,0)
-
 func stone(key: String, p: Vector2, width: float, light: float, opacity := 1.0, tilt := 0.0) -> void:
-	var id := LIGHT.STONE_KEYS.find("gild" if key=="kill_chain" else key)
-	if id < 0 or id >= 30 or width < 1:
+	var mark := LIGHT.STONE_ART.texture(key)
+	if not mark or width < 1:
 		return
+	# This stone has its entire previous carving inside the central inset.
 	var tile := Vector2(160,168)
-	var source := Rect2(Vector2(id%6,floori(id/6.0))*tile,tile)
+	var source := Rect2(Vector2(3,3)*tile,tile)
 	var zoom := width/160.0
 	draw_set_transform(p,tilt,Vector2.ONE*zoom)
 	LIGHT.halo(self,Vector2(0,12),96,Color("#190a05",.84*opacity))
@@ -121,36 +92,17 @@ func stone(key: String, p: Vector2, width: float, light: float, opacity := 1.0, 
 	draw_texture_rect_region(STONES,Rect2(-tile*.5,tile),source,Color(Color.WHITE,opacity))
 	if light>0.0:
 		draw_texture_rect_region(LIT,Rect2(-tile*.5,tile),source,Color(Color.WHITE,light*opacity))
-	if key=="kill_chain":
-		var hub := Vector2(0,-4)
-		draw_circle(hub,32,Color("#17232a",minf(1.0,opacity*2.0)))
-		LIGHT.halo(self,hub,34,Color("#ec7b17",light*.65*opacity))
-		LIGHT.chain_cut(self,hub+Vector2(0,2),75,Color("#160f0a",opacity),3)
-		LIGHT.chain_cut(self,hub,75,Color("#a86b29",opacity),1)
-		LIGHT.chain_cut(self,hub,75,Color(HONEY.lerp(Color.WHITE,light),opacity),-2)
-		LIGHT.chain_cut(self,hub-Vector2(0,1),75,Color("#fffaed",opacity*.88),-5)
+	var hub := Vector2(0,-4)
+	draw_circle(hub,40,Color("#16232b",minf(1.0,opacity*2.0)))
+	LIGHT.halo(self,hub,43,Color("#de7b26",(.08+light*.48)*opacity))
+	var face := Rect2(hub-Vector2.ONE*37,Vector2.ONE*74)
+	draw_texture_rect(mark,face,false,Color(Color.WHITE,opacity))
 	if light>0.0:
 		if width > 92.0:
 			var phase := fposmod(panel.focus_age,2.24)/.87
-			var glow := smoothstep(0,.14,phase)*(1.0-smoothstep(.78,1.0,phase))*light*opacity
-			if phase < 1 and key in ["split","pierce","quick","kill_chain"]:
-				for side in [-1,1]:
-					if side<0 and key!="kill_chain" and (phase<.25 or key=="pierce"):
-						continue
-					var spot := _stone_light(key,phase,side)-Vector2(0,4)
-					LIGHT.halo(self,spot,19,Color("#ffb947",glow))
-					LIGHT.star(self,spot,7,Color("#fffbdc",glow))
-			elif phase<1:
-				# Re-light only the raised cuts on the face of each individual seal.
-				var scan := roundf(phase*104)-10
-				var origin := Vector2(id%6,floori(id/6.0))*90
-				for k in range(-2,3):
-					var offset := scan+4*k
-					if offset<0 or offset>86:
-						continue
-					var region := Rect2(origin+Vector2(0,offset),Vector2(90,4))
-					var rect := Rect2(Vector2(-45,offset-49)/1.04,region.size/1.04)
-					draw_texture_rect_region(MINI,rect,region,Color("#fffce9",glow*(1-.37*absf(k))))
+			if phase < 1:
+				var glow := smoothstep(0,.14,phase)*(1.0-smoothstep(.78,1.0,phase))*light*opacity
+				LIGHT.halo(self,Vector2(0,-38+68*phase),29,Color("#ffd278",glow*.55))
 			for k in 13:
 				var t := fposmod(panel.clock*.36+.618*k,1.0)
 				var point := Vector2(81*sin(k*4.28+.2*panel.clock),62-128*t)

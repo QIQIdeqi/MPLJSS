@@ -146,14 +146,16 @@ func run() -> void:
 	check(numbers().back().text == "+3.5","healing keeps its sign and decimal")
 	equip([{"host":SALT,"rune":"reserve_damage","slot":1,"level":1}])
 	first = stage.enemies[0]
-	check(skill_hit(first) == 20.0 and skill_hit(first) == 23.0,"banked damage does not crit twice")
+	check(skill_hit(first) == 20.0 and skill_hit(first) == 25.0,"banked damage does not crit twice")
 	# Aether cannot independently detonate a fire mark on the overkill target.
 	var needle := "sk_soul_needle"
 	equip([{"host":needle,"rune":"overflow","slot":0,"level":1}],needle)
 	first = stage.enemies[0]
 	mid = stage.enemies[1]
 	first.hp = 5.0
-	check(skill_hit(first,10.0,needle) == 5.0 and is_equal_approx(mid.hp,492.5),"critical overflow uses the uncapped excess once")
+	var overkill := skill_hit(first,10.0,needle)
+	stage.quality_battle.runes.tick(1.0/60.0,stage.player.position,stage.enemies)
+	check(overkill == 5.0 and is_equal_approx(mid.hp,490.25),"critical overflow uses the uncapped excess once")
 	stage.crit_chance = 0.1
 	stage.critical_hits.start(932)
 	var stream: Dictionary = stage.critical_hits.capture()

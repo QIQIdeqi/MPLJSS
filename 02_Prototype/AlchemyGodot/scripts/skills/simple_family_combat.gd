@@ -210,12 +210,11 @@ static func _start(manager, s: Dictionary, color: Color, reach: float, radius: f
 			# bubble with them until it bursts, without losing movement.
 			var captive: Dictionary = s.locked[0]
 			s.impact_at = BUBBLE_HOLD
-			if not captive.get("rewinding", false) and not captive.get("anchored", false) \
+			if manager.quality_mode:
+				manager.quality_freeze(s.runtime, manager._family_cast, captive, BUBBLE_HOLD)
+			elif not captive.get("rewinding", false) and not captive.get("anchored", false) \
 					and not captive.get("boss", false) and not captive.get("elite", false):
-				if manager.quality_mode:
-					s.impact_at = manager.quality_freeze(s.runtime, manager._family_cast, captive, BUBBLE_HOLD)
-				else:
-					captive.freeze_left = maxf(float(captive.get("freeze_left", 0.0)), BUBBLE_HOLD)
+				captive.freeze_left = maxf(float(captive.get("freeze_left", 0.0)), BUBBLE_HOLD)
 			s.duration = s.impact_at + 0.27
 		LAMP:
 			s.radius = reach
@@ -254,6 +253,11 @@ static func _start(manager, s: Dictionary, color: Color, reach: float, radius: f
 static func advance(manager, s: Dictionary, delta: float, enemies: Array, apply_hit: Callable, context: Dictionary) -> bool:
 	var previous := float(s.age)
 	s.age = minf(float(s.duration), previous + delta)
+	if manager.quality_mode and s.id in [BUBBLE, SHARD_STAR, DROP, SPRING, FORK] and s.age >= s.impact_at - 0.12 and not s.resolved:
+		var center: Vector2 = s.target
+		if s.id == BUBBLE and manager._living(s.locked[0]):
+			center = s.locked[0].body.position
+		manager.try_pull(s.runtime, s.family_cast, center)
 	if s.id == BUBBLE:
 		if not s.resolved:
 			var captive: Dictionary = s.locked[0]
@@ -338,14 +342,15 @@ static func advance(manager, s: Dictionary, delta: float, enemies: Array, apply_
 			if _touches(manager,projected,entry.body.position,previous,context):
 				reverse[entry.body.get_instance_id()] = true
 				var ratio: float = [0.0,0.6,0.75,0.9][s.reverse_level]
-				if manager._hit(s.runtime,entry,apply_hit,ratio / int(s.get("divisor",1)),0.0,0.0,false) > 0.0:
-					manager.quality_runes.trigger(s.id,"reversal",int(s.family_cast.serial))
+				var raw: float = s.runtime.damage() * ratio / int(s.get("divisor",1))
+				manager.quality_runes.paths.native_damage(manager.quality_runes,s,entry,raw)
 		s.reverse_hits = reverse
 	if s.has("lifted"):
 		_animate_lifts(s)
 	if manager.quality_mode and s.get("pin_target", {}) != {} and s.age >= minf(float(s.duration), float(s.impact_at) + float(s.lift_duration)):
 		if manager.quality_runes != null and manager._living(s.pin_target):
-			manager.quality_runes.on_displace(s.runtime.skill_id, s.pin_target, 1.0)
+			manager.quality_runes.support.on_displace(manager.quality_runes, s.runtime.skill_id,
+				s.pin_target, 1.0, int(s.family_cast.get("serial", 0)))
 		s.erase("pin_target")
 	return s.age >= s.duration
 
@@ -422,8 +427,11 @@ static func _hit(manager, s: Dictionary, entry: Dictionary, apply_hit: Callable,
 				return
 		if not s.finished:
 			manager.combo_rules.direct_hit(s.id, entry)
-	if s.finished or not manager._living(entry) or entry.get("boss", false) or entry.get("elite", false) \
-			or entry.get("anchored", false) or entry.get("rewinding", false):
+	if s.finished or not manager._living(entry):
+		return
+	if entry.get("boss", false) or entry.get("elite", false) or entry.get("anchored", false) or entry.get("rewinding", false) or entry.get("control_immune", false):
+		if manager.quality_mode and s.id == SPRING:
+			manager.quality_freeze(s.runtime, s.family_cast, entry, 0.6)
 		return
 	match s.id:
 		SLAB:
@@ -440,7 +448,8 @@ static func _hit(manager, s: Dictionary, entry: Dictionary, apply_hit: Callable,
 				if s.get("lift_one", false) or (s.has("spring_target") and not is_same(entry, s.spring_target)):
 					return
 				s.lift_one = true
-				manager.quality_freeze(s.runtime, s.family_cast, entry, 0.6)
+				if manager.quality_freeze(s.runtime, s.family_cast, entry, 0.6) <= 0.0:
+					return
 				s.pin_target = entry
 			else:
 				entry.freeze_left = maxf(float(entry.get("freeze_left", 0.0)), AIR_TIME)

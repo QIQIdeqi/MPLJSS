@@ -92,6 +92,7 @@ func _test_socket_drop() -> void:
 	var kit := RUNES.new()
 	kit.set_hosts([NEEDLE])
 	kit.configure_talents({"w7": 1}, false, "pierce", false)
+	_check(kit.slots[NEEDLE].size()==3 and kit.slots[BOLT].size()==3, "Each skill and the basic attack have three sockets")
 	kit.grant_bag("start", "quick")
 	kit.relocate(kit.receipts.start.uid, NEEDLE, 2)
 	var key := "drop:level:2"
@@ -100,11 +101,11 @@ func _test_socket_drop() -> void:
 	var rev := kit.offer_revision()
 	var saved := kit.snapshot()
 	_check(kit.reward_actions("pierce")[0].slot == 0, "A bottle click still targets the first vacancy")
-	for slot in [-1, 2, 5]:
+	for slot in [-1, 2, 3, 4, 5]:
 		_check(not kit.claim(key, "pierce", NEEDLE, slot, "", rev), "Reject occupied or out-of-bounds socket %d" % slot)
 	_check(not kit.claim(key, "pierce", NEEDLE, 2, kit.receipts.start.uid, rev) and saved == kit.snapshot(), "No implicit replacement while empty slots remain")
-	_check(kit.claim(key, "pierce", NEEDLE, 3, "", rev), "Drop on the fourth empty socket")
-	_check(kit.slots[NEEDLE][0] == "" and kit.slots[NEEDLE][3] == kit._uid(NEEDLE, "pierce") and kit.rank(NEEDLE, "pierce") == 1, "A direct drop respects the chosen socket")
+	_check(kit.claim(key, "pierce", NEEDLE, 1, "", rev), "Drop on the second empty socket")
+	_check(kit.slots[NEEDLE][0] == "" and kit.slots[NEEDLE][1] == kit._uid(NEEDLE, "pierce") and kit.rank(NEEDLE, "pierce") == 1, "A direct drop respects the chosen socket")
 
 func _test_upgrade_and_move() -> void:
 	var kit := RUNES.new()
@@ -121,7 +122,8 @@ func _test_upgrade_and_move() -> void:
 	var extra: String = kit.receipts.extra.uid
 	_check(not kit.relocate(extra, NEEDLE, 1) and not kit.relocate(uid, SALT, 0), "No manual merge or incompatible transfer")
 	var cast := kit.start_serial(NEEDLE)
-	_check(kit.relocate(uid, BOLT, 4) and kit.rank(BOLT, "pierce") == 2, "Move retains rank")
+	_check(not kit.relocate(uid,BOLT,3) and not kit.relocate(uid,BOLT,4), "No fourth or fifth socket on normal magic bolt")
+	_check(kit.relocate(uid, BOLT, RUNES.SOCKET_COUNT-1) and kit.rank(BOLT, "pierce") == 2, "Move retains rank")
 	_check(kit.rank(NEEDLE, "pierce") == 0 and kit.rank(NEEDLE, "pierce", cast) == 2, "In-flight cast keeps its original snapshot")
 	_check(kit.relocate(uid, "", -1) and not kit.relocate(uid, "", -1), "Unequip returns the item exactly once")
 	_check(kit.reserve_ids() == [uid, extra] and kit.instances[uid].level == 2, "Reserve distinguishes same-type items")
@@ -164,4 +166,4 @@ func _test_legacy_load() -> void:
 	saved.slots[NEEDLE].resize(2)
 	saved.slots[BOLT].resize(2)
 	kit.restore(saved)
-	_check(kit.slots[NEEDLE].size() == 5 and kit.rank(NEEDLE, "quick") == 1 and kit.reserve_ids() == [kit.receipts.legacy_extra.uid], "Legacy two-slot save restores bindings and unbound items")
+	_check(kit.slots[NEEDLE].size() == RUNES.SOCKET_COUNT and kit.rank(NEEDLE, "quick") == 1 and kit.reserve_ids() == [kit.receipts.legacy_extra.uid], "Legacy two-slot save restores bindings and unbound items")

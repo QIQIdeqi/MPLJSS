@@ -56,6 +56,10 @@ func tick(delta: float, at: Vector2, enemies: Array, context: Dictionary) -> voi
 	var moving := bool(context.get("moving", false))
 	if _skills.quality_mode and not _quality_feather.is_empty() and feather_active() and moving:
 		_quality_feather.travel += Vector2(context.get("walk_from", at)).distance_to(at) / 64.0
+		if not _quality_feather.get("moved", false) and _quality_feather.travel > 0.0 and _skills.quality_runes != null:
+			var q = _skills.quality_runes
+			_quality_feather.moved = true
+			q.support.on_mobility(q, FEATHER_DRAUGHT, _quality_feather.origin, int(_quality_feather.cast.get("serial", 0)))
 	_tick_feather(delta, at, moving and (not _skills.quality_mode or not _skills.nearest_enemy(at, 384.0, enemies).is_empty()))
 	walk_speed_scale = _feather_walk_scale if feather_active() else 1.0
 	if independent != null:
@@ -96,25 +100,32 @@ func cancel_preparation(id: String) -> void:
 			_feather_charge = 0
 
 func _available(rt: SkillRuntime) -> bool:
-	return rt != null and (rt.ready() or bool(rt.config.get("repeat_ready", false)))
+	if rt == null:
+		return false
+	if rt.ready():
+		return true
+	var q = _skills.quality_runes
+	return _skills.quality_mode and q != null and q.support.movement_ready(q, rt.skill_id)
 
 func _start(rt: SkillRuntime) -> Dictionary:
 	if not _skills.quality_mode:
 		rt.reset_cooldown()
 		return {}
-	_skills._repeat_cast = bool(rt.config.get("repeat_ready", false))
-	if _skills._repeat_cast:
-		_skills._family_cast = rt.config.get("repeat_source_cast", {})
-		rt.config.erase("repeat_source_cast")
+	if not rt.ready() and _skills.quality_runes != null:
+		var q = _skills.quality_runes
+		var copy: Dictionary = q.support.movement_copy(q, rt.skill_id)
+		if not copy.is_empty():
+			return copy
+	rt.config.erase("repeat_source_cast")
 	rt.config.erase("repeat_ready")
 	_skills._begin_cast(rt)
-	if _skills._repeat_cast and _skills.quality_runes != null:
-		_skills.quality_runes.trigger(rt.skill_id, "split", int(_skills._family_cast.serial))
-	_skills._repeat_cast = false
 	return _skills._family_cast
 
 func _begin_dash(rt: SkillRuntime, at: Vector2, ordinary: float, base_extra: float, base_distance: float) -> float:
 	var cast := _start(rt)
+	if _skills.quality_runes != null:
+		var q = _skills.quality_runes
+		base_extra *= float(q.support.movement_scale(q, rt.skill_id, cast))
 	var result := _skills.quality_amount(rt, cast, base_extra * float(rt.value("power")) * _skills.resonance_factor(rt,"dash",cast), 8.0)
 	_quality_dash = {"runtime":rt, "cast":cast, "origin":at, "travel":0.0, "ordinary":ordinary, "result":result}
 	var total := ordinary + float(result.total) * 64.0
@@ -169,7 +180,8 @@ func on_dodge_finished(at: Vector2, heading: Vector2) -> void:
 		_skills.quality_receipt(d.runtime, d.cast, d.result, actual, 8.0, "movement")
 		_skills.resonance_event(d.runtime, d.cast, "self", actual)
 		if actual > 0.0 and _skills.quality_runes != null:
-			_skills.quality_runes.on_mobility(d.runtime.skill_id, d.origin)
+			var q = _skills.quality_runes
+			q.support.on_mobility(q, d.runtime.skill_id, d.origin, int(d.cast.get("serial", 0)))
 	if _may_open_return:
 		var runtime := _skills.runtime_for(RETURN_WIND)
 		if _available(runtime):
@@ -206,8 +218,6 @@ func _tick_feather(delta: float, at: Vector2, moving: bool) -> void:
 			_quality_feather = {}
 			var actual := float(f.travel) * (1.0 - 1.0 / _feather_walk_scale)
 			_skills.quality_receipt(f.runtime, f.cast, f.result, actual, 8.0, "movement")
-			if actual > 0.0 and _skills.quality_runes != null:
-				_skills.quality_runes.on_mobility(f.runtime.skill_id, f.origin)
 		return
 	if not _available(runtime) or not moving:
 		_feather_charge = 0.0
@@ -220,7 +230,13 @@ func _tick_feather(delta: float, at: Vector2, moving: bool) -> void:
 	_feather_left = float(runtime.value("duration")) * _skills.resonance_factor(runtime,"duration",cast)
 	_feather_walk_scale = 1.0 + float(runtime.value("speed_bonus"))
 	if _skills.quality_mode:
-		var result := _skills.quality_amount(runtime, cast, 4.75 * float(runtime.value("power")), 8.0)
+		_feather_left *= float(cast.get("power_factor", 1.0))
+		if _skills.quality_runes != null:
+			var q = _skills.quality_runes
+			_feather_left *= float(q.support.movement_scale(q, runtime.skill_id, cast))
+		var unscaled := cast.duplicate(false)
+		unscaled.power_factor = 1.0
+		var result := _skills.quality_amount(runtime, unscaled, 4.75 * float(runtime.value("power")), 8.0)
 		_feather_walk_scale = 1.0 + float(result.total) / 6.25 * _skills.resonance_factor(runtime,"speed",cast)
 		_quality_feather = {"runtime":runtime, "cast":cast, "origin":at, "travel":0.0, "result":result}
 		_skills.resonance_event(runtime,cast,"self",_feather_walk_scale-1.0)
@@ -230,7 +246,7 @@ func _tick_dew(delta: float, at: Vector2, enemies: Array, moving: bool, context:
 	var runtime := _skills.runtime_for(DEW_TONIC)
 	var heal: Callable = context.get("heal", Callable())
 	if not _available(runtime) or not heal.is_valid() or not moving or _dew_interrupted \
-			or (float(context.get("missing_health", 0.0)) <= 0.0 and _skills.rune_rank(runtime.skill_id, "store") == 0) \
+			or (float(context.get("missing_health", 0.0)) <= 0.0 and not _skills.has_store_slot(runtime.skill_id)) \
 			or _skills.nearest_enemy(at, runtime.range_px()*_skills.resonance_factor(runtime,"range"), enemies).is_empty():
 		if not _dew_visual.is_empty():
 			_dew_visual.finished = true

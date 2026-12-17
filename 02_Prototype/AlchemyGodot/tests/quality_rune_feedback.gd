@@ -88,19 +88,19 @@ func _link_cases() -> void:
 	_hit(b, 20.0, serial)
 	_tick()
 	var pulses := _events("link_hit")
-	_check(is_equal_approx(a.hp, 96.0) and pulses.size() == 1, "攻击第二端时第一端实扣四点且只发一个传伤脉冲")
+	_check(is_equal_approx(a.hp, 94.0) and pulses.size() == 1, "攻击第二端时第一端实扣六点且只发一个传伤脉冲")
 	if not pulses.is_empty():
 		_check(pulses[0].from == b.body.position and pulses[0].target == a.body.position, "由受击端向承伤端传递")
 	_hit(a, 10.0, serial)
 	_hit(b, 10.0, serial)
 	_tick()
-	_check(_events("link_hit").size() == 1 and is_equal_approx(a.hp, 86.0) and is_equal_approx(b.hp, 70.0),
-		"同段双端命中不会二次传伤或闪烁")
+	_check(_events("link_hit").size() == 3 and is_equal_approx(a.hp, 84.0) and is_equal_approx(b.hp, 70.0),
+		"同段双端命中只从中点向两侧亮线，不重复扣血")
 	_hit(b, 10.0, serial)
 	_check(runes.relocate(runes.slots[host][0], "", -1) and beam.get("finished", false), "解绑即时撤掉连线")
 	_tick()
-	_check(is_equal_approx(a.hp, 84.0) and _events("link_hit").size() == 1 and runes.marks.is_empty(),
-		"中击后解绑时已入队的两点传伤照常结算，旧连线没有额外闪光或活动标记")
+	_check(is_equal_approx(a.hp, 84.0) and _events("link_hit").size() == 3 and runes.marks.is_empty(),
+		"中击后解绑取消未结算的传伤，旧连线没有额外闪光或活动标记")
 	_equip(SALT, "link", 0)
 	runes.cast_started(host)
 	beam = _state("link")
@@ -110,8 +110,10 @@ func _link_cases() -> void:
 	_equip(SALT, "link", 0)
 	runes.cast_started(host)
 	beam = _state("link")
-	_tick(3.01)
-	_check(beam.get("finished", false), "完整维持三秒后连线退场")
+	_tick(3.99)
+	_check(not beam.get("finished", false), "连心四秒内不提前消失")
+	_tick(0.02)
+	_check(beam.get("finished", false), "完整维持四秒后连线退场")
 	_equip("sk_soul_needle", "link", 0)
 	for frame in 90:
 		stage._physics_process(STEP)
@@ -123,21 +125,60 @@ func _trap_cases() -> void:
 	var fired := []
 	var release := func(e): fired.append(e)
 	var far: Vector2 = stage.player.position + Vector2(600, 0)
-	runes.place_trap(host, far, release)
+	runes.place_trap(host, far, release, runes.cast_started(host))
 	var first := _state("trap")
-	runes.place_trap(host, far + Vector2(60, 0), release)
+	runes.place_trap(host, far + Vector2(160, 0), release, runes.cast_started(host))
 	var second := _state("trap")
-	_check(_events("trap").size() == 2 and first.get("finished", false) and not second.get("finished", false),
-		"一阶伏击覆盖旧伏印并保留新伏印")
-	stage.enemies[0].body.position = far + Vector2(60, 0)
+	_check(_events("trap").size() == 2 and not first.get("finished", false) and not second.get("finished", false) and not runes.can_place_trap(host),
+		"一阶伏击同时保留两处，满额暂停布置")
+	stage.enemies[0].body.position = far + Vector2(273, 0)
+	_tick()
+	_check(fired.is_empty(), "一级伏击在1.75格外不触发")
+	stage.enemies[0].body.position = far + Vector2(271, 0)
 	_tick()
 	_tick()
-	_check(second.get("finished", false) and fired == [stage.enemies[0]] and _events("trap_fire").size() == 1,
+	_check(second.get("finished", false) and fired == [stage.enemies[0]] and _events("trap_fire").size() == 1 and runes.can_place_trap(host),
 		"触发一次原招、一次踏破并收起伏印")
+	_check(_events("trap_fire").back().target == stage.enemies[0].body.position, "感应圈边缘触发时，原招对准目标")
 	runes.place_trap(host, far + Vector2(500, 0), release)
 	var expiring := _state("trap")
-	_tick(18.01)
-	_check(expiring.get("finished", false) and _events("trap_fire").size() == 1, "到期只撤除、不假装踩中")
+	_tick(11.99)
+	_check(not expiring.get("finished", false), "伏印十二秒内不提前消失")
+	_tick(0.02)
+	_check(first.get("finished", false) and expiring.get("finished", false) and _events("trap_fire").size() == 1, "到期只撤除、不假装踩中")
+	var previous: Vector2 = Vector2.INF
+	for run in 2:
+		_equip("sk_copper_stamp", "trap", 1)
+		var m = stage.test_skills()
+		var rt = m.runtime_for(host)
+		var context: Dictionary = stage.skill_action_context()
+		var origin: Vector2 = stage.player.position
+		var blocked := context.duplicate()
+		blocked.gate_walk_clear = func(_a, _b): return false
+		var before: float = rt.cooldown_left
+		m._cast_extension(rt, origin, stage.enemies, blocked)
+		_check(runes.traps.is_empty() and is_equal_approx(before, rt.cooldown_left), "周围无合法地面时不扣冷却")
+		var draft_rng: int = runes.random.state
+		m._cast_extension(rt, origin, stage.enemies, context)
+		if runes.traps.is_empty():
+			_check(false, "周围有合法地面时布阵")
+			return
+		var first_at: Vector2 = runes.traps[0].pos
+		var reach := origin.distance_to(first_at)
+		_check(reach >= 38.39 and reach <= 224.01 and stage._gate_walk_clear(origin, first_at), "落点在玩家附近可走地面")
+		_check(stage.enemies.any(func(e): return first_at.distance_to(e.body.position) <= 112.0), "优先布置在可感应怪物的位置")
+		m._cast_extension(rt, origin, stage.enemies, context)
+		_check(runes.traps.size() == 2 and first_at.distance_to(runes.traps[1].pos) >= 51.19, "连续布阵随机分散落点")
+		_check(runes.random.state == draft_rng, "伏击独立随机，不影响符文三选一")
+		if run == 1:
+			_check(first_at == previous, "同一测试起点和种子可以复现落点")
+		previous = first_at
+	_equip("sk_copper_stamp", "trap", 1)
+	var solo: Dictionary = stage.enemies[0]
+	solo.boss = true
+	var skills = stage.test_skills()
+	skills._cast_extension(skills.runtime_for(host), stage.player.position, [solo], stage.skill_action_context())
+	_check(runes.traps.size() == 1 and runes.traps[0].pos == solo.body.position, "孤立首领直接在其脚下布置伏击")
 
 func _player_effects() -> void:
 	_equip(SALT, "film", 0)
@@ -146,13 +187,13 @@ func _player_effects() -> void:
 	var membrane := _state("film")
 	var lost := float(runes.absorb_damage(10.0))
 	runes.absorb_damage(2)
-	_check(_events("film").size() == 1 and _events("film_hit").size() == 1 and is_equal_approx(lost, 6.0)
-		and membrane.get("finished", false), "共享薄膜只发一份，实挡四点时闪亮并破裂")
+	_check(_events("film").size() == 1 and _events("film_hit").size() == 1 and is_equal_approx(lost, 4.0)
+		and membrane.get("finished", false), "共享薄膜只发一份，实挡六点时闪亮并破裂")
 	_equip(SALT, "slowfield", 0)
 	runes.cast_started(host)
 	var flow := _state("slowfield")
 	_check(flow.get("source_body") == stage.player and is_equal_approx(float(flow.get("radius", 0)), 128.0)
-		and is_equal_approx(runes.projectile_speed_scale(stage.player.position), 0.75), "缓流随身、范围与实际减速一致")
+		and is_equal_approx(runes.projectile_speed_scale(stage.player.position), 0.65), "缓流随身、范围与实际减速一致")
 	_tick(2.01)
 	_check(flow.get("finished", false) and is_equal_approx(runes.projectile_speed_scale(stage.player.position), 1.0), "减速与表现同时结束")
 	_equip(SALT, "film", 0)
@@ -163,7 +204,7 @@ func _player_effects() -> void:
 	runes.restore(saved)
 	_tick(0.0)
 	_tick(0.0)
-	_check(previous.get("finished", false) and _events("film").size() == 2 and is_equal_approx(_state("film").get("duration", 0.0), 1.5),
+	_check(previous.get("finished", false) and _events("film").size() == 2 and is_equal_approx(_state("film").get("duration", 0.0), 2.0),
 		"从检查点恢复时清理旧薄膜，按余下时间重建一份")
 	_equip("sk_dew_tonic", "store", 1)
 	stage.hp = stage.max_health()
@@ -174,8 +215,8 @@ func _player_effects() -> void:
 	var before: float = stage.hp
 	runes.on_player_hurt(12)
 	runes.on_player_hurt(1)
-	_check(_events("store").size() == 1 and _events("store_heal").size() == 1 and is_equal_approx(stage.hp - before, 6),
-		"满血两次只入库一次，真正恢复六点只出库一次")
+	_check(_events("store").size() == 1 and _events("store_heal").size() == 1 and is_equal_approx(stage.hp - before, 6.5),
+		"同一次甘露剂只入库一次，真正恢复六点五只出库一次")
 
 func _target_effects() -> void:
 	_equip("sk_wind_flask", "pin", 1)
@@ -194,21 +235,24 @@ func _target_effects() -> void:
 		enemy.elite = true
 	runes.on_mobility(host, origin)
 	stage.enemies[0].elite = false
+	var shadow := _state("decoy")
+	_check(runes.enemy_goal(stage.enemies[0], stage.player.position) == stage.player.position, "诱影能拦弹但不改变精英仇恨")
 	runes.on_mobility(host, origin)
-	_check(_events("decoy").size() == 1 and runes.enemy_goal(stage.enemies[0], stage.player.position) == origin,
-		"仅有合法追逐目标时在原处留下诱影")
+	_check(_events("decoy").size() == 2 and shadow.get("finished", false) and runes.enemy_goal(stage.enemies[0], stage.player.position) == origin,
+		"第二次机动替换旧影，普通目标追逐新影")
 	_equip(SALT, "reserve_damage", 1)
 	e = stage.enemies[0]
 	_hit(e, 20.0, runes.cast_started(host))
 	_hit(e, 20.0, runes.cast_started(host))
-	_check(is_equal_approx(e.hp, 57.0) and _events("reserve_hit").size() == 1, "留剂首击储量、次击多扣三点才提示")
+	_check(is_equal_approx(e.hp, 55.0) and _events("reserve_hit").size() == 1, "留剂首击储量、次击多扣五点才提示")
 	_equip(SALT, "overflow", 0)
 	e = stage.enemies[0]
 	e.hp = 5.0
 	var neighbor: Dictionary = stage.enemies[1]
 	_hit(e, 15.0, runes.cast_started(host))
+	_tick()
 	var overflow := _events("overflow")
-	_check(is_equal_approx(neighbor.hp, 95.0) and overflow.size() == 1, "过量击杀向邻敌支付五点才飞出余伤")
+	_check(is_equal_approx(neighbor.hp, 93.5) and overflow.size() == 1, "过量击杀向邻敌支付六点五才飞出余伤")
 	if not overflow.is_empty():
 		_check(overflow[0].from == e.body.position and overflow[0].target == neighbor.body.position, "余伤飞溅方向")
 

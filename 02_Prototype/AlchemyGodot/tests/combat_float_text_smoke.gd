@@ -66,6 +66,26 @@ func run() -> void:
 	check(small.get_theme_font_size("font_size") < gold.get_theme_font_size("font_size")
 		and gold.get_theme_font_size("font_size") < fire.get_theme_font_size("font_size"),"2D fonts are ordered by hit strength")
 	check(small.get_theme_font("font") == face and gold.get_theme_font("font") == face and fire.get_theme_font("font") == face,"2D uses pixel font at all sizes")
+	target._qr_side = true
+	target._qr_source = "sk_soul_needle"
+	field.show_enemy_hit_feedback(target,1.2)
+	var receipt: Label = field._combat_popups.back()
+	check(receipt.text=="2" and receipt.get_theme_color("font_color")==TEXT.IVORY,"first side hit is immediately visible in ivory")
+	field.show_enemy_hit_feedback(target,1.2)
+	check(field._combat_popups.size()==4 and receipt.text=="3","two receipts update one visible label, rounding after addition")
+	target._qr_source = "sk_thunder_salt"
+	field.show_enemy_hit_feedback(target,2.0)
+	target._qr_source = ""
+	field.show_enemy_hit_feedback(target,2.0)
+	field.show_enemy_hit_feedback(target,2.0)
+	check(field._combat_popups.size()==7 and receipt.text=="3","different and untagged sources cannot extend a rune popup")
+	target.erase("_qr_side")
+	target.erase("_qr_source")
+	field.show_damage_number(origin,1.0,false,"a/needle",2.0)
+	field.show_damage_number(origin,2.0,false,"a/needle",2.08)
+	field.show_damage_number(origin,4.0,false,"a/needle",2.081)
+	check(field._combat_popups.size()==9 and field._combat_popups[7].text=="3"
+			and field._combat_popups[8].text=="4","2D merge expires 80 ms after first impact, not the latest hit")
 	target.hp = 1.0
 	var hit: float = field.damage_enemy(target,999.0)
 	check(hit == 1.0 and field._combat_popups.back().text == "1","overkill doesn't turn the victim's one actual HP into a giant popup")
@@ -97,6 +117,19 @@ func run() -> void:
 	check(not is_instance_valid(big),"animation expires and frees the popup")
 	hd.clear_skill_fx()
 	check(hd.damage_numbers.is_empty(),"HD cleanup resets the list and budgets")
+	hd.show_damage_feedback(origin,1.2,4.0,false,"a/needle",1.0)
+	var first: Label3D = hd.damage_numbers.back()
+	check(first.text=="2" and first.modulate==TEXT.IVORY,"first HD side hit is visible in the contact frame")
+	hd.show_damage_feedback(origin,1.2,4.0,false,"a/needle",1.08)
+	hd.show_damage_feedback(origin,4.0,4.0,true,"a/needle",1.08)
+	hd.show_damage_feedback(origin,1.2,4.0,false,"b/needle",1.08)
+	hd.show_damage_feedback(origin,1.2,4.0,false,"a/volley",1.08)
+	hd.show_damage_feedback(origin,5.0,4.0,false,"a/needle",1.081)
+	check(hd.damage_numbers.size()==5 and first.text=="3" and hd.damage_numbers.back().text=="5",
+			"HD groups only the same source and victim for the first 80 ms")
+	check(hd.damage_numbers[1].text=="4!" and hd.damage_numbers[1].modulate==TEXT.ORANGE_RED,
+			"critical damage never folds into a noncritical side hit")
+	hd.clear_skill_fx()
 	hd.queue_free()
 	field.queue_free()
 	await process_frame

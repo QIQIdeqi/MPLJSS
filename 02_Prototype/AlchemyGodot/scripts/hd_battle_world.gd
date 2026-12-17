@@ -525,7 +525,8 @@ func update_actor_cards() -> void:
 	for entry in field.enemies:
 		if not is_instance_valid(entry.body) or entry.body.is_queued_for_deletion():
 			continue
-		var source: Sprite2D = field.boss.art if entry.boss else entry.body.art
+		# Single-boss practice assigns boss rules to a normal training dummy.
+		var source: Sprite2D = field.boss.art if entry.boss and is_instance_valid(field.boss) else entry.body.art
 		update_enemy_card(source, entry.body.position, live, entry.has("spawn_grace_left"))
 		if battle_accents and (entry.boss or entry.get("elite", false) \
 				or entry.get("expedition_elite", false) or entry.get("event_role", "") == "elite") \
@@ -892,7 +893,7 @@ func _update_tracked_fx(delta: float) -> void:
 		entry.node.position = surface_at(state.pos) + Vector3.UP * 0.34
 		entry.particles.speed_scale = 1.0 if delta > 0.0 else 0.0
 
-func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0, critical := false) -> void:
+func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0, critical := false, key := "", now := 0.0) -> void:
 	if amount <= 0.0:
 		return
 	# Hit feedback belongs to every target. Only secondary motes are budgeted.
@@ -907,8 +908,9 @@ func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0, critical
 			battle_accents.burst(surface_at(at),roundi(6*density))
 		else:
 			_skill_burst(at, Color("#e9e3c2"), maxi(2,roundi(7.0*density)), 0.48, 0.14)
-	var look := FLOAT_TEXT.classify(amount,basic_hit,critical)
-	show_combat_text(at,look.text,look.ink,look)
+	var look := FLOAT_TEXT.damage_look(damage_numbers,amount,basic_hit,critical,key,now)
+	if not look.is_empty():
+		show_combat_text(at,look.text,look.ink,look)
 
 func show_combat_text(at: Vector2, message: String, color: Color, look := {}) -> void:
 	var tier := int(look.get("tier",FLOAT_TEXT.Tier.STATUS))
@@ -917,6 +919,8 @@ func show_combat_text(at: Vector2, message: String, color: Color, look := {}) ->
 	var number := Label3D.new()
 	number.name = "HitDamage"
 	number.set_meta(&"combat_text_tier",tier)
+	if look.has("rune_receipt"):
+		number.set_meta(&"rune_receipt",look.rune_receipt)
 	number.text = message
 	var pixel := FLOAT_TEXT.pixel_text(message)
 	number.font_size = roundi(28.0 * float(look.get("size",1.0)))

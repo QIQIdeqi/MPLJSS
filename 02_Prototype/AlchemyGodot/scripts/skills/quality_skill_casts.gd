@@ -11,26 +11,31 @@ const ANVIL := "sk_calcite_anvil"
 const BANDAGE := "sk_pulse_bandage"
 const NEEDLE := "sk_dual_chamber_needle"
 const NEEDLE_OPEN := 0.15
-const MOBILITY := ["sk_wind_boots", "sk_return_wind_powder", "sk_feather_draught", "sk_dew_tonic"]
 
 
 static func repeat_cast(m, s: Dictionary, origin: Vector2, enemies: Array, context: Dictionary) -> bool:
 	var rt: SkillRuntime = s.runtime
 	if not m.has_skill(rt.skill_id):
 		return true
-	if rt.skill_id == &"sk_mica_armor" and m.mica_layers() > 0:
-		return false
-	if String(rt.skill_id) in MOBILITY:
-		rt.config["repeat_ready"] = true
-		rt.config["repeat_source_cast"] = {
-			"skill_id": String(rt.skill_id),
-			"resonance_serial": int(s.family_cast.get("resonance_serial", s.family_cast.get("serial", 0))),
-			"res_stat_kind": str(s.family_cast.get("res_stat_kind", "")),
-			"res_size": int(s.family_cast.get("res_size", 0))
-		}
-		return true
-	var before: int = m.quality_sequence
 	m._repeat_cast = true
+	m._repeat_chase = bool(s.get("kill_chain",false))
+	m._repeat_branch = int(s.get("branch",0))
+	m._family_cast = s.family_cast
+	if not m._repeat_chase:
+		var old: Dictionary = m.quality_runes.casts.get(s.family_cast.get("serial",0),{})
+		if old.get("split",{}).get("uid","?")!=m.quality_runes._uid(rt.skill_id,"split"):
+			m._repeat_cast = false
+			m._repeat_branch = 0
+			return true
+		var choices := _targets(m,origin,rt.range_px()*m.stat_factor(rt,"cast_range"),enemies)
+		var n := int(m._repeat_branch)
+		if choices.size()>n and m.rune_rank(rt.skill_id,"trap")==0:
+			enemies = choices.slice(n)
+			if rt.skill_id==&"sk_shadow_shuttle" and enemies.size()==1:
+				enemies.append(choices[0])
+		if rt.skill_id in [&"sk_fire_oil",&"sk_ember_flail"]:
+			var lateral := Vector2(context.get("facing",Vector2.DOWN)).orthogonal()
+			origin+=lateral*36.0*(1.0 if n%2==1 else -1.0)*ceilf(n*.5)
 	if not m._cast_extension(rt, origin, enemies, context):
 		var reach: float = rt.range_px() * m.stat_factor(rt, "cast_range")
 		var target: Dictionary = m.densest_enemy(origin, reach, enemies) if rt.behavior() == &"bottle" else m.nearest_enemy(origin, reach, enemies)
@@ -39,9 +44,8 @@ static func repeat_cast(m, s: Dictionary, origin: Vector2, enemies: Array, conte
 				m.stat_trigger(rt, "cast_range", m._family_cast)
 			m._cast(rt, origin, target, enemies)
 	m._repeat_cast = false
-	if m.quality_sequence > before and m.quality_runes != null:
-		m.quality_runes.record_repeat(rt.skill_id, int(s.family_cast.get("serial",0)),
-				int(m._family_cast.get("serial",0)), bool(s.get("kill_chain",false)))
+	m._repeat_chase = false
+	m._repeat_branch = 0
 	return true
 
 static func _targets(m, at: Vector2, reach: float, enemies: Array) -> Array:
@@ -56,6 +60,71 @@ static func _ground_allowed(context: Dictionary, at: Vector2, target: Vector2) -
 	var covers: Callable = context.get("ground_effect_reaches",Callable())
 	return not covers.is_valid() or bool(covers.call(at,target))
 
+static func _can_plant(m, context: Dictionary, origin: Vector2, at: Vector2) -> bool:
+	var bounds: Rect2 = context.get("bounds", Rect2())
+	if bounds.has_area() and not bounds.has_point(at):
+		return false
+	if not _ground_allowed(context, origin, at) or m._flight_clip(origin, at).distance_squared_to(at) > 0.04:
+		return false
+	var legal: Callable = context.get("gate_walk_clear", Callable())
+	if legal.is_valid():
+		return bool(legal.call(origin, at))
+	var clear: Callable = context.get("valid_combo_ground", Callable())
+	if clear.is_valid() and not clear.call(at):
+		return false
+	var walk: Callable = context.get("clip_walk", Callable())
+	return not walk.is_valid() or Vector2(walk.call(origin, at)).distance_squared_to(at) <= 0.04
+
+static func _trap_position(m, id: String, origin: Vector2, targets: Array, context: Dictionary) -> Vector2:
+	var q = m.quality_runes
+	var reach: float = q.trap_radius(m.rune_rank(id, "trap"), m.rune_rank(id, "shot_speed"))
+	var limit: float = q.trap_placement_radius(m.rune_rank(id, "cast_range"))
+	var rng: RandomNumberGenerator = q.trap_rng
+	if m._repeat_chase or (targets.size() == 1 and targets[0].get("boss", false)):
+		for target in targets:
+			if _can_plant(m, context, origin, target.body.position):
+				return target.body.position
+		return Vector2.INF
+	# Score a bounded sample first. Perform the expensive terrain casts only on promising points.
+	var nearby := targets.slice(0, 12)
+	var choices := []
+	for i in 18:
+		var angle := rng.randf_range(-PI, PI)
+		var distance := rng.randf_range(0.6 * U, limit)
+		var offset := Vector2.from_angle(angle) * distance
+		if i < 12:
+			var toward := Vector2(nearby[i % nearby.size()].body.position) - origin
+			offset = toward + Vector2.from_angle(angle) * rng.randf_range(0.35 * U, reach * 0.92)
+			if not offset.is_zero_approx():
+				offset = offset.normalized() * clampf(offset.length(), 0.6 * U, limit)
+		if offset.is_zero_approx():
+			continue
+		var at := origin + offset
+		var closest := 2.0 * U
+		for trap in q.traps:
+			closest = minf(closest, at.distance_to(trap.pos))
+		var score := rng.randf() * 1.5 + closest / U
+		if closest < 0.8 * U:
+			score -= 20.0
+		var touching := []
+		for target in nearby:
+			if at.distance_squared_to(target.body.position) <= reach * reach:
+				touching.append(target)
+		choices.append({"point":at, "score":score + mini(5, touching.size()), "targets":touching})
+	choices.sort_custom(func(a, b): return a.score > b.score)
+	var fallback := Vector2.INF
+	for option in choices:
+		if not _can_plant(m, context, origin, option.point):
+			continue
+		if fallback == Vector2.INF:
+			fallback = option.point
+		for target in option.targets:
+			if q.trap_path_clear(option.point, target.body.position) and option.score > -10.0:
+				return option.point
+	if fallback.is_finite():
+		return fallback
+	return origin if _can_plant(m, context, origin, origin) else Vector2.INF
+
 
 static func try_cast(m, rt: SkillRuntime, origin: Vector2, enemies: Array, context: Dictionary) -> bool:
 	var id := String(rt.skill_id)
@@ -68,17 +137,39 @@ static func try_cast(m, rt: SkillRuntime, origin: Vector2, enemies: Array, conte
 		targets = targets.filter(func(e): return _ground_allowed(context,origin,e.body.position))
 	if targets.is_empty():
 		return true
-	if id == BANDAGE and float(context.get("missing_health", 0.0)) <= 0.0 and m.rune_rank(id, "store") == 0:
+	if id == BANDAGE and float(context.get("missing_health", 0.0)) <= 0.0 and not m.has_store_slot(id):
 		return true
+	if trap and not m._repeat_cast and not m.quality_runes.can_place_trap(id):
+		return true
+	var seal := Vector2.INF
+	if trap:
+		if id == "sk_frost_powder" and not m.quality_runes.support.targets_immune(m.quality_runes, id):
+			targets = targets.filter(func(e): return not m.quality_runes.support.immune(e))
+			if targets.is_empty():
+				return true
+		seal = _trap_position(m, id, origin, targets, context)
+		if not seal.is_finite():
+			return true
 	if not m._begin_cast(rt):
 		return true
 	var cast: Dictionary = m._family_cast
 	if trap:
 		var weak_manager: WeakRef = weakref(m)
-		m.quality_runes.place_trap(id, origin, func(victim: Dictionary):
+		m.quality_runes.place_trap(id, seal, func(victim: Dictionary):
 			var manager: Variant = weak_manager.get_ref()
-			if manager != null and manager.has_skill(rt.skill_id) and manager._living(victim):
-				_start(manager, rt, origin, [victim], cast, true))
+			if manager==null or not manager.has_skill(rt.skill_id) or not manager._living(victim):
+				return
+			var pos: Vector2 = manager.quality_runes.trap_origin(id, cast.serial, seal, victim.body.position)
+			var previous: Dictionary = manager._family_cast
+			manager._family_cast = cast
+			if id in ["sk_thunder_salt","sk_brittle_mark","sk_mist_flask","sk_gravity_stone","sk_corrosive_flask","sk_frost_powder","sk_rift_wedge"] and not focus:
+				manager._trap_source = cast
+				if not manager._cast_extension(rt,pos,[victim],manager.quality_context):
+					manager._cast_branch(rt,pos,victim,{"landing":pos})
+				manager._trap_source = {}
+			else:
+				_start(manager,rt,pos,[victim],cast,true)
+			manager._family_cast = previous,cast.serial)
 	else:
 		_start(m, rt, origin, targets, cast, false)
 	return true
@@ -135,17 +226,29 @@ static func _start(m, rt: SkillRuntime, origin: Vector2, targets: Array, cast: D
 		s.pos = origin
 		s.speed_factor = m.stat_factor(rt, "shot_speed", cast)
 		_start_hop(s, target)
+	var serial := int(cast.get("serial",0))
+	if m.rune_rank(id, "focus", serial) > 0:
+		s.focus_time = 0.22 / m.stat_factor(rt,"shot_speed",cast)
+		if m.rune_rank(id,"area_up",serial)>0:
+			s.gather_radius = U * area
+			m.quality_runes.wave(serial).gather_radius = s.gather_radius
 	m._add_active(s)
-	if m.rune_rank(id, "focus", int(cast.get("serial",0))) > 0:
-		s.focus_time = 0.22 / float(s.get("speed_factor", 1.0))
-		var focus_fx := {"fx_id":"quality_rune_fx", "host":id, "target_body":target.body, "duration":s.focus_time}
-		if id == m.SIMPLE_FAMILY.WASH:
-			focus_fx.lash_cast = s
-		if id in [m.SIMPLE_FAMILY.WASH, m.expanded.PRISM] and is_instance_valid(m.quality_context.get("player")):
-			focus_fx.source_body = m.quality_context.player
-		m._emit_fx(rt, "focus", origin, pos, focus_fx)
-	else:
+	if not s.has("focus_time"):
 		m._emit_fx(rt, "cast", origin, origin if trapped else pos, s)
+	elif m.rune_rank(id, "orbit", serial) > 0:
+		# The orbit pauses this state's clock. Keep the stroke aligned with its hit.
+		s.waiting_focus = true
+	else:
+		_focus_start(m,s)
+
+static func _focus_start(m, s: Dictionary) -> void:
+	var focus_fx := {"fx_id":"quality_rune_fx", "host":s.id, "target_body":s.victim.body,
+		"duration":s.focus_time, "gather_radius":s.get("gather_radius",0.0)}
+	if s.id == m.SIMPLE_FAMILY.WASH:
+		focus_fx.lash_cast = s
+	if s.id in [m.SIMPLE_FAMILY.WASH, m.expanded.PRISM] and is_instance_valid(m.quality_context.get("player")):
+		focus_fx.source_body = m.quality_context.player
+	m._emit_fx(s.runtime, "focus", s.origin, s.victim.body.position, focus_fx)
 
 static func _start_hop(s: Dictionary, target: Dictionary) -> void:
 	s.victim = target
@@ -246,6 +349,8 @@ static func _advance_needle(m, s: Dictionary, dt: float, player: Vector2, enemie
 	var end: Vector2 = m._flight_clip(start, intended)
 	s.travel += start.distance_to(end)
 	s.pos = end
+	if outbound and m.quality_runes!=null:
+		m.quality_runes.paths.needle_outbound(m.quality_runes,s,start,end)
 	if outbound:
 		if not end.is_equal_approx(intended):
 			return true
@@ -322,23 +427,42 @@ static func advance(m, s: Dictionary, dt: float, player: Vector2, enemies: Array
 			if m._living(end):
 				s.points.append(Vector2(end.body.position))
 	var serial := int(s.family_cast.get("serial",0))
+	if s.has("focus_time"):
+		if not m._living(victim):
+			victim = m.nearest_enemy(player,rt.range_px()*m.stat_factor(rt,"cast_range",s.family_cast),enemies)
+			if not m._living(victim):
+				return true
+			s.victim = victim
+		s.pos = victim.body.position
+		if s.erase("waiting_focus"):
+			_focus_start(m,s)
+	var pull_at := float(s.get("focus_time", s.get("impact_at", INF)))
+	if s.age >= pull_at - 0.12:
+		m.try_pull(rt, s.family_cast, s.pos)
 	var focus_level: int = m.rune_rank(id, "focus", serial)
 	if focus_level > 0:
 		if s.age < s.focus_time:
 			return false
 		if m._living(victim):
 			var hit_at: Vector2 = victim.body.position
-			var original := 30.0 * float(rt.value("power")) if id == "sk_wash_bottle" else rt.damage()
-			if id == SPARK:
-				original *= SPARK_HITS
-			var raw := original * float([1.0,1.30,1.55,1.8][focus_level])
-			if m._hit(rt, victim, hit, 1.0, 0.0, 0.0, true, raw) > 0.0:
+			var bases := {"sk_wash_bottle":30.0,"sk_carbon_paper":30.0,"sk_crystal_growth":42.0,
+				"sk_cinder_moths":28.0,"sk_quartz_reed":32.0,"sk_iceland_prism":38.0,
+				"sk_rift_wedge":26.0,"sk_roasting_sieve":40.0,"sk_furnace_lens":38.0,
+				"sk_thunder_salt":10.0,"sk_spirit_gel":16.0}
+			var original := float(bases[id])*float(rt.value("power",1.0)) if bases.has(id) else float(s.family_cast.base_damage)
+			var raw := original * float(m.quality_runes.focus_factor(id,serial))
+			# The gel still delivers its status, including spread, shatter and duration.
+			var gel := id == "sk_spirit_gel"
+			var slow := float(rt.value("slow",.3)) if gel else 0.0
+			var seconds := float(rt.value("slow_duration",2.0)) if gel else 0.0
+			if m._hit(rt, victim, hit, 1.0, slow, seconds, true, raw) > 0.0:
 				var hit_from := player if id in [m.SIMPLE_FAMILY.WASH, m.expanded.PRISM] else hit_at
 				m._emit_fx(rt, "focus_hit", hit_from, hit_at, {"fx_id":"quality_rune_fx",
 					"host":id, "duration":0.24, "direction":Vector2(s.origin).direction_to(hit_at)})
 				m.quality_runes.trigger(id, "focus", serial)
-				if id == SPARK:
-					m.stat_trigger(rt, "shot_speed", s.family_cast)
+				if m.rune_rank(id,"split",serial)>0:
+					m.quality_runes.trigger(id,"split",serial)
+				m.stat_trigger(rt, "shot_speed", s.family_cast)
 		return true
 	match id:
 		SPARK:

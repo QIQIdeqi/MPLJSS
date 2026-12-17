@@ -79,6 +79,7 @@ func _limit(host: String, level: int) -> void:
 	if host == BOLT:
 		var initial: float = stage.until_attack
 		for frame in 90:
+			stage.quality_battle.runes.tick(STEP,stage.player.position,stage.enemies)
 			stage.advance_basic_projectiles(STEP)
 		check(is_equal_approx(initial,stage.until_attack),"bolt follow-ups preserve the ordinary cooldown")
 	else:
@@ -133,15 +134,19 @@ func _group_and_ticks() -> void:
 func _split() -> void:
 	_equip(NEEDLE,1,"split")
 	_tick(90)
-	check(stage.build_casts.get(NEEDLE,0) == 5, "split grants its one copy without multiplying the chain")
-	check(stage.build_dummy_kills <= 5, "split and follow-ups are bounded")
+	var waves := {}
+	for rec in stage.quality_battle.runes.casts.values():
+		if rec.get("_host","")==NEEDLE:
+			waves[rec._wave.serial] = true
+	check(waves.size()==4, "each wave only earns one follow-up across all split hits")
+	check(stage.build_dummy_kills==7 and stage.build_casts.get(NEEDLE,0)<=8, "each of four waves may split once and stops without targets")
 
 func _source_and_cycle() -> void:
 	_equip("sk_thunder_salt",3,"burst")
 	stage.enemies[0].hp = 500.0
 	_tick(45)
-	check(stage.build_dummy_kills > 0 and stage.build_casts.get("sk_thunder_salt",0) == 1,
-			"secondary rune damage cannot claim the host's kill")
+	check(stage.build_dummy_kills > 0 and stage.build_casts.get("sk_thunder_salt",0) == 2,
+			"a burst kill can claim the wave exactly once")
 	_equip(NEEDLE,1)
 	_tick(90)
 	check(stage.build_dummy_kills == 4, "first chain stops at its own cap")

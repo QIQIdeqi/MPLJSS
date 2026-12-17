@@ -120,6 +120,10 @@ func _run() -> void:
 	check(stage.quality_battle.active[0] == "sk_calcite_anvil", "retry keeps own loadout")
 	var tabs := control("TestTabs") as TabBar
 	tabs.current_tab = 1
+	control("SwitchRuneEditor").pressed.emit()
+	var sockets := control("RuneSocket") as OptionButton
+	check(sockets.is_visible_in_tree() and sockets.item_count == 3 and sockets.get_item_text(2).contains("3/3"),
+		"manual editor shows three socket choices")
 	choose(control("RuneHost"), "sk_calcite_anvil")
 	choose(control("RuneChoice"), "split")
 	var rank_box := control("RuneTier") as OptionButton
@@ -132,6 +136,14 @@ func _run() -> void:
 	rank_box.get_popup().index_pressed.emit(2)
 	check(stage.quality_battle.runes.rank("sk_calcite_anvil", "push_distance") == 3, "new push rune can be raised to tier three in the test UI")
 	check(not choose(control("RuneChoice"), "heal_up"), "incompatible healing rune hidden from anvil")
+	sockets.get_popup().index_pressed.emit(2)
+	check(choose(control("RuneChoice"),"quick") and sockets.get_item_text(2).contains("速炼")
+		and stage.quality_battle.runes.rank("sk_calcite_anvil","quick")==1,"third manual socket applies immediately")
+	check(choose(control("RuneHost"),"magic_bolt") and sockets.item_count==3 and sockets.selected==2,
+		"an ordinary bolt has the same capacity as a skill")
+	choose(control("RuneHost"),"sk_calcite_anvil")
+	control("RemoveRune").pressed.emit()
+	sockets.get_popup().index_pressed.emit(1)
 	if not screenshot_dir.is_empty():
 		await _capture("numeric-rune-selection")
 	await check_base_rune_trials(tabs)

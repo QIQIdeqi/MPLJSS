@@ -52,6 +52,17 @@ func absorb_mica(manager, amount: float, at: Vector2) -> float:
 		var result: Dictionary = manager.quality_amount(rt, cast, float(_mica.absorb) * float(rt.value("power")), 2.0)
 		absorbed = minf(amount, result.total)
 		manager.quality_receipt(rt, cast, result, absorbed, 2.0, "absorb")
+		if manager.quality_runes != null:
+			var q = manager.quality_runes
+			if _mica.layers == 0:
+				var share: float = q.support.extra(q, MICA)
+				if share > 0.0:
+					_mica.layers = 1
+					_mica.absorb = float(_mica.full_plate) * share
+			if absorbed > 0.0:
+				q.support.retort(q, MICA)
+				if _mica.is_empty() or _mica.finished:
+					return absorbed
 	manager._emit_fx(_mica.runtime, "peel", at, at, _mica)
 	if not _mica.is_empty() and not _mica.finished and _mica.reserve:
 		_launch_reserve(manager, _mica, _mica_enemies, absorbed)
@@ -63,7 +74,7 @@ func try_cast(manager, runtime: SkillRuntime, origin: Vector2, enemies: Array, c
 		return false
 	if id == MICA and mica_layers() > 0:
 		return true
-	if id == SCALES and float(context.get("missing_health", 0.0)) <= 0.0 and manager.rune_rank(id, "store") == 0:
+	if id == SCALES and float(context.get("missing_health", 0.0)) <= 0.0 and not manager.has_store_slot(id):
 		return true
 	var split_stamp: bool = id == STAMP and manager._supports_modifier(runtime, "split")
 	var reach: float = runtime.range_px() * manager.stat_factor(runtime, "cast_range")
@@ -96,7 +107,7 @@ func try_cast(manager, runtime: SkillRuntime, origin: Vector2, enemies: Array, c
 		"dir":dir, "pos":center, "player_pos":origin, "victim":target, "partner":partner,
 		"points":PackedVector2Array(), "age":0.0, "duration":LIFETIMES[id], "finished":false,
 		"hits":{}, "damage":runtime.damage(), "event_bits":0, "reach":reach, "area_scale":area,
-		"reversal":manager._supports_modifier(runtime, "reversal"),
+		"reversal":id in [RIBBON,DIE,DISTILLATE] and manager._supports_modifier(runtime, "reversal"),
 		"echo_ready":manager._supports_modifier(runtime, "echo")}
 	if not _prepare(manager, state, context):
 		return true
@@ -118,6 +129,9 @@ func try_cast(manager, runtime: SkillRuntime, origin: Vector2, enemies: Array, c
 		_ribbon_casts += 1
 	if id == MICA:
 		state.absorb = float(state.absorb) * manager.resonance_factor(runtime,"absorb",manager._family_cast)
+		state.full_plate = state.absorb
+		if manager.quality_mode and manager.quality_runes != null:
+			manager.quality_runes.support.extra(manager.quality_runes, MICA, true)
 		_mica = state
 		_mica_enemies = enemies
 		manager.resonance_event(runtime, manager._family_cast,"guard",float(state.layers)*float(state.absorb))
@@ -373,6 +387,8 @@ func advance(manager, s: Dictionary, delta: float, player_pos: Vector2, enemies:
 			var jaws: bool = s.id == JAWS
 			if s.get("track_stamp", false) and old < STAMP_DROP_START:
 				_track_stamp(manager, s, enemies, context)
+			if manager.quality_mode and s.age >= s.impact_at - 0.12 and old < s.impact_at:
+				manager.try_pull(s.runtime, s.family_cast, s.center)
 			if _once(s, 0, float(s.impact_at)):
 				var half_size := Vector2(0.6, 0.35) * U * float(s.area_scale) if jaws else Vector2.ONE * float(s.stamp_half)
 				for entry: Dictionary in enemies.duplicate():
@@ -382,7 +398,7 @@ func advance(manager, s: Dictionary, delta: float, player_pos: Vector2, enemies:
 							_hit_once(manager, s, entry, apply_hit, 0, extra)
 							if s.finished:
 								return true
-							if jaws and manager._living(entry) and not entry.get("boss", false) and not entry.get("elite", false):
+							if jaws and manager._living(entry) and (manager.quality_mode or (not entry.get("boss", false) and not entry.get("elite", false))):
 								if manager.quality_mode:
 									if not s.get("locked_one", false):
 										bind_jaws(manager, s, entry)
@@ -588,6 +604,8 @@ func _hit_once(manager, s: Dictionary, entry: Dictionary, apply_hit: Callable, p
 	if manager.quality_mode:
 		if returning:
 			ratio = [0.0,0.60,0.75,0.90][manager.rune_rank(s.runtime.skill_id,"reversal",int(s.family_cast.serial))]
+			if s.id == DIE and int(s.steps) == 3:
+				ratio *= 10.0 / 9.0
 		elif s.id in [MOTHS,DIE] and part == 2:
 			ratio *= 10.0 / 9.0
 		if s.id in [STAMP,JAWS,PRISM,FLAIL,RIBBON,DISTILLATE,DIE]:
@@ -598,14 +616,14 @@ func _hit_once(manager, s: Dictionary, entry: Dictionary, apply_hit: Callable, p
 			var size := int(groups[part])
 			ratio /= mini(3,size)
 			s.family_cast.share = float(mini(3,size)) / size
+	if manager.quality_mode and returning and manager.quality_runes != null:
+		return manager.quality_runes.paths.native_damage(manager.quality_runes,s,entry,ratio * float(s.damage))
 	var received: float = manager._hit(s.runtime, entry, apply_hit, ratio, 0.0, 0.0, not returning, float(s.damage))
 	if manager.quality_mode and received > 0.0:
 		if expanded_only:
 			manager.stat_trigger(s.runtime, "area_up", s.family_cast)
 		if s.id in [MOTHS, SHUTTLE, SCALES]:
 			manager.stat_trigger(s.runtime, "shot_speed", s.family_cast)
-	if manager.quality_mode and returning and received > 0.0 and manager.quality_runes != null:
-		manager.quality_runes.trigger(s.runtime.skill_id, "reversal", int(s.family_cast.get("serial",0)))
 	if received > 0.0 and not s.finished and s.echo_ready and manager._living(entry):
 		var candidate: Dictionary = s.get("echo_candidate", {})
 		if not manager._living(candidate) or s.center.distance_squared_to(entry.body.position) < s.center.distance_squared_to(candidate.body.position):

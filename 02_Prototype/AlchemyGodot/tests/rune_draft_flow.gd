@@ -6,6 +6,7 @@ extends SceneTree
 const SALT := "sk_thunder_salt"
 const NEEDLE := "sk_soul_needle"
 const BOLT := "magic_bolt"
+const LAST := preload("res://scripts/skills/quality_rune_catalog.gd").SOCKET_COUNT-1
 const STOCK := [SALT, "sk_mist_flask", "sk_frost_powder", NEEDLE, "sk_copper_stamp"]
 const STONE_LEFT := Vector2(365,183)
 const STONE_MIDDLE := Vector2(640,183)
@@ -113,7 +114,8 @@ func _bottle(host: String) -> Vector2:
 	return Vector2(200+176*kit.hosts.find(host),515 if panel.mode=="reward" else 365)
 
 func _socket(host: String, index: int) -> Vector2:
-	return Vector2(_bottle(host).x+(index-2)*29,606 if panel.mode=="reward" else 466)
+	var zone := panel.column.get_node("RuneSlot_%s_%d"%[host,index+1]) as Button
+	return zone.get_rect().get_center()
 
 func _check_tip(host: String, index: int) -> void:
 	var tip: Dictionary = panel.column.equipped_tip()
@@ -123,6 +125,7 @@ func _check_tip(host: String, index: int) -> void:
 	var item: Dictionary = kit.instances[uid]
 	var title: String = kit.NAMES[item.rune]+" "+["","Ⅰ","Ⅱ","Ⅲ"][item.level]
 	_check(tip.title==title and tip.body==panel.column.value_text(item.rune,item.level), "tooltip uses current name, rank and effect")
+	_check(tip.detail.contains("符文位 %d / %d"%[index+1,kit.slots[host].size()]), "tooltip uses actual socket count")
 	var rect: Rect2 = tip.rect
 	_check(Rect2(0,0,1280,720).encloses(rect) and not rect.has_point(_bottle(host)) and not rect.has_point(_socket(host,index)), "tooltip stays on screen and off its target")
 
@@ -183,12 +186,12 @@ func _first_choice() -> bool:
 	_settle()
 	if not _check(paused and panel.visible and kit.snapshot() == before, "invalid drop leaves the whole reward unspent"):
 		return false
-	var destination := _socket(NEEDLE,3)
+	var destination := _socket(NEEDLE,LAST)
 	_drag_to(STONE_LEFT,destination)
-	_check(panel.dragging and panel.hover.get("host") == NEEDLE and panel.hover.get("slot") == 3, "pointer reaches the fourth needle socket")
-	await _capture("03-拖至魂针第四孔")
+	_check(panel.dragging and panel.hover.get("host") == NEEDLE and panel.hover.get("slot") == LAST, "pointer reaches the third needle socket")
+	await _capture("03-拖至魂针第三孔")
 	_button(destination,false)
-	_check(paused and panel.finishing and panel.hit.get("rune") == "pierce" and panel.hit.get("slot") == 3, "socket animation plays before combat resumes")
+	_check(paused and panel.finishing and panel.hit.get("rune") == "pierce" and panel.hit.get("slot") == LAST, "socket animation plays before combat resumes")
 	if panel.visible:
 		panel._process(0.16)
 		await _capture("04-穿透镶嵌动效")
@@ -196,22 +199,22 @@ func _first_choice() -> bool:
 	await process_frame
 	_check(not paused and not stage.skill_alchemy_open(), "last reward restores combat")
 	_check(not kit.has_pending() and kit.receipts.has(key) and kit.instances.size() == 1, "one level produces one instance")
-	return _check(kit.rank(NEEDLE,"pierce") == 1 and kit.slots[NEEDLE][3] != "" and kit.slots[NEEDLE][0] == "" and kit.rank(SALT,"pierce") == 0, "pierce lands on the chosen fourth socket only")
+	return _check(kit.rank(NEEDLE,"pierce") == 1 and kit.slots[NEEDLE][LAST] != "" and kit.slots[NEEDLE][0] == "" and kit.rank(SALT,"pierce") == 0, "pierce lands on the chosen third socket only")
 
 func _backlog() -> bool:
 	if not await _offer([["split","film","follow"], ["link","gather","pierce"]]):
 		return false
 	var stored_key: String = kit.queue[0].id
 	var upgrade_key: String = kit.queue[1].id
-	var needle_uid: String = kit.slots[NEEDLE][3]
-	_move(_socket(NEEDLE,3))
-	_check_tip(NEEDLE,3)
-	_move(_socket(NEEDLE,4))
+	var needle_uid: String = kit.slots[NEEDLE][LAST]
+	_move(_socket(NEEDLE,LAST))
+	_check_tip(NEEDLE,LAST)
+	_move(_socket(NEEDLE,LAST-1))
 	_check(panel.column.equipped_tip().is_empty(), "empty socket clears the previous tooltip")
 	_click(STONE_MIDDLE)
 	await _capture("05-连升暂存护膜")
-	_drag_to(STONE_MIDDLE,_socket(NEEDLE,3))
-	_check_tip(NEEDLE,3)
+	_drag_to(STONE_MIDDLE,_socket(NEEDLE,LAST))
+	_check_tip(NEEDLE,LAST)
 	_move(STORE,true)
 	_check(panel.dragging and panel.column.equipped_tip().is_empty(), "dragging away hides the equipped tip without cancelling the drag")
 	_button(STORE,false)
@@ -225,15 +228,15 @@ func _backlog() -> bool:
 	_click(STONE_RIGHT)
 	_check(panel.selected == "pierce" and panel.target_for(NEEDLE).get("kind") == "upgrade", "current selection previews an upgrade")
 	await _capture("06-穿透同名升级")
-	_move(_socket(NEEDLE,3))
-	_check_tip(NEEDLE,3)
+	_move(_socket(NEEDLE,LAST))
+	_check_tip(NEEDLE,LAST)
 	await _capture("12-同名升级前查看穿透Ⅰ")
 	_click(_bottle(NEEDLE))
 	_check(panel.finishing and panel.hit.get("upgrade",false), "upgrading plays the upgrade effect")
 	_settle()
 	await process_frame
 	_check(not kit.has_pending() and kit.receipts.has(upgrade_key) and not paused and not panel.visible, "last queued reward resumes combat exactly once")
-	return _check(kit.rank(NEEDLE,"pierce") == 2 and kit.slots[NEEDLE][3] == needle_uid and kit.instances.size() == 2, "upgrade keeps the existing fourth socket and UID")
+	return _check(kit.rank(NEEDLE,"pierce") == 2 and kit.slots[NEEDLE][LAST] == needle_uid and kit.instances.size() == 2, "upgrade keeps the existing third socket and UID")
 
 func _edit() -> bool:
 	if not _check(stage.open_rune_editor(NEEDLE) and paused and panel.mode == "build" and panel.preferred == NEEDLE, "enter the field editor with soul needle selected"):
@@ -241,9 +244,9 @@ func _edit() -> bool:
 	await process_frame
 	_settle()
 	await _capture("07-改配与备用")
-	var uid: String = kit.slots[NEEDLE][3]
+	var uid: String = kit.slots[NEEDLE][LAST]
 	var dest := _socket(BOLT,0)
-	_drag_to(_socket(NEEDLE,3),dest)
+	_drag_to(_socket(NEEDLE,LAST),dest)
 	await _capture("08-移装至魔法弹")
 	_button(dest,false)
 	_settle()
@@ -260,7 +263,7 @@ func _edit() -> bool:
 	return _check(not paused and not panel.visible, "continue button resumes combat")
 
 func _full_skill() -> void:
-	var fillers := ["quick","burst","film","gather","link"]
+	var fillers := ["quick","burst","film"]
 	for i in fillers.size():
 		var key := "fixture:%d" % i
 		if not _check(kit.grant_bag(key,fillers[i]) and kit.relocate(kit.receipts[key].uid,SALT,i), "prepare a full skill"):
@@ -285,6 +288,6 @@ func _full_skill() -> void:
 	_settle()
 	await process_frame
 	_check(kit.rank(SALT,"split") == 1 and kit.slots[SALT][2] == kit._uid(SALT,"split") and old in kit.reserve_ids(), "selected old stone returns to reserve")
-	_check(kit.reserve_ids().size() == 3 and kit.instances.size() == 8 and not kit.has_pending(), "five equipped and three in reserve")
+	_check(kit.reserve_ids().size() == 3 and kit.instances.size() == fillers.size()+3 and not kit.has_pending(), "three equipped and three in reserve")
 	_check(not paused and not panel.visible and not stage.world_controls_blocked(), "no residual pause or modal after replacement")
 	await _capture("11-战斗恢复")

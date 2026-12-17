@@ -874,13 +874,15 @@ func open_panel(kind: String) -> void:
 func _equipped_rune_text(runes, host: String) -> String:
 	var names := PackedStringArray()
 	var source: String = runes.borrowed_owner if not runes.borrowed_skill.is_empty() and host == runes.borrowed_skill else host
-	for uid in runes.slots.get(source, []):
+	var slots: Array = runes.slots.get(source, [])
+	for uid in slots:
 		if runes.instances.has(uid):
 			var item: Dictionary = runes.instances[uid]
 			if host != source and not runes.supports(host,item.rune):
 				continue
 			names.append("%s%s" % [runes.NAMES[item.rune], ["Ⅰ", "Ⅱ", "Ⅲ"][int(item.level) - 1]])
-	return "　" + "、".join(names) if not names.is_empty() else ""
+	var count := "　%s %d/%d" % ["符文" if host==source else "生效",names.size(),slots.size()]
+	return count if names.is_empty() else count+"　"+"、".join(names)
 
 func _host_icon(button: Button, id: StringName) -> void:
 	var glyph := ICONS.host_texture(id)

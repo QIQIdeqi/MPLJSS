@@ -1,6 +1,16 @@
 extends RefCounted
 ## Rune events share the same PixelFX quads in the HD world and in the canvas arena.
 const ID := "quality_rune_fx"
+const PATH_SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
+const FLASH_SETTINGS := preload("res://scripts/settings/graphics.gd")
+# Authored PixelFX sheets. Each row gives the grid, cell scale and ground
+# contact line. Align the explosion to the victim's feet in both renderers.
+const BLASTS := {
+	"star":[preload("res://art/vfx/family/starfire/grenade_blast_24f.png"),6,Vector2(3.65,2.43),.85],
+	"tide":[preload("res://art/vfx/family/tide/acid_impact.png"),8,Vector2(2.55,1.79),.64],
+	"crystal":[preload("res://art/vfx/family/crystal/frost_nova.png"),8,Vector2(2.48,1.24),.71],
+	"aether":[preload("res://art/vfx/simple_family/mana_release.png"),6,Vector2(2.34,2.04),.56],
+}
 const SKILL_ART := preload("res://scripts/skills/quality_skill_fx.gd")
 const FLOW_RING := preload("res://art/vfx/family_traits/guard_ring.png")
 
@@ -37,6 +47,9 @@ static func render(p, delta: float) -> bool:
 	var progress := clampf(age / maxf(duration, 0.001), 0.0, 1.0)
 	var fade := 1.0 - smoothstep(0.58, 1.0, progress)
 	var shimmer := 0.4 + 0.13 * sin(age * 7.0)
+	if String(p.event_name).begins_with("path_"):
+		_path_effect(p,from,to,progress,fade,shimmer)
+		return true
 	match String(p.event_name):
 		"fusion_beam", "fusion_chain":
 			_fusion_stream(p, from, to, progress)
@@ -81,6 +94,32 @@ static func render(p, delta: float) -> bool:
 			if age < 0.20:
 				p.ground("wax_seal", 0.36, from, 2, Vector2.RIGHT * 29, Vector2.DOWN * 16,
 						Color(0.8, 0.70, 0.97, 1.0 - age / 0.20))
+		"rune_crack":
+			var pulse := 0.84 + 0.15 * cos(5.2 * age)
+			p.billboard("crystal_prism", shimmer, to, 36 + 2 * pulse, 16, 22, Color(0.71, 0.95, 1.0, pulse * fade))
+			p.ground("stone_fault", 0.46, to, 1, Vector2.RIGHT * 32, Vector2.DOWN * 17, Color(0.63, 0.95, 1.0, 0.76 * fade))
+		"rune_trace":
+			var width := 2.0 * float(state.radius)
+			var tint := Color("#a7eacf") if state.host == "sk_renewal_flask" else Color("#92d7e5")
+			tint.a = (1.0 - progress) * 0.27
+			p.ground("wax_seal", 0.4 + 0.28 * progress, from, 1, Vector2.RIGHT * width, Vector2.DOWN * width, tint)
+		"shatter", "spread", "retort", "rune_pull":
+			var pulling: bool = p.event_name == "rune_pull"
+			var crack: bool = p.event_name == "shatter"
+			var tint := Color("#b2f2fa")
+			if p.event_name == "retort":
+				tint = Color("#fbd899") if state.host == "sk_mica_armor" else Color("#b6fac5")
+			elif p.event_name == "spread":
+				tint = Color("#d2acf3")
+			tint.a = fade
+			var tip := from.lerp(to, smoothstep(0.0, 0.64, progress))
+			var tail := from.lerp(to, smoothstep(0.17, 0.98, progress))
+			var height := 3.0 if pulling else 14.0
+			_strand(p, "crystal_ray" if crack else "aether_filament", tail, tip, height, 9.0, 0.25 + progress * 0.48, tint)
+			if crack:
+				p.billboard("crystal_prism", shimmer, tip, height + 10.0 * sin(PI * progress), 13, 19, tint, progress * PI)
+			if progress > 0.34 and not pulling:
+				p.billboard("star_spark", (progress - 0.34) * 1.5, to, height, 32, 29, tint)
 		"pin":
 			var drive := 1.0 - smoothstep(0.0, 0.10, age)
 			p.ground("stone_fault", 0.48, to, 1.0, Vector2(33, 0), Vector2(0, 21), Color(0.73, 0.85, 1.0, fade))
@@ -152,6 +191,260 @@ static func _fusion_splash(p, center: Vector2, t: float) -> void:
 		else:
 			p.ground("star_trace", 0.23 + 0.60 * t, crest, 7 + 5 * sin(PI * t), direction * (radius * 0.4),
 					direction.orthogonal() * 12.0, tint)
+
+
+# PixelFX fragments follow the gameplay head. No duplicate tween to drift past a wall.
+static func _path_effect(p, a: Vector2, b: Vector2, t: float, fade: float, pulse: float) -> void:
+	var s: Dictionary = p.state
+	var host := String(s.get("dye",s.host))
+	var family := PATH_SKILLS.family(host)
+	var color: Color = PATH_SKILLS.COLORS.get(family,Color("#d6a3fc"))
+	var tint := Color(color.lightened(.25),fade)
+	var hot := Color(color.lightened(.72),fade)
+	var head := String({"star":"star_spark","tide":"distill_dew","crystal":"crystal_prism"}.get(family,"aether_knot"))
+	var sheet := "star_trace" if family == "star" else "aether_filament"
+	match String(p.event_name):
+		"path_flight":
+			if s.rune in ["rapid","volley"]:
+				_shot(p,a,family)
+				return
+			var pos: Vector2 = s.pos
+			var dir: Vector2 = s.dir
+			var width := float(s.get("width",8.0))
+			var lift := 15.0
+			var span := width * 4.8
+			if s.rune == "bounce":
+				lift += 11.0 * sin(PI * clampf(pos.distance_to(a) / maxf(a.distance_to(b),1.0),0,1))
+				span = 65.0
+			elif s.rune == "reversal":
+				tint = tint.lightened(.32)
+			var tail := pos - dir * minf(span,pos.distance_to(a))
+			_strand(p,sheet,tail,pos,lift,width * 1.65,pulse,tint)
+			if s.rune in ["pierce","reversal"]:
+				_strand(p,"aether_filament",tail,pos,lift+.2,width*.55,pulse,hot)
+			p.billboard(head,pulse,pos,lift,width * 2.6,width * 2.4,hot,dir.angle())
+		"path_impact":
+			if s.rune in ["rapid","volley"]:
+				_shot_contact(p,b,family,t)
+				return
+			p.billboard("star_impact" if family == "star" else "aether_knot",.08 + .86*t,b,13,42,37,tint)
+			p.billboard(head,.18 + .72*t,b,16,22,24,hot)
+		"path_mark":
+			p.billboard(head,pulse,b,26 + 2.0*sin(t * TAU),16,16,tint)
+		"path_jet":
+			var tip := a.lerp(b,smoothstep(0,.33,t))
+			_strand(p,sheet,a.lerp(b,smoothstep(.25,.94,t)),tip,9,21,.2 + .56*t,tint)
+			p.billboard(head,.15 + .7*t,tip,11,28,27,hot)
+		"path_heal":
+			p.billboard("aether_life",.15 + .72*t,a.lerp(b,t),15 + 27*sin(PI*t),23,29,Color(.64,1,.67,fade))
+		"path_burst":
+			_blast(p,b,family,t)
+		"path_orbit":
+			_orbit(p,family)
+		"path_release":
+			var speed := smoothstep(.0,1.0,t)
+			var at := a.lerp(b,speed) + Vector2(s.dir) * sin(t * PI) * minf(42.0,a.distance_to(b)*.36)
+			var heading := at.direction_to(b)
+			# Merge with the bead at the neck of the casting vessel before it drops.
+			var end_height := 52.0 if host == "sk_condensing_tube" else 24.0
+			_orbit_body(p,at,heading,lerpf(24.0,end_height,speed)+sin(PI*t)*12.0,1.0-smoothstep(.50,1.0,t))
+		"path_ring":
+			var axis := Vector2.from_angle(t * .6) * (float(s.radius) * 2.0 * (1.0-t))
+			p.ground_texture(FLOW_RING,a,6,axis,axis.orthogonal(),hot)
+
+# The side routes share a projectile silhouette with the cast but never play
+# another full cast. Use the palette before sampling so a small gel stays violet.
+static func _shot_sprite(p,attribute: String,key: String,phase: float,at: Vector2,
+		height: float,size: Vector2,angle: float,ink: Color) -> void:
+	var tex: Texture2D = p.PALETTE.texture_for(p._sheet(key),attribute)
+	var along: Vector3 = p._axis()*cos(angle)+p._down()*sin(angle)
+	var across: Vector3 = p._down()*cos(angle)-p._axis()*sin(angle)
+	p._textured_quad(tex,p._region(tex,phase),p._point(at,height),along*size.x,across*size.y,ink)
+
+static func _shot(p,origin: Vector2,family: String) -> void:
+	var s: Dictionary = p.state
+	var at: Vector2 = s.pos
+	var dir: Vector2 = s.dir
+	if dir.is_zero_approx():
+		return
+	var rapid: bool = s.rune=="rapid"
+	var travelled := at.distance_to(origin)
+	var remaining := float(s.get("length_left",at.distance_to(p.aim)))
+	var progress := travelled/maxf(travelled+remaining,1.0)
+	var index := int(s.get("phase_index",0))
+	var attribute: String = PATH_SKILLS.FAMILY_NAMES.get(family,"以太")
+	var phase := fposmod(float(p.time)*2.45+.16*absf(index),1.0)
+	var angle := float(p.CRYSTAL.optic_angle(p,dir))
+	# Leaving the hand as one tight fan avoids a white blob when firing six
+	# shots at once. A missed fan contracts only at the genuine end of travel.
+	var out := smoothstep(0,42,travelled)
+	var end := 1.0 if s.get("targeted",rapid) else smoothstep(0,48,remaining)
+	var size := lerpf(.66,1.0,out) * lerpf(.42,1.0,end) * (1.0 if rapid else .83)
+	var opacity := lerpf(.4,1.0,out) * end * (1.0 if rapid else .92)
+	var ink := Color(1,1,1,opacity)
+	var crowded := bool(s.get("crowded",false))
+	var tail := Color(1,1,1,opacity*(.54 if crowded else 1.0))
+	var tail_width := .68 if crowded else 1.0
+	var height := lerpf(23.0,17.0,progress)
+	# Alternating rise gives the repeated shots a cadence without letting
+	# their projected landing point stray from the moving victim.
+	if rapid:
+		height += sin(PI*progress)*(12.0 if index%2==1 else 5.0)
+	match String(s.host):
+		"sk_cinder_moths":
+			var frame := int(p.STAR.WING_BEAT[int(phase*p.STAR.WING_BEAT.size())])
+			var cell: Vector2 = p.SHEETS.star_moth.get_size()/p.GRID
+			p.billboard("star_spark",.025,at,height,36*size,34*size,Color(1,.63,.23,.46*tail.a))
+			_shot_sprite(p,attribute,"star_moth",(frame+.5)/24.0,at,height,cell*.67*size,dir.x*.32,ink)
+		"sk_thunder_salt":
+			_shot_sprite(p,attribute,"salt_charge",.05+.22*phase,at,height,Vector2(71,44)*size,angle,ink)
+		"sk_magnesium_ribbon":
+			_shot_sprite(p,attribute,"star_trace",phase,at-dir*17*size,height,Vector2(42,9*tail_width)*size,angle,Color(1,.56,.25,tail.a))
+			_shot_sprite(p,attribute,"star_lash",phase,at-dir*11*size,height,Vector2(53,23)*size,angle,ink)
+		"sk_carbon_paper":
+			_shot_sprite(p,attribute,"star_coal",phase,at-dir*9*size,height,Vector2(63,37)*size,angle,Color(1,1,1,opacity*(.82 if crowded else 1.0)))
+		"sk_furnace_lens":
+			_shot_sprite(p,attribute,"star_trace",phase,at-dir*31*size,height,Vector2(70,11*tail_width)*size,angle,tail)
+			_shot_sprite(p,attribute,"cast_glint",.04,at,height,Vector2(31,24)*size,angle,ink)
+		"sk_mithril_drop","sk_condensing_tube":
+			var squash := .1*sin(phase*TAU)
+			var scale := Vector2(1.0+squash,1.0-squash)
+			_shot_sprite(p,attribute,"water_jet",phase,at-dir*15*size,height,Vector2(35,13*tail_width)*size,angle+PI,tail)
+			_shot_sprite(p,attribute,"mercury_bead",phase,at,height,Vector2(32,32)*size*scale,angle,ink)
+		"sk_spirit_gel":
+			var stretch := 1.0+.12*sin(phase*TAU)
+			_shot_sprite(p,attribute,"aether_dose",phase,at-dir*16*size*stretch,height-2,Vector2(14,14)*size*tail_width,angle,tail)
+			_shot_sprite(p,attribute,"aether_dose",phase,at,height,Vector2(28*stretch,26/stretch)*size,angle,ink)
+		"sk_dual_chamber_needle":
+			var turn := travelled/18.0
+			for sign_value: float in [-1.0,1.0]:
+				var chamber := at-dir*13.0*size+dir.orthogonal()*sign_value*cos(turn)*4.0*size
+				var tint := Color(.77,.57,1,opacity) if sign_value<0 else ink
+				_shot_sprite(p,attribute,"aether_shuttle",.4,chamber,height+sign_value*sin(turn)*4.0*size,
+					Vector2(39,16)*size,angle+PI,tint)
+		"sk_soul_needle":
+			var final := bool(s.get("finisher",false))
+			var shaft := Vector2(47,22) if final else Vector2(40,17)
+			_shot_sprite(p,attribute,"aether_filament",phase,at-dir*24.0*size,height,Vector2(41,12*tail_width)*size,
+				angle,Color(.69,.39,.98,tail.a))
+			_shot_sprite(p,attribute,"aether_shuttle",.38,at-dir*10*size,height,shaft*size,angle+PI,ink)
+			var point := Vector2(51,46) if final else Vector2(32,27)
+			_shot_sprite(p,attribute,"cast_glint",.04,at,height,point*size,angle,ink)
+		_: # Magic bolt
+			_shot_sprite(p,attribute,"mana_wisp",phase,at,height,Vector2(43,43)*size*tail_width,angle,tail)
+			_shot_sprite(p,attribute,"aether_dose",phase,at,height,Vector2(18,18)*size,angle,ink)
+
+static func _shot_contact(p,at: Vector2,family: String,t: float) -> void:
+	var attribute: String = PATH_SKILLS.FAMILY_NAMES.get(family,"以太")
+	var angle := float(p.CRYSTAL.optic_angle(p,p.state.dir))
+	var ink := Color(1,1,1,.9*(1.0-smoothstep(.52,1.0,t)))
+	if family=="tide":
+		_shot_sprite(p,attribute,"water_crown",.08+.8*t,at,14,Vector2(39,25),0,ink)
+	elif p.state.host=="sk_spirit_gel":
+		_shot_sprite(p,attribute,"aether_dose",t,at,16-7*t,Vector2(20+18*t,19-10*t),angle,ink)
+	else:
+		_shot_sprite(p,attribute,"contact_spark",.04+.8*t,at,17,Vector2(45,33),angle,ink)
+
+static func _blast(p,at: Vector2,family: String,t: float) -> void:
+	var s: Dictionary = p.state
+	if not s.has("low_flash"):
+		var owner: Node = p.world if p.world != null else p.canvas
+		s.low_flash = is_instance_valid(owner) and owner.is_inside_tree() and FLASH_SETTINGS.workshop_low_flash(owner.get_node_or_null("/root/GameSettings"))
+	var radius := float(s.radius)
+	var data: Array = BLASTS.get(family,BLASTS.aether)
+	var tex: Texture2D = data[0]
+	var cols := int(data[1])
+	var grid := Vector2i(cols,24/cols)
+	var cell := tex.get_size()/Vector2(grid)
+	# The first pulse expands into the full hit area. The rank-III aftershock
+	# starts at the former edge; it never replays the central explosion.
+	var spread := smoothstep(0,.35,t)
+	var width := radius * 2.0 * (lerpf(.8,1.0,spread) if s.rim else lerpf(.24,1.0,spread))
+	var plate: Texture2D = p.PALETTE.texture_for(p._sheet("contact_burst"),PATH_SKILLS.FAMILY_NAMES.get(family,"以太"))
+	var flash := .31 if s.low_flash else .58
+	var ink := Color(1,1,1,flash * (1.0-smoothstep(.32,.86,t)))
+	p._textured_quad(plate,p._region(plate,.14+.41*t),p._point(at,2),p._ground(Vector2.RIGHT*width*1.8),
+		p._ground(Vector2.DOWN*width*1.18),ink)
+	if s.rim:
+		return
+	var frame := mini(23,floori(24.0*t))
+	var region := Rect2(Vector2(frame%cols,floori(float(frame)/cols))*cell,cell)
+	var extent: Vector2 = data[2] * radius * lerpf(.72,1.0,spread)
+	var center: Vector3 = p._point(at,4.0) - p._down()*extent.y*(float(data[3])-.5)
+	var alpha := (1.0 - smoothstep(.62,1.0,t)) * (.69 if s.low_flash else .95)
+	p._textured_quad(tex,region,center,p._axis()*extent.x,p._down()*extent.y,Color(1,1,1,alpha),grid)
+
+static func _orbit(p,family: String) -> void:
+	var s: Dictionary = p.state
+	var height := 22.0 if s.host == "magic_bolt" else 24.0
+	var fade := 1.0-smoothstep(float(s.seconds),float(s.duration),float(p.time))
+	var ribbon: String = {"star":"star_trace","tide":"water_jet","crystal":"crystal_ray"}.get(family,"aether_filament")
+	var attribute: String = PATH_SKILLS.FAMILY_NAMES.get(family,"以太")
+	var sheet: Texture2D = p.PALETTE.texture_for(p._sheet(ribbon),attribute)
+	var tint: Color = p.PALETTE.main_color(attribute)
+	_ribbon_arc(p,s.samples,sheet,height,Color(tint.lightened(.58),.92*fade))
+	if s.phase < 1.0:
+		var glint: Texture2D = p.PALETTE.texture_for(p._sheet("cast_glint"),attribute)
+		p._textured_quad(glint,p._region(glint,.05+.14*s.phase),p._point(s.pos,height),
+			p._axis()*47.0,p._down()*47.0,Color(1,1,1,.58))
+		if not s.body_active:
+			_orbit_body(p,s.pos,s.dir,height,fade)
+
+# Wrap one PixelFX frame over the most recent arc of the actual flight.
+# Shared edges keep the strip continuous at high speeds and reduce draw calls.
+static func _ribbon_arc(p,samples: Array,sheet: Texture2D,height: float,ink: Color,span:=158.0,half_width:=13.0) -> void:
+	if samples.size()<2:
+		return
+	var frame: Rect2 = p._region(sheet,fposmod(p.time*1.8,1.0))
+	var vertices := PackedVector2Array()
+	var uv := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var heights := PackedFloat32Array()
+	var length := 0.0
+	var previous: Vector2 = samples[-1]
+	for i in range(samples.size()-1,-1,-1):
+		var at: Vector2 = samples[i]
+		var step := at.distance_to(previous)
+		if length+step>span:
+			at = previous.move_toward(at,span-length)
+		length = minf(span,length+step)
+		var strength := 1.0-length/span
+		var direction := Vector2(samples[maxi(i-1,0)]).direction_to(previous)
+		var edge := direction.orthogonal() * (1.2+half_width*strength)
+		var j := vertices.size()
+		vertices.append(at-edge)
+		vertices.append(at+edge)
+		heights.append(height)
+		heights.append(height)
+		var u := .04+.76*strength
+		uv.append(frame.position+frame.size*Vector2(u,.03))
+		uv.append(frame.position+frame.size*Vector2(u,.97))
+		if j>0:
+			indices.append_array(PackedInt32Array([j-2,j-1,j,j,j-1,j+1]))
+		if length>=span:
+			break
+		previous = at
+	p._draw_clipped(sheet,vertices,uv,indices,heights,ink)
+
+static func _orbit_body(p,at: Vector2,dir: Vector2,height: float,opacity: float) -> void:
+	var phase := fposmod(float(p.time)*2.6,1.0)
+	var ink := Color(1,1,1,opacity)
+	match String(p.state.host):
+		"sk_cinder_moths":
+			var frame := int(p.STAR.WING_BEAT[int(phase*p.STAR.WING_BEAT.size())])
+			var cell: Vector2 = p.SHEETS.star_moth.get_size()/p.GRID
+			p.billboard("star_spark",.025,at,height,60,50,Color(1,.63,.23,.50*opacity),dir.x*.32)
+			p.billboard("star_moth",(frame+.5)/24.0,at,height,cell.x*1.15,cell.y*1.15,ink,dir.x*.32)
+		"sk_quartz_reed":
+			SKILL_ART._quartz(p,at,dir,height,33.0,16.0,ink)
+		"sk_condensing_tube","sk_mithril_drop":
+			p.billboard("mercury_bead",.16+.66*phase,at,height,34,34,ink)
+			p.billboard("water_bead",.25+.48*phase,at,height,14,17,ink)
+		"sk_soul_needle":
+			_strand(p,"aether_shuttle",at-dir*22.0,at+dir*14.0,height,16,.47,ink)
+		_:
+			p.billboard("mana_wisp",phase,at,height,59,59,ink)
+			p.billboard("aether_dose",.32+phase*.35,at,height,22,23,ink)
 
 
 static func _strand(p, sheet: String, from: Vector2, to: Vector2, lift: float,
@@ -233,12 +526,33 @@ static func _stored_heal(p, at: Vector2, t: float, pay: bool) -> void:
 		p.billboard("aether_life", 0.13 + 0.67 * received, at, 23 + 9 * received, 31, 29, Color(1, 1, 1, fade))
 
 
+static func _gather(p,at: Vector2,axis: Vector2,radius: float,host: String,t: float) -> void:
+	var fold := smoothstep(.04,.98,t)
+	var opacity := smoothstep(0,.19,t)*(1.0-smoothstep(.84,1.0,t))
+	if opacity<=.005:
+		return
+	var family := PATH_SKILLS.family(host)
+	var attribute: String = PATH_SKILLS.FAMILY_NAMES.get(family,"以太")
+	var key: String = {"star":"star_trace","crystal":"crystal_ray","tide":"water_jet"}.get(family,"aether_filament")
+	var sheet: Texture2D = p.PALETTE.texture_for(p._sheet(key),attribute)
+	var tint: Color = p.PALETTE.main_color(attribute)
+	for sign_value: float in [-1.0,1.0]:
+		var arc := []
+		for i in 10:
+			var u := i/9.0
+			var travel := lerpf(maxf(0.0,fold-.37),minf(1.0,fold+.13),u)
+			var offset := axis.orthogonal()*sign_value*radius*(1.0-travel)
+			arc.append(at+offset-axis*(radius*.32*sin(PI*travel)))
+		_ribbon_arc(p,arc,sheet,15.0,Color(tint.lightened(.60),.86*opacity),radius*.55,8.0)
+
 static func _focus(p, from: Vector2, to: Vector2, t: float, hit: bool) -> void:
 	var dir: Vector2 = p.forward if hit else from.direction_to(to)
 	if dir.is_zero_approx():
 		dir = Vector2.RIGHT
 	var side := dir.orthogonal()
 	var host := String(p.state.get("host", ""))
+	if not hit and float(p.state.get("gather_radius",0))>0:
+		_gather(p,to,dir,p.state.gather_radius,host,t)
 	var fade := 1.0 - smoothstep(0.50, 1.0, t)
 	var phase := 0.25 + 0.42 * t
 	if host == SKILL_ART.SPARK:
@@ -250,6 +564,9 @@ static func _focus(p, from: Vector2, to: Vector2, t: float, hit: bool) -> void:
 	if host == "sk_carbon_paper":
 		_focused_jet(p, from, to, dir, t, hit)
 		return
+	if host == "sk_furnace_lens":
+		_focused_lens(p,from,to,dir,t,hit)
+		return
 	if host == "sk_iceland_prism":
 		p.CRYSTAL.focused_prism(p, from, to, t, hit)
 		return
@@ -260,16 +577,18 @@ static func _focus(p, from: Vector2, to: Vector2, t: float, hit: bool) -> void:
 		if t < 0.42:
 			p.water_lash(from, from.direction_to(to), from.distance_to(to), 12.0, 1.0,
 					0.0, t * 1.6, maxf(0.0, p.time - 0.05))
-	var ray := "crystal_ray"
-	var marker := "crystal_prism"
-	var spark := "crystal_splinter"
-	var width := 7.0
-	if host == "sk_wash_bottle":
-		spark = "water_crown"
+	var family := PATH_SKILLS.family(host)
+	var attribute: String = PATH_SKILLS.FAMILY_NAMES.get(family,"以太")
+	var ray: String = {"star":"star_trace","tide":"water_jet","crystal":"crystal_ray"}.get(family,"aether_filament")
+	var marker: String = {"star":"star_spark","tide":"water_bead","crystal":"crystal_prism"}.get(family,"aether_dose")
+	var spark: String = {"star":"star_impact","tide":"water_crown","crystal":"crystal_splinter"}.get(family,"aether_knot")
+	var width := 8.0
 	if hit:
 		var shock := sin(PI * smoothstep(0.0, 0.68, t))
-		p.billboard(spark, 0.14 + 0.66 * t, to, 13, 38 + 12 * shock, 34 + 8 * shock, Color(1, 1, 1, fade))
-		var chip := "water_bead" if host == "sk_wash_bottle" else "crystal_splinter"
+		if host=="sk_thunder_salt":
+			_shot_sprite(p,attribute,"salt_arc",t,to,51,Vector2(93,121),0,Color(1,1,1,fade))
+		_shot_sprite(p,attribute,spark,.14+.66*t,to,13,Vector2(43+12*shock,39+8*shock),0,Color(1,1,1,fade))
+		var chip: String = {"star":"star_burn","tide":"water_bead","crystal":"crystal_splinter"}.get(family,"aether_shuttle")
 		for sign_value: float in [-1.0, 1.0]:
 			var splash := dir.rotated(sign_value * 0.58)
 			var ejected := to + splash * (5.0 + 17.0 * ease(t, 0.6))
@@ -281,7 +600,7 @@ static func _focus(p, from: Vector2, to: Vector2, t: float, hit: bool) -> void:
 	var mouth := to - dir * reach
 	var neck := mouth.lerp(to, 0.42)
 	var aperture := (1.0 - smoothstep(0.39, 0.96, t)) * minf(22.0, reach * 0.36)
-	p.billboard(marker, 0.4, mouth, 15, 20 + 4 * sin(PI * t), 23)
+	_shot_sprite(p,attribute,marker,.4,mouth,15,Vector2(25+4*sin(PI*t),25),0,Color.WHITE)
 	for i: float in [-1.0, 0.0, 1.0]:
 		var start := mouth + side * i * aperture
 		var front := start.lerp(neck, 0.12 + 0.88 * smoothstep(0.0, 0.44, t))
@@ -290,8 +609,42 @@ static func _focus(p, from: Vector2, to: Vector2, t: float, hit: bool) -> void:
 		var flight := smoothstep(0.42, 1.0, t)
 		var tip := neck.lerp(to, flight)
 		_strand(p, ray, neck, tip, 14, width * (0.85 + 0.35 * sin(PI * flight)), phase, Color.WHITE)
-		p.billboard("crystal_prism", 0.35 + 0.22 * flight,
-				tip, 14, 16, 16)
+		var angle := float(p.CRYSTAL.optic_angle(p,dir))
+		match host:
+			"sk_cinder_moths":
+				var frame := int(p.STAR.WING_BEAT[mini(p.STAR.WING_BEAT.size()-1,int(t*p.STAR.WING_BEAT.size()))])
+				var cell: Vector2 = p.SHEETS.star_moth.get_size()/p.GRID
+				_shot_sprite(p,attribute,"star_moth",(frame+.5)/24.0,tip,19,cell*1.18,dir.x*.4,Color.WHITE)
+			"sk_thunder_salt":
+				_shot_sprite(p,attribute,"salt_charge",.12+.14*flight,tip,17,Vector2(72,52),angle,Color.WHITE)
+			"sk_soul_needle":
+				_shot_sprite(p,attribute,"aether_shuttle",.4,tip-dir*11,16,Vector2(48,21),angle+PI,Color.WHITE)
+			"sk_spirit_gel":
+				_shot_sprite(p,attribute,"aether_dose",flight,tip,16,Vector2(46,39),angle,Color.WHITE)
+			_:
+				_shot_sprite(p,attribute,marker,.35+.22*flight,tip,14,Vector2(23,23),0,Color.WHITE)
+
+static func _focused_lens(p,source: Vector2,at: Vector2,dir: Vector2,t: float,hit: bool) -> void:
+	var height: float = p.CRYSTAL.OPTIC_HEIGHT
+	if hit:
+		var ink := Color(1,.91,.75,1.0-smoothstep(.42,1.0,t))
+		p.billboard("star_impact",.07+.79*t,at,height,67,49,ink)
+		return
+	var axis := float(p.CRYSTAL.optic_angle(p,dir))
+	var along: Vector3 = p._axis()*cos(axis)+p._down()*sin(axis)
+	var across: Vector3 = p._down()*cos(axis)-p._axis()*sin(axis)
+	var start := source+dir*minf(42.0,source.distance_to(at)*.5)
+	var hub: Vector3 = p._point(start,height)
+	var open := smoothstep(0,.42,t)
+	var spin := -1.12*(1.0-open)
+	var diameter := 32.0+20.0*open-12.0*smoothstep(.58,1.0,t)
+	var x := along*diameter*.79
+	var y := across*diameter
+	p._fire_seal(hub,x*cos(spin)+y*sin(spin),y*cos(spin)-x*sin(spin),open)
+	if t>.26:
+		var tip := start.lerp(at,smoothstep(.26,.98,t))
+		p.CRYSTAL.pulse_beam(p,"star_trace",start,tip,14.0,.12*t,Color("#ec5423"))
+		p.billboard("star_spark",.02+.11*t,tip,height,47,37)
 
 
 static func _focused_jet(p, from: Vector2, at: Vector2, dir: Vector2, t: float, hit: bool) -> void:

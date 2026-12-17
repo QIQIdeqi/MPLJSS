@@ -30,6 +30,14 @@ var refined := false
 var reforged := false
 var reforge_cache := {}
 var reforge_inputs: Array = []
+var draft_count := 0
+var partner_seen := false
+var partner_misses := 0
+var latest_host := ""
+
+const SHAPE_RUNES := ["pierce","bounce","reversal","follow","orbit","decoy","pull","push_distance"]
+const PLAY_RUNES := SHAPE_RUNES + ["split","rapid","volley","kill_chain","spread","burst","shatter","retort",
+	"link","overflow","pin","imbue","slowfield","focus","trap","store","reserve_damage"]
 
 func _init() -> void:
 	slots["magic_bolt"] = _empty_slots("magic_bolt")
@@ -201,12 +209,12 @@ func prioritize_earned_rewards(actor_level: int) -> void:
 		queue.append(queue.pop_front())
 		changed.emit()
 
-func _draw_one(pool: Array) -> String:
+func _draw_one(pool: Array, weights_by_rune: Dictionary = {}) -> String:
 	var weights := []
 	var total := 0.0
 	for rune in pool:
-		var weight := 1.0
-		if rune in SPECIAL and not specialization.is_empty():
+		var weight := float(weights_by_rune.get(rune,1.0))
+		if weights_by_rune.is_empty() and rune in SPECIAL and not specialization.is_empty():
 			for action in targets(rune):
 				var family := CHART.family(action.host)
 				if family == specialization or CHART.FAMILY_NAMES.get(family,"")==specialization:
@@ -221,34 +229,124 @@ func _draw_one(pool: Array) -> String:
 			return pool[index]
 	return pool.back()
 
-func _deal(avoid: Array = [], excluded := "") -> Array:
+func _effective_host(host: String) -> String:
+	return borrowed_skill if host == borrowed_owner and not borrowed_skill.is_empty() else host
+
+# Check what would actually survive the proposed swap, including temporary catalyst compatibility.
+func _partner_at(rune: String, host: String, replacing: String) -> Dictionary:
+	var live := _effective_host(host)
+	if not supports(live,rune):
+		return {}
+	for uid in slots[host]:
+		if uid == "" or uid == replacing:
+			continue
+		var other: String = instances[uid].rune
+		var hint := pair_hint(rune,other)
+		if not hint.is_empty() and supports(live,other):
+			return {"host":host,"mate":NAMES[other],"hint":hint,"swap":replacing}
+	if rune not in ["imbue","shatter","gather","extract"]:
+		return {}
+	for candidate in hosts:
+		if candidate == host:
+			continue
+		var source := _effective_host(candidate)
+		if rune == "imbue" and source in WHITELIST.zone_time:
+			return {"host":host,"mate":host_name(source),"hint":"穿过药区，命中时带出药性。","swap":replacing}
+		if rune == "shatter" and source not in NO_DAMAGE:
+			return {"host":host,"mate":host_name(source),"hint":"攻击带裂痕的敌人，打出碎片。","swap":replacing}
+		var complement := "extract" if rune == "gather" else "gather"
+		if rune in ["gather","extract"] and not _uid(source,complement).is_empty():
+			return {"host":host,"mate":NAMES[complement],"hint":"%s协作，摄取经验球推进萃能冷却。"%host_name(source),"swap":replacing}
+	return {}
+
+func partner_for(rune: String, host := "", replacing := "", equipped := false) -> Dictionary:
+	if equipped:
+		return _partner_at(rune,host,"") if host in hosts else {}
+	var best := {}
+	for action in targets(rune):
+		if (host!="" and action.host!=host) or (replacing!="" and action.old!=replacing) or action.kind=="upgrade":
+			continue
+		var link := _partner_at(rune,action.host,action.old)
+		if link.is_empty():
+			continue
+		if action.host == latest_host:
+			return link
+		if best.is_empty() or (best.swap != "" and action.old == ""):
+			best = link
+	return best
+
+func _pick(pool: Array, avoid: Array, selected: Array, weights: Dictionary = {}) -> String:
+	var legal := pool.filter(func(r): return r not in selected)
+	if legal.is_empty():
+		return ""
+	var fresh := legal.filter(func(r): return r not in avoid)
+	return _draw_one(fresh if not fresh.is_empty() else legal,weights)
+
+func _want_partner() -> bool:
+	return not partner_seen or partner_misses >= 2 or random.randf() < 0.60
+
+func _deal(avoid: Array = [], excluded := "", first := false, partners: Dictionary = {}) -> Array:
 	var primary := []
 	var swaps := []
 	var offers := []
+	var upgrades := []
 	for rune in GENERAL+SPECIAL:
 		if rune == excluded:
 			continue
 		var choices := targets(rune)
 		if choices.is_empty():
 			continue
+		if choices.any(func(a): return a.kind=="upgrade"):
+			upgrades.append(rune)
 		if choices.any(func(a): return a.kind!="swap"):
 			primary.append(rune)
 		else:
 			swaps.append(rune)
-	for category in [GENERAL,SPECIAL,GENERAL+SPECIAL]:
-		var pool := primary.filter(func(r): return category.has(r) and not offers.has(r))
-		var fresh := pool.filter(func(r): return not avoid.has(r))
-		if not pool.is_empty():
-			offers.append(_draw_one(fresh if not fresh.is_empty() else pool))
+		if not first:
+			var link := partner_for(rune)
+			if not link.is_empty():
+				partners[rune] = 2 if link.host == latest_host else 1
+	# A refresh must not repeat a sole partner from the previous hand when three fresh choices exist.
+	var fresh := primary.filter(func(r): return r not in avoid)
+	if not avoid.is_empty() and fresh.size()>=3:
+		primary = fresh
+		for rune in avoid:
+			partners.erase(rune)
+	var pool := primary if not primary.is_empty() else swaps
+	var visible: Array = SHAPE_RUNES if first else PLAY_RUNES
+	var lead := _pick(pool.filter(func(r): return r in visible),avoid,offers)
+	if lead.is_empty():
+		lead = _pick(pool.filter(func(r): return r in PLAY_RUNES),avoid,offers)
+	if not lead.is_empty():
+		offers.append(lead)
+	var second := ""
+	if first:
+		second = _pick(pool.filter(func(r): return r in GENERAL),avoid,offers)
+	elif not partners.has(lead):
+		if not partners.is_empty() and _want_partner():
+			var linked := partners.keys().filter(func(r): return r in primary)
+			second = _pick(linked if not linked.is_empty() else partners.keys(),avoid,offers,partners)
+		elif partners.is_empty():
+			second = _pick(pool.filter(func(r): return r in PLAY_RUNES or r in upgrades),avoid,offers)
+	if not second.is_empty():
+		offers.append(second)
 	while offers.size()<3:
-		var pool := primary.filter(func(r): return not offers.has(r))
-		if pool.is_empty():
-			pool = swaps.filter(func(r): return not offers.has(r))
-		if pool.is_empty():
+		var next := _pick(primary,avoid,offers)
+		if next.is_empty():
+			next = _pick(swaps,avoid,offers)
+		if next.is_empty():
 			break
-		var fresh := pool.filter(func(r): return not avoid.has(r))
-		offers.append(_draw_one(fresh if not fresh.is_empty() else pool))
+		offers.append(next)
 	return offers
+
+func _record_offer(offers: Array, partners: Dictionary, count_miss: bool) -> void:
+	if partners.is_empty():
+		return
+	if offers.any(func(r): return partners.has(r)):
+		partner_seen = true
+		partner_misses = 0
+	elif count_miss:
+		partner_misses = mini(2,partner_misses+1)
 
 func reward_level(key: String) -> int:
 	if not key.contains(":level:"):
@@ -296,6 +394,7 @@ func current_offers() -> Array:
 	var level := reward_level(q.id)
 	var excluded := sealed_type if level > 0 else ""
 	var offers: Array = q.offers.filter(func(r): return r != excluded and not targets(r).is_empty())
+	var partners := {}
 	var changed_offer := false
 	if introductory and level == 2 and not q.revealed and offers.is_empty() and fixed_rune.is_empty():
 		for key in ["area_up","pierce","quick","damage_up"]:
@@ -305,7 +404,7 @@ func current_offers() -> Array:
 	if offers.size()<3:
 		var state_before := random.state
 		var size_before := offers.size()
-		for r in _deal(offers,excluded):
+		for r in _deal(offers,excluded,draft_count==0,partners):
 			if r not in offers and offers.size()<3:
 				offers.append(r)
 		if offers.size() == size_before:
@@ -321,6 +420,8 @@ func current_offers() -> Array:
 			if not eligible.is_empty():
 				q.furnace = _draw_one(eligible)
 				furnace_pending = false
+		_record_offer(offers,partners,true)
+		draft_count += 1
 		q.revealed = true
 		changed_offer = true
 	elif offers != q.offers:
@@ -357,13 +458,15 @@ func refresh(expected_key := "", expected_revision := -1) -> bool:
 	if expected_revision >= 0 and expected_revision != offer_revision():
 		return false
 	var state_before := random.state
-	var fresh := _deal(previous,sealed_type)
+	var partners := {}
+	var fresh := _deal(previous,sealed_type,false,partners)
 	if fresh.is_empty() or fresh.all(func(r): return r in previous):
 		var alternatives := compass_choices(previous)
 		if alternatives.is_empty() or fresh.is_empty():
 			random.state = state_before
 			return false
 		fresh[fresh.size()-1] = _draw_one(alternatives)
+	_record_offer(fresh,partners,false)
 	queue[0].offers = fresh
 	queue[0].revision = offer_revision()+1
 	queue[0].fixed = ""
@@ -384,6 +487,8 @@ func seal(key: String, rune: String, expected_revision := -1) -> bool:
 	var q: Dictionary = queue[0]
 	var index: int = q.offers.find(rune)
 	q.offers[index] = _draw_one(compass_choices(q.offers))
+	if not partner_for(q.offers[index]).is_empty():
+		_record_offer(q.offers,{q.offers[index]:1},false)
 	q.revision = offer_revision()+1
 	sealed_type = rune
 	if q.get("fixed","") == rune:
@@ -509,6 +614,8 @@ func claim(key: String, rune: String, host: String, index: int, expected_old: St
 				_unbind(host,index)
 			slots[host][index] = uid
 		receipts[key] = {"host":host,"rune":rune,"level":action.level}
+		if action.kind != "upgrade":
+			latest_host = host
 		queue.pop_front()
 		changed.emit()
 		return true
@@ -552,17 +659,91 @@ func relocate(uid: String, host: String, index: int) -> bool:
 		if slots[host][index] != "":
 			_unbind(host,index)
 		slots[host][index] = uid
+		if source != host:
+			latest_host = host
 	changed.emit()
 	return true
 
 func snapshot() -> Dictionary:
-	return {"version":3,"talents":talent_ranks.duplicate(),"configured":talent_configured,"ten":ten_bolt_slots,
+	return {"version":4,"talents":talent_ranks.duplicate(),"configured":talent_configured,"ten":ten_bolt_slots,
+		"draft_count":draft_count,"partner_seen":partner_seen,"partner_misses":partner_misses,"latest_host":latest_host,
 		"fixed":fixed_rune,"furnace":furnace_pending,"sealed":sealed_type,"refined":refined,"reforged":reforged,
 		"forge_cache":reforge_cache.duplicate(true),"forge_inputs":reforge_inputs.duplicate(),"slots":slots.duplicate(true),"items":instances.duplicate(true),"next":next_item,
 		"queue":queue.duplicate(true),"receipts":receipts.duplicate(true),"refresh":refresh_left,"rng":str(random.state),
 		"marks":marks.duplicate(true),"spent":spent.duplicate(true),"spec":specialization,"weight":specialization_weight}
 
+# Migrate the removed rune by instance, preserving slot, rank, receipts and draw RNG.
+# Pick a different compatible alternative if the preferred one is already mounted.
+func _replacement(host: String, avoid: Array) -> String:
+	for replacement in ["crit_chance","stride","quick","film","gather","slowfield","link","extract","concentrate","split","overflow"]:
+		if replacement not in avoid and supports(host,replacement):
+			return replacement
+	return "stride"
+
+func _migrate_trail(original: Dictionary) -> Dictionary:
+	var data := original.duplicate(true)
+	var items = data.get("items",{})
+	var saved_slots = data.get("slots",{})
+	var mounted := {}
+	var converted := {}
+	if saved_slots is Dictionary:
+		for host in saved_slots:
+			if saved_slots[host] is Array:
+				for uid in saved_slots[host]:
+					mounted[str(uid)] = str(host)
+	if items is Dictionary:
+		for uid in items:
+			var item = items[uid]
+			if not item is Dictionary or item.get("rune","")!="trail":
+				continue
+			var host: String = mounted.get(str(uid),"magic_bolt")
+			var avoid := []
+			for other in mounted:
+				if mounted[other]==host and items.get(other) is Dictionary:
+					avoid.append(items[other].get("rune",""))
+			item.rune = _replacement(host,avoid)
+			converted[str(uid)] = item.rune
+			for section in ["marks","spent"]:
+				if data.get(section) is Dictionary:
+					data[section].erase(uid)
+	if data.get("receipts") is Dictionary:
+		for receipt in data.receipts.values():
+			if receipt is Dictionary and receipt.get("rune")=="trail":
+				var host := str(receipt.get("host","magic_bolt"))
+				receipt.rune = converted.get(str(receipt.get("uid","")),_replacement(host,[]))
+	if data.get("sealed")=="trail":
+		data.sealed = ""
+	if data.get("fixed")=="trail":
+		data.fixed = "crit_chance"
+	if data.get("queue") is Array:
+		for row in data.queue:
+			if not row is Dictionary or not row.get("offers") is Array:
+				continue
+			var replacement := _replacement("magic_bolt",row.offers)
+			for i in row.offers.size():
+				if row.offers[i]=="trail":
+					row.offers[i]=replacement
+			for flag in ["fixed","furnace"]:
+				if row.get(flag)=="trail":
+					row[flag] = replacement
+	if data.get("forge_cache") is Dictionary:
+		for key in data.forge_cache:
+			var choices = data.forge_cache[key]
+			if not choices is Array:
+				continue
+			var avoid: Array = choices.duplicate()
+			if items is Dictionary:
+				for uid in str(key).split("/"):
+					if items.get(uid) is Dictionary:
+						avoid.append(items[uid].get("rune",""))
+			for i in choices.size():
+				if choices[i]=="trail":
+					choices[i]=_replacement("magic_bolt",avoid)
+	return data
+
 func restore(data: Dictionary) -> void:
+	if int(data.get("version",0))<4:
+		data = _migrate_trail(data)
 	talent_ranks = data.get("talents",{}).duplicate() if data.get("talents") is Dictionary else {}
 	talent_configured = data.get("configured",false)
 	ten_bolt_slots = data.get("ten",false) and has_talent("c9")
@@ -592,14 +773,20 @@ func restore(data: Dictionary) -> void:
 			if not supports(host,"split") or not saved_slots[key] is Array:
 				continue
 			slots[host] = _empty_slots(host)
-			for index in mini(slots[host].size(),saved_slots[key].size()):
+			# Keep existing positions. Old extra sockets fill vacancies in order,
+			# and unbound instances remain available through reserve_ids().
+			var row: Array = slots[host]
+			for index in saved_slots[key].size():
+				var target: int = index if index < row.size() else row.find("")
+				if target < 0:
+					break
 				var uid := str(saved_slots[key][index])
 				if not instances.has(uid) or equipped.has(uid):
 					continue
 				var rune: String = instances[uid].rune
-				if index not in _supported_slots(host,rune) or not _uid(host,rune).is_empty():
+				if target not in _supported_slots(host,rune) or not _uid(host,rune).is_empty():
 					continue
-				slots[host][index] = uid
+				row[target] = uid
 				equipped[uid] = true
 	for host in hosts:
 		if not slots.has(host):
@@ -629,6 +816,11 @@ func restore(data: Dictionary) -> void:
 			marks.erase(uid)
 	spent = data.spent.duplicate(true) if data.get("spent") is Dictionary else {}
 	refresh_left = maxi(0,int(data.get("refresh",0)))
+	var legacy_progress := 1 if not receipts.is_empty() or queue.any(func(q): return q.revealed) else 0
+	draft_count = maxi(0,int(data.get("draft_count",legacy_progress)))
+	partner_seen = bool(data.get("partner_seen",false))
+	partner_misses = clampi(int(data.get("partner_misses",0)),0,2)
+	latest_host = str(data.get("latest_host",""))
 	specialization = "" if talent_configured else str(data.get("spec",""))
 	specialization_weight = 1.0 if talent_configured else float(data.get("weight",1))
 	if data.has("rng"):

@@ -7,6 +7,7 @@ signal reaction_requested
 const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
+const RUNE_TEXT := preload("res://ui/combat/rune_text.gd")
 const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const LIGHT := preload("res://ui/combat/apothecary_light.gd")
 const FLASK := preload("res://ui/combat/resonance_flask.gd")
@@ -16,6 +17,9 @@ const TRACE := preload("res://art/vfx/eleven/sheets/star_trace.png")
 const STEP := 57.0
 const ORB := 5
 const BOLT := 6
+const SOCKETS := RUNES.SOCKET_COUNT
+const SOCKET_CENTER := (SOCKETS-1)*.5
+const SOCKET_STEP := 36.0
 const ROW_Y := 250.0
 const GOLD := Color("#ffdfa0")
 const INK := Color("#f8eaca")
@@ -50,7 +54,6 @@ var _clock := 0.0
 var _hover_age := 0.0
 var _charge := 0.0
 var _recipe := {}
-var _tiers := RegEx.new()
 var _first_x := 0.0
 var _orb_x := 0.0
 var _window := false
@@ -58,7 +61,6 @@ var _window := false
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_tiers.compile(r"([0-9.]+)／([0-9.]+)／([0-9.]+)")
 	for i in ORB:
 		var flow := ColorRect.new()
 		flow.name = "Stream%d" % i
@@ -72,7 +74,7 @@ func _ready() -> void:
 		add_child(flow)
 		_streams.append(flow)
 		_bottle_hits.append(_hit("BottleHit%d"%i, i, -1))
-		for j in 5:
+		for j in SOCKETS:
 			_rune_hits.append(_hit("RuneHit%d_%d"%[i,j], i, j))
 	_orb_hit = _hit("OrbHit", ORB, -1)
 	_caption_hit = _hit("CaptionHit", ORB, -1)
@@ -127,8 +129,8 @@ func _layout() -> void:
 	for i in ORB:
 		_bottle_hits[i].visible = i < n
 		_place(_bottle_hits[i],bottle_rect(i))
-		for j in 5:
-			_place(_rune_hits[5*i+j],rune_rect(i,j))
+		for j in SOCKETS:
+			_place(_rune_hits[SOCKETS*i+j],rune_rect(i,j))
 		var flow := _streams[i]
 		flow.size = Vector2(STEP if i<4 else 77,32)
 		flow.position = _center(i) - Vector2(0,16)
@@ -154,8 +156,12 @@ func bottle_rect(i: int) -> Rect2:
 	return Rect2(_center(i)-Vector2(28,25),Vector2(56,54))
 
 func rune_rect(i: int, j: int) -> Rect2:
-	var slot := j-2
-	return Rect2(_focus(i)+Vector2(slot*32-16,72.0-1.45*slot*slot),Vector2(32,32))
+	if j<0 or j>=SOCKETS:
+		return Rect2()
+	var slot := j-SOCKET_CENTER
+	var center := _focus(i)+Vector2(slot*SOCKET_STEP,88.0-2.0*slot*slot)
+	var bounds := Vector2.ONE*SOCKET_STEP
+	return Rect2(center-bounds*.5,bounds)
 
 func orb_rect() -> Rect2:
 	return Rect2(_center(ORB)-Vector2(35,46),Vector2(70,82))
@@ -172,7 +178,7 @@ func _point(slot: int, rune: int) -> void:
 		_hover_age = 0.0
 		_magnified_hit.hide()
 		for i in _rune_hits.size():
-			_rune_hits[i].visible = slot >= 0 and slot < _ids.size() and floori(i / 5.0) == slot
+			_rune_hits[i].visible = slot >= 0 and slot < _ids.size() and i>=slot*SOCKETS and i<(slot+1)*SOCKETS
 	hovered_slot = slot
 	hovered_rune = rune
 	_update_tip()
@@ -181,14 +187,14 @@ func _point(slot: int, rune: int) -> void:
 func _input(event: InputEvent) -> void:
 	if not event is InputEventMouseMotion or hovered_slot<0 or not is_visible_in_tree():
 		return
-	# A contiguous hover corridor connects the small icon, five runes and card.
+	# A contiguous hover corridor connects the small icon, runes and card.
 	# Check sockets first so a diagonal trip across the bottle never closes it.
 	var p := make_canvas_position_local(event.position)
 	if _bolt_hit.visible and _bolt_hit.get_rect().has_point(p):
 		_point(BOLT,-1)
 		return
 	if hovered_slot<ORB:
-		for j in 5:
+		for j in SOCKETS:
 			if rune_rect(hovered_slot,j).has_point(p):
 				_point(hovered_slot,j)
 				return
@@ -296,19 +302,12 @@ func _owner(id: String) -> String:
 
 func _equipped(id: String, j: int) -> Dictionary:
 	var slots: Array = _battle.runes.slots.get(_owner(id),[])
-	if j>=slots.size():
+	if j<0 or j>=slots.size():
 		return {}
 	return _battle.runes.instances.get(slots[j],{})
 
 func _level_description(rune: String, level: int) -> String:
-	if rune=="gild":
-		var extras := ["1 金和 1 经验","1 金和 2 经验","2 金和 2 经验"]
-		return "本招击杀额外掉落%s。" % extras[clampi(level-1,0,2)]
-	var description := str(RUNES.DESCRIPTIONS.get(rune,""))
-	var found := _tiers.search(description)
-	if found:
-		description = description.replace(found.get_string(),found.get_string(clampi(level,1,3)))
-	return description
+	return RUNE_TEXT.effect(rune,level)
 
 func _create_tip() -> void:
 	tip.name = "RackTooltip"
@@ -404,19 +403,22 @@ func _update_tip() -> void:
 		tint = segment_color(hovered_slot).lightened(0.22)
 		if hovered_rune>=0:
 			var item := _equipped(id,hovered_rune)
-			detail = "%s · 符文位 %d / 5" % [host,hovered_rune+1]
+			detail = "%s · 符文位 %d / %d" % [host,hovered_rune+1,slots.size()]
 			if item.is_empty():
 				heading = "空符文位"
 				body = "可镶嵌与本技能相容的符文。"
 			else:
 				var rune := str(item.rune)
 				heading = "%s %s" % [RUNES.NAMES[rune],["Ⅰ","Ⅱ","Ⅲ"][clampi(item.level-1,0,2)]]
-				body = "%s\n%s · 已装 %d / 5" % [_level_description(rune,item.level),SKILLS.title(owner),slots.size()-slots.count("")]
+				body = "%s\n%s · 已装 %d / %d" % [_level_description(rune,item.level),SKILLS.title(owner),slots.size()-slots.count(""),slots.size()]
+				var link: Dictionary = _battle.runes.partner_for(rune,owner,"",true)
+				if not link.is_empty():
+					body += "\n与%s联动 · %s" % [link.mate,RUNE_TEXT.short_link(link.hint)]
 				if owner!=id:
 					body += "\n当前催化技能%s此符文。" % ("借用" if RUNES.supports(id,rune) else "无法触发")
 		else:
 			heading = host
-			detail = "%s · %s　符文 %d / 5" % [SKILLS.FAMILY_NAMES[SKILLS.family(id)],QUALITY.MARKS[SKILLS.quality(id)].label,slots.size()-slots.count("")]
+			detail = "%s · %s　符文 %d / %d" % [SKILLS.FAMILY_NAMES[SKILLS.family(id)],QUALITY.MARKS[SKILLS.quality(id)].label,slots.size()-slots.count(""),slots.size()]
 			if hovered_slot==4:
 				detail += " · 可催化"
 			body = SKILLS.TUNING[id].description
@@ -499,10 +501,11 @@ func _mini(i: int) -> void:
 		LIGHT.star(self,p+Vector2(14,-15),4.7+0.8*sin(_clock*4+i),Color("#fffbd4"))
 	if _pulses[i]>0:
 		LIGHT.star(self,p,18,Color(INK,minf(1.0,_pulses[i]*3.8)))
-	for j in 5:
-		var point := p+Vector2((j-2)*6.5,26.6-absf(j-2)*.9)
-		LIGHT.diamond(self,point,2.75,DARK)
-		LIGHT.diamond(self,point,1.9,Color("#8e805e") if _equipped(_ids[i],j).is_empty() else FLASK.GLASS[family])
+	for j in SOCKETS:
+		var offset := j-SOCKET_CENTER
+		var point := p+Vector2(offset*9.5,26.6-absf(offset)*1.3)
+		LIGHT.diamond(self,point,3.3,DARK)
+		LIGHT.diamond(self,point,2.35,Color("#8e805e") if _equipped(_ids[i],j).is_empty() else FLASK.GLASS[family])
 
 func _vial(i: int, amount: float, wobble: float) -> void:
 	var family := FLASK.ROWS.find(SKILLS.family(_ids[i]))
@@ -537,14 +540,14 @@ func _vial(i: int, amount: float, wobble: float) -> void:
 
 func _runes(i: int) -> void:
 	var line := PackedVector2Array()
-	for j in 5:
+	for j in SOCKETS:
 		line.append(rune_rect(i,j).get_center())
 	draw_polyline(line,DARK,5,true)
 	draw_polyline(line,BRASS,1.6,true)
-	for j in 5:
+	for j in SOCKETS:
 		var pos := line[j]
 		var hot := j==hovered_rune
-		var radius := 15.5 if hot else 14.0
+		var radius := 16.5 if hot else 15.5
 		var item := _equipped(_ids[i],j)
 		if hot:
 			LIGHT.halo(self,pos,26,Color(segment_color(i),.78))
@@ -556,7 +559,7 @@ func _runes(i: int) -> void:
 			LIGHT.diamond(self,pos,2.3,Color("#98855f"))
 		else:
 			var tint := Color.WHITE if RUNES.supports(_ids[i],item.rune) else Color("#aaa39a85")
-			LIGHT.rune_mark(self,item.rune,pos-Vector2(0,1),20,tint)
+			LIGHT.rune_mark(self,item.rune,pos-Vector2(0,1),22,tint)
 			for k in int(item.level):
 				LIGHT.diamond(self,pos+Vector2((k-(item.level-1)*.5)*4.5,11.5),1.75,GOLD)
 

@@ -7,6 +7,8 @@ var _reserve_rect: Rect2
 var _targets := {}
 var _card_lines := {}
 var _boosts := {}
+var _partners := {}
+var _card_tiers := {}
 var edit := false
 var _tip_box := LIGHT.tip_box()
 
@@ -23,9 +25,13 @@ func _bottle(host: String) -> Vector2:
 	var hosts: Array = panel.runes.hosts
 	return Vector2(640+(hosts.find(host)-(hosts.size()-1)*.5)*176,365 if edit else 515)
 
+func _socket_pitch(host: String) -> float:
+	# Use the extra space for larger targets. The ten-rune bolt keeps its compact row.
+	return 38.0 if panel.runes.slots[host].size()<=RUNES.SOCKET_COUNT else 29.0
+
 func _socket(host: String, i: int) -> Vector2:
 	var count: int = panel.runes.slots[host].size()
-	return Vector2(_bottle(host).x+(i-(count-1)*.5)*29,466 if edit else 606)
+	return Vector2(_bottle(host).x+(i-(count-1)*.5)*_socket_pitch(host),475 if edit else 608)
 
 func _stored(n: int) -> Vector2:
 	var count := mini(panel.PAGE,panel.reserve.size()-panel.PAGE*panel.page)
@@ -74,6 +80,11 @@ func _offers() -> void:
 		var tier := 1
 		if panel._current() and panel.runes.queue[0].furnace==rune:
 			tier = 2
+		if panel.talent_action!="forge":
+			_partners[rune] = panel.runes.partner_for(rune)
+			if up.size()==hosts.size() and not up.is_empty():
+				tier = int(up.values().min())
+		_card_tiers[rune] = tier
 		_card_lines[rune] = _lines(rune,tier)
 
 func rebuild() -> void:
@@ -97,6 +108,8 @@ func rebuild() -> void:
 		_targets.clear()
 		_card_lines.clear()
 		_boosts.clear()
+		_partners.clear()
+		_card_tiers.clear()
 	edit = panel.mode == "build" and panel.talent_action != "forge"
 	var kit = panel.runes
 	var special: String = panel.talent_action
@@ -134,6 +147,7 @@ func rebuild() -> void:
 		var pos := _bottle(host)
 		var muted: bool = edit and panel.moving!="" and not panel.can_move_to(host)
 		_zone("Vial_"+host,Rect2(pos-Vector2(77,82 if edit else 51),Vector2(154,174 if edit else 126)),{"kind":"host","host":host},muted or special!="")
+		var bounds := Vector2(_socket_pitch(host),36)
 		for i in kit.slots[host].size():
 			var uid: String = kit.slots[host][i]
 			var target := {"kind":"hole","host":host,"slot":i,"uid":uid}
@@ -142,7 +156,7 @@ func rebuild() -> void:
 				disabled = true
 			if special=="refine":
 				disabled = uid=="" or kit.instances[uid].level!=1
-			_zone("RuneSlot_%s_%d"%[host,i+1],Rect2(_socket(host,i)-Vector2(14.5,17),Vector2(29,34)),target,disabled)
+			_zone("RuneSlot_%s_%d"%[host,i+1],Rect2(_socket(host,i)-bounds*.5,bounds),target,disabled)
 	if special=="refine":
 		return
 	_reserve_rect = _reserve_bounds()
@@ -160,46 +174,8 @@ func _reserve_bounds() -> Rect2:
 	var w := maxf(432 if edit else 308,144+39*mini(panel.PAGE,panel.reserve.size()))
 	return Rect2(640-w*.5,(585 if edit else 671)-21,w,42)
 
-# Wrap at meaning boundaries. All magnitudes come from the combat catalogue.
 func _lines(key: String, tier: int) -> Array:
-	var raw := value_text(key,tier)
-	match key:
-		"split":
-			var factor := int(raw.get_slice(" ",1).trim_suffix("%"))
-			return ["额外施放 1 次","整轮冷却延长 %d%%"%(factor-100)]
-		"pierce":
-			return ["贯穿首个敌人","再命中最多 %d 名敌人"%tier]
-		"kill_chain":
-			return ["击杀后再放，群杀只触发一次","含首次最多连放 "+raw.get_slice(" ",1)+" 次"]
-		"quick":
-			return [raw,"Ⅲ级可提升至 "+value_text(key,3).get_slice(" ",1)] if tier<3 else [raw,""]
-		"link":
-			return ["连接两名敌人","单独命中一方时传递 "+raw.get_slice(" ",1)+" 实伤"]
-		"stride":
-			return ["改为移动恢复冷却","需走原冷却路程的 "+raw.get_slice(" ",1)]
-		"trap":
-			return ["脚下埋伏，持续 18 秒","最多保留 "+raw.get_slice(" ",1)+" 处"]
-		"control_time":
-			return ["减速、冻结或夹持","持续时间延长 "+raw.get_slice(" ",1)]
-		"focus":
-			return ["多路攻击集中于一敌",raw.get_slice("，",1)]
-		"area_up":
-			return ["生效半径或宽度","增加 "+raw.get_slice(" ",1)]
-		"push_distance":
-			return ["推开或拉动敌人","距离增加 "+raw.get_slice(" ",1)]
-		"extract":
-			return ["每拾取一颗经验球","恢复本招 "+raw.get_slice(" ",1)+" 冷却"]
-		"overflow":
-			return ["过量击杀时","向另一敌转移 "+raw.get_slice(" ",1)+" 余伤"]
-	var split_at := raw.find("，")
-	if split_at<0 and _font.get_string_size(raw,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x>221:
-		for prefix in ["提高","增加","延长","再弹","额外","的材料","将普通怪","恢复","储存一次"]:
-			split_at = raw.find(prefix)
-			if split_at>2:
-				break
-	if split_at>2:
-		return [raw.left(split_at),raw.substr(split_at).trim_prefix("，")]
-	return [raw,""]
+	return [RUNE_TEXT.ACTION.get(key,""),RUNES.tier_hint(key,tier)]
 
 func _heading(label: String, sub: String) -> void:
 	var wing := maxf(97,_font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,32).x*.5+31)
@@ -277,8 +253,14 @@ func _offer(i: int) -> void:
 	var tint := DULL if muted else BONE
 	words(RUNES.NAMES[key],Vector2(x,275),26,Color("#ffe3a1") if active else tint,true,192)
 	var desc: Array = _card_lines[key]
+	var tier: int = _card_tiers.get(key,1)
+	if active and not panel.finishing and panel.talent_action != "forge":
+		var host := str(panel.select_host.get("host",panel.hover.get("host","")))
+		if host.is_empty() and not _boosts[key].is_empty():
+			host = _boosts[key].keys()[0]
+		tier = _boosts[key].get(host,tier)
 	words(desc[0],Vector2(x,321 if desc[1]=="" else 310),16,tint,false,222)
-	words(desc[1],Vector2(x,335),16,Color("#efb194") if key=="split" else tint,false,222)
+	words(ROMAN[tier]+"　"+RUNES.tier_hint(key,tier),Vector2(x,335),16,GHOST if muted else HONEY,false,222)
 	rule(Vector2(x,357),162,Color(GOLD,.47))
 	_caption(key,x,muted)
 	if panel._current():
@@ -287,6 +269,11 @@ func _offer(i: int) -> void:
 			var label := "首炉定纹" if key==q.fixed else "炉纹 · 新装Ⅱ"
 			cut(Rect2(x-52,226,104,23),5,DARK,GOLD)
 			words(label,Vector2(x,237),14,GOLD)
+		elif not _partners.get(key,{}).is_empty():
+			var pair: Dictionary = _partners[key]
+			var title := "联动 · %s＋%s" % [RUNES.host_name(pair.host),pair.mate]
+			cut(Rect2(x-92,226,184,23),5,DARK,GOLD)
+			words(title,Vector2(x,237),14,HONEY,false,176)
 
 func _detail() -> void:
 	var kit = panel.runes
@@ -312,6 +299,10 @@ func _detail() -> void:
 	if not edit:
 		place = "精炼后  "+value_text(item.rune,2)
 	words(place,Vector2(508,start+35),14,HONEY,false,465,HORIZONTAL_ALIGNMENT_LEFT)
+	if edit and host!="":
+		var link: Dictionary = kit.partner_for(item.rune,host,"",true)
+		if not link.is_empty():
+			words("与%s联动 · %s"%[link.mate,RUNE_TEXT.short_link(link.hint)],Vector2(508,start+60),14,GOLD,false,505,HORIZONTAL_ALIGNMENT_LEFT)
 
 func _special() -> void:
 	var kit = panel.runes
@@ -365,11 +356,15 @@ func equipped_tip() -> Dictionary:
 	var bottle := _bottle(host)
 	var width := 324.0
 	var x := bottle.x+88 if bottle.x<=640 else bottle.x-88-width
+	var link: Dictionary = panel.runes.partner_for(item.rune,host,"",true)
 	var rect := Rect2(x,bottle.y-50,width,119)
+	if not link.is_empty():
+		rect.position.y -= 22
+		rect.size.y += 22
 	var detail := "%s · 符文位 %d / %d"%[RUNES.host_name(host),slot+1,slots.size()]
 	detail += panel._catalyst_note(host,item.rune)
 	return {"uid":uid,"host":host,"slot":slot,"rune":item.rune,"rect":rect,
-		"title":panel._name(uid),"detail":detail,"body":value_text(item.rune,item.level)}
+		"title":panel._name(uid),"detail":detail,"body":value_text(item.rune,item.level),"pair":link}
 
 func _draw_equipped_tip() -> void:
 	var tip := equipped_tip()
@@ -388,6 +383,23 @@ func _draw_equipped_tip() -> void:
 	var height := _font.get_multiline_string_size(tip.body,HORIZONTAL_ALIGNMENT_LEFT,width,15).y
 	var baseline := p+Vector2(17,88-height*.5+_font.get_ascent(15))
 	draw_multiline_string(_font,baseline,tip.body,HORIZONTAL_ALIGNMENT_LEFT,width,15,-1,BONE)
+	if not tip.pair.is_empty():
+		words("与%s联动 · %s" % [tip.pair.mate,tip.pair.hint.get_slice(" · ",0)],p+Vector2(17,126),14,GOLD,false,width,HORIZONTAL_ALIGNMENT_LEFT)
+
+func _focus_link() -> String:
+	var key: String = panel.focus_rune()
+	if key=="" or panel.finishing or panel.hover.get("kind") in ["reserve","stored"]:
+		return ""
+	var host := str(panel.select_host.get("host",panel.hover.get("host",panel.replace_host)))
+	var link: Dictionary = _partners.get(key,{})
+	if not host.is_empty():
+		var replacement := str(panel.select_host.get("old",""))
+		if host == panel.replace_host and panel.hover.get("kind")=="hole":
+			replacement = str(panel.hover.get("uid",""))
+		link = panel.runes.partner_for(key,host,replacement)
+	if link.is_empty():
+		return ""
+	return "%s＋%s　%s" % [RUNES.host_name(link.host),link.mate,RUNE_TEXT.short_link(link.hint)]
 
 func _hint() -> String:
 	if panel.notice_time>0 and not (panel.notice.begins_with("战斗暂停中") and panel.focus_rune()!=""):
@@ -475,7 +487,10 @@ func _top() -> void:
 			_offer(i)
 		if panel.cards.is_empty() and not panel.finishing:
 			words("本次没有可用的候选",Vector2(640,193),19)
-		words(_hint(),Vector2(640,431),16,HONEY if panel.notice_time>0 else BONE,true,514)
+		var link := _focus_link()
+		words(_hint(),Vector2(640,431 if link=="" else 417),16,HONEY if panel.notice_time>0 else BONE,true,514)
+		if link!="":
+			words(link,Vector2(640,439),14,HONEY,false,514)
 
 func _rack() -> void:
 	var kit = panel.runes
@@ -516,7 +531,7 @@ func _rack() -> void:
 		elif host=="magic_bolt":
 			title = "十纹魔弹" if kit.ten_bolt_slots else "普攻 · 自动魔法弹"
 		if not edit and not flash and kit.hosts.size() <= 2:
-			var tactic: String = {"sk_fire_oil":"火油 · 铺路烧追兵","sk_mist_flask":"迷雾瓶 · 留雾减速","sk_soul_needle":"魂针 · 远程连射"}.get(display,title)
+			var tactic: String = {"sk_fire_oil":"火焰足迹 · 铺路烧追兵","sk_mist_flask":"迷雾瓶 · 留雾减速","sk_soul_needle":"魂针 · 远程连射"}.get(display,title)
 			title = tactic
 			if looking and not panel.finishing:
 				var tag := "不适配" if a.is_empty() else ("仅此招可装" if _targets.get(focus,[]).size()==1 else ("强化普攻" if host=="magic_bolt" else "强化药剂"))
@@ -529,6 +544,7 @@ func _rack() -> void:
 				label = ROMAN[a.level-1]+" → "+ROMAN[a.level]
 			cut(Rect2(pos.x-38,top-4,76,21),5,DARK,Color(HONEY,.65))
 			words(label,Vector2(pos.x,top+6),13,HONEY,true,74)
+		var radius := minf(16.0,_socket_pitch(host)*.5-1.0)
 		for i in kit.slots[host].size():
 			var uid: String = kit.slots[host][i]
 			var here: bool = panel.hover.get("host")==host and panel.hover.get("slot")==i
@@ -545,9 +561,9 @@ func _rack() -> void:
 			var resting: bool = display!=host and not uid.is_empty() and not kit.supports(display,kit.instances[uid].rune)
 			var at := _socket(host,i)
 			var hidden_item: bool = (panel.dragging and uid==panel.moving) or (flash and panel.hit.slot==i and panel.hit.time<.2 and not panel.hit.upgrade)
-			badge("" if hidden_item else uid,at,mark and not muted,muted or (refine and not mark) or resting)
+			badge("" if hidden_item else uid,at,mark and not muted,muted or (refine and not mark) or resting,radius)
 			if (here and (mark or uid!="")) or (refine and uid==panel.refine_uid and uid!=""):
-				LIGHT.diamond(self,at+Vector2.DOWN*19,3,HONEY)
+				LIGHT.diamond(self,at+Vector2.DOWN*(radius+5),3,HONEY)
 			if not muted and a.get("kind")=="upgrade" and a.slot==i:
 				words("↑",at+Vector2(11,-13),14,HONEY,true,20)
 

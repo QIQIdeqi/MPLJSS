@@ -182,7 +182,7 @@ func _dual_chamber() -> void:
 			and stage.enemies.filter(func(e): return is_equal_approx(e.hp, 1990.0)).size() == 2,
 			"at most three distinct return hits deal ten each, including the anchor")
 
-	# At y=50 the side dummy is outside 48 px, inside the first +8% upgrade.
+	# At y=50 the side dummy is outside 48 px, inside the first +25% upgrade.
 	for wide in [false, true]:
 		var bindings := [{"host":host, "slot":0, "level":1, "rune":"area_up"}] if wide else []
 		_setup(host, 3, bindings)
@@ -203,13 +203,13 @@ func _dual_chamber() -> void:
 	stage.enemies[2].body.position = stage.player.position + Vector2(34,-132)
 	stage.hp = stage.max_health()
 	_step(24)
-	# All damage is complete, so the random family trait cannot affect this heal.
+	# Original hits have landed. The two off-axis bounces cannot roll the family trait.
 	stage.hp -= 30.0
 	var before_return := float(stage.hp)
 	_step(40)
-	_check(stage.build_hits == 3 and is_equal_approx(stage.enemies[0].hp, 1970.0)
-			and is_equal_approx(stage.enemies[1].hp, 1987.0) and is_equal_approx(stage.enemies[2].hp, 2000.0),
-			"a single bounce deals 65% of 20 to an off-axis target without another sweep")
+	_check(stage.build_hits == 4 and is_equal_approx(stage.enemies[0].hp, 1970.0)
+			and is_equal_approx(stage.enemies[1].hp, 1989.0) and is_equal_approx(stage.enemies[2].hp, 1989.0),
+			"two tier-I bounces each deal 55% of 20 to a different off-axis target without another sweep")
 	_check(is_equal_approx(stage.hp - before_return, 10.0), "the bounced projectile does not produce a second heal")
 
 	_setup(host, 1)
@@ -247,15 +247,15 @@ func _base_stat_runes() -> void:
 	for tier in [0, 1, 2, 3]:
 		_stat_setup("sk_thunder_salt", "damage_up", tier)
 		_step(22)
-		var expected: float = [10.0, 11.0, 11.6, 12.2][tier]
+		var expected: float = [10.0, 12.5, 15.0, 18.0][tier]
 		_check(is_equal_approx(stage.build_damage, expected), "damage tier %d actual %.2f" % [tier, stage.build_damage])
 		_stat_setup("sk_renewal_flask", "heal_up", tier)
 		_step(75)
-		expected = 25.0 + 12.0 * [1.0, 1.15, 1.25, 1.35][tier]
+		expected = 25.0 + 12.0 * [1.0, 1.30, 1.55, 1.85][tier]
 		_check(is_equal_approx(stage.hp, expected), "healing tier %d actual %.2f" % [tier, stage.hp])
 		_stat_setup("sk_renewal_flask", "zone_time", tier)
 		_step(112)
-		_check(is_equal_approx(stage.hp, 37.0 + 3.0*tier), "pool grants one additional pulse per rank %d actual %.2f" % [tier, stage.hp])
+		_check(is_equal_approx(stage.hp, [37.0,40.0,46.0,46.0][tier]), "pool grants only complete pulses in first 112 steps at tier %d actual %.2f" % [tier, stage.hp])
 
 	for tier in [0, 3]:
 		_stat_setup("sk_renewal_flask", "area_up", tier)
@@ -266,12 +266,12 @@ func _base_stat_runes() -> void:
 		_stat_setup("sk_frost_powder", "control_time", tier)
 		_step(20)
 		var frozen := float(stage.enemies[0].get("freeze_left", 0.0))
-		_check(is_equal_approx(frozen, 1.1 * (1.35 if tier else 1.0)), "actual freeze duration tier %d actual %.3f" % [tier, frozen])
+		_check(is_equal_approx(frozen, 1.1 * (2.0 if tier else 1.0)), "actual freeze duration tier %d actual %.3f" % [tier, frozen])
 		_stat_setup("sk_wind_flask", "push_distance", tier)
 		var before: Vector2 = stage.enemies[0].body.position
 		_step(4)
 		var pushed := before.distance_to(stage.enemies[0].body.position)
-		_check(absf(pushed - 1.3*64.0*(1.45 if tier else 1.0)) < 0.1, "physical push tier %d actual %.2f" % [tier, pushed])
+		_check(absf(pushed - 1.3*64.0*(1.90 if tier else 1.0)) < 0.1, "physical push tier %d actual %.2f" % [tier, pushed])
 		_stat_setup("sk_thunder_salt", "cast_range", tier)
 		stage.enemies[0].body.position = stage.player.position + Vector2.RIGHT * 405.0
 		_step(20)
@@ -311,7 +311,7 @@ func _base_stat_runes() -> void:
 	var equipped = stage.quality_battle.runes
 	equipped.relocate(equipped.slots.sk_copper_stamp[1], "", -1)
 	_step(23)
-	_check(is_equal_approx(stage.build_damage,36.0*1.22) and equipped.marks.is_empty(), "in-flight stamp keeps original damage and detached rune stays inactive")
+	_check(is_equal_approx(stage.build_damage,36.0*1.8) and equipped.marks.is_empty(), "in-flight stamp keeps original damage and detached rune stays inactive")
 
 	_setup("sk_thunder_salt", 1)
 	var bindings := []
@@ -326,10 +326,12 @@ func _base_stat_runes() -> void:
 	_check(stage.basic_projectiles.size() == 1, "bolt acquires target beyond 148px")
 	if stage.basic_projectiles.size() == 1:
 		var shot: Dictionary = stage.basic_projectiles[0]
-		_check(is_equal_approx(shot.speed, 930.0), "bolt flight speed is increased")
+		_check(is_equal_approx(shot.speed, 1240.0), "bolt flight speed doubles")
 		stage.advance_basic_projectiles(0.2)
-		_check(is_equal_approx(1000.0 - float(foe.hp), stage.basic_bolt_damage()*1.22), "bolt boosted impact resolves on target")
-		_check(shot.has("onward") and is_equal_approx(float(shot.left)*float(shot.speed),272.0), "speed preserves piercing distance")
+		_check(is_equal_approx(1000.0 - float(foe.hp), stage.basic_bolt_damage()*1.8), "bolt boosted impact resolves on target")
+		var onward: Array = stage.quality_battle.runes.flights.filter(func(f): return f.kind == "pierce")
+		_check(onward.size() == 1 and is_equal_approx(onward[0].start.distance_to(onward[0].goal),148.0*1.7-180.0),
+			"speed preserves the remaining enhanced reach after contact")
 	stage.clear_combat_effects()
 
 func _hud_reasons() -> void:

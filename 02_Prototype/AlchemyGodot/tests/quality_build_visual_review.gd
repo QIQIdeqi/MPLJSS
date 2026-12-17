@@ -75,19 +75,23 @@ func _run() -> void:
 	arena._build_panel._preset("star_32")
 	var controls = arena._build_panel
 	controls.tabs.current_tab = 1
-	for index in controls.host_menu.item_count:
-		if controls.host_menu.get_item_metadata(index) == "sk_thunder_salt":
-			controls.host_menu.get_popup().index_pressed.emit(index)
-			break
-	for index in controls.rune_menu.item_count:
-		if controls.rune_menu.get_item_metadata(index) == "split":
-			controls.rune_menu.get_popup().index_pressed.emit(index)
-			break
+	var practice = controls.practice
+	for rune in ["split","burst","kill_chain"]:
+		practice.choices[rune].pressed.emit()
+	if practice.socket_grid.columns != 3 or practice.sockets.filter(func(s): return s.is_visible_in_tree()).size() != 3 \
+			or practice._bindings().size() != 3:
+		push_error("The trial did not expose three usable sockets.")
+		quit(1)
+		return
+	ok = await _shot(dir,"rune-trial-three") and ok
+	controls.switch_editor.pressed.emit()
+	controls.slot_menu.get_popup().index_pressed.emit(0)
 	controls.rank_menu.get_popup().index_pressed.emit(1)
-	if arena.quality_battle.runes.rank("sk_thunder_salt", "split") != 2:
+	if controls.slot_menu.item_count != 3 or arena.quality_battle.runes.rank("sk_thunder_salt", "split") != 2:
 		push_error("The selected rune did not reach the active build.")
 		quit(1)
 		return
+	ok = await _shot(dir,"rune-group-three") and ok
 	controls.tabs.current_tab = 0
 	arena.quality_battle.charge_practice()
 	for i in 390:

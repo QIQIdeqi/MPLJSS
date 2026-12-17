@@ -2523,8 +2523,8 @@ func _update_loot(delta: float) -> void:
 			if drop.kind == 0:
 				coins += 1
 			else:
-				xp += experience_award(talent_run.orb_experience())
-				if quality_battle:
+				xp += int(drop._qr_reward) if drop.has("_qr_reward") else experience_award(talent_run.orb_experience())
+				if quality_battle and not drop.has("_qr_reward"):
 					quality_battle.runes.on_xp_pickup()
 			if quality_battle:
 				quality_battle.runes.on_loot_collected(drop)
@@ -2690,21 +2690,36 @@ func _try_basic_bolt(parent_serial := 0) -> void:
 			nearest = entry
 	if nearest.is_empty():
 		return
-	if parent_serial > 0:
-		var followup := quality_battle.runes.start_serial("magic_bolt")
-		quality_battle.runes.record_repeat("magic_bolt", parent_serial, followup, true)
-		launch_basic_projectile(nearest, followup)
+	if not quality_battle:
+		until_attack = ORDINARY_PRESSURE.BOLT_INTERVAL
+		launch_basic_projectile(nearest)
 		return
-	until_attack = ORDINARY_PRESSURE.BOLT_INTERVAL
+	var q = quality_battle.runes
 	var serial := 0
-	if quality_battle:
-		until_attack *= quality_battle.runes.cooldown_factor("magic_bolt")
-		serial = quality_battle.runes.cast_started("magic_bolt")
-	var split: bool = quality_battle != null and quality_battle.runes.rank("magic_bolt", "split", serial) > 0
-	launch_basic_projectile(nearest, serial, -1 if split else 0)
-	if split:
-		launch_basic_projectile(nearest, serial, 1)
-		quality_battle.runes.trigger("magic_bolt", "split", serial)
+	if parent_serial>0:
+		serial = q.start_serial("magic_bolt")
+		q.record_repeat("magic_bolt",parent_serial,serial,true)
+	else:
+		until_attack = q.natural_cooldown("magic_bolt",ORDINARY_PRESSURE.BOLT_INTERVAL)
+		serial = q.cast_started("magic_bolt")
+	var copies: int = q.split_count("magic_bolt",serial)
+	launch_basic_projectile(nearest,serial,-1 if copies>0 else 0)
+	if copies>0:
+		var targets: Array = q._near(player.position,BASIC_BOLT_REACH*(1.0+BASIC_BOLT_RUNES.stat_bonus("cast_range",q.rank("magic_bolt","cast_range"))),[nearest])
+		var index := 0
+		for next in targets:
+			if _clip_terrain_bolt(player.position,next.body.position).distance_squared_to(next.body.position)>.20:
+				continue
+			var child: int = q.start_serial("magic_bolt")
+			q.record_repeat("magic_bolt",serial,child,false)
+			index+=1
+			launch_basic_projectile(next,child,index)
+			if index==copies:
+				break
+		if index<copies:
+			var child: int = q.start_serial("magic_bolt")
+			q.record_repeat("magic_bolt",serial,child,false)
+			launch_basic_projectile(nearest,child,index+1)
 
 func launch_basic_projectile(target: Dictionary, serial := 0, visual_branch := 0) -> void:
 	if ended or boss_death or not enemies.has(target) or not is_instance_valid(target.get("body")):
@@ -2718,13 +2733,14 @@ func launch_basic_projectile(target: Dictionary, serial := 0, visual_branch := 0
 		state.origin = player.position
 		state.direction = player.position.direction_to(target.body.position)
 		state.attribute = SKILLS.ATTRIBUTE_AETHER
-		state.damage *= quality_battle.runes.power_factor("magic_bolt")
-		state.damage *= 1.0 + BASIC_BOLT_RUNES.stat_bonus("damage_up", quality_battle.runes.rank("magic_bolt", "damage_up", serial))
+		state.damage *= quality_battle.runes.power_factor("magic_bolt") + BASIC_BOLT_RUNES.stat_bonus("damage_up", quality_battle.runes.rank("magic_bolt", "damage_up", serial))
 		var speed_factor := 1.0 + BASIC_BOLT_RUNES.stat_bonus("shot_speed", quality_battle.runes.rank("magic_bolt", "shot_speed", serial))
 		state.speed *= speed_factor
 		state.left /= speed_factor
-		state.rear_limit = quality_battle.runes.rank("magic_bolt", "pierce", serial)
-		state.pierce = state.rear_limit > 0
+		state.reach = BASIC_BOLT_REACH*(1.0+BASIC_BOLT_RUNES.stat_bonus("cast_range",quality_battle.runes.rank("magic_bolt","cast_range",serial)))
+		state.pierce = false
+		quality_battle.runes.paths.arm(quality_battle.runes,state)
+		state.damage *= quality_battle.runes.focus_factor("magic_bolt",serial)
 		state.hit_ids = [target.body.get_instance_id()]
 	basic_projectiles.append(state)
 	play_skill_fx({"skill_id":"magic_bolt", "event":"cast", "from":player.position,
@@ -2735,6 +2751,8 @@ func advance_basic_projectiles(delta: float) -> void:
 		if index >= basic_projectiles.size():
 			continue
 		var state := basic_projectiles[index]
+		if quality_battle and quality_battle.runes.paths.waiting(quality_battle.runes,state):
+			continue
 		var target: Dictionary = state.target
 		state.left = float(state.left) - delta
 		if ended or boss_death:
@@ -2772,20 +2790,27 @@ func _apply_bolt_hit(entry: Dictionary, raw: float, state: Dictionary, rear: boo
 	var serial := int(state.get("serial", 0))
 	var before := float(entry.get("hp", 0.0))
 	var contact: Vector2 = entry.body.position
-	var factor := _critical_factor(raw)
+	raw = quality_battle.runes.direct_amount("magic_bolt",serial,entry,raw)
+	if raw<=0:
+		return
+	var copied := quality_battle.runes.is_copy(serial)
+	if copied:
+		entry._qr_side = true
+		entry._qr_source = "magic_bolt"
+	var factor := 0.0 if copied else _critical_factor(raw,"magic_bolt",serial)
 	# Banked damage already contains its original hit's multiplier.
 	var amount := quality_battle.runes.before_hit("magic_bolt", entry, raw * maxf(1.0, factor), serial)
 	var effective := damage_with_vulnerability(entry, amount)
 	var actual := damage_enemy(entry, amount, factor > 0.0)
-	quality_battle.runes.after_hit("magic_bolt", entry, before, effective, actual, serial)
+	entry.erase("_qr_side")
+	entry.erase("_qr_source")
+	quality_battle.runes.after_hit("magic_bolt",entry,before,effective,actual,serial,raw,factor>0.0)
 	if actual > 0.0:
 		play_skill_fx({"skill_id":"quality_contact_fx", "event":"bolt_hit", "from":contact, "target":contact,
 			"state":{"attribute":SKILLS.ATTRIBUTE_AETHER, "direction":state.get("direction", Vector2.RIGHT), "rear":rear}})
 		quality_battle.runes.on_primary_effect("magic_bolt", serial)
 		if rear:
 			quality_battle.runes.trigger("magic_bolt", "pierce", serial)
-		if not ended and not boss_death and quality_battle.runes.claim_kill_chain("magic_bolt", serial, before, actual):
-			_try_basic_bolt(serial)
 
 func _advance_piercing_bolt(state: Dictionary, delta: float) -> void:
 	var start: Vector2 = state.pos
@@ -3573,8 +3598,16 @@ func roll_critical(damage: float) -> bool:
 	return damage > 0.0 and critical_hits.roll(critical_chance())
 
 # Zero denotes an ordinary hit, so even a 100% total damage override can crit.
-func _critical_factor(damage: float) -> float:
-	return critical_multiplier() if roll_critical(damage) else 0.0
+func _critical_factor(damage: float, host := "", serial := 0) -> float:
+	if host.is_empty() or not quality_battle or serial<=0:
+		return critical_multiplier() if roll_critical(damage) else 0.0
+	var q = quality_battle.runes
+	if damage<=0.0 or q.is_copy(serial):
+		return 0.0
+	var chance := critical_chance()+BASIC_BOLT_RUNES.stat_bonus("crit_chance",q.rank(host,"crit_chance",serial))
+	if not q.guaranteed_critical(host,serial) and not critical_hits.roll(minf(1.0,chance)):
+		return 0.0
+	return minf(10.0,critical_multiplier()+BASIC_BOLT_RUNES.stat_bonus("crit_damage",q.rank(host,"crit_damage",serial)))
 
 func strike_enemy(entry: Dictionary, damage: float) -> float:
 	if damage <= 0.0 or entry.get("hp",0.0) <= 0.0 or not enemies.has(entry) or ended or boss_death:
@@ -3620,15 +3653,17 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 		_hero_receipt("石粉护膜  −35%",Color("9cf1db"),player.position)
 	var coat := independent_guard.mitigate(amount, player.position) if independent_guard else {}
 	var after_coat := float(coat.get("amount", amount))
+	if quality_battle:
+		var toward_attacker: Vector2 = player.position.direction_to(source.position) if is_instance_valid(source) else -knock_direction.normalized()
+		quality_battle.runes.support.source = source
+		after_coat = quality_battle.runes.absorb_damage(after_coat, toward_attacker)
 	var mica := 0.0
-	if alchemy_system and alchemy_system.skills:
+	if after_coat > 0.0 and alchemy_system and alchemy_system.skills:
 		mica = alchemy_system.skills.absorb_mica(after_coat, player.position)
 	var received := after_coat - mica
 	if received > 0.0 and aether_recipes.is_guarding():
 		received = aether_recipes.intercept_damage(received, player.position, enemies, skill_action_context())
 	if quality_battle:
-		var toward_attacker: Vector2 = player.position.direction_to(source.position) if is_instance_valid(source) else -knock_direction.normalized()
-		received = quality_battle.runes.absorb_damage(received, toward_attacker)
 		received = quality_battle.effects.incoming(received)
 	if quality_battle and quality_battle.seal>0 and received>0:
 		var blocked:=minf(quality_battle.seal,received)
@@ -3656,7 +3691,9 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 		if quality_battle:
 			quality_battle.runes.on_player_hurt(lost)
 		if not coat.is_empty():
-			_show_player_feedback(player.position,{"text":"雷衣 减伤 %.1f" % (amount - after_coat),"ink":Color("#ffde87")})
+			_show_player_feedback(player.position,{"text":"雷衣 减伤 %.1f" % (amount - float(coat.get("amount", amount))),"ink":Color("#ffde87")})
+	if quality_battle:
+		quality_battle.runes.support.source = null
 	if skill_mobility:
 		skill_mobility.interrupt_dew()
 	if lost > 0.0:
@@ -3993,6 +4030,8 @@ func _reflect_enemy_shots(delta: float) -> void:
 				flight.owner.erase(flight.shot)
 				flying.remove_at(index)
 				burst(end, Color("#cfad81"))
+	if quality_battle:
+		quality_battle.runes.support.intercept(quality_battle.runes, flying, delta)
 	independent_guard.intercept(delta, player.position, flying, skill_action_context())
 
 func _clip_boss_combo_shot(from: Vector2, target: Vector2) -> Vector2:
@@ -4056,8 +4095,10 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 	entry.erase("_family_cast")
 	if ended or boss_death or not enemies.has(entry) or damage <= 0.0 or float(entry.get("hp", 0.0)) <= 0.0:
 		return 0.0
-	damage = apply_skill_vulnerability(entry, damage)
-	if trial_battle and save.has_section_key("trial","starter"):
+	var side := bool(entry.get("_qr_side",false))
+	if not entry.get("_qr_settled",false):
+		damage = apply_skill_vulnerability(entry, damage)
+	if not side and trial_battle and save.has_section_key("trial","starter"):
 		damage += trial_battle.react(self,entry,String(cast.get("skill_id","")))
 		if entry.get("boss",false) and is_instance_valid(boss) and boss.mist_hunt and boss.phase==boss.Phase.RECOVER and boss.shots.is_empty() and player.position.distance_to(boss.body.position)<=220.0:
 			damage*=1.5
@@ -4072,15 +4113,20 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 	# Secondary effects can remove this enemy during the call below. The
 	# originating hit must be visible first, even in that case.
 	show_enemy_hit_feedback(entry, dealt, critical)
-	_talent_skill_hit(entry, cast, dealt)
-	FAMILY_HITS.resolve(self, entry, cast, dealt)
-	resonance_hit_receipt(entry, cast, before, damage, dealt)
+	if not side:
+		_talent_skill_hit(entry, cast, dealt)
+		FAMILY_HITS.resolve(self, entry, cast, dealt)
+		resonance_hit_receipt(entry, cast, before, damage, dealt)
 	if not enemies.has(entry):
 		return dealt
 	if entry.hp > 0:
 		return dealt
 	var at := body.position
 	if quality_battle:
+		if entry.has("_qr_gild") and not entry.get("_qr_paid",false):
+			var bonus: Dictionary = entry._qr_gild
+			if bonus.uid==quality_battle.runes._uid(bonus.host,"gild"):
+				quality_battle.runes._pay_reward(bonus.host,bonus.tier,entry,0)
 		if entry.get("elite",false) and not entry.get("boss", false):
 			quality_battle.offer_catalyst(true)
 	enemies.erase(entry)
@@ -4165,10 +4211,16 @@ func show_enemy_hit_feedback(entry: Dictionary, damage: float, critical := false
 		_play_contact_sound(CONTACT_FEEDBACK.weight_of(damage,basic,dead))
 	if is_instance_valid(contact_feedback):
 		contact_feedback.opponent(body.position,player.position,damage,basic,dead)
+	var source := str(entry.get("_qr_source",""))
+	var key := ""
+	var now := 0.0
+	if entry.get("_qr_side",false) and not source.is_empty() and not critical:
+		key = "%d/%s" % [body.get_instance_id(),source]
+		now = quality_battle.runes.clock if quality_battle else Time.get_ticks_msec() * .001
 	if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view):
-		hd_view.world_view.show_damage_feedback(body.position, damage, basic, critical)
+		hd_view.world_view.show_damage_feedback(body.position, damage, basic, critical, key, now)
 	else:
-		show_damage_number(body.position, damage, critical)
+		show_damage_number(body.position, damage, critical, key, now)
 	if entry.boss and is_instance_valid(boss) and body == boss.body:
 		boss.show_hurt()
 	elif body.has_method("show_hurt"):
@@ -4190,11 +4242,12 @@ func damage_with_vulnerability(entry: Dictionary, damage: float) -> float:
 var _combat_popups: Array[Label] = []
 var _combat_popup_serial := 0
 
-func show_damage_number(at: Vector2, damage: float, critical := false) -> void:
+func show_damage_number(at: Vector2, damage: float, critical := false, key := "", now := 0.0) -> void:
 	if damage <= 0.0:
 		return
-	var look := FLOAT_TEXT.classify(damage,basic_bolt_damage(),critical)
-	show_combat_text(at,look.text,look.ink,look)
+	var look := FLOAT_TEXT.damage_look(_combat_popups,damage,basic_bolt_damage(),critical,key,now)
+	if not look.is_empty():
+		show_combat_text(at,look.text,look.ink,look)
 
 func show_combat_text(at: Vector2, message: String, color: Color, look := {}) -> void:
 	var tier := int(look.get("tier",FLOAT_TEXT.Tier.STATUS))
@@ -4213,6 +4266,10 @@ func show_combat_text(at: Vector2, message: String, color: Color, look := {}) ->
 	if pixel:
 		label.add_theme_font_override("font",FLOAT_TEXT.PIXEL_FONT.face())
 		label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if look.has("rune_receipt"):
+		label.set_meta(&"rune_receipt",look.rune_receipt)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.custom_minimum_size.x = font_px * 1.8
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	effects.add_child(label)
 	label.pivot_offset = label.get_combined_minimum_size() * .5

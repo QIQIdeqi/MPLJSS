@@ -53,7 +53,7 @@ func _portraits_and_aim() -> void:
 			var lines: Array = panel.column._lines(rune,tier)
 			var desc := str(lines[0])+str(lines[1])
 			_check(lines.size()==2 and not desc.is_empty() and "／" not in desc, "one tier per stone: "+rune+str(tier))
-	_check(panel.column._lines("split",1)[1].ends_with("70%") and panel.column._lines("quick",2)[0].ends_with("22%"), "printed levels use combat magnitudes")
+	_check(panel.column._lines("split",1)[1].contains("35%") and panel.column._lines("quick",2)[1].contains("35%"), "printed levels use combat magnitudes")
 	var hosts := ["sk_thunder_salt","sk_soul_needle","sk_frost_powder","sk_mist_flask","sk_copper_stamp"]
 	for i in range(6):
 		kit.set_hosts(hosts.slice(0,i))
@@ -61,6 +61,7 @@ func _portraits_and_aim() -> void:
 		_check(kit.hosts.size()==i+1, "no empty placeholders and always an independent magic bolt")
 		for host in kit.hosts:
 			_point("Vial_"+host)
+			_check_socket_row(host)
 		panel.close()
 	kit.set_hosts([])
 	var uid := _reserve(kit,"quick")
@@ -68,6 +69,7 @@ func _portraits_and_aim() -> void:
 	kit.enqueue(DRAFT)
 	kit.queue[0].offers = ["split","film","quick"]
 	_show(kit)
+	_check_socket_row(BOLT)
 	_click("Offer_split")
 	_click(SOCKET+"1")
 	_check(kit.pending_count()==1 and kit.instances.size()==1 and kit.slots[BOLT][0]==uid, "aiming at occupied socket never diverts to an empty one")
@@ -84,12 +86,32 @@ func _portraits_and_aim() -> void:
 	_show(kit,3)
 	_point(SOCKET+"1")
 	var tip := panel.column.equipped_tip()
-	_check(tip.get("title")=="速炼 Ⅱ" and tip.get("body","").contains("22%"), "hover uses the equipped tier after a previous upgrade")
+	_check(tip.get("title")=="速炼 Ⅱ" and tip.get("body","").contains("35%"), "hover uses the equipped tier after a previous upgrade")
 	panel.notification(Node.NOTIFICATION_WM_MOUSE_EXIT)
 	_check(panel.column.equipped_tip().is_empty(), "leaving the game window hides the old socket")
 	_point(SOCKET+"1")
 	panel.close()
 	_check(panel.column.equipped_tip().is_empty(), "closing the panel clears the popover")
+
+func _check_socket_row(host: String) -> void:
+	var prefix := "RuneSlot_"+host+"_"
+	var vial := panel.column.get_node("Vial_"+host) as Button
+	var last := Rect2()
+	var middle := Vector2.ZERO
+	_check(panel.runes.slots[host].size()==3, "normal host has three sockets "+host)
+	for j in RUNES.SOCKET_COUNT:
+		var key := prefix+str(j+1)
+		_point(key)
+		var zone := panel.column.get_node_or_null(key) as Button
+		if zone==null:
+			return
+		var box := zone.get_rect()
+		_check(box.size.x>=36 and box.size.y>=36 and not vial.get_rect().intersects(box) and not last.intersects(box), "roomy distinct hit area "+key)
+		_check(panel.column.hit_at(box.position+Vector2.ONE).get("slot")==j and panel.column.hit_at(box.end-Vector2.ONE).get("slot")==j, "both edges target this socket "+key)
+		middle += box.get_center()
+		last = box
+	_check(is_equal_approx(middle.x/RUNES.SOCKET_COUNT,vial.get_rect().get_center().x), "center the row on the vial "+host)
+	_check(not panel.column.has_node(prefix+"4") and not panel.column.has_node(prefix+"5"), "retired sockets cannot receive input "+host)
 
 func _point(id: String) -> Vector2:
 	var zone := panel.column.get_node_or_null(id) as Button
@@ -230,7 +252,7 @@ func _talent_confirmations() -> void:
 	var kit := RUNES.new()
 	kit.configure_talents({"c1":1,"c2":1,"c6":1,"c8":1,"w7":1},true,"pierce",false)
 	var uid := _reserve(kit,"quick")
-	kit.relocate(uid,BOLT,4)
+	_check(kit.relocate(uid,BOLT,RUNES.SOCKET_COUNT-1), "equip last ordinary bolt socket")
 	kit.enqueue(DRAFT)
 	_show(kit,1)
 	var first := kit.snapshot()
@@ -255,7 +277,7 @@ func _talent_confirmations() -> void:
 	_click(SOCKET+"1")
 	_click("confirm")
 	_check(kit.has_pending() and not kit.refined, "empty socket cannot be refined")
-	_click(SOCKET+"5")
+	_click(SOCKET+str(RUNES.SOCKET_COUNT))
 	_click("confirm")
 	panel._process(1.35)
 	_check(not panel.visible and kit.refined and kit.rank(BOLT,"quick") == 2 and not kit.has_pending() and kit.instances.size() == 1, "refinement replaces one choice and upgrades in place")

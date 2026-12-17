@@ -70,7 +70,7 @@ func _test_borrowing() -> void:
 	var battle = fresh()
 	var owner: String = MANIFEST[4]
 	var kit = battle.runes
-	for item in [["quick",3],["follow",4]]:
+	for item in [["quick",1],["follow",2]]:
 		check(kit.grant_bag(item[0],item[0]),"grant original rune")
 		var uid: String = kit.receipts[item[0]].uid
 		check(kit.relocate(uid,owner,item[1]),"equip original rune")
@@ -90,7 +90,7 @@ func _test_borrowing() -> void:
 	check(saved.runes.rank(guest,"quick")==1 and saved.runes.rank(guest,"follow")==0,"borrowed mapping survives save")
 	battle.advance(28.0,true)
 	check(kit.rank(owner,"follow")==1 and kit.rank(guest,"quick")==0 and kit.rank(guest,"quick",guest_cast)==1,"return restores original slot while launched spells retain guest snapshot")
-	check(kit.slots[owner].size()==5 and kit.instances.size()==2,"fifth skill keeps all five sockets and its two original items")
+	check(kit.slots[owner].size()==3 and kit.instances.size()==2,"fifth skill keeps all three sockets and its two original items")
 
 func _test_exhausted() -> void:
 	var ids := ["sk_roasting_sieve","sk_blast_flask","sk_soul_needle","sk_mist_flask","sk_calcite_anvil"]

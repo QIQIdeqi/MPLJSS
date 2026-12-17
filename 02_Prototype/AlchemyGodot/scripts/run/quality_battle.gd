@@ -457,7 +457,11 @@ func restore(state: Dictionary, level: int) -> void:
 		if id in FIELD_FORMULAS and id not in planned and id not in field_mix and field_mix.size()<2 and field_mix.size()+planned.size()<4:
 			field_mix.append(id)
 	_activate_roster()
-	runes.restore(state.get("runes",{}))
+	var rune_state: Dictionary = state.get("runes",{})
+	if not planned.is_empty() and rune_state.get("ten",false):
+		rune_state = rune_state.duplicate()
+		rune_state.ten = false
+	runes.restore(rune_state)
 	_activate_roster()
 	fusion_damage = maxf(0.0,float(state.get("fusion_damage",0.0)))
 	totals = state.totals.duplicate(true) if state.get("totals") is Dictionary else {}

@@ -2,13 +2,14 @@ extends SceneTree
 
 const BATTLE := preload("res://scripts/run/quality_battle.gd")
 const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
+const SOCKETS := preload("res://scripts/skills/quality_rune_catalog.gd").SOCKET_COUNT
 const STOCK := ["sk_thunder_salt", "sk_mist_flask", "sk_frost_powder", "sk_soul_needle", "sk_copper_stamp"]
 const LOADOUT := [
-	["quick","burst","split","link","damage_up"],
-	["follow","gather","zone_time","quick","film"],
-	["control_time","quick","split","gather","film"],
-	["pierce","shot_speed","quick","extract","split"],
-	["trap","film","split","link","stride"]
+	["quick","burst","split"],
+	["follow","gather","zone_time"],
+	["control_time","quick","split"],
+	["pierce","shot_speed","quick"],
+	["trap","film","split"]
 ]
 const STEP := 0.05
 var stage
@@ -47,6 +48,7 @@ func run() -> void:
 	meter = hud.quality_meter
 	rack = meter.rack
 	check(rack.is_visible_in_tree() and not hud.get_node("Bottom").visible, "formal rack replaces the legacy tray")
+	check(SOCKETS==3 and rack._rune_hits.size()==STOCK.size()*SOCKETS, "three hit areas for each of five skills")
 	await partial_loadouts()
 	for level in range(1,5):
 		if level > 1:
@@ -97,10 +99,17 @@ func partial_loadouts() -> void:
 		if count>0:
 			point_at("BottleHit%d"%(count-1))
 			meter.refresh(hud,subset,.4)
-			for j in 5:
-				check(rack.get_node("RuneHit%d_%d"%[count-1,j]).visible, "last skill has five inspectable sockets")
+			check(rack._detail.text.contains("符文 0 / 3"),"empty skill shows three available sockets")
+			for j in SOCKETS:
+				check(rack.get_node("RuneHit%d_%d"%[count-1,j]).visible, "last skill has three inspectable sockets")
+			point_at("RuneHit%d_%d"%[count-1,SOCKETS-1])
+			check(rack.tip_title.text=="空符文位" and rack._detail.text.contains("符文位 3 / 3"),"empty last socket can be inspected")
+			point_at("BottleHit%d"%(count-1))
 			if count==1:
 				await still("编成-单招悬停")
+		else:
+			point_at("BoltHit")
+			check(rack._detail.text.contains("符文 0 / 3"),"empty roster keeps three normal bolt sockets")
 		point_at("OrbHit")
 		meter.refresh(hud,subset,.4)
 		check(rack.tip_title.text=="空瓶" and rack.tip_body.text.contains("携带五个"),"empty bottle explains requirement")
@@ -172,13 +181,18 @@ func enter_field() -> bool:
 func equip_runes() -> bool:
 	for i in STOCK.size():
 		var host: String = STOCK[i]
-		for j in 5:
+		check(not rack.has_node("RuneHit%d_3"%i) and not rack.has_node("RuneHit%d_4"%i), "no stale HUD targets")
+		for j in SOCKETS:
 			var rune: String = LOADOUT[i][j]
 			var key := "%s-%d" % [host,j]
 			var kit = battle.runes
 			if not check(kit.grant_bag(key,rune) and kit.relocate(kit.receipts[key].uid,host,j), "equip %s %s @%d" % [host,rune,j]):
 				return false
 			check(rack.has_node("RuneHit%d_%d" % [i,j]), "visible socket target")
+			check(rack.get_node("RuneHit%d_%d"%[i,j]).get_rect()==rack.rune_rect(i,j), "HUD hit box matches its drawing")
+		check(is_equal_approx(rack.rune_rect(i,1).get_center().x,rack.bottle_rect(i).get_center().x),"centered sockets")
+		check(hud._equipped_rune_text(battle.runes,host).contains("符文 3/3"),"full host count on resonance folio")
+	check(hud._equipped_rune_text(battle.runes,"magic_bolt").contains("符文 0/3"),"empty bolt count on resonance folio")
 	return true
 
 func tick(delta := STEP) -> void:
@@ -257,7 +271,7 @@ func actions() -> void:
 
 func rune_paths() -> void:
 	for i in 5:
-		for j in 5:
+		for j in SOCKETS:
 			point_at("BottleHit%d"%i)
 			tick(.3)
 			var source: Vector2 = rack.bottle_rect(i).get_center()
@@ -294,7 +308,7 @@ func inspect_hover() -> void:
 			check(rack.hovered_slot == 0 and rack.hovered_rune == -1 and rack.tip_title.text.contains("闪电瓶") and rack.tip_body.text.contains(CATALOG.TUNING[STOCK[0]].description), "real mouse hover shows skill data")
 			await still("02-悬停闪电瓶")
 		if frame == 40:
-			check(rack.hovered_rune == 0 and rack.tip_title.text.contains("速炼") and rack.tip_body.text.contains("15%") and rack.tip_body.text.contains("5 / 5"), "real mouse hover shows bound rune tier and host sockets")
+			check(rack.hovered_rune == 0 and rack.tip_title.text.contains("速炼") and rack.tip_body.text.contains("20%") and rack.tip_body.text.contains("3 / 3"), "real mouse hover shows bound rune tier and host sockets")
 			await still("03-悬停速炼")
 		if not folder.is_empty():
 			await process_frame

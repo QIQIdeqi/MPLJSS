@@ -149,7 +149,7 @@ func check_slowfield(effect: Node) -> void:
 			var pos: Vector2 = stage.player.position
 			check(pos.distance_to(first_pos) > 20 and art.source.is_equal_approx(pos), "ring follows actual walking")
 			var rim := pos + Vector2.RIGHT * radius
-			check(is_equal_approx(runes.projectile_speed_scale(rim), 0.75)
+			check(is_equal_approx(runes.projectile_speed_scale(rim), 0.65)
 					and is_equal_approx(runes.projectile_speed_scale(rim + Vector2.RIGHT), 1.0),
 					"enemy projectiles slow at the rim and resume beyond it")
 			var enemy: Dictionary = stage.enemies[0]
@@ -157,7 +157,7 @@ func check_slowfield(effect: Node) -> void:
 			enemy.body.position = rim - Vector2.RIGHT
 			var inside: float = runes.enemy_speed_scale(enemy)
 			enemy.body.position = rim + Vector2.RIGHT
-			check(is_equal_approx(inside, 0.75) and is_equal_approx(runes.enemy_speed_scale(enemy), 1.0),
+			check(is_equal_approx(inside, 0.65) and is_equal_approx(runes.enemy_speed_scale(enemy), 1.0),
 					"enemies cross the same visible boundary as projectiles")
 			enemy.body.position = original
 			await capture("arena-slowfield")
@@ -190,6 +190,10 @@ func check_trapped_skill(host: String) -> void:
 	for index in stage.enemies.size():
 		stage.enemies[index].body.position = planted_at + Vector2(145 + index * 26, -28 + index * 26)
 	var victim: Dictionary = stage.enemies[0]
+	victim.anchored = false
+	var caster := planted_at
+	for index in range(1, stage.enemies.size()):
+		stage.enemies[index].body.position = planted_at + Vector2(650.0 + index * 28.0, 0.0)
 	var effects: Node = stage.hd_view.world_view.attack_effects if is_instance_valid(stage.hd_view) else stage.effects
 	var spawned: Array[String] = []
 	var casts := []
@@ -208,6 +212,12 @@ func check_trapped_skill(host: String) -> void:
 	if not is_instance_valid(mine):
 		effects.child_entered_tree.disconnect(on_effect)
 		return
+	planted_at = mine.art.source
+	var distance := planted_at.distance_to(caster)
+	check(distance >= 0.6 * 64.0 - 0.01 and distance <= 3.5 * 64.0 + 0.01 and stage._gate_walk_clear(caster, planted_at),
+		host + " randomly arms on reachable ground around the player")
+	check(is_equal_approx(mine.art.state.get("radius", 0.0), 112.0), host + " arms the full level-one detection radius")
+	victim.body.position = planted_at + Vector2(116, 0)
 	stage.player.position = planted_at + Vector2(-84,32)
 	for frame in 18:
 		stage.advance_combat_skills(STEP, false)
@@ -217,6 +227,10 @@ func check_trapped_skill(host: String) -> void:
 	victim.body.position = planted_at + Vector2(18,4)
 	inspect_fx("trap trigger", step_until("trap_fire"))
 	check(visual("trap") == null, host + " triggered trap no longer armed")
+	if host in ["sk_thunder_salt", "sk_brittle_mark", "sk_mist_flask", "sk_gravity_stone", "sk_corrosive_flask", "sk_frost_powder", "sk_rift_wedge"]:
+		await _check_native_release(host, victim, planted_at, spawned)
+		effects.child_entered_tree.disconnect(on_effect)
+		return
 	# The victim remains inside the seal but is deliberately offset from it.
 	victim.body.position = planted_at + Vector2(28,-8)
 	for frame in (14 if host == STAMP else 4):
@@ -259,6 +273,33 @@ func check_trapped_skill(host: String) -> void:
 	check(stage.build_hits == 1 and casts.size() == 1, host + " recovery does not replay the hit or cast")
 	check("sk_crystal_growth" not in spawned, host + " never plays the crystal growth effect")
 	effects.child_entered_tree.disconnect(on_effect)
+
+func _check_native_release(host: String, victim: Dictionary, seal: Vector2, spawned: Array[String]) -> void:
+	var manager = stage.test_skills()
+	var cast_count: int = int(stage.build_casts.get(host, 0))
+	var victim_at: Vector2 = victim.body.position
+	var rounds := 189 if host == "sk_corrosive_flask" else 48
+	for frame in rounds:
+		stage.advance_combat_skills(STEP, false)
+	check(cast_count == 1 and int(stage.build_casts.get(host, 0)) == 1, host + " triggers without a second natural cast")
+	check("sk_crystal_growth" not in spawned, host + " never substitutes the crystal growth effect")
+	check(host in spawned or FLASK in spawned or spawned.count("") > 0, host + " produces native skill art")
+	match host:
+		"sk_brittle_mark":
+			check(manager.brittle_damage_multiplier(victim) > 1.0, "brittle mine opens vulnerability")
+		"sk_mist_flask":
+			check(victim.get("slow_left", 0.0) > 0.0 and is_equal_approx(victim.get("slow_factor", 1.0), 0.4), "mist mine slows by sixty percent")
+		"sk_frost_powder":
+			check(victim.get("freeze_left", 0.0) > 0.0, "frost mine freezes the target")
+		"sk_gravity_stone":
+			check(victim.body.position.distance_to(seal) < victim_at.distance_to(seal), "gravity mine pulls toward its seal")
+		"sk_corrosive_flask":
+			check(stage.build_hits == 6 and victim.hp < victim.max_hp, "corrosion pays six native ticks")
+	if host in ["sk_brittle_mark", "sk_mist_flask", "sk_frost_powder"]:
+		check(stage.build_hits == 0 and victim.hp == victim.max_hp, host + " applies control without direct damage")
+	elif host != "sk_corrosive_flask":
+		check(stage.build_hits == 1 and victim.hp < victim.max_hp, host + " delivers exactly one primary hit")
+	await capture("arena-trap-" + host.trim_prefix("sk_"))
 
 func _field() -> void:
 	var profile := ProfileStore.new()
