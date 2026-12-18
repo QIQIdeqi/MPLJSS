@@ -21,7 +21,7 @@ def package(name="Play.exe", content=b"fixture"):
 
 class ProjectRules(unittest.TestCase):
     def setUp(self):
-        self.files = {p: f"# 正文\n\n**版本 {rules.DOC_VERSION}**".encode() for p in rules.PLANS}
+        self.files = {p: "# 正文\n\n**版本 V0.1**".encode() for p in rules.PLANS}
         self.name = "03_Build/试玩.zip"
         self.test = rules.TESTS + "nested/progress.gd"
 
@@ -43,6 +43,28 @@ class ProjectRules(unittest.TestCase):
         self.files["00_Doc/文案/NPC.md"] = b" "
         del self.files["00_Doc/数值/README.md"]
         self.assertEqual(len(self.errors()), 3)
+
+    def test_doc_versions_can_coexist(self):
+        self.files.update({
+            "00_Doc/战斗/技能.md": "# 技能\n\n**版本 V0.2**".encode(),
+            "00_Doc/战斗/符文.md": "**V0.2 · 第一版评审稿**".encode(),
+            "00_Doc/战斗/提案.md": "**基于 V0.1.2 · 设计评审稿**".encode(),
+            "00_Doc/大纲/复盘.md": "# 雾径试炼 · v0.2 团队试玩".encode(),
+            "00_Doc/大纲/验收.md": "# 五档试玩与 V0.2.7.3 验收".encode(),
+            "00_Doc/文案/分镜.md": b"---\nversion: V0.2.11\n---",
+            "00_Doc/系统/天赋盘.html": "<title>炼金天赋盘 V0.1</title>".encode(),
+        })
+        self.assertFalse(self.errors())
+
+    def test_doc_version_requires_a_valid_header(self):
+        for text in ("# 设计\n参考 V0.1 大纲", "[V0.1 大纲](README.md)",
+                     "**版本 V0.**", "**版本 V0.1beta**", "版本 V0.2.",
+                     "\n" * 512 + "**版本 V0.2**"):
+            with self.subTest(text=text):
+                self.files["00_Doc/战斗/技能.md"] = text.encode()
+                errors = self.errors()
+                self.assertEqual(len(errors), 1)
+                self.assertIn("文首缺少有效版本号", errors[0])
 
     def test_doc_links_and_migrated_pages(self):
         self.files["00_Doc/战斗/技能.md"] += "\n[物品](../系统/道具.md#分类) [目录](README.md)".encode()

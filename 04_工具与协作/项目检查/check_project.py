@@ -17,7 +17,13 @@ PLANS = {f"00_Doc/{module}/README.md" for module in MODULES} | {
     "00_Doc/README.md", "00_Doc/大纲/当前玩法与流程.md", "00_Doc/文案/NPC.md",
     "00_Doc/战斗/技能.md", "00_Doc/系统/道具.md", "00_Doc/系统/炼金工房.md", "00_Doc/系统/天赋系统.md",
 }
-DOC_VERSION = "V0.1"
+DOC_VERSION = re.compile(
+    r"^[ \t]*(?:"
+    r"(?:\*\*)?(?:(?:版本|基于)[ \t:：]*|version:[ \t]*)?"
+    r"|(?:#[ \t]+|<title>)(?:[^\r\n\[\]<>]*?[ \t])?"
+    r")v[0-9]+(?:\.[0-9]+){1,3}(?=\s|\*\*|</title>|$)",
+    re.IGNORECASE | re.MULTILINE,
+)
 DOC_LINK = re.compile(r"\]\(([^)#\n]+)(?:#[^)]*)?\)")
 TESTS = "02_Prototype/AlchemyGodot/tests/"
 CACHES = {".codex_tmp", ".godot", ".pytest_cache", "__pycache__", ".venv",
@@ -129,8 +135,8 @@ def check(tracked, changed, open_file, release=False):
             with open_file(path) as src:
                 text = src.read().decode("utf-8-sig")
             if path in docs:
-                if DOC_VERSION not in text[:512]:
-                    errors.append(f"{path} 文首缺少 {DOC_VERSION}")
+                if not DOC_VERSION.search(text[:512]):
+                    errors.append(f"{path} 文首缺少有效版本号（如 V0.2 或 V0.2.11）")
                 if path.endswith(".md"):
                     for href in DOC_LINK.findall(text):
                         if href.startswith(("https://", "http://", "mailto:")):
