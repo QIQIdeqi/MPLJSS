@@ -139,130 +139,6 @@ func begin(owner_node,kind:String,kicker:String,title:String):
 		open.tween_property(book,"position:y",book.position.y,0.26).from(book.position.y+16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	else: book.modulate.a=1
 
-func departure(entry):
-	var ids:Array=entry.skill_page.draft
-	var stock:Dictionary=entry.profile.quality_skill_stock()
-	var again:bool=entry.profile.save.get_value("trial","foraged",false)
-	begin(entry,"entry","东侧雾门   /   格雷弗德外围","击败腐化之源" if again else "替村民找雾苔与露水")
-	entry.panel.hide()
-	var icon:=TextureRect.new()
-	book.add_child(icon)
-	icon.texture=entry.preview.texture
-	icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	icon.position=Vector2(38,131)
-	icon.size=Vector2(278,162)
-	text_at("普攻  ·  魔法弹自动发射，不耗库存",127,17,MINT,319,450)
-	var names:=PackedStringArray()
-	for id in ids: names.append(SK.title(id))
-	if not ids.is_empty():
-		image_at(ICON.glyph(ids[0]),384,176,62)
-	text_at("只用普攻" if ids.is_empty() else "已带  "+"、".join(names),177,19 if ids.size()<4 else 14,GOLD,413 if not ids.is_empty() else 320,342 if not ids.is_empty() else 446)
-	var use:String={"sk_fire_oil":"边跑边铺油，把追兵引上火路","sk_mist_flask":"绕雾边走，让追兵留在雾里","sk_soul_needle":"魂针自动追击，命中有机会回血"}.get(ids[0] if ids else "","药剂入场后自动施放" if ids else "没有药也能出发")
-	text_at(use if ids.size()<=1 else "带上的药剂会各自自动施放",213,15,PAPER,411,346)
-	var stock_line:="工房成药  ·  可以入库，出发时每种用 1 瓶"
-	if entry.profile.save.get_value("trial","seal",false):
-		stock_line="工房成药  ·  每种用 1 瓶，封签共挡 18 点伤害" if ids else "工房成药  ·  带上至少 1 瓶，封签可挡 18 点伤害"
-	text_at(stock_line,240,15,GOLD,316,450,25)
-	text_at("野外调和  ·  不扣库存，回村后消散",265,15,MINT,316,450,25)
-	var extra:=""
-	for id in ["sk_thunder_salt","sk_mist_flask","sk_soul_needle","sk_fire_oil"]:
-		if stock.get(id,0)>0 and id not in ids and ids.size()<5:
-			extra=id
-			break
-	tip=text_at("击败格雷弗德外围首领后开放其他目的地。",297,15,GOLD)
-	button("Back","返回村庄",40,350,164,entry._cancel)
-	var needs_bottle:bool=again and ids.is_empty() and extra!=""
-	var recommend:bool=needs_bottle or (again and ids==["sk_mist_flask"] and extra in ["sk_soul_needle","sk_fire_oil"])
-	if again and ids==["sk_mist_flask"] and extra=="":
-		tip.text="迷雾瓶能困住追兵。出门调和魂针，追击时还有机会回血。"
-	if again and ids==["sk_mist_flask"] and extra=="sk_soul_needle":
-		tip.text="迷雾瓶减速，魂针持续追击，还有机会回血。"
-	if not ids.is_empty() and extra=="sk_fire_oil": tip.text="加带火油后可用雾减速，再把敌人引到油迹上。" if ids.has("sk_mist_flask") else "加带火油后，移动时可铺油攻击追兵。"
-	if needs_bottle: tip.text="上次带的药已用完。带上一瓶，或只用魔法弹出发。"
-	if again and ids.is_empty() and extra=="" and entry.profile.save.get_value("trial","retry",false):
-		var left:=int(entry.profile.save.get_value("trial","last_boss_left",0))
-		tip.text=("上次首领剩 %d%%。"%left if left else "")+"空手出门按 %s，选凝露回血或蒸爆追伤。"%KEYS.label("alchemy")
-	if again and extra!="":
-		button("Equip",("带上" if needs_bottle else "加带")+SK.title(extra),228,350,212,func():
-			var plan:=ids.duplicate()
-			plan.append(extra)
-			entry.skill_page._apply(plan)
-			departure(entry),recommend)
-	elif again:
-		button("Manage","调整携带",228,350,212,func():
-			hide()
-			entry.panel.show()
-			entry._show_skills(true))
-	button("Depart","仅普攻出发" if needs_bottle else "确认出发   →",482,350,272,entry._depart,not recommend)
-	var route_tip:="先认雾苔，再找硝霜。调和试剂后，就能看见露珠。"
-	if again:
-		route_tip="查验雾泉 → 寻找黑雾 → 在三处渗漏点取样，定位首领门。"
-		if entry.profile.save.get_value("trial","retry",false):
-			route_tip="已记下雾痕，无需重新调查。按 %s 调和，门前可封存回春露。"%KEYS.label("alchemy")
-	text_at(route_tip,401,14,"654125")
-
-func distill(bench,id:String):
-	recipe=id
-	var mist:=id=="sk_mist_flask"
-	var forecast:Dictionary=preload("res://scripts/alchemy/quality_workshop.gd").preview(bench.profile,id)
-	var parts:=[forecast.main,forecast.aux]
-	var names:=[]
-	for material in parts: names.append(preload("res://data/materials/material_data.gd").name_of(material))
-	var units:=[forecast.main_units,forecast.aux_units]
-	step=2-bench.selected_materials.count("")
-	begin(bench,"brew","工房封瓶   ·   "+["备料","添药","起火"][step],"炼一瓶"+SK.title(id))
-	bench.panel.hide()
-	for i in 3:
-		var x:=182+218*i
-		var tex:Texture2D=ART.ingredient(parts[i]) if i<2 else preload("res://art/hd2d/ui/cauldron.png")
-		var sprite=image_at(tex,x,140)
-		text_at(names[i] if i<2 else "炼金锅",218,20,GOLD if step==i else PAPER,x-90,180)
-		text_at(("已放入" if step>i else ("本次放入 %d 份"%units[i] if step==i else "下一味")) if i<2 else ("首次教学必成" if forecast.teaching else "成功率 %d%%"%forecast.rate),252,15,MINT if step>=i else "785538",x-90,180)
-		if step==i:
-			var touch:=Button.new()
-			touch.add_theme_stylebox_override("hover",box("ffcd5722","ad692c77",2))
-			touch.name="BrewTarget"
-			touch.flat=true
-			touch.focus_mode=FOCUS_NONE
-			touch.position=Vector2(x-76,126)
-			touch.size=Vector2(152,159)
-			touch.mouse_default_cursor_shape=CURSOR_POINTING_HAND
-			touch.pressed.connect(func(): primary.pressed.emit())
-			book.add_child(touch)
-			glints(Vector2(x,168),true)
-			var t:=sprite.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
-			t.tween_property(sprite,"position:y",132.0,0.52)
-			t.tween_property(sprite,"position:y",140.0,0.52)
-		elif i>step: sprite.modulate.a=0.57
-		else: sprite.modulate.a=0.39
-		if i<2: text_at("＋" if i==0 else "→",162,28,GOLD,x+78,62)
-	if step>0:
-		var mote:=image_at(ART.ingredient(parts[step-1]),182+218*(step-1),149,48)
-		mote.pivot_offset=mote.size/2
-		var flight:=mote.create_tween().set_parallel()
-		flight.tween_property(mote,"position:x",594.0,0.34)
-		flight.tween_property(mote,"position:y",96.0,0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		flight.tween_property(mote,"position:y",160.0,0.19).set_delay(0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		flight.tween_property(mote,"scale",Vector2.ZERO,0.16).set_delay(0.2)
-		flight.chain().tween_callback(func(): glints(Vector2(618,162),false); mote.queue_free())
-	var lines:=["点一下"+names[0]+"，先让锅底热起来。","再添"+names[1]+"。瞧，锅里冒泡了！","点炼金锅开炉。跟着手势试试，或按空格跳过加成。"]
-	tip=text_at(lines[step],291,17,PAPER)
-	button("Exit","返回村庄",40,350,165,bench.close)
-	button("Full","自由炼制",224,350,165,func(): recipe=""; hide(); bench.panel.show())
-	button("Next","放入"+names[step] if step<2 else "开炉   →",464,350,288,func():
-		if step<2:
-			bench._select_material(parts[step])
-			distill(bench,id)
-		else:
-			hide()
-			bench.panel.show()
-			bench._brew(),true)
-	var purpose:="成药入库可留到下次。交药后带成药出战，封签可挡 18 点伤害。" if mist else "火油铺出火路，配合迷雾瓶把追兵留在火里。"
-	if id=="sk_thunder_salt":
-		purpose="雷盐优先攻击精英和首领。"+("收好后出药屋，去广场报告水情。" if bench.field._water_due() else "带去外围或商路，配迷雾可引发雷雾。")
-	text_at(purpose,401,14,"654125")
-
 func harvest(g,first:=true):
 	if not first:
 		begin(g,"harvest","旧商路   /   撤离" if g.road else "格雷弗德外围   /   撤离","现在结束这次探险吗？")
@@ -282,9 +158,9 @@ func harvest(g,first:=true):
 	image_at(ART.ingredient("mist_moss"),342,136)
 	image_at(ART.ingredient("dew"),458,136)
 	glints(Vector2(400,165),false)
-	text_at("药包已扎好，回村交给广场上的村民。" if g.field._bundle_due() else "可补充迷雾瓶，另有火粉 ×2 和硝霜 ×1 就能炼火油",221,21,GOLD)
+	text_at("药包已扎好，回村交给广场上的村民。" if g.field._bundle_due() else "可补充迷雾瓶，另有火粉 ×2 和硝霜 ×1 就能炼出火焰足迹",221,21,GOLD)
 	text_at("返村保留金币和材料。等级、符文、野外调和会重置。",268,16,PAPER)
-	text_at("继续探索可沿黑雾调查渗漏点，定位首领门。",301,15,MINT)
+	text_at("继续探索可朝任意方向走，出现标记后调查渗漏点。",301,15,MINT)
 	button("Explore","继续探索",55,350,200,func(): resolve(false))
 	button("GoHome","带药回村   →",433,350,308,func(): resolve(true),true)
 	text_at("探索中按 %s 可再次打开回村选项。"%KEYS.label("herb_return"),401,14,"654125")
@@ -300,7 +176,64 @@ func resolve(home:bool):
 		host.field.show_pickup_notice("完成区域事件，寻找首领门。" if host.revisit or host.road else host.hunt_tip())
 	queue_free()
 
+func rematch(field,gate:Dictionary):
+	var left:=clampi(ceili(100.0*field.boss.entry.hp/field.boss.max_hp),1,100)
+	begin(field,"retry","莉莉塔的手记   /   旧商路 · 第 %d 战"%(int(field.incoming_run.get("road_attempt",0))+1),"%s还剩 %d%% 生命"%[field.boss.display_name,left])
+	get_tree().paused=true
+	var stone:bool=preload("res://scripts/alchemy/quality_gathering.gd").stone_collected(gate.get("gathering",{}).get("sites",[]))
+	var uses:int=field.quality_battle.film_used
+	var note:="横移躲开扇面，看到落网圈就离开。" if left>25 else "只差一点。留一次闪避给落网圈。"
+	var build=field.quality_battle
+	var pairs:=maxi(0,build.pair_hits-int(gate.quality_battle.get("pair_hits",0)))
+	var beats:=maxi(0,build.beat-int(gate.quality_battle.get("beat",0)))
+	var tally:="共鸣 %d 次"%beats if build.active.size()>=5 else "反应 %d 次"%pairs
+	if build.active.size()<5 and pairs==0 and preload("res://scripts/trial_battle.gd").can_react(build.active):
+		note="让两种药在 4 秒内击中首领。"
+		if build.runes.rank("sk_mist_flask","follow")>0:
+			note="雾跟着你走。趁首领停下，带雾靠近。"
+	elif build.active.size()>=5 and beats==0:
+		note="避开蛛网，撑到共鸣亮起再压上去。"
+	text_at(tally+" · "+build.film_label()+" %d 次   ·   "%uses+note,117,16,PAPER)
+	text_at("保留入门时的招式和等级，双方满血再战"+("  ·  石样减免 35% 首领伤害" if stone else ""),150,16,MINT)
+	var cx:=225 if stone else 400
+	image_at(ART.ingredient("dew"),cx,193,58)
+	text_at("缺 24 生命时自动回复 24 点，仅一次",249,16,MINT,cx-158,316,28)
+	button("RetryDew","1    回春露再战 · 保留镀层" if stone else "1    回春露再战",cx-144,287,288,_retry.bind("reserve"),true)
+	if stone:
+		var count:=clampi(int(gate.quality_battle.get("film_charges",0))+1,2,3)
+		image_at(ART.ingredient("fire_powder"),575,193,58)
+		text_at("焰镀 ×%d   ·   护膜 +8，伤害 +18"%count,249,16,GOLD,405,340,28)
+		var fire=button("RetryHeat","2    换成焰镀再战",431,287,288,_retry.bind("ember"))
+		fire.add_theme_color_override("font_hover_color",Color.WHITE)
+	tip=text_at("再战不扣库存。回村可换药，下次取新石样、完成 1 处事件就能再进门。",341,15,PAPER)
+	button("RetryHome","结算回村   ·   %d 金"%field.coins,270,376,260,_retry.bind("home")).add_theme_color_override("font_hover_color",Color.WHITE)
+	print("ROAD_CHOICE left=",left," coats=",uses," run=",gate.run_id)
+
+func _retry(choice:String):
+	if is_instance_valid(host) and mode=="retry" and book.modulate.a>0.98:
+		host.choose_road_retry.call_deferred(choice)
+
 func _input(event):
+	if visible and mode=="retry":
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode==KEY_1: _retry("reserve")
+			elif event.keycode==KEY_2 and book.has_node("RetryHeat"): _retry("ember")
+			elif event.is_action_pressed("ui_cancel"): book.get_node("RetryHome").grab_focus()
+			elif event.is_action_pressed("interact"):
+				var focused=get_viewport().gui_get_focus_owner()
+				if focused is Button and focused.get_parent()==book: focused.pressed.emit()
+			else: return
+			get_viewport().set_input_as_handled()
+		return
+	if visible and mode=="assay":
+		if event.is_action_pressed("ui_cancel"):
+			get_viewport().set_input_as_handled()
+			if not resolved: close_mix()
+		elif event.is_action_pressed("interact") and not event.is_echo():
+			get_viewport().set_input_as_handled()
+			# A second F during the page turn must not silently skip a discovery.
+			if book.modulate.a>=0.99: _use_drop(-1)
+		return
 	if not visible or mode not in ["harvest","mix","inspect"]: return
 	if mode in ["mix","inspect"]:
 		if event.is_action_pressed("ui_cancel") or event.is_action_pressed("alchemy"):
@@ -327,7 +260,7 @@ func glints(at:Vector2,loop:bool):
 		t.parallel().tween_property(star,"scale",Vector2.ZERO,0.3).set_delay(0.28)
 
 const METHODS := {
-	"sk_fire_oil":["火油 · 铺路","拖出火路，把追兵引上去。","配迷雾瓶，减速后再烧。"],
+	"sk_fire_oil":["火焰足迹 · 铺路","拖出火路，把追兵引上去。","配迷雾瓶，减速后再烧。"],
 	"sk_soul_needle":["魂针 · 追击","每两秒追击近敌，有机会回血。","贴着射程边缘绕行，持续打首领。"],
 	"sk_mist_flask":["迷雾瓶 · 控场","在怪群中投雾，造成伤害并减速。","绕着雾跑，把追兵留在火路里。"],
 	"sk_brittle_mark":["脆化刻印 · 易伤","使敌人短暂易伤，本身不造成伤害。","搭配魂针和普攻，趁机连续命中。"],
@@ -352,7 +285,7 @@ func mix(g):
 	var battle=g.field.quality_battle
 	var names:=PackedStringArray(["魔法弹"])
 	for id in battle.active: names.append(SK.title(id))
-	begin(g,"mix","野外调和   /   仅本次探险",("用硝霜试剂找露水" if g.first_trip else "用余料调一招") if options else "这次的搭配")
+	begin(g,"mix","野外调和   /   仅本次探险",("任选一招，也可直接找露水" if g.first_trip else "用余料调一招") if options else "这次的搭配")
 	get_tree().paused=true
 	text_at("已带  ·  "+"  +  ".join(names),113,17,GOLD)
 	if options:
@@ -366,7 +299,7 @@ func mix(g):
 			button("Mix"+str(i),"调和"+SK.title(id),x-137,329,274,choose_mix.bind(id),i==0)
 		if g.errand and not g.first_trip and battle.active.is_empty() and g.field.save.get_value("trial","retry",false):
 			button("RetryHeal","一键调两招 · 魂针＋迷雾回血",64,386,306,quick_mix.bind("sk_soul_needle")).size.y=39
-			button("RetryOil","一键调两招 · 火油＋迷雾蒸爆",430,386,306,quick_mix.bind("sk_fire_oil")).size.y=39
+			button("RetryOil","火焰足迹＋迷雾瓶 · 蒸爆",430,386,306,quick_mix.bind("sk_fire_oil")).size.y=39
 		else:
 			text_at("临时药剂不扣库存，回村消散。"+preload("res://scripts/trial_battle.gd").mix_rule(battle.gate_brew=="boil"),393,15,GOLD)
 	else:
@@ -397,33 +330,9 @@ func quick_mix(id:String):
 func choose_mix(id:String, paired:=false):
 	if resolved or not host.add_sample(id): return
 	resolved=true
-	begin(host,"mix","野外调和","两招已调好  ·  仅本次探险" if paired else "已加入  ·  "+SK.title(id))
-	image_at(ICON.glyph(id),400,156,94)
-	glints(Vector2(400,196),false)
-	text_at(_pairing(id,host.field.quality_battle.active),263,19,MINT)
-	var note:String
-	if host.first_trip:
-		note="试剂起反应了！去找叶尖挂着露珠的雾苔。"
-	elif host.field.portal_ready:
-		note="雾门已显形。可以先试试搭配，再决定是否挑战。"
-	elif host.mix_available():
-		note="按 %s 可立即调和第二招。"%KEYS.label("alchemy")
-	elif host.patrol:
-		note="继续查验巡逻标记，清出通往小队的路。"
-	elif host.road:
-		note="找断层石堆取样，或完成事件，就能再调一招。" if host.field.quality_battle.field_mix.size()==1 and host.field.quality_battle.active.size()<4 else "把追兵引离蛛丝，找区域事件探查首领门。"
-	elif host.revisit:
-		note="采样或完成事件，再调一招。" if host.field.quality_battle.field_mix.size()==1 and host.field.quality_battle.active.size()<4 else "完成两个不同区域的事件，首领门就会显形。"
-	elif host.field.quality_battle.field_mix.size()>=2:
-		note=host.hunt_tip()
-	elif host.field.quality_battle.active.size()>=4:
-		note=host.hunt_tip()
-	else:
-		note="完成事件或升到 3 级，可以调和第二招。"
-	if paired:
-		note="让两招在 4 秒内命中同一目标。"+("靠近首领门，可封存回春露。" if host.errand else "带满五种成药后，双药反应会改为五槽共鸣。")
-	text_at(note,298,16,PAPER)
-	button("Close","试试新搭配",260,350,280,close_mix,true)
+	var effect:=_pairing(id,host.field.quality_battle.active)
+	host.field.show_pickup_notice(("双药已备好" if paired else SK.title(id)+"已加入")+" · "+effect)
+	close_mix()
 
 func close_mix():
 	hide()
@@ -462,7 +371,7 @@ func _treat(method:String):
 	if host.field._water_due():
 		hint="按 %s 撤离，回广场告诉村民。也可先继续探索。"%KEYS.label("herb_return")
 	text_at(hint,284,16,PAPER)
-	button("Close","收好硝霜",260,350,280,close_mix,true)
+	button("Close","收好水样",260,350,280,close_mix,true)
 
 func gate_brew(g):
 	begin(g,"mix","药屋手记   /   这一趟只能取一次","门上的雾，凝成了一滴露水")
@@ -533,4 +442,70 @@ func identify(id:String):
 		tip.text="这是胶珠，圆滚滚的。再找找蓝色的水滴。" if id=="gel_bead" else "这是腐囊！幸好还没下锅。看看那滴蓝色的。"
 		return
 	host.finish_dew()
-	harvest(host)
+	close_mix()
+
+var assay_id:=-1
+var dish
+
+func drop_test(ev,site:Array,options:Array):
+	assay_id=ev.next_instance
+	var stone:bool=ev.field.level_id==&"trade_road_02" and ev.field.quality_gathering._road_sampled()
+	begin(ev,"assay","莉莉塔的手记   /   野外滴试",site[0])
+	get_tree().paused=true
+	text_at(site[1],115,17,PAPER)
+	dish=preload("res://scripts/world_events/drop_dish.gd").new()
+	dish.position=Vector2(340,162)
+	dish.size=Vector2(120,120)
+	book.add_child(dish)
+	image_at(ART.ingredient(site[2]),400,191,62)
+	text_at("石粉回镀" if stone else "现场取材",282,16,MINT)
+	text_at("不消耗库存",305,14,PAPER)
+	for i in 2:
+		var x:=181+438*i
+		var o:Dictionary=options[i]
+		var edge:=MINT if i==0 else GOLD
+		var card:=Panel.new()
+		book.add_child(card)
+		card.position=Vector2(x-139,161)
+		card.size=Vector2(278,202 if stone else 188)
+		card.mouse_filter=MOUSE_FILTER_IGNORE
+		card.add_theme_stylebox_override("panel",box("fff3d466",edge+"70",1))
+		image_at(ART.ingredient("dew" if i==0 else "fire_powder"),x,168,58)
+		var flask:="迷雾瓶" if i==0 else "火焰足迹"
+		var bonus:=flask+"在身 · 护膜 +8" if o.boost else "带"+flask+"可额外获得 8 点护膜"
+		if ev.field.save.has_section_key("field_assays",o.site+str(i)):
+			text_at("已收录",171,13,edge,x+54,76,26)
+		text_at(o.detail,222,15,PAPER,x-138,276,28)
+		if stone:
+			bonus="当场 · "+flask+"护膜 +8" if o.boost else "当场 · 带"+flask+"可得 8 点护膜"
+		text_at(bonus,248,14,edge,x-137,274,26)
+		if stone:
+			text_at("首领战 · 冰镀护膜 +12" if i==0 else "首领战 · 焰镀护膜 +8，伤害 +18",331,14,edge,x-139,278,28)
+		var btn=button("Drop"+str(i),o.title,x-118,282,236,_use_drop.bind(i))
+		btn.add_theme_stylebox_override("normal",box("185a51" if i==0 else "923e19","d4a85b",2))
+		btn.add_theme_color_override("font_color",Color("fff4d9"))
+		btn.add_theme_color_override("font_hover_color",Color.WHITE)
+		btn.mouse_entered.connect(dish.preview.bind(i))
+		btn.focus_entered.connect(dish.preview.bind(i))
+		if i==0: btn.grab_focus()
+	button("NoDrop","直接行动  ["+KEYS.label("interact")+"]",270,365,260,_use_drop.bind(-1))
+	if stone:
+		text_at("以最后一次滴试为准",372,14,MINT,20,250)
+		text_at("完成后可用 %d 次  ·  "%mini(3,maxi(2,ev.field.quality_battle.film_charges+1))+ev.field.quality_battle.film_trigger(),412,14,PAPER,40,720,22)
+	else:
+		text_at("首次完成得样本",371,15,MINT,36,220)
+	text_at("Esc  暂时离开",371,15,GOLD,556,196)
+
+func _use_drop(slot:int):
+	if resolved: return
+	resolved=true
+	if slot>=0 and dish.motion:
+		dish.preview(slot)
+		var tw=create_tween()
+		tw.tween_property(dish,"scale",Vector2.ONE*1.09,0.15).set_trans(Tween.TRANS_SINE)
+		dish.pivot_offset=dish.size/2
+		tw.tween_property(dish,"scale",Vector2.ONE,0.18)
+		await tw.finished
+	if is_instance_valid(host.field) and not host.field.ended:
+		host.choose_assay(assay_id,slot)
+	close_mix()

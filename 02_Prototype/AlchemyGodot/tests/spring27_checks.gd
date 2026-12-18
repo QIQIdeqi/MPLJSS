@@ -25,12 +25,15 @@ func _initialize():
 	expect(not g.has_spring(),"Restored spring cannot pay twice")
 	b.spring="spark"
 	b.seal=11.0
+	b.assay_ward=8.0
 	var snapshot=b.snapshot()
 	b.restore(snapshot,1)
+	expect(b.assay_ward==8.0,"Preserve assay ward separately")
 	expect(b.spring=="spark" and b.seal==11.0,"Carry effects into arena")
 	b.restore({"spring":"invalid","seal":999.0},1)
 	expect(b.spring=="" and b.seal==34.0,"Guard corrupt data")
 	b.restore({},1)
+	expect(b.assay_ward==0.0,"No legacy assay ward")
 	expect(b.spring=="" and b.seal==0.0,"Older save defaults")
 	expect(not Pair.can_react(["sk_fire_oil"]),"Single bottle")
 	expect(Pair.can_react(["sk_mist_flask","sk_thunder_salt"]),"Thunder mist")

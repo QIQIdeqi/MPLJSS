@@ -1342,11 +1342,11 @@ func _catch_mist(zone: Dictionary, enemies: Array) -> void:
 			continue
 		zone.shared_hits[id] = true
 		quality_slow(zone.runtime, zone.family_cast, enemy, zone.slow, zone.slow_duration)
-		if enemy.get("slow_immune", false) or enemy.get("control_immune", false) or (quality_mode and enemy.get("boss", false)):
-			continue
 		if zone.finished:
 			return
-		_zone_receipt(zone, sqrt(distance_sq), float(zone.duration) - float(zone.left))
+		# Immunity blocks control credit, not reagent contact. shared_hits still deduplicates split casts.
+		if not (enemy.get("slow_immune", false) or enemy.get("control_immune", false) or (quality_mode and enemy.get("boss", false))):
+			_zone_receipt(zone, sqrt(distance_sq), float(zone.duration) - float(zone.left))
 		if quality_mode and zone.runtime.skill_id == &"sk_mist_flask":
 			mist_contact.emit(enemy)
 			if zone.finished:

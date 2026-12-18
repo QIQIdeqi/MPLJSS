@@ -47,26 +47,17 @@ func tick(f, delta: float) -> void:
 	if f.portal_ready and not shown.has("linger") and f.run_time-f.boss_gate_opened_at>=45 and not f.world_controls_blocked():
 		show_step("linger","雾门一直为你留着","不用等到指定等级。想先变强，可以绕回去捡经验球，升级能回满血。")
 		return
-	if f.quality_gathering and f.quality_gathering.errand and f.level<3 and not shown.has("xp") and not f.portal_ready and f.pickups.size()>=5 and f.pickups.any(func(drop): return drop.kind!=0):
-		show_step("xp","身后还留着经验","绕回来拾取魔物掉落的经验球，升级后能用符文强化招式。")
-		return
+	# The field tracker already covers pickup, mixing, events and return.
 	if f.quality_gathering and f.quality_gathering.errand and not f.quality_gathering.first_trip and not f.portal_ready:
-		var mixes:int=f.quality_battle.field_mix.size()
-		if f.quality_gathering.mix_available() and not shown.has("mix"+str(mixes)):
-			show_step("mix"+str(mixes),"药篓里还有余料" if mixes==0 else "可以再调和一次","按 %s 选一招，只在这次探险生效。"%KEYS.label("alchemy"))
-		elif mixes==1 and f.level<3 and not shown.has("event"):
-			show_step("event","借用异变的力量","按 %s 看地图，完成一次事件或升到 3 级，能再调和一次。"%KEYS.label("world_map"))
-		elif mixes==0 and not shown.has("ready"):
-			show_step("ready","寻找腐化之源",f.quality_gathering.hunt_tip())
 		return
 	if f.portal_ready:
 		if not shown.has("gate") and f.boss_gate_reveal_age > 0.9:
 			show_step("gate", "首领门已出现", "蓝色门标下按 %s。可以先取雾露调和，再决定是否挑战。" % KEYS.label("interact"))
 		return
-	if not shown.has("move"):
+	if not shown.has("move") and not rune_step:
 		var skills: Array = f.quality_battle.active
 		if "sk_fire_oil" in skills:
-			show_step("move", "火油 · 留一道火线", "药剂会自动触发。沿弧线跑，让追兵踩上油迹。")
+			show_step("move", "火焰足迹 · 留一道火线", "药剂会自动触发。沿弧线跑，让追兵踩上油迹。")
 		elif "sk_mist_flask" in skills:
 			show_step("move", "迷雾瓶 · 绕雾而行", "药瓶会自动投出。绕着雾边跑，把追兵带回雾里。")
 		elif "sk_soul_needle" in skills:
@@ -74,18 +65,11 @@ func tick(f, delta: float) -> void:
 		else:
 			show_step("move", "魔法弹 · 自动攻击", "保持移动，把追兵引到同一侧。")
 		return
-	if not shown.has("dodge") and not f.enemies.is_empty() and f.player.has_dash_charge():
+	if f.hp < f.max_health()*0.7 and not shown.has("dodge") and not f.enemies.is_empty() and f.player.has_dash_charge():
 		for enemy in f.enemies:
 			if is_instance_valid(enemy.body) and enemy.body.position.distance_squared_to(f.player.position) < 220.0 * 220.0:
 				show_step("dodge", "被围住了？", "朝空隙移动并按 %s 闪避。留一格体力脱身。" % KEYS.label("dodge"))
 				return
-	if f.quality_gathering and f.quality_gathering.first_trip and not f.quality_gathering.sites[0].get("harvested",false) and not shown.has("harvest"):
-		for site in f.quality_gathering.sites:
-			if site.has("position") and not site.get("harvested", false) and f.player.position.distance_to(site.position) < 310.0:
-				show_step("harvest", "记住雾苔的叶子", "靠近按 %s 采样。露水藏在叶尖，要用硝霜试剂才能找到。" % KEYS.label("interact"))
-				return
-	if elapsed >= 14.0 and not shown.has("events") and f.quality_gathering and f.quality_gathering.first_trip and f.quality_gathering.sites[0].get("harvested",false) and not f.quality_gathering._clear_vein():
-		show_step("events", "白霜下的线索", "把魔物引到矿皮附近击退，或完成一次区域事件。")
 
 # Introductory pair reactions are separate from the full five-skill resonance.
 const OIL := "sk_fire_oil"
@@ -93,10 +77,10 @@ const MIST := "sk_mist_flask"
 const NEEDLE := "sk_soul_needle"
 const SALT := "sk_thunder_salt"
 const PAIRS := [
-	[SALT, MIST, "雷雾", 18.0, "雷盐＋迷雾：雷雾，追加 18 伤害"],
-	[OIL, MIST, "蒸爆", 18.0, "火油＋迷雾：蒸爆，追加 18 伤害"],
-	[NEEDLE, MIST, "凝露", 8.0, "魂针＋迷雾：凝露，追加 8 伤害，回血 4"],
-	[NEEDLE, OIL, "引燃", 15.0, "魂针＋火油：引燃，追加 15 伤害"]
+	[SALT, MIST, "雷雾", 18.0, "闪电瓶＋迷雾瓶：雷雾，追加 18 伤害"],
+	[OIL, MIST, "蒸爆", 18.0, "火焰足迹＋迷雾瓶：蒸爆，追加 18 伤害"],
+	[NEEDLE, MIST, "凝露", 8.0, "魂针＋迷雾瓶：凝露，追加 8 伤害，回血 4"],
+	[NEEDLE, OIL, "引燃", 15.0, "魂针＋火焰足迹：引燃，追加 15 伤害"]
 ]
 var pair_ready := 0.0
 
@@ -157,6 +141,7 @@ func react(f, enemy:Dictionary, id:String) -> float:
 		f.quality_battle.pair_hits+=1
 		f.record_greyford("pair",{"name":pair[2]})
 		if f.stage_is_boss:
+			if f.quality_battle.film_charges>0: f.quality_battle.reacted.emit()
 			print("BOSS_PAIR ",pair[2]," ",elapsed)
 			if f.quality_battle.spring!="" and is_instance_valid(f.boss) and not f.boss.first_encounter:
 				f.boss.spring_charge=true

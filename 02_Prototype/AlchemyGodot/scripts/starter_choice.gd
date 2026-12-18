@@ -2,7 +2,7 @@ extends CanvasLayer
 
 const ICONS = preload("res://scripts/hd2d/spell_icons.gd")
 const DATA = [
-	["sk_fire_oil", "火油", "引敌走过油迹", "边跑边铺出火路，转弯让追兵踏进来。", "ffad65"],
+	["sk_fire_oil", "火焰足迹", "引敌走过油迹", "边跑边铺出火路，转弯让追兵踏进来。", "ffad65"],
 	["sk_mist_flask", "迷雾瓶", "绕着雾边跑", "药瓶落地留下雾区，把后排的敌人也引进去。", "75dfd6"],
 	["sk_soul_needle", "魂针", "拉开距离", "魂针自动连射，沿空地移动，避开包围。", "c4afff"]
 ]

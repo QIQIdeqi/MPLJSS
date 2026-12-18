@@ -207,12 +207,17 @@ func run_checks() -> void:
 	check(active.ended and active.run_rewards_saved, "finish settles complete run")
 	check(int(disk.get_value("village", "coins", 0)) == 23, "final coins written once")
 	check(int(disk.get_value("material_inventory", "dew", 0)) == 7 and int(disk.get_value("material_inventory", "fire_powder", 0)) == 7, "material ledger written once")
-	check(disk.get_value("quality_skills","stock",{}) == remaining, "exiting cannot return or consume another copy")
+	# A five-slot party reaching the boss reclaims exactly the first two paid slots.
+	var settled_stock := remaining.duplicate()
+	settled_stock[PLANNED[0]] += 1
+	settled_stock[PLANNED[1]] = 1
+	check(disk.get_value("quality_skills","stock",{}) == settled_stock, "five slots reclaim only the first two paid skills")
 	check(disk.get_value("settled_runs", "ids", []).has(run_id), "settled run ID is durable")
 	active.finish(true)
 	check(active.settle_run(), "repeat finish and settlement succeed idempotently")
 	disk = read_disk()
 	check(int(disk.get_value("village", "coins", 0)) == 23 and int(disk.get_value("material_inventory", "dew", 0)) == 7, "repeat finish never duplicates rewards")
+	check(disk.get_value("quality_skills","stock",{}) == settled_stock, "repeat settlement cannot reclaim the same bottles twice")
 	# The production exit must transfer this custom profile path to the menu.
 	active.leave_run(true)
 	await process_frame

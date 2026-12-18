@@ -256,6 +256,12 @@ func _process(delta: float) -> void:
 			lines.append(kit.tracking_text)
 	if build and field.trial_battle:
 		var effects:=PackedStringArray()
+		if field.level_id==&"trade_road_02_boss":
+			if build.film_charges>0:
+				var progress:String="共鸣" if build.active.size()>=5 else "反应或 %d/12"%build.film_hits
+				effects.append("%s ×%d · %s"%[build.film_label(),build.film_charges,progress])
+			if build.film_heat>0: effects.append("焰镀待发 +%d"%build.film_heat)
+		if build.assay_ward>0: effects.append("滴试护膜 %d"%ceili(build.assay_ward))
 		if build.seal>0:
 			var source:="封签" if build.spring!="clear" else ("苔膜" if build.planned.is_empty() else "封签与苔膜")
 			effects.append("%s 剩 %s"%[source,String.num(build.seal,1).trim_suffix(".0")])
@@ -808,7 +814,7 @@ func open_panel(kind: String) -> void:
 			elif field.trial_battle and field.save.has_section_key("trial","starter") and order.size()<5:
 				var details:=preload("res://scripts/trial_battle.gd").pair_summary(order,true)
 				title.text="双药反应 · 已触发 %d 次"%build.pair_hits if not details.is_empty() else "药剂搭配"
-				reaction.text=(details+"\n"+preload("res://scripts/trial_battle.gd").mix_rule(build.gate_brew=="boil") if not details.is_empty() else "魂针配迷雾可回血，火油配迷雾可蒸爆。")+"\n带满五招后改为炼金共鸣。"
+				reaction.text=(details+"\n"+preload("res://scripts/trial_battle.gd").mix_rule(build.gate_brew=="boil") if not details.is_empty() else "迷雾瓶配魂针能回血，配火焰足迹能蒸爆。")+"\n带满五招后改为炼金共鸣。"
 			else:
 				title.text = "共鸣空瓶 · %d / 5" % order.size()
 				reaction.text = "携带五个技能出战即可触发炼金共鸣。魔法弹不占出战槽。"

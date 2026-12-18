@@ -25,6 +25,12 @@ var _confirming := false
 var _shown_rank := 0
 var _can_edit := false
 var _folio: FOLIO
+var _paths:=VBoxContainer.new()
+const PATHS:=[
+	["生存","c3","c5","c7"],
+	["招式","c2","c1","c4","c6","c8","c9","c10"],
+	["炼金","w1","w2","w3","w4","w5","w6","w7","w8","w9","w10"]
+]
 
 func _ready() -> void:
 	hide()
@@ -43,6 +49,17 @@ func _ready() -> void:
 	var header := _back.get_parent()
 	header.add_child(fit)
 	header.move_child(fit,_back.get_index())
+	_paths.name="StarPaths"
+	content.add_child(_paths)
+	content.move_child(_paths,_description.get_index())
+	for row in PATHS:
+		var action:=Button.new()
+		_paths.add_child(action)
+		action.name=row[0]
+		action.custom_minimum_size.y=38
+		FOLIO.F.action(action)
+		action.add_theme_font_size_override("font_size",15)
+		action.pressed.connect(_preview.bind(action))
 	if DIRECTION.enabled():
 		_folio = FOLIO.new()
 		_folio.install(self, fit)
@@ -100,6 +117,30 @@ func _select_node(id: String) -> void:
 	_tell("")
 	_refresh()
 
+func _preview(action:Button) -> void:
+	if _selected=="root" and action.has_meta("target"):
+		_select_node(action.get_meta("target"))
+
+func _suggest() -> void:
+	var any:=false
+	for i in PATHS.size():
+		var row:Array=PATHS[i]
+		var action:=_paths.get_child(i) as Button
+		action.hide()
+		for id in row.slice(1):
+			if _states[id].rank>0: continue
+			var path:=_service.cheapest_route(id)
+			if path.is_empty(): continue
+			var difference:int=path.cost-_service.gold()
+			var price:="差 %d 金"%difference if difference>0 else "%d 金可学"%path.cost
+			action.text="%s · %s  /  %s"%[row[0],_states[id].title,price]
+			action.tooltip_text=_states[id].description
+			action.set_meta("target",id)
+			action.show()
+			any=true
+			break
+	_paths.visible=any
+
 func _refresh() -> void:
 	_states = _service.all_states()
 	_quote = _service.cheapest_route(_selected)
@@ -113,11 +154,14 @@ func _refresh() -> void:
 	_tag.add_theme_color_override("font_color",VIEW.GOLD if _selected == "root" else (VIEW.COPPER if state.route == "combat" else VIEW.JADE))
 	if _folio:
 		_folio.refresh(self, _selected, state)
+	_paths.hide()
 	if _selected == "root":
+		_suggest()
 		_summary.text = "已点亮 %d / 68" % _service.rank_snapshot().size()
 		_description.text = "从相连的小星起步，沿明线点亮两系天赋。两色星路相接处可以换向。"
 		_requirement.text = "灰星  未点亮\n银边  可购买\n铜色  出战已点亮\n青色  工房已点亮"
-		_status.text = "拖动平移　滚轮缩放\n点击星点查看路线与花费"
+		_status.text = "选方向预览路线，不扣金币。" if _paths.visible else "拖动平移　滚轮缩放"
+		if _paths.visible: _description.text="已算入沿途星点的花费。点星图也能自己选路。"
 		_purchase.hide()
 		return
 	_summary.text = "等级 %s / %s" % [RANKS[state.rank],RANKS[state.max_rank]] if state.max_rank > 1 else ("已点亮" if state.rank else "未点亮")

@@ -91,6 +91,15 @@ func exercise_panel() -> void:
 	panel.setup(tree)
 	panel.open()
 	await process_frame
+	var paths=panel._paths
+	expect(paths.visible and paths.get_child_count()==3,"three branch previews")
+	for suggestion in paths.get_children():
+		var target=suggestion.get_meta("target")
+		var before=tree.gold()
+		suggestion.pressed.emit()
+		expect(panel._selected==target and tree.gold()==before and not panel._confirming,"suggestion only previews")
+		expect(panel._quote.cost==tree.cheapest_route(target).cost,"quote follows actual graph")
+		panel.close()
 	var view = panel._graph
 	var original: Vector2 = view.screen_point("c1")
 	var wheel := InputEventMouseButton.new()

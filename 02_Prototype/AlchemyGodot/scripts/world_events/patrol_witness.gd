@@ -88,8 +88,10 @@ func _process(delta:float) -> void:
 		text="队长　咳……是你？\n先看看我的人。"
 	elif ev.state==ev.State.RESULT:
 		text="哨兵　前面的林子里！\n我听见他们了！" if not field.boss_gate_progress.completed.is_empty() else "哨兵　别走远，路标还在。"
+	elif ev.state==ev.State.ACTIVE and ev.assay.get("action")=="trace":
+		text="哨兵　手能动了，多谢！\n我认得这块，剩下的交给你。"
 	elif ev.state==ev.State.ACTIVE:
-		text="哨兵　靠近路标按 %s。\n别动，让药液浸透刻痕。"%Keys.label("interact")
+		text="哨兵　烟升起来了！查完路标，\n顺着回信就能找到他们。" if ev.assay.get("action")=="signal" else "哨兵　靠近路标按 %s。\n别动，让药液浸透刻痕。"%Keys.label("interact")
 	if _line!=text:
 		_line=text
 		speech.text=text

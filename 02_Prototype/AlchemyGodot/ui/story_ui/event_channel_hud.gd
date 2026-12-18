@@ -43,7 +43,7 @@ func _process(_delta: float) -> void:
 	target_marker = runtime.view.channel_marker(point)
 	channel_rect = fixed_above(target_marker)
 	var completed: float = runtime.interaction.elapsed
-	var seconds: float = runtime.INTERACTION_SECONDS
+	var seconds: float = runtime.channel_seconds()
 	_last_fraction = clampf(completed / seconds, 0.0, 1.0)
 	_time_left = maxf(0.0, seconds - completed)
 	# The bar remains active during knockback, camera motion and pause. If

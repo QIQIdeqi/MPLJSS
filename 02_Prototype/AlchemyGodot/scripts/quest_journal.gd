@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const Assay=preload("res://scripts/world_events/assay.gd")
 const Keys=preload("res://scripts/settings/controls.gd")
 const Pairs=preload("res://scripts/trial_battle.gd")
 const Page=preload("res://scripts/novice_page.gd")
@@ -56,6 +57,44 @@ func open():
 	line(tip[0],270,20,34,page.MINT)
 	line(tip[1],303,16,50,page.PAPER)
 	page.button("CloseJournal","合上手记   ["+Keys.label("journal")+"]",282,368,236,close,true)
+	if field.save.has_section(Assay.NOTES):
+		page.button("FieldNotes","滴试图鉴  %d/%d"%[field.save.get_section_keys(Assay.NOTES).size(),Assay.SITES.size()*2],542,368,192,_album)
+
+func _album():
+	page.begin(self,"journal","莉莉塔的手记   /   野外滴试","我试过的配方")
+	var i:=0
+	var regions:=["格雷弗德外围","巡逻小路","旧商路 · 蛛巢","旧商路 · 药箱","旧商路 · 车辙","旧商路 · 断桥","贵族庄园"]
+	for key in Assay.SITES:
+		var data:Array=Assay.SITES[key]
+		var y:=124+i*33
+		var known:=false
+		for slot in 2:
+			var found:bool=field.save.has_section_key(Assay.NOTES,key+str(slot))
+			known=known or found
+			if found:
+				var o:=Assay.option(key,slot,[])
+				var btn:=page.button("Note"+str(i)+str(slot),"◆ "+o.title,264+slot*230,y,224,_read_note.bind(data,o))
+				btn.size.y=30
+				btn.add_theme_font_size_override("font_size",15)
+				btn.add_theme_color_override("font_color",Color(page.MINT))
+				btn.add_theme_color_override("font_hover_color",Color.WHITE)
+			elif slot==1 or field.save.has_section_key(Assay.NOTES,key+"1"):
+				page.text_at("◇ 另一种做法" if known or slot==0 else regions[i],y,15,page.GOLD,254+slot*230,226,30)
+		page.image_at(Page.ART.ingredient(data[2]) if known else Page.ART.instrument("sealed"),68,y,30)
+		page.text_at(data[0] if known else "待发现",y,16,page.PAPER,92,163,30)
+		if not known: page.text_at("····················",y,15,page.GOLD,254,226,30)
+		i+=1
+	page.button("BackToTask","返回任务",284,368,232,open,true)
+
+func _read_note(data:Array,o:Dictionary):
+	page.begin(self,"journal","野外滴试   /   "+data[0],o.title)
+	page.image_at(Page.ART.ingredient(o.sample),400,126,80)
+	line(data[1],210,17,42,page.PAPER)
+	line(o.detail,256,21,36,page.MINT)
+	line("带上%s，滴试时额外获得 8 点护膜。"%("迷雾瓶" if o.choice==0 else "火焰足迹"),295,16,32,page.GOLD)
+	if o.site in ["silk","chest","rut","bridge"]:
+		line("先取石样，再完成滴试。首领战获得"+("冰镀，每次护膜 +12。" if o.choice==0 else "焰镀，每次护膜 +8、伤害 +18。"),327,15,30,page.MINT)
+	page.button("BackToAlbum","返回图鉴",284,368,232,_album,true)
 
 func line(copy:String,y:int,px:int,h:int,tint:String):
 	var label:=page.text_at(copy,y,px,tint,42,716,h)
@@ -85,7 +124,11 @@ func _next(id:String) -> String:
 	match id:
 		"V01","V02","V03","V04","V05","herb_delivery","spring_report","road_report": return "跟随菱形标记，到目标身旁按 %s 交互。"%Keys.label("interact")
 		"salt","salt_supply": return "工房制成的药能带出村。野外调和的药只在当局有效。"
-		"town_c02_gate": return "去雾门选巡逻小路。用雷盐配迷雾瓶，追查哨点的记号。"
+		"town_c01_gate":
+			if field.save.get_value("trial","foraged",false):
+				return "朝任意方向步行，出现标记后调查渗漏点，找到首领门。"
+			return "在湿地找雾苔、硝霜和露水。野外调和可跳过，采齐后按 %s 返村。"%Keys.label("herb_return")
+		"town_c02_gate": return "雾门选巡逻小路，追查哨点。可试闪电瓶配迷雾瓶。"
 		"road_lead": return "取样后可按 %s 撤离。也可以直接挑战首领，不必来回跑。"%Keys.label("herb_return")
 		"road_retry": return "带新石样进门，生命至少恢复到 65%，护膜减免 35% 首领伤害。"
 		"spring": return "进格雷弗德外围后看雾泉方位，处理泉水后回广场找村民。"
@@ -95,6 +138,9 @@ func _field_task() -> Dictionary:
 	var g=field.quality_gathering
 	if g and g.patrol:
 		return {"title":"队长和小队在哪儿？","description":" · ".join(g.route.text.split("\n").slice(0,2)),"next":"先找哨兵，查验三处路标。赶到呼救处击退魔物，救出队长。"}
+	if field.level_id==&"trade_road_02_boss" and field.quality_battle and field.quality_battle.film_charges>0:
+		var extra:="再战护膜另减伤 35%。" if field.road_shielded() else ""
+		return {"title":"%s · 剩 %d 次"%[field.quality_battle.film_label(),field.quality_battle.film_charges],"description":field.quality_battle.film_trigger()+"。"+field.quality_battle.film_effect()+"。","next":extra+"横向躲扇面，提前走出落网圈。"}
 	if field.road_shielded():
 		return {"title":"石粉护膜生效","description":"首领伤害降低 35%。横移躲开扇面蛛丝，提前走出落网圈。","next":"护膜仅持续到这次战斗结束。"}
 	if field.stage_is_boss:
@@ -124,13 +170,16 @@ func _formula() -> Array:
 	var build=field.quality_battle
 	if not field.combat or not build:
 		if not field.town_done(&"V02"): return ["药屋札记","先打听妈妈的下落。手记会随你的发现更新。"]
-		if not field.town_done(&"c01_cleared"): return ["药屋与野外","工房的成药能带出村。野外调和只在本次探险有效。"]
-		return ["工房存药  ·  %d 种可带出村"%stock.size(),"工房制药，雾门装配。迷雾瓶和火油能触发蒸爆。\n带三至四种留第一槽，五种留前两槽。完成事件或进首领战后结算返还。"]
+		if not field.town_done(&"c01_cleared"):
+			if field.save.get_value("trial","seal",false):
+				return ["药包的回礼 · 封签","%s 工房用露水和雾苔炼迷雾瓶。在雾门带上任意成药，进入外围时抵挡 18 点伤害。"%Keys.label("alchemy")]
+			return ["药屋与野外","工房的成药能带出村。野外调和只在本次探险有效。"]
+		return ["工房存药  ·  %d 种可带出村"%stock.size(),"工房制药，雾门装配。迷雾瓶和火焰足迹能触发蒸爆。\n带三至四种留第一槽，五种留前两槽。完成事件或进首领战后结算返还。"]
 	if not build.recipe.is_empty():
 		return ["五槽共鸣  ·  "+str(build.recipe.label),"完成事件或进入首领战，结算返还前两槽。"+str(build.recipe.description)]
 	if not field.trial_battle: return ["自由编排","在雾门带齐五种不同的药，开启共鸣。"]
 	var combos:=Pairs.pair_summary(build.active)
-	var detail:=Pairs.mix_rule(build.gate_brew=="boil") if combos else "试试迷雾瓶配火油。单靠野外调和最多填到四槽。"
+	var detail:=Pairs.mix_rule(build.gate_brew=="boil") if combos else "试试迷雾瓶配火焰足迹。单靠野外调和最多填到四槽。"
 	if combos and not "、" in combos:
 		detail=Pairs.pair_summary(build.active,true)+"。"+detail
 	return [("双药  ·  %s  /  已触发 %d 次"%[combos,build.pair_hits]) if combos else "还没有能反应的药对",detail+"\n在雾门带满五种药，五槽共鸣会替代双药反应。"]

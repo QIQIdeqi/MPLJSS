@@ -2,6 +2,7 @@ extends RefCounted
 
 signal fifth_changed(previous: String, current: String)
 signal checkpoint_requested
+signal reacted
 signal skill_benefited(host: String)
 
 const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
@@ -30,6 +31,46 @@ var sealed_waves:=0
 var absorbed:=0.0
 var ward_block:=0.0
 var seal:=0.0
+var assay_ward:=0.0
+var film_charges:=0
+
+const FILM_HITS:=12
+var film_tone:=-1
+var film_hits:=0
+var film_heat:=0
+var film_used:=0
+
+func film_label() -> String:
+	return ["冰镀","焰镀","回镀"][film_tone if film_tone>=0 else 2]
+
+func film_effect() -> String:
+	return ["护膜 +12","护膜 +8，下次命中 +18 伤害","护膜 +8"][film_tone if film_tone>=0 else 2]
+
+func film_trigger() -> String:
+	return "五槽共鸣触发" if active.size()>=5 else "双药反应或累计命中首领 12 次触发"
+
+func infuse_stone(tone:=-1):
+	film_tone=clampi(tone,-1,1)
+	film_charges=mini(3,film_charges+1 if film_charges>0 else 2)
+
+func coat_from_stone() -> bool:
+	if film_charges<=0: return false
+	film_charges-=1
+	film_used+=1
+	film_hits=0
+	assay_ward+=12.0 if film_tone==0 else 8.0
+	if film_tone==1: film_heat+=18
+	return true
+
+func film_hit() -> int:
+	# Count only direct hits. A reaction on this hit has already reset the counter.
+	if film_charges>0 and active.size()<5:
+		film_hits+=1
+		if film_hits>=FILM_HITS: reacted.emit()
+	var amount:=film_heat
+	film_heat=0
+	return amount
+
 var spring:=""
 
 func prepare_field_sample(id:String) -> bool:
@@ -228,6 +269,7 @@ func _fire() -> bool:
 	cycle.consume(last)
 	elapsed = 0.0
 	beat += 1
+	reacted.emit()
 	occurrences[last.label] = int(occurrences.get(last.label,0))+1
 	window_left = 0.0 if pure else WINDOW
 	if pure:
@@ -417,7 +459,7 @@ func report_lines() -> PackedStringArray:
 	return lines
 
 func snapshot() -> Dictionary:
-	return {"version":VERSION,"cycle":cycle.snapshot(),"planned":planned.duplicate(),"field_mix":field_mix.duplicate(),"pair_hits":pair_hits,"pair_counts":pair_counts.duplicate(),"pair_heal":pair_heal,"sealed_waves":sealed_waves,"absorbed":absorbed,"spring":spring,"seal":seal,"gate_brew":gate_brew,"elapsed":elapsed,"support_elapsed":support_elapsed,
+	return {"version":VERSION,"cycle":cycle.snapshot(),"planned":planned.duplicate(),"field_mix":field_mix.duplicate(),"pair_hits":pair_hits,"pair_counts":pair_counts.duplicate(),"pair_heal":pair_heal,"sealed_waves":sealed_waves,"absorbed":absorbed,"spring":spring,"seal":seal,"assay_ward":assay_ward,"film_charges":film_charges,"film_tone":film_tone,"film_hits":film_hits,"film_heat":film_heat,"film_used":film_used,"gate_brew":gate_brew,"elapsed":elapsed,"support_elapsed":support_elapsed,
 		"beat":beat,"rewarded_level":rewarded_level,"last":last.duplicate(true),"window_left":window_left,
 		"totals":totals.duplicate(true),"occurrences":occurrences.duplicate(),"fusion_damage":fusion_damage,
 		"runes":runes.snapshot(),"effects":effects.snapshot(),"temporary_skill":temporary_skill,
@@ -451,6 +493,12 @@ func restore(state: Dictionary, level: int) -> void:
 	sealed_waves=maxi(0,int(state.get("sealed_waves",0)))
 	absorbed=clampf(float(state.get("absorbed",0.0)),0,34)
 	spring=state.get("spring","") if state.get("spring","") in ["clear","pure","spark"] else ""
+	film_charges=clampi(int(state.get("film_charges",0)),0,3)
+	film_tone=clampi(int(state.get("film_tone",-1)),-1,1)
+	film_hits=clampi(int(state.get("film_hits",0)),0,FILM_HITS-1)
+	film_heat=clampi(int(state.get("film_heat",0)),0,54)
+	film_used=clampi(int(state.get("film_used",0)),0,3)
+	assay_ward=clampf(float(state.get("assay_ward",0.0)),0.0,56.0)
 	seal=clampf(float(state.get("seal",0.0)),0.0,34.0)
 	gate_brew = state.get("gate_brew","") if state.get("gate_brew","") in ["dew","boil","reserve","ward"] else ""
 	for id in state.get("field_mix",[]):

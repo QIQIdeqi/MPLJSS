@@ -60,6 +60,7 @@ func _ready() -> void:
 	%Selection.ui = self
 	%Selection.draw.connect(%Selection.selection)
 	_style_page()
+	guide_toggle=Marker.make_toggle(%Selection,Vector2(1068,40),build_ui)
 	panel.oversampling_with_scale = CanvasItem.OVERSAMPLING_WITH_SCALE_ENABLED
 	for control in %Selection.get_children() + [%Skip, %Return]:
 		if control is Label or (control is Button and not control.text.is_empty()):
@@ -94,7 +95,7 @@ func _ready() -> void:
 	%Skip.pressed.connect(_skip)
 	%Return.pressed.connect(_return_to_recipe)
 	followup.name="BrewOil"
-	followup.text="再炼一瓶火油"
+	followup.text="试试火焰足迹"
 	followup.add_theme_font_size_override("font_size",20)
 	followup.add_theme_color_override("font_color",Color("ffe0a8"))
 	followup.add_theme_stylebox_override("normal",preload("res://scripts/hd2d/folio.gd").box(Color("552914"),Color("dcaa5d"),5,2))
@@ -210,6 +211,8 @@ func _build_inventory() -> void:
 			%Selection.add_child(button)
 			button.tooltip_text = MATERIALS.name_of(id) + " · " + MATERIALS.QUALITY_NAMES[grade]
 			button.pressed.connect(_select_material.bind(id))
+			button.focus_entered.connect(_hover_material.bind(id))
+			button.focus_exited.connect(_hover_material.bind(""))
 			button.mouse_entered.connect(_hover_material.bind(id))
 			button.mouse_exited.connect(_hover_material.bind(""))
 			button.gui_input.connect(_material_input.bind(id))
@@ -236,18 +239,26 @@ func _build_choices() -> void:
 func _preset(n: int) -> void:
 	_set_batch(n if n else forecast.get("max_batch",1))
 
-var lesson
+var lesson # Legacy probes check for the retired modal.
+var suggested:=""
+var marker:Control
+var guide_toggle:Button
+const Marker=preload("res://scripts/guide_marker.gd")
 var followup:=Button.new()
 
 func _brew_oil_next():
 	if stage!="receipt" or not followup.visible: return
 	_change_stage("idle")
 	_clear_selection()
-	lesson.distill(self,"sk_fire_oil")
+	suggested="sk_fire_oil"
+	guide_toggle.set_pressed_no_signal(false)
+	build_ui()
 
 func open() -> void:
 	if not profile or visible:
 		return
+	suggested=""
+	guide_toggle.set_pressed_no_signal(not profile.has_crafted_skill("sk_mist_flask"))
 	panel.show()
 	STAR.ensure_offers(profile)
 	var talents := STAR.ranks(profile)
@@ -277,10 +288,35 @@ func open() -> void:
 		if not field.town_done(&"c01_cleared") and profile.has_crafted_skill("sk_mist_flask") and not profile.quality_skill_stock().has("sk_fire_oil") and (id=="" or not FORGE.preview(profile,id).get("ready",false)):
 			id="sk_fire_oil"
 		if id!="" and FORGE.preview(profile,id).get("ready",false):
-			if not is_instance_valid(lesson):
-				lesson=preload("res://scripts/novice_page.gd").new()
-				add_child(lesson)
-			lesson.distill(self,id)
+			if not profile.has_crafted_skill(id):
+				suggested=id
+				build_ui()
+
+func _suggest_material() -> void:
+	marker=Marker.display(guide_toggle,marker,_recipe_target())
+
+func _recipe_target() -> Control:
+	if suggested=="" or stage!="idle" or profile.has_crafted_skill(suggested): return null
+	var plan:=FORGE.preview(profile,suggested)
+	if not plan.get("ready",false): return null
+	var ingredients:Array=[plan.main,plan.aux]
+	for id in selected_materials:
+		if id=="": continue
+		if not ingredients.has(id): return null
+		ingredients.erase(id)
+	if selected_tray>=0: return null
+	var name_of_skill:=FORGE.SKILLS.title(suggested)
+	if ingredients.is_empty():
+		%Forecast.text=name_of_skill
+		%Details.text="成药入库，出战时可选带。"
+		return null if %Brew.disabled else %Brew
+	var next:String=ingredients[0]
+	var names:="%s + %s"%[MATERIALS.name_of(plan.main),MATERIALS.name_of(plan.aux)]
+	if ingredients.size()==2:
+		feedback.text="可试%s  ·  %s。也可以自由搭配。"%[name_of_skill,names]
+	else:
+		feedback.text="再加%s可炼%s。也可以换一种材料。"%[MATERIALS.name_of(next),name_of_skill]
+	return material_rows[next].button
 
 func _show_furnace() -> void:
 	talent_panel.hide()
@@ -320,7 +356,7 @@ func close() -> void:
 	if _writing or stage != "idle":
 		return
 	var was_open := visible
-	if is_instance_valid(lesson): lesson.hide()
+	marker=Marker.point(marker,null)
 	panel.show()
 	hide()
 	skill_page.hide()
@@ -432,7 +468,7 @@ func build_ui() -> void:
 		%Forecast.text = ["待投料","待投料","无法调和"][filled]
 		%Details.text = ["选择两种不同的材料","再加入一种材料","请替换一种材料"][filled]
 		%Counters.text = "—"
-		feedback.text = "初次开炉可试试火粉和露水各一份。" if not profile.has_crafted_skill(FORGE.TEACH_SKILL) else "点击素材或拖入炉中，右键可取回。"
+		feedback.text = "点击或拖入两种素材，右键取回。开炉前可随时换料。"
 		if filled == 2:
 			feedback.text = "这组材料没有配方，已选素材仍在仓库中。"
 	else:
@@ -450,17 +486,19 @@ func build_ui() -> void:
 			notes.append("材料不足")
 			%Counters.add_theme_color_override("font_color",WARN)
 		if forecast.teaching:
-			notes.append("教学首炉必成")
+			notes.append("首炉必成 · 成药入库，在雾门选择携带")
 		elif forecast.failures >= 3:
 			notes.append("下一炉保底必成")
 		elif forecast.failures:
 			notes.append("已连续失手 %d / 3 次" % forecast.failures)
 		if known:
 			notes.append("成品库存 %d 份" % forecast.stock)
-		notes.append("常规失手只扣 1 份%s，连续失手 3 次后下一炉必成。" % MATERIALS.name_of(forecast.main))
+		if not forecast.teaching or batch_count>1:
+			notes.append("常规失手只扣 1 份%s，连续失手 3 次后下一炉必成。" % MATERIALS.name_of(forecast.main))
 		feedback.text = "　·　".join(notes)
 	if selected_tray >= 0:
 		feedback.text = "选择素材放入标记的位置，按 Delete 可取回。"
+	_suggest_material()
 	%Selection.queue_redraw()
 	pot.queue_redraw()
 
@@ -514,22 +552,19 @@ func _change_stage(next: String) -> void:
 	%Selection.visible = stage in ["idle","pour"]
 	%Header.visible = stage == "idle"
 	%Exit.visible = stage == "idle"
+	if stage != "idle": marker=Marker.display(guide_toggle,marker,null)
 	%Selection.modulate.a = 1.0
 	if stage != "idle":
 		get_viewport().gui_release_focus()
 	%Skip.visible = stage in ["pour","play","brew","result"]
 	%Skip.text = "空格 跳过加成" if stage == "play" else "▶▶  跳过演出"
 	%Return.visible = stage == "receipt"
-	followup.visible = stage=="receipt" and is_instance_valid(lesson) and lesson.recipe=="sk_mist_flask" and selected_skill==lesson.recipe and FORGE.preview(profile,"sk_fire_oil").get("ready",false)
+	followup.visible = stage=="receipt" and receipt.learned and suggested=="sk_mist_flask" and selected_skill==suggested and FORGE.preview(profile,"sk_fire_oil").get("ready",false)
 	if followup.visible:
-		followup.text="[%s] 再炼一瓶火油"%preload("res://scripts/settings/controls.gd").label("interact")
+		followup.text="[%s] 试试火焰足迹"%preload("res://scripts/settings/controls.gd").label("interact")
 		followup.create_tween().tween_property(followup,"modulate:a",1.0,0.22).from(0.0)
 	if stage == "receipt":
-		%Return.text = "收好成品" if is_instance_valid(lesson) and lesson.recipe == selected_skill else "返回配方"
-		if receipt.learned and selected_skill=="sk_thunder_salt" and is_instance_valid(lesson) and lesson.recipe==selected_skill and field.has_method("_water_due") and field._water_due():
-			%Return.text="收好雷盐，去广场"
-		if not receipt.learned and is_instance_valid(lesson) and lesson.recipe==selected_skill:
-			%Return.text="再试一炉" if FORGE.preview(profile,selected_skill).get("ready",false) else "关闭工房"
+		%Return.text = "返回配方"
 	if stage == "play":
 		pot.clear_flights()
 		anomaly.start(kind)
@@ -553,17 +588,6 @@ func _skip() -> void:
 
 func _return_to_recipe() -> void:
 	if stage != "receipt":
-		return
-	if is_instance_valid(lesson) and lesson.recipe == selected_skill:
-		var id:String=lesson.recipe
-		if not receipt.learned and FORGE.preview(profile,id).get("ready",false):
-			_change_stage("idle")
-			_clear_selection()
-			lesson.distill(self,id)
-			return
-		lesson.recipe=""
-		_change_stage("idle")
-		close()
 		return
 	_gate = 0.36
 	_show_furnace()
@@ -602,11 +626,6 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not visible:
-		return
-	if is_instance_valid(lesson) and lesson.visible:
-		if event.is_action_pressed("ui_cancel"):
-			close()
-			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouse and $Panel/Page.visible:
 		var pos: Vector2 = pot.get_global_transform_with_canvas().affine_inverse() * event.position
@@ -653,9 +672,11 @@ func _input(event: InputEvent) -> void:
 				close()
 		get_viewport().set_input_as_handled()
 	elif $Panel/Page.visible and not _choices.visible:
+		if Marker.toggle_key(guide_toggle,event): return
 		match key:
 			KEY_ENTER, KEY_KP_ENTER:
 				var focused := get_viewport().gui_get_focus_owner()
+				if focused and focused.name.begins_with("Material_") and %Brew.disabled: return
 				if focused not in [%Codex,%Exit,talent_button]:
 					_brew()
 					get_viewport().set_input_as_handled()

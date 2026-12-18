@@ -58,6 +58,8 @@ func _run() -> void:
 		await _drag_and_retry()
 		ui.free()
 		await _selection_flights()
+		ui.audio.stop()
+		await create_timer(0.3).timeout
 		ui.free()
 	print("WORKSHOP_FURNACE_SMOKE checks=%d failures=%d" % [checks, failures])
 	quit(0 if failures == 0 else 1)
@@ -231,7 +233,11 @@ func _batch(seed_value: int, bonus: int) -> void:
 func _codex() -> void:
 	_click(ui.get_node("%Codex"))
 	var page = ui.skill_page
-	if not _check(page.is_visible_in_tree() and page.list.item_count == 48, "open the full codex"):
+	var listed:Array=[]
+	for index in page.list.item_count:
+		listed.append(page.list.get_item_metadata(index))
+	var catalog:Array=FORGE.SKILLS.ids()
+	if not _check(page.is_visible_in_tree() and not catalog.is_empty() and listed.size()==catalog.size() and catalog.all(func(id):return id in listed), "open the full codex with each current skill exactly once"):
 		return
 	for index in page.list.item_count:
 		if page.list.get_item_metadata(index) == skill:

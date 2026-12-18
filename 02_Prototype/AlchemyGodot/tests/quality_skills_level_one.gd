@@ -42,6 +42,7 @@ func _run() -> void:
 	for id: String in CAT.ids():
 		_single(id)
 		await process_frame
+	_immune_mist()
 	_calibrate()
 	_dual_chamber()
 	_rune_reaction()
@@ -349,3 +350,18 @@ func _hud_reasons() -> void:
 	rack.get_node("BottleHit0").mouse_entered.emit()
 	stage._process(0.1)
 	_check("未命中后排" in rack.tip_body.text,"no rear enemy reason displayed on HUD flask")
+
+func _immune_mist() -> void:
+	_setup("sk_mist_flask")
+	stage.enemies[0].boss=true
+	stage.enemies[1].slow_immune=true
+	stage.enemies[2].control_immune=true
+	var hits: Array=[]
+	var receive:=func(enemy): hits.append(enemy.body.get_instance_id())
+	manager.mist_contact.connect(receive)
+	_step(28)
+	manager.mist_contact.disconnect(receive)
+	for target in stage.enemies:
+		_check(hits.count(target.body.get_instance_id())==1,"immune target still receives reagent once")
+		_check(target.get("slow_left",0.0)<=0.0,"reagent does not bypass slow immunity")
+		_check(target.hp==2000.0,"no standalone mist damage")

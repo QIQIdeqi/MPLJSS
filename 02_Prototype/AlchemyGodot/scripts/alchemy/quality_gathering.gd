@@ -318,6 +318,9 @@ func _trail(here:Vector2,events,label:String) -> String:
 		return "继续探路 · 约 %d 步"%ceili(remaining/32) if remaining>0 else "向前探索，寻找下一处线索"
 	var offset:Vector2=events.navigation_target()-here
 	if events.offer_caption()!="":
+		if events.offer_caption().begins_with("滴试"):
+			if offset.length()<=events.USE_RADIUS: return "按 %s 取样，可滴试或直接行动"%BINDINGS.label("interact")
+			return "%s · %s方 %d 步"%[events.offer_caption(),_bearing(offset),ceili(offset.length()/32)]
 		if offset.length()<=events.USE_RADIUS: return "按 %s 调查%s"%[BINDINGS.label("interact"),label]
 		return "%s在%s方 %d 步"%[label,_bearing(offset),ceili(offset.length()/32)]
 	var goal:String=events.objective()
@@ -371,7 +374,7 @@ func _input(event: InputEvent) -> void:
 			return
 		if (errand or (revisit and not field.quality_battle.spring.is_empty()) or (road and sites.any(func(site): return site.get("harvested",false)))) and not first_trip and BINDINGS.pressed(event,"herb_return"):
 			get_viewport().set_input_as_handled()
-			_offer_home()
+			_offer_home(errand and field._bundle_due())
 			return
 		if errand and not first_trip and BINDINGS.pressed(event,"herb_boss") and not field.portal_ready:
 			get_viewport().set_input_as_handled()
@@ -388,7 +391,7 @@ func _input(event: InputEvent) -> void:
 				field.get_node("Interface").add_child(page)
 				page.spring(self)
 				return
-			if first_trip and ((i==1 and not _clear_vein()) or (i==2 and _needs_mix())):
+			if first_trip and i==1 and not _clear_vein():
 				get_viewport().set_input_as_handled()
 				return
 			if first_trip and i==2:
@@ -435,6 +438,7 @@ func finish_dew():
 	# The dried bundle is a story item, separate from the player's crafting stock.
 	field.save.set_value("trial","bundle",true)
 	first_trip=false
+	field.show_pickup_notice("药包已收好 · %s 回村交给广场村民，也可继续探索"%BINDINGS.label("herb_return"))
 	if field.trial_battle: field.trial_battle.hide()
 	_hunt_route()
 	field._queue_quality_checkpoint()
@@ -450,9 +454,6 @@ func _update_route(here: Vector2) -> void:
 	while i<sites.size() and sites[i].get("harvested",false): i+=1
 	if i==3: return
 	var site: Dictionary=sites[i]
-	if i==2 and _needs_mix():
-		route.text="硝霜入锅  ·  按 %s 野外调和\n选一招，试剂能让苔叶上的露珠显形。"%BINDINGS.label("alchemy")
-		return
 	var title:String=["找湿地雾苔","取白霜矿皮里的硝霜",CLUES[trace]+"  %d/3"%(trace+1)][i]
 	if not site.has("position"):
 		# Pick one reachable bearing from the expedition seed. Never move it to follow the player.
@@ -477,6 +478,7 @@ func _update_route(here: Vector2) -> void:
 		var alternative:=_event_hint()
 		title="白霜矿皮  ·  "+("或完成区域事件" if alternative.is_empty() else "或"+alternative)
 	if i==2:
+		if _needs_mix(): title+="   ·   %s 可选调和"%BINDINGS.label("alchemy")
 		if offset.length()<=REACH: action="按 %s "%BINDINGS.label("interact")+CLUES[trace]
 		elif trace>0: action+=("  ·  叶脉冒冷雾" if trace==1 else "  ·  真露泛蓝光")
 	route.text=("循雾寻露  ·  " if i==2 else "药屋委托 %d/3  ·  "%[i+1])+title+"\n"+action
@@ -581,8 +583,8 @@ func hunt_tip() -> String:
 	if field.save.get_value("trial","retry",false): return "上次的雾痕还在。整备药剂，首领门会自行显形。"
 	if not field.boss_gate_progress.completed.is_empty():
 		return "查验雾泉或升到 3 级，让雾痕显形。" if has_spring() else "雾痕已汇合，首领门即将显形。"
-	if has_spring(): return "先查验雾泉，再沿黑雾调查三个渗漏点。"
-	return "顺着黑雾找到渗漏点。靠近按 %s，站稳取样。"%BINDINGS.label("interact")
+	if has_spring(): return "可先验泉，或自由探索，找到标记后调查渗漏点。"
+	return "任意方向探索，出现标记后靠近按 %s 调查。"%BINDINGS.label("interact")
 
 func _gate_reason() -> String:
 	if field._rune_reward_due(): return ""
@@ -647,7 +649,15 @@ func _hunt_route():
 		title=hunt_tip()
 	elif field.world_events:
 		var ev=field.world_events
-		title="追查黑雾 · "+_trail(field.player.position,ev,"渗漏点")
-		if not has_spring() and not ev.has_navigation_marker(): title="顺着黑雾走 · "+_trail(field.player.position,ev,"渗漏点")
+		if ev.has_navigation_marker():
+			title="调查异变 · "+_trail(field.player.position,ev,"渗漏点")
+		else:
+			title=search_hint(ev.distance_due-ev.walked)
 		if not mix_available(): action="%s 手记"%BINDINGS.label("journal")
-	route.text=title+"\n"+action+"  ·  %s 撤离"%BINDINGS.label("herb_return")
+	route.text=title+"\n"+action+("  ·  %s 回村交药" if field.save.get_value("trial","bundle",false) and not field.save.get_value("trial","seal",false) else "  ·  %s 撤离")%BINDINGS.label("herb_return")
+
+# Before placement this is accumulated travel, never a bearing to a hidden site.
+static func search_hint(remaining:float) -> String:
+	if remaining>0:
+		return "任意方向步行 · 再走约 %d 步发现线索"%ceili(remaining/32.0)
+	return "继续步行 · 正在寻找线索"

@@ -51,15 +51,13 @@ func _ready():
 	description.position = Vector2(76,38)
 	description.size.x = 472
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	replay.text = "H  回看"
+	replay.text = "H  收起"
 	replay.position = Vector2(486,13)
 	track.color = Color("e9ae5c")
 	card.add_child(track)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for child in card.get_children():
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if ResourceLoader.exists("res://scripts/trial_return.gd"):
-		add_child(load("res://scripts/trial_return.gd").new())
 
 func reset_notes():
 	notes.clear()
@@ -86,9 +84,7 @@ func _show_note(item: Array):
 	notes.set_value("shown",active,true)
 	notes.save(PATH)
 	var art:=preload("res://scripts/hd2d/alchemy_art.gd")
-	if active in ["walk","ask","gate"]: badge.texture=art.instrument("book")
-	elif active in ["outskirts_harvest","outskirts_events","outskirts_train"]: badge.texture=art.ingredient("mist_moss")
-	elif active=="return_equip_mist": badge.texture=preload("res://scripts/hd2d/spell_icons.gd").texture("sk_mist_flask")
+	if active in ["walk","context"]: badge.texture=art.instrument("book")
 	elif active.begins_with("outskirts"): badge.texture=art.instrument("star")
 	else: badge.texture=preload("res://art/hd2d/ui/cauldron.png")
 	heading.text = item[1]
@@ -112,17 +108,32 @@ func _show_note(item: Array):
 
 func dismiss(id: String):
 	pending = pending.filter(func(i): return i[0] != id)
+	if not last.is_empty() and last[0] == id:
+		last.clear()
 	if active == id:
 		if playing: playing.kill()
 		active = ""
 		card.hide()
 
 func _unhandled_key_input(event):
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_H and not last.is_empty() and not get_tree().paused:
-		var item := last
+	if not (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_H):
+		return
+	var field := get_tree().current_scene
+	if get_tree().paused or not field or not field.has_method("_town_task_definition"): return
+	if not field.combat and field.quest_ui_suppressed(): return
+	if card.visible:
+		var replay := last
 		dismiss(active)
-		_show_note(item)
-		get_viewport().set_input_as_handled()
+		last = replay
+	elif not field.combat:
+		var task:Dictionary=field._town_task_definition()
+		if task.is_empty(): return
+		_show_note(["context",task.title,task.description,5.0])
+	elif not last.is_empty():
+		_show_note(last)
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 func _sync_scene():
 	var field := get_tree().current_scene
@@ -146,7 +157,9 @@ func _process(delta):
 			held = false
 			playing.play()
 		card.visible = not blocked
-	if blocked: return
+	if blocked:
+		if not field.combat and active in ["walk","context"]: dismiss(active)
+		return
 	if field.combat and field.stage_active and field.level_id==&"greyford_01" and field.is_infinite_field() and field.town_done(&"c01_cleared") and field.profile_store.save.has_section_key("trial","starter") and not field.portal_ready:
 		if not field.save.has_section_key("trial","spring"):
 			hint("spring_arrival","找一找冒黑泡的泉水","看左侧方位找到雾泉，靠近按 %s 查验。按 %s 查看手记。"%[Keys.label("interact"),Keys.label("journal")],7)
@@ -158,20 +171,13 @@ func _process(delta):
 	if field.combat and field.stage_active and String(field.level_id) in ["manor_03","pilgrimage_04","capital_05"] and field.save.has_section_key("trial","starter"):
 		hint("route_"+String(field.level_id),field.level_catalog.find_level(field.level_id).display_name,"按 %s 找不同区域的事件，第 2–5 次完成时开门。按 %s 查进度。"%[Keys.label("world_map"),Keys.label("journal")],7)
 	if not field.combat:
-		var step := str(field._town_task_definition().get("id",""))
-		if step != "V01": dismiss("walk")
-		if step != "V02" or field.town_done(&"V02"): dismiss("ask")
-		match step:
-			"V01":
-				var keys := PackedStringArray()
-				for key in Keys.DIRECTIONS: keys.append(Keys.label(key,true))
-				hint("walk","先去药屋看看","用 %s 移动，靠近队长按 %s 对话。" % [" ".join(keys),Keys.label("interact")],7)
-			"V02":
-				hint("ask","广场上有人在等药","跟着任务标记去问问村民，看看谁见过妈妈。")
-			"town_c02_gate": hint("patrol_out","队长整夜没回来","到东侧雾门选巡逻小路，找找调查小队留下的记号。",6)
-			"V05": hint("captain_home","药屋门前吵起来了","队长已经回村。去西北药屋门外听听大家在争什么。",6)
-			"town_c01_gate":
-				if not field.profile_store.save.get_value("trial","foraged",false) and field.profile_store.save.get_value("trial","starter","") != "":
-					hint("gate","去东边的雾门","按 %s 查看目的地。到格雷弗德外围找草药。" % Keys.label("interact"))
+		var task:Dictionary = field._town_task_definition()
+		var step := str(task.get("id",""))
+		if active=="context" and description.text!=task.get("description",""): dismiss("context")
+		if step!="V01": dismiss("walk")
+		if step=="V01":
+			var keys := PackedStringArray()
+			for key in Keys.DIRECTIONS: keys.append(Keys.label(key,true))
+			hint("walk","先去药屋看看","用 %s 移动，靠近队长按 %s 对话。按 %s 翻手记。" % [" ".join(keys),Keys.label("interact"),Keys.label("journal")],6)
 	if active.is_empty() and not pending.is_empty():
 		_show_note(pending.pop_front())

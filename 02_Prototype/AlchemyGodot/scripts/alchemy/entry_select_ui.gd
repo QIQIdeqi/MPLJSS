@@ -43,6 +43,7 @@ func _ready() -> void:
 	panel.theme = F.theme()
 	F.veil($Shade)
 	panel.draw.connect(_draw_steps)
+	guide_toggle=Marker.make_toggle(panel,Vector2(953,50),_update_footer)
 	var seal := Control.new()
 	ATLAS.put(panel,seal,Rect2(100,42,60,60))
 	seal.draw.connect(ATLAS.draw_seal.bind(seal))
@@ -103,16 +104,21 @@ func setup(p_field, p_profile, p_catalog = null) -> void:
 		selected_level = config.selected_level_id
 
 
-var novice
+var novice # Legacy probes check for the retired modal.
+var marker:Control
+var guide_toggle:Button
+const PAIRS=preload("res://scripts/trial_battle.gd")
+const SKILL_NAMES=preload("res://scripts/skills/quality_skill_catalog.gd")
+const Marker=preload("res://scripts/guide_marker.gd")
 
 func _guided() -> bool:
 	return _first_route and _resume.is_empty() and profile != null and profile.save.has_section_key("trial","starter")
 
 func open() -> void:
 	panel.show()
-	if is_instance_valid(novice): novice.hide()
 	busy = false
 	_ignore_double = false
+	guide_toggle.set_pressed_no_signal(not profile or not profile.save.get_value("trial","foraged",false))
 	_first_route = field != null and field.has_method("town_done") and not field.town_done(&"c01_cleared")
 	_resume = field.quality_resume_record() if field else {}
 	if not _resume.is_empty():
@@ -126,12 +132,6 @@ func open() -> void:
 	visible = true
 	_fit_panel()
 	build_ui()
-	if _guided():
-		if not is_instance_valid(novice):
-			novice=preload("res://scripts/novice_page.gd").new()
-			add_child(novice)
-		novice.departure(self)
-		return
 	_focus_destination()
 
 
@@ -140,10 +140,10 @@ func _badge(id: StringName) -> String:
 		return "继续本局"
 	if id==&"patrol_c02": return "寻找队长"
 	if id == &"greyford_01":
-		if _spring_available:
-			return "可选 · 查验雾泉"
 		if _first_route:
 			return "追查腐化之源" if profile and profile.save.get_value("trial","foraged",false) else "采集草药"
+		if _spring_available:
+			return "可选 · 查验雾泉"
 	if String(id)==_mission.get("level",""):
 		return "取样或追踪" if _mission.id=="road_lead" else ("再战捷径" if _mission.id=="road_retry" else "追踪首领")
 	return ""
@@ -187,7 +187,8 @@ func build_ui() -> void:
 
 func _focus_destination() -> void:
 	if level_buttons.has(selected_level):
-		level_buttons[selected_level].grab_focus()
+		if _guided(): confirm_button.grab_focus()
+		else: level_buttons[selected_level].grab_focus()
 	else:
 		back_button.grab_focus()
 
@@ -200,7 +201,8 @@ func _show_skills(show_rack: bool) -> void:
 	panel.queue_redraw()
 	_refresh_selection()
 	if show_rack:
-		skill_page.focus_first()
+		if _guided(): confirm_button.grab_focus()
+		else: skill_page.focus_first()
 
 
 func _level_input(event: InputEvent, id: StringName) -> void:
@@ -255,8 +257,13 @@ func _refresh_selection() -> void:
 	var badge := _badge(selected_level)
 	_story.visible = not badge.is_empty()
 	_story.text = "◆  "+badge
-	if selected_level==&"patrol_c02" and not resuming:
-		destination_description.text="队长一夜未归。调查哨点，再清除围堵小队的魔物。\n推荐带雷盐，路上调和迷雾瓶，可触发雷雾。"
+	if _guided() and selected_level==&"greyford_01":
+		if profile.save.get_value("trial","foraged",false):
+			destination_description.text="朝任意方向步行，出现标记后调查渗漏点。\n也可以先去雾泉查验黑斑。" if _spring_available else "朝任意方向步行，出现标记后调查渗漏点。"
+		else:
+			destination_description.text="村民在等药包。沿湿地找雾苔、硝霜和露水。\n采齐后按 %s 回村交药，也可以留下探索。"%preload("res://scripts/settings/controls.gd").label("herb_return")
+	elif selected_level==&"patrol_c02" and not resuming:
+		destination_description.text="队长一夜未归。调查哨点，再清除围堵小队的魔物。\n推荐带闪电瓶，路上调和迷雾瓶，可触发雷雾。"
 	elif selected_level == &"greyford_01" and _spring_available and not resuming:
 		destination_description.text = "跟随雾泉方位与步数，查验黑斑，回村告诉村民。\n也可完成世界事件，开启首领传送阵。"
 	elif selected_level == &"trade_road_02" and _mission.get("id") == "road_lead" and not resuming:
@@ -293,7 +300,7 @@ func _update_footer() -> void:
 			route += "　"+(badge if badge else ("击败任意首领即可结算" if selected_level == &"greyford_wilds" else "完成世界事件，开启首领传送阵"))
 		if not skill_page.missing.is_empty():
 			route += "　缺货，已移出本次编成：" + "、".join(skill_page.missing)
-		var pairs:=preload("res://scripts/trial_battle.gd").pair_summary(skill_page.draft)
+		var pairs:=PAIRS.pair_summary(skill_page.draft)
 		if count>=3:
 			var pattern:="五槽共鸣替代双药" if count==5 else ("双药："+pairs if pairs!="" else "未组成双药")
 			cost="消耗 %d 份 · %s · 完成事件或进入首领战，结算返还%s。"%[count,pattern,"前两槽" if count==5 else "第一槽"]
@@ -303,7 +310,7 @@ func _update_footer() -> void:
 			elif selected_level in [&"greyford_01",&"trade_road_02",&"patrol_c02"]:
 				cost+="  ·  野外 %s 调和至多四槽。"%preload("res://scripts/settings/controls.gd").label("alchemy")
 			else:
-				cost+="  ·  无双药组合，可试迷雾瓶＋火油，或带满五招共鸣。"
+				cost+="  ·  无双药组合，可试迷雾瓶＋火焰足迹，或带满五招共鸣。"
 		feedback.text = route + "\n" + cost
 		if not _resume.is_empty():
 			feedback.text += "　新局将结束上次出战。"
@@ -318,8 +325,46 @@ func _update_footer() -> void:
 			feedback.text = str(_mission.description) if String(selected_level)==_mission.level else "自由出行  ·  "+str(_mission.title)+"的进度会保留。"
 		if not _resume.is_empty():
 			feedback.text = "上次出战尚未结束。选回原关卡可继续本局。"
+	var target:Control
+	if _guided() and not busy and not _pending():
+		var returning:bool=profile.save.get_value("trial","foraged",false)
+		if not skill_page.visible:
+			target=confirm_button
+			feedback.text="下一步选带成药，也可只用魔法弹。" if returning else "下一步可在药架上换招。确认出发才会消耗库存。"
+		elif not skill_page.editing() and skill_page.draft.size()<3:
+			target=_rack_tip(returning)
+	marker=Marker.display(guide_toggle,marker,target)
 	confirm_button.modulate.a = 0.52 if confirm_button.disabled else 1.0
 	confirm_button.queue_redraw()
+
+
+func _rack_tip(returning:bool) -> Control:
+	var ids:Array=skill_page.draft
+	var target:Control=confirm_button
+	var advice:="招式自动施放，可直接出发。"
+	if ids.is_empty():
+		advice="空手也能出发，用魔法弹战斗。"
+	if ids.size()<2:
+		for id in ["sk_mist_flask","sk_soul_needle","sk_fire_oil","sk_thunder_salt"]:
+			if id in ids or not skill_page.cards.has(id) or not skill_page.cards[id].visible: continue
+			if ids.is_empty():
+				advice="点下方「%s」装上药架，也可空手出发。"%SKILL_NAMES.title(id)
+			elif PAIRS.can_react(ids+[id]):
+				advice="可加「%s」触发%s。也可直接出发。"%[SKILL_NAMES.title(id),PAIRS.pair_summary(ids+[id],true).get_slice("：",1)]
+			else: continue
+			target=skill_page.cards[id]
+			break
+	elif PAIRS.can_react(ids):
+		advice=PAIRS.pair_summary(ids,true)+"。两招在 4 秒内命中同一目标。"
+	if not skill_page.missing.is_empty():
+		advice="已用完："+"、".join(skill_page.missing)+"。"+advice
+	var effect:="每招消耗 1 瓶，进场自动施放。野外调和不扣库存。"
+	if returning and profile.save.get_value("trial","seal",false):
+		effect="带药进外围可挡 18 点伤害。每招用 1 瓶，进场自动施放。" if ids.is_empty() else "封签 · 入场抵挡 18 点伤害。出发消耗 %d 瓶，招式自动施放。"%ids.size()
+	elif ids.is_empty() and skill_page.cards.is_empty():
+		effect="不消耗库存。野外收集余料后按 %s 调和。"%preload("res://scripts/settings/controls.gd").label("alchemy")
+	feedback.text=advice+"\n"+effect
+	return target
 
 
 func _confirm() -> void:
@@ -361,7 +406,6 @@ func set_busy(value: bool) -> void:
 
 
 func show_error(message: String) -> void:
-	if is_instance_valid(novice) and novice.visible: novice.tip.text=message
 	set_busy(false)
 	feedback.text = message
 	feedback.add_theme_color_override("font_color",Color("ffafa0"))
@@ -382,9 +426,6 @@ func _cancel() -> void:
 	if skill_page.visible:
 		if not skill_page.cancel_edit():
 			_show_skills(false)
-			if _guided():
-				novice.departure(self)
-				return
 			_focus_destination()
 	else:
 		close()
@@ -394,6 +435,7 @@ func _cancel() -> void:
 func _input(event: InputEvent) -> void:
 	if not visible or replace_run.visible:
 		return
+	if Marker.toggle_key(guide_toggle,event): return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_cancel()

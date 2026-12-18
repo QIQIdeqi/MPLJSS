@@ -27,6 +27,21 @@ const CLUES:={
 	&"trade_road_02": preload("res://art/field_clues/road.svg")
 }
 
+var _mist_time:=0.0
+
+# Smoke belongs to the actual seep. Keep the interact icon above the plume.
+func _seep_smoke(base:Vector2, near:bool) -> void:
+	var fade:=0.32 if near else 1.0
+	for i in 12:
+		var age:=fposmod(_mist_time*0.48+float(i)/12.0,1.0)
+		var side:=1.0 if i%2==0 else -1.0
+		var p:=base+Vector2(side*(11+age*15)+sin(age*6+i)*6,-5-age*45)
+		var radius:=8.0+age*8.0
+		var alpha:=fade*(1.0-smoothstep(0.45,1.0,age))
+		for j in 4:
+			hint_ink.draw_circle(p,radius*(1.0-j*0.16),Color(0.065,0.035,0.105,alpha*0.24),true,-1,true)
+		if i%3==0: hint_ink.draw_circle(p,1.7,Color(0.86,0.65,1.0,alpha),true,-1,true)
+
 func _draw_clue(i:int,done:bool) -> void:
 	var stage=runtime.field.level_id
 	var point:Vector2=runtime.targets[i]
@@ -39,6 +54,7 @@ func _draw_clue(i:int,done:bool) -> void:
 	var near:bool=runtime.field.player.position.distance_to(point)<=runtime.USE_RADIUS
 	var tint:=Color.WHITE if not done else Color(0.7,1.0,0.88,0.56)
 	if near: tint.a*=0.55
+	if stage==&"greyford_01" and not done: _seep_smoke(base,near)
 	hint_ink.draw_texture(icon,base.round()-Vector2(24,45),tint)
 	if not near or done:
 		draw_mark(hint_ink,base-Vector2(0,60),"✓" if done else str(i+1),MINT if done else GOLD)
@@ -79,6 +95,8 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	var drawing := can_paint()
+	if drawing and not preload("res://scripts/settings/graphics.gd").workshop_low_flash(get_node_or_null("/root/GameSettings")):
+		_mist_time+=_delta
 	_update_event_tracker(drawing)
 	_update_navigation(drawing)
 	var field: Node2D = runtime.field
@@ -217,6 +235,8 @@ func _update_event_tracker(drawing: bool) -> void:
 		detail += "   ·   耐久 %d%%   ·   坚守 %d 秒" % [ceili(runtime.objective_hp),
 			ceili(maxf(0.0, runtime.DEFEND_TIME - runtime.elapsed))]
 		objective = "守护药箱，优先拦截袭击者" if runtime.field.level_id==&"trade_road_02" else "守住物资"
+	if not runtime.assay.is_empty():
+		title+=" · "+str(runtime.assay.title)
 	event_tracker.call("present", title, objective, identity, false, detail, runtime.mastery_label())
 
 func _draw_world() -> void:
@@ -310,12 +330,16 @@ func _draw_hints() -> void:
 	if runtime.state == runtime.State.OFFERED:
 		var anchor := _offer_badge()
 		if anchor.is_finite():
+			if runtime.kind==runtime.C.Kind.INTERACT and runtime._investigation():
+				var base:=hint_anchor(center,0)
+				if base.is_finite(): _seep_smoke(base,runtime.field.player.position.distance_to(center)<=runtime.USE_RADIUS)
 			draw_mark(hint_ink, anchor, "!", GOLD)
 			if not is_instance_valid(guide) or not guide.button.visible:
 				label_at(hint_ink, anchor - Vector2(0, 18), runtime.offer_caption(), GOLD)
 		return
 	if runtime.state != runtime.State.ACTIVE:
 		return
+	_draw_trace()
 	var here:Vector2=runtime.field.player.position
 	var sector:=-1
 	if runtime.kind==runtime.C.Kind.SECTORS:
@@ -361,3 +385,19 @@ func _draw_hint_meter(point: Vector2, height: float, width: float, fraction: flo
 	if fraction > 0.0:
 		rect.size.x *= clampf(fraction, 0.0, 1.0)
 		hint_ink.draw_rect(rect, tint)
+
+func _draw_trace() -> void:
+	if runtime.elapsed>2.2 or runtime.assay.get("action","") not in ["trace","burn"]: return
+	var first:int=runtime.done.find(true)
+	if first<0: return
+	var origin:=hint_anchor(runtime.center,10)
+	var end:=hint_anchor(runtime.targets[first],12)
+	if not origin.is_finite() or not end.is_finite(): return
+	var hue:=Color("a0fff3") if runtime.assay.choice==0 else Color("ffb34b")
+	var t:=clampf(runtime.elapsed/1.25,0.0,1.0)
+	hue.a=1.0-smoothstep(1.3,2.2,runtime.elapsed)
+	for i in 19:
+		var f:=t*i/18
+		var at:=origin.lerp(end,f)-Vector2(0,50*sin(PI*f))
+		hint_ink.draw_circle(at,3+2*f,Color(hue,hue.a*0.22))
+		hint_ink.draw_circle(at,1+2*f,hue)

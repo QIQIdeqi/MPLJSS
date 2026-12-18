@@ -100,7 +100,7 @@ layout = ExtResource("layout_trade_road_02_boss")
 enemy_config = ExtResource("waves_trade_road_02_boss")
 spawn_position = Vector2(640, 450)
 boss_style = 1
-boss_name = "织网型首领（概念）"
+boss_name = "织网型首领"
 
 [sub_resource type="Resource" id="Normal2"]
 script = ExtResource("entry")
@@ -127,7 +127,7 @@ layout = ExtResource("layout_manor_03_boss")
 enemy_config = ExtResource("waves_manor_03_boss")
 spawn_position = Vector2(640, 450)
 boss_style = 2
-boss_name = "赤斑菇首领（概念）"
+boss_name = "赤斑菇首领"
 
 [sub_resource type="Resource" id="Normal3"]
 script = ExtResource("entry")
@@ -154,7 +154,7 @@ layout = ExtResource("layout_pilgrimage_04_boss")
 enemy_config = ExtResource("waves_pilgrimage_04_boss")
 spawn_position = Vector2(640, 450)
 boss_style = 3
-boss_name = "突袭型首领（概念）"
+boss_name = "突袭型首领"
 
 [sub_resource type="Resource" id="Normal4"]
 script = ExtResource("entry")
@@ -181,7 +181,7 @@ layout = ExtResource("layout_capital_05_boss")
 enemy_config = ExtResource("waves_capital_05_boss")
 spawn_position = Vector2(640, 450)
 boss_style = 4
-boss_name = "国王（形象占位）"
+boss_name = "国王"
 
 [sub_resource type="Resource" id="Wilds"]
 script = ExtResource("entry")

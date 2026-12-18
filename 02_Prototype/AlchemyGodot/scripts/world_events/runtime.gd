@@ -1,5 +1,25 @@
 extends RefCounted
 ## One optional encounter at a time. References to enemies are held by field, not saved.
+const Assay=preload("res://scripts/world_events/assay.gd")
+var assay:Dictionary={}
+var pending_assay:Dictionary={}
+var tried_sites:Dictionary={}
+var signal_lit:=false
+
+func channel_seconds() -> float:
+	return 1.0 if assay.get("action")=="haste" else INTERACTION_SECONDS
+
+func choose_assay(instance:int,slot:int) -> bool:
+	if state!=State.OFFERED or next_instance!=instance or interaction_offer().get("id")!="event_open": return false
+	var key:=Assay.site(self)
+	if key=="" or tried_sites.has(key) or slot not in [-1,0,1]: return false
+	pending_assay=Assay.option(key,slot,field.quality_battle.active)
+	start()
+	pending_assay={}
+	if state!=State.ACTIVE: return false
+	tried_sites[key]=true
+	return true
+
 const BOUNDARY := preload("res://scripts/world_events/boundary.gd")
 const C := preload("res://scripts/world_events/catalog.gd")
 const KarmaDraw := preload("res://scripts/world_events/karma_draw.gd")
@@ -120,9 +140,14 @@ func pursuit_areas() -> Array[Rect2]:
 func activity_range() -> float:
 	return ACTIVITY_RANGE
 
+# Only loose orbs already dropped during the first hunt. Keep walls, flight and pickup checks.
+func gathers_orbs() -> bool:
+	if kind!=C.Kind.INTERACT or not _investigation(): return false
+	return (state==State.ACTIVE and not interaction.is_empty()) or (state==State.RESULT and all_finished() and not done.is_empty())
+
 func _defense_damage_scale() -> float:
 	# An early road encounter has neither the altar upgrades nor a full rack.
-	return Pressure.RAIDER_STRIKE_SCALE * (0.75 if field.level_id==&"trade_road_02" else 1.0)
+	return Pressure.RAIDER_STRIKE_SCALE * (0.5 if assay.get("action")=="glue" else 1.0) * (0.75 if field.level_id==&"trade_road_02" else 1.0)
 
 func _can_patch() -> bool:
 	if kind!=C.Kind.DEFEND or state!=State.ACTIVE or not is_instance_valid(field) or field.level_id!=&"trade_road_02" or stone_patch_used or objective_hp>75.0:
@@ -139,6 +164,7 @@ func name_for_site() -> String:
 	if not is_instance_valid(field): return C.TITLES[kind]
 	if field.level_id==&"patrol_c02": return "哨兵的求援" if kind==C.Kind.INTERACT else "解救巡逻队"
 	if _investigation() and kind==C.Kind.INTERACT: return "黑雾的源头"
+	if field.level_id==&"manor_03" and kind==C.Kind.INTERACT: return "夜灯花的心跳"
 	if field.level_id==&"trade_road_02":
 		match kind:
 			C.Kind.DEFEND: return "商队的药箱"
@@ -152,12 +178,14 @@ func _probe_name() -> String:
 	match field.level_id:
 		&"patrol_c02": return "路标"
 		&"trade_road_02": return "车辙"
+		&"manor_03": return "夜灯花"
 	return "渗漏点" if _investigation() else "机关"
 
 func _probe_verb() -> String:
 	if kind!=C.Kind.INTERACT: return "激活"
 	match _probe_name():
 		"车辙": return "比对"
+		"夜灯花": return "授粉"
 		"路标": return "辨认"
 		"渗漏点": return "查验"
 	return "激活"
@@ -166,6 +194,7 @@ func _probe_feedback(index:int) -> void:
 	if kind!=C.Kind.INTERACT: return
 	var findings:Array=[]
 	match field.level_id:
+		&"manor_03": findings=["花粉在指尖跳动。","隔着树篱，另一朵花也亮了。","三朵花一齐绽开，花心里藏着菌丝。"]
 		&"patrol_c02": findings=["刻痕很新，刀口还没干。","同样的记号。小队从这里撤走了。","最后一支箭指向林间，远处有人呼救。"]
 		&"trade_road_02": findings=["车辙里沾着银灰色石粉。","轮印在这里拐了个弯。","蛛丝上也有石粉。商队遇袭了！"]
 		&"greyford_01":
@@ -205,6 +234,9 @@ func reset_distance(first: bool) -> void:
 	distance_due = rng.randf_range(interval.x, interval.y) * field.player.WALK_SPEED
 	if field.level_id==&"patrol_c02":
 		distance_due *= 0.38 if first else 0.5
+		if not first and signal_lit:
+			distance_due *= 0.5
+			signal_lit=false
 	elif field.level_id==&"trade_road_02" and field.get("save") and field.save.get_value("trial","road_retry",false) and first:
 		distance_due *= 0.5
 	walked = 0.0
@@ -338,6 +370,9 @@ func _compass_caption() -> String:
 
 func offer_caption() -> String:
 	# Do not spoil the selected encounter until the player opens the event.
+	if state==State.OFFERED:
+		var key:=Assay.site(self)
+		if key!="" and not tried_sites.has(key): return "滴试 · "+str(Assay.SITES[key][0])
 	return "开启事件" + _compass_caption() if state == State.OFFERED else ""
 
 ## Query the same nearest actionable target for the HUD and F. The click
@@ -376,6 +411,7 @@ func interact() -> bool:
 		field.show_pickup_notice("石粉封住裂缝 · 药箱耐久恢复至 %d%%，石样仍可寻门"%ceili(objective_hp))
 		return true
 	if offer.id == "event_open":
+		if Assay.inspect(self): return true
 		start()
 		return state == State.ACTIVE
 	return _begin_interaction(offer.id, offer.index, offer.point)
@@ -414,8 +450,8 @@ func _tick_interaction(delta: float) -> void:
 		or (not displaced_by_damage and (field.player.ordinary_motion or field.player.dodge > 0.0)):
 		interaction.clear()
 		return
-	interaction.elapsed = minf(INTERACTION_SECONDS, float(interaction.elapsed) + maxf(0.0, delta))
-	if float(interaction.elapsed) < INTERACTION_SECONDS - 0.00001:
+	interaction.elapsed = minf(channel_seconds(), float(interaction.elapsed) + maxf(0.0, delta))
+	if float(interaction.elapsed) < channel_seconds() - 0.00001:
 		return
 	var completed := interaction
 	interaction = {}
@@ -470,6 +506,7 @@ func _target_step(here:Vector2,caption:String,sector:=-1) -> Dictionary:
 
 func field_step(here:Vector2, key:String) -> Dictionary:
 	if state!=State.ACTIVE: return {}
+	if not interaction.is_empty() and gathers_orbs(): return {"text":"保持静止 · 试剂正吸引附近的经验球"}
 	if not interaction.is_empty(): return {"text":"正在"+("回收" if interaction.action=="recover" else _probe_verb())+" · 站稳，移动会中断"}
 	if _can_patch():
 		if here.distance_to(center)<=USE_RADIUS: return {"text":"按 %s 用石粉修补药箱 · 限一次"%key}
@@ -493,7 +530,7 @@ func field_step(here:Vector2, key:String) -> Dictionary:
 		return {"text":"靠近清剿区","offset":to}
 	var item:="遗物" if collect else ("祭坛" if kind==C.Kind.ALTARS else _probe_name())
 	if to.length()<=USE_RADIUS:
-		return {"text":"停步按 %s %s%s · 站稳 3 秒"%[key,"回收" if collect else _probe_verb(),item]}
+		return {"text":"停步按 %s %s%s · 站稳 %d 秒"%[key,"回收" if collect else _probe_verb(),item,int(channel_seconds())]}
 	return {"text":item,"offset":to}
 
 func _road_guard() -> int:
@@ -530,6 +567,7 @@ func start() -> void:
 	_talent_discover()
 	used[coord] = true
 	state = State.ACTIVE
+	assay=pending_assay
 	elapsed = 0.0
 	waves = 0
 	result = ""
@@ -563,8 +601,9 @@ func start() -> void:
 				targets.append(site)
 				done.append(false)
 				armed.append(false)
-		C.Kind.WAVES, C.Kind.DEFEND, C.Kind.RECOVER, C.Kind.EMPOWERED:
-			tick_mechanic()
+	Assay.apply(self)
+	if kind in [C.Kind.WAVES,C.Kind.DEFEND,C.Kind.RECOVER,C.Kind.EMPOWERED]:
+		tick_mechanic()
 
 func tick_mechanic() -> void:
 	if kind == C.Kind.DEFEND and elapsed >= DEFEND_TIME:
@@ -655,6 +694,7 @@ func spawn_group(site: Vector2, count: int, role: String, sector := -1, hp_scale
 			spawn_retry_at = elapsed + 0.25
 			return 0
 		entry.hp = minf(float(entry.hp), Pressure.health_ceiling(member_role, field.level, field.basic_bolt_damage()))
+		if assay.get("action")=="scorch" and role=="wave": entry.hp*=0.6
 		entry.max_hp = entry.hp
 		entry.merge({"world_event": next_instance, "event_role": member_role, "event_sector": sector,
 			"event_base_damage": entry.body.damage_multiplier, "event_anchor": site})
@@ -787,6 +827,7 @@ func finish(success: bool, reason := "") -> void:
 			field.talent_complete_site(talent_site_key(), kind != C.Kind.INTERACT)
 			result += _compass_caption()
 		_on_event_success()
+		Assay.collect(self)
 	else:
 		# The socket survives; the attempt does not. No partial objectives,
 		# enemies, interaction progress, or elapsed time can be carried back.
@@ -837,11 +878,15 @@ func checkpoint() -> Dictionary:
 	var saved_retries := _retry_sites.duplicate(true)
 	if state == State.ACTIVE:
 		saved_retries[center] = {"chunk":coord,"kind":kind,"position":center}
-	return {"used_chunks": used.keys(), "visited_cells": visited_cells.keys(),
+	return {"tried_sites":tried_sites.duplicate(),"used_chunks": used.keys(), "visited_cells": visited_cells.keys(),
 		"karma_draw": karma_draw.checkpoint(), "instance": next_instance, "rng_state": rng.state,
 		"retry_sites": saved_retries.values()}
 
 func restore_checkpoint(snapshot: Dictionary) -> void:
+	tried_sites.clear()
+	if snapshot.get("tried_sites") is Dictionary:
+		for key in snapshot.tried_sites:
+			if Assay.SITES.has(key): tried_sites[key]=true
 	interaction.clear()
 	_retry_sites.clear()
 	_retry_selected = false
