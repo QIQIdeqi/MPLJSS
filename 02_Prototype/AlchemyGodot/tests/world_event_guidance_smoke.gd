@@ -1,6 +1,6 @@
 extends SceneTree
 ## Offers must stay readable before discovery without widening the F range.
-const CATALOG := preload("res://levels/catalog.tres")
+const LEGACY := preload("res://tests/legacy_battle_fixture.gd")
 const FIXTURE := preload("res://tests/event_gate_fixture.gd")
 const PLACEMENT := preload("res://scripts/world_events/placement.gd")
 const GUIDE := preload("res://ui/story_ui/combat_target_guide.gd")
@@ -30,8 +30,7 @@ func run() -> void:
 	if not OS.get_cmdline_user_args().has("--migration-test"):
 		quit(2)
 		return
-	var entry := CATALOG.find_level(&"greyford_01")
-	var field: Node2D = load(entry.scene_path).instantiate()
+	var field := LEGACY.make_legacy()
 	field.field_seed = 77
 	root.add_child(field)
 	current_scene = field

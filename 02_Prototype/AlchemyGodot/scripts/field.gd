@@ -865,7 +865,12 @@ func prepare_stage(id: StringName, handoff: Dictionary = {}, gate_loadout: Varia
 	var definition = level_catalog.find_level(id) if level_catalog else null
 	if not definition or not definition.enabled or definition.kind == 0 or not ResourceLoader.exists(definition.scene_path):
 		return null
-	var packed := load(definition.scene_path) as PackedScene
+	# Saved coordinates refer to their generator. Finish older in-flight runs
+	# on their original field; never place a saved player inside new collision.
+	var path: String = definition.scene_path
+	if not handoff.is_empty() and not handoff.has("campaign_generator") and preload("res://scripts/expedition_rebuild/terrain_chunk_v5.gd").REGIONS.has(id):
+		path = "res://scenes/battle.tscn"
+	var packed := load(path) as PackedScene
 	if not packed:
 		return null
 	var next = packed.instantiate()
@@ -2573,7 +2578,10 @@ func patrol_safe() -> bool:
 	return level_id==&"patrol_c02" and boss_gate_progress!=null and boss_gate_progress.completed.size()>=2
 
 func on_world_event_completed(chunk: Vector2i, at: Vector2) -> bool:
-	if ended or not boss_gate_progress or chunk_at(at) != chunk or not infinite_layout.active_chunks.has(chunk):
+	return campaign_event_completed(chunk, at, infinite_layout != null and infinite_layout.active_chunks.has(chunk))
+
+func campaign_event_completed(chunk: Vector2i, at: Vector2, resident: bool) -> bool:
+	if ended or not boss_gate_progress or chunk_at(at) != chunk or not resident:
 		return false
 	if level_id==&"patrol_c02":
 		boss_gate_progress.completed[chunk]=true
@@ -3599,6 +3607,9 @@ func _interrupt_combo_attack(entry: Dictionary, token: int, recovery: float) -> 
 	return true
 
 func max_health() -> float:
+	return campaign_health_cap()
+
+func campaign_health_cap() -> float:
 	return MAX_HP + talent_run.extra_health()
 
 func skill_damage_multiplier() -> float:

@@ -1,4 +1,5 @@
 extends SceneTree
+const LEGACY := preload("res://tests/legacy_battle_fixture.gd")
 ## Headless covers production layer routing. A real display also checks pixels
 ## in the actual Greyford scene with tall, dense generated grass under the UI.
 const FIXTURE := preload("res://tests/event_gate_fixture.gd")
@@ -21,7 +22,7 @@ func run() -> void:
 		quit(2)
 		return
 	var rendered := DisplayServer.get_name() != "headless"
-	var field := (load("res://scenes/levels/greyford_01.tscn") as PackedScene).instantiate()
+	var field := LEGACY.make_legacy()
 	field.field_seed = 77
 	root.add_child(field)
 	current_scene = field

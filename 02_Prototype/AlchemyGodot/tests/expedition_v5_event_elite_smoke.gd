@@ -83,15 +83,20 @@ func run() -> void:
 		press_f()
 		var leaders: Array[Dictionary] = event.mobs("elite")
 		var ordinary: Array[Dictionary] = event.mobs("support")
-		check(leaders.size() == 1 and ordinary.size() >= 6, "unique true elite through actual F interaction")
+		check(leaders.is_empty() and ordinary.size()>=6,"requires two real reserve squads first")
+		for e:Dictionary in ordinary.duplicate():
+			if e.event_sector in [0,1]: field.damage_enemy(e,99999)
+		event.tick(.05)
+		leaders=event.mobs("elite");ordinary=event.mobs("support")
+		check(leaders.size() == 1 and ordinary.size() >= 2, "one true elite with the remaining reserves after interception")
 		if not leaders.is_empty() and not ordinary.is_empty():
 			var leader: Dictionary = leaders[0]
 			var damage: float = leader.body.attack_damage_multiplier()
 			check(not ordinary[0].has("event_hit_radius") and is_equal_approx(ordinary[0].body.footprint_radius(), 9.0),
 				"support monsters keep ordinary size and collision")
-			event.tick(32.1)
-			event.tick(18.1)
-			event.tick(18.1)
+			event.tick(event.support_charge_delay(true)+.05)
+			event.tick(event.support_charge_delay(false)+.05)
+			event.tick(event.support_charge_delay(false)+.05)
 			check(event.buffs == 3 and is_equal_approx(leader.body.attack_damage_multiplier(), damage * 1.30),
 				"3 real support charges cap attack at 6.5× ordinary")
 			await exercise(leader, "empowered")

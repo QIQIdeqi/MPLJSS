@@ -19,17 +19,13 @@ const GRID := preload("res://scripts/expedition_rebuild/grid_space.gd")
 const STREAMED_ACTIVITY_RANGE := 860.0
 const MAJOR_ACTIVITY_MARGIN := 345.0
 const OTHER_EVENT_HANDOFF := 94.0
-const WILDS_SHIELD_MULTIPLIER := 2.0
+const WILDS_SHIELD_MULTIPLIER := 3.0
 const OUTER_SPAWN_LIMIT := 500.0
 const OUTER_SPAWN_SHOULDER := 104.0
 const SUPPORT_PAD_CLEARANCE := 14.0
 const SECTOR_LEASH := 318.0
-# These spans apply only to terrain-owned encounters. Ordinary sites and
-# legacy maps keep all previously verified timers.
-const MAJOR_LIMITS := {
-	C.Kind.SECTORS: Vector2(115.0,185.0),
-	C.Kind.EMPOWERED: Vector2(90.0,155.0),
-}
+const PACE := preload("res://scripts/expedition_rebuild/event_pace_v02.gd")
+const MAJOR_LIMITS := PACE.MAJOR_WINDOWS
 const MIN_SITE_RADIUS := 110.0
 const PRIME := 0x4576456e
 const PROFILE_KINDS := {
@@ -50,6 +46,7 @@ var _known: Dictionary = {}
 var _current: Dictionary = {}
 var _visible_sites: Array[Dictionary] = []
 var _suspended := false
+var _awaiting_deposit:=false
 var _support_armed: Array[bool] = []
 var _opening_patrol_placed := false
 var _profile_jobs: Dictionary = {}
@@ -95,8 +92,16 @@ func set_chunk_sites(key: Vector2i, specs: Array) -> void:
 			"major":bool(input.get("major",false)), "bounds":input.get("bounds",Rect2()),
 			"placements":input.get("placements",[]).duplicate(),
 			"hub_radius":float(input.get("hub_radius",360.0)), "pad_radius":float(input.get("pad_radius",350.0))}
+		# Freeze the campaign pool into the socket before handing it to a worker.
+		# Unbounded Wilds keeps its own full biome pool and dedicated major sites.
+		if is_instance_valid(field) and C.POOLS.has(field.level_id):
+			var allowed: Array = [C.Kind.INTERACT] if _investigation() else C.POOLS[field.level_id]
+			datum.allowed = allowed.duplicate()
+			if datum.major and not allowed.has(datum.preferred):
+				datum.major = false
+				datum.preferred = -1
 		var remembered: Dictionary = _known.get(token, {})
-		if remembered.get("position", Vector2.INF) == at and remembered.has("kind"):
+		if remembered.get("position", Vector2.INF) == at and remembered.has("kind") and (not datum.has("allowed") or datum.allowed.has(remembered.kind)) and remembered.get("major", false) == datum.major:
 			datum.kind = remembered.kind
 			datum.mechanisms = remembered.get("mechanisms", []).duplicate()
 			datum.resolved = true
@@ -109,6 +114,23 @@ func set_chunk_sites(key: Vector2i, specs: Array) -> void:
 	for site: Dictionary in sites:
 		site.profile_generation = _profile_generation
 	_chunks[key] = sites
+
+
+## First-trip helpers can keep exploring after collecting dew: a new chapter
+## must not keep offering the old chapter's cached encounters until reload.
+func enter_investigation_phase() -> void:
+	if not _investigation():
+		return
+	if state == State.OFFERED:
+		_clear_offer()
+	_visible_sites.clear()
+	for id: String in _known.keys():
+		if not _spent.has(id) and int(_known[id].get("kind", -1)) != C.Kind.INTERACT:
+			_known.erase(id)
+	for key: Vector2i in _chunks.keys():
+		# set_chunk_sites issues a fresh planning generation. Late async profiles
+		# are rejected, the completion ledger and any live attempt are untouched.
+		set_chunk_sites(key, field.chunks[key].get("sites", []))
 
 
 func retire_chunk(key: Vector2i) -> void:
@@ -172,7 +194,12 @@ func _event_presentation() -> Node2D:
 	return WILDS_EVENT_INK.new()
 
 func _pressure_plan() -> Dictionary:
-	return WILDS_PRESSURE.event(field.level,_is_major())
+	var plan := WILDS_PRESSURE.event(field.level,_is_major())
+	# The windbreak funnels every raider straight onto the lamp. Three per
+	# entry are enough for a full wave without five simultaneous free hits.
+	if kind==C.Kind.DEFEND and field.level_id==&"pilgrimage_04":
+		plan.raider=maxi(3,int(plan.raider)-2)
+	return plan
 
 func _catalog_level() -> StringName:
 	return field.level_id if C.ROSTER.has(field.level_id) else &"greyford_01"
@@ -485,10 +512,18 @@ func _resolve_profile(site: Dictionary, use: Dictionary = {}) -> void:
 		var ca := int(use.get(a,0))
 		var cb := int(use.get(b,0))
 		return rank[a]<rank[b] if ca==cb else ca<cb)
-	if not order.has(C.Kind.WAVES):
+	if site.has("allowed"):
+		var allowed: Array = site.allowed
+		for i in range(order.size()-1, -1, -1):
+			if not allowed.has(order[i]): order.remove_at(i)
+		# A thematic normal-site substitute still needs actual walkable sockets,
+		# valid spawns and space for an elite. Never leak the Wilds WAVES fallback.
+		for candidate: int in allowed:
+			if not order.has(candidate): order.append(candidate)
+	elif not order.has(C.Kind.WAVES):
 		order.append(C.Kind.WAVES)
 	for proposal: int in order:
-		if proposal == C.Kind.ALTARS and not _can_walk(site.position, EVENT_ELITE.CLEARANCE):
+		if proposal in [C.Kind.ALTARS, C.Kind.EMPOWERED] and not _can_walk(site.position, EVENT_ELITE.CLEARANCE):
 			continue
 		var points: Array[Vector2] = []
 		if Placement.has_spaced_sites(proposal):
@@ -505,6 +540,8 @@ func _resolve_profile(site: Dictionary, use: Dictionary = {}) -> void:
 				break
 			validated[point] = _guard_reserves(site, point, _max_initial_pack(proposal), pack) if proposal == C.Kind.DEFEND else pack
 		if validated.size() != check_at.size():
+			continue
+		if proposal == C.Kind.EMPOWERED and _prepare_spawn_pack(site, site.position, 1, false, EVENT_ELITE.CLEARANCE).is_empty():
 			continue
 		site.kind = proposal
 		site.mechanisms = points
@@ -555,16 +592,31 @@ func _prepare_elite_pack(site: Dictionary) -> void:
 		site.elite_pack = _prepare_spawn_pack(site, site.position, 1, false, EVENT_ELITE.CLEARANCE)
 
 
+func ambient_admission_scale() -> float:
+	# Only new background reinforcements are metered. Already active enemies
+	# finish their real combat logic. The event and all regions keep full XP.
+	if _is_major(): return 0.10
+	# Three formed raider waves already threaten the lamp; do not also feed
+	# the narrow windbreak at the default open-field rate.
+	if kind==C.Kind.DEFEND and field.level_id==&"pilgrimage_04": return 0.22
+	if kind==C.Kind.ALTARS: return 0.25
+	if kind==C.Kind.EMPOWERED: return 0.35
+	return 0.54
+
+
+func uses_streamed_objectives() -> bool: return true
+func uses_large_objectives() -> bool: return _is_major()
+
 func _is_major() -> bool:
 	return bool(_current.get("major",false))
 
 
 func mastery_limit() -> float:
-	return MAJOR_LIMITS[kind].x if _is_major() and MAJOR_LIMITS.has(kind) else super.mastery_limit()
+	return PACE.window(kind,_is_major()).x
 
 
 func active_limit() -> float:
-	return MAJOR_LIMITS[kind].y if _is_major() and MAJOR_LIMITS.has(kind) else super.active_limit()
+	return PACE.window(kind,_is_major()).y
 
 
 func offer_caption() -> String:
@@ -572,6 +624,10 @@ func offer_caption() -> String:
 
 
 func navigation_target() -> Vector2:
+	if state==State.ACTIVE and _is_major() and kind==C.Kind.EMPOWERED and not elite_live:
+		var at:Vector2=field.player.position
+		var outer:=focus_enemy(at)
+		return _approach_waypoint(at,outer) if outer.is_finite() else center
 	if state != State.ACTIVE or not _is_major() or kind != C.Kind.SECTORS:
 		return center
 	var at: Vector2 = field.player.position
@@ -584,7 +640,34 @@ func navigation_target() -> Vector2:
 		if d<best:
 			nearest=targets[i]
 			best=d
-	return nearest
+	return _approach_waypoint(at,nearest)
+
+
+# The three pads can share a central court without sharing a walkable border.
+# Aim along the court if a straight bearing between pads would abandon the event.
+# Do not widen/cancel the actual perimeter, the hand-off, or the chase boundaries.
+func _approach_waypoint(here:Vector2, goal:Vector2) -> Vector2:
+	if not _is_major() or here.distance_to(goal)<245.0 or here.distance_to(center)<245.0:
+		return goal
+	var steps:=ceili(here.distance_to(goal)/64.0)
+	for n in range(1,steps):
+		var probe:=here.lerp(goal,float(n)/float(steps))
+		if BIG_SPACE.clearance(_current,probe)>MAJOR_ACTIVITY_MARGIN-96.0 or _at_peripheral_event(probe):
+			return center
+	return goal
+
+
+func field_step(here:Vector2, key:String) -> Dictionary:
+	if state==State.ACTIVE and _awaiting_deposit:
+		return {"text":"正在核对三处记录，站稳即可"} if not interaction.is_empty() else {"text":"带记录返回事件标记","offset":center-here}
+	var step:=super.field_step(here,key)
+	if state==State.ACTIVE and _is_major() and step.has("offset"):
+		var dest:=here+Vector2(step.offset)
+		var via:=_approach_waypoint(here,dest)
+		if not via.is_equal_approx(dest):
+			step.offset=via-here
+			step.text="沿中央通路前往目标"
+	return step
 
 
 func active_objective_markers() -> Array[Dictionary]:
@@ -604,7 +687,7 @@ func active_objective_markers() -> Array[Dictionary]:
 
 func support_charge_delay(first: bool) -> float:
 	if _is_major() and kind==C.Kind.EMPOWERED:
-		return 32.0 if first else 18.0
+		return 15.0 if first else 10.0
 	return super.support_charge_delay(first)
 
 
@@ -619,6 +702,14 @@ func spawn_group(site: Vector2, count: int, role: String, sector := -1, hp_scale
 
 func _support_damage_per_stack() -> float:
 	return EVENT_ELITE.SUPPORT_DAMAGE_PER_STACK
+
+
+func _pick_group_kind(roster: Array, role: String, slot: int) -> int:
+	# The capital's reserve wolves keep their regional moves. The bannerman
+	# holding the court fights on foot and does not dash away from the plaza.
+	if role=="elite" and kind==C.Kind.EMPOWERED and _is_major() and field.level_id==&"capital_05":
+		return int(roster[0])
+	return super._pick_group_kind(roster,role,slot)
 
 
 func _is_event_elite(role: String) -> bool:
@@ -672,6 +763,11 @@ func _spawn_leader(role: String, escort_count: int, hp_scale: float) -> bool:
 			_support_armed[i]=spawn_group(_current.mechanisms[i],squad,role,i,.76)==squad
 	if _support_armed.has(false):
 		return false
+	# Three outlying squads are a real objective, not scenery to ignore by
+	# bursting the boss at the opening frame. Break two lines to draw it out; the third can still buff it.
+	var standing:={}
+	for escort:Dictionary in mobs("support"): standing[int(escort.event_sector)]=true
+	if standing.size()>=2: return false
 	escorts_spawned=true
 	elite_live=spawn_group(center,1,"elite",-1,hp_scale)==1
 	return elite_live
@@ -699,7 +795,7 @@ func _max_initial_pack(k: int) -> int:
 
 func _fixed_mechanisms(site: Dictionary, k: int) -> Array[Vector2]:
 	var count := 2 if k == C.Kind.ALTARS else 3
-	var cap := 375.0 if k == C.Kind.ALTARS else (328.0 if k == C.Kind.SECTORS else 495.0)
+	var cap := 295.0 if k == C.Kind.ALTARS else (328.0 if k == C.Kind.SECTORS else 495.0)
 	var bounds := _site_spawn_bounds(site)
 	var claims: Array[Dictionary] = []
 	if bounds.has_area():
@@ -742,6 +838,7 @@ func start() -> void:
 	if state != State.OFFERED or _current.is_empty() or field.player.position.distance_to(center) > USE_RADIUS:
 		return
 	_opening_patrol_placed = false
+	_awaiting_deposit=false
 	_support_armed.clear()
 	if _is_major() and kind==C.Kind.EMPOWERED:
 		_support_armed.assign([false,false,false])
@@ -753,7 +850,36 @@ func start() -> void:
 			tick_mechanic()
 
 
+func _on_probes_complete() -> void:
+	_awaiting_deposit=true
+	field.burst(center,Color("#f2cd83"))
+
+
+func _resolve_extra_channel(completed:Dictionary) -> void:
+	if completed.action=="report" and _awaiting_deposit:
+		_awaiting_deposit=false
+		finish(true)
+
+
+func interaction_point() -> Vector2:
+	if _awaiting_deposit and interaction.get("action","")=="report" and interaction.get("instance",-1)==next_instance:
+		return center
+	return super.interaction_point()
+
+
+func objective() -> String:
+	if state==State.ACTIVE and _awaiting_deposit:
+		return "记录齐了 · 返回%s核对"%RegionStories.OBJECTS.get(field.level_id,"标记")
+	if state==State.ACTIVE and _is_major() and kind==C.Kind.EMPOWERED and not elite_live:
+		var standing:={}
+		for e:Dictionary in mobs("support"): standing[int(e.event_sector)]=true
+		return "切断两路增援，引出首领  %d / 2"%clampi(3-standing.size(),0,2)
+	return super.objective()
+
+
 func tick_mechanic() -> void:
+	if _awaiting_deposit and interaction.is_empty() and field.player.position.distance_to(center)<=USE_RADIUS and not field.player.ordinary_motion:
+		_begin_interaction("report",-1,center)
 	super.tick_mechanic()
 	# The mechanism channel, not these patrols, still decides completion.
 	# Use the shared committed-pack path so they get the normal marker, AI
@@ -781,7 +907,10 @@ func _on_event_retry() -> void:
 
 
 func _on_event_success() -> void:
-	pass # V5 exploration, never event completions, places the area's Boss doors.
+	# Story regions retain their event ledger and quest/gate feedback; free
+	# Wilds still discovers gates by exploration, never by event completions.
+	if C.POOLS.has(field.level_id):
+		super._on_event_success()
 
 
 func _can_walk(at: Vector2, radius: float) -> bool:
@@ -821,7 +950,8 @@ func _spawn_scan_radius() -> float:
 func _defense_damage_scale() -> float:
 	# The shared value is a normalized percentage (HUD and 70% mastery).
 	# At identical enemy damage, the Wilds target survives twice as long.
-	return super._defense_damage_scale() / WILDS_SHIELD_MULTIPLIER
+	var scale := super._defense_damage_scale() / WILDS_SHIELD_MULTIPLIER
+	return scale * 0.66 if field.level_id==&"pilgrimage_04" else scale
 
 
 func _recovery_position(at: Vector2) -> Vector2:
@@ -1052,11 +1182,18 @@ func _reward_landing(origin: Vector2, intended: Vector2, occupied: Array[Vector2
 
 
 func checkpoint() -> Dictionary:
-	return {"used_predefined_sites": _spent.duplicate(), "known_predefined_sites": _known.duplicate(true),
+	var record := {"used_predefined_sites": _spent.duplicate(), "known_predefined_sites": _known.duplicate(true),
 		"instance": next_instance}
+	if is_instance_valid(field) and C.POOLS.has(field.level_id):
+		record.tried_sites = tried_sites.duplicate()
+	return record
 
 
 func restore_checkpoint(snapshot: Dictionary) -> void:
+	tried_sites.clear()
+	if is_instance_valid(field) and C.POOLS.has(field.level_id) and snapshot.get("tried_sites") is Dictionary:
+		for key in snapshot.tried_sites:
+			if Assay.SITES.has(key): tried_sites[key] = true
 	_pack_epoch += 1
 	_pack_answers.clear()
 	_clear_offer()

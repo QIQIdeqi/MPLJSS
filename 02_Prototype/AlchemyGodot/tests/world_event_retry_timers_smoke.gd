@@ -1,6 +1,6 @@
 extends SceneTree
 ## Run in a real stock combat scene and in the actual streamed adventure.
-const PRODUCTION := "res://scenes/levels/greyford_01.tscn"
+const LEGACY := preload("res://tests/legacy_battle_fixture.gd")
 const WILDS := "res://scenes/expedition_rebuild/greyford_wilds.tscn"
 const FIXTURE := preload("res://tests/event_gate_fixture.gd")
 var checked := 0
@@ -16,7 +16,7 @@ func check(ok: bool, label: String) -> void:
 		printerr("EVENT_RETRY_FAIL ", label)
 
 func make(path: String) -> Node2D:
-	var stage: Node2D = (load(path) as PackedScene).instantiate()
+	var stage := LEGACY.make_legacy() if path.is_empty() else (load(path) as PackedScene).instantiate()
 	stage.field_seed = 26
 	root.add_child(stage)
 	current_scene = stage
@@ -32,7 +32,7 @@ func press_f(field: Node2D) -> void:
 	field._unhandled_input(input)
 
 func run() -> void:
-	var former := make(PRODUCTION)
+	var former := make("")
 	await process_frame
 	var site := FIXTURE.clear_center(former, Vector2i.ZERO)
 	check(site.is_finite(), "legacy finds a legal initial socket")
@@ -90,11 +90,11 @@ func exercise_retry(field: Node2D, site: Vector2) -> void:
 	var hard: Label = tracker.get_node("TaskDetail")
 	var mastery: Label = tracker.get_node("TaskExtraDetail")
 	var original_kind: int = rt.kind
-	var stock: bool = field.level_id == &"greyford_01"
+	var stock: bool = field.is_infinite_field()
 	field.player.position = site
 	press_f(field)
 	rt.view._process(0.0)
-	check(rt.state == rt.State.ACTIVE and "100 秒" in hard.text and "%d 秒" % int(rt.mastery_limit()) in mastery.text
+	check(rt.state == rt.State.ACTIVE and "%d 秒" % int(rt.active_limit()) in hard.text and "%d 秒" % int(rt.mastery_limit()) in mastery.text
 		and hard.visible and mastery.visible and mastery.position.y > hard.position.y,
 		"%s starts two separate countdown rows" % field.level_id)
 	rt.elapsed = rt.mastery_limit()
@@ -107,7 +107,8 @@ func exercise_retry(field: Node2D, site: Vector2) -> void:
 	rt.tick(0.11)
 	rt.view._process(0.0)
 	check(rt.state == rt.State.RESULT and rt.result == "事件超时" and rt.kill_count == 0 and rt.mobs().is_empty()
-		and field.material_drops.size() == payout_count and not hard.visible and not mastery.visible,
+		and field.material_drops.size() == payout_count and not hard.visible
+		and (not mastery.visible or (not mastery.text.is_empty() and not mastery.text.begins_with("精通剩余"))),
 		"%s timeout erases partial attempt with no payout" % field.level_id)
 	rt.tick(5.0)
 	check(rt.state == rt.State.OFFERED and rt.center == site and rt.kind == original_kind and rt.mobs().is_empty(),

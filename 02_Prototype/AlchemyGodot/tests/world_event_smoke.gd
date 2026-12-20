@@ -2,7 +2,7 @@ extends SceneTree
 ## Production scenes, normal movement/collision, separate deterministic mechanic checks. Run with --migration-test.
 const C := preload("res://scripts/world_events/catalog.gd")
 const P := preload("res://scripts/world_events/placement.gd")
-const CATALOG := preload("res://levels/catalog.tres")
+const LEGACY := preload("res://tests/legacy_battle_fixture.gd")
 const CASES := ["greyford_01", "greyford_01", "greyford_01", "pilgrimage_04", "manor_03", "trade_road_02", "capital_05"]
 const DIRS := [&"move_right", &"move_left", &"move_down", &"move_up"]
 var total := 0
@@ -18,9 +18,7 @@ func check(ok: bool, message: String) -> void:
 		printerr("WORLD_EVENT_FAIL " + message)
 
 func make(id: String, seed: int, auto := false) -> Node2D:
-	var entry := CATALOG.find_level(StringName(id))
-	var scene := load(entry.scene_path) as PackedScene
-	var field := scene.instantiate()
+	var field := LEGACY.make_legacy(StringName(id))
 	field.field_seed = seed
 	field.stage_active = auto
 	if not auto:

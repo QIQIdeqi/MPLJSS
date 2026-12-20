@@ -226,13 +226,13 @@ func update_grass_actor(at: Vector3, delta: float, wind_strength: float) -> void
 
 ## V5 can detach and re-attach a live chunk around an isolated boss room.
 ## Keep only resident grass in the shared weather / interaction update.
-func add_wild_grass(parent: Node3D, bounds: Rect2, sample: Callable, seed_value: int) -> void:
+func add_wild_grass(parent: Node3D, bounds: Rect2, sample: Callable, seed_value: int, quiet_hayfield: bool = false) -> void:
 	var grass := GrassField.new()
 	grass.name = "InteractiveGrass"
 	grass.tree_entered.connect(_connect_grass.bind(grass))
 	grass.tree_exiting.connect(_disconnect_grass.bind(grass))
 	parent.add_child(grass)
-	grass.configure(bounds, sample, seed_value, 14.0, 0.21)
+	grass.configure(bounds, sample, seed_value, 8.5 if quiet_hayfield else 14.0, 0.16 if quiet_hayfield else 0.21)
 
 
 func _connect_grass(grass: GrassField) -> void:

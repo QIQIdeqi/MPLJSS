@@ -1,4 +1,5 @@
 extends SceneTree
+const LEGACY := preload("res://tests/legacy_battle_fixture.gd")
 ## Same real Greyford movement/streaming and production HD camera, even in headless mode.
 ## Run with -- --migration-test; no real save is used.
 
@@ -26,8 +27,7 @@ func _run() -> void:
 		push_error("Terrain regression requires -- --migration-test to protect ordinary progress.")
 		quit(1)
 		return
-	var scene := load("res://scenes/levels/greyford_01.tscn") as PackedScene
-	field = scene.instantiate()
+	field = LEGACY.make_legacy()
 	if field.get_script() == null:
 		push_error("Could not compile Greyford field script.")
 		field.free()

@@ -97,19 +97,5 @@ static func terrain_modifiers(area_level: int, player_level: int) -> Vector2:
 	return Vector2(maxf(.75,pow(ratio,.66)),maxf(.84,pow(ratio,.35)))
 
 
-static func event(level: int, major: bool) -> Dictionary:
-	var rank := clampf(float(level-1),0.0,17.0)
-	# Higher headcount, not health sponges. Freeze these at event acceptance.
-	var plan := {"first_wave":16+floori(rank*.58), "wave_step":4,
-		"mechanism_patrol":4+floori(rank*.15), "altar_sentries":6+floori(rank*.18),
-		"sector": (15+floori(rank*.44)) if major else (11+floori(rank*.35)),
-		"recovery":15+floori(rank*.52), "raider":10+floori(rank*.36),
-		"altar_escort":12+floori(rank*.46), "support":12+floori(rank*.40),
-		"live_cap":68 if major else 49, "attack_slots":mini(9,5+floori(rank*.27))}
-
-	# Treat the previous curve as a floor reference, while retaining rescaled
-	# caps and level-at-acceptance semantics in the Wilds.
-	var previous := STANDARD_EVENT.plan(level)
-	for key in ["first_wave","sector","recovery","raider","altar_escort","support"]:
-		plan[key]=maxi(int(plan[key]),ceili(1.85*int(previous[key])))
-	return plan
+static func event(level:int, major:bool)->Dictionary:
+	return preload("res://scripts/expedition_rebuild/event_pace_v02.gd").budget(level,major)

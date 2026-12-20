@@ -2,7 +2,7 @@ extends SceneTree
 ## Exercise width and valid path selection on live loaded field layouts.
 const Placement := preload("res://scripts/world_events/placement.gd")
 const Events := preload("res://scripts/world_events/catalog.gd")
-const Levels := preload("res://levels/catalog.tres")
+const LEGACY := preload("res://tests/legacy_battle_fixture.gd")
 const EXPECTED_DISTANCES := {Events.Kind.INTERACT: 706.68, Events.Kind.SECTORS: 387.98, Events.Kind.ALTARS: 488.0}
 
 var checks := 0
@@ -25,8 +25,7 @@ func run() -> void:
 		return
 	for seed: int in [77, 2026, 4211]:
 		for level_id: StringName in Events.POOLS:
-			var scene_path := String(Levels.find_level(level_id).scene_path)
-			var field: Node2D = load(scene_path).instantiate()
+			var field := LEGACY.make_legacy(level_id)
 			field.field_seed = seed
 			field.stage_active = false
 			field.process_mode = Node.PROCESS_MODE_DISABLED

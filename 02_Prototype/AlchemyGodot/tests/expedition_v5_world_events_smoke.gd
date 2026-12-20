@@ -68,12 +68,12 @@ func run() -> void:
 	rt.tick(0.0)
 	check(rt.center == a and rt.kind == C.Kind.WAVES, "same location and kind after streaming out and in")
 	check(rt.interact() and rt.state == rt.State.ACTIVE and rt.interaction.is_empty(), "world-event F activation is instant")
-	check(rt.mobs().size() == 16, "first authored event reuses real enemy group")
+	check(rt.mobs().size() == int(rt.pressure_budget.first_wave), "first authored event reuses real enemy group")
 	if rt.state == rt.State.ACTIVE:
 		for foe in rt.mobs().duplicate():
 			field.damage_enemy(foe, 100000.0)
 		rt.tick(0.25)
-		check(rt.mobs().size() == 20, "second wave uses the new Wilds-only reinforcement budget")
+		check(rt.mobs().size() == int(rt.pressure_budget.first_wave + rt.pressure_budget.wave_step), "second wave uses the new Wilds-only reinforcement budget")
 		for foe in rt.mobs().duplicate():
 			field.damage_enemy(foe, 100000.0)
 	check(rt.state == rt.State.RESULT and not "Boss" in rt.result and not field.portal_ready, "kill loop awards event without producing a Boss gate")

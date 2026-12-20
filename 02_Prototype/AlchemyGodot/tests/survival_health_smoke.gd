@@ -1,6 +1,7 @@
 extends SceneTree
 const LEVELS := preload("res://levels/catalog.tres")
 const GATE := preload("res://tests/event_gate_fixture.gd")
+const LEGACY := preload("res://tests/legacy_battle_fixture.gd")
 var total := 0
 var fails := 0
 func _initialize() -> void:
@@ -11,7 +12,8 @@ func expect(ok: bool, message: String) -> void:
 		fails += 1
 		printerr("SURVIVAL_HP_FAIL ", message)
 func stage(id: StringName, state := {}) -> Node2D:
-	var field: Node2D = (load(LEVELS.find_level(id).scene_path) as PackedScene).instantiate()
+	var field: Node2D = LEGACY.make_legacy(id) if id == &"greyford_01" and not state.is_empty() and not state.has("campaign_generator") else \
+		(load(LEVELS.find_level(id).scene_path) as PackedScene).instantiate()
 	field.incoming_run = state
 	field.field_seed = 77
 	field.stage_active = false
@@ -46,14 +48,25 @@ func run() -> void:
 	field.get_node("Interface/CombatHUD")._process(0.2)
 	expect(field.level == 2 and field.hp == cap and bar.value == cap and not paused, "real XP pickup restores both gameplay and displayed health")
 	expect(field.skill_points == 0 and field.quality_battle.runes.pending_count() == 1, "one rune reward replaces the former skill point")
-	field.hp = cap - 24.0
 	expect(GATE.open(field), "can reach existing event Boss gate for handoff")
+	var full := stage(&"greyford_01_boss", field.capture_run())
+	expect(full.level == 2 and full.max_health() == field.max_health() and full.hp == field.hp and full.hp == cap,
+		"full-health leveled campaign field and linked Boss use one cap, so arrival never clips health")
+	full.free()
+	current_scene = field
+	field.hp = cap - 24.0
 	var data: Dictionary = field.capture_run()
 	var boss := stage(&"greyford_01_boss", data)
 	expect(boss.hp == 52.0 and boss.stage_is_boss and boss.MAX_HP == cap, "entering the Boss preserves exact current health")
 	boss.free()
 	current_scene = field
+	var versioned := data.duplicate(true)
+	versioned.hp = 117.0
+	var over_cap := stage(&"greyford_01", versioned)
+	expect(over_cap.hp == cap and over_cap.has_method("is_campaign_stream"), "versioned V5 checkpoint rejects health above campaign cap")
+	over_cap.free()
 	var legacy := data.duplicate(true)
+	legacy.erase("campaign_generator")
 	legacy.hp = 117.0
 	var recovered := stage(&"greyford_01", legacy)
 	expect(recovered.hp == cap, "old checkpoint cannot place health above the new maximum")

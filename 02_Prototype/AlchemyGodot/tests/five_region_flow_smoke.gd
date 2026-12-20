@@ -3,6 +3,7 @@ extends SceneTree
 
 var checks: Array[Dictionary] = []
 var failures := 0
+const LEGACY := preload("res://tests/legacy_battle_fixture.gd")
 const GATE := preload("res://tests/event_gate_fixture.gd")
 const OUTPUT := "res://Evidence/FiveRegions_20261124/"
 
@@ -19,18 +20,16 @@ func run_checks() -> void:
 	check(OS.get_cmdline_user_args().has("--migration-test"), "isolated save mode is required")
 	var catalog = load("res://levels/catalog.tres")
 	check(catalog.validation_errors().is_empty(), "five region catalog validates")
-	check(catalog.selectable_levels().filter(func(e): return not e.uses_scene_layout).size() == 5, "five original linked stages still selectable")
-	for definition in catalog.selectable_levels():
-		if definition.uses_scene_layout:
-			continue
+	var campaign: Array = catalog.selectable_levels().filter(func(e): return not e.boss_level_id.is_empty())
+	check(campaign.size() == 5, "five original Boss-linked stages still selectable")
+	for definition in campaign:
 		for seed_value in [1,77,2026,99173]:
 			var stream = load("res://scripts/infinite_field_layout.gd").new()
 			stream.setup(definition.layout, seed_value, definition.level_id, definition.spawn_position)
 			for coord: Vector2i in [Vector2i.ZERO,Vector2i(2,-3),Vector2i(-4,2),Vector2i(-5,-5)]:
 				var generated: Dictionary = stream.build_chunk(coord)
 				check(generated.error.is_empty(), "%s production palette seed %s chunk %s generates without dropping required counts" % [definition.level_id,seed_value,coord])
-		var packed = load(definition.scene_path)
-		var field = packed.instantiate()
+		var field := LEGACY.make_legacy(definition.level_id)
 		field.field_seed = 77
 		field.stage_active = false
 		field.process_mode = Node.PROCESS_MODE_DISABLED
@@ -101,9 +100,52 @@ func run_checks() -> void:
 			next.free()
 		field.free()
 		await process_frame
+	await check_patrol(catalog)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUTPUT))
 	var report := FileAccess.open(OUTPUT + "flow.json", FileAccess.WRITE)
 	report.store_string(JSON.stringify({"checks": checks, "failures": failures}, "\t"))
 	report.close()
 	print("FIVE_REGION_FLOW_%s checks=%d failures=%d" % ["PASS" if failures == 0 else "FAIL", checks.size(), failures])
 	quit(0 if failures == 0 else 1)
+
+
+func check_patrol(catalog: Resource) -> void:
+	var entry = catalog.find_level(&"patrol_c02")
+	check(entry != null and entry.boss_level_id.is_empty(), "patrol is intentionally not a Boss-linked campaign stage")
+	if not entry: return
+	var field: Node2D = (load(entry.scene_path) as PackedScene).instantiate()
+	field.field_seed = 77
+	field.stage_active = false
+	field.process_mode = Node.PROCESS_MODE_DISABLED
+	root.add_child(field)
+	current_scene = field
+	field.stage_active = true
+	var events: Variant = field.world_events
+	var c = events.C
+	# Event result fixture drives the real runtime/progression path rather than
+	# pretending Patrol produces a Boss gate.
+	for key in [Vector2i.ZERO, Vector2i.RIGHT]:
+		var site := GATE.clear_center(field, key, events.Placement.INTERACT_ARENA)
+		check(site.is_finite(), "patrol finds a legal investigation socket")
+		if not site.is_finite():
+			field.queue_free()
+			return
+		field.player.position = site
+		events.offer(site)
+		check(events.kind == (c.Kind.INTERACT if key == Vector2i.ZERO else c.Kind.WAVES), "patrol offers investigation then a rescue fight")
+		check(events.interact(), "patrol accepts the player interaction at the marked site")
+		var direct := field.find_child("NoDrop", true, false) as Button
+		if is_instance_valid(direct):
+			check(paused, "first patrol encounter offers the optional assay")
+			direct.pressed.emit()
+			await process_frame
+		check(events.state == events.State.ACTIVE, "patrol encounter starts after direct action")
+		events.finish(true, "fixture: successful investigation")
+		if key == Vector2i.ZERO:
+			events.tick(5.1)
+			check(not field.patrol_safe() and not field.ended, "one cleared site does not finish patrol")
+	check(field.patrol_safe() and not field.portal_ready and not field.ended, "two cleared sites give the rescue beat, not a Boss gate")
+	events.tick(5.1)
+	check(field.ended and field.run_victory and not field.portal_ready, "patrol rescues the captain through delayed success settlement")
+	field.queue_free()
+	await process_frame

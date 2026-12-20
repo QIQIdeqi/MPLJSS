@@ -310,7 +310,7 @@ func _pulse(key: Vector2i, delta: float) -> void:
 	if field.world_events and field.world_events.state==field.world_events.State.ACTIVE:
 		# Event mobs have their own large budget and do not borrow ordinary
 		# spawns. A few existing ambient attackers remain, not a second horde.
-		pressure=.54
+		pressure=field.world_events.ambient_admission_scale() if field.world_events.has_method("ambient_admission_scale") else .54
 	var local_count := 0
 	var player_at: Vector2 = field.player.position
 	for entry: Dictionary in owned_enemies:

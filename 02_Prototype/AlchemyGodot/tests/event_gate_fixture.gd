@@ -4,6 +4,17 @@ const P := preload("res://scripts/world_events/placement.gd")
 const C := preload("res://scripts/world_events/catalog.gd")
 
 static func open(field: Node2D) -> bool:
+	if field.has_method("is_campaign_stream"):
+		var start_key: Vector2i = field.chunk_at(field.player.position)
+		for n in range(18):
+			var key := start_key + Vector2i(n, 0)
+			var region: Dictionary = field._load_chunk(key)
+			if region.is_empty(): continue
+			var at: Vector2 = region.start
+			field.player.position = at
+			if field.on_world_event_completed(key, at):
+				return field.portal_ready
+		return false
 	var start: Vector2 = field.player.position
 	var zone: Vector2i = field.chunk_at(start)
 	for i in range(18):

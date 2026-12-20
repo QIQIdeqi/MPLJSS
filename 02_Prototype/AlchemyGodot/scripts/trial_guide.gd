@@ -160,7 +160,7 @@ func _process(delta):
 	if blocked:
 		if not field.combat and active in ["walk","context"]: dismiss(active)
 		return
-	if field.combat and field.stage_active and field.level_id==&"greyford_01" and field.is_infinite_field() and field.town_done(&"c01_cleared") and field.profile_store.save.has_section_key("trial","starter") and not field.portal_ready:
+	if field.combat and field.stage_active and field.level_id==&"greyford_01" and (field.is_infinite_field() or field.has_method("is_campaign_stream")) and field.town_done(&"c01_cleared") and field.profile_store.save.has_section_key("trial","starter") and not field.portal_ready:
 		if not field.save.has_section_key("trial","spring"):
 			hint("spring_arrival","找一找冒黑泡的泉水","看左侧方位找到雾泉，靠近按 %s 查验。按 %s 查看手记。"%[Keys.label("interact"),Keys.label("journal")],7)
 		else: hint("after_errand","这次跟着异变走","按 %s 看地图，完成不同区域的事件，寻找首领门。"%Keys.label("world_map"),7)

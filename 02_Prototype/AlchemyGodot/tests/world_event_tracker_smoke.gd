@@ -1,4 +1,5 @@
 extends SceneTree
+const LEGACY := preload("res://tests/legacy_battle_fixture.gd")
 var checks := 0
 var failures := 0
 func _initialize() -> void:
@@ -13,7 +14,7 @@ func run() -> void:
 	if not OS.get_cmdline_user_args().has("--migration-test"):
 		quit(2)
 		return
-	var field := (load("res://scenes/levels/greyford_01.tscn") as PackedScene).instantiate()
+	var field := LEGACY.make_legacy()
 	root.add_child(field)
 	current_scene = field
 	await process_frame
@@ -40,7 +41,8 @@ func run() -> void:
 	key.pressed = true
 	field._unhandled_input(key)
 	view._process(0.0)
-	expect(panel.visible and title.text == "守卫目标" and body.text == "守住目标" and not icon.visible,
+	var story: Array = event.region_incident()
+	expect(panel.visible and title.text == event.name_for_site() and body.text == (story[1] if not story.is_empty() else "守住物资") and not icon.visible,
 		"real F immediately opens the event and presents the iconless left tracker")
 	expect(event.interaction.is_empty(), "opening event does not channel")
 	expect(title.position.x < 60 and title.modulate.a == 0.0 and scrim.modulate.a == 0.0, "left anchored text and backdrop start transparent")
@@ -48,7 +50,7 @@ func run() -> void:
 	var sent_scrim: float = scrim.modulate.a
 	event.elapsed = 4.3
 	view._process(0.0)
-	expect("21 秒" in detail.text and scrim.modulate.a >= sent_scrim and body.text == "守住目标",
+	expect("%d 秒" % ceili(event.active_limit() - event.elapsed) in detail.text and scrim.modulate.a >= sent_scrim and body.text == ("守住" + event.RegionStories.OBJECTS[field.level_id] + "，拦截靠近的魔物" if not story.is_empty() else "守住物资"),
 		"hold timer refreshes only the detail, not the panel's entrance")
 	await create_timer(1.04).timeout
 	expect(title.modulate.a > 0.995 and scrim.modulate.a > 0.995, "text and backdrop arrive fully")

@@ -1,5 +1,6 @@
 extends SceneTree
 ## Production field + native ground mesh; no renderer required.
+const LEGACY := preload("res://tests/legacy_battle_fixture.gd")
 const FIXTURE := preload("res://tests/event_gate_fixture.gd")
 const GEN := preload("res://scripts/expedition_rebuild/terrain_chunk_v5.gd")
 const BIG := preload("res://scripts/expedition_rebuild/major_territory_v5.gd")
@@ -16,7 +17,8 @@ func check(ok: bool, label: String) -> void:
 		push_error(label)
 
 func stage(id: String) -> Node2D:
-	var field := (load("res://scenes/levels/" + id + ".tscn") as PackedScene).instantiate()
+	var field := LEGACY.make_legacy() if id == "greyford_01" else \
+		(load("res://scenes/levels/" + id + ".tscn") as PackedScene).instantiate()
 	field.field_seed = 26
 	field.save_path = "user://boundary_qa_%d.cfg" % OS.get_process_id()
 	root.add_child(field)

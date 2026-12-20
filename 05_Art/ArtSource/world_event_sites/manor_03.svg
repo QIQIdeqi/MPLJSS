@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-20 -3 40 48" shape-rendering="crispEdges">
+<rect x="-20" y="-3" width="40" height="48" fill="#23272E"/>
+<g transform="translate(0 40) scale(1 -1)">
+<rect x="-2" y="15" width="3" height="13" fill="#597B50"/>
+<polygon points="-1,21 3,24 8,29 9,28 8,25 3,21 -1,20" fill="#597B50"/>
+<ellipse cx="-1.5" cy="31.5" rx="3.5" ry="5.5" fill="#997ABD"/>
+<ellipse cx="-1.5" cy="33.5" rx="2.5" ry="2.5" fill="#D9808A"/>
+<ellipse cx="-4.5" cy="29.5" rx="3.5" ry="5.5" fill="#997ABD"/>
+<ellipse cx="-4.5" cy="31.5" rx="2.5" ry="2.5" fill="#D9808A"/>
+<ellipse cx="3.5" cy="30.5" rx="4.5" ry="4.5" fill="#997ABD"/>
+<ellipse cx="3.5" cy="32.0" rx="3.5" ry="2.0" fill="#D9808A"/>
+<polygon points="-2,18 -8,20 -11,25 -9,25 -4,23 -1,20" fill="#597B50"/>
+<ellipse cx="-3.5" cy="27.5" rx="4.5" ry="4.5" fill="#997ABD"/>
+<ellipse cx="-3.5" cy="29.0" rx="3.5" ry="2.0" fill="#D9808A"/>
+<ellipse cx="1.5" cy="27.5" rx="3.5" ry="4.5" fill="#997ABD"/>
+<ellipse cx="1.5" cy="29.0" rx="2.5" ry="2.0" fill="#D9808A"/>
+<rect x="-7" y="15" width="14" height="2" fill="#4D3835"/>
+<ellipse cx="0.0" cy="30.5" rx="3.0" ry="2.5" fill="#FFD777"/>
+<ellipse cx="0.5" cy="30.5" rx="1.5" ry="1.5" fill="#F4D39A"/>
+<rect x="-7" y="3" width="14" height="3" fill="#374A58"/>
+<rect x="-8" y="0" width="16" height="3" fill="#737582"/>
+<polygon points="-8,5 7,5 9,13 -10,13" fill="#A39F9A"/>
+<rect x="-10" y="15" width="20" height="1" fill="#737582"/>
+<rect x="-11" y="12" width="22" height="3" fill="#776F74"/>
+</g>
+</svg>

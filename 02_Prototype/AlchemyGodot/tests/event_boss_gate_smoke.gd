@@ -4,7 +4,7 @@ const PROGRESS := preload("res://scripts/world_events/gate_progress.gd")
 const FIXTURE := preload("res://tests/event_gate_fixture.gd")
 const TYPES := preload("res://scripts/world_events/catalog.gd")
 const POINTER := preload("res://ui/story_ui/quest_direction.gd")
-const CATALOG := preload("res://levels/catalog.tres")
+const LEGACY := preload("res://tests/legacy_battle_fixture.gd")
 var checks := 0
 var failures := 0
 
@@ -24,7 +24,7 @@ func action() -> InputEventAction:
 	return event
 
 func field_for(seed: int, checkpoint := {}) -> Node2D:
-	var field := (load(CATALOG.find_level(&"greyford_01").scene_path) as PackedScene).instantiate()
+	var field := LEGACY.make_legacy()
 	field.field_seed = seed
 	field.incoming_run = checkpoint
 	field.stage_active = false

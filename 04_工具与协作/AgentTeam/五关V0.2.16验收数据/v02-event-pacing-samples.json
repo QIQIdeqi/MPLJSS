@@ -1,0 +1,4374 @@
+{
+ "before-ref-0-26": {
+  "case": [
+   {
+    "deadline_s": 100.0,
+    "engine_wall_ms": 5829,
+    "hp": 78.0,
+    "kills": 4,
+    "kind": 0,
+    "level": 2,
+    "major": false,
+    "mastery_limit_s": 27.0,
+    "region": "greyford_wilds",
+    "result": "精通达成",
+    "s": 19.27,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 4,
+      "objective": "查验机关  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 1,
+      "mobs": 3,
+      "objective": "查验机关  0 / 3",
+      "s": 5.0,
+      "walk": 423
+     },
+     {
+      "hp": 76.0,
+      "kills": 3,
+      "mobs": 1,
+      "objective": "查验机关  1 / 3",
+      "s": 10.0,
+      "walk": 1170
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  2 / 3",
+      "s": 13.9,
+      "walk": 1503
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  2 / 3",
+      "s": 18.9,
+      "walk": 1943
+     }
+    ],
+    "walk_px": 1943
+   }
+  ],
+  "source_sha256": "5c13ed11e1f1f57288ae887cc3c94f8fae3cc35eaf3ef34319cc6e933e1aa102",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "before-ref-1-26": {
+  "case": [
+   {
+    "deadline_s": 100.0,
+    "engine_wall_ms": 27324,
+    "hp": 66.1518305813798,
+    "kills": 36,
+    "kind": 1,
+    "level": 4,
+    "major": false,
+    "mastery_limit_s": 44.0,
+    "region": "greyford_wilds",
+    "result": "事件完成",
+    "s": 52.18,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 16,
+      "objective": "击败事件敌人  0 / 36",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 14,
+      "objective": "击败事件敌人  2 / 36",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 67.0,
+      "kills": 4,
+      "mobs": 12,
+      "objective": "击败事件敌人  4 / 36",
+      "s": 10.0,
+      "walk": 1985
+     },
+     {
+      "hp": 78.0,
+      "kills": 8,
+      "mobs": 8,
+      "objective": "击败事件敌人  8 / 36",
+      "s": 14.3,
+      "walk": 2839
+     },
+     {
+      "hp": 78.0,
+      "kills": 12,
+      "mobs": 4,
+      "objective": "击败事件敌人  12 / 36",
+      "s": 18.9,
+      "walk": 3772
+     },
+     {
+      "hp": 79.5,
+      "kills": 15,
+      "mobs": 1,
+      "objective": "击败事件敌人  15 / 36",
+      "s": 22.9,
+      "walk": 4559
+     },
+     {
+      "hp": 79.5,
+      "kills": 18,
+      "mobs": 18,
+      "objective": "击败事件敌人  18 / 36",
+      "s": 27.9,
+      "walk": 5559
+     },
+     {
+      "hp": 79.5,
+      "kills": 20,
+      "mobs": 16,
+      "objective": "击败事件敌人  20 / 36",
+      "s": 32.9,
+      "walk": 6559
+     },
+     {
+      "hp": 80.7,
+      "kills": 22,
+      "mobs": 14,
+      "objective": "击败事件敌人  22 / 36",
+      "s": 37.9,
+      "walk": 7525
+     },
+     {
+      "hp": 80.7,
+      "kills": 26,
+      "mobs": 10,
+      "objective": "击败事件敌人  26 / 36",
+      "s": 41.8,
+      "walk": 8312
+     },
+     {
+      "hp": 73.4,
+      "kills": 31,
+      "mobs": 5,
+      "objective": "击败事件敌人  31 / 36",
+      "s": 46.8,
+      "walk": 9301
+     },
+     {
+      "hp": 66.2,
+      "kills": 35,
+      "mobs": 1,
+      "objective": "击败事件敌人  35 / 36",
+      "s": 51.8,
+      "walk": 10290
+     }
+    ],
+    "walk_px": 10356
+   }
+  ],
+  "source_sha256": "7f996403c9d4a8d2d0244b6f7e0f58edfa704fc097b20612ff4cf43863849da9",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "before-ref-2-26": {
+  "case": [
+   {
+    "deadline_s": 100.0,
+    "engine_wall_ms": 23803,
+    "hp": 81.6,
+    "kills": 33,
+    "kind": 2,
+    "level": 5,
+    "major": false,
+    "mastery_limit_s": 61.0,
+    "region": "greyford_wilds",
+    "result": "事件完成",
+    "s": 63.33,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 0,
+      "objective": "清剿区域  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 9,
+      "objective": "清剿区域  0 / 3",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 76.0,
+      "kills": 4,
+      "mobs": 7,
+      "objective": "清剿区域  0 / 3",
+      "s": 10.0,
+      "walk": 1997
+     },
+     {
+      "hp": 78.0,
+      "kills": 6,
+      "mobs": 5,
+      "objective": "清剿区域  0 / 3",
+      "s": 13.9,
+      "walk": 2783
+     },
+     {
+      "hp": 78.0,
+      "kills": 7,
+      "mobs": 4,
+      "objective": "清剿区域  0 / 3",
+      "s": 18.9,
+      "walk": 3783
+     },
+     {
+      "hp": 79.5,
+      "kills": 9,
+      "mobs": 2,
+      "objective": "清剿区域  0 / 3",
+      "s": 22.9,
+      "walk": 4570
+     },
+     {
+      "hp": 79.5,
+      "kills": 11,
+      "mobs": 0,
+      "objective": "清剿区域  1 / 3",
+      "s": 27.9,
+      "walk": 5570
+     },
+     {
+      "hp": 79.5,
+      "kills": 13,
+      "mobs": 9,
+      "objective": "清剿区域  1 / 3",
+      "s": 32.9,
+      "walk": 6570
+     },
+     {
+      "hp": 80.7,
+      "kills": 14,
+      "mobs": 8,
+      "objective": "清剿区域  1 / 3",
+      "s": 36.8,
+      "walk": 7356
+     },
+     {
+      "hp": 80.7,
+      "kills": 14,
+      "mobs": 8,
+      "objective": "清剿区域  1 / 3",
+      "s": 41.8,
+      "walk": 8356
+     },
+     {
+      "hp": 73.7,
+      "kills": 17,
+      "mobs": 5,
+      "objective": "清剿区域  1 / 3",
+      "s": 46.8,
+      "walk": 9345
+     },
+     {
+      "hp": 74.0,
+      "kills": 22,
+      "mobs": 0,
+      "objective": "清剿区域  2 / 3",
+      "s": 51.8,
+      "walk": 10345
+     },
+     {
+      "hp": 81.6,
+      "kills": 23,
+      "mobs": 10,
+      "objective": "清剿区域  2 / 3",
+      "s": 55.8,
+      "walk": 11132
+     },
+     {
+      "hp": 81.6,
+      "kills": 28,
+      "mobs": 5,
+      "objective": "清剿区域  2 / 3",
+      "s": 60.8,
+      "walk": 12132
+     }
+    ],
+    "walk_px": 12638
+   }
+  ],
+  "source_sha256": "633a8f26b48d8d4e3008346bc4fa82abd4ef7ecdf0ea35007d03180679f4a8da",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "before-ref-3-26": {
+  "case": [
+   {
+    "deadline_s": 100.0,
+    "engine_wall_ms": 25311,
+    "hp": 73.687166884577,
+    "kills": 19,
+    "kind": 3,
+    "level": 4,
+    "major": false,
+    "mastery_limit_s": 55.0,
+    "region": "greyford_wilds",
+    "result": "精通达成",
+    "s": 41.02,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 6,
+      "objective": "解除外围祭坛  0 / 2",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 68.6,
+      "kills": 1,
+      "mobs": 5,
+      "objective": "解除外围祭坛  1 / 2",
+      "s": 5.0,
+      "walk": 379
+     },
+     {
+      "hp": 70.1,
+      "kills": 1,
+      "mobs": 5,
+      "objective": "解除外围祭坛  1 / 2",
+      "s": 10.0,
+      "walk": 952
+     },
+     {
+      "hp": 78.0,
+      "kills": 2,
+      "mobs": 17,
+      "objective": "击败中央精英",
+      "s": 13.9,
+      "walk": 1526
+     },
+     {
+      "hp": 78.0,
+      "kills": 5,
+      "mobs": 14,
+      "objective": "击败中央精英",
+      "s": 18.9,
+      "walk": 2525
+     },
+     {
+      "hp": 79.5,
+      "kills": 8,
+      "mobs": 11,
+      "objective": "击败中央精英",
+      "s": 23.9,
+      "walk": 3525
+     },
+     {
+      "hp": 79.5,
+      "kills": 12,
+      "mobs": 7,
+      "objective": "击败中央精英",
+      "s": 27.9,
+      "walk": 4312
+     },
+     {
+      "hp": 79.5,
+      "kills": 14,
+      "mobs": 5,
+      "objective": "击败中央精英",
+      "s": 32.9,
+      "walk": 5312
+     },
+     {
+      "hp": 80.7,
+      "kills": 17,
+      "mobs": 2,
+      "objective": "击败中央精英",
+      "s": 36.8,
+      "walk": 6139
+     }
+    ],
+    "walk_px": 7013
+   }
+  ],
+  "source_sha256": "d034a1102db94da1738788d0e1213a34332f46ad6489c7cef68ebe516c75c2e1",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "before-ref-4-26": {
+  "case": [
+   {
+    "deadline_s": 100.0,
+    "engine_wall_ms": 14737,
+    "hp": 35.6025010895516,
+    "kills": 13,
+    "kind": 4,
+    "level": 3,
+    "major": false,
+    "mastery_limit_s": 47.0,
+    "region": "greyford_wilds",
+    "result": "精通达成",
+    "s": 33.82,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 15,
+      "objective": "击败携带者  0 / 3   ·   回收  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 1,
+      "mobs": 14,
+      "objective": "击败携带者  0 / 3   ·   回收  0 / 3",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 78.0,
+      "kills": 2,
+      "mobs": 13,
+      "objective": "击败携带者  0 / 3   ·   回收  0 / 3",
+      "s": 10.0,
+      "walk": 1997
+     },
+     {
+      "hp": 69.0,
+      "kills": 5,
+      "mobs": 10,
+      "objective": "击败携带者  2 / 3   ·   回收  0 / 3",
+      "s": 13.9,
+      "walk": 2579
+     },
+     {
+      "hp": 16.3,
+      "kills": 9,
+      "mobs": 6,
+      "objective": "击败携带者  2 / 3   ·   回收  1 / 3",
+      "s": 18.9,
+      "walk": 2761
+     },
+     {
+      "hp": 79.5,
+      "kills": 10,
+      "mobs": 5,
+      "objective": "击败携带者  2 / 3   ·   回收  2 / 3",
+      "s": 22.9,
+      "walk": 3468
+     },
+     {
+      "hp": 72.5,
+      "kills": 11,
+      "mobs": 4,
+      "objective": "击败携带者  2 / 3   ·   回收  2 / 3",
+      "s": 27.9,
+      "walk": 4457
+     },
+     {
+      "hp": 44.6,
+      "kills": 13,
+      "mobs": 2,
+      "objective": "击败携带者  3 / 3   ·   回收  2 / 3",
+      "s": 32.9,
+      "walk": 5072
+     }
+    ],
+    "walk_px": 5094
+   }
+  ],
+  "source_sha256": "e85575738e2604fde65a28a6bd534300fd92655a4bae484c3374a9647a891263",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "before-ref-5-26": {
+  "case": [
+   {
+    "deadline_s": 100.0,
+    "engine_wall_ms": 5741,
+    "hp": 78.0,
+    "kills": 9,
+    "kind": 5,
+    "level": 2,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "greyford_wilds",
+    "result": "守卫目标已损毁",
+    "s": 17.35,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "failed",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 10,
+      "objective": "耐久  100%   ·   坚守 25 秒",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 8,
+      "objective": "耐久  100%   ·   坚守 21 秒",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 76.0,
+      "kills": 6,
+      "mobs": 14,
+      "objective": "耐久  65%   ·   坚守 16 秒",
+      "s": 10.0,
+      "walk": 1997
+     },
+     {
+      "hp": 78.0,
+      "kills": 7,
+      "mobs": 13,
+      "objective": "耐久  49%   ·   坚守 12 秒",
+      "s": 13.9,
+      "walk": 2783
+     }
+    ],
+    "walk_px": 3463
+   }
+  ],
+  "source_sha256": "1c9e205ec0e3a9f79bf941ac950ee37f940eb9c1e7e0c67c28308ad9aacbff6e",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "before-ref-6-26": {
+  "case": [
+   {
+    "deadline_s": 100.0,
+    "engine_wall_ms": 15262,
+    "hp": 59.253917251754,
+    "kills": 13,
+    "kind": 6,
+    "level": 3,
+    "major": false,
+    "mastery_limit_s": 45.0,
+    "region": "greyford_wilds",
+    "result": "事件完成",
+    "s": 39.8,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 13,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 1,
+      "mobs": 12,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 76.0,
+      "kills": 3,
+      "mobs": 10,
+      "objective": "击败事件首领   ·   强化  1 / 3",
+      "s": 10.0,
+      "walk": 1997
+     },
+     {
+      "hp": 78.0,
+      "kills": 7,
+      "mobs": 6,
+      "objective": "击败事件首领   ·   强化  2 / 3",
+      "s": 13.9,
+      "walk": 2783
+     },
+     {
+      "hp": 78.0,
+      "kills": 11,
+      "mobs": 2,
+      "objective": "击败事件首领   ·   强化  3 / 3",
+      "s": 18.9,
+      "walk": 3783
+     },
+     {
+      "hp": 79.5,
+      "kills": 12,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  3 / 3",
+      "s": 22.9,
+      "walk": 4570
+     },
+     {
+      "hp": 79.5,
+      "kills": 12,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  3 / 3",
+      "s": 27.9,
+      "walk": 5570
+     },
+     {
+      "hp": 72.5,
+      "kills": 12,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  3 / 3",
+      "s": 32.9,
+      "walk": 6610
+     },
+     {
+      "hp": 59.3,
+      "kills": 12,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  3 / 3",
+      "s": 37.9,
+      "walk": 7643
+     }
+    ],
+    "walk_px": 8071
+   }
+  ],
+  "source_sha256": "0a9fb631ae6d35c1e67c085ba25e2ada3ed5361d6630bec2c4e013fa82e4258c",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "before-final-S-26": {
+  "case": [
+   {
+    "deadline_s": 185.0,
+    "engine_wall_ms": 57074,
+    "hp": 83.0,
+    "kills": 48,
+    "kind": 2,
+    "level": 7,
+    "major": true,
+    "mastery_limit_s": 115.0,
+    "region": "greyford_wilds",
+    "result": "精通达成",
+    "s": 97.58,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 5,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 81.6,
+      "kills": 0,
+      "mobs": 0,
+      "objective": "清剿区域  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 81.6,
+      "kills": 0,
+      "mobs": 0,
+      "objective": "清剿区域  0 / 3",
+      "s": 0.8,
+      "walk": 153
+     },
+     {
+      "hp": 81.6,
+      "kills": 1,
+      "mobs": 15,
+      "objective": "清剿区域  0 / 3",
+      "s": 5.8,
+      "walk": 1153
+     },
+     {
+      "hp": 81.6,
+      "kills": 2,
+      "mobs": 14,
+      "objective": "清剿区域  0 / 3",
+      "s": 10.8,
+      "walk": 2152
+     },
+     {
+      "hp": 81.6,
+      "kills": 4,
+      "mobs": 12,
+      "objective": "清剿区域  0 / 3",
+      "s": 15.8,
+      "walk": 3152
+     },
+     {
+      "hp": 56.1,
+      "kills": 4,
+      "mobs": 12,
+      "objective": "清剿区域  0 / 3",
+      "s": 20.8,
+      "walk": 4129
+     },
+     {
+      "hp": 56.1,
+      "kills": 5,
+      "mobs": 11,
+      "objective": "清剿区域  0 / 3",
+      "s": 25.8,
+      "walk": 5129
+     },
+     {
+      "hp": 47.2,
+      "kills": 6,
+      "mobs": 10,
+      "objective": "清剿区域  0 / 3",
+      "s": 30.8,
+      "walk": 6118
+     },
+     {
+      "hp": 30.6,
+      "kills": 7,
+      "mobs": 9,
+      "objective": "清剿区域  0 / 3",
+      "s": 35.8,
+      "walk": 7107
+     },
+     {
+      "hp": 82.4,
+      "kills": 8,
+      "mobs": 8,
+      "objective": "清剿区域  0 / 3",
+      "s": 40.1,
+      "walk": 7970
+     },
+     {
+      "hp": 82.4,
+      "kills": 10,
+      "mobs": 6,
+      "objective": "清剿区域  0 / 3",
+      "s": 44.7,
+      "walk": 8894
+     },
+     {
+      "hp": 82.4,
+      "kills": 15,
+      "mobs": 1,
+      "objective": "清剿区域  0 / 3",
+      "s": 49.7,
+      "walk": 9894
+     },
+     {
+      "hp": 82.4,
+      "kills": 16,
+      "mobs": 0,
+      "objective": "清剿区域  1 / 3",
+      "s": 54.7,
+      "walk": 10891
+     },
+     {
+      "hp": 82.4,
+      "kills": 16,
+      "mobs": 16,
+      "objective": "清剿区域  1 / 3",
+      "s": 59.7,
+      "walk": 11891
+     },
+     {
+      "hp": 82.4,
+      "kills": 21,
+      "mobs": 11,
+      "objective": "清剿区域  1 / 3",
+      "s": 64.7,
+      "walk": 12864
+     },
+     {
+      "hp": 82.4,
+      "kills": 26,
+      "mobs": 6,
+      "objective": "清剿区域  1 / 3",
+      "s": 69.7,
+      "walk": 13821
+     },
+     {
+      "hp": 82.4,
+      "kills": 32,
+      "mobs": 0,
+      "objective": "清剿区域  2 / 3",
+      "s": 74.7,
+      "walk": 14819
+     },
+     {
+      "hp": 82.4,
+      "kills": 32,
+      "mobs": 0,
+      "objective": "清剿区域  2 / 3",
+      "s": 79.7,
+      "walk": 15813
+     },
+     {
+      "hp": 82.4,
+      "kills": 33,
+      "mobs": 15,
+      "objective": "清剿区域  2 / 3",
+      "s": 84.7,
+      "walk": 16813
+     },
+     {
+      "hp": 82.4,
+      "kills": 36,
+      "mobs": 12,
+      "objective": "清剿区域  2 / 3",
+      "s": 89.7,
+      "walk": 17806
+     },
+     {
+      "hp": 83.0,
+      "kills": 40,
+      "mobs": 8,
+      "objective": "清剿区域  2 / 3",
+      "s": 93.7,
+      "walk": 18593
+     }
+    ],
+    "walk_px": 19368
+   }
+  ],
+  "source_sha256": "66b9e825a6a61be94af34f20c6895df777772209175d15f6445fc062fbcdde53",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "before-ref-E-26": {
+  "case": [
+   {
+    "deadline_s": 155.0,
+    "engine_wall_ms": 19419,
+    "hp": 0.0,
+    "kills": 6,
+    "kind": 6,
+    "level": 9,
+    "major": true,
+    "mastery_limit_s": 90.0,
+    "region": "greyford_wilds",
+    "result": "已离开事件范围",
+    "s": 26.73,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 9,
+    "state": "dead",
+    "trace": [
+     {
+      "hp": 84.0,
+      "kills": 0,
+      "mobs": 16,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 84.0,
+      "kills": 0,
+      "mobs": 16,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 84.0,
+      "kills": 0,
+      "mobs": 16,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 1.6,
+      "walk": 313
+     },
+     {
+      "hp": 75.7,
+      "kills": 0,
+      "mobs": 16,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 6.6,
+      "walk": 1313
+     },
+     {
+      "hp": 62.3,
+      "kills": 1,
+      "mobs": 15,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 11.6,
+      "walk": 2313
+     },
+     {
+      "hp": 32.8,
+      "kills": 2,
+      "mobs": 14,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 16.6,
+      "walk": 3313
+     },
+     {
+      "hp": 13.4,
+      "kills": 5,
+      "mobs": 11,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 21.6,
+      "walk": 4342
+     },
+     {
+      "hp": 7.0,
+      "kills": 5,
+      "mobs": 11,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 26.6,
+      "walk": 5383
+     }
+    ],
+    "walk_px": 5409
+   }
+  ],
+  "source_sha256": "b0e993f9d11cbcb433b223241bb96b8d44be9a5b1a1489b5d71673ac2ecf00ba",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "tune4-0-26": {
+  "case": [
+   {
+    "deadline_s": 39.0,
+    "engine_wall_ms": 11759,
+    "hp": 79.5,
+    "kills": 4,
+    "kind": 0,
+    "level": 3,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "greyford_wilds",
+    "result": "精通达成",
+    "s": 24.22,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 4,
+      "objective": "查验机关  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 1,
+      "mobs": 3,
+      "objective": "查验机关  0 / 3",
+      "s": 5.0,
+      "walk": 423
+     },
+     {
+      "hp": 76.0,
+      "kills": 3,
+      "mobs": 1,
+      "objective": "查验机关  1 / 3",
+      "s": 10.0,
+      "walk": 1170
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  2 / 3",
+      "s": 13.9,
+      "walk": 1503
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  2 / 3",
+      "s": 18.9,
+      "walk": 1943
+     },
+     {
+      "hp": 70.6,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "三处已记录 · 返回标记核对",
+      "s": 23.9,
+      "walk": 2338
+     }
+    ],
+    "walk_px": 2338
+   }
+  ],
+  "source_sha256": "1a282298777a7adbb3b0788fbfdc9d2e84cc9a70ba0b1d725ec7a85fc9f41421",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "final5-1-26": {
+  "case": [
+   {
+    "deadline_s": 42.0,
+    "engine_wall_ms": 9048,
+    "hp": 73.2105002179103,
+    "kills": 12,
+    "kind": 1,
+    "level": 3,
+    "major": false,
+    "mastery_limit_s": 27.0,
+    "region": "greyford_wilds",
+    "result": "事件完成",
+    "s": 28.52,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 5,
+      "objective": "击败事件敌人  0 / 12",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 3,
+      "objective": "击败事件敌人  2 / 12",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 78.0,
+      "kills": 5,
+      "mobs": 7,
+      "objective": "击败事件敌人  5 / 12",
+      "s": 10.0,
+      "walk": 1997
+     },
+     {
+      "hp": 78.0,
+      "kills": 6,
+      "mobs": 6,
+      "objective": "击败事件敌人  6 / 12",
+      "s": 13.9,
+      "walk": 2783
+     },
+     {
+      "hp": 69.0,
+      "kills": 9,
+      "mobs": 3,
+      "objective": "击败事件敌人  9 / 12",
+      "s": 18.9,
+      "walk": 3772
+     },
+     {
+      "hp": 79.5,
+      "kills": 11,
+      "mobs": 1,
+      "objective": "击败事件敌人  11 / 12",
+      "s": 22.9,
+      "walk": 4559
+     },
+     {
+      "hp": 72.5,
+      "kills": 11,
+      "mobs": 1,
+      "objective": "击败事件敌人  11 / 12",
+      "s": 27.9,
+      "walk": 5549
+     }
+    ],
+    "walk_px": 5671
+   }
+  ],
+  "source_sha256": "e022632e2ff0ebedc1266e3015f8c5678c8298564afd3f39fd13cd858792a502",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "tune2-2-26": {
+  "case": [
+   {
+    "deadline_s": 46.0,
+    "engine_wall_ms": 6027,
+    "hp": 79.5,
+    "kills": 9,
+    "kind": 2,
+    "level": 3,
+    "major": false,
+    "mastery_limit_s": 29.0,
+    "region": "greyford_wilds",
+    "result": "精通达成",
+    "s": 20.18,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 0,
+      "objective": "清剿区域  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 1,
+      "objective": "清剿区域  0 / 3",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 78.0,
+      "kills": 3,
+      "mobs": 3,
+      "objective": "清剿区域  1 / 3",
+      "s": 8.9,
+      "walk": 1783
+     },
+     {
+      "hp": 78.0,
+      "kills": 5,
+      "mobs": 1,
+      "objective": "清剿区域  1 / 3",
+      "s": 13.9,
+      "walk": 2783
+     },
+     {
+      "hp": 79.5,
+      "kills": 8,
+      "mobs": 1,
+      "objective": "清剿区域  2 / 3",
+      "s": 18.9,
+      "walk": 3783
+     }
+    ],
+    "walk_px": 4026
+   }
+  ],
+  "source_sha256": "d6dcdf95e2c8503fb742787cce0cc7983fbe1f978cb9f9394d53be6e05ea8760",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "tune3-3-26": {
+  "case": [
+   {
+    "deadline_s": 43.0,
+    "engine_wall_ms": 9047,
+    "hp": 78.0,
+    "kills": 6,
+    "kind": 3,
+    "level": 2,
+    "major": false,
+    "mastery_limit_s": 28.0,
+    "region": "greyford_wilds",
+    "result": "精通达成",
+    "s": 22.67,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 3,
+      "objective": "解除外围祭坛  0 / 2",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 1,
+      "mobs": 2,
+      "objective": "解除外围祭坛  1 / 2",
+      "s": 5.0,
+      "walk": 357
+     },
+     {
+      "hp": 76.0,
+      "kills": 3,
+      "mobs": 3,
+      "objective": "击败中央精英",
+      "s": 10.0,
+      "walk": 717
+     },
+     {
+      "hp": 76.0,
+      "kills": 3,
+      "mobs": 3,
+      "objective": "击败中央精英",
+      "s": 15.0,
+      "walk": 1717
+     },
+     {
+      "hp": 78.0,
+      "kills": 5,
+      "mobs": 1,
+      "objective": "击败中央精英",
+      "s": 20.0,
+      "walk": 2717
+     }
+    ],
+    "walk_px": 3247
+   }
+  ],
+  "source_sha256": "090b3c2136a671d4026849df355119fa1f3a13240f0f609344795d4f1cc2cace",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "tune2-4-26": {
+  "case": [
+   {
+    "deadline_s": 43.0,
+    "engine_wall_ms": 9989,
+    "hp": 41.9550070275287,
+    "kills": 10,
+    "kind": 4,
+    "level": 3,
+    "major": false,
+    "mastery_limit_s": 28.0,
+    "region": "greyford_wilds",
+    "result": "精通达成",
+    "s": 23.55,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 11,
+      "objective": "击败携带者  0 / 3   ·   回收  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 52.2,
+      "kills": 1,
+      "mobs": 10,
+      "objective": "击败携带者  1 / 3   ·   回收  0 / 3",
+      "s": 5.0,
+      "walk": 463
+     },
+     {
+      "hp": 46.2,
+      "kills": 1,
+      "mobs": 10,
+      "objective": "击败携带者  1 / 3   ·   回收  1 / 3",
+      "s": 10.0,
+      "walk": 1412
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 7,
+      "objective": "击败携带者  1 / 3   ·   回收  1 / 3",
+      "s": 13.9,
+      "walk": 2199
+     },
+     {
+      "hp": 72.1,
+      "kills": 10,
+      "mobs": 1,
+      "objective": "击败携带者  3 / 3   ·   回收  1 / 3",
+      "s": 18.9,
+      "walk": 2923
+     },
+     {
+      "hp": 51.0,
+      "kills": 10,
+      "mobs": 1,
+      "objective": "击败携带者  3 / 3   ·   回收  2 / 3",
+      "s": 22.9,
+      "walk": 2990
+     }
+    ],
+    "walk_px": 3012
+   }
+  ],
+  "source_sha256": "6ed66e10f5d34ae70357656d35463e5ed0810816c886c7e0f474935a3e4fcdad",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "tune2-5-26": {
+  "case": [
+   {
+    "deadline_s": 34.0,
+    "engine_wall_ms": 8516,
+    "hp": 79.5,
+    "kills": 10,
+    "kind": 5,
+    "level": 3,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "greyford_wilds",
+    "result": "事件完成",
+    "s": 25.0,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 5,
+      "objective": "耐久  100%   ·   坚守 25 秒",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 3,
+      "objective": "耐久  100%   ·   坚守 21 秒",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 76.0,
+      "kills": 5,
+      "mobs": 5,
+      "objective": "耐久  98%   ·   坚守 16 秒",
+      "s": 10.0,
+      "walk": 1997
+     },
+     {
+      "hp": 59.3,
+      "kills": 5,
+      "mobs": 5,
+      "objective": "耐久  98%   ·   坚守 12 秒",
+      "s": 13.9,
+      "walk": 2750
+     },
+     {
+      "hp": 60.6,
+      "kills": 6,
+      "mobs": 9,
+      "objective": "耐久  78%   ·   坚守 7 秒",
+      "s": 18.9,
+      "walk": 3750
+     },
+     {
+      "hp": 79.5,
+      "kills": 9,
+      "mobs": 6,
+      "objective": "耐久  63%   ·   坚守 2 秒",
+      "s": 23.6,
+      "walk": 4683
+     }
+    ],
+    "walk_px": 4960
+   }
+  ],
+  "source_sha256": "6348cfb4cb4c46f74c5d015fc4c1ab5b3f22a98cc85a64f538953872c3685db3",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "final5-6-26": {
+  "case": [
+   {
+    "deadline_s": 43.0,
+    "engine_wall_ms": 5689,
+    "hp": 78.0,
+    "kills": 6,
+    "kind": 6,
+    "level": 2,
+    "major": false,
+    "mastery_limit_s": 27.0,
+    "region": "greyford_wilds",
+    "result": "事件完成",
+    "s": 23.27,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 6,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 4,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 76.0,
+      "kills": 3,
+      "mobs": 3,
+      "objective": "击败事件首领   ·   强化  1 / 3",
+      "s": 10.0,
+      "walk": 1997
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 2,
+      "objective": "击败事件首领   ·   强化  2 / 3",
+      "s": 15.0,
+      "walk": 2997
+     },
+     {
+      "hp": 78.0,
+      "kills": 5,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  2 / 3",
+      "s": 18.9,
+      "walk": 3783
+     }
+    ],
+    "walk_px": 4646
+   }
+  ],
+  "source_sha256": "6fe5c8da0f2de6f2eb2370b68d16ea8572e72476bceb4471a6df24bdc8a32603",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "tune3-S-26": {
+  "case": [
+   {
+    "deadline_s": 48.0,
+    "engine_wall_ms": 7255,
+    "hp": 81.6,
+    "kills": 6,
+    "kind": 2,
+    "level": 5,
+    "major": true,
+    "mastery_limit_s": 30.0,
+    "region": "greyford_wilds",
+    "result": "精通达成",
+    "s": 22.5,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 5,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 81.6,
+      "kills": 0,
+      "mobs": 0,
+      "objective": "清剿区域  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 81.6,
+      "kills": 0,
+      "mobs": 0,
+      "objective": "清剿区域  0 / 3",
+      "s": 0.8,
+      "walk": 153
+     },
+     {
+      "hp": 81.6,
+      "kills": 2,
+      "mobs": 0,
+      "objective": "清剿区域  1 / 3",
+      "s": 5.8,
+      "walk": 1153
+     },
+     {
+      "hp": 81.6,
+      "kills": 2,
+      "mobs": 0,
+      "objective": "清剿区域  1 / 3",
+      "s": 10.8,
+      "walk": 2134
+     },
+     {
+      "hp": 81.6,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "清剿区域  2 / 3",
+      "s": 15.8,
+      "walk": 3134
+     },
+     {
+      "hp": 81.6,
+      "kills": 4,
+      "mobs": 2,
+      "objective": "清剿区域  2 / 3",
+      "s": 20.8,
+      "walk": 4133
+     }
+    ],
+    "walk_px": 4473
+   }
+  ],
+  "source_sha256": "3b0daa0419fbdab1cb19e85f3d782763a735790f9890b0be1fbb10e604889d0f",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "final6-E-26": {
+  "case": [
+   {
+    "deadline_s": 46.0,
+    "engine_wall_ms": 24417,
+    "hp": 84.0,
+    "kills": 10,
+    "kind": 6,
+    "level": 9,
+    "major": true,
+    "mastery_limit_s": 29.0,
+    "region": "greyford_wilds",
+    "result": "精通达成",
+    "s": 20.2,
+    "seed": 26,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 9,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 84.0,
+      "kills": 0,
+      "mobs": 10,
+      "objective": "切断两路增援，引出首领  0 / 2",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 84.0,
+      "kills": 0,
+      "mobs": 10,
+      "objective": "切断两路增援，引出首领  0 / 2",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 84.0,
+      "kills": 0,
+      "mobs": 10,
+      "objective": "切断两路增援，引出首领  0 / 2",
+      "s": 1.6,
+      "walk": 313
+     },
+     {
+      "hp": 84.0,
+      "kills": 4,
+      "mobs": 6,
+      "objective": "切断两路增援，引出首领  1 / 2",
+      "s": 6.6,
+      "walk": 1313
+     },
+     {
+      "hp": 84.0,
+      "kills": 7,
+      "mobs": 4,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 11.6,
+      "walk": 2298
+     },
+     {
+      "hp": 84.0,
+      "kills": 7,
+      "mobs": 4,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 16.6,
+      "walk": 3297
+     }
+    ],
+    "walk_px": 4017
+   }
+  ],
+  "source_sha256": "876c7c664cc5d0108052a558a256eb448d9018908926d97f74423ec7559e6411",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "final5-0-27": {
+  "case": [
+   {
+    "deadline_s": 39.0,
+    "engine_wall_ms": 9754,
+    "hp": 71.6438145503176,
+    "kills": 4,
+    "kind": 0,
+    "level": 2,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "greyford_wilds",
+    "result": "精通达成",
+    "s": 19.95,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 4,
+      "objective": "查验机关  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 2,
+      "objective": "查验机关  1 / 3",
+      "s": 5.0,
+      "walk": 357
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  2 / 3",
+      "s": 10.0,
+      "walk": 783
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  2 / 3",
+      "s": 13.9,
+      "walk": 1317
+     },
+     {
+      "hp": 71.6,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "三处已记录 · 返回标记核对",
+      "s": 18.9,
+      "walk": 1552
+     }
+    ],
+    "walk_px": 1552
+   }
+  ],
+  "source_sha256": "f2dbb70d971c63699e9c77602c348dd2ecc237fe550b3b5274878bdb2a6a65c4",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "final5-1-27": {
+  "case": [
+   {
+    "deadline_s": 42.0,
+    "engine_wall_ms": 26124,
+    "hp": 79.5,
+    "kills": 12,
+    "kind": 1,
+    "level": 3,
+    "major": false,
+    "mastery_limit_s": 27.0,
+    "region": "greyford_wilds",
+    "result": "精通达成",
+    "s": 26.68,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 5,
+      "objective": "击败事件敌人  0 / 12",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 3,
+      "objective": "击败事件敌人  2 / 12",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 1,
+      "objective": "击败事件敌人  4 / 12",
+      "s": 9.2,
+      "walk": 1837
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 1,
+      "objective": "击败事件敌人  4 / 12",
+      "s": 13.9,
+      "walk": 2783
+     },
+     {
+      "hp": 78.0,
+      "kills": 7,
+      "mobs": 5,
+      "objective": "击败事件敌人  7 / 12",
+      "s": 18.9,
+      "walk": 3783
+     },
+     {
+      "hp": 79.5,
+      "kills": 9,
+      "mobs": 3,
+      "objective": "击败事件敌人  9 / 12",
+      "s": 22.9,
+      "walk": 4570
+     }
+    ],
+    "walk_px": 5326
+   }
+  ],
+  "source_sha256": "bdb88f36d36a60f0f5a93c77f5b339992170f04aaa9ce837073ad4003732a795",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "tune3b-2-27": {
+  "case": [
+   {
+    "deadline_s": 46.0,
+    "engine_wall_ms": 14830,
+    "hp": 79.5,
+    "kills": 9,
+    "kind": 2,
+    "level": 3,
+    "major": false,
+    "mastery_limit_s": 29.0,
+    "region": "greyford_wilds",
+    "result": "事件完成",
+    "s": 30.55,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 0,
+      "objective": "清剿区域  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 3,
+      "mobs": 0,
+      "objective": "清剿区域  1 / 3",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 76.0,
+      "kills": 4,
+      "mobs": 2,
+      "objective": "清剿区域  1 / 3",
+      "s": 10.0,
+      "walk": 1997
+     },
+     {
+      "hp": 78.0,
+      "kills": 6,
+      "mobs": 0,
+      "objective": "清剿区域  2 / 3",
+      "s": 13.9,
+      "walk": 2783
+     },
+     {
+      "hp": 78.0,
+      "kills": 6,
+      "mobs": 3,
+      "objective": "清剿区域  2 / 3",
+      "s": 18.9,
+      "walk": 3783
+     },
+     {
+      "hp": 79.5,
+      "kills": 7,
+      "mobs": 2,
+      "objective": "清剿区域  2 / 3",
+      "s": 23.0,
+      "walk": 4586
+     },
+     {
+      "hp": 79.5,
+      "kills": 7,
+      "mobs": 2,
+      "objective": "清剿区域  2 / 3",
+      "s": 27.9,
+      "walk": 5569
+     }
+    ],
+    "walk_px": 6099
+   }
+  ],
+  "source_sha256": "d2fefe588559689756584614166c7a2d8490d3d7de953f06826f840b1a1d86e6",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "tune3b-3-27": {
+  "case": [
+   {
+    "deadline_s": 43.0,
+    "engine_wall_ms": 7332,
+    "hp": 78.0,
+    "kills": 6,
+    "kind": 3,
+    "level": 2,
+    "major": false,
+    "mastery_limit_s": 28.0,
+    "region": "greyford_wilds",
+    "result": "精通达成",
+    "s": 23.62,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 3,
+      "objective": "解除外围祭坛  0 / 2",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 1,
+      "objective": "解除外围祭坛  1 / 2",
+      "s": 5.0,
+      "walk": 357
+     },
+     {
+      "hp": 76.0,
+      "kills": 3,
+      "mobs": 3,
+      "objective": "击败中央精英",
+      "s": 10.0,
+      "walk": 717
+     },
+     {
+      "hp": 76.0,
+      "kills": 3,
+      "mobs": 3,
+      "objective": "击败中央精英",
+      "s": 15.0,
+      "walk": 1717
+     },
+     {
+      "hp": 76.0,
+      "kills": 4,
+      "mobs": 2,
+      "objective": "击败中央精英",
+      "s": 20.0,
+      "walk": 2717
+     }
+    ],
+    "walk_px": 3436
+   }
+  ],
+  "source_sha256": "b5f8956cc8766f0a9c0a33b6bb5f58cc53d4c8e25f52dd193ec8a94c593e25f7",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "tune3b-4-27": {
+  "case": [
+   {
+    "deadline_s": 43.0,
+    "engine_wall_ms": 14882,
+    "hp": 51.5386485373819,
+    "kills": 11,
+    "kind": 4,
+    "level": 3,
+    "major": false,
+    "mastery_limit_s": 28.0,
+    "region": "greyford_wilds",
+    "result": "事件完成",
+    "s": 33.55,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 11,
+      "objective": "击败携带者  0 / 3   ·   回收  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 68.6,
+      "kills": 2,
+      "mobs": 9,
+      "objective": "击败携带者  1 / 3   ·   回收  0 / 3",
+      "s": 5.0,
+      "walk": 472
+     },
+     {
+      "hp": 59.6,
+      "kills": 4,
+      "mobs": 7,
+      "objective": "击败携带者  1 / 3   ·   回收  1 / 3",
+      "s": 10.0,
+      "walk": 1401
+     },
+     {
+      "hp": 78.0,
+      "kills": 5,
+      "mobs": 6,
+      "objective": "击败携带者  1 / 3   ·   回收  1 / 3",
+      "s": 13.9,
+      "walk": 2188
+     },
+     {
+      "hp": 78.0,
+      "kills": 7,
+      "mobs": 4,
+      "objective": "击败携带者  1 / 3   ·   回收  1 / 3",
+      "s": 18.9,
+      "walk": 3188
+     },
+     {
+      "hp": 79.5,
+      "kills": 7,
+      "mobs": 4,
+      "objective": "击败携带者  1 / 3   ·   回收  1 / 3",
+      "s": 23.6,
+      "walk": 4111
+     },
+     {
+      "hp": 72.5,
+      "kills": 10,
+      "mobs": 1,
+      "objective": "击败携带者  2 / 3   ·   回收  1 / 3",
+      "s": 27.9,
+      "walk": 4888
+     },
+     {
+      "hp": 51.5,
+      "kills": 11,
+      "mobs": 0,
+      "objective": "击败携带者  3 / 3   ·   回收  2 / 3",
+      "s": 32.9,
+      "walk": 4945
+     }
+    ],
+    "walk_px": 4956
+   }
+  ],
+  "source_sha256": "5e3a0f425f979408e31719cae6cd16fc82962d7ca08b8072d2c03e24bc3c6c31",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "tune3b-5-27": {
+  "case": [
+   {
+    "deadline_s": 34.0,
+    "engine_wall_ms": 9249,
+    "hp": 79.5,
+    "kills": 10,
+    "kind": 5,
+    "level": 3,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "greyford_wilds",
+    "result": "事件完成",
+    "s": 25.0,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 5,
+      "objective": "耐久  100%   ·   坚守 25 秒",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 3,
+      "mobs": 2,
+      "objective": "耐久  98%   ·   坚守 21 秒",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 78.0,
+      "kills": 5,
+      "mobs": 5,
+      "objective": "耐久  97%   ·   坚守 16 秒",
+      "s": 10.0,
+      "walk": 1986
+     },
+     {
+      "hp": 78.0,
+      "kills": 5,
+      "mobs": 5,
+      "objective": "耐久  90%   ·   坚守 12 秒",
+      "s": 13.9,
+      "walk": 2772
+     },
+     {
+      "hp": 78.0,
+      "kills": 8,
+      "mobs": 7,
+      "objective": "耐久  74%   ·   坚守 7 秒",
+      "s": 18.9,
+      "walk": 3772
+     },
+     {
+      "hp": 71.0,
+      "kills": 9,
+      "mobs": 6,
+      "objective": "耐久  52%   ·   坚守 2 秒",
+      "s": 23.9,
+      "walk": 4761
+     }
+    ],
+    "walk_px": 4974
+   }
+  ],
+  "source_sha256": "dc9fb4b288fc4fd569d1f41b4ebd34ce4a70cc43cc76e2df939753275b8d89bd",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "final5-6-27": {
+  "case": [
+   {
+    "deadline_s": 43.0,
+    "engine_wall_ms": 15319,
+    "hp": 78.0,
+    "kills": 6,
+    "kind": 6,
+    "level": 2,
+    "major": false,
+    "mastery_limit_s": 27.0,
+    "region": "greyford_wilds",
+    "result": "事件完成",
+    "s": 24.28,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 6,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 4,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 4,
+      "objective": "击败事件首领   ·   强化  1 / 3",
+      "s": 10.0,
+      "walk": 1997
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 2,
+      "objective": "击败事件首领   ·   强化  2 / 3",
+      "s": 15.0,
+      "walk": 2997
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 2,
+      "objective": "击败事件首领   ·   强化  3 / 3",
+      "s": 18.9,
+      "walk": 3783
+     },
+     {
+      "hp": 78.0,
+      "kills": 5,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  3 / 3",
+      "s": 23.9,
+      "walk": 4783
+     }
+    ],
+    "walk_px": 4850
+   }
+  ],
+  "source_sha256": "0ce3700c5dfb75c0662754695658511b0975f849721ac340752f53c9af7a0c63",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "tune3b-S-27": {
+  "case": [
+   {
+    "deadline_s": 48.0,
+    "engine_wall_ms": 9151,
+    "hp": 84.4,
+    "kills": 9,
+    "kind": 2,
+    "level": 10,
+    "major": true,
+    "mastery_limit_s": 30.0,
+    "region": "greyford_wilds",
+    "result": "精通达成",
+    "s": 24.87,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 10,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 84.4,
+      "kills": 0,
+      "mobs": 0,
+      "objective": "清剿区域  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 84.4,
+      "kills": 0,
+      "mobs": 0,
+      "objective": "清剿区域  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 84.4,
+      "kills": 0,
+      "mobs": 0,
+      "objective": "清剿区域  0 / 3",
+      "s": 0.5,
+      "walk": 103
+     },
+     {
+      "hp": 84.4,
+      "kills": 3,
+      "mobs": 0,
+      "objective": "清剿区域  1 / 3",
+      "s": 5.5,
+      "walk": 1103
+     },
+     {
+      "hp": 84.4,
+      "kills": 3,
+      "mobs": 3,
+      "objective": "清剿区域  1 / 3",
+      "s": 10.5,
+      "walk": 2103
+     },
+     {
+      "hp": 84.4,
+      "kills": 6,
+      "mobs": 0,
+      "objective": "清剿区域  2 / 3",
+      "s": 15.5,
+      "walk": 3102
+     },
+     {
+      "hp": 84.4,
+      "kills": 6,
+      "mobs": 0,
+      "objective": "清剿区域  2 / 3",
+      "s": 20.5,
+      "walk": 4098
+     }
+    ],
+    "walk_px": 4961
+   }
+  ],
+  "source_sha256": "1116316ffade47531c66467bdf7244619a4e915b7efbc4f7a92ed643d1724712",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "final6-E-27": {
+  "case": [
+   {
+    "deadline_s": 46.0,
+    "engine_wall_ms": 18901,
+    "hp": 81.6,
+    "kills": 10,
+    "kind": 6,
+    "level": 5,
+    "major": true,
+    "mastery_limit_s": 29.0,
+    "region": "greyford_wilds",
+    "result": "精通达成",
+    "s": 21.88,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 5,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 81.6,
+      "kills": 0,
+      "mobs": 9,
+      "objective": "切断两路增援，引出首领  0 / 2",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 81.6,
+      "kills": 0,
+      "mobs": 9,
+      "objective": "切断两路增援，引出首领  0 / 2",
+      "s": 0.8,
+      "walk": 153
+     },
+     {
+      "hp": 81.6,
+      "kills": 3,
+      "mobs": 6,
+      "objective": "切断两路增援，引出首领  1 / 2",
+      "s": 5.8,
+      "walk": 1153
+     },
+     {
+      "hp": 81.6,
+      "kills": 6,
+      "mobs": 4,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 10.8,
+      "walk": 2153
+     },
+     {
+      "hp": 81.6,
+      "kills": 7,
+      "mobs": 3,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 15.8,
+      "walk": 3153
+     },
+     {
+      "hp": 81.6,
+      "kills": 9,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 20.8,
+      "walk": 4153
+     }
+    ],
+    "walk_px": 4370
+   }
+  ],
+  "source_sha256": "4f17cae32c32c004a5b816a1f7724c39ae701681c91f7d7c72ca86b02a316ddc",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "base27ref": {
+  "case": [
+   {
+    "deadline_s": 100.0,
+    "engine_wall_ms": 4588,
+    "hp": 70.9771478836509,
+    "kills": 4,
+    "kind": 0,
+    "level": 2,
+    "major": false,
+    "mastery_limit_s": 27.0,
+    "region": "greyford_wilds",
+    "result": "精通达成",
+    "s": 15.8,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 4,
+      "objective": "查验机关  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 2,
+      "objective": "查验机关  1 / 3",
+      "s": 5.0,
+      "walk": 357
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  2 / 3",
+      "s": 10.0,
+      "walk": 783
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  2 / 3",
+      "s": 13.9,
+      "walk": 1317
+     }
+    ],
+    "walk_px": 1339
+   }
+  ],
+  "source_sha256": "1c1aba405417af318969c9110ef911e65d020443addd1cb53f4527ee54865b6c",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 14,
+    "drops_pre": 14,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:0/0:0:event:1",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "integratedGrey27": {
+  "case": [
+   {
+    "deadline_s": 39.0,
+    "engine_wall_ms": 7443,
+    "hp": 66.8359694614972,
+    "kills": 4,
+    "kind": 0,
+    "level": 3,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "greyford_01",
+    "result": "事件完成 · 继续查找线索，定位首领门",
+    "s": 26.62,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 4,
+      "objective": "查验机关  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 2,
+      "objective": "查验机关  1 / 3",
+      "s": 5.0,
+      "walk": 357
+     },
+     {
+      "hp": 78.0,
+      "kills": 3,
+      "mobs": 1,
+      "objective": "查验机关  1 / 3",
+      "s": 9.9,
+      "walk": 739
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  2 / 3",
+      "s": 13.9,
+      "walk": 1246
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "三处已记录 · 返回标记核对",
+      "s": 18.9,
+      "walk": 1886
+     },
+     {
+      "hp": 72.5,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "三处已记录 · 返回标记核对",
+      "s": 23.7,
+      "walk": 2834
+     }
+    ],
+    "walk_px": 2863
+   }
+  ],
+  "source_sha256": "c9ee067343b9731b889d3ca0b6f49ce9d84e2b43230ba01f2af9ce812497d51c",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 11,
+    "drops_pre": 11,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:0/0:0:event:1",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "integratedRetry27": {
+  "case": [
+   {
+    "deadline_s": 39.0,
+    "engine_wall_ms": 16242,
+    "hp": 80.6666666666667,
+    "kills": 4,
+    "kind": 0,
+    "level": 4,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "greyford_01",
+    "result": "事件完成 · 继续查找线索，定位首领门",
+    "s": 27.37,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 4,
+      "objective": "查验机关  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 2,
+      "objective": "查验机关  0 / 3",
+      "s": 5.0,
+      "walk": 0
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  0 / 3",
+      "s": 10.0,
+      "walk": 67
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  0 / 3",
+      "s": 13.9,
+      "walk": 67
+     },
+     {
+      "hp": 70.6,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  0 / 3",
+      "s": 18.9,
+      "walk": 89
+     },
+     {
+      "hp": 72.5,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  0 / 3",
+      "s": 23.9,
+      "walk": 151
+     },
+     {
+      "hp": 73.9,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  0 / 3",
+      "s": 27.9,
+      "walk": 156
+     },
+     {
+      "hp": 73.9,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  0 / 3",
+      "s": 32.9,
+      "walk": 156
+     },
+     {
+      "hp": 73.9,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  0 / 3",
+      "s": 37.9,
+      "walk": 156
+     },
+     {
+      "hp": 76.9,
+      "kills": 0,
+      "mobs": 4,
+      "objective": "查验机关  0 / 3",
+      "s": 3.9,
+      "walk": 156
+     },
+     {
+      "hp": 55.1,
+      "kills": 3,
+      "mobs": 1,
+      "objective": "查验机关  0 / 3",
+      "s": 8.9,
+      "walk": 462
+     },
+     {
+      "hp": 41.2,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  1 / 3",
+      "s": 13.9,
+      "walk": 973
+     },
+     {
+      "hp": 80.7,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  2 / 3",
+      "s": 18.9,
+      "walk": 1333
+     },
+     {
+      "hp": 80.7,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "三处已记录 · 返回标记核对",
+      "s": 22.8,
+      "walk": 1493
+     }
+    ],
+    "walk_px": 1787
+   }
+  ],
+  "source_sha256": "847dd973f2a30870dabb1a2ade9fd6a5b7354621b895abef7fa72966d6228bf1",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 2,
+    "drops_post": 10,
+    "drops_pre": 10,
+    "hold_s": 7.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:0/0:0:event:1",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "integratedCapital27": {
+  "case": [
+   {
+    "deadline_s": 46.0,
+    "engine_wall_ms": 13005,
+    "hp": 44.0638539682539,
+    "kills": 10,
+    "kind": 6,
+    "level": 5,
+    "major": true,
+    "mastery_limit_s": 29.0,
+    "region": "capital_05",
+    "result": "事件完成 · 继续查找线索，定位首领门",
+    "s": 42.72,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 5,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 81.6,
+      "kills": 0,
+      "mobs": 9,
+      "objective": "切断两路增援，引出首领  0 / 2",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 81.6,
+      "kills": 0,
+      "mobs": 9,
+      "objective": "切断两路增援，引出首领  0 / 2",
+      "s": 0.8,
+      "walk": 153
+     },
+     {
+      "hp": 81.6,
+      "kills": 3,
+      "mobs": 6,
+      "objective": "切断两路增援，引出首领  1 / 2",
+      "s": 5.8,
+      "walk": 1153
+     },
+     {
+      "hp": 81.6,
+      "kills": 5,
+      "mobs": 4,
+      "objective": "切断两路增援，引出首领  1 / 2",
+      "s": 10.8,
+      "walk": 2150
+     },
+     {
+      "hp": 72.4,
+      "kills": 7,
+      "mobs": 3,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 15.8,
+      "walk": 3141
+     },
+     {
+      "hp": 76.0,
+      "kills": 9,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 20.8,
+      "walk": 4244
+     },
+     {
+      "hp": 79.7,
+      "kills": 9,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 25.8,
+      "walk": 5347
+     },
+     {
+      "hp": 74.1,
+      "kills": 9,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 30.8,
+      "walk": 6450
+     },
+     {
+      "hp": 64.9,
+      "kills": 9,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 35.8,
+      "walk": 7586
+     },
+     {
+      "hp": 50.1,
+      "kills": 9,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 40.8,
+      "walk": 8707
+     }
+    ],
+    "walk_px": 9090
+   }
+  ],
+  "source_sha256": "5136aff923d354059451a3846f55c71bf76caa2cd879678d1565d8348b8f204b",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 17,
+    "drops_pre": 17,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:1/major_encounter",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "integratedPilgrim27": {
+  "case": [
+   {
+    "deadline_s": 34.0,
+    "engine_wall_ms": 5164,
+    "hp": 38.0781798785925,
+    "kills": 2,
+    "kind": 5,
+    "level": 1,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "pilgrimage_04",
+    "result": "守卫目标已损毁",
+    "s": 13.75,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "failed",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 5,
+      "objective": "耐久  100%   ·   坚守 25 秒",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 5,
+      "objective": "耐久  80%   ·   坚守 21 秒",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 65.6,
+      "kills": 1,
+      "mobs": 9,
+      "objective": "耐久  42%   ·   坚守 16 秒",
+      "s": 10.0,
+      "walk": 1985
+     }
+    ],
+    "walk_px": 2713
+   }
+  ],
+  "source_sha256": "19acaef6c41fad9d1f8cd580a9cbc627e6f9050cc73227dd42d20ecdde3e1fbf",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "integrated47Grey27": {
+  "case": [
+   {
+    "deadline_s": 39.0,
+    "engine_wall_ms": 6657,
+    "hp": 78.0,
+    "kills": 4,
+    "kind": 0,
+    "level": 2,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "greyford_01",
+    "result": "精通达成 · 继续查找线索，定位首领门",
+    "s": 20.08,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 4,
+      "objective": "查验机关  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 2,
+      "objective": "查验机关  1 / 3",
+      "s": 5.0,
+      "walk": 357
+     },
+     {
+      "hp": 78.0,
+      "kills": 3,
+      "mobs": 1,
+      "objective": "查验机关  1 / 3",
+      "s": 9.9,
+      "walk": 739
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  2 / 3",
+      "s": 13.9,
+      "walk": 1246
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "三处已记录 · 返回标记核对",
+      "s": 18.9,
+      "walk": 1512
+     }
+    ],
+    "walk_px": 1512
+   }
+  ],
+  "source_sha256": "f3da4b087edd744e37b534dbca6c9cb00ab7c9f2d37f7ec843824b8d2f116af2",
+  "engine": "Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 15,
+    "drops_pre": 15,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:0/0:0:event:1",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "integratedTrade27": {
+  "case": [
+   {
+    "deadline_s": 42.0,
+    "engine_wall_ms": 11428,
+    "hp": 68.1963601293437,
+    "kills": 12,
+    "kind": 1,
+    "level": 3,
+    "major": false,
+    "mastery_limit_s": 27.0,
+    "region": "trade_road_02",
+    "result": "事件完成 · 继续查找线索，定位首领门",
+    "s": 28.32,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 5,
+      "objective": "击败事件敌人  0 / 12",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 68.6,
+      "kills": 2,
+      "mobs": 3,
+      "objective": "击败事件敌人  2 / 12",
+      "s": 5.0,
+      "walk": 985
+     },
+     {
+      "hp": 62.3,
+      "kills": 4,
+      "mobs": 1,
+      "objective": "击败事件敌人  4 / 12",
+      "s": 10.0,
+      "walk": 1985
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 1,
+      "objective": "击败事件敌人  4 / 12",
+      "s": 13.9,
+      "walk": 2772
+     },
+     {
+      "hp": 67.4,
+      "kills": 7,
+      "mobs": 5,
+      "objective": "击败事件敌人  7 / 12",
+      "s": 18.9,
+      "walk": 3709
+     },
+     {
+      "hp": 71.0,
+      "kills": 9,
+      "mobs": 3,
+      "objective": "击败事件敌人  9 / 12",
+      "s": 22.9,
+      "walk": 4492
+     },
+     {
+      "hp": 68.2,
+      "kills": 11,
+      "mobs": 1,
+      "objective": "击败事件敌人  11 / 12",
+      "s": 27.9,
+      "walk": 5485
+     }
+    ],
+    "walk_px": 5568
+   }
+  ],
+  "source_sha256": "96f9b8fc8f9db6151958c9f17819c0a222c1a8059a9a4f787db6f431806f3103",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 9,
+    "drops_pre": 9,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:0/0:0:event:1",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "integratedManor91": {
+  "case": [
+   {
+    "deadline_s": 39.0,
+    "engine_wall_ms": 6705,
+    "hp": 57.05556,
+    "kills": 4,
+    "kind": 0,
+    "level": 2,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "manor_03",
+    "result": "精通达成 · 继续查找线索，定位首领门",
+    "s": 19.67,
+    "seed": 91,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 4,
+      "objective": "查验夜灯花  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 2,
+      "objective": "查验夜灯花  1 / 3",
+      "s": 5.0,
+      "walk": 357
+     },
+     {
+      "hp": 55.1,
+      "kills": 3,
+      "mobs": 1,
+      "objective": "查验夜灯花  2 / 3",
+      "s": 10.0,
+      "walk": 717
+     },
+     {
+      "hp": 43.9,
+      "kills": 3,
+      "mobs": 1,
+      "objective": "查验夜灯花  2 / 3",
+      "s": 15.0,
+      "walk": 1143
+     },
+     {
+      "hp": 64.0,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "三处已记录 · 返回标记核对",
+      "s": 19.1,
+      "walk": 1410
+     }
+    ],
+    "walk_px": 1410
+   }
+  ],
+  "source_sha256": "78911c967343f308e18e8c7ed86cd9f77e2808b5d308e4f33edcdd24bedf317d",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 15,
+    "drops_pre": 15,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:0/0:0:event:0",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "integratedConfirm27": {
+  "case": [
+   {
+    "deadline_s": 39.0,
+    "engine_wall_ms": 4959,
+    "hp": 78.0,
+    "kills": 4,
+    "kind": 0,
+    "level": 2,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "greyford_01",
+    "result": "精通达成 · 继续查找线索，定位首领门",
+    "s": 20.08,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 4,
+      "objective": "查验机关  0 / 3",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 2,
+      "objective": "查验机关  1 / 3",
+      "s": 5.0,
+      "walk": 357
+     },
+     {
+      "hp": 78.0,
+      "kills": 3,
+      "mobs": 1,
+      "objective": "查验机关  1 / 3",
+      "s": 9.9,
+      "walk": 739
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "查验机关  2 / 3",
+      "s": 13.9,
+      "walk": 1246
+     },
+     {
+      "hp": 78.0,
+      "kills": 4,
+      "mobs": 0,
+      "objective": "三处已记录 · 返回标记核对",
+      "s": 18.9,
+      "walk": 1512
+     }
+    ],
+    "walk_px": 1512
+   }
+  ],
+  "source_sha256": "d1d6811343c0777f65436ce83a16e8f1a8ec838ab0253188d167493da3cef94e",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 15,
+    "drops_pre": 15,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:0/0:0:event:1",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "capital1": {
+  "case": [
+   {
+    "deadline_s": 46.0,
+    "engine_wall_ms": 6520,
+    "hp": 75.5171238095238,
+    "kills": 10,
+    "kind": 6,
+    "level": 5,
+    "major": true,
+    "mastery_limit_s": 29.0,
+    "region": "capital_05",
+    "result": "精通达成 · 继续查找线索，定位首领门",
+    "s": 24.43,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 5,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 81.6,
+      "kills": 0,
+      "mobs": 9,
+      "objective": "切断两路增援，引出首领  0 / 2",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 81.6,
+      "kills": 0,
+      "mobs": 9,
+      "objective": "切断两路增援，引出首领  0 / 2",
+      "s": 0.8,
+      "walk": 153
+     },
+     {
+      "hp": 81.6,
+      "kills": 3,
+      "mobs": 6,
+      "objective": "切断两路增援，引出首领  1 / 2",
+      "s": 5.8,
+      "walk": 1153
+     },
+     {
+      "hp": 81.6,
+      "kills": 5,
+      "mobs": 4,
+      "objective": "切断两路增援，引出首领  1 / 2",
+      "s": 10.8,
+      "walk": 2151
+     },
+     {
+      "hp": 72.4,
+      "kills": 7,
+      "mobs": 3,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 15.8,
+      "walk": 3202
+     },
+     {
+      "hp": 75.5,
+      "kills": 9,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 20.8,
+      "walk": 4202
+     }
+    ],
+    "walk_px": 4929
+   }
+  ],
+  "source_sha256": "5723f6747e8a728480ede7184e9ad72cd3b117041a70fa59c6f4533231272f18",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 25,
+    "drops_pre": 25,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:1/major_encounter",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "pilgrim1": {
+  "case": [
+   {
+    "deadline_s": 34.0,
+    "engine_wall_ms": 4925,
+    "hp": 0.0,
+    "kills": 3,
+    "kind": 5,
+    "level": 1,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "pilgrimage_04",
+    "result": "",
+    "s": 22.0,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "dead",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 3,
+      "objective": "耐久  100%   ·   坚守 25 秒",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 3,
+      "objective": "耐久  92%   ·   坚守 21 秒",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 48.5,
+      "kills": 2,
+      "mobs": 4,
+      "objective": "耐久  84%   ·   坚守 16 秒",
+      "s": 10.0,
+      "walk": 1974
+     },
+     {
+      "hp": 27.2,
+      "kills": 3,
+      "mobs": 3,
+      "objective": "耐久  68%   ·   坚守 11 秒",
+      "s": 15.0,
+      "walk": 2952
+     },
+     {
+      "hp": 27.2,
+      "kills": 3,
+      "mobs": 6,
+      "objective": "耐久  45%   ·   坚守 6 秒",
+      "s": 20.0,
+      "walk": 3952
+     }
+    ],
+    "walk_px": 4341
+   }
+  ],
+  "source_sha256": "b234b4d5eeb482f6c8895a6d712372d592f6cec9df817901a0f34e13aded7d96",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": []
+ },
+ "pilgrimcombo": {
+  "case": [
+   {
+    "deadline_s": 34.0,
+    "engine_wall_ms": 6004,
+    "hp": 67.1435112336651,
+    "kills": 7,
+    "kind": 5,
+    "level": 3,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "pilgrimage_04",
+    "result": "事件完成 · 继续查找线索，定位首领门",
+    "s": 25.0,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle",
+     "sk_fire_oil",
+     "sk_mist_flask"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 3,
+      "objective": "耐久  100%   ·   坚守 25 秒",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 1,
+      "objective": "耐久  98%   ·   坚守 21 秒",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 48.5,
+      "kills": 3,
+      "mobs": 3,
+      "objective": "耐久  95%   ·   坚守 16 秒",
+      "s": 10.0,
+      "walk": 1974
+     },
+     {
+      "hp": 53.9,
+      "kills": 4,
+      "mobs": 2,
+      "objective": "耐久  84%   ·   坚守 12 秒",
+      "s": 13.9,
+      "walk": 2739
+     },
+     {
+      "hp": 41.6,
+      "kills": 6,
+      "mobs": 3,
+      "objective": "耐久  83%   ·   坚守 7 秒",
+      "s": 18.9,
+      "walk": 3728
+     },
+     {
+      "hp": 31.3,
+      "kills": 7,
+      "mobs": 2,
+      "objective": "耐久  71%   ·   坚守 2 秒",
+      "s": 23.9,
+      "walk": 4717
+     }
+    ],
+    "walk_px": 4911
+   }
+  ],
+  "source_sha256": "b38248d40f6965ee08aa1e9d56966d8c0e38631a2af3b8153b6a76c64d134011",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 8,
+    "drops_pre": 8,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:1/peripheral_event",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "pilgrim2": {
+  "case": [
+   {
+    "deadline_s": 34.0,
+    "engine_wall_ms": 4972,
+    "hp": 50.4281798785925,
+    "kills": 4,
+    "kind": 5,
+    "level": 1,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "pilgrimage_04",
+    "result": "事件完成 · 继续查找线索，定位首领门",
+    "s": 25.0,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 3,
+      "objective": "耐久  100%   ·   坚守 25 秒",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 3,
+      "objective": "耐久  92%   ·   坚守 21 秒",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 62.3,
+      "kills": 2,
+      "mobs": 4,
+      "objective": "耐久  78%   ·   坚守 16 秒",
+      "s": 10.0,
+      "walk": 1986
+     },
+     {
+      "hp": 68.4,
+      "kills": 3,
+      "mobs": 3,
+      "objective": "耐久  62%   ·   坚守 11 秒",
+      "s": 15.0,
+      "walk": 2985
+     },
+     {
+      "hp": 68.4,
+      "kills": 4,
+      "mobs": 5,
+      "objective": "耐久  44%   ·   坚守 6 秒",
+      "s": 20.0,
+      "walk": 3985
+     },
+     {
+      "hp": 50.4,
+      "kills": 4,
+      "mobs": 5,
+      "objective": "耐久  15%   ·   坚守 1 秒",
+      "s": 25.0,
+      "walk": 4963
+     }
+    ],
+    "walk_px": 4966
+   }
+  ],
+  "source_sha256": "40e95b853fc463791c29425fcbf809dd2d8de095159296a7df8c57e2ba0992d9",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 8,
+    "drops_pre": 8,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:1/peripheral_event",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "pilgrimcombo2": {
+  "case": [
+   {
+    "deadline_s": 34.0,
+    "engine_wall_ms": 5613,
+    "hp": 78.0,
+    "kills": 9,
+    "kind": 5,
+    "level": 2,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "pilgrimage_04",
+    "result": "精通达成 · 继续查找线索，定位首领门",
+    "s": 25.0,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle",
+     "sk_fire_oil",
+     "sk_mist_flask"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 3,
+      "objective": "耐久  100%   ·   坚守 25 秒",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 1,
+      "objective": "耐久  96%   ·   坚守 21 秒",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 76.0,
+      "kills": 3,
+      "mobs": 3,
+      "objective": "耐久  95%   ·   坚守 16 秒",
+      "s": 10.0,
+      "walk": 1997
+     },
+     {
+      "hp": 78.0,
+      "kills": 6,
+      "mobs": 0,
+      "objective": "耐久  86%   ·   坚守 11 秒",
+      "s": 15.0,
+      "walk": 2997
+     },
+     {
+      "hp": 78.0,
+      "kills": 6,
+      "mobs": 3,
+      "objective": "耐久  83%   ·   坚守 7 秒",
+      "s": 18.9,
+      "walk": 3783
+     },
+     {
+      "hp": 78.0,
+      "kills": 9,
+      "mobs": 0,
+      "objective": "耐久  76%   ·   坚守 2 秒",
+      "s": 23.9,
+      "walk": 4783
+     }
+    ],
+    "walk_px": 4996
+   }
+  ],
+  "source_sha256": "6d055fd7ef71b6a7184b3845312058157caacada2a11aaa8c61ba42f75569cb3",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 12,
+    "drops_pre": 12,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:1/peripheral_event",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "capital47": {
+  "case": [
+   {
+    "deadline_s": 46.0,
+    "engine_wall_ms": 9233,
+    "hp": 81.6,
+    "kills": 10,
+    "kind": 6,
+    "level": 5,
+    "major": true,
+    "mastery_limit_s": 29.0,
+    "region": "capital_05",
+    "result": "精通达成 · 继续查找线索，定位首领门",
+    "s": 23.93,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 5,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 81.6,
+      "kills": 0,
+      "mobs": 9,
+      "objective": "切断两路增援，引出首领  0 / 2",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 81.6,
+      "kills": 0,
+      "mobs": 9,
+      "objective": "切断两路增援，引出首领  0 / 2",
+      "s": 0.8,
+      "walk": 153
+     },
+     {
+      "hp": 81.6,
+      "kills": 3,
+      "mobs": 6,
+      "objective": "切断两路增援，引出首领  1 / 2",
+      "s": 5.8,
+      "walk": 1153
+     },
+     {
+      "hp": 81.6,
+      "kills": 5,
+      "mobs": 4,
+      "objective": "切断两路增援，引出首领  1 / 2",
+      "s": 10.8,
+      "walk": 2153
+     },
+     {
+      "hp": 81.6,
+      "kills": 7,
+      "mobs": 3,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 15.8,
+      "walk": 3205
+     },
+     {
+      "hp": 81.6,
+      "kills": 9,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 20.8,
+      "walk": 4205
+     }
+    ],
+    "walk_px": 4831
+   }
+  ],
+  "source_sha256": "0a4250cf9736147711786c4e12e0f7a3c698ad55e507c80f63db5ce16f3a96f6",
+  "engine": "Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 25,
+    "drops_pre": 25,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:1/major_encounter",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "pilgrim47": {
+  "case": [
+   {
+    "deadline_s": 34.0,
+    "engine_wall_ms": 5276,
+    "hp": 44.7281798785925,
+    "kills": 4,
+    "kind": 5,
+    "level": 1,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "pilgrimage_04",
+    "result": "事件完成 · 继续查找线索，定位首领门",
+    "s": 25.0,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 3,
+      "objective": "耐久  100%   ·   坚守 25 秒",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 3,
+      "objective": "耐久  92%   ·   坚守 21 秒",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 62.3,
+      "kills": 2,
+      "mobs": 4,
+      "objective": "耐久  78%   ·   坚守 16 秒",
+      "s": 10.0,
+      "walk": 1986
+     },
+     {
+      "hp": 65.6,
+      "kills": 3,
+      "mobs": 3,
+      "objective": "耐久  62%   ·   坚守 11 秒",
+      "s": 15.0,
+      "walk": 2985
+     },
+     {
+      "hp": 68.9,
+      "kills": 4,
+      "mobs": 5,
+      "objective": "耐久  44%   ·   坚守 6 秒",
+      "s": 20.0,
+      "walk": 3985
+     },
+     {
+      "hp": 44.7,
+      "kills": 4,
+      "mobs": 5,
+      "objective": "耐久  15%   ·   坚守 1 秒",
+      "s": 25.0,
+      "walk": 4963
+     }
+    ],
+    "walk_px": 4966
+   }
+  ],
+  "source_sha256": "3c7def8fb2e13496c82d1eab3625d94b563c893b8b4b0e76516429a5749ab6f2",
+  "engine": "Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 8,
+    "drops_pre": 8,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:1/peripheral_event",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "pilgrimcombo47": {
+  "case": [
+   {
+    "deadline_s": 34.0,
+    "engine_wall_ms": 6104,
+    "hp": 65.6435112336651,
+    "kills": 9,
+    "kind": 5,
+    "level": 2,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "pilgrimage_04",
+    "result": "精通达成 · 继续查找线索，定位首领门",
+    "s": 25.0,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle",
+     "sk_fire_oil",
+     "sk_mist_flask"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 3,
+      "objective": "耐久  100%   ·   坚守 25 秒",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 1,
+      "objective": "耐久  96%   ·   坚守 21 秒",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 76.0,
+      "kills": 3,
+      "mobs": 3,
+      "objective": "耐久  95%   ·   坚守 16 秒",
+      "s": 10.0,
+      "walk": 1997
+     },
+     {
+      "hp": 62.3,
+      "kills": 4,
+      "mobs": 2,
+      "objective": "耐久  83%   ·   坚守 11 秒",
+      "s": 15.0,
+      "walk": 2986
+     },
+     {
+      "hp": 78.0,
+      "kills": 6,
+      "mobs": 3,
+      "objective": "耐久  80%   ·   坚守 7 秒",
+      "s": 18.9,
+      "walk": 3761
+     },
+     {
+      "hp": 78.0,
+      "kills": 9,
+      "mobs": 0,
+      "objective": "耐久  73%   ·   坚守 2 秒",
+      "s": 23.9,
+      "walk": 4761
+     }
+    ],
+    "walk_px": 4963
+   }
+  ],
+  "source_sha256": "7c33f6891539b0fb281dfd4bfa50fcef9d64084a9f09dbc755e7ab84dbad411d",
+  "engine": "Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 12,
+    "drops_pre": 12,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:1/peripheral_event",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "integratedHPcapital47": {
+  "case": [
+   {
+    "deadline_s": 46.0,
+    "engine_wall_ms": 7369,
+    "hp": 76.0,
+    "kills": 10,
+    "kind": 6,
+    "level": 5,
+    "major": true,
+    "mastery_limit_s": 29.0,
+    "region": "capital_05",
+    "result": "精通达成 · 继续查找线索，定位首领门",
+    "s": 23.93,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 5,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 9,
+      "objective": "切断两路增援，引出首领  0 / 2",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 9,
+      "objective": "切断两路增援，引出首领  0 / 2",
+      "s": 0.8,
+      "walk": 153
+     },
+     {
+      "hp": 76.0,
+      "kills": 3,
+      "mobs": 6,
+      "objective": "切断两路增援，引出首领  1 / 2",
+      "s": 5.8,
+      "walk": 1153
+     },
+     {
+      "hp": 76.0,
+      "kills": 5,
+      "mobs": 4,
+      "objective": "切断两路增援，引出首领  1 / 2",
+      "s": 10.8,
+      "walk": 2153
+     },
+     {
+      "hp": 76.0,
+      "kills": 7,
+      "mobs": 3,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 15.8,
+      "walk": 3205
+     },
+     {
+      "hp": 76.0,
+      "kills": 9,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 20.8,
+      "walk": 4205
+     }
+    ],
+    "walk_px": 4831
+   }
+  ],
+  "source_sha256": "70d85d3a88676990326454af1fd9c4b0743d7c63607b898188b4a7247be20fd3",
+  "engine": "Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 25,
+    "drops_pre": 25,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:1/major_encounter",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "integratedHPpilgrim47": {
+  "case": [
+   {
+    "deadline_s": 34.0,
+    "engine_wall_ms": 5867,
+    "hp": 50.4281798785925,
+    "kills": 4,
+    "kind": 5,
+    "level": 1,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "pilgrimage_04",
+    "result": "事件完成 · 继续查找线索，定位首领门",
+    "s": 25.0,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 3,
+      "objective": "耐久  100%   ·   坚守 25 秒",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 3,
+      "objective": "耐久  92%   ·   坚守 21 秒",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 62.3,
+      "kills": 2,
+      "mobs": 4,
+      "objective": "耐久  78%   ·   坚守 16 秒",
+      "s": 10.0,
+      "walk": 1986
+     },
+     {
+      "hp": 65.1,
+      "kills": 3,
+      "mobs": 3,
+      "objective": "耐久  62%   ·   坚守 11 秒",
+      "s": 15.0,
+      "walk": 2985
+     },
+     {
+      "hp": 68.4,
+      "kills": 4,
+      "mobs": 5,
+      "objective": "耐久  44%   ·   坚守 6 秒",
+      "s": 20.0,
+      "walk": 3985
+     },
+     {
+      "hp": 50.4,
+      "kills": 4,
+      "mobs": 5,
+      "objective": "耐久  15%   ·   坚守 1 秒",
+      "s": 25.0,
+      "walk": 4963
+     }
+    ],
+    "walk_px": 4966
+   }
+  ],
+  "source_sha256": "a80b992a4e6e7e06ee167d1189c660acaaf1fb4c08fef22e57100c7a0f473146",
+  "engine": "Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 8,
+    "drops_pre": 8,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:1/peripheral_event",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "integratedHPcombo47": {
+  "case": [
+   {
+    "deadline_s": 34.0,
+    "engine_wall_ms": 7364,
+    "hp": 63.6435112336651,
+    "kills": 9,
+    "kind": 5,
+    "level": 2,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "pilgrimage_04",
+    "result": "事件完成 · 继续查找线索，定位首领门",
+    "s": 25.0,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle",
+     "sk_fire_oil",
+     "sk_mist_flask"
+    ],
+    "start_level": 1,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 3,
+      "objective": "耐久  100%   ·   坚守 25 秒",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 2,
+      "mobs": 1,
+      "objective": "耐久  96%   ·   坚守 21 秒",
+      "s": 5.0,
+      "walk": 997
+     },
+     {
+      "hp": 76.0,
+      "kills": 3,
+      "mobs": 3,
+      "objective": "耐久  95%   ·   坚守 16 秒",
+      "s": 10.0,
+      "walk": 1997
+     },
+     {
+      "hp": 76.0,
+      "kills": 5,
+      "mobs": 1,
+      "objective": "耐久  83%   ·   坚守 11 秒",
+      "s": 15.0,
+      "walk": 2986
+     },
+     {
+      "hp": 76.0,
+      "kills": 6,
+      "mobs": 3,
+      "objective": "耐久  78%   ·   坚守 7 秒",
+      "s": 18.9,
+      "walk": 3772
+     },
+     {
+      "hp": 76.0,
+      "kills": 9,
+      "mobs": 0,
+      "objective": "耐久  70%   ·   坚守 2 秒",
+      "s": 23.9,
+      "walk": 4772
+     }
+    ],
+    "walk_px": 4979
+   }
+  ],
+  "source_sha256": "217f09bd68d363309aa3bbfe71756a449b2fd06f375fd59c81bcc464e1f4344e",
+  "engine": "Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 8,
+    "drops_pre": 8,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:1/peripheral_event",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "oldHPcapital47": {
+  "case": [
+   {
+    "deadline_s": 46.0,
+    "engine_wall_ms": 12276,
+    "hp": 55.6735936507936,
+    "kills": 10,
+    "kind": 6,
+    "level": 5,
+    "major": true,
+    "mastery_limit_s": 29.0,
+    "region": "capital_05",
+    "result": "事件完成 · 继续查找线索，定位首领门",
+    "s": 43.15,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 5,
+    "state": "success",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 9,
+      "objective": "切断两路增援，引出首领  0 / 2",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 9,
+      "objective": "切断两路增援，引出首领  0 / 2",
+      "s": 0.8,
+      "walk": 153
+     },
+     {
+      "hp": 76.0,
+      "kills": 3,
+      "mobs": 6,
+      "objective": "切断两路增援，引出首领  1 / 2",
+      "s": 5.8,
+      "walk": 1153
+     },
+     {
+      "hp": 76.0,
+      "kills": 5,
+      "mobs": 4,
+      "objective": "切断两路增援，引出首领  1 / 2",
+      "s": 10.8,
+      "walk": 2153
+     },
+     {
+      "hp": 76.0,
+      "kills": 8,
+      "mobs": 2,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 15.8,
+      "walk": 3205
+     },
+     {
+      "hp": 57.6,
+      "kills": 9,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 20.8,
+      "walk": 4308
+     },
+     {
+      "hp": 48.4,
+      "kills": 9,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 25.8,
+      "walk": 5445
+     },
+     {
+      "hp": 48.4,
+      "kills": 9,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 30.8,
+      "walk": 6565
+     },
+     {
+      "hp": 52.0,
+      "kills": 9,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 35.8,
+      "walk": 7668
+     },
+     {
+      "hp": 55.7,
+      "kills": 9,
+      "mobs": 1,
+      "objective": "击败事件首领   ·   强化  0 / 3",
+      "s": 40.8,
+      "walk": 8771
+     }
+    ],
+    "walk_px": 9293
+   }
+  ],
+  "source_sha256": "54b2f139d2955c5bbac62c0ff5d50bb3292abf9b8c3c2ccea450e7fba36034be",
+  "engine": "Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org",
+  "dedup": [
+   {
+    "attempts": 1,
+    "drops_post": 17,
+    "drops_pre": 17,
+    "hold_s": 0.0,
+    "natural": true,
+    "same_instance": true,
+    "site": "0:1/major_encounter",
+    "spent": true,
+    "state": 3,
+    "still_spent": true
+   }
+  ]
+ },
+ "pilgrimNeglect47": {
+  "case": [
+   {
+    "deadline_s": 34.0,
+    "engine_wall_ms": 5246,
+    "hp": 56.0321191036701,
+    "kills": 3,
+    "kind": 5,
+    "level": 1,
+    "major": false,
+    "mastery_limit_s": 25.0,
+    "region": "pilgrimage_04",
+    "result": "守卫目标已损毁",
+    "s": 23.13,
+    "seed": 27,
+    "skills": [
+     "sk_soul_needle"
+    ],
+    "start_level": 1,
+    "state": "failed",
+    "trace": [
+     {
+      "hp": 76.0,
+      "kills": 0,
+      "mobs": 3,
+      "objective": "耐久  100%   ·   坚守 25 秒",
+      "s": 0.0,
+      "walk": 0
+     },
+     {
+      "hp": 62.3,
+      "kills": 0,
+      "mobs": 3,
+      "objective": "耐久  92%   ·   坚守 21 秒",
+      "s": 5.0,
+      "walk": 980
+     },
+     {
+      "hp": 51.8,
+      "kills": 0,
+      "mobs": 6,
+      "objective": "耐久  74%   ·   坚守 16 秒",
+      "s": 10.0,
+      "walk": 1968
+     },
+     {
+      "hp": 56.0,
+      "kills": 2,
+      "mobs": 4,
+      "objective": "耐久  51%   ·   坚守 11 秒",
+      "s": 15.0,
+      "walk": 2967
+     },
+     {
+      "hp": 56.0,
+      "kills": 2,
+      "mobs": 7,
+      "objective": "耐久  24%   ·   坚守 6 秒",
+      "s": 20.0,
+      "walk": 3966
+     }
+    ],
+    "walk_px": 4591
+   }
+  ],
+  "source_sha256": "1d2adb120004fefba3ad2d38f304d7a7693b8f27029a8da7053af131a0ff225b",
+  "engine": "Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org",
+  "dedup": []
+ }
+}

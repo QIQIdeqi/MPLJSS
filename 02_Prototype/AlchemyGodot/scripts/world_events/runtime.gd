@@ -21,6 +21,7 @@ func choose_assay(instance:int,slot:int) -> bool:
 	return true
 
 const BOUNDARY := preload("res://scripts/world_events/boundary.gd")
+const RegionStories := preload("res://scripts/world_events/region_stories.gd")
 const C := preload("res://scripts/world_events/catalog.gd")
 const KarmaDraw := preload("res://scripts/world_events/karma_draw.gd")
 const Pressure := preload("res://scripts/world_events/pressure.gd")
@@ -163,15 +164,22 @@ func _investigation() -> bool:
 func name_for_site() -> String:
 	if not is_instance_valid(field): return C.TITLES[kind]
 	if field.level_id==&"patrol_c02": return "哨兵的求援" if kind==C.Kind.INTERACT else "解救巡逻队"
-	if _investigation() and kind==C.Kind.INTERACT: return "黑雾的源头"
-	if field.level_id==&"manor_03" and kind==C.Kind.INTERACT: return "夜灯花的心跳"
-	if field.level_id==&"trade_road_02":
-		match kind:
-			C.Kind.DEFEND: return "商队的药箱"
-			C.Kind.INTERACT: return "车辙里的石粉"
-			C.Kind.WAVES: return "断桥伏兵"
-			C.Kind.SECTORS: return "蛛巢封路"
-	return C.TITLES[kind]
+	var page := region_incident()
+	return String(page[0]) if not page.is_empty() else C.TITLES[kind]
+
+func region_incident() -> Array:
+	if not is_instance_valid(field): return []
+	return RegionStories.incident(field.level_id,kind,_investigation(),uses_streamed_objectives(),uses_large_objectives())
+
+func uses_streamed_objectives() -> bool: return false
+func uses_large_objectives() -> bool: return false
+
+# The physical landmark exists only while this exact offer can be played.
+# A completed/failed site must never keep an interactive-looking marker.
+func region_prop_visible() -> bool:
+	return is_instance_valid(field) and RegionStories.OBJECTS.has(field.level_id) \
+		and discovered and (state == State.OFFERED or state == State.ACTIVE)
+
 
 func _probe_name() -> String:
 	if not is_instance_valid(field): return "机关"
@@ -179,6 +187,7 @@ func _probe_name() -> String:
 		&"patrol_c02": return "路标"
 		&"trade_road_02": return "车辙"
 		&"manor_03": return "夜灯花"
+		&"pilgrimage_04": return "灯龛"
 	return "渗漏点" if _investigation() else "机关"
 
 func _probe_verb() -> String:
@@ -186,6 +195,7 @@ func _probe_verb() -> String:
 	match _probe_name():
 		"车辙": return "比对"
 		"夜灯花": return "授粉"
+		"灯龛": return "点灯"
 		"路标": return "辨认"
 		"渗漏点": return "查验"
 	return "激活"
@@ -465,7 +475,7 @@ func _tick_interaction(delta: float) -> void:
 				_probe_feedback(index)
 				if all_finished():
 					if kind == C.Kind.INTERACT:
-						finish(true)
+						_on_probes_complete()
 					else:
 						tick_mechanic()
 		"recover":
@@ -474,6 +484,15 @@ func _tick_interaction(delta: float) -> void:
 				tokens.remove_at(token)
 				if carrier_kills == Pressure.RECOVERY_ITEMS and tokens.is_empty():
 					finish(true)
+
+		_:
+			_resolve_extra_channel(completed)
+
+func _on_probes_complete() -> void:
+	finish(true)
+
+func _resolve_extra_channel(_completed:Dictionary) -> void:
+	pass
 
 # Use the same pending list as the interaction. The compass keeps the event centre.
 # Only enemies tied to this instance can finish its objective. Keep ordinary
