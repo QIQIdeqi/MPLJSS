@@ -1,0 +1,2 @@
+* -text
+Field-02/*.zip -filter -diff -merge -text
