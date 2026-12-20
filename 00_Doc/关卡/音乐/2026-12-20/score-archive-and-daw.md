@@ -1,5 +1,7 @@
 # 原谱、逐音变更与 DAW 复现
 
+**版本 V0.2**
+
 ## 原始出处与身份
 - 源版本固定为 [历史谱面（村庄 / 田野 / 首领）](https://github.com/QIQIdeqi/MPLJSS/blob/337450a2d377ae4e957ab7bf2ce1e4ea649d2588/02_Prototype/AlchemyHD2D/Tools/GenerateGameAudio.py#L109-L123)。只读固定 MIDI 音高、拍偏移与时值；不得执行历史合成器、重采旧混音写新音色。
 - 村庄旧旋律 104 BPM、4/4、八小节；开头 G4–A4–B4。田野旧旋律 116 BPM、4/4、八小节；开头 D4–F4–A4–G4，入点 0/.75/1.5/2.5 拍。旧 Boss 138 BPM、4/4、八小节；开头 D4–D4–A4–F4。原谱逐音从历史提交读取，不靠只在试听时猜测，原曲是否保留整个段落由[各区说明](five-region-score-design.md)定义。

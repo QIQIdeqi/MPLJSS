@@ -1,6 +1,8 @@
 # 五关：主题、配器与游戏状态
 
-玩法与事件以游戏 [关卡目录](../../../02_Prototype/AlchemyGodot/levels/catalog.tres) 和 [事件池](../../../02_Prototype/AlchemyGodot/scripts/world_events/catalog.gd) 为准。命名包含音频工作谱的曲名，不给关卡 UI 改名。只覆盖五个正式普通地区及首领，不包括剧情巡逻和无垠边野独立入口。
+**版本 V0.2**
+
+玩法与事件以游戏 [关卡目录](../../../../02_Prototype/AlchemyGodot/levels/catalog.tres) 和 [事件池](../../../../02_Prototype/AlchemyGodot/scripts/world_events/catalog.gd) 为准。命名包含音频工作谱的曲名，不给关卡 UI 改名。只覆盖五个正式普通地区及首领，不包括剧情巡逻和无垠边野独立入口。
 
 |关区 / 稳定 ID|主旋律、昼夜与空间|探索网格（48 kHz）|主要事件与战斗留位|
 |---|---|---:|---|
@@ -25,6 +27,6 @@
 - 普通区域同组以帧区间 `[0,end)`、BPM、拍号和相位标记联合判断。昼夜天气**整曲择一**；若以后采用 core + 分层，则不能叠响第二首完整曲。交战追加同网格威胁层，不能因随机 chunk、屏上有怪或每个状态 tick 重播；场景的战斗标志不是“正在交战”。参数持稳后同相位淡化约 0.8–2.5 s（首关独立候选 1.20 s），以接下来真实一拍/小节和听感为准。雾门跨场、短脱战与存档恢复不能伪造天气/播放头。
 - 音响优先保持真实危险、对话、受击清晰。音乐层 Boss > 有效交战与有效事件 > 探索。事件只在真正开打/开互动后进入，而非发现圆圈；事件收束取完成/失败/精通的真实结算，取消、死亡、退出也要关闭事件。掉落物多件不多次触发同一句。
 - 确认出战提交成功才奏出发，取消不响；发现 Boss 门仍保持探索；真实入场才换独立 Boss 节拍。精确区间不同的 Boss 和探索不用同秒强行同步。胜利和返村单发；卸载必须停旧声，防止两份主题重叠。
-- [实际时钟与切季](../../../02_Prototype/AlchemyGodot/scripts/hd_outdoor_rig.gd)／[天气实现](../../../02_Prototype/AlchemyGodot/scripts/hd_village_weather.gd)；技术候选提供现代路由设计，不代表正式版本已采用。新增天气音以实际发音分区覆盖：村庄河水/水车局部发声是另一条迭代，不用一条全图循环代替。
+- [实际时钟与切季](../../../../02_Prototype/AlchemyGodot/scripts/hd_outdoor_rig.gd)／[天气实现](../../../../02_Prototype/AlchemyGodot/scripts/hd_village_weather.gd)；技术候选提供现代路由设计，不代表正式版本已采用。新增天气音以实际发音分区覆盖：村庄河水/水车局部发声是另一条迭代，不用一条全图循环代替。
 
 参考 [暗黑 IV 官方声景制作](https://news.blizzard.com/en-us/article/23731236/diablo-iv-quarterly-updateoctober-2021) 的环境可辨度与实例优先、[PoE2 官方音效复盘](https://store.steampowered.com/news/app/2694490/view/521968650881597513) 的能力反馈，以及 [FixFox 作者复盘](https://www.gamedeveloper.com/game-platforms/7-ways-in-which-i-used-adaptive-music-to-make-fixfox-more-fun) 的按拍转场。参考的是方法，非音频素材或对商业项目内部实现的推断。
