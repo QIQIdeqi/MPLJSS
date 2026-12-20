@@ -1,4 +1,5 @@
 extends SceneTree
+const LEGACY := preload("res://tests/legacy_battle_fixture.gd")
 const P := preload("res://scripts/world_events/placement.gd")
 var checks := 0
 var failures := 0
@@ -13,7 +14,7 @@ func check(ok: bool, detail: String) -> void:
 		push_error(detail)
 
 func run() -> void:
-	var field: Node2D = (load("res://scenes/levels/greyford_01.tscn") as PackedScene).instantiate()
+	var field := LEGACY.make_legacy()
 	field.field_seed = 77
 	root.add_child(field)
 	current_scene = field

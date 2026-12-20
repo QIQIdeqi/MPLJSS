@@ -1,10 +1,13 @@
 [gd_scene format=3 uid="uid://d3vkhs76cgd0q"]
 
+[ext_resource type="Script" path="res://scripts/expedition_rebuild/campaign_field_v5.gd" id="v5"]
 [ext_resource type="PackedScene" uid="uid://bcudf4ax2kqpi" path="res://scenes/battle.tscn" id="base"]
 [ext_resource type="Resource" uid="uid://djnko1b7txmfv" path="res://levels/trade_road_02_layout.tres" id="layout"]
 [ext_resource type="Resource" uid="uid://ckyoil0srlck0" path="res://levels/trade_road_02_enemies.tres" id="waves"]
 
 [node name="TradeRoad02" unique_id=1386271424 instance=ExtResource("base")]
+script = ExtResource("v5")
+from_village_selection = true
 enemy_config = ExtResource("waves")
 level_id = &"trade_road_02"
 layout_preset = ExtResource("layout")

@@ -20,3 +20,8 @@
 - 来源：https://github.com/danjdewhurst/story-skills
 - 版本：0.24.1；固定提交 `87cb3894c73dd8deb1920ca04c213176bb4666fb`。
 24 个写作技能和参考文件已收进[原件压缩包](story-skills/story-skills-0.24.1.zip)，按需解压到独立工作目录使用。附[上游说明](story-skills/README.md)、[MIT 许可证](story-skills/LICENSE)和[初始安装清单](story-skills-install.json)。安装清单内的 `.agents` 路径记录原位置。
+
+## 0.2 五区体素制作
+
+- [区域体素工作流](installed/mpljss-voxel-region-kit/SKILL.md)：从确认过的二维设定开始，生产可复烘焙的体素 3D、Godot 模型和同源图标。
+- [五区体素场景模块](../05_Art/CampaignV5/README.md)：地标、边界与路缘生产/重建入口。事件道具配方独立，不能与通用场景模型混用。

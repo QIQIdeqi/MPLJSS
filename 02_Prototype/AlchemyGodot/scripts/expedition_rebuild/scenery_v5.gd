@@ -23,6 +23,17 @@ var _terrain_grid: Dictionary
 var _has_height := false
 var _origin := Vector2.ZERO
 var _biome := ""
+var _campaign := ""
+var _theme: Dictionary = {}
+var _campaign_posts := {}
+var _extra_posts: Array[Dictionary] = []
+
+func _campaign_id(role: String) -> String:
+	return "campaign_v5/" + _campaign + "/" + role
+
+func _voxel_mode() -> bool:
+	return not _theme.is_empty() or ART.enabled()
+
 var _chunk_seed := 0
 var _chunk_bounds := Rect2()
 var _watercourse: Array[Rect2] = []
@@ -108,7 +119,7 @@ static func prepare_ground(chunk: Dictionary, art_unit := 0.0) -> Dictionary:
 	if art_unit > 0.0:
 		data.surface = painter._surface_arrays(art_unit)
 		data.marks = painter._prepare_marks(art_unit)
-		data.boundary = VOXELS.prepare(chunk, data.wet, art_unit, data.paths) if ART.enabled() \
+		data.boundary = VOXELS.prepare(chunk, data.wet, art_unit, data.paths) if (ART.enabled() or PROPS.CATALOG.THEMES.has(String(chunk.get("campaign_region", "")))) \
 				else BOUNDARY.prepare(chunk, data.wet, art_unit)
 	return data
 
@@ -124,6 +135,8 @@ func _configure_chunk(chunk: Dictionary) -> bool:
 	_map = chunk
 	_terrain_grid = grid
 	_has_height = grid.has("height_px") and grid.height_px.size() == _cells.size()
+	_campaign = String(chunk.get("campaign_region", ""))
+	_theme = PROPS.CATALOG.THEMES.get(_campaign, {})
 	_biome = String(chunk.get("biome", "field"))
 	_chunk_seed = int(hash([chunk.get("seed", 0), Vector2i(_origin), _biome]))
 	_chunk_bounds = Rect2(Vector2.ZERO, Vector2(_grid) * _cell)
@@ -176,6 +189,8 @@ func paint_next() -> bool:
 			_prepared = {}
 		1:
 			_mount_boundary()
+			if not _theme.is_empty():
+				_plan_campaign_posts()
 		2:
 			var marks: Array = _map.get("terrain_marks", [])
 			if _mark_index < marks.size():
@@ -183,11 +198,18 @@ func paint_next() -> bool:
 				_prepared_marks.erase(_mark_index)
 				_mark_index += 1
 				return false
-			if ART.enabled() and _post_index < _boundary.posts.size():
+			if _voxel_mode() and _post_index < _boundary.posts.size():
 				var post: Dictionary = _boundary.posts[_post_index]
 				var size: Vector3 = post.size
-				if not post.has("shelf") or QUALITY.keep(post.shelf, QUALITY.current().ambient_density):
+				if not _theme.is_empty():
+					_paint_campaign_post(post, _post_index)
+				elif not post.has("shelf") or QUALITY.keep(post.shelf, QUALITY.current().ambient_density):
 					PROPS.mount(_host, (_host as PaintRoot).projection, post.model, post.at, size.y, post.yaw, size.x, size.z)
+				_post_index += 1
+				return false
+			if _post_index < _boundary.get("posts", []).size() + _extra_posts.size():
+				var offset := _post_index - int(_boundary.posts.size())
+				_paint_campaign_post(_extra_posts[offset], _post_index)
 				_post_index += 1
 				return false
 		3:
@@ -202,14 +224,17 @@ func paint_next() -> bool:
 			if not _paint_grove_batch():
 				return false
 		6:
-			if ART.enabled():
-				VOXELS.understory(_low_voxels, _boundary.clumps)
+			if _voxel_mode():
+				if _theme.is_empty():
+					VOXELS.understory(_low_voxels, _boundary.clumps)
+				else:
+					_campaign_verges()
 				VOXELS.shore(_low_voxels, _boundary.verge, _biome)
 				var world := _host.get_parent()
-				if world.has_method("register_surface_mesh") and world.get("landscape"):
+				if (_theme.is_empty() or _campaign == "greyford_01") and world.has_method("register_surface_mesh") and world.get("landscape"):
 					var area := Rect2(_origin * _unit, _chunk_bounds.size * _unit)
 					world.landscape.add_wild_grass(_host, area,
-							VOXELS.grass_floor.bind(_terrain_grid, _wet, _paint_path, _unit), _chunk_seed)
+							VOXELS.grass_floor.bind(_terrain_grid, _wet, _paint_path, _unit), _chunk_seed, _campaign == "greyford_01")
 			else:
 				_scatter_low_cover()
 			if not _low_voxels.is_empty():
@@ -282,7 +307,7 @@ func _ground_arrays() -> Dictionary:
 				var r := ((Vector2(x+.5,y+.5)-center)/radii).length()
 				if r < 1.2:
 					pixels[idx*4] = roundi(lerpf(130.0,124.0,smoothstep(.45,1.2,r)))
-	if ART.enabled() and _map.get("major_event", false) and not _map.sites.is_empty():
+	if _voxel_mode() and _map.get("major_event", false) and not _map.sites.is_empty():
 		_court_floor(pixels, _map.sites[0])
 	var cut := PackedByteArray()
 	if _map.get("canyon", false):
@@ -462,7 +487,7 @@ func _surface_arrays(unit: float) -> Array:
 
 
 func _terrain_surface(cartography: ImageTexture, arrays: Array, cells: PackedByteArray) -> void:
-	var voxels := ART.enabled()
+	var voxels := _voxel_mode()
 	if not voxels and _chunk_shader == null:
 		_chunk_shader = Shader.new()
 		_chunk_shader.code = _ground_shader_source()
@@ -482,6 +507,7 @@ func _terrain_surface(cartography: ImageTexture, arrays: Array, cells: PackedByt
 		mat.set_shader_parameter("chasm", ImageTexture.create_from_image(cut))
 	mat.set_shader_parameter("cartography", cartography)
 	if voxels:
+		mat.set_shader_parameter("campaign_surface", float(_theme.get("surface", -1)))
 		mat.set_shader_parameter("ford_along_z", _map.get("bridge_axis", Vector2i.RIGHT) == Vector2i.DOWN)
 		if _map.get("major_event",false) and not _map.sites.is_empty():
 			mat.set_shader_parameter("courts",_court_sockets(_map.sites[0]))
@@ -693,7 +719,10 @@ func _paint_mark(world_mark: Dictionary, index: int) -> void:
 	var main: Vector2 = mark.center
 	var k := String(mark.get("kind", ""))
 	if k in ["giant_tree","giant_oak"]:
-		if ART.enabled():
+		if _voxel_mode():
+			if not _theme.is_empty() and _campaign != "greyford_01":
+				# Tall campaign silhouettes use levelled, sealed shelves below.
+				return
 			var size: Vector2 = mark.bounds.size * _unit
 			var elder := PROPS.mount(_host, (_host as PaintRoot).projection, "regions/elder",
 					_at(main, 0.0), 4.62 * _unit / 0.01, 0.0, size.x * 1.08, size.y * 1.12)
@@ -729,7 +758,7 @@ func _paint_mark(world_mark: Dictionary, index: int) -> void:
 
 
 func _card(at: Vector2, texture: Texture2D, height: float, tint: Color) -> void:
-	if ART.enabled():
+	if _voxel_mode():
 		_voxel_at(at, texture, height)
 		return
 	super._card(at, texture, height, tint)
@@ -749,6 +778,8 @@ func _voxel_at(at: Vector2, texture: Texture2D, height: float) -> void:
 		# Only the low meadow understory may occupy a walkable cell.
 		if texture == BUSH and _wet[index] < 0.20:
 			var low: String = ["common/flowers", "common/bush", "common/foxglove"][(key >> 7) % 3]
+			if not _theme.is_empty():
+				low = _theme.bush[key % _theme.bush.size()]
 			PROPS.collect(_low_voxels, low, pos, minf(0.235, height * 0.54), yaw)
 		return
 	# Groves already participate in site selection. A separate terrain mark
@@ -779,8 +810,102 @@ func _voxel_at(at: Vector2, texture: Texture2D, height: float) -> void:
 		id = "common/pine_b"
 	elif texture == OAK:
 		id = "common/oak"
+	if not _theme.is_empty():
+		var bank: Array = _theme.bush if texture == BUSH else _theme.oak
+		id = bank[key % bank.size()]
+		if _campaign == "capital_05" and texture != BUSH:
+			# Formal piers and lamps replace the wild conifer canopy.
+			id = _theme.marker if (key & 3) else "regions/stele"
+			height = clampf(height, 0.62, 1.22)
 	PROPS.mount(_host, (_host as PaintRoot).projection, id, pos, height, yaw)
 
+
+# Reuse the sealed, levelled outpost sockets, ordered from the arrival route.
+# Some layouts have few shelves. Fill missing roles only on flat, dry, sealed
+# terrain (including the footprint corners), never by enlarging the collision.
+func _plan_campaign_posts() -> void:
+	var start: Vector2 = _map.start - _origin
+	var indices := []
+	for i in _boundary.posts.size():
+		var p: Vector3 = _boundary.posts[i].at
+		if _campaign_clear(Vector2(p.x, p.z) / _unit):
+			indices.append(i)
+	indices.sort_custom(func(a: int, b: int) -> bool:
+		var pa: Vector3 = _boundary.posts[a].at
+		var pb: Vector3 = _boundary.posts[b].at
+		return (Vector2(pa.x,pa.z)/_unit).distance_squared_to(start) < (Vector2(pb.x,pb.z)/_unit).distance_squared_to(start))
+	for role: String in ["landmark", "boundary"]:
+		if not indices.is_empty():
+			_campaign_posts[indices.pop_front()] = role
+			continue
+		var best := INF
+		var target := {}
+		for z in range(3, _grid.y-3, 2):
+			for x in range(3, _grid.x-3, 2):
+				var local := (Vector2(x,z)+Vector2.ONE*0.5)*_cell
+				var dist := local.distance_squared_to(start)
+				if dist >= best or not _occupied_for_art(local, 42) or not _campaign_clear(local):
+					continue
+				var n := x+z*_grid.x
+				var levels: PackedFloat32Array = _boundary.levels
+				var flat := true
+				for dz in range(-1,2):
+					for dx in range(-1,2):
+						var j := n + dx + dz*_grid.x
+						if _cells[j] or _wet[j] > 0.12 or absf(levels[j]-levels[n]) > 0.10:
+							flat = false
+				for other: Dictionary in _extra_posts + _boundary.posts:
+					var op: Vector3 = other.at
+					if local.distance_to(Vector2(op.x,op.z)/_unit) < 145:
+						flat = false
+				if flat:
+					best = dist
+					target = {"at":Vector3(local.x*_unit, levels[n]-0.012, local.y*_unit), "yaw":0.0}
+		if not target.is_empty():
+			_campaign_posts[_boundary.posts.size()+_extra_posts.size()] = role
+			_extra_posts.append(target)
+
+func _campaign_clear(local: Vector2) -> bool:
+	var p := local + _origin
+	if p.distance_to(_map.start) < 76:
+		return false
+	for site: Dictionary in _map.sites:
+		if p.distance_to(site.position) < 100: return false
+		for pad: Vector2 in site.get("placements", []):
+			if p.distance_to(pad) < 82: return false
+	return true
+
+func _paint_campaign_post(post: Dictionary, i: int) -> void:
+	var at: Vector3 = post.at
+	if not _campaign_clear(Vector2(at.x,at.z)/_unit): return
+	var role: String = _campaign_posts.get(i, "")
+	if role.is_empty() and post.has("shelf") and not QUALITY.keep(post.shelf, QUALITY.current().ambient_density): return
+	var id: String
+	var height: float
+	if not role.is_empty():
+		id = _campaign_id(role)
+		height = 1.24 if role == "landmark" else 0.56
+	elif i % 3 == 0:
+		id = _campaign_id("boundary")
+		height = 0.54
+	else:
+		id = _theme.stands[i % _theme.stands.size()][0] if i % 3 == 1 else _theme.marker
+		height = 1.01 if i % 3 == 1 else 0.82
+	var ext := PROPS.VOX.mesh(id).get_aabb().size
+	# Preserve the authored proportions while fitting the levelled footprint.
+	var safe_height := minf(height, 0.90 * ext.y / maxf(maxf(ext.x,ext.z),0.001))
+	PROPS.mount(_host, (_host as PaintRoot).projection, id, at, safe_height, post.yaw)
+
+func _campaign_verges() -> void:
+	var data: PackedVector3Array = _boundary.clumps
+	for i in range(0,data.size(),2):
+		var at := data[i]
+		if not _campaign_clear(Vector2(at.x,at.z)/_unit): continue
+		if not QUALITY.keep(hash(at), QUALITY.current().ambient_density): continue
+		var style := data[i+1]
+		var j := int(i / 2)
+		var id: String = _campaign_id("verge") if j % 4 == 0 else _theme.verge[j % _theme.verge.size()]
+		PROPS.collect(_low_voxels, id, at, style.y, style.z)
 
 func _occupied_for_art(p: Vector2, radius: float) -> bool:
 	if not _chunk_bounds.grow(-radius - 12.0).has_point(p) or _at_is_open(p) or _at_is_wet(p):
@@ -800,7 +925,7 @@ func _paint_plain_prop(prop: Dictionary) -> void:
 	var footprint: Vector2 = prop.bounds.size * _unit
 	var dimensions := Vector2(footprint.y,footprint.x) if prop.vertical else footprint
 	var floor_at := func(x: float, z: float) -> float: return _base_offset(anchor,x,z)
-	if ART.enabled() and VOXELS.trail(anchor, (_host as PaintRoot).projection, prop.kind,
+	if _voxel_mode() and VOXELS.trail(anchor, (_host as PaintRoot).projection, prop.kind,
 			dimensions, floor_at, PROPS.CATALOG.stamp(_chunk_seed, prop.center, prop.kind)):
 		return
 	TRAIL_PAINT.new().paint(anchor, (_host as PaintRoot).projection, prop.kind,
@@ -848,7 +973,7 @@ func _mount_boundary() -> void:
 	# Neighbours arrive prebuilt by ChunkJob. Only the synchronous entry
 	# path (or an unprepared diagnostic chunk) computes a surface here.
 	var paint_root := _host as PaintRoot
-	if ART.enabled():
+	if _voxel_mode():
 		if _boundary.is_empty():
 			_boundary = VOXELS.prepare(_map, _wet, _unit, _paint_path)
 		paint_root.relief_material = RELIEF.mount(_host, _boundary, paint_root.projection.occluded_coverage)
@@ -878,7 +1003,7 @@ func _paint_grove_batch() -> bool:
 		var style := groves[_grove_index + 1]
 		var pine: Texture2D = [PINE_A,PINE_B,PINE_C][int(style.y)]
 		var tint := Color("#a6b594").lerp(Color("#839871"), style.z)
-		if ART.enabled():
+		if _voxel_mode():
 			# The legacy projection uses cell corners. Centre the voxel roots
 			# on the exact supporting rock to avoid floating over the next step.
 			var centre := Vector2(foot.x, foot.z) / _unit + Vector2.ONE * _cell * 0.5
@@ -1092,7 +1217,7 @@ func _add_survey_gate(gate: Dictionary) -> void:
 		return
 	# The runtime owns gate presence, physics and interaction. Art simply
 	# reads its fixed placement so no other template acquires a gate by RNG.
-	if ART.enabled():
+	if _voxel_mode():
 		var arch := PROPS.mount(_host, (_host as PaintRoot).projection, "regions/gate", _at(arrival, 0.0), 1.46)
 		arch.name = "Outline_v5_boss"
 		return

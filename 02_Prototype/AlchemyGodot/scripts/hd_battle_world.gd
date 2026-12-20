@@ -23,6 +23,8 @@ const SIMPLE_FAMILY_FX := preload("res://scripts/simple_family_fx.gd")
 const COMBO_FX_DATA := preload("res://scripts/combo_fx_composition.gd")
 const COMBO_FX_WORLD := preload("res://scripts/combo_fx_world.gd")
 const SPLIT_ALCHEMY_FX := preload("res://scripts/split_alchemy_fx.gd")
+const WORLD_PROJECTION := preload("res://scripts/projected_scenery/world_projection.gd")
+const VOXEL_PROP := preload("res://scripts/hd2d/voxel.gd")
 const FLOAT_TEXT := preload("res://scripts/fx/combat_float_text.gd")
 const UNITS_PER_PIXEL := 0.01
 const EVENT_RING_HEIGHT := 0.012
@@ -66,6 +68,9 @@ var event_ground_active := false
 var _previous_event_rings: Array[Dictionary] = []
 var tracked_projectiles: Array[Dictionary] = []
 var damage_numbers: Array[Label3D] = []
+var _region_site: Node3D
+var _region_site_projection := WORLD_PROJECTION.new()
+var _region_site_id: StringName
 var _damage_serial := 0
 var _hit_burst_frame := -1
 var _hit_bursts := 0
@@ -507,6 +512,11 @@ func update_view(delta: float) -> void:
 	if battle_accents:
 		battle_accents.begin_view(camera.global_basis, delta if advancing else 0.0)
 	update_actor_cards()
+	if is_instance_valid(_region_site):
+		# Cast from the camera's rendered transform, including view shake.
+		# The shared occlusion path tests depth and actual occupied voxels;
+		# merely standing near an event is not a fade trigger.
+		_region_site_projection.update(camera.get_camera_transform().origin, player_at, 0.64, delta)
 	if battle_accents:
 		if is_instance_valid(field.boss) and not field.boss.dying:
 			for shot: Dictionary in field.boss.shots:
@@ -539,7 +549,11 @@ func update_actor_cards() -> void:
 	if gather and gather.witness and gather.witness.sprite.visible:
 		var actor:Sprite2D=gather.witness.sprite
 		update_card(actor,actor.position,live)
-	if field.world_events and is_instance_valid(field.world_events.objective_art):
+	var region_prop_active := _sync_region_event_site()
+	if region_prop_active and is_instance_valid(field.world_events.objective_art):
+		field.world_events.objective_art.visibility_layer = SOURCE_HIDDEN_LAYER
+		landscape.clear_objective()
+	elif field.world_events and is_instance_valid(field.world_events.objective_art):
 		var objective: Sprite2D = field.world_events.objective_art
 		if LANDSCAPE.ART.enabled():
 			objective.visibility_layer = SOURCE_HIDDEN_LAYER
@@ -585,6 +599,32 @@ func update_actor_cards() -> void:
 			else:
 				card.queue_free()
 
+
+## One actual terrain-height mesh shared by the offer and encounter (including defense).
+func _sync_region_event_site() -> bool:
+	if not field.world_events or not field.world_events.region_prop_visible():
+		if is_instance_valid(_region_site): _region_site.hide()
+		return false
+	var key := StringName(field.level_id)
+	if _region_site_id != key:
+		_region_site_id = key
+		if is_instance_valid(_region_site):
+			_region_site_projection.remove_scope(_region_site)
+			_region_site.queue_free()
+		_region_site = null
+		var id := "campaign_v5/%s/event" % key
+		if ResourceLoader.exists("res://art/hd2d/models/" + id + ".res"):
+			_region_site = Node3D.new()
+			_region_site.name = "RegionalEventOccluder"
+			add_child(_region_site)
+			var mesh := VOXEL_PROP.create(id)
+			mesh.name = "RegionalEventSite"
+			_region_site.add_child(mesh)
+			_region_site_projection.register_mesh_group(_region_site, VOXEL_PROP.FADE)
+	if not is_instance_valid(_region_site): return false
+	_region_site.position = surface_at(field.world_events.center)
+	_region_site.show()
+	return true
 
 func _update_loot_cards(live: Dictionary[int, bool]) -> void:
 	# Test the actual current camera, not gameplay distance. An aura, a

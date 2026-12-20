@@ -11,6 +11,7 @@ uniform bool canyon = false;
 uniform bool ford_along_z = false;
 uniform vec2 field_size;
 uniform vec2 chunk_origin;
+uniform float campaign_surface = -1.0;
 uniform float wild_look = 0.0;
 uniform vec3 courts[4];
 varying vec3 world;
@@ -155,6 +156,34 @@ void fragment() {
 		surface *= 1.0 - rut * (0.09 + 0.13 * stain);
 	} else {
 		surface = mix(surface,stone,mask.g*0.91);
+	}
+	// Route dressing operates in continuous world space; the navigation, court,
+	// wet-bank, plank and cliff masks retain their normal priority and extent.
+	if (campaign_surface >= 0.0) {
+		if (campaign_surface < 0.5) {
+			// Quiet dry meadow in the first campaign region only. Preserve the marked
+			// road, paving, wet ground and cliffs; world-space stain keeps chunk seams stable.
+			float pasture = (1.0-path)*(1.0-mask.g)*(1.0-shore)*walk;
+			float patch_value = 0.87 + 0.19*stain + 0.035*(grain-0.5);
+			surface = mix(surface,vec3(0.58,0.61,0.39)*patch_value,pasture*0.64);
+			// Harvest paths: parallel stubble in amber patches off the lane.
+			float stubble = smoothstep(0.73,0.96,fract(p.x*3.3+p.y*0.6)) * smoothstep(0.45,0.68,stain);
+			surface = mix(surface,vec3(0.63,0.53,0.29),stubble*0.37*(1.0-path)*walk*detail);
+		} else if (campaign_surface < 1.5) {
+			float rut = 1.0 - smoothstep(0.04,0.14,abs(mask.b-0.54));
+			surface = mix(surface,worn_earth(p,vec3(0.56,0.39,0.27),stain,grain,detail)*(1.0-rut*0.24),walk*(0.24+0.73*path));
+		} else if (campaign_surface < 2.5) {
+			vec2 diag = vec2(p.x+p.y,p.y-p.x)*0.7071;
+			vec3 tile = dressed_stone(diag,vec2(0.32,0.26),vec3(0.61,0.50,0.46),stain*0.42,detail);
+			surface = mix(surface,tile,max(path,mask.g)*walk*0.92);
+		} else if (campaign_surface < 3.5) {
+			vec3 slab = dressed_stone(p.yx,vec2(0.67,0.23),vec3(0.50,0.53,0.58),stain*0.50,detail);
+			surface = mix(surface,slab,walk*(0.17+0.78*max(path,mask.g)));
+		} else {
+			vec3 square = dressed_stone(p,vec2(0.43,0.32),vec3(0.51,0.55,0.59),stain*0.43,detail);
+			vec3 street = dressed_stone(p.yx,vec2(0.22,0.12),vec3(0.42,0.47,0.52),stain*0.42,detail);
+			surface = mix(surface,mix(square,street,path),walk*0.91);
+		}
 	}
 	float step_band = 1.0-smoothstep(0.03,0.16,fract(world.y * 6.0 + grain * 0.035));
 	float tread = smoothstep(0.008,0.032,slope) * path * interior;

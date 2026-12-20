@@ -107,7 +107,7 @@ func exercise(kind: int, key: Vector2i) -> void:
 	press_f()
 	check(w.state==w.State.ACTIVE and w.interaction.is_empty(),"F activates same site without channel")
 	if w.state!=w.State.ACTIVE: return
-	check(w.mastery_limit()==(115 if kind==C.Kind.SECTORS else 90) and w.active_limit()==(185 if kind==C.Kind.SECTORS else 155),"major event-only enlarged timers")
+	check(w.mastery_limit()>=24 and w.mastery_limit()<=32 and w.active_limit()>=w.mastery_limit()+9 and w.active_limit()<=52,"major routes target half a minute with recovery headroom")
 	if kind==C.Kind.SECTORS:
 		check(w.targets==site.placements and w.active_objective_markers().size()==3,"generated districts used directly on map and in gameplay")
 		for i in [2,0,1]:
@@ -119,17 +119,25 @@ func exercise(kind: int, key: Vector2i) -> void:
 			if i!=1: check(w.state==w.State.ACTIVE and w.done[i],"partial clear doesn't complete the event")
 	else:
 		var spawns: Array[Dictionary] = w.mobs("support")
-		check(not w.mobs("elite").is_empty() and spawns.size()>=6,"existing leader and three reserve squads generated in real field")
+		check(w.mobs("elite").is_empty() and spawns.size()>=6,"three reserve squads screen the real leader")
 		var origins: Dictionary={}
 		for e: Dictionary in spawns:
 			origins[e.event_sector]=true
 			check(e.body.position.distance_to(site.placements[e.event_sector])<350.0,"reserve spawned near its dedicated position")
 		check(origins.size()==3 and w.active_objective_markers().size()==3,"three readable relief positions")
-		w.tick(32.1)
+		for e:Dictionary in spawns.duplicate():
+			if e.event_sector==0: f.damage_enemy(e,99999)
+		w.tick(.05)
+		check(w.mobs("elite").is_empty(),"one sector alone cannot skip the objective")
+		for e:Dictionary in w.mobs("support").duplicate():
+			if e.event_sector==1: f.damage_enemy(e,99999)
+		w.tick(.05)
+		check(w.mobs("elite").size()==1 and w.active_objective_markers().size()==1,"two real squads draw the leader; the third can still empower")
+		w.tick(w.support_charge_delay(true)+.05)
 		check(w.buffs==1,"living reserves grant actual buff")
 		for e: Dictionary in w.mobs("support").duplicate():
 			f.damage_enemy(e,99999)
-		w.tick(18.1)
+		w.tick(w.support_charge_delay(false)+.05)
 		check(w.buffs==1,"clearing reserves prevents the next enhancement")
 		for e: Dictionary in w.mobs("elite").duplicate():
 			f.damage_enemy(e,99999)

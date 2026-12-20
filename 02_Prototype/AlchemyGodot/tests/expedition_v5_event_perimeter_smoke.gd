@@ -39,7 +39,9 @@ func run() -> void:
 	field.set_physics_process(false)
 	field.stage_active = true
 	events = field.world_events
-	check(is_equal_approx(LEGACY_EVENTS.new()._defense_damage_scale(), LEGACY_PRESSURE.RAIDER_STRIKE_SCALE),
+	var campaign:=LEGACY_EVENTS.new()
+	campaign.field=field
+	check(is_equal_approx(campaign._defense_damage_scale(), LEGACY_PRESSURE.RAIDER_STRIKE_SCALE),
 		"old campaign scenes still use original guardian durability")
 	var seen := {}
 	for key: Vector2i in SLOTS:
@@ -64,7 +66,7 @@ func run() -> void:
 				field.player.position = events.targets[0]
 				events.tick(0.20)
 			elif kind == C.Kind.ALTARS:
-				check(events.mobs("sentry").size() == 6 and not events.elite_live, "altar begins with distinct sentries before its central elite")
+				check(events.mobs("sentry").size() == events.pressure_budget.altar_sentries and not events.elite_live, "altar begins with distinct sentries before its central elite")
 				for target: Vector2 in events.targets:
 					field.player.position = target
 					press_f()
@@ -109,7 +111,12 @@ func sample_pack(kind: int, group: Array[Dictionary], origin: Vector2) -> void:
 	check(valid and dispersed, "all outer points have traversable lanes, grace/ownership, and no duplicate overlap: " + C.TITLES[kind])
 	var average := distance_sum / maxi(1, samples)
 	var old: float = BASELINE.get(kind, 150.0)
-	check(average >= old + 25.0, "initial mean extends beyond tested baseline: " + C.TITLES[kind])
+	if kind==C.Kind.SECTORS and events._is_major():
+		# Districts were brought closer as deliberate pace design. Their own
+		# expansive rally pads, traversable lanes and outer footprint remain.
+		check(average>550.0 and group.all(func(e):return e.body.position.distance_to(e.event_anchor)<=355.0 and e.body.position.distance_to(e.event_anchor)>75.0),"major garrisons originate on a distinct outer pad near their actual objective")
+	else:
+		check(average >= old + 25.0, "initial mean extends beyond tested baseline: " + C.TITLES[kind])
 	print("%s: %d monsters; average %.1f logical px from event center (old reference %.1f)" % [C.TITLES[kind], group.size(), average, old])
 
 
@@ -132,17 +139,22 @@ func verify_puzzle(at: Vector2) -> void:
 		events.tick(2.9)
 		check(events.state == events.State.ACTIVE and not events.interaction.is_empty(), "mechanism still requires full channel time")
 		events.tick(0.11)
+	check(events.state==events.State.ACTIVE and events._awaiting_deposit,"three findings need one hand-in, not a fourth switch")
+	field.player.position=at
+	events.tick(2.9)
+	check(events.state==events.State.ACTIVE and events.interaction.get("action","")=="report","stationary return puts the visible report channel on the original marker")
+	events.tick(.11)
 	check(events.state == events.State.RESULT and events.mobs().is_empty(),
-		"three activations finish without killing a single optional patrol member")
+		"three activations and hand-in finish without killing a single optional patrol member")
 
 
 func verify_guardian(at: Vector2) -> void:
-	check(is_equal_approx(events._defense_damage_scale(), LEGACY_PRESSURE.RAIDER_STRIKE_SCALE / 2.0),
-		"exactly twice the effective shield against identical raiders")
-	events.hit_objective(120.0, Vector2.LEFT)
+	check(is_equal_approx(events._defense_damage_scale(), LEGACY_PRESSURE.RAIDER_STRIKE_SCALE / 3.0),
+		"exactly three times the effective shield against identical raiders")
+	events.hit_objective(180.0, Vector2.LEFT)
 	check(is_equal_approx(events.objective_hp, 74.8) and events.mastery(),
 		"HUD remains normalized to percent, above the unchanged seventy-percent mastery threshold")
-	events.hit_objective(30.0, Vector2.LEFT)
+	events.hit_objective(45.0, Vector2.LEFT)
 	check(is_equal_approx(events.objective_hp, 68.5) and not events.mastery(),
 		"crossing the original percentage threshold only removes mastery")
 	events.tick(8.01)

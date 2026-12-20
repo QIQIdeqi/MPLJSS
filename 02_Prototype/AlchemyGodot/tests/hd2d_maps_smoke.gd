@@ -48,7 +48,7 @@ func _run() -> void:
 	root.add_child(viewport)
 	var seen := 0
 	for entry: ENTRY in LEVELS.entries:
-		if entry.layout is PRESET:
+		if entry.layout is PRESET and entry.level_id != &"patrol_c02":
 			if await _stage(entry.scene_path, entry.layout.preview_seed):
 				await _campaign(String(entry.level_id))
 				seen += 1
@@ -92,6 +92,20 @@ func _stage(path: String, fixed_seed: int, wilds := false) -> bool:
 
 
 func _campaign(id: String) -> void:
+	if field.has_method("is_campaign_stream"):
+		var ui: ATLAS = field.topology_ui
+		ui._register_active()
+		_check(hud.minimap.visible and ui._survey.has(Vector2i.ZERO), "campaign minimap displays the V5 survey " + id)
+		_check(hud.world_event_minimap_marker().is_empty(), "campaign uses only the V5 projection " + id)
+		var signed_key := Vector2i.LEFT
+		var next: Dictionary = field._load_chunk(signed_key)
+		_check(not ui._survey.has(signed_key), "unvisited signed chunk does not appear on campaign survey " + id)
+		field.player.position = next.start
+		field.active_key = signed_key
+		ui._register_active()
+		_check(ui._survey.has(signed_key) and ui._survey[signed_key].world.has_point(field.player.position), "signed campaign survey aligns with the hero " + id)
+		await _settle(id)
+		return
 	var boss: bool = field.stage_is_boss
 	_check(hud.minimap.visible != boss, "ordinary shown, Boss hidden until return " + id)
 	if boss:

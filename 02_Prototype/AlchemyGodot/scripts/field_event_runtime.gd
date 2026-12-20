@@ -26,6 +26,8 @@ var ink: Node2D
 var quick_ink: Node2D
 var _quick_card := StyleBoxFlat.new()
 var result_hide_at_ms := 0
+var campaign_stream := false
+var start_chunk_loaded := false
 var charging := false
 var progress_s := 0.0
 var unloaded_frame := -1
@@ -35,6 +37,7 @@ var damage_reset_tween: Tween
 
 func setup(source: Node2D) -> void:
 	field = source
+	campaign_stream = field.has_method("is_campaign_stream")
 	ink = Node2D.new()
 	ink.name = "QuickAlchemyChargeGround"
 	# Leave the world-event hints under this effect, and still draw the effect below the actors.
@@ -56,9 +59,11 @@ func setup(source: Node2D) -> void:
 
 func sync() -> void:
 	var point: Vector2 = points.get(QUICK_POINT, Vector2.INF)
-	if quick_ink.visible and field.infinite_layout.active_chunks.has(Vector2i.ZERO):
+	var resident: Dictionary = field.chunks if campaign_stream else field.infinite_layout.active_chunks
+	start_chunk_loaded = resident.has(Vector2i.ZERO)
+	if quick_ink.visible and start_chunk_loaded:
 		if not point.is_finite():
-			point = find_point(field.infinite_layout.active_chunks[Vector2i.ZERO])
+			point = _campaign_point(resident[Vector2i.ZERO]) if campaign_stream else find_point(resident[Vector2i.ZERO])
 		if point.is_finite():
 			points[QUICK_POINT] = point
 	else:
@@ -68,6 +73,25 @@ func sync() -> void:
 		points.clear()
 	ink.queue_redraw()
 	quick_ink.queue_redraw()
+
+## Prefer a visible, traversable approach from spawn, outside event centres.
+## Fallback rings stay in the resident starter chunk, independently of load order.
+func _campaign_point(chunk: Dictionary) -> Vector2:
+	var start: Vector2 = field.spawn_position
+	var seeded := RandomNumberGenerator.new()
+	seeded.seed = int(chunk.seed)
+	var phase := seeded.randf() * TAU
+	var valid_bounds: Rect2 = chunk.bounds.grow(-RADIUS)
+	for radius in [480.0, 380.0, 580.0, 280.0, 180.0, 96.0, 48.0, 0.0]:
+		for ray in 48:
+			var there := start + Vector2.from_angle(phase + TAU * ray / 48.0) * float(radius)
+			if not valid_bounds.has_point(there) or not field.lab_can_walk(there, 22.0):
+				continue
+			if chunk.sites.any(func(site: Dictionary) -> bool: return there.distance_to(site.position) < RADIUS + 70.0):
+				continue
+			if field._clip_line(start, there, 14.0).distance_squared_to(there) <= 0.04:
+				return there
+	return Vector2.INF
 
 func find_point(layout: Dictionary) -> Vector2:
 	var bounds: Rect2 = layout.bounds.grow(-RADIUS)
@@ -113,6 +137,8 @@ func set_damage_reset_strength(value: float) -> void:
 	ink.queue_redraw()
 
 func tick_charge(delta: float, hp_lost: bool) -> void:
+	if campaign_stream and start_chunk_loaded != field.chunks.has(Vector2i.ZERO):
+		sync()
 	quick_ink.queue_redraw()
 	if Engine.get_physics_frames() == unloaded_frame or not points.has(QUICK_POINT):
 		return

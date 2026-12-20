@@ -1,0 +1,18 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+greyford_01/landmark bounds=(1.066, 1.804, 0.82) tris=2350 solid=5785
+greyford_01/boundary bounds=(1.0, 0.52, 0.16) tris=1464 solid=354
+greyford_01/verge bounds=(0.168, 0.182, 0.126) tris=526 solid=97
+trade_road_02/landmark bounds=(0.968, 1.584, 0.836) tris=3230 solid=3977
+trade_road_02/boundary bounds=(0.984, 0.533, 0.369) tris=582 solid=1109
+trade_road_02/verge bounds=(0.208, 0.048, 0.16) tris=230 solid=63
+manor_03/landmark bounds=(0.805, 1.435, 0.805) tris=2740 solid=6975
+manor_03/boundary bounds=(1.107, 0.861, 0.369) tris=1100 solid=1226
+manor_03/verge bounds=(0.208, 0.08, 0.112) tris=328 solid=47
+pilgrimage_04/landmark bounds=(1.08, 1.845, 0.855) tris=2062 solid=5153
+pilgrimage_04/boundary bounds=(1.04, 0.44, 0.28) tris=292 solid=1245
+pilgrimage_04/verge bounds=(0.204, 0.187, 0.187) tris=368 solid=579
+capital_05/landmark bounds=(0.924, 1.806, 0.798) tris=2266 solid=4982
+capital_05/boundary bounds=(1.04, 0.6, 0.48) tris=786 solid=1528
+capital_05/verge bounds=(0.176, 0.096, 0.192) tris=190 solid=141
+CAMPAIGN_NATIVE_READBACK_PASS 15

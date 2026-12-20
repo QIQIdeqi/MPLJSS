@@ -1,4 +1,5 @@
 extends SceneTree
+const LEGACY := preload("res://tests/legacy_battle_fixture.gd")
 ## Reward visuals and real field drops. Use --migration-test to avoid regular saves.
 const C := preload("res://scripts/world_events/catalog.gd")
 const PLACEMENT := preload("res://scripts/world_events/placement.gd")
@@ -19,7 +20,7 @@ func _run() -> void:
 	quit(0 if failures == 0 else 1)
 
 func _case(mastered: bool, failed_event: bool) -> void:
-	var field: Node2D = (load("res://scenes/levels/greyford_01.tscn") as PackedScene).instantiate()
+	var field := LEGACY.make_legacy()
 	field.field_seed = 49107
 	field.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(field)

@@ -9,6 +9,9 @@ const DARK := Color("#281e1a")
 const LOCAL_MARK_HEIGHT := 30.0
 var runtime: RefCounted
 var _was_drawing := false
+var _region_prop: Sprite2D
+var _region_texture: Texture2D
+var _region_sprite_id: StringName
 var world_ink: Node2D
 var hint_ink: Node2D
 var event_tracker: Control
@@ -95,6 +98,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	var drawing := can_paint()
+	_update_region_sprite()
 	if drawing and not preload("res://scripts/settings/graphics.gd").workshop_low_flash(get_node_or_null("/root/GameSettings")):
 		_mist_time+=_delta
 	_update_event_tracker(drawing)
@@ -109,6 +113,29 @@ func _process(_delta: float) -> void:
 		world_ink.queue_redraw()
 		hint_ink.queue_redraw()
 	_was_drawing = drawing
+
+## Flat renderer only: inverse projection is unnecessary for a proper world prop.
+func _update_region_sprite() -> void:
+	var field: Node2D = runtime.field
+	if is_instance_valid(field.hd_view) or not runtime.region_prop_visible():
+		if is_instance_valid(_region_prop): _region_prop.hide()
+		return
+	var key := StringName(field.level_id)
+	if _region_sprite_id != key:
+		_region_sprite_id = key
+		var path := "res://art/world_event_sites/%s.png" % key
+		_region_texture = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	if _region_texture == null:
+		return
+	if not is_instance_valid(_region_prop):
+		_region_prop = field.make_sprite(_region_texture, runtime.center, Vector2(48,48), 44.0 / 96.0)
+		_region_prop.name = "RegionalEventSite"
+		_region_prop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_region_prop.texture = _region_texture
+	_region_prop.position = runtime.center
+	_region_prop.show()
+	if is_instance_valid(runtime.objective_art):
+		runtime.objective_art.hide()
 
 func can_paint() -> bool:
 	var field: Node2D = runtime.field
@@ -223,10 +250,14 @@ func _update_event_tracker(drawing: bool) -> void:
 			event_tracker.set("content_origin", origin)
 	var title: String = runtime.name_for_site()
 	var identity := "world-event:%d" % runtime.next_instance
+	var page: Array = runtime.region_incident()
 	if runtime.state == runtime.State.RESULT:
 		var lines: PackedStringArray = str(runtime.result).split(" · ", true, 1)
 		var result_detail := lines[1] if lines.size() > 1 else ""
-		event_tracker.call("present", title, lines[0], identity + ":result", false, result_detail)
+		var epilogue := ""
+		if not page.is_empty():
+			epilogue = page[2] if lines[0] in ["事件完成", "精通达成"] else runtime.RegionStories.failure(runtime.field.level_id, lines[0])
+		event_tracker.call("present", title, lines[0], identity + ":result", false, result_detail, epilogue)
 		return
 	var objective: String = runtime.objective()
 	var detail: String = runtime.hard_timer_label()
@@ -235,6 +266,11 @@ func _update_event_tracker(drawing: bool) -> void:
 		detail += "   ·   耐久 %d%%   ·   坚守 %d 秒" % [ceili(runtime.objective_hp),
 			ceili(maxf(0.0, runtime.DEFEND_TIME - runtime.elapsed))]
 		objective = "守护药箱，优先拦截袭击者" if runtime.field.level_id==&"trade_road_02" else "守住物资"
+	# Give the opening one short, actionable sentence, then yield to the live counters.
+	if not page.is_empty() and runtime.elapsed < 3.0 and runtime.assay.is_empty():
+		objective = page[1]
+	elif not page.is_empty() and runtime.kind == runtime.C.Kind.DEFEND:
+		objective = "守住%s，拦截靠近的魔物" % runtime.RegionStories.OBJECTS[runtime.field.level_id]
 	if not runtime.assay.is_empty():
 		title+=" · "+str(runtime.assay.title)
 	event_tracker.call("present", title, objective, identity, false, detail, runtime.mastery_label())

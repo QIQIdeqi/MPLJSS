@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-20 -3 40 48" shape-rendering="crispEdges">
+<rect x="-20" y="-3" width="40" height="48" fill="#23272E"/>
+<g transform="translate(0 40) scale(1 -1)">
+<rect x="-10" y="6" width="5" height="18" fill="#737582"/>
+<rect x="5" y="6" width="5" height="18" fill="#737582"/>
+<polygon points="-11,24 -8,28 -3,30 -1,35 1,35 4,30 9,28 11,25 10,24 1,30 -1,32 -3,28" fill="#A39F9A"/>
+<polygon points="-11,21 -10,25 -4,28 -1,34 1,34 3,28 9,26 10,22 6,22 -1,28 -7,23" fill="#737582"/>
+<polygon points="-6,16 -7,18 -5,22 -4,20 -4,17" fill="#FFD777"/>
+<polygon points="3,20 2,22 4,26 5,24 5,21" fill="#FFD777"/>
+<rect x="-1" y="26" width="2" height="3" fill="#C58E4D"/>
+<rect x="-7" y="8" width="4" height="9" fill="#ECD5AF"/>
+<rect x="2" y="8" width="4" height="13" fill="#ECD5AF"/>
+<rect x="-8" y="6" width="6" height="3" fill="#C58E4D"/>
+<rect x="-7" y="8" width="4" height="2" fill="#C58E4D"/>
+<rect x="1" y="6" width="6" height="3" fill="#C58E4D"/>
+<rect x="2" y="8" width="4" height="2" fill="#C58E4D"/>
+<rect x="-11" y="3" width="22" height="3" fill="#737582"/>
+<rect x="-9" y="5" width="18" height="2" fill="#A39F9A"/>
+<rect x="-12" y="0" width="24" height="3" fill="#374A58"/>
+</g>
+</svg>

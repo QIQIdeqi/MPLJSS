@@ -42,6 +42,9 @@ var hunt_seconds := 0.0
 const HUNT_LIMIT := 150.0
 const CLUES := ["查验苔叶","追踪冷雾","辨认露珠"]
 
+func _streamed() -> bool:
+	return field.is_infinite_field() or field.has_method("is_campaign_stream")
+
 func setup(p_field, state: Dictionary = {}) -> void:
 	field = p_field
 	var id := String(field.level_id)
@@ -68,7 +71,7 @@ func setup(p_field, state: Dictionary = {}) -> void:
 	eligible_kills = int(state.get("kills",0))
 	paid = int(state.get("paid",0))
 	origin = state.get("origin",field.player.position)
-	first_chunk = field.chunk_at(origin) if field.is_infinite_field() else Vector2i.ZERO
+	first_chunk = field.chunk_at(origin) if _streamed() else Vector2i.ZERO
 	sites = state.get("sites", [{},{}]).duplicate(true)
 	patrol = id=="patrol_c02"
 	road = id == "trade_road_02" and field.save.has_section_key("trial","starter")
@@ -262,7 +265,7 @@ func _physics_process(_delta: float) -> void:
 				continue
 			if first_trip or (errand and here.distance_to(origin)<640.0):
 				continue
-			if i == 1 and ((field.is_infinite_field() and field.chunk_at(here) == first_chunk) or (not field.is_infinite_field() and here.distance_to(origin) < 330.0)):
+			if i == 1 and ((_streamed() and field.chunk_at(here) == first_chunk) or (not _streamed() and here.distance_to(origin) < 330.0)):
 				continue
 			for offset in [Vector2(72,22),Vector2(-72,22),Vector2(0,-68),Vector2.ZERO]:
 				var at: Vector2 = here + offset
@@ -361,7 +364,7 @@ func _event_route(here:Vector2,delta:float) -> void:
 		route.show()
 
 func _input(event: InputEvent) -> void:
-	if not errand and event is InputEventKey and BINDINGS.pressed(event,"herb_boss") and is_instance_valid(field) and field.stage_active and field.level_id==&"greyford_01" and field.is_infinite_field() and not field.portal_ready and not field.world_controls_blocked() and not get_tree().paused and field.town_done(&"c01_cleared"):
+	if not errand and event is InputEventKey and BINDINGS.pressed(event,"herb_boss") and is_instance_valid(field) and field.stage_active and field.level_id==&"greyford_01" and _streamed() and not field.portal_ready and not field.world_controls_blocked() and not get_tree().paused and field.town_done(&"c01_cleared"):
 		get_viewport().set_input_as_handled()
 		field.show_pickup_notice("委托已完成。按 %s 看地图，完成不同区域的事件开启首领门。"%BINDINGS.label("world_map"))
 		return
@@ -438,6 +441,8 @@ func finish_dew():
 	# The dried bundle is a story item, separate from the player's crafting stock.
 	field.save.set_value("trial","bundle",true)
 	first_trip=false
+	if field.has_method("is_campaign_stream") and field.world_events:
+		field.world_events.enter_investigation_phase()
 	field.show_pickup_notice("药包已收好 · %s 回村交给广场村民，也可继续探索"%BINDINGS.label("herb_return"))
 	if field.trial_battle: field.trial_battle.hide()
 	_hunt_route()

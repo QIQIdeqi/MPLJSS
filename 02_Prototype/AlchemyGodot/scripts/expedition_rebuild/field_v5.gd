@@ -73,8 +73,8 @@ class ChunkJob extends RefCounted:
 	var routes: Dictionary
 	var paint_data: Dictionary
 
-	func compute(seed_: int, key: Vector2i, art_unit: float) -> void:
-		payload = V5_CHUNK.generate(seed_, key)
+	func compute(seed_: int, key: Vector2i, art_unit: float, region: StringName = &"") -> void:
+		payload = V5_CHUNK.generate(seed_, key, false, region)
 		if payload.is_empty():
 			return
 		var space := V5_SPACE.new()
@@ -203,6 +203,10 @@ func _starter_lookout(origin: Dictionary) -> Vector2:
 				return at
 	return origin.start
 
+## Empty is the original free expedition. Worker jobs receive a value copy, never a scene node.
+func campaign_region() -> StringName:
+	return &""
+
 func chunk_at(at: Vector2) -> Vector2i:
 	return Vector2i((at / WORLD_SPAN).floor())
 
@@ -260,7 +264,7 @@ func _chunk_bounds(key: Vector2i) -> Rect2:
 func _load_chunk(key: Vector2i, generated: Dictionary = {}, prepared: ChunkJob = null) -> Dictionary:
 	if chunks.has(key):
 		return chunks[key]
-	var chunk := generated if not generated.is_empty() else V5_CHUNK.generate(terrain_seed,key)
+	var chunk := generated if not generated.is_empty() else V5_CHUNK.generate(terrain_seed,key,false,campaign_region())
 	if chunk.is_empty():
 		return {}
 	var grid = V5_SPACE.new()
@@ -557,7 +561,7 @@ func _start_terrain_jobs(prepare: Array[Vector2i]) -> void:
 		if chunks.has(key) or _prepared_chunks.has(key) or _terrain_jobs.has(key):
 			continue
 		var job := ChunkJob.new()
-		var id := WorkerThreadPool.add_task(job.compute.bind(terrain_seed, key, _art_unit if is_instance_valid(_source_host) else 0.0), false, "Wilds terrain prefetch")
+		var id := WorkerThreadPool.add_task(job.compute.bind(terrain_seed, key, _art_unit if is_instance_valid(_source_host) else 0.0, campaign_region()), false, "Wilds terrain prefetch")
 		_terrain_jobs[key] = {"job": job, "id": id}
 
 

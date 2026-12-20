@@ -1,9 +1,12 @@
 [gd_scene format=3 uid="uid://c5jm1urikjdil"]
 
+[ext_resource type="Script" path="res://scripts/expedition_rebuild/campaign_field_v5.gd" id="v5"]
 [ext_resource type="PackedScene" uid="uid://bcudf4ax2kqpi" path="res://scenes/battle.tscn" id="base"]
 [ext_resource type="Resource" uid="uid://vv6b2jsslgf3" path="res://levels/greyford_01_layout.tres" id="layout"]
 
 [node name="Greyford01" unique_id=786630468 instance=ExtResource("base")]
+script = ExtResource("v5")
+from_village_selection = true
 level_id = &"greyford_01"
 layout_preset = ExtResource("layout")
 

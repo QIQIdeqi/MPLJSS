@@ -1,6 +1,6 @@
 extends SceneTree
 ## Real battle scene and event runtime. Moving the camera must never move the selected world object.
-const CATALOG := preload("res://levels/catalog.tres")
+const LEGACY := preload("res://tests/legacy_battle_fixture.gd")
 const FIXTURE := preload("res://tests/event_gate_fixture.gd")
 const PLACEMENT := preload("res://scripts/world_events/placement.gd")
 const CHANNEL := preload("res://ui/story_ui/event_channel_hud.gd")
@@ -33,8 +33,7 @@ func run() -> void:
 		quit(2)
 		return
 	root.size = Vector2i(1280, 720)
-	var entry := CATALOG.find_level(&"greyford_01")
-	var field: Node2D = load(entry.scene_path).instantiate()
+	var field := LEGACY.make_legacy()
 	field.field_seed = 77
 	root.add_child(field)
 	current_scene = field

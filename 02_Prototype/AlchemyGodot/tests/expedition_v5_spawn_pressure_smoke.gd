@@ -19,9 +19,10 @@ func run() -> void:
 			check(next.batch<=reserved.batch and next.cap<=reserved.cap and next.interval>=reserved.interval,"local spawns taper monotonically")
 			reserved=next
 		var improved := CURVE.event(level,false)
-		var earlier := LEGACY.plan(level)
-		for key in ["first_wave","sector","raider","recovery","altar_escort","support"]:
-			check(int(improved[key])>=int(earlier[key])*1.85,"Wilds-only event density nearly doubles or more")
+		var major_plan:=CURVE.event(level,true)
+		check(LEGACY.wave_total(improved)>=8 and LEGACY.wave_total(improved)<=24,"two real encounter waves within the matched-tier clear budget")
+		check(improved.recovery>=3 and major_plan.support>=3,"enough members for all three mandatory recovery drops and reserve squads")
+		check(3*int(major_plan.sector)<=int(major_plan.live_cap) and 3*int(improved.raider)<=int(improved.live_cap),"all districts and three overlapping defense waves fit without a spawn deadlock")
 	f=(load(SCENE) as PackedScene).instantiate()
 	f.field_seed=26
 	f.stage_active=false
@@ -62,9 +63,9 @@ func run() -> void:
 		for i in range(site.placements.size()):
 			f.player.position=site.placements[i]
 			rt.tick(.3)
-		check(rt.mobs("sector").size()>=45,"three districts support 15+15+15 enemies before any kills")
+		check(rt.mobs("sector").size()==3*int(rt.pressure_budget.sector),"all three districts can activate their complete tuned groups concurrently")
 	else:
-		check(rt.mobs("support").size()>=12,"three sectors field a large support party")
+		check(rt.mobs("support").size()==int(rt.pressure_budget.support),"all three sectors field the full tuned support party")
 	for e: Dictionary in rt.mobs():
 		var mark: Vector2=rt.view.head_anchor(e)
 		var foot: Vector2=rt.view.project(e.body.position)

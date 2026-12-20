@@ -40,12 +40,24 @@ var _heights: PackedInt32Array
 var _season := 0.0
 var _landform: Dictionary = {}
 
-static func generate(seed: int, key: Vector2i, legacy_relief := false) -> Dictionary:
-	return new()._generate(seed, key, legacy_relief)
+# Region affects geographical rhythm, not just palette. Four authored landforms
+# are reused; proportions and the first player-facing vista match each campaign.
+# Legacy/free expedition's key and seed contract stays byte-for-byte unchanged.
+const REGIONS := {
+	&"greyford_01": ["格雷弗德外围","plain","plain","plain","maze","valley","fishbone"],
+	&"trade_road_02": ["旧商路与受灾村庄","fishbone","fishbone","fishbone","valley","plain","maze"],
+	&"manor_03": ["贵族庄园","maze","maze","plain","maze","fishbone","plain"],
+	&"pilgrimage_04": ["朝圣路","valley","valley","fishbone","valley","maze","plain"],
+	&"capital_05": ["王都下城","fishbone","fishbone","maze","fishbone","plain","maze"],
+}
 
-static func biome_at(seed: int, key: Vector2i) -> String:
+static func generate(seed: int, key: Vector2i, legacy_relief := false, region: StringName = &"") -> Dictionary:
+	return new()._generate(seed, key, legacy_relief, region)
+
+static func biome_at(seed: int, key: Vector2i, region: StringName = &"") -> String:
+	var recipe: Array = REGIONS.get(region, [])
 	if key == Vector2i.ZERO:
-		return "plain"
+		return "plain" if recipe.is_empty() else String(recipe[1])
 	# One seeded socket per 3×3 macro-cell. Its two-cell selection band
 	# leaves a full ordinary buffer even when adjacent blocks roll close.
 	var event_cell := Vector2i(floori(key.x/3.0),floori(key.y/3.0))
@@ -55,6 +67,8 @@ static func biome_at(seed: int, key: Vector2i) -> String:
 	# recur, but it does not always sit in the same direction from camp.
 	var district := Vector2i(floori(key.x / 3.0), floori(key.y / 3.0))
 	var local := hash([seed, key.x, key.y, "terrain-v5"])
+	if not recipe.is_empty():
+		return String(recipe[1 + posmod(local + hash([seed, district, region]), recipe.size() - 1)])
 	return TYPES[posmod(local + hash([seed, district, "country"]), TYPES.size())]
 
 static func major_key(seed: int, event_cell: Vector2i) -> Vector2i:
@@ -64,14 +78,14 @@ static func major_key(seed: int, event_cell: Vector2i) -> Vector2i:
 		shift=Vector2i.ONE
 	return event_cell*3+shift
 
-static func shared_seam(seed: int, key: Vector2i, direction: Vector2i) -> Dictionary:
+static func shared_seam(seed: int, key: Vector2i, direction: Vector2i, region: StringName = &"") -> Dictionary:
 	var axis := 0 if direction.x != 0 else 1
 	var canonical := key + direction if direction.x < 0 or direction.y < 0 else key
 	var neighbor := key + direction
 	# Skeleton depends only on the shared pair, not generation order.
 	var token := hash([seed, canonical.x, canonical.y, axis, "v5-shared-seam"])
-	var here := biome_at(seed, key)
-	var other := biome_at(seed, neighbor)
+	var here := biome_at(seed, key, region)
+	var other := biome_at(seed, neighbor, region)
 	var widths := [49, 59, 69] if here == "plain" and other == "plain" else [11, 15, 21, 27]
 	var width: int = widths[posmod(token, widths.size())]
 	var half := width >> 1
@@ -90,7 +104,7 @@ static func shared_seam(seed: int, key: Vector2i, direction: Vector2i) -> Dictio
 		"surface":"stepping_stone" if width <= 15 and (here == "valley" or other == "valley") else "grass",
 	}
 
-func _generate(seed: int, key: Vector2i, legacy_relief:bool) -> Dictionary:
+func _generate(seed: int, key: Vector2i, legacy_relief:bool, region: StringName) -> Dictionary:
 	_origin = Vector2(key) * SPAN
 	_rng.seed = hash([seed, key.x, key.y, "v5-local-geometry"])
 	_season = _rng.randf_range(0.0, TAU)
@@ -99,8 +113,8 @@ func _generate(seed: int, key: Vector2i, legacy_relief:bool) -> Dictionary:
 	_bridge.resize(W * W)
 	_ports = {}
 	for d: Vector2i in CARDINAL:
-		_ports[d] = shared_seam(seed, key, d)
-	var biome := biome_at(seed, key)
+		_ports[d] = shared_seam(seed, key, d, region)
+	var biome := biome_at(seed, key, region)
 	var canyon := biome == "valley" and posmod(hash([seed,key,"high-bridge"]),2) == 0
 	var actual_ports := _ports
 	var turns := 0 if key==Vector2i.ZERO else posmod(hash([seed,key,"wind"]),4)
@@ -125,7 +139,7 @@ func _generate(seed: int, key: Vector2i, legacy_relief:bool) -> Dictionary:
 	_ports = actual_ports
 	_enforce_apertures()
 	_heights = _closed_prefix()
-	var wanted: Vector2i = START_OFFSETS[0] if key == Vector2i.ZERO or biome == "plain" else START_OFFSETS[3]
+	var wanted: Vector2i = START_OFFSETS[0] if biome == "plain" else START_OFFSETS[3]
 	var spawn := _nearest_open(wanted, 2, 40)
 	# A 1-cell lip is not wide enough for the player circle. Trim disconnected
 	# dust after the generators and the deterministic aperture passes.
@@ -198,6 +212,10 @@ func _generate(seed: int, key: Vector2i, legacy_relief:bool) -> Dictionary:
 		"boss_candidates":boss_candidates, "terrain_marks":_terrain, "landmarks":_landmarks,
 		"paths":_paths, "roads":_paths, "dressing_props":dressing_props, "dressing_clusters":dressing_clusters, "major_event": not _major.is_empty(),
 	}
+	if REGIONS.has(region):
+		result.campaign_region = String(region)
+		var geographic_label := {"plain":"开阔地","valley":"溪谷","maze":"环路","fishbone":"岔道","three_yards":"三处据点","reinforcement_keep":"增援据点"}
+		result.label = "%s · %s" % [REGIONS[region][0], "峡口" if canyon else geographic_label[biome]]
 	if legacy_relief:
 		ELEVATION.apply(result, turns)
 	else:
@@ -274,6 +292,10 @@ func _major_yards(empowered: bool) -> void:
 		_blob(Vector2(pivot),Vector2(23,19),.13)
 	else:
 		_blob(Vector2(pivot),Vector2(12,10),.14)
+	# Keep three distinct arenas and the outer bypass, but don't spend a small
+	# encounter's whole play budget walking between far corners.
+	for i in pads.size():
+		pads[i]=pivot+Vector2i((Vector2(pads[i]-pivot)*0.71).round())
 	for cell in pads:
 		_blob(Vector2(cell),Vector2(15,14) if empowered else Vector2(16,15),.16)
 		_stroke([Vector2(pivot),Vector2(cell)],6.3 if empowered else 5.6,true)

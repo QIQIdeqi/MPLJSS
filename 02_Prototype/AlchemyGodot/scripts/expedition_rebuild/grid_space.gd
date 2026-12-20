@@ -15,7 +15,16 @@ func setup(layout: Dictionary) -> void:
 	origin = grid.get("origin", Vector2.ZERO)
 
 func point_cell(at: Vector2) -> Vector2i:
-	return Vector2i(((at - origin) / cell).floor())
+	# Subtract scalar components in double precision. Vector2 subtraction rounds
+	# a point just west of x=0 (e.g. -3.5e-7) to exactly SPAN in its negative
+	# chunk, creating an invisible wall at the middle of an open connector.
+	var ix := floori((float(at.x) - float(origin.x)) / cell)
+	var iy := floori((float(at.y) - float(origin.y)) / cell)
+	if ix == dims.x and at.x < origin.x + cell * dims.x:
+		ix -= 1
+	if iy == dims.y and at.y < origin.y + cell * dims.y:
+		iy -= 1
+	return Vector2i(ix, iy)
 
 func cell_center(c: Vector2i) -> Vector2:
 	return origin + (Vector2(c) + Vector2(0.5, 0.5)) * cell
