@@ -112,6 +112,8 @@ var terrain_seed := 0
 @export var layout_preset: LEVEL_PRESET
 @export var spawn_position := SPAWN
 @export var stage_is_boss := false
+## Optional per-arena complete score. Empty or unavailable: keep the original score.
+@export_file("*.ogg") var boss_score_path := ""
 @export var story_plan: Resource
 
 ## Optional shop button handler. A commerce system can listen with its own UI.
@@ -1062,11 +1064,22 @@ func activate_stage() -> void:
 					else:
 						hd_view.world_view.set(key, incoming_run.outdoor[key])
 		queue_redraw()
-		play_music(preload("res://audio/Music_Boss.wav") if stage_is_boss else preload("res://audio/Music_Field.wav"))
+		_play_stage_score()
 		player.locked = stage_is_boss
 		if quality_battle:
 			_queue_quality_checkpoint()
 	_flush_story_ui.call_deferred()
+
+func _play_stage_score() -> void:
+	if stage_is_boss and not boss_score_path.is_empty() and ResourceLoader.exists(boss_score_path, "AudioStreamOggVorbis"):
+		var score := load(boss_score_path) as AudioStreamOggVorbis
+		if score != null and score.get_length() > 0:
+			# The import file sets loop=true, loop_offset=0. Never mutate a shared stream.
+			if score.loop and is_zero_approx(score.loop_offset):
+				music.stream = score
+				_play_audio(music)
+				return
+	play_music(preload("res://audio/Music_Boss.wav") if stage_is_boss else preload("res://audio/Music_Field.wav"))
 
 func _play_audio(player_node: AudioStreamPlayer) -> void:
 	if DisplayServer.get_name() != "headless" and is_instance_valid(player_node):

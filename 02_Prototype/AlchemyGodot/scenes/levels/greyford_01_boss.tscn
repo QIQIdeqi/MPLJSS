@@ -10,6 +10,7 @@ level_id = &"greyford_01_boss"
 layout_preset = ExtResource("layout")
 spawn_position = Vector2(640, 450)
 stage_is_boss = true
+boss_score_path = "res://audio/greyford_boss/full-staccato-r01.ogg"
 
 [node name="EntrySpawn" type="Marker2D" parent="." index="3" unique_id=938927647]
 position = Vector2(640, 450)

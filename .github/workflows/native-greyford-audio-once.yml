@@ -1,0 +1,76 @@
+name: Isolated V0.2.17 Greyford native audio QA
+on:
+  push:
+    branches:
+      - qa/v0217-audio-native-20261221
+permissions:
+  contents: read
+concurrency:
+  group: mpljss-v0217-greyford-native-audio-once
+  cancel-in-progress: true
+jobs:
+  native-audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          lfs: true
+      - name: Install runner display and sound dependencies
+        shell: bash
+        run: |
+          set -eu
+          sudo apt-get -q update
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri libglx-mesa0 pulseaudio pulseaudio-utils unzip
+      - name: Verify and run Godot on a real X11 and PulseAudio backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          tmp="$(mktemp -d "$RUNNER_TEMP/mpljss-native.XXXXXXXX")"
+          export XDG_CONFIG_HOME="$tmp/config"
+          export XDG_DATA_HOME="$tmp/data"
+          export XDG_CACHE_HOME="$tmp/cache"
+          export XDG_RUNTIME_DIR="$tmp/runtime"
+          mkdir -m 700 "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
+          trap 'pulseaudio --kill 2>/dev/null || true; rm -rf -- "$tmp"' EXIT
+          export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/pulse/native"
+          export PULSE_SINK=mpljss_ci
+          archive=Godot_v4.8-stable_linux.x86_64.zip
+          engine=Godot_v4.8-stable_linux.x86_64
+          # ZIP hash: official https://github.com/godotengine/godot-builds/releases/expanded_assets/4.8-stable
+          # Binary hash: exact 4.8.stable.official.6b1d9928d previously verified in the project cloud workspace.
+          curl --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --max-time 90 \
+            --output "$tmp/$archive" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/$archive" \
+            || { echo "::error::Unable to obtain the pinned official Godot release"; exit 1; }
+          (cd "$tmp" && printf 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  %s\n' "$archive" | sha256sum -c -)
+          unzip -q "$tmp/$archive" "$engine" -d "$tmp"
+          (cd "$tmp" && printf '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  %s\n' "$engine" | sha256sum -c -)
+          chmod u+x "$tmp/$engine"
+          "$tmp/$engine" --version | grep -Fx 4.8.stable.official.6b1d9928d
+          # Use system package drivers. Load the sink explicitly; no synth or recorded audio asset is involved.
+          pulseaudio --start --log-target="file:$tmp/pulse.log" --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=mpljss_ci rate=48000 channels=2 >/dev/null
+          pactl set-default-sink mpljss_ci
+          test "$(pactl get-default-sink)" = mpljss_ci
+          project="$GITHUB_WORKSPACE/02_Prototype/AlchemyGodot"
+          if ! timeout 300 "$tmp/$engine" --headless --path "$project" --editor --import >"$tmp/import.log" 2>&1; then
+            echo "::error::Pinned-engine asset import failed"
+            exit 1
+          fi
+          export LIBGL_ALWAYS_SOFTWARE=1
+          rc=0
+          timeout 240 xvfb-run -a -s '-screen 0 960x540x24 -nolisten tcp' "$tmp/$engine" \
+            --display-driver x11 --rendering-method gl_compatibility --audio-driver PulseAudio \
+            --resolution 640x360 --path "$project" --script res://tests/native_greyford_audio_ci.gd \
+            >"$tmp/game.log" 2>&1 || rc=$?
+          if ! grep -m1 '^NATIVE_AUDIO_QA ' "$tmp/game.log"; then
+            echo "::error::Native fixture did not emit its summary (exit $rc)"
+            exit 1
+          fi
+          if grep -Eq '^SCRIPT ERROR|^Parse Error' "$tmp/game.log"; then
+            echo "::error::Godot script error during fixture"
+            exit 1
+          fi
+          test "$rc" -eq 0
