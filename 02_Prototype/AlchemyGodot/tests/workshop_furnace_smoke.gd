@@ -9,6 +9,14 @@ const MAIN := "fire_powder"
 const AUX := "mica_flake"
 const CENTER := Vector2(720, 300)
 
+# Observe the actual SFX bus player only after calling the production playback.
+class ObservedWorkbench extends "res://scripts/alchemy/workbench_ui.gd":
+	var played: Array[String] = []
+	func _play(stream: AudioStream) -> void:
+		super._play(stream)
+		if audio.playing and audio.bus == &"SFX":
+			played.append(audio.stream.resource_path.get_file())
+
 var ui
 var profile: ProfileStore
 var skill := FORGE.match_materials(MAIN, AUX)
@@ -75,7 +83,16 @@ func _stocked(seed_value: int) -> ProfileStore:
 	return store
 
 func _open() -> void:
-	ui = VIEW.instantiate()
+	# Swap the root script before instantiation. Replacing it on a live node
+	# would orphan the controls allocated by its original initializer.
+	var instrumented := PackedScene.new()
+	var bundle: Dictionary = VIEW._bundled.duplicate(true)
+	var variants: Array = bundle["variants"]
+	var index := variants.find(preload("res://scripts/alchemy/workbench_ui.gd"))
+	assert(index >= 0)
+	variants[index] = ObservedWorkbench
+	instrumented._bundled = bundle
+	ui = instrumented.instantiate()
 	root.add_child(ui)
 	ui.setup(null, profile)
 	ui.open()
@@ -173,6 +190,7 @@ func _batch(seed_value: int, bonus: int) -> void:
 	_click(ui.get_node("%Brew"))
 	if not _check(ui.stage == "pour" and ui.kind in [1, 2, 3], "batch starts with an anomaly"):
 		return
+	_check(ui.played == ["pharmacy_furnace_open.wav"], "accepted batch physically starts the furnace SFX once")
 	# Force coverage of each gesture after observing the actual draw.
 	if bonus:
 		ui.kind = bonus
@@ -194,6 +212,10 @@ func _batch(seed_value: int, bonus: int) -> void:
 		_click(ui.get_node("%Skip"))
 	if not _check(ui.stage == "brew" and ui.receipt.get("ok", false), "gesture or skip enters chant, bonus %d" % bonus):
 		return
+	var expected_sounds := ["pharmacy_furnace_open.wav"]
+	if ui.receipt.produced > 0:
+		expected_sounds.append("pharmacy_bottle_shelved.wav")
+	_check(ui.played == expected_sounds, "only an actual stock increase plays the bottle")
 	var committed := profile.snapshot()
 	var r: Dictionary = ui.receipt.duplicate(true)
 	_check(r.buff == bonus and r.count == count and r.successes + r.failures == count, "one bonus per batch")
@@ -226,6 +248,7 @@ func _batch(seed_value: int, bonus: int) -> void:
 	_click(ui.get_node("%Return"))
 	_click(ui.get_node("%Brew"))
 	_check(ui.stage == "idle" and ui.selected_skill == skill, "return keeps the recipe and blocks an immediate rebrew")
+	_check(ui.played == expected_sounds, "skip, failure reveal and repeated buttons do not duplicate SFX")
 	_check(profile.snapshot() == committed, "skips, receipt and double clicks do not settle twice")
 	if bonus == 2:
 		await _codex()
@@ -269,6 +292,8 @@ func _shortage() -> void:
 	_click(ui.get_node("%Brew"))
 	_check(ui.get_node("%Brew").disabled and ui.stage == "idle" and profile.snapshot() == before, "no partial batch on shortage")
 	await _shot("10-shortage-small")
+	_click(ui.get_node("%Exit"))
+	_check(ui.played.is_empty(), "opening and cancelling a short-stock recipe is silent")
 
 func _drag_and_retry() -> void:
 	profile = _stocked(4)
@@ -310,6 +335,7 @@ func _drag_and_retry() -> void:
 	var changed := profile.snapshot()
 	ui._skip()
 	_check(ui.stage == "idle" and profile.snapshot() == changed and ui.get_node("%Brew").disabled, "stale batch cannot spend or award anything")
+	_check(ui.played == ["pharmacy_furnace_open.wav"], "stock changed before settlement: no bottle")
 	profile.material_inventory[AUX] = 38
 	ui.build_ui()
 	ui._process(0.5)

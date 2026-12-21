@@ -24,15 +24,20 @@ func _tap(code: Key) -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if not args.has("--migration-test") or args.has("--workshop-demo"):
-		push_error("Use -- --migration-test without --workshop-demo")
+	var disk := args.has("--furnace-disk-test")
+	var isolated_save := "user://furnace_foley_%d.cfg" % OS.get_process_id()
+	if args.has("--migration-test") == disk or args.has("--workshop-demo"):
+		push_error("Choose --migration-test or --furnace-disk-test, without --workshop-demo")
 		quit(2)
 		return
 	if not _require(change_scene_to_file("res://scenes/menu.tscn") == OK, "load main menu"):
 		return
 	await scene_changed
 	var menu = current_scene
-	if not _require(menu.profile_path().is_empty(), "menu save path is isolated"):
+	if disk:
+		menu.save_path = isolated_save
+		menu.refresh_continue()
+	if not _require(menu.profile_path() == (isolated_save if disk else ""), "menu save path is isolated"):
 		return
 	menu.get_node("Actions/Start").pressed.emit()
 	if not _require(is_instance_valid(menu.prologue), "new game opens the prologue"):
@@ -50,7 +55,7 @@ func _run() -> void:
 			and village.startup_complete and not root.has_node("StoryBookHandoff"), "prologue enters Greyford"):
 		return
 	var store: ProfileStore = village.profile_store
-	if not _require(store.save_path.is_empty(), "village save path is isolated"):
+	if not _require(store.save_path == (isolated_save if disk else ""), "village save path is isolated"):
 		return
 	var ui = village.workbench_ui
 	var before := store.snapshot()
@@ -89,11 +94,15 @@ func _run() -> void:
 	if not _require(ui.batch_count == 4 and ui.selected_skill == SALT and not ui.get_node("%Brew").disabled, "four ordinary attempts"):
 		return
 	_tap(KEY_ENTER)
+	if not _require(ui.audio.playing and ui.audio.bus == &"SFX" and ui.audio.stream.resource_path == ui.FURNACE_FOLEY, "confirmed intent plays recorded furnace opening on SFX"):
+		return
 	ui._process(1.0)
 	if not _require(ui.stage == "play" and store.material_count("fire_powder") == 4, "reveal an anomaly without spending"):
 		return
 	_tap(KEY_SPACE)
 	if not _require(ui.stage == "brew" and ui.receipt.get("buff") == 0, "skip bonus, start chant"):
+		return
+	if not _require(ui.audio.playing and ui.audio.stream.resource_path == ui.BOTTLE_FOLEY, "positive committed stock plays the glass bottle before any reveal"):
 		return
 	ui._process(2.5)
 	ui._process(2.0)
@@ -108,5 +117,35 @@ func _run() -> void:
 	if not _require(not ui.visible and not village.player.locked and store.snapshot() == committed
 			and store.save.get_value("story_workbench", "progress", {}) == story, "leave without recharging or advancing a quest"):
 		return
+	if disk:
+		var recorded_receipt: Dictionary = ui.receipt.duplicate(true)
+		if not _require(change_scene_to_file("res://scenes/menu.tscn") == OK, "reload the main menu"):
+			return
+		await scene_changed
+		menu = current_scene
+		menu.save_path = isolated_save
+		menu.refresh_continue()
+		if not _require(not menu.get_node("Actions/Continue").disabled, "on-disk Continue is enabled"):
+			return
+		menu.get_node("Actions/Continue").pressed.emit()
+		deadline = Time.get_ticks_msec() + 180_000
+		while Time.get_ticks_msec() < deadline:
+			if is_instance_valid(current_scene) and current_scene.scene_file_path == VILLAGE and current_scene.startup_complete and not root.has_node("StoryBookHandoff"):
+				break
+			await process_frame
+		village = current_scene
+		if not _require(is_instance_valid(village) and village.scene_file_path == VILLAGE and village.startup_complete, "Continue reloads the official village"):
+			return
+		store = village.profile_store
+		_tap(KEY_Q)
+		ui = village.workbench_ui
+		if not _require(store.quality_skill_stock().get(SALT, 0) == made and store.save.get_value("quality_skills", "receipt", {}) == recorded_receipt, "original transaction survives disk reload"):
+			return
+		if not _require(ui.visible and ui.audio.stream == null and not ui.audio.playing, "reopening a saved receipt never replays a reward or furnace"):
+			return
+		for suffix in ["", ".tmp", ".bak"]:
+			if FileAccess.file_exists(isolated_save + suffix):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(isolated_save + suffix))
+		print("PHARMACY_FOLEY_DISK_CONTINUE_PASS")
 	print("WORKSHOP_MENU_FURNACE_PASS menu prologue village Q Esc F batch=4 made=", made)
 	quit(0)
