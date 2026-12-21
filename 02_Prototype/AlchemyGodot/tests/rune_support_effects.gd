@@ -38,6 +38,8 @@ func _run() -> void:
 	_movement()
 	_areas()
 	_follow_links()
+	_pull_steps()
+	_pull_landings()
 	_pull_and_trap()
 	_split_trap()
 	_trap_stats()
@@ -153,9 +155,12 @@ func _retort_links() -> void:
 	first.hp = 8.0
 	q.support.retort(q, RENEW, 1.0, first)
 	_check(is_equal_approx(stage.max_health() - stage.hp, 8.0), "增效按主目标实际扣除8点的四分之一回血")
-	_tick(0.81)
+	_tick(0.49)
 	q.support.retort(q, RENEW, 3.0, stage.enemies[0])
-	_check(is_equal_approx(stage.max_health() - stage.hp, 2.0), "高伤反击封顶只回六点")
+	_check(is_equal_approx(stage.max_health() - stage.hp, 8.0), "反击间隔未到半秒不重入")
+	_tick(0.01)
+	q.support.retort(q, RENEW, 3.0, stage.enemies[0])
+	_check(is_equal_approx(stage.max_health() - stage.hp, 2.0), "半秒可再次反击，高伤封顶只回六点")
 	_tick(0.81)
 	q.support.retort(q, RENEW, 1.0, stage.enemies[0])
 	_check(is_equal_approx(stage.hp, stage.max_health()) and q.healing.is_empty(), "反击回血即使溢出也不封存")
@@ -237,6 +242,62 @@ func _follow_links() -> void:
 	_check(pools[0].pos == hero and pools[0].traces.is_empty() and is_zero_approx(pools[0].family_cast.get("follow_distance", 0.0)),
 		"首跳之后回到玩家，回身不产生跨图药痕或误算跟随距离")
 
+func _pull_steps() -> void:
+	var host := "sk_crystal_growth"
+	var previous_count: int = stage.test_dummy_count
+	stage.test_dummy_count = 5
+	var serial := _equip(host, ["pull", "damage_up", "split"])
+	stage.test_dummy_count = previous_count
+	var center: Vector2 = q.hero
+	var offsets := [32, 36, 40, 248, 260]
+	for i in offsets.size():
+		stage.enemies[i].anchored = false
+		stage.enemies[i].body.position = center + Vector2(offsets[i], 0)
+	var first: Dictionary = stage.enemies[0]
+	q.support.pull(q, host, serial, center)
+	_check(q.wave(serial).pulled == 3 and is_equal_approx(q.before_hit(host, first, 10.0, serial), 13.0),
+		"牵引首段带动三名敌人并给予一次强击加成")
+	var copy: int = q.start_serial(host)
+	q.record_repeat(host, serial, copy, false)
+	q.support.pull(q, host, copy, center + Vector2(64, 0))
+	_check(first.body.position == center and q.wave(serial).pulled == 3, "分裂副本不重复牵引同一段")
+	q.support.pull(q, host, serial, center + Vector2(64, 0), 1)
+	_check(first.body.position == center + Vector2(64, 0) and is_equal_approx(q.before_hit(host, first, 10.0, serial), 10.0),
+		"新落点可接着牵引，已消费的强击不重发")
+	_check(q.wave(serial).pulled == 4 and stage.enemies[3].body.position == center + Vector2(104, 0)
+		and stage.enemies[4].body.position == center + Vector2(260, 0), "牵引各段共享一级四人额度，后段可补入新目标")
+	q.support.pull(q, host, serial, center + Vector2(160, 0), 2)
+	_check(first.body.position == center + Vector2(112, 0) and stage.enemies[3].body.position == center + Vector2(104, 0),
+		"来回牵引按实际累计路程封顶，每敌最多2.25格")
+	serial = q.cast_started(host)
+	first.elite = true
+	q.support.pull(q, host, serial, first.body.position)
+	_check(is_equal_approx(q.before_hit(host, first, 10.0, serial), 11.5), "免控目标改为破绽")
+	q.support.on_hit(q, host, serial, first, 11.5)
+	q.support.pull(q, host, serial, first.body.position, 1)
+	_check(is_equal_approx(q.before_hit(host, first, 10.0, serial), 10.0), "同波后段不重复发放已消耗的免控破绽")
+
+func _pull_landings() -> void:
+	var host := "sk_crystal_growth"
+	var previous_count: int = stage.test_dummy_count
+	for delta in [1.0/60.0, 0.5]:
+		var binding := {"host":host,"rune":"pull","slot":0,"level":1}
+		_check(stage.configure_rune_trial(host, [binding], false, "group", false, false), "晶簇试装牵引")
+		stage.set_test_dummy_count(1)
+		var target: Dictionary = stage.enemies[0]
+		target.anchored = false
+		target.body.position = stage.player.position + Vector2(80, 0)
+		q = stage.quality_battle.runes
+		var serial: int = q.cast_sequence + 1
+		for frame in roundi(1.0 / delta):
+			stage.advance_combat_skills(delta, false)
+		var wave: Dictionary = q.wave(serial)
+		_check(wave.get("pull_steps", {}).size() == 6 and wave.get("pulled", 0) == 1, "晶簇六次落地，共用一个被拉目标")
+		# From x=80, travel 22 back to the first pillar, then 46 + 46 + 30 forward.
+		_check(target.body.position.is_equal_approx(stage.player.position + Vector2(180,0))
+			and is_equal_approx(target.hp, 72.0), "牵引先于各段命中，跨帧顺序一致，拉满后不继续拖行")
+	stage.test_dummy_count = previous_count
+
 func _pull_and_trap() -> void:
 	var host := "sk_condensing_tube"
 	var serial := _equip(host, ["pull", "burst", "damage_up"])
@@ -291,8 +352,9 @@ func _split_trap() -> void:
 	var hero: Vector2 = stage.player.position
 	m._cast_extension(m.runtime_for(stamp), hero, stage.enemies, context)
 	m.cast_equipped(0.06, hero, stage.enemies, Callable(), context)
-	_check(q.traps.size() == 2 and q.traps[0].group == q.traps[1].group and not q.can_place_trap(stamp),
-		"伏击分裂主、副阵同组生效，合计占用两处上限")
+	_check(q.traps.size() == 2 and q.traps[0].group == q.traps[1].group and not q.can_place_trap(stamp)
+		and q.can_place_trap(stamp, true),
+		"伏击分裂主、副阵同组占两处，剩一处放不下下一组")
 	if q.traps.size() != 2:
 		return
 	var first: Vector2 = q.traps[0].pos
@@ -308,6 +370,15 @@ func _split_trap() -> void:
 	_tick(0.13)
 	_check(q.traps.is_empty() and stage.rune_fx.filter(func(e): return e.event == "trap_fire").size() == 2,
 		"同组两阵各消耗一次，完整触发原招")
+	_equip(stamp, ["trap", "kill_chain"])
+	m = stage.test_skills()
+	var rt = m.runtime_for(stamp)
+	context = stage.skill_action_context()
+	m._cast_extension(rt, hero, stage.enemies, context)
+	var repeat := {"runtime":rt, "family_cast":m._family_cast, "kill_chain":true}
+	for i in 3:
+		m.QUALITY_CASTS.repeat_cast(m, repeat, hero, stage.enemies, context)
+	_check(q.traps.size() == 3 and not q.can_place_trap(stamp, true), "追击补阵填满剩余名额后不再超额布阵")
 
 func _trap_stats() -> void:
 	_equip(MIST, ["trap", "shot_speed", "cast_range"])
@@ -316,15 +387,15 @@ func _trap_stats() -> void:
 	for e in stage.enemies:
 		e.body.position = hero + Vector2(280, 0)
 	var context: Dictionary = stage.skill_action_context()
-	context.gate_walk_clear = func(a, b): return a.distance_to(b) > 224.01 and stage._gate_walk_clear(a, b)
+	context.gate_walk_clear = func(a, b): return a.distance_to(b) > 256.01 and stage._gate_walk_clear(a, b)
 	m._cast_extension(m.runtime_for(MIST), hero, stage.enemies, context)
 	if q.traps.is_empty():
-		_check(false, "施放距离加持后能在原3.5格之外布阵")
+		_check(false, "施放距离加持后能在原4格之外布阵")
 		return
 	var trap: Dictionary = q.traps[0]
 	var distance: float = hero.distance_to(trap.pos)
-	_check(distance > 224.01 and distance <= 280.01 and q.spent.has(q._uid(MIST, "cast_range")),
-		"一级施放距离把实际布阵上限扩大到4.375格")
+	_check(distance > 256.01 and distance <= 320.01 and q.spent.has(q._uid(MIST, "cast_range")),
+		"一级施放距离把实际布阵上限扩大到5格")
 	_check(is_equal_approx(trap.radius, 128.0) and is_equal_approx(trap.marker.radius, trap.radius),
 		"一级弹速加持后，伏击感应和特效参数同为2格")
 	_check(is_equal_approx(q.trap_radius(1, 2), 137.6) and is_equal_approx(q.trap_radius(1, 3), 147.2),

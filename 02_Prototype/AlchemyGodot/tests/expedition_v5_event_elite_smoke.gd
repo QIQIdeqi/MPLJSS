@@ -126,8 +126,9 @@ func exercise(leader: Dictionary, label: String) -> void:
 			break
 	check(is_equal_approx(leader.hp, leader.max_hp) and leader.max_hp >= ordinary.hp * 5.0 and leader.max_hp <= ordinary.hp * 10.0,
 		label + " real instance matches 5–10× ordinary HP at same rank/species")
-	check(body.scale.is_equal_approx(Vector2.ONE) and body.art.scale.is_equal_approx(baseline.art.scale * 3.0),
-		label + " is exactly 3× sprite size without scaling the physics body's transforms")
+	var calf_scale := Vector2.ONE * (FAUNA.PLAYER_HEIGHT * 1.50 / 71.0)
+	check(body.scale.is_equal_approx(Vector2.ONE) and body.art.scale.is_equal_approx(calf_scale),
+		label + " event calf is 150% of Lilita without scaling the physics body")
 	var hd_rig: Node3D = load("res://scripts/hd_battle_world.gd").new()
 	# The detached camera rig is not set up, so its two eagerly allocated
 	# children are not yet parented. Fold them into the fixture's cleanup.
@@ -138,10 +139,10 @@ func exercise(leader: Dictionary, label: String) -> void:
 	var normal_card: Sprite3D = hd_rig.update_card(baseline.art, at, cards)
 	var ground: Vector3 = hd_rig.surface_at(at)
 	check(body.species == FAUNA.Species.CALF and large_card.centered and normal_card.centered
-		and is_equal_approx(large_card.pixel_size, normal_card.pixel_size * 3.0)
+		and is_equal_approx(large_card.pixel_size, calf_scale.y * hd_rig.UNITS_PER_PIXEL)
 		and card_feet(large_card, body.species).is_equal_approx(ground)
 		and card_feet(normal_card, baseline.species).is_equal_approx(ground),
-		label + " production HD billboard has 3× size and the same world-space base anchor")
+		label + " HD calf uses the same height as the timed elite and keeps its foot pivot")
 	hd_rig.free()
 	check(leader.event_hit_radius == 27.0 and leader.event_foot_radius == 27.0 and body.footprint_radius() == 27.0
 		and collider != null and collider.radius == 27.0 and field.lab_can_walk(at, 28.0),
@@ -166,7 +167,7 @@ func exercise(leader: Dictionary, label: String) -> void:
 			and strikes[0] < field.max_health(), label + " actual melee strike at declared multiplier, not full-HP one-shot")
 	body.show_hurt()
 	baseline.show_hurt()
-	check(body.art.scale.is_equal_approx(baseline.art.scale * 3.0), label + " maintains size in hurt pose")
+	check(body.art.scale.is_equal_approx(calf_scale), label + " maintains size in hurt pose")
 	# Leave exactly the real spawned leader targeted. This controls distance
 	# and movement, but actually launches the production bolts and starter
 	# skill: no hand-entered offhand cadence or damage receipts for TTK.
@@ -202,7 +203,7 @@ func exercise(leader: Dictionary, label: String) -> void:
 		if is_instance_valid(candidate.body) and not candidate.body.is_queued_for_deletion():
 			field.enemies.append(candidate)
 	baseline.play_death()
-	check(body.art.scale.is_equal_approx(baseline.art.scale * 3.0), label + " maintains size in death pose")
+	check(body.art.scale.is_equal_approx(calf_scale), label + " maintains size in death pose")
 	print("%s · Lv%d · HP %0.0f vs ordinary %0.1f · hit %.1f · actual-cast TTK %.2fs" % [
 		label, field.level, hp_before, ordinary.max_hp, strikes[0] if strikes.size() == 1 else 0.0, time])
 	field.enemies.erase(ordinary)

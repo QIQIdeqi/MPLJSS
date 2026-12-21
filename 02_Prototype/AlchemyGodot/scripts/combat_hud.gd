@@ -883,9 +883,6 @@ func open_panel(kind: String) -> void:
 				row.add_theme_stylebox_override("disabled",edge)
 			if build.runes.ten_bolt_slots:
 				_show_ten_bolt_slots(build.runes)
-			else:
-				add_action("魔法弹　独立普攻%s" % _equipped_rune_text(build.runes, "magic_bolt"), Callable())
-				_host_icon(actions.get_child(-1), "magic_bolt")
 			add_action("关闭", close_panel)
 			return
 		if runtimes.is_empty():
@@ -924,6 +921,8 @@ func _equipped_rune_text(runes, host: String) -> String:
 	var names := PackedStringArray()
 	var source: String = runes.borrowed_owner if not runes.borrowed_skill.is_empty() and host == runes.borrowed_skill else host
 	var slots: Array = runes.slots.get(source, [])
+	if slots.is_empty():
+		return ""
 	for uid in slots:
 		if runes.instances.has(uid):
 			var item: Dictionary = runes.instances[uid]
@@ -944,16 +943,17 @@ func _host_icon(button: Button, id: StringName) -> void:
 
 
 func _show_ten_bolt_slots(runes) -> void:
+	var slots: Array = runes.slots.magic_bolt
 	var title := Label.new()
-	title.text = "魔法弹　十纹"
+	title.text = "魔法弹　·　已装 %d / %d" % [slots.size()-slots.count(""),slots.size()]
 	if ART.enabled():
 		title.add_theme_color_override("font_color", F.GOLD)
 	actions.add_child(title)
 	var grid := GridContainer.new()
 	grid.columns = 5
 	actions.add_child(grid)
-	for i in runes.slots.magic_bolt.size():
-		var uid: String = runes.slots.magic_bolt[i]
+	for i in slots.size():
+		var uid: String = slots[i]
 		var item: Dictionary = runes.instances.get(uid,{})
 		var cell := Label.new()
 		var value := "空位"

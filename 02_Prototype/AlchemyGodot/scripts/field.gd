@@ -2742,6 +2742,7 @@ func _try_basic_bolt(parent_serial := 0) -> void:
 		until_attack = q.natural_cooldown("magic_bolt",ORDINARY_PRESSURE.BOLT_INTERVAL)
 		serial = q.cast_started("magic_bolt")
 	var copies: int = q.split_count("magic_bolt",serial)
+	var primary_index := basic_projectiles.size()
 	launch_basic_projectile(nearest,serial,-1 if copies>0 else 0)
 	if copies>0:
 		var targets: Array = q._near(player.position,BASIC_BOLT_REACH*(1.0+BASIC_BOLT_RUNES.stat_bonus("cast_range",q.rank("magic_bolt","cast_range"))),[nearest])
@@ -2759,6 +2760,9 @@ func _try_basic_bolt(parent_serial := 0) -> void:
 			var child: int = q.start_serial("magic_bolt")
 			q.record_repeat("magic_bolt",serial,child,false)
 			launch_basic_projectile(nearest,child,index+1)
+		# The flight loop runs backwards. Give the main hit priority on a tie.
+		if basic_projectiles.size() > primary_index + 1:
+			basic_projectiles.append(basic_projectiles.pop_at(primary_index))
 
 func launch_basic_projectile(target: Dictionary, serial := 0, visual_branch := 0) -> void:
 	if ended or boss_death or not enemies.has(target) or not is_instance_valid(target.get("body")):
@@ -2778,7 +2782,7 @@ func launch_basic_projectile(target: Dictionary, serial := 0, visual_branch := 0
 		state.left /= speed_factor
 		state.reach = BASIC_BOLT_REACH*(1.0+BASIC_BOLT_RUNES.stat_bonus("cast_range",quality_battle.runes.rank("magic_bolt","cast_range",serial)))
 		state.pierce = false
-		quality_battle.runes.paths.arm(quality_battle.runes,state)
+		quality_battle.runes.paths.arm(quality_battle.runes,state,true)
 		state.damage *= quality_battle.runes.focus_factor("magic_bolt",serial)
 		state.hit_ids = [target.body.get_instance_id()]
 	basic_projectiles.append(state)
@@ -2796,6 +2800,10 @@ func advance_basic_projectiles(delta: float) -> void:
 		state.left = float(state.left) - delta
 		if ended or boss_death:
 			state.finished = true
+		elif state.has("orbit_contact"):
+			state.finished = true
+			if not state.orbit_contact.is_empty():
+				_apply_bolt_hit(state.orbit_contact,float(state.damage),state,false)
 		elif state.has("onward"):
 			_advance_piercing_bolt(state, delta)
 		elif state.left <= 0.0 or not enemies.has(target) or not is_instance_valid(target.get("body")) or float(target.get("hp", 0.0)) <= 0.0:
@@ -4010,7 +4018,7 @@ func add_enemy_at(row: ENEMY_ROW, at: Vector2, hp_scale := 1.0, ordinary_spawn :
 func fire_stone(at: Vector2, direction: Vector2, kind: int, damage_multiplier: float, source: FIELD_ENEMY) -> void:
 	var fast := kind == FIELD_ENEMY.Kind.WATER_SPIRIT
 	web_shots.append({"position": at, "direction": direction, "stone": true, "age": 0.0,
-		"height": 50.0 * FAUNA.BASE_SCALE, "water": fast,
+		"height": FAUNA.STONE_RELEASE_HEIGHT, "water": fast,
 		"remaining": FIELD_ENEMY.WATER_SHOT_SECONDS if fast else FIELD_ENEMY.SPIDER_SHOT_SECONDS,
 		"damage_multiplier": damage_multiplier, "source": source})
 	web_layer.queue_redraw()
@@ -4044,7 +4052,7 @@ func advance_webs(delta: float) -> void:
 		var at: Vector2 = shot.position
 		if shot.get("stone", false):
 			shot.age += delta
-			shot.height = lerpf(50.0 * FAUNA.BASE_SCALE, 16.0, smoothstep(0.0, 0.16, shot.age))
+			shot.height = lerpf(FAUNA.STONE_RELEASE_HEIGHT, 16.0, smoothstep(0.0, 0.16, shot.age))
 		var speed := FIELD_ENEMY.WATER_SHOT_SPEED if shot.water else FIELD_ENEMY.SPIDER_SHOT_SPEED
 		if quality_battle:
 			speed *= quality_battle.runes.projectile_speed_scale(actors.to_local(at))
@@ -4170,8 +4178,8 @@ func draw_webs() -> void:
 				var grid: Vector2i = FAUNA.GRIDS[&"stone"]
 				var cell := FAUNA.STONE.get_size() / Vector2(grid)
 				var region := Rect2(Vector2(frame % grid.x, floori(float(frame) / grid.x)) * cell, cell)
-				var center := at - Vector2(0, shot.height) - FAUNA.STONE_OFFSET * FAUNA.BASE_SCALE
-				var size := cell * FAUNA.BASE_SCALE
+				var center := at - Vector2(0, shot.height) - FAUNA.STONE_OFFSET * FAUNA.STONE_SCALE
+				var size := cell * FAUNA.STONE_SCALE
 				web_layer.draw_texture_rect_region(FAUNA.STONE, Rect2(center - size * 0.5, size), region)
 		elif shot.water:
 			web_layer.draw_line(at - direction * 18.0, at, Color("#319bcf"), 5.0, true)
@@ -4355,11 +4363,15 @@ func show_enemy_hit_feedback(entry: Dictionary, damage: float, critical := false
 	if entry.get("_qr_side",false) and not source.is_empty() and not critical:
 		key = "%d/%s" % [body.get_instance_id(),source]
 		now = quality_battle.runes.clock if quality_battle else Time.get_ticks_msec() * .001
-	var above_meter := entry.has("timed_elite_period") and not dead
+	# Use the same stable top edge as the calf gauge, including during a charge.
+	var popup_height := 0.0
+	if body is FIELD_ENEMY and body.species == FAUNA.Species.CALF:
+		var has_meter: bool = entry.has("timed_elite_period") or entry.get("event_role", "") == "elite"
+		popup_height = -body.art.get_rect().position.y * body.art.scale.y + (38.0 if has_meter and not dead else 8.0)
 	if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view):
-		hd_view.world_view.show_damage_feedback(body.position, damage, basic, critical, key, now, above_meter)
+		hd_view.world_view.show_damage_feedback(body.position, damage, basic, critical, key, now, popup_height)
 	else:
-		show_damage_number(body.position + (Vector2.UP * 24.0 if above_meter else Vector2.ZERO), damage, critical, key, now)
+		show_damage_number(body.position, damage, critical, key, now, popup_height)
 	if entry.boss and is_instance_valid(boss) and body == boss.body:
 		boss.show_hurt()
 	elif body.has_method("show_hurt"):
@@ -4381,11 +4393,13 @@ func damage_with_vulnerability(entry: Dictionary, damage: float) -> float:
 var _combat_popups: Array[Label] = []
 var _combat_popup_serial := 0
 
-func show_damage_number(at: Vector2, damage: float, critical := false, key := "", now := 0.0) -> void:
+func show_damage_number(at: Vector2, damage: float, critical := false, key := "", now := 0.0, popup_height := 0.0) -> void:
 	if damage <= 0.0:
 		return
 	var look := FLOAT_TEXT.damage_look(_combat_popups,damage,basic_bolt_damage(),critical,key,now)
 	if not look.is_empty():
+		if popup_height > 0.0:
+			look.popup_height = popup_height
 		show_combat_text(at,look.text,look.ink,look)
 
 func show_combat_text(at: Vector2, message: String, color: Color, look := {}) -> void:
@@ -4415,7 +4429,7 @@ func show_combat_text(at: Vector2, message: String, color: Color, look := {}) ->
 	var offset := FLOAT_TEXT.drift(_combat_popup_serial) if tier != FLOAT_TEXT.Tier.STATUS else 0.0
 	_combat_popup_serial += 1
 	var anchor: Vector2 = look.get("offset",Vector2.ZERO)
-	label.position = (at + Vector2(offset,-66.0) + anchor - label.pivot_offset).round()
+	label.position = (at + Vector2(offset,-float(look.get("popup_height", 66.0))) + anchor - label.pivot_offset).round()
 	var center := label.position + label.pivot_offset
 	var occupied: Array[Rect2] = []
 	for previous in _combat_popups:

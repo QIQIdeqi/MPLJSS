@@ -11,7 +11,8 @@ const ART := preload("res://scripts/manor/manor_art.gd")
 const SEAL_RISE := 0.95
 const SEAL_LIFE := 1.65
 const SEED_RISE := 0.2
-const STAFF := Vector2(-38, 0)
+# 角色挂点以图集脚底为原点，地面的伤害范围仍由战斗事件决定。
+const STAFF := Vector2(-62, 0) * ART.LORD_SCALE
 const FRAMES := preload("res://scripts/manor/harvest_frames.gd")
 const SPARK := preload("res://art/vfx/eleven/sheets/star_spark.png")
 
@@ -222,8 +223,8 @@ func _summon(c: CanvasItem, e: Dictionary, frame: int) -> void:
 	var t: float = e.time
 	var strike := _at(e.origin, STAFF)
 	if t < 0.0:
-		var staff := Vector2(-145, -28) if frame < 5 else (Vector2(-163, -67) if frame < 12 else Vector2(-186, -178))
-		var tip := _at(e.origin, staff * ART.PLAYER_HEIGHT * 1.75 / 442)
+		var staff := Vector2(-59, -11) if frame < 5 else (Vector2(-66, -27) if frame < 12 else Vector2(-76, -72))
+		var tip := _at(e.origin, staff * ART.LORD_SCALE)
 		_play(c, "charge", tip, (t + 1.2) * 1.24, Vector2.ONE * _zoom * 0.74)
 		return
 	_play(c, "slam", strike, t * 2.7, Vector2.ONE * _zoom * 0.65, 0, 1.0 - smoothstep(0.68, 1.0, t))
@@ -244,13 +245,13 @@ func _melee(c: CanvasItem, e: Dictionary) -> void:
 	match e.action:
 		"sweep":
 			# 将弧顶对准扇面中心轴，随朝向和相机俯角改变投影长度。
-			var pivot := start - Vector2.DOWN * 9 * _zoom
+			var pivot := start + Vector2.UP * (ART.LORD_SCALE * 14.0) * _zoom
 			_play(c, "sweep", pivot, t + 0.084, Vector2(reach.length() / 50.0, e.radius * _zoom / 56.0), angle + 0.26)
 		"hoe":
 			var foot := start + reach * 0.65
 			_play(c, "slam", foot, t * 3.8, Vector2.ONE * _zoom * 0.55)
 		"claw":
-			var hit := start + reach * 0.58 + Vector2.UP * 19 * _zoom
+			var hit := start + reach * 0.58 + Vector2.UP * (ART.HAND_HEIGHT / 3.0) * _zoom
 			_play(c, "claw", hit, t + 0.05, Vector2(-1.0 if e.left else 1.0, 1.0) * _zoom * 0.83)
 			_play(c, "land", start, (t - 0.18) * 2.3, Vector2.ONE * _zoom * 0.42)
 
@@ -259,7 +260,7 @@ func _whip(c: CanvasItem, e: Dictionary) -> void:
 	var t: float = e.time
 	var side := 1 if e.left else -1
 	if e.action == "whip":
-		var start := _at(e.origin, Vector2(-22 * side, -23))
+		var start := _at(e.origin, Vector2(-55 * side, -50) * ART.OVERSEER.scale)
 		var end := _at(e.target, Vector2(0, -17))
 		var line := end - start
 		# 原图的鞭尖在第 7 帧离手 76px，让它在判定帧抵达预警末端。
@@ -267,10 +268,10 @@ func _whip(c: CanvasItem, e: Dictionary) -> void:
 		return
 	if t < 0.0:
 		return
-	var tip := _at(e.origin, Vector2(84 * side, -153) * (ART.PLAYER_HEIGHT * 0.95 / 70.0))
+	var tip := _at(e.origin, Vector2(118 * side, -214) * ART.OVERSEER.scale)
 	_play(c, "snap", tip, t * 1.5, Vector2.ONE * _zoom * 0.78)
 	for point: Vector2 in e.points:
-		var top := _at(point, Vector2(0, -56))
+		var top := _at(point, Vector2.UP * ART.HAND_HEIGHT)
 		_thread(c, tip, top, t / 0.75, -54 * _zoom, 0.63 * _zoom)
 		_play(c, "bless", _at(point), (t - 0.38) * 2.7, Vector2.ONE * _zoom * 0.9)
 
@@ -279,7 +280,7 @@ func _seeds(c: CanvasItem, e: Dictionary) -> void:
 	var t: float = e.time
 	if t < 0.0:
 		return
-	var start := _at(e.origin, Vector2(-29 if e.left else 29, -39))
+	var start := _at(e.origin, Vector2(-52 if e.left else 52, -63) * ART.GLEANER.scale)
 	var q: float = t / e.flight
 	for i: int in e.points.size():
 		var target := _at(e.points[i])
@@ -309,8 +310,8 @@ func _furrow(c: CanvasItem, e: Dictionary) -> void:
 	if t < -0.45 or t >= SEAL_RISE + SEAL_LIFE:
 		return
 	if t < 0.75:
-		var left := _at(e.origin, Vector2(-70, 2))
-		var right := _at(e.origin, Vector2(37, 2))
+		var left := _at(e.origin, Vector2(-112, 2) * ART.LORD_SCALE)
+		var right := _at(e.origin, Vector2(59, 2) * ART.LORD_SCALE)
 		var tip := left.lerp(right, smoothstep(-0.1, 0.1, t))
 		var fade := 1.0 - smoothstep(0.31, 0.75, t)
 		c.draw_line(left, tip, Color(INK, fade), 5 * _zoom)
@@ -344,7 +345,8 @@ func _furrow(c: CanvasItem, e: Dictionary) -> void:
 # 按动作图集中的掌眼相对脚底坐标取锚点。反噬第 10 帧、收租第 29 帧分别失衡和握拳。
 func _palm(c: CanvasItem, e: Dictionary, frame: int) -> void:
 	var t: float = e.time
-	var unit := ART.PLAYER_HEIGHT * 1.75 / 442
+	# 掌眼位置沿用切帧前 442 像素高的原稿坐标。
+	var unit := ART.LORD_HEIGHT / 442.0
 	if e.action == "backlash":
 		var hand := Vector2(149, -232)
 		if frame >= 9 and frame < 14:
@@ -356,7 +358,7 @@ func _palm(c: CanvasItem, e: Dictionary, frame: int) -> void:
 		elif frame >= 17 and frame < 21:
 			hand = Vector2(150, -225)
 		var eye := _at(e.origin, hand * unit + Vector2.RIGHT * 5 * sin(PI * clampf(t / 0.45, 0, 1)))
-		var broken := _at(e.target, Vector2(0, -27))
+		var broken := _at(e.target, Vector2.UP * ART.HAND_HEIGHT * 0.46)
 		_play(c, "break", broken, (t + 0.4) * 1.65, Vector2.ONE * _zoom * 0.67)
 		_thread(c, broken, eye, (t + 0.4) / 0.4, -51 * _zoom, _zoom, RED)
 		_play(c, "break", eye, t, Vector2.ONE * _zoom)
@@ -378,7 +380,7 @@ func _palm(c: CanvasItem, e: Dictionary, frame: int) -> void:
 	for i: int in e.points.size():
 		var foot := _at(e.points[i])
 		var age := t + 0.7
-		var start := foot + Vector2.UP * 15 * _zoom
+		var start := foot + Vector2.UP * (ART.HAND_HEIGHT * 0.25) * _zoom
 		_play(c, "bless", foot, (age + 0.42) * 2.6, Vector2.ONE * _zoom * 0.91)
 		_thread(c, start, eye, age / 0.7, (-60 if i % 2 == 0 else 25) * _zoom, _zoom)
 	if not e.points.is_empty():
@@ -386,8 +388,8 @@ func _palm(c: CanvasItem, e: Dictionary, frame: int) -> void:
 
 
 func _shield(c: CanvasItem, at: Vector2, clock: float) -> void:
-	var eye := _at(at, Vector2(0, -56))
-	var size := _at(at, Vector2(73, -56)).distance_to(eye) / 29.0
+	var eye := _at(at, Vector2(0, -90) * ART.LORD_SCALE)
+	var size := _at(at, Vector2(117, -90) * ART.LORD_SCALE).distance_to(eye) / 29.0
 	_play(c, "ward", eye, fposmod(clock, 2.4), Vector2.ONE * size, 0, 0.74)
 
 

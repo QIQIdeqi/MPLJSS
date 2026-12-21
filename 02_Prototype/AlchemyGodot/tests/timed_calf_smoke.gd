@@ -31,6 +31,8 @@ func verify_spawn(field, period: int) -> void:
 	var e: Dictionary = entries[0]
 	check(e.elite and e.expedition_elite and e.ordinary_spawn and e.body.species == ENEMY.Species.CALF,
 		"ordinary elite stats, drops and calf actions")
+	check(is_equal_approx(71.0 * e.body.art.scale.y, 1.50 * field.player.STANDING_HEIGHT * field.player.art.scale.y)
+		and is_equal_approx(e.body.footprint_radius(), ENEMY.FOOT_RADIUS), "150% height with standard terrain clearance")
 	check(e.hp == 100.0 and e.max_hp == 100.0, "fixed 100 HP after all regional modifiers")
 	check(not e.has("world_event") and e.has("spawn_grace_left"), "safe arrival outside event quotas")
 	check(e.body.position.distance_to(field.player.position) >= 132.0, "not on top of player")

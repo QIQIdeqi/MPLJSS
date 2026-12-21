@@ -51,7 +51,7 @@ func run() -> void:
 	await process_frame
 	check(select_value(editor.sockets[4][0],""),"remove via socket menu")
 	check(kit.rank(STOCK[1],"split")==0 and kit.instances.is_empty(),"remove through button")
-	check(editor.change_rune("magic_bolt",0,"quick") and kit.rank("magic_bolt","quick")==1,"basic attack host")
+	check(not editor.change_rune("magic_bolt",0,"quick") and not kit.slots.has("magic_bolt"),"carried skills exclude basic attack sockets")
 	check(not stage.quality_checkpoint_pending,"no editor save request")
 	var after: Dictionary = stage.capture_run()
 	check(after.quality_battle==state.quality_battle and after.skills==state.skills,"capture excludes changes")
@@ -61,6 +61,7 @@ func run() -> void:
 	for i in 5:
 		check(editor.change_skill(0,""),"remove to zero")
 	check(rack._ids.is_empty() and skills.runtimes.is_empty() and kit.hosts==["magic_bolt"],"empty loadout")
+	check(editor.change_rune("magic_bolt",9,"quick") and kit.rank("magic_bolt","quick")==1,"tenth socket on empty loadout")
 	gm._close()
 	change_scene_to_file("res://scenes/levels/greyford_wilds.tscn")
 	await scene_changed
@@ -73,7 +74,8 @@ func run() -> void:
 	await process_frame
 	editor = gm._loadout
 	check(editor.before.is_empty(),"no session leakage")
-	check(editor.change_rune("magic_bolt",0,"quick") and stage.quality_battle.runes.rank("magic_bolt","quick")==1,"Wilds live rune")
+	var host: String = stage.quality_battle.runes.hosts[0]
+	check(editor.change_rune(host,0,"quick") and stage.quality_battle.runes.rank(host,"quick")==1,"Wilds live rune")
 	var id := "" if stage.quality_battle.planned.size()>0 else "sk_thunder_salt"
 	check(editor.change_skill(0,id) and stage.get_node("Interface/CombatHUD").quality_meter.rack._ids==stage.quality_battle.active,"Wilds skill and HUD")
 	gm._close()

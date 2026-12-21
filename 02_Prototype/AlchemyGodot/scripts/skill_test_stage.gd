@@ -290,16 +290,17 @@ func close_quality_test() -> void:
 	_panel.show()
 	_panel._refresh()
 
-func _valid_test_bindings(ids: Array, bindings: Array, ten: bool) -> bool:
+func _valid_test_bindings(ids: Array, bindings: Array) -> bool:
+	var empty_loadout := ids.is_empty()
 	var used := {}
 	for bind in bindings:
 		if not bind is Dictionary:
 			return false
 		var host := String(bind.get("host", ""))
 		var rune := String(bind.get("rune", ""))
-		if host != "magic_bolt" and host not in ids:
+		if host not in ids and not (host == "magic_bolt" and empty_loadout):
 			return false
-		if bind.get("level") not in [1,2,3] or bind.get("slot") not in BASIC_BOLT_RUNES.supported_slots(host,rune,ten):
+		if bind.get("level") not in [1,2,3] or bind.get("slot") not in BASIC_BOLT_RUNES.supported_slots(host,rune,empty_loadout):
 			return false
 		var sockets: Dictionary = used.get_or_add(host, {})
 		if sockets.has(bind.slot) or sockets.values().has(rune):
@@ -315,11 +316,11 @@ func configure_quality_test(ids: Array, bindings: Array, _actor_level: int = 1, 
 		if not BUILD_SKILLS.ids().has(id) or seen.has(id):
 			return false
 		seen[id] = true
-	if not _valid_test_bindings(ids, bindings, ten_bolt_slots):
+	if not _valid_test_bindings(ids, bindings):
 		return false
 	var next := QUALITY_BATTLE.new()
 	next.setup(self, ids)
-	next.configure_talents({"c9":1} if ten_bolt_slots else {}, "practice")
+	next.configure_talents({}, "practice")
 	for bind in bindings:
 		# Only the test inventory creates a free item; equipping uses the production slot rules.
 		var uid := str(next.runes.next_item)
@@ -385,7 +386,7 @@ func trial_summary() -> String:
 	return summary+"  "+_trial_crit_label() if limit==3 else summary
 
 func trial_breakdown() -> String:
-	var rows := PackedStringArray(["主招第二轮施放前的实伤，最多记录 64 段。包含辅助普攻。",_trial_crit_label()+"。带 ! 为暴击。试装关闭共鸣，十纹预设保留开槽天赋。"])
+	var rows := PackedStringArray(["主招第二轮施放前的实伤，最多记录 64 段。包含辅助普攻。",_trial_crit_label()+"。带 ! 为暴击。试装关闭共鸣，仅空编魔法弹可装十枚符文。"])
 	for i in range(0,_trial_hits.size(),6):
 		rows.append("%02d　%s" % [i+1," / ".join(_trial_hits.slice(i,i+6))])
 	if not build_hint.is_empty():
@@ -399,7 +400,7 @@ func configure_rune_trial(host: String, bindings: Array, bare: bool, mode: Strin
 	# changing the fixture, even on the side of the comparison that equips nothing.
 	if bindings.any(func(b): return not b is Dictionary or b.get("host") != host):
 		return false
-	if bare and not _valid_test_bindings(ids, bindings, ten):
+	if bare and not _valid_test_bindings(ids, bindings):
 		return false
 	var count := test_dummy_count
 	test_dummy_count = {"boss":1,"weak":6}.get(mode,5)
@@ -413,15 +414,15 @@ func configure_rune_trial(host: String, bindings: Array, bare: bool, mode: Strin
 	var setup_rune := ""
 	var equipped := {}
 	for item in bindings:
-		equipped[item.rune] = true
+		equipped[item.rune] = item.level
 	if mode == "auto":
-		for rune in ["kill_chain","trap","decoy","slowfield","store","overflow","gild","pierce","reversal","bounce","link","extract","gather","area_up","cast_range","shot_speed","follow","stride","control_time","zone_time"]:
+		for rune in ["kill_chain","trap","decoy","slowfield","store","overflow","gild","pierce","reversal","bounce","link","extract","gather","area_up","cast_range","shot_speed","follow","stride","control_time","zone_time","orbit","volley"]:
 			if equipped.has(rune):
 				setup_rune = rune
 				break
 	elif mode == "weak":
 		setup_rune = "kill_chain"
-	prepare_quality_example(host,setup_rune,mode == "auto")
+	prepare_quality_example(host,setup_rune,mode == "auto",equipped)
 	if mode == "boss":
 		var boss: Dictionary = enemies[0]
 		boss.boss = true
@@ -459,11 +460,11 @@ func _on_quality_skill_started(id: String) -> void:
 		build_last_cast = id
 
 # Stage fixtures only. The equipped skill still owns its targets, clock and damage.
-func prepare_quality_example(id: String, rune: String = "", resize_layout := true) -> void:
+func prepare_quality_example(id: String, rune: String = "", resize_layout := true, draft: Dictionary = {}) -> void:
 	if quality_battle == null or (id != "magic_bolt" and id not in quality_battle.active):
 		return
 	var fork_edges := rune == "area_up" and id == "sk_tuning_fork"
-	if resize_layout and (rune in ["link","overflow","bounce","pierce"] or id in ["sk_siphon_tube","sk_dual_chamber_needle"] or fork_edges) and test_dummy_count < 3:
+	if resize_layout and (rune in ["link","overflow","bounce","pierce","orbit","volley"] or id in ["sk_siphon_tube","sk_dual_chamber_needle"] or fork_edges) and test_dummy_count < 3:
 		set_test_dummy_count(3)
 	if resize_layout and rune == "kill_chain":
 		_clear_test_pursuit()
@@ -482,6 +483,15 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 				_pursuit_left = 6.0
 		"sk_flow_baffle":
 			build_hint = "观察水泡困敌、漂浮和破裂时的单次伤害。"
+			# Use the same positions for the bare comparison. Leave enough space
+			# after the pull to distinguish the smaller, control-only bubbles.
+			if resize_layout and (rune == "spread" or draft.has("spread")) and rune in ["","spread","control_time","cast_range"]:
+				var pull_level := int(draft.get("pull", quality_battle.runes.rank(id, "pull")))
+				var spacing := 112.0 if pull_level == 0 else (3.0 + 0.5 * pull_level) * SKILLS.UNIT - 8.0
+				for i in 4:
+					var axis := Vector2(0.6 if i < 2 else -0.6, -0.8 if i % 2 == 0 else 0.8)
+					offsets[i+1] = offsets[0] + axis * spacing
+				build_hint = "大泡泡破裂时造成伤害，扩散出的小泡泡只困住旁边的敌人。"
 		"sk_wash_bottle":
 			build_hint = "观察直击后的下甩，鞭梢会晚于鞭身扫过。"
 		"sk_fire_oil":
@@ -546,6 +556,33 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 				build_hint += " 比较实际覆盖边缘，注意哪些相邻木桩开始受到影响。"
 		"damage_up":
 			build_hint += " 比较同技能命中木桩时的伤害数值。"
+		"orbit":
+			var q = quality_battle.runes
+			var orbit_level := maxi(1, int(draft.get("orbit", q.rank(id, "orbit"))))
+			var copies := 0 if draft.has("focus") else int(draft.get("split", q.split_count(id, 0)))
+			var radius: float = q.paths.orbit_radius(orbit_level, 1 + copies)
+			var axis: Vector2 = q.paths.orbit_back(q).rotated(PI * 0.5)
+			# Keep all four split targets in basic attack range even on the widest orbit.
+			var first := minf(radius, BASIC_BOLT_REACH - 4.0) if id == "magic_bolt" else radius
+			offsets = [axis * first, axis.rotated(PI / 3.0) * (first + 3.0),
+				axis * (radius + 72.0), axis.rotated(-0.5) * (radius + 64.0), axis.rotated(0.5) * (radius + 64.0)]
+			if copies > 0:
+				offsets[2] = -axis * (first + 1.0)
+				offsets[3] = -axis.rotated(-PI / 3.0) * (first + 2.0)
+			build_hint = "投射物从身后出发。只装环绕时，命中第一根木桩就消失。出手后走开，可看它落空后绕满圈数消失。"
+		"volley":
+			if id in ["sk_carbon_paper","sk_magnesium_ribbon"]:
+				# Leave a gap wider than the jet's 64° search window. Otherwise
+				# it turns towards the examples meant only for the side lanes.
+				var tier := maxi(1,int(draft.get("volley",quality_battle.runes.rank(id,"volley"))))
+				var outer := Vector2.RIGHT.rotated(deg_to_rad([0,66,72,87][tier]))*142.0
+				offsets = [Vector2(68,0),Vector2(126,0),Vector2(184,0),outer,Vector2(outer.x,-outer.y)]
+				build_hint = "中间是原本的攻击范围，留意两侧的木桩。"
+			else:
+				# The dual needle aims at the farthest target. Keep both wings inside basic attack range.
+				var center := 216.0 if id == "sk_dual_chamber_needle" else 84.0
+				offsets = [Vector2(center,0),Vector2(124,50),Vector2(124,-50),Vector2(106,91),Vector2(106,-91)]
+				build_hint = "观察中间木桩和两侧木桩的受击次数。"
 		"pierce","reversal":
 			offsets = [Vector2(65,0),Vector2(127,0),Vector2(192,0),Vector2(228,0),Vector2(255,0)]
 		"bounce":

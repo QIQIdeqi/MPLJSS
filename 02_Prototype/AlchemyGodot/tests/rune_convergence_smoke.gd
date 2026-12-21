@@ -2,6 +2,7 @@ extends SceneTree
 
 const LOG := preload("res://tests/base_rune_matrix.gd").RuntimeErrors
 const CATALOG := preload("res://scripts/skills/quality_rune_catalog.gd")
+const ART := preload("res://scripts/skills/quality_rune_fx.gd")
 const STEP := 1.0 / 60.0
 const WHIP := "sk_wash_bottle"
 const GEL := "sk_spirit_gel"
@@ -19,10 +20,10 @@ func _check(ok: bool, label: String) -> void:
 		failures += 1
 		printerr("CONVERGENCE_FAIL ",label)
 
-func _equip(host: String, keys: Array, tier := 1) -> void:
+func _equip(host: String, keys: Array, tier := 1, focus := 1) -> void:
 	var bind := []
 	for id in keys:
-		bind.append({"host":host,"rune":id,"level":tier if id!="focus" else 1,"slot":bind.size()})
+		bind.append({"host":host,"rune":id,"level":tier if id!="focus" else focus,"slot":bind.size()})
 	_check(stage.configure_rune_trial(host,bind,false,"group",false,false),"equip "+host)
 	stage.rune_fx.clear()
 	stage.trace.clear()
@@ -86,7 +87,123 @@ func _control() -> void:
 	_step(12)
 	_check(stage.rune_fx.any(func(f):return f.event=="path_orbit") and not stage.rune_fx.any(func(f):return f.event=="focus"),"orbit first")
 	_step(32)
-	_check(stage.rune_fx.any(func(f):return f.event=="focus") and _loss(0)>0,"then strike")
+	_check(not stage.rune_fx.any(func(f):return f.event in ["focus","path_release"])
+			and stage.rune_fx.any(func(f):return f.event=="focus_hit") and _loss(0)>0,"one orbit into the strike")
+
+func _muzzle() -> void:
+	var hero: Vector2 = stage.player.position
+	for offset in [Vector2(12,0),Vector2(104,0),Vector2(480,0),Vector2(-380,300)]:
+		var mouth: Vector2 = ART.focus_muzzle(hero,hero+offset)
+		_check(hero.distance_to(mouth)<=17.001 and (mouth-hero).dot(offset)>0.0,"muzzle stays at hand "+str(offset))
+	_equip("sk_soul_needle",["focus","cast_range"],1,3)
+	for i in stage.enemies.size():
+		stage.enemies[i].body.position = hero+Vector2(480+i*8,0)
+	_step(5)
+	var launches: Array = stage.rune_fx.filter(func(f):return f.event=="focus")
+	_check(launches.size()==1 and launches[0].from==hero and _loss(0)==0.0,"extended range launches at caster")
+	stage.enemies[0].body.position.y += 40
+	_step(3)
+	_check(not launches.is_empty() and launches[0].state.focus_cast.pos==stage.enemies[0].body.position,"aim follows moving dummy")
+	_step(12)
+	_check(is_equal_approx(_loss(0),14.0) and stage.build_hits==1,"level III needle reaches beyond original range once")
+
+func _orbits() -> void:
+	for host in CATALOG.WHITELIST.orbit:
+		var bolt: bool = host=="magic_bolt"
+		for level in ([0,1,3] if CATALOG.supports(host,"focus") else [0]):
+			var label := str([host,level])
+			_equip(host,["orbit","focus"] if level else ["orbit"],1,level)
+			stage.player.facing = stage.player.Facing.RIGHT
+			var hero: Vector2 = stage.player.position
+			for i in stage.enemies.size():
+				stage.enemies[i].body.position = hero + Vector2((122 if bolt else 205) if i==0 else 1024+i*30,0)
+			if bolt:
+				stage._try_basic_bolt()
+			_step(5)
+			var arcs: Array = stage.rune_fx.filter(func(f):return f.event=="path_orbit")
+			_check(arcs.size()==1 and arcs[0].state.focus_level==level,label+" one live trail")
+			if arcs.size()!=1:
+				continue
+			var trail: Dictionary = arcs[0].state
+			var states: Array = stage.basic_projectiles if bolt else stage.test_skills().active
+			var moving: Array = states.filter(func(s):return s.get("circling",false))
+			_check(moving.size()==1,label+" cast bound to orbit")
+			if moving.size()!=1:
+				continue
+			var s: Dictionary = moving[0]
+			# Move a bystander into the arc only after target acquisition.
+			stage.enemies[1].body.position = hero+Vector2(0,-96)
+			if not level:
+				stage.enemies[2].body.position = hero+Vector2(76,-56)
+				for i in 51:
+					if bolt:
+						stage.advance_basic_projectiles(STEP)
+					_step(1)
+				_check(trail.finished and s.finished and not s.has("orbit_from") and _loss(1)>0
+						and is_zero_approx(_loss(0)) and is_zero_approx(_loss(2))
+						and stage.build_hits==1,label+" solo first contact only "+str([stage.build_hits,_loss(0),_loss(1),_loss(2)]))
+				if host=="sk_soul_needle":
+					_check(is_equal_approx(_loss(1),7.0),"solo needle deals a main hit")
+				if host==GEL:
+					_check(float(stage.enemies[1].get("slow_left",0))>0,"solo gel still slows")
+				continue
+			for i in 25:
+				if bolt:
+					stage.advance_basic_projectiles(STEP)
+				_step(1)
+			_check(not s.get("circling",false) and s.has("orbit_from")
+					and Vector2(s.orbit_from).distance_to(hero+Vector2(96,0))<.1,label+" exits on target side")
+			_check(_loss(1)>0.0,label+" graze")
+			if host=="sk_soul_needle":
+				_check(is_equal_approx(_loss(1),2.1*[1,1.35,1.65,2][level]),label+" focused graze scales once")
+			if level and not bolt:
+				_check(s.has("orbit_trail") and is_same(trail,s.orbit_trail) and trail.flight>0.0
+						and trail.flight<1.0 and trail.samples[-1]==trail.pos,label+" same head leaves rim")
+			for i in 57:
+				if bolt:
+					stage.advance_basic_projectiles(STEP)
+				_step(1)
+			_check(not stage.rune_fx.any(func(f):return f.event in ["focus","path_release"]),label+" no second launch")
+			_check(_loss(0)>0.0,label+" arrives")
+			if level:
+				var hits: Array = stage.trace.filter(func(e):return e[0]=="damage" and e[1]==0)
+				_check(hits.size()==1,label+" exactly one main hit")
+				if not bolt:
+					_check(trail.flight==1.0 and trail.pos==stage.enemies[0].body.position,label+" trail ends at victim")
+
+func _auto_lanes() -> void:
+	for host in CATALOG.WHITELIST.orbit:
+		_equip(host,["orbit"],2)
+		for i in stage.enemies.size():
+			stage.enemies[i].body.position = stage.player.position + Vector2(60 if i==0 else 900+i*25,0)
+		if host=="magic_bolt":
+			stage._try_basic_bolt()
+		for frame in 51:
+			stage.advance_basic_projectiles(STEP)
+			_step(1)
+		_check(stage.build_hits==0 and stage.rune_fx.any(func(f):return f.event=="path_orbit" and f.state.finished)
+				and stage.basic_projectiles.is_empty() and stage.test_skills().active.is_empty(),host+" full turn misses cleanly")
+	for host in CATALOG.WHITELIST.volley:
+		var repeat: bool = CATALOG.supports(host,"rapid")
+		var bindings := [{"host":host,"rune":"volley","slot":0,"level":1}]
+		if repeat:
+			bindings.append({"host":host,"rune":"rapid","slot":1,"level":1})
+		_check(stage.configure_rune_trial(host,bindings,false,"auto",false,false),host+" auto fan setup")
+		stage.rune_fx.clear()
+		stage.trace.clear()
+		if host=="magic_bolt":
+			stage._try_basic_bolt()
+		for frame in 59:
+			stage.advance_basic_projectiles(STEP)
+			_step(1)
+		var hits: Array = stage.rune_fx.filter(func(f):return f.event=="path_impact" and f.state.rune=="volley")
+		_check(hits.size()>=(4 if repeat else 2),host+" both wings visibly hit each round "+str(hits.size()))
+		if host=="sk_furnace_lens":
+			var rays: Array = stage.rune_fx.filter(func(f):return f.event=="path_flight" and f.state.rune=="volley")
+			var seal: Vector2 = stage.player.position+Vector2(42,0)
+			_check(rays.size()==2 and rays.all(func(f):
+				return f.state.has("fan_muzzle") and f.state.fan_muzzle.is_equal_approx(seal)
+			),"both rays fire from the seal")
 
 func _gravity() -> void:
 	for tier in [0,1,2,3]:
@@ -137,6 +254,9 @@ func _run() -> void:
 	stage.player.set_physics_process(false)
 	_edges()
 	_control()
+	_muzzle()
+	_orbits()
+	_auto_lanes()
 	_gravity()
 	_decoration()
 	stage.free()

@@ -57,7 +57,7 @@ func _run() -> void:
 		await process_frame
 	for rune in RUNES.NAMES:
 		check(linked.has(rune),"no usable synergy for "+rune)
-	check(seen.size()==43 and bindings_checked==456 and total==920,"expected all host/rune and pair bindings")
+	check(seen.size()==45 and bindings_checked==466 and total==920,"expected all host/rune and pair bindings")
 	_case(SALT,["focus","split"],1)
 	check(is_equal_approx(stage.build_damage,17.0),"10 × (1.35 + 0.35)")
 	_case(SALT,["focus","split","concentrate"],3,22)
@@ -79,15 +79,18 @@ func _run() -> void:
 
 func _slot_limits(hosts: Array) -> void:
 	for host in hosts:
-		check(RUNES.socket_count(host,false)==3 and RUNES.socket_count(host,true)==(10 if host==BOLT else 3),
-			"three sockets outside the dedicated bolt preset: "+host)
+		check(RUNES.socket_count(host,false)==(0 if host==BOLT else 3) and RUNES.socket_count(host,true)==(10 if host==BOLT else 3),
+			"only the empty loadout enables bolt sockets: "+host)
 	for host in [SALT,BOLT]:
 		var bind := []
 		for rune in ["rapid","split","burst","quick"]:
 			bind.append({"host":host,"rune":rune,"slot":bind.size(),"level":1})
-		check(not stage.configure_rune_trial(host,bind,false,"group",false,false),"ordinary fourth slot rejected "+host)
+		if host==BOLT:
+			check(stage.configure_rune_trial(host,bind,false,"group",false,false),"empty loadout automatically has room for a fourth rune")
+			bind[3].slot = 10
+		check(not stage.configure_rune_trial(host,bind,false,"group",false,false),"overflow slot rejected "+host)
 		check(not stage.configure_rune_trial(host,bind,true,"group",false,false),"bare draft cannot bypass limit "+host)
-		check(not stage.configure_quality_test([SALT],bind,1,true,false),"ten-bolt talent requires empty loadout "+host)
+		check(not stage.configure_quality_test([SALT],bind,1,true,false),"ten-bolt preset requires empty loadout "+host)
 
 func _case(host: String, runes: Array, tier: int, frames := 72, force_crit := false, ten_bolt := false) -> void:
 	var label := host+" · "+str(runes)
@@ -100,7 +103,7 @@ func _case(host: String, runes: Array, tier: int, frames := 72, force_crit := fa
 		return
 	if ten_bolt:
 		check(host==BOLT and stage.quality_battle.active.is_empty() and stage.quality_battle.runes.slots[BOLT].size()==10
-			and stage.quality_battle.runes.instances.size()==10,"only the empty c9 preset holds ten bolt runes")
+			and stage.quality_battle.runes.instances.size()==10,"only the empty loadout holds ten bolt runes")
 	stage.hp = 25.0
 	var moving := host in ["sk_dew_tonic","sk_fire_oil","sk_feather_draught"]
 	for e in stage.enemies:
@@ -195,3 +198,18 @@ func _caps_and_rewards() -> void:
 	for i in 8:
 		q.on_xp_pickup()
 	check(is_equal_approx(rt.cooldown_left,1.5) and not q._refund(SALT,0.0,1.0),"two refunds share half cap")
+	refunds[1].rune = "gather"
+	check(stage.configure_rune_trial(SALT,refunds,false,"group",false,false),"gather bonus build")
+	stage.advance_combat_skills(STEP,false)
+	q = stage.quality_battle.runes
+	rt = stage.test_skills().runtime_for(SALT)
+	var drop := {"_qr_pulled":true,"_qr_host":SALT,"_qr_batch":q.cast_sequence,
+		"_qr_gather":q._uid(SALT,"gather"),"motes":1}
+	for i in 3:
+		q.on_xp_pickup()
+		q.on_loot_collected(drop.duplicate())
+	check(is_equal_approx(rt.cooldown_left,1.35),"three real orbs refund 50% plus a separate 5%")
+	for i in 3:
+		q.on_xp_pickup()
+		q.on_loot_collected(drop.duplicate())
+	check(is_equal_approx(rt.cooldown_left,1.35),"gather bonus cannot repeat in the same cooldown")

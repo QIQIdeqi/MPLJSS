@@ -260,11 +260,11 @@ func glints(at:Vector2,loop:bool):
 		t.parallel().tween_property(star,"scale",Vector2.ZERO,0.3).set_delay(0.28)
 
 const METHODS := {
-	"sk_fire_oil":["火焰足迹 · 铺路","拖出火路，把追兵引上去。","配迷雾瓶，减速后再烧。"],
-	"sk_soul_needle":["魂针 · 追击","每两秒追击近敌，有机会回血。","贴着射程边缘绕行，持续打首领。"],
-	"sk_mist_flask":["迷雾瓶 · 控场","在怪群中投雾，造成伤害并减速。","绕着雾跑，把追兵留在火路里。"],
-	"sk_brittle_mark":["脆化刻印 · 易伤","使敌人短暂易伤，本身不造成伤害。","搭配魂针和普攻，趁机连续命中。"],
-	"sk_magnesium_ribbon":["镁带 · 扫荡","甩出弧形镁带，扫过前方怪群。","把追兵引到同一侧再转身。"]
+	"sk_fire_oil":["铺路","配迷雾瓶，让追兵在火里多待一会儿。"],
+	"sk_soul_needle":["追击","贴着射程边缘绕行，持续打首领。"],
+	"sk_mist_flask":["减速","绕着雾跑，把追兵留在火路里。"],
+	"sk_brittle_mark":["易伤","搭配魂针和普攻，趁机连续命中。"],
+	"sk_magnesium_ribbon":["横扫","把追兵引到一侧，一次多打几只。"]
 }
 
 func _pairing(id:String, active:Array) -> String:
@@ -277,8 +277,8 @@ func _pairing(id:String, active:Array) -> String:
 	if id=="sk_soul_needle" and "sk_mist_flask" in active:
 		return "绕雾边跑，让魂针追击减速的敌人。"
 	if id=="sk_brittle_mark" and "sk_soul_needle" not in active:
-		return "刻印亮起时，让魔法弹接连命中。"
-	return METHODS[id][2]
+		return "趁敌人脆弱时，让魔法弹接连命中。"
+	return METHODS[id][1]
 
 func mix(g):
 	var options:Array=g.mix_options()
@@ -293,8 +293,8 @@ func mix(g):
 			var id:String=options[i]
 			var x:int=217+366*i
 			image_at(ICON.glyph(id),x,155,66)
-			text_at(METHODS[id][0],217,20,PAPER,x-168,336)
-			text_at(METHODS[id][1],252,16,PAPER,x-170,340)
+			text_at(SK.title(id)+" · "+METHODS[id][0],217,20,PAPER,x-168,336)
+			text_at(SK.TUNING[id].description,252,16,PAPER,x-170,340)
 			text_at(_pairing(id,battle.active),279,15,MINT,x-170,340)
 			button("Mix"+str(i),"调和"+SK.title(id),x-137,329,274,choose_mix.bind(id),i==0)
 		if g.errand and not g.first_trip and battle.active.is_empty() and g.field.save.get_value("trial","retry",false):

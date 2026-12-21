@@ -726,7 +726,7 @@ func _configure_event_member(entry: Dictionary, row: Resource, member_role: Stri
 		# Scale against the same ordinary Wilds row before switching to calf actions.
 		var common_attack := float(ordinary_field_stats.damage_multiplier) * WILDS_PRESSURE.ordinary_attack_scale(field.level)
 		entry.body.configure_difficulty(common_attack, entry.body.speed_multiplier)
-		entry.body.configure_event_elite(EVENT_ELITE.BODY_SCALE, EVENT_ELITE.ATTACK_FACTOR)
+		entry.body.configure_event_elite(EVENT_ELITE.FOOTPRINT_SCALE, EVENT_ELITE.ATTACK_FACTOR)
 		entry.event_foot_radius = entry.body.footprint_radius()
 		entry.event_hit_radius = entry.event_foot_radius
 	elif field.has_method("wilds_event_hp_multiplier"):

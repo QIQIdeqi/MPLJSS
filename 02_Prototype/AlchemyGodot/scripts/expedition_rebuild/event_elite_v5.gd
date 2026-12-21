@@ -2,8 +2,8 @@ extends RefCounted
 ## Opt-in leader profile for Wilds world events. This is not the ordinary
 ## encounter elite, a boss, or a per-level mutation of the enemy archetype.
 const ENEMY := preload("res://scripts/field_enemy.gd")
-const BODY_SCALE := 3.0
-const CLEARANCE := BODY_SCALE * ENEMY.FOOT_RADIUS + 1.0
+const FOOTPRINT_SCALE := 3.0 # Event collision and terrain clearance only. Both calves use the same art size.
+const CLEARANCE := FOOTPRINT_SCALE * ENEMY.FOOT_RADIUS + 1.0
 const ATTACK_FACTOR := 5.0
 const ALTAR_HP_FACTOR := 8.8
 const EMPOWERED_HP_FACTOR := 9.6

@@ -2,11 +2,15 @@ extends RefCounted
 ## 动作表中已含蓄力停帧、位移、腾空与鞭梢。按播放帧直接取格，末行空格不可播放。
 
 const FPS := 20.0
-const PLAYER_HEIGHT := preload("res://scripts/lilita.gd").STANDING_HEIGHT * 0.624 # scenes/lilita.tscn
-const LORD := {"columns": 6, "foot": Vector2(165, 220), "scale": PLAYER_HEIGHT * 1.75 / 180.0}
-const FARMER := {"columns": 6, "foot": Vector2(99, 150), "scale": PLAYER_HEIGHT * 0.85 / 88.0}
-const GLEANER := {"columns": 6, "foot": Vector2(99, 150), "scale": PLAYER_HEIGHT * 0.90 / 93.0}
-const OVERSEER := {"columns": 4, "foot": Vector2(320, 246), "scale": PLAYER_HEIGHT * 0.95 / 98.0}
+const PLAYER_HEIGHT := preload("res://scripts/field_fauna_art.gd").PLAYER_HEIGHT
+const LORD_HEIGHT := PLAYER_HEIGHT * 1.60
+const HAND_HEIGHT := PLAYER_HEIGHT * 1.10
+# 以站姿到脚底的原画身高定标，锄头和拖到脚下的鞭梢不计入身高。
+const LORD_SCALE := LORD_HEIGHT / 180.0
+const LORD := {"columns": 6, "foot": Vector2(165, 220), "scale": LORD_SCALE}
+const FARMER := {"columns": 6, "foot": Vector2(99, 150), "scale": HAND_HEIGHT / 88.0}
+const GLEANER := {"columns": 6, "foot": Vector2(99, 150), "scale": HAND_HEIGHT / 93.0}
+const OVERSEER := {"columns": 4, "foot": Vector2(320, 246), "scale": HAND_HEIGHT / 98.0}
 const ACTIONS := {
 	"lord": [42, LORD, "res://art/manor/actors/lord.png"],
 	"sweep": [31, LORD, "res://art/manor/actors/sweep.png"],

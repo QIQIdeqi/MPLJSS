@@ -52,9 +52,14 @@ func _run() -> void:
 	console._bind()
 	console._select(console.picks[0],"sk_soul_needle")
 	console.picks[0].item_selected.emit(console.picks[0].selected)
-	check(console.slot_menu.item_count==3 and stage.quality_battle.runes.slots.magic_bolt.size()==3
-		and stage.quality_battle.runes.rank("magic_bolt","quick")==1 and stage.quality_battle.runes.rank("magic_bolt","pierce")==0
-		and console.pending_label.text.contains("暂存"),"leaving ten-bolt retains the first three sockets and announces parked extras")
+	check(console.slot_menu.item_count==3 and not stage.quality_battle.runes.slots.has("magic_bolt")
+		and stage.quality_battle.runes.instances.is_empty() and console.host_menu.item_count==1
+		and console.pending_label.text.contains("暂存"),"leaving the empty loadout parks all ten bolt sockets, including the first")
+	console._select(console.picks[0],"")
+	console.picks[0].item_selected.emit(console.picks[0].selected)
+	check(stage.quality_battle.runes.ten_bolt_slots and stage.test_basic_attack and console.slot_menu.item_count==10
+		and stage.quality_battle.runes.rank("magic_bolt","quick")==1 and stage.quality_battle.runes.rank("magic_bolt","pierce")==1,
+		"clearing the last skill restores the full empty-loadout draft without any talent")
 	console._preset_ten_bolt()
 	check(stage.quality_battle.runes.slots.magic_bolt[9]!="" and stage.quality_battle.runes.rank("magic_bolt","pierce")==1,
 		"reopening ten-bolt restores its original tenth socket")
@@ -63,7 +68,8 @@ func _run() -> void:
 		console._preset(key)
 		var state = stage.quality_battle
 		check(not state.runes.ten_bolt_slots and console.slot_menu.item_count==3 and state.active.size()==5
-			and state.runes.slots.values().all(func(row): return row.size()==3),"five-skill preset restores three sockets per skill and bolt")
+			and state.runes.slots.size()==5 and not state.runes.slots.has("magic_bolt")
+			and state.runes.slots.values().all(func(row): return row.size()==3),"five-skill preset restores three sockets per skill only")
 		check(state.recipe.get("kind","")==key,"preset resolves to "+key)
 		state.advance(19.9,true)
 		for frame in 380:
@@ -136,20 +142,24 @@ func _run() -> void:
 	check(stage.quality_battle.runes.rank("sk_soul_needle","pierce")==3,"actual scoped rune III")
 	var retained = stage.quality_battle
 	for id in ["sk_soul_needle","magic_bolt"]:
-		for index in [3,4]:
+		for index in ([10,11] if id=="magic_bolt" else [3,4]):
 			var invalid := [{"host":id,"rune":"pierce","level":3,"slot":index}]
 			check(not stage.configure_quality_test(picked,invalid) and is_same(retained,stage.quality_battle),
-				"reject ordinary slot %d without changing the stage" % (index+1))
+				"reject invalid slot %d without changing the stage" % (index+1))
 			check(not stage.configure_rune_trial(id,invalid,true,"boss",false,false) and is_same(retained,stage.quality_battle),
 				"bare comparisons cannot bypass capacity")
 	check(not stage.configure_quality_test(picked,[],1,true) and is_same(retained,stage.quality_battle),
-		"ten-bolt talent requires an empty skill loadout")
+		"ten-bolt preset requires an empty skill loadout")
+	for index in [0,1,2,9]:
+		var bolt := [{"host":"magic_bolt","rune":"quick","level":1,"slot":index}]
+		check(not stage.configure_quality_test(picked,bolt) and is_same(retained,stage.quality_battle),
+			"a normal build cannot bind a rune to its basic attack")
 	var full := []
-	for id in picked + ["magic_bolt"]:
+	for id in picked:
 		for index in 3:
 			full.append({"host":id, "rune":["split","quick","film"][index], "level":1, "slot":index})
-	check(stage.configure_quality_test(picked,full) and stage.quality_battle.runes.instances.size()==18,
-		"each of five skills and the normal projectile has its own three slots")
+	check(stage.configure_quality_test(picked,full) and stage.quality_battle.runes.instances.size()==15,
+		"each of five skills has its own three slots")
 	full.append({"host":"sk_soul_needle","rune":"pierce","level":1,"slot":3})
 	retained = stage.quality_battle
 	check(not stage.configure_quality_test(picked,full) and is_same(retained,stage.quality_battle),

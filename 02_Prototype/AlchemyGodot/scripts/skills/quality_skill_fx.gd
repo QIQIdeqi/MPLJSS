@@ -76,33 +76,54 @@ static func _wrap(p, at: Vector2, age: float) -> void:
 # Keep just the faceted stone in the middle of the PixelFX ice-crystal
 # frame. The full frame includes clipped neighbouring specks and a glow.
 static func _quartz(p, at: Vector2, f: Vector2, height: float, length: float, width: float, tint: Color) -> void:
-	var tex: Texture2D = p.PALETTE.texture_for(p._sheet("crystal_prism"), p.id)
+	var tex: Texture2D = p.PALETTE.texture_for(p._sheet("crystal_prism"), p.state.get("host", p.id))
 	var cell: Rect2 = p._region(tex, 0.42)
 	var crop := Rect2(cell.position + Vector2(11, 9), Vector2(20, 33))
 	p._textured_quad(tex, crop, p._point(at, height), p._ground(f.orthogonal() * width),
 			p._ground(-f * length), tint)
 
+# Leave the rim along its tangent and arrive at the locked point with no lateral motion.
+static func orbit_point(state: Dictionary, target: Vector2, t: float) -> Vector2:
+	var start: Vector2 = state.orbit_from
+	var tangent: Vector2 = state.orbit_tangent
+	var bend := start + tangent * minf(52.0, start.distance_to(target) * 0.5)
+	return start.bezier_interpolate(bend, target, target, t)
+
+static func orbit_drop_height(t: float) -> float:
+	return 24.0 + 24.0 * sin(PI * t) - 21.0 * t * t * t
+
+const QUARTZ_PLANT := 0.21
 const QUARTZ_LAUNCH := 24.0
 const QUARTZ_HEIGHT := 24.0
 
 static func _reed(p, at: Vector2, f: Vector2, t: float, scale: float) -> void:
+	if p.state.get("circling", false):
+		return
 	# The folded sides belong to one stone. Split the facets at its hinge
 	# before releasing them along the same three rays as combat.
-	var plant := smoothstep(0.0, 0.21, t)
+	var plant := smoothstep(0.0, QUARTZ_PLANT, t)
 	var charge := smoothstep(0.15, 0.82, t)
 	var spring := smoothstep(0.61, 1.0, t)
 	var length := (17.0 + 30.0 * plant - 9.0 * charge) * scale
+	var width := (30.0 - 14.0 * spring) * scale
 	var height := lerpf(4.0, QUARTZ_HEIGHT, spring) + 12.0 * (1.0 - plant)
 	var reach := QUARTZ_LAUNCH * spring * spring * scale
 	var tint := Color(0.50, 0.66, 0.93).lerp(Color(0.85, 0.96, 1.0), charge)
 	tint.a = smoothstep(0.0, 0.10, t)
+	if p.state.has("orbit_from") and t < QUARTZ_PLANT:
+		at = orbit_point(p.state, at, t / QUARTZ_PLANT)
+		f = Vector2(p.state.orbit_tangent).slerp(f, plant)
+		length = lerpf(33.0, length, plant)
+		width = lerpf(16.0, width, plant)
+		height = lerpf(QUARTZ_HEIGHT, height, plant)
+		tint = Color.WHITE.lerp(Color(tint, 1.0), plant)
 	_quartz(p, at, f, 0.5, length + 6.0, 24 * scale, Color(0.17, 0.25, 0.44, plant * (0.70 - 0.51 * spring)))
 	if spring > 0.0:
 		for sign_value: float in [-1.0, 1.0]:
 			var axis := f.rotated(sign_value * 0.40 * spring)
 			_quartz(p, at + axis * reach, axis, height, length, 16 * scale,
 					Color(0.54 + 0.21 * spring, 0.86, 1.0, spring))
-	_quartz(p, at + f * reach, f, height, length, (30.0 - 14.0 * spring) * scale, tint)
+	_quartz(p, at + f * reach, f, height, length, width, tint)
 	var glint := at + f * length * lerpf(-0.25, 0.27, charge)
 	p.billboard("cast_glint", 0.24 * (1.0 - charge), glint, height + 3, 30, 26,
 			Color(0.89, 0.98, 1, charge * (1.0 - spring)))

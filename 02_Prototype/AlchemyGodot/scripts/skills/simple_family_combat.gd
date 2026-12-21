@@ -183,6 +183,8 @@ static func _start(manager, s: Dictionary, color: Color, reach: float, radius: f
 			var end: Vector2 = manager.combo_rules.clip(context, start, start + Vector2(s.direction) * reach)
 			s.length = start.distance_to(end)
 			s.width = 22.0 * area
+			# The seal and every outgoing beam share the same aperture.
+			s.lens_muzzle = start + Vector2(s.direction) * minf(42.0,minf(s.length*0.52,start.distance_to(s.target)*0.72))
 			s.impact_at = 0.23
 			s.duration = 0.56
 			s.reach = reach
@@ -211,6 +213,9 @@ static func _start(manager, s: Dictionary, color: Color, reach: float, radius: f
 			var captive: Dictionary = s.locked[0]
 			s.impact_at = BUBBLE_HOLD
 			if manager.quality_mode:
+				# The first effect is the capture, not the delayed pop. Spread uses
+				# the positions and pull receipt from this wave's initial capture.
+				manager.try_pull(s.runtime, manager._family_cast, captive.body.position)
 				manager.quality_freeze(s.runtime, manager._family_cast, captive, BUBBLE_HOLD)
 			elif not captive.get("rewinding", false) and not captive.get("anchored", false) \
 					and not captive.get("boss", false) and not captive.get("elite", false):
@@ -253,11 +258,8 @@ static func _start(manager, s: Dictionary, color: Color, reach: float, radius: f
 static func advance(manager, s: Dictionary, delta: float, enemies: Array, apply_hit: Callable, context: Dictionary) -> bool:
 	var previous := float(s.age)
 	s.age = minf(float(s.duration), previous + delta)
-	if manager.quality_mode and s.id in [BUBBLE, SHARD_STAR, DROP, SPRING, FORK] and s.age >= s.impact_at - 0.12 and not s.resolved:
-		var center: Vector2 = s.target
-		if s.id == BUBBLE and manager._living(s.locked[0]):
-			center = s.locked[0].body.position
-		manager.try_pull(s.runtime, s.family_cast, center)
+	if manager.quality_mode and s.id in [SHARD_STAR, DROP, SPRING, FORK] and s.age >= s.impact_at - 0.12 and not s.resolved:
+		manager.try_pull(s.runtime, s.family_cast, s.target)
 	if s.id == BUBBLE:
 		if not s.resolved:
 			var captive: Dictionary = s.locked[0]
@@ -413,7 +415,8 @@ static func _wash_angle(s: Dictionary, age: float, radial: float) -> float:
 
 static func _hit(manager, s: Dictionary, entry: Dictionary, apply_hit: Callable, context: Dictionary, expanded_only: bool) -> void:
 	if s.runtime != null:
-		var dealt: float = manager._hit(s.runtime, entry, apply_hit, 1.0 / int(s.get("divisor",1)), 0.0, 0.0, true, s.damage)
+		var step := 1 if s.get("direct_done", false) else 0
+		var dealt: float = manager._hit(s.runtime, entry, apply_hit, 1.0 / int(s.get("divisor",1)), 0.0, 0.0, true, s.damage, step)
 		if dealt > 0.0 and expanded_only:
 			manager.stat_trigger(s.runtime, "area_up", s.family_cast)
 	else:

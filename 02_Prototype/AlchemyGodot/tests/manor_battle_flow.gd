@@ -78,6 +78,16 @@ func start() -> void:
 	check(room != null and boss.display_name == "庄园主","production boss selection")
 	hits.clear()
 
+func check_actor_sizes() -> void:
+	var player_height: float = field.player.STANDING_HEIGHT * field.player.art.scale.y
+	check(boss.art.scale.is_equal_approx(Vector2.ONE * player_height * 1.60 / 180.0),
+		"lord matches 160% of the live player height")
+	var standing := {"hoe":88.0, "glean":93.0, "whip":98.0}
+	for m in room.members:
+		var expected: float = player_height * 1.10 / standing[m.manor_role]
+		check(m.body.art.scale.is_equal_approx(Vector2.ONE * expected),
+			"hand matches 110% of the live player height: " + m.manor_role)
+
 func check_fx_atlas() -> void:
 	var clips := preload("res://scripts/manor/harvest_frames.gd").CLIPS
 	var atlas := load("res://art/manor/harvest_fx.png") as Texture2D
@@ -120,6 +130,7 @@ func run() -> void:
 	tick(45)
 	check(boss.body.position == opening_at,"the opening cast stays planted")
 	check(room.members.size() == 3 and field.enemies.size() == 4,"one member of each role")
+	check_actor_sizes()
 	for m in room.members:
 		check(m.summoned and field.enemies.has(m) and boss.travel_bounds.has_point(m.body.position),"bounded and targetable")
 	await frame("02-summons")
@@ -140,6 +151,7 @@ func run() -> void:
 	check(trail == sample_walk(),"restoring mid-step preserves position, pauses and subsequent choices")
 	room.restore(data)
 	check(room.members.size() == 3 and field.enemies.size() == 4 and room.members[2].body.cast.action == "rally","restore active summon group and windup once")
+	check_actor_sizes()
 	tick(28)
 	check(room.members[0].body.haste > 0.0,"restored rally applies to other hands")
 	var farm = room.members[0]
@@ -221,6 +233,7 @@ func run() -> void:
 	tick(115)
 	var remote_at: Vector2 = boss.body.position
 	check(room.members.size() == 3 and field._rift_arena.has_point(room.members[1].body.position),"remote chamber uses its own coordinates")
+	check_actor_sizes()
 	await frame("09-wilds")
 	tick(537)
 	check(boss.travel_bounds.has_point(boss.body.position) and boss.body.position.distance_to(remote_at) > 60.0,"roams within the remote chamber")

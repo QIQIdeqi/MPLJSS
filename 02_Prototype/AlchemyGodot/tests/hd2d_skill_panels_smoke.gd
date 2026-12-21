@@ -152,23 +152,22 @@ func _runes(hd: bool) -> void:
 	var blank := ImageTexture.create_from_image(Image.create_empty(2, 2, false, Image.FORMAT_RGBA8))
 	_check(SKIN.RUNES.texture("unknown", blank) == blank, "unknown fallback")
 	_check((SKIN.RUNES.host_texture("magic_bolt", blank) != blank) == hd
-		and SKIN.SPELLS.texture("magic_bolt", blank) == blank, "basic attack is a host only")
-	for rune: String in runes.GENERAL + runes.SPECIAL + ["echo", "reserve"]:
+		and SKIN.SPELLS.texture("magic_bolt", blank) == blank, "empty-roster bolt icon has no workshop recipe")
+	_check(runes.hosts == IDS and not runes.slots.has("magic_bolt"), "equipped skills own all rune slots")
+	for rune: String in runes.GENERAL + runes.SPECIAL:
 		var texture := SKIN.RUNES.texture(rune, blank)
-		if hd:
-			var pixels := texture.get_image()
-			var key := hash(pixels.get_data())
-			_check(pixels.get_size() == Vector2i(48, 48) and pixels.detect_alpha() == Image.ALPHA_BIT
-				and not seen.has(key) and texture == SKIN.RUNES.texture(rune), "unique " + rune)
-			seen[key] = true
-		else:
-			_check(texture == blank, "classic " + rune)
-	_check(not hd or seen.size() == 33, "31 rewards and 2 original marks")
+		var pixels := texture.get_image()
+		var key := hash(pixels.get_data())
+		_check(pixels.get_size() == Vector2i(96, 96) and pixels.detect_alpha() == Image.ALPHA_BLEND
+			and not seen.has(key) and texture == SKIN.RUNES.texture(rune), "unique " + rune)
+		seen[key] = true
+	_check(seen.size() == 41, "all current reward glyphs in both presentation modes")
 	runes.random.seed = 783
 	battle.configure_talents({"c1": 1, "c2": 1, "c6": 1, "w7": 1}, "fixture", "split")
 	var panel := RUNES.new()
 	root.add_child(panel)
-	_check(panel.open_for(runes) and "split" in runes.current_offers(), "three offers")
+	_check(panel.open_for(runes) and runes.current_offers().size() == 3 and "split" in panel.cards, "three offers with the pinned rune")
+	_check(not panel.column.has_node("Vial_magic_bolt") and not panel.column.has_node("RuneSlot_magic_bolt_1"), "no extra bolt selection")
 	await _shot("rewards")
 	panel._select("split")
 	panel._target(runes.reward_actions("split")[0])

@@ -6,6 +6,7 @@ const COMBAT := preload("res://scripts/skills/expanded_skill_combat.gd")
 # Preserve the flapping poses without holding an edge-on silhouette for a
 # third of a dive. Indices reference the baked butterfly, no axis stretching.
 const WING_BEAT := [4, 3, 5, 8, 9, 10, 17, 19, 21, 22]
+const MOTH_ORBIT_SCALE := [1.15, 0.80, 0.68]
 
 static func draw(p) -> void:
 	match p.id:
@@ -159,6 +160,8 @@ static func _ribbon_span(p, path: PackedVector2Array, lead: float, trail: float,
 
 static func _moths(p) -> void:
 	var state: Dictionary = p.state
+	if state.get("circling", false):
+		return # The orbit renderer owns all three moths until release.
 	var t: float = p.time
 	var c: Vector2 = state.center
 	var fade := smoothstep(0.0,0.10,t) * (1.0 - smoothstep(0.79,float(state.duration),t))
@@ -173,7 +176,7 @@ static func _moths(p) -> void:
 	for i in 3:
 		if not (int(state.moth_mask) & (1<<i)):
 			continue
-		var launch := 0.20+float(i)*0.22
+		var launch := COMBAT.MOTH_FIRST_DIVE+float(i)*0.22
 		var at: Vector2 = state.moths[i]
 		var dive := clampf((t-launch)/dive_time,0.0,1.0)
 		var wing := fposmod(t*1.9+i*0.31,1.0)
@@ -183,6 +186,13 @@ static func _moths(p) -> void:
 		var toward := at.direction_to(c)
 		var bank := toward.x*lerpf(0.15,0.72,dive)
 		var scale := (0.72+0.48*appear)*(1.0+0.16*sin(PI*dive))
+		if state.has("moth_dirs") and t < COMBAT.MOTH_FIRST_DIVE:
+			var incoming: Vector2 = state.moth_dirs[i]
+			var settle := smoothstep(0.0, COMBAT.MOTH_FIRST_DIVE, t)
+			appear = 1.0
+			height = lerpf(24.0, height, settle)
+			bank = lerpf(incoming.x*0.32, bank, settle)
+			scale = lerpf(float(MOTH_ORBIT_SCALE[i]), 1.2, settle)
 		if dive > 0.0:
 			var behind := at.direction_to(state.moth_starts[i])
 			var streak := behind*minf(at.distance_to(state.moth_starts[i]),32.0)

@@ -837,7 +837,7 @@ func _update_stone_cards() -> void:
 			sprite.texture = FAUNA.stone_texture()
 			sprite.hframes = grid.x
 			sprite.vframes = grid.y
-			sprite.pixel_size = FAUNA.BASE_SCALE * UNITS_PER_PIXEL
+			sprite.pixel_size = FAUNA.STONE_SCALE * UNITS_PER_PIXEL
 			sprite.rotation.x = ACTOR_CARD_TILT
 			sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 			sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
@@ -848,9 +848,9 @@ func _update_stone_cards() -> void:
 		var card := _stone_cards[used]
 		used += 1
 		var at: Vector2 = field.actors.to_local(shot.position)
-		var height := float(shot.get("height", 50.0 * FAUNA.BASE_SCALE))
+		var height := float(shot.get("height", FAUNA.STONE_RELEASE_HEIGHT))
 		card.position = surface_at(at)
-		card.offset = Vector2(-FAUNA.STONE_OFFSET.x, FAUNA.STONE_OFFSET.y + height / FAUNA.BASE_SCALE)
+		card.offset = Vector2(-FAUNA.STONE_OFFSET.x, FAUNA.STONE_OFFSET.y + height / FAUNA.STONE_SCALE)
 		card.flip_h = shot.direction.x > 0.0
 		card.frame = int(float(shot.get("age", 0.0)) * FAUNA.FPS) % FAUNA.frame_count(&"stone")
 		card.show()
@@ -1067,7 +1067,7 @@ func _update_tracked_fx(delta: float) -> void:
 		entry.node.position = surface_at(state.pos) + Vector3.UP * 0.34
 		entry.particles.speed_scale = 1.0 if delta > 0.0 else 0.0
 
-func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0, critical := false, key := "", now := 0.0, above_meter := false) -> void:
+func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0, critical := false, key := "", now := 0.0, popup_height := 0.0) -> void:
 	if amount <= 0.0:
 		return
 	# Hit feedback belongs to every target. Only secondary motes are budgeted.
@@ -1084,8 +1084,8 @@ func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0, critical
 			_skill_burst(at, Color("#e9e3c2"), maxi(2,roundi(7.0*density)), 0.48, 0.14)
 	var look := FLOAT_TEXT.damage_look(damage_numbers,amount,basic_hit,critical,key,now)
 	if not look.is_empty():
-		if above_meter:
-			look.above_meter = true
+		if popup_height > 0.0:
+			look.popup_height = popup_height
 		show_combat_text(at,look.text,look.ink,look)
 
 func show_combat_text(at: Vector2, message: String, color: Color, look := {}) -> void:
@@ -1117,8 +1117,8 @@ func show_combat_text(at: Vector2, message: String, color: Color, look := {}) ->
 	var camera_right := camera.global_transform.basis.x if is_instance_valid(camera) else Vector3.RIGHT
 	var camera_up := camera.global_transform.basis.y if is_instance_valid(camera) else Vector3.UP
 	# A world-vertical offset projects onto the calf's gauge at high camera angles.
-	var lift := camera_up if look.get("above_meter", false) else Vector3.UP
-	number.position = surface_at(at) + lift * 0.85 + camera_right * side
+	var lift := camera_up * float(look.popup_height) * UNITS_PER_PIXEL if look.has("popup_height") else Vector3.UP * 0.85
+	number.position = surface_at(at) + lift + camera_right * side
 	var anchor: Vector2 = look.get("offset",Vector2.ZERO)
 	number.position += (camera_right * anchor.x - camera_up * anchor.y) * UNITS_PER_PIXEL
 	var font_size_px := number.font_size * number.pixel_size / UNITS_PER_PIXEL

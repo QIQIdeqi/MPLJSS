@@ -130,8 +130,10 @@ func _trap_cases() -> void:
 	var first := _state("trap")
 	runes.place_trap(host, far + Vector2(160, 0), release, runes.cast_started(host))
 	var second := _state("trap")
-	_check(_events("trap").size() == 2 and not first.get("finished", false) and not second.get("finished", false) and not runes.can_place_trap(host),
-		"一阶伏击同时保留两处，满额暂停布置")
+	_check(runes.can_place_trap(host), "一阶伏击已有两处仍能布置一处")
+	runes.place_trap(host, far + Vector2(0, 200), release, runes.cast_started(host))
+	_check(_events("trap").size() == 3 and not first.get("finished", false) and not second.get("finished", false) and not runes.can_place_trap(host),
+		"一阶伏击同时保留三处，满额暂停布置")
 	stage.enemies[0].body.position = far + Vector2(273, 0)
 	_tick()
 	_check(fired.is_empty(), "一级伏击在1.75格外不触发")
@@ -166,7 +168,7 @@ func _trap_cases() -> void:
 			return
 		var first_at: Vector2 = runes.traps[0].pos
 		var reach := origin.distance_to(first_at)
-		_check(reach >= 38.39 and reach <= 224.01 and stage._gate_walk_clear(origin, first_at), "落点在玩家附近可走地面")
+		_check(reach >= 38.39 and reach <= 256.01 and stage._gate_walk_clear(origin, first_at), "落点在玩家附近四格内可走地面")
 		_check(stage.enemies.any(func(e): return first_at.distance_to(e.body.position) <= 112.0), "优先布置在可感应怪物的位置")
 		m._cast_extension(rt, origin, stage.enemies, context)
 		_check(runes.traps.size() == 2 and first_at.distance_to(runes.traps[1].pos) >= 51.19, "连续布阵随机分散落点")
@@ -180,6 +182,13 @@ func _trap_cases() -> void:
 	var skills = stage.test_skills()
 	skills._cast_extension(skills.runtime_for(host), stage.player.position, [solo], stage.skill_action_context())
 	_check(runes.traps.size() == 1 and runes.traps[0].pos == solo.body.position, "孤立首领直接在其脚下布置伏击")
+	for tier in [2,3]:
+		_equip("sk_copper_stamp", "trap", 1)
+		runes.instances[runes._uid(host, "trap")].level = tier
+		for i in tier + 2:
+			_check(runes.can_place_trap(host), "伏击未满额时允许继续布置")
+			runes.place_trap(host, far + Vector2(0, 80 * i), release, runes.cast_started(host))
+		_check(not runes.can_place_trap(host), "二、三级伏击分别最多保留四、五处")
 
 func _player_effects() -> void:
 	_equip(SALT, "film", 0)

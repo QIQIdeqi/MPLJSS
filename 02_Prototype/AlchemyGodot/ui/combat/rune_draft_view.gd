@@ -1,6 +1,8 @@
 extends "res://ui/combat/rune_draft_art.gd"
 ## The whole stone and its description form one large target. The same control
 ## bounds are used for painted states, pointer capture and keyboard selection.
+const SOCKET_PITCH := 38.0
+
 var zones: Array[Button] = []
 var controls: Array[Dictionary] = []
 var _reserve_rect: Rect2
@@ -25,13 +27,9 @@ func _bottle(host: String) -> Vector2:
 	var hosts: Array = panel.runes.hosts
 	return Vector2(640+(hosts.find(host)-(hosts.size()-1)*.5)*176,365 if edit else 515)
 
-func _socket_pitch(host: String) -> float:
-	# Use the extra space for larger targets. The ten-rune bolt keeps its compact row.
-	return 38.0 if panel.runes.slots[host].size()<=RUNES.SOCKET_COUNT else 29.0
-
 func _socket(host: String, i: int) -> Vector2:
 	var count: int = panel.runes.slots[host].size()
-	return Vector2(_bottle(host).x+(i-(count-1)*.5)*_socket_pitch(host),475 if edit else 608)
+	return Vector2(_bottle(host).x+(i-(count-1)*.5)*SOCKET_PITCH,475 if edit else 608)
 
 func _stored(n: int) -> Vector2:
 	var count := mini(panel.PAGE,panel.reserve.size()-panel.PAGE*panel.page)
@@ -147,7 +145,7 @@ func rebuild() -> void:
 		var pos := _bottle(host)
 		var muted: bool = edit and panel.moving!="" and not panel.can_move_to(host)
 		_zone("Vial_"+host,Rect2(pos-Vector2(77,82 if edit else 51),Vector2(154,174 if edit else 126)),{"kind":"host","host":host},muted or special!="")
-		var bounds := Vector2(_socket_pitch(host),36)
+		var bounds := Vector2(SOCKET_PITCH,36)
 		for i in kit.slots[host].size():
 			var uid: String = kit.slots[host][i]
 			var target := {"kind":"hole","host":host,"slot":i,"uid":uid}
@@ -384,7 +382,7 @@ func _draw_equipped_tip() -> void:
 	var baseline := p+Vector2(17,88-height*.5+_font.get_ascent(15))
 	draw_multiline_string(_font,baseline,tip.body,HORIZONTAL_ALIGNMENT_LEFT,width,15,-1,BONE)
 	if not tip.pair.is_empty():
-		words("与%s联动 · %s" % [tip.pair.mate,tip.pair.hint.get_slice(" · ",0)],p+Vector2(17,126),14,GOLD,false,width,HORIZONTAL_ALIGNMENT_LEFT)
+		words("搭配%s · %s" % [tip.pair.mate,RUNE_TEXT.short_link(tip.pair.hint)],p+Vector2(17,126),14,GOLD,false,width,HORIZONTAL_ALIGNMENT_LEFT)
 
 func _focus_link() -> String:
 	var key: String = panel.focus_rune()
@@ -425,7 +423,7 @@ func _hint() -> String:
 		if panel.hover.get("kind")=="stored" and panel.runes.instances.has(uid):
 			var item: Dictionary = panel.runes.instances[uid]
 			return panel._name(uid)+"   "+value_text(item.rune,item.level)+panel._catalyst_note(host,item.rune)
-		return "先选符文，再选一招强化。战斗中点底栏可以改装。"
+		return "点击或拖动符文至下方药瓶。战斗中点底栏可以改装。"
 	if panel.hover.get("kind") in ["reserve","stored"]:
 		return "暂存一枚独立符文，本次奖励结束"
 	var ups: Dictionary = _boosts.get(key,{})
@@ -471,7 +469,11 @@ func _top() -> void:
 		var title := "等级提升" if level>0 else "获得符文"
 		if not panel.finishing and kit.is_early_choice(panel.actor_level):
 			title = "起手试配"
-		var sub := "① 选符文　→　② 选一招生效　·　普攻是自动魔法弹，药剂是独立技能" if kit.hosts.size() > 1 else "选择符文，强化自动发射的魔法弹"
+		var sub := "选择符文，再选择要强化的技能"
+		if kit.ten_bolt_slots:
+			sub = "空编出战 · 魔法弹可装备 %d 枚符文" % RUNES.TEN_BOLT_SOCKET_COUNT
+		elif kit.hosts.size() == 1:
+			sub = "选择符文，强化「%s」" % RUNES.host_name(kit.hosts[0])
 		if level>0:
 			sub = ("提前领取 " if title=="起手试配" else "")+"Lv. %d   ·   "%level+sub
 		if panel.finishing:
@@ -515,11 +517,6 @@ func _rack() -> void:
 		var over: bool = panel.hover.get("host","")==host or panel.select_host.get("host","")==host
 		var highlight: bool = (over or flash or (edit and not looking and panel.preferred==host)) and not muted
 		var pulse := minf(1.0,panel.hit.time/.58) if flash else 1.0
-		if host=="magic_bolt" and kit.hosts.size()>1:
-			var x := pos.x-88
-			gradient(Rect2(x,top+12,1,82),Color(GOLD,0),Color(GOLD,.4))
-			gradient(Rect2(x,top+94,1,76),Color(GOLD,.4),Color(GOLD,0))
-			LIGHT.diamond(self,Vector2(x,top+87),3,GOLD)
 		if highlight:
 			for sign_x in [-1,1]:
 				LIGHT.diamond(self,pos+Vector2(sign_x*(69 if edit else 51),2),3.1,GOLD)
@@ -528,13 +525,11 @@ func _rack() -> void:
 		var title := RUNES.host_name(display)
 		if display!=host:
 			title += " · 借"+RUNES.host_name(host)
-		elif host=="magic_bolt":
-			title = "十纹魔弹" if kit.ten_bolt_slots else "普攻 · 自动魔法弹"
 		if not edit and not flash and kit.hosts.size() <= 2:
 			var tactic: String = {"sk_fire_oil":"火焰足迹 · 铺路烧追兵","sk_mist_flask":"迷雾瓶 · 留雾减速","sk_soul_needle":"魂针 · 远程连射"}.get(display,title)
 			title = tactic
-			if looking and not panel.finishing:
-				var tag := "不适配" if a.is_empty() else ("仅此招可装" if _targets.get(focus,[]).size()==1 else ("强化普攻" if host=="magic_bolt" else "强化药剂"))
+			if looking and not panel.finishing and kit.hosts.size() > 1:
+				var tag := "不适配" if a.is_empty() else ("仅此招可装" if _targets.get(focus,[]).size()==1 else "可镶嵌")
 				if (a.is_empty() or (a.kind=="equip" and a.level==1)) and not (panel.runes.introductory and not edit and panel.runes.reward_level(panel.offer_id)==2):
 					words(tag,Vector2(pos.x,top+5),14,GHOST if a.is_empty() else HONEY,true,124)
 		words(title,pos+Vector2(0,78 if edit else 58),16,GHOST if muted else BONE,true,167)
@@ -544,7 +539,7 @@ func _rack() -> void:
 				label = ROMAN[a.level-1]+" → "+ROMAN[a.level]
 			cut(Rect2(pos.x-38,top-4,76,21),5,DARK,Color(HONEY,.65))
 			words(label,Vector2(pos.x,top+6),13,HONEY,true,74)
-		var radius := minf(16.0,_socket_pitch(host)*.5-1.0)
+		var radius := 16.0
 		for i in kit.slots[host].size():
 			var uid: String = kit.slots[host][i]
 			var here: bool = panel.hover.get("host")==host and panel.hover.get("slot")==i

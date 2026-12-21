@@ -197,13 +197,14 @@ func _water_examples() -> void:
 		if immune:
 			enemy[mode] = true
 		manager.cast_equipped(0.1, origin, stage.enemies, _record_damage, context)
-		var hold := 0.805 if mode == "extended" else 0.70
+		var hold := 0.945 if mode == "extended" else 0.70
 		_check(is_equal_approx(enemy.freeze_left, 0.0 if immune else hold) and enemy.hp == 100.0, mode + " bubble hold before impact")
 		if mode == "lost":
 			enemy.hp = 0.0
 		if immune:
 			enemy.body.position += Vector2(10, -30)
-		manager.cast_equipped(hold - 0.11, origin, stage.enemies, _record_damage, context)
+		# Control duration is independent of the original 0.70 s pop.
+		manager.cast_equipped(0.59, origin, stage.enemies, _record_damage, context)
 		_check(enemy.hp == (0.0 if mode == "lost" else 100.0), mode + " no early pop")
 		manager.cast_equipped(0.02, origin, stage.enemies, _record_damage, context)
 		manager.cast_equipped(0.10, origin, stage.enemies, _record_damage, context)

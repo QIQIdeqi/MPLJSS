@@ -17,6 +17,8 @@ const DISTILLATE := &"sk_wraith_whale"
 const SCALES := &"sk_vital_scales"
 const FLAIL_START := 0.14
 const FLAIL_END := 0.82
+const MOTH_FIRST_DIVE := 0.20
+const MOTH_TRAIL := [0.0, 16.0, 30.0]
 const STAMP_DROP_START := 0.245
 const STAMP_IMPACT := 0.42
 const JAWS_IMPACT := 0.36
@@ -74,7 +76,9 @@ func try_cast(manager, runtime: SkillRuntime, origin: Vector2, enemies: Array, c
 		return false
 	if id == MICA and mica_layers() > 0:
 		return true
-	if id == SCALES and float(context.get("missing_health", 0.0)) <= 0.0 and not manager.has_store_slot(id):
+	# Only natural casts need missing health. Kill repeats and their split copies
+	# already earned their shot and cannot heal again.
+	if id == SCALES and not manager._repeat_cast and float(context.get("missing_health", 0.0)) <= 0.0 and not manager.has_store_slot(id):
 		return true
 	var split_stamp: bool = id == STAMP and manager._supports_modifier(runtime, "split")
 	var reach: float = runtime.range_px() * manager.stat_factor(runtime, "cast_range")
@@ -531,7 +535,7 @@ func _advance_shuttle(manager, s: Dictionary, old: float, enemies: Array, apply_
 		if s.a.distance_to(s.b) > 3.0 * U or not _fly_to(manager, s, s.b, maxf(old, s.first_at), s.second_at):
 			return true
 		if _once(s, 1, s.second_at):
-			_hit_once(manager, s, s.partner, apply_hit)
+			_hit_once(manager, s, s.partner, apply_hit, 1)
 	return false
 
 func _advance_scales(manager, s: Dictionary, old: float, enemies: Array, apply_hit: Callable, context: Dictionary) -> bool:
@@ -618,7 +622,7 @@ func _hit_once(manager, s: Dictionary, entry: Dictionary, apply_hit: Callable, p
 			s.family_cast.share = float(mini(3,size)) / size
 	if manager.quality_mode and returning and manager.quality_runes != null:
 		return manager.quality_runes.paths.native_damage(manager.quality_runes,s,entry,ratio * float(s.damage))
-	var received: float = manager._hit(s.runtime, entry, apply_hit, ratio, 0.0, 0.0, not returning, float(s.damage))
+	var received: float = manager._hit(s.runtime, entry, apply_hit, ratio, 0.0, 0.0, not returning, float(s.damage), part)
 	if manager.quality_mode and received > 0.0:
 		if expanded_only:
 			manager.stat_trigger(s.runtime, "area_up", s.family_cast)
@@ -701,6 +705,20 @@ func _advance_ribbon(manager, s: Dictionary, old: float, enemies: Array, apply_h
 				return
 		walked += length
 
+func _waiting_moth(manager, s: Dictionary, i: int) -> Vector2:
+	var perch := _moth_perch(manager, s, i)
+	if not s.has("orbit_from") or float(s.age) >= MOTH_FIRST_DIVE:
+		return perch
+	# Leave the rim in formation, then brake at each live perch before the first dive.
+	var tangent: Vector2 = s.orbit_tangent
+	var rim: Vector2 = s.orbit_from - tangent * float(MOTH_TRAIL[i])
+	var control := rim + tangent * minf(42.0, rim.distance_to(perch) * 0.45)
+	var t := float(s.age) / MOTH_FIRST_DIVE
+	if not s.has("moth_dirs"):
+		s.moth_dirs = PackedVector2Array([tangent, tangent, tangent])
+	s.moth_dirs[i] = rim.bezier_derivative(control, perch, perch, t).normalized()
+	return rim.bezier_interpolate(control, perch, perch, t)
+
 func _advance_moths(manager, s: Dictionary, enemies: Array, apply_hit: Callable) -> bool:
 	if not _valid_target(manager, s.victim, enemies):
 		return true
@@ -708,9 +726,9 @@ func _advance_moths(manager, s: Dictionary, enemies: Array, apply_hit: Callable)
 	for i in 3:
 		if not (int(s.moth_mask) & (1 << i)):
 			continue
-		var launch := 0.20 + 0.22 * i
+		var launch := MOTH_FIRST_DIVE + 0.22 * i
 		if not _fired(s, i):
-			s.moths[i] = _moth_perch(manager, s, i)
+			s.moths[i] = _waiting_moth(manager, s, i)
 			if not _once(s, i, launch):
 				continue
 			s.moth_starts[i] = s.moths[i]

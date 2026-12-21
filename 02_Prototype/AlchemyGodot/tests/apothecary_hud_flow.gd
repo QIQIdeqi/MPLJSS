@@ -88,6 +88,7 @@ func partial_loadouts() -> void:
 		check(subset.active.size()==count and subset.beat==0 and rack._recipe.is_empty(), "partial lineup has no charge or resonance %d" % count)
 		check(rack.get_node("OrbHit").visible and not hud.get_node("Right/ControlsLegend").visible,"empty flask and compact footer")
 		check(rack.get_node("BoltHit").visible==(count==0), "empty loadout gives the basic attack its own edit target")
+		check(subset.runes.slots.has("magic_bolt")==(count==0), "bolt slots match the visible edit target")
 		for i in 5:
 			check(rack.get_node("BottleHit%d"%i).visible==(i<count), "only active skills have targets")
 			check(not rack.get_node("Stream%d"%i).visible, "partial slots have no connections")
@@ -109,7 +110,8 @@ func partial_loadouts() -> void:
 				await still("编成-单招悬停")
 		else:
 			point_at("BoltHit")
-			check(rack._detail.text.contains("符文 0 / 3"),"empty roster keeps three normal bolt sockets")
+			check(rack._detail.text.contains("符文 0 / 10"),"empty roster shows ten bolt sockets without talents")
+			check(hud._equipped_rune_text(subset.runes,"magic_bolt").contains("符文 0/10"),"empty bolt count on resonance folio")
 		point_at("OrbHit")
 		meter.refresh(hud,subset,.4)
 		check(rack.tip_title.text=="空瓶" and rack.tip_body.text.contains("携带五个"),"empty bottle explains requirement")
@@ -192,7 +194,7 @@ func equip_runes() -> bool:
 			check(rack.get_node("RuneHit%d_%d"%[i,j]).get_rect()==rack.rune_rect(i,j), "HUD hit box matches its drawing")
 		check(is_equal_approx(rack.rune_rect(i,1).get_center().x,rack.bottle_rect(i).get_center().x),"centered sockets")
 		check(hud._equipped_rune_text(battle.runes,host).contains("符文 3/3"),"full host count on resonance folio")
-	check(hud._equipped_rune_text(battle.runes,"magic_bolt").contains("符文 0/3"),"empty bolt count on resonance folio")
+	check(battle.runes.hosts==STOCK and not battle.runes.slots.has("magic_bolt") and not rack.get_node("BoltHit").visible, "full roster has no extra bolt binding or control")
 	return true
 
 func tick(delta := STEP) -> void:

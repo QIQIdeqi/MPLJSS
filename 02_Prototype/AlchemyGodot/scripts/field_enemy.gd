@@ -71,7 +71,7 @@ var damage_multiplier := 1.0
 var speed_multiplier := 1.0
 var spawn_reveal_alpha := 1.0
 var _feet_shape: CircleShape2D
-var _body_scale := 1.0
+var _footprint_scale := 1.0
 var _event_attack_factor := 1.0
 
 func configure_difficulty(damage: float, speed: float) -> void:
@@ -89,8 +89,8 @@ func set_farm_elite() -> void:
 	update_art()
 	queue_redraw()
 
-func configure_event_elite(body_scale: float, attack_factor: float) -> void:
-	_body_scale = body_scale
+func configure_event_elite(footprint_scale: float, attack_factor: float) -> void:
+	_footprint_scale = footprint_scale
 	_event_attack_factor = attack_factor
 	_feet_shape.radius = footprint_radius()
 	set_farm_elite()
@@ -98,7 +98,7 @@ func configure_event_elite(body_scale: float, attack_factor: float) -> void:
 	queue_redraw()
 
 func footprint_radius() -> float:
-	return FOOT_RADIUS * _body_scale
+	return FOOT_RADIUS * _footprint_scale
 
 func attack_damage_multiplier() -> float:
 	return damage_multiplier * _event_attack_factor
@@ -206,7 +206,7 @@ func begin_windup(target: Vector2) -> void:
 	if action == &"throw":
 		# Frame 9 holds the stone 57 source pixels to the side. Lock one ray
 		# from there, except at point blank or where the wing overlaps a wall.
-		var wing := Vector2(57.0 if _face_right else -57.0, 0.0) * FAUNA.BASE_SCALE
+		var wing := Vector2(57.0 if _face_right else -57.0, 0.0) * FAUNA.STONE_SCALE
 		var origin := global_position + wing
 		if global_position.distance_to(target) > wing.length() + PROJECTILE_CONTACT_RADIUS and clear_path(origin):
 			var ray := PhysicsRayQueryParameters2D.create(origin, target, 1)
@@ -376,7 +376,7 @@ func _show_pose(action: StringName, frame: int) -> void:
 		art.scale = Vector2.ONE * 0.86
 		art.frame_coords = Vector2i([0, 1, 0, 2][frame % 4], facing)
 		return
-	FAUNA.apply(art, species, action, frame, _face_right, _body_scale)
+	FAUNA.apply(art, species, action, frame, _face_right)
 
 func _attack_frame() -> int:
 	var impact: int = IMPACT[attack_action]
@@ -487,7 +487,8 @@ func _draw() -> void:
 	if dying:
 		return
 	draw_set_transform(Vector2(0, 1), 0.0, Vector2(1.0, 0.39))
-	draw_circle(Vector2.ZERO, (17.0 if species == Species.CALF else 12.0) * _body_scale, Color(0.09, 0.07, 0.06, 0.36))
+	var shadow_radius := (17.0 if species == Species.CALF else 12.0) * art.scale.x / FAUNA.BASE_SCALE
+	draw_circle(Vector2.ZERO, shadow_radius, Color(0.09, 0.07, 0.06, 0.36))
 	draw_set_transform(Vector2.ZERO)
 	# Side-view sheets carry the swing. Keep its actual floor direction
 	# legible until contact when the target moves above or below the actor.

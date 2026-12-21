@@ -67,6 +67,7 @@ func run() -> void:
 	await review_needle(true, 1)
 	await review_bolt(false)
 	await review_bolt(true)
+	await review_bolt(true,true)
 	await review_loadout()
 	await review_boss_warning()
 	print("QUALITY_IMPACT_REVIEW checks=%d failures=%d display=%s" % [checks, failures, DisplayServer.get_name()])
@@ -306,17 +307,22 @@ func review_needle(linked: bool, eligible := 2) -> void:
 	check(is_equal_approx(stage.hp, start_hp - 10.0) and events(CONTACT, "restore") == 1,
 			label + " both streams rejoin the current player position for a single ten-health payment")
 
-func review_bolt(modified: bool) -> void:
+func review_bolt(modified: bool, extended := false) -> void:
 	var bindings := [bind_rune("magic_bolt", "split", 0), bind_rune("magic_bolt", "pierce", 1)] if modified else []
+	if extended:
+		bindings.append({"host":"magic_bolt", "rune":"cast_range", "level":2, "slot":2})
 	if not setup_build([], bindings, 2):
 		return
 	for i in 2:
-		stage.enemies[i].body.position = stage.player.position + Vector2(122 + i * 68, 0)
+		# The rear dummy is beyond 148 px, within the 214.6 px extended range.
+		stage.enemies[i].body.position = stage.player.position + Vector2(122 + i * 84, 0)
 	stage.test_basic_attack = true
 	step(5)
 	stage.test_basic_attack = false
 	var expected := 2 if modified else 1
 	var label := "bolt-split-pierce" if modified else "bolt-base"
+	if extended:
+		label += "-range"
 	check(stage.basic_projectiles.size() == expected and events(CONTACT, "bolt_flight") == expected,
 			label + " has one renderer per actual projectile")
 	check(stage.build_hits == 0 and events(CONTACT, "bolt_hit") == 0, label + " has no early hit")
@@ -329,8 +335,11 @@ func review_bolt(modified: bool) -> void:
 			label + " front row hit before the rear")
 	await capture(label + "-front")
 	step(12)
-	check((stage.enemies[1].hp < stage.enemies[1].max_hp) == modified and
-			events(CONTACT, "bolt_hit") == (4 if modified else 1), label + " one mark per real contact")
+	# The two native missiles mark their direct hits. The shared piercing
+	# path marks its own rear contact exactly once, using the rune renderer.
+	check((stage.enemies[1].hp < stage.enemies[1].max_hp) == extended, label + " range boundary")
+	check(events(CONTACT, "bolt_hit") == expected and events(RUNE,"path_impact") == int(extended)
+			and stage.build_hits == expected + int(extended), label + " one mark per real contact")
 	await capture(label + "-rear")
 
 func review_loadout() -> void:

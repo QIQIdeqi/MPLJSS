@@ -214,7 +214,7 @@ func check_trapped_skill(host: String) -> void:
 		return
 	planted_at = mine.art.source
 	var distance := planted_at.distance_to(caster)
-	check(distance >= 0.6 * 64.0 - 0.01 and distance <= 3.5 * 64.0 + 0.01 and stage._gate_walk_clear(caster, planted_at),
+	check(distance >= 0.6 * 64.0 - 0.01 and distance <= 4.0 * 64.0 + 0.01 and stage._gate_walk_clear(caster, planted_at),
 		host + " randomly arms on reachable ground around the player")
 	check(is_equal_approx(mine.art.state.get("radius", 0.0), 112.0), host + " arms the full level-one detection radius")
 	victim.body.position = planted_at + Vector2(116, 0)

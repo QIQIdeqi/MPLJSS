@@ -107,7 +107,7 @@ func _on_hit(event: InputEvent, slot: int, area: Control) -> void:
 	area.accept_event()
 	if slot == ORB:
 		reaction_requested.emit()
-	elif slot == BOLT and _ids.is_empty():
+	elif slot == BOLT and _ids.is_empty() and _battle.runes.ten_bolt_slots:
 		edit_requested.emit("magic_bolt")
 	elif slot >= 0 and slot < _ids.size() and _ids == _battle.active:
 		edit_requested.emit(_ids[slot])
@@ -394,7 +394,8 @@ func _update_tip() -> void:
 		var slots: Array = _battle.runes.slots.get("magic_bolt",[])
 		heading = "魔法弹"
 		detail = "独立普攻 · 符文 %d / %d" % [slots.size()-slots.count(""),slots.size()]
-		body = "未携带技能时，仍可给魔法弹镶嵌符文。"
+		body = SKILLS.MAGIC_BOLT_DESCRIPTION % RUNES.TEN_BOLT_SOCKET_COUNT
+		body += "带上技能后，这些符文会移到备用区。"
 	else:
 		var id := str(_ids[hovered_slot])
 		var owner := _owner(id)

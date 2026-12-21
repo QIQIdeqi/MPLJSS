@@ -3,6 +3,7 @@ extends SceneTree
 const RUNES := preload("res://scripts/skills/quality_runes.gd")
 const NEEDLE := "sk_soul_needle"
 const SALT := "sk_thunder_salt"
+const GEL := "sk_spirit_gel"
 const BOLT := "magic_bolt"
 
 var failures := 0
@@ -92,7 +93,7 @@ func _test_socket_drop() -> void:
 	var kit := RUNES.new()
 	kit.set_hosts([NEEDLE])
 	kit.configure_talents({"w7": 1}, false, "pierce", false)
-	_check(kit.slots[NEEDLE].size()==3 and kit.slots[BOLT].size()==3, "Each skill and the basic attack have three sockets")
+	_check(kit.slots[NEEDLE].size()==3 and not kit.slots.has(BOLT) and kit.hosts==[NEEDLE], "Only the equipped skill has three sockets")
 	kit.grant_bag("start", "quick")
 	kit.relocate(kit.receipts.start.uid, NEEDLE, 2)
 	var key := "drop:level:2"
@@ -109,7 +110,7 @@ func _test_socket_drop() -> void:
 
 func _test_upgrade_and_move() -> void:
 	var kit := RUNES.new()
-	kit.set_hosts([NEEDLE, SALT])
+	kit.set_hosts([NEEDLE, SALT, GEL])
 	kit.configure_talents({"w7": 1}, false, "pierce", false)
 	kit.grant_bag("start", "pierce")
 	var uid: String = kit.receipts.start.uid
@@ -122,15 +123,16 @@ func _test_upgrade_and_move() -> void:
 	var extra: String = kit.receipts.extra.uid
 	_check(not kit.relocate(extra, NEEDLE, 1) and not kit.relocate(uid, SALT, 0), "No manual merge or incompatible transfer")
 	var cast := kit.start_serial(NEEDLE)
-	_check(not kit.relocate(uid,BOLT,3) and not kit.relocate(uid,BOLT,4), "No fourth or fifth socket on normal magic bolt")
-	_check(kit.relocate(uid, BOLT, RUNES.SOCKET_COUNT-1) and kit.rank(BOLT, "pierce") == 2, "Move retains rank")
+	_check(not kit.relocate(uid,BOLT,0) and not kit.relocate(uid,GEL,3) and not kit.relocate(uid,GEL,4), "No bolt or extra skill sockets with a roster")
+	_check(kit.relocate(uid, GEL, RUNES.SOCKET_COUNT-1) and kit.rank(GEL, "pierce") == 2, "Move retains rank")
 	_check(kit.rank(NEEDLE, "pierce") == 0 and kit.rank(NEEDLE, "pierce", cast) == 2, "In-flight cast keeps its original snapshot")
 	_check(kit.relocate(uid, "", -1) and not kit.relocate(uid, "", -1), "Unequip returns the item exactly once")
 	_check(kit.reserve_ids() == [uid, extra] and kit.instances[uid].level == 2, "Reserve distinguishes same-type items")
 
 func _test_full_slots_and_reforge() -> void:
 	var kit := RUNES.new()
-	kit.configure_talents({"w7": 1, "c9": 1, "c10": 1}, true, "pierce", false)
+	kit.configure_talents({"w7": 1, "c10": 1}, true, "pierce", false)
+	_check(kit.hosts == [BOLT] and kit.slots[BOLT].size() == 10, "Ten bolt sockets without a talent")
 	for i in kit.GENERAL.size():
 		var rune: String = kit.GENERAL[i]
 		kit.grant_bag(rune, rune)
@@ -164,6 +166,16 @@ func _test_legacy_load() -> void:
 	var saved := kit.snapshot()
 	saved.version = 2
 	saved.slots[NEEDLE].resize(2)
-	saved.slots[BOLT].resize(2)
+	saved.slots[BOLT] = ["",""]
 	kit.restore(saved)
-	_check(kit.slots[NEEDLE].size() == RUNES.SOCKET_COUNT and kit.rank(NEEDLE, "quick") == 1 and kit.reserve_ids() == [kit.receipts.legacy_extra.uid], "Legacy two-slot save restores bindings and unbound items")
+	_check(not kit.slots.has(BOLT) and kit.slots[NEEDLE].size() == RUNES.SOCKET_COUNT and kit.rank(NEEDLE, "quick") == 1 and kit.reserve_ids() == [kit.receipts.legacy_extra.uid], "Legacy two-slot save restores bindings and unbound items")
+	var empty := RUNES.new()
+	var old := empty.snapshot()
+	old.ten = false
+	old.slots[BOLT] = ["","1",""]
+	old.items = {"1":{"rune":"pierce","level":2}}
+	empty.restore(old)
+	_check(empty.slots[BOLT].size()==10 and empty.slots[BOLT][1]=="1" and empty.rank(BOLT,"pierce")==2, "Old empty roster expands to ten sockets without losing the rune")
+	empty.set_hosts([SALT])
+	_check(not empty.slots.has(BOLT) and empty.reserve_ids()==["1"] and empty.instances["1"].level==2, "A field skill retires the bolt binding and returns its leveled rune")
+	_check(empty.targets("pierce").is_empty() and not empty.relocate("1",BOLT,0), "The retired host no longer admits a bolt-only offer or transfer")

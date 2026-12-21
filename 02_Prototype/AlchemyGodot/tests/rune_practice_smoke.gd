@@ -140,7 +140,7 @@ func _run() -> void:
 		var host: String = practice.host_menu.get_item_metadata(i)
 		_select(practice.host_menu,host)
 		check(practice.host==host and stage.test_basic_attack==(host=="magic_bolt"),"select "+host)
-		check(_capacity(3),"ordinary practice capacity "+host)
+		check(_capacity(10 if host=="magic_bolt" else 3),"practice capacity "+host)
 		for rune in practice.choices:
 			check(practice.choices[rune].visible == RUNES.supports(host,rune),"filter "+host+" "+rune)
 		var routes := RUNES.recommendations(host)
@@ -153,7 +153,8 @@ func _run() -> void:
 	_click("TrialRoute1")
 	_click("TrialCompare")
 	panel.tabs.current_tab = 0
-	check(stage.quality_battle.active==original and stage.test_dummy_count==count and _rank("pierce")==1,"restore group and trial edits")
+	check(stage.quality_battle.active==original and stage.test_dummy_count==count and _rank("pierce")==1
+		and not stage.quality_battle.runes.slots.has("magic_bolt"),"restore group and trial edits without the standalone bolt runes")
 	_click("InspectSlot2")
 	_click("SwitchRuneEditor")
 	check(panel.manual.visible and stage.quality_battle.active==original and panel._value(panel.host_menu)=="sk_thunder_salt","manual group editor")
@@ -161,7 +162,7 @@ func _run() -> void:
 	_click("SwitchRuneEditor")
 	check(stage.quality_battle.runes.ten_bolt_slots and _capacity(10) and practice.sockets[9].visible,"ten-slot preset support")
 	_select(practice.host_menu,"sk_soul_needle")
-	check(_capacity(3) and not stage.quality_battle.runes.ten_bolt_slots,"single skill never borrows the ten-bolt talent")
+	check(_capacity(3) and not stage.quality_battle.runes.ten_bolt_slots,"single skill never borrows empty-loadout sockets")
 	_select(practice.host_menu,"magic_bolt")
 	check(_capacity(10),"return to the ten-bolt trial")
 	stage.free()

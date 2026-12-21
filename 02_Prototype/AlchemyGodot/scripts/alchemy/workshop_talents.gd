@@ -134,7 +134,8 @@ static func prepare_entry(profile, level: String, planned: Array, options: Varia
 		result.elite_material = draft.elite_material
 	if int(talents.get("w7",0)) > 0 and not str(draft.get("fixed_rune","")).is_empty():
 		var host: String = draft.get("fixed_host","magic_bolt")
-		if (host != "magic_bolt" and host not in planned) or not RUNES.supports(host,draft.fixed_rune):
+		var carried := host == "magic_bolt" if planned.is_empty() else host in planned
+		if not carried or not RUNES.supports(host,draft.fixed_rune):
 			result.ok = false
 			result.reason = "请为本次出战技能重新选择定纹。"
 			return result

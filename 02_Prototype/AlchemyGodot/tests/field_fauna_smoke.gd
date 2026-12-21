@@ -2,6 +2,8 @@ extends SceneTree
 ## --headless --script res://tests/field_fauna_smoke.gd -- --migration-test
 const ENEMY := preload("res://scripts/field_enemy.gd")
 const ART := preload("res://scripts/field_fauna_art.gd")
+const PLAYER := preload("res://scenes/lilita.tscn")
+const HEIGHT_RATIOS := [0.70, 0.80, 0.75, 0.80, 1.50]
 const BOUNDS := Rect2(-500, -500, 1000, 1000)
 var checks := 0
 var failures := 0
@@ -45,12 +47,34 @@ func start(body: ENEMY, target: Vector2, action: StringName) -> void:
 	body.show_hurt()
 	check(body.art.texture == ART.SHEETS[body.species][action], "hit flash preserves committed pose " + action)
 
+func visible_height(texture: Texture2D) -> int:
+	# Match the HD character cutout. The radish has a faint pixel above the leaf.
+	var image := texture.get_image()
+	var top := image.get_height()
+	var bottom := -1
+	for y in image.get_height():
+		for x in image.get_width():
+			if image.get_pixel(x,y).a >= 0.35:
+				top = mini(y, top)
+				bottom = y
+				break
+	return bottom - top + 1
+
 func run() -> void:
 	if not "--migration-test" in OS.get_cmdline_user_args():
 		quit(2)
 		return
+	var player := PLAYER.instantiate()
+	var player_height: float = player.STANDING_HEIGHT * player.get_node("Art").scale.y
+	player.free()
+	var sprite := Sprite2D.new()
 	for species in ART.SHEETS.size():
+		var idle: Texture2D = ART.SHEETS[species][&"idle"]
+		var height := visible_height(idle)
 		for action: StringName in ART.SHEETS[species]:
+			ART.apply(sprite, species, action, 0, false)
+			check(is_equal_approx(height * sprite.scale.y, player_height * HEIGHT_RATIOS[species])
+				and is_equal_approx(sprite.scale.x, sprite.scale.y), "%s %s standing scale" % [ART.display_name(species), action])
 			var sheet: Texture2D = ART.SHEETS[species][action]
 			var grid: Vector2i = ART.GRIDS[action]
 			var image := sheet.get_image()
@@ -60,6 +84,7 @@ func run() -> void:
 				for x in grid.x:
 					check(image.get_region(Rect2i(Vector2i(x,y)*cell,cell)).get_used_rect().has_area(),
 						"painted frame %s %d,%d" % [sheet.resource_path,x,y])
+	sprite.free()
 	for kind in ENEMY.Kind.size():
 		var body := spawn(kind)
 		body.advance(.016, Vector2(360,0), hurt, shot)
@@ -112,8 +137,9 @@ func run() -> void:
 		check(shot_origin.is_equal_approx(line[0]) and shots[0].is_equal_approx(line[0].direction_to(line[1])),
 			"stone and warning start on the same locked line")
 		check(shot_origin.direction_to(target).is_equal_approx(shots[0]), "stone passes through original target")
-		check(shot_origin.is_zero_approx() if target.length() < 15 else is_equal_approx(absf(shot_origin.x),57.0*ART.BASE_SCALE),
+		check(shot_origin.is_zero_approx() if target.length() < 15 else is_equal_approx(absf(shot_origin.x),57.0*thrower.art.scale.x),
 			"wing release leaves room for point-blank contact")
+		check(is_equal_approx(ART.STONE_RELEASE_HEIGHT, 50.0 * thrower.art.scale.y), "stone height matches the raised wing")
 		thrower.free()
 	var calf := spawn(0, true)
 	start(calf, Vector2(30,0), &"gore")

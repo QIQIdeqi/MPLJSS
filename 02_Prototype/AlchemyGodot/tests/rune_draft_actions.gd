@@ -36,7 +36,7 @@ func _check(ok: bool, label: String) -> bool:
 	return ok
 
 func _show(kit: RUNES, level := 2) -> void:
-	_check(panel.open_for(kit,BOLT,level), "open actual panel")
+	_check(panel.open_for(kit,kit.hosts[0],level), "open actual panel")
 	panel._process(1.35)
 
 func _key(code: Key) -> void:
@@ -58,7 +58,8 @@ func _portraits_and_aim() -> void:
 	for i in range(6):
 		kit.set_hosts(hosts.slice(0,i))
 		_show(kit)
-		_check(kit.hosts.size()==i+1, "no empty placeholders and always an independent magic bolt")
+		_check(kit.hosts==([BOLT] if i==0 else hosts.slice(0,i)), "only the current roster receives runes")
+		_check(panel.column.has_node("Vial_"+BOLT)==(i==0), "only an empty roster displays the bolt vial")
 		for host in kit.hosts:
 			_point("Vial_"+host)
 			_check_socket_row(host)
@@ -67,10 +68,10 @@ func _portraits_and_aim() -> void:
 	var uid := _reserve(kit,"quick")
 	_check(kit.relocate(uid,BOLT,0), "seed occupied first socket")
 	kit.enqueue(DRAFT)
-	kit.queue[0].offers = ["split","film","quick"]
+	kit.queue[0].offers = ["gather","film","quick"]
 	_show(kit)
 	_check_socket_row(BOLT)
-	_click("Offer_split")
+	_click("Offer_gather")
 	_click(SOCKET+"1")
 	_check(kit.pending_count()==1 and kit.instances.size()==1 and kit.slots[BOLT][0]==uid, "aiming at occupied socket never diverts to an empty one")
 	_key(KEY_ESCAPE)
@@ -98,8 +99,9 @@ func _check_socket_row(host: String) -> void:
 	var vial := panel.column.get_node("Vial_"+host) as Button
 	var last := Rect2()
 	var middle := Vector2.ZERO
-	_check(panel.runes.slots[host].size()==3, "normal host has three sockets "+host)
-	for j in RUNES.SOCKET_COUNT:
+	var count := 10 if host==BOLT else 3
+	_check(panel.runes.slots[host].size()==count, "socket count for "+host)
+	for j in count:
 		var key := prefix+str(j+1)
 		_point(key)
 		var zone := panel.column.get_node_or_null(key) as Button
@@ -110,8 +112,8 @@ func _check_socket_row(host: String) -> void:
 		_check(panel.column.hit_at(box.position+Vector2.ONE).get("slot")==j and panel.column.hit_at(box.end-Vector2.ONE).get("slot")==j, "both edges target this socket "+key)
 		middle += box.get_center()
 		last = box
-	_check(is_equal_approx(middle.x/RUNES.SOCKET_COUNT,vial.get_rect().get_center().x), "center the row on the vial "+host)
-	_check(not panel.column.has_node(prefix+"4") and not panel.column.has_node(prefix+"5"), "retired sockets cannot receive input "+host)
+	_check(is_equal_approx(middle.x/count,vial.get_rect().get_center().x), "center the row on the vial "+host)
+	_check(not panel.column.has_node(prefix+str(count+1)) and not panel.column.has_node(prefix+str(count+2)), "no extra hit targets "+host)
 
 func _point(id: String) -> Vector2:
 	var zone := panel.column.get_node_or_null(id) as Button
@@ -148,7 +150,7 @@ func _reserve(kit: RUNES, rune: String) -> String:
 
 func _ten_sockets() -> void:
 	var kit := RUNES.new()
-	kit.configure_talents({"c9":1},true,"",false)
+	kit.configure_talents({},true,"",false)
 	var ids := []
 	for rune in kit.GENERAL:
 		ids.append(_reserve(kit,rune))
@@ -252,7 +254,7 @@ func _talent_confirmations() -> void:
 	var kit := RUNES.new()
 	kit.configure_talents({"c1":1,"c2":1,"c6":1,"c8":1,"w7":1},true,"pierce",false)
 	var uid := _reserve(kit,"quick")
-	_check(kit.relocate(uid,BOLT,RUNES.SOCKET_COUNT-1), "equip last ordinary bolt socket")
+	_check(kit.relocate(uid,BOLT,RUNES.TEN_BOLT_SOCKET_COUNT-1), "equip last empty-roster bolt socket")
 	kit.enqueue(DRAFT)
 	_show(kit,1)
 	var first := kit.snapshot()
@@ -277,7 +279,7 @@ func _talent_confirmations() -> void:
 	_click(SOCKET+"1")
 	_click("confirm")
 	_check(kit.has_pending() and not kit.refined, "empty socket cannot be refined")
-	_click(SOCKET+str(RUNES.SOCKET_COUNT))
+	_click(SOCKET+str(RUNES.TEN_BOLT_SOCKET_COUNT))
 	_click("confirm")
 	panel._process(1.35)
 	_check(not panel.visible and kit.refined and kit.rank(BOLT,"quick") == 2 and not kit.has_pending() and kit.instances.size() == 1, "refinement replaces one choice and upgrades in place")

@@ -29,7 +29,7 @@ func run() -> void:
 	var cfg := ConfigFile.new()
 	var p := PROFILE.new()
 	p.setup(cfg, path)
-	cfg.set_value("village", "coins", 1678)
+	cfg.set_value("village", "coins", 1588)
 	cfg.set_value("quality_skills", "stock", {HEROES[0]:1, HEROES[1]:1})
 	p.material_inventory["fire_powder"] = 8
 	check(p.set_quality_loadout(HEROES), "two skills saved")
@@ -50,14 +50,14 @@ func run() -> void:
 			check(stars.purchase_route(id, stars.cheapest_route(id)) == SERVICE.STATUS_PURCHASED, "purchase route to "+id)
 		for rank in range(1, info.max_rank):
 			check(stars.purchase(id, rank) == SERVICE.STATUS_PURCHASED, "upgrade "+id)
-	check(stars.gold() == 14, "full tree costs exactly 1664")
+	check(stars.gold() == 14, "full tree costs exactly 1574")
 	var data := SHOP.state(town.profile_store)
 	data.charged = true
 	data.samples = {HEROES[1]:1}
 	data.personal = {HEROES[1]:1}
 	data.incubator = {"id":HEROES[1], "kills":29}
 	SHOP.put(town.profile_store, data)
-	town.save.set_value(SHOP.SECTION, "draft", {"fixed_host":"magic_bolt", "fixed_rune":"split",
+	town.save.set_value(SHOP.SECTION, "draft", {"fixed_host":HEROES[0], "fixed_rune":"split",
 		"elite_material":"dew", "compass":true})
 	check(town.profile_store.save_profile(), "departure fixture saved to isolated profile")
 	town.on_entry_confirmed(&"greyford_wilds", [])
@@ -188,9 +188,8 @@ func run_restart(path: String, resume: bool) -> void:
 	menu.enter_village()
 	var town = current_scene
 	if not resume:
-		for id in ["c9", "c5"]:
-			var service = town.talent_service
-			check(service.purchase_route(id,service.cheapest_route(id)) == SERVICE.STATUS_PURCHASED, "purchased "+id)
+		var service = town.talent_service
+		check(service.purchase_route("c5",service.cheapest_route("c5")) == SERVICE.STATUS_PURCHASED, "purchased c5 without c9")
 	town.on_entry_confirmed(&"greyford_01", [])
 	var field = current_scene
 	if field == town:
@@ -199,7 +198,7 @@ func run_restart(path: String, resume: bool) -> void:
 		return
 	field.set_physics_process(false)
 	var runes = field.quality_battle.runes
-	check(runes.slots.magic_bolt.size() == 10, "ten actual slots")
+	check(runes.slots.magic_bolt.size() == 10 and not runes.has_talent("c9"), "ten actual slots without c9")
 	if not resume:
 		for next in range(2, 140):
 			field.level = next
@@ -218,10 +217,12 @@ func run_restart(path: String, resume: bool) -> void:
 			if not "" in runes.slots.magic_bolt:
 				break
 		field.hurt(100000.0)
+		runes.priority_misses = 2
 		field._save_quality_checkpoint()
 		check(field.profile_store.save.get_value("quality_run", "active", {}).get("state",{}).get("talent_run",{}).get("revived",false), "saved spent revive")
 	else:
 		check(not field.incoming_run.is_empty() and field.talent_run.revived and field.hurt_cooldown >= 0.9, "restored spent revive and immunity")
+		check(runes.priority_misses == 2, "two priority misses survive a process restart")
 		field.hurt_cooldown = 0.0
 	check(not "" in runes.slots.magic_bolt and runes.instances.size() == 10, "ten different rune instances and last equipment slot survive")
 	if resume:

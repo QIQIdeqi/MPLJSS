@@ -100,13 +100,15 @@ func time_tick_factor(_host: String) -> float:
 func power_factor(host: String) -> float:
 	return [1.0,1.35,1.60,1.90][rank(host,"concentrate")]
 
+func volley_focus_bonus(host: String, serial: int) -> float:
+	return [0.0,.25,.40,.55][rank(host,"volley",serial)]
+
 func focus_factor(host: String, serial := 0) -> float:
 	var tier := rank(host,"focus",serial)
 	if tier<=0:
 		return 1.0
 	var split: float = [0.0,.35,.50,.65][rank(host,"split",serial)]
-	var volley: float = [0.0,.25,.40,.55][rank(host,"volley",serial)]
-	return minf(2.65,[1.0,1.35,1.65,2.0][tier]+maxf(split,volley))
+	return minf(2.65,[1.0,1.35,1.65,2.0][tier]+maxf(split,volley_focus_bonus(host,serial)))
 
 func follow_radius_factor(_host: String) -> float:
 	return 1.0
@@ -129,12 +131,15 @@ func _show_fx(event: String, uid: String, start: Vector2, target: Vector2,
 	if event in ["path_flight","path_burst","path_impact"]:
 		var live := 0
 		var paths_active := 0
+		# Six initial wings, then up to four complete seven-shot fans with Quick.
+		var limit := (34 if anchors.get("rapid_fan",false) else 12) if event=="path_flight" else 24
 		for item in live_visuals:
 			if item.state.finished or item.end<=clock:
 				continue
 			# Keep distinct damage receipts. Only coalesce the short flashes at
 			# one contact point, never the projectiles that are still in flight.
 			if event=="path_impact" and not anchors.has("dye") and item.event in ["path_impact","path_burst"] \
+					and item.state.get("host")==anchors.get("host") \
 					and clock-item.start<0.08 and target.distance_squared_to(item.at)<=24.0*24.0:
 				return item.state
 			if item.event!=event:
@@ -149,7 +154,7 @@ func _show_fx(event: String, uid: String, start: Vector2, target: Vector2,
 				if item.state.get("host")!=anchors.get("host"):
 					continue
 			live+=1
-			if live>=(12 if event=="path_flight" else 24):
+			if live>=limit:
 				state.duration = duration
 				state.finished = false
 				return state
@@ -253,6 +258,7 @@ func cast_started(host: String) -> int:
 		previous_cast[uid] = true
 	refunds.erase(host)
 	refunds.erase("xp_"+host)
+	refunds.erase("gather_"+host)
 	var w := wave(serial)
 	support.on_cast(self,host,serial)
 	paths.on_cast(self,host,serial)
@@ -554,7 +560,7 @@ func _cooldown_progress(host: String, seconds: float) -> bool:
 	rt.cooldown_left = maxf(0.0,float(rt.cooldown_left)-seconds)
 	return true
 
-func _refund(host: String, fraction: float, seconds := 0.0) -> bool:
+func _refund(host: String, fraction: float, seconds := 0.0, gather_bonus := false) -> bool:
 	if not is_instance_valid(field):
 		return false
 	var total := 0.0
@@ -567,11 +573,15 @@ func _refund(host: String, fraction: float, seconds := 0.0) -> bool:
 		if rt!=null:
 			total = float(rt.cooldown_total)
 			left = float(rt.cooldown_left)
-	var used := float(refunds.get(host,0.0))
-	var amount := minf(minf(total*.5-used,left),total*fraction+seconds)
+	# A qualifying pickup batch earns its own 5% once per natural cooldown.
+	# Keep the ordinary movement / XP budget independent of pickup order.
+	var key := "gather_"+host if gather_bonus else host
+	var used := float(refunds.get(key,0.0))
+	var cap := total * (0.05 if gather_bonus else 0.5)
+	var amount := minf(minf(cap-used,left),total*fraction+seconds)
 	if amount<=0.0 or not _cooldown_progress(host,amount):
 		return false
-	refunds[host] = used+amount
+	refunds[key] = used+amount
 	return true
 
 func on_xp_pickup() -> void:
@@ -588,7 +598,7 @@ func on_loot_collected(drop: Dictionary) -> void:
 		if drop.has("motes") and not drop.has("_qr_reward") and rank(host,"extract")>0:
 			var rec: Dictionary = casts.get(drop.get("_qr_batch",-1),{})
 			rec._collected = int(rec.get("_collected",0))+1
-			if rec._collected==3 and _refund(host,.05):
+			if rec._collected==3 and _refund(host,.05,0.0,true):
 				trigger(host,"extract")
 	if drop.has("_qr_gather"):
 		attracted.erase(drop)
@@ -623,7 +633,7 @@ func trap_radius(level: int, speed := 0) -> float:
 	return 64.0 * (1.5 + 0.25 * level + float([0.0, 0.25, 0.40, 0.55][speed]))
 
 func trap_placement_radius(level := 0) -> float:
-	return 3.5 * 64.0 * (1.0 + stat_bonus("cast_range", level))
+	return 4.0 * 64.0 * (1.0 + stat_bonus("cast_range", level))
 
 func trap_path_clear(from: Vector2, to: Vector2) -> bool:
 	return not is_instance_valid(field) or not field.has_method("_loot_path_clear") or field._loot_path_clear(from, to)
@@ -634,13 +644,14 @@ func trap_origin(host: String, serial: int, seal: Vector2, victim: Vector2) -> V
 		return victim
 	return seal if seal.distance_squared_to(victim) <= 32.0 * 32.0 else victim
 
-func can_place_trap(host: String) -> bool:
+func can_place_trap(host: String, single := false) -> bool:
 	var level := rank(host,"trap")
 	if level<=0:
 		return true
 	var own := traps.filter(func(t): return t.uid==_uid(host,"trap"))
-	var copies := split_count(host,0)
-	return own.size()+1+copies <= maxi(level+1,1+copies)
+	# Natural casts need room for the whole split group. A queued copy or chase adds one seal.
+	var group_size := 1 + split_count(host,0)
+	return own.size() + (1 if single else group_size) <= maxi(level + 2, group_size)
 
 func place_trap(host: String, at: Vector2, release: Callable, serial := 0) -> bool:
 	if rank(host,"trap")==0:
@@ -758,7 +769,7 @@ func before_hit(host: String, e: Dictionary, raw: float, serial := 0) -> float:
 	reserved_hits[e.body.get_instance_id()] = {"uid":uid,"raw":raw,"bonus":saved,"wave":w}
 	return raw+saved
 
-func after_hit(host: String,e: Dictionary,hp_before: float,effective: float,actual: float,serial := 0,raw := -1.0,critical := false) -> void:
+func after_hit(host: String,e: Dictionary,hp_before: float,effective: float,actual: float,serial := 0,raw := -1.0,critical := false,step := 0) -> void:
 	if not is_instance_valid(e.get("body")):
 		return
 	var id: int = e.body.get_instance_id()
@@ -812,9 +823,11 @@ func after_hit(host: String,e: Dictionary,hp_before: float,effective: float,actu
 					batch.from = at
 					batch.source = e
 		support.on_hit(self,host,serial,e,actual)
-		_focus_edge(host,serial,e,at,raw,w)
 		_boss_bonus(host,serial,e,raw)
-	paths.on_hit(self,host,serial,e,raw,actual)
+	# Each chase owns a new wave. Split copies still share the parent's edge.
+	if not casts.get(serial,{}).get("_split",false):
+		_focus_edge(host,serial,e,at,raw,w)
+	paths.on_hit(self,host,serial,e,raw,actual,step)
 
 func _transfer(target: Dictionary, amount: float, source: Vector2) -> void:
 	var to: Vector2 = target.body.position

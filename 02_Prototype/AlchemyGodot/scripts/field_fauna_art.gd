@@ -3,7 +3,18 @@ extends RefCounted
 ## Only the on-screen actor and its action set are chosen here.
 enum Species { RADISH, MANTIS, BIRD, STOAT, CALF }
 
-const BASE_SCALE := 0.624
+const BASE_SCALE := 0.624 # scenes/lilita.tscn
+const PLAYER_HEIGHT := preload("res://scripts/lilita.gd").STANDING_HEIGHT * BASE_SCALE
+# Use painted idle heights, not sheet margins. All actions share the same foot pivot and scale.
+const SPRITE_SCALE := [
+	PLAYER_HEIGHT * 0.70 / 62.0, # 走根萝卜
+	PLAYER_HEIGHT * 0.80 / 60.0, # 镰花螳
+	PLAYER_HEIGHT * 0.75 / 70.0, # 麦篓雀
+	PLAYER_HEIGHT * 0.80 / 78.0, # 鞭尾鼬
+	PLAYER_HEIGHT * 1.50 / 71.0, # 常规和事件盘角犊
+]
+const STONE_SCALE: float = SPRITE_SCALE[Species.BIRD]
+const STONE_RELEASE_HEIGHT := 50.0 * STONE_SCALE
 const FPS := 16.0
 const STONE_OFFSET := Vector2(0, -2)
 const STONE := preload("res://art/field_fauna/stone/stone.png")
@@ -82,7 +93,7 @@ static func frame_count(action: StringName) -> int:
 
 
 static func apply(art: Sprite2D, species: int, action: StringName, frame: int,
-		face_right: bool, size_factor: float) -> void:
+		face_right: bool) -> void:
 	var texture: Texture2D = SHEETS[species][action]
 	var grid: Vector2i = GRIDS[action]
 	if art.texture != texture or art.hframes != grid.x or art.vframes != grid.y:
@@ -97,5 +108,5 @@ static func apply(art: Sprite2D, species: int, action: StringName, frame: int,
 		anchor.x = -anchor.x
 	art.flip_h = face_right
 	art.offset = anchor
-	art.scale = Vector2.ONE * (BASE_SCALE * size_factor)
+	art.scale = Vector2.ONE * SPRITE_SCALE[species]
 	art.frame = clampi(frame, 0, grid.x * grid.y - 1)

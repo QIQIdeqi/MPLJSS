@@ -24,7 +24,7 @@ func _run() -> void:
 	battle.setup(null, [])
 	var runes = battle.runes
 	runes.random.seed = 713
-	battle.configure_talents({"c1":3,"c2":1,"c6":1,"c8":1,"c9":1,"c10":1,"w5":1,"w7":1},"fixture","split",true)
+	battle.configure_talents({"c1":3,"c2":1,"c6":1,"c8":1,"c10":1,"w5":1,"w7":1},"fixture","split",true)
 	check(runes.slots.magic_bolt.size()==10 and runes.refresh_left==3,"empty spell loadout gets ten slots and three refreshes")
 	var panel := PANEL.new()
 	root.add_child(panel)
@@ -94,7 +94,7 @@ func _run() -> void:
 	var ordinary := BATTLE.new()
 	ordinary.setup(null,["sk_soul_needle"])
 	ordinary.configure_talents({"c9":1},"other")
-	check(ordinary.runes.slots.magic_bolt.size()==3,"one supplied skill gives magic bolt its ordinary three sockets")
+	check(ordinary.runes.hosts==["sk_soul_needle"] and not ordinary.runes.slots.has("magic_bolt"),"legacy c9 cannot add bolt slots to a supplied roster")
 	var clock_field := ClockField.new()
 	var clocks := BATTLE.new()
 	clocks.setup(clock_field,["sk_thunder_salt","sk_soul_needle"])
@@ -137,8 +137,9 @@ func _fifth_skill_opening() -> void:
 
 func _three_socket_inventory() -> void:
 	var host := "sk_thunder_salt"
+	var other := "sk_soul_needle"
 	var battle := BATTLE.new()
-	battle.setup(null, [host])
+	battle.setup(null, [host,other])
 	var kit = battle.runes
 	for rune in ["quick", "pull", "film", "link", "split", "gather"]:
 		check(kit.grant_bag("bag:"+rune, rune), "create rune "+rune)
@@ -146,12 +147,13 @@ func _three_socket_inventory() -> void:
 	var old := battle.snapshot()
 	old.runes.version = 2
 	old.runes.slots[host] = ["1","2"]
+	old.runes.slots[other] = ["",""]
 	old.runes.slots.magic_bolt = ["",""]
 	var migrated := BATTLE.new()
-	migrated.setup(null, [host])
+	migrated.setup(null, [host,other])
 	migrated.restore(old,1)
 	kit = migrated.runes
-	check(kit.slots[host] == ["1","2",""] and kit.slots.magic_bolt.size()==3, "two-slot bindings expand without a duplicate grant")
+	check(kit.slots[host] == ["1","2",""] and kit.slots[other].size()==3 and not kit.slots.has("magic_bolt"), "two-slot bindings expand without reactivating the bolt")
 	check(kit.relocate("2",host,2) and kit.relocate("1",host,1) and kit.relocate("2",host,0), "matching runes move freely between all three equal slots")
 	check(kit.relocate("5",host,2), "three simultaneously equipped")
 	var cast: int = kit.start_serial(host)
@@ -160,12 +162,12 @@ func _three_socket_inventory() -> void:
 	check(kit.targets("gather").filter(func(a): return a.host==host and a.kind=="swap").size()==3, "one replacement choice per socket on full host")
 	check(kit.relocate("6",host,2) and "5" in kit.reserve_ids() and kit.rank(host,"split")==0 and kit.rank(host,"split",cast)==1,
 			"replaced item returns to bag and an in-flight cast keeps its snapshot")
-	check(not kit.relocate("2","magic_bolt",2) and kit.slots[host][0]=="2","incompatible host rejected without detaching the source")
+	check(not kit.relocate("2",other,2) and kit.slots[host][0]=="2","incompatible host rejected without detaching the source")
 	check(not kit.relocate("5",host,3) and not kit.relocate("5",host,4), "fourth and fifth ordinary sockets rejected")
 	check(kit.relocate("2",host,2) and "6" in kit.reserve_ids() and kit.slots[host][0]=="", "moving to an occupied position returns displaced rune to bag")
 	check(kit.grant_bag("another-pull","pull") and not kit.relocate(kit.receipts["another-pull"].uid,host,0), "identical rune cannot be duplicated on one skill")
 	var again := BATTLE.new()
-	again.setup(null,[host])
+	again.setup(null,[host,other])
 	again.restore(migrated.snapshot(),1)
 	check(again.runes.slots==kit.slots and again.runes.instances==kit.instances, "three-slot bindings and bag round-trip")
 	var panel := PANEL.new()
@@ -178,7 +180,8 @@ func _three_socket_inventory() -> void:
 	if is_instance_valid(from):
 		from.pressed.emit()
 		var to := panel.column.find_child("RuneSlot_sk_thunder_salt_1",true,false) as Button
-		var illegal := panel.column.find_child("RuneSlot_magic_bolt_1",true,false) as Button
+		var illegal := panel.column.find_child("RuneSlot_"+other+"_1",true,false) as Button
+		check(not panel.column.has_node("RuneSlot_magic_bolt_1"),"no bolt destination with supplied skills")
 		check(is_instance_valid(to) and not to.disabled and is_instance_valid(illegal) and illegal.disabled,"build panel offers only compatible destinations")
 		if is_instance_valid(to):
 			to.pressed.emit()
@@ -205,14 +208,15 @@ func _five_socket_migration() -> void:
 	var original := old.duplicate(true)
 	battle.restore(old,2)
 	var kit = battle.runes
-	check(kit.slots[host]==["1","2","3"] and kit.slots.magic_bolt==["7","6","8"],"keep positions and fill vacancies from old sockets in order")
-	check(kit.reserve_ids()==["4","5"] and kit.instances==original.runes.items and kit.rank("magic_bolt","crit_damage")==2,"all instances and ranks conserved")
+	check(kit.slots[host]==["1","2","3"] and not kit.slots.has("magic_bolt"),"keep the three skill sockets and retire the legacy bolt")
+	check(kit.reserve_ids()==["4","5","6","7","8"] and kit.instances==original.runes.items and kit.rank("magic_bolt","crit_damage")==0,"all items and ranks conserved, former bolt runes inactive")
 	check(kit.rank(host,"film")==0 and kit.shield.is_empty() and kit.marks.is_empty(),"stowed rune cannot retain its combat effects")
 	check(kit.current_offers()==offers and kit.receipts==original.runes.receipts and old==original,"preserve the draft, receipts and input snapshot")
 	var next := battle.snapshot()
 	battle.restore(next,2)
-	check(kit.slots==next.runes.slots and kit.reserve_ids()==["4","5"],"loading the migrated checkpoint is idempotent")
+	check(kit.slots==next.runes.slots and kit.reserve_ids()==["4","5","6","7","8"],"loading the migrated checkpoint is idempotent")
 	check(kit.relocate("4",host,1) and kit.rank(host,"film")==3 and "2" in kit.reserve_ids(),"equip the recovered rune at its original level")
+	check(kit.relocate("8",host,2) and kit.rank(host,"crit_damage")==2,"a recovered bolt rune keeps its rank when reassigned")
 
 func _numeric_rewards() -> void:
 	var loadout := ["sk_frost_powder", "sk_renewal_flask", "sk_thunder_salt", "sk_wind_flask", "sk_dual_chamber_needle"]

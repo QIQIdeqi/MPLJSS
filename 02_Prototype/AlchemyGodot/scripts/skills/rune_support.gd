@@ -256,7 +256,7 @@ func retort(q, host: String, factor := 1.0, near: Dictionary = {}) -> void:
 		target = available[0]
 	var at: Vector2 = target.body.position
 	var power := (5.0 + 7.0 * level) * factor
-	q.cooldowns["retort_" + host] = q.clock + 0.8
+	q.cooldowns["retort_" + host] = q.clock + 0.5
 	var uid: String = q._uid(host, "retort")
 	q.trigger(host, "retort")
 	q._show_fx("retort", uid, q.hero, at, 0.26, {"host":host})
@@ -565,6 +565,9 @@ func _spread(q, work: Dictionary) -> void:
 			manager._apply_brittle_mark(work.brittle.runtime, e, work.brittle.branch, factor)
 		elif work.kind == "freeze":
 			e.freeze_left = maxf(float(e.get("freeze_left", 0.0)), duration)
+			if work.host == "sk_flow_baffle":
+				# Only the original captive takes the popping hit.
+				q._show_fx("spread_bubble", work.uid, at, at, duration, {"target_body":e.body})
 		else:
 			_slow(e, duration, work.fraction)
 		_mark(q, work.host, work.serial, e)
@@ -636,14 +639,18 @@ func _block_in_direction(q, host: String, enemy: Dictionary, serial: int) -> voi
 func _pull_radius(level: int) -> float:
 	return CELL * (3.0 + 0.5 * level)
 
-func pull(q, host: String, serial: int, center: Vector2) -> void:
+func pull(q, host: String, serial: int, center: Vector2, step := 0) -> void:
 	var level := _bound_rank(q, host, "pull", serial)
 	if level <= 0:
 		return
 	var wave: Dictionary = q.wave(serial)
-	if wave.has("pulled"):
+	var steps: Dictionary = wave.get_or_add("pull_steps", {})
+	if steps.has(step):
 		return
-	wave.pulled = 0
+	steps[step] = true
+	# Copies share the wave. Track actual travel separately from the one-use damage bonus.
+	var travel: Dictionary = wave.get_or_add("pull_travel", {})
+	var moved := false
 	if _bound_rank(q, host, "follow", serial) > 0 and _bound_rank(q, host, "trap", serial) == 0:
 		center = q.hero
 	var radius := _pull_radius(level)
@@ -658,19 +665,28 @@ func pull(q, host: String, serial: int, center: Vector2) -> void:
 		candidates = outside + candidates.filter(func(e): return center.distance_to(e.body.position) <= edge)
 	for e in candidates:
 		var at: Vector2 = e.body.position
+		var id: int = e.body.get_instance_id()
 		if immune(e):
-			if at.distance_to(center) <= 0.75 * CELL:
+			if at.distance_to(center) <= 0.75 * CELL and not wave.get("pull_weakness", {}).has(id):
+				wave.get_or_add("pull_weakness", {})[id] = true
 				_fallback(q, host, serial, e, "pull")
 			continue
-		if wave.pulled >= 2 + level * 2 or at.is_equal_approx(center):
+		if not travel.has(id) and travel.size() >= 2 + level * 2:
+			continue
+		var spent := float(travel.get(id, 0.0))
+		var remaining := distance - spent
+		if remaining <= 0.0 or at.is_equal_approx(center):
 			continue
 		if is_instance_valid(q.field) and q.field.has_method("_loot_path_clear") and not q.field._loot_path_clear(center, at):
 			continue
-		if _slide(q, e.body, at.move_toward(center, distance)):
-			wave.pulled += 1
-			wave.get_or_add("pulled_ids", {})[e.body.get_instance_id()] = true
+		if _slide(q, e.body, at.move_toward(center, remaining)):
+			if not travel.has(id):
+				wave.get_or_add("pulled_ids", {})[id] = true
+			travel[id] = spent + at.distance_to(e.body.position)
+			moved = true
 			q._show_fx("rune_pull", q._uid(host, "pull"), at, e.body.position, 0.18)
-	if wave.pulled > 0:
+	wave.pulled = travel.size()
+	if moved:
 		q.trigger(host, "pull", serial)
 
 func prepare_area(q, state: Dictionary, cast: Dictionary) -> void:

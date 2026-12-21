@@ -199,7 +199,7 @@ func target_for(host: String) -> Dictionary:
 	return _actions.get(host,{})
 
 func can_move_to(host: String) -> bool:
-	if not runes.instances.has(moving) or moving in runes.reforge_inputs:
+	if host not in runes.hosts or not runes.instances.has(moving) or moving in runes.reforge_inputs:
 		return false
 	var rune: String = runes.instances[moving].rune
 	if not runes.supports(host,rune):

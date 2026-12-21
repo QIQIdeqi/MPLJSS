@@ -139,7 +139,7 @@ static func try_cast(m, rt: SkillRuntime, origin: Vector2, enemies: Array, conte
 		return true
 	if id == BANDAGE and float(context.get("missing_health", 0.0)) <= 0.0 and not m.has_store_slot(id):
 		return true
-	if trap and not m._repeat_cast and not m.quality_runes.can_place_trap(id):
+	if trap and not m.quality_runes.can_place_trap(id, m._repeat_cast):
 		return true
 	var seal := Vector2.INF
 	if trap:
@@ -150,7 +150,10 @@ static func try_cast(m, rt: SkillRuntime, origin: Vector2, enemies: Array, conte
 		seal = _trap_position(m, id, origin, targets, context)
 		if not seal.is_finite():
 			return true
-	if not m._begin_cast(rt):
+	var launch := Vector2.ZERO
+	if focus and not trap and m.rune_rank(id,"orbit")==0:
+		launch = origin.direction_to(targets[0].body.position)
+	if not m._begin_cast(rt,launch):
 		return true
 	var cast: Dictionary = m._family_cast
 	if trap:
@@ -235,17 +238,12 @@ static func _start(m, rt: SkillRuntime, origin: Vector2, targets: Array, cast: D
 	m._add_active(s)
 	if not s.has("focus_time"):
 		m._emit_fx(rt, "cast", origin, origin if trapped else pos, s)
-	elif m.rune_rank(id, "orbit", serial) > 0:
-		# The orbit pauses this state's clock. Keep the stroke aligned with its hit.
-		s.waiting_focus = true
-	else:
+	elif not s.get("circling",false):
 		_focus_start(m,s)
 
 static func _focus_start(m, s: Dictionary) -> void:
-	var focus_fx := {"fx_id":"quality_rune_fx", "host":s.id, "target_body":s.victim.body,
+	var focus_fx := {"fx_id":"quality_rune_fx", "host":s.id, "focus_cast":s,
 		"duration":s.focus_time, "gather_radius":s.get("gather_radius",0.0)}
-	if s.id == m.SIMPLE_FAMILY.WASH:
-		focus_fx.lash_cast = s
 	if s.id in [m.SIMPLE_FAMILY.WASH, m.expanded.PRISM] and is_instance_valid(m.quality_context.get("player")):
 		focus_fx.source_body = m.quality_context.player
 	m._emit_fx(s.runtime, "focus", s.origin, s.victim.body.position, focus_fx)
@@ -296,7 +294,7 @@ static func _advance_spark(m, s: Dictionary, dt: float, enemies: Array, hit: Cal
 		return false
 	s.last_id = target.body.get_instance_id()
 	s.seen[s.last_id] = true
-	var dealt: float = m._hit(s.runtime, target, hit)
+	var dealt: float = m._hit(s.runtime, target, hit, 1.0, 0.0, 0.0, true, -1.0, s.step)
 	if dealt <= 0.0 or s.finished:
 		return true
 	s.step += 1
@@ -410,7 +408,7 @@ static func _sweep_needle(m, s: Dictionary, start: Vector2, end: Vector2, enemie
 			continue
 		s.seen[enemy.body.get_instance_id()] = true
 		s.family_cast.fx_origin = start
-		if m._hit(rt, enemy, hit, float(rt.value("return_ratio"))) > 0.0:
+		if m._hit(rt, enemy, hit, float(rt.value("return_ratio")), 0.0, 0.0, true, -1.0, s.step) > 0.0:
 			m._area_receipt(rt, candidate.across, s.radius)
 		if s.finished or s.seen.size() >= limit:
 			break
@@ -431,11 +429,13 @@ static func advance(m, s: Dictionary, dt: float, player: Vector2, enemies: Array
 		if not m._living(victim):
 			victim = m.nearest_enemy(player,rt.range_px()*m.stat_factor(rt,"cast_range",s.family_cast),enemies)
 			if not m._living(victim):
+				if s.has("orbit_trail"):
+					s.orbit_trail.finished = true
 				return true
 			s.victim = victim
 		s.pos = victim.body.position
-		if s.erase("waiting_focus"):
-			_focus_start(m,s)
+		if s.has("orbit_trail"):
+			m.quality_runes.paths.advance_focused_orbit(m.quality_runes,s)
 	var pull_at := float(s.get("focus_time", s.get("impact_at", INF)))
 	if s.age >= pull_at - 0.12:
 		m.try_pull(rt, s.family_cast, s.pos)
@@ -457,8 +457,9 @@ static func advance(m, s: Dictionary, dt: float, player: Vector2, enemies: Array
 			var seconds := float(rt.value("slow_duration",2.0)) if gel else 0.0
 			if m._hit(rt, victim, hit, 1.0, slow, seconds, true, raw) > 0.0:
 				var hit_from := player if id in [m.SIMPLE_FAMILY.WASH, m.expanded.PRISM] else hit_at
+				var incoming: Vector2 = s.orbit_trail.dir if s.has("orbit_trail") else Vector2(s.origin).direction_to(hit_at)
 				m._emit_fx(rt, "focus_hit", hit_from, hit_at, {"fx_id":"quality_rune_fx",
-					"host":id, "duration":0.24, "direction":Vector2(s.origin).direction_to(hit_at)})
+					"host":id, "duration":0.24, "direction":incoming})
 				m.quality_runes.trigger(id, "focus", serial)
 				if m.rune_rank(id,"split",serial)>0:
 					m.quality_runes.trigger(id,"split",serial)

@@ -117,7 +117,7 @@ func refresh(message := "") -> void:
 		var slots: Array = kit.slots.get(id,[])
 		for j in sockets[i].size():
 			var chip: OptionButton = sockets[i][j]
-			chip.visible = j < 5 or j < slots.size()
+			chip.visible = j < slots.size()
 			chip.clear()
 			chip.set_meta("host",id)
 			var item: Dictionary = kit.instances.get(slots[j],{}) if j < slots.size() else {}

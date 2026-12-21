@@ -203,9 +203,11 @@ func _render_prep(ranks: Dictionary) -> void:
 	if ranks.get("w7",0):
 		_section("首炉定纹　·　4 份普通主料")
 		var row := _row()
-		var hosts := {"magic_bolt":"魔法弹"}
+		var hosts := {}
 		for id in profile.quality_loadout():
 			hosts[id] = SKILLS.title(id)
+		if hosts.is_empty():
+			hosts["magic_bolt"] = "魔法弹"
 		var host := _choices(row,hosts,draft.get("fixed_host","magic_bolt"))
 		draft.fixed_host = _chosen(host)
 		var choices := {"":"本局不定纹"}

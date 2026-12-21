@@ -114,9 +114,9 @@ func zone_extension(runtime: SkillRuntime, cast: Dictionary) -> float:
 func has_store_slot(id: String) -> bool:
 	return quality_mode and quality_runes != null and quality_runes.support.can_store(quality_runes, id)
 
-func try_pull(runtime: SkillRuntime, cast: Dictionary, point: Vector2) -> void:
+func try_pull(runtime: SkillRuntime, cast: Dictionary, point: Vector2, step := 0) -> void:
 	if quality_mode and quality_runes != null and runtime != null:
-		quality_runes.support.pull(quality_runes, runtime.skill_id, int(cast.get("serial", 0)), point)
+		quality_runes.support.pull(quality_runes, runtime.skill_id, int(cast.get("serial", 0)), point, step)
 
 func _zone_distance(state: Dictionary, at: Vector2) -> float:
 	var distance := Vector2(state.pos).distance_to(at)
@@ -509,7 +509,7 @@ func _add_active(state: Dictionary) -> void:
 		quality_runes.paths.arm(quality_runes,state)
 	active.append(state)
 
-func _begin_cast(runtime: SkillRuntime) -> bool:
+func _begin_cast(runtime: SkillRuntime, launch := Vector2.ZERO) -> bool:
 	if not _trap_source.is_empty():
 		_family_cast = _trap_source
 		return true
@@ -552,9 +552,10 @@ func _begin_cast(runtime: SkillRuntime) -> bool:
 		_family_cast.fx_origin = quality_origin
 		quality_skill_started.emit(String(runtime.skill_id))
 		# Water lash has a directional backswing of its own.
-		if generation == _battle_generation and runtime.skill_id != SIMPLE_FAMILY.WASH:
+		if generation == _battle_generation and runtime.skill_id != SIMPLE_FAMILY.WASH \
+				and rune_rank(runtime.skill_id,"orbit")==0:
 			# The player's release stays by the casting hand, even for remote traps.
-			var facing: Vector2 = quality_context.get("facing", Vector2.DOWN)
+			var facing: Vector2 = quality_context.get("facing", Vector2.DOWN) if launch.is_zero_approx() else launch
 			_show_contact(runtime, "release", quality_origin, quality_origin + facing)
 		return generation == _battle_generation
 	runtime.reset_cooldown()
@@ -843,16 +844,16 @@ func _cast_branch(runtime: SkillRuntime, from: Vector2, target: Dictionary, bran
 	var behavior := runtime.behavior()
 	match behavior:
 		SKILLS.BEHAVIOR_CRYSTAL:
-			try_pull(runtime, _family_cast, point)
 			var direction := from.direction_to(point)
 			var radius := 42.0 * _branch_area_ratio(branch) * stat_factor(runtime, "area_up", _family_cast)
 			var count := int(runtime.value("count", 5))
 			if branch.has("split_side"):
 				count = maxi(1, ceili(float(count - int(branch.split_index)) / split_rays()))
-			for index in count:
+			# Active states advance back to front. Keep landings in order even on a long frame.
+			for index in range(count - 1, -1, -1):
 				_add_active({"kind":"delayed_hit", "runtime":runtime, "left":float(runtime.value("step_delay", .06)) * index,
 					"pos":from + direction * (58.0 + index * 46.0), "radius":radius, "ratio":ratio,
-					"secondary":false,
+					"secondary":false, "step":index,
 					"direction":direction, "split_side":int(branch.get("split_side", 0))})
 		SKILLS.BEHAVIOR_NEEDLE:
 			_spawn_needles(runtime, target, ratio, branch)
@@ -1045,7 +1046,15 @@ func _update_active(delta: float, player_pos: Vector2, enemies: Array, apply_hit
 				state.pos = next
 			if not returning:
 				_family_cast.follow_distance = float(_family_cast.get("follow_distance", 0.0)) + before.distance_to(state.pos)
-		match String(state.kind):
+		match "orbit_end" if state.has("orbit_contact") else String(state.kind):
+			"orbit_end":
+				finished = true
+				if not state.orbit_contact.is_empty():
+					var rt: SkillRuntime = state.runtime
+					var gel: bool = state.get("impact","") == "gel_on_hit"
+					_hit(rt,state.orbit_contact,apply_hit,1.0,
+							float(rt.value("slow",.3)) if gel else 0.0,
+							float(rt.value("slow_duration",2.0)) if gel else 0.0)
 			"quality_repeat":
 				state.left -= delta
 				if state.left <= 0.0:
@@ -1080,9 +1089,10 @@ func _update_active(delta: float, player_pos: Vector2, enemies: Array, apply_hit
 			"delayed_hit":
 				state.left = float(state.left) - delta
 				if state.left <= 0.0:
+					try_pull(state.runtime, _family_cast, state.pos, state.step)
 					_emit_state_fx(state, "impact", state.pos, state.pos)
 					_hit_area(state.runtime, state.pos, float(state.radius), enemies, apply_hit,
-						float(state.ratio), 0.0, 0.0, not state.get("secondary", false))
+						float(state.ratio), 0.0, 0.0, not state.get("secondary", false), state.step)
 					finished = true
 			"blast_flask":
 				var landing: Vector2 = state.landing
@@ -1603,7 +1613,7 @@ func _hit_projectile_chain(state: Dictionary, enemies: Array, apply_hit: Callabl
 		if quality_mode:
 			var stages := [19.0,12.0,7.0]
 			scale *= float(stages[mini(turn,2)]) / float(stages[0])
-		_hit(runtime, current, apply_hit, scale)
+		_hit(runtime, current, apply_hit, scale, 0.0, 0.0, true, -1.0, turn)
 		if state.finished:
 			return
 		if turn == 0:
@@ -1620,8 +1630,9 @@ func _hit_projectile_chain(state: Dictionary, enemies: Array, apply_hit: Callabl
 			echo_mark(runtime.skill_id, hit_order[index])
 			break
 
+# A step is a native strike, not a victim index, a frame or a rune-generated copy.
 func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio := 1.0, slow := 0.0,
-		slow_duration := 0.0, primary := true, cast_damage := -1.0) -> float:
+		slow_duration := 0.0, primary := true, cast_damage := -1.0, step := 0) -> float:
 	if not _living(entry): return 0.0
 	var point: Vector2 = entry.body.position
 	var generation := _battle_generation
@@ -1679,7 +1690,7 @@ func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio :
 			_accent_contact(runtime, cast, body_id, point, actual >= hp_before)
 		if quality_runes != null and actual > 0.0:
 			stat_trigger(runtime, "damage_up", cast)
-			quality_runes.after_hit(runtime.skill_id,entry,hp_before,effective,actual,serial,path_base,factor>0.0)
+			quality_runes.after_hit(runtime.skill_id,entry,hp_before,effective,actual,serial,path_base,factor>0.0,step)
 		quality_receipt(runtime, cast, result, actual, 1.0, "damage")
 	if primary and not copy and generation == _battle_generation and (not has_receipt or float(receipt) > 0.0):
 		if runtime.behavior() not in [SKILLS.BEHAVIOR_POOL, SKILLS.BEHAVIOR_MIST, SKILLS.BEHAVIOR_FIRE_OIL]:
@@ -1717,7 +1728,7 @@ func _show_contact(runtime: SkillRuntime, event: String, origin: Vector2, point:
 			"lash":runtime.skill_id == SIMPLE_FAMILY.WASH})
 
 func _hit_area(runtime: SkillRuntime, at: Vector2, radius: float, enemies: Array, apply_hit: Callable,
-		ratio := 1.0, slow := 0.0, slow_duration := 0.0, primary := true) -> void:
+		ratio := 1.0, slow := 0.0, slow_duration := 0.0, primary := true, step := 0) -> void:
 	var generation := _battle_generation
 	var victims := enemies.filter(func(e): return _living(e) and e.body.position.distance_to(at) <= radius)
 	var divisor := maxi(1, mini(victims.size(), 3)) if quality_mode else 1
@@ -1726,7 +1737,7 @@ func _hit_area(runtime: SkillRuntime, at: Vector2, radius: float, enemies: Array
 	for entry in victims:
 		if _living(entry):
 			var distance := at.distance_to(entry.body.position)
-			if _hit(runtime, entry, apply_hit, ratio / divisor, slow, slow_duration, primary) > 0.0 and primary:
+			if _hit(runtime, entry, apply_hit, ratio / divisor, slow, slow_duration, primary, -1.0, step) > 0.0 and primary:
 				_area_receipt(runtime, distance, radius)
 			if generation != _battle_generation:
 				return

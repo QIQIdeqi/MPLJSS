@@ -65,7 +65,8 @@ func render(delta: float) -> bool:
 				var dir: Vector2 = state.get("direction", forward)
 				if not dir.is_zero_approx():
 					forward = dir
-				_flight(Vector2.ZERO if world else at, source.distance_to(at))
+				var distance := at.distance_to(state.get("orbit_from",source))
+				_flight(Vector2.ZERO if world else at, 0.0 if state.get("circling",false) else distance)
 		"impact":
 			var t := time / float(IMPACT_TIME[id])
 			active = t < 1.0

@@ -37,7 +37,8 @@ func setup(panel) -> void:
 	for id in SKILLS.ids():
 		console._item(host_menu,"%s · %s" % [SKILLS.FAMILY_NAMES[SKILLS.family(id)],SKILLS.title(id)],id)
 		host_menu.get_popup().set_item_tooltip(host_menu.item_count-1,SKILLS.TUNING[id].description)
-	console._item(host_menu,"普攻 · 魔法弹","magic_bolt")
+	console._item(host_menu,"空编 · 十纹魔弹","magic_bolt")
+	host_menu.get_popup().set_item_tooltip(host_menu.item_count-1,SKILLS.MAGIC_BOLT_DESCRIPTION % RUNES.TEN_BOLT_SOCKET_COUNT)
 	host_menu.item_selected.connect(func(_i): open(console._value(host_menu)))
 	host_menu.size_flags_stretch_ratio = 1.45
 	console._menu(row,fixture,"TrialFixture")
@@ -118,7 +119,7 @@ func open(id: String) -> void:
 	force_crit.set_pressed_no_signal(false)
 	force_crit.disabled = not RUNES.supports(host,"crit_chance")
 	assist.disabled = host == "magic_bolt"
-	if host in console.roster or host == "magic_bolt":
+	if host in console.roster:
 		console._select(console.host_menu,host)
 		console._refresh_runes()
 	replay()
@@ -128,10 +129,10 @@ func leave() -> void:
 	console.stage.test_dummy_count = original_count
 
 func _ten() -> bool:
-	return host == "magic_bolt" and console.ten_bolt_preset
+	return host == "magic_bolt"
 
 func _bindings() -> Array:
-	return console.pending.filter(func(b): return b.host == host)
+	return console._bindings_for(host)
 
 func _compare() -> void:
 	bare = not bare
@@ -147,7 +148,7 @@ func _commit(bindings: Array, without := false) -> void:
 		console.pending_label.text = "试装未通过符文适配检查，已保留原配置。"
 		return
 	bare = without
-	console.pending = console.pending.filter(func(b): return b.host != host) + bindings
+	console._set_bindings(host,bindings)
 	console._refresh_runes()
 	console._update_status()
 	_refresh(bindings)

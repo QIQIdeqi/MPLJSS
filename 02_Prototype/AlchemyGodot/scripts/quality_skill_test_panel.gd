@@ -2,6 +2,7 @@ extends Control
 
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
+const RUNE_TEXT := preload("res://ui/combat/rune_text.gd")
 const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
 const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const COMBAT_HUD := preload("res://scripts/combat_hud.gd")
@@ -80,8 +81,7 @@ var critical_stats := Label.new()
 var formation_label := Label.new()
 var return_group: Button
 var group_bolt := false
-var ten_bolt_preset := false
-var bolt_before_ten := false
+var empty_bolt := true
 var ten_bolt_draft: Array = []
 var pending: Array = []
 var elapsed_ui := 0.0
@@ -343,7 +343,7 @@ func _switch_rune_editor() -> void:
 		var host: String = practice.host
 		if not _apply_build():
 			return
-		_select(host_menu,host if host in roster or host=="magic_bolt" else focused)
+		_select(host_menu,host if host in roster else focused)
 		_refresh_runes()
 		pending_label.text = "已恢复原编组，可逐孔指定符文。"
 
@@ -377,8 +377,9 @@ func _run_base_trial() -> void:
 	stage.test_basic_attack = false
 	# Both sides of a comparison start with the same targets and resources.
 	stage.prepare_quality_example(host,rune)
+	var effect := RUNE_TEXT.effect(rune,tier) if tier > 0 else "未装备符文，观察技能原本的效果。"
 	base_details.text = "%s · %s\n%s\n%s" % [SKILLS.title(host),
-		RUNES.NAMES[rune],RUNES.DESCRIPTIONS[rune],stage.build_hint.strip_edges()]
+		RUNES.NAMES[rune],effect,stage.build_hint.strip_edges()]
 	pending_label.text = "正在试放%s · %s" % [RUNES.NAMES[rune],base_tier.get_item_text(tier)]
 	_update_status()
 
@@ -396,7 +397,9 @@ func _build_arena() -> void:
 	bolt.name = "BasicAttack"
 	bolt.toggled.connect(func(enabled):
 		stage.test_basic_attack = enabled
-		if solo=="":
+		if roster.is_empty() and solo=="":
+			empty_bolt = enabled
+		elif solo=="":
 			group_bolt = enabled)
 	row.add_child(bolt)
 	_button(row,"受伤",stage.practice_hurt,"PracticeHurt")
@@ -581,7 +584,6 @@ func _pick_changed(option: int, index: int) -> void:
 	if old==id:
 		return
 	var previous := roster.duplicate()
-	var switching_from_ten := ten_bolt_preset
 	if id=="":
 		roster.remove_at(index)
 	elif roster.has(id):
@@ -605,12 +607,14 @@ func _pick_changed(option: int, index: int) -> void:
 		focused = str(roster.front()) if not roster.is_empty() else ""
 		_refresh_all()
 		return
-	pending = pending.filter(func(b): return b.host=="magic_bolt" or b.host in roster)
+	pending = pending.filter(func(b): return b.host in roster)
 	_select(host_menu,focused)
 	_refresh_runes()
 	pending_label.text = "已按新编组重新开局。"
-	if switching_from_ten and not ten_bolt_preset:
-		pending_label.text = "魔法弹恢复前 %d 孔。完整配置已暂存到十纹预设。" % RUNES.SOCKET_COUNT
+	if roster.is_empty():
+		pending_label.text = "空编启用十纹魔弹，可在符文页试装十孔。"
+	elif previous.is_empty():
+		pending_label.text = "魔法弹仅作普攻，十孔配置已暂存到空编预设。"
 
 func _inspect_slot(index: int) -> void:
 	if index>=roster.size():
@@ -627,7 +631,8 @@ func _refresh_hosts() -> void:
 	var hosts := roster.duplicate()
 	if solo!="" and solo not in hosts:
 		hosts.append(solo)
-	hosts.append("magic_bolt")
+	if hosts.is_empty():
+		hosts.append("magic_bolt")
 	for host in hosts:
 		var prefix := ""
 		if stage.quality_battle!=null and host!="magic_bolt" and host not in stage.quality_battle.active:
@@ -636,9 +641,21 @@ func _refresh_hosts() -> void:
 	_select(host_menu,old if old in hosts else focused)
 	_refresh_runes()
 
+# The empty loadout is a separate draft, including when previewed over a group.
+func _bindings_for(host: String) -> Array:
+	if host == "magic_bolt":
+		return ten_bolt_draft.duplicate()
+	return pending.filter(func(b): return b.host == host)
+
+func _set_bindings(host: String, bindings: Array) -> void:
+	if host == "magic_bolt":
+		ten_bolt_draft = bindings
+	else:
+		pending = pending.filter(func(b): return b.host != host) + bindings
+
 func _get_binding(host: String, index: int) -> Dictionary:
-	for item in pending:
-		if item.host==host and int(item.slot)==index:
+	for item in _bindings_for(host):
+		if int(item.slot)==index:
 			return item
 	return {}
 
@@ -647,7 +664,8 @@ func _refresh_runes() -> void:
 	if host=="":
 		return
 	var index := slot_menu.selected
-	var ten: bool = host=="magic_bolt" and stage.quality_battle != null and stage.quality_battle.runes.ten_bolt_slots
+	var ten := host=="magic_bolt"
+	var bindings := _bindings_for(host)
 	slot_menu.clear()
 	var capacity := RUNES.socket_count(host,ten)
 	for socket in capacity:
@@ -660,14 +678,14 @@ func _refresh_runes() -> void:
 	rune_menu.clear()
 	_item(rune_menu,"空孔","")
 	for rune in RUNES.GENERAL+RUNES.SPECIAL:
-		if index in RUNES.supported_slots(host,rune,ten) and not pending.any(func(b): return b.host==host and int(b.slot)!=index and b.rune==rune):
+		if index in RUNES.supported_slots(host,rune,ten) and not bindings.any(func(b): return int(b.slot)!=index and b.rune==rune):
 			_item(rune_menu,RUNES.NAMES[rune],rune)
 			rune_menu.get_popup().set_item_tooltip(rune_menu.item_count-1,RUNES.DESCRIPTIONS[rune])
 	_select(rune_menu,str(binding.get("rune","")))
 	rank_menu.select(int(binding.get("level",1))-1)
 	rank_menu.disabled = binding.is_empty()
 	remove_rune.disabled = binding.is_empty()
-	rune_detail.text = "选择符文即可装备。等级可随时切换。" if binding.is_empty() else RUNES.DESCRIPTIONS[binding.rune]
+	rune_detail.text = "选择符文即可装备。等级可随时切换。" if binding.is_empty() else RUNE_TEXT.effect(binding.rune,binding.level)
 	if host==hint_host and not str(stage.build_hint).is_empty():
 		rune_detail.text += "\n演示条件　"+String(stage.build_hint)
 	if ten:
@@ -693,31 +711,28 @@ func _refresh_runes() -> void:
 func _bind() -> void:
 	if rebuilding:
 		return
-	var rune := _value(rune_menu)
-	if rune=="":
-		_unbind()
-		return
-	var host := _value(host_menu)
-	var previous := pending.duplicate(true)
-	pending = pending.filter(func(b): return b.host!=host or int(b.slot)!=slot_menu.selected)
-	pending.append({"host":host,"slot":slot_menu.selected,"rune":rune,"level":rank_menu.selected+1})
-	if not _apply_build():
-		pending = previous
-		_refresh_all()
-		return
-	pending_label.text = "%s已装备%s%s。"%[RUNES.host_name(host),RUNES.NAMES[rune],TIER[rank_menu.selected]]
-	if host!="magic_bolt" and host not in stage.quality_battle.active:
-		pending_label.text += " 随宿主启用。"
+	_edit_binding(_value(rune_menu))
 
 func _unbind() -> void:
+	_edit_binding("")
+
+func _edit_binding(rune: String) -> void:
 	var host := _value(host_menu)
-	var previous := pending.duplicate(true)
-	pending = pending.filter(func(b): return b.host!=host or int(b.slot)!=slot_menu.selected)
+	var previous := _bindings_for(host)
+	var bindings := previous.filter(func(b): return int(b.slot)!=slot_menu.selected)
+	if rune!="":
+		bindings.append({"host":host,"slot":slot_menu.selected,"rune":rune,"level":rank_menu.selected+1})
+	_set_bindings(host,bindings)
 	if not _apply_build():
-		pending = previous
+		_set_bindings(host,previous)
 		_refresh_all()
 		return
-	pending_label.text = "已卸下符文。"
+	if rune.is_empty():
+		pending_label.text = "已卸下符文。"
+	else:
+		pending_label.text = "%s已装备%s%s。"%[RUNES.host_name(host),RUNES.NAMES[rune],TIER[rank_menu.selected]]
+		if host!="magic_bolt" and host not in stage.quality_battle.active:
+			pending_label.text += " 随宿主启用。"
 
 func _refresh_detail() -> void:
 	var selected := focused
@@ -726,8 +741,8 @@ func _refresh_detail() -> void:
 		_detail_art.visible = not selected.is_empty()
 		detail_name.add_theme_color_override("font_color", F.MUTED)
 	if selected=="":
-		detail_name.text = "未选择技能"
-		detail.text = "在空位选择一项技能即可试放。"
+		detail_name.text = "空编 · 十纹魔弹"
+		detail.text = SKILLS.MAGIC_BOLT_DESCRIPTION % RUNES.TEN_BOLT_SOCKET_COUNT
 	else:
 		var grade: Dictionary = QUALITY.MARKS[SKILLS.quality(selected)]
 		detail_name.text = "%s　%s · %s"%[SKILLS.title(selected),SKILLS.FAMILY_NAMES[SKILLS.family(selected)],grade.label]
@@ -757,23 +772,11 @@ func _apply_build() -> bool:
 		if tabs.current_tab == 1:
 			_set_manual(true)
 	var actual: Array = roster.duplicate() if solo=="" else [solo]
-	var binds := pending.filter(func(b): return b.host in actual or b.host=="magic_bolt")
-	var ten := ten_bolt_preset and actual.is_empty()
-	if ten_bolt_preset and not ten:
-		# Only the ten-bolt preset may temporarily park otherwise valid extra sockets.
-		if not stage._valid_test_bindings(actual,binds,true):
-			pending_label.text = "十纹配置未通过检查，请确认符文和孔位。"
-			return false
-		binds = binds.filter(func(b): return b.host != "magic_bolt" or b.slot < RUNES.SOCKET_COUNT)
-	if not stage.configure_quality_test(actual,binds,1,ten):
+	var binds := ten_bolt_draft if actual.is_empty() else pending.filter(func(b): return b.host in actual)
+	if not stage.configure_quality_test(actual,binds):
 		pending_label.text = "这组配置未通过测试场校验。"
 		return false
-	if ten_bolt_preset and not roster.is_empty():
-		_remember_ten_bolt()
-		pending = binds.duplicate(true)
-		ten_bolt_preset = false
-		group_bolt = bolt_before_ten
-	stage.test_basic_attack = group_bolt if solo=="" else false
+	stage.test_basic_attack = empty_bolt if actual.is_empty() else group_bolt and solo==""
 	bolt.set_pressed_no_signal(stage.test_basic_attack)
 	hint_host = str(stage.quality_battle.active[0]) if not stage.quality_battle.active.is_empty() else ""
 	if family_demo!="":
@@ -802,10 +805,6 @@ func _preset(key: String) -> void:
 	_fill_presets()
 	_select(preset_reaction,key)
 	_show_preset_info()
-	if ten_bolt_preset:
-		_remember_ten_bolt()
-		group_bolt = bolt_before_ten
-	ten_bolt_preset = false
 	roster = stage.BUILD_PRESETS[key].duplicate()
 	focused = str(roster[0])
 	focus_slot = 0
@@ -819,24 +818,16 @@ func _preset(key: String) -> void:
 		elif key == "aether_32":
 			stage.set_test_half_health(false)
 
-func _remember_ten_bolt() -> void:
-	ten_bolt_draft = pending.filter(func(b): return b.host == "magic_bolt").duplicate(true)
-
 func _preset_ten_bolt() -> void:
-	if ten_bolt_preset:
-		_remember_ten_bolt()
-	else:
-		bolt_before_ten = group_bolt
-	ten_bolt_preset = true
 	roster.clear()
-	pending = ten_bolt_draft.duplicate(true)
+	pending.clear()
 	solo = ""
 	focused = ""
 	family_demo = ""
 	focus_slot = 0
-	group_bolt = true
+	empty_bolt = true
 	if _apply_build():
-		pending_label.text = "十纹魔弹 · 空编十孔，编入技能后仅启用前 %d 孔。" % RUNES.SOCKET_COUNT
+		pending_label.text = "十纹魔弹 · 空编十孔，编入技能后魔法弹仅作普攻。"
 
 func _toggle_solo() -> void:
 	if solo!="" and solo==focused:
@@ -868,8 +859,7 @@ func _example(use_rune: bool) -> void:
 	var rune := _value(rune_menu) if use_rune else ""
 	if host=="magic_bolt":
 		stage.test_basic_attack = true
-		if solo=="":
-			group_bolt = true
+		empty_bolt = true
 		bolt.set_pressed_no_signal(true)
 	stage.prepare_quality_example(host,rune)
 	hint_host = host
@@ -902,8 +892,8 @@ func _update_status() -> void:
 		active_names.append(SKILLS.title(id))
 	var active_text := "、".join(active_names) if not active_names.is_empty() else "无"
 	var preview := solo!="" or tabs.current_tab == BASE_RUNE_PAGE or practice.active
-	if practice.active and practice.host=="magic_bolt":
-		active_text = "魔法弹"
+	if battle.active.is_empty() and stage.test_basic_attack:
+		active_text = "十纹魔弹"
 	skills_label.text = ("单独试放　" if preview else "已启用　")+active_text
 	for i in slot_states.size():
 		var name_button := slot_states[i]

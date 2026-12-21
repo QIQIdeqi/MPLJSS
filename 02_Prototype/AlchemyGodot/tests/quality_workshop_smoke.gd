@@ -98,7 +98,11 @@ func _run() -> void:
 	_check_known_build()
 	_check_grants_and_success_receipts()
 	var pool := GATHER.LANDMARKS
-	check(pool.size() == 8 and GATHER.ROUTES.size() == 5,"natural route configuration")
+	check(pool.size() == 8,"natural gathering landmarks")
+	# Five campaign areas and the separate patrol all supply workshop materials.
+	for route in ["greyford_01","trade_road_02","manor_03","pilgrimage_04","capital_05","patrol_c02"]:
+		var materials: Array = GATHER.ROUTES.get(route,[])
+		check(materials.size() == 2 and materials.all(func(id):return pool.has(id)),"gathering route "+route)
 	var args := OS.get_cmdline_user_args()
 	if args.size() == 1 and not args[0].begins_with("--"):
 		_disk_migration(args[0])

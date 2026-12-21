@@ -104,7 +104,8 @@ func _run() -> void:
 	choose(slot, "")
 	for i in 120:
 		stage._physics_process(1.0/30.0)
-	check(stage.test_skills().runtimes.is_empty() and stage.build_casts.is_empty(), "empty build cannot cast previous skill")
+	check(stage.test_skills().runtimes.is_empty() and stage.quality_battle.runes.ten_bolt_slots
+		and stage.build_casts.size()==1 and stage.build_casts.has("magic_bolt"), "clearing the last skill activates only the ten-socket bolt")
 	choose(slot, "sk_dual_chamber_needle")
 	choose(control("SkillSlot2"), "sk_pulse_bandage")
 	choose(control("SkillSlot3"), "sk_calcite_anvil")
@@ -139,8 +140,8 @@ func _run() -> void:
 	sockets.get_popup().index_pressed.emit(2)
 	check(choose(control("RuneChoice"),"quick") and sockets.get_item_text(2).contains("速炼")
 		and stage.quality_battle.runes.rank("sk_calcite_anvil","quick")==1,"third manual socket applies immediately")
-	check(choose(control("RuneHost"),"magic_bolt") and sockets.item_count==3 and sockets.selected==2,
-		"an ordinary bolt has the same capacity as a skill")
+	check(not choose(control("RuneHost"),"magic_bolt") and sockets.item_count==3 and sockets.selected==2,
+		"a nonempty loadout only offers active skill slots")
 	choose(control("RuneHost"),"sk_calcite_anvil")
 	control("RemoveRune").pressed.emit()
 	sockets.get_popup().index_pressed.emit(1)

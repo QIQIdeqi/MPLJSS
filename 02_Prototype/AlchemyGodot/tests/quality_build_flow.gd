@@ -111,6 +111,9 @@ func _run() -> void:
 			check(false, "三项可落位的候选")
 			_finish()
 			return
+		for card in offered:
+			var actions: Array = runes.reward_actions(card)
+			check(not actions.is_empty() and actions.all(func(a): return a.host in BUILD), "只给本局编队可用的候选 " + str(card))
 		var key: String = runes.queue[0].id
 		check(runes.reward_level(key) == next, "第 %d 级奖励属于本次升级" % next)
 		check(not field.toggle_skill_alchemy() and not field.open_rune_editor(BUILD[0]) and paused, "奖励选择不重入、不跳过")
@@ -131,8 +134,9 @@ func _run() -> void:
 		check(runes.receipts.has(key) and not runes.has_pending() and not paused and not panel.visible, "领取第 %d 份后自动恢复战斗" % (next - 1))
 	field._sync_quality_skills(6)
 	check(not runes.has_pending() and runes.reserve_ids().size() == 4, "连续四份奖励分别入备用区，重复同步等级不重复发奖")
-	check(field.open_rune_editor("magic_bolt") and paused and panel.mode == "build" and panel.preferred == "magic_bolt", "魔法弹可独立进入改配")
-	check(panel.runes.rank(target.host, rune) == 1 and panel.runes.hosts.has("magic_bolt"), "改配使用局内真实符文绑定与独立魔法弹")
+	check(not field.open_rune_editor("magic_bolt") and not paused, "有编队时魔法弹不能进入改配")
+	check(field.open_rune_editor(target.host) and paused and panel.mode == "build" and panel.preferred == target.host, "已镶嵌技能可独立进入改配")
+	check(panel.runes.rank(target.host, rune) == 1 and panel.runes.hosts == BUILD and not panel.runes.slots.has("magic_bolt"), "改配仅含真实编队与已绑定符文")
 	panel.close()
 	check(not paused, "关闭改配恢复战斗")
 	check(field.alchemy_system.skills.unlocked_chains().is_empty(), "新版编成不额外释放旧组合技")
@@ -144,6 +148,8 @@ func _run() -> void:
 	field._physics_process(0.016)
 	check(paused and panel.visible and runes.pending_count() == 4, "一次同步多级也只打开一层面板")
 	var pending: Array = runes.current_offers()
+	var priority_before: int = runes.priority_misses
+	var tier_before: int = runes.queue[0].priority_step
 	field.critical_hits.start(12017)
 	field.roll_critical(10.0)
 	var crit_before: Dictionary = field.critical_hits.capture()
@@ -177,6 +183,7 @@ func _run() -> void:
 	var restored_runtime = arena.alchemy_system.skills.runtime_for(BUILD[0])
 	check(restored_runtime != null and restored_runtime.level == 1 and is_equal_approx(restored_runtime.damage(), base_damage), "旧检查点的技能等级与强化伤害不会延续到本局")
 	check(arena.quality_battle.runes.current_offers() == pending and arena.quality_battle.runes.pending_count() == 4, "跨房保留未领候选")
+	check(arena.quality_battle.runes.priority_misses == priority_before and arena.quality_battle.runes.queue[0].priority_step == tier_before, "跨房保留保底进度与当前刷新概率")
 	check(arena.quality_battle.runes.rank(target.host, rune) == 1, "跨房保留已绑定符文")
 	check(arena.critical_hits.capture() == crit_before, "进首领房时延续暴击随机序列")
 	arena.boss.entry.hp = 98.0
@@ -221,6 +228,7 @@ func _run() -> void:
 	check(recovered.boss.manor != null and recovered.boss.display_name == "庄园主", "格雷弗德外围续局仍由庄园主迎战")
 	check(recovered.critical_hits.capture() == crit_saved, "读盘续局后暴击序列从上一次判定继续")
 	check(recovered.quality_battle.runes.current_offers() == pending and recovered.quality_battle.runes.pending_count() == 4, "读盘候选与收据一致")
+	check(recovered.quality_battle.runes.priority_misses == priority_before and recovered.quality_battle.runes.queue[0].priority_step == tier_before, "读档不重复消耗保底")
 	check(recovered.profile_store.quality_skill_stock() == {SPARE:1} and recovered.quality_battle.active == BUILD, "续局从检查点恢复已携带技能，仓库不再扣份")
 	check(recovered.run_manager.run_id == record.run_id, "读盘续用原局标识")
 	recovered.boss.preparation = 0.0
@@ -372,6 +380,7 @@ func _check_wilds(town, path: String, retained: Dictionary) -> void:
 	empty.until_attack = 0
 	empty.advance_combat_skills(0.016)
 	check(not empty.basic_projectiles.is_empty(), "空编成仍可正常发射独立魔法弹")
+	check(empty.quality_battle.runes.hosts == ["magic_bolt"] and empty.quality_battle.runes.slots.magic_bolt.size() == 10, "空编成只有魔法弹，默认开放十孔")
 	_check_early_choice(empty, "magic_bolt", true)
 
 func _escape() -> void:
@@ -391,6 +400,7 @@ func _check_early_choice(field, host: String, take_now: bool) -> void:
 	check(field.open_rune_editor(host) and paused, "点击技能可提前试配")
 	panel._process(1.3)
 	var early: Array = runes.current_offers()
+	check(early.size() == 3 and early.all(func(r): return runes.supports(host,r)), "单技能或空编时，三张预领卡均适配唯一宿主")
 	_escape()
 	panel._process(1.3)
 	check(not paused and not panel.visible and early == runes.current_offers(), "一级暂不领取，退出保留原候选")

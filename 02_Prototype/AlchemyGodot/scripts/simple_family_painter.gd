@@ -222,8 +222,7 @@ func _lens() -> void:
 	var discharge := 1.0-smoothstep(0.0,0.45,after)
 	var remain := 1.0-smoothstep(0.31,1.0,after)
 	var opacity := aperture*remain
-	var gap := minf(42.0,minf(length*0.52,source.distance_to(aim)*0.72))
-	var circle := source+forward*gap
+	var circle: Vector2 = state.lens_muzzle
 	var hub := _point(circle,CRYSTAL.OPTIC_HEIGHT)
 	var angle := CRYSTAL.optic_angle(self,forward)
 	var along := _axis()*cos(angle)+_down()*sin(angle)
@@ -269,6 +268,19 @@ func _lamp() -> void:
 
 
 func _condense() -> void:
+	if state.get("circling", false):
+		return
+	if state.has("orbit_from"):
+		# The bead is already formed. Carry it over the landing point, then let it fall.
+		if time >= impact:
+			_splash(aim, radius * 2.0, after)
+			return
+		var at := QUALITY_ART.orbit_point(state, aim, minf(wind / 0.8, 1.0))
+		var lift := QUALITY_ART.orbit_drop_height(wind)
+		var stretch := smoothstep(0.55, 1.0, wind)
+		billboard("mercury_bead", 0.16 + 0.66 * wind, at, lift, 34.0 - 3.0 * stretch, 34.0 + 16.0 * stretch, ink)
+		billboard("water_bead", 0.25 + 0.48 * wind, at, lift, 14.0, 17.0 + stretch, ink)
+		return
 	# Inverted reservoir and tilted neck. Grow a single bead and let its
 	# weight stretch the meniscus before the whole drop detaches.
 	var release := smoothstep(0.0, 0.36, after)

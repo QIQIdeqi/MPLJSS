@@ -5,9 +5,9 @@ extends SceneTree
 ## elapsed time are fixed so the pointer lands on the same stones every run.
 const SALT := "sk_thunder_salt"
 const NEEDLE := "sk_soul_needle"
-const BOLT := "magic_bolt"
+const GEL := "sk_spirit_gel"
 const LAST := preload("res://scripts/skills/quality_rune_catalog.gd").SOCKET_COUNT-1
-const STOCK := [SALT, "sk_mist_flask", "sk_frost_powder", NEEDLE, "sk_copper_stamp"]
+const STOCK := [SALT, GEL, "sk_mist_flask", NEEDLE, "sk_copper_stamp"]
 const STONE_LEFT := Vector2(365,183)
 const STONE_MIDDLE := Vector2(640,183)
 const STONE_RIGHT := Vector2(915,183)
@@ -111,7 +111,8 @@ func _offer(groups: Array) -> bool:
 	return _check(panel.offer_id == kit.queue[0].id and panel.cards == groups[0], "reward panel displays current queue head")
 
 func _bottle(host: String) -> Vector2:
-	return Vector2(200+176*kit.hosts.find(host),515 if panel.mode=="reward" else 365)
+	var zone := panel.column.get_node("Vial_"+host) as Button
+	return zone.get_rect().get_center()
 
 func _socket(host: String, index: int) -> Vector2:
 	var zone := panel.column.get_node("RuneSlot_%s_%d"%[host,index+1]) as Button
@@ -171,8 +172,9 @@ func _capture(tag: String) -> void:
 	_check(root.get_texture().get_image().save_png(folder.path_join(tag+".png")) == OK, "capture "+tag)
 
 func _first_choice() -> bool:
-	if not await _offer([["pierce","kill_chain","burst"]]):
+	if not await _offer([["pierce","kill_chain","damage_up"]]):
 		return false
+	_check(kit.hosts == STOCK and not panel.column.has_node("Vial_magic_bolt"), "only carried skills appear as rune targets")
 	var before: Dictionary = kit.snapshot()
 	var key: String = kit.queue[0].id
 	_move(STONE_MIDDLE)
@@ -245,16 +247,16 @@ func _edit() -> bool:
 	_settle()
 	await _capture("07-改配与备用")
 	var uid: String = kit.slots[NEEDLE][LAST]
-	var dest := _socket(BOLT,0)
+	var dest := _socket(GEL,0)
 	_drag_to(_socket(NEEDLE,LAST),dest)
-	await _capture("08-移装至魔法弹")
+	await _capture("08-移装至灵胶")
 	_button(dest,false)
 	_settle()
-	if not _check(kit.rank(NEEDLE,"pierce") == 0 and kit.slots[BOLT][0] == uid and kit.rank(BOLT,"pierce") == 2, "dragging an existing rune preserves its identity and rank"):
+	if not _check(kit.rank(NEEDLE,"pierce") == 0 and kit.slots[GEL][0] == uid and kit.rank(GEL,"pierce") == 2, "dragging an existing rune preserves its identity and rank"):
 		return false
 	_click(dest,MOUSE_BUTTON_RIGHT)
 	_settle()
-	_check(kit.rank(BOLT,"pierce") == 0 and uid in kit.reserve_ids() and kit.instances[uid].level == 2 and kit.reserve_ids().size() == 2, "right-click unequips once with no lost ranks")
+	_check(kit.rank(GEL,"pierce") == 0 and uid in kit.reserve_ids() and kit.instances[uid].level == 2 and kit.reserve_ids().size() == 2, "right-click unequips once with no lost ranks")
 	_check(paused and not kit.has_pending() and panel.visible, "editor stays paused without creating new choices")
 	await _capture("09-卸下保留等级")
 	_click(CONTINUE_BATTLE)

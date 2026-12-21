@@ -65,6 +65,9 @@ func _run() -> void:
 	STAR.village_action(p,"incubate",skill)
 	check(STAR.state(p).incubator.skill == skill,"reserve")
 	var draft := {"elite_material":"dew","fixed_host":"magic_bolt","fixed_rune":"split","compass":true}
+	check(not STAR.prepare_entry(p,"greyford_wilds",[rare_skill],draft).ok,"basic attack cannot be bound when a skill is equipped")
+	check(STAR.prepare_entry(p,"greyford_wilds",[],draft).ok,"empty roster allows a bolt choice")
+	draft.fixed_host = rare_skill
 	var crew := ["sk_thunder_salt","sk_cinder_moths","sk_soul_needle","sk_spirit_gel","sk_mist_flask"]
 	var fifth := {"fixed_host":crew[4],"fixed_rune":"follow"}
 	check(STAR.prepare_entry(p,"greyford_wilds",crew,fifth).ok,"a rune selected for the fifth skill is legal at departure")

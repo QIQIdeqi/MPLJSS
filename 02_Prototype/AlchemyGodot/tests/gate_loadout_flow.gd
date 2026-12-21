@@ -90,7 +90,11 @@ func _check_departure() -> void:
 	var town = _village()
 	var panel = town.entry_select_ui
 	var prep := SHOP.prepare_entry(town.profile_store, "greyford_wilds", FORMER)
-	_check(prep.ok and prep.costs.get("fire_powder") == 8, "旧选项原本会扣除定纹与罗盘费用")
+	_check(not prep.ok and prep.costs.is_empty(), "有出战技能时旧魔弹定纹不扣费")
+	var valid := LEGACY.duplicate()
+	valid.fixed_host = FORMER[0]
+	prep = SHOP.prepare_entry(town.profile_store, "greyford_wilds", FORMER, valid)
+	_check(prep.ok and prep.costs.get("fire_powder") == 8, "有效定纹与罗盘费用")
 	var original := FileAccess.get_sha256(path)
 	for invalid in [["sk_mist_flask", "sk_mist_flask"], ["sk_frost_powder"], DRAFT + FORMER]:
 		panel.confirmed.emit(&"greyford_wilds", invalid)
@@ -109,7 +113,7 @@ func _check_departure() -> void:
 	if not _check(current_scene != town, "原编成可重试"):
 		return
 	var field = current_scene
-	_check(field.quality_battle.active == DRAFT and field.quality_battle.recipe.label == "双生命契", "新局即按草稿顺序结算共鸣")
+	_check(field.quality_battle.active == DRAFT and field.quality_battle.recipe.kind == "aether_221", "新局即按草稿顺序结算共鸣")
 	_check(field.profile_store.quality_loadout() == [DRAFT[0], DRAFT[3]], "下次预设仅移除已用尽的成品且保留顺序")
 	_check(field.profile_store.quality_skill_stock() == LEFT and field.profile_store.material_count("fire_powder") == 8, "只扣五份所选技能，不扣隐藏费用")
 	_check(field.talent_run.ranks.has("w7") and field.talent_run.prep.fixed_rune == "" and not field.talent_run.prep.compass and field.talent_run.prep.elite_material == "", "已购天赋保留，旧主动选项不生效")

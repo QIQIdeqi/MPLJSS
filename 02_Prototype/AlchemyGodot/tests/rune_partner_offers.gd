@@ -24,6 +24,8 @@ func _run() -> void:
 	_legal_pairs()
 	_guarantees()
 	_reload_and_refresh()
+	_priority_edges()
+	_priority_distribution(30000 if "--distribution" in OS.get_cmdline_user_args() else 3000)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--capture-dir="):
 			await _capture_cards(arg.trim_prefix("--capture-dir="))
@@ -156,7 +158,8 @@ func _first_choices() -> void:
 	var guided = _new_kit([MIST])
 	guided.introductory = true
 	guided.enqueue("tutorial:level:2")
-	check(guided.current_offers()==["area_up","pierce","quick"],"tutorial keeps fixed sequence")
+	var tutorial: Array = guided.current_offers()
+	check(tutorial.size()==3 and tutorial[0]=="area_up" and "pierce" not in tutorial and tutorial.filter(func(r): return r in KIT.PRIORITY_RUNES).size()<=1,"tutorial keeps a simple card without favoring a priority rune")
 	var fixed = _new_kit()
 	fixed.configure_talents({"w7":1},false,"damage_up",false)
 	fixed.enqueue("talent:level:2")
@@ -182,11 +185,12 @@ func _legal_pairs() -> void:
 	_equip(other,MIST,"gather")
 	check(other.partner_for("extract",HOST).mate=="摄取","cross-host collection works")
 	var weights := {}
-	_equip(kit,BOLT,"link")
-	kit._deal([],"",false,weights)
-	check(weights.get("overflow")==2 and weights.get("bounce")==1,"most recently socketed host has double weight")
-	kit.relocate(spare,HOST,1)
-	check(kit.latest_host==BOLT,"same-host move does not change priority")
+	var critical := _equip(other,HOST,"crit_chance")
+	_equip(other,MIST,"link")
+	other._deal([],"",false,weights)
+	check(weights.get("overflow")==2 and weights.get("crit_damage")==1 and not weights.has("extract"),"latest host bonus only applies to ordinary partners")
+	other.relocate(critical,HOST,1)
+	check(other.latest_host==MIST,"same-host move does not change priority")
 
 func _guarantees() -> void:
 	var kit = _new_kit()
@@ -196,14 +200,14 @@ func _guarantees() -> void:
 		kit.current_offers()
 		kit.decline(key)
 	check(not kit.partner_seen and kit.partner_misses==0,"no eligible partner consumes no pity")
-	_equip(kit,HOST,"pierce")
+	_equip(kit,HOST,"link")
 	var consecutive := 0
 	var forced := 0
 	for level in range(5,105):
 		var key := "sample:level:%d" % level
 		kit.enqueue(key)
 		var offers: Array = kit.current_offers()
-		var shown := offers.any(func(r): return not kit.partner_for(r).is_empty())
+		var shown := offers.any(func(r): return r not in KIT.PRIORITY_RUNES and not kit.partner_for(r).is_empty())
 		if consecutive==2:
 			forced += 1
 		if level==5 or consecutive==2:
@@ -235,16 +239,111 @@ func _reload_and_refresh() -> void:
 	check(loaded.current_offers()==shown and loaded.snapshot()==snapshot,"revealed hand and partner state survive reload")
 	for side in [kit,loaded]:
 		var misses: int = side.partner_misses
+		var before: int = side.priority_misses
 		check(side.refresh("save:level:3",0),"refresh permitted")
 		var next: Array = side.current_offers()
 		check(next.all(func(r): return r not in shown),"refresh avoids all three")
+		check(side.priority_misses==(0 if side._has_priority(next) else before),"refresh can clear but cannot add a miss")
 		check(side.draft_count==2 and side.partner_misses<=misses,"refresh does not advance pity twice")
 		check(side.seal("save:level:3",next[0],1) and next[0] not in side.current_offers(),"sealed choice replaced")
 		side.decline("save:level:3")
 		side.enqueue("save:level:4")
 		check(next[0] not in side.current_offers(),"future draws respect seal")
 	check(kit.snapshot()==loaded.snapshot(),"RNG and inventory stay deterministic after load")
-	for key in ["draft_count","partner_misses","partner_seen","latest_host"]:
+	for key in ["draft_count","partner_misses","partner_seen","latest_host","priority_misses"]:
 		snapshot.erase(key)
 	loaded.restore(snapshot)
 	check(loaded.current_offers()==shown and loaded.rank(HOST,"pierce")==1,"legacy revealed cards and binding stay intact")
+	check(loaded.priority_misses==0,"no retroactive misses on legacy saves")
+
+func _priority_edges() -> void:
+	var heal := "sk_renewal_flask"
+	for roster in [[heal],[MIST],[],[HOST]]:
+		var kit = _new_kit(roster)
+		var valid: Array = kit.compass_choices()
+		var count: int = valid.filter(func(r): return r in KIT.PRIORITY_RUNES).size()
+		check(count==(9 if roster.is_empty() or HOST in roster else (5 if heal in roster else 4)),"eligible priority count for "+str(roster))
+		check(("pierce" in valid)==(HOST in roster or roster.is_empty()),"ordinary attack never expands the pool")
+		for level in range(2,42):
+			var key := "solo:level:%d"%level
+			kit.enqueue(key)
+			var cards: Array = kit.current_offers()
+			check(cards.size()==3 and cards.all(func(r): return r in valid),"no off-build offers")
+			kit.decline(key)
+
+	var kit = _new_kit([MIST])
+	kit.configure_talents({"c1":3,"c8":1},false,"",false)
+	for rune in ["quick","extract","stride"]:
+		kit.instances[_equip(kit,MIST,rune)].level = 3
+	kit.priority_misses = 2
+	kit.enqueue("run:event:1")
+	kit.enqueue("run:level:7")
+	kit.enqueue("run:level:8")
+	kit.current_offers()
+	kit.decline("run:event:1")
+	check(kit.priority_misses==2,"event cannot spend an upgrade guarantee")
+	var loaded = _new_kit([MIST])
+	loaded.restore(kit.snapshot())
+	var forced: Array = loaded.current_offers()
+	check("split" in forced and loaded.priority_misses==0 and loaded.targets("split").all(func(a): return a.kind=="swap"),"only valid priority swap survives reload")
+	check(loaded.seal("run:level:7","split",0) and not loaded._has_priority(loaded.current_offers()),"seal last remaining priority")
+	loaded.decline("run:level:7")
+	check(loaded.current_offers().size()==3 and loaded.priority_misses==0,"no eligible priority does not build debt")
+	check(loaded.refresh("run:level:8",0) and loaded.priority_misses==0,"no fallback to illegal cards on refresh")
+	kit = _new_kit([HOST])
+	kit.configure_talents({"c1":3,"c8":1},false,"",false)
+	kit.priority_misses = 2
+	kit.enqueue("run:level:7")
+	var first: Array = kit.current_offers()
+	check(kit.refresh("run:level:7",0) and kit._has_priority(kit.current_offers()) and kit.current_offers().all(func(r): return r not in first),"guaranteed refresh keeps tier without repeating")
+	kit.set_borrowed_host(HOST,MIST)
+	check(kit.current_offers().all(func(r): return KIT.supports(MIST,r) and KIT.supports(HOST,r)),"borrowed slot checks both forms")
+	kit.set_hosts([heal])
+	check(kit.current_offers().all(func(r): return KIT.supports(heal,r)),"changing roster repairs pending cards")
+	var forge = _new_kit([HOST])
+	forge.configure_talents({"c10":1},false,"",false)
+	forge.priority_misses = 2
+	var one: String = forge._create_item("film",1)
+	var two: String = forge._create_item("link",1)
+	forge.reforge_cache[one+"/"+two] = ["pierce","bounce","gather"]
+	forge.set_hosts([heal])
+	var preview: Array = forge.preview_reforge(one,two)
+	check(preview.size()==3 and preview.all(func(r): return KIT.supports(heal,r) and r not in ["film","link"]),"reforge filters a cached incompatible draw")
+	check(forge.priority_misses==2 and preview==forge.preview_reforge(two,one),"reforge preserves the next level guarantee and does not reroll")
+
+func _priority_distribution(samples: int) -> void:
+	var heal := "sk_renewal_flask"
+	var kit = _new_kit([HOST,heal,"sk_spirit_gel"])
+	_equip(kit,HOST,"pierce")
+	_equip(kit,heal,"gather")
+	var hits := [0,0,0]
+	var totals := [0,0,0]
+	var histogram := {}
+	for rune in KIT.PRIORITY_RUNES:
+		histogram[rune] = 0
+	check(histogram.size()==10 and kit.compass_choices().filter(func(r): return r in histogram).size()==10,"all ten available despite different target counts")
+	var misses := 0
+	for index in samples:
+		var key := "odds:level:%d"%(index+2)
+		kit.enqueue(key)
+		var cards: Array = kit.current_offers()
+		var shown := cards.filter(func(r): return r in histogram)
+		if cards.size()!=3 or cards[0]==cards[1] or cards[1]==cards[2] or cards[0]==cards[2] or shown.size()>1 or (misses==2 and shown.is_empty()):
+			check(false,"bad hand or missed guarantee "+str(cards))
+			return
+		totals[misses] += 1
+		if shown.is_empty():
+			misses += 1
+		else:
+			histogram[shown[0]] += 1
+			hits[misses] += 1
+			misses = 0
+		if index%101==0:
+			check(kit.current_offers()==cards and kit.priority_misses==misses,"reopening never advances the counter")
+		kit.decline(key)
+	var average: float = (hits[0]+hits[1]+hits[2])/10.0
+	for step in 3:
+		check(totals[step]>0 and absf(100.0*hits[step]/totals[step]-KIT.PRIORITY_PERCENT[step])<4.0,"tier frequency "+str(step))
+	for rune in histogram:
+		check(absf(histogram[rune]-average)<4.0*sqrt(average),"equal priority chance "+rune)
+	print("RUNE_ODDS samples=",samples," totals=",totals," hits=",hits," per_rune=",histogram.values())
