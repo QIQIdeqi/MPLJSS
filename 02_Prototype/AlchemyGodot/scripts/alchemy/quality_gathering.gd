@@ -642,7 +642,7 @@ func _hunt_route():
 	if field.portal_ready:
 		var offset:Vector2=field.portal_position-field.player.position
 		var direction:="往%s走 %d 步"%[_bearing(offset),ceili(offset.length()/32)] if offset.length()>=60 else "按 %s 查看挑战"%BINDINGS.label("interact")
-		title="首领门  ·  "+direction+("  ·  可先拾经验球选符文" if field.level<3 else "  ·  腐化之源")
+		title="首领门  ·  "+direction+("  ·  可先拾经验球选符文" if field.level<3 else "  ·  庄园主")
 		if field.level<3 and not mix_available():
 			var nearby:=_orb_hint()
 			action=nearby if not nearby.is_empty() else "击倒小怪，拾取经验球升级"

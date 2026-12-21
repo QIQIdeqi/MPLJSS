@@ -4,6 +4,7 @@ const BINDINGS := preload("res://scripts/settings/controls.gd")
 
 const FAMILY_HITS := preload("res://scripts/family_hit_traits.gd")
 const FIELD_ENEMY := preload("res://scripts/field_enemy.gd")
+const FAUNA := preload("res://scripts/field_fauna_art.gd")
 const ENEMY_WAVES := preload("res://levels/enemy_wave_table.gd")
 const ENEMY_ROW := preload("res://levels/enemy_spawn_row.gd")
 const DROPS := [preload("res://art/coin.png"), preload("res://art/xp.png")]
@@ -131,6 +132,11 @@ var pickups: Array[Dictionary] = []
 var props: Array[Node2D] = []
 var blocks: Array[StaticBody2D] = []
 var run_time := 0.0
+const ELITE_INTERVAL := 180.0
+const ELITE_RETRY_SECONDS := 0.5
+const TIMED_CALF_HP := 100.0
+var _timed_elite_period := 0
+var _timed_elite_retry := 0.0
 var until_spawn := 0.0
 var paced_kills := 0
 var _pacing_level := -1
@@ -164,7 +170,6 @@ var boss_victory: BOSS_VICTORY
 var battle_summary: BATTLE_SUMMARY
 var victory_return_gate := false
 var return_at_fog_gate := false
-const ENEMY_KILL_LABELS := ["骷髅", "蝙蝠", "蜘蛛", "狼", "史莱姆", "蘑菇怪", "水精灵"]
 var enemy_death_sound: AudioStreamPlayer
 var enemy_hit_sound: AudioStreamPlayer
 var contact_feedback: CONTACT_FEEDBACK
@@ -556,7 +561,7 @@ func _ready() -> void:
 				persist()
 		portal_dialog = ConfirmationDialog.new()
 		portal_dialog.title = "Boss 挑战"
-		portal_dialog.dialog_text = "进入雾界草甸挑战腐化之源？\n保留当前生命、材料和丹药，挑战结束后结算。"
+		portal_dialog.dialog_text = "进入废弃粮仓挑战庄园主？\n保留当前生命、材料和丹药，挑战结束后结算。"
 		portal_dialog.ok_button_text = "进入挑战"
 		portal_dialog.cancel_button_text = "继续探索"
 		portal_dialog.exclusive = true
@@ -769,6 +774,8 @@ func quality_checkpoint_record(state: Dictionary) -> Dictionary:
 		state.road_attempt=int(incoming_run.get("road_attempt",0))
 	if is_instance_valid(boss) and enemies.has(boss.entry):
 		state.resume_boss_hp = boss.entry.hp
+		if boss.manor:
+			state.manor = boss.manor.snapshot()
 		state.boss_talent_hits = boss.entry.get("talent_skill_hits", {}).duplicate()
 	return {"run_id":run_manager.run_id, "entry_level":String(RunConfig.selected_level_id),
 		"scene_level":String(level_id), "state":state}
@@ -776,6 +783,8 @@ func quality_checkpoint_record(state: Dictionary) -> Dictionary:
 func _restore_boss_checkpoint() -> void:
 	boss.entry.hp = clampf(float(incoming_run.get("resume_boss_hp", boss.max_hp)), 1.0, boss.max_hp)
 	boss.entry.talent_skill_hits = incoming_run.get("boss_talent_hits", {}).duplicate()
+	if boss.manor:
+		boss.manor.restore(incoming_run.get("manor", {}))
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and startup_complete and quality_battle != null:
@@ -1155,16 +1164,16 @@ func request_boss_gate() -> bool:
 	var target = level_catalog.find_level(definition.boss_level_id) if definition else null
 	portal_dialog.dialog_text = "挑战%s？\n保留当前生命、已拾材料和能力；地面未拾物品离场清除。" % (target.boss_name if target else "Boss")
 	if quality_gathering and quality_gathering.errand:
-		portal_dialog.title = "挑战腐化之源"
-		var tactic:="近身闪过冲锋可淬火，下次双药反应追加 24 点伤害。"
+		portal_dialog.title = "挑战庄园主"
+		var tactic:="近身闪出横杖扇面可淬火，下次双药反应追加 24 点伤害。"
 		if level<3 and save.get_value("trial","retry",false) and quality_gathering.has_spring():
 			tactic="往雾泉走一趟，用雾苔过滤，能多挡 16 点伤害。"
 		elif level<3:
 			tactic="还差 %d 经验升到 %d 级。拾经验球升级，可选符文并回满生命。"%[maxi(1,xp_needed()-xp),level+1]
 		elif "sk_fire_oil" in quality_battle.active and "sk_mist_flask" in quality_battle.active:
-			tactic="绕雾边铺油，引首领冲进火路，再横移。"
+			tactic="绕雾边铺油，引稻草人踏进火路。"
 		if not preload("res://scripts/trial_battle.gd").can_react(quality_battle.active) and level>=3:
-			tactic="橙线锁定时侧闪，躲过冲锋再靠近反击。"
+			tactic="先打倒稻草人。麦墙升起时，从缺口穿过。"
 		portal_dialog.dialog_text = "当前 %d 级  ·  生命 %d / %d\n%s\n进入后保留生命和符文，未拾取的物品将消失。" % [level,ceili(hp),ceili(max_health()),tactic]
 		if hp < max_health()*0.75:
 			portal_dialog.dialog_text = "当前 %d 级  ·  生命 %d / %d  ·  生命偏低\n可以先继续探索，拾取经验球，升级时回满生命。\n进入后保留当前生命和符文，未拾取的物品将消失。" % [level,ceili(hp),ceili(max_health())]
@@ -1190,10 +1199,10 @@ func request_boss_gate() -> bool:
 		if quality_gathering.mix_available(): portal_dialog.dialog_text+="\n可先按 %s 调和，再来挑战。"%BINDINGS.label("alchemy")
 	if quality_gathering and quality_gathering.revisit:
 		if quality_battle.spring!="":
-			portal_dialog.dialog_text+="\n雾泉样本 · 双药反应可封住下一轮扇弹的第二击。"
+			portal_dialog.dialog_text+="\n雾泉样本 · 双药反应可打断下一次划田封垄。"
 		if hp<max_health()*0.6:
 			portal_dialog.dialog_text+="\n生命偏低，可先拾经验球升级回满。"
-		portal_dialog.dialog_text+="\n"+("还能按 %s 调和，补好搭配再来。"%BINDINGS.label("alchemy") if quality_gathering.mix_available() else "注意扇弹，等余弹散尽再靠近。")
+		portal_dialog.dialog_text+="\n"+("还能按 %s 调和，补好搭配再来。"%BINDINGS.label("alchemy") if quality_gathering.mix_available() else "留意麦墙缺口，在收租前打倒稻草人。")
 	portal_dialog.popup_centered()
 	if quality_gathering and quality_gathering.errand and level<3 and save.get_value("trial","retry",false) and quality_battle.gate_brew.is_empty():
 		portal_dialog.get_cancel_button().grab_focus()
@@ -2130,10 +2139,10 @@ func _town_task_definition() -> Dictionary:
 			task.description="东侧雾门 → 格雷弗德外围，采齐三份药材。"
 			if save.get_value("trial","foraged",false):
 				task.title="追查近郊异变"
-				task.description="东侧雾门 → 格雷弗德外围，击败腐化之源。"
+				task.description="东侧雾门 → 格雷弗德外围，击败庄园主。"
 				task.optional_mist=not profile_store.has_crafted_skill("sk_mist_flask") and not profile_store.quality_skill_stock().has("sk_mist_flask") and profile_store.material_count("dew")>0 and profile_store.material_count("mist_moss")>0
 				if task.optional_mist:
-					task.description="雾门 → 格雷弗德外围 · 击败腐化之源（%s 可炼药）"%BINDINGS.label("alchemy")
+					task.description="雾门 → 格雷弗德外围 · 击败庄园主（%s 可炼药）"%BINDINGS.label("alchemy")
 	if not task.is_empty() or not town_done(&"V04") or not save.has_section_key("trial","starter"):
 		return task
 	if town_done(&"V05"):
@@ -2391,14 +2400,19 @@ func _physics_process(delta: float) -> void:
 		hint.text = "准备 %d" % ceili(boss.preparation) if boss.preparation > 0 else boss.attack_hint() + "   ·   " + BINDINGS.label("dodge") + " 闪避"
 		var was_charged:bool=boss.spring_charge
 		var was_dash:bool=boss.first_encounter and boss.phase==boss.Phase.DASH
-		boss.advance(delta, player, hurt.bind(boss.body), burst, _reflect_enemy_shots, independent_field.boss_sweep)
-		if was_dash and not ended and boss.phase==boss.Phase.RECOVER and boss.dash_threat and not boss.dash_hit and not boss.quenched and preload("res://scripts/trial_battle.gd").can_react(quality_battle.active):
+		boss.advance(delta, player, _arena_hurt, burst, _reflect_enemy_shots, independent_field.boss_sweep)
+		if ended or boss_death or not is_instance_valid(boss):
+			return
+		var evaded: bool = was_dash and boss.phase == boss.Phase.RECOVER and boss.dash_threat and not boss.dash_hit
+		if boss.manor:
+			evaded = boss.first_encounter and boss.manor.dodged_sweep
+		if evaded and quality_battle and not boss.quenched and preload("res://scripts/trial_battle.gd").can_react(quality_battle.active):
 			boss.quenched=true
-			_hero_receipt("闪过冲锋 · 药剂淬火",Color("#ffde83"),player.position)
+			_hero_receipt("闪过横杖 · 药剂淬火" if boss.manor else "闪过冲锋 · 药剂淬火",Color("#ffde83"),player.position)
 			print("QUENCH_READY ",boss_fight_seconds)
-		if was_charged and is_instance_valid(boss) and not boss.spring_charge:
+		if was_charged and quality_battle and not boss.spring_charge:
 			quality_battle.sealed_waves+=1
-			_hero_receipt("雾泉封住第二击",Color("#93ffe5"),player.position)
+			_hero_receipt("雾泉打断封垄" if boss.manor else "雾泉封住第二击",Color("#93ffe5"),player.position)
 		boss.entry.windup = boss.windup_snapshot()
 		if ended or boss_death or boss.preparation > 0:
 			return
@@ -2464,22 +2478,21 @@ func _physics_process(delta: float) -> void:
 				return actors.to_global(independent_field.stop_enemy_motion(entry, actors.to_local(from), p))
 			var reserve := Callable()
 			if entry.get("ordinary_spawn", false):
-				reserve = _reserve_paced_attack.bind(body.kind)
+				reserve = _reserve_paced_attack.bind(body.kind if body.is_ranged() else -1)
 			elif world_events and entry.has("world_event") and entry.event_role != "elite":
 				reserve = world_events.reserve_attack
-			if body.kind in [FIELD_ENEMY.Kind.SPIDER,FIELD_ENEMY.Kind.WATER_SPIRIT]:
+			if body.is_ranged():
 				var limits := active_map_bounds()
 				body.warning_shot_bounds = Rect2(actors.to_global(limits.position),limits.size)
 			# Ranged attacks keep their own projectile/ground rules. Contact
 			# attacks re-check height at windup and at the actual strike.
 			var ground_check := Callable()
-			if has_elevated_surface() and body.kind in [FIELD_ENEMY.Kind.SKELETON,
-					FIELD_ENEMY.Kind.BAT,FIELD_ENEMY.Kind.SLIME]:
+			if has_elevated_surface() and not body.is_ranged():
 				var contact_point := target
 				ground_check = func() -> bool:
 					var target_now: Vector2 = actors.to_local(contact_point) if raid or aimed_decoy else player.position
 					return ground_contact_between(body.position,target_now)
-			body.advance(delta, target, on_contact, fire_web.bind(body), slow,
+			body.advance(delta, target, on_contact, fire_stone.bind(body), slow,
 				actors.to_global(goal) if goal.is_finite() else goal, motion_limit,
 				reserve, ground_check)
 			entry.windup = body.windup_snapshot()
@@ -2985,6 +2998,7 @@ func capture_run() -> Dictionary:
 	state.level_alchemy_remaining = _level_alchemy_remaining
 	state.skill_draft = skill_draft.duplicate(true)
 	state.paced_kills = paced_kills
+	state.timed_elite_period = _timed_elite_period
 	state.kills_by_kind = kills_by_kind.duplicate()
 	for runtime in alchemy_system.skills.runtimes:
 		var saved_skill := {"id":runtime.skill_id, "cooldown":runtime.cooldown_left,
@@ -3022,6 +3036,9 @@ func restore_run(state: Dictionary) -> void:
 	hp = clampf(hp, 0.0, max_health())
 	skill_points = maxi(0, int(state.get("skill_points", 0)))
 	paced_kills = maxi(0, int(state.get("paced_kills", 0)))
+	# Older saves already played all elapsed intervals. Never replay their spawns.
+	_timed_elite_period = int(state.get("timed_elite_period", _elapsed_elite_periods()))
+	_timed_elite_retry = 0.0
 	kills_by_kind = state.get("kills_by_kind", {}).duplicate()
 	# Older saves clear the popup flag as soon as the panel opens, before a claim.
 	_level_alchemy_pending = _rune_reward_due() if quality_battle else bool(state.get("level_alchemy_pending", false))
@@ -3671,6 +3688,10 @@ func _show_player_feedback(at: Vector2, look: Dictionary) -> void:
 	else:
 		show_combat_text(at,look.text,look.ink,look)
 
+func _arena_hurt(amount: float, direction: Vector2) -> bool:
+	var source: Node2D = boss.manor.strike_source if boss.manor else boss.body
+	return hurt(amount,direction,source)
+
 func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null) -> bool:
 	if ended or boss_death or patrol_safe() or hurt_cooldown > 0 or player.dodge > 0 or amount <= 0.0:
 		return false
@@ -3745,8 +3766,8 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 	if hp <= 0 and _talent_revive():
 		return true
 	if hp <= 0:
-		if is_instance_valid(boss) and boss.first_encounter and source==boss.body:
-			first_boss_tip="扇弹击中你了。先拉开距离，沿蓝线间的空隙走。" if knock_direction.is_zero_approx() else "被冲锋击中。橙线锁定后往侧面闪，别沿直线跑。"
+		if is_instance_valid(boss) and boss.first_encounter and (source == boss.body or boss.manor != null):
+			first_boss_tip="避开麦种落点，从麦墙缺口穿过。" if knock_direction.is_zero_approx() else "看到地上亮起的扇面或鞭痕时，向侧面闪避。"
 		player.show_death()
 		finish(false)
 	else:
@@ -3853,7 +3874,52 @@ func combat_phase_name() -> String:
 		return "独立 Boss 战"
 	return "回收与整备" if ORDINARY_PRESSURE.is_recovery(run_time) else "战斗 · Lv.%d" % level
 
+func _elapsed_elite_periods() -> int:
+	# Allow for rounding after 10,800 ticks at 60 Hz.
+	return floori((run_time + 0.000001) / ELITE_INTERVAL)
+
+func _advance_timed_elite(delta: float) -> void:
+	var period := _elapsed_elite_periods()
+	if delta <= 0.0 or period <= _timed_elite_period:
+		return
+	_timed_elite_retry = maxf(0.0, _timed_elite_retry - delta)
+	if _timed_elite_retry > 0.0:
+		return
+	# Use an independent placement roll so the extra spawn cannot reroll loot.
+	var roller := RandomNumberGenerator.new()
+	roller.seed = hash([field_seed, period, floori(run_time / ELITE_RETRY_SECONDS), "timed_calf"])
+	var entry := _spawn_timed_elite(roller)
+	if entry.is_empty():
+		_timed_elite_retry = ELITE_RETRY_SECONDS
+		return
+	# Both patrol and regional spawners have finished applying level and terrain modifiers.
+	entry.max_hp = TIMED_CALF_HP
+	entry.hp = TIMED_CALF_HP
+	entry.timed_elite_period = period
+	_timed_elite_period = period
+	$Interface/CombatHUD.track_timed_calf(entry)
+
+func _spawn_timed_elite(roller: RandomNumberGenerator) -> Dictionary:
+	# The patrol still uses the original infinite map and its obstacle checks.
+	var occupied: Array[Vector2] = []
+	for enemy: Dictionary in enemies:
+		if is_instance_valid(enemy.body):
+			occupied.append(enemy.body.position)
+	var points := WORLD_EVENTS.Placement.group_points(self, player.position, 1, false, roller.randf() * TAU, occupied)
+	if points.is_empty():
+		return {}
+	var row := enemy_config.row_for_kind(FIELD_ENEMY.Kind.SKELETON)
+	var entry := add_enemy_at(row, points[0], FIELD_ENEMY.ROAMING_ELITE_HP_SCALE, true)
+	if not entry.is_empty():
+		entry.elite = true
+		entry.expedition_elite = true
+		entry.body.set_farm_elite()
+		WORLD_EVENT_ARRIVAL.begin(entry)
+	return entry
+
 func _advance_ordinary_spawns(delta: float) -> void:
+	if is_infinite_field():
+		_advance_timed_elite(delta)
 	var plan: Dictionary = enemy_config.plan(level, run_time)
 	var recovery := bool(plan.recovering)
 	if _pacing_level != level or _pacing_recovering != recovery:
@@ -3878,7 +3944,7 @@ func _refresh_ordinary_attack_budget(slots: int, ranged_slots: int) -> void:
 	for entry: Dictionary in enemies:
 		if entry.get("ordinary_spawn", false) and is_instance_valid(entry.body) and entry.body.committing_attack():
 			committed += 1
-			if ENEMY_ROW.is_ranged(entry.body.kind):
+			if entry.body.is_ranged():
 				ranged += 1
 	_pacing_attacks_left = maxi(0, slots - committed)
 	_pacing_ranged_left = maxi(0, ranged_slots - ranged)
@@ -3935,11 +4001,19 @@ func add_enemy_at(row: ENEMY_ROW, at: Vector2, hp_scale := 1.0, ordinary_spawn :
 	actors.add_child(body)
 	body.position = at
 	var entry := {"body": body, "hp": stats.hp * hp_scale, "max_hp": stats.hp * hp_scale, "boss": false,
-		"flying": row.kind == FIELD_ENEMY.Kind.BAT}
+		"flying": false}
 	if ordinary_spawn:
 		entry.ordinary_spawn = true
 	enemies.append(entry)
 	return entry
+
+func fire_stone(at: Vector2, direction: Vector2, kind: int, damage_multiplier: float, source: FIELD_ENEMY) -> void:
+	var fast := kind == FIELD_ENEMY.Kind.WATER_SPIRIT
+	web_shots.append({"position": at, "direction": direction, "stone": true, "age": 0.0,
+		"height": 50.0 * FAUNA.BASE_SCALE, "water": fast,
+		"remaining": FIELD_ENEMY.WATER_SHOT_SECONDS if fast else FIELD_ENEMY.SPIDER_SHOT_SECONDS,
+		"damage_multiplier": damage_multiplier, "source": source})
+	web_layer.queue_redraw()
 
 func fire_web(at: Vector2, direction: Vector2, kind: int = FIELD_ENEMY.Kind.SPIDER,
 		damage_multiplier := 1.0, source: Node2D = null) -> void:
@@ -3968,6 +4042,9 @@ func advance_webs(delta: float) -> void:
 	for i in range(web_shots.size() - 1, -1, -1):
 		var shot := web_shots[i]
 		var at: Vector2 = shot.position
+		if shot.get("stone", false):
+			shot.age += delta
+			shot.height = lerpf(50.0 * FAUNA.BASE_SCALE, 16.0, smoothstep(0.0, 0.16, shot.age))
 		var speed := FIELD_ENEMY.WATER_SHOT_SPEED if shot.water else FIELD_ENEMY.SPIDER_SHOT_SPEED
 		if quality_battle:
 			speed *= quality_battle.runes.projectile_speed_scale(actors.to_local(at))
@@ -4086,7 +4163,17 @@ func draw_webs() -> void:
 	for shot in web_shots:
 		var at := web_layer.to_local(shot.position)
 		var direction: Vector2 = shot.direction
-		if shot.water:
+		if shot.get("stone", false):
+			web_layer.draw_circle(at, 4.0, Color(0.12, 0.09, 0.07, 0.4))
+			if not is_instance_valid(hd_view):
+				var frame := int(shot.age * FAUNA.FPS) % FAUNA.frame_count(&"stone")
+				var grid: Vector2i = FAUNA.GRIDS[&"stone"]
+				var cell := FAUNA.STONE.get_size() / Vector2(grid)
+				var region := Rect2(Vector2(frame % grid.x, floori(float(frame) / grid.x)) * cell, cell)
+				var center := at - Vector2(0, shot.height) - FAUNA.STONE_OFFSET * FAUNA.BASE_SCALE
+				var size := cell * FAUNA.BASE_SCALE
+				web_layer.draw_texture_rect_region(FAUNA.STONE, Rect2(center - size * 0.5, size), region)
+		elif shot.water:
 			web_layer.draw_line(at - direction * 18.0, at, Color("#319bcf"), 5.0, true)
 			web_layer.draw_circle(at, 6.0, Color("#48c2fb"))
 			web_layer.draw_circle(at + Vector2(-1, -2), 2.5, Color("#d0f8ff"))
@@ -4129,8 +4216,9 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 	entry.erase("_family_cast")
 	if ended or boss_death or not enemies.has(entry) or damage <= 0.0 or float(entry.get("hp", 0.0)) <= 0.0:
 		return 0.0
-	var side := bool(entry.get("_qr_side",false))
-	if not entry.get("_qr_settled",false):
+	var recoil := entry.erase("_manor_recoil")
+	var side := recoil or bool(entry.get("_qr_side",false))
+	if not recoil and not entry.get("_qr_settled",false):
 		damage = apply_skill_vulnerability(entry, damage)
 	if not side and trial_battle and save.has_section_key("trial","starter"):
 		var charges_before:int=quality_battle.film_charges if quality_battle else 0
@@ -4148,6 +4236,11 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 				_hero_receipt("喘息反击 +50%",Color("#ffdf87"),player.position)
 				print("MIST_OPENING ",boss_fight_seconds)
 	var body: Node2D = entry.body
+	if not recoil and entry.get("boss",false) and is_instance_valid(boss) and boss.manor:
+		damage = boss.manor.absorb(damage)
+		if damage <= 0:
+			boss.show_hurt()
+			return 0.0
 	var before := float(entry.hp)
 	var dealt := minf(damage, before)
 	entry.hp -= dealt
@@ -4175,12 +4268,12 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 	if quality_gathering:
 		quality_gathering.defeated(entry, at)
 	FAMILY_HITS.on_death(self, entry)
-	if world_events:
+	if world_events and not entry.has("manor_role"):
 		world_events.enemy_defeated(entry, at)
 	if alchemy_system and alchemy_system.skills:
 		alchemy_system.skills.discard_brittle_mark(entry)
 	kills += 1
-	var label: String = boss.display_name if entry.boss else ENEMY_KILL_LABELS[body.kind]
+	var label: String = boss.display_name if entry.boss else entry.get("manor_name",FAUNA.display_name(body.species))
 	kills_by_kind[label] = int(kills_by_kind.get(label, 0)) + 1
 	_play_enemy_death_sound(entry.get("boss",false) or entry.get("elite",false))
 	burst(at, Color(0.4, 0.8, 0.6))
@@ -4203,6 +4296,10 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 		WORLD_EVENT_ARRIVAL.retire(entry)
 	var death: Tween = body.play_death()
 	death.finished.connect(remove_defeated.bind(body), CONNECT_ONE_SHOT)
+	if entry.has("manor_role"):
+		if is_instance_valid(boss) and boss.manor and not boss.attacks_stopped:
+			boss.manor.defeated(entry,at)
+		return dealt
 	var ordinary_spawn: bool = entry.get("ordinary_spawn", false)
 	if ordinary_spawn:
 		paced_kills += 1
@@ -4258,10 +4355,11 @@ func show_enemy_hit_feedback(entry: Dictionary, damage: float, critical := false
 	if entry.get("_qr_side",false) and not source.is_empty() and not critical:
 		key = "%d/%s" % [body.get_instance_id(),source]
 		now = quality_battle.runes.clock if quality_battle else Time.get_ticks_msec() * .001
+	var above_meter := entry.has("timed_elite_period") and not dead
 	if is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view):
-		hd_view.world_view.show_damage_feedback(body.position, damage, basic, critical, key, now)
+		hd_view.world_view.show_damage_feedback(body.position, damage, basic, critical, key, now, above_meter)
 	else:
-		show_damage_number(body.position, damage, critical, key, now)
+		show_damage_number(body.position + (Vector2.UP * 24.0 if above_meter else Vector2.ZERO), damage, critical, key, now)
 	if entry.boss and is_instance_valid(boss) and body == boss.body:
 		boss.show_hurt()
 	elif body.has_method("show_hurt"):
@@ -4668,7 +4766,7 @@ func _finish_settlement(victory:bool) -> void:
 	if saved and quality_battle and save.get_value("trial","seal",false) and not quality_battle.planned.is_empty() and level_id in [&"greyford_01",&"greyford_01_boss"]:
 		summary.get_node("Status").text+="  ·  封签抵挡 %.1f"%clampf(18.0+(16.0 if quality_battle.spring=="clear" else 0.0)-quality_battle.seal,0,18)
 	if saved and level_id == &"greyford_01_boss" and not town_done(&"c01_cleared") and is_instance_valid(boss):
-		summary.get_node("Title").text = "腐化之源还剩 %d%% 生命" % ceili(100.0 * boss.entry.hp / boss.max_hp)
+		summary.get_node("Title").text = "庄园主还剩 %d%% 生命" % ceili(100.0 * boss.entry.hp / boss.max_hp)
 		var plan:="空手出门按 %s，可直接选两招。门前能封存回春露。"%BINDINGS.label("alchemy")
 		if boss.entry.hp<=boss.max_hp*0.1:
 			plan="只差一点！再战前封存回春露，受伤时自动喝。"

@@ -3,19 +3,25 @@ extends CharacterBody2D
 signal dodge_finished(at: Vector2, heading: Vector2)
 signal footstep
 
-# Both scene styles and the title use Lilita's original motion sheet.
+# Title, idle, dodge and death keep their original frames.
 const SHEET := preload("res://art/lilita_motion/sprite_gen_sheet.png")
+const RUN_SHEET := preload("res://art/lilita_motion/run.png")
 const FRAME_WIDTH := 160
 const FRAME_HEIGHT := 112
+const RUN_HEIGHT := 128  # 上下各留 8 像素腾空余量，帧中心到地面仍为 50。
+const RUN_FRAMES := 12
+const RUN_HURT_ROWS := [4, 1, 5, 6]
+const RUN_RECOVERY_ROWS := [7, 1, 8, 9]
 const STANDING_HEIGHT := 103
 const FEET_OFFSET := 50  # 图集脚底 y=106，帧中心 y=56。
 const BATTLE_BOUNDS := preload("res://levels/preset.gd").DEFAULT_PLAYABLE_BOUNDS
 const HURT_SOUND := preload("res://audio/S_PlayerHurt.wav")
 const Footsteps := preload("res://scripts/lilita_footsteps.gd")
 const WALK_SPEED := 200.0
-# At 10 fps the six-frame walk makes contact every three frames.
-const STEP_DISTANCE := WALK_SPEED * 0.3
-const FIRST_STEP_DISTANCE := WALK_SPEED * 0.1
+# 一轮左右脚各落地一次，第 3、9 帧首次触地（从 0 计）。
+const STEP_DISTANCE := 40.0
+const RUN_CONTACT := 3
+const FRAMES_PER_STEP := RUN_FRAMES / 2
 const DODGE_SPEED := 490.0
 const DODGE_DURATION := 0.18
 const DODGE_COOLDOWN := 0.8
@@ -71,7 +77,6 @@ var knockback := Vector2.ZERO
 var knockback_time := 0.0
 var hurt_sound: AudioStreamPlayer
 var footsteps: Footsteps
-var distance_to_step := FIRST_STEP_DISTANCE
 var _hurt_base_modulate := Color.WHITE
 @onready var art: Sprite2D = $Art
 
@@ -111,7 +116,8 @@ func _physics_process(delta: float) -> void:
 		update_pose(Pose.DEAD, delta)
 		return
 	if locked:
-		_update_art()
+		# 对话锁定时不能停在腾空的半步上。
+		update_pose(Pose.IDLE if pose == Pose.WALK else pose, 0.0)
 		return
 	var move := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	_advance_dash_stamina(delta)
@@ -189,19 +195,19 @@ func _physics_process(delta: float) -> void:
 	ordinary_motion = not knocked_back and before.distance_squared_to(position) > 0.01 \
 		and (dodge > 0.0 or move.length_squared() > 0.01)
 	walked_this_frame = ordinary_motion and dodge == 0.0
-	if walked_this_frame:
-		distance_to_step -= before.distance_to(position)
-		if distance_to_step <= 0.0:
-			distance_to_step = STEP_DISTANCE - fposmod(-distance_to_step, STEP_DISTANCE)
-			footstep.emit()
-	else:
-		distance_to_step = FIRST_STEP_DISTANCE
 	if dodge > 0.0 and not phased and track_dodge_motion.is_valid():
 		_track_actual_dodge(before, knocked_back)
 	if dodge > 0.0:
 		update_pose(Pose.DODGE, delta)
+	elif walked_this_frame:
+		# 帧、脚步音和水面反馈共用实际移动距离。转向保留当前步相。
+		var previous := _run_tick() if pose == Pose.WALK else 0
+		update_pose(Pose.WALK, before.distance_to(position) / WALK_SPEED)
+		var next_contact := previous + 1 + posmod(RUN_CONTACT - previous - 1, FRAMES_PER_STEP)
+		if _run_tick() >= next_contact:
+			footstep.emit()
 	else:
-		update_pose(Pose.WALK if get_real_velocity().length_squared() > 1 else Pose.IDLE, delta)
+		update_pose(Pose.IDLE, delta)
 
 func play_footstep(surface: StringName) -> void:
 	footsteps.play_surface(surface)
@@ -344,12 +350,21 @@ func update_pose(next: Pose, delta: float) -> void:
 	elapsed += delta
 	_update_art()
 
+func _run_tick() -> int:
+	return floori(elapsed * WALK_SPEED * FRAMES_PER_STEP / STEP_DISTANCE + 0.0001)
+
 func _update_art() -> void:
+	if pose == Pose.WALK:
+		var run_row: int = facing
+		if hurt_expression_time > 0.0:
+			run_row = RUN_HURT_ROWS[facing] if hurt_expression_time > HURT_EXPRESSION_STEP else RUN_RECOVERY_ROWS[facing]
+		art.texture = RUN_SHEET
+		art.region_rect = Rect2((_run_tick() % RUN_FRAMES) * FRAME_WIDTH, run_row * RUN_HEIGHT, FRAME_WIDTH, RUN_HEIGHT)
+		return
+	art.texture = SHEET
 	var row: int = WALK_ROWS[facing]
 	var frame: int
 	match pose:
-		Pose.WALK:
-			frame = int(elapsed * 10.0) % 6
 		Pose.DODGE:
 			frame = int(elapsed * 16.0) % 6
 		Pose.DEAD:

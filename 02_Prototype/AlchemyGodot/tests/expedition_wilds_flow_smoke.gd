@@ -88,6 +88,17 @@ func run() -> void:
 	if not is_instance_valid(field.boss):
 		quit(1)
 		return
+	check(field.boss.manor != null and field.boss.display_name == "庄园主", "the Wilds gate enters the granary encounter")
+	var journal = field.get_node("QuestJournal")
+	check(journal._field_task().title == "击败庄园主", "journal follows the in-place encounter")
+	field.boss.preparation = 0.0
+	for i in 120:
+		await physics_frame
+		if field.boss.manor.members.size() == 3:
+			break
+	var summons: Array = field.enemies.filter(func(e): return e.get("summoned", false))
+	check(summons.size() == 3 and summons.all(func(e): return field._rift_arena.has_point(e.body.position)),
+		"three scarecrows arrive within the remote chamber bounds")
 	var roll: Dictionary = field._roll_material_drops("boss")
 	if DROPS.TEST_ALL_MATERIALS:
 		check(roll.size() == 1 and roll.values()[0] == 1 and MATERIALS.ids().has(roll.keys()[0]), "Wilds gate uses the single-material test pool")
@@ -98,6 +109,10 @@ func run() -> void:
 	press(KEY_F)
 	await frames(8)
 	check(field.arena_gate.is_empty() and field.boss==null and field.seen_bosses.has(gate.id),"retreat returns to the discovered doorway")
+	var outdoor_task: Dictionary = journal._field_task()
+	check(outdoor_task.title == "野外探索" and "任意首领门" in outdoor_task.next, "journal restores exploration after retreat")
+	check(summons.all(func(e): return not field.enemies.has(e) and not is_instance_valid(e.body)),
+		"retreat removes every summoned enemy and its body")
 	field.player.position=gate.position
 	await frames(5)
 	press(KEY_F)
@@ -106,6 +121,8 @@ func run() -> void:
 	if not is_instance_valid(field.boss):
 		quit(1)
 		return
+	check(field.boss.manor != null and field.boss.manor.members.is_empty() and field.boss.entry.hp == field.boss.max_hp,
+		"re-entry starts a fresh encounter at full health before the first summon")
 	var ledger_before: int = field.run_manager.ledger.total()
 	field.damage_enemy(field.boss.entry,99999.0)
 	await frames(690)

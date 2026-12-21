@@ -30,6 +30,7 @@ func _run() -> void:
 	_player_effects()
 	_target_effects()
 	_no_overlay()
+	_summon_reward()
 	stage.free()
 	await process_frame
 	OS.remove_logger(logger)
@@ -266,3 +267,20 @@ func _no_overlay() -> void:
 	stage.until_attack = 0.0
 	stage.advance_combat_skills(STEP, true)
 	_check(stage.basic_projectiles.size() == 2 and stage.rune_fx.is_empty(), "分裂直接产生两枚真实弹体")
+
+func _summon_reward() -> void:
+	host = SALT
+	var bindings := [{"host":SALT, "rune":"gild", "level":1, "slot":0},
+			{"host":SALT, "rune":"kill_chain", "level":1, "slot":1}]
+	_check(stage.configure_quality_test([SALT], bindings, 1, false, false), "闪电瓶同时装备点金与追击")
+	runes = stage.quality_battle.runes
+	var summon: Dictionary = stage.enemies[0]
+	var other: Dictionary = stage.enemies[1]
+	summon.summoned = true
+	summon.hp = 1.0
+	other.hp = 1.0
+	var serial: int = runes.cast_started(host)
+	_hit(summon, 10.0, serial)
+	_check(stage.pickups.is_empty() and runes.chases.size() == 1, "击败召唤物可追击，但不掉点金奖励")
+	_hit(other, 10.0, serial)
+	_check(stage.pickups.size() == 2 and runes.chases.size() == 1, "同次施放仍可从普通敌人获得点金奖励，追击只触发一次")

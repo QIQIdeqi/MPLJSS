@@ -354,9 +354,9 @@ func review_loadout() -> void:
 	check(stage.spore_patches.size() == 1 and stage.spore_patches[0].remaining < 2.48, "enemy hazard became active")
 
 func review_boss_warning() -> void:
-	# Build a real handoff so the boss uses the same acquisition and combat rules as an expedition.
+	# The King uses the dash windup and has no adds to intercept the anvil.
 	var loadout: Dictionary = stage.quality_battle.snapshot()
-	var field = load("res://scenes/levels/greyford_01.tscn").instantiate()
+	var field = load("res://scenes/levels/capital_05.tscn").instantiate()
 	field.stage_active = false
 	field.field_seed = 120
 	field.save_path = ""
@@ -368,7 +368,7 @@ func review_boss_warning() -> void:
 	# rune picker and freeze the telegraph before the first combat tick.
 	incoming.level = loadout.rewarded_level
 	incoming.skills = []
-	var arena = load("res://scenes/levels/greyford_01_boss.tscn").instantiate()
+	var arena = load("res://scenes/levels/capital_05_boss.tscn").instantiate()
 	arena.incoming_run = incoming
 	arena.field_seed = incoming.stage_seed
 	arena.stage_active = false

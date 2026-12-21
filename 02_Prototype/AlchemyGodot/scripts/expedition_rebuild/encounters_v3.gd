@@ -419,7 +419,7 @@ func _recipe(group: Dictionary) -> Array[int]:
 			# ranged sources, preserving a readable exit from the forecourt.
 			if level >= 3 and not result.is_empty():
 				for i in result.size():
-					if result[i] in [ENEMY.Kind.SPIDER, ENEMY.Kind.MUSHROOM, ENEMY.Kind.WATER_SPIRIT]:
+					if ENEMY_ROW.is_ranged(result[i]):
 						result[i] = ENEMY.Kind.SKELETON
 				result[0] = ENEMY.Kind.SPIDER if group.kind in ["ruins", "crypt", "courtyard"] else ENEMY.Kind.MUSHROOM
 		result.resize(mini(count, result.size()))

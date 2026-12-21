@@ -109,28 +109,19 @@ func run() -> void:
 	if not require(battle.boss.preparation == preparation, "Boss preparation pauses for alchemy"): return
 	brew.toggle()
 	battle.boss.preparation = 0.0
-	battle.boss.next_dash = false
-	battle.boss.start_attack()
-	battle.boss.elapsed = 1.24
-	await physics_frame
-	await physics_frame
-	if not require(battle.boss.shots.size() == 5, "first five-shot wave"): return
-	battle.boss.elapsed = 0.79
-	await physics_frame
-	await physics_frame
-	if not require(battle.boss.wave == 2 and battle.boss.shots.size() == 10, "second five-shot wave"): return
-	battle.boss.next_dash = true
-	battle.boss.start_attack()
+	if not require(battle.boss.display_name == "庄园主" and battle.boss.manor != null, "Greyford enters the granary"): return
+	for i in 75:
+		await physics_frame
+		if not battle.boss.windup_snapshot().is_empty():
+			break
+	if not require(battle.boss.locked and battle.boss.manor.action == "lord", "first summon has a real windup"): return
 	await capture("boss")
-	battle.boss.elapsed = 0.61
-	await physics_frame
-	await physics_frame
-	if not require(battle.boss.locked, "dash aim locks"): return
-	battle.boss.elapsed = 0.99
-	await physics_frame
-	await physics_frame
-	if not require(battle.boss.phase == battle.boss.Phase.DASH, "dash starts"): return
-	battle.damage_enemy(battle.boss.entry, battle.boss.MAX_HP)
+	for i in 120:
+		await physics_frame
+		if battle.boss.manor.members.size() == 3:
+			break
+	if not require(battle.enemies.size() == 4 and battle.boss.manor.members.size() == 3, "all three scarecrows join the battle"): return
+	battle.damage_enemy(battle.boss.entry, battle.boss.max_hp)
 	if not require(battle.boss_death != null and not battle.ended, "Boss death plays before settlement"): return
 	await battle.boss_death.finished
 	for i in 300:
@@ -157,7 +148,7 @@ func run() -> void:
 	skipped.portal_dialog.get_ok_button().pressed.emit()
 	skipped = current_scene
 	if not require(skipped.first_brew and skipped.brew.equipped.is_empty() and is_instance_valid(skipped.boss), "can enter Boss on a fresh run without brewing"): return
-	print("ALCHEMY_GODOT_MIGRATION_PASS menu camera battle intro drag brew particles coins xp free_boss confirm cancel prep fan dash settlement")
+	print("ALCHEMY_GODOT_MIGRATION_PASS menu camera battle intro drag brew particles coins xp free_boss confirm cancel prep granary summon settlement")
 	current_scene.music.stop()
 	for file: String in [flow_save, no_tutorial_save]:
 		for suffix: String in ["", ".tmp", ".bak"]:

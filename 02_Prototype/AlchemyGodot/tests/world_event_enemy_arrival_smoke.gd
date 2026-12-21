@@ -22,6 +22,26 @@ func check(ok: bool, what: String) -> void:
 	else:
 		print("PASS ", what)
 
+func begin_defense(field: Node2D, encounter) -> bool:
+	# A V5 event needs a resolved socket with its real walk mask and spawn packs.
+	var key: Vector2i = field.chunk_at(field.player.position)
+	var candidates: Array = field.chunks[key].sites.duplicate(true)
+	candidates.sort_custom(func(a, b): return a.radius > b.radius)
+	for site: Dictionary in candidates:
+		if site.get("major", false):
+			continue
+		site.id = "arrival_" + String(site.id)
+		site.kind = Catalog.Kind.DEFEND
+		encounter.retire_chunk(key)
+		encounter.set_chunk_sites(key, [site])
+		field.player.position = site.position
+		field._refresh_location()
+		encounter.tick(0.0)
+		if encounter.state == encounter.State.OFFERED and encounter.kind == Catalog.Kind.DEFEND:
+			encounter.start()
+			return encounter.state == encounter.State.ACTIVE
+	return false
+
 func run() -> void:
 	var field := (load(FIELD) as PackedScene).instantiate()
 	field.field_seed = 194532
@@ -44,31 +64,33 @@ func run() -> void:
 	field.until_attack = 1000.0
 	var encounter = field.world_events
 	check(encounter != null and field.startup_complete, "real deterministic Trade Road loads")
-	if encounter == null:
+	if encounter == null or not field.startup_complete:
 		quit(1)
 		return
-	encounter.state = encounter.State.ACTIVE
-	encounter.kind = Catalog.Kind.DEFEND
-	encounter.next_instance = 1
-	encounter.waves = 3 # Only this test's deliberately arranged spawn waves.
-	encounter.center = field.player.position
-	encounter.coord = field.chunk_at(encounter.center)
-
-	check(encounter.spawn_group(encounter.center, 1, "raider", 0) == 1, "the actual event creates a defender-raiding enemy")
-	check(encounter.spawn_group(encounter.center, 1, "wave", 0) == 1, "the actual event creates a player-targeting enemy")
-	if encounter.mobs().size() != 2:
+	var started := begin_defense(field, encounter)
+	check(started and not encounter.mobs("raider").is_empty(), "the actual defense event creates its opening raiders")
+	if not started or encounter.mobs("raider").is_empty():
+		quit(1)
+		return
+	# An even wave selects Trade Road's first roster entry (stone thrower).
+	encounter.waves = 2
+	var made: int = encounter.spawn_group(encounter.center, 1, "wave", 0)
+	check(made == 1, "the actual event creates a player-targeting enemy")
+	if made != 1:
 		quit(1)
 		return
 	var raid: Dictionary = encounter.mobs("raider")[0]
 	var threat: Dictionary = encounter.mobs("wave")[0]
 	var raid_body: Enemy = raid.body
 	var threat_body: Enemy = threat.body
+	check(raid_body.species == Enemy.Species.MANTIS and threat_body.species == Enemy.Species.BIRD,
+		"Trade Road uses a mantis for the objective and a basket bird for ranged attacks")
+	# Keep the authored event center and cached reinforcements intact.
+	raid_body.position = encounter.center - Vector2(12, 0)
+	threat_body.position = encounter.center + Vector2(12, 0)
 	var raid_origin := raid_body.position
 	var threat_origin := threat_body.position
 	var fx = raid.get("spawn_grace_fx")
-	encounter.center = raid_origin
-	encounter.coord = field.chunk_at(encounter.center)
-	field.player.position = threat_origin
 	var hp: float = field.hp
 	var objective: float = encounter.objective_hp
 	check(raid.spawn_grace_left == Arrival.HOLD_SECONDS and raid.anchored and raid_body.art.modulate.a < 0.25
@@ -101,8 +123,9 @@ func run() -> void:
 	check(no_pre_grace_damage(field, encounter, raid_body, threat_body, hp, objective),
 		"the final hold tick cannot spend an extra movement or damage step")
 	field._physics_process(DT)
-	check(raid_body.state == Enemy.State.WINDUP and threat_body.state == Enemy.State.WINDUP,
-		"both kinds of event enemy enter the ordinary attack state on the first active tick")
+	check(raid_body.state == Enemy.State.WINDUP and raid_body.attack_action == &"slash"
+		and threat_body.state == Enemy.State.WINDUP and threat_body.attack_action == &"throw",
+		"mantis and bird begin their respective attacks on the first active tick")
 	for i in 43:
 		field._physics_process(DT)
 	check(float(encounter.objective_hp) < objective and field.hp < hp,
@@ -110,7 +133,11 @@ func run() -> void:
 
 	# Another event mob may die before finishing its reveal, with normal event accounting.
 	var tally := int(encounter.kill_count)
-	check(encounter.spawn_group(encounter.center, 1, "wave", 0) == 1, "a later event mob also receives arrival")
+	made = encounter.spawn_group(encounter.center, 1, "wave", 0)
+	check(made == 1, "a later event mob also receives arrival")
+	if made != 1:
+		quit(1)
+		return
 	var early: Dictionary = encounter.mobs("wave").back()
 	var early_fx = early.spawn_grace_fx
 	field.damage_enemy(early, 100000.0)

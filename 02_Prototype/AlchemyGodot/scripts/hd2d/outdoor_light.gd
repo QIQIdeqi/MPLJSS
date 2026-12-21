@@ -178,8 +178,12 @@ func lamp_energy(rig: Node3D, index: int) -> float:
 
 func dress_actor(card: Sprite3D, width: float) -> void:
 	card.layers = PORTRAITS
+	add_contact_shadow(card, width)
+
+
+func add_contact_shadow(card: Sprite3D, width: float) -> MeshInstance3D:
 	if width <= 0.0:
-		return
+		return null
 	if not _contact:
 		_contact = PlaneMesh.new()
 		_contact.size = Vector2.ONE
@@ -195,6 +199,7 @@ func dress_actor(card: Sprite3D, width: float) -> void:
 	shadow.transform = Transform3D(card.basis.inverse() * Basis.from_scale(Vector3(width, 1, width * 0.72)),
 			card.basis.inverse() * Vector3(0, .014, .015))
 	card.add_child(shadow)
+	return shadow
 
 
 static func horizon(rig: Node3D) -> void:

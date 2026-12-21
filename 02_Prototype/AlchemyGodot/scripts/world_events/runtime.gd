@@ -30,6 +30,7 @@ const Presentation := preload("res://scripts/world_events/presentation.gd")
 const ChannelHUD := preload("res://ui/story_ui/event_channel_hud.gd")
 const Fountain := preload("res://scripts/world_events/loot_fountain.gd")
 const EnemyArrival := preload("res://scripts/world_events/enemy_arrival_fx.gd")
+const EnemyRow := preload("res://levels/enemy_spawn_row.gd")
 const DISCOVERY := 298.0
 const USE_RADIUS := 72.0
 const INTERACTION_SECONDS := 3.0
@@ -735,20 +736,20 @@ func _group_spawn_points(site: Vector2, count: int, role: String, occupied: Arra
 		points = _spawn_points(site, count, role == "sector", occupied, preferred)
 	return points
 
-func _configure_event_member(_entry: Dictionary, _row: Resource, _member_role: String) -> void:
-	pass
+func _configure_event_member(entry: Dictionary, _row: Resource, member_role: String) -> void:
+	if member_role == "elite":
+		entry.body.set_farm_elite()
 
 func _pick_group_kind(roster: Array, role: String, slot: int) -> int:
 	if role == "raider":
 		return 0 # Melee that can actually damage the guarded object.
 	if role == "elite":
 		return int(roster[1])
-	const RANGED := [2, 5, 6] # Spider, mushroom, water spirit; FieldEnemy.Kind.
 	var index := (slot + waves) % roster.size()
-	if RANGED.has(roster[index]) and slot % 3 != 0:
+	if EnemyRow.is_ranged(roster[index]) and slot % 3 != 0:
 		# Keep melee as the bulk of the group where the region provides it.
 		for candidate: int in roster:
-			if not RANGED.has(candidate):
+			if not EnemyRow.is_ranged(candidate):
 				return candidate
 	return int(roster[index])
 

@@ -35,7 +35,10 @@ const ZONE_DAMAGE := [0.0, 13.0, 21.0, 0.0, 22.0]
 
 const HAZARD_INK := preload("res://scripts/fx/hazard_ground_ink.gd")
 
-enum Phase { AIM_DASH, DASH, AIM_FAN, SECOND_FAN, RECOVER }
+enum Phase { AIM_DASH, DASH, AIM_FAN, SECOND_FAN, RECOVER, MANOR }
+
+const MANOR := preload("res://scripts/manor/manor_combat.gd")
+var manor: MANOR
 
 var quality_runes
 var body: CharacterBody2D
@@ -112,6 +115,10 @@ func setup(actors: Node2D, dash_first: bool, playable_bounds: Rect2 = BOUNDS, st
 	sound.volume_db = -13
 	add_child(sound)
 	next_dash = dash_first
+	if boss_style == 0 and (title == "庄园主" or get_parent().get("level_id") in [&"greyford_01_boss",&"greyford_wilds",&"greyford_wilds_lab"]):
+		display_name = "庄园主"
+		manor = MANOR.new(self)
+		return
 	start_attack()
 
 func show_hurt() -> void:
@@ -132,6 +139,9 @@ func show_hurt() -> void:
 
 func stop_attacks() -> void:
 	attacks_stopped = true
+	if manor:
+		manor.stop()
+		sound.stop()
 	shots.clear()
 	zones.clear()
 	queue_redraw()
@@ -162,6 +172,11 @@ func play_death() -> Tween:
 	return art_motion
 
 func show_reaction_frame(row: int, column: int) -> void:
+	if manor:
+		if row == 1:
+			MANOR.LOOK.pose(art,"backlash",0.4 + column * 0.1)
+			art.scale *= 1.0 - column * 0.06
+		return
 	var full_strip := _pixel_cast or boss_style in [0, 4]
 	if art.texture != REACTION:
 		art.texture = REACTION
@@ -174,6 +189,8 @@ func show_reaction_frame(row: int, column: int) -> void:
 func restore_base_art() -> void:
 	art.modulate = Color.WHITE
 	art.material.set_shader_parameter("flash", 0.0)
+	if manor:
+		return
 	art.texture = ART
 	if _pixel_cast:
 		art.hframes = 4
@@ -192,7 +209,7 @@ func restore_base_art() -> void:
 
 func _update_live_frame() -> void:
 	# Hit and defeat use their own tweens. Never overwrite a reaction frame.
-	if not _pixel_cast or art.texture != ART:
+	if manor or not _pixel_cast or art.texture != ART:
 		return
 	if phase == Phase.DASH or _release_left > 0.0:
 		art.frame = 3
@@ -204,6 +221,8 @@ func _update_live_frame() -> void:
 func windup_snapshot() -> Dictionary:
 	if dying or preparation > 0.0 or not locked:
 		return {}
+	if manor:
+		return manor.windup_snapshot()
 	var length := 0.0
 	match phase:
 		Phase.AIM_DASH: length = 1.0
@@ -224,6 +243,14 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 	if preparation > 0.0:
 		preparation = maxf(0, preparation - delta)
 		_update_live_frame()
+		return
+	if manor:
+		manor.advance(delta,player,hurt,check_wall)
+		if attacks_stopped or dying:
+			return
+		if before_shots.is_valid():
+			before_shots.call(delta)
+		queue_redraw()
 		return
 	elapsed += delta
 	var direction := body.position.direction_to(player.position)
@@ -328,6 +355,8 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 	queue_redraw()
 
 func start_attack() -> void:
+	if manor:
+		return
 	phase = Phase.AIM_DASH if boss_style == 3 or (boss_style in [0, 4] and next_dash) else Phase.AIM_FAN
 	next_dash = not next_dash
 	elapsed = 0.0
@@ -375,12 +404,16 @@ func add_zone(at: Vector2, radius: float, warning: float, active_seconds: float)
 		"radius": radius, "warning": warning, "remaining": warning + active_seconds, "active_seconds": active_seconds, "next_hit": warning})
 
 func strongest_hit() -> float:
+	if manor:
+		return MANOR.SWEEP_DAMAGE
 	return maxf(DASH_DAMAGE[boss_style], maxf(FAN_DAMAGE[boss_style], ZONE_DAMAGE[boss_style]))
 
 func attack_distance() -> float:
 	return 300.0 if boss_style == 3 else DASH_DISTANCE
 
 func attack_hint() -> String:
+	if manor:
+		return manor.hint()
 	if mist_hunt or first_encounter:
 		match phase:
 			Phase.AIM_DASH, Phase.DASH:
@@ -411,6 +444,9 @@ func wall_hit(from: Vector2, to: Vector2) -> Vector2:
 
 func _draw() -> void:
 	if dying or not is_instance_valid(body):
+		return
+	if manor:
+		manor.draw(self)
 		return
 	if preparation <= 0.0 and phase == Phase.AIM_DASH:
 		var end := HAZARD_INK.ray_end(body.position,aim*attack_distance(),travel_bounds)

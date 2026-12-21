@@ -1,0 +1,77 @@
+extends RefCounted
+## 动作表中已含蓄力停帧、位移、腾空与鞭梢。按播放帧直接取格，末行空格不可播放。
+
+const FPS := 20.0
+const PLAYER_HEIGHT := preload("res://scripts/lilita.gd").STANDING_HEIGHT * 0.624 # scenes/lilita.tscn
+const LORD := {"columns": 6, "foot": Vector2(165, 220), "scale": PLAYER_HEIGHT * 1.75 / 180.0}
+const FARMER := {"columns": 6, "foot": Vector2(99, 150), "scale": PLAYER_HEIGHT * 0.85 / 88.0}
+const GLEANER := {"columns": 6, "foot": Vector2(99, 150), "scale": PLAYER_HEIGHT * 0.90 / 93.0}
+const OVERSEER := {"columns": 4, "foot": Vector2(320, 246), "scale": PLAYER_HEIGHT * 0.95 / 98.0}
+const ACTIONS := {
+	"lord": [42, LORD, "res://art/manor/actors/lord.png"],
+	"sweep": [31, LORD, "res://art/manor/actors/sweep.png"],
+	"seal": [38, LORD, "res://art/manor/actors/seal.png"],
+	"backlash": [24, LORD, "res://art/manor/actors/backlash.png"],
+	"rent": [48, LORD, "res://art/manor/actors/rent.png"],
+	"hoe": [26, FARMER, "res://art/manor/actors/hoe.png"],
+	"glean": [28, GLEANER, "res://art/manor/actors/glean.png"],
+	"claw": [26, GLEANER, "res://art/manor/actors/claw.png"],
+	"rally": [32, OVERSEER, "res://art/manor/actors/rally.png"],
+	"whip": [32, OVERSEER, "res://art/manor/actors/whip.png"],
+}
+
+
+## 在进房准备期提前解码，优先麦墙。逐张请求，退房后只收回在途的请求。
+## 快进、读档直接进入招式仍由 pose 兜底。
+static func warm(art: Sprite2D) -> void:
+	if not art.is_inside_tree():
+		return
+	var tree := art.get_tree()
+	var sheets: Dictionary = art.get_meta(&"manor_sheets")
+	for action in ["seal", "hoe", "glean", "whip", "rally", "backlash", "sweep", "claw", "rent"]:
+		if sheets.has(action):
+			continue
+		var path: String = ACTIONS[action][2]
+		if ResourceLoader.load_threaded_request(path, "Texture2D") != OK:
+			continue
+		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await tree.process_frame
+		var sheet := ResourceLoader.load_threaded_get(path) as Texture2D
+		if not is_instance_valid(art) or not art.is_inside_tree():
+			return
+		if sheet != null:
+			sheets[action] = sheet
+
+
+static func share_sheets(lord: Sprite2D, hand: Sprite2D) -> void:
+	# 召唤物每轮重建，图集在退出房间时统一释放。
+	var sheets: Dictionary = lord.get_meta(&"manor_sheets")
+	sheets.merge(hand.get_meta(&"manor_sheets"))
+	hand.set_meta(&"manor_sheets", sheets)
+
+
+static func pose(art: Sprite2D, action: String, seconds: float, face_left: bool = true) -> void:
+	var frames: int = ACTIONS[action][0]
+	var actor: Dictionary = ACTIONS[action][1]
+	# 只在当前房间的角色之间共享图集。
+	var sheets: Dictionary = art.get_meta(&"manor_sheets", {})
+	if not sheets.has(action):
+		sheets[action] = load(ACTIONS[action][2])
+		art.set_meta(&"manor_sheets", sheets)
+	var texture: Texture2D = sheets[action]
+	if art.texture != texture:
+		art.frame = 0
+		art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		art.region_enabled = false
+		art.centered = true
+		art.texture = texture
+		art.hframes = actor.columns
+		art.vframes = ceili(float(frames) / art.hframes)
+	# HD-2D 直接同步 offset、scale 和 flip_h。保持碰撞脚点，受击染色由战斗层控制。
+	art.flip_h = actor != LORD and not face_left
+	var offset: Vector2 = texture.get_size() / Vector2(art.hframes, art.vframes) * 0.5 - actor.foot
+	if art.flip_h:
+		offset.x = -offset.x
+	art.offset = offset
+	art.scale = Vector2.ONE * actor.scale
+	art.frame = clampi(floori(seconds * FPS), 0, frames - 1)

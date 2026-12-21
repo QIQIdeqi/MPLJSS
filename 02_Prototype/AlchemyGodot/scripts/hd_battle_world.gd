@@ -3,6 +3,7 @@ extends "res://scripts/hd_outdoor_rig.gd"
 enum ViewAngle { LOW, MID, OVERHEAD }
 
 const LANDSCAPE := preload("res://scripts/hd_battle_landscape.gd")
+const GRANARY := preload("res://scripts/hd2d/abandoned_granary.gd")
 const PORTAL_LIGHT := preload("res://shaders/hd_battle_portal_light.gdshader")
 const SURFACE_INK := preload("res://shaders/hd_battle_surface_ink.gdshader")
 const EVENT_GROUND_SHADER := preload("res://shaders/hd_battle_event_ground.gdshader")
@@ -10,6 +11,12 @@ const BOUNDARY_SHADER := preload("res://shaders/hd_battle_boundary.gdshader")
 const COURT_BOUNDARY := preload("res://shaders/hd2d/court_boundary.gdshader")
 const GLOW := preload("res://scenes/fx/glow.tres")
 const MONSTER_FLASH_SHADER := preload("res://shaders/monster_hit_flash_3d.gdshader")
+const FIELD_ENEMY := preload("res://scripts/field_enemy.gd")
+const FAUNA := preload("res://scripts/field_fauna_art.gd")
+const FAUNA_CONTACT_WIDTH := {
+	FAUNA.Species.RADISH: 0.33, FAUNA.Species.MANTIS: 0.40, FAUNA.Species.BIRD: 0.29,
+	FAUNA.Species.STOAT: 0.38, FAUNA.Species.CALF: 0.79,
+}
 const HD_HIT := preload("res://shaders/hd2d/combat_hit.gdshader")
 const ACCENTS := preload("res://scripts/hd2d/combat/accents.gd")
 const HD_ATLAS := preload("res://scripts/hd2d/combat/atlas.gd")
@@ -44,7 +51,10 @@ var greyford_visuals := false
 var player_lantern: OmniLight3D
 var portal_beam: Sprite3D
 var landscape: LANDSCAPE
+var granary: GRANARY
+var _granary_silhouette: ShaderMaterial
 var actor_cards: Dictionary[int, Sprite3D] = {}
+var _stone_cards: Array[Sprite3D] = []
 var _loot_card_pool: Array[Sprite3D] = []
 var raised_hits: Array[Node2D] = []
 var attack_effects := Node3D.new()
@@ -196,6 +206,8 @@ func setup(source: Node2D, canvas_texture: Texture2D) -> void:
 
 func dry_surface_at(xz: Vector2) -> StringName:
 	var pixel := xz / UNITS_PER_PIXEL
+	if granary:
+		return &"dirt" if granary.bounds.has_point(pixel) else &""
 	if field.has_method("authored_surface_at"):
 		return field.authored_surface_at(pixel)
 	var tiles: Array = field.tiles
@@ -426,6 +438,9 @@ func rebuild() -> void:
 		clear_skill_fx()
 	for prop in field.props:
 		prop.visibility_layer = SOURCE_HIDDEN_LAYER
+	if field.level_id == &"greyford_01_boss" and field.stage_is_boss:
+		# The granary supplies its own ground, voxel scenery and movement edge.
+		return
 	if field.has_method("build_authored_scenery"):
 		field.build_authored_scenery(self, UNITS_PER_PIXEL)
 		if boundary:
@@ -448,7 +463,59 @@ func screen_at(point: Vector2, height := 0.0) -> Vector2:
 func cycle_view_angle() -> void:
 	view_angle = ((int(view_angle) + 1) % ViewAngle.size()) as ViewAngle
 
+# 资源已加载并不意味着驱动已编译出首个绘制管线。入场时在不透光的
+# 泥地下提交一次受击、战斗图集和积水材质，避免首次降雨刚好撞上封垄。
+func _prepare_granary_materials() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.08, 0.08)
+	var shaders: Array[Shader] = [HD_HIT, PUDDLES.SHADER]
+	if battle_accents:
+		shaders.append(preload("res://shaders/hd2d/combat_atlas.gdshader"))
+	for shader in shaders:
+		var surface := MeshInstance3D.new()
+		var ink := ShaderMaterial.new()
+		ink.shader = shader
+		surface.mesh = quad
+		surface.material_override = ink
+		surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		surface.position = Vector3.DOWN
+		granary.add_child(surface)
+		RenderingServer.frame_post_draw.connect(surface.queue_free, CONNECT_ONE_SHOT)
+
+
+func _sync_granary() -> void:
+	# Wilds enters and leaves a remote room in place, including on resume.
+	# There is no stage rebuild and the boss can already be gone at payout.
+	var room := GRANARY.bounds_for(field)
+	if granary:
+		if granary.bounds == room:
+			return
+		for lamp in granary.lamps:
+			local_lights.erase(lamp)
+		granary.hide()
+		granary.queue_free()
+		granary = null
+	elif not room.has_area():
+		return
+	if room.has_area():
+		granary = GRANARY.new()
+		granary.configure(room, UNITS_PER_PIXEL)
+		add_child(granary)
+		_prepare_granary_materials()
+		local_lights.append_array(granary.lamps)
+		_budget_time = 0.0
+	if field.follows_player_combat_canvas():
+		# Opposite ends of the chamber can be further apart than the
+		# ordinary player-centred warning capture. Include both, plus bleed.
+		var span: Vector2 = field.MAP.size
+		if granary:
+			span = span.max(room.size + Vector2(96, 96)).ceil()
+		(ground_effect_overlay.mesh as QuadMesh).size = span * UNITS_PER_PIXEL
+
 func update_view(delta: float) -> void:
+	_sync_granary()
 	update_world_zoom(delta, field.stage_active and not field.ended and not field.boss_death
 			and not is_instance_valid(field.boss_victory) and not field.world_controls_blocked()
 			and not preview_environment_paused)
@@ -456,7 +523,7 @@ func update_view(delta: float) -> void:
 	if player_lantern:
 		player_lantern.position = player_at + Vector3(0.24, 0.69, 0.22)
 	if field.follows_player_combat_canvas() and ground_effect_overlay:
-		ground_effect_overlay.position = player_at + Vector3.UP * 0.035
+		ground_effect_overlay.position = (granary.position if granary else player_at) + Vector3.UP * 0.035
 	if event_ground_overlay:
 		event_ground_overlay.position = player_at + Vector3.UP * 0.014
 	if ground_effect_overlay and (not _ground_patches.is_empty() or _draped):
@@ -476,15 +543,19 @@ func update_view(delta: float) -> void:
 			goal = (player_at + boss_at) * 0.5 + Vector3.UP * 0.43
 			distance_scale += clampf((spacing - 1.8) * 0.13, 0.0, 0.42)
 	var weight := 1.0 if delta <= 0.0 else 1.0 - exp(-7.0 * delta)
-	battle_focus = battle_focus.lerp(goal, weight)
 	var angle_blend := float(view_angle) / float(ViewAngle.OVERHEAD)
-	camera_offset = camera_offset.lerp(STREET_OFFSET.lerp(OVERVIEW_OFFSET, angle_blend) * distance_scale, weight)
 	# When the encounter deliberately frames both characters, honor the wheel
 	# but limit how close it can override that two-character composition.
 	var boss_two_shot := not boss_focus.is_equal_approx(player_focus)
 	var zoom_strength := 0.55 if boss_two_shot and world_zoom.amount > 0.0 else 1.0
-	camera.position = battle_focus + pose_with_world_zoom(camera_offset, zoom_strength)
-	camera.fov = lerpf(camera.fov, lerpf(47.0, 43.0, angle_blend), weight)
+	if granary:
+		battle_focus = granary.frame_camera(camera, goal, player_at, angle_blend, world_zoom.amount * zoom_strength, weight)
+		camera_offset = camera.position - battle_focus
+	else:
+		battle_focus = battle_focus.lerp(goal, weight)
+		camera_offset = camera_offset.lerp(STREET_OFFSET.lerp(OVERVIEW_OFFSET, angle_blend) * distance_scale, weight)
+		camera.position = battle_focus + pose_with_world_zoom(camera_offset, zoom_strength)
+		camera.fov = lerpf(camera.fov, lerpf(47.0, 43.0, angle_blend), weight)
 	camera.look_at(battle_focus)
 	var player_depth := -camera.to_local(player_focus).z
 	var boss_depth := -camera.to_local(boss_focus).z
@@ -495,11 +566,23 @@ func update_view(delta: float) -> void:
 	camera.v_offset = shake.y * units_per_screen_pixel
 	if field.is_infinite_field():
 		landscape.update_camera_ground(camera, field.infinite_layout)
-	focus_play_area(minf(player_depth, boss_depth), maxf(player_depth, boss_depth))
+	if granary:
+		# Both sides of the room, including distant windups, must remain sharp.
+		focus_play_area(minf(player_depth, boss_depth), maxf(player_depth, boss_depth), 8.0, 8.0)
+	else:
+		focus_play_area(minf(player_depth, boss_depth), maxf(player_depth, boss_depth))
 	var advancing: bool = not field.ended and not field.world_controls_blocked()
 	if advancing and not preview_environment_paused:
+		# The campaign restores weather.current after attaching the view,
+		# without going through next_weather(). Resume the existing storm.
+		if granary and field.stage_is_boss:
+			weather.rain.emitting = weather.current in [WEATHER.Kind.RAIN, WEATHER.Kind.STORM]
+			weather.snow.emitting = weather.current == WEATHER.Kind.SNOW
 		weather.advance(delta, player_at)
 		update_time_of_day(delta)
+	if granary:
+		granary.material_override.set_shader_parameter("snow_cover", weather.snow_cover)
+		granary.projection.update(camera.get_camera_transform().origin, player_at, 0.64 * GRANARY.ACTOR_SCALE, delta)
 	update_puddles(player_at, delta if advancing and not preview_environment_paused else 0.0)
 	for grass in landscape.grass_fields:
 		puddles.apply_to_grass(grass)
@@ -532,6 +615,17 @@ func update_actor_cards() -> void:
 	var player_card := update_card(field.player.art, field.player.position, live)
 	if player_lantern and player_card:
 		player_card.layers = PLAYER_ART_LAYER
+	if player_card and granary:
+		if not _granary_silhouette:
+			_granary_silhouette = ShaderMaterial.new()
+			_granary_silhouette.shader = preload("res://shaders/hd2d/granary_silhouette.gdshader")
+			_granary_silhouette.render_priority = 2
+		_granary_silhouette.set_shader_parameter("portrait", player_card.texture)
+		player_card.material_overlay = _granary_silhouette
+	elif _granary_silhouette:
+		if player_card and player_card.material_overlay == _granary_silhouette:
+			player_card.material_overlay = null
+		_granary_silhouette = null
 	for entry in field.enemies:
 		if not is_instance_valid(entry.body) or entry.body.is_queued_for_deletion():
 			continue
@@ -545,6 +639,7 @@ func update_actor_cards() -> void:
 	for body: Node2D in field.defeated_art:
 		if not body.is_queued_for_deletion():
 			update_enemy_card(field.defeated_art[body], body.position, live)
+	_update_stone_cards()
 	var gather=field.get("quality_gathering")
 	if gather and gather.witness and gather.witness.sprite.visible:
 		var actor:Sprite2D=gather.witness.sprite
@@ -729,6 +824,40 @@ func _recycle_loot_card(card: Sprite3D) -> void:
 		card.queue_free()
 
 
+# Only live shots own a visible card. Interception, expiration and pauses all
+# follow the 2D projectile simulation, with no second clock or flight tween.
+func _update_stone_cards() -> void:
+	var used := 0
+	for shot: Dictionary in field.web_shots:
+		if not shot.get("stone", false):
+			continue
+		if used == _stone_cards.size():
+			var sprite := Sprite3D.new()
+			var grid: Vector2i = FAUNA.GRIDS[&"stone"]
+			sprite.texture = FAUNA.stone_texture()
+			sprite.hframes = grid.x
+			sprite.vframes = grid.y
+			sprite.pixel_size = FAUNA.BASE_SCALE * UNITS_PER_PIXEL
+			sprite.rotation.x = ACTOR_CARD_TILT
+			sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+			sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+			sprite.shaded = false
+			sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(sprite)
+			_stone_cards.append(sprite)
+		var card := _stone_cards[used]
+		used += 1
+		var at: Vector2 = field.actors.to_local(shot.position)
+		var height := float(shot.get("height", 50.0 * FAUNA.BASE_SCALE))
+		card.position = surface_at(at)
+		card.offset = Vector2(-FAUNA.STONE_OFFSET.x, FAUNA.STONE_OFFSET.y + height / FAUNA.BASE_SCALE)
+		card.flip_h = shot.direction.x > 0.0
+		card.frame = int(float(shot.get("age", 0.0)) * FAUNA.FPS) % FAUNA.frame_count(&"stone")
+		card.show()
+	for i in range(used, _stone_cards.size()):
+		_stone_cards[i].hide()
+
+
 func make_portal_beam() -> Sprite3D:
 	var beam := Sprite3D.new()
 	beam.name = "PortalBeam"
@@ -749,15 +878,20 @@ func update_enemy_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool
 		# opaque prepass. Let the footprint supply grounding until fully shown.
 		card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if arriving and source.modulate.a < 0.999 \
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		card.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS if source.modulate.a < 0.999 else SpriteBase3D.ALPHA_CUT_DISCARD
-		if source.modulate.r > 1.5:
+		# 第一次回收稻草人时切换 Sprite3D 的透明预通道会同步编译一整套光照变体。
+		# 粮仓保持原来的裁切材质，退场和受击共用已准备好的像素着色器。
+		var fading := source.modulate.a < 0.999
+		card.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS if not granary and fading else SpriteBase3D.ALPHA_CUT_DISCARD
+		if source.modulate.r > 1.5 or (granary and fading):
 			var flash_material: ShaderMaterial = card.get_meta("hit_flash_material") if card.has_meta("hit_flash_material") else null
 			if not flash_material:
 				flash_material = ShaderMaterial.new()
-				flash_material.shader = HD_HIT if battle_accents else MONSTER_FLASH_SHADER
+				flash_material.shader = HD_HIT if battle_accents or granary else MONSTER_FLASH_SHADER
 				card.set_meta("hit_flash_material", flash_material)
 			flash_material.set_shader_parameter("sprite_texture", source.texture)
 			flash_material.set_shader_parameter("opacity", source.modulate.a)
+			if granary:
+				flash_material.set_shader_parameter("grain_fade", fading and source.modulate.r <= 1.5)
 			card.material_override = flash_material
 		elif card.material_override is ShaderMaterial and card.material_override.shader in [HD_HIT, MONSTER_FLASH_SHADER]:
 			card.material_override = null
@@ -933,7 +1067,7 @@ func _update_tracked_fx(delta: float) -> void:
 		entry.node.position = surface_at(state.pos) + Vector3.UP * 0.34
 		entry.particles.speed_scale = 1.0 if delta > 0.0 else 0.0
 
-func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0, critical := false, key := "", now := 0.0) -> void:
+func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0, critical := false, key := "", now := 0.0, above_meter := false) -> void:
 	if amount <= 0.0:
 		return
 	# Hit feedback belongs to every target. Only secondary motes are budgeted.
@@ -950,6 +1084,8 @@ func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0, critical
 			_skill_burst(at, Color("#e9e3c2"), maxi(2,roundi(7.0*density)), 0.48, 0.14)
 	var look := FLOAT_TEXT.damage_look(damage_numbers,amount,basic_hit,critical,key,now)
 	if not look.is_empty():
+		if above_meter:
+			look.above_meter = true
 		show_combat_text(at,look.text,look.ink,look)
 
 func show_combat_text(at: Vector2, message: String, color: Color, look := {}) -> void:
@@ -979,8 +1115,10 @@ func show_combat_text(at: Vector2, message: String, color: Color, look := {}) ->
 	var side := FLOAT_TEXT.drift(_damage_serial) * UNITS_PER_PIXEL if tier != FLOAT_TEXT.Tier.STATUS else 0.0
 	_damage_serial += 1
 	var camera_right := camera.global_transform.basis.x if is_instance_valid(camera) else Vector3.RIGHT
-	number.position = surface_at(at) + Vector3.UP * 0.85 + camera_right * side
 	var camera_up := camera.global_transform.basis.y if is_instance_valid(camera) else Vector3.UP
+	# A world-vertical offset projects onto the calf's gauge at high camera angles.
+	var lift := camera_up if look.get("above_meter", false) else Vector3.UP
+	number.position = surface_at(at) + lift * 0.85 + camera_right * side
 	var anchor: Vector2 = look.get("offset",Vector2.ZERO)
 	number.position += (camera_right * anchor.x - camera_up * anchor.y) * UNITS_PER_PIXEL
 	var font_size_px := number.font_size * number.pixel_size / UNITS_PER_PIXEL
@@ -1115,7 +1253,6 @@ func update_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool], pic
 		card.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 		card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 		card.alpha_scissor_threshold = 0.35
-		card.shaded = not pickup
 		card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if pickup else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		add_child(card)
 		actor_cards[id] = card
@@ -1123,11 +1260,16 @@ func update_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool], pic
 	card.position = surface_at(at)
 	# Sprite2D's positive Y points down. Keep each source frame anchored at its gameplay feet.
 	var unit := maxf(absf(source.global_scale.y), 0.0001)
-	card.pixel_size = unit * UNITS_PER_PIXEL
+	# Framing the whole granary puts the camera farther back. Preserve the
+	# cast's relative heights and foot pivots without scaling the attack ink.
+	var actor_scale := GRANARY.ACTOR_SCALE if granary and not pickup else 1.0
+	card.pixel_size = unit * UNITS_PER_PIXEL * actor_scale
 	card.scale.x = absf(source.global_scale.x) / unit
 	card.rotation.x = ACTOR_CARD_TILT
 	card.offset = Vector2(source.offset.x, -source.offset.y - (source.global_position.y - at.y) / unit)
 	card.centered = source.centered
+	if card.hframes != source.hframes or card.vframes != source.vframes:
+		card.frame = 0
 	card.texture = source.texture
 	card.hframes = source.hframes
 	card.vframes = source.vframes
@@ -1138,8 +1280,13 @@ func update_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool], pic
 		card.frame_coords = source.frame_coords
 	card.flip_h = source.flip_h
 	card.flip_v = source.flip_v
+	card.shaded = not pickup
 	card.modulate = source.modulate
-	if lighting and not pickup and card.layers != OUTDOOR_LIGHT.PORTRAITS:
+	if not pickup and lighting and card.layers != OUTDOOR_LIGHT.PORTRAITS:
 		var is_boss: bool = is_instance_valid(field.boss) and field.boss.art == source
-		lighting.dress_actor(card, 0.86 if is_boss else (0.50 if source == field.player.art else 0.41))
+		var width := 0.86 if is_boss else (0.50 if source == field.player.art else 0.41)
+		var enemy := source.get_parent() as FIELD_ENEMY
+		if enemy and not is_boss and not granary:
+			width = float(FAUNA_CONTACT_WIDTH[enemy.species]) * unit / FAUNA.BASE_SCALE
+		lighting.dress_actor(card, width if source == field.player.art else width * actor_scale)
 	return card

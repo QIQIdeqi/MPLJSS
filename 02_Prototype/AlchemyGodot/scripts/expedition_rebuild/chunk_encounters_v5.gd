@@ -282,6 +282,18 @@ func _valid_position(at: Vector2, player_at: Vector2, chosen: Array) -> bool:
 		return _reachable_pulse(player_at,at,_pulse_floor(player_at))
 	return true
 
+func spawn_timed_elite(roller: RandomNumberGenerator) -> Dictionary:
+	var hero: Vector2 = field.player.position
+	var key: Vector2i = field.chunk_at(hero)
+	if not _pulse_ids.has(key) or owned_enemies.size() >= WILDS_LIVE_CAP:
+		return {}
+	# Use a roaming slot, never an authored pack or a world-event objective.
+	var group: Dictionary = _groups[_pulse_ids[key]]
+	var points := _pulse_positions(group.rect, hero, 1, roller, _lanes(hero))
+	if points.is_empty():
+		return {}
+	return _spawn(group, points[0], ENEMY.Kind.SKELETON, true, true, 0)
+
 func _pulse(key: Vector2i, delta: float) -> void:
 	if not _pulse_ids.has(key):
 		return

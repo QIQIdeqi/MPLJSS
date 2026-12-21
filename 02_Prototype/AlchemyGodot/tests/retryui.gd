@@ -178,8 +178,12 @@ func play():
 		var f=current_scene
 		if not is_instance_valid(f): continue
 		if visit>=4: break
-		if f.combat and f.stage_is_boss and f.boss and f.boss.locked and f.boss.phase==f.boss.Phase.AIM_DASH and f.boss.elapsed>0.58 and not captured:
-			snap("before_hit");captured=true
+		if f.combat and f.stage_is_boss and f.boss and f.boss.locked and not captured:
+			var warning:Dictionary=f.boss.windup_snapshot()
+			var sweep:bool=f.boss.manor!=null and f.boss.manor.action=="sweep"
+			if (sweep or f.boss.phase==f.boss.Phase.AIM_DASH) and not warning.is_empty() and warning.remaining<0.42:
+				snap("before_hit")
+				captured=true
 		if f.combat and not captured and f.quality_battle and f.quality_battle.spring=="clear" and f.quality_battle.seal<33.9 and visit==1:
 			await create_timer(.17).timeout
 			snap("shield")

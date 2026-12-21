@@ -3,6 +3,7 @@ extends RefCounted
 ## Ordinary packs and the elite lead share Field's ordinary attack budget.
 
 const ENEMY := preload("res://scripts/field_enemy.gd")
+const ENEMY_ROW := preload("res://levels/enemy_spawn_row.gd")
 const ARRIVAL := preload("res://scripts/world_events/enemy_arrival_fx.gd")
 const WARNING_SECONDS := 0.60
 const ELITE_WARNING_SECONDS := 0.85
@@ -192,7 +193,7 @@ func _recipe(group: Dictionary) -> Array[int]:
 	var ranged := 0
 	while result.size() < count:
 		var candidate: int = pool[rng.randi_range(0, pool.size() - 1)]
-		if candidate in [ENEMY.Kind.MUSHROOM, ENEMY.Kind.SPIDER, ENEMY.Kind.WATER_SPIRIT]:
+		if ENEMY_ROW.is_ranged(candidate):
 			ranged += 1
 			if group.elite or ranged > 1 or level <= 2:
 				candidate = ENEMY.Kind.SKELETON
@@ -272,12 +273,14 @@ func _spawn(group: Dictionary, at: Vector2, kind: int, elite: bool, arrival: boo
 		return {}
 	# ordinary_spawn preserves game's paced materials/coins and attack token
 	# accounting. The separate elite flag lets Field award its elite drops.
-	var entry: Dictionary = field.add_enemy_at(row, at, 2.55 if elite else 1.0, true, false)
+	var entry: Dictionary = field.add_enemy_at(row, at, ENEMY.ROAMING_ELITE_HP_SCALE if elite else 1.0, true, false)
 	if entry.is_empty():
 		return entry
 	entry.elite = elite
 	if elite:
 		entry.expedition_elite = true
+		if entry.body is ENEMY:
+			entry.body.set_farm_elite()
 	entry.expedition_group = group.id
 	entry.expedition_slot = slot
 	entry.expedition_kind = row.kind

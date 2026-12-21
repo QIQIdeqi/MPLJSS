@@ -1,20 +1,26 @@
 extends CharacterBody2D
 
 const HAZARD_INK := preload("res://scripts/fx/hazard_ground_ink.gd")
-const CHARACTER_ART := preload("res://scripts/hd2d/character_art.gd")
+const FAUNA := preload("res://scripts/field_fauna_art.gd")
+const Species := FAUNA.Species
 
 enum Kind { SKELETON, BAT, SPIDER, WOLF, SLIME, MUSHROOM, WATER_SPIRIT }
 enum State { CHASE, WINDUP, STRIKE, RECOVER }
 
 const SPEEDS := [88.0, 107.0, 75.0, 119.0, 71.0, 63.0, 71.0]
-const RANGES := [48.0, 110.0, 228.0, 90.0, 62.0, 186.0, 245.0]
-const WINDUPS := [0.46, 0.49, 0.53, 0.42, 0.36, 0.68, 0.57]
-const STRIKES := [0.18, 0.30, 0.18, 0.25, 0.34, 0.24, 0.24]
+# Keep the seven spawn row IDs for budgets, terrain, drops and save compatibility.
+const RANGES := [48.0, 70.0, 228.0, 70.0, 20.0, 186.0, 245.0]
+const WINDUPS := [0.46, 0.49, 0.53, 0.48, 0.0, 0.68, 0.57]
 const RECOVERY := [0.72, 0.80, 1.15, 0.91, 0.83, 2.10, 1.42]
-const WALK := [0, 1, 0, 2]
+# First active frame, zero based. The rest of each sheet plays out in recovery.
+const IMPACT := {&"slash":8, &"throw":9, &"lash":8, &"gore":6, &"charge":6}
 const SWING_RADIUS := 54.0
 const SWING_HALF_ANGLE := 0.92
-const DASH_SPEEDS := [0.0, 420.0, 0.0, 350.0, 180.0, 0.0, 0.0]
+const LASH_REACH := 74.0
+const LASH_HALF_WIDTH := 12.0
+const GORE_REACH := 42.0
+const CHARGE_SECONDS := 12.0 / FAUNA.FPS
+const CHARGE_SPEED := 240.0
 const DASH_CONTACT_RADIUS := 24.0
 const PROJECTILE_CONTACT_RADIUS := 15.0
 const SPIDER_SHOT_SPEED := 280.0
@@ -22,31 +28,21 @@ const WATER_SHOT_SPEED := 330.0
 const SPIDER_SHOT_SECONDS := 1.15
 const WATER_SHOT_SECONDS := 1.0
 const SPORE_RADIUS := 47.0
-const SLIME_RADIUS := 28.0
 const DAMAGE := 9.0
-const ART_SCALE := 0.86
+const ROAMING_ELITE_HP_SCALE := 2.55
 const FOOT_RADIUS := 9.0
-const HURT_SECONDS := 0.18
+const HURT_SECONDS := 0.32
 const HIT_FLASH_SECONDS := 0.1
 const HIT_FLASH_TINT := Color(2.0, 0.18, 0.16, 1.0)
 const HIT_FLASH_SHADER := preload("res://shaders/monster_hit_flash_2d.gdshader")
-const CLASSIC_REACTIONS := [
-	preload("res://art/enemies/reactions/skeleton.png"),
-	preload("res://art/enemies/reactions/bat.png"),
-	preload("res://art/enemies/reactions/spider.png"),
-	preload("res://art/enemies/reactions/wolf.png"),
-	preload("res://art/enemies/reactions/slime.png"),
-	preload("res://art/enemies/reactions/mushroom.png"),
-	preload("res://art/enemies/reactions/water_spirit.png"),
-]
-const REACTION_DIRECTION := [0, 1, 2, 1]
-const REACTION_SCALES := [
-	Vector2(0.98, 0.79), Vector2(0.86, 0.81), Vector2(0.86, 0.82),
-	Vector2(0.80, 0.80), Vector2(0.72, 0.72), Vector2(0.70, 0.70), Vector2(0.74, 0.74),
-]
 const DEATH_SECONDS := [0.65, 0.72, 0.47, 0.68, 0.57, 0.62, 0.77]
 
 var kind: Kind
+var species: int
+var attack_action := &"idle"
+var _contact_cooldown := 0.0
+var _face_right := false
+var _release_offset := Vector2.ZERO
 var state := State.CHASE
 var remaining := 0.0
 var aim := Vector2.DOWN
@@ -66,12 +62,8 @@ var travel_bounds: Rect2
 var facing := 0
 var motion_time := 0.0
 var tagged := false
-var hop_blocked := false
 var art: Sprite2D
 var movement_atlas: Texture2D
-var REACTIONS: Array = CLASSIC_REACTIONS
-var _matched_reactions := false
-var reaction_facing := 0
 var hurt_left := 0.0
 var dying := false
 var death_tween: Tween
@@ -86,11 +78,22 @@ func configure_difficulty(damage: float, speed: float) -> void:
 	damage_multiplier = clampf(damage, 0.1, 1.8)
 	speed_multiplier = clampf(speed, 0.5, 1.2)
 
+func set_farm_elite() -> void:
+	if species == Species.CALF:
+		return
+	species = Species.CALF
+	movement_atlas = FAUNA.move_texture(species)
+	attack_action = &"idle"
+	state = State.CHASE
+	remaining = 0.0
+	update_art()
+	queue_redraw()
+
 func configure_event_elite(body_scale: float, attack_factor: float) -> void:
 	_body_scale = body_scale
 	_event_attack_factor = attack_factor
 	_feet_shape.radius = footprint_radius()
-	art.scale = Vector2.ONE * ART_SCALE * _body_scale
+	set_farm_elite()
 	update_art()
 	queue_redraw()
 
@@ -100,20 +103,61 @@ func footprint_radius() -> float:
 func attack_damage_multiplier() -> float:
 	return damage_multiplier * _event_attack_factor
 
+func is_ranged() -> bool:
+	return species == Species.BIRD
+
 func _reach_bonus() -> float:
-	return footprint_radius() - FOOT_RADIUS if kind == Kind.SKELETON else 0.0
+	return footprint_radius() - FOOT_RADIUS
+
+func attack_half_width() -> float:
+	return DASH_CONTACT_RADIUS + _reach_bonus() if attack_action == &"charge" else LASH_HALF_WIDTH
+
+func attack_reach() -> float:
+	match attack_action:
+		&"charge": return CHARGE_SPEED * CHARGE_SECONDS * _preview_pace
+		&"gore": return GORE_REACH + _reach_bonus()
+		&"lash": return LASH_REACH
+		&"throw":
+			return WATER_SHOT_SPEED * WATER_SHOT_SECONDS if kind == Kind.WATER_SPIRIT else SPIDER_SHOT_SPEED * SPIDER_SHOT_SECONDS
+	return SWING_RADIUS + _reach_bonus()
+
+func _attack_for(distance: float) -> StringName:
+	match species:
+		Species.CALF:
+			if distance <= GORE_REACH + _reach_bonus():
+				return &"gore"
+			if distance <= CHARGE_SPEED * CHARGE_SECONDS * _preview_pace:
+				return &"charge"
+		Species.MANTIS: return &"slash"
+		Species.STOAT: return &"lash"
+		Species.BIRD: return &"throw"
+	return &"idle"
 
 func windup_length() -> float:
-	return WINDUPS[kind] * (1.55 if _event_attack_factor > 1.0 else 1.0)
+	var duration: float = WINDUPS[kind]
+	if species == Species.CALF:
+		duration = 0.54 if attack_action == &"charge" else 0.46
+	return maxf(0.01, duration) * (1.55 if _event_attack_factor > 1.0 else 1.0)
+
+func _strike_length() -> float:
+	return CHARGE_SECONDS if attack_action == &"charge" else 3.0 / FAUNA.FPS
+
+func _recovery_length() -> float:
+	var duration: float = 0.92 if species == Species.CALF else RECOVERY[kind]
+	return duration * (1.35 if _event_attack_factor > 1.0 else 1.0)
 
 func setup(enemy_kind: int, bounds: Rect2, atlas: Texture2D) -> void:
 	travel_bounds = bounds.grow(-14.0)
 	kind = enemy_kind as Kind
-	movement_atlas = CHARACTER_ART.movement(enemy_kind, atlas)
-	_matched_reactions = movement_atlas != atlas
-	REACTIONS = CHARACTER_ART.reactions() if _matched_reactions else CLASSIC_REACTIONS
+	species = FAUNA.species_for(kind)
+	movement_atlas = FAUNA.move_texture(species)
+	# Keep custom 4×4 walk sheets from the level editor. Older built-in
+	# sheets may still be passed by saved or externally authored encounters.
+	if atlas and atlas.resource_path.begins_with("res://") and not atlas.resource_path.begins_with("res://art/enemies/") \
+			and not atlas.resource_path.begins_with("res://art/field_fauna/") and not atlas.resource_path.contains("/mobs/"):
+		movement_atlas = atlas
 	collision_layer = 4
-	collision_mask = 0 if kind == Kind.BAT else 1
+	collision_mask = 1
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	var feet := CollisionShape2D.new()
 	_feet_shape = CircleShape2D.new()
@@ -125,12 +169,7 @@ func setup(enemy_kind: int, bounds: Rect2, atlas: Texture2D) -> void:
 	flash_material.shader = HIT_FLASH_SHADER
 	art.material = flash_material
 	art.name = "Art"
-	art.texture = movement_atlas
-	art.hframes = 4
-	art.vframes = 4
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	art.offset.y = -34
-	art.scale = Vector2.ONE * ART_SCALE
 	add_child(art)
 	update_art()
 
@@ -145,6 +184,7 @@ func interrupt_windup(token: int, recovery: float) -> void:
 	if dying or state != State.WINDUP or token != attack_token:
 		return
 	state = State.RECOVER
+	attack_action = &"idle"
 	remaining = recovery
 	velocity = Vector2.ZERO
 	update_art()
@@ -153,13 +193,40 @@ func interrupt_windup(token: int, recovery: float) -> void:
 func committing_attack() -> bool:
 	return not dying and state in [State.WINDUP, State.STRIKE]
 
-func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_web: Callable, slow: float = 1.0,
+func begin_windup(target: Vector2) -> void:
+	var action := _attack_for(global_position.distance_to(target))
+	if dying or action == &"idle":
+		return
+	attack_action = action
+	if not global_position.is_equal_approx(target):
+		aim = global_position.direction_to(target)
+	face_direction(aim)
+	locked_target = target
+	_release_offset = Vector2.ZERO
+	if action == &"throw":
+		# Frame 9 holds the stone 57 source pixels to the side. Lock one ray
+		# from there, except at point blank or where the wing overlaps a wall.
+		var wing := Vector2(57.0 if _face_right else -57.0, 0.0) * FAUNA.BASE_SCALE
+		var origin := global_position + wing
+		if global_position.distance_to(target) > wing.length() + PROJECTILE_CONTACT_RADIUS and clear_path(origin):
+			var ray := PhysicsRayQueryParameters2D.create(origin, target, 1)
+			ray.hit_from_inside = true
+			if get_world_2d().direct_space_state.intersect_ray(ray).is_empty():
+				_release_offset = wing
+				aim = origin.direction_to(target)
+	state = State.WINDUP
+	attack_token += 1
+	remaining = windup_length()
+	velocity = Vector2.ZERO
+
+func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_stone: Callable, slow: float = 1.0,
 		chase_goal := Vector2.INF, limit_motion: Callable = Callable(), reserve_attack: Callable = Callable(),
 		ground_contact: Callable = Callable()) -> void:
 	if dying:
 		return
 	var same_surface := not ground_contact.is_valid() or bool(ground_contact.call())
 	hurt_left = maxf(0.0, hurt_left - delta)
+	_contact_cooldown = maxf(0.0, _contact_cooldown - delta)
 	_preview_pace = slow
 	var offset := player_pos - global_position
 	var distance := offset.length()
@@ -167,83 +234,86 @@ func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_web: Callab
 	remaining -= delta
 	match state:
 		State.CHASE:
-			facing = direction_row(target_direction)
-			if same_surface and distance <= RANGES[kind] + _reach_bonus() and (kind == Kind.BAT or clear_path(player_pos)):
-				if reserve_attack.is_valid() and not reserve_attack.call():
-					velocity = Vector2.ZERO
-					update_art()
-					queue_redraw()
-					return
-				aim = target_direction
-				locked_target = player_pos
-				state = State.WINDUP
-				attack_token += 1
-				remaining = windup_length()
+			var in_range: bool = distance <= RANGES[kind] if species != Species.CALF else _attack_for(distance) != &"idle"
+			if same_surface and in_range and clear_path(player_pos):
 				velocity = Vector2.ZERO
+				if species == Species.RADISH:
+					# Body contact has a cooldown, but never roots the radish in an attack state.
+					face_direction(target_direction)
+					motion_time += delta * slow
+					if _contact_cooldown <= 0.0 and (not reserve_attack.is_valid() or reserve_attack.call()):
+						_contact_cooldown = RECOVERY[kind]
+						hurt.call(DAMAGE * attack_damage_multiplier(), target_direction)
+				elif not reserve_attack.is_valid() or reserve_attack.call():
+					begin_windup(player_pos)
+				else:
+					face_direction(target_direction)
 			else:
 				var heading := target_direction if not chase_goal.is_finite() else global_position.direction_to(chase_goal)
+				face_direction(heading)
 				velocity = heading * SPEEDS[kind] * slow * speed_multiplier
 				if limit_motion.is_valid() and delta > 0.0:
 					var step_end: Vector2 = limit_motion.call(global_position, global_position + velocity * delta)
 					velocity = (step_end - global_position) / delta
 				move_and_slide()
-				motion_time += delta
+				motion_time += delta * slow * speed_multiplier
 		State.WINDUP:
 			if remaining <= 0.0:
 				state = State.STRIKE
-				remaining = STRIKES[kind]
+				remaining = _strike_length()
 				tagged = false
-				hop_blocked = false
-				match kind:
-					Kind.SKELETON:
-						if same_surface and distance <= SWING_RADIUS + _reach_bonus() and aim.dot(target_direction) >= cos(SWING_HALF_ANGLE) and clear_path(player_pos):
+				match attack_action:
+					&"slash", &"gore":
+						if same_surface and distance <= attack_reach() and aim.dot(target_direction) >= cos(SWING_HALF_ANGLE) and clear_path(player_pos):
 							hurt.call(DAMAGE * attack_damage_multiplier(), aim)
-					Kind.SPIDER:
-						emit_web(fire_web, global_position)
-					Kind.MUSHROOM:
-						emit_web(fire_web, locked_target)
-					Kind.WATER_SPIRIT:
-						emit_web(fire_web, global_position)
+					&"lash":
+						var along := offset.dot(aim)
+						if same_surface and along >= 0.0 and along <= attack_reach() and absf(offset.cross(aim)) <= attack_half_width() and clear_path(player_pos):
+							hurt.call(DAMAGE * attack_damage_multiplier(), aim)
+					&"throw":
+						_emit_stone(fire_stone)
 		State.STRIKE:
-			if DASH_SPEEDS[kind] > 0.0:
+			if attack_action == &"charge":
 				var start := global_position
-				var movement: Vector2 = aim * DASH_SPEEDS[kind] * slow * clampf(remaining + delta, 0.0, delta)
+				var movement := aim * CHARGE_SPEED * slow * clampf(remaining + delta, 0.0, delta)
 				if limit_motion.is_valid():
 					var step_end: Vector2 = limit_motion.call(start, start + movement)
 					movement = step_end - start
-				var obstacle := move_and_collide(movement) if not hop_blocked else null
+				var obstacle := move_and_collide(movement)
 				global_position = global_position.clamp(travel_bounds.position, travel_bounds.end)
 				same_surface = not ground_contact.is_valid() or bool(ground_contact.call())
-				if obstacle:
-					if kind == Kind.SLIME:
-						hop_blocked = true
-					else:
-						remaining = 0.0
-				if kind == Kind.SLIME:
-					if remaining <= 0.0 and same_surface and global_position.distance_squared_to(player_pos) <= SLIME_RADIUS * SLIME_RADIUS and clear_path(player_pos):
-						hurt.call(DAMAGE * attack_damage_multiplier(), aim)
-				elif not tagged:
+				if obstacle or global_position.is_equal_approx(start):
+					remaining = 0.0
+				if not tagged:
 					var nearest := start if start.is_equal_approx(global_position) else Geometry2D.get_closest_point_to_segment(player_pos, start, global_position)
-					if same_surface and nearest.distance_squared_to(player_pos) <= DASH_CONTACT_RADIUS * DASH_CONTACT_RADIUS and (kind == Kind.BAT or clear_path(player_pos)):
+					if same_surface and nearest.distance_to(player_pos) <= attack_half_width() and clear_path(player_pos):
 						tagged = true
 						hurt.call(DAMAGE * attack_damage_multiplier(), aim)
 			if remaining <= 0.0:
 				state = State.RECOVER
-				remaining = RECOVERY[kind] * (1.35 if _event_attack_factor > 1.0 else 1.0)
+				remaining = _recovery_length()
 				velocity = Vector2.ZERO
 		State.RECOVER:
 			if remaining <= 0.0:
 				state = State.CHASE
+				attack_action = &"idle"
 	_warning_motion_limiter = limit_motion if state == State.WINDUP else Callable()
 	update_art()
 	queue_redraw()
 
-func emit_web(receiver: Callable, at: Vector2) -> void:
-	# Existing animation checks and detached monster previews use the original 3-argument callback.
+func face_direction(direction: Vector2) -> void:
+	facing = direction_row(direction)
+	if absf(direction.x) > 0.01:
+		_face_right = direction.x > 0.0
+
+func _emit_stone(receiver: Callable) -> void:
+	var origin := global_position + _release_offset
+	if not receiver.is_valid() or not clear_path(origin):
+		return
 	if receiver.get_argument_count() >= 4:
-		receiver.call(at, aim, kind, attack_damage_multiplier())
+		receiver.call(origin, aim, kind, attack_damage_multiplier())
 	else:
-		receiver.call(at, aim, kind)
+		receiver.call(origin, aim, kind)
 
 func clear_path(goal: Vector2) -> bool:
 	if global_position.is_equal_approx(goal):
@@ -269,7 +339,6 @@ func advance_spawn_hold(delta: float, alpha: float) -> void:
 func show_hurt() -> void:
 	if not dying:
 		hurt_left = HURT_SECONDS
-		reaction_facing = facing
 		update_art()
 
 func play_death() -> Tween:
@@ -282,66 +351,74 @@ func play_death() -> Tween:
 	collision_layer = 0
 	collision_mask = 0
 	queue_redraw()
-	var start_y := art.position.y
 	var death_alpha := spawn_reveal_alpha
-	reaction_facing = facing
-	show_reaction_frame(1, 0)
+	_show_pose(&"hurt", 0)
 	art.modulate = HIT_FLASH_TINT if flash_on_death else Color.WHITE
 	art.modulate.a = death_alpha
 	art.material.set_shader_parameter("flash", 1.0 if flash_on_death else 0.0)
 	death_tween = create_tween()
 	death_tween.tween_method(func(progress: float) -> void:
-		show_reaction_frame(1, 0 if progress < 0.42 else 1)
-		art.position.y = lerpf(start_y, 0.0, smoothstep(0.0, 0.55, progress))
+		_show_pose(&"hurt", int(progress * FAUNA.frame_count(&"hurt")))
 		art.modulate = HIT_FLASH_TINT if flash_on_death and progress * DEATH_SECONDS[kind] < HIT_FLASH_SECONDS else Color.WHITE
 		art.material.set_shader_parameter("flash", 1.0 if flash_on_death and progress * DEATH_SECONDS[kind] < HIT_FLASH_SECONDS else 0.0)
 		art.modulate.a = death_alpha * (1.0 - smoothstep(0.66, 1.0, progress))
 	, 0.0, 1.0, DEATH_SECONDS[kind])
 	return death_tween
 
-func show_reaction_frame(row: int, frame: int) -> void:
-	if art.texture != REACTIONS[kind]:
-		art.texture = REACTIONS[kind]
-		art.hframes = 6
-		art.vframes = 2
-		art.offset.y = -36 if kind == Kind.WATER_SPIRIT and not _matched_reactions else -34
-	# The new action and reaction sheets are painted at the same scale.
-	var frame_scale: float = ART_SCALE if _matched_reactions else REACTION_SCALES[kind][row]
-	art.scale = Vector2.ONE * frame_scale * _body_scale
-	art.flip_h = reaction_facing == 3
-	art.frame_coords = Vector2i(REACTION_DIRECTION[reaction_facing] * 2 + frame, row)
-
-func update_art() -> void:
-	var frame_column := 0
-	if state == State.STRIKE:
-		frame_column = 2 if kind == Kind.SLIME else 3
-	elif kind == Kind.SLIME and state == State.RECOVER and remaining > RECOVERY[kind] - 0.14:
-		frame_column = 3
-	elif state == State.WINDUP:
-		frame_column = 1
-	elif state == State.CHASE or kind == Kind.BAT:
-		frame_column = WALK[int(motion_time * (13.0 if kind == Kind.BAT else 8.0)) % WALK.size()]
-	art.position.y = 0.0
-	if kind == Kind.BAT:
-		art.position.y = -7.0 if state == State.STRIKE else -19.0 - sin(motion_time * 10.0) * 4.0
-	elif kind == Kind.SLIME and state == State.STRIKE:
-		art.position.y = -sin(PI * clampf(remaining / STRIKES[kind], 0.0, 1.0)) * 20.0
-	art.modulate = Color(1.19, 1.08, 0.89) if state == State.WINDUP else Color.WHITE
-	art.material.set_shader_parameter("flash", 1.0 if hurt_left > HURT_SECONDS - HIT_FLASH_SECONDS else 0.0)
-	if hurt_left > HURT_SECONDS - HIT_FLASH_SECONDS:
-		art.modulate = HIT_FLASH_TINT
-	art.modulate.a = spawn_reveal_alpha
-	if hurt_left > 0.0:
-		show_reaction_frame(0, 0 if hurt_left > HURT_SECONDS * 0.5 else 1)
-		return
-	if art.texture != movement_atlas:
+func _show_pose(action: StringName, frame: int) -> void:
+	if action in [&"move", &"idle"] and movement_atlas != FAUNA.move_texture(species):
+		art.frame = 0
 		art.texture = movement_atlas
 		art.hframes = 4
 		art.vframes = 4
-		art.offset.y = -34
 		art.flip_h = false
-		art.scale = Vector2.ONE * ART_SCALE * _body_scale
-	art.frame_coords = Vector2i(frame_column, facing)
+		art.offset = Vector2(0, -34)
+		art.scale = Vector2.ONE * 0.86
+		art.frame_coords = Vector2i([0, 1, 0, 2][frame % 4], facing)
+		return
+	FAUNA.apply(art, species, action, frame, _face_right, _body_scale)
+
+func _attack_frame() -> int:
+	var impact: int = IMPACT[attack_action]
+	match state:
+		State.WINDUP:
+			return clampi(int(impact * (1.0 - remaining / windup_length())), 0, impact - 1)
+		State.STRIKE:
+			return impact + int((_strike_length() - remaining) * FAUNA.FPS)
+		State.RECOVER:
+			return impact + int((_strike_length() + _recovery_length() - remaining) * FAUNA.FPS)
+	return -1
+
+func update_art() -> void:
+	if dying:
+		return
+	var flash := hurt_left > HURT_SECONDS - HIT_FLASH_SECONDS
+	art.modulate = Color(1.19, 1.08, 0.89) if state == State.WINDUP else Color.WHITE
+	art.material.set_shader_parameter("flash", 1.0 if flash else 0.0)
+	if flash:
+		art.modulate = HIT_FLASH_TINT
+	art.modulate.a = spawn_reveal_alpha
+	# A hit still flashes during a committed attack. Never hide its release pose.
+	var frame := _attack_frame() if attack_action != &"idle" else -1
+	if frame >= 0 and frame < FAUNA.frame_count(attack_action) and (committing_attack() or hurt_left <= 0.0):
+		_show_pose(attack_action, frame)
+	elif hurt_left > 0.0:
+		_show_pose(&"hurt", int((1.0 - hurt_left / HURT_SECONDS) * FAUNA.frame_count(&"hurt")))
+	elif state == State.CHASE and (not velocity.is_zero_approx() or _contact_cooldown > 0.0):
+		_show_pose(&"move", int(motion_time * FAUNA.FPS) % FAUNA.frame_count(&"move"))
+	else:
+		_show_pose(&"idle", 0)
+
+func _line_warning_path() -> PackedVector2Array:
+	var origin := global_position + _release_offset
+	var goal := origin + aim * attack_reach()
+	if is_ranged():
+		var bounds := warning_shot_bounds if warning_shot_bounds.has_area() else travel_bounds
+		goal = HAZARD_INK.ray_end(origin, aim * attack_reach(), bounds)
+	var ray := PhysicsRayQueryParameters2D.create(origin, goal, 1)
+	ray.hit_from_inside = true
+	var hit := get_world_2d().direct_space_state.intersect_ray(ray)
+	return PackedVector2Array([to_local(origin), to_local(hit.get("position", goal))])
 
 func _melee_warning_sector() -> PackedVector2Array:
 	if _warning_sector_token == attack_token and _warning_sector_at == global_position and _warning_sector_aim == aim:
@@ -351,7 +428,7 @@ func _melee_warning_sector() -> PackedVector2Array:
 	_warning_sector_aim = aim
 	_warning_sector = PackedVector2Array([Vector2.ZERO])
 	var world := get_world_2d().direct_space_state
-	var radius := SWING_RADIUS + _reach_bonus()
+	var radius := attack_reach()
 	for i in 19:
 		var direction := aim.rotated(lerpf(-SWING_HALF_ANGLE,SWING_HALF_ANGLE,float(i)/18.0))
 		var goal := global_position+direction*radius
@@ -360,7 +437,7 @@ func _melee_warning_sector() -> PackedVector2Array:
 	return _warning_sector
 
 func _dash_warning_path() -> PackedVector2Array:
-	var speed := float(DASH_SPEEDS[kind]) * _preview_pace
+	var speed := CHARGE_SPEED * _preview_pace
 	if _warning_dash_token == attack_token and _warning_dash_at == global_position and is_equal_approx(speed,_warning_dash_speed):
 		return _warning_dash_path
 	_warning_dash_token = attack_token
@@ -369,7 +446,7 @@ func _dash_warning_path() -> PackedVector2Array:
 	var pos := global_position
 	_warning_dash_path = PackedVector2Array([Vector2.ZERO])
 	var previous_heading := Vector2.ZERO
-	var remaining_path: float = STRIKES[kind]
+	var remaining_path := CHARGE_SECONDS
 	var tick := 1.0/float(Engine.physics_ticks_per_second)
 	var simulated := global_transform
 	while remaining_path > 0.0001 and speed > 0.001:
@@ -399,34 +476,35 @@ func _dash_warning_path() -> PackedVector2Array:
 	_warning_dash_path.append(to_local(pos))
 	return _warning_dash_path
 
+func _lash_footprint() -> PackedVector2Array:
+	var tip := _line_warning_path()[-1]
+	if tip.is_zero_approx():
+		return PackedVector2Array()
+	var side := aim.orthogonal() * attack_half_width()
+	return PackedVector2Array([side, tip + side, tip - side, -side])
+
 func _draw() -> void:
 	if dying:
 		return
 	draw_set_transform(Vector2(0, 1), 0.0, Vector2(1.0, 0.39))
-	draw_circle(Vector2.ZERO, (15.0 if kind == Kind.BAT else 13.0) * _body_scale, Color(0.09, 0.07, 0.06, 0.36))
+	draw_circle(Vector2.ZERO, (17.0 if species == Species.CALF else 12.0) * _body_scale, Color(0.09, 0.07, 0.06, 0.36))
 	draw_set_transform(Vector2.ZERO)
+	# Side-view sheets carry the swing. Keep its actual floor direction
+	# legible until contact when the target moves above or below the actor.
+	if state == State.STRIKE and absf(aim.y) > 0.30 and attack_action in [&"slash", &"gore", &"lash"]:
+		var impact := _lash_footprint() if attack_action == &"lash" else _melee_warning_sector()
+		if impact.size() >= 3:
+			draw_colored_polygon(impact, Color(1.0, 0.66, 0.34, 0.26 * remaining / _strike_length()))
 	if state != State.WINDUP:
 		return
 	var progress := 1.0 - remaining / windup_length()
-	match kind:
-		Kind.SKELETON:
-			HAZARD_INK.footprint(self,_melee_warning_sector(),Color("#c9753c"),progress)
-		Kind.BAT, Kind.WOLF, Kind.SLIME:
-			var path := _dash_warning_path()
-			if kind == Kind.SLIME:
-				HAZARD_INK.radial(self,path[-1],SLIME_RADIUS,Color("#82f1ac"),progress)
-			else:
-				var color := Color("#ff7381") if kind == Kind.BAT else Color("#ffac56")
-				HAZARD_INK.swept(self,path,DASH_CONTACT_RADIUS,color,progress)
-		Kind.SPIDER, Kind.WATER_SPIRIT:
-			var water := kind == Kind.WATER_SPIRIT
-			var color := Color("#76dbff") if water else Color("#ffb1b8")
-			var distance := WATER_SHOT_SPEED*WATER_SHOT_SECONDS if water else SPIDER_SHOT_SPEED*SPIDER_SHOT_SECONDS
-			var end := HAZARD_INK.ray_end(global_position,aim*distance,
-				warning_shot_bounds if warning_shot_bounds.has_area() else travel_bounds)
-			var ray := PhysicsRayQueryParameters2D.create(global_position,end,1)
-			ray.hit_from_inside = true
-			var hit := get_world_2d().direct_space_state.intersect_ray(ray)
-			HAZARD_INK.tracer(self,Vector2.ZERO,to_local(hit.get("position",end)),color,progress,PROJECTILE_CONTACT_RADIUS)
-		Kind.MUSHROOM:
-			HAZARD_INK.radial(self,to_local(locked_target),SPORE_RADIUS,Color("#e290e9"),progress)
+	match attack_action:
+		&"slash", &"gore":
+			HAZARD_INK.footprint(self, _melee_warning_sector(), Color("#c9753c"), progress)
+		&"charge":
+			HAZARD_INK.swept(self, _dash_warning_path(), attack_half_width(), Color("#ffac56"), progress)
+		&"lash":
+			HAZARD_INK.footprint(self, _lash_footprint(), Color("#ed806e"), progress)
+		&"throw":
+			var path := _line_warning_path()
+			HAZARD_INK.tracer(self, path[0], path[1], Color("#edbf81"), progress, PROJECTILE_CONTACT_RADIUS)

@@ -82,6 +82,6 @@ func validation_error() -> String:
 				return "%s 的权重必须是非负数" % row.display_name
 			if chance > 0.0 and not row.atlas:
 				return "%s 有出场权重，需要指定素材" % row.display_name
-		if row.atlas and (row.atlas.get_width() % 4 != 0 or row.atlas.get_height() % 4 != 0):
-			return "%s 的素材尺寸需要能切成 4×4 格" % row.display_name
+		if row.atlas and (row.atlas.get_width() % 4 != 0 or row.atlas.get_height() % row.movement_rows() != 0):
+			return "%s 的素材尺寸需要能切成 4×%d 格" % [row.display_name, row.movement_rows()]
 	return ""

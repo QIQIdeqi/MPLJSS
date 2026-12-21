@@ -57,6 +57,11 @@ func _run() -> void:
 				await _shot(label + "-verge", at, WORLD.ViewAngle.LOW, 21.5 if label == "capital_05" else 2.0)
 			else:
 				await _shot(label + "-low", field.player.position, WORLD.ViewAngle.LOW)
+				if label == "greyford_01_boss":
+					await _shot(label + "-dusk", field.player.position, WORLD.ViewAngle.MID, WORLD.DUSK_AT_SECONDS)
+					var south := world.granary.bounds.get_center() + Vector2(157, world.granary.bounds.size.y * 0.5 - 18)
+					await _shot(label + "-south", south, WORLD.ViewAngle.LOW, WORLD.NIGHT_AT_SECONDS)
+					await _shot(label + "-overhead", south, WORLD.ViewAngle.OVERHEAD)
 		await _unload()
 	if only.is_empty() or only == "skill_test":
 		if await _load_stage("res://scenes/skill_test_stage.tscn", 120):
@@ -125,6 +130,8 @@ func _shot(label: String, at: Vector2, angle: WORLD.ViewAngle, hour := 2.0) -> v
 	for i in 26:
 		field.hd_view._process(1.0 / 32.0)
 	_check_view(label, world.landscape.projected_scenery)
+	if world.granary:
+		_check_view(label, world.granary.projection)
 	for child in world.get_children():
 		if child is V5.PaintRoot:
 			child._process(1.0)

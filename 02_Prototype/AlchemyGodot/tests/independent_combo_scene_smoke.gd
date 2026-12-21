@@ -619,7 +619,7 @@ func _carry_rune_to_boss(rune: String) -> void:
 
 
 func _terminal_boss_volley(counter_kill: bool) -> void:
-	var field = load("res://scenes/levels/greyford_01_boss.tscn").instantiate()
+	var field = load("res://scenes/levels/trade_road_02_boss.tscn").instantiate()
 	field.incoming_run = LEGACY.create("independent_boss_" + str(counter_kill))
 	root.add_child(field)
 	field.set_physics_process(false)

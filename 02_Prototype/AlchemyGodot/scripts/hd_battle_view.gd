@@ -91,9 +91,17 @@ func screen_at(point: Vector2) -> Vector2:
 
 func _process(delta: float) -> void:
 	if is_instance_valid(world_view):
-		if field.follows_player_combat_canvas():
-			effects_capture.canvas_transform = Transform2D(0.0, field.MAP.size * 0.5 - field.player.position)
 		world_view.update_view(delta)
+		if field.follows_player_combat_canvas():
+			var center: Vector2 = field.player.position
+			var span: Vector2 = field.MAP.size
+			if world_view.granary:
+				center = world_view.granary.bounds.get_center()
+				var quad := world_view.ground_effect_overlay.mesh as QuadMesh
+				span = (quad.size / WORLD.UNITS_PER_PIXEL).round()
+			if effects_capture.size != Vector2i(span):
+				effects_capture.size = Vector2i(span)
+			effects_capture.canvas_transform = Transform2D(0.0, span * 0.5 - center)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not is_instance_valid(world_view):

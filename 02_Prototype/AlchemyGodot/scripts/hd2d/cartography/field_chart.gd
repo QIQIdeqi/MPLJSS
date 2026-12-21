@@ -3,6 +3,7 @@ extends RefCounted
 ## projection, contacts and pins. Evict with the streamer, never generate a
 ## neighbouring chunk or consume its RNG merely to show it through the lens.
 const BRUSH := preload("res://scripts/hd2d/regions/catalog.gd")
+const GRANARY := preload("res://scripts/hd2d/abandoned_granary.gd")
 const F := preload("res://scripts/hd2d/folio.gd")
 const PLATES := [
 	# field, path, masonry, canopy, crown light
@@ -35,7 +36,12 @@ func draw(hud: Control) -> void:
 			_project(hud, pages[key], window)
 	else:
 		if not pages.has(Vector2i.ZERO) or not is_same(pages[Vector2i.ZERO].tiles, world.tiles):
-			pages[Vector2i.ZERO] = _paint(world.tiles, world.props, window, theme)
+			var room := GRANARY.bounds_for(world)
+			if room.has_area():
+				var image := GRANARY.survey(room, window)
+				pages[Vector2i.ZERO] = {"picture": ImageTexture.create_from_image(image), "tiles": world.tiles, "bounds": window}
+			else:
+				pages[Vector2i.ZERO] = _paint(world.tiles, world.props, window, theme)
 		_project(hud, pages[Vector2i.ZERO], window)
 		var play: Rect2 = world.player.movement_bounds.intersection(window)
 		if play.has_area():

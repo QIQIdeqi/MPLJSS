@@ -346,13 +346,15 @@ func _test_player() -> void:
 	Input.action_press(&"move_right")
 	await physics_frame
 	player._physics_process(.04)
-	check(player.position.x > from.x and player.pose == player.Pose.WALK, "hurt feedback preserves movement and directional walk pose")
-	check(player.art.region_rect.position.y == 15 * player.FRAME_HEIGHT and not player.art.flip_h, "hurt expression follows the dedicated right-walk frames")
+	check(player.position.x > from.x and player.pose == player.Pose.WALK, "hurt feedback preserves movement and directional run pose")
+	check(player.art.texture == player.RUN_SHEET and player.art.region_rect.position.y == 6 * player.RUN_HEIGHT and not player.art.flip_h, "hurt expression follows the dedicated right-run frames")
 	player._physics_process(.08)
 	check(is_zero_approx(player.hurt_time) and player.art.modulate == base and player.art.scale == original_scale, "flash ends after 0.1s and restores color without resizing")
-	check(player.art.region_rect.position == Vector2(player.FRAME_WIDTH, 21 * player.FRAME_HEIGHT), "expression relaxes while the underlying walk advances")
+	var stride_frame := floori(from.distance_to(player.position) * 12.0 / 80.0 + 0.0001) % 12
+	check(player.art.region_rect.position == Vector2(stride_frame * player.FRAME_WIDTH, 9 * player.RUN_HEIGHT), "expression relaxes at the active stride distance")
 	player._physics_process(.06)
-	check(is_zero_approx(player.hurt_expression_time) and player.art.region_rect.position == Vector2(player.FRAME_WIDTH, 7 * player.FRAME_HEIGHT), "expression ends on the active walk frame")
+	stride_frame = floori(from.distance_to(player.position) * 12.0 / 80.0 + 0.0001) % 12
+	check(is_zero_approx(player.hurt_expression_time) and player.art.region_rect.position == Vector2(stride_frame * player.FRAME_WIDTH, 3 * player.RUN_HEIGHT), "expression ends on the active run frame")
 	Input.action_release(&"move_right")
 	player.facing = player.Facing.UP
 	player.update_pose(player.Pose.IDLE, 0.0)

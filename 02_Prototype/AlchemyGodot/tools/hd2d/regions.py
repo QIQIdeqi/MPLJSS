@@ -1347,6 +1347,10 @@ def royal_standard():
 
 def models():
     from gathering import deposits
+    from granary import granary, wheat, windmill
+    yield "regions/granary", granary()
+    yield "regions/granary_wheat", wheat()
+    yield "regions/granary_mill", windmill()
     yield from deposits()
     for kind in ("chaff", "chips", "petals", "needles", "leaves"):
         yield "regions/" + kind, scatter(kind)

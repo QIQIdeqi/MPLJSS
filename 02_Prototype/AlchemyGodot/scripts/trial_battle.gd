@@ -40,7 +40,7 @@ func tick(f, delta: float) -> void:
 	if f.stage_is_boss:
 		if not shown.has("arena"):
 			if f.level_id == &"greyford_01_boss":
-				show_step("arena", "腐化之源", "橙线锁定后按 %s 侧闪。近身避开冲锋，下次双药反应更强。" % KEYS.label("dodge"))
+				show_step("arena", "庄园主", "打倒稻草人反噬庄园主。近身按 %s 闪出横杖扇面，下次双药反应更强。" % KEYS.label("dodge"))
 			else:
 				show_step("arena", "首领战", "看清预警再按 %s 闪避，离开危险区域。" % KEYS.label("dodge"))
 		return

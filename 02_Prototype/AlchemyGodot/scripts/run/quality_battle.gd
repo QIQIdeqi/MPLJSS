@@ -439,7 +439,7 @@ func report_lines() -> PackedStringArray:
 		if pair_heal>0: counts.append("实回 %s 生命"%String.num(pair_heal,1).trim_suffix(".0"))
 		effects.append("双药反应 %d 次"%pair_hits if counts.is_empty() else "  ".join(counts))
 	if ward_block>0: effects.append("凝甲抵挡 %s"%String.num(ward_block,1).trim_suffix(".0"))
-	if sealed_waves>0: effects.append("封住扇弹 %d 次"%sealed_waves)
+	if sealed_waves>0: effects.append("雾泉打断封垄 %d 次"%sealed_waves)
 	if not effects.is_empty(): lines.append("  ·  ".join(effects))
 	var most := ""
 	for label in occurrences:

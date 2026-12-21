@@ -11,7 +11,7 @@ const STORE := preload("res://scripts/run/profile_store.gd")
 const MATERIALS := preload("res://data/materials/material_data.gd")
 const DELTA := 1.0 / 60.0
 const LEVELS := ["greyford_01","trade_road_02","manor_03","pilgrimage_04","capital_05"]
-const ARENAS := ["格雷弗德外围","旧商路","贵族庄园","朝圣路","王都下城"]
+const ARENAS := ["废弃粮仓","旧商路","贵族庄园","朝圣路","王都下城"]
 
 var out: String
 var proof := false
@@ -478,8 +478,11 @@ func courts() -> void:
 		rig.world_zoom.target = .43
 		rig.world_zoom.amount = .43
 		game.boss.preparation = .21
-		game.boss.next_dash = i == 0
-		game.boss.start_attack()
+		if i == 0:
+			check(game.boss.manor != null and game.boss.display_name == "庄园主", "granary boss active")
+		else:
+			game.boss.next_dash = false
+			game.boss.start_attack()
 		rig.update_time_of_day(0.)
 		rig.update_view(0.)
 		cut(ARENAS[i],"首领战  ·  %02d" % (i+1))

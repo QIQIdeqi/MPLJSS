@@ -69,7 +69,7 @@ func _refresh() -> void:
 		save_button.disabled = true
 		return
 	grid.columns = wave_count + 2
-	_label(grid, "怪物", 128)
+	_label(grid, "编号 · 怪物", 128)
 	_label(grid, "素材图集 · 下方编辑出场权重", 222)
 	for player_level: int in table.mix_levels:
 		_label(grid, "Lv.%d" % player_level, 100)
@@ -89,12 +89,15 @@ func _refresh() -> void:
 
 func _add_monster_row(row_index: int, wave_count: int) -> void:
 	var row = table.rows[row_index]
+	var identity := HBoxContainer.new()
+	grid.add_child(identity)
+	_label(identity, str(row.kind), 20)
 	var display := LineEdit.new()
-	display.custom_minimum_size.x = 128
+	display.custom_minimum_size.x = 104
 	display.text = row.display_name
-	display.tooltip_text = "怪物类型 %d" % row.kind
+	display.tooltip_text = "同名小怪按各自编号的权重和数值出场。"
 	display.text_changed.connect(_set_monster_name.bind(row_index))
-	grid.add_child(display)
+	identity.add_child(display)
 	var picker := EditorResourcePicker.new()
 	picker.name = "Atlas%d" % row_index
 	picker.custom_minimum_size.x = 222

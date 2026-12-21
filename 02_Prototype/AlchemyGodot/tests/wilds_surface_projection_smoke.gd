@@ -55,10 +55,9 @@ func run() -> void:
 		return
 	field.player.position = point
 	var enemy = field.add_enemy_at(field.enemy_config.row_for_kind(0),point+Vector2.LEFT*55.0).body
-	enemy.aim = Vector2.RIGHT
-	enemy.locked_target = point
-	enemy.state = enemy.State.WINDUP
+	enemy.begin_windup(field.player.global_position)
 	enemy.remaining = enemy.windup_length()*0.24
+	enemy.update_art()
 	enemy.queue_redraw()
 	field.hd_view._process(0)
 	var foot: Vector3 = world.world_at(point) + Vector3.UP*field.surface_height_px(point)*world.UNITS_PER_PIXEL

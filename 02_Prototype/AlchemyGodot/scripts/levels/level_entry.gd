@@ -21,8 +21,8 @@ enum Kind { VILLAGE, NORMAL, BOSS }
 @export var enemy_config: Resource
 @export var spawn_position := Vector2(640, 430)
 @export_group("Boss 玩法")
-@export_enum("冲锋与扇射", "织网与落网", "孢子分区", "俯冲与转向", "冲锋与分区落击") var boss_style := 0
-@export var boss_name := "腐化之源"
+@export_enum("庄园主 · 召唤与收租", "织网与落网", "孢子分区", "俯冲与转向", "冲锋与分区落击") var boss_style := 0
+@export var boss_name := "庄园主"
 
 func validation_error() -> String:
 	if String(level_id).strip_edges().is_empty():

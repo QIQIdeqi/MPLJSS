@@ -705,8 +705,7 @@ func _support_damage_per_stack() -> float:
 
 
 func _pick_group_kind(roster: Array, role: String, slot: int) -> int:
-	# The capital's reserve wolves keep their regional moves. The bannerman
-	# holding the court fights on foot and does not dash away from the plaza.
+	# The capital's leader retains its original row for regional stat scaling.
 	if role=="elite" and kind==C.Kind.EMPOWERED and _is_major() and field.level_id==&"capital_05":
 		return int(roster[0])
 	return super._pick_group_kind(roster,role,slot)
@@ -724,8 +723,7 @@ func _configure_event_member(entry: Dictionary, row: Resource, member_role: Stri
 		var ordinary_field_stats: Dictionary = field.enemy_config.ordinary_stats_for(row, field.level)
 		common_hp = float(ordinary_field_stats.hp) * WILDS_PRESSURE.common_hp_scale(row.kind, field.level, false)
 		entry.hp = EVENT_ELITE.health(float(ordinary_event_stats.hp), common_hp, kind == C.Kind.EMPOWERED)
-		# Keep the nearest comparator honest: a normal Wilds skeleton at
-		# this rank, not the easier campaign or the raw resource numbers.
+		# Scale against the same ordinary Wilds row before switching to calf actions.
 		var common_attack := float(ordinary_field_stats.damage_multiplier) * WILDS_PRESSURE.ordinary_attack_scale(field.level)
 		entry.body.configure_difficulty(common_attack, entry.body.speed_multiplier)
 		entry.body.configure_event_elite(EVENT_ELITE.BODY_SCALE, EVENT_ELITE.ATTACK_FACTOR)

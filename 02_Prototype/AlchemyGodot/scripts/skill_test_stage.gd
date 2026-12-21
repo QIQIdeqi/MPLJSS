@@ -33,7 +33,7 @@ const BUILD_PRESETS := {
 const DUMMY := preload("res://scripts/skill_test_dummy.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 const RUNE_CATALOG := preload("res://scripts/alchemy/workshop_catalog.gd")
-const PURSUER_ART := preload("res://art/enemies/slime.png")
+const PURSUER_ART := preload("res://art/field_fauna/radish/move.png")
 const RUNE_EXAMPLES := {
 	"burst": ["sk_thunder_salt"], "bounce": ["sk_spirit_gel"], "pierce": ["sk_soul_needle"],
 	"split": ["sk_copper_stamp"],
@@ -970,13 +970,15 @@ func _advance_test_pursuit(delta: float) -> void:
 	var stop_distance := 12.0 if family_preset == SKILLS.ATTRIBUTE_CRYSTAL_CORE else _pursuit_stop_distance
 	for entry in _test_pursuers:
 		var body: FIELD_ENEMY = entry.body
+		body.velocity = Vector2.ZERO
 		var destination: Vector2 = quality_battle.runes.enemy_goal(entry,player.position) if quality_battle else player.position
 		if float(entry.get("root_left", 0.0)) <= 0.0 and float(entry.get("freeze_left", 0.0)) <= 0.0 and not crystal_recipes.holds(entry) and not independent_field.is_rewinding(entry) and body.position.distance_squared_to(destination) > stop_distance * stop_distance:
 			var speed_scale: float = FAMILY_HITS.walk_scale(entry)
 			if quality_battle:
 				speed_scale = minf(speed_scale,quality_battle.runes.enemy_speed_scale(entry,speed_scale))
 			var target := body.position.move_toward(destination, 96.0 * delta * speed_scale)
-			body.facing = body.direction_row(body.position.direction_to(target))
+			body.velocity = body.position.direction_to(target) * 96.0 * speed_scale
+			body.face_direction(body.velocity)
 			body.position = _clip_combo_walk(body.position, target)
 			body.motion_time += delta
 		body.hurt_left = maxf(0.0, body.hurt_left - delta)

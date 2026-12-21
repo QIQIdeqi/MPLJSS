@@ -28,6 +28,17 @@ func _bind_test_profile(scene, path: String) -> void:
 			scene.profile_store.save_path = path
 	, CONNECT_ONE_SHOT)
 
+func _advance_opening_spawns(field) -> bool:
+	# V5 schedules its first wave after arrival. Advance only the spawn system
+	# so automatic attacks and resonance still start at zero in these checks.
+	for frame in 180:
+		if not field.enemies.is_empty():
+			break
+		field._advance_ordinary_spawns(1.0 / 60.0)
+	var ready: bool = not field.enemies.is_empty() and is_instance_valid(field.enemies[0].body) and field.enemies[0].hp > 0.0
+	check(ready, "第一关进入区域后三秒内生成可交战的开场敌人")
+	return ready
+
 func _run() -> void:
 	var path := "user://quality_flow_%d.cfg" % Time.get_ticks_usec()
 	var file := ConfigFile.new()
@@ -60,8 +71,11 @@ func _run() -> void:
 	check(build.active == BUILD, "开局立即启用所带五招")
 	check(field.alchemy_system.skills.runtimes.size() == BUILD.size(), "实装技能数与编成一致")
 	var fifth = field.alchemy_system.skills.runtime_for(BUILD[4])
-	if fifth == null or field.alchemy_system.skills.runtime_for(BUILD[0]) == null or field.enemies.is_empty():
-		check(false, "第一关需要首末槽技能及开场敌人，当前编成为 %s" % [build.active])
+	if fifth == null or field.alchemy_system.skills.runtime_for(BUILD[0]) == null:
+		check(false, "第一关需要首末槽技能，当前编成为 %s" % [build.active])
+		_finish()
+		return
+	if not _advance_opening_spawns(field):
 		_finish()
 		return
 	check(runes.pending_count() == 0, "开局无升级奖励")
@@ -204,6 +218,7 @@ func _run() -> void:
 		_finish()
 		return
 	check(is_equal_approx(float(recovered.boss.entry.hp), 83.0) and recovered.player.position == saved_position, "恢复首领血量与玩家位置")
+	check(recovered.boss.manor != null and recovered.boss.display_name == "庄园主", "格雷弗德外围续局仍由庄园主迎战")
 	check(recovered.critical_hits.capture() == crit_saved, "读盘续局后暴击序列从上一次判定继续")
 	check(recovered.quality_battle.runes.current_offers() == pending and recovered.quality_battle.runes.pending_count() == 4, "读盘候选与收据一致")
 	check(recovered.profile_store.quality_skill_stock() == {SPARE:1} and recovered.quality_battle.active == BUILD, "续局从检查点恢复已携带技能，仓库不再扣份")
@@ -229,8 +244,10 @@ func _run() -> void:
 		check(false, "返回正式村庄")
 		_finish()
 		return
-	check(village_after.profile_store.quality_loadout().is_empty() and village_after.profile_store.quality_skill_stock() == {SPARE:1}, "胜利返村只剩未携带的成品")
-	_check_wilds(village_after, path)
+	var retained := {SPARE:1, BUILD[0]:1, BUILD[1]:1}
+	check(village_after.profile_store.quality_loadout().is_empty() and village_after.profile_store.quality_skill_stock() == retained,
+		"五槽进首领房结算，前两槽各留样一次，未携带的成品仍在仓库")
+	_check_wilds(village_after, path, retained)
 	_finish()
 
 func _claim_queue(field, count: int) -> void:
@@ -250,14 +267,15 @@ func _claim_queue(field, count: int) -> void:
 		check(runes.receipts.has(key) and runes.pending_count() == left - 1, "只结算当前一枚")
 		check(paused == (left > 1) and panel.visible == paused, "只在最后一份入袋后恢复战斗")
 
-func _check_wilds(town, path: String) -> void:
+func _check_wilds(town, path: String, retained: Dictionary) -> void:
 	town.on_entry_confirmed(&"greyford_wilds", [])
 	var wilds = current_scene
 	if wilds == town or wilds.level_id != &"greyford_wilds":
 		check(false, "进入无垠边野")
 		return
 	wilds.set_physics_process(false)
-	check(wilds.quality_battle.planned.is_empty() and wilds.alchemy_system.skills.runtimes.is_empty() and wilds.profile_store.quality_skill_stock() == {SPARE:1}, "空编成可出战，上局技能不会重现")
+	check(wilds.quality_battle.planned.is_empty() and wilds.alchemy_system.skills.runtimes.is_empty() and wilds.profile_store.quality_skill_stock() == retained,
+		"空编成可出战，仓库留样不会自动装入下局")
 	var gate := {}
 	for x in range(3, 10):
 		var key := Vector2i(x, 2)
@@ -288,6 +306,7 @@ func _check_wilds(town, path: String) -> void:
 		check(false, "无垠边野回到原首领战")
 		return
 	check(resumed.arena_gate.id == gate.id and resumed.boss.entry.hp == 61, "无垠边野恢复正确的门和首领血量")
+	check(resumed.boss.manor != null and resumed.boss.display_name == "庄园主", "从无垠边野的门续局仍由庄园主迎战")
 	check(resumed.quality_battle.runes.current_offers() == offers, "无垠边野恢复符文候选")
 	resumed.boss.preparation = 0.0
 	resumed._physics_process(0.016)
@@ -301,6 +320,24 @@ func _check_wilds(town, path: String) -> void:
 	if current_scene == resumed or current_scene.combat:
 		check(false, "无垠边野胜利后回到正式村庄")
 		return
+	# Spend the two reclaimed bottles through a real departure. Two slots and
+	# an immediate retreat do not qualify for another sample.
+	var home = current_scene
+	check(home.profile_store.quality_skill_stock() == retained, "空编成边野胜利不增减任何成品")
+	var samples := BUILD.slice(0, 2)
+	check(home.profile_store.set_quality_loadout(samples), "前两槽留样可再次装配")
+	home.on_entry_confirmed(&"greyford_01", [])
+	var outing = current_scene
+	if outing == home or not outing.combat:
+		check(false, "携带两份留样进入第一关")
+		return
+	outing.set_physics_process(false)
+	check(outing.quality_battle.active == samples and outing.profile_store.quality_skill_stock() == {SPARE:1}, "仅消耗两份留样")
+	outing.leave_run(false)
+	if current_scene == outing or current_scene.combat:
+		check(false, "携带留样撤离后返回村庄")
+		return
+	check(current_scene.profile_store.quality_skill_stock() == {SPARE:1}, "两槽直接撤离不再返还留样")
 	check(current_scene.profile_store.set_quality_loadout([SPARE]), "给下一局装入最后一份仓库余量")
 	var previous = current_scene
 	previous.save.set_value("village", "coins", 100)
@@ -328,6 +365,8 @@ func _check_wilds(town, path: String) -> void:
 		return
 	empty.set_physics_process(false)
 	check(empty.quality_battle.planned.is_empty() and empty.alchemy_system.skills.runtimes.is_empty(), "空库存重开没有赠送技能")
+	if not _advance_opening_spawns(empty):
+		return
 	var target: Dictionary = empty.enemies[0]
 	empty.player.position = target.body.position
 	empty.until_attack = 0

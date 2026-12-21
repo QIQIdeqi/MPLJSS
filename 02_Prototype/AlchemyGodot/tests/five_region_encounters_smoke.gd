@@ -23,7 +23,7 @@ func run() -> void:
 		quit(1)
 		return
 	check(catalog.validation_errors().is_empty(), "catalog including Wilds validates")
-	check(catalog.selectable_levels().filter(func(e): return not e.uses_scene_layout).size() == 5, "five original regions selectable from village")
+	check(catalog.selectable_levels().filter(func(e): return not e.boss_level_id.is_empty()).size() == 5, "five original Boss-linked regions selectable from village")
 	var seen_layouts := {}
 	var seen_waves := {}
 	for index in IDS.size():
@@ -62,15 +62,12 @@ func run() -> void:
 		root.add_child(boss)
 		boss.setup(actors, true, boss_definition.layout.playable_bounds(), index, boss_definition.boss_name)
 		check(boss.display_name == boss_definition.boss_name and boss.entry.hp == boss.max_hp, IDS[index] + " configured Boss title and health")
-		boss.target = Vector2(640, 430)
-		boss.fire()
-		check(not boss.shots.is_empty() if index in [0, 1] else (not boss.zones.is_empty() if index in [2, 4] else boss.phase == boss.Phase.AIM_DASH), IDS[index] + " expected attack family")
-		if index == 1:
-			check(boss.zones.size() == 1, "web Boss adds delayed landing web")
-		if index == 2:
-			check(boss.zones.size() == 5, "spore Boss leaves one of six positions open")
-		if index == 4:
-			check(boss.zones.size() == 2, "capital Boss leaves one of three sectors open")
+		if index == 0:
+			check(boss.display_name == "庄园主" and boss.manor != null and boss.manor.action == "lord",
+				"Greyford starts with the manor lord's summon")
+		else:
+			check(boss.manor == null, IDS[index] + " retains its independent attack pattern")
+			_check_pattern(boss, actors, index)
 		boss.sound.stop()
 		boss.sound.stream = null
 		boss.free()
@@ -81,3 +78,35 @@ func run() -> void:
 	await create_timer(0.25).timeout
 	print(JSON.stringify({"suite":"five_region_encounters", "checks":checks, "failures":failures}))
 	quit(0 if failures.is_empty() else 1)
+
+func _check_pattern(boss: BOSS, actors: Node2D, index: int) -> void:
+	var player := CharacterBody2D.new()
+	actors.add_child(player)
+	player.position = Vector2(640, 430)
+	boss.target = player.position
+	boss.preparation = 0.0
+	var miss := func(_amount: float, _aim: Vector2) -> bool: return false
+	var quiet := func(_at: Vector2, _tint: Color) -> void: pass
+	match index:
+		1:
+			boss.elapsed = 1.24
+			boss.advance(1.0 / 60.0, player, miss, quiet)
+			check(boss.shots.size() == 5 and boss.phase == BOSS.Phase.SECOND_FAN, "web Boss fires the first five-shot fan")
+			check(boss.zones.size() == 1, "web Boss adds delayed landing web")
+			boss.elapsed = 0.79
+			boss.advance(1.0 / 60.0, player, miss, quiet)
+			check(boss.wave == 2 and boss.shots.size() == 10 and boss.phase == BOSS.Phase.RECOVER, "second five-shot fan before recovery")
+		2:
+			boss.fire()
+			check(boss.zones.size() == 5, "spore Boss leaves one of six positions open")
+		3:
+			check(boss.phase == BOSS.Phase.AIM_DASH, "pilgrimage Boss opens with a dive")
+		4:
+			boss.elapsed = 0.61
+			boss.advance(1.0 / 60.0, player, miss, quiet)
+			check(boss.locked and not boss.windup_snapshot().is_empty(), "capital Boss locks its dash")
+			boss.elapsed = 0.99
+			boss.advance(1.0 / 60.0, player, miss, quiet)
+			check(boss.phase == BOSS.Phase.DASH, "capital Boss starts its dash")
+			boss.fire()
+			check(boss.zones.size() == 2, "capital Boss leaves one of three sectors open")

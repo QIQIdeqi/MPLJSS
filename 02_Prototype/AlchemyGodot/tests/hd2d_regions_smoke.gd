@@ -15,6 +15,7 @@ const LAYOUT := preload("res://scripts/level_layout.gd")
 const STREAM := preload("res://scripts/infinite_field_layout.gd")
 const TERRAIN := preload("res://scripts/expedition_rebuild/terrain_chunk_v5.gd")
 const V5 := preload("res://scripts/expedition_rebuild/scenery_v5.gd")
+const GRANARY := preload("res://scripts/hd2d/abandoned_granary.gd")
 const UNIT := 0.01
 
 class Stage extends Node3D:
@@ -52,7 +53,7 @@ func _run() -> void:
 		if entry.layout is PRESET:
 			_battle(entry)
 			count += 1
-	check(completed == count and count == 2 * CATALOG.THEMES.size(), "normal and Boss layout per theme")
+	check(completed == count and count == 2 * CATALOG.THEMES.size() + 1, "normal and Boss layout per theme plus patrol")
 	if ART.enabled():
 		_extras()
 		check(chambers == 3, "all hunter chamber identities exercised")
@@ -66,7 +67,7 @@ func _run() -> void:
 			for entry: ENTRY in LEVELS.entries:
 				if entry.layout is PRESET and entry.layout.infinite:
 					_battle(entry,terrain_seed)
-			check(completed == before + CATALOG.THEMES.size(), "infinite maps at seed %d" % terrain_seed)
+			check(completed == before + CATALOG.THEMES.size() + 1, "infinite maps including patrol at seed %d" % terrain_seed)
 			v5_done = false
 			_wilds(terrain_seed,true)
 			check(v5_done, "wilderness at seed %d" % terrain_seed)
@@ -82,6 +83,9 @@ func _battle(entry: ENTRY, terrain_seed := -1) -> void:
 	var label := String(entry.level_id)
 	var theme := CATALOG.theme_for(preset)
 	check(CATALOG.THEMES.has(String(preset.theme_id)), label + " has a mapped theme")
+	if entry.level_id == &"greyford_01_boss":
+		_granary(entry)
+		return
 	for brush in preset.palette:
 		if brush.ground:
 			check(CATALOG.ground_weights(brush.texture, 0).a == 0, label + " known surface " + brush.display_name)
@@ -158,6 +162,44 @@ func _battle(entry: ENTRY, terrain_seed := -1) -> void:
 	for sprite in sources:
 		sprite.free()
 	land.free()
+	completed += 1
+
+
+func _granary(entry: ENTRY) -> void:
+	var preset := entry.layout as PRESET
+	var data := LAYOUT.build(preset, preset.preview_seed, PRESET.MAP_BOUNDS, entry.spawn_position)
+	if not check(data.error == "" and data.tiles.size() == 1 and data.props.is_empty(), "granary uses a single unobstructed floor"):
+		return
+	var tile: Dictionary = data.tiles.front()
+	check(tile.rect == PRESET.MAP_BOUNDS and CATALOG.ground_weights(tile.texture, 0) == Color(0, 1, 0, 0),
+			"granary editor layout uses the shared dirt brush")
+	check(not tile.grass and tile.surface == &"dirt", "granary floor has no meadow and uses dirt footsteps")
+	var before := hash(data)
+	var floor_mesh := GRANARY.new()
+	root.add_child(floor_mesh)
+	var room := preset.playable_bounds()
+	floor_mesh.configure(room, UNIT)
+	var mat := floor_mesh.material_override as ShaderMaterial
+	check(floor_mesh.mesh is ArrayMesh and floor_mesh.get_aabb().size.y > 1.0 and mat != null and mat.shader == GRANARY.INK,
+			"granary has a single lit relief mesh for the court and hills")
+	for id in ["regions/granary", "regions/granary_mill", "regions/cart", "regions/hay", "common/fence"]:
+		var model := PROPS.VOX.mesh(id)
+		check(_has_model(floor_mesh, id) and model.get_surface_count() == 1 and model.has_meta("solid_cells"),
+				"granary uses baked voxel geometry for " + id)
+	var barn := floor_mesh.get_node("granary") as MeshInstance3D
+	var box := barn.transform * barn.get_aabb()
+	check(box.size.z > 2.0 and box.end.z < -room.size.y * UNIT * 0.5 and barn.material_override == PROPS.VOX.material(),
+			"barn and its overhang occupy real depth behind the north edge")
+	check(floor_mesh.projection.mesh_groups.size() > 0 and floor_mesh.projection.mesh_groups.all(
+			func(group): return group.has_voxels()), "front rails and lamps use solid occlusion")
+	check(floor_mesh.find_children("*", "CollisionObject3D", true, false).is_empty()
+			and floor_mesh.find_children("*", "Sprite3D", true, false).is_empty(),
+			"granary scenery adds no colliders or image cards")
+	check(Vector2(floor_mesh.position.x, floor_mesh.position.z).is_equal_approx(room.get_center() * UNIT)
+			and mat != null and mat.get_shader_parameter("half_room").is_equal_approx(room.size * UNIT * 0.5),
+			"granary projection matches playable bounds")
+	check(hash(data) == before, "granary rendering preserves the layout")
+	floor_mesh.free()
 	completed += 1
 
 

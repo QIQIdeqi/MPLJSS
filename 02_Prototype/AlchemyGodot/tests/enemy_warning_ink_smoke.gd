@@ -67,10 +67,13 @@ func run() -> void:
 			var row = field.enemy_config.row_for_kind(k)
 			var entry: Dictionary = field.add_enemy_at(row,at+offsets[k])
 			var enemy: ENEMY = entry.body
-			enemy.aim = enemy.position.direction_to(at)
-			enemy.locked_target = field.player.global_position
-			enemy.state = ENEMY.State.WINDUP
+			if k == 4:
+				enemy.begin_windup(field.player.global_position)
+				check(enemy.windup_snapshot().is_empty(), "contact-only radish has no warning")
+				enemy.set_farm_elite()
+			enemy.begin_windup(field.player.global_position)
 			enemy.remaining = enemy.windup_length()*0.24
+			enemy.update_art()
 			enemy.queue_redraw()
 			samples.append(enemy)
 			check(not enemy.windup_snapshot().is_empty(),"active "+str(k))
@@ -83,24 +86,53 @@ func run() -> void:
 	field._enter_chamber({"id":"test_rift","key":field.active_key,"style":0,"position":at,"label":"首领"})
 	var boss: BOSS = field.boss
 	boss.preparation = 0.0
-	boss.aim = Vector2.DOWN
-	boss.elapsed = 0.84
-	boss.locked = true
-	boss.queue_redraw()
-	check(is_equal_approx(float(boss.windup_snapshot().remaining),0.16),"dash countdown")
-	await shot("dash")
-	boss.phase = BOSS.Phase.AIM_FAN
-	boss.elapsed = 1.04
-	boss.add_zone(boss.body.position+Vector2(-158,184),63,1.2,2.0)
-	boss.zones[0].remaining = 2.35
-	boss.queue_redraw()
-	check(is_equal_approx(float(boss.zones[0].warning),1.2),"zone warning duration")
-	await shot("fan")
+	for i in 55:
+		boss.advance(1.0/60.0, field.player, field.hurt.bind(boss.body), field.burst)
+	var warning := boss.windup_snapshot()
+	check(boss.manor != null and boss.manor.action == "lord" and not warning.is_empty(), "Wilds opening summon telegraph")
+	boss.advance(1.0/60.0, field.player, field.hurt.bind(boss.body), field.burst)
+	var later := boss.windup_snapshot()
+	check(not warning.is_empty() and not later.is_empty() and later.token == warning.token
+		and is_equal_approx(float(warning.remaining)-float(later.remaining), 1.0/60.0), "summon countdown follows combat time")
+	await shot("granary")
 	if capture and is_instance_valid(field.hd_view):
-		check(field.hd_view.world_view.ground_effect_overlay.position.is_equal_approx(
-			field.hd_view.world_view.world_at(field.player.position)+Vector3.UP*0.035),"ground capture follows player across chamber")
+		var world = field.hd_view.world_view
+		var overlay: MeshInstance3D = world.ground_effect_overlay
+		check(world.granary != null and overlay.position.is_equal_approx(world.world_at(field._rift_arena.get_center())+Vector3.UP*0.035),
+			"ground warnings stay centered on the granary")
+		check((overlay.mesh as QuadMesh).size.x >= field._rift_arena.size.x * world.UNITS_PER_PIXEL
+			and (overlay.mesh as QuadMesh).size.y >= field._rift_arena.size.y * world.UNITS_PER_PIXEL,
+			"warning surface covers both ends of the chamber")
 	field.queue_free()
 	await process_frame
+	await _check_attack("capital_05_boss", true)
+	await _check_attack("trade_road_02_boss", false)
 	await process_frame
 	print("WARNING_INK ",total-failures,"/",total)
 	quit(int(failures != 0))
+
+func _check_attack(id: String, dash: bool) -> void:
+	var field := (load("res://scenes/levels/%s.tscn" % id) as PackedScene).instantiate()
+	field.save_path = ""
+	root.add_child(field)
+	current_scene = field
+	field.set_physics_process(false)
+	field.player.set_physics_process(false)
+	var boss: BOSS = field.boss
+	boss.preparation = 0.0
+	boss.aim = Vector2.DOWN
+	boss.locked = true
+	if dash:
+		boss.phase = BOSS.Phase.AIM_DASH
+		boss.elapsed = 0.84
+		check(is_equal_approx(float(boss.windup_snapshot().remaining),0.16),"dash countdown")
+	else:
+		boss.phase = BOSS.Phase.AIM_FAN
+		boss.elapsed = 1.04
+		boss.add_zone(boss.body.position+Vector2(-158,184),63,1.2,2.0)
+		boss.zones[0].remaining = 2.35
+		check(is_equal_approx(float(boss.zones[0].warning),1.2),"zone warning duration")
+	boss.queue_redraw()
+	await shot("dash" if dash else "fan")
+	field.queue_free()
+	await process_frame

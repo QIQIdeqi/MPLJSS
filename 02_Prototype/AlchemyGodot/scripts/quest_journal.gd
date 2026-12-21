@@ -47,7 +47,8 @@ func open():
 		page.set_process_input(false)
 	reading=true
 	get_tree().paused=true
-	var place:String=field.level_catalog.find_level(field.level_id).display_name
+	var region:StringName=&"greyford_wilds" if field.level_id==&"greyford_wilds_lab" else field.level_id
+	var place:String="废弃粮仓" if _in_granary() else field.level_catalog.find_level(region).display_name
 	var task:Dictionary=field._town_task_definition() if not field.combat else _field_task()
 	page.begin(self,"journal","莉莉塔的手记   /   "+place,task.get("title","自由探索"))
 	line(task.get("description","可从东侧雾门出发。"),127,20,56,page.PAPER)
@@ -134,7 +135,12 @@ func _next(id:String) -> String:
 		"spring": return "进格雷弗德外围后看雾泉方位，处理泉水后回广场找村民。"
 	return "到东侧雾门按 %s 选关。可以另选目的地。"%Keys.label("interact")
 
+func _in_granary() -> bool:
+	return field.combat and is_instance_valid(field.boss) and field.boss.manor != null
+
 func _field_task() -> Dictionary:
+	if _in_granary():
+		return {"title":"击败庄园主","description":"先清掉稻草人。庄园主抡起长杖时，按 %s 闪出扇形范围。"%Keys.label("dodge"),"next":"胜利后走进回村门结算。"}
 	var g=field.quality_gathering
 	if g and g.patrol:
 		return {"title":"队长和小队在哪儿？","description":" · ".join(g.route.text.split("\n").slice(0,2)),"next":"先找哨兵，查验三处路标。赶到呼救处击退魔物，救出队长。"}
@@ -162,7 +168,7 @@ func _field_task() -> Dictionary:
 			follow="按 %s 查看地图。带石样进门，生命至少恢复到 65%%。按 %s 撤离。"%[Keys.label("world_map"),Keys.label("herb_return")]
 		else:
 			follow="取样后本局只需完成 %d 处事件。没有样本则需 2–5 处。"%field.road_goal()
-	if field.level_id==&"greyford_wilds": follow="自由探索，击败任意首领即可结算。"
+	if field.level_id in [&"greyford_wilds",&"greyford_wilds_lab"]: follow="从任意首领门进入废弃粮仓，击败庄园主即可结算。"
 	return {"title":"商路调查" if g and g.road else "野外探索","description":route,"next":follow}
 
 func _formula() -> Array:

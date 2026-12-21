@@ -4,6 +4,7 @@ const SCENE := "res://scenes/levels/greyford_wilds.tscn"
 const C := preload("res://scripts/world_events/catalog.gd")
 const GEN := preload("res://scripts/expedition_rebuild/terrain_chunk_v5.gd")
 const ENEMY := preload("res://scripts/field_enemy.gd")
+const FAUNA := preload("res://scripts/field_fauna_art.gd")
 const CURVE := preload("res://scripts/expedition_rebuild/pressure_v5.gd")
 const ELITE := preload("res://scripts/expedition_rebuild/event_elite_v5.gd")
 const LEGACY := preload("res://scripts/world_events/runtime.gd")
@@ -103,6 +104,15 @@ func run() -> void:
 	print("WILDS EVENT ELITES %d/%d" % [checks - failures, checks])
 	quit(0 if failures == 0 else 1)
 
+# Ordinary units and the calf have different frame margins. Recover each
+# authored foot pivot in the rig's space, including the mirrored pose.
+func card_feet(card: Sprite3D, species: int) -> Vector3:
+	var anchor: Vector2 = FAUNA.OFFSETS[species]
+	if card.flip_h:
+		anchor.x = -anchor.x
+	var foot := Vector3(card.offset.x - anchor.x, card.offset.y + anchor.y, 0.0)
+	return card.transform * (foot * card.pixel_size)
+
 func exercise(leader: Dictionary, label: String) -> void:
 	var body: ENEMY = leader.body
 	var at := body.position
@@ -126,8 +136,11 @@ func exercise(leader: Dictionary, label: String) -> void:
 	var cards: Dictionary[int, bool] = {}
 	var large_card: Sprite3D = hd_rig.update_card(body.art, at, cards)
 	var normal_card: Sprite3D = hd_rig.update_card(baseline.art, at, cards)
-	check(is_equal_approx(large_card.pixel_size, normal_card.pixel_size * 3.0)
-		and large_card.position == normal_card.position and large_card.offset.is_equal_approx(normal_card.offset),
+	var ground: Vector3 = hd_rig.surface_at(at)
+	check(body.species == FAUNA.Species.CALF and large_card.centered and normal_card.centered
+		and is_equal_approx(large_card.pixel_size, normal_card.pixel_size * 3.0)
+		and card_feet(large_card, body.species).is_equal_approx(ground)
+		and card_feet(normal_card, baseline.species).is_equal_approx(ground),
 		label + " production HD billboard has 3× size and the same world-space base anchor")
 	hd_rig.free()
 	check(leader.event_hit_radius == 27.0 and leader.event_foot_radius == 27.0 and body.footprint_radius() == 27.0

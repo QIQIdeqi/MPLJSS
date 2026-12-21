@@ -141,7 +141,7 @@ func _badge(id: StringName) -> String:
 	if id==&"patrol_c02": return "寻找队长"
 	if id == &"greyford_01":
 		if _first_route:
-			return "追查腐化之源" if profile and profile.save.get_value("trial","foraged",false) else "采集草药"
+			return "击败庄园主" if profile and profile.save.get_value("trial","foraged",false) else "采集草药"
 		if _spring_available:
 			return "可选 · 查验雾泉"
 	if String(id)==_mission.get("level",""):
@@ -248,9 +248,9 @@ func _refresh_selection() -> void:
 	if entry:
 		match selected_level:
 			&"greyford_wilds":
-				destination_description.text = "向外探索，击败任意首领即可结算。"
+				destination_description.text = "从任意首领门进入废弃粮仓，击败庄园主即可结算。"
 			&"greyford_01":
-				destination_description.text = "完成世界事件，开启通往「腐化之源」的传送阵。"
+				destination_description.text = "完成世界事件，开启通往废弃粮仓的传送阵。\n建议先清掉稻草人，再对付庄园主。"
 			_:
 				var intro: String = entry.description.get_slice("。",0)
 				destination_description.text = intro + "。完成世界事件，开启首领传送阵。"
@@ -297,7 +297,7 @@ func _update_footer() -> void:
 		var route := "前往%s" % destination_title.text
 		if skill_page.missing.is_empty():
 			var badge := _badge(selected_level)
-			route += "　"+(badge if badge else ("击败任意首领即可结算" if selected_level == &"greyford_wilds" else "完成世界事件，开启首领传送阵"))
+			route += "　"+(badge if badge else ("任选首领门，击败庄园主即可结算" if selected_level == &"greyford_wilds" else "完成世界事件，开启首领传送阵"))
 		if not skill_page.missing.is_empty():
 			route += "　缺货，已移出本次编成：" + "、".join(skill_page.missing)
 		var pairs:=PAIRS.pair_summary(skill_page.draft)

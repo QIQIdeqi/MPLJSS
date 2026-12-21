@@ -54,6 +54,12 @@ func _run() -> void:
 	await _warnings()
 	await _release()
 	await _load("res://scenes/levels/greyford_01_boss.tscn")
+	await _granary()
+	await _release()
+	await _load("res://scenes/levels/capital_05_boss.tscn")
+	await _boss_dash()
+	await _release()
+	await _load("res://scenes/levels/trade_road_02_boss.tscn")
 	await _boss()
 	await _release()
 	# The audio device consumes real seconds even with --fixed-fps. Allow
@@ -62,7 +68,7 @@ func _run() -> void:
 	while Time.get_ticks_msec() < drain_until:
 		await process_frame
 	print("HD2D COMBAT review hd=", ATLAS.ART.enabled()," shots=",shots," checks=",checks," failures=",failures)
-	quit(int(failures > 0 or shots < 15))
+	quit(int(failures > 0 or shots < 16))
 
 
 func _quality(index: int) -> void:
@@ -227,10 +233,9 @@ func _warnings() -> void:
 			if k == kinds[0]:
 				entry.elite = true
 				enemy.configure_event_elite(1.22,1.0)
-			enemy.aim = enemy.position.direction_to(at)
-			enemy.locked_target = field.player.global_position
-			enemy.state = ENEMY.State.WINDUP
+			enemy.begin_windup(field.player.global_position)
 			enemy.remaining = enemy.windup_length() * 0.24
+			enemy.update_art()
 			enemy.queue_redraw()
 			bodies.append(enemy)
 		var snapshot := bodies[0].windup_snapshot()
@@ -245,7 +250,19 @@ func _warnings() -> void:
 		_sky(4.0,WEATHER.Kind.SNOW)
 
 
-func _boss() -> void:
+func _granary() -> void:
+	var boss: BOSS = field.boss
+	boss.preparation = 0.0
+	for i in 55:
+		boss.advance(STEP, field.player, field.hurt.bind(boss.body), field.burst)
+	var before := boss.windup_snapshot()
+	await _shot("11-granary")
+	_check(world.granary != null and world.granary.bounds == field.player.movement_bounds, "granary framing")
+	_check(boss.manor != null and boss.manor.action == "lord" and not before.is_empty()
+		and before == boss.windup_snapshot(), "manor summon telegraph survives a visual refresh")
+
+
+func _boss_dash() -> void:
 	var boss: BOSS = field.boss
 	boss.preparation = 0.0
 	boss.aim = Vector2.DOWN
@@ -256,6 +273,13 @@ func _boss() -> void:
 	var before := boss.windup_snapshot()
 	await _shot("12-dash")
 	_check(not before.is_empty() and before == boss.windup_snapshot(),"original dash countdown")
+
+
+func _boss() -> void:
+	var boss: BOSS = field.boss
+	boss.preparation = 0.0
+	boss.aim = Vector2.DOWN
+	boss.locked = true
 	_sky(38.0, WEATHER.Kind.RAIN)
 	boss.phase = BOSS.Phase.AIM_FAN
 	boss.elapsed = 1.03

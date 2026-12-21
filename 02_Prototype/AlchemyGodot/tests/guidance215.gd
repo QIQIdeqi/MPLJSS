@@ -96,7 +96,7 @@ func run():
 	p.save.set_value("quality_skills","stock",{"sk_mist_flask":1,"sk_soul_needle":1})
 	entry.open()
 	await process_frame
-	check("腐化之源" in entry._badge(&"greyford_01") and "雾泉" in entry.destination_description.text,"main goal ahead of spring")
+	check("庄园主" in entry._badge(&"greyford_01") and "雾泉" in entry.destination_description.text,"main goal ahead of spring")
 	tap(KEY_ENTER)
 	await process_frame
 	await process_frame

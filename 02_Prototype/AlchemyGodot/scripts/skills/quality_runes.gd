@@ -364,7 +364,8 @@ func _queue_kill(host: String, serial: int, e: Dictionary, before: float, actual
 		return
 	var w := wave(serial)
 	var tier := rank(host,"gild",serial)
-	if tier>0 and not w.root.get("paid",false) and _uid(host,"gild")==casts[serial].gild.uid:
+	# A summoned target can start a chase without spending the cast's gild payout.
+	if tier>0 and not e.get("summoned",false) and not w.root.get("paid",false) and _uid(host,"gild")==casts[serial].gild.uid:
 		_pay_reward(host,tier,e,serial)
 		w.root.paid = true
 	if claim_kill_chain(host,serial,before,actual):
@@ -390,7 +391,7 @@ func _dispatch_chases() -> void:
 				field.alchemy_system.skills._kill_repeats.append({"runtime":rt,"family_cast":parent,"kill_chain":true})
 
 func _pay_reward(host: String, tier: int, enemy: Dictionary, serial: int) -> void:
-	if not is_instance_valid(field) or not field.has_method("add_pickup"):
+	if enemy.get("summoned",false) or not is_instance_valid(field) or not field.has_method("add_pickup"):
 		return
 	if enemy.get("boss",false):
 		if enemy.get("_qr_paid",false):

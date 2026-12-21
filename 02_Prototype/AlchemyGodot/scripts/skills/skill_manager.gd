@@ -248,14 +248,19 @@ func quality_move(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, of
 			stat_trigger(runtime, "push_distance", cast)
 	return moved
 
+func _slow_immune(enemy: Dictionary) -> bool:
+	if quality_mode and quality_runes != null:
+		return quality_runes.support.immune(enemy, true)
+	return enemy.get("slow_immune", false) or enemy.get("control_immune", false) or (quality_mode and enemy.get("boss", false))
+
 func quality_slow(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, fraction: float, seconds: float) -> void:
 	var cost := 10.0 * fraction
 	var power := float(runtime.value("power", 1.0)) if quality_mode else 1.0
 	var result := quality_amount(runtime, cast, seconds * power, cost, 1.0, "control_time")
 	if quality_mode and quality_runes != null:
 		quality_runes.support.status(quality_runes, runtime.skill_id, int(cast.get("serial", 0)), enemy, "slow", result.total, fraction)
-		if quality_runes.support.immune(enemy, true):
-			return
+	if quality_mode and _slow_immune(enemy):
+		return
 	var previous := float(enemy.get("slow_left", 0.0))
 	enemy.slow_left = maxf(previous, result.total)
 	enemy.slow_factor = minf(float(enemy.get("slow_factor", 1.0)) if previous > 0.0 else 1.0, 1.0 - fraction)
@@ -1345,7 +1350,7 @@ func _catch_mist(zone: Dictionary, enemies: Array) -> void:
 		if zone.finished:
 			return
 		# Immunity blocks control credit, not reagent contact. shared_hits still deduplicates split casts.
-		if not (enemy.get("slow_immune", false) or enemy.get("control_immune", false) or (quality_mode and enemy.get("boss", false))):
+		if not _slow_immune(enemy):
 			_zone_receipt(zone, sqrt(distance_sq), float(zone.duration) - float(zone.left))
 		if quality_mode and zone.runtime.skill_id == &"sk_mist_flask":
 			mist_contact.emit(enemy)

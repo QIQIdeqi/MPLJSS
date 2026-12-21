@@ -47,7 +47,7 @@ func run() -> void:
 	field.player.position = old_side
 	enc.sync_active_chunk(HOME)
 	var old_pulse: Dictionary = enc._groups[enc._pulse_ids[HOME]]
-	var ambient: Dictionary = enc._spawn(old_pulse, old_side, ENEMY.Kind.SLIME, false, false, 0)
+	var ambient: Dictionary = enc._spawn(old_pulse, old_side, ENEMY.Kind.SKELETON, false, false, 0)
 	var authored_id: String = enc._chunk_groups[HOME][0]
 	var authored: Dictionary = enc._groups[authored_id]
 	authored.state = "active"
@@ -55,7 +55,7 @@ func run() -> void:
 	var survivor: Dictionary = enc._spawn(authored, authored.center, ENEMY.Kind.SKELETON, false, false, 0)
 	survivor.hp = 3.25
 	var other: Dictionary = field.add_enemy_at(field.enemy_config.row_for_kind(ENEMY.Kind.SPIDER), old_side)
-	field.fire_web(field.actors.to_global(old_side), Vector2.RIGHT, ENEMY.Kind.SPIDER, 1.0, other.body)
+	field.fire_stone(field.actors.to_global(old_side), Vector2.RIGHT, ENEMY.Kind.SPIDER, 1.0, other.body)
 	var xp_before: int = field.xp
 	var kills_before: int = field.kills
 	var pickups_before: int = field.pickups.size()
@@ -72,16 +72,16 @@ func run() -> void:
 	enc.keep_combat_tiles(held_tiles)
 	check(HOME in held_tiles, "combat leases the terrain underneath live actors")
 	var distant := Vector2((east.bounds as Rect2).end.x - 180.0, new_side.y)
+	ambient.body.begin_windup(field.player.global_position)
+	other.body.begin_windup(field.player.global_position)
 	field.player.position = distant
-	ambient.body.state = ENEMY.State.WINDUP
-	other.body.state = ENEMY.State.WINDUP
 	other.body.remaining = .02
 	enc.advance(.50)
-	other.body.advance(.03, field.player.global_position, field.hurt.bind(other.body), field.fire_web.bind(other.body))
-	check(other.body.state == ENEMY.State.STRIKE and field.web_shots.size() == 2,
-		"outgoing spider still commits its actual attack and emits its projectile")
+	other.body.advance(.03, field.player.global_position, field.hurt.bind(other.body), field.fire_stone.bind(other.body))
+	check(other.body.state == ENEMY.State.STRIKE and field.web_shots.size() == 2 and field.web_shots[1].stone,
+		"outgoing bird still commits its actual attack and emits its stone")
 	other.body.advance(other.body.remaining + .02, field.player.global_position,
-		field.hurt.bind(other.body), field.fire_web.bind(other.body))
+		field.hurt.bind(other.body), field.fire_stone.bind(other.body))
 	check(other.body.state == ENEMY.State.RECOVER, "the same attack reaches its real recovery state")
 
 	enc.advance(.50)
@@ -89,9 +89,10 @@ func run() -> void:
 		"windup and recovery are preserved even after leaving pursuit range")
 	check(not field.enemies.has(survivor) and survivor.body.is_queued_for_deletion() and authored.state == "active",
 		"authored survivor leaves only after losing the player, without marking pack cleared")
-	ambient.body.state = ENEMY.State.CHASE
+	ambient.body.interrupt_windup(ambient.body.attack_token, .01)
+	ambient.body.advance(.02, field.player.global_position, field.hurt.bind(ambient.body), Callable())
 	other.body.advance(other.body.remaining + .02, field.player.global_position,
-		field.hurt.bind(other.body), field.fire_web.bind(other.body))
+		field.hurt.bind(other.body), field.fire_stone.bind(other.body))
 	enc.advance(.1)
 	check(field.enemies.has(ambient) and ambient.has("wilds_disengaged_at"),
 		"finished attacks transition into a short disengage grace")

@@ -7,6 +7,7 @@ const INK := Color("#2c190f")
 const ART := preload("res://scripts/hd2d/art_direction.gd")
 const F := preload("res://scripts/hd2d/folio.gd")
 const RELIEF := preload("res://scripts/hd2d/cartography/relief.gd")
+const GRANARY := preload("res://scripts/hd2d/abandoned_granary.gd")
 const CHART := preload("res://scripts/hd2d/cartography/atlas.gd")
 const LENS := preload("res://scripts/hd2d/cartography/field_chart.gd")
 const FRAME := Color("#815437")
@@ -115,7 +116,9 @@ func _register_active() -> void:
 			if chamber is Rect2 and chamber.has_area():
 				var solid := Image.create_empty(1,1,false,Image.FORMAT_RGBA8)
 				solid.fill(TERRAIN_TINTS.arena)
-				if ART.enabled():
+				if ART.enabled() and GRANARY.bounds_for(field).has_area():
+					solid = GRANARY.survey(chamber, chamber)
+				elif ART.enabled():
 					solid = RELIEF.court(chamber.size, int(arena.get("identity", 0)))
 				_arena_page = {"picture":ImageTexture.create_from_image(solid),"world":chamber,"label":String(arena.get("label","封闭试炼场"))}
 			else:
@@ -411,7 +414,7 @@ func _mark_survey(c: Control, at: Vector2, label: String, ink: Color, frame: Rec
 
 func hud_region() -> String:
 	if _in_arena:
-		return String(field.arena_gate.get("label", "首领试炼"))
+		return "废弃粮仓" if field.level_id in [&"greyford_wilds", &"greyford_wilds_lab"] else String(field.arena_gate.get("label", "首领试炼"))
 	var current: Dictionary = field.chunks.get(field.active_key,{})
 	return String(current.get("label","野外"))
 

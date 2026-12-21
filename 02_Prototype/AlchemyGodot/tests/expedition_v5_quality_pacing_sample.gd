@@ -251,7 +251,10 @@ func boss_walk(boss) -> void:
 	var lateral := toward.orthogonal() * boss_side
 	var gap := offset.length()
 	var move := toward if gap > 126.0 else -toward if gap < 68.0 else lateral
-	if boss.phase == boss.Phase.AIM_DASH and boss.locked:
+	var sweep: bool = boss.manor != null and boss.manor.action == "sweep"
+	if sweep and boss.locked:
+		move = -toward
+	elif boss.phase == boss.Phase.AIM_DASH and boss.locked:
 		move = boss.aim.orthogonal() * boss_side
 	for zone: Dictionary in boss.zones:
 		var d: Vector2 = p - zone.position
@@ -264,7 +267,7 @@ func boss_walk(boss) -> void:
 		step = choose_direction(p,toward.orthogonal() * boss_side)
 	hold(step)
 	var windup: Dictionary = boss.windup_snapshot()
-	if boss.phase == boss.Phase.AIM_DASH and not windup.is_empty() and gap < 210.0 and \
+	if (sweep or boss.phase == boss.Phase.AIM_DASH) and not windup.is_empty() and gap < 210.0 and \
 			boss.attack_token != dodge_token and float(windup.remaining) < .16 and field.player.has_dash_charge():
 		dodge_token = boss.attack_token
 		Input.action_press(&"dodge")

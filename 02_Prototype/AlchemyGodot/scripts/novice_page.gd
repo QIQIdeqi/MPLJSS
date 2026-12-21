@@ -354,7 +354,7 @@ func spring(g):
 		text_at(uses[i],250,15,MINT,x-119,238)
 		var b=button("Water"+str(i),jars[i],x-105,305,210,_treat.bind(["clear","pure","spark"][i]),i==0)
 		b.disabled=i==2 and not paired
-	text_at("取样后，双药反应可封住再战时的第二轮扇弹。Esc 暂离。",391,15,GOLD)
+	text_at("取样后，再战时触发双药反应，可打断庄园主的首次封垄。Esc 暂离。",391,15,GOLD)
 
 func _treat(method:String):
 	if resolved or not host.treat_water(method): return

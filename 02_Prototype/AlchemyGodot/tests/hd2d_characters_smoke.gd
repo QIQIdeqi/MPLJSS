@@ -106,6 +106,39 @@ func _check_lilita_art(source: Image) -> void:
 		_check(left.get_center().x < right.get_center().x, "Lilita alternates planted boots, row %d" % row)
 
 
+func _check_run(player) -> void:
+	var sheet: Image = player.RUN_SHEET.get_image()
+	var size := Vector2i(160,128)
+	_check(sheet.get_size() == Vector2i(1920,1280) and sheet.detect_alpha() == Image.ALPHA_BIT, "four pixel run cycles and six expression strips")
+	# Clear transparent importer padding before comparing the poses.
+	sheet.premultiply_alpha()
+	for facing in 4:
+		player.facing = facing
+		player.update_pose(player.Pose.IDLE,0.0)
+		for col in 12:
+			player.update_pose(player.Pose.WALK,0.0 if col == 0 else 1.0/30.0)
+			var rect := Rect2i(Vector2i(col,facing)*size,size)
+			var frame := sheet.get_region(rect)
+			var bounds := frame.get_used_rect()
+			_check(player.art.texture == player.RUN_SHEET and player.art.region_rect == Rect2(rect), "run %d/%d" % [facing,col])
+			_check(bounds.position.x > 0 and bounds.end.x < size.x and bounds.position.y > 0 and bounds.end.y <= 114,
+				"run frame clear of cell edges")
+			_check((bounds.end.y == 114) == (col % 6 >= 3), "airborne and planted half-steps %d/%d" % [facing,col])
+			for reaction in 2:
+				player.hurt_expression_time = player.HURT_EXPRESSION_STEP * (2 - reaction)
+				player._update_art()
+				var row: int = [[4,1,5,6],[7,1,8,9]][reaction][facing]
+				rect.position.y = row * size.y
+				_check(player.art.region_rect == Rect2(rect), "running reaction keeps direction and stride")
+				var hurt := sheet.get_region(rect)
+				var body := Rect2i(0,76,160,52)
+				_check(hurt.get_region(body).get_data() == frame.get_region(body).get_data(), "same clothes and boots on hit")
+				_check((hurt.get_data() == frame.get_data()) == (facing == player.Facing.UP), "only rear view hides the expression")
+			player.hurt_expression_time = 0.0
+		player.update_pose(player.Pose.DODGE,0.125)
+		_check(player.art.texture == player.SHEET and player.art.region_rect == Rect2(320,(facing+4)*112,160,112), "original dodge preserved")
+
+
 func _check_cast(hd: bool) -> void:
 	print("HD2D_CHARACTERS set=", "pixel" if hd else "classic")
 	_check(CAST.enabled() == hd, "correct set")
@@ -114,16 +147,9 @@ func _check_cast(hd: bool) -> void:
 	player.set_physics_process(false)
 	_check(player.art.texture == preload("res://art/lilita_motion/sprite_gen_sheet.png"), "original hero atlas")
 	_sheet(player.art.texture, Vector2i(160, 112), 6, 22, 106)
-	for facing in 4:
-		player.facing = facing
-		player.update_pose(player.Pose.WALK, 0.12)
-		player.hurt_expression_time = player.HURT_EXPRESSION_STEP * 2
-		player._update_art()
-		var row: int = player.HURT_ROWS.get(facing + 4, facing + 4)
-		_check(player.art.region_rect.position.y == row * 112, "walking reaction " + str(facing))
-		player.hurt_expression_time = 0.0
+	_check_run(player)
 	player.show_death()
-	_check(player.art.region_rect.position.y == 9 * 112, "death strip")
+	_check(player.art.texture == player.SHEET and player.art.region_rect.position.y == 9 * 112, "death strip")
 	player.free()
 	for id: String in CAST.RESIDENTS:
 		var image := CAST.npc(CAST.TOWN + id)
@@ -147,27 +173,28 @@ func _check_cast(hd: bool) -> void:
 		_boss(style, hd)
 
 
-func _mob(kind: int, hd: bool) -> void:
-	var id: String = CAST.MOBS[kind]
-	var original := load("res://art/enemies/%s.png" % id) as Texture2D
+func _mob(kind: int, _hd: bool) -> void:
 	var enemy := MOB.new()
-	enemy.setup(kind, Rect2(0, 0, 1280, 720), original)
+	var species := MOB.FAUNA.species_for(kind)
+	var id := MOB.FAUNA.display_name(species)
+	enemy.setup(kind, Rect2(0, 0, 1280, 720), MOB.FAUNA.move_texture(species))
 	_actors.add_child(enemy)
-	_check((enemy.art.texture == original) != hd, id + " movement")
-	if hd:
-		_check(enemy.art.texture.resource_path == CAST.ROOT + "mobs/" + id + ".png", id + " correct movement set")
-		_check(enemy.REACTIONS[kind].resource_path == CAST.ROOT + "mobs/" + id + "_react.png", id + " matching reactions")
-		_sheet(enemy.art.texture, Vector2i(96, 96), 4, 4, 82)
-	for direction in 4:
-		enemy.facing = direction
+	_check(enemy.art.texture == MOB.FAUNA.SHEETS[species][&"idle"], id + " idle")
+	for direction: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		enemy.face_direction(direction)
+		enemy.velocity = direction * 70.0
+		enemy.update_art()
+		_check(enemy.art.texture == enemy.movement_atlas and enemy.art.hframes == 4 and enemy.art.vframes == 3, id + " walk")
+		var mirror := enemy.art.flip_h
+		var anchor := enemy.art.offset
+		if direction.x != 0.0:
+			_check(mirror == (direction.x > 0.0), id + " faces the target")
 		enemy.show_hurt()
-		_check(enemy.art.texture == enemy.REACTIONS[kind] and enemy.art.flip_h == (direction == 3), id + " hurt")
-		if hd and direction == 0:
-			_sheet(enemy.art.texture, Vector2i(96, 96), 6, 2, 82)
-		enemy.advance_spawn_hold(0.25, 1.0)
-		_check(enemy.art.texture == enemy.movement_atlas and enemy.art.frame_coords.y == direction, id + " restore")
+		_check(enemy.art.texture == MOB.FAUNA.hurt_texture(species) and enemy.art.flip_h == mirror and enemy.art.offset == anchor, id + " hurt")
+		enemy.advance_spawn_hold(MOB.HURT_SECONDS, 1.0)
+		_check(enemy.art.texture == MOB.FAUNA.SHEETS[species][&"idle"] and enemy.art.offset == anchor, id + " restore")
 	enemy.play_death().custom_step(0.38)
-	_check(enemy.art.frame_coords.y == 1 and enemy.art.texture == enemy.REACTIONS[kind], id + " defeat")
+	_check(enemy.art.frame > 0 and enemy.art.texture == MOB.FAUNA.hurt_texture(species), id + " defeat")
 	enemy.free()
 
 

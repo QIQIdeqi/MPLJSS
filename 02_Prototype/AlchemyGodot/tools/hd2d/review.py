@@ -64,8 +64,8 @@ capital_05 王都下城
 capital_05-verge 下城黄昏
 skill_test 技能测试场"""),
     ("首领", "regions", "每处场地各有两个机位。检查人物剪影、场心纹章与可移动边界。造型沿用当前关卡的设定状态。",
-     """greyford_01_boss 外围场地
-greyford_01_boss-low 外围低机位
+     """greyford_01_boss 废弃粮仓
+greyford_01_boss-low 粮仓低机位
 trade_road_02_boss 旧商路场地
 trade_road_02_boss-low 旧商路低机位
 manor_03_boss 庄园场地
@@ -90,7 +90,7 @@ wilds-maze 雾枝林障
 wilds-three_yards 三隘营地
 wilds-reinforcement_keep 引援古垒
 wilds-hunt-arch 猎场门
-wilds-hunt-court 猎场内庭"""),
+wilds-hunt-court 废弃粮仓"""),
     ("交锋", "crowd", "固定 1 级、补充敌人与生命，使用同一路线的移动与闪避输入。对照日夜、降水、怪群、掉落与提示。战斗展示按脚本推进。",
      """greyford_01-378 格雷弗德外围 · 第 6 秒
 greyford_01-889 格雷弗德外围 · 第 14 秒
@@ -135,8 +135,9 @@ greyford_wilds-near 无垠边野 · 近身采集"""),
 09-wall-split 晶墙与分裂
 10-elite 精英预警
 11-snow 雪地预警
-12-dash 首领冲刺
-13-fan 扇面范围
+11-granary 庄园主召唤预警
+12-dash 国王冲刺
+13-fan 旧商路扇形蛛丝
 14-live-low 低机位交锋
 15-hit-low 低机位受击"""),
     ("工房", "forge", "比较相同配方在两套美术下的投料、预览、结果与低闪状态。使用隔离的工房数据。",
@@ -174,7 +175,7 @@ map-signed 跨过坐标原点
 map-wilds 边野罗盘
 map-atlas 边野地图
 map-atlas-river 河道
-map-atlas-court 院场"""),
+map-atlas-court 废弃粮仓"""),
     ("出战", "entry", "各地选关和进入战报。使用隔离演示数据检查编成、长材料清单、胜利结算和边野返回。",
      """01-greyford_01 格雷弗德外围
 02-trade_road_02 旧商路与受灾村庄

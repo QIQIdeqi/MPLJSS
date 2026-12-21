@@ -29,8 +29,10 @@ const UPGRADE_SLOT_GAP := 4.0
 const UPGRADE_BUTTON_SIZE := Vector2(34.0, 25.0)
 
 const QUALITY_METER := preload("res://scripts/quality_reaction_hud.gd")
+const HEALTH := preload("res://ui/story_ui/player_health_hud.gd")
 const CATALYST_PANEL := preload("res://scripts/resonance_catalyst_panel.gd")
 var quality_meter: QUALITY_METER
+var _timed_calves: Array[Dictionary] = []
 var field
 var panel := ""
 var _pause_stats: Label
@@ -233,6 +235,46 @@ func attach(world: Node2D, bounds: Rect2) -> void:
 	$Foot.max_value = float(world.max_health())
 	map_bounds = bounds
 
+func track_timed_calf(entry: Dictionary) -> void:
+	# Copy the player's gauge layout and theme. Each copy owns its own shader and hit trail.
+	var bar := $Foot.duplicate(Node.DUPLICATE_SCRIPTS) as HEALTH
+	bar.name = "TimedCalfHealth%d" % entry.timed_elite_period
+	bar.hide()
+	add_child(bar)
+	move_child(bar, $Foot.get_index())
+	_timed_calves.append({"entry":entry, "bar":bar})
+
+func _calf_head(art: Sprite2D) -> Vector2:
+	# The calf's action sheets share one frame and foot pivot. Use its top edge
+	# to clear the raised horns without bouncing the gauge on each stride.
+	var frame := art.get_rect()
+	if not is_instance_valid(field.hd_view):
+		return art.get_global_transform_with_canvas() * Vector2(frame.get_center().x, frame.position.y)
+	var world = field.hd_view.world_view
+	var card: Sprite3D = world.actor_cards.get(art.get_instance_id())
+	if not is_instance_valid(card) or not card.is_visible_in_tree():
+		return Vector2.INF
+	var top := card.to_global(Vector3(card.offset.x, card.offset.y + frame.size.y * 0.5, 0.0) * card.pixel_size)
+	return Vector2.INF if world.camera.is_position_behind(top) else world.camera.unproject_position(top)
+
+func _refresh_timed_calves(seconds: float) -> void:
+	for i in range(_timed_calves.size() - 1, -1, -1):
+		var entry: Dictionary = _timed_calves[i].entry
+		var bar: HEALTH = _timed_calves[i].bar
+		var body = entry.body
+		if not is_instance_valid(body) or body.is_queued_for_deletion() or entry.hp <= 0.0 or not field.enemies.has(entry):
+			_timed_calves.remove_at(i)
+			bar.hide()
+			bar.queue_free()
+			continue
+		var head := _calf_head(body.art)
+		bar.visible = $Foot.visible and body.art.is_visible_in_tree() and get_viewport_rect().has_point(head)
+		if bar.visible:
+			bar.position = (head - Vector2(bar.size.x * 0.5, bar.size.y + 4.0)).round()
+			bar.modulate.a = body.art.modulate.a
+		bar.max_value = entry.max_hp
+		bar.update_life(entry.hp, bar.visible, seconds)
+
 func _process(delta: float) -> void:
 	if not is_instance_valid(field):
 		return
@@ -281,6 +323,7 @@ func _process(delta: float) -> void:
 	$Foot.max_value = field.max_health()
 	var seconds := 0.0 if get_tree().paused else delta
 	$Foot.present(foot, field.hp, field.stage_active and not brewing and not field.ended, seconds)
+	_refresh_timed_calves(seconds)
 	var boss_active: bool = is_instance_valid(field.boss) and not field.ended and not field.boss_death and not is_instance_valid(field.boss_victory)
 	if $Boss.visible and not boss_active:
 		$Boss/Health.update_life(0.0,false,0.0)
@@ -290,7 +333,7 @@ func _process(delta: float) -> void:
 		# The outskirts teach the attack cues without a hover gesture.
 		var hovered := get_viewport().gui_get_hovered_control()
 		var inspecting := hovered == $Boss or hovered == $Boss/Percentage
-		$Notice.visible = not brewing and (field.boss.preparation > 0.0 or inspecting or field.boss.mist_hunt)
+		$Notice.visible = not brewing and (field.boss.preparation > 0.0 or inspecting or field.boss.mist_hunt or field.boss.manor != null)
 		$Boss/Health.max_value = field.boss.max_hp
 		$Boss/Health.update_life(field.boss.entry.hp,true,seconds)
 		$Boss/Percentage.text = "%d%%" % ceili($Boss/Health.ratio * 100.0)

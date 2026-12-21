@@ -1,75 +1,72 @@
 [gd_resource type="Resource" format=3 uid="uid://ckyoil0srlck0"]
 
-[ext_resource type="Texture2D" uid="uid://nffy6ywrble1" path="res://art/enemies/bat.png" id="bat"]
-[ext_resource type="Texture2D" uid="uid://dmxjdkxs52pya" path="res://art/enemies/mushroom.png" id="mushroom"]
+[ext_resource type="Texture2D" uid="uid://cj5htyfw4deyd" path="res://art/field_fauna/mantis/move.png" id="mantis"]
+[ext_resource type="Texture2D" uid="uid://psmqwqpduiqb" path="res://art/field_fauna/stoat/move.png" id="stoat"]
+[ext_resource type="Texture2D" uid="uid://cbmo1f8bssjqc" path="res://art/field_fauna/bird/move.png" id="bird"]
+[ext_resource type="Texture2D" uid="uid://bc6q7504h1gge" path="res://art/field_fauna/radish/move.png" id="radish"]
 [ext_resource type="Script" uid="uid://dvbj0404i5gon" path="res://levels/enemy_spawn_row.gd" id="row"]
-[ext_resource type="Texture2D" uid="uid://gmhgnxaxtvj7" path="res://art/enemies/skeleton.png" id="skeleton"]
-[ext_resource type="Texture2D" uid="uid://bpkp3ap4uto0p" path="res://art/enemies/slime.png" id="slime"]
-[ext_resource type="Texture2D" uid="uid://qhf8dhwiadmr" path="res://art/enemies/spider.png" id="spider"]
 [ext_resource type="Script" uid="uid://ct4tym63dc16y" path="res://levels/enemy_wave_table.gd" id="table"]
-[ext_resource type="Texture2D" uid="uid://cc8bx41a4abd7" path="res://art/enemies/water_spirit.png" id="water_spirit"]
-[ext_resource type="Texture2D" uid="uid://cvgeiu0up4c5x" path="res://art/enemies/wolf.png" id="wolf"]
 
 [sub_resource type="Resource" id="enemy_skeleton"]
-resource_name = "骨棒骷髅"
+resource_name = "镰花螳"
 script = ExtResource("row")
-display_name = "骨棒骷髅"
-atlas = ExtResource("skeleton")
+display_name = "镰花螳"
+atlas = ExtResource("mantis")
 mix_weights = PackedFloat32Array(0, 40, 30, 30, 23)
 base_hp = 12.0
 
 [sub_resource type="Resource" id="enemy_bat"]
-resource_name = "白翼蝙蝠"
+resource_name = "鞭尾鼬"
 script = ExtResource("row")
 kind = 1
-display_name = "白翼蝙蝠"
-atlas = ExtResource("bat")
+display_name = "鞭尾鼬"
+atlas = ExtResource("stoat")
 mix_weights = PackedFloat32Array(0, 0, 0, 0, 0)
 base_hp = 9.0
 
 [sub_resource type="Resource" id="enemy_spider"]
-resource_name = "黑斑蛛"
+resource_name = "麦篓雀"
 script = ExtResource("row")
 kind = 2
-display_name = "黑斑蛛"
-atlas = ExtResource("spider")
+display_name = "麦篓雀"
+atlas = ExtResource("bird")
 mix_weights = PackedFloat32Array(100, 60, 50, 35, 25)
 base_hp = 12.0
 ordinary_base_hp = 7.7193
 
 [sub_resource type="Resource" id="enemy_wolf"]
-resource_name = "灰鬃幼狼"
+resource_name = "鞭尾鼬"
 script = ExtResource("row")
 kind = 3
-display_name = "灰鬃幼狼"
-atlas = ExtResource("wolf")
+display_name = "鞭尾鼬"
+atlas = ExtResource("stoat")
 mix_weights = PackedFloat32Array(0, 0, 0, 10, 20)
 base_hp = 16.0
 
 [sub_resource type="Resource" id="enemy_slime"]
-resource_name = "水蓝史莱姆"
+resource_name = "走根萝卜"
 script = ExtResource("row")
 kind = 4
-display_name = "水蓝史莱姆"
-atlas = ExtResource("slime")
+display_name = "走根萝卜"
+atlas = ExtResource("radish")
 mix_weights = PackedFloat32Array(0, 0, 0, 0, 0)
 base_hp = 8.0
 
 [sub_resource type="Resource" id="enemy_mushroom"]
-resource_name = "赤斑菇"
+resource_name = "麦篓雀"
 script = ExtResource("row")
 kind = 5
-display_name = "赤斑菇"
-atlas = ExtResource("mushroom")
+display_name = "麦篓雀"
+atlas = ExtResource("bird")
 mix_weights = PackedFloat32Array(0, 0, 0, 10, 20)
 base_hp = 16.0
 
 [sub_resource type="Resource" id="enemy_water_spirit"]
-resource_name = "流水灵"
+resource_name = "麦篓雀"
 script = ExtResource("row")
 kind = 6
-display_name = "流水灵"
-atlas = ExtResource("water_spirit")
+display_name = "麦篓雀"
+atlas = ExtResource("bird")
 mix_weights = PackedFloat32Array(0, 0, 20, 25, 22)
 base_hp = 14.0
 

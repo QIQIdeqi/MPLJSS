@@ -83,7 +83,7 @@ func test_enemy(kind: int) -> void:
 	enemy.remaining = 10.0
 	enemy.show_hurt()
 	check(red(enemy.art.modulate), name + ": hit turns red immediately")
-	check(enemy.art.texture == enemy.REACTIONS[kind] and enemy.art.frame_coords.y == 0,
+	check(enemy.art.texture == ENEMY.FAUNA.hurt_texture(enemy.species) and enemy.art.frame == 0,
 		name + ": generated hurt frames stay active")
 	check(sync(enemy.art, enemy.position) == enemy.art.modulate, name + ": HD card receives red modulation")
 	check_material(enemy.art, enemy.position, name + " hit", true)
@@ -94,8 +94,8 @@ func test_enemy(kind: int) -> void:
 	check(red(enemy.art.modulate), name + ": repeated hit refreshes short flash")
 	enemy.advance(.03, enemy.position, reject_hurt, ignore_web)
 	check(enemy.art.modulate == Color.WHITE, name + ": flash restores after 100ms from last hit")
-	check(enemy.hurt_left > 0 and enemy.art.texture == enemy.REACTIONS[kind] and enemy.art.frame_coords.x % 2 == 1,
-		name + ": second hurt frame continues after flash ends")
+	check(enemy.hurt_left > 0 and enemy.art.texture == ENEMY.FAUNA.hurt_texture(enemy.species) and enemy.art.frame > 0,
+		name + ": hurt frames continue after flash ends")
 	check(sync(enemy.art, enemy.position) == Color.WHITE, name + ": HD card also restores")
 	check_material(enemy.art, enemy.position, name + " restored", false)
 	enemy.state = enemy.State.WINDUP
@@ -105,8 +105,8 @@ func test_enemy(kind: int) -> void:
 	check(enemy.art.modulate == Color(1.19, 1.08, .89), name + ": windup warning color restores after flash")
 	enemy.show_hurt()
 	var death := enemy.play_death()
-	check(red(enemy.art.modulate) and enemy.art.frame_coords.y == 1,
-		name + ": final hit flashes on generated death frame")
+	check(red(enemy.art.modulate) and enemy.art.texture == ENEMY.FAUNA.hurt_texture(enemy.species) and enemy.art.frame == 0,
+		name + ": final hit flashes before fade")
 	check_material(enemy.art, enemy.position, name + " fatal hit", true)
 	enemy.show_hurt()
 	death.custom_step(.11)

@@ -875,9 +875,13 @@ func _physics_process(delta: float) -> void:
 func _advance_ordinary_spawns(delta: float) -> void:
 	if not arena_gate.is_empty():
 		return
+	_advance_timed_elite(delta)
 	encounter.advance(delta)
 	var slots := WILDS_CURVE.ordinary_attacks(level)
 	_refresh_ordinary_attack_budget(slots.x,slots.y)
+
+func _spawn_timed_elite(roller: RandomNumberGenerator) -> Dictionary:
+	return encounter.spawn_timed_elite(roller)
 
 func skill_damage_multiplier() -> float:
 	return WILDS_CURVE.skill_damage_scale(level) * talent_run.attack_scale()
@@ -1104,7 +1108,7 @@ func _enter_chamber(gate: Dictionary) -> void:
 	portal_position=arena_at+Vector2(0,275)
 	boss = BOSS.instantiate()
 	add_child(boss)
-	boss.setup(actors,true,Rect2(50,105,1180,550),int(gate.style),"腐化之源")
+	boss.setup(actors,true,Rect2(50,105,1180,550),int(gate.style),"庄园主")
 	boss.travel_bounds=_rift_arena.grow(-36.0)
 	boss.body.position=arena_at-Vector2(0,105)
 	boss.target=player.position
@@ -1113,7 +1117,7 @@ func _enter_chamber(gate: Dictionary) -> void:
 	boss.entry.max_hp=boss.max_hp
 	enemies.append(boss.entry)
 	boss_fight_seconds=0.0
-	hint.text="腐化之源 · 首领验证"
+	hint.text="废弃粮仓 · 庄园主"
 	play_music(preload("res://audio/Music_Boss.wav"))
 
 func place_player_for_gate(at: Vector2) -> void:
@@ -1137,6 +1141,8 @@ func _arena_grid() -> Dictionary:
 	cells.fill(1)
 	return {"size":dims,"cell_size":CELL_WIDTH,"open":cells,"origin":_rift_arena.position,"self_kind":"arena"}
 func _make_arena_art(at: Vector2) -> Node3D:
+	if level_id in [&"greyford_wilds",&"greyford_wilds_lab"]:
+		return null
 	if not is_instance_valid(_source_host):
 		return null
 	var root:=Node3D.new()
@@ -1158,6 +1164,8 @@ func _make_arena_art(at: Vector2) -> Node3D:
 	return root
 
 func _leave_chamber() -> void:
+	if is_instance_valid(boss):
+		boss.stop_attacks()
 	_remove_active_boss()
 	var home: Vector2 = _chamber.get("return",spawn_position)
 	for value: Variant in _chamber.values():
@@ -1193,13 +1201,20 @@ func _hurt_v5_boss(entry: Dictionary, damage: float, critical := false) -> float
 	var cast: Dictionary = entry.get("_family_cast", {})
 	entry.erase("_family_cast")
 	var before := float(entry.hp)
-	var uncapped := apply_skill_vulnerability(entry,damage)
+	var recoil := entry.erase("_manor_recoil")
+	var uncapped := damage if recoil else apply_skill_vulnerability(entry,damage)
+	if not recoil and boss.manor:
+		uncapped = boss.manor.absorb(uncapped)
+		if uncapped <= 0:
+			boss.show_hurt()
+			return 0.0
 	var dealt := minf(uncapped,before)
 	entry.hp-=dealt
 	show_enemy_hit_feedback(entry,dealt,critical)
-	_talent_skill_hit(entry, cast, dealt)
-	FAMILY_HITS.resolve(self, entry, cast, dealt)
-	resonance_hit_receipt(entry, cast, before, uncapped, dealt)
+	if not recoil:
+		_talent_skill_hit(entry, cast, dealt)
+		FAMILY_HITS.resolve(self, entry, cast, dealt)
+		resonance_hit_receipt(entry, cast, before, uncapped, dealt)
 	if not enemies.has(entry):
 		return dealt
 	if entry.hp>0.0:
@@ -1313,6 +1328,8 @@ func _restart(new_seed: int) -> void:
 	tree.current_scene=fresh
 
 func authored_surface_at(p: Vector2) -> StringName:
+	if not arena_gate.is_empty() and level_id in [&"greyford_wilds", &"greyford_wilds_lab"]:
+		return &"dirt" if _rift_arena.has_point(p) else &""
 	return &"stone" if not arena_gate.is_empty() else (&"grass" if lab_can_walk(p) else &"")
 
 func draw_authored_minimap(target: Control) -> void:
@@ -1323,7 +1340,7 @@ func _draw() -> void:
 	if is_instance_valid(hd_view):
 		return
 	if not arena_gate.is_empty():
-		draw_rect(_rift_arena,Color("#7a664f"))
+		draw_texture_rect(preload("res://art/dirt.png"), _rift_arena, true)
 		return
 	for key: Vector2i in chunks:
 		var grid = _chunk_space[key]
