@@ -34,8 +34,17 @@ jobs:
           export XDG_CACHE_HOME="$tmp/cache"
           export XDG_RUNTIME_DIR="$tmp/runtime"
           mkdir -m 700 "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
-          trap 'pulseaudio --kill 2>/dev/null || true; rm -rf -- "$tmp"' EXIT
-          export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/pulse/native"
+          pulse_pid=
+          cleanup() {
+            if [ -n "$pulse_pid" ]; then
+              kill "$pulse_pid" 2>/dev/null || true
+              wait "$pulse_pid" 2>/dev/null || true
+            fi
+            rm -rf -- "$tmp"
+          }
+          trap cleanup EXIT
+          export PULSE_SERVER="unix:$tmp/pulse.sock"
+          export PULSE_COOKIE="$tmp/pulse.cookie"
           export PULSE_SINK=mpljss_ci
           archive=Godot_v4.8-stable_linux.x86_64.zip
           engine=Godot_v4.8-stable_linux.x86_64
@@ -50,10 +59,35 @@ jobs:
           chmod u+x "$tmp/$engine"
           "$tmp/$engine" --version | grep -Fx 4.8.stable.official.6b1d9928d
           # Use system package drivers. Load the sink explicitly; no synth or recorded audio asset is involved.
-          pulseaudio --start --log-target="file:$tmp/pulse.log" --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=mpljss_ci rate=48000 channels=2 >/dev/null
-          pactl set-default-sink mpljss_ci
-          test "$(pactl get-default-sink)" = mpljss_ci
+          # Use our own foreground process and private socket, not a runner daemon's auto-start.
+          # Cookie authentication stays enabled; the server binds no TCP listener.
+          head -c 256 /dev/urandom > "$PULSE_COOKIE"
+          pulseaudio -n --daemonize=no --use-pid-file=no --exit-idle-time=-1 --log-target="file:$tmp/pulse.log" \
+            --load="module-native-protocol-unix socket=$tmp/pulse.sock auth-anonymous=no auth-cookie=$PULSE_COOKIE" \
+            --load="module-null-sink sink_name=mpljss_ci rate=48000 channels=2" &
+          pulse_pid=$!
+          pulse_ready=0
+          for _ in {1..20}; do
+            kill -0 "$pulse_pid" 2>/dev/null || break
+            if [ -S "$tmp/pulse.sock" ] && timeout 1 pactl info >"$tmp/pulse-info.log" 2>&1 &&
+              [ "$(timeout 1 pactl get-default-sink 2>/dev/null || true)" = mpljss_ci ]; then
+              pulse_ready=1
+              break
+            fi
+            sleep 0.25
+          done
+          if [ "$pulse_ready" -ne 1 ]; then
+            if kill -0 "$pulse_pid" 2>/dev/null; then pulse_process=alive; else pulse_process=exited; fi
+            if [ -S "$tmp/pulse.sock" ]; then pulse_socket=present; else pulse_socket=absent; fi
+            printf '::error::PulseAudio not ready (process=%s; socket=%s)\n' "$pulse_process" "$pulse_socket"
+            # Only count diagnostic categories, never print paths, cookie data or arbitrary server logs.
+            if [ -s "$tmp/pulse.log" ]; then
+              printf 'PulseAudio diagnostic counts: errors=%s warnings=%s\n' \
+                "$(grep -ci '^[[:space:]]*E:' "$tmp/pulse.log" || true)" "$(grep -ci '^[[:space:]]*W:' "$tmp/pulse.log" || true)"
+            fi
+            exit 1
+          fi
+          echo 'PulseAudio foreground process, private socket and null-sink confirmed'
           project="$GITHUB_WORKSPACE/02_Prototype/AlchemyGodot"
           if ! timeout 300 "$tmp/$engine" --headless --path "$project" --editor --import >"$tmp/import.log" 2>&1; then
             echo "::error::Pinned-engine asset import failed"
