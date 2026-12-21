@@ -11,6 +11,8 @@ const STAR := preload("res://scripts/alchemy/workshop_talents.gd")
 const STAR_PANEL := preload("res://scripts/alchemy/workshop_talent_panel.gd")
 const BREW_START := preload("res://audio/S_BrewStart.wav")
 const BREW_DONE := preload("res://audio/S_BrewDone.wav")
+const FURNACE_FOLEY := "res://audio/pharmacy_foley/pharmacy_furnace_open.wav"
+const BOTTLE_FOLEY := "res://audio/pharmacy_foley/pharmacy_bottle_shelved.wav"
 const CANVAS := Vector2(1440, 810)
 const CHANT_TIME := 2.35
 const PAPER := Color("#fff0d2")
@@ -37,6 +39,8 @@ var batch_start := 0.0
 var _gate := 0.0
 var _writing := false
 var audio := AudioStreamPlayer.new()
+@onready var _furnace_sound := _recorded_or(FURNACE_FOLEY, BREW_START)
+@onready var _shelving_sound := _recorded_or(BOTTLE_FOLEY, BREW_DONE)
 var skill_page := QUALITY_PANEL.new()
 var talent_panel := STAR_PANEL.new()
 var _choices := PanelContainer.new()
@@ -532,18 +536,22 @@ func _brew() -> void:
 	_choices.hide()
 	%Brew.disabled = true
 	_change_stage("pour")
-	_play(BREW_START)
+	_play(_furnace_sound)
 
 func _settle(buff: int) -> void:
 	if stage != "play" or _writing:
 		return
 	_writing = true
+	# A replayed receipt is successful but did not add stock during this call.
+	var previous_stock := int(profile.quality_skill_stock().get(selected_skill, 0))
 	receipt = FORGE.brew_batch(profile, selected_skill,forecast.stock,forecast.sequence,batch_count,buff)
 	_writing = false
 	if not receipt.ok:
 		_show_furnace()
 		feedback.text = receipt.message
 		return
+	if receipt.produced > 0 and int(profile.quality_skill_stock().get(selected_skill, 0)) > previous_stock:
+		_play(_shelving_sound)
 	_change_stage("brew")
 
 func _change_stage(next: String) -> void:
@@ -568,8 +576,6 @@ func _change_stage(next: String) -> void:
 	if stage == "play":
 		pot.clear_flights()
 		anomaly.start(kind)
-	elif stage == "result":
-		_play(BREW_DONE if receipt.learned else BREW_START)
 	pot.queue_redraw()
 
 func _skip() -> void:
@@ -592,6 +598,13 @@ func _return_to_recipe() -> void:
 	_gate = 0.36
 	_show_furnace()
 	feedback.text = str(receipt.message) + ("　材料不足，无法继续开炉。" if not forecast.ready else "")
+
+func _recorded_or(path: String, fallback: AudioStream) -> AudioStream:
+	if ResourceLoader.exists(path, "AudioStream"):
+		var recorded := load(path) as AudioStream
+		if recorded:
+			return recorded
+	return fallback
 
 func _play(stream: AudioStream) -> void:
 	audio.stream = stream
