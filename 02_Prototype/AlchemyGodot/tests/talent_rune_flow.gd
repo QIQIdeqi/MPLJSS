@@ -196,8 +196,11 @@ func _five_socket_migration() -> void:
 	for rune in ["quick","pull","split","film","link","damage_up","crit_chance","crit_damage"]:
 		battle.runes.grant_bag("legacy:"+rune,rune)
 	battle.runes.enqueue("legacy:level:2")
-	var offers := battle.runes.current_offers()
+	battle.runes.current_offers()
 	var old := battle.snapshot()
+	# A previously revealed hand can include a type already capped in the
+	# five-socket save. Keep both valid cards while replacing only that type.
+	old.runes.queue[0].offers = ["quick","damage_up","film"]
 	old.runes.ten = true # A non-empty starting roster cannot restore ten sockets.
 	old.runes.slots[host] = ["1","2","3","4","5"]
 	old.runes.slots.magic_bolt = ["","6","","7","8"]
@@ -211,7 +214,9 @@ func _five_socket_migration() -> void:
 	check(kit.slots[host]==["1","2","3"] and not kit.slots.has("magic_bolt"),"keep the three skill sockets and retire the legacy bolt")
 	check(kit.reserve_ids()==["4","5","6","7","8"] and kit.instances==original.runes.items and kit.rank("magic_bolt","crit_damage")==0,"all items and ranks conserved, former bolt runes inactive")
 	check(kit.rank(host,"film")==0 and kit.shield.is_empty() and kit.marks.is_empty(),"stowed rune cannot retain its combat effects")
-	check(kit.current_offers()==offers and kit.receipts==original.runes.receipts and old==original,"preserve the draft, receipts and input snapshot")
+	var repaired: Array = kit.current_offers()
+	check(repaired.size()==3 and repaired.slice(0,2)==["quick","damage_up"] and "film" not in repaired,"preserve legal choices and replace the stored rank III")
+	check(kit.receipts==original.runes.receipts and old==original,"preserve receipts and input snapshot")
 	var next := battle.snapshot()
 	battle.restore(next,2)
 	check(kit.slots==next.runes.slots and kit.reserve_ids()==["4","5","6","7","8"],"loading the migrated checkpoint is idempotent")

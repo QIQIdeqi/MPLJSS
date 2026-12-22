@@ -77,6 +77,7 @@ var knockback := Vector2.ZERO
 var knockback_time := 0.0
 var hurt_sound: AudioStreamPlayer
 var footsteps: Footsteps
+var dodge_trail := preload("res://scripts/fx/lilita_afterimage.gd").new()
 var _hurt_base_modulate := Color.WHITE
 @onready var art: Sprite2D = $Art
 
@@ -85,6 +86,7 @@ func _ready() -> void:
 	art.region_enabled = true
 	art.region_filter_clip_enabled = true
 	art.position.y = -FEET_OFFSET * art.scale.y
+	dodge_trail.setup(art)
 	hurt_sound = AudioStreamPlayer.new()
 	hurt_sound.bus = &"SFX"
 	hurt_sound.name = "HurtSound"
@@ -122,6 +124,7 @@ func _physics_process(delta: float) -> void:
 	var move := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	_advance_dash_stamina(delta)
 	var was_dodging := dodge > 0.0
+	var dash_before := dash_use_id
 	dodge = maxf(0, dodge - delta)
 	if was_dodging and dodge == 0.0:
 		if _phase_endpoint.is_finite():
@@ -149,6 +152,7 @@ func _physics_process(delta: float) -> void:
 				_spend_dash_stamina()
 				velocity = Vector2.ZERO
 				update_pose(Pose.DODGE, delta)
+				dodge_trail.segment(art, ordinary_from, position, true, true)
 				return
 		var ordinary_ready := has_dash_charge() and dodge == 0.0
 		var speed_scale := 1.0 if ordinary_ready else 0.0
@@ -167,6 +171,7 @@ func _physics_process(delta: float) -> void:
 				_phase_start = position
 	if _gate_dodging:
 		update_pose(Pose.DODGE, delta)
+		dodge_trail.advance(delta, art, position)
 		return
 	velocity = direction * DODGE_SPEED * _dodge_speed_scale if dodge > 0.0 else move * WALK_SPEED * walk_speed_scale * talent_walk_scale
 	if dodge <= 0.0 and is_instance_valid(play_tool) and OS.has_feature("editor") and not OS.has_feature("template") and not Engine.is_editor_hint():
@@ -199,6 +204,9 @@ func _physics_process(delta: float) -> void:
 		_track_actual_dodge(before, knocked_back)
 	if dodge > 0.0:
 		update_pose(Pose.DODGE, delta)
+		dodge_trail.advance(delta, art, position)
+		if not knocked_back and (not phased or _phase_endpoint.is_finite()):
+			dodge_trail.segment(art, before, position, dash_before != dash_use_id)
 	elif walked_this_frame:
 		# 帧、脚步音和水面反馈共用实际移动距离。转向保留当前步相。
 		var previous := _run_tick() if pose == Pose.WALK else 0
@@ -208,6 +216,8 @@ func _physics_process(delta: float) -> void:
 			footstep.emit()
 	else:
 		update_pose(Pose.IDLE, delta)
+	if dodge <= 0.0:
+		dodge_trail.advance(delta, art, position)
 
 func play_footstep(surface: StringName) -> void:
 	footsteps.play_surface(surface)
@@ -336,6 +346,7 @@ func show_hurt() -> void:
 	_update_art()
 
 func show_death() -> void:
+	dodge_trail.clear()
 	if hurt_time > 0.0:
 		art.modulate = _hurt_base_modulate
 		hurt_time = 0.0

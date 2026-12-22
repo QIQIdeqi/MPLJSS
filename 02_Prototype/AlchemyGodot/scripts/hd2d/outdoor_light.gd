@@ -195,11 +195,16 @@ func add_contact_shadow(card: Sprite3D, width: float) -> MeshInstance3D:
 	shadow.name = "InkContact"
 	shadow.mesh = _contact
 	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# The quad stays horizontal even if its owner tilts towards the camera.
-	shadow.transform = Transform3D(card.basis.inverse() * Basis.from_scale(Vector3(width, 1, width * 0.72)),
-			card.basis.inverse() * Vector3(0, .014, .015))
+	fit_contact_shadow(card, shadow, width)
 	card.add_child(shadow)
 	return shadow
+
+
+static func fit_contact_shadow(card: Sprite3D, shadow: MeshInstance3D, width: float) -> void:
+	# A pooled card may change both species and scale on its next use.
+	var inverse := card.basis.inverse()
+	shadow.transform = Transform3D(inverse * Basis.from_scale(Vector3(width, 1, width * 0.72)),
+			inverse * Vector3(0, .014, .015))
 
 
 static func horizon(rig: Node3D) -> void:

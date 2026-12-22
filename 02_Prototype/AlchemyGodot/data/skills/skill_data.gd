@@ -8,16 +8,36 @@ const ATTRIBUTE_CRYSTAL_CORE := "晶核"
 const ATTRIBUTE_AETHER := "以太"
 
 # Automatic traits on basic skills. Distances are world pixels.
-const TRAIT_CHANCE := 0.30
-const STARFIRE_MARK_DAMAGE := 8.0
-const STARFIRE_MARK_RADIUS := 64.0
-const AETHER_HEAL_RATIO := 0.50
-const TIDE_SPEED_FACTOR := 0.70
-const TIDE_SLOW_SECONDS := 1.0
-const CRYSTAL_GUARD_SECONDS := 3.0
-const CRYSTAL_CONTACT_RADIUS := 24.0
-const CRYSTAL_BURST_RADIUS := 96.0
-const CRYSTAL_PUSH_DISTANCE := 48.0
+static var TRAITS := preload("res://data/skills/trait_affixes.tres")
+static var ON_HIT := {}
+static var TRAIT_CHANCE: float
+static var STARFIRE_MARK_DAMAGE: float
+static var STARFIRE_MARK_RADIUS: float
+static var AETHER_HEAL_RATIO: float
+static var TIDE_SPEED_FACTOR: float
+static var TIDE_SLOW_SECONDS: float
+static var CRYSTAL_GUARD_SECONDS: float
+static var CRYSTAL_CONTACT_RADIUS: float
+static var CRYSTAL_BURST_RADIUS: float
+static var CRYSTAL_PUSH_DISTANCE: float
+
+static func _static_init() -> void:
+	if not TRAITS.compile_index():
+		return
+	for id in TRAITS.by_trigger.hit:
+		var row: Dictionary = TRAITS.by_id[id]
+		ON_HIT[row.tag[1]] = row.effect
+	TRAIT_CHANCE = TRAITS.parameters.chance
+	STARFIRE_MARK_DAMAGE = TRAITS.by_id.star["values"].damage
+	STARFIRE_MARK_RADIUS = TRAITS.by_id.star["values"].radius
+	AETHER_HEAL_RATIO = TRAITS.by_id.aether["values"].ratio
+	TIDE_SPEED_FACTOR = TRAITS.by_id.tide["values"].speed
+	TIDE_SLOW_SECONDS = TRAITS.by_id.tide["values"].seconds
+	var guard: Dictionary = TRAITS.by_id.crystal["values"]
+	CRYSTAL_GUARD_SECONDS = guard.seconds
+	CRYSTAL_CONTACT_RADIUS = guard.contact
+	CRYSTAL_BURST_RADIUS = guard.radius
+	CRYSTAL_PUSH_DISTANCE = guard.push
 
 # 2026-12-08 无垠边野全流程 50 局：每属性基础技能按综合评分排名 1 / 2–4 / 5–10。
 const QUALITY_EPIC := &"epic"

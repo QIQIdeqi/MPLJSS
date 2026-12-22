@@ -81,7 +81,7 @@ func run() -> void:
 		return
 	var field := field_for(seed)
 	expect(field.startup_complete, "production Greyford initializes")
-	field.run_time = 3600.0
+	field.run_time = 899.0 # Still on the field, before the 15-minute extraction.
 	field._physics_process(0.0)
 	expect(not field.portal_ready and field.boss_gate_progress.completed.is_empty(), "combat time alone cannot open the gate")
 	expect(field.field_events.points.size() == 1 and field.field_events.points.has(field.FIELD_EVENTS.QUICK_POINT), "only quick alchemy replaced old branch runtime")

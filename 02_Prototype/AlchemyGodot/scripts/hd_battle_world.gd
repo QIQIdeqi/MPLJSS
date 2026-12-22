@@ -42,6 +42,8 @@ const SOURCE_HIDDEN_LAYER := 4
 # Bound includes the entire largest material aura and its little motes.
 const LOOT_FRUSTUM_MARGIN := 0.88
 const LOOT_CARD_POOL_LIMIT := 48
+const ENEMY_CARD_WARM := 32
+const ENEMY_CARD_RESERVE := 80
 const GENERATED_FRAME := 256
 const GENERATED_COLS := 6
 const GENERATED_COUNT := 24
@@ -54,6 +56,10 @@ var landscape: LANDSCAPE
 var granary: GRANARY
 var _granary_silhouette: ShaderMaterial
 var actor_cards: Dictionary[int, Sprite3D] = {}
+var _live_cards: Dictionary[int, bool] = {}
+var _retired_cards: Array[int] = []
+var _enemy_cards: Array[EnemyCard] = []
+var _dodge_projection := preload("res://scripts/fx/lilita_afterimage.gd").TrailProjection.new()
 var _stone_cards: Array[Sprite3D] = []
 var _loot_card_pool: Array[Sprite3D] = []
 var raised_hits: Array[Node2D] = []
@@ -77,13 +83,26 @@ var event_ring_material: StandardMaterial3D
 var event_ground_active := false
 var _previous_event_rings: Array[Dictionary] = []
 var tracked_projectiles: Array[Dictionary] = []
+var _idle_bolts: Array[Dictionary] = []
+var _bolt_tails: Array[Dictionary] = []
+var _idle_bursts: Array[Dictionary] = []
+var _short_bursts: Array[Dictionary] = []
 var damage_numbers: Array[Label3D] = []
+var _popup_pool: FLOAT_TEXT
 var _region_site: Node3D
 var _region_site_projection := WORLD_PROJECTION.new()
 var _region_site_id: StringName
 var _damage_serial := 0
 var _hit_burst_frame := -1
 var _hit_bursts := 0
+
+class EnemyCard extends Sprite3D:
+	var flash: ShaderMaterial
+	var flash_texture: Texture2D
+	var opacity := -1.0
+	var grain := false
+	var foot: MeshInstance3D
+	var foot_width := -1.0
 
 var _ground_patches: Array[MeshInstance3D] = []
 var _surface_ink: ShaderMaterial
@@ -174,9 +193,18 @@ func setup(source: Node2D, canvas_texture: Texture2D) -> void:
 		local_lights.append(player_lantern)
 	add_child(landscape)
 	add_child(attack_effects)
+	_dodge_projection.setup(self, surface_at)
+	_prepare_popup_pool()
 	if LANDSCAPE.ART.enabled():
 		battle_accents = ACCENTS.new()
 		add_child(battle_accents)
+	else:
+		for i in 8:
+			_idle_bursts.append(_make_burst())
+	for i in 6:
+		_idle_bolts.append(_make_bolt())
+	for i in ENEMY_CARD_WARM:
+		_enemy_cards.append(_make_enemy_card())
 	add_child(combo_effects)
 	combo_effects.name = "ComboEffects"
 	rebuild()
@@ -419,8 +447,17 @@ func clear_skill_fx() -> void:
 		battle_accents.clear()
 	combo_effects.clear_effects()
 	raised_hits.clear()
+	for entry in tracked_projectiles:
+		_hide_particle_fx(entry, _idle_bolts)
+	for entry in _bolt_tails:
+		_hide_particle_fx(entry, _idle_bolts)
+	for entry in _short_bursts:
+		_hide_particle_fx(entry, _idle_bursts)
 	tracked_projectiles.clear()
-	damage_numbers.clear()
+	_bolt_tails.clear()
+	_short_bursts.clear()
+	if is_instance_valid(_popup_pool):
+		_popup_pool.clear()
 	_hit_burst_frame = -1
 	_hit_bursts = 0
 
@@ -611,8 +648,11 @@ func update_view(delta: float) -> void:
 	_update_tracked_fx(delta if advancing else 0.0)
 
 func update_actor_cards() -> void:
-	var live: Dictionary[int, bool] = {}
+	var live := _live_cards
+	live.clear()
 	var player_card := update_card(field.player.art, field.player.position, live)
+	if player_card and not _dodge_projection.cards.is_empty():
+		_dodge_projection.sync(field.player.dodge_trail, player_card)
 	if player_lantern and player_card:
 		player_card.layers = PLAYER_ART_LAYER
 	if player_card and granary:
@@ -685,19 +725,29 @@ func update_actor_cards() -> void:
 		portal_beam.modulate = Color(0.61, 0.95, 1.0, lerpf(0.31, 0.88, strike))
 	if portal_beam:
 		portal_beam.visible = is_instance_valid(field.portal)
-	for id in actor_cards.keys():
+	if actor_cards.size() == live.size():
+		return
+	_retired_cards.clear()
+	for id in actor_cards:
 		if not live.has(id):
-			var card: Sprite3D = actor_cards[id]
-			actor_cards.erase(id)
-			if card.has_meta(&"loot_card"):
-				_recycle_loot_card(card)
-			else:
-				card.queue_free()
+			_retired_cards.append(id)
+	for id in _retired_cards:
+		var card: Sprite3D = actor_cards[id]
+		actor_cards.erase(id)
+		if card is EnemyCard and _enemy_cards.size() < ENEMY_CARD_RESERVE:
+			card.hide()
+			card.material_override = null
+			_enemy_cards.append(card)
+		elif card.has_meta(&"loot_card"):
+			_recycle_loot_card(card)
+		else:
+			card.queue_free()
 
 
 ## One actual terrain-height mesh shared by the offer and encounter (including defense).
 func _sync_region_event_site() -> bool:
-	if not field.world_events or not field.world_events.region_prop_visible():
+	if not field.world_events or not field.world_events.region_prop_visible() \
+			or (field.world_events.has_method("quiet_offer") and field.world_events.quiet_offer()):
 		if is_instance_valid(_region_site): _region_site.hide()
 		return false
 	var key := StringName(field.level_id)
@@ -722,9 +772,13 @@ func _sync_region_event_site() -> bool:
 	return true
 
 func _update_loot_cards(live: Dictionary[int, bool]) -> void:
+	if field.pickups.is_empty() and field.material_drops.is_empty():
+		return
 	# Test the actual current camera, not gameplay distance. An aura, a
 	# fountain arc, or XP motes crossing the frame edge still need a card.
-	var planes: Array[Plane] = camera.get_frustum() if is_instance_valid(camera) and camera.is_inside_tree() else []
+	var planes: Array[Plane] = []
+	if is_instance_valid(camera) and camera.is_inside_tree():
+		planes = camera.get_frustum()
 	var xp_clock: float = field.run_time * 7.0
 	for i in field.pickups.size():
 		var pickup: Dictionary = field.pickups[i]
@@ -871,30 +925,76 @@ func make_portal_beam() -> Sprite3D:
 	add_child(beam)
 	return beam
 
+func _make_enemy_card() -> EnemyCard:
+	var card := EnemyCard.new()
+	card.hide()
+	card.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	card.alpha_scissor_threshold = 0.35
+	card.rotation.x = ACTOR_CARD_TILT
+	card.shaded = true
+	add_child(card)
+	if lighting:
+		card.layers = OUTDOOR_LIGHT.PORTRAITS
+		card.foot = lighting.add_contact_shadow(card, 0.41)
+	return card
+
 func update_enemy_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool], arriving := false) -> void:
-	var card := update_card(source, at, live)
-	if card:
-		# A transparent arrival casts a full-strength cutout shadow in the
-		# opaque prepass. Let the footprint supply grounding until fully shown.
-		card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if arriving and source.modulate.a < 0.999 \
-			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		# 第一次回收稻草人时切换 Sprite3D 的透明预通道会同步编译一整套光照变体。
-		# 粮仓保持原来的裁切材质，退场和受击共用已准备好的像素着色器。
-		var fading := source.modulate.a < 0.999
-		card.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS if not granary and fading else SpriteBase3D.ALPHA_CUT_DISCARD
-		if source.modulate.r > 1.5 or (granary and fading):
-			var flash_material: ShaderMaterial = card.get_meta("hit_flash_material") if card.has_meta("hit_flash_material") else null
-			if not flash_material:
-				flash_material = ShaderMaterial.new()
-				flash_material.shader = HD_HIT if battle_accents or granary else MONSTER_FLASH_SHADER
-				card.set_meta("hit_flash_material", flash_material)
-			flash_material.set_shader_parameter("sprite_texture", source.texture)
-			flash_material.set_shader_parameter("opacity", source.modulate.a)
-			if granary:
-				flash_material.set_shader_parameter("grain_fade", fading and source.modulate.r <= 1.5)
-			card.material_override = flash_material
-		elif card.material_override is ShaderMaterial and card.material_override.shader in [HD_HIT, MONSTER_FLASH_SHADER]:
+	if not is_instance_valid(source) or not source.texture:
+		return
+	var id := source.get_instance_id()
+	live[id] = true
+	var card := actor_cards.get(id) as EnemyCard
+	if not card:
+		card = _enemy_cards.pop_back() if not _enemy_cards.is_empty() else _make_enemy_card()
+		actor_cards[id] = card
+		card.show()
+	if source.visibility_layer != SOURCE_HIDDEN_LAYER:
+		source.visibility_layer = SOURCE_HIDDEN_LAYER
+	var factor := GRANARY.ACTOR_SCALE if granary else 1.0
+	var changed := _sync_sprite(card, source, at, factor)
+	if card.foot:
+		var enemy := source.get_parent() as FIELD_ENEMY
+		var width := 0.41 if enemy else 0.86
+		if enemy and not granary:
+			width = float(FAUNA_CONTACT_WIDTH[enemy.species]) * absf(source.global_scale.y) / FAUNA.BASE_SCALE
+		width *= factor
+		if card.foot_width != width or changed:
+			card.foot_width = width
+			OUTDOOR_LIGHT.fit_contact_shadow(card, card.foot, width)
+	# Transparent arrivals should not cast solid shadows. The granary keeps
+	# one cutout variant even during recall to avoid compiling during combat.
+	var tint := source.modulate
+	var fading := tint.a < 0.999
+	var shadow := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if arriving and fading else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if card.cast_shadow != shadow:
+		card.cast_shadow = shadow
+	var cut := SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS if not granary and fading else SpriteBase3D.ALPHA_CUT_DISCARD
+	if card.alpha_cut != cut:
+		card.alpha_cut = cut
+	if tint.r <= 1.5 and not (granary and fading):
+		if card.material_override:
 			card.material_override = null
+		return
+	var shader := HD_HIT if battle_accents or granary else MONSTER_FLASH_SHADER
+	if not card.flash or card.flash.shader != shader:
+		card.flash = ShaderMaterial.new()
+		card.flash.shader = shader
+		card.flash_texture = null
+		card.opacity = -1.0
+		card.grain = false
+	if card.flash_texture != source.texture:
+		card.flash_texture = source.texture
+		card.flash.set_shader_parameter("sprite_texture", source.texture)
+	if card.opacity != tint.a:
+		card.opacity = tint.a
+		card.flash.set_shader_parameter("opacity", tint.a)
+	var grain: bool = granary != null and fading and tint.r <= 1.5
+	if card.grain != grain:
+		card.grain = grain
+		card.flash.set_shader_parameter("grain_fade", grain)
+	if card.material_override != card.flash:
+		card.material_override = card.flash
 
 func update_effect_cards(effect: Node2D, live: Dictionary[int, bool], height: float, grounded_portal := false) -> void:
 	for i in effect.cards.size():
@@ -1027,21 +1127,20 @@ func show_skill_fx(info: Dictionary) -> void:
 			if event_name == "cast":
 				_skill_travel(from, target, tint, 0.24, 14, 0.48)
 
-func _track_projectile(state: Dictionary, tint: Color) -> void:
+func _make_bolt() -> Dictionary:
 	var node := Node3D.new()
 	node.name = "SkillProjectile"
-	attack_effects.add_child(node)
-	node.position = surface_at(state.pos) + Vector3.UP * 0.34
+	node.hide()
+	add_child(node)
 	var core := Sprite3D.new()
 	core.texture = GLOW
 	core.pixel_size = 18.0 * UNITS_PER_PIXEL / GLOW.get_width()
 	core.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	core.shaded = false
 	core.no_depth_test = true
-	core.modulate = tint
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.add_child(core)
-	var trail := add_particles(node, _skill_fade(tint))
+	var trail := add_particles(node, _skill_fade(Color.WHITE))
 	trail.amount = 10
 	trail.lifetime = 0.16
 	trail.spread = 180.0
@@ -1049,23 +1148,59 @@ func _track_projectile(state: Dictionary, tint: Color) -> void:
 	trail.initial_velocity_max = 0.08
 	trail.scale_amount_min = 0.36
 	trail.scale_amount_max = 0.62
-	trail.emitting = true
-	tracked_projectiles.append({"state": state, "node": node, "core": core, "particles": trail})
+	return {"state": null, "generation": 0, "node": node, "core": core, "particles": trail, "left": 0.0}
+
+func _track_projectile(state: Dictionary, tint: Color) -> void:
+	var entry: Dictionary = _idle_bolts.pop_back() if not _idle_bolts.is_empty() else _make_bolt()
+	entry.state = state
+	entry.generation = state.get("_pool_generation", 0)
+	entry.node.position = surface_at(state.pos) + Vector3.UP * 0.34
+	entry.core.modulate = tint
+	entry.core.show()
+	_start_particle_fx(entry, tint)
+	tracked_projectiles.append(entry)
+
+func _start_particle_fx(entry: Dictionary, tint: Color) -> void:
+	var particles: CPUParticles3D = entry.particles
+	particles.color_ramp.set_color(0, Color(tint, 0.95))
+	particles.color_ramp.set_color(1, Color(tint, 0.0))
+	particles.speed_scale = 1.0
+	entry.node.show()
+	particles.restart()
+	particles.emitting = true
+
+func _hide_particle_fx(entry: Dictionary, pool: Array[Dictionary]) -> void:
+	entry.state = null
+	entry.particles.emitting = false
+	entry.node.hide()
+	pool.append(entry)
+
+func _advance_particle_fx(active: Array[Dictionary], pool: Array[Dictionary], delta: float) -> void:
+	for i in range(active.size() - 1, -1, -1):
+		var entry := active[i]
+		entry.particles.speed_scale = 1.0 if delta > 0.0 else 0.0
+		entry.left -= delta
+		if entry.left <= 0.0:
+			_hide_particle_fx(entry, pool)
+			active.remove_at(i)
 
 func _update_tracked_fx(delta: float) -> void:
+	_advance_particle_fx(_bolt_tails, _idle_bolts, delta)
+	_advance_particle_fx(_short_bursts, _idle_bursts, delta)
 	for i in range(tracked_projectiles.size() - 1, -1, -1):
 		var entry := tracked_projectiles[i]
 		var state: Dictionary = entry.state
-		if bool(state.get("finished", false)):
+		entry.particles.speed_scale = 1.0 if delta > 0.0 else 0.0
+		if bool(state.get("finished", false)) or state.get("_pool_generation", 0) != entry.generation or not state.has("pos"):
+			# Keep only the old trail, even if a recycled projectile has a new owner.
 			entry.core.hide()
 			entry.particles.emitting = false
-			var clear: Tween = entry.node.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
-			clear.tween_interval(0.18)
-			clear.tween_callback(entry.node.queue_free)
+			entry.state = null
+			entry.left = 0.18
+			_bolt_tails.append(entry)
 			tracked_projectiles.remove_at(i)
 			continue
 		entry.node.position = surface_at(state.pos) + Vector3.UP * 0.34
-		entry.particles.speed_scale = 1.0 if delta > 0.0 else 0.0
 
 func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0, critical := false, key := "", now := 0.0, popup_height := 0.0) -> void:
 	if amount <= 0.0:
@@ -1088,29 +1223,31 @@ func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0, critical
 			look.popup_height = popup_height
 		show_combat_text(at,look.text,look.ink,look)
 
+func _prepare_popup_pool() -> void:
+	if not is_instance_valid(_popup_pool):
+		_popup_pool = FLOAT_TEXT.new()
+		_popup_pool.setup(self, damage_numbers, true)
+
 func show_combat_text(at: Vector2, message: String, color: Color, look := {}) -> void:
 	var tier := int(look.get("tier",FLOAT_TEXT.Tier.STATUS))
-	if not FLOAT_TEXT.admit(damage_numbers,tier):
+	_prepare_popup_pool()
+	var number := _popup_pool.acquire(tier) as Label3D
+	if not number:
 		return
-	var number := Label3D.new()
-	number.name = "HitDamage"
-	number.set_meta(&"combat_text_tier",tier)
 	if look.has("rune_receipt"):
 		number.set_meta(&"rune_receipt",look.rune_receipt)
 	number.text = message
 	var pixel := FLOAT_TEXT.pixel_text(message)
 	number.font_size = roundi(28.0 * float(look.get("size",1.0)))
 	number.outline_size = 0 if pixel else 5
-	number.outline_modulate = FLOAT_TEXT.UMBER
 	number.render_priority = FLOAT_TEXT.FIRST_LAYER + tier * 2
 	number.outline_render_priority = number.render_priority - 1
 	if pixel:
 		number.font = FLOAT_TEXT.PIXEL_FONT.face()
 		number.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	number.pixel_size = 0.0075
-	number.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	number.no_depth_test = true
-	number.shaded = false
+	else:
+		number.font = null
+		number.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	number.modulate = color
 	var side := FLOAT_TEXT.drift(_damage_serial) * UNITS_PER_PIXEL if tier != FLOAT_TEXT.Tier.STATUS else 0.0
 	_damage_serial += 1
@@ -1124,7 +1261,7 @@ func show_combat_text(at: Vector2, message: String, color: Color, look := {}) ->
 	var font_size_px := number.font_size * number.pixel_size / UNITS_PER_PIXEL
 	var extent := Vector2(maxf(20, message.length() * font_size_px * 0.72 + 6.0), font_size_px + 5.0)
 	number.set_meta(&"popup_extent", extent)
-	var occupied: Array[Rect2] = []
+	var occupied := _popup_pool.occupied
 	for previous in damage_numbers:
 		var relative := (previous.position - number.position) / UNITS_PER_PIXEL
 		var center := Vector2(relative.dot(camera_right), -relative.dot(camera_up))
@@ -1132,16 +1269,13 @@ func show_combat_text(at: Vector2, message: String, color: Color, look := {}) ->
 		occupied.append(Rect2(center - size_px * 0.5, size_px))
 	var lane := FLOAT_TEXT.clear_lane(extent, occupied)
 	number.position += (camera_right * lane.x - camera_up * lane.y) * UNITS_PER_PIXEL
-	number.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	attack_effects.add_child(number)
-	damage_numbers.append(number)
 	var rise: float = .30 if tier == FLOAT_TEXT.Tier.STATUS else FLOAT_TEXT.RISE[tier]*UNITS_PER_PIXEL
 	var drift := camera_right * side * .44
 	var travel := camera_up * rise + drift
 	if look.has("travel"):
 		var delta: Vector2 = look.travel
 		travel = (camera_right * delta.x - camera_up * delta.y) * UNITS_PER_PIXEL
-	FLOAT_TEXT.animate(number,number.position + travel,
+	_popup_pool.animate(number,number.position + travel,
 		tier,float(look.get("lifetime",.46)),drift,float(look.get("punch",1.0)))
 
 func _skill_sheet(at: Vector2, atlas: Texture2D, diameter_px: float) -> void:
@@ -1195,20 +1329,26 @@ func _skill_travel(from: Vector2, to: Vector2, tint: Color, duration: float, amo
 	travel.tween_interval(trail.lifetime)
 	travel.tween_callback(trail.queue_free)
 
-func _skill_burst(at: Vector2, tint: Color, amount: int, scale: float, lifetime := 0.36) -> void:
-	var burst := add_particles(attack_effects, _skill_fade(tint))
-	burst.position = surface_at(at) + Vector3.UP * 0.27
-	burst.amount = amount
-	burst.lifetime = lifetime
+func _make_burst() -> Dictionary:
+	var burst := add_particles(self, _skill_fade(Color.WHITE))
+	burst.hide()
 	burst.spread = 180.0
 	burst.initial_velocity_min = 0.10
 	burst.initial_velocity_max = 0.42
+	return {"state": null, "particles": burst, "node": burst, "left": 0.0}
+
+func _skill_burst(at: Vector2, tint: Color, amount: int, scale: float, lifetime := 0.36) -> void:
+	var entry: Dictionary = _idle_bursts.pop_back() if not _idle_bursts.is_empty() else _make_burst()
+	var burst: CPUParticles3D = entry.particles
+	burst.position = surface_at(at) + Vector3.UP * 0.27
+	if burst.amount != amount:
+		burst.amount = amount
+	burst.lifetime = lifetime
 	burst.scale_amount_min = scale * 0.70
 	burst.scale_amount_max = scale
-	burst.emitting = true
-	var clear := burst.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
-	clear.tween_interval(lifetime * 1.35)
-	clear.tween_callback(burst.queue_free)
+	entry.left = lifetime * 1.35
+	_start_particle_fx(entry, tint)
+	_short_bursts.append(entry)
 
 func _skill_fade(tint: Color) -> Gradient:
 	var fade := Gradient.new()
@@ -1257,36 +1397,56 @@ func update_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool], pic
 		add_child(card)
 		actor_cards[id] = card
 		source.visibility_layer = SOURCE_HIDDEN_LAYER
-	card.position = surface_at(at)
-	# Sprite2D's positive Y points down. Keep each source frame anchored at its gameplay feet.
-	var unit := maxf(absf(source.global_scale.y), 0.0001)
-	# Framing the whole granary puts the camera farther back. Preserve the
-	# cast's relative heights and foot pivots without scaling the attack ink.
-	var actor_scale := GRANARY.ACTOR_SCALE if granary and not pickup else 1.0
-	card.pixel_size = unit * UNITS_PER_PIXEL * actor_scale
-	card.scale.x = absf(source.global_scale.x) / unit
 	card.rotation.x = ACTOR_CARD_TILT
-	card.offset = Vector2(source.offset.x, -source.offset.y - (source.global_position.y - at.y) / unit)
-	card.centered = source.centered
-	if card.hframes != source.hframes or card.vframes != source.vframes:
-		card.frame = 0
-	card.texture = source.texture
-	card.hframes = source.hframes
-	card.vframes = source.vframes
-	card.region_enabled = source.region_enabled
-	if source.region_enabled:
-		card.region_rect = source.region_rect
-	else:
-		card.frame_coords = source.frame_coords
-	card.flip_h = source.flip_h
-	card.flip_v = source.flip_v
 	card.shaded = not pickup
-	card.modulate = source.modulate
+	var actor_scale := GRANARY.ACTOR_SCALE if granary and not pickup else 1.0
+	_sync_sprite(card, source, at, actor_scale)
 	if not pickup and lighting and card.layers != OUTDOOR_LIGHT.PORTRAITS:
 		var is_boss: bool = is_instance_valid(field.boss) and field.boss.art == source
 		var width := 0.86 if is_boss else (0.50 if source == field.player.art else 0.41)
 		var enemy := source.get_parent() as FIELD_ENEMY
 		if enemy and not is_boss and not granary:
-			width = float(FAUNA_CONTACT_WIDTH[enemy.species]) * unit / FAUNA.BASE_SCALE
+			width = float(FAUNA_CONTACT_WIDTH[enemy.species]) * absf(source.global_scale.y) / FAUNA.BASE_SCALE
 		lighting.dress_actor(card, width if source == field.player.art else width * actor_scale)
 	return card
+
+# Sprite3D marks its textured quad dirty on many property setters. Keep
+# unchanged sprite sheets and animation frames off that path entirely.
+func _sync_sprite(card: Sprite3D, source: Sprite2D, at: Vector2, actor_scale: float) -> bool:
+	var ground := surface_at(at)
+	if card.position != ground:
+		card.position = ground
+	var stretch := source.global_scale.abs()
+	var unit := maxf(stretch.y, 0.0001)
+	var pixel := unit * UNITS_PER_PIXEL * actor_scale
+	if not is_equal_approx(card.pixel_size, pixel):
+		card.pixel_size = pixel
+	var aspect := stretch.x / unit
+	var changed := not is_equal_approx(card.scale.x, aspect)
+	if changed:
+		card.scale.x = aspect
+	var anchor := Vector2(source.offset.x, -source.offset.y - (source.global_position.y - at.y) / unit)
+	if card.offset != anchor:
+		card.offset = anchor
+	if card.centered != source.centered:
+		card.centered = source.centered
+	if card.texture != source.texture:
+		card.texture = source.texture
+	if card.hframes != source.hframes or card.vframes != source.vframes:
+		card.frame = 0
+		card.hframes = source.hframes
+		card.vframes = source.vframes
+	if card.region_enabled != source.region_enabled:
+		card.region_enabled = source.region_enabled
+	if source.region_enabled:
+		if card.region_rect != source.region_rect:
+			card.region_rect = source.region_rect
+	elif card.frame != source.frame:
+		card.frame = source.frame
+	if card.flip_h != source.flip_h:
+		card.flip_h = source.flip_h
+	if card.flip_v != source.flip_v:
+		card.flip_v = source.flip_v
+	if card.modulate != source.modulate:
+		card.modulate = source.modulate
+	return changed

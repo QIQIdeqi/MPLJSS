@@ -334,10 +334,8 @@ func formal_entry(stock: Array) -> void:
 		if not check(stage.skill_alchemy_open() and paused, "automatic rune reward at level %d" % level):
 			return
 		stage.quality_rune_panel._process(1.3)
-		stage.quality_rune_panel._select(stage.quality_battle.runes.current_offers()[0])
-		stage.quality_rune_panel._reserve()
-		stage.quality_rune_panel._process(1.3)
-		if not check(not paused and not stage.quality_battle.runes.has_pending(), "resume with unmodified ultimate"):
+		if not check(preload("res://tests/support/rune_draft_fixture.gd").equip_then_remove(stage.quality_rune_panel)
+				and not paused and not stage.quality_battle.runes.has_pending(), "resume with unmodified ultimate"):
 			return
 	var target: Dictionary = stage.add_enemy_at(stage.enemy_config.row_for_kind(stage.FIELD_ENEMY.Kind.SLIME), stage.player.position + Vector2(67, 5), 20.0)
 	var battle = stage.quality_battle

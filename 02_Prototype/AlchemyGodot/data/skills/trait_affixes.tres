@@ -1,0 +1,16 @@
+[gd_resource type="Resource" load_steps=2 format=3 uid="uid://c4uaot5fng7iu"]
+
+[ext_resource type="Script" path="res://scripts/skills/combat_affix_table.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+parameters = {"chance":0.30, "support_weight":40, "weight_step":15}
+rows = Array[Dictionary]([
+{"id":"star","trigger":["hit","death"],"effect":"mark","tag":["family","星火"],"values":{"damage":8.0,"radius":64.0}},
+{"id":"tide","trigger":["hit"],"effect":"slow","tag":["family","潮汐"],"values":{"speed":0.70,"seconds":1.0}},
+{"id":"crystal","trigger":["cast","contact"],"effect":"guard","tag":["family","晶核"],"values":{"seconds":3.0,"contact":24.0,"radius":96.0,"push":48.0}},
+{"id":"aether","trigger":["hit"],"effect":"heal","tag":["family","以太"],"values":{"ratio":0.50}},
+{"id":"pill_fire","trigger":["pill_stats"],"effect":"multiply","tag":["pill","damage"],"slot":0,"title":"火 · 伤害 +10%","weight":20,"values":{"damage":1.1}},
+{"id":"pill_dew","trigger":["pill_stats"],"effect":"multiply","tag":["pill","area"],"slot":1,"title":"露 · 范围 +15%","weight":20,"values":{"range":1.15,"radius":1.15}},
+{"id":"pill_magic","trigger":["pill_stats"],"effect":"multiply","tag":["pill","cooldown"],"slot":2,"title":"魔 · 冷却 −10%","weight":20,"values":{"cd":0.9}}
+])

@@ -101,12 +101,20 @@ func run() -> void:
 	field.player.position = point
 	events.tick_charge(0.8, false)
 	field.player.position = Vector2(6400, 3600)
-	field.stream_field()
+	# The V5 field mounts the player's chunk before retiring stale chunks.
+	# This fixture disables processing, so advance both parts of the stream.
+	field._physics_process(.01)
+	for frame in 8:
+		await process_frame
+		field._stream()
+		events.tick_charge(0.0, false)
+		if not field.chunks.has(Vector2i.ZERO):
+			break
 	check(not events.charging and not events.points.has(EVENTS.QUICK_POINT), "unloading the chunk resets charge")
 	await physics_frame
 	field.player.position = point
-	field.stream_field()
-	check(events.points[EVENTS.QUICK_POINT] == point, "returning restores the same point")
+	field._physics_process(.01)
+	check(events.points.get(EVENTS.QUICK_POINT) == point, "returning restores the same point")
 	# Exercise the character-upgrade branch for the save/reload case.
 	if not lock_reward(field,3,"level","quick_level"):
 		field.free()
@@ -122,8 +130,14 @@ func run() -> void:
 	check(is_equal_approx(field.hp, 37.0), "failed write does not heal or trigger a level-up")
 	field.profile_store.save_path = save_path
 	events.tick_charge(1.5, false)
-	check(field.quick_alchemy.receipt.cost == locked.cost and field.level == 2 and field.skill_points == 0
+	check(locked.has("cost") and field.quick_alchemy.receipt.get("cost") == locked.cost and field.level == 2 and field.skill_points == 0
 		and field.quality_battle.runes.pending_count()==1, "retry commits the same draw with one level reward")
+	if field.quick_alchemy.receipt.is_empty():
+		field.free()
+		quit(1)
+		return
+	var checkpoint: Dictionary = field.quick_alchemy.receipt.state.get("outdoor_flow",{})
+	check(checkpoint.has("waves") and checkpoint.has("hints"), "receipt includes outdoor state")
 	check(field.hp == field.MAX_HP and field.quick_alchemy.receipt.state.hp == field.MAX_HP,
 		"successful character-level jackpot heals once and persists the healed HP")
 	check(field.run_manager.ledger.total() == 0 and field.profile_store.material_count("fire_powder") == 3,
@@ -143,6 +157,8 @@ func run() -> void:
 	check(field.quick_alchemy.reveal_left == 0.0 and not field.skill_alchemy_open() and field.skill_points == 0
 		and field.quality_battle.runes.pending_count()==1, "reentry restores exactly one rune selection")
 	check(field.hp == field.MAX_HP, "reentry restores saved health without replaying healing")
+	check(field.route_flow_enabled and checkpoint.has("waves") and is_equal_approx(field.encounter.flow.phase, checkpoint.waves.phase),
+		"reentry restores the current wave instead of starting a new one")
 	check(field.save.get_value(QUICK.SECTION, "misses", -1) == 0, "jackpot resets cross-run pity")
 	field.free()
 	field = make_field(1001)
@@ -225,10 +241,13 @@ func test_legacy_skill_reward(maxed: bool) -> void:
 	fresh.free()
 	legacy.erase("quality_battle")
 	legacy.erase("gathering")
+	legacy.erase("outdoor_flow")
+	legacy.resume_position = Vector2(1344,1344)
 	legacy.skills = []
 	var field := make_field(1002,legacy)
 	var quick: QUICK = field.quick_alchemy
 	check(field.quality_battle==null,"old checkpoint retains skill reinforcement rules")
+	check(not field.route_flow_enabled and not field.route_sites_enabled, "old checkpoint keeps old pacing and event positions")
 	field.save.set_value(QUICK.SECTION, "misses", QUICK.PITY_LIMIT)
 	field.run_manager.collect_material("dew", 2)
 	var skill_id := StringName(UpgradeManager.SKILLS.ROWS[0].id)
@@ -236,7 +255,11 @@ func test_legacy_skill_reward(maxed: bool) -> void:
 	var runtime: SkillRuntime = field.alchemy_system.skills.runtime_for(skill_id)
 	var other := StringName(UpgradeManager.SKILLS.ROWS[1].id)
 	field.alchemy_system.skills.add_skill(other)
-	field.alchemy_system.skills.runtime_for(other).level = UpgradeManager.MAX_SKILL_LEVEL
+	# Restoring an empty legacy list can also supply the starter spell.
+	# This case requires exactly one valid upgrade target.
+	for candidate: SkillRuntime in field.alchemy_system.skills.runtimes:
+		if candidate.skill_id != skill_id:
+			candidate.level = UpgradeManager.MAX_SKILL_LEVEL
 	if not lock_reward(field,3,"skill","legacy_quick"):
 		field.free()
 		return

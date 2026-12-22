@@ -2,11 +2,13 @@ extends "res://scripts/expedition_lab/encounters.gd"
 ## Geography is stable, combat remains the project's existing pack/XP system.
 const WILDS_PRESSURE := preload("res://scripts/expedition_rebuild/pressure_v5.gd")
 const LANES := preload("res://scripts/expedition_rebuild/spawn_lanes_v5.gd")
+const FLOW := preload("res://scripts/expedition_rebuild/route_flow_v5.gd")
+const PURSUIT_SITES := preload("res://scripts/expedition_rebuild/pursuit_sites_v5.gd")
+const PURSUIT := preload("res://scripts/expedition_rebuild/pursuit_clock_v5.gd")
 const FEED_GAP := 0.31
 const ARRIVAL_WAIT := 0.70
 const WILDS_LIVE_CAP := 54
-const DISENGAGE_RANGE := 1050.0
-const DISENGAGE_SECONDS := 0.45
+const ENTRY_LIMIT := 8.0
 const REGROUP_SECONDS := 65.0
 const PULSE_ROUTE_RADIUS := 10.0
 const PULSE_ROUTE_STEP := 8.0
@@ -27,9 +29,13 @@ var _combat_key_valid := false
 var _resume_retry := 0.0
 var _combat_clock := 0.0
 var _detached_groups: Dictionary = {}
+var flow := FLOW.new()
+var _heading_time := 0.0
 
 func setup(source: Node, map: Dictionary) -> void:
 	super.setup(source,map)
+	flow = FLOW.new()
+	_heading_time = -10.0
 	_travel_anchor = Vector2.INF
 	_heading = Vector2.ZERO
 	_chunk_groups.clear()
@@ -57,15 +63,19 @@ func advance(delta: float) -> void:
 		if _resume_retry <= 0.0:
 			_resume_chunk_members(key)
 	_combat_clock += delta
-	_cull_disengaged(key)
+	var visible := _cull_outside_view(key)
 	var pos: Vector2 = field.player.position
 	if not _travel_anchor.is_finite() or _travel_anchor.distance_squared_to(pos) > 320.0 ** 2:
 		_heading = Vector2.ZERO
 		_travel_anchor = pos
 	elif _travel_anchor.distance_squared_to(pos) >= 24.0 ** 2:
 		_heading = _travel_anchor.direction_to(pos)
+		_heading_time = _combat_clock
 		_travel_anchor = pos
-	_pulse(key,delta)
+	if field.route_flow_enabled:
+		_advance_route(key, pos, delta, visible)
+	else:
+		_pulse(key,delta)
 	super.advance(delta)
 
 func sync_active_chunk(key: Vector2i) -> void:
@@ -89,46 +99,59 @@ func suspend_surface() -> void:
 	_combat_key_valid = false
 
 
-func _in_fight(entry: Dictionary, player_at: Vector2) -> bool:
-	var body = entry.get("body")
-	if not is_instance_valid(body) or not body is ENEMY:
-		return false
-	if body.state != ENEMY.State.CHASE or body.hurt_left > 0.0 or entry.has("spawn_grace_left") \
-			or entry.get("anchored", false) or entry.get("rewinding", false) \
-			or float(entry.get("freeze_left", 0.0)) > 0.0 or float(entry.get("root_left", 0.0)) > 0.0 \
-			or (field.crystal_recipes != null and field.crystal_recipes.holds(entry)):
-		return true # Windup, hits, recovery and an in-flight gameplay hold.
-	if player_at.distance_squared_to(body.position) <= DISENGAGE_RANGE ** 2:
-		return true
-	if is_instance_valid(field.hd_view) and is_instance_valid(field.hd_view.world_view):
-		var world = field.hd_view.world_view
-		if is_instance_valid(world.camera):
-			var target: Vector3 = world.world_at(body.position) + Vector3.UP * .28
-			if not world.camera.is_position_behind(target):
-				var at: Vector2 = world.camera.unproject_position(target)
-				if at.is_finite() and field.get_viewport_rect().grow(92.0).has_point(at):
-					return true
-	return false
-
-
-func _cull_disengaged(key: Vector2i) -> void:
-	var hero: Vector2 = field.player.position
+func _cull_outside_view(key: Vector2i) -> int:
+	# Use the same camera projection for replacements and retirement. Only
+	# NEW arrivals can cross the outside band toward us. No return-to-home AI.
+	var visible := 0
 	for entry: Dictionary in field.enemies.duplicate():
 		var body = entry.get("body")
-		if entry.get("boss", false) or entry.has("world_event") or not is_instance_valid(body) or not body is ENEMY:
-			continue # The event runtime owns its range, quotas and failure cleanup.
-		var at_home := _member_home(entry) == key
-		var ambient := String(entry.get("expedition_group", "")).ends_with(":ambient")
-		if (at_home and not ambient) or _in_fight(entry, hero):
-			entry.erase("wilds_disengaged_at")
+		if entry.get("boss", false) or not is_instance_valid(body) or not body is ENEMY or entry.hp <= 0:
 			continue
-		if not entry.has("wilds_disengaged_at"):
-			entry.wilds_disengaged_at = _combat_clock
-		elif _combat_clock - float(entry.wilds_disengaged_at) >= DISENGAGE_SECONDS:
-			_hibernate_member(entry)
+		if entry.has("pursuit_until") and (_member_home(entry) != key or flow.in_event):
+			body.pursuing = false
+			entry.pursuit_until = -1.0
+			entry.erase("wilds_enter_by")
+		if PURSUIT_SITES.on_screen(field, body.position):
+			visible += 1
+			entry.erase("wilds_enter_by")
+			if entry.has("world_event"):
+				entry.event_seen = true
+			continue
+		if float(entry.get("wilds_enter_by", -1.0)) > _combat_clock:
+			continue
+		if entry.has("world_event"):
+			# An unvisited squad and a raid on a fixed objective have their
+			# own targets. Never turn walking away into an event victory.
+			if not entry.get("event_seen",false):
+				continue
+			if entry.event_role == "raider" and not PURSUIT_SITES.on_screen(field, entry.event_anchor):
+				continue
+			if entry.event_role != "escort":
+				if not _replace_event_target(entry,key):
+					continue
+				visible += 1
+		_retire_member(entry)
+		defeat(entry) # Only bookkeeping in the encounter, never combat rewards.
 	for old: Vector2i in _detached_groups.keys():
 		if not _has_live_home_members(old):
 			_release_chunk_groups(old)
+	return visible
+
+
+func _replace_event_target(entry: Dictionary, key: Vector2i) -> bool:
+	if not field.world_events or not field.chunks.has(key) or _combat_clock < entry.get("entry_retry",0.0):
+		return false
+	entry.entry_retry = _combat_clock + .25
+	var hero: Vector2 = field.player.position
+	var roller := RandomNumberGenerator.new()
+	roller.seed = hash([_seed,entry.world_event,entry.event_sector,entry.body.position,_combat_clock])
+	var points := _pulse_positions(field.chunks[key].bounds,hero,1,roller,_lanes(hero),Vector2.ZERO,true)
+	if points.is_empty():
+		return false
+	var at: Vector2 = points[0]
+	if entry.has("event_foot_radius") and not field.lab_can_walk(at,entry.event_foot_radius):
+		return false
+	return field.world_events.reissue_target(entry,at)
 
 
 func keep_combat_tiles(keys: Array[Vector2i]) -> void:
@@ -177,9 +200,7 @@ func _retire_member(entry: Dictionary) -> void:
 		return
 	if field.alchemy_system and field.alchemy_system.skills:
 		field.alchemy_system.skills.discard_brittle_mark(entry)
-	ARRIVAL.retire(entry)
-	body.hide()
-	body.queue_free()
+	field.retire_enemy(entry)
 
 
 func _resume_chunk_members(key: Vector2i) -> void:
@@ -232,7 +253,21 @@ func _valid_resume_position(at: Vector2, key: Vector2i, hero: Vector2) -> bool:
 
 
 func _nearby(group: Dictionary, at: Vector2) -> bool:
+	if field.route_flow_enabled and group.state != "warning" and not flow.allow_pack():
+		return false
 	return (not group.has("wilds_key") or group.wilds_key == field.chunk_at(at)) and super._nearby(group, at)
+
+
+func _arm(group: Dictionary, at: Vector2) -> bool:
+	# Keep an existing warning, but do not re-arm it if its spot becomes illegal.
+	if field.route_flow_enabled and not flow.allow_pack():
+		group.state = "idle" if group.wave == 0 else "rest"
+		group.points.clear()
+		return false
+	var armed := super._arm(group, at)
+	if armed and field.route_flow_enabled:
+		flow.discover(group.id)
+	return armed
 
 
 func _spawn(group: Dictionary, at: Vector2, kind: int, elite: bool, arrival: bool, slot: int) -> Dictionary:
@@ -240,6 +275,10 @@ func _spawn(group: Dictionary, at: Vector2, kind: int, elite: bool, arrival: boo
 	if not entry.is_empty():
 		entry.wilds_home_chunk = group.get("wilds_key", field.chunk_at(at))
 		entry.wilds_spawn_anchor = at
+		if not PURSUIT_SITES.on_screen(field, at):
+			entry.wilds_enter_by = _combat_clock + ENTRY_LIMIT
+		if elite and field.route_flow_enabled and not String(group.id).ends_with(":ambient"):
+			flow.sweep.apply_elite_at_birth(entry)
 	return entry
 
 
@@ -263,6 +302,17 @@ func _positions(group: Dictionary, player_at: Vector2, count: int) -> Array[Vect
 	var result := super._positions(group,player_at,count)
 	_planning = null
 	return result
+
+func _pack_load() -> int:
+	if not field.route_flow_enabled:
+		return super._pack_load()
+	# A full camera should not block authored camps, especially their elite.
+	var authored := 0
+	for entry in owned_enemies:
+		if not entry.has("ambient_batch") and not entry.has("pursuit_until"):
+			authored += 1
+	return maxi(authored, MAX_LIVE - (WILDS_LIVE_CAP - owned_enemies.size()))
+
 
 func _spawn_wave(group: Dictionary, point_of_view: Vector2) -> bool:
 	_planning = _lanes(point_of_view)
@@ -292,11 +342,12 @@ func spawn_timed_elite(roller: RandomNumberGenerator) -> Dictionary:
 	var points := _pulse_positions(group.rect, hero, 1, roller, _lanes(hero))
 	if points.is_empty():
 		return {}
-	return _spawn(group, points[0], ENEMY.Kind.SKELETON, true, true, 0)
+	var member := _spawn(group, points[0], ENEMY.Kind.SKELETON, true, true, 0)
+	if field.route_flow_enabled and not member.is_empty():
+		flow.timed_elite()
+	return member
 
-func _pulse(key: Vector2i, delta: float) -> void:
-	if not _pulse_ids.has(key):
-		return
+func _visit(key: Vector2i, delta: float) -> Dictionary:
 	# Residency is cumulative within the expedition, including unload/return.
 	# Only a long absence can partially refill a safe region; menus do not count.
 	var now: float = field.run_time
@@ -309,6 +360,14 @@ func _pulse(key: Vector2i, delta: float) -> void:
 		memory.next=minf(float(memory.next),2.4)
 	memory.last_visit=now
 	memory.age=minf(WILDS_PRESSURE.DRAINED_AT,float(memory.age)+delta)
+	return memory
+
+
+# Saved trips without an outdoor pacing version keep the old, per-chunk clock.
+func _pulse(key: Vector2i, delta: float) -> void:
+	if not _pulse_ids.has(key):
+		return
+	var memory := _visit(key, delta)
 	memory.next-=delta
 	var feeding: bool = memory.has("feed") and memory.next > 0.0
 	if memory.next > 0.0:
@@ -323,16 +382,152 @@ func _pulse(key: Vector2i, delta: float) -> void:
 		# Event mobs have their own large budget and do not borrow ordinary
 		# spawns. A few existing ambient attackers remain, not a second horde.
 		pressure=field.world_events.ambient_admission_scale() if field.world_events.has_method("ambient_admission_scale") else .54
-	var local_count := 0
-	var player_at: Vector2 = field.player.position
+	_emit_pulse(key, memory, plan, feeding, pressure)
+
+
+func _advance_route(key: Vector2i, hero: Vector2, delta: float, visible: int) -> void:
+	if not _pulse_ids.has(key):
+		return
+	var memory := _visit(key, delta)
+	var rt = field.world_events
+	if rt and rt.state == rt.State.ACTIVE:
+		flow.begin_event()
+	elif flow.in_event:
+		# A discarded encounter (e.g. a forced retreat) cannot leave the
+		# surface suspended. Successful finishes are reported by events_v5.
+		flow.finish_event(false)
+	elif rt and rt.state == rt.State.OFFERED and hero.distance_squared_to(rt.center) <= rt.USE_RADIUS ** 2:
+		flow.discover(rt.talent_site_key())
+	flow.travel(hero, field)
+	flow.enter(key, int(field.terrain_level_for(key)) - int(field.level))
+	_observe_gathering(hero)
+	flow.charging = field.field_events != null and field.field_events.charging
+	var low_hp: bool = field.hp < field.max_health() * .30
+	var nearby := 0
 	for entry: Dictionary in owned_enemies:
-		var body: Node2D = entry.get("body")
-		if is_instance_valid(body) and (field.chunk_at(body.position)==key or player_at.distance_squared_to(body.position)<410.0*410.0):
-			local_count+=1
-	# A narrow road spends the SAME batch over short sub-pulses. No debt
-	# crosses a scheduled wave, a boundary or a changed event pressure.
-	var room := mini(roundi(int(plan.cap)*pressure)-local_count, WILDS_LIVE_CAP-owned_enemies.size()-2)
-	var batch := maxi(1,roundi(int(plan.batch)*pressure))
+		if not entry.get("elite", false) and not entry.has("spawn_grace_left") \
+				and is_instance_valid(entry.get("body")) and hero.distance_squared_to(entry.body.position) <= 180.0 ** 2:
+			nearby += 1
+	flow.step(delta, nearby)
+	var paused := flow.blocked() or flow.watching_mine or flow.landing_left > FLOW.EPS
+	var stressed := low_hp or flow.recent_injuries()
+	flow.sweep.pause_sampling(stressed or paused)
+	var unsafe := flow.recent_injuries() or (low_hp and nearby >= 4)
+	if flow.pursuit.step(key, delta, paused or field.portal_ready, flow.phase, unsafe):
+		if _launch_pursuit(key):
+			flow.pursuit.launched()
+	# Pursuers arrive in addition to the regular population. As they enter
+	# the view, they count toward the same target until the surplus dies off.
+	var plan := flow.refill_plan(visible, low_hp, nearby)
+	if not plan.is_empty():
+		var before := owned_enemies.size()
+		_emit_pulse(key, memory, plan, false, 1.0)
+		if owned_enemies.size() == before:
+			flow.defer_blocked_refill()
+
+
+func _launch_pursuit(key: Vector2i) -> bool:
+	if owned_enemies.size() + PURSUIT.COUNT > WILDS_LIVE_CAP - 2:
+		return false
+	var occupied: Array[Vector2] = []
+	for enemy: Dictionary in field.enemies:
+		if is_instance_valid(enemy.get("body")):
+			occupied.append(enemy.body.position)
+	var site := PURSUIT_SITES.new().choose(field, key, occupied)
+	if site.is_empty():
+		return false
+	# Start together, outside the camera. No stagger, grace freeze or delayed
+	# reinforcements. Both melee species still have to telegraph each strike.
+	var group: Dictionary = _groups[_pulse_ids[key]]
+	var started: Array[Dictionary] = []
+	flow.spawning_pursuit = true
+	for i in PURSUIT.COUNT:
+		var kind := ENEMY.Kind.BAT if i % 3 == 1 else ENEMY.Kind.SKELETON
+		var member := _spawn(group, site.points[i], kind, false, false, i)
+		if member.is_empty():
+			break
+		member.pursuit_until = _combat_clock + ENTRY_LIMIT
+		started.append(member)
+	flow.spawning_pursuit = false
+	if started.size() != PURSUIT.COUNT:
+		for member in started:
+			_hibernate_member(member)
+		return false
+	return true
+
+
+func _observe_gathering(hero: Vector2) -> void:
+	flow.watching_mine = false
+	var gathering = field.quality_gathering
+	if gathering == null or flow.in_event:
+		return
+	for i in mini(gathering.sites.size(), gathering.material_ids.size()):
+		var site: Dictionary = gathering.sites[i]
+		if not site.has("position") or site.get("harvested",false):
+			continue
+		var gap := hero.distance_squared_to(site.position)
+		if i == 1 and gathering.first_trip and gap <= gathering.WATCH_RADIUS ** 2:
+			flow.watching_mine = not gathering._clear_vein()
+		if gathering.material_ids[i] == gathering.target and gap <= gathering.REACH ** 2:
+			flow.discover("tracked:%d" % i)
+
+
+func _route_flank(key: Vector2i, hero: Vector2) -> Vector2:
+	var rt = field.world_events
+	if not rt or flow.watching_mine or field.portal_ready:
+		return Vector2.ZERO
+	if field.boss_gate_progress and field.boss_gate_progress.completed.has(key):
+		return Vector2.ZERO
+	for site: Dictionary in rt._chunks.get(key, []):
+		if not site.has("route_exit") or not site.get("resolved",false) or int(site.get("kind",-1)) < 0 or rt._spent.has(site.id):
+			continue
+		var ahead: Vector2 = site.position - hero
+		if ahead.length_squared() < 320.0 ** 2 or ahead.length_squared() > 760.0 ** 2:
+			continue
+		if field.terrain_level_for(key + Vector2i(site.route_dir)) - field.level >= 2:
+			continue
+		var axis := ahead.normalized()
+		if _combat_clock - _heading_time <= .8 and absf(axis.dot(_heading)) > .6:
+			continue
+		if _pulse_leg_clear(hero, site.position, _pulse_floor(hero)):
+			return axis
+	return Vector2.ZERO
+
+
+func _flank_pair(hero: Vector2, axis: Vector2, inset: Rect2, lane: LANES, count: int,
+		nearby: Array[Vector2], mask: Dictionary) -> Array[Vector2]:
+	var chosen: Array[Vector2] = []
+	for depth in [238.0, 304.0, 366.0]:
+		if chosen.size() + 2 > mini(4, count >> 1):
+			break
+		var pair: Array[Vector2] = []
+		for side in [-1.0, 1.0]:
+			var at: Vector2 = hero + axis * depth + axis.orthogonal() * side * 94.0
+			if not inset.has_point(at) or not lane.allowed(at) or not _valid_position(at, hero, chosen):
+				break
+			if nearby.any(func(other: Vector2) -> bool: return at.distance_squared_to(other) < SPACING ** 2):
+				break
+			if not _pulse_leg_clear(hero, at, mask):
+				break
+			pair.append(at)
+		if pair.size() == 2:
+			chosen.append_array(pair)
+	return chosen
+
+
+func _emit_pulse(key: Vector2i, memory: Dictionary, plan: Dictionary, feeding: bool, pressure: float) -> void:
+	var index := int(plan.get("index", -1))
+	var player_at: Vector2 = field.player.position
+	var room := WILDS_LIVE_CAP - owned_enemies.size() - 2
+	if index < 0:
+		# Only old saves use the resident pack limit and pending narrow feeds.
+		var local_count := 0
+		for entry: Dictionary in owned_enemies:
+			var body: Node2D = entry.get("body")
+			if is_instance_valid(body) and (field.chunk_at(body.position)==key or player_at.distance_squared_to(body.position)<410.0*410.0):
+				local_count += 1
+		room = mini(room, roundi(int(plan.cap)*pressure)-local_count)
+	var batch := int(plan.batch) if index >= 0 else maxi(1,roundi(int(plan.batch)*pressure))
 	var serial := int(memory.serial)
 	var offset := 0
 	if feeding:
@@ -342,7 +537,7 @@ func _pulse(key: Vector2i, delta: float) -> void:
 		batch = memory.feed.left
 		serial = memory.feed.serial
 		offset = memory.feed.offset
-	else:
+	elif index < 0:
 		memory.next = float(plan.interval)/sqrt(pressure)
 	memory.erase("feed")
 	var count := mini(batch,room)
@@ -350,14 +545,17 @@ func _pulse(key: Vector2i, delta: float) -> void:
 		return
 	var lane := _lanes(player_at)
 	var take := lane.burst_size(count)
-	if take < count:
+	if index < 0 and take < count:
 		memory.feed = {"left":count-take, "offset":offset+take, "wait":FEED_GAP, "serial":serial, "pressure":pressure}
 	if not feeding:
 		memory.serial += 1
 	var group: Dictionary = _groups[_pulse_ids[key]]
 	var roller := RandomNumberGenerator.new()
 	roller.seed = hash([_seed,key,serial,batch,"lanes"])
-	var points := _pulse_positions(group.rect,player_at,take,roller,lane)
+	var flank := Vector2.ZERO
+	if index >= 2 and not feeding and count >= 4 and not flow.flank_used and not lane.narrow:
+		flank = _route_flank(key, player_at)
+	var points := _pulse_positions(group.rect,player_at,take,roller,lane,flank,index >= 0)
 	# Terrain rejection and delayed batches must not reroll the enemy mix.
 	roller.seed = hash([_seed,key,serial,"ambience"])
 	for skip in offset:
@@ -366,13 +564,15 @@ func _pulse(key: Vector2i, delta: float) -> void:
 		var row = field.enemy_config.pick_row(field.level,roller.randf())
 		if row==null:
 			continue
+		flow.spawn_batch = index
 		var entry := _spawn(group,points[i],int(row.kind),false,true,offset+i)
+		flow.spawn_batch = -1
 		if not entry.is_empty():
 			memory.spawned+=1
-	if points.is_empty() and not feeding:
+	if index < 0 and points.is_empty() and not feeding:
 		memory.next=minf(float(memory.next),1.65)
 
-func _pulse_positions(rect: Rect2, hero: Vector2, count: int, roller: RandomNumberGenerator, lane: LANES = null) -> Array[Vector2]:
+func _pulse_positions(rect: Rect2, hero: Vector2, count: int, roller: RandomNumberGenerator, lane: LANES = null, flank := Vector2.ZERO, prefer_visible := false) -> Array[Vector2]:
 	var positions: Array[Vector2] = []
 	var heading := roller.randf()*TAU
 	var inset := rect.grow(-26.0)
@@ -384,10 +584,21 @@ func _pulse_positions(rect: Rect2, hero: Vector2, count: int, roller: RandomNumb
 		var mob: Node2D = entry.get("body")
 		if is_instance_valid(mob) and mob.position.distance_squared_to(hero)<600.0*600.0:
 			nearby.append(mob.position)
+	if lane != null and not flank.is_zero_approx():
+		positions = _flank_pair(hero, flank, inset, lane, count, nearby, floor_mask)
+		flow.flank_used = not positions.is_empty()
 	var attempt := 0
-	for chance in count*15+20:
+	var tries := count*15+20
+	for chance in tries:
 		var p: Vector2
-		if lane:
+		# Knockback against a wall can leave every forward candidate blocked.
+		# Sample other shoulders, keeping the walking line and event pads clear.
+		var fallback := prefer_visible and chance >= tries / 3.0
+		if fallback:
+			p = hero + Vector2.from_angle(heading + chance * 2.399963) * roller.randf_range(224.0, 414.0)
+			if not lane.allowed(p, true):
+				continue
+		elif lane:
 			p = lane.candidate(roller,positions.size() + int(attempt > 12),attempt)
 			attempt += 1
 			if not lane.allowed(p):
@@ -395,17 +606,36 @@ func _pulse_positions(rect: Rect2, hero: Vector2, count: int, roller: RandomNumb
 		else:
 			var bearing := heading+roller.randf_range(-.72,.72)+((chance%2)*1.85) if chance<count*6 else roller.randf()*TAU
 			p = hero+Vector2.from_angle(bearing)*roller.randf_range(224.0,414.0)
+		if prefer_visible and not PURSUIT_SITES.on_screen(field, p, -12.0):
+			# At high zoom the long axis of the fan may leave the view.
+			# Try a nearer rank on the same side without encroaching on the
+			# 224 px reaction gap. Revalidate the new point against the lane.
+			p = hero + hero.direction_to(p) * roller.randf_range(224.0, 266.0)
+			if not lane.allowed(p, fallback) or not PURSUIT_SITES.on_screen(field, p, -12.0):
+				continue
 		if not inset.has_point(p) or not _valid_position(p,hero,positions):
 			continue
 		if nearby.any(func(other: Vector2) -> bool: return p.distance_squared_to(other)<36.0*36.0):
 			continue
-		if not _reachable_pulse(hero,p,floor_mask):
+		if not _reachable_pulse(hero,p,floor_mask) and not (fallback and _short_detour(hero,p,lane)):
 			continue
 		positions.append(p)
 		attempt = 0
 		if positions.size()>=count:
 			break
 	return positions
+
+func _short_detour(hero: Vector2, point: Vector2, lane: LANES) -> bool:
+	# Use the already-built chase grid for corners requiring multiple turns.
+	# Never create a grid or request a chunk from the refill loop.
+	var routes: Dictionary = field._chunk_nav.get(field.chunk_at(hero), {})
+	var finder: AStarGrid2D = routes.get(8.0)
+	if finder == null:
+		return false
+	var space := lane.space
+	var path := finder.get_id_path(space.point_cell(point), space.point_cell(hero))
+	return not path.is_empty() and (path.size()-1)*space.cell <= hero.distance_to(point)*2.0 + 96.0
+
 
 func _pulse_floor(hero: Vector2) -> Dictionary:
 	var spaces: Variant = field.get("_chunk_space")

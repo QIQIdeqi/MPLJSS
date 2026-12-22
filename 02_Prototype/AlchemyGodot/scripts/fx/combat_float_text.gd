@@ -1,4 +1,4 @@
-extends RefCounted
+extends Node
 ## Both renderers show the HP actually removed. Only a combat roll may add the critical mark.
 const PIXEL_FONT := preload("res://scripts/fx/combat_pixel_font.gd")
 enum Tier { NORMAL, HEAVY, BURST, CRITICAL, STATUS }
@@ -93,27 +93,86 @@ static func pixel_text(message: String) -> bool:
 			return false
 	return true
 
-## Keep heavy hits readable in AoE. A full screen of equal or stronger
-## messages doesn't allocate any more nodes/tweens for this hit.
-static func admit(popups: Array, new_tier: int) -> bool:
-	for i in range(popups.size()-1,-1,-1):
-		if not is_instance_valid(popups[i]) or popups[i].is_queued_for_deletion():
-			popups.remove_at(i)
-	if popups.size() < MAX_VISIBLE:
-		return true
-	var lowest := new_tier
-	var replace := -1
-	for i in popups.size():
-		var rank := int(popups[i].get_meta(&"combat_text_tier",Tier.STATUS))
-		if rank < lowest:
-			lowest = rank
-			replace = i
-	if replace < 0:
-		return false
-	popups[replace].hide()
-	popups[replace].queue_free()
-	popups.remove_at(replace)
-	return true
+## Each view owns one pool. The renderer retains its ordered, live-only
+## array for hit merging and screen-space layout. No per-label tween.
+class Flight:
+	var node: Node
+	var origin: Variant
+	var travel: Variant
+	var side: Variant
+	var base: Variant
+	var alpha: float
+	var age: float
+	var lifetime: float
+	var punch: float
+	var tier: int
+	var frame: int
+
+var _labels: Array
+var _idle: Array[Flight] = []
+var _active: Array[Flight] = []
+var occupied: Array[Rect2] = []
+
+func setup(parent: Node, labels: Array, hd: bool) -> void:
+	_labels = labels
+	parent.add_child(self)
+	set_process(false)
+	for i in MAX_VISIBLE:
+		var flight := Flight.new()
+		if hd:
+			var spatial := Label3D.new()
+			spatial.name = "HitDamage%d" % i
+			spatial.outline_modulate = UMBER
+			spatial.pixel_size = 0.0075
+			spatial.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			spatial.no_depth_test = true
+			spatial.shaded = false
+			spatial.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			flight.node = spatial
+			flight.base = Vector3.ONE
+		else:
+			var flat := Label.new()
+			flat.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			flat.add_theme_color_override("font_outline_color", UMBER)
+			flight.node = flat
+			flight.base = Vector2.ONE
+		flight.node.hide()
+		parent.add_child(flight.node)
+		_idle.append(flight)
+
+func acquire(tier: int) -> Node:
+	# Reuse the oldest lowest-priority receipt if the pool is saturated.
+	if _idle.is_empty():
+		var lowest := tier
+		var replace := -1
+		for i in _active.size():
+			if _active[i].tier < lowest:
+				lowest = _active[i].tier
+				replace = i
+		if replace < 0:
+			return null
+		_release(replace)
+	occupied.clear()
+	var label: Node = _idle.back().node
+	label.set_meta(&"combat_text_tier", tier)
+	label.set("scale", _idle.back().base)
+	label.set("modulate", Color.WHITE)
+	label.show()
+	return label
+
+func _release(index: int) -> void:
+	var flight := _active[index]
+	_active.remove_at(index)
+	_labels.remove_at(index)
+	flight.node.hide()
+	if flight.node.has_meta(&"rune_receipt"):
+		flight.node.remove_meta(&"rune_receipt")
+	_idle.append(flight)
+
+func clear() -> void:
+	for i in range(_active.size() - 1, -1, -1):
+		_release(i)
+	set_process(false)
 
 static func drift(serial: int) -> float:
 	# Deterministic left/right lanes for fast repeats on the same target.
@@ -143,24 +202,48 @@ static func jump(phase: float) -> float:
 	var down := clampf((phase - 0.42) / 0.49, 0.0, 1.0)
 	return 1.0 - 0.32 * down * down
 
-static func animate(label: Node, destination: Variant, tier: int, lifetime: float, sideways: Variant, punch := 1.0) -> void:
-	var tween := label.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP).set_parallel(true)
+func animate(label: Node, destination: Variant, tier: int, lifetime: float, sideways: Variant, punch := 1.0) -> void:
+	var flight: Flight = _idle.pop_back()
+	flight.tier = tier
+	flight.origin = label.get("position")
+	flight.alpha = label.get("modulate").a
+	flight.travel = destination - flight.origin
+	flight.side = sideways
+	flight.lifetime = maxf(0.001, lifetime)
+	flight.age = 0.0
+	flight.punch = punch
+	flight.frame = 0
 	if tier == Tier.STATUS:
-		tween.tween_property(label,"position",destination,lifetime).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		if punch > 1.0:
-			var scale_at_rest: Variant = label.get("scale")
-			label.set("scale",scale_at_rest*punch)
-			tween.tween_property(label,"scale",scale_at_rest,0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			label.set("scale", flight.base * punch)
 	else:
-		var origin: Variant = label.get("position")
-		var base: Variant = label.get("scale")
-		var travel: Variant = destination-origin-sideways
-		var motion := _step.bind(label,origin,travel,sideways,base,lifetime,RISE[tier])
-		motion.call(0.0)
-		tween.tween_method(motion,0.0,1.0,lifetime)
-	var fade := lifetime * 0.32
-	tween.tween_property(label,"modulate:a",0.0,fade).set_delay(lifetime-fade)
-	tween.chain().tween_callback(label.queue_free)
+		flight.travel -= sideways
+		_step(0.0, label, flight.origin, flight.travel, sideways, flight.base, lifetime, RISE[tier])
+	_active.append(flight)
+	_labels.append(label)
+	set_process(true)
+
+func _process(delta: float) -> void:
+	for i in range(_active.size() - 1, -1, -1):
+		var f := _active[i]
+		f.age += delta
+		if f.age >= f.lifetime:
+			_release(i)
+			continue
+		var t := f.age / f.lifetime
+		if f.tier == Tier.STATUS:
+			f.node.set("position", f.origin + f.travel * (t * (2.0 - t)))
+			if f.punch > 1.0 and f.age - delta <= 0.12:
+				f.node.set("scale", f.base * (1.0 + (f.punch - 1.0) * pow(maxf(0.0, 1.0 - f.age / 0.12), 3)))
+		elif f.frame != floori(f.age * 30.0):
+			f.frame = floori(f.age * 30.0)
+			_step(t, f.node, f.origin, f.travel, f.side, f.base, f.lifetime, RISE[f.tier])
+		if t > 0.68:
+			var tint: Color = f.node.get("modulate")
+			tint.a = f.alpha * (1.0 - t) / 0.32
+			f.node.set("modulate", tint)
+	if _active.is_empty():
+		set_process(false)
 
 static func _step(t: float, label: Node, origin: Variant, vertical: Variant, side: Variant, base: Variant, life: float, height: float) -> void:
 	var frame := floori(t * life * 30.0)

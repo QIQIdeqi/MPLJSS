@@ -58,7 +58,7 @@ func _open_event_gate(at: Vector2, celebrate := true) -> void:
 
 func _update_hint() -> void:
 	if is_instance_valid(hint):
-		hint.text = "探索区域，完成事件开启首领门"
+		hint.text = "" if route_flow_enabled and route_sites_enabled else "探索区域，完成事件开启首领门"
 
 func finish(victory: bool) -> void:
 	# Region Bosses finish in their original finite arenas; field defeat and

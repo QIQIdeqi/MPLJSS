@@ -83,6 +83,7 @@ func advance(delta: float) -> void:
 	var pending_dist := INF
 	var warning_exists := false
 	var elite_busy := false
+	var pack_load := _pack_load()
 	for group: Dictionary in elite_states.values():
 		elite_busy = elite_busy or group.state in ["warning", "active"]
 	for group: Dictionary in _groups.values():
@@ -115,7 +116,7 @@ func advance(delta: float) -> void:
 				_show_warnings(group)
 				warning_exists = true
 				continue
-		if owned_enemies.size() >= MAX_LIVE - 5 or (group.elite and (elite_busy or owned_enemies.size() > 8)):
+		if pack_load >= MAX_LIVE - 5 or (group.elite and (elite_busy or pack_load > 8)):
 			continue
 		if _nearby(group, at):
 			var distance: float = at.distance_squared_to(group.center)
@@ -236,8 +237,12 @@ func _valid_position(at: Vector2, player_at: Vector2, chosen: Array) -> bool:
 	return true
 
 
+func _pack_load() -> int:
+	return owned_enemies.size()
+
+
 func _spawn_wave(group: Dictionary, point_of_view: Vector2) -> bool:
-	var room := MAX_LIVE - owned_enemies.size()
+	var room := MAX_LIVE - _pack_load()
 	if room <= 0:
 		return false
 	if group.elite and (group.points.is_empty() or not _valid_position(group.points[0], point_of_view, [])):

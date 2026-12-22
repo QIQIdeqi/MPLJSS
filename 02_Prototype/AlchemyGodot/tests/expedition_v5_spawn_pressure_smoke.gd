@@ -25,6 +25,8 @@ func run() -> void:
 		check(3*int(major_plan.sector)<=int(major_plan.live_cap) and 3*int(improved.raider)<=int(improved.live_cap),"all districts and three overlapping defense waves fit without a spawn deadlock")
 	f=(load(SCENE) as PackedScene).instantiate()
 	f.field_seed=26
+	# Old in-flight saves retain the residence-based scheduler.
+	f.route_flow_enabled=false
 	f.stage_active=false
 	f.save_path="user://wilds_pressure_isolated.cfg"
 	root.add_child(f)

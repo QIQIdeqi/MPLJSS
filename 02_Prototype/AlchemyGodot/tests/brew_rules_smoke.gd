@@ -100,9 +100,15 @@ func run() -> void:
 	if not require(hits.size() == 1 and hits[0] > 0, "accepted pill performs a combat hit"): return
 	target.position = Vector2(60, 0)
 	brew.fire_bolt(Vector2.ZERO, target.position, brew.SKILLS[1])
+	var projectile: Node2D = brew.bolts[0].body
 	target.position.x -= 12
 	brew.update_bolts(0.3, [{"body": target, "hp": 20}], func(_enemy: Dictionary, amount: float, _slow: float, _factor: float, _color: Color) -> void: hits.append(amount))
 	if not require(hits.size() == 2 and brew.bolts.is_empty(), "bolt intersects live target on its path"): return
+	if not require(not projectile.visible and not projectile.is_queued_for_deletion(), "bolt parked after impact"): return
+	brew.fire_bolt(Vector2(5,6), target.position, brew.SKILLS[1])
+	if not require(brew.bolts[0].body == projectile and projectile.visible and projectile.position == Vector2(5,6), "old bolt reactivated"): return
+	brew.clear_projectiles()
+	if not require(not projectile.visible and brew.bolts.is_empty(), "cancel returns all bolts"): return
 	brew.sound.stop()
 	await create_timer(0.15).timeout
 	field.queue_free()

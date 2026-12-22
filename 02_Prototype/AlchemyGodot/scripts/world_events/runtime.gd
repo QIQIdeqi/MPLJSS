@@ -710,7 +710,7 @@ func spawn_group(site: Vector2, count: int, role: String, sector := -1, hp_scale
 		if entry.is_empty():
 			for pending in new_group:
 				field.enemies.erase(pending)
-				pending.body.queue_free()
+				field.retire_enemy(pending)
 			spawn_retry_at = elapsed + 0.25
 			return 0
 		entry.hp = minf(float(entry.hp), Pressure.health_ceiling(member_role, field.level, field.basic_bolt_damage()))
@@ -838,7 +838,7 @@ func finish(success: bool, reason := "") -> void:
 		objective_art = null
 	for entry in mobs():
 		field.enemies.erase(entry)
-		entry.body.queue_free()
+		field.retire_enemy(entry)
 	tokens.clear()
 	if success:
 		_retry_sites.erase(center)

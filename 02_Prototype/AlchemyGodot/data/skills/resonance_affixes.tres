@@ -1,0 +1,45 @@
+[gd_resource type="Resource" load_steps=2 format=3 uid="uid://yuy4h16png4y"]
+
+[ext_resource type="Script" path="res://scripts/skills/combat_affix_table.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+parameters = {"budget":{"common":12,"fine":15,"epic":18},"screen":{"scale":1.5,"boss":0.65,"elite":0.85,"strong":1.3333333333333333}}
+rows = Array[Dictionary]([
+{"id":"star_5","trigger":["charged"],"effect":"screen","tag":["star","5"],"family":"star","shape":"5","values":{"title":"炉心轰燃","description":"全屏重击，同时引爆已有星火印。"}},
+{"id":"star_41","trigger":["charged"],"effect":"boost","tag":["star","41"],"family":"star","shape":"41","values":{"title":"烈性配方","description":"五招药力增强，异色技能增幅最高。"}},
+{"id":"star_32","trigger":["charged"],"effect":"relay","tag":["star","32"],"family":"star","shape":"32","values":{"title":"引火齐爆","description":"先在怪群中点火，再一起引爆。"}},
+{"id":"star_311","trigger":["charged"],"effect":"domain","tag":["star","311"],"family":"star","shape":"311","values":{"title":"踏火炉场","description":"走到哪里，五招打过的地方就会复燃。"}},
+{"id":"star_221","trigger":["charged"],"effect":"joint","tag":["star","221"],"family":"star","shape":"221","values":{"title":"烈焰合击","description":"两股火焰沿带队技能的轨迹同时炸开。"}},
+{"id":"star_2111","trigger":["charged"],"effect":"blend","tag":["star","2111"],"family":"star","shape":"2111","values":{"title":"流焰变方","description":"五招各点火一次，副剂改变火焰的去向。"}},
+{"id":"star_tide","trigger":["blend_slot"],"effect":"blend_pair","tag":["star","tide"],"family":"star","accent":"tide","values":{"title":"蒸汽爆开","description":"蒸汽从爆心向外扩散"}},
+{"id":"star_crystal","trigger":["blend_slot"],"effect":"blend_pair","tag":["star","crystal"],"family":"star","accent":"crystal","values":{"title":"熔晶飞散","description":"熔晶扇形飞散，扫过后排"}},
+{"id":"star_aether","trigger":["blend_slot"],"effect":"blend_pair","tag":["star","aether"],"family":"star","accent":"aether","values":{"title":"引火回身","description":"火焰沿来路伤敌，回身时回血"}},
+{"id":"tide_5","trigger":["charged"],"effect":"screen","tag":["tide","5"],"family":"tide","shape":"5","values":{"title":"覆潮","description":"全屏高伤，幸存者短暂减速。"}},
+{"id":"tide_41","trigger":["charged"],"effect":"boost","tag":["tide","41"],"family":"tide","shape":"41","values":{"title":"急流配方","description":"五招加快回转，异色技能最快。"}},
+{"id":"tide_32","trigger":["charged"],"effect":"relay","tag":["tide","32"],"family":"tide","shape":"32","values":{"title":"退潮回卷","description":"前浪扫过敌人，后浪将它们卷到一起。"}},
+{"id":"tide_311","trigger":["charged"],"effect":"domain","tag":["tide","311"],"family":"tide","shape":"311","values":{"title":"随身漩涡","description":"漩涡随身移动，将敌人卷向技能落点。"}},
+{"id":"tide_221","trigger":["charged"],"effect":"joint","tag":["tide","221"],"family":"tide","shape":"221","values":{"title":"潮门合流","description":"两面水墙把敌人拍进带队技能的轨迹。"}},
+{"id":"tide_2111","trigger":["charged"],"effect":"blend","tag":["tide","2111"],"family":"tide","shape":"2111","values":{"title":"潮汐变方","description":"五招各唤一道水流，副剂改变水势。"}},
+{"id":"tide_star","trigger":["blend_slot"],"effect":"blend_pair","tag":["tide","star"],"family":"tide","accent":"star","values":{"title":"沸水涡","description":"先卷入敌人，再沸腾重击"}},
+{"id":"tide_crystal","trigger":["blend_slot"],"effect":"blend_pair","tag":["tide","crystal"],"family":"tide","accent":"crystal","values":{"title":"凝霜潮","description":"晶带减速敌人，沿原路碎裂"}},
+{"id":"tide_aether","trigger":["blend_slot"],"effect":"blend_pair","tag":["tide","aether"],"family":"tide","accent":"aether","values":{"title":"回身浪","description":"回浪减速敌人，回身时加盾"}},
+{"id":"crystal_5","trigger":["charged"],"effect":"screen","tag":["crystal","5"],"family":"crystal","shape":"5","values":{"title":"万晶崩解","description":"全屏晶裂，补满随身晶。"}},
+{"id":"crystal_41","trigger":["charged"],"effect":"boost","tag":["crystal","41"],"family":"crystal","shape":"41","values":{"title":"固形配方","description":"强化覆盖或防护，异色技能增幅最高。"}},
+{"id":"crystal_32","trigger":["charged"],"effect":"relay","tag":["crystal","32"],"family":"crystal","shape":"32","values":{"title":"裂晶回击","description":"先在敌后结晶，再从背后反击。"}},
+{"id":"crystal_311","trigger":["charged"],"effect":"domain","tag":["crystal","311"],"family":"crystal","shape":"311","values":{"title":"环身镜阵","description":"两面晶镜绕身，反射五招的力量贯穿敌群。"}},
+{"id":"crystal_221","trigger":["charged"],"effect":"joint","tag":["crystal","221"],"family":"crystal","shape":"221","values":{"title":"晶棱重压","description":"两面晶体沿带队技能的轮廓合拢，压住敌人。"}},
+{"id":"crystal_2111","trigger":["charged"],"effect":"blend","tag":["crystal","2111"],"family":"crystal","shape":"2111","values":{"title":"活晶变方","description":"五招各生一枚活晶，副剂改变活晶的行动。"}},
+{"id":"crystal_star","trigger":["blend_slot"],"effect":"blend_pair","tag":["crystal","star"],"family":"crystal","accent":"star","values":{"title":"爆晶护卫","description":"活晶冲向最近的敌人炸开"}},
+{"id":"crystal_tide","trigger":["blend_slot"],"effect":"blend_pair","tag":["crystal","tide"],"family":"crystal","accent":"tide","values":{"title":"流镜夹击","description":"活晶绕至敌后，反射光束"}},
+{"id":"crystal_aether","trigger":["blend_slot"],"effect":"blend_pair","tag":["crystal","aether"],"family":"crystal","accent":"aether","values":{"title":"灵晶护壳","description":"护壳破碎或到期后飞向敌人"}},
+{"id":"aether_5","trigger":["charged"],"effect":"screen","tag":["aether","5"],"family":"aether","shape":"5","values":{"title":"万灵归流","description":"全屏高伤，按实际扣血回流生命。"}},
+{"id":"aether_41","trigger":["charged"],"effect":"boost","tag":["aether","41"],"family":"aether","shape":"41","values":{"title":"回流配方","description":"五招生效时回血，异色技能回得最多，溢出转盾。"}},
+{"id":"aether_32","trigger":["charged"],"effect":"relay","tag":["aether","32"],"family":"aether","shape":"32","values":{"title":"抽魂回脉","description":"先抽出魂光，再沿路伤敌并回血。"}},
+{"id":"aether_311","trigger":["charged"],"effect":"domain","tag":["aether","311"],"family":"aether","shape":"311","values":{"title":"汲灵之庭","description":"靠近敌人抽取生命，溢出转为护盾。"}},
+{"id":"aether_221","trigger":["charged"],"effect":"joint","tag":["aether","221"],"family":"aether","shape":"221","values":{"title":"双脉归一","description":"两股魂流交汇，按合击实伤回血。"}},
+{"id":"aether_2111","trigger":["charged"],"effect":"blend","tag":["aether","2111"],"family":"aether","shape":"2111","values":{"title":"灵药变方","description":"五招各抽回一份魂光，副剂改变回流效果。"}},
+{"id":"aether_star","trigger":["blend_slot"],"effect":"blend_pair","tag":["aether","star"],"family":"aether","accent":"star","values":{"title":"血焰反哺","description":"抽魂回血，溢出化为追焰"}},
+{"id":"aether_tide","trigger":["blend_slot"],"effect":"blend_pair","tag":["aether","tide"],"family":"aether","accent":"tide","values":{"title":"群体虹吸","description":"同时抽取生命，沿途减速"}},
+{"id":"aether_crystal","trigger":["blend_slot"],"effect":"blend_pair","tag":["aether","crystal"],"family":"aether","accent":"crystal","values":{"title":"凝魂护晶","description":"魂光回血成晶，挡伤或到期后返射"}}
+])

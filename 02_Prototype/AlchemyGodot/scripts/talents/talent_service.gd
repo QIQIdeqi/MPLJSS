@@ -15,7 +15,6 @@ const STATUS_STALE := &"stale"
 const STATUS_SAVE_FAILED := &"save_failed"
 const STATUS_PURCHASED := &"purchased"
 const ATTRIBUTE_NAMES := {"":"自由", "starfire":"星火", "tide":"潮汐", "crystal_core":"晶核", "aether":"以太"}
-const STAT_KEYS := {"生命":"hp", "步速":"move", "攻击":"attack", "拾取":"pickup", "经验":"xp", "闪避":"dodge"}
 # Old branches required each preceding purchase. Freeze their original incremental prices for refunds.
 const LEGACY_ROUTES := [
 	[
@@ -151,10 +150,10 @@ func rank_snapshot() -> Dictionary:
 
 func stat_counts() -> Dictionary:
 	var counts := {"hp":0, "move":0, "attack":0, "pickup":0, "xp":0, "dodge":0}
-	for id in rank_snapshot():
-		var node: Dictionary = CHART.NODES[id]
-		if node.kind == "small":
-			counts[STAT_KEYS[node.title]] += 1
+	var ranks := rank_snapshot()
+	for id in CHART.TABLE.by_trigger["stats"]:
+		if ranks.has(id):
+			counts[CHART.TABLE.by_id[id].effect] += 1
 	return counts
 
 func node_info(id: StringName) -> Dictionary:

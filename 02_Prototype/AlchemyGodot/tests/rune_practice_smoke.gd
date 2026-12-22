@@ -101,7 +101,7 @@ func _run() -> void:
 	_click("TrialAll1")
 	check(_rank("pierce")==1 and _rank("bounce")==1,"return to tier one")
 	_click("TrialCompare")
-	check(practice.bare and _rank("pierce")==0 and _rank("burst")==0 and practice.socket_status.text.contains("暂存 3/3") and stage.enemies.size()==5,"bare comparison")
+	check(practice.bare and _rank("pierce")==0 and _rank("burst")==0 and practice.socket_status.text.contains("未启用 3/3") and stage.enemies.size()==5,"bare comparison")
 	panel.apply_draft()
 	check(practice.bare and stage.build_hits==0 and _rank("pierce")==0,"F5 replays same setup")
 	_click("TrialCompare")

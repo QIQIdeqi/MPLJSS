@@ -54,7 +54,7 @@ func _run() -> void:
 	console.picks[0].item_selected.emit(console.picks[0].selected)
 	check(console.slot_menu.item_count==3 and not stage.quality_battle.runes.slots.has("magic_bolt")
 		and stage.quality_battle.runes.instances.is_empty() and console.host_menu.item_count==1
-		and console.pending_label.text.contains("暂存"),"leaving the empty loadout parks all ten bolt sockets, including the first")
+		and console.pending_label.text.contains("恢复十孔配置"),"leaving the empty loadout parks all ten bolt sockets, including the first")
 	console._select(console.picks[0],"")
 	console.picks[0].item_selected.emit(console.picks[0].selected)
 	check(stage.quality_battle.runes.ten_bolt_slots and stage.test_basic_attack and console.slot_menu.item_count==10

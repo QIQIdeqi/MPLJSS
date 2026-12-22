@@ -23,7 +23,6 @@ const WILDS_SHIELD_MULTIPLIER := 3.0
 const OUTER_SPAWN_LIMIT := 500.0
 const OUTER_SPAWN_SHOULDER := 104.0
 const SUPPORT_PAD_CLEARANCE := 14.0
-const SECTOR_LEASH := 318.0
 const PACE := preload("res://scripts/expedition_rebuild/event_pace_v02.gd")
 const MAJOR_LIMITS := PACE.MAJOR_WINDOWS
 const MIN_SITE_RADIUS := 110.0
@@ -100,7 +99,13 @@ func set_chunk_sites(key: Vector2i, specs: Array) -> void:
 			if datum.major and not allowed.has(datum.preferred):
 				datum.major = false
 				datum.preferred = -1
+		for property in ["route_dir", "route_exit", "route_distance", "route_original"]:
+			if input.has(property):
+				datum[property] = input[property]
 		var remembered: Dictionary = _known.get(token, {})
+		if datum.has("route_original") and remembered.get("position") == datum.route_original.position:
+			_restore_route_origin(datum)
+			at = datum.position
 		if remembered.get("position", Vector2.INF) == at and remembered.has("kind") and (not datum.has("allowed") or datum.allowed.has(remembered.kind)) and remembered.get("major", false) == datum.major:
 			datum.kind = remembered.kind
 			datum.mechanisms = remembered.get("mechanisms", []).duplicate()
@@ -276,21 +281,6 @@ func activity_outline() -> PackedVector2Array:
 	return BIG_SPACE.outline(_current, MAJOR_ACTIVITY_MARGIN, exclusions, OTHER_EVENT_HANDOFF)
 
 
-static func pursuit_area(entry: Dictionary) -> Rect2:
-	var territory: Rect2 = entry.get("expedition_area", Rect2())
-	return territory.grow(300.0) if territory.has_area() else Rect2()
-
-
-func pursuit_areas() -> Array[Rect2]:
-	var areas: Array[Rect2] = []
-	if _is_major() and kind == C.Kind.SECTORS:
-		for entry in mobs("sector"):
-			var area := pursuit_area(entry)
-			if area.has_area() and not areas.has(area):
-				areas.append(area)
-	return areas
-
-
 func _at_peripheral_event(at: Vector2) -> bool:
 	for entry: Dictionary in _chunks.get(coord,[]):
 		if not entry.major and not _spent.has(entry.id) and at.distance_to(entry.position) <= OTHER_EVENT_HANDOFF:
@@ -299,12 +289,24 @@ func _at_peripheral_event(at: Vector2) -> bool:
 
 
 func _offer_nearest() -> void:
-	# Only the nearest available site owns the existing floating F label
-	# and direction arrow; atlas markers are independent of this focus.
+	# Only the nearest available site owns F. Map discovery is independent.
 	if _visible_sites.is_empty():
 		_clear_offer()
 	elif _current.is_empty() or _visible_sites[0].id != _current.id:
 		_select(_visible_sites[0])
+
+
+func quiet_offer() -> bool:
+	if state != State.OFFERED or _is_major() or not is_instance_valid(field) or not field.has_method("_route_event_changed"):
+		return false
+	var gathering = field.quality_gathering
+	return field.route_flow_enabled and not _investigation() and not (gathering and gathering.first_trip)
+
+
+func _restore_route_origin(site: Dictionary) -> void:
+	site.merge(site.route_original, true)
+	for property in ["route_dir", "route_exit", "route_distance", "route_original"]:
+		site.erase(property)
 
 
 func _sync_visible(at: Vector2) -> void:
@@ -312,13 +314,19 @@ func _sync_visible(at: Vector2) -> void:
 	var near: Array[Dictionary] = []
 	for sites: Array in _chunks.values():
 		for site: Dictionary in sites:
-			if _spent.has(site.id) or not _near_screen(site.position, site.id == _current.get("id", "")):
+			if _spent.has(site.id):
+				continue
+			if not site.resolved and site.has("route_original") and at.distance_squared_to(site.route_original.position) <= PROFILE_IMMEDIATE_RANGE ** 2:
+				_resolve_chunk_profiles(sites)
+			if not _near_screen(site.position, site.id == _current.get("id", "")):
 				continue
 			if not site.resolved:
 				# Ordinary approach gives the worker time to finish; a dev
 				# teleport or fast seam crossing must still allow immediate F.
 				if not field.has_method("_chunk_bounds") or at.distance_squared_to(site.position) <= PROFILE_IMMEDIATE_RANGE ** 2:
 					_resolve_chunk_profiles(sites)
+					if not _near_screen(site.position, false):
+						continue
 				else:
 					continue
 			if int(site.kind) >= 0:
@@ -374,10 +382,12 @@ func _harvest_profiles() -> void:
 		for i in sites.size():
 			var result: Dictionary = planned[i]
 			if not sites[i].resolved:
+				if sites[i].has("route_original") and not result.has("route_original"):
+					_restore_route_origin(sites[i])
 				sites[i].resolved = result.resolved
 				sites[i].kind = result.kind
 				sites[i].mechanisms = result.mechanisms
-			if sites[i].kind == result.kind and not sites[i].has("spawn_packs") and result.has("spawn_packs"):
+			if sites[i].position == result.position and sites[i].kind == result.kind and not sites[i].has("spawn_packs") and result.has("spawn_packs"):
 				sites[i].spawn_packs = result.spawn_packs
 				sites[i].elite_pack = result.get("elite_pack", [])
 
@@ -393,6 +403,8 @@ func _prefetch_profiles(hero: Vector2) -> void:
 		for site: Dictionary in _chunks[key]:
 			if (not site.resolved or (int(site.kind) >= 0 and not site.has("spawn_packs"))) and not _spent.has(site.id):
 				d = minf(d, hero.distance_squared_to(site.position))
+				if site.has("route_original"):
+					d = minf(d, hero.distance_squared_to(site.route_original.position))
 		if d <= PROFILE_PREFETCH_RANGE ** 2:
 			priority.append({"key":key, "d":d})
 	priority.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.d < b.d)
@@ -455,6 +467,9 @@ func _resolve_chunk_profiles(sites: Array) -> void:
 	for site: Dictionary in sites:
 		if not site.resolved:
 			_resolve_profile(site,use)
+			if site.kind < 0 and site.has("route_original"):
+				_restore_route_origin(site)
+				_resolve_profile(site,use)
 		elif int(site.kind) >= 0 and not site.has("spawn_packs"):
 			_rebuild_remembered_pack(site)
 		var id := int(site.kind)
@@ -691,13 +706,24 @@ func support_charge_delay(first: bool) -> float:
 	return super.support_charge_delay(first)
 
 
-func spawn_group(site: Vector2, count: int, role: String, sector := -1, hp_scale := 1.0) -> int:
-	var placed := super.spawn_group(site,count,role,sector,hp_scale)
-	if _is_major() and role=="sector" and placed>0:
-		for entry: Dictionary in mobs("sector"):
-			if entry.event_sector==sector:
-				entry.expedition_area=Rect2(site-Vector2.ONE*SECTOR_LEASH,Vector2.ONE*SECTOR_LEASH*2.0)
-	return placed
+# An unfinished objective cannot be solved by taking it off camera. Put
+# its remaining health on a fresh arrival, with no kill or loot event.
+func reissue_target(old: Dictionary, at: Vector2) -> bool:
+	if state != State.ACTIVE or old.world_event != next_instance:
+		return false
+	var row = field.enemy_config.row_for_kind(old.body.kind)
+	var next: Dictionary = field.add_enemy_at(row,at,1.0,false,true)
+	if next.is_empty():
+		return false
+	for key in ["world_event","event_role","event_sector","event_anchor","event_base_damage",
+			"hp","max_hp","wilds_terrain_level","event_foot_radius","event_hit_radius","_sweep_boosted"]:
+		if old.has(key):
+			next[key] = old[key]
+	next.body.configure_difficulty(old.body.damage_multiplier, old.body.speed_multiplier)
+	if _is_event_elite(old.event_role):
+		next.body.configure_event_elite(EVENT_ELITE.FOOTPRINT_SCALE, EVENT_ELITE.ATTACK_FACTOR)
+	EnemyArrival.begin(next)
+	return true
 
 
 func _support_damage_per_stack() -> float:
@@ -737,6 +763,8 @@ func _configure_event_member(entry: Dictionary, row: Resource, member_role: Stri
 		if elite:
 			entry.hp = EVENT_ELITE.health_after_terrain(entry.hp, nominal_hp, common_hp)
 	entry.max_hp = entry.hp
+	if elite and field.get("route_flow_enabled") and field.get("encounter") != null:
+		field.encounter.flow.sweep.apply_elite_at_birth(entry)
 	entry.event_base_damage = entry.body.damage_multiplier
 
 
@@ -842,6 +870,8 @@ func start() -> void:
 		_support_armed.assign([false,false,false])
 	super.start()
 	if state == State.ACTIVE:
+		if field.has_method("_route_event_changed"):
+			field._route_event_changed(true)
 		_spent[_current.id] = "active"
 		_visible_sites = _visible_sites.filter(func(site: Dictionary) -> bool: return site.id != _current.id)
 		if kind in [C.Kind.INTERACT, C.Kind.ALTARS]:
@@ -893,6 +923,8 @@ func tick_mechanic() -> void:
 func finish(success: bool, reason := "") -> void:
 	_pack_answers.clear()
 	if state == State.ACTIVE and not _current.is_empty():
+		if field.has_method("_route_event_changed"):
+			field._route_event_changed(false, success)
 		if success:
 			_spent[_current.id] = "completed"
 		else:

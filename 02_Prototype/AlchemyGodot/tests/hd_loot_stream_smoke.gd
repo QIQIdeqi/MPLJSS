@@ -36,6 +36,8 @@ func run() -> void:
 	var far := hero + Vector2(1500.0, 0.0)
 	# Avoid baking the ground renderer: only the real card synchronizer is required.
 	var world := WORLD.new()
+	world.landscape = WORLD.LANDSCAPE.new()
+	world.add_child(world.landscape)
 	world.add_child(world.attack_effects)
 	world.add_child(world.combo_effects)
 	world.field = field
@@ -78,8 +80,9 @@ func run() -> void:
 		and not xp.motes.emitting, "on-camera XP retains its glow and only the projected motes emit")
 	field._update_loot(.11)
 	world.update_actor_cards()
+	var ground_y := world.surface_at(xp.sprite.position).y
 	expect(world.actor_cards[xp_id] == xp_card and is_equal_approx(xp_card.position.y,
-		0.07 + (5.0 + 2.5 * sin(field.run_time * 7.0) + float(xp.get("height", 0.0))) * WORLD.UNITS_PER_PIXEL),
+		ground_y + 0.07 + (5.0 + 2.5 * sin(field.run_time * 7.0) + float(xp.get("height", 0.0))) * WORLD.UNITS_PER_PIXEL),
 		"glow card is stable and its height still follows the authored bob")
 
 	aim(camera, far)

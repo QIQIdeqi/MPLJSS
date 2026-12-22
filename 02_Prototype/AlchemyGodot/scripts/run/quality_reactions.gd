@@ -3,111 +3,35 @@ extends RefCounted
 const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
 const SHAPES := ["5","41","32","311","221","2111"]
 const STYLES := {"5":"全屏爆发","41":"属性强化","32":"两段接力","311":"移动领域","221":"定向合击","2111":"随机融合"}
-const LABELS := {
-	"star": ["炉心轰燃","烈性配方","引火齐爆","踏火炉场","烈焰合击","流焰变方"],
-	"tide": ["覆潮","急流配方","退潮回卷","随身漩涡","潮门合流","潮汐变方"],
-	"crystal": ["万晶崩解","固形配方","裂晶回击","环身镜阵","晶棱重压","活晶变方"],
-	"aether": ["万灵归流","回流配方","抽魂回脉","汲灵之庭","双脉归一","灵药变方"],
-}
-const DESCRIPTIONS := {
-	"star": ["全屏重击，同时引爆已有星火印。","五招药力增强，异色技能增幅最高。","先在怪群中点火，再一起引爆。","走到哪里，五招打过的地方就会复燃。","两股火焰沿带队技能的轨迹同时炸开。","五招各点火一次，副剂改变火焰的去向。"],
-	"tide": ["全屏高伤，幸存者短暂减速。","五招加快回转，异色技能最快。","前浪扫过敌人，后浪将它们卷到一起。","漩涡随身移动，将敌人卷向技能落点。","两面水墙把敌人拍进带队技能的轨迹。","五招各唤一道水流，副剂改变水势。"],
-	"crystal": ["全屏晶裂，补满随身晶。","强化覆盖或防护，异色技能增幅最高。","先在敌后结晶，再从背后反击。","两面晶镜绕身，反射五招的力量贯穿敌群。","两面晶体沿带队技能的轮廓合拢，压住敌人。","五招各生一枚活晶，副剂改变活晶的行动。"],
-	"aether": ["全屏高伤，按实际扣血回流生命。","五招生效时回血，异色技能回得最多，溢出转盾。","先抽出魂光，再沿路伤敌并回血。","靠近敌人抽取生命，溢出转为护盾。","两股魂流交汇，按合击实伤回血。","五招各抽回一份魂光，副剂改变回流效果。"],
-}
-const FORMS := {
-	"sk_thunder_salt":"point",
-	"sk_fire_oil":"path",
-	"sk_magnesium_ribbon":"sweep",
-	"sk_brittle_mark":"area",
-	"sk_cinder_moths":"point",
-	"sk_carbon_paper":"sweep",
-	"sk_ember_flail":"self",
-	"sk_copper_stamp":"area",
-	"sk_furnace_lens":"line",
-	"sk_roasting_sieve":"point",
-	"sk_blast_flask":"area",
-	"sk_mist_flask":"area",
-	"sk_condensing_tube":"point",
-	"sk_flow_baffle":"point",
-	"sk_wind_flask":"sweep",
-	"sk_return_wind_powder":"path",
-	"sk_wash_bottle":"sweep",
-	"sk_gravity_stone":"area",
-	"sk_corrosive_flask":"area",
-	"sk_mithril_drop":"point",
-	"sk_siphon_tube":"chain",
-	"sk_mercury_ring":"self",
-	"sk_crystal_spring":"point",
-	"sk_frost_powder":"area",
-	"sk_wind_boots":"path",
-	"sk_rift_wedge":"point",
-	"sk_sandcrystal_die":"line",
-	"sk_geode_jaws":"point",
-	"sk_quartz_reed":"line",
-	"sk_mica_armor":"self",
-	"sk_iceland_prism":"line",
-	"sk_calcite_anvil":"sweep",
-	"sk_crystal_growth":"line",
-	"sk_soul_needle":"point",
-	"sk_spirit_gel":"point",
-	"sk_renewal_flask":"self",
-	"sk_shadow_shuttle":"chain",
-	"sk_dew_tonic":"self",
-	"sk_wraith_whale":"sweep",
-	"sk_pulse_bandage":"self",
-	"sk_tuning_fork":"area",
-	"sk_feather_draught":"path",
-	"sk_dual_chamber_needle":"line",
-	"sk_vital_scales":"self",
-}
+static var TABLE := preload("res://data/skills/resonance_affixes.tres")
+static var BLENDS := {}
+
+static func _static_init() -> void:
+	if not TABLE.compile_index():
+		return
+	for id in TABLE.by_trigger["blend_slot"]:
+		var row: Dictionary = TABLE.by_id[id]
+		BLENDS.get_or_add(row.family, {})[row.accent] = [row["values"].title, row["values"].description]
+
 const FORM_LABELS := {
 	"point":"点压","area":"落区","line":"直线","sweep":"横扫",
 	"chain":"连线","self":"护身","path":"沿移动方向",
 }
-# Primary family first. Reversing the two ingredients changes the reaction.
-const BLENDS := {
-	"star": {
-		"tide":["蒸汽爆开","蒸汽从爆心向外扩散"],
-		"crystal":["熔晶飞散","熔晶扇形飞散，扫过后排"],
-		"aether":["引火回身","火焰沿来路伤敌，回身时回血"],
-	},
-	"tide": {
-		"star":["沸水涡","先卷入敌人，再沸腾重击"],
-		"crystal":["凝霜潮","晶带减速敌人，沿原路碎裂"],
-		"aether":["回身浪","回浪减速敌人，回身时加盾"],
-	},
-	"crystal": {
-		"star":["爆晶护卫","活晶冲向最近的敌人炸开"],
-		"tide":["流镜夹击","活晶绕至敌后，反射光束"],
-		"aether":["灵晶护壳","护壳破碎或到期后飞向敌人"],
-	},
-	"aether": {
-		"star":["血焰反哺","抽魂回血，溢出化为追焰"],
-		"tide":["群体虹吸","同时抽取生命，沿途减速"],
-		"crystal":["凝魂护晶","魂光回血成晶，挡伤或到期后返射"],
-	}
-}
+static func effect_for(recipe: Dictionary) -> String:
+	if recipe.is_empty():
+		return ""
+	var id: String = recipe.get("kind", "")
+	if id.is_empty():
+		id = str(recipe.get("family", "")) + "_" + str(recipe.get("shape", ""))
+	return TABLE.by_id[id].effect if TABLE.by_id.has(id) else ""
+
 
 static func form(host: String) -> String:
-	return FORMS.get(host,"")
+	return CATALOG.TABLE.by_id[host].effect if CATALOG.SKILLS.has(host) else ""
 
 static func blend_title(family: String, accent: String) -> String:
 	return BLENDS[family][accent][0] if BLENDS.has(family) and BLENDS[family].has(accent) else ""
 
-# Each successive entry maps to the stable recipe index within its family.
-const PRIMARY := {
-	"star": ["damage","damage","damage","vulnerability","damage","damage","damage","damage","damage","damage","damage","damage"],
-	"tide": ["control","damage","damage","push","dash","damage","damage","push","damage","damage","push","damage"],
-	"crystal": ["control","control","dash","damage","damage","control","damage","damage","absorb","damage","push","damage"],
-	"aether": ["damage","damage","heal","damage","heal","damage","heal","damage","damage","speed","damage","heal"],
-}
-const SOLID := {
-	"star": ["range","area","area","area","range","area","range","area","area","area","range","area"],
-	"tide": ["area","area","range","area","duration","area","area","area","area","range","range","area"],
-	"crystal": ["area","area","dash","area","area","area","area","area","absorb","area","area","area"],
-	"aether": ["range","duration","area","range","range","area","range","area","range","duration","area","range"],
-}
 const STAT_LABELS := {
 	"damage":"伤害","heal":"治疗量","control":"控制时间","push":"推拉距离","dash":"闪避距离",
 	"absorb":"单层吸收量","speed":"移速加成","vulnerability":"易伤幅度",
@@ -115,8 +39,8 @@ const STAT_LABELS := {
 }
 
 static func stat_field(host: String, solid: bool) -> String:
-	var family := CATALOG.family(host)
-	return str((SOLID if solid else PRIMARY)[family][CATALOG.recipe_index(host)-1]) if not family.is_empty() else ""
+	var row: Dictionary = CATALOG.TABLE.by_id.get(host, {})
+	return row.get("solid" if solid else "primary", "")
 
 static func preview(ids: Array) -> Dictionary:
 	if ids.size() != 5:
@@ -133,7 +57,7 @@ static func preview(ids: Array) -> Dictionary:
 		if not groups.has(family):
 			groups[family] = []
 		groups[family].append(id)
-		budget += float({"common":12,"fine":15,"epic":18}[CATALOG.quality(id)])
+		budget += float(TABLE.parameters.budget[CATALOG.quality(id)])
 	var counts: Array[int] = []
 	for group: Array in groups.values():
 		counts.append(group.size())
@@ -149,10 +73,10 @@ static func preview(ids: Array) -> Dictionary:
 		if groups[family].size() == counts[0]:
 			lead = family
 			break
-	var index := SHAPES.find(shape)
 	var kind := "%s_%s" % [lead,shape]
+	var rule: Dictionary = TABLE.by_id[kind]
 	var result := {"shape":shape, "kind":kind, "family":lead, "members":members, "groups":groups,
-		"budget":budget,"label":LABELS[lead][index],"description":DESCRIPTIONS[lead][index]}
+		"budget":budget,"label":rule["values"].title,"description":rule["values"].description}
 	result.details = details(result)
 	return result
 

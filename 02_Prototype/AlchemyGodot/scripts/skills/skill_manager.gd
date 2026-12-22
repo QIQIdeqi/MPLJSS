@@ -44,6 +44,8 @@ var active_runes: Dictionary = {}
 var runtimes: Array[SkillRuntime] = []
 var max_skill_slots := 6
 var active: Array[Dictionary] = []
+const PROJECTILE_POOL := preload("res://scripts/run/combat_object_pool.gd")
+var projectile_pool: PROJECTILE_POOL
 var chain_cooldowns: Dictionary = {}
 var brittle_marks: Dictionary[int, Dictionary] = {}
 var echo: Dictionary = {}
@@ -419,6 +421,8 @@ func clear_active() -> void:
 	for state in active:
 		SIMPLE_FAMILY.release_lifts(state)
 		state.finished = true
+		if projectile_pool and state.has("_pool_owner"):
+			projectile_pool.release_shot(state)
 	active.clear()
 	for mark: Dictionary in brittle_marks.values():
 		mark.finished = true
@@ -1000,10 +1004,9 @@ func _spawn_projectile(runtime: SkillRuntime, from: Vector2, target: Dictionary,
 	var point: Vector2 = target.body.position
 	var speed := maxf(1.0, float(runtime.config.get("speed", 420.0)))
 	var flight_factor := stat_factor(runtime, "shot_speed", _family_cast)
-	var state := {"kind":"projectile", "runtime":runtime, "pos":from,
-		"target":target, "direction":from.direction_to(point), "impact":impact,
-		"ratio":ratio, "speed":speed * flight_factor, "left":maxf(.35, runtime.range_px() * stat_factor(runtime, "cast_range", _family_cast) / speed + .25) / flight_factor,
-		"finished":false}
+	var state := _projectile_state(runtime, from, target, point, ratio, speed * flight_factor)
+	state.impact = impact
+	state.left = maxf(.35, runtime.range_px() * stat_factor(runtime, "cast_range", _family_cast) / speed + .25) / flight_factor
 	if impact in ["zone_on_hit", "pull_on_hit", "blast_on_hit"]:
 		# 药剂和引力石在出手时锁定地面，目标消失不会中断落地。
 		point = branch.get("landing", point)
@@ -1217,6 +1220,8 @@ func _update_active(delta: float, player_pos: Vector2, enemies: Array, apply_hit
 		if finished:
 			state.finished = true
 			active.remove_at(index)
+			if projectile_pool and state.has("_pool_owner"):
+				projectile_pool.release_shot(state)
 		else:
 			active[index] = state
 
@@ -1790,12 +1795,28 @@ func _start_rune_bounce(runtime: SkillRuntime, at: Vector2, enemies: Array, hit_
 	var target: Vector2 = next.body.position
 	var max_speed := float(runtime.value("speed", 540.0))
 	var duration := maxf(.14, at.distance_to(target) / max_speed)
-	var state := {"kind":"projectile", "rune_flight":"bounce", "runtime":runtime, "pos":at,
-		"direction":at.direction_to(target), "target":next, "ratio":ratio, "remaining":BOUNCE_RANGE,
-		"speed":max_speed, "elapsed":0.0, "duration":duration, "hit_targets":hit_targets,
-		"jumps_left":jumps - 1, "rune_progress":0.0, "finished":false}
+	var state := _projectile_state(runtime, at, next, target, ratio, max_speed)
+	state.rune_flight = "bounce"
+	state.remaining = BOUNCE_RANGE
+	state.elapsed = 0.0
+	state.duration = duration
+	state.hit_targets = hit_targets
+	state.jumps_left = jumps - 1
+	state.rune_progress = 0.0
 	_add_active(state)
 	_emit_state_fx(state, "flight", at, target)
+
+func _projectile_state(runtime: SkillRuntime, at: Vector2, target: Dictionary, point: Vector2, ratio: float, speed: float) -> Dictionary:
+	var state: Dictionary = projectile_pool.acquire_shot() if projectile_pool else {}
+	state.kind = "projectile"
+	state.runtime = runtime
+	state.pos = at
+	state.target = target
+	state.direction = at.direction_to(point)
+	state.ratio = ratio
+	state.speed = speed
+	state.finished = false
+	return state
 
 func _add_effect_state(state: Dictionary, event_name: String) -> void:
 	state.finished = false

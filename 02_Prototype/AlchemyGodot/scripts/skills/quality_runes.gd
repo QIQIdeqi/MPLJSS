@@ -1,5 +1,14 @@
 extends "res://scripts/skills/quality_rune_inventory.gd"
 
+# A visual observer must not consume the once-per-wave activity ledger.
+signal effect_observed(host: String, rune: String, serial: int)
+var observe_equipment := false
+
+func trigger(host: String, rune: String, serial := 0) -> void:
+	super.trigger(host, rune, serial)
+	if (observe_equipment or rune == "burst") and rank(host, rune, serial) > 0:
+		effect_observed.emit(host, rune, serial)
+
 const SLOWFIELD_RADIUS := 128.0
 const TRAP_LIFETIME := 12.0
 const TRAP_PRACTICE_SEED := 84521
@@ -89,7 +98,7 @@ func _near(at: Vector2, reach: float, except: Array = []) -> Array:
 	return result
 
 func cooldown_factor(host: String) -> float:
-	return [1.0,.80,.65,.50][rank(host,"quick")] * (1.10 if rank(host,"concentrate")>0 else 1.0)
+	return param("quick","cooldown",rank(host,"quick"),1.0) * param("concentrate","cooldown",rank(host,"concentrate"),1.0)
 
 func natural_cooldown(host: String, base: float) -> float:
 	return maxf(minf(base,.35),base*cooldown_factor(host))
@@ -98,17 +107,17 @@ func time_tick_factor(_host: String) -> float:
 	return 1.0
 
 func power_factor(host: String) -> float:
-	return [1.0,1.35,1.60,1.90][rank(host,"concentrate")]
+	return param("concentrate","power",rank(host,"concentrate"),1.0)
 
 func volley_focus_bonus(host: String, serial: int) -> float:
-	return [0.0,.25,.40,.55][rank(host,"volley",serial)]
+	return param("volley","focus",rank(host,"volley",serial))
 
 func focus_factor(host: String, serial := 0) -> float:
 	var tier := rank(host,"focus",serial)
 	if tier<=0:
 		return 1.0
-	var split: float = [0.0,.35,.50,.65][rank(host,"split",serial)]
-	return minf(2.65,[1.0,1.35,1.65,2.0][tier]+maxf(split,volley_focus_bonus(host,serial)))
+	var split: float = param("split","focus",rank(host,"split",serial))
+	return minf(2.65,param("focus","power",tier)+maxf(split,volley_focus_bonus(host,serial)))
 
 func follow_radius_factor(_host: String) -> float:
 	return 1.0
@@ -251,33 +260,42 @@ func cast_started(host: String) -> int:
 	if is_instance_valid(field) and is_instance_valid(field.player):
 		hero = field.player.position
 		enemies = field.enemies
-	if rank(host,"quick")>0:
-		var uid := _uid(host,"quick")
-		if previous_cast.has(uid):
-			trigger(host,"quick",serial)
-		previous_cast[uid] = true
 	refunds.erase(host)
 	refunds.erase("xp_"+host)
 	refunds.erase("gather_"+host)
 	var w := wave(serial)
-	support.on_cast(self,host,serial)
-	paths.on_cast(self,host,serial)
-	var tier := rank(host,"link")
-	if tier>0:
-		var near := _near(hero,320)
-		if (near.size()>=2 or (w.solo and not near.is_empty())) and _claim_shared(linked,"link",host,5):
-			_finish_visuals("link")
-			linked = _ticket(host,"link",4)
-			linked.start = clock
-			linked.ends = near.slice(0,tier+1)
-			_sync_link_visual()
-	tier = rank(host,"gather")
-	if tier>0:
-		_gather(host,128.0*(tier+1))
-	tier = rank(host,"overflow")
-	if tier>0 and not w.solo and (overflow.is_empty() or (not overflow.has("saved") and tier>=int(overflow.level))):
-		overflow = _ticket(host,"overflow",4)
-		overflow.start = clock
+	var data: Dictionary = casts[serial]
+	if data._events.has("path"):
+		paths.on_cast(self,host,serial)
+	for id: String in data._events.get("cast", EMPTY_LIST):
+		var tier: int = data[id].level
+		var effect: String = TABLE.by_id[id].effect
+		match effect:
+			"cooldown_scale":
+				var uid: String = data[id].uid
+				if previous_cast.has(uid):
+					trigger(host,id,serial)
+				previous_cast[uid] = true
+			"shield", "slow_field", "retort":
+				support.on_cast(self, host, effect, tier)
+				if observe_equipment and effect != "retort":
+					var status := shield if effect == "shield" else slowed
+					if status.get("host") == host and status.get("start", -1.0) == clock:
+						effect_observed.emit(host, id, serial)
+			"link":
+				var near := _near(hero,320)
+				if (near.size()>=2 or (w.solo and not near.is_empty())) and _claim_shared(linked,id,host,5):
+					_finish_visuals(id)
+					linked = _ticket(host,id,4)
+					linked.start = clock
+					linked.ends = near.slice(0,int(param(id,"count",tier)))
+					_sync_link_visual()
+			"gather":
+				_gather(host,64.0 * param(id,"reach",tier))
+			"overflow":
+				if not w.solo and (overflow.is_empty() or (not overflow.has("saved") and tier>=int(overflow.level))):
+					overflow = _ticket(host,id,4)
+					overflow.start = clock
 	return serial
 
 func on_primary_effect(host: String, serial := 0) -> void:
@@ -299,8 +317,10 @@ func claim_kill_chain(host: String, serial: int, hp_before: float, actual: float
 
 
 func wave(serial: int) -> Dictionary:
-	var record: Dictionary = casts.get(serial, {})
+	var record: Dictionary = casts.get(serial, EMPTY_INDEX)
 	if not record.has("_wave"):
+		if record.is_empty():
+			record = {}
 		var host := str(record.get("_host",""))
 		var alive := 0
 		var solo := false
@@ -324,14 +344,14 @@ func wave(serial: int) -> Dictionary:
 	return record._wave
 
 func is_copy(serial: int) -> bool:
-	var record: Dictionary = casts.get(serial,{})
+	var record: Dictionary = casts.get(serial,EMPTY_INDEX)
 	return record.get("_split",false) or record.get("_chasing",false)
 
 func split_count(host: String, serial: int) -> int:
 	if rank(host,"focus",serial)>0 or host in ["sk_mica_armor","sk_renewal_flask","sk_dew_tonic",
 			"sk_pulse_bandage","sk_feather_draught","sk_return_wind_powder","sk_wind_boots"]:
 		return 0
-	return rank(host,"split",serial)
+	return int(param("split","copies",rank(host,"split",serial)))
 
 func _budget(w: Dictionary, e: Dictionary, amount: float) -> float:
 	var id: int = e.body.get_instance_id()
@@ -351,7 +371,7 @@ func direct_amount(host: String, serial: int, e: Dictionary, base: float) -> flo
 	if not casts[serial].get("_split",false):
 		w.get_or_add("targets",{})[id] = clock
 		# If a lateral projectile arrived first, the center only pays the difference.
-		var sideways: Dictionary = w.get("routes",{}).get("side",{})
+		var sideways: Dictionary = w.get("routes",EMPTY_INDEX).get("side",EMPTY_INDEX)
 		if sideways.has(id):
 			var paid := float(sideways[id])
 			sideways.erase(id)
@@ -366,7 +386,10 @@ func direct_amount(host: String, serial: int, e: Dictionary, base: float) -> flo
 	return _budget(w,e,raw*.35)
 
 func _queue_kill(host: String, serial: int, e: Dictionary, before: float, actual: float) -> void:
-	if before<=0 or actual<before or not casts.has(serial):
+	if before<=0 or actual<before:
+		return
+	var cast: Dictionary = casts.get(serial, EMPTY_INDEX)
+	if not cast.get("_events", EMPTY_INDEX).has("kill"):
 		return
 	var w := wave(serial)
 	var tier := rank(host,"gild",serial)
@@ -406,36 +429,35 @@ func _pay_reward(host: String, tier: int, enemy: Dictionary, serial: int) -> voi
 	var at: Vector2 = enemy.body.position
 	var gather := rank(host,"gather",serial)
 	var source := hero if tier==3 or gather>0 else at
-	for n in (2 if tier==3 else 1):
+	for n in int(param("gild","coins",tier)):
 		field.add_pickup(source,0)
 	field.add_pickup(source,1)
 	if not field.pickups.is_empty():
-		field.pickups.back()["_qr_reward"] = 1 if tier==1 else 2
+		field.pickups.back()["_qr_reward"] = int(param("gild","xp",tier))
 	if gather>0 and tier==3:
 		_gather(host,128.0,true)
 	trigger(host,"gild",serial)
 
 func _boss_bonus(host: String,serial: int,e: Dictionary,raw: float) -> void:
+	if not e.get("boss",false):
+		return
 	var w := wave(serial)
-	if not w.solo or w.get("solo_paid",false) or not e.get("boss",false):
+	if not w.solo or w.get("solo_paid",false):
 		return
 	w.solo_paid = true
 	var bonus := 0.0
 	var rune := ""
-	for key in ["pierce","bounce","volley","burst","kill_chain","overflow"]:
+	for key in casts.get(serial, EMPTY_INDEX).get("_events", EMPTY_INDEX).get("solo", EMPTY_LIST):
 		var tier := rank(host,key,serial)
 		if tier==0 or (key=="volley" and float(w.focus)>1.0):
 			continue
-		var rate := .10+tier*.05
-		if key=="burst":
-			rate+=.05
-		if key in ["kill_chain","overflow"]:
+		var rate := param(key,"solo_ratio",tier)
+		var every := int(param(key,"solo_every",tier))
+		if every > 1:
 			var uid := _uid(host,key)
 			counts[uid] = int(counts.get(uid,0))+1
-			if int(counts[uid])%3!=0:
+			if int(counts[uid])%every!=0:
 				continue
-			if key=="kill_chain":
-				rate = .45+.15*tier
 		if rate>bonus:
 			bonus = rate
 			rune = key
@@ -585,9 +607,9 @@ func _refund(host: String, fraction: float, seconds := 0.0, gather_bonus := fals
 	return true
 
 func on_xp_pickup() -> void:
-	for host in combat_hosts():
+	for host in event_hosts("xp"):
 		var level := rank(host,"extract")
-		if level>0 and _refund(host,.04+.04*level+(.04 if level==3 and not refunds.has("xp_"+host) else 0.0)):
+		if level>0 and _refund(host,param("extract","ratio",level)+(.04 if level==3 and not refunds.has("xp_"+host) else 0.0)):
 			refunds["xp_"+host] = true
 			trigger(host,"extract")
 
@@ -609,7 +631,10 @@ func absorb_damage(amount: float, toward_source := Vector2.ZERO) -> float:
 func on_heal(host: String, amount: float, serial := 0, base_amount := -1.0) -> float:
 	if is_copy(serial) and host in ["sk_dual_chamber_needle","sk_vital_scales"]:
 		return 0.0
-	return support.on_heal(self,host,amount,serial,base_amount)
+	var restored: float = support.on_heal(self,host,amount,serial,base_amount)
+	if observe_equipment and restored > 0.0 and rank(host, "heal_up", serial) > 0:
+		effect_observed.emit(host, "heal_up", serial)
+	return restored
 
 func on_player_hurt(lost: float) -> void:
 	support.on_player_hurt(self,lost)
@@ -630,7 +655,7 @@ func enemy_speed_scale(e: Dictionary, existing_scale := 1.0) -> float:
 	return support.enemy_speed_scale(self,e,existing_scale)
 
 func trap_radius(level: int, speed := 0) -> float:
-	return 64.0 * (1.5 + 0.25 * level + float([0.0, 0.25, 0.40, 0.55][speed]))
+	return 64.0 * (param("trap","radius",level,1.5) + param("shot_speed","trap_radius",speed))
 
 func trap_placement_radius(level := 0) -> float:
 	return 4.0 * 64.0 * (1.0 + stat_bonus("cast_range", level))
@@ -651,7 +676,7 @@ func can_place_trap(host: String, single := false) -> bool:
 	var own := traps.filter(func(t): return t.uid==_uid(host,"trap"))
 	# Natural casts need room for the whole split group. A queued copy or chase adds one seal.
 	var group_size := 1 + split_count(host,0)
-	return own.size() + (1 if single else group_size) <= maxi(level + 2, group_size)
+	return own.size() + (1 if single else group_size) <= maxi(int(param("trap","count",level)), group_size)
 
 func place_trap(host: String, at: Vector2, release: Callable, serial := 0) -> bool:
 	if rank(host,"trap")==0:
@@ -720,9 +745,9 @@ func _tick_traps() -> void:
 
 # A dry streak belongs to these two equipped instances, not the whole player.
 func _streak_key(host: String, serial: int) -> String:
-	var snapshot_cast: Dictionary = casts.get(serial,{})
-	var chance := str(snapshot_cast.get("crit_chance",{}).get("uid",""))
-	var damage := str(snapshot_cast.get("crit_damage",{}).get("uid",""))
+	var snapshot_cast: Dictionary = casts.get(serial,EMPTY_INDEX)
+	var chance := str(snapshot_cast.get("crit_chance",EMPTY_INDEX).get("uid",""))
+	var damage := str(snapshot_cast.get("crit_damage",EMPTY_INDEX).get("uid",""))
 	if chance.is_empty() or damage.is_empty() or _uid(host,"crit_chance")!=chance or _uid(host,"crit_damage")!=damage:
 		return ""
 	return "crit/"+chance+"/"+damage
@@ -746,20 +771,23 @@ func before_hit(host: String, e: Dictionary, raw: float, serial := 0) -> float:
 	if is_copy(serial) or not _living(e):
 		return raw
 	raw = support.before_hit(self,host,serial,e,raw)
+	var cast: Dictionary = casts.get(serial, EMPTY_INDEX)
+	if serial > 0 and not cast.get("_events", EMPTY_INDEX).has("before_hit"):
+		return raw
 	if serial>0 and rank(host,"damage_up",serial)>0 and rank(host,"pull",serial)>0:
 		var pulled: Dictionary = wave(serial).get("pulled_ids",{})
 		if pulled.erase(e.body.get_instance_id()):
 			raw *= 1.30
 	var level := rank(host,"reserve_damage",serial)
-	var owner := str(casts.get(serial,{}).get("_owner",host))
+	if level == 0 or raw <= 0:
+		return raw
+	var owner := str(cast.get("_owner",host))
 	var uid := _uid(owner,"reserve_damage")
-	if level==0 or uid.is_empty() or raw<=0:
+	if uid.is_empty():
 		return raw
-	if serial>0 and casts.get(serial,{}).get("reserve_damage",{}).get("uid","")!=uid:
+	if serial>0 and cast.get("reserve_damage", EMPTY_INDEX).get("uid","")!=uid:
 		return raw
-	var w := wave(serial)
-	if serial==0:
-		w = reserve_batches.get_or_add(uid,{})
+	var w: Dictionary = reserve_batches.get_or_add(uid,{}) if serial == 0 else wave(serial)
 	var saved := 0.0
 	if not w.get("consumed",false):
 		saved = float(stored_damage.get(uid,0.0))
@@ -773,10 +801,12 @@ func after_hit(host: String,e: Dictionary,hp_before: float,effective: float,actu
 	if not is_instance_valid(e.get("body")):
 		return
 	var id: int = e.body.get_instance_id()
-	var hit: Dictionary = reserved_hits.get(id,{})
+	var hit: Dictionary = reserved_hits.get(id,EMPTY_INDEX)
 	reserved_hits.erase(id)
 	if actual<=0:
 		return
+	if observe_equipment and rank(host, "damage_up", serial) > 0:
+		effect_observed.emit(host, "damage_up", serial)
 	var at: Vector2 = e.body.position
 	var w := wave(serial)
 	if raw<0.0:
@@ -797,7 +827,7 @@ func after_hit(host: String,e: Dictionary,hp_before: float,effective: float,actu
 		batch.highest = maxf(float(batch.get("highest",0.0)),loss)
 		if serial>=int(counts.get("latest"+str(hit.uid),0)):
 			counts["latest"+str(hit.uid)] = serial
-			stored_damage[hit.uid] = float(batch.highest)*[.0,.25,.4,.6][rank(host,"reserve_damage",serial)]
+			stored_damage[hit.uid] = float(batch.highest)*param("reserve_damage","ratio",rank(host,"reserve_damage",serial))
 	if e.get("boss",false) and rank(host,"gild",serial)>int(e.get("_qr_gild",{}).get("tier",0)):
 		e._qr_gild = {"host":host,"tier":rank(host,"gild",serial),"uid":_uid(host,"gild")}
 	_queue_kill(host,serial,e,hp_before,actual)
@@ -816,7 +846,9 @@ func after_hit(host: String,e: Dictionary,hp_before: float,effective: float,actu
 					_short_shield(linked.host,"link",linked.level)
 			else:
 				var key := "%s/%d/%d"%[host,serial,Engine.get_physics_frames()]
-				var batch: Dictionary = queued_links.get_or_add(key,{"link":linked.duplicate(false),"events":{},"highest":0.0})
+				if not queued_links.has(key):
+					queued_links[key] = {"link":linked.duplicate(false),"events":{},"highest":0.0}
+				var batch: Dictionary = queued_links[key]
 				batch.events[id] = actual
 				if actual>batch.highest:
 					batch.highest = actual
@@ -825,7 +857,7 @@ func after_hit(host: String,e: Dictionary,hp_before: float,effective: float,actu
 		support.on_hit(self,host,serial,e,actual)
 		_boss_bonus(host,serial,e,raw)
 	# Each chase owns a new wave. Split copies still share the parent's edge.
-	if not casts.get(serial,{}).get("_split",false):
+	if not casts.get(serial,EMPTY_INDEX).get("_split",false):
 		_focus_edge(host,serial,e,at,raw,w)
 	paths.on_hit(self,host,serial,e,raw,actual,step)
 
@@ -846,7 +878,7 @@ func _flush_overflow() -> void:
 		targets.sort_custom(func(a,b): return a.hp>b.hp)
 	if targets.is_empty():
 		targets = _near(event.at,320.0,[event.source]).filter(func(v): return field._loot_path_clear(event.at,v.body.position))
-	var amount: float = float(event.excess)*[.65,.85,1.0][int(overflow.level)-1]
+	var amount: float = float(event.excess)*param("overflow","ratio",int(overflow.level))
 	if targets.is_empty():
 		overflow.saved = amount
 		overflow.end = clock+3.0
@@ -887,21 +919,7 @@ func _sync_link_visual() -> void:
 		var b = ends[i+1].body
 		_show_fx("link",linked.uid,a.position,b.position,float(linked.end)-clock,{"source_body":a,"target_body":b})
 
-func tick(delta: float, player_pos: Vector2, visible_enemies: Array) -> void:
-	clock += delta
-	hero = player_pos
-	enemies = visible_enemies
-	_resume_status_visuals()
-	paths.tick(self,delta)
-	support.tick(self,delta)
-	_dispatch_chases()
-	_flush_overflow()
-	for effect in [shield,slowed,linked,overflow]:
-		if not effect.is_empty() and float(effect.get("end",0.0))<=clock:
-			effect.clear()
-	for id in shadows.keys():
-		if float(shadows[id].end)<=clock:
-			shadows.erase(id)
+func _flush_links() -> void:
 	for batch in queued_links.values():
 		if batch.events.is_empty() or _uid(batch.link.host,"link")!=batch.link.uid:
 			continue
@@ -917,7 +935,7 @@ func tick(delta: float, player_pos: Vector2, visible_enemies: Array) -> void:
 			continue
 		for target in shape.ends:
 			if _living(target) and not batch.events.has(target.body.get_instance_id()):
-				var dealt: float = float(batch.highest)*[.3,.4,.5][int(shape.level)-1]
+				var dealt: float = float(batch.highest)*param("link","ratio",int(shape.level))
 				var destination: Vector2 = target.body.position
 				if _derived(target,dealt,true,shape.host)>0 and _uid(shape.host,"link")==shape.uid:
 					trigger(shape.host,"link")
@@ -928,15 +946,41 @@ func tick(delta: float, player_pos: Vector2, visible_enemies: Array) -> void:
 						anchors.target_body = target.body
 					_show_fx("link_hit", shape.uid, batch.from, destination, 0.24, anchors)
 	queued_links.clear()
-	_tick_traps()
+
+func _pull_drops(delta: float) -> void:
 	for drop in attracted.duplicate():
 		if not is_instance_valid(drop.get("sprite")) or drop.sprite.is_queued_for_deletion():
 			attracted.erase(drop)
 		elif field._loot_path_clear(drop.sprite.position,hero):
 			var before: Vector2 = drop.sprite.position
-			drop.sprite.position = before.move_toward(hero,delta*(896.0 if rank(drop._qr_host,"gather")==3 else 448.0))
+			drop.sprite.position = before.move_toward(hero,delta * param("gather","speed",rank(drop._qr_host,"gather"),448.0))
 			if not before.is_equal_approx(drop.sprite.position):
 				drop._qr_pulled = true
+
+func tick(delta: float, player_pos: Vector2, visible_enemies: Array) -> void:
+	clock += delta
+	hero = player_pos
+	enemies = visible_enemies
+	_resume_status_visuals()
+	paths.tick(self,delta)
+	support.tick(self,delta)
+	if not chases.is_empty():
+		_dispatch_chases()
+	if not surplus.is_empty():
+		_flush_overflow()
+	for effect in [shield,slowed,linked,overflow]:
+		if not effect.is_empty() and float(effect.get("end",0.0))<=clock:
+			effect.clear()
+	if not shadows.is_empty():
+		for id in shadows.keys():
+			if float(shadows[id].end)<=clock:
+				shadows.erase(id)
+	if not queued_links.is_empty():
+		_flush_links()
+	if not traps.is_empty():
+		_tick_traps()
+	if not attracted.is_empty():
+		_pull_drops(delta)
 	_sync_link_visual()
 	_advance_visuals()
 	if not is_instance_valid(field) or not is_instance_valid(field.player):
@@ -945,11 +989,11 @@ func tick(delta: float, player_pos: Vector2, visible_enemies: Array) -> void:
 	if not player.walked_this_frame or player.forced_motion or player.locked:
 		return
 	var distance: float = Vector2(player.walk_from).distance_to(hero)
-	for host in combat_hosts():
+	for host in event_hosts("walk"):
 		var level := rank(host,"stride")
 		if level==0:
 			continue
-		var restore_seconds: float = distance / 64.0 * [.12,.20,.28][level-1]
+		var restore_seconds: float = distance / 64.0 * param("stride","seconds",level)
 		var previous := float(refunds.get(host,0.0))
 		if not _refund(host,0.0,restore_seconds):
 			continue

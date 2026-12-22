@@ -1,5 +1,7 @@
 extends SceneTree
 
+const DRAFT_INPUT := preload("res://tests/support/rune_draft_fixture.gd")
+
 const PROFILE := preload("res://scripts/run/profile_store.gd")
 const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
 const VILLAGE := "res://scenes/levels/village_greyford.tscn"
@@ -31,6 +33,9 @@ func _bind_test_profile(scene, path: String) -> void:
 func _advance_opening_spawns(field) -> bool:
 	# V5 schedules its first wave after arrival. Advance only the spawn system
 	# so automatic attacks and resonance still start at zero in these checks.
+	# The first replenishment now uses the viewport of the newly loaded map.
+	field.update_camera(0.0)
+	field.camera.force_update_scroll()
 	for frame in 180:
 		if not field.enemies.is_empty():
 			break
@@ -81,15 +86,15 @@ func _run() -> void:
 	check(runes.pending_count() == 0, "开局无升级奖励")
 	var actual_position: Vector2 = field.player.position
 	field.player.position = actual_position + Vector2(10000, 10000)
-	check(not field._quality_encounter_active(), "已加载但遥远的怪物不会启动交战时钟")
+	check(not field._quality_encounter_active(), "已加载但遥远的怪物不算近身交战")
+	var idle_clock: float = build.elapsed
+	build.advance(3.0, field._quality_encounter_active())
+	check(is_equal_approx(build.elapsed, idle_clock + 3.0) and build.last.is_empty(), "远离敌人时照常积累共鸣")
 	field.player.position = field.enemies[0].body.position
 	check(field._quality_encounter_active(), "实际敌人进入交战距离")
+	build.advance(3.0, field._quality_encounter_active())
 	field.player.position = actual_position
-	var idle_clock: float = build.elapsed
-	build.advance(6, false)
-	check(build.elapsed == idle_clock and build.last.is_empty(), "脱战不推进反应")
-	build.advance(6, true)
-	check(build.last.is_empty() and is_equal_approx(build.elapsed,6.0), "满编从一级开始积累共鸣")
+	check(build.last.is_empty() and is_equal_approx(build.elapsed,6.0), "满编从一级起在赶路和交战中连续蓄能")
 	var panel = field.quality_rune_panel
 	var rune: String
 	var target: Dictionary
@@ -129,11 +134,11 @@ func _run() -> void:
 			check(runes.rank(target.host, rune) == 1, "首次领取成功并绑定到所选宿主")
 			check(not runes.claim(key, rune, target.host, target.slot, target.old), "重复点击不再发放")
 		else:
-			panel._reserve()
+			check(DRAFT_INPUT.equip(panel,true), "直接装入空孔")
 		panel._process(1.3)
 		check(runes.receipts.has(key) and not runes.has_pending() and not paused and not panel.visible, "领取第 %d 份后自动恢复战斗" % (next - 1))
 	field._sync_quality_skills(6)
-	check(not runes.has_pending() and runes.reserve_ids().size() == 4, "连续四份奖励分别入备用区，重复同步等级不重复发奖")
+	check(not runes.has_pending() and runes.instances.size() == 5 and runes.reserve_ids().is_empty(), "连续五份奖励分别镶嵌，重复同步等级不重复发奖")
 	check(not field.open_rune_editor("magic_bolt") and not paused, "有编队时魔法弹不能进入改配")
 	check(field.open_rune_editor(target.host) and paused and panel.mode == "build" and panel.preferred == target.host, "已镶嵌技能可独立进入改配")
 	check(panel.runes.rank(target.host, rune) == 1 and panel.runes.hosts == BUILD and not panel.runes.slots.has("magic_bolt"), "改配仅含真实编队与已绑定符文")
@@ -269,11 +274,10 @@ func _claim_queue(field, count: int) -> void:
 			panel.close()
 			return
 		var key: String = runes.queue[0].id
-		panel._select(offers[0])
-		panel._reserve()
+		check(DRAFT_INPUT.equip(panel), "当前候选可以直接镶嵌或升级")
 		panel._process(1.3)
 		check(runes.receipts.has(key) and runes.pending_count() == left - 1, "只结算当前一枚")
-		check(paused == (left > 1) and panel.visible == paused, "只在最后一份入袋后恢复战斗")
+		check(paused == (left > 1) and panel.visible == paused, "只在最后一份镶嵌后恢复战斗")
 
 func _check_wilds(town, path: String, retained: Dictionary) -> void:
 	town.on_entry_confirmed(&"greyford_wilds", [])
@@ -418,8 +422,7 @@ func _check_early_choice(field, host: String, take_now: bool) -> void:
 		field._physics_process(field.LEVEL_ALCHEMY_AUTO_DELAY)
 		check(paused and runes.pending_count() == 2 and runes.reward_level(runes.queue[0].id) == 0, "已获得的奖励优先于可选的提前试配")
 		panel._process(1.3)
-		panel._select(runes.current_offers()[0])
-		panel._reserve()
+		check(DRAFT_INPUT.equip(panel), "快速炼金独立奖励直接镶嵌")
 		panel._process(1.3)
 		check(not paused and runes.is_early_choice(1) and early == runes.current_offers(), "快速炼金领取后保留原二级候选并继续战斗")
 		field.xp = field.xp_needed()

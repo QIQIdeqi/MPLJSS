@@ -8,14 +8,14 @@ static func resolve(field, entry: Dictionary, cast: Dictionary, dealt: float, fo
 	if dealt <= 0.0 or cast.is_empty():
 		return
 	var body: Node2D = entry.body
-	var attribute: String = cast.attribute
-	if attribute == DATA.ATTRIBUTE_AETHER:
+	var effect: String = DATA.ON_HIT.get(cast.attribute, "")
+	if effect == "heal":
 		if force_proc or randf() < DATA.TRAIT_CHANCE:
 			var restored: float = field.heal_player(dealt * DATA.AETHER_HEAL_RATIO)
 			if restored > 0.0:
 				VFX.dew(body, field.player)
 		return
-	if attribute != DATA.ATTRIBUTE_STARFIRE and attribute != DATA.ATTRIBUTE_TIDE:
+	if effect != "mark" and effect != "slow":
 		return
 	var rolled: Dictionary = cast.rolled
 	var id := body.get_instance_id()
@@ -24,7 +24,7 @@ static func resolve(field, entry: Dictionary, cast: Dictionary, dealt: float, fo
 	rolled[id] = true
 	if not force_proc and randf() >= DATA.TRAIT_CHANCE:
 		return
-	if attribute == DATA.ATTRIBUTE_STARFIRE:
+	if effect == "mark":
 		entry.family_fire_mark = true
 		starfire_visuals.oil(body)
 	else:

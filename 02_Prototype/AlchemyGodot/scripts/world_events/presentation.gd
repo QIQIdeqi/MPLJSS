@@ -2,6 +2,7 @@ extends Node2D
 ## Separate true world-ground effects from readable, screen-projected hints.
 const GUIDE := preload("res://ui/story_ui/combat_target_guide.gd")
 const EVENT_TRACKER := preload("res://ui/story_ui/quest_hud.gd")
+const ROUTE_LANDMARKS := preload("res://scripts/world_events/route_landmarks.gd")
 const GOLD := Color("#efd49e")
 const MINT := Color("#bad8b7")
 const BRICK := Color("#e7a28f")
@@ -12,6 +13,7 @@ var _was_drawing := false
 var _region_prop: Sprite2D
 var _region_texture: Texture2D
 var _region_sprite_id: StringName
+var _route_landmarks: ROUTE_LANDMARKS
 var world_ink: Node2D
 var hint_ink: Node2D
 var event_tracker: Control
@@ -98,7 +100,12 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	var drawing := can_paint()
-	_update_region_sprite()
+	var quiet := _quiet_offer()
+	if not _route_landmarks and runtime.has_method("quiet_offer") and (quiet or runtime.field.get("route_cue")):
+		_route_landmarks = ROUTE_LANDMARKS.new()
+	if _route_landmarks:
+		_route_landmarks.sync(runtime, quiet, _delta)
+	_update_region_sprite(quiet)
 	if drawing and not preload("res://scripts/settings/graphics.gd").workshop_low_flash(get_node_or_null("/root/GameSettings")):
 		_mist_time+=_delta
 	_update_event_tracker(drawing)
@@ -115,9 +122,9 @@ func _process(_delta: float) -> void:
 	_was_drawing = drawing
 
 ## Flat renderer only: inverse projection is unnecessary for a proper world prop.
-func _update_region_sprite() -> void:
+func _update_region_sprite(quiet := false) -> void:
 	var field: Node2D = runtime.field
-	if is_instance_valid(field.hd_view) or not runtime.region_prop_visible():
+	if quiet or is_instance_valid(field.hd_view) or not runtime.region_prop_visible():
 		if is_instance_valid(_region_prop): _region_prop.hide()
 		return
 	var key := StringName(field.level_id)
@@ -206,6 +213,9 @@ func _event_actions_allowed() -> bool:
 	var field: Node2D = runtime.field
 	return can_paint() and not field._story_queue_overlay_open() and not field.can_interact_with_boss_gate()
 
+func _quiet_offer() -> bool:
+	return runtime.has_method("quiet_offer") and runtime.quiet_offer()
+
 func _interact() -> void:
 	if not _event_actions_allowed() or _last_action_instance != int(runtime.next_instance) or _last_action.is_empty():
 		return
@@ -221,6 +231,15 @@ func _update_navigation(drawing: bool) -> void:
 	var field: Node2D = runtime.field
 	_last_action = runtime.interaction_offer() if _event_actions_allowed() else {}
 	_last_action_instance = int(runtime.next_instance)
+	if _quiet_offer():
+		# Keep the clickable F button alive across frames, without the orbit arrow or edge pin.
+		if guide.focus.is_finite():
+			guide.dismiss()
+		if _last_action.is_empty():
+			guide.button.dismiss()
+		else:
+			guide.button.present(_last_action.id, channel_marker(_last_action.point), _last_action.label, null, 33.0)
+		return
 	var other_pin := Vector2.INF
 	if is_instance_valid(field.boss_gate_hud) and field.boss_gate_hud.visible:
 		other_pin = field.boss_gate_hud.door_marker
@@ -283,6 +302,8 @@ func _draw_world() -> void:
 		hd.world_view.set_event_ground_rings(_native_rings)
 
 func _offer_badge() -> Vector2:
+	if _quiet_offer():
+		return Vector2.INF
 	var anchor := hint_anchor(runtime.center, LOCAL_MARK_HEIGHT)
 	if anchor.is_finite() and GUIDE.safe_rect(get_viewport_rect()).has_point(anchor):
 		return anchor

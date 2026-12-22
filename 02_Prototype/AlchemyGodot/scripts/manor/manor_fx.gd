@@ -57,7 +57,7 @@ static func draw(canvas: CanvasItem, state: Dictionary) -> void:
 			"lord":
 				if t >= -0.45:
 					for i: int in e.points.size():
-						var delay := i * 0.22
+						var delay := i * float(e.get("interval",0.22))
 						if t < delay:
 							_target(canvas, e.points[i], 38, (t + 0.45) / (delay + 0.45), true)
 						elif t - delay < 0.5:
@@ -229,10 +229,11 @@ func _summon(c: CanvasItem, e: Dictionary, frame: int) -> void:
 		return
 	_play(c, "slam", strike, t * 2.7, Vector2.ONE * _zoom * 0.65, 0, 1.0 - smoothstep(0.68, 1.0, t))
 	for i: int in e.points.size():
-		var age := t - 0.22 * i
+		var delay := i * float(e.get("interval",0.22))
+		var age := t - delay
 		var foot := _at(e.points[i])
 		if age < 0.0:
-			_thread(c, strike, foot, t / (0.22 * i), -17 * _zoom, _zoom * 0.85)
+			_thread(c, strike, foot, t / delay, -17 * _zoom, _zoom * 0.85)
 		_play(c, "land", foot, age * 2.4, Vector2.ONE * _zoom * 0.94)
 		_play(c, "bless", foot, (age + 0.19) * 3.9, Vector2.ONE * _zoom * 0.76, 0, 0.76)
 

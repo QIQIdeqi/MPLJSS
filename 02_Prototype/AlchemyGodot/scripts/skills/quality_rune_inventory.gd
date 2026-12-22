@@ -36,18 +36,52 @@ var partner_misses := 0
 var priority_misses := 0
 var latest_host := ""
 
-# One roll per hand. Never multiply these odds by the number of hosts, sockets or partners.
-const PRIORITY_RUNES := ["bounce","quick","pierce","burst","extract","reversal","rapid","retort","split","stride"]
-const PRIORITY_PERCENT := [60,80,100]
-const FREQUENT_RUNES := ["pull","kill_chain","volley","damage_up","slowfield","gather","concentrate","film","decoy","link"]
-const REGULAR_RUNES := ["zone_time","heal_up","gild","crit_chance","orbit","pin","area_up","control_time","follow","focus"]
-
-const SHAPE_RUNES := ["pierce","bounce","reversal","follow","orbit","decoy","pull","push_distance"]
-const PLAY_RUNES := SHAPE_RUNES + ["split","rapid","volley","kill_chain","spread","burst","shatter","retort",
-	"link","overflow","pin","imbue","slowfield","focus","trap","store","reserve_damage"]
+# Compiled only at loadout changes. Keep live UIDs here, levels in instances,
+# and a frozen per-cast rank so in-flight shots cannot inherit an upgrade.
+var _equipped := {}
+var _bound_events := {}
+var _event_hosts := {}
+var _needs_bind := true
+# This index also includes unsocketed and temporarily incompatible items.
+# Keep references to the live records so upgrades do not require a rescan.
+var _items_by_rune := {}
+var _indexed_item_count := -1
 
 func _init() -> void:
 	slots["magic_bolt"] = _empty_slots("magic_bolt")
+	changed.connect(_invalidate_bindings)
+
+func _invalidate_bindings() -> void:
+	_needs_bind = true
+
+func _bind_loadout() -> void:
+	_equipped.clear()
+	_bound_events.clear()
+	_event_hosts.clear()
+	for owner in hosts:
+		var gear := {}
+		for uid in slots.get(owner, EMPTY_LIST):
+			if instances.has(uid):
+				gear[instances[uid].rune] = uid
+		_equipped[owner] = gear
+		_bound_events[owner] = TABLE.bind_events(gear)
+	if _equipped.has(borrowed_owner) and not borrowed_skill.is_empty():
+		var usable := {}
+		var source: Dictionary = _equipped[borrowed_owner]
+		for id in source:
+			if supports(borrowed_skill, id):
+				usable[id] = source[id]
+		_equipped[borrowed_skill] = usable
+		_bound_events[borrowed_skill] = TABLE.bind_events(usable)
+	for host in combat_hosts():
+		for event in _bound_events.get(host, EMPTY_INDEX):
+			_event_hosts.get_or_add(event, []).append(host)
+	_needs_bind = false
+
+func event_hosts(event: String) -> Array:
+	if _needs_bind:
+		_bind_loadout()
+	return _event_hosts.get(event, EMPTY_LIST)
 
 func configure_talents(ranks: Dictionary, _empty_loadout: bool, fixed: String, furnace: bool) -> void:
 	if talent_configured:
@@ -55,7 +89,7 @@ func configure_talents(ranks: Dictionary, _empty_loadout: bool, fixed: String, f
 	talent_configured = true
 	talent_ranks = ranks.duplicate()
 	refresh_left = clampi(int(ranks.get("c1",0)),0,3)
-	fixed_rune = fixed if has_talent("w7") and fixed in GENERAL+SPECIAL else ""
+	fixed_rune = fixed if has_talent("w7") and fixed in ALL_RUNES else ""
 	furnace_pending = furnace and has_talent("w5")
 	specialization = ""
 	specialization_weight = 1.0
@@ -89,10 +123,12 @@ func set_hosts(ids: Array) -> void:
 	for host in hosts:
 		if not slots.has(host):
 			slots[host] = _empty_slots(host)
+	_invalidate_bindings()
 
 func set_borrowed_host(owner: String, guest: String) -> void:
 	borrowed_owner = owner if not guest.is_empty() else ""
 	borrowed_skill = guest
+	_invalidate_bindings()
 
 func combat_hosts() -> Array:
 	if borrowed_skill.is_empty():
@@ -104,46 +140,48 @@ func combat_hosts() -> Array:
 	return result
 
 func _uid(host: String, rune: String) -> String:
-	if not borrowed_skill.is_empty() and borrowed_skill == host:
-		if not supports(host,rune):
-			return ""
-		host = borrowed_owner
-	for uid in slots.get(host,[]):
-		if instances.has(uid) and instances[uid].rune == rune:
-			return str(uid)
-	return ""
+	if _needs_bind:
+		_bind_loadout()
+	return _equipped.get(host, EMPTY_INDEX).get(rune, "")
 
 func rank(host: String, rune: String, serial := 0) -> int:
 	if serial > 0:
-		var snapshot_cast: Dictionary = casts.get(serial,{})
+		var snapshot_cast: Dictionary = casts.get(serial, EMPTY_INDEX)
 		if snapshot_cast.get("_host","") != host:
 			return 0
-		var rec: Dictionary = snapshot_cast.get(rune,{})
+		var rec: Dictionary = snapshot_cast.get(rune, EMPTY_INDEX)
 		return int(rec.get("level",0))
-	return int(instances.get(_uid(host,rune),{}).get("level",0))
+	var uid := _uid(host, rune)
+	return 0 if uid.is_empty() else int(instances[uid].level)
 
 func start_serial(host: String) -> int:
+	if _needs_bind:
+		_bind_loadout()
 	cast_sequence += 1
 	var owner := borrowed_owner if host == borrowed_skill and not borrowed_skill.is_empty() else host
-	var data := {"_host":host,"_owner":owner}
-	for uid in slots.get(owner,[]):
-		if instances.has(uid) and supports(host,instances[uid].rune):
-			data[instances[uid].rune] = {"uid":uid, "level":instances[uid].level}
+	var data := {"_host":host, "_owner":owner, "_events":_bound_events.get(host, EMPTY_INDEX)}
+	var gear: Dictionary = _equipped.get(host, EMPTY_INDEX)
+	for id in gear:
+		var uid: String = gear[id]
+		data[id] = {"uid":uid, "level":instances[uid].level}
 	casts[cast_sequence] = data
 	casts.erase(cast_sequence - 512)
 	return cast_sequence
 
 func trigger(host: String, rune: String, serial := 0) -> void:
-	var owner := str(casts.get(serial,{}).get("_owner",host)) if serial>0 else (borrowed_owner if host==borrowed_skill else host)
+	if host == "magic_bolt":
+		return
+	var cast: Dictionary = casts.get(serial, EMPTY_INDEX) if serial > 0 else EMPTY_INDEX
+	var owner := str(cast.get("_owner",host)) if serial>0 else (borrowed_owner if host==borrowed_skill else host)
 	var uid := _uid(owner,rune)
-	if uid.is_empty() or spent.has(uid) or host == "magic_bolt":
+	if uid.is_empty() or spent.has(uid):
 		return
 	if serial<=0 and rank(host,rune)<=0:
 		return
 	if serial > 0:
-		if casts.get(serial,{}).get("_host","") != host:
+		if cast.get("_host","") != host:
 			return
-		var snap: Dictionary = casts.get(serial,{}).get(rune,{})
+		var snap: Dictionary = cast.get(rune,EMPTY_INDEX)
 		if uid != snap.get("uid",""):
 			return
 	spent[uid] = true
@@ -161,8 +199,22 @@ func _legal_slots(host: String, rune: String) -> Array:
 func _supported_slots(host: String, rune: String) -> Array:
 	return supported_slots(host,rune,ten_bolt_slots)
 
+func is_maxed(rune: String) -> bool:
+	if _indexed_item_count != instances.size():
+		_items_by_rune.clear()
+		for uid in instances:
+			var item: Dictionary = instances[uid]
+			_items_by_rune.get_or_add(item.rune, []).append(item)
+		_indexed_item_count = instances.size()
+	for item: Dictionary in _items_by_rune.get(rune, EMPTY_LIST):
+		if int(item.level) >= 3:
+			return true
+	return false
+
 func targets(rune: String) -> Array:
 	var actions := []
+	if is_maxed(rune):
+		return actions
 	for host in hosts:
 		if not supports(_effective_host(host),rune):
 			continue
@@ -292,7 +344,7 @@ func _pick(pool: Array, selected: Array, partners: Dictionary = {}) -> String:
 		return ""
 	var weights := {}
 	for rune in legal:
-		var weight := 125 if rune in FREQUENT_RUNES else (110 if rune in REGULAR_RUNES else 100)
+		var weight: int = _weight[rune]
 		weights[rune] = weight * int(partners.get(rune,1))
 	return _draw_one(legal,weights)
 
@@ -315,7 +367,7 @@ func _deal(avoid: Array = [], excluded := "", first := false, partners: Dictiona
 	var swaps := []
 	var upgrades := []
 	var priority := []
-	for rune in GENERAL+SPECIAL:
+	for rune in ALL_RUNES:
 		if rune == excluded or rune in avoid or rune in kept:
 			continue
 		var choices := targets(rune)
@@ -335,7 +387,10 @@ func _deal(avoid: Array = [], excluded := "", first := false, partners: Dictiona
 			if not link.is_empty():
 				partners[rune] = 2 if link.host == latest_host else 1
 
-	var featured := "" if _has_priority(offers) else _priority_pick(priority,step)
+	# A reduced pool may have only priority cards left. A missed roll must
+	# not produce an empty hand or an impossible refresh/seal in this case.
+	var forced := primary.is_empty() and swaps.is_empty()
+	var featured := "" if _has_priority(offers) else _priority_pick(priority, PRIORITY_PERCENT.size() - 1 if forced else step)
 	var limit := 3 if featured.is_empty() else 2
 	var pool := primary if not primary.is_empty() else swaps
 	if offers.size() < limit:
@@ -385,7 +440,7 @@ func reward_level(key: String) -> int:
 
 func compass_choices(exclude: Array = []) -> Array:
 	var choices := []
-	for rune in GENERAL+SPECIAL:
+	for rune in ALL_RUNES:
 		if rune != sealed_type and rune not in exclude and not targets(rune).is_empty():
 			choices.append(rune)
 	return choices
@@ -403,6 +458,7 @@ func _create_item(rune: String, level: int) -> String:
 	var uid := str(next_item)
 	next_item += 1
 	instances[uid] = {"rune":rune,"level":level}
+	_indexed_item_count = -1
 	return uid
 
 func _award_reserve(key: String, rune: String, level: int) -> void:
@@ -411,7 +467,7 @@ func _award_reserve(key: String, rune: String, level: int) -> void:
 	changed.emit()
 
 func grant_bag(key: String, rune: String) -> bool:
-	if not _unused_key(key) or rune not in GENERAL+SPECIAL:
+	if not _unused_key(key) or rune not in ALL_RUNES:
 		return false
 	_award_reserve(key,rune,1)
 	return true
@@ -423,6 +479,24 @@ func _record_priority(q: Dictionary, offers: Array, first_reveal: bool) -> void:
 		priority_misses = 0
 	elif first_reveal and PRIORITY_RUNES.any(func(r): return r != sealed_type and not targets(r).is_empty()):
 		priority_misses = mini(priority_misses+1,PRIORITY_PERCENT.size()-1)
+
+func _prune_maxed_offers() -> void:
+	# An event may finish a rune while an already revealed Lv.2 draft waits
+	# behind it. Expire its callbacks now, but draw replacements only on open.
+	for q: Dictionary in queue:
+		var kept: Array = q.offers.filter(func(r): return not is_maxed(r))
+		if kept.size() == q.offers.size():
+			continue
+		q.offers = kept
+		q.revision += 1
+		if q.fixed not in kept:
+			q.fixed = ""
+		if not q.furnace.is_empty() and q.furnace not in kept:
+			q.furnace = ""
+			furnace_pending = true
+	for pair in reforge_cache:
+		if reforge_cache[pair] is Array:
+			reforge_cache[pair] = reforge_cache[pair].filter(func(r): return r is String and r in ALL_RUNES and not is_maxed(r))
 
 func current_offers() -> Array:
 	if not has_pending():
@@ -452,12 +526,12 @@ func current_offers() -> Array:
 		offers = _deal([],excluded,draft_count==0,partners,offers,q.priority_step)
 		if offers.size() == size_before:
 			random.state = state_before
+	if level >= 3 and furnace_pending and (first_reveal or offers != q.offers):
+		var eligible := offers.filter(func(r): return targets(r).any(func(action): return action.kind!="upgrade"))
+		if not eligible.is_empty():
+			q.furnace = _draw_one(eligible)
+			furnace_pending = false
 	if first_reveal:
-		if level >= 3 and furnace_pending:
-			var eligible := offers.filter(func(r): return targets(r).any(func(action): return action.kind!="upgrade"))
-			if not eligible.is_empty():
-				q.furnace = _draw_one(eligible)
-				furnace_pending = false
 		_record_offer(offers,partners,true)
 		draft_count += 1
 		q.revealed = true
@@ -520,7 +594,12 @@ func can_seal(key: String, rune: String) -> bool:
 	if not has_talent("c8") or not sealed_type.is_empty() or not has_pending():
 		return false
 	var q: Dictionary = queue[0]
-	return q.id == key and reward_level(key)>=2 and rune in q.offers and not compass_choices(q.offers).is_empty()
+	if q.id != key or reward_level(key) < 2 or rune not in q.offers or q.offers.any(is_maxed):
+		return false
+	var alternatives := compass_choices(q.offers)
+	if rune not in PRIORITY_RUNES and _has_priority(q.offers):
+		return alternatives.any(func(r): return r not in PRIORITY_RUNES)
+	return not alternatives.is_empty()
 
 func seal(key: String, rune: String, expected_revision := -1) -> bool:
 	if not can_seal(key,rune) or (expected_revision >= 0 and expected_revision != offer_revision()):
@@ -626,15 +705,6 @@ func _matches_offer(key: String, rune: String, revision: int) -> bool:
 	return has_pending() and queue[0].id == key and not receipts.has(key) \
 		and (revision == -1 or revision == offer_revision()) and rune in queue[0].offers
 
-func claim_reserve(key: String, rune: String, expected_revision: int) -> bool:
-	if expected_revision < 0 or not _matches_offer(key,rune,expected_revision) or targets(rune).is_empty():
-		return false
-	# A stored reward always creates its own instance, even if a host could upgrade.
-	var level := 2 if queue[0].get("furnace","") == rune else 1
-	queue.pop_front()
-	_award_reserve(key,rune,level)
-	return true
-
 func claim(key: String, rune: String, host: String, index: int, expected_old: String, expected_revision := -1) -> bool:
 	if not _matches_offer(key,rune,expected_revision):
 		return false
@@ -659,6 +729,8 @@ func claim(key: String, rune: String, host: String, index: int, expected_old: St
 		if action.kind != "upgrade":
 			latest_host = host
 		queue.pop_front()
+		if action.level == 3:
+			_prune_maxed_offers()
 		changed.emit()
 		return true
 	return false
@@ -798,13 +870,15 @@ func restore(data: Dictionary) -> void:
 	reforge_cache = data.get("forge_cache",{}).duplicate(true) if data.get("forge_cache") is Dictionary else {}
 	reforge_inputs = data.get("forge_inputs",[]).duplicate() if data.get("forge_inputs") is Array else []
 	instances.clear()
+	_items_by_rune.clear()
+	_indexed_item_count = -1
 	slots.clear()
 	next_item = maxi(1,int(data.get("next",1)))
 	var items = data.get("items",{})
 	if items is Dictionary:
 		for uid in items:
 			var item = items[uid]
-			if not item is Dictionary or not str(uid).is_valid_int() or int(uid)<1 or item.get("rune","") not in GENERAL+SPECIAL:
+			if not item is Dictionary or not str(uid).is_valid_int() or int(uid)<1 or item.get("rune","") not in ALL_RUNES:
 				continue
 			instances[str(uid)] = {"rune":str(item.rune),"level":clampi(int(item.get("level",1)),1,3)}
 			next_item = maxi(next_item,int(uid)+1)
@@ -819,6 +893,7 @@ func restore(data: Dictionary) -> void:
 			# Keep existing positions. Old extra sockets fill vacancies in order,
 			# and unbound instances remain available through reserve_ids().
 			var row: Array = slots[host]
+			var occupied := {}
 			for index in saved_slots[key].size():
 				var target: int = index if index < row.size() else row.find("")
 				if target < 0:
@@ -827,10 +902,12 @@ func restore(data: Dictionary) -> void:
 				if not instances.has(uid) or equipped.has(uid):
 					continue
 				var rune: String = instances[uid].rune
-				if target not in _supported_slots(host,rune) or not _uid(host,rune).is_empty():
+				if target not in _supported_slots(host,rune) or occupied.has(rune):
 					continue
 				row[target] = uid
+				occupied[rune] = true
 				equipped[uid] = true
+	_invalidate_bindings()
 	for host in hosts:
 		if not slots.has(host):
 			slots[host] = _empty_slots(host)
@@ -849,7 +926,7 @@ func restore(data: Dictionary) -> void:
 			var offers: Array = []
 			if row.get("offers") is Array:
 				for candidate in row.offers:
-					if offers.size()<3 and candidate in GENERAL+SPECIAL and candidate not in offers:
+					if offers.size()<3 and candidate in ALL_RUNES and candidate not in offers:
 						offers.append(candidate)
 			queue.append(_reward_row(str(row.id),offers,row))
 			pending[row.id] = true
@@ -871,3 +948,4 @@ func restore(data: Dictionary) -> void:
 	specialization_weight = 1.0 if talent_configured else float(data.get("weight",1))
 	if data.has("rng"):
 		random.state = int(data.rng)
+	_prune_maxed_offers()

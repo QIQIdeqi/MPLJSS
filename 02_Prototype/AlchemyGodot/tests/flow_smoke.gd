@@ -56,7 +56,13 @@ func run() -> void:
 	if not require(current_scene == village and village.entry_select_ui.skill_page.visible, "selecting a destination opens the loadout before entry"): return
 	village.entry_select_ui.confirm_button.pressed.emit()
 	var battle := current_scene
-	if not require(battle.tiles.size() > 0 and battle.enemies.size() == battle.enemy_config.opening_count and battle.first_brew and battle.inventory == [1, 1, 1, 0, 0, 0], "generated battle and live teaching starter"): return
+	if not require(battle != village and battle.level_id == &"greyford_01" and battle.startup_complete and battle.is_campaign_stream(), "Greyford starts in the streamed campaign"): return
+	var origin: Vector2i = battle.chunk_at(battle.player.position)
+	if not require(battle.chunks.has(origin) and not battle.chunks[origin].grid.open.is_empty() and battle.lab_can_walk(battle.player.position), "streamed starter terrain is loaded and playable"): return
+	# The V5 surface defers its first wave to the encounter clock. The old
+	# tile generator and enemy_config.opening_count apply to classic maps.
+	if not require(battle.route_flow_enabled and battle.enemies.is_empty() and battle.encounter.flow.phase == 0.0, "fresh field waits for its opening wave"): return
+	if not require(battle.first_brew and battle.inventory == [1, 1, 1, 0, 0, 0], "live teaching starter"): return
 	await capture("battle")
 	var brew = battle.brew
 	brew.toggle()
@@ -80,6 +86,8 @@ func run() -> void:
 	await capture("brew")
 	await create_timer(2.65).timeout
 	if not require(brew.phase == 3 and not brew.sparks.emitting and brew.blocks_world(), "brew result modal"): return
+	var opening: Array = battle.encounter.owned_enemies.filter(func(e): return e.get("ambient_cycle", -1) == 0 and e.get("ambient_batch", -1) == 0)
+	if not require(not opening.is_empty() and opening.all(func(e): return e in battle.enemies and is_instance_valid(e.body) and e.hp > 0), "opening wave arrives during mobile brewing"): return
 	confirm.pressed.emit()
 	if not require(brew.pills.size() == 1 and brew.equipped.size() == 1 and not brew.visible and not battle.first_brew, "result acceptance equips pill"): return
 	battle.add_pickup(battle.player.position, 0)
@@ -118,9 +126,9 @@ func run() -> void:
 	await capture("boss")
 	for i in 120:
 		await physics_frame
-		if battle.boss.manor.members.size() == 3:
+		if battle.boss.manor.members.size() == 6:
 			break
-	if not require(battle.enemies.size() == 4 and battle.boss.manor.members.size() == 3, "all three scarecrows join the battle"): return
+	if not require(battle.enemies.size() == 7 and battle.boss.manor.members.size() == 6, "all six scarecrows join the battle"): return
 	battle.damage_enemy(battle.boss.entry, battle.boss.max_hp)
 	if not require(battle.boss_death != null and not battle.ended, "Boss death plays before settlement"): return
 	await battle.boss_death.finished

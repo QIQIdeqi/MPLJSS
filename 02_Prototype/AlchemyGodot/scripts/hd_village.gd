@@ -36,6 +36,7 @@ const QUEST_RING_CLEARANCE := 17.0
 
 var walker: LILITA
 var walker_card: Sprite3D
+var _dodge_projection := preload("res://scripts/fx/lilita_afterimage.gd").TrailProjection.new()
 var height_guide: MeshInstance3D
 var scenery: V2_SCENERY
 var mapping: V2_GAMEPLAY
@@ -96,6 +97,7 @@ func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted
 	walker_card.pixel_size = walker_height * (204.0 / 256.0) / LILITA.STANDING_HEIGHT
 	walker_card.offset.y = float(LILITA.FEET_OFFSET)
 	add_child(walker_card)
+	_dodge_projection.setup(self, mapping.world_at)
 	if lighting:
 		lighting.dress_actor(walker_card, 0.48)
 	if show_height_guide:
@@ -639,6 +641,7 @@ func update_view(delta: float) -> void:
 	if cottage_state.active_building_id.is_empty():
 		camera.fov = lerpf(camera.fov, 47.0 if street_view else 43.0, angle_blend)
 		walker_card.scale.y = lerpf(walker_card.scale.y, 1.04 if street_view else 1.8, angle_blend)
+	_dodge_projection.sync(walker.dodge_trail, walker_card)
 	var speaker := _dialogue_camera_speaker()
 	_update_dialogue_camera(at, speaker, delta)
 	update_foreground(delta)

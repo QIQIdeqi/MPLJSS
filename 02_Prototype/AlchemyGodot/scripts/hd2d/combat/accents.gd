@@ -18,13 +18,35 @@ const BOLT := 3
 const OCHRE := Color("#ffb860")
 const IVORY := Color("#fff2bf")
 
-var _bursts: Array[Dictionary] = []
-var _lights: Array[Dictionary] = []
+class Burst:
+	var at: Vector3
+	var age: float
+	var n: int
+	var colour: Color
+	var directions := PackedVector2Array()
+
+	func _init() -> void:
+		directions.resize(6)
+
+class FloorLight:
+	var at: Vector3
+	var age: float
+	var basis: Basis
+	var colour: Color
+
+var _bursts: Array[Burst] = []
+var _lights: Array[FloorLight] = []
+var _idle_bursts: Array[Burst] = []
+var _idle_lights: Array[FloorLight] = []
 var _drawn := 0
 var _eye := Basis.IDENTITY
 
 
 func _init() -> void:
+	for i in MAX_BURSTS:
+		_idle_bursts.append(Burst.new())
+	for i in MAX_LIGHTS:
+		_idle_lights.append(FloorLight.new())
 	name = "BattleAccents"
 	var plane := QuadMesh.new()
 	plane.size = Vector2.ONE
@@ -49,6 +71,8 @@ func _exit_tree() -> void:
 
 
 func clear() -> void:
+	_idle_bursts.append_array(_bursts)
+	_idle_lights.append_array(_lights)
 	_bursts.clear()
 	_lights.clear()
 	_drawn = 0
@@ -58,15 +82,23 @@ func clear() -> void:
 
 func burst(at: Vector3, count: int) -> void:
 	# Local saturation guard: multiple ticks at one position share a spray.
-	if _bursts.size() >= roundi(MAX_BURSTS * float(QUALITY.current().decorative_density)):
+	if _idle_bursts.is_empty() or _bursts.size() >= roundi(MAX_BURSTS * float(QUALITY.current().decorative_density)):
 		return
 	var centre := at + Vector3.UP*0.24
 	for prior in _bursts:
 		if prior.age < 0.055 and centre.distance_squared_to(prior.at) < 0.0081:
 			return
 	var seed_value := hash(Vector3i((at * 100.0).round()))
-	_bursts.append({"at":centre, "age":0.0, "n":clampi(count,2,6), "colour":OCHRE,
-			"spin":(seed_value & 255) * (TAU / 256.0)})
+	var hit: Burst = _idle_bursts.pop_back()
+	hit.at = centre
+	hit.age = 0.0
+	hit.n = clampi(count, 2, 6)
+	hit.colour = OCHRE
+	# The spread is fixed on contact. Only the camera basis changes later.
+	var spin := (seed_value & 255) * (TAU / 256.0)
+	for i in hit.n:
+		hit.directions[i] = Vector2.from_angle(spin + TAU * i / hit.n + 0.16 * sin(i * 14.5))
+	_bursts.append(hit)
 
 
 func cast(world, info: Dictionary) -> void:
@@ -103,14 +135,18 @@ func cast(world, info: Dictionary) -> void:
 			if hit.age == 0.0 and contact.distance_squared_to(hit.at) < 0.0081:
 				hit.colour = colour
 				break
-	if density < 0.50 or _lights.size() >= roundi(MAX_LIGHTS*density):
+	if density < 0.50 or _idle_lights.is_empty() or _lights.size() >= roundi(MAX_LIGHTS*density):
 		return
 	for prior in _lights:
 		if spot.distance_squared_to(prior.at) < 0.075:
 			return
 	var width := 0.62 if event in ["cast","release"] else (0.92 if event in ["finish","cluster"] else 0.73)
-	var floor_basis := _floor(world, at, width)
-	_lights.append({"at":spot + Vector3.UP * 0.013, "basis":floor_basis, "age":0.0, "colour":colour})
+	var light: FloorLight = _idle_lights.pop_back()
+	light.at = spot + Vector3.UP * 0.013
+	light.basis = _floor(world, at, width)
+	light.age = 0.0
+	light.colour = colour
+	_lights.append(light)
 
 
 func _floor(world, at: Vector2, size: float) -> Basis:
@@ -131,10 +167,12 @@ func begin_view(camera_basis: Basis, delta: float) -> void:
 	for i in range(_lights.size()-1,-1,-1):
 		_lights[i].age += delta
 		if _lights[i].age >= LIGHT_LIFE:
+			_idle_lights.append(_lights[i])
 			_lights.remove_at(i)
 	for i in range(_bursts.size()-1,-1,-1):
 		_bursts[i].age += delta
 		if _bursts[i].age >= CONTACT_LIFE:
+			_idle_bursts.append(_bursts[i])
 			_bursts.remove_at(i)
 
 
@@ -163,17 +201,18 @@ func end_view() -> void:
 		_quad(Transform3D(light.basis,light.at), light.colour, REFLECTION, phase)
 	for hit in _bursts:
 		var t := float(hit.age) / CONTACT_LIFE
-		var count: int = hit.n
 		var ink: Color = hit.colour
 		var glint := ink.lerp(IVORY, .72 * (1.0 - t))
-		for i in count:
-			var angle: float = hit.spin + TAU * i / count + 0.16*sin(i*14.5)
-			var dir := _eye.x * cos(angle) + _eye.y * sin(angle)
+		var travel := 1.0 - pow(1.0 - t, 2.5)
+		var center := hit.at + Vector3.UP * (0.34*t - 0.49*t*t)
+		var wide := 0.072 - 0.051*t
+		var length := wide * (2.95 - 1.74*t)
+		for i in hit.n:
+			var heading := hit.directions[i]
+			var dir := _eye.x * heading.x + _eye.y * heading.y
 			var range_m := 0.24 + 0.051*(i%3)
-			var distance := 0.068 + range_m*(1.0 - pow(1.0 - t, 2.5))
-			var point: Vector3 = hit.at + dir*distance + Vector3.UP*(0.34*t - 0.49*t*t)
-			var wide := 0.072 - 0.051*t
-			var x := dir * wide * (2.95 - 1.74*t)
+			var point := center + dir * (0.068 + range_m * travel)
+			var x := dir * length
 			var y := _eye.z.cross(dir) * wide
 			_quad(Transform3D(Basis(x,y,_eye.z),point),glint if i%2 else ink,CHIP,t)
 	if _drawn != multimesh.visible_instance_count:

@@ -5,6 +5,7 @@ const VILLAGE := "res://scenes/levels/village_greyford.tscn"
 const MANIFEST := ["sk_gravity_stone","sk_flow_baffle","sk_mist_flask","sk_thunder_salt","sk_wind_flask"]
 var checks := 0
 var failures := 0
+var private_path := ""
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -17,10 +18,22 @@ func check(ok: bool, detail: String) -> bool:
 	return ok
 
 func run() -> void:
+	if OS.get_cmdline_user_args().has("--migration-test"):
+		root.child_entered_tree.connect(_bind_private_profile)
 	for level_id in [&"greyford_01",&"greyford_wilds"]:
 		await expedition(level_id)
 	print("FIXED_RESONANCE_FLOW checks=%d failures=%d" % [checks,failures])
 	quit(1 if failures else 0)
+
+# Migration mode skips field._ready() disk I/O, including the village and resumed field.
+func _bind_private_profile(scene) -> void:
+	if private_path.is_empty() or not scene.has_method("profile_path") or scene.save_path != private_path:
+		return
+	check(ProfileStore.load_save(scene.save, private_path) == OK, "reload isolated profile at " + scene.scene_file_path)
+	scene.ready.connect(func():
+		if scene.profile_store != null:
+			scene.profile_store.save_path = scene.save_path
+	, CONNECT_ONE_SHOT)
 
 func place_target(field) -> void:
 	var enemy: Dictionary = field.add_enemy_at(field.enemy_config.row_for_kind(0),field.player.position+Vector2(24,0),100.0,true)
@@ -35,6 +48,7 @@ func expedition(level_id: StringName) -> void:
 	var cfg := ConfigFile.new()
 	var profile := ProfileStore.new()
 	var path := "user://fixed_slot_%s_%d.cfg" % [level_id,Time.get_ticks_usec()]
+	private_path = path
 	profile.setup(cfg,path)
 	var stock := {}
 	for id in MANIFEST:
@@ -72,10 +86,8 @@ func expedition(level_id: StringName) -> void:
 		if not check(paused and field.skill_alchemy_open(), "upgrade opens rune picker"):
 			return
 		field.quality_rune_panel._process(1.3)
-		field.quality_rune_panel._select(battle.runes.current_offers()[0])
-		field.quality_rune_panel._reserve()
-		field.quality_rune_panel._process(1.3)
-		if not check(not paused and not battle.runes.has_pending(), "reserve award without changing the build"):
+		if not check(preload("res://tests/support/rune_draft_fixture.gd").equip_then_remove(field.quality_rune_panel)
+				and not paused and not battle.runes.has_pending(), "equip and remove a reward before comparing resonance"):
 			return
 	check(battle.recipe.label == "急流配方","ready four-tide recipe")
 	var manager: SkillManager = field.alchemy_system.skills
@@ -112,10 +124,10 @@ func expedition(level_id: StringName) -> void:
 	place_target(field)
 	battle.advance(20.0-battle.elapsed,true)
 	check(battle.last.get("label","")=="随身漩涡" and is_equal_approx(battle.window_left,8.0),"20-second trigger opens mixed window")
-	battle.advance(2.5,false)
-	check(is_equal_approx(battle.window_left,8.0) and is_zero_approx(battle.elapsed),"both clocks pause during exploration")
-	battle.advance(2.5,true)
-	check(is_equal_approx(battle.window_left,5.5) and is_equal_approx(battle.elapsed,2.5),"both clocks resume during combat")
+	battle.advance(1.25,false)
+	check(is_equal_approx(battle.window_left,6.75) and is_equal_approx(battle.elapsed,1.25),"both clocks continue during exploration")
+	battle.advance(1.25,true)
+	check(is_equal_approx(battle.window_left,5.5) and is_equal_approx(battle.elapsed,2.5),"both clocks keep their cadence in combat")
 	field._save_quality_checkpoint()
 	var village = load(VILLAGE).instantiate()
 	village.save_path=path

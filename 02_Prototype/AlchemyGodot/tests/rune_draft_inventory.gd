@@ -10,7 +10,8 @@ var failures := 0
 var changes := 0
 
 func _initialize() -> void:
-	_test_queue_and_reserve()
+	_test_queue_and_socket()
+	_test_maxed_queue()
 	_test_early_reward_order()
 	_test_socket_drop()
 	_test_upgrade_and_move()
@@ -24,7 +25,7 @@ func _check(ok: bool, label: String) -> void:
 		failures += 1
 		push_error(label)
 
-func _test_queue_and_reserve() -> void:
+func _test_queue_and_socket() -> void:
 	var kit := RUNES.new()
 	kit.set_hosts([NEEDLE, SALT])
 	kit.random.seed = 9107
@@ -42,26 +43,27 @@ func _test_queue_and_reserve() -> void:
 	var other: String = cards[1] if cards[0] == "pierce" else cards[0]
 	_check(kit.seal(first, other, rev), "Seal only the other card")
 	var before := kit.snapshot()
-	_check(not kit.claim_reserve(first, "pierce", rev) and not kit.claim(first, "pierce", NEEDLE, 0, "", rev), "Old card callbacks expire even for retained offers")
+	_check(not kit.has_method("claim_reserve") and not kit.claim(first, "pierce", NEEDLE, 0, "", rev), "Old store action removed and retained card callbacks expire")
 	rev = kit.offer_revision()
-	_check(not kit.claim_reserve(second, "pierce", rev) and not kit.claim_reserve(first, other, rev), "Cannot claim queued or removed cards")
-	_check(not kit.claim_reserve(first, "pierce", -1) and not kit.grant_bag(first, "pierce"), "Reserve needs a revision and cannot bypass the queue")
+	_check(not kit.claim(second, "pierce", NEEDLE, 0, "", rev) and not kit.claim(first, other, NEEDLE, 0, "", rev), "Cannot claim queued or removed cards")
+	_check(not kit.claim(first, "pierce", "", -1, "", rev) and not kit.grant_bag(first, "pierce"), "Empty target and bag grants cannot bypass the queue")
 	_check(not kit.claim(first, "pierce", SALT, 0, "", rev) and before == kit.snapshot(), "Failed drops leave RNG, inventory and receipts intact")
 	kit.changed.connect(func(): changes += 1)
-	_check(kit.claim_reserve(first, "pierce", rev) and changes == 1, "Storing an offer emits one checkpoint")
-	var uid: String = kit.receipts[first].uid
-	_check(kit.reserve_ids() == [uid] and kit.queue[0].id == second and kit.queue[0].offers.is_empty(), "Next reward remains unrevealed")
-	_check(not kit.claim_reserve(first, "pierce", rev) and not kit.claim(first, "pierce", NEEDLE, 0, ""), "A second release cannot spend another reward")
+	_check(kit.claim(first, "pierce", NEEDLE, 0, "", rev) and changes == 1, "Direct equip emits one checkpoint")
+	var uid: String = kit.slots[NEEDLE][0]
+	_check(kit.reserve_ids().is_empty() and kit.queue[0].id == second and kit.queue[0].offers.is_empty(), "Next reward remains unrevealed")
+	_check(not kit.claim(first, "pierce", NEEDLE, 0, uid, rev) and not kit.claim(first, "pierce", NEEDLE, 0, uid), "A second release cannot spend another reward")
+	_check(kit.relocate(uid, "", -1), "Unequipping still retains the owned item")
 	var shown := kit.current_offers()
 	var heated: String = kit.queue[0].furnace
 	_check(heated in shown and other not in shown, "Furnace and seal apply to the next level")
 	var saved := kit.snapshot()
 	kit.restore(saved)
 	_check(kit.current_offers() == shown and kit.reserve_ids() == [uid], "Resume preserves revealed choices and reserves")
-	_check(kit.claim_reserve(second, heated, kit.offer_revision()), "Furnace rune can be stored")
-	var hot_uid: String = kit.receipts[second].uid
-	var target: String = kit.targets(heated)[0].host
-	_check(kit.instances[hot_uid].level == 2 and kit.relocate(hot_uid, target, 0), "Stored furnace reward equips at rank II")
+	var action: Dictionary = kit.reward_actions(heated)[0]
+	var target: String = action.host
+	_check(kit.claim(second, heated, target, action.slot, action.old, kit.offer_revision()), "Furnace rune can be equipped directly")
+	_check(kit.rank(target, heated) == 2 and kit.receipts[second].level == 2, "Furnace reward equips at rank II")
 	kit.restore(kit.snapshot())
 	_check(kit.rank(target, heated) == 2 and kit.reserve_ids() == [uid] and not kit.has_pending(), "Restored furnace rank II is not duplicated in reserve")
 	kit.enqueue("draft:level:4")
@@ -86,8 +88,42 @@ func _test_early_reward_order() -> void:
 	_check(kit.queue[0].id == "quick:1" and kit.queue[1].id == "quick:2" and kit.queue[2] == early, "Immediate rewards precede the optional draft in original order")
 	for key in ["quick:1", "quick:2"]:
 		var offers := kit.current_offers()
-		_check(kit.claim_reserve(key,offers[0],kit.offer_revision()), "Claim additional reward without pre-claiming")
+		var action: Dictionary = kit.reward_actions(offers[0])[0]
+		_check(kit.claim(key,offers[0],action.host,action.slot,action.old,kit.offer_revision()), "Claim additional reward without pre-claiming")
 	_check(kit.is_early_choice(1) and kit.queue[0] == early, "Previously revealed optional draft remains intact")
+
+func _test_maxed_queue() -> void:
+	var kit := RUNES.new()
+	kit.set_hosts([NEEDLE, GEL])
+	kit.configure_talents({"c2":1, "w7":1}, false, "pierce", false)
+	var uid := kit._create_item("pierce", 2)
+	var other := kit._create_item("pierce", 1)
+	_check(kit.relocate(uid, NEEDLE, 0) and kit.relocate(other, GEL, 0), "Both hosts start below max rank")
+	kit.enqueue("prior:level:2")
+	kit.current_offers()
+	var prior: Dictionary = kit.queue[0].duplicate(true)
+	_check("pierce" in prior.offers and kit.targets("pierce").size() == 2, "Two upgradable instances share an offer")
+	kit.enqueue("event:1")
+	kit.prioritize_earned_rewards(1)
+	kit.queue[0].offers = ["pierce", "split", "film"]
+	kit.current_offers()
+	_check(kit.claim("event:1", "pierce", NEEDLE, 0, uid, kit.offer_revision()), "Event reaches rank III")
+	_check(kit.is_maxed("pierce") and kit.targets("pierce").is_empty() and kit.rank(GEL,"pierce") == 1, "One rank III excludes all duplicates without affecting another host")
+	_check(kit.queue[0].fixed == "" and "pierce" not in kit.queue[0].offers and kit.offer_revision() > prior.revision, "A queued fixed offer expires at the upgrade")
+	_check(not kit.claim(prior.id, "pierce", GEL, 0, other, prior.revision), "Stale receipt cannot upgrade a second copy")
+	_check(kit.relocate(uid, "", -1) and kit.is_maxed("pierce") and "pierce" not in kit.compass_choices(), "Rank III in storage still suppresses the roll")
+	var saved := kit.snapshot()
+	saved.queue = [prior]
+	saved.receipts["legacy:stored"] = {"uid":uid,"rune":"pierce","level":3}
+	saved.forge_cache["1/2"] = ["pierce", "split"]
+	var loaded := RUNES.new()
+	loaded.set_hosts([NEEDLE, GEL])
+	loaded.restore(saved)
+	_check("pierce" not in loaded.queue[0].offers and "pierce" not in loaded.reforge_cache["1/2"] and loaded.random.state == kit.random.state, "Restore prunes stale queued and forge cards without consuming RNG")
+	var updated := loaded.current_offers()
+	_check(updated.size() == 3 and "pierce" not in updated and updated.all(func(r): return not loaded.is_maxed(r)), "Reopen fills the vacancy without duplicates")
+	_check(loaded.reserve_ids() == [uid] and loaded.receipts["legacy:stored"].uid == uid and loaded.relocate(uid, NEEDLE, 0), "Old stored awards retain their receipt and can still be equipped")
+	_check(loaded.rank(NEEDLE,"pierce") == 3 and loaded.grant_bag("compass:1","film"), "Rank and non-draft talent grants survive migration")
 
 func _test_socket_drop() -> void:
 	var kit := RUNES.new()

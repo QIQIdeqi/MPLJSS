@@ -56,6 +56,7 @@ func run() -> void:
 	field.crit_chance = 0.0
 	_test_blends()
 	_test_cycle()
+	_test_empty_room()
 	_test_resume()
 	_test_enhancements()
 	four_plus_one()
@@ -219,12 +220,43 @@ func _test_cycle() -> void:
 		var pre := float(b.window_left)
 		target.invulnerable = true
 		b.advance(4.0,true)
-		verify(is_equal_approx(b.window_left,pre),"no legal targets stops both clocks")
+		verify(is_equal_approx(b.window_left,pre-4.0) and is_equal_approx(b.elapsed,4.01),"both clocks continue without legal targets")
 		target.invulnerable = false
-		b.advance(pre,true)
+		b.advance(pre-4.0,true)
 		if rolled.strong:
 			verify(b.recipe.accent==rolled.extra,"borrow does not spend the next dose")
 		target.hp=10000.0
+
+func _test_empty_room() -> void:
+	for key in ["star_41","aether_32","tide_311","crystal_221","star_2111"]:
+		var b = _targets(key)
+		var target: Dictionary = field.enemies.pop_back()
+		var deck: Dictionary = b.cycle.snapshot()
+		b.advance(62.0,false)
+		verify(b.beat==0 and b.elapsed==20.0 and b.cycle.snapshot()==deck,key+" banks a single charge without rolling")
+		target.spawn_grace_left = 0.4
+		field.enemies.append(target)
+		b.advance(0.01,true)
+		verify(b.beat==0 and b.elapsed==20.0,key+" mixed releases respect spawn protection")
+		target.erase("spawn_grace_left")
+		b.advance(0.1,true)
+		verify(b.beat==1 and is_equal_approx(b.window_left,7.9),key+" starts immediately on a legal target")
+		field.enemies.clear()
+		b.advance(7.9,false)
+		verify(is_zero_approx(b.window_left) and b.effects.kind.is_empty() and is_equal_approx(b.elapsed,8.0),key+" ends in the empty room with next charge underway")
+		field.enemies.append(target)
+	var shell = _targets("crystal_2111")
+	shell.charge_practice(0,"aether")
+	shell.advance(1.61,true)
+	verify(shell.effects.world.blends.pending.size()==1,"first shell is in flight")
+	var returning: Dictionary = field.enemies.pop_back()
+	shell.advance(1.70,false)
+	verify(shell.effects.world.blends.pending.is_empty(),"the airborne shell expires without a target")
+	field.enemies.append(returning)
+	shell.advance(1.0,true)
+	verify(returning.hp==10000.0 and shell.effects.world.blends.pending.is_empty(),"neither a delayed shell nor the missed second slot catches up")
+	shell.advance(1.1,true)
+	verify(is_equal_approx(10000.0-returning.hp,shell.last.budget*0.65*0.20),"third shell reaches the returned target on its original schedule")
 
 func _test_resume() -> void:
 	var b = _targets("crystal_2111")
@@ -272,7 +304,7 @@ func _test_enhancements() -> void:
 	for main in ["star","tide","crystal","aether"]:
 		var b = _targets(main+"_5")
 		b.charge_practice(1)
-		verify(is_equal_approx(10000.0-field.enemies[0].hp,b.last.budget*0.65*4.0/3.0),main+" 5 strong no extra critical")
+		verify(is_equal_approx(10000.0-field.enemies[0].hp,b.last.budget*1.5*0.65*4.0/3.0),main+" 5 strong no extra critical")
 		b = _targets(main+"_41")
 		b.charge_practice(1)
 		for id in b.active:

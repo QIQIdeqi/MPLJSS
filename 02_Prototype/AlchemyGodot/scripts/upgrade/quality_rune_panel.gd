@@ -108,7 +108,12 @@ func _switch(tab: String) -> void:
 		revision = runes.offer_revision()
 	elif mode == "build" and reforge_pair.size() == 2:
 		cards = runes.preview_reforge(reforge_pair[0],reforge_pair[1])
-		talent_action = "forge"
+		if cards.is_empty():
+			runes.cancel_reforge()
+			reforge_pair.clear()
+			_message("没有可重铸的符文，材料已保留")
+		else:
+			talent_action = "forge"
 	_rebuild()
 
 func _process(delta: float) -> void:
@@ -133,7 +138,7 @@ func _process(delta: float) -> void:
 	column.queue_redraw()
 
 func _rebuild() -> void:
-	reserve = runes.reserve_ids()
+	reserve = runes.reserve_ids() if mode == "build" else []
 	page = clampi(page,0,maxi(0,ceili(reserve.size()/float(PAGE))-1))
 	_focus_key = ""
 	_actions.clear()
@@ -249,7 +254,9 @@ func _confirm() -> void:
 		_resync()
 		return
 	var what := "升级" if a.kind=="upgrade" else "镶嵌"
-	var extra := " · 换下的符文已暂存" if a.kind=="swap" else _catalyst_note(a.host,selected)
+	var extra := " · 旧符文已移至备用区" if a.kind=="swap" else _catalyst_note(a.host,selected)
+	if a.level == 3:
+		extra += " · 已满级，本局不再抽到"
 	_finish("%s · %s%s %s%s" % [runes.host_name(a.host),what,runes.NAMES[selected],TIERS[a.level],extra],a.host,a.slot,selected,a.kind=="upgrade")
 
 func _install(host: String, slot: int) -> void:
@@ -281,17 +288,19 @@ func _install(host: String, slot: int) -> void:
 	_target(action)
 	_confirm()
 
-func _reserve() -> void:
-	if finishing or selected.is_empty() or mode != "reward":
-		_message("先选择要暂存的符文")
+func _skip_empty() -> void:
+	if finishing or mode != "reward" or not cards.is_empty() or not talent_action.is_empty():
 		return
-	if not _current() or not runes.claim_reserve(offer_id,selected,revision):
+	# A restored queue can change while an old button is still held.
+	if not runes.current_offers().is_empty() or not _current() or not runes.decline(offer_id):
 		_resync()
 		return
-	var uid: String = runes.receipts[offer_id].uid
-	_finish("已暂存「%s」 · 点击底栏技能可再次镶嵌" % _name(uid),"",-1,selected,false,uid)
+	if runes.has_pending() and not runes.is_early_choice(actor_level):
+		_switch("reward")
+	else:
+		close()
 
-func _finish(message: String, host: String, index: int, rune: String, upgraded := false, uid := "") -> void:
+func _finish(message: String, host: String, index: int, rune: String, upgraded := false) -> void:
 	var origin := column.reward_origin(rune)
 	var from_drag := dragging
 	finishing = true
@@ -299,7 +308,7 @@ func _finish(message: String, host: String, index: int, rune: String, upgraded :
 	hover = {}
 	_cancel_gesture()
 	_rebuild()
-	_impact(message,host,index,rune,upgraded,uid)
+	_impact(message,host,index,rune,upgraded)
 	hit.origin = pointer if from_drag else origin
 	hit.from_drag = from_drag
 	if runes.introductory and host!="" and is_instance_valid(runes.field.trial_battle):
@@ -360,9 +369,6 @@ func _confirm_special() -> void:
 		"refine":
 			if not refine_uid.is_empty():
 				_refine()
-		"decline":
-			if _current() and runes.decline(offer_id):
-				_resync()
 
 func _move(uid: String, host: String, slot: int) -> void:
 	if not runes.instances.has(uid):
@@ -425,6 +431,8 @@ func _preview_forge() -> void:
 			age = 0.0
 			hover = {}
 			_rebuild()
+		else:
+			_message("没有可重铸的符文，材料不会消耗")
 
 func _forge(rune: String) -> void:
 	if runes.confirm_reforge(rune):
@@ -449,14 +457,18 @@ func _cancel_choice() -> void:
 		_select("")
 	elif mode == "build" or runes.is_early_choice(actor_level):
 		close()
+	elif cards.is_empty():
+		_skip_empty()
 	else:
-		_message("选择一枚符文，装入技能或点击暂存")
+		_message("选择一枚符文，再点击亮起的药瓶或孔位")
 
 func activate(zone: Dictionary) -> void:
 	if finishing or zone.is_empty() or not visible:
 		return
 	if mode == "reward" and not _current():
 		_resync()
+		return
+	if mode != "build" and zone.kind in ["stored","reserve","prev","next","materials","preview","forge"]:
 		return
 	var uid := str(zone.get("uid",""))
 	match zone.kind:
@@ -482,18 +494,14 @@ func activate(zone: Dictionary) -> void:
 			else:
 				_move(moving,zone.host,zone.get("slot",-1))
 		"stored":
-			if mode == "reward":
-				_reserve()
-			elif talent_action == "materials":
+			if talent_action == "materials":
 				_material(uid)
 			elif moving != "" and not owner_of(moving).is_empty() and dragging:
 				_move(moving,"",-1)
 			else:
 				_build_pick(uid)
 		"reserve":
-			if mode == "reward":
-				_reserve()
-			elif moving != "" and not owner_of(moving).is_empty():
+			if moving != "" and not owner_of(moving).is_empty():
 				_move(moving,"",-1)
 		"prev","next":
 			page += -1 if zone.kind == "prev" else 1
@@ -501,7 +509,9 @@ func activate(zone: Dictionary) -> void:
 			_rebuild()
 		"refresh":
 			_refresh(offer_id,revision)
-		"refine","decline","materials":
+		"decline":
+			_skip_empty()
+		"refine","materials":
 			_clear_choice()
 			talent_action = zone.kind
 			_rebuild()
@@ -554,7 +564,7 @@ func _track(point: Vector2) -> void:
 func _release_pointer() -> void:
 	var dest := hover
 	if dragging:
-		if dest.get("kind","") in ["host","hole","reserve","stored"]:
+		if dest.get("kind","") in ["host","hole"] or (mode == "build" and dest.get("kind","") in ["reserve","stored"]):
 			if mode == "reward" and dest.get("kind") in ["host","hole"] and target_for(dest.host).is_empty():
 				_select(_before_drag)
 				_message("该技能不适配，符文未领取")
@@ -581,6 +591,10 @@ func _keyboard(event: InputEventKey) -> void:
 		_cancel_choice()
 		return
 	if mode != "reward" or not talent_action.is_empty():
+		return
+	if cards.is_empty():
+		if event.keycode in [KEY_ENTER,KEY_KP_ENTER]:
+			_skip_empty()
 		return
 	for i in cards.size():
 		if BINDINGS.pressed(event, "rune_%d" % (i+1)):
@@ -630,7 +644,7 @@ func _input(event: InputEvent) -> void:
 				else:
 					_release_pointer()
 			MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:
-				if event.pressed and reserve.size()>PAGE and point.y > 520 and not dragging:
+				if event.pressed and mode == "build" and talent_action in ["","materials"] and reserve.size()>PAGE and point.y > 520 and not dragging:
 					activate({"kind":"prev" if event.button_index==MOUSE_BUTTON_WHEEL_UP else "next"})
 
 func _notification(what: int) -> void:

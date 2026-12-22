@@ -32,9 +32,11 @@ func run() -> void:
 				e.tick(0)
 				if e.state==e.State.OFFERED and e.center==site.position:
 					offered+=1
-					var title: String=C.TITLES[e.kind]
-					totals[title]=totals.get(title,0)+1
+					var kind: int = e.kind
+					totals[kind]=totals.get(kind,0)+1
 					var points: Array=e._current.mechanisms
+					if site.get("major",false) and (points.size()!=3 or points!=site.placements):
+						invalid+=1
 					if points.size()>1:
 						for p: Vector2 in points:
 							if not f.lab_can_walk(p,30.0):
@@ -45,19 +47,22 @@ func run() -> void:
 						for i in points.size():
 							for j in range(i+1,points.size()):
 								nearest=minf(nearest,points[i].distance_to(points[j]))
-						gaps[title]=float(gaps.get(title,0))+nearest
-						links[title]=int(links.get(title,0))+1
+						gaps[kind]=float(gaps.get(kind,0))+nearest
+						links[kind]=int(links.get(kind,0))+1
 			if key!=Vector2i.ZERO: f._retire_chunk(key)
 		root.remove_child(f)
 		f.queue_free()
 		await process_frame
 	print("EVENT SITES ",sockets," visible ",offered," counts ",totals)
-	for k in gaps: print("MEAN MINIMUM PAIR ",k," ",snappedf(gaps[k]/links[k],.1)," n=",links[k])
+	for k in gaps: print("MEAN MINIMUM PAIR ",C.TITLES[k]," ",snappedf(gaps[k]/links[k],.1)," n=",links[k])
 	var averages := {}
 	for k in gaps:
 		averages[k]=gaps[k]/links[k]
 	var good := offered >= 190 and offered <= 225 and totals.size()==7 and invalid==0 and quota_failures==0
-	var required := {"场景互动":460.0,"卫星祭坛":520.0,"多区域清剿":1420.0,"增援首领":1250.0}
+	# The two dedicated yards moved to 71% of their original radii in V5.
+	# Check the actual authored pads above, independent of their localized names.
+	var required := {C.Kind.INTERACT:460.0,C.Kind.ALTARS:520.0,
+		C.Kind.SECTORS:1420.0*0.71,C.Kind.EMPOWERED:1250.0*0.71}
 	for label in required:
 		good=good and float(averages.get(label,0))>=float(required[label])
 	print("WILDS SPACING ", "PASS" if good else "FAIL", " | invalid paths: ",invalid," | ordinary quota violations: ",quota_failures)

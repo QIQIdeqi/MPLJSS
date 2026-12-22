@@ -59,8 +59,7 @@ func run() -> void:
 				stage._maybe_open_level_alchemy(2.0)
 			if check(stage.skill_alchemy_open() and paused and battle.runes.has_pending(), "level-up opens a compulsory reward"):
 				var offers: Array = battle.runes.current_offers()
-				check(offers.size() == 3 and battle.runes.claim_reserve(battle.runes.queue[0].id, offers[0], battle.runes.offer_revision()), "store one of three choices")
-				stage.quality_rune_panel.close()
+				check(offers.size() == 3 and preload("res://tests/support/rune_draft_fixture.gd").equip_then_remove(stage.quality_rune_panel), "equip a choice, then free its socket for the HUD fixture")
 				check(not paused and not battle.runes.has_pending(), "resume after awarding the last card")
 			stage.level_feedback.advance(stage.level_feedback.DURATION)
 		tick()
@@ -73,6 +72,14 @@ func run() -> void:
 	check_colors(STOCK)
 	await actions()
 	await rune_paths()
+	# Keep the HUD targets out of streaming and despawn checks during the level-up ticks.
+	var row = stage.enemy_config.row_for_kind(stage.FIELD_ENEMY.Kind.SLIME)
+	for offset in [Vector2(-92,36),Vector2(118,-16),Vector2(158,36)]:
+		var enemy: Dictionary = stage.add_enemy_at(row,stage.player.position+offset,500.0)
+		check(not enemy.is_empty(),"create a live target at the inspection site")
+	check(battle.effects.can_release(false),"a nearby enemy is reachable before the recording")
+	if is_instance_valid(stage.hd_view):
+		stage.hd_view.world_view.update_view(0)
 	await inspect_hover()
 	await catalyst()
 	print("APOTHECARY_HUD checks=%d failures=%d display=%s" % [checks,failures,DisplayServer.get_name()])
@@ -173,11 +180,6 @@ func enter_field() -> bool:
 	await physics_frame
 	await process_frame
 	battle = stage.quality_battle
-	var row = stage.enemy_config.row_for_kind(stage.FIELD_ENEMY.Kind.SLIME)
-	for offset in [Vector2(-92,36),Vector2(118,-16),Vector2(158,36)]:
-		stage.add_enemy_at(row,stage.player.position+offset,500.0)
-	if is_instance_valid(stage.hd_view):
-		stage.hd_view.world_view.update_view(0)
 	return check(battle != null and battle.planned == STOCK, "formal field owns the requested build")
 
 func equip_runes() -> bool:
@@ -330,10 +332,9 @@ func point_at(node_name: String) -> void:
 		hit.mouse_entered.emit()
 
 func catalyst() -> void:
-	var remaining: float = battle.window_left
+	var expected: float = battle.elapsed + battle.window_left
 	battle.advance(battle.window_left,false)
-	check(battle.window_left==remaining,"out-of-combat interval holds the mixed window")
-	battle.advance(remaining,true)
+	check(is_zero_approx(battle.window_left) and is_equal_approx(battle.elapsed,expected),"out-of-combat interval finishes the mixed window and charges the next one")
 	check(battle.grant_catalyst("crystal"),"obtain crystal catalyst for orange fifth bottle")
 	tick()
 	await click(rack.get_node("OrbHit"))

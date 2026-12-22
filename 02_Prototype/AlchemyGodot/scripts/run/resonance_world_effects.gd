@@ -7,6 +7,8 @@ const BLENDS := preload("res://scripts/run/resonance_blends.gd")
 const UNIT := 64.0
 var host: WeakRef
 var field
+const RULES := preload("res://scripts/run/quality_reactions.gd")
+var mode := ""
 var recipe := {}
 var memo := {}
 var age := 0.0
@@ -27,22 +29,24 @@ func forget_targets() -> void:
 
 func start(info: Dictionary, restored := -1.0) -> void:
 	recipe = info
+	mode = RULES.effect_for(info)
 	attribution = recipe.members[0]
 	for id in recipe.members:
 		var family := CAT.family(id)
-		if (recipe.shape == "221" and recipe.groups[family].size() == 1) or (recipe.shape != "221" and family == recipe.family):
+		if (mode == "joint" and recipe.groups[family].size() == 1) or (mode != "joint" and family == recipe.family):
 			attribution = id
 			break
 	memo.version = 1
 	age = maxf(0.0,restored)
 	patterns = PATTERNS.new()
 	patterns.setup(self)
-	if recipe.shape == "41":
+	if mode == "boost":
 		fx("boost",field.player.position,field.player.position,78.0,0.8)
-	elif recipe.shape != "2111":
+	elif mode != "blend":
 		patterns.tick(-0.01 if restored < 0.0 else age,age)
 
 func stop() -> void:
+	mode = ""
 	if not domain.is_empty():
 		domain.finished = true
 	domain = {}
@@ -187,7 +191,7 @@ func fx(action: String, start_at: Vector2, end: Vector2, radius: float, duration
 	return state
 
 func queue_blend(id: String) -> void:
-	if recipe.get("shape") == "2111" and not memo.has("spent:"+id):
+	if mode == "blend" and not memo.has("spent:"+id):
 		memo["ready:"+id] = true
 
 func on_block(blocked: float) -> void:
@@ -199,15 +203,15 @@ func advance(dt: float) -> void:
 	age = minf(8.0,age+dt)
 	if not domain.is_empty():
 		domain.age = age
-	match recipe.shape:
-		"2111":
+	match mode:
+		"blend":
 			for i in 5:
 				var id: String = recipe.members[i]
 				if memo.has("spent:"+id) or (not memo.has("ready:"+id) and age+0.000001 < 1.6+i*1.5):
 					continue
-				if not has_target():
-					break
 				memo["spent:"+id] = true
+				if not has_target():
+					continue
 				attribution = id
 				blends.release(self,id,i)
 				# For a long frame, consume only the time after this slot's deadline.
@@ -216,7 +220,7 @@ func advance(dt: float) -> void:
 						if entry.id == id:
 							entry.left -= minf(dt,age-(1.6+i*1.5))
 			blends.advance(self,0.0)
-		"41":
+		"boost":
 			if age >= 7.999999 and not host.get_ref().memory.get("benefit",false):
 				_guarantee()
 		_:

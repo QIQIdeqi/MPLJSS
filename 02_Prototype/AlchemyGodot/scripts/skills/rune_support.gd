@@ -49,21 +49,20 @@ func detach(q, uid: String) -> void:
 		_decoy.erase("ring")
 	_propagate = _propagate.filter(func(work): return work.uid != uid)
 
-func on_cast(q, host: String, serial: int) -> void:
-	var level: int = q.rank(host, "film", serial)
-	if level > 0 and q._claim_shared(q.shield, "film", host, 4.0):
-		var strength := float([6, 10, 15][level - 1])
+func on_cast(q, host: String, effect: String, level: int) -> void:
+	if effect == "shield" and q._claim_shared(q.shield, "film", host, 4.0):
+		var strength := CATALOG.param("film", "strength", level)
 		if q.shield.is_empty() or q.shield.end <= q.clock or strength >= q.shield.amount:
-			_film(q, host, strength, 2.0 + 0.5 * level)
-	level = q.rank(host, "slowfield", serial)
-	if level > 0 and q._claim_shared(q.slowed, "slowfield", host, 5.0):
+			_film(q, host, strength, CATALOG.param("film", "duration", level))
+	elif effect == "slow_field" and q._claim_shared(q.slowed, "slowfield", host, 5.0):
 		q._finish_visuals("slowfield")
-		var duration := 1.5 + 0.5 * level
+		var duration := CATALOG.param("slowfield", "duration", level)
 		q.slowed = q._ticket(host, "slowfield", duration)
 		q.slowed.start = q.clock
 		q.slowed.radius = duration * CELL
+		q.slowed.scale = CATALOG.param("slowfield", "scale", level)
 		q._player_fx("slowfield", q.slowed.uid, duration, {"radius":q.slowed.radius})
-	if host in HEALERS and q.rank(host, "retort", serial) > 0:
+	elif effect == "retort" and host in HEALERS:
 		_response[host] = q._ticket(host, "retort", 2.0)
 
 func _film(q, host: String, strength: float, duration: float) -> void:
@@ -128,7 +127,7 @@ func on_heal(q, host: String, amount: float, serial := 0, _base_amount := -1.0) 
 	if overflow > 0.0 and level > 0:
 		var uid: String = q._uid(owner, "store")
 		if not uid.is_empty() and (serial == 0 or q.casts.get(serial, {}).get("store", {}).get("uid") == uid):
-			_seal(q, owner, uid, serial, overflow * float([0.65, 0.85, 1.0][level - 1]))
+			_seal(q, owner, uid, serial, overflow * CATALOG.param("store","ratio",level))
 	level = _bound_rank(q, host, "split", serial)
 	if host in HEALERS and level > 0:
 		var supplies: Dictionary = _split.get(owner, {})
@@ -255,7 +254,7 @@ func retort(q, host: String, factor := 1.0, near: Dictionary = {}) -> void:
 			return
 		target = available[0]
 	var at: Vector2 = target.body.position
-	var power := (5.0 + 7.0 * level) * factor
+	var power := CATALOG.param("retort","damage",level) * factor
 	q.cooldowns["retort_" + host] = q.clock + 0.5
 	var uid: String = q._uid(host, "retort")
 	q.trigger(host, "retort")
@@ -267,7 +266,7 @@ func retort(q, host: String, factor := 1.0, near: Dictionary = {}) -> void:
 			if q.field.heal_player(minf(6.0, paid * 0.25)) > 0.0:
 				q.trigger(host, "heal_up")
 		var stride: int = q.rank(host, "stride")
-		if stride > 0 and q._refund(host, 0.0, 2.0 * float([0.12, 0.20, 0.28][stride - 1])):
+		if stride > 0 and q._refund(host, 0.0, 2.0 * CATALOG.param("stride","seconds",stride)):
 			q.trigger(host, "stride")
 	if level == 3:
 		var forward: Vector2 = q.hero.direction_to(at)
@@ -314,14 +313,14 @@ func on_mobility(q, host: String, start: Vector2, serial := 0) -> void:
 	if level == 0:
 		return
 	_end_shadow(q, false)
-	var duration := 1.5 + 0.5 * level
+	var duration := CATALOG.param("decoy","duration",level)
 	_decoy = q._ticket(host, "decoy", duration)
 	_decoy.pos = start
 	_decoy.blocks = level
 	for e in q._near(start, 3.0 * CELL):
 		if not immune(e):
 			q.shadows[e.body.get_instance_id()] = _decoy
-			if q.shadows.size() == level * 2 + 1:
+			if q.shadows.size() == int(CATALOG.param("decoy","count",level)):
 				break
 	q._show_fx("decoy", _decoy.uid, start, start, duration)
 	if q.slowed.get("host") == host and q.slowed.end > q.clock:
@@ -355,13 +354,16 @@ func _end_shadow(q, natural: bool) -> void:
 	_decoy = {}
 
 func enemy_goal(q, e: Dictionary, default_goal: Vector2) -> Vector2:
-	if not is_instance_valid(e.get("body")) or immune(e):
+	if q.shadows.is_empty() or not is_instance_valid(e.get("body")) or immune(e):
 		return default_goal
-	var shadow: Dictionary = q.shadows.get(e.body.get_instance_id(), {})
+	var shadow: Dictionary = q.shadows.get(e.body.get_instance_id(), CATALOG.EMPTY_INDEX)
 	if shadow.is_empty() or shadow.end <= q.clock or default_goal.is_equal_approx(shadow.pos):
 		return default_goal
 	q.trigger(shadow.host, "decoy")
 	return shadow.pos
+
+func has_interceptor() -> bool:
+	return not _decoy.is_empty() and _decoy.blocks > 0
 
 func intercept(q, flying: Array, delta: float) -> void:
 	if _decoy.is_empty() or _decoy.blocks <= 0:
@@ -376,6 +378,8 @@ func intercept(q, flying: Array, delta: float) -> void:
 		var nearest := start if start.is_equal_approx(end) else Geometry2D.get_closest_point_to_segment(_decoy.pos, start, end)
 		if nearest.distance_to(_decoy.pos) <= 16.0:
 			flight.owner.erase(flight.shot)
+			if flight.has("pool"):
+				flight.pool.release_shot(flight.shot)
 			flying.remove_at(i)
 			q.field.burst(nearest, Color("#96cbe2"))
 			q.trigger(_decoy.host, "decoy")
@@ -390,14 +394,16 @@ func projectile_speed_scale(q, at: Vector2, existing_scale := 1.0) -> float:
 	if q.hero.distance_squared_to(at) > radius * radius:
 		if not _decoy.has("ring") or _decoy.host != q.slowed.host or at.distance_to(_decoy.pos) > radius * 0.5:
 			return 1.0
-	var factor := float([0.65, 0.5, 0.35][int(q.slowed.level) - 1])
+	if not q.slowed.has("scale"):
+		q.slowed.scale = CATALOG.param("slowfield", "scale", int(q.slowed.level))
+	var factor: float = q.slowed.scale
 	if factor >= existing_scale:
 		return 1.0
 	q.trigger(q.slowed.host, "slowfield")
 	return factor
 
 func enemy_speed_scale(q, e: Dictionary, existing_scale := 1.0) -> float:
-	if not is_instance_valid(e.get("body")) or float(e.get("root_left", 0)) > 0 or float(e.get("freeze_left", 0)) > 0 or immune(e, true):
+	if q.slowed.is_empty() or not is_instance_valid(e.get("body")) or float(e.get("root_left", 0)) > 0 or float(e.get("freeze_left", 0)) > 0 or immune(e, true):
 		return 1.0
 	return projectile_speed_scale(q, e.body.position, existing_scale)
 
@@ -468,7 +474,7 @@ func _mark(q, host: String, serial: int, enemy: Dictionary) -> void:
 	_marks[key] = ticket
 
 func on_hit(q, _host: String, serial: int, enemy: Dictionary, actual: float) -> void:
-	if actual <= 0.0 or not is_instance_valid(enemy.get("body")):
+	if (_weakness.is_empty() and _marks.is_empty()) or actual <= 0.0 or not is_instance_valid(enemy.get("body")):
 		return
 	var key: int = enemy.body.get_instance_id()
 	if _weakness.get(key, {}).get("pending", -1) == serial:
@@ -486,7 +492,7 @@ func on_hit(q, _host: String, serial: int, enemy: Dictionary, actual: float) -> 
 	mark.fx.finished = true
 	var at: Vector2 = enemy.body.position
 	var level: int = mark.level
-	var count := level + 1
+	var count := int(CATALOG.param("shatter","count",level))
 	if mark.extended and maxf(float(enemy.get("freeze_left", 0)), maxf(float(enemy.get("root_left", 0)), float(enemy.get("slow_left", 0)))) > 0.5:
 		count += 1
 		q.trigger(mark.host, "control_time", mark.serial)
@@ -501,7 +507,7 @@ func on_hit(q, _host: String, serial: int, enemy: Dictionary, actual: float) -> 
 	for e in choices.slice(0, count):
 		if q._living(e):
 			q._show_fx("shatter", mark.uid, at, e.body.position, 0.23)
-			if q._derived(e, actual * (0.2 + 0.05 * level), true, mark.host) > 0.0:
+			if q._derived(e, actual * CATALOG.param("shatter","ratio",level), true, mark.host) > 0.0:
 				q.trigger(mark.host, "shatter", mark.serial)
 
 func _slow(enemy: Dictionary, duration: float, fraction: float) -> void:
@@ -540,9 +546,9 @@ func status(q, host: String, serial: int, enemy: Dictionary, kind: String, durat
 
 func _spread(q, work: Dictionary) -> void:
 	var level: int = work.level
-	var factor := 0.45 + 0.15 * level
+	var factor := CATALOG.param("spread","ratio",level)
 	var count := 0
-	var base := CELL * (1.5 + 0.5 * level)
+	var base := CELL * CATALOG.param("spread","radius",level)
 	var area := _bound_rank(q, work.host, "area_up", work.serial)
 	var expanded := base * (1.0 + CATALOG.stat_bonus("area_up", area))
 	var reach := expanded
@@ -576,7 +582,7 @@ func _spread(q, work: Dictionary) -> void:
 		if area > 0 and work.pos.distance_to(at) > base and is_equal_approx(reach, expanded):
 			q.trigger(work.host, "area_up", work.serial)
 		count += 1
-		if count >= level + 1:
+		if count >= int(CATALOG.param("spread","count",level)):
 			break
 
 func on_displace(q, host: String, enemy: Dictionary, distance: float, serial := 0, unused := 0.0) -> void:
@@ -598,7 +604,7 @@ func on_displace(q, host: String, enemy: Dictionary, distance: float, serial := 
 	var extra_time := 0.4 if push == 3 and unused > 0.01 else 0.0
 	if level > 0 and push > 0:
 		extra_time = maxf(extra_time, minf(0.6, 0.2 * unused / CELL))
-	var duration := (0.4 + 0.4 * level if level > 0 else 0.0) + extra_time
+	var duration := CATALOG.param("pin","duration",level) + extra_time
 	if duration <= 0.0:
 		return
 	if float(enemy.get("root_left", 0.0)) >= duration:
@@ -631,13 +637,15 @@ func _block_in_direction(q, host: String, enemy: Dictionary, serial: int) -> voi
 			if q.hero.direction_to(at).dot(direction) < 0.7 or at.distance_to(q.hero) > 5.0 * CELL:
 				continue
 			shots.erase(shot)
+			if shot.has("_pool_owner") and q.field.get("combat_pool") != null:
+				q.field.combat_pool.release_shot(shot)
 			q.field.burst(at, Color("#9bcef3"))
 			remaining -= 1
 			wave.cancelled = level - remaining
 			q.trigger(host, "push_distance", serial)
 
 func _pull_radius(level: int) -> float:
-	return CELL * (3.0 + 0.5 * level)
+	return CELL * CATALOG.param("pull","radius",level,3.0)
 
 func pull(q, host: String, serial: int, center: Vector2, step := 0) -> void:
 	var level := _bound_rank(q, host, "pull", serial)
@@ -654,12 +662,12 @@ func pull(q, host: String, serial: int, center: Vector2, step := 0) -> void:
 	if _bound_rank(q, host, "follow", serial) > 0 and _bound_rank(q, host, "trap", serial) == 0:
 		center = q.hero
 	var radius := _pull_radius(level)
-	var distance := CELL * float([2.25, 2.65, 3.0][level - 1])
+	var distance := CELL * CATALOG.param("pull","distance",level)
 	var candidates: Array = q._near(center, radius)
 	var burst: int = q.rank(host, "burst", serial)
 	if burst > 0:
 		# Reserve the limited pull slots for targets which would actually miss the blast.
-		var edge := CELL * float(q.paths.BURST_RADII[burst])
+		var edge := CELL * CATALOG.param("burst","radius",burst)
 		distance = maxf(distance, radius - edge + 0.01)
 		var outside := candidates.filter(func(e): return center.distance_to(e.body.position) > edge)
 		candidates = outside + candidates.filter(func(e): return center.distance_to(e.body.position) <= edge)
@@ -671,7 +679,7 @@ func pull(q, host: String, serial: int, center: Vector2, step := 0) -> void:
 				wave.get_or_add("pull_weakness", {})[id] = true
 				_fallback(q, host, serial, e, "pull")
 			continue
-		if not travel.has(id) and travel.size() >= 2 + level * 2:
+		if not travel.has(id) and travel.size() >= int(CATALOG.param("pull","count",level)):
 			continue
 		var spent := float(travel.get(id, 0.0))
 		var remaining := distance - spent
@@ -720,7 +728,7 @@ func prepare_area(q, state: Dictionary, cast: Dictionary) -> void:
 	if q.rank(host, "area_up", serial) > 0:
 		state.trace_duration = 1.2 if level == 3 else 0.8
 	state.final_hold = 0.5 if q.rank(host, "zone_time", serial) > 0 else 0.0
-	var bonus := float(state.runtime.value("duration", state.left)) * (level - 1) * 0.25
+	var bonus := float(state.runtime.value("duration", state.left)) * CATALOG.param("follow","duration_bonus",level)
 	if host == "sk_mist_flask" and cast.get("_split", false):
 		bonus *= 0.7
 	state.left += bonus + float(state.final_hold)
@@ -779,6 +787,9 @@ func areas(q) -> Array:
 	return result
 
 func tick(q, _delta: float) -> void:
+	if _decoy.is_empty() and _response.is_empty() and _propagate.is_empty() \
+			and _delayed_slows.is_empty() and _weakness.is_empty() and _marks.is_empty() and _split.is_empty():
+		return
 	if not _decoy.is_empty() and _decoy.end <= q.clock:
 		_end_shadow(q, true)
 	for host in _response.keys():

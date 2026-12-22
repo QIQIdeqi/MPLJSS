@@ -266,7 +266,7 @@ func _refresh(bindings: Array) -> void:
 	assist.text = "关普攻" if assist.button_pressed else "加普攻"
 	var capacity := RUNES.socket_count(host,_ten())
 	socket_grid.columns = ceili(capacity * 0.5) if _ten() else capacity
-	socket_status.text = "%s %d/%d 孔 · 左升右降" % ["暂存" if bare else "已装", bindings.size(), capacity]
+	socket_status.text = "%s %d/%d 孔 · 左升右降" % ["未启用" if bare else "已装", bindings.size(), capacity]
 	for i in suggestions.size():
 		suggestions[i].disabled = not _valid_route(i)
 		if suggestions[i].disabled:

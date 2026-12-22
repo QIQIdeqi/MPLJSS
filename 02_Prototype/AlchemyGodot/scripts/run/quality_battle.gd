@@ -5,6 +5,7 @@ signal checkpoint_requested
 signal reacted
 signal skill_benefited(host: String)
 
+const TALENTS := preload("res://data/talents/star_chart.gd")
 const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
 const EFFECTS := preload("res://scripts/run/fixed_resonance_effects.gd")
 const FUSION := preload("res://scripts/run/quality_fusion.gd")
@@ -208,7 +209,7 @@ func _support(delta: float) -> void:
 		support_elapsed = maxf(0.0, support_elapsed - 6.0)
 		runes.clear_activity()
 		if runes.has_talent("c7"):
-			runes.recharge_reaction(active,0.5*clampi(int(runes.talent_ranks.c7),1,2))
+			runes.recharge_reaction(active,float(TALENTS.TABLE.by_id.c7.params.recharge) * clampi(int(runes.talent_ranks.c7),1,2))
 
 func advance(delta: float, fighting: bool) -> void:
 	if delta <= 0.0:
@@ -216,30 +217,22 @@ func advance(delta: float, fighting: bool) -> void:
 	impact_time_left = maxf(0.0, impact_time_left - delta)
 	if fighting:
 		_support(delta)
-	else:
-		cancel_windup()
 	if recipe.is_empty():
-		effects.advance(delta,fighting)
+		effects.advance(delta)
 		return
 	var left := delta
 	while left > 0.000001:
-		if window_left > 0.0 and (not fighting or not effects.can_release(false)):
-			effects.suspended = true
-			return
-		effects.suspended = false
-		var step := left
+		# 场上有无目标只决定何时释放，不影响蓄力和强化剩余时间。
+		var step := minf(left,maxf(0.0,PERIOD-elapsed))
 		if window_left > 0.0:
 			step = minf(step,window_left)
-		if fighting:
-			step = minf(step,maxf(0.0,PERIOD-elapsed))
 		if step > 0.0:
-			effects.advance(step,fighting)
+			effects.advance(step)
 			if is_instance_valid(effects.field) and effects.field.get("ended"):
 				return
 			left -= step
-			if fighting:
-				elapsed = minf(PERIOD,elapsed+step)
-				_update_windup()
+			elapsed = minf(PERIOD,elapsed+step)
+			_update_windup()
 			if window_left > 0.0:
 				window_left = maxf(0.0,window_left-step)
 				if window_left <= 0.000001:
@@ -248,12 +241,12 @@ func advance(delta: float, fighting: bool) -> void:
 					_restore_original()
 					recipe = cycle.preview(recipe)
 					checkpoint_requested.emit()
-		if fighting and elapsed + 0.000001 >= PERIOD:
-			if not _fire():
-				# A charged pure recipe holds through an invulnerable phase.
+		if elapsed + 0.000001 >= PERIOD:
+			# 实场以各类共鸣自己的目标判定为准，无场景的模拟才借用战斗标志。
+			if (effects.field == null and not fighting) or not _fire():
 				elapsed = PERIOD
 				if left > 0.0:
-					effects.advance(left,fighting)
+					effects.advance(left)
 				return
 		elif step <= 0.0:
 			return
@@ -261,7 +254,7 @@ func advance(delta: float, fighting: bool) -> void:
 func _fire() -> bool:
 	if recipe.is_empty() or window_left > 0.0:
 		return false
-	var pure := str(recipe.shape) == "5"
+	var pure := REACTIONS.effect_for(recipe) == "screen"
 	cancel_windup()
 	if not effects.can_release(pure):
 		return false
@@ -289,7 +282,7 @@ func cancel_windup() -> void:
 
 func _update_windup() -> void:
 	var age := elapsed - (PERIOD - FUSION.WINDUP_SECONDS)
-	if recipe.get("shape") != "5" or age < -0.000001 or elapsed >= PERIOD:
+	if age < -0.000001 or elapsed >= PERIOD or REACTIONS.effect_for(recipe) != "screen":
 		return
 	if windup_visual.is_empty():
 		var targets := FUSION.visible_enemies(effects.field)
@@ -301,7 +294,7 @@ func _update_windup() -> void:
 func preview_charge(mode := -1, accent := "") -> bool:
 	if recipe.is_empty() or window_left > 0.0:
 		return false
-	if recipe.shape != "5" or not effects.has_targets():
+	if REACTIONS.effect_for(recipe) != "screen" or not effects.has_targets():
 		return charge_practice(mode,accent)
 	recipe = cycle.preview(recipe,mode,accent)
 	elapsed = maxf(elapsed, PERIOD - FUSION.WINDUP_SECONDS)

@@ -11,7 +11,7 @@ const STOCK := [SALT, GEL, "sk_mist_flask", NEEDLE, "sk_copper_stamp"]
 const STONE_LEFT := Vector2(365,183)
 const STONE_MIDDLE := Vector2(640,183)
 const STONE_RIGHT := Vector2(915,183)
-const STORE := Vector2(640,671)
+const BELOW_SOCKETS := Vector2(640,671)
 const CONTINUE_BATTLE := Vector2(640,681)
 
 var stage
@@ -206,7 +206,7 @@ func _first_choice() -> bool:
 func _backlog() -> bool:
 	if not await _offer([["split","film","follow"], ["link","gather","pierce"]]):
 		return false
-	var stored_key: String = kit.queue[0].id
+	var film_key: String = kit.queue[0].id
 	var upgrade_key: String = kit.queue[1].id
 	var needle_uid: String = kit.slots[NEEDLE][LAST]
 	_move(_socket(NEEDLE,LAST))
@@ -214,18 +214,20 @@ func _backlog() -> bool:
 	_move(_socket(NEEDLE,LAST-1))
 	_check(panel.column.equipped_tip().is_empty(), "empty socket clears the previous tooltip")
 	_click(STONE_MIDDLE)
-	await _capture("05-连升暂存护膜")
+	await _capture("05-连升选择护膜")
 	_drag_to(STONE_MIDDLE,_socket(NEEDLE,LAST))
 	_check_tip(NEEDLE,LAST)
-	_move(STORE,true)
+	_move(BELOW_SOCKETS,true)
 	_check(panel.dragging and panel.column.equipped_tip().is_empty(), "dragging away hides the equipped tip without cancelling the drag")
-	_button(STORE,false)
+	_button(BELOW_SOCKETS,false)
+	_check(panel.column.hit_at(BELOW_SOCKETS).is_empty() and kit.pending_count() == 2 and not kit.receipts.has(film_key), "dragging below the rack cannot consume or store the reward")
+	_click(STONE_MIDDLE)
+	_click(_bottle(NEEDLE))
 	_settle()
 	await process_frame
-	if not _check(kit.pending_count() == 1 and kit.queue[0].id == upgrade_key and paused and panel.visible, "storing one stone advances to the next paused draft"):
+	if not _check(kit.pending_count() == 1 and kit.queue[0].id == upgrade_key and paused and panel.visible, "equipping one stone advances to the next paused draft"):
 		return false
-	var stored: String = kit.receipts.get(stored_key,{}).get("uid","")
-	_check(kit.reserve_ids() == [stored] and kit.instances[stored].rune == "film", "store sends just the selected stone to reserve")
+	_check(kit.reserve_ids().is_empty() and kit.rank(NEEDLE,"film") == 1 and kit.receipts.has(film_key), "film equips directly without creating spare copies")
 	_settle()
 	_click(STONE_RIGHT)
 	_check(panel.selected == "pierce" and panel.target_for(NEEDLE).get("kind") == "upgrade", "current selection previews an upgrade")
@@ -245,6 +247,8 @@ func _edit() -> bool:
 		return false
 	await process_frame
 	_settle()
+	_click(_socket(NEEDLE,0),MOUSE_BUTTON_RIGHT)
+	_check(kit.rank(NEEDLE,"film") == 0 and kit.reserve_ids().size() == 1, "an equipped stone can still be removed in the editor")
 	await _capture("07-改配与备用")
 	var uid: String = kit.slots[NEEDLE][LAST]
 	var dest := _socket(GEL,0)

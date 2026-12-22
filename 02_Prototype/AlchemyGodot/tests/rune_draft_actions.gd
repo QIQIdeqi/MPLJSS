@@ -22,6 +22,7 @@ func _run() -> void:
 	_ten_sockets()
 	_cross_page_reforge()
 	_expired_selection()
+	_exhausted_rewards()
 	_talent_confirmations()
 	_portraits_and_aim()
 	panel.free()
@@ -179,6 +180,7 @@ func _ten_sockets() -> void:
 	_click("close")
 	kit.enqueue(DRAFT)
 	_show(kit)
+	_check(not panel.column.has_node("Reserve") and not panel.column.has_node("Stored_"+extra), "editing inventory never appears on the reward screen")
 	_point(SOCKET+"10")
 	var last := panel.column.equipped_tip()
 	_check(last.get("uid")==ids[9] and last.get("detail","").contains("10 / 10"), "inspect the tenth socket on a ten-rune magic bolt")
@@ -232,7 +234,7 @@ func _expired_selection() -> void:
 	var heated: String = kit.queue[0].furnace
 	var other: String = panel.cards[0] if panel.cards[0] != heated else panel.cards[1]
 	_click("Offer_"+heated)
-	var at := _point("Reserve")
+	var at := _point("Vial_"+BOLT)
 	_button(at,true)
 	# Invalidate the revision, but leave the selected card in the new hand.
 	_check(kit.seal(key,other,panel.revision), "fixture changes offers between press and release")
@@ -240,15 +242,41 @@ func _expired_selection() -> void:
 	_button(at,false)
 	_check(kit.snapshot() == after_seal and panel.selected.is_empty() and panel.revision == kit.offer_revision(), "stale release resyncs without spending either reward")
 	_click("Offer_"+heated)
-	_click("Reserve")
+	_click("Vial_"+BOLT)
 	_button(at,true)
 	_button(at,false)
 	_check(panel.finishing and kit.pending_count() == 1 and kit.instances.size() == 1, "double-click during animation cannot spend next reward")
-	var uid: String = kit.receipts.get(key,{}).get("uid","")
-	_check(kit.instances.get(uid,{}).get("level") == 2 and kit.reserve_ids() == [uid], "heated stone stored at rank II")
+	_check(kit.rank(BOLT, heated) == 2 and kit.reserve_ids().is_empty(), "heated stone goes directly to the socket at rank II")
 	panel._process(1.35)
 	_check(panel.visible and panel.offer_id == "test:level:4" and other not in panel.cards, "next reward respects the seal")
 	panel.close()
+
+func _exhausted_rewards() -> void:
+	var kit := RUNES.new()
+	kit.set_hosts(["sk_mist_flask"])
+	var host: String = kit.hosts[0]
+	for rune in kit.compass_choices():
+		if rune != "split":
+			kit._create_item(rune,3)
+	var uid := kit._create_item("split",2)
+	_check(kit.relocate(uid,host,0), "prepare final upgrade")
+	for level in range(2,5):
+		kit.enqueue("empty:level:%d"%level)
+	_show(kit,4)
+	_check(panel.cards == ["split"] and not panel.column.has_node("next") and not panel.column.has_node("Reserve"), "last upgrade remains selectable without bag controls")
+	var before := kit.snapshot()
+	panel.activate({"kind":"reserve"})
+	panel.activate({"kind":"decline"})
+	_check(kit.snapshot() == before, "obsolete and invalid shortcuts cannot bypass a choice")
+	_click("Offer_split")
+	_click("Vial_"+host)
+	_check(panel.finishing and kit.rank(host,"split") == 3 and panel.notice.contains("满级"), "rank III is explained at the moment of the upgrade")
+	panel._process(1.35)
+	_check(panel.cards.is_empty() and panel.column.has_node("decline") and not panel.column.has_node("refresh"), "all capped, continue is available instead of a stalled empty draw")
+	_click("decline")
+	_check(kit.pending_count() == 1 and panel.visible, "empty mouse skip only consumes the current reward")
+	_key(KEY_ENTER)
+	_check(not kit.has_pending() and not panel.visible and kit.rank(host,"split") == 3, "empty keyboard skip resumes battle with equipped rune intact")
 
 func _talent_confirmations() -> void:
 	var kit := RUNES.new()

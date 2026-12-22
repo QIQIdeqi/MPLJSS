@@ -316,7 +316,7 @@ func _patrol_route(here:Vector2) -> void:
 	route.text=title+"\n"+action+("\n%s 调和 · %s 手记"%[BINDINGS.label("alchemy"),BINDINGS.label("journal")] if mix_available() else "")
 
 func _trail(here:Vector2,events,label:String) -> String:
-	if not events.has_navigation_marker():
+	if not events.has_navigation_marker() or (events.has_method("quiet_offer") and events.quiet_offer()):
 		var remaining:float=events.distance_due-events.walked
 		return "继续探路 · 约 %d 步"%ceili(remaining/32) if remaining>0 else "向前探索，寻找下一处线索"
 	var offset:Vector2=events.navigation_target()-here
@@ -332,7 +332,7 @@ func _trail(here:Vector2,events,label:String) -> String:
 
 func _event_route(here:Vector2,delta:float) -> void:
 	var events=field.world_events
-	if first_trip or not events or not events.has_navigation_marker():
+	if first_trip or not events or not events.has_navigation_marker() or (events.has_method("quiet_offer") and events.quiet_offer()):
 		blocked_seconds=0
 		return
 	var step:Dictionary=events.field_step(here,BINDINGS.label("interact"))
@@ -578,6 +578,8 @@ func _bearing(offset: Vector2) -> String:
 
 func _event_hint() -> String:
 	var events=field.world_events
+	if events and events.has_method("quiet_offer") and events.quiet_offer():
+		return ""
 	if not events or not events.has_navigation_marker() or events.offer_caption().is_empty(): return ""
 	var delta:Vector2=events.navigation_target()-field.player.position
 	if delta.length()<=events.USE_RADIUS: return "按 %s 开启事件"%BINDINGS.label("interact")

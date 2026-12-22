@@ -68,11 +68,35 @@ var hurt_left := 0.0
 var dying := false
 var death_tween: Tween
 var damage_multiplier := 1.0
+var sweep_attack_scale := 1.0
 var speed_multiplier := 1.0
+var pursuing := false
+var wave_pace := 1.0
 var spawn_reveal_alpha := 1.0
 var _feet_shape: CircleShape2D
 var _footprint_scale := 1.0
 var _event_attack_factor := 1.0
+var parked := false
+var available_at := 0.0
+var life_id := 0
+# These bindings belong to one life. They never enter the serialized enemy data.
+var contact_receiver: Callable
+var stone_receiver: Callable
+var terrain_limiter: Callable
+var surface_check: Callable
+var attack_budget: Callable
+var _last_flash := false
+var _last_pose := -1
+var _last_action := &""
+var _last_species := -1
+var _last_sheet: Texture2D
+var _sight_ray := PhysicsRayQueryParameters2D.new()
+
+func chase_speed(distance: float) -> float:
+	if pursuing:
+		# With a 200 px/s hero, running away holds the group at arm's length.
+		return lerpf(155.0, 270.0, smoothstep(108.0, 310.0, distance))
+	return SPEEDS[kind] * speed_multiplier
 
 func configure_difficulty(damage: float, speed: float) -> void:
 	damage_multiplier = clampf(damage, 0.1, 1.8)
@@ -100,8 +124,21 @@ func configure_event_elite(footprint_scale: float, attack_factor: float) -> void
 func footprint_radius() -> float:
 	return FOOT_RADIUS * _footprint_scale
 
+# Body-to-body contact is wider than the feet used for terrain and attacks.
+func crowd_radius() -> float:
+	match species:
+		Species.RADISH: return 14.0
+		Species.BIRD: return 15.0
+		Species.CALF: return 27.0
+		_: return 16.0
+
+func crowd_mobility() -> float:
+	if committing_attack():
+		return 0.0
+	return 0.35 if species == Species.CALF else 1.0
+
 func attack_damage_multiplier() -> float:
-	return damage_multiplier * _event_attack_factor
+	return damage_multiplier * _event_attack_factor * sweep_attack_scale
 
 func is_ranged() -> bool:
 	return species == Species.BIRD
@@ -147,6 +184,8 @@ func _recovery_length() -> float:
 	return duration * (1.35 if _event_attack_factor > 1.0 else 1.0)
 
 func setup(enemy_kind: int, bounds: Rect2, atlas: Texture2D) -> void:
+	prepare_parts()
+	life_id += 1
 	travel_bounds = bounds.grow(-14.0)
 	kind = enemy_kind as Kind
 	species = FAUNA.species_for(kind)
@@ -158,6 +197,14 @@ func setup(enemy_kind: int, bounds: Rect2, atlas: Texture2D) -> void:
 		movement_atlas = atlas
 	collision_layer = 4
 	collision_mask = 1
+	_feet_shape.radius = footprint_radius()
+	_last_pose = -1
+	update_art()
+
+func prepare_parts() -> void:
+	if art:
+		return
+	_sight_ray.collision_mask = 1
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	var feet := CollisionShape2D.new()
 	_feet_shape = CircleShape2D.new()
@@ -171,7 +218,65 @@ func setup(enemy_kind: int, bounds: Rect2, atlas: Texture2D) -> void:
 	art.name = "Art"
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(art)
-	update_art()
+
+func park(until: float) -> void:
+	parked = true
+	contact_receiver = Callable()
+	stone_receiver = Callable()
+	terrain_limiter = Callable()
+	surface_check = Callable()
+	attack_budget = Callable()
+	available_at = until
+	velocity = Vector2.ZERO
+	collision_layer = 0
+	collision_mask = 0
+	process_mode = Node.PROCESS_MODE_DISABLED
+	hide()
+	death_tween = null
+	_warning_motion_limiter = Callable()
+	if has_meta(&"ice_seal_fx"):
+		remove_meta(&"ice_seal_fx")
+	for child in get_children():
+		if child != art and not child is CollisionShape2D:
+			child.queue_free()
+
+func reset_for_spawn() -> void:
+	parked = false
+	dying = false
+	state = State.CHASE
+	remaining = 0.0
+	attack_action = &"idle"
+	_contact_cooldown = 0.0
+	_face_right = false
+	_release_offset = Vector2.ZERO
+	aim = Vector2.DOWN
+	_preview_pace = 1.0
+	_warning_dash_token = -1
+	_warning_sector_token = -1
+	warning_shot_bounds = Rect2()
+	locked_target = Vector2.ZERO
+	facing = 0
+	motion_time = 0.0
+	tagged = false
+	hurt_left = 0.0
+	damage_multiplier = 1.0
+	sweep_attack_scale = 1.0
+	speed_multiplier = 1.0
+	pursuing = false
+	wave_pace = 1.0
+	spawn_reveal_alpha = 1.0
+	_footprint_scale = 1.0
+	_event_attack_factor = 1.0
+	transform = Transform2D.IDENTITY
+	modulate = Color.WHITE
+	art.transform = Transform2D.IDENTITY
+	art.visible = true
+	art.modulate = Color.WHITE
+	art.material.set_shader_parameter("flash", 0.0)
+	_last_flash = false
+	process_mode = Node.PROCESS_MODE_INHERIT
+	show()
+	queue_redraw()
 
 var attack_token := 0
 
@@ -222,9 +327,9 @@ func begin_windup(target: Vector2) -> void:
 func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_stone: Callable, slow: float = 1.0,
 		chase_goal := Vector2.INF, limit_motion: Callable = Callable(), reserve_attack: Callable = Callable(),
 		ground_contact: Callable = Callable()) -> void:
-	if dying:
+	if dying or parked:
 		return
-	var same_surface := not ground_contact.is_valid() or bool(ground_contact.call())
+	var was_attacking := state == State.WINDUP or state == State.STRIKE
 	hurt_left = maxf(0.0, hurt_left - delta)
 	_contact_cooldown = maxf(0.0, _contact_cooldown - delta)
 	_preview_pace = slow
@@ -235,7 +340,7 @@ func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_stone: Call
 	match state:
 		State.CHASE:
 			var in_range: bool = distance <= RANGES[kind] if species != Species.CALF else _attack_for(distance) != &"idle"
-			if same_surface and in_range and clear_path(player_pos):
+			if in_range and (not ground_contact.is_valid() or ground_contact.call()) and clear_path(player_pos):
 				velocity = Vector2.ZERO
 				if species == Species.RADISH:
 					# Body contact has a cooldown, but never roots the radish in an attack state.
@@ -251,17 +356,19 @@ func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_stone: Call
 			else:
 				var heading := target_direction if not chase_goal.is_finite() else global_position.direction_to(chase_goal)
 				face_direction(heading)
-				velocity = heading * SPEEDS[kind] * slow * speed_multiplier
+				var pace := chase_speed(distance) * wave_pace
+				velocity = heading * pace * slow
 				if limit_motion.is_valid() and delta > 0.0:
 					var step_end: Vector2 = limit_motion.call(global_position, global_position + velocity * delta)
 					velocity = (step_end - global_position) / delta
 				move_and_slide()
-				motion_time += delta * slow * speed_multiplier
+				motion_time += delta * slow * minf(1.6, pace / SPEEDS[kind])
 		State.WINDUP:
 			if remaining <= 0.0:
 				state = State.STRIKE
 				remaining = _strike_length()
 				tagged = false
+				var same_surface := not ground_contact.is_valid() or bool(ground_contact.call())
 				match attack_action:
 					&"slash", &"gore":
 						if same_surface and distance <= attack_reach() and aim.dot(target_direction) >= cos(SWING_HALF_ANGLE) and clear_path(player_pos):
@@ -281,12 +388,11 @@ func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_stone: Call
 					movement = step_end - start
 				var obstacle := move_and_collide(movement)
 				global_position = global_position.clamp(travel_bounds.position, travel_bounds.end)
-				same_surface = not ground_contact.is_valid() or bool(ground_contact.call())
 				if obstacle or global_position.is_equal_approx(start):
 					remaining = 0.0
 				if not tagged:
 					var nearest := start if start.is_equal_approx(global_position) else Geometry2D.get_closest_point_to_segment(player_pos, start, global_position)
-					if same_surface and nearest.distance_to(player_pos) <= attack_half_width() and clear_path(player_pos):
+					if nearest.distance_to(player_pos) <= attack_half_width() and (not ground_contact.is_valid() or ground_contact.call()) and clear_path(player_pos):
 						tagged = true
 						hurt.call(DAMAGE * attack_damage_multiplier(), aim)
 			if remaining <= 0.0:
@@ -299,7 +405,8 @@ func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_stone: Call
 				attack_action = &"idle"
 	_warning_motion_limiter = limit_motion if state == State.WINDUP else Callable()
 	update_art()
-	queue_redraw()
+	if was_attacking or state == State.WINDUP:
+		queue_redraw()
 
 func face_direction(direction: Vector2) -> void:
 	facing = direction_row(direction)
@@ -318,8 +425,9 @@ func _emit_stone(receiver: Callable) -> void:
 func clear_path(goal: Vector2) -> bool:
 	if global_position.is_equal_approx(goal):
 		return true
-	var ray := PhysicsRayQueryParameters2D.create(global_position, goal, 1)
-	return get_world_2d().direct_space_state.intersect_ray(ray).is_empty()
+	_sight_ray.from = global_position
+	_sight_ray.to = goal
+	return get_world_2d().direct_space_state.intersect_ray(_sight_ray).is_empty()
 
 static func direction_row(direction: Vector2) -> int:
 	if absf(direction.x) > absf(direction.y):
@@ -366,6 +474,13 @@ func play_death() -> Tween:
 	return death_tween
 
 func _show_pose(action: StringName, frame: int) -> void:
+	var pose := frame * 8 + facing * 2 + int(_face_right)
+	if _last_pose == pose and _last_action == action and _last_species == species and _last_sheet == movement_atlas:
+		return
+	_last_pose = pose
+	_last_action = action
+	_last_species = species
+	_last_sheet = movement_atlas
 	if action in [&"move", &"idle"] and movement_atlas != FAUNA.move_texture(species):
 		art.frame = 0
 		art.texture = movement_atlas
@@ -393,11 +508,15 @@ func update_art() -> void:
 	if dying:
 		return
 	var flash := hurt_left > HURT_SECONDS - HIT_FLASH_SECONDS
-	art.modulate = Color(1.19, 1.08, 0.89) if state == State.WINDUP else Color.WHITE
-	art.material.set_shader_parameter("flash", 1.0 if flash else 0.0)
+	var tint := Color(1.19, 1.08, 0.89) if state == State.WINDUP else Color.WHITE
 	if flash:
-		art.modulate = HIT_FLASH_TINT
-	art.modulate.a = spawn_reveal_alpha
+		tint = HIT_FLASH_TINT
+	tint.a = spawn_reveal_alpha
+	if art.modulate != tint:
+		art.modulate = tint
+	if flash != _last_flash:
+		art.material.set_shader_parameter("flash", 1.0 if flash else 0.0)
+		_last_flash = flash
 	# A hit still flashes during a committed attack. Never hide its release pose.
 	var frame := _attack_frame() if attack_action != &"idle" else -1
 	if frame >= 0 and frame < FAUNA.frame_count(attack_action) and (committing_attack() or hurt_left <= 0.0):
@@ -484,7 +603,7 @@ func _lash_footprint() -> PackedVector2Array:
 	return PackedVector2Array([side, tip + side, tip - side, -side])
 
 func _draw() -> void:
-	if dying:
+	if dying or parked:
 		return
 	draw_set_transform(Vector2(0, 1), 0.0, Vector2(1.0, 0.39))
 	var shadow_radius := (17.0 if species == Species.CALF else 12.0) * art.scale.x / FAUNA.BASE_SCALE

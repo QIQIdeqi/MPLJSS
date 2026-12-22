@@ -148,6 +148,9 @@ func _end_arc() -> void:
 	_show(COAT, "combo_end", ARC_FX)
 
 
+func checks_projectiles() -> bool:
+	return _rules != null and _rules.ready(MIRROR)
+
 func intercept(delta: float, at: Vector2, projectiles: Array[Dictionary], context: Dictionary) -> void:
 	# Projectile records carry their owning array so a reflection removes the enemy bullet
 	# before that bullet's usual collision and hurt callbacks are reached.
@@ -190,6 +193,8 @@ func intercept(delta: float, at: Vector2, projectiles: Array[Dictionary], contex
 		if power > 0.0:
 			var container: Array = chosen.owner
 			container.erase(chosen.shot)
+			if chosen.has("pool"):
+				chosen.pool.release_shot(chosen.shot)
 			var direction: Vector2 = -(chosen.direction as Vector2)
 			_end_mirror()
 			_return = {"pos": contact, "direction": direction, "left": 7.0 * U, "damage": 24.0 * power}

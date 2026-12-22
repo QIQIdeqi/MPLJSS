@@ -16,6 +16,9 @@ varying vec3 face_v;
 
 void vertex() {
 	local = VERTEX;
+#ifdef ROUTE_LANDMARK
+	VERTEX = lean_landmark(VERTEX, COLOR);
+#endif
 	world_n = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	edge_m = CUSTOM0;

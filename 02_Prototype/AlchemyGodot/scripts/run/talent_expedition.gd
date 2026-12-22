@@ -1,6 +1,14 @@
 extends RefCounted
 ## The village owns purchases. A departure locks these values for its entire run.
 const RUNE_CATALOG := preload("res://scripts/skills/quality_rune_catalog.gd")
+const CHART := preload("res://data/talents/star_chart.gd")
+
+func stat_bonus(key: String) -> float:
+	return float(CHART.TABLE.parameters.stat_steps[key]) * int(stats.get(key, 0))
+
+func params(id: String) -> Dictionary:
+	return CHART.TABLE.by_id[id].params
+
 var ranks := {}
 var stats := {}
 var prep := {}
@@ -31,7 +39,7 @@ func restore(data: Dictionary) -> void:
 	revived = data.get("revived", false)
 	battle_clock = data.get("clock", 0.0)
 	next_joint_bolt = data.get("next_joint_bolt", 0.0)
-	elite_drops = clampi(int(data.get("elite_drops", 0)), 0, 2)
+	elite_drops = clampi(int(data.get("elite_drops", 0)), 0, int(params("w4").drops))
 	qualifying_kills = int(data.get("kills", 0))
 	boss_killed = data.get("boss", false)
 	bounty_done = data.get("bounty", false)
@@ -40,16 +48,16 @@ func restore(data: Dictionary) -> void:
 	compass_claim = data.get("compass_claim", "")
 
 func orb_experience() -> int:
-	experience_remainder += 100 + 3 * int(stats.get("xp", 0))
+	experience_remainder += 100 + int(stat_bonus("xp"))
 	var gained := floori(experience_remainder / 100.0)
 	experience_remainder %= 100
 	return gained
 
 func attack_scale() -> float:
-	return 1.0 + 0.03 * int(stats.get("attack", 0))
+	return 1.0 + stat_bonus("attack")
 
 func extra_health() -> float:
-	return 2.0 * int(stats.get("hp", 0))
+	return stat_bonus("hp")
 
 func strong_enemy(target: Dictionary) -> bool:
 	return target.get("boss", false) or target.get("elite", false) or target.get("event_role", "") == "elite"
@@ -57,15 +65,16 @@ func strong_enemy(target: Dictionary) -> bool:
 func joint_hit(target: Dictionary, skill: String, active: Array) -> bool:
 	if not ranks.get("c4", 0) or skill not in active or not strong_enemy(target) or target.hp <= 0.0:
 		return false
+	var rules := params("c4")
 	var hits: Dictionary = target.get("talent_skill_hits", {})
 	for source in hits.keys():
-		if battle_clock - float(hits[source]) > 3.0:
+		if battle_clock - float(hits[source]) > rules.window:
 			hits.erase(source)
 	hits[skill] = battle_clock
 	target.talent_skill_hits = hits
-	if hits.size() < 2 or battle_clock < next_joint_bolt:
+	if hits.size() < rules.distinct or battle_clock < next_joint_bolt:
 		return false
-	next_joint_bolt = battle_clock + 8.0
+	next_joint_bolt = battle_clock + rules.delay
 	hits.clear()
 	return true
 
@@ -78,13 +87,13 @@ func record_defeat(entry: Dictionary, active: Array) -> String:
 		bounty_done = true
 	var material := String(prep.get("elite_material", ""))
 	var natural: bool = entry.get("expedition_elite", false) or (entry.get("elite", false) and not entry.has("event_role"))
-	if not material.is_empty() and elite_drops < 2 and natural and not entry.get("boss", false):
+	if not material.is_empty() and elite_drops < params("w4").drops and natural and not entry.get("boss", false):
 		elite_drops += 1
 		return material
 	return ""
 
 func discover(site: String, run_id: String, runes) -> bool:
-	if not prep.get("compass", false) or not compass_claim.is_empty() or site.is_empty() or compass_sites.has(site) or compass_sites.size() >= 2:
+	if not prep.get("compass", false) or not compass_claim.is_empty() or site.is_empty() or compass_sites.has(site) or compass_sites.size() >= params("w8").sites:
 		return false
 	var options: Array = runes.compass_choices(compass_sites.values())
 	if options.is_empty():

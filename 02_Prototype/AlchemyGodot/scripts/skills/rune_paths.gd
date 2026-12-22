@@ -1,13 +1,30 @@
 extends RefCounted
 ## Projectile branches share a wave budget. Travel owns collision, never the FX renderer.
 const U := 64.0
-const BURST_RADII := [0,1.25,1.6,1.9]
+const CATALOG := preload("res://scripts/skills/quality_rune_catalog.gd")
 const NATIVE_RETURN := ["sk_magnesium_ribbon", "sk_wash_bottle", "sk_sandcrystal_die", "sk_wraith_whale"]
-const PATH_RUNES := ["rapid", "volley", "orbit", "pierce", "bounce", "reversal", "burst", "imbue"]
 var _timers: Array[Dictionary] = []
+var _timer_buffer: Array[Dictionary] = []
+var _flight_buffer: Array = []
 var _etch: Dictionary = {}
 
+func _start_flight(q, data: Dictionary) -> Dictionary:
+	var pool = q.field.get("combat_pool") if is_instance_valid(q.field) else null
+	var state: Dictionary = pool.acquire_shot() if pool else {}
+	state.merge(data)
+	q.flights.append(state)
+	return state
+
+func _end_flight(q, state: Dictionary) -> void:
+	state.fx.finished = true
+	if state.has("_pool_owner") and is_instance_valid(q.field):
+		var pool = q.field.get("combat_pool")
+		if pool:
+			pool.release_shot(state)
+
 func clear(q) -> void:
+	for f in q.flights:
+		_end_flight(q, f)
 	q.flights.clear()
 	_timers.clear()
 	_etch.clear()
@@ -16,7 +33,7 @@ func detach(q, uid: String) -> void:
 	# A shot can outlive a socket change. A replaced rune cannot start another branch.
 	for cast: Dictionary in q.casts.values():
 		if cast.has("_path"):
-			for rune in PATH_RUNES:
+			for rune in cast._events.path:
 				if cast.get(rune,{}).get("uid","") == uid:
 					cast.erase(rune)
 	for pool in [q.flights, _timers]:
@@ -24,7 +41,7 @@ func detach(q, uid: String) -> void:
 			var f: Dictionary = pool[i]
 			if f.uid == uid:
 				if f.has("fx"):
-					f.fx.finished = true
+					_end_flight(q, f)
 				pool.remove_at(i)
 	for id in _etch.keys():
 		if _etch[id].uid == uid:
@@ -33,7 +50,7 @@ func detach(q, uid: String) -> void:
 func _uid(q, p: Dictionary, rune: String) -> String:
 	if p.serial <= 0:
 		return q._uid(p.host,rune)
-	return q.casts.get(p.serial, {}).get(rune, {}).get("uid", "")
+	return q.casts.get(p.serial, CATALOG.EMPTY_INDEX).get(rune, CATALOG.EMPTY_INDEX).get("uid", "")
 
 func _rank(q, p: Dictionary, rune: String) -> int:
 	return q.rank(p.host, rune, p.serial)
@@ -63,20 +80,15 @@ func on_cast(q, host: String, serial: int) -> void:
 	var cast: Dictionary = q.casts.get(serial, {})
 	if cast.is_empty() or cast.has("_path"):
 		return
-	var active := false
-	for rune in PATH_RUNES:
-		if cast.has(rune):
-			active = true
-			break
-	if not active:
+	if not cast._events.has("path"):
 		return
 	var w: Dictionary = q.wave(serial)
 	if not w.has("routes"):
 		w.routes = {"direct":{}, "side":{}, "graze":{}, "returns":{}, "pulls":{}, "pierced":{},
 			"jumped":{}, "jump":0, "centers":[], "burst_steps":{}, "blast_hits":{}, "dye":{}, "orbits":0}
 	cast._path = {"host":host, "serial":serial, "origin":q.hero, "last":q.hero, "dir":Vector2.RIGHT,
-		"speed":760.0 * [1.0, 1.35, 1.65, 2.0][q.rank(host,"shot_speed",serial)],
-		"reach":8.0 * U * [1.0, 1.25, 1.45, 1.70][q.rank(host,"cast_range",serial)],
+		"speed":760.0 * (1.0 + CATALOG.stat_bonus("shot_speed",q.rank(host,"shot_speed",serial))),
+		"reach":8.0 * U * (1.0 + CATALOG.stat_bonus("cast_range",q.rank(host,"cast_range",serial))),
 		"raw":0.0, "split":cast.get("_split",false), "seen":{}, "primary":0, "travel":0.0}
 	if cast.has("orbit"):
 		# Count the actual sockets at cast time, including stat runes. Wave
@@ -84,7 +96,7 @@ func on_cast(q, host: String, serial: int) -> void:
 		cast._path.solo_orbit = not cast.keys().any(func(key):return key != "orbit" and key in q.NAMES)
 
 func _path(q, serial: int) -> Dictionary:
-	return q.casts.get(serial, {}).get("_path", {})
+	return q.casts.get(serial, CATALOG.EMPTY_INDEX).get("_path", CATALOG.EMPTY_INDEX)
 
 func _routes(q, p: Dictionary) -> Dictionary:
 	if p.has("independent_routes"):
@@ -92,7 +104,7 @@ func _routes(q, p: Dictionary) -> Dictionary:
 	return q.wave(p.serial).routes
 
 func _serial(s: Dictionary) -> int:
-	return int(s.get("family_cast", {}).get("serial", s.get("serial", 0)))
+	return int(s.get("family_cast", CATALOG.EMPTY_INDEX).get("serial", s.get("serial", 0)))
 
 func arm(q, s: Dictionary, simultaneous_volley := false) -> void:
 	# Soul needle queues a delay first. Only the launched state has a position.
@@ -235,7 +247,7 @@ func orbit_back(q) -> Vector2:
 	return Vector2.UP
 
 func orbit_radius(level: int, count: int) -> float:
-	return (1.5 + (0.6 if level == 3 else 0.0) + (0.25 if count > 1 else 0.0)) * U
+	return (CATALOG.param("orbit","radius",level,1.5) + (0.25 if count > 1 else 0.0)) * U
 
 func _start_orbit(q, p: Dictionary, returning: bool, projectile := false,
 		focus_time := 0.0) -> void:
@@ -268,7 +280,7 @@ func _start_orbit(q, p: Dictionary, returning: bool, projectile := false,
 		q.trigger(p.host,"shot_speed",p.serial)
 	q.trigger(p.host,"orbit",p.serial)
 	if returning:
-		q.flights.append({"p":p,"kind":"orbit","uid":_uid(q,p,"orbit"),"fx":p.orbit.fx})
+		_start_flight(q, {"p":p,"kind":"orbit","uid":_uid(q,p,"orbit"),"fx":p.orbit.fx})
 
 func _orbit_contact(q, p: Dictionary, e: Dictionary) -> void:
 	# A graze can launch a fan and a piercing shot, without ending the orbit
@@ -324,7 +336,7 @@ func _orbit_tick(q, p: Dictionary) -> bool:
 					_impact(q,p,"orbit",o.pos,tangent)
 				return false
 			r.graze[e.body.get_instance_id()] = true
-			var graze: float = p.raw * [0.0,.30,.40,.50][level] * float(q.wave(p.serial).focus)
+			var graze: float = p.raw * CATALOG.param("orbit","ratio",level) * float(q.wave(p.serial).focus)
 			if q.path_hit(p.host,p.serial,e,graze,"orbit") > 0:
 				_impact(q,p,"orbit",e.body.position,tangent)
 				_orbit_contact(q,p,e)
@@ -507,9 +519,17 @@ func _fly(q,p: Dictionary,rune: String,start: Vector2,goal: Vector2,damage: floa
 		"finisher":rune=="rapid" and extra.get("final",false)})
 	if rune=="volley" and p.has("fan_muzzle"):
 		fx.fan_muzzle = p.fan_muzzle
-	extra.merge({"kind":rune,"uid":_uid(q,p,rune),"p":p,"pos":start,"start":start,"goal":goal,
-		"speed":speed,"end":q.clock + 2.9,"damage":damage,"fx":fx})
-	q.flights.append(extra)
+	var flight := _start_flight(q, extra)
+	flight.kind = rune
+	flight.uid = _uid(q,p,rune)
+	flight.p = p
+	flight.pos = start
+	flight.start = start
+	flight.goal = goal
+	flight.speed = speed
+	flight.end = q.clock + 2.9
+	flight.damage = damage
+	flight.fx = fx
 
 func _rapid(q,p: Dictionary,e: Dictionary) -> void:
 	var level := _rank(q,p,"rapid")
@@ -547,7 +567,7 @@ func _rapid_fire(q,t: Dictionary) -> void:
 		if final:
 			_rapid_cancel(q,p)
 		return
-	var amount: float = p.raw * (.25 if t.bonus else [0,.45,.40,.35][t.level])
+	var amount: float = p.raw * (.25 if t.bonus else CATALOG.param("rapid","ratio",t.level))
 	if t.bonus:
 		q.trigger(p.host,"quick",p.serial)
 	if _rank(q,p,"volley") > 0:
@@ -580,7 +600,7 @@ func _emit_fan(q,p: Dictionary) -> void:
 	var level := _rank(q,p,"volley")
 	q.trigger(p.host,"volley",p.serial)
 	var wide: bool = p.host in ["sk_carbon_paper","sk_magnesium_ribbon"]
-	var half_angle := deg_to_rad([0,25,40,55][level])
+	var half_angle := deg_to_rad(CATALOG.param("volley","angle",level))
 	var offset := float(p.get("fan_edge",deg_to_rad(32.0))) if wide else 0.0
 	half_angle = minf(half_angle,PI*.5-offset)
 	var axis: Vector2 = p.get("fan_axis",p.dir)
@@ -611,7 +631,7 @@ func _emit_fan(q,p: Dictionary) -> void:
 			lane.dir = dir
 			lane.seen = {}
 			var outer := i == level and _rank(q,p,"cast_range") > 0
-			lane.raw = p.raw * (.80 if outer else .55)
+			lane.raw = p.raw * (.80 if outer else CATALOG.param("volley","ratio",level))
 			if outer:
 				q.trigger(p.host,"cast_range",p.serial)
 			lane.last = launch
@@ -679,7 +699,7 @@ func _continue_path(q,p: Dictionary,at: Vector2) -> void:
 
 func _pierce(q,p: Dictionary,a: Vector2,b: Vector2,exclude := 0) -> bool:
 	var level := _rank(q,p,"pierce")
-	var limit: int = [0,3,6,2147483647][level]
+	var limit := int(CATALOG.param("pierce","count",level))
 	var r := _routes(q,p)
 	for e in _crossings(q,a,b,8.0,p.seen):
 		if int(p.get("through",0)) >= limit:
@@ -688,7 +708,7 @@ func _pierce(q,p: Dictionary,a: Vector2,b: Vector2,exclude := 0) -> bool:
 		if id == exclude or r.pierced.has(id):
 			continue
 		var at: Vector2 = e.body.position
-		var amount: float = p.raw * .70
+		var amount: float = p.raw * CATALOG.param("pierce","ratio",level)
 		var actual: float = q.path_hit(p.host,p.serial,e,amount,"pierce")
 		if actual <= 0:
 			continue
@@ -713,12 +733,12 @@ func needle_outbound(q,s: Dictionary,start: Vector2,end: Vector2) -> void:
 func _jump(q,p: Dictionary,at: Vector2,raw: float,branch: bool) -> bool:
 	var level := _rank(q,p,"bounce")
 	var r := _routes(q,p)
-	if level == 0 or r.jump >= level * 2 or q.wave(p.serial).get("solo",false):
+	if level == 0 or r.jump >= int(CATALOG.param("bounce","count",level)) or q.wave(p.serial).get("solo",false):
 		return false
 	if not branch and r.jump > 0 and not p.get("chaining",false):
 		return false
 	var next := []
-	var last: bool = r.jump + 1 == level * 2
+	var last: bool = r.jump + 1 == int(CATALOG.param("bounce","count",level))
 	for e in q._near(at,4.0 * U):
 		var id: int = e.body.get_instance_id()
 		if r.jumped.has(id) or not _can_reach(q,at,e.body.position):
@@ -730,7 +750,7 @@ func _jump(q,p: Dictionary,at: Vector2,raw: float,branch: bool) -> bool:
 	if next.is_empty():
 		return false
 	r.jump += 1
-	var amount: float = raw * [0,.55,.60,.65][level] / next.size()
+	var amount: float = raw * CATALOG.param("bounce","ratio",level) / next.size()
 	for i in next.size():
 		var e: Dictionary = next[i]
 		_fly(q,p,"bounce",at,e.body.position,amount,{"target":e,"branch":branch,"base":raw,
@@ -822,7 +842,7 @@ func _return_leg(q,p: Dictionary,at: Vector2,points: Array) -> void:
 			goal = point
 			break
 	var base: float = p.raw * (.6 if p.host == "sk_wash_bottle" else 1.0)
-	_fly(q,p,"reversal",at,_clip(q,at,goal),base * [0,.60,.75,.90][level],{"points":points})
+	_fly(q,p,"reversal",at,_clip(q,at,goal),base * CATALOG.param("reversal","ratio",level),{"points":points})
 	q.trigger(p.host,"reversal",p.serial)
 
 func _return_sweep(q,p: Dictionary,a: Vector2,b: Vector2,amount: float) -> void:
@@ -899,14 +919,14 @@ func _burst(q,p: Dictionary,e: Dictionary,at: Vector2,raw: float,source: String,
 	elif r.centers.has(id):
 		return
 	r.centers.append(id)
-	var radius: float = U * BURST_RADII[level] * (1.0 + .1 * mini(4,hop))
+	var radius: float = U * CATALOG.param("burst","radius",level) * (1.0 + .1 * mini(4,hop))
 	# The first blast moves to the return. Its original damage does not inherit the return penalty.
 	if count == 0 and reverse:
 		raw = float(p.get("opening",raw))
 	var opening := (count == 0 and not before_main) or reserved_main
 	if before_main:
 		r.early_pierce = true
-	var damage: float = raw * [0,.45,.60,.75][level] * (1.0 if opening else .5)
+	var damage: float = raw * CATALOG.param("burst","ratio",level) * (1.0 if opening else .5)
 	if opening:
 		if reverse:
 			damage *= 1.4
@@ -978,7 +998,7 @@ func _imbue(q,p: Dictionary,e: Dictionary,raw: float,actual: float) -> void:
 		_take_dye(q,p,e.body.position,e.body.position)
 	p.dyed = true
 	var at: Vector2 = e.body.position
-	var bonus: float = [0,1.0,1.4,1.8][level]
+	var bonus: float = CATALOG.param("imbue","power",level)
 	var dye := String(p.get("dye",""))
 	_fx(q,p,"imbue","impact",at,at,.22,{"dye":dye})
 	q.trigger(p.host,"imbue",p.serial)
@@ -1025,13 +1045,13 @@ func _imbue(q,p: Dictionary,e: Dictionary,raw: float,actual: float) -> void:
 func _ring(q,p: Dictionary) -> void:
 	var life: float = maxf(.22,p.reach / p.speed)
 	var fx := _fx(q,p,"reversal","ring",p.origin,p.origin,life,{"radius":p.reach})
-	q.flights.append({"kind":"ring","p":p,"uid":_uid(q,p,"reversal"),"fx":fx,"radius":p.reach,"end":q.clock + life,"life":life})
+	_start_flight(q, {"kind":"ring","p":p,"uid":_uid(q,p,"reversal"),"fx":fx,"radius":p.reach,"end":q.clock + life,"life":life})
 	q.trigger(p.host,"reversal",p.serial)
 
 func _ring_tick(q,f: Dictionary) -> bool:
 	var p: Dictionary = f.p
 	var radius: float = p.reach * maxf(0.0,(f.end - q.clock) / f.life)
-	var amount: float = p.raw * [0,.6,.75,.90][_rank(q,p,"reversal")]
+	var amount: float = p.raw * CATALOG.param("reversal","ratio",_rank(q,p,"reversal"))
 	for e in q._near(p.origin,f.radius + 8.0):
 		var pos: Vector2 = e.body.position
 		if pos.distance_to(p.origin) < radius or _routes(q,p).returns.has(e.body.get_instance_id()):
@@ -1103,11 +1123,17 @@ func _flight_tick(q,f: Dictionary,dt: float) -> bool:
 	return not done
 
 func tick(q,dt: float) -> void:
-	for id in _etch.keys():
-		if _etch[id].end <= q.clock:
-			_etch.erase(id)
-	var pending := _timers.duplicate()
-	_timers.clear()
+	if not _etch.is_empty():
+		for id in _etch.keys():
+			if _etch[id].end <= q.clock:
+				_etch.erase(id)
+	if _timers.is_empty() and q.flights.is_empty():
+		return
+	# Swap queues before dispatch. New timers wait a tick, but a shot
+	# produced by a due timer still participates in this frame's flight pass.
+	var pending := _timers
+	_timers = _timer_buffer
+	_timer_buffer = pending
 	for t in pending:
 		var p: Dictionary = t.p
 		if not q.casts.has(p.serial):
@@ -1130,10 +1156,13 @@ func tick(q,dt: float) -> void:
 			"drop":
 				if p.last_drop <= q.clock - .199 and not p.has("continued"):
 					_continue_path(q,p,p.turn)
-	var moving: Array = q.flights.duplicate()
-	q.flights.clear()
+	pending.clear()
+	var moving: Array = q.flights
+	q.flights = _flight_buffer
+	_flight_buffer = moving
 	for f in moving:
 		if q.casts.has(f.p.serial) and _flight_tick(q,f,dt):
 			q.flights.append(f)
 		else:
-			f.fx.finished = true
+			_end_flight(q, f)
+	moving.clear()

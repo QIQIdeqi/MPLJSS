@@ -12,6 +12,7 @@ var seen := {}
 var checks := 0
 var failures := 0
 var directory := ""
+var steps_seen := {}
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -44,6 +45,8 @@ func sample_walk() -> PackedVector2Array:
 	var ignore := func(_amount: float, _aim: Vector2) -> bool: return false
 	for i in 110:
 		boss.advance(STEP,field.player,ignore,field.burst,Callable(),sweep)
+		if not boss.body.velocity.is_zero_approx() and boss.art.texture.resource_path.ends_with("/walk.png"):
+			steps_seen[boss.art.frame] = true
 	return trail
 
 func frame(label: String) -> void:
@@ -88,6 +91,31 @@ func check_actor_sizes() -> void:
 		check(m.body.art.scale.is_equal_approx(Vector2.ONE * expected),
 			"hand matches 110% of the live player height: " + m.manor_role)
 
+func check_wave() -> void:
+	var count := {"hoe":0,"glean":0,"whip":0}
+	for m in room.members:
+		count[m.manor_role] += 1
+		check(not m.body.parked and m.body.collision_layer == 4 and m.body.visible, "active pooled hand")
+	check(count == {"hoe":3,"glean":2,"whip":1} and field.enemies.size() == 7, "three farmers, two gleaners, one overseer")
+
+func check_slot_restore(saved: Dictionary) -> void:
+	# Old saves identified hands by role. The current round stays at three.
+	var old := saved.duplicate(true)
+	old.hands.resize(3)
+	for h in old.hands:
+		h.erase("slot")
+	for event in old.events:
+		event.erase("slot")
+	room.restore(old)
+	check(room.members.size() == 3 and room.members[2].body.cast.action == "rally", "legacy wave preserves three surviving roles")
+	room.restore(saved)
+	var second = room.members[4].body
+	room._cast(second,"glean",field.player.position,false)
+	room.restore(room.snapshot())
+	check(room.members[1].body.cast.is_empty() and room.members[4].body.cast.get("action") == "glean", "restore the right gleaner's cast")
+	check(room.members[4].body == second, "restoring reuses its own body")
+	room.restore(saved)
+
 func check_fx_atlas() -> void:
 	var clips := preload("res://scripts/manor/harvest_frames.gd").CLIPS
 	var atlas := load("res://art/manor/harvest_fx.png") as Texture2D
@@ -124,13 +152,22 @@ func run() -> void:
 	await physics_frame
 	await physics_frame
 	var opening_at: Vector2 = boss.body.position
+	check(boss.max_hp == 1600.0 and room._slots.size() == 6, "campaign health and room prewarm")
+	check(room._slots.all(func(s): return s.parked and not s.visible and s.collision_layer == 0), "no contacts before summons")
 	tick(64)
 	check(room.members.is_empty() and not boss.windup_snapshot().is_empty(),"first staff warning precedes all spawns")
 	await frame("01-staff")
 	tick(45)
 	check(boss.body.position == opening_at,"the opening cast stays planted")
-	check(room.members.size() == 3 and field.enemies.size() == 4,"one member of each role")
+	check_wave()
 	check_actor_sizes()
+	var farm_body: CharacterBody2D = room.members[0].body
+	var home := farm_body.position
+	farm_body.position = opening_at + Vector2.RIGHT * 10.0
+	for i in 12:
+		field._enemy_contacts.solve(field, STEP)
+	check(boss.body.position == opening_at and farm_body.position.distance_to(opening_at) >= 43.3, "summons yield without displacing the landlord")
+	farm_body.position = home
 	for m in room.members:
 		check(m.summoned and field.enemies.has(m) and boss.travel_bounds.has_point(m.body.position),"bounded and targetable")
 	await frame("02-summons")
@@ -141,16 +178,18 @@ func run() -> void:
 	var save_state: Dictionary = field.quality_checkpoint_record(field.capture_run()).state
 	# Exercise value serialization and cast rebinding rather than a shallow dictionary copy.
 	var data: Dictionary = bytes_to_var(var_to_bytes(save_state.manor))
+	check_slot_restore(data)
 	var trail := sample_walk()
 	var paused := false
 	for i in range(1,trail.size()):
 		if trail[i] == trail[i-1]:
 			paused = true
 	check(trail.size() == 111 and paused and trail[0] != trail[-1],"walking includes a pause between steps")
+	check(steps_seen.size() == 12, "full 12-frame walk in motion")
 	room.restore(data)
 	check(trail == sample_walk(),"restoring mid-step preserves position, pauses and subsequent choices")
 	room.restore(data)
-	check(room.members.size() == 3 and field.enemies.size() == 4 and room.members[2].body.cast.action == "rally","restore active summon group and windup once")
+	check(room.members.size() == 6 and field.enemies.size() == 7 and room.members[2].body.cast.action == "rally","restore active summon group and windup once")
 	check_actor_sizes()
 	tick(28)
 	check(room.members[0].body.haste > 0.0,"restored rally applies to other hands")
@@ -165,12 +204,12 @@ func run() -> void:
 	tick(120)
 	await frame("04-hands")
 	tick(82)
-	check(room.action == "sweep" and not boss.windup_snapshot().is_empty() and not hits.has(30.0),"sweep warning does no damage")
+	check(room.action == "sweep" and not boss.windup_snapshot().is_empty() and not hits.has(36.0),"sweep warning does no damage")
 	var sweep_at: Vector2 = boss.body.position
 	check(boss.body.velocity == Vector2.ZERO and boss.art.position.y == 0.0,"sweep rests at the real foot position")
 	await frame("05-sweep")
 	tick(30)
-	check(hits.count(30.0) == 1 and boss.body.position == sweep_at,"single sweep hit from the advertised position")
+	check(hits.count(36.0) == 1 and boss.body.position == sweep_at,"single sweep hit from the advertised position")
 	check(hits.has(16.0) and hits.has(14.0) and hits.has(13.0),"hoe, whip and seed each hit at release")
 	check(origins.get(16.0) == "hoe" and origins.get(14.0) == "whip" and origins.get(13.0) == "glean","defensive runes see the attacking hand")
 	await frame("06-impact")
@@ -182,11 +221,11 @@ func run() -> void:
 	var midpoint: Vector2 = line[1].lerp(next[1],0.5)
 	field.player.position = midpoint
 	tick(121)
-	check(not hits.has(18.0),"furrow safe passage")
+	check(not hits.has(23.0),"furrow safe passage")
 	await frame("07-furrow")
 	field.player.position = line[0].lerp(line[1],0.5)
 	tick(4)
-	check(hits.count(18.0) == 1,"one contact with wheat")
+	check(hits.count(23.0) == 1,"one contact with wheat")
 	field.player.position = p
 	tick(44)
 	var before: float = boss.entry.hp
@@ -202,7 +241,7 @@ func run() -> void:
 	await frame("08-recoil")
 	tick(23)
 	check(boss.body.position == recoil_at,"backlash stops the lord until the grain hits")
-	check(is_equal_approx(boss.entry.hp,before - 0.12 * boss.max_hp),"three simultaneous backlashes")
+	check(is_equal_approx(boss.entry.hp,before - 0.12 * boss.max_hp),"six simultaneous backlashes")
 	tick(210)
 	check(room.shield == 0.0 and room.action != "rent","no rent after clearing the field")
 	check(seen.has("claw") and hits.has(11.0),"gleaner changes to close attack")
@@ -217,7 +256,7 @@ func run() -> void:
 	for i in 50:
 		tick(1)
 		evaded = evaded or boss.manor.dodged_sweep
-	check(evaded and hits.count(30.0) == 1,"locked aim allows dodging")
+	check(evaded and hits.count(36.0) == 1,"locked aim allows dodging")
 	check(boss.body.position == sweep_at and boss.aim == sweep_aim,"sweep cannot follow a dodging player")
 	tick(179)
 	check(not boss.spring_charge and room.action != "seal","spring stops next wall")
@@ -232,7 +271,10 @@ func run() -> void:
 	await physics_frame
 	tick(115)
 	var remote_at: Vector2 = boss.body.position
-	check(room.members.size() == 3 and field._rift_arena.has_point(room.members[1].body.position),"remote chamber uses its own coordinates")
+	check_wave()
+	check(boss.max_hp == 360.0 + 45.0 * field.level and field._rift_arena.has_point(room.members[1].body.position),"remote chamber health and coordinates")
+	var first_wave: Array = room.members.duplicate()
+	var first_life: int = first_wave[0].body.life_id
 	check_actor_sizes()
 	await frame("09-wilds")
 	tick(537)
@@ -250,8 +292,9 @@ func run() -> void:
 	before = boss.entry.hp
 	field.damage_enemy(room.members[0],10000.0)
 	tick(35)
-	check(is_equal_approx(boss.entry.hp, before - 0.04 * boss.max_hp),"a last-second kill still reaches the palm after rent")
-	check(room.members.is_empty() and is_equal_approx(room.shield,0.05 * boss.max_hp),"rent rechecks survivors at release")
+	check(is_equal_approx(boss.entry.hp, before - 0.02 * boss.max_hp),"a last-second kill still reaches the palm after rent")
+	check(room.members.is_empty() and is_equal_approx(room.shield,0.125 * boss.max_hp),"rent rechecks survivors at release")
+	check(first_wave[1].hp == 0 and first_wave[1].body.parked and not first_wave[1].body.visible, "recalled hands retire from play")
 	await frame("12-ward")
 	var ward_at: Vector2 = boss.body.position
 	tick(65)
@@ -263,7 +306,9 @@ func run() -> void:
 	field.damage_enemy(boss.entry,ward * 0.5 + 1.0)
 	check(is_equal_approx(boss.entry.hp,before - 1.0) and room.shield == 0.0,"ward overflow goes to HP")
 	tick(240)
-	check(room.members.size() == 3,"next round does not stack extra summons")
+	check_wave()
+	check(room.members[0].body == first_wave[0].body and room.members[0].body.life_id > first_life, "second wave reuses bodies with fresh lives")
+	check(field.damage_enemy(first_wave[0],9999) == 0.0 and room.members[0].hp == room.members[0].max_hp, "stale references cannot hurt the new wave")
 	field._leave_chamber()
 	check(room.state.events.is_empty() and room.members.is_empty() and not is_instance_valid(field.boss),"retreat clears actors and projectiles")
 	await process_frame

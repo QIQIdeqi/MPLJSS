@@ -39,6 +39,7 @@ func run() -> void:
 	field.crit_chance = 0.0
 	for family in ["star","tide","crystal","aether"]:
 		test_full_screen(family)
+		test_arrival(family)
 	test_marks()
 	test_heal_receipts()
 	test_hold()
@@ -50,7 +51,7 @@ func run() -> void:
 func test_full_screen(family: String) -> void:
 	prepare(family)
 	var battle = field.quality_battle
-	var budget := float(battle.recipe.budget)
+	var budget := float(battle.recipe.budget)*1.5
 	var targets: Array = field.enemies.duplicate()
 	field.enemies.append(targets[2])
 	var survivors := FUSION.visible_enemies(field)
@@ -80,10 +81,32 @@ func test_full_screen(family: String) -> void:
 		"crystal": verify(is_equal_approx(crystal.remaining,3.0),"refresh existing single guard to base lifetime")
 		"aether": verify(is_equal_approx(field.hp-1.0,minf(budget*2.5*0.08,field.max_health()*0.20)),"return life from actual damage only")
 
+func test_arrival(family: String) -> void:
+	prepare(family)
+	var b = field.quality_battle
+	var targets: Array = field.enemies.duplicate()
+	field.enemies.clear()
+	b.advance(19.9,false)
+	verify(is_equal_approx(b.elapsed,19.9) and b.beat==0,family+" charges in an empty room")
+	var fresh: Dictionary = targets[0]
+	fresh.spawn_grace_left = 0.6
+	fresh.spawn_grace_frame = Engine.get_physics_frames()
+	field.enemies.append(fresh)
+	field.enemies.append(targets[3])
+	field.enemies.append(targets[4])
+	verify(not FUSION.living(fresh) and FUSION.visible_enemies(field)==[fresh],family+" only pure resonance sees the fresh target")
+	b.advance(0.1,true)
+	verify(b.beat==1 and is_equal_approx(500.0-fresh.hp,b.last.budget*1.5),family+" hits a spawn on the exact release frame")
+	verify(fresh.get("spawn_grace_left",0.0)==0.6 and targets[3].hp==500 and targets[4].hp==500,family+" leaves spawn protection, immune and offscreen targets intact")
+	b.advance(0.1,true)
+	verify(field.build_hits==1,family+" newborn is hit once")
+	field.enemies.assign(targets)
+
 func test_marks() -> void:
 	prepare("star")
 	var b = field.quality_battle
-	var base := float(b.recipe.budget)
+	var base := float(b.recipe.budget)*1.5
+	var mark := DATA.STARFIRE_MARK_DAMAGE*1.5
 	var targets: Array = field.enemies.duplicate()
 	targets[0].family_fire_mark = true
 	targets[0].hp = 1.0
@@ -95,8 +118,8 @@ func test_marks() -> void:
 	b.advance(20.0,true)
 	verify(not targets[0].has("family_fire_mark") and not targets[1].has("family_fire_mark") and targets[4].has("family_fire_mark"),"only visible marks consumed, including killed marked enemy")
 	verify(float(targets[0].hp)==0 and field.build_dummy_kills==1,"lethal marked target killed once")
-	verify(is_equal_approx(500.0-float(targets[2].hp),base*0.65+DATA.STARFIRE_MARK_DAMAGE),"overlapping two marks pay at most one nearby explosion")
-	var total := 1.0+base*1.5+2.0*DATA.STARFIRE_MARK_DAMAGE
+	verify(is_equal_approx(500.0-float(targets[2].hp),base*0.65+mark),"overlapping two marks pay at most one nearby explosion")
+	var total := 1.0+base*(0.85+0.65)+2.0*mark
 	verify(is_equal_approx(b.fusion_damage,total) and is_equal_approx(field.build_damage,total),"pre-cleared death mark prevents recursive explosions")
 
 func test_heal_receipts() -> void:
@@ -128,4 +151,4 @@ func test_hold() -> void:
 	var target: Dictionary = field.enemies[0]
 	target.erase("invulnerable")
 	b.advance(0.1,true)
-	verify(b.beat==1 and is_equal_approx(500.0-target.hp,b.recipe.budget) and is_equal_approx(b.elapsed,0.1),"one legal target releases held charge once")
+	verify(b.beat==1 and is_equal_approx(500.0-target.hp,b.last.budget*1.5) and is_equal_approx(b.elapsed,0.1),"one legal target releases held charge once")

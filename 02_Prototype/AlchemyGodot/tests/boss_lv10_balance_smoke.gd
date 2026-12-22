@@ -1,8 +1,8 @@
 extends SceneTree
 const CATALOG := preload("res://levels/catalog.tres")
 const BOSS := preload("res://scripts/boss_arena.gd")
-const HP := [1150.0, 1250.0, 1350.0, 1450.0, 1600.0]
-const IMPACT := [[30.0, 0.0, 0.0], [0.0, 20.0, 13.0], [0.0, 0.0, 21.0],
+const HP := [1600.0, 1250.0, 1350.0, 1450.0, 1600.0]
+const IMPACT := [[36.0, 0.0, 0.0], [0.0, 20.0, 13.0], [0.0, 0.0, 21.0],
 	[32.0, 0.0, 0.0], [34.0, 0.0, 22.0]]
 var checks := 0
 var failures := 0
@@ -72,10 +72,10 @@ func run() -> void:
 					warned = true
 				if registered.has(IMPACT[style][0]):
 					break
-			expect(arena.manor.members.size() == 3 and field.enemies.size() == 4 and arena.manor.members.all(
+			expect(arena.manor.members.size() == 6 and field.enemies.size() == 7 and arena.manor.members.all(
 				func(e): return e.get("summoned", false) and field.enemies.has(e)),
-				"the Lv.10 encounter registers all three summons alongside its boss")
-			expect(warned and registered.has(IMPACT[style][0]), "manor lord warns then lands a 30 damage sweep at close range")
+				"the Lv.10 encounter registers all six summons alongside its boss")
+			expect(warned and registered.has(IMPACT[style][0]), "manor lord warns then lands a 36 damage sweep at close range")
 			expect(arena.shots.is_empty() and arena.zones.is_empty(), "no legacy fan or zone spawns during the summon and sweep")
 		elif IMPACT[style][0] > 0.0:
 			arena.body.position = origin

@@ -123,10 +123,12 @@ func check_relay() -> void:
 	near(taken(),0.22*d,"restore cannot replay opening")
 	stage.enemies[0].invulnerable = true
 	battle.advance(2.0,true)
-	near(battle.window_left,7.7,"invulnerability freezes the clock")
+	near(battle.window_left,5.7,"invulnerability does not freeze the clock")
 	stage.enemies[0].invulnerable = false
 	battle.advance(0.46,true)
-	near(taken(),0.50*d,"silent aid slots still finish relay after resume")
+	near(taken(),0.22*d,"a missed relay never replays upon target return")
+	battle.advance(2.0,true)
+	near(taken(),0.72*d,"the following relay keeps its original schedule")
 	verify(battle.effects.shield > 0.0,"overheal makes shield")
 	layout("tide_32",[Vector2(75,0),Vector2(105,0),Vector2(135,0)])
 	stage.enemies[2].elite = true

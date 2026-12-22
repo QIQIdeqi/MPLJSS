@@ -26,15 +26,15 @@ func setup(host) -> void:
 
 func tick(before: float, now: float) -> void:
 	var strong := bool(h.recipe.get("strong", false))
-	match h.recipe.shape:
-		"32":
+	match h.mode:
+		"relay":
 			for i in (3 if strong else 2):
 				var t := 6.4 if i == 2 else 4.0 * i
 				if before < t and t <= now:
 					_relay(i, false)
 				if before < t + 0.75 and t + 0.75 <= now:
 					_relay(i, true)
-		"311":
+		"domain":
 			var radius := (3.75 if strong else 3.25) * U
 			if not _opened:
 				_opened = true
@@ -47,7 +47,7 @@ func tick(before: float, now: float) -> void:
 					_pulse(i, radius, strong)
 					cursor = t
 			_advance_currents(now - cursor)
-		"221":
+		"joint":
 			for i in 2:
 				var t := 4.0 * i
 				if before < t and t <= now:

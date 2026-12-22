@@ -48,12 +48,12 @@ func advance(h,dt: float) -> void:
 		if item.left > 0.00001:
 			continue
 		var enemies: Array = h.enemies()
-		if enemies.is_empty():
-			continue
 		var at: Vector2 = positions.get(item.serial,h.field.player.position)
-		var enemy: Dictionary = h.nearest(at,enemies)
 		positions.erase(item.serial)
 		pending.remove_at(i)
+		if enemies.is_empty():
+			continue
+		var enemy: Dictionary = h.nearest(at,enemies)
 		var focus: Vector2 = enemy.body.position
 		if h.field.has_method("play_skill_fx"):
 			h.field.play_skill_fx({"skill_id":"resonance_mixed_fx","event":"reaction_arrival",

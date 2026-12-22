@@ -3,6 +3,12 @@ extends "res://scripts/expedition_lab/field_lab.gd"
 ## Legacy Field's is_infinite_field() remains false; this independent entry
 ## owns its own deterministic scenery, world events and physical boundaries.
 const WILDS_CURVE := preload("res://scripts/expedition_rebuild/pressure_v5.gd")
+const ROUTE_HINTS := preload("res://scripts/expedition_rebuild/route_hints_v5.gd")
+const ROUTE_VERSION := 1
+var route_flow_enabled := true
+var route_sites_enabled := true
+var route_cue: Dictionary = {}
+var route_hints := ROUTE_HINTS.new()
 const V5_SCENE := "res://scenes/expedition_rebuild/greyford_wilds.tscn"
 const V5_CHUNK := preload("res://scripts/expedition_rebuild/terrain_chunk_v5.gd")
 const V5_ENCOUNTERS := preload("res://scripts/expedition_rebuild/chunk_encounters_v5.gd")
@@ -15,6 +21,8 @@ const ROUTE_GRID := preload("res://scripts/expedition_rebuild/route_grid_v5.gd")
 const ROUTE_REFRESH_MIN := 8
 const ROUTES_PER_TICK := 6
 const ROUTE_STEP := 32.0
+const WALK_SAMPLE := 8.0
+const WALK_BATCH := 8
 const WILDS_DROP_LIFETIME := 30.0
 const WILDS_DROP_RESTORE_PER_TICK := 12
 const WORLD_SPAN := 2688.0
@@ -65,6 +73,7 @@ var _stream_frame := -1
 var _nav_tick := 0
 var _nav_frame := -1
 var _nav_budget := ROUTES_PER_TICK
+var _walk_probes := _make_walk_probes()
 
 class ChunkJob extends RefCounted:
 	var payload: Dictionary
@@ -73,8 +82,8 @@ class ChunkJob extends RefCounted:
 	var routes: Dictionary
 	var paint_data: Dictionary
 
-	func compute(seed_: int, key: Vector2i, art_unit: float, region: StringName = &"") -> void:
-		payload = V5_CHUNK.generate(seed_, key, false, region)
+	func compute(seed_: int, key: Vector2i, art_unit: float, region: StringName = &"", route_sites := true) -> void:
+		payload = V5_CHUNK.generate(seed_, key, false, region, route_sites)
 		if payload.is_empty():
 			return
 		var space := V5_SPACE.new()
@@ -130,8 +139,19 @@ func _ready() -> void:
 		world_events.set_chunk_sites(key,chunks[key].get("sites",[]))
 		encounter.add_chunk(key,chunks[key],boss_gates.get(key,{}))
 	_restore_quality_location()
+	if route_flow_enabled:
+		var outdoor: Dictionary = incoming_run.get("outdoor_flow", {})
+		encounter.flow.restore(outdoor.get("waves", {}))
+		route_hints.setup(self, outdoor.get("hints", {}))
 	_refresh_location()
 	_world_terrain.call_deferred()
+
+func capture_run() -> Dictionary:
+	var state := super.capture_run()
+	if route_flow_enabled and encounter != null:
+		state.outdoor_flow = {"version":ROUTE_VERSION, "route_sites":route_sites_enabled,
+			"waves":encounter.flow.snapshot(), "hints":route_hints.snapshot()}
+	return state
 
 func quality_checkpoint_record(state: Dictionary) -> Dictionary:
 	var checkpoint := super.quality_checkpoint_record(state)
@@ -165,6 +185,12 @@ func profile_path() -> String:
 	return save_path if from_village_selection and not OS.get_cmdline_user_args().has("--migration-test") else ""
 
 func generate_field(_boss_stage: bool, seed_value: int) -> bool:
+	# Pin both streamed and synchronous chunks to the layout that owns the save.
+	var outdoor: Dictionary = incoming_run.get("outdoor_flow", {})
+	if incoming_run.has("resume_position") or incoming_run.has("world_events") or incoming_run.has("quick_alchemy_position"):
+		route_flow_enabled = int(outdoor.get("version", 0)) == ROUTE_VERSION
+	var story_start := level_id == &"greyford_01" and save.has_section_key("trial", "starter") and not town_done(&"c01_cleared")
+	route_sites_enabled = route_flow_enabled and bool(outdoor.get("route_sites", route_sites_enabled and not story_start))
 	# Shared HD renderer reads visual parameters from a preset. The
 	# selectable scene owns walkable geometry, but supplies this palette
 	# fallback for art/camera only; it doesn't generate legacy chunks.
@@ -264,7 +290,7 @@ func _chunk_bounds(key: Vector2i) -> Rect2:
 func _load_chunk(key: Vector2i, generated: Dictionary = {}, prepared: ChunkJob = null) -> Dictionary:
 	if chunks.has(key):
 		return chunks[key]
-	var chunk := generated if not generated.is_empty() else V5_CHUNK.generate(terrain_seed,key,false,campaign_region())
+	var chunk := generated if not generated.is_empty() else V5_CHUNK.generate(terrain_seed,key,false,campaign_region(),route_sites_enabled)
 	if chunk.is_empty():
 		return {}
 	var grid = V5_SPACE.new()
@@ -561,7 +587,7 @@ func _start_terrain_jobs(prepare: Array[Vector2i]) -> void:
 		if chunks.has(key) or _prepared_chunks.has(key) or _terrain_jobs.has(key):
 			continue
 		var job := ChunkJob.new()
-		var id := WorkerThreadPool.add_task(job.compute.bind(terrain_seed, key, _art_unit if is_instance_valid(_source_host) else 0.0, campaign_region()), false, "Wilds terrain prefetch")
+		var id := WorkerThreadPool.add_task(job.compute.bind(terrain_seed, key, _art_unit if is_instance_valid(_source_host) else 0.0, campaign_region(), route_sites_enabled), false, "Wilds terrain prefetch")
 		_terrain_jobs[key] = {"job": job, "id": id}
 
 
@@ -864,24 +890,61 @@ func _physics_process(delta: float) -> void:
 			if needs_stream:
 				_stream_requested = true
 				_stream.call_deferred()
-		if world_events:
+		# V5 ticks events before the common combat clock. An unfinished event
+		# must not grant its reward after the field time limit.
+		if world_events and not (level_id == &"greyford_01" and preload("res://scripts/run/greyford_timeout.gd").due(run_time, delta)):
 			world_events.tick(delta)
 	elif startup_complete and not ended and not arena_gate.is_empty() and not _stream_requested:
 		if not _arena_outdoor_suspended or not _terrain_jobs.is_empty() or not _route_jobs.is_empty() or not _prepared_chunks.is_empty():
 			_stream_requested = true
 			_stream.call_deferred()
 	super._physics_process(delta)
+	if route_flow_enabled and startup_complete:
+		route_cue = route_hints.tick(self, delta)
+
+func _ordinary_orb_pull() -> float:
+	return 64.0 if route_flow_enabled and arena_gate.is_empty() and encounter.flow.collect_xp() else 0.0
+
+func _route_event_changed(active: bool, success := false) -> void:
+	if not route_flow_enabled:
+		return
+	route_cue.clear()
+	if active:
+		encounter.flow.begin_event()
+	else:
+		encounter.flow.finish_event(success)
+
+func present_level_gain(points_gained: int = 1) -> void:
+	if route_flow_enabled:
+		route_cue.clear()
+		route_hints.hold(1.0)
+	super.present_level_gain(points_gained)
 
 func _advance_ordinary_spawns(delta: float) -> void:
 	if not arena_gate.is_empty():
 		return
+	if route_flow_enabled and encounter.flow.sweep.activate_if_due(run_time):
+		_queue_quality_checkpoint()
 	_advance_timed_elite(delta)
 	encounter.advance(delta)
 	var slots := WILDS_CURVE.ordinary_attacks(level)
+	if route_flow_enabled:
+		slots = encounter.flow.attack_slots(slots, level_id)
+		var pace: float = encounter.flow.chase_scale()
+		for member: Dictionary in encounter.owned_enemies:
+			if member.has("ambient_batch") or member.has("pursuit_until"):
+				# Off-screen arrivals must outrun the hero even if their roll
+				# lands in the trough. chase_speed still brakes at close range.
+				member.body.wave_pace = 1.0 if member.body.pursuing else pace
 	_refresh_ordinary_attack_budget(slots.x,slots.y)
 
 func _spawn_timed_elite(roller: RandomNumberGenerator) -> Dictionary:
 	return encounter.spawn_timed_elite(roller)
+
+func _set_timed_elite_health(entry: Dictionary) -> void:
+	super._set_timed_elite_health(entry)
+	if route_flow_enabled:
+		encounter.flow.sweep.apply_elite_at_birth(entry)
 
 func skill_damage_multiplier() -> float:
 	return WILDS_CURVE.skill_damage_scale(level) * talent_run.attack_scale()
@@ -900,12 +963,24 @@ func add_enemy_at(row: ENEMY_ROW, at: Vector2, hp_scale := 1.0, ordinary_spawn :
 	entry.max_hp=entry.hp
 	var body: FIELD_ENEMY = entry.body
 	body.configure_difficulty(body.damage_multiplier*WILDS_CURVE.ordinary_attack_scale(level),body.speed_multiplier)
-	apply_wilds_event_terrain(entry)
+	if route_flow_enabled and encounter.flow.spawn_batch >= 0:
+		encounter.flow.apply_ambient(entry, chunk_at(at), level)
+	elif route_flow_enabled and encounter.flow.spawning_pursuit:
+		# The opposite screen edge may already lie on higher-level terrain.
+		var scale: Vector3 = encounter.flow.multipliers(encounter.flow.pursuit.home, level, 1)
+		entry.hp *= scale.x
+		entry.max_hp = entry.hp
+		encounter.flow.sweep.apply_at_birth(entry)
+		entry.wilds_terrain_level = terrain_level_for(encounter.flow.pursuit.home)
+		body.configure_difficulty(body.damage_multiplier * scale.y, body.speed_multiplier)
+		body.pursuing = true
+	else:
+		apply_wilds_event_terrain(entry)
 	return entry
 
 func _update_hint() -> void:
 	if is_instance_valid(hint):
-		hint.text = "沿地貌探索首领门 · 世界事件可绕过"
+		hint.text = "" if route_flow_enabled else "沿地貌探索首领门 · 世界事件可绕过"
 
 func update_field_hint() -> void:
 	if is_instance_valid(boss):
@@ -913,33 +988,77 @@ func update_field_hint() -> void:
 	else:
 		_update_hint()
 
+static func _make_walk_probes() -> PackedVector2Array:
+	var probes := PackedVector2Array()
+	for i in 8:
+		probes.append(Vector2.from_angle(TAU * float(i) / 8.0))
+	return probes
+
+
+# A fully open rectangle proves all footprint probes in it pass. Treat any
+# blocked tile, unloaded chunk or seam as inconclusive and use the old probes.
+# Read the active mask directly so retiring/replacing a chunk needs no cache.
+func _walk_box_open(a: Vector2, b: Vector2, radius: float) -> bool:
+	var pad := Vector2.ONE * maxf(radius, 0.0)
+	var lo := a.min(b) - pad
+	var hi := a.max(b) + pad
+	var key := chunk_at(lo)
+	if key != chunk_at(hi):
+		return false
+	var space: V5_SPACE = _chunk_space.get(key)
+	if space == null:
+		return false
+	var first := space.point_cell(lo)
+	var last := space.point_cell(hi)
+	var width := space.dims.x
+	if first.x < 0 or first.y < 0 or last.x >= width or last.y >= space.dims.y:
+		return false
+	var cells := space.cells
+	for y in range(first.y, last.y + 1):
+		var base := y * width
+		for x in range(first.x, last.x + 1):
+			if cells[base + x] == 0:
+				return false
+	return true
+
+
 func lab_can_walk(p: Vector2, radius: float=0.0) -> bool:
 	if not p.is_finite():
 		return false
 	if not arena_gate.is_empty():
 		return _rift_arena.grow(-radius).has_point(p)
+	if radius <= 0.01:
+		return _point_open(p)
+	if _walk_box_open(p, p, radius):
+		return true
 	if not _point_open(p):
 		return false
-	if radius>0.01:
-		for i in 8:
-			if not _point_open(p+Vector2.from_angle(TAU*float(i)/8.0)*radius):
-				return false
+	for dir in _walk_probes:
+		if not _point_open(p + dir * radius):
+			return false
 	return true
 
 func _point_open(p: Vector2) -> bool:
-	var key := chunk_at(p)
-	return _chunk_space.has(key) and _chunk_space[key].contains(p)
+	var space: V5_SPACE = _chunk_space.get(chunk_at(p))
+	return space != null and space.contains(p)
 
 func _clip_line(a: Vector2,b: Vector2,r: float) -> Vector2:
 	if not b.is_finite():
 		return a
 	var reachable := a
-	var steps := maxi(1,ceili(a.distance_to(b)/8.0))
-	for i in range(1,steps+1):
-		var p := a.lerp(b,float(i)/float(steps))
-		if not lab_can_walk(p,r):
-			break
-		reachable=p
+	var steps := maxi(1, ceili(a.distance_to(b) / WALK_SAMPLE))
+	var outdoor := arena_gate.is_empty()
+	for start in range(1, steps + 1, WALK_BATCH):
+		var last := mini(start + WALK_BATCH - 1, steps)
+		var end := a.lerp(b, float(last) / steps)
+		if outdoor and last > start and _walk_box_open(reachable, end, r):
+			reachable = end
+			continue
+		for i in range(start, last + 1):
+			var p := a.lerp(b, float(i) / steps)
+			if not lab_can_walk(p, r):
+				return reachable
+			reachable = p
 	return reachable
 
 func _combo_ground_clear(at: Vector2) -> bool:
@@ -996,19 +1115,14 @@ func _terrain_enemy_goal(entry: Dictionary, target: Vector2) -> Vector2:
 		_tick_route_budget()
 	var body: FIELD_ENEMY = entry.body
 	var from := body.position
-	if entry.has("wilds_disengaged_at") and body.state == FIELD_ENEMY.State.CHASE:
-		return from
 	if body.state != FIELD_ENEMY.State.CHASE or not target.is_finite():
 		return target
 	var foot_radius := float(entry.get("event_foot_radius", 8.0))
-	var territory := V5_EVENTS.pursuit_area(entry)
-	if territory.has_area() and not territory.has_point(target):
-		target = territory.get_center()
 	var key := chunk_at(from)
 	var target_key := chunk_at(target)
-	var route: Dictionary = entry.get("wilds_route", {})
-	if route.is_empty() or route.key != key or route.target_key != target_key or route.radius != foot_radius:
-		route = {"key":key, "target_key":target_key, "radius":foot_radius,
+	var route: Dictionary = entry.wilds_route if entry.has("wilds_route") else {}
+	if route.get("life_id", -1) != body.life_id or route.key != key or route.target_key != target_key or route.radius != foot_radius:
+		route = {"life_id":body.life_id, "key":key, "target_key":target_key, "radius":foot_radius,
 			"next":_nav_tick + posmod(body.get_instance_id(), ROUTES_PER_TICK),
 			"waypoint":Vector2.INF, "direct":false, "last":_nav_tick}
 		entry.wilds_route = route
@@ -1016,10 +1130,15 @@ func _terrain_enemy_goal(entry: Dictionary, target: Vector2) -> Vector2:
 	var waypoint: Vector2 = target if route.direct else route.waypoint
 	# Between re-plans a *local* safety sample stays current. Chasing an open
 	# target still steers towards its current position at the normal tick rate.
+	var distance_sq := from.distance_squared_to(waypoint)
 	var got_step := false
-	if waypoint.is_finite() and from.distance_squared_to(waypoint) > 8.0 ** 2:
-		got_step = _route_short_step(from, waypoint, foot_radius).distance_squared_to(from) > 1.0
-	var waypoint_consumed := waypoint.is_finite() and not got_step and from.distance_squared_to(waypoint) <= 16.0 ** 2
+	if waypoint.is_finite() and distance_sq > WALK_SAMPLE * WALK_SAMPLE:
+		# A short clip advances by >1px iff its first sample clears. If any
+		# later sample fails the old clip already returned at least this step.
+		var tip := from.move_toward(waypoint, ROUTE_STEP)
+		var steps := maxi(1, ceili(from.distance_to(tip) / WALK_SAMPLE))
+		got_step = lab_can_walk(from.lerp(tip, 1.0 / steps), foot_radius)
+	var waypoint_consumed := not got_step and distance_sq <= 16.0 ** 2
 	var crowded := enemies.size() > ROUTES_PER_TICK * ROUTE_REFRESH_MIN
 	if _nav_budget > 0 and (_nav_tick >= int(route.next) or (not crowded and waypoint_consumed and _nav_tick >= int(route.last) + 3)):
 		_nav_budget -= 1
@@ -1112,7 +1231,7 @@ func _enter_chamber(gate: Dictionary) -> void:
 	boss.travel_bounds=_rift_arena.grow(-36.0)
 	boss.body.position=arena_at-Vector2(0,105)
 	boss.target=player.position
-	boss.max_hp=240+float(level)*30.0
+	boss.max_hp=boss.MANOR.wilds_health(level)
 	boss.entry.hp=boss.max_hp
 	boss.entry.max_hp=boss.max_hp
 	enemies.append(boss.entry)
@@ -1185,7 +1304,21 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 		# Terrain and surviving reinforcements can stack with elite attack, but
 		# a healthy player must still get one chance to react.
 		amount=minf(amount,max_health()*.82)
-	return super.hurt(amount,knock_direction,source)
+	var previous := hp
+	var damaged := super.hurt(amount,knock_direction,source)
+	if route_flow_enabled and arena_gate.is_empty() and hp < previous:
+		encounter.flow.record_hit()
+		route_hints.hold(0.6)
+		route_cue.clear()
+	return damaged
+
+
+func _sample_ambient_hit(entry: Dictionary, damage: float) -> void:
+	if route_flow_enabled and arena_gate.is_empty() and not encounter.flow.blocked():
+		# In an empty loadout the ten-socket bolt is the actual build.
+		var incidental: bool = entry.get("_qr_source", "") == "magic_bolt" and quality_battle != null and not quality_battle.active.is_empty()
+		if encounter.flow.sweep.hit(entry, damage, run_time, incidental):
+			_queue_quality_checkpoint()
 
 
 func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:

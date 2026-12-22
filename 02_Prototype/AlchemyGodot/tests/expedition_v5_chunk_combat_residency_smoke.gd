@@ -1,5 +1,5 @@
 extends SceneTree
-## Actual Wilds scene: seam combat continuity, then safe disengagement.
+## Actual Wilds scene: chase across a seam, permanently retire on exit.
 const WILDS := "res://scenes/levels/greyford_wilds.tscn"
 const ENEMY := preload("res://scripts/field_enemy.gd")
 const HOME := Vector2i.ZERO
@@ -45,6 +45,9 @@ func run() -> void:
 	var old_side := seam - Vector2(20, 0)
 	var new_side := seam + Vector2(20, 0)
 	field.player.position = old_side
+	field.camera.make_current()
+	field.update_camera(0.0)
+	field.camera.force_update_scroll()
 	enc.sync_active_chunk(HOME)
 	var old_pulse: Dictionary = enc._groups[enc._pulse_ids[HOME]]
 	var ambient: Dictionary = enc._spawn(old_pulse, old_side, ENEMY.Kind.SKELETON, false, false, 0)
@@ -52,7 +55,11 @@ func run() -> void:
 	var authored: Dictionary = enc._groups[authored_id]
 	authored.state = "active"
 	authored.alive = 1
-	var survivor: Dictionary = enc._spawn(authored, authored.center, ENEMY.Kind.SKELETON, false, false, 0)
+	var survivor: Dictionary = enc._spawn(authored, old_side, ENEMY.Kind.SKELETON, false, false, 0)
+	# A visible mob far outside its original camp must face the player.
+	survivor.expedition_area = Rect2(new_side - Vector2(1250,50),Vector2(100,100))
+	var goal: Vector2 = field._terrain_enemy_goal(survivor,new_side)
+	check(goal.x > old_side.x, "the next step goes toward player, not to the old camp")
 	survivor.hp = 3.25
 	var other: Dictionary = field.add_enemy_at(field.enemy_config.row_for_kind(ENEMY.Kind.SPIDER), old_side)
 	field.fire_stone(field.actors.to_global(old_side), Vector2.RIGHT, ENEMY.Kind.SPIDER, 1.0, other.body)
@@ -75,59 +82,47 @@ func run() -> void:
 	ambient.body.begin_windup(field.player.global_position)
 	other.body.begin_windup(field.player.global_position)
 	field.player.position = distant
-	other.body.remaining = .02
-	enc.advance(.50)
-	other.body.advance(.03, field.player.global_position, field.hurt.bind(other.body), field.fire_stone.bind(other.body))
-	check(other.body.state == ENEMY.State.STRIKE and field.web_shots.size() == 2 and field.web_shots[1].stone,
-		"outgoing bird still commits its actual attack and emits its stone")
-	other.body.advance(other.body.remaining + .02, field.player.global_position,
-		field.hurt.bind(other.body), field.fire_stone.bind(other.body))
-	check(other.body.state == ENEMY.State.RECOVER, "the same attack reaches its real recovery state")
-
-	enc.advance(.50)
-	check(field.enemies.has(ambient) and field.enemies.has(other),
-		"windup and recovery are preserved even after leaving pursuit range")
-	check(not field.enemies.has(survivor) and survivor.body.is_queued_for_deletion() and authored.state == "active",
-		"authored survivor leaves only after losing the player, without marking pack cleared")
-	ambient.body.interrupt_windup(ambient.body.attack_token, .01)
-	ambient.body.advance(.02, field.player.global_position, field.hurt.bind(ambient.body), Callable())
-	other.body.advance(other.body.remaining + .02, field.player.global_position,
-		field.hurt.bind(other.body), field.fire_stone.bind(other.body))
-	enc.advance(.1)
-	check(field.enemies.has(ambient) and ambient.has("wilds_disengaged_at"),
-		"finished attacks transition into a short disengage grace")
-	field.player.position = new_side
-	enc.advance(.1)
-	check(field.enemies.has(ambient) and not ambient.has("wilds_disengaged_at"),
-		"returning during the grace window resumes the chase")
-	field.player.position = distant
-	enc.advance(.1)
-	enc.advance(.5)
-	check(not field.enemies.has(ambient) and not field.enemies.has(other),
-		"only now-finished, distant actors are retired")
-	check(field.xp == xp_before and field.kills == kills_before and field.pickups.size() == pickups_before
-		and field.material_drops.size() == drops_before, "unloading neither awards a kill nor produces a reward")
-	field.player.position = old_side
+	field.update_camera(0.0)
+	field.camera.force_update_scroll()
 	enc.advance(1.0/60.0)
-	var resumed := residents(enc, authored_id)
-	check(resumed.size() == 1 and is_equal_approx(resumed[0].hp, 3.25) and authored.alive == 1,
-		"return restores exactly the wounded survivor, not a fresh wave")
+	check(not field.enemies.has(ambient) and not field.enemies.has(other) and not field.enemies.has(survivor),
+		"offscreen windups and authored units retire immediately")
+	check([ambient,other,survivor].all(func(m): return m.body.parked and not m.body.visible and m.body.collision_layer == 0 and m.body.collision_mask == 0 and not m.body.can_process()),
+		"old actors cannot finish attacks or walk home")
+	check(field.web_shots.size() == 1, "already released stone stays in flight")
+	check(authored.alive == 0 and authored.state != "active" and not enc._sleeping_members.has(HOME),
+		"despawn leaves no sleeping camp or stuck elite slot")
+	check(field.xp == xp_before and field.kills == kills_before and field.pickups.size() == pickups_before
+		and field.material_drops.size() == drops_before, "leaving screen grants no rewards")
+	field.player.position = old_side
+	field.update_camera(0.0)
+	field.camera.force_update_scroll()
+	enc.advance(1.0/60.0)
+	check(residents(enc,authored_id).is_empty(), "crossing back never revives the old actor")
 	field.player.position = distant
-	enc.advance(.1)
-	enc.advance(.5)
 	field._retire_chunk(HOME)
 	field._load_chunk(HOME)
-	check(residents(enc, authored_id).is_empty(), "geometry prefetch alone cannot respawn off-chunk combat")
 	field.player.position = old_side
 	enc.advance(1.0/60.0)
-	resumed = residents(enc, authored_id)
-	check(resumed.size() == 1 and is_equal_approx(resumed[0].hp, 3.25),
-		"retire/reload keeps the defeated/remaining split and wounded HP")
+	check(residents(enc, authored_id).is_empty(), "no restoration from sleeping group on reload")
 
 	var rt = field.world_events
 	field.player.position = home.sites[0].position
 	rt.tick(0.0)
 	check(rt.interact() and rt.state == rt.State.ACTIVE and not rt.mobs().is_empty(), "real F launches a World Event group")
+	field.update_camera(0.0)
+	field.camera.force_update_scroll()
+	var target: Dictionary = rt.mobs()[0]
+	target.body.position = field.player.position
+	target.hp = 2.25
+	var role: String = target.event_role
+	var quota: int = rt.mobs(role).size()
+	enc._cull_outside_view(HOME)
+	target.body.position = distant
+	enc._cull_outside_view(HOME)
+	check(not field.enemies.has(target) and target.body.parked and not target.body.visible and not target.body.can_process(), "offscreen event actor is retired")
+	check(rt.mobs(role).size() == quota and rt.mobs(role).any(func(m): return m.hp == 2.25 and m.has("spawn_grace_left"))
+		and rt.kill_count == 0 and rt.state == rt.State.ACTIVE, "an event keeps its remaining HP and kill requirement")
 	var event_mobs: Array = rt.mobs()
 	var old_id: String = rt._current.id
 	enc.sync_active_chunk(EAST)

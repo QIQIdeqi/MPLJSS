@@ -10,8 +10,8 @@ config_version=5
 
 [application]
 
-config/name="冒牌炼金术士 · 无垠五境 V0.2.18"
-config/version="0.2.18"
+config/name="冒牌炼金术士 · 无垠五境 V0.2.19"
+config/version="0.2.19"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/冒牌炼金术士 · 雾痕追踪 V0.2.10"
 run/main_scene="res://scenes/menu.tscn"

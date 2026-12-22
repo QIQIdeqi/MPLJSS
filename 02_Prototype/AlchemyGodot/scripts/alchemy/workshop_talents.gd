@@ -1,6 +1,7 @@
 extends RefCounted
 ## Village talent ledger. Mutations called during brewing, entry and settlement
 ## belong to the caller's existing save transaction.
+const CHART := preload("res://data/talents/star_chart.gd")
 const SECTION := "star_workshop"
 const PRIMARY := ["fire_powder", "dew", "earth_core", "magic_shard"]
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
@@ -52,8 +53,8 @@ static func ensure_offers(profile) -> void:
 	for id in SKILLS.ids():
 		if not profile.has_crafted_skill(id) or not profile.has_materials(_cost(id)):
 			continue
-		var rate := int(_forge().recipe(id).rate) + 5 * int(talents.get("w1",0))
-		if hot and rate < 95 and int(pity.get(id,0)) < 3:
+		var rate := int(_forge().recipe(id).rate) + int(CHART.TABLE.by_id.w1.params.step) * int(talents.get("w1",0))
+		if hot and rate < CHART.TABLE.by_id.w1.params.limit and int(pity.get(id,0)) < 3:
 			preferred.append(id)
 		elif bounty:
 			other.append(id)
@@ -62,10 +63,10 @@ static func ensure_offers(profile) -> void:
 	var offers: Array = []
 	var boosted: Array = []
 	for pool: Array in [preferred, other]:
-		while not pool.is_empty() and offers.size() < 2:
+		while not pool.is_empty() and offers.size() < CHART.TABLE.by_id.w2.params.offers:
 			var id: String = pool.pop_at(rng.randi_range(0,pool.size()-1))
 			offers.append(id)
-			if hot and int(_forge().recipe(id).rate) + 5 * int(talents.get("w1",0)) < 95 and int(pity.get(id,0)) < 3:
+			if hot and int(_forge().recipe(id).rate) + int(CHART.TABLE.by_id.w1.params.step) * int(talents.get("w1",0)) < CHART.TABLE.by_id.w1.params.limit and int(pity.get(id,0)) < 3:
 				boosted.append(id)
 	if offers.is_empty():
 		return
@@ -80,15 +81,15 @@ static func adjust_preview(profile, id: String, p: Dictionary, rank_snapshot: Va
 	var talents: Dictionary = ranks(profile) if rank_snapshot == null else rank_snapshot
 	var data := state(profile)
 	p.base_rate = p.rate
-	p.steady_bonus = 5 * int(talents.get("w1",0))
+	p.steady_bonus = int(CHART.TABLE.by_id.w1.params.step) * int(talents.get("w1",0))
 	p.fire_bonus = 0
 	if p.teaching or p.failures >= 3:
 		p.rate = 100
 		return
 	var eligible: bool = id in data.get("boosted",[]) and not data.get("hot_used",false)
-	if eligible and int(talents.get("w2",0)) > 0 and p.base_rate + p.steady_bonus < 95:
-		p.fire_bonus = 15
-	p.rate = mini(95, int(p.base_rate+p.steady_bonus+p.fire_bonus))
+	if eligible and int(talents.get("w2",0)) > 0 and p.base_rate + p.steady_bonus < CHART.TABLE.by_id.w1.params.limit:
+		p.fire_bonus = CHART.TABLE.by_id.w2.params.bonus
+	p.rate = mini(CHART.TABLE.by_id.w1.params.limit, int(p.base_rate+p.steady_bonus+p.fire_bonus))
 
 static func record_brew(profile, id: String, p: Dictionary, learned: bool, rng: RandomNumberGenerator,
 		copies: int = 1, rank_snapshot: Variant = null) -> String:
@@ -109,7 +110,7 @@ static func record_brew(profile, id: String, p: Dictionary, learned: bool, rng: 
 			extra += "　已装入试方签。"
 		if int(talents.get("w5",0)) > 0 and not data.get("charged",false) and p.rate < 100:
 			var misses := int(data.get("misses",0))
-			if misses >= 3 or rng.randf() < 0.30:
+			if misses >= CHART.TABLE.by_id.w5.params.misses or rng.randf() < CHART.TABLE.by_id.w5.params.chance:
 				data.charged = true
 				data.misses = 0
 				extra += "　炉纹已点亮。"
@@ -142,7 +143,7 @@ static func prepare_entry(profile, level: String, planned: Array, options: Varia
 		result.fixed_host = host
 		result.fixed_rune = draft.fixed_rune
 	result.compass = int(talents.get("w8",0)) > 0 and draft.get("compass",false) and can_compass(level)
-	var need := (4 if result.fixed_rune != "" else 0) + (4 if result.compass else 0)
+	var need: int = (CHART.TABLE.by_id.w7.params.cost if result.fixed_rune != "" else 0) + (CHART.TABLE.by_id.w8.params.cost if result.compass else 0)
 	for id in PRIMARY:
 		var count := mini(need, int(profile.material_count(id)))
 		if count > 0:

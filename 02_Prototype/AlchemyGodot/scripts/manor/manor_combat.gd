@@ -8,12 +8,24 @@ const FX := preload("res://scripts/manor/manor_fx.gd")
 const TRAITS := preload("res://scripts/family_hit_traits.gd")
 const ROLES := ["hoe", "glean", "whip"]
 const NAMES := ["执锄骨农", "拾穗者", "监工"]
-const SWEEP_RADIUS := 185.0
-const SWEEP_DAMAGE := 30.0
+const SWEEP_RADIUS := 215.0
+const SWEEP_DAMAGE := 36.0
+const SEAL_DAMAGE := 23.0
 const WARD_SHARE := 0.025
-const RECOIL_SHARE := 0.04
+const RECOIL_SHARE := 0.02
 const WARD_SECONDS := 6.0
 const CYCLE := 17.0
+const SLOT_ROLES := [0,1,2,0,1,0]
+const OPENING_COOLDOWNS := [1.85,2.9,0.52,3.6,4.55,5.5]
+const SPAWN_SITES := [Vector2(-215,55),Vector2(265,-64),Vector2(235,136),
+	Vector2(-90,-178),Vector2(-360,-112),Vector2(62,196),
+	Vector2(-360,172),Vector2(380,175),Vector2(70,-186),Vector2(-408,12)]
+const HAND_HP := [0.043,0.034,0.039]
+const REACH := {"hoe":90.0,"glean":410.0,"whip":198.0}
+const CAST_TIME := {
+	"hoe":[0.5,0.8,2.5], "glean":[0.5,1.75,3.2], "claw":[0.4,0.9,2.1],
+	"whip":[0.7,0.9,2.65], "rally":[0.7,1.5,1.8]
+}
 
 var arena
 var field
@@ -37,6 +49,11 @@ var _walk_goal := Vector2.ZERO
 var _walk_speed := 0.0
 var _pause_left := 0.0
 var _stride := 0.0
+var _slots: Array[HAND] = []
+var _next_caster := 0
+
+static func wilds_health(level: int) -> float:
+	return 360.0 + 45.0 * level
 
 func _init(host) -> void:
 	arena = host
@@ -45,6 +62,11 @@ func _init(host) -> void:
 	front = FX.attach(arena, state)
 	LOOK.pose(arena.art, "lord", 0)
 	LOOK.warm(arena.art)
+	for i in SLOT_ROLES.size():
+		var mob := HAND.new()
+		mob.prime(arena.art, arena.travel_bounds, i)
+		arena.body.get_parent().add_child(mob)
+		_slots.append(mob)
 	arena.phase = arena.Phase.MANOR
 
 func _event(move: String, origin: Vector2, aim: Vector2, warning: float, duration: float) -> Dictionary:
@@ -68,6 +90,8 @@ func _start(move: String, player: Vector2, warning: float, duration: float) -> v
 		"lord":
 			_main.points = _spawn_points(player)
 			_main.spawned = 0
+			_main.interval = 0.11
+			_next_caster = 0
 		"sweep":
 			_main.radius = SWEEP_RADIUS
 			_main.half_angle = 1.02
@@ -77,9 +101,9 @@ func _start(move: String, player: Vector2, warning: float, duration: float) -> v
 			var bounds: Rect2 = arena.travel_bounds
 			var gap := clampf(player.x + (85.0 if _round % 2 == 0 else -85.0), bounds.position.x + 160, bounds.end.x - 160)
 			var y := clampf(player.y, bounds.position.y + 100, bounds.end.y - 100)
-			_main.width = 22.0
-			_main.segments = [[Vector2(bounds.position.x - 32, y),Vector2(gap - 93, y)],
-				[Vector2(bounds.end.x + 32, y),Vector2(gap + 93, y)]]
+			_main.width = 24.0
+			_main.segments = [[Vector2(bounds.position.x - 32, y),Vector2(gap - 82, y)],
+				[Vector2(bounds.end.x + 32, y),Vector2(gap + 82, y)]]
 			_main.next_hit = FX.SEAL_RISE
 		"rent":
 			_main.points = _survivors()
@@ -89,19 +113,24 @@ func _spawn_points(player: Vector2) -> Array[Vector2]:
 	var center := bounds.get_center()
 	var mirror := 1 if _round % 2 == 0 else -1
 	var points: Array[Vector2] = []
-	for offset in [Vector2(-215,55),Vector2(265,-64),Vector2(235,136)]:
-		var p: Vector2 = center + Vector2(offset.x * mirror,offset.y)
-		if p.distance_to(player) < 104.0:
-			p += Vector2(-130 * signf(offset.x) * mirror, 0)
-		points.append(p.clamp(bounds.position,bounds.end))
+	# Reject the whole site before warning. Never move the landing point after that.
+	for offset: Vector2 in SPAWN_SITES:
+		var p := (center + Vector2(offset.x * mirror,offset.y)).clamp(bounds.position,bounds.end)
+		if p.distance_to(player) < 112.0 or p.distance_to(arena.body.position) < 78.0:
+			continue
+		points.append(p)
+		if points.size() == SLOT_ROLES.size():
+			break
 	return points
 
-func _spawn(idx: int, at: Vector2, player: Vector2) -> Dictionary:
-	var mob := HAND.new()
+func _spawn(slot: int, at: Vector2, player: Vector2) -> Dictionary:
+	var idx: int = SLOT_ROLES[slot]
+	var mob := _slots[slot]
+	if mob.dying:
+		field.defeated_art.erase(mob)
 	mob.plant(ROLES[idx],at,arena.travel_bounds,player)
-	LOOK.share_sheets(arena.art,mob.art)
-	arena.body.get_parent().add_child(mob)
-	var life := clampf(float(arena.max_hp) * [0.043,0.034,0.039][idx], 14.0, 72.0)
+	mob.cooldown = OPENING_COOLDOWNS[slot]
+	var life := clampf(float(arena.max_hp) * HAND_HP[idx], 14.0, 72.0)
 	var entry := {"body":mob, "hp":life, "max_hp":life, "boss":false, "flying":false,
 		"summoned":true, "manor_role":ROLES[idx], "manor_name":NAMES[idx], "windup":{}}
 	members.append(entry)
@@ -118,8 +147,9 @@ func _dismiss() -> void:
 	for member in members:
 		var mob = member.body
 		field.enemies.erase(member)
+		member.hp = 0.0
 		if is_instance_valid(mob):
-			mob.queue_free()
+			mob.return_to_manor()
 	members.clear()
 	for event: Dictionary in state.events:
 		if event.has("caster") and event.time < 0.0:
@@ -127,6 +157,11 @@ func _dismiss() -> void:
 
 func stop() -> void:
 	_dismiss()
+	for mob in _slots:
+		if is_instance_valid(mob):
+			field.defeated_art.erase(mob)
+			mob.queue_free()
+	_slots.clear()
 	state.events.clear()
 	_main = {}
 	_recoil = {}
@@ -224,7 +259,7 @@ func _strike(e: Dictionary, amount: float, heading: Vector2, hurt: Callable) -> 
 	# aimed at that hand to the lord or a different member.
 	strike_source = null
 	for m in members:
-		if m.manor_role == e.caster:
+		if m.body.manor_slot == _caster_slot(e):
 			strike_source = m.body
 			break
 	hurt.call(amount,heading)
@@ -271,7 +306,8 @@ func _event_tick(e: Dictionary, dt: float, player: Vector2, hurt: Callable) -> v
 		return
 	match e.action:
 		"lord":
-			while e.spawned < ROLES.size() and now >= e.spawned * 0.22:
+			# Saved three-site waves retain their original stagger and roles.
+			while e.spawned < e.points.size() and now >= e.spawned * float(e.get("interval",0.22)):
 				_spawn(e.spawned,e.points[e.spawned],player)
 				e.spawned += 1
 		"glean":
@@ -283,16 +319,17 @@ func _event_tick(e: Dictionary, dt: float, player: Vector2, hurt: Callable) -> v
 				for line: Array in e.segments:
 					if Geometry2D.get_closest_point_to_segment(player,line[0],line[1]).distance_to(player) <= e.width:
 						e.next_hit = now + 0.8
-						hurt.call(18.0,Vector2.ZERO)
+						hurt.call(SEAL_DAMAGE,Vector2.ZERO)
 						break
 
+func _caster_slot(event: Dictionary) -> int:
+	return int(event.slot) if event.has("slot") else ROLES.find(event.caster)
+
 func _cast(mob: HAND, move: String, goal: Vector2, decoy: bool) -> void:
-	var timing: Array = {
-		"hoe":[0.5,0.8,2.5], "glean":[0.5,1.75,3.2], "claw":[0.4,0.9,2.1],
-		"whip":[0.7,0.9,2.65], "rally":[0.7,1.5,1.8]
-	}[move]
+	var timing: Array = CAST_TIME[move]
 	var e := _event(move,mob.position,mob.position.direction_to(goal),timing[0],timing[1])
 	e.caster = mob.role
+	e.slot = mob.manor_slot
 	e.decoy = decoy
 	mob.cast = e
 	mob.aim = e.aim
@@ -357,7 +394,7 @@ func _hand_tick(m: Dictionary, dt: float, player: Vector2) -> void:
 	mob.cooldown = maxf(0.0,mob.cooldown - dt * haste)
 	if mob.cast.is_empty():
 		var distance := mob.position.distance_to(goal)
-		var reach: float = {"hoe":90.0,"glean":410.0,"whip":198.0}[mob.role]
+		var reach: float = REACH[mob.role]
 		var buff := mob.role == "whip" and mob.rally_in <= 0 and members.size() > 1
 		mob.left = goal.x <= mob.position.x
 		if _attack_gap <= 0 and mob.cooldown <= 0 and (buff or distance <= reach) and action != "rent":
@@ -372,10 +409,8 @@ func _hand_tick(m: Dictionary, dt: float, player: Vector2) -> void:
 				if field.independent_field:
 					waypoint = field.independent_field.enemy_steering(m,goal)
 				heading = mob.position.direction_to(waypoint if waypoint.is_finite() else goal)
-			for other in members:
-				if other.body != mob and mob.position.distance_to(other.body.position) < 43.0:
-					heading += other.body.position.direction_to(mob.position)
-			mob.velocity = heading.limit_length(1.0) * (92.0 if mob.role == "hoe" else 77.0) * haste * speed
+			# Shared field contacts resolve the whole group once after movement.
+			mob.velocity = heading * (92.0 if mob.role == "hoe" else 77.0) * haste * speed
 			if mob.velocity.length() > 0.1:
 				_move(m,mob.velocity * dt)
 				mob.stride += dt * haste * 8.0
@@ -430,7 +465,7 @@ func _walk(dt: float, player: Vector2) -> void:
 		pace = minf(pace,arena.quality_runes.enemy_speed_scale(arena.entry,pace))
 	var collision := body.move_and_collide(at.move_toward(_walk_goal,_walk_speed * pace * dt) - at)
 	body.velocity = (body.position - at) / dt
-	_stride += at.distance_to(body.position) / 14.0
+	_stride = fposmod(_stride + at.distance_to(body.position), LOOK.WALK_DISTANCE)
 	if collision or body.position.distance_to(_walk_goal) < 1.0:
 		_walk_speed = 0.0
 		_pause_left = _walk_rng.randf_range(0.16,0.40)
@@ -441,10 +476,10 @@ func _pose() -> void:
 		LOOK.pose(arena.art,"backlash",_recoil.time + _recoil.warning)
 	elif _casting():
 		LOOK.pose(arena.art,action,_main.time + _main.warning)
+	elif not arena.body.velocity.is_zero_approx():
+		LOOK.walk(arena.art,_stride)
 	else:
 		LOOK.pose(arena.art,"lord",0.0)
-		if not arena.body.velocity.is_zero_approx():
-			arena.art.position.y = -absf(sin(_stride)) * 3.0
 
 func advance(delta: float, player, hurt: Callable, check_wall := Callable()) -> void:
 	dodged_sweep = false
@@ -466,8 +501,16 @@ func advance(delta: float, player, hurt: Callable, check_wall := Callable()) -> 
 			check_wall.call(before,state.boss,arena.RADIUS)
 		if action == "rent" and _main.time < 0.0:
 			_main.points = _survivors()
-		for m in members:
-			_hand_tick(m,dt,player.position)
+		# Rotate priority after each cast. A second farmer must not starve
+		# the supervisor simply because his slot was inserted earlier.
+		var count := members.size()
+		var first := _next_caster
+		for i in count:
+			var index := (first + i) % count
+			var available := _attack_gap <= 0.0
+			_hand_tick(members[index],dt,player.position)
+			if available and _attack_gap > 0.0:
+				_next_caster = (index + 1) % count
 		# A hit can defeat the boss, stop the room or enqueue another recoil.
 		for e: Dictionary in state.events.duplicate():
 			if not e.cancelled:
@@ -492,12 +535,12 @@ func snapshot() -> Dictionary:
 	var hands := []
 	for m in members:
 		var mob: HAND = m.body
-		hands.append({"role":mob.role,"at":mob.position,"hp":m.hp,"haste":mob.haste,
+		hands.append({"role":mob.role,"slot":mob.manor_slot,"at":mob.position,"hp":m.hp,"haste":mob.haste,
 			"cooldown":mob.cooldown,"rally":mob.rally_in,"token":mob.attack_token})
 	return {"cycle":_cycle,"round":_round,"step":_step,"clock":state.clock,
 		"walk":{"at":arena.body.position,"velocity":arena.body.velocity,"goal":_walk_goal,
 			"speed":_walk_speed,"pause":_pause_left,"stride":_stride,"rng":_walk_rng.state},
-		"wards":shield,"ward_left":_ward_left,"gap":_attack_gap,"hands":hands,
+		"wards":shield,"ward_left":_ward_left,"gap":_attack_gap,"hands":hands,"next_caster":_next_caster,
 		"events":state.events.duplicate(true),"token":arena.attack_token,
 		"threat":_threat,"spring":arena.spring_charge,"quenched":arena.quenched}
 
@@ -514,6 +557,7 @@ func restore(data: Dictionary) -> void:
 	_ward_left = data.ward_left
 	shield = data.wards
 	_attack_gap = data.gap
+	_next_caster = maxi(0, int(data.get("next_caster", 0)))
 	state.clock = data.clock
 	if data.has("walk"):
 		var walk: Dictionary = data.walk
@@ -530,8 +574,8 @@ func restore(data: Dictionary) -> void:
 	arena.quenched = data.quenched
 	arena.attack_token = data.token
 	for h: Dictionary in data.hands:
-		var idx := ROLES.find(h.role)
-		if idx < 0:
+		var idx := int(h.get("slot", ROLES.find(h.role)))
+		if idx < 0 or idx >= _slots.size() or ROLES[SLOT_ROLES[idx]] != h.role or _slots[idx].visible:
 			continue
 		var member := _spawn(idx,h.at,field.player.position)
 		member.hp = h.hp
@@ -543,10 +587,11 @@ func restore(data: Dictionary) -> void:
 	for e: Dictionary in state.events:
 		if e.has("caster"):
 			for member in members:
-				if member.manor_role == e.caster:
+				if member.body.manor_slot == _caster_slot(e):
 					member.body.cast = e
 					member.body.aim = e.aim
 					member.body.update_art()
+					break
 		elif e.action == "backlash":
 			_recoil = e
 		else:

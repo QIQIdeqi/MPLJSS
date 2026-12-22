@@ -94,11 +94,11 @@ func run() -> void:
 	field.boss.preparation = 0.0
 	for i in 120:
 		await physics_frame
-		if field.boss.manor.members.size() == 3:
+		if field.boss.manor.members.size() == 6:
 			break
 	var summons: Array = field.enemies.filter(func(e): return e.get("summoned", false))
-	check(summons.size() == 3 and summons.all(func(e): return field._rift_arena.has_point(e.body.position)),
-		"three scarecrows arrive within the remote chamber bounds")
+	check(summons.size() == 6 and summons.all(func(e): return field._rift_arena.has_point(e.body.position)),
+		"six scarecrows arrive within the remote chamber bounds")
 	var roll: Dictionary = field._roll_material_drops("boss")
 	if DROPS.TEST_ALL_MATERIALS:
 		check(roll.size() == 1 and roll.values()[0] == 1 and MATERIALS.ids().has(roll.keys()[0]), "Wilds gate uses the single-material test pool")

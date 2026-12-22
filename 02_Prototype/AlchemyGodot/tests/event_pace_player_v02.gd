@@ -92,10 +92,11 @@ func run():
 		if paused:
 			if f.quality_rune_panel and f.quality_rune_panel.visible:
 				var panel=f.quality_rune_panel
-				if not panel.finishing and panel.cards.size()>0:
-					panel._select(String(panel.cards[0]))
-					panel._reserve()
-				elif not panel.finishing:panel.close()
+				if not panel.finishing:
+					if panel.mode!="reward":panel.close()
+					elif panel.cards.is_empty():panel.activate({"kind":"decline"})
+					elif not preload("res://tests/support/rune_draft_fixture.gd").equip(panel):
+						finish("cannot equip reward");return
 			elif f.skill_alchemy_panel and f.skill_alchemy_panel.visible:f.skill_alchemy_panel.close_immediately()
 			else: finish("unhandled modal");return
 		if w.state!=w.State.ACTIVE or f.ended: break

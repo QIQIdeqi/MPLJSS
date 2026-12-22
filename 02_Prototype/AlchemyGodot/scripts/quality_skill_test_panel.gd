@@ -614,7 +614,7 @@ func _pick_changed(option: int, index: int) -> void:
 	if roster.is_empty():
 		pending_label.text = "空编启用十纹魔弹，可在符文页试装十孔。"
 	elif previous.is_empty():
-		pending_label.text = "魔法弹仅作普攻，十孔配置已暂存到空编预设。"
+		pending_label.text = "魔法弹仅作普攻，切回空编后恢复十孔配置。"
 
 func _inspect_slot(index: int) -> void:
 	if index>=roster.size():

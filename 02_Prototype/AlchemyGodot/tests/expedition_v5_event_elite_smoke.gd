@@ -63,6 +63,7 @@ func run() -> void:
 		check(leaders.size() == 1, "two satellite interactions actually summon the altar elite")
 		if not leaders.is_empty():
 			check(leaders[0].body.position.is_equal_approx(altar.position), "the altar elite summons at the ritual center")
+			_verify_elite_bonus(leaders[0])
 			await exercise(leaders[0], "altar")
 		# Complete whichever branch got exercised, then leave that site.
 		if event.state == event.State.ACTIVE:
@@ -103,6 +104,19 @@ func run() -> void:
 			await exercise(leader, "empowered")
 	print("WILDS EVENT ELITES %d/%d" % [checks - failures, checks])
 	quit(0 if failures == 0 else 1)
+
+func _verify_elite_bonus(base: Dictionary) -> void:
+	var row = field.enemy_config.row_for_kind(base.body.kind)
+	field.encounter.flow.sweep.locked = true
+	var boosted: Dictionary = field.add_enemy_at(row,base.body.position,1.0,false,true)
+	event._configure_event_member(boosted,row,"elite")
+	check(is_equal_approx(boosted.hp,base.hp+50.0) and boosted.max_hp == boosted.hp, "50 after terrain and HP caps")
+	check(not boosted.has("_first_hit_cap") and is_equal_approx(boosted.body.attack_damage_multiplier(),
+		base.body.attack_damage_multiplier()), "no first hit guard or boosted attack on event elites")
+	field.enemies.erase(boosted)
+	boosted.body.queue_free()
+	field.encounter.flow.sweep.locked = false
+
 
 # Ordinary units and the calf have different frame margins. Recover each
 # authored foot pivot in the rig's space, including the mirrored pose.

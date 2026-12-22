@@ -91,11 +91,7 @@ func run() -> void:
 		if w.kind == w.C.Kind.SECTORS:
 			field.player.position = w.targets[0]
 			w.tick(0.1)
-			var areas: Array[Rect2] = w.pursuit_areas()
-			var edges: Array[PackedVector2Array] = [w.BOUNDARY.box(areas[0])]
-			var dashes: PackedVector2Array = w.BOUNDARY.segments(edges, true)
-			check(dashes.size() > 8 and dashes[1] != dashes[2], "dashed rather than solid")
-			check(areas.size() == 1 and areas[0].get_center() == w.targets[0] and areas[0].size == Vector2.ONE * 1236.0, "one real expanded leash for live squad")
+			check(not w.mobs("sector").is_empty() and w.pursuit_areas().is_empty(), "no leash or false boundary for a live squad")
 			for e in w.mobs("sector"):
 				field.damage_enemy(e, 99999)
 			check(w.pursuit_areas().is_empty(), "no dead squad outline")

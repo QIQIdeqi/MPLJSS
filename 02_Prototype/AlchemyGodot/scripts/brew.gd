@@ -4,7 +4,19 @@ signal brew_settled(accepted: bool, result: Dictionary)
 
 const ICONS := [preload("res://art/icon_fire_powder.png"), preload("res://art/icon_dew.png"), preload("res://art/icon_magic_shard.png")]
 const NAMES := ["火粉", "露水", "魔法碎片"]
-const TRAITS := ["火 · 伤害 +10%", "露 · 范围 +15%", "魔 · 冷却 −10%"]
+static var TRAIT_TABLE := preload("res://data/skills/trait_affixes.tres")
+static var TRAITS := {}
+static var _multipliers := {}
+static var _base_weights := {}
+
+static func _static_init() -> void:
+	if not TRAIT_TABLE.compile_index():
+		return
+	for id in TRAIT_TABLE.by_trigger.pill_stats:
+		var row: Dictionary = TRAIT_TABLE.by_id[id]
+		TRAITS[row.slot] = row.title
+		_base_weights[row.slot] = row.weight
+		_multipliers[row.slot] = row["values"]
 const QUALITY := ["普通", "优质", "上品"]
 const OPERATIONS := ["新制丹药", "同方强化", "换主材", "换辅材"]
 # Active V0.2 tables in Unreal AlchemyBrew.inl and DesignerCSV/DT_Skills.csv.
@@ -33,6 +45,8 @@ var equipped: Array[int] = []
 var bag: Array[int] = []
 var cooldowns: Dictionary = {}
 var bolts: Array[Dictionary] = []
+var _idle_bolts: Array[Dictionary] = []
+var _bolt_query := PhysicsRayQueryParameters2D.new()
 var pending: Dictionary = {}
 var rng := RandomNumberGenerator.new()
 var origin := Vector2.ZERO
@@ -63,6 +77,7 @@ var result_reveal: Tween
 
 func attach(world: Node) -> void:
 	field = world
+	_bolt_query.collision_mask = 1
 
 func _ready() -> void:
 	hide()
@@ -121,7 +136,7 @@ func cancel_run() -> void:
 
 func clear_projectiles() -> void:
 	for shot in bolts:
-		shot.body.queue_free()
+		_park_bolt(shot)
 	bolts.clear()
 
 func reset() -> void:
@@ -244,8 +259,8 @@ func candidate_weights() -> Dictionary:
 	return weights
 
 func trait_weights() -> Dictionary:
-	var weights := {0: 20, 1: 20, 2: 20}
-	weights[support] += 40 + 15 * (support_count - 1)
+	var weights := _base_weights.duplicate()
+	weights[support] += TRAIT_TABLE.parameters.support_weight + TRAIT_TABLE.parameters.weight_step * (support_count - 1)
 	return weights
 
 func roll_weighted(weights: Dictionary) -> int:
@@ -491,6 +506,9 @@ func settle(accept: bool) -> void:
 				cooldowns.erase(target)
 				pills.erase(target)
 		pills[new_skill] = result
+		# Only the original pill mode needs polygon bolts and CPU particle trails.
+		while _idle_bolts.size() + bolts.size() < EQUIPPED_LIMIT:
+			_idle_bolts.append(_new_bolt())
 	pending = {}
 	reset()
 	toggle()
@@ -498,13 +516,12 @@ func settle(accept: bool) -> void:
 
 func skill_stats(pill: Dictionary) -> Dictionary:
 	var stats: Dictionary = SKILLS[pill.skill].duplicate()
-	stats.damage = roundf(stats.damage * (1.0 + 0.15 * (pill.level - 1))
-		* (1.1 if pill.trait == 0 else 1.0) * (1.0 + 0.05 * pill.quality))
-	if pill.trait == 1:
-		stats.range *= 1.15
-		stats.radius *= 1.15
-	if pill.trait == 2:
-		stats.cd *= 0.9
+	stats.damage *= 1.0 + 0.15 * (pill.level - 1)
+	if _multipliers.has(pill.trait):
+		var modifiers: Dictionary = _multipliers[pill.trait]
+		for key in modifiers:
+			stats[key] *= modifiers[key]
+	stats.damage = roundf(stats.damage * (1.0 + 0.05 * pill.quality))
 	return stats
 
 func describe(pill: Dictionary) -> String:
@@ -564,30 +581,51 @@ func nearest_enemy(at: Vector2, reach: float, enemies: Array, excluded: Array) -
 func apply_skill_hit(enemy: Dictionary, stats: Dictionary, apply_hit: Callable) -> void:
 	apply_hit.call(enemy, stats.damage / 18.0, stats.slow, stats.factor, stats.color)
 
-func fire_bolt(at: Vector2, goal: Vector2, stats: Dictionary) -> void:
+func _new_bolt() -> Dictionary:
 	var bolt := Polygon2D.new()
 	bolt.polygon = PackedVector2Array([Vector2(8, 0), Vector2(-4, 4), Vector2(-8, 0), Vector2(-4, -4)])
+	var trail: CPUParticles2D = TRAIL.instantiate()
+	bolt.add_child(trail)
+	bolt.hide()
+	field.add_child(bolt)
+	return {"body":bolt, "trail":trail}
+
+func _park_bolt(shot: Dictionary) -> void:
+	shot.trail.emitting = false
+	shot.body.hide()
+	shot.erase("stats")
+	_idle_bolts.append(shot)
+
+func fire_bolt(at: Vector2, goal: Vector2, stats: Dictionary) -> void:
+	var shot: Dictionary = _idle_bolts.pop_back() if not _idle_bolts.is_empty() else _new_bolt()
+	var bolt: Polygon2D = shot.body
 	bolt.color = stats.color
 	bolt.position = at
 	bolt.rotation = at.angle_to_point(goal)
-	var trail: CPUParticles2D = TRAIL.instantiate()
+	bolt.reset_physics_interpolation()
+	bolt.show()
+	var trail: CPUParticles2D = shot.trail
 	trail.color = stats.color
+	trail.restart()
 	trail.emitting = true
-	bolt.add_child(trail)
-	field.add_child(bolt)
-	bolts.append({"body": bolt, "direction": Vector2.RIGHT.rotated(bolt.rotation),
-		"remaining": float(stats.range) * WORLD_SCALE, "stats": stats})
+	shot.direction = Vector2.RIGHT.rotated(bolt.rotation)
+	shot.remaining = float(stats.range) * WORLD_SCALE
+	shot.stats = stats
+	bolts.append(shot)
 
 func update_bolts(delta: float, enemies: Array, apply_hit: Callable) -> void:
+	if bolts.is_empty():
+		return
 	for shot in bolts.duplicate():
 		var bolt: Polygon2D = shot.body
-		if bolt.is_queued_for_deletion():
+		if not shot.has("stats") or bolt.is_queued_for_deletion():
 			continue
 		var distance := minf(shot.remaining, shot.stats.speed * WORLD_SCALE * delta)
 		var from := bolt.global_position
 		var to: Vector2 = from + shot.direction * distance
-		var walls := PhysicsRayQueryParameters2D.create(from, to, 1)
-		var wall := field.get_world_2d().direct_space_state.intersect_ray(walls) as Dictionary
+		_bolt_query.from = from
+		_bolt_query.to = to
+		var wall: Dictionary = field.get_world_2d().direct_space_state.intersect_ray(_bolt_query)
 		if not wall.is_empty():
 			to = wall.position
 		var hit := {}
@@ -605,6 +643,7 @@ func update_bolts(delta: float, enemies: Array, apply_hit: Callable) -> void:
 		shot.remaining -= distance
 		if not hit.is_empty() or not wall.is_empty() or shot.remaining <= 0.0:
 			bolts.erase(shot)
-			bolt.queue_free()
+			var stats: Dictionary = shot.stats
+			_park_bolt(shot)
 			if not hit.is_empty():
-				apply_skill_hit(hit, shot.stats, apply_hit)
+				apply_skill_hit(hit, stats, apply_hit)

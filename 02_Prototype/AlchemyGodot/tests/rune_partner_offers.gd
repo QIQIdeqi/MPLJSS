@@ -25,6 +25,7 @@ func _run() -> void:
 	_guarantees()
 	_reload_and_refresh()
 	_priority_edges()
+	_maxed_draws()
 	_priority_distribution(30000 if "--distribution" in OS.get_cmdline_user_args() else 3000)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--capture-dir="):
@@ -310,6 +311,49 @@ func _priority_edges() -> void:
 	var preview: Array = forge.preview_reforge(one,two)
 	check(preview.size()==3 and preview.all(func(r): return KIT.supports(heal,r) and r not in ["film","link"]),"reforge filters a cached incompatible draw")
 	check(forge.priority_misses==2 and preview==forge.preview_reforge(two,one),"reforge preserves the next level guarantee and does not reroll")
+
+func _maxed_draws() -> void:
+	var kit: KIT = _new_kit([HOST, MIST])
+	kit.introductory = true
+	kit.configure_talents({"w7":1,"c8":1,"c1":3}, false, "pierce", false)
+	var uid := kit._create_item("pierce",3)
+	check(kit.relocate(uid, HOST, 0), "Maxed priority rune equipped")
+	kit._create_item("area_up",3)
+	kit._create_item("film",3)
+	kit.priority_misses = 2
+	var key := "max:level:2"
+	kit.enqueue(key)
+	var first := kit.current_offers()
+	check(first.size() == 3 and first[0] == "damage_up" and kit.queue[0].fixed == "", "Maxed fixed and introductory cards fall back to legal options")
+	check(kit._has_priority(first) and not first.any(kit.is_maxed), "Guaranteed priority excludes held rank III")
+	check(kit.seal(key,first[0],kit.offer_revision()) and not kit.current_offers().any(kit.is_maxed), "Seal cannot reinsert a maxed type")
+	for i in 3:
+		check(kit.refresh(key,kit.offer_revision()) and not kit.current_offers().any(kit.is_maxed), "Refresh excludes every held rank III")
+	for level in range(3, 42):
+		kit.decline(key)
+		key = "max:level:%d" % level
+		kit.enqueue(key)
+		var hand := kit.current_offers()
+		check(hand.size() == 3 and not hand.any(kit.is_maxed), "Partner rolls and pity exclude capped entries")
+
+	# There may be only one remaining valid priority type, including when
+	# every other legal rune is a rank III item in an old save's reserve.
+	var small: KIT = _new_kit([MIST])
+	small.configure_talents({"c1":1,"c8":1}, false, "", false)
+	for id in small.compass_choices():
+		if id != "split":
+			small._create_item(id,3)
+	for level in range(2, 12):
+		key = "last:level:%d" % level
+		small.enqueue(key)
+		check(small.current_offers() == ["split"] and not small.can_refresh() and not small.can_seal(key,"split"), "Last legal priority appears even without pity")
+		small.decline(key)
+	small._create_item("split",3)
+	small.enqueue("none:level:12")
+	var rng_before := small.random.state
+	check(small.current_offers().is_empty() and small.random.state == rng_before, "Exhausted pool does not spin or consume random rolls")
+	check(not small.refresh() and small.refresh_left == 1 and small.priority_misses == 0, "No false pity, no charge spent on an empty hand")
+	check(small.decline("none:level:12") and not small.has_pending(), "Exhausted hand can finish normally")
 
 func _priority_distribution(samples: int) -> void:
 	var heal := "sk_renewal_flask"

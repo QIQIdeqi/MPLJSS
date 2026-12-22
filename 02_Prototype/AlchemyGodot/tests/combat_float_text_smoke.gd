@@ -114,7 +114,9 @@ func run() -> void:
 	await create_timer(.30).timeout
 	check(is_instance_valid(big) and is_equal_approx(big.scale.x,1.0),"burst eases back after the punch")
 	await create_timer(.55).timeout
-	check(not is_instance_valid(big),"animation expires and frees the popup")
+	check(is_instance_valid(big) and not big.visible and hd.damage_numbers.is_empty(),"animation expires and returns the popup")
+	check(hd._popup_pool._idle.size() == TEXT.MAX_VISIBLE, "a full burst returns every HD slot")
+	check(field._popup_pool._idle.size() == TEXT.MAX_VISIBLE, "2D cleanup returns every slot")
 	hd.clear_skill_fx()
 	check(hd.damage_numbers.is_empty(),"HD cleanup resets the list and budgets")
 	hd.show_damage_feedback(origin,1.2,4.0,false,"a/needle",1.0)

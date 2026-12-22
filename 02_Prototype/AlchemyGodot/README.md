@@ -11,6 +11,7 @@ godot --path .
 
 ## 文档入口
 
+- **性能与战斗数据**　[战斗性能优化规则](Docs/战斗性能优化规则.md) · [符文词条维护](Docs/符文词条维护.md)
 - **游玩**　[当前玩法与流程概述](../../00_Doc/大纲/当前玩法与流程.md) · [操作与按键](Docs/操作与按键.md) · [游戏设置](Docs/游戏设置.md)
 - **制作**　[HD-2D 美术](Docs/HD2D美术制作.md) · [资源工作流](Docs/资源工作流.md) · [剧情编辑](addons/story_editor/README.md) · [序章绘本](picture_books/prologue/README.md)
 - **验证**　[测试与验证](Docs/测试与验证.md) · [导出与打包](Docs/导出与打包.md) · [更新记录](../../04_工具与协作/CHANGELOG.md)

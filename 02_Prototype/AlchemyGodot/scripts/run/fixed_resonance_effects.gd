@@ -13,7 +13,6 @@ var clock := 0.0
 var shield := 0.0
 var shield_until := 0.0
 var pending_cooldown := {}
-var suspended := false
 var world := WORLD.new()
 var shield_host := ""
 
@@ -42,7 +41,7 @@ func can_release(pure: bool) -> bool:
 
 func begin(recipe: Dictionary) -> float:
 	finish()
-	if recipe.shape == "5":
+	if RULES.effect_for(recipe) == "screen":
 		if recipe.family == "crystal":
 			grant_crystal()
 		return FUSION.cast(field, recipe, recipe.members)
@@ -56,7 +55,6 @@ func finish() -> void:
 	world.stop()
 	window = {}
 	kind = ""
-	suspended = false
 	memory = {}
 
 func snapshot() -> Dictionary:
@@ -106,7 +104,7 @@ func factor(id: String, key: String, cast := {}) -> float:
 		mode = kind
 		weight = size_of(id)
 		strong = bool(window.get("strong",false))
-	if weight <= 0 or mode not in ["star_41","crystal_41"] or suspended:
+	if weight <= 0 or mode not in ["star_41","crystal_41"]:
 		return 1.0
 	var stat := String({"damage_up":"damage","heal_up":"heal","area_up":"area","cast_range":"range",
 		"push_distance":"push","control_time":"control"}.get(key,key))
@@ -116,7 +114,7 @@ func factor(id: String, key: String, cast := {}) -> float:
 
 func cooldown_factor(id: String) -> float:
 	var size := size_of(id)
-	if kind == "tide_41" and size > 0 and not suspended:
+	if kind == "tide_41" and size > 0:
 		return 1.50 if size == 1 else (1.375 if window.strong else 1.25)
 	return 1.0
 
@@ -143,13 +141,14 @@ func grant_crystal() -> void:
 	context.force_crystal_proc = true
 	mgr.crystal_trait.on_cast(field.player.position, [], context)
 
-func advance(dt: float, fighting: bool) -> void:
+func advance(dt: float) -> void:
 	clock += dt
 	if shield_until <= clock:
 		shield = 0.0
-	if fighting and is_instance_valid(field):
-		world.blends.advance(world,dt)
-	if fighting and not kind.is_empty() and is_instance_valid(field):
+	if not is_instance_valid(field):
+		return
+	world.blends.advance(world,dt)
+	if not kind.is_empty():
 		if kind == "tide_41":
 			_bank(dt)
 		world.advance(dt)
@@ -268,7 +267,7 @@ func event(id: String, cast: Dictionary, action: String, amount: float, enemy :=
 		world.note(id,enemy.body.position)
 	elif action in ["guard","heal","movement","dash","speed","self"] and is_instance_valid(field.player):
 		world.note(id,field.player.position)
-	if suspended or kind.is_empty() or size_of(id) == 0:
+	if kind.is_empty() or size_of(id) == 0:
 		return
 	if window.shape == "41" and once("flash:"+id+":"+str(cast.get("resonance_serial",cast.get("serial",-1)))):
 		var at: Vector2 = enemy.body.position if is_instance_valid(enemy.get("body")) else field.player.position

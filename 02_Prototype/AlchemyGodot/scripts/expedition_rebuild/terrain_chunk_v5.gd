@@ -15,6 +15,7 @@ const TYPES := ["plain", "valley", "maze", "fishbone"]
 const RELIEF := preload("res://scripts/expedition_rebuild/macro_relief_v5.gd")
 const ELEVATION := preload("res://scripts/expedition_rebuild/surface_elevation_v5.gd")
 const PLAIN_DRESSING := preload("res://scripts/expedition_rebuild/plain_dressing_v5.gd")
+const ROUTE_SITES := preload("res://scripts/expedition_rebuild/route_sites_v5.gd")
 const BIG_SPACE := preload("res://scripts/expedition_rebuild/major_territory_v5.gd")
 const EVENT_KIND := preload("res://scripts/world_events/catalog.gd").Kind
 const BIG_SECTORS := "three_yards"
@@ -51,8 +52,8 @@ const REGIONS := {
 	&"capital_05": ["王都下城","fishbone","fishbone","maze","fishbone","plain","maze"],
 }
 
-static func generate(seed: int, key: Vector2i, legacy_relief := false, region: StringName = &"") -> Dictionary:
-	return new()._generate(seed, key, legacy_relief, region)
+static func generate(seed: int, key: Vector2i, legacy_relief := false, region: StringName = &"", route_sites := true) -> Dictionary:
+	return new()._generate(seed, key, legacy_relief, region, route_sites)
 
 static func biome_at(seed: int, key: Vector2i, region: StringName = &"") -> String:
 	var recipe: Array = REGIONS.get(region, [])
@@ -104,7 +105,7 @@ static func shared_seam(seed: int, key: Vector2i, direction: Vector2i, region: S
 		"surface":"stepping_stone" if width <= 15 and (here == "valley" or other == "valley") else "grass",
 	}
 
-func _generate(seed: int, key: Vector2i, legacy_relief:bool, region: StringName) -> Dictionary:
+func _generate(seed: int, key: Vector2i, legacy_relief:bool, region: StringName, route_sites: bool) -> Dictionary:
 	_origin = Vector2(key) * SPAN
 	_rng.seed = hash([seed, key.x, key.y, "v5-local-geometry"])
 	_season = _rng.randf_range(0.0, TAU)
@@ -150,7 +151,8 @@ func _generate(seed: int, key: Vector2i, legacy_relief:bool, region: StringName)
 	_heights = _closed_prefix()
 	var grid := {"gorge":_gorge,"bridge":_bridge,"size":SIZE,"cell_size":CELL,"open":_floor,"origin":_origin}
 	var navigation := _connected(spawn, true)
-	var sites := _space_event_sites(seed,key,_make_sites(key, _site_targets, navigation, 9 if biome != "fishbone" else 7, 4))
+	var options := _make_sites(key, _site_targets, navigation, 9 if biome != "fishbone" else 7, 4)
+	var sites := _space_event_sites(seed,key,options)
 	var combat_sites := _make_sites(key, _combat_targets, navigation, 4, 2, "pack")
 	var boss_candidates: Array[Vector2] = []
 	for t: Vector2i in [Vector2i(87, 22), Vector2i(90, 70), Vector2i(23, 22), Vector2i(73, 90), Vector2i(19, 76), Vector2i(48, 31)]:
@@ -216,6 +218,14 @@ func _generate(seed: int, key: Vector2i, legacy_relief:bool, region: StringName)
 		result.campaign_region = String(region)
 		var geographic_label := {"plain":"开阔地","valley":"溪谷","maze":"环路","fishbone":"岔道","three_yards":"三处据点","reinforcement_keep":"增援据点"}
 		result.label = "%s · %s" % [REGIONS[region][0], "峡口" if canyon else geographic_label[biome]]
+	if route_sites and not legacy_relief and _major.is_empty():
+		# Keep all old reservations, including the original event pad for fallback.
+		# A plain has acquired solid set dressing since the first prefix was built.
+		var major_edges: Array[Vector2i] = []
+		for direction: Vector2i in CARDINAL:
+			if biome_at(seed, key + direction, region) in [BIG_SECTORS, BIG_EMPOWERED]:
+				major_edges.append(direction)
+		ROUTE_SITES.new().arrange(result, options, _closed_prefix() if biome == "plain" else _heights, major_edges)
 	if legacy_relief:
 		ELEVATION.apply(result, turns)
 	else:

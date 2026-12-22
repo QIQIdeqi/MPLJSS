@@ -32,10 +32,18 @@ func run() -> void:
 	var b := fence.get_center()+normal*(depth*.5+61.0)
 	check(field.lab_can_walk(a,16) and field.lab_can_walk(b,16),"both fence shoulders fit the player")
 	check(not field._clip_terrain_bolt(a,b).is_equal_approx(b),"fence also blocks a direct projectile")
+	check_route_samples(a, b)
 	var enemy: Dictionary = field.add_enemy_at(field.enemy_config.row_for_kind(ENEMY.Kind.SKELETON),a,1.0,true,false)
 	field.player.position=b
 	await physics_frame
 	var body: ENEMY=enemy.body
+	# A pooled body may keep its instance ID while its previous path is stale.
+	var stale := {"life_id":body.life_id - 1, "key":Vector2i.ZERO, "target_key":Vector2i.ZERO,
+		"radius":8.0, "direct":true, "next":999999, "last":0, "waypoint":b}
+	enemy.wilds_route = stale
+	field._terrain_enemy_goal(enemy, b)
+	check(not is_same(enemy.wilds_route, stale) and enemy.wilds_route.life_id == body.life_id,
+		"same actor after pool checkout does not inherit a clear route through a wall")
 	var swung := false
 	var escaped_wall := false
 	var penetration := false
@@ -62,6 +70,42 @@ func run() -> void:
 	check(swung and body.position.distance_to(b)<=ENEMY.RANGES[ENEMY.Kind.SKELETON]+1.0,"ordinary combat AI eventually catches the stationary player")
 	print("WILDS FENCE CHASE travel ",snappedf(walked,.1)," / direct ",snappedf(a.distance_to(b),.1))
 	finish()
+
+
+# Reference the original per-sample walk directly, bypassing the fast paths.
+func reference_clip(a: Vector2, b: Vector2, radius: float) -> Vector2:
+	var prev := a
+	var steps := maxi(1, ceili(a.distance_to(b) / 8.0))
+	for i in range(1, steps + 1):
+		var p := a.lerp(b, float(i) / steps)
+		if not field._point_open(p):
+			return prev
+		if radius > 0.01:
+			for j in 8:
+				if not field._point_open(p + Vector2.from_angle(TAU * float(j) / 8.0) * radius):
+					return prev
+		prev = p
+	return prev
+
+
+func check_route_samples(a: Vector2, b: Vector2) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41972
+	for radius: float in [0.0, 1.0, 8.0, 12.0, 27.0]:
+		var same := true
+		for i in 64:
+			var start := a + Vector2(rng.randf_range(-245, 245), rng.randf_range(-245, 245))
+			var goal := b + Vector2(rng.randf_range(-245, 245), rng.randf_range(-245, 245))
+			if i < 8:
+				start = Vector2(float(i), a.y)
+				goal = Vector2(-20, a.y + i)
+			var expected := reference_clip(start, goal, radius)
+			var actual: Vector2 = field._clip_line(start, goal, radius)
+			if actual != expected:
+				same = false
+				break
+		check(same, "clip matches 8px probes around fences and chunk edges at radius %s" % radius)
+
 
 func check(yes: bool, what: String) -> void:
 	checks+=1

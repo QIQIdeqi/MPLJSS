@@ -98,10 +98,12 @@ func _near_deck(cell: Vector2i, radius: int) -> bool:
 				return true
 	return false
 
-func allowed(point: Vector2) -> bool:
+func allowed(point: Vector2, other_shoulder := false) -> bool:
 	var offset := point - hero
 	# Leave a retreat cone and a center line for movement in either direction.
-	if offset.normalized().dot(axis) < (0.20 if narrow else RETREAT) or absf(offset.cross(axis)) < EDGE:
+	if absf(offset.cross(axis)) < EDGE:
+		return false
+	if not other_shoulder and offset.normalized().dot(axis) < (0.20 if narrow else RETREAT):
 		return false
 	var cell := space.point_cell(point)
 	if not space.is_open(cell.x,cell.y) or _near_deck(cell,2):

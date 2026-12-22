@@ -4,6 +4,7 @@ extends "res://scripts/field_enemy.gd"
 
 const LOOK := preload("res://scripts/manor/manor_art.gd")
 var role := ""
+var manor_slot := -1
 var cooldown := 0.0
 var haste := 0.0
 var rally_in := 0.0
@@ -12,15 +13,43 @@ var left := true
 var stride := 0.0
 var recall_alpha := 1.0
 
+func prime(lord: Sprite2D, bounds: Rect2, slot: int) -> void:
+	manor_slot = slot
+	prepare_parts()
+	travel_bounds = bounds.grow(-14.0)
+	LOOK.share_sheets(lord, art)
+	park(0.0)
+
+func return_to_manor() -> void:
+	if is_instance_valid(death_tween) and death_tween.is_valid():
+		death_tween.kill()
+	cast = {}
+	park(0.0)
+
 func plant(job: String, at: Vector2, bounds: Rect2, player_position: Vector2) -> void:
+	if not parked:
+		return_to_manor()
+	reset_for_spawn()
+	cast = {}
+	attack_token += 1
+	haste = 0.0
+	rally_in = 0.0
+	stride = 0.0
+	recall_alpha = 1.0
 	role = job
 	left = at.x >= player_position.x
 	position = at
 	setup(Kind.SKELETON, bounds, null)
-	cooldown = float({"hoe": 1.85, "glean": 2.9, "whip": 0.52}[role])
+	reset_physics_interpolation()
 
 func is_ranged() -> bool:
 	return role == "glean"
+
+func crowd_radius() -> float:
+	return 21.5
+
+func crowd_mobility() -> float:
+	return 1.0 if cast.is_empty() and recall_alpha >= 1.0 else 0.0
 
 func update_art() -> void:
 	if dying:
@@ -29,9 +58,14 @@ func update_art() -> void:
 		LOOK.pose(art, role, 0.0, left)
 	else:
 		LOOK.pose(art, cast.action, float(cast.time) + float(cast.warning), cast.left)
-	art.modulate = HIT_FLASH_TINT if hurt_left > 0 else Color.WHITE
-	art.modulate.a = recall_alpha
-	art.material.set_shader_parameter("flash", 1.0 if hurt_left > 0 else 0.0)
+	var flash := hurt_left > 0.0
+	var tint := HIT_FLASH_TINT if flash else Color.WHITE
+	tint.a = recall_alpha
+	if art.modulate != tint:
+		art.modulate = tint
+	if _last_flash != flash:
+		_last_flash = flash
+		art.material.set_shader_parameter("flash", 1.0 if flash else 0.0)
 
 func show_hurt() -> void:
 	if not dying:
@@ -52,8 +86,8 @@ func play_death() -> Tween:
 		return death_tween
 	dying = true
 	velocity = Vector2.ZERO
-	set_deferred("collision_layer", 0)
-	set_deferred("collision_mask", 0)
+	collision_layer = 0
+	collision_mask = 0
 	var size := art.scale
 	death_tween = create_tween()
 	death_tween.tween_method(func(p: float) -> void:
