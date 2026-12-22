@@ -10,7 +10,7 @@
 
 - [归档索引](README.md)；[音源下载、使用和许可清单](MPLJSS-Audio-Source-Downloads.md)。只提交工程、源谱、来源说明或许可允许的成品，不随工程分发第三方裸采样。按可编辑工程的相对 `Source/` 路径本地重链。
 - [村庄晴昼 R3 独立历史原稿](MPLJSS-Village-Sun-R3-Archive.md)：MIDI、MusicXML、逐音 TSV。它不是当前村庄成品或完整 DAW 工程。工程历史见 [REAPER 初批](https://github.com/QIQIdeqi/MPLJSS/commit/67bfbff)、[可重链谱稿](https://github.com/QIQIdeqi/MPLJSS/commit/fd7e02b)及[四区 MIDI 与 MusicXML](https://github.com/QIQIdeqi/MPLJSS/commit/5f7d740)。
-- 目前未核到 4 首历史事件曲的最终精确链接，以及 5 首 Boss 的最终 DAW 原工程；找对应作者原件，不把重抄或从 OGG 转出的文件标作原稿。改编后保留旧原稿和版本变化，不覆盖。
+- [九首现有材料归档](MPLJSS-Nine-Cues-Archive.md)：四首事件曲的早版与修订工作谱、五首 Boss 工作谱，以及现役 OGG 对照。按 12 月 23 日决定，不再追最终重链参数或最终 DAW 原工程；不把现有谱稿当成最终工程。
 
 ## 接手后的第一单
 
