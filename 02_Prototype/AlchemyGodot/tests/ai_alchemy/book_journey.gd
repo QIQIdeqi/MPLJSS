@@ -286,6 +286,9 @@ func generate_spell(i: int) -> void:
 		var dialog: ConfirmationDialog = book.link._confirm
 		if not check(dialog.visible and not book.link.net.is_busy(),"explicit consent"): return
 		if not check(book.link.service=="ollama" and book.link.model==model and book.link._key.is_empty() and ack,"local provider only"): return
+		var expected_hint: String = ["目标上限 3","段数 3","段数 4"][i]
+		if not check(dialog.dialog_text.contains(expected_hint),"quantity confirmation "+expected_hint): return
+		await snapshot(caption+"_consent")
 		await click(dialog.get_ok_button())
 		if book._busy:
 			check(not book.wish.editable and book._confirm.disabled,"locked while pending")
@@ -299,6 +302,12 @@ func generate_spell(i: int) -> void:
 	var s: Dictionary = book.current.spec
 	print("AI_UI_SPEC ",i," ",JSON.stringify(s)," used=",book.current.used,"/",book.current.limit," repairs=",book.current.repairs.size())
 	check(s.family==row[0] and s.shape==row[1] and s.status==row[2] and s.cost==row[3],"explicit choices survive")
+	if i==0:
+		check(s.targets==3 and s.ticks>=3,"requested three targets in the chain")
+	elif i==1:
+		check(s.ticks==3 and s.finish=="burst" and s.aim=="cluster","three pulses, dense targets, burst")
+	else:
+		check(s.ticks==4 and s.trigger=="hurt" and s.heal>=10,"four viable heals after getting hit")
 	check(book.current.used<=book.current.limit+0.0001 and C.compile(s).id==book.current.id,"budget stable")
 	check(not book._confirm.disabled and book._equip.disabled,"preview before archive")
 	await snapshot(caption+"_result")

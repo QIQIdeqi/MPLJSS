@@ -93,6 +93,7 @@ func _initialize() -> void:
 		check(copy.get("id","")==item.id and copy.get("repairs",["error"]).is_empty(),"idempotent %s -> %s" % [s,copy])
 	check(valid>3500,"too many unusable rolls")
 	_examples_and_preferences()
+	_explicit_instructions()
 	_archive()
 	_storage_limits()
 	check(CAT.ids().size()==44 and before==JSON.stringify(CAT.SKILLS),"catalog unchanged")
@@ -247,3 +248,64 @@ func _storage_limits() -> void:
 	for suffix: String in ["",".bak",".tmp",".recover"]:
 		if FileAccess.file_exists(shelf._path + suffix):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(shelf._path+suffix))
+
+func _explicit_instructions() -> void:
+	var base := {"family":"tide","cost":2}
+	var examples := preload("res://scripts/ai_alchemy/book/samples.gd").PAGES
+	for pair: Array in [
+		["受伤后在我脚下展开羽毛结界，分四次恢复生命。",{"shape":"ward","trigger":"hurt","ticks":4}],
+		["受伤时发动，以羽毛为纹，分四次治疗。",{"trigger":"hurt","ticks":4}],
+		["在最密集的地方洒下燃烧药池，三次脉动后爆裂。",{"shape":"field","aim":"cluster","status":"burn","ticks":3,"finish":"burst"}],
+		["冰链在三个目标间跳跃冻结敌人",{"shape":"chain","targets":3,"status":"freeze"}],
+		["冰链跳跃3次，冻结最先接触的两个目标。",{"shape":"chain","ticks":3,"status":"freeze"}],
+		["闪避后向最远的敌人射出光束，命中后再折返回来。",{"shape":"beam","aim":"farthest","trigger":"dodge","finish":"return"}],
+		["连续三发追踪弹，锁定两名敌人。",{"shape":"bolt","ticks":3,"targets":2}],
+		["连续三发追踪弹，锁定一个目标。",{"shape":"bolt","ticks":3,"targets":1}],
+		["燃烧药池脉动 6 次，最多 5 个目标",{"shape":"field","ticks":6,"targets":5}],
+		["在兩個目標之間跳躍，連續三次",{"targets":2,"ticks":3}]
+	]:
+		var detected:=INTENT.resolve(pair[0],base)
+		check(detected.has("options"),"resolvable "+pair[0])
+		if not detected.has("options"): continue
+		var choice: Dictionary=detected.options
+		var schema: Dictionary=P.schema(choice)
+		var prompt: Dictionary=JSON.parse_string(P.prompt(pair[0],choice,1))
+		var proposed: Dictionary=examples[0].raw.duplicate()
+		proposed.ticks=2
+		proposed.targets=4
+		proposed.finish="echo"
+		if not choice.has("shape"): proposed.shape="field"
+		var made:=C.compile(proposed,choice)
+		check(made.has("spec"),"repair contradictory response "+pair[0]+" "+str(made.get("error","")))
+		for key: String in pair[1]:
+			var requested: Variant=pair[1][key]
+			check(choice.get(key)==requested,"read explicit "+key+" "+pair[0])
+			check(schema.properties[key].enum==[requested],"schema lock "+key)
+			check(prompt.get(key)==requested,"prompt lock "+key)
+			if made.has("spec"): check(made.spec[key]==requested,"compiler lock "+key)
+		if pair[0].contains("最先接触"):
+			check(not choice.has("targets"),"status count not a total target cap")
+	for wish: String in ["药池脉动7次","追踪弹连续5次","连锁跳跃两次并命中四个目标","攻击1000名敌人","分零次治疗","光束分两段","药池脉动十次"]:
+		check(INTENT.resolve(wish,base).has("error"),"unavailable quantity "+wish)
+	for wish: String in ["每三次攻击发动","不要分四次治疗","脉动两次或三次脉动","治疗三到四次","药池脉动3~5次","三枚冰晶环绕我","4点伤害，2秒持续","冻结两个目标"]:
+		var query:=INTENT.resolve(wish,base)
+		check(not query.has("error") and not query.options.has("ticks") and not query.options.has("targets"),"ambiguous quantity "+wish)
+	for value in [false,[],0,"3",1.2,999]:
+		var invalid:=base.duplicate()
+		invalid.ticks=value
+		check(C.compile(examples[0].raw,invalid).has("error"),"forged tick lock")
+	var locked := base.merged({"shape":"ward","trigger":"dodge","cost":1})
+	var intent := INTENT.resolve("受伤时展开羽毛结界，分四次治疗",locked)
+	check(intent.options.trigger=="dodge" and intent.options.ticks==4 and intent.note.contains("闪避后"),"manual timing wins")
+
+	# 复现首次桌面包中模型把四次治疗写成两次、整招总治疗 4 的情况。
+	var old: Dictionary=examples[3].raw.duplicate()
+	old.merge({"shape":"ward","cost":2,"ticks":2,"heal":4,"trigger":"hurt"},true)
+	var archived:=C.compile(old)
+	check(archived.spec.heal==4 and archived.spec.ticks==2,"do not rebalance previously archived spells")
+	for tier in [1,2,3]:
+		var opts: Dictionary=INTENT.resolve("受伤后展开羽毛结界，分四次恢复生命。",{"family":"aether","cost":tier}).options
+		var fresh:=C.compile(old,opts)
+		check(fresh.spec.heal==6+2*tier and fresh.spec.ticks==4,"new ward floor per tier "+str(tier))
+		check(fresh.used<=fresh.limit and C.compile(fresh.spec).id==fresh.id,"stable recalibration "+str(tier))
+		check("治疗 4→"+str(float(fresh.spec.heal)) in fresh.repairs,"visible ward adjustment "+str(tier))
