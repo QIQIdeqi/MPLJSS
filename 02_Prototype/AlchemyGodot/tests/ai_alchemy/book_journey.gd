@@ -62,9 +62,9 @@ func click(control: Control) -> void:
 	if viewport != root and viewport.is_embedded():
 		pos += Vector2(viewport.position)
 		viewport = root
-	await press_at(viewport,pos)
+	await press_at(viewport,pos,control is OptionButton)
 
-func press_at(viewport: Viewport, pos: Vector2) -> void:
+func press_at(viewport: Viewport, pos: Vector2, short_tap := false) -> void:
 	pos = viewport.get_final_transform() * pos
 	var motion := InputEventMouseMotion.new()
 	motion.window_id = viewport.get_window_id()
@@ -85,7 +85,10 @@ func press_at(viewport: Viewport, pos: Vector2) -> void:
 		e.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
 		Input.parse_input_event(e)
 		Input.flush_buffered_events()
-		await process_frame
+		# 软件渲染时一帧可能超过 0.5 秒。下拉框会把跨帧点击当作长按选择，
+		# 因此短按的按下和抬起连续投递，随后仍检查弹窗及真实选择结果。
+		if not (short_tap and down):
+			await process_frame
 	await frames()
 
 func choose(button: OptionButton, value: Variant) -> void:
@@ -472,8 +475,56 @@ func original() -> void:
 	if failed: return
 	await snapshot("51_original_trainer")
 
+# 两个入口在同一个菜单上，切回原始模式后必须仍能正常走完序章交接。
+# 仅限迁移测试。若外部预置了上一候选的测试收藏，读入后还要核对文件摘要。
+func greyford() -> void:
+	if not check(args.has("--migration-test") and not profile and not model and not recording and not ack and not reload,"isolated offline village route"): return
+	var path := ARCHIVE.TEST_PATH
+	var prior := FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
+	await launch_menu()
+	if failed: return
+	var slots: int = book.archive.slots.size()
+	if prior and not check(slots>0 and not book.archive.locked,"previous archive can still be equipped"): return
+	var old_book := weakref(book) as WeakRef
+	await click(book.header.get_node("Original"))
+	if not check(not old_book.get_ref() and menu.get_node("Actions/Start").is_visible_in_tree(),"book released and original menu restored"): return
+	await snapshot("03_original")
+	await click(menu.get_node("Actions/Start"))
+	if not check(is_instance_valid(menu.prologue) and not menu.get_node("AlchemyModes").is_visible_in_tree(),"prologue owns input"): return
+	await snapshot("04_prologue")
+	tap(KEY_ESCAPE)
+	await create_timer(0.30).timeout
+	if not check(menu.prologue.modal=="pause","open visible pause menu"): return
+	await click(menu.prologue.get_node("Modal/Pause/Skip"))
+	if failed: return
+	await create_timer(0.30).timeout
+	if not check(menu.prologue.modal=="confirm","explicit skip confirmation"): return
+	await snapshot("04_skip")
+	await click(menu.prologue.get_node("Modal/Confirm/Accept"))
+	if failed: return
+	var end := Time.get_ticks_msec()+120000
+	while Time.get_ticks_msec()<end and (not is_instance_valid(current_scene) or current_scene==menu or root.has_node("StoryBookHandoff")):
+		await process_frame
+	if not check(is_instance_valid(current_scene) and current_scene.scene_file_path=="res://scenes/levels/village_greyford.tscn" and current_scene.startup_complete,"original Greyford scene started"): return
+	await frames(6)
+	var town = current_scene
+	if not check(not root.has_node("StoryBookHandoff") and not is_instance_valid(menu),"title and handoff released"): return
+	check(not town.has_node("InkRuntime") and town.practice_yard.stage==null,"no generated skill runtime in village")
+	check(town.village_view.world_view.scenery.riverside.targets.size()==3,"three village straw targets")
+	var after := FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
+	check(prior==after,"village never changes spellbook archive")
+	if failed: return
+	await snapshot("05_greyford")
+	print("AI_GREYFORD checks=",checks," failures=",int(failed)," equipped=",slots," archive_unchanged=",prior==after)
+	unload_current_scene()
+	await frames(5)
+	quit(int(failed))
+
 func go() -> void:
 	if not check(DisplayServer.get_name()!="headless","use a display for real popup sizes"): return
+	if args.has("--ai-qa-greyford"):
+		await greyford()
+		return
 	if not check(not model or (ack and NETWORK.valid_model("ollama",model)),"confirm local model QA"): return
 	if not check(not recording or (ack and model and FileAccess.file_exists(recording)),"confirm local QA audio"): return
 	if profile:

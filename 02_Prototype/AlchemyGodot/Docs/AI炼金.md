@@ -1,6 +1,6 @@
 # AI 炼金 · 魔法书的独立工房
 
-**候选设计与验收计划 · 2026-12-23**　基于 QIQIdeqi/MPLJSS 主线 2972171。正式 44 招、初始强度、配方库存、剧情绘本、符文和共鸣维持原样。这里所说的「模式」是玩法选择，HD-2D 与经典仍是画面选项。
+**候选设计与验收计划 · 2026-12-24**　初版基于 QIQIdeqi/MPLJSS 主线 2972171，集成版基于已包含格雷弗德两桥之间的主线 9e33348。正式 44 招、初始强度、配方库存、剧情绘本、符文和共鸣维持原样。这里所说的「模式」是玩法选择，HD-2D 与经典仍是画面选项。
 
 ## 为什么这样做
 
@@ -69,6 +69,18 @@ godot --headless --path . --script res://tests/ai_alchemy/model_bench.gd -- --mi
 
 ```sh
 AI_QA_REPLAY=/tmp/alchemy-book-local godot --path . --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps 24 --write-movie /tmp/alchemy-replay.avi --script res://tests/ai_alchemy/art/record_playback.gd -- --migration-test
+```
+
+### 原始模式与格雷弗德交接
+
+在独立的测试用户目录和已导入的工程内使用同一版 Godot。首条命令需要图形环境，依次点击原始标题、魔法书、切回原始模式、新游戏，再按 Esc 打开序章暂停菜单，点击跳过和确认，检查灰驿堡实际加载、书页释放和三草靶存在。可选在测试目录预置 `ai_alchemy_qa_v1.json`，仅用上一候选的合成测试收藏副本，检查编成和文件摘要。测试不会接入模型。另两次步行测试复用[村庄的完整路线](../../../05_Art/ArtSource/HD2D/Greyford/README.md)，含听瀑台、碰撞、魔法弹、改键与指针交互。
+
+```sh
+godot --path . --resolution 1280x720 --audio-driver Dummy --script res://tests/ai_alchemy/book_journey.gd -- --migration-test --ai-qa-greyford --hd2d-art
+for style in --hd2d-art --classic-art
+do
+  godot --headless --path . --fixed-fps 60 --script res://tests/greyford_riverside_smoke.gd -- --migration-test "$style"
+done
 ```
 
 ### 私有候选打包
