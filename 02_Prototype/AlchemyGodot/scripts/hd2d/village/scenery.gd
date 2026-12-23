@@ -418,8 +418,8 @@ func _batch(id: String, pose: Transform3D, height := 0.0) -> void:
 	batches[id][sector].append(pose)
 
 
-func _commit_batches() -> void:
-	var props := _group(full, "VillageDressing")
+func _commit_batches(layer := "VillageDressing") -> Node3D:
+	var props := _group(full, layer)
 	for id in batches:
 		for sector: Vector2i in batches[id]:
 			var poses: Array = batches[id][sector]
@@ -434,10 +434,14 @@ func _commit_batches() -> void:
 			group.set_meta(&"voxel_id", id)
 			group.multimesh = instances
 			group.material_override = VOX.material()
-			if id in ["common/flowers", "common/foxglove", "common/fir_far"] or id.begins_with("village/quay"):
+			if id.begins_with("village/quay") or id in [
+					"common/flowers", "common/foxglove", "common/fir_far",
+					"greyford/buttercup", "greyford/meadow", "greyford/rushes",
+					"greyford/waterlily", "greyford/crag", "greyford/ledge", "greyford/pots"]:
 				group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			props.add_child(group, true)
 	batches.clear()
+	return props
 
 
 # The surveyed treads, fences, soil bands and terrace stones are already

@@ -46,7 +46,14 @@ func setup(layout: Node3D, river: MeshInstance3D, camera: Camera3D) -> void:
 	for item: GeometryInstance3D in layout.find_children("*", "GeometryInstance3D", true, false):
 		if item.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY or item.name == &"ContactShadow":
 			continue
+		# The flowers, far ridges and extra pines are outside the reflection
+		# strip. Their sector bounds can nevertheless extend over the wharf.
+		if item is MultiMeshInstance3D and item.get_parent().name == &"RiverPlanting":
+			continue
 		var bank_object: bool = dock_groups.any(func(group: Node): return group.is_ancestor_of(item))
+		if item.name == &"RunningWater" or item.get_meta(&"voxel_id","") in [
+				"greyford/spring", "greyford/wisteria", "greyford/mooring", "greyford/lookout"]:
+			bank_object = true
 		if not bank_object:
 			var center := item.to_global(item.get_aabb().get_center())
 			var part := String(item.name)

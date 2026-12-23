@@ -36,4 +36,13 @@ static func create(id: String, height: float = 0.0) -> MeshInstance3D:
 	result.material_override = material()
 	if height > 0.0 and result.mesh != null:
 		result.scale = Vector3.ONE * height / maxf(result.get_aabb().size.y, 0.0001)
+	if result.mesh != null and result.mesh.has_meta(&"shadow_shell"):
+		# The caster has the same faces but no seams for pigment or light.
+		# Parent it to the real object so the straw's recoil also moves its shadow.
+		var shell := MeshInstance3D.new()
+		shell.name = "Silhouette"
+		shell.mesh = result.mesh.get_meta(&"shadow_shell")
+		shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		result.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		result.add_child(shell)
 	return result

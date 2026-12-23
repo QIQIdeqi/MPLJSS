@@ -3,6 +3,8 @@ from math import cos, pi, sin
 from random import Random
 
 from voxel import Model
+import greyford_roofs
+from greyford_market import alembic, gate_finish, well_finish
 from village_arch import (
     AMBER, BLOOMS, BRASS, COAL, COPPER, DARK_STONE, EDGE, GLASS, GLINT, GOLD,
     HONEY, INK, IRON, JOIST, LEAVES, LIME, OAK, PLASTER, RED, SLATE,
@@ -132,6 +134,8 @@ def apothecary():
             m.ellipsoid(x,44,z,4,rng.randint(2,4),3,rng.choice(LEAVES[1:4]))
             ivy(m,x,44,z+1,rng.randint(6,13 if x > 0 else 18),rng,True)
             m.box(x-1,46,z+1,3,2,2,rng.choice(BLOOMS[3:]))
+    alembic(m)
+    m.shadow_shell = True
     return m
 
 
@@ -335,6 +339,8 @@ def barn():
         m.cell(47,13,z,GLINT)
     m.box(45,23,14,3,2,7,OAK)
     lantern(m,45,16,19)
+    greyford_roofs.granary(m)
+    m.shadow_shell = True
     return m
 
 
@@ -386,6 +392,8 @@ def forge():
     chimney(m,16,60,-9,11,rng)
     m.box(11,64,-14,10,2,10,COPPER)
     m.box(12,65,-13,8,1,8,BRASS)
+    greyford_roofs.smithy(m)
+    m.shadow_shell = True
     return m
 
 
@@ -411,6 +419,8 @@ def mill():
     m.box(-23,-8,-28,46,8,28,STONE[0])
     for i in range(-22,22,6):
         m.box(i,-6,0,5,6,1,rng.choice(STONE[:3]))
+    greyford_roofs.watermill(m)
+    m.shadow_shell = True
     return m
 
 
@@ -484,6 +494,8 @@ def fishing():
             m.box(x,16-drop,4,1,2,1,IRON)
     m.box(-20,24,-2,3,2,10,OAK)
     lantern(m,-19,16,6)
+    greyford_roofs.wharf(m)
+    m.shadow_shell = True
     return m
 
 
@@ -512,6 +524,8 @@ def well():
     m.box(15,18,-1,1,6,2,IRON)
     m.box(15,18,-1,4,2,2,EDGE)
     roof(m,14,7,0,0,30,6,SLATE,rng,front=False,loft=False,over=2)
+    well_finish(m)
+    m.shadow_shell = True
     return m
 
 
@@ -561,4 +575,6 @@ def gate():
     m.box(-4,53,-5,8,9,10,COPPER)
     m.box(-3,54,5,6,7,1,IRON)
     m.box(-1,56,6,2,3,1,"#89dfce!")
+    # The veil and arch use the original StableShadow across the opening.
+    gate_finish(m)
     return m

@@ -35,6 +35,14 @@ void fragment() {
 	float wet_edge = smoothstep(0.78, 1.01, shore + ripple * 0.06);
 	float stroke = step(0.86, pebble(floor(vec2((cell.x - drift * 18.0) / 3.0, cell.y))));
 	float foam = wet_edge * (0.20 + stroke * 0.44) + stroke * smoothstep(0.5, 1.55, ripple + wave) * 0.36;
+	// Broken crests fan downstream from the spring and the mill wheel.
+	vec2 spring = (grid - vec2(-14.99,-.14))*vec2(.82,1.28);
+	vec2 wheel = (grid - vec2(-7.12,2.03))*vec2(.92,1.20);
+	float pool = min(length(spring),length(wheel)*1.46);
+	float breaker = sin(28.0*pool - drift*18.0 + ripple*.76);
+	float froth = (1.0-smoothstep(.18,.96,pool))*(.33+.42*step(.63,breaker)+.24*stroke);
+	foam = min(1.,foam+froth);
+	water += vec3(.018,.129,.094)*froth;
 	float spark = smoothstep(1.45, 1.96, ripple + wave) * stroke;
 	vec4 reflection = vec4(0.0);
 	float gold = 0.0;

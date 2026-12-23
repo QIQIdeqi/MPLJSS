@@ -60,6 +60,27 @@ func _convert(dir: String, id: String, spec: Dictionary) -> bool:
 		mesh.set_meta(socket, Vector3(point[0], point[1], point[2]))
 	var channels := Mesh.ARRAY_CUSTOM_RGBA_HALF << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data, [], {}, channels)
+	if spec.get("shadow_quads", 0) > 0:
+		var caster := _caster(dir.path_join(id + ".caster"), int(spec.shadow_quads))
+		if caster == null:
+			return false
+		mesh.set_meta("shadow_shell", caster)
 	var path := "res://art/hd2d/models/%s.res" % id
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))
 	return mesh.get_surface_count() == 1 and ResourceSaver.save(mesh, path, ResourceSaver.FLAG_COMPRESS) == OK
+
+
+func _caster(path: String, faces: int) -> ArrayMesh:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if not file:
+		return null
+	var count := file.get_32()
+	if count < 3 or file.get_32() != faces or file.get_length() != 8 + count * 12 + faces * 24:
+		return null
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = file.get_buffer(count * 12).to_vector3_array()
+	arrays[Mesh.ARRAY_INDEX] = file.get_buffer(faces * 24).to_int32_array()
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return result if result.get_surface_count() == 1 else null

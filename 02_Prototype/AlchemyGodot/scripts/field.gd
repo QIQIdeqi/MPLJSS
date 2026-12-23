@@ -208,6 +208,7 @@ var _town_guide_render := {}
 var active_dialogue: Resource
 var town_candidate: StringName = &""
 var town_fog_gate_handle := &"gate"
+var practice_yard := preload("res://scripts/village_practice_yard.gd").new()
 var town_challenger: StringName = &""
 var town_challenger_time := 0.0
 var town_notice: SYSTEM_NOTICE
@@ -1575,6 +1576,9 @@ func update_town_candidate(delta: float) -> void:
 		if nearest.is_empty() and town_soldier_in_range(indoor):
 			nearest = _guard_interaction_handle()
 			prior_in_range = town_candidate == nearest
+		if nearest.is_empty() and not indoor and practice_yard.available(village_layout, player.position, BASIC_BOLT_REACH):
+			nearest = practice_yard.HANDLE
+			prior_in_range = town_candidate == nearest
 	if not prior_in_range:
 		town_candidate = &""
 	if nearest != town_challenger:
@@ -1762,7 +1766,9 @@ func town_input(event: InputEvent) -> void:
 			_ask_return_to_menu()
 
 func _activate_town_candidate() -> void:
-	if town_candidate == town_fog_gate_handle:
+	if town_candidate == practice_yard.HANDLE:
+		practice_yard.toggle(self)
+	elif town_candidate == town_fog_gate_handle:
 		if town_done(&"V02"):
 			entry_select_ui.open()
 			player.locked = true
@@ -2055,6 +2061,9 @@ func refresh_town_interaction_prompt() -> void:
 	if quest_ui_suppressed() or town_candidate.is_empty():
 		town_prompt.dismiss()
 		return
+	if town_candidate == practice_yard.HANDLE:
+		practice_yard.present(self)
+		return
 	var gate := town_candidate == town_fog_gate_handle
 	var caption := "出战准备" if town_done(&"V02") else "雾门"
 	var icon: Texture2D
@@ -2113,6 +2122,11 @@ func update_town(delta: float) -> void:
 	town_soldier_near = soldier_near
 	status.text = "格雷弗德村庄   ·   金币 %d" % int(save.get_value("village", "coins", 0))
 	update_town_candidate(delta)
+	if practice_yard.stage:
+		if town_candidate != practice_yard.HANDLE or quest_ui_suppressed():
+			practice_yard.stop()
+		else:
+			practice_yard.stage.tick_yard(delta, player.position)
 	refresh_town_interaction_prompt()
 	# Keep only general controls in the persistent hint. The contextual F lives
 	# beside the object and is never duplicated in the corner.

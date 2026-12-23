@@ -559,7 +559,11 @@ static func _free_after_task(task: int, node: Node, _source: PackedScene) -> voi
 ## Retiring a V2 worker can still touch the mesh server. Do not rebuild or
 ## destroy a menu stage in parallel. Yield to the task owner between checks.
 func wait_for_scenery() -> bool:
-	var deadline := Time.get_ticks_msec() + _VILLAGE_THREADED_WAIT_MS
+	# A rapid skip can reach the cover while the worker is waiting on a
+	# cold renderer. Keep polling with the chapter mark up, then use the
+	# existing retry UI. Catalog loading and art-mode switching keep their limits.
+	var wait_ms := _VILLAGE_THREADED_WAIT_MS * (6 if _entering_village else 1)
+	var deadline := Time.get_ticks_msec() + wait_ms
 	while _hd_prebuild_busy:
 		if Time.get_ticks_msec() > deadline:
 			show_message("村庄景物仍在准备。请稍后重试。")

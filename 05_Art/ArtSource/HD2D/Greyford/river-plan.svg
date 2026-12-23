@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="1060" viewBox="0 0 1600 1060">
+<title>格雷弗德 · 两桥之间　布局与体素立面输入图</title>
+<defs>
+ <g id="roof" stroke="#4a303c" stroke-width="3"><rect x="-36" y="-24" width="72" height="48" fill="#be6544"/><path d="M-37 0H37M-32 20V-20M32-20V20" stroke="#f39f5a"/><path d="M-37 2H37"/><path d="M-9 22L0 13 9 22V28H-9Z" fill="#f0c18e"/></g>
+ <g id="tree"><path d="M-8 14L-20 5V-13L-7-22H9L21-10V6L10 14Z" fill="#204d42"/><path d="M-20-7L-9-20H10L18-8 4-1H-13Z" fill="#728f4f"/><path d="M-14-13L-4-21H8V-17L-4-13Z" fill="#c5be64"/></g>
+ <g id="marker"><circle r="15" fill="#132e37" stroke="#ffd18b" stroke-width="2"/></g>
+ <g id="target"><path d="M0 0V38M-22 9H22" stroke="#68372c" stroke-width="9"/><circle r="18" fill="#efb457" stroke="#563236" stroke-width="4"/><circle r="12" fill="#9f3543"/><circle r="6" fill="#ffdb91"/></g>
+ <g id="bridge" stroke="#543039" stroke-width="4"><rect x="-29" y="-64" width="58" height="128" fill="#bb7848"/><path d="M-28-50H28M-28-35H28M-28-20H28M-28-5H28M-28 10H28M-28 25H28M-28 40H28M-28 55H28" stroke-width="2"/><path d="M-30-67V67M30-67V67" stroke-width="8"/><path d="M-30-67V67M30-67V67" stroke-dasharray="9 20" stroke-width="10" stroke="#f1b452"/></g>
+ <pattern id="woods" width="87" height="70" patternUnits="userSpaceOnUse"><use xlink:href="#tree" x="20" y="22"/><use xlink:href="#tree" x="62" y="49"/></pattern>
+ <g id="lantern"><path d="M0-16V-8M0 13V20" stroke="#c57737" stroke-width="4"/><path d="M-10-9H10L8 10H-8Z" stroke="#944120" stroke-width="4" fill="#ffd778"/><path d="M0-6V7" stroke="#fff5bb" stroke-width="6"/></g>
+ <style>text{font-family:'Noto Sans CJK SC','Microsoft YaHei',sans-serif;fill:#f6e6c8}.mini{font-size:17px;letter-spacing:2px}.tag{font-size:21px;font-weight:700;paint-order:stroke;stroke:#18383b;stroke-linejoin:round;stroke-width:7px}.note{font-size:19px;fill:#bdd1bd}.gold{fill:#f0c273;font-weight:700}.sub{font-size:20px}.big{font-size:45px;font-weight:700;letter-spacing:5px}</style>
+</defs>
+<rect width="1600" height="1060" fill="#122c32"/>
+<text x="48" y="63" class="big">格雷弗德 · 两桥之间</text><text x="1550" y="43" class="mini gold" text-anchor="end">GREYFORD  /  VILLAGE STUDY   01</text><text x="1550" y="74" class="note" text-anchor="end">北向上　·　动线与造型草图　·　精确落点沿用 V2 世界坐标</text>
+<path d="M48 92H1552" stroke="#aa905a"/>
+<svg x="48" y="113" width="1504" height="612" viewBox="0 0 1504 612">
+<rect width="1504" height="612" fill="#577348"/>
+<path d="M0 0H1504V612H0Z M115 154Q260 16 493 110T847 79L1077 58 1320 78 1398 271 1284 431 1158 578 221 562 90 433Z" fill="url(#woods)" fill-rule="evenodd"/>
+<path d="M20 253L296 277 380 277 519 345 656 404 780 447 1007 529 1214 604" fill="none" stroke="#789593" stroke-width="90"/>
+<path d="M20 253L296 277 380 277 519 345 656 404 780 447 1007 529 1214 604" fill="none" stroke="#156979" stroke-width="70"/>
+<path d="M28 262L243 277 348 277 550 366 758 444 1161 573" fill="none" stroke="#81c8ba" stroke-width="4" stroke-dasharray="24 15 9 24"/>
+<g fill="none" stroke="#d1a16e" stroke-linecap="round" stroke-linejoin="round">
+<path d="M136 197L215 225 373 238 487 207 589 196 763 265 865 327 1023 212 1170 249 1364 281 M865 327L734 402M865 327L946 374 1102 466 1152 511" stroke-width="52"/>
+<path d="M128 335L262 336 405 385 555 430 688 476 802 527 M264 336L261 418 319 509 487 538 702 513 687 477M1299 273L1299 175 M481 209L365 163 277 186 M624 205L584 359" stroke-width="32"/>
+</g>
+<g fill="#956748" stroke="#f1b66e" stroke-width="3"><rect x="98" y="300" width="133" height="72"/><rect x="565" y="321" width="96" height="80" transform="rotate(23 613 361)"/></g>
+<use xlink:href="#bridge" transform="translate(322 288) rotate(50)"/><use xlink:href="#bridge" transform="translate(713 443) rotate(46)"/>
+<rect x="155" y="92" width="185" height="87" rx="12" fill="#b4947c" stroke="#645661" stroke-width="10"/>
+<path d="M148 162L115 204M343 155L386 195" stroke="#dec696" stroke-width="31"/><path d="M148 162L115 204M343 155L386 195" stroke="#957f75" stroke-width="26" stroke-dasharray="3 7"/>
+<use xlink:href="#roof" transform="translate(240 115) scale(1.8 1.3)"/>
+<use xlink:href="#roof" transform="translate(396 339) rotate(17)"/><use xlink:href="#roof" transform="translate(632 338) rotate(24) scale(.8)"/><use xlink:href="#roof" transform="translate(706 334) rotate(20)"/>
+<use xlink:href="#roof" transform="translate(777 184) rotate(31) scale(1.65 1.2)"/><use xlink:href="#roof" transform="translate(654 119) rotate(-19)"/>
+<use xlink:href="#roof" transform="translate(1136 171) rotate(32) scale(1.45 1.3)"/>
+<use xlink:href="#roof" transform="translate(1175 344) rotate(14)"/><use xlink:href="#roof" transform="translate(1046 407) rotate(33)"/><use xlink:href="#roof" transform="translate(1098 456) rotate(36)"/><use xlink:href="#roof" transform="translate(912 459) rotate(-10)"/>
+<use xlink:href="#roof" transform="translate(376 486) rotate(9) scale(1.25)"/>
+<path d="M441 469l30-53m-8 63 30-53m-7 63 30-53m-7 63 30-53m-7 63 30-53" stroke="#855338" stroke-width="17"/>
+<path d="M441 469l30-53m-8 63 30-53m-7 63 30-53m-7 63 30-53m-7 63 30-53" stroke="#9dc14c" stroke-width="9" stroke-dasharray="8 5"/>
+<circle cx="865" cy="328" r="57" fill="#d4b088" stroke="#a46945" stroke-width="4"/><circle cx="865" cy="328" r="29" fill="#65505a" stroke="#fbd492" stroke-width="6"/><circle cx="865" cy="328" r="18" fill="#3c7381"/>
+<path d="M980 192V168Q1019 112 1058 168V192" stroke="#83e6d7" stroke-width="14" fill="#278192"/>
+<path d="M1210 211V115L1243 95H1364L1390 119V215" stroke="#66403a" stroke-width="9" fill="#ac8051"/>
+<use xlink:href="#target" transform="translate(1249 142) scale(.85)"/><use xlink:href="#target" transform="translate(1301 129) scale(.85)"/><use xlink:href="#target" transform="translate(1351 142) scale(.85)"/>
+<g fill="none" stroke="#fff1bc" stroke-linecap="round" stroke-linejoin="round">
+<path d="M240 148L369 201 408 222 579 202 762 267 837 339 904 292 1019 192" stroke-width="6"/>
+<path d="M1018 206L1141 249 1298 268 1298 184 M590 215L580 360 M361 252L261 333 167 335 M261 333L378 386 575 436 674 475 750 404 835 353" stroke-dasharray="5 13" stroke-width="5"/>
+</g>
+<use xlink:href="#marker" x="410" y="222"/><path d="M410 211L417 228 410 225 403 228Z" fill="#f2b85d"/>
+<g class="tag" text-anchor="middle">
+<text x="238" y="73">药房 · 旧书</text><text x="427" y="194">进村</text><text x="144" y="397">听瀑花台</text><text x="296" y="277">西桥</text><text x="424" y="325">水磨</text><text x="570" y="308">棚西观景</text><text x="763" y="123">谷仓</text><text x="899" y="196">钟楼 · 集市</text><text x="870" y="398">井边村民</text><text x="1019" y="123">雾门</text><text x="1139" y="235">铁匠铺</text><text x="1301" y="72">草靶练习院</text><text x="468" y="547">五垄菜园</text><text x="729" y="444">南桥</text><text x="1094" y="390">沿河民居</text><text x="205" y="489">果林</text>
+</g>
+</svg>
+<g transform="translate(52,770)">
+<text class="gold sub">01　水岸 · 阶石与木柱</text>
+<g transform="translate(0 15)" stroke="#152b32" stroke-width="3">
+ <path d="M0 147H344V169H0Z" fill="#197c83"/><path d="M9 155H65M202 157H300M109 163H185" stroke="#78d5c0"/>
+ <path d="M0 145V38H21V24H85V48H115V92H139V143Z" fill="#4e6374"/><path d="M0 36V17H23V10H86V25H111V42H83V35Z" fill="#94ab56"/>
+ <path d="M34 28H74V47H86V97H94V149H39V120H31V58H34Z" fill="#36a4ac" stroke="none"/><path d="M44 31V87H53V143M65 31V52H70V132M37 114V144" stroke="#a6f0de" fill="none" stroke-width="6"/>
+ <path d="M147 26H327M177 23V160M302 23V160M139 132H336" stroke="#965138" stroke-width="16"/>
+ <path d="M139 123H336M151 17H323" stroke="#e5ac6f" stroke-width="6"/>
+ <path d="M139 8H165V1H260V12H284V23H263V36H240V29H176V37H153Z" fill="#719047"/>
+ <path d="M159 26V71M170 19V61M223 24V53M247 24V67M261 32V53" stroke="#c887d0" stroke-width="8"/>
+ <use xlink:href="#lantern" x="285" y="53"/>
+</g>
+<text class="note" y="223">面朝北，台前让出水面。格宽 2.5 cm。</text>
+</g>
+<g transform="translate(564,770)">
+<text class="gold sub">02　广场 · 铜钟与挑篷</text>
+<g transform="translate(3 12)" stroke="#182937" stroke-width="3">
+ <path d="M42 166V62H132V166" fill="#e8b787"/><path d="M49 165V64H125V165M49 118H125" stroke="#92513b" stroke-width="12" fill="none"/>
+ <path d="M57 71H117V112H57Z" fill="#473238"/>
+ <path d="M27 67V57H42V43H53V30H67V14H80V1H94V14H107V30H121V43H132V57H148V67Z" fill="#30616a"/>
+ <path d="M42 48H132M62 26H112M28 60H148" stroke="#7fada2" stroke-width="5"/>
+ <path d="M69 108L76 83H98L105 108Z" fill="#f8b755"/>
+ <path d="M191 167V68H345V167M184 131H352" stroke="#af693c" stroke-width="11" fill="none"/>
+ <path d="M167 97L193 54H343L369 97V109H167Z" fill="#b23948"/>
+ <path d="M207 54L188 98V107M243 54L236 98V107M286 54L293 98V107M325 54L345 98V107" stroke="#f3c57a" stroke-width="18" fill="none"/>
+ <path d="M200 138H338V165H200Z" fill="#85503b"/>
+ <use xlink:href="#lantern" x="168" y="124"/>
+</g>
+<text class="note" y="223">深檐、铜扣、暖芯。由北向南挑出篷布。</text>
+</g>
+<g transform="translate(1070,770)">
+<text class="gold sub">03　训练 · 草芯圆靶</text>
+<g transform="translate(15 16)">
+ <path d="M40 156H386M72 30V160M357 30V160M74 107H357" stroke="#a36a44" stroke-width="12"/>
+ <path d="M66 18H15V77L40 99 66 77Z M365 18H416V77L390 99 365 77Z" fill="#aa3840" stroke="#ffc576" stroke-width="4"/>
+ <path d="M25 53L40 36 56 53 40 70Z M376 53L391 36 406 53 391 70Z" fill="#f8bd61"/>
+ <g fill="#e3a848" stroke="#63353a" stroke-width="4"><path d="M119 59V35H148V59Z M203 44V14H233V44Z M286 59V35H315V59Z"/></g>
+ <use xlink:href="#target" transform="translate(133 81) scale(1.62)"/><use xlink:href="#target" transform="translate(218 67) scale(2)"/><use xlink:href="#target" transform="translate(301 81) scale(1.62)"/>
+</g>
+<text class="note" y="223">朝向入口。标靶、草穗、缠带和斜撑分层。</text>
+</g>
+<path d="M48 1022H1552" stroke="#aa905a"/>
+</svg>

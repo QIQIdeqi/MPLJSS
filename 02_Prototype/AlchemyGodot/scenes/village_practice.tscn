@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/skill_test_stage.tscn" id="1"]
+[ext_resource type="Script" path="res://scripts/village_practice.gd" id="2"]
+
+[node name="VillagePractice" instance=ExtResource("1")]
+process_mode = 4
+visible = false
+script = ExtResource("2")
+save_path = ""
