@@ -1,7 +1,7 @@
 extends RefCounted
 ## 这些文字完全由可执行规则生成。模型不负责描述效果或证明预算。
 const P := preload("res://scripts/ai_alchemy/protocol.gd")
-const C := preload("res://scripts/ai_alchemy/compiler.gd")
+const FIRST := {"nearest":"最近目标","farthest":"最远目标","elite":"精英","weakest":"生命最低者","cluster":"密集处"}
 
 static func effect(s: Dictionary) -> String:
 	match s.status:
@@ -13,11 +13,11 @@ static func effect(s: Dictionary) -> String:
 
 static func motion(s: Dictionary) -> String:
 	match s.shape:
-		"bolt": return "%s优先，追踪 %d 发" % [P.AIMS[s.aim],s.ticks]
-		"beam": return "朝%s射出 %s 格贯穿光束" % [P.AIMS[s.aim],s.reach]
-		"fan": return "向%s扫过 64° 扇面" % P.AIMS[s.aim]
+		"bolt": return "优先锁定%s，追踪 %d 发" % [FIRST[s.aim],s.ticks]
+		"beam": return "朝%s射出 %s 格贯穿光束" % [FIRST[s.aim],s.reach]
+		"fan": return "朝%s扫过 64° 扇面" % FIRST[s.aim]
 		"ring": return "%s 秒内扩散至 %s 格" % [s.duration,s.radius]
-		"chain": return "%d 次跳击，跳距 %s 格" % [s.ticks,s.radius]
+		"chain": return "%d 次跳击，最多 %d 敌，跳距 %s 格" % [s.ticks,s.targets,s.radius]
 		"orbit": return "三颗星绕身旋转 %s 秒" % s.duration
 		"sigil": return "%s 秒后引爆 %s 格法阵" % [s.duration,s.radius]
 		"trail": return "%s 秒沿路留下 %d 道足迹" % [s.duration,s.ticks]
@@ -44,7 +44,7 @@ static func details(item: Dictionary) -> String:
 	if s.shape == "ward":
 		lines.append("缺血且六格内有敌人才发动。需留在结界内，每跳治疗 %.2f，整招至多 %s 点。" % [s.heal / s.ticks,s.heal])
 	else:
-		lines.append("威力 %s，整招至多 %d 敌，%d 段。目标优先级为%s，距离 %s 格。" % [s.power,s.targets,s.ticks,P.AIMS[s.aim],s.reach])
+		lines.append("威力 %s，整招至多 %d 敌，%d 段。选敌偏好为%s，距离 %s 格。" % [s.power,s.targets,s.ticks,FIRST[s.aim],s.reach])
 		if s.shape == "chain":
 			lines.append("优先跳向新目标，落单时原地回弹。每击 %.2f 点基础伤害。" % item.program.per_wave)
 		elif s.shape == "trail":
@@ -58,7 +58,7 @@ static func details(item: Dictionary) -> String:
 		if s.status != "none":
 			lines.append(effect(s) + ("，最多 %d 敌，每敌一次。遵守首领与精英免控。" % item.program.control if item.program.control else "。"))
 		if s.finish != "none":
-			lines.append("首段实伤后，整招的 25%% 用于%s，最多一次，不继续派生。" % P.FINISH[s.finish])
+			lines.append("主效果造成实伤后，以首个受击点为起点，用总威力的 25%% 触发一次%s。" % P.FINISH[s.finish])
 	lines.append("美术配方　%s纹样 · %s尾迹 · %s色调。"%[P.ICON_NAMES[s.motif],P.TRAIL_NAMES[s.trail],P.PALETTE_NAMES[s.palette]])
 	lines.append("实战独立编成。属性影响造型和选法，原版共鸣与四系被动不叠加。符文用于魔法弹。")
 	if not item.repairs.is_empty():

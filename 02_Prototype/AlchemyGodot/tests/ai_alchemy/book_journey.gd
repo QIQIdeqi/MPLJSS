@@ -291,7 +291,8 @@ func generate_spell(i: int) -> void:
 		await snapshot(caption+"_consent")
 		await click(dialog.get_ok_button())
 		if book._busy:
-			check(not book.wish.editable and book._confirm.disabled,"locked while pending")
+			check(not book.wish.editable and book._confirm.disabled and book._info.disabled,"locked while pending")
+			check(book.wish.get_theme_color("font_readonly_color")==book.UI.FADED,"pending chant readable on light paper")
 			await snapshot(caption+"_pending")
 		await wait_for_response()
 	else:
@@ -514,6 +515,13 @@ func go() -> void:
 			if failed: return
 	else:
 		check(book.link._key.is_empty() and not book.link.net.is_busy(),"cold restart without provider")
+		check(book.wish.text.is_empty() and book.current.id==book.archive.entries.back().id,"restored archive opens without example text")
+		await click(book._info)
+		await click(book._details.get_node("Reuse"))
+		var reuse: Dictionary=book.choices()
+		check(reuse.size()==10 and reuse.keys().all(func(k):return book.current.spec[k]==reuse[k]),"reuse stored controls")
+		check(book.wish.text.is_empty() and not book.link.net.is_busy() and not book._details.visible,"new variant waits for a wish and consent")
+		await snapshot("03_variant")
 		if book.archive.entries.size()>1:
 			await click(book._slot_buttons[0])
 			await try_spell(0)
