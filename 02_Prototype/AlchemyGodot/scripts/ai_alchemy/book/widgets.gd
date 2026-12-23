@@ -35,7 +35,7 @@ static func skin(button: Button, fill: Color, text_color: Color, edge := STROKE,
 	button.add_theme_stylebox_override("disabled",F.plate(Color("#654d3b33"),Color("#946c4f68"),9))
 	for state: String in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
 		button.add_theme_color_override(state,text_color)
-	button.add_theme_color_override("font_disabled_color",Color("#846959"))
+	button.add_theme_color_override("font_disabled_color",F.MUTED if fill in [F.INK,F.DEEP,F.COPPER] else Color("#6a4735"))
 	button.add_theme_font_size_override("font_size",fs)
 
 static func button(parent: Node, id: String, text: String, rect: Rect2, callback: Callable, fill := PAPER, ink := INK, fs := 17) -> Button:
@@ -45,6 +45,8 @@ static func button(parent: Node, id: String, text: String, rect: Rect2, callback
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.pressed.connect(callback)
 	skin(b,fill,ink,STROKE,fs)
+	if parent is Window:
+		b.add_theme_color_override("font_disabled_color",F.MUTED)
 	place(parent,b,id,rect)
 	return b
 

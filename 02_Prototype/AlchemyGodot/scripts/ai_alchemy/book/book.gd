@@ -140,6 +140,7 @@ func _layout_input() -> void:
 		wish.add_theme_stylebox_override(state,style)
 	wish.add_theme_color_override("caret_color",UI.TEAL)
 	wish.add_theme_color_override("font_color",UI.INK)
+	wish.add_theme_color_override("font_readonly_color",UI.FADED)
 	wish.add_theme_color_override("font_placeholder_color",UI.FADED)
 	wish.add_theme_color_override("selection_color",Color("#58b2a45c"))
 	UI.place(left_page,wish,"Wish",Rect2(0,50,500,99))
@@ -190,6 +191,7 @@ func _layout_candidate() -> void:
 	_meter.add_theme_stylebox_override("fill",F.box(UI.TEAL,Color.TRANSPARENT,4))
 	UI.place(right_page,_meter,"Budget",Rect2(0,368,265,6))
 	_info = UI.button(right_page,"Details","查阅配方",Rect2(285,339,215,36),_show_details,UI.PAPER,UI.FADED,16)
+	_disabled.append(_info)
 	_disabled.append(UI.button(right_page,"Trial","木桩试放",Rect2(0,387,152,47),_launch.bind(true),UI.TEA,F.PAPER,18))
 	_confirm = UI.button(right_page,"Archive","确认归档",Rect2(164,387,167,47),_archive,UI.TEAL,F.PAPER,18)
 	_equip = UI.button(right_page,"Equip","装备",Rect2(343,387,157,47),_equip_toggle,UI.TEAL,F.PAPER,18)
@@ -207,10 +209,16 @@ func _layout_rack() -> void:
 
 func _restore() -> void:
 	if _initial.is_empty():
-		_show_example(0)
-		if not archive.entries.is_empty():
-			_inspect(archive.entries.back())
-			notify_user("上次的收藏与编成已恢复。无需模型即可试放、装备和出战。")
+		if archive.entries.is_empty():
+			_show_example(0)
+		else:
+			# 收藏不保存原文。不要把其他示例的咒语和固定条件显示在已恢复的配方旁。
+			var last: Dictionary = archive.entries.back()
+			_example = -1
+			_apply_choices({"family":last.spec.family,"shape":"","status":"","trigger":"","cost":last.spec.cost})
+			_count()
+			_inspect(last)
+			notify_user("收藏与编成已恢复，可离线试放和出战。想炼制变体，可查阅配方并沿用选项。")
 		return
 	link.model = _initial.model
 	link.service = _initial.service
@@ -347,7 +355,7 @@ func _inspect(record: Dictionary) -> void:
 	var item := C.compile(record.spec)
 	if not item.has("error"):
 		_add_candidate(item,record.source)
-		notify_user("正在查看收藏。左页保留上一条咒语，右页可独立试放或装备。")
+		notify_user("右页显示收藏。查阅配方可沿用选项，左页文字保持不变。")
 
 func _refresh() -> void:
 	_previous.disabled = _selected<=0 or _busy
@@ -399,7 +407,7 @@ func _show_guide() -> void:
 		var chapters := [
 			["不装模型，也能试放","点「换个示例」翻看预录的真实模型样本。离线试配只按固定规则组合。它们都不会发出请求。"],
 			["让模型替你炼制","在模型设置中选择已安装的本机 Ollama 模型或个人 OpenAI API。描述希望的打法，选好属性和墨量。语音要先转写并校对。"],
-			["先看配方，再做决定","手选条件优先。书中支持有限的攻击、控制与治疗组合。数值按预算校准，点「查阅配方」看调整。用左右箭头比较最近五个候选。"],
+			["先看配方，再做决定","手选条件优先。书中支持有限的攻击、控制与治疗组合。数值按预算校准，在配方页可看调整或沿用选项。用箭头比较最近五页。"],
 			["木桩试放与独立探索","木桩首发模拟条件，不消耗材料。确认归档并装备后，在边野满足条件即自动施放。五个槽共十墨，符文强化魔法弹，探索掉落不带回。"]
 		]
 		for i in chapters.size():
@@ -416,6 +424,14 @@ func _guide_settings() -> void:
 	_guide.hide()
 	link.settings()
 
+func _reuse_choices() -> void:
+	if _busy or current.is_empty():
+		return
+	_apply_choices(current.spec)
+	_details.hide()
+	wish.grab_focus()
+	notify_user("已沿用配方选项和绘制偏好。请编辑咒语，数值与段数将在下次炼制时重新计算。")
+
 func _show_details() -> void:
 	if not _details:
 		_details = UI.modal(self,"Recipe","魔法书 · 配方核对",Vector2i(650,497))
@@ -429,7 +445,9 @@ func _show_details() -> void:
 		_detail_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_detail_text.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		_detail_text.add_theme_constant_override("line_spacing",6)
-		UI.button(_details,"Dismiss","返回书页",Rect2(226,432,200,43),_details.hide,UI.TEAL,F.PAPER)
+		UI.button(_details,"Dismiss","返回书页",Rect2(28,432,175,43),_details.hide,F.COPPER,F.PAPER)
+		var reuse := UI.button(_details,"Reuse","沿用选项，回左页改写",Rect2(218,432,404,43),_reuse_choices,UI.TEAL,F.PAPER)
+		reuse.tooltip_text = "将属性、形态、发动、附效、墨量和偏好套用到左页。保留已写文字，不发送请求。"
 	_detail_text.text = TEXT.details(current)
 	_details.popup_centered()
 	_scroll.scroll_vertical=0

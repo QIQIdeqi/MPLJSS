@@ -41,6 +41,7 @@ func ask() -> void:
 	link._confirm.confirmed.emit()
 	link._confirm.confirmed.emit()
 	check(transport.sends==count+1 and book._busy and not book.wish.editable and book._confirm.disabled,"once")
+	check(book._info.disabled and book.wish.get_theme_color("font_readonly_color")==UI.FADED,"pending chant stays legible and recipe cannot change under an open dialog")
 	link.ask("duplicate",book.choices(),0)
 	check(not link._confirm.visible and transport.sends==count+1,"no overlap")
 
@@ -101,6 +102,28 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	check(not is_instance_valid(transport),"no surviving request after closing")
+	book = load("res://scenes/ai_alchemy/book.tscn").instantiate()
+	book.archive._path = path
+	root.add_child(book)
+	current_scene=book
+	await process_frame
+	check(book.current.id==first and book.wish.text=="" and book.candidates.size()==1,"restore the last spell without an unrelated sample")
+	check(book.family=="tide" and UI.pick(book.shape)=="" and book.extra.is_empty(),"reopened choices use previous family but leave new wishes free")
+	book.wish.text="保留文字，换成金色。"
+	book._show_details()
+	book._details.get_node("Reuse").pressed.emit()
+	var copied: Dictionary = book.choices()
+	check(copied.size()==10 and copied.keys().all(func(k):return copied[k]==book.current.spec[k]),"reuse the ten player-controlled options")
+	check(book.wish.text=="保留文字，换成金色。" and not book._details.visible and not book.link.net.is_busy(),"copy does not send, erase or recall a prompt")
+	check(FileAccess.get_file_as_string(path)==saved,"copy does not write the archive")
+	var example: Dictionary = book.current.spec.duplicate()
+	example.merge({"shape":"bolt","aim":"elite"},true)
+	check(not book.TEXT.motion(example).contains("优先优先"),"elite wording")
+	book._choose_example()
+	check(book.wish.text==book.EXAMPLES[0].wish and book.extra.is_empty() and book.current.source=="sample","first example after reopening clears previous locks")
+	unload_current_scene()
+	await process_frame
+	await process_frame
 	for suffix: String in ["",".tmp",".bak",".recover"]:
 		if FileAccess.file_exists(path+suffix):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
