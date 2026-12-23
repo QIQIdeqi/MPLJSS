@@ -15,6 +15,7 @@ import numpy as np
 class Model:
     def __init__(self, unit=0.025):
         self.unit = float(unit)
+        self.shadow_shell = False
         self.cells: dict[tuple[int, int, int], str] = {}
         self.sockets: dict[str, tuple[float, float, float]] = {}
 
@@ -102,6 +103,45 @@ def rectangles(plane):
         yield start, x, stop, right + 1, tag
 
 
+def _corners(rows, origin):
+    pos = rows[:, :3] + origin
+    size = rows[:, 3:6]
+    axes, signs = rows[:, 6:8].T
+    normals = np.eye(3, dtype=np.float32)[axes] * signs[:, None]
+    # Godot uses clockwise front faces.
+    first = np.roll(normals, 2, axis=1)
+    first = np.where(signs[:, None] == 1, first, np.roll(-normals, 1, axis=1)) * size
+    verts = np.stack([pos, pos + first, pos + size, pos + size - first], axis=1)
+    return verts, normals
+
+
+def _shadow_shell(filled, origin, unit, path):
+    """Greedy merge the very same exposed faces without albedo or AO seams.
+    Keep holes and every step in the silhouette. This is a separate shadow-only
+    mesh, not an ArrayMesh.shadow_mesh, whose vertex positions must match.
+    """
+    faces = []
+    for axis in range(3):
+        u, v = (axis + 1) % 3, (axis + 2) % 3
+        for sign in (1, -1):
+            mask = filled & ~np.roll(filled, -sign, axis=axis)
+            planes = mask.transpose(axis, u, v)
+            for layer in np.flatnonzero(planes.any(axis=(1, 2))).tolist():
+                for a, b, c, d, _ in rectangles(planes[layer]):
+                    p, size = [0]*3, [0]*3
+                    p[axis], p[u], p[v] = layer + int(sign > 0), a, b
+                    size[u], size[v] = c-a, d-b
+                    faces.append((*p, *size, axis, sign))
+    verts, _ = _corners(np.asarray(faces, dtype=np.int32), origin)
+    vertices, corners = np.unique(verts.reshape(-1, 3), axis=0, return_inverse=True)
+    indices = corners.reshape(-1, 4)[:, [0, 1, 2, 0, 2, 3]]
+    with path.open("wb") as f:
+        f.write(struct.pack("<II", len(vertices), len(faces)))
+        f.write((vertices * unit).astype("<f4").tobytes())
+        f.write(indices.astype("<i4").tobytes())
+    return len(faces)
+
+
 def bake(model: Model, name: str, folder: Path):
     """Write a temporary numeric mesh stream consumed by bake.gd."""
     points = np.asarray(tuple(model.cells), dtype=np.int32)
@@ -153,14 +193,9 @@ def bake(model: Model, name: str, folder: Path):
                                  not solid[c, b:d].any(), not solid[a:c, d].any()))
     rows = np.asarray(faces, dtype=np.int32)
     count = len(rows)
-    pos = rows[:, :3] + origin
-    size = rows[:, 3:6]
-    axes, signs, shade = rows[:, 6:9].T
-    normals = np.eye(3, dtype=np.float32)[axes] * signs[:, None]
-    # Godot uses clockwise front faces.
-    first = np.roll(normals, 2, axis=1)
-    first = np.where(signs[:, None] == 1, first, np.roll(-normals, 1, axis=1)) * size
-    verts = np.stack([pos, pos + first, pos + size, pos + size - first], axis=1)
+    verts, normals = _corners(rows, origin)
+    pos, size = rows[:, :3] + origin, rows[:, 3:6]
+    axes, shade = rows[:, 6], rows[:, 8]
     # CUSTOM0 holds the four signed-axis edge distances in local metres.
     # An inactive edge uses a constant instead of ramping down to zero.
     indices_uv = (axes[:, None, None] + np.array([1, 2])) % 3
@@ -185,7 +220,8 @@ def bake(model: Model, name: str, folder: Path):
         f.write(edge.tobytes())
         indices = np.arange(count, dtype=np.int32)[:, None] * 4 + np.array([0, 1, 2, 0, 2, 3])
         f.write(indices.astype("<i4").tobytes())
+    shadow = _shadow_shell(filled, origin, model.unit, path.with_suffix(".caster")) if model.shadow_shell else 0
     print(f"{name:38} {len(points):8} voxels  {exposed:7} faces -> {count:6} quads")
-    return {"cells": len(points), "quads": count, "bounds": (shape - 2).tolist(), "unit": model.unit,
+    return {"cells": len(points), "quads": count, "shadow_quads": shadow, "bounds": (shape - 2).tolist(), "unit": model.unit,
             "grid_origin": ((origin + 1) * model.unit).tolist(),
             "sockets": {k: [v * model.unit for v in p] for k, p in model.sockets.items()}}

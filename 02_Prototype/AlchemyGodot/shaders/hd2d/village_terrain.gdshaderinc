@@ -56,6 +56,31 @@ void fragment() {
 		shade = 0.98 + mottling * .08 + (stone - .5) * .103;
 		shade += uncovered * ink * (.068 * edge - .156 * grout + .04);
 		shade += ink * (step(.958, stone) * .092 - step(.967, 1.0 - stone) * .12);
+		// Three worn chalk arcs, each one inside the real starter bolt range.
+		if (p.x > 10.25 && p.y > -3.2 && p.y < .3) {
+			vec2 drill = p - vec2(11.98,-2.10);
+			drill.x = abs(drill.x);
+			if (drill.x > .53) drill -= vec2(1.06,-.14);
+			float radius = length(drill);
+			float chalk = 1.0 - smoothstep(.013,.035,abs(radius-1.39));
+			float wear_line = .34 + .32*patch + mottling*.25;
+			pigment = mix(pigment,vec3(.87,.66,.39),chalk*wear_line);
+			float stakes = (1.0-smoothstep(.20,.43,radius))*.36;
+			shade *= 1.0 - stakes;
+		}
+		// Ochre and slate pavers form a broken apron from the market to the well.
+		vec2 plaza = (p - vec2(2.3872,2.499)) * vec2(1.,1.10);
+		if (dot(plaza,plaza) < 2.8) {
+			float circle = length(plaza);
+			float cut = 1. - smoothstep(1.19,1.54,circle+.09*mottling);
+			float setts = floor(circle*7. + .5);
+			float turn = atan(plaza.y,plaza.x) * (3. + setts * .5) + .33*mod(setts,2.);
+			float joint = step(.85, fract(circle*7.)) + step(.87,fract(turn));
+			float value = tile_hash(vec2(floor(turn),setts));
+			vec3 plate = mix(vec3(.25,.18,.17),vec3(.56,.37,.22),value);
+			plate *= 1. - .14*joint*ink;
+			pigment = mix(pigment,plate,cut*.81);
+		}
 	} else if (surface_id == 2 || surface_id == 4) {
 		// Staggered pavers; strata on risers continue around corners.
 		vec2 planar = abs(world_normal.y) > .5 ? p : vec2(
@@ -69,6 +94,19 @@ void fragment() {
 		float bevel = step(.79,block.y) + step(.89,block.x);
 		pigment = mix(vec3(.249,.172,.175), vec3(.592,.404,.272), value * .72 + broad * .28);
 		shade = (1.0 + mottling * .075 + (.091 * bevel - .30 * mortar) * ink);
+		if (surface_id == 2) {
+			vec2 delta = (xz - vec2(2.3872,2.499)) / vec2(.88,.76);
+			if (dot(delta,delta) <= 1.02) {
+				// A small eight-point compass inset in the well surround.
+				float dist = length(delta);
+				float sector = atan(delta.y,delta.x) * 8.0 / 3.141593;
+				float spike = abs(mod(sector,2.)-1.);
+				float inlay = 1.-smoothstep(.013,.034,abs(dist-(.52+.27*spike)));
+				float ring = step(.81,dist)-step(.905,dist);
+				pigment = mix(pigment,vec3(.117,.205,.215),.82*ring);
+				pigment = mix(pigment,vec3(.77,.46,.17),.77*inlay);
+			}
+		}
 		if (surface_id == 4) {
 			shade *= mix(.67, 1.16, COLOR.r);
 		}

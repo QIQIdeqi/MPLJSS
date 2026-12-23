@@ -28,15 +28,16 @@ New-Item -ItemType Directory -Force $env:APPDATA,$env:LOCALAPPDATA | Out-Null
 |---|---|---|
 | [common](../art/hd2d/models/common) | [common.py](../tools/hd2d/common.py) | 19 件通用树木、花卉、木作、灯与石料 |
 | [village](../art/hd2d/models/village) | [village.py](../tools/hd2d/village.py)、[民居](../tools/hd2d/village_arch.py)、[功能建筑](../tools/hd2d/village_shops.py) | 43 件，按[村庄装配](../scripts/hd2d/village/scenery.gd)和[药房](../scripts/hd2d/village/apothecary.gd)的枢轴及插槽组合 |
+| [greyford](../art/hd2d/models/greyford) | [greyford.py](../tools/hd2d/greyford.py)、[原建筑细节](../tools/hd2d/greyford_roofs.py) | 30 件河岸、集市、果园及练习院物件。两种画面共用[空间布局](../scripts/hd2d/village/riverside_layout.gd)，见[两桥之间](../../../05_Art/ArtSource/HD2D/Greyford/README.md) |
 | [regions](../art/hd2d/models/regions) | [regions.py](../tools/hd2d/regions.py)、[采集物](../tools/hd2d/gathering.py) | 57 件，其中 49 件由[主题清单](../scripts/hd2d/regions/catalog.gd)选择，8 件绑定材料 ID。区域、普通关、首领和试炼场共用 |
 
 1. 用 [Model](../tools/hd2d/voxel.py) 的 `cell`、`box`、`line`、`ellipsoid`、`paste` 落到整数网格。Y 轴向上，+Z 朝前景。100 个游戏像素对应 1 米。默认格宽 0.025 米，小件可选更小格宽。原点为脚底、桥头或转轴，模型层再做旋转与缩放。启用 `socket` 的点按网格单位填写，导出时换算为局部米制坐标。灯心和烟口跟随实例变换。
 2. 用六位 sRGB 颜色指定材质。普通、金属 `+`、植被 `~`、发光 `!` 对应四种顶点 Alpha 编码。透明度另由组显隐控制。烘焙去掉内部面，仅在材质、环境遮蔽和露天条件一致时合并共面矩形。UV.x 储存接缝明暗，UV.y 记录顶面是否暴露在天空下。CUSTOM0 记录到四条外凸边的距离，材质据此处理掠光和远景衰减。
-3. [Python 烘焙](../tools/hd2d/bake.py) 输出临时 `.meshdata`、`.cells` 与 `catalog.json`。[Godot 转换器](../tools/hd2d/bake.gd) 将它们写进同一份带遮挡数据的单表面压缩 ArrayMesh。运行时只取 `art/hd2d/models/组名/模型名.res`，缓存网格与材质。保持相同的 ID，避免旧关卡或预览缺件。
+3. [Python 烘焙](../tools/hd2d/bake.py) 输出临时 `.meshdata`、`.cells` 与 `catalog.json`。勾选 `shadow_shell` 的模型另有临时 `.caster`，从同一组实心格去除色彩分缝生成，作为仅投影子网格随外观挂载。[Godot 转换器](../tools/hd2d/bake.gd) 将它们写进同一份带遮挡数据的单表面压缩 ArrayMesh。运行时只取 `art/hd2d/models/组名/模型名.res`，缓存网格与材质。保持相同的 ID，避免旧关卡或预览缺件。
 4. 只将可见外观放入[整组遮挡](../scripts/projected_scenery/mesh_occluder.gd)。用 [solid_grid](../scripts/hd2d/solid_grid.gd) 对局部压缩体素逐格求交，非体素网格保留三角形查询。烟、轮子、支座与对应建筑共享显隐进度。桥栏成组淡出，桥面、静态投影、碰撞和室内剖视相互独立。原画切片仍按原图透明区域处理。避免使用整块包围盒直接决定淡出。
 
 ```powershell
-python -B tools/hd2d/bake.py "$qa/mesh" common village regions
+python -B tools/hd2d/bake.py "$qa/mesh" common village greyford regions
 if ($LASTEXITCODE) { throw '模型生成失败' }
 & $godot --headless --path . --script res://tools/hd2d/bake.gd -- "$qa/mesh"
 if ($LASTEXITCODE) { throw '网格转换失败' }

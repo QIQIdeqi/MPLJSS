@@ -56,6 +56,10 @@ godot --path .
 
 ## 格雷弗德 HD-2D 村庄
 
+[两桥之间的路线、坐标与重建方法](../../05_Art/ArtSource/HD2D/Greyford/README.md) · [实机步行回归](tests/greyford_riverside_smoke.gd) · [固定机位审阅](tests/greyford_riverside_review.gd)
+
+从西桥过河向西可到听瀑台。沿东路经过铁匠铺，进蓝旗间的练习院，走到白线按 F 或点提示练习魔法弹。左右切换草靶，再按 F 或走出射程即停。沿途摊位和北岸垂钓棚仅作景观。
+
 正式入口是[格雷弗德村庄](scenes/levels/village_greyford.tscn)，实机走主菜单。校位用[独立白盒](scenes/village_v2_whitebox.tscn)对照[布局原图](../../00_Doc/关卡/附件/灰驿堡V2坐标/README.md)。[投影景物](Docs/projected_scenery.md)
 
 ## 在 Godot 编辑格雷弗德文字底板

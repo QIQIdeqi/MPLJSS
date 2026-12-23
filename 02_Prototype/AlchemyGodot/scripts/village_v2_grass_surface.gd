@@ -55,7 +55,7 @@ func setup(full: Node3D) -> void:
 				var p: Vector3 = node.to_global(corner * half)
 				footprint.append(Vector2(p.x, p.z))
 			exclude(footprint, true)
-			if node.get_parent() == pier or node.get_parent() == pier_step:
+			if node.get_parent() == pier or node.get_parent() == pier_step or node.get_parent().has_meta(&"timber_walk"):
 				timber.append(footprint)
 	for row: Array in full.layout.farm:
 		exclude(full.ground_outline(full.points(row)), true)

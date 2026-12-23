@@ -131,7 +131,8 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 		# Low support slabs are walkable surfaces. Feet collide with their rails,
 		# solid buildings, trunks, farm fences and props instead.
 		var size: Vector3 = collider.shape.size
-		if collider.get_parent() == fishing_deck or collider.get_parent() == shore_step:
+		if collider.get_parent() == fishing_deck or collider.get_parent() == shore_step \
+				or collider.get_parent().has_meta(&"timber_walk"):
 			# Follow the placed plank slab exactly, in both the river cutout and the foot height.
 			var corners := PackedVector3Array()
 			var outline := PackedVector2Array()

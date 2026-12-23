@@ -39,6 +39,8 @@ var grass_surface := preload("res://scripts/village_v2_grass_surface.gd").new()
 const GRASS_FIELD := preload("res://scripts/interactive_grass_field.gd")
 var interactive_grass: GRASS_FIELD
 var voxel_village: VOXEL_VILLAGE
+var riverside_art := preload("res://scripts/hd2d/village/riverside.gd").new()
+var riverside := preload("res://scripts/hd2d/village/riverside_layout.gd").new()
 
 
 func build() -> void:
@@ -51,6 +53,7 @@ func build() -> void:
 	full_layout.get_node("SWCornerHouse").position = preload("res://scripts/village_v2_gameplay_runtime.gd").SOUTHWEST_DOOR
 	preload("res://scripts/village_v2_alchemy_garden.gd").build(full_layout)
 	_place_fishing_bank_rocks()
+	riverside.build(full_layout)
 	# This is the one enterable house. The live doorway and interior control
 	# movement here, including the short walk behind the front wall.
 	var cottage_footprint := full_layout.get_node("Alchemy/Footprint") as StaticBody3D
@@ -126,6 +129,7 @@ func bind_outdoor(rig: Node3D) -> void:
 	grass_surface.setup(full_layout)
 	if voxel_village:
 		voxel_village.finish_dressing(grass_surface)
+	riverside_art.mount(riverside, projected_scenery, rig, grass_surface)
 	# A cancelled prebuild never binds to the world. Do not allocate an
 	# unattached grass node until there is a viewport and an owner for it.
 	interactive_grass = GRASS_FIELD.new()

@@ -11,7 +11,7 @@ from voxel import bake
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("folder", type=Path)
-    parser.add_argument("modules", nargs="+", choices=("common", "village", "regions"))
+    parser.add_argument("modules", nargs="+", choices=("common", "village", "greyford", "regions"))
     parser.add_argument("--only", action="append", default=[], metavar="GROUP/NAME",
                         help="rebuild only this model, e.g. village/interior (repeatable)")
     args = parser.parse_args()
