@@ -43,7 +43,7 @@ func start() -> void:
 
 func request_next() -> void:
 	if index >= TASKS.size():
-		print("AI_MODEL_BENCH tasks=",index," generated=",generated," matched_shape_effect=",matched," executed=",executed)
+		print("AI_MODEL_BENCH tasks=",index," generated=",generated," matched_constraints=",matched," executed=",executed)
 		quit(0 if executed==index and matched==index else 1)
 		return
 	var row: Array = TASKS[index]
@@ -67,7 +67,12 @@ func accept_reply(text: String) -> void:
 	generated += 1
 	var s: Dictionary = compiled.spec
 	var row: Array = TASKS[index]
-	if s.shape == row[3] and s.status == row[4]:
+	var requested: Dictionary = [
+		{"shape":"orbit"},{"ticks":3,"finish":"burst","aim":"cluster"},{"ticks":3},
+		{"ticks":4,"trigger":"hurt"},{"trigger":"moving"},
+		{"trigger":"dodge","aim":"farthest","finish":"return"},{"status":"pull"}
+	][index]
+	if s.shape == row[3] and s.status == row[4] and requested.keys().all(func(k): return s[k]==requested[k]):
 		matched += 1
 	var stage = load(TRIAL).instantiate()
 	if not stage.prepare_ink([s],{}):
@@ -91,7 +96,7 @@ func accept_reply(text: String) -> void:
 	if ok:
 		executed += 1
 	print("AI_MODEL_CASE ",JSON.stringify({"i":index,"id":compiled.id,"ok":ok,"shape":s.shape,"status":s.status,
-		"trigger":s.trigger,"aim":s.aim,"finish":s.finish,"targets":s.targets,"ticks":s.ticks,"motif":s.motif,
+		"trigger":s.trigger,"aim":s.aim,"finish":s.finish,"required":requested,"targets":s.targets,"ticks":s.ticks,"motif":s.motif,
 		"trail":s.trail,"used":compiled.used,"limit":compiled.limit,"repairs":compiled.repairs,"stats":stats}))
 	stage.clear_combat_effects()
 	unload_current_scene()

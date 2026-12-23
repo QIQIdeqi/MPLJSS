@@ -7,6 +7,8 @@ const MAX_CONTACTS := 32
 const MAX_ACTIONS := 48
 const MAX_RECEIPTS := 42
 const HEAL_WINDOW := 30.0
+# 回春瓶整招 12、绷带 16。新纯治疗阵至少达到回春瓶的 2/3、5/6、全量。
+const WARD_MINIMUM := [0.0,8.0,10.0,12.0]
 const MAX_ACTIVE := 10
 const AREA := ["field", "ward", "trail"]
 const SELF := ["ring", "orbit", "trail", "ward"]
@@ -158,13 +160,29 @@ static func compile(raw: Dictionary, choice: Dictionary = {}) -> Dictionary:
 	for key: String in ["family","shape","trigger","status","cost"] + P.EXTRA.keys():
 		if choice.has(key) and (key == "cost" or choice[key] != ""):
 			s[key] = choice[key]
+	for key: String in P.COUNTS:
+		if choice.has(key):
+			s[key]=choice[key]
+	if s.shape=="chain" and choice.has("targets") and not choice.has("ticks"):
+		s.ticks=maxi(int(s.ticks),s.targets)
+	if s.shape=="bolt" and choice.has("targets") and choice.get("finish","")=="":
+		if choice.targets>1 and s.finish not in ["burst","return"]:
+			s.finish="burst"
+		elif choice.targets==1 and s.finish in ["burst","return"]:
+			s.finish="none"
 	s.cost = clampi(int(s.cost),1,3)
 	s.seed = clampi(int(s.seed),0,65535)
 	var incompatible := P.conflict(s.shape,choice)
 	if not incompatible.is_empty():
 		return {"error":incompatible}
 	_limit_range(s)
+	for key: String in P.COUNTS:
+		if choice.has(key) and s[key]!=choice[key]:
+			return {"error":"%s和形态或尾声冲突。请调整咒语后重炼。"%P.COUNT_LABELS[key]}
 	_limit_status(s)
+	# 仅在有玩家条件的首次生成时补足。旧配方的标识、读档、试放和伤害回执保持原值。
+	if not choice.is_empty() and s.shape=="ward":
+		s.heal=maxf(WARD_MINIMUM[s.cost],s.heal)
 	_budget(s)
 	var repairs := PackedStringArray()
 	for key: String in LABELS:
