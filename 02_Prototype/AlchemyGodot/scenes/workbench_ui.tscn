@@ -5,6 +5,7 @@
 [ext_resource type="Script" uid="uid://bo7dmsyps1rbs" path="res://scripts/alchemy/workbench_ingredient_button.gd" id="3"]
 [ext_resource type="Material" path="res://ui/workshop_veil.tres" id="4"]
 [ext_resource type="Script" uid="uid://iwfrgr8sgyhs" path="res://scripts/alchemy/workshop_canvas.gd" id="5"]
+[ext_resource type="Script" path="res://scripts/ui/skip_button.gd" id="6_skip"]
 
 [node name="WorkbenchUI" type="CanvasLayer" unique_id=1724681426]
 process_mode = 3
@@ -299,12 +300,11 @@ script = ExtResource("2")
 [node name="Skip" type="Button" parent="Panel/Page" unique_id=701794274]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 1218.0
-offset_top = 39.0
-offset_right = 1390.0
-offset_bottom = 87.0
-theme_override_font_sizes/font_size = 19
-text = "跳过演出"
+offset_left = 1296.0
+offset_top = 55.0
+offset_right = 1431.0
+offset_bottom = 109.0
+script = ExtResource("6_skip")
 
 [node name="Return" type="Button" parent="Panel/Page" unique_id=2065517818]
 unique_name_in_owner = true

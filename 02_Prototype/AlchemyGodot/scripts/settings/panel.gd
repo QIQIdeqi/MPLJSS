@@ -1,9 +1,6 @@
 extends CanvasLayer
 
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const F := preload("res://scripts/hd2d/folio.gd")
-const PANEL_COLOR := Color("#24150f")
-const RULE := F.LINE
 const TEXT := F.PAPER
 const SUBTLE := F.MUTED
 const TABS := {"graphics": "画面", "controls": "操作", "audio": "声音"}
@@ -54,11 +51,9 @@ func _build() -> void:
 	add_child(_root)
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_frame = PanelContainer.new()
-	_frame.add_theme_stylebox_override("panel", _style(PANEL_COLOR, RULE, 1, 10))
-	if ART.enabled():
-		_root.theme = get_tree().root.theme
-		_frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-		_frame.draw.connect(F.draw_frame.bind(_frame))
+	_root.theme = get_tree().root.theme
+	_frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_frame.draw.connect(F.draw_frame.bind(_frame))
 	_root.add_child(_frame)
 	var inset := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
@@ -69,10 +64,8 @@ func _build() -> void:
 	inset.add_child(rows)
 	var head := HBoxContainer.new()
 	rows.add_child(head)
-	var title := _label("设置", 30, TEXT)
-	if ART.enabled():
-		title.add_theme_font_override("font", F.display_font())
-		title.add_theme_color_override("font_color", F.GOLD)
+	var title := _label("设置", 30, F.GOLD)
+	title.add_theme_font_override("font", F.display_font())
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	var exit := _button("关闭")
@@ -177,16 +170,5 @@ func _button(caption: String) -> Button:
 	button.text = caption
 	button.custom_minimum_size.y = 39
 	F.action(button, caption == "关闭")
-	if ART.enabled():
-		button.custom_minimum_size.x = 84
+	button.custom_minimum_size.x = 84
 	return button
-
-func _style(color: Color, edge: Color, weight: int, radius: int) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.border_color = edge
-	box.set_border_width_all(weight)
-	box.set_corner_radius_all(radius)
-	box.content_margin_left = 12
-	box.content_margin_right = 12
-	return box

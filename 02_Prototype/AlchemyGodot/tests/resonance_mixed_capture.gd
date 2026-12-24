@@ -1,6 +1,6 @@
 extends "res://tests/resonance_ultimate_visual_review.gd"
 
-## --script res://tests/resonance_mixed_capture.gd -- --hd2d-art --out=G:/... [--only=star_32]
+## --script res://tests/resonance_mixed_capture.gd -- --migration-test --out=G:/... [--only=star_32]
 ## With no --out the same battle and rendering events are exercised headlessly.
 const SAMPLES := {
 	"5":[3,9,17], "41":[5,12], "32":[9,21,26,31],

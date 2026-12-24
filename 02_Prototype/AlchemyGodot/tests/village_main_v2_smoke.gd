@@ -226,12 +226,12 @@ func check_fishing_landing() -> void:
 	var full = village.village_view.world_view.get_node("GreyfordV2/FullVillage")
 	var deck := full.get_node("FishingHut/Landing") as StaticBody3D
 	var tread := full.get_node("FishingHut/ShoreStep") as StaticBody3D
-	var hut := full.get_node("FishingHut/Card") as Sprite3D
+	var hut := full.get_node("FishingHut/VoxelLandmark/fishing") as MeshInstance3D
 	var deck_top: float = deck.global_position.y + (deck.get_child(0).shape as BoxShape3D).size.y * 0.5
 	check(is_equal_approx(layout.world_at(layout.to_pixel(tread.global_position)).y, 0.08) and
 			is_equal_approx(layout.world_at(layout.to_pixel(hut.global_position)).y, deck_top) and
-			is_equal_approx(hut.global_position.y, deck_top), "bank step, planks and painted hut feet match the walkable surfaces")
-	var piles := deck.get_node("TimberPiles") as MeshInstance3D
+			is_equal_approx(hut.global_position.y, deck_top), "bank step, planks and hut match the walkable surfaces")
+	var piles := deck.get_node("Wharf") as MeshInstance3D
 	var pile_bounds := piles.global_transform * piles.get_aabb()
 	check(pile_bounds.position.y < -0.13 and pile_bounds.end.y > deck_top,
 			"timber piles cross the waterline and meet the fishing deck")
@@ -275,38 +275,41 @@ func check_watermill(full: Node3D) -> void:
 	if not check(mill != null and not full.has_node("Watermill/Card"), "working mill replaces the static painted waterwheel"):
 		return
 	var rotor := mill.get_node("Waterwheel/AxlePlane/Rotor") as Node3D
-	var trestle := mill.get_node("Waterwheel/Trestle") as Node3D
+	var trestle := full.get_node("Watermill/VoxelLandmark/mill_mount") as MeshInstance3D
 	var hub := rotor.global_position
 	var angle := rotor.rotation.z
 	var bearing := trestle.global_transform
 	await frames(20)
 	check(absf(angle_difference(angle, rotor.rotation.z)) > 0.05 and rotor.global_position.is_equal_approx(hub)
 			and trestle.global_transform.is_equal_approx(bearing), "waterwheel turns around a stationary hub and support")
-	var pitch := mill.get_node("NearRoof") as MeshInstance3D
-	var face := mill.get_node("FrontWall") as MeshInstance3D
-	var bounds := pitch.get_aabb()
-	check(bounds.size.z > 0.5 and face.get_aabb().size.z < bounds.size.z,
-			"painted roof has depth relative to the mill facade")
+	var house := full.get_node("Watermill/VoxelLandmark/mill") as MeshInstance3D
+	check(house.is_visible_in_tree() and trestle.is_visible_in_tree() and rotor.get_node("WheelCarpentry/rotor").is_visible_in_tree(),
+		"voxel mill, bearing and rotating paddles are visible")
 
 func check_riverside_materials(full: Node3D) -> void:
 	var grass := (full.get_node("SouthBank") as MeshInstance3D).material_override as ShaderMaterial
 	var road := (full.get_node("FarmPaths") as MeshInstance3D).material_override as ShaderMaterial
 	if check(grass != null and road != null, "playable south bank and garden paths have terrain shaders"):
-		check(grass.get_shader_parameter("ground_tile") != road.get_shader_parameter("ground_tile")
+		check(grass.get_shader_parameter("surface_id") == 0 and road.get_shader_parameter("surface_id") == 1
 				and grass.get_shader_parameter("snow_retention") > road.get_shader_parameter("snow_retention"),
-				"grass and traveled paths use different painted tiles and snow retention")
-	var hut := full.get_node("FishingHut/Card") as Sprite3D
-	var shader := hut.material_override as ShaderMaterial
-	var roof := shader.get_shader_parameter("snow_mask_texture") as Texture2D
-	if check(roof != null and roof.get_size() == hut.texture.get_size(), "fishing hut roof mask matches its art"):
-		var mask := roof.get_image()
-		check(mask.get_pixel(80, 52).r > 0.9 and mask.get_pixel(180, 74).r < 0.1,
-				"snow follows fishing hut tiles and leaves its timber gable clear")
+				"grass and traveled paths use different surfaces and snow retention")
+	var hut := full.get_node("FishingHut/VoxelLandmark/fishing") as MeshInstance3D
+	var exposure: PackedVector2Array = hut.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+	var sheltered := false
+	var exposed := false
+	for uv in exposure:
+		sheltered = sheltered or uv.y < 0.1
+		exposed = exposed or uv.y > 0.9
+		if sheltered and exposed:
+			break
+	check(sheltered and exposed, "fishing hut has both exposed and sheltered faces")
 
 func check_world_coordinates() -> void:
 	var label := village.get_node_or_null("Interface/WorldCoordinates") as Label
-	if not check(label != null and label.is_visible_in_tree(), "debug coordinate HUD is visible in the production village"):
+	if not check(label != null and not label.is_visible_in_tree(), "the production village starts with a clear view"):
 		return
+	press_key(KEY_F3)
+	check(label.is_visible_in_tree(), "F3 reveals the coordinate HUD")
 	var start: Vector2 = village.player.position
 	var physics_enabled: bool = village.player.is_physics_processing()
 	village.player.set_physics_process(false) # Keep exact reference anchors, including the well's solid center.
@@ -339,8 +342,6 @@ func check_world_coordinates() -> void:
 	press_key(KEY_V)
 	press_key(KEY_F3)
 	check(not label.is_visible_in_tree(), "F3 hides coordinate HUD")
-	press_key(KEY_F3)
-	check(label.is_visible_in_tree(), "F3 restores coordinate HUD")
 	village.player.position = start
 	village.player.set_physics_process(physics_enabled)
 
@@ -407,7 +408,7 @@ func check_pines(full: Node3D) -> void:
 				if card.global_position.distance_to(Vector3(12.03, 0.0, -4.00)) < 0.05:
 					sample = shape
 	check(rooted.size() == 23 and body.find_children("PineTrunk*", "CollisionShape2D", false, false).size() == 23,
-			"all 23 painted pine feet have distinct live trunk collisions")
+			"all 23 pine feet have distinct live trunk collisions")
 	if not check(sample != null, "northeast pine is present for the player sweep"):
 		return
 	var start: Transform2D = village.player.global_transform
@@ -475,7 +476,11 @@ func check_story() -> void:
 	village.player.position = village.GATE
 	await frames(14)
 	press(&"interact")
-	check(village.town_candidate == &"gate" and not village.entry_select_ui.visible and not village.town_notice.visible and village.town_speech.npc_id == "npc_guard_stay" and village.town_speech.message == "外面危险，现在千万别出去。", "locked gate gives the stay-behind guard bubble")
+	check(village.town_candidate == &"gate" and not village.entry_select_ui.visible and not village.town_notice.visible
+		and village.active_dialogue != null and village.active_dialogue.npc_id == "npc_guard_stay"
+		and village.town_panel.visible and village.town_panel.line.text == "外面危险，现在千万别出去。", "locked gate opens the guard dialogue")
+	press(&"ui_cancel")
+	check(not village.player.locked and village.active_dialogue == null, "closing the guard restores movement")
 	var door: Vector2 = village.cottage.DOOR
 	village.player.position = door + Vector2.DOWN * 14
 	check(await walk_to(door + Vector2.UP * 18), "walk through the medicine house door")
@@ -487,6 +492,23 @@ func check_story() -> void:
 	await frames(24)
 	check(village.cottage.interior_t == 0.0, "medicine house exterior returns")
 	await complete_dialogue(&"V02")
+	# First-time players choose their starter between the final line and departure.
+	await frames(2)
+	var choice: Node = village.get_node_or_null("StarterChoice")
+	if check(choice != null and paused, "V02 hands off to first-time potion choice"):
+		var confirm: Button = choice.confirm
+		for held in [true, false]:
+			var click := InputEventMouseButton.new()
+			click.position = confirm.get_global_rect().get_center()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = held
+			root.push_input(click, true)
+		check(not choice.busy, "residual dialogue click cannot confirm a potion")
+		press_key(KEY_3)
+		press_key(KEY_ENTER)
+		await create_timer(0.36).timeout
+		check(not paused and village.save.get_value("trial", "starter", "") == "sk_soul_needle",
+			"explicit potion choice restores village control")
 	village.player.position = village.GATE
 	await frames(16)
 	press(&"interact")

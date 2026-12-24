@@ -1,10 +1,9 @@
 extends SceneTree
-## Run twice with -- --migration-test --hd2d-art and -- --migration-test --classic-art.
+## Run with -- --migration-test.
 ## Uses the production level catalog and real V5 generation, without opening a save.
 ## Add --region-sweep to repeat the infinite fields and wilderness with eight
 ## additional seeds, including the west and north sides of the origin.
 
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const CATALOG := preload("res://scripts/hd2d/regions/catalog.gd")
 const PROPS := preload("res://scripts/hd2d/regions/props.gd")
 const LAND := preload("res://scripts/hd_battle_landscape.gd")
@@ -54,11 +53,10 @@ func _run() -> void:
 			_battle(entry)
 			count += 1
 	check(completed == count and count == 2 * CATALOG.THEMES.size() + 1, "normal and Boss layout per theme plus patrol")
-	if ART.enabled():
-		_extras()
-		check(chambers == 3, "all hunter chamber identities exercised")
+	_extras()
+	check(chambers == 3, "all hunter chamber identities exercised")
 	_wilds()
-	check(v5_done and (not ART.enabled() or bridges >= 2), "wilderness and bridge checks completed")
+	check(v5_done and bridges >= 2, "wilderness and bridge checks completed")
 	if "--region-sweep" in OS.get_cmdline_user_args():
 		for terrain_seed in [0, 1, 7, 42, 127, 4096, 8831, 120615]:
 			var before := completed
@@ -74,7 +72,7 @@ func _run() -> void:
 			print("SWEEP seed=", terrain_seed, " maps=",completed-before," cells=",sampled-cells," failures=",failures-failed)
 			await process_frame
 	await process_frame
-	print("HD2D REGIONS %d/%d pass. HD=%s V5 cells=%d" % [checks - failures, checks, ART.enabled(), sampled])
+	print("HD2D REGIONS %d/%d pass. V5 cells=%d" % [checks - failures, checks, sampled])
 	quit(int(failures > 0))
 
 
@@ -93,12 +91,11 @@ func _battle(entry: ENTRY, terrain_seed := -1) -> void:
 		var role: String = CATALOG.BRUSHES.get(brush.texture.resource_path, "")
 		if not check(CATALOG.FIT.has(role), label + " brush " + brush.display_name):
 			continue
-		if ART.enabled():
-			var variants: Array = theme.get(role, [CATALOG.model_for(theme, role, 0)])
-			for model: String in variants:
-				var mesh := PROPS.VOX.mesh(model)
-				check(mesh != null and mesh.get_surface_count() == 1 and mesh.get_aabb().get_volume() > 0,
-						label + " available solid " + model)
+		var variants: Array = theme.get(role, [CATALOG.model_for(theme, role, 0)])
+		for model: String in variants:
+			var mesh := PROPS.VOX.mesh(model)
+			check(mesh != null and mesh.get_surface_count() == 1 and mesh.get_aabb().get_volume() > 0,
+					label + " available solid " + model)
 	var key := Vector2i(-1, 2)
 	var data: Dictionary
 	if preset.infinite:
@@ -133,31 +130,24 @@ func _battle(entry: ENTRY, terrain_seed := -1) -> void:
 		land.rebuild(data.tiles, sources, PRESET.MAP_BOUNDS, preset.preview_seed)
 		var ground := land.generated.get_node("BattleGround") as MeshInstance3D
 		var mat := ground.material_override as ShaderMaterial
-		if ART.enabled():
-			check(mat.shader == LAND.FIELD_SHADER and mat.get_shader_parameter("region") == theme.surface,
-					label + " correct regional ground")
-			check(_has_model(land.generated, theme.landmark), label + " perimeter landmark")
-			for stand: Array in theme.stands:
-				check(_has_model(land.generated,stand[0]), label + " court feature " + stand[0])
-			var scatter := 0
-			for group: MultiMeshInstance3D in land.generated.find_children("*","MultiMeshInstance3D",true,false):
-				if group.get_meta("voxel_id","") != theme.scatter:
-					continue
-				var batch := group.multimesh
-				for n in batch.instance_count:
-					var floor_box := batch.get_instance_transform(n) * batch.mesh.get_aabb()
-					if floor_box.end.y < .014 and floor_box.position.y >= 0.:
-						scatter += 1
-			check(scatter > 0, label + " fallen material below hazard markings")
-		else:
-			check(mat.shader == LAND.GROUND_SHADER, label + " original ground")
-	if ART.enabled():
-		check(land.projected_scenery.objects.is_empty(), label + " all stock brushes resolved")
-		check(not land.projected_scenery.mesh_groups.is_empty(), label + " occlusion groups")
-		check(land.generated.find_children("*", "Sprite3D", true, false).is_empty(), label + " no stranded cards")
-	else:
-		check(land.projected_scenery.mesh_groups.is_empty() and not land.projected_scenery.objects.is_empty(),
-				label + " original projected props")
+		check(mat.shader == LAND.FIELD_SHADER and mat.get_shader_parameter("region") == theme.surface,
+				label + " correct regional ground")
+		check(_has_model(land.generated, theme.landmark), label + " perimeter landmark")
+		for stand: Array in theme.stands:
+			check(_has_model(land.generated,stand[0]), label + " court feature " + stand[0])
+		var scatter := 0
+		for group: MultiMeshInstance3D in land.generated.find_children("*","MultiMeshInstance3D",true,false):
+			if group.get_meta("voxel_id","") != theme.scatter:
+				continue
+			var batch := group.multimesh
+			for n in batch.instance_count:
+				var floor_box := batch.get_instance_transform(n) * batch.mesh.get_aabb()
+				if floor_box.end.y < .014 and floor_box.position.y >= 0.:
+					scatter += 1
+		check(scatter > 0, label + " fallen material below hazard markings")
+	check(land.projected_scenery.objects.is_empty(), label + " all stock brushes resolved")
+	check(not land.projected_scenery.mesh_groups.is_empty(), label + " occlusion groups")
+	check(land.generated.find_children("*", "Sprite3D", true, false).is_empty(), label + " no stranded cards")
 	check(hash(data) == before, label + " layout, positions and collision unchanged")
 	for sprite in sources:
 		sprite.free()
@@ -309,17 +299,16 @@ func _wilds(terrain_seed := 26, sweep := false) -> void:
 	root.add_child(stage)
 	var center := TERRAIN.generate(terrain_seed, Vector2i.ZERO)
 	var first := _chunk(stage, center, true)
-	if ART.enabled():
-		for dir: Vector2i in TERRAIN.CARDINAL if sweep else [Vector2i.RIGHT]:
-			var neighbour := TERRAIN.generate(terrain_seed, dir)
-			var other := _chunk(stage, neighbour, false)
-			var sealed := true
-			for i in TERRAIN.W:
-				var edge := TERRAIN.W - 1
-				var a := i * TERRAIN.W + (edge if dir.x > 0 else 0) if dir.x else i + (edge * TERRAIN.W if dir.y > 0 else 0)
-				var b := a - (dir.x + dir.y * TERRAIN.W) * edge
-				sealed = sealed and absf(first[a] - other[b]) < 0.001
-			check(sealed, "identical edge heights at %s for seed %d" % [dir,terrain_seed])
+	for dir: Vector2i in TERRAIN.CARDINAL if sweep else [Vector2i.RIGHT]:
+		var neighbour := TERRAIN.generate(terrain_seed, dir)
+		var other := _chunk(stage, neighbour, false)
+		var sealed := true
+		for i in TERRAIN.W:
+			var edge := TERRAIN.W - 1
+			var a := i * TERRAIN.W + (edge if dir.x > 0 else 0) if dir.x else i + (edge * TERRAIN.W if dir.y > 0 else 0)
+			var b := a - (dir.x + dir.y * TERRAIN.W) * edge
+			sealed = sealed and absf(first[a] - other[b]) < 0.001
+		check(sealed, "identical edge heights at %s for seed %d" % [dir,terrain_seed])
 	var covered := {"plain": true}
 	var shallow := {}
 	for y in range(-5, 6):
@@ -329,12 +318,12 @@ func _wilds(terrain_seed := 26, sweep := false) -> void:
 			if covered.has(name) and name != "valley":
 				continue
 			if name == "valley" and covered.has(name) and covered.has("canyon_x") and covered.has("canyon_z") \
-					and (not ART.enabled() or shallow.size() == 2):
+					and shallow.size() == 2:
 				continue
 			var chunk := TERRAIN.generate(terrain_seed, key)
 			if chunk.canyon:
 				name = "canyon_x" if chunk.bridge_axis.x else "canyon_z"
-			elif name == "valley" and ART.enabled() and not shallow.has(chunk.bridge_axis):
+			elif name == "valley" and not shallow.has(chunk.bridge_axis):
 				shallow[chunk.bridge_axis] = true
 				_chunk(stage, chunk, false)
 				covered[name] = true
@@ -343,8 +332,7 @@ func _wilds(terrain_seed := 26, sweep := false) -> void:
 				_chunk(stage, chunk, false)
 				covered[name] = true
 	check(covered.size() == TERRAIN.TYPES.size() + 4, "all wilderness profiles and bridge orientations: " + str(covered))
-	if ART.enabled():
-		check(shallow.size() == 2, "both orientations of the low river crossing")
+	check(shallow.size() == 2, "both orientations of the low river crossing")
 	stage.free()
 	v5_done = true
 
@@ -353,53 +341,48 @@ func _chunk(stage: Stage, chunk: Dictionary, repeat: bool) -> PackedFloat32Array
 	var label := str(chunk.seed, " ", chunk.key, " ", chunk.biome)
 	var untouched := hash(chunk)
 	var prep := V5.prepare_ground(chunk, UNIT)
-	var levels := PackedFloat32Array()
-	if ART.enabled():
-		levels = prep.boundary.levels
-		var valid := true
-		var grid: Dictionary = chunk.grid
-		var elevation: PackedFloat32Array = grid.get("height_px", PackedFloat32Array())
-		for i in levels.size():
-			var y := elevation[i] * UNIT if not elevation.is_empty() else 0.0
-			if grid.open[i] and levels[i] >= y:
-				valid = false
-		sampled += levels.size()
-		check(valid and levels.size() == grid.open.size(), label + " no raised blocks on open routes")
-	else:
-		check(prep.boundary.has("paper") and not prep.boundary.has("levels"), label + " original painted boundary")
+	var levels: PackedFloat32Array = prep.boundary.levels
+	var valid := true
+	var grid: Dictionary = chunk.grid
+	var elevation: PackedFloat32Array = grid.get("height_px", PackedFloat32Array())
+	for i in levels.size():
+		var y := elevation[i] * UNIT if not elevation.is_empty() else 0.0
+		if grid.open[i] and levels[i] >= y:
+			valid = false
+	sampled += levels.size()
+	check(valid and levels.size() == grid.open.size(), label + " no raised blocks on open routes")
 	var painter := V5.new()
 	var host := painter.begin_chunk(stage, chunk, UNIT, prep)
 	while not painter.paint_next():
 		pass
 	var ground := host.get_node("ContinuousWalkMaskGround") as MeshInstance3D
-	check((ground.material_override.shader == V5.WILD_SHADER) == ART.enabled(), label + " active ground variant")
-	if ART.enabled():
-		check(host.has_node("VoxelEscarpment/StableShadow"), label + " layered cliffs")
-		check(host.find_children("SoftGroundCover*", "MeshInstance3D", true, false).is_empty(),
-				label + " only the shared interactive voxel grass")
-		check(host.find_children("*", "Sprite3D", true, false).is_empty(), label + " complete voxel coverage")
-		_cover(chunk,prep,label)
-		if CATALOG.OUTPOSTS.has(chunk.biome):
-			_outposts(host, chunk, prep, label)
-		if chunk.canyon:
-			check(prep.chasm.size() == 2 * chunk.grid.open.size(), label + " packed chasm and bridge channels")
-			_bridge(host, chunk.grid, chunk.bridge_axis, label, false)
-		elif chunk.biome == "valley" and check(not prep.boundary.ford.is_empty(), label + " shallow deck"):
-			var ford: Dictionary = prep.boundary.ford
-			_bridge(host, ford, chunk.bridge_axis, label, true)
-			var legal := true
-			for i in ford.bridge.size():
-				if (ford.bridge[i] and not chunk.grid.open[i]) or (ford.gorge[i] and chunk.grid.open[i]):
-					legal = false
-			check(legal and not chunk.grid.bridge.has(1), label + " shallow deck stays on legal ground and does not write the source mask")
-			for mark: Dictionary in chunk.landmarks:
-				if mark.has("crossing_role"):
-					var p := Vector2i(((mark.center-ford.origin)/ford.cell_size).floor())
-					check(ford.bridge[p.y*ford.size.x+p.x] == 1, label + " timber under " + mark.crossing_role)
-		if repeat:
-			var sync := V5.build_chunk(stage, chunk, UNIT)
-			check(_placements(host) == _placements(sync), label + " incremental and synchronous render match")
-			sync.free()
+	check(ground.material_override.shader == V5.WILD_SHADER, label + " active ground variant")
+	check(host.has_node("VoxelEscarpment/StableShadow"), label + " layered cliffs")
+	check(host.find_children("SoftGroundCover*", "MeshInstance3D", true, false).is_empty(),
+			label + " only the shared interactive voxel grass")
+	check(host.find_children("*", "Sprite3D", true, false).is_empty(), label + " complete voxel coverage")
+	_cover(chunk,prep,label)
+	if CATALOG.OUTPOSTS.has(chunk.biome):
+		_outposts(host, chunk, prep, label)
+	if chunk.canyon:
+		check(prep.chasm.size() == 2 * chunk.grid.open.size(), label + " packed chasm and bridge channels")
+		_bridge(host, chunk.grid, chunk.bridge_axis, label, false)
+	elif chunk.biome == "valley" and check(not prep.boundary.ford.is_empty(), label + " shallow deck"):
+		var ford: Dictionary = prep.boundary.ford
+		_bridge(host, ford, chunk.bridge_axis, label, true)
+		var legal := true
+		for i in ford.bridge.size():
+			if (ford.bridge[i] and not chunk.grid.open[i]) or (ford.gorge[i] and chunk.grid.open[i]):
+				legal = false
+		check(legal and not chunk.grid.bridge.has(1), label + " shallow deck stays on legal ground and does not write the source mask")
+		for mark: Dictionary in chunk.landmarks:
+			if mark.has("crossing_role"):
+				var p := Vector2i(((mark.center-ford.origin)/ford.cell_size).floor())
+				check(ford.bridge[p.y*ford.size.x+p.x] == 1, label + " timber under " + mark.crossing_role)
+	if repeat:
+		var sync := V5.build_chunk(stage, chunk, UNIT)
+		check(_placements(host) == _placements(sync), label + " incremental and synchronous render match")
+		sync.free()
 	check(hash(chunk) == untouched, label + " navigation, encounters and marks unchanged")
 	host.free()
 	return levels

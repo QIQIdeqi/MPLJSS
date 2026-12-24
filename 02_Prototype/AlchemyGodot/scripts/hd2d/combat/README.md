@@ -1,6 +1,6 @@
 # HD2D 战斗特效接入
 
-正式出战、技能测试场与无垠边野共用 [HD 战斗视图](../../hd_battle_world.gd)。两种美术模式共用 PixelFX 播放器、共鸣编排、连心和技能接触闪光。`--classic-art` 保留经典材质，HD 模式额外适配环境光、命中碎屑与地面笔触。伤害、碰撞、怪物预备动作与光效播放时钟仍由原系统管理。
+正式出战、技能测试场与无垠边野共用 [HD 战斗视图](../../hd_battle_world.gd)。PixelFX 播放器、共鸣编排、连心和技能接触闪光均使用体素环境光、命中碎屑与地面笔触。伤害、碰撞、怪物预备动作与光效播放时钟仍由原系统管理。
 
 ## 技能与符文
 
@@ -26,9 +26,8 @@
 在 Godot 工程目录按[测试与验证](../../../Docs/测试与验证.md)配置隔离存档，串行执行下列脚本。单技能、组合的两项组成技能和对应符文均用 1 级。
 
 ```powershell
-godot --headless --path . --script res://tests/hd2d_combat_review.gd -- --migration-test --hd2d-art
-godot --headless --path . --script res://tests/hd2d_combat_review.gd -- --migration-test --classic-art
-godot --path . --fixed-fps 60 --script res://tests/hd2d_combat_review.gd -- --migration-test --hd2d-art
+godot --headless --path . --script res://tests/hd2d_combat_review.gd -- --migration-test
+godot --path . --fixed-fps 60 --script res://tests/hd2d_combat_review.gd -- --migration-test
 ```
 
 实机截图前将 `HD_FRAMES` 设为本轮独立的绝对目录。[复核脚本](../../../tests/hd2d_combat_review.gd) 采集 15 张图，包含四系单技能、连锁符文、晶墙组合及分裂配置、七种敌人、雪地和夜雨预警、首领冲刺与五枚投射物、最低装饰档受击。另检查引力石、秘银液滴、灵胶、魂针在移动父节点下的朝向，蚀骨药剂泡沫的 8 × 3 图集裁切，以及同点合并、饱和时敌方标记优先、暂停、随机数、材质复用及切场释放。

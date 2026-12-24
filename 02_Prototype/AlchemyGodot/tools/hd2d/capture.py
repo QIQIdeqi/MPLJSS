@@ -1,4 +1,4 @@
-"""Capture the playable scenes and build an offline HD-2D / classic comparison.
+"""Capture the playable scenes and build an offline HD-2D gallery.
 
 Use the matching Godot 4.7.2 editor console binary, including for a Windows PCK.
 Run serially in a fresh review directory. All profiles and logs stay there.
@@ -23,11 +23,7 @@ def drivers(folder):
         ("book", "book_smoke"), ("maps", "maps_smoke"),
         ("talents", "talents_smoke"), ("entry", "regions_entry_review"),
     ):
-        for classic in (False, True):
-            flags = ["--classic-art"] if classic else ([] if name == "flow" else ["--hd2d-art"])
-            if name in ("flow", "regions"):
-                flags.append("--full-hd")
-            yield name + ("-classic" if classic else ""), test, flags
+        yield name, test, ["--full-hd"] if name in ("flow", "regions") else []
     yield "skills", "skill_panels_smoke", ["--panel-range", f"--panel-proof={(folder / 'skills').as_posix()}"]
     yield "forge", "alchemy_smoke", [f"--forge-proof={(folder / 'forge').as_posix()}"]
 

@@ -1,7 +1,6 @@
 extends SceneTree
 
 const WORLD := preload("res://scripts/hd_battle_world.gd")
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const CATALOG := preload("res://scripts/hd2d/regions/catalog.gd")
 const V5 := preload("res://scripts/expedition_rebuild/scenery_v5.gd")
 const AREAS := ["greyford_01", "trade_road_02", "manor_03", "pilgrimage_04", "capital_05"]
@@ -29,10 +28,7 @@ func run() -> void:
 	root.add_child(village)
 	await process_frame
 	var scenery = village.village_view.world_view.scenery
-	if ART.enabled():
-		_check_hd_village(scenery)
-	else:
-		_check_painted_village(scenery)
+	_check_hd_village(scenery)
 	village.queue_free()
 	await process_frame
 	for area in AREAS:
@@ -57,10 +53,8 @@ func run() -> void:
 				var projection := world.landscape.projected_scenery
 				check(projection.objects.is_empty() and projection.mesh_groups.is_empty() and field.props.is_empty(),
 					"granary has no duplicate foreground props")
-			elif ART.enabled():
-				_check_hd_arena(field, world, area)
 			else:
-				_check_painted_arena(field, world, id)
+				_check_hd_arena(field, world, area)
 			if world.get_parent() == root:
 				world.queue_free()
 			field.queue_free()
@@ -80,7 +74,7 @@ func _check_granary(field, world: WORLD, room: Rect2) -> void:
 		and yard.lamps.size() >= 2 and yard.lamps.all(func(lamp): return world.local_lights.has(lamp)),
 		"granary uses outdoor environment and lamp budget")
 	var card := world.actor_cards.get(field.player.art.get_instance_id()) as Sprite3D
-	check(card != null and card.shaded and (not ART.enabled() or card.has_node("InkContact")),
+	check(card != null and card.shaded and card.has_node("InkContact"),
 		"granary player receives the outdoor light and contact shading")
 	check(card != null and card.material_overlay is ShaderMaterial
 			and card.material_overlay.get_shader_parameter("portrait") == field.player.art.texture,
@@ -133,32 +127,6 @@ func _wilds_granary() -> void:
 	await process_frame
 
 
-func _check_painted_village(scenery) -> void:
-	check(scenery.projected_scenery.objects.size() >= 200, "playable village bulk scenery is projected")
-	var kinds: Dictionary = {}
-	for piece in scenery.projected_scenery.objects:
-		kinds[piece.profile] = true
-		check(not piece.source.visible and piece.art.visible and piece.transform == piece.source.transform,
-			"single visible depth surface, with original anchor: %s" % piece.source.name)
-	for profile: StringName in [&"canopy", &"bush", &"plant", &"stone", &"flat"]:
-		check(kinds.has(profile), "village includes projected profile " + profile)
-	for id in ["FishingHut", "RiversideHouse", "EastHouse", "BankHouse"]:
-		check(scenery.full_layout.has_node(id + "/PaintedFacets"), "authored building projection " + id)
-	print("VILLAGE_SCENERY projected=", scenery.projected_scenery.objects.size(), " profiles=", kinds.keys())
-
-
-func _check_painted_arena(field, world: WORLD, id: String) -> void:
-	var pieces := world.landscape.projected_scenery.objects
-	# Backdrop-only extras use the same pipeline but are not gameplay props.
-	var playable := pieces.filter(func(piece): return piece.occludes)
-	check(not playable.is_empty(), id + " populates the shared depth renderer")
-	check(playable.size() == field.props.size(), id + " maps every authored/generated active prop once")
-	check(playable.all(func(piece):
-		return not piece.source.visible and (piece.recipe.depth == 0.0 if piece.profile == &"flat" else piece.recipe.depth > 0.0)),
-			id + " draws one surface per prop with the intended representation")
-	print("STAGE_SCENERY ", id, " layout=", field.props.size(), " projected=", playable.size(), " total=", pieces.size())
-
-
 func _has_volume(scope: Node3D, model := "") -> bool:
 	for piece: MeshInstance3D in scope.find_children("*", "MeshInstance3D", true, false):
 		if piece.is_visible_in_tree() and piece.has_meta("voxel_id") and piece.mesh is ArrayMesh \
@@ -185,7 +153,6 @@ func _check_hd_village(scenery) -> void:
 
 
 func _check_campaign(field, world: WORLD, id: String) -> void:
-	# Both art settings use the campaign terrain theme and chunk-local occlusion.
 	if not check(field.has_method("is_campaign_stream") and field.is_campaign_stream(), id + " uses campaign stream"):
 		return
 	var key: Vector2i = field.chunk_at(field.player.position)

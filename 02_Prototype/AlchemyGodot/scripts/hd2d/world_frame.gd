@@ -3,17 +3,15 @@ extends SubViewportContainer
 ## HUD anchors, world projections, clicks and the camera all stay in the same
 ## logical canvas. The graphics profile still controls scaling_3d_scale.
 
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 var _world: SubViewport
 
 
 func install(view: SubViewport) -> void:
 	_world = view
 	add_child(view)
-	if ART.enabled():
-		stretch = false
-		get_viewport().size_changed.connect(_fit)
-		_fit()
+	stretch = false
+	get_viewport().size_changed.connect(_fit)
+	_fit()
 
 
 func _fit() -> void:

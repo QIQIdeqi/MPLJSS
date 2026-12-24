@@ -84,7 +84,11 @@ func run() -> void:
 	field.update_town(0.17)
 	field.update_town(0.17)
 	tap(KEY_Q)
-	check(field.town_speech.npc_id == "npc_villager_01", "Q uses remapped interact in village")
+	check(field.active_dialogue != null and field.active_dialogue.npc_id == "npc_villager_01"
+			and field.town_panel.visible and field.town_panel.story.is_visible_in_tree(),
+		"Q opens the village story panel after rebinding interact")
+	tap(KEY_ESCAPE)
+	field.update_town(0.17)
 	fixture.reset_section("controls")
 	check(field.town_prompt.key_view.text=="F" and CONTROLS.label("alchemy")=="Q" and CONTROLS.label("world_map")=="M", "restore")
 	fixture.values = {"move_up":"bad"}

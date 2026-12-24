@@ -273,6 +273,8 @@ func _exhausted_rewards() -> void:
 	_check(panel.finishing and kit.rank(host,"split") == 3 and panel.notice.contains("满级"), "rank III is explained at the moment of the upgrade")
 	panel._process(1.35)
 	_check(panel.cards.is_empty() and panel.column.has_node("decline") and not panel.column.has_node("refresh"), "all capped, continue is available instead of a stalled empty draw")
+	_check(panel.column.get_node("decline").get_script() == preload("res://scripts/ui/skip_button.gd"), "empty rewards use the shared skip button")
+	_check(panel.column.get_node("decline").get_rect().get_center().x > 1150, "empty-reward Skip is in the upper right")
 	_click("decline")
 	_check(kit.pending_count() == 1 and panel.visible, "empty mouse skip only consumes the current reward")
 	_key(KEY_ENTER)

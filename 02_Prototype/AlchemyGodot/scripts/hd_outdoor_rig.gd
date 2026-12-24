@@ -1,7 +1,6 @@
 extends Node3D
 
 const QUALITY := preload("res://scripts/settings/quality_profile.gd")
-const ART_DIRECTION := preload("res://scripts/hd2d/art_direction.gd")
 const OUTDOOR_LIGHT := preload("res://scripts/hd2d/outdoor_light.gd")
 var lighting: OUTDOOR_LIGHT
 const WORLD_CAMERA_ZOOM := preload("res://scripts/world_camera_zoom.gd")
@@ -82,9 +81,8 @@ func environment_setup(weather_name: String = "OutdoorWeather", fixed_sky := fal
 	weather.name = weather_name
 	weather.fixed_sky = fixed_sky
 	add_child(weather)
-	if ART_DIRECTION.enabled():
-		lighting = OUTDOOR_LIGHT.new()
-		lighting.install(self, region)
+	lighting = OUTDOOR_LIGHT.new()
+	lighting.install(self, region)
 
 func focus_play_area(nearest_depth: float, farthest_depth: float,
 		near_clearance: float = 1.65, far_clearance: float = 2.65) -> void:
@@ -92,30 +90,7 @@ func focus_play_area(nearest_depth: float, farthest_depth: float,
 	lens.dof_blur_far_distance = farthest_depth + far_clearance
 
 func build_horizon() -> void:
-	if lighting:
-		OUTDOOR_LIGHT.horizon(self)
-		return
-	for i in 3:
-		var surface := SurfaceTool.new()
-		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var material := StandardMaterial3D.new()
-		material.albedo_color = [Color("#8396a3"), Color("#687f86"), Color("#516c6b")][i]
-		material.cull_mode = BaseMaterial3D.CULL_DISABLED
-		material.roughness = 1.0
-		surface.set_material(material)
-		var z := -26.0 + i * 4.0
-		for j in range(-9, 9):
-			var a := j * 3.0
-			var b := (j + 1) * 3.0
-			var left := Vector3(a, 1.95 + sin(a * 0.23 + i) * 0.85 + cos(a * 0.58) * 0.41, z)
-			var right := Vector3(b, 1.95 + sin(b * 0.23 + i) * 0.85 + cos(b * 0.58) * 0.41, z)
-			for vertex: Vector3 in [left, right, Vector3(b, -3.5, z), left, Vector3(b, -3.5, z), Vector3(a, -3.5, z)]:
-				surface.add_vertex(vertex)
-		surface.generate_normals()
-		var ridge := MeshInstance3D.new()
-		ridge.mesh = surface.commit()
-		ridge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(ridge)
+	OUTDOOR_LIGHT.horizon(self)
 
 func setup_puddles(surface_height: Callable, seed_value: int) -> void:
 	puddles = PUDDLES.new()
@@ -168,26 +143,11 @@ func update_time_of_day(delta: float) -> void:
 	for i in local_lights.size():
 		if not is_instance_valid(local_lights[i]) or not local_lights[i].visible:
 			continue
-		if lighting and local_lights[i].has_meta("quality_ambient_lamp"):
+		if local_lights[i].has_meta("quality_ambient_lamp"):
 			local_lights[i].light_energy = lighting.lamp_energy(self, i)
 		else:
 			local_lights[i].light_energy = (0.28 + 0.92 * dusk_amount + 1.18 * night_amount) * (0.93 + 0.07 * sin(clock * (3.0 + i)))
-	if lighting:
-		lighting.update(self, delta)
-		return
-	var clouds := weather.cloud_cover
-	sun.light_energy = (0.95 - 0.56 * dusk_amount - 0.90 * night_amount) * (1.0 - clouds * 0.64) + weather.flash
-	sun.light_color = Color("#fff0d0").lerp(Color("#ffa976"), dusk_amount).lerp(Color("#94b5ff"), maxf(night_amount, weather.flash))
-	sun.rotation_degrees.x = -51.0 + 26.0 * dusk_amount + 14.0 * night_amount
-	atmosphere.ambient_light_energy = (0.45 - 0.15 * dusk_amount - 0.25 * night_amount) * (1.0 - clouds * 0.26)
-	atmosphere.ambient_light_color = Color("#cad8d5").lerp(Color("#809cc9"), dusk_amount).lerp(Color("#718dcd"), night_amount)
-	sky_material.sky_top_color = Color("#7a9caf").lerp(Color("#253d6a"), dusk_amount).lerp(Color("#101e44"), night_amount).lerp(Color("#4c5e70"), clouds * 0.68)
-	sky_material.sky_horizon_color = Color("#b0c5c8").lerp(Color("#657b9f"), dusk_amount).lerp(Color("#334a73"), night_amount).lerp(Color("#84909b"), clouds * 0.65)
-	sky_material.ground_horizon_color = sky_material.sky_horizon_color
-	atmosphere.fog_light_color = sky_material.sky_horizon_color
-	atmosphere.fog_density = 0.007 + clouds * 0.018
-
-
+	lighting.update(self, delta)
 
 func _update_dressing_budget(delta:float) -> void:
 	var budget := QUALITY.current()

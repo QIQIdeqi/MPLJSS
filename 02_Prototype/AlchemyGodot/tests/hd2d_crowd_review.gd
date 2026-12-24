@@ -1,6 +1,6 @@
 extends SceneTree
 ## Offline supplemental stress sample. Execute with --main-pack, --fixed-fps 60,
-## HD_FRAMES set to an absolute new location, -- --migration-test with --hd2d-art or --classic-art.
+## HD_FRAMES set to an absolute new location, -- --migration-test.
 ## HP replenishment, XP suppression and extra first-level spawns are test-only.
 const LEVELS := ["greyford_01","trade_road_02","manor_03","pilgrimage_04","capital_05","greyford_wilds"]
 const ACTIONS := ["move_right","move_up","move_left","move_down"]
@@ -54,7 +54,7 @@ func run() -> void:
 		await _play(id)
 		if failures>0:
 			break
-	print("CROWD_RESULT hd=",ATLAS.ART.enabled()," checks=",checks," sampled_cards=",actor_samples," shots=",snapshots," failures=",failures)
+	print("CROWD_RESULT checks=",checks," sampled_cards=",actor_samples," shots=",snapshots," failures=",failures)
 	for i in 5:
 		await process_frame
 	quit(int(failures>0 or snapshots==0))
@@ -85,7 +85,6 @@ func _play(id: String) -> void:
 	seed(804305)
 	root.get_node("RunConfig").entry_id = "crowd-index-" + id
 	var before_orphans := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
-	var expected := "res://art/hd2d/characters/" if ATLAS.ART.enabled() else "res://art/enemies/"
 	field=load("res://scenes/levels/"+id+".tscn").instantiate()
 	field.field_seed=26 if id=="greyford_wilds" else 4096
 	root.add_child(field)
@@ -146,11 +145,10 @@ func _play(id: String) -> void:
 			for effect in field.alchemy_system.skills.runtimes:
 				_check(effect.level==1,id+" level")
 			_check(world.actor_cards.has(field.player.art.get_instance_id()),id+" hero card")
-			if ATLAS.ART.enabled():
-				var hero := Rect2(field.project_dash_stamina_anchor()-Vector2(42,66),Vector2(84,96))
-				for label: Label in field.quality_gathering.labels:
-					if label.is_visible_in_tree():
-						_check(not hero.intersects(label.get_rect()),id+" name covers player or foot bar")
+			var hero := Rect2(field.project_dash_stamina_anchor()-Vector2(42,66),Vector2(84,96))
+			for label: Label in field.quality_gathering.labels:
+				if label.is_visible_in_tree():
+					_check(not hero.intersects(label.get_rect()),id+" name covers player or foot bar")
 			var count:=0
 			var threats:=0
 			for enemy in field.enemies:
@@ -161,7 +159,7 @@ func _play(id: String) -> void:
 					_check(false,id+" missing enemy card")
 					continue
 				actor_samples+=1
-				_check(c.texture!=null and c.texture.resource_path.begins_with(expected), id+" pixel atlas")
+				_check(c.texture!=null and c.texture == sprite.texture and c.texture.resource_path.begins_with("res://art/field_fauna/"), id+" pixel atlas")
 				_check(c.is_inside_tree() and c.position.is_finite() and c.texture_filter==BaseMaterial3D.TEXTURE_FILTER_NEAREST,id+" sampling")
 				names[enemy.body.kind]=true
 				if world.camera.is_position_in_frustum(c.global_position):

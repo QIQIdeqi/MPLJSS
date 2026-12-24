@@ -9,6 +9,8 @@ signal subtitle_changed(cue_index: int)
 
 const Book = preload("res://scripts/picture_book/book.gd")
 const INK_SHADER = preload("res://scripts/picture_book/ink_reveal.gdshader")
+const STORYBOOK_SHADER = preload("res://scripts/picture_book/storybook.gdshader")
+const Narration = preload("res://scripts/picture_book/narration.gd")
 
 const DESIGN_SIZE := Vector2(1280, 720)
 const CUE_FADE_SECONDS := 0.24
@@ -41,6 +43,11 @@ var _finished_sent: bool = false
 var _cue_index: int = -1
 var _ink_material: ShaderMaterial
 var _paper_material: ShaderMaterial
+var _storybook := false
+var _illustration: ShaderMaterial
+var _sheet: ShaderMaterial
+var _caption_font: FontVariation
+var _narration := Narration.new()
 var book_black: ColorRect
 var _opening_left := 0.0
 var _closing_from := 0.0
@@ -120,6 +127,8 @@ func _fit() -> void:
 	background.size = size
 	background_image.position = Vector2.ZERO
 	background_image.size = size
+	if _storybook:
+		_sheet.set_shader_parameter("paper_scale", size / (DESIGN_SIZE * factor))
 	if not _target.is_empty():
 		_layout_image(image_current, _target)
 
@@ -140,6 +149,7 @@ func _layout_image(view: TextureRect, state: Dictionary) -> void:
 	view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED if cover else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 
 func _set_text(view: Label, state: Dictionary) -> void:
+	view.visible_characters = -1
 	view.text = str(state.get("text", ""))
 	var rect: Rect2 = state.get("text_rect", Rect2(96, 540, 1088, 130))
 	view.position = rect.position
@@ -169,6 +179,40 @@ func _set_text(view: Label, state: Dictionary) -> void:
 	view.add_theme_stylebox_override("normal", backdrop)
 	view.visible = not view.text.is_empty()
 	view.modulate.a = 1.0
+
+func _configure_storybook() -> void:
+	var was_storybook := _storybook
+	_storybook = book.storybook_turn_seconds > 0.0
+	if not _storybook and not was_storybook:
+		return
+	if _storybook and _sheet == null:
+		_illustration = ShaderMaterial.new()
+		_illustration.shader = STORYBOOK_SHADER
+		_sheet = ShaderMaterial.new()
+		_sheet.shader = STORYBOOK_SHADER
+		_sheet.set_shader_parameter("paper", true)
+		var song := SystemFont.new()
+		song.font_names = PackedStringArray(["SimSun", "Songti SC", "Noto Serif CJK SC", "STSong", "PMingLiU", "Microsoft YaHei"])
+		song.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+		_caption_font = FontVariation.new()
+		_caption_font.base_font = song
+		_caption_font.spacing_glyph = 2
+		_caption_font.variation_embolden = 0.32
+	if _storybook:
+		background_image.stretch_mode = TextureRect.STRETCH_SCALE
+		background_image.material = _sheet
+		_sheet.set_shader_parameter("turn", 0.0)
+		_sheet.set_shader_parameter("paper_scale", size / (DESIGN_SIZE * canvas.scale))
+		text_current.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		text_current.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
+		text_current.add_theme_font_override("font", _caption_font)
+		text_current.add_theme_constant_override("line_spacing", 14)
+	else:
+		background_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		text_current.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		text_current.visible_characters_behavior = TextServer.VC_CHARS_BEFORE_SHAPING
+		text_current.remove_theme_font_override("font")
+		text_current.remove_theme_constant_override("line_spacing")
 
 ## Pick black/white against the authored glyph, not the illustration (which may still be drawing).
 ## 0.179 is the linear luminance at which black and white give equal WCAG contrast.
@@ -211,8 +255,11 @@ func _load_page(source: Resource, page_index: int) -> bool:
 	_cue_index = -1
 	_set_image(image_current, _target)
 	_configure_palette()
+	_configure_storybook()
 	_set_image_entrance(1.0)
 	_set_text(text_current, _target)
+	if _storybook:
+		_narration.prepare(text_current.text, 0.0)
 	_hide_previous()
 	var page: Resource = book.pages[index]
 	entrance_duration = maxf(page.image_delay + page.image_duration if image_current.visible else 0.0, page.text_delay + page.text_duration if text_current.visible else 0.0)
@@ -261,6 +308,10 @@ func _apply_enter() -> void:
 	var page: Resource = book.pages[index]
 	var progress: float = _progress(_phase_time, page.image_delay, page.image_duration)
 	_set_image_entrance(progress)
+	if _storybook:
+		text_current.visible_characters = 0
+		text_current.modulate.a = 0.0
+		return
 	text_current.modulate.a = _progress(_phase_time, page.text_delay, page.text_duration)
 
 ## Keep the color curve on art and blank paper through every playback phase.
@@ -279,6 +330,10 @@ func _configure_palette() -> void:
 		background_image.material = _paper_material
 
 func _set_image_entrance(progress: float) -> void:
+	if _storybook:
+		image_current.material = _illustration
+		image_current.modulate.a = smoothstep(0.0, 1.0, progress)
+		return
 	var draws: bool = image_current.texture != null and book.get("image_entrance_style") == Book.ImageEntrance.INK and progress > 0.0 and progress < 1.0
 	var grades: bool = image_current.texture != null and book.get("use_parchment_palette") == true
 	_ink_material.set_shader_parameter("progress", progress if draws else 1.0)
@@ -291,13 +346,18 @@ func _complete_enter() -> void:
 	timeline_time = entrance_duration
 	_phase_time = 0.0
 	_phase("hold")
+	if _storybook:
+		if _single_page:
+			text_current.visible_characters = -1
+		else:
+			_apply_hold(0.0)
 	if _single_page:
 		is_playing = false
 
 ## Two text buffers blend captions while the image and paper remain stationary.
 func _apply_hold(time: float) -> void:
 	var page: Resource = book.pages[index]
-	if page.subtitle_offsets.is_empty():
+	if not _storybook and page.subtitle_offsets.is_empty():
 		return
 	var cue := -1
 	for i in page.subtitle_offsets.size():
@@ -307,14 +367,20 @@ func _apply_hold(time: float) -> void:
 			break
 	if cue != _cue_index:
 		var state := _target.duplicate()
-		var previous := _target.duplicate()
 		if cue >= 0:
 			state.text = page.subtitle_cues[cue]
+		if not _storybook and cue >= 0:
+			var previous := _target.duplicate()
 			previous.text = page.subtitle_cues[cue - 1] if cue > 0 else _target.text
 			_set_text(text_previous, previous)
 		_set_text(text_current, state)
 		_cue_index = cue
+		if _storybook:
+			_narration.prepare(text_current.text, page.subtitle_offsets[cue] if cue >= 0 else 0.0)
 		subtitle_changed.emit(cue)
+	if _storybook:
+		_narration.reveal(text_current, time)
+		return
 	if cue < 0:
 		return
 	var alpha: float = _progress(time, page.subtitle_offsets[cue], CUE_FADE_SECONDS)
@@ -356,6 +422,14 @@ func _apply_black_out() -> void:
 func _apply_exit() -> void:
 	if _final_black_exit():
 		_apply_black_out()
+		return
+	if _storybook:
+		var duration: float = book.pages[index].exit_duration
+		var turn: float = minf(book.storybook_turn_seconds, duration) if index + 1 < book.pages.size() else 0.0
+		var fade := duration - turn
+		text_current.modulate.a = 0.0
+		_set_image_entrance(1.0 - _progress(_phase_time, 0.0, fade))
+		_sheet.set_shader_parameter("turn", smoothstep(0.0, 1.0, _progress(_phase_time, fade, turn)))
 		return
 	var alpha: float = 1.0 - _progress(_phase_time, 0.0, book.pages[index].exit_duration)
 	image_current.modulate.a = alpha
@@ -450,6 +524,9 @@ func stop(keep_black := false) -> void:
 func advance() -> void:
 	if not is_playing:
 		return
+	if _storybook:
+		_advance_narration()
+		return
 	match phase:
 		"enter": _complete_enter()
 		"hold":
@@ -467,6 +544,26 @@ func advance() -> void:
 		"exit":
 			if not _final_black_exit():
 				_complete_exit()
+
+func _advance_narration() -> void:
+	if phase == "exit" and not _final_black_exit():
+		_complete_exit()
+	if phase == "enter":
+		_opening_left = 0.0
+		_black_alpha(0.0)
+		_complete_enter()
+	if phase != "hold" or not is_playing:
+		return
+	# Advance the same clock used by autoplay. A completed line retains its reading time.
+	if _phase_time < _narration.end_time:
+		_phase_time = _narration.end_time
+	elif has_pending_subtitle():
+		_phase_time = book.pages[index].subtitle_offsets[_cue_index + 1]
+	else:
+		_begin_exit()
+		return
+	_apply_hold(_phase_time)
+	timeline_time = entrance_duration + _phase_time
 
 func _process(delta: float) -> void:
 	if not is_playing or book == null or index < 0:
@@ -493,6 +590,8 @@ func _process(delta: float) -> void:
 				if has_pending_subtitle():
 					# Manual pages never consume an unread caption without a click.
 					var limit: float = page.subtitle_offsets[_cue_index] + CUE_FADE_SECONDS if _cue_index >= 0 else 0.0
+					if _storybook:
+						limit = _narration.end_time
 					_phase_time = minf(_phase_time, limit)
 				_apply_hold(_phase_time)
 				timeline_time = entrance_duration + minf(_phase_time, page.hold_seconds)

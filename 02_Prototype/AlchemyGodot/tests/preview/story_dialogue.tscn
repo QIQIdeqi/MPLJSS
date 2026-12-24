@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/preview/story_dialogue.gd" id="1_preview"]
+[ext_resource type="PackedScene" path="res://scenes/story/town_dialogue.tscn" id="2_dialogue"]
+
+[node name="StoryDialoguePreview" type="Node3D"]
+script = ExtResource("1_preview")
+
+[node name="Interface" type="CanvasLayer" parent="."]
+
+[node name="TownDialogue" parent="Interface" instance=ExtResource("2_dialogue")]

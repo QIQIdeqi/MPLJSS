@@ -47,12 +47,6 @@ static func install(field: Node, sky: Node3D) -> void:
 			surface.bg_color = Color("#311e14d9")
 			surface.border_color = Color("#ac9263cc")
 	talent.draw.connect(_astrolabe.bind(talent))
-	field.town_panel.visibility_changed.connect(_show_exploration.bind(field))
-
-
-static func _show_exploration(field: Node) -> void:
-	field.status.visible = not field.town_panel.visible
-	field.talent_button.visible = not field.town_panel.visible
 
 
 static func _astrolabe(button: Button) -> void:

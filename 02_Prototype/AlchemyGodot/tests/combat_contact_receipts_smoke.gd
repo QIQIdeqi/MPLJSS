@@ -1,7 +1,6 @@
 extends SceneTree
 const CONTACT := preload("res://scripts/run/combat_contact_feedback.gd")
 const ENEMY := preload("res://scripts/field_enemy.gd")
-const SKIN := preload("res://art/enemies/skeleton.png")
 var checks := 0
 var failures := 0
 
@@ -23,7 +22,7 @@ func run() -> void:
 	f.player.set_physics_process(false)
 	f.stage_active = true
 	var source := ENEMY.new()
-	source.setup(ENEMY.Kind.SKELETON,f.player.movement_bounds,SKIN)
+	source.setup(ENEMY.Kind.SKELETON,f.player.movement_bounds,null)
 	f.actors.add_child(source)
 	source.position = f.player.position + Vector2(100,0)
 	var contact := f.contact_feedback as CONTACT

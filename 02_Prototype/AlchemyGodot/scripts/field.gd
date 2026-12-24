@@ -15,7 +15,7 @@ const DASH_STAMINA_HUD := preload("res://ui/story_ui/stamina_hud.gd")
 const QUEST_DIRECTION := preload("res://ui/story_ui/quest_direction.gd")
 const QUEST_GUIDE := preload("res://scripts/story_workbench/village_quest_guide.gd")
 const COTTAGE := preload("res://scripts/cottage_interior.gd")
-const TOWN_PANEL := preload("res://scripts/village_dialogue_panel.gd")
+const TOWN_PANEL := preload("res://scripts/ui/story_dialogue.gd")
 const VILLAGE_LAYOUT := preload("res://scripts/village_v2_gameplay_runtime.gd")
 const STORY_PLAN_PATH := "res://stories/town_quest_plan.tres"
 const STORY_ACTION_CATALOG := preload("res://scripts/story_workbench/action_catalog.gd")
@@ -28,7 +28,6 @@ const STORY_BOOK_HANDOFF := preload("res://scripts/story_workbench/book_handoff.
 const STORY_QUEUE_PLAYBACK := preload("res://scripts/story_workbench/queue_playback.gd")
 const TOWN_INTERACTION_PROMPT := preload("res://ui/story_ui/interaction_prompt.gd")
 const SYSTEM_NOTICE := preload("res://ui/story_ui/system_notice_banner.gd")
-const TOWN_SPEECH := preload("res://ui/story_ui/speech_bubble.gd")
 const TOWN_SOLDIER_RADIUS := 36.0
 const TOWN_GUARD_ID := &"npc_guard_stay"
 const FOG_GATE_GUARD_WARNING := "外面危险，现在千万别出去。"
@@ -206,13 +205,16 @@ var quest_guide := QUEST_GUIDE.new()
 var _town_guide_render := {}
 @onready var town_panel: TOWN_PANEL = get_node_or_null("Interface/TownDialogue")
 var active_dialogue: Resource
+var town_avg_playing := false
+var _hidden_dialogue_controls: Array[CanvasItem] = []
+var _battle_dialogue_prior_lock := false
+var _town_dialogue_click_until := 0
 var town_candidate: StringName = &""
 var town_fog_gate_handle := &"gate"
 var practice_yard := preload("res://scripts/village_practice_yard.gd").new()
 var town_challenger: StringName = &""
 var town_challenger_time := 0.0
 var town_notice: SYSTEM_NOTICE
-var town_speech: TOWN_SPEECH
 var town_soldier_near := false
 var town_locked_notice := ""
 var town_captain_post: StringName = &"V01"
@@ -422,9 +424,6 @@ func profile_path() -> String:
 func _refresh_bindings() -> void:
 	if talent_button:
 		talent_button.text = "炼金天赋 [%s]" % BINDINGS.label("talent_tree")
-	var controls := get_node_or_null("Interface/TownDialogue/Lines/Controls")
-	if controls:
-		controls.text = BINDINGS.label("interact") + " / 左键  继续     Esc  跳过"
 	var exit_hint := get_node_or_null("Interface/RunSettlement/Panel/Summary/Return")
 	if exit_hint:
 		exit_hint.text = BINDINGS.label("interact") + " 返回村庄"
@@ -628,11 +627,11 @@ func _ready() -> void:
 		workbench_ui.setup(self, profile_store)
 		# Only the world should show through the workshop's translucent background.
 		workbench_ui.visibility_changed.connect(func(): $Interface.visible = stage_active and not workbench_ui.visible)
+		town_panel.skip_requested.connect(finish_town_dialogue.bind(true))
+		town_panel.visibility_changed.connect(_sync_dialogue_controls)
 		_setup_town_story()
 		_setup_town_action_prompt()
 		_setup_town_quest_ui()
-		town_speech = TOWN_SPEECH.new()
-		$Interface.add_child(town_speech)
 		town_notice = SYSTEM_NOTICE.new()
 		town_notice.name = "SystemNotice"
 		$Interface.add_child(town_notice)
@@ -1287,16 +1286,22 @@ func town_priority_input(event: InputEvent) -> bool:
 	var alchemy := event.is_action_pressed("alchemy", true)
 	var click: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed
 	var view_toggle: bool = BINDINGS.pressed(event, "view_angle")
-	if view_toggle and not cottage.active_building_id.is_empty():
+	if view_toggle and (active_dialogue != null or not cottage.active_building_id.is_empty()):
 		get_viewport().set_input_as_handled()
 		return true
 	if active_dialogue != null and (interact or cancel or alchemy or click):
+		if click and town_panel.is_skip_at((event as InputEventMouseButton).position):
+			# Leave this press to the GUI button. It must never also turn a page.
+			return true
 		get_viewport().set_input_as_handled()
 		if not event.is_echo():
 			if cancel:
 				finish_town_dialogue(true)
 			elif interact or click:
 				advance_town_dialogue()
+		return true
+	if click and town_dialogue_click_guarded():
+		get_viewport().set_input_as_handled()
 		return true
 	if (cottage.transitioning() and (interact or cancel or alchemy)) or (cancel and town_escape_guard > 0.0):
 		get_viewport().set_input_as_handled()
@@ -1388,9 +1393,9 @@ func _accept_story_effects() -> void:
 	story_profile_effects = false
 
 func _flush_story_ui() -> void:
-	var intents := story_committed_ui
-	story_committed_ui = []
-	for intent: Dictionary in intents:
+	# A spoken notice now owns input until the player closes it.
+	while active_dialogue == null and not story_committed_ui.is_empty():
+		var intent: Dictionary = story_committed_ui.pop_front()
 		_apply_story_action(intent.action, intent.context)
 
 func _story_state_stamp() -> int:
@@ -1545,17 +1550,20 @@ func show_town_locked_hint(id: StringName) -> void:
 	town_locked_notice = lines[0]
 	var speaker := town_dialogue_at(id)
 	# These authored locked V04 lines are Lilita commenting on the silent book.
-	show_town_speech(lines[1] if repeated else lines[0],
-		String(speaker.npc_id) if speaker != null else "", id == &"V04", 1.2 if repeated else 2.2)
+	_show_town_reply(lines[1] if repeated else lines[0],
+		String(speaker.npc_id) if speaker != null else "", id == &"V04")
 
 func town_dialogue_at(id: StringName) -> Resource:
 	return story_dialogues.get(id)
 
 func update_town_candidate(delta: float) -> void:
+	# Preserve the current target and its short follow-up while dialogue locks movement.
+	if active_dialogue != null:
+		return
 	var previous := town_candidate
 	var nearest: StringName = &""
 	var prior_in_range := false
-	if not cottage.transitioning() and active_dialogue == null and not entry_select_ui.visible and not workbench_ui.visible and not _talent_tree_open():
+	if not cottage.transitioning() and not entry_select_ui.visible and not workbench_ui.visible and not _talent_tree_open():
 		var indoor := cottage.interior_t == 1.0
 		var gate_distance: float = player.position.distance_to(GATE)
 		var nearest_distance := INF
@@ -1594,6 +1602,8 @@ func update_town_candidate(delta: float) -> void:
 func advance_town_dialogue() -> void:
 	if active_dialogue == null:
 		return
+	if town_page >= 0 and town_panel.reveal_page():
+		return
 	town_page += 1
 	if town_page >= active_dialogue.lines.size():
 		finish_town_dialogue(false)
@@ -1610,14 +1620,34 @@ func _deliver_bundle() -> void:
 	save.set_value("trial","bundle",false)
 	save.set_value("trial","seal",true)
 
+func town_dialogue_click_guarded() -> bool:
+	# StarterChoice pauses the scene tree as soon as V02 is saved.
+	return Time.get_ticks_msec() < _town_dialogue_click_until
+
 func finish_town_dialogue(skipped: bool) -> void:
 	if active_dialogue == null:
 		return
 	var dialogue := active_dialogue
+	var was_avg := town_avg_playing
+	town_avg_playing = false
 	active_dialogue = null
 	town_panel.hide()
+	if combat:
+		$Interface.show()
+		player.locked = _battle_dialogue_prior_lock
+		get_tree().paused = false
+		if not story_committed_ui.is_empty():
+			_flush_story_ui.call_deferred()
+		return
 	town_escape_guard = 0.2
-	player.locked = false
+	player.locked = entry_busy or entry_select_ui.visible or workbench_ui.visible or _talent_tree_open() or _town_menu_open()
+	# Absorb the second press of a double-click before the next UI can act.
+	_town_dialogue_click_until = Time.get_ticks_msec() + 200
+	if not story_committed_ui.is_empty():
+		_flush_story_ui.call_deferred()
+	if was_avg:
+		_finish_town_avg(dialogue, skipped)
+		return
 	if dialogue.id==&"road_report":
 		if not _road_report_due(): return
 		var prior_road:Dictionary=profile_store.snapshot()
@@ -1646,7 +1676,8 @@ func finish_town_dialogue(skipped: bool) -> void:
 			return
 		show_town_notice("药包已交付 · 带成药出战可抵挡 18 点伤害",3.0)
 		print("BUNDLE_DELIVERED villager")
-		return
+
+func _finish_town_avg(dialogue: Resource, skipped: bool) -> void:
 	if town_done(dialogue.id):
 		return
 	var before: Dictionary = profile_store.snapshot()
@@ -1674,35 +1705,17 @@ func open_town_workbench(guard_escape := false) -> void:
 		town_escape_guard = 0.2
 
 func show_town_notice(message: String, duration := 2.2) -> void:
-	if is_instance_valid(town_speech):
-		town_speech.clear()
 	if is_instance_valid(town_notice):
 		town_notice.present(message, duration)
 
-func show_town_speech(message: String, npc_id: String, from_player: bool, duration := 2.2) -> void:
-	if not is_instance_valid(town_speech) or message.strip_edges().is_empty():
-		return
-	if is_instance_valid(town_notice):
-		town_notice.dismiss()
-	town_speech.say(message, npc_id, from_player, duration)
-	refresh_town_speech()
-
-func refresh_town_speech() -> void:
-	if not is_instance_valid(town_speech) or town_speech.message.is_empty():
-		return
-	if quest_ui_suppressed() or not is_instance_valid(village_view) or not is_instance_valid(village_view.world_view):
-		town_speech.hide()
-		return
-	var id := town_speech.npc_id
-	var target: Dictionary = story_npcs.rows.get(id, {})
-	var from_player := town_speech.from_player
-	if not from_player and (target.is_empty() or not target.visible or target.departing or
-		(target.area == "interior") != (cottage.interior_t > 0.0)):
-		town_speech.clear()
-		return
-	var head := village_view.world_view.project_speech_head(id, from_player)
-	var gap := 12.0 if from_player else (57.0 if town_task_tracks_npc(id) else 31.0)
-	town_speech.place(head, gap)
+func _show_town_reply(message: String, npc_id: String, from_player := false) -> void:
+	var npc: Dictionary = story_npcs.rows.get(npc_id, {})
+	var who := "莉莉塔" if from_player else str(npc.get("name", ""))
+	if not from_player and npc_id == "npc_raziel_bench" and town_done(&"V03"):
+		who = "拉结尔"
+	# A reply carries the actor for the camera and costume, never a quest or receipt ID.
+	var reply := _dialogue_adapter({"speakers":[who], "lines":[message]}, npc)
+	_begin_town_lines(reply)
 
 
 func _ask_return_to_menu() -> void:
@@ -1773,7 +1786,7 @@ func _activate_town_candidate() -> void:
 			entry_select_ui.open()
 			player.locked = true
 		else:
-			show_town_speech(FOG_GATE_GUARD_WARNING, String(TOWN_GUARD_ID), false)
+			_show_town_reply(FOG_GATE_GUARD_WARNING, String(TOWN_GUARD_ID))
 	elif not town_candidate.is_empty():
 		var dialogue := town_dialogue_at(town_candidate)
 		if dialogue != null:
@@ -1803,7 +1816,7 @@ func _talk_to_town_npc(dialogue: Resource) -> void:
 		_apply_story_action({"kind":"play_dialogue", "id":String(dialogue.id)}, {"source":"system"})
 	elif town_done(dialogue.id):
 		if not dialogue.repeat_hint.is_empty():
-			show_town_speech(BINDINGS.story_hint(dialogue.repeat_hint), String(dialogue.npc_id), false)
+			_show_town_reply(BINDINGS.story_hint(dialogue.repeat_hint), String(dialogue.npc_id))
 		else:
 			show_town_notice(town_objective())
 	elif _can_show_avg_fallback(dialogue):
@@ -1940,15 +1953,54 @@ func _story_port_play_dialogue(action: Dictionary, context: Dictionary) -> Dicti
 		dialogue=dialogue.duplicate()
 		dialogue.speakers=PackedStringArray(["莉莉塔","队长"])+dialogue.speakers
 		dialogue.lines=PackedStringArray(["这包药请捎给村东那几家。泉水也有些古怪。","交给我。拿好药屋封签，带上工房成药就能挡伤。说说路上的事。"])+dialogue.lines
-	_begin_town_lines(dialogue)
+	_begin_town_lines(dialogue, true)
 	return STORY_EXECUTOR.result(STORY_EXECUTOR.WAITING)
 
-func _begin_town_lines(dialogue:Resource) -> void:
-	if is_instance_valid(town_speech):
-		town_speech.clear()
+func show_battle_reply(who: String, text: String, step_id := "") -> bool:
+	if not combat or not stage_active or ended or active_dialogue != null or get_tree().paused \
+			or not $Interface.visible or world_controls_blocked() or _story_queue_overlay_open():
+		return false
+	if town_panel == null:
+		town_panel = preload("res://scenes/story/town_dialogue.tscn").instantiate()
+		town_panel.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
+		town_panel.skip_requested.connect(finish_town_dialogue.bind(true))
+		town_panel.paused_input.connect(town_priority_input)
+		add_child(town_panel)
+	_battle_dialogue_prior_lock = player.locked
+	$Interface.hide()
+	get_tree().paused = true
+	_begin_town_lines(_dialogue_adapter({"id":step_id, "speakers":[who], "lines":[text]}, {}))
+	return true
+
+func _sync_dialogue_controls() -> void:
+	# A monologue has no camera return animation. Restore the wheel on the
+	# same input frame as the close, without advancing the camera or zoom.
+	village_view.world_view.sync_dialogue_zoom()
+	if not town_panel.visible:
+		for item in _hidden_dialogue_controls:
+			item.show()
+		_hidden_dialogue_controls.clear()
+		return
+	for item: CanvasItem in [status, talent_button, village_view.coordinates, hint]:
+		if is_instance_valid(item) and item.visible:
+			_hidden_dialogue_controls.append(item)
+			item.hide()
+
+func _begin_town_lines(dialogue: Resource, is_avg := false) -> void:
+	if active_dialogue != null:
+		return
 	active_dialogue = dialogue
+	town_avg_playing = is_avg
 	player.locked = true
 	town_page = -1
+	if not combat:
+		town_notice.dismiss()
+		refresh_town_interaction_prompt()
+		_update_town_quest_ui(0.0)
+		quest_hud_view.hide()
+	var npc: Dictionary = story_npcs.rows.get(String(dialogue.npc_id), {})
+	var step_id := str(dialogue.id) if not dialogue.id.is_empty() else str(npc.get("step_id", ""))
+	town_panel.begin_story(dialogue.speakers, step_id)
 	advance_town_dialogue()
 
 func _story_port_notice(action: Dictionary, context: Dictionary) -> Dictionary:
@@ -1957,8 +2009,19 @@ func _story_port_notice(action: Dictionary, context: Dictionary) -> Dictionary:
 	var words := _story_notice_choice(action, false)
 	if words.is_empty():
 		return STORY_EXECUTOR.result(STORY_EXECUTOR.BLOCKED, "没有可显示的提示。")
+	var npc_id := str(context.get("npc_id", ""))
+	var speaker := str(action.get("speaker", "auto"))
+	if speaker == "npc" and npc_id.is_empty() and story_plan != null:
+		var step: Dictionary = story_plan.find_avg_step(str(context.get("step_id", "")))
+		npc_id = str(step.get("npc_id", ""))
 	if combat:
-		if is_instance_valid(hint):
+		var who := "莉莉塔" if speaker == "player" else ""
+		if speaker in ["auto", "npc"] and not npc_id.is_empty() and story_plan != null:
+			who = str(story_plan.find_npc(npc_id).get("name", ""))
+		if not who.is_empty():
+			if not show_battle_reply(who, words):
+				return STORY_EXECUTOR.result(STORY_EXECUTOR.BLOCKED)
+		elif is_instance_valid(hint):
 			hint.text = words
 	else:
 		var proximity := bool(context.get("proximity", false))
@@ -1968,15 +2031,10 @@ func _story_port_notice(action: Dictionary, context: Dictionary) -> Dictionary:
 			town_locked_notice = words
 		var line := brief if repeated else words
 		var duration := 1.2 if repeated else 2.2
-		var npc_id := str(context.get("npc_id", ""))
-		var speaker := str(action.get("speaker", "auto"))
-		if speaker == "npc" and npc_id.is_empty() and story_plan != null:
-			var step: Dictionary = story_plan.find_avg_step(str(context.get("step_id", "")))
-			npc_id = str(step.get("npc_id", ""))
 		if speaker == "player":
-			show_town_speech(line, "", true, duration)
+			_show_town_reply(line, "", true)
 		elif speaker in ["auto", "npc"] and not npc_id.is_empty():
-			show_town_speech(line, npc_id, false, duration)
+			_show_town_reply(line, npc_id)
 		else:
 			show_town_notice(line, duration)
 	return STORY_EXECUTOR.result(STORY_EXECUTOR.DONE)
@@ -2103,17 +2161,12 @@ func update_town(delta: float) -> void:
 		town_notice.dismiss()
 	else:
 		town_notice.advance(delta)
-	if is_instance_valid(town_speech):
-		town_speech.advance(delta)
-		refresh_town_speech()
 	player.locked = active_dialogue != null or entry_busy or entry_select_ui.visible or workbench_ui.visible or _talent_tree_open() or _town_menu_open()
 	if talent_button:
 		talent_button.disabled = not _can_open_talent_tree()
-	var soldier_near: bool = (
-		not player.locked and not cottage.transitioning()
-		and town_soldier_in_range(cottage.interior_t > 0.0)
-	)
-	if soldier_near and not town_soldier_near:
+	update_town_candidate(delta)
+	var soldier_near := not cottage.transitioning() and town_soldier_in_range(cottage.interior_t > 0.0)
+	if soldier_near and not town_soldier_near and not player.locked and not _story_queue_overlay_open():
 		var guard: Dictionary = story_npcs.rows.get(String(TOWN_GUARD_ID), {})
 		if not guard.is_empty():
 			var action := _first_npc_notice(guard)
@@ -2121,7 +2174,6 @@ func update_town(delta: float) -> void:
 				_apply_story_action(action, {"source":"system", "proximity":true, "npc_id":String(TOWN_GUARD_ID)})
 	town_soldier_near = soldier_near
 	status.text = "格雷弗德村庄   ·   金币 %d" % int(save.get_value("village", "coins", 0))
-	update_town_candidate(delta)
 	if practice_yard.stage:
 		if town_candidate != practice_yard.HANDLE or quest_ui_suppressed():
 			practice_yard.stop()
@@ -2978,6 +3030,8 @@ func clear_combat_effects() -> void:
 		hd_view.world_view.clear_skill_fx()
 
 func _exit_tree() -> void:
+	if combat and active_dialogue != null:
+		get_tree().paused = false
 	if trial_battle:
 		trial_battle.hide()
 	_release_skill_alchemy_pause()
@@ -4304,6 +4358,9 @@ func _damage_combo_enemy(_combo_id: StringName, entry: Dictionary, amount: float
 func _sample_ambient_hit(_entry: Dictionary, _damage: float) -> void:
 	pass
 
+func _record_ambient_kill() -> void:
+	pass
+
 # Already calculated receipts, scripted HP changes and reflected damage never roll again.
 func damage_pure_resonance(entry: Dictionary, damage: float) -> float:
 	# Keep the normal boss, practice target and kill paths. A successful
@@ -4375,6 +4432,8 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 		if entry.get("elite",false) and not entry.get("boss", false):
 			quality_battle.offer_catalyst(true)
 	enemies.erase(entry)
+	if entry.has("ambient_batch") and not entry.get("elite", false) and not entry.has("world_event"):
+		_record_ambient_kill()
 	_talent_enemy_defeated(entry, at)
 	if quality_gathering:
 		quality_gathering.defeated(entry, at)

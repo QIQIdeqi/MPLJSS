@@ -1,7 +1,6 @@
 extends Control
 
 const BINDINGS := preload("res://scripts/settings/controls.gd")
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const F := preload("res://scripts/hd2d/folio.gd")
 const ICONS := preload("res://scripts/hd2d/rune_icons.gd")
 
@@ -85,8 +84,7 @@ func _ready() -> void:
 	actions.minimum_size_changed.connect(_fit_folio)
 	resized.connect(_fit_folio)
 	title.add_theme_color_override("font_color", F.GOLD)
-	if ART.enabled():
-		title.add_theme_font_override("font", F.display_font())
+	title.add_theme_font_override("font", F.display_font())
 	# Finish the 3D camera projection before placing the two actor gauges.
 	process_priority = 22
 	var boss_face := FontVariation.new()
@@ -695,35 +693,14 @@ func draw_minimap() -> void:
 		return
 	if field.is_infinite_field():
 		map_bounds = Rect2(field.player.position - Vector2(640, 640), Vector2(1280, 1280))
-	if ART.enabled():
-		if not _chart:
-			_chart = FIELD_CHART.new()
-		_chart.draw(self)
-	else:
-		_draw_classic_map()
+	if not _chart:
+		_chart = FIELD_CHART.new()
+	_chart.draw(self)
 	for enemy in field.enemies:
 		if is_instance_valid(enemy.body) and map_bounds.has_point(enemy.body.position):
 			COMPASS.draw_contact(terrain_ink, map_point(enemy.body.position), enemy.boss)
 	COMPASS.draw_player(terrain_ink, map_point(field.player.position), field.player.direction)
 	_draw_boss_gate_minimap_marker()
-
-func _draw_classic_map() -> void:
-	terrain_ink.draw_rect(Rect2(Vector2.ZERO, minimap.size), Color("#31463f"))
-	for tile in field.tiles:
-		var bounds: Rect2 = tile.rect
-		if not bounds.intersects(map_bounds):
-			continue
-		bounds = bounds.intersection(map_bounds)
-		var path: String = tile.texture.resource_path
-		var tone := Color("#50604a")
-		if path.ends_with("/dirt.png"):
-			tone = Color("#a18b63")
-		elif path.ends_with("/cobblestone.png"):
-			tone = Color("#857c64")
-		terrain_ink.draw_rect(Rect2(map_point(bounds.position), bounds.size * _map_scale()), tone)
-	for prop in field.props:
-		if map_bounds.has_point(prop.position):
-			terrain_ink.draw_circle(map_point(prop.position), 2.2, Color("#273f31"))
 
 ## Unhandled routing lets the focused crafting/choice window receive Q/B/Esc first.
 func _another_modal_has_input() -> bool:
@@ -946,8 +923,7 @@ func _show_ten_bolt_slots(runes) -> void:
 	var slots: Array = runes.slots.magic_bolt
 	var title := Label.new()
 	title.text = "魔法弹　·　已装 %d / %d" % [slots.size()-slots.count(""),slots.size()]
-	if ART.enabled():
-		title.add_theme_color_override("font_color", F.GOLD)
+	title.add_theme_color_override("font_color", F.GOLD)
 	actions.add_child(title)
 	var grid := GridContainer.new()
 	grid.columns = 5
@@ -965,20 +941,19 @@ func _show_ten_bolt_slots(runes) -> void:
 		cell.add_theme_font_size_override("font_size",14)
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		if ART.enabled():
-			var card := F.plate(F.INK, F.EDGE)
-			card.content_margin_left = 26
-			cell.add_theme_stylebox_override("normal", card)
-			if not item.is_empty():
-				var sigil := TextureRect.new()
-				sigil.texture = ICONS.texture(StringName(item.rune))
-				sigil.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				sigil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-				sigil.position = Vector2(3,3)
-				sigil.size = Vector2(20,20)
-				cell.add_child(sigil)
-			else:
-				cell.add_theme_color_override("font_color", F.MUTED)
+		var card := F.plate(F.INK, F.EDGE)
+		card.content_margin_left = 26
+		cell.add_theme_stylebox_override("normal", card)
+		if not item.is_empty():
+			var sigil := TextureRect.new()
+			sigil.texture = ICONS.texture(StringName(item.rune))
+			sigil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			sigil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			sigil.position = Vector2(3,3)
+			sigil.size = Vector2(20,20)
+			cell.add_child(sigil)
+		else:
+			cell.add_theme_color_override("font_color", F.MUTED)
 		grid.add_child(cell)
 
 func add_action(caption: String, callback: Callable) -> void:

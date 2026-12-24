@@ -3,8 +3,7 @@ extends SceneTree
 const Book = preload("res://scripts/picture_book/book.gd")
 const Player = preload("res://scripts/picture_book/player.gd")
 const Page = preload("res://scripts/picture_book/page.gd")
-const P00 := "res://picture_books/prologue/prologue.tres"
-const ART := "res://picture_books/prologue/art/p00-01.webp"
+const ART := "res://picture_books/demo/morning.svg"
 const PAPER := "res://picture_books/prologue/paper/blank-paper.png"
 
 var checks := 0
@@ -24,10 +23,6 @@ func progress(player: Control) -> float:
 	return float(mat.get_shader_parameter("progress")) if mat != null else -1.0
 
 func run() -> void:
-	var original: Resource = load(P00)
-	var require_p00 := "--require-production-ink" in OS.get_cmdline_user_args()
-	if require_p00:
-		expect(original.image_entrance_style == Book.ImageEntrance.INK, "production prologue chooses ink reveal")
 	var b: Resource = Book.new()
 	b.background_texture = load(PAPER)
 	var page: Resource = Page.new()

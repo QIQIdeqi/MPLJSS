@@ -3,7 +3,6 @@ extends CanvasLayer
 signal closed
 const TALENTS := preload("res://scripts/talents/talent_service.gd")
 const VIEW := preload("res://scripts/talents/star_chart_view.gd")
-const DIRECTION := preload("res://scripts/hd2d/art_direction.gd")
 const FOLIO := preload("res://scripts/hd2d/talents/folio.gd")
 const RANKS := ["0", "Ⅰ", "Ⅱ", "Ⅲ"]
 @onready var _graph: VIEW = $Overlay/Layout/Body/Map/Graph
@@ -60,22 +59,8 @@ func _ready() -> void:
 		FOLIO.F.action(action)
 		action.add_theme_font_size_override("font_size",15)
 		action.pressed.connect(_preview.bind(action))
-	if DIRECTION.enabled():
-		_folio = FOLIO.new()
-		_folio.install(self, fit)
-		return
-	FOLIO.F.veil($Overlay)
-	FOLIO.F.action(fit)
-	FOLIO.F.action(_purchase, true)
-	_back.get_node("Background").hide()
-	FOLIO.F.action(_back)
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = FOLIO.F.INK
-	panel.set_border_width_all(1)
-	panel.border_color = Color("#665b46")
-	$Overlay/Layout/Body/Details/Background.hide()
-	$Overlay/Layout/Body/Details.add_theme_stylebox_override("panel",panel)
-	_feedback.add_theme_color_override("font_color",VIEW.GOLD)
+	_folio = FOLIO.new()
+	_folio.install(self, fit)
 
 func setup(service: TALENTS) -> void:
 	_service = service
@@ -152,8 +137,7 @@ func _refresh() -> void:
 	_description.text = state.description
 	_tag.text = "共享阵心" if _selected == "root" else (("出战" if state.route == "combat" else "工房") + (" · 大节点" if state.large else " · 小节点"))
 	_tag.add_theme_color_override("font_color",VIEW.GOLD if _selected == "root" else (VIEW.COPPER if state.route == "combat" else VIEW.JADE))
-	if _folio:
-		_folio.refresh(self, _selected, state)
+	_folio.refresh(self, _selected, state)
 	_paths.hide()
 	if _selected == "root":
 		_suggest()
@@ -176,11 +160,8 @@ func _refresh() -> void:
 		var names := PackedStringArray()
 		for id in _quote.path:
 			names.append("%s %d" % [_states[id].title, _states[id].prices[0]])
-		if _folio:
-			_requirement.text += "\n最低投入　%d 金" % _quote.cost
-			_folio.show_route(names, _quote.path, _states)
-		else:
-			_requirement.text += "\n\n最低投入　%d 金\n%s" % [_quote.cost," → ".join(names)]
+		_requirement.text += "\n最低投入　%d 金" % _quote.cost
+		_folio.show_route(names, _quote.path, _states)
 	_purchase.visible = state.status != TALENTS.STATUS_MAXED
 	_purchase.disabled = not _can_edit
 	if not _can_edit:

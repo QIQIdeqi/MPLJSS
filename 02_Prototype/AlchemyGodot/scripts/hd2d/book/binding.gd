@@ -25,7 +25,13 @@ static func _original(book: Resource) -> bool:
 
 
 static func install(overlay: Control) -> void:
-	if Engine.is_editor_hint() or not _original(overlay.book):
+	if Engine.is_editor_hint() or overlay.book == null:
+		return
+	if overlay.book.storybook_turn_seconds > 0.0:
+		# The storybook illustrations already include the paper and binding.
+		_controls(overlay)
+		return
+	if not _original(overlay.book):
 		return
 	var player: Control = overlay.player
 	var canvas: Control = player.canvas
@@ -129,18 +135,9 @@ static func _controls(overlay: Control) -> void:
 	question.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	question.add_theme_font_override("font", F.display_font())
 	question.add_theme_color_override("font_color", F.PAPER)
-	for button: Button in [pause.get_node("Resume"), pause.get_node("Replay"), pause.get_node("Skip"),
-			confirm.get_node("Cancel"), confirm.get_node("Accept")]:
+	for button: Button in [pause.get_node("Resume"), pause.get_node("Replay"), confirm.get_node("Cancel")]:
 		F.action(button, button.name in [&"Resume", &"Cancel"], 20)
 		button.add_theme_font_override("font", F.display_font())
-	var quick := overlay.get_node("QuickSkip") as Button
-	quick.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	for state: String in ["normal", "hover", "pressed", "focus"]:
-		var fill := Color.TRANSPARENT if state == "focus" else (Color("#311e14dc") if state == "normal" else F.COPPER)
-		var tile := F.box(fill, F.BRASS if state == "normal" else F.GOLD, 5)
-		tile.set_content_margin_all(0.0)
-		tile.set_expand_margin_all(3.0)
-		quick.add_theme_stylebox_override(state, tile)
 	var error := overlay.get_node("Error") as Label
 	error.set_anchor_and_offset(SIDE_RIGHT, 0.9, 0)
 	error.set_anchor_and_offset(SIDE_LEFT, 0.1, 0)

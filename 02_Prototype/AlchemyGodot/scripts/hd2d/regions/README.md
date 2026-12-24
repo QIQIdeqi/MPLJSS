@@ -59,29 +59,27 @@
 ```powershell
 python -B tools/hd2d/bake.py "$Env:TEMP/hd2d-battle" regions
 godot --headless --path . --script res://tools/hd2d/bake.gd -- "$Env:TEMP/hd2d-battle"
-godot --headless --path . --script res://tests/hd2d_regions_smoke.gd -- --migration-test --hd2d-art --region-sweep
-godot --headless --path . --script res://tests/hd2d_regions_smoke.gd -- --migration-test --classic-art --region-sweep
-godot --headless --path . --script res://tests/hd2d_regions_profile.gd -- --migration-test --hd2d-art
+godot --headless --path . --script res://tests/hd2d_regions_smoke.gd -- --migration-test --region-sweep
+godot --headless --path . --script res://tests/hd2d_regions_profile.gd -- --migration-test
 $Env:HD_FRAMES = "$Env:TEMP/hd2d-battle-review"
-godot --path . --fixed-fps 60 --script res://tests/hd2d_regions_frames.gd -- --migration-test --hd2d-art
+godot --path . --fixed-fps 60 --script res://tests/hd2d_regions_frames.gd -- --migration-test
 ```
 
 [性能探针](../../../tests/hd2d_regions_profile.gd) 固定种子 26，遍历七类真实地形。耗时单位为微秒，`data` 是玩法地形生成，`prep` 是工作线程可执行的美术准备，`max_per_phase` 是每一挂载阶段中最慢的一次调用，`attach_sum` 是整个区块挂载总耗时，`release` 是卸载耗时。每种地形首次挂载后再挂载一次，对比资源复用。该探针不启动渲染器，三角形数量为整块网格估计值，不含单独的投影代理。实机用 [hd2d_frame_profile](../../../tests/hd2d_frame_profile.gd) 采样固定机位，用 [hd2d_stream_motion](../../../tests/hd2d_stream_motion.gd) 沿真实可走格追踪过区、预取、挂载、遮挡和恢复。两者均关闭固定帧率，参数及本轮实测分别见[制作说明](../../../Docs/HD2D美术制作.md)与[验收记录](../../../../../04_工具与协作/AgentTeam/2026-12-15_HD2D美术升级验收.md)。
 
-`--region-sweep` 在正式预览种子外再用 0、1、7、42、127、4096、8831、120615 八组种子。每组重建五地的负坐标区块、卸载再挂载，核对玩法数据哈希和美术变体。边野另取中心四邻格核对东西南北的高度接缝，覆盖横纵桥向、谷地、据点、岩壁与装饰避让。经典路径验证原画和布局，新版额外逐格读取体素外壳高度。
+`--region-sweep` 在正式预览种子外再用 0、1、7、42、127、4096、8831、120615 八组种子。每组重建五地的负坐标区块、卸载再挂载，核对玩法数据哈希和美术变体。边野另取中心四邻格核对东西南北的高度接缝，覆盖横纵桥向、谷地、据点、岩壁与装饰避让。测试验证原画和布局，并逐格读取体素外壳高度。
 
-截图命令使用真实渲染器。根目录保留 HUD，`world/` 保存场景净图。设置环境变量 `HD_LEVEL` 可单独截取关卡 ID、`skill_test` 或 `greyford_wilds`。复核经典版时换一个输出目录并传 `--classic-art`。对比同一种子、机位和分辨率。检查画刷缺件、通路变窄、边界断层、桥头缺板、脚底漂浮、整组淡出、镜头高低切换和技能预警。截图固定战斗时刻，实战帧率、连续操作与读招仍需另行试玩。
+截图命令使用真实渲染器。根目录保留 HUD，`world/` 保存场景净图。设置环境变量 `HD_LEVEL` 可单独截取关卡 ID、`skill_test` 或 `greyford_wilds`。对比同一种子、机位和分辨率。检查画刷缺件、通路变窄、边界断层、桥头缺板、脚底漂浮、整组淡出、镜头高低切换和技能预警。截图固定战斗时刻，实战帧率、连续操作与读招仍需另行试玩。
 
 ## 出战地图册与战报
 
-在一整套 1280 × 720 的新版实机净图通过复核后，保持同一 `HD_FRAMES`，按需更新六张 960 × 480 实景图。裁切配置见 [regions_previews.gd](../../../tools/hd2d/regions_previews.gd)。工具还会在截图目录生成 `contact-*.png`，供逐帧比对。正式图启用 mipmap，选关缩略图、详情图及结算横幅共用同一份纹理。关卡编辑器另选的自定义预览图优先，经典版始终读取原总表。
+在一整套 1280 × 720 的新版实机净图通过复核后，保持同一 `HD_FRAMES`，按需更新六张 960 × 480 实景图。裁切配置见 [regions_previews.gd](../../../tools/hd2d/regions_previews.gd)。工具还会在截图目录生成 `contact-*.png`，供逐帧比对。正式图启用 mipmap，选关缩略图、详情图及结算横幅共用同一份纹理。关卡编辑器另选的自定义预览图优先。
 
 ```powershell
-godot --headless --path . --script res://tools/hd2d/regions_previews.gd -- --migration-test --hd2d-art
+godot --headless --path . --script res://tools/hd2d/regions_previews.gd -- --migration-test
 godot --headless --path . --import
 $Env:HD_FRAMES = "$Env:TEMP/hd2d-departure-review"
-godot --path . --fixed-fps 60 --script res://tests/hd2d_regions_entry_review.gd -- --migration-test --hd2d-art
-godot --headless --path . --script res://tests/hd2d_regions_entry_review.gd -- --migration-test --classic-art
+godot --path . --fixed-fps 60 --script res://tests/hd2d_regions_entry_review.gd -- --migration-test
 ```
 
 复核六地切换、满编和空编、技能库存、满材料清单、首领门战报关闭与重开、边野独立结算及重开提示。另以 `tests/entry_prep_ui_smoke.gd` 检查编辑编成返回、键盘取消、重复确认、失败重试、十二目的地滚动和多分辨率适配。

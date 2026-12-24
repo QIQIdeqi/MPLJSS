@@ -13,6 +13,8 @@ const Page = preload("res://scripts/picture_book/page.gd")
 @export_range(0.65, 0.99, 0.001) var palette_background_white: float = 0.94
 ## Governs the illustration entrance only. Paper, captions and exit keep their existing timing.
 @export_enum("普通淡入", "羊皮纸手绘") var image_entrance_style: int = ImageEntrance.FADE
+## A positive duration reserves the end of each exit for a paper turn and enables typed narration.
+@export_range(0, 2, 0.01) var storybook_turn_seconds: float = 0.0
 ## Legacy color field: retain its opacity; the player derives black or white from each page's ink.
 @export var text_shadow_color: Color = Color(0, 0, 0, 0.85)
 @export var text_shadow_offset: Vector2 = Vector2(2, 2)
@@ -81,6 +83,8 @@ static func estimate_palette_white(texture: Texture2D) -> float:
 
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
+	if not is_finite(storybook_turn_seconds) or storybook_turn_seconds < 0.0:
+		errors.append("纸页翻动时间须为非负有限数。")
 	if not is_finite(palette_background_white) or palette_background_white < 0.65 or palette_background_white > 0.99:
 		errors.append("空纸采样白点须在 0.65–0.99 之间。")
 	if image_entrance_style not in [ImageEntrance.FADE, ImageEntrance.INK]:

@@ -6,7 +6,7 @@ const SWEEP := preload("res://scripts/expedition_rebuild/sweep_pressure_v5.gd")
 const PURSUIT := preload("res://scripts/expedition_rebuild/pursuit_clock_v5.gd")
 const SCHEDULE := [0.7, 4.0, 7.0, 10.5]
 const PEAK := 30
-# Stages vary strength and replacement speed, never the 30-enemy target.
+const INTRO_STEP := 5
 const REFILL_INTERVAL := [0.07, 0.06, 0.04, 0.05]
 const REFILL_BURST := [10, 12, 14, 16]
 const GROUP_HP := [1.0, 1.0, 1.05, 1.10]
@@ -21,6 +21,8 @@ const NEW_GROUND := 480.0
 const EPS := 0.000001
 
 var cycle := 0
+var intro_kills := -1
+var returning_start := false
 var phase := 0.0
 var tier := 1
 var recovery_left := 0.0
@@ -211,8 +213,32 @@ func blocked() -> bool:
 	return in_event or charging or recovery_left > EPS or _cancelled
 
 
+func begin_departure(profile: ConfigFile) -> void:
+	# last_id is written only by the successful inventory + checkpoint transaction.
+	if not profile.get_value("entry", "guided_start", false):
+		return
+	returning_start = not String(profile.get_value("entry", "last_id", "")).is_empty()
+	if not returning_start:
+		intro_kills = 0
+
+
+func population_target() -> int:
+	if intro_kills >= 0:
+		return mini(PEAK, INTRO_STEP + intro_kills - intro_kills % INTRO_STEP)
+	if returning_start and cycle == 0 and phase < SCHEDULE[1]:
+		return 10
+	return PEAK
+
+
+func record_ambient_kill() -> bool:
+	if intro_kills < 0 or intro_kills >= PEAK - INTRO_STEP or in_event or charging:
+		return false
+	intro_kills += 1
+	return intro_kills % INTRO_STEP == 0
+
+
 func allow_pack() -> bool:
-	return not blocked() and phase + EPS < HARVEST and landing_left <= EPS and pursuit.approach_left <= EPS
+	return population_target() == PEAK and not blocked() and phase + EPS < HARVEST and landing_left <= EPS and pursuit.approach_left <= EPS
 
 
 func recent_injuries() -> bool:
@@ -249,7 +275,7 @@ func chase_scale() -> float:
 func refill_plan(visible: int, low_hp: bool, nearby: int) -> Dictionary:
 	# An empty screen after a big hit gets several quick arrivals. Recount
 	# before each one instead of banking extra spawns for the next area.
-	var deficit := PEAK - visible
+	var deficit := population_target() - visible
 	if deficit <= 0 or _refill_left > EPS or in_event or charging or recovery_left > EPS or landing_left > EPS:
 		return {}
 	if cycle == 0 and phase + EPS < SCHEDULE[0]:
@@ -311,6 +337,7 @@ func apply_ambient(entry: Dictionary, key: Vector2i, level: int) -> void:
 
 func snapshot() -> Dictionary:
 	return {"cycle":cycle, "phase":phase, "tier":tier, "recovery":recovery_left, "landing":landing_left,
+		"intro_kills":intro_kills, "returning_start":returning_start,
 		"sweep":sweep.snapshot(), "pursuit":pursuit.snapshot(),
 		"progress":_promote, "idle":_no_progress, "protect":_protect_tier, "cancel":_cancelled, "xp":_xp,
 		"flank":flank_used, "elite":_elite, "clock":_clock, "hits":Vector2(_prior_hit,_latest_hit),
@@ -322,6 +349,8 @@ func restore(data: Dictionary) -> void:
 	if data.is_empty():
 		return
 	sweep.restore(data.get("sweep",{}))
+	intro_kills = clampi(int(data.get("intro_kills", -1)), -1, PEAK - INTRO_STEP)
+	returning_start = bool(data.get("returning_start", false))
 	pursuit.restore(data.get("pursuit",{}))
 	cycle = maxi(0,int(data.get("cycle",0)))
 	phase = clampf(float(data.get("phase",0.0)),0.0,MAX_DURATION)

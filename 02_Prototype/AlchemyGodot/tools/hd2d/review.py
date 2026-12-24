@@ -1,9 +1,7 @@
-"""Pair unedited frames from the HD-2D review drivers into an offline contact sheet.
+"""Build an offline gallery from unedited HD-2D review frames.
 
-The capture directory has flow[-classic], regions[-classic]/world, book[-classic],
-combat[-classic], gathering[-classic], crowd[-classic], maps[-classic], entry[-classic],
-talents[-classic], forge and skills.
-The last two drivers save both sets into one folder. Optional --runs JSON remaps
+The capture directory has flow, regions/world, book, combat, gathering, crowd,
+maps, entry, talents, forge and skills. Optional --runs JSON remaps
 these folder names to local test runs. This tool never opens a save or runs the game.
 """
 import argparse
@@ -16,8 +14,7 @@ import struct
 HERE = Path(__file__).resolve().parent
 GAME = HERE.parent.parent
 
-# Entries correspond to the actual driver labels. Keep repeated views as references
-# to one pair. Replacing any PNG must not require updating generated HTML by hand.
+# Use the driver labels as identifiers so highlights share the original frames.
 CATEGORIES = [
     ("村庄", "flow", "从主菜单进入格雷弗德。靠近药房和水磨，看前景遮挡、台阶、门槛与角色脚底。",
      """02-start 初到格雷弗德
@@ -140,13 +137,13 @@ greyford_wilds-near 无垠边野 · 近身采集"""),
 13-fan 旧商路扇形蛛丝
 14-live-low 低机位交锋
 15-hit-low 低机位受击"""),
-    ("工房", "forge", "比较相同配方在两套美术下的投料、预览、结果与低闪状态。使用隔离的工房数据。",
+    ("工房", "forge", "使用隔离的工房数据，检查投料、预览、炼制结果与低闪状态。",
      """empty 空炉
 ready 火粉与露水
 success 初次开炉
 known 已知配方
 failure 失败反馈"""),
-    ("技能", "skills", "从配方、出战编成到局内符文。最后两项展示保留的旧技能测试页在两套画面下的呈现。",
+    ("技能", "skills", "从配方、出战编成到局内符文。最后两项展示旧版演示中的单项技能与组合技。",
      """sealed 未发现配方
 codex 技能图鉴
 loadout 五槽编成
@@ -188,9 +185,9 @@ map-atlas-court 废弃粮仓"""),
 08-victory 胜利战报
 09-wilds-close 边野结算
 10-wilds-standalone 独立测试入口"""),
-    ("序章", "book", "P00 沿用十二幅原画、原有叙事顺序与配音。这里对照纸张、点色、字幕和控制层。",
-     "\n".join(f"book-{i:02d} 第{i:02d}画" for i in range(1,13)) +
-     "\nbook-ink 墨色\nbook-07-cue2 画内换句\nbook-pause 暂停\nbook-confirm 确认跳过"),
+    ("序章", "book", "《终极秘药》八页十画，核对插画、逐字字幕与右上角跳过。",
+     "\n".join(f"book-{i:02d} 第{i:02d}画" for i in range(1,11)) +
+     "\nbook-enter 插画淡入\nbook-07-cue2 画内换句\nbook-pause 暂停\nbook-confirm 确认跳过"),
     ("流程", "flow", "正式菜单开始。测试在内存中推进前两段任务，进入出战界面后选取格雷弗德外围，战后返回村庄。",
      """00-title 主菜单
 00-workshop-help 工房试玩选项
@@ -231,40 +228,33 @@ def copy_verified(src, dst):
 
 
 def build(frames, output, runs, film=None):
-    folders = [output / "art" / s for s in ("hd", "classic")]
-    for d in folders:
-        d.mkdir(parents=True, exist_ok=True)
+    gallery = output / "art" / "hd"
+    gallery.mkdir(parents=True, exist_ok=True)
     copy_verified(GAME / "art/hd2d/ui/emblem.png", output / "art/emblem.png")
-    pairs = {}
+    images = {}
     sections = []
     for name, driver, hint, views in CATEGORIES:
+        source = frames / runs.get(driver, driver)
+        if driver == "regions":
+            source /= "world"
         group = []
         for line in views.splitlines():
             stem, title = line.split(" ", 1)
-            if stem in pairs:
+            if stem in images:
                 raise ValueError(f"Duplicate frame {stem}")
-            dims = []
-            for index, folder in enumerate(folders):
-                merged = driver in {"forge", "skills"}
-                key = driver + ("-classic" if index and not merged else "")
-                src = frames / runs.get(key, key)
-                if driver == "regions":
-                    src /= "world"
-                filename = ("classic-" if index and merged else "") + stem + ".png"
-                src /= filename
-                size = dimensions(src)
-                if not size[1] or abs(size[0] / size[1] - 16/9) > .003:
-                    raise ValueError(f"Unmatched frame format: {src}: {size}")
-                copy_verified(src, folder / (stem + ".png"))
-                dims.append(" × ".join(map(str, size)))
-            pairs[stem] = [title, *dims, name]
+            src = source / (stem + ".png")
+            width, height = dimensions(src)
+            if not height or abs(width / height - 16/9) > .003:
+                raise ValueError(f"Unexpected frame format: {src}: {width} × {height}")
+            copy_verified(src, gallery / src.name)
+            images[stem] = [title, f"{width} × {height}", name]
             group.append(stem)
         sections.append([name, hint, group])
-    if set(HIGHLIGHTS) - pairs.keys():
+    if set(HIGHLIGHTS) - images.keys():
         raise ValueError("Missing highlighted frames")
     sections.insert(0, ["精选", "", HIGHLIGHTS])
     template = (HERE / "review.html").read_text(encoding="utf-8")
-    content = template.replace("/*FRAMES*/null", json.dumps([pairs, sections], ensure_ascii=False))
+    content = template.replace("/*FRAMES*/null", json.dumps([images, sections], ensure_ascii=False))
     if content == template:
         raise ValueError("Missing template marker")
     if film:
@@ -278,7 +268,7 @@ def build(frames, output, runs, film=None):
                 'title="脚本控制的实机导览，含加速昼夜和隐藏界面的镜头">▶　实机短片</a>')
         content = content.replace("<!--TOUR-->", link)
     (output / "index.html").write_text(content, encoding="utf-8")
-    print(f"HD2D_REVIEW {len(pairs)} pairs in {len(sections)-1} sections: {output / 'index.html'}")
+    print(f"HD2D_REVIEW {len(images)} frames in {len(sections)-1} sections: {output / 'index.html'}")
 
 
 if __name__ == "__main__":

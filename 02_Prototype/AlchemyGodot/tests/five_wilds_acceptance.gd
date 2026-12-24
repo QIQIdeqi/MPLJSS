@@ -263,6 +263,35 @@ func clear_event(stage,e) -> void:
 		if frame % 30 == 29: await process_frame
 
 
+func patrol_input(action: StringName) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	root.push_input(event)
+
+func check_patrol_dialogue(stage: Node2D, who: String, words: String, skip: bool) -> void:
+	var witness: Node = stage.quality_gathering.witness
+	witness._process(0.0)
+	if not check(stage.active_dialogue != null and paused and stage.town_panel.visible, who + " pauses combat for dialogue"):
+		return
+	var panel: CanvasLayer = stage.town_panel
+	check(stage.player.locked and not stage.get_node("Interface").visible and panel.speaker.text == who
+		and words in panel.line.text, who + " takes control and shows the current line")
+	if who == "队长":
+		check(panel.cast.has_node("captain_wounded"), "rescued captain appears wounded")
+	elif who == "哨兵":
+		check(panel.cast.has_node("guard"), "patrol scout has a soldier portrait")
+	if skip:
+		patrol_input(&"ui_cancel")
+	else:
+		patrol_input(&"interact")
+		check(stage.active_dialogue != null and panel.line.visible_characters == -1, "patrol F reveals before it closes")
+		patrol_input(&"interact")
+	witness._process(0.01)
+	check(not paused and stage.active_dialogue == null and stage.get_node("Interface").visible,
+		"clearing a patrol line restores combat and the same line cannot trap the player")
+
+
 # The old generic five-region test misapplies the regular gate/Boss contract to
 # patrol_c02. The authored patrol outcome is scout -> ambush -> rescue -> settle.
 # Seeded socket/instant combat fixture only; no claim that a person cleared it.
@@ -315,6 +344,8 @@ func patrol_control() -> void:
 		ev.offer(site)
 		stage.player.position=site
 		ev.tick(0.0)
+		if first:
+			check_patrol_dialogue(stage, "哨兵", "队长还在林子里", false)
 		if not ev.interact(): continue
 		var novice:Node=stage.get_node_or_null("Interface/NovicePage")
 		if novice:
@@ -323,6 +354,7 @@ func patrol_control() -> void:
 			await process_frame
 		if not check(ev.state==ev.State.ACTIVE,"patrol real event starts from offer"):break
 		if first:
+			check_patrol_dialogue(stage, "哨兵", "别动，让药液浸透刻痕", true)
 			for target:Vector2 in ev.targets.duplicate():
 				stage.player.position=target
 				ev.interact()
@@ -338,10 +370,13 @@ func patrol_control() -> void:
 		centers.append(site)
 		if first:
 			check(stage.boss_gate_progress.completed.size()==1 and not stage.patrol_safe() and not stage.portal_ready,"scout records one objective, no premature rescue or portal")
+			stage.player.position = site
+			check_patrol_dialogue(stage, "哨兵", "我听见他们了", false)
 			first=false
 			ev.tick(4.)
 		else:
 			check(stage.boss_gate_progress.completed.size()==2 and stage.patrol_safe() and not stage.portal_ready,"ambush unlocks rescue, not a Boss")
+			check_patrol_dialogue(stage, "队长", "先看看我的人", true)
 			ev.tick(4.75)
 			check(not stage.ended,"rescue witness receives five-second handoff")
 			ev.tick(0.3)

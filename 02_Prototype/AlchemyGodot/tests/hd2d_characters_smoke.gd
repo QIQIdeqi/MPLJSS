@@ -1,6 +1,5 @@
 extends SceneTree
-## Verify the complete cast, including switching at the menu before starting
-## another run. Pass -- --migration-test; add --classic-art to force legacy.
+## Verify player, residents, default and custom encounters, dummies and bosses with -- --migration-test.
 
 const CAST := preload("res://scripts/hd2d/character_art.gd")
 const HERO := preload("res://scenes/lilita.tscn")
@@ -30,13 +29,7 @@ func _run() -> void:
 		quit(2)
 		return
 	root.add_child(_actors)
-	var selected := CAST.enabled()
-	_check_cast(selected)
-	if not CAST.DIRECTION.forced():
-		CAST.DIRECTION.configure(not selected)
-		_check_cast(not selected)
-		CAST.DIRECTION.configure(selected)
-		_check(CAST.enabled() == selected, "restored initial presentation")
+	_check_cast()
 	_actors.free()
 	# Give the audio mixer a turn to release the five stopped attack sounds.
 	# --fixed-fps advances scene timers faster than the audio device.
@@ -139,9 +132,7 @@ func _check_run(player) -> void:
 		_check(player.art.texture == player.SHEET and player.art.region_rect == Rect2(320,(facing+4)*112,160,112), "original dodge preserved")
 
 
-func _check_cast(hd: bool) -> void:
-	print("HD2D_CHARACTERS set=", "pixel" if hd else "classic")
-	_check(CAST.enabled() == hd, "correct set")
+func _check_cast() -> void:
 	var player := HERO.instantiate()
 	_actors.add_child(player)
 	player.set_physics_process(false)
@@ -153,38 +144,39 @@ func _check_cast(hd: bool) -> void:
 	player.free()
 	for id: String in CAST.RESIDENTS:
 		var image := CAST.npc(CAST.TOWN + id)
-		var target := CAST.TOWN + ("hd2d/" if hd else "") + id
+		var target := CAST.TOWN + "hd2d/" + id
 		_check(image != null and image.resource_path == target, id)
-		if hd:
-			_sheet(image, Vector2i(160, 112), 4, 1, -1 if "raziel" in id else 103)
+		_sheet(image, Vector2i(160, 112), 4, 1, -1 if "raziel" in id else 103)
 	_check(CAST.npc("res://art/coin.png") == load("res://art/coin.png"), "custom NPC stays authored")
 	_check(CAST.npc("") == null, "missing appearance is valid")
 	var dummy := DUMMY.new()
 	_actors.add_child(dummy)
-	_check(dummy.art.texture.resource_path.ends_with("dummy.png") == hd, "dummy")
-	if hd:
-		_sheet(dummy.art.texture, Vector2i(48, 56), 1, 1, 54)
+	_check(dummy.art.texture.resource_path == CAST.ROOT + "dummy.png", "dummy")
+	_sheet(dummy.art.texture, Vector2i(48, 56), 1, 1, 54)
 	dummy.free()
-	for kind in CAST.MOBS.size():
-		_mob(kind, hd)
+	for kind in MOB.Kind.values():
+		_mob(kind)
 	var custom := preload("res://art/coin.png")
-	_check(CAST.movement(0, custom) == custom, "keep custom spawn artwork")
+	var enemy := MOB.new()
+	enemy.setup(MOB.Kind.SKELETON, Rect2(0, 0, 1280, 720), custom)
+	_check(enemy.art.texture == custom and enemy.art.hframes == 4 and enemy.art.vframes == 4, "keep custom spawn artwork")
+	enemy.free()
 	for style in CAST.BOSSES.size():
-		_boss(style, hd)
+		_boss(style)
 
 
-func _mob(kind: int, _hd: bool) -> void:
+func _mob(kind: int) -> void:
 	var enemy := MOB.new()
 	var species := MOB.FAUNA.species_for(kind)
 	var id := MOB.FAUNA.display_name(species)
-	enemy.setup(kind, Rect2(0, 0, 1280, 720), MOB.FAUNA.move_texture(species))
+	enemy.setup(kind, Rect2(0, 0, 1280, 720), null)
 	_actors.add_child(enemy)
 	_check(enemy.art.texture == MOB.FAUNA.SHEETS[species][&"idle"], id + " idle")
 	for direction: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
 		enemy.face_direction(direction)
 		enemy.velocity = direction * 70.0
 		enemy.update_art()
-		_check(enemy.art.texture == enemy.movement_atlas and enemy.art.hframes == 4 and enemy.art.vframes == 3, id + " walk")
+		_check(enemy.art.texture == MOB.FAUNA.move_texture(species) and enemy.art.hframes == 4 and enemy.art.vframes == 3, id + " walk")
 		var mirror := enemy.art.flip_h
 		var anchor := enemy.art.offset
 		if direction.x != 0.0:
@@ -198,30 +190,27 @@ func _mob(kind: int, _hd: bool) -> void:
 	enemy.free()
 
 
-func _boss(index: int, hd: bool) -> void:
+func _boss(index: int) -> void:
 	var name: String = CAST.BOSSES[index]
 	var boss := BOSS.new()
 	_actors.add_child(boss)
 	boss.setup(_actors, true, BOSS.BOUNDS, index)
-	_check((boss.art.texture == boss.VARIANT_ART[index]) != hd, name + " appearance")
-	if hd:
-		_check(boss.art.texture.resource_path == CAST.ROOT + "boss/" + name + ".png", name + " correct boss set")
-		_check(boss.REACTION.resource_path == CAST.ROOT + "boss/" + name + "_react.png", name + " matching reactions")
-		_sheet(boss.art.texture, Vector2i(128, 128), 4, 1, 115)
-		boss.preparation = 0.0
-		boss.locked = true
-		boss._update_live_frame()
-		_check(boss.art.frame == 2, name + " windup")
-		boss.fire()
-		_check(boss.art.frame == 3, name + " release")
+	_check(boss.art.texture.resource_path == CAST.ROOT + "boss/" + name + ".png", name + " correct boss set")
+	_check(boss.REACTION.resource_path == CAST.ROOT + "boss/" + name + "_react.png", name + " matching reactions")
+	_sheet(boss.art.texture, Vector2i(128, 128), 4, 1, 115)
+	boss.preparation = 0.0
+	boss.locked = true
+	boss._update_live_frame()
+	_check(boss.art.frame == 2, name + " windup")
+	boss.fire()
+	_check(boss.art.frame == 3, name + " release")
 	boss.show_hurt()
 	boss._update_live_frame()
 	_check(boss.art.texture == boss.REACTION and boss.art.frame_coords.y == 0, name + " hit")
-	if hd:
-		_sheet(boss.art.texture, Vector2i(128, 128), 5, 2, 115)
+	_sheet(boss.art.texture, Vector2i(128, 128), 5, 2, 115)
 	boss.art_motion.custom_step(0.3)
 	_check(boss.art.texture == boss.ART, name + " restored")
 	boss.play_death().custom_step(0.65)
-	_check(boss.art.frame_coords.y == 1 and boss.art.frame_coords.x == (4 if hd or index in [0, 4] else 1), name + " defeat")
+	_check(boss.art.frame_coords.y == 1 and boss.art.frame_coords.x == 4, name + " defeat")
 	boss.body.free()
 	boss.free()

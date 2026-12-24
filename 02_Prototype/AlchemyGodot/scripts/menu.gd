@@ -6,7 +6,6 @@ const VILLAGE_FALLBACK := "res://scenes/levels/village_greyford.tscn"
 # worker otherwise leave orphaned RefCounteds in Godot 4.7.2. The actual
 # PackedScene and the V2 build still run on their original async paths.
 const FIELD := preload("res://scripts/field.gd")
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const FOLIO := preload("res://scripts/hd2d/folio.gd")
 const BOOK_HANDOFF := preload("res://scripts/story_workbench/book_handoff.gd")
 const BOOK_PRESENTATION := preload("res://scripts/story_workbench/book_presentation.gd")
@@ -54,7 +53,7 @@ func _ready() -> void:
 	$Actions/Settings.pressed.connect(GameSettings.open_panel.bind(false))
 	$Actions/Quit.pressed.connect(get_tree().quit)
 	refresh_continue()
-	preload("res://scripts/hd2d/title.gd").new().install(self, $Actions, $Cover)
+	preload("res://scripts/hd2d/title.gd").new().install(self, $Actions)
 	preload("res://scripts/ai_alchemy/book/modes.gd").new().install(self, $Actions)
 	$Actions/Start.grab_focus()
 	var music := AudioStreamPlayer.new()
@@ -96,6 +95,7 @@ func request_start_new() -> void:
 	if not path.is_empty() and (FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak")):
 		if new_game_dialog == null:
 			new_game_dialog = ConfirmationDialog.new()
+			new_game_dialog.title = "开始新游戏"
 			new_game_dialog.dialog_text = "开始新游戏会覆盖当前进度"
 			new_game_dialog.ok_button_text = "开始新游戏"
 			new_game_dialog.cancel_button_text = "取消"
@@ -103,8 +103,6 @@ func request_start_new() -> void:
 			new_game_dialog.confirmed.connect(start_new)
 			add_child(new_game_dialog)
 			FOLIO.attach_dialog(new_game_dialog)
-			new_game_dialog.set_meta("original_title", new_game_dialog.title)
-		new_game_dialog.title = "开始新游戏" if ART.enabled() else new_game_dialog.get_meta("original_title")
 		FOLIO.prepare_dialog(new_game_dialog)
 		new_game_dialog.popup_centered()
 		return
@@ -138,6 +136,7 @@ func start_new() -> void:
 	# Explicit New Game deliberately creates a fresh profile after preserving the old file.
 	var data := ConfigFile.new()
 	data.set_value("village", "coins", 0)
+	data.set_value("entry", "guided_start", true)
 	var progress := STORY_QUEST.new()
 	progress.setup(plan, data)
 	progress.reset_progress()
@@ -245,7 +244,7 @@ func cancel_prologue() -> void:
 	_village_prefetch_path = ""
 	_village_prefetch_packed = null
 	# Let the running job finish. Its generation is stale, so it will be
-	# freed instead of crossing into the next story or art selection.
+	# freed instead of crossing into the next story.
 	var world: GDScript = load(HD_WORLD_PATH)
 	if is_instance_valid(world.prebuilt_scenery):
 		world.prebuilt_scenery.free()
@@ -562,7 +561,7 @@ static func _free_after_task(task: int, node: Node, _source: PackedScene) -> voi
 func wait_for_scenery() -> bool:
 	# A rapid skip can reach the cover while the worker is waiting on a
 	# cold renderer. Keep polling with the chapter mark up, then use the
-	# existing retry UI. Catalog loading and art-mode switching keep their limits.
+	# existing retry UI. Catalog loading keeps its original limit.
 	var wait_ms := _VILLAGE_THREADED_WAIT_MS * (6 if _entering_village else 1)
 	var deadline := Time.get_ticks_msec() + wait_ms
 	while _hd_prebuild_busy:
@@ -585,17 +584,15 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 	var tree := get_tree()
 	# Cover first when leaving prologue, so threaded wait stays under black (not a frozen last page).
 	var from_book: bool = is_instance_valid(prologue) and prologue.completion_requested
-	var handoff := BOOK_HANDOFF.cover(tree) if from_book or ART.enabled() else null
-	if handoff and ART.enabled():
-		handoff.get_node("Black").add_child(preload("res://scripts/hd2d/chapter_mark.gd").new())
-		# A cold Continue or workshop has no book on screen while the loader
-		# works. Present the mark before the synchronous fallback starts.
-		if _menu_loading and DisplayServer.get_name() != "headless":
-			_menu_loading = false
-			await RenderingServer.frame_post_draw
-			await tree.process_frame
-			if not is_inside_tree():
-				return false
+	var handoff := BOOK_HANDOFF.cover(tree)
+	handoff.get_node("Black").add_child(preload("res://scripts/hd2d/chapter_mark.gd").new())
+	# Present the mark before a cold Continue or workshop load can block drawing.
+	if _menu_loading and DisplayServer.get_name() != "headless":
+		_menu_loading = false
+		await RenderingServer.frame_post_draw
+		await tree.process_frame
+		if not is_inside_tree():
+			return false
 	_menu_loading = false
 	# Main path: no blocking load(path). Wait for threaded prefetch / request.
 	var packed: PackedScene = await _await_village_packed(path, from_book)
@@ -650,25 +647,10 @@ func show_message(text: String) -> void:
 		message.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 		message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		message.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	refresh_message_style()
-	message.text = text
-	message.show()
-
-
-func refresh_message_style() -> void:
-	if not is_instance_valid(message):
-		return
-	# The bottom-right art selector stays usable after a failed or cancelled load.
-	message.offset_right = 0 if ART.forced() else -212
-	if ART.enabled():
 		message.add_theme_stylebox_override("normal", FOLIO.plate(Color("#24150ff3"), FOLIO.LINE, 16))
 		message.add_theme_font_size_override("font_size", 16)
 		message.add_theme_color_override("font_color", FOLIO.PAPER)
 		message.offset_top = -35
 		message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	else:
-		message.remove_theme_stylebox_override("normal")
-		message.remove_theme_font_size_override("font_size")
-		message.add_theme_color_override("font_color", Color("ffb49d"))
-		message.offset_top = -30
-		message.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	message.text = text
+	message.show()

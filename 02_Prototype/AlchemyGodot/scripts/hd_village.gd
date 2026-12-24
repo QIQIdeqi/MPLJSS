@@ -2,7 +2,6 @@ extends "res://scripts/hd_outdoor_rig.gd"
 
 const COTTAGE_ART := preload("res://scripts/hd_cottage.gd")
 const HOUSE_3D := preload("res://scripts/hd_village_house3d.gd")
-const WELL_3D := preload("res://scripts/hd_village_well3d.gd")
 const V2_SCENERY := preload("res://scripts/hd_village_v2_layout.gd")
 const V2_GAMEPLAY := preload("res://scripts/village_v2_gameplay_runtime.gd")
 
@@ -47,10 +46,7 @@ var focus := Vector3.ZERO
 var dialogue_camera_amount := 0.0
 var _dialogue_camera_aim := Vector3.ZERO
 var _dialogue_camera_offset := Vector3.ZERO
-var workshop_3d: HdVillageWorkshop3D
-var warehouse_3d: HdVillageWarehouse3D
 var facet_sample_house: HdVillageHouse3D
-var well_3d: WELL_3D
 
 var cottage_state: RefCounted
 var cottage_art: COTTAGE_ART
@@ -73,7 +69,6 @@ func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted
 	walker = source as LILITA
 	mapping = village.village_layout
 	environment_setup("VillageWeather")
-	weather.enable_cottage_shelter()
 	build_horizon()
 	if is_instance_valid(prebuilt_scenery) and prebuilt_scenery.get_parent() == null:
 		scenery = prebuilt_scenery
@@ -98,8 +93,7 @@ func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted
 	walker_card.offset.y = float(LILITA.FEET_OFFSET)
 	add_child(walker_card)
 	_dodge_projection.setup(self, mapping.world_at)
-	if lighting:
-		lighting.dress_actor(walker_card, 0.48)
+	lighting.dress_actor(walker_card, 0.48)
 	if show_height_guide:
 		height_guide = make_height_guide(walker_height)
 		add_child(height_guide)
@@ -134,9 +128,7 @@ func bind_cottage() -> void:
 	cottage_art.name = "Cottage"
 	add_child(cottage_art)
 	cottage_art.position = mapping.anchors["Alchemy"]
-	cottage_art.setup(self, 2.12, mapping)
-	if cottage_art.roof_snow != null:
-		snow_materials.append(cottage_art.roof_snow)
+	cottage_art.setup(mapping)
 	landmarks.get_node("Alchemy/Card").hide()
 
 
@@ -191,8 +183,7 @@ func add_town_marker(nameplates: Node, id: StringName, at: Vector2, caption: Str
 		card.offset.y -= 28.0
 	add_child(card)
 	town_markers[id] = card
-	if lighting:
-		lighting.dress_actor(card, 0.0 if id == &"V04" else 0.52)
+	lighting.dress_actor(card, 0.0 if id == &"V04" else 0.52)
 
 	var marker := nameplates.get_node_or_null("%s/Nameplate" % id) as Label3D
 	if marker == null:
@@ -329,7 +320,7 @@ func _place_story_name_scrim(marker: Label3D, screen: Vector2, depth: float) -> 
 		marker.set_meta("scrim_caption", marker.text)
 		marker.set_meta("scrim_text_width", font.get_string_size(marker.text, HORIZONTAL_ALIGNMENT_LEFT, -1, marker.font_size).x)
 	var step := camera.project_position(screen + Vector2.RIGHT, depth).distance_to(marker.global_position)
-	if ART_DIRECTION.enabled() and step > 0.00005:
+	if step > 0.00005:
 		# Distant guards stand against the emissive sigils of the fog gate.
 		# Limit the label's projected em to preserve contrast and headroom
 		# across both camera angles. Keep its depth test and world anchor.
@@ -377,17 +368,7 @@ func project_story_player_feet() -> Vector2:
 	return camera.unproject_position(walker_card.global_position)
 
 
-## Screen-space head derived from the same sprites as the nameplates.
-func project_speech_head(npc_id: String, from_player: bool) -> Vector2:
-	var card: Sprite3D = walker_card if from_player else town_npc_cards.get(npc_id)
-	if not is_instance_valid(card) or not card.visible:
-		return Vector2.INF
-	var head := card.to_global(Vector3.UP * (float(LILITA.STANDING_HEIGHT) * card.pixel_size)) if from_player else _story_card_head_world(card)
-	return Vector2.INF if camera.is_position_behind(head) else camera.unproject_position(head)
-
-
-## Keep action prompts beside the actor's body, leaving the name, quest marker
-## and one-line bubbles their headroom above the actor.
+## Keep action prompts beside the actor's body, below the name and quest marker.
 func project_town_action_anchor(npc_id: String, gate_position: Vector2 = Vector2.INF) -> Dictionary:
 	if gate_position.is_finite():
 		var foot := mapping.world_at(gate_position)
@@ -396,10 +377,11 @@ func project_town_action_anchor(npc_id: String, gate_position: Vector2 = Vector2
 	var card: Sprite3D = town_npc_cards.get(npc_id)
 	if not is_instance_valid(card) or not card.visible or camera.is_position_behind(card.global_position):
 		return {}
-	var head := project_speech_head(npc_id, false)
-	var foot := camera.unproject_position(card.global_position)
-	if not head.is_finite():
+	var head_world := _story_card_head_world(card)
+	if camera.is_position_behind(head_world):
 		return {}
+	var head := camera.unproject_position(head_world)
+	var foot := camera.unproject_position(card.global_position)
 	return {"point":head.lerp(foot, 0.54), "clearance":maxf(23.0, absf(foot.y - head.y) * 0.46 + 12.0)}
 
 
@@ -439,7 +421,7 @@ func update_town_markers(delta: float) -> void:
 		var appearance := str(row.appearance)
 		if str(card.get_meta("story_appearance", "")) != appearance:
 			_set_story_card_appearance(card, appearance)
-		if lighting and alias != &"V04":
+		if alias != &"V04":
 			# Foreshortening compensation matches the hero. An authored still
 			# or the tabletop book retains its own framing.
 			card.scale.y = walker_card.scale.y if card.hframes > 1 else 1.0
@@ -456,15 +438,13 @@ func update_town_markers(delta: float) -> void:
 		if card.hframes > 1:
 			card.frame = 0 if alias == &"V04" and not book_awake else (tick + int(TOWN_IDLE_PHASES.get(alias, 0))) % card.hframes
 		var marker := card.get_node("Nameplate") as Label3D
-		var selected: bool = (village.town_candidate == beat or (
-			village.active_dialogue != null and village.active_dialogue.id == beat
-		)) and not row.departing
+		var in_dialogue: bool = village.active_dialogue != null and village.active_dialogue.npc_id == row.id
+		var selected: bool = (village.town_candidate == beat or in_dialogue) and not row.departing
 		if row.departing:
 			var direction: Vector2 = row.departure_direction
 			card.flip_h = direction.x < 0.0
 			card.position.y += absf(sin(float(row.alpha) * TAU * 3.0)) * 0.04
 		elif alias != &"V04" and card.visible:
-			var in_dialogue: bool = village.active_dialogue != null and village.active_dialogue.id == beat
 			var dist := Vector2(walker_card.position.x - card.position.x, walker_card.position.z - card.position.z).length()
 			var was_facing: bool = bool(npc_facing_active.get(alias, false))
 			var now_facing := in_dialogue or (dist <= (NPC_FACE_EXIT_RADIUS if was_facing else NPC_FACE_ENTER_RADIUS))
@@ -488,7 +468,7 @@ func update_town_markers(delta: float) -> void:
 		var npc_tracked: bool = target == str(row.id) and (not village.has_method("town_task_tracks_npc") or village.town_task_tracks_npc(str(row.id)))
 		badge.visible = tracking_visible and npc_tracked and card.visible and badge.texture != null
 		badge.modulate = Color(Color.WHITE, float(row.alpha))
-		if ART_DIRECTION.enabled() and village.town_panel.visible:
+		if village.town_panel.visible:
 			marker.hide()
 		elif card.visible:
 			_update_story_name_geometry(card, marker, badge)
@@ -589,8 +569,11 @@ func add_particles(at: Vector2, mist: bool) -> void:
 	particles.position = mapping.world_at(at) + Vector3.UP * 0.12
 	add_child(particles)
 
-func update_view(delta: float) -> void:
+func sync_dialogue_zoom(delta := 0.0) -> void:
 	update_world_zoom(delta, not village.quest_ui_suppressed() and dialogue_camera_amount == 0.0)
+
+func update_view(delta: float) -> void:
+	sync_dialogue_zoom(delta)
 	var at := mapping.world_at(walker.position)
 	walker_card.position = at
 	if height_guide:
@@ -641,10 +624,8 @@ func update_view(delta: float) -> void:
 	# Cutaway can use the same saved zoom, but within a narrower movement range
 	# so the roof/furniture relationship stays legible at the doorway.
 	desired_offset = pose_with_world_zoom(desired_offset, lerpf(1.0, 0.35, float(cottage_state.interior_t)))
-	if lighting:
-		# Bring the lit shelves and speakers into the cutaway. This acts only
-		# on the shot, so the user's zoom survives crossing the threshold.
-		desired_offset *= lerpf(1.0, .665, float(cottage_state.interior_t))
+	# Bring the lit shelves and speakers into the cutaway without changing saved zoom.
+	desired_offset *= lerpf(1.0, .665, float(cottage_state.interior_t))
 	camera_offset = camera_offset.lerp(desired_offset, angle_blend)
 	if cottage_state.active_building_id.is_empty():
 		camera.fov = lerpf(camera.fov, 47.0 if street_view else 43.0, angle_blend)
@@ -660,12 +641,10 @@ func update_view(delta: float) -> void:
 		if other > camera.near:
 			partner_depth = lerpf(depth, other, smoothstep(0.0, 1.0, dialogue_camera_amount))
 	focus_play_area(minf(depth, partner_depth), maxf(depth, partner_depth), FOCUS_NEAR_CLEARANCE, FOCUS_FAR_CLEARANCE)
-	# Painted cutaway slices and transparent furniture do not share the
-	# opaque depth buffer. Fade out the outdoor lens as the roof opens.
+	# Fade out the outdoor lens as the roof opens.
 	update_lens(1.0 - float(cottage_state.interior_t))
-	if lighting:
-		# Keep far boughs soft without spreading their colour over faces and sign lettering.
-		lens.dof_blur_amount *= 0.21
+	# Keep far boughs soft without spreading their colour over faces and sign lettering.
+	lens.dof_blur_amount *= 0.21
 	weather.advance(delta, at)
 	scenery.riverside_art.apply_density(QUALITY.current().ambient_density)
 	scenery.riverside_art.spring.listen(at, outdoor_visibility)
@@ -678,21 +657,11 @@ func update_view(delta: float) -> void:
 		for material in snow_materials:
 			material.set_shader_parameter("snow_cover", snow_cover)
 	update_time_of_day(delta)
-	if not lighting:
-		# Shared voxel additions also take snow and night light in the classic
-		# village, even after switching art modes without restarting the engine.
-		var rain := float(weather.current in [WEATHER.Kind.RAIN, WEATHER.Kind.STORM])
-		var darkness := clampf(0.76 * dusk_amount + night_amount, 0.0, 1.0)
-		RenderingServer.global_shader_parameter_set("hd2d_weather",
-			Vector4(snow_cover, darkness, rain, dusk_amount))
-		RenderingServer.global_shader_parameter_set("hd2d_air",
-			Vector4(rain, QUALITY.current().decorative_density, weather.cloud_cover, outdoor_visibility))
-		RenderingServer.global_shader_parameter_set("hd2d_sun", Vector4(0.0, 0.0, 0.0, clock))
 	cottage_art.apply(cottage_state.interior_t)
 	update_town_markers(delta)
 
 func _dialogue_camera_speaker() -> Sprite3D:
-	# Full dialogue owns the shot; NPC barks and interaction hints never claim it.
+	# A player monologue or a system notice has no NPC to frame.
 	if village.active_dialogue == null or not village.town_panel.visible or cottage_state.transitioning():
 		return null
 	var speaker: Sprite3D = town_npc_cards.get(str(village.active_dialogue.npc_id))

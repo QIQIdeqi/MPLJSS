@@ -3,7 +3,7 @@
 [ext_resource type="Script" uid="uid://tkojt3ss3t1a" path="res://scripts/field.gd" id="1"]
 [ext_resource type="PackedScene" uid="uid://be87v8xco7mp7" path="res://scenes/lilita.tscn" id="2"]
 [ext_resource type="Texture2D" uid="uid://cevoypf7po64j" path="res://art/village.png" id="3"]
-[ext_resource type="Script" uid="uid://db45cgvydwbeb" path="res://scripts/village_dialogue_panel.gd" id="Dialogue"]
+[ext_resource type="PackedScene" path="res://scenes/story/town_dialogue.tscn" id="Dialogue"]
 [ext_resource type="Texture2D" uid="uid://7sfswh6uyjn4" path="res://assets/ui/UI.png" id="VillageFrame"]
 
 [sub_resource type="StyleBoxEmpty" id="CompactPadding"]
@@ -204,68 +204,7 @@ patch_margin_top = 75
 patch_margin_right = 97
 patch_margin_bottom = 75
 
-[node name="TownDialogue" type="Control" parent="Interface" unique_id=1500888850]
-layout_mode = 3
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -392.0
-offset_top = -227.0
-offset_right = 408.0
-offset_bottom = -91.0
-grow_horizontal = 2
-grow_vertical = 0
-mouse_filter = 2
-script = ExtResource("Dialogue")
-
-[node name="Background" type="NinePatchRect" parent="Interface/TownDialogue" unique_id=1462844971]
-show_behind_parent = true
-layout_mode = 1
-anchors_preset = -1
-anchor_top = -0.11000001
-anchor_right = 1.067
-anchor_bottom = 1.125
-offset_top = -0.03999901
-offset_right = 0.30499268
-grow_horizontal = 2
-grow_vertical = 2
-texture = ExtResource("VillageFrame")
-region_rect = Rect2(0, 0, 794, 308)
-patch_margin_left = 75
-patch_margin_top = 83
-patch_margin_right = 75
-patch_margin_bottom = 85
-
-[node name="Lines" type="VBoxContainer" parent="Interface/TownDialogue" unique_id=288982766]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 34.0
-offset_top = 25.0
-offset_right = -34.0
-offset_bottom = -25.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="Speaker" type="Label" parent="Interface/TownDialogue/Lines" unique_id=418893871]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.725, 0.408, 1)
-text = "队长"
-
-[node name="Line" type="Label" parent="Interface/TownDialogue/Lines" unique_id=13162024]
-layout_mode = 2
-text = "先在村里转转。"
-autowrap_mode = 3
-
-[node name="Controls" type="Label" parent="Interface/TownDialogue/Lines" unique_id=770189797]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.769, 0.725, 0.663, 1)
-text = "F / 左键  继续     Esc  跳过"
-horizontal_alignment = 2
+[node name="TownDialogue" parent="Interface" unique_id=1500888850 instance=ExtResource("Dialogue")]
 
 [node name="Music" type="AudioStreamPlayer" parent="." unique_id=2058718424]
 volume_db = -15.0

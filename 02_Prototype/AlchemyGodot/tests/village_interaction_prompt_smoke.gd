@@ -28,14 +28,20 @@ func press_f() -> void:
 	field.town_input(f)
 
 func mouse_click(point: Vector2) -> void:
+	if DisplayServer.get_name() == "headless":
+		root.notify_mouse_entered()
 	var move := InputEventMouseMotion.new()
 	move.position = point
+	move.global_position = point
 	root.push_input(move, true)
+	await process_frame
+	check(root.gui_get_hovered_control() == field.town_prompt, "pointer reaches the restored prompt (%s)" % root.gui_get_hovered_control())
 	for down in [true, false]:
 		var click := InputEventMouseButton.new()
 		click.button_index = MOUSE_BUTTON_LEFT
 		click.pressed = down
 		click.position = point
+		click.global_position = point
 		root.push_input(click, true)
 
 func run() -> void:
@@ -52,20 +58,30 @@ func run() -> void:
 	check(not prompt.visible, "no F action to show before approaching a target")
 	var villager: Resource = field.town_dialogue_at(&"V02")
 	position_at(villager.location + Vector2(40, 4))
-	check(prompt.visible and prompt.key_view.text == "F" and prompt.action_text == "对话" and field.hint.visible and field.hint.text == "WASD 移动   ·   Q 炼金工房",
+	check(prompt.visible and prompt.key_view.text == "F" and prompt.action_text == "对话" and field.hint.visible and field.hint.text.begins_with("WASD 移动   ·   Q 工房"),
 		"F and action stay in the contextual pill; corner movement hint stays independently")
 	var anchor: Dictionary = field.village_view.world_view.project_town_action_anchor("npc_villager_01")
 	check(prompt.object_anchor.is_equal_approx(anchor.point) and absf(prompt.get_rect().get_center().y - anchor.point.y) < 1.0
 		and prompt.position.x > anchor.point.x, "pill sits beside NPC body, not HUD or head labels")
 	press_f()
-	check(field.town_speech.npc_id == "npc_villager_01", "keyboard still dispatches the same candidate")
-	await process_frame
-	mouse_click(prompt.get_rect().get_center())
-	check(field.town_speech.npc_id == "npc_villager_01" and field.town_speech.message == "先去西北药屋。", "real pointer click triggers the same NPC reply")
+	check(field.active_dialogue != null and field.active_dialogue.npc_id == "npc_villager_01" and not prompt.visible,
+		"keyboard dispatches the candidate and hides the prompt")
+	field.finish_town_dialogue(false)
+	position_at(villager.location + Vector2(40, 4))
+	# The double-click guard uses wall clock time, independent of frame rate.
+	var deadline := Time.get_ticks_msec() + 1000
+	while field.town_dialogue_click_guarded() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	check(not field.town_dialogue_click_guarded() and prompt.is_visible_in_tree(), "reply guard releases the prompt")
+	await mouse_click(prompt.get_global_rect().get_center())
+	check(field.active_dialogue != null and field.active_dialogue.npc_id == "npc_villager_01"
+		and field.town_panel.line.text == "先去西北药屋。", "real pointer click triggers the same NPC reply (%s, %s)" % [
+			field.active_dialogue, field.town_panel.line.text])
+	field.finish_town_dialogue(true)
 	position_at(villager.location + Vector2(224, 100))
 	check(not prompt.visible, "walking away removes the old prompt")
 	position_at(field.GATE)
-	check(prompt.visible and prompt.action_text == "雾门" and field.hint.visible and field.hint.text == "WASD 移动   ·   Q 炼金工房",
+	check(prompt.visible and prompt.action_text == "雾门" and field.hint.visible and field.hint.text.begins_with("WASD 移动   ·   Q 工房"),
 		"fog-gate prompt is attached to the gate rather than the persistent corner hint")
 	position_at(Vector2(341, 229))
 	position_at(field.town_dialogue_at(&"V01").location)

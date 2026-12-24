@@ -42,9 +42,8 @@ func _run() -> void:
 	await _single("sk_soul_needle", 2, "07-link", "link")
 	await _moving_cards()
 	await _budget()
-	if world.battle_accents:
-		_pressure()
-		_cache()
+	_pressure()
+	_cache()
 	await _release()
 	await _load(STAGE, true)
 	await _combo(false)
@@ -67,7 +66,7 @@ func _run() -> void:
 	var drain_until := Time.get_ticks_msec() + 320
 	while Time.get_ticks_msec() < drain_until:
 		await process_frame
-	print("HD2D COMBAT review hd=", ATLAS.ART.enabled()," shots=",shots," checks=",checks," failures=",failures)
+	print("HD2D COMBAT review shots=",shots," checks=",checks," failures=",failures)
 	quit(int(failures > 0 or shots < 16))
 
 
@@ -99,7 +98,7 @@ func _load(scene: String, legacy := false) -> void:
 	field.hd_view.set_process(false)
 	world = field.hd_view.world_view
 	world.preview_environment_paused = true
-	_check(is_instance_valid(world.battle_accents) == ATLAS.ART.enabled(), "art switch")
+	_check(is_instance_valid(world.battle_accents), "combat accents installed")
 	_sky(2.0,WEATHER.Kind.CLEAR)
 	field.update_camera(0.0)
 	for i in 22:
@@ -109,8 +108,7 @@ func _load(scene: String, legacy := false) -> void:
 
 func _release() -> void:
 	world.clear_skill_fx()
-	if world.battle_accents:
-		_check(not world.battle_accents.visible, "reset hides the whole batch")
+	_check(not world.battle_accents.visible, "reset hides the whole batch")
 	current_scene = null
 	field.queue_free()
 	world = null
@@ -138,8 +136,7 @@ func _tick() -> void:
 	for action in world.attack_effects.get_children():
 		if action.get_script() and not action.is_queued_for_deletion() and action.has_method("_process"):
 			action.call("_process", STEP)
-	if world.battle_accents:
-		world.battle_accents.begin_view(world.camera.global_basis, STEP)
+	world.battle_accents.begin_view(world.camera.global_basis, STEP)
 
 
 func _card(skill: String, event := "") -> Sprite3D:
@@ -170,8 +167,7 @@ func _single(id: String, tick: int, name: String, rune := "") -> void:
 			break
 	if _check(is_instance_valid(card), "live effect " + name):
 		var atlas := card.material_override as ShaderMaterial
-		_check((atlas != null and atlas.shader == ATLAS.INK) == ATLAS.ART.enabled(), "atlas " + name)
-		if atlas and atlas.shader == ATLAS.INK:
+		if _check(atlas != null and atlas.shader == ATLAS.INK, "atlas " + name):
 			_check(atlas.get_shader_parameter("sheet") == card.texture, "same PixelFX source " + name)
 	await _shot(name)
 
@@ -193,8 +189,7 @@ func _moving_cards() -> void:
 		if not _check(is_instance_valid(card), "moving card " + id):
 			continue
 		var atlas := card.material_override as ShaderMaterial
-		_check((atlas != null and atlas.shader == ATLAS.INK) == ATLAS.ART.enabled(), "flight atlas " + id)
-		if atlas and atlas.shader == ATLAS.INK:
+		if _check(atlas != null and atlas.shader == ATLAS.INK, "flight atlas " + id):
 			_check(atlas.get_shader_parameter("cells") == Vector2i(8,3), "flight grid " + id)
 			_check(atlas.get_shader_parameter("facing") == card.billboard, "flight facing " + id)
 
@@ -216,7 +211,7 @@ func _combo(split: bool) -> void:
 	for sprite in world.combo_effects._cards:
 		if sprite.visible:
 			drawn = true
-			_check((sprite.material_override != null) == ATLAS.ART.enabled(), "combo uses the selected art")
+			_check(sprite.material_override != null, "combo has a material")
 	_check(drawn, "combo PixelFX cards")
 	await _shot("09-wall-split" if split else "08-wall")
 
@@ -241,8 +236,7 @@ func _warnings() -> void:
 		var snapshot := bodies[0].windup_snapshot()
 		await _shot("10-elite" if kinds[0] == 0 else "11-snow")
 		_check(not snapshot.is_empty() and snapshot == bodies[0].windup_snapshot(), "warning preserves wind-up")
-		if world.battle_accents:
-			_check(world.battle_accents.visible, "elite marker")
+		_check(world.battle_accents.visible, "elite marker")
 		for enemy in bodies:
 			enemy.interrupt_windup(enemy.attack_token,0.5)
 			enemy.visible = false
@@ -303,49 +297,37 @@ func _boss() -> void:
 	boss.art.modulate.r = 2.0
 	await _shot("15-hit-low")
 	_check(world._hit_bursts == 2, "low detail hit admission")
-	if world.battle_accents:
-		_check(world.battle_accents._bursts.size() <= 2, "low budget")
-		_check(world.attack_effects.find_children("*","CPUParticles3D",true,false).is_empty(),"no per-hit emitter")
-		_check(world.battle_accents.multimesh.visible_instance_count >= 6, "boss and fan always visible")
+	_check(world.battle_accents._bursts.size() <= 2, "low budget")
+	_check(world.attack_effects.find_children("*","CPUParticles3D",true,false).is_empty(),"no per-hit emitter")
+	_check(world.battle_accents.multimesh.visible_instance_count >= 6, "boss and fan always visible")
 	_quality(2)
 	boss.sound.stop()
 	boss.sound.stream = null
 
 
 func _budget() -> void:
-	if not world.battle_accents:
-		return
 	var bank := world.battle_accents
 	var origin: Vector2 = field.player.position
-	# Compare the exact previous implementation and the new batch in the
-	# same viewport. Includes transform upload to the new batch, excludes HUD.
+	# Include transform upload and exclude HUD work from the timed samples.
 	world.clear_skill_fx()
 	await process_frame
 	for mode in [0,2]:
 		_quality(mode)
 		var count := 2 if mode == 0 else 8
 		var density: float = ATLAS.QUALITY.current().decorative_density
-		var old := PackedInt64Array()
-		var new_cost := PackedInt64Array()
+		var cost := PackedInt64Array()
 		for sample in 13:
 			var start := Time.get_ticks_usec()
-			for i in count:
-				world._skill_burst(origin+Vector2(i*21,0),Color("#e9e3c2"),maxi(2,roundi(7.0*density)),0.48,0.14)
-			old.append(Time.get_ticks_usec()-start)
-			world.clear_skill_fx()
-			start = Time.get_ticks_usec()
 			for i in count:
 				bank.burst(world.surface_at(origin+Vector2(i*21,0)),roundi(6*density))
 			bank.begin_view(world.camera.global_basis,STEP)
 			bank.end_view()
-			new_cost.append(Time.get_ticks_usec()-start)
+			cost.append(Time.get_ticks_usec()-start)
 			_check(bank.multimesh.visible_instance_count == (4 if mode == 0 else 48), "bounded contact batch")
 			bank.clear()
 			await process_frame
-		old.sort()
-		new_cost.sort()
-		print("CONTACT_CPU_US hits=",count," classic_median=",old[6]," hd_median=",new_cost[6],
-				" emitter_nodes=",count," -> 0, pooled draws=1")
+		cost.sort()
+		print("CONTACT_CPU_US hits=",count," median=",cost[6]," pooled draws=1")
 
 
 func _pressure() -> void:

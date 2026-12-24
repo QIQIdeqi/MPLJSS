@@ -1,0 +1,100 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/story_dialogue.gd" id="Story"]
+[ext_resource type="Script" path="res://scripts/ui/story_cast.gd" id="Cast"]
+[ext_resource type="Script" path="res://scripts/ui/skip_button.gd" id="Skip"]
+
+[sub_resource type="Gradient" id="Fade"]
+offsets = PackedFloat32Array(0, 0.06, 0.09, 0.655, 0.757, 0.855, 0.96, 1)
+colors = PackedColorArray(0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.14, 0, 0, 0, 0.54, 0, 0, 0, 1, 0, 0, 0, 1)
+
+[sub_resource type="GradientTexture2D" id="Letterbox"]
+gradient = SubResource("Fade")
+width = 1
+height = 512
+fill_to = Vector2(0, 1)
+
+[node name="TownDialogue" type="CanvasLayer" unique_id=1500888850]
+layer = 12
+visible = false
+script = ExtResource("Story")
+
+[node name="Story" type="Control" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="Dim" type="ColorRect" parent="Story"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0, 0, 0, 0.55)
+
+[node name="Cast" type="Control" parent="Story"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("Cast")
+
+[node name="Letterbox" type="TextureRect" parent="Story"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture_filter = 2
+texture = SubResource("Letterbox")
+expand_mode = 1
+
+[node name="Speaker" type="Label" parent="Story"]
+layout_mode = 0
+offset_left = 80.0
+offset_top = 504.0
+offset_right = 1200.0
+offset_bottom = 548.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.57)
+theme_override_constants/shadow_outline_size = 2
+theme_override_font_sizes/font_size = 32
+vertical_alignment = 1
+
+[node name="Divider" type="Control" parent="Story"]
+layout_mode = 0
+offset_left = 67.0
+offset_top = 560.0
+offset_right = 1214.0
+offset_bottom = 572.0
+mouse_filter = 2
+
+[node name="Line" type="Label" parent="Story"]
+layout_mode = 0
+offset_left = 92.0
+offset_top = 585.0
+offset_right = 1164.0
+offset_bottom = 692.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.64)
+theme_override_constants/shadow_outline_size = 2
+theme_override_constants/line_spacing = 0
+theme_override_font_sizes/font_size = 24
+autowrap_mode = 3
+
+[node name="Continue" type="Control" parent="Story"]
+layout_mode = 0
+offset_left = 1173.0
+offset_top = 657.0
+offset_right = 1195.0
+offset_bottom = 680.0
+mouse_filter = 2
+
+[node name="Skip" type="Button" parent="Story"]
+layout_mode = 0
+focus_mode = 0
+script = ExtResource("Skip")

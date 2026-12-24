@@ -73,12 +73,6 @@ func run() -> void:
 	await frame("00-workshop-help", 6)
 	menu.get_node("Actions/Start").grab_focus()
 	print("EDITOR ", OS.has_feature("editor"), " ", menu.scene_file_path)
-	var switcher = menu.get_node("ArtDirection/SwitchArt")
-	if switcher.visible:
-		switcher.pressed.emit()
-		await frame("00-classic", 6)
-		switcher.pressed.emit()
-		await frame("00-title-return", 11)
 	menu.get_node("Actions/Settings").pressed.emit()
 	await frame("00-settings")
 	root.get_node("GameSettings")._panel.close()

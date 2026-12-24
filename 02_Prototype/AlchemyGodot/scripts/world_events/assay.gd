@@ -5,7 +5,7 @@ const Pages=preload("res://scripts/novice_page.gd")
 const NOTES="field_assays"
 const SITES={
 	"seep":["黑雾里的白根","白根遇冷会收拢。红色的汁液，却顺着石缝往上爬。","mist_moss","封住远端的根","trace","蒸出显色液","haste"],
-	"scout":["哨兵的伤口","哨兵捂着手臂。「先别管我，队长还在林子里！」","nitrate_frost","冷敷，听他指路","trace","点起求援烟","signal"],
+	"scout":["哨兵的伤口","哨兵捂着手臂。","nitrate_frost","冷敷，听他指路","trace","点起求援烟","signal"],
 	"silk":["会呼吸的蛛网","雾气一碰蛛丝，小蜘蛛就缩回去了。火星却会一路烧向巢心。","poison_sac","用雾藏住气味","thin","顺着蛛丝点火","burn"],
 	"chest":["开裂的药箱","箱底有旧胶痕。远处的魔物闻到了漏出的药香。","gel_bead","让胶质重新凝固","glue","烧掉漏出的药液","thin"],
 	"rut":["车辙里发亮的粉","车轮沾过同一种矿粉。水能显出车辙，热能让印子自己浮现。","shale_flake","引水追踪车轮","trace","烘出旧车印","haste"],

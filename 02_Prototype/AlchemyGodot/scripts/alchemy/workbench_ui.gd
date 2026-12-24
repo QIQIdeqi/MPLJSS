@@ -66,7 +66,7 @@ func _ready() -> void:
 	_style_page()
 	guide_toggle=Marker.make_toggle(%Selection,Vector2(1068,40),build_ui)
 	panel.oversampling_with_scale = CanvasItem.OVERSAMPLING_WITH_SCALE_ENABLED
-	for control in %Selection.get_children() + [%Skip, %Return]:
+	for control in %Selection.get_children() + [%Return]:
 		if control is Label or (control is Button and not control.text.is_empty()):
 			control.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			_text_layout[control] = {"rect":control.get_rect(), "font_size":control.get_theme_font_size("font_size")}
@@ -123,6 +123,7 @@ func _fit_panel() -> void:
 		return
 	panel.scale = Vector2.ONE * ratio
 	panel.position = ((available - CANVAS * panel.scale) * 0.5).round()
+	%Skip.place_top_right(ratio)
 	# Size the native text controls in viewport units. Leave only the window's
 	# built-in font oversampling, without resampling each glyph at panel scale.
 	for control: Control in _text_layout:
@@ -565,7 +566,7 @@ func _change_stage(next: String) -> void:
 	if stage != "idle":
 		get_viewport().gui_release_focus()
 	%Skip.visible = stage in ["pour","play","brew","result"]
-	%Skip.text = "空格 跳过加成" if stage == "play" else "▶▶  跳过演出"
+	%Skip.tooltip_text = "跳过加成（空格 / Esc）" if stage == "play" else "跳过演出（空格 / Esc）"
 	%Return.visible = stage == "receipt"
 	followup.visible = stage=="receipt" and receipt.learned and suggested=="sk_mist_flask" and selected_skill==suggested and FORGE.preview(profile,"sk_fire_oil").get("ready",false)
 	if followup.visible:

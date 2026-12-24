@@ -1,5 +1,5 @@
 extends RefCounted
-## The prefetch worker builds these footprints and paths in both art modes.
+## The prefetch worker builds these footprints and paths before the village is mounted.
 ## Loading models, lights and shaders is deferred to bind_outdoor().
 
 const FULL := preload("res://scripts/village_v2_full_layout.gd")

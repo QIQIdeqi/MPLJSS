@@ -5,7 +5,6 @@ signal cancelled
 
 const ATLAS := preload("res://scripts/hd2d/regions/entry_folio.gd")
 const F := ATLAS.F
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const SIZE := Vector2(1440,810)
 
 var field
@@ -226,7 +225,7 @@ func select_level(id: StringName) -> void:
 
 
 func _picture(entry) -> Texture2D:
-	return ATLAS.picture(entry.level_id,entry.preview) if ART.enabled() else entry.preview
+	return ATLAS.picture(entry.level_id,entry.preview)
 
 
 func _title(entry) -> String:

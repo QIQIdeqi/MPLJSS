@@ -1,7 +1,6 @@
 extends SceneTree
 ## Optional visual QA launcher. Requires an explicitly isolated XDG directory.
-## Uses the production menu and its Start button. Only a deep in-memory book copy
-## becomes manual; the authored P00 resource and its automatic rhythm stay intact.
+## Observe the actual menu opening, including automatic captions and page turns.
 var menu: Control
 var configured := false
 func _initialize() -> void:
@@ -26,11 +25,7 @@ func _process(_delta: float) -> bool:
 	if not configured:
 		configured = true
 		var overlay = menu.prologue
-		overlay.book = overlay.book.duplicate(true)
-		for page in overlay.book.pages:
-			page.auto_advance = false
 		overlay.player.phase_changed.connect(func(value: String): print("REVIEW_PHASE page=", overlay.player.index+1, " phase=", value))
-		overlay.player.play(overlay.book)
-		overlay.player.advance()
-		print("REVIEW_READY page=1 phase=hold resource_unchanged=true")
+		overlay.player.subtitle_changed.connect(func(cue: int): print("REVIEW_CAPTION page=", overlay.player.index+1, " sentence=", cue+2))
+		print("REVIEW_READY page=", overlay.player.index+1, " phase=", overlay.player.phase, " auto=", overlay.book.pages[overlay.player.index].auto_advance)
 	return false

@@ -42,6 +42,8 @@ func wheel(direction: MouseButton, steps := 1) -> void:
 		event.pressed = true
 		event.factor = 1.0
 		root.push_input(event)
+		event.pressed = false
+		root.push_input(event)
 
 
 func shot(name: String) -> void:
@@ -62,12 +64,14 @@ func run() -> void:
 		quit(2)
 		return
 	for arg in args:
-		if arg != "--migration-test":
+		if not arg.begins_with("--"):
 			capture_dir = arg
 	if not capture_dir.is_empty():
 		DirAccess.make_dir_recursive_absolute(capture_dir)
 	field = load("res://scenes/levels/village_greyford.tscn").instantiate()
 	root.add_child(field)
+	# Keep the post-V02 camera observable without the first-time choice pausing it.
+	field.save.set_value("trial", "starter", "sk_soul_needle")
 	rig = field.village_view.world_view
 	field.village_view.coordinates.hide()
 	if not capture_dir.is_empty():
@@ -90,9 +94,12 @@ func run() -> void:
 	await frames(33)
 	expect(rig.camera_offset.length() > normal_distance + 0.10, "V02 begins from a user-selected zoom rather than the default")
 	await review_dialogue(&"V02", false)
-	field.show_town_speech("镜头不应该跟着一条气泡走。", "", true)
+	field._show_town_reply("先整理一下药柜吧。", "", true)
 	await frames(18)
-	expect(field.active_dialogue == null and rig.dialogue_camera_amount == 0.0, "brief barks do not push in")
+	expect(field.active_dialogue != null and field.town_panel.visible and rig.dialogue_camera_amount == 0.0,
+		"player monologue uses the same panel without inventing a second actor")
+	press(&"ui_cancel")
+	expect(field.active_dialogue == null and not field.player.locked, "monologue skip restores the world")
 	var initial: Vector3 = rig.camera_offset
 	wheel(MOUSE_BUTTON_WHEEL_UP)
 	await frames(36)
@@ -141,13 +148,33 @@ func review_dialogue(id: StringName, skip: bool) -> void:
 		"%s scroll cannot change the saved world zoom behind the dialogue" % id)
 	if dialogue.lines.size() > 1:
 		press(&"interact")
+		if field.town_page == 0:
+			press(&"interact")
 		await frames(3)
-		expect(field.active_dialogue == dialogue and is_equal_approx(rig.dialogue_camera_amount, 1.0),
+		expect(field.town_page == 1 and field.active_dialogue == dialogue and is_equal_approx(rig.dialogue_camera_amount, 1.0),
 			"%s advancing the page does not restart the shot" % id)
+		if not capture_dir.is_empty():
+			await frames(26)
+			field.town_panel.reveal_page()
+			await shot("%s-pair" % id)
 	if skip:
-		press(&"ui_cancel")
+		var target: Vector2 = field.town_panel.skip.get_global_rect().get_center()
+		var motion := InputEventMouseMotion.new()
+		motion.position = target
+		motion.global_position = target
+		root.push_input(motion, true)
+		await process_frame
+		for held in [true, false]:
+			var mouse := InputEventMouseButton.new()
+			mouse.button_index = MOUSE_BUTTON_LEFT
+			mouse.position = target
+			mouse.global_position = target
+			mouse.pressed = held
+			root.push_input(mouse, true)
+			if held:
+				expect(field.active_dialogue == dialogue and field.town_page == 1, "pressing Skip does not advance a line")
 	else:
-		for page in dialogue.lines.size():
+		for _press in dialogue.lines.size() * 2:
 			if field.active_dialogue == null:
 				break
 			press(&"interact")

@@ -2,244 +2,205 @@
 
 [ext_resource type="Script" uid="uid://bpxbpbusj82go" path="res://scripts/picture_book/book.gd" id="1_book"]
 [ext_resource type="Script" uid="uid://cta4kwuqd268x" path="res://scripts/picture_book/page.gd" id="2_page"]
-[ext_resource type="Texture2D" uid="uid://bpefqhr3ra8af" path="res://picture_books/prologue/art/p00-01.webp" id="p00-01"]
-[ext_resource type="Texture2D" uid="uid://cfgaa6be57y5t" path="res://picture_books/prologue/art/p00-02.webp" id="p00-02"]
-[ext_resource type="Texture2D" uid="uid://bm5emcy4pnk37" path="res://picture_books/prologue/art/p00-03.webp" id="p00-03"]
-[ext_resource type="Texture2D" uid="uid://brjusstgc81dl" path="res://picture_books/prologue/art/p00-04.webp" id="p00-04"]
-[ext_resource type="Texture2D" uid="uid://dr1u8dtjc768k" path="res://picture_books/prologue/art/p00-05.webp" id="p00-05"]
-[ext_resource type="Texture2D" uid="uid://dymefrnk0iq48" path="res://picture_books/prologue/art/p00-06.webp" id="p00-06"]
-[ext_resource type="Texture2D" uid="uid://djyugc8ut4yw5" path="res://picture_books/prologue/art/p00-07.webp" id="p00-07"]
-[ext_resource type="Texture2D" uid="uid://dlrx8nvdt0tdi" path="res://picture_books/prologue/art/p00-08.webp" id="p00-08"]
-[ext_resource type="Texture2D" uid="uid://bnhboidm264f0" path="res://picture_books/prologue/art/p00-09.webp" id="p00-09"]
-[ext_resource type="Texture2D" uid="uid://bfp6y64k3cipc" path="res://picture_books/prologue/art/p00-10.webp" id="p00-10"]
-[ext_resource type="Texture2D" uid="uid://c10nw2jw4lreq" path="res://picture_books/prologue/art/p00-11.webp" id="p00-11"]
-[ext_resource type="Texture2D" uid="uid://cmd7i7qsws0ui" path="res://picture_books/prologue/art/p00-12.webp" id="p00-12"]
 [ext_resource type="Texture2D" uid="uid://c6uebupxpnw7b" path="res://picture_books/prologue/paper/blank-paper.png" id="paper"]
+[ext_resource type="Texture2D" uid="uid://n7xakqojeqxf" path="res://picture_books/prologue/art/elixir-01.png" id="elixir-01"]
+[ext_resource type="Texture2D" uid="uid://ds2qom2fn2h6f" path="res://picture_books/prologue/art/elixir-02.png" id="elixir-02"]
+[ext_resource type="Texture2D" uid="uid://cgmay34x145q3" path="res://picture_books/prologue/art/elixir-03.png" id="elixir-03"]
+[ext_resource type="Texture2D" uid="uid://behmx5i2qrfba" path="res://picture_books/prologue/art/elixir-04.png" id="elixir-04"]
+[ext_resource type="Texture2D" uid="uid://j3y8pnrwu8up" path="res://picture_books/prologue/art/elixir-05.png" id="elixir-05"]
+[ext_resource type="Texture2D" uid="uid://bjykevv7l8rx6" path="res://picture_books/prologue/art/elixir-06.png" id="elixir-06"]
+[ext_resource type="Texture2D" uid="uid://dy6347kdpx2hp" path="res://picture_books/prologue/art/elixir-07.png" id="elixir-07"]
+[ext_resource type="Texture2D" uid="uid://c2fcyhooc8fou" path="res://picture_books/prologue/art/elixir-08.png" id="elixir-08"]
+[ext_resource type="Texture2D" uid="uid://bji0ray26frr1" path="res://picture_books/prologue/art/elixir-09.png" id="elixir-09"]
+[ext_resource type="Texture2D" uid="uid://bhv0n72t0ryoy" path="res://picture_books/prologue/art/elixir-10.png" id="elixir-10"]
 
 [sub_resource type="Resource" id="page_01"]
 script = ExtResource("2_page")
-title = "01 · 安稳的土地"
-image = ExtResource("p00-01")
-text = "很久很久以前，人们在这片土地上过着安稳的日子。"
-subtitle_cues = PackedStringArray()
-subtitle_offsets = PackedFloat32Array()
-text_rect = Rect2(78, 622, 1120, 65)
-font_size = 30
-text_color = Color(0.1725, 0.1255, 0.0941, 1)
-image_duration = 1.25
-text_delay = 0.85
-text_duration = 0.72
+title = "01 · 炼金魔女"
+image = ExtResource("elixir-01")
+text = "很久很久以前，在一片连月亮都会迷路的森林里，\n住着一位强大的炼金魔女。"
+subtitle_cues = PackedStringArray("有一天，她炼出了一种神奇的灵药，\n世人称它为「终极秘药」。", "据说，谁喝下它，谁就能忘却一切痛苦，\n永远快乐地生活下去。")
+subtitle_offsets = PackedFloat32Array(6.553, 11.669)
+text_rect = Rect2(54, 55, 1158, 124)
+font_size = 39
+text_color = Color(1, 0.992, 0.949, 1)
+image_duration = 0.36
+text_delay = 0.36
+text_duration = 0.0
 auto_advance = true
-hold_seconds = 5.2
-exit_duration = 0.85
+hold_seconds = 16.945
+image_fit = 1
+exit_duration = 0.94
 
 [sub_resource type="Resource" id="page_02"]
 script = ExtResource("2_page")
-title = "02 · 妈妈的笑"
-image = ExtResource("p00-02")
-palette_source_white = 0.895
-text = "那时，我最先记住的是妈妈的笑。"
-subtitle_cues = PackedStringArray()
-subtitle_offsets = PackedFloat32Array()
-text_rect = Rect2(72, 112, 515, 63)
-font_size = 30
-text_color = Color(0.1725, 0.1255, 0.0941, 1)
-image_duration = 1.0
-text_delay = 0.65
-text_duration = 0.62
+title = "02 · 钟楼里的炼金术士"
+image = ExtResource("elixir-02")
+text = "而在森林以北的遥远之地，有一座十分繁华的王都。"
+subtitle_cues = PackedStringArray("王都的中央有一座高高的钟楼。", "钟楼里住着一位年轻的炼金术士。", "年轻的炼金术士酷爱钻研炼金术，暗暗发誓，\n一定要炼出能让所有人都幸福快乐的药剂。")
+subtitle_offsets = PackedFloat32Array(4.801, 7.614, 10.574)
+text_rect = Rect2(54, 63, 1158, 124)
+font_size = 39
+text_color = Color(1, 0.992, 0.949, 1)
+image_duration = 0.36
+text_delay = 0.36
+text_duration = 0.0
 auto_advance = true
-hold_seconds = 4.6
-exit_duration = 0.65
+hold_seconds = 17.332
+image_fit = 1
+exit_duration = 0.94
 
 [sub_resource type="Resource" id="page_03"]
 script = ExtResource("2_page")
-title = "03 · 药屋来客"
-image = ExtResource("p00-03")
-palette_source_white = 0.898
-text = "妈妈会照顾生病的邻居，用草药让他们好起来。"
-subtitle_cues = PackedStringArray()
-subtitle_offsets = PackedFloat32Array()
-text_rect = Rect2(170, 617, 1038, 65)
-font_size = 30
-text_color = Color(0.1725, 0.1255, 0.0941, 1)
-image_duration = 1.0
-text_delay = 0.65
-text_duration = 0.62
+title = "03 · 瘟疫"
+image = ExtResource("elixir-03")
+text = "不久后，王都突然爆发了瘟疫。"
+subtitle_cues = PackedStringArray("药铺门前排起了长长的队伍。", "可人们试遍了各种方法，\n药物也只能延缓病情，无法根治瘟疫。", "王都的居民终日郁郁寡欢，\n王都也失去了往日的繁华。")
+subtitle_offsets = PackedFloat32Array(3.478, 6.144, 11.285)
+text_rect = Rect2(54, 47, 1158, 124)
+font_size = 39
+text_color = Color(1, 0.992, 0.949, 1)
+image_duration = 0.36
+text_delay = 0.36
+text_duration = 0.0
 auto_advance = true
-hold_seconds = 5.1
-exit_duration = 0.65
+hold_seconds = 15.703
+image_fit = 1
+exit_duration = 0.94
 
 [sub_resource type="Resource" id="page_04"]
 script = ExtResource("2_page")
-title = "04 · 配药失败"
-image = ExtResource("p00-04")
-palette_source_white = 0.883
-text = "我要成为妈妈那样的人！但是照猫画虎还是搞砸了。"
-subtitle_cues = PackedStringArray()
-subtitle_offsets = PackedFloat32Array()
-text_rect = Rect2(78, 631, 1110, 63)
-font_size = 30
-text_color = Color(0.1725, 0.1255, 0.0941, 1)
-image_duration = 1.0
-text_delay = 0.65
-text_duration = 0.62
+title = "04 · 国王的委托"
+image = ExtResource("elixir-04")
+text = "国王不知从哪儿听说了炼金魔女的秘药。"
+subtitle_cues = PackedStringArray("于是，他召见了住在钟楼里的炼金术士。", "炼金术士来到王宫，跪拜在国王面前。", "「我听说南边的森林里，住着一位炼金魔女。」", "「她炼制出了一种名为『终极秘药』的神奇药剂。」", "「这种药剂可以治愈一切疾病，\n还能让人忘却痛苦。」", "「年轻的炼金术士，你可愿前去向魔女求助，\n让王都重现往日的繁华？」", "「遵命，陛下。为了百姓，我义不容辞。」")
+subtitle_offsets = PackedFloat32Array(3.931, 7.467, 10.856, 14.808, 18.894, 23.287, 28.991)
+text_rect = Rect2(54, 46, 1158, 124)
+font_size = 39
+text_color = Color(1, 0.992, 0.949, 1)
+image_duration = 0.36
+text_delay = 0.36
+text_duration = 0.0
 auto_advance = true
-hold_seconds = 5.7
-exit_duration = 0.65
+hold_seconds = 33.024
+image_fit = 1
+exit_duration = 0.94
 
 [sub_resource type="Resource" id="page_05"]
 script = ExtResource("2_page")
-title = "05 · 先看叶子"
-image = ExtResource("p00-05")
-palette_source_white = 0.932
-palette_accent_rect = Rect2(0.528, 0.465, 0.151, 0.157)
-text = "妈妈教我辨识草药，先看叶子再看根茎。"
-subtitle_cues = PackedStringArray()
-subtitle_offsets = PackedFloat32Array()
-text_rect = Rect2(72, 632, 1136, 63)
-font_size = 30
-text_color = Color(0.1725, 0.1255, 0.0941, 1)
-image_duration = 1.0
-text_delay = 0.65
-text_duration = 0.62
+title = "04 · 向南出发"
+image = ExtResource("elixir-05")
+text = "于是，炼金术士踏上了寻找魔女的旅途。"
+subtitle_cues = PackedStringArray("年轻的炼金术士朝着南方的森林出发了。", "白天，他向过路的旅人问路。", "夜晚，他向天上的星星问路。", "他翻过了七座山，渡过了七条河，\n又在森林里向同一棵老橡树问了七回路。")
+subtitle_offsets = PackedFloat32Array(3.536, 6.937, 9.738, 12.539)
+text_rect = Rect2(54, 65, 1158, 124)
+font_size = 39
+text_color = Color(1, 0.992, 0.949, 1)
+image_duration = 0.36
+text_delay = 0.36
+text_duration = 0.0
 auto_advance = true
-hold_seconds = 5.1
-exit_duration = 0.65
+hold_seconds = 18.415
+image_fit = 1
+exit_duration = 0.94
 
 [sub_resource type="Resource" id="page_06"]
 script = ExtResource("2_page")
-title = "06 · 远方坏消息"
-image = ExtResource("p00-06")
-palette_source_white = 0.903
-text = "后来，远方传来了坏消息。人们说，是巫术打破了这片土地的平衡。"
-subtitle_cues = PackedStringArray()
-subtitle_offsets = PackedFloat32Array()
-text_rect = Rect2(72, 628, 1136, 63)
-font_size = 30
-text_color = Color(0.1725, 0.1255, 0.0941, 1)
-image_duration = 1.0
-text_delay = 0.65
-text_duration = 0.62
+title = "05 · 老橡树"
+image = ExtResource("elixir-06")
+text = "第八回，老橡树终于叹了口气，往旁边挪了一步。"
+subtitle_cues = PackedStringArray("树后正是魔女的小屋。\n此时，魔女就坐在小屋旁，捧着一本很厚很厚的书。")
+subtitle_offsets = PackedFloat32Array(4.789)
+text_rect = Rect2(54, 55, 1158, 124)
+font_size = 39
+text_color = Color(1, 0.992, 0.949, 1)
+image_duration = 0.36
+text_delay = 0.36
+text_duration = 0.0
 auto_advance = true
-hold_seconds = 6.6
-exit_duration = 0.65
+hold_seconds = 10.905
+image_fit = 1
+exit_duration = 0.94
 
 [sub_resource type="Resource" id="page_07"]
 script = ExtResource("2_page")
-title = "07 · 集市耳语"
-image = ExtResource("p00-07")
-palette_source_white = 0.93
-text = "村里一些人开始叫她魔女。"
-subtitle_cues = PackedStringArray("\"那个捡来的孩子还叫她妈妈。\"", "\"那一定是巫术！嗨呀，她看过来了！\"")
-subtitle_offsets = PackedFloat32Array(2.7, 6)
-text_rect = Rect2(72, 628, 1136, 63)
-font_size = 30
-text_color = Color(0.1725, 0.1255, 0.0941, 1)
-image_duration = 1.0
-text_delay = 0.65
-text_duration = 0.62
+title = "05 · 魔女的赠礼"
+image = ExtResource("elixir-07")
+text = "「伟大的魔女，您愿意把秘药的配方赐给我吗？」"
+subtitle_cues = PackedStringArray("魔女似乎很喜欢‘伟大’这个词，\n所以高兴的问年轻的炼金术士：", "「哦？你为什么想要这张配方呢？」", "「王都的百姓饱受病痛折磨，\n我想用这剂药救救他们。」", "「你真是个好心人。这张配方就给你吧。」", "魔女从膝头那本厚厚的书里，抽出了一张薄薄的纸。", "一阵风吹过，后面的书页又哗啦啦地翻了好久。", "「不过，炼制秘药需要用到一种十分稀有的材料\n——贤者之石。」", "「那么，在哪儿才能找到这块石头呢？」", "「配方上也写着呢，你回去自己研究吧。」")
+subtitle_offsets = PackedFloat32Array(4.099, 9.252, 12.574, 17.114, 20.877, 25.148, 29.125, 34.463, 37.974)
+text_rect = Rect2(54, 51, 1158, 124)
+font_size = 39
+text_color = Color(1, 0.992, 0.949, 1)
+image_duration = 0.36
+text_delay = 0.36
+text_duration = 0.0
 auto_advance = true
-hold_seconds = 11.2
-exit_duration = 0.65
+hold_seconds = 41.632
+image_fit = 1
+exit_duration = 0.94
 
 [sub_resource type="Resource" id="page_08"]
 script = ExtResource("2_page")
-title = "08 · 旧商路"
-image = ExtResource("p00-08")
-palette_source_white = 0.858
-text = "不知从哪里出来的魔物越来越多。如今商队得雇人护送，有的人干脆不走了。"
-subtitle_cues = PackedStringArray()
-subtitle_offsets = PackedFloat32Array()
-text_rect = Rect2(76, 628, 1130, 63)
-font_size = 30
-text_color = Color(0.99, 0.95, 0.86, 1)
-image_duration = 1.0
-text_delay = 0.65
-text_duration = 0.62
+title = "06 · 初雪之夜"
+image = ExtResource("elixir-08")
+text = "炼金术士带着配方回到了王都。"
+subtitle_cues = PackedStringArray("从那以后，王都的钟楼里，夜夜都亮着灯。", "春天过去了，夏天也过去了。\n窗外的月亮圆了又缺，缺了又圆。", "直到初雪落下的那个晚上，\n炼金术士终于支撑不住，趴在桌上睡着了。", "窗台上传来了一个很轻很轻的声音。", "「嘘……他才刚刚睡着呢。」", "在他的手边，一瓶金灿灿的终极秘药\n正迎着月光，闪闪发亮。")
+subtitle_offsets = PackedFloat32Array(3.343, 7.161, 12.542, 18.124, 21.231, 24.222)
+text_rect = Rect2(54, 63, 1158, 124)
+font_size = 39
+text_color = Color(1, 0.992, 0.949, 1)
+image_duration = 0.36
+text_delay = 0.36
+text_duration = 0.0
 auto_advance = true
-hold_seconds = 7.4
-exit_duration = 0.65
+hold_seconds = 29.216
+image_fit = 1
+exit_duration = 0.94
 
 [sub_resource type="Resource" id="page_09"]
 script = ExtResource("2_page")
-title = "09 · 药与名单"
-image = ExtResource("p00-09")
-palette_source_white = 0.912
-text = "士兵开始找他们口中的魔女。后来，连买药的人也得报上名字。"
-subtitle_cues = PackedStringArray()
-subtitle_offsets = PackedFloat32Array()
-text_rect = Rect2(266, 626, 948, 65)
-font_size = 30
-text_color = Color(0.1725, 0.1255, 0.0941, 1)
-image_duration = 1.0
-text_delay = 0.65
-text_duration = 0.62
+title = "07 · 试药"
+image = ExtResource("elixir-09")
+text = "一天，炼金术士终于将炼好的秘药呈给了国王。"
+subtitle_cues = PackedStringArray("国王让一名染上瘟疫的侍从试喝了秘药。", "侍从竟奇迹般地痊愈了，随即手舞足蹈起来。", "看着侍从的模样，国王也喝了一杯。\n他觉得自己已经有许多年没有这样快乐过了。", "「好极了！这样好的东西，\n应该让王都里的每一个人都喝上一杯！」", "于是，一辆辆装满秘药的马车\n从宫殿驶向了王都的每一个角落。")
+subtitle_offsets = PackedFloat32Array(4.507, 7.908, 11.738, 18.16, 23.675)
+text_rect = Rect2(54, 46, 1158, 124)
+font_size = 39
+text_color = Color(1, 0.992, 0.949, 1)
+image_duration = 0.36
+text_delay = 0.36
+text_duration = 0.0
 auto_advance = true
-hold_seconds = 6.5
-exit_duration = 0.65
+hold_seconds = 28.681
+image_fit = 1
+exit_duration = 0.94
 
 [sub_resource type="Resource" id="page_10"]
 script = ExtResource("2_page")
-title = "10 · 夜里还醒着"
-image = ExtResource("p00-10")
-palette_source_white = 0.877
-text = "那晚她还没睡。我以为她明天会晚一点起床。"
-subtitle_cues = PackedStringArray()
-subtitle_offsets = PackedFloat32Array()
-text_rect = Rect2(440, 57, 708, 66)
-font_size = 30
-text_color = Color(0.1725, 0.1255, 0.0941, 1)
-image_duration = 1.25
-text_delay = 0.85
-text_duration = 0.72
+title = "08 · 繁华的王都"
+image = ExtResource("elixir-10")
+text = "此后，瘟疫彻底消失了，\n大家再也不用为了避免染病而躲在家里了。"
+subtitle_cues = PackedStringArray("人们重新回到王都的广场上，手舞足蹈起来。", "年轻的炼金术士被封为皇家炼金术士。", "王都也恢复了往日的繁华。")
+subtitle_offsets = PackedFloat32Array(5.965, 9.795, 13.049)
+text_rect = Rect2(54, 48, 1158, 124)
+font_size = 39
+text_color = Color(1, 0.992, 0.949, 1)
+image_duration = 0.36
+text_delay = 0.36
+text_duration = 0.0
 auto_advance = true
-hold_seconds = 5.8
-exit_duration = 0.85
-
-[sub_resource type="Resource" id="page_11"]
-script = ExtResource("2_page")
-title = "11 · 妈妈？"
-image = ExtResource("p00-11")
-palette_source_white = 0.911
-text = "妈妈，你看！我配出来了！"
-subtitle_cues = PackedStringArray("妈妈？")
-subtitle_offsets = PackedFloat32Array(3.1)
-text_rect = Rect2(440, 57, 708, 66)
-font_size = 30
-text_color = Color(0.1725, 0.1255, 0.0941, 1)
-image_duration = 1.25
-text_delay = 0.85
-text_duration = 0.72
-auto_advance = true
-hold_seconds = 8.5
-exit_duration = 0.85
-
-[sub_resource type="Resource" id="page_12"]
-script = ExtResource("2_page")
-title = "12 · 队长敲门"
-image = ExtResource("p00-12")
-palette_source_white = 0.881
-text = "把线索都翻出来！"
-subtitle_cues = PackedStringArray("魔女格蕾丝在哪？")
-subtitle_offsets = PackedFloat32Array(2.45)
-text_rect = Rect2(510, 627, 650, 65)
-text_color = Color(0.1725, 0.1255, 0.0941, 1)
-image_duration = 1.15
-text_delay = 0.7
-text_duration = 0.52
-auto_advance = true
-hold_seconds = 6.1
-exit_duration = 0.75
+hold_seconds = 15.568
+image_fit = 1
+exit_duration = 0.56
 
 [resource]
 script = ExtResource("1_book")
-title = "P00｜序章：格蕾丝和我"
+title = "P00｜终极秘药"
 background_texture = ExtResource("paper")
-background_color = Color(0.91, 0.85, 0.72, 1)
-use_parchment_palette = true
-palette_background_white = 0.936
-image_entrance_style = 1
-text_shadow_color = Color(0.99, 0.95, 0.86, 0.29)
-text_shadow_offset = Vector2(1, 1)
-text_shadow_outline_size = 2
-pages = Array[Resource]([SubResource("page_01"), SubResource("page_02"), SubResource("page_03"), SubResource("page_04"), SubResource("page_05"), SubResource("page_06"), SubResource("page_07"), SubResource("page_08"), SubResource("page_09"), SubResource("page_10"), SubResource("page_11"), SubResource("page_12")])
+background_color = Color(0.055, 0.027, 0.012, 1)
+storybook_turn_seconds = 0.52
+text_shadow_color = Color(0, 0, 0, 0.36)
+text_shadow_offset = Vector2(0, 1)
+text_shadow_outline_size = 7
+pages = Array[Resource]([SubResource("page_01"), SubResource("page_02"), SubResource("page_03"), SubResource("page_04"), SubResource("page_05"), SubResource("page_06"), SubResource("page_07"), SubResource("page_08"), SubResource("page_09"), SubResource("page_10")])

@@ -115,7 +115,7 @@ func setup(p_field, state: Dictionary = {}) -> void:
 	if patrol:
 		witness=preload("res://scripts/world_events/patrol_witness.gd").new()
 		add_child(witness)
-		witness.setup(field,layer)
+		witness.setup(field)
 	status.position = Vector2(32,111)
 	_style(status, target)
 	status.add_theme_font_size_override("font_size",15)
@@ -125,13 +125,12 @@ func setup(p_field, state: Dictionary = {}) -> void:
 		layer.add_child(marker)
 		labels.append(marker)
 		marker.hide()
-	if SITES.ART.enabled():
-		landmarks = SITES.new()
-		landmarks.setup(self)
+	landmarks = SITES.new()
+	landmarks.setup(self)
 	if has_spring():
 		var marker:Label=labels[0]
 		marker.add_theme_color_override("font_color",Color("97fff4"))
-		if landmarks and not preload("res://scripts/settings/graphics.gd").workshop_low_flash(field.get_node_or_null("/root/GameSettings")):
+		if not preload("res://scripts/settings/graphics.gd").workshop_low_flash(field.get_node_or_null("/root/GameSettings")):
 			var drop:=marker.get_child(0) as TextureRect
 			drop.texture=SITES.ART.ingredient("dew")
 			drop.pivot_offset=Vector2(10,10)
@@ -279,7 +278,7 @@ func _physics_process(_delta: float) -> void:
 		marker.visible = here.distance_to(at) < 400.0
 		if marker.visible:
 			var material: String = material_ids[i]
-			marker.text = ("" if landmarks else "◇ ") + String(LANDMARKS[material])
+			marker.text = String(LANDMARKS[material])
 			if near:
 				marker.text = "[%s] 采集 %s · %s（%s）" % [BINDINGS.label("interact"), LANDMARKS[material], MATERIALS.name_of(material), MATERIALS.QUALITY_NAMES[MATERIALS.quality_of(material)]]
 			if i==0 and has_spring():
@@ -288,10 +287,6 @@ func _physics_process(_delta: float) -> void:
 				marker.text="白霜矿皮  ·  驱散附近魔物 %d/%d"%[ward,WATCH_GOAL]
 			if first_trip and i==2:
 				marker.text=("[%s] "%BINDINGS.label("interact") if near else "")+CLUES[trace]
-			if landmarks:
-				continue # Place after the camera has moved for this frame.
-			var screen: Vector2 = field.hd_view.screen_at(at) if is_instance_valid(field.hd_view) else field.actors.get_global_transform_with_canvas() * at
-			marker.position = screen - Vector2(marker.size.x * 0.5,25)
 
 	_spring_hint(here)
 	if road or revisit or errand or tracking or patrol:

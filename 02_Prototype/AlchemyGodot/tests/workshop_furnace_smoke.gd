@@ -190,6 +190,8 @@ func _batch(seed_value: int, bonus: int) -> void:
 	_click(ui.get_node("%Brew"))
 	if not _check(ui.stage == "pour" and ui.kind in [1, 2, 3], "batch starts with an anomaly"):
 		return
+	var skip := ui.get_node("%Skip") as Button
+	_check(skip.get_script() == preload("res://scripts/ui/skip_button.gd") and skip.text == "Skip" and skip.tooltip_text.contains("演出"), "pour uses the shared skip button")
 	_check(ui.played == ["pharmacy_furnace_open.wav"], "accepted batch physically starts the furnace SFX once")
 	# Force coverage of each gesture after observing the actual draw.
 	if bonus:
@@ -204,6 +206,7 @@ func _batch(seed_value: int, bonus: int) -> void:
 		_click(ui.get_node("%Skip"))
 	if not _check(ui.stage == "play" and profile.snapshot() == before, "pour skips cannot spend or bypass play"):
 		return
+	_check(skip.text == "Skip" and skip.tooltip_text.contains("加成"), "play explains that skipping forfeits the bonus")
 	ui._process(0.5)
 	if bonus:
 		await _shot(["", "02-swirl", "03-twins", "04-protect"][bonus])

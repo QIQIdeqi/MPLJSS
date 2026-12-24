@@ -115,6 +115,9 @@ func select(index: int):
 	confirm.text = "带上%s    →" % DATA[index][1]
 
 func _input(event):
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and town.town_dialogue_click_guarded():
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		get_viewport().set_input_as_handled()
 		match event.keycode:

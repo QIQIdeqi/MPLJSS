@@ -3,6 +3,7 @@ extends SceneTree
 ## twice, with and without the player's spell layer. No standard profile.
 const PRACTICE := preload("res://scripts/ai_alchemy/practice.gd")
 const TRIAL := "res://scenes/ai_alchemy/trial.tscn"
+const MODE := "hd"
 const STEP := 1.0 / 60.0
 # Shape, family, motif, trail, status, primary event, phase within that event.
 const CASES := [
@@ -18,7 +19,6 @@ const CASES := [
 	["ward", "tide", "petal", "spark", "none", "zone", 0.40],
 ]
 var _folder := ""
-var _mode := "hd"
 var _errors := 0
 var _shots := 0
 
@@ -49,14 +49,9 @@ func _run() -> void:
 	if not _check(scene != null, TRIAL):
 		quit(1)
 		return
-	var direction = load("res://scripts/hd2d/art_direction.gd")
-	_mode = "hd" if direction.enabled() else "classic"
-	var args := OS.get_cmdline_user_args()
-	if "--classic-art" in args or "--hd2d-art" in args:
-		_check((_mode == "classic") == ("--classic-art" in args), "art switch")
 	for i in CASES.size():
 		await _trial(scene, i)
-	print("AI_ART_TRIAL mode=", _mode, " shots=", _shots, " failures=", _errors)
+	print("AI_ART_TRIAL mode=", MODE, " shots=", _shots, " failures=", _errors)
 	quit(int(_errors > 0 or _shots != CASES.size()))
 
 
@@ -117,11 +112,11 @@ func _trial(scene: PackedScene, i: int) -> void:
 		var changed := _changes(without, visible, anchor)
 		_check(changed >= 6, shape + " projected contact pixels " + str(changed))
 		_check(fx._world == world, shape + " projected by battle camera")
-		print("AI_ART_FRAME ", _mode, " ", shape, " at=", anchor.round(), " pixels=", changed,
+		print("AI_ART_FRAME ", MODE, " ", shape, " at=", anchor.round(), " pixels=", changed,
 				" age=", snappedf(mark.time, 0.001), " live=", fx.active_count())
 		_shots += 1
 		if not _folder.is_empty():
-			var file := "trial_%s_%02d_%s.png" % [_mode, i + 1, shape]
+			var file := "trial_%s_%02d_%s.png" % [MODE, i + 1, shape]
 			_check(visible.save_png(_folder.path_join(file)) == OK, file)
 	for j in 165:
 		field.advance_combat_skills(STEP, false)

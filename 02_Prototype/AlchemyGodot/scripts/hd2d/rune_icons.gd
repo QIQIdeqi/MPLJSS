@@ -1,6 +1,5 @@
 extends RefCounted
 
-const DIRECTION := preload("res://scripts/hd2d/art_direction.gd")
 const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
 const BOLT := "res://art/hd2d/runes/bolt.png"
 const INK := Color("#fff1cf")
@@ -96,8 +95,6 @@ static func host_texture(id: StringName, fallback: Texture2D = null) -> Texture2
 	# The independent basic attack can hold runes but has no workshop recipe.
 	if id != &"magic_bolt":
 		return SPELLS.texture(id, fallback)
-	if not DIRECTION.enabled():
-		return fallback
 	if not _bolt and ResourceLoader.exists(BOLT, "Texture2D"):
 		_bolt = load(BOLT) as Texture2D
 	return _bolt if _bolt else fallback

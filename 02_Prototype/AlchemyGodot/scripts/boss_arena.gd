@@ -1,8 +1,6 @@
 extends Node2D
 
 const CHARACTER_ART := preload("res://scripts/hd2d/character_art.gd")
-const CLASSIC_ART := preload("res://art/boss_corruption.png")
-const CLASSIC_REACTION := preload("res://art/enemies/reactions/boss.png")
 const PIXEL_SCALE := 0.88
 const FEET_OFFSET := -51
 const ATTACK := preload("res://audio/S_BossAttack.wav")
@@ -20,12 +18,6 @@ const MAX_HP := 1600.0
 const HIT_FLASH_SECONDS := 0.1
 const HIT_FLASH_TINT := Color(2.0, 0.18, 0.16, 1.0)
 const HIT_FLASH_SHADER := preload("res://shaders/monster_hit_flash_2d.gdshader")
-const VARIANT_ART := [CLASSIC_ART,
-	preload("res://art/enemies/spider.png"), preload("res://art/enemies/mushroom.png"),
-	preload("res://art/enemies/bat.png"), CLASSIC_ART]
-const VARIANT_REACTION := [CLASSIC_REACTION,
-	preload("res://art/enemies/reactions/spider.png"), preload("res://art/enemies/reactions/mushroom.png"),
-	preload("res://art/enemies/reactions/bat.png"), CLASSIC_REACTION]
 # Entry is tuned for a typical level-ten run, not scaled to the exact level
 # at runtime. More preparation/equipment therefore still pays off.
 const HEALTH := [MAX_HP, 1250.0, 1350.0, 1450.0, 1600.0]
@@ -59,12 +51,10 @@ var travel_bounds := BOUNDS
 var dying := false
 var attacks_stopped := false
 var art_motion: Tween
-var ART: Texture2D = CLASSIC_ART
-var REACTION: Texture2D = CLASSIC_REACTION
-var _pixel_cast := false
+var ART: Texture2D
+var REACTION: Texture2D
 var _idle_time := 0.0
 var _release_left := 0.0
-var art_scale := 86.0 / ART.get_height()
 var spring_charge:=false
 var mist_hunt := false
 var first_encounter := false
@@ -85,9 +75,8 @@ func setup(actors: Node2D, dash_first: bool, playable_bounds: Rect2 = BOUNDS, st
 	var battle = get_parent().get("quality_battle") if get_parent() else null
 	quality_runes = battle.runes if battle else null
 	boss_style = clampi(style, 0, 4)
-	_pixel_cast = CHARACTER_ART.enabled()
-	ART = CHARACTER_ART.boss(boss_style, VARIANT_ART[boss_style])
-	REACTION = CHARACTER_ART.boss(boss_style, VARIANT_REACTION[boss_style], true)
+	ART = CHARACTER_ART.boss(boss_style)
+	REACTION = CHARACTER_ART.boss(boss_style, true)
 	display_name = title
 	max_hp = HEALTH[boss_style]
 	travel_bounds = BOUNDS.intersection(playable_bounds)
@@ -100,8 +89,7 @@ func setup(actors: Node2D, dash_first: bool, playable_bounds: Rect2 = BOUNDS, st
 	shape.shape = circle
 	body.add_child(shape)
 	art = Sprite2D.new()
-	if _pixel_cast:
-		art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var flash_material := ShaderMaterial.new()
 	flash_material.shader = HIT_FLASH_SHADER
 	art.material = flash_material
@@ -177,14 +165,13 @@ func show_reaction_frame(row: int, column: int) -> void:
 			MANOR.LOOK.pose(art,"backlash",0.4 + column * 0.1)
 			art.scale *= 1.0 - column * 0.06
 		return
-	var full_strip := _pixel_cast or boss_style in [0, 4]
 	if art.texture != REACTION:
 		art.texture = REACTION
-		art.hframes = 5 if full_strip else 6
+		art.hframes = 5
 		art.vframes = 2
-		art.offset.y = FEET_OFFSET if _pixel_cast else (-73 if full_strip else -34)
-		art.scale = Vector2.ONE * (PIXEL_SCALE if _pixel_cast else (0.54 if full_strip else 1.35))
-	art.frame_coords = Vector2i(column if full_strip else mini(column, 1), row)
+		art.offset.y = FEET_OFFSET
+		art.scale = Vector2.ONE * PIXEL_SCALE
+	art.frame_coords = Vector2i(column, row)
 
 func restore_base_art() -> void:
 	art.modulate = Color.WHITE
@@ -192,24 +179,15 @@ func restore_base_art() -> void:
 	if manor:
 		return
 	art.texture = ART
-	if _pixel_cast:
-		art.hframes = 4
-		art.vframes = 1
-		art.offset.y = FEET_OFFSET
-		art_scale = PIXEL_SCALE
-		art.scale = Vector2.ONE * art_scale
-		_update_live_frame()
-		return
-	art.hframes = 1 if boss_style in [0, 4] else 4
-	art.vframes = 1 if boss_style in [0, 4] else 4
-	art.frame = 0
-	art.offset.y = -208 if boss_style in [0, 4] else -34
-	art_scale = 86.0 / ART.get_height() if boss_style in [0, 4] else 1.35
-	art.scale = Vector2.ONE * art_scale
+	art.hframes = 4
+	art.vframes = 1
+	art.offset.y = FEET_OFFSET
+	art.scale = Vector2.ONE * PIXEL_SCALE
+	_update_live_frame()
 
 func _update_live_frame() -> void:
 	# Hit and defeat use their own tweens. Never overwrite a reaction frame.
-	if manor or not _pixel_cast or art.texture != ART:
+	if manor or art.texture != ART:
 		return
 	if phase == Phase.DASH or _release_left > 0.0:
 		art.frame = 3
@@ -237,9 +215,8 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 		before_shots: Callable = Callable(), check_wall: Callable = Callable()) -> void:
 	if attacks_stopped or dying:
 		return
-	if _pixel_cast:
-		_idle_time = fposmod(_idle_time + delta, 10.0)
-		_release_left = maxf(0.0, _release_left - delta)
+	_idle_time = fposmod(_idle_time + delta, 10.0)
+	_release_left = maxf(0.0, _release_left - delta)
 	if preparation > 0.0:
 		preparation = maxf(0, preparation - delta)
 		_update_live_frame()
@@ -378,9 +355,8 @@ func recover() -> void:
 	locked = false
 
 func fire() -> void:
-	if _pixel_cast:
-		_release_left = 0.22
-		_update_live_frame()
+	_release_left = 0.22
+	_update_live_frame()
 	wave += 1
 	if boss_style in [0, 1]:
 		for i in 5:

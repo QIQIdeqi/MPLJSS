@@ -9,7 +9,6 @@ const CHUNK := preload("res://scripts/expedition_rebuild/terrain_chunk_v5.gd")
 const SPACE := preload("res://scripts/expedition_rebuild/grid_space.gd")
 const ROUTES := preload("res://scripts/expedition_rebuild/route_grid_v5.gd")
 const QUALITY := preload("res://scripts/settings/quality_profile.gd")
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const EAST := Vector2i(1,0)
 const FIXED_SEED := 26
 const SPEED := 4.0
@@ -65,7 +64,7 @@ func _run() -> void:
 	for i in 60:
 		_advance(route[0])
 		await process_frame
-	print("MOTION_DEVICE ", RenderingServer.get_video_adapter_name(), " ",root.size, " HD=", ART.enabled(),
+	print("MOTION_DEVICE ", RenderingServer.get_video_adapter_name(), " ",root.size,
 			" tier=",q," seed=",FIXED_SEED," cells=",route.size()," capture=",not destination.is_empty(),
 			" surface=",world.get_viewport().size)
 	await _travel(route,"east")
@@ -73,8 +72,7 @@ func _run() -> void:
 	await _travel(route,"west")
 	_check(enter == 2 and leave > 0, "real seam crossings and neighbour retirement")
 	_check(stages > 0, "seeded scenery mounted incrementally")
-	if ART.enabled():
-		_check(cuts > 0 and restored == cuts, "all obstructing groups recover on return")
+	_check(cuts > 0 and restored == cuts, "all obstructing groups recover on return")
 	_check(field._chunk_art.has(Vector2i.ZERO) and field.lab_can_walk(field.player.position,8), "original ground on return")
 	print("MOTION_END failures=",failures," crossings=",enter," retired=",leave," mounting_frames=",stages,
 			" cuts=",cuts," recovered=",restored," peak_chunks=",peak_chunks)
@@ -130,8 +128,6 @@ func _advance(spot: Vector2) -> void:
 	field.hd_view._process(DELTA)
 	for art: Node3D in field._chunk_art.values():
 		art._process(DELTA)
-		if not ART.enabled():
-			continue
 		for group in art.projection.mesh_groups:
 			var handle: int = group.get_instance_id()
 			if group.group_fade.coverage < .98:

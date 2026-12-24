@@ -1,7 +1,6 @@
 extends RefCounted
 ## Reuse the exact frame, texture, tint and world transform supplied by the
 ## existing PixelFX players. No parallel timer or replay of the source event.
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const QUALITY := preload("res://scripts/settings/quality_profile.gd")
 const INK := preload("res://shaders/hd2d/combat_atlas.gdshader")
 const MAX_MATERIALS := 256
@@ -17,8 +16,6 @@ static func clear() -> void:
 
 
 static func dress(sprite: Sprite3D, grid_override := Vector2i.ZERO) -> void:
-	if not ART.enabled():
-		return
 	var source := sprite.texture
 	# AtlasTexture can supply a second crop or a margin. Keep its native UV
 	# handling, and never replace an authored water, glint or mask material.

@@ -2,7 +2,6 @@ extends SceneTree
 ## Level-one expedition presentation. No profile writes. HD_FRAMES collects
 ## unedited frames with the production HUD. The two-site overlap is synthetic.
 const VIEW := preload("res://scripts/hd_battle_view.gd")
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const GATHER := preload("res://scripts/alchemy/quality_gathering.gd")
 const STEP := 1.0 / 60
 var field
@@ -13,7 +12,6 @@ var checks := 0
 var folder := ""
 var seen := {}
 var shots := 0
-var hd := false
 
 
 func _initialize() -> void:
@@ -32,7 +30,6 @@ func _run() -> void:
 	if "--migration-test" not in OS.get_cmdline_user_args():
 		quit(2)
 		return
-	hd = ART.enabled()
 	if DisplayServer.get_name() != "headless":
 		folder = OS.get_environment("HD_FRAMES").replace("\\","/")
 		if not folder.is_empty() and (not folder.is_absolute_path() or DirAccess.make_dir_recursive_absolute(folder)!=OK):
@@ -47,7 +44,7 @@ func _run() -> void:
 	while Time.get_ticks_msec()<stop:
 		OS.delay_msec(4)
 		await process_frame
-	print("GATHERING hd=",hd," variants=",seen.size()," checks=",checks," shots=",shots," failures=",failures)
+	print("GATHERING variants=",seen.size()," checks=",checks," shots=",shots," failures=",failures)
 	quit(int(failures>0))
 
 
@@ -70,7 +67,7 @@ func _sample(id: String) -> void:
 	field.process_mode = Node.PROCESS_MODE_DISABLED
 	await process_frame
 	_check(field.startup_complete and field.level==1 and gather!=null, id+" stage")
-	_check(is_instance_valid(gather.landmarks)==hd, id+" art switch")
+	_check(is_instance_valid(gather.landmarks), id+" landmarks installed")
 	var origin: Vector2 = field.player.position
 	field.player.locked = false
 	for i in 25:
@@ -87,11 +84,10 @@ func _sample(id: String) -> void:
 		await process_frame
 	for i in 2:
 		_check(gather.labels[i].visible and not gather.labels[i].text.contains("采集"), id+" far")
-		if hd:
-			var model: MeshInstance3D = gather.landmarks.pieces[i]
-			_check(model.visible and model.get_meta("voxel_id")=="regions/site_"+gather.material_ids[i],id+" mesh")
-			_check(model.position.is_equal_approx(world.surface_at(gather.sites[i].position)),id+" height")
-			_check(model.get_child_count()==0,id+" decorative")
+		var model: MeshInstance3D = gather.landmarks.pieces[i]
+		_check(model.visible and model.get_meta("voxel_id")=="regions/site_"+gather.material_ids[i],id+" mesh")
+		_check(model.position.is_equal_approx(world.surface_at(gather.sites[i].position)),id+" height")
+		_check(model.get_child_count()==0,id+" decorative")
 	_check(stable==gather.snapshot(),id+" presentation leaves sites unchanged")
 	await _shot(id+"-pair")
 	for angle in 3:
@@ -104,13 +100,12 @@ func _sample(id: String) -> void:
 			gather.sites[1].position = origin + point*62.5
 			_place()
 			_check(gather.labels[0].text.contains("采集") and not gather.labels[1].text.contains("采集"),id+" reach")
-			if hd:
-				var a: Rect2 = gather.labels[0].get_rect()
-				var b: Rect2 = gather.labels[1].get_rect()
-				var safe := Rect2(field.project_dash_stamina_anchor()-Vector2(42,66),Vector2(84,96))
-				_check(not a.intersects(b),id+" near names intersect")
-				_check(not a.intersects(safe) and not b.intersects(safe),id+" hero or meter covered")
-				_check(gather.layer.get_rect().encloses(a) and gather.layer.get_rect().encloses(b), id+" canvas")
+			var a: Rect2 = gather.labels[0].get_rect()
+			var b: Rect2 = gather.labels[1].get_rect()
+			var safe := Rect2(field.project_dash_stamina_anchor()-Vector2(42,66),Vector2(84,96))
+			_check(not a.intersects(b),id+" near names intersect")
+			_check(not a.intersects(safe) and not b.intersects(safe),id+" hero or meter covered")
+			_check(gather.layer.get_rect().encloses(a) and gather.layer.get_rect().encloses(b), id+" canvas")
 	gather.sites[0].position = origin+Vector2(60,0)
 	gather.sites[1].position = origin+Vector2(132,14)
 	_place()
@@ -124,19 +119,16 @@ func _sample(id: String) -> void:
 	gather._input(key)
 	_check(gather.sites[0].harvested and not gather.labels[0].visible, id+" harvested")
 	_check(field.material_drops.size()==drops+1 and field.material_drops[-1].material_id==gather.material_ids[0],id+" one reward")
-	if hd:
-		_check(not is_instance_valid(gather.landmarks.pieces[0]),id+" remove mesh")
+	_check(not is_instance_valid(gather.landmarks.pieces[0]),id+" remove mesh")
 	gather.sites[1].position = origin+Vector2(400,0)
 	_place()
 	_check(not gather.labels[1].visible,id+" name range")
 	gather.sites[1].position = origin+Vector2(700,0)
 	_place()
-	if hd:
-		_check(not gather.landmarks.pieces[1].visible, id+" distant site")
+	_check(not gather.landmarks.pieces[1].visible, id+" distant site")
 	gather.sites[1].position = origin+Vector2(-135,20)
 	_place()
-	if hd:
-		_check(gather.landmarks.pieces[1].visible and gather.landmarks.pieces[1].position.is_equal_approx(world.surface_at(gather.sites[1].position)),id+" return")
+	_check(gather.landmarks.pieces[1].visible and gather.landmarks.pieces[1].position.is_equal_approx(world.surface_at(gather.sites[1].position)),id+" return")
 	field.player.locked = true
 	_place()
 	_check(not gather.layer.visible,id+" no hint when locked")
@@ -150,8 +142,7 @@ func _sample(id: String) -> void:
 
 func _place() -> void:
 	gather._physics_process(STEP)
-	if hd:
-		gather.landmarks._process(STEP)
+	gather.landmarks._process(STEP)
 
 
 func _shot(tag: String) -> void:

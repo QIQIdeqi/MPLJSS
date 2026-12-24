@@ -5,7 +5,6 @@ const ENEMY := preload("res://scripts/field_enemy.gd")
 const CHUNK := preload("res://scripts/expedition_rebuild/terrain_chunk_v5.gd")
 const HEALTH := preload("res://ui/story_ui/player_health_hud.gd")
 const VIEW := preload("res://scripts/hd_battle_view.gd")
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const DT := 1.0 / 60.0
 var checks := 0
 var failures := 0
@@ -46,8 +45,7 @@ func capture(tag: String) -> void:
 	if frames.is_empty():
 		return
 	await RenderingServer.frame_post_draw
-	var mode := "hd" if ART.enabled() else "classic"
-	var file := frames.path_join("timed-calf-%s-%s.png" % [mode, tag])
+	var file := frames.path_join("timed-calf-hd-%s.png" % tag)
 	check(root.get_texture().get_image().save_png(file) == OK, "saved " + file)
 
 func verify_gauge(field) -> void:

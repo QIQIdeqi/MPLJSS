@@ -4,11 +4,6 @@ extends Node3D
 const SCENERY_PROJECTION := preload("res://scripts/projected_scenery/world_projection.gd")
 const GRASS := preload("res://art/grass.png")
 const OAK := preload("res://art/oak.png")
-const BUSH := preload("res://art/bush.png")
-const BANK_ROCKS := preload("res://art/village_hd/BankRocks.png")
-const FENCE := preload("res://art/fence.png")
-const CRATES := preload("res://art/crates.png")
-const GROUND_SHADER := preload("res://shaders/hd_battle_ground.gdshader")
 const PROP_SHADER := preload("res://shaders/hd_battle_prop.gdshader")
 const PIXELS_PER_UNIT := 100.0
 const GrassField := preload("res://scripts/interactive_grass_field.gd")
@@ -17,7 +12,6 @@ const GrassSettings := preload("res://levels/grass_settings.gd")
 const BACKDROP_EXTENT := 33.0
 const BACKDROP_STEP := 0.8
 const Stream := preload("res://scripts/infinite_field_layout.gd")
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const CATALOG := preload("res://scripts/hd2d/regions/catalog.gd")
 const PROPS := preload("res://scripts/hd2d/regions/props.gd")
 const RELIEF := preload("res://scripts/hd2d/regions/relief.gd")
@@ -46,7 +40,6 @@ var ground_chunk_rect := Rect2i()
 var ground_chunks: Dictionary[Vector2i, Array] = {}
 var practice := false
 var objective_prop: Node3D
-var _voxel_backdrop := false
 
 func rebuild(tiles: Array, props: Array, bounds: Rect2, seed_value := 0, playable_bounds := Rect2()) -> void:
 	streaming = false
@@ -139,7 +132,7 @@ func update_camera_ground(camera: Camera3D, stream: Stream) -> void:
 		plane.size = Vector2.ONE * (CAMERA_MAX_FAR * 5.0)
 		streamed_ground.mesh = plane
 		var material := ShaderMaterial.new()
-		material.shader = FIELD_SHADER if ART.enabled() else GROUND_SHADER
+		material.shader = FIELD_SHADER
 		material.set_shader_parameter("ground_noise_scale", ground_noise_scale)
 		material.set_shader_parameter("camera_detail_depth", GROUND_DETAIL_DEPTH)
 		streamed_ground.material_override = material
@@ -174,12 +167,10 @@ func _add_grass(parent: Node3D, tiles: Array, bounds: Rect2, extent: Rect2, seed
 	var grass := GrassField.new()
 	grass.name = "InteractiveGrass"
 	parent.add_child(grass)
-	var sample := LevelLayout.grass_height_at.bind(tiles, bounds)
-	if ART.enabled():
-		var stone := int(CATALOG.theme_for(grass_settings).surface) >= 2
-		sample = _meadow_height.bind(tiles, bounds, stone, not streaming and not practice)
-		if practice:
-			sample = _practice_height.bind(bounds.get_center() / PIXELS_PER_UNIT, sample)
+	var stone := int(CATALOG.theme_for(grass_settings).surface) >= 2
+	var sample := _meadow_height.bind(tiles, bounds, stone, not streaming and not practice)
+	if practice:
+		sample = _practice_height.bind(bounds.get_center() / PIXELS_PER_UNIT, sample)
 	grass.configure(Rect2(extent.position / PIXELS_PER_UNIT, extent.size / PIXELS_PER_UNIT),
 		sample, seed_value, grass_settings.grass_density, grass_settings.grass_height)
 	grass_fields.append(grass)
@@ -255,33 +246,27 @@ func set_snow_cover(amount: float) -> void:
 
 func _build_ground(tiles: Array, bounds: Rect2, seed_value: int) -> void:
 	var material := ShaderMaterial.new()
-	material.shader = FIELD_SHADER if ART.enabled() else GROUND_SHADER
+	material.shader = FIELD_SHADER
 	material.set_shader_parameter("ground_noise_scale", ground_noise_scale)
 	_set_ground_surface(material, tiles, bounds)
 	_track_snow(material)
 	var field := Rect2(bounds.position / PIXELS_PER_UNIT, bounds.size / PIXELS_PER_UNIT)
 	var ground := MeshInstance3D.new()
 	ground.name = "BattleGround"
-	if backdrop_mesh == null or backdrop_bounds != field or _voxel_backdrop != ART.enabled():
-		_voxel_backdrop = ART.enabled()
-		backdrop_mesh = RELIEF.arena(field, BACKDROP_EXTENT, BACKDROP_STEP, _mountain_height) \
-			if _voxel_backdrop else _mountain_mesh(field)
+	if backdrop_mesh == null or backdrop_bounds != field:
+		backdrop_mesh = RELIEF.arena(field, BACKDROP_EXTENT, BACKDROP_STEP, _mountain_height)
 		backdrop_bounds = field
 	ground.mesh = backdrop_mesh
 	ground.material_override = material
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	generated.add_child(ground)
-	if ART.enabled():
-		PROPS.backdrop(generated, field, CATALOG.theme_for(grass_settings),
-				RELIEF.arena_height.bind(BACKDROP_EXTENT, BACKDROP_STEP, _mountain_height), practice, seed_value)
-	else:
-		_build_backdrop_props(field)
+	PROPS.backdrop(generated, field, CATALOG.theme_for(grass_settings),
+			RELIEF.arena_height.bind(BACKDROP_EXTENT, BACKDROP_STEP, _mountain_height), practice, seed_value)
 
 func _set_ground_surface(material: ShaderMaterial, tiles: Array, bounds: Rect2) -> void:
 	var tile_size: Vector2 = tiles[0].rect.size if not tiles.is_empty() else bounds.size
 	var grid := Vector2i((bounds.size / tile_size).round())
-	var voxels := ART.enabled()
-	var lookup := Image.create_empty(grid.x, grid.y, false, Image.FORMAT_RGBAH if voxels else Image.FORMAT_RF)
+	var lookup := Image.create_empty(grid.x, grid.y, false, Image.FORMAT_RGBAH)
 	var textures: Array[Texture2D] = [GRASS]
 	for tile: Dictionary in tiles:
 		var texture: Texture2D = tile.texture
@@ -290,27 +275,23 @@ func _set_ground_surface(material: ShaderMaterial, tiles: Array, bounds: Rect2) 
 	# Keep the texture array independent of dictionary insertion / chunk visitation order.
 	textures.sort_custom(func(a: Texture2D, b: Texture2D) -> bool:
 		return a != b and (a == GRASS or (b != GRASS and a.resource_path < b.resource_path)))
-	var layer_ids: Dictionary[Texture2D, int] = {}
 	var pigments: Dictionary[Texture2D, Color] = {}
 	var custom := false
 	for i in textures.size():
-		layer_ids[textures[i]] = i
-		if voxels:
-			var dye := CATALOG.ground_weights(textures[i], i)
-			pigments[textures[i]] = dye
-			custom = custom or dye.a > 0.0
+		var dye := CATALOG.ground_weights(textures[i], i)
+		pigments[textures[i]] = dye
+		custom = custom or dye.a > 0.0
 	for tile: Dictionary in tiles:
 		var texture: Texture2D = tile.texture
 		var tile_rect: Rect2 = tile.rect
 		var cell := Vector2i(((tile_rect.position - bounds.position) / tile_size).round())
 		if cell.x >= 0 and cell.y >= 0 and cell.x < grid.x and cell.y < grid.y:
-			lookup.set_pixelv(cell, pigments[texture] if voxels else Color(float(layer_ids[texture]), 0.0, 0.0))
-	if voxels:
-		material.set_shader_parameter("region", CATALOG.theme_for(grass_settings).surface)
-		material.set_shader_parameter("practice", practice)
-		material.set_shader_parameter("arena", not streaming and not practice)
-		material.set_shader_parameter("arena_center", bounds.get_center() / PIXELS_PER_UNIT)
-	if not voxels or custom:
+			lookup.set_pixelv(cell, pigments[texture])
+	material.set_shader_parameter("region", CATALOG.theme_for(grass_settings).surface)
+	material.set_shader_parameter("practice", practice)
+	material.set_shader_parameter("arena", not streaming and not practice)
+	material.set_shader_parameter("arena_center", bounds.get_center() / PIXELS_PER_UNIT)
+	if custom:
 		var signature := ""
 		for texture in textures:
 			signature += str(texture.get_instance_id()) + ":"
@@ -327,24 +308,6 @@ func _set_ground_surface(material: ShaderMaterial, tiles: Array, bounds: Rect2) 
 	material.set_shader_parameter("tile_lookup", ImageTexture.create_from_image(lookup))
 	material.set_shader_parameter("map_origin", bounds.position / PIXELS_PER_UNIT)
 	material.set_shader_parameter("cell_size", tile_size / PIXELS_PER_UNIT)
-
-func _mountain_mesh(field: Rect2) -> ArrayMesh:
-	var area := field.grow(BACKDROP_EXTENT)
-	var columns := ceili(area.size.x / BACKDROP_STEP) + 1
-	var rows := ceili(area.size.y / BACKDROP_STEP) + 1
-	var mesh := SurfaceTool.new()
-	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for z in rows:
-		for x in columns:
-			var at := area.position + Vector2(x, z) * BACKDROP_STEP
-			mesh.add_vertex(Vector3(at.x, _mountain_height(at, field), at.y))
-	for z in rows - 1:
-		for x in columns - 1:
-			var a := z * columns + x
-			for index: int in [a, a + 1, a + columns, a + 1, a + columns + 1, a + columns]:
-				mesh.add_index(index)
-	mesh.generate_normals()
-	return mesh.commit()
 
 func _mountain_height(at: Vector2, field: Rect2) -> float:
 	var local := at - field.get_center()
@@ -364,41 +327,6 @@ func _mountain_height(at: Vector2, field: Rect2) -> float:
 	hills += 3.4 * exp(-spur.length_squared()) + 7.2 * exp(-far.length_squared())
 	return rise * (0.42 + hills + folds)
 
-func _build_backdrop_props(field: Rect2) -> void:
-	var oak_material := _prop_material(OAK)
-	var rock_material := _prop_material(BANK_ROCKS)
-	var oak_foot := _foot_offset(OAK)
-	var rock_foot := _foot_offset(BANK_ROCKS)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 84123
-	for z in 7:
-		for x in 15:
-			var at := field.get_center() + Vector2((x - 7) * 2.05, -11.8 + z * 1.7)
-			at += Vector2(rng.randf_range(-0.75, 0.75), rng.randf_range(-0.65, 0.65))
-			if field.grow(1.35).has_point(at) or rng.randf() < 0.43:
-				continue
-			_add_backdrop_prop(OAK, oak_material, oak_foot, at, field, rng.randf_range(1.0, 1.9), rng.randf() > 0.5)
-	for offset: Vector2 in [Vector2(-8.8, -0.1), Vector2(-8.3, -2.3), Vector2(-7.6, -5.1),
-			Vector2(-4.5, -5.5), Vector2(-3.2, -5.9), Vector2(-0.5, -5.1),
-			Vector2(3.1, -6.1), Vector2(4.3, -5.5), Vector2(7.9, -4.5),
-			Vector2(8.5, -2.8), Vector2(8.2, 0.0), Vector2(8.5, 2.8)]:
-		var at := field.get_center() + offset
-		_add_backdrop_prop(BANK_ROCKS, rock_material, rock_foot, at, field, rng.randf_range(0.8, 1.45), rng.randf() > 0.5)
-
-func _add_backdrop_prop(texture: Texture2D, material: ShaderMaterial, foot: float, at: Vector2,
-		field: Rect2, size: float, flipped: bool) -> void:
-	var card := Sprite3D.new()
-	card.texture = texture
-	card.offset.y = foot
-	card.pixel_size = size / texture.get_height()
-	card.flip_h = flipped
-	card.shaded = true
-	card.material_override = material
-	card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	card.position = Vector3(at.x, _mountain_height(at, field) - 0.035, at.y)
-	generated.add_child(card)
-	projected_scenery.project(card, "Backdrop", material, true, false)
-
 func _ground_image(texture: Texture2D) -> Image:
 	var image := texture.get_image()
 	if image == null or image.is_empty():
@@ -414,8 +342,7 @@ func _ground_image(texture: Texture2D) -> Image:
 	return image
 
 func _build_props(props: Array, parent: Node3D, seed_value: int, tiles: Array, ring := Vector2.INF) -> void:
-	if ART.enabled():
-		props = PROPS.field_props(parent, projected_scenery, props, CATALOG.theme_for(grass_settings), seed_value, tiles, ring)
+	props = PROPS.field_props(parent, projected_scenery, props, CATALOG.theme_for(grass_settings), seed_value, tiles, ring)
 	var foot_offsets: Dictionary[Texture2D, float] = {}
 	for source: Sprite2D in props:
 		var texture := source.texture

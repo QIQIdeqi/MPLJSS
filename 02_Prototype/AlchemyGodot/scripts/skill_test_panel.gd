@@ -81,7 +81,6 @@ var _combo_tip: Label
 var _test_condition_button: Button
 var _refresh_left := 0.0
 var _selection_style: StyleBoxFlat
-var _illustrated := SKIN.ART.enabled()
 
 
 func setup(source) -> void:
@@ -111,8 +110,8 @@ func _process(delta: float) -> void:
 
 func _build() -> void:
 	_selection_style = StyleBoxFlat.new()
-	_selection_style.bg_color = Color("#593723")
-	_selection_style.border_color = Color("#869575")
+	_selection_style.bg_color = F.COPPER
+	_selection_style.border_color = F.GOLD
 	_selection_style.set_border_width_all(1)
 	_selection_style.set_corner_radius_all(3)
 	_selection_style.content_margin_left = 5.0
@@ -123,16 +122,10 @@ func _build() -> void:
 	_panel.anchor_bottom = 1.0
 	_panel.offset_left = 16.0
 	_panel.offset_top = 16.0
-	_panel.offset_right = 360.0
+	_panel.offset_right = 428.0
 	_panel.offset_bottom = -16.0
-	if _illustrated:
-		SKIN.install(_panel)
-		SKIN.panel(_panel, 10)
-		_panel.offset_right = 428
-		_selection_style.bg_color = F.COPPER
-		_selection_style.border_color = F.GOLD
-	else:
-		_panel.add_theme_stylebox_override("panel", _panel_style())
+	SKIN.install(_panel)
+	SKIN.panel(_panel, 10)
 
 	var contents := VBoxContainer.new()
 	contents.add_theme_constant_override("separation", 9)
@@ -145,9 +138,8 @@ func _build() -> void:
 	_fold_button = _button(header, "收起", toggle_panel)
 	_fold_button.tooltip_text = "Tab 展开或收起测试面板"
 	_button(header, "返回菜单", stage.return_to_menu)
-	if _illustrated:
-		SKIN.heading(title, 20, "laurel", 25)
-		SKIN.rule(contents)
+	SKIN.heading(title, 20, "laurel", 25)
+	SKIN.rule(contents)
 
 	_body = VBoxContainer.new()
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -164,8 +156,7 @@ func _build() -> void:
 	_tabs.focus_mode = Control.FOCUS_NONE
 	_tabs.add_tab("基础技能  %d" % SKILLS.ROWS.size())
 	_tabs.add_tab("组合技  %d" % SKILLS.CHAINS.size())
-	if _illustrated:
-		SKIN.tab_bar(_tabs)
+	SKIN.tab_bar(_tabs)
 	_tabs.tab_changed.connect(_show_page)
 	_body.add_child(_tabs)
 
@@ -234,8 +225,7 @@ func _build_arena_controls() -> void:
 			var key := RUNE_CATALOG.item_key(rune.id, false, 0, "", false, grade)
 			_runes.add_item(RUNE_CATALOG.item(key).name)
 			_runes.set_item_metadata(_runes.item_count - 1, key)
-			if _illustrated:
-				_runes.set_item_icon(_runes.item_count - 1, SKIN.RUNES.texture(rune.id))
+			_runes.set_item_icon(_runes.item_count - 1, SKIN.RUNES.texture(rune.id))
 	_runes.item_selected.connect(_choose_rune)
 	options.add_child(_runes)
 	_example = _button(options, "试放示例", _try_rune)
@@ -251,10 +241,9 @@ func _build_arena_controls() -> void:
 		_dummy_options.add_item("%d 根木桩" % count, count)
 	_dummy_options.item_selected.connect(_change_dummy_count)
 	tools.add_child(_dummy_options)
-	if _illustrated:
-		for menu: OptionButton in [_runes, _family_options, _dummy_options]:
-			SKIN.menu(menu)
-			menu.add_theme_font_size_override("font_size", 15)
+	for menu: OptionButton in [_runes, _family_options, _dummy_options]:
+		SKIN.menu(menu)
+		menu.add_theme_font_size_override("font_size", 15)
 	_button(tools, "半血", stage.set_test_half_health.bind(true))
 	_button(tools, "满血", stage.set_test_half_health.bind(false))
 	_body.add_child(tools)
@@ -295,8 +284,7 @@ func _build_lists() -> void:
 		var id := StringName(skill.id)
 		var row := HBoxContainer.new()
 		_skills_page.add_child(row)
-		if _illustrated:
-			row.add_child(SKIN.badge(SKIN.SPELLS.texture(id), 28))
+		row.add_child(SKIN.badge(SKIN.SPELLS.texture(id), 28))
 		var name_button := _button(row, "", _select_skill.bind(id))
 		name_button.name = "Select_" + String(id)
 		name_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -476,8 +464,7 @@ func _button(parent: Container, caption: String, action: Callable) -> Button:
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size.y = 27.0
 	button.add_theme_font_size_override("font_size", 14)
-	if _illustrated:
-		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.text = caption
 	button.pressed.connect(action)
 	parent.add_child(button)
@@ -500,13 +487,3 @@ func _label(content: String, size: int, color := Color("#f1eadb")) -> Label:
 	label.add_theme_color_override("font_color", color)
 	label.text = content
 	return label
-
-
-func _panel_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#24150fed")
-	style.border_color = Color("#6c8068")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(7)
-	style.set_content_margin_all(12.0)
-	return style

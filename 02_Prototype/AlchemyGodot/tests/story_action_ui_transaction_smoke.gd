@@ -36,10 +36,11 @@ func _run() -> void:
 		"uid":"test_shop", "kind":"shop", "id":"fixture_shop", "on":"natural"})
 	plan.interaction_buttons.append({
 		"id":"continue_teaching", "label":"继续", "action":{"kind":"submit_task", "id":"next_class"}})
-	plan.find_npc("npc_raziel_bench")["interaction_button_ids"].append("continue_teaching")
-	plan.chapters.append({"id":"test_outbox", "steps":[
-		{"id":"next_class", "when":{"kind":"interaction", "id":"continue_teaching"}},
-	]})
+	# Place the fixture immediately after the teaching scene, before the C02 gate.
+	plan.find_npc("npc_raziel_bench")["interaction_button_ids"] = ["continue_teaching"]
+	var steps: Array = plan.chapters[0].steps
+	steps.insert(steps.find(plan.find_task("V04")) + 1,
+		{"id":"next_class", "when":{"kind":"interaction", "id":"continue_teaching"}})
 	_check(plan.validate().is_empty(), "isolated configuration validates")
 	var state := ConfigFile.new()
 	var runtime := RUNTIME.new()
@@ -71,6 +72,8 @@ func _run() -> void:
 	_check(opened, "real F opens the tutorial AVG")
 	if opened:
 		for page: int in range(field.active_dialogue.lines.size()):
+			_key(&"interact")
+			_check(field.town_page == page and not field.town_done(&"V04"), "revealing a line cannot commit the teaching scene")
 			_key(&"interact")
 	_check(field.story_quest.avg_step_done("V04") and not field.workbench_ui.visible,
 		"first input has already saved V04 and queued its presentation")

@@ -101,6 +101,18 @@ func opening_completed(data: ConfigFile) -> bool:
 func has_overlay(menu: Control) -> bool:
 	return is_instance_valid(menu.prologue) and menu.prologue.visible
 
+func read_illustration(overlay: Control, index: int) -> void:
+	var player: Control = overlay.player
+	var page: Resource = overlay.book.pages[index]
+	check(player.index == index and player.phase == "enter", "illustration %d begins its own entrance" % (index + 1))
+	overlay.next_page()
+	check(player.phase == "hold" and player.text_current.text == page.text and player.text_current.visible_characters == -1, "first click completes only the first sentence")
+	for cue: String in page.subtitle_cues:
+		overlay.next_page()
+		check(player.index == index and player.phase == "hold" and player.text_current.text == cue and player.text_current.visible_characters == 0, "second click begins the next sentence on the same picture")
+		overlay.next_page()
+		check(player.text_current.text == cue and player.text_current.visible_characters == -1, "click completes the current sentence without advancing")
+
 func has_error(menu: Control) -> bool:
 	if is_instance_valid(menu.message) and menu.message.visible and not menu.message.text.is_empty():
 		return true
@@ -144,33 +156,23 @@ func run_checks() -> void:
 		return
 	check(menu.village_entries == 0 and menu.prologue.player.index == 0, "first launch shows the first illustration before entering village")
 	var opening_text: Label = menu.prologue.player.text_current
-	var outline: Color = opening_text.get_theme_color("font_outline_color")
-	var shadow: Color = opening_text.get_theme_color("font_shadow_color")
-	if preload("res://scripts/hd2d/art_direction.gd").enabled():
-		var vellum := Color("#fff3db")
-		check(outline == Color(vellum, 0.76) and shadow == Color(vellum, 0.28)
-				and opening_text.has_node("InkReserve") and opening_text.get_node("InkReserve").visible,
-				"HD opening uses warm paper edging and a local reserve behind the dark caption")
-	else:
-		check(outline == Color(Color.WHITE, 0.86) and shadow.r == 1.0 and shadow.g == 1.0 and shadow.b == 1.0, "actual opening overlay applies the white outline and shadow to its dark caption")
+	check(opening_text.text == "很久很久以前，在一片连月亮都会迷路的森林里，\n住着一位强大的炼金魔女。", "the actual menu opens The Ultimate Elixir")
+	check(opening_text.get_theme_color("font_color") == menu.prologue.book.pages[0].text_color and opening_text.get_theme_color("font_outline_color").get_luminance() < 0.1, "the actual opening uses light lettering over a dark outline")
+	check(not opening_text.has_node("InkReserve") and not menu.prologue.player.has_node("SlideCanvas/BookBinding"), "the opening keeps its own artwork in both graphics modes")
 	check(opening_text.get_theme_stylebox("normal").bg_color.a == 0.0, "actual opening overlay leaves the caption without a box")
-	for path: String in ["Controls", "Caption", "CaptionBacking", "ControlBacking", "Controls/Hint", "Controls/Skip", "Controls/Next"]:
-		check(not menu.prologue.get_node(path).is_visible_in_tree(), "pure playback hides non-content UI: " + path)
+	for path: String in ["Caption", "CaptionBacking", "ControlBacking", "Controls/Hint", "Controls/Previous", "Controls/Next", "Controls/Back"]:
+		check(not menu.prologue.has_node(path), "manual page controls removed: " + path)
+	check(not menu.prologue.get_node("Controls/Skip").is_visible_in_tree() and menu.prologue.get_node("QuickSkip").is_visible_in_tree(), "only the top-right skip shortcut is visible")
 	check(not menu.prologue.get_node("Error").visible, "normal playback has no error or instruction overlay")
 	var data := read_save(pending_path)
 	check(int(data.get_value("village", "coins", -1)) == 0 and not opening_completed(data), "brand new profile records zero coins and an unfinished prologue")
+	check(data.get_value("entry", "guided_start", false) and not data.has_section_key("entry", "last_id"), "New Game starts with a pending guided departure")
 	check(data.has_section_key(STORY_QUEST.SAVE_SECTION, STORY_QUEST.STATE_KEY) and not data.has_section_key("story", "prologue_completed"), "new save initializes only the canonical workbench story state")
+	read_illustration(menu.prologue, 0)
 	menu.prologue.next_page()
-	check(menu.prologue.player.index == 0 and not menu.prologue.player.is_transitioning, "first next-page action completes the initial entry only")
-	menu.prologue.next_page()
-	check(menu.prologue.player.index == 0 and menu.prologue.player.phase == "exit", "second next action begins exit without consuming next entry")
-	menu.prologue.next_page()
-	check(menu.prologue.player.index == 1 and menu.prologue.player.phase == "enter", "third rapid action enters the next page without completing it")
-	menu.prologue.previous_page()
-	check(menu.prologue.player.index == 0, "previous-page action returns the shared player to the first illustration")
-	menu.prologue.next_page()
-	menu.prologue.next_page()
-	menu.prologue.next_page()
+	check(menu.prologue.player.index == 0 and menu.prologue.player.phase == "exit", "all three sentences precede the turn")
+	menu.prologue.player._process(menu.prologue.book.pages[0].exit_duration)
+	check(menu.prologue.player.index == 1 and menu.prologue.player.phase == "enter", "automatic turn leads into illustration two")
 	var overlay_id: int = menu.prologue.get_instance_id()
 	var pending_hash := FileAccess.get_sha256(pending_path)
 	menu.start_new()
@@ -219,6 +221,7 @@ func run_checks() -> void:
 	data = read_save(old_path)
 	check(int(data.get_value("village", "coins", 0)) == 73 and int(data.get_value("material_inventory", "dew", 0)) == 7 and int(data.get_value("ability_inventory", "burst", 0)) == 3, "legacy continue keeps coins, materials and abilities")
 	check(FileAccess.get_sha256(old_path) == old_hash, "fresh story Continue does not immediately rewrite the profile")
+	check(not data.has_section_key("entry", "guided_start"), "continuing an old profile does not opt in to guided spawns")
 	if has_overlay(menu):
 		menu.prologue.finish_prologue()
 	data = read_save(old_path)
@@ -360,16 +363,12 @@ func run_checks() -> void:
 		var player: Control = overlay.player
 		var last_index: int = overlay.book.pages.size() - 1
 		player.play(overlay.book, last_index - 1)
+		read_illustration(overlay, last_index - 1)
+		check(player.text_current.text == "于是，一辆辆装满秘药的马车\n从宫殿驶向了王都的每一个角落。", "the penultimate picture ends with delivery of the elixir")
 		player.advance()
-		player.advance()
-		check(player.index == last_index - 1 and player.text_current.text == "妈妈？", "the original page eleven final question is unchanged")
-		player.advance()
-		player.advance()
-		check(player.index == last_index and player.phase == "enter", "page eleven leads into the new illustration rather than ending the book")
-		player.advance()
-		check(player.index == last_index and player.phase == "hold" and player.text_current.text == "把线索都翻出来！", "last-page %s shows the captain's first order" % route)
-		player.advance()
-		check(player.index == last_index and player.phase == "hold" and player.text_current.text == "魔女格蕾丝在哪？", "last-page caption is not skipped on manual advance")
+		player._process(overlay.book.pages[last_index - 1].exit_duration)
+		read_illustration(overlay, last_index)
+		check(player.index == last_index and player.phase == "hold" and player.text_current.text == "王都也恢复了往日的繁华。", "last-page caption is not skipped on manual advance")
 		player.advance()
 		check(player.index == last_index and player.phase == "exit", "last-page %s requires a distinct exit before completion" % route)
 		if route == "root_click":

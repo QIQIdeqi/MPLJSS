@@ -106,10 +106,10 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	proof = "--tour-proof" in args
 	out = OS.get_environment("HD_FILM").replace("\\","/")
-	if not ("--migration-test" in args and "--hd2d-art" in args and out.is_absolute_path()) \
+	if not ("--migration-test" in args and out.is_absolute_path()) \
 			or DisplayServer.get_name() == "headless" or DirAccess.dir_exists_absolute(out) \
 			or DirAccess.make_dir_recursive_absolute(out) != OK:
-		push_error("Tour requires a renderer, an unused absolute HD_FILM folder and -- --migration-test --hd2d-art")
+		push_error("Tour requires a renderer, an unused absolute HD_FILM folder and -- --migration-test")
 		quit(2)
 		return
 	seed(8831)

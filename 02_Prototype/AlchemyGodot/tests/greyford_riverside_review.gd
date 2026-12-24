@@ -1,6 +1,6 @@
 extends SceneTree
 ## Use outside a fresh PCK or against the source. Also usable unchanged on 2972171.
-## HD_FRAMES=<absolute> godot --fixed-fps 15 --script res://tests/greyford_riverside_review.gd -- --migration-test --hd2d-art
+## HD_FRAMES=<absolute> godot --fixed-fps 15 --script res://tests/greyford_riverside_review.gd -- --migration-test
 
 const STOPS := {
 	"01-arrival": Vector2(-7.4017, -0.9972),
@@ -72,7 +72,7 @@ func run() -> void:
 	await process_frame
 	menu.get_node("Actions/Start").pressed.emit()
 	await process_frame
-	menu.prologue.get_node("Controls/Skip").pressed.emit()
+	menu.prologue.get_node("QuickSkip").pressed.emit()
 	menu.prologue.get_node("Modal/Confirm/Accept").pressed.emit()
 	var deadline := Time.get_ticks_msec() + 120000
 	while Time.get_ticks_msec() < deadline:

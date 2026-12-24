@@ -1,6 +1,6 @@
 extends RefCounted
 ## A presentation layer over the existing TalentTreeUI controls. The service
-## owns prices, route selection and purchase confirmation in both art sets.
+## owns prices, route selection and purchase confirmation.
 const F := preload("res://scripts/hd2d/folio.gd")
 const TRIM := preload("res://scripts/hd2d/alchemy_art.gd")
 const DIAL := preload("res://scripts/hd2d/talents/astrolabe.gd")

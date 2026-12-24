@@ -23,12 +23,15 @@ func run() -> void:
 	var player: Control = overlay.player
 	var completions := [0]
 	overlay.completed.connect(func() -> void: completions[0] += 1)
-	expect(not overlay.get_node("QuickSkip").visible and not overlay.get_node("Modal").visible, "HUD starts hidden")
+	expect(overlay.get_node("QuickSkip").visible and not overlay.get_node("Modal").visible, "opening offers skip without a modal")
 	player.set_process(false)
 	for phase: String in ["enter", "hold", "exit"]:
 		player.play(overlay.book, 2)
-		if phase != "enter": player.advance()
-		if phase == "exit": player.advance()
+		if phase != "enter":
+			player._process(player.entrance_duration + 0.1)
+		if phase == "exit":
+			player._process(overlay.book.pages[2].hold_seconds)
+		expect(player.phase == phase, "reached the requested phase before pausing: " + phase)
 		var before: float = player.timeline_time
 		key(overlay, KEY_ESCAPE)
 		expect(overlay.modal == "pause" and not player.is_processing() and not player.input_enabled, "Escape freezes " + phase)
@@ -95,6 +98,12 @@ func run() -> void:
 	overlay.finish_prologue()
 	expect(completions[0] == 1 and player.book_black.modulate.a == 1.0, "confirmed skip emits completion once from black")
 	overlay.queue_free()
+	await process_frame
+	var legacy: Control = SCENE.instantiate()
+	legacy.book = load("res://picture_books/demo/sample.tres")
+	root.add_child(legacy)
+	expect(not legacy.get_node("QuickSkip").visible and not legacy.get_node("Modal").visible, "legacy books still start without controls")
+	legacy.queue_free()
 	await process_frame
 	if failures == 0:
 		print("PROLOGUE_PAUSE_PASS checks=%d enter_hold_exit resume restart confirm cancel hud removed_shortcuts" % checks)

@@ -1,283 +1,154 @@
 {
   "story_plan": "res://stories/town_quest_plan.tres",
   "story_book_id": "P00",
-  "storyboard": "00_Doc/文案/序章绘本/storyboard/P00_十二画.md",
-  "art_format": "1920×1080 lossless WebP; exported from generated PNG masters with center crop and Lanczos resize",
-  "reading_hold_total_seconds": 77.8,
-  "playback_total_seconds": 102.39,
+  "storyboard": "00_Doc/文案/序章绘本/storyboard/P00_终极秘药.md",
+  "art_format": "终极秘药 · 角色修订版，原画 PNG，无字幕",
   "blank_paper": "paper/blank-paper.png",
   "pages": [
     {
       "page": 1,
-      "title": "安稳的土地",
+      "title": "炼金魔女",
       "captions": [
-        "很久很久以前，人们在这片土地上过着安稳的日子。"
+        "很久很久以前，在一片连月亮都会迷路的森林里，\n住着一位强大的炼金魔女。",
+        "有一天，她炼出了一种神奇的灵药，\n世人称它为「终极秘药」。",
+        "据说，谁喝下它，谁就能忘却一切痛苦，\n永远快乐地生活下去。"
       ],
-      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-01.png",
-      "runtime": "art/p00-01.webp",
-      "source_sha256": "3db392ce157b1ebbfa038b73f8cb98e3791ce702a500db39935ba5662a0ced50",
-      "runtime_sha256": "0c1c18d627fe75c5590bd7d5222f0137acbf4af50044791be2cd4ee58fc2498c",
-      "entrance_seconds": 1.57,
-      "hold_seconds": 5.2,
-      "subtitle_offsets_from_hold_start": [],
-      "exit_seconds": 0.85,
-      "source_size_px": [
-        1672,
-        941
-      ],
-      "art_revision": "2026-12-05-review",
-      "palette_source_white": 0.92
+      "source": "原画/01-炼金魔女.png",
+      "runtime": "art/elixir-01.png",
+      "runtime_sha256": "24b46b9414ac7aea0537d0fcb72151b0769c05ab87968f76cfcf1fc02624111d"
     },
     {
       "page": 2,
-      "title": "妈妈的笑",
+      "title": "钟楼里的炼金术士",
       "captions": [
-        "那时，我最先记住的是妈妈的笑。"
+        "而在森林以北的遥远之地，有一座十分繁华的王都。",
+        "王都的中央有一座高高的钟楼。",
+        "钟楼里住着一位年轻的炼金术士。",
+        "年轻的炼金术士酷爱钻研炼金术，暗暗发誓，\n一定要炼出能让所有人都幸福快乐的药剂。"
       ],
-      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-02.png",
-      "runtime": "art/p00-02.webp",
-      "source_sha256": "3f24b412b3e2790b331996e2567b62a86b6f24b8807363b39114ed4302311de8",
-      "runtime_sha256": "ec252fc79e1e24ea30ab44261671951aa1df19d5cc5ec4fb04169a9cf39bff4c",
-      "entrance_seconds": 1.27,
-      "hold_seconds": 4.6,
-      "subtitle_offsets_from_hold_start": [],
-      "exit_seconds": 0.65,
-      "source_size_px": [
-        1672,
-        941
-      ],
-      "art_revision": "2026-12-05-review-2",
-      "palette_source_white": 0.895
+      "source": "原画/02-钟楼里的炼金术士.png",
+      "runtime": "art/elixir-02.png",
+      "runtime_sha256": "d25b59f9cf3f319e3e9b2df9cb3aca4fc35cd6182d6e4b9fbac5c39784239021"
     },
     {
       "page": 3,
-      "title": "药屋来客",
+      "title": "瘟疫",
       "captions": [
-        "妈妈会照顾生病的邻居，用草药让他们好起来。"
+        "不久后，王都突然爆发了瘟疫。",
+        "药铺门前排起了长长的队伍。",
+        "可人们试遍了各种方法，\n药物也只能延缓病情，无法根治瘟疫。",
+        "王都的居民终日郁郁寡欢，\n王都也失去了往日的繁华。"
       ],
-      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-03.png",
-      "runtime": "art/p00-03.webp",
-      "source_sha256": "7236284ec5189deb2a9bad0d28782f7d5270218a970d6a31679d2cb2a2757c1e",
-      "runtime_sha256": "ec574778070b3d93e16643a8b8db7b69ee48579fe6f41217db5c78bcd09c5517",
-      "entrance_seconds": 1.27,
-      "hold_seconds": 5.1,
-      "subtitle_offsets_from_hold_start": [],
-      "exit_seconds": 0.65,
-      "source_size_px": [
-        1672,
-        941
-      ],
-      "art_revision": "2026-12-05-review-2",
-      "palette_source_white": 0.898
+      "source": "原画/03-瘟疫.png",
+      "runtime": "art/elixir-03.png",
+      "runtime_sha256": "df5ee290a26a07b0faf8a9edc081aa6da9da12dd13d2a5aa9bfc7be939b9f435"
     },
     {
       "page": 4,
-      "title": "配药失败",
+      "title": "国王的委托",
       "captions": [
-        "我要成为妈妈那样的人！但是照猫画虎还是搞砸了。"
+        "国王不知从哪儿听说了炼金魔女的秘药。",
+        "于是，他召见了住在钟楼里的炼金术士。",
+        "炼金术士来到王宫，跪拜在国王面前。",
+        "「我听说南边的森林里，住着一位炼金魔女。」",
+        "「她炼制出了一种名为『终极秘药』的神奇药剂。」",
+        "「这种药剂可以治愈一切疾病，\n还能让人忘却痛苦。」",
+        "「年轻的炼金术士，你可愿前去向魔女求助，\n让王都重现往日的繁华？」",
+        "「遵命，陛下。为了百姓，我义不容辞。」"
       ],
-      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-04.png",
-      "runtime": "art/p00-04.webp",
-      "source_sha256": "870a62d43d442407772952ec1ab88dfd4ecf78a7a5822852fb76714266b32e3a",
-      "runtime_sha256": "d6817fbfcf271a782c9a41c779ecb5957a10b469e50668fcabf359f7258f0a80",
-      "entrance_seconds": 1.27,
-      "hold_seconds": 5.7,
-      "subtitle_offsets_from_hold_start": [],
-      "exit_seconds": 0.65,
-      "source_size_px": [
-        1672,
-        941
+      "source": "原画/04-国王的委托.png",
+      "runtime": "art/elixir-04.png",
+      "runtime_sha256": "5927201eec3a5c99286a125a2038d34f396fdc20846537f7a6af93ec53e2ed9a"
+    },
+    {
+      "page": 4,
+      "title": "向南出发",
+      "captions": [
+        "于是，炼金术士踏上了寻找魔女的旅途。",
+        "年轻的炼金术士朝着南方的森林出发了。",
+        "白天，他向过路的旅人问路。",
+        "夜晚，他向天上的星星问路。",
+        "他翻过了七座山，渡过了七条河，\n又在森林里向同一棵老橡树问了七回路。"
       ],
-      "art_revision": "2026-12-05-review-2",
-      "palette_source_white": 0.883
+      "source": "原画/04续-向南出发.png",
+      "runtime": "art/elixir-05.png",
+      "runtime_sha256": "1d56c5d4ebb78d5e936066fc2145b2b224438ebc95d16288eef9ceb55c581572"
     },
     {
       "page": 5,
-      "title": "先看叶子",
+      "title": "老橡树",
       "captions": [
-        "妈妈教我辨识草药，先看叶子再看根茎。"
+        "第八回，老橡树终于叹了口气，往旁边挪了一步。",
+        "树后正是魔女的小屋。\n此时，魔女就坐在小屋旁，捧着一本很厚很厚的书。"
       ],
-      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-05.png",
-      "runtime": "art/p00-05.webp",
-      "source_sha256": "76fd0a790850511702ee22844a8924409dbb4adbcd1a0b2cc4d1bf93a2fad12b",
-      "runtime_sha256": "7478d3dcba079c52b1ff107cc3e72d6bd77eb56d6b0c0a0d22bc84ed4bb6df69",
-      "entrance_seconds": 1.27,
-      "hold_seconds": 5.1,
-      "subtitle_offsets_from_hold_start": [],
-      "exit_seconds": 0.65,
-      "source_size_px": [
-        1672,
-        941
+      "source": "原画/05前-老橡树.png",
+      "runtime": "art/elixir-06.png",
+      "runtime_sha256": "ae23bc81c5176ef21b5152e3451c1851a231aef34af1ad78d27706d5d6848ced"
+    },
+    {
+      "page": 5,
+      "title": "魔女的赠礼",
+      "captions": [
+        "「伟大的魔女，您愿意把秘药的配方赐给我吗？」",
+        "魔女似乎很喜欢‘伟大’这个词，\n所以高兴的问年轻的炼金术士：",
+        "「哦？你为什么想要这张配方呢？」",
+        "「王都的百姓饱受病痛折磨，\n我想用这剂药救救他们。」",
+        "「你真是个好心人。这张配方就给你吧。」",
+        "魔女从膝头那本厚厚的书里，抽出了一张薄薄的纸。",
+        "一阵风吹过，后面的书页又哗啦啦地翻了好久。",
+        "「不过，炼制秘药需要用到一种十分稀有的材料\n——贤者之石。」",
+        "「那么，在哪儿才能找到这块石头呢？」",
+        "「配方上也写着呢，你回去自己研究吧。」"
       ],
-      "palette_source_white": 0.932,
-      "palette_accent_rect": [
-        0.528,
-        0.465,
-        0.151,
-        0.157
-      ]
+      "source": "原画/05-魔女的赠礼.png",
+      "runtime": "art/elixir-07.png",
+      "runtime_sha256": "bafec6a8941d40137d16e4c7f7763ba14de6d1e23cba1412ba7177d1b3c4c1f7"
     },
     {
       "page": 6,
-      "title": "远方坏消息",
+      "title": "初雪之夜",
       "captions": [
-        "后来，远方传来了坏消息。人们说，是巫术打破了这片土地的平衡。"
+        "炼金术士带着配方回到了王都。",
+        "从那以后，王都的钟楼里，夜夜都亮着灯。",
+        "春天过去了，夏天也过去了。\n窗外的月亮圆了又缺，缺了又圆。",
+        "直到初雪落下的那个晚上，\n炼金术士终于支撑不住，趴在桌上睡着了。",
+        "窗台上传来了一个很轻很轻的声音。",
+        "「嘘……他才刚刚睡着呢。」",
+        "在他的手边，一瓶金灿灿的终极秘药\n正迎着月光，闪闪发亮。"
       ],
-      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-06.png",
-      "runtime": "art/p00-06.webp",
-      "source_sha256": "65e21e0d343c635a47001be2b2f5167c3f897d26b8b625258187408ad13915ed",
-      "runtime_sha256": "62b765b63eb70868211088b25f2161069dcca67b43cba5466f7bac68802dd718",
-      "entrance_seconds": 1.27,
-      "hold_seconds": 6.6,
-      "subtitle_offsets_from_hold_start": [],
-      "exit_seconds": 0.65,
-      "source_size_px": [
-        1672,
-        941
-      ],
-      "palette_source_white": 0.903
+      "source": "原画/06-初雪之夜.png",
+      "runtime": "art/elixir-08.png",
+      "runtime_sha256": "d896e38000f57b4e1515abf2a3dd431dbc5e702d6eb1d6d21a4bc377d83aadcb"
     },
     {
       "page": 7,
-      "title": "集市耳语",
+      "title": "试药",
       "captions": [
-        "村里一些人开始叫她魔女。",
-        "\"那个捡来的孩子还叫她妈妈。\"",
-        "\"那一定是巫术！嗨呀，她看过来了！\""
+        "一天，炼金术士终于将炼好的秘药呈给了国王。",
+        "国王让一名染上瘟疫的侍从试喝了秘药。",
+        "侍从竟奇迹般地痊愈了，随即手舞足蹈起来。",
+        "看着侍从的模样，国王也喝了一杯。\n他觉得自己已经有许多年没有这样快乐过了。",
+        "「好极了！这样好的东西，\n应该让王都里的每一个人都喝上一杯！」",
+        "于是，一辆辆装满秘药的马车\n从宫殿驶向了王都的每一个角落。"
       ],
-      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-07.png",
-      "runtime": "art/p00-07.webp",
-      "source_sha256": "eb9d6092f0f21ffb0454a71fc776394bf261086096ef4f8c51e1fc7c9372d60e",
-      "runtime_sha256": "5e09586fcce19cd3e9a67ad027b44587692f1c53baae4ccc002b334afb80b16c",
-      "entrance_seconds": 1.27,
-      "hold_seconds": 11.2,
-      "subtitle_offsets_from_hold_start": [
-        2.7,
-        6.0
-      ],
-      "exit_seconds": 0.65,
-      "source_size_px": [
-        1672,
-        941
-      ],
-      "palette_source_white": 0.93
+      "source": "原画/07-试药.png",
+      "runtime": "art/elixir-09.png",
+      "runtime_sha256": "c7ee0405595d81a678062f79de9974091028d1626d235919de308cbaa7c34315"
     },
     {
       "page": 8,
-      "title": "旧商路",
+      "title": "繁华的王都",
       "captions": [
-        "不知从哪里出来的魔物越来越多。如今商队得雇人护送，有的人干脆不走了。"
+        "此后，瘟疫彻底消失了，\n大家再也不用为了避免染病而躲在家里了。",
+        "人们重新回到王都的广场上，手舞足蹈起来。",
+        "年轻的炼金术士被封为皇家炼金术士。",
+        "王都也恢复了往日的繁华。"
       ],
-      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-08.png",
-      "runtime": "art/p00-08.webp",
-      "source_sha256": "fd38a3c7c43a2e1fb8c6542ce61d5da5dc587e5a94f837697b26e1d89fd796a6",
-      "runtime_sha256": "7bf9024e5544137bd983708589a78187f16eeba92f04b687863f26228f66e15a",
-      "entrance_seconds": 1.27,
-      "hold_seconds": 7.4,
-      "subtitle_offsets_from_hold_start": [],
-      "exit_seconds": 0.65,
-      "source_size_px": [
-        1671,
-        941
-      ],
-      "art_revision": "2026-12-05-review-2",
-      "palette_source_white": 0.858
-    },
-    {
-      "page": 9,
-      "title": "药与名单",
-      "captions": [
-        "士兵开始找他们口中的魔女。后来，连买药的人也得报上名字。"
-      ],
-      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-09.png",
-      "runtime": "art/p00-09.webp",
-      "source_sha256": "4e60a42cda6ef6a48abdbc18202cf21fe9cad1b2e25840ecaafca547769412c8",
-      "runtime_sha256": "bd9964b03ce0a70bfb40e69bded0cca4af54ba3d6b21b81ccd6ad92e8115e179",
-      "entrance_seconds": 1.27,
-      "hold_seconds": 6.5,
-      "subtitle_offsets_from_hold_start": [],
-      "exit_seconds": 0.65,
-      "source_size_px": [
-        1672,
-        941
-      ],
-      "art_revision": "2026-12-05-review",
-      "palette_source_white": 0.912
-    },
-    {
-      "page": 10,
-      "title": "夜里还醒着",
-      "captions": [
-        "那晚她还没睡。我以为她明天会晚一点起床。"
-      ],
-      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-10.png",
-      "runtime": "art/p00-10.webp",
-      "source_sha256": "4d79cf6ce6f40a10c4df39760889de1ba4f1c1a28a7142339eb797a905815622",
-      "runtime_sha256": "bf13fc9c5497b8a948bd2cf45234e0ff84c257f093d9acb317c1e2aa969192ac",
-      "entrance_seconds": 1.57,
-      "hold_seconds": 5.8,
-      "subtitle_offsets_from_hold_start": [],
-      "exit_seconds": 0.85,
-      "source_size_px": [
-        1670,
-        941
-      ],
-      "art_revision": "2026-12-05-grace-expression",
-      "palette_source_white": 0.877
-    },
-    {
-      "page": 11,
-      "title": "妈妈？",
-      "captions": [
-        "妈妈，你看！我配出来了！",
-        "妈妈？"
-      ],
-      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-11.png",
-      "runtime": "art/p00-11.webp",
-      "source_sha256": "e35f9a6d481a9699bc167665d0871bc190006e6c2c3d07ea056980369f1b44e2",
-      "runtime_sha256": "0852c1c07e3271c6f92d393b8a1888b41f3b3a4a851ac03f2239468d0a567244",
-      "entrance_seconds": 1.57,
-      "hold_seconds": 8.5,
-      "subtitle_offsets_from_hold_start": [
-        3.1
-      ],
-      "exit_seconds": 0.85,
-      "source_size_px": [
-        1670,
-        942
-      ],
-      "art_revision": "2026-12-05-room-detail",
-      "palette_source_white": 0.911
-    },
-    {
-      "page": 12,
-      "title": "队长敲门",
-      "captions": [
-        "把线索都翻出来！",
-        "魔女格蕾丝在哪？"
-      ],
-      "source": "05_Art/实机最终素材/剧情绘本/P00/源图/p00-12.png",
-      "runtime": "art/p00-12.webp",
-      "source_sha256": "d371e9e27be248cf5d7cb5289a6df2b974e4f3b945d94bbbb08a2e3771f0279b",
-      "runtime_sha256": "9686a4adccf0a43483b228c20d5601a5ecb623f4918bd29af753810d60ec3098",
-      "entrance_seconds": 1.22,
-      "hold_seconds": 6.1,
-      "subtitle_offsets_from_hold_start": [
-        2.45
-      ],
-      "exit_seconds": 0.75,
-      "source_size_px": [
-        1672,
-        941
-      ],
-      "art_revision": "2026-12-05-captain-arrival",
-      "palette_source_white": 0.881
+      "source": "原画/08-繁华的王都.png",
+      "runtime": "art/elixir-10.png",
+      "runtime_sha256": "5f525a763a4e4ffc074682a26cbf648025d18f2302c3ec119b47781f0a304955"
     }
   ],
-  "palette": {
-    "mode": "parchment_print",
-    "version": 1,
-    "background_source_white": 0.936,
-    "policy": "baseline is opaque input’s 96th percentile of SDR luminance; use one paper/umber curve and normalize only the source paper point"
-  }
+  "reading_hold_total_seconds": 227.421,
+  "playback_total_seconds": 240.041
 }

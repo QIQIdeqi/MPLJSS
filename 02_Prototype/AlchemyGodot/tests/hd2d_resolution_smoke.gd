@@ -1,7 +1,6 @@
 extends SceneTree
 ## Real window changes under the shipping canvas_items stretch policy.
 ## The viewport image changes size, but interaction/HUD points must not move.
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const FRAME := preload("res://scripts/hd2d/world_frame.gd")
 const QUALITY := preload("res://scripts/settings/quality_profile.gd")
 const WINDOWS := [Vector2i(960,540), Vector2i(1024,768), Vector2i(1366,768),
@@ -35,10 +34,9 @@ func _run() -> void:
 	root.add_child(menu)
 	current_scene = menu
 	await _settle()
-	if ART.enabled():
-		menu.get_node("Actions/Workshop").grab_focus()
-		await _settle()
-		await _measure("title",menu.get_node("ArtDirection/Apothecary").get_child(0))
+	menu.get_node("Actions/Workshop").grab_focus()
+	await _settle()
+	await _measure("title",menu.get_node("ArtDirection/Apothecary").get_child(0))
 	if not await menu.enter_village():
 		quit(1)
 		return
@@ -80,7 +78,7 @@ func _run() -> void:
 	while Time.get_ticks_msec() < end:
 		OS.delay_msec(4)
 		await process_frame
-	print("RESOLUTION hd=",ART.enabled()," checks=",checks," failures=",failures)
+	print("RESOLUTION checks=",checks," failures=",failures)
 	quit(int(failures != 0))
 
 
@@ -107,7 +105,7 @@ func _measure(label: String, viewport: SubViewport) -> void:
 					"workshop note misses notice/actor/menu")
 		var rect := root.get_visible_rect().size
 		var scale := root.get_stretch_transform().get_scale()
-		var expected := Vector2i((rect * scale).round()) if ART.enabled() else Vector2i(rect)
+		var expected := Vector2i((rect * scale).round())
 		var desc := "%s %s" % [label,dims]
 		var actual := viewport.get_texture().get_size()
 		_check(root.size == dims and Vector2i(actual) == expected, desc+" pixels %s expected %s" % [actual,expected])

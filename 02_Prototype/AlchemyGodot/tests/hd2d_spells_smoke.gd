@@ -34,7 +34,6 @@ func _check(valid: bool, label: String) -> void:
 
 
 func _run() -> void:
-	var initial := ICONS.DIRECTION.enabled()
 	var base := DATA.ids()
 	base.append_array(CATALOG.NEW_IDS)
 	base.sort()
@@ -42,19 +41,15 @@ func _run() -> void:
 	all.sort()
 	_check(base.size() == 44 and base == all, "38 base and 6 extended IDs")
 	var cached := ICONS.texture(&"sk_soul_needle")
-	_exercise(initial)
-	if not ICONS.DIRECTION.forced():
-		ICONS.DIRECTION.configure(not initial)
-		_exercise(not initial)
-		ICONS.DIRECTION.configure(initial)
-		_check(cached == ICONS.texture(&"sk_soul_needle"), "mode restored")
+	_exercise()
+	_check(cached == ICONS.texture(&"sk_soul_needle"), "cached skill icon")
 	if not _path.is_empty():
 		_check(_proof != null and _proof.save_png(_path) == OK, "write proof in HD2D mode")
 	print("HD2D_SPELLS checks=%d failures=%d" % [_checks, _errors])
 	quit(1 if _errors else 0)
 
 
-func _exercise(hd: bool) -> void:
+func _exercise() -> void:
 	var blank := Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
 	var fallback := ImageTexture.create_from_image(blank)
 	_check(ICONS.texture(&"", fallback) == fallback and ICONS.texture(&"missing") == null, "unknown fallback")
@@ -62,10 +57,6 @@ func _exercise(hd: bool) -> void:
 	for combo in DATA.CHAINS:
 		_check(ICONS.texture(combo.id, fallback) == fallback, "combo keeps its art " + str(combo.id))
 	_check_shared_art()
-	if not hd:
-		for id: String in CATALOG.ids():
-			_check(ICONS.texture(id, fallback) == fallback and ICONS.texture(id) == null, "classic " + id)
-		return
 	if not _path.is_empty():
 		_proof = Image.create_empty(1344, 768, false, Image.FORMAT_RGBA8)
 		_proof.fill(Color("10222d"))
@@ -105,7 +96,7 @@ func _check_shared_art() -> void:
 			and used.position.y > 0 and used.end.x < 160 and used.end.y < 160, "flask with room for highlights " + id)
 		glyphs[hash(mark.get_data())] = id
 		flasks[hash(bottle.get_data())] = id
-	_check(glyphs.size() == 44 and flasks.size() == 44, "all 44 marks and flasks are distinct in either art mode")
+	_check(glyphs.size() == 44 and flasks.size() == 44, "all 44 marks and flasks are distinct")
 
 
 func _check_discovery() -> void:

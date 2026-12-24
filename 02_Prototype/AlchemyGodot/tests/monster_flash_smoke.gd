@@ -3,7 +3,6 @@ extends SceneTree
 const ENEMY := preload("res://scripts/field_enemy.gd")
 const BOSS := preload("res://scripts/boss_arena.gd")
 const WORLD := preload("res://scripts/hd_battle_world.gd")
-const KINDS := ["skeleton", "bat", "spider", "wolf", "slime", "mushroom", "water_spirit"]
 const PREFIX := "res://Evidence/HitFeedback_20261124/monster_flash_smoke"
 
 var checks: Array[Dictionary] = []
@@ -58,7 +57,7 @@ func run() -> void:
 	# effect layers. Retire the companion meshes with the tested world.
 	world.add_child(world.attack_effects)
 	world.add_child(world.combo_effects)
-	for kind in KINDS.size():
+	for kind in ENEMY.Kind.values():
 		test_enemy(kind)
 	test_boss()
 	await test_damage_entry()
@@ -74,9 +73,9 @@ func run() -> void:
 	quit(0 if failures == 0 else 1)
 
 func test_enemy(kind: int) -> void:
-	var name: String = KINDS[kind]
+	var name: String = ENEMY.Kind.find_key(kind)
 	var enemy := ENEMY.new()
-	enemy.setup(kind, Rect2(0, 0, 1280, 720), load("res://art/enemies/" + name + ".png"))
+	enemy.setup(kind, Rect2(0, 0, 1280, 720), null)
 	actors.add_child(enemy)
 	enemy.position = Vector2(500, 400)
 	enemy.state = enemy.State.RECOVER
@@ -180,7 +179,7 @@ func test_damage_entry() -> void:
 	battle.set_physics_process(false)
 	battle.player.set_physics_process(false)
 	var enemy := ENEMY.new()
-	enemy.setup(0, battle.player.movement_bounds, load("res://art/enemies/skeleton.png"))
+	enemy.setup(0, battle.player.movement_bounds, null)
 	battle.actors.add_child(enemy)
 	enemy.state = enemy.State.RECOVER
 	enemy.remaining = 10.0

@@ -1,8 +1,7 @@
 extends SceneTree
-## Run with -- --migration-test --hd2d-art or --classic-art.
+## Run with -- --migration-test.
 ## Optional HD_FRAMES writes a contact sequence using the real viewport.
 
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const LEVELS := preload("res://levels/catalog.tres")
 const ENTRY := preload("res://scenes/entry_select_ui.tscn")
 const MATERIALS := preload("res://data/materials/material_data.gd")
@@ -37,11 +36,8 @@ func _run() -> void:
 	var report := stage.get_node("Interface/RunSettlement/Panel/Summary") as VBoxContainer
 	await _frame("07-close")
 	_check(report.is_visible_in_tree(), "defeat report")
-	if ART.enabled():
-		_check(report.has_node("RegionView") and report.has_node("ReportScroll"), "full ledger scrolls under the new artwork")
-		_check(root.get_visible_rect().encloses(report.get_global_rect()), "long ledger inside viewport")
-	else:
-		_check(not report.has_node("RegionView") and report.get_node("Materials").visible, "original settlement retained")
+	_check(report.has_node("RegionView") and report.has_node("ReportScroll"), "full ledger scrolls under the new artwork")
+	_check(root.get_visible_rect().encloses(report.get_global_rect()), "long ledger inside viewport")
 	await _release(stage)
 
 	stage = _stage(&"manor_03_boss")
@@ -62,7 +58,7 @@ func _run() -> void:
 		await _frame("08-victory" if attempt == 0 else "")
 		_check(victory._kills_total.text == "17" and victory._boss_time.text == "02:07", "real totals retained")
 		_check(victory._materials_list.get_child_count() == 2, "materials retained on reopen")
-		_check(victory.find_children("RegionView", "TextureRect", true, false).size() == int(ART.enabled()), "exactly one HD banner")
+		_check(victory.find_children("RegionView", "TextureRect", true, false).size() == 1, "exactly one HD banner")
 		_check(victory._cancel.has_focus(), "cancel starts focused")
 		victory.cancel_requested.emit()
 		_check(not victory.visible and not stage.player.locked, "cancel restores control")
@@ -75,7 +71,7 @@ func _run() -> void:
 		report = stage.get_node("Interface/RunSettlement/Panel/Summary") as VBoxContainer
 		await _frame("10-wilds-standalone" if standalone else "09-wilds-close")
 		_check(report.is_visible_in_tree(), "wilderness uses its own defeat report")
-		_check(report.has_node("RegionView") == ART.enabled(), "wilderness report follows the art mode")
+		_check(report.has_node("RegionView"), "wilderness report includes regional artwork")
 		var prompt: String = report.get_node("Return").text
 		if standalone:
 			_check(prompt.contains("F6") and prompt.contains("F7"), "standalone wilderness restart available")
@@ -87,7 +83,7 @@ func _run() -> void:
 	while Time.get_ticks_msec() < end:
 		OS.delay_msec(4)
 		await process_frame
-	print("REGIONS ENTRY ", "HD" if ART.enabled() else "classic", " checks=", checks, " failures=", failures)
+	print("REGIONS ENTRY checks=", checks, " failures=", failures)
 	quit(int(failures != 0))
 
 
@@ -106,20 +102,23 @@ func _departure() -> void:
 	ui.open()
 	var index := 0
 	for entry: LevelEntry in LEVELS.selectable_levels():
+		if entry.level_id == &"patrol_c02":
+			_check(not ui.level_buttons.has(entry.level_id), "patrol requires the village rescue mission")
+			continue
 		index += 1
-		var button: Button = ui.level_buttons[entry.level_id]
+		var button := ui.level_buttons.get(entry.level_id) as Button
+		_check(button != null, "gate offers " + entry.display_name)
+		if not button:
+			continue
 		button.grab_focus()
 		button.pressed.emit()
 		await _frame("%02d-%s" % [index, entry.level_id])
 		_check(ui.selected_level == entry.level_id, "selected " + entry.display_name)
 		var title := entry.display_name.get_slice(" · ", 0 if entry.level_id == &"greyford_wilds" else 1)
 		_check(ui.destination_title.text == title and not ui.skill_page.visible, "selection has a dedicated destination page")
-		if ART.enabled():
-			_check(ui.preview.texture != entry.preview and ui.preview.texture.get_size() == Vector2(960, 480), "unique landscape " + entry.display_name)
-			_check(ui.level_list.size.y <= ui.level_list.get_parent().size.y + 1, "all six destinations visible")
-			_check(root.get_visible_rect().encloses(ui.confirm_button.get_global_rect()), "confirm visible")
-		else:
-			_check(ui.preview.texture == entry.preview, "classic preview retained")
+		_check(ui.preview.texture != entry.preview and ui.preview.texture.get_size() == Vector2(960, 480), "unique landscape " + entry.display_name)
+		_check(ui.level_list.size.y <= ui.level_list.get_parent().size.y + 1, "all six destinations visible")
+		_check(root.get_visible_rect().encloses(ui.confirm_button.get_global_rect()), "confirm visible")
 	ui.confirm_button.pressed.emit()
 	await _frame("06-loadout")
 	_check(ui.skill_page.visible and ui.skill_page.draft == PLANNED and ui.skill_list.get_child_count() == 5, "selection keeps loadout")

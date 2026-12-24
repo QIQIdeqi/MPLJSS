@@ -73,8 +73,6 @@ def run(args):
     else:
         cmd += ["--path", str(GAME)]
     cmd += ["--script", test, "--", "--ai-qa-profile", "--ai-qa-level"]
-    if args.classic:
-        cmd += ["--classic-art"]
     if args.reload:
         cmd += ["--ai-qa-reload"]
     if args.ollama:
@@ -104,7 +102,6 @@ if __name__ == "__main__":
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--pack", type=Path, help="用同版编辑器挂载已导出的 PCK")
     p.add_argument("--reload", action="store_true", help="只从上一次测试的隔离目录回读，不发出模型请求")
-    p.add_argument("--classic", action="store_true")
     p.add_argument("--gl", action="store_true", help="OpenGL 兼容渲染")
     p.add_argument("--ollama", help="只允许玩家已授权的本机模型名")
     p.add_argument("--confirm-local", action="store_true", help="明确同意向本机 Ollama 发送测试咒语及所选 WAV")

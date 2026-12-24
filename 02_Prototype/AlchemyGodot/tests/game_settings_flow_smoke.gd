@@ -46,6 +46,8 @@ func run() -> void:
 	await process_frame
 	var panel = settings.get_node("SettingsPanel")
 	check(panel.visible and not paused, "start menu opens settings without pausing music preview")
+	check(panel._root.theme == root.theme and panel._frame.get_theme_stylebox("panel") is StyleBoxEmpty,
+			"settings use the shared theme and illustrated frame")
 	for key in ["graphics", "controls", "audio"]:
 		panel._tab_button[key].pressed.emit()
 		await process_frame
@@ -63,6 +65,8 @@ func run() -> void:
 	var saved := ConfigFile.new()
 	check(saved.load(settings.config_path) == OK and saved.get_value("audio", "music", -1) == 40, "persisted on disk")
 	check(saved.get_value("graphics", "workshop_low_flash", false) == true, "workshop flash persisted with graphics")
+	for section in saved.get_sections():
+		check(settings.DOMAINS.has(section), "new settings contain only supported sections: " + section)
 	panel._frame.find_child("ResetSection", true, false).pressed.emit()
 	check(settings.read_value("audio", "music", 100) == 100, "reset affects selected category")
 	esc()

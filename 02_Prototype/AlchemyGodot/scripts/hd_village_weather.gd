@@ -5,7 +5,6 @@ enum Kind { CLEAR, RAIN, THUNDER, STORM, SNOW }
 const NAMES := ["晴天", "下雨", "打雷", "雷雨", "下雪"]
 const WEATHER_SECONDS := 12.0
 const COTTAGE_WEATHER := preload("res://shaders/village_cottage_weather.gdshader")
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const THUNDER := preload("res://audio/S_VillageThunder.wav")
 
 var current := Kind.CLEAR
@@ -22,19 +21,7 @@ var thunder: AudioStreamPlayer
 var rng := RandomNumberGenerator.new()
 var cutaway_materials: Array[ShaderMaterial] = []
 
-## The village projects a shelter mask. HD fields reuse the same depth-limited
-## precipitation, with no mask or change to weather timing and quality limits.
-func enable_cottage_shelter() -> void:
-	if not cutaway_materials.is_empty():
-		return
-	for emitter in [rain, snow]:
-		var material := ShaderMaterial.new()
-		material.shader = COTTAGE_WEATHER
-		material.set_shader_parameter("snowflake", emitter == snow)
-		material.set_shader_parameter("hd2d", ART.enabled())
-		emitter.mesh.material = material
-		cutaway_materials.append(material)
-
+## In the village, mask precipitation over the open room.
 func update_cottage_shelter(hull: PackedVector2Array, amount: float, extent := Vector2.ZERO) -> void:
 	for material in cutaway_materials:
 		material.set_shader_parameter("shelter_hull_size", hull.size())
@@ -49,8 +36,6 @@ func _ready() -> void:
 	upcoming.shuffle()
 	rain = make_precipitation(false)
 	snow = make_precipitation(true)
-	if ART.enabled():
-		enable_cottage_shelter()
 	thunder = AudioStreamPlayer.new()
 	thunder.bus = &"SFX"
 	thunder.stream = THUNDER
@@ -104,20 +89,10 @@ func make_precipitation(is_snow: bool) -> CPUParticles3D:
 	drops.scale_amount_max = 1.2
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.05, 0.05) if is_snow else Vector2(0.007, 0.17)
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.albedo_color = Color(0.93, 0.97, 1.0, 0.85) if is_snow else Color(0.63, 0.79, 0.91, 0.44)
-	if is_snow:
-		var gradient := Gradient.new()
-		gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
-		var flake := GradientTexture2D.new()
-		flake.gradient = gradient
-		flake.fill = GradientTexture2D.FILL_RADIAL
-		flake.fill_from = Vector2(0.5, 0.5)
-		flake.fill_to = Vector2(1.0, 0.5)
-		material.albedo_texture = flake
+	var material := ShaderMaterial.new()
+	material.shader = COTTAGE_WEATHER
+	material.set_shader_parameter("snowflake", is_snow)
+	cutaway_materials.append(material)
 	quad.material = material
 	drops.mesh = quad
 	add_child(drops)

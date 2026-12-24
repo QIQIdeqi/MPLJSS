@@ -1,7 +1,7 @@
 extends SceneTree
 ## Production battle scenes. Set HD_FRAMES to an absolute output directory.
 ## Optional HD_LEVEL restricts the run to a level ID or "skill_test".
-## Use a real renderer and -- --migration-test --hd2d-art (or --classic-art).
+## Use a real renderer and -- --migration-test.
 
 const LEVELS := preload("res://levels/catalog.tres")
 const ENTRY := preload("res://scripts/levels/level_entry.gd")

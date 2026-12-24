@@ -196,15 +196,16 @@ def main():
     try:
         base = git("rev-parse", "--verify", "--end-of-options", args.base + "^{commit}").decode().strip()
         tracked = paths("ls-files", "--cached", "-z")
-        if not args.staged:
-            # Working copies can have both ends of a documentation or art move
-            # pending. The staged check still sees only the exact Git index.
-            inputs = ("00_Doc", "05_Art", "ArtSource")
-            tracked -= paths("ls-files", "--deleted", "-z", "--", *inputs)
-            tracked |= paths("ls-files", "--others", "--exclude-standard", "-z", "--", *inputs)
         mode_args = ["--cached"] if args.staged else []
         changed = paths("diff", "--no-renames", "--name-only", "-z", *mode_args, base,
                         "--", TESTS)
+        if not args.staged:
+            # A working-tree move may replace both a linked script and its test.
+            inputs = ("00_Doc", "05_Art", "ArtSource", "02_Prototype/AlchemyGodot")
+            tracked -= paths("ls-files", "--deleted", "-z", "--", *inputs)
+            additions = paths("ls-files", "--others", "--exclude-standard", "-z", "--", *inputs)
+            tracked |= additions
+            changed.update(p for p in additions if p.startswith(TESTS))
         errors, summary = check(tracked, changed, open_file, args.release)
     except (OSError, subprocess.CalledProcessError, ValueError) as exc:
         print(exc, file=sys.stderr)

@@ -491,6 +491,7 @@ func greyford() -> void:
 	await snapshot("03_original")
 	await click(menu.get_node("Actions/Start"))
 	if not check(is_instance_valid(menu.prologue) and not menu.get_node("AlchemyModes").is_visible_in_tree(),"prologue owns input"): return
+	if not check(menu.prologue.player.is_playing and menu.prologue.player.book.title == "P00｜终极秘药","opening storybook playing"): return
 	await snapshot("04_prologue")
 	tap(KEY_ESCAPE)
 	await create_timer(0.30).timeout

@@ -53,7 +53,7 @@ func _play_anomaly() -> void:
 	kettle(CENTER,4.5,k,false)
 	ui.anomaly.draw(self,time - ui.batch_start,reduced)
 	var hint: String = ui.anomaly.hint
-	label(GOALS[k] if hint.is_empty() else hint,Vector2(720,744),22,CREAM)
+	label((GOALS[k] if hint.is_empty() else hint) + "　·　空格放弃加成",Vector2(720,744),22,CREAM)
 	if ui.anomaly.progress > 0.0:
 		draw_rect(Rect2(609,774,222,4),Color("#a7c8bd35"))
 		draw_rect(Rect2(609,774,222*ui.anomaly.progress,4),COLORS[k])

@@ -31,7 +31,7 @@
 ## 截图与功能复核基准
 
 * 开场、药屋门口与室内、井 (2.14, 3.40)、水磨 (-4.98, 3.74)、南桥 (0.15, 4.05)、菜园 (-5.15, 5.44)、雾门 (4.92, 0.45) 和铁匠铺东路 (10.65, 0.65) 取同角度日景，补俯视、近远滚轮、黄昏、夜间、积雪和雨天。
-* 北岸从 (-3.04, 1.28) 经棚西 (-3.59, 2.89) 走到 (-2.93, 3.17)。西岸花台、院内靶、两桥与双梯用玩家实际脚形走到再离开，核查水边和实体阻挡。路面、碰撞与路径两套美术一致。
+* 北岸从 (-3.04, 1.28) 经棚西 (-3.59, 2.89) 走到 (-2.93, 3.17)。西岸花台、院内靶、两桥与双梯用玩家实际脚形走到再离开，核查水边和实体阻挡。核对街景和俯视下的可走范围与路面是否一致。
 * 主菜单新档、序章、药屋队长 V01、井边村民 V02、选初始药剂、雾门、首胜返村、V03 报告、V04 旧书和工房、巡逻小路与 V05、士兵分阶段提示、村民专项回报、Q/F、G、J、V、Esc、继续、改键及鼠标提示。出战列表遵守当期任务和存档条件。首胜和选关测试分清自然游玩、脚本输入和预置状态。
 * 默认与低档各测。性能采样单跑，记录渲染器和帧间隔，软件渲染不能代表玩家显卡。检查资源可重烘焙、独立包索引、校验和、授权与干净解压启动。
 
@@ -53,7 +53,7 @@
 
 所有路径相对于 `02_Prototype/AlchemyGodot`。
 
-- `scripts/hd2d/village/riverside_layout.gd` 定义两种画面共用的八段小路、两个院场铺面、台阶、脚印和固体轮廓。裁切水边的普通植被时使用 `scripts/village_v2_grass_surface.gd` 的原有查询。不可进入水体的岸线和原始房舍坐标未移动。
+- `scripts/hd2d/village/riverside_layout.gd` 定义八段小路、两个院场铺面、台阶、脚印和固体轮廓。裁切水边的普通植被时使用 `scripts/village_v2_grass_surface.gd` 的原有查询。不可进入水体的岸线和原始房舍坐标未移动。
 - `scripts/hd2d/village/riverside.gd` 在主线程装配。高物按体素实心格整组淡出，小花、苇丛、睡莲和远景在分区内合批。稀疏、适中与完整三档只改点缀密度。棚柱、树干、路牌、靶子以及碰撞在各档固定。独立投影面保留实体外形，合并阴影里不可见的颜色和环境遮蔽分缝。雾门仍用整门原投影。
 - `scripts/hd2d/village/spring.gd` 与两个河岸着色器共用村庄时钟、天气及特效档位。瀑布声通过 SFX 总线播放，按角色距离和室外可见度调节。对话推镜和滚轮不会放大水声。
 - `scripts/village_practice_yard.gd` 接入已有城镇候选提示，优先级在剧情人物、雾门、工房和留守士兵之后。只在场内且至少一靶落入原基础弹射程时提供练习。`scenes/village_practice.tscn` 继承原技能测试场，使用独立 World2D，关闭自动处理及渲染。主场景只驱动原初始魔法弹、飞行与命中结算。命中时才触发草靶回弹、PixelFX 命中图集、原音效和伤害浮字。
@@ -74,11 +74,8 @@ python3 -B tools/hd2d/bake.py "$qa/houses" village \
 godot --headless --path . --script res://tools/hd2d/bake.gd -- "$qa/houses"
 python3 -B audio/tools/generate_spring.py
 godot --headless --path . --import --recovery-mode
-for art in --hd2d-art --classic-art
-do
-  godot --headless --path . --fixed-fps 60 --script res://tests/greyford_riverside_smoke.gd \
-    -- --migration-test "$art"
-done
+godot --headless --path . --fixed-fps 60 --script res://tests/greyford_riverside_smoke.gd \
+  -- --migration-test
 ```
 
 以下命令需要真实渲染器。第一组固定机位可将同一个脚本放到基线工程外复用，用 `--script` 传绝对路径。第二组包含新交互，需在新村庄运行。第一组除了初入村的界面照，读取世界视口。第二组读取带交互提示的完整界面。
@@ -86,10 +83,10 @@ done
 ```bash
 HD_FRAMES="$qa/views" godot --path . --audio-driver Dummy --disable-vsync \
   --resolution 1280x720 --fixed-fps 15 --script res://tests/greyford_riverside_review.gd \
-  -- --migration-test --hd2d-art
+  -- --migration-test
 HD_FRAMES="$qa/actions" godot --path . --audio-driver Dummy --disable-vsync \
   --resolution 1280x720 --fixed-fps 15 --script res://tests/greyford_riverside_review.gd \
-  -- --migration-test --hd2d-art --practice-review
+  -- --migration-test --practice-review
 ```
 
 跑战役时另建空的玩家数据目录，从主菜单选新游戏。在 V02 后先选初始药剂，等暂停解除再去雾门。不要在跨关卡首胜测试中使用 `--migration-test`，它会关闭真实进度写入。画面审阅用的固定站位与时间切换也不能作为步行或战役通关证据。

@@ -86,7 +86,6 @@ var ten_bolt_draft: Array = []
 var pending: Array = []
 var elapsed_ui := 0.0
 var rebuilding := false
-var _illustrated := SKIN.ART.enabled()
 var _pictures: Array[TextureRect] = []
 var _detail_art: TextureRect
 
@@ -96,11 +95,8 @@ func setup(source) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.name = "BuildConsole"
 	add_child(panel)
-	if _illustrated:
-		SKIN.install(panel)
-		SKIN.panel(panel, 11)
-	else:
-		panel.add_theme_stylebox_override("panel",_box(Color("#24150ff5"),Color("#956436")))
+	SKIN.install(panel)
+	SKIN.panel(panel, 11)
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation",5)
 	panel.add_child(outer)
@@ -111,9 +107,8 @@ func setup(source) -> void:
 	_button(header,"菜单",stage.return_to_menu,"ReturnMenu")
 	fold = _button(header,"收起",toggle_panel,"Fold")
 	fold.tooltip_text = "Tab 收起或展开，战斗继续。"
-	if _illustrated:
-		SKIN.heading(title, 21, "laurel", 29)
-		SKIN.rule(outer)
+	SKIN.heading(title, 21, "laurel", 29)
+	SKIN.rule(outer)
 	_attach_label(outer,skills_label,14,INK,"ActiveSkills")
 	_attach_label(outer,status,13,MUTED,"CombatStatus")
 	status.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -121,8 +116,7 @@ func setup(source) -> void:
 	for tab in ["技能编组","符文试装","场地演示","基础符文"]:
 		tabs.add_tab(tab)
 	tabs.focus_mode = Control.FOCUS_NONE
-	if _illustrated:
-		SKIN.tab_bar(tabs)
+	SKIN.tab_bar(tabs)
 	outer.add_child(tabs)
 	outer.add_child(scroll)
 	scroll.name = "PageScroll"
@@ -141,13 +135,12 @@ func setup(source) -> void:
 	_build_arena()
 	_build_base_rune_trials()
 	_attach_label(outer,pending_label,13,GOLD,"ActionResult")
-	if _illustrated:
-		skills_label.add_theme_color_override("font_color", F.MINT)
-		pending_label.add_theme_color_override("font_color", F.GOLD)
-		for page in pages:
-			for line in page.get_children():
-				if line is HSeparator:
-					SKIN.ART.brass_rule(line)
+	skills_label.add_theme_color_override("font_color", F.MINT)
+	pending_label.add_theme_color_override("font_color", F.GOLD)
+	for page in pages:
+		for line in page.get_children():
+			if line is HSeparator:
+				SKIN.ART.brass_rule(line)
 	tabs.tab_changed.connect(_show_page)
 	resized.connect(_size_panel)
 	body.minimum_size_changed.connect(_size_panel)
@@ -155,18 +148,6 @@ func setup(source) -> void:
 	_size_panel()
 	_show_page(0)
 	_refresh_all()
-
-func _box(bg: Color, edge: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = bg
-	box.border_color = edge
-	box.set_border_width_all(1)
-	box.set_corner_radius_all(4)
-	box.content_margin_left = 9
-	box.content_margin_right = 9
-	box.content_margin_top = 5
-	box.content_margin_bottom = 5
-	return box
 
 func _row(parent: Control) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -181,8 +162,7 @@ func _button(parent: Control, title: String, action: Callable, key: String) -> B
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size.y = 27
 	button.add_theme_font_size_override("font_size",14)
-	if _illustrated:
-		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
@@ -199,7 +179,7 @@ func _label(parent: Control, title: String, font_size := 14, tint := INK) -> Lab
 	label.text = title
 	label.add_theme_font_size_override("font_size",font_size)
 	label.add_theme_color_override("font_color",tint)
-	if _illustrated and font_size == 17:
+	if font_size == 17:
 		SKIN.heading(label, 17)
 	parent.add_child(label)
 	return label
@@ -213,14 +193,13 @@ func _menu(parent: Control, menu: OptionButton, key: String) -> void:
 	menu.add_theme_font_size_override("font_size",14)
 	menu.get_popup().max_size = Vector2i(0,410)
 	menu.get_popup().add_theme_font_size_override("font_size",15)
-	if _illustrated:
-		SKIN.menu(menu, 22)
+	SKIN.menu(menu, 22)
 	parent.add_child(menu)
 
 func _item(menu: OptionButton, text: String, value: String) -> void:
 	menu.add_item(text)
 	menu.set_item_metadata(menu.item_count-1,value)
-	if _illustrated and not value.is_empty():
+	if not value.is_empty():
 		var image: Texture2D
 		if menu == rune_menu or menu == base_rune:
 			image = SKIN.RUNES.texture(value)
@@ -255,12 +234,11 @@ func _build_skills() -> void:
 	for i in 5:
 		var row := _row(page)
 		_label(row,"%02d"%(i+1),14,MUTED)
-		if _illustrated:
-			# The selector's own icon remains the tested quality mark.
-			var image := SKIN.badge(null, 30)
-			image.name = "SkillPortrait%d" % (i + 1)
-			row.add_child(image)
-			_pictures.append(image)
+		# The selector's own icon remains the tested quality mark.
+		var image := SKIN.badge(null, 30)
+		image.name = "SkillPortrait%d" % (i + 1)
+		row.add_child(image)
+		_pictures.append(image)
 		var pick := OptionButton.new()
 		_menu(row,pick,"SkillSlot%d"%(i+1))
 		pick.item_selected.connect(_pick_changed.bind(i))
@@ -270,19 +248,16 @@ func _build_skills() -> void:
 		inspect.tooltip_text = "单独试放此技能，点击符文立即生效。返回后恢复编组。"
 		slot_states.append(inspect)
 	page.add_child(HSeparator.new())
-	var summary: Control = page
-	if _illustrated:
-		summary = _row(page)
-		_detail_art = SKIN.badge(null, 38)
-		summary.add_child(_detail_art)
-		detail_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		detail_name.add_theme_font_override("font", F.display_font())
+	var summary := _row(page)
+	_detail_art = SKIN.badge(null, 38)
+	summary.add_child(_detail_art)
+	detail_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail_name.add_theme_font_override("font", F.display_font())
 	_attach_label(summary,detail_name,18,GOLD,"SelectedSkill")
 	_attach_label(page,detail,14,INK,"SkillDescription")
 	var controls := _row(page)
 	solo_button = _button(controls,"单独试放",_toggle_solo,"SoloPreview")
-	if _illustrated:
-		F.action(solo_button, true, 14)
+	F.action(solo_button, true, 14)
 	example_button = _button(controls,"布置条件",_example.bind(false),"PrepareExample")
 	_button(controls,"重试 F5",apply_draft,"RetryBuild")
 	var hint := _label(page,"更改技能会重新开局；试放不消耗库存。",12,MUTED)
@@ -414,8 +389,7 @@ func _build_arena() -> void:
 	row = _row(page)
 	for key in SKILLS.FAMILY_NAMES:
 		var b := _button(row,SKILLS.FAMILY_NAMES[key],_family.bind(key),"Demo_"+str(key))
-		if _illustrated:
-			SKIN.picture(b, SKIN.ART.instrument(key), 21)
+		SKIN.picture(b, SKIN.ART.instrument(key), 21)
 		b.add_theme_color_override("font_color",SKILLS.COLORS[key])
 		b.tooltip_text = FAMILY_TIPS[key]
 	_attach_label(page,formation_label,14,INK,"FormationHint")
@@ -568,11 +542,8 @@ func _refresh_picks() -> void:
 			pick.get_popup().set_item_tooltip(pick.item_count-1,SKILLS.TUNING[candidate].description)
 		_select(pick,id)
 		var edge := Color("#536255") if id=="" else Color(QUALITY.MARKS[SKILLS.quality(id)].edge)
-		if _illustrated:
-			_pictures[i].texture = SKIN.SPELLS.texture(id)
-			pick.add_theme_stylebox_override("normal", F.plate(F.INK, F.EDGE if id.is_empty() else edge))
-		else:
-			pick.add_theme_stylebox_override("normal",_box(Color("#311e14"),edge))
+		_pictures[i].texture = SKIN.SPELLS.texture(id)
+		pick.add_theme_stylebox_override("normal", F.plate(F.INK, F.EDGE if id.is_empty() else edge))
 		pick.tooltip_text = SKILLS.TUNING[id].description if id!="" else "选择技能后立刻加入编组。"
 		slot_states[i].disabled = id==""
 
@@ -736,10 +707,9 @@ func _edit_binding(rune: String) -> void:
 
 func _refresh_detail() -> void:
 	var selected := focused
-	if _illustrated:
-		_detail_art.texture = SKIN.SPELLS.texture(selected)
-		_detail_art.visible = not selected.is_empty()
-		detail_name.add_theme_color_override("font_color", F.MUTED)
+	_detail_art.texture = SKIN.SPELLS.texture(selected)
+	_detail_art.visible = not selected.is_empty()
+	detail_name.add_theme_color_override("font_color", F.MUTED)
 	if selected=="":
 		detail_name.text = "空编 · 十纹魔弹"
 		detail.text = SKILLS.MAGIC_BOLT_DESCRIPTION % RUNES.TEN_BOLT_SOCKET_COUNT

@@ -173,6 +173,30 @@ class ProjectRules(unittest.TestCase):
         self.files[self.name + ".sha256"] = b"0" * 64
         self.assertTrue(self.errors())
 
+    def test_worktree_dialogue_move_checks_new_test_and_link_target(self):
+        old = rules.TESTS + "old_bubble.gd"
+        script = "02_Prototype/AlchemyGodot/scripts/ui/story_dialogue.gd"
+
+        def git(argv, cwd):
+            if "rev-parse" in argv:
+                return b"resolved\n"
+            if "diff" in argv:
+                return old.encode()
+            if "--cached" in argv:
+                return old.encode()
+            self.assertIn("02_Prototype/AlchemyGodot", argv)
+            if "--deleted" in argv:
+                return old.encode()
+            return (self.test + "\0" + script).encode()
+
+        with patch.object(rules.subprocess, "check_output", side_effect=git), \
+                patch.object(sys, "argv", ["check"]), patch.object(sys, "stdout", StringIO()), \
+                patch.object(rules, "check", return_value=([], "")) as check:
+            self.assertEqual(rules.main(), 0)
+            tracked, changed = check.call_args.args[:2]
+            self.assertEqual(tracked, {self.test, script})
+            self.assertEqual(tracked & changed, {self.test})
+
     def test_cli_index_and_baseline(self):
         def git(argv, cwd):
             self.assertEqual(cwd, rules.ROOT)

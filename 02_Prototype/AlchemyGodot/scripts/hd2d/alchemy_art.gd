@@ -2,7 +2,6 @@ extends RefCounted
 ## The same silhouettes appear in the inventory, trays, drag preview and loot.
 ## Runtime lookup follows the art sheet, independently of the catalog's sort.
 
-const DIRECTION := preload("res://scripts/hd2d/art_direction.gd")
 const FOLIO := preload("res://scripts/hd2d/folio.gd")
 const ROOT := "res://art/hd2d/alchemy/"
 const MATERIALS := [
@@ -22,10 +21,6 @@ const TINTS := [
 	"fca070", "ffedbf", "efb2fd", "7df8c7",
 ]
 static var _cache: Dictionary[String, Texture2D] = {}
-
-
-static func enabled() -> bool:
-	return DIRECTION.enabled()
 
 
 static func sheet(name: String) -> Texture2D:

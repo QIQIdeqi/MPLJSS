@@ -71,7 +71,7 @@ func check_player_feedback() -> void:
 func shot(title: String) -> void:
 	if output.is_empty():
 		return
-	var path := output.path_join(title + ("_classic.png" if "--classic-art" in OS.get_cmdline_user_args() else "_hd.png"))
+	var path := output.path_join(title + "_hd.png")
 	await RenderingServer.frame_post_draw
 	check(root.get_texture().get_image().save_png(path) == OK, "saved " + title)
 

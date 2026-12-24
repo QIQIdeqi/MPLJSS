@@ -65,10 +65,7 @@ func setup(layout: Node3D, river: MeshInstance3D, camera: Camera3D) -> void:
 	for light: Light3D in layout.get_parent().get_parent().find_children("*", "Light3D", true, false):
 		light.layers |= REFLECTION_LAYER
 
-	if preload("res://scripts/hd2d/art_direction.gd").enabled():
-		river_material.shader = preload("res://shaders/hd2d/village_water.gdshader")
-	else:
-		river_material.shader = preload("res://shaders/village_v2_reflecting_water.gdshader")
+	river_material.shader = preload("res://shaders/hd2d/village_water.gdshader")
 	river_material.set_shader_parameter("bank_reflection", get_texture())
 	river.material_override = river_material
 	process_priority = 10

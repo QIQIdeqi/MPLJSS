@@ -560,6 +560,9 @@ func _preview_status() -> void:
 	var hint: String = {"enter": "入场 · 点击补完", "hold": ("阅读 · 点击推进字幕" if preview.has_pending_subtitle() else "阅读 · 点击淡出"), "exit": "淡出 · 点击进入下页", "done": "放映结束"}.get(preview.phase, "")
 	preview_caption.text = "%d / %d  ·  %s" % [preview.index + 1, book.pages.size(), hint]
 	next_button.text = {"enter": "补完本页", "hold": ("下一条字幕" if preview.has_pending_subtitle() else "淡出本页"), "exit": "完成淡出", "done": "结束"}.get(preview.phase, "确认")
+	if book.storybook_turn_seconds > 0.0 and preview.phase != "done":
+		preview_caption.text = "%d / %d  ·  点击补全文字，再点继续" % [preview.index + 1, book.pages.size()]
+		next_button.text = "继续"
 
 func _page() -> Resource:
 	return book.pages[selected_index]

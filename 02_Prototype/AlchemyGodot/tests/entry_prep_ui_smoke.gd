@@ -45,7 +45,8 @@ func _run() -> void:
 	ui.open()
 	await process_frame
 	await process_frame
-	check(ui.level_buttons.size() == catalog.selectable_levels().size(), "actual catalog drives visible destinations")
+	var unlocked: Array = catalog.selectable_levels().filter(func(item): return item.level_id != &"patrol_c02")
+	check(ui.level_buttons.size() == unlocked.size() and not ui.level_buttons.has(&"patrol_c02"), "patrol stays locked until the rescue mission")
 	check(ui.level_buttons.has(&"greyford_01") and not ui.level_buttons.has(&"village_greyford"), "Greyford is selectable and the village is not a destination")
 	for id in ui.level_buttons:
 		var destination = catalog.find_level(id)

@@ -31,6 +31,14 @@ func _press() -> void:
 	root.push_input(input)
 
 
+func _check_reply(who: String, detail: String) -> void:
+	_check(field.active_dialogue != null and not field.town_avg_playing and field.town_panel.visible
+		and field.town_panel.speaker.text == who and field.town_panel.line.text == "新的村内公告。", detail)
+	_press()
+	_press()
+	_check(field.active_dialogue == null and not field.player.locked, "a button reply closes without changing tasks")
+
+
 func _at(point: Vector2) -> void:
 	field.player.position = point
 	field.update_town(0.13)
@@ -86,12 +94,12 @@ func _run() -> void:
 	_at(colliding_station)
 	field.town_notice.line.text = ""
 	_press()
-	_check(field.town_speech.message == "新的村内公告。", "an NPC ID matching a different AVG step still routes its own button")
+	_check_reply("工匠", "an NPC ID matching a different AVG step still routes its own button")
 	_at(gate_named_station)
 	field.town_notice.line.text = ""
 	_press()
-	_check(field.town_speech.message == "新的村内公告。" and not field.entry_select_ui.visible,
-		"actor named gate neither hides its button nor opens the fog gate")
+	_check_reply("花匠", "actor named gate still opens its dialogue")
+	_check(not field.entry_select_ui.visible, "actor named gate does not open the fog gate")
 	_at(WORKSHOP)
 	_press()
 	_check(field.workbench_ui.visible and not field.town_done(&"V04"),
@@ -113,6 +121,10 @@ func _run() -> void:
 	runtime.refresh()
 	runtime.complete_avg_step("V03")
 	_check(runtime.complete_avg_step("V04", "skip"), "isolated fixture reaches taught state using canonical profile actions")
+	runtime.set_fact("c02_cleared")
+	runtime.refresh()
+	_check(runtime.complete_avg_step("V05", "skip") and runtime.active_step().get("id") == "qa_arrive",
+		"the fixture reaches the paperwork chapter after the last village conversation")
 	_at(WORKSHOP)
 	_press()
 	_check(field.workbench_ui.visible, "same F button opens real workshop after teaching")
@@ -127,8 +139,8 @@ func _run() -> void:
 	_check(field.town_prompt.icon_view.visible and field.town_prompt.icon_view.texture.resource_path == ICON,
 		"single-choice proximity shows the authored icon")
 	_press()
-	_check(field.town_speech.message == "新的村内公告。" and field.town_interaction_menu == null,
-		"single configured button runs directly without a redundant popup")
+	_check_reply("登记员", "single configured button runs directly")
+	_check(field.town_interaction_menu == null, "single-choice dialogue skips the popup")
 	_check(not field.story_quest.use_interaction_button("qa_file_form")
 		and not field.story_quest.emit_event("interaction", "qa_file_form"),
 		"inactive task cannot be forced by a stale button or world event")

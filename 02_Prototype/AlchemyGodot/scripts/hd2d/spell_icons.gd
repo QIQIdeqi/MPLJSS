@@ -2,7 +2,6 @@ extends RefCounted
 ## The same recipe mark is used in the workshop, loadout and combat HUD.
 ## The caller still owns discovery, sealed slots and the independent magic bolt.
 
-const DIRECTION := preload("res://scripts/hd2d/art_direction.gd")
 const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
 const GLYPHS := preload("res://art/ui/combat/apothecary/glyphs.svg")
 const FLASKS := preload("res://art/ui/workshop/flasks.png")
@@ -21,7 +20,7 @@ static var _bottles: Image
 
 
 static func texture(id: StringName, fallback: Texture2D = null) -> Texture2D:
-	return glyph(id, fallback) if DIRECTION.enabled() else fallback
+	return glyph(id, fallback)
 
 
 static func _cell(id: StringName) -> Vector2i:

@@ -141,7 +141,10 @@ func _ready() -> void:
 	_restore_quality_location()
 	if route_flow_enabled:
 		var outdoor: Dictionary = incoming_run.get("outdoor_flow", {})
-		encounter.flow.restore(outdoor.get("waves", {}))
+		if from_village_selection and incoming_run.is_empty():
+			encounter.flow.begin_departure(save)
+		else:
+			encounter.flow.restore(outdoor.get("waves", {}))
 		route_hints.setup(self, outdoor.get("hints", {}))
 	_refresh_location()
 	_world_terrain.call_deferred()
@@ -911,6 +914,8 @@ func _route_event_changed(active: bool, success := false) -> void:
 	route_cue.clear()
 	if active:
 		encounter.flow.begin_event()
+		if encounter.flow.intro_kills >= 0:
+			_queue_quality_checkpoint()
 	else:
 		encounter.flow.finish_event(success)
 
@@ -925,7 +930,8 @@ func _advance_ordinary_spawns(delta: float) -> void:
 		return
 	if route_flow_enabled and encounter.flow.sweep.activate_if_due(run_time):
 		_queue_quality_checkpoint()
-	_advance_timed_elite(delta)
+	if encounter.flow.intro_kills < 0 or not (encounter.flow.in_event or (field_events and field_events.charging)):
+		_advance_timed_elite(delta)
 	encounter.advance(delta)
 	var slots := WILDS_CURVE.ordinary_attacks(level)
 	if route_flow_enabled:
@@ -1267,19 +1273,7 @@ func _make_arena_art(at: Vector2) -> Node3D:
 	var root:=Node3D.new()
 	_source_host.add_child(root)
 	root.position=Vector3(at.x*_art_unit,0,at.y*_art_unit)
-	if V5_ART.ART.enabled():
-		V5_ART.VOXELS.arena(root, _rift_arena.size * _art_unit, int(arena_gate.get("identity", 0)))
-		return root
-	var ground:=MeshInstance3D.new()
-	var plane:=PlaneMesh.new()
-	plane.size=_rift_arena.size*_art_unit
-	ground.mesh=plane
-	var mat:=StandardMaterial3D.new()
-	mat.albedo_color=Color("#756850")
-	mat.albedo_texture=preload("res://art/village_v2/block1_sw/tile_stone_bank.png")
-	mat.uv1_scale=Vector3(6.5,6.5,1)
-	ground.material_override=mat
-	root.add_child(ground)
+	V5_ART.VOXELS.arena(root, _rift_arena.size * _art_unit, int(arena_gate.get("identity", 0)))
 	return root
 
 func _leave_chamber() -> void:
@@ -1311,6 +1305,11 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 		route_hints.hold(0.6)
 		route_cue.clear()
 	return damaged
+
+
+func _record_ambient_kill() -> void:
+	if route_flow_enabled and arena_gate.is_empty() and encounter.flow.record_ambient_kill():
+		_queue_quality_checkpoint()
 
 
 func _sample_ambient_hit(entry: Dictionary, damage: float) -> void:

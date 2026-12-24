@@ -1,8 +1,7 @@
 extends SceneTree
 ## Exercise the production HUD, the V5 input route and signed survey cells.
-## Run with -- --migration-test and --hd2d-art or --classic-art. Optional
+## Run with -- --migration-test. Optional
 ## HD_FRAMES saves rendered views. No player profiles or simulated rewards.
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const LEVELS := preload("res://levels/catalog.tres")
 const PRESET := preload("res://levels/preset.gd")
 const ENTRY := preload("res://scripts/levels/level_entry.gd")
@@ -66,7 +65,7 @@ func _run() -> void:
 		var until := Time.get_ticks_msec() + 320
 		while Time.get_ticks_msec() < until:
 			await process_frame
-	print("MAP_ART checks=", checks, " failures=", failures, " hd2d=", ART.enabled())
+	print("MAP_ART checks=", checks, " failures=", failures)
 	quit(int(failures > 0))
 
 
@@ -118,7 +117,7 @@ func _campaign(id: String) -> void:
 		_check(fit.position.is_equal_approx(hud.map_point(field.MAP.position)), "finite map fit")
 	await _settle(id)
 	if rendered:
-		_check((hud._chart != null) == ART.enabled(), "active chart matches selected art")
+		_check(hud._chart != null, "terrain chart installed")
 		if hud._chart:
 			_check(not hud._chart.pages.is_empty(), "visible chunks painted")
 			var first: Dictionary = hud._chart.pages.values()[0]
@@ -147,11 +146,10 @@ func _wilds() -> void:
 	_check(ui.atlas and field.world_controls_blocked(), "bound map key opens and blocks movement")
 	await _settle("atlas")
 	var home: Dictionary = ui._survey[key]
-	if ART.enabled():
-		var oak: Dictionary = field.chunks[key].landmarks[0]
-		_check(ATLAS.RELIEF.landmark_at(home, oak.center) == oak.label, "oak hover uses surveyed obstacle")
-		_check(ATLAS.RELIEF.landmark_at(home, field.player.position).is_empty(), "open ground has no obstacle tooltip")
-		_check(ATLAS.RELIEF.landmark_at({}, oak.center).is_empty(), "no unvisited landmark reveal")
+	var oak: Dictionary = field.chunks[key].landmarks[0]
+	_check(ATLAS.RELIEF.landmark_at(home, oak.center) == oak.label, "oak hover uses surveyed obstacle")
+	_check(ATLAS.RELIEF.landmark_at(home, field.player.position).is_empty(), "open ground has no obstacle tooltip")
+	_check(ATLAS.RELIEF.landmark_at({}, oak.center).is_empty(), "no unvisited landmark reveal")
 	var neighbor := Vector2i(-1, 0)
 	var chunk: Dictionary = field._load_chunk(neighbor)
 	_check(not ui._survey.has(neighbor), "preloading cannot reveal neighbour")
@@ -192,7 +190,7 @@ func _wilds() -> void:
 		field._enter_chamber(gate)
 		ui._register_active()
 		_check(ui._in_arena and ui._arena_page.world == field._rift_arena, "real arena bounds")
-		_check((ui._arena_page.picture.get_width() > 1) == ART.enabled(), "arena art switch")
+		_check(ui._arena_page.picture.get_width() > 1, "arena terrain detail")
 		_toggle()
 		await _settle("atlas-court")
 		_toggle()

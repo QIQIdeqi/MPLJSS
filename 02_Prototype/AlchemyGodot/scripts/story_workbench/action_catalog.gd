@@ -6,7 +6,7 @@ extends RefCounted
 const DEFINITIONS := {
 	"notice": {"label":"说一句话 / 系统提示", "sources":["button", "avg", "system"], "fields":[
 		{"key":"text","label":"显示文字","type":"multiline","required":true},
-		{"key":"speaker","label":"说话者","type":"choice","default":"auto","options":{"auto":"自动（NPC 互动用气泡）","npc":"互动 NPC","player":"莉莉塔","system":"系统提示（无说话人）"}},
+		{"key":"speaker","label":"说话者","type":"choice","default":"auto","options":{"auto":"自动（NPC 互动用对话）","npc":"互动 NPC","player":"莉莉塔","system":"系统提示（无说话人）"}},
 		{"key":"hints","label":"按剧情变化的提示","type":"notice_hints"}]},
 	"workshop": {"label":"打开炼金工房", "sources":["button", "avg", "system"], "fields":[]},
 	"shop": {"label":"打开指定商店", "sources":["button", "avg", "system"], "fields":[

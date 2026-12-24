@@ -49,31 +49,19 @@ func _shot(label: String) -> void:
 		await process_frame
 	if not _folder.is_empty():
 		await RenderingServer.frame_post_draw
-		var name := label if SKIN.ART.enabled() else "classic-" + label
-		_check(root.get_texture().get_image().save_png(_folder.path_join(name + ".png")) == OK, name)
+		_check(root.get_texture().get_image().save_png(_folder.path_join(label + ".png")) == OK, label)
 
 
 func _run() -> void:
-	var initial := SKIN.ART.enabled()
 	var theme := root.theme
-	if initial:
-		root.theme = SKIN.F.theme()
-	await _exercise(initial)
-	if not SKIN.ART.DIRECTION.forced():
-		SKIN.ART.DIRECTION.configure(not initial)
-		root.theme = theme if initial else SKIN.F.theme()
-		await _exercise(not initial)
-		SKIN.ART.DIRECTION.configure(initial)
+	root.theme = SKIN.F.theme()
+	await _book()
+	await _runes()
+	if "--panel-range" in OS.get_cmdline_user_args():
+		await _practice()
 	root.theme = theme
 	print("HD2D_SKILL_PANELS checks=%d failures=%d" % [_checks, _errors])
 	quit(1 if _errors else 0)
-
-
-func _exercise(hd: bool) -> void:
-	await _book(hd)
-	await _runes(hd)
-	if "--panel-range" in OS.get_cmdline_user_args():
-		await _practice(hd)
 
 
 func _choose(page, id: String) -> void:
@@ -86,7 +74,7 @@ func _choose(page, id: String) -> void:
 	_check(false, "missing item " + id)
 
 
-func _book(hd: bool) -> void:
+func _book() -> void:
 	var profile := STORE.new()
 	profile.setup(ConfigFile.new())
 	var station = UI.instantiate()
@@ -95,14 +83,14 @@ func _book(hd: bool) -> void:
 	station.open()
 	station.get_node("%Codex").pressed.emit()
 	var page = station.skill_page
-	var seal := SKIN.ART.instrument("sealed") if hd else null
+	var seal := SKIN.ART.instrument("sealed")
 	_check(page.list.item_count == 44, "fresh gallery")
 	for i in page.list.item_count:
 		_check(page.list.get_item_text(i) == "？？？" and page.list.get_item_icon(i) == seal, "sealed %d" % i)
 	_choose(page, "sk_soul_needle")
 	_check(page.slots.get_child(0).icon == seal and page.title.text == "？？？", "gift stays sealed")
 	page.hint_button.pressed.emit()
-	_check("魂针" not in page.costs.text and (not hd or page._portrait.texture == seal), "anonymous hint")
+	_check("魂针" not in page.costs.text and page._portrait.texture == seal, "anonymous hint")
 	await _shot("sealed")
 	var entry = ENTRY.instantiate()
 	root.add_child(entry)
@@ -126,7 +114,7 @@ func _book(hd: bool) -> void:
 		_check(page.list.get_item_icon(i) == SKIN.SPELLS.texture(id), "known " + id)
 	_choose(page, "sk_pulse_bandage")
 	page.slots.get_child(2).pressed.emit()
-	_check(not hd or page._portrait.texture == SKIN.SPELLS.texture("sk_pulse_bandage"), "detail")
+	_check(page._portrait.texture == SKIN.SPELLS.texture("sk_pulse_bandage"), "detail")
 	_check(page.current_view.visible and page.reactions.visible, "preview reaction")
 	await _shot("codex")
 	station.free()
@@ -142,7 +130,7 @@ func _book(hd: bool) -> void:
 	entry.free()
 
 
-func _runes(hd: bool) -> void:
+func _runes() -> void:
 	var owner := PreviewOwner.new()
 	root.add_child(owner)
 	var battle := owner.quality_battle
@@ -151,7 +139,7 @@ func _runes(hd: bool) -> void:
 	var seen := {}
 	var blank := ImageTexture.create_from_image(Image.create_empty(2, 2, false, Image.FORMAT_RGBA8))
 	_check(SKIN.RUNES.texture("unknown", blank) == blank, "unknown fallback")
-	_check((SKIN.RUNES.host_texture("magic_bolt", blank) != blank) == hd
+	_check(SKIN.RUNES.host_texture("magic_bolt", blank) != blank
 		and SKIN.SPELLS.texture("magic_bolt", blank) == blank, "empty-roster bolt icon has no workshop recipe")
 	_check(runes.hosts == IDS and not runes.slots.has("magic_bolt"), "equipped skills own all rune slots")
 	for rune: String in runes.GENERAL + runes.SPECIAL:
@@ -161,7 +149,7 @@ func _runes(hd: bool) -> void:
 		_check(pixels.get_size() == Vector2i(96, 96) and pixels.detect_alpha() == Image.ALPHA_BLEND
 			and not seen.has(key) and texture == SKIN.RUNES.texture(rune), "unique " + rune)
 		seen[key] = true
-	_check(seen.size() == 41, "all current reward glyphs in both presentation modes")
+	_check(seen.size() == 41, "all current reward glyphs")
 	runes.random.seed = 783
 	battle.configure_talents({"c1": 1, "c2": 1, "c6": 1, "w7": 1}, "fixture", "split")
 	var panel := RUNES.new()
@@ -195,7 +183,7 @@ func _runes(hd: bool) -> void:
 	owner.free()
 
 
-func _practice(hd: bool) -> void:
+func _practice() -> void:
 	var stage = load("res://scenes/skill_test_stage.tscn").instantiate()
 	root.add_child(stage)
 	await physics_frame
@@ -210,7 +198,7 @@ func _practice(hd: bool) -> void:
 		if id == "sk_calcite_anvil":
 			first.get_popup().index_pressed.emit(i)
 	_check(stage.quality_battle.active == ["sk_calcite_anvil"], "one selected skill")
-	_check(not hd or controls._pictures[0].texture == SKIN.SPELLS.texture("sk_calcite_anvil"), "practice thumbnail")
+	_check(controls._pictures[0].texture == SKIN.SPELLS.texture("sk_calcite_anvil"), "practice thumbnail")
 	await _shot("range")
 	controls.tabs.current_tab = 1
 	controls._select(controls.rune_menu, "split")

@@ -4,8 +4,10 @@ extends Control
 signal completed
 signal back_requested
 
+const FOLIO := preload("res://scripts/hd2d/folio.gd")
 @export var book: Resource
 @onready var player: Control = $Player
+var quick_top: float
 var completion_requested := false
 var leaving := false
 var modal := ""
@@ -26,18 +28,23 @@ var pause_base_offsets := Vector2.ZERO
 var confirm_base_offsets := Vector2.ZERO
 
 func _ready() -> void:
-	preload("res://scripts/hd2d/folio.gd").veil($Modal)
+	# F6 runs just the opening. The regular menu and queued books supply their own resource and callbacks.
+	if book == null and get_tree().current_scene == self:
+		var plan := load("res://stories/town_quest_plan.tres")
+		if plan != null:
+			book = load(plan.book_path(plan.STARTUP_BOOK_ID))
+		completed.connect(get_tree().quit)
+		back_requested.connect(get_tree().quit)
+	FOLIO.veil($Modal)
+	$QuickSkip.place_top_right()
+	quick_top = $QuickSkip.offset_top
 	pause_base_offsets = Vector2($Modal/Pause.offset_top, $Modal/Pause.offset_bottom)
 	confirm_base_offsets = Vector2($Modal/Confirm.offset_top, $Modal/Confirm.offset_bottom)
 	previous_scale_aspect = get_window().content_scale_aspect
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
-	$Controls/Previous.pressed.connect(previous_page)
-	$Controls/Next.pressed.connect(next_page)
+	# Existing journey smoke tests invoke the hidden skip signal directly.
 	$Controls/Skip.pressed.connect(request_skip)
-	$Controls/Back.pressed.connect(return_to_menu)
-	player.page_changed.connect(_page_changed)
 	player.finished.connect(finish_prologue)
-	player.phase_changed.connect(_phase_changed)
 	$QuickSkip.pressed.connect(request_skip)
 	$QuickSkip.mouse_entered.connect(func() -> void: quick_hover = true; wake_quick_skip())
 	$QuickSkip.mouse_exited.connect(func() -> void: quick_hover = false; wake_quick_skip())
@@ -53,25 +60,12 @@ func _ready() -> void:
 	if book == null or not book.validate().is_empty():
 		show_error("序章绘本无效，请返回开始界面检查剧情配置。")
 		return
-	if preload("res://scripts/hd2d/art_direction.gd").enabled():
-		preload("res://scripts/hd2d/book/binding.gd").install(self)
+	preload("res://scripts/hd2d/book/binding.gd").install(self)
 	player.play(book)
-
-func _page_changed(index: int) -> void:
-	$Caption.text = "序章 · %d / %d" % [index + 1, book.pages.size()]
-	$Controls/Previous.disabled = index == 0
-	_phase_changed(player.phase)
-	$Error.hide()
-
-func _phase_changed(value: String) -> void:
-	match value:
-		"enter": $Controls/Next.text = "立即显示"
-		"hold": $Controls/Next.text = "淡出并结束" if player.index == book.pages.size() - 1 else "淡出 / 下一页"
-		"exit": $Controls/Next.text = "完成序章" if player.index == book.pages.size() - 1 else "跳过淡出"
-
-func previous_page() -> void:
-	if book != null and not completion_requested and not leaving and modal.is_empty():
-		player.play(book, maxi(0, player.index - 1), false)
+	if book.storybook_turn_seconds > 0.0:
+		quick_alpha = 1.0
+		wake_quick_skip()
+		_update_quick_skip(0.0)
 
 func next_page() -> void:
 	if completion_requested or leaving or not modal.is_empty():
@@ -102,17 +96,15 @@ func show_error(text: String) -> void:
 	player.stop()
 	$Error.text = text + "\n按 Enter / 空格重试。"
 	$Error.show()
-	$Controls/Next.text = "重试进入村庄"
 
 func wake_quick_skip() -> void:
 	if not modal.is_empty() or completion_requested or leaving:
 		return
 	quick_idle = 0.0
 
-func _process(delta: float) -> void:
-	var dt := maxf(delta, 0.0)
+func _update_quick_skip(dt: float) -> void:
 	var previous_idle := quick_idle
-	var quick_allowed := modal.is_empty() and not completion_requested and not leaving and not _finishing_black()
+	var quick_allowed: bool = player.is_playing and modal.is_empty() and not completion_requested and not leaving and not _finishing_black()
 	if quick_allowed and $QuickSkip.visible and (quick_hover or $QuickSkip.get_global_rect().has_point(get_global_mouse_position())):
 		quick_idle = 0.0
 	else:
@@ -123,10 +115,13 @@ func _process(delta: float) -> void:
 		quick_step = maxf(0.0, quick_idle - maxf(3.0, previous_idle))
 	quick_alpha = move_toward(quick_alpha, quick_target, quick_step / QUICK_FADE_SECONDS)
 	$QuickSkip.modulate.a = quick_alpha
-	$QuickSkip.offset_top = -55.0 + 4.0 * (1.0 - quick_alpha)
-	$QuickSkip.offset_bottom = -33.0 + 4.0 * (1.0 - quick_alpha)
+	$QuickSkip.position.y = quick_top - 4.0 * (1.0 - quick_alpha)
 	$QuickSkip.visible = quick_alpha > 0.0
 	$QuickSkip.mouse_filter = Control.MOUSE_FILTER_STOP if quick_alpha > 0.0 and quick_allowed else Control.MOUSE_FILTER_IGNORE
+
+func _process(delta: float) -> void:
+	var dt := maxf(delta, 0.0)
+	_update_quick_skip(dt)
 	var modal_target := 1.0 if modal in ["pause", "confirm", "return_pause"] else 0.0
 	var pause_target := 1.0 if modal in ["pause", "return_pause"] else (0.2 if modal == "confirm" and confirmation_source == "pause" else 0.0)
 	var confirm_target := 1.0 if modal == "confirm" else 0.0
@@ -169,6 +164,7 @@ func _finish_close() -> void:
 		player.fade_out_and_finish()
 	elif action == "replay":
 		var session_book: Resource = player.book
+		$Error.hide()
 		player.play(session_book if session_book != null else book, 0)
 
 func _freeze() -> void:
@@ -245,11 +241,11 @@ func _input(event: InputEvent) -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		# Consume this press before the player's keyboard / standalone input fallback.
 		accept_event()
-		if modal.is_empty():
+		if player.input_enabled and player.is_playing and modal.is_empty():
 			wake_quick_skip()
-			if not completion_requested and not leaving and player.is_playing:
-				player.advance()
+			next_page()
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:

@@ -138,11 +138,40 @@ func _end_avg(id: String, skip: bool, expected_saved := true) -> void:
 	else:
 		var row := _plan.find_avg_step(id)
 		_left_click()
+		_check(_field.town_page == 0 and _field.active_dialogue != null and not _field.town_done(StringName(id)),
+			id + " first click completes the current line without settling the step")
+		_left_click()
 		_check(_field.town_page == 1 and _field.town_panel.line.text == str(row["lines"][1]), id + " advances using left click")
-		for _page in range(1, row["lines"].size()):
+		for page in range(1, row["lines"].size()):
+			_action(&"interact")
+			_check(_field.town_page == page and _field.active_dialogue != null, id + " reveals each new line before continuing")
 			_action(&"interact")
 	_check(_field.active_dialogue == null and not _field.town_panel.visible, id + " closes its dialogue")
 	_check(_field.town_done(StringName(id)) == expected_saved, id + " reflects accepted save only")
+
+
+func _villager_report(id: StringName, saved_flag: String) -> void:
+	var task: String = _field.story_quest.active_avg_step_id()
+	_at(_plan.find_avg_step("V02")["position"])
+	_action(&"interact")
+	if not _check(_field.active_dialogue != null and _field.active_dialogue.id == id, String(id) + " starts at the villager"):
+		return
+	_check(not _field.town_avg_playing and _field.player.locked and _field.town_panel.cast.has_node("lilita"),
+		String(id) + " shares the portrait scene while keeping its own completion logic")
+	_left_click()
+	_check(_field.town_page == 0 and _field.town_panel.line.visible_characters == -1,
+		String(id) + " first click reveals without committing the report")
+	_left_click()
+	_check(_field.town_page == 1 and _field.town_panel.cast.has_node("villager"), String(id) + " second click brings in the villager")
+	if id == &"spring_report":
+		_left_click()
+		_left_click()
+	elif id == &"herb_delivery":
+		_field.town_panel.skip.pressed.emit()
+	else:
+		_action(&"ui_cancel")
+	_check(_field.active_dialogue == null and _field.story_quest.active_avg_step_id() == task
+		and _disk().get_value("trial", saved_flag, false), String(id) + " commits its own receipt and leaves the AVG alone")
 
 
 func _writable_block(enabled: bool) -> bool:
@@ -155,7 +184,10 @@ func _actual_flow() -> void:
 	_task("V01", "avg_v01", "fresh village starts at V01")
 	_at(_plan.find_avg_step("V02")["position"])
 	_action(&"interact")
-	_check(_field.active_dialogue == null, "out-of-order F at resident villager cannot skip V01")
+	_check(_field.active_dialogue != null and not _field.town_avg_playing and _field.town_panel.speaker.text == "村民",
+		"out-of-order F at resident villager opens a reply only")
+	_action(&"ui_cancel")
+	_task("V01", "avg_v01", "closing the villager reply cannot skip V01")
 
 	if _field.village_view == null:
 		_field.village_view = VILLAGE_VIEW.new()
@@ -192,11 +224,20 @@ func _actual_flow() -> void:
 	var snapshot: Dictionary = _field.profile_store.snapshot()
 	_at(_plan.find_avg_step("V02")["position"])
 	_action(&"interact")
-	_check(_field.active_dialogue == null and _field.profile_store.snapshot() == snapshot,
-		"repeat V02 only gives a hint, not a new action or save")
+	_check(_field.active_dialogue != null and _field.town_panel.line.text == _plan.find_avg_step("V02").repeat_hint,
+		"repeat V02 gives the configured hint in the dialogue panel")
+	_action(&"ui_cancel")
+	_check(_field.profile_store.snapshot() == snapshot, "closing V02 repeat leaves progress untouched")
+	_field.save.set_value("trial", "bundle", true)
+	_villager_report(&"herb_delivery", "seal")
+	_field.save.set_value("trial", "spring", "pure")
+	_villager_report(&"spring_report", "reported")
 	_at(_plan.find_avg_step("V03")["position"])
 	_action(&"interact")
-	_check(_field.active_dialogue == null, "report at V03 stays unavailable before C01 victory")
+	_check(_field.active_dialogue != null and not _field.town_avg_playing and _field.town_panel.speaker.text == "队长",
+		"captain gives a reply before C01 victory")
+	_action(&"ui_cancel")
+	_check(not _field.town_done(&"V03"), "closing the reply leaves the report pending")
 	await _close()
 
 	if not _open(BOSS_PATH):
@@ -257,7 +298,7 @@ func _actual_flow() -> void:
 	await process_frame
 	_check(_field.workbench_ui.visible and not _field.profile_store.has_crafted_skill("sk_thunder_salt"),
 		"normal V04 opens the furnace and leaves the result for the player to discover")
-	_task("", "", "all five tasks and all four AVG interactions conclude")
+	_task("town_c02_gate", "", "V04 leaves the next expedition pending")
 	var durable := _disk()
 	var runtime := _saved_runtime(durable)
 	for id in ["V01", "V02", "V03", "V04"]:
@@ -266,12 +307,24 @@ func _actual_flow() -> void:
 			id + " persists independently as both task and AVG completion, not as a story fact")
 	_check(runtime.quest_done("town_c01_gate") and durable.has_section("story_workbench")
 		and not durable.has_section("town_story"), "runtime persists only the new story state")
+	_field.workbench_ui.close()
+	_field.story_quest.set_fact("c02_cleared")
+	_field.story_quest.refresh()
+	_at(Vector2(341, 280), 0.25)
+	_task("V05", "avg_v05", "a C02 clear activates the group conversation")
+	if _start_avg("V05"):
+		_end_avg("V05", false)
+		_check(_saved_runtime().avg_step_done("V05"), "the final line of the group conversation is durably settled")
+		_field.save.set_value("trial", "road_sample", true)
+		_villager_report(&"road_report", "road_report")
 	await _close()
 
 
 func _old_flags_ignored() -> void:
 	_profile = _profile_dir.path_join("old_flags.cfg")
 	var fixture := ConfigFile.new()
+	# Isolate obsolete story flags from the unrelated first-visit talent migration.
+	fixture.set_value("talents", "star_version", preload("res://scripts/talents/talent_service.gd").VERSION)
 	for id in ["V01", "V02", "c01_cleared", "V03", "V04"]:
 		fixture.set_value("town_story", id, true)
 	fixture.set_value("story_workbench", "progress", {
@@ -328,7 +381,7 @@ func _partial_resume() -> void:
 	await _close()
 	if not _open(VILLAGE_PATH):
 		return
-	_task("", "", "reopening new-format profile is idempotent")
+	_task("town_c02_gate", "", "reopening the profile after skipping V04 preserves the next expedition")
 	_check(not _field.profile_store.has_crafted_skill("sk_thunder_salt") and _field.profile_store.recipe_state("recipe_burst") != "found", "skipping and reloading cannot grant a skill discovery or a retired recipe")
 	await _close()
 
@@ -458,6 +511,8 @@ func _custom_npc_flow() -> void:
 		if _check(_field.active_dialogue != null and _field.active_dialogue.id == &"qa_merchant_line",
 				"the menu Dialogue choice routes to the active AVG step"):
 			_left_click()
+			_check(_field.active_dialogue != null, "a single-line AVG still needs a separate click to finish")
+			_left_click()
 	var returned := _npc("qa_merchant")
 	_check(_field.story_npc_views().size() == 3 and returned.get("visible", false)
 		and returned.get("position") == shop_home, "releasing the shop NPC restores its resident station without duplication")
@@ -477,6 +532,7 @@ func _custom_npc_flow() -> void:
 		"late NPC can introduce itself before its own authored after-action sets the residency fact")
 	_action(&"interact")
 	if _check(_field.active_dialogue != null and _field.active_dialogue.id == &"qa_smith_line", "late NPC's authored introduction plays"):
+		_left_click()
 		_left_click()
 		_at(smith_home)
 		_check(_field.story_quest.fact("qa_smith_arrived") and _npc("qa_smith").get("visible", false)

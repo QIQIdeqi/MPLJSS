@@ -38,7 +38,7 @@
 
 ## 战斗接口与回收
 
-1. [战斗运行时](../scripts/ai_alchemy/combat/runtime.gd)在场景的 `Interface` 下挂一个 [InkEffects](../scripts/ai_alchemy/art/spell_fx.gd) 节点，调用 `setup(field)`。战斗层位于 HUD 下方。经典和 HD-2D 均使用战场相机的 `screen_at` 投影地面轮廓和轨迹，二维回退使用画布变换。
+1. [战斗运行时](../scripts/ai_alchemy/combat/runtime.gd)在场景的 `Interface` 下挂一个 [InkEffects](../scripts/ai_alchemy/art/spell_fx.gd) 节点，调用 `setup(field)`。战斗层位于 HUD 下方。HD-2D 使用战场相机的 `screen_at` 投影地面轮廓和轨迹，二维回退使用画布变换。
 2. 调用 `emit_event(spec, event, from, to, seconds, radius_px, extra)`。起点、终点、半径均按世界像素传入，每格 64 像素。主动作使用 `cast`、`flight`、`beam`、`fan`、`ring`、`zone`、`orbit`、`sigil`、`trail`。命中、附效与治疗使用 `impact`、`status`、`heal`。尾声使用 `echo`、`burst`、`return`。范围外缘表示几何范围，受击还要通过战场对障碍、地形及目标的判断。
 3. `extra` 仅供游戏内部传参。飞行和星轮可读取 `state.pos`，遇到 `finished` 或对象池代次变化就结束。跟随的状态以 `actor` 及其生命序号识别目标。推拉绘制实际位移线，冻结、定身、减速、灼烧分别显示冰片、地钉、下箭头和火苗。目标离场或复用时丢弃旧效果。
 4. 战斗步统一调用 `advance(delta)`。每次前进之间最多接收 24 条指令，其中装饰最多 14 条、普通命中最多 8 条。6 像素内且相隔不足 0.08 秒的普通命中合并。最多保留 40 条效果，优先保留弹道和区域。每条最长 5 秒，半径上限 384 像素，每条飞行轨迹最多 9 个采样点。画质控制装饰密度，低闪光设置降低叠光。绘制不写战斗数据。
@@ -60,11 +60,10 @@
 export AI_ART_PROOF="$(mktemp -d)"
 godot --headless --path . --script res://tests/ai_alchemy/art/spell_art_smoke.gd -- --migration-test
 godot --rendering-method gl_compatibility --audio-driver Dummy --path . --fixed-fps 60 --script res://tests/ai_alchemy/art/spell_art_gallery.gd -- --migration-test
-godot --rendering-method gl_compatibility --audio-driver Dummy --path . --fixed-fps 60 --script res://tests/ai_alchemy/art/spell_trial_review.gd -- --migration-test --hd2d-art
-godot --rendering-method gl_compatibility --audio-driver Dummy --path . --fixed-fps 60 --script res://tests/ai_alchemy/art/spell_trial_review.gd -- --migration-test --classic-art
+godot --rendering-method gl_compatibility --audio-driver Dummy --path . --fixed-fps 60 --script res://tests/ai_alchemy/art/spell_trial_review.gd -- --migration-test
 ```
 
 - [无界面检查](../tests/ai_alchemy/art/spell_art_smoke.gd)枚举同一种子下的 2880 组图标和 280 组演示组合，验证重绘、缓存上限、暂停、投影、异常数值、复用、并发和清理。
 - [图册](../tests/ai_alchemy/art/spell_art_gallery.gd)对比关闭和开启特效层的同一帧。检查 `ai_spell_cast.png`、`ai_spell_motion.png`、`ai_spell_contact.png` 和两种尺寸的 `icons` 图集。按[战斗表现验收](../../../00_Doc/战斗/表现/战斗表现与验收.md)先看隐藏名字、数字和图标的 `ai_spell_blind.png`。每行从左到右依次为追星弹与连锁、光束与扇面、扩散环与星轮、药池与法阵、足迹与结界。全部使用同色弦月和织带。
-- [实景检查](../tests/ai_alchemy/art/spell_trial_review.gd)在自动加载节点就绪后载入真实试放场，每种画面各拍十张。冻结相机，对比指定位置 29×29 像素区域内开关特效层的差异，继续推进至实际伤害或治疗回执，再核对清场。弹体、扇面、连锁使用前方三个固定木桩，以便复核轨迹。
+- [实景检查](../tests/ai_alchemy/art/spell_trial_review.gd)在自动加载节点就绪后载入真实试放场，拍摄十种技能各一张。冻结相机，对比指定位置 29×29 像素区域内开关特效层的差异，继续推进至实际伤害或治疗回执，再核对清场。弹体、扇面、连锁使用前方三个固定木桩，以便复核轨迹。
 - 这些检查使用固定配方，验证画面和战斗回执。像素差异只能说明渲染结果不同，辨识度仍需看图复核。供应商生成质量、实机帧率和音频听感另行验收。

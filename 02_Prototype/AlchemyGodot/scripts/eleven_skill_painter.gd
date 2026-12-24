@@ -195,13 +195,6 @@ func _draw_clipped(tex: Texture2D, polygon: PackedVector2Array, uv: PackedVector
 		if world != null:
 			var surface := MeshInstance3D.new()
 			surface.mesh = ImmediateMesh.new()
-			if not HD_ATLAS.ART.enabled():
-				var material := StandardMaterial3D.new()
-				material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-				material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				material.cull_mode = BaseMaterial3D.CULL_DISABLED
-				material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-				surface.material_override = material
 			surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			world.add_child(surface)
 			clipped_surfaces.append(surface)
@@ -215,19 +208,11 @@ func _draw_clipped(tex: Texture2D, polygon: PackedVector2Array, uv: PackedVector
 	draw_order += 1
 	surface.show()
 	if world != null:
-		var hd := HD_ATLAS.ART.enabled()
-		if hd:
-			surface.material_override = HD_ATLAS.sheet(tex, Vector2i(GRID), 0, mini(draw_order, 64))
-		else:
-			var material: StandardMaterial3D = surface.material_override
-			material.albedo_texture = tex
-			material.albedo_color = tint
-			material.render_priority = mini(draw_order, 64)
+		surface.material_override = HD_ATLAS.sheet(tex, Vector2i(GRID), 0, mini(draw_order, 64))
 		var mesh: ImmediateMesh = surface.mesh
 		mesh.clear_surfaces()
 		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-		if hd:
-			mesh.surface_set_color(tint)
+		mesh.surface_set_color(tint)
 		for index in indices:
 			mesh.surface_set_uv(uv[index] / tex.get_size())
 			mesh.surface_add_vertex(_point(polygon[index], heights[index]) * 0.01)

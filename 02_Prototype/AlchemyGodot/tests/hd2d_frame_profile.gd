@@ -1,8 +1,7 @@
 extends SceneTree
 ## Real-time frame intervals. Run with an uncapped presentation rate, no
-## --fixed-fps, -- --migration-test, and one of --classic-art / --hd2d-art.
+## --fixed-fps, -- --migration-test.
 ## This is a reproducible stationary camera sample, not a gameplay replay.
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const QUALITY := preload("res://scripts/settings/quality_profile.gd")
 const LEVELS := preload("res://levels/catalog.tres")
 const WARM := 84
@@ -30,7 +29,7 @@ func _run() -> void:
 		root.size = Vector2i(1920,1080)
 	await process_frame
 	print("HD2D_FRAME_DEVICE ",RenderingServer.get_video_adapter_name()," ",RenderingServer.get_current_rendering_method(),
-		" ",root.size," vsync=", DisplayServer.window_get_vsync_mode()," hd=",ART.enabled()," tier=",preset," samples=",COUNT)
+		" ",root.size," vsync=", DisplayServer.window_get_vsync_mode()," tier=",preset," samples=",COUNT)
 	seed(6182)
 	var menu = load("res://scenes/menu.tscn").instantiate()
 	root.add_child(menu)

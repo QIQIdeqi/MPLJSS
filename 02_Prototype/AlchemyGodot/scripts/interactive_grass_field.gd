@@ -7,11 +7,8 @@ const CHUNK_SIZE := 3.0
 const VISIBLE_RADIUS := 3
 const GrassSettings := preload("res://levels/grass_settings.gd")
 const SHADER := preload("res://shaders/interactive_grass.gdshader")
-const DIRECTION := preload("res://scripts/hd2d/art_direction.gd")
 
-static var tuft_mesh: ArrayMesh
 static var reed_mesh: ArrayMesh
-var _profile_mesh: ArrayMesh
 var _material := ShaderMaterial.new()
 var _bounds: Rect2
 var _sample_height: Callable
@@ -62,16 +59,8 @@ func configure(bounds_xz: Rect2, sample_height: Callable, seed_value: int,
 	_density = clampf(density, 0.0, 32.0)
 	_height = clampf(blade_height, 0.0, 0.32)
 	_material.shader = SHADER
-	var clustered := DIRECTION.enabled()
-	_material.set_shader_parameter("clustered", clustered)
-	if clustered:
-		if reed_mesh == null:
-			reed_mesh = make_reeds()
-		_profile_mesh = reed_mesh
-	else:
-		if tuft_mesh == null:
-			tuft_mesh = make_tuft()
-		_profile_mesh = tuft_mesh
+	if reed_mesh == null:
+		reed_mesh = make_reeds()
 
 
 func update_actor(feet: Vector3, delta: float, snow_cover: float = 0.0, wind_strength: float = 1.0) -> void:
@@ -161,7 +150,7 @@ func build_chunk(key: Vector2i) -> MultiMeshInstance3D:
 	patch.material_override = _material
 	var mesh := MultiMesh.new()
 	mesh.transform_format = MultiMesh.TRANSFORM_3D
-	mesh.mesh = _profile_mesh
+	mesh.mesh = reed_mesh
 	mesh.instance_count = transforms.size()
 	for i in transforms.size():
 		mesh.set_instance_transform(i, transforms[i])
@@ -170,8 +159,7 @@ func build_chunk(key: Vector2i) -> MultiMeshInstance3D:
 	return patch
 
 
-## Three slim square stems per root. All rotations, density and gameplay
-## sampling are shared with the original interactive grass.
+## Three slim square stems per root.
 static func make_reeds() -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -197,27 +185,5 @@ static func make_reeds() -> ArrayMesh:
 				surface.set_normal(normal)
 				surface.set_uv(Vector2(stem * 0.5, p.y / tip.y))
 				surface.add_vertex(p)
-	surface.index()
-	return surface.commit()
-
-
-static func make_tuft() -> ArrayMesh:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 6:
-		var angle := i * TAU / 6.0 + 0.23 * sin(float(i + 1))
-		var lean := Vector3(cos(angle), 0, sin(angle))
-		var side := Vector3(-lean.z, 0, lean.x)
-		var base := lean * (0.10 if i % 2 == 0 else 0.19)
-		var height := 0.73 + 0.23 * sin(i * 2.3)
-		var curl := side * (0.08 * sin(1.31 + i * 2.8))
-		var mid := base + lean * 0.11 + curl * 0.22 + Vector3.UP * height * 0.54
-		var tip := base + lean * (0.21 + 0.13 * cos(i * 1.7)) + curl + Vector3.UP * height
-		var verts := [base - side * 0.094, base + side * 0.094, mid - side * 0.071, mid + side * 0.071, tip]
-		for j: int in [0, 2, 1, 1, 2, 3, 2, 4, 3]:
-			var p: Vector3 = verts[j]
-			surface.set_uv(Vector2(float(i) / 5.0, p.y / height))
-			surface.set_normal((Vector3.UP + lean * 0.24).normalized())
-			surface.add_vertex(p)
 	surface.index()
 	return surface.commit()

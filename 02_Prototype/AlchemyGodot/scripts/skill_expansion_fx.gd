@@ -99,7 +99,7 @@ func start(info: Dictionary) -> void:
 	if kind not in ["arc", "spark"]:
 		_card.hframes = Motion.columns(kind)
 		_card.vframes = FRAMES / _card.hframes
-	elif texture is AtlasTexture and HD_ATLAS.ART.enabled():
+	elif texture is AtlasTexture:
 		# These parcels are exactly one 6 x 4 sheet cell. Preserve the
 		# cropped width used above and pass the original UVs to the shader.
 		_card.texture = texture.atlas

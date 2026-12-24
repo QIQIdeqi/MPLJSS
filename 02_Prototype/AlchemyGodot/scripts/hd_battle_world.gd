@@ -7,10 +7,8 @@ const GRANARY := preload("res://scripts/hd2d/abandoned_granary.gd")
 const PORTAL_LIGHT := preload("res://shaders/hd_battle_portal_light.gdshader")
 const SURFACE_INK := preload("res://shaders/hd_battle_surface_ink.gdshader")
 const EVENT_GROUND_SHADER := preload("res://shaders/hd_battle_event_ground.gdshader")
-const BOUNDARY_SHADER := preload("res://shaders/hd_battle_boundary.gdshader")
 const COURT_BOUNDARY := preload("res://shaders/hd2d/court_boundary.gdshader")
 const GLOW := preload("res://scenes/fx/glow.tres")
-const MONSTER_FLASH_SHADER := preload("res://shaders/monster_hit_flash_3d.gdshader")
 const FIELD_ENEMY := preload("res://scripts/field_enemy.gd")
 const FAUNA := preload("res://scripts/field_fauna_art.gd")
 const FAUNA_CONTACT_WIDTH := {
@@ -195,12 +193,8 @@ func setup(source: Node2D, canvas_texture: Texture2D) -> void:
 	add_child(attack_effects)
 	_dodge_projection.setup(self, surface_at)
 	_prepare_popup_pool()
-	if LANDSCAPE.ART.enabled():
-		battle_accents = ACCENTS.new()
-		add_child(battle_accents)
-	else:
-		for i in 8:
-			_idle_bursts.append(_make_burst())
+	battle_accents = ACCENTS.new()
+	add_child(battle_accents)
 	for i in 6:
 		_idle_bolts.append(_make_bolt())
 	for i in ENEMY_CARD_WARM:
@@ -403,18 +397,16 @@ func update_boundary(bounds: Rect2) -> void:
 		boundary.name = "BattleBoundary"
 		boundary.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var material := ShaderMaterial.new()
-		material.shader = COURT_BOUNDARY if LANDSCAPE.ART.enabled() else BOUNDARY_SHADER
+		material.shader = COURT_BOUNDARY
 		boundary.material_override = material
 		add_child(boundary)
 	boundary_bounds = bounds
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var offsets := PackedFloat32Array([-3.2, -0.8, 0.8, 3.2])
+	var offsets := PackedFloat32Array([-3.5, -0.8, 0.8, 7.5])
 	var opacity := PackedFloat32Array([0.0, 1.0, 1.0, 0.0])
 	var perimeter := (bounds.size.x + bounds.size.y) * 2.0
-	if LANDSCAPE.ART.enabled():
-		offsets = PackedFloat32Array([-3.5, -0.8, 0.8, 7.5])
-		boundary.material_override.set_shader_parameter("perimeter", perimeter * UNITS_PER_PIXEL)
+	boundary.material_override.set_shader_parameter("perimeter", perimeter * UNITS_PER_PIXEL)
 	for band in offsets.size() - 1:
 		var inner := boundary_corners(bounds.grow(offsets[band]))
 		var outer := boundary_corners(bounds.grow(offsets[band + 1]))
@@ -507,9 +499,7 @@ func _prepare_granary_materials() -> void:
 		return
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.08, 0.08)
-	var shaders: Array[Shader] = [HD_HIT, PUDDLES.SHADER]
-	if battle_accents:
-		shaders.append(preload("res://shaders/hd2d/combat_atlas.gdshader"))
+	var shaders: Array[Shader] = [HD_HIT, PUDDLES.SHADER, HD_ATLAS.INK]
 	for shader in shaders:
 		var surface := MeshInstance3D.new()
 		var ink := ShaderMaterial.new()
@@ -629,20 +619,18 @@ func update_view(delta: float) -> void:
 	# The wider combat area and moving enemies need a higher floor for night lighting.
 	atmosphere.ambient_light_energy = maxf(0.34, atmosphere.ambient_light_energy)
 	sun.light_energy = maxf(0.19, sun.light_energy)
-	if battle_accents:
-		battle_accents.begin_view(camera.global_basis, delta if advancing else 0.0)
+	battle_accents.begin_view(camera.global_basis, delta if advancing else 0.0)
 	update_actor_cards()
 	if is_instance_valid(_region_site):
 		# Cast from the camera's rendered transform, including view shake.
 		# The shared occlusion path tests depth and actual occupied voxels;
 		# merely standing near an event is not a fade trigger.
 		_region_site_projection.update(camera.get_camera_transform().origin, player_at, 0.64, delta)
-	if battle_accents:
-		if is_instance_valid(field.boss) and not field.boss.dying:
-			for shot: Dictionary in field.boss.shots:
-				var fade := 1.0 if shot.fade < 0.0 else clampf(float(shot.fade) / 0.15, 0.0, 1.0)
-				battle_accents.missile(surface_at(shot.point),shot.direction,fade)
-		battle_accents.end_view()
+	if is_instance_valid(field.boss) and not field.boss.dying:
+		for shot: Dictionary in field.boss.shots:
+			var fade := 1.0 if shot.fade < 0.0 else clampf(float(shot.fade) / 0.15, 0.0, 1.0)
+			battle_accents.missile(surface_at(shot.point),shot.direction,fade)
+	battle_accents.end_view()
 	attack_effects.process_mode = Node.PROCESS_MODE_INHERIT if advancing else Node.PROCESS_MODE_DISABLED
 	combo_effects.process_mode = attack_effects.process_mode
 	_update_tracked_fx(delta if advancing else 0.0)
@@ -672,7 +660,7 @@ func update_actor_cards() -> void:
 		# Single-boss practice assigns boss rules to a normal training dummy.
 		var source: Sprite2D = field.boss.art if entry.boss and is_instance_valid(field.boss) else entry.body.art
 		update_enemy_card(source, entry.body.position, live, entry.has("spawn_grace_left"))
-		if battle_accents and (entry.boss or entry.get("elite", false) \
+		if (entry.boss or entry.get("elite", false) \
 				or entry.get("expedition_elite", false) or entry.get("event_role", "") == "elite") \
 				and float(entry.get("hp",0.0)) > 0.0 and is_instance_valid(source) and source.visible:
 			battle_accents.opponent(self,entry.body.position,entry.boss,source.modulate.a)
@@ -690,11 +678,8 @@ func update_actor_cards() -> void:
 		landscape.clear_objective()
 	elif field.world_events and is_instance_valid(field.world_events.objective_art):
 		var objective: Sprite2D = field.world_events.objective_art
-		if LANDSCAPE.ART.enabled():
-			objective.visibility_layer = SOURCE_HIDDEN_LAYER
-			landscape.show_objective(surface_at(objective.position))
-		else:
-			update_card(objective, objective.position, live)
+		objective.visibility_layer = SOURCE_HIDDEN_LAYER
+		landscape.show_objective(surface_at(objective.position))
 	else:
 		landscape.clear_objective()
 	_update_loot_cards(live)
@@ -976,10 +961,9 @@ func update_enemy_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool
 		if card.material_override:
 			card.material_override = null
 		return
-	var shader := HD_HIT if battle_accents or granary else MONSTER_FLASH_SHADER
-	if not card.flash or card.flash.shader != shader:
+	if not card.flash:
 		card.flash = ShaderMaterial.new()
-		card.flash.shader = shader
+		card.flash.shader = HD_HIT
 		card.flash_texture = null
 		card.opacity = -1.0
 		card.grain = false
@@ -1215,8 +1199,6 @@ func show_damage_feedback(at: Vector2, amount: float, basic_hit := 3.0, critical
 		_hit_bursts += 1
 		if battle_accents:
 			battle_accents.burst(surface_at(at),roundi(6*density))
-		else:
-			_skill_burst(at, Color("#e9e3c2"), maxi(2,roundi(7.0*density)), 0.48, 0.14)
 	var look := FLOAT_TEXT.damage_look(damage_numbers,amount,basic_hit,critical,key,now)
 	if not look.is_empty():
 		if popup_height > 0.0:

@@ -1,7 +1,7 @@
 extends SceneTree
+## -- --dialogue-only checks the story without walking the full HD-2D cottage.
 
 const STATE := preload("res://scripts/cottage_interior.gd")
-const WEATHER := preload("res://scripts/hd_village_weather.gd")
 
 var failures := 0
 var passes := 0
@@ -76,13 +76,12 @@ func start_dialogue(id: StringName) -> bool:
 	check(village.town_candidate.is_empty(), String(id) + " does not take input before debounce")
 	village.update_town(0.002)
 	key(&"interact")
-	if id == &"V04" and village._town_menu_open():
-		var popup: PopupMenu = village.town_interaction_menu
-		check(popup.item_count == 2 and popup.get_item_text(0) == "剧情对话" and popup.get_item_text(1) == "打开炼金工房", "the book offers its story alongside free access to alchemy")
-		popup.hide()
-		popup.id_pressed.emit(0)
-	var opened: bool = village.active_dialogue == dialogue and village.town_panel.visible and village.player.locked
+	if id == &"V04":
+		check(not village._town_menu_open(), "the book starts its pending story directly with F")
+	var opened: bool = village.active_dialogue == dialogue and village.town_avg_playing and village.town_panel.visible and village.player.locked
 	check(opened and village.town_page == 0, String(id) + " opens on page one and locks movement")
+	check(not village.status.visible and not village.talent_button.visible and not village.village_view.coordinates.visible,
+		String(id) + " keeps the dialogue clear of exploration controls")
 	if opened and village.village_view != null:
 		var world: Node = village.village_view.world_view
 		world.update_town_markers(0.0)
@@ -106,11 +105,18 @@ func complete(id: StringName, skipped: bool) -> void:
 		click.button_index = MOUSE_BUTTON_LEFT
 		click.pressed = true
 		root.push_input(click)
-		check(village.town_page == 1, String(id) + " accepts left click")
+		check(village.town_page == 0 and village.active_dialogue != null, String(id) + " first click reveals the current line")
+		root.push_input(click)
+		check(village.town_page == 1, String(id) + " next click advances")
 		for i in range(1, pages):
 			key(&"interact")
+			check(village.town_page == i, String(id) + " F reveals before advancing")
+			key(&"interact")
+		check(village.active_dialogue == null, String(id) + " ends naturally before the residual Esc")
 		key(&"ui_cancel")
 	check(village.active_dialogue == null and village.town_done(id) and not village.town_panel.visible, String(id) + " settles once and survives repeated Esc")
+	check(not village.town_avg_playing and village.status.visible and village.talent_button.visible,
+		String(id) + " restores the exploration controls on exit")
 	village.update_town(0.0)
 
 func complete_both_ways(id: StringName) -> void:
@@ -125,241 +131,52 @@ func check_repeat(id: StringName) -> void:
 	var dialogue: Resource = village.town_dialogue_at(id)
 	step_at(dialogue.location, 0.12)
 	var before: Dictionary = village.profile_store.snapshot()
+	if village.active_dialogue != null:
+		key(&"ui_cancel")
 	key(&"interact")
-	check(village.town_speech.message == dialogue.repeat_hint and village.town_speech.npc_id == String(dialogue.npc_id) and village.active_dialogue == null and village.profile_store.snapshot() == before, String(id) + " repeat F displays its hint without reopening or settling dialogue")
+	check(village.active_dialogue != null and village.active_dialogue.npc_id == dialogue.npc_id
+		and not village.town_avg_playing and village.town_panel.visible and village.town_panel.line.text == dialogue.repeat_hint,
+		String(id) + " repeat F opens a single reply without replaying the AVG")
+	if id == &"V05":
+		check(village.town_panel.cast.has_node("captain_wounded"), "repeated V05 keeps the captain's wounded outfit")
+	key(&"interact")
+	key(&"interact")
+	check(village.active_dialogue == null and village.profile_store.snapshot() == before, String(id) + " repeat leaves progress untouched")
 
 func check_locked(id: StringName, expected: String) -> void:
 	var dialogue: Resource = village.town_dialogue_at(id)
 	step_at(dialogue.location, 0.12)
 	check(village.town_candidate == id, String(id) + " is targetable before the story gate opens")
 	var before: Dictionary = village.profile_store.snapshot()
+	if id == &"npc_guard_stay":
+		check(village.town_panel.visible and village.town_panel.line.text == expected, "approaching guard gives the stage-specific line")
+		key(&"ui_cancel")
 	key(&"interact")
-	var first: String = village.town_speech.message
-	check(first == expected and village.town_speech.duration >= 2.2, String(id) + " gives its stage-specific first hint")
+	var first: String = village.town_panel.line.text
+	check(first == expected and village.town_panel.visible and village.player.locked, String(id) + " gives its stage-specific first hint")
+	key(&"ui_cancel")
+	village.update_town(0.2)
 	key(&"interact")
-	check(village.town_speech.message != first and village.town_speech.duration < 2.2, String(id) + " repeated F gives a short hint")
-	check(village.active_dialogue == null and village.profile_store.snapshot() == before, String(id) + " locked hints do not open dialogue or alter the profile")
+	check(village.town_panel.visible and village.town_panel.line.text != first and village.town_panel.line.text.length() < first.length(),
+		String(id) + " repeated F gives a short hint")
+	key(&"ui_cancel")
+	check(village.active_dialogue == null and not village.player.locked and village.profile_store.snapshot() == before,
+		String(id) + " locked hints restore control and preserve progress")
 
 
-func check_ground_contact(world: Node3D) -> void:
-	var art = world.cottage_art
-	var layout: Node3D = world.scenery.full_layout
-	var ground_triangles := PackedVector3Array()
-	var terrace_triangles := PackedVector3Array()
-	for name in ["NorthBank", "AlchemyTerrace", "AlchemyWestStair", "AlchemyEastStair"]:
-		var mesh := layout.get_node(name) as MeshInstance3D
-		for vertex: Vector3 in mesh.mesh.get_faces():
-			var point := mesh.to_global(vertex)
-			ground_triangles.append(point)
-			if name == "AlchemyTerrace":
-				terrace_triangles.append(point)
-	check_exterior_support(art.exterior, terrace_triangles)
-	check_painted_exterior(world, art.exterior, layout.get_node("AlchemyTerrace"))
-	var stones: MeshInstance3D = art.stone_support
-	var vertices: PackedVector3Array = stones.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	var max_joint_gap := 0.0
-	var max_ground_gap := 0.0
-	var max_positive_gap := 0.0
-	var painted := PackedVector3Array()
-	var built := PackedVector3Array()
-	for pixel: Vector2 in art.STONE_EDGE:
-		painted.append(art.stone_anchor(pixel))
-	for index in range(0, vertices.size(), 6):
-		var left := stones.to_global(vertices[index])
-		var right := stones.to_global(vertices[index + 1])
-		if not built.is_empty():
-			max_joint_gap = maxf(max_joint_gap, left.distance_to(built[-1]))
-		for point: Vector3 in [left, right]:
-			var nearest := INF
-			for i in painted.size() - 1:
-				nearest = minf(nearest, point.distance_to(Geometry3D.get_closest_point_to_segment(point, painted[i], painted[i + 1])))
-			max_joint_gap = maxf(max_joint_gap, nearest)
-			built.append(point)
-		var bottom_left := stones.to_global(vertices[index + 2])
-		var bottom_right := stones.to_global(vertices[index + 4])
-		# A terrace edge has two valid heights at its shared X/Z. Sample inside each face.
-		for fraction in [0.01, 0.25, 0.5, 0.75, 0.99]:
-			var bottom := bottom_left.lerp(bottom_right, fraction)
-			var gap := bottom.y - ground_height(bottom, ground_triangles)
-			max_ground_gap = maxf(max_ground_gap, absf(gap))
-			max_positive_gap = maxf(max_positive_gap, gap)
-	for corner in painted:
-		var nearest := INF
-		for p in built:
-			nearest = minf(nearest, corner.distance_to(p))
-		max_joint_gap = maxf(max_joint_gap, nearest)
-	check(not built.is_empty() and max_joint_gap < 0.027, "stone support overlaps both painted front edges within %.4f world units" % max_joint_gap)
-	check(max_ground_gap < 0.025, "stone support base tracks the rendered terrain within %.4f world units" % max_ground_gap)
-	check(max_positive_gap <= 0.001, "stone support remains planted across every seam; highest gap %.4f" % max_positive_gap)
-
-	var step: MeshInstance3D = art.door_step
-	vertices = step.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	var step_contact := true
-	for i in range(0, vertices.size(), 12):
-		for j in [8, 10, 11]:
-			var foot := step.to_global(vertices[i + j])
-			var gap := foot.y - ground_height(foot, ground_triangles)
-			step_contact = step_contact and gap <= 0.0 and gap > -0.02
-	check(step_contact and vertices.size() == 192, "both stone treads land on the rendered terrain")
-	var door_center: Vector3 = world.mapping.world_at(STATE.DOOR)
-	var a: Vector3 = art.stone_anchor(art.STONE_EDGE[1])
-	var b: Vector3 = art.stone_anchor(art.STONE_EDGE[2])
-	var painted_edge := a.lerp(b, inverse_lerp(a.x, b.x, door_center.x))
-	var step_edge := step.to_global(vertices[4 * 12])
-	check(step_edge.distance_to(painted_edge) < 0.045, "upper tread joins the painted base at the door centerline")
-
-func check_exterior_support(exterior: Node3D, terrace: PackedVector3Array) -> void:
-	for part in ["PlankedGallery", "VialTableFrame", "StillCounterFrame"]:
-		var surface := exterior.get_node(part) as MeshInstance3D
-		var vertices: PackedVector3Array = surface.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		var bottom := surface.mesh.get_aabb().position.y
-		var samples := 0
-		var worst_gap := 0.0
-		var worst_point := Vector3.ZERO
-		for vertex in vertices:
-			# Both surfaces of every plank must fit. For each counter, sample its feet.
-			if part != "PlankedGallery" and vertex.y > bottom + 0.001:
-				continue
-			var point := surface.to_global(vertex)
-			var gap := absf(point.y - ground_height(point, terrace))
-			samples += 1
-			if gap > worst_gap:
-				worst_gap = gap
-				worst_point = point
-		check(samples > 0 and worst_gap <= 0.055,
-			"%s stays on the rendered terrace: largest gap %.4f at %s" % [part, worst_gap, worst_point])
-
-func painted_vertices(surface: MeshInstance3D) -> Dictionary[Vector2i, Vector3]:
-	var arrays := surface.mesh.surface_get_arrays(0)
-	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
-	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var art: Texture2D = (surface.material_override as ShaderMaterial).get_shader_parameter("albedo_texture")
-	var result: Dictionary[Vector2i, Vector3] = {}
-	for i in vertices.size():
-		result[Vector2i((uv[i] * art.get_size()).round())] = surface.to_global(vertices[i])
-	return result
-
-func check_painted_exterior(world: Node3D, exterior: Node3D, terrace: MeshInstance3D) -> void:
-	# The southernmost rim segment is the long stone frontage above the garden.
-	var rim: PackedVector2Array = terrace.get_meta("ground_outline_xz")
-	var front := Vector3.ZERO
-	var front_ends := PackedVector3Array()
-	var south := -INF
-	var terrace_y := terrace.get_aabb().end.y
-	for i in rim.size():
-		var a := terrace.to_global(Vector3(rim[i].x, terrace_y, rim[i].y))
-		var next := rim[(i + 1) % rim.size()]
-		var b := terrace.to_global(Vector3(next.x, terrace_y, next.y))
-		if (a.z + b.z) * 0.5 > south:
-			south = (a.z + b.z) * 0.5
-			front = a.direction_to(b)
-			front_ends = PackedVector3Array([a, b])
-	var roof := painted_vertices(exterior.get_node("TiledRoof"))
-	var left := Vector2i(77, 204)
-	var right := Vector2i(179, 216)
-	var eave: Vector3 = roof.get(right, Vector3.ZERO) - roof.get(left, Vector3.ZERO)
-	check(roof.has_all([left, right]) and absf(eave.y) <= 0.01 and absf(eave.normalized().dot(front)) >= cos(deg_to_rad(2.0)),
-		"painted eave is level and parallel to the rendered southern terrace edge (rise %.4f)" % eave.y)
-
-	var boards := exterior.get_node("PlankedGallery") as MeshInstance3D
-	var beam := painted_vertices(exterior.get_node("CanopyBeam"))
-	var board := boards.get_aabb()
-	var lines := {
-		"roof eave": [roof[left], roof[right]],
-		"shop canopy": [beam[Vector2i(197,199)], beam[Vector2i(309,187)]],
-		"wooden porch": [boards.to_global(Vector3(board.position.x, board.end.y, board.end.z)), boards.to_global(board.end)],
-		"terrace front": front_ends}
-	check_street_door(world, exterior, lines)
-	var deck := PackedVector3Array()
-	for vertex in boards.mesh.get_faces():
-		deck.append(boards.to_global(vertex))
-	var feet := {
-		"VialTable": [Vector2i(124, 270), Vector2i(136, 275), Vector2i(158, 278), Vector2i(172, 276)],
-		"StillCounter": [Vector2i(204, 280), Vector2i(227, 286), Vector2i(257, 280)],
-		"GlassReceiver": [Vector2i(265, 278), Vector2i(272, 281), Vector2i(284, 278)],
-		"PorchPost": [Vector2i(247, 264), Vector2i(253, 263)]}
-	for part: String in feet:
-		var points := painted_vertices(exterior.get_node(part))
-		var gap := 0.0
-		for texel: Vector2i in feet[part]:
-			if not points.has(texel):
-				gap = INF
-				break
-			var point: Vector3 = points[texel]
-			gap = maxf(gap, absf(point.y - ground_height(point, deck)))
-		check(gap <= 0.01, "%s painted feet meet the plank tops (largest gap %.4f)" % [part, gap])
-
-func doorway_obstruction(exterior: Node3D, start: Vector3, finish: Vector3) -> String:
-	for surface: MeshInstance3D in exterior.faces:
-		if not surface.is_visible_in_tree():
-			continue
-		var a := surface.to_local(start)
-		var b := surface.to_local(finish)
-		if surface.get_aabb().grow(0.001).intersects_segment(a, b) == null:
-			continue
-		var tris := surface.mesh.get_faces()
-		for i in range(0, tris.size(), 3):
-			if Geometry3D.segment_intersects_triangle(a, b, tris[i], tris[i+1], tris[i+2]) != null:
-				return String(surface.name)
-	return ""
-
-func check_street_door(world: Node3D, exterior: Node3D, lines: Dictionary) -> void:
-	var center: Vector3 = world.mapping.world_at(STATE.DOOR)
-	var west := exterior.get_node_or_null("DoorJambWest") as MeshInstance3D
-	var east := exterior.get_node_or_null("DoorJambEast") as MeshInstance3D
-	if west != null and east != null:
-		var west_inner := west.to_global(Vector3(west.get_aabb().end.x, 0, 0))
-		var east_inner := east.to_global(Vector3(east.get_aabb().position.x, 0, 0))
-		var left: Vector2 = world.mapping.to_pixel(west_inner)
-		var right: Vector2 = world.mapping.to_pixel(east_inner)
-		check(left.distance_to(Vector2(STATE.DOOR_LEFT, STATE.DOOR.y)) < 3.0 and right.distance_to(Vector2(STATE.DOOR_RIGHT, STATE.DOOR.y)) < 3.0,
-			"visible doorposts frame both edges of the playable door band")
-	else:
-		check(false, "two visible jambs frame the playable door")
-	var blocked := ""
-	for x in [-0.18, 0.0, 0.18]:
-		for y in [0.16, 0.43, 0.69]:
-			var sample := center + Vector3(x, y, 0)
-			blocked = doorway_obstruction(exterior, sample + Vector3.BACK * 0.35, sample + Vector3.FORWARD * 0.23)
-			if not blocked.is_empty():
-				break
-		if not blocked.is_empty():
-			break
-	check(blocked.is_empty(), "real doorway has a clear passage at Lilita's feet, chest, and head (blocker '%s')" % blocked)
-	var original: Vector2 = village.player.position
-	var street: bool = world.street_view
-	var weather_id: int = world.weather.current
-	var forecast: Array = world.weather.upcoming.duplicate()
-	world.street_view = true
-	world.weather.upcoming.assign([WEATHER.Kind.CLEAR, WEATHER.Kind.RAIN, weather_id])
-	for at: Vector3 in [Vector3(-9.35, 0, -2.03), Vector3(-8.31, 0, -2.06)]:
-		world.preview_next_weather()
-		village.player.position = world.mapping.to_pixel(at)
-		world.update_view(0.0)
-		var camera: Camera3D = world.camera
-		var scale_to_1280 := 1280.0 / camera.get_viewport().get_visible_rect().size.x
-		for label: String in lines:
-			var a := camera.unproject_position(lines[label][0])
-			var b := camera.unproject_position(lines[label][1])
-			var rise := absf(a.y - b.y) * scale_to_1280
-			check(rise <= 1.25 and absf(a.x-b.x)*scale_to_1280 > 28.0, "%s at X %.2f is horizontal in the street view (%.2f px over visible edge)" % [label, at.x, rise])
-		blocked = doorway_obstruction(exterior, camera.global_position, center + Vector3(0, 0.39, -0.04))
-		check(blocked.is_empty(), "street view at X %.2f in weather %d sees inside the doorway (blocker '%s')" % [at.x, world.weather.current, blocked])
-	world.preview_next_weather()
-	world.weather.upcoming.assign(forecast)
-	world.street_view = street
-	village.player.position = original
-	world.update_view(0.0)
-
-func ground_height(point: Vector3, triangles: PackedVector3Array) -> float:
-	var top := Vector3(point.x, 3.0, point.z)
-	var bottom := Vector3(point.x, -2.0, point.z)
-	var height := -INF
-	for index in range(0, triangles.size(), 3):
-		var hit = Geometry3D.segment_intersects_triangle(top, bottom, triangles[index], triangles[index + 1], triangles[index + 2])
-		if hit != null:
-			height = maxf(height, hit.y)
-	return height
+func check_voxel_door(world: Node3D) -> void:
+	var exterior: Node3D = world.cottage_art.exterior
+	var shell := exterior.get_node("VoxelApothecary") as MeshInstance3D
+	var sill := exterior.get_node("DoorSill") as MeshInstance3D
+	var door: Vector3 = world.mapping.world_at(STATE.DOOR)
+	check(shell.is_visible_in_tree() and sill.is_visible_in_tree() and not world.cottage_art.voxel_room.visible,
+		"outside view shows the complete apothecary and hides its cutaway")
+	check(sill.global_position.distance_to(door) < 0.05, "the voxel sill shares the gameplay threshold")
+	var doorway := shell.mesh.generate_triangle_mesh()
+	for height in [0.18, 0.42, 0.61]:
+		var foot := door + Vector3.UP * float(height)
+		var hit := doorway.intersect_segment(shell.to_local(foot + Vector3.BACK * 0.32), shell.to_local(foot + Vector3.FORWARD * 0.22))
+		check(hit.is_empty(), "the voxel shell leaves the center of the door clear at %.2f m" % height)
 
 func check_door_tracking() -> void:
 	var state := STATE.new()
@@ -379,7 +196,7 @@ func check_door_tracking() -> void:
 
 func check_dialogue_copy() -> void:
 	var guard: Resource = village.town_dialogue_at(&"npc_guard_stay")
-	check(village.story_npcs.ordered_steps.size() == 4 and guard.lines.is_empty() and guard.speakers.is_empty(), "the plan supplies four AVG steps; guard independently uses a catalog notice button")
+	check(village.story_npcs.ordered_steps.size() == 5 and guard.lines.is_empty() and guard.speakers.is_empty(), "the plan supplies five AVG steps and the guard independently uses a catalog notice button")
 	var v01: Resource = village.town_dialogue_at(&"V01")
 	check(v01.npc_id == &"npc_captain" and v01.repeat_hint == "有格蕾丝的消息立刻报上来，别乱跑。", "V01 NPC ID and repeat hint match the dialogue table verbatim")
 	check(v01.speakers == PackedStringArray(["队长", "莉莉塔", "队长"]) and v01.lines == PackedStringArray(["格蕾丝去哪了？买药的人名单在哪？", "我早上起来她就不在了，我也在找她。", "（翻检药柜后收队）查无所获。别乱跑，有消息立刻报上来。"]), "V01 speakers and pages match the dialogue table verbatim")
@@ -392,8 +209,31 @@ func check_dialogue_copy() -> void:
 	var v04: Resource = village.town_dialogue_at(&"V04")
 	check(v04.npc_id == &"npc_raziel_bench" and v04.repeat_hint == "还愣着干什么？按 F 或 Q 开始炼药！", "V04 NPC ID and repeat hint match the dialogue table verbatim")
 	check(v04.speakers == PackedStringArray(["旧书", "莉莉塔", "拉结尔"]) and v04.lines == PackedStringArray(["手法太糙！把那味露水挪开，你在侮辱这本伟大的典籍！", "书会说话？照你说的做，能配出有用的药吗？", "哼，看好了——先用你带回来的材料试一次！"]), "V04 speakers and pages match the dialogue table verbatim")
+	var v05: Resource = village.town_dialogue_at(&"V05")
+	check(v05.npc_id == &"npc_captain" and v05.speakers == PackedStringArray(["村民", "等药的村民", "队长", "莉莉塔", "队长", "村民", "莉莉塔"]) and v05.lines.size() == 7,
+		"V05 opens with the villager even though the captain hosts the exchange")
 	var soldier: Resource = village.town_dialogue_at(&"npc_guard_stay")
 	check(soldier.npc_id == &"npc_guard_stay" and soldier.repeat_hint == "队长带队出去还没回，村口我们顶着，别走太远。", "soldier NPC ID and repeat hint match the dialogue table verbatim")
+
+func check_main_dialogue() -> void:
+	village.set_physics_process(false)
+	village.player.set_physics_process(false)
+	step_at(Vector2(341, 218), STATE.DURATION)
+	complete_both_ways(&"V01")
+	check_repeat(&"V01")
+	step_at(Vector2(341, 280), STATE.DURATION)
+	complete_both_ways(&"V02")
+	check_repeat(&"V02")
+	# Simulate only the two expedition boundaries. All dialogue uses real village input.
+	village.story_quest.set_fact("c01_cleared")
+	village.update_town(0.0)
+	complete_both_ways(&"V03")
+	step_at(Vector2(341, 218), STATE.DURATION)
+	await check_teaching_handoff()
+	village.story_quest.set_fact("c02_cleared")
+	step_at(Vector2(341, 280), STATE.DURATION)
+	complete_both_ways(&"V05")
+	check_repeat(&"V05")
 
 func run() -> void:
 	var save_path := ProjectSettings.globalize_path(test_save_path)
@@ -402,6 +242,10 @@ func run() -> void:
 			DirAccess.remove_absolute(save_path + suffix)
 	make_village()
 	check_dialogue_copy()
+	if "--dialogue-only" in OS.get_cmdline_user_args():
+		await check_main_dialogue()
+		await finish_test(save_path, "TOWN_COTTAGE_DIALOGUE")
+		return
 	check_door_tracking()
 	await physics_frame
 	village.player.position = Vector2(341, 298)
@@ -474,7 +318,9 @@ func run() -> void:
 			else:
 				check(used.end.y == [104, 106, 104, 102][frame], "Raziel cell %d encodes the ±2 px bob" % frame)
 	check(atlas_paths.size() == 4 and world.town_markers.size() == 4, "four NPCs use four atlases and exactly one captain node")
-	check_ground_contact(world)
+	# The harness stopped processing the view immediately after stepping outside.
+	world.update_view(0.0)
+	check_voxel_door(world)
 	var captain := world.town_markers[&"V01"] as Sprite3D
 	var captain_label := captain.get_node("Nameplate") as Label3D
 	world.update_town_markers(0.0)
@@ -484,7 +330,7 @@ func run() -> void:
 	check_locked(&"V02", "队长在西北边的药屋，你先去找他。")
 	check_locked(&"npc_guard_stay", "东边先别去，有事先问村里的乡亲。")
 	step_at(Vector2(341, 280), 0.12)
-	for id: StringName in [&"V01", &"V02", &"V03", &"V04"]:
+	for id: StringName in [&"V01", &"V02", &"V03", &"V04", &"V05"]:
 		check(not village.town_dialogue_at(id).repeat_hint.is_empty(), String(id) + " has repeat copy")
 	var boundary := village.get_node("WalkBoundaries/V2Collision") as StaticBody2D
 	var river_sections := boundary.find_children("River*", "CollisionPolygon2D", false, false)
@@ -521,26 +367,24 @@ func run() -> void:
 	step_at(Vector2(341, 243), 0.025)
 	check(is_equal_approx(village.cottage.interior_t, t), "re-entry restores the same eased value")
 	village.village_view._process(0.025)
-	check(is_equal_approx(world.cottage_art.lamp.omni_range, 2.6) and is_equal_approx(world.cottage_art.lamp.light_energy, 1.15 * village.cottage.interior_t), "warm light range and transition energy match the specification")
+	check(is_equal_approx(world.cottage_art.lamp.omni_range, 2.6) and is_equal_approx(world.cottage_art.lamp.light_energy, 0.84 * village.cottage.interior_t), "warm light follows the room transition")
 	check(world.camera.fov == fov and world.walker_card.scale.y == scale_y and not world.street_view, "FOV, scale.y and street_view stay frozen")
 	step_at(Vector2(341, 220), 0.15)
 	village.village_view._process(0.0)
 	check(is_equal_approx(village.cottage.mask_alpha(), 0.545), "mask stays at entry-time alpha even after night changes")
-	for face: MeshInstance3D in world.cottage_art.exterior.faces:
-		check(not face.visible and is_zero_approx(face.get_instance_shader_parameter("card_opacity")), "outdoor art disappears indoors: " + str(face.name))
-	check(is_equal_approx(world.cottage_art.interior_front.modulate.a, 0.28) and world.cottage_art.lamp.visible and world.cottage_art.exit_beacon.visible, "interior front wall reaches 0.28, lamp and exit beacon are visible")
-	check(world.cottage_art.foundation.visible and world.cottage_art.foundation.modulate.a == 1.0, "the foundation and contact shadow are visible at full interior opacity")
+	check(not world.cottage_art.exterior.visible and world.cottage_art.voxel_room.is_visible_in_tree()
+		and world.cottage_art.voxel_room.material_override == world.cottage_art.room_surface,
+		"the voxel room takes over from the whole exterior at full opacity")
+	check(world.cottage_art.lamp.visible and world.cottage_art.exit_beacon.visible, "lamp and exit beacon are visible")
 	check(not world.lens.dof_blur_near_enabled and not world.lens.dof_blur_far_enabled and is_zero_approx(world.lens.dof_blur_amount),
-		"indoor camera bypasses outdoor depth of field for painted slices")
+		"indoor camera bypasses outdoor depth of field")
 	var span: PackedVector2Array = world.cottage_art.project_hull(world.camera)
 	for material: ShaderMaterial in world.weather.cutaway_materials:
 		check(material.get_shader_parameter("shelter_hull") == span and material.get_shader_parameter("shelter_amount") == 1.0,
 			"active weather clips to the projected indoor cutaway only")
 	world.scenery.set_snow_cover(1.0)
-	check(world.scenery.snow_receivers[0].material_overlay == world.scenery.snow_surface
-		and world.scenery.snow_surface.render_priority < world.cottage_art.foundation.render_priority
-		and world.scenery.snow_surface.render_priority < world.cottage_art.base.render_priority,
-		"winter snow still covers outdoor terrain but composites before the room")
+	check(world.scenery.snow_cover == 1.0 and world.cottage_art.room_surface.get_shader_parameter("exposure_to_weather") == 0.0,
+		"winter snow covers the village while the room stays sheltered")
 	world.scenery.set_snow_cover(0.0)
 	check(captain.visible and world.town_markers[&"V04"].visible, "captain and dormant book appear before V01 indoors")
 	var captain_badge := captain_label.get_node("StoryTargetBadge") as Sprite3D
@@ -573,7 +417,6 @@ func run() -> void:
 	check(feet.is_equal_approx(expected_feet) and projected_point.is_equal_approx(expected_point),
 		"direction UI shares logical pixels with the HD ground and actual walker feet")
 	check(world.focus.is_equal_approx(free_focus.lerp(house_focus, 0.85)), "interior camera weights the house center by 0.85")
-	check(world.cottage_art.stone_support.visible and world.cottage_art.door_step.visible, "stone support and door treads appear indoors")
 	var book := world.town_markers[&"V04"] as Sprite3D
 	var book_position := book.position
 	var book_height := book.pixel_size * 112.0
@@ -592,7 +435,7 @@ func run() -> void:
 	var twice_area := 0.0
 	for i in hull.size():
 		twice_area += hull[i].cross(hull[(i + 1) % hull.size()])
-	check(hull.size() == 6 and twice_area > 0.0, "six-vertex hull winding matches the mask shader")
+	check(hull.size() >= 4 and hull.size() <= 6 and twice_area > 0.0, "projected room hull winding matches the mask shader")
 	var beacon := world.cottage_art.exit_beacon as MeshInstance3D
 	var half_size := (beacon.mesh as QuadMesh).size * 0.5
 	for x in [-half_size.x, half_size.x]:
@@ -621,7 +464,10 @@ func run() -> void:
 	check(villager.visible and villager.frame == 1, "villager stays in phase after the wrap")
 	step_at(village.GATE, 0.12)
 	key(&"interact")
-	check(not village.entry_select_ui.visible and not village.town_notice.visible and village.town_speech.npc_id == "npc_guard_stay" and village.town_speech.message == "外面危险，现在千万别出去。", "F at fog gate before V02 gives the guard bubble")
+	check(not village.entry_select_ui.visible and not village.town_notice.visible and village.active_dialogue != null
+		and village.active_dialogue.npc_id == "npc_guard_stay" and village.town_panel.line.text == "外面危险，现在千万别出去。",
+		"F at fog gate before V02 opens guard dialogue")
+	key(&"ui_cancel")
 	key(&"alchemy")
 	check(village.workbench_ui.visible and not village.town_done(&"V04"), "outdoor Q opens the workshop before V04")
 	village.workbench_ui.close()
@@ -630,7 +476,8 @@ func run() -> void:
 	check_locked(&"V03", "从东边雾门出去，去近郊补齐草药再回来。")
 	step_at(village.GATE + Vector2.DOWN * 200.0, 0.12)
 	step_at(village.town_dialogue_at(&"npc_guard_stay").location, 0.12)
-	check(village.town_speech.message == "雾门外路不好走，备齐东西再去采药。", "pre-V03 guard proximity uses stage copy")
+	check(village.town_panel.visible and village.town_panel.line.text == "雾门外路不好走，备齐东西再去采药。", "pre-V03 guard proximity uses stage copy")
+	key(&"ui_cancel")
 	step_at(village.GATE, 0.12)
 	key(&"interact")
 	check(village.entry_select_ui.visible, "V02 opens fog-gate preparation")
@@ -664,6 +511,8 @@ func run() -> void:
 	check(village.town_candidate == &"V03", "nearer captain takes overlap after 0.12 s")
 	step_at(village.town_dialogue_at(&"npc_guard_stay").location, 0.0)
 	check(village.town_candidate.is_empty() or village.town_candidate == &"V03", "out-of-range gate highlight clears immediately")
+	if village.active_dialogue != null:
+		key(&"ui_cancel")
 	step_at(village.GATE + Vector2.DOWN * 200.0, 0.12)
 	village.village_view.set_process(false)
 	check(village.town_captain_post == &"V03", "returning from C01 places the captain on the east road")
@@ -671,11 +520,13 @@ func run() -> void:
 	check(village.town_captain_post == &"V03", "the captain holds his post after the V03 dialogue")
 	step_at(village.GATE + Vector2.DOWN * 200.0, 0.12)
 	step_at(village.town_dialogue_at(&"npc_guard_stay").location, 0.12)
-	check(village.town_candidate == &"npc_guard_stay" and village.town_speech.message == "队长马上带人出村，村口我来守。" and village.town_speech.age == 0.0, "guard acknowledges the captain is still on duty after V03")
+	check(village.town_candidate == &"npc_guard_stay" and village.town_panel.visible and village.town_panel.line.text == "队长马上带人出村，村口我来守。", "guard acknowledges the captain is still on duty after V03")
+	key(&"ui_cancel")
 	village.update_town(0.1)
-	check(village.town_speech.age > 0.0, "standing by the guard does not retrigger his bubble")
+	check(village.active_dialogue == null, "standing by the guard does not reopen his dialogue")
 	key(&"interact")
-	check(village.town_speech.message == "队长马上带人出村，村口我来守。", "guard interaction agrees with his proximity copy while the captain is present")
+	check(village.town_panel.visible and village.town_panel.line.text == "队长马上带人出村，村口我来守。", "guard interaction agrees with his proximity copy while the captain is present")
+	key(&"ui_cancel")
 	step_at(village.GATE, 0.12)
 	key(&"interact")
 	check(village.entry_select_ui.visible, "remaining guard never steals fog-gate F")
@@ -696,14 +547,14 @@ func run() -> void:
 			"V03 unlocks Raziel's plain label and separate objective badge")
 		world.update_town_markers(0.25)
 		check(world.town_markers[&"V04"].frame == 1, "awake Raziel animates at 4 FPS")
+	await check_teaching_handoff()
+	await check_movement_after_teaching(save_path)
+
+func check_teaching_handoff() -> void:
 	var before: Dictionary = village.profile_store.snapshot()
 	step_at(STATE.WORKBENCH, 0.13)
-	key(&"interact")
-	if village._town_menu_open():
-		var choices: PopupMenu = village.town_interaction_menu
-		choices.hide()
-		choices.id_pressed.emit(1)
-	check(village.workbench_ui.visible and village.profile_store.snapshot() == before and village.town_dialogue_ready(&"V04"), "choosing the workshop at V04 preserves the pending teaching conversation")
+	key(&"alchemy")
+	check(village.workbench_ui.visible and village.profile_store.snapshot() == before and village.town_dialogue_ready(&"V04"), "Q opens the workshop without consuming the pending V04 teaching conversation")
 	village.workbench_ui.close()
 	complete(&"V04", false)
 	await process_frame
@@ -728,6 +579,8 @@ func run() -> void:
 	key(&"alchemy")
 	check(village.workbench_ui.visible, "Q can open workbench manually after V04 skip")
 	village.workbench_ui.close()
+
+func check_movement_after_teaching(save_path: String) -> void:
 	village.set_physics_process(true)
 	village.player.set_physics_process(true)
 	await physics_frame
@@ -753,10 +606,13 @@ func run() -> void:
 	await process_frame
 	make_village()
 	check(village.town_done(&"V03") and village.town_captain_post.is_empty(), "reloading after V03 initializes the captain as already departed")
+	await finish_test(save_path, "TOWN_COTTAGE_SMOKE")
+
+func finish_test(save_path: String, test_name: String) -> void:
 	village.queue_free()
 	await process_frame
 	for suffix in ["", ".bak", ".tmp"]:
 		if FileAccess.file_exists(save_path + suffix):
 			DirAccess.remove_absolute(save_path + suffix)
-	print("TOWN_COTTAGE_SMOKE: %d passed, %d failed" % [passes, failures])
+	print("%s: %d passed, %d failed" % [test_name, passes, failures])
 	quit(0 if failures == 0 else 1)

@@ -5,7 +5,6 @@ const MANAGER := preload("res://scripts/skills/skill_manager.gd")
 const VIAL := preload("res://scripts/blast_flask_flight.gd")
 const WORLD := preload("res://scripts/hd_battle_world.gd")
 const ENEMY := preload("res://scripts/field_enemy.gd")
-const SKELETON := preload("res://art/enemies/skeleton.png")
 var checks: Array[Dictionary] = []
 var failures := 0
 var battle
@@ -72,7 +71,7 @@ func _run() -> void:
 
 func _test_basic() -> void:
 	var foe := ENEMY.new()
-	foe.setup(0, battle.player.movement_bounds, SKELETON)
+	foe.setup(0, battle.player.movement_bounds, null)
 	battle.actors.add_child(foe)
 	foe.position = battle.player.position + Vector2(140, 0)
 	var entry := {"body":foe, "hp":50.0, "boss":false, "elite":false}
@@ -261,7 +260,7 @@ func _test_mark_fallback() -> void:
 	var secondary: Dictionary
 	for offset in [Vector2(112, 0), Vector2(180, 40)]:
 		var foe := ENEMY.new()
-		foe.setup(0, battle.player.movement_bounds, SKELETON)
+		foe.setup(0, battle.player.movement_bounds, null)
 		battle.actors.add_child(foe)
 		foe.position = battle.player.position + offset
 		var entry := {"body":foe, "hp":100.0, "boss":false, "elite":false}

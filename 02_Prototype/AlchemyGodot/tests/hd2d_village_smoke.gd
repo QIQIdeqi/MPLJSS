@@ -1,20 +1,10 @@
 extends "res://tests/village_main_v2_smoke.gd"
-## --script res://tests/hd2d_village_smoke.gd -- --migration-test --hd2d-art
+## --script res://tests/hd2d_village_smoke.gd -- --migration-test
 ## Keep the production menu, load retry, walk, dialogue and weather checks.
 ## In this version snow exposure is baked on vertices, replacing card masks.
 
 const VOX := preload("res://scripts/hd2d/voxel.gd")
 const SCENERY := preload("res://scripts/hd2d/village/scenery.gd")
-
-
-func check_world_coordinates() -> void:
-	var label := village.get_node("Interface/WorldCoordinates") as Label
-	check(not label.is_visible_in_tree(), "HD2D starts with a clear view of the distant landscape")
-	press_key(KEY_F3)
-	await frames(1)
-	await super.check_world_coordinates()
-	press_key(KEY_F3)
-	check(not label.is_visible_in_tree(), "coordinate overlay returns to its initial hidden state")
 
 
 func check_riverside_materials(full: Node3D) -> void:

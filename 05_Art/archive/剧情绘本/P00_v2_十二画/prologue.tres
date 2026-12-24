@@ -1,0 +1,245 @@
+[gd_resource type="Resource" format=3 uid="uid://c8hd0xheiycng"]
+
+[ext_resource type="Script" uid="uid://bpxbpbusj82go" path="res://scripts/picture_book/book.gd" id="1_book"]
+[ext_resource type="Script" uid="uid://cta4kwuqd268x" path="res://scripts/picture_book/page.gd" id="2_page"]
+[ext_resource type="Texture2D" uid="uid://bpefqhr3ra8af" path="res://picture_books/prologue/art/p00-01.webp" id="p00-01"]
+[ext_resource type="Texture2D" uid="uid://cfgaa6be57y5t" path="res://picture_books/prologue/art/p00-02.webp" id="p00-02"]
+[ext_resource type="Texture2D" uid="uid://bm5emcy4pnk37" path="res://picture_books/prologue/art/p00-03.webp" id="p00-03"]
+[ext_resource type="Texture2D" uid="uid://brjusstgc81dl" path="res://picture_books/prologue/art/p00-04.webp" id="p00-04"]
+[ext_resource type="Texture2D" uid="uid://dr1u8dtjc768k" path="res://picture_books/prologue/art/p00-05.webp" id="p00-05"]
+[ext_resource type="Texture2D" uid="uid://dymefrnk0iq48" path="res://picture_books/prologue/art/p00-06.webp" id="p00-06"]
+[ext_resource type="Texture2D" uid="uid://djyugc8ut4yw5" path="res://picture_books/prologue/art/p00-07.webp" id="p00-07"]
+[ext_resource type="Texture2D" uid="uid://dlrx8nvdt0tdi" path="res://picture_books/prologue/art/p00-08.webp" id="p00-08"]
+[ext_resource type="Texture2D" uid="uid://bnhboidm264f0" path="res://picture_books/prologue/art/p00-09.webp" id="p00-09"]
+[ext_resource type="Texture2D" uid="uid://bfp6y64k3cipc" path="res://picture_books/prologue/art/p00-10.webp" id="p00-10"]
+[ext_resource type="Texture2D" uid="uid://c10nw2jw4lreq" path="res://picture_books/prologue/art/p00-11.webp" id="p00-11"]
+[ext_resource type="Texture2D" uid="uid://cmd7i7qsws0ui" path="res://picture_books/prologue/art/p00-12.webp" id="p00-12"]
+[ext_resource type="Texture2D" uid="uid://c6uebupxpnw7b" path="res://picture_books/prologue/paper/blank-paper.png" id="paper"]
+
+[sub_resource type="Resource" id="page_01"]
+script = ExtResource("2_page")
+title = "01 · 安稳的土地"
+image = ExtResource("p00-01")
+text = "很久很久以前，人们在这片土地上过着安稳的日子。"
+subtitle_cues = PackedStringArray()
+subtitle_offsets = PackedFloat32Array()
+text_rect = Rect2(78, 622, 1120, 65)
+font_size = 30
+text_color = Color(0.1725, 0.1255, 0.0941, 1)
+image_duration = 1.25
+text_delay = 0.85
+text_duration = 0.72
+auto_advance = true
+hold_seconds = 5.2
+exit_duration = 0.85
+
+[sub_resource type="Resource" id="page_02"]
+script = ExtResource("2_page")
+title = "02 · 妈妈的笑"
+image = ExtResource("p00-02")
+palette_source_white = 0.895
+text = "那时，我最先记住的是妈妈的笑。"
+subtitle_cues = PackedStringArray()
+subtitle_offsets = PackedFloat32Array()
+text_rect = Rect2(72, 112, 515, 63)
+font_size = 30
+text_color = Color(0.1725, 0.1255, 0.0941, 1)
+image_duration = 1.0
+text_delay = 0.65
+text_duration = 0.62
+auto_advance = true
+hold_seconds = 4.6
+exit_duration = 0.65
+
+[sub_resource type="Resource" id="page_03"]
+script = ExtResource("2_page")
+title = "03 · 药屋来客"
+image = ExtResource("p00-03")
+palette_source_white = 0.898
+text = "妈妈会照顾生病的邻居，用草药让他们好起来。"
+subtitle_cues = PackedStringArray()
+subtitle_offsets = PackedFloat32Array()
+text_rect = Rect2(170, 617, 1038, 65)
+font_size = 30
+text_color = Color(0.1725, 0.1255, 0.0941, 1)
+image_duration = 1.0
+text_delay = 0.65
+text_duration = 0.62
+auto_advance = true
+hold_seconds = 5.1
+exit_duration = 0.65
+
+[sub_resource type="Resource" id="page_04"]
+script = ExtResource("2_page")
+title = "04 · 配药失败"
+image = ExtResource("p00-04")
+palette_source_white = 0.883
+text = "我要成为妈妈那样的人！但是照猫画虎还是搞砸了。"
+subtitle_cues = PackedStringArray()
+subtitle_offsets = PackedFloat32Array()
+text_rect = Rect2(78, 631, 1110, 63)
+font_size = 30
+text_color = Color(0.1725, 0.1255, 0.0941, 1)
+image_duration = 1.0
+text_delay = 0.65
+text_duration = 0.62
+auto_advance = true
+hold_seconds = 5.7
+exit_duration = 0.65
+
+[sub_resource type="Resource" id="page_05"]
+script = ExtResource("2_page")
+title = "05 · 先看叶子"
+image = ExtResource("p00-05")
+palette_source_white = 0.932
+palette_accent_rect = Rect2(0.528, 0.465, 0.151, 0.157)
+text = "妈妈教我辨识草药，先看叶子再看根茎。"
+subtitle_cues = PackedStringArray()
+subtitle_offsets = PackedFloat32Array()
+text_rect = Rect2(72, 632, 1136, 63)
+font_size = 30
+text_color = Color(0.1725, 0.1255, 0.0941, 1)
+image_duration = 1.0
+text_delay = 0.65
+text_duration = 0.62
+auto_advance = true
+hold_seconds = 5.1
+exit_duration = 0.65
+
+[sub_resource type="Resource" id="page_06"]
+script = ExtResource("2_page")
+title = "06 · 远方坏消息"
+image = ExtResource("p00-06")
+palette_source_white = 0.903
+text = "后来，远方传来了坏消息。人们说，是巫术打破了这片土地的平衡。"
+subtitle_cues = PackedStringArray()
+subtitle_offsets = PackedFloat32Array()
+text_rect = Rect2(72, 628, 1136, 63)
+font_size = 30
+text_color = Color(0.1725, 0.1255, 0.0941, 1)
+image_duration = 1.0
+text_delay = 0.65
+text_duration = 0.62
+auto_advance = true
+hold_seconds = 6.6
+exit_duration = 0.65
+
+[sub_resource type="Resource" id="page_07"]
+script = ExtResource("2_page")
+title = "07 · 集市耳语"
+image = ExtResource("p00-07")
+palette_source_white = 0.93
+text = "村里一些人开始叫她魔女。"
+subtitle_cues = PackedStringArray("\"那个捡来的孩子还叫她妈妈。\"", "\"那一定是巫术！嗨呀，她看过来了！\"")
+subtitle_offsets = PackedFloat32Array(2.7, 6)
+text_rect = Rect2(72, 628, 1136, 63)
+font_size = 30
+text_color = Color(0.1725, 0.1255, 0.0941, 1)
+image_duration = 1.0
+text_delay = 0.65
+text_duration = 0.62
+auto_advance = true
+hold_seconds = 11.2
+exit_duration = 0.65
+
+[sub_resource type="Resource" id="page_08"]
+script = ExtResource("2_page")
+title = "08 · 旧商路"
+image = ExtResource("p00-08")
+palette_source_white = 0.858
+text = "不知从哪里出来的魔物越来越多。如今商队得雇人护送，有的人干脆不走了。"
+subtitle_cues = PackedStringArray()
+subtitle_offsets = PackedFloat32Array()
+text_rect = Rect2(76, 628, 1130, 63)
+font_size = 30
+text_color = Color(0.99, 0.95, 0.86, 1)
+image_duration = 1.0
+text_delay = 0.65
+text_duration = 0.62
+auto_advance = true
+hold_seconds = 7.4
+exit_duration = 0.65
+
+[sub_resource type="Resource" id="page_09"]
+script = ExtResource("2_page")
+title = "09 · 药与名单"
+image = ExtResource("p00-09")
+palette_source_white = 0.912
+text = "士兵开始找他们口中的魔女。后来，连买药的人也得报上名字。"
+subtitle_cues = PackedStringArray()
+subtitle_offsets = PackedFloat32Array()
+text_rect = Rect2(266, 626, 948, 65)
+font_size = 30
+text_color = Color(0.1725, 0.1255, 0.0941, 1)
+image_duration = 1.0
+text_delay = 0.65
+text_duration = 0.62
+auto_advance = true
+hold_seconds = 6.5
+exit_duration = 0.65
+
+[sub_resource type="Resource" id="page_10"]
+script = ExtResource("2_page")
+title = "10 · 夜里还醒着"
+image = ExtResource("p00-10")
+palette_source_white = 0.877
+text = "那晚她还没睡。我以为她明天会晚一点起床。"
+subtitle_cues = PackedStringArray()
+subtitle_offsets = PackedFloat32Array()
+text_rect = Rect2(440, 57, 708, 66)
+font_size = 30
+text_color = Color(0.1725, 0.1255, 0.0941, 1)
+image_duration = 1.25
+text_delay = 0.85
+text_duration = 0.72
+auto_advance = true
+hold_seconds = 5.8
+exit_duration = 0.85
+
+[sub_resource type="Resource" id="page_11"]
+script = ExtResource("2_page")
+title = "11 · 妈妈？"
+image = ExtResource("p00-11")
+palette_source_white = 0.911
+text = "妈妈，你看！我配出来了！"
+subtitle_cues = PackedStringArray("妈妈？")
+subtitle_offsets = PackedFloat32Array(3.1)
+text_rect = Rect2(440, 57, 708, 66)
+font_size = 30
+text_color = Color(0.1725, 0.1255, 0.0941, 1)
+image_duration = 1.25
+text_delay = 0.85
+text_duration = 0.72
+auto_advance = true
+hold_seconds = 8.5
+exit_duration = 0.85
+
+[sub_resource type="Resource" id="page_12"]
+script = ExtResource("2_page")
+title = "12 · 队长敲门"
+image = ExtResource("p00-12")
+palette_source_white = 0.881
+text = "把线索都翻出来！"
+subtitle_cues = PackedStringArray("魔女格蕾丝在哪？")
+subtitle_offsets = PackedFloat32Array(2.45)
+text_rect = Rect2(510, 627, 650, 65)
+text_color = Color(0.1725, 0.1255, 0.0941, 1)
+image_duration = 1.15
+text_delay = 0.7
+text_duration = 0.52
+auto_advance = true
+hold_seconds = 6.1
+exit_duration = 0.75
+
+[resource]
+script = ExtResource("1_book")
+title = "P00｜序章：格蕾丝和我"
+background_texture = ExtResource("paper")
+background_color = Color(0.91, 0.85, 0.72, 1)
+use_parchment_palette = true
+palette_background_white = 0.936
+image_entrance_style = 1
+text_shadow_color = Color(0.99, 0.95, 0.86, 0.29)
+text_shadow_offset = Vector2(1, 1)
+text_shadow_outline_size = 2
+pages = Array[Resource]([SubResource("page_01"), SubResource("page_02"), SubResource("page_03"), SubResource("page_04"), SubResource("page_05"), SubResource("page_06"), SubResource("page_07"), SubResource("page_08"), SubResource("page_09"), SubResource("page_10"), SubResource("page_11"), SubResource("page_12")])

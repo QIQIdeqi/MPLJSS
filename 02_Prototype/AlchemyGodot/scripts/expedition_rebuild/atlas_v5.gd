@@ -4,13 +4,11 @@ extends "res://scripts/expedition_lab/lab_map.gd"
 ## physically entered chunks enter the long-lived survey; no gates are leaked.
 
 const INK := Color("#2c190f")
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const F := preload("res://scripts/hd2d/folio.gd")
 const RELIEF := preload("res://scripts/hd2d/cartography/relief.gd")
 const GRANARY := preload("res://scripts/hd2d/abandoned_granary.gd")
 const CHART := preload("res://scripts/hd2d/cartography/atlas.gd")
 const LENS := preload("res://scripts/hd2d/cartography/field_chart.gd")
-const FRAME := Color("#815437")
 const EVENT_INK := Color("#89c6ae")
 const OWNER_MARK := Color("#fff3cd")
 const GATE_INK := Color("#8ce7ed")
@@ -114,11 +112,10 @@ func _register_active() -> void:
 			_arena_stamp = stamp
 			var chamber: Variant = field.get("_rift_arena")
 			if chamber is Rect2 and chamber.has_area():
-				var solid := Image.create_empty(1,1,false,Image.FORMAT_RGBA8)
-				solid.fill(TERRAIN_TINTS.arena)
-				if ART.enabled() and GRANARY.bounds_for(field).has_area():
+				var solid: Image
+				if GRANARY.bounds_for(field).has_area():
 					solid = GRANARY.survey(chamber, chamber)
-				elif ART.enabled():
+				else:
 					solid = RELIEF.court(chamber.size, int(arena.get("identity", 0)))
 				_arena_page = {"picture":ImageTexture.create_from_image(solid),"world":chamber,"label":String(arena.get("label","封闭试炼场"))}
 			else:
@@ -138,15 +135,13 @@ func _register_active() -> void:
 func _capture(chunk: Dictionary) -> Dictionary:
 	var biome := String(chunk.get("biome","arena" if _in_arena else "field"))
 	var ground: Color = TERRAIN_TINTS.get(biome,Color("#61745d"))
-	if ART.enabled():
-		return RELIEF.capture(chunk, ground)
-	return preload("res://scripts/expedition_rebuild/survey_terrain_v5.gd").capture(chunk,ground)
+	return RELIEF.capture(chunk, ground)
 
 func draw_minimap_layer(target: Control) -> void:
 	if not is_instance_valid(field) or not is_instance_valid(field.player) or target.size.x < 32 or target.size.y < 32:
 		return
 	target.texture_filter = TEXTURE_FILTER_NEAREST
-	target.draw_rect(Rect2(Vector2.ZERO,target.size),CHART.SURFACE if ART.enabled() else INK)
+	target.draw_rect(Rect2(Vector2.ZERO,target.size),CHART.SURFACE)
 	var frame := Rect2(Vector2.ZERO, target.size)
 	var source := _minimap_source(frame)
 	if _in_arena:
@@ -188,11 +183,8 @@ func _draw_survey(c: Control, source: Rect2, frame: Rect2, compact: bool) -> voi
 			var world: Rect2 = page.world
 			var p := world.position + world.size * Vector2(.10, .15)
 			if source.grow(-40).has_point(p):
-				if ART.enabled():
-					_mark_survey(c, _map_at(p, source, frame), String(page.label), F.PAPER, frame)
-				else:
-					c.draw_string(_font, _map_at(p, source, frame), String(page.label), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, LIGHT)
-	if compact and ART.enabled():
+				_mark_survey(c, _map_at(p, source, frame), String(page.label), F.PAPER, frame)
+	if compact:
 		LENS.glass(c)
 	_draw_map_marks(c, source, frame, compact)
 
@@ -317,7 +309,7 @@ func _draw_map_marks(c: Control, source: Rect2, frame: Rect2, compact: bool) -> 
 			if mark.box.grow(3).has_point(pointer):
 				_mark_survey(c,mark.box.get_center()+Vector2(5,0),mark.label,mark.ink,frame)
 				return
-		if ART.enabled() and not _in_arena and frame.has_point(pointer) and pointer.distance_to(hero) > hero_size * 0.5:
+		if not _in_arena and frame.has_point(pointer) and pointer.distance_to(hero) > hero_size * 0.5:
 			var scale_ := minf(frame.size.x / source.size.x, frame.size.y / source.size.y)
 			var world := source.get_center() + (pointer - frame.get_center()) / scale_
 			var land := RELIEF.landmark_at(_survey.get(field.chunk_at(world), {}), world)
@@ -406,10 +398,7 @@ func _mark_survey(c: Control, at: Vector2, label: String, ink: Color, frame: Rec
 		plate.position.x = at.x-plate.size.x-8
 	if not frame.encloses(plate):
 		return
-	if ART.enabled():
-		c.draw_style_box(F.box(Color("#311e14df"), F.LINE, 3), plate.grow(2))
-	else:
-		c.draw_rect(plate,Color(INK,.94))
+	c.draw_style_box(F.box(Color("#311e14df"), F.LINE, 3), plate.grow(2))
 	c.draw_string(_font,plate.position+Vector2(5,14),label,HORIZONTAL_ALIGNMENT_LEFT,-1,13,ink)
 
 func hud_region() -> String:
@@ -438,37 +427,11 @@ func _draw() -> void:
 	_draw_world_marks()
 
 func _draw_atlas() -> void:
-	if ART.enabled():
-		var page := CHART.draw_page(self, _font, BINDINGS.label("world_map") + " 关闭")
-		var window := _chart_source(page)
-		if _in_arena and not _arena_page.is_empty():
-			window = _arena_page.world
-		_draw_survey(self, window, page, false)
-		return
-	var outer := Rect2(size*Vector2(.065,.085),size*Vector2(.87,.83))
-	draw_rect(outer,INK)
-	draw_rect(outer,FRAME.lightened(.14),false,1.2)
-	draw_string(_font,outer.position+Vector2(22,36),"实地通行图   /   生境与领地   /   #%d" % int(field.field_seed),HORIZONTAL_ALIGNMENT_LEFT,-1,24,PAPER)
-	draw_line(outer.position+Vector2(22,51),outer.position+Vector2(outer.size.x-22,51),FRAME,1.1)
-	var frame := Rect2(outer.position+Vector2(22,71),outer.size-Vector2(44,119))
-	var source := _chart_source(frame)
+	var page := CHART.draw_page(self, _font, BINDINGS.label("world_map") + " 关闭")
+	var window := _chart_source(page)
 	if _in_arena and not _arena_page.is_empty():
-		source = _arena_page.world
-	_draw_survey(self,source,frame,false)
-	var legend_x := outer.position.x+22
-	var legend_y := outer.end.y-22
-	var tags: Array = [["player","莉莉塔"],["event","世界事件"],["boss_gate","首领门"],
-		["collect","重要素材"],["objective","事件目标"],["return_gate","离开首领房"]]
-	var close := BINDINGS.label("world_map") + " 关闭"
-	var close_width := _font.get_string_size(close,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x
-	if outer.size.x < 560:
-		tags = tags.slice(0,4)
-	for tag: Array in tags:
-		_draw_icon(self,tag[0],Rect2(Vector2(legend_x,legend_y-11),Vector2(15,15)),MAP_PEARL)
-		draw_string(_font,Vector2(legend_x+20,legend_y+1),tag[1],HORIZONTAL_ALIGNMENT_LEFT,-1,13,LIGHT)
-		legend_x += _font.get_string_size(tag[1],HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+38
-	draw_string(_font,Vector2(outer.end.x-22-close_width,
-		legend_y+1),close,HORIZONTAL_ALIGNMENT_LEFT,-1,13,PAPER)
+		window = _arena_page.world
+	_draw_survey(self, window, page, false)
 
 func _chart_source(frame: Rect2) -> Rect2:
 	# Follow the visited masks rather than a wide, mostly blank, fixed viewport.

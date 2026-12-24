@@ -11,8 +11,7 @@ GAME = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(GAME / "tools/hd2d"))
 from verify_pack import read_package  # noqa: E402
 
-MODES = {"Play": "", "AI": "--ai-alchemy", "Original": "--original-mode",
-         "Classic": "--classic-art", "HD2D": "--hd2d-art", "Workshop": "--workshop-demo"}
+MODES = {"Play": "", "AI": "--ai-alchemy", "Original": "--original-mode", "Workshop": "--workshop-demo"}
 WIN = r"""@echo off
 setlocal DisableDelayedExpansion
 cd /d "%~dp0" || exit /b 1

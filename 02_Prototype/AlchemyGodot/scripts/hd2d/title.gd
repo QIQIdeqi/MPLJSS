@@ -1,26 +1,17 @@
 extends Control
-## The original six buttons remain the only menu actions. An in-place switch
-## keeps a cancelled story, save path, audio, focus and controls alive.
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const FOLIO := preload("res://scripts/hd2d/folio.gd")
 const STAGE := preload("res://scripts/hd2d/title_scene.gd")
 const FRAME := preload("res://scripts/hd2d/world_frame.gd")
 var _actions: VBoxContainer
-var _cover: TextureRect
-var _mode: Button
 var _stage: FRAME
 var _vp: SubViewport
-var _logo: TextureRect
-var _scrim: ColorRect
 var _track: Control
 var _workshop: Button
 var _note: Label
-var _workshop_tip: String
 var _time := 0.0
-var _saved: Dictionary = {}
 
 
-func install(menu: Control, actions: VBoxContainer, cover: TextureRect) -> void:
+func install(menu: Control, actions: VBoxContainer) -> void:
 	name = "ArtDirection"
 	mouse_filter = MOUSE_FILTER_IGNORE
 	menu.add_child(self)
@@ -28,159 +19,80 @@ func install(menu: Control, actions: VBoxContainer, cover: TextureRect) -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_actions = actions
 	_workshop = actions.get_node("Workshop")
-	_workshop_tip = _workshop.tooltip_text
-	_workshop.accessibility_description = _workshop_tip
-	_cover = cover
-	for prop: String in ["anchor_left", "anchor_right", "anchor_top", "anchor_bottom",
-			"offset_left","offset_top","offset_right","offset_bottom","theme"]:
-		_saved[prop] = actions.get(prop)
-	_mode = Button.new()
-	_mode.name = "SwitchArt"
-	_mode.focus_mode = FOCUS_ALL
-	_mode.add_theme_font_size_override("font_size", 16)
-	_mode.add_theme_stylebox_override("normal", FOLIO.plate(Color("#311e14cf"), Color("#ac926390"), 16))
-	_mode.add_theme_stylebox_override("hover", FOLIO.plate(FOLIO.INK, FOLIO.GOLD, 16))
-	_mode.add_theme_stylebox_override("pressed", FOLIO.plate(FOLIO.DEEP, FOLIO.HONEY, 16))
-	_mode.add_theme_stylebox_override("focus", FOLIO.box(Color.TRANSPARENT, FOLIO.GOLD))
-	_mode.add_theme_color_override("font_color", FOLIO.PAPER)
-	_mode.add_theme_color_override("font_focus_color", FOLIO.GOLD)
-	_mode.add_theme_color_override("font_hover_color", FOLIO.GOLD)
-	_mode.pressed.connect(_switch)
-	add_child(_mode)
-	_mode.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
-	_mode.offset_left = -198
-	_mode.offset_top = -64
-	_mode.offset_right = -32
-	_mode.offset_bottom = -26
-	_mode.visible = not ART.forced()
-	_actions.visibility_changed.connect(_sync)
+	_workshop.accessibility_description = _workshop.tooltip_text
 	for button: Button in actions.get_children():
 		button.mouse_entered.connect(_enter.bind(button))
-	_apply()
-
-
-func _switch() -> void:
-	var menu = get_parent()
-	if ART.forced() or _mode.disabled or not _can_switch():
-		return
-	if menu._hd_prebuild_busy:
-		var previous := _mode.text
-		var generation: int = menu._village_prefetch_gen
-		_mode.disabled = true
-		_mode.text = "正在切换画面…"
-		var ready_to_switch: bool = await menu.wait_for_scenery()
-		_mode.disabled = false
-		_mode.text = previous
-		if not ready_to_switch or generation != menu._village_prefetch_gen or not _can_switch():
-			return
-	GameSettings.select_art(not ART.enabled())
-	_apply()
-	_actions.get_node("Start").grab_focus()
-
-
-func _can_switch() -> bool:
-	return _actions.is_visible_in_tree() and not GameSettings.panel_open() and not get_parent()._entering_village
+	_stage = FRAME.new()
+	_stage.name = "Apothecary"
+	_stage.mouse_filter = MOUSE_FILTER_IGNORE
+	_stage.stretch = true
+	add_child(_stage)
+	_stage.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_vp = SubViewport.new()
+	_vp.own_world_3d = true
+	_vp.gui_disable_input = true
+	_stage.install(_vp)
+	_vp.add_child(STAGE.new())
+	var scrim := ColorRect.new()
+	scrim.mouse_filter = MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/hd2d/menu_light.gdshader")
+	scrim.material = mat
+	add_child(scrim)
+	scrim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var logo := TextureRect.new()
+	logo.name = "Wordmark"
+	logo.texture = preload("res://art/hd2d/ui/title.png")
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	logo.mouse_filter = MOUSE_FILTER_IGNORE
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	add_child(logo)
+	logo.set_anchors_and_offsets_preset(PRESET_CENTER_LEFT)
+	logo.offset_left = 53
+	logo.offset_right = 532
+	logo.offset_top = -326
+	logo.offset_bottom = -80
+	_track = Control.new()
+	_track.name = "Bookmark"
+	_track.mouse_filter = MOUSE_FILTER_IGNORE
+	_track.draw.connect(_draw_track)
+	add_child(_track)
+	_track.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	# Long system tooltips can span the whole illustration. Reserve the
+	# bookmark below the actions for this help, including keyboard focus.
+	_workshop.tooltip_text = ""
+	_note = Label.new()
+	_note.name = "WorkshopNote"
+	_note.mouse_filter = MOUSE_FILTER_IGNORE
+	_note.text = _workshop.accessibility_description.replace("；","。\n")
+	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_note.add_theme_font_size_override("font_size", 15)
+	_note.add_theme_color_override("font_color", FOLIO.PAPER)
+	_note.add_theme_stylebox_override("normal", FOLIO.plate(Color("#24150fe8"),FOLIO.LINE,14))
+	_track.add_child(_note)
+	_note.set_anchors_and_offsets_preset(PRESET_CENTER_LEFT)
+	_note.offset_left = 71
+	_note.offset_right = 515
+	_note.offset_top = 269
+	_note.offset_bottom = 321
+	_note.visible = _workshop.has_focus()
+	_actions.theme = _title_theme()
+	_actions.visibility_changed.connect(_sync)
+	_sync()
 
 
 func _enter(button: Button) -> void:
-	if button.disabled or GameSettings.panel_open() or not ART.enabled():
-		return
-	button.grab_focus()
-
-
-func _apply() -> void:
-	_mode.text = "切换至经典画面" if ART.enabled() else "切换至体素画面"
-	_mode.tooltip_text = "切换村庄、人物、战斗与界面美术。剧情与存档共用。"
-	_cover.visible = not ART.enabled()
-	if ART.enabled():
-		_stage = FRAME.new()
-		_stage.name = "Apothecary"
-		_stage.mouse_filter = MOUSE_FILTER_IGNORE
-		_stage.stretch = true
-		add_child(_stage)
-		_stage.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		_vp = SubViewport.new()
-		_vp.own_world_3d = true
-		_vp.gui_disable_input = true
-		_stage.install(_vp)
-		_vp.add_child(STAGE.new())
-		_scrim = ColorRect.new()
-		_scrim.mouse_filter = MOUSE_FILTER_IGNORE
-		var mat := ShaderMaterial.new()
-		mat.shader = preload("res://shaders/hd2d/menu_light.gdshader")
-		_scrim.material = mat
-		add_child(_scrim)
-		_scrim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		_logo = TextureRect.new()
-		_logo.name = "Wordmark"
-		_logo.texture = preload("res://art/hd2d/ui/title.png")
-		_logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		_logo.mouse_filter = MOUSE_FILTER_IGNORE
-		_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		add_child(_logo)
-		_logo.set_anchors_and_offsets_preset(PRESET_CENTER_LEFT)
-		_logo.offset_left = 53
-		_logo.offset_right = 532
-		_logo.offset_top = -326
-		_logo.offset_bottom = -80
-		_track = Control.new()
-		_track.name = "Bookmark"
-		_track.mouse_filter = MOUSE_FILTER_IGNORE
-		_track.draw.connect(_draw_track)
-		add_child(_track)
-		_track.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		# Long system tooltips can span the whole illustration. Reserve the
-		# bookmark below the actions for this help, including keyboard focus.
-		_workshop.tooltip_text = ""
-		_note = Label.new()
-		_note.name = "WorkshopNote"
-		_note.mouse_filter = MOUSE_FILTER_IGNORE
-		_note.text = _workshop_tip.replace("；","。\n")
-		_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_note.add_theme_font_size_override("font_size", 15)
-		_note.add_theme_color_override("font_color", FOLIO.PAPER)
-		_note.add_theme_stylebox_override("normal", FOLIO.plate(Color("#24150fe8"),FOLIO.LINE,14))
-		_track.add_child(_note)
-		_note.set_anchors_and_offsets_preset(PRESET_CENTER_LEFT)
-		_note.offset_left = 71
-		_note.offset_right = 515
-		_note.offset_top = 269
-		_note.offset_bottom = 321
-		_note.visible = _workshop.has_focus()
-		move_child(_mode, -1)
-		_actions.set_anchors_and_offsets_preset(PRESET_CENTER_LEFT)
-		_actions.offset_left = 127
-		_actions.offset_right = 459
-		_actions.offset_top = -47
-		_actions.offset_bottom = 258
-		_actions.theme = _title_theme()
-	else:
-		for child in get_children():
-			if child != _mode:
-				remove_child(child)
-				child.queue_free()
-		_stage = null
-		_vp = null
-		_track = null
-		_note = null
-		_workshop.tooltip_text = _workshop_tip
-		_logo = null
-		_scrim = null
-		for prop: String in _saved:
-			_actions.set(prop, _saved[prop])
-	get_parent().refresh_message_style()
-	_sync()
+	if not button.disabled and not GameSettings.panel_open():
+		button.grab_focus()
 
 
 func _sync() -> void:
 	visible = _actions.visible
-	var live := visible and _stage != null
-	set_process(live)
-	if _stage:
-		_stage.process_mode = PROCESS_MODE_INHERIT if live else PROCESS_MODE_DISABLED
-		_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if live else SubViewport.UPDATE_DISABLED
+	set_process(visible)
+	_stage.process_mode = PROCESS_MODE_INHERIT if visible else PROCESS_MODE_DISABLED
+	_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if visible else SubViewport.UPDATE_DISABLED
 
 
 func _title_theme() -> Theme:
@@ -220,10 +132,11 @@ func _draw_track() -> void:
 	var light := .85 + .15 * sin(_time * 2.72)
 	var h := 21.0
 	var fill := Color("#b9853c")
+	var ornament_offset := maxf(123.0, selected.get_minimum_size().x * .5 + 16.0)
 	for dir: int in [-1, 1]:
 		var side := Vector2(dir * 1.0, 0)
-		var anchor := centre + side * (123.0 + light * 4.0)
-		var edge := centre + side * 185
+		var anchor := centre + side * (ornament_offset + light * 4.0)
+		var edge := centre + side * maxf(185.0, ornament_offset + 34.0)
 		_track.draw_polygon(PackedVector2Array([centre - Vector2(0,h), anchor - Vector2(0,h), edge,
 				anchor + Vector2(0,h), centre + Vector2(0,h)]),
 				PackedColorArray([Color(fill,.31),Color(fill,.10),Color(fill,0),Color(fill,.10),Color(fill,.31)]))

@@ -32,10 +32,9 @@ func attach(source: Node2D) -> void:
 	viewport.add_child(world_view)
 	var boundary := village.get_node("WalkBoundaries/RoadAndRiverbank")
 	world_view.setup(village.player, boundary.get_meta("outdoor_road"), village.cottage, village)
-	if WORLD.ART_DIRECTION.enabled():
-		preload("res://scripts/hd2d/town_hud.gd").install(village, world_view)
+	preload("res://scripts/hd2d/town_hud.gd").install(village, world_view)
 	coordinates = village.get_node("Interface/WorldCoordinates")
-	coordinates.visible = OS.is_debug_build() and not WORLD.ART_DIRECTION.enabled()
+	coordinates.hide()
 	var layout := world_view.mapping.layout
 	reference_size = Vector2(layout.reference_size[0], layout.reference_size[1])
 	var eye := WORLD.V2_GAMEPLAY.vec(layout.camera.position)
@@ -61,8 +60,6 @@ func _process(delta: float) -> void:
 	if village.has_method("refresh_town_quest_direction"):
 		village.refresh_town_quest_direction()
 	update_coordinates()
-	if village.has_method("refresh_town_speech"):
-		village.refresh_town_speech()
 	if village.has_method("refresh_town_interaction_prompt"):
 		village.refresh_town_interaction_prompt()
 	mask.visible = village.cottage.interior_t > 0.0
@@ -119,7 +116,7 @@ func screen_homogeneous(walker: Sprite3D, pixel: Vector2) -> Vector3:
 	return Vector3(screen.x * depth, screen.y * depth, depth)
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not event is InputEventKey or not event.pressed or event.echo:
+	if not event is InputEventKey or not event.pressed or event.echo or village.town_panel.visible:
 		return
 	match event.physical_keycode:
 		KEY_F3:

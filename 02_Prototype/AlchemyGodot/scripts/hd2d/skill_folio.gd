@@ -9,7 +9,7 @@ const RUNES := preload("res://scripts/hd2d/rune_icons.gd")
 
 
 static func install(node: Control) -> void:
-	# Deployment has an authored classic theme between this page and the root.
+	# Deployment has an authored theme between this page and the root.
 	var shared := node.get_tree().root.theme
 	node.theme = shared if shared != null else F.theme()
 

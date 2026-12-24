@@ -1,4 +1,4 @@
-# 冒牌炼金术士 · Godot 试玩 V0.1.3
+# 冒牌炼金术士 · Godot 试玩 V0.2.20
 
 用 Godot 4.7.2 Standard 导入本目录的 [project.godot](project.godot)。按 F5 从[主菜单](scenes/menu.tscn)开始，按 F6 仅运行当前场景。首次命令行启动或拉取资源后，在本目录执行以下命令。
 
@@ -7,7 +7,7 @@ godot --headless --path . --import
 godot --path .
 ```
 
-主菜单右下角可切换 HD-2D 与经典画面。单次对照可用 `godot --path . -- --hd2d-art` 或 `--classic-art`。若序章结束后未进村，先保留日志，重启选「继续游戏」，排查见[加载与进村流程](Docs/加载与进村流程.md)。
+游戏统一使用 HD-2D 体素画面。若序章结束后未进村，先保留日志，重启选「继续游戏」，排查见[加载与进村流程](Docs/加载与进村流程.md)。
 
 ## 文档入口
 

@@ -1,6 +1,7 @@
 extends SceneTree
 ## Checks the live village mill, not a duplicate setup.
 const MILL := preload("res://scripts/village_v2_watermill.gd")
+const VOX := preload("res://scripts/hd2d/voxel.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -53,7 +54,13 @@ func run() -> void:
 	var sample: Vector3 = wheel.to_global(Vector3(0, 0, wheel.outer_rim_z + 0.20))
 	var behind: Vector3 = wheel.to_global(Vector3(0, 0, wheel.inner_rim_z - 0.20))
 	check(wheel.blocks(sample, behind), "assembled wheel still participates in the mill occlusion group")
-	mill.object_fade.update(true, 0.2)
-	for piece: MeshInstance3D in wheel.find_children("*", "MeshInstance3D", true, false):
-		check(is_equal_approx(piece.get_instance_shader_parameter("card_opacity"), 0.25), "shared fade reaches " + piece.name)
+	var body := mill.get_parent().get_node("VoxelLandmark/mill") as MeshInstance3D
+	var mount_mesh := mill.get_parent().get_node("VoxelLandmark/mill_mount") as MeshInstance3D
+	var paddles := rotor.get_node("WheelCarpentry/rotor") as MeshInstance3D
+	rig.scenery.projected_scenery.update(sample, behind - Vector3.UP * (0.7 * 0.84), 0.7, 0.2)
+	for piece: MeshInstance3D in [body, mount_mesh, paddles]:
+		var material := piece.material_override as ShaderMaterial
+		check(piece.is_visible_in_tree() and material.shader == VOX.FADE
+				and is_equal_approx(material.get_shader_parameter("card_opacity"), 0.25),
+				"shared fade reaches " + piece.name)
 	quit(1 if failures else 0)

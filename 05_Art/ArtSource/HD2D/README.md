@@ -4,9 +4,9 @@
 
 [角色动画](Characters/README.md) · [工房与材料](Alchemy/README.md) · [技能图谱](Spells/README.md) · [符文与普攻](Runes/README.md)
 
-从 Godot 工程目录运行 `--headless --script res://tools/hd2d/bake_portraits.gd` 生成四格 120 像素对话头像。旧书觉醒前后的名称指向同一格。自定义姓名默认使用无肖像的全宽版式。
+村庄剧情使用[独立立绘](../../../02_Prototype/AlchemyGodot/assets/story/portraits/)，由[对话面板](../../../02_Prototype/AlchemyGodot/scripts/village_dialogue_panel.gd)按台词署名选择。下方保留的四格头像原图与生成记录仅供追溯。
 
-用同一 Godot 可执行文件运行 `--headless --script res://tools/hd2d/bake_emblem.gd`，从第六张图板生成 [192 × 192 瓶徽](../../../02_Prototype/AlchemyGodot/art/hd2d/ui/emblem.png)，用于启动页、游戏窗口与章节交接。对话与瓶徽重烘焙后重新导入。完整步骤见[制作说明](../../../02_Prototype/AlchemyGodot/Docs/HD2D美术制作.md)。
+在 Godot 工程目录运行 `godot --headless --script res://tools/hd2d/bake_emblem.gd`，从第六张图板生成 [192 × 192 瓶徽](../../../02_Prototype/AlchemyGodot/art/hd2d/ui/emblem.png)，用于启动页、游戏窗口与章节交接。替换立绘或重烘焙瓶徽后重新导入。完整步骤见[制作说明](../../../02_Prototype/AlchemyGodot/Docs/HD2D美术制作.md)。
 
 第一轮明确了光线、场景地标和人物辨识点。屋面与水轮偏圆，石路对比过高。第二轮让构件逐格起落，降低通路对比，拉远镜头。正式制作选用第二轮的构件关系与第一轮的冷暖层次。角色图以服饰、轮廓和面料为准，原图集决定帧数和脚点。六地参考只指导区域材质与疏密，参考图里的额外建筑和道路不改变关卡配置。
 

@@ -170,8 +170,6 @@ static func _set_fire_coverage(amount: float, flame: AnimatedSprite3D) -> void:
 func _mount_yards() -> void:
 	for path in ["Granary/Crates3D", "Granary/Barrel3D", "Smithy/Barrel3D", "EastHouse/Bench3D"]:
 		var yard := full.get_node(NodePath(path)) as Node3D
-		for part in yard.find_children("*", "GeometryInstance3D", true, false):
-			part.hide()
 		var collider := yard.get_node("YardPropBody").get_child(0) as CollisionShape3D
 		var dimensions := (collider.shape as BoxShape3D).size
 		var asset := String(yard.name).trim_suffix("3D").to_lower()

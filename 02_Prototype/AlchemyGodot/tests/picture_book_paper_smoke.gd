@@ -1,5 +1,4 @@
 extends SceneTree
-const Player = preload("res://scripts/picture_book/player.gd")
 const Book = preload("res://scripts/picture_book/book.gd")
 const Page = preload("res://scripts/picture_book/page.gd")
 var failures := 0
@@ -20,15 +19,31 @@ func run() -> void:
 	var overlay = menu.prologue
 	var p = overlay.player
 	p.set_process(false)
-	var book = overlay.book
-	check(book.background_texture != null, "P00 owns its paper texture")
+	check(overlay.book.background_texture != null, "P00 owns its paper texture")
 	check(root.content_scale_aspect == Window.CONTENT_SCALE_ASPECT_EXPAND, "P00 fills window beyond 16:9")
+	# Keep a conventional two-image book on the same player for legacy blank-paper checks.
+	var book := Book.new()
+	book.background_texture = load("res://picture_books/prologue/paper/blank-paper.png")
+	for texture: String in ["morning", "evening"]:
+		var page := Page.new()
+		page.image = load("res://picture_books/demo/%s.svg" % texture)
+		page.text = texture
+		page.auto_advance = true
+		book.pages.append(page)
+	check(book.background_texture != null and book.validate().is_empty(), "paper fixture validates")
 	var capture := OS.get_cmdline_user_args().has("--paper-capture")
 	for dimensions: Vector2i in [Vector2i(1280,720),Vector2i(1024,768),Vector2i(1680,720)]:
 		root.size = dimensions
 		await process_frame
 		await process_frame
-		p.play(book, 0)
+		p.play(overlay.book, 0)
+		check(p.book_black.get_global_rect().is_equal_approx(p.get_global_rect()) and p.book_black.visible, "opening black covers the full window")
+		p._process(p.entrance_duration + overlay.book.pages[0].hold_seconds)
+		check(p.phase == "exit" and p.index == 0, "automatic P00 narration reaches the first turn")
+		p.advance()
+		check(p.index == 1 and p.phase == "hold" and p.text_current.visible_characters == -1, "click during a turn completes the following sentence")
+		check(p.background_image.get_rect() == Rect2(Vector2.ZERO, p.size) and p.background_image.modulate.a == 1.0, "P00 covers the window with opaque paper")
+		p.play(book, 0, false)
 		check(p.image_current.modulate.a == 0 and p.text_current.modulate.a == 0, "entrance begins above the blank sheet")
 		check(p.background_image.modulate.a == 1 and p.background_image.visible, "paper stays fully opaque")
 		check(p.background_image.get_rect() == Rect2(Vector2.ZERO, p.size), "paper fills every pixel of player")

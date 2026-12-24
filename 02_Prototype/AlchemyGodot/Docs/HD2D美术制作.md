@@ -4,9 +4,9 @@
 
 ## 先看成品
 
-用 Godot 4.7.2 Standard 打开本目录的上一级。正式流程从 [主菜单](../scenes/menu.tscn) 进入[格雷弗德](../scenes/levels/village_greyford.tscn)。第一次启动使用体素画面。主菜单右下角可切换整套表现，偏好保存在游戏设置的 `presentation/hd2d`。不同方案共用进度、场景、碰撞和数值。切换时不重开剧情、不重置配音与存档。命令行 `-- --classic-art` 与 `-- --hd2d-art` 各自强制本次会话，按钮隐藏，偏好保持原值。
+用 Godot 4.7.2 Standard 打开本目录的上一级。正式流程从 [主菜单](../scenes/menu.tscn) 进入[格雷弗德](../scenes/levels/village_greyford.tscn)。菜单、村庄和出战统一使用 HD-2D 体素画面。
 
-[ArtDirection](../scripts/hd2d/art_direction.gd) 是运行态选择入口。复用旧数据中的立绘、画刷和道具路径，仅在显示时按 ID 或完整资源路径映射。自定义内容未收录时沿用作者提供的图。体素和经典两种版本都做资源包验证。共用的瓶徽、预取、导入修复与构建依赖一并生效，原始策划输入仍可回到基线核对。
+美术资源沿用数据中的立绘、画刷和道具路径，显示时按 ID 或完整路径映射。自定义内容未收录时沿用作者提供的图。
 
 ## 开始制作
 
@@ -28,7 +28,7 @@ New-Item -ItemType Directory -Force $env:APPDATA,$env:LOCALAPPDATA | Out-Null
 |---|---|---|
 | [common](../art/hd2d/models/common) | [common.py](../tools/hd2d/common.py) | 19 件通用树木、花卉、木作、灯与石料 |
 | [village](../art/hd2d/models/village) | [village.py](../tools/hd2d/village.py)、[民居](../tools/hd2d/village_arch.py)、[功能建筑](../tools/hd2d/village_shops.py) | 43 件，按[村庄装配](../scripts/hd2d/village/scenery.gd)和[药房](../scripts/hd2d/village/apothecary.gd)的枢轴及插槽组合 |
-| [greyford](../art/hd2d/models/greyford) | [greyford.py](../tools/hd2d/greyford.py)、[原建筑细节](../tools/hd2d/greyford_roofs.py) | 30 件河岸、集市、果园及练习院物件。两种画面共用[空间布局](../scripts/hd2d/village/riverside_layout.gd)，见[两桥之间](../../../05_Art/ArtSource/HD2D/Greyford/README.md) |
+| [greyford](../art/hd2d/models/greyford) | [greyford.py](../tools/hd2d/greyford.py)、[原建筑细节](../tools/hd2d/greyford_roofs.py) | 30 件河岸、集市、果园及练习院物件。[空间布局](../scripts/hd2d/village/riverside_layout.gd)与重建方法见[两桥之间](../../../05_Art/ArtSource/HD2D/Greyford/README.md) |
 | [regions](../art/hd2d/models/regions) | [regions.py](../tools/hd2d/regions.py)、[采集物](../tools/hd2d/gathering.py) | 57 件，其中 49 件由[主题清单](../scripts/hd2d/regions/catalog.gd)选择，8 件绑定材料 ID。区域、普通关、首领和试炼场共用 |
 
 1. 用 [Model](../tools/hd2d/voxel.py) 的 `cell`、`box`、`line`、`ellipsoid`、`paste` 落到整数网格。Y 轴向上，+Z 朝前景。100 个游戏像素对应 1 米。默认格宽 0.025 米，小件可选更小格宽。原点为脚底、桥头或转轴，模型层再做旋转与缩放。启用 `socket` 的点按网格单位填写，导出时换算为局部米制坐标。灯心和烟口跟随实例变换。
@@ -41,7 +41,7 @@ python -B tools/hd2d/bake.py "$qa/mesh" common village greyford regions
 if ($LASTEXITCODE) { throw '模型生成失败' }
 & $godot --headless --path . --script res://tools/hd2d/bake.gd -- "$qa/mesh"
 if ($LASTEXITCODE) { throw '网格转换失败' }
-& $godot --headless --path . --script res://tests/hd2d_solid_grid_smoke.gd -- --migration-test --hd2d-art
+& $godot --headless --path . --script res://tests/hd2d_solid_grid_smoke.gd -- --migration-test
 ```
 
 只改一件时，将第一行改为 `python -B tools/hd2d/bake.py "$qa/mesh" village --only village/interior`。可多次传入 `--only`。以本次目录新生成的清单为准。为防止遗漏，文件名重复或找不到指定模型会终止生成。更新模型后重开测试进程，检查灯位、门洞、接地与近景剪影。
@@ -57,17 +57,22 @@ if ($LASTEXITCODE) { throw '网格转换失败' }
 | [莉莉塔、NPC、七类怪、五名首领及训练靶](../../../05_Art/ArtSource/HD2D/Characters/README.md) | 30 张图集，383 个有效帧。主角和居民 160 × 112，杂兵 96 × 96，首领 128 × 128，最近邻、无 mipmap | [character_art](../scripts/hd2d/character_art.gd) |
 | [工房材料与器具](../../../05_Art/ArtSource/HD2D/Alchemy/README.md) | 16 份材料、12 个器具、托盘、炉体、台面。材料与掉落同源 | [alchemy_art](../scripts/hd2d/alchemy_art.gd) |
 | [技能图谱](../../../05_Art/ArtSource/HD2D/Spells/README.md)和[符文](../../../05_Art/ArtSource/HD2D/Runes/README.md) | 48 枚技能、32 枚符文、独立普攻图。未发现时仍遵守原有保密状态 | [spell_icons](../scripts/hd2d/spell_icons.gd) 与 [rune_icons](../scripts/hd2d/rune_icons.gd) |
-| [对话与瓶徽](../../../05_Art/ArtSource/HD2D/README.md) | 4 个 120 × 120 头像和 192 × 192 瓶徽。主标题与铜炉大图保存在 [UI](../art/hd2d/ui) | [对话](../scripts/village_dialogue_panel.gd)、[主菜单](../scripts/hd2d/title.gd)、[章节过渡](../scripts/hd2d/chapter_mark.gd) |
+| [剧情对话立绘](../assets/story/portraits/) | 每张立绘单独保存为透明 PNG，按台词署名选择。旁白和无署名的台词不显示立绘 | [统一对话面板](../scripts/ui/story_dialogue.gd) |
+| [瓶徽](../../../05_Art/ArtSource/HD2D/README.md) | 192 × 192。主标题与铜炉大图保存在 [UI](../art/hd2d/ui) | [主菜单](../scripts/hd2d/title.gd)、[章节过渡](../scripts/hd2d/chapter_mark.gd) |
+
+替换同名立绘后直接重新导入。新增署名时，核对[村庄剧情](../stories/town_quest_plan.tres)的 `speakers` 与[立绘表](../scripts/ui/story_cast.gd)的 `PORTRAITS`、`ALIASES`。同一人的不同称呼共用一个站位。NPC 的 `appearance` 和 `appearance_override` 管理场景里的角色外观，换对话立绘时保留这些设置。
+
+打开[主线对话预览](../tests/preview/story_dialogue.tscn)按 F6。点击画面补齐当前台词，再点继续。右上角 Skip 直接切到下一组。前两组用演示对白，后两组读取 V05 与 V04，预览不读写玩家进度。
 
 ```powershell
-foreach ($job in 'characters/bake_cast','alchemy/bake_workbench','spells/bake_spells','runes/bake_runes','bake_portraits','bake_emblem') {
+foreach ($job in 'characters/bake_cast','alchemy/bake_workbench','spells/bake_spells','runes/bake_runes','bake_emblem') {
     & $godot --headless --path . --script "res://tools/hd2d/$job.gd" -- --migration-test
     if ($LASTEXITCODE) { throw "烘焙失败 $job" }
 }
 & $godot --headless --path . --import
 ```
 
-P00 插图保留叙事排线和点色，纸页、翻页、字幕和操作层由 [book](../scripts/hd2d/book) 处理。天赋、地图、出战、战报与 HUD 读取各自的玩法数据，采用[共用配色与控件](../scripts/hd2d/folio.gd)。地图以地格为坐标来源。六张地区预览按[地区说明](../scripts/hd2d/regions/README.md)用独立的 1280 × 720 场景净图烘焙。不要拿画册中的 1080p 截图直接套用预览裁切坐标。
+P00《终极秘药》保留插图原色和画内装帧。[共享播放器](../scripts/picture_book/player.gd)负责翻页与逐字字幕，[HD-2D 适配](../scripts/hd2d/book/binding.gd)只调整操作控件。天赋、地图、出战、战报与 HUD 读取各自的玩法数据，采用[共用配色与控件](../scripts/hd2d/folio.gd)。地图以地格为坐标来源。六张地区预览按[地区说明](../scripts/hd2d/regions/README.md)用独立的 1280 × 720 场景净图烘焙。不要拿画册中的 1080p 截图直接套用预览裁切坐标。
 
 ### 光照、相机与质量设置
 
@@ -80,15 +85,14 @@ P00 插图保留叙事排线和点色，纸页、翻页、字幕和操作层由 
 
 ## 回归、打包与画册
 
-基础回归清单见[测试与验证](测试与验证.md)。用两套画面分别跑正式菜单、V01/V02 交互、进出药房、出战和回村。程序化测试显式传 `--region-sweep`。录制和性能采样分开运行。工房试玩会写独立的试玩进度，必须放在隔离的测试目录。日常技能测试只用 1 级，组合技的组成技能与所配符文也只用 1 级。
+基础回归清单见[测试与验证](测试与验证.md)。依次跑正式菜单、V01/V02 交互、进出药房、出战和回村。程序化测试显式传 `--region-sweep`。录制和性能采样分开运行。工房试玩会写独立的试玩进度，必须放在隔离的测试目录。日常技能测试只用 1 级，组合技的组成技能与所配符文也只用 1 级。
 
 ```powershell
 & $godot --headless --path . --script res://tests/hd2d_menu_smoke.gd -- --migration-test --cancel-stress
-& $godot --headless --path . --script res://tests/hd2d_regions_smoke.gd -- --migration-test --hd2d-art --region-sweep
-& $godot --headless --path . --script res://tests/hd2d_regions_smoke.gd -- --migration-test --classic-art --region-sweep
+& $godot --headless --path . --script res://tests/hd2d_regions_smoke.gd -- --migration-test --region-sweep
 ```
 
-[画册采集器](../tools/hd2d/capture.py) 使用同一版本引擎，在工程外的新目录创建隔离配置，串行运行 22 个场景测试进程，生成 `checks.json`、原帧、日志和 `Review/index.html`。可在首次导入后直接针对工程执行，或传入已导出并解压的 Windows PCK。外部测试脚本通过 Godot 控制台版加载，正式包不附带测试脚本。画册收录 15 类、186 对相同取景或相同操作状态的画面，精选页复用其中 19 对。支持左右键翻页、1/2/3 改显示方式和 F 全屏。地区净图中体素版按显示区域取样，经典版按原 720p 内部视口取样，原图尺寸在画册中标明。
+[画册采集器](../tools/hd2d/capture.py) 使用同一版本引擎，在工程外的新目录创建隔离配置，串行运行场景测试，生成 `checks.json`、原帧、日志和 `Review/index.html`。可在首次导入后针对工程执行，或传入已导出并解压的 Windows PCK。正式包不附带测试脚本。画册收录 15 类画面，精选页复用其中的 19 张。支持左右键翻页和 F 全屏。
 
 ```powershell
 # 选择工程或包中的一种。输出目录每轮独立。
@@ -101,7 +105,7 @@ python -B tools/hd2d/review.py "$qa/from-package/frames" "$qa/another-review"
 
 [采集物用例](../tests/hd2d_gathering_smoke.gd) 用两处临近采集点验证按键提示、受遮挡位置与掉落。[交锋用例](../tests/hd2d_crowd_review.gd) 把五个普通关和边野各跑 1,800 个固定步长。每 10 秒补入敌人，恢复玩家生命、保持等级为 1，实测走位、闪避、技能、受击与掉落的组合表现。两套美术用相同输入，读取关卡自己的地形与遭遇。不用于统计实时帧率或判断难度。
 
-[图版生成](../tools/hd2d/review.py) 校验每个源 PNG 的比例和复制前后的 SHA-256，按原文件呈现，离线打开时不访问存档。切图、对照与全屏均在本地执行。正式流程使用固定种子、场景传送与内存进度。技能、序章、地图、战报等专项测试直接设置演示状态。要评价实际任务衔接、按键手感、实时音效和读招难度，仍须在试玩版完整游玩。
+[图版生成](../tools/hd2d/review.py) 校验每个源 PNG 的比例和复制前后的 SHA-256，按原文件呈现，离线打开时不访问存档。翻页、查看原图与全屏均在本地执行。正式流程使用固定种子、场景传送与内存进度。技能、序章、地图、战报等专项测试直接设置演示状态。要评价实际任务衔接、按键手感、实时音效和读招难度，仍须在试玩版完整游玩。
 
 [Windows 导出](导出与打包.md) 后运行 [verify_pack.py](../tools/hd2d/verify_pack.py)，逐项校验 PCK 的索引、内容校验和、两套资源与排除清单。Windows 验收包还要按[着色器预热](导出与打包.md#Windows-着色器预热)从原始包的隔离采集中整理 D3D12 中间代码，生成新的 PCK。完整包另核实压缩包与解压文件的 SHA-256。性能测试使用未锁帧的真实渲染器，取消 `HD_FRAMES` 环境变量，避免 PNG 编码干扰时间采样。
 
@@ -112,7 +116,7 @@ foreach ($test in 'hd2d_frame_profile','hd2d_stream_motion') {
     $driver = (Resolve-Path "tests/$test.gd").Path
     Push-Location -LiteralPath (Split-Path $pack)
     try {
-        & $godot --main-pack $pack --audio-driver Dummy --disable-vsync --script $driver -- --migration-test --hd2d-art --full-hd
+        & $godot --main-pack $pack --audio-driver Dummy --disable-vsync --script $driver -- --migration-test --full-hd
         if ($LASTEXITCODE) { throw "性能采样失败 $test" }
     } finally {
         Pop-Location
@@ -133,7 +137,7 @@ $tour = (Resolve-Path 'tests/hd2d_tour.gd').Path
 $env:HD_FILM = "$qa/tour"
 Push-Location -LiteralPath (Split-Path $pack)
 try {
-    & $godot --main-pack $pack --fixed-fps 60 --disable-vsync --audio-driver Dummy --quit-after 15000 --script $tour -- --migration-test --hd2d-art
+    & $godot --main-pack $pack --fixed-fps 60 --disable-vsync --audio-driver Dummy --quit-after 15000 --script $tour -- --migration-test
     if ($LASTEXITCODE) { throw '录制失败' }
 } finally {
     Pop-Location

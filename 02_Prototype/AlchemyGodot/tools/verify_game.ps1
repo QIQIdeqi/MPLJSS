@@ -18,6 +18,10 @@ if ($root -eq $project -or $root.StartsWith($project+[IO.Path]::DirectorySeparat
 $batch = Join-Path $root ("verify-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $PID)
 [void][IO.Directory]::CreateDirectory($batch)
 $cases = [ordered]@{
+    'guided_departure_smoke' = 'GUIDED DEPARTURE (\d+)/\1\b'
+    'village_short_dialogue_smoke' = 'VILLAGE_SHORT_DIALOGUE .*failures=0'
+    'story_dialogue_smoke' = 'STORY_DIALOGUE .*failures=0'
+    'hd2d_menu_smoke' = 'HD2D_MENU .*failures=0'
     'workshop_lookup' = 'LOOKUP .*"failures":0'
     'workshop_menu_furnace_smoke' = 'WORKSHOP_MENU_FURNACE_PASS'
     'quality_build_flow' = 'QUALITY_BUILD_FLOW .*failures=0'
@@ -57,8 +61,9 @@ function Invoke-IsolatedGodot([string]$Name,[string]$Marker,[bool]$WithDisplay) 
     if ($Name -eq 'import') {
         $argv += '--import'
     } else {
-        $argv += @('--script',"res://tests/$Name.gd",'--','--migration-test')
-        if ($Name -ne 'hd2d_characters_smoke') { $argv += '--hd2d-art' }
+        $argv += @('--script',"res://tests/$Name.gd",'--')
+        # The guided entry test needs the real save transaction in this run's isolated profile.
+        if ($Name -ne 'guided_departure_smoke') { $argv += '--migration-test' }
         if ($Name -eq 'workshop_lookup' -and $Benchmark) { $argv += '--lookup-benchmark' }
         if ($Name -eq 'skill_art_pass') { $argv += '--verify-hits' }
     }

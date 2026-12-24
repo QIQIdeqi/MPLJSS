@@ -306,6 +306,9 @@ func _positions(group: Dictionary, player_at: Vector2, count: int) -> Array[Vect
 func _pack_load() -> int:
 	if not field.route_flow_enabled:
 		return super._pack_load()
+	if flow.intro_kills >= 0:
+		# Camps share the tutorial budget, including monsters still walking in.
+		return maxi(0, MAX_LIVE - (flow.population_target() - owned_enemies.size()))
 	# A full camera should not block authored camps, especially their elite.
 	var authored := 0
 	for entry in owned_enemies:
@@ -315,6 +318,9 @@ func _pack_load() -> int:
 
 
 func _spawn_wave(group: Dictionary, point_of_view: Vector2) -> bool:
+	# A warning may have started before a nearby event took over.
+	if flow.intro_kills >= 0 and (flow.in_event or flow.charging):
+		return false
 	_planning = _lanes(point_of_view)
 	var spawned := super._spawn_wave(group,point_of_view)
 	_planning = null
@@ -413,11 +419,14 @@ func _advance_route(key: Vector2i, hero: Vector2, delta: float, visible: int) ->
 	var stressed := low_hp or flow.recent_injuries()
 	flow.sweep.pause_sampling(stressed or paused)
 	var unsafe := flow.recent_injuries() or (low_hp and nearby >= 4)
-	if flow.pursuit.step(key, delta, paused or field.portal_ready, flow.phase, unsafe):
+	if flow.intro_kills < 0 and flow.pursuit.step(key, delta, paused or field.portal_ready, flow.phase, unsafe):
 		if _launch_pursuit(key):
 			flow.pursuit.launched()
 	# Pursuers arrive in addition to the regular population. As they enter
 	# the view, they count toward the same target until the surplus dies off.
+	if flow.intro_kills >= 0 or flow.population_target() < FLOW.PEAK:
+		# Count off-screen arrivals and reserve slots for pending camp warnings.
+		visible = maxi(visible, owned_enemies.size()) + warning_points.size()
 	var plan := flow.refill_plan(visible, low_hp, nearby)
 	if not plan.is_empty():
 		var before := owned_enemies.size()

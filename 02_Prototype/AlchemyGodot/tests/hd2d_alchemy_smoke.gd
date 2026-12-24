@@ -47,19 +47,11 @@ func _capture(name: String) -> void:
 
 
 func _run() -> void:
-	var initial := ART.enabled()
 	var previous_theme := root.theme
 	var first_drop := LOOT.material_sprite("dew", Color.WHITE)
-	if initial:
-		root.theme = ART.FOLIO.theme()
-	await _exercise(initial)
-	if not ART.DIRECTION.forced():
-		ART.DIRECTION.configure(not initial)
-		root.theme = previous_theme if initial else ART.FOLIO.theme()
-		_check(LOOT.material_sprite("dew", Color.WHITE) != first_drop, "loot follows presentation switch")
-		await _exercise(not initial)
-		ART.DIRECTION.configure(initial)
-		_check(LOOT.material_sprite("dew", Color.WHITE) == first_drop, "restored cached art")
+	root.theme = ART.FOLIO.theme()
+	await _exercise()
+	_check(LOOT.material_sprite("dew", Color.WHITE) == first_drop, "reuses cached pickup")
 	root.theme = previous_theme
 	# The audio mixer releases stopped WAV playbacks on its own thread.
 	# --fixed-fps advances scene timers faster than the audio device.
@@ -71,7 +63,7 @@ func _run() -> void:
 	quit(1 if _errors else 0)
 
 
-func _exercise(hd: bool) -> void:
+func _exercise() -> void:
 	var profile := STORE.new()
 	var cfg := ConfigFile.new()
 	cfg.set_value("story_workbench", "progress", {"facts": {"c01_cleared": true}})
@@ -82,23 +74,20 @@ func _exercise(hd: bool) -> void:
 	ui.open()
 	var pot = ui.get_node("%Pot")
 	var confirm := ui.get_node("%Brew") as Button
-	_check(ui.get_node("%Selection").visible and ui.slot_buttons.size() == 2, "two-slot furnace in both modes")
+	_check(ui.get_node("%Selection").visible and ui.slot_buttons.size() == 2, "two-slot furnace")
 	_check(ui.material_rows.size() == 16 and confirm.disabled, "empty workbench")
 	var seen := {}
 	for id in MATERIALS.ids():
 		var drop := LOOT.material_sprite(id, Color.WHITE)
 		_check(drop.get_size() == Vector2(64, 64) and drop == LOOT.material_sprite(id, Color.WHITE), "pickup " + id)
-		if hd:
-			var glyph := ART.ingredient(id)
-			var art := glyph.get_image()
-			var key := art.get_data().hex_encode()
-			_check(art.get_size() == Vector2i(32, 32) and art.get_used_rect().has_area() and not seen.has(key), "distinct " + id)
-			seen[key] = true
-			_check(ART.ingredient(id, true).get_size() == Vector2(56, 44), "tray " + id)
-	if hd:
-		_check(ART.ingredient("missing") == null, "unregistered item")
-	var prefix := "" if hd else "classic-"
-	await _capture(prefix + "empty")
+		var glyph := ART.ingredient(id)
+		var art := glyph.get_image()
+		var key := art.get_data().hex_encode()
+		_check(art.get_size() == Vector2i(32, 32) and art.get_used_rect().has_area() and not seen.has(key), "distinct " + id)
+		seen[key] = true
+		_check(ART.ingredient(id, true).get_size() == Vector2(56, 44), "tray " + id)
+	_check(ART.ingredient("missing") == null, "unregistered item")
+	await _capture("empty")
 	for id in MATERIALS.ids():
 		profile.material_inventory[id] = 10
 	ui.open()
@@ -109,12 +98,12 @@ func _exercise(hd: bool) -> void:
 	_check("？？？" in ui.get_node("%Forecast").text, "no discovery leak")
 	_check(ui.selected_materials == ["fire_powder", "dew"] and ui.get_node("%Costs").text == "投料  2 / 2", "two inputs")
 	_check(not profile.has_crafted_skill(ui.selected_skill) and pot.ART.unknown != null, "unknown product")
-	await _capture(prefix + "ready")
+	await _capture("ready")
 	_brew_to_result(ui)
 	_check(ui.receipt.learned and profile.has_crafted_skill(FORGE.TEACH_SKILL), "first product")
 	_check(pot.ART.flasks != null and ui.stage == "result", "first product reveal")
 	_check(profile.material_count("fire_powder") == 9 and profile.material_count("dew") == 9, "single charge")
-	await _capture(prefix + "success")
+	await _capture("success")
 	_back_to_recipe(ui)
 	ui._fill_known_recipe(FORGE.TEACH_SKILL)
 	_check(ui.get_node("%Forecast").text == FORGE.SKILLS.title(FORGE.TEACH_SKILL), "known recipe shows skill")
@@ -122,7 +111,7 @@ func _exercise(hd: bool) -> void:
 	var previous: bool = pot.reduced
 	settings.write_value("graphics", "workshop_low_flash", true)
 	_check(pot.reduced and ui.get_node_or_null("%LowFlash") == null, "low flash via settings")
-	await _capture(prefix + "known")
+	await _capture("known")
 	settings.write_value("graphics", "workshop_low_flash", previous)
 	# Use a genuinely failed recipe to check that no hidden product is shown.
 	var recipe := FORGE.recipe("sk_vital_scales")
@@ -138,7 +127,7 @@ func _exercise(hd: bool) -> void:
 	_check(ui.receipt.ok and not ui.receipt.learned, "failed flask")
 	_check(ui.stage == "result" and "？？？" in ui.get_node("%Forecast").text, "failure presentation")
 	_check(not profile.has_crafted_skill("sk_vital_scales"), "failure hides skill")
-	await _capture(prefix + "failure")
+	await _capture("failure")
 	_back_to_recipe(ui)
 	ui.close()
 	ui.free()

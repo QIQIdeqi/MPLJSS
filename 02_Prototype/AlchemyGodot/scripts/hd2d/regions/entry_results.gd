@@ -1,7 +1,6 @@
 extends RefCounted
 ## Keep both of field.gd's original settlement paths. Never consume input or recreate
 ## the action buttons. The same victory report can be opened many times at its gate.
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const F := preload("res://scripts/hd2d/folio.gd")
 const ATLAS := preload("res://scripts/hd2d/regions/entry_folio.gd")
 const REPORT := preload("res://ui/battle_summary.gd")
@@ -19,12 +18,11 @@ static func close_run(summary: VBoxContainer, level: StringName, kinds: int) -> 
 	var frame := _frame()
 	frame.set_content_margin_all(18)
 	card.add_theme_stylebox_override("panel", frame)
-	if ART.enabled():
-		var view := _banner(level, Vector2(0, 122))
-		if view:
-			summary.add_child(view)
-			summary.move_child(view, 0)
-		_ledger(summary, kinds)
+	var view := _banner(level, Vector2(0, 122))
+	if view:
+		summary.add_child(view)
+		summary.move_child(view, 0)
+	_ledger(summary, kinds)
 	var title := summary.get_node("Title") as Label
 	title.add_theme_font_override("font", F.display_font())
 	title.add_theme_color_override("font_color", F.PAPER)
@@ -91,8 +89,6 @@ static func _line(text: String, ink: Color) -> Label:
 
 
 static func victory(report: REPORT, level: StringName) -> void:
-	if not ART.enabled():
-		return
 	# present() repopulates only the ledger lists on each visit.
 	var rows := maxi(report._kills_list.get_child_count(), report._materials_list.get_child_count())
 	for list: VBoxContainer in [report._kills_list, report._materials_list]:

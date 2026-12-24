@@ -28,7 +28,10 @@ func _run() -> void:
 	var landscape := Landscape.new()
 	rig.add_child(landscape)
 	var source := Sprite2D.new()
-	source.texture = Landscape.OAK
+	# Custom brushes retain their projected profiles by name. The stock oak
+	# path selects a voxel model, while an unnamed texture stays planar.
+	source.texture = ImageTexture.create_from_image(Landscape.OAK.get_image())
+	source.texture.resource_path = get_script().resource_path + "::custom_oak"
 	source.position = Vector2(0.0, 90.0)
 	var distant := Sprite2D.new()
 	distant.texture = source.texture
@@ -100,7 +103,7 @@ func _run() -> void:
 	rig.add_child(puddles)
 	puddles.setup(rig.camera, func(_p: Vector2) -> float: return 0.0, 3721)
 	var small := Sprite3D.new()
-	small.texture = Landscape.OAK
+	small.texture = source.texture
 	small.pixel_size = 0.00015
 	small.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	landscape.generated.add_child(small)

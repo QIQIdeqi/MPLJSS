@@ -1,6 +1,5 @@
 extends RefCounted
 ## Small common palette for the atlas, forge, title and system controls.
-## Both art sets share the same interactive controls and modal backdrops.
 const VEIL := preload("res://ui/workshop_veil.tres")
 const INK := Color("#311e14")
 const DEEP := Color("#20120d")
@@ -136,8 +135,7 @@ static func theme() -> Theme:
 	return t
 
 
-## The menu can change art sets between openings of the same dialog. Keep
-## its native focus, modal lifetime and callbacks, and reevaluate on popup.
+## Keep native focus, modal lifetime and callbacks when displaying the shared backdrop.
 static func attach_dialog(dialog: ConfirmationDialog) -> void:
 	var shade := ColorRect.new()
 	shade.name = "DialogShade"

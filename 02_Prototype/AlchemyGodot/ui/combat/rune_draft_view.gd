@@ -2,6 +2,7 @@ extends "res://ui/combat/rune_draft_art.gd"
 ## The whole stone and its description form one large target. The same control
 ## bounds are used for painted states, pointer capture and keyboard selection.
 const SOCKET_PITCH := 38.0
+const SKIP_BUTTON := preload("res://scripts/ui/skip_button.gd")
 
 var zones: Array[Button] = []
 var controls: Array[Dictionary] = []
@@ -36,19 +37,23 @@ func _stored(n: int) -> Vector2:
 	return Vector2(640+(n-(count-1)*.5)*39,585)
 
 func _zone(id: String, bounds: Rect2, target: Dictionary, disabled := false) -> void:
-	var button := Button.new()
+	var button: Button = SKIP_BUTTON.new() if id == "decline" else Button.new()
 	button.name = id
 	button.focus_mode = FOCUS_NONE
 	button.flat = true
-	button.self_modulate.a = 0.0
+	if id != "decline":
+		button.self_modulate.a = 0.0
 	button.disabled = disabled
 	button.mouse_default_cursor_shape = CURSOR_ARROW if disabled else CURSOR_POINTING_HAND
 	target.disabled = disabled
 	button.set_meta(&"zone",target)
 	button.pressed.connect(panel.activate.bind(target))
 	add_child(button)
-	button.position = bounds.position
-	button.size = bounds.size
+	if id == "decline":
+		(button as SKIP_BUTTON).place_top_right()
+	else:
+		button.position = bounds.position
+		button.size = bounds.size
 	zones.append(button)
 
 func hit_at(at: Vector2) -> Dictionary:
@@ -136,9 +141,9 @@ func rebuild() -> void:
 		if not panel.selected.is_empty() and kit.can_seal(panel.offer_id,panel.selected):
 			_button("seal","封除所选",1124,431,119)
 		if kit.is_early_choice(panel.actor_level):
-			_button("close","稍后领取",1150,56,125)
+			_button("close","稍后领取",1060 if panel.cards.is_empty() else 1150,56,125)
 		if panel.cards.is_empty():
-			_button("decline","跳过本次  回车",640,267,164)
+			_zone("decline",Rect2(),{"kind":"decline"})
 	if special not in ["","materials","refine"]:
 		return
 	for host in kit.hosts:
@@ -485,7 +490,7 @@ func _top() -> void:
 		for i in panel.cards.size():
 			_offer(i)
 		if panel.cards.is_empty() and not panel.finishing:
-			words("本次没有可选符文",Vector2(640,200),21,BONE,true)
+			words("本次没有可选符文，按回车跳过",Vector2(640,200),21,BONE,true)
 		if not panel.finishing:
 			words("符文升至Ⅲ级后，本局不再抽到同名符文",Vector2(640,671),15,DULL)
 		var link := _focus_link()

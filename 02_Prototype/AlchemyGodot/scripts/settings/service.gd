@@ -10,7 +10,6 @@ const DOMAINS := {
 	"audio": "res://scripts/settings/audio.gd",
 }
 const DEFAULT_PATH := "user://game_settings.cfg"
-const ART := preload("res://scripts/hd2d/art_direction.gd")
 const FOLIO := preload("res://scripts/hd2d/folio.gd")
 
 var config_path := DEFAULT_PATH
@@ -27,8 +26,6 @@ func _ready() -> void:
 		config_path = ""
 	if not config_path.is_empty() and _values.load(config_path) != OK:
 		_values.clear()
-	ART.configure(read_value("presentation", "hd2d", true))
-	# Scene art can change at the title, but both sets share the workshop controls.
 	if self == get_node_or_null("/root/GameSettings"):
 		get_tree().root.theme = FOLIO.theme()
 	_save_timer = Timer.new()
@@ -43,19 +40,6 @@ func _ready() -> void:
 
 func read_value(section: String, key: String, fallback: Variant) -> Variant:
 	return _values.get_value(section, key, fallback)
-
-func select_art(hd2d: bool) -> void:
-	if ART.forced():
-		return
-	ART.configure(hd2d)
-	if self == get_node_or_null("/root/GameSettings"):
-		# The settings dialog has local overrides. Rebuild on the next open.
-		if is_instance_valid(_panel) and not _panel.visible:
-			_panel.queue_free()
-			_panel = null
-	_values.set_value("presentation", "hd2d", hd2d)
-	_queue_save()
-	flush()
 
 func write_value(section: String, key: String, value: Variant) -> void:
 	if not DOMAINS.has(section) or key.is_empty():

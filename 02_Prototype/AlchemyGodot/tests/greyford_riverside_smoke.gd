@@ -1,7 +1,7 @@
 extends SceneTree
 ## Native start, pathfinding with the actual foot shape, real movement, F and pointer input.
-## Run with --headless --fixed-fps 60 --script res://tests/greyford_riverside_smoke.gd -- --migration-test --hd2d-art
-## Repeat with --classic-art. No save fixture, direct hand placement or battle shortcuts.
+## Run with --headless --fixed-fps 60 --script res://tests/greyford_riverside_smoke.gd -- --migration-test
+## No save fixture, direct hand placement or battle shortcuts.
 
 const PLAN := preload("res://scripts/hd2d/village/riverside_layout.gd")
 const KEYS := preload("res://scripts/settings/controls.gd")
@@ -200,7 +200,7 @@ func run() -> void:
 	await process_frame
 	menu.get_node("Actions/Start").pressed.emit()
 	await process_frame
-	menu.prologue.get_node("Controls/Skip").pressed.emit()
+	menu.prologue.get_node("QuickSkip").pressed.emit()
 	menu.prologue.get_node("Modal/Confirm/Accept").pressed.emit()
 	var end := Time.get_ticks_msec() + 120000
 	while Time.get_ticks_msec() < end:
@@ -306,10 +306,17 @@ func run() -> void:
 			"Inventory, story, rewards and the real town enemy list are unchanged")
 		for target: Node3D in rig.scenery.riverside.targets:
 			verify(is_zero_approx(target.rotation.x), "No residual recoil")
-	await walk("Guard remains reachable",town.story_npcs.rows["npc_guard_stay"].position,30.0)
+	# Proximity opens the guard's portrait and locks movement at the edge of his radius.
+	await walk("Guard remains reachable",town.story_npcs.rows["npc_guard_stay"].position,town.TOWN_SOLDIER_RADIUS)
+	verify(not town.entry_select_ui.visible and town.active_dialogue != null
+		and town.active_dialogue.npc_id == &"npc_guard_stay" and town.town_panel.visible
+		and town.town_panel.cast.has_node("guard"), "Pre-quest guard responds in the dialogue panel")
+	if town.town_panel.line.visible_characters != -1:
+		tap(KEY_F)
 	tap(KEY_F)
 	await frames(6)
-	verify(not town.entry_select_ui.visible and town.town_speech.npc_id == "npc_guard_stay", "Pre-quest guard still responds")
+	verify(not town.player.locked and town.active_dialogue == null and not town.entry_select_ui.visible,
+		"Closing the guard's reply resumes exploration without opening the gate")
 	move(Vector2.ZERO)
 	print("GREYFORD_RIVER_SMOKE checks=",checks," failures=",failures)
 	unload_current_scene()

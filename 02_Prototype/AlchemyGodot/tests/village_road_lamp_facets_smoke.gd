@@ -1,5 +1,5 @@
 extends SceneTree
-const LAMP := preload("res://scripts/village_v2_road_lamp.gd")
+const VOX := preload("res://scripts/hd2d/voxel.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -19,40 +19,43 @@ func run() -> void:
 	root.add_child(field)
 	await process_frame
 	var rig = field.village_view.world_view
-	var lamps: Array[Node3D] = []
-	for model in rig.scenery.full_layout.landmark_facets:
-		if model is LAMP:
-			lamps.append(model)
-	if lamps.is_empty():
-		quit(2)
-		return
-	check(lamps.size() == 7, "all seven decorative roadside fixtures use authored meshes")
+	var scenery: Node3D = rig.scenery.full_layout
+	var lamps: Array[Sprite3D] = []
+	for card: Sprite3D in scenery.find_children("*", "Sprite3D", true, false):
+		if card.get_meta(&"village_art_role", "") == "RoadLamp":
+			lamps.append(card)
+	check(lamps.size() == 7, "all seven roadside fixtures retain their surveyed anchors")
 	var known := 0
-	for idx in lamps.size():
-		var lamp = lamps[idx]
-		check(not lamp.original_card.visible and lamp.position.is_equal_approx(lamp.original_card.position),
-				"road lamp %d replaces the card at its exact foot" % idx)
-		if idx % 2 == 0:
-			var target: Vector3 = lamp.original_card.global_position + Vector3.UP * 0.63
-			for light: OmniLight3D in rig.local_lights:
-				if light.global_position.is_equal_approx(target):
-					known += 1
-		var names := {}
-		for layer: Dictionary in lamp.layers:
-			names[layer.node.name] = layer
-		var depth: AABB = names.LanternGlassLeft.node.get_aabb()
-		check(depth.size.z > 0.02 and names.LanternGlassRight.node.get_aabb().size.z > 0.02,
-				"road lamp %d has planar glass sides at different depths" % idx)
-		check(names.PostLeft.normal.dot(names.PostRight.normal) < 0.95,
-				"road lamp %d keeps a straight split corner down the post" % idx)
-		check(not lamp.structure_ink.get_shader_parameter("emits_glass") and
-				lamp.panes_ink.get_shader_parameter("emits_glass") and
-				names.LanternGlassLeft.node.material_override == lamp.panes_ink and
-				names.PostRight.node.material_override == lamp.structure_ink,
-				"road lamp %d only the colored panes emit light" % idx)
-		lamp.object_fade.update(true, 1.0)
-		check(is_equal_approx(lamp.structure_ink.get_shader_parameter("card_opacity"), 0.25) and
-				is_equal_approx(lamp.panes_ink.get_shader_parameter("card_opacity"), 0.25),
-				"road lamp %d shades stone, timber and glass as one object" % idx)
-	check(known == 4, "the four original roadside light anchors stay exactly in place")
+	var matched := 0
+	for group in rig.scenery.projected_scenery.mesh_groups:
+		var model := group.anchor.get_node_or_null("lantern") as MeshInstance3D
+		if model == null or not model.is_visible_in_tree():
+			continue
+		var found := false
+		for i in lamps.size():
+			var lamp := lamps[i]
+			if not lamp.global_position.is_equal_approx(model.global_position):
+				continue
+			found = not lamp.is_visible_in_tree()
+			if i % 2 == 0:
+				var target := lamp.global_position + Vector3.UP * 0.63
+				for light: OmniLight3D in rig.local_lights:
+					if light.global_position.is_equal_approx(target):
+						known += 1
+			break
+		check(found, "a single lantern replaces its marker at the same foot")
+		group.group_fade.update(true, 1.0)
+		var material := model.material_override as ShaderMaterial
+		check(material.shader == VOX.FADE and is_equal_approx(material.get_shader_parameter("card_opacity"), 0.25),
+				"the post and glass fade as a single object")
+		group.group_fade.update(false, 1.0)
+		check(model.material_override == VOX.material(), "the lantern recovers its opaque material")
+		matched += 1
+	check(matched == 7 and known == 4, "seven lanterns share the four original light anchors")
+	var colors: PackedColorArray = VOX.mesh("common/lantern").surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var emissive := 0
+	for color in colors:
+		if color.a > 0.9:
+			emissive += 1
+	check(emissive > 0 and emissive < colors.size(), "lantern glass and timber use different emission tags")
 	quit(1 if failures else 0)

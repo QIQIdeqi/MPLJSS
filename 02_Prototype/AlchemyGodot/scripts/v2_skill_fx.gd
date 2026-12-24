@@ -128,10 +128,9 @@ func start(info: Dictionary) -> void:
 		queue_free()
 		return
 	# The first pose establishes orientation and each burst's actual grid.
-	if HD_ATLAS.ART.enabled():
-		for card: Sprite3D in [body_card, impact_card, library_card]:
-			if card:
-				HD_ATLAS.dress(card)
+	for card: Sprite3D in [body_card, impact_card, library_card]:
+		if card:
+			HD_ATLAS.dress(card)
 	if not liquid_variant and MOTION.supports(skill_id, event_name):
 		motion = MOTION.new()
 		motion.world = self
