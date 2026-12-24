@@ -1,5 +1,7 @@
 # 村庄晴昼 R3 可编辑原稿
 
+版本：V0.2.18
+
 这是村庄晴昼的历史编曲工作稿，不是当前运行资源，也不替换游戏成品。ZIP 内含 MIDI、MusicXML、逐音 TSV 和编曲说明；不含 DAW 原工程、裸采样或成品混音。
 
 - 文件：[`MPLJSS_Village_Sun_R3.zip`](MPLJSS_Village_Sun_R3.zip)

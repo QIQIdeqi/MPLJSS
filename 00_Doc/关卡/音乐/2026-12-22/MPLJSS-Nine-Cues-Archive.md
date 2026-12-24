@@ -1,5 +1,7 @@
 # 九首音频 · 现有谱稿与成品归档
 
+版本：V0.2.18
+
 [下载 ZIP：MIDI + MusicXML 工作谱](MPLJSS-Nine-Cues-Editable-Scores.zip)。五首 Boss 每首一套，四首事件曲每首保留早版加修订版，共 13 套（26 个谱面文件）。逐字节从已提交的 [Field-02 工作谱](../2026-12-20/Field-02/README.md)与[事件改编谱包](MPLJSS-Four-World-Events-Updated-Notation-Only.zip)复制；包内 `SOURCE-INDEX.tsv` 记录原版本、成员名、字节数和 SHA-256。ZIP SHA-256：`43f16179e35fcae7c62aa785e9818b6d0346901a939c57a753d7188d582b92ad`。
 
 | 曲目 | 运行中采用的成品 | 可编辑谱 |

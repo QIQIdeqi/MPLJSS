@@ -1,5 +1,7 @@
 # 《冒牌炼金术士》音频接手指南
 
+版本：V0.2.18
+
 ## 先跑哪一版
 
 - 游戏日常开发从 [V0.2.18 主干基线](https://github.com/QIQIdeqi/MPLJSS/commit/fe2bc6caec003e1c68c0f23f5bfee793f3bacfdb) 及其后续 main 开始。音频迭代从 `audio/v0218-runtime-integration` 开始，不直接改主干，也不把听审或归档当作正式发布。
