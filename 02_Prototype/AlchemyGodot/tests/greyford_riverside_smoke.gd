@@ -15,6 +15,7 @@ class Bindings extends Node:
 
 var town
 var rig
+var probe_grid:=AStarGrid2D.new()
 var checks := 0
 var failures := 0
 
@@ -100,7 +101,7 @@ func route(goal: Vector2, tolerance: float) -> Array[Vector2]:
 
 
 func walk(label: String, goal: Vector2, tolerance := 13.0) -> void:
-	var steps := route(goal,tolerance-3.0)
+	var steps := survey_route(goal,tolerance-3.0) if town.village_layout.layout.has("markers") else route(goal,tolerance-3.0)
 	var index := 0
 	var previous: Vector2 = town.player.position
 	var stuck := 0
@@ -140,12 +141,13 @@ func check_density() -> void:
 func check_coverage() -> void:
 	var signs := 0
 	var shadows := 0
+	var signed_ids:Dictionary={}
 	var district: Node3D = rig.scenery.riverside.district
 	for group in rig.scenery.projected_scenery.mesh_groups:
 		if group.anchor.get_parent() != district:
 			continue
 		var id: String = group.anchor.get_meta(&"design")
-		var model := group.anchor.get_node(NodePath(id)) as MeshInstance3D
+		var model := group.anchor.get_node(NodePath(id.get_file())) as MeshInstance3D
 		var sign := model.get_node_or_null("Inscription") as Label3D
 		var shell := model.get_node_or_null("Silhouette") as MeshInstance3D
 		if not sign and not shell:
@@ -156,6 +158,7 @@ func check_coverage() -> void:
 		if sign and is_equal_approx(sign.modulate.a, fade.occluded_coverage) \
 				and is_equal_approx(sign.outline_modulate.a, fade.occluded_coverage):
 			signs += 1
+			signed_ids[id]=true
 		if shell and shell.visible and shell.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY \
 				and model.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 			shadows += 1
@@ -165,9 +168,12 @@ func check_coverage() -> void:
 				id + " recovers both ink and outline")
 		if previous < 1.0:
 			fade.update(true, 0.0, true)
-	verify(signs == 2, "Both inscriptions fade with their physical signs")
+	var expected_signs:int=rig.scenery.riverside.pieces.filter(func(piece):
+		var model=piece.get_node(NodePath(str(piece.get_meta("design")).get_file()))
+		return model.has_node("Inscription")).size()
+	verify(signs==expected_signs and signed_ids.has("yard_sign") and signed_ids.has("falls_sign"),"All authored physical inscriptions (training and overlook) fade together")
 	verify(shadows > 0 and shadows == rig.scenery.riverside.pieces.filter(
-		func(piece): return piece.get_node(NodePath(piece.get_meta(&"design"))).has_node("Silhouette")
+		func(piece): return piece.get_node(NodePath(str(piece.get_meta(&"design")).get_file())).has_node("Silhouette")
 	).size(), "All simplified shadow casters stay solid during occlusion")
 
 
@@ -218,47 +224,53 @@ func run() -> void:
 	await frames(28)
 	await check_density()
 	check_coverage()
-	# The dock and the new belvedere are reached from different banks.
-	await walk("Pier approach",spot(-3.04,1.28))
-	await walk("West side of the fishing hut",spot(-3.59,2.89))
-	await walk("Front edge between the two old posts",spot(-2.93,3.17))
-	verify(is_equal_approx(town.village_layout.world_at(town.player.position).y,0.16),"Fishing deck remains at its original elevation")
-	await walk("Return along the narrow west passage",spot(-3.48,1.74))
-	await walk("West bridge entrance",spot(-7.42,-0.67))
-	await walk("Mill bank",spot(-9.64,2.31))
-	await walk("Orchard lookout from the east",spot(-12.04,2.22))
-	verify(is_equal_approx(town.village_layout.world_at(town.player.position).y, PLAN.DECK_Y), "Feet on top of timber")
-	verify(rig.dry_surface_at(Vector2(-12.04,2.22)) == &"wood", "Deck footsteps use timber")
-	verify(not is_finite(rig.scenery.grass_surface.height_at(Vector2(-12.04,2.22))),"No grass through the deck")
-	verify(not clear_at(spot(-12.10,1.60)) and not clear_at(spot(-13.39,2.3)), "Water rail and bench have solid footprints")
-	verify(not clear_at(spot(-13.86,-1.1)) and not clear_at(spot(-11.70,0.49)), "Rock ledge and open water are blocked")
-	verify(town.town_candidate.is_empty(), "Lookout adds no pretend action")
-	var water: AudioStreamPlayer = rig.scenery.riverside_art.spring.cascade
-	verify(water.bus == &"SFX" and water.volume_linear > 0.07 and water.volume_linear <= 0.15,
-		"Cascade within earshot at the landing · %.2f dB" % water.volume_db)
-	var shore_volume := water.volume_db
-	tap(KEY_V)
-	await frames(33)
-	verify(is_equal_approx(shore_volume, water.volume_db), "Overview camera keeps the same listener")
-	tap(KEY_V)
-	await frames(34)
-	await walk("Leave from the south",spot(-12.02,3.55))
-	await walk("Orchard lane",spot(-9.60,5.32))
-	await walk("Hay beside the cottage fence",spot(-8.78,5.13))
-	await walk("South of original five rows",spot(-5.18,5.44))
-	verify(town.town_candidate.is_empty(),"Farm scarecrow remains passive")
-	await walk("Passage between the hay and stone trough",spot(-3.41,5.69))
-	await walk("South bridge",spot(0.15,4.05))
-	await walk("Well",spot(2.14,3.40))
-	verify(not water.playing and water.volume_db < -75.0, "No waterfall leaking onto the square")
-	await walk("Smith",spot(10.65,0.65))
-	await walk("Yard entrance",spot(11.98,0.17))
-	verify(town.town_candidate.is_empty(), "No firing prompt outside existing bolt reach")
-	await walk("Firing line",spot(11.98,-1.11))
+	var current:bool=town.village_layout.layout.has("markers")
+	if current:
+		await high_gate_shore()
+	else:
+		# Historical V2 illustration-space calibration, not new-map world coordinates.
+		# The dock and the new belvedere are reached from different banks.
+		await walk("Pier approach",spot(-3.04,1.28))
+		await walk("West side of the fishing hut",spot(-3.59,2.89))
+		await walk("Front edge between the two old posts",spot(-2.93,3.17))
+		verify(is_equal_approx(town.village_layout.world_at(town.player.position).y,0.16),"Fishing deck remains at its original elevation")
+		await walk("Return along the narrow west passage",spot(-3.48,1.74))
+		await walk("West bridge entrance",spot(-7.42,-0.67))
+		await walk("Mill bank",spot(-9.64,2.31))
+		await walk("Orchard lookout from the east",spot(-12.04,2.22))
+		verify(is_equal_approx(town.village_layout.world_at(town.player.position).y, PLAN.DECK_Y), "Feet on top of timber")
+		verify(rig.dry_surface_at(Vector2(-12.04,2.22)) == &"wood", "Deck footsteps use timber")
+		verify(not is_finite(rig.scenery.grass_surface.height_at(Vector2(-12.04,2.22))),"No grass through the deck")
+		verify(not clear_at(spot(-12.10,1.60)) and not clear_at(spot(-13.39,2.3)), "Water rail and bench have solid footprints")
+		verify(not clear_at(spot(-13.86,-1.1)) and not clear_at(spot(-11.70,0.49)), "Rock ledge and open water are blocked")
+		verify(town.town_candidate.is_empty(), "Lookout adds no pretend action")
+		var water: AudioStreamPlayer = rig.scenery.riverside_art.spring.cascade
+		verify(water.bus == &"SFX" and water.volume_linear > 0.07 and water.volume_linear <= 0.15,
+			"Cascade within earshot at the landing · %.2f dB" % water.volume_db)
+		var shore_volume := water.volume_db
+		tap(KEY_V)
+		await frames(33)
+		verify(is_equal_approx(shore_volume, water.volume_db), "Overview camera keeps the same listener")
+		tap(KEY_V)
+		await frames(34)
+		await walk("Leave from the south",spot(-12.02,3.55))
+		await walk("Orchard lane",spot(-9.60,5.32))
+		await walk("Hay beside the cottage fence",spot(-8.78,5.13))
+		await walk("South of original five rows",spot(-5.18,5.44))
+		verify(town.town_candidate.is_empty(),"Farm scarecrow remains passive")
+		await walk("Passage between the hay and stone trough",spot(-3.41,5.69))
+		await walk("South bridge",spot(0.15,4.05))
+		await walk("Well",spot(2.14,3.40))
+		verify(not water.playing and water.volume_db < -75.0, "No waterfall leaking onto the square")
+		await walk("Smith",spot(10.65,0.65))
+		await walk("Yard entrance",spot(11.98,0.17))
+		verify(town.town_candidate.is_empty(), "No firing prompt outside existing bolt reach")
+		await walk("Firing line",spot(11.98,-1.11))
 	verify(town.town_prompt.visible and town.town_prompt.action_text == "练习魔法弹","Prompt at the actual targets")
-	for p: Vector3 in PLAN.TARGETS:
+	var reviewed_targets:Array=town.village_layout.practice_targets if current else PLAN.TARGETS
+	for p: Vector3 in reviewed_targets:
 		verify(not clear_at(town.village_layout.to_pixel(p)), "Straw stand blocks feet at %s" % p)
-	for pos: Vector3 in PLAN.TARGETS:
+	for pos: Vector3 in reviewed_targets:
 		var head: Vector2 = rig.camera.unproject_position(pos + Vector3.UP * 0.80)
 		verify(not town.town_prompt.get_global_rect().grow(20).has_point(head),
 			"Prompt leaves the straw hat visible")
@@ -272,10 +284,10 @@ func run() -> void:
 		verify(stage.enemies.size()==3 and stage.enemies[1].hp < 100 and stage.enemies[0].hp==100 and stage.enemies[2].hp==100,
 			"Only the nearest of three practice dummies takes damage")
 		verify(stage.get_world_2d()!=town.get_world_2d() and stage.player!=town.player and stage.save!=town.save,"Test actor and physics are isolated")
-		await walk("Left firing lane",spot(10.95,-1.22))
+		await walk("Left firing lane",firing(0) if current else spot(10.95,-1.22))
 		await frames(54)
 		verify(is_instance_valid(stage) and stage.enemies[0].hp < 100, "Left straw receives real hits")
-		await walk("Right firing lane",spot(13.00,-1.24))
+		await walk("Right firing lane",firing(2) if current else spot(13.00,-1.24))
 		await frames(54)
 		verify(is_instance_valid(stage) and stage.enemies[2].hp < 100, "Right straw receives real hits")
 		click(town.town_prompt)
@@ -300,7 +312,7 @@ func run() -> void:
 		verify(rig.street_view and town.town_prompt.visible, "Street view restored")
 		tap(KEY_F)
 		await frames(10)
-		await walk("Exit towards the road",spot(11.97,0.56))
+		await walk("Exit towards the road",road_tip("TrainingEast",0) if current else spot(11.97,0.56))
 		verify(town.practice_yard.stage == null and not town.town_prompt.visible,"Walking out also stops practice")
 		verify(town.save.encode_to_text()==before and town._town_task_definition()==quest and town.enemies.is_empty(),
 			"Inventory, story, rewards and the real town enemy list are unchanged")
@@ -322,3 +334,96 @@ func run() -> void:
 	unload_current_scene()
 	await process_frame
 	quit(int(failures>0))
+
+## The high gate moves practices, bank orientations and timber landings. Verify
+## their same player-visible contracts from the real spawn and physical footprints,
+## without moving the player or editing the save. The legacy route remains above.
+func survey_route(goal:Vector2,tolerance:float)->Array[Vector2]:
+	var m=town.village_layout
+	if probe_grid.region.size==Vector2i.ZERO:
+		var ext:=Rect2(m.to_pixel(Vector3(-18,0,-12)),Vector2.ZERO).expand(m.to_pixel(Vector3(18,0,12))).grow(100)
+		var lo:=Vector2i((ext.position/12.).floor());var hi:=Vector2i((ext.end/12.).ceil())
+		probe_grid.region=Rect2i(lo,hi-lo+Vector2i.ONE);probe_grid.cell_size=Vector2(12,12)
+		probe_grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES;probe_grid.update()
+		var q:=PhysicsShapeQueryParameters2D.new();var circle:=CircleShape2D.new()
+		circle.radius=town.player.get_node("Feet").shape.radius+2.;q.shape=circle;q.collision_mask=town.player.collision_mask;q.exclude=[town.player.get_rid()]
+		var space:PhysicsDirectSpaceState2D=town.player.get_world_2d().direct_space_state
+		for y in range(lo.y,hi.y+1):
+			for x in range(lo.x,hi.x+1):
+				q.transform=Transform2D(0,Vector2(x,y)*12.)
+				if not space.intersect_shape(q,1).is_empty():probe_grid.set_point_solid(Vector2i(x,y))
+	var here:Vector2=town.player.position;var a:=Vector2i((here/12.).round());var b:=Vector2i((goal/12.).round())
+	var beg:=Vector2i.MAX;var fin:=Vector2i.MAX;var bd:=INF;var dd:=INF
+	for y in range(-5,6):
+		for x in range(-5,6):
+			var c:=a+Vector2i(x,y);var v:=Vector2(c)*12.
+			if probe_grid.region.has_point(c) and not probe_grid.is_point_solid(c) and here.distance_to(v)<bd and not town.player.test_move(Transform2D(0,here),v-here):
+				beg=c;bd=here.distance_to(v)
+			c=b+Vector2i(x,y);v=Vector2(c)*12.
+			if probe_grid.region.has_point(c) and not probe_grid.is_point_solid(c) and goal.distance_to(v)<dd:
+				fin=c;dd=goal.distance_to(v)
+	var out:Array[Vector2]=[]
+	if beg==Vector2i.MAX or fin==Vector2i.MAX:return out
+	var physical:=probe_grid.get_point_path(beg,fin)
+	if physical.is_empty():return out
+	physical.insert(0,here)
+	if not town.player.test_move(Transform2D(0,physical[-1]),goal-physical[-1]):physical.append(goal)
+	var i:=0
+	while i<physical.size()-1:
+		var far:=i+1
+		for j in range(i+1,physical.size()):
+			if town.player.test_move(Transform2D(0,physical[i]),physical[j]-physical[i]):break
+			far=j
+		out.append(physical[far]);i=far
+	return out
+func road_tip(key:String,index:int)->Vector2:
+	var m=town.village_layout
+	for r in m.layout.roads:
+		if r.id==key:return m.to_pixel(m.vec(r.points[index]))
+	return Vector2.INF
+func firing(i:int)->Vector2:
+	return town.village_layout.to_pixel(town.village_layout.practice_targets[i]+Vector3(0,0,.70))
+func high_gate_shore()->void:
+	var m=town.village_layout
+	var br:Dictionary=m.layout.bridges[0];var a:Vector3=m.vec(br.a);var b:Vector3=m.vec(br.b)
+	await walk("Travel from west settlement to river bridge",m.to_pixel(a))
+	await walk("Traverse the actual span",m.to_pixel(a.lerp(b,.5)))
+	verify(rig.dry_surface_at(Vector2((a.x+b.x)*.5,(a.z+b.z)*.5))==&"wood","Timber bridge footsteps")
+	await walk("East bank of the crossing",m.to_pixel(b))
+	var full=rig.scenery.full_layout
+	var pier:Node3D=full.get_node("FishingHut/Landing")
+	var top:Vector3=pier.to_global(Vector3(-.50,.033,.63));var deck:Vector2=m.to_pixel(top)
+	await walk("Working timber wharf, approached from the east bank",deck,25)
+	verify(absf(m.world_at(town.player.position).y-top.y)<.09,"Feet sit on the rebuilt real fishing deck")
+	var p:Vector2=Vector2(top.x,top.z)
+	verify(rig.dry_surface_at(p)==&"wood" and not is_finite(rig.scenery.grass_surface.height_at(p)),"Deck footsteps and no grass through timber")
+	var side:=Vector2(-(b.z-a.z),b.x-a.x).normalized();var mid:=a.lerp(b,.5)
+	verify(not clear_at(m.to_pixel(mid+Vector3(side.x,0,side.y)*float(br.width)*.51)),"Bridge rail is physically solid")
+	var watermid:Vector3=m.vec(m.layout.paths.north_bank[4]).lerp(m.vec(m.layout.paths.south_bank[4]),.5)
+	verify(not clear_at(m.to_pixel(watermid)),"Open river remains impassable off bridge/deck")
+	var spring=rig.scenery.riverside_art.spring;var source:Vector3=spring.pool
+	var listening:=Vector2.INF
+	for radius in [1.35,1.6,1.9,2.1]:
+		for n in 16:
+			var dir:=Vector2.DOWN.rotated(TAU*n/16.)
+			var requested:Vector2=m.to_pixel(source+Vector3(dir.x,0,dir.y)*float(radius))
+			if not clear_at(requested):continue
+			var candidate:=survey_route(requested,9.)
+			if not candidate.is_empty() and candidate[-1].distance_to(requested)<6.:
+				listening=requested;break
+		if listening.is_finite():break
+	verify(listening.is_finite(),"A physical dry listening place reachable near the actual waterfall")
+	if listening.is_finite():await walk("Actual spring listening position",listening,16)
+	var water:AudioStreamPlayer=spring.cascade
+	verify(water.bus==&"SFX" and water.volume_linear>.035 and water.volume_linear<=.16,"Waterfall audible only by its new high-bank origin")
+	var db:=water.volume_db;tap(KEY_V);await frames(35);verify(is_equal_approx(db,water.volume_db),"Overview leaves the player listener in place")
+	tap(KEY_V);await frames(35)
+	await walk("Shared well hub",m.to_pixel(m.vec(m.layout.markers["03"])),20)
+	verify(not water.playing and water.volume_db< -75.,"No distant waterfall leaks onto central square")
+	await walk("Low-bank crop rows",road_tip("LowBankLoop",2),20)
+	verify(town.town_candidate.is_empty(),"Farm is passive, no pretend activity")
+	await walk("Two-entry quiet terrace",m.to_pixel(m.vec(m.layout.markers["09"])),20)
+	verify(town.town_candidate.is_empty(),"Lookout is passive and freely accessible")
+	await walk("Training street approach",road_tip("TrainingEast",0),18)
+	verify(town.town_candidate.is_empty(),"No firing prompt outside working range")
+	await walk("Physical middle target's firing line",firing(1),11)
