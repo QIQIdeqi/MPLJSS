@@ -55,6 +55,56 @@ class JointGroup extends "res://scripts/projected_scenery/mesh_occluder.gd":
 		return super.blocks(eye, samples) or attachment.blocks(eye, samples)
 
 
+# The wheel is on the river side of its house. A nearby player viewing
+# the wheel may be looking through the gable, even when their own sprite
+# is unoccluded. Reuse the same fade adapter, only for that one shell.
+# The rotor, its real bearing and all collision/river/audio data stay put.
+class MillGroup extends JointGroup:
+	var shell: MeshInstance3D
+	var wheel_center: Node3D
+	var wheel_frame: Node3D
+	var scenic_coverage := 1.0
+	var _shell_writer: Callable
+	var _last_shell_coverage := 1.0
+
+	func bind_shell(plant: MeshInstance3D, center: Node3D, frame: Node3D) -> void:
+		shell=plant
+		wheel_center=center
+		wheel_frame=frame
+		# Keep the original adapter and stable-shadow behavior. Both normal
+		# actor-occlusion and the local landmark reveal feed the same writer.
+		_shell_writer=group_fade._pieces[shell]
+		group_fade._pieces[shell]=_write_shell
+
+	func _write_shell(normal_coverage: float) -> void:
+		var amount := minf(normal_coverage, scenic_coverage)
+		if not is_equal_approx(amount,_last_shell_coverage):
+			_last_shell_coverage=amount
+			_shell_writer.call(amount)
+
+	func update_wheel_view(eye: Vector3, feet: Vector3, delta: float) -> void:
+		var center := wheel_center.global_position
+		var dist := Vector2(feet.x,feet.z).distance_to(Vector2(center.x,center.z))
+		var blocked := false
+		var camera := anchor.get_viewport().get_camera_3d()
+		if dist < 3.7 and feet.z > center.z-1.15 and eye.z > center.z and camera and camera.is_position_in_frustum(center):
+			var start := shell.to_local(eye)
+			var side := wheel_frame.global_basis.x.normalized()
+			var axle := wheel_frame.global_basis.z.normalized()
+			var near_face := center+axle*signf((eye-center).dot(axle))*.035
+			var hits := 0
+			for i in 9:
+				var rim := Vector2.from_angle(i*TAU/8.)*.30 if i<8 else Vector2.ZERO
+				var end := shell.to_local(near_face+side*rim.x+Vector3.UP*rim.y)
+				var entry: Variant = shell.get_aabb().intersects_segment(start,end)
+				if entry!=null and _grids.has(shell) and _grids[shell].blocks(entry,end):
+					hits+=1
+			blocked=hits>=4
+		var target := .15 if blocked else 1.0
+		scenic_coverage=move_toward(scenic_coverage,target,delta*(8.0 if blocked else 4.5))
+		_write_shell(group_fade.coverage)
+
+
 func mount(layout: LAYOUT, rig: Node3D, world: PROJECTION, river_preview: Dictionary) -> void:
 	full = layout
 	projection = world
@@ -159,9 +209,10 @@ func _mount_mill(root: Node3D, mill: MILL) -> void:
 	var rotor := _add(unit, "village/rotor")
 	rotor.scale = Vector3(wheel.rim_radius / 0.4272, wheel.rim_radius / 0.4272,
 		(wheel.outer_rim_z - wheel.inner_rim_z) / 0.267)
-	var group := JointGroup.new()
+	var group := MillGroup.new()
 	group.setup(root, VOX.FADE)
 	group.include_part(unit, VOX.FADE)
+	group.bind_shell(plant,unit,wheel)
 	projection.mesh_groups.append(group)
 
 

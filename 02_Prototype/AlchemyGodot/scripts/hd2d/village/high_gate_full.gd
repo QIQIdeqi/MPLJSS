@@ -16,6 +16,7 @@ func build(world: Node3D) -> void:
 	_bank("EastMeadow", right, 18.15, false, grass)
 	# The river is the seam between banks, never a flat road-block decal.
 	water(left, right)
+	_scenic_outskirts(left, right, grass)
 	for side in [left,right]:
 		var rim := []
 		for v: Vector3 in side:
@@ -96,6 +97,148 @@ func _bank(label: String, edge: PackedVector3Array, outer: float, west: bool, ma
 	mesh.set_meta("ground_outline_xz",edge2)
 	mesh.set_meta("high_gate_floor",true)
 	mesh.set_meta("high_gate_meadow",true)
+
+## Landscape outside WALK_HULL is only scenery. Match the original bank
+## vertices exactly at the seam and extend beyond the camera's 60 m far plane.
+## No high_gate_floor tag, grass-sampler outline, collider or story anchor.
+func _scenic_outskirts(left: PackedVector3Array, right: PackedVector3Array, mat: Material) -> void:
+	var terrain := SurfaceTool.new()
+	terrain.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var zs: Array[float] = []
+	for p in left: zs.append(p.z)
+	for band in grade_samples:
+		if float(band[0]) > left[0].z and float(band[0]) < left[-1].z:
+			zs.append(float(band[0]))
+	zs.sort()
+	for side in [-1.0, 1.0]:
+		var xs: Array[float] = []
+		for distance in [0., 1.2, 3.0, 6.0, 12.0, 24.0, 48.0, 70.0]:
+			xs.append(side * (18.15 + distance))
+		xs.sort()
+		for i in range(1, zs.size()):
+			if is_equal_approx(zs[i], zs[i-1]): continue
+			for j in range(1, xs.size()):
+				_scenic_quad(terrain, xs[j-1], xs[j], xs[j-1], xs[j], zs[i-1], zs[i], left[0].z, left[-1].z)
+	# Continue each end of the actual river as it meanders out of the map;
+	# retain the exact existing mesh and UVs within the playable survey.
+	var river := get_node("River") as MeshInstance3D
+	var stream := SurfaceTool.new()
+	stream.begin(Mesh.PRIMITIVE_TRIANGLES)
+	stream.append_from(river.mesh, 0, Transform3D.IDENTITY)
+	for end: int in [0, left.size()-1]:
+		var direction := -1.0 if end == 0 else 1.0
+		var z0 := left[end].z
+		var previous_left := left[end]
+		var previous_right := right[end]
+		var west_quay := PackedVector3Array([previous_left])
+		var east_quay := PackedVector3Array([previous_right])
+		for distance: float in [1.2, 3., 6., 12., 24., 48., 70.]:
+			var z1: float = left[end].z + direction * distance
+			var drift := sin(distance * .13) * minf(distance * .3, 3.1)
+			var next_left := Vector3(left[end].x + drift, 0, z1)
+			var next_right := Vector3(right[end].x + drift + minf(distance * .04, 1.5), 0, z1)
+			next_left.y = _scenic_height(next_left.x, z1, left[0].z, left[-1].z)
+			next_right.y = _scenic_height(next_right.x, z1, left[0].z, left[-1].z)
+			# Grid subdivisions agree with the west/east side strips at the corners.
+			var rows: Array = [
+				[-88.15, -66.15, -42.15, -30.15, -24.15, -21.15, -19.35, -18.15, previous_left.x],
+				[previous_right.x, 18.15, 19.35, 21.15, 24.15, 30.15, 42.15, 66.15, 88.15],
+			]
+			var next_rows: Array = [rows[0].duplicate(), rows[1].duplicate()]
+			next_rows[0][-1] = next_left.x
+			next_rows[1][0] = next_right.x
+			for side in 2:
+				for j in range(1, rows[side].size()):
+					_scenic_quad(terrain, rows[side][j-1], rows[side][j], next_rows[side][j-1], next_rows[side][j], z0, z1, left[0].z, left[-1].z)
+			var a := Vector3(previous_left.x, -.13, z0)
+			var b := Vector3(previous_right.x, -.13, z0)
+			var c := Vector3(next_right.x, -.13, z1)
+			var d := Vector3(next_left.x, -.13, z1)
+			var corners: Array = [a,b,c,a,c,d] if direction > 0 else [a,c,b,a,d,c]
+			for v in corners:
+				stream.set_normal(Vector3.UP)
+				stream.set_uv(Vector2(Vector2(v.x,v.z).dot(Vector2(.93,.36)), 0.0 if v == a or v == d else 1.0))
+				stream.add_vertex(v)
+			west_quay.append(next_left)
+			east_quay.append(next_right)
+			previous_left = next_left
+			previous_right = next_right
+			z0 = z1
+		_quay(west_quay)
+		_quay(east_quay)
+	river.mesh = stream.commit()
+	var landscape := add_mesh("ScenicOutskirts", terrain.commit(), mat, false)
+	landscape.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	landscape.set_meta("scenic_only", true)
+
+func _scenic_quad(tool: SurfaceTool, x0: float, x1: float, x2: float, x3: float, z0: float, z1: float, north: float, south: float) -> void:
+	var a := Vector3(x0, _scenic_height(x0,z0,north,south), z0)
+	var b := Vector3(x1, _scenic_height(x1,z0,north,south), z0)
+	var c := Vector3(x3, _scenic_height(x3,z1,north,south), z1)
+	var d := Vector3(x2, _scenic_height(x2,z1,north,south), z1)
+	if z1 > z0:
+		emit_triangle(tool,a,b,c);emit_triangle(tool,a,c,d)
+	else:
+		emit_triangle(tool,a,c,b);emit_triangle(tool,a,d,c)
+
+func _scenic_height(x: float, z: float, north: float, south: float) -> float:
+	var distance := maxf(maxf(absf(x)-18.15, north-z), z-south)
+	# Seam and first metre stay flat; rolling distant slopes gradually
+	# meet the existing mountain horizon, without a new navigable area.
+	var hill := smoothstep(1.2, 12.0, distance)
+	var undulation := .48 + .26*sin(x*.24+z*.12) + .22*cos(z*.34-x*.13)
+	return height_at(z) + hill * undulation * (1.0+smoothstep(12.0,45.0,distance)*3.0)
+
+## The original ground is registered for gameplay before this main-thread
+## presentation pass. Cut the actual visual triangles beneath the authored
+## room slab instead of hiding grass while the sloping terrain pierces it.
+func relieve_room_ground(room: Rect2, ceiling: float) -> void:
+	var marker := Node3D.new()
+	marker.name = "RoomTerrainRelief"
+	var grass_rim := room.grow(.08) # blade lean never pokes through the sill
+	var outline := PackedVector2Array([grass_rim.position, Vector2(grass_rim.end.x,grass_rim.position.y), grass_rim.end, Vector2(grass_rim.position.x,grass_rim.end.y)])
+	marker.set_meta("grass_exclusion_xz", outline)
+	add_child(marker)
+	for child in get_children():
+		if not child is MeshInstance3D or not child.has_meta("high_gate_floor"):continue
+		var mesh := child as MeshInstance3D
+		var box := mesh.get_aabb()
+		if not room.intersects(Rect2(Vector2(box.position.x,box.position.z),Vector2(box.size.x,box.size.z))):continue
+		var faces := mesh.mesh.get_faces()
+		var surface_tool := SurfaceTool.new()
+		surface_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in range(0,faces.size(),3):
+			var inside := PackedVector3Array([faces[i],faces[i+1],faces[i+2]])
+			for edge in [Vector3(0,room.position.x,1),Vector3(0,room.end.x,0),Vector3(2,room.position.y,1),Vector3(2,room.end.y,0)]:
+				var axis := int(edge.x)
+				var sign_kept := 1.0 if edge.z > .5 else -1.0
+				var outside := _clip_room_half(inside,axis,edge.y,-sign_kept)
+				_emit_room_poly(surface_tool,outside)
+				inside = _clip_room_half(inside,axis,edge.y,sign_kept)
+				if inside.size()<3:break
+			if inside.size()>=3:
+				for j in inside.size():
+					inside[j].y = minf(inside[j].y,ceiling)
+				_emit_room_poly(surface_tool,inside)
+		mesh.mesh = surface_tool.commit()
+
+func _clip_room_half(poly: PackedVector3Array, axis: int, limit: float, sign_kept: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if poly.size()<3:return out
+	for i in poly.size():
+		var a := poly[i]
+		var b := poly[(i+1)%poly.size()]
+		var av := (a[axis]-limit)*sign_kept
+		var bv := (b[axis]-limit)*sign_kept
+		if av>=0:out.append(a)
+		if (av>=0)!=(bv>=0):
+			out.append(a.lerp(b,av/(av-bv)))
+	return out
+
+func _emit_room_poly(tool: SurfaceTool, poly: PackedVector3Array) -> void:
+	for i in range(1,poly.size()-1):
+		if (poly[i]-poly[0]).cross(poly[i+1]-poly[0]).length_squared()>0.0000000001:
+			emit_triangle(tool,poly[0],poly[i],poly[i+1])
 
 static func _shore_x(edge: PackedVector3Array, z: float) -> float:
 	for i in range(1,edge.size()):

@@ -72,6 +72,12 @@ func bind_outdoor(rig: Node3D) -> void:
 	var smith := full_layout.get_node_or_null("Smithy") as Node3D
 	if smith != null:
 		rig.add_lamp_at_world(smith.global_position + Vector3(0.15, 0.78, 0.35), 2.05)
+	# Gameplay has already registered the immutable terrain and colliders.
+	# Only the render triangles beneath the actual flat interior are lowered.
+	var room := rig.cottage_art.voxel_room as MeshInstance3D
+	var origin := full_layout.to_local(room.global_position)
+	var floor := preload("res://scripts/hd_cottage.gd").ROOM_FLOOR
+	full_layout.relieve_room_ground(Rect2(Vector2(origin.x,origin.z)+floor.position,floor.size),origin.y-.035)
 	voxel_village = VOXEL_VILLAGE.new()
 	voxel_village.mount(full_layout, rig, projected_scenery, riverside_facets)
 	_bind_ground()
@@ -152,6 +158,15 @@ func _mipped_tile(texture: Texture2D) -> Texture2D:
 func update_occlusion(eye: Vector3, feet: Vector3, delta: float) -> void:
 	var rig := get_parent()
 	var height: float = 0.73 * rig.walker_card.scale.y
+	projected_scenery.room_focus.clear()
+	if rig.cottage_state.interior_t > 0.0:
+		var room := rig.cottage_art.voxel_room as MeshInstance3D
+		projected_scenery.room_center=room.global_position
+		var floor := preload("res://scripts/hd_cottage.gd").ROOM_FLOOR
+		for x in [floor.position.x+.10, floor.get_center().x, floor.end.x-.10]:
+			for z in [floor.position.y+.10, floor.get_center().y, floor.end.y-.10]:
+				for y in [.15,.80]:
+					projected_scenery.room_focus.append(room.to_global(Vector3(x,y,z)))
 	projected_scenery.update(eye, feet, height, delta)
 
 
