@@ -256,6 +256,9 @@ var web_shots: Array[Dictionary] = []
 var spore_patches: Array[Dictionary] = []
 var _next_hazard_id := 1
 var camera: Camera2D
+const AUDIO_V0217 := preload("res://scripts/audio/candidate_audio_v0217.gd")
+var _candidate_score: AUDIO_V0217
+var _candidate_audio_edge: Dictionary = {}
 var hd_view: HD_BATTLE
 var portal: Node2D
 var portal_position := PORTAL
@@ -653,6 +656,7 @@ func _ready() -> void:
 			talent_tree_ui.closed.connect(_on_talent_tree_closed)
 			talent_button.disabled = not _can_open_talent_tree()
 		play_music(preload("res://audio/Music_Village.wav"))
+		_start_candidate_audio(village_view.world_view)
 	if is_infinite_field():
 		if level_id == &"greyford_01":
 			field_events = FIELD_EVENTS.new()
@@ -1034,6 +1038,7 @@ func on_entry_confirmed(id: StringName, loadout: Variant, from_gate := false) ->
 			if not batch.is_empty():
 				player.locked = true
 				after_book = await STORY_QUEUE_PLAYBACK.play(self, quest, next.profile_store, "pre", batch)
+			_candidate_cue_on(next, id, "departure")
 			publish_stage(next, after_book)
 			return
 	RunConfig.cancel_entry()
@@ -1086,10 +1091,36 @@ func activate_stage() -> void:
 						hd_view.world_view.set(key, incoming_run.outdoor[key])
 		queue_redraw()
 		play_music(preload("res://audio/Music_Boss.wav") if stage_is_boss else preload("res://audio/Music_Field.wav"))
+		_start_candidate_audio(hd_view.world_view if is_instance_valid(hd_view) else null)
 		player.locked = stage_is_boss
 		if quality_battle:
 			_queue_quality_checkpoint()
 	_flush_story_ui.call_deferred()
+
+func _start_candidate_audio(sky: Node) -> void:
+	if DisplayServer.get_name()=="headless" or not AUDIO_V0217.enabled() or is_instance_valid(_candidate_score):
+		return
+	if AUDIO_V0217.parent_region(level_id,stage_is_boss)==&"":
+		return
+	_candidate_score=AUDIO_V0217.new()
+	add_child(_candidate_score)
+	if not _candidate_score.attach(level_id,stage_is_boss,music,sky,player):
+		_candidate_score.queue_free()
+		_candidate_score=null
+		return
+	if not _candidate_audio_edge.is_empty():
+		_candidate_score.transition(_candidate_audio_edge.region,_candidate_audio_edge.role)
+	_candidate_audio_edge.clear()
+
+func _candidate_cue_on(next: Node, region: StringName, role: String) -> void:
+	if AUDIO_V0217.enabled() and next is Node2D and region in AUDIO_V0217.KNOWN_FIELDS:
+		next._candidate_audio_edge={"region": region, "role": role}
+		if OS.get_cmdline_user_args().has(AUDIO_V0217.TRACE):
+			print("CANDIDATE_AUDIO_V0217 committed_handoff ",region," ",role)
+
+func candidate_audio_event(active: bool, success := false) -> void:
+	if is_instance_valid(_candidate_score):
+		_candidate_score.event_changed(active,success)
 
 func _play_audio(player_node: AudioStreamPlayer) -> void:
 	if DisplayServer.get_name() != "headless" and is_instance_valid(player_node):
@@ -3072,6 +3103,7 @@ func enter_boss() -> void:
 		hint.text = "剧情进度保存失败，可继续探索或重新进入 Boss 场。"
 		return
 	record_greyford("boss_enter", {"target": target_id})
+	_candidate_cue_on(next,level_id,"entry")
 	RunConfig.set_handoff(state)
 	publish_stage(next)
 	RunConfig.take_handoff()
@@ -4419,6 +4451,8 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 	elif entry.has("ambient_batch"):
 		_sample_ambient_hit(entry, damage)
 	entry.hp -= dealt
+	if dealt>0.0 and is_instance_valid(_candidate_score):
+		_candidate_score.contact()
 	# Secondary effects can remove this enemy during the call below. The
 	# originating hit must be visible first, even in that case.
 	show_enemy_hit_feedback(entry, dealt, critical)
@@ -4811,6 +4845,7 @@ func leave_run(to_menu := false) -> void:
 	var next = packed.instantiate()
 	if not to_menu and "return_at_fog_gate" in next:
 		next.return_at_fog_gate = true
+		_candidate_cue_on(next,AUDIO_V0217.parent_region(level_id,stage_is_boss),"returning")
 	_replace_scene(next, after_book)
 
 func _replace_scene(next: Node, after_book := false) -> void:
@@ -4909,6 +4944,8 @@ func _finish_combat_run(victory: bool) -> void:
 	if ended:
 		return
 	run_victory = victory
+	if is_instance_valid(_candidate_score):
+		_candidate_score.rundown()
 	if not victory and is_instance_valid(boss) and boss.first_encounter and hp<=0:
 		save.set_value("trial","retry",true)
 		save.set_value("trial","mist_losses",int(save.get_value("trial","mist_losses",0))+1)
@@ -4943,6 +4980,8 @@ func _finish_combat_run(victory: bool) -> void:
 func _finish_settlement(victory:bool) -> void:
 	# 统一素材结算：本局已拾取素材全部带出（V1.1 第4章）
 	var saved := settle_run()
+	if saved and victory and stage_is_boss and is_instance_valid(boss) and is_instance_valid(_candidate_score):
+		_candidate_score.transition(AUDIO_V0217.parent_region(level_id,true),"win")
 	# 未拾取的地面素材掉落不带出（V1.1 第4.1节），清理
 	for drop in material_drops:
 		if is_instance_valid(drop.sprite):
