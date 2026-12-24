@@ -74,7 +74,7 @@ func _run() -> void:
 	var page = furnace.skill_page
 	_check(not page.visible and furnace.get_node("%Codex").is_visible_in_tree(), "the furnace is the first page in a fresh village")
 	furnace.get_node("%Codex").pressed.emit()
-	_check(page.visible and page.list.item_count == 48 and page.list.get_item_text(0).contains("？？？"), "a fresh codex shows anonymous entries")
+	_check(page.visible and page.list.item_count == page.SKILLS.ids().size() and page.list.get_item_text(0).contains("？？？"), "a fresh codex shows anonymous entries")
 	page.back_requested.emit()
 	_pick_salt(furnace)
 	_check(furnace.get_node("%Brew").disabled and not furnace.forecast.teaching and furnace.forecast.rate == 90, "empty stock cannot brew or claim the first-clear guarantee")

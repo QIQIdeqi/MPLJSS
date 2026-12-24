@@ -2,6 +2,7 @@ extends RefCounted
 ## Volumetric presentation of V2. Mount once on the main thread, after gameplay
 ## has read the surveyed floor and colliders. The reference scene stays intact.
 
+const ARCH := preload("res://scripts/hd2d/village/high_gate_carpentry.gd")
 const VOX := preload("res://scripts/hd2d/voxel.gd")
 const PROJECTION := preload("res://scripts/projected_scenery/world_projection.gd")
 const LAYOUT := preload("res://scripts/village_v2_full_layout.gd")
@@ -54,6 +55,56 @@ class JointGroup extends "res://scripts/projected_scenery/mesh_occluder.gd":
 		return super.blocks(eye, samples) or attachment.blocks(eye, samples)
 
 
+# The wheel is on the river side of its house. A nearby player viewing
+# the wheel may be looking through the gable, even when their own sprite
+# is unoccluded. Reuse the same fade adapter, only for that one shell.
+# The rotor, its real bearing and all collision/river/audio data stay put.
+class MillGroup extends JointGroup:
+	var shell: MeshInstance3D
+	var wheel_center: Node3D
+	var wheel_frame: Node3D
+	var scenic_coverage := 1.0
+	var _shell_writer: Callable
+	var _last_shell_coverage := 1.0
+
+	func bind_shell(plant: MeshInstance3D, center: Node3D, frame: Node3D) -> void:
+		shell=plant
+		wheel_center=center
+		wheel_frame=frame
+		# Keep the original adapter and stable-shadow behavior. Both normal
+		# actor-occlusion and the local landmark reveal feed the same writer.
+		_shell_writer=group_fade._pieces[shell]
+		group_fade._pieces[shell]=_write_shell
+
+	func _write_shell(normal_coverage: float) -> void:
+		var amount := minf(normal_coverage, scenic_coverage)
+		if not is_equal_approx(amount,_last_shell_coverage):
+			_last_shell_coverage=amount
+			_shell_writer.call(amount)
+
+	func update_wheel_view(eye: Vector3, feet: Vector3, delta: float) -> void:
+		var center := wheel_center.global_position
+		var dist := Vector2(feet.x,feet.z).distance_to(Vector2(center.x,center.z))
+		var blocked := false
+		var camera := anchor.get_viewport().get_camera_3d()
+		if dist < 3.7 and feet.z > center.z-1.15 and eye.z > center.z and camera and camera.is_position_in_frustum(center):
+			var start := shell.to_local(eye)
+			var side := wheel_frame.global_basis.x.normalized()
+			var axle := wheel_frame.global_basis.z.normalized()
+			var near_face := center+axle*signf((eye-center).dot(axle))*.035
+			var hits := 0
+			for i in 9:
+				var rim := Vector2.from_angle(i*TAU/8.)*.30 if i<8 else Vector2.ZERO
+				var end := shell.to_local(near_face+side*rim.x+Vector3.UP*rim.y)
+				var entry: Variant = shell.get_aabb().intersects_segment(start,end)
+				if entry!=null and _grids.has(shell) and _grids[shell].blocks(entry,end):
+					hits+=1
+			blocked=hits>=4
+		var target := .15 if blocked else 1.0
+		scenic_coverage=move_toward(scenic_coverage,target,delta*(8.0 if blocked else 4.5))
+		_write_shell(group_fade.coverage)
+
+
 func mount(layout: LAYOUT, rig: Node3D, world: PROJECTION, river_preview: Dictionary) -> void:
 	full = layout
 	projection = world
@@ -92,7 +143,7 @@ func mount(layout: LAYOUT, rig: Node3D, world: PROJECTION, river_preview: Dictio
 				_mount_gate(root)
 				continue
 			"Well":
-				_add(root, "village/well", Vector3.UP * 0.018, 0, -8.0)
+				ARCH.well(root)
 			"Watermill":
 				_mount_mill(root, parent.get_node("WatermillFacets"))
 				HEARTH.dress(rig, root, projection.mesh_groups[-1].group_fade)
@@ -125,6 +176,7 @@ func mount(layout: LAYOUT, rig: Node3D, world: PROJECTION, river_preview: Dictio
 
 func _mount_gate(root: Node3D) -> void:
 	_add(root, "village/gate")
+	ARCH.gate(root)
 	var arch := JointGroup.new()
 	arch.setup(root, VOX.FADE)
 	var mist := _group(root, "Passage")
@@ -157,9 +209,10 @@ func _mount_mill(root: Node3D, mill: MILL) -> void:
 	var rotor := _add(unit, "village/rotor")
 	rotor.scale = Vector3(wheel.rim_radius / 0.4272, wheel.rim_radius / 0.4272,
 		(wheel.outer_rim_z - wheel.inner_rim_z) / 0.267)
-	var group := JointGroup.new()
+	var group := MillGroup.new()
 	group.setup(root, VOX.FADE)
 	group.include_part(unit, VOX.FADE)
+	group.bind_shell(plant,unit,wheel)
 	projection.mesh_groups.append(group)
 
 
@@ -174,25 +227,6 @@ func _mount_yards() -> void:
 		var dimensions := (collider.shape as BoxShape3D).size
 		var asset := String(yard.name).trim_suffix("3D").to_lower()
 		_add(yard, "common/" + asset, Vector3.ZERO, dimensions.y)
-	var farm := full.get_node("FarmProps") as Node3D
-	for label in ["StoneTrough", "SouthTrough"]:
-		var source := farm.get_node(NodePath(label)) as Node3D
-		var trough := _add(farm, "village/trough", source.position, 0, source.rotation_degrees.y)
-		var collider := farm.get_node(NodePath(label + "Body")).get_child(0) as CollisionShape3D
-		trough.scale = Vector3.ONE * (collider.shape as BoxShape3D).size.x
-	var barrel := farm.get_node("WaterBarrel") as Node3D
-	for piece in barrel.find_children("*", "MeshInstance3D", true, false):
-		piece.hide()
-	_add(barrel, "village/rain_barrel")
-	var garden := full.get_node("AlchemyGarden") as Node3D
-	garden.get_node("CellarArch").hide()
-	garden.get_node("WallClimbers").hide()
-	var left := LAYOUT.vec(full.layout.platform[3])
-	var right := LAYOUT.vec(full.layout.platform[2])
-	var along := left.direction_to(right)
-	var door := left.lerp(right, 0.56) + along.cross(Vector3.UP) * 0.029
-	door.y = 0.012
-	_add(garden, "village/cellar", door, 0, -rad_to_deg(atan2(along.z, along.x)))
 
 
 func _replace_card(card: Sprite3D, rig: Node3D) -> void:
@@ -296,18 +330,18 @@ func _replace_card(card: Sprite3D, rig: Node3D) -> void:
 
 
 func _mount_bridges() -> void:
+	# Profile the real span and width rather than stretching the floor alone.
 	var mounts := _group(full, "BridgeCarpentry")
 	for row: Dictionary in full.layout.bridges:
-		var a := LAYOUT.vec(row.a)
-		var b := LAYOUT.vec(row.b)
-		var forward := a.direction_to(b)
-		var model := "village/" + String(row.id).to_lower()
-		var deck := _add(mounts, model, a)
-		deck.basis = Basis(Vector3.UP.cross(forward), Vector3.UP, forward)
-		# Rails can cover the actor on the high side of the arch. The walkable
-		# deck stays solid as both rails share the same occlusion state.
-		_add(deck, model + "_rails")
-		projection.register_mesh_group(deck, VOX.FADE)
+		var a:=LAYOUT.vec(row.a);var b:=LAYOUT.vec(row.b);var axis:=a.direction_to(b)
+		var deck:=_add(mounts,"village/westbridge",a)
+		var bounds:=deck.mesh.get_aabb()
+		var sx:=float(row.width)/maxf(.01,bounds.size.x)
+		var sz:=a.distance_to(b)/maxf(.01,bounds.size.z)
+		deck.basis=Basis(Vector3.UP.cross(axis)*sx,Vector3.UP,axis*sz)
+		deck.position-=axis*bounds.position.z*sz
+		_add(deck,"village/westbridge_rails")
+		projection.register_mesh_group(deck,VOX.FADE)
 
 
 func _mount_banks() -> void:
@@ -341,65 +375,12 @@ func _is_opening(point: Vector3) -> bool:
 
 
 func _mount_porch() -> void:
-	# The exposed rail follows the outside of each turn. The survey retains
-	# its own stair edge colliders, including the flared west landing.
-	for row: Dictionary in full.layout.stairs:
-		var stair := full.get_node(NodePath(row.id)) as MeshInstance3D
-		var outline: PackedVector2Array = stair.get_meta(&"ground_outline_xz")
-		var last := int(outline.size() * 0.5) - 1
-		var east: bool = row.id == "AlchemyEastStair"
-		var inner := outline[0] if east else outline[-1]
-		_batch("village/masonry", Transform3D(Basis.IDENTITY, Vector3(inner.x, 0, inner.y)), 0.35)
-		if not east:
-			continue
-		var previous := Vector3.ZERO
-		for i in last + 1:
-			if i % 3 != 0 and i != last:
-				continue
-			var edge := outline[-1 - i]
-			var foot := Vector3(edge.x, lerpf(row.a[1], row.b[1], float(mini(i, last - 1)) / (last - 1)), edge.y)
-			_batch("village/post", Transform3D(Basis.IDENTITY, foot - Vector3.UP * 0.01))
-			if i > 0:
-				for height in [0.13, 0.27]:
-					full.mesh_beam("FenceRail", previous + Vector3.UP * height, foot + Vector3.UP * height,
-						0.047, 0.048, VOX.material())
-			previous = foot
-	var left := LAYOUT.vec(full.layout.platform[3])
-	var right := LAYOUT.vec(full.layout.platform[2])
-	var rim := [0.015, 0.28, 0.73, 0.98]
-	for i in rim.size():
-		var p := left.lerp(right, rim[i])
-		var stone := i == 0 or i == rim.size() - 1
-		_batch("village/masonry" if stone else "village/post", Transform3D(Basis.IDENTITY, p),
-			0.27 if stone else 0.19)
-		if not stone:
-			var far := left.lerp(right, rim[0 if i == 1 else -1])
-			full.mesh_beam("FenceRail", p + Vector3.UP * 0.13, far + Vector3.UP * 0.13, 0.04, 0.055, VOX.material())
+	# Masonry and plants at the landmark and the patrol portal are placed in
+	# the same survey as their two independent walkable approaches.
+	pass
 
 
-func finish_dressing(meadow: RefCounted) -> void:
-	# Deliberately irregular pockets around the road and water. Test the grass
-	# sampler for every foot, keeping the playable lanes and steps bare.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 613316
-	for center: Vector2 in [
-			Vector2(-13.2, -1.72), Vector2(-11.45, -1.00), Vector2(-8.96, -0.81),
-			Vector2(-9.35, -2.12), Vector2(-7.26, -2.05), Vector2(-6.30, -0.71),
-			Vector2(-2.83, -1.60), Vector2(1.09, -2.15), Vector2(2.76, 0.01),
-			Vector2(4.30, -1.34), Vector2(4.82, 1.02), Vector2(6.74, -1.07),
-			Vector2(3.84, 3.11), Vector2(1.33, 3.87), Vector2(0.39, 6.26),
-			Vector2(-2.88, 6.82), Vector2(-4.75, 6.53), Vector2(-6.46, 6.89),
-			Vector2(-7.92, 6.42), Vector2(-10.16, 5.25), Vector2(-11.02, 3.29)]:
-		for j in 4:
-			var point := center + Vector2.from_angle(rng.randf_range(0, TAU)) * (0.11 * j)
-			if not is_finite(meadow.height_at(point)):
-				continue
-			var id := "common/flowers" if j >= 2 else "common/foxglove"
-			var height := rng.randf_range(0.17, 0.32) if j >= 2 else rng.randf_range(0.32, 0.47)
-			if j == 0:
-				id = "common/bush" if rng.randf() > 0.47 else "common/rock"
-				height *= 0.75
-			_batch(id, Transform3D(Basis(Vector3.UP, rng.randf_range(-1.8, 1.8)), Vector3(point.x, 0, point.y)), height)
+func finish_dressing(_meadow: RefCounted) -> void:
 	_commit_batches()
 
 
@@ -430,6 +411,10 @@ func _commit_batches(layer := "VillageDressing") -> Node3D:
 			var group := MultiMeshInstance3D.new()
 			group.name = id.get_file()
 			group.set_meta(&"voxel_id", id)
+			# The dummy renderer cannot read back multimesh transforms. Preserve the actual
+			# submitted values only for an explicit offline scene-geometry evidence capture.
+			if DisplayServer.get_name()=="headless" and not OS.get_environment("GREYFORD_PROOF").is_empty():
+				group.set_meta("survey_transforms",poses.duplicate())
 			group.multimesh = instances
 			group.material_override = VOX.material()
 			if id.begins_with("village/quay") or id in [

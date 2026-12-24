@@ -13,6 +13,9 @@ func check_riverside_materials(full: Node3D) -> void:
 	if not check(art != null, "HD2D scenery mounted on the live V2 layout"):
 		return
 	check(art.landmarks.size() == 15, "all fifteen surveyed buildings have volumetric artwork")
+	if full.layout.has("height_bands"):
+		check_high_gate_materials(full,rig,art)
+		return
 	var southwest := art.landmarks["SWCornerHouse"].global_position
 	check(southwest.is_equal_approx(Vector3(-7.74, 0, 6.02))
 		and southwest.is_equal_approx(village.village_layout.anchors["SWCornerHouse"]),
@@ -250,3 +253,35 @@ func complete_dialogue(id: StringName) -> void:
 			and house.room_transition.get_shader_parameter("card_opacity") == 0.5, "cutaway blends between both models")
 		house.apply(1.0)
 	await super.complete_dialogue(id)
+
+func check_high_gate_materials(full:Node3D,rig:Node3D,art:SCENERY)->void:
+	for id in art.landmarks:
+		var owner=art.landmarks[id];var solid_volume:=false
+		for mesh:MeshInstance3D in owner.find_children("*","MeshInstance3D",true,false):
+			if mesh.is_visible_in_tree() and (mesh.has_meta("voxel_id") or mesh.has_meta("high_gate_craft")) and mesh.mesh is ArrayMesh and mesh.get_aabb().get_volume()>.01:solid_volume=true;break
+		check(solid_volume,"renderable voxel volume "+id)
+	check(art.unmatched.is_empty(),"every painted prototype prop replaced")
+	super.check_riverside_materials(full)
+	for id in ["MarketStreet","WellCourt","WestMarketApproach"]:
+		var mat:ShaderMaterial=full.get_node(id).material_override
+		check(mat!=null and mat.get_shader_parameter("surface_id")==2,"stone pavers and weather binding "+id)
+	var batch=full.get_node("VillageDressing");var count:=0
+	for mm:MultiMeshInstance3D in batch.get_children():
+		if str(mm.get_meta("voxel_id")) in ["village/cabbage","village/carrot_top","village/lettuce","village/sprout","village/herb","village/staked_tomato"]:count+=mm.multimesh.instance_count
+	check(count==35 and art.crop_count==35,"all thirty-five crops actually submitted as visible voxel batches")
+	check_hearths(rig,art)
+	check_portal_fade(art)
+	var deck:=full.get_node("BridgeCarpentry/westbridge") as MeshInstance3D
+	var rails:=deck.get_node_or_null("westbridge_rails") as MeshInstance3D
+	var r:Dictionary=full.layout.bridges[0]
+	var a:=SCENERY.LAYOUT.vec(r.a);var b:=SCENERY.LAYOUT.vec(r.b)
+	var m=village.village_layout
+	var floor_mesh=deck.mesh.generate_triangle_mesh()
+	var close:=true
+	for i in range(1,10):
+		var at:=a.lerp(b,i/10.);var foot:float=m.world_at(m.to_pixel(at)).y
+		var hit:Dictionary=floor_mesh.intersect_segment(deck.to_local(Vector3(at.x,foot+.12,at.z)),deck.to_local(Vector3(at.x,foot-.12,at.z)))
+		if hit.is_empty() or absf(deck.to_global(hit.position).y-foot)>.055:close=false
+	check(close and rails!=null and deck.material_override==VOX.material(),"walkable arch and actual plank tops agree within 5.5 cm along the whole span")
+	var pier:=full.get_node("FishingHut/Landing/Wharf") as MeshInstance3D
+	check(pier.is_visible_in_tree() and pier.get_aabb().size.y>.3,"river landing has a real pier volume")

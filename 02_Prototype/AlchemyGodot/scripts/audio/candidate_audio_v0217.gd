@@ -361,9 +361,18 @@ func _sfx(role: String) -> void:
 	_last_sfx.play()
 
 func _install_village_geometry() -> void:
+	_river_segments.clear()
+	_wheel_pos=Vector2.INF
 	var map: Variant=_sky.get("mapping")
 	if not is_instance_valid(map): return
 	if map.anchors.has("Watermill"): _wheel_pos=map.to_pixel(map.anchors["Watermill"])
+	# The registered art origin is the mill building; the sound originates at
+	# the actual wheel axle in the water below its west wall in high-gate Greyford.
+	var scenery:Variant=_sky.get("scenery")
+	if is_instance_valid(scenery) and is_instance_valid(scenery.full_layout):
+		var wheel:Node3D=scenery.full_layout.get_node_or_null("Watermill/WatermillFacets")
+		if wheel!=null and "wheel_bearing_center" in wheel:
+			_wheel_pos=map.to_pixel(wheel.to_global(wheel.wheel_bearing_center))
 	# Existing authored bank samples do not introduce new world POIs. Bridge
 	# crossings preserve real distance to the river, irrespective of safe path.
 	var paths: Dictionary=map.layout.get("paths",{})

@@ -58,7 +58,7 @@ func run() -> void:
 	expect(not panel.visible and not village.player.locked and village.status.visible, "second press returns control")
 	var guard: Resource = village.town_dialogue_at(&"npc_guard_stay")
 	place(guard.location)
-	check_reply("留守士兵", "东边先别去，有事先问村里的乡亲。")
+	check_reply("留守士兵", "高台雾门先别去，有事先问村里的乡亲。")
 	act(&"ui_cancel")
 	village.update_town(5.0)
 	expect(village.active_dialogue == null and not village.player.locked, "standing beside the guard cannot trap the player")

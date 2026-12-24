@@ -69,13 +69,15 @@ func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted
 	walker = source as LILITA
 	mapping = village.village_layout
 	environment_setup("VillageWeather")
-	build_horizon()
-	if is_instance_valid(prebuilt_scenery) and prebuilt_scenery.get_parent() == null:
+	# The west cutaway needs distant conifers beyond the authored walk hull.
+	OUTDOOR_LIGHT.horizon(self,true)
+	if is_instance_valid(prebuilt_scenery) and prebuilt_scenery.get_parent() == null and village.village_survey_file.is_empty():
 		scenery = prebuilt_scenery
 		prebuilt_scenery = null
 		add_child(scenery)
 	else:
 		scenery = V2_SCENERY.new()
+		scenery.authored_plan=mapping.layout
 		scenery.name = "GreyfordV2"
 		add_child(scenery)
 		scenery.build()
@@ -607,20 +609,12 @@ func update_view(delta: float) -> void:
 			bridge_center = (start + finish) * 0.5
 	bridge_framing = 1.0 - smoothstep(0.28, 1.35, bridge_distance) if street_view else 0.0
 	goal = goal.lerp(bridge_center + Vector3(0, 0.42, 0), 0.55 * bridge_framing)
-	# Open the river vista only while standing on the western landing. The
-	# overview, zoom preference, bridge transition and story angles stay intact.
-	var deck_range := V2_GAMEPLAY.xz(at - scenery.riverside.LOOKOUT) * Vector2(0.83,1.50)
-	var outlook := 1.0 - smoothstep(0.47,1.57,deck_range.length()) if street_view else 0.0
-	goal += Vector3(-0.23,0.07,-0.65) * outlook
 	var cottage_goal := mapping.world_at(cottage_state.CAMERA_CENTER)
 	cottage_goal += Vector3(0, 0.65 if street_view else 0.42, -0.24)
 	goal = goal.lerp(cottage_goal, 0.85 * cottage_state.interior_t)
 	focus = goal if delta == 0.0 else focus.lerp(goal, 1.0 - exp(-7.0 * delta))
 	var angle_blend := 1.0 if delta == 0.0 else 1.0 - exp(-7.0 * delta)
 	var desired_offset := STREET_OFFSET + Vector3(0, 0.58, 0.30) * bridge_framing if street_view else OVERVIEW_OFFSET
-	# Aim past the trellis at the near zoom limit.
-	var sidestep := lerpf(0.16, -1.22, maxf(world_zoom.amount, 0.0))
-	desired_offset += Vector3(sidestep,0.63,-0.12) * outlook
 	# Cutaway can use the same saved zoom, but within a narrower movement range
 	# so the roof/furniture relationship stays legible at the doorway.
 	desired_offset = pose_with_world_zoom(desired_offset, lerpf(1.0, 0.35, float(cottage_state.interior_t)))

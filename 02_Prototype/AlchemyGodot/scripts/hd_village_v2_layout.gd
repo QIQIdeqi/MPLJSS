@@ -2,11 +2,12 @@ extends "res://scripts/village_v2_geometry.gd"
 
 ## Playable village scenery, in the same world coordinates as the art reference.
 ## The field owns the player, camera, weather, and all gameplay state.
-const FULL_LAYOUT := preload("res://scripts/village_v2_full_layout.gd")
-const SCENERY_PROJECTION := preload("res://scripts/projected_scenery/world_projection.gd")
+const FULL_LAYOUT := preload("res://scripts/hd2d/village/high_gate_full.gd")
+const SCENERY_PROJECTION := preload("res://scripts/hd2d/village/high_gate_projection.gd")
 const GROUND_SNOW := preload("res://shaders/village_v2_ground_snow.gdshader")
 const VOXEL_VILLAGE := preload("res://scripts/hd2d/village/scenery.gd")
 
+var authored_plan:Dictionary={}
 var full_layout: FULL_LAYOUT
 var snow_surface := ShaderMaterial.new()
 var snow_receivers: Array[MeshInstance3D] = []
@@ -23,43 +24,20 @@ var riverside := preload("res://scripts/hd2d/village/riverside_layout.gd").new()
 
 func build() -> void:
 	full_layout = FULL_LAYOUT.new()
+	full_layout.authored_plan=authored_plan
 	full_layout.name = "FullVillage"
 	add_child(full_layout)
 	full_layout.build(self)
-	# Restore the documented game position before sampling any footprints.
-	# The independent V2 calibration scene still uses the image anchor.
-	full_layout.get_node("SWCornerHouse").position = preload("res://scripts/village_v2_gameplay_runtime.gd").SOUTHWEST_DOOR
-	preload("res://scripts/village_v2_alchemy_garden.gd").build(full_layout)
-	_place_fishing_bank_rocks()
 	riverside.build(full_layout)
-	# This is the one enterable house. The live doorway and interior control
-	# movement here, including the short walk behind the front wall.
 	var cottage_footprint := full_layout.get_node("Alchemy/Footprint") as StaticBody3D
 	cottage_footprint.collision_layer = 0
 	cottage_footprint.collision_mask = 0
-	# Stack deliveries against the storage walls and keep the smith's open
-	# working front and the path to the gate clear.
-	_yard_prop("Granary", "Crates", Vector3(-1.44, 0, 0.19), 0.42, -22.0)
-	_yard_prop("Granary", "Barrel", Vector3(-1.64, 0, -0.13), 0.34, 0.0)
-	_yard_prop("Smithy", "Barrel", Vector3(-1.20, 0, -0.48), 0.39, 0.0)
-	_yard_prop("EastHouse", "Bench", Vector3(-0.85, 0, -0.13), 0.40, -25.0)
+	_yard_prop("Granary","Crates",Vector3(-1.44,0,.19),.42,-22)
+	_yard_prop("Granary","Barrel",Vector3(-1.64,0,-.13),.34,0)
+	_yard_prop("Smithy","Barrel",Vector3(-1.20,0,-.48),.39,0)
+	_yard_prop("EastHouse","Bench",Vector3(-.85,0,-.13),.40,-25)
 
 
-func _place_fishing_bank_rocks() -> void:
-	var shore := Node3D.new()
-	shore.name = "FishingBankRocks"
-	full_layout.add_child(shore)
-	var stone_art := preload("res://art/village_hd/BankRocks.png")
-	var clusters := [Vector2(-6.92, 0.35), Vector2(-6.63, 0.33), Vector2(-6.38, 0.28),
-		Vector2(-5.87, 0.32), Vector2(-5.52, 0.40), Vector2(-5.18, 0.31),
-		Vector2(-4.82, 0.40), Vector2(-4.51, 0.29), Vector2(-4.22, 0.36),
-		Vector2(-1.63, 0.33), Vector2(-1.32, 0.38), Vector2(-0.94, 0.27)]
-	for i in clusters.size():
-		var at: Vector2 = clusters[i]
-		var foot := Vector3(at.x, -0.17, full_layout.north_bank_z(at.x) + 0.13)
-		var rock := _make_sprite_128(shore, "BankStones%d" % (i + 1), stone_art, foot, true)
-		rock.scale = Vector3(1.36, 0.78, 1.0) * at.y / (416.0 * rock.pixel_size)
-		rock.flip_h = i % 3 == 1
 
 
 func _yard_prop(yard: String, kind: String, at: Vector3, height: float, yaw: float) -> void:
@@ -79,6 +57,7 @@ func build_native_landmark(group: Node3D, row: Dictionary) -> bool:
 		return false
 	var mill := preload("res://scripts/village_v2_watermill.gd").new()
 	mill.name = "WatermillFacets"
+	group.rotation_degrees.y=float(row.get("yaw",0))
 	group.add_child(mill)
 	mill.build_mill(full_layout, float(row.height))
 	full_layout.landmark_facets.append(mill)
@@ -93,6 +72,12 @@ func bind_outdoor(rig: Node3D) -> void:
 	var smith := full_layout.get_node_or_null("Smithy") as Node3D
 	if smith != null:
 		rig.add_lamp_at_world(smith.global_position + Vector3(0.15, 0.78, 0.35), 2.05)
+	# Gameplay has already registered the immutable terrain and colliders.
+	# Only the render triangles beneath the actual flat interior are lowered.
+	var room := rig.cottage_art.voxel_room as MeshInstance3D
+	var origin := full_layout.to_local(room.global_position)
+	var floor := preload("res://scripts/hd_cottage.gd").ROOM_FLOOR
+	full_layout.relieve_room_ground(Rect2(Vector2(origin.x,origin.z)+floor.position,floor.size),origin.y-.035)
 	voxel_village = VOXEL_VILLAGE.new()
 	voxel_village.mount(full_layout, rig, projected_scenery, riverside_facets)
 	_bind_ground()
@@ -173,6 +158,15 @@ func _mipped_tile(texture: Texture2D) -> Texture2D:
 func update_occlusion(eye: Vector3, feet: Vector3, delta: float) -> void:
 	var rig := get_parent()
 	var height: float = 0.73 * rig.walker_card.scale.y
+	projected_scenery.room_focus.clear()
+	if rig.cottage_state.interior_t > 0.0:
+		var room := rig.cottage_art.voxel_room as MeshInstance3D
+		projected_scenery.room_center=room.global_position
+		var floor := preload("res://scripts/hd_cottage.gd").ROOM_FLOOR
+		for x in [floor.position.x+.10, floor.get_center().x, floor.end.x-.10]:
+			for z in [floor.position.y+.10, floor.get_center().y, floor.end.y-.10]:
+				for y in [.15,.80]:
+					projected_scenery.room_focus.append(room.to_global(Vector3(x,y,z)))
 	projected_scenery.update(eye, feet, height, delta)
 
 

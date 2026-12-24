@@ -5,8 +5,8 @@
 
 [node name="GreyfordVillage" unique_id=1770518192 instance=ExtResource("base")]
 level_id = &"village_greyford"
-spawn_position = Vector2(643, 384)
+spawn_position = Vector2(251.58, 1612.35)
 metadata/_placement_art = ExtResource("placement_art")
 
 [node name="EntrySpawn" type="Marker2D" parent="." index="5" unique_id=459548135]
-position = Vector2(643, 384)
+position = Vector2(251.58, 1612.35)

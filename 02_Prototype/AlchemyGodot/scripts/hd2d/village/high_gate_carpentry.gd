@@ -1,0 +1,57 @@
+extends RefCounted
+## Real masonry/timber, not a billboard or a light effect. Batch all details
+## per landmark; share the ordinary project pigment shader and sightline fade.
+const VOX:=preload("res://scripts/hd2d/voxel.gd")
+static func box(st:SurfaceTool,c:Vector3,span:Vector3,tone:Color,turn:=0.,axis:=Vector3.BACK):
+	var b:=Basis(axis,turn)
+	for side in [[0,2,3,1],[4,5,7,6],[0,4,6,2],[1,3,7,5],[2,6,7,3],[0,1,5,4]]:
+		var p:Array[Vector3]=[]
+		for v:int in side:
+			p.append(c+b*(Vector3((v&1)-.5,((v>>1)&1)-.5,((v>>2)&1)-.5)*span))
+		for i in [0,1,2,0,2,3]:
+			st.set_color(tone)
+			st.set_normal((p[2]-p[0]).cross(p[1]-p[0]).normalized())
+			st.add_vertex(p[i])
+static func add(parent:Node3D,st:SurfaceTool,label:String):
+	var part:=MeshInstance3D.new();part.name=label;part.mesh=st.commit()
+	part.material_override=VOX.material();part.set_meta("high_gate_craft",true);parent.add_child(part)
+static func gate(root:Node3D):
+	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Build a stepped four-face stone portal, open from forecourt to patrol path.
+	# Keep the opening within the existing player/navigation project and its fog plane.
+	var rock:=[Color("#748079"),Color("#83918b"),Color("#7d8880"),Color("#9eaaa2")]
+	for side in [-1.,1.]:
+		box(st,Vector3(side*.76,.095,.0),Vector3(.35,.19,.44),rock[2])
+		for i in 9:
+			var wide:=.23+(.06 if i%3==0 else 0.)
+			box(st,Vector3(side*.76,.25+i*.172,0),Vector3(wide,.163,.32),rock[i%4])
+		box(st,Vector3(side*.76,1.78,.0),Vector3(.38,.12,.41),rock[3])
+		box(st,Vector3(side*.67,1.97,0),Vector3(.19,.39,.28),rock[0],side*.33)
+		for j in 2:
+			box(st,Vector3(side*(.45+j*.22),2.15-j*.105,0),Vector3(.30,.22,.36),rock[(j+1)%4],side*-.33)
+		# Flared slate ridge points towards the choke instead of a glowing rectangle.
+		for j in 5:
+			box(st,Vector3(side*(.12+j*.205),2.48-j*.085,-.03),Vector3(.234,.092,.49),Color("#475b5d"),-side*.35)
+	box(st,Vector3(0,2.26,0),Vector3(.30,.37,.36),Color("#b1a994"))
+	box(st,Vector3(0,2.53,-.03),Vector3(.26,.12,.56),Color("#657473"))
+	add(root,st,"SurveyedPortalMasonry")
+static func well(root:Node3D):
+	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var stones:=[Color("#898f86"),Color("#a9a695"),Color("#737f78"),Color("#b9b49e")]
+	for course in 3:
+		for i in 12:
+			var a:=TAU*(i+(course%2)*.5)/12.
+			box(st,Vector3(sin(a)*.255,.065+course*.085,cos(a)*.255),Vector3(.145,.079,.10),stones[(i+course)%4],a,Vector3.UP)
+	for side in [-1.,1.]:
+		box(st,Vector3(side*.30,.56,-.025),Vector3(.075,.68,.085),Color("#745639"))
+		box(st,Vector3(side*.30,.88,-.025),Vector3(.11,.055,.115),Color("#a17d50"))
+	box(st,Vector3(0,.815,-.025),Vector3(.73,.08,.08),Color("#614934"))
+	box(st,Vector3(.025,.694,-.025),Vector3(.70,.022,.036),Color("#514940"))
+	box(st,Vector3(.00,.69,-.025),Vector3(.13,.093,.093),Color("#957851"))
+	box(st,Vector3(.025,.47,.012),Vector3(.018,.42,.018),Color("#bd9f6a"))
+	for k in 8:
+		var a:=TAU*k/8.
+		box(st,Vector3(.025+sin(a)*.065,.283,.012+cos(a)*.065),Vector3(.053,.095,.021),Color("#866a48"),a,Vector3.UP)
+	# Dark, recessed water only. No saturated canopy, no emission.
+	box(st,Vector3(0,.046,0),Vector3(.36,.025,.36),Color("#586e67"))
+	add(root,st,"WellHeadWindlassAndBucket")

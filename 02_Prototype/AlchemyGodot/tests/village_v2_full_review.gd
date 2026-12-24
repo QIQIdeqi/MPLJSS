@@ -1,10 +1,14 @@
-extends SceneTree
+extends "res://tools/greyford/walk_routes.gd"
 
 func _initialize() -> void:
 	call_deferred("run")
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
+	if not args.has("--legacy-calibration"):
+		await super.run()
+		return
+	args.remove_at(args.find("--legacy-calibration"))
 	var shot_view: Viewport = root
 	if not args.is_empty():
 		var offscreen := SubViewport.new()
@@ -56,21 +60,21 @@ func run() -> void:
 		Vector3(1.30, 0, 2.11), Vector3(2.05, 0, 1.65),
 	])
 	place(village, plaza[0])
-	var plaza_ok: bool = await walk(village, plaza, "well_plaza", shot_view, output)
+	var plaza_ok: bool = await calibration_walk(village, plaza, "well_plaza", shot_view, output)
 	plaza.reverse()
 	place(village, plaza[0])
-	var reverse_ok: bool = await walk(village, plaza, "well_plaza_reverse", shot_view, "")
+	var reverse_ok: bool = await calibration_walk(village, plaza, "well_plaza_reverse", shot_view, "")
 	var south: Dictionary = full.layout.bridges[1]
 	var north_mouth: Vector3 = full.vec(south.b)
 	var south_mouth: Vector3 = full.vec(south.a)
 	place(village, Vector3(1.45, 0, 3.12))
-	var bridge_ok: bool = await walk(village, PackedVector3Array([
+	var bridge_ok: bool = await calibration_walk(village, PackedVector3Array([
 		Vector3(1.45, 0, 3.12), north_mouth, south_mouth, north_mouth, Vector3(1.45, 0, 3.12),
 	]), "well_plaza_bridge", shot_view, output)
 
 	var route: PackedVector3Array = full.points(full.layout.loop)
 	place(village,route[0])
-	var success: bool = await walk(village,route,"bridge_loop",shot_view,output)
+	var success: bool = await calibration_walk(village,route,"bridge_loop",shot_view,output)
 	var stairs: Array = full.layout.stairs
 	var steps := PackedVector3Array()
 	for row: Dictionary in stairs:
@@ -83,7 +87,7 @@ func run() -> void:
 			leg.reverse()
 		steps.append_array(leg)
 	place(village,steps[0])
-	var stairs_ok: bool = await walk(village,steps,"alchemy_stairs",shot_view,output)
+	var stairs_ok: bool = await calibration_walk(village,steps,"alchemy_stairs",shot_view,output)
 	if not output.is_empty():
 		var camera := village.camera as Camera3D
 		var barn := full.get_node("Granary") as Node3D
@@ -139,7 +143,7 @@ func place(village,position: Vector3) -> void:
 	village.walker.reset_physics_interpolation()
 	village._apply_camera_immediate()
 
-func walk(village,path: PackedVector3Array,label: String,shot: Viewport,output: String) -> bool:
+func calibration_walk(village,path: PackedVector3Array,label: String,shot: Viewport,output: String) -> bool:
 	for i in range(1,path.size()):
 		var goal := path[i]
 		var reached := false

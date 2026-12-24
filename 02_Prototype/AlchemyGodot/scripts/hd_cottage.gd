@@ -4,6 +4,9 @@ const STATE := preload("res://scripts/cottage_interior.gd")
 const VILLAGE_LAYOUT := preload("res://scripts/village_v2_gameplay_runtime.gd")
 const VOXEL_EXTERIOR := preload("res://scripts/hd2d/village/apothecary.gd")
 const VOX := preload("res://scripts/hd2d/voxel.gd")
+# Floor from the baked interior's actual 87 x 60 voxel slab in
+# tools/hd2d/village_shops.py (25 mm per voxel), not a narrow doorway proxy.
+const ROOM_FLOOR := Rect2(-1.025, -1.15, 2.175, 1.50)
 
 var exterior: VOXEL_EXTERIOR
 var lamp: OmniLight3D
