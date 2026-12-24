@@ -5,8 +5,10 @@ const MAX_RELIEF_PX := 112.0
 const CLIFF := 3
 
 static func sample_grid(grid: Dictionary, world: Vector2, keep_step := true) -> float:
-	var heights: PackedFloat32Array = grid.get("height_px", PackedFloat32Array())
-	if heights.is_empty() or not world.is_finite():
+	if not grid.has("height_px") or not world.is_finite():
+		return 0.0
+	var heights: PackedFloat32Array = grid.height_px
+	if heights.is_empty():
 		return 0.0
 	var size: Vector2i = grid.size
 	var cell: float = grid.cell_size
@@ -17,17 +19,33 @@ static func sample_grid(grid: Dictionary, world: Vector2, keep_step := true) -> 
 	var r := Vector2i(q.floor())
 	var end := (r + Vector2i.ONE).min(size-Vector2i.ONE)
 	var f := q - Vector2(r)
-	var tags: PackedByteArray = grid.get("height_tags", PackedByteArray())
-	var current := Vector2i(local.floor()).clamp(Vector2i.ZERO,size-Vector2i.ONE)
-	var root := current.x + current.y*size.x
-	var discontinuity := keep_step and tags.size() == heights.size()
-	var top_left := _height(heights,tags,root,r.x+r.y*size.x,discontinuity)
-	var top_right := _height(heights,tags,root,end.x+r.y*size.x,discontinuity)
-	var low_left := _height(heights,tags,root,r.x+end.y*size.x,discontinuity)
-	var low_right := _height(heights,tags,root,end.x+end.y*size.x,discontinuity)
+	var a := r.x + r.y * size.x
+	var b := end.x + r.y * size.x
+	var c := r.x + end.y * size.x
+	var d := end.x + end.y * size.x
+	var top_left := heights[a]
+	var top_right := heights[b]
+	var low_left := heights[c]
+	var low_right := heights[d]
+	# A flat patch needs neither a cliff correction nor interpolation.
+	# The clamped root always lies among the four corner samples.
+	if top_left == top_right and top_left == low_left and top_left == low_right:
+		return top_left
+	if keep_step and grid.has("height_tags"):
+		var tags: PackedByteArray = grid.height_tags
+		if tags.size() == heights.size():
+			# Preserve sharp cliffs at the original root cell. Neighbour values
+			# already loaded above are also used on the continuous path.
+			var current := Vector2i(local.floor()).clamp(Vector2i.ZERO,size-Vector2i.ONE)
+			var root := current.x + current.y * size.x
+			var h := heights[root]
+			var cliff := tags[root] == CLIFF
+			if (cliff or tags[a] == CLIFF) and absf(h-top_left) > 18.0:
+				top_left = h
+			if (cliff or tags[b] == CLIFF) and absf(h-top_right) > 18.0:
+				top_right = h
+			if (cliff or tags[c] == CLIFF) and absf(h-low_left) > 18.0:
+				low_left = h
+			if (cliff or tags[d] == CLIFF) and absf(h-low_right) > 18.0:
+				low_right = h
 	return lerpf(lerpf(top_left,top_right,f.x),lerpf(low_left,low_right,f.x),f.y)
-
-static func _height(heights: PackedFloat32Array, tags: PackedByteArray, root: int, at: int, keep_step: bool) -> float:
-	if keep_step and (tags[root] == CLIFF or tags[at] == CLIFF) and absf(heights[root]-heights[at]) > 18.0:
-		return heights[root]
-	return heights[at]

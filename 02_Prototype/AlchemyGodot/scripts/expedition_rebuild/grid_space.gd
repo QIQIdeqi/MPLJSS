@@ -70,7 +70,37 @@ func clip(from: Vector2, to: Vector2, radius: float = 9.0) -> Vector2:
 	return to
 
 func segment_clear(from: Vector2, to: Vector2, radius: float = 9.0) -> bool:
+	# An entirely open box proves every point sample is open. Include the
+	# actual last lerp (which can round past 'to' at a seam). A blocker in
+	# the box is inconclusive: retain clip's spacing and last-good tolerance.
+	if radius <= 0.01 and from.is_finite() and to.is_finite():
+		var end := from.lerp(to, 1.0)
+		if end.is_finite() and box_open(from.min(end), from.max(end)):
+			return true
 	return clip(from, to, radius).distance_squared_to(to) <= 0.1
+
+func box_open(lo: Vector2, hi: Vector2) -> bool:
+	# Same scalar operations as point_cell. Treat a rounded outer
+	# boundary as inconclusive, so the exact point probes decide.
+	var x0 := floori((lo.x - origin.x) / cell)
+	var y0 := floori((lo.y - origin.y) / cell)
+	var x1 := floori((hi.x - origin.x) / cell)
+	var y1 := floori((hi.y - origin.y) / cell)
+	if x0 < 0 or y0 < 0 or x1 >= dims.x or y1 >= dims.y:
+		return false
+	# Most local checks touch at most two columns and two rows.
+	if x1 - x0 <= 1 and y1 - y0 <= 1:
+		var top := y0 * dims.x
+		var bottom := y1 * dims.x
+		return cells[top + x0] != 0 and cells[bottom + x1] != 0 \
+				and (top == bottom or x0 == x1 \
+				or (cells[top + x1] != 0 and cells[bottom + x0] != 0))
+	for y in range(y0, y1 + 1):
+		var base := y * dims.x
+		for x in range(x0, x1 + 1):
+			if cells[base + x] == 0:
+				return false
+	return true
 
 ## Optional mask separates walk-only obstructions from walls. With no mask,
 ## preserve the original cell union used by pathfinding and older maps.

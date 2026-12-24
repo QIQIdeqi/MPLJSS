@@ -70,19 +70,36 @@ func _distances(space: SPACE, start: Vector2i) -> PackedInt32Array:
 	queue.resize(cells.size())
 	queue[0] = start.y * w + start.x
 	costs[queue[0]] = 1
+	if w == 1:
+		return costs # Both vertical strides alias the old row-wrap guard.
 	var tail := 1
-	var steps := PackedInt32Array([-w, w, -1, 1])
-	for head in cells.size():
+	var count := cells.size()
+	# Fixed cardinal neighbours in the original queue order. Avoid creating
+	# a packed-array iterator and testing edge wrap four times per open cell.
+	for head in count:
 		if head == tail:
 			break
 		var index := queue[head]
-		for step: int in steps:
-			var next := index + step
-			if next < 0 or next >= cells.size() or cells[next] == 0 or costs[next] != 0:
-				continue
-			if (step == 1 and next % w == 0) or (step == -1 and index % w == 0):
-				continue
-			costs[next] = costs[index] + 1
+		var cost := costs[index] + 1
+		var next := index - w
+		if next >= 0 and cells[next] != 0 and costs[next] == 0:
+			costs[next] = cost
+			queue[tail] = next
+			tail += 1
+		next = index + w
+		if next < count and cells[next] != 0 and costs[next] == 0:
+			costs[next] = cost
+			queue[tail] = next
+			tail += 1
+		var column := index % w
+		next = index - 1
+		if column > 0 and cells[next] != 0 and costs[next] == 0:
+			costs[next] = cost
+			queue[tail] = next
+			tail += 1
+		next = index + 1
+		if column + 1 < w and cells[next] != 0 and costs[next] == 0:
+			costs[next] = cost
 			queue[tail] = next
 			tail += 1
 	return costs
@@ -135,25 +152,30 @@ func _collect(field, key: Vector2i, hero: Vector2, away: Vector2, costs: PackedI
 	# clearance. Prefer the closest ranks directly opposite the opening.
 	var candidates: Array[Vector2] = []
 	var w := space.dims.x
+	var cells := space.cells
+	var cell := space.cell
+	var origin := space.origin
+	var local := not costs.is_empty()
+	var across := not crossing.is_empty()
 	var axis := Vector2(key - field.chunk_at(hero))
 	var to_edge: Vector2 = crossing.get("position", hero) - hero
 	var half_width := (float(crossing.get("width_cells", 0)) * space.cell) * 0.5 - 10.0
 	for y in range(1, space.dims.y - 1, 2):
 		for x in range(1, w - 1, 2):
 			var index := y * w + x
-			if space.cells[index] == 0 or (not costs.is_empty() and costs[index] == 0):
+			if cells[index] == 0 or (local and costs[index] == 0):
 				continue
-			var offset := space.cell_center(Vector2i(x, y)) - hero
+			var offset := origin + (Vector2(x, y) + Vector2(0.5, 0.5)) * cell - hero
 			var distance := offset.length()
 			if distance < SAFE_DISTANCE or offset.dot(away) < distance * 0.45:
 				continue
-			if not crossing.is_empty():
+			if across:
 				# Reject rays intersecting the closed part of this boundary
 				# before spending any cross-chunk collision checks.
 				var hit := offset * (to_edge.dot(axis) / offset.dot(axis))
 				if absf((hit - to_edge).cross(axis)) > half_width:
 					continue
-			var route := distance if costs.is_empty() else float(costs[index] - 1) * space.cell
+			var route := float(costs[index] - 1) * cell if local else distance
 			var score := (route + distance) * 0.5 + absf(offset.cross(away)) * 1.5
 			candidates.append(Vector2(score, index))
 	candidates.sort()
@@ -165,7 +187,7 @@ func _collect(field, key: Vector2i, hero: Vector2, away: Vector2, costs: PackedI
 			continue
 		# Across a chunk boundary AI only steers directly. Never rely on a
 		# hypothetical shortcut across a wall in the adjacent map.
-		if not crossing.is_empty():
+		if across:
 			if clips_left == 0:
 				return
 			clips_left -= 1

@@ -282,6 +282,7 @@ var level_catalog: Resource
 var stage_active := true
 var startup_error := ""
 var startup_complete := false
+var _opening_fx
 var incoming_run: Dictionary = {}
 # null 表示保留旧入口的已保存预设。雾门传入 [] 时明确只用魔法弹。
 var _gate_loadout: Variant = null
@@ -676,6 +677,8 @@ func _ready() -> void:
 			alchemy_system.skills.mist_contact.connect(_on_trial_mist_contact)
 	if stage_active and startup_complete:
 		_flush_story_ui.call_deferred()
+	if startup_complete and quality_battle:
+		_opening_fx = V2_SKILL_FX.prepare_opener(quality_battle.active)
 
 func _install_dash_stamina(foot: ProgressBar) -> void:
 	var stamina_ui := DASH_STAMINA_HUD.new()
@@ -702,6 +705,7 @@ func setup_combat_canvas() -> void:
 	actors.add_child(effects)
 	if DisplayServer.get_name() == "headless":
 		_prepare_popup_pool()
+
 
 func _setup_quality_battle(state: Dictionary) -> void:
 	state = QUALITY_BATTLE.compatible_roster(state)
@@ -2444,6 +2448,8 @@ func update_camera(delta: float) -> void:
 		camera.position = camera.position.clamp(MAP.position + half_view, MAP.end - half_view)
 
 func _physics_process(delta: float) -> void:
+	if _opening_fx and not _opening_fx.pending.is_empty():
+		_opening_fx.collect_opening()
 	if not combat and stage_active and profile_store != null and not profile_store.save.has_section_key("trial","starter") and not quest_ui_suppressed() and town_done(&"V02") and not town_done(&"c01_cleared") and not has_node("StarterChoice") and not get_tree().paused:
 		add_child(preload("res://scripts/starter_choice.gd").new())
 		return
@@ -3061,6 +3067,9 @@ func clear_combat_effects() -> void:
 		hd_view.world_view.clear_skill_fx()
 
 func _exit_tree() -> void:
+	if _opening_fx and not _opening_fx.pending.is_empty():
+		_opening_fx.collect_opening(true)
+	_opening_fx = null
 	if combat and active_dialogue != null:
 		get_tree().paused = false
 	if trial_battle:
@@ -3648,8 +3657,18 @@ func skill_action_context() -> Dictionary:
 		"hazards":_active_combo_hazards(), "interrupt_attack":_interrupt_combo_attack,
 		"combo_damage":_damage_combo_enemy}
 
+# Field-local scratch used only by synchronous direct_space_state calls.
+# No results are shared: walls, active chunks and exclusion RIDs may change
+# between successive casts in the same physics tick.
+var _combo_ray: PhysicsRayQueryParameters2D
+var _width_query: PhysicsShapeQueryParameters2D
+var _width_shape: RectangleShape2D
+var _feet_query: PhysicsShapeQueryParameters2D
+
 func _bounded_combo_target(from: Vector2, target: Vector2) -> Vector2:
 	var bounds: Rect2 = active_map_bounds() if is_infinite_field() else player.movement_bounds
+	if bounds.has_point(target):
+		return target
 	return alchemy_system.skills.combo_rules.clip({"bounds": bounds}, from, target)
 
 ## Movement-only colliders never block a projectile (e.g. a gorge).
@@ -3660,10 +3679,14 @@ func _clip_combo_segment(from: Vector2, target: Vector2) -> Vector2:
 	var end := _bounded_combo_target(from, target)
 	if from.is_equal_approx(end):
 		return end
-	var query := PhysicsRayQueryParameters2D.create(actors.to_global(from), actors.to_global(end), 1)
-	query.hit_from_inside = true
-	query.exclude = _shot_exclusions()
-	var hit := get_world_2d().direct_space_state.intersect_ray(query)
+	if _combo_ray == null:
+		_combo_ray = PhysicsRayQueryParameters2D.new()
+		_combo_ray.collision_mask = 1
+		_combo_ray.hit_from_inside = true
+	_combo_ray.from = actors.to_global(from)
+	_combo_ray.to = actors.to_global(end)
+	_combo_ray.exclude = _shot_exclusions()
+	var hit := get_world_2d().direct_space_state.intersect_ray(_combo_ray)
 	if hit.is_empty():
 		return end
 	var contact: Vector2 = actors.to_local(hit.position)
@@ -3690,12 +3713,17 @@ func _clip_skill_width(from: Vector2, target: Vector2, width: float) -> Vector2:
 	var usable := bounds.grow_individual(-absf(side.x), -absf(side.y), -absf(side.x), -absf(side.y))
 	if not usable.has_point(from):
 		return from
-	var end: Vector2 = alchemy_system.skills.combo_rules.clip({"bounds": usable}, from, target)
-	var shape := RectangleShape2D.new()
-	shape.size = Vector2(0.1, width)
-	var query := PhysicsShapeQueryParameters2D.new()
-	query.shape = shape
-	query.collision_mask = 1
+	var end: Vector2 = target if usable.has_point(target) else alchemy_system.skills.combo_rules.clip({"bounds": usable}, from, target)
+	if _width_query == null:
+		_width_shape = RectangleShape2D.new()
+		_width_query = PhysicsShapeQueryParameters2D.new()
+		_width_query.shape = _width_shape
+		_width_query.collision_mask = 1
+	var size := Vector2(0.1, width)
+	if _width_shape.size != size:
+		_width_shape.size = size
+	var query := _width_query
+	query.motion = Vector2.ZERO
 	query.exclude = _shot_exclusions()
 	query.transform = actors.global_transform * Transform2D(dir.angle(), from)
 	var space := get_world_2d().direct_space_state
@@ -3730,9 +3758,12 @@ func _valid_dodge_destination(from: Vector2, at: Vector2) -> bool:
 
 func _combo_feet_query(at: Vector2) -> PhysicsShapeQueryParameters2D:
 	var feet: CollisionShape2D = player.get_node("Feet")
-	var query := PhysicsShapeQueryParameters2D.new()
+	if _feet_query == null:
+		_feet_query = PhysicsShapeQueryParameters2D.new()
+		_feet_query.collision_mask = 1
+	var query := _feet_query
+	query.motion = Vector2.ZERO
 	query.shape = feet.shape
-	query.collision_mask = 1
 	query.transform = feet.global_transform
 	query.transform.origin = actors.to_global(at) + feet.global_position - player.global_position
 	return query
@@ -4628,9 +4659,13 @@ func show_combat_text(at: Vector2, message: String, color: Color, look := {}) ->
 	label.text = message
 	var pixel := FLOAT_TEXT.pixel_text(message)
 	var font_px := roundi((18.0 if pixel else 16.0) * float(look.get("size",1.0)))
+	# Batch the style, but let Godot apply the font face separately.
+	# Combining a font change can shift a recycled label by one pixel.
+	label.begin_bulk_theme_override()
 	label.add_theme_font_size_override("font_size",font_px)
 	label.add_theme_color_override("font_color",color)
 	label.add_theme_constant_override("outline_size",0 if pixel else 3)
+	label.end_bulk_theme_override()
 	if pixel:
 		label.add_theme_font_override("font",FLOAT_TEXT.PIXEL_FONT.face())
 		label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -4857,12 +4892,49 @@ func _replace_scene(next: Node, after_book := false) -> void:
 func add_pickup(at: Vector2, kind: int) -> void:
 	var sprite := make_sprite(LOOT_VISUAL.pickup_sprite(kind, DROPS[kind]), at, Vector2(43, 43), 0.1)
 	var motes: CPUParticles2D
-	if kind == 1 and pickups.filter(func(drop: Dictionary) -> bool: return drop.motes != null).size() < 24:
-		motes = FX.xp_motes(sprite)
+	if kind == 1:
+		var active := 0
+		for drop: Dictionary in pickups:
+			if drop.motes != null:
+				active += 1
+				if active == 24:
+					break
+		if active < 24:
+			motes = FX.xp_motes(sprite)
 	pickups.append({"sprite": sprite, "kind": kind, "motes": motes, "tier": LOOT_VISUAL.COMMON})
 
+# This field only reuses its own unmodified contact bursts. Other FX may
+# override the spread and keep ownership of their individual particles.
+const BURST_RESERVE := 64
+var _resting_bursts: Array[CPUParticles2D] = []
+
+
+func _park_burst(particles: CPUParticles2D) -> void:
+	if _resting_bursts.size() >= BURST_RESERVE:
+		particles.queue_free()
+		return
+	particles.hide()
+	_resting_bursts.append(particles)
+
+
 func burst(at: Vector2, color: Color) -> void:
-	FX.burst(effects, at, color)
+	var particles: CPUParticles2D
+	while not _resting_bursts.is_empty():
+		particles = _resting_bursts.pop_back()
+		if is_instance_valid(particles) and not particles.is_queued_for_deletion():
+			break
+		particles = null
+	if particles == null:
+		FX.burst(effects, at, color, _park_burst)
+		return
+	particles.get_parent().move_child(particles, -1)
+	particles.color = color
+	particles.global_position = at
+	# 4.7.2 picks a seed on construction and one on one-shot emission. Keep
+	# both draws in sequence. restart() fully resets the completed cycle.
+	particles.seed = randi()
+	particles.show()
+	particles.restart()
 
 func attack_feedback(at: Vector2) -> void:
 	var impact := FX.hit(effects, at)

@@ -1140,7 +1140,10 @@ func _update_active(delta: float, player_pos: Vector2, enemies: Array, apply_hit
 					_emit_state_fx(state, "zone_tick", state.pos, state.pos)
 					if mist:
 						continue # Vapour pulses are visual only.
-					var in_zone := enemies.filter(func(e): return _living(e) and _zone_distance(state, e.body.position) <= state.radius)
+					var in_zone: Array[Dictionary] = []
+					for e: Dictionary in enemies:
+						if _living(e) and _zone_distance(state, e.body.position) <= state.radius:
+							in_zone.append(e)
 					var divisor := maxi(1, mini(3, in_zone.size())) if quality_mode else 1
 					if quality_mode:
 						_family_cast.share = float(divisor) / maxi(1,in_zone.size())
@@ -1325,7 +1328,7 @@ func _advance_oil_patch(state: Dictionary, delta: float, enemies: Array, apply_h
 		var tick_at := combat_clock - delta + step - (elapsed - age)
 		state.next_tick = float(state.next_tick) + interval
 		var point: Vector2 = state.pos
-		var footprint := enemies.filter(func(e): return _living(e) and point.distance_to(e.body.position) <= float(state.radius))
+		var footprint := _circle_snapshot(enemies, point, float(state.radius))
 		var flared := false
 		var divisor := maxi(1,mini(3,footprint.size())) if quality_mode else 1
 		if quality_mode:
@@ -1388,7 +1391,11 @@ func _advance_mercury_ring(state: Dictionary, delta: float, enemies: Array, appl
 	var point: Vector2 = state.pos
 	var struck := []
 	if quality_mode and not state.has("group"):
-		state.group = enemies.filter(func(e): return _living(e) and point.distance_to(e.body.position) <= radius).size()
+		var count := 0
+		for e: Dictionary in enemies:
+			if _living(e) and point.distance_to(e.body.position) <= radius:
+				count += 1
+		state.group = count
 	var divisor := maxi(1,mini(3,int(state.get("group",1))))
 	if quality_mode:
 		_family_cast.share = float(divisor) / maxi(1,int(state.group))
@@ -1481,7 +1488,11 @@ func _advance_projectile(state: Dictionary, delta: float, enemies: Array, apply_
 	return not ground and state.left <= 0.0
 
 func _flight_clip(from: Vector2, to: Vector2) -> Vector2:
-	return combo_rules.clip({"clip_segment":_path_check, "bounds":_bounds}, from, to)
+	# The live field supplies this exact first branch of combo_rules.clip().
+	# Preserve bounds-only clipping for simulations with no segment callback.
+	if _path_check.is_valid():
+		return _path_check.call(from, to)
+	return combo_rules.clip({"bounds":_bounds}, from, to)
 
 func _advance_rune_flight(state: Dictionary, delta: float, enemies: Array, apply_hit: Callable) -> bool:
 	if state.rune_flight == "bounce":
@@ -1732,10 +1743,19 @@ func _show_contact(runtime: SkillRuntime, event: String, origin: Vector2, point:
 	_emit_fx(runtime, event, origin, point, {"fx_id":"quality_contact_fx", "attribute":runtime.base.attribute,
 			"lash":runtime.skill_id == SIMPLE_FAMILY.WASH})
 
+# Take a fresh ordered snapshot for each pulse. Damage callbacks may kill,
+# move or recycle a later target, or enter another area skill recursively.
+func _circle_snapshot(enemies: Array, at: Vector2, radius: float) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for entry: Dictionary in enemies:
+		if _living(entry) and at.distance_to(entry.body.position) <= radius:
+			result.append(entry)
+	return result
+
 func _hit_area(runtime: SkillRuntime, at: Vector2, radius: float, enemies: Array, apply_hit: Callable,
 		ratio := 1.0, slow := 0.0, slow_duration := 0.0, primary := true, step := 0) -> void:
 	var generation := _battle_generation
-	var victims := enemies.filter(func(e): return _living(e) and e.body.position.distance_to(at) <= radius)
+	var victims := _circle_snapshot(enemies, at, radius)
 	var divisor := maxi(1, mini(victims.size(), 3)) if quality_mode else 1
 	if quality_mode:
 		_family_cast.share = float(divisor) / maxi(1, victims.size())

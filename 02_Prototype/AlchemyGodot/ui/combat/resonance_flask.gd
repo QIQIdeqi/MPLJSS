@@ -195,8 +195,14 @@ static func _release(view: Control, fraction: float) -> void:
 		var p := Vector2.from_angle(j * TAU / 14.0 + 0.13) * (27.0 + 18.0 * fraction + j % 3 * 2)
 		LIGHT.star(view, p, 1.4 + j % 3, Color(Color("#ffed84"), alpha))
 
+# Only the fixed stand, necks and glass highlights call this helper.
+static var _oval_points := {}
+
 static func _oval(view: Control, p: Vector2, radii: Vector2, tint: Color, angle := 0.0) -> void:
-	var points := PackedVector2Array()
-	for i in 20:
-		points.append(p + (Vector2.from_angle(i * TAU / 20.0) * radii).rotated(angle))
-	view.draw_colored_polygon(points, tint)
+	var key := [p,radii,angle]
+	if not _oval_points.has(key):
+		var points := PackedVector2Array()
+		for i in 20:
+			points.append(p + (Vector2.from_angle(i * TAU / 20.0) * radii).rotated(angle))
+		_oval_points[key] = points
+	view.draw_colored_polygon(_oval_points[key], tint)

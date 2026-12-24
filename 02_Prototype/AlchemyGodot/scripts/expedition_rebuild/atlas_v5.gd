@@ -239,14 +239,19 @@ func _map_marks(source: Rect2, compact: bool) -> Array[Dictionary]:
 	for i in mini(notable.size(), 4 if compact else 8):
 		marks.append(notable[i])
 	for enemy: Dictionary in field.enemies:
+		# Ordinary contacts are drawn by _draw_contacts. Avoid looking up
+		# their surveyed chunk a second time in the elite-only pass.
+		var boss := bool(enemy.get("boss",false))
+		if not boss and enemy.get("event_role","") != "elite":
+			continue
 		if not is_instance_valid(enemy.get("body")):
 			continue
-		var at: Vector2 = enemy.body.position
+		var body: Node2D = enemy.body
+		var at := body.position
 		if not source.has_point(at) or not _is_mapped(at):
 			continue
-		if bool(enemy.get("boss",false)) or enemy.get("event_role","") == "elite":
-			marks.append({"at":at,"art":"elite","label":"首领" if enemy.get("boss",false) else "精英",
-				"ink":ELITE_COLOR,"priority":69})
+		marks.append({"at":at,"art":"elite","label":"首领" if boss else "精英",
+			"ink":ELITE_COLOR,"priority":69})
 	return marks
 
 func _draw_map_marks(c: Control, source: Rect2, frame: Rect2, compact: bool) -> void:
@@ -333,17 +338,20 @@ static func _nearby_pin(at:Vector2, center:Vector2, frame:Rect2, radius:float, c
 
 func _draw_contacts(c:Control, source:Rect2, frame:Rect2) -> void:
 	var radius := minf(frame.size.x,frame.size.y)*0.5-3
+	var center := frame.get_center()
+	var limit := radius * radius
 	var count := 0
 	for enemy: Dictionary in field.enemies:
 		if count >= 96:
 			return
 		if not is_instance_valid(enemy.get("body")) or bool(enemy.get("boss",false)) or enemy.get("event_role","") == "elite":
 			continue
-		var at: Vector2 = enemy.body.position
+		var body: Node2D = enemy.body
+		var at := body.position
 		if not source.has_point(at) or not _is_mapped(at):
 			continue
 		var xy := _map_at(at,source,frame).round()
-		if frame.get_center().distance_squared_to(xy) < radius*radius:
+		if center.distance_squared_to(xy) < limit:
 			c.draw_rect(Rect2(xy-Vector2.ONE,Vector2(2,2)),Color("#9d6659aa"))
 			count += 1
 

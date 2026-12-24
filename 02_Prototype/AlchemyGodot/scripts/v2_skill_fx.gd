@@ -798,3 +798,10 @@ func _elevation(point: Vector2) -> float:
 
 func _surface_at(point: Vector2) -> Vector3:
 	return _world_at(point) + Vector3.UP * _elevation(point)
+
+
+# Begin loading the selected palette only after combat data is restored.
+static func prepare_opener(ids: Array) -> RefCounted:
+	var assets := PALETTE.new()
+	assets.request_opening(ids)
+	return assets
