@@ -32,6 +32,12 @@ func run() -> void:
 	if scenic==null:quit(1);return
 	check(scenic.get_child_count()==0 and not scenic.has_meta("high_gate_floor") and not scenic.has_meta("ground_outline_xz"),"scenic terrain has no collision or walking/grass registration")
 	check(v.get_node("WalkBoundaries/V2Collision").get_child_count()==215,"unchanged 215 real gameplay collision shapes")
+	var firs:=rig.get_node("AlpineRange/DistantFirs") as MultiMeshInstance3D
+	var relocated:PackedVector3Array=firs.get_meta("greyford_forecourt_firs",PackedVector3Array())
+	var outside:=not relocated.is_empty()
+	for at in relocated:
+		outside=outside and at.x < -20.39
+	check(outside,"the actual distant-forest batch writes "+str(relocated.size())+" former foreground firs outside the west room sightline")
 	check(not is_finite(grass.height_at(Vector2(22,0))) and is_zero_approx(layout.sample_rendered_floor(Vector3(22,0,0))),"visual terrain exterior is not registered as playable land")
 	var terrain:Array[Dictionary]=[]
 	for child in full.get_children():

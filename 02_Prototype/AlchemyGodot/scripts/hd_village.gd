@@ -69,7 +69,8 @@ func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted
 	walker = source as LILITA
 	mapping = village.village_layout
 	environment_setup("VillageWeather")
-	build_horizon()
+	# The west cutaway needs distant conifers beyond the authored walk hull.
+	OUTDOOR_LIGHT.horizon(self,true)
 	if is_instance_valid(prebuilt_scenery) and prebuilt_scenery.get_parent() == null and village.village_survey_file.is_empty():
 		scenery = prebuilt_scenery
 		prebuilt_scenery = null

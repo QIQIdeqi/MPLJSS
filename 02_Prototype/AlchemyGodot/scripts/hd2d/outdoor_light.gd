@@ -207,7 +207,7 @@ static func fit_contact_shadow(card: Sprite3D, shadow: MeshInstance3D, width: fl
 			inverse * Vector3(0, .014, .015))
 
 
-static func horizon(rig: Node3D) -> void:
+static func horizon(rig: Node3D, greyford_west_keepout := false) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2046
 	var ridges := Node3D.new()
@@ -233,11 +233,20 @@ static func horizon(rig: Node3D) -> void:
 			var h := rng.randf_range(0.54, 0.94) + 0.08 * (3 - row) + 0.2 * sin(x * 0.55 + row * 0.42)
 			var basis := Basis(Vector3.UP, rng.randf_range(-PI, PI)).scaled(Vector3(1.16, h, 1.16))
 			forms.append(Transform3D(basis, Vector3(x, -.32, z)))
+	var relocated_firs := PackedVector3Array()
 	for sign_x in [-1, 1]:
 		for i in 46:
 			var size := rng.randf_range(.72, 1.36)
-			forms.append(Transform3D(Basis(Vector3.UP, i * 2.4).scaled(Vector3.ONE * size),
-					Vector3(sign_x * rng.randf_range(14.8, 18.5), -.18, -9.0 + .43 * i)))
+			var x := float(sign_x) * rng.randf_range(14.8, 18.5)
+			var z := -9.0 + .43 * i
+			# Greyford's apothecary cutaway is near the west edge. The old
+			# distant batch could put a full fir inside the room's foreground
+			# where individual mesh fading cannot reach it. Move only that
+			# shade belt onto the new, non-colliding scenic meadow.
+			if greyford_west_keepout and sign_x<0 and z>=-8.2 and z<=3.0:
+				x=-20.4-(absf(x)-14.8)*.42
+				relocated_firs.append(Vector3(x,-.18,z))
+			forms.append(Transform3D(Basis(Vector3.UP, i * 2.4).scaled(Vector3.ONE * size),Vector3(x,-.18,z)))
 	var trees := MultiMesh.new()
 	trees.transform_format = MultiMesh.TRANSFORM_3D
 	trees.mesh = VOX.mesh("common/fir_far")
@@ -246,6 +255,8 @@ static func horizon(rig: Node3D) -> void:
 		trees.set_instance_transform(i, forms[i])
 	var firs := MultiMeshInstance3D.new()
 	firs.name = "DistantFirs"
+	if greyford_west_keepout:
+		firs.set_meta("greyford_forecourt_firs",relocated_firs)
 	firs.multimesh = trees
 	firs.material_override = VOX.material()
 	firs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
