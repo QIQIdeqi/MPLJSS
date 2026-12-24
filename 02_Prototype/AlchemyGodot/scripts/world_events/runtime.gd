@@ -587,6 +587,8 @@ func start() -> void:
 	_talent_discover()
 	used[coord] = true
 	state = State.ACTIVE
+	if field.has_method("candidate_audio_event"):
+		field.candidate_audio_event(true)
 	assay=pending_assay
 	elapsed = 0.0
 	waves = 0
@@ -853,6 +855,8 @@ func finish(success: bool, reason := "") -> void:
 		# enemies, interaction progress, or elapsed time can be carried back.
 		_on_event_retry()
 		_reset_failed_attempt()
+	if field.has_method("candidate_audio_event"):
+		field.candidate_audio_event(false,success)
 
 
 func _reset_failed_attempt() -> void:
