@@ -11,10 +11,13 @@ static func living(e: Dictionary) -> bool:
 	return is_instance_valid(b) and b is Node2D and b.is_inside_tree() and not b.is_queued_for_deletion() \
 		and float(e.get("hp",0.0)) > 0 and not e.get("invulnerable",false) and not (b is MOB and b.parked)
 
+static func _id(b: Node2D, life: int) -> String:
+	return "%d/%d" % [b.get_instance_id(),life]
+
 static func token(e: Dictionary) -> Dictionary:
 	var b: Node2D = e.body
 	var life: int = b.life_id if b is MOB else 0
-	return {"entry":e,"body":b,"id":"%d/%d" % [b.get_instance_id(),life],"life":life}
+	return {"entry":e,"body":b,"id":_id(b,life),"life":life}
 
 static func current(field, target: Dictionary) -> bool:
 	if target.is_empty() or not is_instance_valid(target.body) or not living(target.entry):
@@ -25,30 +28,67 @@ static func current(field, target: Dictionary) -> bool:
 static func clear_path(field, a: Vector2, b: Vector2) -> bool:
 	return field._clip_combo_segment(a,b).distance_squared_to(b) <= 0.1
 
-static func area(field, center: Vector2, radius: float, limit: int, ground := true) -> Array:
+# 只在一次同步选取内借用词条。会跨帧留存的结果必须保留带生命序号的句柄。
+static func _nearby(field, center: Vector2, radius: float, limit: int, ground: bool, handles: bool) -> Array:
 	var result: Array = []
 	var r2 := radius * radius
-	for i in mini(field.enemies.size(),MAX_SCAN):
-		var e: Dictionary = field.enemies[i]
+	var enemies: Array = field.enemies
+	for i in mini(enemies.size(),MAX_SCAN):
+		var e: Dictionary = enemies[i]
 		if not living(e):
 			continue
 		var pos: Vector2 = e.body.position
 		if center.distance_squared_to(pos) <= r2 and clear_path(field,center,pos) \
 				and (not ground or field.ground_effect_reaches(center,pos)):
-			result.append(token(e))
+			result.append(token(e) if handles else e)
 			if result.size() >= limit:
 				break
 	return result
 
+static func area(field, center: Vector2, radius: float, limit: int, ground := true) -> Array:
+	return _nearby(field,center,radius,limit,ground,true)
+
+# 保留原先前 64 个通过射线和落地检查的候选。重复命中及轨道内圈也占
+# 候选名额，只有填满本次快照时才可提前结束，与先取全集再筛选顺序相同。
+static func fill_sweep(out: Array, field, center: Vector2, radius: float, orbit: bool,
+		swept: Dictionary, remaining: int) -> void:
+	out.clear()
+	var reach := radius + (24.0 if orbit else 0.0)
+	var r2 := reach * reach
+	var count := 0
+	var enemies: Array = field.enemies
+	for i in mini(enemies.size(), MAX_SCAN):
+		var e: Dictionary = enemies[i]
+		if not living(e):
+			continue
+		var pos: Vector2 = e.body.position
+		if center.distance_squared_to(pos) <= r2 and clear_path(field,center,pos) and field.ground_effect_reaches(center,pos):
+			count += 1
+			if not orbit or absf(center.distance_to(pos)-radius) <= 24.0:
+				var target := token(e)
+				if not swept.has(target.id):
+					out.append(target)
+					if out.size() >= remaining:
+						break
+			if count == MAX_POOL:
+				break
+
 static func choose(field, center: Vector2, radius: float, aim: String, seen := {}, cap := 5, last := "", slot := {}, claimed := {}) -> Dictionary:
-	var pool := area(field,center,radius,MAX_POOL,false)
+	var pool := _nearby(field,center,radius,MAX_POOL,false,false)
+	var positions := PackedVector2Array()
+	if aim == "cluster":
+		for other: Dictionary in pool:
+			positions.append(other.body.position)
+	var track_ids := not seen.is_empty() or not claimed.is_empty()
 	var best := {}
 	var score := -INF
 	for i in pool.size():
 		var pick: Dictionary = pool[i]
-		if seen.size() >= cap and not seen.has(pick.id):
+		var body: Node2D = pick.body
+		var id := _id(body, body.life_id if body is MOB else 0) if track_ids else ""
+		if seen.size() >= cap and not seen.has(id):
 			continue
-		var pos: Vector2 = pick.body.position
+		var pos := body.position
 		var distance := center.distance_to(pos)
 		if not slot.is_empty():
 			match slot.spec.shape:
@@ -64,22 +104,22 @@ static func choose(field, center: Vector2, radius: float, aim: String, seen := {
 		var rank := -distance
 		match aim:
 			"farthest": rank = distance
-			"elite": rank += 1000.0 if pick.entry.get("elite",false) or pick.entry.get("boss",false) else 0.0
-			"weakest": rank = -float(pick.entry.hp)
+			"elite": rank += 1000.0 if pick.get("elite",false) or pick.get("boss",false) else 0.0
+			"weakest": rank = -float(pick.hp)
 			"cluster":
 				if i >= CLUSTER_SAMPLE:
 					break
-				for other: Dictionary in pool:
-					if pos.distance_squared_to(other.body.position) <= 96.0 * 96.0:
+				for other in positions:
+					if pos.distance_squared_to(other) <= 96.0 * 96.0:
 						rank += 512.0
-		if claimed.has(pick.id):
+		if claimed.has(id):
 			rank -= 100000.0
-		if seen.has(pick.id):
-			rank -= 20000.0 if pick.id == last else 10000.0
+		if seen.has(id):
+			rank -= 20000.0 if id == last else 10000.0
 		if rank > score:
 			score = rank
 			best = pick
-	return best
+	return token(best) if not best.is_empty() else {}
 
 static func line(field, a: Vector2, b: Vector2, width: float, limit: int, fan := false) -> Array:
 	var result: Array = []

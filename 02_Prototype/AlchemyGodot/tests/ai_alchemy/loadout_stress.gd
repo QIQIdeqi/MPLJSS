@@ -82,6 +82,8 @@ func run() -> void:
 		var stats: Dictionary=ink.stats
 		check(stats.casts>100 and stats.peak>=5,"actual concurrent work")
 		check(stats.hits>0 and stats.hits<=max_receipts and stats.damage<=max_damage+0.01,"damage and impact budgets")
+		if "--raw-us" in OS.get_cmdline_user_args():
+			print("INK_TICK_US ", JSON.stringify({"count":count,"stats":stats,"samples":times},"",false,true))
 		times.sort()
 		print("AI_DENSITY enemies=%d seconds=%.0f frames=%d casts=%d hits=%d contacts_max=%d damage=%.1f power_max=%.1f peak_live=%d peak_fx=%d p50_us=%d p95_us=%d p99_us=%d max_us=%d"%[
 			count,duration,frames,stats.casts,stats.hits,max_receipts,stats.damage,max_damage,stats.peak,peak_fx,

@@ -5,21 +5,40 @@ extends RefCounted
 const ENEMY := preload("res://scripts/field_enemy.gd")
 const CELL := 64.0 # Larger than the widest pair of calf radii.
 const PASSES := 4
+const TOLERANCE := 18.0
 const SEPARATION_SPEED := 300.0
+
+# Reuse only numeric scratch space. No enemy, entry, life ID or pair from
+# the previous pass is retained. The live prefix is overwritten in order.
+var _points := PackedVector2Array()
+var _radii := PackedFloat32Array()
+var _mobility_weights := PackedFloat32Array()
+var _previous := PackedInt32Array()
+var _floor_height := PackedFloat64Array()
 
 
 func solve(field, delta: float) -> void:
 	if delta <= 0.0 or field.enemies.size() < 2:
 		return
+	var capacity: int = field.enemies.size() + 1
+	if _points.size() < capacity:
+		capacity = maxi(capacity, maxi(32, _points.size() * 2))
+		_points.resize(capacity)
+		_radii.resize(capacity)
+		_mobility_weights.resize(capacity)
+		_previous.resize(capacity)
+		_floor_height.resize(capacity)
 	var bodies: Array[ENEMY] = []
 	var entries: Array[Dictionary] = []
-	var points := PackedVector2Array()
-	var radii := PackedFloat32Array()
-	var mobility := PackedFloat32Array()
+	var points := _points
+	var radii := _radii
+	var mobility := _mobility_weights
+	var previous := _previous
 	var heads: Dictionary[Vector2i, int] = {}
-	var previous := PackedInt32Array()
 	var pairs := PackedInt32Array()
 	var elevated: bool = field.has_elevated_surface()
+	var heights := _floor_height
+	var widest := 0.0
 	for entry: Dictionary in field.enemies:
 		if entry.get("boss", false) or entry.has("spawn_grace_left") or entry.get("hp", 0.0) <= 0.0:
 			continue
@@ -33,22 +52,42 @@ func solve(field, delta: float) -> void:
 		var weight := _mobility(field, entry, body)
 		bodies.append(body)
 		entries.append(entry)
-		points.append(p)
-		radii.append(radius)
-		mobility.append(weight)
-		# Only earlier bodies in the nine neighbouring cells can form a pair.
+		points[i] = p
+		radii[i] = radius
+		mobility[i] = weight
+		if elevated:
+			heights[i] = INF
+		# Only visit earlier cells that the widest possible pair can reach.
+		# Keep the old y/x and reverse insertion order. The spare pixel is a
+		# conservative guard at the far ends of the world (float32 positions).
 		var cell := Vector2i((p / CELL).floor())
-		for y in range(cell.y - 1, cell.y + 2):
-			for x in range(cell.x - 1, cell.x + 2):
+		var local := p - Vector2(cell) * CELL
+		var reach := radius + widest + 1.0
+		widest = maxf(widest, radii[i])
+		var first_x := cell.x - int(local.x <= reach)
+		var end_x := cell.x + 1 + int(local.x >= CELL - reach)
+		for y in range(cell.y - int(local.y <= reach), cell.y + 1 + int(local.y >= CELL - reach)):
+			for x in range(first_x, end_x):
 				var j: int = heads.get(Vector2i(x, y), -1)
 				while j >= 0:
 					var span := radius + radii[j]
 					if weight + mobility[j] > 0.0 and p.distance_squared_to(points[j]) < span * span:
-						if (not elevated or field.ground_contact_between(p, points[j], 18.0)) and body.clear_path(bodies[j].global_position):
+						if elevated:
+							# Every pair shares the same pre-projection feet. Numeric
+							# indices stay valid until all pairs have been collected.
+							if heights[i] == INF:
+								heights[i] = field.surface_height_px(p)
+							if heights[j] == INF:
+								heights[j] = field.surface_height_px(points[j])
+							if not (absf(heights[i] - heights[j]) <= TOLERANCE or \
+									field.ground_contact_between(p, points[j], TOLERANCE)):
+								j = previous[j]
+								continue
+						if body.clear_path(bodies[j].global_position):
 							pairs.append(i)
 							pairs.append(j)
 					j = previous[j]
-		previous.append(heads.get(cell, -1))
+		previous[i] = heads.get(cell, -1)
 		heads[cell] = i
 	# The arena boss keeps its own walk and dash. Summons step out of its
 	# footprint, but cannot shove it off a telegraphed attack.
@@ -58,10 +97,10 @@ func solve(field, delta: float) -> void:
 		for i in bodies.size():
 			if mobility[i] > 0.0 and points[i].distance_to(boss.position) < radii[i] + radius and bodies[i].clear_path(boss.global_position):
 				pairs.append(i)
-				pairs.append(points.size())
-		points.append(boss.position)
-		radii.append(radius)
-		mobility.append(0.0)
+				pairs.append(bodies.size())
+		points[bodies.size()] = boss.position
+		radii[bodies.size()] = radius
+		mobility[bodies.size()] = 0.0
 	if pairs.is_empty():
 		return
 	_project(points, radii, mobility, pairs)
@@ -83,8 +122,12 @@ func solve(field, delta: float) -> void:
 			to = field.independent_field.stop_enemy_motion(entries[i], p, to)
 		if check_map and not field.lab_can_walk(to):
 			continue
-		if elevated and not field.ground_contact_between(p, to, 18.0):
-			continue
+		if elevated:
+			if heights[i] == INF:
+				heights[i] = field.surface_height_px(p)
+			var floor_to: float = field.surface_height_px(to)
+			if not (absf(heights[i] - floor_to) <= TOLERANCE or field.ground_contact_between(p, to, TOLERANCE)):
+				continue
 		if not p.is_equal_approx(to):
 			body.move_and_collide(to - p)
 

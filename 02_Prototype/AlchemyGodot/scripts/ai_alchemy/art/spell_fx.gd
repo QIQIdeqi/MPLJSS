@@ -36,6 +36,7 @@ const MINT := Color("#97ffd1")
 
 
 class Mark:
+	const EMPTY_STATE := {}
 	var name: String
 	var style: ART.Style
 	var status: String
@@ -48,7 +49,7 @@ class Mark:
 	var turns: float
 	var phase: float
 	var spread: float
-	var state: Dictionary
+	var state: Dictionary = EMPTY_STATE
 	var generation := -1
 	var actor: Node2D
 	var life := -1
@@ -81,6 +82,8 @@ class Mark:
 var _field: Node2D
 var _world: Node
 var _live: Array[Mark] = []
+var _idle: Array[Mark] = []
+var _styles: Dictionary[int, ART.Style] = {}
 var _contacts := 0
 var _issued := 0
 var _decorations := 0
@@ -111,6 +114,8 @@ func refresh_quality() -> void:
 
 func clear() -> void:
 	_live.clear()
+	_idle.clear()
+	_styles.clear()
 	_issued = 0
 	_decorations = 0
 	_contacts = 0
@@ -125,6 +130,31 @@ func _exit_tree() -> void:
 
 func active_count() -> int:
 	return _live.size()
+
+
+func _recycle(index: int) -> void:
+	# A projectile's state may still be in its grace interval. Drop our
+	# reference without clearing that shared dictionary or touching its ID.
+	var m := _live[index]
+	_live.remove_at(index)
+	m.state = Mark.EMPTY_STATE
+	m.actor = null
+	m.generation = -1
+	m.life = -1
+	m.follows = false
+	m.time = 0.0
+	m.path.clear()
+	m.style = null
+	_idle.append(m)
+
+
+func _style(spec: Dictionary) -> ART.Style:
+	var key := ART.Style.key_for(spec)
+	if not _styles.has(key):
+		if _styles.size() >= ART.LIMIT:
+			_styles.clear()
+		_styles[key] = ART.Style.new(spec)
+	return _styles[key]
 
 
 static func bounded(value: Variant, fallback: float, low: float, high: float) -> float:
@@ -156,10 +186,10 @@ func emit_event(spec: Dictionary, event: String, from: Vector2, to: Vector2,
 		var disposable := _live.find_custom(func(x: Mark) -> bool: return x.name in DECORATIONS)
 		if disposable < 0 or event in DECORATIONS:
 			return
-		_live.remove_at(disposable)
-	var m := Mark.new()
+		_recycle(disposable)
+	var m: Mark = _idle.pop_back() if not _idle.is_empty() else Mark.new()
 	m.name = event
-	m.style = ART.Style.new(spec)
+	m.style = _style(spec)
 	m.status = spec.status if event == "status" else ""
 	m.source = from
 	m.goal = to
@@ -198,11 +228,11 @@ func advance(delta: float) -> void:
 		var m := _live[i]
 		m.time += delta
 		if not m.alive():
-			_live.remove_at(i)
+			_recycle(i)
 			continue
 		var at := m.target()
 		if not at.is_finite():
-			_live.remove_at(i)
+			_recycle(i)
 			continue
 		if not m.path.is_empty() and at.distance_squared_to(m.path[-1]) > 16.0:
 			m.path.append(at)

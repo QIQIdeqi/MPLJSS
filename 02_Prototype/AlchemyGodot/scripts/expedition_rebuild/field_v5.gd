@@ -47,6 +47,10 @@ var seen_bosses: Dictionary = {}
 var active_key := Vector2i.ZERO
 var _chunk_space := {}
 var _elevated_keys := {}
+# Multiple contacts share the same feet or spell centre. Only cache exact
+# coordinates while advancing one physics step over the mounted terrain.
+var _contact_heights: Dictionary[Vector2, float] = {}
+var _sampling_contacts := false
 var _chunk_physics := {}
 var _gorge_bodies: Dictionary = {}
 var _gorge_rids: Array[RID] = []
@@ -242,8 +246,15 @@ func chunk_at(at: Vector2) -> Vector2i:
 func surface_height_px(at: Vector2) -> float:
 	if not at.is_finite() or not arena_gate.is_empty():
 		return 0.0
+	if _sampling_contacts:
+		var cached: float = _contact_heights.get(at, INF)
+		if cached != INF:
+			return cached
 	var key := chunk_at(at)
-	return SURFACE_V5.sample_grid(chunks[key].grid,at) if _elevated_keys.has(key) else 0.0
+	var height := SURFACE_V5.sample_grid(chunks[key].grid,at) if _elevated_keys.has(key) else 0.0
+	if _sampling_contacts:
+		_contact_heights[at] = height
+	return height
 
 
 func has_elevated_surface() -> bool:
@@ -298,6 +309,7 @@ func _load_chunk(key: Vector2i, generated: Dictionary = {}, prepared: ChunkJob =
 		return {}
 	var grid = V5_SPACE.new()
 	grid.setup(chunk)
+	_contact_heights.clear()
 	chunks[key] = chunk
 	_chunk_space[key] = grid
 	if not chunk.grid.get("height_px",PackedFloat32Array()).is_empty():
@@ -357,6 +369,7 @@ func _retire_chunk(key: Vector2i) -> void:
 	_chunk_nav.erase(key)
 	_chunk_space.erase(key)
 	_elevated_keys.erase(key)
+	_contact_heights.clear()
 	chunks.erase(key)
 	boss_gates.erase(key)
 
@@ -901,7 +914,10 @@ func _physics_process(delta: float) -> void:
 		if not _arena_outdoor_suspended or not _terrain_jobs.is_empty() or not _route_jobs.is_empty() or not _prepared_chunks.is_empty():
 			_stream_requested = true
 			_stream.call_deferred()
+	_sampling_contacts = has_elevated_surface()
 	super._physics_process(delta)
+	_sampling_contacts = false
+	_contact_heights.clear()
 	if route_flow_enabled and startup_complete:
 		route_cue = route_hints.tick(self, delta)
 
@@ -1012,20 +1028,7 @@ func _walk_box_open(a: Vector2, b: Vector2, radius: float) -> bool:
 	if key != chunk_at(hi):
 		return false
 	var space: V5_SPACE = _chunk_space.get(key)
-	if space == null:
-		return false
-	var first := space.point_cell(lo)
-	var last := space.point_cell(hi)
-	var width := space.dims.x
-	if first.x < 0 or first.y < 0 or last.x >= width or last.y >= space.dims.y:
-		return false
-	var cells := space.cells
-	for y in range(first.y, last.y + 1):
-		var base := y * width
-		for x in range(first.x, last.x + 1):
-			if cells[base + x] == 0:
-				return false
-	return true
+	return space != null and space.box_open(lo, hi)
 
 
 func lab_can_walk(p: Vector2, radius: float=0.0) -> bool:
@@ -1134,19 +1137,18 @@ func _terrain_enemy_goal(entry: Dictionary, target: Vector2) -> Vector2:
 		entry.wilds_route = route
 
 	var waypoint: Vector2 = target if route.direct else route.waypoint
-	# Between re-plans a *local* safety sample stays current. Chasing an open
-	# target still steers towards its current position at the normal tick rate.
 	var distance_sq := from.distance_squared_to(waypoint)
+	# A scheduled re-plan that returns a new direct or detour target never
+	# consumes the old waypoint. Probe the old step only when it can matter.
+	var due := _nav_budget > 0 and _nav_tick >= int(route.next)
+	var checked := false
 	var got_step := false
-	if waypoint.is_finite() and distance_sq > WALK_SAMPLE * WALK_SAMPLE:
-		# A short clip advances by >1px iff its first sample clears. If any
-		# later sample fails the old clip already returned at least this step.
-		var tip := from.move_toward(waypoint, ROUTE_STEP)
-		var steps := maxi(1, ceili(from.distance_to(tip) / WALK_SAMPLE))
-		got_step = lab_can_walk(from.lerp(tip, 1.0 / steps), foot_radius)
-	var waypoint_consumed := not got_step and distance_sq <= 16.0 ** 2
-	var crowded := enemies.size() > ROUTES_PER_TICK * ROUTE_REFRESH_MIN
-	if _nav_budget > 0 and (_nav_tick >= int(route.next) or (not crowded and waypoint_consumed and _nav_tick >= int(route.last) + 3)):
+	if not due and _nav_budget > 0 and distance_sq <= 16.0 ** 2 \
+			and enemies.size() <= ROUTES_PER_TICK * ROUTE_REFRESH_MIN and _nav_tick >= int(route.last) + 3:
+		checked = true
+		got_step = _route_step_open(from, waypoint, distance_sq, foot_radius)
+		due = not got_step
+	if due:
 		_nav_budget -= 1
 		route.last = _nav_tick
 		# In very dense waves, space repeat requests farther than a full
@@ -1173,9 +1175,27 @@ func _terrain_enemy_goal(entry: Dictionary, target: Vector2) -> Vector2:
 		else:
 			route.waypoint = Vector2.INF
 
-	if got_step and waypoint.is_finite():
+	# A deferred or unavailable detour falls through to exactly the same
+	# first-step test as a tick between re-plans.
+	if got_step or (not checked and _route_step_open(from, waypoint, distance_sq, foot_radius)):
 		return waypoint
 	return _route_short_step(from, target, foot_radius)
+
+
+func _route_step_open(from: Vector2, waypoint: Vector2, distance_sq: float, radius: float) -> bool:
+	if not waypoint.is_finite() or distance_sq <= WALK_SAMPLE * WALK_SAMPLE:
+		return false
+	var tip := from.move_toward(waypoint, ROUTE_STEP)
+	var steps := maxi(1, ceili(from.distance_to(tip) / WALK_SAMPLE))
+	# Probe the exact same first point. An interior box entirely in this
+	# open grid is sufficient. Use the full seam/foot test otherwise.
+	var p := from.lerp(tip, 1.0 / steps)
+	if arena_gate.is_empty() and radius > 0.01:
+		var space: V5_SPACE = _chunk_space.get(chunk_at(p))
+		var pad := Vector2.ONE * radius
+		if space != null and space.box_open(p - pad, p + pad):
+			return true
+	return lab_can_walk(p, radius)
 
 
 func _route_short_step(from: Vector2, to: Vector2, radius: float) -> Vector2:

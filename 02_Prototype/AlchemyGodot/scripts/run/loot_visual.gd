@@ -7,6 +7,9 @@ const AURA_GRADES := {"common":0, "fine":1, "epic":2, "legendary":3}
 const COMMON := 0
 const SIZE := 64
 static var textures := {}
+# Only five combinations in the catalog (four grades plus neutral pickups).
+# Compose each icon on its own copy so a new drop never paints an old one.
+static var _auras: Dictionary = {}
 
 static func tier(material_id: String) -> int:
 	# Event finales and reward flight timing use the original drop tiers.
@@ -16,23 +19,28 @@ static func color(material_id: String) -> Color:
 	return MATERIALS.QUALITY_COLORS.get(MATERIALS.quality_of(material_id), NEUTRAL_AURA)
 
 static func material_sprite(material_id: String, core: Color) -> Texture2D:
+	if textures.has(material_id):
+		return textures[material_id]
 	var quality := MATERIALS.quality_of(material_id)
 	return _baked(material_id, AURA_GRADES.get(quality, COMMON), core, ALCHEMY_ART.ingredient(material_id), 25, Image.INTERPOLATE_NEAREST)
 
 static func pickup_sprite(kind: int, icon: Texture2D) -> Texture2D:
 	return _baked("pickup_%d" % kind, COMMON, Color.WHITE, icon, 29)
 
-static func _baked(key: String, grade: int, core: Color, icon: Texture2D, icon_size := 25, interpolation := Image.INTERPOLATE_BILINEAR) -> Texture2D:
-	if textures.has(key):
-		return textures[key]
-	var aura := color(key)
+static func _aura(grade: int, aura: Color) -> Image:
+	var variant := [grade, aura]
+	if _auras.has(variant):
+		return _auras[variant]
 	var result := Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
 	result.fill(Color.TRANSPARENT)
 	var middle := Vector2(SIZE / 2.0 - 0.5, SIZE / 2.0 - 0.5)
-	for y in SIZE:
-		for x in SIZE:
+	var radius := 27.0 + grade * 1.5
+	# All beams are symmetric about x. Common items have no upper beacon,
+	# so their top and bottom halves also share exact pixel values.
+	var rows := SIZE / 2 if grade == COMMON else SIZE
+	for y in rows:
+		for x in SIZE / 2:
 			var relative := Vector2(x, y) - middle
-			var radius := 27.0 + grade * 1.5
 			var spread := maxf(0.0, 1.0 - relative.length() / radius)
 			var beacon := 0.0
 			if grade > COMMON and relative.y < -5 and absf(relative.x) <= 2.8:
@@ -40,7 +48,20 @@ static func _baked(key: String, grade: int, core: Color, icon: Texture2D, icon_s
 					1.0 - smoothstep(13.0, 32.0, -relative.y)) * (0.28 + 0.08 * grade)
 			var alpha := maxf(pow(spread, 1.55) * (0.68 + grade * 0.07), beacon)
 			if alpha > 0.014:
-				result.set_pixel(x, y, Color(aura, alpha))
+				var ink := Color(aura, alpha)
+				result.set_pixel(x, y, ink)
+				result.set_pixel(SIZE - 1 - x, y, ink)
+				if grade == COMMON:
+					result.set_pixel(x, SIZE - 1 - y, ink)
+					result.set_pixel(SIZE - 1 - x, SIZE - 1 - y, ink)
+	_auras[variant] = result
+	return result
+
+
+static func _baked(key: String, grade: int, core: Color, icon: Texture2D, icon_size := 25, interpolation := Image.INTERPOLATE_BILINEAR) -> Texture2D:
+	if textures.has(key):
+		return textures[key]
+	var result := _aura(grade, color(key)).duplicate() as Image
 	if icon:
 		var art := icon.get_image().duplicate() as Image
 		art.convert(Image.FORMAT_RGBA8)
@@ -52,6 +73,7 @@ static func _baked(key: String, grade: int, core: Color, icon: Texture2D, icon_s
 				interpolation)
 			result.blend_rect(art, Rect2i(Vector2i.ZERO, art.get_size()), (Vector2i(SIZE, SIZE) - art.get_size()) / 2)
 	else:
+		var middle := Vector2(SIZE / 2.0 - 0.5, SIZE / 2.0 - 0.5)
 		# Compact faceted core when the material has no item portrait yet.
 		for y in range(22, 42):
 			for x in range(22, 42):

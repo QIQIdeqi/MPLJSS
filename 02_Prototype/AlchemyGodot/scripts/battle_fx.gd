@@ -50,10 +50,10 @@ static func portal(parent: Node2D, at: Vector2, size_multiplier := 1.0) -> Node2
 	return _atlas(parent, at, PORTAL, Vector2(76, 106), Vector2i(8, 9), 72,
 		Vector4(-1, 1, 1, 0), 0.80 * size_multiplier, true)
 
-static func burst(parent: Node2D, at: Vector2, tint: Color) -> CPUParticles2D:
+static func burst(parent: Node2D, at: Vector2, tint: Color, done := Callable()) -> CPUParticles2D:
 	var particles := BURST.instantiate() as CPUParticles2D
 	particles.color = tint
-	particles.finished.connect(particles.queue_free)
+	particles.finished.connect(done.bind(particles) if done.is_valid() else particles.queue_free)
 	_fx_parent(parent).add_child(particles)
 	particles.global_position = at
 	particles.emitting = true

@@ -21,6 +21,9 @@ var seconds := 20.0
 var warmup := 5.0
 var results := []
 var expected_count := -1
+const PRESSURE := preload("res://scripts/world_events/pressure.gd")
+var first_wave_size := 0
+var second_wave_size := 0
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -41,7 +44,7 @@ func run() -> void:
 	if DisplayServer.get_name() == "headless" or not OS.get_cmdline_user_args().has("--migration-test") \
 			or (preset != "all" and not preset in TIERS) or seconds < 1 or warmup < 1 \
 			or not suite in ["all", "combat", "stream"] or rounds not in [1, 2, 3] \
-			or seconds + warmup > 75 or "--fixed-fps" in OS.get_cmdline_args():
+			or seconds + warmup > 75 or Engine.physics_ticks_per_second != 60 or "--fixed-fps" in OS.get_cmdline_args():
 		printerr("Requires rendering, --migration-test, preset all/low/medium/high suite all/combat/stream, 1..3 rounds and 1..75s incl. warmup; no fixed FPS")
 		quit(2)
 		return
@@ -53,6 +56,7 @@ func run() -> void:
 	for impl in ["llvmpipe","lavapipe","swiftshader","microsoft basic","software","warp","virtualbox"]:
 		software = software or adapter.to_lower().contains(impl)
 	var report := {
+		"physics_hz":Engine.physics_ticks_per_second, "audio":AudioServer.get_driver_name(),
 		"godot":Engine.get_version_info().string, "os":OS.get_name()+" "+OS.get_version(),
 		"cpu":OS.get_processor_name(), "threads":OS.get_processor_count(),
 		"ram_bytes":OS.get_memory_info().get("physical",-1),
@@ -143,6 +147,7 @@ func trial(idx: int, stream: bool) -> bool:
 	mounted = false
 	measuring = false
 	seed(SEED)
+	root.get_node("RunConfig").entry_id = "graphics-%d-%s" % [SEED,"stream" if stream else "combat"]
 	field = load(LEVEL).instantiate()
 	field.field_seed = SEED
 	field._seed_prepared = true
@@ -192,8 +197,20 @@ func trial(idx: int, stream: bool) -> bool:
 	field.player.position = center
 	if not event.interact():
 		return false
+	# V0.2.20 has eight enemies in the first wave at level 10. Keep
+	# the >=16 stress requirement, and check the *real* first wave before
+	# overlaying the full second group for the synthetic density test.
+	first_wave_size = PRESSURE.wave_size(0, event.pressure_budget)
+	second_wave_size = 0
+	print("EVENT first=", event.mobs().size(), " expected=", first_wave_size)
+	if event.waves != 1 or event.mobs().size() != first_wave_size:
+		return false
+	if first_wave_size < 16:
+		second_wave_size = PRESSURE.wave_size(1, event.pressure_budget)
+		if event.spawn_group(center, second_wave_size, "wave", -1, 0.86) != second_wave_size:
+			return false
 	var count: int = event.mobs().size()
-	if count < 16 or (expected_count != -1 and count != expected_count):
+	if count < 16 or count != first_wave_size + second_wave_size or (expected_count != -1 and count != expected_count):
 		return false
 	expected_count = count
 	for mob in event.mobs():
@@ -213,7 +230,20 @@ func sample(idx: int, scenario: String, count: int) -> bool:
 	var draws := PackedFloat64Array()
 	var physics := PackedFloat64Array()
 	var process := PackedFloat64Array()
+	var render_objects := PackedInt32Array()
+	var render_primitives := PackedInt32Array()
+	var render_vram := PackedInt64Array()
+	var static_memory := PackedInt64Array()
+	var nodes := PackedInt32Array()
+	var objects := PackedInt32Array()
+	var physics_ticks := PackedInt32Array()
+	var texture_memory := PackedInt64Array()
+	var buffer_memory := PackedInt64Array()
+	var hero_x := PackedFloat32Array()
+	var hero_y := PackedFloat32Array()
+	var priming_ms := PackedFloat64Array()
 	var start := Time.get_ticks_usec()
+	var priming_stamp := start
 	var previous := 0
 	var first_tick := 0
 	var warm_frames := 0
@@ -230,6 +260,8 @@ func sample(idx: int, scenario: String, count: int) -> bool:
 			return false
 		if previous == 0:
 			warm_frames += 1
+			priming_ms.append((now - priming_stamp) * 0.001)
+			priming_stamp = now
 			# Slow software drivers may spend the whole warm-up compiling one frame.
 			if now - start < warmup * 1e6 or warm_frames < 5 or ticks < 15:
 				continue
@@ -243,6 +275,17 @@ func sample(idx: int, scenario: String, count: int) -> bool:
 		draws.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		physics.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000)
 		process.append(Performance.get_monitor(Performance.TIME_PROCESS)*1000)
+		render_objects.append(int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)))
+		render_primitives.append(int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
+		render_vram.append(int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)))
+		static_memory.append(int(Performance.get_monitor(Performance.MEMORY_STATIC)))
+		nodes.append(get_node_count())
+		objects.append(int(Performance.get_monitor(Performance.OBJECT_COUNT)))
+		physics_ticks.append(ticks - first_tick)
+		texture_memory.append(int(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED)))
+		buffer_memory.append(int(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED)))
+		hero_x.append(field.player.position.x)
+		hero_y.append(field.player.position.y)
 		if is_stream:
 			if mount_frame == -1 and field._chunk_art.has(STREAM_KEY):
 				mount_frame = frames.size()
@@ -257,14 +300,26 @@ func sample(idx: int, scenario: String, count: int) -> bool:
 			break
 	measuring = false
 	field.set_physics_process(false)
+	# Fixed-step simulations cannot be compared as wall-clock throughput.
+	# This also catches an unexpectedly fast simulation after engine argument parsing.
+	var simulated := (ticks - first_tick) / float(Engine.physics_ticks_per_second)
+	if simulated > (previous - start) * 1e-6 + 0.25:
+		printerr("Physics ahead of wall clock")
+		return false
 	if ticks == first_tick or distribution(draws).mean <= 0 or QUALITY.current().tier != idx:
 		return false
 	var view: Viewport = rig.get_viewport()
+	var raw := {"frame_ms":frames.duplicate(),"calls":draws.duplicate(),"objects":objects,
+		"primitives":render_primitives,"render_objects":render_objects,"video_bytes":render_vram,
+		"nodes":nodes,"static_bytes":static_memory,"ticks":physics_ticks,
+		"texture_bytes":texture_memory,"buffer_bytes":buffer_memory,"warmup_ms":priming_ms,
+		"hero_x":hero_x,"hero_y":hero_y,
+		"physics_monitor_ms":physics.duplicate(),"process_monitor_ms":process.duplicate()}
 	var stats := distribution(frames)
 	frames.sort()
 	var tail := frames.slice(frames.size()-ceili(frames.size()*0.01))
 	var row := {
-		"warmup_frames":warm_frames,
+		"warmup_frames":warm_frames, "warmup_ticks":first_tick,
 		"round":round_id, "preset":TIERS[idx],"profile":QUALITY.current().duplicate(),"scenario":scenario,
 		"enemies":count,"anchor":str(center),"physics_ticks":ticks-first_tick,
 		"target_resolution":DisplayServer.window_get_size() == Vector2i(1280,720) and view.get_visible_rect().size == Vector2(1280,720),
@@ -278,7 +333,15 @@ func sample(idx: int, scenario: String, count: int) -> bool:
 	if is_stream:
 		row["stream"] = {"target":str(STREAM_KEY), "speed_px_s":STREAM_SPEED, "ground_frame":mount_frame,
 			"cross_frame":cross_frame, "art_complete":mounted, "max_ms":frames[-1]}
+	if scenario == "dense_waves":
+		row["waves"] = {"first":first_wave_size, "overlap_fixture":second_wave_size}
+	row["over_16_67"] = 0
+	row["over_33_3"] = 0
+	for dt in frames:
+		row.over_16_67 += int(dt > 16.67)
+		row.over_33_3 += int(dt > 33.3)
 	print("SAMPLE ",row)
+	row["raw"] = raw
 	results.append(row)
 	return true
 
