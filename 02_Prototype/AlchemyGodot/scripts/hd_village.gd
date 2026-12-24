@@ -611,7 +611,7 @@ func update_view(delta: float) -> void:
 	# overview, zoom preference, bridge transition and story angles stay intact.
 	var deck_range := V2_GAMEPLAY.xz(at - scenery.riverside.LOOKOUT) * Vector2(0.83,1.50)
 	var outlook := 1.0 - smoothstep(0.47,1.57,deck_range.length()) if street_view else 0.0
-	goal += Vector3(-0.23,0.07,-0.65) * outlook
+	goal += Vector3(-1.15,0.06,1.35) * outlook
 	var cottage_goal := mapping.world_at(cottage_state.CAMERA_CENTER)
 	cottage_goal += Vector3(0, 0.65 if street_view else 0.42, -0.24)
 	goal = goal.lerp(cottage_goal, 0.85 * cottage_state.interior_t)
@@ -620,7 +620,7 @@ func update_view(delta: float) -> void:
 	var desired_offset := STREET_OFFSET + Vector3(0, 0.58, 0.30) * bridge_framing if street_view else OVERVIEW_OFFSET
 	# Aim past the trellis at the near zoom limit.
 	var sidestep := lerpf(0.16, -1.22, maxf(world_zoom.amount, 0.0))
-	desired_offset += Vector3(sidestep,0.63,-0.12) * outlook
+	desired_offset = desired_offset.lerp(Vector3(4.5+sidestep,4.05,-2.35),outlook)
 	# Cutaway can use the same saved zoom, but within a narrower movement range
 	# so the roof/furniture relationship stays legible at the doorway.
 	desired_offset = pose_with_world_zoom(desired_offset, lerpf(1.0, 0.35, float(cottage_state.interior_t)))

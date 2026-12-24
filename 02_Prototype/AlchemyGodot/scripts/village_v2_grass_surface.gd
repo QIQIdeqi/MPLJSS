@@ -4,6 +4,7 @@ extends RefCounted
 # structures laid over them take precedence when sampling a blade root.
 const BIN_SIZE := 2.0
 var bounds := Rect2()
+var grade: Array
 var banks: Array[PackedVector2Array] = []
 var exclusions: Dictionary = {}
 var shelter: Dictionary = {}
@@ -13,6 +14,7 @@ var stone: Array[PackedVector2Array] = []
 var well_paving := PackedVector2Array()
 
 func setup(full: Node3D) -> void:
+	grade = full.layout.get("height_bands",[])
 	var pier := full.get_node("FishingHut/Landing")
 	var pier_step := full.get_node("FishingHut/ShoreStep")
 	for node in full.find_children("*", "Node3D", true, false):
@@ -29,7 +31,7 @@ func setup(full: Node3D) -> void:
 			index_polygon(shelter, rim)
 		if node.has_meta(&"ground_outline_xz"):
 			var outline: PackedVector2Array = node.get_meta(&"ground_outline_xz")
-			if node.name == &"NorthBank" or node.name == &"SouthBank":
+			if node.has_meta("high_gate_meadow") or node.name == &"NorthBank" or node.name == &"SouthBank":
 				banks.append(outline)
 				var area := Rect2(outline[0], Vector2.ZERO)
 				for point in outline:
@@ -109,7 +111,7 @@ func puddle_ground_height(point: Vector2) -> float:
 	for road in roads:
 		if Geometry2D.is_point_in_polygon(point, road.outline):
 			# The well's shallow paving lies immediately above the packed road.
-			return 0.022 if Geometry2D.is_point_in_polygon(point, well_paving) else road.y
+			return ground_y(point.y)+.031 if not grade.is_empty() else 0.022 if Geometry2D.is_point_in_polygon(point, well_paving) else road.y
 	return height_at(point)
 
 func height_at(point: Vector2) -> float:
@@ -120,5 +122,11 @@ func height_at(point: Vector2) -> float:
 				return NAN
 	for bank in banks:
 		if Geometry2D.is_point_in_polygon(point, bank):
-			return 0.0
+			return ground_y(point.y)
 	return NAN
+
+func ground_y(z: float) -> float:
+	for i in range(1,grade.size()):
+		var a: Array=grade[i-1];var b:Array=grade[i]
+		if z<=b[0]:return lerpf(a[1],b[1],clampf(inverse_lerp(a[0],b[0],z),0,1))
+	return float(grade[-1][1]) if not grade.is_empty() else 0.0

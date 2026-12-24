@@ -2,7 +2,7 @@ extends "res://scripts/village_v2_geometry.gd"
 
 ## Playable village scenery, in the same world coordinates as the art reference.
 ## The field owns the player, camera, weather, and all gameplay state.
-const FULL_LAYOUT := preload("res://scripts/village_v2_full_layout.gd")
+const FULL_LAYOUT := preload("res://scripts/hd2d/village/high_gate_full.gd")
 const SCENERY_PROJECTION := preload("res://scripts/projected_scenery/world_projection.gd")
 const GROUND_SNOW := preload("res://shaders/village_v2_ground_snow.gdshader")
 const VOXEL_VILLAGE := preload("res://scripts/hd2d/village/scenery.gd")
@@ -26,40 +26,16 @@ func build() -> void:
 	full_layout.name = "FullVillage"
 	add_child(full_layout)
 	full_layout.build(self)
-	# Restore the documented game position before sampling any footprints.
-	# The independent V2 calibration scene still uses the image anchor.
-	full_layout.get_node("SWCornerHouse").position = preload("res://scripts/village_v2_gameplay_runtime.gd").SOUTHWEST_DOOR
-	preload("res://scripts/village_v2_alchemy_garden.gd").build(full_layout)
-	_place_fishing_bank_rocks()
 	riverside.build(full_layout)
-	# This is the one enterable house. The live doorway and interior control
-	# movement here, including the short walk behind the front wall.
 	var cottage_footprint := full_layout.get_node("Alchemy/Footprint") as StaticBody3D
 	cottage_footprint.collision_layer = 0
 	cottage_footprint.collision_mask = 0
-	# Stack deliveries against the storage walls and keep the smith's open
-	# working front and the path to the gate clear.
-	_yard_prop("Granary", "Crates", Vector3(-1.44, 0, 0.19), 0.42, -22.0)
-	_yard_prop("Granary", "Barrel", Vector3(-1.64, 0, -0.13), 0.34, 0.0)
-	_yard_prop("Smithy", "Barrel", Vector3(-1.20, 0, -0.48), 0.39, 0.0)
-	_yard_prop("EastHouse", "Bench", Vector3(-0.85, 0, -0.13), 0.40, -25.0)
+	_yard_prop("Granary","Crates",Vector3(-1.44,0,.19),.42,-22)
+	_yard_prop("Granary","Barrel",Vector3(-1.64,0,-.13),.34,0)
+	_yard_prop("Smithy","Barrel",Vector3(-1.20,0,-.48),.39,0)
+	_yard_prop("EastHouse","Bench",Vector3(-.85,0,-.13),.40,-25)
 
 
-func _place_fishing_bank_rocks() -> void:
-	var shore := Node3D.new()
-	shore.name = "FishingBankRocks"
-	full_layout.add_child(shore)
-	var stone_art := preload("res://art/village_hd/BankRocks.png")
-	var clusters := [Vector2(-6.92, 0.35), Vector2(-6.63, 0.33), Vector2(-6.38, 0.28),
-		Vector2(-5.87, 0.32), Vector2(-5.52, 0.40), Vector2(-5.18, 0.31),
-		Vector2(-4.82, 0.40), Vector2(-4.51, 0.29), Vector2(-4.22, 0.36),
-		Vector2(-1.63, 0.33), Vector2(-1.32, 0.38), Vector2(-0.94, 0.27)]
-	for i in clusters.size():
-		var at: Vector2 = clusters[i]
-		var foot := Vector3(at.x, -0.17, full_layout.north_bank_z(at.x) + 0.13)
-		var rock := _make_sprite_128(shore, "BankStones%d" % (i + 1), stone_art, foot, true)
-		rock.scale = Vector3(1.36, 0.78, 1.0) * at.y / (416.0 * rock.pixel_size)
-		rock.flip_h = i % 3 == 1
 
 
 func _yard_prop(yard: String, kind: String, at: Vector3, height: float, yaw: float) -> void:
@@ -79,6 +55,7 @@ func build_native_landmark(group: Node3D, row: Dictionary) -> bool:
 		return false
 	var mill := preload("res://scripts/village_v2_watermill.gd").new()
 	mill.name = "WatermillFacets"
+	group.rotation_degrees.y=float(row.get("yaw",0))
 	group.add_child(mill)
 	mill.build_mill(full_layout, float(row.height))
 	full_layout.landmark_facets.append(mill)

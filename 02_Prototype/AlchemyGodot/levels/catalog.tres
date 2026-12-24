@@ -36,7 +36,7 @@ display_name = "格雷弗德村庄"
 kind = 0
 scene_path = "res://scenes/levels/village_greyford.tscn"
 description = "局外准备与炼金工坊。"
-spawn_position = Vector2(643, 384)
+spawn_position = Vector2(251.58, 1612.35)
 
 [sub_resource type="Resource" id="Normal0"]
 script = ExtResource("entry")

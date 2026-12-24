@@ -43,7 +43,7 @@ chapters = Array[Dictionary]([{
 },
 "uid": "c01_teaching_materials"
 }],
-"description": "从东侧雾门出发，去近郊补齐草药",
+"description": "从井北高台的雾门出发，去近郊补齐草药",
 "id": "town_c01_gate",
 "target_id": "gate",
 "title": "近郊采药",
@@ -57,7 +57,7 @@ chapters = Array[Dictionary]([{
 "kind": "start_avg",
 "uid": "V03_talk"
 }],
-"description": "向东路队长报告",
+"description": "向雾门旁岗亭的队长报告",
 "id": "V03",
 "target_id": "npc_captain",
 "title": "向队长报告",
@@ -83,7 +83,7 @@ chapters = Array[Dictionary]([{
 "id": "town_c02_gate",
 "title": "一夜未归",
 "target_id": "gate",
-"description": "从东侧雾门走巡逻小路，寻找队长和调查小队。",
+"description": "从井北高台的雾门走巡逻小路，寻找队长和调查小队。",
 "when": {"kind":"fact", "id":"c02_cleared"},
 "actions": []
 }, {
@@ -123,8 +123,8 @@ avgs = Array[Dictionary]([{
 "id": "V02",
 "lines": ["您见过妈妈吗？", "没见着人……倒是村东几户还在等你们原先配好的药。", "药柜里还缺一味近郊草药。我先去采回来，再等她消息。"],
 "npc_id": "npc_villager_01",
-"position": Vector2(1561.89, 761.62),
-"repeat_hint": "雾门就在东边，路上当心。",
+"position": Vector2(1256.44, 529.02),
+"repeat_hint": "从井边的石阶上去，青雾门就在高台上。准备好了再走。",
 "speakers": ["莉莉塔", "村民", "莉莉塔"]
 }],
 "title": "药柜里缺了一味草"
@@ -139,7 +139,7 @@ avgs = Array[Dictionary]([{
 "id": "V03",
 "lines": ["近郊路上出现怪物了，以前从来没有。", "路线说清楚。留人守村，我带队亲自去查。", "（暗想）危险的事，还是交给穿盔甲的人吧。"],
 "npc_id": "npc_captain",
-"position": Vector2(1862.96, 349.51),
+"position": Vector2(1584.91, -223.43),
 "repeat_hint": "路线已经记下了，我这就带队去查。",
 "speakers": ["莉莉塔", "队长", "莉莉塔"]
 }],
@@ -202,7 +202,7 @@ npcs = Array[Dictionary]([{
 "id": "npc_villager_01",
 "interaction_button_ids": [],
 "name": "村民",
-"position": Vector2(1561.89, 761.62)
+"position": Vector2(1256.44, 529.02)
 }, {
 "appearance": "res://art/village_hd/npcs/npc_raziel_bench.png",
 "area": "interior",
@@ -220,7 +220,7 @@ npcs = Array[Dictionary]([{
 "id": "npc_guard_stay",
 "interaction_button_ids": ["greyford_guard_status"],
 "name": "留守士兵",
-"position": Vector2(2030.96, 357.51)
+"position": Vector2(1689.53, -255.29)
 }])
 interaction_buttons = Array[Dictionary]([{
 "action": {
@@ -236,7 +236,7 @@ interaction_buttons = Array[Dictionary]([{
 }, {
 "requires": ["c01_cleared"],
 "short": "先去报告。",
-"text": "队长就在东路，先去跟他报告。"
+"text": "队长在高台雾门旁的岗亭，先去跟他报告。"
 }, {
 "requires": ["V02"],
 "short": "备齐了再走。",
@@ -244,7 +244,7 @@ interaction_buttons = Array[Dictionary]([{
 }, {
 "requires": [],
 "short": "先问问乡亲。",
-"text": "东边先别去，有事先问村里的乡亲。"
+"text": "高台雾门先别去，有事先问村里的乡亲。"
 }],
 "kind": "notice",
 "text": "队长带队出去还没回，村口我们顶着，别走太远。"

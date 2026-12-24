@@ -83,7 +83,12 @@ func update_coordinates() -> void:
 	# Project into the fixed art reference, independent of the gameplay camera and window.
 	var point := reference_view * foot
 	var image_position := "原图范围外"
-	if point.z < 0.0:
+	if village.village_layout.layout.has("reference_projection"):
+		var spec:Dictionary=village.village_layout.layout.reference_projection
+		var pixel:=Vector2i(roundi(spec.origin[0]+foot.x*spec.pixels_per_meter[0]),roundi(spec.origin[1]+foot.z*spec.pixels_per_meter[1]))
+		image_position="原图 px  %s" % pixel
+		if not Rect2i(Vector2i.ZERO,Vector2i(reference_size)).has_point(pixel):image_position+=" · 图外"
+	elif point.z < 0.0:
 		var pixel := Vector2i((reference_size * 0.5 + Vector2(point.x, -point.y) * (reference_focal_px / -point.z)).round())
 		image_position = "原图 px  %s" % pixel
 		if not Rect2i(Vector2i.ZERO, Vector2i(reference_size)).has_point(pixel):

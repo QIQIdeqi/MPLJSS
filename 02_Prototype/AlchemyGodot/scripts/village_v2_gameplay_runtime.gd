@@ -2,26 +2,27 @@ extends RefCounted
 
 ## The village controller runs in pixels. Register its existing cottage interior
 ## against the Alchemy building so the door, bench, and story triggers stay together.
-const DATA := "res://art/village_v2/full_restoration/layout.json"
+const DATA := "res://art/greyford_high_gate/layout.json"
 const PIXELS_PER_METER := 100.0
 const COTTAGE_ART_ANCHOR := Vector2(327, 230)
 # 灰驿堡 V2 坐标表 distinguishes this playable doorstep from the original
 # illustration anchor (-6.44, 5.96). The latter covers a trough and crop aisle.
 const SOUTHWEST_DOOR := Vector3(-7.74, 0.0, 6.02)
 const COTTAGE := preload("res://scripts/cottage_interior.gd")
-const WALK_HULL := [Vector2(-14,-6), Vector2(14,-6), Vector2(14,2.2),
-	Vector2(9,7.4), Vector2(9,9.1), Vector2(-14,9.1)]
+const WALK_HULL := [Vector2(-17.9,-11.9),Vector2(17.9,-11.9),Vector2(17.9,11.9),Vector2(-17.9,11.9)]
 
 var layout: Dictionary
 var anchors: Dictionary[String, Vector3] = {}
 var floor_triangles: Array[Dictionary] = []
+var floor_cells: Dictionary = {}
+const FLOOR_CELL := 1.8
 var stair_outlines: Array[PackedVector2Array] = []
 
 func _init() -> void:
 	layout = JSON.parse_string(FileAccess.get_file_as_string(DATA))
 	for row: Dictionary in layout.buildings:
 		anchors[row.id] = vec(row.position)
-	anchors["SWCornerHouse"] = SOUTHWEST_DOOR
+
 
 static func vec(p: Array) -> Vector3:
 	return Vector3(p[0], p[1], p[2])
@@ -42,7 +43,7 @@ func floor_plane_at(world: Vector3) -> Plane:
 	var point := xz(world)
 	var highest := -INF
 	var top := Plane(Vector3.UP, 0)
-	for face: Dictionary in floor_triangles:
+	for face: Dictionary in floor_cells.get(Vector2i((point/FLOOR_CELL).floor()),[]):
 		var bounds: Rect2 = face.bounds
 		if not bounds.has_point(point):
 			continue
@@ -71,23 +72,27 @@ func floor_edge_cuts(start: Vector3, finish: Vector3) -> PackedFloat32Array:
 	return fractions
 
 func register_floor(full: Node3D) -> void:
-	var surfaces := PackedStringArray(["NorthBank", "SouthBank", "AlchemyTerrace"])
-	for key in ["stairs", "bridges"]:
-		for row: Dictionary in layout[key]:
-			surfaces.append(row.id)
-	for id in surfaces:
-		var tile := full.get_node(NodePath(id)) as MeshInstance3D
-		if tile.has_meta(&"stair_centerline_xz"):
-			stair_outlines.append(tile.get_meta(&"ground_outline_xz"))
+	for item in full.get_children():
+		if not item is MeshInstance3D or not item.has_meta("high_gate_floor"):
+			continue
+		var tile := item as MeshInstance3D
 		var faces := tile.mesh.get_faces()
-		for i in range(0, faces.size(), 3):
-			add_floor_face(tile.to_global(faces[i]), tile.to_global(faces[i + 1]), tile.to_global(faces[i + 2]))
+		for i in range(0,faces.size(),3):
+			add_floor_face(tile.to_global(faces[i]),tile.to_global(faces[i+1]),tile.to_global(faces[i+2]))
+
 
 func add_floor_face(a: Vector3, b: Vector3, c: Vector3) -> void:
 	var plane := Plane(a, b, c)
 	if absf(plane.normal.y) >= 0.01:
 		var bounds := Rect2(xz(a), Vector2.ZERO).expand(xz(b)).expand(xz(c)).grow(0.0001)
-		floor_triangles.append({"a": xz(a), "b": xz(b), "c": xz(c), "plane": plane, "bounds": bounds})
+		var face:={"a": xz(a), "b": xz(b), "c": xz(c), "plane": plane, "bounds": bounds}
+		floor_triangles.append(face)
+		var lo:=Vector2i((bounds.position/FLOOR_CELL).floor());var hi:=Vector2i((bounds.end/FLOOR_CELL).floor())
+		for j in range(lo.y,hi.y+1):
+			for i in range(lo.x,hi.x+1):
+				var k:=Vector2i(i,j)
+				if not floor_cells.has(k):floor_cells[k]=[]
+				floor_cells[k].append(face)
 
 func world_at(pixel: Vector2) -> Vector3:
 	var point := xz(anchors["Alchemy"]) + (pixel - COTTAGE_ART_ANCHOR) / PIXELS_PER_METER
@@ -111,7 +116,7 @@ func setup_targets(field) -> void:
 
 ## The walkable approach south of the landmark, inside interaction range.
 func fog_gate_return_spawn() -> Vector2:
-	return to_pixel(anchors["Runegate"] + Vector3(0, 0, 0.77))
+	return to_pixel(vec(layout.story["return"]))
 
 func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 	register_floor(full)
@@ -188,73 +193,32 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 		if Geometry2D.is_polygon_clockwise(piece):
 			piece.reverse()
 		polygon(body, "River", map_outline(piece))
-	# Match the actual raised terrace perimeter and leave both stair mouths open.
-	var platform: PackedVector2Array = full.get_node("AlchemyTerrace").get_meta(&"ground_outline_xz")
-	var openings: Array[PackedVector2Array] = []
-	for stair: Dictionary in layout.stairs:
-		var mesh := full.get_node(NodePath(stair.id))
-		var path: PackedVector2Array = mesh.get_meta(&"stair_centerline_xz")
-		var outline: PackedVector2Array = mesh.get_meta(&"ground_outline_xz")
-		var last := path.size()-1
-		var forward := path[last-1].direction_to(path[last]) * 0.20
-		var l := outline[last]
-		var r := outline[last+1]
-		openings.append(PackedVector2Array([l-forward, r-forward, r+forward, l+forward]))
-		for i in range(1,last):
-			wall(body, "StairEdge", outline[i], outline[i+1], 0.034)
-			wall(body, "StairEdge", outline[-i-1], outline[-i-2], 0.034)
-	var room := PackedVector2Array()
-	for p: Vector2 in [Vector2(214,114), Vector2(451,114), Vector2(451,264), Vector2(214,264)]:
-		room.append(xz(world_at(p)))
-	openings.append(room)
-	for i in platform.size():
-		var border: Array[PackedVector2Array] = [PackedVector2Array([platform[i], platform[(i + 1) % platform.size()]])]
-		for opening in openings:
-			var parts: Array[PackedVector2Array] = []
-			for segment in border:
-				parts.append_array(Geometry2D.clip_polyline_with_polygon(segment, opening))
-			border = parts
-		for segment in border:
-			if segment.size() >= 2 and segment[0].distance_to(segment[-1]) > 0.03:
-				wall(body, "TerraceEdge", segment[0], segment[-1], 0.04)
+	for item: Dictionary in layout.walls:
+		var rim: Array = item.points
+		for i in range(1,rim.size()):
+			wall(body,item.id,xz(vec(rim[i-1])),xz(vec(rim[i])),.18)
+
+
 	var well := xz(anchors["Well"])
 	var rim := PackedVector2Array()
 	for i in 12:
 		rim.append(well + Vector2.from_angle(TAU * i / 12.0) * Vector2(0.31, 0.25))
 	polygon(body, "WellRim", map_outline(rim))
 	full.get_node("Well").set_meta(&"grass_exclusion_xz", rim)
-	# Retain the authored doorway and jambs. The V2 west landing now occupies
-	# the southwest corner of the classic rectangular house footprint.
-	var boundary := boundaries.get_node("RoadAndRiverbank") as CollisionPolygon2D
-	var edited := boundary.polygon
-	var original: PackedVector2Array = boundary.get_meta("outdoor_road")
-	var first := 0
-	while first < mini(edited.size(), original.size()) and edited[first] == original[first]:
-		first += 1
-	var tail := 0
-	while tail < mini(edited.size(), original.size()) - first and edited[-tail-1] == original[-tail-1]:
-		tail += 1
+	# Preserve the actual cutaway room walls and open doorway. This room remains
+	# in its native player-pixel frame; the exterior survey is registered to it.
+	var shell := PackedVector2Array([Vector2(COTTAGE.DOOR_LEFT,COTTAGE.EXIT_Y),
+		Vector2(COTTAGE.FOOTPRINT_LEFT,COTTAGE.EXIT_Y),Vector2(COTTAGE.FOOTPRINT_LEFT,129),
+		Vector2(COTTAGE.FOOTPRINT_RIGHT,153),Vector2(COTTAGE.FOOTPRINT_RIGHT,COTTAGE.EXIT_Y),
+		Vector2(COTTAGE.DOOR_RIGHT,COTTAGE.EXIT_Y)])
 	var segments := PackedVector2Array()
-	var west_path: PackedVector2Array = full.get_node("AlchemyWestStair").get_meta(&"stair_centerline_xz")
-	var landing := to_pixel(Vector3(west_path[-1].x,0,west_path[-1].y))
-	var cottage_rim := PackedVector2Array()
-	for i in range(maxi(0, first-1), mini(edited.size(), edited.size()-tail+1)):
-		var point := edited[i]
-		if point.is_equal_approx(Vector2(COTTAGE.FOOTPRINT_LEFT,COTTAGE.EXIT_Y)):
-			cottage_rim.append(Vector2(landing.x+23,point.y))
-			cottage_rim.append(landing+Vector2(23,-24))
-			cottage_rim.append(Vector2(point.x,landing.y-32))
-		else:
-			cottage_rim.append(point)
-	for i in cottage_rim.size()-1:
-		segments.append(cottage_rim[i])
-		segments.append(cottage_rim[i+1])
-	var cottage_wall := CollisionShape2D.new()
-	cottage_wall.name = "CottageWalls"
-	var wall_segments := ConcavePolygonShape2D.new()
-	wall_segments.segments = segments
-	cottage_wall.shape = wall_segments
-	body.add_child(cottage_wall)
+	for i in range(1,shell.size()):
+		segments.append(shell[i-1]); segments.append(shell[i])
+	var cottage_wall := CollisionShape2D.new();cottage_wall.name="CottageWalls"
+	var wall_segments:=ConcavePolygonShape2D.new();wall_segments.segments=segments
+	cottage_wall.shape=wall_segments;body.add_child(cottage_wall)
+
+
 	# Village activities occupy the core of the painted banks; the far terrain
 	# remains scenery. Close the perimeter where both banks still have geometry.
 	var limits := PackedVector2Array(WALK_HULL)
