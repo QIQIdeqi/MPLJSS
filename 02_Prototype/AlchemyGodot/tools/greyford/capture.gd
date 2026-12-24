@@ -49,7 +49,7 @@ func run() -> void:
 		var img=view.get_texture().get_image()
 		if not img or img.is_empty():push_error("Empty graphical framebuffer");quit(3);return
 		img.save_png(out+"/overhead.png");over.queue_free();cam.make_current()
-	for pair in [["bridge",full.vec(full.layout.bridges[0].a).lerp(full.vec(full.layout.bridges[0].b),.5)],["well",full.vec(full.layout.markers["03"])],["portal",full.vec(full.layout.markers["05"])],["garden",full.vec(full.layout.markers["09"])],["apothecary",full.vec(full.layout.markers["02"])],["guard",full.vec(full.layout.markers["04"])],["range",full.vec(full.layout.markers["06"])],["mill",full.vec(full.layout.markers["08"])]]:
+	for pair in [["bridge",full.vec(full.layout.bridges[0].a).lerp(full.vec(full.layout.bridges[0].b),.5)],["well",full.vec(full.layout.markers["03"])],["portal",full.vec(full.layout.markers["05"])],["garden",full.vec(full.layout.markers["09"])],["apothecary",full.vec(full.layout.markers["02"])],["guard",full.vec(full.layout.markers["04"])],["range",full.vec(full.layout.markers["06"])],["mill",full.vec(full.layout.markers["08"])],["mill-bank",full.vec(full.layout.markers["08"])+Vector3(-1.16,0,-.30)]]:
 		village.player.position=village.village_layout.to_pixel(pair[1])
 		rig.update_view(0.)
 		for i in 15:await process_frame

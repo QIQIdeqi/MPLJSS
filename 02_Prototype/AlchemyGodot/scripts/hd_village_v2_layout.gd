@@ -3,7 +3,7 @@ extends "res://scripts/village_v2_geometry.gd"
 ## Playable village scenery, in the same world coordinates as the art reference.
 ## The field owns the player, camera, weather, and all gameplay state.
 const FULL_LAYOUT := preload("res://scripts/hd2d/village/high_gate_full.gd")
-const SCENERY_PROJECTION := preload("res://scripts/projected_scenery/world_projection.gd")
+const SCENERY_PROJECTION := preload("res://scripts/hd2d/village/high_gate_projection.gd")
 const GROUND_SNOW := preload("res://shaders/village_v2_ground_snow.gdshader")
 const VOXEL_VILLAGE := preload("res://scripts/hd2d/village/scenery.gd")
 
