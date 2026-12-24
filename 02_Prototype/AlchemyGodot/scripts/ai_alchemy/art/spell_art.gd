@@ -44,20 +44,29 @@ class Style:
 	var light: Color
 	var accent: Color
 
-	func _init(spec: Dictionary) -> void:
-		family = _index(FAMILIES, spec.get("family"))
+	# Canonical cache key shared by the badges, particles and projectiles.
+	# Re-evaluate the six inputs even for a mutable preview dictionary.
+	static func key_for(spec: Dictionary) -> int:
+		var family_idx := _index(FAMILIES, spec.get("family"))
 		var palette := _index(PALETTES, spec.get("palette"))
 		var crest := _index(MOTIFS, spec.get("motif"))
 		var tail := _index(TRAILS, spec.get("trail"))
 		var form := _index(SHAPES, spec.get("shape"))
 		var value: Variant = spec.get("seed")
+		var variant_seed := 0
 		if (value is int or value is float) and is_finite(value):
-			seed = int(clampf(value, 0.0, 65535.0))
-		motif = MOTIFS[crest]
-		trail = TRAILS[tail]
-		shape = SHAPES[form]
-		die = family | (palette << 2) | (crest << 4)
-		key = die | (tail << 7) | (form << 9) | (seed << 13)
+			variant_seed = int(clampf(value, 0.0, 65535.0))
+		return family_idx | (palette << 2) | (crest << 4) | (tail << 7) | (form << 9) | (variant_seed << 13)
+
+	func _init(spec: Dictionary) -> void:
+		key = key_for(spec)
+		family = key & 3
+		var palette := (key >> 2) & 3
+		motif = MOTIFS[(key >> 4) & 7]
+		trail = TRAILS[(key >> 7) & 3]
+		shape = SHAPES[(key >> 9) & 15]
+		seed = key >> 13
+		die = key & 127
 		var inks: Array = COLORS[family]
 		base = inks[0]
 		shade = inks[1]

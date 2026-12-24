@@ -143,17 +143,7 @@ func _launch() -> void:
 		_: stop()
 
 func _refresh_sweep() -> void:
-	_snapshot.clear()
-	var orbit: bool = plan.cast == "orbit"
-	var radius: float = plan.radius_px + (24.0 if orbit else 0.0)
-	for t: Dictionary in T.area(field,center,radius,T.MAX_POOL):
-		if _swept.has(t.id):
-			continue
-		if orbit and absf(center.distance_to(t.body.position)-plan.radius_px)>24.0:
-			continue
-		_snapshot.append(t)
-		if _snapshot.size()>=s.targets-_swept.size():
-			break
+	T.fill_sweep(_snapshot,field,center,plan.radius_px,plan.cast == "orbit",_swept,s.targets-_swept.size())
 
 func _sweep() -> void:
 	var progress := minf(1.0,elapsed/s.duration)

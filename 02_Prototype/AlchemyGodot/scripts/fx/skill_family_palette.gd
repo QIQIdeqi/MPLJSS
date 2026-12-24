@@ -17,6 +17,83 @@ const RAMPS := {
 static var _attributes: Dictionary = {}
 static var _textures: Dictionary = {}
 
+# Sheets observed on opening casts. The real texture is still selected in
+# texture_for(), including fallback for skills without a family variant.
+const OPENING_SHEETS := {
+	"sk_thunder_salt": ["thunder_salt"],
+	"sk_fire_oil": ["fire_oil", "star_coal"],
+	"sk_magnesium_ribbon": ["star_coal", "star_trace"],
+	"sk_brittle_mark": ["brittle_mark_break"],
+	"sk_cinder_moths": ["star_moth", "star_spark", "star_wick", "star_burn", "recipe_rivet_thud"],
+	"sk_ember_flail": ["star_hammerstone", "star_wick", "star_burn"],
+	"sk_copper_stamp": ["star_spark", "recipe_rivet_thud"],
+	"sk_furnace_lens": ["star_trace"],
+	"sk_roasting_sieve": ["star_coal"],
+	"sk_mist_flask": ["water_vapour", "mist_zone"],
+	"sk_condensing_tube": ["water_jet", "water_crown"],
+	"sk_wind_flask": ["wind_burst"],
+	"sk_return_wind_powder": ["return_wind", "wind_flask"],
+	"sk_gravity_stone": ["gravity_flight", "gravity_zone"],
+	"sk_corrosive_flask": ["acid_zone"],
+	"sk_mithril_drop": ["water_jet", "mithril_impact", "water_crown"],
+	"sk_siphon_tube": ["water_jet"],
+	"sk_mercury_ring": ["mercury_ring", "water_crown", "water_jet"],
+	"sk_crystal_spring": ["stone_fault"],
+	"sk_frost_powder": ["crystal_prism"],
+	"sk_wind_boots": ["wind_boots"],
+	"sk_rift_wedge": ["crystal_ray"],
+	"sk_sandcrystal_die": ["roller_glass", "crystal_sand", "crystal_settling_grit"],
+	"sk_geode_jaws": ["stone_fault"],
+	"sk_iceland_prism": ["crystal_ray", "roller_glass"],
+	"sk_calcite_anvil": ["crystal_cube", "stone_fault"],
+	"sk_crystal_growth": ["crystal_impact", "crystal_splinter", "stone_fault"],
+	"sk_soul_needle": ["aether_filament", "aether_knot"],
+	"sk_spirit_gel": ["aether_dose", "spirit_gel_flight_24f", "spirit_gel_impact_24f"],
+	"sk_renewal_flask": ["renewal_flask"],
+	"sk_shadow_shuttle": ["aether_knot"],
+	"sk_wraith_whale": ["valve_steam", "aether_eruption", "distill_surge"],
+	"sk_pulse_bandage": ["aether_filament"],
+	"sk_tuning_fork": ["aether_filament", "wax_resonance"],
+	"sk_feather_draught": ["feather_draught"],
+}
+
+# Retain speculative resources on the field, never on a worker or a saved
+# object. Once actually used, the existing source-to-family cache owns them.
+var pending := PackedStringArray()
+var ready: Array[Texture2D] = []
+
+
+func request_opening(ids: Array) -> void:
+	var requests := {}
+	for skill: String in ids:
+		var family := attribute_for(skill)
+		if not FOLDERS.has(family):
+			continue
+		var folder := ROOT.path_join(FOLDERS[family])
+		for key in ["cast_glint","contact_spark","contact_burst"]:
+			requests[folder.path_join(key + ".png")] = true
+		for key in OPENING_SHEETS.get(skill, []):
+			requests[folder.path_join(key + ".png")] = true
+	for key in ["aether_dose","aether_shuttle","contact_spark"]:
+		requests[ROOT.path_join("aether").path_join(key + ".png")] = true
+	for path: String in requests:
+		if ResourceLoader.has_cached(path) or pending.has(path):
+			continue
+		if ResourceLoader.exists(path,"Texture2D") and ResourceLoader.load_threaded_request(path,"Texture2D") == OK:
+			pending.append(path)
+
+
+func collect_opening(closing := false) -> void:
+	for i in range(pending.size() - 1, -1, -1):
+		var path := pending[i]
+		if not closing and ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		var texture := ResourceLoader.load_threaded_get(path) as Texture2D
+		if texture != null and not closing:
+			ready.append(texture)
+		pending.remove_at(i)
+
+
 static func attribute_for(skill_id: String) -> String:
 	if FOLDERS.has(skill_id):
 		return skill_id

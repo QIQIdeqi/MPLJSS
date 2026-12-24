@@ -29,6 +29,9 @@ func run() -> void:
 	mode = "area"
 	Engine.physics_ticks_per_second = 60
 	seed(seed)
+	if args.has("--raw-us"):
+		# The resonance cycle has its own seed derived from the run ID.
+		root.get_node("RunConfig").entry_id = "perf-%d-route" % seed
 	field = load("res://scenes/levels/" + area + ".tscn").instantiate()
 	field.field_seed = seed
 	field.save_path = "user://cost_%d.cfg" % Time.get_ticks_usec()
@@ -46,6 +49,10 @@ func run() -> void:
 	field.encounter.flow.pursuit.set_seed(seed)
 	var inv = field.quality_battle.runes
 	inv.random.seed = 901 * seed + 179
+	if args.has("--raw-us"):
+		inv.trap_rng.seed = 84521
+		field.quality_battle.catalyst_random.seed = seed
+		field.alchemy_system.upgrades.rng.seed = seed
 	for host in roster:
 		var slot := 0
 		for id in ["damage_up","crit_chance","crit_damage"]:
@@ -85,6 +92,9 @@ func run() -> void:
 	if previous < duration - 0.001 or samples.is_empty():
 		quit(5)
 		return
+	if args.has("--raw-us"):
+		# This interval includes the wait for the next physics frame.
+		print("INTERVAL_US ", JSON.stringify(samples))
 	samples.sort()
 	var n := samples.size()
 	var pool = field.combat_pool

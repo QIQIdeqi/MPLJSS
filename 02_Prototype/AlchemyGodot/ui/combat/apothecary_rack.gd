@@ -181,6 +181,8 @@ func _point(slot: int, rune: int) -> void:
 			_rune_hits[i].visible = slot >= 0 and slot < _ids.size() and i>=slot*SOCKETS and i<(slot+1)*SOCKETS
 	hovered_slot = slot
 	hovered_rune = rune
+	if _battle and not _minis.is_empty():
+		_sync_minis()
 	_update_tip()
 	queue_redraw()
 
@@ -253,7 +255,8 @@ func refresh(field, battle, delta: float) -> void:
 		_pulses.fill(0)
 		_cooldowns.fill(0)
 	var order: Array = battle.active
-	if changed or order != _ids:
+	var relayout := changed or order != _ids
+	if relayout:
 		if changed or _ids.size()!=order.size():
 			_point(-1,-1)
 		_ids = order.duplicate()
@@ -294,6 +297,7 @@ func refresh(field, battle, delta: float) -> void:
 			mat.set_shader_parameter("clock",battle.PERIOD+battle.WINDOW-battle.window_left if _window else battle.elapsed)
 			mat.set_shader_parameter("charge",_charge)
 			mat.set_shader_parameter("highlight",_flash/0.48)
+	_sync_minis(relayout)
 	_update_tip()
 	queue_redraw()
 
@@ -463,50 +467,113 @@ func _update_tip() -> void:
 func _glyph(i: int) -> Texture2D:
 	return SPELLS.glyph(_ids[i])
 
-func _mini(i: int) -> void:
+# Keep the original order within and between bottles. Godot retains each
+# CanvasItem's commands: a moving liquid level need not redraw the rim, glyph,
+# or sockets. The streams precede these items and the magnified vial follows.
+var _minis: Array[Dictionary] = []
+
+
+func _sync_minis(force := false) -> void:
+	while _minis.size() < _ids.size():
+		var i := _minis.size()
+		var bottle := {"rim":Node2D.new(), "liquid":Node2D.new(), "glass":Node2D.new(),
+			"flags":-1, "sockets":-1, "remaining":-1.0}
+		_minis.append(bottle)
+		for item: Node2D in [bottle.rim,bottle.liquid,bottle.glass]:
+			item.show_behind_parent = true
+			add_child(item)
+		bottle.rim.draw.connect(_draw_rim.bind(bottle.rim,i))
+		bottle.liquid.draw.connect(_draw_liquid.bind(bottle.liquid,i))
+		bottle.glass.draw.connect(_draw_glass.bind(bottle.glass,i))
+	for i in _minis.size():
+		var bottle := _minis[i]
+		var active := i < _ids.size()
+		if bottle.rim.visible != active:
+			bottle.rim.visible = active
+			bottle.liquid.visible = active
+			bottle.glass.visible = active
+		if not active:
+			continue
+		var flags := int(hovered_slot==i) + 2*int(_cooldowns[i]<=0) + 4*int(_pulses[i]>0)
+		var sockets := 0
+		var ids: Array = _battle.runes.slots.get(_owner(_ids[i]),[])
+		for j in mini(SOCKETS,ids.size()):
+			if _battle.runes.instances.has(ids[j]) and not _battle.runes.instances[ids[j]].is_empty():
+				sockets |= 1 << j
+		if force or bottle.flags != flags:
+			bottle.rim.queue_redraw()
+		if force or bottle.remaining != _cooldowns[i]:
+			bottle.liquid.queue_redraw()
+		# Cooldown-ready glints and benefit pulses animate on every refresh.
+		if force or bottle.flags != flags or flags >= 2 or bottle.sockets != sockets:
+			bottle.glass.queue_redraw()
+		bottle.flags = flags
+		bottle.remaining = _cooldowns[i]
+		bottle.sockets = sockets
+
+
+func _draw_rim(view: Node2D, i: int) -> void:
+	if i >= _ids.size():
+		return
 	var p := _center(i)
 	var family := FLASK.ROWS.find(SKILLS.family(_ids[i]))
 	var hot := hovered_slot==i
 	var ready := _cooldowns[i]<=0.0
 	var tint: Color = FLASK.RIM[family]
-	LIGHT.halo(self,p,36,Color("#241209d0"))
+	LIGHT.halo(view,p,36,Color("#241209d0"))
 	if hot or ready or _pulses[i]>0:
-		LIGHT.halo(self,p,35,Color(tint,0.56 if ready else 0.28))
-	draw_circle(p,23,DARK,true,-1,true)
-	draw_circle(p,21.3,Color("#311e14"),true,-1,true)
-	draw_arc(p,21.2,0,TAU,56,Color("#ba8b56"),1.8,true)
-	draw_arc(p,21.2,-2.66,-0.56,24,Color("#ffdead"),1.45,true)
-	draw_arc(p,18.9,0,TAU,52,Color("#795d3d"),1.0,true)
+		LIGHT.halo(view,p,35,Color(tint,0.56 if ready else 0.28))
+	view.draw_circle(p,23,DARK,true,-1,true)
+	view.draw_circle(p,21.3,Color("#311e14"),true,-1,true)
+	view.draw_arc(p,21.2,0,TAU,56,Color("#ba8b56"),1.8,true)
+	view.draw_arc(p,21.2,-2.66,-0.56,24,Color("#ffdead"),1.45,true)
+	view.draw_arc(p,18.9,0,TAU,52,Color("#795d3d"),1.0,true)
+
+func _draw_liquid(view: Node2D, i: int) -> void:
+	if i >= _ids.size():
+		return
+	var p := _center(i)
+	var family := FLASK.ROWS.find(SKILLS.family(_ids[i]))
+	var tint: Color = FLASK.RIM[family]
 	# Only the liquid level represents cooldown. The brass rim stays fixed.
 	const R := 18.3
 	var fill := 1.0-_cooldowns[i]
 	if fill >= 0.998:
-		draw_circle(p,R,VIAL.FLUID[family],true,-1,true)
-		LIGHT.halo(self,p+Vector2(0,4),R,Color(tint,0.67))
+		view.draw_circle(p,R,VIAL.FLUID[family],true,-1,true)
+		LIGHT.halo(view,p+Vector2(0,4),R,Color(tint,0.67))
 	elif fill>0.01:
 		var a := asin(1.0-2.0*fill)
 		var surface := PackedVector2Array()
+		surface.resize(41)
 		for k in 41:
-			surface.append(p+Vector2.from_angle(lerpf(a,PI-a,k/40.0))*R)
-		draw_colored_polygon(surface,VIAL.FLUID[family])
-		draw_line(surface[0],surface[-1],FLASK.GLASS[family],2.0,true)
-		draw_line(surface[0],surface[-1],Color("#fff9ce"),0.8,true)
-	draw_arc(p,16.4,.35,1.9,17,Color("#28132251"),2.3,true)
+			surface[k] = p+Vector2.from_angle(lerpf(a,PI-a,k/40.0))*R
+		view.draw_colored_polygon(surface,VIAL.FLUID[family])
+		view.draw_line(surface[0],surface[-1],FLASK.GLASS[family],2.0,true)
+		view.draw_line(surface[0],surface[-1],Color("#fff9ce"),0.8,true)
+
+func _draw_glass(view: Node2D, i: int) -> void:
+	if i >= _ids.size():
+		return
+	var p := _center(i)
+	var family := FLASK.ROWS.find(SKILLS.family(_ids[i]))
+	var hot := hovered_slot==i
+	var ready := _cooldowns[i]<=0.0
+	view.draw_arc(p,16.4,.35,1.9,17,Color("#28132251"),2.3,true)
 	var half := Vector2.ONE * 15.0
-	draw_texture_rect(_glyph(i),Rect2(p-half,half*2),false)
-	draw_arc(p,16,-2.74,-2.12,10,Color("#fffde8bd"),1.4,true)
+	view.draw_texture_rect(_glyph(i),Rect2(p-half,half*2),false)
+	view.draw_arc(p,16,-2.74,-2.12,10,Color("#fffde8bd"),1.4,true)
 	if hot:
-		draw_arc(p,23.4,0,TAU,56,GOLD,1.3,true)
+		view.draw_arc(p,23.4,0,TAU,56,GOLD,1.3,true)
 	if ready:
-		LIGHT.halo(self,p+Vector2(14,-15),10,Color("#ffeb8eae"))
-		LIGHT.star(self,p+Vector2(14,-15),4.7+0.8*sin(_clock*4+i),Color("#fffbd4"))
+		LIGHT.halo(view,p+Vector2(14,-15),10,Color("#ffeb8eae"))
+		LIGHT.star(view,p+Vector2(14,-15),4.7+0.8*sin(_clock*4+i),Color("#fffbd4"))
 	if _pulses[i]>0:
-		LIGHT.star(self,p,18,Color(INK,minf(1.0,_pulses[i]*3.8)))
+		LIGHT.star(view,p,18,Color(INK,minf(1.0,_pulses[i]*3.8)))
 	for j in SOCKETS:
 		var offset := j-SOCKET_CENTER
 		var point := p+Vector2(offset*9.5,26.6-absf(offset)*1.3)
-		LIGHT.diamond(self,point,3.3,DARK)
-		LIGHT.diamond(self,point,2.35,Color("#8e805e") if _equipped(_ids[i],j).is_empty() else FLASK.GLASS[family])
+		LIGHT.diamond(view,point,3.3,DARK)
+		LIGHT.diamond(view,point,2.35,Color("#8e805e") if (_minis[i].sockets & (1 << j)) == 0 else FLASK.GLASS[family])
 
 func _vial(i: int, amount: float, wobble: float) -> void:
 	var family := FLASK.ROWS.find(SKILLS.family(_ids[i]))
@@ -567,8 +634,6 @@ func _runes(i: int) -> void:
 func _draw() -> void:
 	if not _battle:
 		return
-	for i in _ids.size():
-		_mini(i)
 	var orb := _center(ORB)
 	FLASK.paint(self,orb,1.0,_recipe,_charge,_window,_flash,_clock,false,hovered_slot==ORB)
 	if not _recipe.is_empty():
