@@ -25,6 +25,9 @@ func run() -> void:
 		quit(2)
 		return
 	var stage := (load(STAGE) as PackedScene).instantiate() as Node2D
+	if "village_survey_file" in stage:
+		await check_survey_edit(stage)
+		finish();return
 	var source := stage.get_node_or_null("VillageLayout") as Node3D
 	if not check(source != null and not source.scene_file_path.is_empty(), "formal stage instances an editable layout"):
 		stage.free()
@@ -174,3 +177,43 @@ func finish() -> void:
 		check(DirAccess.remove_absolute(ProjectSettings.globalize_path(saved_path)) == OK, "temporary layout cleaned up")
 	print("VILLAGE_LAYOUT_EDIT failures=", failures)
 	quit(int(failures > 0))
+
+func check_survey_edit(stage:Node2D)->void:
+	const MAP=preload("res://scripts/village_v2_gameplay_runtime.gd")
+	var reference=MAP.new();var data:Dictionary=reference.layout.duplicate(true)
+	var original_well:Vector3=reference.anchors.Well;var original_gate:Vector3=reference.anchors.Runegate
+	for row:Dictionary in data.buildings:
+		if row.id=="Well":row.position[0]+=1.27
+		if row.id=="Runegate":row.position[0]+=2.55
+		if row.id=="NorthHut":row.position[0]+=.72
+	var bridge:Dictionary=data.bridges[0];bridge.a[2]+=.44;bridge.b[2]+=.44
+	for row:Dictionary in data.props:
+		if row.model=="village/trough":row.at[0]+=.65;break
+	var path:="user://greyford-edited-%d.json"%OS.get_process_id()
+	var writer:=FileAccess.open(path,FileAccess.WRITE);writer.store_string(JSON.stringify(data));writer.close()
+	stage.village_survey_file=path;root.add_child(stage);current_scene=stage
+	for i in 12:await physics_frame
+	var v=stage.village_layout;var full=stage.village_view.world_view.scenery.full_layout
+	var body=stage.get_node("WalkBoundaries/V2Collision")
+	check(v.anchors.Well.distance_to(original_well+Vector3.RIGHT*1.27)<.001 and full.get_node("Well").position.distance_to(v.anchors.Well)<.001,"saved survey edits move real well mesh")
+	check(physics_shape_at(body,v.to_pixel(v.anchors.Well),"WellRim") and not physics_shape_at(body,v.to_pixel(original_well),"WellRim"),"physical rim follows moved well and vacates old site")
+	check(v.to_pixel(v.anchors.Runegate+Vector3(0,0,.20)).distance_to(stage.GATE)<.01 and v.anchors.Runegate.distance_to(original_gate+Vector3.RIGHT*2.55)<.001,"saved gate placement moves real entry")
+	check(stage.town_dialogue_at(&"V02").location.distance_to(v.to_pixel(v.story_point("v02")))<.1 and stage.town_dialogue_at(&"V03").location.distance_to(v.to_pixel(v.story_point("v03")))<.1,"resident villager and returning captain remain anchored to moved well and guard hut")
+	check(stage.player.position.distance_to(v.to_pixel(v.story_point("spawn")))<8,"unchanged player spawn still belongs to same surveyed street")
+	var old:=reference.to_pixel(original_gate+Vector3(0,0,.20));stage.player.position=old;stage.update_town_candidate(.20)
+	check(stage.town_candidate!=stage.town_fog_gate_handle,"abandoned gate position no longer interacts")
+	stage.player.position=stage.GATE;stage.update_town_candidate(.20);stage.update_town_candidate(.20)
+	check(stage.town_candidate==stage.town_fog_gate_handle,"moved gate actually takes focus")
+	var input:=InputEventAction.new();input.action=&"interact";input.pressed=true;stage.town_input(input)
+	check(stage.town_panel.visible and stage.active_dialogue!=null,"real F on moved locked gate opens guard")
+	var middle:Vector3=v.vec(bridge.a).lerp(v.vec(bridge.b),.5)
+	check(absf(v.world_at(v.to_pixel(middle)).y-middle.y-float(bridge.rise))<.025,"moved crossing retains walking crown")
+	var want:Vector3=Vector3.INF
+	for row:Dictionary in data.props:
+		if row.model=="village/trough":want=v.vec(row.at);break
+	var found:=false
+	for prop:Node3D in stage.village_view.world_view.scenery.riverside.pieces:
+		if prop.get_meta("design")=="village/trough" and prop.global_position.distance_to(want)<.001 and prop.has_node("Footprint"):found=true
+	check(found,"relocated water trough mesh and live footprint follow edited document")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	unload_current_scene();await process_frame

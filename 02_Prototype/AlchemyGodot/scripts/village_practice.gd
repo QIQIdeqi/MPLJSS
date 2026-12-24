@@ -14,14 +14,15 @@ func _ready() -> void:
 	$Interface.hide()
 	player.position = TEST_SPAWN
 	setup_combat_skills(ABILITIES.ABILITY_INITIAL)
-	set_test_dummy_count(PLAN.TARGETS.size())
+
 
 
 func connect_yard(mapping: VILLAGE_LAYOUT, rig: Node3D) -> void:
 	yard_map = mapping
 	trainee = rig.walker
-	for i in PLAN.TARGETS.size():
-		enemies[i].body.position = mapping.to_pixel(PLAN.TARGETS[i])
+	set_test_dummy_count(mapping.practice_targets.size())
+	for i in mapping.practice_targets.size():
+		enemies[i].body.position = mapping.to_pixel(mapping.practice_targets[i])
 	straw_fx = FEEDBACK.new()
 	straw_fx.name = "StrawFeedback"
 	rig.add_child(straw_fx)

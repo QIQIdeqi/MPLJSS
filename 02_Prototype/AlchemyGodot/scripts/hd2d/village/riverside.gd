@@ -26,6 +26,7 @@ func mount(plan: PLAN, world: WORLD, rig: Node3D, grass: GRASS) -> void:
 			model.scale=span/box.size
 			model.position=-Vector3(box.get_center().x,box.position.y,box.get_center().z)*model.scale
 		owner.add_child(model)
+		if id.begins_with("straw_"):_target_disc(model)
 		if id != "lookout":
 			world.register_mesh_group(owner, VOX.FADE)
 		if id == "spring":
@@ -117,3 +118,15 @@ func _high_gate_planting(plan: PLAN, grass: GRASS) -> void:
 		if not is_finite(grass.height_at(pt)):continue
 		var id:="meadow" if i%3 else "buttercup"
 		_prop(id,Vector3(pt.x,site.height_at(pt.y),pt.y),Vector3.ONE*rng.randf_range(.55,1.0),i*41)
+
+func _target_disc(model:MeshInstance3D)->void:
+	# The captain keeps his helmet; the same sewn straw target on all three
+	# torsos makes the firing line recognizable from the player's camera.
+	var mark:Vector3=model.mesh.get_meta("bullseye")
+	for row in [[.145,Color("#dda84e")],[.105,Color("#693f25")],[.074,Color("#ffce6b")],[.035,Color("#9c4032")]]:
+		var node:=MeshInstance3D.new();var disc:=CylinderMesh.new()
+		disc.top_radius=row[0];disc.bottom_radius=row[0];disc.height=.012;disc.radial_segments=12;disc.rings=0
+		var mat:=StandardMaterial3D.new();mat.albedo_color=row[1];mat.roughness=.98
+		node.set_meta("high_gate_disc",true);node.mesh=disc;node.material_override=mat;node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.rotation.x=PI/2.;node.position=mark+Vector3(0,0,.018+(.15-float(row[0]))*.20)
+		model.add_child(node)

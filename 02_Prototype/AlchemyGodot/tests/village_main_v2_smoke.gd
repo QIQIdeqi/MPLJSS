@@ -76,11 +76,15 @@ func run() -> void:
 	check(rig.camera.current and rig.camera.projection == Camera3D.PROJECTION_PERSPECTIVE and
 			rig.sun.shadow_enabled and rig.atmosphere == rig.get_world_3d().environment, "perspective camera, sky and shadow light are active")
 	await check_world_coordinates()
-	await check_alchemy_stairs(scene)
-	await check_garden(scene.full_layout)
-	await check_mill_garden(scene)
-	await check_fishing_landing()
-	check_riverside_materials(scene.full_layout)
+	if scene.full_layout.layout.has("height_bands"):
+		await check_high_gate_geometry(scene)
+		check_riverside_materials(scene.full_layout)
+	else:
+		await check_alchemy_stairs(scene)
+		await check_garden(scene.full_layout)
+		await check_mill_garden(scene)
+		await check_fishing_landing()
+		check_riverside_materials(scene.full_layout)
 	await check_watermill(scene.full_layout)
 	rig.cycle_time = 0.0
 	rig.update_time_of_day(0.0)
@@ -100,8 +104,11 @@ func run() -> void:
 	rig.preview_next_time()
 	var well: Vector3 = village.village_layout.anchors["Well"]
 	var gate: Vector3 = village.village_layout.world_at(village.GATE)
-	check(Vector2(well.x, well.z).distance_to(Vector2(2.39, 2.50)) < 0.02 and
-			Vector2(gate.x, gate.z).distance_to(Vector2(5.64, -1.99)) < 0.5,
+	var ref_well:=Vector2(2.39,2.50);var ref_gate:=Vector2(5.64,-1.99)
+	if scene.full_layout.layout.has("height_bands"):
+		ref_well=Vector2((618.-790.)/41.1,(417.-495.)/40.8)
+		ref_gate=Vector2((570.-790.)/41.1,(86.-495.)/40.8)
+	check(Vector2(well.x,well.z).distance_to(ref_well)<.02 and Vector2(gate.x,gate.z).distance_to(ref_gate)<.5,
 			"well and accessible fog gate align with reference landmarks")
 	for id: StringName in [&"V02", &"soldier"]:
 		var npc = rig.town_markers.get(id)
@@ -111,7 +118,7 @@ func run() -> void:
 				"visible NPC and interaction share the same V2 footpoint: " + str(id))
 	for bridge: Dictionary in scene.full_layout.layout.bridges:
 		await cross_bridge(bridge)
-	check_pines(scene.full_layout)
+	if not scene.full_layout.layout.has("height_bands"):check_pines(scene.full_layout)
 	await check_story()
 	unload_current_scene()
 	await frames(12)
@@ -287,8 +294,8 @@ func check_watermill(full: Node3D) -> void:
 		"voxel mill, bearing and rotating paddles are visible")
 
 func check_riverside_materials(full: Node3D) -> void:
-	var grass := (full.get_node("SouthBank") as MeshInstance3D).material_override as ShaderMaterial
-	var road := (full.get_node("FarmPaths") as MeshInstance3D).material_override as ShaderMaterial
+	var grass := (full.get_node("EastMeadow" if full.layout.has("height_bands") else "SouthBank") as MeshInstance3D).material_override as ShaderMaterial
+	var road := (full.get_node("LowBankLoop" if full.layout.has("height_bands") else "FarmPaths") as MeshInstance3D).material_override as ShaderMaterial
 	if check(grass != null and road != null, "playable south bank and garden paths have terrain shaders"):
 		check(grass.get_shader_parameter("surface_id") == 0 and road.get_shader_parameter("surface_id") == 1
 				and grass.get_shader_parameter("snow_retention") > road.get_shader_parameter("snow_retention"),
@@ -320,6 +327,13 @@ func check_world_coordinates() -> void:
 		Vector3(-11.4114, 0.7093, -2.3640): Vector2i(101, 276),
 		Vector3(-6.26, 0, 4.95): Vector2i(245, 734),
 	}
+	if village.village_layout.layout.has("reference_projection"):
+		references.clear()
+		# Four independent points sampled from the approved 1536×1024 plan.
+		for uv:Vector2i in [Vector2i(174,897),Vector2i(587,462),Vector2i(570,107),Vector2i(1210,543)]:
+			var pos:=Vector3((uv.x-790)/41.1,0.,(uv.y-495)/40.8)
+			pos.y=village.village_layout.world_at(village.village_layout.to_pixel(pos)).y
+			references[pos]=uv
 	for world: Vector3 in references:
 		village.player.position = village.village_layout.to_pixel(world)
 		await frames(12)
@@ -513,3 +527,42 @@ func check_story() -> void:
 	await frames(16)
 	press(&"interact")
 	check(village.entry_select_ui.visible, "F at the V2 fog gate opens departure preparation")
+
+func check_high_gate_geometry(scene:Node3D)->void:
+	var full=scene.full_layout;var m=village.village_layout
+	check(full.layout.markers.size()==9 and full.layout.bridges.size()==1,"nine areas around one physical crossing")
+	check(full.has_node("WellStairTreads") and full.has_node("GardenStairTreads") and full.has_node("MillStairTreads"),"each true grade change has physical stair treads")
+	var low:Vector3=m.vec(full.layout.markers["07"]);var upper:Vector3=m.vec(full.layout.markers["05"])
+	check(m.world_at(m.to_pixel(upper)).y-m.world_at(m.to_pixel(low)).y>1.5,"northern terrace sits physically over low-bank farms")
+	for mesh in ["WestMeadow","EastMeadow","River","DepartureCourt","WellCourt","QuietGarden","YardSand","MarketStreet"]:
+		check(full.get_node_or_null(mesh)!=null and full.get_node(mesh).mesh.get_faces().size()>=3,"actual ground subdivision "+mesh)
+	var shore_w:=full.points(full.layout.paths.north_bank) as PackedVector3Array
+	var shore_e:=full.points(full.layout.paths.south_bank) as PackedVector3Array
+	for z in [-5.,5.8,8.7]:
+		var mid:=Vector3((full._shore_x(shore_w,z)+full._shore_x(shore_e,z))*.5,0,z)
+		var q:=PhysicsPointQueryParameters2D.new();q.position=m.to_pixel(mid);var found:=false
+		for h in village.get_world_2d().direct_space_state.intersect_point(q):
+			if h.collider==village.get_node("WalkBoundaries/V2Collision"):found=true
+		check(found,"river really blocks away from crossing at "+str(z))
+	var crops:=0
+	for bed in full.get_children():
+		if bed.has_method("get_crop_count"):
+			crops+=bed.get_crop_count()
+			check(bed.position.y>=low.y-.001 and bed.get_crop_count()==7,"seven planted crops rest on a raised soil bed")
+	check(crops==35,"five distinct live vegetable rows")
+	var solids:=0
+	for prop:Node3D in scene.riverside.pieces:
+		if prop.has_node("Footprint"):solids+=1
+	check(solids>85 and scene.riverside.targets.size()==3 and scene.riverside.targets.all(func(x):return x.has_node("Footprint")),"new trees and footprints block; all three actual yard targets retained")
+	check(scene.riverside_art._leaves.size()>0 and full.get_node("FishingHut/Landing").get_child_count()>0,"river planting and physical dock restored")
+	var rng:=RandomNumberGenerator.new();rng.seed=20261224
+	var equal:=true
+	for i in 1024:
+		var pt:=Vector2(rng.randf_range(-17.7,17.7),rng.randf_range(-11.7,11.7));var w:=Vector3(pt.x,0,pt.y)
+		var brute:=-INF
+		for face:Dictionary in m.floor_triangles:
+			if face.bounds.has_point(pt) and Geometry2D.point_is_inside_triangle(pt,face.a,face.b,face.c):brute=maxf(brute,m.height_on_plane(face.plane,w))
+		if not is_finite(brute):brute=0.
+		if absf(brute-m.sample_rendered_floor(w))>.0001:equal=false;break
+	check(equal,"1024 deterministic points: indexed terrain heights match all source triangles")
+	await frames(1)

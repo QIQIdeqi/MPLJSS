@@ -3,11 +3,11 @@ extends "res://scripts/village_v2_full_layout.gd"
 ## its dedicated sample scene. Authoritative XYZ geometry is in metres.
 const PLAN := "res://art/greyford_high_gate/layout.json"
 var grade_samples: Array
-var scenic_instances: Array[Dictionary] = []
+var authored_plan:Dictionary={}
 
 func build(world: Node3D) -> void:
 	host = world
-	layout = JSON.parse_string(FileAccess.get_file_as_string(PLAN))
+	layout = authored_plan if not authored_plan.is_empty() else JSON.parse_string(FileAccess.get_file_as_string(PLAN))
 	grade_samples = layout.height_bands
 	var left := points(layout.paths.north_bank)
 	var right := points(layout.paths.south_bank)
@@ -38,8 +38,12 @@ func build(world: Node3D) -> void:
 	_build_fields()
 	place_landmarks()
 	for row: Dictionary in layout.buildings:
+		if row.has("yaw") and row.id!="Watermill":
+			get_node(NodePath(row.id)).rotation_degrees.y=row.yaw
 		if row.has("size"):
 			get_node(NodePath(row.id)).scale = vec(row.size)
+	_well_medallion()
+	_gate_threshold()
 	for edge:Dictionary in layout.masonry:
 		_masonry_band(edge)
 	# Visible treads are thin, collision samples the same continuous grade.
@@ -206,3 +210,31 @@ func _build_fields() -> void:
 		for j in 7:
 			crops.append({"id":GARDEN_CROPS[i%5][j],"along":0.40 if j%2 else 0.58,"depth":(j+.5)/7.0,"flip":j%2==0})
 		sample.build(host,points(layout.farm[i]),{"furrow_count":1,"crop_layout":crops,"crop_scale":1.05,"berm_width":.08,"edge_details":false,"fence_north":false,"fence_east":false,"fence_west":false})
+
+func _pigment(tint:Color,glow:=false)->StandardMaterial3D:
+	var mat:=StandardMaterial3D.new();mat.albedo_color=tint;mat.roughness=.9
+	if glow:
+		mat.emission_enabled=true;mat.emission=tint;mat.emission_energy_multiplier=.55
+	return mat
+
+func _well_medallion()->void:
+	var center:=vec(layout.buildings.filter(func(r):return r.id=="Well")[0].position)
+	var layers:=[[.46,.65,.064,Color("#9fadaf")],[.66,.74,.045,Color("#536b64")],[.78,.90,.035,Color("#e0c49a")]]
+	for layer in layers:
+		var t:=SurfaceTool.new();t.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 20:
+			var a:=Vector2.from_angle(i*TAU/20.+.008);var b:=Vector2.from_angle((i+1)*TAU/20.-.008)
+			var corners:=PackedVector3Array()
+			for k:Vector2 in [a*float(layer[0]),a*float(layer[1]),b*float(layer[1]),b*float(layer[0])]:
+				corners.append(center+Vector3(k.x,layer[2],k.y))
+			emit_triangle(t,corners[0],corners[1],corners[2]);emit_triangle(t,corners[0],corners[2],corners[3])
+		var n:=add_mesh("WellInlay",t.commit(),_pigment(layer[3]),false);n.set_meta("high_gate_floor",true)
+
+func _gate_threshold()->void:
+	var center:=vec(layout.buildings.filter(func(r):return r.id=="Runegate")[0].position)
+	var t:=SurfaceTool.new();t.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 9:
+		var a:=center+Vector3(-.95+i*.211,.056,0.025)
+		var b:=a+Vector3(.192,0,0);var c:=b+Vector3(0,0,.13);var e:=a+Vector3(0,0,.13)
+		emit_triangle(t,a,b,c);emit_triangle(t,a,c,e)
+	var n:=add_mesh("GateThreshold",t.commit(),_pigment(Color("#70d7cc"),true),false);n.set_meta("high_gate_floor",true)

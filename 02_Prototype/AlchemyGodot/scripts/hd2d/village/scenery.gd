@@ -2,6 +2,7 @@ extends RefCounted
 ## Volumetric presentation of V2. Mount once on the main thread, after gameplay
 ## has read the surveyed floor and colliders. The reference scene stays intact.
 
+const ARCH := preload("res://scripts/hd2d/village/high_gate_carpentry.gd")
 const VOX := preload("res://scripts/hd2d/voxel.gd")
 const PROJECTION := preload("res://scripts/projected_scenery/world_projection.gd")
 const LAYOUT := preload("res://scripts/village_v2_full_layout.gd")
@@ -92,7 +93,7 @@ func mount(layout: LAYOUT, rig: Node3D, world: PROJECTION, river_preview: Dictio
 				_mount_gate(root)
 				continue
 			"Well":
-				_add(root, "village/well", Vector3.UP * 0.018, 0, -8.0)
+				ARCH.well(root)
 			"Watermill":
 				_mount_mill(root, parent.get_node("WatermillFacets"))
 				HEARTH.dress(rig, root, projection.mesh_groups[-1].group_fade)
@@ -125,6 +126,7 @@ func mount(layout: LAYOUT, rig: Node3D, world: PROJECTION, river_preview: Dictio
 
 func _mount_gate(root: Node3D) -> void:
 	_add(root, "village/gate")
+	ARCH.gate(root)
 	var arch := JointGroup.new()
 	arch.setup(root, VOX.FADE)
 	var mist := _group(root, "Passage")

@@ -12,6 +12,7 @@ func _initialize():run.call_deferred()
 func vlist(p:Vector2)->Array:return [p.x,p.y]
 func run():
 	var menu=load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	menu.save_path="user://qa_route_%d_%d.cfg"%[OS.get_process_id(),Time.get_ticks_usec()]
 	root.add_child(menu);current_scene=menu
 	menu.get_node("Actions/Start").pressed.emit();menu.prologue.finish_prologue();village=current_scene
 	for n in 8:await physics_frame
@@ -40,7 +41,7 @@ func run():
 		if out.ok:back=await walk(player.position,start)
 		report.loop.append({"out":out,"back":back});print("ROUTE ",i," ",JSON.stringify(report.loop[-1]))
 		if not out.ok or not back.get("ok",false): failed=true;break
-	if OS.get_environment("GREYFORD_ALL")=="1": await extra_routes()
+	if OS.get_environment("GREYFORD_ALL")=="1" or get_script().resource_path.ends_with("village_v2_full_review.gd"): await extra_routes()
 	var dest:=OS.get_environment("GREYFORD_ROUTE")
 	if not dest.is_empty():
 		var fp:=FileAccess.open(dest,FileAccess.WRITE);fp.store_string(JSON.stringify(report,"  "))
@@ -105,6 +106,19 @@ func extra_routes():
 		tracks[r.id]=r.points
 	for row in m.layout.bridges:
 		tracks[row.id]=[row.a,row.b]
+	report["segmented"]={}
+	var start:Vector2=village.cottage.DOOR+Vector2.DOWN*22.
+	var gate:Vector2=village.GATE+Vector2.DOWN*57.
+	for route:String in ["WillowSlip","WellStair"]:
+		var bridge:Array=tracks.WestBridge;var path:Array=tracks[route]
+		var mid:int=6 if route=="WillowSlip" else floori(path.size()*.5)
+		var checkpoints:=[["bridge-west",m.to_pixel(m.vec(bridge[0]))],["bridge-east",m.to_pixel(m.vec(bridge[1]))],["approach",m.to_pixel(m.vec(path[0]))],["mid-grade",m.to_pixel(m.vec(path[mid]))],["crest",m.to_pixel(m.vec(path[-1]))],["gate",gate]]
+		player.position=start;await physics_frame
+		var legs:=[]
+		for c in checkpoints:
+			var leg=await walk(player.position,c[1]);legs.append({"name":c[0],"walk":leg})
+			if not leg.ok:failed=true;break
+		report.segmented[route]=legs
 	for id in ["WestBridge","WellStair","WillowSlip","NorthPatrol","GuardWalk","TrainingWest","TrainingEast","GardenEntrance","QuietTerraceRim","GardenStair","MillStair","LowBankLoop","MillCourt"]:
 		var raw:Array=tracks[id];var pts:=PackedVector2Array()
 		for wp in raw:pts.append(m.to_pixel(m.vec(wp)))
@@ -125,7 +139,7 @@ func extra_routes():
 	for ent in village.level_catalog.selectable_levels():report.destinations.append(str(ent.level_id))
 	report["practice"]=[]
 	for i in 3:
-		var at:Vector3=village.village_view.world_view.scenery.riverside.TARGETS[i]+Vector3(0,0,.7)
+		var at:Vector3=m.practice_targets[i]+Vector3(0,0,.7)
 		player.position=m.to_pixel(at);await physics_frame
 		for k in 20:await physics_frame
 		var yard=village.practice_yard

@@ -7,6 +7,7 @@ const SCENERY_PROJECTION := preload("res://scripts/projected_scenery/world_proje
 const GROUND_SNOW := preload("res://shaders/village_v2_ground_snow.gdshader")
 const VOXEL_VILLAGE := preload("res://scripts/hd2d/village/scenery.gd")
 
+var authored_plan:Dictionary={}
 var full_layout: FULL_LAYOUT
 var snow_surface := ShaderMaterial.new()
 var snow_receivers: Array[MeshInstance3D] = []
@@ -23,6 +24,7 @@ var riverside := preload("res://scripts/hd2d/village/riverside_layout.gd").new()
 
 func build() -> void:
 	full_layout = FULL_LAYOUT.new()
+	full_layout.authored_plan=authored_plan
 	full_layout.name = "FullVillage"
 	add_child(full_layout)
 	full_layout.build(self)

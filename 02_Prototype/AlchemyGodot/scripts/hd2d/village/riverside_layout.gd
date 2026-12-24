@@ -39,5 +39,3 @@ func _place(model: String, at: Vector3, footprint := Vector2.ZERO, yaw := 0.0, s
 
 func _solid(owner: Node3D, center: Vector2, span: Vector2) -> void:
 	full.host._solid(owner, "Footprint", Vector3(center.x,0.23,center.y), Vector3(span.x,0.46,span.y))
-
-

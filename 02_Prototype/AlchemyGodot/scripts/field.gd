@@ -87,6 +87,8 @@ const STORY_PROFILE_ACTIONS := preload("res://scripts/story_workbench/profile_ac
 const NORMAL_LAYOUT := preload("res://levels/normal.tres")
 const BOSS_LAYOUT := preload("res://levels/boss.tres")
 var GATE := Vector2.ZERO
+## An optional edited Greyford survey for a separate level or a layout preview.
+@export_file("*.json") var village_survey_file: String
 var village_layout: VILLAGE_LAYOUT
 const PORTAL := LEVEL_PRESET.DEFAULT_PORTAL
 const SPAWN := Vector2(640, 430)
@@ -466,6 +468,12 @@ func _ready() -> void:
 		story_plan = load(STORY_PLAN_PATH) if ResourceLoader.exists(STORY_PLAN_PATH) else null
 	if story_plan == null and startup_error.is_empty():
 		startup_error = "剧情配置未找到。"
+	if not combat:
+		var doc:Dictionary={}
+		if not village_survey_file.is_empty():doc=JSON.parse_string(FileAccess.get_file_as_string(village_survey_file))
+		village_layout=VILLAGE_LAYOUT.new(doc)
+		if story_plan!=null and story_plan.resource_path==STORY_PLAN_PATH:
+			story_plan=village_layout.place_story(story_plan)
 	_setup_story_quest()
 	if level_id == &"":
 		level_id = &"greyford_01" if combat else &"village_greyford"
@@ -473,7 +481,7 @@ func _ready() -> void:
 	if definition:
 		layout_preset = definition.layout
 		enemy_config = definition.enemy_config
-		spawn_position = definition.spawn_position
+		spawn_position = definition.spawn_position if combat else village_layout.to_pixel(village_layout.story_point("spawn"))
 		stage_is_boss = definition.kind == 2
 
 	if has_node("EntrySpawn"):
@@ -483,7 +491,6 @@ func _ready() -> void:
 	if not combat:
 		# Sample the door after Lilita has moved on the same physics tick.
 		player.process_physics_priority = process_physics_priority - 1
-		village_layout = VILLAGE_LAYOUT.new()
 		village_layout.setup_targets(self)
 		if return_at_fog_gate:
 			spawn_position = village_layout.fog_gate_return_spawn()

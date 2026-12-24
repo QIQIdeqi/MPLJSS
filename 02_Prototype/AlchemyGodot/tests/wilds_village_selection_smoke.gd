@@ -33,8 +33,8 @@ func run() -> void:
 	var catalog=town.level_catalog
 	var ids:Array=[]
 	for dest in catalog.selectable_levels():ids.append(dest.level_id)
-	var expected:Array=[&"greyford_01",&"trade_road_02",&"manor_03",&"pilgrimage_04",&"capital_05",&"greyford_wilds",&"patrol_c02"]
-	check(catalog.validation_errors().is_empty() and ids.size()==expected.size() and expected.all(func(x):return x in ids),"six normal destinations plus the separately story-gated patrol")
+	var expected_ids:Array=[&"greyford_01",&"trade_road_02",&"manor_03",&"pilgrimage_04",&"capital_05",&"greyford_wilds",&"patrol_c02"]
+	check(catalog.validation_errors().is_empty() and ids.size()==expected_ids.size() and expected_ids.all(func(x):return x in ids),"six normal destinations plus the separately story-gated patrol")
 	check(catalog.find_level(ID).boss_level_id.is_empty() and catalog.find_level(ID).scene_path==PATH,"new ID, owns gates itself")
 	town.town_candidate=town.town_fog_gate_handle
 	town._activate_town_candidate()

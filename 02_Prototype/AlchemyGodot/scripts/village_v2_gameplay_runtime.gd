@@ -18,10 +18,32 @@ var floor_cells: Dictionary = {}
 const FLOOR_CELL := 1.8
 var stair_outlines: Array[PackedVector2Array] = []
 
-func _init() -> void:
-	layout = JSON.parse_string(FileAccess.get_file_as_string(DATA))
+var practice_targets: Array[Vector3] = []
+var practice_rect:=Rect2()
+func _init(document:Dictionary={}) -> void:
+	layout = document if not document.is_empty() else JSON.parse_string(FileAccess.get_file_as_string(DATA))
 	for row: Dictionary in layout.buildings:
 		anchors[row.id] = vec(row.position)
+	for row:Dictionary in layout.props:
+		if str(row.model).trim_prefix("greyford/").begins_with("straw_"):practice_targets.append(vec(row.at))
+	var r:Array=layout.practice_bounds
+	practice_rect=Rect2(r[0],r[1],r[2],r[3])
+
+func story_point(id:String)->Vector3:
+	var row:Dictionary=layout.story_attachments.get(id,{})
+	return anchors[row.anchor]+vec(row.offset) if not row.is_empty() else vec(layout.story[id])
+
+func place_story(source:Resource)->Resource:
+	# Leave inspection/editor resources and other scenes untouched; use a room-local copy.
+	var plan:Resource=source.duplicate(true)
+	for npc:Dictionary in plan.npcs:
+		if npc.id=="npc_villager_01":npc.position=to_pixel(story_point("v02"))
+		if npc.id=="npc_guard_stay":npc.position=to_pixel(story_point("soldier"))
+	for avg:Dictionary in plan.avgs:
+		for step:Dictionary in avg.steps:
+			if step.id=="V02":step.position=to_pixel(story_point("v02"))
+			if step.id=="V03":step.position=to_pixel(story_point("v03"))
+	return plan
 
 
 static func vec(p: Array) -> Vector3:
@@ -116,7 +138,7 @@ func setup_targets(field) -> void:
 
 ## The walkable approach south of the landmark, inside interaction range.
 func fog_gate_return_spawn() -> Vector2:
-	return to_pixel(vec(layout.story["return"]))
+	return to_pixel(story_point("return"))
 
 func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 	register_floor(full)
