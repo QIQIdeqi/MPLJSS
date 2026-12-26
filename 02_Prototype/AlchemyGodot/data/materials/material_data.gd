@@ -6,7 +6,7 @@ const MATERIAL_MAGIC_SHARD := "magic_shard"
 const MATERIAL_WIND_CRYSTAL := "wind_crystal"
 const MATERIAL_EARTH_CORE := "earth_core"
 
-# Crafting quality follows coverage of permanent skill recipes. The numeric
+# UI quality follows the item catalog (00_Doc/系统/道具.md). The numeric
 # tier on each material is separately used by legacy processing and event drops.
 const QUALITY_NAMES := {"common":"普通", "fine":"精良", "epic":"史诗", "legendary":"传说"}
 const QUALITY_COLORS := {

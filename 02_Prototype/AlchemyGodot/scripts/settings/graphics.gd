@@ -35,6 +35,8 @@ static func _apply_rig(rig: Node, q: Dictionary) -> void:
 	var view := rig.get_viewport()
 	if view is SubViewport:
 		view.scaling_3d_scale = q.render_scale
+		if rig.get_tree().paused and view.render_target_update_mode == SubViewport.UPDATE_ONCE:
+			view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	rig.sun.shadow_enabled = q.shadow_distance > 0.0
 	rig.sun.directional_shadow_max_distance = q.shadow_distance if q.shadow_distance > 0.0 else 25.0
 	rig.atmosphere.fog_enabled = q.fog_enabled

@@ -21,6 +21,8 @@ class Scene extends Node2D:
 	var run_manager
 	var samples:=[]
 	func burst(_where,_color):pass
+	func _hero_receipt(_copy,_color,_at):pass
+	func ground_receipt(_copy,_color,_at):pass
 	func show_pickup_notice(_copy):pass
 	func collect_material(id,qty):samples.append([id,qty])
 	func _queue_quality_checkpoint():pass
@@ -39,6 +41,9 @@ func expect(ok:bool,description:String):
 		push_error(description)
 
 func _initialize():
+	run.call_deferred()
+
+func run():
 	var stage=Scene.new()
 	var battle=stage.quality_battle
 	expect(not battle.coat_from_stone(),"cannot spend before charging")
@@ -144,6 +149,45 @@ func _initialize():
 	expect("1 秒" in live.field_step(live.center,"E").text and not live.field_step(live.center,"E").has("offset"),"filing is one second for either root and never points to zero steps")
 	live.assay={"site":"seep","action":"haste"}
 	expect("1 秒" in live.field_step(live.center,"E").text,"hot filing time follows actual duration")
+	for site in ["rut","bloom"]:
+		stage.level_id=&"trade_road_02" if site=="rut" else &"manor_03"
+		live._awaiting_deposit=false
+		live.targets.assign([Vector2(260,0),Vector2(60,300),Vector2(-140,0)])
+		live.done.assign([true,true,false])
+		live.assay=Assay.option(site,0,[])
+		live.assay.resolved_target=1
+		live.interaction={"action":"activate"}
+		expect(live.sampling_cold() and live.channel_seconds()==3.0,"guard while sampling "+site)
+		expect(live.active_objective_markers().size()==1 and not live.frozen_site(1),"skip resolved "+site)
+		var visitor:={"hp":100.0}
+		live.root_contact(visitor,live.targets[0])
+		expect(visitor.has("freeze_left")==(site=="bloom"),"only pollinated flowers retain frost")
+		live.done[2]=true
+		live._awaiting_deposit=true
+		live.interaction.action="report"
+		expect(live.sampling_cold() and live.active_objective_markers()[0].position==live.center,"return protection "+site)
+		live.interaction.clear()
+		live.assay=Assay.option(site,1,[])
+		live._awaiting_deposit=false
+		live.done.assign([true,false,false])
+		live._probe_feedback(0)
+		stage.player.position=Vector2(160,0)
+		expect(live.root_rush(),"trail speed "+site)
+		stage.player.position=Vector2(160,150)
+		expect(live.root_rush()==(site=="bloom"),"rut speed is spatial")
+		var enemy:={"hp":80.0}
+		live.root_contact(enemy,stage.player.position)
+		expect(enemy.has("root_ember")==(site=="bloom"),"flower relays, wheel stays radial")
+		live.root_contact(enemy,Vector2(60,150))
+		expect(enemy.has("root_ember") and enemy.hp==80.0,"mark before hit")
+		live.done.assign([true,true,true])
+		live._probe_feedback(2)
+		live._awaiting_deposit=true
+		expect(live.trail_end(2)==(live.center if site=="bloom" else live.targets[2]),"last link to centre")
+		expect(not live.assay.has("axis"),"no granary carry")
+		live.state=Runtime.State.RESULT
+		expect(not live.reactive_ground() and not live.root_rush(),"no lingering fields")
+		live.state=Runtime.State.ACTIVE
 	live.field=null
 	stage.free()
 	print("ASSAY212 checks=",count," failures=",failures)

@@ -122,8 +122,13 @@ func set_chunk_sites(key: Vector2i, specs: Array) -> void:
 				datum.spawn_packs = recent.spawn_packs
 				datum.elite_pack = recent.elite_pack
 		sites.append(datum)
-	if key==Vector2i.ZERO and is_instance_valid(field) and field.level_id==&"greyford_01":
-		_prefer_return_sample(sites)
+	if key==Vector2i.ZERO and is_instance_valid(field):
+		if field.level_id==&"greyford_01":
+			_prefer_return_sample(sites)
+		elif field.level_id in [&"trade_road_02",&"manor_03"] and field.get("quality_gathering"):
+			var note:="rut" if field.level_id==&"trade_road_02" else "bloom"
+			if not field.save.has_section_key(Assay.NOTES,note+"0") and not field.save.has_section_key(Assay.NOTES,note+"1"):
+				_prefer_sample(sites,false)
 	_profile_generation += 1
 	for site: Dictionary in sites:
 		site.profile_generation = _profile_generation
@@ -137,9 +142,15 @@ func _prefer_return_sample(sites:Array) -> void:
 	var g=field.get("quality_gathering")
 	if not g or g.first_trip or _investigation() or tried_sites.has("seep"): return
 	if not (g.errand or g.revisit): return
+	_prefer_sample(sites,true)
+
+# A first visit may favour one free socket. Keep every fixed encounter,
+# all authored positions and the planner's geometry fallback.
+func _prefer_sample(sites:Array,rack:bool) -> void:
 	var closest:Dictionary={}
 	var best:=INF
 	for site:Dictionary in sites:
+		if not rack and (site.preferred>=0 or site.resolved): continue
 		if site.major or _spent.has(site.id): continue
 		if site.resolved and int(site.kind)!=C.Kind.INTERACT: continue
 		var distance:float=site.position.distance_squared_to(field.spawn_position)
@@ -148,7 +159,7 @@ func _prefer_return_sample(sites:Array) -> void:
 			closest=site
 	if closest.is_empty(): return
 	closest.preferred=C.Kind.INTERACT
-	_root_id=closest.id
+	if rack: _root_id=closest.id
 
 func return_sample() -> Vector2:
 	if _root_id.is_empty() or tried_sites.has("seep") or _spent.has(_root_id): return Vector2.INF
@@ -691,7 +702,7 @@ func reporting() -> bool:
 	return state==State.ACTIVE and _awaiting_deposit
 
 func navigation_target() -> Vector2:
-	if state==State.ACTIVE and kind==C.Kind.INTERACT and assay.get("site") in ["seep","rut","bloom"] and not reporting():
+	if reactive_ground() and not reporting():
 		var here:Vector2=field.player.position
 		var nearest_index:=closest_pending(here,targets,true,INF)
 		if nearest_index>=0: return targets[nearest_index]
@@ -746,12 +757,12 @@ func field_step(here:Vector2, key:String) -> Dictionary:
 func active_objective_markers() -> Array[Dictionary]:
 	var marks: Array[Dictionary] = []
 	if state != State.ACTIVE: return marks
-	if kind==C.Kind.INTERACT and assay.get("site")=="seep":
+	if reactive_ground():
 		if _awaiting_deposit:
-			marks.append({"position":center,"label":"停步核对"})
+			marks.append({"position":center,"label":"停步核对" if assay.site=="seep" else "回"+RegionStories.OBJECTS[field.level_id]})
 		else:
 			for i in targets.size():
-				if not done[i]: marks.append({"position":targets[i],"label":"渗漏点 %d"%(i+1)})
+				if not done[i]: marks.append({"position":targets[i],"label":_probe_name()+" %d"%(i+1)})
 		return marks
 	if not _is_major(): return marks
 	if kind == C.Kind.SECTORS:
@@ -964,6 +975,7 @@ func objective() -> String:
 	if state==State.ACTIVE and _awaiting_deposit:
 		if assay.get("site")=="seep": return "回取样架停步 1 秒 · 装瓶带进粮仓"
 		if white_root_site(): return "回取样架停步 1 秒 · 核对记录"
+		if reactive_ground(): return "回%s旁停步 %d 秒"%[RegionStories.OBJECTS[field.level_id],int(channel_seconds())]
 		return "记录齐了 · 回%s旁停步"%RegionStories.OBJECTS.get(field.level_id,"标记")
 	if state==State.ACTIVE and _is_major() and kind==C.Kind.EMPOWERED and not elite_live:
 		var standing:={}

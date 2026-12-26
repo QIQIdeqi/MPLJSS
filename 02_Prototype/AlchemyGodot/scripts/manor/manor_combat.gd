@@ -2,6 +2,7 @@ extends RefCounted
 ## One room clock drives damage, poses and warnings. No scene-tree timers can
 ## finish an attack during a level-up, after retreat or in a subsequent room.
 
+const GROUND := preload("res://scripts/world_events/root_ground.gd")
 const HAND := preload("res://scripts/manor/straw_hand.gd")
 const LOOK := preload("res://scripts/manor/manor_art.gd")
 const FX := preload("res://scripts/manor/manor_fx.gd")
@@ -193,14 +194,16 @@ func rent_seconds() -> float:
 
 # The first resonance may land during the summoning tell. Hold its dye
 # for real hands as they arrive. No virtual hands, kills or advance damage.
-func on_resonance() -> void:
-	if not arena.mist_hunt or arena.dying or arena.attacks_stopped: return
-	if _round==0 and members.is_empty() and (_step==0 or (action=="lord" and _main.get("spawned",-1)==0)):
-		opening_seeds=3
+func on_resonance(shares:=3) -> void:
+	if not arena.mist_hunt or arena.dying or arena.attacks_stopped or shares<=0: return
+	if members.is_empty():
+		# Between waves the bottled sample can recharge, but there is no rent to dye.
 		_prime_repeat()
-		field._hero_receipt("共鸣留色 · 等待点卯",Color("94ffdf"),arena.body.position)
+		if _round==0 and (_step==0 or (action=="lord" and _main.get("spawned",-1)==0)):
+			opening_seeds=maxi(opening_seeds,mini(3,shares))
+			field._hero_receipt(("共鸣" if shares>=3 else "双药")+"留色 · 等待点卯",Color("94ffdf"),arena.body.position)
 		return
-	stain_rent(3)
+	stain_rent(shares)
 
 func _prime_repeat() -> void:
 	if not arena.mist_hunt or not field.quality_battle or root_repeat: return
@@ -309,6 +312,7 @@ func windup_snapshot() -> Dictionary:
 	return {"token":arena.attack_token,"aim":arena.aim,"remaining":-float(_main.time),"interruptible":false}
 
 func exposed() -> bool:
+	if not is_instance_valid(arena.body) or not is_instance_valid(field.player): return false
 	return arena.mist_hunt and arena.phase==arena.Phase.RECOVER and arena.shots.is_empty() and field.player.position.distance_squared_to(arena.body.position)<=220.0*220.0
 
 # The warning and the strike use the very same shapes. A wall can remain
@@ -332,6 +336,7 @@ func hand_warning(here:Vector2) -> String:
 	return which
 
 func hint() -> String:
+	if not is_instance_valid(arena.body): return ""
 	match action:
 		"lord":
 			if _main.get("root")=="trace": return "冷滴冰封 · 趁现在击破稻草人"
@@ -341,11 +346,12 @@ func hint() -> String:
 		"seal": return "雾泉已起效 · 将打断封垄" if arena.spring_charge and _main.get("time",0.0)<0.0 else "划田封垄 · 穿过麦墙缺口"
 		"rent":
 			if not _main.is_empty() and _main.time < 0.0:
+				if stained>0 and stained>=members.size(): return "全是绿穗 · 收租会反噬，先躲攻击"
 				return "收租 · 绿穗反噬，金穗变盾" if stained>0 else "收租 · 快击破剩下的稻草人"
 	if shield > 0.0:
 		return "收租护盾 · 还能挡 %d，%.1f 秒后消散" % [ceili(shield),_ward_left]
 	for member in members:
-		if member.windup.is_empty() or member.body.cast.is_empty():
+		if member.windup.is_empty() or not is_instance_valid(member.body) or member.body.cast.is_empty():
 			continue
 		match member.body.cast.action:
 			"glean": return "麦种伏刺 · 离开落点"
@@ -356,7 +362,9 @@ func hint() -> String:
 		if not members.is_empty() and members[0].get("root_fx",0.0)>0.0:
 			return "热滴灼伤 · 追击受伤的稻草人" if show_scorch() else "冷滴冰封 · 趁现在击破稻草人"
 		if exposed(): return "首领喘息 · 近身增伤 50% 生效中"
-		if not members.is_empty() and stained>0: return "绿穗会反噬 · 击破稻草人反伤更多"
+		if not members.is_empty() and stained>0:
+			if stained==members.size(): return "租粮已全绿 · 不必追远，趁喘息靠近庄园主"
+			return "绿穗会反噬 · 优先打身边的稻草人"
 		return "首领喘息 · 靠近增伤 50%"
 	return "收租前击破稻草人" if not members.is_empty() else "首领喘息 · 趁机输出"
 
@@ -423,7 +431,7 @@ func _event_tick(e: Dictionary, dt: float, player: Vector2, hurt: Callable) -> v
 				if opening_seeds>0 and _round==0:
 					opening_seeds-=1
 					stained=mini(stained+1,members.size())
-					if opening_seeds==0: field._hero_receipt("共鸣染绿 ×%d"%stained,Color("94ffdf"),arena.body.position)
+					if opening_seeds==0: field._hero_receipt("药染租粮 ×%d"%stained,Color("94ffdf"),arena.body.position)
 				e.spawned += 1
 		"glean":
 			var rise: float = e.flight + FX.SEED_RISE
@@ -477,6 +485,22 @@ func _move(m: Dictionary, motion: Vector2) -> void:
 	to = to.clamp(mob.travel_bounds.position,mob.travel_bounds.end)
 	mob.move_and_collide(to - mob.position)
 
+func _ground_active() -> bool:
+	return arena.mist_hunt and not arena.dying and not arena.attacks_stopped and field.quality_battle != null and not field.quality_battle.root_axis.is_zero_approx()
+
+func _root_contact(m:Dictionary) -> void:
+	if m.has("root_touched") or not _ground_active(): return
+	var kit=field.quality_battle
+	var cold:bool=kit.root_tone=="trace"
+	var tip:=GROUND.granary_tip(arena.travel_bounds,kit.root_axis,cold)
+	var foot:Vector2=m.body.position
+	if not GROUND.touches(cold,arena.travel_bounds.get_center(),tip,foot): return
+	if not GROUND.touch(m,cold,kit.root_partner() in kit.active): return
+	if cold: kit.root_ice_hits+=1
+	field.burst(foot,GROUND.ICE if cold else GROUND.FIRE)
+	field.ground_receipt("霜阵 · 冻结" if cold else "沾火 · 追击",GROUND.ICE if cold else GROUND.FIRE,foot)
+	print("ROOT_TRAP ",kit.root_tone," wave=",_round+1," hand=",m.body.manor_slot)
+
 func _hand_tick(m: Dictionary, dt: float, player: Vector2) -> void:
 	var mob: HAND = m.body
 	mob.hurt_left = maxf(0.0,mob.hurt_left - dt)
@@ -491,6 +515,7 @@ func _hand_tick(m: Dictionary, dt: float, player: Vector2) -> void:
 	if not mob.cast.is_empty() and (mob.cast.cancelled or mob.cast.time >= mob.cast.duration):
 		mob.cast = {}
 	var recalled: bool = action == "rent" and _main.time >= -0.85
+	if not recalled: _root_contact(m)
 	if recalled or m.get("freeze_left",0.0) > 0.0 or (field.independent_field and field.independent_field.is_rewinding(m)):
 		mob.interrupt_windup(mob.attack_token,0.5)
 		if recalled:
@@ -652,10 +677,19 @@ func show_scorch() -> bool:
 	return false
 
 func draw(canvas: CanvasItem) -> void:
+	if _ground_active():
+		var kit=field.quality_battle
+		var cold:bool=kit.root_tone=="trace"
+		var tip:=GROUND.granary_tip(arena.travel_bounds,kit.root_axis,cold)
+		GROUND.draw_granary(canvas,arena.travel_bounds.get_center(),tip,cold,state.clock)
 	FX.draw(canvas,state)
 	var hot:=show_scorch()
 	for m in members:
-		if m.get("root_fx",0.0)>0:
+		if m.has("root_ember"):
+			FX.root_mark(canvas,m.body.position,FX.SCORCH_SECONDS,false)
+		elif m.get("freeze_left",0.0)>0.0 and m.has("root_touched"):
+			FX.root_mark(canvas,m.body.position,minf(m.freeze_left,3.0),true)
+		elif m.get("root_fx",0.0)>0:
 			FX.root_mark(canvas,m.body.position,m.root_fx,not hot)
 
 # Only value data is saved. Rebind casts to the very same events on resume.
@@ -665,6 +699,7 @@ func snapshot() -> Dictionary:
 		var mob: HAND = m.body
 		hands.append({"role":mob.role,"slot":mob.manor_slot,"at":mob.position,"hp":m.hp,"haste":mob.haste,
 			"cooldown":mob.cooldown,"rally":mob.rally_in,"token":mob.attack_token,
+			"root_touched":m.has("root_touched"),"ember":m.get("root_ember",0.0),
 			"freeze":m.get("freeze_left",0.0),"root_fx":m.get("root_fx",0.0)})
 	return {"cycle":_cycle,"round":_round,"step":_step,"clock":state.clock,
 		"walk":{"at":arena.body.position,"velocity":arena.body.velocity,"goal":_walk_goal,
@@ -717,6 +752,9 @@ func restore(data: Dictionary) -> void:
 		member.hp = h.hp
 		member.freeze_left=maxf(0.0,float(h.get("freeze",0.0)))
 		member.root_fx=maxf(0.0,float(h.get("root_fx",0.0)))
+		if h.get("root_touched",false):
+			member.root_touched=true
+			if h.get("ember",0.0)>0: member.root_ember=minf(18.0,h.ember)
 		member.body.cooldown = h.cooldown
 		member.body.haste = h.haste
 		member.body.rally_in = h.rally

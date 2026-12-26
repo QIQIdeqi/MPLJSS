@@ -8,9 +8,9 @@ const SITES={
 	"scout":["哨兵的伤口","哨兵捂着手臂。","nitrate_frost","冷敷，听他指路","trace","点起求援烟","signal"],
 	"silk":["会呼吸的蛛网","雾气一碰蛛丝，小蜘蛛就缩回去了。火星却会一路烧向巢心。","poison_sac","用雾藏住气味","thin","顺着蛛丝点火","burn"],
 	"chest":["开裂的药箱","箱底有旧胶痕。远处的魔物闻到了漏出的药香。","gel_bead","让胶质重新凝固","glue","烧掉漏出的药液","thin"],
-	"rut":["车辙里发亮的粉","车轮沾过同一种矿粉。水能显出车辙，热能让印子自己浮现。","shale_flake","引水追踪车轮","trace","烘出旧车印","haste"],
+	"rut":["车辙里发亮的粉","一滴露水，车印里结出冰晶。要是撒点火粉，火会沿着车轮滚多远？","shale_flake","冷滴 · 冻住车辙","trace","热滴 · 点燃车辙","haste"],
 	"bridge":["断桥下的埋伏","桥边的脚印密得看不清。草丛里，有东西在嗅。","fire_powder","雾里撒下诱饵","thin","点燃桥下干草","scorch"],
-	"bloom":["庄园里的夜灯花","手一碰花蕊，它居然模仿起我的心跳。","glow_mycelium","用露水催开花蕾","trace","温养发光的花粉","haste"]
+	"bloom":["庄园里的夜灯花","手一碰花蕊，它居然模仿起我的心跳。","glow_mycelium","冷滴 · 结霜留香","trace","热滴 · 花火接力","haste"]
 }
 
 static func site(ev) -> String:
@@ -45,7 +45,7 @@ static func option(key:String,index:int,active:Array) -> Dictionary:
 	var detail:=""
 	match action:
 		"trace": detail={"seep":"少走一处 · 两处各站 3 秒","scout":"哨兵认出一处路标，再找两处","rut":"显出最远的车印，再比对两处","bloom":"催开最远的一朵，再给两朵授粉"}[key]
-		"haste": detail="沿红根跑 · 三处各站 1 秒" if key=="seep" else "三处都要查，每处站稳只需 1 秒"
+		"haste": detail="沿橙色根脉跑 · 三处各站 1 秒" if key=="seep" else "三处都要查，每处站稳只需 1 秒"
 		"signal": detail="查完路标，走一半就会出现呼救标记"
 		"thin": detail="每组少来 2 名敌人"
 		"burn": detail="烧掉最远的蛛巢，剩下两处"
@@ -59,6 +59,13 @@ static func steps(o:Dictionary,streamed:bool) -> String:
 	var place:="药箱" if o.site=="rut" else "种植盆"
 	var s:=1 if o.action=="haste" else 3
 	return "%s处各 %d 秒，再回%s %d 秒"%["三" if o.action=="haste" else "两",s,place,s]
+
+static func terrain_hint(o:Dictionary) -> String:
+	if o.site=="rut":
+		return "车印结霜 · 站稳比对时减伤一半" if o.choice==0 else "踏上火辙，移速 +30%"
+	if o.site=="bloom":
+		return "霜阵留在授过粉的花下" if o.choice==0 else "授粉后火线接到下一朵，疾行 2.5 秒"
+	return ""
 
 static func inspect(ev) -> bool:
 	var key:=site(ev)
@@ -99,8 +106,9 @@ static func collect(ev) -> void:
 	if a.site=="seep" and ev.all_finished() and not ev.done.is_empty():
 		var kit=ev.field.quality_battle
 		kit.root_tone=a.action
+		kit.root_axis=a.get("axis",Vector2.ZERO)
 		var report:String=kit.root_effect()
-		ev.result+=" · "+report
+		ev.result+=" · "+report+(" · "+kit.root_area() if kit.root_area()!="" else "")
 		ev.field._queue_quality_checkpoint()
 		print("WHITE_ROOT_BOTTLED ",kit.root_tone," ",report)
 		if ev.field.save.has_section_key(NOTES,id):

@@ -184,9 +184,15 @@ func manor_rematch(field,gate:Dictionary):
 	begin(field,"retry","莉莉塔的手记   /   废弃粮仓 · 第 %d 战"%(int(field.incoming_run.get("manor_attempt",0))+1),"庄园主还剩 %s 生命"%field.boss.health_label())
 	get_tree().paused=true
 	var turns:int=field.boss.manor.rent_turned
-	var tally:="绿穗反噬 %d"%roundi(field.boss.manor.returned_damage) if turns>0 else "打倒稻草人也能反伤"
+	var tally:="绿穗反噬 %d"%roundi(field.boss.manor.returned_damage) if turns>0 else "先清身边的稻草人"
+	if turns==0 and int(field.incoming_run.get("manor_attempt",0))>0:
+		tally="别追远，喘息时靠近庄园主增伤 50%"
 	text_at(tally+"   ·   "+field._manor_tip(),118,16,PAPER)
-	text_at("从粮仓门口再战 · 双方回满生命，保留入门时的等级、符文和样本",151,16,MINT)
+	var ground:String=field.quality_battle.ground_result(gate.quality_battle)
+	var recap:="从粮仓门口再战 · 双方回满生命，保留入门时的等级、符文和样本"
+	if not ground.is_empty():
+		recap="本战"+ground+"  ·  门口再战，双方回满，保留等级、符文和样本"
+	text_at(recap,151,16,MINT)
 	retry_keys=REPLAY.manor_options(field)
 	var choices:={
 		"reserve":["dew","回春露","缺 24 生命时自动回复 24"],
@@ -197,7 +203,7 @@ func manor_rematch(field,gate:Dictionary):
 		extra=REPLAY.trial_mix(gate.quality_battle)
 		var react:String=preload("res://scripts/trial_battle.gd").pair_summary(field.quality_battle.active+extra)
 		var outcome:String="凝露回 4 点生命" if react=="凝露" else react+"增伤"
-		choices.mix=["dew","临时补药","补"+SK.title(extra[0])+("和魂针" if extra.size()==2 else "")+" · "+outcome]
+		choices.mix=["dew","临时补药","补"+SK.title(extra[0])+("和"+SK.title(extra[1]) if extra.size()==2 else "")+" · "+outcome]
 	var span:=mini(320,720/retry_keys.size())
 	for i in retry_keys.size():
 		var kind:String=retry_keys[i]
@@ -208,6 +214,8 @@ func manor_rematch(field,gate:Dictionary):
 		var btn=button("RetryMix" if kind=="mix" else ["RetryDew","RetryHeat","RetryWard"][i],"%d    %s再战"%[i+1,item[1]],x-span/2+14,286,span-28,_retry.bind(kind),i==0)
 		btn.add_theme_color_override("font_hover_color",Color.WHITE)
 	var hint:="补药代替回春露，不扣库存，回村后消散。失败这场的掉落不叠加。" if not extra.is_empty() else "再战不扣库存，失败这场的掉落不叠加。想换招式可先回村。"
+	if int(gate.get("level",field.level))<3:
+		hint="临时补药能配成双药，不扣库存。再战仍是 %d 级，回村重出可先升到 3 级。"%field.level if not extra.is_empty() else "再战仍是 %d 级，不扣库存。也可回村换药，下趟先升到 3 级再进门。"%field.level
 	tip=text_at(hint,341,15,PAPER)
 	button("RetryHome","结算回村   ·   %d 金"%field.coins,270,376,260,_retry.bind("home")).add_theme_color_override("font_hover_color",Color.WHITE)
 	print("MANOR_CHOICE left=",field.boss.health_percent()," run=",gate.run_id," choices=",retry_keys)
@@ -328,10 +336,12 @@ func mix(g):
 	var names:=PackedStringArray(["魔法弹"])
 	for id in battle.active: names.append(SK.title(id))
 	var quick:=can_quick_mix(g)
-	var prompt:="再战 · 下方可一键调两招" if quick else ("任选一招，也可直接找露水" if g.first_trip else "用余料调一招")
+	var prompt:="下方可一键调两招 · 不扣库存" if quick else ("任选一招，也可直接找露水" if g.first_trip else "用余料调一招")
 	var first_dose:bool=g.errand and not g.first_trip and battle.active.is_empty() and not quick
 	if first_dose: prompt="先调一招，再试试搭配"
 	if g.errand and options and battle.field_mix.size()==1: prompt="再调一招 · 看看能配出什么"
+	if battle.root_partner() in options and not quick:
+		prompt="迷雾瓶让霜阵多冻 1 秒" if battle.root_tone=="trace" else "火焰足迹让火线追击再加 6"
 	begin(g,"mix","野外调和   /   仅本次探险",prompt if options else "这次的搭配")
 	get_tree().paused=true
 	text_at("已带  ·  "+"  +  ".join(names),113,17,GOLD)
@@ -345,6 +355,8 @@ func mix(g):
 			var effect:=_pairing(id,battle.active)
 			if first_dose:
 				effect="再配迷雾瓶 · 凝露回 4 点生命" if id=="sk_soul_needle" else "再配迷雾瓶 · 蒸爆追加 18 伤害"
+			if id==battle.root_partner() and preload("res://scripts/trial_battle.gd").can_react(battle.active+[id]):
+				effect="双药反应后，冷滴可再冻一批" if battle.root_tone=="trace" else "双药反应后，热滴可再烧一批"
 			text_at(effect,279,15,MINT,x-170,340)
 			button("Mix"+str(i),"调和"+SK.title(id),x-137,329,274,choose_mix.bind(id),i==0)
 		if quick:
@@ -383,7 +395,7 @@ func mix(g):
 		button("Close","继续探索",260,350,280,close_mix,true)
 
 static func can_quick_mix(g) -> bool:
-	return g.errand and not g.first_trip and g.field.quality_battle.active.is_empty() and g.field.save.get_value("trial","retry",false)
+	return g.errand and not g.first_trip and g.field.quality_battle.active.is_empty() and (g.field.save.get_value("trial","retry",false) or (g.field.get("portal_ready") and g.second_mix_ready()))
 
 func quick_mix(id:String):
 	if resolved or not can_quick_mix(host): return
@@ -524,19 +536,22 @@ var dish
 func drop_test(ev,site:Array,options:Array):
 	assay_id=ev.next_instance
 	var root:bool=options[0].site=="seep"
+	var terrain:bool=options[0].site in ["rut","bloom"]
+	var mapped:=root or terrain
 	var stone:bool=ev.field.level_id==&"trade_road_02" and ev.field.quality_gathering._road_sampled()
 	begin(ev,"assay","莉莉塔的手记   /   野外滴试",site[0])
 	get_tree().paused=true
-	text_at(site[1],115,17,PAPER)
+	text_at("第一株自己选。先采哪边，粮仓哪边就长出霜阵或火线。" if root else site[1],115,17,PAPER)
 	dish=preload("res://scripts/world_events/drop_dish.gd").new()
 	dish.position=Vector2(340,162)
 	dish.size=Vector2(120,120)
 	book.add_child(dish)
-	if root and ev.uses_streamed_objectives():
+	if mapped and ev.uses_streamed_objectives():
 		var points:Array=ev._mechanic_sites()
 		dish.set_roots(points,ev.center,ev.Assay.farthest(points,ev.field.player.position))
 	if dish.marks.is_empty(): image_at(ART.ingredient(site[2]),400,191,62)
-	text_at("白根分布" if not dish.marks.is_empty() else ("石粉回镀" if stone else "现场取材"),281,16,MINT)
+	var caption:String={"seep":"白根分布","rut":"车辙分布","bloom":"夜灯花分布"}.get(options[0].site,"")
+	text_at(caption if not dish.marks.is_empty() else ("石粉回镀" if stone else "现场取材"),281,16,MINT)
 	text_at("不消耗库存",305,14,PAPER)
 	for i in 2:
 		var x:=181+438*i
@@ -545,10 +560,10 @@ func drop_test(ev,site:Array,options:Array):
 		var card:=Panel.new()
 		book.add_child(card)
 		card.position=Vector2(x-139,161)
-		card.size=Vector2(278,202 if stone or root else 188)
+		card.size=Vector2(278,202 if stone or mapped else 188)
 		card.mouse_filter=MOUSE_FILTER_IGNORE
 		card.add_theme_stylebox_override("panel",box("fff3d466",edge+"70",1))
-		image_at(ART.ingredient("dew" if i==0 else "fire_powder"),x,164 if root else 168,42 if root else 58)
+		image_at(ART.ingredient("dew" if i==0 else "fire_powder"),x,164 if mapped else 168,42 if mapped else 58)
 		var flask:="迷雾瓶" if i==0 else "火焰足迹"
 		var bonus:=flask+"在身 · 护膜 +8" if o.boost else "带"+flask+"可额外获得 8 点护膜"
 		if ev.field.save.has_section_key("field_assays",o.site+str(i)):
@@ -557,14 +572,22 @@ func drop_test(ev,site:Array,options:Array):
 			text_at("两处各 3 秒 · 共站 7 秒" if i==0 else "三处各 1 秒 · 共站 4 秒",205,16,PAPER,x-138,276,24)
 			text_at("站稳取样时减伤一半" if i==0 else "每次采完，疾行 2.5 秒",227,15,edge,x-137,274,24)
 			text_at("粮仓 · 首批稻草人冰封 3 秒" if i==0 else "粮仓 · 首批稻草人失去 35% 生命",329,15,edge,x-139,278,28)
+		elif terrain:
+			text_at(ev.Assay.steps(o,ev.uses_streamed_objectives()),204,15,PAPER,x-138,276,24)
+			text_at(ev.Assay.terrain_hint(o),227,14,edge,x-138,276,24)
 		else:
 			text_at(ev.Assay.steps(o,ev.uses_streamed_objectives()),222,15,PAPER,x-138,276,28)
 		if stone:
 			bonus="当场 · "+flask+"护膜 +8" if o.boost else "当场 · 带"+flask+"可得 8 点护膜"
+		if mapped:
+			var power:=("入阵冻 %d 秒"%(3 if o.boost else 2)) if i==0 else ("过线再打 +%d"%(18 if o.boost else 12))
+			bonus=power+(" · 护膜 +8" if o.boost else (" · 迷雾瓶可冻 3 秒" if i==0 else " · 火焰足迹可达 +18"))
 		text_at(bonus,248,14,edge,x-137,274,26)
 		if stone:
 			text_at("首领战 · 冰镀护膜 +12" if i==0 else "首领战 · 焰镀护膜 +8，伤害 +18",331,14,edge,x-139,278,28)
-		var btn=button("Drop"+str(i),"%d   %s"%[i+1,o.title],x-118,279 if root else 282,236,_use_drop.bind(i))
+		elif terrain and not o.boost:
+			text_at(("迷雾瓶" if i==0 else "火焰足迹")+"可额外获得 8 点护膜",331,14,edge,x-139,278,28)
+		var btn=button("Drop"+str(i),"%d   %s"%[i+1,o.title],x-118,279 if mapped else 282,236,_use_drop.bind(i))
 		btn.add_theme_stylebox_override("normal",box("185a51" if i==0 else "923e19","d4a85b",2))
 		btn.add_theme_color_override("font_color",Color("fff4d9"))
 		btn.add_theme_color_override("font_hover_color",Color.WHITE)
@@ -577,9 +600,10 @@ func drop_test(ev,site:Array,options:Array):
 		text_at("完成后可用 %d 次  ·  "%mini(3,maxi(2,ev.field.quality_battle.film_charges+1))+ev.field.quality_battle.film_trigger(),412,14,PAPER,40,720,22)
 	elif root:
 		text_at("含回中央取样架停 1 秒",371,15,MINT,30,228)
-		text_at("带对应的药进粮仓，触发双药反应或五槽共鸣，白根可再生效一批。",415,14,PAPER,44,712,20)
+		text_at("冷滴配迷雾瓶，热滴配火焰足迹。进粮仓触发双药反应或五槽共鸣，可再影响一批。",415,14,PAPER,44,712,20)
 	else:
 		text_at("首次完成得样本",371,15,MINT,36,220)
+		if terrain: text_at("冷滴自动完成雪花标记处。热滴要跑三处，顺序自定。",415,15,PAPER,44,712,20)
 	text_at("Esc  暂时离开",371,15,GOLD,556,196)
 
 func _use_drop(slot:int):

@@ -10,10 +10,10 @@ config_version=5
 
 [application]
 
-config/name="冒牌炼金术士 · 对症下药 V0.2.22"
-config/version="0.2.22"
+config/name="冒牌炼金术士 · 霜辙花火 V0.2.24"
+config/version="0.2.24"
 config/use_custom_user_dir=true
-config/custom_user_dir_name="Godot/app_userdata/AlchemyTrial_V0222"
+config/custom_user_dir_name="Godot/app_userdata/AlchemyTrial_V0224"
 run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7")
 boot_splash/bg_color=Color(0.0314, 0.0824, 0.1176, 1)

@@ -342,6 +342,8 @@ func _process(delta: float) -> void:
 				lines.append(build.root_effect())
 			elif build.root_waves==1 and build.root_primed():
 				lines.append(trigger+"可再激活一次白根")
+			if build.root_area()!="" and field.boss_fight_seconds<15.0:
+				lines.append(build.ground_tip())
 			if field.boss_fight_seconds<9.0:
 				var label:="击倒稻草人会反伤"
 				if build.active.size()==5: label="共鸣染绿 3 份 · 绿穗反噬"

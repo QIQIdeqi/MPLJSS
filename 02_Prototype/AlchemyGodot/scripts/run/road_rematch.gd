@@ -20,6 +20,11 @@ static func trial_mix(build:Dictionary) -> Array:
 	var mix:Array=build.get("field_mix",[])
 	var active:Array=build.get("planned",[])+mix
 	if PAIRS.can_react(active) or active.size()>=4: return []
+	# A hot sample can be rekindled by oil. Keep the last slot free for
+	# mist when oil by itself cannot complete a pair (e.g. thunder salt).
+	if build.get("root_tone","")=="haste" and PAIRS.OIL not in active:
+		if PAIRS.can_react(active+[PAIRS.OIL]): return [PAIRS.OIL]
+		if mix.is_empty() and active.size()<=2: return [PAIRS.OIL,PAIRS.MIST]
 	var loan:Array=[]
 	for id in [PAIRS.MIST,PAIRS.NEEDLE]:
 		if id in active: continue

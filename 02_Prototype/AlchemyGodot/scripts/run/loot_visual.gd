@@ -7,6 +7,9 @@ const AURA_GRADES := {"common":0, "fine":1, "epic":2, "legendary":3}
 const COMMON := 0
 const SIZE := 64
 static var textures := {}
+# All sixteen materials share one 128px atlas. Reading a texture from the GPU
+# for each new drop stalls the render thread, even for a single 32px cell.
+static var _ingredients: Image
 # Only five combinations in the catalog (four grades plus neutral pickups).
 # Compose each icon on its own copy so a new drop never paints an old one.
 static var _auras: Dictionary = {}
@@ -22,10 +25,19 @@ static func material_sprite(material_id: String, core: Color) -> Texture2D:
 	if textures.has(material_id):
 		return textures[material_id]
 	var quality := MATERIALS.quality_of(material_id)
-	return _baked(material_id, AURA_GRADES.get(quality, COMMON), core, ALCHEMY_ART.ingredient(material_id), 25, Image.INTERPOLATE_NEAREST)
+	var icon := ALCHEMY_ART.ingredient(material_id) as AtlasTexture
+	var cell: Image
+	if icon:
+		if not _ingredients:
+			_ingredients = icon.atlas.get_image()
+		if _ingredients:
+			cell = _ingredients.get_region(Rect2i(icon.region))
+	return _baked(material_id, AURA_GRADES.get(quality, COMMON), core, cell, 25, Image.INTERPOLATE_NEAREST)
 
 static func pickup_sprite(kind: int, icon: Texture2D) -> Texture2D:
-	return _baked("pickup_%d" % kind, COMMON, Color.WHITE, icon, 29)
+	var key := "pickup_%d" % kind
+	if textures.has(key): return textures[key]
+	return _baked(key, COMMON, Color.WHITE, icon.get_image().duplicate() if icon else null, 29)
 
 static func _aura(grade: int, aura: Color) -> Image:
 	var variant := [grade, aura]
@@ -58,12 +70,9 @@ static func _aura(grade: int, aura: Color) -> Image:
 	return result
 
 
-static func _baked(key: String, grade: int, core: Color, icon: Texture2D, icon_size := 25, interpolation := Image.INTERPOLATE_BILINEAR) -> Texture2D:
-	if textures.has(key):
-		return textures[key]
+static func _baked(key: String, grade: int, core: Color, art: Image, icon_size := 25, interpolation := Image.INTERPOLATE_BILINEAR) -> Texture2D:
 	var result := _aura(grade, color(key)).duplicate() as Image
-	if icon:
-		var art := icon.get_image().duplicate() as Image
+	if art:
 		art.convert(Image.FORMAT_RGBA8)
 		var bounds := art.get_used_rect()
 		if bounds.has_area():

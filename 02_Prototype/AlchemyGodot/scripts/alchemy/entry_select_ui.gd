@@ -239,6 +239,14 @@ func _title(entry) -> String:
 	return value.get_slice(" · ",0) if entry.level_id == &"greyford_wilds" else value
 
 
+static func rack_invitation(save:ConfigFile) -> String:
+	var cold:=save.has_section_key("field_assays","seep0")
+	var hot:=save.has_section_key("field_assays","seep1")
+	if cold and hot: return "在取样架换个方向采第一株，改变粮仓阵地。"
+	if cold: return "去冒黑雾的取样架试热滴，在粮仓铺火线。"
+	if hot: return "去冒黑雾的取样架试冷滴，在粮仓布霜阵。"
+	return "找冒黑雾的取样架，冷滴和热滴任选一种。"
+
 func _refresh_selection() -> void:
 	var entry = catalog.find_level(selected_level) if catalog else null
 	resuming = not _resume.is_empty() and _resume.get("entry_level","") == String(selected_level)
@@ -253,7 +261,7 @@ func _refresh_selection() -> void:
 			&"greyford_wilds":
 				destination_description.text = "从任意首领门进入废弃粮仓，击败庄园主即可结算。"
 			&"greyford_01":
-				destination_description.text = "完成世界事件，开启通往废弃粮仓的传送阵。\n建议先清掉稻草人，再对付庄园主。"
+				destination_description.text = "完成世界事件，开启通往废弃粮仓的传送阵。\n击破稻草人能反伤庄园主。喘息时靠近增伤。"
 			_:
 				var intro: String = entry.description.get_slice("。",0)
 				destination_description.text = intro + "。完成世界事件，开启首领传送阵。"
@@ -266,20 +274,22 @@ func _refresh_selection() -> void:
 				var suggestion:="配好双药，门前取雾露可选凝甲露。" if int(profile.save.get_value("trial","mist_losses",0))>=2 else "可先到雾泉取样，或在门前取雾露。"
 				destination_description.text="再战庄园主 · 进场约 8 秒后，首领门自动出现。\n"+suggestion
 			else:
-				destination_description.text="调查黑雾里的白根，打开庄园主的门。\n雾泉是支线，查过可以回村报信。" if _spring_available else "出发后找黑雾，查验白根，打开庄园主的门。"
+				destination_description.text="找冒黑雾的取样架，查白根，追踪庄园主。\n"+("查完再验雾泉或升到 3 级就能开门。" if _spring_available else "冷滴能冻住追兵，热滴能烧伤稻草人。")
 		else:
 			destination_description.text="村民在等药包。"+PAIRS.missing_herbs(profile.save)+"。\n采齐后按 %s 回村交药，也可以留下探索。"%preload("res://scripts/settings/controls.gd").label("herb_return")
 	elif selected_level==&"patrol_c02" and not resuming:
 		if field and field.town_done(&"c02_cleared"):
-			destination_description.text="和队长一起巡防。去哨点给伤员换药，再清除伏兵。\n可补录另一种滴试，不重复救援剧情。"
+			destination_description.text="和队长一起巡防。去哨点给伤员换药，再清除伏兵。\n可在哨点滴试，不重复救援剧情。"
 		else:
 			destination_description.text="队长一夜未归。调查哨点，再清除围堵小队的魔物。\n推荐带闪电瓶，路上调和迷雾瓶，可触发雷雾。"
 	elif selected_level == &"greyford_01" and _spring_available and not resuming:
 		destination_description.text = "跟随方位查验雾泉，回村告诉村民。\n也可找取样架试白根，完成两个区域的事件再战庄园主。"
 	elif selected_level==&"greyford_01" and not resuming and profile and profile.save.has_section_key("trial","starter"):
-		destination_description.text="找冒黑雾的取样架，可试另一种白根滴试。\n在两个不同区域完成事件，再战庄园主。"
+		destination_description.text=rack_invitation(profile.save)+"\n在两个不同区域完成事件，再战庄园主。"
 	elif selected_level == &"trade_road_02" and _mission.get("id") == "road_lead" and not resuming:
-		destination_description.text = "取石样，在两个区域各完成一次事件即可开门。\n也可先带样本撤离，给广场村民看。"
+		destination_description.text = "先取石样，再查两个区域。车辙可结霜或点燃。\n也可先带样本撤离，给广场村民看。"
+	elif selected_level==&"manor_03" and not resuming and not _pending():
+		destination_description.text="在不同区域完成事件，追踪首领。\n遇到夜灯花，试试留霜护身或用花火接力。"
 	_update_footer()
 
 
@@ -387,6 +397,13 @@ func _rack_tip(returning:bool) -> Control:
 		effect="不消耗库存。野外收集余料后按 %s 调和。"%preload("res://scripts/settings/controls.gd").label("alchemy")
 	if returning and ids.is_empty() and profile.save.get_value("trial","retry",false):
 		effect="空手再战 · 进场按 %s 可一键调两招，选择凝露回血或蒸爆增伤。"%preload("res://scripts/settings/controls.gd").label("alchemy")
+	if returning and ids and not profile.save.get_value("trial","retry",false):
+		if PAIRS.MIST in ids and PAIRS.OIL in ids:
+			advice+="  白根可试冷滴或热滴。"
+		elif PAIRS.MIST in ids:
+			advice+="  迷雾瓶能增强白根霜阵。"
+		elif PAIRS.OIL in ids:
+			advice+="  火焰足迹能增强白根火线。"
 	feedback.text=advice+"\n"+effect
 	return target
 

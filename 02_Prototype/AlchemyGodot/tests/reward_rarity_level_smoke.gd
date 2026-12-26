@@ -14,28 +14,30 @@ func expect(condition: bool, label: String) -> void:
 		failures += 1
 		printerr("RARITY_LEVEL_FAIL ", label)
 func check_material_grades() -> void:
+	# 00_Doc/系统/道具.md lists UI grades independently of recipe rarity.
+	var grades := {
+		"common": {"fire_powder":11, "dew":12, "magic_shard":11, "wind_crystal":4, "earth_core":11,
+			"slag":4, "nitrate_frost":4, "mist_moss":4, "shale_flake":4},
+		"fine": {"poison_sac":2, "glow_mycelium":4, "copper_filings":2, "shell_lime":3, "gel_bead":4},
+		"epic": {"ember_core":4, "mica_flake":4}
+	}
 	var coverage := {}
 	for id in FORGE.SKILLS.ids():
 		var recipe := FORGE.recipe(id)
-		var quality := FORGE.SKILLS.quality(id)
 		for material in [recipe.main, recipe.aux]:
-			if not coverage.has(material):
-				coverage[material] = {"common":0, "fine":0, "epic":0}
-			coverage[material][quality] += 1
+			coverage[material] = coverage.get(material, 0) + 1
 	var colors := {}
+	expect(MATERIALS.ids().size() == 16 and coverage.size() == 16, "complete material catalog")
 	for material_id in MATERIALS.ids():
-		var mix: Dictionary = coverage.get(material_id, {})
-		expect(not mix.is_empty(), "active material has skill recipes " + material_id)
-		if mix.is_empty():
+		var expected := ""
+		for grade in grades:
+			if grades[grade].has(material_id):
+				expected = grade
+		expect(not expected.is_empty(), "documented material " + material_id)
+		if expected.is_empty():
 			continue
-		var total: int = mix.common + mix.fine + mix.epic
-		var expected := "common"
-		if not FORGE.MAIN.values().has(material_id):
-			if mix.epic * 2 >= total:
-				expected = "epic"
-			elif (mix.epic + mix.fine) * 2 >= total:
-				expected = "fine"
-		expect(MATERIALS.quality_of(material_id) == expected, "material grade follows recipe coverage " + material_id)
+		expect(coverage.get(material_id, 0) == grades[expected][material_id], "recipe count " + material_id)
+		expect(MATERIALS.quality_of(material_id) == expected, "catalog grade " + material_id)
 		expect(VISUAL.tier(material_id) == MATERIALS.by_id(material_id).tier, "event drop tier preserved " + material_id)
 		expect(VISUAL.color(material_id) == MATERIALS.QUALITY_COLORS[expected], "ground halo matches inventory grade " + material_id)
 		colors[VISUAL.color(material_id)] = true

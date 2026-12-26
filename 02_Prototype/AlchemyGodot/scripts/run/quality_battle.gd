@@ -36,6 +36,30 @@ var assay_ward:=0.0
 # One completed sample, carried to the granary with this expedition only.
 var root_tone:=""
 var root_waves:=0
+const ROOT_GROUND = preload("res://scripts/world_events/root_ground.gd")
+var root_axis := Vector2.ZERO
+var root_ice_hits := 0
+var root_fire_damage := 0.0
+
+func root_area() -> String:
+	if root_axis.is_zero_approx() or root_tone.is_empty(): return ""
+	return ROOT_GROUND.direction(root_axis) + ("侧霜阵" if root_tone=="trace" else "侧火线")
+
+func ground_tip() -> String:
+	var area:=root_area()
+	if area.is_empty(): return ""
+	var boost:=root_partner() in active
+	return area + (" · 引敌入阵冻 %d 秒"%(3 if boost else 2) if root_tone=="trace" else " · 引敌过线再打 +%d"%(18 if boost else 12))
+
+func ground_result(entry: Dictionary) -> String:
+	var area:=root_area()
+	if area.is_empty(): return ""
+	if root_tone=="trace":
+		var count:=root_ice_hits-int(entry.get("ice_hits",0))
+		return area+("冻住 %d 只"%count if count>0 else " · 引稻草人入阵")
+	var dealt:=root_fire_damage-float(entry.get("fire_damage",0.0))
+	return area+("追击 +%s"%String.num(dealt,1).trim_suffix(".0") if dealt>0.0 else " · 过线后再打")
+
 const ROOT_FROST:=3.0
 const ROOT_BURN:=0.35
 var film_charges:=0
@@ -462,6 +486,10 @@ func report_lines() -> PackedStringArray:
 	if ward_block>0: effects.append("凝甲抵挡 %s"%String.num(ward_block,1).trim_suffix(".0"))
 	if sealed_waves>0: effects.append("雾泉打断封垄 %d 次"%sealed_waves)
 	if not effects.is_empty(): lines.append("  ·  ".join(effects))
+	var ground:=PackedStringArray()
+	if root_ice_hits>0: ground.append("霜阵冻住 %d 名敌人"%root_ice_hits)
+	if root_fire_damage>0.0: ground.append("火线追击 +%s 已计入命中"%String.num(root_fire_damage,1).trim_suffix(".0"))
+	if not ground.is_empty(): lines.append("本趟合计 · "+"  ·  ".join(ground))
 	if film_guard>0:
 		var coating:="%s ×%d  ·  生成护膜 %d"%[film_label(),film_used,film_guard]
 		if film_damage>0.0:
@@ -504,7 +532,7 @@ func report_lines() -> PackedStringArray:
 
 func snapshot() -> Dictionary:
 	return {"version":VERSION,"cycle":cycle.snapshot(),"planned":planned.duplicate(),"field_mix":field_mix.duplicate(),"pair_hits":pair_hits,"pair_counts":pair_counts.duplicate(),"pair_heal":pair_heal,"sealed_waves":sealed_waves,"absorbed":absorbed,
-		"ward_block":ward_block,"root_tone":root_tone,"root_waves":root_waves,"spring":spring,"seal":seal,"assay_ward":assay_ward,"film_charges":film_charges,"film_tone":film_tone,"film_hits":film_hits,"film_heat":film_heat,"film_used":film_used,"gate_brew":gate_brew,"elapsed":elapsed,"support_elapsed":support_elapsed,
+		"ward_block":ward_block,"root_tone":root_tone,"root_waves":root_waves,"root_axis":root_axis,"ice_hits":root_ice_hits,"fire_damage":root_fire_damage,"spring":spring,"seal":seal,"assay_ward":assay_ward,"film_charges":film_charges,"film_tone":film_tone,"film_hits":film_hits,"film_heat":film_heat,"film_used":film_used,"gate_brew":gate_brew,"elapsed":elapsed,"support_elapsed":support_elapsed,
 		"beat":beat,"rewarded_level":rewarded_level,"last":last.duplicate(true),"window_left":window_left,
 		"totals":totals.duplicate(true),"occurrences":occurrences.duplicate(),"fusion_damage":fusion_damage,
 		"changed_team":changed_team,"film_guard":film_guard,"film_damage":film_damage,
@@ -541,6 +569,10 @@ func restore(state: Dictionary, level: int) -> void:
 	absorbed=clampf(float(state.get("absorbed",0.0)),0,34)
 	ward_block=maxf(0.0,float(state.get("ward_block",0.0)))
 	root_tone=state.get("root_tone","") if state.get("root_tone","") in ["trace","haste"] else ""
+	var axis=state.get("root_axis")
+	root_axis=axis.normalized() if axis is Vector2 and axis.is_finite() and not root_tone.is_empty() else Vector2.ZERO
+	root_ice_hits=maxi(0,int(state.get("ice_hits",0)))
+	root_fire_damage=maxf(0.0,float(state.get("fire_damage",0)))
 	root_waves=0 if root_tone.is_empty() else clampi(int(state.get("root_waves",0)),0,2)
 	spring=state.get("spring","") if state.get("spring","") in ["clear","pure","spark"] else ""
 	film_charges=clampi(int(state.get("film_charges",0)),0,3)

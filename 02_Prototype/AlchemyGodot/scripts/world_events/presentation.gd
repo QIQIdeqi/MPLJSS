@@ -52,7 +52,7 @@ func _draw_clue(i:int,done:bool) -> void:
 	var stage=runtime.field.level_id
 	var point:Vector2=runtime.targets[i]
 	var icon:Texture2D=CLUES.get(stage)
-	if icon==null or (stage==&"greyford_01" and not runtime._investigation()):
+	if icon==null or (stage==&"greyford_01" and not runtime.white_root_site()):
 		mark(point,"✓" if done else str(i+1),MINT if done else GOLD)
 		return
 	var base:=hint_anchor(point,0)
@@ -65,11 +65,16 @@ func _draw_clue(i:int,done:bool) -> void:
 		_frost_bud(base)
 		draw_mark(hint_ink,base-Vector2(0,54),"封",MINT)
 		return
-	if runtime.assay.get("site")=="seep" and runtime.assay.action=="haste" and not done:
+	if runtime.reactive_ground() and runtime.assay.action=="haste" and not done:
 		_hot_root(base,near)
 		tint=Color("ffb767",tint.a)
 	hint_ink.draw_texture(icon,base.round()-Vector2(24,45),tint)
-	if not near or done:
+	if not done and runtime.assay.get("site")=="seep":
+		# A number suggests a mandatory order. The active marker already names the nearest root.
+		if not runtime.assay.has("axis") and not near:
+			var side:String=runtime.ROOT_GROUND.direction(runtime.center.direction_to(point))
+			label_at(hint_ink,base+Vector2(35,-18),side,Color("ffd78a") if runtime.assay.action=="haste" else MINT,15)
+	elif not near or done:
 		draw_mark(hint_ink,base-Vector2(0,60),"✓" if done else str(i+1),MINT if done else GOLD)
 
 func _ready() -> void:
@@ -303,8 +308,14 @@ func _update_event_tracker(drawing: bool) -> void:
 	elif not page.is_empty() and runtime.kind == runtime.C.Kind.DEFEND:
 		objective = "守住%s，拦截靠近的魔物" % runtime.RegionStories.OBJECTS[runtime.field.level_id]
 	if not runtime.assay.is_empty():
-		if runtime.assay.get("site")=="seep":
-			title="黑雾 · 热滴显根" if runtime.assay.action=="haste" else "黑雾 · 冷滴封根"
+		if runtime.reactive_ground():
+			title="热滴 · 引敌过火线再打" if runtime.assay.action=="haste" else "冷滴 · 引敌入霜阵"
+			if runtime.assay.site=="seep" and not runtime.assay.has("axis"):
+				title="首株定粮仓方位 · 先查哪边都行"
+			if runtime.assay.site=="rut" and runtime.assay.action=="haste": title="火辙 · 沿线疾行，引敌过线再打"
+			if runtime.assay.site=="bloom": title="花火接力 · 引敌过线再打" if runtime.assay.action=="haste" else "霜花 · 已授粉的花也能冻敌"
+			if runtime.assay.has("axis"):
+				detail+=" · 粮仓"+runtime.ROOT_GROUND.direction(runtime.assay.axis)+"侧"
 		else:
 			title+=" · "+str(runtime.assay.title)
 	event_tracker.call("present", title, objective, identity, false, detail, runtime.mastery_label())
@@ -363,7 +374,7 @@ func _paint_world() -> void:
 	_paint_boundaries()
 	if runtime.has_method("reporting") and runtime.reporting():
 		ring(center,runtime.USE_RADIUS,GOLD,0.18)
-	elif runtime.assay.get("site")=="seep":
+	if runtime.reactive_ground():
 		_root_paths()
 	match runtime.kind:
 		runtime.C.Kind.INTERACT, runtime.C.Kind.ALTARS, runtime.C.Kind.SECTORS:
@@ -416,7 +427,7 @@ func _draw_hints() -> void:
 	if runtime.state != runtime.State.ACTIVE:
 		return
 	_draw_trace()
-	if runtime.assay.get("site")=="seep" and runtime.assay.action=="haste":
+	if runtime.reactive_ground() and runtime.assay.action=="haste":
 		_draw_root_sparks()
 	if runtime.has_method("reporting") and runtime.reporting() and runtime.interaction.is_empty():
 		var post:=hint_anchor(center,52)
@@ -486,15 +497,20 @@ func _draw_trace() -> void:
 		hint_ink.draw_circle(at,1+2*f,hue)
 
 func _root_pt(start:Vector2,tip:Vector2,normal:Vector2,f:float,i:int) -> Vector2:
+	if runtime.assay.get("site")=="rut": return start.lerp(tip,f)
 	return start.lerp(tip,f)+normal*(sin(f*PI)*sin(f*14+i)*9.0)
 
 # Project a few motes along the same root as the ground ink. They show
 # direction through tall grass without overpainting the whole battlefield.
 func _draw_root_sparks() -> void:
-	var start:Vector2=runtime.center
 	for i in runtime.targets.size():
-		if runtime.done[i]: continue
-		var tip:Vector2=runtime.targets[i]
+		var start:Vector2=runtime.trail_start()
+		if runtime.done[i] and not runtime.all_finished(): continue
+		var tip:Vector2=runtime.trail_end(i)
+		if runtime.all_finished() and not runtime.assay.has("pollen"):
+			tip=start
+			start=runtime.targets[i]
+		if start==tip: continue
 		var normal:=(tip-start).normalized().orthogonal()
 		for j in 3:
 			var t:=float(j)/3.0
@@ -514,13 +530,22 @@ func _draw_root_sparks() -> void:
 # Leave the branching ink on the terrain, under the actors.
 func _root_paths() -> void:
 	var hot:bool=runtime.assay.action=="haste"
-	var start:Vector2=runtime.center
+	var start:Vector2=runtime.trail_start()
 	var branches:=PackedVector2Array()
 	var growth:=1.0 if _quiet_motion else smoothstep(0.0,0.9,runtime.elapsed)
 	for i in runtime.targets.size():
-		if hot and runtime.done[i]: continue
-		if not hot and i!=runtime.assay.resolved_target: continue
-		var tip:Vector2=runtime.targets[i]
+		var tip:Vector2=runtime.trail_end(i)
+		if start==tip: continue
+		if not hot:
+			if runtime.frozen_site(i): _frost_ring(tip)
+			if i!=runtime.assay.resolved_target: continue
+		else:
+			var offset:Vector2=start.direction_to(tip).orthogonal()*runtime.ROOT_GROUND.FIRE_HALF
+			if runtime.assay.site=="rut":
+				var rail:=offset*0.44
+				_boundary(PackedVector2Array([start+rail,tip+rail,start-rail,tip-rail]),Color("ffc66e"),4.0)
+			_boundary(PackedVector2Array([start,tip]),Color("fa621027"),runtime.ROOT_GROUND.FIRE_HALF*2.0)
+			_boundary(PackedVector2Array([start+offset,tip+offset,start-offset,tip-offset]),Color("ffd175ad"),1.8)
 		var normal:=(tip-start).normalized().orthogonal()
 		var prev:=start
 		for j in range(1,17):
@@ -528,13 +553,26 @@ func _root_paths() -> void:
 			var twig:=_root_pt(start,tip,normal,f,i)
 			branches.append(prev)
 			branches.append(twig)
-			if j%4==2:
+			if j%4==2 and runtime.assay.site!="rut":
 				branches.append(twig)
 				branches.append(twig+(twig-prev)*0.68+normal*(13 if j%8==2 else -13))
 			prev=twig
+	if not hot and runtime.all_finished(): _frost_ring(start)
 	if branches.is_empty() or growth<0.02: return
 	_boundary(branches,Color("76270cd8") if hot else Color("104851c4"),7.5)
 	_boundary(branches,Color("ffc05cf4") if hot else Color("93f7eeec"),3.4)
+
+func _frost_ring(at:Vector2) -> void:
+	ring(at,runtime.ROOT_GROUND.ICE_RADIUS,Color("94eeeecd"),0.14)
+	var marks:=PackedVector2Array()
+	for i in 6:
+		var d:=Vector2.from_angle(i*TAU/6.0)
+		marks.append(at+d*65)
+		marks.append(at+d*98)
+		for side in [-1,1]:
+			marks.append(at+d*75)
+			marks.append(at+d*91+d.orthogonal()*side*14)
+	_boundary(marks,Color("baffffde"),3.0)
 
 func _frost_bud(base:Vector2) -> void:
 	var curl:=1.0 if _quiet_motion else smoothstep(0.6,1.65,runtime.elapsed)

@@ -1,5 +1,6 @@
 extends RefCounted
 ## One optional encounter at a time. References to enemies are held by field, not saved.
+const ROOT_GROUND=preload("res://scripts/world_events/root_ground.gd")
 const Assay=preload("res://scripts/world_events/assay.gd")
 var assay:Dictionary={}
 var pending_assay:Dictionary={}
@@ -23,11 +24,52 @@ func _salvage_name() -> String:
 	if not is_instance_valid(field): return "遗物"
 	return {&"manor_03":"种匣",&"pilgrimage_04":"灯芯盒",&"capital_05":"文书"}.get(field.level_id,"遗物")
 
+func reactive_ground() -> bool:
+	return state==State.ACTIVE and assay.get("site") in ["seep","rut","bloom"]
+
 func sampling_cold() -> bool:
-	return state==State.ACTIVE and assay.get("site")=="seep" and assay.get("action")=="trace" and interaction.get("action")=="activate"
+	return reactive_ground() and assay.action=="trace" and interaction.get("action") in ["activate","report"]
+
+# The last pollinated flower feeds the next ones, then the planter.
+# Use the same segment for sparks, ink and contact.
+func trail_start() -> Vector2:
+	return assay.get("pollen",center)
+
+func trail_end(i:int) -> Vector2:
+	if not assay.has("pollen"): return targets[i]
+	if not done[i]: return targets[i]
+	return center if all_finished() and targets[i]==trail_start() else trail_start()
+
+func frozen_site(i:int) -> bool:
+	return not done[i] or (assay.site=="bloom" and i!=assay.resolved_target)
+
+# Frost protects the unpicked sites. A heat trail joins each site to the rack.
+# Once all samples are ready, the last walk back remains part of the choice.
+func root_contact(foe:Dictionary, foot:Vector2) -> void:
+	if foe.has("root_touched") or not reactive_ground(): return
+	var cold:bool=assay.action=="trace"
+	var hit:=cold and all_finished() and ROOT_GROUND.touches(true,center,center,foot)
+	if not hit:
+		for i in targets.size():
+			if cold and not frozen_site(i): continue
+			if ROOT_GROUND.touches(cold,trail_start(),trail_end(i),foot):
+				hit=true
+				break
+	if not hit: return
+	var kit=field.quality_battle
+	if ROOT_GROUND.touch(foe,cold,("sk_mist_flask" if cold else "sk_fire_oil") in kit.active):
+		if cold: kit.root_ice_hits+=1
+		field.burst(foot,ROOT_GROUND.ICE if cold else ROOT_GROUND.FIRE)
+		if not assay.get("contact",false):
+			assay.contact=true
+			field.ground_receipt("霜阵冻住了追兵" if cold else "已沾火星 · 追击引爆",ROOT_GROUND.ICE if cold else ROOT_GROUND.FIRE,foot)
 
 func root_rush() -> bool:
-	return state==State.ACTIVE and elapsed<rush_until
+	if state!=State.ACTIVE: return false
+	if assay.get("site")=="rut" and assay.action=="haste":
+		for point in targets:
+			if ROOT_GROUND.touches(false,center,point,field.player.position): return true
+	return elapsed<rush_until
 
 func channel_seconds() -> float:
 	return 1.0 if assay.get("action")=="haste" or hot_recovery() else INTERACTION_SECONDS
@@ -224,7 +266,7 @@ func _probe_verb() -> String:
 	match _probe_name():
 		"车辙": return "比对"
 		"夜灯花": return "授粉"
-		"灯龛": return "点灯"
+		"灯龛": return "点亮"
 		"路标": return "辨认"
 		"渗漏点": return "查验"
 	return "激活"
@@ -242,12 +284,22 @@ func _probe_feedback(index:int) -> void:
 				if assay.get("action")=="haste":
 					rush_until=elapsed+2.5
 					field._hero_receipt("热滴疾行 +30%",Color("ffbd72"),field.player.position)
-					field.burst(targets[index],Color("ff974b"))
+					if not assay.has("axis"): field.burst(targets[index],ROOT_GROUND.FIRE)
 				elif assay.get("action")=="trace":
 					findings[1]="白根结霜了，站稳时伤害减半。"
-	if not findings.is_empty():
+	if assay.get("site")=="bloom" and assay.action=="haste":
+		assay.pollen=targets[index]
+		rush_until=elapsed+2.5
+		field._hero_receipt("花火回到种植盆" if all_finished() else "花火接力 · 疾行 +30%",ROOT_GROUND.FIRE,targets[index])
+	if assay.get("site")=="seep" and not assay.has("axis"):
+		assay.axis=center.direction_to(targets[index])
+		var side:=ROOT_GROUND.direction(assay.axis)
+		var ground:="霜阵" if assay.action=="trace" else "火线"
+		field.show_pickup_notice("首株在%s · 装瓶后，粮仓%s侧会生出%s"%[side,side,ground])
+		print("ROOT_FIRST ",assay.action," ",side," ",assay.axis)
+	elif not findings.is_empty():
 		field.show_pickup_notice(findings[clampi(done.count(true)-1,0,2)])
-		if assay.get("action")!="haste" or not white_root_site(): field.burst(targets[index],Color("#70eed9"))
+		field.burst(targets[index],ROOT_GROUND.FIRE if assay.get("action")=="haste" else ROOT_GROUND.ICE)
 
 
 func _recovery_position(at: Vector2) -> Vector2:
@@ -589,7 +641,7 @@ func _target_step(here:Vector2,caption:String,sector:=-1) -> Dictionary:
 
 func field_step(here:Vector2, key:String) -> Dictionary:
 	if state!=State.ACTIVE: return {}
-	if sampling_cold(): return {"text":"冷滴护身 · 伤害减半，站稳取样"}
+	if sampling_cold(): return {"text":"冷滴护身 · 站稳时伤害减半"}
 	if not interaction.is_empty() and gathers_orbs(): return {"text":"保持静止 · 试剂正吸引附近的经验球"}
 	if interaction.has("nearby"): return {"text":"借余温收回%s ×%d · 请站稳"%[_salvage_name(),interaction.nearby.size()]}
 	if not interaction.is_empty(): return {"text":"正在"+("回收" if interaction.action=="recover" else _probe_verb())+" · 站稳，移动会中断"}

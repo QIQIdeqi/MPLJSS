@@ -48,6 +48,28 @@ func attach(source: Node2D) -> void:
 	world_view = WORLD.new()
 	viewport.add_child(world_view)
 	world_view.setup(field, effects_capture.get_texture())
+	viewport.size_changed.connect(_refresh_paused_frame)
+	_refresh_paused_frame()
+
+# Pause only the static battle layers. The top-level window must keep
+# rendering cards, cursor feedback and the settings menu.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED:
+		_refresh_paused_frame()
+	elif what == NOTIFICATION_UNPAUSED and is_inside_tree() and not get_tree().paused:
+		_set_capture_mode(SubViewport.UPDATE_ALWAYS)
+
+func _refresh_paused_frame() -> void:
+	if is_inside_tree() and get_tree().paused:
+		_set_capture_mode(SubViewport.UPDATE_ONCE)
+
+func _set_capture_mode(mode: SubViewport.UpdateMode) -> void:
+	if not is_instance_valid(world_view) or not world_view.is_inside_tree(): return
+	effects_capture.render_target_update_mode = mode
+	var view := world_view.get_viewport() as SubViewport
+	view.render_target_update_mode = mode
+	if is_instance_valid(event_ground_capture) and world_view.event_ground_active:
+		event_ground_capture.render_target_update_mode = mode
 
 func set_event_ground_layer(ink: Node2D, active: bool) -> void:
 	if not is_instance_valid(event_ground_capture):

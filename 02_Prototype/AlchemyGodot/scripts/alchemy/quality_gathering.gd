@@ -213,14 +213,26 @@ func _spring_hint(here:Vector2) -> void:
 		var offset:Vector2=sites[0].position-here
 		clue="雾泉在%s方 %d 步"%[_bearing(offset),ceili(offset.length()/32)] if offset.length()>REACH else "按 %s 查验雾泉"%BINDINGS.label("interact")
 	var prefix:="可选取样 · " if field.save.has_section_key("trial","spring") else "查水情 · "
-	# The resident asked for a water test. Give the spring the only compass bearing
-	# until it has been tried, or until the player opts into a different activity.
+	if errand and not field.portal_ready and not field.save.get_value("trial","retry",false):
+		# Keep a single bearing. The spring is still usable when walking up to it.
+		if field.world_events and field.world_events.state==field.world_events.State.ACTIVE: return
+		var close:bool=sites[0].has("position") and here.distance_to(sites[0].position)<=REACH
+		if field.boss_gate_progress.completed.is_empty() and not close:
+			if field.level<3 and hunt_seconds<HUNT_LIMIT-60:
+				route.text+="\n白根和雾泉都查过，不用等到 3 级"
+			return
+		if not close and field.level>=3: return
+	# At the spring, tell the player whether another investigation is still needed.
 	if errand and not field.portal_ready and not field.save.has_section_key("trial","spring") and not field.save.get_value("trial","retry",false):
 		var next:=ready_partner_hint()
-		route.text=prefix+clue+"\n"+(next if next!="" else ("也可先查黑雾 · %s 调和"%BINDINGS.label("alchemy") if mix_available() else "也可先查黑雾 · %s 手记"%BINDINGS.label("journal")))
+		var goal:="验完再查白根" if field.boss_gate_progress.completed.is_empty() else "白根已查 · 验泉或升到 3 级"
+		route.text=prefix+clue+"\n"+goal+" · "+(next if next!="" else BINDINGS.label("alchemy")+" 调和")
 		route.show()
 		route.reset_size()
 		return
+	# A nearby sample remains usable, but avoid two competing compass goals on return.
+	if revisit and route.visible and sites[0].has("position") and here.distance_to(sites[0].position)>REACH:
+		if "取样架" in route.text or "本区已计" in route.text: return
 	# An event or an open gate can dismiss the normal route. Never reuse its stale text.
 	route.text=(route.text+"\n" if route.visible else "")+prefix+clue
 	route.show()
@@ -266,13 +278,20 @@ func _physics_process(_delta: float) -> void:
 		if not site.has("position"):
 			if i==0 and (has_spring() or road):
 				var direction:=float(field.terrain_seed%360)*PI/180.0
+				var rack:=Vector2.INF
+				var fallback:=Vector2.INF
+				if not road and field.world_events and field.world_events.has_method("return_sample"):
+					rack=field.world_events.return_sample()
 				for dist in [520,360,220,108]:
 					for turn in 16:
 						var point:Vector2=here+Vector2.RIGHT.rotated(direction+turn*TAU/16)*dist
 						if field._gate_walk_clear(here,point):
+							if not fallback.is_finite(): fallback=point
+							if rack.is_finite() and point.distance_to(rack)<240.0: continue
 							site.position=point
 							break
 					if site.has("position"): break
+				if not site.has("position") and fallback.is_finite(): site.position=fallback
 				if site.has("position"): field._queue_quality_checkpoint()
 				continue
 			if first_trip or (errand and here.distance_to(origin)<640.0):
@@ -396,9 +415,7 @@ func _input(event: InputEvent) -> void:
 	if (errand or revisit or road or patrol or tracking) and event is InputEventKey and event.pressed and not event.echo and field.stage_active and not field.ended and not field.world_controls_blocked() and not get_tree().paused:
 		if (not first_trip or sites[1].get("harvested",false)) and BINDINGS.pressed(event,"alchemy") and not field.player.locked:
 			get_viewport().set_input_as_handled()
-			var page=preload("res://scripts/novice_page.gd").new()
-			field.get_node("Interface").add_child(page)
-			page.mix(self)
+			open_mix()
 			return
 		if (errand or (revisit and not field.quality_battle.spring.is_empty()) or (road and sites.any(func(site): return site.get("harvested",false)))) and not first_trip and BINDINGS.pressed(event,"herb_return"):
 			get_viewport().set_input_as_handled()
@@ -430,6 +447,8 @@ func _input(event: InputEvent) -> void:
 					inspection.inspect_leaf(self)
 				else:
 					trace+=1
+					if not site.has("visited_dew"): site.visited_dew=[]
+					site.visited_dew.append(site.position)
 					site.erase("position")
 					labels[i].hide()
 					if landmarks: landmarks.remove_site(i)
@@ -485,6 +504,14 @@ func _clear_vein() -> bool:
 func _needs_mix() -> bool:
 	return field.quality_battle.field_mix.is_empty() and mix_available()
 
+# Reject a U-turn or an old clearing only if a safe alternative exists.
+static func fresh_dew_path(here:Vector2, at:Vector2, visited:Array) -> bool:
+	if visited.is_empty(): return true
+	for point:Vector2 in visited:
+		if point.distance_squared_to(at)<420.0*420.0: return false
+	var previous:Vector2=visited.back()
+	return previous.direction_to(here).dot(here.direction_to(at)) > -0.74
+
 func _update_route(here: Vector2) -> void:
 	var i:=0
 	while i<sites.size() and sites[i].get("harvested",false): i+=1
@@ -498,14 +525,20 @@ func _update_route(here: Vector2) -> void:
 		# Keep a novice's objective in reachable terrain. If the player roams
 		# farther, never lead them into an even stronger region.
 		var ceiling:=maxi(int(field.level)+1,field.terrain_level_for(field.chunk_at(here))) if streamed else 0
+		var visited:Array=site.get("visited_dew",[]).duplicate()
+		if i==2 and sites[1].has("position"): visited.push_front(sites[1].position)
+		var fallback:=Vector2.INF
 		for radius in ([360,260,160,60] if i==0 else [1540,1260,950,700,480,300,180,80]):
 			for turn in 16:
 				var at:Vector2=here+Vector2.RIGHT.rotated(heading+turn*TAU/16)*radius
 				if streamed and field.terrain_level_for(field.chunk_at(at))>ceiling: continue
 				if field._gate_walk_clear(here,at):
+					if not fallback.is_finite(): fallback=at
+					if i==2 and not fresh_dew_path(here,at,visited): continue
 					site.position=at
 					break
 			if site.has("position"): break
+		if not site.has("position") and fallback.is_finite(): site.position=fallback
 		if not site.has("position"):
 			route.text=title+"\n走到开阔处寻找"
 			return
@@ -631,7 +664,17 @@ func _revisit_route() -> void:
 		action=_trail(field.player.position,events,"线索") if events else "往新区域走，寻找事件"
 	route.visible=not field.portal_ready or mix_available()
 	var rack:=_white_root_clue() if count==0 and not field.portal_ready else ""
-	route.text=goal+"\n"+action+("\n"+rack if not rack.is_empty() and not "滴试" in action else "")
+	if not rack.is_empty():
+		if (action.begins_with("事件在") and events.center==events.return_sample()) or action=="向前探索，寻找下一处线索":
+			action="也可去其他区域 · "+BINDINGS.label("world_map")+" 地图"
+		elif "滴试" in action:
+			rack=""
+	route.text=goal+"\n"+action+("\n"+rack if not rack.is_empty() else "")
+
+func open_mix() -> void:
+	var page=preload("res://scripts/novice_page.gd").new()
+	field.get_node("Interface").add_child(page)
+	page.mix(self)
 
 func mix_available() -> bool:
 	var battle=field.quality_battle
@@ -696,9 +739,10 @@ func hunt_tip() -> String:
 	if field.portal_ready: return "首领门已开。靠近后再决定是否挑战。"
 	if field.save.get_value("trial","retry",false): return "上次的雾痕还在。整备药剂，首领门会自行显形。"
 	if not field.boss_gate_progress.completed.is_empty():
-		return "查验雾泉或升到 3 级，让雾痕显形。" if has_spring() else "雾痕已汇合，首领门即将显形。"
-	if has_spring(): return "可先验泉，或自由探索，找到标记后调查渗漏点。"
-	return "任意方向探索，出现标记后靠近按 %s 调查。"%BINDINGS.label("interact")
+		return "查验雾泉或升到 3 级，让雾痕显形。" if has_spring() and field.level<3 else "雾痕已汇合，首领门即将显形。"
+	if field.world_events and field.world_events.state==field.world_events.State.ACTIVE: return "按标记完成当前调查。"
+	if has_spring() and field.level<3: return "查白根和雾泉，顺序不限。到 3 级后，查白根或探索满 150 秒也能开门。"
+	return "查白根能提前开门。也可自由探索满 150 秒。"
 
 func _gate_reason() -> String:
 	if field._rune_reward_due(): return ""
@@ -767,7 +811,7 @@ func _hunt_route():
 	elif field.world_events:
 		var ev=field.world_events
 		if ev.has_navigation_marker():
-			title="调查异变 · "+_trail(field.player.position,ev,"渗漏点")
+			title="调查异变 · "+_trail(field.player.position,ev,"白根取样架")
 		else:
 			title=search_hint(ev.distance_due-ev.walked)
 		if not mix_available(): action="%s 手记"%BINDINGS.label("journal")
@@ -775,7 +819,18 @@ func _hunt_route():
 	if retry and field.quality_battle.active.is_empty(): action="%s 可一键调两招"%BINDINGS.label("alchemy")
 	var next:=ready_partner_hint()
 	if next!="": action=next
+	if field.portal_ready and field.level<3 and field.quality_battle.active.size()<2 and mix_available():
+		action="单药挑战风险高 · %s 调和不扣库存"%BINDINGS.label("alchemy") if not field.quality_battle.active.is_empty() else "%s 先调两招 · 不扣库存"%BINDINGS.label("alchemy")
 	route.text=title+"\n"+action+("  ·  %s 回村交药" if field.save.get_value("trial","bundle",false) and not field.save.get_value("trial","seal",false) else "  ·  %s 撤离")%BINDINGS.label("herb_return")
+	# Let a player deliberately skipping the rack know exploration is counting.
+	if not retry and not field.portal_ready and hunt_seconds>=HUNT_LIMIT-60.0 and field.boss_gate_progress.completed.is_empty():
+		if not field.world_events or field.world_events.state!=field.world_events.State.ACTIVE:
+			if has_spring() and field.level<3:
+				route.text+="\n不查白根 · 需升到 3 级并探索满 150 秒"
+			elif hunt_seconds<HUNT_LIMIT:
+				route.text+="\n不查白根也可开门 · 再探索 %d 秒"%ceili(HUNT_LIMIT-hunt_seconds)
+			else:
+				route.text+="\n探索完成 · 选完符文后往开阔处走"
 	if retry:
 		var rack:=_white_root_clue()
 		if not rack.is_empty(): route.text+="\n"+rack

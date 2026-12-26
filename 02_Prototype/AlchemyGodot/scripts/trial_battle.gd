@@ -57,9 +57,9 @@ func tick(f, delta: float) -> void:
 			if f.level_id == &"greyford_01_boss":
 				var lesson:="击倒稻草人，反伤庄园主。活着的会被收去变成护盾。"
 				if f.quality_battle.active.size()==5:
-					lesson="五槽共鸣能染绿 3 份租粮。绿穗反噬，金穗变盾。直接击破稻草人反伤更多。"
+					lesson="五槽共鸣能染绿 3 份租粮。绿穗反噬，金穗变盾。别追远，趁喘息靠近庄园主。"
 				elif can_react(f.quality_battle.active):
-					lesson="双药反应能染绿 2 份租粮。绿穗反噬，金穗变盾。直接击破稻草人反伤更多。"
+					lesson="双药反应能染绿 2 份租粮。绿穗反噬，金穗变盾。别追远，趁喘息靠近庄园主。"
 				show_step("arena","庄园主在等着收租",lesson)
 			else:
 				show_step("arena", "首领战", "看清预警再按 %s 闪避，离开危险区域。" % KEYS.label("dodge"))
@@ -179,7 +179,7 @@ func react(f, enemy:Dictionary, id:String) -> float:
 		f.record_greyford("pair",{"name":pair[2]})
 		if f.stage_is_boss:
 			if f.quality_battle.film_charges>0: f.quality_battle.reacted.emit()
-			if is_instance_valid(f.boss) and f.boss.manor: f.boss.manor.stain_rent(2)
+			if is_instance_valid(f.boss) and f.boss.manor: f.boss.manor.on_resonance(2)
 			print("BOSS_PAIR ",pair[2]," ",elapsed)
 			# Until the first clear, one sample can stop one wall. Revisit keeps its repeatable counter.
 			if f.quality_battle.spring!="" and is_instance_valid(f.boss) and (not f.boss.first_encounter or f.quality_battle.sealed_waves==0):

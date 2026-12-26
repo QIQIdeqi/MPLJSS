@@ -121,15 +121,17 @@ func _album():
 func _read_note(data:Array,o:Dictionary):
 	page.begin(self,"journal","野外滴试   /   "+data[0],o.title)
 	page.image_at(Page.ART.ingredient(o.sample),400,126,80)
-	line(data[1],210,17,42,page.PAPER)
+	line(Assay.terrain_hint(o) if o.site in ["rut","bloom"] else data[1],210,17,42,page.PAPER)
 	var method:String=Assay.steps(o,true)
 	if o.site=="seep": method+="，最后回中央取样架站稳 1 秒"
 	line(method,256,19 if o.site=="seep" else 21,36,page.MINT)
 	var benefit:="带上%s，滴试时额外获得 8 点护膜。"%("迷雾瓶" if o.choice==0 else "火焰足迹")
-	if o.site=="seep": benefit+="粮仓里触发双药反应或五槽共鸣，可再影响一批。"
+	if o.site=="seep": benefit="带%s滴试得 8 点护膜。带它进粮仓，触发双药或五槽共鸣，可再影响一批。"%("迷雾瓶" if o.choice==0 else "火焰足迹")
+	if o.site in ["rut","bloom"]:
+		benefit="引敌入阵冻 2 秒，迷雾瓶可冻 3 秒并得 8 点护膜。" if o.choice==0 else "过线追击 +12，火焰足迹可达 +18 并得 8 点护膜。"
 	line(benefit,295,16,32,page.GOLD)
 	if o.site=="seep":
-		line("站稳取样减伤一半，首批稻草人冰封 3 秒。" if o.choice==0 else "每次取样后疾行 2.5 秒，首批稻草人失去 35% 生命。",327,15,30,page.MINT)
+		line("首株定霜阵方向。引敌入阵冻 2 秒，带迷雾瓶冻 3 秒。首批稻草人另冻 3 秒。" if o.choice==0 else "首株定火线方向。敌人过线再打 +12，带火焰足迹 +18。首批稻草人失去 35% 生命。",327,15,30,page.MINT)
 	if o.site in ["silk","chest","rut","bridge"]:
 		line("先取石样，再完成滴试。首领战获得"+("冰镀，每次护膜 +12。" if o.choice==0 else "焰镀，每次护膜 +8、伤害 +18。"),327,15,30,page.MINT)
 	page.button("BackToAlbum","返回图鉴",284,368,232,_album,true)
@@ -179,7 +181,7 @@ func _in_granary() -> bool:
 
 func _field_task() -> Dictionary:
 	if _in_granary():
-		return {"title":"击败庄园主","description":"先清掉稻草人。庄园主抡起长杖时，按 %s 闪出扇形范围。"%Keys.label("dodge"),"next":"五槽共鸣染绿三份租粮，收租时反噬首领。" if field.quality_battle and field.quality_battle.active.size()==5 else ("双药反应染绿两份租粮，收租时反噬首领。" if field.quality_battle and Pairs.can_react(field.quality_battle.active) else "金穗会被收成护盾。先打稻草人，胜利后进回村门。")}
+		return {"title":"击败庄园主","description":"先清身边的稻草人。按 %s 闪出扇面，趁喘息靠近庄园主，增伤 50%%。"%Keys.label("dodge"),"next":"五槽共鸣染绿三份租粮，收租时反噬首领。" if field.quality_battle and field.quality_battle.active.size()==5 else ("双药反应染绿两份租粮，收租时反噬首领。" if field.quality_battle and Pairs.can_react(field.quality_battle.active) else "金穗会被收成护盾。先打稻草人，胜利后进回村门。")}
 	var g=field.quality_gathering
 	if g and g.patrol:
 		if field.town_done(&"c02_cleared"):
@@ -240,6 +242,7 @@ func _formula() -> Array:
 		var tip:="触发共鸣或双药反应，下一批也会中招。" if build.root_primed() else "带%s触发双药反应或五槽共鸣，可再生效一批。"%preload("res://scripts/skills/quality_skill_catalog.gd").title(build.root_partner())
 		if not build.recipe.is_empty(): tip=str(build.recipe.label)+" · "+tip
 		elif Pairs.can_react(build.active): tip=Pairs.pair_summary(build.active)+" · "+tip
+		if build.root_area()!="": tip=build.ground_tip()+"。\n"+tip
 		return [build.root_effect(),tip]
 	if not build.recipe.is_empty():
 		return ["五槽共鸣  ·  "+str(build.recipe.label),"完成事件或进入首领战，结算返还前两槽。"+str(build.recipe.description)]

@@ -264,6 +264,7 @@ var portal: Node2D
 var portal_position := PORTAL
 var portal_dialog: ConfirmationDialog
 var gate_brew_button: Button
+var gate_mix_button: Button
 var portal_ready := false
 const BOSS_GATE_REVEAL_SECONDS := 2.10
 var first_boss_tip := ""
@@ -590,6 +591,8 @@ func _ready() -> void:
 		portal_dialog.exclusive = true
 		portal_dialog.confirmed.connect(enter_boss)
 		if level_id==&"greyford_01":
+			gate_mix_button=portal_dialog.add_button("野外调和",true,"field_mix")
+			gate_mix_button.hide()
 			gate_brew_button=portal_dialog.add_button("取雾露调和",false,"distill")
 			gate_brew_button.hide()
 			portal_dialog.custom_action.connect(_offer_gate_brew)
@@ -1089,6 +1092,11 @@ func activate_stage() -> void:
 			workshop_combat.begin_tracking(profile_store)
 		workshop_combat.refresh_tracking(profile_store, run_manager.ledger)
 		if DisplayServer.get_name() != "headless" and not is_instance_valid(hd_view):
+			# Do the first atlas read during scene setup, before the first kill.
+			for kind in DROPS.size():
+				LOOT_VISUAL.pickup_sprite(kind, DROPS[kind])
+			for id in LOOT_VISUAL.ALCHEMY_ART.MATERIALS:
+				LOOT_VISUAL.material_sprite(id, LOOT_VISUAL.color(id))
 			hd_view = HD_BATTLE.new()
 			add_child(hd_view)
 			hd_view.attach(self)
@@ -1212,9 +1220,18 @@ func can_interact_with_boss_gate(confirming := false) -> bool:
 		and (confirming or not portal_dialog.visible) \
 		and player.position.distance_to(portal_position) < 60.0
 
+func _gate_mix_available() -> bool:
+	return quality_gathering and quality_gathering.errand and not quality_gathering.first_trip \
+		and quality_battle.active.size()<2 and quality_gathering.mix_available()
+
 func _offer_gate_brew(action:StringName) -> void:
-	if action!=&"distill" or not can_interact_with_boss_gate(true) or not portal_dialog.visible:
+	if not can_interact_with_boss_gate(true) or not portal_dialog.visible: return
+	if action==&"field_mix":
+		if not _gate_mix_available(): return
+		portal_dialog.hide()
+		quality_gathering.open_mix()
 		return
+	if action!=&"distill": return
 	if not quality_gathering or not quality_gathering.errand or quality_battle.gate_brew!="": return
 	portal_dialog.hide()
 	var page=preload("res://scripts/novice_page.gd").new()
@@ -1229,12 +1246,14 @@ func _granary_brief() -> String:
 		lines.append("建议 3 级再进 · 再拾 %d 经验升一级，回满生命并选符文。"%maxi(1,xp_needed()-xp))
 	elif hp<max_health()*0.75:
 		lines.append("生命偏低 · 再拾 %d 经验可升级回满生命。"%maxi(1,xp_needed()-xp))
-	if kit.active.size()==5:
+	if _gate_mix_available():
+		lines.append("还没配成双药 · 先点「野外调和」，不扣库存。双药能让收租反伤庄园主。")
+	elif kit.active.size()==5:
 		lines.append("五槽共鸣染绿 3 份租粮，收租时反噬庄园主。")
 	elif paired:
 		lines.append("双药染绿 2 份租粮，收租时反噬。击破稻草人反伤更多。")
 	else:
-		lines.append("先击破稻草人反伤庄园主。横杖扫来时闪出扇面。")
+		lines.append("击破身边的稻草人能反伤庄园主。横杖扫来时闪出扇面。")
 	var option:=""
 	var suggestion:String=quality_gathering.ready_partner_hint()
 	if suggestion!="":
@@ -1260,11 +1279,14 @@ func _granary_brief() -> String:
 	if kit.root_tone!="":
 		var echo:="" if not kit.root_primed() else (" · 共鸣可再触发一批" if kit.active.size()==5 else " · 双药可再触发一批")
 		lines.append(kit.root_effect()+echo)
+		if kit.root_area()!="": lines.append(kit.ground_tip())
 	if kit.spring!="" and paired:
 		lines.append("雾泉样本 · 双药反应可打断下次封垄。" if quality_gathering.revisit else "雾泉样本 · 双药反应可打断一次封垄。")
 	if kit.gate_brew!="":
 		lines.append({"dew":"已喝下回春露。","reserve":"回春露 · 缺 24 生命时自动回复 24。","ward":"凝甲露 · 双药反应后，下一击最多抵挡 14。","boil":"烈沸液 · 双药限时延长至 8 秒，间隔缩至 3 秒。"}[kit.gate_brew])
-	if option!="": lines.append(option+"。")
+	if _gate_mix_available():
+		if suggestion!="": lines.append(suggestion+"。")
+	elif option!="": lines.append(option+"。")
 	return "\n".join(lines)
 
 func _gate_brew_caption() -> String:
@@ -1283,6 +1305,8 @@ func request_boss_gate() -> bool:
 		portal_dialog.title="挑战庄园主"
 		portal_dialog.cancel_button_text="先捡经验球" if level<3 and quality_gathering.errand else "继续探索"
 		portal_dialog.dialog_text=_granary_brief()
+	if gate_mix_button:
+		gate_mix_button.visible=_gate_mix_available()
 	if gate_brew_button:
 		gate_brew_button.visible=quality_gathering!=null and quality_gathering.errand and quality_battle.gate_brew.is_empty()
 		if gate_brew_button.visible:
@@ -1304,7 +1328,9 @@ func request_boss_gate() -> bool:
 	if trial_battle:
 		trial_battle.gate_menu_opened()
 	portal_dialog.popup_centered()
-	if quality_gathering and quality_gathering.errand and gate_brew_button and gate_brew_button.visible and (level<3 or hp<max_health()*0.75):
+	if gate_mix_button and gate_mix_button.visible:
+		gate_mix_button.grab_focus()
+	elif quality_gathering and quality_gathering.errand and gate_brew_button and gate_brew_button.visible and (level<3 or hp<max_health()*0.75):
 		gate_brew_button.grab_focus()
 	if not first_gate_confirm and level_id == &"greyford_01":
 		first_gate_confirm = true
@@ -2636,6 +2662,8 @@ func _physics_process(delta: float) -> void:
 				WORLD_EVENT_ARRIVAL.hold(entry, delta)
 				# The final grace tick cannot also start AI with an extra dt.
 				continue
+			if world_events and not world_events.assay.is_empty():
+				world_events.root_contact(entry,body.position)
 			var slow_left := maxf(0, float(entry.get("slow_left", 0.0)) - delta)
 			entry.slow_left = slow_left
 			var rooted := float(entry.get("root_left", 0.0)) > 0.0
@@ -3971,6 +3999,15 @@ func _show_restored_health(amount: float, at: Vector2) -> void:
 	if amount > 0.0:
 		_show_player_feedback(at,FLOAT_TEXT.player_health(amount))
 
+# Each hit keeps its damage number and burst. Repeated captions can hide
+# the sample point and the player's feet when a crowd crosses at once.
+var _ground_caption_at:=-1.0
+func ground_receipt(message:String, tint:Color, at:Vector2) -> void:
+	var now:=boss_fight_seconds if stage_is_boss else run_time
+	if now<_ground_caption_at: return
+	_ground_caption_at=now+0.9
+	_hero_receipt(message,tint,at)
+
 func _hero_receipt(message: String, tint: Color, at: Vector2) -> void:
 	_show_player_feedback(at, {"text":message, "ink":tint})
 
@@ -4588,7 +4625,14 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 			boss.show_hurt()
 			return 0.0
 	var before := float(entry.hp)
-	var dealt := minf(damage, before)
+	var ember:=0.0
+	if entry.has("root_ember") and not side and damage>0 and not entry.has("_first_hit_cap"):
+		ember=minf(entry.root_ember,maxf(0.0,before-damage))
+		entry.erase("root_ember")
+		if ember>0.0:
+			quality_battle.root_fire_damage+=ember
+			ground_receipt("火线 +%s"%String.num(ember,1).trim_suffix(".0"),Color("ffbc62"),body.position)
+	var dealt := minf(damage + ember, before)
 	if dealt > 0.0 and entry.has("_first_hit_cap"):
 		# Consume before nested rune/resonance hits. All rewards, damage
 		# numbers and kill checks below receive only the HP actually lost.
@@ -4612,7 +4656,7 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 	if not side:
 		_talent_skill_hit(entry, cast, dealt)
 		FAMILY_HITS.resolve(self, entry, cast, dealt)
-		resonance_hit_receipt(entry, cast, before, damage, dealt)
+		resonance_hit_receipt(entry, cast, before, damage, dealt-ember)
 	if not enemies.has(entry):
 		return dealt
 	if entry.hp > 0:
@@ -5119,7 +5163,7 @@ func _manor_tip() -> String:
 		"glean": return "踩中了麦种。圆圈亮起时继续走，别折返。"
 		"whip": return "监工的长鞭命中了你。横穿鞭痕躲开它。"
 		"claw","hoe": return "被稻草人近身了。绕到它背后，先清掉它。"
-	return "先清掉稻草人，能反伤庄园主。"
+	return "先打身边的稻草人，趁喘息靠近庄园主。"
 
 func _save_manor_replay(next) -> bool:
 	if next.story_quest.has_failed_action() or next.profile_store.has_settled(run_manager.run_id): return false

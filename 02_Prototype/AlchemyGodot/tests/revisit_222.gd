@@ -58,7 +58,7 @@ func run():
 		var labels:=""
 		for child in journal.page.book.get_children():
 			if child is Label: labels+=child.text+"\n"
-		expect("中央取样架站稳 1 秒" in labels and "可再影响一批" in labels,"diary remembers bottling and the second wave")
+		expect("中央取样架站稳 1 秒" in labels and "带它进粮仓" in labels and "可再影响一批" in labels,"diary remembers bottling and the second wave")
 		journal.page.book.get_node("BackToAlbum").pressed.emit()
 	journal.close()
 	current_scene=null
