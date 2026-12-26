@@ -33,6 +33,11 @@ var absorbed:=0.0
 var ward_block:=0.0
 var seal:=0.0
 var assay_ward:=0.0
+# One completed sample, carried to the granary with this expedition only.
+var root_tone:=""
+var root_waves:=0
+const ROOT_FROST:=3.0
+const ROOT_BURN:=0.35
 var film_charges:=0
 
 const FILM_HITS:=12
@@ -40,6 +45,19 @@ var film_tone:=-1
 var film_hits:=0
 var film_heat:=0
 var film_used:=0
+var film_guard:=0
+var film_damage:=0.0
+
+func root_effect() -> String:
+	if root_tone=="trace": return "冷滴 · 首批稻草人冰封 %d 秒"%int(ROOT_FROST)
+	if root_tone=="haste": return "热滴 · 首批稻草人失去 %d%% 生命"%roundi(ROOT_BURN*100)
+	return ""
+
+func root_partner() -> String:
+	return {"trace":"sk_mist_flask","haste":"sk_fire_oil"}.get(root_tone,"")
+
+func root_primed() -> bool:
+	return root_partner() in active and (active.size()==5 or preload("res://scripts/trial_battle.gd").can_react(active))
 
 func film_label() -> String:
 	return ["冰镀","焰镀","回镀"][film_tone if film_tone>=0 else 2]
@@ -59,7 +77,9 @@ func coat_from_stone() -> bool:
 	film_charges-=1
 	film_used+=1
 	film_hits=0
-	assay_ward+=12.0 if film_tone==0 else 8.0
+	var guard:=12 if film_tone==0 else 8
+	film_guard+=guard
+	assay_ward+=guard
 	if film_tone==1: film_heat+=18
 	return true
 
@@ -71,6 +91,10 @@ func film_hit() -> int:
 	var amount:=film_heat
 	film_heat=0
 	return amount
+
+func record_heat(extra:int,attempted:float,dealt:float) -> void:
+	# Overkill and first-hit limits do not create another damage payment.
+	film_damage+=clampf(dealt-(attempted-float(extra)),0.0,float(extra))
 
 var spring:=""
 
@@ -88,6 +112,7 @@ var support_elapsed := 0.0
 var last := {}
 var totals := {}
 var occurrences := {}
+var changed_team:=false
 var fusion_damage := 0.0
 var beat := 0
 var rewarded_level := 1
@@ -258,6 +283,7 @@ func _fire() -> bool:
 	cancel_windup()
 	if not effects.can_release(pure):
 		return false
+	if not last.is_empty() and last.members!=recipe.members: changed_team=true
 	last = recipe.duplicate(true)
 	cycle.consume(last)
 	elapsed = 0.0
@@ -431,9 +457,16 @@ func report_lines() -> PackedStringArray:
 			counts.append("%s ×%d"%[reaction,pair_counts[reaction]])
 		if pair_heal>0: counts.append("实回 %s 生命"%String.num(pair_heal,1).trim_suffix(".0"))
 		effects.append("双药反应 %d 次"%pair_hits if counts.is_empty() else "  ".join(counts))
+	if root_waves>0:
+		effects.append(("冷滴冰封" if root_tone=="trace" else "热滴灼伤")+" %d 批稻草人"%root_waves)
 	if ward_block>0: effects.append("凝甲抵挡 %s"%String.num(ward_block,1).trim_suffix(".0"))
 	if sealed_waves>0: effects.append("雾泉打断封垄 %d 次"%sealed_waves)
 	if not effects.is_empty(): lines.append("  ·  ".join(effects))
+	if film_guard>0:
+		var coating:="%s ×%d  ·  生成护膜 %d"%[film_label(),film_used,film_guard]
+		if film_damage>0.0:
+			coating+="  ·  加伤 %s 已计入命中"%String.num(film_damage,1).trim_suffix(".0")
+		lines.append(coating)
 	var most := ""
 	for label in occurrences:
 		if most.is_empty() or int(occurrences[label]) > int(occurrences[most]):
@@ -442,19 +475,39 @@ func report_lines() -> PackedStringArray:
 		lines.append("最常共鸣　%s ×%d" % [most,occurrences[most]])
 	if fusion_damage > 0.0:
 		lines.append("五槽共鸣　全屏实际伤害 %.1f" % fusion_damage)
-	for id in totals:
+	# A 3+2 relay, domain or joint attack uses a host to route combat
+	# receipts. That host is not the sole author of the party's damage.
+	var source:=totals
+	var title_override:=""
+	if not last.is_empty() and (last.get("shape","") in ["32","311","221"] or changed_team or occurrences.size()>1):
+		var combined:={}
+		for id in totals:
+			for kind in totals[id]:
+				combined[kind]=float(combined.get(kind,0.0))+float(totals[id][kind])
+		if not combined.is_empty():
+			title_override="多配方合计" if occurrences.size()>1 else str(last.label)+" · "+REACTIONS.ratio(last)
+			source={"team":combined}
+			if changed_team and occurrences.size()==1: title_override+=" · 换技合计"
+			if occurrences.size()==1 and last.shape=="32" and not changed_team:
+				lines.append("起手 · "+REACTIONS._names(last.groups[last.family])+"　"+REACTIONS.role(last))
+	for id in source:
 		var parts := PackedStringArray()
-		for kind in totals[id]:
-			parts.append(str(REPORT_FORMAT.get(kind,str(kind)+" %.1f")) % totals[id][kind])
+		for kind in source[id]:
+			parts.append(str(REPORT_FORMAT.get(kind,str(kind)+" %.1f")) % source[id][kind])
 		if not parts.is_empty():
-			var title := CATALOG.title(id)
-			lines.append("%s　%s" % [title if id in planned else ("野外调和·" if id in field_mix else "第五槽临时·")+title,"　".join(parts)])
+			var title:=title_override
+			if title.is_empty():
+				title=CATALOG.title(id)
+				if id not in planned: title=("野外调和·" if id in field_mix else "第五槽临时·")+title
+			lines.append("%s　%s" % [title,"　".join(parts)])
 	return lines
 
 func snapshot() -> Dictionary:
-	return {"version":VERSION,"cycle":cycle.snapshot(),"planned":planned.duplicate(),"field_mix":field_mix.duplicate(),"pair_hits":pair_hits,"pair_counts":pair_counts.duplicate(),"pair_heal":pair_heal,"sealed_waves":sealed_waves,"absorbed":absorbed,"spring":spring,"seal":seal,"assay_ward":assay_ward,"film_charges":film_charges,"film_tone":film_tone,"film_hits":film_hits,"film_heat":film_heat,"film_used":film_used,"gate_brew":gate_brew,"elapsed":elapsed,"support_elapsed":support_elapsed,
+	return {"version":VERSION,"cycle":cycle.snapshot(),"planned":planned.duplicate(),"field_mix":field_mix.duplicate(),"pair_hits":pair_hits,"pair_counts":pair_counts.duplicate(),"pair_heal":pair_heal,"sealed_waves":sealed_waves,"absorbed":absorbed,
+		"ward_block":ward_block,"root_tone":root_tone,"root_waves":root_waves,"spring":spring,"seal":seal,"assay_ward":assay_ward,"film_charges":film_charges,"film_tone":film_tone,"film_hits":film_hits,"film_heat":film_heat,"film_used":film_used,"gate_brew":gate_brew,"elapsed":elapsed,"support_elapsed":support_elapsed,
 		"beat":beat,"rewarded_level":rewarded_level,"last":last.duplicate(true),"window_left":window_left,
 		"totals":totals.duplicate(true),"occurrences":occurrences.duplicate(),"fusion_damage":fusion_damage,
+		"changed_team":changed_team,"film_guard":film_guard,"film_damage":film_damage,
 		"runes":runes.snapshot(),"effects":effects.snapshot(),"temporary_skill":temporary_skill,
 		"catalyst":catalyst.duplicate(),"first_bottle":first_bottle_received,"catalyst_rng":str(catalyst_random.state)}
 
@@ -466,6 +519,7 @@ func restore(state: Dictionary, level: int) -> void:
 	catalyst.clear()
 	first_bottle_received = false
 	last = {}
+	changed_team=bool(state.get("changed_team",false))
 	elapsed = 0.0
 	window_left = 0.0
 	support_elapsed = 0.0
@@ -485,12 +539,17 @@ func restore(state: Dictionary, level: int) -> void:
 	pair_heal=clampf(float(state.get("pair_heal",0)),0.0,4.0*int(pair_counts.get("凝露",0)))
 	sealed_waves=maxi(0,int(state.get("sealed_waves",0)))
 	absorbed=clampf(float(state.get("absorbed",0.0)),0,34)
+	ward_block=maxf(0.0,float(state.get("ward_block",0.0)))
+	root_tone=state.get("root_tone","") if state.get("root_tone","") in ["trace","haste"] else ""
+	root_waves=0 if root_tone.is_empty() else clampi(int(state.get("root_waves",0)),0,2)
 	spring=state.get("spring","") if state.get("spring","") in ["clear","pure","spark"] else ""
 	film_charges=clampi(int(state.get("film_charges",0)),0,3)
 	film_tone=clampi(int(state.get("film_tone",-1)),-1,1)
 	film_hits=clampi(int(state.get("film_hits",0)),0,FILM_HITS-1)
 	film_heat=clampi(int(state.get("film_heat",0)),0,54)
 	film_used=clampi(int(state.get("film_used",0)),0,3)
+	film_guard=clampi(int(state.get("film_guard",0)),0,12*film_used)
+	film_damage=clampf(float(state.get("film_damage",0)),0.0,18.0*film_used)
 	assay_ward=clampf(float(state.get("assay_ward",0.0)),0.0,56.0)
 	seal=clampf(float(state.get("seal",0.0)),0.0,34.0)
 	gate_brew = state.get("gate_brew","") if state.get("gate_brew","") in ["dew","boil","reserve","ward"] else ""

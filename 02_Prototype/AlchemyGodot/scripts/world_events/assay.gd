@@ -4,7 +4,7 @@ const C=preload("res://scripts/world_events/catalog.gd")
 const Pages=preload("res://scripts/novice_page.gd")
 const NOTES="field_assays"
 const SITES={
-	"seep":["黑雾里的白根","白根遇冷会收拢。红色的汁液，却顺着石缝往上爬。","mist_moss","封住远端的根","trace","蒸出显色液","haste"],
+	"seep":["黑雾里的白根","白根遇冷会收拢。红色的汁液，却顺着石缝往上爬。","mist_moss","冷滴 · 封住远根","trace","热滴 · 让根显色","haste"],
 	"scout":["哨兵的伤口","哨兵捂着手臂。","nitrate_frost","冷敷，听他指路","trace","点起求援烟","signal"],
 	"silk":["会呼吸的蛛网","雾气一碰蛛丝，小蜘蛛就缩回去了。火星却会一路烧向巢心。","poison_sac","用雾藏住气味","thin","顺着蛛丝点火","burn"],
 	"chest":["开裂的药箱","箱底有旧胶痕。远处的魔物闻到了漏出的药香。","gel_bead","让胶质重新凝固","glue","烧掉漏出的药液","thin"],
@@ -19,7 +19,10 @@ static func site(ev) -> String:
 	if not g or g.first_trip: return ""
 	match ev.field.level_id:
 		&"greyford_01":
-			if ev.kind==C.Kind.INTERACT and ev._investigation(): return "seep"
+			# A return trip keeps the mixed event pool. Any streamed sampling rack
+			# can take a white root, even if the quick boss gate is already open.
+			if ev.kind==C.Kind.INTERACT and (ev._investigation() or (ev.uses_streamed_objectives() and (g.errand or g.revisit))):
+				return "seep"
 		&"patrol_c02":
 			if ev.kind==C.Kind.INTERACT: return "scout"
 		&"trade_road_02":
@@ -28,6 +31,12 @@ static func site(ev) -> String:
 			if ev.kind==C.Kind.INTERACT and g.tracking: return "bloom"
 	return ""
 
+static func farthest(points:Array,here:Vector2) -> int:
+	var far:=-1
+	for i in points.size():
+		if far<0 or points[i].distance_squared_to(here)>points[far].distance_squared_to(here): far=i
+	return far
+
 static func option(key:String,index:int,active:Array) -> Dictionary:
 	if not SITES.has(key) or index not in [0,1]: return {}
 	var data:Array=SITES[key]
@@ -35,14 +44,21 @@ static func option(key:String,index:int,active:Array) -> Dictionary:
 	var boost:=("sk_mist_flask" if index==0 else "sk_fire_oil") in active
 	var detail:=""
 	match action:
-		"trace": detail={"seep":"封住最远的渗漏点，再查两处","scout":"哨兵认出一处路标，再找两处","rut":"显出最远的车印，再比对两处","bloom":"催开最远的一朵，再给两朵授粉"}[key]
-		"haste": detail="三处都要查，每处站稳只需 1 秒"
-		"signal": detail="查完路标，找呼救处的路程减半"
+		"trace": detail={"seep":"少走一处 · 两处各站 3 秒","scout":"哨兵认出一处路标，再找两处","rut":"显出最远的车印，再比对两处","bloom":"催开最远的一朵，再给两朵授粉"}[key]
+		"haste": detail="沿红根跑 · 三处各站 1 秒" if key=="seep" else "三处都要查，每处站稳只需 1 秒"
+		"signal": detail="查完路标，走一半就会出现呼救标记"
 		"thin": detail="每组少来 2 名敌人"
 		"burn": detail="烧掉最远的蛛巢，剩下两处"
 		"glue": detail="药箱受到的伤害再减半"
 		"scorch": detail="两波伏兵的生命降低 40%"
 	return {"site":key,"choice":index,"action":action,"title":data[3+index*2],"detail":detail,"boost":boost,"sample":data[2]}
+
+# Only streamed encounters require a hand-in after the last field point.
+static func steps(o:Dictionary,streamed:bool) -> String:
+	if not streamed or o.site not in ["rut","bloom"]: return o.detail
+	var place:="药箱" if o.site=="rut" else "种植盆"
+	var s:=1 if o.action=="haste" else 3
+	return "%s处各 %d 秒，再回%s %d 秒"%["三" if o.action=="haste" else "两",s,place,s]
 
 static func inspect(ev) -> bool:
 	var key:=site(ev)
@@ -61,9 +77,9 @@ static func apply(ev) -> void:
 	if a.is_empty(): return
 	match a.action:
 		"trace","burn":
-			var far:=0
-			for i in ev.targets.size():
-				if ev.targets[i].distance_squared_to(ev.field.player.position)>ev.targets[far].distance_squared_to(ev.field.player.position): far=i
+			var far:=farthest(ev.targets,ev.field.player.position)
+			if far<0: return
+			a["resolved_target"]=far
 			ev.done[far]=true
 			if a.action=="burn": ev.armed[far]=true
 			ev.field.burst(ev.targets[far],Color("ffb051") if a.action=="burn" else Color("70f3e4"))
@@ -80,6 +96,15 @@ static func collect(ev) -> void:
 	if a.is_empty(): return
 	var id:String=a.site+str(a.choice)
 	if a.action=="signal": ev.signal_lit=true
+	if a.site=="seep" and ev.all_finished() and not ev.done.is_empty():
+		var kit=ev.field.quality_battle
+		kit.root_tone=a.action
+		var report:String=kit.root_effect()
+		ev.result+=" · "+report
+		ev.field._queue_quality_checkpoint()
+		print("WHITE_ROOT_BOTTLED ",kit.root_tone," ",report)
+		if ev.field.save.has_section_key(NOTES,id):
+			ev.field.show_pickup_notice("白根已装瓶 · "+report)
 	if ev.field.level_id==&"trade_road_02" and ev.field.quality_gathering._road_sampled():
 		ev.field.quality_battle.infuse_stone(a.choice)
 		ev.result+=" · %s ×%d"%[ev.field.quality_battle.film_label(),ev.field.quality_battle.film_charges]

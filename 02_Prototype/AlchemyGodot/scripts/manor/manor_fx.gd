@@ -11,6 +11,7 @@ const ART := preload("res://scripts/manor/manor_art.gd")
 const SEAL_RISE := 0.95
 const SEAL_LIFE := 1.65
 const SEED_RISE := 0.2
+const SCORCH_SECONDS := 1.65
 # 角色挂点以图集脚底为原点，地面的伤害范围仍由战斗事件决定。
 const STAFF := Vector2(-62, 0) * ART.LORD_SCALE
 const FRAMES := preload("res://scripts/manor/harvest_frames.gd")
@@ -47,6 +48,21 @@ static func attach(boss: Node2D, state: Dictionary) -> Node2D:
 	layer.add_child(front)
 	return front
 
+
+# An etched frost star or a ring of ember dashes, distinct even without color.
+static func root_mark(canvas:CanvasItem, at:Vector2, left:float, cold:bool) -> void:
+	var ink:=Color(Color("92fff2") if cold else Color("ffb440"),minf(1.0,left*3.0))
+	canvas.draw_circle(at,24,Color(ink,0.16*ink.a))
+	canvas.draw_arc(at,23,-PI/2,TAU*minf(1.0,left/(3.0 if cold else SCORCH_SECONDS))-PI/2,28,ink,2.5)
+	for i in 6:
+		var d:=Vector2.from_angle(i*TAU/6.0)
+		if cold:
+			canvas.draw_line(at+d*6,at+d*28,ink,2.5)
+			for side in [-1,1]:
+				canvas.draw_line(at+d*21,at+d*16+d.orthogonal()*side*5,ink,2.5)
+		else:
+			canvas.draw_arc(at,17,i*TAU/6.0,i*TAU/6.0+0.65,5,ink,4.0)
+			canvas.draw_circle(at+d*27,2.0,ink)
 
 ## 预警使用与伤害判定相同的地面几何。游戏镜头负责透视，勿在此处再压扁扇面。
 static func draw(canvas: CanvasItem, state: Dictionary) -> void:
@@ -177,8 +193,23 @@ func _at(foot: Vector2, offset := Vector2.ZERO) -> Vector2:
 	return _rig.camera.unproject_position(world + on_card * _rig.UNITS_PER_PIXEL * _actor_scale(_rig))
 
 
+# The quick gold trail recedes to the real health left after a hot sample.
+# Paint in card space so a burning floor cannot hide the loss.
+func _scorch(c:CanvasItem, hand:Dictionary) -> void:
+	var left:float=hand.get("root_fx",0.0)
+	if left<=0.0 or hand.hp<=0: return
+	var alpha:=smoothstep(0.0,0.34,left)
+	var at:=_at(hand.body.position,Vector2(0,-86)).round()-Vector2(18,0)
+	var width:=roundf(36.0*clampf(hand.hp/hand.max_hp,0.0,1.0))
+	var trail:=lerpf(36.0,width,smoothstep(0.16,0.94,SCORCH_SECONDS-left))
+	c.draw_rect(Rect2(at-Vector2(2,2),Vector2(40,8)),Color(Color("361518"),alpha))
+	c.draw_rect(Rect2(at,Vector2(roundf(trail),4)),Color(Color("ffdc82"),alpha))
+	c.draw_rect(Rect2(at,Vector2(width,4)),Color(Color("f3743d"),alpha))
+
+
 func _foreground(c: CanvasItem, boss: Node2D, state: Dictionary) -> void:
-	if state.events.is_empty() and state.shield <= 0.0:
+	var scorch:bool=boss.mist_hunt and boss.manor and not boss.attacks_stopped and boss.manor.show_scorch()
+	if state.events.is_empty() and state.shield <= 0.0 and not scorch:
 		return
 	var hd = boss.get_parent().get("hd_view")
 	_rig = hd.world_view if is_instance_valid(hd) else null
@@ -201,6 +232,20 @@ func _foreground(c: CanvasItem, boss: Node2D, state: Dictionary) -> void:
 				_palm(c, e, art.frame)
 	if state.shield > 0.0:
 		_shield(c, state.boss, state.clock)
+	if scorch:
+		for hand in boss.manor.members: _scorch(c,hand)
+	if boss.mist_hunt and boss.manor and not boss.attacks_stopped:
+		var hero=boss.get_parent().player
+		if hero.dodge>0: return
+		var threat:String=boss.manor.hand_warning(hero.position)
+		if threat!="":
+			var caption:String={"hoe":"躲锄击","claw":"躲抓击","whip":"横避长鞭","glean":"离开麦种"}[threat]
+			var at:=_at(hero.position,Vector2(0,-91)).round()
+			var shadow:=Color("391112")
+			c.draw_colored_polygon(PackedVector2Array([at+Vector2(-7,4),at+Vector2(0,13),at+Vector2(7,4)]),shadow)
+			c.draw_colored_polygon(PackedVector2Array([at+Vector2(-4,5),at+Vector2(0,10),at+Vector2(4,5)]),Color("ff8d51"))
+			c.draw_string_outline(ThemeDB.fallback_font,at+Vector2(-52,2),caption,HORIZONTAL_ALIGNMENT_CENTER,104,15,6,shadow)
+			c.draw_string(ThemeDB.fallback_font,at+Vector2(-52,2),caption,HORIZONTAL_ALIGNMENT_CENTER,104,15,Color("ffe3ad"))
 
 
 ## 整场只保留一张无角色的 PixelFX 图集。锚点在源图的命中处，时间由招式事件驱动。
@@ -383,7 +428,9 @@ func _palm(c: CanvasItem, e: Dictionary, frame: int) -> void:
 		var age := t + 0.7
 		var start := foot + Vector2.UP * (ART.HAND_HEIGHT * 0.25) * _zoom
 		_play(c, "bless", foot, (age + 0.42) * 2.6, Vector2.ONE * _zoom * 0.91)
-		_thread(c, start, eye, age / 0.7, (-60 if i % 2 == 0 else 25) * _zoom, _zoom)
+		var stained:=i<int(e.get("stained",0))
+		_thread(c,start,eye,age/0.7,(-60 if i%2==0 else 25)*_zoom,_zoom,Color("66ffda") if stained else GRAIN)
+		if stained and t>=0.0: _play(c,"break",eye,t,Vector2.ONE*_zoom*0.7)
 	if not e.points.is_empty():
 		_play(c, "snap", eye, t, Vector2.ONE * _zoom * 0.85)
 

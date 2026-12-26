@@ -250,9 +250,14 @@ func _confirm() -> void:
 	if finishing or select_host.is_empty() or selected.is_empty():
 		return
 	var a := select_host
+	var old_area:int=runes.rank(a.host,selected) if selected=="area_up" else 0
 	if not _current() or not runes.claim(offer_id,selected,a.host,a.slot,a.old,revision):
 		_resync()
 		return
+	if selected=="area_up" and not str(a.host).is_empty() and is_inside_tree():
+		var scene=get_parent()
+		if scene and scene.has_method("show_area_gain"):
+			scene.show_area_gain(a.host,old_area)
 	var what := "升级" if a.kind=="upgrade" else "镶嵌"
 	var extra := " · 旧符文已移至备用区" if a.kind=="swap" else _catalyst_note(a.host,selected)
 	if a.level == 3:

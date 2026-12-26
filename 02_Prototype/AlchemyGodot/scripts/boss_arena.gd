@@ -43,6 +43,7 @@ var elapsed := 0.0
 var aim := Vector2.DOWN
 var locked := false
 var dash_remaining := DASH_DISTANCE
+var _sidestep := Vector2.ZERO
 var dash_hit := false
 var next_dash := false
 var shots: Array[Dictionary] = []
@@ -230,10 +231,15 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 		queue_redraw()
 		return
 	elapsed += delta
-	var direction := body.position.direction_to(player.position)
-	if not direction.is_zero_approx() and not locked and phase != Phase.DASH:
-		aim = direction
+	if not locked and phase != Phase.DASH:
 		target = player.position
+		# The player can walk slightly beyond the king's arena. Project the
+		# aim before lock so an almost horizontal charge can run along the rim.
+		if boss_style==4 and phase==Phase.AIM_DASH:
+			target=target.clamp(travel_bounds.position,travel_bounds.end)
+		var direction:=body.position.direction_to(target)
+		if not direction.is_zero_approx(): aim=direction
+		elif boss_style==4: aim=body.position.direction_to(player.position)
 	art.flip_h = aim.x < 0.0
 	match phase:
 		Phase.AIM_DASH:
@@ -258,8 +264,11 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 				dash_hit = hurt.call(float(DASH_DAMAGE[boss_style]), aim)
 				if attacks_stopped:
 					return
-			if collision or next != before + movement or dash_remaining <= 0.0:
+			# An edge reached through a translated arena can differ by a fraction of a pixel.
+			if collision or not next.is_equal_approx(before + movement) or dash_remaining <= 0.0:
 				recover()
+				if boss_style==4 and collision and dash_remaining+step>attack_distance()-24.0:
+					_sidestep=_clear_runup(collision.get_normal(),player.position)
 		Phase.AIM_FAN:
 			lock_aim(0.65 if mist_hunt or first_encounter else 0.95)
 			if elapsed >= 1.25:
@@ -280,6 +289,12 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 				fire()
 				recover()
 		Phase.RECOVER:
+			if not _sidestep.is_zero_approx():
+				var before:=body.position
+				var motion:=_sidestep.limit_length(delta*160.0)
+				var blocked:=body.move_and_collide(motion)
+				_sidestep=Vector2.ZERO if blocked else _sidestep-motion
+				if check_wall.is_valid(): check_wall.call(before,body.position,RADIUS)
 			var ordinary_rest := 1.45 if boss_style == 1 else (2.0 if boss_style == 2 else 1.0)
 			if (mist_hunt or first_encounter) and boss_style==0:
 				ordinary_rest=2.15 if not next_dash and not dash_hit else 1.75
@@ -331,9 +346,28 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 				return
 	queue_redraw()
 
+# A fence can stop every dash at the same point. Only the recovery may
+# sidestep. Check both the slide and its exit before committing to it.
+func _clear_runup(normal:Vector2, hero:Vector2) -> Vector2:
+	var pose:=body.global_transform
+	var best:=Vector2.ZERO
+	var score:=INF
+	for distance:float in [64.0,128.0]:
+		for turn:float in [1.43,-1.43,1.0,-1.0,0.0]:
+			var slide:=normal.rotated(turn)*distance
+			var at:=body.position+slide
+			if not travel_bounds.has_point(at) or body.test_move(pose,slide): continue
+			var gap:=at.distance_to(hero)
+			if gap<70.0 or body.test_move(pose.translated(slide),(hero-at).limit_length(attack_distance())): continue
+			if gap+distance*0.25<score:
+				best=slide
+				score=gap+distance*0.25
+	return best
+
 func start_attack() -> void:
 	if manor:
 		return
+	_sidestep=Vector2.ZERO
 	phase = Phase.AIM_DASH if boss_style == 3 or (boss_style in [0, 4] and next_dash) else Phase.AIM_FAN
 	next_dash = not next_dash
 	elapsed = 0.0
@@ -364,10 +398,16 @@ func fire() -> void:
 	if boss_style == 1:
 		add_zone(target, 63.0, 1.20, 2.0)
 	elif boss_style == 2:
-		# 六个方位留一条持续可读的缺口；第二次释放旋转覆盖顺序。
+		# Keep the rotating gap. On alternate waves one spore marks the
+		# player's locked position, never their position after the warning.
+		var sites:=PackedVector2Array()
+		var nearest:=0
 		for i in 5:
 			var angle := TAU * float(i + wave) / 6.0
-			add_zone(travel_bounds.get_center() + Vector2(cos(angle) * 175.0, sin(angle) * 112.0), 64.0, 1.15, 1.6)
+			sites.append(travel_bounds.get_center()+Vector2(cos(angle)*175.0,sin(angle)*112.0))
+			if sites[i].distance_squared_to(target)<sites[nearest].distance_squared_to(target): nearest=i
+		if wave%2==0: sites[nearest]=target
+		for point in sites: add_zone(point,64.0,1.15,1.6)
 	elif boss_style == 4:
 		# 三个分区仅标记两个，给横移留出口。
 		for i in 3:
@@ -378,6 +418,21 @@ func fire() -> void:
 func add_zone(at: Vector2, radius: float, warning: float, active_seconds: float) -> void:
 	zones.append({"position": at.clamp(travel_bounds.position + Vector2.ONE * radius, travel_bounds.end - Vector2.ONE * radius),
 		"radius": radius, "warning": warning, "remaining": warning + active_seconds, "active_seconds": active_seconds, "next_hit": warning})
+
+# The HUD, the rematch book and the village receipt share the same reading.
+# A light hit on 1,600 HP used to round back to a full bar.
+func health_percent() -> float:
+	var hp:float=entry.hp
+	if hp<=0.0: return 0.0
+	if hp>=max_hp: return 100.0
+	var pct:=100.0*hp/max_hp
+	if pct>99.0 or pct<1.0:
+		return clampf(roundf(pct*10.0)/10.0,0.1,99.9)
+	return ceilf(pct)
+
+func health_label() -> String:
+	var pct:=health_percent()
+	return ("%d%%" if pct==floorf(pct) else "%.1f%%")%pct
 
 func strongest_hit() -> float:
 	if manor:
@@ -407,6 +462,9 @@ func attack_hint() -> String:
 				return "第二轮 · 继续横移"
 			Phase.RECOVER:
 				return "躲开余弹，靠近输出" if not shots.is_empty() else "首领喘息 · 靠近增伤 50%"
+	if boss_style==2 and phase==Phase.AIM_FAN and wave%2==1:
+		return "孢子将落在脚下 · 离开预警圈"
+	if not _sidestep.is_zero_approx(): return "国王正在绕开障碍"
 	return ["横向躲冲锋 · 穿过扇形弹间隙", "避开扇面蛛丝 · 提前绕出落网圈", "观察孢子顺序 · 向缺口转区", "诱导俯冲 · 横移应对二次转向", "横移让冲锋 · 进入未标记分区"][boss_style]
 
 func play(stream: AudioStream) -> void:

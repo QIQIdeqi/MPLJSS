@@ -105,6 +105,14 @@ func run():
 	check(rack.draft==["sk_mist_flask"] and "回血" in entry.feedback.text,"choice without hints")
 	check(p.quality_skill_stock().sk_mist_flask==1,"preview consumes nothing")
 	entry.close()
+	p.save.set_value("quality_skills","stock",{})
+	entry.open()
+	await process_frame
+	tap(KEY_ENTER)
+	await process_frame
+	await process_frame
+	check(rack.visible and rack.cards.is_empty() and "调和" in entry.feedback.text and not "18" in entry.feedback.text,"empty stock explains the available field action instead of the seal")
+	entry.close()
 	entry.queue_free()
 	var bench=load("res://scenes/workbench_ui.tscn").instantiate()
 	root.add_child(bench)

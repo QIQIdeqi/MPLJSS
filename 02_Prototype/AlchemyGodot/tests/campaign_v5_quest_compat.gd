@@ -31,6 +31,25 @@ func run() -> void:
 		return
 	var original = enter("greyford_01",27711,false)
 	var gathering=original.quality_gathering
+	var prior_sites:bool=original.route_sites_enabled
+	original.route_sites_enabled=false
+	original.update_field_hint()
+	expect(original.hint.text.is_empty(),"visible quest route takes priority over the generic gate reminder")
+	gathering.route.hide()
+	original.update_field_hint()
+	expect(not original.hint.text.is_empty(),"exploration without a route keeps its fallback")
+	original.portal_ready=true
+	original.update_field_hint()
+	expect(original.hint.text.is_empty(),"an open gate never asks the player to unlock it")
+	original.portal_ready=false
+	original.route_sites_enabled=prior_sites
+	gathering.route.show()
+	var prior_herbs:Array=gathering.sites.duplicate(true)
+	gathering.sites[0].harvested=true
+	gathering.sites[1].position=Vector2(0,1568)
+	gathering._update_route(Vector2.ZERO)
+	expect(gathering.route.text.count("步")==1 and "硝霜" in gathering.route.text and "事件" in gathering.route.text,"one bearing for the ore and a non-directional alternative")
+	gathering.sites=prior_herbs
 	expect(gathering.first_trip and original.world_events.registered_sites()[0].allowed.size()>1,"first foraging trip begins with original regional deck")
 	# At the last inspect step; the actual successful dew callback transitions the quest.
 	gathering.trace=2
@@ -60,6 +79,17 @@ func run() -> void:
 		f._load_chunk(Vector2i.ZERO)
 		runtime.tick_charge(0.01,false)
 		expect(runtime.points.get(runtime.QUICK_POINT,Vector2.INF)==at,"load order does not move circle")
+		ev.kind=C.Kind.INTERACT
+		ev.state=ev.State.ACTIVE
+		runtime.tick_charge(3.1,false)
+		expect(not runtime.charging and f.quick_alchemy.receipt.is_empty(),"do not gamble while sampling a root")
+		ev.kind=-1
+		ev.state=ev.State.NONE
+		runtime.tick_charge(1.51,false)
+		expect(f.quick_alchemy.receipt.is_empty(),"completion does not spend ingredients underfoot")
+		f.player.position=f.spawn_position
+		runtime.tick_charge(0.1,false)
+		f.player.position=at
 		runtime.tick_charge(1.51,false)
 		expect(not f.quick_alchemy.receipt.is_empty(),"real alchemy settlement")
 	# Bypass travel only: use real socket resolution, proximity check, F handling and drop-test UI.
@@ -72,6 +102,23 @@ func run() -> void:
 	f.free()
 	var road = enter("trade_road_02",27711,true)
 	expect(road.startup_complete and road.quality_gathering.road and road.road_goal()==2,"trade road study and normal threshold preserved")
+	var first_point:=Vector2(1356,1140)
+	var other_point:=Vector2(2124,2028)
+	var section:Vector2i=road.chunk_at(first_point)
+	var ledger=road.boss_gate_progress
+	ledger.complete(section,first_point)
+	ledger.complete(road.chunk_at(other_point),other_point)
+	expect(ledger.completed.size()==1 and road.quality_gathering.region_counted(other_point),"two sites within one region count once")
+	var road_hint:String=road.quality_gathering._road_clue(other_point,road.world_events)
+	expect("已计" in road_hint or "未计区域" in road_hint,"already counted region cannot give a false new destination")
+	expect(not road.quality_gathering.region_counted(Vector2(-1,-1)),"negative coordinates lie in a different region")
+	var exit_point:Vector2=road.quality_gathering.road_exit(other_point)
+	var through_seam:=false
+	for dir:Vector2i in road.chunks[section].seams:
+		var seam:Dictionary=road.chunks[section].seams[dir]
+		if Vector2(seam.position).distance_to(exit_point)<=28.1: through_seam=true
+	expect(through_seam and road.chunk_at(exit_point)!=section,"direction actually crosses a generated passage rather than a cliff")
+	ledger.completed.clear()
 	road.save.set_value("trial","road_retry",true)
 	expect(road.road_goal()==1 and not road.locate_road_gate(road.player.position),"retry threshold does not grant absent sample")
 	# Use actual gathering site and actual interact handler; move directly to it in test.

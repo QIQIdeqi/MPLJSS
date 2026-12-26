@@ -223,6 +223,27 @@ func _caption(key: String, x: float, muted: bool) -> void:
 		for i in hosts.size():
 			disk(hosts[i],Vector2(x+(i-(hosts.size()-1)*.5)*34,379))
 
+# The inner amber edge is the currently equipped radius. The mint edge
+# is the next tier at the same scale, even on a furnace roll starting at II.
+func _area_sample(at:Vector2,host:String,tier:int,alpha:float) -> void:
+	var old_rank:int=panel.runes.rank(host,"area_up") if not host.is_empty() else 0
+	if tier<=old_rank: return
+	var old:=1.0+RUNES.stat_bonus("area_up",old_rank)
+	var next:=1.0+RUNES.stat_bonus("area_up",tier)
+	var outer:=83.0
+	var inner:=outer*old/next
+	var low:=preload("res://scripts/settings/graphics.gd").workshop_low_flash(get_node_or_null("/root/GameSettings"))
+	var wave:=1.0 if low else smoothstep(0.0,0.35,panel.focus_age)
+	# Keep highlights inside the stone's card and outside the lettering.
+	draw_circle(at,inner,Color(GOLD,0.84*alpha),false,1.25,true)
+	var mint:=Color("9bffde",alpha)
+	draw_circle(at,outer,mint,false,1.8,true)
+	if wave<1.0:
+		draw_circle(at,lerpf(inner,outer,wave),Color(mint,(1.0-wave)*0.9),false,2.0,true)
+	for dir in [Vector2.LEFT,Vector2.RIGHT]:
+		draw_line(at+dir*inner,at+dir*outer,mint,1.4,true)
+		LIGHT.diamond(self,at+dir*outer,3.0,mint)
+
 func _offer(i: int) -> void:
 	var key: String = panel.cards[i]
 	var active: bool = panel.hit.get("rune")==key if panel.finishing else panel.focus_rune()==key
@@ -262,6 +283,9 @@ func _offer(i: int) -> void:
 		if host.is_empty() and not _boosts[key].is_empty():
 			host = _boosts[key].keys()[0]
 		tier = _boosts[key].get(host,tier)
+		if key=="area_up" and not host.is_empty() and tier>panel.runes.rank(host,key):
+			_area_sample(pos,host,tier,alpha)
+			desc=["金圈当前 · 青圈镶嵌后",desc[1]]
 	words(desc[0],Vector2(x,321 if desc[1]=="" else 310),16,tint,false,222)
 	words(ROMAN[tier]+"　"+RUNES.tier_hint(key,tier),Vector2(x,335),16,GHOST if muted else HONEY,false,222)
 	rule(Vector2(x,357),162,Color(GOLD,.47))

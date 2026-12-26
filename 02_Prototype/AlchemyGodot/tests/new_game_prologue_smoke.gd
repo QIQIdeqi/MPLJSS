@@ -155,6 +155,11 @@ func run_checks() -> void:
 		quit(1)
 		return
 	check(menu.village_entries == 0 and menu.prologue.player.index == 0, "first launch shows the first illustration before entering village")
+	var short:Control=menu.prologue
+	check(short.whole_book!=null and short.whole_book.pages.size()==10 and short.book.pages.size()==1 and "妈妈" in short.player.text_current.text and "草药" in short.book.pages[0].subtitle_cues[0],"guided start uses the personal note and retains the complete P00")
+	check(short.note.has_node("FullBook") and short.note.has_node("ToVillage") and not short.get_node("QuickSkip").visible,"the note supports the full book or leaving without a teaching modal")
+	short.note.get_node("FullBook").pressed.emit()
+	check(short.whole_book==null and short.book.pages.size()==10,"opening the whole book uses the original pages")
 	var opening_text: Label = menu.prologue.player.text_current
 	check(opening_text.text == "很久很久以前，在一片连月亮都会迷路的森林里，\n住着一位强大的炼金魔女。", "the actual menu opens The Ultimate Elixir")
 	check(opening_text.get_theme_color("font_color") == menu.prologue.book.pages[0].text_color and opening_text.get_theme_color("font_outline_color").get_luminance() < 0.1, "the actual opening uses light lettering over a dark outline")
@@ -360,6 +365,7 @@ func run_checks() -> void:
 			await dispose(menu)
 			continue
 		var overlay: Control = menu.prologue
+		overlay.read_whole_book()
 		var player: Control = overlay.player
 		var last_index: int = overlay.book.pages.size() - 1
 		player.play(overlay.book, last_index - 1)
@@ -399,6 +405,7 @@ func run_checks() -> void:
 	menu.start_new()
 	if check(has_overlay(menu), "actual skip route opens the prologue"):
 		var overlay: Control = menu.prologue
+		overlay.read_whole_book()
 		overlay.player._process(overlay.player.BOOK_FADE_IN)
 		overlay.request_skip()
 		overlay.confirm_skip()

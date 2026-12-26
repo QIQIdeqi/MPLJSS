@@ -28,6 +28,16 @@ func tap_event_key() -> void:
 	Input.parse_input_event(key)
 	await process_frame
 
+func pan_camera(field: Node2D, pixels: float) -> void:
+	# Test the same projector as presentation.project(). The HD camera is
+	# independent of the physics canvas, even for legacy saves.
+	if is_instance_valid(field.hd_view):
+		var world = field.hd_view.world_view
+		world.camera.translate_object_local(Vector3.RIGHT * pixels * world.UNITS_PER_PIXEL)
+	else:
+		field.camera.position.x += pixels
+		field.camera.force_update_scroll()
+
 func run() -> void:
 	if not OS.get_cmdline_user_args().has("--migration-test"):
 		quit(2)
@@ -88,20 +98,21 @@ func run() -> void:
 	# A one-frame stale movement sample must not cancel an active hit push.
 	field.player.ordinary_motion = true
 	field.player.position += Vector2(130, 0)
-	var original_camera: Vector2 = field.camera.position
-	field.camera.position += Vector2(130, 0)
-	field.camera.force_update_scroll()
+	var original_marker: Vector2 = bar.target_marker
+	pan_camera(field, 130.0)
 	event.tick(1.0)
 	bar._process(0.0)
 	expect(event.interaction_point() == offer and absf(bar._last_fraction - 2.0 / 3.0) < 0.01 and bar._time_left == 1.0, "damage and knockback do not cancel or change the selected object")
 	expect(bar.visible and bar.target_marker == display.channel_marker(offer), "moving camera reprojects the original object while the bar remains attached")
-	field.camera.position += Vector2(2400, 0)
-	field.camera.force_update_scroll()
+	expect(bar.target_marker.x < original_marker.x - 10.0, "the active camera moves the projected interaction to the left")
+	pan_camera(field, 2400.0)
 	bar._process(0.0)
 	expect(bar.visible and not bar.channel_rect.intersects(root.get_visible_rect()) and event.interaction_point() == offer,
 		"offscreen movement clips the fixed bar naturally; it does not turn off, reset or leave a screen pin")
-	field.camera.position = original_camera
-	field.camera.force_update_scroll()
+	pan_camera(field, -2530.0)
+	bar._process(0.0)
+	expect(bar.visible and bar.target_marker.distance_to(original_marker) < 1.0 and bar._time_left == 1.0,
+		"panning back restores the same marker at the same progress")
 	field.player.forced_motion = false
 	field.player.knockback_time = 0.0
 	field.player.position = home
@@ -134,7 +145,18 @@ func run() -> void:
 	var token := home + Vector2(28, 21)
 	var other := home + Vector2(121, -24)
 	event.tokens.assign([home - Vector2(130, 10), token, other])
+	field.player.ordinary_motion = true
 	expect(event.interact() and event.interaction_point() == token, "recovery starts at exactly the selected pickup")
+	event.tick(1.0/60)
+	expect(not event.interaction.is_empty() and event.interaction.elapsed==0.0,"same-frame release keeps pickup, no free progress")
+	event.tick(1.0/60)
+	expect(event.interaction.is_empty(),"a second moving frame must still cancel")
+	field.player.ordinary_motion = true
+	expect(event.interact(),"F retry after key-up")
+	event.tick(1.0/60)
+	field.player.ordinary_motion = false
+	event.tick(.08)
+	expect(event.interaction_point()==token and is_equal_approx(event.interaction.elapsed,.08),"without pressing F again, reading begins at rest")
 	bar._process(0.0)
 	expect(bar.visible and bar.target_marker == display.channel_marker(token), "recovery bar is on its own object")
 	event.tokens.remove_at(0)

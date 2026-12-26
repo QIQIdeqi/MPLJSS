@@ -18,8 +18,24 @@ func run() -> void:
 		quit(2)
 		return
 	var field := (load("res://scenes/levels/greyford_01.tscn") as PackedScene).instantiate()
+	# New expeditions use the rune editor. Keep the original draft assertions
+	# on a real legacy handoff, as in skill_alchemy_panel_smoke.
+	var live := (load("res://scenes/levels/greyford_01.tscn") as PackedScene).instantiate()
+	root.add_child(live)
+	current_scene = live
+	live.set_physics_process(false)
+	live.player.set_physics_process(false)
+	live.stage_active=true
+	expect(live.quality_battle!=null and not live.can_roll_skill_draft(),"new expeditions cannot roll retired skill cards")
+	expect(live.toggle_skill_alchemy() and live.quality_rune_panel.visible and paused,"live empty build opens the rune editor")
+	if live.skill_alchemy_open(): live.toggle_skill_alchemy()
+	live.queue_free()
+	await process_frame
+	paused=false
+	field.incoming_run=preload("res://tests/legacy_combo_checkpoint.gd").create("greyford_starter_legacy")
 	root.add_child(field)
 	current_scene = field
+	field.stage_active=true
 	field.set_physics_process(false)
 	field.player.set_physics_process(false)
 	expect(field.alchemy_system.skills.runtimes.is_empty(), "the free first skill is not silently equipped")
@@ -31,7 +47,7 @@ func run() -> void:
 	var fresh := get_ids(field.skill_draft)
 	expect(fresh.size() == 3 and has_sweep(fresh) and not fresh.any(func(id: StringName) -> bool: return old.has(id)),
 		"reroll remains diverse and preserves the starter option")
-	expect(field.learn_draft_skill(fresh[1]) and field.skill_points == 0, "any authored card remains selectable and does not charge a second point")
+	expect(fresh.size()==3 and field.learn_draft_skill(fresh[1]) and field.skill_points == 0, "any authored card remains selectable and does not charge a second point")
 	field.alchemy_system.skills.runtimes.clear()
 	var manager = field.alchemy_system.upgrades
 	var positions := {}

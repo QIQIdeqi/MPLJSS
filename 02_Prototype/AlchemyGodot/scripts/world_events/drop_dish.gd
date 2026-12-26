@@ -5,6 +5,35 @@ var clock:=0.0
 var pulse:=0.0
 var motion:=true
 var reagent:=-1
+var marks:=PackedVector2Array()
+var sealed:=-1
+
+# Use the actual streamed socket, never ask the legacy placement RNG for a preview.
+func set_roots(points:Array,center:Vector2,far:int) -> void:
+	if points.size()!=3 or far<0: return
+	var radius:=1.0
+	for target:Vector2 in points: radius=maxf(radius,target.distance_to(center))
+	for target:Vector2 in points: marks.append((target-center)*35.0/radius)
+	sealed=far
+
+func _diagram(c:Vector2) -> void:
+	for i in marks.size():
+		var p:=c+marks[i]
+		var ice:=reagent==0 and sealed==i
+		var ink:=Color("9af8ff") if ice else tint
+		draw_line(c,p,Color(ink,0.6),2.0,true)
+		draw_circle(p,9,Color("15363a"))
+		if ice:
+			for j in 3:
+				var axis:=Vector2.from_angle(PI*j/3)*7
+				draw_line(p-axis,p+axis,ink,2,true)
+		else:
+			draw_circle(p,6,ink)
+			draw_circle(p,3,Color("573a27"))
+			draw_circle(p,7.5+pulse*4,Color(tint,1-pulse),false,1.5,true)
+			if motion: draw_circle(c.lerp(p,fmod(clock*0.75+i/3.0,1.0)),2,Color("fff7bf"))
+	draw_circle(c,8,Color("2f2524"))
+	draw_rect(Rect2(c-Vector2(5,5),Vector2(10,10)),Color("ffdb85"),false,2.0)
 
 func _ready():
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -36,6 +65,9 @@ func _draw():
 		draw_circle(c,43-j*7,Color(tint,0.13+0.03*j))
 	draw_arc(c,12+32*pulse,0,TAU,60,Color(tint,0.85-0.75*pulse),2,true)
 	draw_arc(c,44,3.42,4.82,28,Color("fff9dbc0"),2.5,true)
+	if not marks.is_empty():
+		_diagram(c)
+		return
 	# Crystal branches grow along the rim. The heated starter releases rising sparks.
 	for i in 9:
 		var dir:=Vector2.RIGHT.rotated(clock*0.24+i*TAU/9)

@@ -1,0 +1,36 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/picture_book/book.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/picture_book/page.gd" id="2"]
+[ext_resource type="Texture2D" path="res://picture_books/prologue/paper/blank-paper.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/story/portraits/lilita.png" id="4"]
+
+[sub_resource type="Resource" id="first"]
+script = ExtResource("2")
+title = "莉莉塔的手记"
+image = ExtResource("4")
+image_rect = Rect2(638,40,596,730)
+image_fit = 1
+text = "妈妈还没回来。\n今天的药，得我自己配了。"
+subtitle_cues = PackedStringArray("村里还有人等着药，就差一味草药了。\n先去药屋问问队长，他也在找妈妈。")
+subtitle_offsets = PackedFloat32Array(4.5)
+text_rect = Rect2(54,224,628,166)
+font_size = 30
+text_color = Color(0.185,0.094,0.049,1)
+image_duration = 0.54
+text_delay = 0.35
+text_duration = 0.2
+auto_advance = true
+hold_seconds = 10.0
+exit_duration = 0.56
+
+[resource]
+script = ExtResource("1")
+title = "药屋的第一张方子"
+background_texture = ExtResource("3")
+background_color = Color(0.38,0.26,0.18,1)
+storybook_turn_seconds = 0.52
+text_shadow_color = Color(1,0.91,0.70,0.55)
+text_shadow_offset = Vector2(0,1)
+text_shadow_outline_size = 0
+pages = Array[Resource]([SubResource("first")])

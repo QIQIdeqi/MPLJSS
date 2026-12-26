@@ -100,6 +100,30 @@ func run() -> void:
 	field.finish_town_dialogue(false)
 	field.update_town(0.016)
 	expect(field.town_task_tracks_fog_gate() and _caption(field,"TaskTitle") == "近郊采药", "gate task has its own typed anchor")
+	# After reporting the herbs the gate remains the one objective. The bench is
+	# optional, including when the previous plan ran out of stock.
+	var prior:Dictionary=field.profile_store.snapshot()
+	field.save.set_value("trial","starter","sk_soul_needle")
+	field.save.set_value("trial","foraged",true)
+	field.save.set_value("trial","seal",true)
+	field.save.set_value("trial","bundle",true)
+	expect(field.town_task_tracks_npc("npc_villager_01"),"bundle handoff takes priority")
+	field.save.set_value("trial","bundle",false)
+	field.save.set_value("quality_skills","stock",{})
+	field.save.set_value("quality_skills","crafted",{})
+	field.save.set_value("quality_skills","loadout",["sk_mist_flask"])
+	field.profile_store.material_inventory["dew"]=1
+	field.profile_store.material_inventory["mist_moss"]=1
+	field.update_town(0.016)
+	var journal=field.get_node("QuestJournal")
+	var task:Dictionary=field._town_task_definition()
+	expect(field.town_task_tracks_fog_gate() and "庄园主" in _caption(field,"TaskTitle") and "迷雾瓶" in task.get("detail","") and "直接出发" in task.get("detail",""),"optional first brew never replaces the actual destination")
+	expect("魂针" in journal._formula()[1] and "露水" in journal._formula()[1],"journal explains both halves of the two-bottle route")
+	field.profile_store.material_inventory["mist_moss"]=0
+	expect(not field.first_mist_available() and "空手" in journal._formula()[0] and "预选" not in field._town_task_definition().get("detail",""),"no false preset or uncraftable recommendation")
+	field.save.set_value("quality_skills","stock",{"sk_mist_flask":1})
+	expect("已预选 1" in field._town_task_definition().get("detail","") and "已预选 1" in journal._formula()[0],"both views agree after one click at the bench")
+	field.profile_store.restore(prior)
 	_place(field, field.GATE)
 	field.town_input(_action(&"interact"))
 	field.update_town(0.016)

@@ -214,6 +214,8 @@ func show_prologue(book: Resource, data: ConfigFile, progress: RefCounted) -> vo
 		show_message("无法播放序章。请检查 P00 绘本配置。")
 		return
 	prologue = result.overlay
+	if data.get_value("entry","guided_start",false) and book.title=="P00｜终极秘药":
+		prologue.offer_opening_note()
 	$Actions.hide()
 	if is_instance_valid(message):
 		message.hide()

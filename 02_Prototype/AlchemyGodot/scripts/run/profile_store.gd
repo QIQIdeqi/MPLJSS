@@ -31,6 +31,8 @@ var recipe_states: Dictionary = {}        # recipe_id -> 状态（unknown/failed
 var current_tier := 2                     # 旧档字段保留；V2 固定双槽
 var save_path := ""
 var last_error: Error = OK
+# Presentation only. The durable preset still uses quality_skills/loadout.
+var just_packed := ""
 var workshop: Dictionary = {}
 
 

@@ -375,6 +375,15 @@ func _target_slot(index: int) -> void:
 	queue_redraw()
 
 
+func play_arrival(id:String) -> void:
+	if not cards.has(id) or not draft.has(id): return
+	var idx := draft.find(id)
+	var low := preload("res://scripts/settings/graphics.gd").workshop_low_flash(get_node_or_null("/root/GameSettings"))
+	if not low:
+		_fly(id,idx)
+	var slot:Button = slots[idx]
+	slot.create_tween().tween_property(slot,"modulate",Color.WHITE,0.7).from(Color("b8ffe8"))
+
 func _fly(id: String, index: int) -> void:
 	var b: Button = cards[id]
 	var start := get_global_transform().affine_inverse()*b.get_global_rect().get_center()
@@ -455,7 +464,7 @@ func _draw() -> void:
 		UI.text(self,Vector2(1292,435),"瓶旁数字为当前库存",16,F.MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_line(Vector2(147,464),Vector2(1293,464),F.EDGE)
 	if cards.is_empty():
-		UI.text(self,Vector2(720,553),"尚无炼成技能，可直接出发或回工房炼制。",20,F.MUTED)
+		UI.text(self,Vector2(720,553),"成药库存为空。可直接出发，或回工房炼制。",20,F.MUTED)
 	elif not cards.values().any(func(b): return b.visible):
 		UI.text(self,Vector2(720,553),"没有该属性的技能库存",19,F.MUTED)
 

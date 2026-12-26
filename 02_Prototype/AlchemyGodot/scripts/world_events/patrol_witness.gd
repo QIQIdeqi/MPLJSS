@@ -67,6 +67,10 @@ func _process(delta:float) -> void:
 		text = "烟升起来了！查完路标，顺着回信就能找到他们。" if ev.assay.get("action") == "signal" else "靠近路标按 %s。别动，让药液浸透刻痕。" % Keys.label("interact")
 	elif not ev.tried_sites.has("scout"):
 		text = "先别管我，队长还在林子里！" + text
+	if field.town_done(&"c02_cleared"):
+		if safe: text="哨道清了。多亏你的药，我的人都回来了。"
+		elif ev.state==ev.State.OFFERED: text="又见面了。给我换个药？路标也得复查。"
+		elif ev.state==ev.State.RESULT and not field.boss_gate_progress.completed.is_empty(): text="林子里还有动静，去看看！"
 	# Once per event phase. Retry only if another modal currently owns input.
 	if text != _line and field.show_battle_reply("队长" if safe else "哨兵", text, "patrol_rescue" if safe else "patrol_scout"):
 		_line = text

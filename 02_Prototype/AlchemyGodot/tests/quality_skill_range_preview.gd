@@ -186,7 +186,7 @@ func _check_spark(count: int, focused: bool) -> void:
 				preview = false
 			continue
 		hits += 1
-		_check(stage.build_hits == hits and is_equal_approx(hp_before - float(target.hp), 52.0 if focused else 10.0),
+		_check(stage.build_hits == hits and is_equal_approx(hp_before - float(target.hp), 40.0 * preload("res://scripts/skills/quality_rune_catalog.gd").param("focus","power",1) if focused else 10.0),
 				label + " one payment per arrival")
 		_check(hits > count or not hurt.has(victim),label + " prefer new targets")
 		hurt[victim] = true

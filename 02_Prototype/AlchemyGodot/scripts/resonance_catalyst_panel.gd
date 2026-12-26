@@ -59,11 +59,13 @@ func _ready() -> void:
 		change.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		changes.add_child(SKIN.badge(SKIN.SPELLS.texture(target), 48))
 		_line(content, SKILLS.TUNING[target].description)
-		var resonance := _line(content, "共鸣　%s %s → %s %s" % [
-			data.before.label,REACTIONS.ratio(data.before),data.after.label,REACTIONS.ratio(data.after)])
+		var resonance := _line(content, comparison(data.before,data.after))
 		resonance.add_theme_color_override("font_color", F.HONEY)
-		_line(content, "原配方　"+REACTIONS.role(data.before).replace("\n","　"),15)
-		_line(content, "换技后　"+REACTIONS.role(data.after).replace("\n","　"),15)
+		if REACTIONS.role(data.before)!=REACTIONS.role(data.after):
+			_line(content, "原配方　"+REACTIONS.role(data.before).replace("\n","　"),15)
+			_line(content, "换技后　"+REACTIONS.role(data.after).replace("\n","　"),15)
+		else:
+			_line(content, REACTIONS.role(data.after).replace("\n","　"),15)
 		var result := str(data.after.description)
 		if data.after.get("strong",false):
 			result += "\n本轮强效 · "+REACTIONS.boost_text(data.after)
@@ -125,6 +127,16 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		dismiss()
+
+static func comparison(before:Dictionary,after:Dictionary) -> String:
+	if before.label==after.label and before.shape==after.shape:
+		if before.shape=="221" and REACTIONS.role(before)!=REACTIONS.role(after):
+			return "带队变化　%s → %s"%[REACTIONS.role(before).get_slice("带队",0),REACTIONS.role(after).get_slice("带队",0)]
+		var note:="共鸣不变"
+		if REACTIONS.role(before)!=REACTIONS.role(after):
+			note="配方不变，换人收招" if after.shape=="32" else "配方不变，分工改变"
+		return "%s　%s %s"%[note,after.label,REACTIONS.ratio(after)]
+	return "共鸣　%s %s → %s %s"%[before.label,REACTIONS.ratio(before),after.label,REACTIONS.ratio(after)]
 
 func dismiss() -> void:
 	hide()

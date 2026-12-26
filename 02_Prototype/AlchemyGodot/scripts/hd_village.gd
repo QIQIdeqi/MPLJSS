@@ -84,6 +84,7 @@ func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted
 	mapping.build_collision(field.get_node("WalkBoundaries"), scenery.full_layout)
 	bind_cottage()
 	scenery.bind_outdoor(self)
+	sync_well_delivery()
 	walker_card = make_card(null, walker_height)
 	walker_card.name = "LilitaCard"
 	walker_card.rotation_degrees.x = 0.0
@@ -133,6 +134,16 @@ func bind_cottage() -> void:
 	cottage_art.setup(mapping)
 	landmarks.get_node("Alchemy/Card").hide()
 
+
+func sync_well_delivery(animate:=false) -> void:
+	var pail:=scenery.full_layout.get_node_or_null("Well/VoxelLandmark/WaterDelivery") as Node3D
+	if not pail: return
+	var delivered:=bool(village.save.get_value("trial","reported",false))
+	if delivered==pail.visible: return
+	pail.visible=delivered
+	if delivered and animate and not preload("res://scripts/settings/graphics.gd").workshop_low_flash(get_node_or_null("/root/GameSettings")):
+		pail.position.y=0.12
+		pail.create_tween().tween_property(pail,"position:y",0.0,0.46).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 
 func setup_town_markers() -> void:
 	var nameplates := TOWN_NAMEPLATE.instantiate()

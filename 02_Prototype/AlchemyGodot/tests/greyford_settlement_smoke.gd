@@ -156,10 +156,19 @@ func test_return(save_path: String, fail_first_write: bool) -> bool:
 		return false
 	check(village.save_path == save_path, "village inherits the isolated save path")
 	var at: Vector2 = village.player.position
-	check(at.distance_to(village.GATE) >= 40.0 and at.distance_to(village.GATE) <= 80.0
+	check(at.distance_to(village.village_layout.fog_gate_return_spawn()) < 1.0
+		and at.distance_to(village.GATE) >= 40.0 and at.distance_to(village.GATE) <= 120.0
 		and village.village_layout.is_in_walk_area(at)
 		and village.get_world_2d().direct_space_state.intersect_shape(village._combo_feet_query(at), 1).is_empty(),
-		"return spawns on walkable ground immediately in front of village gate")
+		"return uses the authored V2 anchor on walkable ground in front of the gate")
+	# The V2 arrival marker is outside interaction range. Verify real access instead of an obsolete 80 px offset.
+	Input.action_press("move_up")
+	for i in 24:
+		await physics_frame
+		if village.town_candidate == village.town_fog_gate_handle: break
+	Input.action_release("move_up")
+	check(village.town_candidate == village.town_fog_gate_handle and village.player.position.distance_to(village.GATE)<at.distance_to(village.GATE),
+		"walking toward the gate from the arrival marker offers another departure")
 	check(village.profile_store.material_inventory == expected_inventory, "village inventory deltas match all displayed materials")
 	check(village.save.get_value("village", "coins", 0) == START_COINS + RUN_COINS, "village credits coins once")
 	var saved := ConfigFile.new()

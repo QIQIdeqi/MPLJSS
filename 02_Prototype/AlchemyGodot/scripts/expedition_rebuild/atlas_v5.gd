@@ -183,10 +183,21 @@ func _draw_survey(c: Control, source: Rect2, frame: Rect2, compact: bool) -> voi
 			var world: Rect2 = page.world
 			var p := world.position + world.size * Vector2(.10, .15)
 			if source.grow(-40).has_point(p):
-				_mark_survey(c, _map_at(p, source, frame), String(page.label), F.PAPER, frame)
+				var title:=String(page.label)
+				var ink:=F.PAPER
+				if _tracking_regions():
+					var counted:bool=field.quality_gathering.region_counted(world.get_center())
+					title+=" · 已计" if counted else " · 未计"
+					ink=Color("91e0ce") if counted else MAP_GOLD
+				_mark_survey(c,_map_at(p,source,frame),title,ink,frame)
 	if compact:
 		LENS.glass(c)
 	_draw_map_marks(c, source, frame, compact)
+
+func _tracking_regions() -> bool:
+	if _in_arena or field.get("portal_ready"): return false
+	var gathering=field.get("quality_gathering")
+	return gathering and (gathering.tracking or gathering.revisit or (gathering.road and gathering._road_sampled()))
 
 static func map_event_art(kind: int) -> String:
 	return EVENT_ART[kind] if kind >= 0 and kind < EVENT_ART.size() else "event"
@@ -202,6 +213,10 @@ func _map_marks(source: Rect2, compact: bool) -> Array[Dictionary]:
 			if source.has_point(at) and _is_mapped(at):
 				marks.append({"at":at,"art":"boss_gate","label":String(gate.get("label","首领门")),"ink":GATE_INK,"priority":90})
 		var runtime: Variant = field.world_events
+		if _tracking_regions() and (not runtime or runtime.state!=runtime.State.ACTIVE):
+			var exit_point:Vector2=field.quality_gathering.road_exit(field.player.position)
+			if source.has_point(exit_point) and exit_point.is_finite():
+				marks.append({"at":exit_point,"art":"objective","label":"路口 · 前往未计区域","ink":Color("9cfce0"),"priority":78})
 		if is_instance_valid(runtime) and runtime.has_method("markers"):
 			for event: Dictionary in runtime.markers():
 				var at: Vector2 = event.get("position",Vector2.INF)
@@ -212,6 +227,8 @@ func _map_marks(source: Rect2, compact: bool) -> Array[Dictionary]:
 				var label := String(event.get("label","世界事件"))
 				if done:
 					label += " · 完成" if state == "completed" else " · 已结束"
+				elif _tracking_regions():
+					label+=" · 本区已计" if field.quality_gathering.region_counted(at) else " · 可推进寻门"
 				marks.append({"at":at,"art":map_event_art(int(event.get("kind",-1))),"label":label,
 					"ink":EVENT_INK,"muted":done,"priority":30 if done else 74})
 		if is_instance_valid(runtime) and runtime.has_method("active_objective_markers"):

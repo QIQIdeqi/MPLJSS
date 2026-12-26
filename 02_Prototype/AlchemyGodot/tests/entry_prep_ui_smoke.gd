@@ -59,6 +59,21 @@ func _run() -> void:
 	var page = ui.skill_page
 	check(page.is_visible_in_tree() and page.cards.size() == planned.size() and ui.skill_list.get_child_count() == 5, "real next button opens a five-slot draft and available inventory")
 	check(confirmations == 0 and not ui.confirm_button.disabled and page.draft == planned, "saved loadout is ready, not launched")
+	check("五槽共鸣" in ui.feedback.text and "返还"+SKILLS.title(planned[0])+"、"+SKILLS.title(planned[1]) in ui.feedback.text,"departure names the two real return slots")
+	var saved_draft:Array=page.draft.duplicate()
+	page.draft.assign(["sk_mist_flask","sk_soul_needle","sk_thunder_salt","sk_fire_oil"])
+	ui._update_footer()
+	check("共用间隔" in ui.feedback.text and "返还迷雾瓶。" in ui.feedback.text,"four reagents share cooldown and only slot one returns")
+	var departure=ui.selected_level
+	ui.selected_level=&"manor_03"
+	save.set_value("trial","starter","mist")
+	page.draft.assign(["sk_mist_flask"])
+	ui._update_footer()
+	check("魂针" in ui.feedback.text and "蒸爆" in ui.feedback.text and "按" in ui.feedback.text,"single bottle shows real field partners in the manor")
+	save.erase_section_key("trial","starter")
+	ui.selected_level=departure
+	page.draft.assign(saved_draft)
+	ui._update_footer()
 	for i in planned.size():
 		var id: String = planned[i]
 		var slot: Button = page.slots[i]

@@ -33,6 +33,7 @@ const CLUES:={
 }
 
 var _mist_time:=0.0
+var _quiet_motion:=false
 
 # Smoke belongs to the actual seep. Keep the interact icon above the plume.
 func _seep_smoke(base:Vector2, near:bool) -> void:
@@ -60,6 +61,13 @@ func _draw_clue(i:int,done:bool) -> void:
 	var tint:=Color.WHITE if not done else Color(0.7,1.0,0.88,0.56)
 	if near: tint.a*=0.55
 	if stage==&"greyford_01" and not done: _seep_smoke(base,near)
+	if runtime.assay.get("site")=="seep" and runtime.assay.get("resolved_target",-1)==i:
+		_frost_bud(base)
+		draw_mark(hint_ink,base-Vector2(0,54),"封",MINT)
+		return
+	if runtime.assay.get("site")=="seep" and runtime.assay.action=="haste" and not done:
+		_hot_root(base,near)
+		tint=Color("ffb767",tint.a)
 	hint_ink.draw_texture(icon,base.round()-Vector2(24,45),tint)
 	if not near or done:
 		draw_mark(hint_ink,base-Vector2(0,60),"✓" if done else str(i+1),MINT if done else GOLD)
@@ -106,7 +114,8 @@ func _process(_delta: float) -> void:
 	if _route_landmarks:
 		_route_landmarks.sync(runtime, quiet, _delta)
 	_update_region_sprite(quiet)
-	if drawing and not preload("res://scripts/settings/graphics.gd").workshop_low_flash(get_node_or_null("/root/GameSettings")):
+	_quiet_motion=preload("res://scripts/settings/graphics.gd").workshop_low_flash(get_node_or_null("/root/GameSettings"))
+	if drawing and not _quiet_motion:
 		_mist_time+=_delta
 	_update_event_tracker(drawing)
 	_update_navigation(drawing)
@@ -157,7 +166,8 @@ func project(point: Vector2) -> Vector2:
 
 ## Map the same world point as the local interactive diamond, never a HUD edge pin.
 func channel_marker(point: Vector2) -> Vector2:
-	return hint_anchor(point, LOCAL_MARK_HEIGHT)
+	# While standing at the object, leave the actor's health and cast bars clear.
+	return hint_anchor(point, 100.0 if not runtime.interaction.is_empty() else LOCAL_MARK_HEIGHT)
 
 func hint_anchor(point: Vector2, height: float) -> Vector2:
 	if not point.is_finite() or not GUIDE.in_front(runtime.field, point):
@@ -246,6 +256,8 @@ func _update_navigation(drawing: bool) -> void:
 	var caption: String = runtime.offer_caption() if runtime.state == runtime.State.OFFERED else runtime.name_for_site()
 	# The local badge uses the projected hint layer below this shared guide.
 	# Offscreen navigation and the actionable F button stay on the guide itself.
+	if runtime.has_method("reporting") and runtime.reporting(): caption="停步核对"
+	elif runtime.state==runtime.State.ACTIVE and runtime.assay.get("site")=="seep": caption="查验渗漏点"
 	guide.present(field, runtime.navigation_target(), caption, _last_action, 0.0, -LOCAL_MARK_HEIGHT, false, other_pin)
 
 func _has_world_ink() -> bool:
@@ -291,7 +303,10 @@ func _update_event_tracker(drawing: bool) -> void:
 	elif not page.is_empty() and runtime.kind == runtime.C.Kind.DEFEND:
 		objective = "守住%s，拦截靠近的魔物" % runtime.RegionStories.OBJECTS[runtime.field.level_id]
 	if not runtime.assay.is_empty():
-		title+=" · "+str(runtime.assay.title)
+		if runtime.assay.get("site")=="seep":
+			title="黑雾 · 热滴显根" if runtime.assay.action=="haste" else "黑雾 · 冷滴封根"
+		else:
+			title+=" · "+str(runtime.assay.title)
 	event_tracker.call("present", title, objective, identity, false, detail, runtime.mastery_label())
 
 func _draw_world() -> void:
@@ -346,6 +361,10 @@ func _paint_world() -> void:
 	if runtime.state != runtime.State.ACTIVE:
 		return
 	_paint_boundaries()
+	if runtime.has_method("reporting") and runtime.reporting():
+		ring(center,runtime.USE_RADIUS,GOLD,0.18)
+	elif runtime.assay.get("site")=="seep":
+		_root_paths()
 	match runtime.kind:
 		runtime.C.Kind.INTERACT, runtime.C.Kind.ALTARS, runtime.C.Kind.SECTORS:
 			for i in runtime.targets.size():
@@ -359,7 +378,7 @@ func _paint_world() -> void:
 			ring(center, 119, Color(GOLD, 0.40))
 		runtime.C.Kind.RECOVER:
 			for point: Vector2 in runtime.tokens:
-				ring(point, runtime.USE_RADIUS, Color(MINT, 0.86), 0.095)
+				ring(point, runtime.USE_RADIUS, Color("ffba62") if runtime.hot_recovery() else Color(MINT,0.86), 0.095)
 		runtime.C.Kind.DEFEND:
 			ring(center, 42, Color(GOLD, 0.40))
 		runtime.C.Kind.EMPOWERED:
@@ -387,7 +406,7 @@ func _draw_hints() -> void:
 	if runtime.state == runtime.State.OFFERED:
 		var anchor := _offer_badge()
 		if anchor.is_finite():
-			if runtime.kind==runtime.C.Kind.INTERACT and runtime._investigation():
+			if runtime.white_root_site():
 				var base:=hint_anchor(center,0)
 				if base.is_finite(): _seep_smoke(base,runtime.field.player.position.distance_to(center)<=runtime.USE_RADIUS)
 			draw_mark(hint_ink, anchor, "!", GOLD)
@@ -397,6 +416,13 @@ func _draw_hints() -> void:
 	if runtime.state != runtime.State.ACTIVE:
 		return
 	_draw_trace()
+	if runtime.assay.get("site")=="seep" and runtime.assay.action=="haste":
+		_draw_root_sparks()
+	if runtime.has_method("reporting") and runtime.reporting() and runtime.interaction.is_empty():
+		var post:=hint_anchor(center,52)
+		if post.is_finite():
+			draw_mark(hint_ink,post,"回",GOLD)
+			label_at(hint_ink,post-Vector2(0,19),"停步核对",GOLD)
 	var here:Vector2=runtime.field.player.position
 	var sector:=-1
 	if runtime.kind==runtime.C.Kind.SECTORS:
@@ -420,7 +446,7 @@ func _draw_hints() -> void:
 				mark(center, "×", GOLD)
 		runtime.C.Kind.RECOVER:
 			for point: Vector2 in runtime.tokens:
-				mark(point, "↓", MINT)
+				mark(point, "↓", Color("ffba62") if runtime.hot_recovery() else MINT)
 		runtime.C.Kind.DEFEND:
 			mark_top(center, "盾", GOLD, 43.0)
 			_draw_hint_meter(center, 58.0, 48.0, runtime.objective_hp / 100.0, MINT if runtime.objective_hp >= 70 else BRICK)
@@ -444,8 +470,8 @@ func _draw_hint_meter(point: Vector2, height: float, width: float, fraction: flo
 		hint_ink.draw_rect(rect, tint)
 
 func _draw_trace() -> void:
-	if runtime.elapsed>2.2 or runtime.assay.get("action","") not in ["trace","burn"]: return
-	var first:int=runtime.done.find(true)
+	if _quiet_motion or runtime.elapsed>2.2 or runtime.assay.get("action","") not in ["trace","burn"]: return
+	var first:int=runtime.assay.get("resolved_target",-1)
 	if first<0: return
 	var origin:=hint_anchor(runtime.center,10)
 	var end:=hint_anchor(runtime.targets[first],12)
@@ -458,3 +484,80 @@ func _draw_trace() -> void:
 		var at:=origin.lerp(end,f)-Vector2(0,50*sin(PI*f))
 		hint_ink.draw_circle(at,3+2*f,Color(hue,hue.a*0.22))
 		hint_ink.draw_circle(at,1+2*f,hue)
+
+func _root_pt(start:Vector2,tip:Vector2,normal:Vector2,f:float,i:int) -> Vector2:
+	return start.lerp(tip,f)+normal*(sin(f*PI)*sin(f*14+i)*9.0)
+
+# Project a few motes along the same root as the ground ink. They show
+# direction through tall grass without overpainting the whole battlefield.
+func _draw_root_sparks() -> void:
+	var start:Vector2=runtime.center
+	for i in runtime.targets.size():
+		if runtime.done[i]: continue
+		var tip:Vector2=runtime.targets[i]
+		var normal:=(tip-start).normalized().orthogonal()
+		for j in 3:
+			var t:=float(j)/3.0
+			if not _quiet_motion: t=fposmod(t+runtime.elapsed*0.65,1.0)
+			var f:=lerpf(0.08,0.97,t)
+			if not _quiet_motion and f>smoothstep(0.0,0.9,runtime.elapsed): continue
+			var at:=hint_anchor(_root_pt(start,tip,normal,f,i),3.0)
+			if not at.is_finite(): continue
+			var dir:=(project(_root_pt(start,tip,normal,f+0.024,i))-at-Vector2(0,3)).normalized()
+			if not dir.is_finite(): continue
+			var side:=dir.orthogonal()
+			var arrow:=PackedVector2Array([at-dir*5+side*3.5,at+dir*1.5,at-dir*5-side*3.5])
+			hint_ink.draw_circle(at,8,Color("ff801837"),true,-1,true)
+			hint_ink.draw_polyline(arrow,Color("68200fe8"),5.0,true)
+			hint_ink.draw_polyline(arrow,Color("ffef98"),2.0,true)
+
+# Leave the branching ink on the terrain, under the actors.
+func _root_paths() -> void:
+	var hot:bool=runtime.assay.action=="haste"
+	var start:Vector2=runtime.center
+	var branches:=PackedVector2Array()
+	var growth:=1.0 if _quiet_motion else smoothstep(0.0,0.9,runtime.elapsed)
+	for i in runtime.targets.size():
+		if hot and runtime.done[i]: continue
+		if not hot and i!=runtime.assay.resolved_target: continue
+		var tip:Vector2=runtime.targets[i]
+		var normal:=(tip-start).normalized().orthogonal()
+		var prev:=start
+		for j in range(1,17):
+			var f:=j*growth/16.0
+			var twig:=_root_pt(start,tip,normal,f,i)
+			branches.append(prev)
+			branches.append(twig)
+			if j%4==2:
+				branches.append(twig)
+				branches.append(twig+(twig-prev)*0.68+normal*(13 if j%8==2 else -13))
+			prev=twig
+	if branches.is_empty() or growth<0.02: return
+	_boundary(branches,Color("76270cd8") if hot else Color("104851c4"),7.5)
+	_boundary(branches,Color("ffc05cf4") if hot else Color("93f7eeec"),3.4)
+
+func _frost_bud(base:Vector2) -> void:
+	var curl:=1.0 if _quiet_motion else smoothstep(0.6,1.65,runtime.elapsed)
+	var origin:=base-Vector2(0,13)
+	hint_ink.draw_circle(origin,21,Color("11383edc"),true,-1,true)
+	for ray in 6:
+		var axis:=Vector2.UP.rotated(TAU*ray/6)
+		var root:=PackedVector2Array()
+		for j in 10:
+			var f:=j/9.0
+			root.append(origin+axis.rotated(curl*f*1.25)*f*lerpf(29.0,17.0,curl))
+		hint_ink.draw_polyline(root,Color("92eee8"),2.4,true)
+		hint_ink.draw_circle(root[9],2.4,Color("ecfffc"))
+	hint_ink.draw_circle(origin,4.2,MINT)
+
+func _hot_root(base:Vector2,near:bool) -> void:
+	var origin:=base-Vector2(0,18)
+	var phase:float=runtime.interaction.get("elapsed",0.0) if near else 0.0
+	if not near: phase=0.1
+	var arc_end:=TAU*clampf(1.0-phase/runtime.channel_seconds(),0.01,1.0)
+	hint_ink.draw_arc(origin,23,-PI/2,arc_end-PI/2,28,Color("823817e0"),4.5,true)
+	hint_ink.draw_arc(origin,23,-PI/2,arc_end-PI/2,28,Color("ffbd65"),2.2,true)
+	for j in 6:
+		var age:=fposmod(_mist_time*0.9+float(j)/6,1.0)
+		var at:=origin+Vector2(19*sin(j*7+age),16-age*48)
+		hint_ink.draw_circle(at,2,Color("ffe194",1.0-age),true,-1,true)

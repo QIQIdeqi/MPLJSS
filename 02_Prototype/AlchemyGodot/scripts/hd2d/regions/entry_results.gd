@@ -55,7 +55,15 @@ static func _ledger(summary: VBoxContainer, kinds: int) -> void:
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(content)
-	var total := _line(lines[0], F.GOLD)
+	# A delivery or reclaimed bottle can precede the material total. Never
+	# count these narrative rows as inventory, or the last item leaves the grid.
+	var prefix:=0
+	while prefix+1<lines.size() and not lines[prefix].begins_with("素材 +"):
+		prefix+=1
+	if not lines[prefix].begins_with("素材 +"): prefix=0
+	for j in prefix:
+		content.add_child(_line(lines[j],F.HONEY))
+	var total := _line(lines[prefix], F.GOLD)
 	total.add_theme_font_size_override("font_size", 18)
 	content.add_child(total)
 	var grid := GridContainer.new()
@@ -63,8 +71,8 @@ static func _ledger(summary: VBoxContainer, kinds: int) -> void:
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 3)
 	content.add_child(grid)
-	for i in range(1, lines.size()):
-		if i <= kinds:
+	for i in range(prefix+1, lines.size()):
+		if i <= prefix+kinds:
 			var label := _line(lines[i], F.PAPER)
 			label.add_theme_stylebox_override("normal", F.box(F.INK, F.EDGE, 2))
 			label.custom_minimum_size.y = 28

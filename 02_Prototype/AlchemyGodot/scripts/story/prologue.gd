@@ -26,6 +26,8 @@ var quick_hover := false
 var previous_scale_aspect: int = -1
 var pause_base_offsets := Vector2.ZERO
 var confirm_base_offsets := Vector2.ZERO
+var whole_book:Resource
+var note:Control
 
 func _ready() -> void:
 	# F6 runs just the opening. The regular menu and queued books supply their own resource and callbacks.
@@ -67,6 +69,70 @@ func _ready() -> void:
 		wake_quick_skip()
 		_update_quick_skip(0.0)
 
+# Guided New Game can finish its personal opening on the same black fade
+# and save callback as the book. Neither preview changes the canonical P00.
+func offer_opening_note() -> void:
+	var opening:=preload("res://picture_books/prologue/first_note.tres")
+	if whole_book or not opening.validate().is_empty(): return
+	whole_book=book
+	book=opening
+	player.play(book)
+	note=Control.new()
+	note.name="LilitaNote"
+	note.size=Vector2(1280,720)
+	note.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	player.canvas.add_child(note)
+	note.draw.connect(_note_ink)
+	quick_alpha=0.0
+	_update_quick_skip(0.0)
+	var full:=Button.new()
+	full.name="FullBook"
+	full.text="读《终极秘药》 · 约 4 分钟"
+	full.position=Vector2(124,487)
+	full.size=Vector2(259,48)
+	FOLIO.action(full,false,17)
+	full.pressed.connect(read_whole_book)
+	note.add_child(full)
+	var depart:=Button.new()
+	depart.name="ToVillage"
+	depart.text="先去药屋  ·  F"
+	depart.position=Vector2(397,487)
+	depart.size=Vector2(208,48)
+	FOLIO.action(depart,true,19)
+	depart.pressed.connect(_to_village)
+	note.add_child(depart)
+	note.queue_redraw()
+
+func _note_ink() -> void:
+	var face:=FOLIO.display_font()
+	var ink:=Color("512f1b")
+	var brass:=Color("84552d")
+	note.draw_string(face,Vector2(68,177),"莉莉塔的手记",HORIZONTAL_ALIGNMENT_CENTER,600,43,ink)
+	for y in [205.0,412.0]:
+		note.draw_line(Vector2(130,y),Vector2(605,y),Color(brass,0.7),1.4,true)
+		FOLIO.diamond(note,Vector2(368,y),6,brass)
+		for x in [128,608]: FOLIO.diamond(note,Vector2(x,y),3,brass)
+	var key:=preload("res://scripts/settings/controls.gd").label("journal")
+	note.draw_string(face,Vector2(65,577),"到村里按 %s 翻手记，随时能读完整绘本。"%key,HORIZONTAL_ALIGNMENT_CENTER,600,18,ink)
+
+func read_whole_book() -> void:
+	if not whole_book or not modal.is_empty() or _finishing_black() or completion_requested or leaving: return
+	book=whole_book
+	whole_book=null
+	note.hide()
+	note.queue_free()
+	note=null
+	grab_focus()
+	player.play(book)
+	wake_quick_skip()
+	quick_alpha=1.0
+	_update_quick_skip(0)
+
+func _to_village() -> void:
+	if not whole_book or not modal.is_empty() or _finishing_black() or completion_requested or leaving: return
+	grab_focus()
+	player.fade_out_and_finish()
+
 func next_page() -> void:
 	if completion_requested or leaving or not modal.is_empty():
 		return
@@ -104,7 +170,7 @@ func wake_quick_skip() -> void:
 
 func _update_quick_skip(dt: float) -> void:
 	var previous_idle := quick_idle
-	var quick_allowed: bool = player.is_playing and modal.is_empty() and not completion_requested and not leaving and not _finishing_black()
+	var quick_allowed: bool = not whole_book and player.is_playing and modal.is_empty() and not completion_requested and not leaving and not _finishing_black()
 	if quick_allowed and $QuickSkip.visible and (quick_hover or $QuickSkip.get_global_rect().has_point(get_global_mouse_position())):
 		quick_idle = 0.0
 	else:
@@ -234,6 +300,10 @@ func confirm_skip() -> void:
 	_close_modal()
 
 func _input(event: InputEvent) -> void:
+	if whole_book and modal.is_empty() and event is InputEventKey and event.keycode==KEY_F and event.pressed and not event.echo:
+		get_viewport().set_input_as_handled()
+		_to_village()
+		return
 	if event is InputEventMouseMotion and not event.relative.is_zero_approx():
 		wake_quick_skip()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:

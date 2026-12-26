@@ -5,9 +5,32 @@ var assay:Dictionary={}
 var pending_assay:Dictionary={}
 var tried_sites:Dictionary={}
 var signal_lit:=false
+var rush_until:=0.0
+
+# Ordinary late-campaign salvage only. React during this encounter, then
+# bind the nearby drops at key-down. A later kill is never picked up for free.
+var _reaction_start:=-1
+
+func _reactions() -> int:
+	return field.quality_battle.pair_hits+field.quality_battle.beat
+
+func hot_recovery() -> bool:
+	if state!=State.ACTIVE or kind!=C.Kind.RECOVER or _reaction_start<0: return false
+	if interaction.has("nearby"): return true
+	return interaction.is_empty() and _reactions()>_reaction_start
+
+func _salvage_name() -> String:
+	if not is_instance_valid(field): return "遗物"
+	return {&"manor_03":"种匣",&"pilgrimage_04":"灯芯盒",&"capital_05":"文书"}.get(field.level_id,"遗物")
+
+func sampling_cold() -> bool:
+	return state==State.ACTIVE and assay.get("site")=="seep" and assay.get("action")=="trace" and interaction.get("action")=="activate"
+
+func root_rush() -> bool:
+	return state==State.ACTIVE and elapsed<rush_until
 
 func channel_seconds() -> float:
-	return 1.0 if assay.get("action")=="haste" else INTERACTION_SECONDS
+	return 1.0 if assay.get("action")=="haste" or hot_recovery() else INTERACTION_SECONDS
 
 func choose_assay(instance:int,slot:int) -> bool:
 	if state!=State.OFFERED or next_instance!=instance or interaction_offer().get("id")!="event_open": return false
@@ -162,15 +185,20 @@ func _investigation() -> bool:
 	var g=field.get("quality_gathering")
 	return g!=null and g.errand and not g.first_trip and not field.save.get_value("trial","retry",false)
 
+func white_root_site() -> bool:
+	return kind==C.Kind.INTERACT and Assay.site(self)=="seep"
+
 func name_for_site() -> String:
 	if not is_instance_valid(field): return C.TITLES[kind]
-	if field.level_id==&"patrol_c02": return "哨兵的求援" if kind==C.Kind.INTERACT else "解救巡逻队"
+	if field.level_id==&"patrol_c02":
+		if field.town_done(&"c02_cleared"): return "哨兵的换药" if kind==C.Kind.INTERACT else "扫清伏兵"
+		return "哨兵的求援" if kind==C.Kind.INTERACT else "解救巡逻队"
 	var page := region_incident()
 	return String(page[0]) if not page.is_empty() else C.TITLES[kind]
 
 func region_incident() -> Array:
 	if not is_instance_valid(field): return []
-	return RegionStories.incident(field.level_id,kind,_investigation(),uses_streamed_objectives(),uses_large_objectives())
+	return RegionStories.incident(field.level_id,kind,white_root_site(),uses_streamed_objectives(),uses_large_objectives())
 
 func uses_streamed_objectives() -> bool: return false
 func uses_large_objectives() -> bool: return false
@@ -189,7 +217,7 @@ func _probe_name() -> String:
 		&"trade_road_02": return "车辙"
 		&"manor_03": return "夜灯花"
 		&"pilgrimage_04": return "灯龛"
-	return "渗漏点" if _investigation() else "机关"
+	return "渗漏点" if white_root_site() else "机关"
 
 func _probe_verb() -> String:
 	if kind!=C.Kind.INTERACT: return "激活"
@@ -209,10 +237,17 @@ func _probe_feedback(index:int) -> void:
 		&"patrol_c02": findings=["刻痕很新，刀口还没干。","同样的记号。小队从这里撤走了。","最后一支箭指向林间，远处有人呼救。"]
 		&"trade_road_02": findings=["车辙里沾着银灰色石粉。","轮印在这里拐了个弯。","蛛丝上也有石粉。商队遇袭了！"]
 		&"greyford_01":
-			if _investigation(): findings=["泉水里那种黑斑，也长在石缝里。","试剂冒泡了。雾气来自地下。","三瓶都变蓝了！黑雾在向同一处汇聚。"]
+			if white_root_site():
+				findings=["黑斑也长在石缝里。","试剂冒泡了，雾气来自地下。","样本齐了 · 回取样架停步核对" if uses_streamed_objectives() else "样本齐了，黑雾正往一处汇聚。"]
+				if assay.get("action")=="haste":
+					rush_until=elapsed+2.5
+					field._hero_receipt("热滴疾行 +30%",Color("ffbd72"),field.player.position)
+					field.burst(targets[index],Color("ff974b"))
+				elif assay.get("action")=="trace":
+					findings[1]="白根结霜了，站稳时伤害减半。"
 	if not findings.is_empty():
 		field.show_pickup_notice(findings[clampi(done.count(true)-1,0,2)])
-		field.burst(targets[index],Color("#70eed9"))
+		if assay.get("action")!="haste" or not white_root_site(): field.burst(targets[index],Color("#70eed9"))
 
 
 func _recovery_position(at: Vector2) -> Vector2:
@@ -222,6 +257,7 @@ func _reward_landing(origin: Vector2, intended: Vector2, occupied: Array[Vector2
 	return Placement.payout_landing(field, origin, intended, occupied)
 
 func _on_event_success() -> void:
+	var repeated:bool=field.get("boss_gate_progress")!=null and field.boss_gate_progress.completed.has(coord)
 	if field.on_world_event_completed(coord, center):
 		result += " · Boss 门已出现"
 	elif field.level_id==&"patrol_c02":
@@ -230,14 +266,19 @@ func _on_event_success() -> void:
 			field.clear_webs()
 			field.clear_combat_effects()
 		result="找到队长了！他还活着。" if field.patrol_safe() else "哨兵指向林子。沿路找下一处动静。"
+		if field.patrol_safe() and field.town_done(&"c02_cleared"): result="哨道上的伏兵清干净了。"
 	elif field.get("quality_gathering") and field.quality_gathering.errand and not field.quality_gathering.first_trip:
 		result += " · 首领门已显形" if field.portal_ready else " · 雾中传来了回响"
 	elif field.get("quality_gathering") and field.quality_gathering.first_trip:
 		result += " · 药屋委托的矿皮已可采集" if not field.quality_gathering.sites[1].get("harvested",false) else " · 继续寻找露水"
 	elif field.level_id==&"trade_road_02" and field.get("quality_gathering") and field.quality_gathering.road and field.quality_gathering._road_sampled():
-		result+=" · 石样还差 %d 处回响"%maxi(0,field.road_goal()-field.boss_gate_progress.completed.size())
-	elif field.boss_gate_progress and field.boss_gate_progress.completed.size() == 1:
-		result += " · 继续查找线索，定位首领门"
+		if not field.portal_ready:
+			result+=" · 本区已计，奖励照收。请去下一区" if repeated else " · 本区已计，还需调查 %d 区"%maxi(0,field.road_goal()-field.boss_gate_progress.completed.size())
+	elif field.boss_gate_progress and not field.portal_ready:
+		if repeated:
+			result+=" · 本区已计，奖励照收。换区才推进"
+		else:
+			result+=" · 已调查 %d 区，前往下一区"%field.boss_gate_progress.completed.size()
 
 func reset_distance(first: bool) -> void:
 	var interval := FIRST_WALK if first else NEXT_WALK
@@ -405,7 +446,7 @@ func interaction_offer() -> Dictionary:
 	elif kind == C.Kind.RECOVER:
 		var index := closest_pending(at, tokens, false)
 		if index >= 0:
-			return {"id":"recover", "label":"回收", "point":tokens[index], "index":index}
+			return {"id":"recover", "label":"余温回收" if hot_recovery() else "回收", "point":tokens[index], "index":index}
 	return {}
 
 func interact() -> bool:
@@ -430,8 +471,13 @@ func interact() -> bool:
 func _begin_interaction(action: String, index: int, point: Vector2) -> bool:
 	if field.player.dodge > 0.0 and not field.player.forced_motion:
 		return false
+	var warm:=action=="recover" and hot_recovery()
+	# An F press can arrive between key-up and the next physics sample.
 	interaction = {"action":action, "index":index, "point":point, "elapsed":0.0,
-		"instance":next_instance}
+		"instance":next_instance,"released":field.player.ordinary_motion and _movement_released()}
+	if warm:
+		var at:Vector2=field.player.position
+		interaction.nearby=tokens.filter(func(item:Vector2): return at.distance_to(item)<=USE_RADIUS)
 	return true
 
 ## Keep the same object selected by F, independent of knockback or a nearer object.
@@ -451,14 +497,23 @@ func interaction_point() -> Vector2:
 				return point
 	return Vector2.INF
 
+func _movement_released() -> bool:
+	return Input.get_vector("move_left","move_right","move_up","move_down").is_zero_approx() and not Input.is_action_pressed("dodge")
+
 func _tick_interaction(delta: float) -> void:
 	if interaction.is_empty():
 		return
 	# Use actual voluntary movement, not HP loss or forced hit displacement.
 	# A cancelled channel changes no target, timer, reward or event step.
 	var displaced_by_damage: bool = field.player.forced_motion or field.player.knockback_time > 0.0
-	if not interaction_point().is_finite() or field.player.dead \
-		or (not displaced_by_damage and (field.player.ordinary_motion or field.player.dodge > 0.0)):
+	if not interaction_point().is_finite() or field.player.dead:
+		interaction.clear()
+		return
+	var released:bool=interaction.get("released",false)
+	if released: interaction.erase("released")
+	if not displaced_by_damage and (field.player.ordinary_motion or field.player.dodge>0.0):
+		if released and field.player.dodge<=0.0 and _movement_released():
+			return # One stale frame grants no progress and cannot restart the grace.
 		interaction.clear()
 		return
 	interaction.elapsed = minf(channel_seconds(), float(interaction.elapsed) + maxf(0.0, delta))
@@ -483,6 +538,14 @@ func _tick_interaction(delta: float) -> void:
 			var token := tokens.find(completed.point)
 			if state == State.ACTIVE and token >= 0:
 				tokens.remove_at(token)
+				if completed.has("nearby"):
+					var batch:Array=completed.nearby
+					batch.erase(completed.point)
+					for other:Vector2 in batch:
+						if other in tokens:
+							tokens.erase(other)
+							field.burst(other,Color("ffba62"))
+					field.burst(completed.point,Color("ffba62"))
 				if carrier_kills == Pressure.RECOVERY_ITEMS and tokens.is_empty():
 					finish(true)
 
@@ -526,7 +589,9 @@ func _target_step(here:Vector2,caption:String,sector:=-1) -> Dictionary:
 
 func field_step(here:Vector2, key:String) -> Dictionary:
 	if state!=State.ACTIVE: return {}
+	if sampling_cold(): return {"text":"冷滴护身 · 伤害减半，站稳取样"}
 	if not interaction.is_empty() and gathers_orbs(): return {"text":"保持静止 · 试剂正吸引附近的经验球"}
+	if interaction.has("nearby"): return {"text":"借余温收回%s ×%d · 请站稳"%[_salvage_name(),interaction.nearby.size()]}
 	if not interaction.is_empty(): return {"text":"正在"+("回收" if interaction.action=="recover" else _probe_verb())+" · 站稳，移动会中断"}
 	if _can_patch():
 		if here.distance_to(center)<=USE_RADIUS: return {"text":"按 %s 用石粉修补药箱 · 限一次"%key}
@@ -534,7 +599,13 @@ func field_step(here:Vector2, key:String) -> Dictionary:
 	if kind==C.Kind.WAVES: return _target_step(here,"击退金标伏兵")
 	if kind==C.Kind.DEFEND: return _target_step(here,"拦住靠近物资的袭击者")
 	if kind==C.Kind.EMPOWERED: return _target_step(here,"先击倒为首领增援的魔物")
-	if kind==C.Kind.RECOVER and tokens.is_empty(): return _target_step(here,"击倒携带遗物的魔物")
+	if kind==C.Kind.RECOVER and tokens.is_empty():
+		var caption:="击倒携带%s的魔物"%_salvage_name()
+		if _reaction_start>=0:
+			if hot_recovery(): caption+=" · 余温已生效"
+			elif field.quality_battle.active.size()==5: caption+=" · 共鸣可加速回收"
+			elif preload("res://scripts/trial_battle.gd").can_react(field.quality_battle.active): caption+=" · 双药反应可加速回收"
+		return _target_step(here,caption)
 	var collect:=kind==C.Kind.RECOVER
 	if not collect and kind not in [C.Kind.INTERACT,C.Kind.ALTARS,C.Kind.SECTORS]: return {}
 	var points:=tokens if collect else targets
@@ -548,7 +619,11 @@ func field_step(here:Vector2, key:String) -> Dictionary:
 			var threat:=_target_step(here,"击败金标守卫",i)
 			return threat if not threat.is_empty() else {"text":"击败清剿区内的事件敌人"}
 		return {"text":"靠近清剿区","offset":to}
-	var item:="遗物" if collect else ("祭坛" if kind==C.Kind.ALTARS else _probe_name())
+	var item:=_salvage_name() if collect else ("祭坛" if kind==C.Kind.ALTARS else _probe_name())
+	if collect and hot_recovery():
+		if to.length()>USE_RADIUS: return {"text":"药剂还有余温 · 靠近"+item,"offset":to}
+		var amount:=tokens.filter(func(p:Vector2): return here.distance_to(p)<=USE_RADIUS).size()
+		return {"text":"余温 · 按 %s 回收%s ×%d · 站稳 1 秒"%[key,item,amount]}
 	if to.length()<=USE_RADIUS:
 		return {"text":"停步按 %s %s%s · 站稳 %d 秒"%[key,"回收" if collect else _probe_verb(),item,int(channel_seconds())]}
 	return {"text":item,"offset":to}
@@ -587,9 +662,13 @@ func start() -> void:
 	_talent_discover()
 	used[coord] = true
 	state = State.ACTIVE
+	_reaction_start=-1
+	if kind==C.Kind.RECOVER and not uses_large_objectives() and field.has_method("is_campaign_stream") and field.quality_battle and field.level_id in [&"manor_03",&"pilgrimage_04",&"capital_05"]:
+		_reaction_start=_reactions()
 	if field.has_method("candidate_audio_event"):
 		field.candidate_audio_event(true)
 	assay=pending_assay
+	rush_until=0.0
 	elapsed = 0.0
 	waves = 0
 	result = ""
@@ -935,7 +1014,11 @@ func restore_checkpoint(snapshot: Dictionary) -> void:
 func objective() -> String:
 	var complete := done.count(true)
 	match kind:
-		C.Kind.INTERACT: return "查验%s  %d / 3" % [_probe_name(),complete]
+		C.Kind.INTERACT:
+			if assay.get("site")=="seep":
+				if assay.has("resolved_target"): return "冷封 1 处 · 手动查验 %d / 2"%maxi(0,complete-1)
+				return "沿橙色根脉查验 %d / 3 · 每处 1 秒"%complete
+			return "查验%s  %d / 3" % [_probe_name(),complete]
 		C.Kind.WAVES: return "击败事件敌人  %d / %d" % [kill_count, Pressure.wave_total(pressure_budget)]
 		C.Kind.SECTORS: return "清剿区域  %d / 3" % complete
 		C.Kind.ALTARS: return "解除外围祭坛  %d / 2" % complete if complete < 2 else "击败中央精英"

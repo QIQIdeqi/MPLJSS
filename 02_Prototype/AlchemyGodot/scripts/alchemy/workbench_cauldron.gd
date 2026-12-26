@@ -266,8 +266,8 @@ func _receipt(age: float,d: Dictionary) -> void:
 		summary += "　　额外 +%d 份" % d.extra
 	if d.guaranteed:
 		summary += "　　保底 %d 炉" % d.guaranteed
-	if d.teaching:
-		summary += "　　教学首成"
+	if d.teaching and d.successes==1 and d.failures==0 and not d.extra:
+		summary = "成药已入库，下次可从雾门带出村"
 	label(summary,Vector2(720,605),21,Color(CREAM,opacity))
 	var rows := PackedStringArray(["消耗 %s × %d" % [MAT.name_of(ui.forecast.main),d.spent_main],"%s × %d" % [MAT.name_of(ui.forecast.aux),d.spent_aux]])
 	if d.refunded:
@@ -281,7 +281,26 @@ func _receipt(age: float,d: Dictionary) -> void:
 	elif d.pity < 3:
 		rows.append("连续失败 3 次后必成")
 	label("　·　".join(rows),Vector2(720,643),18,Color(SOFT,opacity))
+	var note: String = ui.rack_note
 	if d.talent_note != "":
-		label(d.talent_note,Vector2(720,672),17,Color(GOLD,opacity))
+		note = d.talent_note + ("　·　"+note if not note.is_empty() else "")
+	if not note.is_empty():
+		label(note,Vector2(720,672),17,Color("a8f4d5") if not ui.rack_note.is_empty() else Color(GOLD,opacity))
 	if ui.stage == "receipt":
 		draw_button(ui.get_node("%Return"))
+		if ui.packing and not reduced:
+			_pack_flight(d.skill,ui.elapsed)
+
+func _pack_flight(id:String,elapsed:float) -> void:
+	# Follow the rim, keeping the material counts and result readable.
+	var t := smoothstep(0.0,0.48,elapsed)
+	var src := Vector2(720,208)
+	var dst := Vector2(897,721)
+	var at := src.lerp(dst,t) + Vector2(246,-22)*sin(t*PI)
+	light(at,62,Color("91edd8"),0.44)
+	flask(id,at,104.0-56.0*t,0.28*sin(t*PI))
+	for j in 6:
+		var v := clampf(t-j*0.035,0.0,1.0)
+		star(src.lerp(dst,v)+Vector2(246,-22)*sin(v*PI),3.4*(1-j*0.14),CREAM)
+	if t>0.9:
+		fx("key-glint",dst,(elapsed-0.34)/0.3,1.15)

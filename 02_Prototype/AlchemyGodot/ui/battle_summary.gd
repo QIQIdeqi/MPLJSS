@@ -19,6 +19,7 @@ var _materials_total: Label
 var _kills_list: VBoxContainer
 var _materials_list: VBoxContainer
 var _reaction: Label
+var _notes: ScrollContainer
 var _status: Label
 var _cancel: Button
 
@@ -36,9 +37,11 @@ func present(report: Dictionary) -> void:
 	_fill_rows(_kills_list, report.get("kills", {}), "未记录击杀")
 	_fill_rows(_materials_list, report.get("materials", {}), "没有获得材料")
 	var lines: PackedStringArray = report.get("reactions", PackedStringArray())
-	_reaction.visible = not lines.is_empty()
-	_reaction.text = "\n".join(lines.slice(0, 2))
-	_reaction.tooltip_text = "\n".join(lines)
+	_notes.visible = not lines.is_empty()
+	_reaction.visible = _notes.visible
+	_reaction.text = "\n".join(lines)
+	_notes.custom_minimum_size.y = clampi((lines.size()+1)*21,42,84)
+	_notes.scroll_vertical = 0
 	set_status(String(report.get("status", "")))
 	show()
 	_cancel.grab_focus()
@@ -50,6 +53,10 @@ func set_status(text: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if visible and _notes.visible and event is InputEventKey and event.pressed and event.keycode in [KEY_PAGEUP,KEY_PAGEDOWN]:
+		_notes.scroll_vertical += 54 if event.keycode==KEY_PAGEDOWN else -54
+		get_viewport().set_input_as_handled()
+		return
 	if visible and event.is_action_pressed(&"ui_cancel") and not event.is_echo():
 		get_viewport().set_input_as_handled()
 		cancel_requested.emit()
@@ -118,9 +125,15 @@ func _build() -> void:
 	_kills_list = _column(columns, "怪物击杀", "击杀数")
 	_materials_list = _column(columns, "材料收获", "数量")
 
+	_notes=ScrollContainer.new()
+	_notes.name="AlchemyNotes"
+	_notes.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	content.add_child(_notes)
 	_reaction = _label("", 14, INK)
 	_reaction.mouse_filter = Control.MOUSE_FILTER_PASS
-	content.add_child(_reaction)
+	_reaction.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_reaction.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	_notes.add_child(_reaction)
 	content.add_child(_rule())
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 10)

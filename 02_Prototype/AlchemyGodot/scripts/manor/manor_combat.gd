@@ -14,6 +14,15 @@ const SEAL_DAMAGE := 23.0
 const WARD_SHARE := 0.025
 const RECOIL_SHARE := 0.02
 const WARD_SECONDS := 6.0
+# Each countered share is worth half a direct kill. Clearing the room
+# always pays more, and nothing here awards a kill, XP or materials.
+const STAIN_SHARE:=RECOIL_SHARE*0.5
+var stained:=0
+var rent_turned:=0
+var returned_damage:=0.0
+var root_repeat:=false
+var opening_seeds:=0
+var hit_by:=""
 const CYCLE := 17.0
 const SLOT_ROLES := [0,1,2,0,1,0]
 const OPENING_COOLDOWNS := [1.85,2.9,0.52,3.6,4.55,5.5]
@@ -88,6 +97,7 @@ func _start(move: String, player: Vector2, warning: float, duration: float) -> v
 	arena.aim = _main.aim
 	match move:
 		"lord":
+			stained=0
 			_main.points = _spawn_points(player)
 			_main.spawned = 0
 			_main.interval = 0.11
@@ -107,6 +117,7 @@ func _start(move: String, player: Vector2, warning: float, duration: float) -> v
 			_main.next_hit = FX.SEAL_RISE
 		"rent":
 			_main.points = _survivors()
+			_main.stained = mini(stained,members.size())
 
 func _spawn_points(player: Vector2) -> Array[Vector2]:
 	var bounds: Rect2 = arena.travel_bounds.grow(-48.0)
@@ -176,6 +187,74 @@ func stop() -> void:
 	if is_instance_valid(front):
 		front.queue_redraw()
 
+func rent_seconds() -> float:
+	if action=="rent" and not _main.is_empty(): return maxf(0.0,-float(_main.time))
+	return maxf(0.0,14.4-_cycle)
+
+# The first resonance may land during the summoning tell. Hold its dye
+# for real hands as they arrive. No virtual hands, kills or advance damage.
+func on_resonance() -> void:
+	if not arena.mist_hunt or arena.dying or arena.attacks_stopped: return
+	if _round==0 and members.is_empty() and (_step==0 or (action=="lord" and _main.get("spawned",-1)==0)):
+		opening_seeds=3
+		_prime_repeat()
+		field._hero_receipt("共鸣留色 · 等待点卯",Color("94ffdf"),arena.body.position)
+		return
+	stain_rent(3)
+
+func _prime_repeat() -> void:
+	if not arena.mist_hunt or not field.quality_battle or root_repeat: return
+	var kit=field.quality_battle
+	if kit.root_waves>=2 or (_round>0 and action=="lord" and _main.has("root")) or not kit.root_primed(): return
+	root_repeat=true
+	field._hero_receipt("白根复燃 · 下批再灼烧" if kit.root_tone=="haste" else "白根复苏 · 下批再冰封",Color("ffbd72") if kit.root_tone=="haste" else Color("9af8f1"),field.player.position)
+
+func _root_spawn(e:Dictionary,hand:Dictionary) -> void:
+	if not arena.mist_hunt or not field.quality_battle: return
+	var kit=field.quality_battle
+	if e.spawned==0 and kit.root_tone!="" and kit.root_waves<2 and (_round==0 or root_repeat):
+		e.root=kit.root_tone
+		if _round>0: root_repeat=false
+		kit.root_waves+=1
+		var cold:bool=e.root=="trace"
+		var cue:="冷滴 · 冰封 %d 秒"%int(kit.ROOT_FROST) if cold else "热滴 · 烧去 %d%%"%roundi(kit.ROOT_BURN*100)
+		field._hero_receipt(cue,Color("9af8f1") if cold else Color("ffbd72"),arena.body.position)
+		print("MANOR_ROOT ",e.root," wave=",_round+1," charges_used=",kit.root_waves)
+	if not e.has("root"): return
+	if e.root=="trace":
+		hand.freeze_left=kit.ROOT_FROST
+		hand.root_fx=kit.ROOT_FROST
+	else:
+		hand.hp=hand.max_hp*(1.0-kit.ROOT_BURN)
+		hand.root_fx=FX.SCORCH_SECONDS
+	field.burst(hand.body.position,Color("89ece8") if e.root=="trace" else Color("fb8e46"))
+
+func stain_rent(shares:int) -> void:
+	if not arena.mist_hunt or arena.dying or arena.attacks_stopped or shares<=0: return
+	if members.is_empty(): return
+	_prime_repeat()
+	var before:=stained
+	stained=mini(members.size(),stained+shares)
+	if stained<=before: return
+	if action=="rent" and not _main.is_empty(): _main.stained=stained
+	field._hero_receipt("药染租粮 ×%d"%stained,Color("94ffdf"),arena.body.position)
+
+func _collect_rent(e:Dictionary) -> void:
+	var count:=mini(stained,members.size())
+	e.stained=count
+	stained=0
+	shield=arena.max_hp*WARD_SHARE*(members.size()-count)
+	state.shield=shield
+	_ward_left=WARD_SECONDS if shield>0 else 0.0
+	_dismiss()
+	if count>0 and arena.entry.hp>0:
+		rent_turned+=count
+		arena.entry["_manor_recoil"]=true
+		var paid:float=field.damage_enemy(arena.entry,float(arena.max_hp)*STAIN_SHARE*count)
+		returned_damage+=paid
+		field._hero_receipt("收租反噬 −%d"%roundi(paid),Color("94ffdf"),e.origin)
+		print("MANOR_RENT turns=",count," damage=",paid," shield=",shield)
+
 func absorb(amount: float) -> float:
 	var used := minf(shield, amount)
 	shield -= used
@@ -186,6 +265,7 @@ func defeated(entry: Dictionary, at: Vector2) -> void:
 	if not members.has(entry):
 		return
 	members.erase(entry)
+	stained=mini(stained,members.size())
 	var mob: HAND = entry.body
 	if not mob.cast.is_empty() and mob.cast.time < 0.0:
 		mob.cast.cancelled = true
@@ -228,16 +308,42 @@ func windup_snapshot() -> Dictionary:
 		return {}
 	return {"token":arena.attack_token,"aim":arena.aim,"remaining":-float(_main.time),"interruptible":false}
 
+func exposed() -> bool:
+	return arena.mist_hunt and arena.phase==arena.Phase.RECOVER and arena.shots.is_empty() and field.player.position.distance_squared_to(arena.body.position)<=220.0*220.0
+
+# The warning and the strike use the very same shapes. A wall can remain
+# the main telegraph while a hand winds up beside the player.
+static func inside_hand(e:Dictionary,here:Vector2) -> bool:
+	match e.action:
+		"hoe","claw": return not e.decoy and in_fan(e,here)
+		"whip": return not e.decoy and Geometry2D.get_closest_point_to_segment(here,e.origin,e.target).distance_to(here)<=e.width
+		"glean": return here.distance_to(e.target)<=e.radius
+	return false
+
+func hand_warning(here:Vector2) -> String:
+	var soonest:=0.65
+	var which:=""
+	for e:Dictionary in state.events:
+		if e.cancelled or e.action not in ["hoe","claw","whip","glean"]: continue
+		var left:float=(e.flight+FX.SEED_RISE if e.action=="glean" else 0.0)-e.time
+		if left>0.0 and left<=soonest and inside_hand(e,here):
+			which=e.action
+			soonest=left
+	return which
+
 func hint() -> String:
 	match action:
-		"lord": return "敲杖点卯 · 击破稻草人反伤掌心眼"
+		"lord":
+			if _main.get("root")=="trace": return "冷滴冰封 · 趁现在击破稻草人"
+			if _main.get("root")=="haste": return "热滴灼伤 · 稻草人失去 %d%% 生命"%roundi(field.quality_battle.ROOT_BURN*100)
+			return "敲杖点卯 · 击破稻草人反伤掌心眼"
 		"sweep": return "横杖清场 · 闪出扇面"
-		"seal": return "划田封垄 · 穿过麦墙缺口"
+		"seal": return "雾泉已起效 · 将打断封垄" if arena.spring_charge and _main.get("time",0.0)<0.0 else "划田封垄 · 穿过麦墙缺口"
 		"rent":
 			if not _main.is_empty() and _main.time < 0.0:
-				return "收租 · 快击破剩下的稻草人"
+				return "收租 · 绿穗反噬，金穗变盾" if stained>0 else "收租 · 快击破剩下的稻草人"
 	if shield > 0.0:
-		return "收租护盾 %d · 持续攻击可击破" % ceili(shield)
+		return "收租护盾 · 还能挡 %d，%.1f 秒后消散" % [ceili(shield),_ward_left]
 	for member in members:
 		if member.windup.is_empty() or member.body.cast.is_empty():
 			continue
@@ -247,6 +353,10 @@ func hint() -> String:
 			"rally": return "响鞭催工 · 稻草人即将加速"
 			_: return "稻草人出手 · 避开扇面"
 	if arena.mist_hunt:
+		if not members.is_empty() and members[0].get("root_fx",0.0)>0.0:
+			return "热滴灼伤 · 追击受伤的稻草人" if show_scorch() else "冷滴冰封 · 趁现在击破稻草人"
+		if exposed(): return "首领喘息 · 近身增伤 50% 生效中"
+		if not members.is_empty() and stained>0: return "绿穗会反噬 · 击破稻草人反伤更多"
 		return "首领喘息 · 靠近增伤 50%"
 	return "收租前击破稻草人" if not members.is_empty() else "首领喘息 · 趁机输出"
 
@@ -262,6 +372,7 @@ func _strike(e: Dictionary, amount: float, heading: Vector2, hurt: Callable) -> 
 		if m.body.manor_slot == _caster_slot(e):
 			strike_source = m.body
 			break
+	hit_by=e.action
 	hurt.call(amount,heading)
 	strike_source = arena.body
 
@@ -278,12 +389,11 @@ func _event_tick(e: Dictionary, dt: float, player: Vector2, hurt: Callable) -> v
 			"sweep":
 				dodged_sweep = _threat and (not in_fan(e,player) or field.player.dodge > 0)
 				if in_fan(e,player):
+					hit_by="sweep"
 					hurt.call(SWEEP_DAMAGE,e.aim)
 			"rent":
 				if not members.is_empty():
-					shield = arena.max_hp * WARD_SHARE * members.size()
-					_ward_left = WARD_SECONDS
-					_dismiss()
+					_collect_rent(e)
 			"backlash":
 				if arena.entry.hp > 0:
 					arena.entry["_manor_recoil"] = true
@@ -297,10 +407,10 @@ func _event_tick(e: Dictionary, dt: float, player: Vector2, hurt: Callable) -> v
 				for member in members:
 					member.body.haste = 4.0
 			"hoe", "claw":
-				if not e.decoy and in_fan(e,player):
+				if inside_hand(e,player):
 					_strike(e,16.0 if e.action == "hoe" else 11.0,e.aim,hurt)
 			"whip":
-				if not e.decoy and Geometry2D.get_closest_point_to_segment(player,e.origin,e.target).distance_to(player) <= e.width:
+				if inside_hand(e,player):
 					_strike(e,14.0,e.aim,hurt)
 	if arena.attacks_stopped:
 		return
@@ -308,17 +418,23 @@ func _event_tick(e: Dictionary, dt: float, player: Vector2, hurt: Callable) -> v
 		"lord":
 			# Saved three-site waves retain their original stagger and roles.
 			while e.spawned < e.points.size() and now >= e.spawned * float(e.get("interval",0.22)):
-				_spawn(e.spawned,e.points[e.spawned],player)
+				var hand:=_spawn(e.spawned,e.points[e.spawned],player)
+				_root_spawn(e,hand)
+				if opening_seeds>0 and _round==0:
+					opening_seeds-=1
+					stained=mini(stained+1,members.size())
+					if opening_seeds==0: field._hero_receipt("共鸣染绿 ×%d"%stained,Color("94ffdf"),arena.body.position)
 				e.spawned += 1
 		"glean":
 			var rise: float = e.flight + FX.SEED_RISE
-			if old < rise and now >= rise and player.distance_to(e.target) <= e.radius:
+			if old < rise and now >= rise and inside_hand(e,player):
 				_strike(e,13.0,Vector2.ZERO,hurt)
 		"seal":
 			if now >= e.next_hit and now < e.duration:
 				for line: Array in e.segments:
 					if Geometry2D.get_closest_point_to_segment(player,line[0],line[1]).distance_to(player) <= e.width:
 						e.next_hit = now + 0.8
+						hit_by="seal"
 						hurt.call(SEAL_DAMAGE,Vector2.ZERO)
 						break
 
@@ -366,7 +482,7 @@ func _hand_tick(m: Dictionary, dt: float, player: Vector2) -> void:
 	mob.hurt_left = maxf(0.0,mob.hurt_left - dt)
 	mob.haste = maxf(0.0,mob.haste - dt)
 	mob.rally_in = maxf(0.0,mob.rally_in - dt)
-	for key in ["slow_left","freeze_left","root_left"]:
+	for key in ["slow_left","freeze_left","root_left","root_fx"]:
 		if m.has(key):
 			m[key] = maxf(0.0, float(m[key]) - dt)
 	mob.art.position.y = 0.0
@@ -501,6 +617,7 @@ func advance(delta: float, player, hurt: Callable, check_wall := Callable()) -> 
 			check_wall.call(before,state.boss,arena.RADIUS)
 		if action == "rent" and _main.time < 0.0:
 			_main.points = _survivors()
+			_main.stained=stained
 		# Rotate priority after each cast. A second farmer must not starve
 		# the supervisor simply because his slot was inserted earlier.
 		var count := members.size()
@@ -527,8 +644,19 @@ func advance(delta: float, player, hurt: Callable, check_wall := Callable()) -> 
 	_pose()
 	front.queue_redraw()
 
+func show_scorch() -> bool:
+	# A separate freeze ability can also stop a scorched hand.
+	if not arena.mist_hunt or members.is_empty() or not field.quality_battle or field.quality_battle.root_tone!="haste": return false
+	for m in members:
+		if m.get("root_fx",0.0)>0.0: return true
+	return false
+
 func draw(canvas: CanvasItem) -> void:
 	FX.draw(canvas,state)
+	var hot:=show_scorch()
+	for m in members:
+		if m.get("root_fx",0.0)>0:
+			FX.root_mark(canvas,m.body.position,m.root_fx,not hot)
 
 # Only value data is saved. Rebind casts to the very same events on resume.
 func snapshot() -> Dictionary:
@@ -536,10 +664,13 @@ func snapshot() -> Dictionary:
 	for m in members:
 		var mob: HAND = m.body
 		hands.append({"role":mob.role,"slot":mob.manor_slot,"at":mob.position,"hp":m.hp,"haste":mob.haste,
-			"cooldown":mob.cooldown,"rally":mob.rally_in,"token":mob.attack_token})
+			"cooldown":mob.cooldown,"rally":mob.rally_in,"token":mob.attack_token,
+			"freeze":m.get("freeze_left",0.0),"root_fx":m.get("root_fx",0.0)})
 	return {"cycle":_cycle,"round":_round,"step":_step,"clock":state.clock,
 		"walk":{"at":arena.body.position,"velocity":arena.body.velocity,"goal":_walk_goal,
 			"speed":_walk_speed,"pause":_pause_left,"stride":_stride,"rng":_walk_rng.state},
+		"stained":stained,"rent_turned":rent_turned,"returned_damage":returned_damage,
+		"root_repeat":root_repeat,"opening_seeds":opening_seeds,
 		"wards":shield,"ward_left":_ward_left,"gap":_attack_gap,"hands":hands,"next_caster":_next_caster,
 		"events":state.events.duplicate(true),"token":arena.attack_token,
 		"threat":_threat,"spring":arena.spring_charge,"quenched":arena.quenched}
@@ -556,6 +687,11 @@ func restore(data: Dictionary) -> void:
 	_threat = data.threat
 	_ward_left = data.ward_left
 	shield = data.wards
+	stained=clampi(int(data.get("stained",0)),0,data.hands.size())
+	root_repeat=bool(data.get("root_repeat",false))
+	opening_seeds=clampi(int(data.get("opening_seeds",0)),0,3) if _round==0 else 0
+	rent_turned=maxi(0,int(data.get("rent_turned",0)))
+	returned_damage=maxf(0.0,float(data.get("returned_damage",0.0)))
 	_attack_gap = data.gap
 	_next_caster = maxi(0, int(data.get("next_caster", 0)))
 	state.clock = data.clock
@@ -579,6 +715,8 @@ func restore(data: Dictionary) -> void:
 			continue
 		var member := _spawn(idx,h.at,field.player.position)
 		member.hp = h.hp
+		member.freeze_left=maxf(0.0,float(h.get("freeze",0.0)))
+		member.root_fx=maxf(0.0,float(h.get("root_fx",0.0)))
 		member.body.cooldown = h.cooldown
 		member.body.haste = h.haste
 		member.body.rally_in = h.rally

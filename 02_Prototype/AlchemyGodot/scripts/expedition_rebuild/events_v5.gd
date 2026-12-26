@@ -40,6 +40,7 @@ const PROFILE_KINDS := {
 }
 
 var _chunks: Dictionary = {}
+var _root_id:=""
 var _spent: Dictionary = {}
 var _known: Dictionary = {}
 var _current: Dictionary = {}
@@ -96,6 +97,12 @@ func set_chunk_sites(key: Vector2i, specs: Array) -> void:
 		if is_instance_valid(field) and C.POOLS.has(field.level_id):
 			var allowed: Array = [C.Kind.INTERACT] if _investigation() else C.POOLS[field.level_id]
 			datum.allowed = allowed.duplicate()
+			# Avoid a run of identical recovery or lantern tasks on open ground.
+			# Give adjacent regions different first choices, consistent across
+			# streaming order, saved visits and worker-thread planning.
+			if field.level_id in [&"manor_03",&"pilgrimage_04",&"capital_05"] and not datum.major and datum.preferred<0:
+				var phase:=posmod(hash([_event_seed(),field.level_id])+key.x-key.y,allowed.size())
+				datum.regional_order=allowed.slice(phase)+allowed.slice(0,phase)
 			if datum.major and not allowed.has(datum.preferred):
 				datum.major = false
 				datum.preferred = -1
@@ -115,10 +122,40 @@ func set_chunk_sites(key: Vector2i, specs: Array) -> void:
 				datum.spawn_packs = recent.spawn_packs
 				datum.elite_pack = recent.elite_pack
 		sites.append(datum)
+	if key==Vector2i.ZERO and is_instance_valid(field) and field.level_id==&"greyford_01":
+		_prefer_return_sample(sites)
 	_profile_generation += 1
 	for site: Dictionary in sites:
 		site.profile_generation = _profile_generation
 	_chunks[key] = sites
+
+
+# Keep every socket and the original random terrain. Prefer one legal
+# rack in the starting chunk without turning the rest of the map into racks.
+func _prefer_return_sample(sites:Array) -> void:
+	_root_id=""
+	var g=field.get("quality_gathering")
+	if not g or g.first_trip or _investigation() or tried_sites.has("seep"): return
+	if not (g.errand or g.revisit): return
+	var closest:Dictionary={}
+	var best:=INF
+	for site:Dictionary in sites:
+		if site.major or _spent.has(site.id): continue
+		if site.resolved and int(site.kind)!=C.Kind.INTERACT: continue
+		var distance:float=site.position.distance_squared_to(field.spawn_position)
+		if distance<best:
+			best=distance
+			closest=site
+	if closest.is_empty(): return
+	closest.preferred=C.Kind.INTERACT
+	_root_id=closest.id
+
+func return_sample() -> Vector2:
+	if _root_id.is_empty() or tried_sites.has("seep") or _spent.has(_root_id): return Vector2.INF
+	for site:Dictionary in _chunks.get(Vector2i.ZERO,[]):
+		if site.id==_root_id and site.resolved and int(site.get("kind",-1))==C.Kind.INTERACT:
+			return site.position
+	return Vector2.INF
 
 
 ## First-trip helpers can keep exploring after collecting dew: a new chapter
@@ -300,7 +337,7 @@ func quiet_offer() -> bool:
 	if state != State.OFFERED or _is_major() or not is_instance_valid(field) or not field.has_method("_route_event_changed"):
 		return false
 	var gathering = field.quality_gathering
-	return field.route_flow_enabled and not _investigation() and not (gathering and gathering.first_trip)
+	return field.route_flow_enabled and not _investigation() and not (gathering and gathering.first_trip) and not (white_root_site() and not tried_sites.has("seep"))
 
 
 func _restore_route_origin(site: Dictionary) -> void:
@@ -535,6 +572,13 @@ func _resolve_profile(site: Dictionary, use: Dictionary = {}) -> void:
 		# valid spawns and space for an elite. Never leak the Wilds WAVES fallback.
 		for candidate: int in allowed:
 			if not order.has(candidate): order.append(candidate)
+		if site.has("regional_order") and site.preferred<0:
+			# Keep the authored quantity, valid geometry and local variety.
+			var rotation:Array=site.regional_order
+			order.sort_custom(func(a:int,b:int) -> bool:
+				var ca:=int(use.get(a,0))
+				var cb:=int(use.get(b,0))
+				return rotation.find(a)<rotation.find(b) if ca==cb else ca<cb)
 	elif not order.has(C.Kind.WAVES):
 		order.append(C.Kind.WAVES)
 	for proposal: int in order:
@@ -638,7 +682,19 @@ func offer_caption() -> String:
 	return "开启大型事件" + _compass_caption() if _is_major() and state == State.OFFERED else super.offer_caption()
 
 
+func channel_seconds() -> float:
+	# Checking the two vials at the rack is not a third cold collection.
+	if reporting() and (assay.get("site")=="seep" or white_root_site()): return 1.0
+	return super.channel_seconds()
+
+func reporting() -> bool:
+	return state==State.ACTIVE and _awaiting_deposit
+
 func navigation_target() -> Vector2:
+	if state==State.ACTIVE and kind==C.Kind.INTERACT and assay.get("site") in ["seep","rut","bloom"] and not reporting():
+		var here:Vector2=field.player.position
+		var nearest_index:=closest_pending(here,targets,true,INF)
+		if nearest_index>=0: return targets[nearest_index]
 	if state==State.ACTIVE and _is_major() and kind==C.Kind.EMPOWERED and not elite_live:
 		var at:Vector2=field.player.position
 		var outer:=focus_enemy(at)
@@ -674,7 +730,9 @@ func _approach_waypoint(here:Vector2, goal:Vector2) -> Vector2:
 
 func field_step(here:Vector2, key:String) -> Dictionary:
 	if state==State.ACTIVE and _awaiting_deposit:
-		return {"text":"正在核对三处记录，站稳即可"} if not interaction.is_empty() else {"text":"带记录返回事件标记","offset":center-here}
+		if not interaction.is_empty(): return {"text":"正在核对记录 · 保持不动"}
+		if here.distance_to(center)<=USE_RADIUS: return {"text":"松开移动键 · 停稳 %d 秒自动核对"%int(channel_seconds())}
+		return {"text":"回中央%s停步 %d 秒"%[RegionStories.OBJECTS.get(field.level_id,"金标"),int(channel_seconds())],"offset":center-here}
 	var step:=super.field_step(here,key)
 	if state==State.ACTIVE and _is_major() and step.has("offset"):
 		var dest:=here+Vector2(step.offset)
@@ -687,8 +745,15 @@ func field_step(here:Vector2, key:String) -> Dictionary:
 
 func active_objective_markers() -> Array[Dictionary]:
 	var marks: Array[Dictionary] = []
-	if state != State.ACTIVE or not _is_major():
+	if state != State.ACTIVE: return marks
+	if kind==C.Kind.INTERACT and assay.get("site")=="seep":
+		if _awaiting_deposit:
+			marks.append({"position":center,"label":"停步核对"})
+		else:
+			for i in targets.size():
+				if not done[i]: marks.append({"position":targets[i],"label":"渗漏点 %d"%(i+1)})
 		return marks
+	if not _is_major(): return marks
 	if kind == C.Kind.SECTORS:
 		for i in targets.size():
 			if not done[i]:
@@ -897,7 +962,9 @@ func interaction_point() -> Vector2:
 
 func objective() -> String:
 	if state==State.ACTIVE and _awaiting_deposit:
-		return "记录齐了 · 返回%s核对"%RegionStories.OBJECTS.get(field.level_id,"标记")
+		if assay.get("site")=="seep": return "回取样架停步 1 秒 · 装瓶带进粮仓"
+		if white_root_site(): return "回取样架停步 1 秒 · 核对记录"
+		return "记录齐了 · 回%s旁停步"%RegionStories.OBJECTS.get(field.level_id,"标记")
 	if state==State.ACTIVE and _is_major() and kind==C.Kind.EMPOWERED and not elite_live:
 		var standing:={}
 		for e:Dictionary in mobs("support"): standing[int(e.event_sector)]=true

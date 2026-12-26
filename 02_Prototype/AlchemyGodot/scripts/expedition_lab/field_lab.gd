@@ -43,8 +43,8 @@ func _ready() -> void:
 	$Interface.add_child(topology_ui)
 	topology_ui.setup(self)
 	_refresh_location()
-	# A repeatable starter build; normal XP and Q still govern later growth.
-	if not quality_battle:
+	# The lab's demonstration spell must never leak into a resumed campaign.
+	if not quality_battle and not has_method("is_campaign_stream"):
 		alchemy_system.skills.add_skill(&"sk_thunder_salt")
 	queue_redraw()
 

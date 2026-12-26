@@ -65,6 +65,9 @@ func _draw() -> void:
 	draw_rect(bar.grow(1.0), Color(EDGE, 0.55))
 	draw_rect(bar, TRACK)
 	if _last_fraction > 0.0:
-		draw_rect(Rect2(bar.position, Vector2(bar.size.x * _last_fraction, 5.0)), GOLD)
+		var tint:=Color("ffba62") if runtime.hot_recovery() else GOLD
+		if runtime.assay.get("site")=="seep":
+			tint=Color("ff9e45") if runtime.assay.action=="haste" else Color("66ece0")
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * _last_fraction, 5.0)), tint)
 	var time_copy := "%.1f 秒" % (ceilf(_time_left * 10.0 - 0.0001) * 0.1)
 	draw_string(ThemeDB.fallback_font, at + Vector2(83.0, 16.0), time_copy, HORIZONTAL_ALIGNMENT_RIGHT, 39.0, 12, PAPER)

@@ -57,6 +57,7 @@ var _recipe := {}
 var _first_x := 0.0
 var _orb_x := 0.0
 var _window := false
+var _pair:Dictionary={}
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -246,6 +247,7 @@ func refresh(field, battle, delta: float) -> void:
 		if _battle != null and _battle.skill_benefited.is_connected(_benefit):
 			_battle.skill_benefited.disconnect(_benefit)
 		_battle = battle
+		_pair.clear()
 		battle.skill_benefited.connect(_benefit)
 		_last_beat = battle.beat
 		_warned_beat = -1
@@ -262,6 +264,9 @@ func refresh(field, battle, delta: float) -> void:
 		_ids = order.duplicate()
 		_layout()
 	_clock = fmod(_clock+maxf(delta,0.0),600.0)
+	if not _pair.is_empty() and not get_tree().paused:
+		_pair.age+=maxf(0.0,delta)
+		if _pair.age>2.55: _pair.clear()
 	_hover_age += delta
 	if edit_requested.has_connections() and _hover_age>.12 and (hovered_slot>=0 and hovered_slot<_ids.size() or hovered_slot==ORB and _ids.size()==5):
 		var pos := _focus(hovered_slot)
@@ -631,9 +636,47 @@ func _runes(i: int) -> void:
 			for k in int(item.level):
 				LIGHT.diamond(self,pos+Vector2((k-(item.level-1)*.5)*4.5,11.5),1.75,GOLD)
 
+func first_pair(a:String,b:String,kind:String,extra:float,heal:float,screen:Vector2) -> void:
+	if not screen.is_finite(): return
+	var text:=kind+"  增伤 "+String.num(extra,1).trim_suffix(".0")
+	if kind=="凝露": text+=(" · 实回 "+String.num(heal,1).trim_suffix(".0")) if heal>0 else " · 生命已满"
+	var quiet:=preload("res://scripts/settings/graphics.gd").workshop_low_flash(get_node_or_null("/root/GameSettings"))
+	_pair={"a":a,"b":b,"origin":get_global_transform_with_canvas().affine_inverse()*screen,"title":text,"age":0.0,"quiet":quiet}
+
+func _pair_link() -> void:
+	var ia:=_ids.find(_pair.a)
+	var ib:=_ids.find(_pair.b)
+	if ia<0 or ib<0 or hovered_slot>=0: return
+	var t:float=_pair.age
+	var arrive:=1.0 if _pair.quiet else smoothstep(.13,.67,t)
+	var alpha:=1.0-smoothstep(2.04,2.55,t)
+	var dock:=(_center(ia)+_center(ib))*0.5-Vector2(0,65)
+	var start:Vector2=_pair.origin-Vector2(0,38)
+	var center:=start.lerp(dock,arrive)-Vector2(0,sin(arrive*PI)*30)
+	var font:=get_theme_default_font()
+	var caption:String=_pair.title
+	var width:=font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+34
+	var screen_origin:=get_global_transform_with_canvas().origin
+	center.x=clampf(center.x,width*.5+8-screen_origin.x,get_viewport_rect().size.x-width*.5-8-screen_origin.x)
+	center.y=maxf(center.y,108-screen_origin.y)
+	if arrive>.92:
+		for i in [ia,ib]:
+			var p:=_center(i)
+			var c:=Color(segment_color(i).lightened(.28),alpha)
+			draw_line(p-Vector2(0,26),center+Vector2(0,14),Color(DARK,alpha),3.6,true)
+			draw_line(p-Vector2(0,26),center+Vector2(0,14),c,1.6,true)
+			draw_arc(p,27,0,TAU,40,c,2.0,true)
+	var card:=Rect2((center-Vector2(width*.5,14)).round(),Vector2(width,28))
+	draw_rect(card,Color(DARK,.92*alpha))
+	draw_rect(card,Color(GOLD,.78*alpha),false,1)
+	for i in [ia,ib]:
+		LIGHT.diamond(self,card.position+Vector2(9 if i==ia else width-9,14),4.5,Color(segment_color(i).lightened(.36),alpha))
+	draw_string(font,card.position+Vector2(0,20),caption,HORIZONTAL_ALIGNMENT_CENTER,width,16,Color(INK,alpha))
+
 func _draw() -> void:
 	if not _battle:
 		return
+	if not _pair.is_empty(): _pair_link()
 	var orb := _center(ORB)
 	FLASK.paint(self,orb,1.0,_recipe,_charge,_window,_flash,_clock,false,hovered_slot==ORB)
 	if not _recipe.is_empty():

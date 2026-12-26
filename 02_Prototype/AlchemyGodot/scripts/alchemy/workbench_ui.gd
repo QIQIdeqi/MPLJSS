@@ -97,7 +97,7 @@ func _ready() -> void:
 	%Maximum.pressed.connect(func(): _set_batch(forecast.get("max_batch", 1)))
 	%Count.pressed.connect(func(): _choices.visible = not _choices.visible)
 	%Skip.pressed.connect(_skip)
-	%Return.pressed.connect(_return_to_recipe)
+	%Return.pressed.connect(_receipt_action)
 	followup.name="BrewOil"
 	followup.text="试试火焰足迹"
 	followup.add_theme_font_size_override("font_size",20)
@@ -108,6 +108,15 @@ func _ready() -> void:
 	followup.hide()
 	followup.pressed.connect(_brew_oil_next)
 	%Return.get_parent().add_child(followup)
+	keep_brewing.name = "KeepBrewing"
+	keep_brewing.text = "继续炼制　Esc"
+	keep_brewing.add_theme_font_size_override("font_size",19)
+	keep_brewing.add_theme_color_override("font_color",PAPER)
+	keep_brewing.position = Vector2(290,696)
+	keep_brewing.size = Vector2(252,62)
+	keep_brewing.hide()
+	keep_brewing.pressed.connect(_return_to_recipe)
+	%Return.get_parent().add_child(keep_brewing)
 	if settings:
 		settings.changed.connect(_on_setting_changed)
 	audio.bus = &"SFX"
@@ -250,6 +259,62 @@ var marker:Control
 var guide_toggle:Button
 const Marker=preload("res://scripts/guide_marker.gd")
 var followup:=Button.new()
+var keep_brewing := Button.new()
+var rack_note := ""
+var packing := false
+
+# The result has already been saved. A second, voluntary action changes the
+# normal preset only. Consumption stays inside the existing entry transaction.
+func _offer_rack() -> void:
+	%Return.text = "返回配方"
+	if not receipt.learned or not field or not field.has_method("_town_task_definition"):
+		return
+	if not profile.save.has_section_key("trial","starter"):
+		return
+	var plan := profile.quality_loadout()
+	if selected_skill in plan:
+		rack_note = "已在出战药架上 · 确认出发才消耗"
+	elif plan.size() >= ProfileStore.QUALITY_SKILL_LIMIT:
+		rack_note = "药架已满 · 成药已入库，可到雾门换下其他药"
+	else:
+		keep_brewing.show()
+		%Return.text = "加入下次出战"
+		rack_note = "成药可带出村 · 雾门可换，确认出发才消耗"
+		if selected_skill == "sk_mist_flask" and profile.quality_skill_stock().has("sk_soul_needle") and plan.size()<3:
+			rack_note = "雾门可换，出发才消耗 · 配魂针触发凝露回血"
+
+func _receipt_action() -> void:
+	if stage != "receipt" or packing or _writing: return
+	if not keep_brewing.visible:
+		_return_to_recipe()
+		return
+	var plan := profile.quality_loadout()
+	if selected_skill not in plan:
+		plan.append(selected_skill)
+	if not profile.can_pack_skills(plan):
+		rack_note = "库存或药架已变化，成药仍可到雾门查看。"
+		return
+	var saved := profile.set_quality_loadout(plan)
+	if not saved:
+		rack_note = "预选保存失败，成药还在库存。可重试或按 Esc 返回。"
+		return
+	profile.just_packed = selected_skill
+	packing = true
+	elapsed = 0.0
+	keep_brewing.hide()
+	followup.hide()
+	%Return.text = "已加入药架"
+	rack_note = "已预选 · 未消耗药瓶"
+
+func _finish_packing() -> void:
+	var name_of_skill := FORGE.SKILLS.title(selected_skill)
+	_change_stage("idle")
+	close(false)
+	if field.has_method("show_town_notice"):
+		var tip:="去高台雾门，可更换或卸下"
+		if field.has_method("_water_due") and field._water_due():
+			tip="也可去广场告诉村民水情"
+		field.show_town_notice("%s 已上架 · %s"%[name_of_skill,tip],3.0)
 
 func _brew_oil_next():
 	if stage!="receipt" or not followup.visible: return
@@ -313,12 +378,13 @@ func _recipe_target() -> Control:
 	var name_of_skill:=FORGE.SKILLS.title(suggested)
 	if ingredients.is_empty():
 		%Forecast.text=name_of_skill
-		%Details.text="成药入库，出战时可选带。"
+		%Details.text="成药可带出村，确认出发才消耗。"
 		return null if %Brew.disabled else %Brew
 	var next:String=ingredients[0]
 	var names:="%s + %s"%[MATERIALS.name_of(plan.main),MATERIALS.name_of(plan.aux)]
 	if ingredients.size()==2:
 		feedback.text="可试%s  ·  %s。也可以自由搭配。"%[name_of_skill,names]
+		if suggested=="sk_thunder_salt": feedback.text="旧书嘀咕着：「火粉配露水，炼闪电瓶。别电着我的书页！」"
 	else:
 		feedback.text="再加%s可炼%s。也可以换一种材料。"%[MATERIALS.name_of(next),name_of_skill]
 	return material_rows[next].button
@@ -357,7 +423,7 @@ func _fill_known_recipe(id: String) -> void:
 	if not %Brew.disabled:
 		%Brew.grab_focus()
 
-func close() -> void:
+func close(show_notice:=true) -> void:
 	if _writing or stage != "idle":
 		return
 	var was_open := visible
@@ -371,8 +437,8 @@ func close() -> void:
 	audio.stop()
 	if was_open and field != null:
 		field.town_escape_guard = 0.2
-		if field.has_method("_water_due") and field._water_due() and field.town_done(&"V04"):
-			field.show_town_notice("出药屋，沿标记去广场告诉村民水情。" if field.cottage.interior_t>0 else "去广场告诉村民水情。",3.0)
+		if show_notice and field.has_method("_water_due") and field._water_due() and field.town_done(&"V04"):
+			field.show_town_notice("顺路去广场时，可告诉村民水情。",3.0)
 
 func _pick_tray(i: int) -> void:
 	selected_tray = -1 if selected_tray == i else i
@@ -558,6 +624,9 @@ func _settle(buff: int) -> void:
 func _change_stage(next: String) -> void:
 	stage = next
 	elapsed = 0.0
+	packing = false
+	rack_note = ""
+	keep_brewing.hide()
 	%Selection.visible = stage in ["idle","pour"]
 	%Header.visible = stage == "idle"
 	%Exit.visible = stage == "idle"
@@ -573,7 +642,7 @@ func _change_stage(next: String) -> void:
 		followup.text="[%s] 试试火焰足迹"%preload("res://scripts/settings/controls.gd").label("interact")
 		followup.create_tween().tween_property(followup,"modulate:a",1.0,0.22).from(0.0)
 	if stage == "receipt":
-		%Return.text = "返回配方"
+		_offer_rack()
 	if stage == "play":
 		pot.clear_flights()
 		anomaly.start(kind)
@@ -594,7 +663,7 @@ func _skip() -> void:
 	_gate = 0.32
 
 func _return_to_recipe() -> void:
-	if stage != "receipt":
+	if stage != "receipt" or packing:
 		return
 	_gate = 0.36
 	_show_furnace()
@@ -629,6 +698,10 @@ func _process(delta: float) -> void:
 		"brew":
 			if elapsed >= CHANT_TIME:
 				_change_stage("result")
+		"receipt":
+			if packing and elapsed >= (0.24 if pot.reduced else 0.62):
+				_finish_packing()
+				return
 		"result":
 			if elapsed >= (1.72 if receipt.learned else 1.55):
 				_change_stage("receipt")
@@ -670,8 +743,15 @@ func _input(event: InputEvent) -> void:
 	if stage != "idle":
 		if stage=="receipt" and followup.visible and event.is_action_pressed("interact") and key not in [KEY_ENTER,KEY_KP_ENTER,KEY_ESCAPE]:
 			_brew_oil_next()
-		elif stage == "receipt" and key in [KEY_ENTER,KEY_KP_ENTER,KEY_ESCAPE]:
+		elif stage == "receipt" and key == KEY_ESCAPE:
 			_return_to_recipe()
+		elif stage == "receipt" and key in [KEY_ENTER,KEY_KP_ENTER]:
+			if get_viewport().gui_get_focus_owner()==keep_brewing:
+				_return_to_recipe()
+			elif get_viewport().gui_get_focus_owner()==followup:
+				_brew_oil_next()
+			else:
+				_receipt_action()
 		elif key in [KEY_SPACE,KEY_ESCAPE]:
 			_skip()
 		get_viewport().set_input_as_handled()

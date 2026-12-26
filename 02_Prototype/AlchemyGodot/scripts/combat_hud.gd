@@ -33,6 +33,10 @@ const CATALYST_PANEL := preload("res://scripts/resonance_catalyst_panel.gd")
 var quality_meter: QUALITY_METER
 var _timed_calves: Array[Dictionary] = []
 var field
+var _area_at:=Vector2.ZERO
+var _area_radii:=Vector2.ZERO
+var _area_left:=0.0
+var _area_quiet:=false
 var panel := ""
 var _pause_stats: Label
 var map_bounds: Rect2
@@ -95,6 +99,7 @@ func _ready() -> void:
 	figure_face.base_font = $Boss/Percentage.get_theme_default_font()
 	figure_face.variation_embolden = 0.4
 	$Boss/Percentage.add_theme_font_override("font", figure_face)
+	$Boss.draw.connect(_draw_manor)
 	phase_caption = Label.new()
 	phase_caption.name = "PacingPhase"
 	phase_caption.position = Vector2(24,105)
@@ -273,9 +278,41 @@ func _refresh_timed_calves(seconds: float) -> void:
 		bar.max_value = entry.max_hp
 		bar.update_life(entry.hp, bar.visible, seconds)
 
+# Both rings use the live camera, actual landing position and physical
+# radii. They are below HUD controls and never take input or pause time.
+func show_area_comparison(at:Vector2,before:float,after:float) -> void:
+	if before<=0.0 or after<=before or not at.is_finite(): return
+	_area_at=at
+	_area_radii=Vector2(before,after)
+	_area_left=1.1
+	_area_quiet=preload("res://scripts/settings/graphics.gd").workshop_low_flash(get_node_or_null("/root/GameSettings"))
+	queue_redraw()
+
+func _draw() -> void:
+	if _area_left<=0.0 or not is_instance_valid(field) or field.ended: return
+	var a:=smoothstep(0.0,0.5,_area_left)
+	var inv:=get_global_transform_with_canvas().affine_inverse()
+	var tx:Transform2D=field.get_global_transform_with_canvas()
+	var hd=field.hd_view
+	for idx in 2:
+		var path:=PackedVector2Array()
+		for i in 41:
+			var world:=_area_at+Vector2.from_angle(TAU*float(i)/40.0)*_area_radii[idx]
+			var screen:Vector2=hd.screen_at(world) if is_instance_valid(hd) else tx*world
+			if not screen.is_finite(): return
+			path.append(inv*screen)
+		var tint:=Color("ffd591") if idx==0 else Color("92ffe1")
+		draw_polyline(path,Color("2e271c",a*0.68),4.0,true)
+		draw_polyline(path,Color(tint,a*(0.7 if idx==0 else 1.0)),1.5 if idx==0 else 2.1,true)
+		if idx==1 and not _area_quiet:
+			for i in 4: draw_circle(path[(i*10+int((1.1-_area_left)*8.0))%40],3.0,Color(tint,a),true,-1.0,true)
+
 func _process(delta: float) -> void:
 	if not is_instance_valid(field):
 		return
+	if _area_left>0 and not get_tree().paused:
+		_area_left=maxf(0.0,_area_left-delta)
+		queue_redraw()
 	if panel == "pause":
 		# Editor overrides can change while the pause menu stays open.
 		_pause_stats.text = critical_stats_text(field)
@@ -296,6 +333,20 @@ func _process(delta: float) -> void:
 			lines.append(kit.tracking_text)
 	if build and field.trial_battle:
 		var effects:=PackedStringArray()
+		if field.level_id==&"greyford_01_boss" and is_instance_valid(field.boss) and field.boss.mist_hunt:
+			var room=field.boss.manor
+			var trigger:="共鸣" if build.active.size()==5 else "双药"
+			if room and room.root_repeat:
+				lines.append("冷滴 · 下批冰封" if build.root_tone=="trace" else "热滴 · 下批灼伤")
+			elif build.root_tone!="" and build.root_waves==0:
+				lines.append(build.root_effect())
+			elif build.root_waves==1 and build.root_primed():
+				lines.append(trigger+"可再激活一次白根")
+			if field.boss_fight_seconds<9.0:
+				var label:="击倒稻草人会反伤"
+				if build.active.size()==5: label="共鸣染绿 3 份 · 绿穗反噬"
+				elif preload("res://scripts/trial_battle.gd").can_react(build.active): label="双药染绿 2 份 · 绿穗反噬"
+				lines.append(label+"   H 详解")
 		if field.level_id==&"trade_road_02_boss":
 			if build.film_charges>0:
 				var progress:String="共鸣" if build.active.size()>=5 else "反应或 %d/12"%build.film_hits
@@ -309,7 +360,7 @@ func _process(delta: float) -> void:
 		if build.gate_brew=="ward" and is_instance_valid(field.boss):
 			effects.append("凝甲 · 下次抵挡 14" if field.boss.ward_ready else "双药反应可凝甲")
 		elif build.gate_brew=="boil": effects.append("烈沸液 · 反应间隔 3 秒")
-		if is_instance_valid(field.boss) and field.boss.quenched: effects.append("淬火 · 下次双药 +24")
+		if is_instance_valid(field.boss) and field.boss.quenched: effects.append("淬火 · 双药击中首领 +24")
 		if build.spring=="spark": effects.append("泉水催化 +50%")
 		if not effects.is_empty(): lines.append("  /  ".join(effects))
 	workshop_caption.text = "\n".join(lines)
@@ -328,13 +379,14 @@ func _process(delta: float) -> void:
 	$Boss.visible = boss_active
 	if $Boss.visible:
 		$Boss/Name.text = field.boss.display_name
+		if field.boss.manor: $Boss.queue_redraw()
 		# The outskirts teach the attack cues without a hover gesture.
 		var hovered := get_viewport().gui_get_hovered_control()
 		var inspecting := hovered == $Boss or hovered == $Boss/Percentage
 		$Notice.visible = not brewing and (field.boss.preparation > 0.0 or inspecting or field.boss.mist_hunt or field.boss.manor != null)
 		$Boss/Health.max_value = field.boss.max_hp
 		$Boss/Health.update_life(field.boss.entry.hp,true,seconds)
-		$Boss/Percentage.text = "%d%%" % ceili($Boss/Health.ratio * 100.0)
+		$Boss/Percentage.text = field.boss.health_label()
 	skill_upgrade_pulse = fposmod(skill_upgrade_pulse + maxf(0.0, delta) * POINT_PULSE_RATE, TAU)
 	if build != null:
 		if not quality_meter:
@@ -499,9 +551,11 @@ func _refresh_traveler(brewing: bool) -> void:
 	# The divider follows the measured region name, including dynamic Wilds regions.
 	location.text = region
 	var divider := location.position.x + location.get_combined_minimum_size().x + 24.0
-	$Top/ClockFrame.size.x = divider + 92.0
+	var fighting:bool=is_instance_valid(field.boss) and (field.stage_is_boss or $Boss.visible)
+	var seconds:float=field.boss_fight_seconds if fighting else field.run_time
+	$Top/ClockFrame.size.x = divider + (138.0 if fighting else 92.0)
 	$Top/Time.position.x = divider + 16.0
-	$Top/Time.text = "%02d:%02d" % [floori(field.run_time / 60.0), int(field.run_time) % 60]
+	$Top/Time.text = ("首领 " if fighting else "")+"%02d:%02d" % [floori(seconds/60.0),int(seconds)%60]
 	var terrain: Label = $Top/Terrain
 	terrain.visible = field.has_method("terrain_level_for") and field.arena_gate.is_empty()
 	if terrain.visible:
@@ -657,6 +711,37 @@ func boss_gate_minimap_marker() -> Dictionary:
 			or not field.portal_position.is_finite() or not map_bounds.has_area():
 		return {}
 	return _combat_minimap_marker(field.portal_position)
+
+func _draw_manor() -> void:
+	if not is_instance_valid(field) or not is_instance_valid(field.boss): return
+	var room=field.boss.manor
+	if not room or not field.boss.mist_hunt: return
+	var panel:Control=$Boss
+	var font:=get_theme_default_font()
+	var left:=""
+	var right:=""
+	var mint:=Color("98ffe2")
+	var amber:=Color("ffcf7f")
+	if room.shield>0.0:
+		left="护盾 %d"%ceili(room.shield)
+		right="%.1f 秒后消散"%room._ward_left
+		var ratio:=clampf(room.shield/(field.boss.max_hp*room.WARD_SHARE*room.SLOT_ROLES.size()),0,1)
+		panel.draw_rect(Rect2(22,31,108,4),Color("372519"))
+		panel.draw_rect(Rect2(22,31,108*ratio,4),Color("ffcf7f"))
+	elif not room.members.is_empty():
+		left="绿穗 %d / %d"%[room.stained,room.members.size()]
+		right="收租 %.1f 秒"%room.rent_seconds()
+		for i in room.members.size():
+			var at:=Vector2(32+i*17,33)
+			var tint:=mint if i<room.stained else amber
+			panel.draw_line(at+Vector2(0,3),at-Vector2(0,4),tint,1.6,true)
+			panel.draw_line(at,at+Vector2(-4,-3),tint,2.5,true)
+			panel.draw_line(at+Vector2(0,-1),at+Vector2(4,-4),tint,2.5,true)
+			if i<room.stained: panel.draw_circle(at+Vector2(0,-5),2.1,mint)
+	else: return
+	for item in [[Vector2(22,22),left],[Vector2(255,27),right]]:
+		panel.draw_string_outline(font,item[0],item[1],HORIZONTAL_ALIGNMENT_CENTER,108,14,4,Color("271513"))
+		panel.draw_string(font,item[0],item[1],HORIZONTAL_ALIGNMENT_CENTER,108,14,mint if room.stained>0 else amber)
 
 func _draw_boss_gate_minimap_marker() -> void:
 	var marker := boss_gate_minimap_marker()

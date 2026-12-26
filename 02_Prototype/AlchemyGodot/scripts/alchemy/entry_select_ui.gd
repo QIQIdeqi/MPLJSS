@@ -137,12 +137,13 @@ func open() -> void:
 func _badge(id: StringName) -> String:
 	if _resume.get("entry_level","") == String(id):
 		return "继续本局"
-	if id==&"patrol_c02": return "寻找队长"
+	if id==&"patrol_c02": return "巡防 · 再访哨兵" if field and field.town_done(&"c02_cleared") else "寻找队长"
 	if id == &"greyford_01":
 		if _first_route:
 			return "击败庄园主" if profile and profile.save.get_value("trial","foraged",false) else "采集草药"
 		if _spring_available:
 			return "可选 · 查验雾泉"
+		if profile and profile.save.has_section_key("trial","starter"): return "再访 · 白根滴试"
 	if String(id)==_mission.get("level",""):
 		return "取样或追踪" if _mission.id=="road_lead" else ("再战捷径" if _mission.id=="road_retry" else "追踪首领")
 	return ""
@@ -200,6 +201,9 @@ func _show_skills(show_rack: bool) -> void:
 	panel.queue_redraw()
 	_refresh_selection()
 	if show_rack:
+		if profile and not profile.just_packed.is_empty() and profile.just_packed in skill_page.draft:
+			skill_page.play_arrival(profile.just_packed)
+			profile.just_packed = ""
 		if _guided(): confirm_button.grab_focus()
 		else: skill_page.focus_first()
 
@@ -258,15 +262,24 @@ func _refresh_selection() -> void:
 	_story.text = "◆  "+badge
 	if _guided() and selected_level==&"greyford_01":
 		if profile.save.get_value("trial","foraged",false):
-			destination_description.text="朝任意方向步行，出现标记后调查渗漏点。\n也可以先去雾泉查验黑斑。" if _spring_available else "朝任意方向步行，出现标记后调查渗漏点。"
+			if profile.save.get_value("trial","retry",false):
+				var suggestion:="配好双药，门前取雾露可选凝甲露。" if int(profile.save.get_value("trial","mist_losses",0))>=2 else "可先到雾泉取样，或在门前取雾露。"
+				destination_description.text="再战庄园主 · 进场约 8 秒后，首领门自动出现。\n"+suggestion
+			else:
+				destination_description.text="调查黑雾里的白根，打开庄园主的门。\n雾泉是支线，查过可以回村报信。" if _spring_available else "出发后找黑雾，查验白根，打开庄园主的门。"
 		else:
-			destination_description.text="村民在等药包。沿湿地找雾苔、硝霜和露水。\n采齐后按 %s 回村交药，也可以留下探索。"%preload("res://scripts/settings/controls.gd").label("herb_return")
+			destination_description.text="村民在等药包。"+PAIRS.missing_herbs(profile.save)+"。\n采齐后按 %s 回村交药，也可以留下探索。"%preload("res://scripts/settings/controls.gd").label("herb_return")
 	elif selected_level==&"patrol_c02" and not resuming:
-		destination_description.text="队长一夜未归。调查哨点，再清除围堵小队的魔物。\n推荐带闪电瓶，路上调和迷雾瓶，可触发雷雾。"
+		if field and field.town_done(&"c02_cleared"):
+			destination_description.text="和队长一起巡防。去哨点给伤员换药，再清除伏兵。\n可补录另一种滴试，不重复救援剧情。"
+		else:
+			destination_description.text="队长一夜未归。调查哨点，再清除围堵小队的魔物。\n推荐带闪电瓶，路上调和迷雾瓶，可触发雷雾。"
 	elif selected_level == &"greyford_01" and _spring_available and not resuming:
-		destination_description.text = "跟随雾泉方位与步数，查验黑斑，回村告诉村民。\n也可完成世界事件，开启首领传送阵。"
+		destination_description.text = "跟随方位查验雾泉，回村告诉村民。\n也可找取样架试白根，完成两个区域的事件再战庄园主。"
+	elif selected_level==&"greyford_01" and not resuming and profile and profile.save.has_section_key("trial","starter"):
+		destination_description.text="找冒黑雾的取样架，可试另一种白根滴试。\n在两个不同区域完成事件，再战庄园主。"
 	elif selected_level == &"trade_road_02" and _mission.get("id") == "road_lead" and not resuming:
-		destination_description.text = "从断层石堆取样，再完成两处事件就能找到首领门。\n也可先带样本撤离，给广场村民看。"
+		destination_description.text = "取石样，在两个区域各完成一次事件即可开门。\n也可先带样本撤离，给广场村民看。"
 	_update_footer()
 
 
@@ -302,12 +315,16 @@ func _update_footer() -> void:
 		var pairs:=PAIRS.pair_summary(skill_page.draft)
 		if count>=3:
 			var pattern:="五槽共鸣替代双药" if count==5 else ("双药："+pairs if pairs!="" else "未组成双药")
-			cost="消耗 %d 份 · %s · 完成事件或进入首领战，结算返还%s。"%[count,pattern,"前两槽" if count==5 else "第一槽"]
+			if pairs.contains("、"): pattern=pairs+"共用间隔"
+			var kept:=SKILL_NAMES.title(skill_page.draft[0])
+			if count==5: kept+="、"+SKILL_NAMES.title(skill_page.draft[1])
+			cost="用 %d 瓶 · %s · 完成事件或进首领战，结算返还%s。"%[count,pattern,kept]
 		elif selected_level!=&"greyford_wilds" and profile and profile.save.has_section_key("trial","starter"):
 			if pairs!="":
 				cost+="  ·  双药："+pairs+"，满五槽改为共鸣。"
-			elif selected_level in [&"greyford_01",&"trade_road_02",&"patrol_c02"]:
-				cost+="  ·  野外 %s 调和至多四槽。"%preload("res://scripts/settings/controls.gd").label("alchemy")
+			elif String(selected_level) in preload("res://scripts/alchemy/quality_gathering.gd").ROUTES:
+				var key:=preload("res://scripts/settings/controls.gd").label("alchemy")
+				cost+=("  ·  野外按 %s 调魂针可回血，调火焰足迹可蒸爆。"%key if skill_page.draft==["sk_mist_flask"] else "  ·  野外按 %s 调和，最多补两招，最多四槽。"%key)
 			else:
 				cost+="  ·  无双药组合，可试迷雾瓶＋火焰足迹，或带满五招共鸣。"
 		feedback.text = route + "\n" + cost
@@ -330,6 +347,8 @@ func _update_footer() -> void:
 		if not skill_page.visible:
 			target=confirm_button
 			feedback.text="下一步选带成药，也可只用魔法弹。" if returning else "下一步可在药架上换招。确认出发才会消耗库存。"
+			if returning and not skill_page.draft.is_empty():
+				feedback.text="已预选 %s · 下一页可换药，确认出发才消耗。"%SKILL_NAMES.title(skill_page.draft[0])
 		elif not skill_page.editing() and skill_page.draft.size()<3:
 			target=_rack_tip(returning)
 	marker=Marker.display(guide_toggle,marker,target)
@@ -343,6 +362,8 @@ func _rack_tip(returning:bool) -> Control:
 	var advice:="招式自动施放，可直接出发。"
 	if ids.is_empty():
 		advice="空手也能出发，用魔法弹战斗。"
+	elif returning and ids==["sk_mist_flask"]:
+		advice="进场按 %s 免费调魂针，配迷雾瓶命中同一目标可回血。"%preload("res://scripts/settings/controls.gd").label("alchemy")
 	if ids.size()<2:
 		for id in ["sk_mist_flask","sk_soul_needle","sk_fire_oil","sk_thunder_salt"]:
 			if id in ids or not skill_page.cards.has(id) or not skill_page.cards[id].visible: continue
@@ -358,10 +379,14 @@ func _rack_tip(returning:bool) -> Control:
 	if not skill_page.missing.is_empty():
 		advice="已用完："+"、".join(skill_page.missing)+"。"+advice
 	var effect:="每招消耗 1 瓶，进场自动施放。野外调和不扣库存。"
-	if returning and profile.save.get_value("trial","seal",false):
+	if returning and ids.is_empty() and skill_page.cards.is_empty():
+		effect="进场后按 %s 免费调和一招，仅本局有效。"%preload("res://scripts/settings/controls.gd").label("alchemy")
+	elif returning and profile.save.get_value("trial","seal",false):
 		effect="带药进外围可挡 18 点伤害。每招用 1 瓶，进场自动施放。" if ids.is_empty() else "封签 · 入场抵挡 18 点伤害。出发消耗 %d 瓶，招式自动施放。"%ids.size()
 	elif ids.is_empty() and skill_page.cards.is_empty():
 		effect="不消耗库存。野外收集余料后按 %s 调和。"%preload("res://scripts/settings/controls.gd").label("alchemy")
+	if returning and ids.is_empty() and profile.save.get_value("trial","retry",false):
+		effect="空手再战 · 进场按 %s 可一键调两招，选择凝露回血或蒸爆增伤。"%preload("res://scripts/settings/controls.gd").label("alchemy")
 	feedback.text=advice+"\n"+effect
 	return target
 

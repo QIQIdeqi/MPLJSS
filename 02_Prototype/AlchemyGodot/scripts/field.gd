@@ -717,7 +717,7 @@ func setup_combat_canvas() -> void:
 func _setup_quality_battle(state: Dictionary) -> void:
 	state = QUALITY_BATTLE.compatible_roster(state)
 	quality_battle = QUALITY_BATTLE.new()
-	if level_id==&"trade_road_02_boss" and QUALITY_GATHERING.stone_collected(incoming_run.get("gathering",{}).get("sites",[])):
+	if level_id==&"trade_road_02_boss" and carrying_road_sample():
 		quality_battle.reacted.connect(_coat_from_stone)
 	quality_battle.setup(self, state.get("planned", profile_store.quality_loadout()))
 	quality_battle.runes.introductory = not save.get_value("trial","rune_used",false) and level_id == &"greyford_01" and save.has_section_key("trial","starter") and not town_done(&"c01_cleared")
@@ -801,6 +801,11 @@ func quality_checkpoint_record(state: Dictionary) -> Dictionary:
 	if level_id==&"trade_road_02_boss" and not ROAD_REMATCH.entry(incoming_run).is_empty():
 		state.road_gate=ROAD_REMATCH.entry(incoming_run).duplicate(true)
 		state.road_attempt=int(incoming_run.get("road_attempt",0))
+	if level_id==&"greyford_01_boss" and is_instance_valid(boss) and boss.mist_hunt:
+		var gate:=ROAD_REMATCH.entry(incoming_run,true)
+		if not gate.is_empty():
+			state.manor_gate=gate.duplicate(true)
+			state.manor_attempt=int(incoming_run.get("manor_attempt",0))
 	if is_instance_valid(boss) and enemies.has(boss.entry):
 		state.resume_boss_hp = boss.entry.hp
 		if boss.manor:
@@ -963,7 +968,8 @@ func settle_previous_departure(checkpoint: Dictionary) -> Dictionary:
 
 func route_available(id:StringName) -> bool:
 	if id==&"patrol_c02":
-		return town_done(&"V04") and not town_done(&"c02_cleared") and story_quest.active_step().get("id")=="town_c02_gate"
+		if town_done(&"c02_cleared"): return town_done(&"V05")
+		return town_done(&"V04") and story_quest.active_step().get("id")=="town_c02_gate"
 	if not save.has_section_key("trial","starter") or story_plan.find_task("town_c02_gate").is_empty(): return true
 	if id==&"trade_road_02": return town_done(&"V05") or save.get_value("trial","road_visited",false)
 	if id in [&"manor_03",&"pilgrimage_04",&"capital_05"]:
@@ -1018,7 +1024,7 @@ func on_entry_confirmed(id: StringName, loadout: Variant, from_gate := false) ->
 		entry_select_ui.show_error("出战准备失败，请检查技能库存和关卡配置后重试。")
 	else:
 		var quest: RefCounted = next.story_quest
-		if id==&"patrol_c02":
+		if id==&"patrol_c02" and not town_done(&"c02_cleared"):
 			var intro:Dictionary=quest.execute_system_action({"kind":"enqueue_book","uid":"patrol_n02","id":"N02","boundary":"pre"})
 			if intro.status!=STORY_EXECUTOR.DONE:
 				next.queue_free()
@@ -1215,35 +1221,72 @@ func _offer_gate_brew(action:StringName) -> void:
 	get_node("Interface").add_child(page)
 	page.gate_brew(quality_gathering)
 
+func _granary_brief() -> String:
+	var kit=quality_battle
+	var paired:=preload("res://scripts/trial_battle.gd").can_react(kit.active)
+	var lines:=PackedStringArray(["%d 级 · 生命 %d/%d    保留当前状态，地上掉落清除。"%[level,ceili(hp),ceili(max_health())]])
+	if level<3 and quality_gathering.errand:
+		lines.append("建议 3 级再进 · 再拾 %d 经验升一级，回满生命并选符文。"%maxi(1,xp_needed()-xp))
+	elif hp<max_health()*0.75:
+		lines.append("生命偏低 · 再拾 %d 经验可升级回满生命。"%maxi(1,xp_needed()-xp))
+	if kit.active.size()==5:
+		lines.append("五槽共鸣染绿 3 份租粮，收租时反噬庄园主。")
+	elif paired:
+		lines.append("双药染绿 2 份租粮，收租时反噬。击破稻草人反伤更多。")
+	else:
+		lines.append("先击破稻草人反伤庄园主。横杖扫来时闪出扇面。")
+	var option:=""
+	var suggestion:String=quality_gathering.ready_partner_hint()
+	if suggestion!="":
+		option="继续探索 · "+suggestion
+	elif quality_gathering.mix_available():
+		var mix:Array=quality_gathering.mix_options()
+		var pick:String=kit.root_partner() if kit.root_partner() in mix else ""
+		if pick.is_empty() and not paired:
+			for candidate in mix:
+				if preload("res://scripts/trial_battle.gd").can_react(kit.active+[candidate]):
+					pick=candidate
+					break
+		var potion:="" if pick.is_empty() else preload("res://scripts/skills/quality_skill_catalog.gd").title(pick)
+		option="继续探索 · %s 可调%s"%[BINDINGS.label("alchemy"),potion if potion!="" else "一招"]
+		if kit.active.is_empty() and save.get_value("trial","retry",false) and quality_gathering.errand:
+			option="继续探索 · %s 一键调两招，凝露回血或蒸爆增伤"%BINDINGS.label("alchemy")
+		elif potion!="" and not paired:
+			var pair:=preload("res://scripts/trial_battle.gd").pair_summary(kit.active+[pick])
+			if pair!="": option+="，触发"+("凝露回血" if pair=="凝露" else pair+"增伤")
+			elif pick==kit.root_partner(): option+="，试试搭配白根"
+		elif potion!="" and pick==kit.root_partner():
+			option+="，让白根再生效一批"
+	if kit.root_tone!="":
+		var echo:="" if not kit.root_primed() else (" · 共鸣可再触发一批" if kit.active.size()==5 else " · 双药可再触发一批")
+		lines.append(kit.root_effect()+echo)
+	if kit.spring!="" and paired:
+		lines.append("雾泉样本 · 双药反应可打断下次封垄。" if quality_gathering.revisit else "雾泉样本 · 双药反应可打断一次封垄。")
+	if kit.gate_brew!="":
+		lines.append({"dew":"已喝下回春露。","reserve":"回春露 · 缺 24 生命时自动回复 24。","ward":"凝甲露 · 双药反应后，下一击最多抵挡 14。","boil":"烈沸液 · 双药限时延长至 8 秒，间隔缩至 3 秒。"}[kit.gate_brew])
+	if option!="": lines.append(option+"。")
+	return "\n".join(lines)
+
+func _gate_brew_caption() -> String:
+	var pair=preload("res://scripts/trial_battle.gd")
+	if pair.ward_at_gate(self): return "取雾露 · 可选凝甲露"
+	if hp<max_health(): return "取雾露 · 疗伤调和"
+	return "取雾露 · 封存或催化" if pair.can_react(quality_battle.active) else "取雾露 · 封存回血"
+
 func request_boss_gate() -> bool:
 	if not can_interact_with_boss_gate() or _story_queue_overlay_open():
 		return false
 	var definition = level_catalog.find_level(level_id)
 	var target = level_catalog.find_level(definition.boss_level_id) if definition else null
 	portal_dialog.dialog_text = "挑战%s？\n保留当前生命、已拾材料和能力；地面未拾物品离场清除。" % (target.boss_name if target else "Boss")
-	if quality_gathering and quality_gathering.errand:
-		portal_dialog.title = "挑战庄园主"
-		var tactic:="近身闪出横杖扇面可淬火，下次双药反应追加 24 点伤害。"
-		if level<3 and save.get_value("trial","retry",false) and quality_gathering.has_spring():
-			tactic="往雾泉走一趟，用雾苔过滤，能多挡 16 点伤害。"
-		elif level<3:
-			tactic="还差 %d 经验升到 %d 级。拾经验球升级，可选符文并回满生命。"%[maxi(1,xp_needed()-xp),level+1]
-		elif "sk_fire_oil" in quality_battle.active and "sk_mist_flask" in quality_battle.active:
-			tactic="绕雾边铺油，引稻草人踏进火路。"
-		if not preload("res://scripts/trial_battle.gd").can_react(quality_battle.active) and level>=3:
-			tactic="先打倒稻草人。麦墙升起时，从缺口穿过。"
-		portal_dialog.dialog_text = "当前 %d 级  ·  生命 %d / %d\n%s\n进入后保留生命和符文，未拾取的物品将消失。" % [level,ceili(hp),ceili(max_health()),tactic]
-		if hp < max_health()*0.75:
-			portal_dialog.dialog_text = "当前 %d 级  ·  生命 %d / %d  ·  生命偏低\n可以先继续探索，拾取经验球，升级时回满生命。\n进入后保留当前生命和符文，未拾取的物品将消失。" % [level,ceili(hp),ceili(max_health())]
-			print("GATE_LOW_HP ",portal_dialog.dialog_text)
-	if quality_gathering and quality_gathering.errand and quality_gathering.mix_available():
-		portal_dialog.dialog_text += "\n还能调和。可先继续探索，按 %s 补一招再进门。"%BINDINGS.label("alchemy")
-	elif quality_battle and quality_battle.active.size()==1 and "sk_mist_flask" in quality_battle.active and quality_gathering and quality_gathering.errand:
-		portal_dialog.dialog_text += "\n迷雾瓶偏控制。可先取消，在野外调和输出药剂。"
+	if quality_gathering and (quality_gathering.errand or quality_gathering.revisit):
+		portal_dialog.title="挑战庄园主"
+		portal_dialog.cancel_button_text="先捡经验球" if level<3 and quality_gathering.errand else "继续探索"
+		portal_dialog.dialog_text=_granary_brief()
 	if gate_brew_button:
-		gate_brew_button.visible=quality_gathering!=null and quality_gathering.errand and quality_battle.gate_brew.is_empty() and (hp<max_health() or save.get_value("trial","retry",false) or preload("res://scripts/trial_battle.gd").can_react(quality_battle.active))
-		if quality_battle and quality_battle.gate_brew!="":
-			portal_dialog.dialog_text+="\n"+{"dew":"已喝下回春露。","reserve":"回春露已封存，首领战缺少 24 生命时自动喝一次。","ward":"凝甲露生效，双药反应可抵挡下一击的 14 点伤害。","boil":"烈沸液生效，8 秒内可接续双药，间隔 3 秒。"}[quality_battle.gate_brew]
+		gate_brew_button.visible=quality_gathering!=null and quality_gathering.errand and quality_battle.gate_brew.is_empty()
+		if gate_brew_button.visible:
+			gate_brew_button.text=_gate_brew_caption()
 	if quality_gathering and quality_gathering.road:
 		portal_dialog.dialog_text+="\n生命 %d / %d"%[ceili(hp),ceili(max_health())]
 		if road_entry_health()>hp:
@@ -1255,15 +1298,14 @@ func request_boss_gate() -> bool:
 		if road_goal()==1 and quality_gathering._road_sampled():
 			portal_dialog.dialog_text+="\n再战 · 石粉护膜可减免 35% 首领伤害。避开扇面，提前走出落网圈。"
 		if quality_gathering.mix_available(): portal_dialog.dialog_text+="\n可先按 %s 调和，再来挑战。"%BINDINGS.label("alchemy")
-	if quality_gathering and quality_gathering.revisit:
-		if quality_battle.spring!="":
-			portal_dialog.dialog_text+="\n雾泉样本 · 双药反应可打断下一次划田封垄。"
-		if hp<max_health()*0.6:
-			portal_dialog.dialog_text+="\n生命偏低，可先拾经验球升级回满。"
-		portal_dialog.dialog_text+="\n"+("还能按 %s 调和，补好搭配再来。"%BINDINGS.label("alchemy") if quality_gathering.mix_available() else "留意麦墙缺口，在收租前打倒稻草人。")
+	if quality_gathering and quality_gathering.tracking and not quality_gathering.road:
+		portal_dialog.dialog_text+="\n生命 %d / %d"%[ceili(hp),ceili(max_health())]
+		if hp<max_health()*0.6: portal_dialog.dialog_text+="  ·  生命偏低。可先拾经验球，升级回满。"
+	if trial_battle:
+		trial_battle.gate_menu_opened()
 	portal_dialog.popup_centered()
-	if quality_gathering and quality_gathering.errand and level<3 and save.get_value("trial","retry",false) and quality_battle.gate_brew.is_empty():
-		portal_dialog.get_cancel_button().grab_focus()
+	if quality_gathering and quality_gathering.errand and gate_brew_button and gate_brew_button.visible and (level<3 or hp<max_health()*0.75):
+		gate_brew_button.grab_focus()
 	if not first_gate_confirm and level_id == &"greyford_01":
 		first_gate_confirm = true
 		record_greyford("gate_f", {"search_seconds": run_time - boss_gate_opened_at})
@@ -1575,7 +1617,7 @@ func show_town_locked_hint(id: StringName) -> void:
 			if not town_done(&"V02"):
 				lines = ["先去广场问村民，打听一下缺的草药。", "先去问村民。"]
 			else:
-				lines = ["从东边雾门出去，去近郊补齐草药再回来。", "先去近郊采草药。"]
+				lines = ["从高台雾门出去，去格雷弗德外围补齐草药。", "先去近郊采草药。"]
 		&"V04":
 			if not town_done(&"V01"):
 				lines = ["药台上放着一本旧书。先应付队长吧。", "先找队长。"]
@@ -1706,7 +1748,9 @@ func finish_town_dialogue(skipped: bool) -> void:
 		if not _commit_story_change(backup,true):
 			show_town_notice("保存失败，请重新对话。")
 			return
-		show_town_notice("水情已告知 · 村民改喝井水了")
+		if is_instance_valid(village_view) and is_instance_valid(village_view.world_view):
+			village_view.world_view.sync_well_delivery(true)
+		show_town_notice("广场井边挂起了绿旗 · 村民改喝井水了")
 		print("WATER_REPORTED")
 		return
 	if dialogue.id==&"herb_delivery":
@@ -1716,7 +1760,7 @@ func finish_town_dialogue(skipped: bool) -> void:
 		if not _commit_story_change(prior,true):
 			show_town_notice("药包还在，保存失败，请再试一次。")
 			return
-		show_town_notice("药包已交付 · 带成药出战可抵挡 18 点伤害",3.0)
+		show_town_notice("拿到封签 · 带工房成药进外围，可挡 18 点伤害",3.5)
 		print("BUNDLE_DELIVERED villager")
 
 func _finish_town_avg(dialogue: Resource, skipped: bool) -> void:
@@ -1889,10 +1933,10 @@ func story_npc_interaction_options(npc: Dictionary) -> Array[Dictionary]:
 func _press_story_npc(npc: Dictionary, dialogue: Resource) -> void:
 	if npc.get("id","")=="npc_villager_01" and _water_due():
 		var finding:String={"pure":"我蒸了一瓶水。看看瓶底，这些黑渣原来都在水里。","clear":"黑斑全贴在了苔膜上。水看着清了，石缝里还在冒黑泡。","spark":"药锅差点炸了！那水碰到两种药，就会突然沸起来。"}.get(save.get_value("trial","spring",""),"泉里还有黑斑。")
-		_begin_town_lines(_dialogue_adapter({"id":"spring_report","speakers":["莉莉塔","村民"],"lines":[finding,"我这就挨家说一声，先去井边打水。你也别一个人往泉底钻！"]},npc))
+		_begin_town_lines(_dialogue_adapter({"id":"spring_report","speakers":["莉莉塔","村民"],"lines":[finding,"我这就封好那桶泉水，在井边挂面绿旗。大伙儿看见旗子，就知道该去哪儿打水了。"]},npc))
 		return
 	if npc.get("id","")=="npc_villager_01" and _road_report_due():
-		var tip := "你已经替我们打通了路！再出门时，去雾门看看下一站吧。" if save.get_value("trial","clear_trade_road_02",false) else "石缝里还透着热气！下回带着新鲜石样，去两处出事的地方试试。"
+		var tip := "你已经替我们打通了路！再出门时，去雾门看看下一站吧。" if save.get_value("trial","clear_trade_road_02",false) else "石缝里还透着热气！下回带着新鲜石样，去两个不同的区域试试。"
 		if road_goal()==1: tip="石屑还在发热！这次取一份新样本，再查一处异变就能找到它了。"
 		_begin_town_lines(_dialogue_adapter({"id":"road_report","speakers":["莉莉塔","村民"],"lines":["您认得这块石头吗？我在旧商路的断层旁找到的。",tip]},npc))
 		return
@@ -2045,7 +2089,12 @@ func _begin_town_lines(dialogue: Resource, is_avg := false) -> void:
 	town_panel.begin_story(dialogue.speakers, step_id)
 	advance_town_dialogue()
 
+func _finished_lightning_lesson(action:Dictionary,context:Dictionary) -> bool:
+	return context.get("step_id")=="V04" and action.get("uid") in ["v04_workshop","v04_skip_notice"] and profile_store.has_crafted_skill("sk_thunder_salt")
+
 func _story_port_notice(action: Dictionary, context: Dictionary) -> Dictionary:
+	if _finished_lightning_lesson(action,context):
+		return STORY_EXECUTOR.result(STORY_EXECUTOR.DONE)
 	if _stage_story_ui(action, context):
 		return STORY_EXECUTOR.result(STORY_EXECUTOR.DONE)
 	var words := _story_notice_choice(action, false)
@@ -2082,6 +2131,8 @@ func _story_port_notice(action: Dictionary, context: Dictionary) -> Dictionary:
 	return STORY_EXECUTOR.result(STORY_EXECUTOR.DONE)
 
 func _story_port_workshop(action: Dictionary, context: Dictionary) -> Dictionary:
+	if _finished_lightning_lesson(action,context):
+		return STORY_EXECUTOR.result(STORY_EXECUTOR.DONE)
 	if _stage_story_ui(action, context):
 		return STORY_EXECUTOR.result(STORY_EXECUTOR.DONE)
 	if combat or workbench_ui == null:
@@ -2255,18 +2306,31 @@ func _town_task_definition() -> Dictionary:
 			if not profile_store.has_crafted_skill("sk_thunder_salt") and profile_store.material_count("fire_powder")>0 and profile_store.material_count("dew")>0:
 				return {"id":"salt","title":"旧书的配方","description":"按 %s 进工房，用火粉和露水炼闪电瓶，准备去找队长。"%BINDINGS.label("alchemy"),"target_id":"npc_raziel_bench"}
 			task.level="patrol_c02"
-			task.description="东侧雾门 → 巡逻小路。寻找一夜未归的队长和小队。"
+			task.description="高台雾门 → 巡逻小路。寻找一夜未归的队长和小队。"
 		"V02": task.description="到屋外广场问问等药的村民。"
-		"V03": task.description="去东侧雾门旁，向队长报告异变。"
+		"V03": task.description="去高台雾门旁，向队长报告异变。"
 		"V04": task.description="进西北药屋，靠近药台按 %s 听旧书说话。"%BINDINGS.label("interact")
 		"town_c01_gate":
-			task.description="东侧雾门 → 格雷弗德外围，采齐三份药材。"
+			task.description="高台雾门 → 格雷弗德外围，采齐三份药材。"
+			if preload("res://scripts/trial_battle.gd").herb_count(save)>0:
+				task.description="高台雾门 → 格雷弗德外围。"+preload("res://scripts/trial_battle.gd").missing_herbs(save)+"。"
 			if save.get_value("trial","foraged",false):
-				task.title="追查近郊异变"
-				task.description="东侧雾门 → 格雷弗德外围，击败庄园主。"
-				task.optional_mist=not profile_store.has_crafted_skill("sk_mist_flask") and not profile_store.quality_skill_stock().has("sk_mist_flask") and profile_store.material_count("dew")>0 and profile_store.material_count("mist_moss")>0
-				if task.optional_mist:
-					task.description="雾门 → 格雷弗德外围 · 击败庄园主（%s 可炼药）"%BINDINGS.label("alchemy")
+				task.title="追查异变 · 庄园主"
+				task.description="高台雾门 → 格雷弗德外围，击败庄园主。"
+				if save.get_value("trial","retry",false):
+					task.title="再战庄园主"
+					task.description="高台雾门 → 格雷弗德外围。约 8 秒后首领门自动出现。"
+				elif save.get_value("trial","seal",false):
+					task.next="雾门选格雷弗德外围，调查黑雾里的白根。"
+					if not save.has_section_key("trial","spring"):
+						task.next+="也可先查雾泉，回村报信。"
+					var plan:Array=profile_store.quality_loadout()
+					if not plan.is_empty():
+						task.detail="已预选 %d 瓶 · 雾门可换药，出发才消耗。"%plan.size()
+					elif first_mist_available():
+						task.detail="%s 工房可炼迷雾瓶 · 也可直接出发。"%BINDINGS.label("alchemy")
+					elif not profile_store.quality_skill_stock().is_empty():
+						task.detail="雾门选带成药 · 封签可挡 18 点伤害。"
 	if not task.is_empty() or not town_done(&"V04") or not save.has_section_key("trial","starter"):
 		return task
 	if town_done(&"V05"):
@@ -2278,7 +2342,7 @@ func _town_task_definition() -> Dictionary:
 			return {"id":"salt","title":"旧书的配方","description":"按 %s 打开工房，投入火粉和露水炼闪电瓶。"%BINDINGS.label("alchemy"),"target_id":"npc_raziel_bench"}
 		return {"id":"salt_supply","title":"旧书的配方","description":"工房追踪缺料，再从雾门去格雷弗德外围。","target_id":"gate"}
 	if not save.has_section_key("trial","spring"):
-		return {"id":"spring","title":"可选 · 雾泉的黑斑","description":"东侧雾门 → 格雷弗德外围，循方位查验雾泉。","target_id":"gate"}
+		return {"id":"spring","title":"可选 · 雾泉的黑斑","description":"高台雾门 → 格雷弗德外围，循方位查验雾泉。","target_id":"gate"}
 	if _road_report_due():
 		return {"id":"road_report","title":"断层里的石屑","description":"去广场找村民，给他看旧商路的石样。","target_id":"npc_villager_01"}
 	return expedition_goal()
@@ -2297,7 +2361,7 @@ func expedition_goal() -> Dictionary:
 		if route=="trade_road_02" and not save.get_value("trial","road_sample",false):
 			return {"id":"road_lead","level":route,"title":"清通旧商路","description":"雾门 → 旧商路。打通商路，去集镇打听格蕾丝的消息。","target_id":"gate"}
 		if route=="trade_road_02":
-			return {"id":"hunt_"+route,"level":route,"title":"追踪 · 旧商路首领","description":"雾门 → 旧商路。取新石样完成两处事件，或直接找事件开门。","target_id":"gate"}
+			return {"id":"hunt_"+route,"level":route,"title":"追踪 · 旧商路首领","description":"雾门 → 旧商路。取石样，在两个区域各完成一次事件。","target_id":"gate"}
 		return {"id":"hunt_"+route,"level":route,"title":"追踪 · "+area,"description":"雾门出发，按 %s 找不同区域的事件，开启首领门。"%BINDINGS.label("world_map"),"target_id":"gate"}
 	return {"id":"free_roam","title":"自由探索","description":"五地首领已击败。可从雾门再出发，试试不同的五槽组合。","target_id":"gate"}
 
@@ -2330,13 +2394,18 @@ func town_task_tracks_npc(id: String) -> bool:
 func town_task_tracks_fog_gate() -> bool:
 	return _town_quest_target(_town_task_definition()).get("kind", "") == "gate"
 
+func first_mist_available() -> bool:
+	return not profile_store.has_crafted_skill("sk_mist_flask") and not profile_store.quality_skill_stock().has("sk_mist_flask") \
+		and profile_store.material_count("dew")>0 and profile_store.material_count("mist_moss")>0
+
 func _update_town_quest_ui(delta: float) -> void:
 	if not is_instance_valid(quest_hud_view) or not is_instance_valid(quest_arrow_view):
 		return
 	var task := _town_task_definition()
 	var suppressed := quest_ui_suppressed()
 	quest_hud_view.call("present", "" if suppressed else str(task.get("title", "")),
-		"" if suppressed else str(task.get("description", "")), "" if suppressed else str(task.get("id", "")))
+		"" if suppressed else str(task.get("description", "")), "" if suppressed else str(task.get("id", "")),
+		true, "" if suppressed else str(task.get("detail","")))
 	var hero_area := "interior" if cottage.interior_t == 1.0 else "exterior"
 	var target := _town_quest_target(task)
 	var target_area := str(target.get("area", ""))
@@ -2391,7 +2460,7 @@ func town_objective() -> String:
 	if not step.is_empty():
 		var description := str(step.get("description", ""))
 		return description if not description.is_empty() else str(step.get("title", ""))
-	return BINDINGS.label("alchemy") + " 炼金工房   ·   前往东侧雾门"
+	return BINDINGS.label("alchemy") + " 炼金工房   ·   前往高台雾门"
 
 func _route_world_camera_wheel(event: InputEvent) -> bool:
 	if not event is InputEventMouseButton or not event.pressed or event.button_index not in [
@@ -2758,8 +2827,13 @@ func _coat_from_stone():
 	_hero_receipt("冰镀 · 护膜 +12" if quality_battle.film_tone==0 else ("焰镀 · 护膜 +8" if quality_battle.film_tone==1 else "石粉回镀 · 护膜 +8"),Color("75ffe0"),player.position)
 	print("ROAD_COAT left=",quality_battle.film_charges," ward=",quality_battle.assay_ward)
 
+func carrying_road_sample() -> bool:
+	if level_id==&"trade_road_02_boss":
+		return QUALITY_GATHERING.stone_collected(incoming_run.get("gathering",{}).get("sites",[]))
+	return quality_gathering!=null and quality_gathering.road and quality_gathering._road_sampled()
+
 func road_shielded() -> bool:
-	return level_id==&"trade_road_02_boss" and (road_goal()==1 or incoming_run.get("road_attempt",0)>0) and QUALITY_GATHERING.stone_collected(incoming_run.get("gathering",{}).get("sites",[]))
+	return level_id==&"trade_road_02_boss" and (road_goal()==1 or incoming_run.get("road_attempt",0)>0) and carrying_road_sample()
 
 func road_goal() -> int:
 	return 1 if save.get_value("trial","road_retry",false) else 2
@@ -2786,7 +2860,7 @@ func _open_event_gate(at: Vector2, celebrate := true) -> void:
 	boss_gate_reveal_age = 0.0 if celebrate else BOSS_GATE_REVEAL_SECONDS
 	portal = FX.portal(effects, portal_position, 1.48)
 	record_greyford("gate_open", {"position": portal_position, "level": level,
-		"upgrades_chosen": upgrades_chosen})
+		"upgrades_chosen": quality_battle.runes.receipts.values().filter(func(receipt):return receipt is Dictionary and (receipt.has("rune") or receipt.has("refined"))).size() if quality_battle else upgrades_chosen})
 
 func record_greyford(event: String, data: Dictionary) -> void:
 	if level_id == &"greyford_01":
@@ -2834,6 +2908,8 @@ func advance_combat_skills(delta: float, basic_attack_enabled := true) -> void:
 	if skill_mobility:
 		skill_mobility.tick(delta, player.position, enemies, skill_action_context())
 		player.walk_speed_scale = skill_mobility.walk_speed_scale
+		if world_events and world_events.root_rush():
+			player.walk_speed_scale *= 1.3
 	if independent_field:
 		independent_field.tick(delta, player.position, enemies, skill_action_context())
 	if not ended and not boss_death and independent_guard:
@@ -3125,6 +3201,8 @@ func start_boss_actor() -> void:
 	boss.setup(actors, rng.randf() < 0.5, player.movement_bounds, definition.boss_style if definition else 0, definition.boss_name if definition else "腐化之源")
 	boss.mist_hunt = level_id == &"greyford_01_boss" and save.has_section_key("trial","starter")
 	boss.first_encounter = boss.mist_hunt and not town_done(&"c01_cleared")
+	if boss.mist_hunt and boss.manor and quality_battle and quality_battle.active.size()==5:
+		quality_battle.reacted.connect(boss.manor.on_resonance)
 	enemies.append(boss.entry)
 	update_camera(0.0)
 
@@ -3441,11 +3519,46 @@ func on_synergy_effect(syn: Dictionary, at: Vector2) -> void:
 
 # 技能释放视觉表现（由 SkillManager 通过 alchemy_system 回调触发）
 # info: {"skill_id", "event", "from", "target", "color", "radius", "speed", "split_side", "state"}
+# A comparison belongs to the next new cast, never to a projectile that
+# was in flight when the draft paused. Drop pending comparisons on remount.
+var _area_gains:Dictionary={}
+
+func show_area_gain(host:String,old_level:int) -> void:
+	if not quality_battle: return
+	var updated:int=quality_battle.runes.rank(host,"area_up")
+	if updated<=old_level: return
+	var old_scale:float=1.0+quality_battle.runes.stat_bonus("area_up",old_level)
+	var new_scale:float=1.0+quality_battle.runes.stat_bonus("area_up",updated)
+	_area_gains[host]={"tier":updated,"ratio":old_scale/new_scale,"after":quality_battle.runes.cast_sequence}
+
+func _area_receipt(host:String,info:Dictionary) -> void:
+	if not _area_gains.has(host) or info.get("split_side",0)!=0: return
+	var gain:Dictionary=_area_gains[host]
+	var runes=quality_battle.runes
+	if runes.rank(host,"area_up")!=gain.tier:
+		_area_gains.erase(host)
+		return
+	var state:Dictionary=info.get("state",{})
+	var kind:String=state.get("kind","")
+	var zone:bool=info.event=="zone_start" and kind in ["zone","oil_patch","renewal_pool","pull","mercury_ring"]
+	var hit:bool=info.event=="impact" and (kind=="blast_flask" or state.get("impact")=="blast_on_hit")
+	if not zone and not hit: return
+	var serial:=int(state.get("family_cast",{}).get("serial",0))
+	if serial<=gain.after or runes.rank(host,"area_up",serial)!=gain.tier: return
+	var radius:=float(state.get("radius",0.0))
+	if radius<=0.0: return
+	var hud=get_node_or_null("Interface/CombatHUD")
+	if hud and hud.has_method("show_area_comparison"):
+		hud.show_area_comparison(info.target,radius*float(gain.ratio),radius)
+		_area_gains.erase(host)
+
 func play_skill_fx(info: Dictionary) -> void:
 	if has_elevated_surface():
 		info = info.duplicate()
 		info.surface_y = surface_height_px
 	var skill_id: String = String(info.get("skill_id", ""))
+	if not _area_gains.is_empty() and not ended and not boss_death:
+		_area_receipt(skill_id,info)
 	if skill_id == "sk_fire_oil" and info.event == "zone_start" and EXPANSION_FX.extend_oil(info.state):
 		return
 	# The combat state may already have moved to the next bounce. Freeze each leg
@@ -3896,6 +4009,9 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 		received = aether_recipes.intercept_damage(received, player.position, enemies, skill_action_context())
 	if quality_battle:
 		received = quality_battle.effects.incoming(received)
+	if world_events and received>0 and world_events.sampling_cold():
+		received*=0.5
+		_hero_receipt("冷滴减伤 50%",Color("9af8f1"),player.position)
 	if quality_battle and quality_battle.assay_ward>0 and received>0:
 		var ward:=minf(quality_battle.assay_ward,received)
 		quality_battle.assay_ward-=ward
@@ -3948,7 +4064,7 @@ func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null)
 		return true
 	if hp <= 0:
 		if is_instance_valid(boss) and boss.first_encounter and (source == boss.body or boss.manor != null):
-			first_boss_tip="避开麦种落点，从麦墙缺口穿过。" if knock_direction.is_zero_approx() else "看到地上亮起的扇面或鞭痕时，向侧面闪避。"
+			first_boss_tip=_manor_tip() if boss.manor else "地上扇面亮起时，向侧面闪避。"
 		player.show_death()
 		finish(false)
 	else:
@@ -4451,16 +4567,15 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 	var side := recoil or bool(entry.get("_qr_side",false))
 	if not recoil and not entry.get("_qr_settled",false):
 		damage = apply_skill_vulnerability(entry, damage)
+	var heat:=0
 	if not side and trial_battle and save.has_section_key("trial","starter"):
 		var charges_before:int=quality_battle.film_charges if quality_battle else 0
 		damage += trial_battle.react(self,entry,String(cast.get("skill_id","")))
 		if level_id==&"trade_road_02_boss" and entry.get("boss",false) and quality_battle and charges_before==quality_battle.film_charges:
-			var heat:=quality_battle.film_hit()
+			heat=quality_battle.film_hit()
 			if heat>0:
 				damage+=heat
-				_hero_receipt("焰镀 +%d"%heat,Color("ffbe78"),entry.body.position)
-				print("ROAD_HEAT ",heat)
-		if entry.get("boss",false) and is_instance_valid(boss) and boss.mist_hunt and boss.phase==boss.Phase.RECOVER and boss.shots.is_empty() and player.position.distance_to(boss.body.position)<=220.0:
+		if entry.get("boss",false) and is_instance_valid(boss) and boss.manor and boss.manor.exposed():
 			damage*=1.5
 			if not trial_battle.shown.has("opening"):
 				trial_battle.shown.opening=true
@@ -4482,6 +4597,13 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 	elif entry.has("ambient_batch"):
 		_sample_ambient_hit(entry, damage)
 	entry.hp -= dealt
+	if heat>0:
+		var prior:float=quality_battle.film_damage
+		quality_battle.record_heat(heat,damage,dealt)
+		var bonus:float=quality_battle.film_damage-prior
+		if bonus>0:
+			_hero_receipt("焰镀 +%s"%String.num(bonus,1).trim_suffix(".0"),Color("ffbe78"),entry.body.position)
+			print("ROAD_HEAT ",bonus)
 	if dealt>0.0 and is_instance_valid(_candidate_score):
 		_candidate_score.contact()
 	# Secondary effects can remove this enemy during the call below. The
@@ -4802,7 +4924,8 @@ func settle_run() -> bool:
 		return true
 	var before: Dictionary = profile_store.snapshot()
 	story_transaction_error = ""
-	if level_id==&"patrol_c02" and run_victory and not town_done(&"c02_cleared"):
+	var patrol_replay:=level_id==&"patrol_c02" and town_done(&"c02_cleared")
+	if level_id==&"patrol_c02" and run_victory and not patrol_replay:
 		var rescue:Dictionary=story_quest.execute_system_action({"kind":"enqueue_book","uid":"patrol_n03","id":"N03","boundary":"post"})
 		if rescue.status!=STORY_EXECUTOR.DONE or not story_quest.set_fact("c02_cleared"):
 			story_transaction_error="队长获救记录保存失败。"
@@ -4811,7 +4934,7 @@ func settle_run() -> bool:
 	if not story_post_frozen:
 		story_post_snapshot = story_quest.queue_snapshot("post")
 		story_post_frozen = true
-	if run_victory:
+	if run_victory and not patrol_replay:
 		story_quest.emit_event("level_clear", String(level_id))
 		if story_quest.has_failed_action():
 			story_transaction_error = str(story_quest.last_action_result.get("message", ""))
@@ -4833,6 +4956,7 @@ func settle_run() -> bool:
 		report.reached_boss=stage_is_boss
 		WORKSHOP_TALENTS.settle(profile_store,run_manager.run_id,report)
 	_record_expedition()
+	if quality_gathering and quality_gathering.first_trip: quality_gathering.keep_herb_progress()
 	save.set_value("village", "coins", int(save.get_value("village", "coins", 0)) + coins)
 	var checkpoint: Dictionary = save.get_value("quality_run", "active", {})
 	if checkpoint.get("run_id", "") == run_manager.run_id:
@@ -4965,15 +5089,14 @@ func _record_expedition() -> void:
 	save.set_value("trial","road_visited",true)
 	if stage_is_boss and (run_victory or hp<=0):
 		save.set_value("trial","road_retry",not run_victory)
-	var sites:Array=incoming_run.get("gathering",{}).get("sites",[]) if stage_is_boss else []
-	if (not stage_is_boss and quality_gathering and quality_gathering._road_sampled()) or QUALITY_GATHERING.stone_collected(sites):
+	if carrying_road_sample():
 		save.set_value("trial","road_sample",true)
 
 func _return_objective() -> String:
 	if not save.has_section_key("trial","starter"): return ""
 	if not town_done(&"V03") and (town_done(&"c01_cleared") or town_first_clear):
-		return " · 回村找东侧雾门旁的队长报告"
-	if level_id==&"patrol_c02":
+		return " · 回村找高台雾门旁的队长报告"
+	if level_id==&"patrol_c02" and not town_done(&"V05"):
 		return " · 回西北药屋门前找队长" if run_victory else " · 回村整备，再走巡逻小路找队长"
 	if _bundle_due(): return " · 回村找广场村民交药包"
 	if _water_due(): return " · 回村向广场村民报告水情"
@@ -4989,6 +5112,31 @@ func _return_objective() -> String:
 		return " · "+str(expedition_goal().title)
 	return ""
 
+func _manor_tip() -> String:
+	match boss.manor.hit_by:
+		"sweep": return "横杖打中了你。扇面亮起就往两侧闪。"
+		"seal": return "麦墙封住了路。看准缺口再穿过。"
+		"glean": return "踩中了麦种。圆圈亮起时继续走，别折返。"
+		"whip": return "监工的长鞭命中了你。横穿鞭痕躲开它。"
+		"claw","hoe": return "被稻草人近身了。绕到它背后，先清掉它。"
+	return "先清掉稻草人，能反伤庄园主。"
+
+func _save_manor_replay(next) -> bool:
+	if next.story_quest.has_failed_action() or next.profile_store.has_settled(run_manager.run_id): return false
+	if next.run_manager.run_id!=run_manager.run_id or not is_instance_valid(next.boss) or not next.boss.mist_hunt: return false
+	# The prepared scene re-reads the profile. A second launch may have since
+	# settled, abandoned, or replaced this expedition.
+	if not save_path.is_empty():
+		var current:Variant=next.save.get_value("quality_run","active",{})
+		if not current is Dictionary or current.get("run_id","")!=run_manager.run_id or next.save.get_value("entry","last_id","")!=run_manager.run_id: return false
+	if boss.first_encounter:
+		for key in ["mist_losses","last_boss_left","retry"]:
+			next.save.set_value("trial",key,save.get_value("trial",key))
+	next.save.set_value("quality_run","active",next.quality_checkpoint_record(next.capture_run()))
+	if not next.profile_store.save_profile(): return false
+	next._accept_story_effects()
+	return true
+
 func choose_road_retry(brew:String) -> void:
 	if not road_choice or not ended or not stage_active or story_leave_busy: return
 	var page=get_node_or_null("Interface/NovicePage")
@@ -5001,15 +5149,19 @@ func choose_road_retry(brew:String) -> void:
 		_finish_settlement(false)
 		if run_rewards_saved: leave_run(false)
 		return
-	var state:=ROAD_REMATCH.prepare(incoming_run,brew,max_health())
+	var manor:=level_id==&"greyford_01_boss"
+	if manor and brew not in ROAD_REMATCH.manor_options(self):
+		road_choice=true
+		return
+	var state:=ROAD_REMATCH.manor_replay(incoming_run,brew,max_health()) if manor else ROAD_REMATCH.prepare(incoming_run,brew,max_health())
 	var next=prepare_stage(level_id,state) if not state.is_empty() and not profile_store.has_settled(run_manager.run_id) else null
-	if next==null or not next._commit_prepared_story_profile():
+	if next==null or not (_save_manor_replay(next) if manor else next._commit_prepared_story_profile()):
 		if next: next.queue_free()
 		road_choice=true
 		page.tip.text="再战加载失败，仍可重试或结算回村。"
 		return
 	get_tree().paused=false
-	print("ROAD_REPLAY ",state.road_attempt," ",brew," run=",state.run_id," hp=",state.hp," boss=",next.boss.entry.hp," coins=",state.coins," mats=",next.run_manager.ledger.total())
+	print("MANOR_REPLAY " if manor else "ROAD_REPLAY ",state.manor_attempt if manor else state.road_attempt," ",brew," run=",state.run_id," hp=",state.hp," boss=",next.boss.entry.hp," coins=",state.coins," mats=",next.run_manager.ledger.total())
 	publish_stage(next)
 
 func _finish_combat_run(victory: bool) -> void:
@@ -5021,7 +5173,7 @@ func _finish_combat_run(victory: bool) -> void:
 	if not victory and is_instance_valid(boss) and boss.first_encounter and hp<=0:
 		save.set_value("trial","retry",true)
 		save.set_value("trial","mist_losses",int(save.get_value("trial","mist_losses",0))+1)
-		save.set_value("trial","last_boss_left",clampi(ceili(100.0*boss.entry.hp/boss.max_hp),1,100))
+		save.set_value("trial","last_boss_left",boss.health_percent())
 	town_first_clear = victory and level_id == &"greyford_01_boss" and town_done(&"V02")
 	ended = true
 	if is_instance_valid(level_feedback):
@@ -5041,12 +5193,16 @@ func _finish_combat_run(victory: bool) -> void:
 		brew.cancel_run()
 	if is_instance_valid(boss):
 		boss.stop_attacks()
-	if not victory and hp<=0 and level_id==&"trade_road_02_boss" and is_instance_valid(boss) and quality_battle and save.has_section_key("trial","starter") and not run_rewards_saved and not ROAD_REMATCH.entry(incoming_run).is_empty() and not $Interface.has_node("NovicePage"):
-		road_choice=true
-		var page=preload("res://scripts/novice_page.gd").new()
-		$Interface.add_child(page)
-		page.rematch(self,ROAD_REMATCH.entry(incoming_run))
-		return
+	if not victory and hp<=0 and is_instance_valid(boss) and quality_battle and save.has_section_key("trial","starter") and not run_rewards_saved and not $Interface.has_node("NovicePage"):
+		var manor:bool=level_id==&"greyford_01_boss" and boss.mist_hunt
+		var gate:=ROAD_REMATCH.entry(incoming_run,manor)
+		if (manor or level_id==&"trade_road_02_boss") and gate.get("run_id","")==run_manager.run_id and not gate.is_empty() and not profile_store.has_settled(run_manager.run_id):
+			road_choice=true
+			var page=preload("res://scripts/novice_page.gd").new()
+			$Interface.add_child(page)
+			if manor: page.manor_rematch(self,gate)
+			else: page.rematch(self,gate)
+			return
 	_finish_settlement(victory)
 
 func _finish_settlement(victory:bool) -> void:
@@ -5074,16 +5230,22 @@ func _finish_settlement(victory:bool) -> void:
 			lines.append("%s ×%d" % [MATERIALS.name_of(id), count])
 	var material_kinds := lines.size() - 1
 	if saved and _reclaim_note()!="": lines.insert(0,_reclaim_note())
+	var report_water:=saved and _water_due() and "水情" in _return_objective()
+	if report_water: lines.insert(0,"水样已带回 · 去广场告诉村民")
 	if quality_battle:
-		lines.append_array(quality_battle.report_lines())
+		lines.append_array(_reaction_report())
 	var summary := $Interface/RunSettlement/Panel/Summary
 	summary.get_node("Title").text = ("巡逻小路已打通" if level_id==&"patrol_c02" else "%s已击败" % boss.display_name) if victory else "试炼结束"
+	if level_id==&"patrol_c02" and town_done(&"V05"):
+		summary.get_node("Title").text="巡防完成" if victory else "巡防结束"
 	summary.get_node("Materials").text = "\n".join(lines)
 	summary.get_node("Status").text = "已结算 %d 金币" % coins if saved else _story_failure_text("保存失败，本局收益已保留。")
-	if saved and quality_battle and save.get_value("trial","seal",false) and not quality_battle.planned.is_empty() and level_id in [&"greyford_01",&"greyford_01_boss"]:
-		summary.get_node("Status").text+="  ·  封签抵挡 %.1f"%clampf(18.0+(16.0 if quality_battle.spring=="clear" else 0.0)-quality_battle.seal,0,18)
+	if saved and quality_gathering and quality_gathering.first_trip:
+		var samples:=preload("res://scripts/trial_battle.gd").herb_count(save)
+		summary.get_node("Title").text="采药手记 · %d / 3"%samples
+		summary.get_node("Status").text+="\n再去格雷弗德外围 · "+preload("res://scripts/trial_battle.gd").missing_herbs(save)
 	if saved and level_id == &"greyford_01_boss" and not town_done(&"c01_cleared") and is_instance_valid(boss):
-		summary.get_node("Title").text = "庄园主还剩 %d%% 生命" % ceili(100.0 * boss.entry.hp / boss.max_hp)
+		summary.get_node("Title").text = "庄园主还剩 %s 生命" % boss.health_label()
 		var plan:="空手出门按 %s，可直接选两招。门前能封存回春露。"%BINDINGS.label("alchemy")
 		if boss.entry.hp<=boss.max_hp*0.1:
 			plan="只差一点！再战前封存回春露，受伤时自动喝。"
@@ -5091,16 +5253,24 @@ func _finish_settlement(victory:bool) -> void:
 			plan="已淬火反击 %d 次。再试试魂针配迷雾，边打边回血。"%boss.counters if "sk_soul_needle" not in quality_battle.active else "已淬火反击 %d 次。门前还能封存回春露。"%boss.counters
 		elif "sk_soul_needle" not in quality_battle.active:
 			plan="再出门按 %s 选魂针＋迷雾，触发凝露回血。"%BINDINGS.label("alchemy")
-		if int(save.get_value("trial","mist_losses",0))>=2 and quality_battle.gate_brew!="ward":
+		if quality_battle.active.size()==5:
+			plan="五槽共鸣能让租粮反噬。满血到门前，还能封存回春露。"
+		elif int(save.get_value("trial","mist_losses",0))>=2 and quality_battle.gate_brew!="ward" and preload("res://scripts/trial_battle.gd").can_react(quality_battle.active):
 			plan="再战可在门前选凝甲露，双药反应能抵挡伤害。"
 		summary.get_node("Status").text += "\n"+first_boss_tip+"\n"+plan
 		print("FIRST_BOSS_RETRY ",first_boss_tip," ",plan)
 	if saved and level_id==&"trade_road_02_boss" and hp<=0:
 		summary.get_node("Status").text+="\n再战捷径 · 新石样 + 一处事件开门，石粉护膜减免 35% 首领伤害。"
-	if saved:
+	if saved and not report_water:
 		summary.get_node("Status").text += _return_objective()
 	ENTRY_RESULTS.close_run(summary, level_id, material_kinds)
 	$Interface/RunSettlement.show()
+
+func _reaction_report() -> PackedStringArray:
+	var report:=quality_battle.report_lines() if quality_battle else PackedStringArray()
+	if is_instance_valid(boss) and boss.manor and boss.manor.rent_turned>0:
+		report.insert(0,"染绿 %d 份租粮 · 反噬 %d 伤害"%[boss.manor.rent_turned,roundi(boss.manor.returned_damage)])
+	return report
 
 func victory_summary_open() -> bool:
 	return is_instance_valid(battle_summary) and battle_summary.visible
@@ -5143,7 +5313,7 @@ func request_victory_return() -> void:
 	var follow_up:=_return_objective()
 	if _reclaim_note()!="": follow_up=" · "+_reclaim_note()+follow_up
 	battle_summary.present({"boss_name":boss.display_name, "kills":rows, "total_kills":kills,
-		"reactions":quality_battle.report_lines() if quality_battle else PackedStringArray(),
+		"reactions":_reaction_report(),
 		"boss_seconds":boss_fight_seconds, "materials":materials, "total_materials":ledger.total(),
 		"status":("已结算 %d 金币" % coins)+follow_up if run_rewards_saved else _story_failure_text("保存失败，本局收益已保留。")})
 	ENTRY_RESULTS.victory(battle_summary, level_id)

@@ -55,3 +55,42 @@ static func well(root:Node3D):
 	# Dark, recessed water only. No saturated canopy, no emission.
 	box(st,Vector3(0,.046,0),Vector3(.36,.025,.36),Color("#586e67"))
 	add(root,st,"WellHeadWindlassAndBucket")
+	water_delivery(root)
+
+# One batched mesh in the well's normal occlusion group. The well stays open.
+# Only the suspect *spring* water is tied shut. Green ribbon = safe well water.
+static func water_delivery(root:Node3D):
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var brass:=Color("d5a054")
+	var iron:=Color("41373b")
+	for sign_x in [-1.,1.]:
+		var center:=Vector3(sign_x*.333,0.052,.236)
+		var sealed:bool=sign_x<0
+		var size:=1.07 if sealed else .92
+		for i in 8:
+			var angle:=TAU*i/8.0
+			var radial:=Vector3(sin(angle),0,cos(angle))*size
+			box(st,center+radial*.115+Vector3.UP*.123,Vector3(.103,.24,.027)*size,Color("b0794a") if i%2 else Color("855132"),angle,Vector3.UP)
+			for y in [.058,.207]:
+				box(st,center+radial*.13+Vector3.UP*y,Vector3(.11,.026,.016)*size,brass if y>.1 else iron,angle,Vector3.UP)
+		if sealed:
+			box(st,center+Vector3.UP*.258,Vector3(.232,.024,.232),Color("bf875b"))
+			box(st,center+Vector3(.0,.20,.151),Vector3(.084,.183,.014),Color("aa372a"))
+			for turn in [-.7,.7]:
+				box(st,center+Vector3(0,.281,.0),Vector3(.29,.013,.052),Color("a53028"),turn,Vector3.UP)
+			box(st,center+Vector3(.0,.186,.16),Vector3(.054,.054,.012),Color("ffe5aa"),PI*.25)
+		else:
+			box(st,center+Vector3.UP*.202,Vector3(.175,.01,.175),Color("4ac7c3"))
+			box(st,center+Vector3(.018,.213,.028),Vector3(.073,.01,.023),Color("cafff0"))
+			for side in [-.09,.09]: box(st,center+Vector3(side,.272,0),Vector3(.013,.15,.013),iron)
+			box(st,center+Vector3.UP*.344,Vector3(.191,.025,.02),brass)
+	# A woven drop on the well beam is readable from the square.
+	var banner:=Vector3(.26,.67,.065)
+	box(st,banner,Vector3(.22,.39,.031),Color("136157"))
+	for y in [-.171,.17]: box(st,banner+Vector3(0,y,.018),Vector3(.219,.025,.016),brass)
+	for row in 6:
+		var span:float=[.032,.068,.10,.127,.12,.068][row]
+		box(st,banner+Vector3(0,.104-row*.036,.024),Vector3(span,.036,.01),Color("b8fcec"))
+	add(root,st,"WaterDelivery")
+	root.get_node("WaterDelivery").hide()

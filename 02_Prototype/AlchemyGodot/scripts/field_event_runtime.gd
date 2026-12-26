@@ -29,6 +29,7 @@ var result_hide_at_ms := 0
 var campaign_stream := false
 var start_chunk_loaded := false
 var charging := false
+var wait_for_exit := false
 var progress_s := 0.0
 var unloaded_frame := -1
 var damage_reset_at := Vector2.ZERO
@@ -136,14 +137,26 @@ func set_damage_reset_strength(value: float) -> void:
 	damage_reset_strength = value
 	ink.queue_redraw()
 
+# A timed sampling route may cross this optional cauldron. Do not silently
+# spend ingredients while the player is standing still for a different action.
+func _sampling() -> bool:
+	if not campaign_stream or not field.world_events: return false
+	var ev=field.world_events
+	return ev.state==ev.State.ACTIVE and (ev.kind==ev.C.Kind.INTERACT or not ev.interaction.is_empty())
+
 func tick_charge(delta: float, hp_lost: bool) -> void:
 	if campaign_stream and start_chunk_loaded != field.chunks.has(Vector2i.ZERO):
 		sync()
 	quick_ink.queue_redraw()
 	if Engine.get_physics_frames() == unloaded_frame or not points.has(QUICK_POINT):
 		return
-	if hp_lost or field.player.position.distance_to(points[QUICK_POINT]) > RADIUS:
-		reset_charge("hp_loss" if hp_lost else "left_circle")
+	if field.player.position.distance_to(points[QUICK_POINT]) > RADIUS:
+		wait_for_exit=false
+		reset_charge("left_circle")
+		return
+	if _sampling(): wait_for_exit=true
+	if wait_for_exit or hp_lost:
+		reset_charge("sampling" if wait_for_exit else "hp_loss")
 		return
 	if not field.quick_alchemy.receipt.is_empty() or field.quick_alchemy.missing() > 0:
 		return
@@ -178,6 +191,9 @@ func draw_quick_point() -> void:
 	var art: Texture2D = QUICK_ART[quick.receipt.grade] if ready_to_show else CAULDRON
 	var target := Rect2(at + Vector2(-36, -74), Vector2(72, 72))
 	var nearby: bool = field.player.position.distance_squared_to(point) <= (RADIUS * 2.0) ** 2
+	var idle: bool = quick.receipt.is_empty() and quick.draft.is_empty()
+	var inspect := target.has_point(quick_ink.get_local_mouse_position())
+	var deferred:=idle and (wait_for_exit or _sampling())
 	var label := "快速炼金"
 	var details: Array[String] = []
 	if ready_to_show:
@@ -195,12 +211,15 @@ func draw_quick_point() -> void:
 		label = "揭晓中…"
 	elif not quick.draft.is_empty():
 		label = "抽签已锁定 · 等待保存"
+	elif deferred:
+		details.append("先离开再走近" if wait_for_exit and not _sampling() else "先完成眼前的调查")
 	else:
 		var total := quick.material_count()
 		var missing := QUICK.MIN_MATERIALS - total
 		if missing > 0:
 			details.append("还缺 %d 份本局素材" % missing)
-		if nearby:
+		if nearby or inspect:
+			if missing<=0: label+=" · 圈内停留 1.5 秒自动炼制"
 			if total == QUICK.MIN_MATERIALS:
 				details.append("扣除 %d 份本局素材" % total)
 			elif total > QUICK.MIN_MATERIALS:
@@ -224,9 +243,7 @@ func draw_quick_point() -> void:
 	if (reserved.has_point(at) or top.has_point(at)) and not nearby:
 		return
 	quick_ink.draw_texture_rect(art, target, false)
-	var inspect := target.has_point(quick_ink.get_local_mouse_position())
-	var idle: bool = quick.receipt.is_empty() and quick.draft.is_empty()
-	if idle and not nearby and not inspect:
+	if idle and not inspect and (not nearby or deferred):
 		return
 	if inspect and idle:
 		LIGHT.diamond(quick_ink, target.get_center() - Vector2(0,28), 6.0, Color("#ffdc84"))
@@ -237,6 +254,10 @@ func draw_quick_point() -> void:
 		width = maxf(width, ceilf(font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x) + 24.0)
 	width = minf(width, screen.size.x)
 	var block := Rect2(at - Vector2(width * 0.5, 1), Vector2(width, details.size() * 21 + 14))
+	var hero:Vector2=field.hd_view.screen_at(field.player.position) if is_instance_valid(field.hd_view) else ink.get_global_transform_with_canvas()*field.player.position
+	if block.intersects(Rect2(hero-Vector2(78,122),Vector2(156,178))):
+		block.position.y=hero.y-128.0-block.size.y
+		if block.position.y<screen.position.y: block.position.y=hero.y+64.0
 	block.position = block.position.clamp(screen.position, screen.end - block.size)
 	if block.intersects(reserved):
 		block.position.x = maxf(screen.position.x, reserved.position.x - width - 4)

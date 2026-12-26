@@ -71,6 +71,11 @@ func _clear():
 
 func hint(id: String, title: String, body: String, duration: float = 5.0):
 	_sync_scene()
+	# The boss bar already shows the cast and its counter. Keep the full
+	# explanation on H without covering the first wind-up or the player's feet.
+	if id=="outskirts_arena":
+		last=[id,title,body,duration]
+		return
 	if notes.has_section_key("shown",id) or active == id:
 		return
 	for item in pending:
@@ -85,6 +90,7 @@ func _show_note(item: Array):
 	notes.save(PATH)
 	var art:=preload("res://scripts/hd2d/alchemy_art.gd")
 	if active in ["walk","context"]: badge.texture=art.instrument("book")
+	elif active in ["outskirts_gate","outskirts_linger"]: badge.texture=preload("res://art/ui/wilds_atlas/boss_gate.png")
 	elif active.begins_with("outskirts"): badge.texture=art.instrument("star")
 	else: badge.texture=preload("res://art/hd2d/ui/cauldron.png")
 	heading.text = item[1]
@@ -95,12 +101,12 @@ func _show_note(item: Array):
 	track.size = Vector2(550,3)
 	card.show()
 	card.modulate.a = 0
-	card.position.y = 14
+	card.position.y = 95 if active=="outskirts_arena" else 14
 	badge.scale = Vector2.ONE * 0.65
 	held = false
 	playing = create_tween().set_parallel()
 	playing.tween_property(card,"modulate:a",1.0,0.2)
-	playing.tween_property(card,"position:y",22.0 if not get_tree().current_scene.combat else 83.0,0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	playing.tween_property(card,"position:y",106.0 if active=="outskirts_arena" else (22.0 if not get_tree().current_scene.combat else 83.0),0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	playing.tween_property(badge,"scale",Vector2.ONE,0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	playing.tween_property(track,"size:x",0.0,item[3])
 	playing.chain().tween_property(card,"modulate:a",0.0,0.23)
@@ -164,10 +170,10 @@ func _process(delta):
 		if not field.save.has_section_key("trial","spring"):
 			hint("spring_arrival","找一找冒黑泡的泉水","看左侧方位找到雾泉，靠近按 %s 查验。按 %s 查看手记。"%[Keys.label("interact"),Keys.label("journal")],7)
 		else: hint("after_errand","这次跟着异变走","按 %s 看地图，完成不同区域的事件，寻找首领门。"%Keys.label("world_map"),7)
-	if field.combat and field.stage_active and field.level_id==&"patrol_c02":
+	if field.combat and field.stage_active and field.level_id==&"patrol_c02" and not field.town_done(&"c02_cleared"):
 		hint("patrol","沿巡逻小路找人","沿路前行。哨点出现后跟随方位，靠近按 %s。手记 [%s] 随时可查。"%[Keys.label("interact"),Keys.label("journal")],6)
 	if field.combat and field.stage_active and field.level_id==&"trade_road_02" and field.save.has_section_key("trial","starter") and not field.save.get_value("trial","road_visited",false):
-		hint("road_arrive","旧商路与受灾村庄 · 初探","取石样后完成两处事件找首领，也可先回村。按 %s 查看手记。"%Keys.label("journal"),7)
+		hint("road_arrive","旧商路与受灾村庄 · 初探","取石样，在两个区域各完成一次事件。也可先回村。按 %s 查看手记。"%Keys.label("journal"),7)
 	if field.combat and field.stage_active and String(field.level_id) in ["manor_03","pilgrimage_04","capital_05"] and field.save.has_section_key("trial","starter"):
 		hint("route_"+String(field.level_id),field.level_catalog.find_level(field.level_id).display_name,"按 %s 找不同区域的事件，第 2–5 次完成时开门。按 %s 查进度。"%[Keys.label("world_map"),Keys.label("journal")],7)
 	if not field.combat:

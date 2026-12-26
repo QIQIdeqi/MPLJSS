@@ -90,11 +90,13 @@ func _initialize():
 				expect(e.tried_sites.has(key),"committed")
 				if e.assay.action in ["trace","burn"]:
 					expect(e.done==[false,true,false],"farthest target only")
+					expect(e.assay.get("resolved_target")==1,"store the exact root even when another point is later completed")
 					expect(e.armed[1]==(key=="silk"),"burnt sector stays dormant")
 				if e.assay.action=="thin":
 					expect(e.pressure_budget["sector" if key=="silk" else "first_wave"]==(2 if key=="silk" else 6),"reduced pressure")
 				expect(e.channel_seconds()==(1.0 if e.assay.action=="haste" else 3.0),"channel length")
 				if key=="seep":
+					expect(("冷封 1 处" in e.objective()) if slot==0 else ("每处 1 秒" in e.objective()),"choice visible during investigation")
 					expect(not e.gathers_orbs(),"no orb pull when idle")
 					e.interaction={"index":0}
 					expect(e.gathers_orbs(),"sample channel draws nearby orbs")
@@ -124,6 +126,25 @@ func _initialize():
 	Motion.advance_magnet(drop,Vector2.ZERO,0.05,func(_a,_b):return true,232)
 	expect(orb.position.x<200 and orb.position.x>0,"real orb moves over time")
 	orb.free()
+	var live=preload("res://scripts/expedition_rebuild/events_v5.gd").new()
+	live.field=stage
+	live.kind=C.Kind.INTERACT
+	live.state=Runtime.State.ACTIVE
+	live.center=Vector2(60,0)
+	live.targets.assign([Vector2(90,20),Vector2(600,20),Vector2(280,20)])
+	live.done.assign([false,true,false])
+	live.assay={"site":"seep","action":"trace","resolved_target":1}
+	expect(live.active_objective_markers().size()==2 and live.navigation_target()==live.targets[0],"only two live markers for frost")
+	live.done[0]=true
+	expect(live.navigation_target()==live.targets[2],"next target after first check")
+	live.done.fill(true)
+	live._on_probes_complete()
+	expect(live.navigation_target()==live.center and live.active_objective_markers().size()==1,"return to one central marker")
+	expect("停步" in live.field_step(Vector2(-120,0),"E").text,"teach stop before arrival")
+	expect("1 秒" in live.field_step(live.center,"E").text and not live.field_step(live.center,"E").has("offset"),"filing is one second for either root and never points to zero steps")
+	live.assay={"site":"seep","action":"haste"}
+	expect("1 秒" in live.field_step(live.center,"E").text,"hot filing time follows actual duration")
+	live.field=null
 	stage.free()
 	print("ASSAY212 checks=",count," failures=",failures)
 	quit(int(failures>0))
