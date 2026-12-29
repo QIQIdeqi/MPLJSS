@@ -5,7 +5,8 @@ const VOX := preload("res://scripts/hd2d/voxel.gd")
 # [role, centre of the lintel, width]. Houses use their actual off-centre
 # door posts, not the roof centre or the centre of the collision polygon.
 const LINTELS := {
-	"apothecary": ["elixir", Vector3(.15, 1.073, .271), .652],
+	# Bolt to the two gable fascias, above the captain's close-up.
+	"apothecary": ["elixir", Vector3(.15, 1.405, .246), .605],
 	"granary": ["wheat", Vector3(-.54, 1.147, 1.183), .581],
 	"smithy": ["anvil", Vector3(.39, .976, .537), .571],
 	"mill": ["wheel", Vector3(-.351, .824, .077), .387],

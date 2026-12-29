@@ -23,6 +23,7 @@ func run() -> void:
 	var v=current_scene
 	if v==menu:check(false,"actual menu enters village");quit(1);return
 	if v.has_node("StoryQueueOverlay"):
+		audit_opening_clearance(v.get_node("StoryQueueOverlay")._stage, v.village_view.world_view)
 		v.get_node("StoryQueueOverlay/Skip").pressed.emit()
 		for i in 120:
 			await process_frame
@@ -131,6 +132,31 @@ func run() -> void:
 			check(absf(op-expected)<.001 and rotor.material_override.shader==preload("res://shaders/hd2d/voxel.gdshader"),"near wheel reveals shell only; normal distant shell restores "+str(p))
 	print("GREYFORD_R5 "+str(check_count-failures)+"/"+str(check_count))
 	quit(int(failures>0))
+
+
+func audit_opening_clearance(stage: Node3D, rig: Node3D) -> void:
+	# Measure the *projected* gap. The captain leans and the camera moves
+	# past the projecting bracket, even though the actor is outside the door.
+	var sign := rig.cottage_art.exterior.get_node("LintelCrest") as MeshInstance3D
+	var camera := rig.camera as Camera3D
+	var captain := stage.people["c"] as Sprite3D
+	var shape := sign.get_aabb()
+	var least := INF
+	var frames := 0
+	for tick in range(116, 600):
+		if tick >= 325 and tick < 565:
+			continue
+		stage.show_frame(tick * .1)
+		var bottom := -INF
+		for i in 8:
+			var point := sign.to_global(shape.get_endpoint(i))
+			bottom = maxf(bottom, camera.unproject_position(point).y)
+		for side in [-.20, .20]:
+			var hat := captain.to_global(Vector3(side, captain.pixel_size * stage.HERO.STANDING_HEIGHT, 0))
+			least = minf(least, camera.unproject_position(hat).y - bottom)
+		frames += 1
+	var gap := least / camera.get_viewport().get_visible_rect().size.y
+	check(frames == 244 and gap > .012, "Full approach and close-up clear the captain's hat in %d exterior poses (%.2f%%)" % [frames, gap * 100.])
 
 
 func audit_road_and_houses(rig: Node3D, full: Node3D, firs: MultiMeshInstance3D) -> void:

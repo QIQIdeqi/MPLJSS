@@ -207,14 +207,16 @@ func _seat_pier() -> void:
 		if name_in_hut == "Landing":
 			# The solid voxel boards run from -42 to +43 two-centimetre cells.
 			rect.position.y += .01
-		_recess(meadow, rect, size.y*.5 - .012, frame)
+		# The board vertices and bank cut traverse different float transforms.
+		# Leave one weld tolerance for rounding and close the exposed earth.
+		_recess(meadow, rect.grow(PAVING.WELD), size.y*.5 - .012, frame, true)
 	# Keep the bank's underlying mesh in sync with the rendered cut.
 	for shape: CollisionShape3D in meadow.find_children("*", "CollisionShape3D", true, false):
 		if shape.shape is ConcavePolygonShape3D:
 			shape.shape = meadow.mesh.create_trimesh_shape()
 
 
-func _recess(mesh: MeshInstance3D, room: Rect2, ceiling: float, frame: Transform3D) -> void:
+func _recess(mesh: MeshInstance3D, room: Rect2, ceiling: float, frame: Transform3D, seal := false) -> void:
 	# get_faces() rounds to 0.1 mm. Keep exact shared render vertices at joints.
 	var arrays := mesh.mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -248,9 +250,20 @@ func _recess(mesh: MeshInstance3D, room: Rect2, ceiling: float, frame: Transform
 		# Only the meadow continues underneath. Lowering the courtyard
 		# as well would recreate a pair of coplanar surfaces inside.
 		if inside.size() >= 3 and not mesh.has_meta("paving_cells"):
+			var original := inside.duplicate()
 			for j in inside.size():
 				inside[j].y = minf(inside[j].y, frame.origin.y+ceiling)
 			_emit_room_poly(tool, inside)
+			if seal:
+				var rim := inverse * original
+				for j in inside.size():
+					if inside[j-1] == original[j-1] and inside[j] == original[j]:
+						continue
+					for edge: Vector3 in edges:
+						var axis := int(edge.x)
+						if absf(rim[j-1][axis]-edge.y) < PAVING.WELD and absf(rim[j][axis]-edge.y) < PAVING.WELD:
+							_emit_room_poly(tool, PackedVector3Array([original[j-1], original[j], inside[j], inside[j-1]]))
+							break
 	mesh.mesh = tool.commit()
 
 
