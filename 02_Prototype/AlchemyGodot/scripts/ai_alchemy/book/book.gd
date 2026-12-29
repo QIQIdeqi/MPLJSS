@@ -17,12 +17,12 @@ const NAV := preload("res://scripts/ai_alchemy/combat/route.gd")
 const EXAMPLES := preload("res://scripts/ai_alchemy/book/samples.gd").PAGES
 const HISTORY := 5
 var archive := ARCHIVE.new()
-var link := LINK.new()
-var modifiers := MODIFIERS.new()
+var link: LINK
+var modifiers: MODIFIERS
 var _preferences: Button
 var extra := {}
-var library := LIB.new()
-var wish := TextEdit.new()
+var library: LIB
+var wish: TextEdit
 var shape: OptionButton
 var trigger: OptionButton
 var effect: OptionButton
@@ -39,8 +39,8 @@ var _selected := -1
 var candidates: Array = []
 var current := {}
 var _pending_leave := false
-var _preview := PREVIEW.new()
-var _icon := TextureRect.new()
+var _preview: PREVIEW
+var _icon: TextureRect
 var _status: Label
 var _service_label: Label
 var _counter: Label
@@ -76,7 +76,20 @@ func setup(state: Dictionary, menu_save_path: String) -> void:
 	_initial = state
 	_save_path = menu_save_path
 
+# The offline fixture supplies its transport before entering the tree.
+func _init() -> void:
+	if not preload("res://scripts/ai_alchemy/access.gd").allowed(Engine.get_main_loop() as SceneTree):
+		return
+	link = LINK.new()
+	modifiers = MODIFIERS.new()
+	library = LIB.new()
+	wish = TextEdit.new()
+	_preview = PREVIEW.new()
+	_icon = TextureRect.new()
+
 func _ready() -> void:
+	if preload("res://scripts/ai_alchemy/access.gd").block_scene(self):
+		return
 	archive.open()
 	theme = F.theme()
 	add_child(link)

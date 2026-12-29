@@ -55,7 +55,8 @@ func _ready() -> void:
 	$Actions/Quit.pressed.connect(get_tree().quit)
 	refresh_continue()
 	preload("res://scripts/hd2d/title.gd").new().install(self, $Actions)
-	preload("res://scripts/ai_alchemy/book/modes.gd").new().install(self, $Actions)
+	if preload("res://scripts/ai_alchemy/access.gd").allowed(get_tree()):
+		preload("res://scripts/ai_alchemy/book/modes.gd").new().install(self, $Actions)
 	$Actions/Start.grab_focus()
 	var music := AudioStreamPlayer.new()
 	music.bus = &"Music"
