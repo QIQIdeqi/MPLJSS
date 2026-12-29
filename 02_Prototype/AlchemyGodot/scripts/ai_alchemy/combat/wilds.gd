@@ -23,6 +23,8 @@ func setup_combat_skills(_loadout: Variant) -> void:
 	super.setup_combat_skills([])
 
 func _ready() -> void:
+	if preload("res://scripts/ai_alchemy/access.gd").block_scene(self):
+		return
 	from_village_selection = false
 	save_path = "user://ai_alchemy_v1/sandbox.cfg"
 	_gate_loadout = []

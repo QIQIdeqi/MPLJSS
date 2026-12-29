@@ -64,6 +64,8 @@ func _remember(ai: bool) -> bool:
 	return f.get_error() == OK
 
 func open_book() -> void:
+	if not preload("res://scripts/ai_alchemy/access.gd").allowed(get_tree()):
+		return
 	if _opening or is_instance_valid(book) or not actions.is_visible_in_tree() or menu._entering_village or menu._menu_loading or GameSettings.panel_open():
 		return
 	_opening = true

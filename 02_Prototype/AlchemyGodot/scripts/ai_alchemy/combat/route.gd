@@ -4,6 +4,8 @@ const TRIAL := "res://scenes/ai_alchemy/trial.tscn"
 const OUTDOORS := "res://scenes/ai_alchemy/wilds.tscn"
 
 static func start(tree: SceneTree, specs: Array, book: Dictionary, trial: bool, field_seed := 0) -> bool:
+	if not preload("res://scripts/ai_alchemy/access.gd").allowed(tree):
+		return false
 	var packed := load(TRIAL if trial else OUTDOORS) as PackedScene
 	if not packed:
 		return false

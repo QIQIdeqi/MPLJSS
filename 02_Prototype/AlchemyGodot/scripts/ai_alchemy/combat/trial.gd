@@ -16,6 +16,8 @@ func prepare_ink(specs: Array, state: Dictionary) -> bool:
 	return true
 
 func _ready() -> void:
+	if preload("res://scripts/ai_alchemy/access.gd").block_scene(self):
+		return
 	save_path = ""
 	super._ready()
 	if not startup_complete or ink_specs.is_empty():
