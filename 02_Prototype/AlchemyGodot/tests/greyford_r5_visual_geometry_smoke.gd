@@ -22,6 +22,16 @@ func run() -> void:
 		await process_frame
 	var v=current_scene
 	if v==menu:check(false,"actual menu enters village");quit(1);return
+	if v.has_node("StoryQueueOverlay"):
+		v.get_node("StoryQueueOverlay/Skip").pressed.emit()
+		for i in 120:
+			await process_frame
+			if not v.has_node("StoryQueueOverlay"):
+				break
+	if v.has_node("StoryQueueOverlay") or v.player.locked or not v.stage_active:
+		push_error("The live opening did not return control to the player")
+		quit(1)
+		return
 	var rig=v.village_view.world_view
 	for n in 12:await physics_frame
 	var full=rig.scenery.full_layout
@@ -33,6 +43,7 @@ func run() -> void:
 	check(scenic.get_child_count()==0 and not scenic.has_meta("high_gate_floor") and not scenic.has_meta("ground_outline_xz"),"scenic terrain has no collision or walking/grass registration")
 	check(v.get_node("WalkBoundaries/V2Collision").get_child_count()==215,"unchanged 215 real gameplay collision shapes")
 	var firs:=rig.get_node("AlpineRange/DistantFirs") as MultiMeshInstance3D
+	audit_road_and_houses(rig, full, firs)
 	var relocated:PackedVector3Array=firs.get_meta("greyford_forecourt_firs",PackedVector3Array())
 	var outside:=not relocated.is_empty()
 	for at in relocated:
@@ -120,3 +131,97 @@ func run() -> void:
 			check(absf(op-expected)<.001 and rotor.material_override.shader==preload("res://shaders/hd2d/voxel.gdshader"),"near wheel reveals shell only; normal distant shell restores "+str(p))
 	print("GREYFORD_R5 "+str(check_count-failures)+"/"+str(check_count))
 	quit(int(failures>0))
+
+
+func audit_road_and_houses(rig: Node3D, full: Node3D, firs: MultiMeshInstance3D) -> void:
+	var approach: Dictionary = full.layout.roads.filter(func(r): return r.id == "WestPilgrimWay")[0]
+	var line: PackedVector2Array = full.ground_outline(full.points(approach.points))
+	var smallest := INF
+	var count := 0
+	for row: Dictionary in full.layout.props:
+		if str(row.model).get_file() not in ["pine_b","pine_c","oak","oak_b","apple","goldleaf","apricot"]:
+			continue
+		count += 1
+		var center := Vector2(row.at[0], row.at[2])
+		for i in range(1, line.size()):
+			var edge := Geometry2D.get_closest_point_to_segment(center, line[i-1], line[i])
+			var radius := maxf(row.foot[0], row.foot[1]) * .5 * float(row.get("scale",1.))
+			smallest = minf(smallest, center.distance_to(edge) - radius - float(approach.width)*.5)
+	check(count == 83 and smallest > .15, "All 83 trees retained, nearest trunk outside the entry road by %.3f m" % smallest)
+	if DisplayServer.get_name() != "headless":
+		var west := 0
+		var clear := true
+		for i in firs.multimesh.instance_count:
+			var point := firs.multimesh.get_instance_transform(i).origin
+			if point.x < 0 and point.z >= -8.2:
+				west += 1
+				clear = clear and point.x < -20.39
+		check(west == 44 and clear, "All 44 actual west-side fir transforms clear the screen approach")
+	var labels := PackedStringArray()
+	for plate: Label3D in rig.find_children("*","Label3D",true,false):
+		if plate.text in ["药房","工房","魔法书","雾门","磨坊","训练场","观景台"]:
+			labels.append(plate.text)
+	check(labels.is_empty(), "No building or destination titles in the 3D world " + str(labels))
+	var crests := rig.find_children("LintelCrest","MeshInstance3D",true,false)
+	var styles := {}
+	var mounted := 0
+	var fade_count := 0
+	for crest: MeshInstance3D in crests:
+		var id: String = crest.get_meta("crest")
+		styles[id] = true
+		if crest.mesh.has_meta("solid_cells") and crest.mesh.has_meta("lintel_pin") \
+				and crest.mesh.has_meta("emblem_face") and crest.get_aabb().size.z > .12 \
+				and crest.find_children("*","CollisionObject3D",true,false).is_empty():
+			mounted += 1
+		if id == "elixir":
+			var exterior = rig.cottage_art.exterior
+			exterior.set_opacity(.25)
+			var mat := crest.material_override as ShaderMaterial
+			if mat.shader == preload("res://shaders/hd2d/voxel_fade.gdshader") \
+					and is_equal_approx(mat.get_shader_parameter("card_opacity"), .25):
+				fade_count += 1
+			exterior.set_opacity(1.)
+			continue
+		for group in rig.scenery.projected_scenery.mesh_groups:
+			var fade = group.group_fade
+			if not fade._pieces.has(crest):
+				continue
+			var was_clear := is_equal_approx(fade.coverage, 1.)
+			fade.update(true, 0., true)
+			var mat := crest.material_override as ShaderMaterial
+			if mat.shader == preload("res://shaders/hd2d/voxel_fade.gdshader") \
+					and is_equal_approx(mat.get_shader_parameter("card_opacity"),fade.occluded_coverage):
+				fade_count += 1
+			fade.update(not was_clear, 0., true)
+			break
+	check(crests.size() == 31 and styles.size() == 9 and mounted == 31, "31 deep solid crests, 9 trades, no new input targets")
+	check(fade_count == 31, "%d/31 crests fade with the whole building" % fade_count)
+	var lanes := 0
+	var stairs := 0
+	var errors := 0
+	for tile in full.get_children():
+		if not tile.has_meta("high_gate_floor"):
+			continue
+		var stepped := tile.has_meta("tread_cells")
+		if stepped:
+			stairs += 1
+		elif tile.has_meta("paving_cells"):
+			lanes += 1
+		else:
+			continue
+		var vertices: PackedVector3Array = tile.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for i in range(0,vertices.size(),3):
+			var normal := (vertices[i+2]-vertices[i]).cross(vertices[i+1]-vertices[i])
+			if stepped and absf(normal.y) < .0000001:
+				continue
+			if normal.y < 0.0:
+				errors += 1
+			for j in range(i, i+3):
+				var lift: float = vertices[j].y - full.height_at(vertices[j].z)
+				if lift < (.038 if stepped else .0309) or lift > (.102 if stepped else .0311):
+					errors += 1
+	check(lanes == 22 and stairs == 4 and errors == 0, "22 graded surfaces, 4 flights and no folded or buried top faces (%d errors)" % errors)
+	var grass = rig.scenery.grass_surface
+	check(grass.dry_surface_at(Vector2(-13.1364,-2.0747)) == &"stone" \
+			and grass.dry_surface_at(Vector2(-14.9878,9.8529)) == &"dirt", "Approach and courtyard follow the paving material")
+	check(not is_finite(grass.puddle_ground_height(Vector2(-16.253,3.652))), "No floating puddle through entry stairs")

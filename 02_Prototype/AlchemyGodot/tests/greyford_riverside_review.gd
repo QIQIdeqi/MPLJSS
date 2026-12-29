@@ -98,6 +98,16 @@ func run() -> void:
 		push_error("Failed to enter the campaign village.")
 		quit(1)
 		return
+	if village.has_node("StoryQueueOverlay"):
+		village.get_node("StoryQueueOverlay/Skip").pressed.emit()
+		for i in 120:
+			await process_frame
+			if not village.has_node("StoryQueueOverlay"):
+				break
+	if village.has_node("StoryQueueOverlay") or village.player.locked or not village.stage_active:
+		push_error("The live opening did not return control to the player")
+		quit(1)
+		return
 	rig = village.village_view.world_view
 	rig.weather.rng.seed = 135
 	await capture("00-entrance-hud", 9, false)

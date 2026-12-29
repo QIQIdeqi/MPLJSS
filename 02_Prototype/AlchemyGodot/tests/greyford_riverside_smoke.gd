@@ -224,6 +224,16 @@ func run() -> void:
 		push_error("Menu did not reach the village")
 		quit(1)
 		return
+	if town.has_node("StoryQueueOverlay"):
+		town.get_node("StoryQueueOverlay/Skip").pressed.emit()
+		for i in 120:
+			await process_frame
+			if not town.has_node("StoryQueueOverlay"):
+				break
+	if town.has_node("StoryQueueOverlay") or town.player.locked or not town.stage_active:
+		push_error("The live opening did not return control to the player")
+		quit(1)
+		return
 	rig = town.village_view.world_view
 	await frames(28)
 	await check_density()
