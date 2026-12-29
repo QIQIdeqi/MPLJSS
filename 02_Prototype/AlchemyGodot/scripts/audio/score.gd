@@ -33,12 +33,16 @@ func attach(stage_id: StringName, sky: Node, hero: Node2D) -> void:
 	_id = stage_id
 	_sky = sky
 	_hero = hero
+	if _id == VILLAGE:
+		# Finish any in-progress dusk/dawn fade while the sky is paused.
+		process_mode = Node.PROCESS_MODE_ALWAYS
 	if _id == VILLAGE and is_instance_valid(_sky):
 		_install_village_geometry()
 
 func _voice() -> AudioStreamPlayer:
 	var voice := AudioStreamPlayer.new()
 	voice.bus = &"SFX"
+	voice.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(voice)
 	return voice
 
@@ -78,7 +82,7 @@ func _process(dt: float) -> void:
 	if _id == VILLAGE and is_instance_valid(_sky):
 		night = float(_sky.get("night_amount"))
 	music.advance(dt, night)
-	if not is_instance_valid(_sky):
+	if get_tree().paused or not is_instance_valid(_sky):
 		return
 	var weather: Variant = _sky.get("weather")
 	var raining := is_instance_valid(weather) and int(weather.current) in [WEATHER_RAIN, WEATHER_STORM]

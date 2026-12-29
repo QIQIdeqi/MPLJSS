@@ -45,6 +45,9 @@ static func looped(stream: AudioStreamWAV) -> AudioStreamWAV:
 
 func play(output: AudioStreamPlayer, source: AudioStreamWAV) -> void:
 	_player = output
+	# StarterChoice pauses the village. Let its soundtrack continue under
+	# the choice while gameplay, dialogue and SFX keep their normal pause.
+	_player.process_mode = Node.PROCESS_MODE_ALWAYS if source == VILLAGE else Node.PROCESS_MODE_INHERIT
 	if _group != null and _player.playing:
 		# The V5 chamber and its surface share a player but have different
 		# tempi. Release one before starting the other, even on quick exits.

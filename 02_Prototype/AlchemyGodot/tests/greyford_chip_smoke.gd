@@ -117,12 +117,19 @@ func _run() -> void:
 	check(music._group == day and music._current == 1, "Night at the next beat, no playback restart")
 	await _listen(.9, .50)
 	check(music._current == 1, "Twilight hysteresis")
+	paused = true
+	var position := output.get_playback_position()
+	await _listen(.55, .50)
+	check(not output.stream_paused and output.get_playback_position() != position and music._group == day,
+			"Village music continues through a paused starter selection")
+	paused = false
 	await _listen(1.6)
 	check(music._current == 0 and music._group == day, "Dawn restores the original loop")
 	music.play(output, MIX.FIELD)
 	await _listen(1.5)
 	var field := music._group
 	check(field.stream_count == 3 and music._source == MIX.FIELD and music._current == 0, "Exploration")
+	check(output.process_mode == Node.PROCESS_MODE_INHERIT, "Field retains its normal pause policy")
 	music.contact()
 	await _listen(17.1 if long_test else 1.5, 0., true)
 	check(music._current == 1 and music._group == field, "Successful hits engage the skirmish voice")
