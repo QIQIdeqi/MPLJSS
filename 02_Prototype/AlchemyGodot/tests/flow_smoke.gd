@@ -33,23 +33,15 @@ func run() -> void:
 	await scene_changed
 	if not require(current_scene.name == &"MainMenu", "menu entry"): return
 	await capture("menu")
-	if not require(current_scene.enter_village(), "menu enters the registered village"): return
+	if not require(await current_scene.enter_village(), "menu enters the registered village"): return
 	var village := current_scene
-	var before: Vector2 = village.camera.position
-	Input.action_press(&"move_right")
-	await create_timer(0.4).timeout
-	Input.action_release(&"move_right")
-	if not require(village.camera.position.x > before.x and village.camera.zoom.x > 1, "camera follows movement"): return
-	await capture("village")
-	# Bridge and cottage routes are covered with real movement by the V2
-	# village smoke. This cross-scene fixture begins the gate test at its new
-	# registered interaction point instead of using classic-map key timings.
+	if not require(village.startup_complete and village.village_layout != null, "registered village is ready"): return
 	village.player.position = village.GATE
 	# The separate town smoke covers dialogue submissions and story gates.
 	if not require(village.story_quest.complete_avg_step("V01") and village.story_quest.complete_avg_step("V02"),
 		"fixture seeds current AVG progress before fog gate"): return
 	village.update_town(0.12)
-	village._unhandled_input(action(&"interact"))
+	village._activate_town_candidate()
 	if not require(village.entry_select_ui.visible, "fog gate opens entry preparation"): return
 	village.entry_select_ui.select_level(&"greyford_01")
 	village.entry_select_ui.confirm_button.pressed.emit()
@@ -61,41 +53,18 @@ func run() -> void:
 	if not require(battle.chunks.has(origin) and not battle.chunks[origin].grid.open.is_empty() and battle.lab_can_walk(battle.player.position), "streamed starter terrain is loaded and playable"): return
 	# The V5 surface defers its first wave to the encounter clock. The old
 	# tile generator and enemy_config.opening_count apply to classic maps.
-	if not require(battle.route_flow_enabled and battle.enemies.is_empty() and battle.encounter.flow.phase == 0.0, "fresh field waits for its opening wave"): return
-	if not require(battle.first_brew and battle.inventory == [1, 1, 1, 0, 0, 0], "live teaching starter"): return
+	if not require(battle.route_flow_enabled and battle.encounter.flow.phase == 0.0, "fresh field waits for its opening wave"): return
+	var planned: Array = battle.quality_battle.active.duplicate()
+	if not require(not planned.is_empty() and planned.size() <= 5, "fresh campaign receives the selected loadout"): return
 	await capture("battle")
-	var brew = battle.brew
-	brew.toggle()
-	await capture("brew-input")
-	var main_slot: Control = brew.get_node("Panel/MainSlot")
-	var support_slot: Control = brew.get_node("Panel/SupportSlot")
-	var main := {"material": 0, "is_support": false}
-	var support := {"material": 1, "is_support": true}
-	if not require(brew.visible and main_slot._can_drop_data(Vector2.ZERO, main) and not support_slot._can_drop_data(Vector2.ZERO, main), "drag role validation"): return
-	main_slot._drop_data(Vector2.ZERO, main)
-	support_slot._drop_data(Vector2.ZERO, support)
-	var confirm: Button = brew.get_node("Panel/Confirm")
-	confirm.pressed.emit()
-	if not require(battle.inventory[0] == 1 and brew.phase == 1, "first confirm does not spend materials"): return
-	brew.select_material(2, true)
-	if not require(brew.phase == 0, "recipe change invalidates confirmation"): return
-	support_slot._drop_data(Vector2.ZERO, support)
-	confirm.pressed.emit()
-	confirm.pressed.emit()
-	if not require(battle.inventory[0] == 0 and battle.inventory[1] == 0 and brew.phase == 2 and brew.sparks.emitting and not brew.blocks_world(), "second confirm spends both ingredients and runs mobile particles"): return
-	await capture("brew")
 	await create_timer(2.65).timeout
-	if not require(brew.phase == 3 and not brew.sparks.emitting and brew.blocks_world(), "brew result modal"): return
 	var opening: Array = battle.encounter.owned_enemies.filter(func(e): return e.get("ambient_cycle", -1) == 0 and e.get("ambient_batch", -1) == 0)
-	if not require(not opening.is_empty() and opening.all(func(e): return e in battle.enemies and is_instance_valid(e.body) and e.hp > 0), "opening wave arrives during mobile brewing"): return
-	confirm.pressed.emit()
-	if not require(brew.pills.size() == 1 and brew.equipped.size() == 1 and not brew.visible and not battle.first_brew, "result acceptance equips pill"): return
+	if not require(not opening.is_empty() and opening.all(func(e): return e in battle.enemies and is_instance_valid(e.body) and e.hp > 0), "opening wave arrives on the streamed map"): return
 	battle.add_pickup(battle.player.position, 0)
 	battle.add_pickup(battle.player.position, 1)
 	await physics_frame
 	await physics_frame
 	if not require(battle.coins == 1 and battle.xp == 1, "separate reward pickups"): return
-	battle.first_brew = true
 	battle.run_time = 600.0
 	await physics_frame
 	if not require(not battle.portal_ready, "waiting cannot open the portal"): return
@@ -109,13 +78,8 @@ func run() -> void:
 	var before_hp: float = battle.hp
 	battle.portal_dialog.get_ok_button().pressed.emit()
 	battle = current_scene
-	brew = battle.brew
-	if not require(is_instance_valid(battle.boss) and battle.stage_is_boss and battle.hp == before_hp and brew.equipped.size() == 1 and battle.boss.preparation > 0, "Boss preserves run state"): return
-	brew.toggle()
-	var preparation: float = battle.boss.preparation
-	await create_timer(0.2).timeout
-	if not require(battle.boss.preparation == preparation, "Boss preparation pauses for alchemy"): return
-	brew.toggle()
+	if not require(is_instance_valid(battle.boss) and battle.stage_is_boss and battle.hp == before_hp
+			and battle.quality_battle.active == planned and battle.boss.preparation > 0, "Boss preserves the prepared roster and health"): return
 	battle.boss.preparation = 0.0
 	if not require(battle.boss.display_name == "庄园主" and battle.boss.manor != null, "Greyford enters the granary"): return
 	for i in 75:
@@ -145,8 +109,6 @@ func run() -> void:
 	var no_tutorial_save := "user://flow_smoke_unused_%d_%d.cfg" % [OS.get_process_id(), Time.get_ticks_usec()]
 	var fresh_battle = load("res://scenes/levels/greyford_01.tscn").instantiate()
 	fresh_battle.save_path = no_tutorial_save
-	# The previous path has already played alchemy teaching. Isolate this second
-	# campaign to verify the unfinished teaching path rather than replay it.
 	change_scene_to_node(fresh_battle)
 	await scene_changed
 	var skipped := current_scene
@@ -155,8 +117,8 @@ func run() -> void:
 	skipped._unhandled_input(action(&"interact"))
 	skipped.portal_dialog.get_ok_button().pressed.emit()
 	skipped = current_scene
-	if not require(skipped.first_brew and skipped.brew.equipped.is_empty() and is_instance_valid(skipped.boss), "can enter Boss on a fresh run without brewing"): return
-	print("ALCHEMY_GODOT_MIGRATION_PASS menu camera battle intro drag brew particles coins xp free_boss confirm cancel prep granary summon settlement")
+	if not require(is_instance_valid(skipped.boss) and skipped.quality_battle != null, "can enter Boss on a fresh run without brewing"): return
+	print("ALCHEMY_GODOT_MIGRATION_PASS menu camera battle loadout coins xp free_boss confirm cancel prep granary summon settlement")
 	current_scene.music.stop()
 	for file: String in [flow_save, no_tutorial_save]:
 		for suffix: String in ["", ".tmp", ".bak"]:

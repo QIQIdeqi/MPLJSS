@@ -2,7 +2,6 @@ extends CanvasLayer
 
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
-const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const SKIN := preload("res://scripts/hd2d/skill_folio.gd")
 const F := SKIN.F
 const BOTTLE_NAMES := {"star":"星火", "tide":"潮汐", "crystal":"晶核", "aether":"以太", "wild":"全属性"}
@@ -49,16 +48,15 @@ func _ready() -> void:
 	SKIN.rule(content)
 	var target := String(data.target)
 	if not target.is_empty():
-		var grade: Dictionary = QUALITY.MARKS[SKILLS.quality(target)]
 		var changes := HBoxContainer.new()
 		content.add_child(changes)
 		changes.add_child(SKIN.badge(SKIN.SPELLS.texture(data.source), 48))
-		var change := _line(changes,"第五槽　%s → %s　%s" % [SKILLS.title(data.source),SKILLS.title(target),grade.label],19)
-		change.add_theme_color_override("font_color",(grade.edge as Color).lightened(0.32))
+		var change := _line(changes,"第五槽　%s → %s" % [SKILLS.title(data.source),SKILLS.title(target)],19)
+		change.add_theme_color_override("font_color",F.PAPER)
 		change.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		change.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		changes.add_child(SKIN.badge(SKIN.SPELLS.texture(target), 48))
-		_line(content, SKILLS.TUNING[target].description)
+		_line(content, SKIN.SPELLS.origin(target)+"\n"+SKILLS.TUNING[target].description)
 		var resonance := _line(content, comparison(data.before,data.after))
 		resonance.add_theme_color_override("font_color", F.HONEY)
 		if REACTIONS.role(data.before)!=REACTIONS.role(data.after):

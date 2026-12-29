@@ -6,7 +6,7 @@ const MENU := "res://scenes/menu.tscn"
 const STAGE := "res://scenes/skill_test_stage.tscn"
 const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
 const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
-const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
+const ICONS := preload("res://scripts/hd2d/spell_icons.gd")
 var checks := 0
 var failures: Array[String] = []
 var screenshot_dir := ""
@@ -74,18 +74,18 @@ func _run() -> void:
 	if not check(slot != null and slot.is_visible_in_tree(), "first live selector is visible"):
 		_finish()
 		return
-	check(slot.item_count == 45, "picker offers all 44 skills and an empty slot")
+	check(slot.item_count == 201, "picker offers all 200 skills and an empty slot")
 	if not screenshot_dir.is_empty():
 		stage.hd_view.world_view.attack_effects.child_entered_tree.connect(_hd_effect)
 		await _capture("five-slot-controls")
 	for i in range(4, 0, -1):
 		choose(control("SkillSlot%d" % (i+1)), "")
-	for id: String in CATALOG.NEW_IDS:
+	for id: String in ["sk_fireball_v2","sk_blast_flask_v5","sk_ground_spike_v7","sk_soul_needle_v1","sk_renewal_flask","sk_wave"]:
 		hd_events.clear()
 		if not check(choose(slot, id) and stage.quality_battle.active == [id], "immediate loadout " + id):
 			continue
 		var item_index := slot.selected
-		check(slot.get_item_icon(item_index) == QUALITY.MARKS[CATALOG.quality(id)].icon, "quality badge " + id)
+		check(slot.get_item_icon(item_index) == ICONS.badge(CATALOG.potion(id)) and slot.get_item_text(item_index) == CATALOG.title(id), "name and recipe mark " + id)
 		var old_hp: float = stage.hp
 		var captured := false
 		for step in 240:
@@ -94,8 +94,8 @@ func _run() -> void:
 				await _capture(id)
 				captured = true
 		check(int(stage.build_casts.get(id,0)) > 0 and stage.build_last_cast == id, "observed live source " + id)
-		if id == "sk_pulse_bandage":
-			check(stage.hp > old_hp, "bandage heals a wounded player")
+		if id == "sk_renewal_flask":
+			check(stage.hp > old_hp, "flask heals a wounded player")
 		else:
 			check(stage.build_damage > 0, "observed real hit " + id)
 		if not screenshot_dir.is_empty():
@@ -106,43 +106,43 @@ func _run() -> void:
 		stage._physics_process(1.0/30.0)
 	check(stage.test_skills().runtimes.is_empty() and stage.quality_battle.runes.ten_bolt_slots
 		and stage.build_casts.size()==1 and stage.build_casts.has("magic_bolt"), "clearing the last skill activates only the ten-socket bolt")
-	choose(slot, "sk_dual_chamber_needle")
-	choose(control("SkillSlot2"), "sk_pulse_bandage")
-	choose(control("SkillSlot3"), "sk_calcite_anvil")
-	check(stage.quality_battle.active == ["sk_dual_chamber_needle","sk_pulse_bandage","sk_calcite_anvil"], "all three skills start together")
+	choose(slot, "sk_fireball_v1")
+	choose(control("SkillSlot2"), "sk_renewal_flask")
+	choose(control("SkillSlot3"), "sk_fireball")
+	check(stage.quality_battle.active == ["sk_fireball_v1","sk_renewal_flask","sk_fireball"], "all three skills start together")
 	check(stage.quality_battle.recipe.is_empty(), "three skills do not activate resonance")
-	choose(slot, "sk_calcite_anvil")
-	check(stage.quality_battle.active == ["sk_calcite_anvil","sk_pulse_bandage","sk_dual_chamber_needle"], "picking an equipped skill swaps active slots")
+	choose(slot, "sk_fireball")
+	check(stage.quality_battle.active == ["sk_fireball","sk_renewal_flask","sk_fireball_v1"], "picking an equipped skill swaps active slots")
 	control("SoloPreview").pressed.emit()
-	check(stage.quality_battle.active == ["sk_calcite_anvil"], "single-skill preview isolates the selected skill")
+	check(stage.quality_battle.active == ["sk_fireball"], "single-skill preview isolates the selected skill")
 	control("SoloPreview").pressed.emit()
 	check(stage.quality_battle.active.size() == 3, "preview restores original build")
 	control("RetryBuild").pressed.emit()
-	check(stage.quality_battle.active[0] == "sk_calcite_anvil", "retry keeps own loadout")
+	check(stage.quality_battle.active[0] == "sk_fireball", "retry keeps own loadout")
 	var tabs := control("TestTabs") as TabBar
 	tabs.current_tab = 1
 	control("SwitchRuneEditor").pressed.emit()
 	var sockets := control("RuneSocket") as OptionButton
 	check(sockets.is_visible_in_tree() and sockets.item_count == 3 and sockets.get_item_text(2).contains("3/3"),
 		"manual editor shows three socket choices")
-	choose(control("RuneHost"), "sk_calcite_anvil")
+	choose(control("RuneHost"), "sk_fireball")
 	choose(control("RuneChoice"), "split")
 	var rank_box := control("RuneTier") as OptionButton
 	rank_box.get_popup().index_pressed.emit(2)
-	check(stage.quality_battle.runes.rank("sk_calcite_anvil", "split") == 3, "rune and rank applied without restarting")
+	check(stage.quality_battle.runes.rank("sk_fireball", "split") == 3, "rune and rank applied without restarting")
 	control("RemoveRune").pressed.emit()
-	check(stage.quality_battle.runes.rank("sk_calcite_anvil", "split") == 0, "removing rune applies immediately")
+	check(stage.quality_battle.runes.rank("sk_fireball", "split") == 0, "removing rune applies immediately")
 	control("RuneSocket").get_popup().index_pressed.emit(1)
-	check(choose(control("RuneChoice"), "push_distance") and stage.quality_battle.runes.rank("sk_calcite_anvil", "push_distance") == 1, "new push rune equips through actual second-slot selector")
+	check(choose(control("RuneChoice"), "shot_speed") and stage.quality_battle.runes.rank("sk_fireball", "shot_speed") == 1, "shot speed rune equips through actual second-slot selector")
 	rank_box.get_popup().index_pressed.emit(2)
-	check(stage.quality_battle.runes.rank("sk_calcite_anvil", "push_distance") == 3, "new push rune can be raised to tier three in the test UI")
-	check(not choose(control("RuneChoice"), "heal_up"), "incompatible healing rune hidden from anvil")
+	check(stage.quality_battle.runes.rank("sk_fireball", "shot_speed") == 3, "shot speed rune can be raised to tier three in the test UI")
+	check(not choose(control("RuneChoice"), "heal_up"), "incompatible healing rune hidden from fireball")
 	sockets.get_popup().index_pressed.emit(2)
 	check(choose(control("RuneChoice"),"quick") and sockets.get_item_text(2).contains("速炼")
-		and stage.quality_battle.runes.rank("sk_calcite_anvil","quick")==1,"third manual socket applies immediately")
+		and stage.quality_battle.runes.rank("sk_fireball","quick")==1,"third manual socket applies immediately")
 	check(not choose(control("RuneHost"),"magic_bolt") and sockets.item_count==3 and sockets.selected==2,
 		"a nonempty loadout only offers active skill slots")
-	choose(control("RuneHost"),"sk_calcite_anvil")
+	choose(control("RuneHost"),"sk_fireball")
 	control("RemoveRune").pressed.emit()
 	sockets.get_popup().index_pressed.emit(1)
 	if not screenshot_dir.is_empty():
@@ -158,14 +158,8 @@ func _run() -> void:
 		check(stage.quality_battle.active == [panel.FAMILY_EXAMPLE[family]], "family representative " + family)
 		check(observe_family(family), "visible family behavior " + family)
 	control("ReturnBuild").pressed.emit()
-	check(stage.quality_battle.active == ["sk_calcite_anvil", "sk_pulse_bandage", "sk_dual_chamber_needle"], "family demos restore the player build")
-	control("LegacyMode").pressed.emit()
-	check(stage.quality_battle == null and stage._panel.is_visible_in_tree(), "legacy practice remains accessible")
-	var shortcut := stage._panel.find_child("OpenBaseRuneTrials", true, false) as Button
-	if check(shortcut != null and shortcut.is_visible_in_tree(), "legacy practice offers current base rune trials"):
-		shortcut.pressed.emit()
-		check(panel.is_visible_in_tree() and tabs.current_tab == 3 and stage.quality_battle != null,
-			"legacy shortcut opens an active base rune trial")
+	check(stage.quality_battle.active == ["sk_fireball", "sk_renewal_flask", "sk_fireball_v1"], "family demos restore the player build")
+	check(control("LegacyMode") == null, "only the current build and rune trial are available")
 	change_scene_to_file(STAGE)
 	await scene_changed
 	check(current_scene.quality_battle != null and current_scene._build_panel.is_visible_in_tree(), "running the range scene directly opens the five-slot controls")
@@ -192,7 +186,7 @@ func check_base_rune_trials(tabs: TabBar) -> void:
 		check(inventory.rank(host, rune) == 1 and slot in RUNES.supported_slots(host, rune, false),
 			"trial equips tier one in a compatible socket for " + rune)
 		if rune == "area_up":
-			check_trial_hits(host, 2, "tier one fork reaches the closer edge dummy")
+			check_trial_hits(host, 2, "tier one blast flask reaches the closer edge dummy")
 			if not screenshot_dir.is_empty():
 				await _capture("base-rune-area-trial")
 		elif rune == "cast_range":
@@ -201,22 +195,22 @@ func check_base_rune_trials(tabs: TabBar) -> void:
 		check(stage.quality_battle.active == [host] and stage.quality_battle.runes.rank(host, rune) == 0,
 			"baseline removes the rune and preserves the trial skill for " + rune)
 		if rune == "area_up":
-			check_trial_hits(host, 1, "baseline fork hits only the central dummy")
+			check_trial_hits(host, 1, "baseline blast flask hits only the central dummy")
 		elif rune == "cast_range":
 			check_trial_hits(host, 0, "baseline casting range cannot reach any stationary target")
 		tiers.get_popup().index_pressed.emit(3)
 		check(stage.quality_battle.active == [host] and stage.quality_battle.runes.rank(host, rune) == 3,
 			"tier three reaches the live trial for " + rune)
 		if rune == "area_up":
-			check_trial_hits(host, 3, "tier three fork reaches both edge dummies")
+			check_trial_hits(host, 3, "tier three blast flask reaches both edge dummies")
 		tiers.get_popup().index_pressed.emit(1)
 	tabs.current_tab = 1
-	check(stage.quality_battle.active == original_skills and stage.quality_battle.runes.rank("sk_calcite_anvil", "push_distance") == 3,
+	check(stage.quality_battle.active == original_skills and stage.quality_battle.runes.rank("sk_fireball", "shot_speed") == 3,
 		"leaving trials restores the original skills and equipped rune")
 	var choices_restored := control("RuneChoice") as OptionButton
 	var restored_slot := control("RuneSocket") as OptionButton
 	check(restored_slot.selected == 1 and choices_restored.selected >= 0
-		and choices_restored.get_item_metadata(choices_restored.selected) == "push_distance",
+		and choices_restored.get_item_metadata(choices_restored.selected) == "shot_speed",
 		"leaving trials restores the selected manual socket")
 
 func check_trial_hits(host: String, expected: int, message: String) -> void:
@@ -236,34 +230,18 @@ func check_trial_hits(host: String, expected: int, message: String) -> void:
 		"%s (%d targets hit, %d casts)" % [message, struck, casts])
 
 func observe_family(family: String) -> bool:
-	var target: Dictionary = stage.enemies[0]
-	var neighbor: Dictionary = stage.enemies[1]
-	var saw_mark := false
-	var saw_shell := false
 	var old_hp: float = stage.hp
-	for frame in 480:
-		var positions: Array[Vector2] = []
-		for enemy in stage._test_pursuers:
-			positions.append(enemy.body.position)
+	for frame in 360:
 		stage._physics_process(1.0 / 30.0)
-		match family:
-			"star":
-				saw_mark = saw_mark or target.get("family_fire_mark", false)
-				if saw_mark and not target.get("family_fire_mark", false) and neighbor.hp < neighbor.max_hp:
-					return true
-			"tide":
-				for enemy in stage._test_pursuers:
-					if stage.FAMILY_HITS.walk_scale(enemy) < 1.0:
-						return true
-			"crystal":
-				saw_shell = saw_shell or stage.test_skills().crystal_trait.remaining > 0
-				if saw_shell and stage.test_skills().crystal_trait.remaining == 0:
-					for index in mini(positions.size(), stage._test_pursuers.size()):
-						if positions[index].distance_to(stage._test_pursuers[index].body.position) >= stage.SKILLS.CRYSTAL_PUSH_DISTANCE - 2.0:
-							return true
-			"aether":
-				if stage.hp > old_hp:
-					return true
+		if family == "aether" and stage.hp > old_hp:
+			return true
+		for enemy: Dictionary in stage.enemies:
+			if family == "star" and enemy.get("family_burn_left",0.0) > 0.0:
+				return true
+			if family == "tide" and stage.FAMILY_HITS.walk_scale(enemy) < 1.0:
+				return true
+			if family == "crystal" and enemy.get("fracture_left",0.0) > 0.0:
+				return true
 	return false
 
 func _finish() -> void:

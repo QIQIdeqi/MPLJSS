@@ -9,7 +9,6 @@ const ART := {
 	"button":preload("res://art/ui/workshop/button.png"),
 	"chant":preload("res://art/ui/workshop/chant.png"),
 	"copper":preload("res://art/ui/workshop/copper.png"),
-	"flasks":SPELLS.FLASKS,
 	"foam":preload("res://art/ui/workshop/foam.png"),
 	"glow":preload("res://art/ui/workshop/glow.png"),
 	"hearth":preload("res://art/ui/workshop/hearth.png"),
@@ -206,14 +205,20 @@ func flights() -> void:
 func _material_slots() -> void:
 	# These are readouts of the recipe. The moving sprites land only in the liquid.
 	var active: int = ui.selected_tray if ui.selected_tray >= 0 else ui.selected_materials.find("")
-	draw_line(Vector2(590,162),Vector2(850,162),Color("#e3a556a0"),1,true)
-	for x in [590,850]:
+	draw_line(Vector2(550,162),Vector2(890,162),Color("#e3a556a0"),1,true)
+	for x in [550,670,770,890]:
 		diamond(Vector2(x,162),3,GOLD)
-	draw_circle(Vector2(720,162),10,Color("#352015"))
-	diamond(Vector2(720,162),6,Color("#c28546"))
-	diamond(Vector2(720,162),3,Color("#42240e") if ui.selected_materials.has("") else CREAM)
 	for i in 2:
-		_material_slot(Vector2(660+120*i,162),ui.selected_materials[i],i == active)
+		_material_slot(Vector2(620+100*i,162),ui.selected_materials[i],i == active)
+	var pos := Vector2(820,162)
+	var selected: bool = ui.brew_potion != ""
+	var tint := MINT if selected else SOFT
+	draw_circle(pos,35,Color("#241912"))
+	draw_arc(pos,34,0,TAU,64,tint,1.6,true)
+	for side in [-1,1]:
+		diamond(pos + Vector2(0,side*34),3.5,tint)
+	label(FORGE.POTIONS[ui.brew_potion].left(2) if selected else "可选",pos + Vector2(0,-9),16,tint)
+	label("药剂",pos + Vector2(0,10),15,tint)
 
 func _material_slot(pos: Vector2, id: String, active: bool) -> void:
 	draw_circle(pos+Vector2.DOWN*2,40,Color("#0f0807ba"))

@@ -48,7 +48,6 @@ var hurt_expression_time := 0.0
 var dead := false
 var dodge := 0.0
 var cooldown := 0.0
-var dash_time_since_use := INF
 var dash_use_id := 0
 var last_dash_slot := -1
 var _dash_queue: Array[int] = []
@@ -246,7 +245,6 @@ func _ready_dash_slot() -> int:
 	return -1
 
 func _advance_dash_stamina(delta: float) -> void:
-	dash_time_since_use += delta
 	if cooldown <= 0.0:
 		_dash_queue.clear()
 		return
@@ -260,6 +258,10 @@ func _advance_dash_stamina(delta: float) -> void:
 	cooldown = maxf(0.0, cooldown - delta) if not _dash_queue.is_empty() else 0.0
 
 func _spend_dash_stamina() -> void:
+	# 每次起步都重置残影间距。主城不占用体力格，也不进入恢复队列。
+	dash_use_id += 1
+	if dash_recovery <= 0.0:
+		return
 	if cooldown <= 0.0:
 		_dash_queue.clear()
 	elif _dash_queue.is_empty():
@@ -275,8 +277,6 @@ func _spend_dash_stamina() -> void:
 		slot = _dash_queue[0]
 		cooldown = dash_recovery
 	last_dash_slot = slot
-	dash_time_since_use = 0.0
-	dash_use_id += 1
 
 func dash_recharge_slots() -> Array[int]:
 	return _dash_queue.duplicate() if cooldown > 0.0 else []
@@ -377,7 +377,11 @@ func _update_art() -> void:
 	var frame: int
 	match pose:
 		Pose.DODGE:
-			frame = int(elapsed * 16.0) % 6
+			if dash_recovery <= 0.0:
+				# 连续闪避可以在同一物理帧交接，按本次剩余时间重播完整六帧。
+				frame = clampi(int((1.0 - dodge / DODGE_DURATION) * 6.0), 0, 5)
+			else:
+				frame = int(elapsed * 16.0) % 6
 		Pose.DEAD:
 			row = ROW_DEAD
 			frame = mini(5, int(elapsed * 10.0))

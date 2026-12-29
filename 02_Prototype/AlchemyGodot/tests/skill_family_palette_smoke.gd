@@ -7,7 +7,7 @@ const DATA := preload("res://data/skills/skill_data.gd")
 func _initialize() -> void:
 	var entries := 0
 	var sheets := 0
-	for row: Dictionary in DATA.ROWS + DATA.CHAINS:
+	for row: Dictionary in DATA.ROWS:
 		if PALETTE.attribute_for(row.id) != row.attribute or PALETTE.main_color(row.id) != row.color:
 			push_error("Wrong family color for " + String(row.id))
 			quit(1)

@@ -1,13 +1,16 @@
 extends Node2D
 ## Hits and damage receipts drive these screen-space accents. This never
 ## changes collision, AI, damage, casts, time scale, or objective progress.
+const GRAPHICS := preload("res://scripts/settings/graphics.gd")
+const MOTIONS := preload("res://art/vfx/distillery/motions.png")
+const CONTACT_ROW := 27
+const KICK_SECONDS := 0.095
+const KICK_INTERVAL := 0.30
 const LIMIT := 22
 const PER_TICK := 5
-const INK := Color("#252029")
 const PEARL := Color("#fff0d0")
 const GOLD := Color("#ffca80")
 const RUST := Color("#f4775e")
-const DUSK := Color("#a84740")
 
 enum Weight { LIGHT, HEAVY, FINISHER }
 var field: Node2D
@@ -17,12 +20,16 @@ var hurt_duration := 0.27
 var hurt_heading := Vector2.ZERO
 var hurt_tone := 1.0
 var guarded := false
+var kick_cooldown := 0.0
+var kick := Vector2.ZERO
+var reduced := false
 var last_frame := -1
 var ordinary_in_frame := 0
 
 func attach(new_field: Node2D) -> void:
 	field = new_field
 	name = "CombatContactFeedback"
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	z_index = 2
 	process_priority = 30
 	set_process(false)
@@ -34,14 +41,39 @@ static func weight_of(dealt: float, baseline: float, finisher: bool) -> Weight:
 		return Weight.HEAVY
 	return Weight.LIGHT
 
-func opponent(at:Vector2, from:Vector2, amount:float, baseline:float, finisher:bool) -> void:
+# The sprite recoils for a few frames while its collision and attack timers stay put.
+static func recoil(impulse: Vector2, seconds: float) -> Vector2:
+	if seconds >= 0.145:
+		return Vector2.ZERO
+	var peak := 0.030
+	if seconds <= peak:
+		return impulse * lerpf(0.65, 1.0, smoothstep(0.0, peak, seconds))
+	return impulse * (1.0 - smoothstep(peak, 0.145, seconds))
+
+func shake_offset() -> Vector2:
+	var t := (KICK_INTERVAL - kick_cooldown) / KICK_SECONDS
+	return Vector2.ZERO if t >= 1.0 else kick * cos(t * TAU) * (1.0 - t) * (1.0 - t)
+
+func reset() -> void:
+	contacts.clear()
+	kick_cooldown = 0.0
+	hurt_left = 0.0
+	last_frame = -1
+	queue_redraw()
+	set_process(false)
+
+func opponent(at:Vector2, from:Vector2, amount:float, baseline:float, finisher:bool,
+		elevation := 0.25, critical := false, secondary := false) -> void:
 	if amount <= 0.0 or not at.is_finite():
 		return
 	var grade := weight_of(amount,baseline,finisher)
+	if critical and not finisher:
+		grade = Weight.HEAVY
 	var tick := Engine.get_physics_frames()
 	if last_frame != tick:
 		last_frame = tick
 		ordinary_in_frame = 0
+		reduced = GRAPHICS.workshop_low_flash(get_node_or_null("/root/GameSettings"))
 	if grade == Weight.LIGHT:
 		if ordinary_in_frame >= PER_TICK:
 			return
@@ -51,8 +83,17 @@ func opponent(at:Vector2, from:Vector2, amount:float, baseline:float, finisher:b
 		if grade == Weight.LIGHT and light < 0:
 			return
 		contacts.remove_at(maxi(0,light))
-	contacts.append({"at":at,"dir":from.direction_to(at) if from.is_finite() else Vector2.ZERO,
-		"grade":grade,"time":0.0,"duration":[.12,.185,.23][grade]})
+	var dir := from.direction_to(at) if from.is_finite() else Vector2.ZERO
+	if dir.is_zero_approx():
+		dir = Vector2.RIGHT
+	# Only a substantial direct blow gets a single small, non-stacking camera kick.
+	if not secondary and not reduced and kick_cooldown <= 0.0 and (critical or amount >= baseline * 2.45):
+		var point := _project(at, elevation)
+		if get_viewport_rect().has_point(point):
+			kick = _screen_heading(at, dir) * (3.0 if critical else 2.0)
+			kick_cooldown = KICK_INTERVAL
+	contacts.append({"at":at,"dir":dir,"height":elevation,"critical":critical,
+		"grade":grade,"time":0.0,"duration":[.14,.17,.19][grade]})
 	set_process(true)
 	queue_redraw()
 
@@ -85,51 +126,41 @@ func _process(delta:float) -> void:
 		contacts[i].time += delta
 		if contacts[i].time >= contacts[i].duration:
 			contacts.remove_at(i)
+	kick_cooldown = maxf(0.0, kick_cooldown-delta)
 	hurt_left = maxf(0.0,hurt_left-delta)
 	queue_redraw()
-	if contacts.is_empty() and hurt_left <= 0.0:
+	if contacts.is_empty() and hurt_left <= 0.0 and kick_cooldown <= 0.0:
 		set_process(false)
 
 func _project(at:Vector2, elevation:float) -> Vector2:
 	if is_instance_valid(field.hd_view) and is_instance_valid(field.hd_view.world_view):
 		return field.hd_view.world_view.screen_at(at,elevation)
-	return field.get_global_transform_with_canvas() * at - Vector2(0,elevation*80.0)
+	return field.get_global_transform_with_canvas() * at - Vector2(0,elevation*100.0)
 
 func _screen_heading(at:Vector2, direction:Vector2) -> Vector2:
 	if direction.is_zero_approx():
 		return Vector2.ZERO
 	return _project(at,.36).direction_to(_project(at+direction*84.0,.36))
 
-func _flare(at:Vector2, dir:Vector2, span:float, half_width:float, ink:Color, opacity:float) -> void:
-	var normal := dir.orthogonal()
-	var shape := PackedVector2Array([at-dir*span*.42,at+normal*half_width,
-		at+span*dir,at-normal*half_width])
-	draw_colored_polygon(shape,Color(ink,opacity))
-	shape.append(shape[0])
-	draw_polyline(shape,Color(INK,opacity*.80),1.6,true)
-
 func _draw() -> void:
 	if not is_instance_valid(field) or field.world_controls_blocked() or get_tree().paused:
 		return
 	var screen := get_viewport_rect().grow(48)
 	for hit:Dictionary in contacts:
-		var at := _project(hit.at,.42)
+		var at := _project(hit.at,hit.height)
 		if not at.is_finite() or not screen.has_point(at):
 			continue
 		var t := float(hit.time)/float(hit.duration)
-		var alpha := 1.0-smoothstep(.09,1.0,t)
-		var dir := _screen_heading(hit.at,hit.dir)
-		if dir.is_zero_approx():
-			dir = Vector2.RIGHT
 		var grade := int(hit.grade)
-		var span := [10.0,20.0,25.0][grade] as float
-		_flare(at+dir*t*8.,dir,span*(.65+t*.65),3.0+grade*1.7,PEARL.lerp(GOLD,grade*.34),alpha)
-		if grade != Weight.LIGHT:
-			for wing: float in [-1.,1.]:
-				var ray := dir.rotated(wing*.60)
-				_flare(at+ray*(5.+14.*t),ray,7.+grade*2.,1.7,GOLD,alpha*.87)
-		if grade == Weight.FINISHER:
-			draw_arc(at,11.+18.*t,dir.angle()-1.25,dir.angle()+1.25,12,Color(GOLD,alpha*.68),2.0,true)
+		var span := float([54.0,74.0,86.0][grade])
+		var dir := _screen_heading(hit.at,hit.dir)
+		var tint := Color("ffad75") if hit.critical else Color("ffe6aa") if grade else Color("fff9e4")
+		tint.a = (0.53 if reduced else 1.0) * (1.0-smoothstep(.66,1.0,t))
+		var cell := Rect2(floorf(t*12.0)*64.0, CONTACT_ROW*64.0, 64.0, 64.0)
+		var size := Vector2(span, span * (0.88 if grade else 0.74))
+		draw_set_transform((at + dir * (t * 7.0)).round(), dir.angle())
+		draw_texture_rect_region(MOTIONS,Rect2(-size*0.5,size),cell,tint)
+	draw_set_transform(Vector2.ZERO, 0.0)
 	if hurt_left <= 0.0:
 		return
 	var at := _project(field.player.position,.48)

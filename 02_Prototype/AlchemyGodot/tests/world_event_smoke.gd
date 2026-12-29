@@ -87,7 +87,7 @@ func run_exploration(id: String, seed: int, heading: Vector2) -> void:
 		# This test observes optional encounters, not the upgrade desk. A real
 		# level-up may pause the route; close its modal without spending points.
 		if paused and field.skill_alchemy_open():
-			field.skill_alchemy_panel.close_immediately()
+			field.quality_rune_panel.close()
 			await physics_frame
 			continue
 		if w.state == w.State.OFFERED and is_zero_approx(offered_at):

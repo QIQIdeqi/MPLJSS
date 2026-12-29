@@ -40,7 +40,7 @@ func run() -> void:
 	for family in ["star","tide","crystal","aether"]:
 		test_full_screen(family)
 		test_arrival(family)
-	test_marks()
+	test_burning_targets()
 	test_heal_receipts()
 	test_hold()
 	print("PURE_RESONANCE_OUTCOMES checks=",checks," failures=",failures)
@@ -57,8 +57,6 @@ func test_full_screen(family: String) -> void:
 	var survivors := FUSION.visible_enemies(field)
 	verify(survivors.size()==3 and targets[3] not in survivors and targets[4] not in survivors,family+" uses viewport and immunity")
 	field.hp = 1.0
-	var crystal = field.test_skills().crystal_trait
-	crystal.remaining = 0.25
 	targets[1].slow_factor = 0.50
 	targets[1].slow_left = 4.0
 	targets[2].slow_immune = true
@@ -75,10 +73,10 @@ func test_full_screen(family: String) -> void:
 	verify(battle.beat==1 and is_equal_approx(battle.fusion_damage,budget*2.5),family+" no duplicate next frame")
 	match family:
 		"tide":
-			verify(is_equal_approx(targets[0].slow_left,2) and is_equal_approx(targets[0].slow_factor,0.7),"surviving ordinary enemy receives slow")
+			verify(is_equal_approx(targets[0].family_tide_left,DATA.TIDE_SLOW_SECONDS),"surviving ordinary enemy receives slow")
 			verify(is_equal_approx(targets[1].slow_left,4) and is_equal_approx(targets[1].slow_factor,0.5),"existing stronger longer slow survives")
-			verify(float(targets[2].get("slow_left",0))==0,"immune boss damaged without slow")
-		"crystal": verify(is_equal_approx(crystal.remaining,3.0),"refresh existing single guard to base lifetime")
+			verify(float(targets[2].get("family_tide_left",0))==0,"immune boss damaged without slow")
+		"crystal": verify(is_equal_approx(targets[0].fracture_left,DATA.FRACTURE_SECONDS) and is_equal_approx(targets[0].fracture,DATA.FRACTURE_FRACTION),"crystal applies armor fracture")
 		"aether": verify(is_equal_approx(field.hp-1.0,minf(budget*2.5*0.08,field.max_health()*0.20)),"return life from actual damage only")
 
 func test_arrival(family: String) -> void:
@@ -102,25 +100,23 @@ func test_arrival(family: String) -> void:
 	verify(field.build_hits==1,family+" newborn is hit once")
 	field.enemies.assign(targets)
 
-func test_marks() -> void:
+func test_burning_targets() -> void:
 	prepare("star")
 	var b = field.quality_battle
 	var base := float(b.recipe.budget)*1.5
-	var mark := DATA.STARFIRE_MARK_DAMAGE*1.5
 	var targets: Array = field.enemies.duplicate()
-	targets[0].family_fire_mark = true
 	targets[0].hp = 1.0
-	targets[1].family_fire_mark = true
-	targets[4].family_fire_mark = true
-	var marks_at := Vector2(targets[0].body.position)
-	targets[1].body.position = marks_at+Vector2(12,0)
-	targets[2].body.position = marks_at+Vector2(24,0)
+	for i in [0,1,4]:
+		targets[i].family_burn_left = 0.5
+		targets[i].family_burn_elapsed = 0.25
+		targets[i].family_burn_damage = DATA.BURN_DAMAGE
 	b.advance(20.0,true)
-	verify(not targets[0].has("family_fire_mark") and not targets[1].has("family_fire_mark") and targets[4].has("family_fire_mark"),"only visible marks consumed, including killed marked enemy")
-	verify(float(targets[0].hp)==0 and field.build_dummy_kills==1,"lethal marked target killed once")
-	verify(is_equal_approx(500.0-float(targets[2].hp),base*0.65+mark),"overlapping two marks pay at most one nearby explosion")
-	var total := 1.0+base*(0.85+0.65)+2.0*mark
-	verify(is_equal_approx(b.fusion_damage,total) and is_equal_approx(field.build_damage,total),"pre-cleared death mark prevents recursive explosions")
+	verify(not targets[0].has("family_burn_left") and targets[0].hp==0 and field.build_dummy_kills==1,"lethal burning target dies once and no longer burns")
+	verify(is_equal_approx(targets[1].family_burn_left,DATA.BURN_SECONDS) and is_equal_approx(targets[1].family_burn_elapsed,0.25),"visible target refreshes burn without restarting its tick")
+	verify(is_equal_approx(targets[1].family_burn_damage,DATA.BURN_DAMAGE) and is_equal_approx(targets[2].family_burn_damage,DATA.BURN_DAMAGE),"burn applies once per survivor and never stacks")
+	verify(is_equal_approx(targets[4].family_burn_left,0.5) and not targets[3].has("family_burn_left"),"offscreen and immune targets are unaffected")
+	var total := 1.0+base*(0.85+0.65)
+	verify(is_equal_approx(b.fusion_damage,total) and is_equal_approx(field.build_damage,total),"burn does not deal extra instant damage")
 
 func test_heal_receipts() -> void:
 	prepare("aether")

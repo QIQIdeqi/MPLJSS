@@ -30,12 +30,18 @@ func run() -> void:
 	var entry := {"body":source, "hp":100.0, "boss":false, "elite":false, "ordinary_spawn":false}
 	f.enemies.append(entry)
 	var base:float = f.basic_bolt_damage()
+	var feet := source.position
 	var normal:float = f.damage_enemy(entry,base)
 	check(100.0-entry.hp == normal and contact.contacts.back().grade == CONTACT.Weight.LIGHT,
 		"normal hit queued only after real deduction")
+	var light_recoil := source.art.position.length()
+	check(source.position == feet and light_recoil > 0.0, "Contact moves the art alone")
 	var heavy:float = f.damage_enemy(entry,base*3.5)
 	check(heavy > normal and contact.contacts.back().grade == CONTACT.Weight.HEAVY,
 		"larger hit has a separate contact weight")
+	check(source.position == feet and source.art.position.length() > light_recoil, "A heavy hit has stronger visual recoil")
+	source.advance_spawn_hold(.16,1.0)
+	check(source.position == feet and source.art.position.is_zero_approx(), "Recovered art has no residual displacement")
 	var before := contact.contacts.size()
 	check(f.damage_enemy(entry,0.0) == 0.0 and contact.contacts.size() == before,"no receipt on zero damage")
 	f.player.dodge = .1
@@ -49,7 +55,7 @@ func run() -> void:
 	check(not f.hurt(1.0,Vector2.UP,null) and contact.hurt_left == old_hurt,"grace window does not create a new receipt")
 	contact._process(.35)
 	f.hurt_cooldown = 0.0
-	f.aether_recipes._scales = {"mode":"guard","power":1.0,"age":.1}
+	f.quality_battle.seal = 5.0
 	previous_hp = f.hp
 	check(f.hurt(1.0,Vector2.LEFT,source) and f.hp == previous_hp
 		and contact.guarded and contact.hurt_heading == Vector2.RIGHT,
@@ -62,6 +68,20 @@ func run() -> void:
 	check(contact.contacts.size() == CONTACT.LIMIT,"dense encounters obey a bounded presentation pool")
 	contact._process(.35)
 	check(contact.contacts.is_empty() and contact.hurt_left == 0.0, "all presentation entries expire and stop ticking")
+	var center: Vector2 = f.get_global_transform_with_canvas().affine_inverse() * f.get_viewport_rect().get_center()
+	contact.reset()
+	contact.opponent(center,center-Vector2.RIGHT,40,2,false,0.23,false,true)
+	check(contact.shake_offset().is_zero_approx(),"Secondary hits do not shake the screen")
+	contact.reduced = true
+	contact.opponent(center,center-Vector2.RIGHT,40,2,false)
+	check(contact.shake_offset().is_zero_approx(),"Reduced flashes disable the new kick")
+	contact.reduced = false
+	contact.opponent(center,center-Vector2.RIGHT,40,2,false)
+	var first_kick := contact.shake_offset()
+	contact.opponent(center,center+Vector2.RIGHT,40,2,false,0.23,true)
+	check(first_kick.x > 0.0 and first_kick.length() <= 3.0 and first_kick == contact.shake_offset(),"Same-frame impacts cannot stack or flip the camera")
+	contact._process(.12)
+	check(contact.shake_offset().is_zero_approx(), "Camera is settled before impact fragments disappear")
 	f.queue_free()
 	await process_frame
 	print("COMBAT CONTACT %d/%d" % [checks-failures,checks])

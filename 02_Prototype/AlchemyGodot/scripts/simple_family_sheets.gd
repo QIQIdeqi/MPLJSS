@@ -2,14 +2,11 @@
 extends RefCounted
 
 const SHEETS := {
-	"salt_arc": preload("res://art/vfx/simple_family/salt_arc.png"),
-	"salt_charge": preload("res://art/vfx/simple_family/salt_charge.png"),
 	"oil_column": preload("res://art/vfx/simple_family/oil_column.png"),
 	"wind_foam": preload("res://art/vfx/simple_family/wind_foam.png"),
 	"mercury_bead": preload("res://art/vfx/simple_family/mercury_bead.png"),
 	"frost_petals": preload("res://art/vfx/simple_family/frost_petals.png"),
 	"skate_shard": preload("res://art/vfx/simple_family/skate_shard.png"),
-	"wing_fall": preload("res://art/vfx/simple_family/wing_fall.png"),
 	"vital_root": preload("res://art/vfx/simple_family/vital_root.png"),
 	"dew_halo": preload("res://art/vfx/simple_family/dew_halo.png"),
 	"mana_release": preload("res://art/vfx/simple_family/mana_release.png"),
@@ -22,11 +19,9 @@ const SHEETS := {
 	"water_crown": preload("res://art/vfx/simple_family/water_crown.png"),
 	"water_glass": preload("res://art/vfx/simple_family/water_glass.png"),
 	"water_shutter": preload("res://art/vfx/simple_family/water_shutter.png"),
-	"water_crest": preload("res://art/vfx/simple_family/water_crest.png"),
 	"water_vapour": preload("res://art/vfx/simple_family/water_vapour.png"),
 	"stone_fault": preload("res://art/vfx/simple_family/stone_fault.png"),
 	"wax_effigy": preload("res://art/vfx/simple_family/wax_effigy.png"),
 	"wax_resonance": preload("res://art/vfx/simple_family/wax_resonance.png"),
 	"wax_seal": preload("res://art/vfx/simple_family/wax_seal.png"),
-	"fire_fan": preload("res://art/vfx/simple_family/fire_fan.png"),
 }

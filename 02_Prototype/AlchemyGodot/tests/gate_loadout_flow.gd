@@ -4,11 +4,11 @@ const PROFILE := preload("res://scripts/run/profile_store.gd")
 const TALENTS := preload("res://scripts/talents/talent_service.gd")
 const SHOP := preload("res://scripts/alchemy/workshop_talents.gd")
 const VILLAGE := "res://scenes/levels/village_greyford.tscn"
-const DRAFT := ["sk_soul_needle", "sk_thunder_salt", "sk_copper_stamp", "sk_spirit_gel", "sk_mist_flask"]
-const FORMER := ["sk_fire_oil"]
-const STOCK := {"sk_soul_needle":2, "sk_thunder_salt":1, "sk_copper_stamp":1,
-	"sk_spirit_gel":2, "sk_mist_flask":1, "sk_fire_oil":1}
-const LEFT := {"sk_soul_needle":1, "sk_spirit_gel":1, "sk_fire_oil":1}
+const DRAFT := ["sk_soul_needle", "sk_fireball", "sk_fire_hammer", "sk_soul_orb", "sk_mist_flask"]
+const FORMER := ["sk_firewall"]
+const STOCK := {"sk_soul_needle":2, "sk_fireball":1, "sk_fire_hammer":1,
+	"sk_soul_orb":2, "sk_mist_flask":1, "sk_firewall":1}
+const LEFT := {"sk_soul_needle":1, "sk_soul_orb":1, "sk_firewall":1}
 const LEGACY := {"fixed_host":"magic_bolt", "fixed_rune":"split", "elite_material":"dew", "compass":true}
 var path := ""
 var checks := 0
@@ -96,7 +96,7 @@ func _check_departure() -> void:
 	prep = SHOP.prepare_entry(town.profile_store, "greyford_wilds", FORMER, valid)
 	_check(prep.ok and prep.costs.get("fire_powder") == 8, "有效定纹与罗盘费用")
 	var original := FileAccess.get_sha256(path)
-	for invalid in [["sk_mist_flask", "sk_mist_flask"], ["sk_frost_powder"], DRAFT + FORMER]:
+	for invalid in [["sk_mist_flask", "sk_mist_flask"], ["sk_ground_spike"], DRAFT + FORMER]:
 		panel.confirmed.emit(&"greyford_wilds", invalid)
 		if not _check(current_scene == town and not town.entry_busy and FileAccess.get_sha256(path) == original, "重复、缺货和超过五槽均不可写盘"):
 			return

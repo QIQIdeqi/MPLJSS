@@ -23,14 +23,14 @@ const MATERIALS := [
 	{"id": "poison_sac", "name": "腐囊", "quality": "fine", "tag": "poison", "tier": 1, "max_amount": 10},
 	{"id": "ember_core", "name": "余烬芯", "quality": "epic", "tag": "fire", "tier": 2, "max_amount": 10},
 	{"id": "slag", "name": "炉渣", "quality": "common", "tag": "slag", "tier": 0, "max_amount": 10},
-	{"id": "nitrate_frost", "name": "硝霜", "quality": "common", "tag": "reagent", "tier": 0, "max_amount": 10, "skill_only": true},
-	{"id": "mist_moss", "name": "雾苔", "quality": "common", "tag": "reagent", "tier": 0, "max_amount": 10, "skill_only": true},
+	{"id": "nitrate_frost", "name": "硝霜", "quality": "fine", "tag": "reagent", "tier": 0, "max_amount": 10, "skill_only": true},
+	{"id": "mist_moss", "name": "雾苔", "quality": "epic", "tag": "reagent", "tier": 0, "max_amount": 10, "skill_only": true},
 	{"id": "shale_flake", "name": "片岩", "quality": "common", "tag": "reagent", "tier": 0, "max_amount": 10, "skill_only": true},
-	{"id": "glow_mycelium", "name": "夜光菌丝", "quality": "fine", "tag": "reagent", "tier": 1, "max_amount": 10, "skill_only": true},
+	{"id": "glow_mycelium", "name": "夜光菌丝", "quality": "common", "tag": "reagent", "tier": 1, "max_amount": 10, "skill_only": true},
 	{"id": "copper_filings", "name": "赤铜屑", "quality": "fine", "tag": "reagent", "tier": 1, "max_amount": 10, "skill_only": true},
 	{"id": "shell_lime", "name": "贝壳灰", "quality": "fine", "tag": "reagent", "tier": 0, "max_amount": 10, "skill_only": true},
 	{"id": "mica_flake", "name": "云母片", "quality": "epic", "tag": "reagent", "tier": 1, "max_amount": 10, "skill_only": true},
-	{"id": "gel_bead", "name": "凝胶珠", "quality": "fine", "tag": "reagent", "tier": 1, "max_amount": 10, "skill_only": true},
+	{"id": "gel_bead", "name": "凝胶珠", "quality": "epic", "tag": "reagent", "tier": 1, "max_amount": 10, "skill_only": true},
 ]
 const TAG_NAMES := {"fire": "火", "water": "水", "spirit": "灵", "wind": "风", "earth": "土", "poison": "毒", "slag": "渣"}
 

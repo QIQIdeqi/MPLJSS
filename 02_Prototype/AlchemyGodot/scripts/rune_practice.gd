@@ -35,8 +35,9 @@ func setup(panel) -> void:
 	var row: HBoxContainer = console._row(self)
 	console._menu(row,host_menu,"TrialSkill")
 	for id in SKILLS.ids():
-		console._item(host_menu,"%s · %s" % [SKILLS.FAMILY_NAMES[SKILLS.family(id)],SKILLS.title(id)],id)
-		host_menu.get_popup().set_item_tooltip(host_menu.item_count-1,SKILLS.TUNING[id].description)
+		console._item(host_menu,SKILLS.title(id),id)
+		host_menu.set_item_icon(host_menu.item_count-1,console.SKIN.SPELLS.glyph(id))
+		host_menu.get_popup().set_item_tooltip(host_menu.item_count-1,console.SKIN.SPELLS.origin(id)+"\n"+SKILLS.TUNING[id].description)
 	console._item(host_menu,"空编 · 十纹魔弹","magic_bolt")
 	host_menu.get_popup().set_item_tooltip(host_menu.item_count-1,SKILLS.MAGIC_BOLT_DESCRIPTION % RUNES.TEN_BOLT_SOCKET_COUNT)
 	host_menu.item_selected.connect(func(_i): open(console._value(host_menu)))
@@ -115,7 +116,8 @@ func open(id: String) -> void:
 	console._select(host_menu,host)
 	routes = RUNES.recommendations(host)
 	bare = false
-	assist.set_pressed_no_signal(false)
+	# Let the reactive variants show their second action even in a solo trial.
+	assist.set_pressed_no_signal(SKILLS.number(host)==80)
 	force_crit.set_pressed_no_signal(false)
 	force_crit.disabled = not RUNES.supports(host,"crit_chance")
 	assist.disabled = host == "magic_bolt"
@@ -208,11 +210,11 @@ func _level(index: int, step: int) -> void:
 		if item.slot == index:
 			item.level = clampi(item.level+step,1,3)
 			_commit(bindings)
-			console.pending_label.text = "%s%s　%s" % [RUNES.NAMES[item.rune],TIER[item.level-1],RUNES.tier_hint(item.rune,item.level)]
+			console.pending_label.text = "%s%s　%s" % [RUNES.NAMES[item.rune],TIER[item.level-1],RUNES.tier_hint(item.rune,item.level,host)]
 			return
 
 func _hint(rune: String, level: int) -> String:
-	return "%s%s　%s\n%s" % [RUNES.NAMES[rune],TIER[level-1],RUNES.tier_hint(rune,level),RUNES.DESCRIPTIONS[rune]]
+	return "%s%s　%s\n%s" % [RUNES.NAMES[rune],TIER[level-1],RUNES.tier_hint(rune,level,host),RUNES.description_for(rune,host)]
 
 func _inspect(rune: String) -> void:
 	if not active:
@@ -239,12 +241,14 @@ func _show_pair() -> void:
 		for j in range(i+1,items.size()):
 			var a: String = items[i].rune
 			var b: String = items[j].rune
-			var hint := RUNES.pair_hint(a,b)
+			var hint := RUNES.pair_hint(a,b,host)
 			if not hint.is_empty():
 				lines.append("%s＋%s　%s" % [RUNES.NAMES[a],RUNES.NAMES[b],hint])
 				if first.is_empty():
 					first = "%s＋%s · %s\n%s" % [RUNES.NAMES[a],RUNES.NAMES[b],hint.get_slice(" · ",0),RUNE_TEXT.short_link(hint)]
 	detail.tooltip_text = "\n".join(lines) if not lines.is_empty() else console.stage.build_hint.strip_edges()
+	if lines.is_empty() and (SKILLS.number(host)==80 or (SKILLS.number(host)==90 and assist.button_pressed)):
+		detail.tooltip_text = "普攻已开，伤害统计含魔法弹。点「关普攻」可单测技能。" if assist.button_pressed else "点「加普攻」可演示再次命中的效果。"
 	if not first.is_empty():
 		detail.text = first
 		if lines.size()>1:
@@ -279,7 +283,7 @@ func _refresh(bindings: Array) -> void:
 		for rune in route:
 			names.append(SHORT.get(rune,RUNES.NAMES[rune]))
 			tips.append(_hint(rune,1))
-		var link := RUNES.pair_hint(route[0],route[1])
+		var link := RUNES.pair_hint(route[0],route[1],host)
 		if not link.is_empty():
 			tips.insert(1,link)
 		suggestions[i].text = "＋".join(names)
@@ -297,7 +301,7 @@ func _refresh(bindings: Array) -> void:
 		if not item.is_empty():
 			equipped[item.rune] = item.level
 			var edge: Color = console.MUTED if bare else console.GOLD
-			var box: StyleBoxFlat = console._box(Color("#352b23") if bare else Color("#734418"),edge)
+			var box: StyleBoxFlat = console.F.plate(Color("#352b23") if bare else Color("#734418"),edge)
 			box.set_content_margin_all(3)
 			box.border_width_bottom = 3
 			button.add_theme_stylebox_override("normal",box)
@@ -310,14 +314,14 @@ func _refresh(bindings: Array) -> void:
 			continue
 		button.tooltip_text = _hint(rune,equipped.get(rune,1))
 		for mate in equipped:
-			var hint := RUNES.pair_hint(rune,mate)
+			var hint := RUNES.pair_hint(rune,mate,host)
 			if not hint.is_empty():
 				button.tooltip_text += "\n与%s联动　%s" % [RUNES.NAMES[mate],hint]
 		var chosen := equipped.has(rune)
 		button.text = ("✓ " if chosen else "") + SHORT.get(rune,RUNES.NAMES[rune])
 		button.add_theme_color_override("font_color",console.GOLD if chosen else console.INK)
 		if chosen:
-			var box: StyleBoxFlat = console._box(Color("#583618"),console.GOLD)
+			var box: StyleBoxFlat = console.F.plate(Color("#583618"),console.GOLD)
 			box.set_content_margin_all(2)
 			button.add_theme_stylebox_override("normal",box)
 		else:

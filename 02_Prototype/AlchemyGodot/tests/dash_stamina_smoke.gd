@@ -17,7 +17,7 @@ func check(ok: bool, message: String) -> void:
 		failures += 1
 		push_error(message)
 
-func press_space() -> void:
+func press_space(hold := false) -> void:
 	# Inject from idle, then service the physics frame the input is tagged for.
 	# With a cold render cache the first press can arrive a tick later.
 	await process_frame
@@ -35,7 +35,13 @@ func press_space() -> void:
 	check(Input.is_action_just_pressed(&"dodge"), "Space reached the physics input frame")
 	hero._physics_process(DT)
 	Input.action_release(&"move_right")
-	var release := key.duplicate() as InputEventKey
+	if not hold:
+		release_space()
+
+func release_space() -> void:
+	var release := InputEventKey.new()
+	release.keycode = KEY_SPACE
+	release.physical_keycode = KEY_SPACE
 	release.pressed = false
 	Input.parse_input_event(release)
 	Input.flush_buffered_events()
@@ -53,14 +59,55 @@ func reset(at: Vector2, slots := 1) -> void:
 	hero.position = at
 	hero.dash_capacity = slots
 	hero.restore_dash_stamina(0.0, [])
-	hero.dash_time_since_use = INF
 	hero.dodge = 0.0
 	hero.direction = Vector2.RIGHT
 	field.update_camera(0.0)
 	if is_instance_valid(field.hd_view):
 		field.hd_view.world_view.update_view(0.0)
 
+func check_village() -> void:
+	field = (load("res://scenes/levels/village_greyford.tscn") as PackedScene).instantiate()
+	field.save_path = "user://qa_village_dash_%d.cfg" % Time.get_ticks_usec()
+	root.add_child(field)
+	current_scene = field
+	hero = field.player
+	field.set_physics_process(false)
+	hero.set_physics_process(false)
+	check(not field.has_node("Interface/DashStamina"), "no village stamina widget on entry")
+	var landings: Array[Vector2] = []
+	hero.dodge_finished.connect(func(at: Vector2, _heading: Vector2): landings.append(at))
+	var ticks := ceili(hero.DODGE_DURATION / DT)
+	var frames: Array[int] = []
+	await press_space()
+	for tick in ticks:
+		if tick == 3:
+			await press_space()
+		elif tick > 0:
+			await physics_frame
+			hero._physics_process(DT)
+		var frame := roundi(hero.art.region_rect.position.x / hero.FRAME_WIDTH)
+		if frames.is_empty() or frames.back() != frame:
+			frames.append(frame)
+		check(hero.dash_use_id == 1 and hero.dodge > 0.0 and landings.is_empty(), "no interruption on tick %d" % tick)
+	check(frames == [0, 1, 2, 3, 4, 5], "all six village frames play in order")
+	check(hero.cooldown == 0.0 and hero.dash_recharge_slots().is_empty(), "no charge spent")
+	await press_space(true)
+	check(landings.size() == 1 and hero.dash_use_id == 2 and hero.art.region_rect.position.x == 0.0,
+		"fresh press on the landing tick immediately starts frame zero")
+	for tick in ticks + 2:
+		await physics_frame
+		hero._physics_process(DT)
+	release_space()
+	check(landings.size() == 2 and hero.dodge == 0.0 and hero.dash_use_id == 2, "holding does not repeat")
+	hero.locked = true
+	await press_space()
+	check(hero.dash_use_id == 2, "village dialogue lock still blocks movement")
+	check(not field.has_node("Interface/DashStamina"), "no stamina widget after consecutive dodges")
+	field.queue_free()
+	await process_frame
+
 func run() -> void:
+	await check_village()
 	field = (load("res://scenes/levels/greyford_01.tscn") as PackedScene).instantiate()
 	field.field_seed = 77
 	root.add_child(field)
@@ -98,13 +145,12 @@ func run() -> void:
 	check(hud._fills[0] > 0.0 and hud._fills[0] < 1.0, "the drained fill returns smoothly")
 	var serial: int = hero.dash_use_id
 	await press_space()
-	check(hero.dash_use_id == serial, "attempting a dash at zero does not restart the visibility timer")
+	check(hero.dash_use_id == serial, "a depleted charge cannot start another dash")
 	await physics_frame
 	hero._physics_process(0.61)
 	hud._process(0.61)
 	check(hero.has_dash_charge() and is_equal_approx(hud._fills[0], 1.0) and hud.visible, "default one cell refills at the existing cooldown and stays shown")
 	check(hud._flash[0] > 0.0, "the recovered cell gives one ready flash")
-	hero.dash_time_since_use = 3.0
 	hud._process(0.27)
 	check(hud.visible and is_zero_approx(hud._flash[0]), "the shimmer fades but battle stamina stays visible")
 	# Same obstacle + an endpoint only 9 pixels from a wall: center alone fits, feet do not.
@@ -141,7 +187,6 @@ func run() -> void:
 	hud._process(0.17)
 	check(hero.has_dash_charge() and hero.dash_recharge_slots().size() == 2 and hero.dash_slot_fill(2) == 1.0,
 		"first exhausted slot recovers without jumping to a different slot")
-	hero.dash_time_since_use = 4.0
 	hud._process(0.26)
 	check(hud.visible, "bar cannot fade while any slot is still recharging")
 	var cooldown: float = hero.cooldown

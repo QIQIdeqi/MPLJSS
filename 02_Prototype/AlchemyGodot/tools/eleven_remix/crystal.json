@@ -70,16 +70,6 @@
       56
     ]
   },
-  "crystal_shell": {
-    "source": "nature/boulder",
-    "options": {
-      "palette": ["#241f32", "#393147", "#50415d", "#675775", "#887398", "#ad94b5", "#cfb8d7", "#e5d6e7"],
-      "size": 11, "seed": 11, "light": 0.42
-    },
-    "crop": [31, 48, 55, 43],
-    "range": [0.0, 0.043],
-    "stabilize": true
-  },
   "crystal_mica": {
     "source": "pickups/crystal-shard",
     "options": {
@@ -99,56 +89,6 @@
       25,
       24,
       34
-    ]
-  },
-  "crystal_cube": {
-    "source": "ice/ice-shatter",
-    "options": {
-      "palette": [
-        "#2b2233",
-        "#493449",
-        "#6a4b4d",
-        "#926659",
-        "#bf975b",
-        "#ddbd7a",
-        "#f5dfac",
-        "#fff5d9"
-      ]
-    },
-    "range": [
-      0,
-      0.2
-    ],
-    "crop": [
-      49,
-      54,
-      44,
-      38
-    ]
-  },
-  "crystal_sand": {
-    "source": "ice/ice-shatter",
-    "options": {
-      "palette": [
-        "#2b2233",
-        "#493449",
-        "#6a4b4d",
-        "#926659",
-        "#bf975b",
-        "#ddbd7a",
-        "#f5dfac",
-        "#fff5d9"
-      ]
-    },
-    "range": [
-      0.247,
-      0.82
-    ],
-    "crop": [
-      35,
-      30,
-      150,
-      70
     ]
   },
   "crystal_settling_grit": {

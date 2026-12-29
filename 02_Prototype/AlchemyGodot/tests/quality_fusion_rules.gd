@@ -30,8 +30,9 @@ func _initialize() -> void:
 	for id in SKILLS.ids():
 		var shape_name := RECIPES.form(id)
 		forms[shape_name] = int(forms.get(shape_name,0))+1
-	check(forms == {"point":11,"area":8,"line":6,"sweep":6,"chain":2,"self":7,"path":4}, "44 hosts have seven joint outlines")
-	check(RECIPES.form("sk_wash_bottle")=="sweep" and RECIPES.form("sk_renewal_flask")=="self" and RECIPES.form("sk_return_wind_powder")=="path","whip, healing and movement guide different strikes")
+	check(RECIPES.form("sk_soul_orb_v7")=="area" and RECIPES.form("sk_soul_orb")=="point","stationary star field is an area, other orbs stay projectiles")
+	check(forms == {"point":59,"area":41,"line":30,"sweep":20,"chain":10,"self":30,"path":10}, "200 hosts have seven joint outlines")
+	check(RECIPES.form("sk_wave_v4")=="sweep" and RECIPES.form("sk_renewal_flask")=="self" and RECIPES.form("sk_rolling_stone_v8")=="path","wave, healing and movement guide different strikes")
 	var blends := {}
 	for family in FAMILIES:
 		for accent in FAMILIES:

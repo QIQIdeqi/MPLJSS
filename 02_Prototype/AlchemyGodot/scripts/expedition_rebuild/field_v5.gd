@@ -1419,10 +1419,7 @@ func finish(victory: bool) -> void:
 	player.locked=true
 	_cancel_level_alchemy_open()
 	if skill_alchemy_open():
-		if quality_battle:
-			quality_rune_panel.close()
-		else:
-			skill_alchemy_panel.close_immediately()
+		quality_rune_panel.close()
 	world_events.set_suspended(true)
 	clear_combat_effects()
 	clear_webs()

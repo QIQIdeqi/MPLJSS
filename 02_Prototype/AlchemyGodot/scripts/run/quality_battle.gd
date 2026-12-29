@@ -22,7 +22,7 @@ var runes := RUNES.new()
 var planned: Array[String] = []
 var active: Array[String] = []
 # Expedition-only preparations never enter the paid town loadout.
-const FIELD_FORMULAS := ["sk_soul_needle","sk_fire_oil","sk_mist_flask","sk_brittle_mark","sk_magnesium_ribbon"]
+const FIELD_FORMULAS := ["sk_soul_needle","sk_firewall","sk_mist_flask","sk_ground_spike","sk_wave"]
 var field_mix: Array[String] = []
 var gate_brew := ""
 var pair_hits:=0
@@ -78,7 +78,7 @@ func root_effect() -> String:
 	return ""
 
 func root_partner() -> String:
-	return {"trace":"sk_mist_flask","haste":"sk_fire_oil"}.get(root_tone,"")
+	return {"trace":"sk_mist_flask","haste":"sk_firewall"}.get(root_tone,"")
 
 func root_primed() -> bool:
 	return root_partner() in active and (active.size()==5 or preload("res://scripts/trial_battle.gd").can_react(active))
@@ -181,34 +181,51 @@ func slot_order() -> Array:
 	return active.duplicate()
 
 static func compatible_roster(state: Dictionary) -> Dictionary:
-	var current := _replace_retired(state,CATALOG.RETIRED_LAMP,
-		["sk_copper_stamp","sk_furnace_lens","sk_ember_flail","sk_cinder_moths","sk_thunder_salt","sk_magnesium_ribbon"])
-	current = _replace_retired(current,CATALOG.RETIRED_WEIR,
-		["sk_corrosive_flask","sk_gravity_stone","sk_mithril_drop","sk_mist_flask","sk_condensing_tube","sk_wash_bottle"])
-	current = _replace_retired(current,CATALOG.RETIRED_BLADE,
-		["sk_iceland_prism","sk_quartz_reed","sk_mica_armor","sk_crystal_growth","sk_sandcrystal_die","sk_geode_jaws"])
-	return _replace_retired(current,CATALOG.RETIRED_WAX,
-		["sk_tuning_fork","sk_pulse_bandage","sk_feather_draught","sk_soul_needle","sk_spirit_gel","sk_shadow_shuttle"])
+	var current := state
+	var previous: Array = state.get("planned",[]).duplicate()
+	for id in state.get("field_mix",[]):
+		previous.append(id)
+	var bottle: Variant = state.get("catalyst",{})
+	if bottle is Dictionary and bottle.has("target"): previous.append(str(bottle.target))
+	if state.has("temporary_skill"): previous.append(str(state.temporary_skill))
+	for old in previous:
+		if not CATALOG.LEGACY.has(old): continue
+		var preferred := CATALOG.migrate_id(old)
+		var choices := [preferred]
+		for id in CATALOG.base_ids():
+			if id != preferred and CATALOG.family(id) == CATALOG.family(preferred):
+				choices.append(id)
+		current = _replace_retired(current,old,choices)
+	return current
 
 static func _replace_retired(state: Dictionary, old: String, choices: Array) -> Dictionary:
 	var ids: Array = state.get("planned",[])
 	var guest := str(state.get("temporary_skill",""))
 	var bottle: Variant = state.get("catalyst",{})
 	var target := str(bottle.get("target","")) if bottle is Dictionary else ""
-	if not ids.has(old) and guest != old and target != old:
+	var mixes: Array = state.get("field_mix",[])
+	if not ids.has(old) and old not in mixes and guest != old and target != old:
 		return state
-	# Only the paid run gets a substitute. Prefer a free same-quality slot,
+	# Only the paid run gets a substitute. Prefer a free slot,
 	# preserving its family and order without consuming any stock.
 	var migrated := state.duplicate(true)
 	var replacement := ""
-	if ids.has(old):
+	if ids.has(old) or old in mixes:
+		var field_slot := not ids.has(old)
 		for id in choices:
-			if id not in ids and id != guest:
+			if id not in ids and id not in mixes and id != guest and (not field_slot or id in FIELD_FORMULAS):
 				replacement = id
 				break
-		if replacement.is_empty():
-			return state
-		migrated.planned[ids.find(old)] = replacement
+		if field_slot and replacement.is_empty():
+			for id in FIELD_FORMULAS:
+				if id not in ids and id not in mixes:
+					replacement = id
+					break
+		if replacement.is_empty(): return state
+		if field_slot:
+			migrated.field_mix[mixes.find(old)] = replacement
+		else:
+			migrated.planned[ids.find(old)] = replacement
 		var slots: Dictionary = migrated.get("runes",{}).get("slots",{})
 		if slots.has(old):
 			slots[replacement] = slots[old]
@@ -232,6 +249,10 @@ static func _retired_guest(ids: Array, choices: Array) -> String:
 	for id in choices:
 		if _legal_guest(ids,id):
 			return id
+	# A fifth skill can now be one of five same-family bases. Keep a paid
+	# guest in that family using a variant if every base is occupied.
+	for id in CATALOG.ids():
+		if CATALOG.family(id)==CATALOG.family(choices[0]) and _legal_guest(ids,id): return id
 	return ""
 
 static func saved_slot_order(state: Dictionary) -> Array:
@@ -360,7 +381,7 @@ func charge_practice(mode := -1, accent := "") -> bool:
 	return _fire()
 
 static func _legal_guest(ids: Array, target: String) -> bool:
-	return ids.size()==5 and CATALOG.SKILLS.has(target) and target not in ids and CATALOG.quality(target)==CATALOG.quality(str(ids[4]))
+	return ids.size()==5 and CATALOG.SKILLS.has(str(ids[4])) and CATALOG.SKILLS.has(target) and target not in ids
 
 func grant_catalyst(type: String) -> bool:
 	if type not in CATALYST_TYPES or not catalyst.is_empty() or active.size()!=5:
@@ -401,7 +422,7 @@ func _catalyst_reason() -> String:
 	if window_left>0.0:
 		return "当前共鸣强化结束后可用。"
 	if not _legal_guest(planned,str(catalyst.get("target",""))):
-		return "该属性的同品质技能都已在本组。可保留或丢弃。"
+		return "没有可替换的技能。可保留或丢弃。"
 	return ""
 
 func catalyst_preview() -> Dictionary:

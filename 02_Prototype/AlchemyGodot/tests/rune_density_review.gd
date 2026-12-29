@@ -6,7 +6,7 @@ extends SceneTree
 const LOG := preload("res://tests/base_rune_matrix.gd").RuntimeErrors
 const ENEMY := preload("res://scripts/field_enemy.gd")
 const CATALOG := preload("res://scripts/skills/quality_rune_catalog.gd")
-const HOSTS := ["sk_soul_needle","sk_condensing_tube","sk_spirit_gel","sk_dual_chamber_needle","sk_cinder_moths"]
+const HOSTS := ["sk_soul_needle","sk_bubble","sk_soul_orb","sk_quartz_reed","sk_fireball"]
 const CASES := ["three","three_paths","three_stats"]
 const HOST_SOCKETS := 3
 const FPS := 60
@@ -63,7 +63,6 @@ func _setup(mode: String) -> void:
 	stage = load("res://scenes/skill_test_stage.tscn").instantiate()
 	root.add_child(stage)
 	stage._build_panel.hide()
-	stage._panel.hide()
 	stage.set_physics_process(false)
 	stage.player.set_physics_process(false)
 	stage.test_basic_attack = false
@@ -72,7 +71,7 @@ func _setup(mode: String) -> void:
 	for host in HOSTS:
 		var keys := ["split","bounce","burst"]
 		if mode=="three_paths":
-			keys = ["rapid","orbit" if host=="sk_cinder_moths" else "volley","burst"]
+			keys = ["rapid","orbit" if host=="sk_fireball" else "volley","burst"]
 		elif mode=="three_stats":
 			keys = ["damage_up","quick","burst"]
 		_check(keys.size()==HOST_SOCKETS and CATALOG.socket_count(host,false)==HOST_SOCKETS,mode+" three sockets "+host)

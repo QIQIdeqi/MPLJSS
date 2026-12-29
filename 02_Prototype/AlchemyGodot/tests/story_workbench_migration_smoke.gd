@@ -296,7 +296,7 @@ func _actual_flow() -> void:
 	if _start_avg("V04"):
 		_end_avg("V04", false)
 	await process_frame
-	_check(_field.workbench_ui.visible and not _field.profile_store.has_crafted_skill("sk_thunder_salt"),
+	_check(_field.workbench_ui.visible and not _field.profile_store.has_crafted_skill("sk_fireball"),
 		"normal V04 opens the furnace and leaves the result for the player to discover")
 	_task("town_c02_gate", "", "V04 leaves the next expedition pending")
 	var durable := _disk()
@@ -371,7 +371,7 @@ func _partial_resume() -> void:
 	if _start_avg("V04"):
 		_end_avg("V04", true)
 	await process_frame
-	_check(not _field.workbench_ui.visible and not _field.profile_store.has_crafted_skill("sk_thunder_salt")
+	_check(not _field.workbench_ui.visible and not _field.profile_store.has_crafted_skill("sk_fireball")
 		and _field.town_notice.line.text.contains("Q"), "skipped V04 shows the configured Q hint without recording a brew")
 	_action(&"alchemy")
 	_check(_field.workbench_ui.visible, "Q still opens the shared workbench after V04 skip")
@@ -382,7 +382,7 @@ func _partial_resume() -> void:
 	if not _open(VILLAGE_PATH):
 		return
 	_task("town_c02_gate", "", "reopening the profile after skipping V04 preserves the next expedition")
-	_check(not _field.profile_store.has_crafted_skill("sk_thunder_salt") and _field.profile_store.recipe_state("recipe_burst") != "found", "skipping and reloading cannot grant a skill discovery or a retired recipe")
+	_check(not _field.profile_store.has_crafted_skill("sk_fireball") and _field.profile_store.recipe_state("recipe_burst") != "found", "skipping and reloading cannot grant a skill discovery or a retired recipe")
 	await _close()
 
 	var preview := _plan.duplicate(true) as PLAN

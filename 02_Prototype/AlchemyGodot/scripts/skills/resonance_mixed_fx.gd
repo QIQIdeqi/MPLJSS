@@ -4,7 +4,7 @@ extends RefCounted
 ## two orbiting doses use the domain's combat time, including suspension.
 
 const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
-const OPTICS := preload("res://scripts/eleven_crystal_remix.gd")
+const OPTIC_HEIGHT := 17.0
 const THREAD := {
 	"star":"star_trace", "tide":"water_jet", "crystal":"crystal_ray", "aether":"aether_filament"
 }
@@ -216,7 +216,7 @@ static func _relay(p, family: String, accent: String, points: Array, caster: Vec
 					_flow(p,family,caster,at,0.11,t*1.49,alpha,42.0)
 					p.ground("ultimate_pool",t,at,2.0,Vector2.RIGHT*115,Vector2.DOWN*115,Color(1,1,1,0.66*alpha))
 				"crystal":
-					OPTICS.lens_face(p,at,OPTICS.optic_angle(p,forward),t,43.0*weight,0.19+0.49*pulse,alpha)
+					lens_face(p,at,optic_angle(p,forward),t,43.0*weight,0.19+0.49*pulse,alpha)
 				"aether": _bead(p,family,at,height+12.0,67.0*weight,t,alpha)
 			var corner := forward.orthogonal() * (58.0 if i%2 == 0 else -58.0)
 			_flow(p,accent,at+corner,at,-0.32,(t-0.43)/0.60,alpha,19.0)
@@ -257,7 +257,7 @@ static func _orbit(p, main: String, caster: Vector2, alpha: float, weight: float
 		var tail := _arc(caster,r,phi-1.34,1.34)
 		_stroke(p,main,tail,width,f,fade*(0.42+active*0.32),5.0)
 		if main == "crystal":
-			OPTICS.lens_face(p,centre,OPTICS.optic_angle(p,axis),f,width+21.0,0.58,fade)
+			lens_face(p,centre,optic_angle(p,axis),f,width+21.0,0.58,fade)
 		_bead(p,family,centre,16.0,42.0+width*0.7,f,fade,axis.x*0.27)
 
 
@@ -327,7 +327,7 @@ static func _joint(p, main: String, accent: String, points: Array, caster: Vecto
 			_stroke(p,main,path,width,t,fade)
 			var contact := path[path.size() >> 1]
 			if main == "crystal":
-				OPTICS.lens_face(p,contact,OPTICS.optic_angle(p,contact-centre),t,62.0*weight,0.50,fade)
+				lens_face(p,contact,optic_angle(p,contact-centre),t,62.0*weight,0.50,fade)
 			elif main == "tide":
 				p.billboard("ultimate_breaker",0.14+t*0.53,contact,17.0,(1.0 if i == 0 else -1.0)*94.0,59.0,Color(1,1,1,fade))
 			else:
@@ -429,7 +429,7 @@ static func _blend(p, main: String, accent: String, caster: Vector2, points: Arr
 					_impact(p,accent,at,size,(t-0.18)/0.82,alpha)
 				"tide":
 					var rear := at+axis*51.2
-					OPTICS.lens_face(p,rear,OPTICS.optic_angle(p,axis),t,42.0,0.69,fade)
+					lens_face(p,rear,optic_angle(p,axis),t,42.0,0.69,fade)
 					_stroke(p,accent,_path(rear,rear-axis*192.0),37.0,t,fade)
 				"aether":
 					_bead(p,accent,caster,18,59.0,t,fade)
@@ -461,3 +461,20 @@ static func _arrival(p, main: String, accent: String, caster: Vector2, t: float,
 	else:
 		_stroke(p,"crystal",_path(caster,at),29.0*(1.0-t),t,alpha)
 		_impact(p,"crystal",at,90.0,t,alpha)
+
+## Resonance mirrors retain the glass from PixelFX's
+## arcane-orb. Keep the narrow axis aligned with the projected light path.
+static func optic_angle(p, direction: Vector2) -> float:
+	if p.world == null:
+		return direction.angle()
+	var axis: Vector3 = p._ground(direction)
+	return Vector2(axis.dot(p._axis()), axis.dot(p._down())).angle()
+
+static func lens_face(p, at: Vector2, angle: float, phase: float, diameter: float,
+		aperture: float, alpha: float) -> void:
+	# Glass occupies the middle half of this crop. Its outer pixels carry the glints.
+	var w := diameter * aperture * 2.0
+	var h := diameter * 1.94
+	p.billboard("roller_glass", phase, at, OPTIC_HEIGHT, w + 4.0, h + 5.0,
+			Color(0.24, 0.21, 0.29, alpha), angle)
+	p.billboard("roller_glass", phase, at, OPTIC_HEIGHT, w, h, Color(Color.WHITE, alpha), angle)

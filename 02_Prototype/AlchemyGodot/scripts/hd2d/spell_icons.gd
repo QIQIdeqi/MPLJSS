@@ -6,11 +6,14 @@ const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
 const GLYPHS := preload("res://art/ui/combat/apothecary/glyphs.svg")
 const FLASKS := preload("res://art/ui/workshop/flasks.png")
 const FAMILIES := ["star", "tide", "crystal", "aether"]
-const COLUMNS := 12
+const COLUMNS := 5
+const FORMS := 10
 const CELL := 48
+const ORIGINS := {"":"基础", "shape":"形体", "mechanism":"机制", "trigger":"触发"}
+const IVORY := Color("fff3d5")
+const INK := Color("321f19")
+static var _badges: Dictionary[String,Texture2D] = {}
 const VIAL := 160
-const RESTAMP := [&"sk_carbon_paper", &"sk_roasting_sieve", &"sk_condensing_tube", &"sk_flow_baffle", &"sk_wash_bottle", &"sk_siphon_tube",
-	&"sk_frost_powder", &"sk_rift_wedge", &"sk_quartz_reed", &"sk_iceland_prism", &"sk_calcite_anvil"]
 static var _sheet: Texture2D
 static var _cache: Dictionary[StringName, Texture2D] = {}
 static var _flasks: Dictionary[StringName, Texture2D] = {}
@@ -35,42 +38,73 @@ static func glyph(id: StringName, fallback: Texture2D = null) -> Texture2D:
 		return fallback
 	if not _sheet:
 		_sheet = _stamp_sheet()
-	var side := _sheet.get_width() / COLUMNS
+	var variant := (CATALOG.number(id) - 1) % FORMS
+	var tile := Vector2i(variant, cell.x + cell.y * COLUMNS)
 	var icon := AtlasTexture.new()
 	icon.atlas = _sheet
-	icon.region = Rect2i(cell * side, Vector2i.ONE * side)
+	icon.region = Rect2i(tile * CELL, Vector2i.ONE * CELL)
 	icon.filter_clip = true
 	_cache[id] = icon
 	return icon
 
 
+# Keep category marks legible at menu size, independently of the family colour.
+# The three notches on a variant distinguish the rolls within the same potion.
+static func badge(kind: String) -> Texture2D:
+	if not ORIGINS.has(kind):
+		return null
+	if not _badges.has(kind):
+		_badges[kind] = ImageTexture.create_from_image(_seal(kind))
+	return _badges[kind]
+
+static func origin(id: String) -> String:
+	if not CATALOG.SKILLS.has(id):
+		return ""
+	var kind := CATALOG.potion(id)
+	var family: String = CATALOG.FAMILY_NAMES[CATALOG.family(id)]
+	if kind.is_empty():
+		return family + "　基础技能"
+	return "%s　%s药剂　源自%s" % [family,ORIGINS[kind],CATALOG.title(CATALOG.base_id(id))]
+
+static func _seal(kind: String, cuts := 0) -> Image:
+	var stamp := Image.create_empty(20,20,false,Image.FORMAT_RGBA8)
+	for y in 20:
+		for x in 20:
+			var pt := Vector2(x-9.5,y-9.5)
+			var edge := pt.length()-8.0
+			match kind:
+				"": # The original drop of liquid.
+					edge = Vector2(pt.x,pt.y-2).length()-6.4 if pt.y >= -1.0 else (absf(pt.x)-.72*(pt.y+9.0))*.81
+				"mechanism":
+					edge = (absf(pt.x)+absf(pt.y)-9.1)*.71
+				"trigger":
+					edge = maxf(pt.y-7,absf(pt.x)-.55*pt.y-5.2)
+			if edge <= 1.0:
+				stamp.set_pixel(x,y,IVORY if edge <= 0.0 and edge > -2.1 else INK)
+	if kind == "":
+		stamp.fill_rect(Rect2i(7,11,2,3),IVORY)
+	else:
+		for i in cuts:
+			var left := 9+(i*2-cuts+1)*2
+			stamp.fill_rect(Rect2i(left,11 if kind=="trigger" else 8,2,3 if kind=="trigger" else 4),IVORY)
+	return stamp
+
 static func _stamp_sheet() -> Texture2D:
-	# A single satin highlight on the original cream strokes, with the dark ink
-	# kept intact. Fit the marks inside the old 48 px folio margins.
-	const PALE := Color("fffbe6")
-	const AMBER := Color("efb566")
-	const SEPIA := Color("432b1a")
-	const SHADOW := Color("251711")
 	var src := GLYPHS.get_image()
-	if not src or src.get_width() < COLUMNS:
-		return GLYPHS
 	var size := src.get_width() / COLUMNS
-	var sheet := Image.create_empty(CELL * COLUMNS, CELL * FAMILIES.size(), false, Image.FORMAT_RGBA8)
-	for row in FAMILIES.size():
-		for col in COLUMNS:
-			var cell := Vector2i(col, row)
-			var mark := src.get_region(Rect2i(cell * size, Vector2i.ONE * size))
-			mark.resize(CELL - 4, CELL - 4, Image.INTERPOLATE_CUBIC)
-			for y in mark.get_height():
-				for x in mark.get_width():
-					var sample := mark.get_pixel(x, y)
-					if sample.a < .46:
-						continue
-					var slope := (x * .34 + y * .66) / CELL
-					var paper := PALE.lerp(AMBER, smoothstep(.29, .9, slope))
-					var ink := SEPIA.lerp(SHADOW, slope)
-					var color := ink.lerp(paper, smoothstep(.31, .82, sample.r))
-					sheet.set_pixel(cell.x * CELL + 2 + x, cell.y * CELL + 2 + y, color)
+	var sheet := Image.create_empty(CELL * FORMS, CELL * COLUMNS * FAMILIES.size(),false,Image.FORMAT_RGBA8)
+	var seals := []
+	for n in FORMS:
+		var skill_id := CATALOG.from_number(n+1)
+		seals.append(_seal(CATALOG.potion(skill_id), 0 if n==0 else 1+(n-1)%3))
+	for index in COLUMNS * FAMILIES.size():
+		var cell := Vector2i(index % COLUMNS,index / COLUMNS)
+		var mark := src.get_region(Rect2i(cell * size, Vector2i.ONE * size))
+		mark.resize(38,38,Image.INTERPOLATE_CUBIC)
+		for n in FORMS:
+			var pos := Vector2i(n*CELL,index*CELL)
+			sheet.blit_rect(mark,Rect2i(Vector2i.ZERO,mark.get_size()),pos+Vector2i(2,2))
+			sheet.blend_rect(seals[n],Rect2i(0,0,20,20),pos+Vector2i(27,27))
 	sheet.fix_alpha_edges()
 	return ImageTexture.create_from_image(sheet)
 
@@ -84,25 +118,16 @@ static func flask(id: StringName) -> Texture2D:
 	if not _bottles:
 		_bottles = FLASKS.get_image()
 	if not _bottles or _bottles.get_width() < COLUMNS * VIAL:
-		if id in RESTAMP:
-			return glyph(id)
-		var fallback := AtlasTexture.new()
-		fallback.atlas = FLASKS
-		fallback.region = Rect2i(cell * VIAL, Vector2i.ONE * VIAL)
-		fallback.filter_clip = true
-		_flasks[id] = fallback
-		return fallback
+		return glyph(id)
 	var piece := _bottles.get_region(Rect2i(cell * VIAL, Vector2i.ONE * VIAL))
 	if piece.get_format() != Image.FORMAT_RGBA8:
 		piece.convert(Image.FORMAT_RGBA8)
-	if id in RESTAMP:
-		# The old print occupies x=58..101, y=87..128. Recover the liquid
-		# from the clean strip beside it, then apply the same glyph as the HUD.
-		for y in range(86,130):
-			piece.fill_rect(Rect2i(57,y,46,1),piece.get_pixel(103,y))
-		var mark := glyph(id).get_image()
-		mark.resize(64,64,Image.INTERPOLATE_CUBIC)
-		piece.blend_rect(mark,Rect2i(0,0,64,64),Vector2i(48,74))
+	# Sample the clean edge of each row, preserving the liquid's vertical lighting.
+	for y in range(86,130):
+		piece.fill_rect(Rect2i(57,y,46,1),piece.get_pixel(103,y))
+	var mark := glyph(id).get_image()
+	mark.resize(64,64,Image.INTERPOLATE_CUBIC)
+	piece.blend_rect(mark,Rect2i(0,0,64,64),Vector2i(48,74))
 	piece.blend_rect(_glass_light(), Rect2i(0, 0, VIAL, VIAL), Vector2i.ZERO)
 	piece.generate_mipmaps()
 	var result := ImageTexture.create_from_image(piece)

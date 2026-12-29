@@ -3,7 +3,6 @@ extends Control
 ## Five-slot battle HUD. The footer and the practice arena share the same rack.
 const RACK := preload("res://ui/combat/apothecary_rack.gd")
 const FOOTER := preload("res://ui/combat/apothecary_footer.tscn")
-const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 
 const LIGHT := preload("res://ui/combat/apothecary_light.gd")
 var rack := RACK.new()

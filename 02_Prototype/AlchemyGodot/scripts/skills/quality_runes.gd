@@ -21,6 +21,7 @@ var refunds := {}
 var surplus := {}
 
 var field
+var fire_lock: Dictionary = {}
 var clock := 0.0
 var hero := Vector2.ZERO
 var enemies: Array = []
@@ -109,16 +110,6 @@ func time_tick_factor(_host: String) -> float:
 func power_factor(host: String) -> float:
 	return param("concentrate","power",rank(host,"concentrate"),1.0)
 
-func volley_focus_bonus(host: String, serial: int) -> float:
-	return param("volley","focus",rank(host,"volley",serial))
-
-func focus_factor(host: String, serial := 0) -> float:
-	var tier := rank(host,"focus",serial)
-	if tier<=0:
-		return 1.0
-	var split: float = param("split","focus",rank(host,"split",serial))
-	return minf(2.65,param("focus","power",tier)+maxf(split,volley_focus_bonus(host,serial)))
-
 func follow_radius_factor(_host: String) -> float:
 	return 1.0
 
@@ -195,6 +186,7 @@ func clear_visuals() -> void:
 	resume_visuals = false
 
 func _clear_encounter_effects() -> void:
+	fire_lock = {}
 	clear_visuals()
 	paths.clear(self)
 	support.clear(self)
@@ -339,7 +331,7 @@ func wave(serial: int) -> Dictionary:
 			solo = e.get("boss",false)
 			if not solo or alive>1:
 				break
-		record._wave = {"start":clock,"factor":1.0,"focus":focus_factor(host,serial),
+		record._wave = {"start":clock,"factor":1.0,
 			"solo":alive == 1 and solo,"root":{},"extras":{},"copies":{},"serial":serial}
 	return record._wave
 
@@ -348,8 +340,7 @@ func is_copy(serial: int) -> bool:
 	return record.get("_split",false) or record.get("_chasing",false)
 
 func split_count(host: String, serial: int) -> int:
-	if rank(host,"focus",serial)>0 or host in ["sk_mica_armor","sk_renewal_flask","sk_dew_tonic",
-			"sk_pulse_bandage","sk_feather_draught","sk_return_wind_powder","sk_wind_boots"]:
+	if CHART.base_id(host) in ["sk_mica_armor","sk_renewal_flask","sk_feather_draught"]:
 		return 0
 	return int(param("split","copies",rank(host,"split",serial)))
 
@@ -366,7 +357,7 @@ func direct_amount(host: String, serial: int, e: Dictionary, base: float) -> flo
 		return base
 	var w := wave(serial)
 	var raw := base*float(w.factor)
-	w.base = maxf(float(w.get("base",0.0)),raw/float(w.focus))
+	w.base = maxf(float(w.get("base",0.0)),raw)
 	var id: int = e.body.get_instance_id()
 	if not casts[serial].get("_split",false):
 		w.get_or_add("targets",{})[id] = clock
@@ -378,7 +369,7 @@ func direct_amount(host: String, serial: int, e: Dictionary, base: float) -> flo
 			w.extras[id] = maxf(0.0,float(w.extras.get(id,0.0))-paid)
 			return maxf(0.0,raw-paid)
 		return raw
-	if host in ["sk_corrosive_flask","sk_fire_oil"] and clock-float(w.get("targets",{}).get(id,-1.0))<0.35:
+	if CHART.base_id(host) == "sk_corrosive_flask" and clock-float(w.get("targets",{}).get(id,-1.0))<0.35:
 		return 0.0
 	if int(w.copies.get(id,serial))!=serial:
 		return 0.0
@@ -449,7 +440,7 @@ func _boss_bonus(host: String,serial: int,e: Dictionary,raw: float) -> void:
 	var rune := ""
 	for key in casts.get(serial, EMPTY_INDEX).get("_events", EMPTY_INDEX).get("solo", EMPTY_LIST):
 		var tier := rank(host,key,serial)
-		if tier==0 or (key=="volley" and float(w.focus)>1.0):
+		if tier==0:
 			continue
 		var rate := param(key,"solo_ratio",tier)
 		var every := int(param(key,"solo_every",tier))
@@ -472,28 +463,9 @@ func path_hit(host: String,serial: int,enemy: Dictionary,amount: float,kind: Str
 		return 0.0
 	var before := float(enemy.hp)
 	var paid := _derived(enemy,_budget(wave(serial),enemy,amount),false,host)
-	if kind in ["rapid","volley","pierce","bounce","reversal","burst","split","focus_edge"]:
+	if kind in ["rapid","volley","pierce","bounce","reversal","burst","split"]:
 		_queue_kill(host,serial,enemy,before,paid)
 	return paid
-
-# Resolve the converging edge on the same tick as the main strike. Use the
-# pre-focus base, never a critical, stored hit or a second native skill cast.
-func _focus_edge(host: String, serial: int, primary: Dictionary, at: Vector2, raw: float, w: Dictionary) -> void:
-	if not w.has("gather_radius") or w.has("gather_done"):
-		return
-	w.gather_done = true
-	var level := rank(host,"area_up",serial)
-	var amount := raw / maxf(float(w.focus),1.0) * 0.35
-	var remaining := level + 1
-	for other in _near(at,w.gather_radius,[primary]):
-		if not trap_path_clear(at,other.body.position):
-			continue
-		if path_hit(host,serial,other,amount,"focus_edge")>0:
-			remaining -= 1
-			if remaining==0:
-				break
-	if remaining < level+1:
-		trigger(host,"area_up",serial)
 
 func _short_shield(host: String, rune: String, level: int) -> void:
 	if not shield.is_empty() and float(shield.get("amount",0.0))>=1+level:
@@ -629,8 +601,6 @@ func absorb_damage(amount: float, toward_source := Vector2.ZERO) -> float:
 	return support.absorb_damage(self,amount,toward_source)
 
 func on_heal(host: String, amount: float, serial := 0, base_amount := -1.0) -> float:
-	if is_copy(serial) and host in ["sk_dual_chamber_needle","sk_vital_scales"]:
-		return 0.0
 	var restored: float = support.on_heal(self,host,amount,serial,base_amount)
 	if observe_equipment and restored > 0.0 and rank(host, "heal_up", serial) > 0:
 		effect_observed.emit(host, "heal_up", serial)
@@ -663,10 +633,8 @@ func trap_placement_radius(level := 0) -> float:
 func trap_path_clear(from: Vector2, to: Vector2) -> bool:
 	return not is_instance_valid(field) or not field.has_method("_loot_path_clear") or field._loot_path_clear(from, to)
 
-func trap_origin(host: String, serial: int, seal: Vector2, victim: Vector2) -> Vector2:
+func trap_origin(_host: String, _serial: int, seal: Vector2, victim: Vector2) -> Vector2:
 	# Keep the short-range snap on the seal. A distant activation sends the original spell to its target.
-	if host in ["sk_thunder_salt", "sk_frost_powder", "sk_rift_wedge"] or rank(host, "focus", serial) > 0:
-		return victim
 	return seal if seal.distance_squared_to(victim) <= 32.0 * 32.0 else victim
 
 func can_place_trap(host: String, single := false) -> bool:
@@ -710,8 +678,6 @@ func _tick_traps() -> void:
 		var near := _near(t.pos, 256.0 if linked_trap else float(t.radius))
 		var victim := {}
 		for candidate in near:
-			if t.host == "sk_frost_powder" and support.immune(candidate) and not support.targets_immune(self, t.host):
-				continue
 			if trap_path_clear(t.pos, candidate.body.position):
 				victim = candidate
 				break
@@ -812,7 +778,7 @@ func after_hit(host: String,e: Dictionary,hp_before: float,effective: float,actu
 	if raw<0.0:
 		raw = effective
 	if not w.has("base"):
-		w.base = raw/maxf(1.0,float(w.focus))
+		w.base = raw
 	var copy := is_copy(serial)
 	if not copy:
 		_record_critical(host,serial,critical,w)
@@ -856,9 +822,6 @@ func after_hit(host: String,e: Dictionary,hp_before: float,effective: float,actu
 					batch.source = e
 		support.on_hit(self,host,serial,e,actual)
 		_boss_bonus(host,serial,e,raw)
-	# Each chase owns a new wave. Split copies still share the parent's edge.
-	if not casts.get(serial,EMPTY_INDEX).get("_split",false):
-		_focus_edge(host,serial,e,at,raw,w)
 	paths.on_hit(self,host,serial,e,raw,actual,step)
 
 func _transfer(target: Dictionary, amount: float, source: Vector2) -> void:

@@ -52,7 +52,7 @@ func run() -> void:
 	if args.has("--raw-us"):
 		inv.trap_rng.seed = 84521
 		field.quality_battle.catalyst_random.seed = seed
-		field.alchemy_system.upgrades.rng.seed = seed
+
 	for host in roster:
 		var slot := 0
 		for id in ["damage_up","crit_chance","crit_damage"]:

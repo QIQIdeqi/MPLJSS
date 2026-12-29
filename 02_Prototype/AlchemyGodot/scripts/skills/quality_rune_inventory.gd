@@ -2,6 +2,8 @@ extends "res://scripts/skills/quality_rune_catalog.gd"
 
 signal changed
 
+const RETIRED_RUNES := ["trail","focus","imbue"]
+
 var introductory := false
 var hosts: Array = ["magic_bolt"]
 var instances: Dictionary = {}
@@ -303,17 +305,15 @@ func _partner_at(rune: String, host: String, replacing: String) -> Dictionary:
 		if uid == "" or uid == replacing:
 			continue
 		var other: String = instances[uid].rune
-		var hint := pair_hint(rune,other)
+		var hint := pair_hint(rune,other,live)
 		if not hint.is_empty() and supports(live,other):
 			return {"host":host,"mate":NAMES[other],"hint":hint,"swap":replacing}
-	if rune not in ["imbue","shatter","gather","extract"]:
+	if rune not in ["shatter","gather","extract"]:
 		return {}
 	for candidate in hosts:
 		if candidate == host:
 			continue
 		var source := _effective_host(candidate)
-		if rune == "imbue" and source in WHITELIST.zone_time:
-			return {"host":host,"mate":host_name(source),"hint":"碰到药区就能带上药效","swap":replacing}
 		if rune == "shatter" and source not in NO_DAMAGE:
 			return {"host":host,"mate":host_name(source),"hint":"击中有裂痕的敌人，打出碎片","swap":replacing}
 		var complement := "extract" if rune == "gather" else "gather"
@@ -779,7 +779,7 @@ func relocate(uid: String, host: String, index: int) -> bool:
 	return true
 
 func snapshot() -> Dictionary:
-	return {"version":4,"talents":talent_ranks.duplicate(),"configured":talent_configured,"ten":ten_bolt_slots,
+	return {"version":5,"talents":talent_ranks.duplicate(),"configured":talent_configured,"ten":ten_bolt_slots,
 		"draft_count":draft_count,"partner_seen":partner_seen,"partner_misses":partner_misses,"latest_host":latest_host,
 		"priority_misses":priority_misses,
 		"fixed":fixed_rune,"furnace":furnace_pending,"sealed":sealed_type,"refined":refined,"reforged":reforged,
@@ -787,7 +787,7 @@ func snapshot() -> Dictionary:
 		"queue":queue.duplicate(true),"receipts":receipts.duplicate(true),"refresh":refresh_left,"rng":str(random.state),
 		"marks":marks.duplicate(true),"spent":spent.duplicate(true),"spec":specialization,"weight":specialization_weight}
 
-# Migrate the removed rune by instance, preserving slot, rank, receipts and draw RNG.
+# Migrate retired runes by instance, preserving slot, rank, receipts and draw RNG.
 # Pick a different compatible alternative if the preferred one is already mounted.
 func _replacement(host: String, avoid: Array) -> String:
 	for replacement in ["crit_chance","stride","quick","film","gather","slowfield","link","extract","concentrate","split","overflow"]:
@@ -795,7 +795,7 @@ func _replacement(host: String, avoid: Array) -> String:
 			return replacement
 	return "stride"
 
-func _migrate_trail(original: Dictionary) -> Dictionary:
+func _migrate_retired(original: Dictionary) -> Dictionary:
 	var data := original.duplicate(true)
 	var items = data.get("items",{})
 	var saved_slots = data.get("slots",{})
@@ -805,11 +805,11 @@ func _migrate_trail(original: Dictionary) -> Dictionary:
 		for host in saved_slots:
 			if saved_slots[host] is Array:
 				for uid in saved_slots[host]:
-					mounted[str(uid)] = str(host)
+					mounted[str(uid)] = CHART.migrate_id(str(host))
 	if items is Dictionary:
 		for uid in items:
 			var item = items[uid]
-			if not item is Dictionary or item.get("rune","")!="trail":
+			if not item is Dictionary or item.get("rune","") not in RETIRED_RUNES:
 				continue
 			var host: String = mounted.get(str(uid),"magic_bolt")
 			var avoid := []
@@ -823,24 +823,28 @@ func _migrate_trail(original: Dictionary) -> Dictionary:
 					data[section].erase(uid)
 	if data.get("receipts") is Dictionary:
 		for receipt in data.receipts.values():
-			if receipt is Dictionary and receipt.get("rune")=="trail":
+			if receipt is Dictionary and receipt.get("rune") in RETIRED_RUNES:
 				var host := str(receipt.get("host","magic_bolt"))
 				receipt.rune = converted.get(str(receipt.get("uid","")),_replacement(host,[]))
-	if data.get("sealed")=="trail":
+	if data.get("sealed") in RETIRED_RUNES:
 		data.sealed = ""
-	if data.get("fixed")=="trail":
-		data.fixed = "crit_chance"
+	if data.get("fixed") in RETIRED_RUNES:
+		data.fixed = _replacement(str(hosts[0]),[])
 	if data.get("queue") is Array:
 		for row in data.queue:
 			if not row is Dictionary or not row.get("offers") is Array:
 				continue
-			var replacement := _replacement("magic_bolt",row.offers)
+			var updates := {}
 			for i in row.offers.size():
-				if row.offers[i]=="trail":
-					row.offers[i]=replacement
+				var old = row.offers[i]
+				if old in RETIRED_RUNES:
+					row.offers[i] = _replacement(str(hosts[0]),row.offers)
+					updates[old] = row.offers[i]
 			for flag in ["fixed","furnace"]:
-				if row.get(flag)=="trail":
-					row[flag] = replacement
+				if row.get(flag) in RETIRED_RUNES:
+					row[flag] = updates.get(row[flag],"")
+			if not updates.is_empty():
+				row.revision = int(row.get("revision",0))+1
 	if data.get("forge_cache") is Dictionary:
 		for key in data.forge_cache:
 			var choices = data.forge_cache[key]
@@ -852,13 +856,14 @@ func _migrate_trail(original: Dictionary) -> Dictionary:
 					if items.get(uid) is Dictionary:
 						avoid.append(items[uid].get("rune",""))
 			for i in choices.size():
-				if choices[i]=="trail":
-					choices[i]=_replacement("magic_bolt",avoid)
+				if choices[i] in RETIRED_RUNES:
+					choices[i] = _replacement(str(hosts[0]),avoid)
+					avoid.append(choices[i])
 	return data
 
 func restore(data: Dictionary) -> void:
-	if int(data.get("version",0))<4:
-		data = _migrate_trail(data)
+	if int(data.get("version",0))<5:
+		data = _migrate_retired(data)
 	talent_ranks = data.get("talents",{}).duplicate() if data.get("talents") is Dictionary else {}
 	talent_configured = data.get("configured",false)
 	ten_bolt_slots = hosts == ["magic_bolt"]
@@ -887,15 +892,21 @@ func restore(data: Dictionary) -> void:
 	if saved_slots is Dictionary:
 		for key in saved_slots:
 			var host := str(key)
+			if host not in hosts:
+				host = CHART.migrate_id(host)
 			if host not in hosts or not saved_slots[key] is Array:
 				continue
-			slots[host] = _empty_slots(host)
+			if not slots.has(host):
+				slots[host] = _empty_slots(host)
 			# Keep existing positions. Old extra sockets fill vacancies in order,
 			# and unbound instances remain available through reserve_ids().
 			var row: Array = slots[host]
 			var occupied := {}
+			for equipped_uid in row:
+				if instances.has(equipped_uid):
+					occupied[instances[equipped_uid].rune] = true
 			for index in saved_slots[key].size():
-				var target: int = index if index < row.size() else row.find("")
+				var target: int = index if index < row.size() and row[index] == "" else row.find("")
 				if target < 0:
 					break
 				var uid := str(saved_slots[key][index])

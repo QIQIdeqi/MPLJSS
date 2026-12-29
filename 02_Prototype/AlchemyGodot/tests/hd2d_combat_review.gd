@@ -1,9 +1,10 @@
 extends SceneTree
-## Production skill stage and battle scenes. No save, all skills/parents/runes
+## Production skill stage and battle scenes. No save, all skills/runes
 ## at level one. Set HD_FRAMES to an absolute directory for real 3D captures.
 const VIEW := preload("res://scripts/hd_battle_view.gd")
 const WORLD := preload("res://scripts/hd_battle_world.gd")
 const ATLAS := preload("res://scripts/hd2d/combat/atlas.gd")
+const DISTILLERY := preload("res://scripts/fx/distillery_paint.gd")
 const SHEET := preload("res://art/vfx/eleven/sheets/aether_dose.png")
 const WEATHER := preload("res://scripts/hd_village_weather.gd")
 const ENEMY := preload("res://scripts/field_enemy.gd")
@@ -33,21 +34,21 @@ func _run() -> void:
 			return
 	_quality(2)
 	await _load(STAGE)
-	await _single("sk_magnesium_ribbon", 13, "01-star")
-	await _single("sk_wash_bottle", 7, "02-tide")
-	await _single("sk_crystal_spring", 12, "03-crystal")
-	await _single("sk_wraith_whale", 32, "04-aether")
-	await _single("sk_thunder_salt", 8, "05-salt")
-	await _single("sk_crystal_growth", 15, "06-growth")
+	await _single("sk_fireball", 2, "01-star")
+	await _single("sk_wave", 5, "02-tide")
+	await _single("sk_rolling_stone", 2, "03-crystal")
+	await _single("sk_soul_thread", 3, "04-aether")
+	await _single("sk_blast_flask", 1, "05-flask")
+	await _single("sk_mica_armor", 2, "06-armor")
 	await _single("sk_soul_needle", 2, "07-link", "link")
 	await _moving_cards()
 	await _budget()
 	_pressure()
 	_cache()
 	await _release()
-	await _load(STAGE, true)
-	await _combo(false)
-	await _combo(true)
+	await _load(STAGE)
+	await _single("sk_firewall", 4, "08-wall")
+	await _single("sk_firewall_v1", 4, "09-wall-arc")
 	await _release()
 	await _load("res://scenes/levels/greyford_01.tscn")
 	await _warnings()
@@ -74,12 +75,10 @@ func _quality(index: int) -> void:
 	ATLAS.QUALITY.set_profile(ATLAS.QUALITY.PRESETS.values()[index])
 
 
-func _load(scene: String, legacy := false) -> void:
+func _load(scene: String) -> void:
 	seed(226)
 	field = (load(scene) as PackedScene).instantiate()
 	field.field_seed = 120
-	if scene == STAGE:
-		field.start_in_legacy_demo = legacy
 	root.add_child(field)
 	current_scene = field
 	if not is_instance_valid(field.hd_view):
@@ -88,7 +87,6 @@ func _load(scene: String, legacy := false) -> void:
 		field.hd_view.attach(field)
 	if scene == STAGE:
 		field._build_panel.hide()
-		field._panel.hide()
 		field.test_basic_attack = false
 	# Disabling a whole subtree removes its bodies from the physics space.
 	# Keep them attached for the original warning test_move() queries.
@@ -132,7 +130,6 @@ func _tick() -> void:
 	# Advance gameplay and its actual effect players at the same fixed rate.
 	# The viewport itself is frozen, so the GPU cannot alter the sampled phase.
 	field._physics_process(STEP)
-	world.combo_effects._process(STEP)
 	for action in world.attack_effects.get_children():
 		if action.get_script() and not action.is_queued_for_deletion() and action.has_method("_process"):
 			action.call("_process", STEP)
@@ -173,47 +170,27 @@ func _single(id: String, tick: int, name: String, rune := "") -> void:
 
 
 func _moving_cards() -> void:
-	# Flight sprites sit under a rotating parent. Bubbles show a cropped
-	# part of each sheet cell, so deriving the grid from the crop is unsafe.
-	for id: String in ["sk_gravity_stone","sk_mithril_drop","sk_spirit_gel","sk_soul_needle","sk_corrosive_flask"]:
+	for id: String in ["sk_rolling_stone","sk_fireball","sk_blast_flask","sk_soul_needle","sk_mist_flask","sk_corrosive_flask"]:
 		_check(field.configure_quality_test([id],[]), "equip flight " + id)
 		_check(field.test_skills().runtime_for(StringName(id)).level == 1, "flight rank " + id)
 		await process_frame
-		var kind := "zone_start" if id == "sk_corrosive_flask" else "flight"
 		var card: Sprite3D
-		for i in 120:
+		for i in 40:
 			_tick()
-			card = _card(id,kind)
+			card = _card(id,"distill")
 			if card:
 				break
 		if not _check(is_instance_valid(card), "moving card " + id):
 			continue
 		var atlas := card.material_override as ShaderMaterial
 		if _check(atlas != null and atlas.shader == ATLAS.INK, "flight atlas " + id):
-			_check(atlas.get_shader_parameter("cells") == Vector2i(8,3), "flight grid " + id)
+			var glass := id in ["sk_blast_flask","sk_mist_flask","sk_corrosive_flask"]
+			var expected := DISTILLERY.VIAL if id == "sk_blast_flask" else DISTILLERY.TIDE_VIAL
+			var grid := Vector2i.ONE if glass else Vector2i(12,48)
+			_check(atlas.get_shader_parameter("cells") == grid and Vector2i(card.hframes,card.vframes) == grid, "flight grid " + id)
+			if glass:
+				_check(card.texture == expected and atlas.get_shader_parameter("sheet") == expected and card.frame == 0, "uncut original bottle " + id)
 			_check(atlas.get_shader_parameter("facing") == card.billboard, "flight facing " + id)
-
-
-func _combo(split: bool) -> void:
-	field.set_test_dummy_count(3)
-	field.set_test_split(split)
-	field.equip_test_combo(&"combo_crystal_wall")
-	var skills: SkillManager = field.test_skills()
-	_check(skills.runtimes.size() == 2 and skills.unlocked_chains().size() == 1, "two parents")
-	for runtime in skills.runtimes:
-		_check(runtime.level == 1, "parent rank")
-		runtime.cooldown_left = 100.0
-	await process_frame
-	for i in 20:
-		_tick()
-	_check(not world.combo_effects._fx._live.is_empty(), "live combo")
-	var drawn := false
-	for sprite in world.combo_effects._cards:
-		if sprite.visible:
-			drawn = true
-			_check(sprite.material_override != null, "combo has a material")
-	_check(drawn, "combo PixelFX cards")
-	await _shot("09-wall-split" if split else "08-wall")
 
 
 func _warnings() -> void:
@@ -335,7 +312,7 @@ func _pressure() -> void:
 	var eye := world.camera.global_basis
 	var origin: Vector2 = field.player.position
 	var base := world.surface_at(origin)
-	var event := {"skill_id":"sk_wash_bottle", "event":"cast", "from":origin}
+	var event := {"skill_id":"sk_wave", "event":"cast", "from":origin}
 	_quality(0)
 	bank.cast(world,event)
 	_check(bank._lights.is_empty(), "low detail omits reflections")
@@ -416,7 +393,6 @@ func _shot(label: String) -> void:
 	field.update_camera(0.0)
 	field.hd_view._process(0.0)
 	world.attack_effects.process_mode = Node.PROCESS_MODE_DISABLED
-	world.combo_effects.process_mode = Node.PROCESS_MODE_DISABLED
 	await process_frame
 	await process_frame
 	shots += 1

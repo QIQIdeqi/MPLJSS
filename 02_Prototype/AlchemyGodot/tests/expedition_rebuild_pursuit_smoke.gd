@@ -30,7 +30,7 @@ func run() -> void:
 		await physics_frame
 		scene.hp=76.0
 		if scene.skill_alchemy_open():
-			scene.skill_alchemy_panel.close_immediately()
+			scene.quality_rune_panel.close()
 		var at: Vector2=wave.body.position
 		continuous=continuous and scene.lab_can_walk(at)
 		farthest=maxf(farthest,Geometry2D.get_closest_point_to_segment(at,start,target).distance_to(at))

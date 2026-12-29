@@ -2,8 +2,8 @@ extends SceneTree
 
 const RUNES := preload("res://scripts/skills/quality_runes.gd")
 const NEEDLE := "sk_soul_needle"
-const SALT := "sk_thunder_salt"
-const GEL := "sk_spirit_gel"
+const FLASK := "sk_blast_flask"
+const ORB := "sk_soul_orb"
 const BOLT := "magic_bolt"
 
 var failures := 0
@@ -27,7 +27,7 @@ func _check(ok: bool, label: String) -> void:
 
 func _test_queue_and_socket() -> void:
 	var kit := RUNES.new()
-	kit.set_hosts([NEEDLE, SALT])
+	kit.set_hosts([NEEDLE, FLASK])
 	kit.random.seed = 9107
 	kit.configure_talents({"c1": 2, "c2": 1, "c8": 1, "w5": 1, "w7": 1}, false, "pierce", true)
 	var first := "draft:level:2"
@@ -47,7 +47,7 @@ func _test_queue_and_socket() -> void:
 	rev = kit.offer_revision()
 	_check(not kit.claim(second, "pierce", NEEDLE, 0, "", rev) and not kit.claim(first, other, NEEDLE, 0, "", rev), "Cannot claim queued or removed cards")
 	_check(not kit.claim(first, "pierce", "", -1, "", rev) and not kit.grant_bag(first, "pierce"), "Empty target and bag grants cannot bypass the queue")
-	_check(not kit.claim(first, "pierce", SALT, 0, "", rev) and before == kit.snapshot(), "Failed drops leave RNG, inventory and receipts intact")
+	_check(not kit.claim(first, "pierce", FLASK, 0, "", rev) and before == kit.snapshot(), "Failed drops leave RNG, inventory and receipts intact")
 	kit.changed.connect(func(): changes += 1)
 	_check(kit.claim(first, "pierce", NEEDLE, 0, "", rev) and changes == 1, "Direct equip emits one checkpoint")
 	var uid: String = kit.slots[NEEDLE][0]
@@ -94,11 +94,11 @@ func _test_early_reward_order() -> void:
 
 func _test_maxed_queue() -> void:
 	var kit := RUNES.new()
-	kit.set_hosts([NEEDLE, GEL])
+	kit.set_hosts([NEEDLE, ORB])
 	kit.configure_talents({"c2":1, "w7":1}, false, "pierce", false)
 	var uid := kit._create_item("pierce", 2)
 	var other := kit._create_item("pierce", 1)
-	_check(kit.relocate(uid, NEEDLE, 0) and kit.relocate(other, GEL, 0), "Both hosts start below max rank")
+	_check(kit.relocate(uid, NEEDLE, 0) and kit.relocate(other, ORB, 0), "Both hosts start below max rank")
 	kit.enqueue("prior:level:2")
 	kit.current_offers()
 	var prior: Dictionary = kit.queue[0].duplicate(true)
@@ -108,16 +108,16 @@ func _test_maxed_queue() -> void:
 	kit.queue[0].offers = ["pierce", "split", "film"]
 	kit.current_offers()
 	_check(kit.claim("event:1", "pierce", NEEDLE, 0, uid, kit.offer_revision()), "Event reaches rank III")
-	_check(kit.is_maxed("pierce") and kit.targets("pierce").is_empty() and kit.rank(GEL,"pierce") == 1, "One rank III excludes all duplicates without affecting another host")
+	_check(kit.is_maxed("pierce") and kit.targets("pierce").is_empty() and kit.rank(ORB,"pierce") == 1, "One rank III excludes all duplicates without affecting another host")
 	_check(kit.queue[0].fixed == "" and "pierce" not in kit.queue[0].offers and kit.offer_revision() > prior.revision, "A queued fixed offer expires at the upgrade")
-	_check(not kit.claim(prior.id, "pierce", GEL, 0, other, prior.revision), "Stale receipt cannot upgrade a second copy")
+	_check(not kit.claim(prior.id, "pierce", ORB, 0, other, prior.revision), "Stale receipt cannot upgrade a second copy")
 	_check(kit.relocate(uid, "", -1) and kit.is_maxed("pierce") and "pierce" not in kit.compass_choices(), "Rank III in storage still suppresses the roll")
 	var saved := kit.snapshot()
 	saved.queue = [prior]
 	saved.receipts["legacy:stored"] = {"uid":uid,"rune":"pierce","level":3}
 	saved.forge_cache["1/2"] = ["pierce", "split"]
 	var loaded := RUNES.new()
-	loaded.set_hosts([NEEDLE, GEL])
+	loaded.set_hosts([NEEDLE, ORB])
 	loaded.restore(saved)
 	_check("pierce" not in loaded.queue[0].offers and "pierce" not in loaded.reforge_cache["1/2"] and loaded.random.state == kit.random.state, "Restore prunes stale queued and forge cards without consuming RNG")
 	var updated := loaded.current_offers()
@@ -146,7 +146,7 @@ func _test_socket_drop() -> void:
 
 func _test_upgrade_and_move() -> void:
 	var kit := RUNES.new()
-	kit.set_hosts([NEEDLE, SALT, GEL])
+	kit.set_hosts([NEEDLE, FLASK, ORB])
 	kit.configure_talents({"w7": 1}, false, "pierce", false)
 	kit.grant_bag("start", "pierce")
 	var uid: String = kit.receipts.start.uid
@@ -157,10 +157,10 @@ func _test_upgrade_and_move() -> void:
 	_check(kit.instances.size() == 1 and kit.rank(NEEDLE, "pierce") == 2, "Upgrade reuses the bound instance")
 	kit.grant_bag("extra", "pierce")
 	var extra: String = kit.receipts.extra.uid
-	_check(not kit.relocate(extra, NEEDLE, 1) and not kit.relocate(uid, SALT, 0), "No manual merge or incompatible transfer")
+	_check(not kit.relocate(extra, NEEDLE, 1) and not kit.relocate(uid, FLASK, 0), "No manual merge or incompatible transfer")
 	var cast := kit.start_serial(NEEDLE)
-	_check(not kit.relocate(uid,BOLT,0) and not kit.relocate(uid,GEL,3) and not kit.relocate(uid,GEL,4), "No bolt or extra skill sockets with a roster")
-	_check(kit.relocate(uid, GEL, RUNES.SOCKET_COUNT-1) and kit.rank(GEL, "pierce") == 2, "Move retains rank")
+	_check(not kit.relocate(uid,BOLT,0) and not kit.relocate(uid,ORB,3) and not kit.relocate(uid,ORB,4), "No bolt or extra skill sockets with a roster")
+	_check(kit.relocate(uid, ORB, RUNES.SOCKET_COUNT-1) and kit.rank(ORB, "pierce") == 2, "Move retains rank")
 	_check(kit.rank(NEEDLE, "pierce") == 0 and kit.rank(NEEDLE, "pierce", cast) == 2, "In-flight cast keeps its original snapshot")
 	_check(kit.relocate(uid, "", -1) and not kit.relocate(uid, "", -1), "Unequip returns the item exactly once")
 	_check(kit.reserve_ids() == [uid, extra] and kit.instances[uid].level == 2, "Reserve distinguishes same-type items")
@@ -212,6 +212,6 @@ func _test_legacy_load() -> void:
 	old.items = {"1":{"rune":"pierce","level":2}}
 	empty.restore(old)
 	_check(empty.slots[BOLT].size()==10 and empty.slots[BOLT][1]=="1" and empty.rank(BOLT,"pierce")==2, "Old empty roster expands to ten sockets without losing the rune")
-	empty.set_hosts([SALT])
+	empty.set_hosts([FLASK])
 	_check(not empty.slots.has(BOLT) and empty.reserve_ids()==["1"] and empty.instances["1"].level==2, "A field skill retires the bolt binding and returns its leveled rune")
 	_check(empty.targets("pierce").is_empty() and not empty.relocate("1",BOLT,0), "The retired host no longer admits a bolt-only offer or transfer")

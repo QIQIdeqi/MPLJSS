@@ -1,9 +1,6 @@
 extends RefCounted
 
 const CELL := 64.0
-const HEALERS := ["sk_renewal_flask", "sk_dew_tonic", "sk_pulse_bandage"]
-const MOVERS := ["sk_wind_boots", "sk_feather_draught", "sk_return_wind_powder"]
-const MICA := "sk_mica_armor"
 const CATALOG := preload("res://scripts/skills/quality_rune_catalog.gd")
 
 var source: Node2D
@@ -62,7 +59,7 @@ func on_cast(q, host: String, effect: String, level: int) -> void:
 		q.slowed.radius = duration * CELL
 		q.slowed.scale = CATALOG.param("slowfield", "scale", level)
 		q._player_fx("slowfield", q.slowed.uid, duration, {"radius":q.slowed.radius})
-	elif effect == "retort" and host in HEALERS:
+	elif effect == "retort" and CATALOG.CHART.base_id(host) == "sk_renewal_flask":
 		_response[host] = q._ticket(host, "retort", 2.0)
 
 func _film(q, host: String, strength: float, duration: float) -> void:
@@ -111,7 +108,7 @@ func can_store(q, host: String) -> bool:
 func on_heal(q, host: String, amount: float, serial := 0, _base_amount := -1.0) -> float:
 	if not is_instance_valid(q.field) or amount <= 0.0 or q.field.hp <= 0.0:
 		return 0.0
-	if host != "sk_renewal_flask" and serial > 0:
+	if CATALOG.CHART.base_id(host) != "sk_renewal_flask" and serial > 0:
 		var cast: Dictionary = q.wave(serial)
 		if cast.get("healing_paid", false):
 			return 0.0
@@ -129,7 +126,7 @@ func on_heal(q, host: String, amount: float, serial := 0, _base_amount := -1.0) 
 		if not uid.is_empty() and (serial == 0 or q.casts.get(serial, {}).get("store", {}).get("uid") == uid):
 			_seal(q, owner, uid, serial, overflow * CATALOG.param("store","ratio",level))
 	level = _bound_rank(q, host, "split", serial)
-	if host in HEALERS and level > 0:
+	if CATALOG.CHART.base_id(host) == "sk_renewal_flask" and level > 0:
 		var supplies: Dictionary = _split.get(owner, {})
 		if supplies.is_empty() or int(supplies.get("serial", -1)) < serial:
 			var ticks := int(q.wave(serial).get("healing_ticks", 1))
@@ -182,7 +179,7 @@ func on_player_hurt(q, lost: float) -> void:
 	if lost <= 0.0 or q.field.hp <= 0.0:
 		return
 	for host in _response.keys():
-		if host in HEALERS and _response[host].end > q.clock:
+		if CATALOG.CHART.base_id(host) == "sk_renewal_flask" and _response[host].end > q.clock:
 			_response.erase(host)
 			retort(q, host)
 	if not _using_flask:
@@ -207,7 +204,7 @@ func _split_recovery(q) -> void:
 
 # For armour and movement, consume a reserve only when the next legal action actually occurs.
 func movement_ready(q, host: String) -> bool:
-	return host in MOVERS and _split.get(host, {}).get("charges", 0) > 0 and _split[host].uid == q._uid(host, "split")
+	return CATALOG.CHART.base_id(host) == "sk_feather_draught" and _split.get(host, {}).get("charges", 0) > 0 and _split[host].uid == q._uid(host, "split")
 
 func movement_copy(q, host: String) -> Dictionary:
 	if not movement_ready(q, host):
@@ -419,7 +416,7 @@ func _fallback(q, host: String, serial: int, enemy: Dictionary, rune: String) ->
 		return
 	var key: int = enemy.body.get_instance_id()
 	var window := 2.0
-	if host in ["sk_mist_flask", "sk_frost_powder", "sk_wind_flask"]:
+	if CATALOG.CHART.base_id(host) == "sk_mist_flask":
 		window *= float(q.power_factor(host))
 	var weakness: Dictionary = _weakness.get(key, {})
 	if weakness.is_empty() or weakness.end <= q.clock or weakness.level <= level:
@@ -517,10 +514,10 @@ func _slow(enemy: Dictionary, duration: float, fraction: float) -> void:
 
 # Defer until all native targets have been accounted for. A copied status never propagates again.
 func status(q, host: String, serial: int, enemy: Dictionary, kind: String, duration: float,
-		fraction := 0.0, brittle: Dictionary = {}) -> void:
+		fraction := 0.0, payload: Dictionary = {}) -> void:
 	if not q._living(enemy):
 		return
-	var resisted := kind != "brittle" and immune(enemy, kind == "slow")
+	var resisted := kind in ["slow","freeze","push"] and immune(enemy, kind == "slow")
 	if resisted:
 		for rune in ["pin", "control_time", "spread"]:
 			_fallback(q, host, serial, enemy, rune)
@@ -541,7 +538,7 @@ func status(q, host: String, serial: int, enemy: Dictionary, kind: String, durat
 	work.duration = duration
 	work.fraction = fraction
 	work.native = native
-	work.brittle = brittle
+	work.payload = payload
 	_propagate.append(work)
 
 func _spread(q, work: Dictionary) -> void:
@@ -562,18 +559,15 @@ func _spread(q, work: Dictionary) -> void:
 		if work.native.has(e.body.get_instance_id()) or _clip(q, work.pos, at).distance_to(at) > 1.0:
 			continue
 		var duration := float(work.duration) * factor
-		if work.kind != "brittle" and immune(e, work.kind == "slow"):
+		if work.kind in ["slow","freeze","push"] and immune(e, work.kind == "slow"):
 			_fallback(q, work.host, work.serial, e, "spread")
-		elif work.kind == "brittle":
-			var manager = _manager(q)
-			if manager == null:
+		elif work.payload.has("apply"):
+			var apply: Callable = work.payload.get("apply", Callable())
+			if not apply.is_valid():
 				continue
-			manager._apply_brittle_mark(work.brittle.runtime, e, work.brittle.branch, factor)
+			apply.call(e,duration,work.fraction)
 		elif work.kind == "freeze":
 			e.freeze_left = maxf(float(e.get("freeze_left", 0.0)), duration)
-			if work.host == "sk_flow_baffle":
-				# Only the original captive takes the popping hit.
-				q._show_fx("spread_bubble", work.uid, at, at, duration, {"target_body":e.body})
 		else:
 			_slow(e, duration, work.fraction)
 		_mark(q, work.host, work.serial, e)
@@ -594,8 +588,7 @@ func on_displace(q, host: String, enemy: Dictionary, distance: float, serial := 
 		if paid.has(id):
 			return
 		paid[id] = true
-	if host != "sk_crystal_spring":
-		status(q, host, serial, enemy, "push", 1.0, 0.3)
+	status(q, host, serial, enemy, "push", 1.0, 0.3)
 	if immune(enemy):
 		_block_in_direction(q, host, enemy, serial)
 		return
@@ -647,11 +640,32 @@ func _block_in_direction(q, host: String, enemy: Dictionary, serial: int) -> voi
 func _pull_radius(level: int) -> float:
 	return CELL * CATALOG.param("pull","radius",level,3.0)
 
+# Hollow blasts and forked paths must draw enemies onto their damage band.
+# A trap receives the real radius and firing axis only once it has launched.
+const RING_PULL := {12: .68, 54: 1.36, 84: .80, 133: 2.35}
+const FORK_PULL := {24: .69, 63: .74, 93: .54}
+
+func _pull_point(number: int, wave: Dictionary, center: Vector2, at: Vector2) -> Vector2:
+	var extent := float(wave.get("gather_radius", 0.0))
+	var axis: Vector2 = wave.get("aim_axis", Vector2.RIGHT)
+	if RING_PULL.has(number):
+		var dir := center.direction_to(at)
+		if dir.is_zero_approx(): dir = axis
+		return center + dir * (extent * float(RING_PULL[number]))
+	if FORK_PULL.has(number):
+		var side := axis.orthogonal()
+		if side.dot(at - center) < 0: side = -side
+		return center + side * (extent * float(FORK_PULL[number]))
+	return center
+
 func pull(q, host: String, serial: int, center: Vector2, step := 0) -> void:
 	var level := _bound_rank(q, host, "pull", serial)
 	if level <= 0:
 		return
 	var wave: Dictionary = q.wave(serial)
+	var number: int = CATALOG.CHART.number(host)
+	if (RING_PULL.has(number) or FORK_PULL.has(number)) and not wave.has("gather_radius"):
+		return
 	var steps: Dictionary = wave.get_or_add("pull_steps", {})
 	if steps.has(step):
 		return
@@ -683,11 +697,12 @@ func pull(q, host: String, serial: int, center: Vector2, step := 0) -> void:
 			continue
 		var spent := float(travel.get(id, 0.0))
 		var remaining := distance - spent
-		if remaining <= 0.0 or at.is_equal_approx(center):
+		var destination := _pull_point(number, wave, center, at)
+		if remaining <= 0.0 or at.is_equal_approx(destination):
 			continue
 		if is_instance_valid(q.field) and q.field.has_method("_loot_path_clear") and not q.field._loot_path_clear(center, at):
 			continue
-		if _slide(q, e.body, at.move_toward(center, remaining)):
+		if _slide(q, e.body, at.move_toward(destination, remaining)):
 			if not travel.has(id):
 				wave.get_or_add("pulled_ids", {})[id] = true
 			travel[id] = spent + at.distance_to(e.body.position)
@@ -700,7 +715,7 @@ func pull(q, host: String, serial: int, center: Vector2, step := 0) -> void:
 func prepare_area(q, state: Dictionary, cast: Dictionary) -> void:
 	var host: String = state.runtime.skill_id
 	var serial := int(cast.get("serial", 0))
-	if host == "sk_mist_flask":
+	if CATALOG.CHART.base_id(host) == "sk_mist_flask":
 		state.shared_hits = q.wave(serial).get_or_add("mist_contacts", state.get("shared_hits", {}))
 		if cast.get("_split", false):
 			state.left *= 0.7
@@ -729,7 +744,7 @@ func prepare_area(q, state: Dictionary, cast: Dictionary) -> void:
 		state.trace_duration = 1.2 if level == 3 else 0.8
 	state.final_hold = 0.5 if q.rank(host, "zone_time", serial) > 0 else 0.0
 	var bonus := float(state.runtime.value("duration", state.left)) * CATALOG.param("follow","duration_bonus",level)
-	if host == "sk_mist_flask" and cast.get("_split", false):
+	if CATALOG.CHART.base_id(host) == "sk_mist_flask" and cast.get("_split", false):
 		bonus *= 0.7
 	state.left += bonus + float(state.final_hold)
 	state.duration = state.left
@@ -750,8 +765,14 @@ func move_area(q, state: Dictionary, next: Vector2) -> void:
 	if state.left <= state.final_hold:
 		return
 	next = _follow_point(q, state, next)
+	if not state.has("trap_hold") and state.has("family_cast"):
+		var cast: Dictionary = state.family_cast
+		cast.follow_distance = float(cast.get("follow_distance",0.0)) + Vector2(state.pos).distance_to(next)
 	if state.has("trap_hold"):
-		if float(state.duration) - float(state.left) + 0.00001 < float(state.trap_hold):
+		# A fissure resets its remaining life on contact. Keep the delay
+		# on the elapsed clock so an eruption cannot teleport mid-sweep.
+		var elapsed := float(state.get("age",float(state.duration)-float(state.left)))
+		if elapsed + 0.00001 < float(state.trap_hold):
 			return
 		state.erase("trap_hold")
 		state.path_start = next
@@ -777,10 +798,26 @@ func areas(q) -> Array:
 	if manager == null:
 		return result
 	for state in manager.active:
-		if state.kind not in ["zone", "pull", "renewal_pool", "oil_patch"] or state.get("finished", false):
+		if not state.get("area",false) or not state.get("landed", false) or state.get("finished",false):
 			continue
 		var host: String = state.runtime.skill_id
-		result.append({"host":host, "pos":state.pos, "radius":state.radius})
+		var number := int(state.get("number",0))
+		# Use the active part of each pool. Waiting traps and the gap
+		# between two tides have no liquid to pick up.
+		if number in [88,98,100] and state.get("dim",false): continue
+		if number in [82,92,93,97]:
+			for i in range(1,state.points.size(),2):
+				result.append({"host":host,"pos":state.points[i-1],"tip":state.points[i],"radius":state.width*.5})
+		elif number in [83,87,96]:
+			for point in state.points:
+				result.append({"host":host,"pos":point,"radius":state.radius})
+		elif number==99:
+			if not state.has("bank_gone"):
+				result.append({"host":host,"pos":state.pos,"radius":state.radius})
+			for point in state.points:
+				result.append({"host":host,"pos":point,"radius":state.wisp_radius})
+		else:
+			result.append({"host":host,"pos":state.pos,"radius":state.radius,"inner":state.get("inner",0.0)})
 		for trace in state.get("traces", []):
 			if trace.end > q.clock:
 				result.append({"host":host, "pos":trace.pos, "radius":state.radius})
@@ -795,7 +832,7 @@ func tick(q, _delta: float) -> void:
 	for host in _response.keys():
 		if _response[host].end <= q.clock:
 			_response.erase(host)
-		elif host in MOVERS:
+		elif CATALOG.CHART.base_id(host) == "sk_feather_draught":
 			_near_pass(q, host)
 	for work in _propagate:
 		_spread(q, work)

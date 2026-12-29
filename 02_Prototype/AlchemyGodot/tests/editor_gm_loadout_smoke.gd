@@ -29,11 +29,11 @@ func run() -> void:
 	check(not gm._switches.speed.is_visible_in_tree() and not gm._reset_button.visible, "only loadout page")
 	check(paused and editor.visible and editor.bottles.size()==5,"battle editor")
 	check(gm._card.size.x <= 1100 and gm._card.size.y < 660 and editor.sockets[0][0].selected == 0, "compact modal and explicit empty rune action")
-	check(not editor.change_skill(1,STOCK[0]) and not editor.change_skill(5,"sk_fire_oil"),"duplicate and overflow")
+	check(not editor.change_skill(1,STOCK[0]) and not editor.change_skill(5,"sk_firewall"),"duplicate and overflow")
 	check(editor.before.is_empty(),"no-op does not snapshot")
-	check(select_value(editor.bottles[1],"sk_fire_oil"),"change via picker")
+	check(select_value(editor.bottles[1],"sk_firewall"),"change via picker")
 	var skills = stage.alchemy_system.skills
-	check(skills.runtime_for("sk_fire_oil")!=null and skills.runtime_for(STOCK[1])==null and rack._ids[1]=="sk_fire_oil","runtime and rack replace while paused")
+	check(skills.runtime_for("sk_firewall")!=null and skills.runtime_for(STOCK[1])==null and rack._ids[1]=="sk_firewall","runtime and rack replace while paused")
 	click(editor.removals[1])
 	check(rack._ids.size()==4 and rack._ids[1]==STOCK[2] and battle.recipe.is_empty(),"remove compacts")
 	check(select_value(editor.bottles[4],STOCK[1]) and rack._ids.size()==5,"append")
@@ -46,7 +46,7 @@ func run() -> void:
 	await process_frame
 	check(editor.visible and kit.rank(STOCK[1],"quick")==1 and "速炼" in editor.sockets[4][0].text,"rune selection retained")
 	check(editor.sockets[0][0].selected == 0,"rune action resets to placeholder after edit")
-	check(not editor.change_rune(STOCK[1],1,"quick") and not editor.change_rune(STOCK[2],0,"damage_up"),"duplicate and incompatible")
+	check(not editor.change_rune(STOCK[1],1,"quick") and not editor.change_rune(STOCK[1],1,"damage_up"),"duplicate and incompatible")
 	check(editor.change_rune(STOCK[1],0,"split") and kit.rank(STOCK[1],"quick")==0 and kit.rank(STOCK[1],"split")==1,"replace rune")
 	await process_frame
 	check(select_value(editor.sockets[4][0],""),"remove via socket menu")
@@ -76,7 +76,7 @@ func run() -> void:
 	check(editor.before.is_empty(),"no session leakage")
 	var host: String = stage.quality_battle.runes.hosts[0]
 	check(editor.change_rune(host,0,"quick") and stage.quality_battle.runes.rank(host,"quick")==1,"Wilds live rune")
-	var id := "" if stage.quality_battle.planned.size()>0 else "sk_thunder_salt"
+	var id := "" if stage.quality_battle.planned.size()>0 else "sk_fireball"
 	check(editor.change_skill(0,id) and stage.get_node("Interface/CombatHUD").quality_meter.rack._ids==stage.quality_battle.active,"Wilds skill and HUD")
 	gm._close()
 	current_scene.queue_free()

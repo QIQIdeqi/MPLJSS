@@ -96,7 +96,7 @@ func _initialize() -> void:
 	_explicit_instructions()
 	_archive()
 	_storage_limits()
-	check(CAT.ids().size()==44 and before==JSON.stringify(CAT.SKILLS),"catalog unchanged")
+	check(CAT.ids().size()==200 and before==JSON.stringify(CAT.SKILLS),"catalog unchanged")
 	print("AI_COMPILER valid=%d checks=%d failures=%d" % [valid,checks,failed])
 	quit(1 if failed else 0)
 

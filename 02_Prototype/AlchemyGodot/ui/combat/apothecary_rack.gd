@@ -8,7 +8,6 @@ const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
 const RUNE_TEXT := preload("res://ui/combat/rune_text.gd")
-const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const LIGHT := preload("res://ui/combat/apothecary_light.gd")
 const FLASK := preload("res://ui/combat/resonance_flask.gd")
 const VIAL := preload("res://ui/combat/apothecary_vial.gd")
@@ -315,8 +314,8 @@ func _equipped(id: String, j: int) -> Dictionary:
 		return {}
 	return _battle.runes.instances.get(slots[j],{})
 
-func _level_description(rune: String, level: int) -> String:
-	return RUNE_TEXT.effect(rune,level)
+func _level_description(rune: String, level: int, host := "") -> String:
+	return RUNE_TEXT.effect(rune,level,host)
 
 func _create_tip() -> void:
 	tip.name = "RackTooltip"
@@ -420,7 +419,7 @@ func _update_tip() -> void:
 			else:
 				var rune := str(item.rune)
 				heading = "%s %s" % [RUNES.NAMES[rune],["Ⅰ","Ⅱ","Ⅲ"][clampi(item.level-1,0,2)]]
-				body = "%s\n%s · 已装 %d / %d" % [_level_description(rune,item.level),SKILLS.title(owner),slots.size()-slots.count(""),slots.size()]
+				body = "%s\n%s · 已装 %d / %d" % [_level_description(rune,item.level,owner),SKILLS.title(owner),slots.size()-slots.count(""),slots.size()]
 				var link: Dictionary = _battle.runes.partner_for(rune,owner,"",true)
 				if not link.is_empty():
 					body += "\n与%s联动 · %s" % [link.mate,RUNE_TEXT.short_link(link.hint)]
@@ -428,7 +427,7 @@ func _update_tip() -> void:
 					body += "\n当前催化技能%s此符文。" % ("借用" if RUNES.supports(id,rune) else "无法触发")
 		else:
 			heading = host
-			detail = "%s · %s　符文 %d / %d" % [SKILLS.FAMILY_NAMES[SKILLS.family(id)],QUALITY.MARKS[SKILLS.quality(id)].label,slots.size()-slots.count(""),slots.size()]
+			detail = "%s　符文 %d / %d" % [SPELLS.origin(id),slots.size()-slots.count(""),slots.size()]
 			if hovered_slot==4:
 				detail += " · 可催化"
 			body = SKILLS.TUNING[id].description

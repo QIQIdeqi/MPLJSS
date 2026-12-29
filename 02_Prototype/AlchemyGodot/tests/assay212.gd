@@ -56,7 +56,7 @@ func run():
 	for i in 3: expect(battle.coat_from_stone(),"charge available")
 	expect(not battle.coat_from_stone() and battle.assay_ward==24.0,"cannot repeat")
 	battle.restore({},1)
-	battle.active.assign(["sk_fire_oil","sk_mist_flask"])
+	battle.active.assign(["sk_firewall","sk_mist_flask"])
 	stage.run_manager=stage
 	stage.add_child(stage.player)
 	var sites:={

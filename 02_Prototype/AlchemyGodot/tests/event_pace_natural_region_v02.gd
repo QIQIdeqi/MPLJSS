@@ -121,7 +121,6 @@ func run():
 					elif panel.cards.is_empty():panel.activate({"kind":"decline"})
 					elif not preload("res://tests/support/rune_draft_fixture.gd").equip(panel):
 						finish("cannot equip reward");return
-			elif f.skill_alchemy_panel and f.skill_alchemy_panel.visible:f.skill_alchemy_panel.close_immediately()
 			else: finish("unhandled modal");return
 		if w.state==w.State.RESULT and expected_attempt==1 and fail_retry and not f.ended and not w.result.begins_with("精通达成") and not w.result.begins_with("事件完成"):
 			print("QA_FAIL ",JSON.stringify({"reason":w.result,"hp":f.hp,"before_reset_game_s":last_elapsed,"spent":w._spent.has(site_id),"site":site_id,"reward_serial":w.next_instance}))

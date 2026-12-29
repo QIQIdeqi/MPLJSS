@@ -18,16 +18,7 @@ const FAUNA_CONTACT_WIDTH := {
 const HD_HIT := preload("res://shaders/hd2d/combat_hit.gdshader")
 const ACCENTS := preload("res://scripts/hd2d/combat/accents.gd")
 const HD_ATLAS := preload("res://scripts/hd2d/combat/atlas.gd")
-const ICE_SHEET := preload("res://art/vfx/generated/ice_ring_24f_concept.png")
-const BLAST_FLASK_IMPACT := preload("res://scripts/blast_flask_impact.gd")
-const BLAST_FLASK_FLIGHT := preload("res://scripts/blast_flask_flight.gd")
-const V2_SKILL_FX := preload("res://scripts/v2_skill_fx.gd")
-const EXPANSION_SKILL_FX := preload("res://scripts/skill_expansion_fx.gd")
-const ELEVEN_SKILL_FX := preload("res://scripts/eleven_skill_fx.gd")
 const SIMPLE_FAMILY_FX := preload("res://scripts/simple_family_fx.gd")
-const COMBO_FX_DATA := preload("res://scripts/combo_fx_composition.gd")
-const COMBO_FX_WORLD := preload("res://scripts/combo_fx_world.gd")
-const SPLIT_ALCHEMY_FX := preload("res://scripts/split_alchemy_fx.gd")
 const WORLD_PROJECTION := preload("res://scripts/projected_scenery/world_projection.gd")
 const VOXEL_PROP := preload("res://scripts/hd2d/voxel.gd")
 const FLOAT_TEXT := preload("res://scripts/fx/combat_float_text.gd")
@@ -42,9 +33,6 @@ const LOOT_FRUSTUM_MARGIN := 0.88
 const LOOT_CARD_POOL_LIMIT := 48
 const ENEMY_CARD_WARM := 32
 const ENEMY_CARD_RESERVE := 80
-const GENERATED_FRAME := 256
-const GENERATED_COLS := 6
-const GENERATED_COUNT := 24
 
 var field
 var greyford_visuals := false
@@ -63,9 +51,7 @@ var _loot_card_pool: Array[Sprite3D] = []
 var raised_hits: Array[Node2D] = []
 var attack_effects := Node3D.new()
 var battle_accents: ACCENTS
-var combo_effects := COMBO_FX_WORLD.new()
 var particle_mesh: QuadMesh
-var generated_frames: Dictionary = {}
 var battle_focus := Vector3.ZERO
 var view_angle := ViewAngle.MID
 var preview_environment_paused := false
@@ -199,8 +185,6 @@ func setup(source: Node2D, canvas_texture: Texture2D) -> void:
 		_idle_bolts.append(_make_bolt())
 	for i in ENEMY_CARD_WARM:
 		_enemy_cards.append(_make_enemy_card())
-	add_child(combo_effects)
-	combo_effects.name = "ComboEffects"
 	rebuild()
 	var overlay := MeshInstance3D.new()
 	overlay.name = "GroundEffects"
@@ -437,7 +421,6 @@ func clear_skill_fx() -> void:
 		effect.queue_free()
 	if battle_accents:
 		battle_accents.clear()
-	combo_effects.clear_effects()
 	raised_hits.clear()
 	for entry in tracked_projectiles:
 		_hide_particle_fx(entry, _idle_bolts)
@@ -632,7 +615,6 @@ func update_view(delta: float) -> void:
 			battle_accents.missile(surface_at(shot.point),shot.direction,fade)
 	battle_accents.end_view()
 	attack_effects.process_mode = Node.PROCESS_MODE_INHERIT if advancing else Node.PROCESS_MODE_DISABLED
-	combo_effects.process_mode = attack_effects.process_mode
 	_update_tracked_fx(delta if advancing else 0.0)
 
 func update_actor_cards() -> void:
@@ -1023,93 +1005,29 @@ func raise_attack(impact: Node2D, from: Vector2, at: Vector2, tint: Color) -> vo
 # 技能系统的视觉桥接。技能伤害仍在 2D 逻辑层结算；这里仅在 HD 战斗
 # 视图中呈现同一次施法，避免效果被地面捕获画布压暗或遮挡。
 func show_skill_fx(info: Dictionary) -> void:
+	if info.get("event") in ["distill", "distill_hit"]:
+		preload("res://scripts/fx/distillery_paint.gd").start_world(attack_effects, info)
+		return
 	if battle_accents:
 		battle_accents.cast(self,info)
 	var skill_id := String(info.get("skill_id", ""))
 	if SIMPLE_FAMILY_FX.supports(skill_id):
 		var effect := SIMPLE_FAMILY_FX.new()
-		_add_v2_effect(effect, skill_id, String(info.event))
-		effect.start(info)
-		return
-	if ELEVEN_SKILL_FX.supports(skill_id):
-		var added := ELEVEN_SKILL_FX.new()
-		added.art.actor_basis = Basis(Vector3.RIGHT, ACTOR_CARD_TILT)
-		_add_v2_effect(added, skill_id, String(info.event))
-		added.start(info)
-		return
-	if COMBO_FX_DATA.supports(skill_id):
-		combo_effects.show_effect(info)
+		effect.start(attack_effects,info)
 		return
 	var event_name := String(info.get("event", "cast"))
 	var from: Vector2 = info.get("from", Vector2.ZERO)
 	var target: Vector2 = info.get("target", from)
 	var tint: Color = info.get("color", Color.WHITE)
-	var radius := maxf(float(info.get("radius", 0.0)), 18.0)
 	var state: Dictionary = info.get("state", {})
-	var split_side := int(info.get("split_side", state.get("split_side", 0)))
-	if event_name == "split_cast":
-		var fork := SPLIT_ALCHEMY_FX.new()
-		fork.position = surface_at(from)
-		_add_v2_effect(fork, skill_id, event_name)
-		fork.start_cast(from.direction_to(target))
-		return
-	var lightning_flight := skill_id == "sk_thunder_salt" and event_name == "cast"
-	if EXPANSION_SKILL_FX.supports(skill_id) and not lightning_flight:
-		var expansion_effect := EXPANSION_SKILL_FX.new()
-		_add_v2_effect(expansion_effect, skill_id, event_name)
-		expansion_effect.start(info)
-		return
-	var bottle_launch := (skill_id == "sk_blast_flask" and event_name == "cast") \
-		or (skill_id == "sk_brittle_mark" and event_name == "flight")
-	if bottle_launch or lightning_flight:
-		if not state.is_empty():
-			var bottle := BLAST_FLASK_FLIGHT.new()
-			_add_v2_effect(bottle, skill_id, event_name)
-			bottle.start(state, from, target, Color.WHITE,
-				info.get("surface_y", Callable()))
-			if split_side != 0:
-				var accent := SPLIT_ALCHEMY_FX.new()
-				bottle.set_meta("split_side", split_side)
-				bottle.add_child(accent)
-				accent.start_follow(split_side, false, false)
-		return
-	if skill_id == "sk_blast_flask":
-		if event_name == "impact":
-			var impact := BLAST_FLASK_IMPACT.new()
-			impact.position = surface_at(target)
-			_add_v2_effect(impact, skill_id, event_name)
-			var blast_radius := float(state.get("radius", info.get("radius", radius)))
-			var edge := Color("#ffc373") if split_side == 0 else SPLIT_ALCHEMY_FX.branch_color(split_side)
-			impact.start(blast_radius * UNITS_PER_PIXEL, edge)
-			if split_side != 0:
-				var accent := SPLIT_ALCHEMY_FX.new()
-				var direction: Vector2 = state.get("direction", from.direction_to(target))
-				impact.set_meta("split_side", split_side)
-				impact.add_child(accent)
-				if is_instance_valid(camera) and camera.is_inside_tree():
-					accent.position = camera.global_basis.z.slide(Vector3.UP).normalized() * 0.14
-				accent.start_mark(split_side, direction, 0.35, 0.38)
-		return
-	if skill_id.begins_with("sk_"):
-		var effect := V2_SKILL_FX.new()
-		_add_v2_effect(effect, skill_id, event_name)
-		effect.start(info)
-		return
-	match skill_id:
-		"magic_bolt":
-			# Flight follows the basic projectile. Damage playback owns the hit.
-			if event_name == "cast" and state.get("kind", "") == "projectile":
-				_track_projectile(state, tint)
-			return
-		"ice_spike":
-			_skill_sheet(target, ICE_SHEET, 108.0)
-			_skill_travel(from, target, tint, 0.18, 20, 0.62)
-			_skill_burst(target, tint, 18, 0.64)
-		"poison_fog":
-			_skill_burst(target, tint, 36, clampf(radius / 24.0, 0.86, 1.30), 0.86)
-		_:
-			if event_name == "cast":
-				_skill_travel(from, target, tint, 0.24, 14, 0.48)
+	if skill_id == "magic_bolt":
+		# Flight follows the basic projectile. Damage playback owns the hit.
+		if event_name == "cast" and state.get("kind", "") == "projectile":
+			_track_projectile(state, tint)
+	elif event_name == "cast":
+		_skill_travel(from, target, tint, 0.24, 14, 0.48)
+	elif event_name == "impact":
+		_skill_burst(target, tint, 12, 0.56)
 
 func _make_bolt() -> Dictionary:
 	var node := Node3D.new()
@@ -1260,39 +1178,6 @@ func show_combat_text(at: Vector2, message: String, color: Color, look := {}) ->
 	_popup_pool.animate(number,number.position + travel,
 		tier,float(look.get("lifetime",.46)),drift,float(look.get("punch",1.0)))
 
-func _skill_sheet(at: Vector2, atlas: Texture2D, diameter_px: float) -> void:
-	var key := atlas.resource_path
-	if not generated_frames.has(key):
-		var frames := SpriteFrames.new()
-		frames.set_animation_loop("default", false)
-		frames.set_animation_speed("default", 30.0)
-		for i in GENERATED_COUNT:
-			var frame := AtlasTexture.new()
-			frame.atlas = atlas
-			frame.region = Rect2((i % GENERATED_COLS) * GENERATED_FRAME,
-				floori(i / GENERATED_COLS) * GENERATED_FRAME, GENERATED_FRAME, GENERATED_FRAME)
-			frame.filter_clip = true
-			frames.add_frame("default", frame)
-		generated_frames[key] = frames
-	var effect := AnimatedSprite3D.new()
-	effect.sprite_frames = generated_frames[key]
-	effect.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	effect.pixel_size = UNITS_PER_PIXEL
-	effect.scale = Vector3.ONE * (diameter_px / GENERATED_FRAME)
-	effect.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	effect.shaded = false
-	effect.no_depth_test = true
-	effect.position = surface_at(at) + Vector3.UP * 0.33
-	effect.animation_finished.connect(effect.queue_free)
-	attack_effects.add_child(effect)
-	effect.play("default")
-
-func _add_v2_effect(effect: Node3D, skill_id: String, event_name: String) -> void:
-	effect.name = "V2_%s_%s" % [skill_id, event_name]
-	effect.set_meta("skill_id", skill_id)
-	effect.set_meta("event", event_name)
-	attack_effects.add_child(effect, true)
-
 func _skill_travel(from: Vector2, to: Vector2, tint: Color, duration: float, amount: int,
 		scale: float) -> void:
 	var trail := add_particles(attack_effects, _skill_fade(tint))
@@ -1408,6 +1293,9 @@ func _sync_sprite(card: Sprite3D, source: Sprite2D, at: Vector2, actor_scale: fl
 	if changed:
 		card.scale.x = aspect
 	var anchor := Vector2(source.offset.x, -source.offset.y - (source.global_position.y - at.y) / unit)
+	if card is EnemyCard:
+		# Keep ground shadows anchored while the artwork kicks away from a hit.
+		anchor.x += source.position.x / unit
 	if card.offset != anchor:
 		card.offset = anchor
 	if card.centered != source.centered:

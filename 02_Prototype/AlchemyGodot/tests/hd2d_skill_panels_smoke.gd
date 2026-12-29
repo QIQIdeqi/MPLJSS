@@ -7,11 +7,10 @@ const UI := preload("res://scenes/workbench_ui.tscn")
 const ENTRY := preload("res://scenes/entry_select_ui.tscn")
 const STORE := preload("res://scripts/run/profile_store.gd")
 const CHART := preload("res://scripts/skills/quality_skill_catalog.gd")
-const MARKS := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const RUNES := preload("res://scripts/upgrade/quality_rune_panel.gd")
 const CATALYST := preload("res://scripts/resonance_catalyst_panel.gd")
 const BATTLE := preload("res://scripts/run/quality_battle.gd")
-const IDS := ["sk_thunder_salt", "sk_copper_stamp", "sk_soul_needle", "sk_mist_flask", "sk_frost_powder"]
+const IDS := ["sk_fireball", "sk_fireball_v1", "sk_soul_needle", "sk_mist_flask", "sk_ground_spike"]
 var _folder := ""
 var _checks := 0
 var _errors := 0
@@ -84,7 +83,7 @@ func _book() -> void:
 	station.get_node("%Codex").pressed.emit()
 	var page = station.skill_page
 	var seal := SKIN.ART.instrument("sealed")
-	_check(page.list.item_count == 44, "fresh gallery")
+	_check(page.list.item_count == 200, "fresh gallery")
 	for i in page.list.item_count:
 		_check(page.list.get_item_text(i) == "？？？" and page.list.get_item_icon(i) == seal, "sealed %d" % i)
 	_choose(page, "sk_soul_needle")
@@ -112,21 +111,40 @@ func _book() -> void:
 	for i in page.list.item_count:
 		var id: String = page.list.get_item_metadata(i)
 		_check(page.list.get_item_icon(i) == SKIN.SPELLS.texture(id), "known " + id)
-	_choose(page, "sk_pulse_bandage")
+	_choose(page, "sk_renewal_flask_v2")
 	page.slots.get_child(2).pressed.emit()
-	_check(page._portrait.texture == SKIN.SPELLS.texture("sk_pulse_bandage"), "detail")
+	_check(page._portrait.texture == SKIN.SPELLS.texture("sk_renewal_flask_v2"), "detail")
 	_check(page.current_view.visible and page.reactions.visible, "preview reaction")
+	_check(page.title.text == CHART.title("sk_renewal_flask_v2") and page.detail.text.contains("形体药剂"),"plain name and separate modifier")
 	await _shot("codex")
 	station.free()
 	entry.open()
 	entry.confirm_button.pressed.emit()
 	var loadout = entry.skill_page
-	_check(loadout.visible and loadout.cards.size() == 44 and loadout.draft == IDS, "all known bottles, selected order")
+	_check(loadout.visible and loadout.cards.size() == 200 and loadout.draft == IDS, "all known bottles, selected order")
 	for i in IDS.size():
 		_check(CHART.title(IDS[i]) in loadout.slots[i].tooltip_text
 			and SKIN.SPELLS.flask(IDS[i]) != null, "loadout %d" % i)
 	_check(profile.snapshot() == before, "inspection does not change stock or order")
 	await _shot("loadout")
+	loadout._filter("star")
+	loadout._filter_potion("shape")
+	_check(loadout.cards.values().filter(func(b): return b.visible).size()==15 and loadout.cards["sk_fireball_v1"].visible and not loadout.cards["sk_fireball"].visible, "family intersects modifier")
+	await _shot("shape-filter")
+	loadout._filter_potion("")
+	_check(loadout.cards.values().filter(func(b): return b.visible).size()==5 and loadout.cards["sk_fireball"].visible, "five base skills per family")
+	loadout._filter_potion("*")
+	loadout._filter("aether")
+	await process_frame
+	await process_frame
+	var last: Button = loadout.cards[CHART.from_number(200)]
+	loadout._scroll.ensure_control_visible(last)
+	await process_frame
+	_check(loadout._scroll.scroll_vertical > 0 and loadout._scroll.get_global_rect().encloses(last.get_global_rect()),
+		"the 200th bottle can be scrolled fully into view")
+	loadout._filter("")
+	_check(loadout._scroll.scroll_vertical == 0 and loadout.cards[IDS[0]].visible and loadout.cards[IDS[1]].visible,
+		"reset filter shows both a base and its shape variant")
 	entry.free()
 
 
@@ -164,7 +182,7 @@ func _runes() -> void:
 	_check(runes.rank(IDS[0], "split") == 1 and not runes.has_pending(), "level I reward")
 	runes.grant_bag("spare", "film")
 	panel.open_for(runes)
-	var slot := panel.column.find_child("RuneSlot_sk_thunder_salt_1", true, false) as Button
+	var slot := panel.column.find_child("RuneSlot_sk_fireball_1", true, false) as Button
 	var zone: Dictionary = slot.get_meta(&"zone", {}) if slot else {}
 	var uid: String = runes.slots[IDS[0]][0]
 	_check(zone.get("uid") == uid and zone.get("host") == IDS[0] and zone.get("slot") == 0
@@ -189,36 +207,30 @@ func _practice() -> void:
 	await physics_frame
 	stage.set_physics_process(false)
 	stage.player.set_physics_process(false)
-	var controls = stage._build_panel
-	var first := controls.picks[0] as OptionButton
-	_check(first.item_count == 45, "all 44 practice entries plus empty")
-	for i in range(1, first.item_count):
-		var id: String = first.get_item_metadata(i)
-		_check(first.get_item_icon(i) == MARKS.MARKS[CHART.quality(id)].icon, "quality " + id)
-		if id == "sk_calcite_anvil":
-			first.get_popup().index_pressed.emit(i)
-	_check(stage.quality_battle.active == ["sk_calcite_anvil"], "one selected skill")
-	_check(controls._pictures[0].texture == SKIN.SPELLS.texture("sk_calcite_anvil"), "practice thumbnail")
+	var ui = stage._build_panel
+	var roster := ["sk_fireball","sk_fireball_v1","sk_fire_hammer","sk_ground_spike_v5","sk_soul_needle_v8"]
+	var badges := {}
+	for kind: String in SKIN.SPELLS.ORIGINS:
+		var icon := SKIN.SPELLS.badge(kind)
+		badges[hash(icon.get_image().get_data())] = kind
+		_check(SKIN.SPELLS.badge(kind) == icon and icon.get_size() == Vector2(20,20), "reusable menu badge " + kind)
+	_check(badges.size()==4, "all four recipe marks are visually distinct")
+	for i in roster.size():
+		var slot: OptionButton = ui.picks[i]
+		var id: String = roster[i]
+		var row := CHART.number(id)
+		slot.get_popup().index_pressed.emit(row)
+		_check(slot.text==CHART.title(id) and slot.get_item_metadata(slot.selected)==id and slot.get_item_icon(row)==SKIN.SPELLS.badge(CHART.potion(id)), "plain selector " + id)
+	_check(stage.quality_battle.active == roster, "slot edits update the battle immediately")
 	await _shot("range")
-	controls.tabs.current_tab = 1
-	controls._select(controls.rune_menu, "split")
-	controls._bind()
-	_check(stage.quality_battle.runes.rank("sk_calcite_anvil", "split") == 1, "level I practice rune")
+	ui.slot_states[1].pressed.emit()
+	var hosts: OptionButton = ui.practice.host_menu
+	for i in 200:
+		var id := CHART.from_number(i+1)
+		_check(hosts.get_item_text(i)==CHART.title(id) and hosts.get_item_icon(i)==SKIN.SPELLS.glyph(id), "icon and bare skill name in rune practice " + id)
+	ui.practice.choices["split"].pressed.emit()
+	_check(ui.practice.host=="sk_fireball_v1","equip shape-modified skill")
+	_check(stage.quality_battle.active == ["sk_fireball_v1"] and stage.quality_battle.runes.rank("sk_fireball_v1","split") == 1,"level I practice rune")
 	await _shot("range-runes")
-	controls.find_child("LegacyMode", true, false).pressed.emit()
-	var legacy = stage._panel
-	var button := legacy._skill_names[&"sk_blast_flask"] as Button
-	_check(button.icon == MARKS.icon_for(&"sk_blast_flask"), "original quality mark")
-	legacy._skill_toggles[&"sk_blast_flask"].pressed.emit()
-	_check(stage.test_skills().runtime_for(&"sk_blast_flask").level == 1, "original single skill")
-	await _shot("legacy")
-	legacy._tabs.current_tab = 1
-	var combo := legacy._combo_buttons[&"combo_furnace"] as Button
-	_check(combo.icon == null and not combo.has_theme_stylebox_override("normal"), "independent combo")
-	combo.pressed.emit()
-	var skills = stage.test_skills()
-	_check(skills.runtimes.size() == 2 and skills.runtimes.all(func(rt): return rt.level == 1)
-		and skills.combo_rules.ready(&"combo_furnace"), "level I combo")
-	await _shot("legacy-combo")
 	stage.free()
 	await process_frame

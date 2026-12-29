@@ -3,6 +3,7 @@ extends "res://scripts/skills/combat_affix_table.gd"
 @export var no_damage: Array = []
 @export var priority_percent: Array = []
 @export var pair_hints: Dictionary = {}
+@export var host_pair_hints: Dictionary = {}
 @export var routes: Dictionary = {}
 
 
@@ -21,7 +22,7 @@ func validate() -> PackedStringArray:
 	for row in rows:
 		var id := str(row.get("id", ""))
 		var index = row.get("pool_slot")
-		if not index is int or index < 0 or index >= rows.size() or order.has(index):
+		if not index is int or index < 0 or order.has(index):
 			issues.append("%s invalid pool slot" % id)
 		else:
 			order[index] = true
@@ -42,6 +43,10 @@ func validate() -> PackedStringArray:
 		if not row.get("name") is String or row.name.is_empty() or not row.get("description") is String or row.description.is_empty() \
 				or not row.get("tiers") is Array or row.tiers.size() != 3:
 			issues.append("%s invalid display fields" % id)
+		for host in row.get("host_text",{}):
+			var lines = row.host_text[host]
+			if host not in row.get("hosts",[]) or not lines is Array or lines.size()!=4 or lines.any(func(v): return not v is String or v.is_empty()):
+				issues.append("%s invalid host text for %s" % [id,host])
 		if not row.get("values") is Dictionary or row["values"].is_empty():
 			issues.append("%s missing parameters" % id)
 			continue

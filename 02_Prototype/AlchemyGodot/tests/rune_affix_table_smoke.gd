@@ -33,11 +33,16 @@ func _check_catalog() -> void:
 	_check(Catalog.GENERAL + Catalog.SPECIAL == Catalog.ALL_RUNES, "draft order")
 	_check(Catalog.PRIORITY_RUNES.size() == 10, "priority pool")
 	_check(Catalog.chain_limit(1) == 4 and Catalog.chain_limit(3) == 6, "level data")
+	var last_slot := -1
+	for rune in Catalog.ALL_RUNES:
+		var slot: int = table.by_id[rune].pool_slot
+		_check(slot > last_slot and slot not in [16,38], "%s stable draft slot" % rune)
+		last_slot = slot
 	var hosts: Array = Catalog.CHART.SKILLS.keys() + [BOLT]
 	for row: Dictionary in table.rows:
 		var id: String = row.id
 		_check(row == table.by_id[id] and id in table.by_effect[row.effect], id)
-		_check(Catalog.ALL_RUNES[row.pool_slot] == id, "%s draft slot" % id)
+		_check(id in Catalog.ALL_RUNES, "%s draft pool" % id)
 		for tag in row.tag:
 			_check(id in table.by_tag[tag], "%s tag %s" % [id, tag])
 		for event in row.trigger:

@@ -1,7 +1,7 @@
 extends "res://tests/manor_battle_flow.gd"
 ## Mechanic regression. These fixed encounters are never timed playtest samples.
-const PAIR := ["sk_fire_oil","sk_mist_flask"]
-const FULL := ["sk_gravity_stone","sk_flow_baffle","sk_mist_flask","sk_thunder_salt","sk_wind_flask"]
+const PAIR := ["sk_firewall","sk_mist_flask"]
+const FULL := ["sk_condensing_tube","sk_bubble","sk_mist_flask","sk_fireball","sk_wave"]
 var departure:Dictionary
 
 func fixture(ids:Array,trial:bool) -> void:

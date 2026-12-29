@@ -56,7 +56,6 @@ func run() -> void:
 	# This minimal fixture bypasses setup(), which normally parents both
 	# effect layers. Retire the companion meshes with the tested world.
 	world.add_child(world.attack_effects)
-	world.add_child(world.combo_effects)
 	for kind in ENEMY.Kind.values():
 		test_enemy(kind)
 	test_boss()

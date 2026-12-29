@@ -5,7 +5,6 @@ const Executor := preload("res://scripts/story_workbench/action_executor.gd")
 const STORE := preload("res://scripts/run/profile_store.gd")
 const Materials := preload("res://data/materials/material_data.gd")
 const WorkshopCatalog := preload("res://scripts/alchemy/workshop_catalog.gd")
-const Alchemy := preload("res://scripts/alchemy/alchemy_service.gd")
 
 static func grant_materials(action: Dictionary, context: Dictionary) -> Dictionary:
 	var store := context.get("profile_store") as STORE
@@ -32,5 +31,5 @@ static func unlock_recipe(action: Dictionary, context: Dictionary) -> Dictionary
 		return Executor.result(Executor.FAILED, "配方不存在：" + id)
 	store.mark_recipe_found(id)
 	if not store.workshop.discoveries.has(id):
-		store.workshop.discoveries[id] = {"version":Alchemy.VERSION, "tried":false, "last":str(context.get("recipe_source_label", "剧情解锁"))}
+		store.workshop.discoveries[id] = {"version":STORE.QUALITY_SAVE_VERSION, "tried":false, "last":str(context.get("recipe_source_label", "剧情解锁"))}
 	return Executor.result(Executor.DONE)

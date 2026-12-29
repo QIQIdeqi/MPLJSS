@@ -51,7 +51,7 @@ static func ensure_offers(profile) -> void:
 	var other: Array = []
 	var pity: Dictionary = profile.save.get_value("quality_skills","pity",{})
 	for id in SKILLS.ids():
-		if not profile.has_crafted_skill(id) or not profile.has_materials(_cost(id)):
+		if SKILLS.base_id(id) != id or not profile.has_crafted_skill(id) or not profile.has_materials(_cost(id)):
 			continue
 		var rate := int(_forge().recipe(id).rate) + int(CHART.TABLE.by_id.w1.params.step) * int(talents.get("w1",0))
 		if hot and rate < CHART.TABLE.by_id.w1.params.limit and int(pity.get(id,0)) < 3:
@@ -103,7 +103,7 @@ static func record_brew(profile, id: String, p: Dictionary, learned: bool, rng: 
 		# Both twins are personal stock. Samples and charge rolls belong to the brew.
 		personal[id] = int(personal.get(id,0)) + copies
 		data.personal = personal
-		if int(talents.get("w6",0)) > 0 and id in data.get("offers",[]):
+		if int(talents.get("w6",0)) > 0 and SKILLS.base_id(id) in data.get("offers",[]):
 			var samples: Dictionary = data.get("samples",{})
 			samples[id] = int(samples.get(id,0)) + 1
 			data.samples = samples
@@ -291,8 +291,15 @@ static func village_action(profile, action: String, first: String, second: Strin
 			var inputs := _cost(first)
 			if int(talents.get("w10",0)) == 0 or not data.get("incubator",{}).is_empty() or inputs.is_empty() or not profile.has_crafted_skill(first) or not profile.has_materials(inputs):
 				return "请选有材料的熟方，并先处理现有温养。"
+			var potion := SKILLS.potion(first)
+			if potion != "":
+				var stock: Dictionary = _forge().potion_stock(profile)
+				if stock[potion] < 1:
+					return "药剂不足。先炼制基础技能补充药剂。"
+				stock[potion] -= 1
+				profile.save.set_value("quality_skills","potions",stock)
 			_charge(profile,inputs,-1)
-			data.incubator = {"skill":first,"inputs":inputs,"kills":0}
+			data.incubator = {"skill":first,"inputs":inputs,"kills":0,"potion":potion}
 			message = "材料已寄存，出战累计击败 30 个敌人或 1 位首领后可领取。"
 		"cancel", "collect":
 			var jar: Dictionary = data.get("incubator",{})
@@ -300,6 +307,10 @@ static func village_action(profile, action: String, first: String, second: Strin
 				return "炉单已变化，请重新查看。"
 			if action == "cancel" and int(jar.kills) < 30:
 				_charge(profile,jar.inputs,1)
+				if jar.get("potion","") != "":
+					var stock: Dictionary = _forge().potion_stock(profile)
+					stock[jar.potion] += 1
+					profile.save.set_value("quality_skills","potions",stock)
 				message = "已退回寄存材料。"
 			elif action == "collect" and int(jar.kills) >= 30:
 				var stock: Dictionary = profile.quality_skill_stock()

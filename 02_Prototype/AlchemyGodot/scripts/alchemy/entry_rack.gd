@@ -5,7 +5,6 @@ signal changed
 const UI := preload("res://scripts/hd2d/regions/entry_folio.gd")
 const F := UI.F
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
-const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
 const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
 const BOTTLE := preload("res://ui/combat/resonance_flask.gd")
@@ -27,6 +26,8 @@ var _history: Array[Array] = []
 var _undo: Button
 var _filters: Array[Button] = []
 var _family := ""
+var _potion := "*"
+var _potion_filters: Array[Button] = []
 var _scroll := ScrollContainer.new()
 var _grid := GridContainer.new()
 var _status: Label
@@ -79,6 +80,15 @@ func _ready() -> void:
 		b.draw.connect(_draw_filter.bind(b,i))
 		b.pressed.connect(_filter.bind(family))
 		_filters.append(b)
+	var kinds := ["*"] + SPELLS.ORIGINS.keys()
+	for i in kinds.size():
+		var kind: String = kinds[i]
+		var b := UI.button(self,Rect2(843+92*i,416,86,37))
+		b.name = "PotionFilter%d" % i
+		b.draw.connect(_draw_potion_filter.bind(b,kind))
+		b.pressed.connect(_filter_potion.bind(kind))
+		b.tooltip_text = "全部药剂" if i==0 else ("不加药剂" if i==1 else SPELLS.ORIGINS[kind]+"药剂")
+		_potion_filters.append(b)
 	UI.put(self,_scroll,Rect2(144,478,1165,161))
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
@@ -133,16 +143,21 @@ func load_inventory(profile: ProfileStore) -> void:
 	_effect.visible = full
 	for i in slots.size():
 		slots[i].visible = i < _capacity and not cards.is_empty()
+	_potion = "*"
 	_filter("")
 	_sync()
 
 
 func _tooltip(id: String) -> String:
 	if not _names.has(id):
-		var grade: String = QUALITY.MARKS[SKILLS.quality(id)].label
-		_names[id] = "%s  ·  %s  ·  %s    库存 %d\n%s" % [SKILLS.title(id),SKILLS.FAMILY_NAMES[SKILLS.family(id)],
-			grade,stock.get(id,0),SKILLS.definition(id).get("description","")]
+		_names[id] = "%s　库存 %d\n%s\n%s" % [SKILLS.title(id),stock.get(id,0),SPELLS.origin(id),SKILLS.definition(id).get("description","")]
 	return _names[id]
+
+
+func _filter_potion(kind: String) -> void:
+	if _locked: return
+	_potion = kind
+	_filter(_family)
 
 
 func _filter(family: String) -> void:
@@ -150,8 +165,8 @@ func _filter(family: String) -> void:
 	_family = family
 	_scroll.scroll_vertical = 0
 	for id in cards:
-		cards[id].visible = family.is_empty() or SKILLS.family(id) == family
-	for b in _filters:
+		cards[id].visible = (family.is_empty() or SKILLS.family(id) == family) and (_potion == "*" or SKILLS.potion(id) == _potion)
+	for b: Button in _filters + _potion_filters:
 		b.visible = cards.size() > 6
 		b.queue_redraw()
 	queue_redraw()
@@ -169,7 +184,7 @@ func set_locked(value: bool) -> void:
 	_locked = value
 	if value:
 		cancel_edit()
-	for b: Button in slots + _filters + cards.values():
+	for b: Button in slots + _filters + _potion_filters + cards.values():
 		b.disabled = value
 	for b in _unload: b.hide()
 	_undo.disabled = value or _history.is_empty()
@@ -460,13 +475,15 @@ func _draw() -> void:
 	else:
 		_draw_shelf()
 	UI.text(self,Vector2(147,435),"技能库存",23,F.PAPER,HORIZONTAL_ALIGNMENT_LEFT)
-	if not cards.is_empty():
+	if cards.size() > 6:
+		draw_line(Vector2(799,420),Vector2(799,449),F.EDGE)
+	elif not cards.is_empty():
 		UI.text(self,Vector2(1292,435),"瓶旁数字为当前库存",16,F.MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_line(Vector2(147,464),Vector2(1293,464),F.EDGE)
 	if cards.is_empty():
 		UI.text(self,Vector2(720,553),"成药库存为空。可直接出发，或回工房炼制。",20,F.MUTED)
 	elif not cards.values().any(func(b): return b.visible):
-		UI.text(self,Vector2(720,553),"没有该属性的技能库存",19,F.MUTED)
+		UI.text(self,Vector2(720,553),"没有符合筛选条件的技能",19,F.MUTED)
 
 
 func _draw_shelf() -> void:
@@ -530,8 +547,17 @@ func _draw_filter(b: Button, index: int) -> void:
 		UI.plate(b,Rect2(Vector2.ZERO,b.size),F.COPPER,F.INK,F.BRASS if active else F.LINE)
 	if index:
 		F.diamond(b,Vector2(19,18),5,COLORS[index])
-	var name_text: String = SKILLS.FAMILY_NAMES[FAMILIES[index]] if index else "全部"
+	var name_text: String = SKILLS.FAMILY_NAMES[FAMILIES[index]] if index else "全部属性"
 	UI.text(b,Vector2(54 if index else 45,18),name_text,17,F.HONEY if active else F.PAPER)
+
+
+func _draw_potion_filter(b: Button, kind: String) -> void:
+	var active := _potion == kind
+	if active or b.is_hovered():
+		UI.plate(b,Rect2(Vector2.ZERO,b.size),F.COPPER,F.INK,F.BRASS if active else F.LINE)
+	if kind != "*":
+		b.draw_texture_rect(SPELLS.badge(kind),Rect2(10,8,20,20),false)
+	UI.text(b,Vector2(43 if kind=="*" else 52,18),"全部药剂" if kind=="*" else SPELLS.ORIGINS[kind],17,F.HONEY if active else F.PAPER)
 
 
 func _draw_card(b: Button, id: String) -> void:

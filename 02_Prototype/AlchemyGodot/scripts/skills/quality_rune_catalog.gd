@@ -4,12 +4,12 @@ const CHART := preload("res://scripts/skills/quality_skill_catalog.gd")
 static var TABLE := preload("res://data/skills/rune_affixes.tres")
 const SOCKET_COUNT := 3
 const TEN_BOLT_SOCKET_COUNT := 10
-const NEW := CHART.NEW_IDS
 const EMPTY_INDEX := {}
 const EMPTY_LIST := []
 
 # Retain the public UI and draft interfaces. Each is a projection of the
 # same resource, never a second set of balancing data.
+static var _host_text := {}
 static var GENERAL := []
 static var SPECIAL := []
 static var ALL_RUNES := []
@@ -19,8 +19,8 @@ static var DESCRIPTIONS := {}
 static var WHITELIST := {}
 static var TIERS := {}
 static var PAIR_HINTS: Dictionary = TABLE.pair_hints
-static var ROUTES: Dictionary = TABLE.routes
-static var NO_DAMAGE: Array = TABLE.no_damage
+static var ROUTES := {}
+static var NO_DAMAGE := []
 static var PRIORITY_PERCENT: Array = TABLE.priority_percent
 static var PRIORITY_RUNES := []
 static var FREQUENT_RUNES := []
@@ -33,17 +33,46 @@ static var _weight := {}
 
 
 static func _static_init() -> void:
+	# Hosts in the data are recipe families. Explicit variants (e.g. the healing pool)
+	# opt in separately. Compile once, before binding any casts or drafting offers.
+	var hosts: Array = CHART.ids() + ["magic_bolt"]
+	var groups := {}
+	for host: String in hosts:
+		var base := host if host == "magic_bolt" else CHART.base_id(host)
+		groups.get_or_add(base, []).append(host)
+		if base in TABLE.no_damage:
+			NO_DAMAGE.append(host)
+		ROUTES[host] = TABLE.routes.get(host, TABLE.routes.get(base, []))
+	for row in TABLE.rows:
+		if not row.has("hosts"):
+			continue
+		var expanded := []
+		for recipe in row.hosts:
+			if groups.has(recipe) and not row.get("exact_hosts",false):
+				expanded.append_array(groups[recipe])
+			elif recipe in hosts:
+				expanded.append(recipe)
+			else:
+				push_error("Unknown rune host %s for %s" % [recipe, row.id])
+		for host in row.get("except", []):
+			expanded.erase(host)
+		row.hosts = expanded
 	if not TABLE.compile_index():
 		return
 	assert(TABLE.by_id.size() == TABLE.rows.size(), "rune index %d/%d" % [TABLE.by_id.size(), TABLE.rows.size()])
-	ALL_RUNES.resize(TABLE.rows.size())
+	# A retired slot stays vacant in the resource. Keep pool IDs compact for
+	# iteration without renumbering any surviving affix.
+	var draft_order := TABLE.rows.duplicate()
+	draft_order.sort_custom(func(a,b): return a.pool_slot < b.pool_slot)
+	for row: Dictionary in draft_order:
+		ALL_RUNES.append(row.id)
 	PRIORITY_RUNES.resize(TABLE.by_tag.get("priority", EMPTY_LIST).size())
 	for row: Dictionary in TABLE.rows:
 		var id: String = row.id
-		ALL_RUNES[row.pool_slot] = id
 		NAMES[id] = row.name
 		DESCRIPTIONS[id] = row.description
 		TIERS[id] = row.tiers
+		if row.has("host_text"): _host_text[id] = row.host_text
 		_parameters[id] = row["values"]
 		_weight[id] = row.weight
 		if row.has("hosts"):
@@ -67,7 +96,7 @@ static func _static_init() -> void:
 			SHAPE_RUNES.append(id)
 		if "play" in tags:
 			PLAY_RUNES.append(id)
-	for host in CHART.SKILLS.keys() + ["magic_bolt"]:
+	for host in hosts:
 		var allowed := {}
 		for id in ALL_RUNES:
 			var tags: Array = TABLE.by_id[id].tag
@@ -118,10 +147,20 @@ static func supported_slots(host: String, rune: String, ten_bolt_slots: bool) ->
 static func recommendations(host: String) -> Array:
 	return ROUTES.get(host, []).duplicate(true)
 
-static func pair_hint(a: String, b: String) -> String:
-	return str(PAIR_HINTS.get(a + "+" + b if a < b else b + "+" + a, ""))
+static func pair_hint(a: String, b: String, host := "") -> String:
+	var key := a + "+" + b if a < b else b + "+" + a
+	if TABLE.host_pair_hints.has(host) and TABLE.host_pair_hints[host].has(key):
+		return TABLE.host_pair_hints[host][key]
+	return str(PAIR_HINTS.get(key,""))
 
-static func tier_hint(rune: String, level: int) -> String:
+static func description_for(rune: String, host := "") -> String:
+	if _host_text.has(rune) and _host_text[rune].has(host):
+		return _host_text[rune][host][0]
+	return DESCRIPTIONS.get(rune,"")
+
+static func tier_hint(rune: String, level: int, host := "") -> String:
+	if _host_text.has(rune) and _host_text[rune].has(host):
+		return _host_text[rune][host][clampi(level,1,3)]
 	if not TIERS.has(rune):
 		return ""
 	return str(TIERS[rune][clampi(level-1,0,2)])

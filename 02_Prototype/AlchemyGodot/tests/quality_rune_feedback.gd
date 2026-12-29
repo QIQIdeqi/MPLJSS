@@ -1,8 +1,9 @@
 extends SceneTree
 
+const CASTS := preload("res://scripts/skills/distillery_casts.gd")
 const STAGE := "res://scenes/skill_test_stage.tscn"
 const RUNTIME_ERRORS := preload("res://tests/base_rune_matrix.gd").RuntimeErrors
-const SALT := "sk_thunder_salt"
+const FLASK := "sk_blast_flask"
 const STEP := 1.0 / 60.0
 
 var stage
@@ -73,7 +74,7 @@ func _hit(e: Dictionary, points: float, serial: int) -> void:
 	runes.after_hit(host, e, before, effective, actual, serial)
 
 func _link_cases() -> void:
-	_equip(SALT, "link", 0)
+	_equip(FLASK, "link", 0)
 	var a: Dictionary = stage.enemies[0]
 	var b: Dictionary = stage.enemies[1]
 	for i in range(1, stage.enemies.size()):
@@ -102,13 +103,13 @@ func _link_cases() -> void:
 	_tick()
 	_check(is_equal_approx(a.hp, 84.0) and _events("link_hit").size() == 3 and runes.marks.is_empty(),
 		"中击后解绑取消未结算的传伤，旧连线没有额外闪光或活动标记")
-	_equip(SALT, "link", 0)
+	_equip(FLASK, "link", 0)
 	runes.cast_started(host)
 	beam = _state("link")
 	stage.damage_enemy(stage.enemies[0], 1000)
 	_tick()
 	_check(beam.get("finished", false), "端点实际死亡后连线结束")
-	_equip(SALT, "link", 0)
+	_equip(FLASK, "link", 0)
 	runes.cast_started(host)
 	beam = _state("link")
 	_tick(3.99)
@@ -122,7 +123,7 @@ func _link_cases() -> void:
 		"五槽自动战斗施放魂针，实弹命中并触发连心")
 
 func _trap_cases() -> void:
-	_equip("sk_copper_stamp", "trap", 1)
+	_equip("sk_fire_hammer", "trap", 1)
 	var fired := []
 	var release := func(e): fired.append(e)
 	var far: Vector2 = stage.player.position + Vector2(600, 0)
@@ -151,7 +152,7 @@ func _trap_cases() -> void:
 	_check(first.get("finished", false) and expiring.get("finished", false) and _events("trap_fire").size() == 1, "到期只撤除、不假装踩中")
 	var previous: Vector2 = Vector2.INF
 	for run in 2:
-		_equip("sk_copper_stamp", "trap", 1)
+		_equip("sk_fire_hammer", "trap", 1)
 		var m = stage.test_skills()
 		var rt = m.runtime_for(host)
 		var context: Dictionary = stage.skill_action_context()
@@ -159,10 +160,10 @@ func _trap_cases() -> void:
 		var blocked := context.duplicate()
 		blocked.gate_walk_clear = func(_a, _b): return false
 		var before: float = rt.cooldown_left
-		m._cast_extension(rt, origin, stage.enemies, blocked)
+		CASTS.try_cast(m, rt, origin, stage.enemies, blocked)
 		_check(runes.traps.is_empty() and is_equal_approx(before, rt.cooldown_left), "周围无合法地面时不扣冷却")
 		var draft_rng: int = runes.random.state
-		m._cast_extension(rt, origin, stage.enemies, context)
+		CASTS.try_cast(m, rt, origin, stage.enemies, context)
 		if runes.traps.is_empty():
 			_check(false, "周围有合法地面时布阵")
 			return
@@ -170,20 +171,20 @@ func _trap_cases() -> void:
 		var reach := origin.distance_to(first_at)
 		_check(reach >= 38.39 and reach <= 256.01 and stage._gate_walk_clear(origin, first_at), "落点在玩家附近四格内可走地面")
 		_check(stage.enemies.any(func(e): return first_at.distance_to(e.body.position) <= 112.0), "优先布置在可感应怪物的位置")
-		m._cast_extension(rt, origin, stage.enemies, context)
+		CASTS.try_cast(m, rt, origin, stage.enemies, context)
 		_check(runes.traps.size() == 2 and first_at.distance_to(runes.traps[1].pos) >= 51.19, "连续布阵随机分散落点")
 		_check(runes.random.state == draft_rng, "伏击独立随机，不影响符文三选一")
 		if run == 1:
 			_check(first_at == previous, "同一测试起点和种子可以复现落点")
 		previous = first_at
-	_equip("sk_copper_stamp", "trap", 1)
+	_equip("sk_fire_hammer", "trap", 1)
 	var solo: Dictionary = stage.enemies[0]
 	solo.boss = true
 	var skills = stage.test_skills()
-	skills._cast_extension(skills.runtime_for(host), stage.player.position, [solo], stage.skill_action_context())
+	CASTS.try_cast(skills, skills.runtime_for(host), stage.player.position, [solo], stage.skill_action_context())
 	_check(runes.traps.size() == 1 and runes.traps[0].pos == solo.body.position, "孤立首领直接在其脚下布置伏击")
 	for tier in [2,3]:
-		_equip("sk_copper_stamp", "trap", 1)
+		_equip("sk_fire_hammer", "trap", 1)
 		runes.instances[runes._uid(host, "trap")].level = tier
 		for i in tier + 2:
 			_check(runes.can_place_trap(host), "伏击未满额时允许继续布置")
@@ -191,7 +192,7 @@ func _trap_cases() -> void:
 		_check(not runes.can_place_trap(host), "二、三级伏击分别最多保留四、五处")
 
 func _player_effects() -> void:
-	_equip(SALT, "film", 0)
+	_equip(FLASK, "film", 0)
 	runes.cast_started(host)
 	runes.cast_started(host)
 	var membrane := _state("film")
@@ -199,14 +200,14 @@ func _player_effects() -> void:
 	runes.absorb_damage(2)
 	_check(_events("film").size() == 1 and _events("film_hit").size() == 1 and is_equal_approx(lost, 4.0)
 		and membrane.get("finished", false), "共享薄膜只发一份，实挡六点时闪亮并破裂")
-	_equip(SALT, "slowfield", 0)
+	_equip(FLASK, "slowfield", 0)
 	runes.cast_started(host)
 	var flow := _state("slowfield")
 	_check(flow.get("source_body") == stage.player and is_equal_approx(float(flow.get("radius", 0)), 128.0)
 		and is_equal_approx(runes.projectile_speed_scale(stage.player.position), 0.65), "缓流随身、范围与实际减速一致")
 	_tick(2.01)
 	_check(flow.get("finished", false) and is_equal_approx(runes.projectile_speed_scale(stage.player.position), 1.0), "减速与表现同时结束")
-	_equip(SALT, "film", 0)
+	_equip(FLASK, "film", 0)
 	runes.cast_started(host)
 	_tick(0.5)
 	var previous := _state("film")
@@ -216,20 +217,20 @@ func _player_effects() -> void:
 	_tick(0.0)
 	_check(previous.get("finished", false) and _events("film").size() == 2 and is_equal_approx(_state("film").get("duration", 0.0), 2.0),
 		"从检查点恢复时清理旧薄膜，按余下时间重建一份")
-	_equip("sk_dew_tonic", "store", 1)
+	_equip("sk_renewal_flask", "store", 1)
 	stage.hp = stage.max_health()
 	var serial := int(runes.cast_started(host))
-	runes.on_heal(host, 10.0, serial)
-	runes.on_heal(host, 10.0, serial)
+	runes.on_heal(host, 5.0, serial)
+	runes.on_heal(host, 5.0, serial)
 	stage.hp -= 12
 	var before: float = stage.hp
 	runes.on_player_hurt(12)
 	runes.on_player_hurt(1)
 	_check(_events("store").size() == 1 and _events("store_heal").size() == 1 and is_equal_approx(stage.hp - before, 6.5),
-		"同一次甘露剂只入库一次，真正恢复六点五只出库一次")
+		"同一次多段回春合并入库，真正恢复六点五只出库一次")
 
 func _target_effects() -> void:
-	_equip("sk_wind_flask", "pin", 1)
+	_equip("sk_mica_armor_v6", "pin", 1)
 	var e: Dictionary = stage.enemies[0]
 	e.elite = true
 	runes.on_displace(host, e, 40.0)
@@ -238,7 +239,7 @@ func _target_effects() -> void:
 	runes.on_displace(host, e, 40.0)
 	runes.on_displace(host, e, 40.0)
 	_check(_events("pin").size() == 1 and e.root_left > 0.0, "只在真正定住普通敌人时出现钉痕")
-	_equip("sk_wind_boots", "decoy", 1)
+	_equip("sk_feather_draught", "decoy", 1)
 	_tick()
 	var origin: Vector2 = stage.player.position + Vector2(22, 5)
 	for enemy in stage.enemies:
@@ -250,12 +251,12 @@ func _target_effects() -> void:
 	runes.on_mobility(host, origin)
 	_check(_events("decoy").size() == 2 and shadow.get("finished", false) and runes.enemy_goal(stage.enemies[0], stage.player.position) == origin,
 		"第二次机动替换旧影，普通目标追逐新影")
-	_equip(SALT, "reserve_damage", 1)
+	_equip(FLASK, "reserve_damage", 1)
 	e = stage.enemies[0]
 	_hit(e, 20.0, runes.cast_started(host))
 	_hit(e, 20.0, runes.cast_started(host))
 	_check(is_equal_approx(e.hp, 55.0) and _events("reserve_hit").size() == 1, "留剂首击储量、次击多扣五点才提示")
-	_equip(SALT, "overflow", 0)
+	_equip(FLASK, "overflow", 0)
 	e = stage.enemies[0]
 	e.hp = 5.0
 	var neighbor: Dictionary = stage.enemies[1]
@@ -267,7 +268,7 @@ func _target_effects() -> void:
 		_check(overflow[0].from == e.body.position and overflow[0].target == neighbor.body.position, "余伤飞溅方向")
 
 func _no_overlay() -> void:
-	_equip(SALT, "gild", 1)
+	_equip(FLASK, "gild", 1)
 	var drops: int = stage.pickups.size()
 	_hit(stage.enemies[0], 200.0, runes.cast_started(host))
 	_check(stage.pickups.size() == drops + 2 and stage.rune_fx.is_empty(), "点金以真实金币与经验掉落表现")
@@ -278,10 +279,10 @@ func _no_overlay() -> void:
 	_check(stage.basic_projectiles.size() == 2 and stage.rune_fx.is_empty(), "分裂直接产生两枚真实弹体")
 
 func _summon_reward() -> void:
-	host = SALT
-	var bindings := [{"host":SALT, "rune":"gild", "level":1, "slot":0},
-			{"host":SALT, "rune":"kill_chain", "level":1, "slot":1}]
-	_check(stage.configure_quality_test([SALT], bindings, 1, false, false), "闪电瓶同时装备点金与追击")
+	host = FLASK
+	var bindings := [{"host":FLASK, "rune":"gild", "level":1, "slot":0},
+			{"host":FLASK, "rune":"kill_chain", "level":1, "slot":1}]
+	_check(stage.configure_quality_test([FLASK], bindings, 1, false, false), "爆裂药瓶同时装备点金与追击")
 	runes = stage.quality_battle.runes
 	var summon: Dictionary = stage.enemies[0]
 	var other: Dictionary = stage.enemies[1]

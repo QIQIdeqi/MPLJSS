@@ -1,14 +1,4 @@
 {
-  "star_ribbon": {
-    "source": "ui/quest-complete",
-    "options": {
-      "text": "",
-      "ribbon": ["#242731", "#374050", "#525b68", "#88969b", "#a7b4ac", "#dddcc7", "#fffce9"],
-      "palette": ["#464858", "#5b606b", "#7f8482", "#c0c7c0", "#e3e2d1", "#f6ebc9", "#fff2ce", "#fffced"]
-    },
-    "range": [0.15, 0.27],
-    "crop": [42, 38, 120, 17]
-  },
   "star_trace": {
     "source": "arcane/arcane-beam",
     "options": {
@@ -25,16 +15,6 @@
       "light": 0.65
     },
     "crop": [71, 12, 57, 32]
-  },
-  "star_moth": {
-    "source": "critters/butterfly",
-    "options": {
-      "palette": ["#281a22", "#48222a", "#703632", "#a64a35", "#d76b43", "#ffa969", "#ffe2a7"],
-      "spots": ["#49312d", "#ad5d31", "#e99c54", "#ffd788"],
-      "light": 0.27
-    },
-    "range": [0.02, 0.21],
-    "stabilize": true
   },
   "star_wick": {
     "source": "fire/spirit-flame",
@@ -76,28 +56,9 @@
     "range": [0.02, 0.41],
     "crop": [78, 111, 132, 64]
   },
-  "star_lash": {
-    "source": "melee/whip-crack",
-    "options": {
-      "palette": ["#2e262d", "#49363a", "#6f4b45", "#a56e50", "#d69964", "#f0be86", "#ffe3aa"],
-      "light": 0.45
-    },
-    "range": [0.08, 0.22],
-    "crop": [40, 36, 79, 24]
-  },
   "star_coal": {
     "source": "fire/fireball",
     "options": {"radius": 7, "speed": 98, "light": 0.65},
     "crop": [73, 10, 59, 36]
-  },
-  "star_hammerstone": {
-    "source": "nature/boulder",
-    "options": {
-      "palette": ["#351c24", "#57272b", "#75352d", "#984329", "#c86232", "#ee9353", "#ffb867", "#ffe5a4"],
-      "size": 11, "seed": 11, "light": 0.55
-    },
-    "crop": [31, 48, 55, 43],
-    "range": [0.0, 0.043],
-    "stabilize": true
   }
 }

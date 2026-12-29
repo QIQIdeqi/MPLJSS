@@ -3,7 +3,7 @@ extends SceneTree
 
 const MENU := "res://scenes/menu.tscn"
 const COTTAGE := preload("res://scripts/cottage_interior.gd")
-const THUNDER := "sk_thunder_salt"
+const FIREBALL := "sk_fireball"
 var path := "user://village_workshop_access_%d.cfg" % OS.get_process_id()
 var checks := 0
 var failures := 0
@@ -41,7 +41,7 @@ func _at(village, at: Vector2) -> void:
 		village.village_view.world_view.update_view(0.1)
 	village.refresh_town_interaction_prompt()
 
-func _pick_salt(furnace) -> void:
+func _pick_fireball(furnace) -> void:
 	furnace.material_rows["dew"].button.pressed.emit()
 	furnace.material_rows["fire_powder"].button.pressed.emit()
 
@@ -76,7 +76,7 @@ func _run() -> void:
 	furnace.get_node("%Codex").pressed.emit()
 	_check(page.visible and page.list.item_count == page.SKILLS.ids().size() and page.list.get_item_text(0).contains("？？？"), "a fresh codex shows anonymous entries")
 	page.back_requested.emit()
-	_pick_salt(furnace)
+	_pick_fireball(furnace)
 	_check(furnace.get_node("%Brew").disabled and not furnace.forecast.teaching and furnace.forecast.rate == 90, "empty stock cannot brew or claim the first-clear guarantee")
 	_check(profile.snapshot() == before, "opening the forge does not change the story, stock or discoveries")
 	_key(KEY_ESCAPE)
@@ -111,12 +111,12 @@ func _run() -> void:
 	_key(KEY_Q)
 	furnace = village.workbench_ui
 	profile = village.profile_store
-	_pick_salt(furnace)
+	_pick_fireball(furnace)
 	if not _check(furnace.visible and not furnace.get_node("%Brew").disabled, "an in-progress save can immediately use its warehouse stock"):
 		_finish()
 		return
 	var attempts := 0
-	while attempts < 4 and not profile.quality_skill_stock().has(THUNDER):
+	while attempts < 4 and not profile.quality_skill_stock().has(FIREBALL):
 		furnace._process(0.4)
 		furnace.get_node("%Brew").pressed.emit()
 		furnace._process(1.0)
@@ -125,8 +125,8 @@ func _run() -> void:
 		furnace._process(1.8)
 		furnace._return_to_recipe()
 		attempts += 1
-	_check(profile.quality_skill_stock().get(THUNDER) == 1 and profile.material_count("fire_powder") == 4 - attempts and profile.material_count("dew") == 0, "the real button crafts one Thunder Salt and consumes exactly the normal recipe cost")
-	_check(profile.has_crafted_skill(THUNDER), "successful physical brew reveals the codex entry")
+	_check(profile.quality_skill_stock().get(FIREBALL) == 1 and profile.material_count("fire_powder") == 4 - attempts and profile.material_count("dew") == 0, "the real button crafts one Fireball and consumes exactly the normal recipe cost")
+	_check(profile.has_crafted_skill(FIREBALL), "successful physical brew reveals the codex entry")
 	_check(_story(village) == progress and not village.town_done(&"c01_cleared") and not village.town_done(&"V04"), "actual brewing never awards a quest or first-clear flag")
 	var regular_hash := FileAccess.get_sha256(path)
 	village.queue_free()

@@ -6,7 +6,7 @@ const VIEW := preload("res://scenes/workbench_ui.tscn")
 const FORGE := preload("res://scripts/alchemy/quality_workshop.gd")
 const MATERIALS := preload("res://data/materials/material_data.gd")
 const MAIN := "fire_powder"
-const AUX := "mica_flake"
+const AUX := "ember_core"
 const CENTER := Vector2(720, 300)
 
 # Observe the actual SFX bus player only after calling the production playback.
@@ -61,6 +61,8 @@ func _run() -> void:
 		for bonus in [1, 2, 3, 0]:
 			await _batch(seed_value, bonus)
 			ui.free()
+		await _potion_controls()
+		ui.free()
 		await _shortage()
 		ui.free()
 		await _drag_and_retry()
@@ -79,7 +81,7 @@ func _stocked(seed_value: int) -> ProfileStore:
 	for id in MATERIALS.ids():
 		store.material_inventory[id] = 20 + int(id.hash() % 55)
 	store.material_inventory[MAIN] = 96
-	store.material_inventory[AUX] = 38
+	store.material_inventory[AUX] = 9
 	return store
 
 func _open() -> void:
@@ -223,12 +225,12 @@ func _batch(seed_value: int, bonus: int) -> void:
 	var r: Dictionary = ui.receipt.duplicate(true)
 	_check(r.buff == bonus and r.count == count and r.successes + r.failures == count, "one bonus per batch")
 	_check(r.produced == profile.quality_skill_stock().get(skill, 0), "receipt matches stock")
-	_check(profile.material_count(MAIN) == 96 - r.spent_main and profile.material_count(AUX) == 38 - r.spent_aux, "actual costs")
+	_check(profile.material_count(MAIN) == 96 - r.spent_main and profile.material_count(AUX) == 9 - r.spent_aux, "actual costs")
 	_check(profile.has_crafted_skill(skill) == (bonus > 0), "discovery follows successful crafting")
 	if bonus == 2:
 		_check(r.successes > 0 and r.produced == 2 * r.successes and r.failures > 0, "twins double only successes")
 	if bonus == 3:
-		_check(r.failures > 0 and r.spent_main == 8 * r.successes, "misses protected")
+		_check(r.failures > 0 and r.spent_main == r.successes, "misses protected")
 	if bonus == 0:
 		_check(r.failures == 1 and r.spent_main == 1 and r.spent_aux == 0, "skipped bonus has ordinary failure costs")
 	ui._process(1.1)
@@ -279,11 +281,37 @@ func _codex() -> void:
 			return
 	_check(false, "new discovery appears in the codex")
 
+func _potion_controls() -> void:
+	profile = _stocked(1729)
+	profile.save.set_value("quality_skills", "pity", {skill: 3})
+	await _open()
+	_pick()
+	for kind: String in FORGE.POTIONS:
+		_click(ui.potion_buttons[kind])
+		_check(ui.brew_potion == kind and ui.forecast.options == FORGE.candidates(skill,kind)
+				and ui.forecast.max_batch == 1, "potion buttons show the matching three outcomes " + kind)
+	ui._process(0.6)
+	_click(ui.get_node("%Brew"))
+	ui._process(1.0)
+	_click(ui.get_node("%Skip"))
+	ui._process(0.6)
+	_click(ui.get_node("%Skip"))
+	if not _check(ui.stage == "receipt" and ui.receipt.learned and ui.receipt.skill in FORGE.candidates(skill,"trigger"),
+			"brewed item is one of the three final trigger outcomes"):
+		return
+	var discovered: String = ui.receipt.skill
+	_click(ui.get_node("%Return"))
+	ui._fill_known_recipe(discovered)
+	_check(ui.selected_skill == skill and ui.brew_potion == "trigger" and not ui.forecast.ready
+			and ui.potion_buttons.trigger.disabled, "refilling a discovered skill preserves the exhausted modifier")
+	_click(ui.potion_buttons[""])
+	_check(ui.forecast.ready and ui.forecast.options == [skill], "unmodified recipe remains available")
+
 func _shortage() -> void:
 	root.content_scale_size = Vector2i(960, 540)
 	root.size = Vector2i(960, 540)
 	profile = _stocked(1)
-	profile.material_inventory[AUX] = 3
+	profile.material_inventory[AUX] = 0
 	await _open()
 	var frame := root.get_visible_rect().grow(1.0)
 	for path in ["%Brew", "%Tray0", "%Tray1", "%Codex", "%Count", "%Maximum"]:
@@ -339,7 +367,7 @@ func _drag_and_retry() -> void:
 	ui._skip()
 	_check(ui.stage == "idle" and profile.snapshot() == changed and ui.get_node("%Brew").disabled, "stale batch cannot spend or award anything")
 	_check(ui.played == ["pharmacy_furnace_open.wav"], "stock changed before settlement: no bottle")
-	profile.material_inventory[AUX] = 38
+	profile.material_inventory[AUX] = 9
 	ui.build_ui()
 	ui._process(0.5)
 	_click(ui.get_node("%Brew"))

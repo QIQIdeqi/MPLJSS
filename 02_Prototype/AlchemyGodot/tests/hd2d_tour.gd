@@ -321,15 +321,13 @@ func bench() -> void:
 	await release_stage()
 
 
-func stage(level: String, fixed_seed := 120, legacy_practice := false) -> void:
+func stage(level: String, fixed_seed := 120) -> void:
 	var path := "res://scenes/levels/%s.tscn" % level
 	if level == "skill_test":
 		path = "res://scenes/skill_test_stage.tscn"
 	seed(fixed_seed)
 	game = (load(path) as PackedScene).instantiate()
 	game.field_seed = fixed_seed
-	if level == "skill_test":
-		game.start_in_legacy_demo = legacy_practice
 	root.add_child(game)
 	current_scene = game
 	if not is_instance_valid(game.hd_view):
@@ -360,13 +358,12 @@ func journey() -> void:
 
 
 func skills() -> void:
-	var list := ["sk_magnesium_ribbon","sk_wash_bottle","sk_crystal_spring","sk_wraith_whale"]
-	var names := ["热熔带","水流鞭","晶簧片","沸腾馏液"]
+	const CHART := preload("res://scripts/skills/quality_skill_catalog.gd")
+	var list := ["sk_fireball_v3","sk_wave","sk_rolling_stone","sk_soul_thread"]
 	var groups := ["星火","潮汐","晶核","以太"]
 	for i in list.size():
 		stage("skill_test")
 		game._build_panel.hide()
-		game._panel.hide()
 		game.test_basic_attack = false
 		game.get_node("Interface").hide()
 		rig.view_angle = BATTLE.ViewAngle.LOW
@@ -376,28 +373,23 @@ func skills() -> void:
 		var id: String = list[i]
 		check(game.configure_quality_test([id],[]),"equip " + id)
 		check(game.test_skills().runtime_for(StringName(id)).level == 1, "level one " + id)
-		cut(names[i],groups[i] + "  ·  试验场")
+		cut(CHART.title(id),groups[i] + "  ·  试验场")
 		await record(65,Callable(),5 if i == 0 else 0,6 if i == 3 else 0)
 		check(int(game.build_casts.get(id,0)) > 0, "cast " + id)
 		await release_stage()
-	stage("skill_test",120,true)
+	stage("skill_test")
 	game._build_panel.hide()
-	game._panel.hide()
 	game.test_basic_attack = false
 	game.get_node("Interface").hide()
 	rig.view_angle = BATTLE.ViewAngle.LOW
 	rig.world_zoom.target = .98
 	rig.world_zoom.amount = .98
 	game.set_test_dummy_count(3)
-	game.set_test_split(false)
-	game.equip_test_combo(&"combo_crystal_wall")
-	var parents: Array = game.test_skills().runtimes
-	check(parents.size() == 2,"two parents")
-	for parent in parents:
-		check(parent.level == 1, "combo parent level")
-		parent.cooldown_left = 100.0
+	var variant := "sk_firewall_v1"
+	check(game.configure_quality_test([variant], [{"host":variant,"rune":"follow","slot":0,"level":1}]), "firewall variant with follow")
+	check(game.test_skills().runtime_for(StringName(variant)).level == 1, "variant starts at level one")
 	rig.update_view(0.)
-	cut("寒晶墙","组合技  ·  试验场")
+	cut(CHART.title(variant), "变剂与符文  ·  试验场")
 	await record(100, Callable(),5,12)
 	await release_stage()
 

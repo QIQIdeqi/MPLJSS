@@ -4,7 +4,7 @@ const STORE := preload("res://scripts/run/profile_store.gd")
 const FORGE := preload("res://scripts/alchemy/quality_workshop.gd")
 const STAR := preload("res://scripts/alchemy/workshop_talents.gd")
 const CHART := preload("res://data/talents/star_chart.gd")
-const SIEVE := "sk_roasting_sieve"
+const SIEVE := "sk_furnace_lens"
 const SALT := FORGE.TEACH_SKILL
 var errors := 0
 var checks := 0
@@ -56,7 +56,7 @@ func _seed_for(id: String, ranges: Array) -> int:
 	return -1
 
 func _compare_catalog() -> void:
-	for id: String in FORGE.SKILLS.ids():
+	for id: String in FORGE.SKILLS.base_ids():
 		var pair := FORGE.recipe(id)
 		for buff in 4:
 			var batch := _stocked(id, 5)
@@ -73,7 +73,7 @@ func _compare_catalog() -> void:
 				var one := FORGE.brew(single, id, next.stock, next.sequence) if buff == 0 else FORGE.brew_batch(single, id, next.stock, next.sequence, 1, buff)
 				wins += int(one.learned)
 			_check(wins == receipt.successes and 5 - wins == receipt.failures and wins > 0, "outcomes " + label)
-			_check(batch.material_inventory == single.material_inventory and batch.quality_skill_stock() == single.quality_skill_stock(), "economy " + label)
+			_check(batch.material_inventory == single.material_inventory and batch.quality_skill_stock() == single.quality_skill_stock() and FORGE.potion_stock(batch) == FORGE.potion_stock(single), "economy " + label)
 			_check(STAR.state(batch) == STAR.state(single) and FORGE.preview(batch, id) == FORGE.preview(single, id), "next attempt " + label)
 			_check(receipt.after == q.stock + wins * (2 if buff == 2 else 1) and receipt.produced == receipt.after - q.stock, "output " + label)
 			_check(receipt.spent_main == wins * pair.main_units + (0 if buff == 3 else 5 - wins), "main " + label)
@@ -81,7 +81,7 @@ func _compare_catalog() -> void:
 			_check(receipt.first and batch.has_crafted_skill(id) and FORGE.preview(batch, id).sequence == 6, "discovery " + label)
 
 func _check_pity_and_teaching() -> void:
-	var unlucky := _seed_for(SIEVE, [[0.51, 1], [0.51, 1], [0.51, 1]])
+	var unlucky := _seed_for(SIEVE, [[0.81, 1], [0.81, 1], [0.81, 1]])
 	for buff in 4:
 		var p := _stocked(SIEVE, 4)
 		p.workshop.seed = unlucky
@@ -93,7 +93,7 @@ func _check_pity_and_teaching() -> void:
 		_check(FORGE.boosted_rate(fourth, buff) == 100, "guaranteed rate")
 		var hit := FORGE.brew_batch(p, SIEVE, 0, 4, 1, buff)
 		_check(hit.guaranteed == 1 and hit.pity == 0 and hit.produced == (2 if buff == 2 else 1), "guarantee")
-		_check(hit.refunded == (1 if buff in [1, 3] else 0) and hit.spent_aux == 4 - hit.refunded, "guarantee compensation")
+		_check(hit.refunded == (1 if buff in [1, 3] else 0) and hit.spent_aux == 1 - hit.refunded, "guarantee compensation")
 	var teaching := _stocked(SALT, 2)
 	teaching.save.set_value("story_workbench", "progress", {"facts":{"c01_cleared":true}})
 	teaching.save.set_value("quality_skills", "pity", {SALT:3})
@@ -103,7 +103,7 @@ func _check_pity_and_teaching() -> void:
 	_check(lesson.guaranteed == 0 and lesson.refunded == 0 and not FORGE.preview(teaching, SALT).teaching, "teaching takes precedence")
 	_check(FORGE.boosted_rate({"rate":90}, 1) == 95 and FORGE.boosted_rate({"rate":40}, 1) == 50, "swirl cap")
 	var edge := _stocked(SIEVE, 1)
-	edge.workshop.seed = _seed_for(SIEVE, [[0.41, 0.49]])
+	edge.workshop.seed = _seed_for(SIEVE, [[0.71, 0.79]])
 	_check(FORGE.brew_batch(edge, SIEVE, 0, 1, 1, 1).learned, "swirl affects the actual roll")
 
 func _check_transactions() -> void:
@@ -123,7 +123,7 @@ func _check_transactions() -> void:
 	p.save.set_value("talents", "ranks", ranks)
 	p.record_crafted_skill(SIEVE)
 	STAR.put(p, {"offers":[SIEVE], "boosted":[SIEVE], "misses":3})
-	p.workshop.seed = _seed_for(SIEVE, [[0.56, 0.69], [0.56, 0.69]])
+	p.workshop.seed = _seed_for(SIEVE, [[0.86, 0.89], [0.86, 0.89]])
 	var before := p.snapshot()
 	p.reject = true
 	var failed := FORGE.brew_batch(p, SIEVE, 0, 1, 2, 2)

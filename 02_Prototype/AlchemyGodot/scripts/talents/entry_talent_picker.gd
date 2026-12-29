@@ -12,7 +12,7 @@ const ICONS := {
 	"aether": preload("res://ui/skill_alchemy/aether.svg"),
 }
 const EXAMPLES := {"starfire": "sk_blast_flask", "tide": "sk_corrosive_flask",
-	"crystal_core": "sk_crystal_growth", "aether": "sk_soul_needle"}
+	"crystal_core": "sk_ground_spike", "aether": "sk_soul_needle"}
 
 var choice_key := ""
 var selection := ""
@@ -136,4 +136,4 @@ func _choice_description(key: String) -> String:
 		return "不预选　　空出起手技能槽，照常以魔法弹出战。"
 	var skill := SKILLS.by_id(StringName(key))
 	return "%s · %s　　Lv.1 冷却 %.2f 秒\n%s" % [
-		skill.name, skill.attribute, skill.cooldowns[0], UpgradeManager.new_skill_effect(skill)]
+		skill.name, skill.attribute, skill.cooldowns[0], skill.get("description","")]

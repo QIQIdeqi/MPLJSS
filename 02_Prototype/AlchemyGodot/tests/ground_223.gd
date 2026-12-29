@@ -163,9 +163,8 @@ func pause_layers() -> void:
 	var scene:=SubViewport.new()
 	hd.add_child(scene)
 	hd.world_view=hd.WORLD.new()
-	# This fixture does not run WORLD.setup(), which normally parents these.
+	# This fixture skips WORLD.setup(), which normally parents the shared effects layer.
 	hd.world_view.add_child(hd.world_view.attack_effects)
-	hd.world_view.add_child(hd.world_view.combo_effects)
 	scene.add_child(hd.world_view)
 	hd.effects_capture=SubViewport.new()
 	hd.event_ground_capture=SubViewport.new()

@@ -125,13 +125,13 @@ func _read_note(data:Array,o:Dictionary):
 	var method:String=Assay.steps(o,true)
 	if o.site=="seep": method+="，最后回中央取样架站稳 1 秒"
 	line(method,256,19 if o.site=="seep" else 21,36,page.MINT)
-	var benefit:="带上%s，滴试时额外获得 8 点护膜。"%("迷雾瓶" if o.choice==0 else "火焰足迹")
-	if o.site=="seep": benefit="带%s滴试得 8 点护膜。带它进粮仓，触发双药或五槽共鸣，可再影响一批。"%("迷雾瓶" if o.choice==0 else "火焰足迹")
+	var benefit:="带上%s，滴试时额外获得 8 点护膜。"%("迷雾瓶" if o.choice==0 else "火墙")
+	if o.site=="seep": benefit="带%s滴试得 8 点护膜。带它进粮仓，触发双药或五槽共鸣，可再影响一批。"%("迷雾瓶" if o.choice==0 else "火墙")
 	if o.site in ["rut","bloom"]:
-		benefit="引敌入阵冻 2 秒，迷雾瓶可冻 3 秒并得 8 点护膜。" if o.choice==0 else "过线追击 +12，火焰足迹可达 +18 并得 8 点护膜。"
+		benefit="引敌入阵冻 2 秒，迷雾瓶可冻 3 秒并得 8 点护膜。" if o.choice==0 else "过线追击 +12，火墙可达 +18 并得 8 点护膜。"
 	line(benefit,295,16,32,page.GOLD)
 	if o.site=="seep":
-		line("首株定霜阵方向。引敌入阵冻 2 秒，带迷雾瓶冻 3 秒。首批稻草人另冻 3 秒。" if o.choice==0 else "首株定火线方向。敌人过线再打 +12，带火焰足迹 +18。首批稻草人失去 35% 生命。",327,15,30,page.MINT)
+		line("首株定霜阵方向。引敌入阵冻 2 秒，带迷雾瓶冻 3 秒。首批稻草人另冻 3 秒。" if o.choice==0 else "首株定火线方向。敌人过线再打 +12，带火墙 +18。首批稻草人失去 35% 生命。",327,15,30,page.MINT)
 	if o.site in ["silk","chest","rut","bridge"]:
 		line("先取石样，再完成滴试。首领战获得"+("冰镀，每次护膜 +12。" if o.choice==0 else "焰镀，每次护膜 +8、伤害 +18。"),327,15,30,page.MINT)
 	page.button("BackToAlbum","返回图鉴",284,368,232,_album,true)
@@ -170,7 +170,7 @@ func _next(id:String) -> String:
 			if field.save.get_value("trial","foraged",false):
 				return "朝任意方向步行，出现标记后调查渗漏点，找到首领门。"
 			return Pairs.missing_herbs(field.save)+"。野外调和可跳过，采齐后按 %s 返村。"%Keys.label("herb_return")
-		"town_c02_gate": return "雾门选巡逻小路，追查哨点。可试闪电瓶配迷雾瓶。"
+		"town_c02_gate": return "雾门选巡逻小路，追查哨点。可试火球配迷雾瓶。"
 		"road_lead": return "取样后可按 %s 撤离。也可以直接挑战首领，不必来回跑。"%Keys.label("herb_return")
 		"road_retry": return "带新石样进门，生命至少恢复到 65%，护膜减免 35% 首领伤害。"
 		"spring": return "进格雷弗德外围后看雾泉方位，处理泉水后回广场找村民。"
@@ -234,7 +234,7 @@ func _formula() -> Array:
 					return ["药包的回礼 · 封签","在高台雾门选一瓶成药，进入外围可挡 18 点伤害。"]
 				return ["空手也能出发","进外围按 %s 免费调和，临时药剂回村消散。"%Keys.label("alchemy")]
 			return ["药屋与野外","工房的成药能带出村。野外调和只在本次探险有效。"]
-		return ["工房存药  ·  %d 种可带出村"%stock.size(),"工房制药，雾门装配。迷雾瓶和火焰足迹能触发蒸爆。\n带三至四种留第一槽，五种留前两槽。完成事件或进首领战后结算返还。"]
+		return ["工房存药  ·  %d 种可带出村"%stock.size(),"工房制药，雾门装配。迷雾瓶和火墙能触发蒸爆。\n带三至四种留第一槽，五种留前两槽。完成事件或进首领战后结算返还。"]
 	var gathering=field.quality_gathering
 	if gathering and gathering.first_trip and not gathering.sites[1].get("harvested",false):
 		return ["莉莉塔的采药笔记","湿地里有雾苔，白霜矿皮下有硝霜。击退矿旁魔物或完成一次事件就能采矿。"]
@@ -248,7 +248,7 @@ func _formula() -> Array:
 		return ["五槽共鸣  ·  "+str(build.recipe.label),"完成事件或进入首领战，结算返还前两槽。"+str(build.recipe.description)]
 	if not field.trial_battle: return ["自由编排","在雾门带齐五种不同的药，开启共鸣。"]
 	var combos:=Pairs.pair_summary(build.active)
-	var detail:=Pairs.mix_rule(build.gate_brew=="boil") if combos else "迷雾瓶配火焰足迹能蒸爆，配魂针能回血。野外调和只在本次探险有效。"
+	var detail:=Pairs.mix_rule(build.gate_brew=="boil") if combos else "迷雾瓶配火墙能蒸爆，配魂针能回血。野外调和只在本次探险有效，最多补到四槽。"
 	if combos and not "、" in combos:
 		detail=Pairs.pair_summary(build.active,true)+"。"+detail
 	if build.active.size()>=4: detail+="\n在雾门带满五种药，五槽共鸣会替代双药反应。"

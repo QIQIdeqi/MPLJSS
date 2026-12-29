@@ -46,7 +46,7 @@ func _run() -> void:
 	for i in 180:
 		await physics_frame
 		if field.skill_alchemy_open():
-			field.skill_alchemy_panel.close_immediately()
+			field.quality_rune_panel.close()
 		saw_live_damage = saw_live_damage or field.kills > 0 or field.enemies.any(func(e: Dictionary) -> bool: return e.hp < e.max_hp)
 		if saw_live_damage:
 			break
@@ -78,7 +78,7 @@ func _run() -> void:
 		routes[gate.id] = gate
 	var styles := {}
 	var persistent_kills: int = field.kills
-	var original_runtime: SkillRuntime = field.alchemy_system.skills.runtime_for(&"sk_thunder_salt")
+	var original_runtime: SkillRuntime = field.alchemy_system.skills.runtime_for(&"sk_fireball")
 	for gate: Dictionary in field.layout.gates:
 		if gate.kind != "boss":
 			continue
@@ -117,7 +117,7 @@ func _run() -> void:
 		await _frames(3)
 		_check(field.current_area == String(gate.area) and field.player.position.distance_to(back.arrival) < 30.0,
 			"Paired gate returns to its own anchor; other regions remain reachable")
-	_check(styles.size() == 3 and field.kills >= persistent_kills + 3 and field.alchemy_system.skills.runtime_for(&"sk_thunder_salt") == original_runtime,
+	_check(styles.size() == 3 and field.kills >= persistent_kills + 3 and field.alchemy_system.skills.runtime_for(&"sk_fireball") == original_runtime,
 		"Three existing boss styles, shared field skills and progress")
 	_key(KEY_M)
 	await _frames(3)
@@ -142,7 +142,7 @@ func _run() -> void:
 func _walk(field: Node2D, goal: Vector2) -> bool:
 	for i in 35:
 		if field.skill_alchemy_open():
-			field.skill_alchemy_panel.close_immediately()
+			field.quality_rune_panel.close()
 		if field.hp < 45.0:
 			field.hp = 76.0
 		var diff: Vector2 = goal - field.player.position

@@ -47,7 +47,7 @@ func run() -> void:
 	field._physics_process(.016)
 	field.get_node("Interface/CombatHUD")._process(0.2)
 	expect(field.level == 2 and field.hp == cap and bar.value == cap and not paused, "real XP pickup restores both gameplay and displayed health")
-	expect(field.skill_points == 0 and field.quality_battle.runes.pending_count() == 1, "one rune reward replaces the former skill point")
+	expect(field.quality_battle.runes.pending_count() == 1, "one rune reward replaces the former skill point")
 	expect(GATE.open(field), "can reach existing event Boss gate for handoff")
 	var full := stage(&"greyford_01_boss", field.capture_run())
 	expect(full.level == 2 and full.max_health() == field.max_health() and full.hp == field.hp and full.hp == cap,

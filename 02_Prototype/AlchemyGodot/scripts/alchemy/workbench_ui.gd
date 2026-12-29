@@ -3,6 +3,7 @@ extends CanvasLayer
 ## read its receipt, including when the player skips or returns to the recipe.
 const MATERIALS := preload("res://data/materials/material_data.gd")
 const FORGE := preload("res://scripts/alchemy/quality_workshop.gd")
+const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
 const QUALITY_PANEL := preload("res://scripts/alchemy/quality_workshop_panel.gd")
 const INGREDIENT_BUTTON := preload("res://scripts/alchemy/workbench_ingredient_button.gd")
 const ANOMALY := preload("res://scripts/alchemy/workshop_anomaly.gd")
@@ -26,6 +27,8 @@ var profile: ProfileStore
 var selected_materials: Array[String] = ["", ""]
 var selected_tray := -1
 var selected_skill := ""
+var brew_potion := ""
+var potion_buttons := {}
 var forecast: Dictionary = {}
 var receipt: Dictionary = {}
 var material_rows := {}
@@ -64,6 +67,7 @@ func _ready() -> void:
 	%Selection.ui = self
 	%Selection.draw.connect(%Selection.selection)
 	_style_page()
+	_build_potions()
 	guide_toggle=Marker.make_toggle(%Selection,Vector2(1068,40),build_ui)
 	panel.oversampling_with_scale = CanvasItem.OVERSAMPLING_WITH_SCALE_ENABLED
 	for control in %Selection.get_children() + [%Return]:
@@ -99,7 +103,7 @@ func _ready() -> void:
 	%Skip.pressed.connect(_skip)
 	%Return.pressed.connect(_receipt_action)
 	followup.name="BrewOil"
-	followup.text="试试火焰足迹"
+	followup.text="试试火墙"
 	followup.add_theme_font_size_override("font_size",20)
 	followup.add_theme_color_override("font_color",Color("ffe0a8"))
 	followup.add_theme_stylebox_override("normal",preload("res://scripts/hd2d/folio.gd").box(Color("552914"),Color("dcaa5d"),5,2))
@@ -204,6 +208,41 @@ func _flat_button(button: Button) -> void:
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_color_override("font_hover_color", Color("#fffccc"))
 
+func _build_potions() -> void:
+	for kind: String in [""] + FORGE.POTIONS.keys():
+		var button := Button.new()
+		%Selection.add_child(button)
+		button.name = "Modifier_" + kind
+		button.text = "无药剂" if kind == "" else FORGE.POTIONS[kind]
+		button.icon = SPELLS.badge(kind)
+		button.toggle_mode = true
+		button.position = Vector2(491 + 116 * potion_buttons.size(),576)
+		button.size = Vector2(110,42)
+		button.z_index = 2
+		button.clip_text = true
+		button.add_theme_font_size_override("font_size",17)
+		button.add_theme_stylebox_override("hover_pressed",_box(Color("#784f2b"),GOLD))
+		button.pressed.connect(_choose_potion.bind(kind))
+		potion_buttons[kind] = button
+
+func _choose_potion(kind: String) -> void:
+	if stage != "idle":
+		return
+	brew_potion = kind
+	_selection_changed()
+
+func _refresh_potions() -> void:
+	var stock := FORGE.potion_stock(profile)
+	for kind: String in potion_buttons:
+		var button: Button = potion_buttons[kind]
+		button.set_pressed_no_signal(kind == brew_potion)
+		if kind == "":
+			button.tooltip_text = "炼制基础技能，每成功一炉随机获得一瓶药剂。"
+			continue
+		button.disabled = stock[kind] < 1
+		button.text = "%s ×%d" % [FORGE.POTIONS[kind].left(2), stock[kind]]
+		button.tooltip_text = "%s · %s。每成功一炉消耗一瓶，失手保留。\n炼制基础技能可随机获得药剂。" % [FORGE.POTIONS[kind], FORGE.POTION_HINT[kind]]
+
 func _build_inventory() -> void:
 	var ids := MATERIALS.ids()
 	for grade in MATERIALS.QUALITY_NAMES:
@@ -263,6 +302,10 @@ var keep_brewing := Button.new()
 var rack_note := ""
 var packing := false
 
+# A potion can change the result. Pack the first bottle shown on the receipt.
+func _receipt_skill() -> String:
+	return str(receipt.get("skill", selected_skill))
+
 # The result has already been saved. A second, voluntary action changes the
 # normal preset only. Consumption stays inside the existing entry transaction.
 func _offer_rack() -> void:
@@ -272,7 +315,8 @@ func _offer_rack() -> void:
 	if not profile.save.has_section_key("trial","starter"):
 		return
 	var plan := profile.quality_loadout()
-	if selected_skill in plan:
+	var product := _receipt_skill()
+	if product in plan:
 		rack_note = "已在出战药架上 · 确认出发才消耗"
 	elif plan.size() >= ProfileStore.QUALITY_SKILL_LIMIT:
 		rack_note = "药架已满 · 成药已入库，可到雾门换下其他药"
@@ -280,7 +324,9 @@ func _offer_rack() -> void:
 		keep_brewing.show()
 		%Return.text = "加入下次出战"
 		rack_note = "成药可带出村 · 雾门可换，确认出发才消耗"
-		if selected_skill == "sk_mist_flask" and profile.quality_skill_stock().has("sk_soul_needle") and plan.size()<3:
+		if receipt.get("outputs",{}).size() > 1:
+			rack_note = "可预选%s · 雾门可换，确认出发才消耗" % FORGE.SKILLS.title(product)
+		elif product == "sk_mist_flask" and profile.quality_skill_stock().has("sk_soul_needle") and plan.size()<3:
 			rack_note = "雾门可换，出发才消耗 · 配魂针触发凝露回血"
 
 func _receipt_action() -> void:
@@ -289,8 +335,9 @@ func _receipt_action() -> void:
 		_return_to_recipe()
 		return
 	var plan := profile.quality_loadout()
-	if selected_skill not in plan:
-		plan.append(selected_skill)
+	var product := _receipt_skill()
+	if product not in plan:
+		plan.append(product)
 	if not profile.can_pack_skills(plan):
 		rack_note = "库存或药架已变化，成药仍可到雾门查看。"
 		return
@@ -298,7 +345,7 @@ func _receipt_action() -> void:
 	if not saved:
 		rack_note = "预选保存失败，成药还在库存。可重试或按 Esc 返回。"
 		return
-	profile.just_packed = selected_skill
+	profile.just_packed = product
 	packing = true
 	elapsed = 0.0
 	keep_brewing.hide()
@@ -307,7 +354,7 @@ func _receipt_action() -> void:
 	rack_note = "已预选 · 未消耗药瓶"
 
 func _finish_packing() -> void:
-	var name_of_skill := FORGE.SKILLS.title(selected_skill)
+	var name_of_skill := FORGE.SKILLS.title(_receipt_skill())
 	_change_stage("idle")
 	close(false)
 	if field.has_method("show_town_notice"):
@@ -320,7 +367,7 @@ func _brew_oil_next():
 	if stage!="receipt" or not followup.visible: return
 	_change_stage("idle")
 	_clear_selection()
-	suggested="sk_fire_oil"
+	suggested="sk_firewall"
 	guide_toggle.set_pressed_no_signal(false)
 	build_ui()
 
@@ -333,6 +380,7 @@ func open() -> void:
 	STAR.ensure_offers(profile)
 	var talents := STAR.ranks(profile)
 	talent_button.visible = ["w2","w3","w5","w6","w9","w10"].any(func(id): return int(talents.get(id,0)) > 0)
+	brew_potion = ""
 	selected_materials.assign(["", ""])
 	selected_tray = -1
 	batch_count = 1
@@ -351,12 +399,12 @@ func open() -> void:
 
 	if field and field.has_method("town_done") and profile.save.has_section_key("trial","starter"):
 		var id := ""
-		if field.town_done(&"V04") and not profile.has_crafted_skill("sk_thunder_salt"):
-			id="sk_thunder_salt"
+		if field.town_done(&"V04") and not profile.has_crafted_skill("sk_fireball"):
+			id="sk_fireball"
 		elif not field.town_done(&"c01_cleared") and profile.save.get_value("trial","foraged",false) and not profile.quality_skill_stock().has("sk_mist_flask"):
 			id="sk_mist_flask"
-		if not field.town_done(&"c01_cleared") and profile.has_crafted_skill("sk_mist_flask") and not profile.quality_skill_stock().has("sk_fire_oil") and (id=="" or not FORGE.preview(profile,id).get("ready",false)):
-			id="sk_fire_oil"
+		if not field.town_done(&"c01_cleared") and profile.has_crafted_skill("sk_mist_flask") and not profile.quality_skill_stock().has("sk_firewall") and (id=="" or not FORGE.preview(profile,id).get("ready",false)):
+			id="sk_firewall"
 		if id!="" and FORGE.preview(profile,id).get("ready",false):
 			if not profile.has_crafted_skill(id):
 				suggested=id
@@ -366,7 +414,7 @@ func _suggest_material() -> void:
 	marker=Marker.display(guide_toggle,marker,_recipe_target())
 
 func _recipe_target() -> Control:
-	if suggested=="" or stage!="idle" or profile.has_crafted_skill(suggested): return null
+	if brew_potion != "" or suggested=="" or stage!="idle" or profile.has_crafted_skill(suggested): return null
 	var plan:=FORGE.preview(profile,suggested)
 	if not plan.get("ready",false): return null
 	var ingredients:Array=[plan.main,plan.aux]
@@ -384,7 +432,7 @@ func _recipe_target() -> Control:
 	var names:="%s + %s"%[MATERIALS.name_of(plan.main),MATERIALS.name_of(plan.aux)]
 	if ingredients.size()==2:
 		feedback.text="可试%s  ·  %s。也可以自由搭配。"%[name_of_skill,names]
-		if suggested=="sk_thunder_salt": feedback.text="旧书嘀咕着：「火粉配露水，炼闪电瓶。别电着我的书页！」"
+		if suggested==FORGE.TEACH_SKILL: feedback.text="旧书嘀咕着：「火粉配露水，炼火球。别烧着我的书页！」"
 	else:
 		feedback.text="再加%s可炼%s。也可以换一种材料。"%[MATERIALS.name_of(next),name_of_skill]
 	return material_rows[next].button
@@ -414,6 +462,7 @@ func _fill_known_recipe(id: String) -> void:
 	var recipe := FORGE.recipe(id)
 	if recipe.is_empty():
 		return
+	brew_potion = recipe.potion
 	selected_materials.assign([recipe.main, recipe.aux])
 	selected_tray = -1
 	batch_count = 1
@@ -485,6 +534,7 @@ func _select_material(id: String, origin := Vector2.INF) -> void:
 
 func _clear_selection() -> void:
 	if stage == "idle":
+		brew_potion = ""
 		selected_materials.assign(["",""])
 		pot.clear_flights()
 		_selection_changed()
@@ -508,10 +558,11 @@ func _set_batch(count: int) -> void:
 
 func build_ui() -> void:
 	_choices.hide()
+	_refresh_potions()
 	var filled := 2 - selected_materials.count("")
 	%Costs.text = "投料  %d / 2" % filled
 	selected_skill = FORGE.match_materials(selected_materials[0], selected_materials[1])
-	forecast = FORGE.preview(profile, selected_skill) if selected_skill != "" else {}
+	forecast = FORGE.preview(profile, selected_skill, brew_potion) if selected_skill != "" else {}
 	var capacity := int(forecast.get("max_batch", 0))
 	batch_count = clampi(batch_count,1,maxi(1,capacity))
 	%Minus.disabled = batch_count <= 1
@@ -525,7 +576,7 @@ func build_ui() -> void:
 		b.disabled = b.text.to_int() > capacity
 	%Brew.disabled = stage != "idle" or capacity == 0
 	%Brew.text = "连炼 %d 炉" % batch_count if batch_count > 1 else "开炉"
-	%Clear.visible = not selected_materials.all(func(id): return id.is_empty())
+	%Clear.visible = brew_potion != "" or not selected_materials.all(func(id): return id.is_empty())
 	feedback.text = ""
 	%Details.add_theme_color_override("font_color", SOFT)
 	%Counters.add_theme_color_override("font_color", MINT)
@@ -539,22 +590,21 @@ func build_ui() -> void:
 		%Forecast.text = ["待投料","待投料","无法调和"][filled]
 		%Details.text = ["选择两种不同的材料","再加入一种材料","请替换一种材料"][filled]
 		%Counters.text = "—"
-		feedback.text = "点击或拖入两种素材，右键取回。开炉前可随时换料。"
+		feedback.text = "主料和辅料决定基础技能。药剂可选，炼成基础技能可随机获得一瓶。"
 		if filled == 2:
 			feedback.text = "这组材料没有配方，已选素材仍在仓库中。"
 	else:
 		var known := profile.has_crafted_skill(selected_skill)
-		var quality := FORGE.SKILLS.quality(selected_skill)
 		%Forecast.text = FORGE.SKILLS.title(selected_skill) if known else "？？？"
-		%Details.text = "%s  ·  %s" % [FORGE.FAMILY_NAMES[FORGE.SKILLS.family(selected_skill)],FORGE.QUALITY_NAMES[quality]] if known else "首次炼成后揭晓"
+		%Details.text = SPELLS.origin(selected_skill) if known else "首次炼成后揭晓"
 		if known:
 			%Forecast.tooltip_text = FORGE.SKILLS.definition(selected_skill).get("description","")
-			%Details.add_theme_color_override("font_color", FORGE.QUALITY_COLORS[quality])
+			%Details.add_theme_color_override("font_color", PAPER)
 		%Counters.text = "%d%%" % forecast.rate
 		%Counters.tooltip_text = "基础 %d%%　稳火 +%d　炉况 +%d" % [forecast.base_rate,forecast.steady_bonus,forecast.fire_bonus]
 		var notes := PackedStringArray()
 		if capacity == 0:
-			notes.append("材料不足")
+			notes.append("缺少" + FORGE.POTIONS[brew_potion] if brew_potion != "" and FORGE.potion_stock(profile)[brew_potion] == 0 else "材料不足")
 			%Counters.add_theme_color_override("font_color",WARN)
 		if forecast.teaching:
 			notes.append("首炉必成 · 成药入库，在雾门选择携带")
@@ -562,10 +612,22 @@ func build_ui() -> void:
 			notes.append("下一炉保底必成")
 		elif forecast.failures:
 			notes.append("已连续失手 %d / 3 次" % forecast.failures)
-		if known:
-			notes.append("成品库存 %d 份" % forecast.stock)
-		if not forecast.teaching or batch_count>1:
-			notes.append("常规失手只扣 1 份%s，连续失手 3 次后下一炉必成。" % MATERIALS.name_of(forecast.main))
+		if brew_potion == "":
+			if known:
+				notes.append("成品库存 %d 份" % forecast.stock)
+			if not forecast.teaching or batch_count > 1:
+				notes.append("成功赠随机药剂，失手只扣 1 份%s" % MATERIALS.name_of(forecast.main))
+		else:
+			var names := PackedStringArray()
+			var descriptions := PackedStringArray()
+			for id: String in forecast.options:
+				names.append(FORGE.SKILLS.title(id))
+				descriptions.append("%s　%s" % [FORGE.SKILLS.title(id),FORGE.SKILLS.definition(id).get("description","")])
+			%Forecast.text = FORGE.SKILLS.title(selected_skill)
+			%Forecast.tooltip_text = "\n".join(descriptions)
+			%Details.text = "成功后等概率炼成一种"
+			notes.append("、".join(names))
+			notes.append("成功每炉消耗 1 瓶，失手保留")
 		feedback.text = "　·　".join(notes)
 	if selected_tray >= 0:
 		feedback.text = "选择素材放入标记的位置，按 Delete 可取回。"
@@ -588,7 +650,7 @@ func _brew() -> void:
 		return
 	if not forecast.get("ready",false):
 		return
-	var current := FORGE.preview(profile, selected_skill)
+	var current := FORGE.preview(profile, selected_skill, brew_potion)
 	if current != forecast or batch_count > current.max_batch:
 		build_ui()
 		feedback.text = "库存或炉况已经变化，请重新确认。"
@@ -610,14 +672,14 @@ func _settle(buff: int) -> void:
 		return
 	_writing = true
 	# A replayed receipt is successful but did not add stock during this call.
-	var previous_stock := int(profile.quality_skill_stock().get(selected_skill, 0))
-	receipt = FORGE.brew_batch(profile, selected_skill,forecast.stock,forecast.sequence,batch_count,buff)
+	var previous_sequence := int(profile.save.get_value("quality_skills","next_sequence",1))
+	receipt = FORGE.brew_batch(profile, selected_skill,forecast.stock,forecast.sequence,batch_count,buff,brew_potion)
 	_writing = false
 	if not receipt.ok:
 		_show_furnace()
 		feedback.text = receipt.message
 		return
-	if receipt.produced > 0 and int(profile.quality_skill_stock().get(selected_skill, 0)) > previous_stock:
+	if receipt.produced > 0 and previous_sequence == forecast.sequence:
 		_play(_shelving_sound)
 	_change_stage("brew")
 
@@ -637,9 +699,9 @@ func _change_stage(next: String) -> void:
 	%Skip.visible = stage in ["pour","play","brew","result"]
 	%Skip.tooltip_text = "跳过加成（空格 / Esc）" if stage == "play" else "跳过演出（空格 / Esc）"
 	%Return.visible = stage == "receipt"
-	followup.visible = stage=="receipt" and receipt.learned and suggested=="sk_mist_flask" and selected_skill==suggested and FORGE.preview(profile,"sk_fire_oil").get("ready",false)
+	followup.visible = stage=="receipt" and receipt.learned and brew_potion == "" and suggested=="sk_mist_flask" and selected_skill==suggested and FORGE.preview(profile,"sk_firewall").get("ready",false)
 	if followup.visible:
-		followup.text="[%s] 试试火焰足迹"%preload("res://scripts/settings/controls.gd").label("interact")
+		followup.text="[%s] 试试火墙"%preload("res://scripts/settings/controls.gd").label("interact")
 		followup.create_tween().tween_property(followup,"modulate:a",1.0,0.22).from(0.0)
 	if stage == "receipt":
 		_offer_rack()
@@ -770,7 +832,10 @@ func _input(event: InputEvent) -> void:
 		match key:
 			KEY_ENTER, KEY_KP_ENTER:
 				var focused := get_viewport().gui_get_focus_owner()
-				if focused and focused.name.begins_with("Material_") and %Brew.disabled: return
+				if focused and focused.name.begins_with("Material_") and %Brew.disabled and selected_materials.has(""):
+					return
+				if focused in potion_buttons.values() and not focused.button_pressed:
+					return
 				if focused not in [%Codex,%Exit,talent_button]:
 					_brew()
 					get_viewport().set_input_as_handled()

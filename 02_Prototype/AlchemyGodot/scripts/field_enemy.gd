@@ -31,6 +31,7 @@ const SPORE_RADIUS := 47.0
 const DAMAGE := 9.0
 const ROAMING_ELITE_HP_SCALE := 2.55
 const FOOT_RADIUS := 9.0
+const CONTACT := preload("res://scripts/run/combat_contact_feedback.gd")
 const HURT_SECONDS := 0.32
 const HIT_FLASH_SECONDS := 0.1
 const HIT_FLASH_TINT := Color(2.0, 0.18, 0.16, 1.0)
@@ -65,6 +66,7 @@ var tagged := false
 var art: Sprite2D
 var movement_atlas: Texture2D
 var hurt_left := 0.0
+var _impulse := Vector2.ZERO
 var dying := false
 var death_tween: Tween
 var damage_multiplier := 1.0
@@ -259,6 +261,7 @@ func reset_for_spawn() -> void:
 	motion_time = 0.0
 	tagged = false
 	hurt_left = 0.0
+	_impulse = Vector2.ZERO
 	damage_multiplier = 1.0
 	sweep_attack_scale = 1.0
 	speed_multiplier = 1.0
@@ -444,14 +447,16 @@ func advance_spawn_hold(delta: float, alpha: float) -> void:
 	spawn_reveal_alpha = alpha
 	update_art()
 
-func show_hurt() -> void:
+func show_hurt(impulse := Vector2.ZERO) -> void:
 	if not dying:
+		_impulse = impulse
 		hurt_left = HURT_SECONDS
 		update_art()
 
 func play_death() -> Tween:
 	if dying:
 		return death_tween
+	var elapsed := HURT_SECONDS - hurt_left
 	var flash_on_death := hurt_left > HURT_SECONDS - HIT_FLASH_SECONDS
 	hurt_left = 0.0
 	dying = true
@@ -466,6 +471,7 @@ func play_death() -> Tween:
 	art.material.set_shader_parameter("flash", 1.0 if flash_on_death else 0.0)
 	death_tween = create_tween()
 	death_tween.tween_method(func(progress: float) -> void:
+		art.position = CONTACT.recoil(_impulse, elapsed + progress * DEATH_SECONDS[kind])
 		_show_pose(&"hurt", int(progress * FAUNA.frame_count(&"hurt")))
 		art.modulate = HIT_FLASH_TINT if flash_on_death and progress * DEATH_SECONDS[kind] < HIT_FLASH_SECONDS else Color.WHITE
 		art.material.set_shader_parameter("flash", 1.0 if flash_on_death and progress * DEATH_SECONDS[kind] < HIT_FLASH_SECONDS else 0.0)
@@ -507,6 +513,7 @@ func _attack_frame() -> int:
 func update_art() -> void:
 	if dying:
 		return
+	art.position = CONTACT.recoil(_impulse, HURT_SECONDS - hurt_left)
 	var flash := hurt_left > HURT_SECONDS - HIT_FLASH_SECONDS
 	var tint := Color(1.19, 1.08, 0.89) if state == State.WINDUP else Color.WHITE
 	if flash:

@@ -58,6 +58,7 @@ func update_art() -> void:
 		LOOK.pose(art, role, 0.0, left)
 	else:
 		LOOK.pose(art, cast.action, float(cast.time) + float(cast.warning), cast.left)
+	art.position = CONTACT.recoil(_impulse, (HIT_FLASH_SECONDS - hurt_left) * 1.5)
 	var flash := hurt_left > 0.0
 	var tint := HIT_FLASH_TINT if flash else Color.WHITE
 	tint.a = recall_alpha
@@ -67,8 +68,9 @@ func update_art() -> void:
 		_last_flash = flash
 		art.material.set_shader_parameter("flash", 1.0 if flash else 0.0)
 
-func show_hurt() -> void:
+func show_hurt(impulse := Vector2.ZERO) -> void:
 	if not dying:
+		_impulse = impulse
 		hurt_left = HIT_FLASH_SECONDS
 		update_art()
 
@@ -88,11 +90,13 @@ func play_death() -> Tween:
 	velocity = Vector2.ZERO
 	collision_layer = 0
 	collision_mask = 0
+	var start := art.position
 	var size := art.scale
 	death_tween = create_tween()
 	death_tween.tween_method(func(p: float) -> void:
 		art.material.set_shader_parameter("flash", 1.0 - smoothstep(0.0, 0.26, p))
 		art.modulate = Color(1, 1, 1, recall_alpha * (1.0 - p))
+		art.position = start * (1.0 - smoothstep(0.0, 0.35, p))
 		art.scale = size * (1.0 - p * 0.3)
 	, 0.0, 1.0, 0.4)
 	return death_tween

@@ -73,7 +73,7 @@ func run() -> void:
 	check(receipt.text=="2" and receipt.get_theme_color("font_color")==TEXT.IVORY,"first side hit is immediately visible in ivory")
 	field.show_enemy_hit_feedback(target,1.2)
 	check(field._combat_popups.size()==4 and receipt.text=="3","two receipts update one visible label, rounding after addition")
-	target._qr_source = "sk_thunder_salt"
+	target._qr_source = "sk_fireball"
 	field.show_enemy_hit_feedback(target,2.0)
 	target._qr_source = ""
 	field.show_enemy_hit_feedback(target,2.0)
@@ -98,7 +98,6 @@ func run() -> void:
 	var hd := WORLD.new()
 	root.add_child(hd)
 	hd.add_child(hd.attack_effects)
-	hd.add_child(hd.combo_effects)
 	for i in 40:
 		hd.show_damage_feedback(origin,3.0,4.0)
 	check(hd.damage_numbers.size() == TEXT.MAX_VISIBLE,"swarm display is hard-capped")

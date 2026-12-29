@@ -27,7 +27,7 @@ func _run() -> void:
 	profile.setup(save)
 	profile.ability_inventory["burst"] = 2
 	profile.ability_inventory["spark"] = 1
-	var planned := ["sk_thunder_salt","sk_soul_needle","sk_frost_powder","sk_mist_flask","sk_blast_flask"]
+	var planned := ["sk_fireball","sk_soul_needle","sk_ground_spike","sk_mist_flask","sk_blast_flask"]
 	var stock := {}
 	for id in planned:
 		stock[id] = 1
@@ -61,7 +61,7 @@ func _run() -> void:
 	check(confirmations == 0 and not ui.confirm_button.disabled and page.draft == planned, "saved loadout is ready, not launched")
 	check("五槽共鸣" in ui.feedback.text and "返还"+SKILLS.title(planned[0])+"、"+SKILLS.title(planned[1]) in ui.feedback.text,"departure names the two real return slots")
 	var saved_draft:Array=page.draft.duplicate()
-	page.draft.assign(["sk_mist_flask","sk_soul_needle","sk_thunder_salt","sk_fire_oil"])
+	page.draft.assign(["sk_mist_flask","sk_soul_needle","sk_fireball","sk_firewall"])
 	ui._update_footer()
 	check("共用间隔" in ui.feedback.text and "返还迷雾瓶。" in ui.feedback.text,"four reagents share cooldown and only slot one returns")
 	var departure=ui.selected_level

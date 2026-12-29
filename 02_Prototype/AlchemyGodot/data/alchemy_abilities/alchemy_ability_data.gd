@@ -1,5 +1,6 @@
 extends RefCounted
-const SKILLS := preload("res://data/skills/skill_data.gd")
+const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
+const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
 
 # 能力 id 常量
 const ABILITY_INITIAL := "initial"    # 初始能力（永久可用，不施加改造）
@@ -27,39 +28,37 @@ const ABILITIES := [
 	{
 		"id": "burst", "effect_type": "burst", "name": "爆裂符文", "trait": "单体直伤",
 		"desc": "一次施放首次打伤敌人时爆炸，波及附近其他敌人。",
-		"skills": ["sk_thunder_salt", "sk_cinder_moths", "combo_distilling_scales"],
+
 	},
 	{
 		"id": "bounce", "effect_type": "bounce", "name": "弹射符文", "trait": "单体命中",
-		"desc": "首次击伤敌人后，弹向附近其他敌人。品质越高，最多弹射次数越多。",
-		"skills": ["sk_spirit_gel", "sk_vital_scales", "combo_thunder_coat", "combo_hot_rivet"],
+		"desc": "首次击伤敌人后，弹向附近其他敌人。符文等级越高，能弹射的次数越多。",
+
 	},
 	{
 		"id": "pierce", "effect_type": "pierce", "name": "穿透符文", "trait": "直线弹体",
 		"desc": "弹体穿过前排后继续直飞，最多再打中一名敌人，撞墙或飞到尽头时消失。",
-		"skills": ["sk_soul_needle", "magic_bolt"],
+
 	},
 	{
 		"id": "split", "effect_type": "split", "name": "分裂符文", "trait": "分路覆盖",
-		"desc": "一次施放可分向多路。品质决定路数和每路效果。",
-		"skills": ["sk_mithril_drop", "sk_corrosive_flask", "sk_mist_flask", "sk_crystal_growth", "sk_fire_oil", "sk_frost_powder", "sk_renewal_flask", "sk_copper_stamp", "combo_crystal_wall"],
+		"desc": "一次施放可分向多路。符文等级决定路数和每路效果。",
+
 	},
 	{
 		"id": "echo", "effect_type": "echo", "name": "回响符文", "trait": "留印接力",
 		"desc": "在一名敌人头顶留下回响印。另一项技能直接打伤它时，消耗印记并缩短留印技能的冷却。",
-		"skills": ["sk_blast_flask", "sk_brittle_mark", "sk_gravity_stone", "sk_mercury_ring", "sk_wind_flask",
-			"sk_ember_flail", "sk_iceland_prism", "sk_geode_jaws", "sk_shadow_shuttle",
-			"combo_furnace", "combo_opening_counter", "combo_rewind_anchor", "combo_polarizer", "combo_copy_film"],
+
 	},
 	{
 		"id": "reversal", "effect_type": "reversal", "name": "折返符文", "trait": "原路返回",
-		"desc": "行进攻击沿原路返回，回程每敌最多再受一次 60% 伤害。使用晶门时，可从出口再穿回入口一次。",
-		"skills": ["sk_magnesium_ribbon", "sk_sandcrystal_die", "sk_wraith_whale", "combo_moth_lamp", "combo_crystal_rollers", "combo_crystal_gate"],
+		"desc": "行进攻击沿原路返回，回程每敌最多再受一次 60% 伤害。",
+
 	},
 	{
 		"id": "reserve", "effect_type": "reserve", "name": "蓄放符文", "trait": "护甲反击",
-		"desc": "每碎一片云母，就向附近最近且无遮挡的敌人射出一枚晶片，伤害等于这片甲实际挡下的伤害 ×2。",
-		"skills": ["sk_mica_armor"],
+		"desc": "每碎一片晶甲，就向附近最近且无遮挡的敌人射出一枚晶片，伤害等于这片甲实际挡下的伤害 ×2。",
+
 	},
 ]
 
@@ -75,16 +74,21 @@ static func ids() -> Array[String]:
 		result.append(ab.id)
 	return result
 
+# Older saves may contain a prefixed rune item. Use the same compatibility
+# table as the three-socket panel, including the individual variant exceptions.
 static func supports(rune_id: String, skill_id: String) -> bool:
-	return skill_id in by_id(rune_id).get("skills", [])
+	match rune_id:
+		"echo":
+			return SKILLS.base_id(skill_id) in ["sk_blast_flask","sk_bubble","sk_wave","sk_fire_hammer","sk_iceland_prism","sk_quartz_reed","sk_soul_thread"]
+		"reserve":
+			return SKILLS.base_id(skill_id) == "sk_mica_armor"
+	return not by_id(rune_id).is_empty() and RUNES.supports(skill_id,rune_id)
 
 static func skill_names(rune_id: String) -> String:
 	var names := PackedStringArray()
-	for id: String in by_id(rune_id).get("skills", []):
-		if id == "magic_bolt":
-			names.append("魔法弹")
-		elif id.begins_with("combo_"):
-			names.append(SKILLS.combo_by_id(id).name)
-		else:
-			names.append(SKILLS.by_id(id).name)
+	for id in SKILLS.base_ids():
+		if supports(rune_id,id):
+			names.append(SKILLS.title(id))
+	if supports(rune_id,"magic_bolt"):
+		names.append("魔法弹")
 	return "、".join(names)

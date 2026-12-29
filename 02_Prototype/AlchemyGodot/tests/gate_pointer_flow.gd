@@ -2,8 +2,8 @@ extends SceneTree
 ## Feed actual pointer events through the village viewport. All progress is in memory.
 const VILLAGE := "res://scenes/levels/village_greyford.tscn"
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
-const FIVE := ["sk_thunder_salt","sk_soul_needle","sk_copper_stamp","sk_spirit_gel","sk_mist_flask"]
-const EXTRAS := ["sk_magnesium_ribbon","sk_wind_flask","sk_corrosive_flask","sk_frost_powder","sk_geode_jaws","sk_mica_armor","sk_dew_tonic"]
+const FIVE := ["sk_fireball","sk_soul_needle","sk_fire_hammer","sk_soul_orb","sk_mist_flask"]
+const EXTRAS := ["sk_furnace_lens","sk_wave","sk_corrosive_flask","sk_ground_spike","sk_quartz_reed","sk_mica_armor","sk_renewal_flask"]
 var fails := 0
 var checks := 0
 var shots := ""
@@ -111,7 +111,7 @@ func _run() -> void:
 	_press(false)
 	_check(rack.draft[0] == FIVE[1] and rack.draft[1] == FIVE[0] and not rack.editing(), "release swaps only the pair")
 	var swapped: Array = rack.draft.duplicate()
-	_move(_point(rack.cards["sk_dew_tonic"]))
+	_move(_point(rack.cards["sk_renewal_flask"]))
 	_press(true)
 	_move(_point(rack.slots[4]),true)
 	_check(rack.draft == swapped and rack.recipe.get("kind") == "aether_32","preview replacement")
@@ -123,10 +123,10 @@ func _run() -> void:
 	_move(_point(ui.confirm_button),true)
 	_press(false)
 	_check(rack.draft == swapped and not ui.busy and not rack.editing(),"release outside cancels without click-through")
-	_click(rack.cards["sk_dew_tonic"])
+	_click(rack.cards["sk_renewal_flask"])
 	_check(rack.editing() and ui.confirm_button.disabled and rack.draft == swapped,"replacement requires a target")
 	_click(rack.slots[4])
-	_check(rack.draft[4] == "sk_dew_tonic" and rack.recipe.get("kind") == "aether_32", "named target replaces")
+	_check(rack.draft[4] == "sk_renewal_flask" and rack.recipe.get("kind") == "aether_32", "named target replaces")
 	_click(rack._undo)
 	_check(rack.draft == swapped,"undo")
 	_click(rack.slots[0])
@@ -184,12 +184,12 @@ func _run() -> void:
 	ui._confirm()
 	await process_frame
 	await process_frame
-	_check(rack.cards.size() == 44 and rack._scroll.get_v_scroll_bar().visible,"full inventory scrolls under the fixed shelf")
-	_check("1000" in rack.cards[FIVE[0]].tooltip_text and "伤" in rack.cards[FIVE[0]].tooltip_text,"tooltip keeps exact count and skill description")
+	_check(rack.cards.size() == 200 and rack._scroll.get_v_scroll_bar().visible,"full inventory scrolls under the fixed shelf")
+	_check("1000" in rack.cards[FIVE[0]].tooltip_text and SKILLS.definition(FIVE[0]).description in rack.cards[FIVE[0]].tooltip_text,"tooltip keeps exact count and skill description")
 	_click(rack._filters[4])
 	await process_frame
 	await process_frame
-	_check(rack.cards.values().filter(func(card): return card.visible).size() == 11 and not rack.cards[FIVE[0]].visible,"family filter shows eleven aether skills")
+	_check(rack.cards.values().filter(func(card): return card.visible).size() == 50 and not rack.cards[FIVE[0]].visible,"family filter shows fifty aether skills")
 	_check(rack.draft == FIVE and rack._scroll.scroll_vertical == 0,"filter keeps equipped bottles")
 	_click(rack._filters[0])
 	await process_frame
@@ -200,7 +200,7 @@ func _run() -> void:
 	var last := String(SKILLS.ids().back())
 	_click(rack.cards[last])
 	_click(rack.slots[4])
-	_check(rack.draft[4] == last, "last of all 44 inventory cards works after scrolling")
+	_check(rack.draft[4] == last, "last of all 200 inventory cards works after scrolling")
 	await _shot("inventory")
 	print("GATE_POINTER checks=%d failures=%d" % [checks,fails])
 	quit(int(fails>0))

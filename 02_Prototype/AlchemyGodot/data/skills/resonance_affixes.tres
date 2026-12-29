@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1")
-parameters = {"budget":{"common":12,"fine":15,"epic":18},"screen":{"scale":1.5,"boss":0.65,"elite":0.85,"strong":1.3333333333333333}}
+parameters = {"budget":72.0,"screen":{"scale":1.5,"boss":0.65,"elite":0.85,"strong":1.3333333333333333}}
 rows = Array[Dictionary]([
 {"id":"star_5","trigger":["charged"],"effect":"screen","tag":["star","5"],"family":"star","shape":"5","values":{"title":"炉心轰燃","description":"全屏重击，同时引爆已有星火印。"}},
 {"id":"star_41","trigger":["charged"],"effect":"boost","tag":["star","41"],"family":"star","shape":"41","values":{"title":"烈性配方","description":"五招药力增强，异色技能增幅最高。"}},

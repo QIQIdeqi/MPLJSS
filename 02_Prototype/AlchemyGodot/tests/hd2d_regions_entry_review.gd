@@ -5,7 +5,7 @@ extends SceneTree
 const LEVELS := preload("res://levels/catalog.tres")
 const ENTRY := preload("res://scenes/entry_select_ui.tscn")
 const MATERIALS := preload("res://data/materials/material_data.gd")
-const PLANNED := ["sk_thunder_salt", "sk_soul_needle", "sk_frost_powder", "sk_mist_flask", "sk_blast_flask"]
+const PLANNED := ["sk_fireball", "sk_soul_needle", "sk_ground_spike", "sk_mist_flask", "sk_blast_flask"]
 
 var checks := 0
 var failures := 0

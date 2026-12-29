@@ -97,7 +97,6 @@ func run():
 					elif panel.cards.is_empty():panel.activate({"kind":"decline"})
 					elif not preload("res://tests/support/rune_draft_fixture.gd").equip(panel):
 						finish("cannot equip reward");return
-			elif f.skill_alchemy_panel and f.skill_alchemy_panel.visible:f.skill_alchemy_panel.close_immediately()
 			else: finish("unhandled modal");return
 		if w.state!=w.State.ACTIVE or f.ended: break
 		last_elapsed=w.elapsed;last_kills=w.kill_count

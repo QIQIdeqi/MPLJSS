@@ -559,7 +559,7 @@ func check_teaching_handoff() -> void:
 	complete(&"V04", false)
 	await process_frame
 	check(village.workbench_ui.visible and village.profile_store.recipe_state("recipe_burst") != "found", "V04 opens the furnace without teaching a retired item")
-	check(not village.profile_store.has_crafted_skill("sk_thunder_salt") and village.workbench_ui.get_node("%Brew").disabled, "teaching leaves discovery and first brew to the player")
+	check(not village.profile_store.has_crafted_skill("sk_fireball") and village.workbench_ui.get_node("%Brew").disabled, "teaching leaves discovery and first brew to the player")
 	key(&"ui_cancel")
 	check(village.workbench_ui.visible, "deferred workbench ignores residual Esc")
 	village.update_town(0.201)
@@ -569,7 +569,7 @@ func check_teaching_handoff() -> void:
 	step_at(Vector2(341, 218), 0.0)
 	complete(&"V04", true)
 	await process_frame
-	check(not village.workbench_ui.visible and village.town_notice.remaining == 2.2 and not village.profile_store.has_crafted_skill("sk_thunder_salt"), "V04 skip shows a 2.2 s hint and leaves the skill undiscovered")
+	check(not village.workbench_ui.visible and village.town_notice.remaining == 2.2 and not village.profile_store.has_crafted_skill("sk_fireball"), "V04 skip shows a 2.2 s hint and leaves the skill undiscovered")
 	check(village.profile_store.material_count("dew") == 1 and village.profile_store.material_count("fire_powder") == 1, "normal and skipped V04 never duplicate first-clear materials")
 	step_at(STATE.WORKBENCH, 0.13)
 	var finished_story: Dictionary = village.profile_store.snapshot()

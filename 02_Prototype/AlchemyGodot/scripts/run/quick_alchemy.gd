@@ -88,7 +88,6 @@ func lock_draw(materials: Dictionary) -> Dictionary:
 	var grade := grade_for(rng.randi_range(0, WEIGHT_TOTAL - 1), misses)
 	var reward := "none"
 	var material := ""
-	var skill_id := &""
 	var label := ""
 	var amount := 2 if grade == 1 else 5
 	if grade in [1, 2]:
@@ -104,23 +103,11 @@ func lock_draw(materials: Dictionary) -> Dictionary:
 				label = "金币 +%d" % amount
 	elif grade == 3:
 		reward = "level"
-		label = "等级 +1 · 技能点 +1"
-		if field.quality_battle:
-			label = "等级 +1 · 符文选择 +1"
-			if rng.randi_range(0, 1) == 1:
-				reward = "rune"
-				label = "符文选择 +1"
-		elif rng.randi_range(0, 1) == 1:
-			var eligible := []
-			for runtime in field.alchemy_system.skills.runtimes:
-				if runtime.level < UpgradeManager.MAX_SKILL_LEVEL:
-					eligible.append(runtime)
-			if not eligible.is_empty():
-				var skill: SkillRuntime = eligible[rng.randi_range(0, eligible.size() - 1)]
-				reward = "skill"
-				skill_id = skill.skill_id
-				label = "%s +1级" % skill.base.name
-	return {"reward": reward, "label": label, "amount": amount, "material": material, "skill_id": skill_id, "cost": cost, "grade": grade, "misses": 0 if grade == 3 else misses + 1}
+		label = "等级 +1 · 符文选择 +1"
+		if rng.randi_range(0, 1) == 1:
+			reward = "rune"
+			label = "符文选择 +1"
+	return {"reward": reward, "label": label, "amount": amount, "material": material, "cost": cost, "grade": grade, "misses": 0 if grade == 3 else misses + 1}
 
 func settle() -> bool:
 	if not receipt.is_empty():
@@ -147,25 +134,14 @@ func settle() -> bool:
 			var ledger := RunMaterialLedger.new()
 			ledger.materials = state.materials
 			ledger.add_material(draft.material, draft.amount)
-		"skill":
-			var runtime: SkillRuntime = field.alchemy_system.skills.runtime_for(draft.skill_id)
-			if runtime == null or runtime.level >= UpgradeManager.MAX_SKILL_LEVEL:
-				draft.reward = "level"
-				draft.label = "等级 +1 · 技能点 +1"
-			else:
-				for skill in state.skills:
-					if skill.id == draft.skill_id:
-						skill.level += 1
 	var result := draft.duplicate(true)
 	if draft.reward == "level":
 		state.level += 1
-		if not field.quality_battle:
-			state.skill_points = int(state.get("skill_points", 0)) + 1
 		if state.level == 2 and field.level_two_rune_preclaimed():
 			result.label = "等级 +1 · 符文已提前领取"
 			state.level_alchemy_pending = field.quality_battle.runes.has_pending()
 		else:
-			state.level_alchemy_pending = field.quality_battle != null or field.has_free_skill_slot()
+			state.level_alchemy_pending = true
 		state.level_alchemy_remaining = field.LEVEL_ALCHEMY_AUTO_DELAY if state.level_alchemy_pending else 0.0
 		state.hp = field.max_health()
 	if draft.reward == "rune":
@@ -186,7 +162,6 @@ func settle() -> bool:
 	field.coins = state.coins
 	field.level = state.level
 	field.xp = state.xp
-	field.skill_points = state.skill_points
 	if result.reward == "rune":
 		field.quality_battle.runes.enqueue(state.quality_quick_reward)
 		field._level_alchemy_pending = state.level_alchemy_pending
@@ -199,9 +174,6 @@ func settle() -> bool:
 		if restored > 0.0:
 			field._show_restored_health(restored,field.player.position)
 		field.present_level_gain()
-	if result.reward == "skill":
-		field.alchemy_system.apply_upgrade({"type": UpgradeManager.CAT_SKILL_UPGRADE, "skill_id": result.skill_id})
-	field.alchemy_system.upgrades.rng.state = state.upgrade_rng_state
 	field.workshop_combat.refresh_tracking(field.profile_store, field.run_manager.ledger)
 	reveal_left = REVEAL_SECONDS
 	return true

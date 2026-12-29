@@ -2,18 +2,12 @@ extends RefCounted
 
 const GUIDE := preload("res://ui/story_ui/combat_target_guide.gd")
 const DATA := preload("res://data/skills/skill_data.gd")
-const VFX := preload("res://scripts/family_trait_vfx.gd")
+const TRAITS := preload("res://scripts/family_hit_traits.gd")
 const SOUND := preload("res://scripts/run/resonance_sound.gd")
 const WINDUP_SECONDS := 0.48
 const RELEASE_SECONDS := {"star":1.38, "tide":1.45, "crystal":1.30, "aether":1.48}
 const MAX_IMPACT_POINTS := 6
 const RULES := preload("res://scripts/run/quality_reactions.gd")
-
-static func fire_visuals(field) -> GDScript:
-	# The training arena already has a taller, centered head mark for its dummies.
-	if field.has_method("test_skills"):
-		return field.get_script().get_script_constant_map().get("StarfirePreview", VFX)
-	return VFX
 
 static func living(e: Dictionary, include_arrivals := false) -> bool:
 	return float(e.get("hp", 0)) > 0 and is_instance_valid(e.get("body")) and not e.body.is_queued_for_deletion() and (include_arrivals or not e.has("spawn_grace_left"))
@@ -51,30 +45,20 @@ static func cast(field, recipe: Dictionary, active: Array) -> float:
 	var family := String(recipe.family)
 	var screen: Dictionary = RULES.TABLE.parameters.screen
 	play_resonance(field, recipe, enemies)
-	var marks := []
-	if family == "star":
-		for e: Dictionary in enemies:
-			if e.erase("family_fire_mark"):
-				marks.append(Vector2(e.body.position))
-				VFX.clear_oil(e.body)
-				fire_visuals(field).furnace(e.body)
 	var total := 0.0
 	for e: Dictionary in enemies:
 		if not living(e, true) or e.get("invulnerable", false):
 			continue
-		var at: Vector2 = e.body.position
 		var scale: float = screen.boss if e.get("boss",false) else (screen.elite if e.get("elite",false) else 1.0)
 		total += _pure_damage(field, e, float(recipe.budget) * scale * (float(screen.strong) if recipe.get("strong",false) else 1.0))
 		if not living(e, true) or e.get("invulnerable", false):
 			continue
-		if family == "tide" and not e.get("anchored", false) and not e.get("slow_immune",false):
-			e.slow_factor = minf(float(e.get("slow_factor",1.0)) if float(e.get("slow_left",0)) > 0 else 1.0, 0.7)
-			e.slow_left = maxf(2.0,float(e.get("slow_left",0)))
-			VFX.tide(e.body)
-		for point: Vector2 in marks:
-			if at.distance_squared_to(point) <= DATA.STARFIRE_MARK_RADIUS ** 2:
-				total += _pure_damage(field, e, DATA.STARFIRE_MARK_DAMAGE)
-				break
+		if family == "star":
+			TRAITS.burn(e,DATA.BURN_SECONDS,DATA.BURN_DAMAGE)
+		elif family == "crystal":
+			TRAITS.fracture(e,DATA.FRACTURE_SECONDS,DATA.FRACTURE_FRACTION)
+		elif family == "tide" and not e.get("anchored",false):
+			TRAITS.slow(e,DATA.TIDE_SLOW_SECONDS,1.0-DATA.TIDE_SPEED_FACTOR)
 	if family == "aether" and total > 0:
 		field.heal_player(minf(total * 0.08, field.max_health() * 0.20))
 	return total

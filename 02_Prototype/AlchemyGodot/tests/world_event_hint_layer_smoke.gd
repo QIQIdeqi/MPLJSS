@@ -126,7 +126,6 @@ func run() -> void:
 	event.interaction.elapsed = 1.0
 	event.channel._process(0.0)
 	var anchored_bar: Rect2 = event.channel.channel_rect
-	field.skill_points = 1
 	expect(field.toggle_skill_alchemy() and paused and alchemy.visible,
 		"the real Q modal opens while the interaction is underway")
 	event.channel._process(0.0)

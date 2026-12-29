@@ -83,16 +83,6 @@ func point(id: String) -> Vector2:
 	var candidates := enemies()
 	if candidates.is_empty():
 		return origin
-	if id == "sk_thunder_salt":
-		for e in candidates:
-			if e.get("boss",false) or e.get("elite",false):
-				return e.body.position
-	if id == "sk_dual_chamber_needle":
-		var far: Vector2 = candidates[0].body.position
-		for e in candidates:
-			if origin.distance_squared_to(e.body.position) > origin.distance_squared_to(far):
-				far = e.body.position
-		return far
 	return nearest(origin,candidates).body.position
 
 func clear(a: Vector2,b: Vector2) -> bool:

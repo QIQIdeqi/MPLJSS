@@ -127,7 +127,7 @@ func town(v):
 		if v._bundle_due() or v._water_due():return
 	for main in (["salt"] if v.town_done(&"V04") else (["mist_moss"] if not v.profile_store.has_crafted_skill("sk_mist_flask") else [])):
 		if main=="mist_moss" and not (v.profile_store.material_count("dew") and v.profile_store.material_count(main)):continue
-		if main=="fire_powder" and v.profile_store.quality_skill_stock().has("sk_fire_oil"):continue
+		if main=="fire_powder" and v.profile_store.quality_skill_stock().has("sk_firewall"):continue
 		if main=="fire_powder" and not (v.profile_store.material_count("nitrate_frost") and v.profile_store.material_count(main)>=2):continue
 		tap(KEY_Q)
 		await create_timer(.7).timeout
@@ -184,7 +184,7 @@ func town(v):
 		await create_timer(.8).timeout
 		var rack=sel.skill_page
 		for id in rack.cards:
-			if id in ["sk_thunder_salt","sk_fire_oil","sk_mist_flask"] and rack.cards[id].is_visible_in_tree() and not rack.cards[id].disabled and id not in rack.draft:
+			if id in ["sk_fireball","sk_firewall","sk_mist_flask"] and rack.cards[id].is_visible_in_tree() and not rack.cards[id].disabled and id not in rack.draft:
 				rack.cards[id].pressed.emit()
 				await create_timer(.6).timeout
 				break
@@ -250,7 +250,7 @@ func play():
 				elif pg.mode=="harvest":
 					pg.book.get_node("GoHome").pressed.emit()
 				elif pg.mode=="mix":
-					var oil=button(pg,"迷雾瓶" if "sk_fire_oil" in f.quality_battle.active else "火油")
+					var oil=button(pg,"迷雾瓶" if "sk_firewall" in f.quality_battle.active else "火墙")
 					if oil and oil.is_visible_in_tree():oil.pressed.emit()
 					else:tap(KEY_ENTER)
 				else:tap(KEY_ESCAPE)
@@ -344,7 +344,7 @@ func play():
 				var pg=f.get_node_or_null("Interface/NovicePage")
 				if pg and pg.mode=="mix":
 					if visit==0:snap("wild")
-					var oil=button(pg,"迷雾瓶" if "sk_fire_oil" in f.quality_battle.active else "火油")
+					var oil=button(pg,"迷雾瓶" if "sk_firewall" in f.quality_battle.active else "火墙")
 					if oil and oil.is_visible_in_tree():oil.pressed.emit()
 					else:tap(KEY_ENTER)
 					await create_timer(.65).timeout

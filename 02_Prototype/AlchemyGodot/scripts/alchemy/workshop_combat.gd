@@ -123,7 +123,7 @@ func advance(delta: float, field, skills: SkillManager, apply_modifiers := true)
 				_impact(field, target.body.position, 24.0, Color("#83d47d"))
 
 func _impact(field, at: Vector2, radius: float, color: Color) -> void:
-	field.play_skill_fx({"skill_id":"sk_alchemy_burst", "event":"impact",
+	field.play_skill_fx({"skill_id":"workshop_impact", "event":"distill_hit", "state":{"pos":at, "form":"impact","number":1 if color.r>color.g else 51,"radius":radius},
 		"from":at, "target":at, "radius":radius, "color":color})
 
 func _living(entry: Dictionary) -> bool:

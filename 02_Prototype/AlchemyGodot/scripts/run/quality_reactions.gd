@@ -27,7 +27,15 @@ static func effect_for(recipe: Dictionary) -> String:
 
 
 static func form(host: String) -> String:
-	return CATALOG.TABLE.by_id[host].effect if CATALOG.SKILLS.has(host) else ""
+	if not CATALOG.SKILLS.has(host):
+		return ""
+	if CATALOG.base_id(host)=="sk_soul_thread": return "chain"
+	var shape: String = CATALOG.TABLE.by_id[host].effect
+	match shape:
+		"projectile": return "path" if CATALOG.base_id(host)=="sk_rolling_stone" else "point"
+		"zone": return "area"
+		"heal": return "self"
+	return shape
 
 static func blend_title(family: String, accent: String) -> String:
 	return BLENDS[family][accent][0] if BLENDS.has(family) and BLENDS[family].has(accent) else ""
@@ -40,14 +48,17 @@ const STAT_LABELS := {
 
 static func stat_field(host: String, solid: bool) -> String:
 	var row: Dictionary = CATALOG.TABLE.by_id.get(host, {})
-	return row.get("solid" if solid else "primary", "")
+	var key: String = row.get("solid" if solid else "primary", "")
+	if solid and row.get("primary") in ["shield","movement","heal"]:
+		return "duration" if CATALOG.number(host) != 181 else "heal"
+	return {"shield":"absorb","movement":"speed"}.get(key,key)
 
 static func preview(ids: Array) -> Dictionary:
 	if ids.size() != 5:
 		return {}
 	var groups := {}
 	var members: Array[String] = []
-	var budget := 0.0
+	var budget := float(TABLE.parameters.budget)
 	for raw_id in ids:
 		var id := str(raw_id)
 		var family := CATALOG.family(id)
@@ -57,7 +68,6 @@ static func preview(ids: Array) -> Dictionary:
 		if not groups.has(family):
 			groups[family] = []
 		groups[family].append(id)
-		budget += float(TABLE.parameters.budget[CATALOG.quality(id)])
 	var counts: Array[int] = []
 	for group: Array in groups.values():
 		counts.append(group.size())

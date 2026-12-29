@@ -147,7 +147,6 @@ func exercise(leader: Dictionary, label: String) -> void:
 	# The detached camera rig is not set up, so its two eagerly allocated
 	# children are not yet parented. Fold them into the fixture's cleanup.
 	hd_rig.add_child(hd_rig.attack_effects)
-	hd_rig.add_child(hd_rig.combo_effects)
 	var cards: Dictionary[int, bool] = {}
 	var large_card: Sprite3D = hd_rig.update_card(body.art, at, cards)
 	var normal_card: Sprite3D = hd_rig.update_card(baseline.art, at, cards)

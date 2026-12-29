@@ -141,7 +141,7 @@ func run() -> void:
 			return
 	var opening = stage("res://scenes/levels/greyford_01.tscn")
 	opening.level = 10
-	opening.quality_battle.planned.assign(["sk_thunder_salt","sk_blast_flask","sk_crystal_growth","sk_mercury_ring"])
+	opening.quality_battle.planned.assign(["sk_fireball","sk_blast_flask","sk_ground_spike","sk_wave"])
 	opening.quality_battle._activate_roster()
 	opening._sync_quality_skills(10)
 	var seed_state: Dictionary = opening.capture_run()

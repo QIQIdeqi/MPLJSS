@@ -2,7 +2,7 @@ extends SceneTree
 ## The live menu and village use in-memory profiles under --migration-test.
 ## The separate workshop demo button intentionally uses a disk-backed profile.
 const COTTAGE := preload("res://scripts/cottage_interior.gd")
-const SALT := "sk_thunder_salt"
+const TEACH := "sk_fireball"
 const VILLAGE := "res://scenes/levels/village_greyford.tscn"
 
 func _initialize() -> void:
@@ -91,7 +91,7 @@ func _run() -> void:
 	ui.material_rows.fire_powder.button.pressed.emit()
 	ui.material_rows.dew.button.pressed.emit()
 	ui.get_node("%Maximum").pressed.emit()
-	if not _require(ui.batch_count == 4 and ui.selected_skill == SALT and not ui.get_node("%Brew").disabled, "four ordinary attempts"):
+	if not _require(ui.batch_count == 4 and ui.selected_skill == TEACH and not ui.get_node("%Brew").disabled, "four ordinary attempts"):
 		return
 	_tap(KEY_ENTER)
 	if not _require(ui.audio.playing and ui.audio.bus == &"SFX" and ui.audio.stream.resource_path == ui.FURNACE_FOLEY, "confirmed intent plays recorded furnace opening on SFX"):
@@ -106,8 +106,8 @@ func _run() -> void:
 		return
 	ui._process(2.5)
 	ui._process(2.0)
-	var made := int(store.quality_skill_stock().get(SALT, 0))
-	if not _require(ui.stage == "receipt" and made > 0 and ui.receipt.produced == made and store.has_crafted_skill(SALT)
+	var made := int(store.quality_skill_stock().get(TEACH, 0))
+	if not _require(ui.stage == "receipt" and made > 0 and ui.receipt.produced == made and store.has_crafted_skill(TEACH)
 			and store.material_count("fire_powder") == 0 and store.material_count("dew") == 4 - made, "receipt, inventory and codex agree"):
 		return
 	var committed := store.snapshot()
@@ -139,7 +139,7 @@ func _run() -> void:
 		store = village.profile_store
 		_tap(KEY_Q)
 		ui = village.workbench_ui
-		if not _require(store.quality_skill_stock().get(SALT, 0) == made and store.save.get_value("quality_skills", "receipt", {}) == recorded_receipt, "original transaction survives disk reload"):
+		if not _require(store.quality_skill_stock().get(TEACH, 0) == made and store.save.get_value("quality_skills", "receipt", {}) == recorded_receipt, "original transaction survives disk reload"):
 			return
 		if not _require(ui.visible and ui.audio.stream == null and not ui.audio.playing, "reopening a saved receipt never replays a reward or furnace"):
 			return

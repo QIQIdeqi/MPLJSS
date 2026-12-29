@@ -59,10 +59,10 @@ func run():
 	var cfg:=ConfigFile.new()
 	for id in ["dew","mist_moss","fire_powder","nitrate_frost"]:
 		cfg.set_value("material_inventory",id,4)
-	cfg.set_value("trial","starter","sk_fire_oil")
+	cfg.set_value("trial","starter","sk_firewall")
 	cfg.set_value("quality_skills","version",ProfileStore.QUALITY_SAVE_VERSION)
-	cfg.set_value("quality_skills","stock",{"sk_fire_oil":1,"sk_soul_needle":1})
-	cfg.set_value("quality_skills","loadout",["sk_fire_oil"])
+	cfg.set_value("quality_skills","stock",{"sk_firewall":1,"sk_soul_needle":1})
+	cfg.set_value("quality_skills","loadout",["sk_firewall"])
 	var p:=ProfileStore.new()
 	p.setup(cfg)
 	var entry=load("res://scenes/entry_select_ui.tscn").instantiate()
@@ -144,13 +144,13 @@ func run():
 	await process_frame
 	await process_frame
 	check(bench.guide_toggle.visible and not is_instance_valid(bench.marker),"second brew independently")
-	check("闪电瓶" in bench.feedback.text and "露水" in bench.feedback.text and "火粉" in bench.feedback.text,"second recipe in plain sight")
+	check("火球" in bench.feedback.text and "露水" in bench.feedback.text and "火粉" in bench.feedback.text,"second recipe in plain sight")
 	for name in ["露水","火粉"]:
 		for row in rows.values():
 			if row.button.tooltip_text.begins_with(name+" "):
 				click(row.button)
 				break
-	check(not is_instance_valid(bench.marker) and bench.selected_skill=="sk_thunder_salt" and not bench.get_node("%Brew").disabled,"two labels suffice")
+	check(not is_instance_valid(bench.marker) and bench.selected_skill=="sk_fireball" and not bench.get_node("%Brew").disabled,"two labels suffice")
 	click(bench.get_node("%Brew"))
 	check(bench.stage=="pour" and not bench.guide_toggle.visible,"brew without H")
 	bench.audio.stop()

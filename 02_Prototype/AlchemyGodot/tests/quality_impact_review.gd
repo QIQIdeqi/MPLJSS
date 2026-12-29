@@ -4,11 +4,8 @@ extends SceneTree
 const STEP := 1.0 / 60.0
 const CONTACT := "quality_contact_fx"
 const RUNE := "quality_rune_fx"
-const SIEVE := "sk_roasting_sieve"
-const MIST := "sk_mist_flask"
-const ANVIL := "sk_calcite_anvil"
-const NEEDLE := "sk_dual_chamber_needle"
-const LOADOUT := [MIST, ANVIL, SIEVE, NEEDLE, "sk_tuning_fork"]
+const FLASK := "sk_blast_flask"
+const LOADOUT := ["sk_fireball", FLASK, "sk_wave", "sk_ground_spike", "sk_soul_needle"]
 const POSITIONS := [Vector2(104, 0), Vector2(117, 17), Vector2(133, -22),
 		Vector2(153, 31), Vector2(167, -26)]
 
@@ -42,15 +39,12 @@ func run() -> void:
 	if (not output.is_empty() or not motion_output.is_empty()) and DisplayServer.get_name() == "headless":
 		quit(2)
 		return
-	change_scene_to_file("res://scenes/menu.tscn")
-	await scene_changed
-	current_scene.get_node("Actions/SkillTest").pressed.emit()
+	change_scene_to_file("res://scenes/skill_test_stage.tscn")
 	await scene_changed
 	stage = current_scene
 	stage.set_physics_process(false)
 	stage.crit_chance = 0.0
 	stage.player.set_physics_process(false)
-	stage._panel.hide()
 	stage._build_panel.hide()
 	layer = stage.hd_view.world_view.attack_effects if is_instance_valid(stage.hd_view) else stage.effects
 	layer.child_entered_tree.connect(on_effect)
@@ -60,11 +54,6 @@ func run() -> void:
 	review_payment()
 	await review_optics()
 	await review_joint_strike()
-	for enabled in [false, true]:
-		await review_mist(enabled)
-		await review_shove(enabled)
-		await review_needle(enabled)
-	await review_needle(true, 1)
 	await review_bolt(false)
 	await review_bolt(true)
 	await review_bolt(true,true)
@@ -105,7 +94,11 @@ func step(frames: int) -> void:
 func step_art() -> void:
 	# Physics and the two render clocks must agree even while saving a frame to disk.
 	for effect in layer.get_children():
-		if not effect.is_queued_for_deletion() and "art" in effect and effect.has_method("_process"):
+		if effect.is_queued_for_deletion():
+			continue
+		if "paint" in effect:
+			effect.paint.sample(STEP)
+		elif "art" in effect and effect.has_method("_process"):
 			effect.set_process(false)
 			effect._process(STEP)
 
@@ -126,7 +119,7 @@ func live(id: String, event: String) -> Variant:
 	return null
 
 func review_contacts(count: int, lethal: bool) -> void:
-	if not setup_build([SIEVE], [], count):
+	if not setup_build([FLASK], [], count):
 		return
 	if lethal:
 		stage.enemies[0].hp = 1.0
@@ -135,17 +128,17 @@ func review_contacts(count: int, lethal: bool) -> void:
 	check(stage.build_hits == 0 and events(CONTACT, "touch") + events(CONTACT, "finish") + events(CONTACT, "cluster") == 0,
 			"windup has no damage or result accent")
 	step(52)
-	check(stage.build_hits == (1 if lethal else 4) and stage.build_dummy_kills == int(lethal), "spark stops on an isolated kill")
-	check(events(CONTACT, "touch") + events(CONTACT, "finish") + events(CONTACT, "cluster") == stage.build_hits,
-			"one accent per spark contact, including repeated hops against a surviving foe")
+	check(stage.build_hits == count and stage.build_dummy_kills == int(lethal), "flask hits all targets inside the blast once")
+	check(events(CONTACT, "touch") + events(CONTACT, "finish") + events(CONTACT, "cluster") == mini(count,4),
+			"flask contacts respect the four-accent limit")
 	check(events(CONTACT, "cluster") == int(count >= 3) and events(CONTACT, "finish") == int(lethal),
-			"single, two, three, four contacts and lethal single respect the stronger accent: " + str(count))
+			"cluster and lethal accents respond to real hits: " + str(count))
 
 func review_payment() -> void:
-	if not setup_build([SIEVE], []):
+	if not setup_build([FLASK], []):
 		return
 	var manager: SkillManager = stage.test_skills()
-	var rt := manager.runtime_for(SIEVE)
+	var rt := manager.runtime_for(FLASK)
 	manager.quality_origin = stage.player.position
 	manager._begin_cast(rt)
 	var victim: Dictionary = stage.enemies[0]
@@ -166,7 +159,7 @@ func review_payment() -> void:
 			"lethal third contact takes the sole accent and the fourth stays light")
 
 func review_optics() -> void:
-	for host in ["sk_iceland_prism", "sk_furnace_lens", "sk_mithril_drop",
+	for host in ["sk_iceland_prism", "sk_furnace_lens", "sk_soul_needle",
 			"sk_quartz_reed"]:
 		if not setup_build([host], [], 3):
 			return
@@ -180,11 +173,9 @@ func review_optics() -> void:
 				await capture("%s-%03d" % [host, tick])
 		check(events(CONTACT, "release") == 1, host + " has one launch")
 		check(stage.build_hits > 0 and events(CONTACT, "touch") > 0, host + " pays and shows the first contact")
-		if host == "sk_mithril_drop":
-			check(events(CONTACT, "ricochet") == 2, host + " has a separate visual for both subsequent legs")
 
 func review_joint_strike() -> void:
-	var ids := ["sk_frost_powder", "sk_iceland_prism", "sk_copper_stamp", "sk_thunder_salt", "sk_soul_needle"]
+	var ids := ["sk_ground_spike", "sk_iceland_prism", "sk_fireball", FLASK, "sk_soul_needle"]
 	if not setup_build(ids, [], 2):
 		return
 	var battle = stage.quality_battle
@@ -213,99 +204,6 @@ func review_joint_strike() -> void:
 			await save_frame(motion_output.path_join("crystal-joint-%03d.png" % (tick / 2)))
 	check(hit_tick in [24,25], "0.4 second lead-in, no early damage")
 	check(int(counts.get("resonance_mixed_fx:reaction_joint_hit",0)) == 1, "one joint impact for both flanks")
-
-func review_mist(follows: bool) -> void:
-	var runes := [bind_rune(MIST, "follow", 1)] if follows else []
-	if not setup_build([MIST], runes, 2):
-		return
-	var label := "mist-follow" if follows else "mist-base"
-	step(45)
-	var pools: Array = stage.test_skills().active.filter(func(s):return s.kind == "zone")
-	if not check(pools.size() == 1, label + " begins"):
-		return
-	var original: Vector2 = pools[0].pos
-	stage.player.position += Vector2(72, 0)
-	step(15)
-	var center: Vector2 = pools[0].pos
-	check(center.is_equal_approx(stage.player.position if follows else original), label + " center after walking")
-	stage.enemies[2].body.position = center
-	step(3)
-	check(is_equal_approx(float(stage.enemies[2].get("slow_factor",1.0)),0.4), label + " late entrant slowed")
-	await capture(label + "-control")
-	step(120)
-	check(stage.build_hits == 0 and stage.build_damage == 0.0, label + " never deals damage")
-
-func review_shove(pins: bool) -> void:
-	var runes := [bind_rune(ANVIL, "pin", 1)] if pins else []
-	if not setup_build([ANVIL], runes):
-		return
-	var label := "anvil-pin" if pins else "anvil-base"
-	var starts := {}
-	for e in stage.enemies:
-		starts[e.body.get_instance_id()] = e.body.position
-	step(12)
-	check(stage.build_hits == 0 and events(CONTACT, "displace") == 0, label + " holds the weight before impact")
-	await capture(label + "-raised")
-	step(9)
-	var pushes := 0
-	for e in stage.enemies:
-		var origin: Vector2 = starts[e.body.get_instance_id()]
-		if origin.distance_to(e.body.position) < 1.0:
-			continue
-		pushes += 1
-		var found := false
-		for fx in layer.get_children():
-			if fx.get_meta("skill_id","") == CONTACT and not fx.is_queued_for_deletion() and fx.art.event_name == "displace":
-				if fx.art.source.is_equal_approx(origin) and fx.art.aim.is_equal_approx(e.body.position):
-					found = true
-		check(found, label + " trail matches actual movement endpoints")
-	check(pushes == 2 and events(CONTACT, "displace") == pushes, label + " only the two moved dummies leave a trail")
-	check((events(RUNE, "pin") > 0) == pins, label + " locking art belongs to the rune")
-	await capture(label + "-landed")
-
-func review_needle(linked: bool, eligible := 2) -> void:
-	var runes := [bind_rune(NEEDLE, "link", 0)] if linked else []
-	if not setup_build([NEEDLE], runes, eligible):
-		return
-	var label := "needle-link" if linked else "needle-base"
-	var link_expected := linked and eligible >= 2
-	var far: Dictionary = stage.enemies[0]
-	far.body.position = stage.player.position + Vector2(188, 0)
-	if eligible >= 2:
-		# This target can receive transferred damage but is outside the return sweep.
-		stage.enemies[1].body.position = stage.player.position + Vector2(98, -116)
-	# Wait until both damage phases have landed before taking health away.
-	# Aether's random on-hit healing cannot pay any part of the return here.
-	stage.hp = stage.max_health()
-	var start_hp: float = stage.hp
-	step(5)
-	check(stage.build_hits == 0, label + " flight precedes contact")
-	if eligible >= 2:
-		await capture(label + "-flight")
-	step(22)
-	check(is_equal_approx(far.max_hp - far.hp, 20.0), label + " initial shot reaches the far target at full health")
-	check(events(RUNE, "link_hit") == int(link_expected), label + " no transfer without a second legal target")
-	check(stage.enemies.filter(func(e): return e.hp < e.max_hp).size() == (2 if link_expected else 1),
-			label + " transfer matches the number of hurt dummies")
-	check(stage.hp == start_hp and events(NEEDLE, "impact") == 1 and events(CONTACT, "restore") == 0,
-			label + " initial contact has an impact but no premature healing")
-	if eligible >= 2:
-		await capture(label + "-contact")
-	step(12)
-	check(is_equal_approx(far.max_hp - far.hp, 30.0), label + " return crosses its anchor once")
-	stage.hp = start_hp - 20.0
-	for frame in 36:
-		if linked:
-			stage.player.position.y += 3.0
-		step(1)
-		if frame == 5:
-			check(events(CONTACT, "restore") == 0, label + " healing waits for arrival at the player")
-			if eligible >= 2:
-				await capture(label + "-return")
-		if frame == 18 and eligible >= 2:
-			await capture(label + "-rejoin")
-	check(is_equal_approx(stage.hp, start_hp - 10.0) and events(CONTACT, "restore") == 1,
-			label + " both streams rejoin the current player position for a single ten-health payment")
 
 func review_bolt(modified: bool, extended := false) -> void:
 	var bindings := [bind_rune("magic_bolt", "split", 0), bind_rune("magic_bolt", "pierce", 1)] if modified else []
@@ -343,8 +241,7 @@ func review_bolt(modified: bool, extended := false) -> void:
 	await capture(label + "-rear")
 
 func review_loadout() -> void:
-	if not setup_build(LOADOUT, [bind_rune(MIST,"follow",1), bind_rune(ANVIL,"pin",1),
-			bind_rune(NEEDLE,"link",0), bind_rune(SIEVE,"focus",1)]):
+	if not setup_build(LOADOUT, [bind_rune("sk_fireball","tracking",0), bind_rune("sk_soul_needle","link",0)]):
 		return
 	var warning_at: Vector2 = stage.player.position + Vector2(40,-22)
 	# This is the actual enemy hazard used in field.gd: .32 s warning, then active spores.
@@ -363,7 +260,7 @@ func review_loadout() -> void:
 	check(stage.spore_patches.size() == 1 and stage.spore_patches[0].remaining < 2.48, "enemy hazard became active")
 
 func review_boss_warning() -> void:
-	# The King uses the dash windup and has no adds to intercept the anvil.
+	# The King uses the dash windup and has no adds to intercept fireballs.
 	var loadout: Dictionary = stage.quality_battle.snapshot()
 	var field = load("res://scenes/levels/capital_05.tscn").instantiate()
 	field.stage_active = false
@@ -409,5 +306,4 @@ func review_boss_warning() -> void:
 			check(not boss.windup_snapshot().is_empty(), "boss aim stays locked while skills resolve")
 			await capture("boss-windup-%02d" % (frame + 1))
 	check(boss.entry.hp < boss.max_hp and not boss.windup_snapshot().is_empty(), "boss takes damage during a real telegraph")
-	check(events(ANVIL, "impact") > 0 and events(CONTACT, "displace") == 0 and events(RUNE, "pin") == 0,
-			"boss resists the anvil without a false slide or pin")
+	check(events(CONTACT,"touch") > 0, "native hit feedback remains visible during the boss telegraph")

@@ -22,7 +22,7 @@ func verify():
 		for scenario in ["event","boss_loss","empty","stale","victory"]:
 			var profile:=ProfileStore.new()
 			profile.setup(ConfigFile.new(),"")
-			var copies:=["sk_soul_needle","sk_mist_flask","sk_fire_oil","sk_thunder_salt","sk_crystal_spring"].slice(0,n)
+			var copies:=["sk_soul_needle","sk_mist_flask","sk_firewall","sk_fireball","sk_ground_spike"].slice(0,n)
 			var stock:={}
 			for id in copies: stock[id]=1
 			profile.save.set_value("quality_skills","stock",stock)

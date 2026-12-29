@@ -693,16 +693,16 @@ func ready_partner_hint() -> String:
 	if not errand or first_trip or kit.active.size()!=1 or kit.field_mix.size()!=1 or not mix_available(): return ""
 	var action:=BINDINGS.label("alchemy")
 	if kit.active[0]=="sk_soul_needle":
-		if kit.root_tone=="haste": return "%s 加火焰足迹 · 引燃，热滴可再烧一批"%action
+		if kit.root_tone=="haste": return "%s 加火墙 · 引燃，热滴可再烧一批"%action
 		return "%s 加迷雾瓶 · 凝露回血"%action
-	if kit.active[0]=="sk_fire_oil": return "%s 加迷雾瓶 · 蒸爆增伤"%action
+	if kit.active[0]=="sk_firewall": return "%s 加迷雾瓶 · 蒸爆增伤"%action
 	return ""
 
 func mix_options() -> Array:
 	var options:=[]
 	if mix_available():
 		var formulas:Array=field.quality_battle.FIELD_FORMULAS.duplicate()
-		if (revisit or road or patrol or tracking) and "sk_thunder_salt" in field.quality_battle.active:
+		if (revisit or road or patrol or tracking) and "sk_fireball" in field.quality_battle.active:
 			formulas.erase("sk_mist_flask")
 			formulas.push_front("sk_mist_flask")
 		for id in formulas:

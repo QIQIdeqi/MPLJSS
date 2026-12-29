@@ -2,25 +2,20 @@ extends Node3D
 ## The arena and the HD field project the same PixelFX animation onto combat coordinates.
 
 const Painter := preload("res://scripts/simple_family_painter.gd")
-const IDS := [
-	"sk_carbon_paper", "sk_furnace_lens", "combo_louver_lamp",
-	"sk_condensing_tube", "sk_wash_bottle", "sk_flow_baffle", "combo_rain_rack", "combo_sluice_gate",
-	"sk_crystal_spring", "sk_rift_wedge", "combo_tilting_slab",
-	"sk_tuning_fork", "combo_soul_record",
-]
 
 var art := Painter.new()
 var resonance_light: OmniLight3D
 
 
 static func supports(id: String) -> bool:
-	return id in IDS or id in Painter.QUALITY_IDS or id in [Painter.RUNE_ART.ID, Painter.CONTACT.ID, Painter.HAZARD.SPORE_FX, "resonance_ultimate_fx", "resonance_mixed_fx"]
+	return id in [Painter.RUNE_ART.ID, Painter.CONTACT.ID, Painter.HAZARD.SPORE_FX, "resonance_ultimate_fx", "resonance_mixed_fx"]
 
 
-func start(info: Dictionary) -> void:
+func start(parent: Node3D, info: Dictionary) -> void:
 	set_meta("skill_expansion_fx", true)
 	set_meta("skill_id", info.skill_id)
 	set_meta("event", info.event)
+	parent.add_child(self)
 	art.world = self
 	art.setup(info)
 	if art.id == "resonance_ultimate_fx":

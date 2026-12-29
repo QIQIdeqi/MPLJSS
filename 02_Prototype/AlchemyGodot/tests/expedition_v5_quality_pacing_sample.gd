@@ -6,9 +6,9 @@ const PROFILE := preload("res://scripts/run/profile_store.gd")
 const SCENE := "res://scenes/levels/greyford_wilds.tscn"
 const KEYS := [&"move_right", &"move_left", &"move_down", &"move_up"]
 const STARTER := ["sk_soul_needle"]
-const AREA := ["sk_blast_flask", "sk_fire_oil", "sk_copper_stamp", "sk_crystal_growth", "sk_mercury_ring"]
-const BURST := ["sk_thunder_salt", "sk_copper_stamp", "sk_cinder_moths", "sk_vital_scales", "sk_soul_needle"]
-const GUARD := ["sk_frost_powder", "sk_wind_flask", "sk_mica_armor", "sk_renewal_flask", "sk_dew_tonic"]
+const AREA := ["sk_blast_flask", "sk_firewall", "sk_fire_hammer", "sk_ground_spike", "sk_wave"]
+const BURST := ["sk_fireball", "sk_fire_hammer", "sk_furnace_lens", "sk_soul_orb", "sk_soul_needle"]
+const GUARD := ["sk_ground_spike", "sk_wave", "sk_mica_armor", "sk_renewal_flask", "sk_feather_draught"]
 var field
 var mode := "starter"
 var seed := 26

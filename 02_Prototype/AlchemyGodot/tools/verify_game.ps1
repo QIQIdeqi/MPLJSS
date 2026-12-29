@@ -27,6 +27,30 @@ $cases = [ordered]@{
     'quality_build_flow' = 'QUALITY_BUILD_FLOW .*failures=0'
     'quality_fusion_rules' = 'FUSION_RULES .*failures=0'
     'quality_resonance_catalysts' = 'CATALYST_FLOW .*failures=0'
+    'combat_affix_catalog_smoke' = 'COMBAT_AFFIX_CATALOG .*failures=0'
+    'hit_feedback_smoke' = 'HIT_FEEDBACK_PASS: \d+ checks, 0 failures'
+    'combat_contact_receipts_smoke' = 'COMBAT CONTACT (\d+)/\1\b'
+    'distillery_combat' = 'DISTILLERY 200 skills, \d+ checks, \[\]'
+    'distillery_water' = 'DISTILLERY_WATER checks=\d+ failures=\[\]'
+    'distillery_pools' = 'DISTILLERY_POOLS checks=\d+ failures=\[\]'
+    'distillery_crystal' = 'DISTILLERY_CRYSTAL checks=\d+ failures=\[\]'
+    'distillery_stone' = 'DISTILLERY_STONE checks=\d+ failures=\[\]'
+    'distillery_quartz' = 'DISTILLERY_QUARTZ checks=\d+ failures=\[\]'
+    'distillery_guard' = 'DISTILLERY_GUARD checks=\d+ failures=0 engine_errors=0'
+    'distillery_needle' = 'DISTILLERY_NEEDLE checks=\d+ failures=\[\]'
+    'distillery_orb' = 'DISTILLERY_ORB checks=\d+ failures=\[\]'
+    'distillery_thread' = 'DISTILLERY_THREAD checks=\d+ failures=\[\]'
+    'distillery_support' = 'DISTILLERY_SUPPORT checks=\d+ failures=0 engine_errors=0'
+    'fire_routes' = 'FIRE_ROUTES checks=\d+ failures=0 engine_errors=0'
+    'drill_followup' = 'DRILL_FOLLOWUP checks=\d+ failures=0 engine_errors=0'
+    'rune_affix_table_smoke' = 'rune_affix_table_smoke (\d+)/\1\b'
+    'distillery_runes' = 'distillery_runes: hosts=200 icons=200 pairs=8200 .*errors=0'
+    'quality_skills_level_one' = 'QUALITY_SKILLS_LEVEL_ONE .*failures=0'
+    'quality_skill_range_preview' = 'QUALITY_PREVIEW skills=200 trials=600 .*failures=0'
+    'resonance_pattern_checks' = 'RESONANCE_PATTERNS .*failures=0'
+    'fixed_resonance_effect_flow' = 'FIXED_RESONANCE_EFFECTS .*failures=0'
+    'quality_workshop_smoke' = 'QUALITY_WORKSHOP .*failures=0'
+    'skill_test_roaming_smoke' = 'SKILL_TEST_ROAMING checks=\d+ failures=0 engine_errors=0'
     'skill_test_stage_smoke' = 'SKILL_TEST_STAGE .*failures=0'
     'hd2d_characters_smoke' = 'HD2D_CHARACTERS_PASS .*failures=0'
     'hd2d_village_smoke' = 'VILLAGE_MAIN_V2 failures=0'
@@ -35,7 +59,7 @@ $cases = [ordered]@{
 $render = [ordered]@{
     'hd2d_review' = 'REVIEW_END .*failures=0'
     'hd2d_combat_review' = 'HD2D COMBAT review .*failures=0'
-    'skill_art_pass' = 'SKILL_ART cases=49 failures=0'
+    'skill_art_pass' = 'SKILL_ART cases=201 failures=0'
     'resonance_ultimate_visual_review' = 'ULTIMATE_FX_REVIEW .*failures=0'
 }
 function Invoke-IsolatedGodot([string]$Name,[string]$Marker,[bool]$WithDisplay) {
@@ -65,7 +89,9 @@ function Invoke-IsolatedGodot([string]$Name,[string]$Marker,[bool]$WithDisplay) 
         # The guided entry test needs the real save transaction in this run's isolated profile.
         if ($Name -ne 'guided_departure_smoke') { $argv += '--migration-test' }
         if ($Name -eq 'workshop_lookup' -and $Benchmark) { $argv += '--lookup-benchmark' }
+        if ($Name -eq 'skill_test_roaming_smoke') { $argv += '--all-skills' }
         if ($Name -eq 'skill_art_pass') { $argv += '--verify-hits' }
+        if ($Name -eq 'quality_skill_range_preview') { $argv += '--all-routes' }
     }
     foreach ($arg in $argv) { $opts.ArgumentList.Add($arg) }
     $process = [Diagnostics.Process]::Start($opts)

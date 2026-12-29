@@ -202,7 +202,7 @@ func follow(path:PackedVector2Array) -> bool:
 func go(goal: Vector2) -> bool:
 	for i in 350:
 		if field.skill_alchemy_open():
-			field.skill_alchemy_panel.close_immediately()
+			field.quality_rune_panel.close()
 		field.hp=76.0
 		release()
 		var d:Vector2=goal-field.player.position

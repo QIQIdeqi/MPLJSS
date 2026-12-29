@@ -31,7 +31,7 @@ func _run() -> void:
 	var rec := FORGE.recipe(skill)
 	var rare_skill := ""
 	for id in STAR.SKILLS.ids():
-		if FORGE.recipe(id).rate == 35:
+		if FORGE.recipe(id).rate == 70:
 			rare_skill = id
 			break
 	p.record_crafted_skill(rare_skill)
@@ -40,7 +40,7 @@ func _run() -> void:
 	STAR.put(p,data)
 	STAR.ensure_offers(p)
 	var offered := FORGE.preview(p,rare_skill)
-	check(offered.rate == 65 and offered.fire_bonus == 15,"35 + 15 + 15")
+	check(offered.rate == mini(100,CHART.TABLE.by_id.w1.params.limit) and offered.fire_bonus == 15,"70 + 15 + 15 capped")
 	p.save.set_value("quality_skills","pity",{rare_skill:3})
 	check(FORGE.preview(p,rare_skill).rate == 100,"pity wins")
 	p.save.set_value("quality_skills","pity",{})
@@ -57,7 +57,7 @@ func _run() -> void:
 	minted[rare_skill] = 1
 	p.save.set_value("quality_skills","stock",minted)
 	check(STAR.state(p).charged and STAR.state(p).hot_used and STAR.state(p).samples[rare_skill] == 1,"qualified brew")
-	check(FORGE.preview(p,rare_skill).rate == 50,"coupon used once")
+	check(FORGE.preview(p,rare_skill).rate == 85,"coupon used once")
 	var exchange_before := p.material_count("wind_crystal")
 	STAR.village_action(p,"exchange","wind_crystal","dew")
 	check(p.material_count("wind_crystal") == exchange_before-3,"3 to 1")
@@ -68,13 +68,14 @@ func _run() -> void:
 	check(not STAR.prepare_entry(p,"greyford_wilds",[rare_skill],draft).ok,"basic attack cannot be bound when a skill is equipped")
 	check(STAR.prepare_entry(p,"greyford_wilds",[],draft).ok,"empty roster allows a bolt choice")
 	draft.fixed_host = rare_skill
-	var crew := ["sk_thunder_salt","sk_cinder_moths","sk_soul_needle","sk_spirit_gel","sk_mist_flask"]
+	draft.fixed_rune = "crit_chance"
+	var crew := ["sk_fireball","sk_fire_hammer","sk_soul_needle","sk_soul_orb","sk_mist_flask"]
 	var fifth := {"fixed_host":crew[4],"fixed_rune":"follow"}
 	check(STAR.prepare_entry(p,"greyford_wilds",crew,fifth).ok,"a rune selected for the fifth skill is legal at departure")
 	check(not STAR.prepare_entry(p,"greyford_wilds",crew.slice(0,4),fifth).ok,"a removed host still blocks payment")
 	p.save.set_value(STAR.SECTION,"draft",draft)
 	var prep := STAR.prepare_entry(p,"greyford_wilds",[rare_skill])
-	check(prep.ok and prep.compass and prep.charged and prep.bounty_skill == rare_skill and prep.fixed_rune == "split" and prep.costs == {"fire_powder":8},"paid setup options and signed sample")
+	check(prep.ok and prep.compass and prep.charged and prep.bounty_skill == rare_skill and prep.fixed_rune == "crit_chance" and prep.costs == {"fire_powder":8},"paid setup options and signed sample")
 	var checkpoint := {"run_id":"test","entry_level":"greyford_wilds","scene_level":"greyford_wilds",
 		"state":{"run_id":"test","talent_run":{"prep":prep},"quality_battle":{"planned":[rare_skill]}}}
 	var initial := p.material_count("fire_powder")

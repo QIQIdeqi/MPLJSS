@@ -80,8 +80,8 @@ func tick(f, delta: float) -> void:
 		return
 	if not shown.has("move") and not rune_step:
 		var skills: Array = f.quality_battle.active
-		if "sk_fire_oil" in skills:
-			show_step("move", "火焰足迹 · 留一道火线", "药剂会自动触发。沿弧线跑，让追兵踩上油迹。")
+		if "sk_firewall" in skills:
+			show_step("move", "火墙 · 拦截追兵", "药剂会自动触发。退到墙后，让追兵穿过火墙。")
 		elif "sk_mist_flask" in skills:
 			show_step("move", "迷雾瓶 · 绕雾而行", "药瓶会自动投出。绕着雾边跑，把追兵带回雾里。")
 		elif "sk_soul_needle" in skills:
@@ -96,15 +96,15 @@ func tick(f, delta: float) -> void:
 				return
 
 # Introductory pair reactions are separate from the full five-skill resonance.
-const OIL := "sk_fire_oil"
+const OIL := "sk_firewall"
 const MIST := "sk_mist_flask"
 const NEEDLE := "sk_soul_needle"
-const SALT := "sk_thunder_salt"
+const SALT := "sk_fireball"
 const PAIRS := [
-	[SALT, MIST, "雷雾", 18.0, "闪电瓶＋迷雾瓶：雷雾，追加 18 伤害"],
-	[OIL, MIST, "蒸爆", 18.0, "火焰足迹＋迷雾瓶：蒸爆，追加 18 伤害"],
+	[SALT, MIST, "焰雾", 18.0, "火球＋迷雾瓶：焰雾，追加 18 伤害"],
+	[OIL, MIST, "蒸爆", 18.0, "火墙＋迷雾瓶：蒸爆，追加 18 伤害"],
 	[NEEDLE, MIST, "凝露", 8.0, "魂针＋迷雾瓶：凝露，追加 8 伤害，回血 4"],
-	[NEEDLE, OIL, "引燃", 15.0, "魂针＋火焰足迹：引燃，追加 15 伤害"]
+	[NEEDLE, OIL, "引燃", 15.0, "魂针＋火墙：引燃，追加 15 伤害"]
 ]
 var pair_ready := 0.0
 

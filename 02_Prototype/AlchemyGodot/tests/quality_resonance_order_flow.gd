@@ -2,7 +2,7 @@ extends SceneTree
 
 # Keep this test entry point for existing QA launchers. Combat slots are now fixed.
 const VILLAGE := "res://scenes/levels/village_greyford.tscn"
-const MANIFEST := ["sk_gravity_stone","sk_flow_baffle","sk_mist_flask","sk_thunder_salt","sk_wind_flask"]
+const MANIFEST := ["sk_condensing_tube","sk_bubble","sk_mist_flask","sk_fireball","sk_wave"]
 var checks := 0
 var failures := 0
 var private_path := ""

@@ -1,10 +1,11 @@
 extends SceneTree
 ## Capture actual menu → prologue → village → field → return. Use an absolute
 ## HD_FRAMES output folder, --fixed-fps 60 and -- --migration-test. The book
-## is skipped and V01 / V02 are marked complete only on the in-memory route.
+## is skipped. The in-memory route includes V01, V02 and the first starter pick.
 var dest: String
 var shots := 0
 var failures := 0
+var route_profile := ""
 
 
 func _initialize() -> void:
@@ -24,10 +25,10 @@ func frame(label: String, n := 4) -> void:
 	print("SAVE ", label, " ", img.get_size(), " draws=", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 
 
-func at(spot: Vector2, label: String) -> void:
+func at(feet: Vector2, label: String) -> void:
 	var v = current_scene
 	var r = v.village_view.world_view
-	v.player.position = v.village_layout.to_pixel(Vector3(spot.x,0,spot.y))
+	v.player.position = feet
 	if v.player.test_move(v.player.global_transform,Vector2.ZERO,null,0.08,true):
 		push_error("Review position overlaps scenery at " + label)
 		failures += 1
@@ -49,6 +50,13 @@ func key(code: Key) -> void:
 func _fix_seed(node: Node) -> void:
 	if node.scene_file_path == "res://scenes/levels/greyford_01.tscn":
 		node.set("field_seed", 8831)
+	elif node.scene_file_path != "res://scenes/levels/village_greyford.tscn":
+		return
+	# --migration-test disables disk handoff. Carry the real isolated snapshot across
+	# each scene boundary before _ready checks inventory and quest progress.
+	if not route_profile.is_empty() and node.get("save").parse(route_profile) != OK:
+		push_error("Could not transfer isolated route profile")
+		failures += 1
 
 
 func run() -> void:
@@ -105,11 +113,22 @@ func run() -> void:
 	v.menu_confirm_dialog.hide()
 	await process_frame
 	var r = v.village_view.world_view
+	# The cutaway room lives in gameplay pixels. Exterior landmarks follow the current layout.
+	var map = v.village_layout
+	var door: Vector2 = v.cottage.DOOR
+	var porch := door + Vector2.DOWN * 76.0
+	var well: Vector2 = map.to_pixel(map.vec(map.layout.markers["03"]))
+	var wheel: Vector2 = map.to_pixel(map.vec(map.layout.markers["08"]))
+	var beds: Array = map.layout.farm
+	var farm: Vector2 = map.to_pixel((map.vec(beds[0][3]) + map.vec(beds[1][0])) * 0.5)
+	var crossing: Dictionary = map.layout.bridges.front()
+	var bridge: Vector2 = map.to_pixel((map.vec(crossing.a) + map.vec(crossing.b)) * 0.5)
+	var gate: Vector2 = v.GATE.lerp(map.fog_gate_return_spawn(), 0.50)
 	r.weather.rng.seed = 135
 	r.cycle_time = 1.0
-	await at(Vector2(-9.85,-.25), "02-apothecary")
-	await at(Vector2(-10.40,-1.9772), "02-door")
-	await at(Vector2(-10.40,-2.55), "02-inside")
+	await at(porch, "02-apothecary")
+	await at(door, "02-door")
+	await at(door + Vector2.UP * 30.0, "02-inside")
 	await frame("02-inside-full",42)
 	var npc = v.town_dialogue_at(&"V01")
 	v.player.position = npc.location - Vector2(50,-19)
@@ -123,23 +142,23 @@ func run() -> void:
 	if v.active_dialogue:
 		v.finish_town_dialogue(false)
 	await frame("02-after",96)
-	await at(Vector2(-10.40,-1.03), "02-out")
+	await at(door + Vector2.DOWN * 26.0, "02-out")
 	for i in 96:
 		await process_frame
-	await at(Vector2(2.14, 3.4), "03-well")
-	await at(Vector2(-4.98, 3.74), "04-mill")
-	await at(Vector2(-5.15, 5.44), "05-farm")
-	await at(Vector2(0.15, 4.05), "06-bridge")
+	await at(well, "03-well")
+	await at(wheel, "04-mill")
+	await at(farm, "05-farm")
+	await at(bridge, "06-bridge")
 	r.street_view = not r.street_view
-	await at(Vector2(0.15, 4.05), "07-bridge-over")
+	await at(bridge, "07-bridge-over")
 	r.street_view = not r.street_view
 	r.cycle_time = 21.5
-	await at(Vector2(-6.8, -0.24), "08-dusk")
+	await at(well, "08-dusk")
 	r.cycle_time = 35.0
-	await at(Vector2(2.14, 3.4), "09-night")
-	await at(Vector2(-4.98, 3.74), "09-river-night")
-	await at(Vector2(-9.85,-.25), "09-apothecary-night")
-	await at(Vector2(2.14, 3.4), "09-well-night")
+	await at(well, "09-night")
+	await at(wheel, "09-river-night")
+	await at(porch, "09-apothecary-night")
+	await at(well, "09-well-night")
 	r.cycle_time = 2.0
 	for k in [r.WEATHER.Kind.RAIN,r.WEATHER.Kind.THUNDER,r.WEATHER.Kind.STORM,r.WEATHER.Kind.SNOW,r.WEATHER.Kind.CLEAR]:
 		r.weather.upcoming.clear()
@@ -157,36 +176,63 @@ func run() -> void:
 			await frame("09-flash",2)
 		if k == r.WEATHER.Kind.STORM:
 			r.cycle_time = 37.0
-			await at(Vector2(-4.98, 3.74), "09-river-rain")
-			await at(Vector2(2.14, 3.4), "09-night-rain")
+			await at(wheel, "09-river-rain")
+			await at(well, "09-night-rain")
 		if k == r.WEATHER.Kind.SNOW:
-			await at(Vector2(-4.98, 3.74), "09-river-snow")
-			await at(Vector2(2.14, 3.4), "09-well-snow")
+			await at(wheel, "09-river-snow")
+			await at(well, "09-well-snow")
 	r.cycle_time = 0.0
-	await at(Vector2(4.92, 0.45), "10-gate")
+	await at(gate, "10-gate")
 	await key(KEY_Q)
 	await frame("11-forge",10)
 	await key(KEY_ESCAPE)
 	await key(KEY_G)
 	await frame("12-talents")
 	await key(KEY_ESCAPE)
-	v.player.position = v.village_layout.fog_gate_return_spawn()
-	v.story_quest.complete_avg_step("V01")
-	v.story_quest.complete_avg_step("V02")
+	if not v.town_done(&"V01"):
+		push_error("Medicine house dialogue did not complete")
+		quit(1)
+		return
+	await at(v.town_dialogue_at(&"V02").location, "12-villager")
+	await key(KEY_F)
+	await frame("12-dialogue", 16)
+	await key(KEY_ESCAPE)
+	await frame("12-starter", 22)
+	if not paused or not v.has_node("StarterChoice"):
+		push_error("V02 did not open the starter choice")
+		quit(1)
+		return
+	await key(KEY_1)
+	await key(KEY_ENTER)
+	await create_timer(0.36).timeout
+	if paused or v.profile_store.quality_loadout() != ["sk_firewall"]:
+		push_error("Starter selection did not equip the chosen fire wall")
+		quit(1)
+		return
+	await at(gate, "12-departure")
 	v.update_town(0.12)
 	var interact := InputEventAction.new()
 	interact.action = &"interact"
 	interact.pressed = true
 	v._unhandled_input(interact)
 	await frame("13-select")
+	if not v.entry_select_ui.visible:
+		push_error("Fog gate did not open destination selection")
+		quit(1)
+		return
 	v.entry_select_ui.select_level(&"greyford_01")
 	v.entry_select_ui.confirm_button.pressed.emit()
 	await frame("13-skills")
+	if not v.entry_select_ui.skill_page.visible or v.entry_select_ui.skill_page.draft != ["sk_firewall"]:
+		push_error("Departure did not carry the selected starter")
+		quit(1)
+		return
 	seed(8831)
+	route_profile = v.save.encode_to_text()
 	v.entry_select_ui.confirm_button.pressed.emit()
 	await frame("14-field",12)
 	var battle = current_scene
-	if not battle or battle.field_seed != 8831 or not battle.startup_complete:
+	if not battle or battle.field_seed != 8831 or not battle.startup_complete or not battle.quality_battle or battle.quality_battle.active != ["sk_firewall"]:
 		push_error("Unexpected departure")
 		quit(1)
 		return
@@ -201,6 +247,7 @@ func run() -> void:
 		hud.close_panel()
 	battle.finish(false)
 	await frame("17-run", 10)
+	route_profile = battle.save.encode_to_text()
 	await key(KEY_F)
 	for i in 180:
 		if current_scene and not is_instance_valid(battle):
@@ -211,6 +258,9 @@ func run() -> void:
 		quit(1)
 		return
 	await frame("18-return",21)
+	if not current_scene.town_done(&"V02") or current_scene.save.get_value("trial", "starter", "") != "sk_firewall":
+		push_error("Village lost departure progress after the run")
+		failures += 1
 	print("REVIEW_END ", current_scene.scene_file_path, " shots=",shots," failures=",failures)
 	unload_current_scene()
 	var release := Time.get_ticks_msec() + 220

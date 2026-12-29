@@ -3,9 +3,9 @@ extends "res://tests/greyford_pacing_sample.gd"
 ## Input-driven balance sample, not a pass/fail or human playtest.
 ## --fixed-fps 60 --script res://tests/boss_lv10_pacing_sample.gd -- --migration-test --boss=greyford_01_boss --build=attack
 const BUILDS := {
-	"attack": [&"sk_thunder_salt", &"sk_blast_flask", &"sk_crystal_growth", &"sk_mercury_ring"],
-	"mixed": [&"sk_fire_oil", &"sk_frost_powder", &"sk_mica_armor", &"sk_mercury_ring"],
-	"control": [&"sk_frost_powder", &"sk_mist_flask", &"sk_wind_flask", &"sk_dew_tonic"],
+	"attack": [&"sk_fireball", &"sk_blast_flask", &"sk_ground_spike", &"sk_wave"],
+	"mixed": [&"sk_firewall", &"sk_ground_spike", &"sk_mica_armor", &"sk_wave"],
+	"control": [&"sk_ground_spike", &"sk_mist_flask", &"sk_bubble", &"sk_renewal_flask"],
 }
 
 var battle_clock := 0.0

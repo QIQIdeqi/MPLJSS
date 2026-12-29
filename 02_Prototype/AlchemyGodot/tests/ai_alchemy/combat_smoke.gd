@@ -132,7 +132,7 @@ func run() -> void:
 		await release()
 	await _edge_cases()
 	await _arena()
-	check(frozen==JSON.stringify(CAT.SKILLS) and CAT.ids().size()==44,"original 44")
+	check(frozen==JSON.stringify(CAT.SKILLS) and CAT.ids().size()==200,"original 200")
 	print("AI_COMBAT checks=%d failures=%d" % [checks,failures])
 	quit(1 if failures else 0)
 

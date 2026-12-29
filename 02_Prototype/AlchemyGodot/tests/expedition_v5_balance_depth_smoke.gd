@@ -90,11 +90,6 @@ func run() -> void:
 		"matched starter skill plus one basic hit can now finish common trash and the standard skeleton")
 	var hit:float=f.damage_brew_enemy(a,raw,0,1,Color.WHITE)
 	check(is_equal_approx(hit,would_hit) and a.hp>0.0 and is_equal_approx(a.hp, a.max_hp-hit), "real damage path applies the same coefficient")
-	var preview: UpgradeManager=f.alchemy_system.upgrades
-	var rows: Array=preview.equipped_rank_stats(runtime)
-	var damage_rows:=rows.filter(func(r: Dictionary)->bool: return r.key=="Damage")
-	check(damage_rows.size()==1 and is_equal_approx(damage_rows[0].before,would_hit),
-		"numeric skill comparison uses real stage damage")
 	check(is_equal_approx(BASE.bolt_damage(matched_level),f.basic_bolt_damage()),"baseline auto attack still has its independent scale")
 	check(is_equal_approx(CURVE.skill_damage_scale(1),.95) and CURVE.skill_damage_scale(4)>CURVE.skill_damage_scale(1),
 		"quality skill payload includes an unconditional early character power gain")

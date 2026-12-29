@@ -281,7 +281,7 @@ func _refresh_selection() -> void:
 		if field and field.town_done(&"c02_cleared"):
 			destination_description.text="和队长一起巡防。去哨点给伤员换药，再清除伏兵。\n可在哨点滴试，不重复救援剧情。"
 		else:
-			destination_description.text="队长一夜未归。调查哨点，再清除围堵小队的魔物。\n推荐带闪电瓶，路上调和迷雾瓶，可触发雷雾。"
+			destination_description.text="队长一夜未归。调查哨点，再清除围堵小队的魔物。\n推荐带火球，路上调和迷雾瓶，可触发焰雾。"
 	elif selected_level == &"greyford_01" and _spring_available and not resuming:
 		destination_description.text = "跟随方位查验雾泉，回村告诉村民。\n也可找取样架试白根，完成两个区域的事件再战庄园主。"
 	elif selected_level==&"greyford_01" and not resuming and profile and profile.save.has_section_key("trial","starter"):
@@ -334,9 +334,9 @@ func _update_footer() -> void:
 				cost+="  ·  双药："+pairs+"，满五槽改为共鸣。"
 			elif String(selected_level) in preload("res://scripts/alchemy/quality_gathering.gd").ROUTES:
 				var key:=preload("res://scripts/settings/controls.gd").label("alchemy")
-				cost+=("  ·  野外按 %s 调魂针可回血，调火焰足迹可蒸爆。"%key if skill_page.draft==["sk_mist_flask"] else "  ·  野外按 %s 调和，最多补两招，最多四槽。"%key)
+				cost+=("  ·  野外按 %s 调魂针可回血，调火墙可蒸爆。"%key if skill_page.draft==["sk_mist_flask"] else "  ·  野外按 %s 调和，最多补两招，最多四槽。"%key)
 			else:
-				cost+="  ·  无双药组合，可试迷雾瓶＋火焰足迹，或带满五招共鸣。"
+				cost+="  ·  无双药组合，可试迷雾瓶＋火墙，或带满五招共鸣。"
 		feedback.text = route + "\n" + cost
 		if not _resume.is_empty():
 			feedback.text += "　新局将结束上次出战。"
@@ -375,7 +375,7 @@ func _rack_tip(returning:bool) -> Control:
 	elif returning and ids==["sk_mist_flask"]:
 		advice="进场按 %s 免费调魂针，配迷雾瓶命中同一目标可回血。"%preload("res://scripts/settings/controls.gd").label("alchemy")
 	if ids.size()<2:
-		for id in ["sk_mist_flask","sk_soul_needle","sk_fire_oil","sk_thunder_salt"]:
+		for id in ["sk_mist_flask","sk_soul_needle","sk_firewall","sk_fireball"]:
 			if id in ids or not skill_page.cards.has(id) or not skill_page.cards[id].visible: continue
 			if ids.is_empty():
 				advice="点下方「%s」装上药架，也可空手出发。"%SKILL_NAMES.title(id)
@@ -403,7 +403,7 @@ func _rack_tip(returning:bool) -> Control:
 		elif PAIRS.MIST in ids:
 			advice+="  迷雾瓶能增强白根霜阵。"
 		elif PAIRS.OIL in ids:
-			advice+="  火焰足迹能增强白根火线。"
+			advice+="  火墙能增强白根火线。"
 	feedback.text=advice+"\n"+effect
 	return target
 

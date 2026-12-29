@@ -12,6 +12,7 @@ const ENTRY_ITEM_LIMIT := 6
 const QUALITY_SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const QUALITY_SKILL_LIMIT := 5
 const QUALITY_SAVE_VERSION := 2
+const FORMULA_VERSION := 1
 
 const SAVE_SECTION_MATERIAL := "material_inventory"
 const SAVE_SECTION_ABILITY := "ability_inventory"
@@ -81,6 +82,7 @@ func load_profile() -> void:
 	_refund_retired_skill(QUALITY_SKILLS.RETIRED_WEIR,{"dew":5,"poison_sac":3})
 	_refund_retired_skill(QUALITY_SKILLS.RETIRED_BLADE,{"earth_core":6,"copper_filings":3})
 	_refund_retired_skill(QUALITY_SKILLS.RETIRED_WAX,{"magic_shard":7,"shell_lime":3})
+	_migrate_formulas()
 	_migrate_quality_skills()
 
 func _refund_retired_skill(retired: String, cost: Dictionary) -> void:
@@ -109,6 +111,72 @@ func _refund_retired_skill(retired: String, cost: Dictionary) -> void:
 		keep.erase(retired)
 		save.set_value("quality_skills","loadout",keep)
 
+# Rename unspent bottles and the parallel talent ledgers exactly once. Keep
+# unknown keys intact in case a newer build owns them. Never mint spent items.
+func _migrate_formulas() -> void:
+	if _future_save(save) or int(save.get_value("quality_skills","formula_version",0)) >= FORMULA_VERSION:
+		return
+	for key: String in ["stock","levels","pity","crafted"]:
+		var raw: Variant = save.get_value("quality_skills",key,{})
+		if raw is Dictionary and not raw.is_empty():
+			save.set_value("quality_skills",key,_rekey_skills(raw,key))
+	for pair: Array in [["quality_skills","loadout"], ["entry","skill_copies"]]:
+		var bottles: Variant = save.get_value(pair[0],pair[1],[])
+		if (bottles is Array or bottles is PackedStringArray) and not bottles.is_empty():
+			var migrated := []
+			for bottle in bottles:
+				migrated.append(_formula_id(bottle) if bottle is String or bottle is StringName else bottle)
+			save.set_value(pair[0],pair[1],migrated)
+	var starter: Variant = save.get_value("trial","starter","")
+	if starter is String and not starter.is_empty():
+		save.set_value("trial","starter",_formula_id(starter))
+	var ledger: Dictionary = save.get_value("star_workshop","state",{}).duplicate(true)
+	if not ledger.is_empty():
+		for key: String in ["personal","gifted","samples","incubated"]:
+			if ledger.get(key) is Dictionary:
+				ledger[key] = _rekey_skills(ledger[key],key)
+		for pair: Array in [["incubator","skill"],["entry","bounty"]]:
+			if ledger.get(pair[0],{}).get(pair[1]) is String:
+				ledger[pair[0]][pair[1]] = _formula_id(ledger[pair[0]][pair[1]])
+		for key: String in ["offers","boosted"]:
+			var offers: Array = []
+			for old in ledger.get(key,[]):
+				var base := QUALITY_SKILLS.base_id(_formula_id(str(old)))
+				if base != "" and base not in offers:
+					offers.append(base)
+			ledger[key] = offers
+		save.set_value("star_workshop","state",ledger)
+	var draft: Dictionary = save.get_value("star_workshop","draft",{}).duplicate(true)
+	if draft.has("fixed_host"):
+		draft.fixed_host = _formula_id(draft.fixed_host)
+		save.set_value("star_workshop","draft",draft)
+	var receipt: Dictionary = save.get_value("quality_skills","receipt",{}).duplicate(true)
+	if receipt.get("skill") is String:
+		receipt.skill = _formula_id(receipt.skill)
+		save.set_value("quality_skills","receipt",receipt)
+	save.set_value("quality_skills","formula_version",FORMULA_VERSION)
+
+static func _formula_id(id: String) -> String:
+	var current := QUALITY_SKILLS.migrate_id(id)
+	return current if current != "" else id
+
+static func _rekey_skills(raw: Dictionary, key: String) -> Dictionary:
+	var result := {}
+	for old in raw:
+		var id := _formula_id(str(old))
+		if key == "crafted":
+			result[id] = raw[old] == true or result.get(id,false)
+		elif raw[old] is int and raw[old] > 0:
+			if key == "pity" and QUALITY_SKILLS.SKILLS.has(id):
+				id = QUALITY_SKILLS.base_id(id)
+				result[id] = mini(3,int(result.get(id,0)) + int(raw[old]))
+			else:
+				# Cap each legacy rank before combining aliases. Two former
+				# level-five skills must keep all ten bottles after a merge.
+				var units := mini(int(raw[old]),5) if key == "levels" else int(raw[old])
+				result[id] = int(result.get(id,0)) + units
+	return result
+
 func _migrate_quality_skills() -> void:
 	if _future_save(save) or int(save.get_value("quality_skills", "version", 0)) >= QUALITY_SAVE_VERSION:
 		return
@@ -119,9 +187,9 @@ func _migrate_quality_skills() -> void:
 		for id in QUALITY_SKILLS.ids():
 			var rank: Variant = old.get(id, 0)
 			if rank is int and rank > 0:
-				levels[id] = mini(rank, 5)
+				levels[id] = rank
 	if not save.has_section_key("quality_skills", "levels") and _legacy_salt_credit():
-		levels["sk_thunder_salt"] = 1
+		levels["sk_fireball"] = 1
 	if not save.has_section_key("quality_skills", "crafted"):
 		_migrate_crafted_skills(levels)
 	save.set_value("quality_skills", "stock", levels)
@@ -170,7 +238,7 @@ func _migrate_crafted_skills(levels: Dictionary) -> void:
 	var receipt: Dictionary = save.get_value("quality_skills", "receipt", {})
 	for id: String in levels:
 		# These two level-one skills could be given to a player without a successful brew.
-		var granted := id == "sk_soul_needle" or (id == "sk_thunder_salt" and _legacy_salt_credit())
+		var granted := id == "sk_soul_needle" or (id == "sk_fireball" and _legacy_salt_credit())
 		var confirmed: bool = receipt.get("learned", false) and receipt.get("skill", "") == id
 		if not granted or levels[id] > 1 or confirmed:
 			crafted[id] = true
@@ -315,7 +383,7 @@ static func load_save(data: ConfigFile, path: String) -> Error:
 # Derive its first seed from the untouched file contents, before menus mutate it.
 static func _future_save(data: ConfigFile) -> bool:
 	var star_version: Variant = data.get_value("talents","star_version",0)
-	return not star_version is int or star_version not in [0,1] or int(data.get_value("profile","schema_version",0)) > 2 or int(data.get_value("quality_skills","version",0)) > QUALITY_SAVE_VERSION
+	return int(data.get_value("quality_skills","formula_version",0)) > FORMULA_VERSION or not star_version is int or star_version not in [0,1] or int(data.get_value("profile","schema_version",0)) > 2 or int(data.get_value("quality_skills","version",0)) > QUALITY_SAVE_VERSION
 
 static func _prepare_loaded_config(data: ConfigFile, path: String) -> Error:
 	if _future_save(data):

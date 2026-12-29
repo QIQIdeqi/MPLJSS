@@ -183,7 +183,7 @@ func town(v):
 		if not is_instance_valid(sel): return
 		var rack=sel.skill_page
 		for id in rack.cards:
-			if id in ["sk_thunder_salt","sk_fire_oil","sk_mist_flask"] and rack.cards[id].is_visible_in_tree() and not rack.cards[id].disabled and id not in rack.draft:
+			if id in ["sk_fireball","sk_firewall","sk_mist_flask"] and rack.cards[id].is_visible_in_tree() and not rack.cards[id].disabled and id not in rack.draft:
 				rack.cards[id].pressed.emit()
 				await create_timer(.6).timeout
 				break
@@ -383,9 +383,9 @@ func play():
 
 
 func lab(v):
-	for main in (([] if v.profile_store.has_crafted_skill("sk_thunder_salt") and not v.workbench_ui.visible else ["salt"]) if v.town_done(&"V04") else (["mist_moss"] if not v.profile_store.has_crafted_skill("sk_mist_flask") else [])):
+	for main in (([] if v.profile_store.has_crafted_skill("sk_fireball") and not v.workbench_ui.visible else ["salt"]) if v.town_done(&"V04") else (["mist_moss"] if not v.profile_store.has_crafted_skill("sk_mist_flask") else [])):
 		if main=="mist_moss" and not (v.profile_store.material_count("dew") and v.profile_store.material_count(main)):continue
-		if main=="fire_powder" and v.profile_store.quality_skill_stock().has("sk_fire_oil"):continue
+		if main=="fire_powder" and v.profile_store.quality_skill_stock().has("sk_firewall"):continue
 		if main=="fire_powder" and not (v.profile_store.material_count("nitrate_frost") and v.profile_store.material_count(main)>=2):continue
 		if not v.workbench_ui.visible:tap(KEY_Q)
 		await create_timer(.7).timeout

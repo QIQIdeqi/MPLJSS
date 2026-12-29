@@ -22,7 +22,7 @@ var slot_index := 0
 var current: Dictionary = {}
 var list := ItemList.new()
 var filter := OptionButton.new()
-var quality_filter := OptionButton.new()
+var potion_filter := OptionButton.new()
 var match_count := Label.new()
 var track := OptionButton.new()
 var title := Label.new()
@@ -84,19 +84,20 @@ func _ready() -> void:
 	var filters := HBoxContainer.new()
 	left.add_child(filters)
 	filters.add_child(filter)
-	filters.add_child(quality_filter)
+	filters.add_child(potion_filter)
 	filter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	quality_filter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	potion_filter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	filter.add_item("全部属性")
 	for family in FORGE.FAMILY_NAMES:
 		filter.add_item(FORGE.FAMILY_NAMES[family])
 		filter.set_item_metadata(filter.item_count-1,family)
-	quality_filter.add_item("全部品质")
-	for grade in FORGE.QUALITY_NAMES:
-		quality_filter.add_item(FORGE.QUALITY_NAMES[grade])
-		quality_filter.set_item_metadata(quality_filter.item_count-1,grade)
+	potion_filter.add_item("全部药剂")
+	potion_filter.set_item_metadata(0, "*")
+	for kind: String in SKIN.SPELLS.ORIGINS:
+		potion_filter.add_icon_item(SKIN.SPELLS.badge(kind),SKIN.SPELLS.ORIGINS[kind])
+		potion_filter.set_item_metadata(potion_filter.item_count-1,kind)
 	filter.item_selected.connect(_filter_changed)
-	quality_filter.item_selected.connect(_filter_changed)
+	potion_filter.item_selected.connect(_filter_changed)
 	left.add_child(match_count)
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(list)
@@ -209,7 +210,7 @@ func _dress_folio(slot_help: Label) -> void:
 		F.action(button, button == save_button or button == recipe_button)
 	SKIN.picture(recipe_button, SKIN.ART.instrument("pot"), 24)
 	SKIN.picture(hint_button, SKIN.ART.instrument("bag"), 23)
-	for menu: OptionButton in [filter, quality_filter, track]:
+	for menu: OptionButton in [filter, potion_filter, track]:
 		SKIN.menu(menu)
 		menu.add_theme_font_size_override("font_size", 16)
 	for i in range(1, track.item_count):
@@ -240,7 +241,7 @@ func open(p_profile, workshop: bool) -> void:
 	back_button.text = "返回炼金炉" if workshop else "返回出战"
 	exit_button.visible = workshop
 	filter.select(0)
-	quality_filter.select(0)
+	potion_filter.select(0)
 	previewing = false
 	goal_for.clear()
 	goal.clear()
@@ -270,7 +271,7 @@ func _material_label(id: String) -> String:
 func _list_skills() -> void:
 	var stock: Dictionary = profile.quality_skill_stock()
 	var family: Variant = filter.get_item_metadata(filter.selected) if filter.selected > 0 else ""
-	var grade: Variant = quality_filter.get_item_metadata(quality_filter.selected) if quality_filter.selected > 0 else ""
+	var potion: String = potion_filter.get_item_metadata(potion_filter.selected)
 	list.clear()
 	var discovered := 0
 	for id in SKILLS.ids():
@@ -279,19 +280,19 @@ func _list_skills() -> void:
 			discovered += 1
 		if not is_codex and not stock.has(id):
 			continue
-		if is_codex and not crafted and (family != "" or grade != ""):
+		if is_codex and not crafted and (family != "" or potion != "*"):
 			continue
-		if (family != "" and SKILLS.family(id) != family) or (grade != "" and SKILLS.quality(id) != grade):
+		if (family != "" and SKILLS.family(id) != family) or (potion != "*" and SKILLS.potion(id) != potion):
 			continue
 		var line := "？？？" if is_codex and not crafted else "%s　×%d" % [SKILLS.title(id), stock.get(id, 0)]
 		var i := list.add_item(line)
 		list.set_item_metadata(i,id)
 		list.set_item_icon(i, _portrait_for(id))
 		if not is_codex or crafted:
-			list.set_item_custom_fg_color(i,FORGE.QUALITY_COLORS[SKILLS.quality(id)])
+			list.set_item_tooltip(i,SKIN.SPELLS.origin(id))
 	if is_codex:
 		match_count.text = "已记录 %d / %d" % [discovered, SKILLS.ids().size()]
-		if family != "" or grade != "":
+		if family != "" or potion != "*":
 			match_count.text += "　·　筛出 %d" % list.item_count
 	else:
 		match_count.text = "符合条件　%d 项" % list.item_count
@@ -331,13 +332,13 @@ func _show_skill() -> void:
 		detail.text = "" if is_codex else "可回工房炼制技能，或空编成出战使用魔法弹。"
 		costs.text = ""
 	else:
-		var quality: String = SKILLS.quality(selected_id)
-		title.text = "%s　·　%s　·　%s" % [SKILLS.title(selected_id),FORGE.FAMILY_NAMES[SKILLS.family(selected_id)],FORGE.QUALITY_NAMES[quality]]
-		title.add_theme_color_override("font_color",FORGE.QUALITY_COLORS[quality])
-		detail.text = SKILLS.definition(selected_id).get("description","")
-		var stock_text := "库存 %d 份" % current.stock
+		title.text = SKILLS.title(selected_id)
+		detail.text = SKIN.SPELLS.origin(selected_id) + "\n" + SKILLS.definition(selected_id).get("description","")
+		var stock_text := "库存 %d 份" % profile.quality_skill_stock().get(selected_id,0)
 		if is_codex:
 			costs.text = "%s　　%s %d/%d　·　%s %d/%d　（持有/所需）\n成功率 %d%%　%s" % [stock_text,_material_label(current.main),profile.material_count(current.main),current.main_units,_material_label(current.aux),profile.material_count(current.aux),current.aux_units,current.rate,"教学首炉必成" if current.teaching else "连续失手 %d/3，失手只扣 1 份主料" % current.failures]
+			if current.potion != "":
+				costs.text = "%s　%s + %s + %s\n成功率 %d%%　成功后每种成品各有 1/3 概率" % [stock_text,_material_label(current.main),_material_label(current.aux),FORGE.POTIONS[current.potion],current.rate]
 		else:
 			costs.text = stock_text
 	_refresh_slots()
@@ -348,6 +349,8 @@ func _reveal_hint() -> void:
 	var pair := FORGE.recipe(selected_id)
 	costs.text = "材料线索　%s ×%d　＋　%s ×%d" % [_material_label(pair.main), pair.main_units,
 		_material_label(pair.aux), pair.aux_units]
+	if pair.potion != "":
+		costs.text += "　＋　" + FORGE.POTIONS[pair.potion] + " ×1（三选一随机）"
 	hint_button.hide()
 
 func _request_recipe() -> void:
@@ -367,7 +370,7 @@ func _refresh_slots() -> void:
 		b.tooltip_text = b.text
 		SKIN.picture(b, _portrait_for(draft[i]) if i < draft.size() else null, 34)
 		if i < draft.size() and (not is_codex or profile.has_crafted_skill(draft[i])):
-			b.tooltip_text += "　" + SKILLS.FAMILY_NAMES[SKILLS.family(draft[i])]
+			b.tooltip_text += "\n" + SKIN.SPELLS.origin(draft[i])
 		b.set_pressed_no_signal(i == slot_index)
 		b.disabled = i > draft.size()
 	equip_button.disabled = current.is_empty() or int(current.get("stock",0)) == 0 or draft.has(selected_id)
@@ -445,7 +448,7 @@ func _completion_goal() -> Dictionary:
 				next[slot] = id
 			var recipe := REACTIONS.preview(next)
 			if not recipe.is_empty() and recipe.kind != formed:
-				return {"family":SKILLS.family(id),"grade":SKILLS.quality(id),"slot":slot,"id":id,
+				return {"family":SKILLS.family(id),"potion":SKILLS.potion(id),"slot":slot,"id":id,
 					"text":"第 %d 槽装入%s，可形成%s" % [slot+1,_display_name(id),recipe.label]}
 	return {}
 
@@ -453,7 +456,7 @@ func _filter_goal() -> void:
 	if goal.is_empty() or not is_codex:
 		return
 	filter.select(FORGE.FAMILY_NAMES.keys().find(goal.family)+1)
-	quality_filter.select(FORGE.QUALITY_NAMES.keys().find(goal.grade)+1)
+	potion_filter.select(SKIN.SPELLS.ORIGINS.keys().find(goal.potion)+1)
 	selected_id = goal.id
 	slot_index = goal.slot
 	_filter_changed(0)

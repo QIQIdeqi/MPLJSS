@@ -10,11 +10,11 @@ config_version=5
 
 [application]
 
-config/name="冒牌炼金术士 · 霜辙花火 V0.2.24"
-config/version="0.2.24"
-config/use_custom_user_dir=true
-config/custom_user_dir_name="Godot/app_userdata/AlchemyTrial_V0224"
+config/name="冒牌炼金术士 · 四系炼金 V0.2.25"
+config/version="0.2.25"
 run/main_scene="res://scenes/menu.tscn"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/冒牌炼金术士 · 雾痕追踪 V0.2.10"
 config/features=PackedStringArray("4.7")
 boot_splash/bg_color=Color(0.0314, 0.0824, 0.1176, 1)
 boot_splash/stretch_mode=0
@@ -22,8 +22,8 @@ boot_splash/image="res://art/hd2d/ui/emblem.png"
 config/icon="res://art/hd2d/ui/emblem.png"
 
 [autoload]
-TrialGuide="*res://scripts/trial_guide.gd"
 
+TrialGuide="*res://scripts/trial_guide.gd"
 RunConfig="*res://scripts/run/run_config.gd"
 GameSettings="*res://scripts/settings/service.gd"
 

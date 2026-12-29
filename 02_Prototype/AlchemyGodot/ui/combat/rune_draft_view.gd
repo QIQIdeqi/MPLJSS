@@ -88,7 +88,7 @@ func _offers() -> void:
 			if up.size()==hosts.size() and not up.is_empty():
 				tier = int(up.values().min())
 		_card_tiers[rune] = tier
-		_card_lines[rune] = _lines(rune,tier)
+		_card_lines[rune] = _lines(rune,tier,hosts[0] if hosts.size()==1 else "")
 
 func rebuild() -> void:
 	for zone in zones:
@@ -177,8 +177,8 @@ func _reserve_bounds() -> Rect2:
 	var w := maxf(432,144+39*mini(panel.PAGE,panel.reserve.size()))
 	return Rect2(640-w*.5,564,w,42)
 
-func _lines(key: String, tier: int) -> Array:
-	return [RUNE_TEXT.ACTION.get(key,""),RUNES.tier_hint(key,tier)]
+func _lines(key: String, tier: int, host := "") -> Array:
+	return [RUNES.description_for(key,host),RUNES.tier_hint(key,tier,host)]
 
 func _heading(label: String, sub: String) -> void:
 	var wing := maxf(97,_font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,32).x*.5+31)
@@ -283,11 +283,12 @@ func _offer(i: int) -> void:
 		if host.is_empty() and not _boosts[key].is_empty():
 			host = _boosts[key].keys()[0]
 		tier = _boosts[key].get(host,tier)
+		if not host.is_empty(): desc = _lines(key,tier,host)
 		if key=="area_up" and not host.is_empty() and tier>panel.runes.rank(host,key):
 			_area_sample(pos,host,tier,alpha)
 			desc=["金圈当前 · 青圈镶嵌后",desc[1]]
 	words(desc[0],Vector2(x,321 if desc[1]=="" else 310),16,tint,false,222)
-	words(ROMAN[tier]+"　"+RUNES.tier_hint(key,tier),Vector2(x,335),16,GHOST if muted else HONEY,false,222)
+	words(ROMAN[tier]+"　"+desc[1],Vector2(x,335),16,GHOST if muted else HONEY,false,222)
 	rule(Vector2(x,357),162,Color(GOLD,.47))
 	_caption(key,x,muted)
 	if panel._current():
@@ -390,7 +391,7 @@ func equipped_tip() -> Dictionary:
 	var detail := "%s · 符文位 %d / %d"%[RUNES.host_name(host),slot+1,slots.size()]
 	detail += panel._catalyst_note(host,item.rune)
 	return {"uid":uid,"host":host,"slot":slot,"rune":item.rune,"rect":rect,
-		"title":panel._name(uid),"detail":detail,"body":value_text(item.rune,item.level),"pair":link}
+		"title":panel._name(uid),"detail":detail,"body":value_text(item.rune,item.level,host),"pair":link}
 
 func _draw_equipped_tip() -> void:
 	var tip := equipped_tip()
@@ -461,14 +462,14 @@ func _hint() -> String:
 			return "%s无法镶嵌「%s」"%[RUNES.host_name(host),RUNES.NAMES[key]]
 		var note: String = panel._catalyst_note(host,key)
 		if a.kind=="upgrade":
-			return "%s · %s %s → %s    %s%s"%[RUNES.host_name(host),RUNES.NAMES[key],ROMAN[a.level-1],ROMAN[a.level],value_text(key,a.level),note]
+			return "%s · %s %s → %s    %s%s"%[RUNES.host_name(host),RUNES.NAMES[key],ROMAN[a.level-1],ROMAN[a.level],value_text(key,a.level,host),note]
 		if a.kind=="swap":
 			if not panel.select_host.is_empty():
 				return "%s · 替换「%s」，旧符文移至备用区"%[RUNES.host_name(host),panel._name(panel.select_host.old)]
 			return RUNES.host_name(host)+"已满 · 选定后指定替换孔位"
 		if panel.hover.get("uid","")!="" and panel.select_host.is_empty():
 			return "这个孔位已有符文，选择空孔或点击药瓶自动装入"
-		var effect := value_text(key,a.level).replace("本技能","").replace("本招","")
+		var effect := value_text(key,a.level,host).replace("本技能","").replace("本招","")
 		var confirm := " · 回车确认" if not panel.select_host.is_empty() else ""
 		return "%s · %s%s" % [RUNES.host_name(host),effect,confirm]
 	var usable: Array = _targets.get(key,[])
@@ -554,7 +555,7 @@ func _rack() -> void:
 		if display!=host:
 			title += " · 借"+RUNES.host_name(host)
 		if not edit and not flash and kit.hosts.size() <= 2:
-			var tactic: String = {"sk_fire_oil":"火焰足迹 · 铺路烧追兵","sk_mist_flask":"迷雾瓶 · 留雾减速","sk_soul_needle":"魂针 · 远程连射"}.get(display,title)
+			var tactic: String = {"sk_firewall":"火墙 · 拦截追兵","sk_mist_flask":"迷雾瓶 · 留雾减速","sk_soul_needle":"魂针 · 远程连射"}.get(display,title)
 			title = tactic
 			if looking and not panel.finishing and kit.hosts.size() > 1:
 				var tag := "不适配" if a.is_empty() else ("仅此招可装" if _targets.get(focus,[]).size()==1 else "可镶嵌")

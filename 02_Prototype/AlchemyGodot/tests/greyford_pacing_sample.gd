@@ -5,9 +5,9 @@ extends SceneTree
 
 const CATALOG := preload("res://levels/catalog.tres")
 const KEYS := [&"move_right", &"move_left", &"move_down", &"move_up"]
-const AREA := [&"sk_blast_flask", &"sk_fire_oil", &"sk_crystal_growth", &"sk_corrosive_flask", &"sk_mercury_ring", &"sk_iceland_prism"]
-const SINGLE := [&"sk_thunder_salt", &"sk_sandcrystal_die", &"sk_copper_stamp", &"sk_iceland_prism"]
-const CONTROL := [&"sk_frost_powder", &"sk_gravity_stone", &"sk_mist_flask", &"sk_wind_flask", &"sk_geode_jaws"]
+const AREA := ["sk_blast_flask","sk_firewall","sk_ground_spike","sk_corrosive_flask","sk_iceland_prism"]
+const SINGLE := ["sk_fireball","sk_rolling_stone","sk_fire_hammer","sk_soul_needle","sk_soul_orb"]
+const CONTROL := ["sk_ground_spike","sk_bubble","sk_mist_flask","sk_wave","sk_quartz_reed"]
 var field: Node2D
 var mode := "area"
 var region := &"greyford_01"
@@ -88,38 +88,21 @@ func combat_move(frame: int) -> void:
 	set_move(held)
 
 func spend() -> void:
-	if field.skill_points <= 0 or field.ended:
+	if field.ended or not field.skill_alchemy_open():
 		return
+	var panel = field.quality_rune_panel
 	if first_point < 0.0:
 		first_point = field.run_time
-	var desired: Array = AREA if mode == "area" else SINGLE if mode == "single" else CONTROL
-	if picked.size() >= 3 and field.can_skill_point_upgrade(StringName(picked[0])):
-		field.spend_skill_point_upgrade(StringName(picked[0]))
+	if panel.finishing:
 		return
-	if picked.size() >= 6:
-		for id in picked:
-			if field.can_skill_point_upgrade(StringName(id)):
-				field.spend_skill_point_upgrade(StringName(id))
-				return
-		return
-	if not field.toggle_skill_alchemy():
-		return
-	if field.roll_skill_draft():
-		var chosen := StringName()
-		var priority := 999
-		for offer: Dictionary in field.skill_draft:
-			var id := StringName(offer.skill_id)
-			var exact := desired.find(id)
-			var rank := exact if exact >= 0 else (15 if mode != "control" and offer.category == "进攻" else 23 if offer.category == "控制" else 28)
-			if rank < priority:
-				priority = rank
-				chosen = id
-		if not chosen.is_empty() and field.learn_draft_skill(chosen):
-			picked.append(String(chosen))
-			if first_skill < 0.0:
-				first_skill = field.run_time
-	if field.skill_alchemy_open():
-		field.toggle_skill_alchemy()
+	if panel.mode != "reward":
+		panel.close()
+	elif preload("res://tests/support/rune_draft_fixture.gd").equip(panel):
+		picked.append(panel.hit.rune)
+		if first_skill < 0.0:
+			first_skill = field.run_time
+	else:
+		panel.activate({"kind":"decline"})
 
 func sample(label: String, killed: int) -> void:
 	print("GREYFORD_TRIAL ", JSON.stringify({"mode":mode,"region":region,"seed":seed,"label":label,"time":field.run_time,
@@ -145,7 +128,10 @@ func run() -> void:
 	field.field_seed = seed
 	root.add_child(field)
 	current_scene = field
-	field.alchemy_system.upgrades.rng.seed = seed * 901 + 179
+	field.quality_battle.planned.assign(AREA if mode == "area" else SINGLE if mode == "single" else CONTROL)
+	field.quality_battle._activate_roster()
+	field.quality_battle.runes.random.seed = seed * 901 + 179
+	field._sync_quality_skills(field.level)
 	var previous_hp: float = field.hp
 	var band := 20
 	var previous_kills := 0

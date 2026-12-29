@@ -2,11 +2,9 @@ extends SceneTree
 
 const ITEMS := preload("res://scripts/alchemy/workshop_catalog.gd")
 const MATERIALS := preload("res://data/materials/material_data.gd")
-const TALENTS := preload("res://scripts/talents/talent_service.gd")
-const SPLIT := ["fire_powder", "earth_core"]
-const BURST := ["fire_powder", "dew"]
+const SHOP := preload("res://scripts/alchemy/quality_workshop.gd")
+const CAT := SHOP.SKILLS
 var profile: ProfileStore
-var service: AlchemyService
 var checks := 0
 var failures := 0
 
@@ -21,21 +19,10 @@ func check(condition: bool, description: String) -> void:
 
 func reset_fixture() -> void:
 	var data := ConfigFile.new()
-	var ranks := {}
-	# Exercise the frozen two-slot recipes using their original rank table.
-	for node in TALENTS.LEGACY_ROUTES[1]:
-		ranks[String(node[0])] = node[1].size()
-	data.set_value("talents", "ranks", ranks)
 	for material in MATERIALS.ids():
 		data.set_value("material_inventory", material, 20)
 	profile = ProfileStore.new()
 	profile.setup(data)
-	service = AlchemyService.new()
-	service.setup(profile)
-
-func brew(pair: Array, roll := 0.1, ms := 0, stamp := "", purpose := "battle") -> Dictionary:
-	return service.commit_brew(pair, purpose, ms, stamp, profile.workshop.next_sequence,
-		{"success_roll":roll, "return_roll":0.1, "grade_roll":0.0})
 
 func run() -> void:
 	reset_fixture()
@@ -56,112 +43,10 @@ func run() -> void:
 		"Removed recipe references are cleared without replaying an earlier brew")
 	profile.save_profile()
 	profile.load_profile()
-	check(profile.material_count("magic_shard") == 23 and profile.material_count("wind_crystal") == 23
-		and brew(["magic_shard", "wind_crystal"]).ability_id == "spark", "No double refund; retired ingredients use general recipe")
-	reset_fixture()
-	var reversal := service.preview(["earth_core", "wind_crystal"])
-	check(reversal.recipe_id == "recipe_reversal" and is_equal_approx(reversal.rate, 0.6)
-		and brew(["wind_crystal", "earth_core"]).ability_id == "reversal", "折返沿用旧配方和成功率")
-	var reserve := service.preview(["dew", "magic_shard"])
-	check(reserve.recipe_id == "recipe_reserve" and is_equal_approx(reserve.rate, 0.6)
-		and brew(["magic_shard", "dew"]).ability_id == "reserve", "蓄放双料、成功率及库存")
+	check(profile.material_count("magic_shard") == 23 and profile.material_count("wind_crystal") == 23, "No double refund on reload")
 	_test_reversal_migration()
-	reset_fixture()
-	var same := ["fire_powder", "fire_powder"]
-	profile.material_inventory.fire_powder = 1
-	check(not service.preview(same).valid, "A01 double portions require two actual units")
-	profile.material_inventory.fire_powder = 2
-	check(service.preview(same).valid and brew(same, 0.99).spent == {"fire_powder":1}, "A02 same ID loses exactly one")
-	var mixed := ["ember_core", "fire_powder"]
-	check(service.preview(mixed).known and brew(mixed, 0.99).returned == "ember_core", "A02 same tags share discovery and protect actual higher tier")
-	reset_fixture()
-	var snapshot := profile.snapshot()
-	var first := brew(BURST, 0.99)
-	profile.restore(snapshot)
-	var reverse := ["dew", "fire_powder"]
-	var replay := brew(reverse, 0.99)
-	check(first.returned == replay.returned and first.ability_id == replay.ability_id, "A03 reversal retains seeded refund and reward")
-	profile.restore(snapshot)
-	var other := service.commit_brew(BURST, "battle", 0, "", 1, {"success_roll":0.99,"return_roll":0.9})
-	check(other.returned != first.returned, "A03 opposite random bit can retain the other equal-tier input")
-	var later := brew(reverse, 0.99)
-	check(other.outcome == "failure" and other.quantity == 0 and later.outcome == "failure"
-		and later.quantity == 0 and profile.material_count("slag") == 20,
-		"A04 first and later misses consume material and yield no product or slag")
-	reset_fixture()
-	for fixture in [SPLIT, ["earth_core","magic_shard"], ["ember_core","magic_shard"]]:
-		for miss in 3:
-			brew(fixture, 0.99)
-	check(profile.workshop.pity == [3,3,3], "A05 three independent loss tiers")
-	check(brew(["slag","slag"]).outcome == "general", "A06 two slag make exactly one usable common item")
-	check(brew(SPLIT, 0.0, 0, "", "blueprint").ok and not service.preview(SPLIT, "blueprint").valid, "A06 one permanent blueprint per pair")
-	check(profile.workshop.pity == [3,3,3], "A06 deterministic modes preserve all counters")
-	var slag := profile.material_count("slag")
-	var guarantee := brew(SPLIT, 0.99, 750, "rush")
-	check(guarantee.ability_id == "split" and profile.workshop.pity == [0,3,3] and profile.material_count("slag") == slag, "A05 guarantee overrides all processing, clears only its tier")
-	var mid := brew(["earth_core","magic_shard"], 0.99, 1450)
-	var high := brew(["ember_core","magic_shard"], 0.99)
-	check(mid.mode == "guaranteed" and high.mode == "guaranteed" and mid.grade == "common"
-		and high.grade == "common" and profile.workshop.pity == [0,0,0], "A05 medium and high guarantees resolve independently")
-	reset_fixture()
-	for window in [[599,"normal"],[600,"steady"],[899,"steady"],[900,"normal"],[1149,"normal"],[1150,"quench1"],[1349,"quench1"],[1350,"quench2"],[1449,"quench2"],[1450,"over"]]:
-		check(service.preview(SPLIT,"battle",window[0]).mode == window[1], "A08 window at %d ms" % window[0])
-	slag = profile.material_count("slag")
-	check(brew(SPLIT, 0.1, 600).ok and profile.material_count("slag") == slag, "A07 first steady attempt is free")
-	check(brew(SPLIT, 0.1, 899).ok and profile.material_count("slag") == slag - 1, "A07 next steady attempt consumes one slag")
-	profile.material_inventory.slag = 0
-	check(service.preview(SPLIT,"battle",750).mode == "normal", "A07 insufficient processing fee falls back to ordinary")
-	var sealed_item := brew(SPLIT, 0.1, 1500, "rush")
-	check(sealed_item.ability_id == "split~flawed~rush" and sealed_item.spent.size() == 2 and profile.workshop.pity == [0,0,0], "A09 sealing takes both and produces one stamped item")
-	var over := brew(SPLIT, 0.1, 1450)
-	check(over.outcome == "failure" and over.quantity == 0 and over.spent == {"fire_powder":1}
-		and profile.workshop.residue.is_empty() and profile.workshop.pity == [0,0,0],
-		"A09 deliberate overpressure yields nothing and grants no progress")
-	reset_fixture()
-	var sequence := int(profile.workshop.next_sequence)
-	var loss := brew(SPLIT, 0.99)
-	var stock := profile.material_inventory.duplicate()
-	var retry := service.commit_brew(["earth_core","fire_powder"], "battle", 0, "", sequence)
-	check(loss == retry and stock == profile.material_inventory and loss.quantity == 0, "A11 receipt survives reordered duplicate submission")
-	check(profile.commit_entry_ability("initial", "greyford_01", "trial1"), "A10 bind wall residue using the free ability")
-	var manager := RunManager.new()
-	manager.setup(profile)
-	manager.start_run("trial1")
-	manager.collect_material("earth_core", 1)
-	check(manager.settle_run_materials("return") and profile.workshop.residue.get("state") == "ready", "A10 actual returned loot makes residue ready")
-	check(brew(SPLIT).ability_id == "split~aftershock" and profile.workshop.residue.is_empty(), "A10 matching natural success consumes residue exactly once")
-	check(brew(SPLIT).ability_id == "split", "A10 subsequent ordinary item does not inherit residue")
-	reset_fixture()
-	brew(SPLIT, 0.99)
-	profile.commit_entry_ability("initial", "greyford_01", "miss")
-	profile.commit_run_materials("miss", {"wind_crystal":1})
-	check(profile.workshop.residue.is_empty(), "A10 unrelated loot cannot satisfy residue")
-	check(brew(["poison_sac","wind_crystal"]).ability_id == "spark", "Undiscovered corrosion craft falls back to spark")
-	brew(["earth_core","magic_shard"], 0.0, 0, "", "blueprint")
-	check(not service.preview(["poison_sac","wind_crystal"]).known
-		and brew(["poison_sac","wind_crystal"],0.99).outcome == "failure", "Corrosion unlock grants its own first attempt")
-	reset_fixture()
-	for fixture in [[0.0,"common","small_success"], [0.75,"fine","success"], [0.95,"superior","great_success"]]:
-		var result := service.commit_brew(SPLIT, "battle", 0, "", profile.workshop.next_sequence,
-			{"success_roll":0.0, "grade_roll":fixture[0]})
-		check(result.outcome == fixture[2] and result.quantity == 1
-			and ITEMS.item(result.ability_id).grade == fixture[1]
-			and profile.ability_count(result.ability_id) == 1, "Separate inventory for " + fixture[1])
-	profile.load_profile()
-	var before_replay := profile.snapshot()
-	var replay_grade := service.commit_brew(SPLIT, "battle", 0, "", profile.workshop.next_sequence - 1,
-		{"success_roll":0.99, "grade_roll":0.0})
-	check(replay_grade.grade == "superior" and profile.snapshot() == before_replay,
-		"Reloaded receipt replays the same graded item only once")
-	reset_fixture()
-	check(service.exchange_slag().ok and profile.material_count("fire_powder") == 18
-		and profile.material_count("slag") == 21, "Exchange consumes two fire powder and adds one slag")
-	profile.load_profile()
-	check(profile.material_count("fire_powder") == 18 and profile.material_count("slag") == 21,
-		"Exchange persists")
-	profile.material_inventory.fire_powder = 1
-	check(not service.exchange_slag().ok and profile.material_count("fire_powder") == 1
-		and profile.material_count("slag") == 21, "Insufficient fire powder cannot be exchanged")
+	_test_modifiers()
+	_test_bottle_migration()
 	print("WORKSHOP_RULES checks=%d failures=%d" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -200,3 +85,69 @@ func _test_reversal_migration() -> void:
 	profile.load_profile()
 	check(profile.ability_count("reversal") == 3 and not old_data.has_section_key("ability_inventory", "collision")
 		and old_data.get_value("workshop", "state").tracked == "recipe_reversal", "Migrated save reloads idempotently")
+
+func _test_modifiers() -> void:
+	reset_fixture()
+	var seen := {}
+	var initial := SHOP.potion_stock(profile)
+	check(initial == {"shape":1,"mechanism":1,"trigger":1},"New profile receives each potion")
+	for base: String in CAT.ids():
+		if CAT.base_id(base) != base:
+			continue
+		var formula := SHOP.recipe(base)
+		check(SHOP.match_materials(formula.main,formula.aux) == base and SHOP.match_materials(formula.aux,formula.main) == base,base+" both orders")
+		for kind: String in [""] + SHOP.POTIONS.keys():
+			var options := SHOP.candidates(base,kind)
+			check(options.size() == (1 if kind == "" else 3),base+" possible outcomes")
+			for id: String in options:
+				check(not seen.has(id) and SHOP.recipe(id).potion == kind and CAT.base_id(id) == base, id+" unique")
+				seen[id] = true
+			profile.material_inventory[formula.main] = 60
+			profile.material_inventory[formula.aux] = 60
+			profile.save.set_value("quality_skills","potions",{"shape":60,"mechanism":60,"trigger":60})
+			profile.workshop.seed = 1729
+			var preview := SHOP.preview(profile,base,kind)
+			check(preview.ready and preview.max_batch == 60 and preview.options == options,base+" preview")
+			var result := SHOP.brew_batch(profile,base,preview.stock,preview.sequence,60,SHOP.Buff.NONE,kind)
+			check(result.ok and result.learned and result.outputs.size() == options.size(),base+" outputs")
+			if not result.ok: continue
+			for id: String in options:
+				check(result.outputs.get(id,0) > 0 and profile.has_crafted_skill(id) and profile.can_pack_skills([id]),id+" available at gate")
+			var supply := SHOP.potion_stock(profile)
+			if kind == "":
+				check(supply.shape + supply.mechanism + supply.trigger == 180 + result.successes,base+" free potion")
+			else:
+				check(supply[kind] == 60-result.successes and result.after == result.before,base+" only successes consume potion")
+			var state := profile.snapshot()
+			check(SHOP.brew_batch(profile,base,preview.stock,preview.sequence,60,SHOP.Buff.NONE,kind) == result and profile.snapshot() == state,base+" idempotent")
+	check(seen.size()==200,"Twenty formulas produce all two hundred skills")
+	reset_fixture()
+	var rejected := profile.snapshot()
+	check(not SHOP.brew(profile,"sk_fireball_v1",0,1).ok and not SHOP.brew(profile,"sk_fireball",0,1,"bad").ok,"No targeted or forged brew")
+	check(not SHOP.brew_batch(profile,"sk_fireball",0,1,2,0,"trigger").ok and profile.snapshot() == rejected,"Reserve enough potions before batch")
+	profile.save.set_value("quality_skills","pity",{"sk_fireball":3})
+	var twins := SHOP.brew_batch(profile,"sk_fireball",0,1,1,SHOP.Buff.TWINS,"trigger")
+	check(twins.produced == 2 and twins.outputs.size() == 1 and SHOP.potion_stock(profile).trigger == 0,"Twins duplicate the rolled product")
+	check(not SHOP.preview(profile,"sk_fireball","trigger").ready and SHOP.preview(profile,"sk_fireball").ready,"Exhausted potion does not block base")
+	profile.load_profile()
+	check(SHOP.potion_stock(profile).trigger == 0 and profile.reserve_quality_skills([twins.skill]),"Stock and potion charges survive reload")
+
+func _test_bottle_migration() -> void:
+	var old_levels := ConfigFile.new()
+	old_levels.set_value("quality_skills","levels",{"sk_thunder_salt":5,"sk_cinder_moths":9})
+	profile.setup(old_levels)
+	profile.load_profile()
+	check(profile.quality_skill_stock().get("sk_fireball") == 10, "Old ranks are capped per bottle before merging")
+	var legacy := ConfigFile.new()
+	legacy.set_value("quality_skills","version",ProfileStore.QUALITY_SAVE_VERSION)
+	legacy.set_value("quality_skills","stock",{"sk_thunder_salt":4,"sk_fire_oil":2,"sk_soul_needle":1})
+	legacy.set_value("quality_skills","crafted",{"sk_thunder_salt":true})
+	legacy.set_value("quality_skills","loadout",["sk_fire_oil","sk_thunder_salt"])
+	legacy.set_value("star_workshop","state",{"personal":{"sk_thunder_salt":3},"samples":{"sk_fire_oil":1}})
+	legacy.set_value("trial","starter","sk_fire_oil")
+	profile.setup(legacy)
+	profile.load_profile()
+	check(profile.quality_loadout() == ["sk_firewall","sk_fireball"] and profile.quality_skill_stock() == {"sk_fireball":4,"sk_firewall":2,"sk_soul_needle":1},"Old stock and order survive reload")
+	check(profile.has_crafted_skill("sk_fireball") and legacy.get_value("trial","starter") == "sk_firewall","Discovery and starter survive reload")
+	var ledger := SHOP.STAR_WORKSHOP.state(profile)
+	check(ledger.personal == {"sk_fireball":3} and ledger.samples == {"sk_firewall":1},"Talent provenance follows each bottle")

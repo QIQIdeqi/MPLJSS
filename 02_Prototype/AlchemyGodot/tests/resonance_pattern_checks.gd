@@ -87,7 +87,7 @@ func check_boss() -> void:
 			verify(pos == boss.body.position and float(boss.get("freeze_left",0)) == 0.0, key+" boss immune")
 			verify(player == stage.player.position, key+" no forced movement")
 			verify(battle.window_left == 0.0 and battle.beat == 1, key+" fast-forward closes exactly one window")
-			verify(not boss.has("family_fire_mark"), key+" no incidental family mark")
+			verify(not boss.has("family_burn_left"), key+" no incidental family burn")
 
 func check_relay() -> void:
 	layout("star_32", [Vector2(100,0),Vector2(120,0),Vector2(140,0)])
@@ -185,7 +185,7 @@ func check_joint() -> void:
 	battle.advance(0.35,true)
 	near(taken(),d*0.62*(2.0+2.0/3.0),"strong finisher at 4.75")
 	near(stage.enemies[0].freeze_left,0.0,"finisher does not lock again")
-	var ids := ["sk_renewal_flask","sk_cinder_moths","sk_copper_stamp","sk_sandcrystal_die","sk_quartz_reed"]
+	var ids := ["sk_renewal_flask","sk_fireball","sk_fire_hammer_v1","sk_rolling_stone","sk_quartz_reed"]
 	layout("star_221",[Vector2(124,0),Vector2(180,0),Vector2(221,0)],ids)
 	d = fire()
 	battle.advance(0.41,true)
@@ -197,13 +197,13 @@ func check_joint() -> void:
 	battle.advance(0.41,true)
 	near(taken(),d*0.68,"self fallback hits once at range")
 	layout("tide_221",[Vector2(90,0),Vector2(140,76),Vector2(180,118)])
-	var y0: float = stage.enemies[1].body.position.y
+	var side_start: Vector2 = stage.enemies[1].body.position
 	d = fire()
 	battle.advance(0.41,true)
 	near(taken(0),d*0.54,"tidal core hit")
 	near(taken(1),d*0.54,"tidal side swept in once")
 	near(taken(2),0.0,"outside tidal reach")
-	near(y0-stage.enemies[1].body.position.y,64.0,"tidal side moves up to one tile")
+	near(side_start.distance_to(stage.enemies[1].body.position),64.0,"tidal side moves up to one tile")
 
 static func clip_test(a: Vector2, b: Vector2) -> Vector2:
 	return a.move_toward(b,256.0)
@@ -221,10 +221,10 @@ func check_contours() -> void:
 		verify(CONTOUR.gap(c,far,CONTOUR.axis(c,far)) > 64.0, id+" bounded footprint")
 		if form == "line":
 			near(Vector2(c.start).distance_to(c.end),256.0,id+" clipped by wall")
-	verify(forms == {"point":11,"area":8,"line":6,"sweep":6,"chain":2,"self":7,"path":4},"all 44 single hosts")
-	var stamp := CONTOUR.create("sk_copper_stamp", Vector2.ZERO, Vector2(96,0), Vector2.INF, Vector2.ZERO, clip_test, 0)
-	near(CONTOUR.gap(stamp,Vector2(158,62),stamp.start),0.0,"stamp retains square corners")
-	var whip := CONTOUR.create("sk_wash_bottle", Vector2.ZERO, Vector2(96,0), Vector2.INF, Vector2.ZERO, clip_test, 0)
-	near(whip.angle, PI/3.0,"whip sector angle")
-	near(whip.radius,192.0,"whip sector length")
-	verify(CONTOUR.gap(whip,Vector2(0,85),Vector2.ZERO)>40.0,"whip excludes side targets")
+	verify(forms == {"point":59,"area":41,"line":30,"sweep":20,"chain":10,"self":30,"path":10},"all 200 single hosts")
+	var stamp := CONTOUR.create("sk_fire_hammer_v1", Vector2.ZERO, Vector2(96,0), Vector2.INF, Vector2.ZERO, clip_test, 0)
+	near(CONTOUR.gap(stamp,Vector2(128,42),CONTOUR.axis(stamp,Vector2(128,42))),0.0,"stamp retains square corners")
+	var wave := CONTOUR.create("sk_wave", Vector2.ZERO, Vector2(96,0), Vector2.INF, Vector2.ZERO, clip_test, 0)
+	near(wave.angle, deg_to_rad(64.0),"wave sector angle")
+	near(wave.radius,320.0,"wave sector length")
+	verify(CONTOUR.gap(wave,Vector2(0,85),Vector2.ZERO)>40.0,"wave excludes side targets")

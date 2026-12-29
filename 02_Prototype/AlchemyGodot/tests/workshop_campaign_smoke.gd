@@ -2,7 +2,7 @@ extends SceneTree
 ## Test the production trial, archived save format, combat handoff and return settlement.
 const MENU := "res://scenes/menu.tscn"
 const FORGE := preload("res://scripts/alchemy/quality_workshop.gd")
-const SALT := "sk_thunder_salt"
+const TEACH := "sk_fireball"
 const PAIR := ["fire_powder","dew"]
 var checks := 0
 var failures := 0
@@ -39,16 +39,16 @@ func _check_archive() -> void:
 	var old := ProfileStore.new()
 	old.setup(cfg, path + ".absent/progress.cfg")
 	var before := old.snapshot()
-	var preview := FORGE.preview(old, SALT)
-	var failed := FORGE.brew(old, SALT, preview.stock, preview.sequence)
+	var preview := FORGE.preview(old, TEACH)
+	var failed := FORGE.brew(old, TEACH, preview.stock, preview.sequence)
 	_check(not failed.ok and old.snapshot() == before, "write failure restores old inventory and skill discovery")
 	var readback := ConfigFile.new()
 	_check(ProfileStore.load_save(readback, path) == OK, "original save still loads")
 	var restored := ProfileStore.new()
 	restored.setup(readback, path)
-	_check(old.workshop.seed == restored.workshop.seed and FORGE.preview(restored, SALT).sequence == preview.sequence,
+	_check(old.workshop.seed == restored.workshop.seed and FORGE.preview(restored, TEACH).sequence == preview.sequence,
 		"old save retains its seed and pending sequence")
-	_check(restored.material_count("fire_powder") == 5 and restored.ability_count("split") == 2 and not restored.has_crafted_skill(SALT),
+	_check(restored.material_count("fire_powder") == 5 and restored.ability_count("split") == 2 and not restored.has_crafted_skill(TEACH),
 		"old material and item stocks remain intact without unlocking a codex entry")
 
 func _run() -> void:
@@ -70,7 +70,7 @@ func _run() -> void:
 	for id in PAIR:
 		original[id] = village.profile_store.material_count(id)
 		ui.material_rows[id].button.pressed.emit()
-	if not _check(ui.selected_skill == SALT and ui.forecast.ready and ui.forecast.rate == 100, "trial stocks allow its teaching recipe"):
+	if not _check(ui.selected_skill == TEACH and ui.forecast.ready and ui.forecast.rate == 100, "trial stocks allow its teaching recipe"):
 		await _finish()
 		return
 	ui.get_node("%Brew").pressed.emit()
@@ -79,7 +79,7 @@ func _run() -> void:
 	ui._process(2.4)
 	ui._process(1.8)
 	ui._return_to_recipe()
-	_check(ui.receipt.learned and village.profile_store.has_crafted_skill(SALT), "actual furnace grants a skill and a codex entry")
+	_check(ui.receipt.learned and village.profile_store.has_crafted_skill(TEACH), "actual furnace grants a skill and a codex entry")
 	_check(village.profile_store.ability_inventory == stocks, "no old item was produced")
 	for id in PAIR:
 		_check(village.profile_store.material_count(id) == int(original[id]) - 1, "first brew debits " + id)
@@ -89,14 +89,14 @@ func _run() -> void:
 	prep.level_buttons[&"greyford_01"].pressed.emit()
 	prep.confirm_button.pressed.emit()
 	var page = prep.skill_page
-	if not _check(page.is_visible_in_tree() and page.cards.has(SALT), "newly learned skill available for preparation"):
+	if not _check(page.is_visible_in_tree() and page.cards.has(TEACH), "newly learned skill available for preparation"):
 		await _finish()
 		return
-	page.cards[SALT].pressed.emit()
-	_check(page.draft == ["sk_soul_needle", SALT] and village.profile_store.quality_loadout() == ["sk_soul_needle"], "one click appends salt without saving the draft")
+	page.cards[TEACH].pressed.emit()
+	_check(page.draft == ["sk_soul_needle", TEACH] and village.profile_store.quality_loadout() == ["sk_soul_needle"], "one click appends fireball without saving the draft")
 	prep.confirm_button.pressed.emit()
 	var field = current_scene
-	if not _check(field != village and field.combat and field.quality_battle.active == ["sk_soul_needle", SALT], "village selection begins combat with both skills in order"):
+	if not _check(field != village and field.combat and field.quality_battle.active == ["sk_soul_needle", TEACH], "village selection begins combat with both skills in order"):
 		await _finish()
 		return
 	field.set_physics_process(false)
@@ -111,7 +111,7 @@ func _run() -> void:
 	field.player.position = field.portal_position
 	field.enter_boss()
 	var boss = current_scene
-	if not _check(field != boss and boss.stage_is_boss and boss.run_manager.run_id == run_id and boss.quality_battle.active.has(SALT),
+	if not _check(field != boss and boss.stage_is_boss and boss.run_manager.run_id == run_id and boss.quality_battle.active.has(TEACH),
 			"boss handoff carries the same skill loadout and run"):
 		await _finish()
 		return
@@ -120,7 +120,7 @@ func _run() -> void:
 	if not _check(returned != boss and not returned.combat and returned.save_path == trial_path, "return reaches original trial village"):
 		await _finish()
 		return
-	_check(returned.profile_store.has_crafted_skill(SALT) and returned.profile_store.quality_loadout().is_empty() and returned.profile_store.quality_skill_stock().is_empty(), "retreat consumes equipped copies, the discovered recipe survives")
+	_check(returned.profile_store.has_crafted_skill(TEACH) and returned.profile_store.quality_loadout().is_empty() and returned.profile_store.quality_skill_stock().is_empty(), "retreat consumes equipped copies, the discovered recipe survives")
 	for id in PAIR:
 		_check(returned.profile_store.material_count(id) == original[id], "picked materials settled exactly once " + id)
 	_check(returned.profile_store.ability_inventory == stocks, "no retired consumables awarded by the furnace or return")

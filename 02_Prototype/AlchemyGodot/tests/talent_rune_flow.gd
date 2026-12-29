@@ -97,7 +97,7 @@ func _run() -> void:
 	check(ordinary.runes.hosts==["sk_soul_needle"] and not ordinary.runes.slots.has("magic_bolt"),"legacy c9 cannot add bolt slots to a supplied roster")
 	var clock_field := ClockField.new()
 	var clocks := BATTLE.new()
-	clocks.setup(clock_field,["sk_thunder_salt","sk_soul_needle"])
+	clocks.setup(clock_field,["sk_blast_flask","sk_soul_needle"])
 	clocks.configure_talents({"c7":2},"clocks")
 	for skill in clocks.active:
 		var timer := SkillRuntime.new()
@@ -120,7 +120,7 @@ func _run() -> void:
 	quit(1 if errors else 0)
 
 func _fifth_skill_opening() -> void:
-	var crew := ["sk_thunder_salt","sk_cinder_moths","sk_soul_needle","sk_spirit_gel","sk_mist_flask"]
+	var crew := ["sk_blast_flask","sk_fireball","sk_soul_needle","sk_soul_orb","sk_mist_flask"]
 	var battle := BATTLE.new()
 	battle.setup(null,crew)
 	var legacy := battle.snapshot()
@@ -136,7 +136,7 @@ func _fifth_skill_opening() -> void:
 	check(not runes.has_pending() and runes.rank(crew[4],"follow")==1,"level two preserves the fifth skill and cannot duplicate the opening reward")
 
 func _three_socket_inventory() -> void:
-	var host := "sk_thunder_salt"
+	var host := "sk_blast_flask"
 	var other := "sk_soul_needle"
 	var battle := BATTLE.new()
 	battle.setup(null, [host,other])
@@ -174,12 +174,12 @@ func _three_socket_inventory() -> void:
 	root.add_child(panel)
 	panel.open_for(again.runes)
 	panel._switch("build")
-	check(panel.column.find_child("RuneSlot_sk_thunder_salt_4",true,false)==null, "no hidden fourth socket on build panel")
-	var from := panel.column.find_child("RuneSlot_sk_thunder_salt_3",true,false) as Button
+	check(panel.column.find_child("RuneSlot_sk_blast_flask_4",true,false)==null, "no hidden fourth socket on build panel")
+	var from := panel.column.find_child("RuneSlot_sk_blast_flask_3",true,false) as Button
 	check(is_instance_valid(from) and not from.disabled, "equipped third rune has a real selection target")
 	if is_instance_valid(from):
 		from.pressed.emit()
-		var to := panel.column.find_child("RuneSlot_sk_thunder_salt_1",true,false) as Button
+		var to := panel.column.find_child("RuneSlot_sk_blast_flask_1",true,false) as Button
 		var illegal := panel.column.find_child("RuneSlot_"+other+"_1",true,false) as Button
 		check(not panel.column.has_node("RuneSlot_magic_bolt_1"),"no bolt destination with supplied skills")
 		check(is_instance_valid(to) and not to.disabled and is_instance_valid(illegal) and illegal.disabled,"build panel offers only compatible destinations")
@@ -189,7 +189,7 @@ func _three_socket_inventory() -> void:
 	panel.free()
 
 func _five_socket_migration() -> void:
-	var host := "sk_thunder_salt"
+	var host := "sk_blast_flask"
 	var battle := BATTLE.new()
 	battle.setup(null,[host])
 	battle.configure_talents({"c9":1},"legacy")
@@ -224,7 +224,7 @@ func _five_socket_migration() -> void:
 	check(kit.relocate("8",host,2) and kit.rank(host,"crit_damage")==2,"a recovered bolt rune keeps its rank when reassigned")
 
 func _numeric_rewards() -> void:
-	var loadout := ["sk_frost_powder", "sk_renewal_flask", "sk_thunder_salt", "sk_wind_flask", "sk_dual_chamber_needle"]
+	var loadout := ["sk_mist_flask", "sk_renewal_flask", "sk_blast_flask", "sk_mica_armor_v6", "sk_quartz_reed"]
 	var battle := BATTLE.new()
 	battle.setup(null, loadout)
 	battle.sync_level(4, "numeric")
@@ -234,7 +234,7 @@ func _numeric_rewards() -> void:
 	runes.random.seed = 53829
 	var seen := {}
 	check(runes.GENERAL.size() == 10 and runes.SPECIAL.size() == 31, "includes kill chain, quick appears once")
-	check(runes.targets("damage_up").all(func(a): return a.host not in ["sk_frost_powder","sk_renewal_flask","sk_wind_flask"]), "no attack bonuses for zero-damage hosts")
+	check(runes.targets("damage_up").all(func(a): return a.host not in ["sk_mist_flask","sk_renewal_flask"]), "no attack bonuses for zero-damage hosts")
 	for i in 160:
 		battle.sync_level(i+5, "numeric")
 		var key: String = runes.queue[0].id

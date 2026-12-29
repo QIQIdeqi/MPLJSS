@@ -130,7 +130,7 @@ func run() -> void:
 	check(is_equal_approx(field.hp, 37.0), "failed write does not heal or trigger a level-up")
 	field.profile_store.save_path = save_path
 	events.tick_charge(1.5, false)
-	check(locked.has("cost") and field.quick_alchemy.receipt.get("cost") == locked.cost and field.level == 2 and field.skill_points == 0
+	check(locked.has("cost") and field.quick_alchemy.receipt.get("cost") == locked.cost and field.level == 2
 		and field.quality_battle.runes.pending_count()==1, "retry commits the same draw with one level reward")
 	if field.quick_alchemy.receipt.is_empty():
 		field.free()
@@ -154,7 +154,7 @@ func run() -> void:
 	village.on_entry_confirmed(&"greyford_01", [])
 	field = current_scene
 	check(field != village and field.run_manager.run_id == id and field.level == 2, "village reload resumes the saved run once")
-	check(field.quick_alchemy.reveal_left == 0.0 and not field.skill_alchemy_open() and field.skill_points == 0
+	check(field.quick_alchemy.reveal_left == 0.0 and not field.skill_alchemy_open()
 		and field.quality_battle.runes.pending_count()==1, "reentry restores exactly one rune selection")
 	check(field.hp == field.MAX_HP, "reentry restores saved health without replaying healing")
 	check(field.route_flow_enabled and checkpoint.has("waves") and is_equal_approx(field.encounter.flow.phase, checkpoint.waves.phase),
@@ -162,7 +162,7 @@ func run() -> void:
 	check(field.save.get_value(QUICK.SECTION, "misses", -1) == 0, "jackpot resets cross-run pity")
 	field.free()
 	field = make_field(1001)
-	check(field.level == 2 and field.skill_points == 0 and field.upgrades_chosen == 0
+	check(field.level == 2 and field.upgrades_chosen == 0
 		and field.quality_battle.runes.pending_count()==1, "repeated restore cannot duplicate the rune selection")
 	field.run_manager.collect_material("poison_sac", 1)
 	check(field.settle_run() and field.settle_run(), "normal exit is idempotent")
@@ -218,12 +218,12 @@ func test_cross_run_pity() -> void:
 		if index == 5:
 			field.stage_active = true
 			field._physics_process(0.01)
-			check(field.level == 2 and field.xp == 1 and field.skill_points == 0 and not field.skill_alchemy_open()
+			check(field.level == 2 and field.xp == 1 and not field.skill_alchemy_open()
 				and field.quality_battle.runes.pending_count()==1, "experience crosses one level and queues one rune")
 
 		if reward == "rune":
 			var instance_id: String = field.run_manager.run_id+":"+QUICK.POINT_ID
-			check(field.level==1 and field.skill_points==0 and field.quality_battle.runes.pending_count()==1
+			check(field.level==1 and field.quality_battle.runes.pending_count()==1
 				and field.quality_battle.runes.queue[0].id==instance_id, "furnace awards one unique selection without a level")
 			var copy := make_field(1002,QUICK.resume_state(quick.receipt))
 			check(copy.level==1 and copy.quality_battle.runes.pending_count()==1 and copy._level_alchemy_pending,
@@ -235,7 +235,7 @@ func test_cross_run_pity() -> void:
 	check(readback.load(save_path) == OK and readback.get_value(QUICK.SECTION, "misses", -1) == 0,
 		"eighth actual transaction clears pity")
 
-func test_legacy_skill_reward(maxed: bool) -> void:
+func test_legacy_skill_reward(paid: bool) -> void:
 	var fresh := make_field(1002)
 	var legacy: Dictionary = fresh.capture_run()
 	fresh.free()
@@ -243,36 +243,21 @@ func test_legacy_skill_reward(maxed: bool) -> void:
 	legacy.erase("gathering")
 	legacy.erase("outdoor_flow")
 	legacy.resume_position = Vector2(1344,1344)
-	legacy.skills = []
+	legacy.skills = [{"id":"sk_fire_oil","level":5,"cooldown":0.0}]
+	legacy.skill_points = int(paid)
+	legacy.skill_draft = [{"skill_id":"sk_copper_stamp"}] if paid else []
 	var field := make_field(1002,legacy)
 	var quick: QUICK = field.quick_alchemy
-	check(field.quality_battle==null,"old checkpoint retains skill reinforcement rules")
+	var inv = field.quality_battle.runes
+	check(field.quality_battle.active == ["sk_firewall"],"unversioned checkpoint uses the replacement formula")
+	check(inv.pending_count() == (2 if paid else 0), "only unused points and unfinished drafts are compensated")
 	check(not field.route_flow_enabled and not field.route_sites_enabled, "old checkpoint keeps old pacing and event positions")
 	field.save.set_value(QUICK.SECTION, "misses", QUICK.PITY_LIMIT)
 	field.run_manager.collect_material("dew", 2)
-	var skill_id := StringName(UpgradeManager.SKILLS.ROWS[0].id)
-	field.alchemy_system.skills.add_skill(skill_id)
-	var runtime: SkillRuntime = field.alchemy_system.skills.runtime_for(skill_id)
-	var other := StringName(UpgradeManager.SKILLS.ROWS[1].id)
-	field.alchemy_system.skills.add_skill(other)
-	# Restoring an empty legacy list can also supply the starter spell.
-	# This case requires exactly one valid upgrade target.
-	for candidate: SkillRuntime in field.alchemy_system.skills.runtimes:
-		if candidate.skill_id != skill_id:
-			candidate.level = UpgradeManager.MAX_SKILL_LEVEL
-	if not lock_reward(field,3,"skill","legacy_quick"):
-		field.free()
-		return
-	if maxed:
-		runtime.level = UpgradeManager.MAX_SKILL_LEVEL
-		check(quick.settle() and quick.receipt.reward == "level" and field.level == 2
-			and runtime.level == UpgradeManager.MAX_SKILL_LEVEL, "old skill jackpot falls back to a level when all skills are maxed")
-		quick.tick(QUICK.REVEAL_SECONDS + 0.01)
-		check(not field.skill_alchemy_open() and field.skill_points == 1
-			and is_equal_approx(quick.receipt.state.level_alchemy_remaining, 1.0),
-			"old fallback grants a skill point with the one-second delay")
-	else:
-		check(quick.settle() and quick.settle() and quick.receipt.skill_id==skill_id and runtime.level==2
-			and field.alchemy_system.skills.runtime_for(other).level==UpgradeManager.MAX_SKILL_LEVEL,
-			"old jackpot upgrades the eligible skill exactly once")
+	if lock_reward(field,3,"rune","legacy_quick"):
+		check(quick.settle() and quick.settle() and quick.receipt.reward == "rune"
+				and inv.pending_count() == (3 if paid else 1), "legacy reward grants exactly one additional rune")
+		var resumed := make_field(1002,field.capture_run())
+		check(resumed.quality_battle.runes.pending_count() == inv.pending_count(), "resuming cannot compensate twice")
+		resumed.free()
 	field.free()

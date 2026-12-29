@@ -6,7 +6,7 @@ var materials: Array[String] = []
 var failures := 0
 
 func _init() -> void:
-	var ids := CAT.ids()
+	var ids := CAT.base_ids()
 	var forward := 0
 	var reverse := 0
 	for id: String in ids:
@@ -28,7 +28,7 @@ func _init() -> void:
 		for bad: String in [key, "", "unknown", " ", key+" ", key+":"+key, key+"|"+key, key.to_upper()]:
 			if SHOP.match_materials(key,bad) != "" or SHOP.match_materials(bad,key) != "":
 				invalid += 1
-	if ids.size() != 44 or materials.size() != 16 or wrong or invalid or forward != ids.size() or reverse != ids.size():
+	if ids.size() != 20 or materials.size() != 16 or wrong or invalid or forward != ids.size() or reverse != ids.size():
 		failures += 1
 	print("LOOKUP ",JSON.stringify({"forward":forward, "reverse":reverse, "invalid":invalid, "wrong":wrong, "pairs":materials.size()*materials.size(), "failures":failures}))
 	if OS.get_cmdline_user_args().has("--lookup-benchmark"):
@@ -64,7 +64,7 @@ func _benchmark() -> void:
 func _scan(a: String, b: String) -> String:
 	if a.is_empty() or b.is_empty() or a == b:
 		return ""
-	for id: String in CAT.ids():
+	for id: String in CAT.base_ids():
 		var pair := SHOP.recipe(id)
 		if (pair.main == a and pair.aux == b) or (pair.main == b and pair.aux == a):
 			return id

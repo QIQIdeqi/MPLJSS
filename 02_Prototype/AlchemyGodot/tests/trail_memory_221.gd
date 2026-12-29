@@ -18,7 +18,7 @@ func run():
 	ev.state=ev.State.OFFERED
 	var kit=f.quality_battle
 	kit.prepare_field_sample("sk_mist_flask")
-	kit.prepare_field_sample("sk_fire_oil")
+	kit.prepare_field_sample("sk_firewall")
 	var h:Vector2=f.player.position
 	var drops:=[h+Vector2(22,0),h+Vector2(-25,0),h+Vector2(122,0)]
 	ev.start()
@@ -26,7 +26,7 @@ func run():
 	expect(ev.channel_seconds()==3.0 and ev.interact(),"untreated pickup begins with normal duration")
 	var enemy={"body":f.player}
 	var pair=preload("res://scripts/trial_battle.gd").new(null)
-	for id in ["sk_fire_oil","sk_mist_flask"]: pair.react(f,enemy,id)
+	for id in ["sk_firewall","sk_mist_flask"]: pair.react(f,enemy,id)
 	expect(kit.pair_hits>0 and ev.channel_seconds()==3.0,"reaction never changes an in-flight channel")
 	f.player.ordinary_motion=true
 	ev._tick_interaction(0.1)
@@ -141,7 +141,7 @@ func lesson():
 		var initial:int=town.story_ui_intents.size()
 		town._apply_story_action(action,ctx)
 		expect(town.story_ui_intents.size()==initial+1,"first-time teaching or skip notice remains")
-	town.profile_store.record_crafted_skill("sk_thunder_salt")
+	town.profile_store.record_crafted_skill("sk_fireball")
 	for action in step.after_actions:
 		var initial:int=town.story_ui_intents.size()
 		var receipt:Dictionary=town._apply_story_action(action,ctx)

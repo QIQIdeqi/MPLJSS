@@ -19,7 +19,7 @@ static func create(id: String, origin: Vector2, focus: Vector2, partner: Vector2
 			var row := CATALOG.definition(id, DATA.by_id(id))
 			var size = row.get("radius_units", 1.0)
 			c.radius = U * maxf(1.0, float(size[0]) if size is Array else float(size))
-			c.square = id == "sk_copper_stamp"
+			c.square = CATALOG.number(id) in [32,34]
 		"self":
 			c.start = origin
 			c.end = origin
@@ -42,39 +42,18 @@ static func create(id: String, origin: Vector2, focus: Vector2, partner: Vector2
 	return c
 
 static func _sweep(c: Dictionary, id: String, origin: Vector2, focus: Vector2,
-		dir: Vector2, clip: Callable, stage: int) -> void:
-	match id:
-		"sk_magnesium_ribbon":
-			var path := PackedVector2Array()
-			var start: Vector2 = clip.call(focus, focus - 1.2 * U * dir)
-			path.append(start)
-			# Sample the same alternating S-bend as the base ribbon.
-			var width := (0.49 + 0.08 * stage) * U * (1 if stage == 0 else -1)
-			for i in range(1, 17):
-				var t := i / 16.0
-				var bend := sin(t * TAU) * (0.88 + 0.22 * cos(t * TAU))
-				var p := focus + dir * lerpf(-1.2, 1.2, t) * U + dir.orthogonal() * bend * width
-				var next: Vector2 = clip.call(path[-1], p)
-				path.append(next)
-				if not next.is_equal_approx(p):
-					break
-			c.start = start
-			c.end = path[-1]
-			c.radius = 0.18 * U
-			c.path = path
-		"sk_calcite_anvil", "sk_wraith_whale":
-			var wall := id == "sk_calcite_anvil"
-			c.start = clip.call(focus, focus - dir * U * (0.75 if wall else 0.9))
-			c.end = clip.call(focus, focus + dir * U * (1.0 if wall else 0.9))
-			c.radius = U * (0.75 if wall else 0.45)
-			c.box = true
-		_:
-			var row := CATALOG.definition(id, DATA.by_id(id))
-			var half := float(row.get("half_angle_degrees", 30.0))
-			c.angle = deg_to_rad(64.0 if id == "sk_carbon_paper" else 2.0 * half)
-			c.start = origin
-			c.radius = float(row.get("range_units", 3.0)) * U
-			c.end = clip.call(origin, origin + dir * c.radius)
+		dir: Vector2, clip: Callable, _stage: int) -> void:
+	var row := DATA.by_id(id)
+	c.angle = deg_to_rad(64.0 if CATALOG.base_id(id)=="sk_wave" else 56.0)
+	c.start = origin
+	c.radius = float(row.get("range_units", 3.0)) * U
+	c.end = clip.call(origin, origin + dir * c.radius)
+	if CATALOG.number(id) in [32,33,34]:
+		c.start = clip.call(focus,focus-dir*U*.64)
+		c.end = clip.call(focus,focus+dir*U*.64)
+		c.radius = U
+		c.angle = 0.0
+		c.box = true
 
 static func segment(point: Vector2, a: Vector2, b: Vector2) -> Vector2:
 	return a if a.is_equal_approx(b) else Geometry2D.get_closest_point_to_segment(point, a, b)

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Isolated production hit path. Use --migration-test and optionally --capture-dir=...
 const POP := preload("res://scripts/fx/combat_float_text.gd")
-const SALT := "sk_thunder_salt"
+const FIREBALL := "sk_fireball"
 var stage
 var checks := 0
 var failures := 0
@@ -33,7 +33,7 @@ func matches_popup(label, message: String, tint: Color) -> bool:
 	return label.text == message and ink.is_equal_approx(tint) and face == POP.PIXEL_FONT.face()
 
 func check_player_feedback() -> void:
-	var host := "sk_dew_tonic"
+	var host := "sk_renewal_flask"
 	check(stage.configure_quality_test([host],[{"host":host,"rune":"store","slot":1,"level":1}]),"equip stored healing")
 	stage.hp = stage.max_health()
 	stage.player.dodge = 0.0
@@ -75,7 +75,7 @@ func shot(title: String) -> void:
 	await RenderingServer.frame_post_draw
 	check(root.get_texture().get_image().save_png(path) == OK, "saved " + title)
 
-func equip(bindings := [], host := SALT) -> void:
+func equip(bindings := [], host := FIREBALL) -> void:
 	stage.set_test_dummy_count(3)
 	check(stage.configure_quality_test([host],bindings), "equip test skills")
 	var manager: SkillManager = stage.test_skills()
@@ -88,7 +88,7 @@ func equip(bindings := [], host := SALT) -> void:
 		target.max_hp = 500.0
 		target.hp = 500.0
 
-func skill_hit(target: Dictionary, raw := 10.0, host := SALT) -> float:
+func skill_hit(target: Dictionary, raw := 10.0, host := FIREBALL) -> float:
 	var manager: SkillManager = stage.test_skills()
 	var runtime := manager.runtime_for(host)
 	manager._begin_cast(runtime)
@@ -102,7 +102,6 @@ func run() -> void:
 	stage = current_scene
 	stage.set_physics_process(false)
 	stage.player.set_physics_process(false)
-	stage._panel.hide()
 	stage._build_panel.hide()
 	equip()
 	check(is_equal_approx(stage.critical_chance(),0.1) and is_equal_approx(stage.critical_multiplier(),1.5),"initial stats")
@@ -132,7 +131,7 @@ func run() -> void:
 	check(skill_hit(mid) == 20.0,"multiplier configured")
 	var effects = stage.quality_battle.effects
 	var critical_stream: Dictionary = stage.critical_hits.capture()
-	check(effects.world.pay_hit(mid,0.1,"共鸣",SALT,80.0) == 8.0 and numbers().back().text == "8","reaction uses the fixed budget even at 100% critical chance")
+	check(effects.world.pay_hit(mid,0.1,"共鸣",FIREBALL,80.0) == 8.0 and numbers().back().text == "8","reaction uses the fixed budget even at 100% critical chance")
 	check(critical_stream == stage.critical_hits.capture(),"reactions leave subsequent skill rolls untouched")
 	check(stage.damage_enemy(mid,2.0) == 2.0 and numbers().back().text == "2","scripted receipt is not a new roll")
 	stage.crit_multiplier = 1.0
@@ -144,7 +143,7 @@ func run() -> void:
 	check(stage.strike_enemy(last,0.0) == 0.0 and numbers().size() == previous,"no zero damage labels")
 	stage._show_restored_health(3.5,stage.player.position)
 	check(numbers().back().text == "+3.5","healing keeps its sign and decimal")
-	equip([{"host":SALT,"rune":"reserve_damage","slot":1,"level":1}])
+	equip([{"host":FIREBALL,"rune":"reserve_damage","slot":1,"level":1}])
 	first = stage.enemies[0]
 	check(skill_hit(first) == 20.0 and skill_hit(first) == 25.0,"banked damage does not crit twice")
 	# Aether cannot independently detonate a fire mark on the overkill target.

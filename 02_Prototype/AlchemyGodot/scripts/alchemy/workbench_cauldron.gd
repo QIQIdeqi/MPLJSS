@@ -254,13 +254,17 @@ func _receipt(age: float,d: Dictionary) -> void:
 	var line := "下一炉必成" if d.pity >= 3 else "连续失败  %d / 3" % d.pity
 	if d.learned:
 		title = "首次炼成" if d.first else "炼成成功"
-		line = "%s  × %d" % [SKILLS.title(d.skill),d.produced]
+		var names := PackedStringArray()
+		for id: String in d.outputs:
+			names.append("%s ×%d" % [SKILLS.title(id),d.outputs[id]])
+		line = "　".join(names)
 	label(title,Vector2(720,53),32,Color(CREAM if d.learned else Color("#efbba4"),opacity))
-	label(line,Vector2(720,563),30,Color(CREAM,opacity))
+	label(line,Vector2(720,563),23 if line.length() > 13 else 30,Color(CREAM,opacity))
 	for side in [-1,1]:
 		diamond(Vector2(720+side*98,55),4,Color(GOLD,opacity))
 		draw_line(Vector2(720+side*109,55),Vector2(720+side*236,55),Color(GOLD,0.4*opacity))
-		diamond(Vector2(720+side*168,565),4,Color(GOLD,opacity))
+		if line.length() <= 10:
+			diamond(Vector2(720+side*168,565),4,Color(GOLD,opacity))
 	var summary := "成功 %d 炉　　失败 %d 炉" % [d.successes,d.failures]
 	if d.extra:
 		summary += "　　额外 +%d 份" % d.extra
@@ -274,18 +278,25 @@ func _receipt(age: float,d: Dictionary) -> void:
 		rows.append("保底返还辅料 %d 份" % d.refunded)
 	if d.buff == 3 and d.failures:
 		rows.append("护料保留主料 %d 份" % d.failures)
+	if d.potion != "":
+		rows.append("%s × %d" % [FORGE.POTIONS[d.potion],d.successes])
 	if d.learned:
-		rows.append("库存 %d → %d" % [d.before,d.after])
+		if d.potion == "":
+			rows.append("库存 %d → %d" % [d.before,d.after])
 		if d.pity == 3:
 			rows.append("下一炉必成")
 	elif d.pity < 3:
 		rows.append("连续失败 3 次后必成")
 	label("　·　".join(rows),Vector2(720,643),18,Color(SOFT,opacity))
-	var note: String = ui.rack_note
+	var bonuses := PackedStringArray()
+	for kind: String in d.gained:
+		bonuses.append("获得%s ×%d" % [FORGE.POTIONS[kind],d.gained[kind]])
 	if d.talent_note != "":
-		note = d.talent_note + ("　·　"+note if not note.is_empty() else "")
-	if not note.is_empty():
-		label(note,Vector2(720,672),17,Color("a8f4d5") if not ui.rack_note.is_empty() else Color(GOLD,opacity))
+		bonuses.append(d.talent_note)
+	if not ui.rack_note.is_empty():
+		bonuses.append(ui.rack_note)
+	if not bonuses.is_empty():
+		label("　".join(bonuses),Vector2(720,672),17,Color("a8f4d5") if not ui.rack_note.is_empty() else Color(GOLD,opacity))
 	if ui.stage == "receipt":
 		draw_button(ui.get_node("%Return"))
 		if ui.packing and not reduced:

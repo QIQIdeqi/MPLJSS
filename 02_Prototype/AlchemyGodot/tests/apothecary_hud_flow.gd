@@ -3,7 +3,7 @@ extends SceneTree
 const BATTLE := preload("res://scripts/run/quality_battle.gd")
 const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
 const SOCKETS := preload("res://scripts/skills/quality_rune_catalog.gd").SOCKET_COUNT
-const STOCK := ["sk_thunder_salt", "sk_mist_flask", "sk_frost_powder", "sk_soul_needle", "sk_copper_stamp"]
+const STOCK := ["sk_fireball", "sk_mist_flask", "sk_ground_spike", "sk_soul_needle", "sk_fire_hammer"]
 const LOADOUT := [
 	["quick","burst","split"],
 	["follow","gather","zone_time"],
@@ -47,7 +47,7 @@ func run() -> void:
 	tick()
 	meter = hud.quality_meter
 	rack = meter.rack
-	check(rack.is_visible_in_tree() and not hud.get_node("Bottom").visible, "formal rack replaces the legacy tray")
+	check(rack.is_visible_in_tree() and not hud.has_node("Bottom"), "formal rack replaces the legacy tray")
 	check(SOCKETS==3 and rack._rune_hits.size()==STOCK.size()*SOCKETS, "three hit areas for each of five skills")
 	await partial_loadouts()
 	for level in range(1,5):
@@ -309,8 +309,8 @@ func inspect_hover() -> void:
 			runtime.tick(STEP)
 		tick()
 		if frame == 15:
-			check(rack.hovered_slot == 0 and rack.hovered_rune == -1 and rack.tip_title.text.contains("闪电瓶") and rack.tip_body.text.contains(CATALOG.TUNING[STOCK[0]].description), "real mouse hover shows skill data")
-			await still("02-悬停闪电瓶")
+			check(rack.hovered_slot == 0 and rack.hovered_rune == -1 and rack.tip_title.text.contains("火球") and rack.tip_body.text.contains(CATALOG.TUNING[STOCK[0]].description), "real mouse hover shows skill data")
+			await still("02-悬停火球")
 		if frame == 40:
 			check(rack.hovered_rune == 0 and rack.tip_title.text.contains("速炼") and rack.tip_body.text.contains("20%") and rack.tip_body.text.contains("3 / 3"), "real mouse hover shows bound rune tier and host sockets")
 			await still("03-悬停速炼")

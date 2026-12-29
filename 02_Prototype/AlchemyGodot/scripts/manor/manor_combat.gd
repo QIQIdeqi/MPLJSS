@@ -480,8 +480,6 @@ func _cast(mob: HAND, move: String, goal: Vector2, decoy: bool) -> void:
 func _move(m: Dictionary, motion: Vector2) -> void:
 	var mob: HAND = m.body
 	var to := mob.position + motion
-	if field.independent_field:
-		to = field.independent_field.stop_enemy_motion(m,mob.position,to)
 	to = to.clamp(mob.travel_bounds.position,mob.travel_bounds.end)
 	mob.move_and_collide(to - mob.position)
 
@@ -516,20 +514,18 @@ func _hand_tick(m: Dictionary, dt: float, player: Vector2) -> void:
 		mob.cast = {}
 	var recalled: bool = action == "rent" and _main.time >= -0.85
 	if not recalled: _root_contact(m)
-	if recalled or m.get("freeze_left",0.0) > 0.0 or (field.independent_field and field.independent_field.is_rewinding(m)):
+	if recalled or m.get("freeze_left",0.0) > 0.0:
 		mob.interrupt_windup(mob.attack_token,0.5)
 		if recalled:
 			mob.recall_alpha = clampf(-_main.time / 0.85,0.1,1.0)
 		mob.update_art()
 		return
 	var speed := TRAITS.walk_scale(m)
-	if field.skill_mobility:
-		speed = minf(speed,field.skill_mobility.independent.enemy_walk_scale(mob.position))
 	var goal := player
 	if field.quality_battle:
 		speed = minf(speed,field.quality_battle.runes.enemy_speed_scale(m,speed))
 		goal = field.quality_battle.runes.enemy_goal(m,player)
-	if m.get("root_left",0.0) > 0.0 or (field.crystal_recipes and field.crystal_recipes.holds(m)):
+	if m.get("root_left",0.0) > 0.0:
 		speed = 0.0
 	var haste := 1.45 if mob.haste > 0 else 1.0
 	mob.cooldown = maxf(0.0,mob.cooldown - dt * haste)
@@ -547,8 +543,6 @@ func _hand_tick(m: Dictionary, dt: float, player: Vector2) -> void:
 			var heading := Vector2.ZERO
 			if distance > reach * 0.72:
 				var waypoint := goal
-				if field.independent_field:
-					waypoint = field.independent_field.enemy_steering(m,goal)
 				heading = mob.position.direction_to(waypoint if waypoint.is_finite() else goal)
 			# Shared field contacts resolve the whole group once after movement.
 			mob.velocity = heading * (92.0 if mob.role == "hoe" else 77.0) * haste * speed
@@ -600,8 +594,6 @@ func _walk(dt: float, player: Vector2) -> void:
 	if _walk_speed <= 0.0:
 		_pick_step(at,player)
 	var pace := TRAITS.walk_scale(arena.entry)
-	if field.skill_mobility:
-		pace = minf(pace,field.skill_mobility.independent.enemy_walk_scale(at))
 	if arena.quality_runes:
 		pace = minf(pace,arena.quality_runes.enemy_speed_scale(arena.entry,pace))
 	var collision := body.move_and_collide(at.move_toward(_walk_goal,_walk_speed * pace * dt) - at)

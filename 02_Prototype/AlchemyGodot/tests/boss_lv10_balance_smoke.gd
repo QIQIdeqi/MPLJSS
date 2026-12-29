@@ -32,7 +32,7 @@ func run() -> void:
 		quit(2)
 		return
 	var start := new_stage("res://scenes/levels/greyford_01.tscn")
-	var builds := ["sk_thunder_salt", "sk_blast_flask", "sk_crystal_growth", "sk_mercury_ring"]
+	var builds := ["sk_fireball", "sk_blast_flask", "sk_ground_spike", "sk_wave"]
 	start.level = 10
 	start.quality_battle.planned.assign(builds)
 	start.quality_battle._activate_roster()

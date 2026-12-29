@@ -16,7 +16,7 @@ func _initialize():
 	check(g.mix_available(),"empty departure")
 	check(not Pair.can_react([Pair.OIL]),"single")
 	check(Pair.can_react([Pair.SALT,Pair.MIST]),"salt pair")
-	check(not Pair.can_react([Pair.MIST,Pair.SALT,Pair.NEEDLE,Pair.OIL,"sk_brittle_mark"]),"full resonance")
+	check(not Pair.can_react([Pair.MIST,Pair.SALT,Pair.NEEDLE,Pair.OIL,"sk_blast_flask"]),"full resonance")
 	battle.planned.append(Pair.SALT)
 	battle._activate_roster()
 	check(g.mix_options().front()==Pair.MIST,"offer salt companion")

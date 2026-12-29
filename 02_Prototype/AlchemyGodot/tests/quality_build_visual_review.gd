@@ -49,7 +49,7 @@ func _run() -> void:
 	station._skip()
 	station._process(2.4)
 	station._process(1.8)
-	if not p.has_crafted_skill("sk_thunder_salt"):
+	if not p.has_crafted_skill("sk_fireball"):
 		push_error("The first confirmed craft did not register.")
 		quit(1)
 		return
@@ -87,7 +87,7 @@ func _run() -> void:
 	controls.switch_editor.pressed.emit()
 	controls.slot_menu.get_popup().index_pressed.emit(0)
 	controls.rank_menu.get_popup().index_pressed.emit(1)
-	if controls.slot_menu.item_count != 3 or arena.quality_battle.runes.rank("sk_thunder_salt", "split") != 2:
+	if controls.slot_menu.item_count != 3 or arena.quality_battle.runes.rank("sk_fireball", "split") != 2:
 		push_error("The selected rune did not reach the active build.")
 		quit(1)
 		return
@@ -105,7 +105,7 @@ func _battle(dir: String) -> bool:
 	var profile := ProfileStore.new()
 	var cfg := ConfigFile.new()
 	profile.setup(cfg,path)
-	var ids := ["sk_thunder_salt","sk_soul_needle","sk_frost_powder","sk_mist_flask","sk_blast_flask"]
+	var ids := ["sk_fireball","sk_soul_needle","sk_ground_spike","sk_mist_flask","sk_blast_flask"]
 	var stock := {}
 	for id in ids:
 		stock[id] = 1

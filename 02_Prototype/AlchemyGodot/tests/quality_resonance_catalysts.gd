@@ -2,7 +2,7 @@ extends SceneTree
 
 const BATTLE := preload("res://scripts/run/quality_battle.gd")
 const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
-const MANIFEST := ["sk_gravity_stone","sk_flow_baffle","sk_wind_flask","sk_thunder_salt","sk_mist_flask"]
+const MANIFEST := ["sk_condensing_tube","sk_bubble","sk_wave","sk_fireball","sk_mist_flask"]
 var failures := 0
 var assertions := 0
 
@@ -31,7 +31,7 @@ func _initialize() -> void:
 		check(battle.grant_catalyst(bottle),"grant "+str(bottle))
 		var offer: Dictionary = battle.catalyst_preview()
 		check(offer.usable and offer.type==bottle and offer.source==MANIFEST[4] and offer.target not in MANIFEST,"legal preview "+str(bottle))
-		check(CATALOG.quality(offer.target)=="common" and (bottle=="wild" or CATALOG.family(offer.target)==bottle),"grade and family match")
+		check(bottle=="wild" or CATALOG.family(offer.target)==bottle,"catalyst family match")
 		check(not battle.grant_catalyst("star"),"full bag cannot replace the preview")
 		var copy = resumed(MANIFEST,battle.snapshot())
 		check(copy.catalyst_preview()==offer,"resume never rerolls the offer")
@@ -92,11 +92,14 @@ func _test_borrowing() -> void:
 	check(kit.slots[owner].size()==3 and kit.instances.size()==2,"fifth skill keeps all three sockets and its two original items")
 
 func _test_exhausted() -> void:
-	var ids := ["sk_roasting_sieve","sk_blast_flask","sk_soul_needle","sk_mist_flask","sk_calcite_anvil"]
+	var ids := ["sk_furnace_lens","sk_furnace_lens_v4","sk_soul_needle","sk_mist_flask","sk_mica_armor"]
 	var battle = fresh(ids)
-	check(battle.grant_catalyst("star") and not battle.catalyst_preview().usable and not battle.use_catalyst(),"two existing epic star skills exhaust typed pool")
-	check(not battle.catalyst.is_empty() and battle.active==ids and battle.discard_catalyst(),"failed use costs nothing and discard frees space")
-	check(battle.grant_catalyst("wild") and CATALOG.family(battle.catalyst.target)!="star" and CATALOG.quality(battle.catalyst.target)=="epic","wild skips exhausted family")
+	for id in CATALOG.ids():
+		check(BATTLE._legal_guest(ids,id)==(id not in ids),"all unoccupied recipes are eligible "+id)
+	check(battle.grant_catalyst("star") and battle.catalyst_preview().usable and battle.catalyst.target not in ids,"unused variants remain available")
+	battle.catalyst.target = ids[0]
+	check(not battle.use_catalyst() and not battle.catalyst.is_empty() and battle.active==ids and battle.discard_catalyst(),"conflicting target costs nothing and discard frees space")
+	check(battle.grant_catalyst("wild") and battle.catalyst.target not in ids,"wild excludes equipped variants")
 	var partial = fresh(ids.slice(0,4))
 	check(not partial.offer_catalyst(true) and not partial.grant_catalyst("wild"),"incomplete group cannot roll bottles")
 	var first = fresh(ids)
@@ -105,8 +108,14 @@ func _test_exhausted() -> void:
 	check(not first.offer_catalyst(false),"subsequent ordinary encounter gives no bottle")
 
 func _test_migration() -> void:
+	var former := {"planned":["sk_soul_needle"],"field_mix":["sk_fire_oil","sk_mist_flask"],
+		"runes":{"slots":{"sk_fire_oil":["1"]},"marks":{"1":{"host":"sk_fire_oil"}}}}
+	var rekeyed := BATTLE.compatible_roster(former)
+	check(BATTLE.saved_slot_order(former)==["sk_soul_needle","sk_firewall","sk_mist_flask"],"in-field brews keep their place")
+	check(rekeyed.runes.marks["1"].host=="sk_firewall" and rekeyed.runes.slots.has("sk_firewall"),"field brew keeps sockets")
+	check(former.field_mix[0]=="sk_fire_oil" and is_same(rekeyed,BATTLE.compatible_roster(rekeyed)),"migrate once without mutating the source")
 	var battles = fresh()
-	var old := {"version":1,"planned":MANIFEST.duplicate(),"active_order":[MANIFEST[4],MANIFEST[2],MANIFEST[0],MANIFEST[1],MANIFEST[3]],
+	var old: Dictionary = {"version":1,"planned":MANIFEST.duplicate(),"active_order":[MANIFEST[4],MANIFEST[2],MANIFEST[0],MANIFEST[1],MANIFEST[3]],
 		"elapsed":5.99,"beat":24,"rewarded_level":4,"shares":{"a":14},"remaining":{"a":8},"runes":battles.runes.snapshot()}
 	var current = resumed(MANIFEST,old)
 	check(current.active==MANIFEST and BATTLE.saved_slot_order(old)==MANIFEST,"v1 ignores obsolete order")
@@ -114,7 +123,7 @@ func _test_migration() -> void:
 	check(not current.snapshot().has("active_order") and not current.snapshot().has("shares"),"new checkpoints omit removed state")
 
 func _test_opening_and_lead() -> void:
-	var ids := ["sk_thunder_salt","sk_soul_needle","sk_fire_oil","sk_spirit_gel","sk_mist_flask"]
+	var ids := ["sk_fireball","sk_soul_needle","sk_firewall","sk_soul_orb","sk_mist_flask"]
 	for count in 5:
 		var partial := BATTLE.new()
 		partial.setup(null,ids.slice(0,count))
@@ -127,7 +136,7 @@ func _test_opening_and_lead() -> void:
 	battle.configure_talents({},"opening")
 	check(battle.recipe.kind=="star_221" and battle.runes.hosts.has(ids[4]), "level one uses the first tied pair, fifth slot already accepts runes")
 	check(battle.grant_catalyst("aether") and battle.catalyst_preview().after.kind=="aether_32" and battle.use_catalyst(), "guest switches majority away from the first slot")
-	var snapshot := battle.snapshot()
+	var snapshot: Dictionary = battle.snapshot()
 	var live := BATTLE.new()
 	live.setup(null,ids)
 	live.restore(snapshot,1)
@@ -136,7 +145,7 @@ func _test_opening_and_lead() -> void:
 	check(live.active==battle.active and live.runes.pending_count()==1,"upgrading preserves the guest and grants a reward")
 	live.advance(20.0,true)
 	check(live.effects.kind=="aether_32" and live.window_left==8,"majority effect reaches the gameplay window")
-	var old := live.snapshot()
+	var old: Dictionary = live.snapshot()
 	old.effects.window.kind="star_32"
 	old.effects.memory={"previous_family":true}
 	live.restore(old,2)

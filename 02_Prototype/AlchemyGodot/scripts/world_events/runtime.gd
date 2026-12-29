@@ -57,7 +57,7 @@ func root_contact(foe:Dictionary, foot:Vector2) -> void:
 				break
 	if not hit: return
 	var kit=field.quality_battle
-	if ROOT_GROUND.touch(foe,cold,("sk_mist_flask" if cold else "sk_fire_oil") in kit.active):
+	if ROOT_GROUND.touch(foe,cold,("sk_mist_flask" if cold else "sk_firewall") in kit.active):
 		if cold: kit.root_ice_hits+=1
 		field.burst(foot,ROOT_GROUND.ICE if cold else ROOT_GROUND.FIRE)
 		if not assay.get("contact",false):

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Battle receipts use net damage and preserve the full relay when the log grows.
-const TEAM := ["sk_fire_oil","sk_magnesium_ribbon","sk_brittle_mark","sk_soul_needle","sk_spirit_gel"]
+const TEAM := ["sk_firewall","sk_furnace_lens","sk_blast_flask","sk_soul_needle","sk_soul_orb"]
 var checks := 0
 var failures := 0
 

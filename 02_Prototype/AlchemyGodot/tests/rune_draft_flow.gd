@@ -3,11 +3,11 @@ extends SceneTree
 ## --script res://tests/rune_draft_flow.gd -- --migration-test [--capture-dir=...]
 ## Real expedition, inventory and viewport events. Only the candidate draw and
 ## elapsed time are fixed so the pointer lands on the same stones every run.
-const SALT := "sk_thunder_salt"
+const FLASK := "sk_blast_flask"
 const NEEDLE := "sk_soul_needle"
-const GEL := "sk_spirit_gel"
+const ORB := "sk_soul_orb"
 const LAST := preload("res://scripts/skills/quality_rune_catalog.gd").SOCKET_COUNT-1
-const STOCK := [SALT, GEL, "sk_mist_flask", NEEDLE, "sk_copper_stamp"]
+const STOCK := [FLASK, ORB, "sk_mist_flask", NEEDLE, "sk_fire_hammer"]
 const STONE_LEFT := Vector2(365,183)
 const STONE_MIDDLE := Vector2(640,183)
 const STONE_RIGHT := Vector2(915,183)
@@ -180,10 +180,10 @@ func _first_choice() -> bool:
 	_move(STONE_MIDDLE)
 	panel._process(0.34)
 	await _capture("01-升级三选一")
-	_drag_to(STONE_LEFT, _bottle(SALT))
-	_check(panel.dragging and panel.selected == "pierce" and panel.hover.get("host") == SALT and panel.target_for(SALT).is_empty(), "drag reaches incompatible salt target")
-	await _capture("02-穿透与闪电瓶不适配")
-	_button(_bottle(SALT),false)
+	_drag_to(STONE_LEFT, _bottle(FLASK))
+	_check(panel.dragging and panel.selected == "pierce" and panel.hover.get("host") == FLASK and panel.target_for(FLASK).is_empty(), "drag reaches incompatible flask target")
+	await _capture("02-穿透与爆裂药瓶不适配")
+	_button(_bottle(FLASK),false)
 	_check(not panel.dragging and panel.notice_time > 0, "incompatible drop shows feedback")
 	_settle()
 	if not _check(paused and panel.visible and kit.snapshot() == before, "invalid drop leaves the whole reward unspent"):
@@ -201,7 +201,7 @@ func _first_choice() -> bool:
 	await process_frame
 	_check(not paused and not stage.skill_alchemy_open(), "last reward restores combat")
 	_check(not kit.has_pending() and kit.receipts.has(key) and kit.instances.size() == 1, "one level produces one instance")
-	return _check(kit.rank(NEEDLE,"pierce") == 1 and kit.slots[NEEDLE][LAST] != "" and kit.slots[NEEDLE][0] == "" and kit.rank(SALT,"pierce") == 0, "pierce lands on the chosen third socket only")
+	return _check(kit.rank(NEEDLE,"pierce") == 1 and kit.slots[NEEDLE][LAST] != "" and kit.slots[NEEDLE][0] == "" and kit.rank(FLASK,"pierce") == 0, "pierce lands on the chosen third socket only")
 
 func _backlog() -> bool:
 	if not await _offer([["split","film","follow"], ["link","gather","pierce"]]):
@@ -251,16 +251,16 @@ func _edit() -> bool:
 	_check(kit.rank(NEEDLE,"film") == 0 and kit.reserve_ids().size() == 1, "an equipped stone can still be removed in the editor")
 	await _capture("07-改配与备用")
 	var uid: String = kit.slots[NEEDLE][LAST]
-	var dest := _socket(GEL,0)
+	var dest := _socket(ORB,0)
 	_drag_to(_socket(NEEDLE,LAST),dest)
 	await _capture("08-移装至灵胶")
 	_button(dest,false)
 	_settle()
-	if not _check(kit.rank(NEEDLE,"pierce") == 0 and kit.slots[GEL][0] == uid and kit.rank(GEL,"pierce") == 2, "dragging an existing rune preserves its identity and rank"):
+	if not _check(kit.rank(NEEDLE,"pierce") == 0 and kit.slots[ORB][0] == uid and kit.rank(ORB,"pierce") == 2, "dragging an existing rune preserves its identity and rank"):
 		return false
 	_click(dest,MOUSE_BUTTON_RIGHT)
 	_settle()
-	_check(kit.rank(GEL,"pierce") == 0 and uid in kit.reserve_ids() and kit.instances[uid].level == 2 and kit.reserve_ids().size() == 2, "right-click unequips once with no lost ranks")
+	_check(kit.rank(ORB,"pierce") == 0 and uid in kit.reserve_ids() and kit.instances[uid].level == 2 and kit.reserve_ids().size() == 2, "right-click unequips once with no lost ranks")
 	_check(paused and not kit.has_pending() and panel.visible, "editor stays paused without creating new choices")
 	await _capture("09-卸下保留等级")
 	_click(CONTINUE_BATTLE)
@@ -272,28 +272,28 @@ func _full_skill() -> void:
 	var fillers := ["quick","burst","film"]
 	for i in fillers.size():
 		var key := "fixture:%d" % i
-		if not _check(kit.grant_bag(key,fillers[i]) and kit.relocate(kit.receipts[key].uid,SALT,i), "prepare a full skill"):
+		if not _check(kit.grant_bag(key,fillers[i]) and kit.relocate(kit.receipts[key].uid,FLASK,i), "prepare a full skill"):
 			return
 	if not await _offer([["split","damage_up","follow"]]):
 		return
-	var old: String = kit.slots[SALT][2]
+	var old: String = kit.slots[FLASK][2]
 	var before: Dictionary = kit.snapshot()
 	_click(STONE_LEFT)
-	_click(_bottle(SALT))
+	_click(_bottle(FLASK))
 	_settle()
-	_check(paused and panel.visible and panel.replace_host == SALT and kit.snapshot() == before, "full skill waits for an explicit replacement socket")
-	await _capture("10-闪电瓶满孔替换")
-	_move(_socket(SALT,1))
-	_check_tip(SALT,1)
-	_move(_socket(SALT,2))
-	_check_tip(SALT,2)
-	await _capture("13-闪电瓶替换前查看护膜")
-	_check(panel.selected=="split" and panel.replace_host==SALT and kit.snapshot()==before, "inspecting adjacent sockets leaves selection and inventory untouched")
-	_click(_socket(SALT,2))
+	_check(paused and panel.visible and panel.replace_host == FLASK and kit.snapshot() == before, "full skill waits for an explicit replacement socket")
+	await _capture("10-爆裂药瓶满孔替换")
+	_move(_socket(FLASK,1))
+	_check_tip(FLASK,1)
+	_move(_socket(FLASK,2))
+	_check_tip(FLASK,2)
+	await _capture("13-爆裂药瓶替换前查看护膜")
+	_check(panel.selected=="split" and panel.replace_host==FLASK and kit.snapshot()==before, "inspecting adjacent sockets leaves selection and inventory untouched")
+	_click(_socket(FLASK,2))
 	_check(panel.column.equipped_tip().is_empty(), "replacing a rune dismisses the old tooltip immediately")
 	_settle()
 	await process_frame
-	_check(kit.rank(SALT,"split") == 1 and kit.slots[SALT][2] == kit._uid(SALT,"split") and old in kit.reserve_ids(), "selected old stone returns to reserve")
+	_check(kit.rank(FLASK,"split") == 1 and kit.slots[FLASK][2] == kit._uid(FLASK,"split") and old in kit.reserve_ids(), "selected old stone returns to reserve")
 	_check(kit.reserve_ids().size() == 3 and kit.instances.size() == fillers.size()+3 and not kit.has_pending(), "three equipped and three in reserve")
 	_check(not paused and not panel.visible and not stage.world_controls_blocked(), "no residual pause or modal after replacement")
 	await _capture("11-战斗恢复")

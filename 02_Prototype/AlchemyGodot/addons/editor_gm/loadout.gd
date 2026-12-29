@@ -104,9 +104,10 @@ func refresh(message := "") -> void:
 				menu.set_item_disabled(0,true)
 				menu.set_item_metadata(0,"")
 			for skill in Skills.SKILLS:
-				menu.add_item("%d    %s" % [i+1,Skills.title(skill)])
+				menu.add_icon_item(Spells.badge(Skills.potion(skill)),Skills.title(skill))
 				var at := menu.item_count-1
 				menu.set_item_metadata(at,skill)
+				menu.get_popup().set_item_tooltip(at,Spells.origin(skill)+"\n"+Skills.TUNING[skill].description)
 				if skill == id:
 					menu.select(at)
 				elif skill in ids:
@@ -114,6 +115,7 @@ func refresh(message := "") -> void:
 			if id.is_empty():
 				menu.select(0)
 			icons[i].texture = Spells.glyph(id)
+			menu.tooltip_text = Spells.origin(id)
 		var slots: Array = kit.slots.get(id,[])
 		for j in sockets[i].size():
 			var chip: OptionButton = sockets[i][j]
@@ -159,8 +161,6 @@ func change_skill(index: int, id: String) -> bool:
 		return false
 	_snapshot()
 	battle.cancel_windup()
-	if index < ids.size():
-		field.skill_mobility.cancel_preparation(ids[index])
 	if id.is_empty():
 		ids.remove_at(index)
 	elif index == ids.size():
@@ -201,12 +201,14 @@ func change_rune(id: String, index: int, key: String) -> bool:
 	if ok and not old.is_empty():
 		kit.instances.erase(old)
 	kit.set_block_signals(blocked)
+	# Blocking the save signal also blocks the rune cache's normal invalidation.
+	if ok:
+		kit._invalidate_bindings()
 	_updated("符文已更新，仅本场景生效。" if ok else "此孔位不可修改。")
 	return ok
 
 func _updated(message: String) -> void:
 	var hud = field.get_node("Interface/CombatHUD")
-	hud.update_slots()
 	if hud.quality_meter:
 		# The meter hides itself while paused. Refresh its rack directly.
 		hud.quality_meter.rack.refresh(field,field.quality_battle,0.0)

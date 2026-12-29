@@ -8,7 +8,7 @@ func run():
 	var village := Village.new()
 	root.add_child(village)
 	var cfg := ConfigFile.new()
-	cfg.set_value("trial","starter","sk_fire_oil")
+	cfg.set_value("trial","starter","sk_firewall")
 	cfg.set_value("trial","foraged",true)
 	cfg.set_value("trial","seal",true)
 	cfg.set_value("quality_skills","version",ProfileStore.QUALITY_SAVE_VERSION)

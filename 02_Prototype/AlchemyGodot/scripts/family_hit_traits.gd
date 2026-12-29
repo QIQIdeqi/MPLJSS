@@ -3,60 +3,131 @@ extends RefCounted
 const DATA := preload("res://data/skills/skill_data.gd")
 const VFX := preload("res://scripts/family_trait_vfx.gd")
 
-static func resolve(field, entry: Dictionary, cast: Dictionary, dealt: float, force_proc := false,
-		starfire_visuals: GDScript = VFX) -> void:
-	if dealt <= 0.0 or cast.is_empty():
+static func resolve(field, entry: Dictionary, cast: Dictionary, dealt: float, force_proc := false) -> void:
+	if dealt <= 0.0 or cast.is_empty() or not is_instance_valid(entry.get("body")):
+		return
+	var effect: String = DATA.ON_HIT.get(cast.get("attribute",""),"")
+	if effect.is_empty():
 		return
 	var body: Node2D = entry.body
-	var effect: String = DATA.ON_HIT.get(cast.attribute, "")
-	if effect == "heal":
-		if force_proc or randf() < DATA.TRAIT_CHANCE:
-			var restored: float = field.heal_player(dealt * DATA.AETHER_HEAL_RATIO)
-			if restored > 0.0:
-				VFX.dew(body, field.player)
-		return
-	if effect != "mark" and effect != "slow":
-		return
-	var rolled: Dictionary = cast.rolled
+	var rolled: Dictionary = cast.get_or_add("rolled",{})
 	var id := body.get_instance_id()
 	if rolled.has(id):
 		return
 	rolled[id] = true
 	if not force_proc and randf() >= DATA.TRAIT_CHANCE:
 		return
-	if effect == "mark":
-		entry.family_fire_mark = true
-		starfire_visuals.oil(body)
-	else:
-		entry.family_tide_left = DATA.TIDE_SLOW_SECONDS
-		VFX.tide(body)
-
-static func on_death(field, entry: Dictionary, starfire_visuals: GDScript = VFX) -> void:
-	clear_tide(entry)
-	if not entry.erase("family_fire_mark"):
+	if effect == "heal":
+		var restored: float = field.heal_player(dealt * DATA.AETHER_HEAL_RATIO)
+		if restored > 0.0 and is_instance_valid(field.get("player")):
+			VFX.dew(body,field.player)
 		return
-	var body: Node2D = entry.body
-	VFX.clear_oil(body)
-	starfire_visuals.furnace(body)
-	for neighbor in field.enemies.duplicate():
-		if field.ended or field.boss_death:
-			break
-		var other: Node2D = neighbor.body
-		if not is_instance_valid(other) or other == body or float(neighbor.hp) <= 0.0:
-			continue
-		if body.position.distance_squared_to(other.position) <= DATA.STARFIRE_MARK_RADIUS ** 2:
-			field.strike_enemy(neighbor, DATA.STARFIRE_MARK_DAMAGE)
+	_apply_status(field,entry,cast,effect)
 
-static func advance(entry: Dictionary, delta: float) -> void:
-	if entry.has("family_tide_left"):
-		entry.family_tide_left = maxf(0.0, float(entry.family_tide_left) - delta)
-		if entry.family_tide_left <= 0.0:
-			clear_tide(entry)
+# Contact with the palm spill guarantees the normal star status. Reuse
+# the cast ledger so the burst cannot roll a second burn on the same body.
+static func ignite_once(field, entry: Dictionary, cast: Dictionary) -> void:
+	var rolled: Dictionary = cast.get_or_add("rolled",{})
+	var id: int = entry.body.get_instance_id()
+	if rolled.has(id): return
+	rolled[id] = true
+	_apply_status(field,entry,cast,"burn")
+
+static func _apply_status(field, entry: Dictionary, cast: Dictionary, effect: String) -> void:
+	if float(entry.get("hp",0)) <= 0:
+		return
+	var host := str(cast.get("skill_id",""))
+	var serial := int(cast.get("serial",0))
+	var battle = field.get("quality_battle") if is_instance_valid(field) else null
+	var runes = battle.runes if battle != null and serial > 0 else null
+	var duration := DATA.TIDE_SLOW_SECONDS
+	var value := 1.0 - DATA.TIDE_SPEED_FACTOR
+	var apply: Callable = slow
+	if effect == "burn":
+		duration = DATA.BURN_SECONDS
+		value = DATA.BURN_DAMAGE
+		apply = burn
+	elif effect == "fracture":
+		duration = DATA.FRACTURE_SECONDS
+		value = DATA.FRACTURE_FRACTION
+		apply = fracture
+	if runes != null:
+		var level := int(runes.rank(host,"control_time",serial))
+		if level > 0:
+			duration *= 1.0 + float(runes.stat_bonus("control_time",level))
+			runes.trigger(host,"control_time",serial)
+		runes.support.status(runes,host,serial,entry,effect,duration,value,{"apply":apply})
+	apply.call(entry,duration,value)
+
+static func burn(entry: Dictionary, seconds: float, amount: float) -> void:
+	# Refresh the lifetime, never the clock. Repeated hits cannot postpone the next tick.
+	entry.family_burn_left = maxf(float(entry.get("family_burn_left",0)),seconds)
+	entry.family_burn_damage = amount
+	if not entry.has("family_burn_elapsed"):
+		entry.family_burn_elapsed = 0.0
+		VFX.burn(entry.body)
+
+static func slow(entry: Dictionary, seconds: float, _fraction: float) -> void:
+	if entry.get("boss",false) or entry.get("control_immune",false) or entry.get("slow_immune",false):
+		return
+	entry.family_tide_left = maxf(float(entry.get("family_tide_left",0)),seconds)
+	VFX.tide(entry.body,entry.family_tide_left)
+
+static func fracture(entry: Dictionary, seconds: float, fraction: float) -> void:
+	entry.fracture_left = maxf(float(entry.get("fracture_left",0)),seconds)
+	entry.fracture = fraction
+	VFX.fracture(entry.body,entry.fracture_left)
+
+static func on_death(_field, entry: Dictionary) -> void:
+	clear(entry)
+	entry.erase("_hit_counter")
+
+static func clear(entry: Dictionary) -> void:
+	_clear_burn(entry)
+	clear_tide(entry)
+	_clear_fracture(entry)
+
+static func _clear_burn(entry: Dictionary) -> void:
+	if entry.erase("family_burn_left"):
+		entry.erase("family_burn_elapsed")
+		entry.erase("family_burn_damage")
+		VFX.clear_burn(entry.body)
+
+static func _clear_fracture(entry: Dictionary) -> void:
+	if entry.erase("fracture_left"):
+		entry.erase("fracture")
+		VFX.clear_fracture(entry.body)
 
 static func clear_tide(entry: Dictionary) -> void:
 	if entry.erase("family_tide_left"):
 		VFX.clear_tide(entry.body)
 
+static func advance(entry: Dictionary, delta: float, field = null) -> void:
+	if entry.has("family_tide_left"):
+		entry.family_tide_left -= delta
+		if entry.family_tide_left <= 0.00001:
+			clear_tide(entry)
+	if entry.has("fracture_left"):
+		entry.fracture_left -= delta
+		if entry.fracture_left <= 0.00001:
+			_clear_fracture(entry)
+	if not entry.has("family_burn_left"):
+		return
+	entry.family_burn_elapsed += minf(delta,entry.family_burn_left)
+	entry.family_burn_left -= delta
+	while entry.family_burn_elapsed + 0.00001 >= DATA.BURN_INTERVAL and field != null:
+		entry.family_burn_elapsed -= DATA.BURN_INTERVAL
+		# A tick can kill and award loot, but is neither a new cast nor another proc.
+		entry._qr_side = true
+		entry._qr_settled = true
+		field.damage_enemy(entry,entry.family_burn_damage)
+		entry.erase("_qr_side")
+		entry.erase("_qr_settled")
+		if not entry.has("family_burn_left") or float(entry.get("hp",0)) <= 0.0:
+			return
+	if entry.family_burn_left <= 0.00001:
+		_clear_burn(entry)
+
 static func walk_scale(entry: Dictionary) -> float:
-	var native := float(entry.get("slow_factor", 1.0)) if float(entry.get("slow_left", 0.0)) > 0.0 else 1.0
-	return minf(native, DATA.TIDE_SPEED_FACTOR) if float(entry.get("family_tide_left", 0.0)) > 0.0 else native
+	var native := float(entry.get("slow_factor",1.0)) if float(entry.get("slow_left",0.0)) > 0.0 else 1.0
+	return minf(native,DATA.TIDE_SPEED_FACTOR) if float(entry.get("family_tide_left",0.0)) > 0 else native

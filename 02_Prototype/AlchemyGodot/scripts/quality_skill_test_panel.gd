@@ -4,7 +4,6 @@ const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
 const RUNE_TEXT := preload("res://ui/combat/rune_text.gd")
 const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
-const QUALITY := preload("res://scripts/upgrade/skill_quality_visual.gd")
 const COMBAT_HUD := preload("res://scripts/combat_hud.gd")
 const SKIN := preload("res://scripts/hd2d/skill_folio.gd")
 const F := SKIN.F
@@ -16,15 +15,16 @@ const CATALYST_PANEL := preload("res://scripts/resonance_catalyst_panel.gd")
 const RUNE_PRACTICE := preload("res://scripts/rune_practice.gd")
 const BASE_RUNE_PAGE := 3
 const BASE_RUNE_EXAMPLES := {
-	"damage_up":"sk_thunder_salt", "quick":"sk_soul_needle", "area_up":"sk_tuning_fork",
-	"heal_up":"sk_renewal_flask", "control_time":"sk_frost_powder", "cast_range":"sk_thunder_salt",
-	"zone_time":"sk_renewal_flask", "push_distance":"sk_wind_flask", "shot_speed":"sk_dual_chamber_needle",
+	"damage_up":"sk_fireball", "quick":"sk_soul_needle", "area_up":"sk_blast_flask",
+	"heal_up":"sk_renewal_flask", "control_time":"sk_mist_flask", "cast_range":"sk_fireball",
+	"zone_time":"sk_firewall", "push_distance":"sk_mica_armor_v6", "shot_speed":"sk_soul_needle",
 }
-const FAMILY_EXAMPLE := {"star":"sk_thunder_salt","tide":"sk_mithril_drop","crystal":"sk_crystal_growth","aether":"sk_spirit_gel"}
+const FAMILY_EXAMPLE := {"star":"sk_fireball","tide":"sk_condensing_tube","crystal":"sk_ground_spike","aether":"sk_soul_orb"}
+const POTIONS := SKIN.SPELLS.ORIGINS
 const FAMILY_TIPS := {
-	"star":"命中后观察木桩头顶印记。印记目标倒下时，近旁木桩受爆炸伤害。",
-	"tide":"观察追兵被命中后的减速，以及潮汐效果消退时的移动速度。",
-	"crystal":"观察施放后角色身上的晶壳。等普通敌人靠近，晶壳消耗并推开附近敌人。",
+	"star":"观察敌人燃烧时每秒损失的生命，重复点燃只刷新时间。",
+	"tide":"观察目标被命中后的减速，以及潮汐效果消退时的移动速度。",
+	"crystal":"观察碎甲期间目标防御下降后的伤害变化。",
 	"aether":"角色缺血时观察伤敌后回流的药露与实际生命变化。"
 }
 
@@ -36,6 +36,8 @@ var fold: Button
 var tabs := TabBar.new()
 var pages: Array[VBoxContainer] = []
 var filter_menu := OptionButton.new()
+var potion_menu := OptionButton.new()
+var recipe_menu := OptionButton.new()
 var picks: Array[OptionButton] = []
 var slot_states: Array[Button] = []
 var preset_family := OptionButton.new()
@@ -48,8 +50,8 @@ var grant_bottle: Button
 var inspect_bottle: Button
 var charge: Button
 var recipe_details := Label.new()
-var roster: Array = ["sk_soul_needle"]
-var focused := "sk_soul_needle"
+var roster: Array = ["sk_fireball"]
+var focused := "sk_fireball"
 var hint_host := ""
 var solo := ""
 var family_demo := ""
@@ -76,6 +78,9 @@ var solo_button: Button
 var example_button: Button
 var remove_rune: Button
 var target_count := OptionButton.new()
+var arena_mode := OptionButton.new()
+var roam_count := Label.new()
+var dummy_tools: Array[Control] = []
 var bolt := CheckButton.new()
 var critical_stats := Label.new()
 var formation_label := Label.new()
@@ -103,7 +108,12 @@ func setup(source) -> void:
 	var header := _row(outer)
 	var title := _label(header,"炼金演练",20,GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(header,"旧版演示",stage.close_quality_test,"LegacyMode")
+	_menu(header,arena_mode,"ArenaMode")
+	arena_mode.custom_minimum_size.x = 98
+	arena_mode.add_item("木桩测伤")
+	arena_mode.add_item("游走群怪")
+	arena_mode.tooltip_text = "木桩方便对比伤害。群怪在场内自由移动，不追击、不攻击，击杀后自动补充。切换时重试当前配置。"
+	arena_mode.item_selected.connect(_change_arena_mode)
 	_button(header,"菜单",stage.return_to_menu,"ReturnMenu")
 	fold = _button(header,"收起",toggle_panel,"Fold")
 	fold.tooltip_text = "Tab 收起或展开，战斗继续。"
@@ -207,6 +217,8 @@ func _item(menu: OptionButton, text: String, value: String) -> void:
 			image = SKIN.RUNES.host_texture(value)
 		elif menu == preset_family or menu == catalyst_kind or menu == filter_menu:
 			image = SKIN.ART.instrument("pot" if value == "wild" else value)
+		elif menu == recipe_menu:
+			image = SKIN.SPELLS.glyph(value)
 		if image:
 			menu.set_item_icon(menu.item_count - 1, image)
 
@@ -221,20 +233,38 @@ func _select(menu: OptionButton, value: String) -> void:
 	if menu.item_count:
 		menu.select(0)
 
+func _filter_recipes() -> void:
+	var family := _value(filter_menu)
+	var previous := _value(recipe_menu)
+	recipe_menu.clear()
+	_item(recipe_menu,"基础技能","")
+	for id in SKILLS.base_ids():
+		if family.is_empty() or SKILLS.family(id) == family:
+			_item(recipe_menu,SKILLS.title(id),id)
+	_select(recipe_menu,previous)
+	_refresh_picks()
+
 func _build_skills() -> void:
 	var page := pages[0]
 	var line := _row(page)
-	_label(line,"全部入场启用，满五招共鸣",14,MUTED)
 	_menu(line,filter_menu,"SkillFamilyFilter")
-	_item(filter_menu,"全部技能","")
-	_item(filter_menu,"新增技能（8）","new")
+	_item(filter_menu,"全部属性","")
 	for family in SKILLS.FAMILY_NAMES:
 		_item(filter_menu,SKILLS.FAMILY_NAMES[family],family)
-	filter_menu.item_selected.connect(func(_i): _refresh_picks())
+	_menu(line,recipe_menu,"SkillRecipeFilter")
+	_menu(line,potion_menu,"SkillPotionFilter")
+	_item(potion_menu,"全部药剂","*")
+	for key in POTIONS:
+		_item(potion_menu,POTIONS[key],key)
+		potion_menu.set_item_icon(potion_menu.item_count-1, SKIN.SPELLS.badge(key))
+	_filter_recipes()
+	filter_menu.item_selected.connect(func(_i): _filter_recipes())
+	recipe_menu.item_selected.connect(func(_i): _refresh_picks())
+	potion_menu.item_selected.connect(func(_i): _refresh_picks())
 	for i in 5:
 		var row := _row(page)
 		_label(row,"%02d"%(i+1),14,MUTED)
-		# The selector's own icon remains the tested quality mark.
+		# Show the recipe on the left and its category in the dropdown.
 		var image := SKIN.badge(null, 30)
 		image.name = "SkillPortrait%d" % (i + 1)
 		row.add_child(image)
@@ -352,18 +382,41 @@ func _run_base_trial() -> void:
 	stage.test_basic_attack = false
 	# Both sides of a comparison start with the same targets and resources.
 	stage.prepare_quality_example(host,rune)
-	var effect := RUNE_TEXT.effect(rune,tier) if tier > 0 else "未装备符文，观察技能原本的效果。"
+	var effect := RUNE_TEXT.effect(rune,tier,host) if tier > 0 else "未装备符文，观察技能原本的效果。"
 	base_details.text = "%s · %s\n%s\n%s" % [SKILLS.title(host),
 		RUNES.NAMES[rune],effect,stage.build_hint.strip_edges()]
 	pending_label.text = "正在试放%s · %s" % [RUNES.NAMES[rune],base_tier.get_item_text(tier)]
 	_update_status()
 
+func _change_arena_mode(index: int) -> void:
+	if stage.roaming == (index == 1):
+		return
+	var previous = stage.quality_battle
+	stage.roaming = index == 1
+	apply_draft()
+	if stage.quality_battle == previous:
+		# 无效草稿由对应页给出错误提示，实际目标仍在原场地。
+		stage.roaming = not stage.roaming
+		arena_mode.select(int(stage.roaming))
+		return
+	for tool in dummy_tools:
+		tool.visible = not stage.roaming
+	roam_count.visible = stage.roaming
+	_update_status()
+	pending_label.text = "群怪自由移动，不攻击，击杀后自动补充。" if stage.roaming else "已切回木桩，重新统计伤害。"
+
 func _build_arena() -> void:
 	var page := pages[2]
-	_label(page,"木桩与角色",17,GOLD)
+	_label(page,"目标与角色",17,GOLD)
 	_attach_label(page,critical_stats,14,INK,"CriticalStats")
 	var row := _row(page)
 	_menu(row,target_count,"DummyCount")
+	dummy_tools.append(target_count)
+	dummy_tools.append(practice.fixture)
+	_attach_label(row,roam_count,14,F.MINT,"RoamingCount")
+	roam_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	roam_count.text = "%d 只自由移动" % stage._herd.COUNT
+	roam_count.hide()
 	for n in [1,3,5,6]:
 		target_count.add_item("%d 根木桩"%n,n)
 	target_count.select(1)
@@ -379,8 +432,8 @@ func _build_arena() -> void:
 	row.add_child(bolt)
 	_button(row,"受伤",stage.practice_hurt,"PracticeHurt")
 	row = _row(page)
-	_button(row,"追兵",stage.practice_chase,"PracticePursuit")
-	_button(row,"移动木桩",stage.shift_practice_dummies,"MovePracticeDummies")
+	dummy_tools.append(_button(row,"追兵",stage.practice_chase,"PracticePursuit"))
+	dummy_tools.append(_button(row,"移动木桩",stage.shift_practice_dummies,"MovePracticeDummies"))
 	_button(row,"经验球",func(): stage.add_pickup(stage.player.position+Vector2(75,0),1),"PracticePickup")
 	_button(row,"半血",stage.set_test_half_health.bind(true),"HalfHealth")
 	_button(row,"满血",stage.set_test_half_health.bind(false),"FullHealth")
@@ -527,24 +580,31 @@ func _ids() -> Array:
 
 func _refresh_picks() -> void:
 	var family := _value(filter_menu)
+	var recipe := _value(recipe_menu)
+	var potion := _value(potion_menu)
+	var matches := []
+	for candidate in SKILLS.ids():
+		if family != "" and SKILLS.family(candidate) != family:
+			continue
+		if recipe != "" and SKILLS.base_id(candidate) != recipe:
+			continue
+		if potion != "*" and SKILLS.potion(candidate) != potion:
+			continue
+		matches.append(candidate)
 	for i in picks.size():
 		var pick := picks[i]
 		var id := str(roster[i]) if i<roster.size() else ""
 		pick.clear()
 		_item(pick,"空位","")
-		for candidate in SKILLS.ids():
-			if candidate!=id and ((family=="new" and candidate not in SKILLS.NEW_IDS) or (family not in ["","new"] and SKILLS.family(candidate)!=family)):
-				continue
-			var mark: Dictionary = QUALITY.MARKS[SKILLS.quality(candidate)]
-			var caption := "%s　%s · %s"%[SKILLS.title(candidate),SKILLS.FAMILY_NAMES[SKILLS.family(candidate)],mark.label]
-			pick.add_icon_item(mark.icon,caption+(" · 新" if candidate in SKILLS.NEW_IDS else ""))
+		var options := [id] + matches if id != "" and id not in matches else matches
+		for candidate in options:
+			pick.add_icon_item(SKIN.SPELLS.badge(SKILLS.potion(candidate)),SKILLS.title(candidate))
 			pick.set_item_metadata(pick.item_count-1,candidate)
-			pick.get_popup().set_item_tooltip(pick.item_count-1,SKILLS.TUNING[candidate].description)
+			pick.get_popup().set_item_tooltip(pick.item_count-1,SKIN.SPELLS.origin(candidate)+"\n"+SKILLS.TUNING[candidate].description)
 		_select(pick,id)
-		var edge := Color("#536255") if id=="" else Color(QUALITY.MARKS[SKILLS.quality(id)].edge)
 		_pictures[i].texture = SKIN.SPELLS.texture(id)
-		pick.add_theme_stylebox_override("normal", F.plate(F.INK, F.EDGE if id.is_empty() else edge))
-		pick.tooltip_text = SKILLS.TUNING[id].description if id!="" else "选择技能后立刻加入编组。"
+		pick.add_theme_stylebox_override("normal", F.plate(F.INK, F.EDGE))
+		pick.tooltip_text = SKIN.SPELLS.origin(id)+"\n"+SKILLS.TUNING[id].description if id!="" else "选择技能后立刻加入编组。"
 		slot_states[i].disabled = id==""
 
 func _pick_changed(option: int, index: int) -> void:
@@ -607,8 +667,8 @@ func _refresh_hosts() -> void:
 	for host in hosts:
 		var prefix := ""
 		if stage.quality_battle!=null and host!="magic_bolt" and host not in stage.quality_battle.active:
-			prefix = " · 暂停"
-		_item(host_menu,RUNES.host_name(host)+prefix,host)
+			prefix = "暂停　"
+		_item(host_menu,prefix+RUNES.host_name(host),host)
 	_select(host_menu,old if old in hosts else focused)
 	_refresh_runes()
 
@@ -651,12 +711,12 @@ func _refresh_runes() -> void:
 	for rune in RUNES.GENERAL+RUNES.SPECIAL:
 		if index in RUNES.supported_slots(host,rune,ten) and not bindings.any(func(b): return int(b.slot)!=index and b.rune==rune):
 			_item(rune_menu,RUNES.NAMES[rune],rune)
-			rune_menu.get_popup().set_item_tooltip(rune_menu.item_count-1,RUNES.DESCRIPTIONS[rune])
+			rune_menu.get_popup().set_item_tooltip(rune_menu.item_count-1,RUNES.description_for(rune,host))
 	_select(rune_menu,str(binding.get("rune","")))
 	rank_menu.select(int(binding.get("level",1))-1)
 	rank_menu.disabled = binding.is_empty()
 	remove_rune.disabled = binding.is_empty()
-	rune_detail.text = "选择符文即可装备。等级可随时切换。" if binding.is_empty() else RUNE_TEXT.effect(binding.rune,binding.level)
+	rune_detail.text = "选择符文即可装备。等级可随时切换。" if binding.is_empty() else RUNE_TEXT.effect(binding.rune,binding.level,host)
 	if host==hint_host and not str(stage.build_hint).is_empty():
 		rune_detail.text += "\n演示条件　"+String(stage.build_hint)
 	if ten:
@@ -714,10 +774,9 @@ func _refresh_detail() -> void:
 		detail_name.text = "空编 · 十纹魔弹"
 		detail.text = SKILLS.MAGIC_BOLT_DESCRIPTION % RUNES.TEN_BOLT_SOCKET_COUNT
 	else:
-		var grade: Dictionary = QUALITY.MARKS[SKILLS.quality(selected)]
-		detail_name.text = "%s　%s · %s"%[SKILLS.title(selected),SKILLS.FAMILY_NAMES[SKILLS.family(selected)],grade.label]
+		detail_name.text = SKILLS.title(selected)
 		detail_name.add_theme_color_override("font_color",SKILLS.COLORS[SKILLS.family(selected)])
-		detail.text = SKILLS.TUNING[selected].description
+		detail.text = SKIN.SPELLS.origin(selected) + "\n" + SKILLS.TUNING[selected].description
 		if selected==hint_host and not str(stage.build_hint).is_empty():
 			detail.text += "\n演示条件　"+String(stage.build_hint)
 	solo_button.disabled = selected=="" and solo==""
@@ -899,7 +958,8 @@ func _update_status() -> void:
 			reaction += "　催化：" + SKILLS.title(battle.temporary_skill)
 	status.text = "%s\n%s　命中 %d　实伤 %.1f　生命 %.0f"%[reaction,latest,stage.build_hits,stage.build_damage,stage.hp]
 	if practice.active:
-		skills_label.text = "%s　%s　%s" % [active_text,"裸招" if practice.bare else "带符文",practice.fixture.get_item_text(practice.fixture.selected)]
+		var layout := "自由移动" if stage.roaming else practice.fixture.get_item_text(practice.fixture.selected)
+		skills_label.text = "%s　%s　%s" % [active_text,"裸招" if practice.bare else "带符文",layout]
 		status.text = "%s　命中 %d　实伤 %.1f　生命 %.0f\n%s" % [latest,stage.build_hits,stage.build_damage,stage.hp,stage.trial_summary()]
 		status.tooltip_text = stage.trial_breakdown()
 	critical_stats.text = COMBAT_HUD.critical_stats_text(stage)

@@ -41,7 +41,7 @@ static func option(key:String,index:int,active:Array) -> Dictionary:
 	if not SITES.has(key) or index not in [0,1]: return {}
 	var data:Array=SITES[key]
 	var action:String=data[4+index*2]
-	var boost:=("sk_mist_flask" if index==0 else "sk_fire_oil") in active
+	var boost:=("sk_mist_flask" if index==0 else "sk_firewall") in active
 	var detail:=""
 	match action:
 		"trace": detail={"seep":"少走一处 · 两处各站 3 秒","scout":"哨兵认出一处路标，再找两处","rut":"显出最远的车印，再比对两处","bloom":"催开最远的一朵，再给两朵授粉"}[key]

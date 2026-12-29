@@ -14,26 +14,10 @@
     "options":{"palette":["#271b43","#503278","#8c5ca3","#ac85b8","#dbbadc","#f5e3ff","#ffffff"],"light":0.5},
     "range":[0.02,0.60]
   },
-  "aether_simmer": {
-    "source":"water/geyser",
-    "options":{"palette":["#172137","#273a53","#335967","#49827f","#6fac9e","#a4d4b9","#dcf3cf","#f8fff0"],"height":76,"light":0.48},
-    "crop":[52,123,80,37],
-    "range":[0.07,0.225]
-  },
   "aether_eruption": {
     "source":"water/geyser",
     "options":{"palette":["#172137","#273a53","#335967","#49827f","#6fac9e","#a4d4b9","#dcf3cf","#f8fff0"],"height":76,"light":0.55},
     "range":[0.218,0.79]
-  },
-  "aether_pan": {
-    "source":"pickups/potion",
-    "options":{"palette":["#22172a","#503147","#794c4e","#a56b50","#d19b6f","#efc493","#ffe5ad","#fff7db"],"light":0.0},
-    "crop":[19,47,19,11]
-  },
-  "aether_fulcrum": {
-    "source":"shadow/soul-drain",
-    "options":{"palette":["#251b2d","#413245","#694750","#826151","#a57f64","#d0a36d","#ffe5ab","#fff6d5"],"light":0.10},
-    "crop":[30,43,21,33]
   },
   "aether_dose": {
     "source":"water/water-orb",

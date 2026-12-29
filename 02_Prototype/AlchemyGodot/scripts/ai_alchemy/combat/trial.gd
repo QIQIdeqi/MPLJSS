@@ -22,7 +22,6 @@ func _ready() -> void:
 		return_to_menu.call_deferred()
 		return
 	configure_quality_test([],[],1,false,false)
-	_panel.hide()
 	_build_panel.hide()
 	practice_rack.hide()
 	ink = INK.new()

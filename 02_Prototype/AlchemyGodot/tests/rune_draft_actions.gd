@@ -55,7 +55,7 @@ func _portraits_and_aim() -> void:
 			var desc := str(lines[0])+str(lines[1])
 			_check(lines.size()==2 and not desc.is_empty() and "／" not in desc, "one tier per stone: "+rune+str(tier))
 	_check(panel.column._lines("split",1)[1].contains("35%") and panel.column._lines("quick",2)[1].contains("35%"), "printed levels use combat magnitudes")
-	var hosts := ["sk_thunder_salt","sk_soul_needle","sk_frost_powder","sk_mist_flask","sk_copper_stamp"]
+	var hosts := ["sk_blast_flask","sk_soul_needle","sk_ground_spike","sk_mist_flask","sk_fire_hammer"]
 	for i in range(6):
 		kit.set_hosts(hosts.slice(0,i))
 		_show(kit)

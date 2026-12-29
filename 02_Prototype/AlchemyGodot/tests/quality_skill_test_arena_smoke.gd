@@ -19,7 +19,7 @@ func _run() -> void:
 	root.add_child(stage)
 	await physics_frame
 	stage.set_physics_process(false)
-	check(stage.quality_battle != null and stage._build_panel.visible and not stage._panel.visible,"open from actual map")
+	check(stage.quality_battle != null and stage._build_panel.visible,"open from actual map")
 	stage.set_test_half_health(true)
 	stage._process(0.25)
 	var dash = stage.get_node("Interface/DashStamina")
@@ -102,12 +102,12 @@ func _run() -> void:
 	check(blend.beat==2 and not blend.last.get("strong",true) and blend.last.accent=="crystal" and blend.last.extra.is_empty() and console.pending_label.text.contains("熔晶飞散"),"ordinary charge only uses the selected ingredient: "+console.pending_label.text)
 	strength.select(0)
 	console._preset("star_221")
-	check(not accent.visible and console.recipe_details.text.contains("水流鞭带队"),"joint preset identifies the single guiding skill and hides ingredient overrides")
+	check(not accent.visible and console.recipe_details.text.contains("地刺带队"),"joint preset identifies the single guiding skill and hides ingredient overrides")
 	console._preset("tide_41")
 	var trial = stage.quality_battle
 	check(console.find_child("MoveSkillEarlier",true,false)==null and not stage.has_method("apply_resonance_order"),"practice has no live reorder command")
 	console.tabs.current_tab = 2
-	console._select(console.catalyst_kind,"crystal")
+	console._select(console.catalyst_kind,"star")
 	console.grant_bottle.pressed.emit()
 	var before: Dictionary = trial.catalyst_preview()
 	check(before.get("usable",false) and before.before.kind=="tide_41" and before.after.kind=="tide_311","deterministic typed bottle previews both recipes")
@@ -137,7 +137,7 @@ func _run() -> void:
 	trial.advance(trial.WINDOW,true)
 	console._update_status()
 	check(trial.active==trial.planned and trial.temporary_skill.is_empty() and console.status.text.contains(trial.recipe.label),"original fifth skill and recipe return when resonance ends")
-	var picked: Array = ["sk_soul_needle","sk_dual_chamber_needle","sk_pulse_bandage","sk_siphon_tube","sk_calcite_anvil"]
+	var picked: Array = ["sk_soul_needle","sk_soul_needle_v5","sk_renewal_flask_v2","sk_wave","sk_mica_armor"]
 	check(stage.configure_quality_test(picked,[{"host":"sk_soul_needle","rune":"pierce","level":3,"slot":2}]),"accept matching pierce rune in third socket")
 	check(stage.quality_battle.runes.rank("sk_soul_needle","pierce")==3,"actual scoped rune III")
 	var retained = stage.quality_battle
@@ -174,10 +174,8 @@ func _run() -> void:
 	check(stage.enemies.has(d) and d.hp > 0 and stage.build_dummy_kills == 1,"revive keeps totals")
 	stage.practice_hurt()
 	check(stage.hp < stage.MAX_HP,"player takes test damage")
-	stage.close_quality_test()
-	check(stage.quality_battle == null and not stage.test_skills().quality_mode and stage._panel.visible,"legacy mode restored")
-	stage.apply_family_preset(stage.SKILLS.ATTRIBUTE_STARFIRE)
-	check(stage.family_preset == stage.SKILLS.ATTRIBUTE_STARFIRE,"legacy trait demonstration")
+	console._family("star")
+	check(stage.quality_battle != null and stage.test_skills().quality_mode and stage.family_preset == "星火","active skill trait demonstration")
 	# Use the same stage machinery but an isolated profile/ledger to verify real pickups.
 	stage.profile_store = STORE.new()
 	stage.profile_store.setup(ConfigFile.new())

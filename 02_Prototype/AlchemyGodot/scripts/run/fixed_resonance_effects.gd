@@ -42,8 +42,6 @@ func can_release(pure: bool) -> bool:
 func begin(recipe: Dictionary) -> float:
 	finish()
 	if RULES.effect_for(recipe) == "screen":
-		if recipe.family == "crystal":
-			grant_crystal()
 		return FUSION.cast(field, recipe, recipe.members)
 	window = recipe.duplicate(true)
 	kind = str(recipe.kind)
@@ -100,7 +98,7 @@ func factor(id: String, key: String, cast := {}) -> float:
 	var weight := int(cast.get("res_size",size_of(id)))
 	var strong := bool(cast.get("res_strong",window.get("strong",false)))
 	# Persistent fields take the live boost on subsequent ticks, never retroactively.
-	if key in ["damage_up","damage","heal_up","heal"] and id in ["sk_corrosive_flask","sk_fire_oil","sk_renewal_flask"]:
+	if key in ["damage_up","damage","heal_up","heal"] and CAT.base_id(id) in ["sk_corrosive_flask","sk_firewall","sk_renewal_flask"]:
 		mode = kind
 		weight = size_of(id)
 		strong = bool(window.get("strong",false))
@@ -131,15 +129,6 @@ func begin_cast(id: String, cast: Dictionary) -> void:
 			rt.tick(float(pending_cooldown[id]))
 			cooldown_receipt(id,before,rt.cooldown_left,0.0,"急流储存兑现秒")
 		pending_cooldown.erase(id)
-
-func grant_crystal() -> void:
-	var mgr = skills()
-	if mgr == null or not is_instance_valid(field.get("player")):
-		return
-	var context: Dictionary = mgr.quality_context.duplicate()
-	context.player = field.player
-	context.force_crystal_proc = true
-	mgr.crystal_trait.on_cast(field.player.position, [], context)
 
 func advance(dt: float) -> void:
 	clock += dt

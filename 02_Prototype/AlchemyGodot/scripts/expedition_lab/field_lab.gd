@@ -45,7 +45,7 @@ func _ready() -> void:
 	_refresh_location()
 	# The lab's demonstration spell must never leak into a resumed campaign.
 	if not quality_battle and not has_method("is_campaign_stream"):
-		alchemy_system.skills.add_skill(&"sk_thunder_salt")
+		alchemy_system.skills.add_skill(&"sk_fireball")
 	queue_redraw()
 
 func profile_path() -> String:

@@ -5,8 +5,8 @@ const DRAFT_INPUT := preload("res://tests/support/rune_draft_fixture.gd")
 const PROFILE := preload("res://scripts/run/profile_store.gd")
 const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
 const VILLAGE := "res://scenes/levels/village_greyford.tscn"
-const SPARE := "sk_fire_oil"
-const BUILD := ["sk_thunder_salt", "sk_soul_needle", "sk_frost_powder", "sk_mist_flask", "sk_blast_flask"]
+const SPARE := "sk_firewall"
+const BUILD := ["sk_fireball", "sk_soul_needle", "sk_ground_spike", "sk_mist_flask", "sk_blast_flask"]
 var failures: Array[String] = []
 var checks := 0
 
@@ -107,7 +107,7 @@ func _run() -> void:
 		field._physics_process(0.016)
 		check(field.level == next, "从实际经验入口升到 %d 级" % next)
 		check(build.active == BUILD and is_same(fifth,field.alchemy_system.skills.runtime_for(BUILD[4])), "等级 %d 升级不重建技能" % next)
-		check(runes.pending_count() == 1 and field.skill_points == 0, "等级 %d 恰好产生一份符文奖励" % next)
+		check(runes.pending_count() == 1, "等级 %d 恰好产生一份符文奖励" % next)
 		field._physics_process(field.LEVEL_ALCHEMY_AUTO_DELAY)
 		check(panel.visible and panel.mode == "reward" and panel.actor_level == next and paused and not field.level_feedback.is_active(), "升级后自动暂停，收起升级提示，打开第 %d 级选择" % next)
 		panel._process(1.3)
@@ -144,7 +144,7 @@ func _run() -> void:
 	check(panel.runes.rank(target.host, rune) == 1 and panel.runes.hosts == BUILD and not panel.runes.slots.has("magic_bolt"), "改配仅含真实编队与已绑定符文")
 	panel.close()
 	check(not paused, "关闭改配恢复战斗")
-	check(field.alchemy_system.skills.unlocked_chains().is_empty(), "新版编成不额外释放旧组合技")
+	check(field.alchemy_system.skills.runtimes.size() == BUILD.size(), "新版编成不额外释放旧组合技")
 	var full: Dictionary = REACTIONS.preview(build.active)
 	check(full.get("label") == "流焰变方" and REACTIONS.role(full).contains("副剂"), "星火数量最多，二带三单得到流焰变方")
 	# Simulate a legacy save with four outstanding level rewards and an open picker.

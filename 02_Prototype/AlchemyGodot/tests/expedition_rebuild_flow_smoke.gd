@@ -113,7 +113,7 @@ func run() -> void:
 
 func approach(g: Dictionary) -> void:
 	if field.skill_alchemy_open():
-		field.skill_alchemy_panel.close_immediately()
+		field.quality_rune_panel.close()
 	field.player.position=g.position
 	field.hp=76.0
 	await frames(2)
@@ -123,7 +123,7 @@ func approach(g: Dictionary) -> void:
 func walk(goal: Vector2) -> bool:
 	for i in 40:
 		if field.skill_alchemy_open():
-			field.skill_alchemy_panel.close_immediately()
+			field.quality_rune_panel.close()
 		if field.hp<49.0:
 			field.hp=76.0
 		release()

@@ -159,7 +159,7 @@ func harvest(g,first:=true):
 	image_at(ART.ingredient("nitrate_frost"),400,136)
 	image_at(ART.ingredient("dew"),504,136)
 	glints(Vector2(400,165),false)
-	text_at("药包已扎好，回村交给广场上的村民。" if g.field._bundle_due() else "可补充迷雾瓶，另有火粉 ×2 和硝霜 ×1 就能炼出火焰足迹",221,21,GOLD)
+	text_at("药包已扎好，回村交给广场上的村民。" if g.field._bundle_due() else "可补充迷雾瓶，另有火粉 ×1 和硝霜 ×1 就能炼出火墙",221,21,GOLD)
 	text_at("返村保留金币和材料。等级、符文、野外调和会重置。",268,16,PAPER)
 	text_at("继续探索可朝任意方向走，出现标记后调查渗漏点。",301,15,MINT)
 	button("Explore","继续探索",55,350,200,func(): resolve(false))
@@ -310,24 +310,24 @@ func glints(at:Vector2,loop:bool):
 		t.parallel().tween_property(star,"scale",Vector2.ZERO,0.3).set_delay(0.28)
 
 const METHODS := {
-	"sk_fire_oil":["铺路","配迷雾瓶，让追兵在火里多待一会儿。"],
+	"sk_firewall":["拦截","配迷雾瓶，让追兵慢下来再穿墙。"],
 	"sk_soul_needle":["追击","贴着射程边缘绕行，持续打首领。"],
-	"sk_mist_flask":["减速","绕着雾跑，把追兵留在火路里。"],
-	"sk_brittle_mark":["易伤","搭配魂针和普攻，趁机连续命中。"],
-	"sk_magnesium_ribbon":["横扫","把追兵引到一侧，一次多打几只。"]
+	"sk_mist_flask":["减速","绕着雾跑，让追兵减速后再穿过火墙。"],
+	"sk_ground_spike":["穿刺","引敌聚在一起，让地刺一次多打一只。"],
+	"sk_wave":["横扫","把追兵引到一侧，一次多打几只。"]
 }
 
 func _pairing(id:String, active:Array) -> String:
 	var pair := preload("res://scripts/trial_battle.gd").pair_hint(id,active)
 	if not pair.is_empty(): return pair
-	if id=="sk_mist_flask" and "sk_fire_oil" not in active:
+	if id=="sk_mist_flask" and "sk_firewall" not in active:
 		return "让追兵留在雾里，给魔法弹争取时间。"
-	if id=="sk_fire_oil" and "sk_mist_flask" not in active:
-		return "沿弧线跑，把追兵带回火路。"
+	if id=="sk_firewall" and "sk_mist_flask" not in active:
+		return "退到墙后，把追兵引向火墙。"
 	if id=="sk_soul_needle" and "sk_mist_flask" in active:
 		return "绕雾边跑，让魂针追击减速的敌人。"
-	if id=="sk_brittle_mark" and "sk_soul_needle" not in active:
-		return "趁敌人脆弱时，让魔法弹接连命中。"
+	if id=="sk_ground_spike" and "sk_soul_needle" not in active:
+		return "等地刺破甲，再用魔法弹追打。"
 	return METHODS[id][1]
 
 func mix(g):
@@ -341,7 +341,7 @@ func mix(g):
 	if first_dose: prompt="先调一招，再试试搭配"
 	if g.errand and options and battle.field_mix.size()==1: prompt="再调一招 · 看看能配出什么"
 	if battle.root_partner() in options and not quick:
-		prompt="迷雾瓶让霜阵多冻 1 秒" if battle.root_tone=="trace" else "火焰足迹让火线追击再加 6"
+		prompt="迷雾瓶让霜阵多冻 1 秒" if battle.root_tone=="trace" else "火墙让火线追击再加 6"
 	begin(g,"mix","野外调和   /   仅本次探险",prompt if options else "这次的搭配")
 	get_tree().paused=true
 	text_at("已带  ·  "+"  +  ".join(names),113,17,GOLD)
@@ -361,7 +361,7 @@ func mix(g):
 			button("Mix"+str(i),"调和"+SK.title(id),x-137,329,274,choose_mix.bind(id),i==0)
 		if quick:
 			button("RetryHeal","一键调两招 · 魂针＋迷雾回血",64,386,306,quick_mix.bind("sk_soul_needle")).size.y=39
-			button("RetryOil","火焰足迹＋迷雾瓶 · 蒸爆",430,386,306,quick_mix.bind("sk_fire_oil")).size.y=39
+			button("RetryOil","火墙＋迷雾瓶 · 蒸爆",430,386,306,quick_mix.bind("sk_firewall")).size.y=39
 		elif first_dose:
 			var when:="选好后" if g.second_mix_ready() else "完成一次区域事件或升到 3 级后"
 			text_at("%s，再按 %s 配第二招。临时药不扣库存，回村消散。"%[when,KEYS.label("alchemy")],393,15,GOLD)
@@ -399,7 +399,7 @@ static func can_quick_mix(g) -> bool:
 
 func quick_mix(id:String):
 	if resolved or not can_quick_mix(host): return
-	if id not in ["sk_soul_needle","sk_fire_oil"] or not host.add_sample(id): return
+	if id not in ["sk_soul_needle","sk_firewall"] or not host.add_sample(id): return
 	choose_mix("sk_mist_flask",true)
 
 func choose_mix(id:String, paired:=false):
@@ -564,7 +564,7 @@ func drop_test(ev,site:Array,options:Array):
 		card.mouse_filter=MOUSE_FILTER_IGNORE
 		card.add_theme_stylebox_override("panel",box("fff3d466",edge+"70",1))
 		image_at(ART.ingredient("dew" if i==0 else "fire_powder"),x,164 if mapped else 168,42 if mapped else 58)
-		var flask:="迷雾瓶" if i==0 else "火焰足迹"
+		var flask:="迷雾瓶" if i==0 else "火墙"
 		var bonus:=flask+"在身 · 护膜 +8" if o.boost else "带"+flask+"可额外获得 8 点护膜"
 		if ev.field.save.has_section_key("field_assays",o.site+str(i)):
 			text_at("已收录",171,13,edge,x+54,76,26)
@@ -581,12 +581,12 @@ func drop_test(ev,site:Array,options:Array):
 			bonus="当场 · "+flask+"护膜 +8" if o.boost else "当场 · 带"+flask+"可得 8 点护膜"
 		if mapped:
 			var power:=("入阵冻 %d 秒"%(3 if o.boost else 2)) if i==0 else ("过线再打 +%d"%(18 if o.boost else 12))
-			bonus=power+(" · 护膜 +8" if o.boost else (" · 迷雾瓶可冻 3 秒" if i==0 else " · 火焰足迹可达 +18"))
+			bonus=power+(" · 护膜 +8" if o.boost else (" · 迷雾瓶可冻 3 秒" if i==0 else " · 火墙可达 +18"))
 		text_at(bonus,248,14,edge,x-137,274,26)
 		if stone:
 			text_at("首领战 · 冰镀护膜 +12" if i==0 else "首领战 · 焰镀护膜 +8，伤害 +18",331,14,edge,x-139,278,28)
 		elif terrain and not o.boost:
-			text_at(("迷雾瓶" if i==0 else "火焰足迹")+"可额外获得 8 点护膜",331,14,edge,x-139,278,28)
+			text_at(("迷雾瓶" if i==0 else "火墙")+"可额外获得 8 点护膜",331,14,edge,x-139,278,28)
 		var btn=button("Drop"+str(i),"%d   %s"%[i+1,o.title],x-118,279 if mapped else 282,236,_use_drop.bind(i))
 		btn.add_theme_stylebox_override("normal",box("185a51" if i==0 else "923e19","d4a85b",2))
 		btn.add_theme_color_override("font_color",Color("fff4d9"))
@@ -600,7 +600,7 @@ func drop_test(ev,site:Array,options:Array):
 		text_at("完成后可用 %d 次  ·  "%mini(3,maxi(2,ev.field.quality_battle.film_charges+1))+ev.field.quality_battle.film_trigger(),412,14,PAPER,40,720,22)
 	elif root:
 		text_at("含回中央取样架停 1 秒",371,15,MINT,30,228)
-		text_at("冷滴配迷雾瓶，热滴配火焰足迹。进粮仓触发双药反应或五槽共鸣，可再影响一批。",415,14,PAPER,44,712,20)
+		text_at("冷滴配迷雾瓶，热滴配火墙。进粮仓触发双药反应或五槽共鸣，可再影响一批。",415,14,PAPER,44,712,20)
 	else:
 		text_at("首次完成得样本",371,15,MINT,36,220)
 		if terrain: text_at("冷滴自动完成雪花标记处。热滴要跑三处，顺序自定。",415,15,PAPER,44,712,20)

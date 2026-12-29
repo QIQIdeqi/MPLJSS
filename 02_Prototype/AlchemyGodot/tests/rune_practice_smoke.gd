@@ -48,12 +48,13 @@ func _run() -> void:
 	stage.player.set_physics_process(false)
 	panel = stage._build_panel
 	practice = panel.practice
-	_select(panel.picks[1],"sk_thunder_salt")
+	_select(panel.picks[0],"sk_soul_needle")
+	_select(panel.picks[1],"sk_blast_flask")
 	var count: int = stage.test_dummy_count
 	var original: Array = panel.roster.duplicate()
 	_click("InspectSlot1")
 	check(practice.active and practice.host=="sk_soul_needle" and stage.quality_battle.active==["sk_soul_needle"],"trial isolates selected slot")
-	check(practice.host_menu.item_count==45,"all hosts")
+	check(practice.host_menu.item_count==201,"all hosts")
 	check(_capacity(3) and practice.socket_status.text.contains("0/3"),"single row of three empty sockets")
 	_click("TrialRune_pierce")
 	_click("TrialRune_bounce")
@@ -139,7 +140,14 @@ func _run() -> void:
 	for i in practice.host_menu.item_count:
 		var host: String = practice.host_menu.get_item_metadata(i)
 		_select(practice.host_menu,host)
-		check(practice.host==host and stage.test_basic_attack==(host=="magic_bolt"),"select "+host)
+		check(practice.host==host and stage.test_basic_attack==(host in ["magic_bolt","sk_bubble_v9"]),"select "+host)
+		if host=="sk_corrosive_flask_v9":
+			var splashed := false
+			for tick in 72:
+				stage._physics_process(1./60.)
+				for area in stage.test_skills().active:
+					if area.has("splash_at"): splashed = true
+			check(splashed and not stage.test_basic_attack,"exit fixture triggers splash without a basic attack")
 		check(_capacity(10 if host=="magic_bolt" else 3),"practice capacity "+host)
 		for rune in practice.choices:
 			check(practice.choices[rune].visible == RUNES.supports(host,rune),"filter "+host+" "+rune)
@@ -157,7 +165,7 @@ func _run() -> void:
 		and not stage.quality_battle.runes.slots.has("magic_bolt"),"restore group and trial edits without the standalone bolt runes")
 	_click("InspectSlot2")
 	_click("SwitchRuneEditor")
-	check(panel.manual.visible and stage.quality_battle.active==original and panel._value(panel.host_menu)=="sk_thunder_salt","manual group editor")
+	check(panel.manual.visible and stage.quality_battle.active==original and panel._value(panel.host_menu)=="sk_blast_flask","manual group editor")
 	_click("PresetTenBolt")
 	_click("SwitchRuneEditor")
 	check(stage.quality_battle.runes.ten_bolt_slots and _capacity(10) and practice.sockets[9].visible,"ten-slot preset support")

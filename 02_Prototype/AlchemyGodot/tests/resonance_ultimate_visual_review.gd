@@ -145,11 +145,7 @@ func pure_case(family: String) -> void:
 	var max_sprites := 0
 	var fx_layer := effect_layer()
 	var arrivals := {}
-	var numbers: Array[Node] = []
 	var on_added := func(item: Node) -> void:
-		if (item is Label3D or item is Label) \
-				and item.get_meta(&"combat_text_tier", FLOAT_TEXT.Tier.STATUS) != FLOAT_TEXT.Tier.STATUS:
-			numbers.append(item)
 		if item.get_meta("skill_id", "") == PURE:
 			var name_tag: String = item.get_meta("event", "")
 			arrivals[name_tag] = int(arrivals.get(name_tag, 0)) + 1
@@ -159,6 +155,8 @@ func pure_case(family: String) -> void:
 	var buildup: ColorRect
 	var blast: ColorRect
 	for frame in range(1, roundi(2.25 * fps) + 1):
+		var labels: Array = stage.hd_view.world_view.damage_numbers if is_instance_valid(stage.hd_view) else stage._combat_popups
+		var count_before := labels.size()
 		battle.advance(step, true)
 		tick_art(PURE, step)
 		var pulse := effects_for(PURE, event)
@@ -177,6 +175,8 @@ func pure_case(family: String) -> void:
 			if not peak_visible:
 				check(frame == hit_frame, family + " visible impact on the first damage frame")
 				blast = check_animation(pulse[0], family + " release", false)
+				# Recycled labels are already in the tree. Count receipts from this frame only.
+				var numbers := labels.slice(count_before).filter(func(item): return item.get_meta(&"combat_text_tier", FLOAT_TEXT.Tier.STATUS) != FLOAT_TEXT.Tier.STATUS)
 				check(numbers.size() == OFFSETS.size() and numbers.all(func(n): return n.is_visible_in_tree() and n.scale.x >= 1.0),
 						family + " displays all five numbers on the actual release frame")
 				var contacts := 0

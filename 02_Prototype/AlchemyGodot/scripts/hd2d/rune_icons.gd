@@ -4,18 +4,18 @@ const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
 const BOLT := "res://art/hd2d/runes/bolt.png"
 const INK := Color("#fff1cf")
 
-# Keep the original practice indices stable. All views share one single-ink mark per rune.
+# Keep the same compact order as the draft pool. All views share one single-ink mark per rune.
 const ORDER := [
 	"split", "quick", "film", "gather",
 	"concentrate", "slowfield", "stride", "link",
 	"extract", "overflow", "burst", "bounce",
 	"pierce", "reversal", "follow", "decoy",
-	"focus", "pin", "store", "trap",
-	"reserve_damage", "gild", "damage_up", "area_up",
-	"heal_up", "control_time", "cast_range", "zone_time",
-	"push_distance", "shot_speed", "kill_chain",
-	"rapid", "volley", "spread", "orbit", "pull",
-	"shatter", "retort", "imbue", "crit_chance", "crit_damage",
+	"pin", "store", "trap", "reserve_damage",
+	"gild", "damage_up", "area_up", "heal_up",
+	"control_time", "cast_range", "zone_time", "push_distance",
+	"shot_speed", "kill_chain", "rapid", "volley",
+	"spread", "orbit", "pull", "shatter",
+	"retort", "crit_chance", "crit_damage", "tracking", "collision",
 ]
 
 # 64-unit silhouettes with round terminals. Leave room for the stone rim at 18px.
@@ -36,7 +36,6 @@ const CUTS := {
 	"reversal":"M24 10 L9 25 24 40 M9 25 H42 A14 14 0 0 1 42 53 H23",
 	"follow":"M26 29 A8 8 0 1 0 42 29 A8 8 0 1 0 26 29 M20 53 Q34 32 48 53 M54 21 C40 1 12 10 10 34 M5 27 L10 36 19 30",
 	"decoy":"M11 19 H42 V36 Q42 48 27 55 Q11 48 11 36 Z M20 30 L25 33 M34 30 L31 33 M22 9 H53 V32 L49 40",
-	"focus":"M13 32 A19 19 0 1 1 51 32 A19 19 0 1 1 13 32 M32 6 V19 M32 45 V58 M6 32 H19 M45 32 H58 M30 32 H34",
 	"pin":"M20 8 H44 M24 8 V22 L13 33 H51 L40 22 V8 M32 33 V56",
 	"store":"M22 8 H42 V16 H22 Z M20 17 Q13 20 13 28 V49 Q13 55 20 55 H44 Q51 55 51 49 V28 Q51 20 44 17 M13 36 Q22 30 32 36 T51 36",
 	"trap":"M6 24 L15 47 H49 L58 24 M9 28 L22 36 24 23 32 34 40 23 42 36 55 28 M25 56 H39",
@@ -58,9 +57,10 @@ const CUTS := {
 	"pull":"M6 32 H21 M13 23 L21 32 13 41 M58 32 H43 M51 23 L43 32 51 41 M19 13 Q32 3 45 13 M19 51 Q32 61 45 51 M32 25 V39",
 	"shatter":"M23 12 L7 31 21 50 25 38 19 29 Z M41 52 L57 33 43 14 39 26 45 35 Z M35 7 L28 26 36 34 29 57",
 	"retort":"M7 14 Q11 46 32 56 Q53 46 57 14 L45 19 M7 14 L19 19 M32 40 V7 M20 20 L32 7 44 20 M23 32 H41",
-	"imbue":"M27 7 Q9 29 9 39 A18 18 0 1 0 45 39 Q45 29 27 7 Z M11 37 Q19 30 27 37 T43 37 M49 7 V23 M41 15 H57",
 	"crit_chance":"M16 51 L48 13 M8 20 A8 8 0 1 0 24 20 A8 8 0 1 0 8 20 M40 44 A8 8 0 1 0 56 44 A8 8 0 1 0 40 44",
 	"crit_damage":"M26 8 H38 L34 35 H30 Z M31 47 H33 M7 24 L16 35 M57 24 L48 35 M9 46 L20 53 M55 46 L44 53",
+	"tracking":"M7 51 Q7 22 33 22 H52 M42 12 L53 22 42 32 M25 22 A17 17 0 1 0 59 22 A17 17 0 1 0 25 22",
+	"collision":"M6 42 L19 21 37 45 55 18 M41 18 H55 V32 M13 13 H25 M30 55 H44",
 }
 static var _cache: Dictionary[StringName, Texture2D] = {}
 static var _bolt: Texture2D

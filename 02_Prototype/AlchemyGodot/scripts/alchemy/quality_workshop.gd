@@ -5,18 +5,17 @@ const STAR_WORKSHOP := preload("res://scripts/alchemy/workshop_talents.gd")
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 const MAIN := {"star":"fire_powder", "tide":"dew", "crystal":"earth_core", "aether":"magic_shard"}
 const AUX := {
-	"star":["dew","nitrate_frost","slag","mist_moss","shale_flake","glow_mycelium","copper_filings","shell_lime","wind_crystal","gel_bead","mica_flake","ember_core"],
-	"tide":["mist_moss","shale_flake","wind_crystal","nitrate_frost","gel_bead","shell_lime","poison_sac","copper_filings","mica_flake","glow_mycelium","slag","ember_core"],
-	"crystal":["shale_flake","wind_crystal","nitrate_frost","mist_moss","slag","shell_lime","gel_bead","copper_filings","mica_flake","glow_mycelium","poison_sac","ember_core"],
-	"aether":["wind_crystal","slag","nitrate_frost","mist_moss","gel_bead","poison_sac","shale_flake","copper_filings","shell_lime","glow_mycelium","mica_flake","ember_core"]
+	"star":["dew","slag","nitrate_frost","copper_filings","ember_core"],
+	"tide":["shale_flake","wind_crystal","gel_bead","poison_sac","mist_moss"],
+	"crystal":["shale_flake","slag","shell_lime","wind_crystal","mica_flake"],
+	"aether":["wind_crystal","glow_mycelium","mica_flake","mist_moss","gel_bead"]
 }
-const MAIN_UNITS := [1,2,3,3,4,5,5,6,7,7,8,9]
-const AUX_UNITS := [1,1,1,2,2,2,3,3,3,4,4,4]
+# Each family has five two-ingredient formulas, each with three groups of three outcomes.
+const POTIONS := {"shape":"形体药剂", "mechanism":"机制药剂", "trigger":"触发药剂"}
+const POTION_HINT := {"shape":"改变大小、数量或速度", "mechanism":"改变技能的运作方式", "trigger":"改变出手条件或攻击时机"}
 const SEED_SKILL := "sk_soul_needle"
-const TEACH_SKILL := "sk_thunder_salt"
+const TEACH_SKILL := "sk_fireball"
 const FAMILY_NAMES := {"star":"星火", "tide":"潮汐", "crystal":"晶核", "aether":"以太"}
-const QUALITY_NAMES := {"common":"普通", "fine":"精良", "epic":"史诗"}
-const QUALITY_COLORS := {"common":Color("#9dc9ec"), "fine":Color("#d5a9e7"), "epic":Color("#edcb7e")}
 enum Buff { NONE, SWIRL, TWINS, PROTECT }
 
 static var _by_material: Dictionary = _index_recipes()
@@ -24,6 +23,8 @@ static var _by_material: Dictionary = _index_recipes()
 static func _index_recipes() -> Dictionary:
 	var index := {}
 	for id: String in SKILLS.ids():
+		if SKILLS.base_id(id) != id:
+			continue
 		var pair := recipe(id)
 		if pair.is_empty():
 			continue
@@ -35,12 +36,33 @@ static func _index_recipes() -> Dictionary:
 	return index
 
 static func recipe(id: String) -> Dictionary:
+	if not SKILLS.SKILLS.has(id):
+		return {}
 	var family: String = SKILLS.family(id)
 	var i: int = SKILLS.recipe_index(id) - 1
-	if not MAIN.has(family) or i < 0 or i >= 12:
+	if not MAIN.has(family) or i < 0 or i >= AUX[family].size():
 		return {}
-	return {"main":MAIN[family], "aux":AUX[family][i], "main_units":MAIN_UNITS[i],
-		"aux_units":AUX_UNITS[i], "rate":90-5*i}
+	return {"main":MAIN[family], "aux":AUX[family][i], "main_units":1,
+		"aux_units":1, "rate":90-5*i, "potion":SKILLS.potion(id)}
+
+static func potion_stock(profile) -> Dictionary:
+	var stored: Variant = profile.save.get_value("quality_skills", "potions", {})
+	var stock := {}
+	for kind: String in POTIONS:
+		var units: Variant = stored.get(kind, 1) if stored is Dictionary else 1
+		stock[kind] = maxi(0, units) if units is int else 0
+	return stock
+
+static func candidates(base: String, potion: String = "") -> Array:
+	if not SKILLS.SKILLS.has(base) or SKILLS.base_id(base) != base:
+		return []
+	if potion == "":
+		return [base]
+	var group := POTIONS.keys().find(potion)
+	if group < 0:
+		return []
+	var start := SKILLS.number(base) + 1 + group * 3
+	return [SKILLS.from_number(start), SKILLS.from_number(start + 1), SKILLS.from_number(start + 2)]
 
 static func match_materials(first: String, second: String) -> String:
 	if first.is_empty() or second.is_empty() or first == second:
@@ -55,7 +77,8 @@ static func _capacity(profile, p: Dictionary) -> int:
 	var main := int(profile.material_count(p.main)) / int(p.main_units)
 	@warning_ignore("integer_division")
 	var aux := int(profile.material_count(p.aux)) / int(p.aux_units)
-	return maxi(0, mini(main, aux))
+	var limit := maxi(0, mini(main, aux))
+	return limit if p.potion == "" else mini(limit, potion_stock(profile)[p.potion])
 
 static func max_batch(profile, id: String) -> int:
 	var p := recipe(id)
@@ -67,14 +90,22 @@ static func boosted_rate(p: Dictionary, buff: int) -> int:
 		return mini(95, rate + 10)
 	return rate
 
-static func preview(profile, id: String) -> Dictionary:
+static func preview(profile, id: String, potion: String = "") -> Dictionary:
 	var p := recipe(id)
 	if p.is_empty():
 		return {}
+	if p.potion != "" and not potion.is_empty() and p.potion != potion:
+		return {}
+	id = SKILLS.base_id(id)
+	if potion != "":
+		p.potion = potion
+	p.options = candidates(id,p.potion)
+	if p.options.is_empty():
+		return {}
 	p.stock = int(profile.quality_skill_stock().get(id, 0))
 	var story: Dictionary = profile.save.get_value("story_workbench","progress",{})
-	p.teaching = id == TEACH_SKILL and not profile.has_crafted_skill(id) and bool(story.get("facts",{}).get("c01_cleared",false))
-	if id == "sk_mist_flask" and profile.save.get_value("trial","foraged",false) and not profile.has_crafted_skill(id):
+	p.teaching = p.potion == "" and id == TEACH_SKILL and not profile.has_crafted_skill(id) and bool(story.get("facts",{}).get("c01_cleared",false))
+	if p.potion == "" and id == "sk_mist_flask" and profile.save.get_value("trial","foraged",false) and not profile.has_crafted_skill(id):
 		p.teaching = true
 	var pity: Dictionary = profile.save.get_value("quality_skills", "pity", {})
 	p.failures = clampi(int(pity.get(id, 0)), 0, 3)
@@ -84,18 +115,21 @@ static func preview(profile, id: String) -> Dictionary:
 	p.sequence = int(profile.save.get_value("quality_skills", "next_sequence", 1))
 	return p
 
-static func brew(profile, id: String, expected_stock: int, sequence: int) -> Dictionary:
-	return brew_batch(profile, id, expected_stock, sequence, 1, Buff.NONE)
+static func brew(profile, id: String, expected_stock: int, sequence: int, potion: String = "") -> Dictionary:
+	return brew_batch(profile, id, expected_stock, sequence, 1, Buff.NONE, potion)
 
-static func brew_batch(profile, id: String, expected_stock: int, sequence: int, count: int, buff: int) -> Dictionary:
+static func brew_batch(profile, id: String, expected_stock: int, sequence: int, count: int, buff: int, potion: String = "") -> Dictionary:
+	if candidates(id,potion).is_empty():
+		return {"ok":false, "message":"请选择基础配方和有效的药剂。"}
 	if count < 1 or buff < Buff.NONE or buff > Buff.PROTECT or sequence < 1 or expected_stock < 0:
 		return {"ok":false, "message":"炉数或加成无效，请重新开炉。"}
 	var latest: Dictionary = profile.save.get_value("quality_skills", "receipt", {})
-	if (latest.get("sequence", -1) == sequence and latest.get("skill", "") == id
+	if (latest.get("sequence", -1) == sequence and latest.get("base", "") == id
+			and latest.get("potion","") == potion
 			and latest.get("before", -1) == expected_stock and latest.get("count", 1) == count
 			and latest.get("buff", Buff.NONE) == buff):
 		return latest.duplicate(true)
-	var p := preview(profile, id)
+	var p := preview(profile, id, potion)
 	if p.is_empty() or p.sequence != sequence or p.stock != expected_stock or count > p.max_batch:
 		return {"ok":false, "message":"库存或炉次已经变化，请重新查看配方。"}
 	var backup: Dictionary = profile.snapshot()
@@ -104,9 +138,16 @@ static func brew_batch(profile, id: String, expected_stock: int, sequence: int, 
 	profile.material_inventory[p.aux] = profile.material_count(p.aux) - result.spent_aux
 	if result.learned:
 		var stock: Dictionary = profile.quality_skill_stock()
-		stock[id] = result.after
+		for output: String in result.outputs:
+			stock[output] = int(stock.get(output,0)) + int(result.outputs[output])
+			profile.record_crafted_skill(output)
 		profile.save.set_value("quality_skills", "stock", stock)
-		profile.record_crafted_skill(id)
+		var supply := potion_stock(profile)
+		if potion != "":
+			supply[potion] -= result.successes
+		for kind: String in result.gained:
+			supply[kind] += result.gained[kind]
+		profile.save.set_value("quality_skills", "potions", supply)
 	var pity: Dictionary = profile.save.get_value("quality_skills", "pity", {}).duplicate(true)
 	if result.pity == 0:
 		pity.erase(id)
@@ -128,6 +169,9 @@ static func _roll_batch(profile, id: String, p: Dictionary, count: int, buff: in
 	var successes := 0
 	var guaranteed := 0
 	var rng := RandomNumberGenerator.new()
+	var choice := RandomNumberGenerator.new()
+	var outputs := {}
+	var gained := {}
 	for i in count:
 		# Preserve the per-attempt sequence, even on failure or guaranteed success.
 		if i > 0:
@@ -139,7 +183,18 @@ static func _roll_batch(profile, id: String, p: Dictionary, count: int, buff: in
 		p.rate = boosted_rate(p, buff)
 		rng.seed = ("%s:quality:%s:%s" % [profile.workshop.seed, id, p.sequence + i]).hash()
 		var learned: bool = rng.randf() < float(p.rate) / 100.0 or p.rate == 100
-		STAR_WORKSHOP.record_brew(profile, id, p, learned, rng, copies, talents)
+		var output := id
+		if learned:
+			# Keep outcome RNG independent of talent rolls, batch size and replay.
+			choice.seed = ("%s:formula:%s:%s:%s" % [profile.workshop.seed,id,p.potion,p.sequence+i]).hash()
+			var slot := choice.randi_range(0,2)
+			if p.potion == "":
+				var kind: String = POTIONS.keys()[slot]
+				gained[kind] = int(gained.get(kind,0)) + 1
+			else:
+				output = p.options[slot]
+			outputs[output] = int(outputs.get(output,0)) + copies
+		STAR_WORKSHOP.record_brew(profile, output, p, learned, rng, copies, talents)
 		if learned:
 			successes += 1
 			p.failures = 0
@@ -151,25 +206,37 @@ static func _roll_batch(profile, id: String, p: Dictionary, count: int, buff: in
 	var refunded := guaranteed if buff == Buff.SWIRL or buff == Buff.PROTECT else 0
 	var spent_main := successes * int(p.main_units) + (0 if buff == Buff.PROTECT else failures)
 	var spent_aux := successes * int(p.aux_units) - refunded
-	var talent_note := _talent_note(id, ledger, STAR_WORKSHOP.state(profile))
-	var message := "炼成%s ×%d，现有 %d 份。" % [SKILLS.title(id), produced, p.stock + produced]
+	var talent_note := _talent_note(outputs, ledger, STAR_WORKSHOP.state(profile))
+	var first_output: String = outputs.keys()[0] if successes > 0 else id
+	var names := PackedStringArray()
+	for output: String in outputs:
+		names.append("%s ×%d" % [SKILLS.title(output), outputs[output]])
+	var bonuses := PackedStringArray()
+	for kind: String in gained:
+		bonuses.append("%s ×%d" % [POTIONS[kind], gained[kind]])
+	var message := "炼成" + "、".join(names) + "。"
+	if not bonuses.is_empty():
+		message += "　获得" + "、".join(bonuses) + "。"
 	if successes == 0:
 		message = "本次失手，消耗 %d 份主料，辅料全数保留。" % spent_main if spent_main > 0 else "护料生效，材料全数保留。"
 	if not talent_note.is_empty():
 		message += "　" + talent_note
 	return {
-		"ok":true, "learned":successes > 0, "skill":id, "sequence":p.sequence, "count":count, "buff":buff,
-		"before":p.stock, "after":p.stock + produced, "first":successes > 0 and not profile.has_crafted_skill(id),
+		"ok":true, "learned":successes > 0, "skill":first_output, "base":id, "potion":p.potion,
+		"gained":gained, "outputs":outputs, "sequence":p.sequence, "count":count, "buff":buff,
+		"before":p.stock, "after":p.stock + produced if p.potion == "" else p.stock, "first":successes > 0 and not profile.has_crafted_skill(first_output),
 		"successes":successes, "failures":failures, "produced":produced, "extra":produced - successes,
 		"spent_main":spent_main, "spent_aux":spent_aux, "pity":p.failures, "guaranteed":guaranteed,
 		"refunded":refunded, "teaching":teaching, "talent_note":talent_note, "message":message,
 	}
 
-static func _talent_note(id: String, before: Dictionary, after: Dictionary) -> String:
+static func _talent_note(outputs: Dictionary, before: Dictionary, after: Dictionary) -> String:
 	var notes := PackedStringArray()
 	if after.get("hot_used", false) and not before.get("hot_used", false):
 		notes.append("看火择方已用")
-	var samples := int(after.get("samples", {}).get(id, 0)) - int(before.get("samples", {}).get(id, 0))
+	var samples := 0
+	for id: String in outputs:
+		samples += int(after.get("samples", {}).get(id, 0)) - int(before.get("samples", {}).get(id, 0))
 	if samples > 0:
 		notes.append("试方签 ×%d" % samples)
 	if after.get("charged", false) and not before.get("charged", false):

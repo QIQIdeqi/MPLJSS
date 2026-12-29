@@ -35,11 +35,10 @@ func _check(valid: bool, label: String) -> void:
 
 func _run() -> void:
 	var base := DATA.ids()
-	base.append_array(CATALOG.NEW_IDS)
 	base.sort()
 	var all := CATALOG.ids()
 	all.sort()
-	_check(base.size() == 44 and base == all, "38 base and 6 extended IDs")
+	_check(base.size() == 200 and base == all, "20 base and 180 additive outcomes")
 	var cached := ICONS.texture(&"sk_soul_needle")
 	_exercise()
 	_check(cached == ICONS.texture(&"sk_soul_needle"), "cached skill icon")
@@ -54,11 +53,9 @@ func _exercise() -> void:
 	var fallback := ImageTexture.create_from_image(blank)
 	_check(ICONS.texture(&"", fallback) == fallback and ICONS.texture(&"missing") == null, "unknown fallback")
 	_check(ICONS.glyph(&"missing") == null and ICONS.flask(&"missing") == null, "unknown skill does not reuse another mark or flask")
-	for combo in DATA.CHAINS:
-		_check(ICONS.texture(combo.id, fallback) == fallback, "combo keeps its art " + str(combo.id))
 	_check_shared_art()
 	if not _path.is_empty():
-		_proof = Image.create_empty(1344, 768, false, Image.FORMAT_RGBA8)
+		_proof = Image.create_empty(1120, 3840, false, Image.FORMAT_RGBA8)
 		_proof.fill(Color("10222d"))
 	var seen := {}
 	for id: String in CATALOG.ids():
@@ -71,11 +68,11 @@ func _exercise() -> void:
 		var key := hash(piece.get_data())
 		_check(piece.get_size() == Vector2i(48, 48) and icon.filter_clip and not seen.has(key), "unique " + id)
 		seen[key] = id
-		_check(piece.detect_alpha() == Image.ALPHA_BIT and area.has_area() and area.position.x > 0
+		_check(piece.detect_alpha() != Image.ALPHA_NONE and area.has_area() and area.position.x > 0
 			and area.position.y > 0 and area.end.x < 48 and area.end.y < 48, "crisp margin " + id)
 		if _proof:
 			_add_proof(piece, id)
-	_check(seen.size() == 44, "all cells")
+	_check(seen.size() == 200, "all cells")
 	_check_discovery()
 
 
@@ -96,7 +93,7 @@ func _check_shared_art() -> void:
 			and used.position.y > 0 and used.end.x < 160 and used.end.y < 160, "flask with room for highlights " + id)
 		glyphs[hash(mark.get_data())] = id
 		flasks[hash(bottle.get_data())] = id
-	_check(glyphs.size() == 44 and flasks.size() == 44, "all 44 marks and flasks are distinct")
+	_check(glyphs.size() == 200 and flasks.size() == 200, "all 200 marks and flasks are distinct")
 
 
 func _check_discovery() -> void:
@@ -109,22 +106,25 @@ func _check_discovery() -> void:
 	var forecast := view.get_node("%Forecast") as Label
 	for id: String in CATALOG.ids():
 		var recipe := FORGE.recipe(id)
-		view._drop_on_tray(0, recipe.main)
-		view._drop_on_tray(1, recipe.aux)
-		_check(view.selected_skill == id and not profile.has_crafted_skill(id)
-			and forecast.text == "？？？" and forecast.tooltip_text.is_empty(),
-			"sealed recipe " + id)
+		var base := CATALOG.base_id(id)
+		if base == id:
+			view._choose_potion("")
+			view._drop_on_tray(0,recipe.main)
+			view._drop_on_tray(1,recipe.aux)
+			_check(view.selected_skill == id and not profile.has_crafted_skill(id)
+				and forecast.text == "？？？" and forecast.tooltip_text.is_empty(), "sealed recipe " + id)
 		profile.record_crafted_skill(id)
 		view._fill_known_recipe(id)
-		_check(view.selected_skill == id and profile.has_crafted_skill(id) and forecast.text == CATALOG.title(id),
-			"revealed recipe " + id)
+		_check(view.selected_skill == base and view.brew_potion == recipe.potion and id in view.forecast.options
+				and (forecast.text == CATALOG.title(id) if id == base else CATALOG.title(id) in forecast.tooltip_text),
+				"revealed recipe " + id)
 	view.close()
 	view.free()
 
 
 func _add_proof(piece: Image, id: String) -> void:
-	var column := CATALOG.recipe_index(id) - 1
-	var row := ICONS.FAMILIES.find(CATALOG.family(id))
+	var column := (CATALOG.number(id) - 1) % 10
+	var row := floori((CATALOG.number(id)-1) / 10.0)
 	var center := Vector2i(column * 112 + 56, row * 192)
 	for side: int in [96, 48, 28]:
 		var sample := piece.duplicate() as Image

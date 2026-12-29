@@ -198,8 +198,6 @@ func _retire_member(entry: Dictionary) -> void:
 	field.enemies.erase(entry)
 	if not is_instance_valid(body):
 		return
-	if field.alchemy_system and field.alchemy_system.skills:
-		field.alchemy_system.skills.discard_brittle_mark(entry)
 	field.retire_enemy(entry)
 
 

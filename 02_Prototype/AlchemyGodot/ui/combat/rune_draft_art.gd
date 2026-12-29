@@ -34,8 +34,8 @@ func _ready() -> void:
 	_titles.base_font = _font
 	_titles.variation_embolden = 0.52
 
-func value_text(key: String, level: int) -> String:
-	return RUNE_TEXT.effect(key,level)
+func value_text(key: String, level: int, host := "") -> String:
+	return RUNE_TEXT.effect(key,level,host)
 
 func words(value: String, p: Vector2, font_size: int, color := BONE, bold := false, width := 260.0, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
 	var face: Font = _titles if bold else _font

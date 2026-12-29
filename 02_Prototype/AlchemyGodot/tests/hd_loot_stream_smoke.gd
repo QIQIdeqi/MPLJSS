@@ -39,7 +39,6 @@ func run() -> void:
 	world.landscape = WORLD.LANDSCAPE.new()
 	world.add_child(world.landscape)
 	world.add_child(world.attack_effects)
-	world.add_child(world.combo_effects)
 	world.field = field
 	root.add_child(world)
 	var camera := Camera3D.new()

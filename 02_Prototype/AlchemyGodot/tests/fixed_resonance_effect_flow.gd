@@ -19,7 +19,10 @@ func verify(ok: bool, label: String) -> void:
 
 func load_case(kind: String, bindings := []) -> void:
 	field.set_test_dummy_count(3)
-	verify(field.configure_quality_test(field.BUILD_PRESETS[kind],bindings),"enter "+kind)
+	var ids: Array = field.BUILD_PRESETS[kind].duplicate()
+	var singletons := {"star_41":"sk_renewal_flask","crystal_41":"sk_corrosive_flask","tide_41":"sk_fireball","aether_41":"sk_fire_hammer"}
+	if singletons.has(kind): ids[3] = singletons[kind]
+	verify(field.configure_quality_test(ids,bindings),"enter "+kind)
 	m = field.test_skills()
 	m.quality_context = field.skill_action_context()
 	m.quality_origin = field.player.position
@@ -70,7 +73,7 @@ func report(id: String, label: String) -> float:
 
 func four_plus_one() -> void:
 	load_case("star_41")
-	var salt := "sk_thunder_salt"
+	var salt := "sk_fireball"
 	var single := "sk_renewal_flask"
 	var target: Dictionary = field.enemies[0]
 	target.hp = 1
@@ -95,13 +98,16 @@ func four_plus_one() -> void:
 	target = field.enemies[0]
 	var center: Vector2 = field.player.position
 	var normal_radius := rt.radius_px()
-	var radius := normal_radius*m.stat_factor(rt,"area_up",m._family_cast)
 	target.body.position = center
-	m._hit_area(rt,center,radius,[target],field.damage_brew_enemy)
+	m.quality_enemies = [target]
+	m._family_cast.cycle = 1
+	m.QUALITY_CASTS._launch(m,rt,center,target,rt.range_px())
+	var cloud: Dictionary = m.active.back()
+	m.motions.advance(m,cloud,.20,field.damage_brew_enemy)
 	verify(is_zero_approx(report(single,"固形受益施放")),"enemies inside original area do not prove an area benefit")
 	target.body.position = center + Vector2(normal_radius*1.15,0)
-	m._hit_area(rt,center,radius,[target],field.damage_brew_enemy)
-	m._hit_area(rt,center,radius,[target],field.damage_brew_enemy)
+	m.motions.advance(m,cloud,.45,field.damage_brew_enemy)
+	m.motions.advance(m,cloud,.45,field.damage_brew_enemy)
 	verify(is_equal_approx(report(single,"固形受益施放"),1),"outer fringe hit credited once across ticks")
 
 	load_case("tide_41")
@@ -126,7 +132,7 @@ func four_plus_one() -> void:
 	verify(is_equal_approx(report(salt,"急流步进提前秒"),30.0/64.0*.12*.5),"no stride benefit while standing")
 
 	load_case("aether_41")
-	single="sk_copper_stamp"
+	single="sk_fire_hammer"
 	field.hp=field.max_health()-1
 	rt=begin(single)
 	target=field.enemies[0]

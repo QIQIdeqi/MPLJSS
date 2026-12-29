@@ -3,7 +3,7 @@ extends SceneTree
 const PROFILE := preload("res://scripts/run/profile_store.gd")
 const SERVICE := preload("res://scripts/talents/talent_service.gd")
 const SHOP := preload("res://scripts/alchemy/workshop_talents.gd")
-const HEROES := ["sk_thunder_salt", "sk_soul_needle"]
+const HEROES := ["sk_fireball", "sk_soul_needle"]
 var failures: Array[String] = []
 var checks := 0
 
@@ -23,7 +23,7 @@ func run() -> void:
 			if not slot.is_valid_int():
 				quit(1)
 				return
-			run_restart("user://star_restart_" + slot + ".cfg", argument.begins_with("--star-resume="))
+			await run_restart("user://star_restart_" + slot + ".cfg", argument.begins_with("--star-resume="))
 			return
 	var path := "user://talent_expedition_%d.cfg" % Time.get_ticks_usec()
 	var cfg := ConfigFile.new()
@@ -37,10 +37,9 @@ func run() -> void:
 	menu.save_path = path
 	root.add_child(menu)
 	current_scene = menu
-	check(menu.enter_village(), "menu opens village")
+	check(await menu.enter_village(), "menu opens village")
 	var town = current_scene
-	var dodge_display = town.get_node("Interface/DashStamina")
-	check(dodge_display.foot==null, "village retains its independent stamina arc")
+	check(not town.has_node("Interface/DashStamina"), "village has no stamina meter")
 	var stars = town.talent_service
 	for id in SERVICE.CHART.NODES:
 		if id == "root":
@@ -68,7 +67,14 @@ func run() -> void:
 		return
 	var runes = field.quality_battle.runes
 	check(field.profile_store.material_count("fire_powder") == 0 and field.quality_battle.planned == HEROES, "entry commits both four-material options")
-	check(field.hp == field.max_health() and field.player.dash_recovery < 0.65 and is_equal_approx(field.player.talent_walk_scale, 1.10), "full starting HP, walking and dodge")
+	check(field.hp == field.max_health() and is_equal_approx(field.player.talent_walk_scale, 1.10), "full starting HP and walking speed")
+	var recharge: float = field.player.dash_recovery
+	check(field.has_node("Interface/DashStamina") and recharge > 0.0 and recharge < 0.65, "expedition restores stamina and talent recharge")
+	field.player._spend_dash_stamina()
+	field.player._advance_dash_stamina(recharge * 0.5)
+	check(not field.player.has_dash_charge() and is_equal_approx(field.player.dash_slot_fill(0), 0.5), "charge recovers at the talent-adjusted rate")
+	field.player._advance_dash_stamina(recharge * 0.5)
+	check(field.player.has_dash_charge(), "battle charge can be used again")
 	check(runes.pending_count() == 1 and "split" in runes.current_offers(), "one guaranteed opening reward")
 	var host: Dictionary = runes.targets("split")[0]
 	check(runes.claim(runes.queue[0].id, "split", host.host, host.slot, host.old), "claim fixed card")
@@ -168,6 +174,8 @@ func run() -> void:
 	if returned == field:
 		check(false, "victory exit reaches village")
 	else:
+		check(not returned.has_node("Interface/DashStamina") and returned.player.dash_recovery == 0.0,
+			"returning from the boss restores free village dodges")
 		var result := SHOP.state(returned.profile_store)
 		check(result.get("incubator",{}).get("kills",0) == 30 and result.get("charged",false), "mature incubation and unseen furnace returned")
 		check("试方赏金 +6 金" in result.get("return_notes",[]) and returned.talent_service.gold() >= 20, "bounty paid to village wallet")
@@ -185,7 +193,7 @@ func run_restart(path: String, resume: bool) -> void:
 	menu.save_path = path
 	root.add_child(menu)
 	current_scene = menu
-	menu.enter_village()
+	await menu.enter_village()
 	var town = current_scene
 	if not resume:
 		var service = town.talent_service

@@ -1,10 +1,11 @@
 extends SceneTree
 
+const CASTS := preload("res://scripts/skills/distillery_casts.gd")
 const STAGE := "res://scenes/skill_test_stage.tscn"
 const MIST := "sk_mist_flask"
 const RENEW := "sk_renewal_flask"
-const WIND := "sk_wind_flask"
-const BOOTS := "sk_wind_boots"
+const WIND := "sk_mica_armor_v6"
+const BOOTS := "sk_feather_draught"
 const RUNTIME_ERRORS := preload("res://tests/base_rune_matrix.gd").RuntimeErrors
 var stage
 var q
@@ -39,6 +40,7 @@ func _run() -> void:
 	_areas()
 	_follow_links()
 	_pull_steps()
+	_fire_walls()
 	_pull_landings()
 	_pull_and_trap()
 	_split_trap()
@@ -212,7 +214,7 @@ func _follow_links() -> void:
 	m.runtime_for(MIST).cooldown_left = 0.0
 	for frame in 40:
 		m.cast_equipped(0.02, hero, stage.enemies, Callable(), context)
-	var pools: Array = m.active.filter(func(s): return s.kind == "zone")
+	var pools: Array = m.active.filter(func(s): return s.get("area",false))
 	_check(pools.size() == 2, "分裂随行生成主、副两片迷雾")
 	if pools.size() == 2:
 		_check(is_equal_approx(pools[0].pos.distance_to(pools[1].pos), pools[0].radius * 1.2)
@@ -225,14 +227,14 @@ func _follow_links() -> void:
 		e.body.position = hero + Vector2(600, 0)
 	var victim: Dictionary = stage.enemies[0]
 	victim.body.position = hero + Vector2(195, 0)
-	m._cast_extension(m.runtime_for(MIST), hero, stage.enemies, context)
+	CASTS.try_cast(m, m.runtime_for(MIST), hero, stage.enemies, context)
 	if q.traps.is_empty():
 		_check(false, "随行伏击可以部署迷雾")
 		return
 	var point: Vector2 = q.traps[0].pos
 	victim.body.position = point + hero.direction_to(point) * 100.0
 	m.cast_equipped(0.02, hero, stage.enemies, Callable(), context)
-	pools = m.active.filter(func(s): return s.kind == "zone")
+	pools = m.active.filter(func(s): return s.get("area",false))
 	_check(pools.size() == 1 and pools[0].pos == victim.body.position and victim.slow_left > 0.0,
 		"随行伏击先在触发位置施加真实减速")
 	if pools.is_empty():
@@ -243,7 +245,7 @@ func _follow_links() -> void:
 		"首跳之后回到玩家，回身不产生跨图药痕或误算跟随距离")
 
 func _pull_steps() -> void:
-	var host := "sk_crystal_growth"
+	var host := "sk_ground_spike"
 	var previous_count: int = stage.test_dummy_count
 	stage.test_dummy_count = 5
 	var serial := _equip(host, ["pull", "damage_up", "split"])
@@ -277,25 +279,101 @@ func _pull_steps() -> void:
 	q.support.pull(q, host, serial, first.body.position, 1)
 	_check(is_equal_approx(q.before_hit(host, first, 10.0, serial), 10.0), "同波后段不重复发放已消耗的免控破绽")
 
+func _fire_walls() -> void:
+	var wall := "sk_firewall"
+	_equip(wall,["area_up","burst","zone_time"])
+	var m = stage.test_skills()
+	var hero: Vector2 = stage.player.position
+	for e in stage.enemies:
+		e.hp = 1200.0
+		e.max_hp = 1200.0
+	var edge: Dictionary = stage.enemies[1]
+	edge.body.position = hero+Vector2(36,187)
+	for i in 76: stage.advance_combat_skills(1.0/30.0,false)
+	var state: Dictionary = m.active[0]
+	var wave: Dictionary = q.wave(state.family_cast.serial)
+	_check(edge.hp<1200.0 and state.left>0.5,"扩域覆盖边缘目标，延时保留火墙")
+	_check(wave.routes.burst_steps.size()==4,"火墙按真实复燃触发爆裂，整次最多四爆")
+	var hp := float(stage.enemies[0].hp)
+	for i in 23: stage.advance_combat_skills(1.0/30.0,false)
+	_check(stage.enemies[0].hp<hp and state.finished,"延长的墙有实际伤害，到期回收")
+
+	_equip(wall,["follow","area_up"])
+	m = stage.test_skills()
+	var target: Dictionary = stage.enemies[0]
+	target.body.position = hero+Vector2(260,0)
+	stage.advance_combat_skills(1.0/30.0,false)
+	stage.player.position = hero+Vector2(95,0)
+	stage.advance_combat_skills(1.0/30.0,false)
+	state = m.active[0]
+	target.body.position = hero
+	stage.advance_combat_skills(1.0/30.0,false)
+	_check(state.pos==stage.player.position and state.family_cast.get("follow_distance",0)>90,
+		"随行记录真实脚步")
+	_check(target.hp<100.0 and state.points.size()>state.active_ends,"随行留下的余火可以命中")
+
+	var trail := "sk_firewall_v5"
+	_equip(trail,["pull"])
+	m = stage.test_skills()
+	target = stage.enemies[0]
+	target.anchored = false
+	target.body.position = hero+Vector2(110,0)
+	stage.advance_combat_skills(1.0/30.0,false)
+	_check(target.body.position.distance_to(hero)<1 and target.hp<100,"烙径的牵引和伤害都在脚下")
+	_equip(trail,["trap","pull"])
+	m = stage.test_skills()
+	CASTS.try_cast(m,m.runtime_for(trail),hero,stage.enemies,stage.skill_action_context())
+	if q.traps.is_empty():
+		_check(false,"烙径可设伏")
+		return
+	var seal: Vector2 = q.traps[0].pos
+	for e in stage.enemies: e.body.position = seal+Vector2(300,0)
+	target = stage.enemies[0]
+	target.body.position = seal+Vector2(45,0)
+	var dest: Vector2 = target.body.position
+	_tick()
+	stage.advance_combat_skills(1.0/30.0,false)
+	_check(m.active.any(func(a): return a.get("number")==26 and a.pos==dest) and target.hp<100,
+		"伏击烙径留在远端落点")
+	for host in ["sk_firewall_v7","sk_firewall_v8"]:
+		_equip(host,["trap","follow"])
+		m = stage.test_skills()
+		var context: Dictionary = stage.skill_action_context()
+		CASTS.try_cast(m,m.runtime_for(host),hero,stage.enemies,context)
+		if q.traps.is_empty():
+			_check(false,"可部署随行伏击火墙")
+			continue
+		var point: Vector2 = q.traps[0].pos
+		for e in stage.enemies: e.body.position = point+Vector2(350,0)
+		target = stage.enemies[0]
+		target.body.position = point+hero.direction_to(point)*62.0
+		dest = target.body.position
+		m.runtime_for(host).cooldown_left = 40.0
+		for i in 18: stage.advance_combat_skills(.02,false)
+		_check(m.active.size()==1 and m.active[0].has("wake") and m.active[0].pos==dest,"触发后仍在伏击点起火")
+		for i in 10: stage.advance_combat_skills(.02,false)
+		_check(m.active.size()==1 and m.active[0].pos==hero,"驻留半秒后回到脚下")
+
 func _pull_landings() -> void:
-	var host := "sk_crystal_growth"
+	var host := "sk_ground_spike"
 	var previous_count: int = stage.test_dummy_count
 	for delta in [1.0/60.0, 0.5]:
 		var binding := {"host":host,"rune":"pull","slot":0,"level":1}
-		_check(stage.configure_rune_trial(host, [binding], false, "group", false, false), "晶簇试装牵引")
-		stage.set_test_dummy_count(1)
+		_check(stage.configure_rune_trial(host, [binding], false, "group", false, false), "地刺试装牵引")
+		stage.set_test_dummy_count(3)
 		var target: Dictionary = stage.enemies[0]
 		target.anchored = false
 		target.body.position = stage.player.position + Vector2(80, 0)
+		var side: Dictionary = stage.enemies[1]
+		side.body.position = stage.player.position + Vector2(90,92)
+		side.anchored = false
 		q = stage.quality_battle.runes
 		var serial: int = q.cast_sequence + 1
 		for frame in roundi(1.0 / delta):
 			stage.advance_combat_skills(delta, false)
 		var wave: Dictionary = q.wave(serial)
-		_check(wave.get("pull_steps", {}).size() == 6 and wave.get("pulled", 0) == 1, "晶簇六次落地，共用一个被拉目标")
-		# From x=80, travel 22 back to the first pillar, then 46 + 46 + 30 forward.
-		_check(target.body.position.is_equal_approx(stage.player.position + Vector2(180,0))
-			and is_equal_approx(target.hp, 72.0), "牵引先于各段命中，跨帧顺序一致，拉满后不继续拖行")
+		_check(wave.get("pull_steps", {}).size() == 1 and wave.get("pulled", 0) > 0, "一个落点牵引一轮")
+		_check(target.body.position.distance_to(side.body.position)<.01 and target.hp < 100 and side.hp < 100, "地刺落地时先聚拢再打中两人")
 	stage.test_dummy_count = previous_count
 
 func _pull_and_trap() -> void:
@@ -321,13 +399,13 @@ func _pull_and_trap() -> void:
 	q.support.pull(q, host, serial, center)
 	_check(outer.body.position.distance_to(center) <= 80.0 and is_equal_approx(beyond.body.position.distance_to(center), 289.0),
 		"三级牵引最外沿也能进入一级首爆范围，圈外1像素不拉")
-	_equip("sk_copper_stamp", ["trap", "pull"])
+	_equip("sk_blast_flask", ["trap", "pull"])
 	var m = stage.test_skills()
 	var context: Dictionary = stage.skill_action_context()
-	var rt = m.runtime_for("sk_copper_stamp")
-	m._cast_extension(rt, center, stage.enemies, context)
+	var rt = m.runtime_for("sk_blast_flask")
+	CASTS.try_cast(m, rt, center, stage.enemies, context)
 	if q.traps.is_empty():
-		_check(false, "熔火印章可以布置伏击")
+		_check(false, "爆裂药瓶可以布置伏击")
 		return
 	var seal: Vector2 = q.traps[0].pos
 	var victim: Dictionary = stage.enemies[0]
@@ -341,16 +419,15 @@ func _pull_and_trap() -> void:
 	_tick()
 	_check(q.traps.is_empty() and is_equal_approx(neighbor.body.position.distance_to(expected), 0.0),
 		"伏击在扩展感应带触发时，以真实落点而非空阵中心牵引")
-	_check(m.active.any(func(s): return s.get("id", "") == "sk_copper_stamp" and s.center == expected),
-		"熔火印章和牵引落点对齐")
+	_check(m.active.any(func(s): return s.get("number",0)==11 and s.goal==expected), "爆裂药瓶和牵引落点对齐")
 
 func _split_trap() -> void:
-	var stamp := "sk_copper_stamp"
+	var stamp := "sk_fire_hammer"
 	_equip(stamp, ["trap", "split"])
 	var m = stage.test_skills()
 	var context: Dictionary = stage.skill_action_context()
 	var hero: Vector2 = stage.player.position
-	m._cast_extension(m.runtime_for(stamp), hero, stage.enemies, context)
+	CASTS.try_cast(m, m.runtime_for(stamp), hero, stage.enemies, context)
 	m.cast_equipped(0.06, hero, stage.enemies, Callable(), context)
 	_check(q.traps.size() == 2 and q.traps[0].group == q.traps[1].group and not q.can_place_trap(stamp)
 		and q.can_place_trap(stamp, true),
@@ -374,7 +451,7 @@ func _split_trap() -> void:
 	m = stage.test_skills()
 	var rt = m.runtime_for(stamp)
 	context = stage.skill_action_context()
-	m._cast_extension(rt, hero, stage.enemies, context)
+	CASTS.try_cast(m, rt, hero, stage.enemies, context)
 	var repeat := {"runtime":rt, "family_cast":m._family_cast, "kill_chain":true}
 	for i in 3:
 		m.QUALITY_CASTS.repeat_cast(m, repeat, hero, stage.enemies, context)
@@ -388,7 +465,7 @@ func _trap_stats() -> void:
 		e.body.position = hero + Vector2(280, 0)
 	var context: Dictionary = stage.skill_action_context()
 	context.gate_walk_clear = func(a, b): return a.distance_to(b) > 256.01 and stage._gate_walk_clear(a, b)
-	m._cast_extension(m.runtime_for(MIST), hero, stage.enemies, context)
+	CASTS.try_cast(m, m.runtime_for(MIST), hero, stage.enemies, context)
 	if q.traps.is_empty():
 		_check(false, "施放距离加持后能在原4格之外布阵")
 		return
@@ -409,52 +486,36 @@ func _trap_stats() -> void:
 	_check(q.traps.is_empty() and q.spent.has(q._uid(MIST, "shot_speed")),
 		"外圈触发伏击时记录弹速贡献，原招仍瞄准目标")
 	m.cast_equipped(0.02, hero, stage.enemies, Callable(), stage.skill_action_context())
-	_check(m.active.any(func(s): return s.kind == "zone" and is_equal_approx(s.radius, 96.0))
+	_check(m.active.any(func(s): return s.get("area",false) and is_equal_approx(s.radius, m.runtime_for(MIST).radius_px()))
 		and stage.enemies[0].slow_left > 0.0, "伏击感应扩大不扩大迷雾本体")
 
 func _native_casts() -> void:
-	var armor := "sk_mica_armor"
+	var armor := "sk_mica_armor_v2"
 	_equip(armor, ["split", "retort", "film"])
 	var manager = stage.test_skills()
 	var hero: Vector2 = stage.player.position
-	manager._cast_extension(manager.runtime_for(armor), hero, stage.enemies, stage.skill_action_context())
-	_check(manager.mica_layers() == 3, "原生晶体甲起手三片")
-	stage.hurt(4.0, Vector2.ZERO, stage.enemies[0].body)
-	_check(manager.mica_layers() == 3 and is_equal_approx(stage.hp, stage.max_health()), "真实受击先扣膜，不提前消耗甲片")
+	stage.advance_combat_skills(0.016,false)
+	_check(manager.mica_layers() == 2, "双层晶壳起手两片")
 	var full: float = manager.absorb_mica(100.0, hero)
-	manager.absorb_mica(100.0, hero)
 	manager.absorb_mica(100.0, hero)
 	_check(manager.mica_layers() == 1 and full > 0.0, "耗尽时才获得分裂甲片")
 	_check(is_equal_approx(manager.absorb_mica(100.0, hero), full * 0.35) and manager.mica_layers() == 0, "补片只吸收原片35%")
 	_equip(BOOTS, ["split"])
-	var speed: float = stage.skill_mobility.choose_dodge(hero, Vector2.RIGHT, true, 100.0)
-	_check(speed > 1.0 and is_zero_approx(stage.skill_mobility.choose_dodge(hero, Vector2.RIGHT, false, 100.0)), "未取得闪避输入时不得代为释放")
-	var copy: float = stage.skill_mobility.choose_dodge(hero, Vector2.RIGHT, true, 100.0)
-	_check(is_equal_approx(copy - 1.0, (speed - 1.0) * 0.35), "下一次合法闪避兑现预约的35%额外位移")
-	_check(is_equal_approx(stage.skill_mobility.choose_dodge(hero, Vector2.RIGHT, true, 100.0), 1.0), "预约用完后不绕过技能冷却")
-	_equip(RENEW, ["store", "follow", "zone_time"])
+	manager = stage.test_skills()
+	stage.advance_combat_skills(0.02,false)
+	var gain: float = manager.walk_bonus
+	manager.runtime_for(BOOTS).cooldown_left = 0.0
+	stage.advance_combat_skills(0.02,false)
+	_check(gain>0 and is_equal_approx(manager.walk_bonus,gain*1.35), "下一次轻羽药兑现35%额外移速")
+	var pool := "sk_renewal_flask_v5"
+	_equip(pool, ["store", "follow", "zone_time"])
 	manager = stage.test_skills()
 	stage.hp = stage.max_health()
-	var rt = manager.runtime_for(RENEW)
-	var context: Dictionary = stage.skill_action_context()
-	context.missing_health = 0.0
-	manager._cast_extension(rt, hero, stage.enemies, context)
-	var pools: Array = manager.active.filter(func(s): return s.kind == "renewal_pool")
-	_check(pools.size() == 1 and not rt.ready(), "满血空槽允许回春药池自然起手")
-	if not pools.is_empty():
-		var interval := float(rt.value("tick_interval"))
-		manager.cast_equipped(interval + 0.01, hero, stage.enemies, Callable(), context)
-		_check(not manager.has_store_slot(RENEW) and q.healing.size() == 1, "原生回春药池按首个有效治疗跳封存")
-		manager._cast_extension(rt, hero, stage.enemies, context)
-		_check(manager.active.filter(func(s): return s.kind == "renewal_pool").size() == 1, "满血满槽不继续开新池")
-	var brittle := "sk_brittle_mark"
-	var serial := _equip(brittle, ["concentrate", "spread", "shatter"])
-	manager = stage.test_skills()
-	rt = manager.runtime_for(brittle)
-	manager._family_cast = {"serial":serial, "power_factor":q.power_factor(brittle)}
-	var branch := {"family_cast":manager._family_cast, "split_side":0}
-	manager._apply_brittle_mark(rt, stage.enemies[0], branch)
-	_tick()
-	var marks: Array = manager.brittle_marks.values()
-	_check(marks.size() == 3 and is_same(marks[0].brittle, marks[1].brittle), "传播易伤共享原生预算")
-	_check(is_equal_approx(branch.brittle.remaining, 26.0 * float(rt.value("power")) * 1.35), "浓炼只提高脆化额度")
+	var rt = manager.runtime_for(pool)
+	stage.advance_combat_skills(.02,false)
+	var pools: Array = manager.active.filter(func(s): return s.get("number",0)==186)
+	_check(pools.size() == 1 and not rt.ready(), "满血空槽允许甘泉池自然起手")
+	_check(not manager.has_store_slot(pool) and q.healing.size() == 1, "甘泉池按首个有效治疗跳封存")
+	rt.cooldown_left = 0.0
+	stage.advance_combat_skills(.02,false)
+	_check(manager.active.filter(func(s): return s.get("number",0)==186).size() == 1, "满血满槽不继续开新池")

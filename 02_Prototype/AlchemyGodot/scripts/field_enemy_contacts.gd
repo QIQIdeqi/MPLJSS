@@ -118,8 +118,6 @@ func solve(field, delta: float) -> void:
 		if bounds.has_area():
 			to = to.clamp(bounds.position.min(p), bounds.end.max(p))
 		to = field._limit_terrain_enemy_motion(p, to)
-		if field.independent_field:
-			to = field.independent_field.stop_enemy_motion(entries[i], p, to)
 		if check_map and not field.lab_can_walk(to):
 			continue
 		if elevated:
@@ -155,7 +153,5 @@ func _mobility(field, entry: Dictionary, body: ENEMY) -> float:
 	if entry.get("anchored", false) or entry.get("rewinding", false) or entry.get("displacement_immune", false):
 		return 0.0
 	if entry.get("root_left", 0.0) > 0.0 or entry.get("freeze_left", 0.0) > 0.0:
-		return 0.0
-	if field.crystal_recipes and field.crystal_recipes.holds(entry):
 		return 0.0
 	return body.crowd_mobility()

@@ -37,7 +37,7 @@ func _run() -> void:
 			target.body.position = position
 			target.hp = 200.0
 			_empty_and_cancel()
-			_lift_and_land()
+			_aftershock()
 			await _wall_and_kill()
 	field.free()
 	await process_frame
@@ -68,26 +68,20 @@ func _empty_and_cancel() -> void:
 	_check(target.hp == 200.0 and skills.active.is_empty(), "cancelled water drop never resolves")
 
 
-func _lift_and_land() -> void:
+func _aftershock() -> void:
 	skills.clear()
-	skills.add_skill(&"sk_crystal_spring")
+	skills.add_skill(&"sk_ground_spike_v9")
 	var feet: Vector2 = target.body.position
-	var rest: Vector2 = target.body.art.position
 	field.advance_combat_skills(.10, false)
-	field.advance_combat_skills(.12, false)
-	_check(target.hp < 200.0 and is_equal_approx(target.get("freeze_left", 0.0), 0.6)
-			and target.body.art.position.y < rest.y - 5.0 and target.body.position.is_equal_approx(feet),
-			"crystal spring interrupts the real actor and lifts its sprite while feet stay grounded")
-	# The catalogue promises a 0.6-second lift. The collision body never leaves the ground.
-	field.until_attack = 10.0
-	field._physics_process(.30)
-	_check(is_equal_approx(target.get("freeze_left", 0.0), 0.30) and target.body.art.position.y < rest.y - 10.0
-			and target.body.position.is_equal_approx(feet), "sprite is still airborne halfway through the lift")
-	field._physics_process(.30)
-	_check(is_zero_approx(target.get("freeze_left", 0.0)) and target.body.art.position.is_equal_approx(rest)
-			and target.body.position.is_equal_approx(feet), "grounded actor recovers when the full interruption expires")
-	field.enemies.clear()
-	field.enemies.append(target)
+	var first: float = target.hp
+	_check(first < 200.0 and target.body.position.is_equal_approx(feet), "the first ridge lands on the targeted tile")
+	field.advance_combat_skills(.22, false)
+	_check(is_equal_approx(target.hp, first), "no hit during the interval between ridges")
+	field.advance_combat_skills(.18, false)
+	var second: float = target.hp
+	_check(second < first and first-second < 200-first, "the second ridge is weaker")
+	field.advance_combat_skills(.15, false)
+	_check(is_equal_approx(target.hp,second) and skills.active.is_empty(), "no third ridge")
 
 
 func _wall_and_kill() -> void:

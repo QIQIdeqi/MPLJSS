@@ -36,7 +36,7 @@ func _run() -> void:
 func _monochrome_icons() -> void:
 	var ids: Array = KIT.GENERAL+KIT.SPECIAL
 	check(ids.size()==41 and ICONS.CUTS.size()==41 and ICONS.ORDER.size()==41,"41 rune glyphs")
-	check(ids.slice(0,30)==ICONS.ORDER.slice(0,30),"original 30 indices")
+	check(ids==ICONS.ORDER,"catalog and socket order")
 	check(ICONS.texture("trail")==null and "trail" not in ids,"retired mark removed")
 	var silhouettes := {}
 	for rune in ids:
@@ -75,14 +75,14 @@ func _capture_cards(folder: String) -> void:
 	stage._build_panel.hide()
 	var panel = load("res://scripts/upgrade/quality_rune_panel.gd").new()
 	root.add_child(panel)
-	var groups := [["rapid","volley","spread"],["orbit","pull","shatter"],["retort","imbue","crit_chance"],
+	var groups := [["rapid","volley","spread"],["orbit","pull","shatter"],["retort","tracking","crit_chance"],
 		["crit_chance","crit_damage","damage_up"],["split","pierce","bounce"]]
 	var armor := "sk_mica_armor"
-	var salt := "sk_thunder_salt"
+	var salt := "sk_blast_flask"
 	for i in groups.size():
 		var kit = panel.RUNES.new()
-		kit.set_hosts([HOST,MIST,armor,salt])
-		_equip(kit,HOST,["quick","shot_speed","concentrate","crit_chance","focus"][i])
+		kit.set_hosts([HOST,MIST,armor,salt,"sk_fireball"])
+		_equip(kit,HOST,["quick","shot_speed","concentrate","crit_chance","orbit"][i])
 		if i==0:
 			_equip(kit,HOST,"cast_range")
 		if i==4:
@@ -172,7 +172,7 @@ func _legal_pairs() -> void:
 	check(kit.partner_for("bounce").is_empty(),"reserve isn't a partner")
 	check(kit.relocate(spare,HOST,0),"equip reserved partner")
 	check(kit.partner_for("bounce",HOST).mate=="穿透" and kit.partner_for("bounce",BOLT).is_empty(),"same host only")
-	kit.set_borrowed_host(HOST,"sk_thunder_salt")
+	kit.set_borrowed_host(HOST,"sk_blast_flask")
 	check(kit.partner_for("bounce").is_empty(),"borrowed host suspends incompatible mate")
 	kit.set_borrowed_host("","")
 	for rune in ["damage_up","quick"]:
@@ -180,8 +180,12 @@ func _legal_pairs() -> void:
 	check(kit.slots[HOST].size()==KIT.SOCKET_COUNT and "" not in kit.slots[HOST],"all standard sockets full")
 	check(kit.partner_for("bounce",HOST,spare).is_empty(),"cannot remove the very mate")
 	check(not kit.partner_for("bounce",HOST,kit.slots[HOST][1]).is_empty(),"another socket preserves link")
+	var fire = _new_kit(["sk_fireball","sk_fireball_v1"])
+	_equip(fire,"sk_fireball","shot_speed")
+	_equip(fire,"sk_fireball_v1","cast_range")
+	check(fire.partner_for("tracking","sk_fireball").mate=="投射物速度","fireball tracking partner")
+	check(fire.partner_for("collision","sk_fireball_v1").mate=="施放距离","sun wheel collision partner")
 	var other = _new_kit([MIST,HOST])
-	check(other.partner_for("imbue",HOST).mate=="迷雾瓶","active zone pairs with imbue")
 	check(other.partner_for("shatter",MIST).mate=="魂针","active attack pairs with shatter")
 	_equip(other,MIST,"gather")
 	check(other.partner_for("extract",HOST).mate=="摄取","cross-host collection works")
@@ -357,7 +361,7 @@ func _maxed_draws() -> void:
 
 func _priority_distribution(samples: int) -> void:
 	var heal := "sk_renewal_flask"
-	var kit = _new_kit([HOST,heal,"sk_spirit_gel"])
+	var kit = _new_kit([HOST,heal,"sk_soul_orb"])
 	_equip(kit,HOST,"pierce")
 	_equip(kit,heal,"gather")
 	var hits := [0,0,0]
