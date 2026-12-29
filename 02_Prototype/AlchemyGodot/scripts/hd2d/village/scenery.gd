@@ -2,6 +2,7 @@ extends RefCounted
 ## Volumetric presentation of V2. Mount once on the main thread, after gameplay
 ## has read the surveyed floor and colliders. The reference scene stays intact.
 
+const CRESTS := preload("res://scripts/hd2d/village/door_crests.gd")
 const ARCH := preload("res://scripts/hd2d/village/high_gate_carpentry.gd")
 const VOX := preload("res://scripts/hd2d/voxel.gd")
 const PROJECTION := preload("res://scripts/projected_scenery/world_projection.gd")
@@ -64,23 +65,25 @@ class MillGroup extends JointGroup:
 	var wheel_center: Node3D
 	var wheel_frame: Node3D
 	var scenic_coverage := 1.0
-	var _shell_writer: Callable
+	var _shell_writers: Array[Callable] = []
 	var _last_shell_coverage := 1.0
 
-	func bind_shell(plant: MeshInstance3D, center: Node3D, frame: Node3D) -> void:
+	func bind_shell(plant: MeshInstance3D, crest: MeshInstance3D, center: Node3D, frame: Node3D) -> void:
 		shell=plant
 		wheel_center=center
 		wheel_frame=frame
 		# Keep the original adapter and stable-shadow behavior. Both normal
 		# actor-occlusion and the local landmark reveal feed the same writer.
-		_shell_writer=group_fade._pieces[shell]
-		group_fade._pieces[shell]=_write_shell
+		for part in [shell, crest]:
+			_shell_writers.append(group_fade._pieces[part])
+			group_fade._pieces[part] = _write_shell
 
 	func _write_shell(normal_coverage: float) -> void:
 		var amount := minf(normal_coverage, scenic_coverage)
 		if not is_equal_approx(amount,_last_shell_coverage):
 			_last_shell_coverage=amount
-			_shell_writer.call(amount)
+			for writer: Callable in _shell_writers:
+				writer.call(amount)
 
 	func update_wheel_view(eye: Vector3, feet: Vector3, delta: float) -> void:
 		var center := wheel_center.global_position
@@ -132,9 +135,10 @@ func mount(layout: LAYOUT, rig: Node3D, world: PROJECTION, river_preview: Dictio
 		landmarks[id] = root
 		match id:
 			"Granary":
-				_add(root, "village/granary", Vector3.ZERO, 0, -34.0)
+				CRESTS.hang(_add(root, "village/granary", Vector3.ZERO, 0, -34.0))
 			"Smithy":
 				var shop := _add(root, "village/smithy", Vector3.ZERO, 0, -40.0)
+				CRESTS.hang(shop)
 				if fire:
 					fire.reparent(shop, false)
 					fire.position = Vector3(0.53, 0.228, 0.402)
@@ -152,11 +156,11 @@ func mount(layout: LAYOUT, rig: Node3D, world: PROJECTION, river_preview: Dictio
 				var landing := parent.get_node("Landing") as StaticBody3D
 				var deck := _add(landing, "village/pier", Vector3.UP * (float(row.landing.size[1]) * 0.5))
 				deck.name = "Wharf"
-				_add(root, "village/fishing", card.position, 0, float(row.landing.yaw))
+				CRESTS.hang(_add(root, "village/fishing", card.position, 0, float(row.landing.yaw)))
 				river_preview[id] = root
 			_:
 				var house: Array = HOMES[id]
-				_add(root, "village/" + house[0], Vector3.ZERO, 0, house[1])
+				CRESTS.hang(_add(root, "village/" + house[0], Vector3.ZERO, 0, house[1]))
 				if id == "RiversideHouse":
 					river_preview[id] = root
 		projection.register_mesh_group(root, VOX.FADE)
@@ -202,6 +206,7 @@ func _mount_mill(root: Node3D, mill: MILL) -> void:
 	var bearing := mill.wheel_bearing_center
 	var plant := _add(root, "village/mill")
 	plant.transform = Transform3D(frame, Vector3(bearing.x, 0, bearing.z) - frame.x * 0.25)
+	var crest := CRESTS.hang(plant)
 	var support := _add(root, "village/mill_mount")
 	support.transform = Transform3D(frame.scaled_local(Vector3(1, 1, wheel.support_z / 0.40)), bearing)
 	var unit := _group(wheel.rotor, "WheelCarpentry")
@@ -212,7 +217,7 @@ func _mount_mill(root: Node3D, mill: MILL) -> void:
 	var group := MillGroup.new()
 	group.setup(root, VOX.FADE)
 	group.include_part(unit, VOX.FADE)
-	group.bind_shell(plant,unit,wheel)
+	group.bind_shell(plant, crest, unit, wheel)
 	projection.mesh_groups.append(group)
 
 

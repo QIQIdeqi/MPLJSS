@@ -148,30 +148,34 @@ func check_coverage() -> void:
 			continue
 		var id: String = group.anchor.get_meta(&"design")
 		var model := group.anchor.get_node(NodePath(id.get_file())) as MeshInstance3D
-		var sign := model.get_node_or_null("Inscription") as Label3D
+		var sign := id in ["yard_sign", "falls_sign"]
 		var shell := model.get_node_or_null("Silhouette") as MeshInstance3D
 		if not sign and not shell:
 			continue
 		var fade = group.group_fade
 		var previous := float(fade.coverage)
 		fade.update(true, 0.0, true)
-		if sign and is_equal_approx(sign.modulate.a, fade.occluded_coverage) \
-				and is_equal_approx(sign.outline_modulate.a, fade.occluded_coverage):
-			signs += 1
-			signed_ids[id]=true
+		if sign:
+			var mat := model.material_override as ShaderMaterial
+			if model.mesh.has_meta("carved_relief") and model.mesh.has_meta("solid_cells") \
+					and model.find_children("*", "Label3D", true, false).is_empty() \
+					and mat != null and mat.shader == preload("res://shaders/hd2d/voxel_fade.gdshader") \
+					and is_equal_approx(mat.get_shader_parameter("card_opacity"), fade.occluded_coverage):
+				signs += 1
+				signed_ids[id] = true
 		if shell and shell.visible and shell.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY \
 				and model.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 			shadows += 1
 		fade.update(false, 0.0, true)
 		if sign:
-			verify(is_equal_approx(sign.modulate.a, 1.0) and is_equal_approx(sign.outline_modulate.a, 1.0),
-				id + " recovers both ink and outline")
+			verify(model.material_override.shader == preload("res://shaders/hd2d/voxel.gdshader"),
+				id + " recovers its opaque relief")
 		if previous < 1.0:
 			fade.update(true, 0.0, true)
-	var expected_signs:int=rig.scenery.riverside.pieces.filter(func(piece):
-		var model=piece.get_node(NodePath(str(piece.get_meta("design")).get_file()))
-		return model.has_node("Inscription")).size()
-	verify(signs==expected_signs and signed_ids.has("yard_sign") and signed_ids.has("falls_sign"),"All authored physical inscriptions (training and overlook) fade together")
+	var expected: int = rig.scenery.full_layout.layout.props.filter(func(row):
+		return row.model in ["yard_sign", "falls_sign"]).size()
+	verify(signs == expected and signed_ids.has("yard_sign") and signed_ids.has("falls_sign"),
+		"Training and overlook reliefs are solid, text-free and fade with their posts")
 	verify(shadows > 0 and shadows == rig.scenery.riverside.pieces.filter(
 		func(piece): return piece.get_node(NodePath(str(piece.get_meta(&"design")).get_file())).has_node("Silhouette")
 	).size(), "All simplified shadow casters stay solid during occlusion")

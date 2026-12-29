@@ -239,11 +239,10 @@ static func horizon(rig: Node3D, greyford_west_keepout := false) -> void:
 			var size := rng.randf_range(.72, 1.36)
 			var x := float(sign_x) * rng.randf_range(14.8, 18.5)
 			var z := -9.0 + .43 * i
-			# Greyford's apothecary cutaway is near the west edge. The old
-			# distant batch could put a full fir inside the room's foreground
-			# where individual mesh fading cannot reach it. Move only that
-			# shade belt onto the new, non-colliding scenic meadow.
-			if greyford_west_keepout and sign_x<0 and z>=-8.2 and z<=3.0:
+			# The same west-side batch overlooks both the cutaway and the
+			# whole uphill walk from spawn. MultiMesh cannot fade a single fir.
+			# Keep the RNG sequence and the foreground forest in other maps.
+			if greyford_west_keepout and sign_x < 0 and z >= -8.2:
 				x=-20.4-(absf(x)-14.8)*.42
 				relocated_firs.append(Vector3(x,-.18,z))
 			forms.append(Transform3D(Basis(Vector3.UP, i * 2.4).scaled(Vector3.ONE * size),Vector3(x,-.18,z)))

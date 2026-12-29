@@ -428,7 +428,7 @@ func run() -> void:
 		for id: StringName in phases:
 			var expected: int = 0 if id == &"V04" else (tick + int(phases[id])) % 4
 			check(world.town_markers[id].frame == expected, "%s phase at %d ms" % [id, tick * 250])
-	check(book.position == book_position and book.get_node("Nameplate").text == "药台", "dormant Raziel is fixed and named 药台")
+	check(book.position == book_position and book.get_node("Nameplate").text.is_empty(), "dormant Raziel stays fixed without a floating facility title")
 	check(book.get_node("Nameplate").modulate == Color("#fff3de"), "targeted dormant book has the proximity highlight")
 	check(village.town_dialogue_at(&"V01").location == STATE.CAPTAIN and village.town_dialogue_at(&"V04").location == STATE.WORKBENCH, "both indoor interaction points match the cottage layout")
 	var hull := world.cottage_art.project_hull(world.camera) as PackedVector2Array
@@ -485,7 +485,7 @@ func run() -> void:
 	check(not world.town_gate_badge.visible, "departure configuration suppresses the fog-gate objective marker")
 	village.entry_select_ui.close()
 	world.update_town_markers(0.0)
-	check(world.town_gate_badge.visible and world.town_gate_marker.text == "雾门", "ordinary fog gate reuses the icon and shows a plain label outside modals")
+	check(world.town_gate_badge.visible and world.town_gate_marker.text.is_empty(), "fog gate keeps the objective icon without a floating name")
 
 	var boss = load("res://scenes/levels/greyford_01_boss.tscn").instantiate()
 	boss.save_path = village.save_path

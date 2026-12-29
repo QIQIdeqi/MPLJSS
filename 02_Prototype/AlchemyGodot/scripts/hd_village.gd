@@ -151,7 +151,7 @@ func setup_town_markers() -> void:
 		town_quest_target_texture = load(QUEST_TARGET_ICON_PATH) as Texture2D
 	town_gate_marker = nameplates.get_node("soldier/Nameplate").duplicate() as Label3D
 	town_gate_marker.name = "GateStoryTarget"
-	town_gate_marker.text = "雾门"
+	town_gate_marker.text = "" # The quest badge marks the gate. Nearby controls keep the action name.
 	town_gate_marker.position = mapping.world_at(village.GATE) + Vector3(0.0, 0.72, 0.0)
 	town_gate_marker.modulate = Color("#ffdd89")
 	_style_story_name(town_gate_marker)
@@ -207,7 +207,7 @@ func add_town_marker(nameplates: Node, id: StringName, at: Vector2, caption: Str
 	else:
 		marker.owner = null
 		marker.get_parent().remove_child(marker)
-	marker.text = caption
+	marker.text = "" if id == &"V04" else caption
 	_style_story_name(marker)
 	card.add_child(marker)
 	_add_story_target_badge(marker)
@@ -470,8 +470,8 @@ func update_town_markers(delta: float) -> void:
 				card.flip_h = false
 		var dialogue: Resource = village.town_dialogue_at(beat)
 		var caption: String = dialogue.target if dialogue != null else str(row.name)
-		if alias == &"V04" and book_awake:
-			caption = "拉结尔"
+		if alias == &"V04":
+			caption = "拉结尔" if book_awake else ""
 		marker.text = caption
 		marker.modulate = Color("#fff3de") if selected else Color("#e5d9bd")
 		marker.modulate.a = float(row.alpha)

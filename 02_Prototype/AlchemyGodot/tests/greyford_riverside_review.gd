@@ -1,22 +1,35 @@
 extends SceneTree
-## Use outside a fresh PCK or against the source. Also usable unchanged on 2972171.
+## Use outside a fresh PCK or against the source. High Gate camera stations in survey metres.
 ## HD_FRAMES=<absolute> godot --fixed-fps 15 --script res://tests/greyford_riverside_review.gd -- --migration-test
 
 const STOPS := {
-	"01-arrival": Vector2(-7.4017, -0.9972),
-	"02-pharmacy": Vector2(-9.85, -0.25),
-	"03-west": Vector2(-12.04, 2.22),
-	"04-mill": Vector2(-4.98, 3.74),
-	"05-dock": Vector2(-2.93, 3.17),
-	"06-south": Vector2(0.15, 4.05),
-	"07-farm": Vector2(-5.15, 5.44),
-	"08-square": Vector2(2.14, 3.4),
-	"09-gate": Vector2(4.92, 0.45),
-	"10-east": Vector2(10.65, 0.65),
-	"11-yard": Vector2(11.98, -0.74),
-	"12-market": Vector2(-0.34, 0.74),
-	"13-orchard": Vector2(-9.58, 5.4),
-	"14-street": Vector2(4.2, 2.83),
+	"01-arrival": Vector2(-14.9878, 9.8529),
+	"02-pharmacy": Vector2(-14.2336, -1.66),
+	"03-west": Vector2(-10.38, -1.348),
+	"04-mill": Vector2(-8.75, 8.2),
+	"05-dock": Vector2(-8.9, 5.52),
+	"06-south": Vector2(-16.25, 3.65),
+	"07-farm": Vector2(2.48, 9.26),
+	"08-square": Vector2(-4.94, -0.81),
+	"09-gate": Vector2(-5.25, -8.75),
+	"10-east": Vector2(8.17, -1.13),
+	"11-yard": Vector2(11.168, -5.54),
+	"12-market": Vector2(-8.63, -1.42),
+	"13-orchard": Vector2(-15.43, 6.54),
+	"14-street": Vector2(-13.14, -2.07),
+	"15-forge": Vector2(4.25, -3.6),
+	"16-granary": Vector2(-0.12, 3.31),
+	"17-inn": Vector2(-6.44, -1.538),
+	"18-houses": Vector2(2.92, 3.15),
+	"19-garden": Vector2(10.219, 1.1765),
+	"20-overlook": Vector2(7.5, 1.87),
+	"21-sign": Vector2(9.92, -3.25),
+	"22-stair": Vector2(-4.157, -5.50),
+	"23-patrol": Vector2(-5.14, -9.28),
+	"24-quiet": Vector2(7.015, 9.678),
+	"25-lane": Vector2(14.62, -0.83),
+	"26-hill": Vector2(-0.6322, -8.18),
+	"27-lower": Vector2(-2.23, 4.65),
 }
 
 var village
@@ -101,11 +114,11 @@ func run() -> void:
 func landscape() -> void:
 	for id: String in STOPS:
 		await stop_at(id, STOPS[id])
-	for id in ["03-west", "05-dock", "06-south", "08-square", "11-yard"]:
+	for id in ["03-west", "05-dock", "06-south", "08-square", "11-yard", "14-street", "23-patrol", "25-lane"]:
 		await stop_at(id + "-high", STOPS[id], 2.0, false)
 	for id in ["02-pharmacy", "03-west", "05-dock", "08-square", "09-gate", "11-yard"]:
 		await stop_at(id + "-dusk", STOPS[id], 21.5)
-	for id in ["03-west", "06-south", "08-square", "11-yard"]:
+	for id in ["02-pharmacy", "03-west", "06-south", "08-square", "11-yard", "19-garden"]:
 		await stop_at(id + "-night", STOPS[id], 35.0)
 	rig.weather.upcoming.assign([rig.WEATHER.Kind.SNOW, rig.WEATHER.Kind.STORM])
 	for weather in ["snow", "storm"]:
@@ -114,7 +127,7 @@ func landscape() -> void:
 		rig.weather.snow_cover = 1.0 if weather == "snow" else 0.0
 		rig.weather.flash = 0.0
 		rig.weather.flash_timer = 3.0
-		for id in ["06-south", "08-square", "11-yard"]:
+		for id in ["02-pharmacy", "06-south", "08-square", "11-yard", "14-street", "22-stair"]:
 			await stop_at(id + "-" + weather, STOPS[id], 2.0)
 
 
@@ -143,7 +156,7 @@ func scroll(steps: int) -> void:
 ## Optional --practice-review. Exercise the real F, wheel and V bindings.
 ## Capture the root so HUD, projected prompt and damage can be reviewed together.
 func practice() -> void:
-	await stop_at("15-entrance", Vector2(11.98,0.86), 1, true, false)
+	await stop_at("15-entrance", STOPS["21-sign"], 1, true, false)
 	await stop_at("16-prompt", STOPS["11-yard"], 1, true, false)
 	key(KEY_F)
 	var flying := false
@@ -176,5 +189,5 @@ func practice() -> void:
 	key(KEY_V)
 	await stop_at("23-square-wide", STOPS["08-square"], 1.0, true, false)
 	scroll(5)
-	await stop_at("24-sign-west", Vector2(-10.80,3.68), 1, true, false)
-	await stop_at("25-sign-east", Vector2(12.08,1.82), 1, true, false)
+	await stop_at("24-sign-west", STOPS["20-overlook"], 1, true, false)
+	await stop_at("25-sign-east", STOPS["21-sign"], 1, true, false)

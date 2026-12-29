@@ -3252,7 +3252,7 @@
   {
    "model": "goldleaf",
    "at": [
-    -13.8686,
+    -13.65,
     0.06,
     5.2941
    ],
@@ -3266,12 +3266,12 @@
   {
    "model": "apple",
    "at": [
-    -13.7713,
-    0.4209,
-    3.1863
+    -13.53,
+    0.324,
+    3.68
    ],
    "yaw": 253,
-   "scale": 0.88,
+   "scale": 0.83,
    "foot": [
     0.21,
     0.21
@@ -3280,12 +3280,12 @@
   {
    "model": "apricot",
    "at": [
-    -16.9586,
+    -17.6,
     0.6278,
     2.1324
    ],
    "yaw": 296,
-   "scale": 0.98,
+   "scale": 0.86,
    "foot": [
     0.21,
     0.21
@@ -3294,9 +3294,9 @@
   {
    "model": "common/pine_b",
    "at": [
-    -16.983,
+    -17.23,
     0.06,
-    7.2794
+    7.38
    ],
    "yaw": 339,
    "scale": 1.08,
@@ -3673,7 +3673,8 @@
    "foot": [
     4.4144,
     1.3072
-   ]
+   ],
+   "crest": "herbs"
   },
   {
    "label": "Pharmacy long return",
@@ -3693,7 +3694,8 @@
    "foot": [
     1.3884,
     2.451
-   ]
+   ],
+   "crest": "herbs"
   },
   {
    "label": "Pharmacy west pavilion",
@@ -3713,7 +3715,8 @@
    "foot": [
     1.3528,
     1.1867999999999999
-   ]
+   ],
+   "crest": "lamp"
   },
   {
    "label": "East apothecary gable",
@@ -3733,7 +3736,8 @@
    "foot": [
     1.2816,
     1.29
-   ]
+   ],
+   "crest": "herbs"
   },
   {
    "model": "village/riverside",
@@ -3753,7 +3757,8 @@
     1.72,
     2.16
    ],
-   "label": "Willow lane"
+   "label": "Willow lane",
+   "crest": "herbs"
   },
   {
    "label": "Spinner",
@@ -3773,7 +3778,8 @@
    "foot": [
     1.78,
     2.1328
-   ]
+   ],
+   "crest": "spool"
   },
   {
    "label": "Coopers",
@@ -3793,7 +3799,8 @@
    "foot": [
     1.5575,
     1.8661999999999999
-   ]
+   ],
+   "crest": "barrel"
   },
   {
    "label": "Canvas shop",
@@ -3813,7 +3820,8 @@
    "foot": [
     1.8066999999999998,
     1.8834
-   ]
+   ],
+   "crest": "spool"
   },
   {
    "label": "Lamp shop",
@@ -3833,7 +3841,8 @@
    "foot": [
     2.2428,
     2.0296
-   ]
+   ],
+   "crest": "lamp"
   },
   {
    "model": "village/bank",
@@ -3853,7 +3862,8 @@
     1.43,
     1.2
    ],
-   "label": "Range lodge"
+   "label": "Range lodge",
+   "crest": "lamp"
   },
   {
    "label": "Miller east shop",
@@ -3873,7 +3883,8 @@
    "foot": [
     2.0469999999999997,
     1.462
-   ]
+   ],
+   "crest": "wheel"
   },
   {
    "label": "Chandler",
@@ -3893,7 +3904,8 @@
    "foot": [
     1.4596,
     1.5652
-   ]
+   ],
+   "crest": "lamp"
   },
   {
    "label": "Merchant alley",
@@ -3913,7 +3925,8 @@
    "foot": [
     2.0469999999999997,
     1.4103999999999999
-   ]
+   ],
+   "crest": "barrel"
   },
   {
    "model": "village/bank",
@@ -3933,7 +3946,8 @@
     1.62,
     1.21
    ],
-   "label": "Mill extension"
+   "label": "Mill extension",
+   "crest": "wheel"
   },
   {
    "model": "village/se3",
@@ -3953,7 +3967,8 @@
     1.57,
     1.43
    ],
-   "label": "Grain loft"
+   "label": "Grain loft",
+   "crest": "wheat"
   },
   {
    "model": "common/oak",
@@ -4364,7 +4379,7 @@
   {
    "model": "common/pine_c",
    "at": [
-    -12.7737,
+    -13.08,
     0.0937,
     4.8529
    ],
@@ -4378,12 +4393,12 @@
   {
    "model": "common/oak",
    "at": [
-    -14.6959,
-    0.4353,
-    3.1127
+    -13.68,
+    0.5694,
+    2.43
    ],
    "yaw": 210,
-   "scale": 0.83,
+   "scale": 0.8,
    "foot": [
     0.19,
     0.19
@@ -4392,12 +4407,12 @@
   {
    "model": "common/oak_b",
    "at": [
-    -16.618,
+    -17.39,
     0.7,
-    1.4706
+    0.642
    ],
    "yaw": 241,
-   "scale": 0.96,
+   "scale": 0.92,
    "foot": [
     0.19,
     0.19
@@ -4406,12 +4421,12 @@
   {
    "model": "apple",
    "at": [
-    -16.8856,
+    -17.66,
     0.1514,
     4.5588
    ],
    "yaw": 272,
-   "scale": 1.0899999999999999,
+   "scale": 0.88,
    "foot": [
     0.19,
     0.19
@@ -4701,7 +4716,8 @@
    "foot": [
     1.0234999999999999,
     1.2986
-   ]
+   ],
+   "crest": "herbs"
   },
   {
    "label": "Storefront and passage",
@@ -4721,7 +4737,8 @@
    "foot": [
     1.6376000000000002,
     1.4791999999999998
-   ]
+   ],
+   "crest": "spool"
   },
   {
    "label": "Watchroom annex",
@@ -4741,7 +4758,8 @@
    "foot": [
     0.8722,
     0.7912
-   ]
+   ],
+   "crest": "lamp"
   },
   {
    "model": "greyford/herb_awning",
@@ -5650,13 +5668,13 @@
   },
   {
    "at": [
-    -16.3017,
+    -17.42,
     0.06,
-    5.4902
+    6.16
    ],
    "r": [
-    0.44,
-    0.27
+    0.33,
+    0.38
    ],
    "species": "fox"
   },
