@@ -1,4 +1,8 @@
 extends Control
+
+const UI := preload("res://scripts/hd2d/regions/entry_folio.gd")
+const F := UI.F
+
 # A decoration anchored to the actual clickable target. Never capture input or focus.
 static func point(previous:Control,target:Control) -> Control:
 	if is_instance_valid(previous):
@@ -18,7 +22,7 @@ static func point(previous:Control,target:Control) -> Control:
 
 # Optional hints use the same control on both pages. Toggling never moves focus.
 static func make_toggle(parent:Control,at:Vector2,refresh:Callable) -> Button:
-	var button:=preload("res://scripts/hd2d/regions/entry_folio.gd").action(parent,Rect2(at,Vector2(162,44)),"提示箭头  H")
+	var button:=UI.action(parent,Rect2(at,Vector2(162,44)),"提示箭头  H")
 	button.name="GuideToggle"
 	button.focus_mode=FOCUS_NONE
 	button.toggle_mode=true
@@ -52,17 +56,17 @@ func _draw():
 	var points:=PackedVector2Array()
 	for offset in [Vector2(-4,-14),Vector2(4,-14),Vector2(4,-7),Vector2(10,-7),Vector2(0,4),Vector2(-10,-7),Vector2(-4,-7)]:
 		points.append(center+offset)
-	draw_colored_polygon(points,Color("67ffe3"))
+	draw_colored_polygon(points,F.HONEY)
 	points.append(points[0])
-	draw_polyline(points,Color("34200e"),4.0,true)
-	draw_polyline(points,Color("ffe198"),1.3,true)
+	draw_polyline(points,F.DEEP,4.0,true)
+	draw_polyline(points,F.PAPER,1.3,true)
 
 var frame:=StyleBoxFlat.new()
 func _rim(wave:float) -> StyleBoxFlat:
 	frame.draw_center=false
 	frame.set_border_width_all(2)
 	frame.set_corner_radius_all(7)
-	frame.border_color=Color("ffdf8b").lerp(Color("70ffe7"),wave)
-	frame.shadow_color=Color(0.95,0.7,0.22,0.32)
+	frame.border_color=F.GOLD.lerp(F.PAPER,wave)
+	frame.shadow_color=Color(F.GOLD,0.32)
 	frame.shadow_size=4
 	return frame

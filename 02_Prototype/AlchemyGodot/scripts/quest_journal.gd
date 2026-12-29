@@ -105,8 +105,6 @@ func _album():
 				var btn:=page.button("Note"+str(i)+str(slot),"◆ "+o.title,264+slot*230,y,224,_read_note.bind(data,o))
 				btn.size.y=30
 				btn.add_theme_font_size_override("font_size",15)
-				btn.add_theme_color_override("font_color",Color(page.MINT))
-				btn.add_theme_color_override("font_hover_color",Color.WHITE)
 			elif slot==1 or field.save.has_section_key(Assay.NOTES,key+"1"):
 				var hint:String=regions[i]
 				if known or slot==0:
@@ -136,7 +134,7 @@ func _read_note(data:Array,o:Dictionary):
 		line("先取石样，再完成滴试。首领战获得"+("冰镀，每次护膜 +12。" if o.choice==0 else "焰镀，每次护膜 +8、伤害 +18。"),327,15,30,page.MINT)
 	page.button("BackToAlbum","返回图鉴",284,368,232,_album,true)
 
-func line(copy:String,y:int,px:int,h:int,tint:String):
+func line(copy:String,y:int,px:int,h:int,tint:Color):
 	var label:=page.text_at(copy,y,px,tint,42,716,h)
 	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	label.max_lines_visible=2
@@ -205,6 +203,8 @@ func _field_task() -> Dictionary:
 	var follow:="已调查 %d 区，每区只计一次。第 2 区起有机会开门，第 5 区必开。"%progress
 	if g and g.route.visible and not g.route.text.is_empty():
 		route=" · ".join(g.route.text.split("\n").slice(0,2))
+	if g and g.guided_departure() and not g.first_trip:
+		return {"title":"回村交药" if g.errand else "野外探索","description":route,"next":g.hunt_tip()}
 	if g and g.errand:
 		return {"title":"替村民采药" if g.first_trip else "追查近郊异变","description":route,"next":"采齐后回村找广场村民。" if g.first_trip else g.hunt_tip()}
 	if g and g.revisit:

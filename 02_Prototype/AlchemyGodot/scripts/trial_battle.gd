@@ -1,6 +1,7 @@
 extends RefCounted
 
 const KEYS := preload("res://scripts/settings/controls.gd")
+const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
 var guide: Node
 var elapsed := 0.0
 var sample_until := 0.0
@@ -80,7 +81,10 @@ func tick(f, delta: float) -> void:
 		return
 	if not shown.has("move") and not rune_step:
 		var skills: Array = f.quality_battle.active
-		if "sk_firewall" in skills:
+		if not skills.is_empty() and SKILLS.STARTERS.has(skills[0]):
+			var info: Dictionary = SKILLS.STARTERS[skills[0]]
+			show_step("move", SKILLS.title(skills[0]) + " · " + info.style, info.tip.replace("\n", ""))
+		elif "sk_firewall" in skills:
 			show_step("move", "火墙 · 拦截追兵", "药剂会自动触发。退到墙后，让追兵穿过火墙。")
 		elif "sk_mist_flask" in skills:
 			show_step("move", "迷雾瓶 · 绕雾而行", "药瓶会自动投出。绕着雾边跑，把追兵带回雾里。")

@@ -156,6 +156,7 @@ var boss_victory: BOSS_VICTORY
 var battle_summary: BATTLE_SUMMARY
 var victory_return_gate := false
 var return_at_fog_gate := false
+var enter_at_pharmacy := false
 var enemy_death_sound: AudioStreamPlayer
 var enemy_hit_sound: AudioStreamPlayer
 var contact_feedback: CONTACT_FEEDBACK
@@ -457,9 +458,20 @@ func _ready() -> void:
 	if definition:
 		layout_preset = definition.layout
 		enemy_config = definition.enemy_config
-		spawn_position = definition.spawn_position if combat else village_layout.to_pixel(village_layout.story_point("spawn"))
+		if combat:
+			spawn_position = definition.spawn_position
 		stage_is_boss = definition.kind == 2
 
+	if not combat:
+		if return_at_fog_gate:
+			spawn_position = village_layout.fog_gate_return_spawn()
+		elif enter_at_pharmacy:
+			spawn_position = COTTAGE.DOORSTEP
+			player.direction = Vector2.UP
+			player.facing = player.Facing.UP
+			player.update_pose(player.Pose.IDLE, 0.0)
+		else:
+			spawn_position = village_layout.to_pixel(village_layout.story_point("spawn"))
 	if has_node("EntrySpawn"):
 		$EntrySpawn.position = spawn_position
 	player.position = spawn_position
@@ -470,11 +482,6 @@ func _ready() -> void:
 		# Sample the door after Lilita has moved on the same physics tick.
 		player.process_physics_priority = process_physics_priority - 1
 		village_layout.setup_targets(self)
-		if return_at_fog_gate:
-			spawn_position = village_layout.fog_gate_return_spawn()
-			player.position = spawn_position
-			if has_node("EntrySpawn"):
-				$EntrySpawn.position = spawn_position
 	$Interface.visible = stage_active
 	setup_combat_canvas()
 	if combat:
@@ -1179,8 +1186,11 @@ func make_sprite(texture: Texture2D, at: Vector2, size: Vector2, foot_fraction :
 	sprite.position = at
 	return sprite
 
+func is_guided_departure() -> bool:
+	return false
+
 func can_interact_with_boss_gate(confirming := false) -> bool:
-	return stage_active and combat and not stage_is_boss and not ended and portal_ready \
+	return stage_active and combat and not stage_is_boss and not ended and portal_ready and not is_guided_departure() \
 		and not get_tree().paused and not skill_alchemy_open() \
 		and (confirming or not portal_dialog.visible) \
 		and player.position.distance_to(portal_position) < 60.0
@@ -2811,8 +2821,8 @@ func campaign_event_completed(chunk: Vector2i, at: Vector2, resident: bool) -> b
 		boss_gate_progress.completed[chunk]=true
 		_queue_quality_checkpoint()
 		return false
-	if quality_gathering and quality_gathering.errand:
-		# The first investigation uses the same event ledger, with no random gate roll.
+	if is_guided_departure() or (quality_gathering and quality_gathering.errand):
+		# 采矿与野外调和仍需事件进度，首趟采完药也不掷开门概率。
 		boss_gate_progress.completed[chunk] = true
 		return false
 	var before := boss_gate_progress.completed.size()

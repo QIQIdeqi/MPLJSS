@@ -555,8 +555,12 @@ func _rack() -> void:
 		if display!=host:
 			title += " · 借"+RUNES.host_name(host)
 		if not edit and not flash and kit.hosts.size() <= 2:
-			var tactic: String = {"sk_firewall":"火墙 · 拦截追兵","sk_mist_flask":"迷雾瓶 · 留雾减速","sk_soul_needle":"魂针 · 远程连射"}.get(display,title)
-			title = tactic
+			if SKILLS.STARTERS.has(display):
+				title += " · " + SKILLS.STARTERS[display].style
+			elif display == "sk_firewall":
+				title = "火墙 · 拦截追兵"
+			elif display == "sk_mist_flask":
+				title = "迷雾瓶 · 留雾减速"
 			if looking and not panel.finishing and kit.hosts.size() > 1:
 				var tag := "不适配" if a.is_empty() else ("仅此招可装" if _targets.get(focus,[]).size()==1 else "可镶嵌")
 				if (a.is_empty() or (a.kind=="equip" and a.level==1)) and not (panel.runes.introductory and not edit and panel.runes.reward_level(panel.offer_id)==2):

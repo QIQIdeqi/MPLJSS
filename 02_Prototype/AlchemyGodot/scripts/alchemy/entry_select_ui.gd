@@ -268,7 +268,11 @@ func _refresh_selection() -> void:
 	var badge := _badge(selected_level)
 	_story.visible = not badge.is_empty()
 	_story.text = "◆  "+badge
-	if _guided() and selected_level==&"greyford_01":
+	var waves: Dictionary = _resume.get("state",{}).get("outdoor_flow",{}).get("waves",{})
+	if resuming and _resume.get("scene_level","")=="greyford_01" and int(waves.get("intro_kills",-1))>=0:
+		var progress:="药包已收好，回村交给广场上的村民。" if profile.save.get_value("trial","foraged",false) else "继续采药，收齐后回村交给广场上的村民。"
+		destination_description.text=progress+"\n这趟可以继续探索，下次出门再追查庄园主。"
+	elif _guided() and selected_level==&"greyford_01":
 		if profile.save.get_value("trial","foraged",false):
 			if profile.save.get_value("trial","retry",false):
 				var suggestion:="配好双药，门前取雾露可选凝甲露。" if int(profile.save.get_value("trial","mist_losses",0))>=2 else "可先到雾泉取样，或在门前取雾露。"
@@ -375,7 +379,12 @@ func _rack_tip(returning:bool) -> Control:
 	elif returning and ids==["sk_mist_flask"]:
 		advice="进场按 %s 免费调魂针，配迷雾瓶命中同一目标可回血。"%preload("res://scripts/settings/controls.gd").label("alchemy")
 	if ids.size()<2:
-		for id in ["sk_mist_flask","sk_soul_needle","sk_firewall","sk_fireball"]:
+		var choices:=["sk_mist_flask","sk_soul_needle","sk_firewall","sk_fireball","sk_condensing_tube","sk_ground_spike"]
+		var starter:=String(profile.save.get_value("trial","starter",""))
+		if ids.is_empty() and starter in choices:
+			choices.erase(starter)
+			choices.push_front(starter)
+		for id in choices:
 			if id in ids or not skill_page.cards.has(id) or not skill_page.cards[id].visible: continue
 			if ids.is_empty():
 				advice="点下方「%s」装上药架，也可空手出发。"%SKILL_NAMES.title(id)

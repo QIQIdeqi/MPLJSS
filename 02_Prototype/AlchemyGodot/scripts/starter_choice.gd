@@ -1,17 +1,24 @@
 extends CanvasLayer
 
 const ICONS = preload("res://scripts/hd2d/spell_icons.gd")
-const DATA = [
-	["sk_firewall", "火墙", "引敌穿过火墙", "迎敌升起一道火墙，绕到墙后让追兵穿过。", "ffad65"],
-	["sk_mist_flask", "迷雾瓶", "绕着雾边跑", "药瓶落地留下雾区，把后排的敌人也引进去。", "75dfd6"],
-	["sk_soul_needle", "魂针", "拉开距离", "魂针自动连射，沿空地移动，避开包围。", "c4afff"]
-]
+const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
+const WORKSHOP := preload("res://scripts/alchemy/workshop_talents.gd")
+const UI := preload("res://scripts/hd2d/regions/entry_folio.gd")
+const F := UI.F
+const ART := preload("res://scripts/hd2d/skill_folio.gd")
+const SIZE := Vector2(1024, 528)
+const CARD := Vector2(228, 278)
+const ROW_Y := 128.0
+var options := SKILLS.STARTERS.keys()
 var town
 var cards: Array[Button] = []
 var selected := -1
 var footer: Label
 var confirm: Button
 var busy := false
+var _panel := Control.new()
+var _lifts: Array[Tween] = []
+
 
 func _ready():
 	name = "StarterChoice"
@@ -20,99 +27,107 @@ func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().paused = true
 	var dim := ColorRect.new()
-	dim.color = Color("061418cf")
+	F.veil(dim)
 	add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var book := Panel.new()
-	dim.add_child(book)
-	book.set_anchors_preset(Control.PRESET_CENTER)
-	book.size = Vector2(922,486)
-	book.position = (dim.size - book.size) / 2
-	book.add_theme_stylebox_override("panel", frame("10262b", "b69b60", 2))
-	label(book, "◆   妈 妈 留 下 的 药   ◆", 18, "d9bc78", Rect2(0,18,922,30))
-	label(book, "出门采药，带哪一瓶防身？", 30, "fff0ce", Rect2(0,51,922,46))
-	for i in DATA.size():
-		var d: Array = DATA[i]
-		var b := Button.new()
-		book.add_child(b)
-		cards.append(b)
-		b.position = Vector2(33 + i * 289, 119)
-		b.size = Vector2(278,232)
-		b.focus_mode = Control.FOCUS_NONE
-		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		for state in ["hover","pressed"]:
-			b.add_theme_stylebox_override(state, frame("234044", d[4], 2))
-		b.mouse_entered.connect(select.bind(i))
-		b.pressed.connect(select.bind(i))
-		var icon := TextureRect.new()
-		icon.texture = ICONS.glyph(d[0])
-		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(icon)
-		icon.position = Vector2(100,13)
-		icon.size = Vector2(78,78)
-		label(b, str(i+1), 17, d[4], Rect2(8,6,26,26))
-		label(b, d[1], 26, "fff1d1", Rect2(0,91,278,36))
-		label(b, d[2], 19, d[4], Rect2(0,130,278,28))
-		label(b, d[3], 16, "c1d2c9", Rect2(23,162,232,59))
-		icon.modulate.a = 0
-		var tween := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tween.tween_interval(i * 0.08)
-		tween.tween_property(icon, "modulate:a", 1.0, 0.26)
-		tween.parallel().tween_property(icon, "position:y", 13.0, 0.3).from(29.0)
-	footer = label(book, "", 16, "e2d6af", Rect2(0,356,922,35))
-	confirm = Button.new()
-	book.add_child(confirm)
-	confirm.position = Vector2(321,397)
-	confirm.size = Vector2(280,53)
+	UI.put(dim, _panel, Rect2(Vector2.ZERO, SIZE))
+	_panel.theme = F.theme()
+	_panel.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_panel.pivot_offset = SIZE * 0.5
+	_panel.draw.connect(_draw_panel)
+	dim.resized.connect(_fit.bind(dim))
+	_fit(dim)
+	UI.label(_panel, Rect2(0, 17, SIZE.x, 34), "妈妈留下的药", 18, F.GOLD, true)
+	var title := UI.label(_panel, Rect2(0, 47, SIZE.x, 53), "出门采药，带哪一瓶防身？", 32, F.PAPER, true)
+	title.add_theme_font_override("font", F.display_font())
+	for i in options.size():
+		_add_card(i, options[i])
+	footer = UI.label(_panel, Rect2(38, 439, 661, 32), "", 18, F.PAPER)
+	UI.label(_panel, Rect2(38, 473, 661, 28), "1 / 2 / 3 / 4  选药      ·      ← →  切换      ·      回车  确认", 15, F.MUTED)
+	confirm = UI.action(_panel, Rect2(715, 443, 272, 56), "", true, 21)
+	confirm.name = "Confirm"
 	confirm.focus_mode = Control.FOCUS_NONE
-	confirm.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	for state in ["normal","hover","pressed"]:
-		confirm.add_theme_stylebox_override(state, frame("295d57" if state == "normal" else "377c6e","e7cc8b",2))
-		confirm.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color", Color("fff2c8"))
-	confirm.add_theme_font_size_override("font_size",20)
 	confirm.pressed.connect(accept)
-	label(book, "1 / 2 / 3  选药      ·      回车  确认", 14, "9aafa8", Rect2(0,453,922,26))
 	select(0)
 	dim.modulate.a = 0
-	create_tween().tween_property(dim, "modulate:a", 1.0, 0.24)
+	create_tween().tween_property(dim, "modulate:a", 1.0, 0.22)
 
-func frame(bg: String, border: String, width: int) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = Color(bg)
-	s.border_color = Color(border)
-	s.set_border_width_all(width)
-	s.set_corner_radius_all(5)
-	s.shadow_color = Color("00000044")
-	s.shadow_size = 6
-	return s
 
-func label(parent: Control, copy: String, px: int, tint: String, rect: Rect2) -> Label:
-	var l := Label.new()
-	parent.add_child(l)
-	l.position = rect.position
-	l.size = rect.size
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.add_theme_font_size_override("font_size",px)
-	l.add_theme_color_override("font_color",Color(tint))
-	l.text = copy
-	return l
+func _fit(dim: Control) -> void:
+	var usable := dim.size - Vector2(32, 32)
+	_panel.scale = Vector2.ONE * clampf(minf(usable.x / SIZE.x, usable.y / SIZE.y), 0.1, 1.0)
+	_panel.position = ((dim.size - SIZE) * 0.5).round()
+
+
+func _draw_panel() -> void:
+	UI.frame(_panel, Rect2(Vector2.ZERO, SIZE))
+	var center := Vector2(SIZE.x * 0.5, 34)
+	for direction in [Vector2.LEFT, Vector2.RIGHT]:
+		F.diamond(_panel, center + direction * 80, 4, F.GOLD)
+		_panel.draw_line(center + direction * 89, center + direction * 176, F.LINE, 1)
+	_panel.draw_line(Vector2(32, 426), Vector2(SIZE.x - 32, 426), F.EDGE)
+	F.diamond(_panel, Vector2(center.x, 426), 4, F.BRASS)
+
+
+func _add_card(i: int, id: String) -> void:
+	var family := SKILLS.family(id)
+	var accent: Color = UI.FAMILY_COLORS[UI.FAMILIES.find(family)]
+	var info: Dictionary = SKILLS.STARTERS[id]
+	var b := UI.button(_panel, Rect2(Vector2(32 + i * (CARD.x + 16), ROW_Y), CARD))
+	b.name = id
+	b.focus_mode = Control.FOCUS_NONE
+	b.draw.connect(_draw_card.bind(b, i))
+	b.mouse_entered.connect(select.bind(i))
+	b.pressed.connect(select.bind(i))
+	cards.append(b)
+	_lifts.append(null)
+	var bottle := TextureRect.new()
+	bottle.texture = ICONS.flask(id)
+	bottle.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bottle.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	bottle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UI.put(b, bottle, Rect2(57, 15, 114, 114))
+	UI.label(b, Rect2(0, 131, CARD.x, 39), SKILLS.title(id), 25, F.PAPER, true)
+	UI.label(b, Rect2(0, 171, CARD.x, 28), SKILLS.FAMILY_NAMES[family] + " · " + info.style, 17, accent, true)
+	UI.label(b, Rect2(4, 208, CARD.x - 8, 56), info.tip, 16, F.MUTED, true)
+	bottle.modulate.a = 0.0
+	var appear := bottle.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	appear.tween_interval(i * 0.045)
+	appear.tween_property(bottle, "modulate:a", 1.0, 0.18)
+	appear.parallel().tween_property(bottle, "position:y", 15.0, 0.23).from(25.0)
+
+
+func _draw_card(b: Button, index: int) -> void:
+	var active := selected == index
+	var rect := Rect2(Vector2.ZERO, b.size)
+	if active:
+		UI.plate(b, rect.grow(3), F.DEEP, F.DEEP, F.BRASS, 12)
+	UI.plate(b, rect, Color("75441f") if active else F.COPPER, F.INK, F.HONEY if active else F.LINE, 10, 1.6)
+	ART.draw_dial(b, Vector2(CARD.x * 0.5, 72), 51)
+	UI.plate(b, Rect2(12, 12, 28, 28), F.INK, F.DEEP, F.GOLD if active else F.LINE, 5)
+	UI.text(b, Vector2(26, 26), str(index + 1), 16, F.HONEY if active else F.MUTED)
+	if active:
+		var at := Vector2(CARD.x - 27, 26)
+		F.diamond(b, at, 14, F.HONEY)
+		b.draw_polyline(PackedVector2Array([at + Vector2(-6,0), at + Vector2(-2,4), at + Vector2(6,-5)]), F.DEEP, 2.5, true)
+
 
 func select(index: int):
 	if busy or selected == index:
 		return
+	var previous := selected
 	selected = index
-	for i in cards.size():
-		var active := i == index
-		cards[i].add_theme_stylebox_override("normal", frame("203d40", DATA[i][4], 2) if active else frame("112e33","45615e",1))
-		create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(cards[i],"position:y",111.0 if active else 119.0,0.13)
-	footer.text = ("保留已有的魂针" if index == 2 else "领取一瓶%s，魂针留在库存" % DATA[index][1]) + "。入场消耗一份，本局自动反复施放。"
-	confirm.text = "带上%s    →" % DATA[index][1]
+	for i in [previous, selected]:
+		if i < 0:
+			continue
+		if _lifts[i]:
+			_lifts[i].kill()
+		cards[i].queue_redraw()
+		_lifts[i] = cards[i].create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_lifts[i].tween_property(cards[i], "position:y", ROW_Y - 8 if i == selected else ROW_Y, 0.13)
+	footer.text = "四选一，确认后自动装备。出发时消耗一瓶，整局自动施放。"
+	confirm.text = "带上%s    ›" % SKILLS.title(options[index])
+
 
 func _input(event):
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and town.town_dialogue_click_guarded():
@@ -121,9 +136,9 @@ func _input(event):
 	if event is InputEventKey and event.pressed and not event.echo:
 		get_viewport().set_input_as_handled()
 		match event.keycode:
-			KEY_1, KEY_2, KEY_3: select(event.keycode - KEY_1)
-			KEY_LEFT, KEY_A: select((selected+2)%3)
-			KEY_RIGHT, KEY_D: select((selected+1)%3)
+			KEY_1, KEY_2, KEY_3, KEY_4: select(event.keycode - KEY_1)
+			KEY_LEFT, KEY_A: select(posmod(selected-1, options.size()))
+			KEY_RIGHT, KEY_D: select((selected+1)%options.size())
 			KEY_ENTER, KEY_KP_ENTER: accept()
 
 func accept():
@@ -131,24 +146,32 @@ func accept():
 		return
 	busy = true
 	var profile = town.profile_store
-	var id: String = DATA[selected][0]
+	var id: String = options[selected]
 	if not grant(profile, id):
 		footer.text = "保存失败，药品尚未领取，请再试一次。"
 		busy = false
 		return
-	confirm.text = "已备好  ·  %s" % DATA[selected][1]
+	confirm.text = "已备好  ·  %s" % SKILLS.title(id)
 	await get_tree().create_timer(0.28).timeout
 	get_tree().paused = false
-	town.show_town_notice("已装备%s" % DATA[selected][1],2.0)
+	town.show_town_notice("已装备%s" % SKILLS.title(id),2.0)
 	queue_free()
 
 static func grant(profile, id: String) -> bool:
+	if not SKILLS.STARTERS.has(id):
+		return false
 	if profile.save.has_section_key("trial","starter"):
-		return true
+		return profile.save.get_value("trial", "starter") == id
 	var before: Dictionary = profile.snapshot()
 	var stock: Dictionary = profile.quality_skill_stock()
-	if id != "sk_soul_needle" or not stock.has(id):
+	var ledger := WORKSHOP.state(profile)
+	var gifted: Dictionary = ledger.get("gifted", {})
+	# 未选药的旧档可能已经获赠魂针。复用旧赠品，保留自己炼制的库存。
+	if id != "sk_soul_needle" or not stock.has(id) or int(gifted.get(id, 0)) == 0:
 		stock[id] = int(stock.get(id,0)) + 1
+		gifted[id] = int(gifted.get(id, 0)) + 1
+		ledger.gifted = gifted
+		WORKSHOP.put(profile, ledger)
 	profile.save.set_value("quality_skills","stock",stock)
 	profile.save.set_value("quality_skills","loadout",[id])
 	profile.save.set_value("trial","starter",id)

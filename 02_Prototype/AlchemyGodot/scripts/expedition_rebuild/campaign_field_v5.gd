@@ -24,6 +24,7 @@ func _ready() -> void:
 		_open_event_gate(boss_gate_progress.gate_position, false)
 	if boss_gate_hud:
 		boss_gate_hud.attach(self)
+	_update_hint()
 
 func generate_field(boss_stage: bool, seed_value: int) -> bool:
 	if not super.generate_field(boss_stage, seed_value):
@@ -50,6 +51,11 @@ func _pick_gate(_key: Vector2i, _chunk: Dictionary) -> Dictionary:
 	return {}
 
 func _open_event_gate(at: Vector2, celebrate := true) -> void:
+	if is_guided_departure():
+		# Older first-outing checkpoints may already contain an open portal.
+		boss_gate_progress.gate_position = Vector2.INF
+		boss_gate_progress.herb_gate = false
+		return
 	super._open_event_gate(at, celebrate)
 	# V5 atlas remembers positions. Use the normal campaign HUD/interact/portal;
 	# do not create a second floating prompt or surface effect.
@@ -59,7 +65,7 @@ func _open_event_gate(at: Vector2, celebrate := true) -> void:
 func _update_hint() -> void:
 	if is_instance_valid(hint):
 		var has_route := is_instance_valid(quality_gathering) and quality_gathering.route.visible
-		hint.text = "" if portal_ready or has_route or (route_flow_enabled and route_sites_enabled) else "探索区域，完成事件开启首领门"
+		hint.text = "" if is_guided_departure() or portal_ready or has_route or (route_flow_enabled and route_sites_enabled) else "探索区域，完成事件开启首领门"
 
 func finish(victory: bool) -> void:
 	# Region Bosses finish in their original finite arenas; field defeat and

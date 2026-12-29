@@ -109,7 +109,7 @@ static func slot(button: Button) -> void:
 			F.diamond(button, Vector2(button.size.x - 9, 9), 4, F.GOLD))
 
 
-static func _dial(node: Control, at: Vector2, radius: float) -> void:
+static func draw_dial(node: Control, at: Vector2, radius: float) -> void:
 	node.draw_circle(at, radius, F.DEEP)
 	node.draw_circle(at, radius, F.LINE, false, 1, true)
 	node.draw_circle(at, radius - 5, Color(F.BRASS, 0.6), false, 1, true)
@@ -135,7 +135,7 @@ static func formation(node: Control, accents: Array[Color]) -> void:
 		return
 	var center := (node.size * 0.5).round()
 	var radius := minf(91, (node.size.y - 16) * 0.46)
-	_dial(node, center, radius)
+	draw_dial(node, center, radius)
 	var points := PackedVector2Array()
 	for i in 5:
 		points.append((center + Vector2.UP.rotated(TAU * i / 5) * radius * 0.68).round())
@@ -163,6 +163,6 @@ static func rune_card(pick: Button, texture: Texture2D) -> void:
 		pick.add_theme_stylebox_override(state, style)
 	pick.draw.connect(func():
 		var center := Vector2(roundf(pick.size.x * 0.5), 80)
-		_dial(pick, center, 61)
+		draw_dial(pick, center, 61)
 		if texture:
 			pick.draw_texture_rect(texture, Rect2(center - Vector2(48, 48), Vector2(96, 96)), false))

@@ -9,8 +9,8 @@ const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
 const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
 const BOTTLE := preload("res://ui/combat/resonance_flask.gd")
 const LIMIT := ProfileStore.QUALITY_SKILL_LIMIT
-const FAMILIES := ["","star","tide","crystal","aether"]
-const COLORS := [F.GOLD,Color("ffa368"),Color("6fe1cc"),Color("8dcfff"),Color("dbaffd")]
+const FAMILIES := UI.FAMILIES
+const COLORS := UI.FAMILY_COLORS
 const DRAG_DISTANCE := 6.0
 
 var draft: Array = []

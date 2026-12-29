@@ -320,7 +320,10 @@ func _on_event_success() -> void:
 		result="找到队长了！他还活着。" if field.patrol_safe() else "哨兵指向林子。沿路找下一处动静。"
 		if field.patrol_safe() and field.town_done(&"c02_cleared"): result="哨道上的伏兵清干净了。"
 	elif field.get("quality_gathering") and field.quality_gathering.errand and not field.quality_gathering.first_trip:
-		result += " · 首领门已显形" if field.portal_ready else " · 雾中传来了回响"
+		if field.quality_gathering.guided_departure():
+			result += " · 药包已收好，随时可以回村交药"
+		else:
+			result += " · 首领门已显形" if field.portal_ready else " · 雾中传来了回响"
 	elif field.get("quality_gathering") and field.quality_gathering.first_trip:
 		result += " · 药屋委托的矿皮已可采集" if not field.quality_gathering.sites[1].get("harvested",false) else " · 继续寻找露水"
 	elif field.level_id==&"trade_road_02" and field.get("quality_gathering") and field.quality_gathering.road and field.quality_gathering._road_sampled():

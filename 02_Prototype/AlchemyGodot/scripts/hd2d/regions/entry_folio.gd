@@ -1,6 +1,8 @@
 extends RefCounted
 ## Presentation only. The village keeps ownership of selection, inventory and focus.
 const F := preload("res://scripts/hd2d/folio.gd")
+const FAMILIES := ["","star","tide","crystal","aether"]
+const FAMILY_COLORS := [F.GOLD,Color("ffa368"),Color("6fe1cc"),Color("8dcfff"),Color("dbaffd")]
 const PREVIEWS := "res://art/hd2d/regions/previews/"
 
 

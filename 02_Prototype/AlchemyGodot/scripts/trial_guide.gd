@@ -1,6 +1,8 @@
 extends CanvasLayer
 
 const Keys = preload("res://scripts/settings/controls.gd")
+const UI := preload("res://scripts/hd2d/regions/entry_folio.gd")
+const F := UI.F
 const PATH = "user://trial_notes.cfg"
 var notes := ConfigFile.new()
 var card := Panel.new()
@@ -20,14 +22,8 @@ func _ready():
 	layer = 72
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	notes.load(PATH)
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color("311e14f5")
-	box.border_color = Color("caa76b")
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(6)
-	box.shadow_color = Color("020d15a0")
-	box.shadow_size = 7
-	card.add_theme_stylebox_override("panel",box)
+	card.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	card.draw.connect(_draw_guide)
 	add_child(card)
 	card.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	card.size = Vector2(562,92)
@@ -45,19 +41,26 @@ func _ready():
 	for label in [heading,description,replay]:
 		card.add_child(label)
 		label.add_theme_font_size_override("font_size",19 if label == heading else (16 if label == description else 13))
-		label.add_theme_color_override("font_color",Color("ffdc92") if label == heading else (Color("eef7ea") if label == description else Color("8acbc0")))
-	heading.add_theme_font_override("font",preload("res://scripts/hd2d/folio.gd").display_font())
+		label.add_theme_color_override("font_color", F.HONEY if label == heading else (F.PAPER if label == description else F.MUTED))
+	heading.add_theme_font_override("font", F.display_font())
 	heading.position = Vector2(76,9)
 	description.position = Vector2(76,38)
 	description.size.x = 472
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	replay.text = "H  收起"
 	replay.position = Vector2(486,13)
-	track.color = Color("e9ae5c")
+	track.color = F.GOLD
 	card.add_child(track)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for child in card.get_children():
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _draw_guide() -> void:
+	var rect := Rect2(Vector2.ZERO, card.size)
+	UI.plate(card, rect.grow(2), F.DEEP, F.DEEP, F.DEEP, 10)
+	UI.plate(card, rect, Color(F.COPPER, 0.98), Color(F.DEEP, 0.98), F.BRASS, 8, 1.4)
+	card.draw_line(Vector2(67, 16), Vector2(67, card.size.y - 16), F.LINE)
+	F.diamond(card, Vector2(67, card.size.y * 0.5), 3, F.GOLD)
 
 func reset_notes():
 	notes.clear()

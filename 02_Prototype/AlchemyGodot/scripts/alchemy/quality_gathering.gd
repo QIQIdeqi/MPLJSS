@@ -1,6 +1,7 @@
 extends Node
 
 const BINDINGS := preload("res://scripts/settings/controls.gd")
+const FOLIO := preload("res://scripts/hd2d/folio.gd")
 
 const SITES := preload("res://scripts/hd2d/regions/gathering.gd")
 const REACH := 60.0
@@ -44,6 +45,9 @@ const CLUES := ["查验苔叶","追踪冷雾","辨认露珠"]
 
 func _streamed() -> bool:
 	return field.is_infinite_field() or field.has_method("is_campaign_stream")
+
+func guided_departure() -> bool:
+	return field.has_method("is_guided_departure") and field.is_guided_departure()
 
 func setup(p_field, state: Dictionary = {}) -> void:
 	field = p_field
@@ -95,13 +99,10 @@ func setup(p_field, state: Dictionary = {}) -> void:
 		route.position = Vector2(24,218)
 		route.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		route.add_theme_font_size_override("font_size",16)
-		route.add_theme_color_override("font_color",Color("ffdf98"))
-		var plate := StyleBoxFlat.new()
-		plate.bg_color = Color("311e14ed")
-		plate.border_color = Color("edbf78")
+		route.add_theme_color_override("font_color", FOLIO.HONEY)
+		var plate := FOLIO.box(Color(FOLIO.INK, 0.93), FOLIO.GOLD, 5, 0)
 		plate.border_width_left = 3
 		plate.set_content_margin_all(9)
-		plate.set_corner_radius_all(5)
 		route.add_theme_stylebox_override("normal",plate)
 	for drop in state.get("uncollected",[]):
 		if drop is Dictionary and MATERIALS.ids().has(drop.get("material","")) and drop.get("at") is Vector2:
@@ -132,7 +133,7 @@ func setup(p_field, state: Dictionary = {}) -> void:
 	landmarks.setup(self)
 	if has_spring():
 		var marker:Label=labels[0]
-		marker.add_theme_color_override("font_color",Color("97fff4"))
+		marker.add_theme_color_override("font_color", FOLIO.MINT)
 		if not preload("res://scripts/settings/graphics.gd").workshop_low_flash(field.get_node_or_null("/root/GameSettings")):
 			var drop:=marker.get_child(0) as TextureRect
 			drop.texture=SITES.ART.ingredient("dew")
@@ -264,7 +265,7 @@ func _physics_process(_delta: float) -> void:
 	elif errand:
 		if first_trip: _update_route(here)
 		else:
-			if not field.portal_ready and not get_tree().paused and not field.ended:
+			if not guided_departure() and not field.portal_ready and not get_tree().paused and not field.ended:
 				hunt_seconds += _delta
 				var reason := _gate_reason()
 				if not reason.is_empty(): _reveal_gate(reason)
@@ -461,7 +462,7 @@ func _input(event: InputEvent) -> void:
 				field.record_greyford("herb",{"step":i+1,"material":material_ids[i]})
 
 				field._queue_quality_checkpoint()
-				route.modulate = Color("75ffca")
+				route.modulate = FOLIO.MINT
 				route.create_tween().tween_property(route,"modulate",Color.WHITE,0.55)
 			else:
 				_spawn(site.position, material_ids[i],"site_%d" % i)
@@ -719,7 +720,7 @@ func add_sample(id:String) -> bool:
 		field.trial_battle.next = field.trial_battle.sample_until
 	field.alchemy_system.skills.set_quality_skills(field.quality_battle.active)
 	field._queue_quality_checkpoint()
-	route.modulate=Color("91ffbf")
+	route.modulate=FOLIO.MINT
 	route.create_tween().tween_property(route,"modulate",Color.WHITE,0.65)
 	return true
 
@@ -736,6 +737,8 @@ func _event_hint() -> String:
 	return "事件在%s方 %d 步"%[_bearing(delta),ceili(delta.length()/32)]
 
 func hunt_tip() -> String:
+	if guided_departure():
+		return "先采齐三味药材，带回村里。" if first_trip else "这趟可以继续探索，下次出门再追查庄园主。"
 	if field.portal_ready: return "首领门已开。靠近后再决定是否挑战。"
 	if field.save.get_value("trial","retry",false): return "上次的雾痕还在。整备药剂，首领门会自行显形。"
 	if not field.boss_gate_progress.completed.is_empty():
@@ -745,7 +748,7 @@ func hunt_tip() -> String:
 	return "查白根能提前开门。也可自由探索满 150 秒。"
 
 func _gate_reason() -> String:
-	if field._rune_reward_due(): return ""
+	if guided_departure() or field._rune_reward_due(): return ""
 	# A voluntary investigation keeps priority even on a quick retry.
 	if field.world_events and field.world_events.state==field.world_events.State.ACTIVE: return ""
 	if field.save.get_value("trial","retry",false):
@@ -772,7 +775,7 @@ func _reveal_gate(reason: String) -> void:
 			field._open_event_gate(point)
 			field.record_greyford("mist_trace",{"reason":reason,"elapsed":hunt_seconds})
 			field._queue_quality_checkpoint()
-			route.modulate=Color("69e8ff")
+			route.modulate=FOLIO.MINT
 			route.create_tween().tween_property(route,"modulate",Color.WHITE,1.4)
 			return
 
@@ -791,6 +794,10 @@ func _orb_hint() -> String:
 func _hunt_route():
 	var mixes:int=field.quality_battle.field_mix.size()
 	var action:String="%s 野外调和  %d/%d"%[BINDINGS.label("alchemy"),mixes,mini(2,4-field.quality_battle.active.size()+mixes)] if mix_available() else "%s 查看搭配"%BINDINGS.label("alchemy")
+	if guided_departure():
+		route.text="药包已收好 · 回村交给广场上的村民\n%s 回村交药  ·  %s"%[BINDINGS.label("herb_return"),action]
+		route.show()
+		return
 	var title:=hunt_tip()
 	if field.portal_ready:
 		var offset:Vector2=field.portal_position-field.player.position

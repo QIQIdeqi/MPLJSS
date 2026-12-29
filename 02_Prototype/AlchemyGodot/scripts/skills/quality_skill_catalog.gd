@@ -18,6 +18,13 @@ static func _static_init() -> void:
 		TUNING[row.id] = row["values"]
 
 const FAMILY_NAMES := {"star":"星火", "tide":"潮汐", "crystal":"晶核", "aether":"以太"}
+## 顺序对应新手选药的 1～4 键。选药、首次出战和符文页共用战术短句。
+const STARTERS := {
+	"sk_fireball": {"style":"直线重击", "tip":"火球沿直线飞出，\n重创最先碰到的敌人。"},
+	"sk_condensing_tube": {"style":"定点落击", "tip":"水滴从敌人头顶砸下，\n对付停步的敌人更准。"},
+	"sk_ground_spike": {"style":"沿线穿刺", "tip":"把敌人引成一排，\n地刺能一次刺中多个。"},
+	"sk_soul_needle": {"style":"远程连射", "tip":"细针接连射出，\n拉开距离，边走边打。"},
+}
 const COLORS := {"star":Color("#ed884e"), "tide":Color("#56bbaa"), "crystal":Color("#90adce"), "aether":Color("#b494d4")}
 
 static func ids() -> Array:

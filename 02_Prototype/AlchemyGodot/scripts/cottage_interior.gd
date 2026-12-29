@@ -2,6 +2,7 @@ extends RefCounted
 
 const DURATION := 0.25
 const DOOR := Vector2(341, 252)
+const DOORSTEP := DOOR + Vector2.DOWN * 66.0
 const DOOR_LEFT := 310.0
 const DOOR_RIGHT := 375.0
 const DOOR_HYSTERESIS := 8.0

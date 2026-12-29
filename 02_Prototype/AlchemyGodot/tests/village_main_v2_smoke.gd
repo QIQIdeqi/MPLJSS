@@ -1,6 +1,8 @@
 extends SceneTree
 
 const WEATHER = preload("res://scripts/hd_village_weather.gd")
+const STARTER := preload("res://scripts/starter_choice.gd")
+const INITIAL_POTIONS := ["sk_fireball","sk_condensing_tube","sk_ground_spike","sk_soul_needle"]
 var village
 var failures := 0
 
@@ -19,6 +21,24 @@ func frames(count: int) -> void:
 	for i in count:
 		await physics_frame
 
+func check_starter_grants(fresh: ConfigFile) -> void:
+	for id in INITIAL_POTIONS:
+		var save := ConfigFile.new()
+		save.parse(fresh.encode_to_text())
+		var profile := ProfileStore.new()
+		profile.setup(save)
+		check(profile.quality_skill_stock().is_empty(), "new game waits for a choice before granting " + id)
+		check(STARTER.grant(profile, id) and STARTER.grant(profile, id), "repeat confirmation is safe for " + id)
+		profile.load_profile()
+		check(profile.quality_skill_stock() == {id:1} and profile.quality_loadout() == [id], "only one starter after reload " + id)
+		check(not profile.has_crafted_skill(id) and save.get_value("star_workshop","state",{}).get("gifted",{}) == {id:1}, "gift is not a crafted potion " + id)
+		check(profile.reserve_quality_skills([id]) and profile.quality_skill_stock().is_empty(), "departure consumes the one bottle " + id)
+	var legacy := ProfileStore.new()
+	legacy.setup(ConfigFile.new())
+	check(STARTER.grant(legacy,"sk_soul_needle") and legacy.quality_skill_stock() == {"sk_soul_needle":1}, "reuse the legacy gifted needle")
+	legacy.setup(ConfigFile.new())
+	check(STARTER.grant(legacy,"sk_ground_spike") and legacy.quality_skill_stock() == {"sk_soul_needle":1,"sk_ground_spike":1}, "retain the legacy needle when picking another potion")
+
 func run() -> void:
 	if not OS.get_cmdline_user_args().has("--migration-test"):
 		push_error("Run after -- with --migration-test to keep all progress in memory.")
@@ -32,6 +52,7 @@ func run() -> void:
 	if not check(is_instance_valid(menu.prologue), "production Start opens the prologue"):
 		quit(1)
 		return
+	check_starter_grants(menu.pending_prologue)
 	# Exercise a resource failure without changing project files or the user's save.
 	var catalog := load("res://levels/catalog.tres")
 	var entry = catalog.find_level(&"village_greyford")
@@ -66,6 +87,9 @@ func run() -> void:
 	if not check(village.profile_path().is_empty() and village.village_view != null, "isolated live village view"):
 		quit(1)
 		return
+	if village.has_node("StoryQueueOverlay"):
+		village.get_node("StoryQueueOverlay/Skip").pressed.emit()
+		await frames(40)
 	await frames(3)
 	var rig = village.village_view.world_view
 	var scene = rig.get_node_or_null("GreyfordV2")
@@ -518,7 +542,17 @@ func check_story() -> void:
 			click.pressed = held
 			root.push_input(click, true)
 		check(not choice.busy, "residual dialogue click cannot confirm a potion")
+		check(choice.cards.size() == 4 and choice.options == INITIAL_POTIONS, "one starter for each family")
+		press_key(KEY_1)
+		press_key(KEY_LEFT)
+		check(choice.selected == 3, "left wraps to soul needle")
+		press_key(KEY_RIGHT)
+		check(choice.selected == 0, "right wraps to fireball")
+		press_key(KEY_2)
+		check(choice.selected == 1 and "冷凝水滴" in confirm.text, "number two selects water")
 		press_key(KEY_3)
+		check(choice.selected == 2 and "地刺" in confirm.text, "number three selects earth")
+		press_key(KEY_4)
 		press_key(KEY_ENTER)
 		await create_timer(0.36).timeout
 		check(not paused and village.save.get_value("trial", "starter", "") == "sk_soul_needle",

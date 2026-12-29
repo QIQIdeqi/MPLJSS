@@ -40,6 +40,69 @@ func kill(f) -> void:
 	f.damage_pure_resonance(target, 999999)
 	check(not f.enemies.has(target), "one real lethal hit")
 
+func check_guided_boss(config) -> void:
+	path = path.trim_suffix(".cfg") + "_herbs.cfg"
+	var profile := ConfigFile.new()
+	profile.set_value("entry", "guided_start", true)
+	profile.set_value("quality_skills", "version", PROFILE.QUALITY_SAVE_VERSION)
+	var store := PROFILE.new()
+	store.setup(profile, path)
+	check(preload("res://scripts/starter_choice.gd").grant(store, "sk_condensing_tube"), "create first herb trip with a water potion")
+	config.reset()
+	config.begin_entry(&"greyford_01", [])
+	var f = stage()
+	check(f._commit_skill_departure(&"greyford_01", f.quality_battle.planned), "confirm herb trip")
+	check(f.quality_battle.active == ["sk_condensing_tube"] and f.profile_store.quality_skill_stock().is_empty(), "only the chosen bottle is active and paid for")
+	config.confirm_entry()
+	f.stage_active = true
+	var g = f.quality_gathering
+	check(f.is_guided_departure() and g.first_trip, "first herb trip is guided")
+	var here: Vector2 = f.player.position
+	check(not f.on_world_event_completed(f.chunk_at(here), here) and g._clear_vein(), "event helps harvest without a gate")
+	g.sites[0].harvested = true
+	g.sites[1].harvested = true
+	g.trace = 2
+	g.finish_dew()
+	g.hunt_seconds = g.HUNT_LIMIT
+	g._physics_process(1.0)
+	check(not g.first_trip and g._gate_reason().is_empty() and not f.portal_ready and "回村交药" in g.route.text, "finishing the herbs, investigation and timer cannot unlock a boss")
+	f._save_quality_checkpoint()
+	var checkpoint: Dictionary = f.save.get_value("quality_run", "active", {}).state.duplicate(true)
+	# Check the normal level threshold separately, without queuing unclaimed
+	# rune rewards in the saved route that exercises automatic extraction.
+	f.level = 3
+	g._physics_process(0.1)
+	check(not f._rune_reward_due() and g._gate_reason().is_empty() and not f.portal_ready, "level three and a completed investigation cannot end first-run protection")
+	# Simulate a pre-update save made after revealing the gate in the tutorial.
+	checkpoint.event_gate.position = here
+	checkpoint.event_gate.herb_gate = true
+	f.free()
+	f = stage(checkpoint)
+	f.stage_active = true
+	check(f.is_guided_departure() and not f.portal_ready and f.seen_bosses.is_empty() and not f.boss_gate_progress.gate_position.is_finite(), "stale first-trip gate cannot reappear on resume")
+	check(f.boss_gate_progress.completed.has(f.chunk_at(here)) and f._bundle_due(), "event credit and herb bundle restored")
+	f.portal_ready = true
+	f.portal_position = f.player.position
+	check(not f.request_boss_gate() and not f.can_interact_with_boss_gate(true), "neither opening nor confirming a stale challenge works")
+	f.portal_ready = false
+	f.run_time = 899.98
+	f._physics_process(0.05)
+	check(f.ended and f.run_rewards_saved, "15 minute extraction still settles the first outing")
+	check(not f.run_victory and not f.town_done(&"c01_cleared") and f._bundle_due(), "extraction keeps the parcel without a boss clear")
+	f.free()
+	config.begin_entry(&"greyford_01", [])
+	f = stage()
+	f.stage_active = true
+	g = f.quality_gathering
+	f.level = 3
+	g.hunt_seconds = g.HUNT_LIMIT
+	check(not f.is_guided_departure() and g._gate_reason() == "trail", "next departure can unlock by timer")
+	f.on_world_event_completed(f.chunk_at(f.player.position), f.player.position)
+	check(g._gate_reason() == "investigation", "next departure can unlock by investigation")
+	g._physics_process(0.1)
+	check(f.portal_ready and not f.seen_bosses.is_empty(), "subsequent trip opens the actual gate and map marker")
+	f.free()
+
 func run() -> void:
 	if "--migration-test" in OS.get_cmdline_user_args():
 		push_error("guided departures need an isolated disk profile")
@@ -119,6 +182,8 @@ func run() -> void:
 	tick(enc, 3)
 	check(enc.flow.pursuit.sent == 1 and enc.owned_enemies.filter(func(e): return e.has("pursuit_until")).size() == 20, "pursuit restored on later departures")
 	f.queue_free()
+	await process_frame
+	check_guided_boss(config)
 	await process_frame
 	print("GUIDED DEPARTURE ", checks-failed, "/", checks)
 	quit(int(failed != 0))

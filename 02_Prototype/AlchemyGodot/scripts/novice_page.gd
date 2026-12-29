@@ -4,10 +4,11 @@ const KEYS = preload("res://scripts/settings/controls.gd")
 const ICON = preload("res://scripts/hd2d/spell_icons.gd")
 const ART = preload("res://scripts/hd2d/alchemy_art.gd")
 const SK = preload("res://scripts/skills/quality_skill_catalog.gd")
-const FOLIO=preload("res://scripts/hd2d/folio.gd")
-const GOLD := "884117"
-const PAPER := "442417"
-const MINT := "176257"
+const UI := preload("res://scripts/hd2d/regions/entry_folio.gd")
+const FOLIO := UI.F
+const GOLD := FOLIO.GOLD
+const PAPER := FOLIO.PAPER
+const MINT := FOLIO.MINT
 var book := Panel.new()
 var host
 var mode := ""
@@ -22,12 +23,12 @@ func _ready():
 	name = "NovicePage"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	FOLIO.veil(self)
-	color.a=0.68
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(book)
 	book.size = Vector2(800,452)
 	book.pivot_offset = book.size/2
-	book.add_theme_stylebox_override("panel",box("48271b","ca9048",2))
+	book.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+	book.draw.connect(_draw_book)
 	resized.connect(fit)
 	fit()
 
@@ -36,15 +37,17 @@ func fit():
 	book.scale = Vector2.ONE * scale_by
 	book.position = (size-book.size)/2
 
-func box(bg:String,edge:String,w:=1):
-	var s:=StyleBoxFlat.new()
-	s.bg_color=Color(bg)
-	s.border_color=Color(edge)
-	s.set_border_width_all(w)
-	s.set_corner_radius_all(7)
-	s.shadow_size=5
-	s.shadow_color=Color("00000042")
-	return s
+func _draw_book():
+	UI.frame(book,Rect2(Vector2.ZERO,book.size))
+	book.draw_line(Vector2(78,112),Vector2(722,112),FOLIO.LINE,1.0)
+	FOLIO.diamond(book,Vector2(400,112),6,FOLIO.INK)
+	FOLIO.diamond(book,Vector2(400,112),3,GOLD)
+
+func _card(rect:Rect2,edge:=FOLIO.EDGE):
+	var card:=Control.new()
+	card.mouse_filter=MOUSE_FILTER_IGNORE
+	UI.put(book,card,rect)
+	card.draw.connect(UI.plate.bind(card,Rect2(Vector2.ZERO,rect.size),FOLIO.INK,FOLIO.DEEP,edge))
 
 func text_at(copy:String,y:int,px:int,tint:=PAPER,x:=24,w:=752,h:=36) -> Label:
 	var l:=Label.new()
@@ -55,7 +58,7 @@ func text_at(copy:String,y:int,px:int,tint:=PAPER,x:=24,w:=752,h:=36) -> Label:
 	l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	l.mouse_filter=MOUSE_FILTER_IGNORE
 	l.add_theme_font_size_override("font_size",px)
-	l.add_theme_color_override("font_color",Color(tint))
+	l.add_theme_color_override("font_color",tint)
 	if px>=19: l.add_theme_font_override("font",FOLIO.display_font())
 	l.text=copy
 	return l
@@ -68,27 +71,22 @@ func image_at(texture:Texture2D,x:int,y:int,extent:=74) -> TextureRect:
 	icon.mouse_filter=MOUSE_FILTER_IGNORE
 	return icon
 
-func button(key:String,copy:String,x:int,y:int,w:int,action:Callable,main:=false) -> Button:
-	var b:=Button.new()
+func button(key:String,copy:String,x:int,y:int,w:int,action:Callable,main:=false,disabled:=false) -> Button:
+	var px:=19 if main else 16
+	var room:=w-(50 if main else 20)
+	var font:=book.get_theme_default_font()
+	while px>13 and font.get_string_size(copy,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>room:
+		px-=1
+	var b:=UI.action(book,Rect2(x,y,w,52),copy,main,px)
 	b.name=key
-	book.add_child(b)
-	b.size=Vector2(w,52)
-	b.position=Vector2(x,y)
-	b.text=copy
-	b.add_theme_font_size_override("font_size",19 if main else 16)
-	b.add_theme_color_override("font_color",Color("fff2cd" if main else "633619"))
-	b.add_theme_stylebox_override("normal",box("78401c" if main else "f5dfb9","cc934c" if main else "a66f39",2 if main else 1))
-	b.add_theme_stylebox_override("hover",box("98531e","f5bc61",2))
-	b.add_theme_stylebox_override("focus",box("00000000","ffc05d",2))
-	b.mouse_default_cursor_shape=CURSOR_POINTING_HAND
 	b.pressed.connect(action)
+	if disabled:
+		b.disabled=true
+		b.modulate.a=0.52
+		b.mouse_default_cursor_shape=CURSOR_ARROW
 	if main:
 		primary=b
 		b.grab_focus()
-		var arrow:=text_at("✦",y+8,22,GOLD,x-33,30)
-		var t:=arrow.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
-		t.tween_property(arrow,"position:x",float(x-26),0.5)
-		t.tween_property(arrow,"position:x",float(x-33),0.5)
 	return b
 
 func begin(owner_node,kind:String,kicker:String,title:String):
@@ -99,22 +97,6 @@ func begin(owner_node,kind:String,kicker:String,title:String):
 		child.queue_free()
 	show()
 	fit()
-	var paper:=TextureRect.new()
-	paper.texture=preload("res://picture_books/prologue/paper/blank-paper.png")
-	paper.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-	paper.position=Vector2(7,7)
-	paper.size=Vector2(786,438)
-	paper.mouse_filter=MOUSE_FILTER_IGNORE
-	book.add_child(paper)
-	var frame:=Panel.new()
-	frame.add_theme_stylebox_override("panel",box("00000000","af793da8",1))
-	frame.position=Vector2(13,13)
-	frame.size=Vector2(774,426)
-	frame.mouse_filter=MOUSE_FILTER_IGNORE
-	book.add_child(frame)
-	for x in [22,778]:
-		for y in [22,430]:
-			text_at("❖",y-13,18,GOLD,x-13,26,26)
 	if kind in ["inspect","harvest","mix"]:
 		var face:=AtlasTexture.new()
 		face.atlas=preload("res://art/ui/workshop/chant.png")
@@ -127,11 +109,6 @@ func begin(owner_node,kind:String,kicker:String,title:String):
 	image_at(ICON.glyph(recipe) if kind=="brew" else (ART.instrument("pot") if kind=="mix" else ART.instrument("laurel")),734,35,55)
 	text_at("◆    "+kicker+"    ◆",18,16,GOLD)
 	text_at(title,55,29,PAPER,10,780,46)
-	var line:=ColorRect.new()
-	book.add_child(line)
-	line.color=Color("ad956565")
-	line.position=Vector2(78,112)
-	line.size=Vector2(644,1)
 	if kind!="brew" or step==0:
 		book.modulate.a=0
 		var open:=book.create_tween().set_parallel()
@@ -161,10 +138,10 @@ func harvest(g,first:=true):
 	glints(Vector2(400,165),false)
 	text_at("药包已扎好，回村交给广场上的村民。" if g.field._bundle_due() else "可补充迷雾瓶，另有火粉 ×1 和硝霜 ×1 就能炼出火墙",221,21,GOLD)
 	text_at("返村保留金币和材料。等级、符文、野外调和会重置。",268,16,PAPER)
-	text_at("继续探索可朝任意方向走，出现标记后调查渗漏点。",301,15,MINT)
+	text_at(g.hunt_tip() if g.guided_departure() else "继续探索可朝任意方向走，出现标记后调查渗漏点。",301,15,MINT)
 	button("Explore","继续探索",55,350,200,func(): resolve(false))
 	button("GoHome","带药回村   →",433,350,308,func(): resolve(true),true)
-	text_at("探索中按 %s 可再次打开回村选项。"%KEYS.label("herb_return"),401,14,"654125")
+	text_at("探索中按 %s 可再次打开回村选项。"%KEYS.label("herb_return"),401,14,FOLIO.MUTED)
 
 func resolve(home:bool):
 	if resolved or not visible: return
@@ -211,13 +188,12 @@ func manor_rematch(field,gate:Dictionary):
 		var x:=400+span*i-span*(retry_keys.size()-1)/2
 		image_at(ICON.glyph(extra[0]) if kind=="mix" else ART.ingredient(item[0]),x,192,58)
 		text_at(item[2],249,16,MINT,x-span/2,span,30)
-		var btn=button("RetryMix" if kind=="mix" else ["RetryDew","RetryHeat","RetryWard"][i],"%d    %s再战"%[i+1,item[1]],x-span/2+14,286,span-28,_retry.bind(kind),i==0)
-		btn.add_theme_color_override("font_hover_color",Color.WHITE)
+		button("RetryMix" if kind=="mix" else ["RetryDew","RetryHeat","RetryWard"][i],"%d    %s再战"%[i+1,item[1]],x-span/2+14,286,span-28,_retry.bind(kind),i==0)
 	var hint:="补药代替回春露，不扣库存，回村后消散。失败这场的掉落不叠加。" if not extra.is_empty() else "再战不扣库存，失败这场的掉落不叠加。想换招式可先回村。"
 	if int(gate.get("level",field.level))<3:
 		hint="临时补药能配成双药，不扣库存。再战仍是 %d 级，回村重出可先升到 3 级。"%field.level if not extra.is_empty() else "再战仍是 %d 级，不扣库存。也可回村换药，下趟先升到 3 级再进门。"%field.level
 	tip=text_at(hint,341,15,PAPER)
-	button("RetryHome","结算回村   ·   %d 金"%field.coins,270,376,260,_retry.bind("home")).add_theme_color_override("font_hover_color",Color.WHITE)
+	button("RetryHome","结算回村   ·   %d 金"%field.coins,270,376,260,_retry.bind("home"))
 	print("MANOR_CHOICE left=",field.boss.health_percent()," run=",gate.run_id," choices=",retry_keys)
 
 func rematch(field,gate:Dictionary):
@@ -250,10 +226,9 @@ func rematch(field,gate:Dictionary):
 		var count:=clampi(int(gate.quality_battle.get("film_charges",0))+1,2,3)
 		image_at(ART.ingredient("fire_powder"),575,193,58)
 		text_at("焰镀 ×%d   ·   护膜 +8，伤害 +18"%count,249,16,GOLD,405,340,28)
-		var fire=button("RetryHeat","2    加一层焰镀再战" if gate.quality_battle.get("film_tone",-1)==1 else "2    换成焰镀再战",431,287,288,_retry.bind("ember"))
-		fire.add_theme_color_override("font_hover_color",Color.WHITE)
+		button("RetryHeat","2    加一层焰镀再战" if gate.quality_battle.get("film_tone",-1)==1 else "2    换成焰镀再战",431,287,288,_retry.bind("ember"))
 	tip=text_at("再战不扣库存。回村可换药，下次取新石样、完成 1 处事件就能再进门。",341,15,PAPER)
-	button("RetryHome","结算回村   ·   %d 金"%field.coins,270,376,260,_retry.bind("home")).add_theme_color_override("font_hover_color",Color.WHITE)
+	button("RetryHome","结算回村   ·   %d 金"%field.coins,270,376,260,_retry.bind("home"))
 	print("ROAD_CHOICE left=",left," coats=",uses," run=",gate.run_id)
 
 func _retry(choice:String):
@@ -299,7 +274,7 @@ func glints(at:Vector2,loop:bool):
 	for i in 6:
 		var a:=i*TAU/6.0
 		var pos:=at+Vector2(cos(a)*51,sin(a)*26)
-		var star:=text_at("✦",int(pos.y)-9,14 if i%2 else 19,"aa5616",int(pos.x)-9,18,18)
+		var star:=text_at("✦",int(pos.y)-9,14 if i%2 else 19,FOLIO.HONEY,int(pos.x)-9,18,18)
 		star.pivot_offset=Vector2(9,9)
 		star.scale=Vector2.ZERO
 		var t:=star.create_tween()
@@ -330,6 +305,14 @@ func _pairing(id:String, active:Array) -> String:
 		return "等地刺破甲，再用魔法弹追打。"
 	return METHODS[id][1]
 
+# Keep the two short clauses together on the narrow field-mixing cards.
+func _mix_description(id:String) -> String:
+	var copy:String=SK.TUNING[id].description
+	var cut:=copy.find("。")
+	if cut<0 or cut==copy.length()-1:
+		cut=copy.find("，")
+	return copy.insert(cut+1,"\n") if cut>=0 else copy
+
 func mix(g):
 	var options:Array=g.mix_options()
 	var battle=g.field.quality_battle
@@ -348,16 +331,17 @@ func mix(g):
 	if options:
 		for i in options.size():
 			var id:String=options[i]
-			var x:int=217+366*i
-			image_at(ICON.glyph(id),x,155,66)
-			text_at(SK.title(id)+" · "+METHODS[id][0],217,20,PAPER,x-168,336)
-			text_at(SK.TUNING[id].description,252,16,PAPER,x-170,340)
+			var x:int=400 if options.size()==1 else 217+366*i
+			_card(Rect2(x-175,150,350,170))
+			image_at(ICON.flask(id),x,150,68).texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			text_at(SK.title(id)+" · "+METHODS[id][0],214,20,FOLIO.HONEY,x-165,330,27)
+			text_at(_mix_description(id),241,15,PAPER,x-165,330,38).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 			var effect:=_pairing(id,battle.active)
 			if first_dose:
 				effect="再配迷雾瓶 · 凝露回 4 点生命" if id=="sk_soul_needle" else "再配迷雾瓶 · 蒸爆追加 18 伤害"
 			if id==battle.root_partner() and preload("res://scripts/trial_battle.gd").can_react(battle.active+[id]):
 				effect="双药反应后，冷滴可再冻一批" if battle.root_tone=="trace" else "双药反应后，热滴可再烧一批"
-			text_at(effect,279,15,MINT,x-170,340)
+			text_at(effect,279,15,MINT,x-165,330,38).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 			button("Mix"+str(i),"调和"+SK.title(id),x-137,329,274,choose_mix.bind(id),i==0)
 		if quick:
 			button("RetryHeal","一键调两招 · 魂针＋迷雾回血",64,386,306,quick_mix.bind("sk_soul_needle")).size.y=39
@@ -373,7 +357,7 @@ func mix(g):
 		image_at(preload("res://art/hd2d/ui/cauldron.png"),400,159,80)
 		var pairs:=preload("res://scripts/trial_battle.gd").pair_summary(battle.active)
 		if pairs!="":
-			text_at(pairs+" · "+preload("res://scripts/trial_battle.gd").mix_rule(battle.gate_brew=="boil"),391,15,GOLD)
+			text_at(pairs+" · "+preload("res://scripts/trial_battle.gd").mix_rule(battle.gate_brew=="boil"),405,15,GOLD,24,752,26)
 		var more:bool=battle.field_mix.size()==1 and battle.active.size()<4
 		if g.patrol:
 			text_at("在哨点寻找小队的踪迹，再击退围堵的魔物。",246,18,PAPER)
@@ -388,6 +372,11 @@ func mix(g):
 		if g.revisit or g.road:
 			text_at("采一份样本或完成事件，就能再调一招。" if more else "本次调和已满，招式可带入首领战。",246,18,PAPER)
 			text_at("首领门已开，靠近后决定是否进入。" if g.field.portal_ready else ("带着新石样，在 %d 个区域各完成一次事件。"%g.field.road_goal() if g.road else "完成两个不同区域的事件，首领门就会显形。"),286,16,MINT)
+			button("Close","继续探索",260,350,280,close_mix,true)
+			return
+		if g.guided_departure():
+			text_at("采齐药材后，完成一次区域事件或升到 3 级就能再调一招。" if more else "本次调和已满，临时药剂回村后消散。",246,18,PAPER)
+			text_at(g.hunt_tip(),286,16,MINT)
 			button("Close","继续探索",260,350,280,close_mix,true)
 			return
 		text_at("完成一次区域事件，或升到 3 级，就可以再调和一次。" if more else ("烈沸液已生效，双药反应间隔 3 秒。" if battle.gate_brew=="boil" else "调和会带进首领战。反应后等 5 秒可再次触发。"),246,18,PAPER)
@@ -428,8 +417,7 @@ func spring(g):
 		image_at(ART.ingredient(["mist_moss","dew","fire_powder"][i]),x,157,75)
 		glints(Vector2(x,195),true)
 		text_at(uses[i],250,15,MINT,x-119,238)
-		var b=button("Water"+str(i),jars[i],x-105,305,210,_treat.bind(["clear","pure","spark"][i]),i==0)
-		b.disabled=i==2 and not paired
+		button("Water"+str(i),jars[i],x-105,305,210,_treat.bind(["clear","pure","spark"][i]),i==0,i==2 and not paired)
 	var advice:="取样后，在首领战触发双药反应，可打断一次封垄。"
 	if g.revisit: advice="取样后，双药反应可打断下次封垄。"
 	if not paired: advice="五槽已转为共鸣。可选过滤防身或蒸馏带回村。" if full else "可选过滤防身或蒸馏带回村。配出双药后还能打断封垄。"
@@ -470,10 +458,8 @@ func gate_brew(g):
 		glints(Vector2(x,197),false)
 		text_at("回春露" if i==0 else "烈沸液",243,21,PAPER,x-166,332)
 		text_at(("首领战缺 24 生命时自动回复 24" if reserve else ("现在恢复最多 24 点生命" if missing>0 else "生命已满")) if i==0 else ("8 秒内命中可反应，间隔缩至 3 秒" if paired else ("五槽共鸣 · 烈沸液只催化双药" if full else "尚未配成双药反应")),278,16,MINT,x-177,354)
-	var drink=button("Dew","封存回春露" if reserve else "喝下回春露",80,329,274,_finish_gate_brew.bind("reserve" if reserve else "dew"),reserve or missing>=18 or not paired)
-	drink.disabled=missing<=0 and not reserve
-	var boil=button("Boil","催化这一锅",446,329,274,_finish_gate_brew.bind("boil"),paired and missing<18 and not reserve)
-	boil.disabled=not paired
+	button("Dew","封存回春露" if reserve else "喝下回春露",80,329,274,_finish_gate_brew.bind("reserve" if reserve else "dew"),reserve or missing>=18 or not paired,missing<=0 and not reserve)
+	button("Boil","催化这一锅",446,329,274,_finish_gate_brew.bind("boil"),paired and missing<18 and not reserve,not paired)
 	if ward:
 		button("Ward","凝甲露 · 触发双药后，下次受伤最多减 14，不叠加",135,389,530,_finish_gate_brew.bind("ward")).size.y=38
 	else:
@@ -496,6 +482,14 @@ func _finish_gate_brew(kind:String):
 	f._queue_quality_checkpoint()
 	f.request_boss_gate()
 
+func _draw_sample(touch:Button,choice:Button):
+	var hot:=touch.is_hovered() or choice.is_hovered() or choice.has_focus()
+	var rect:=Rect2(Vector2.ZERO,touch.size)
+	UI.plate(touch,rect,FOLIO.COPPER if hot else FOLIO.INK,FOLIO.DEEP,GOLD if hot else FOLIO.EDGE)
+	touch.draw_circle(rect.size*0.5,52,FOLIO.BRASS if hot else FOLIO.EDGE,false,1.0,true)
+	for x in [rect.size.x*0.5-52,rect.size.x*0.5+52]:
+		FOLIO.diamond(touch,Vector2(x,rect.size.y*0.5),3.5,FOLIO.HONEY if hot else FOLIO.BRASS)
+
 func inspect_leaf(g):
 	begin(g,"inspect","药屋手记   /   循雾寻露","哪一滴能入药？")
 	get_tree().paused=true
@@ -504,20 +498,20 @@ func inspect_leaf(g):
 	for i in 3:
 		var id:String=order[(i+shift)%3]
 		var x:=176+i*224
+		var touch:=UI.button(book,Rect2(x-91,129,182,122))
+		touch.focus_mode=FOCUS_NONE
+		touch.pressed.connect(identify.bind(id))
 		var drop=image_at(ART.ingredient(id),x,147,82)
 		var float_up:=drop.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
 		float_up.tween_property(drop,"position:y",137.0,0.52+i*0.09)
 		float_up.tween_property(drop,"position:y",147.0,0.52+i*0.09)
 		var b:=button("Sample"+str(i),["左边这滴","中间这滴","右边这滴"][i],x-91,273,182,identify.bind(id))
 		b.set_meta("sample",id)
-		var touch:=Button.new()
-		touch.flat=true
-		touch.focus_mode=FOCUS_NONE
-		touch.mouse_default_cursor_shape=CURSOR_POINTING_HAND
-		touch.size=Vector2(138,112)
-		touch.position=Vector2(x-69,126)
-		touch.pressed.connect(identify.bind(id))
-		book.add_child(touch)
+		touch.draw.connect(_draw_sample.bind(touch,b))
+		b.focus_entered.connect(touch.queue_redraw)
+		b.focus_exited.connect(touch.queue_redraw)
+		b.mouse_entered.connect(touch.queue_redraw)
+		b.mouse_exited.connect(touch.queue_redraw)
 		if i==1: b.grab_focus()
 	tip=text_at("手记上写着，真正的露水泛着蓝光，尖尖的像一滴泪。",346,18,MINT)
 	text_at("点一滴试试。认错也不会损失药材。",393,15,GOLD)
@@ -557,12 +551,7 @@ func drop_test(ev,site:Array,options:Array):
 		var x:=181+438*i
 		var o:Dictionary=options[i]
 		var edge:=MINT if i==0 else GOLD
-		var card:=Panel.new()
-		book.add_child(card)
-		card.position=Vector2(x-139,161)
-		card.size=Vector2(278,202 if stone or mapped else 188)
-		card.mouse_filter=MOUSE_FILTER_IGNORE
-		card.add_theme_stylebox_override("panel",box("fff3d466",edge+"70",1))
+		_card(Rect2(x-139,161,278,202 if stone or mapped else 188),FOLIO.EDGE.lerp(edge,0.6))
 		image_at(ART.ingredient("dew" if i==0 else "fire_powder"),x,164 if mapped else 168,42 if mapped else 58)
 		var flask:="迷雾瓶" if i==0 else "火墙"
 		var bonus:=flask+"在身 · 护膜 +8" if o.boost else "带"+flask+"可额外获得 8 点护膜"
@@ -588,9 +577,6 @@ func drop_test(ev,site:Array,options:Array):
 		elif terrain and not o.boost:
 			text_at(("迷雾瓶" if i==0 else "火墙")+"可额外获得 8 点护膜",331,14,edge,x-139,278,28)
 		var btn=button("Drop"+str(i),"%d   %s"%[i+1,o.title],x-118,279 if mapped else 282,236,_use_drop.bind(i))
-		btn.add_theme_stylebox_override("normal",box("185a51" if i==0 else "923e19","d4a85b",2))
-		btn.add_theme_color_override("font_color",Color("fff4d9"))
-		btn.add_theme_color_override("font_hover_color",Color.WHITE)
 		btn.mouse_entered.connect(dish.preview.bind(i))
 		btn.focus_entered.connect(dish.preview.bind(i))
 		if i==0: btn.grab_focus()

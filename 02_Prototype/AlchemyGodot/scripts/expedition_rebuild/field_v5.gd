@@ -142,16 +142,24 @@ func _ready() -> void:
 	for key: Vector2i in chunks:
 		world_events.set_chunk_sites(key,chunks[key].get("sites",[]))
 		encounter.add_chunk(key,chunks[key],boss_gates.get(key,{}))
-	_restore_quality_location()
+	var outdoor: Dictionary = incoming_run.get("outdoor_flow", {})
 	if route_flow_enabled:
-		var outdoor: Dictionary = incoming_run.get("outdoor_flow", {})
 		if from_village_selection and incoming_run.is_empty():
 			encounter.flow.begin_departure(save)
 		else:
 			encounter.flow.restore(outdoor.get("waves", {}))
+	# Restore the departure before travelling to a checkpoint's distant chunk,
+	# so it uses the same gate rules as a fresh chunk.
+	_restore_quality_location()
+	if route_flow_enabled:
 		route_hints.setup(self, outdoor.get("hints", {}))
 	_refresh_location()
 	_world_terrain.call_deferred()
+
+func is_guided_departure() -> bool:
+	# This counter survives checkpoints and stays nonnegative even at 30 mobs.
+	# Gathering.first_trip instead ends as soon as the dew is collected.
+	return route_flow_enabled and encounter != null and encounter.flow.intro_kills >= 0
 
 func capture_run() -> Dictionary:
 	var state := super.capture_run()
@@ -786,7 +794,7 @@ func build_authored_scenery(host: Node3D, unit: float) -> void:
 func _pick_gate(key: Vector2i, chunk: Dictionary) -> Dictionary:
 	# An exploration distance budget, not a stopwatch or world event tally.
 	# Launch apron is deliberately exempt; each eligible chunk has one site.
-	if key == Vector2i.ZERO or _chunk_bounds(key).get_center().distance_to(_central_safe) < FIRST_HUNT_DISTANCE - WORLD_SPAN:
+	if key == Vector2i.ZERO or is_guided_departure() or _chunk_bounds(key).get_center().distance_to(_central_safe) < FIRST_HUNT_DISTANCE - WORLD_SPAN:
 		return {}
 	var p: Variant = chunk.get("boss_candidates",[])
 	var valid: Array[Vector2] = []
@@ -1222,7 +1230,7 @@ func use_gate(gate: Dictionary) -> bool:
 	if gate.kind=="return":
 		_leave_chamber()
 		return true
-	if gate.kind!="boss" or not arena_gate.is_empty() or player.position.distance_to(gate.position)>100.0:
+	if gate.kind!="boss" or is_guided_departure() or not arena_gate.is_empty() or player.position.distance_to(gate.position)>100.0:
 		return false
 	if not boss_gates.has(gate.key) or boss_gates[gate.key].id!=gate.id:
 		return false

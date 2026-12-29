@@ -8,6 +8,7 @@ const VILLAGE_FALLBACK := "res://scenes/levels/village_greyford.tscn"
 const FIELD := preload("res://scripts/field.gd")
 const FOLIO := preload("res://scripts/hd2d/folio.gd")
 const BOOK_HANDOFF := preload("res://scripts/story_workbench/book_handoff.gd")
+const GREYFORD_OPENING := preload("res://scripts/story/greyford_opening.gd")
 const BOOK_PRESENTATION := preload("res://scripts/story_workbench/book_presentation.gd")
 const STORY_ACTIONS := preload("res://scripts/story_workbench/action_executor.gd")
 const STORY_PROFILE_ACTIONS := preload("res://scripts/story_workbench/profile_actions.gd")
@@ -137,6 +138,8 @@ func start_new() -> void:
 	var data := ConfigFile.new()
 	data.set_value("village", "coins", 0)
 	data.set_value("entry", "guided_start", true)
+	# 新档由 V02 发放唯一一瓶防身药。旧版存档迁移仍保留原有的魂针。
+	data.set_value("quality_skills", "version", ProfileStore.QUALITY_SAVE_VERSION)
 	var progress := STORY_QUEST.new()
 	progress.setup(plan, data)
 	progress.reset_progress()
@@ -584,8 +587,15 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 	var tree := get_tree()
 	# Cover first when leaving prologue, so threaded wait stays under black (not a frozen last page).
 	var from_book: bool = is_instance_valid(prologue) and prologue.completion_requested
+	# 一次性交接，继续游戏、返村、工房试玩和不带新手标记的旧档不重播。
+	var play_opening := from_book and not open_workshop and pending_prologue != null \
+			and bool(pending_prologue.get_value("entry", "guided_start", false))
 	var handoff := BOOK_HANDOFF.cover(tree)
-	handoff.get_node("Black").add_child(preload("res://scripts/hd2d/chapter_mark.gd").new())
+	if play_opening:
+		# 淡入期间已经有实景演出的 Skip，黑幕只负责过渡，不能截走点击。
+		handoff.get_node("Black").mouse_filter = Control.MOUSE_FILTER_IGNORE
+	else:
+		handoff.get_node("Black").add_child(preload("res://scripts/hd2d/chapter_mark.gd").new())
 	# Present the mark before a cold Continue or workshop load can block drawing.
 	if _menu_loading and DisplayServer.get_name() != "headless":
 		_menu_loading = false
@@ -624,6 +634,8 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 		show_message("村庄资源加载失败。请重新打开游戏后选择「继续游戏」。")
 		return false
 	next.save_path = save_path if profile_override.is_empty() else profile_override
+	if next is FIELD:
+		next.enter_at_pharmacy = not open_workshop
 	RunConfig.reset()
 	tree.root.remove_child(self)
 	tree.root.add_child(next)
@@ -631,6 +643,8 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 	# Latch clear-on-success before menu queue_free (menu is freed once village takes over).
 	if "startup_complete" in next and next.startup_complete:
 		_village_demote_clear()
+		if play_opening and next.level_id == &"village_greyford" and not next.town_done(&"V01"):
+			GREYFORD_OPENING.new().begin(next)
 	BOOK_HANDOFF.reveal(handoff, next)
 	if open_workshop and next.startup_complete:
 		next.open_town_workbench()

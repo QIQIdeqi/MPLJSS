@@ -94,6 +94,7 @@ func run() -> void:
 	menu.prologue.get_node("Controls/Skip").pressed.emit()
 	await frame("01-skip",19)
 	menu.prologue.get_node("Modal/Confirm/Accept").pressed.emit()
+	route_profile = menu.pending_prologue.encode_to_text()
 	var deadline := Time.get_ticks_msec() + 18000
 	while Time.get_ticks_msec() < deadline:
 		if not is_instance_valid(menu) or current_scene != menu:
@@ -107,6 +108,8 @@ func run() -> void:
 		return
 	if root.get_node_or_null("StoryBookHandoff/Black"):
 		await frame("01-handoff", 1)
+	if v.has_node("StoryQueueOverlay"):
+		v.get_node("StoryQueueOverlay/Skip").pressed.emit()
 	await frame("02-start", 53)
 	v._ask_return_to_menu()
 	await frame("02-confirm")
@@ -205,8 +208,8 @@ func run() -> void:
 	await key(KEY_1)
 	await key(KEY_ENTER)
 	await create_timer(0.36).timeout
-	if paused or v.profile_store.quality_loadout() != ["sk_firewall"]:
-		push_error("Starter selection did not equip the chosen fire wall")
+	if paused or v.profile_store.quality_loadout() != ["sk_fireball"]:
+		push_error("Starter selection did not equip the chosen fireball")
 		quit(1)
 		return
 	await at(gate, "12-departure")
@@ -223,7 +226,7 @@ func run() -> void:
 	v.entry_select_ui.select_level(&"greyford_01")
 	v.entry_select_ui.confirm_button.pressed.emit()
 	await frame("13-skills")
-	if not v.entry_select_ui.skill_page.visible or v.entry_select_ui.skill_page.draft != ["sk_firewall"]:
+	if not v.entry_select_ui.skill_page.visible or v.entry_select_ui.skill_page.draft != ["sk_fireball"]:
 		push_error("Departure did not carry the selected starter")
 		quit(1)
 		return
@@ -232,7 +235,7 @@ func run() -> void:
 	v.entry_select_ui.confirm_button.pressed.emit()
 	await frame("14-field",12)
 	var battle = current_scene
-	if not battle or battle.field_seed != 8831 or not battle.startup_complete or not battle.quality_battle or battle.quality_battle.active != ["sk_firewall"]:
+	if not battle or battle.field_seed != 8831 or not battle.startup_complete or not battle.quality_battle or battle.quality_battle.active != ["sk_fireball"]:
 		push_error("Unexpected departure")
 		quit(1)
 		return
@@ -258,7 +261,7 @@ func run() -> void:
 		quit(1)
 		return
 	await frame("18-return",21)
-	if not current_scene.town_done(&"V02") or current_scene.save.get_value("trial", "starter", "") != "sk_firewall":
+	if not current_scene.town_done(&"V02") or current_scene.save.get_value("trial", "starter", "") != "sk_fireball":
 		push_error("Village lost departure progress after the run")
 		failures += 1
 	print("REVIEW_END ", current_scene.scene_file_path, " shots=",shots," failures=",failures)
