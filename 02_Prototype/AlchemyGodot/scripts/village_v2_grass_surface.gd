@@ -29,6 +29,16 @@ func setup(full: Node3D) -> void:
 				rim.append(Vector2(p.x, p.z))
 			stone.append(rim)
 			index_polygon(shelter, rim)
+		if node.has_meta(&"paving_cells"):
+			for cell: PackedVector2Array in node.get_meta(&"paving_cells"):
+				exclude(cell)
+				roads.append({"outline": cell, "lift": node.get_meta(&"paving_lift")})
+				if node.get_meta(&"paving_stone"):
+					stone.append(cell)
+		if node.has_meta(&"tread_cells"):
+			for tread: PackedVector2Array in node.get_meta(&"tread_cells"):
+				stone.append(tread)
+				index_polygon(shelter, tread)
 		if node.has_meta(&"ground_outline_xz"):
 			var outline: PackedVector2Array = node.get_meta(&"ground_outline_xz")
 			if node.has_meta("high_gate_meadow") or node.name == &"NorthBank" or node.name == &"SouthBank":
@@ -111,7 +121,9 @@ func puddle_ground_height(point: Vector2) -> float:
 	for road in roads:
 		if Geometry2D.is_point_in_polygon(point, road.outline):
 			# The well's shallow paving lies immediately above the packed road.
-			return ground_y(point.y)+.031 if not grade.is_empty() else 0.022 if Geometry2D.is_point_in_polygon(point, well_paving) else road.y
+			if road.has("lift"):
+				return ground_y(point.y) + road.lift
+			return 0.022 if Geometry2D.is_point_in_polygon(point, well_paving) else road.y
 	return height_at(point)
 
 func height_at(point: Vector2) -> float:

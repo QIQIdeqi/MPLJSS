@@ -43,7 +43,8 @@ func _run() -> void:
 	check(AudioServer.is_bus_mute(sfx) and is_equal_approx(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Music")), linear_to_db(0.5)), "channels independent")
 	check(music.volume_db == -14 and music.playing, "no music restart or overwritten trim")
 	menu.free()
-	for path in ["village", "skill_test_stage", "brew"]:
+	# Brewing now creates its own SFX player in WorkbenchUI (checked live below).
+	for path in ["village", "skill_test_stage"]:
 		var state := (load("res://scenes/" + path + ".tscn") as PackedScene).get_state()
 		var routed := false
 		for node_idx in state.get_node_count():
@@ -51,7 +52,7 @@ func _run() -> void:
 				continue
 			for prop_idx in state.get_node_property_count(node_idx):
 				if state.get_node_property_name(node_idx, prop_idx) == &"bus":
-					routed = state.get_node_property_value(node_idx, prop_idx) == (&"SFX" if path == "brew" else &"Music")
+					routed = state.get_node_property_value(node_idx, prop_idx) == &"Music"
 		check(routed, path)
 	var battle = load("res://scenes/battle.tscn").instantiate()
 	battle.field_seed = 20261213

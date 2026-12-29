@@ -26,24 +26,13 @@ func mount(plan: PLAN, world: WORLD, rig: Node3D, grass: GRASS) -> void:
 			model.scale=span/box.size
 			model.position=-Vector3(box.get_center().x,box.position.y,box.get_center().z)*model.scale
 		owner.add_child(model)
+		if owner.has_meta("crest"):
+			preload("res://scripts/hd2d/village/door_crests.gd").hang(model, owner.get_meta("crest"))
 		if id.begins_with("straw_"):_target_disc(model)
 		if id != "lookout":
 			world.register_mesh_group(owner, VOX.FADE)
 		if id == "spring":
 			spring.place(plan.district, model, world.mesh_groups[-1].group_fade)
-		if model.mesh.has_meta("inscription"):
-			var sign := Label3D.new()
-			sign.name = "Inscription"
-			sign.text = "练习院" if id == "yard_sign" else "望河庭"
-			sign.font_size = 36
-			sign.pixel_size = 0.0043
-			sign.modulate = Color("#ffe6a1")
-			sign.outline_modulate = Color("#392429")
-			sign.outline_size = 3
-			sign.position = model.mesh.get_meta("inscription")
-			sign.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			model.add_child(sign)
-			world.mesh_groups[-1].group_fade.register_piece(sign,_sign_coverage.bind(sign))
 		if model.mesh.has_meta("sconce"):
 			var radius := 2.56 if id == "blue_standard" else 1.48
 			_lamp(rig, model.to_global(model.mesh.get_meta("sconce")), radius)
@@ -65,11 +54,6 @@ func apply_density(value: float) -> void:
 	_density = value
 	for mesh in _leaves:
 		mesh.visible_instance_count = roundi(mesh.instance_count * value)
-
-
-static func _sign_coverage(amount: float, sign: Label3D) -> void:
-	sign.modulate.a = amount
-	sign.outline_modulate.a = amount
 
 
 static func _lamp(rig: Node3D, source: Vector3, radius := 1.48) -> void:

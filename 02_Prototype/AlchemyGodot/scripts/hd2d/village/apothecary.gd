@@ -9,7 +9,6 @@ const MESH_OCCLUDER := preload("res://scripts/projected_scenery/mesh_occluder.gd
 var obstruction := MESH_OCCLUDER.new()
 var object_fade := preload("res://scripts/projected_object_fade.gd").new()
 var door_light: OmniLight3D
-var door_lettering: Label3D
 var last_opacity := -1.0
 
 
@@ -21,6 +20,7 @@ func build(threshold: Vector3) -> void:
 	# Local entrance centre in the baked shell is grid point (6, 0, 9).
 	shell.position = Vector3(-0.15, 0.0, -0.225)
 	add_child(shell)
+	preload("res://scripts/hd2d/village/door_crests.gd").hang(shell)
 	var sill := VOX.create("village/sill")
 	sill.name = "DoorSill"
 	# Match the old 2 cm projection beyond the jambs. The west stair
@@ -29,17 +29,6 @@ func build(threshold: Vector3) -> void:
 	add_child(sill)
 	obstruction.setup(self, VOX.FADE)
 	preload("res://scripts/hd2d/village/hearth.gd").chimney(shell, obstruction.group_fade)
-	door_lettering = Label3D.new()
-	door_lettering.name = "DoorLettering"
-	door_lettering.text = "药房"
-	door_lettering.position = Vector3(0, 0.916, 0.084)
-	door_lettering.font_size = 36
-	door_lettering.pixel_size = 0.004
-	door_lettering.modulate = Color("#ffe5a4")
-	door_lettering.outline_modulate = Color("#382715")
-	door_lettering.outline_size = 2
-	door_lettering.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(door_lettering)
 	door_light = OmniLight3D.new()
 	door_light.name = "EntryLamplight"
 	door_light.position = Vector3(0.39, 0.62, 0.19)
@@ -74,6 +63,4 @@ func apply_visibility() -> void:
 	visible = amount > 0.0
 	obstruction.group_fade.occluded_coverage = amount
 	obstruction.group_fade.update(true, 0.0, true)
-	door_lettering.modulate.a = amount
-	door_lettering.outline_modulate.a = amount
 	door_light.light_energy = amount * 0.36

@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1350" height="860" viewBox="0 0 1350 860" role="img" aria-labelledby="title desc">
+ <title id="title">Greyford • silhouettes for suspended trade emblems</title>
+ <desc id="desc">Front elevations face positive Z. All plates register at the middle screw on the lintel. The red potion and book mark the only accessible workshop. Brass, carved oak and sage ceramics identify the nearby buildings. No letters appear in the game world.</desc>
+ <defs>
+  <style>
+   text {fill:#ebdfc6;font-family:sans-serif} .side{fill:#aea48d;font-size:16px;letter-spacing:1px}
+   .name{font-weight:bold;letter-spacing:1.6px;font-size:20px} .ink{stroke:#291e28;stroke-width:4;stroke-linejoin:round}
+   .metal{stroke:#c98a37;stroke-width:5;fill:none;stroke-linejoin:round} .wire{stroke:#e1aa52;stroke-width:3;fill:none}
+   .chalk{fill:none;stroke:#889794;stroke-dasharray:4 6}
+  </style>
+  <g id="beam">
+   <path class="ink" fill="#93563e" d="M-66 -55h132v10H-66z"/>
+   <path class="wire" d="M-65 -54h130M-55 -53v20h10v-12m100 -8v20H45v-12"/>
+   <path class="metal" d="M-50 -34v9q0 8 9 8h8M50 -34v9q0 8-9 8h-8"/>
+   <path d="M-7 -58h14v15H-7z" fill="#b36f37"/><circle cy="-51" r="3.5" fill="#ffe0a2"/>
+  </g>
+  <g id="flask">
+   <path d="M-46 -18Q-59 -2 -34 25M46 -18Q59 -2 34 25" class="metal"/>
+   <path d="M-15 -46h30l-3 16H-12z" fill="#a96237" class="ink"/>
+   <path d="M-11 -34v13C-60 3 -26 36 0 36C26 36 60 3 11 -21v-13z" fill="#eac9aa" class="ink"/>
+   <path d="M-27 0Q-8 6 0 1T27 -2Q32 26 0 29Q-32 25 -27 0Z" fill="#9b1d49"/>
+   <path d="M-27 0Q-8 6 0 1T27 -2M-22 11q5 13 22 14" fill="none" stroke="#f74c58" stroke-width="5"/>
+   <path d="M-21 0q5 -11 17 -15M17 -9v14M10 -2h14" stroke="#fffcce" stroke-width="4" fill="none"/>
+   <path class="metal" d="M-16 -31h32"/>
+   <path d="M0 31Q-18 19 -45 24l6 14 39 8 39-8 6-14Q18 19 0 31Z" fill="#f3cc80" class="ink"/>
+   <path d="M0 31v14M-34 30l27 8M34 30L7 38" stroke="#a46539" stroke-width="3"/>
+  </g>
+  <g id="grain" class="ink" fill="#edb354">
+   <path d="M0 -46Q15 -29 0 -13Q-15 -29 0 -46Z"/>
+   <path d="M-32 -34Q-8 -30 -3 -6Q-32 -9 -32 -34ZM32 -34Q8 -30 3 -6Q32 -9 32 -34Z"/>
+   <path d="M-33 -7Q-10 -5 -2 17Q-33 16 -33 -7ZM33 -7Q10 -5 2 17Q33 16 33 -7Z" fill="#d58440"/>
+   <path d="M-40 11L-9 25H9L40 11Q35 33 0 39Q-35 33 -40 11Z" fill="#839051"/>
+  </g>
+  <g id="anvil">
+   <path d="M-48 -17H43V0L22 5L17 20L33 25V34H-27V25L-12 20L-16 4Q-40 0 -48 -17Z" fill="#62717a" class="ink"/>
+   <path class="metal" d="M-42 -12H40M-24 29H30"/>
+   <path d="M-24 -32l49 21" stroke="#8d5235" stroke-width="8"/>
+   <path d="M8 -33L36 -20L25 3L-1 -10Z" fill="#e28e43" class="ink"/>
+  </g>
+  <g id="wheel" class="metal">
+   <circle r="37" fill="#365f61"/><circle r="28"/>
+   <path d="M0 -43v86M-43 0H43M-31 -31L31 31M-31 31L31 -31"/>
+   <circle r="10" fill="#734337"/><circle r="4" fill="#ffe299"/>
+  </g>
+  <g id="fish">
+   <path d="M-57 1Q-26 -37 23 -10L48 -26L45 0L48 26L20 9Q-22 36 -57 1Z" fill="#5aa7a2" class="ink"/>
+   <path d="M-47 11Q-15 29 14 10" class="metal"/><circle cx="-30" cy="-4" r="6" fill="#f4d177"/>
+   <path d="M-8 -14L1 0L-8 14M6 -12L15 0L6 12" class="wire"/>
+  </g>
+  <g id="lamp" class="ink">
+   <path fill="#97633c" d="M-9 -37H9V-26L34 -12L25 -7H-25L-34 -12L-9 -26Z"/>
+   <path fill="#e29d45" d="M-25 -9H25L15 24H-15Z"/><path fill="#f7d98d" d="M-10 -6H10L6 20H-6Z"/>
+   <path fill="#89553d" d="M-19 23H19V32H-19Z"/>
+  </g>
+  <g id="leaf" class="ink" fill="#7a9e66">
+   <path d="M-2 17Q-39 16 -39 -24Q-1 -24 -2 17ZM2 8Q-2 -28 37 -35Q40 11 2 8Z"/>
+   <path d="M0 32V12L21 -13M-1 15L-25 -8" class="wire"/>
+   <path d="M-19 20H19L10 35H-10Z" fill="#bd653b"/>
+  </g>
+ </defs>
+ <rect width="1350" height="860" fill="#1b2328"/>
+ <text x="58" y="64" font-size="32" letter-spacing="2" font-weight="bold">GREYFORD  /  LINTEL STUDIES</text>
+ <text x="1290" y="61" class="side" text-anchor="end">29 DEC 2026    •    FRONT +Z    /    UP +Y</text>
+ <path d="M58 88H1292M58 665H1292" stroke="#685646"/>
+ <rect x="58" y="112" width="413" height="522" rx="12" fill="#342934"/>
+ <path class="chalk" d="M265 149V555M70 204H460"/>
+ <g transform="translate(265 361) scale(3.08)"><use href="#beam"/><use href="#flask"/></g>
+ <text x="84" y="568" class="name">A    ROSE ELIXIR  /  OPEN BOOK</text>
+ <text x="84" y="602" class="side">0.59 m  •  aged brass and blown glass</text>
+ <g transform="translate(606 267) scale(1.51)"><use href="#beam"/><use href="#anvil"/></g>
+ <g transform="translate(874 267) scale(1.51)"><use href="#beam"/><use href="#grain"/></g>
+ <g transform="translate(1142 267) scale(1.51)"><use href="#beam"/><use href="#fish"/></g>
+ <g transform="translate(606 517) scale(1.51)"><use href="#beam"/><use href="#wheel"/></g>
+ <g transform="translate(874 517) scale(1.51)"><use href="#beam"/><use href="#lamp"/></g>
+ <g transform="translate(1142 517) scale(1.51)"><use href="#beam"/><use href="#leaf"/></g>
+ <g text-anchor="middle" class="name">
+  <text x="606" y="379">B    FORGE</text><text x="874" y="379">C    GRAIN</text><text x="1142" y="379">D    FISH</text>
+  <text x="606" y="629">E    MILL</text><text x="874" y="629">F    LANTERN</text><text x="1142" y="629">G    HERBS</text>
+ </g>
+ <text x="60" y="713" class="name">SIDE SECTION</text>
+ <text x="60" y="749" class="side">Register at centre bolt</text>
+ <text x="60" y="777" class="side">Two short chains, solid rim</text>
+ <path d="M302 707H345V820H302Z" fill="#693e35"/>
+ <path d="M334 727H434V743H334Z" fill="#ad7a4e"/><path class="metal" d="M418 729V758"/>
+ <ellipse cx="418" cy="784" rx="25" ry="30" fill="#b93d4b" class="ink"/>
+ <path class="chalk" d="M346 696H447M346 690V703M447 690V703"/>
+ <text x="480" y="746" class="side">+Z  0.12–0.20 m</text>
+ <text x="480" y="777" class="side">Keep door clearance</text>
+ <text x="736" y="714" class="name">EDGE MARKS</text>
+ <text x="736" y="750" class="side">Target and waterside</text>
+ <text x="736" y="777" class="side">Integral wood relief</text>
+ <g transform="translate(1031 757)">
+  <circle r="42" fill="#a53c35"/><circle r="30" fill="#e7c381"/><circle r="17" fill="#b84338"/><circle r="6" fill="#ffdf84"/>
+  <path d="M3 1L44 -42" class="metal"/>
+ </g>
+ <g transform="translate(1208 757)">
+  <path d="M-40 10L-18 -26L-3 -3L10 -17L40 10" fill="#629285" stroke="#edcf97" stroke-width="5"/>
+  <path d="M-46 21q16 -9 32 0t32 0t32 0M-41 33q13 -8 26 0t26 0t26 0" fill="none" stroke="#7bcab0" stroke-width="5"/>
+ </g>
+</svg>

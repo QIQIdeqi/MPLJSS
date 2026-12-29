@@ -4,6 +4,11 @@ uniform int surface_id = 0;
 uniform sampler2D ground_tile : source_color, repeat_enable, filter_nearest_mipmap_anisotropic;
 uniform float tiles_per_unit = 0.4;
 uniform float snow_retention = 0.9;
+uniform sampler2D street_coverage : hint_default_black, repeat_disable, filter_linear_mipmap;
+uniform vec2 street_span = vec2(0.0);
+uniform vec2 well_center = vec2(256.0);
+uniform vec2 drill_targets[3];
+uniform bool practice_marks = false;
 global uniform vec4 hd2d_weather;
 #include "res://shaders/hd2d/open_sky.gdshaderinc"
 varying vec3 world_point;
@@ -56,30 +61,21 @@ void fragment() {
 		shade = 0.98 + mottling * .08 + (stone - .5) * .103;
 		shade += uncovered * ink * (.068 * edge - .156 * grout + .04);
 		shade += ink * (step(.958, stone) * .092 - step(.967, 1.0 - stone) * .12);
-		// Three worn chalk arcs, each one inside the real starter bolt range.
-		if (p.x > 10.25 && p.y > -3.2 && p.y < .3) {
-			vec2 drill = p - vec2(11.98,-2.10);
-			drill.x = abs(drill.x);
-			if (drill.x > .53) drill -= vec2(1.06,-.14);
+		// Keep the centre of the lane quiet. Break up the shoulders with
+		// isolated patches of ochre aggregate and worn, sunken setts.
+		float clay = smoothstep(.47,.79, broad*.44 + patch*.35 + stone*.21);
+		pigment = mix(pigment,vec3(.48,.27,.127),clay*.35);
+		if (practice_marks) {
+			vec2 drill = p - drill_targets[0];
+			for (int k = 1; k < 3; k++) {
+				vec2 candidate = p - drill_targets[k];
+				if (dot(candidate,candidate) < dot(drill,drill)) drill = candidate;
+			}
 			float radius = length(drill);
-			float chalk = 1.0 - smoothstep(.013,.035,abs(radius-1.39));
-			float wear_line = .34 + .32*patch + mottling*.25;
+			float chalk = 1.0 - smoothstep(.018,.049,abs(radius-1.39));
+			float wear_line = (.32 + .36*patch + mottling*.24) * smoothstep(.84,1.18,drill.y);
 			pigment = mix(pigment,vec3(.87,.66,.39),chalk*wear_line);
-			float stakes = (1.0-smoothstep(.20,.43,radius))*.36;
-			shade *= 1.0 - stakes;
-		}
-		// Ochre and slate pavers form a broken apron from the market to the well.
-		vec2 plaza = (p - vec2(2.3872,2.499)) * vec2(1.,1.10);
-		if (dot(plaza,plaza) < 2.8) {
-			float circle = length(plaza);
-			float cut = 1. - smoothstep(1.19,1.54,circle+.09*mottling);
-			float setts = floor(circle*7. + .5);
-			float turn = atan(plaza.y,plaza.x) * (3. + setts * .5) + .33*mod(setts,2.);
-			float joint = step(.85, fract(circle*7.)) + step(.87,fract(turn));
-			float value = tile_hash(vec2(floor(turn),setts));
-			vec3 plate = mix(vec3(.25,.18,.17),vec3(.56,.37,.22),value);
-			plate *= 1. - .14*joint*ink;
-			pigment = mix(pigment,plate,cut*.81);
+			shade *= 1. - (1.0-smoothstep(.20,.43,radius))*.36;
 		}
 	} else if (surface_id == 2 || surface_id == 4) {
 		// Staggered pavers; strata on risers continue around corners.
@@ -95,7 +91,7 @@ void fragment() {
 		pigment = mix(vec3(.249,.172,.175), vec3(.592,.404,.272), value * .72 + broad * .28);
 		shade = (1.0 + mottling * .075 + (.091 * bevel - .30 * mortar) * ink);
 		if (surface_id == 2) {
-			vec2 delta = (xz - vec2(2.3872,2.499)) / vec2(.88,.76);
+			vec2 delta = (xz - well_center) / vec2(.88,.76);
 			if (dot(delta,delta) <= 1.02) {
 				// A small eight-point compass inset in the well surround.
 				float dist = length(delta);
@@ -117,6 +113,25 @@ void fragment() {
 		float streak = tile_hash(floor(vec2(world_point.x + world_point.z,world_point.y * 49.0)));
 		pigment = mix(vec3(.171,.05,.039),vec3(.46,.185,.05),streak);
 		shade = 1.0 + mottling * .16;
+	}
+	// Mips of the surveyed footprint mix dust, mortar and moss in a
+	// narrow band at ground level. Retaining walls keep their own finish.
+	if (street_span.x > 0.0 && world_normal.y > .80 && surface_id <= 2) {
+		vec2 uv = .5 + (xz + vec2(patch-.5,broad-.5)*.09) / street_span;
+		vec2 cover = textureLod(street_coverage, uv, 2.65).rg;
+		float road = clamp(cover.r + cover.g, 0.0, 1.0);
+		float shoulder = 1.0 - smoothstep(.06,.52,abs(road-.5));
+		vec3 verge = mix(vec3(.175,.13,.048),vec3(.42,.284,.11), .60*patch + .40*broad);
+		vec3 dust = mix(vec3(.359,.205,.113),vec3(.577,.333,.165), .48*broad + .52*patch);
+		float join = smoothstep(.04,.48,min(cover.r,cover.g));
+		pigment = mix(pigment,dust,join*.86);
+		if (surface_id == 2) {
+			// Warmer sandstone with exposed faces interrupted by ochre dust.
+			pigment = mix(pigment,dust,.16+.18*smoothstep(.33,.70,patch));
+			shade = mix(shade,1.,.15+.36*join);
+		}
+		pigment = mix(pigment,verge,shoulder*(.50+.29*patch));
+		shade *= 1.0 - .085*shoulder;
 	}
 	if (surface_id <= 2) {
 		float texture_grain = dot(texture(ground_tile, xz * tiles_per_unit).rgb, vec3(.32,.5,.18));

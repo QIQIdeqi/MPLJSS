@@ -230,6 +230,12 @@ func _build_earth_berm(corners: PackedVector3Array, width: float) -> void:
 	for i in range(4):
 		var a: Vector3 = ring[i]
 		var b: Vector3 = ring[(i + 1) % 4]
+		# The long sides own the corners. Butt the two short ridges
+		# against them without laying a second top face over the soil.
+		if i % 2 == 1:
+			var trim := a.direction_to(b) * minf(width * .5, a.distance_to(b) * .45)
+			a += trim
+			b -= trim
 		var seg := _make_oriented_box("BermEdge_%d" % i, a + Vector3.UP * center_y, b + Vector3.UP * center_y, width, height, mat)
 		seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		berm_group.add_child(seg)

@@ -20,7 +20,7 @@ var next_take: Dictionary = {}
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
-	if preload("res://scripts/audio/candidate_audio_v0217.gd").enabled():
+	if preload("res://scripts/audio/score.gd").enabled():
 		for url: String in SNOW_MEDIA:
 			var f: AudioStream = load(url) as AudioStream if ResourceLoader.exists(url) else null
 			if f and f.get_length()>0.25 and f.get_length()<0.70:

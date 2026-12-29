@@ -90,18 +90,7 @@ func _shop() -> void:
 	_lamp(Vector3(.36, .59, .22), 1.22)
 	_lamp(Vector3(-.6, .48, .03), .82)
 	_lamp(Vector3(1.19, .69, .21), .86)
-	# Glowing bottle sign, as in the game. Keep the lettering independent
-	# of the shell so changes to the UI language never require a new mesh.
-	var label := Label3D.new()
-	label.text = "药房"
-	label.font_size = 38
-	label.pixel_size = .0036
-	label.position = Vector3(0, .916, .084)
-	label.modulate = Color("#ffe5a4")
-	label.outline_modulate = Color("#271825")
-	label.outline_size = 3
-	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(label)
+	preload("res://scripts/hd2d/village/door_crests.gd").hang(shell)
 
 
 func _lamp(at: Vector3, radius: float) -> void:

@@ -283,7 +283,7 @@ def models():
 
 
 def waymark(yard):
-    """Retain a blank painted face for the game's live Chinese type."""
+    """Carved relief at eye level, sharing the timber and its occlusion grid."""
     m = Model(.02)
     c = CRIMSON if yard else VERDIGRIS
     m.box(-6, 0, -5, 13, 5, 11, STONE[1])
@@ -305,14 +305,33 @@ def waymark(yard):
     m.box(-2, 44, -1, 5, 5, 5, BRASS)
     m.box(-1, 48, 0, 3, 3, 3, GLINT)
     if yard:
-        for j, color in enumerate((COPPER, LINEN, CRIMSON[2], LINEN, CRIMSON[3])):
-            roundel(m, 0, 44, 3+j, 6-j, color, 1)
+        # Crossed arrows on the ridge. Concentric raised rings project
+        # from the tablet, with a diagonal training bolt lodged in the gold.
+        for side in (-1, 1):
+            m.line((-side*5, 39, 4), (side*5, 49, 4), LINEN, 2)
+            m.box(side*5-1, 48, 4, 3, 3, 2, CRIMSON[2])
+            m.line((side*8, 30, 4), (side*12, 30, 4), BRASS, 2)
+        for j, (r, color) in enumerate(((7, COPPER), (6, LINEN), (5, CRIMSON[1]),
+                                        (3, LINEN), (2, CRIMSON[2]), (1, GLINT))):
+            roundel(m, 0, 31, 4+j, r, color)
+        m.line((0, 31, 10), (9, 39, 13), HONEY, 2)
+        m.box(7, 38, 12, 5, 2, 2, BLUE[3])
+        m.box(9, 36, 12, 2, 5, 2, BLUE[4])
     else:
         for i in (-1, 1):
             m.line((i*4, 42, 4), (0, 48, 4), BRASS, 2)
             m.line((i*4, 42, 4), (0, 39, 4), BRASS, 2)
         m.ellipsoid(0,43,5,2,3,1,"#69dec9!")
-    m.socket("inscription", .5, 31, 4.3)
+        # A pair of ridges with a continuous pair of cut wave crests.
+        m.box(-13, 25, 3, 26, 12, 1, VERDIGRIS[0])
+        for x, top in [(-5, 37), (5, 35)]:
+            for r in range(7):
+                m.box(x-r, top-r, 4, 2*r+1, 2, 2, LINEN if r < 2 else VERDIGRIS[3])
+        for x in range(-12, 13):
+            y = round(sin((x+3)*.7))
+            m.box(x, 29+y, 4, 1, 2, 3, VERDIGRIS[5])
+            m.box(x, 26+y, 4, 1, 1, 2, GLASS[1])
+    m.socket("carved_relief", .5, 31, 6)
     return m
 
 

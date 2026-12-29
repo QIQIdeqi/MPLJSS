@@ -23,6 +23,8 @@ func build(layout: FULL) -> void:
 		var model:=str(row.model).trim_prefix("greyford/")
 		var owner:=_place(model,at,Vector2(row.foot[0],row.foot[1]),row.yaw,row.scale)
 		if row.has("span"):owner.set_meta("model_span", FULL.vec(row.span))
+		if row.has("crest"):
+			owner.set_meta("crest", row.crest)
 		if model.begins_with("straw_"):targets.append(owner)
 
 
