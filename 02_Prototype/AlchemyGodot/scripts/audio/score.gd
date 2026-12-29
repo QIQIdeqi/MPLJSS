@@ -2,8 +2,8 @@ extends Node
 ## One Music player for village, field and arena. Only ambience and feedback
 ## get additional voices, all on SFX. Never publishes changes to the run.
 
+const MIX := preload("res://scripts/audio/chip_arrangement.gd")
 const STOCK_QA := "--mpljss-stock-audio"
-const TRACE := "--mpljss-audio-trace"
 const VILLAGE := &"village_greyford"
 const WEATHER_RAIN := 1
 const WEATHER_STORM := 3
@@ -16,6 +16,7 @@ const SAMPLES := {
 	"greyford_fail": preload("res://audio/candidate_v0217/shared/greyford_fail.wav"),
 }
 
+var music := MIX.new()
 var _id: StringName
 var _sky: Node
 var _hero: Node2D
@@ -27,13 +28,6 @@ var _last_sfx: AudioStreamPlayer
 
 static func enabled() -> bool:
 	return not OS.get_cmdline_user_args().has(STOCK_QA)
-
-static func looped(stream: AudioStreamWAV) -> AudioStreamWAV:
-	var copy := stream.duplicate() as AudioStreamWAV
-	copy.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	copy.loop_begin = 0
-	copy.loop_end = roundi(copy.get_length() * copy.mix_rate)
-	return copy
 
 func attach(stage_id: StringName, sky: Node, hero: Node2D) -> void:
 	_id = stage_id
@@ -52,6 +46,7 @@ func event_changed(active: bool, success: bool) -> void:
 	if _event_open == active:
 		return
 	_event_open = active
+	music.event_changed(active)
 	if _id == &"greyford_01":
 		if not is_instance_valid(_last_sfx):
 			_last_sfx = _voice()
@@ -79,6 +74,10 @@ func _install_village_geometry() -> void:
 				_river_segments.append(map.to_pixel(Vector3(xyz[0], xyz[1], xyz[2])))
 
 func _process(dt: float) -> void:
+	var night := 0.0
+	if _id == VILLAGE and is_instance_valid(_sky):
+		night = float(_sky.get("night_amount"))
+	music.advance(dt, night)
 	if not is_instance_valid(_sky):
 		return
 	var weather: Variant = _sky.get("weather")
@@ -107,7 +106,7 @@ func _spatial(key: String, amp: float, dt: float) -> void:
 		if amp < 0.001:
 			return
 		var fresh := _voice()
-		fresh.stream = looped(SAMPLES[key])
+		fresh.stream = MIX.looped(SAMPLES[key])
 		fresh.volume_db = -80.0
 		fresh.play()
 		_amb[key] = fresh

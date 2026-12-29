@@ -13,7 +13,23 @@ V0.2.25 · 2026-12-29 · 取自 `b6be83b48642d9d570026343b366c69c6cbd5615`
 | Music_Field.wav | `54552e2309287c2a1c9ea90bcace23753fa12c76` | `5db819ac68fddd0de75e2638fef261887c2c5d2e6593753544e4b2489f0b3327` | 116 | 729920 | 16.551474 s |
 | Music_Boss.wav | `149e717e79972416ccce0274f5856e92b090cf7c` | `ee9ab9818dff227e75430b5cfdf49b2e7ec100d8eed32296417db8fca180a7c1` | 138 | 613568 | 13.913107 s |
 
-Godot 原导入值 `compress/mode=2`，`edit/loop_mode=0`。播放器在副本上设 LOOP_FORWARD，从 0 到实际导入的总采样帧。未改播放器外的原曲或导入参数。
+Godot 原导入值 `compress/mode=2`，`edit/loop_mode=0`。原曲和导入参数保留。主菜单沿用原播放器与音量。村庄和野外在副本上设 LOOP_FORWARD，末点设为最后一个有效采样索引 N−1。Godot 4.7.2 的 QOA 解码在缓冲块内部跨末点时，设 N 会读到一个无效采样。实测野外交战第一次环接前后相邻样本的最大跳变由 0.24061 降至 0.00190 以内（环接前后各约十个采样），同步声部使用相同的末点和拍长。
+
+## 补充场合
+
+V0.2.26 `6c9d8c3d` 沿用上述四个原档。三首新增曲用本项目的 Python 与 NumPy 合成方式独立谱写，不含外部录音或采样。三角波低音、脉冲波主声部与短噪声打击乐共用一个八小节时钟。村庄入夜放松节拍密度，交战加短音与鼓点，事件保留明亮的应答声部。
+
+| 新曲 | 用途 | 源文件 SHA-256 |
+| --- | --- | --- |
+| Music_VillageNight.wav | 104 BPM，夜村，814144 帧 | `cdb521bfed63a0cf34d8c4ccf286c3f7893eb9e50c132cd1bd40b7eb01a5ec5a` |
+| Music_FieldSkirmish.wav | 116 BPM，交战，729920 帧 | `12b3ff7354c568f147048d18ca5c89c9cb73c8456bf5f4a53079b40d72c37506` |
+| Music_FieldEvent.wav | 116 BPM，区域事件，729920 帧 | `62548df6b0750d540cb4795ce71a2ca79e80aeb0d8866eaea80918a152f6a86a` |
+
+在 `02_Prototype/AlchemyGodot` 下运行 `python3 tools/audio/greyford_score.py --output /tmp/greyford-score` 到独立目录比较，制作环境 NumPy 2.3.5。默认输出目录是 `audio`，只生成上表三首。
+
+- `scripts/audio/chip_arrangement.gd` 共用场景的 Music 播放器。昼夜亮度按 0.56 / 0.44 双阈值处理。命中后留十拍冷却，事件优先于短时交战。每次在下一拍交接，仅过渡期间两声部等功率混合。独立节速的首领曲先退后进。
+- `scripts/audio/score.gd` 管理天气、水边与事件音效。游戏设置中的音乐和音效滑块仍分别控制 Music、SFX。加用户参数 `--mpljss-stock-audio` 可临时听原四首，`--mpljss-audio-trace` 打印曲目、切换拍位和游标。
+- 在有音频设备的环境运行 `godot --path . --script res://tests/greyford_chip_smoke.gd -- --migration-test --loops`。不要加固定帧率。该测试检查解码、音量、循环和场合状态，需另从正式菜单试玩核验实景触发。
 
 ## 封存和恢复
 

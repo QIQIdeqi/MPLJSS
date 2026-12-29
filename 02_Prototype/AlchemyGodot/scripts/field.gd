@@ -1093,15 +1093,15 @@ func _play_audio(player_node: AudioStreamPlayer) -> void:
 		player_node.play()
 
 func play_music(stream: AudioStreamWAV, sky: Node = null) -> void:
-	music.stream = SCORE.looped(stream)
-	if DisplayServer.get_name() != "headless" and SCORE.enabled():
-		if not is_instance_valid(_score):
-			_score = SCORE.new()
-			add_child(_score)
-			_score.attach(level_id, sky, player)
-		if OS.get_cmdline_user_args().has(SCORE.TRACE):
-			print("MPLJSS_AUDIO ", level_id, " ", stream.resource_path, " frames=", music.stream.loop_end)
-	_play_audio(music)
+	if DisplayServer.get_name() == "headless" or not SCORE.enabled():
+		music.stream = SCORE.MIX.looped(stream)
+		_play_audio(music)
+		return
+	if not is_instance_valid(_score):
+		_score = SCORE.new()
+		add_child(_score)
+		_score.attach(level_id, sky, player)
+	_score.music.play(music, stream)
 
 func generate_field(boss_stage: bool, layout_seed: int) -> bool:
 	var preset: LEVEL_PRESET = layout_preset if layout_preset else (BOSS_LAYOUT if boss_stage else NORMAL_LAYOUT)
@@ -4227,6 +4227,8 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 			_hero_receipt("焰镀 +%s"%String.num(bonus,1).trim_suffix(".0"),Color("ffbe78"),entry.body.position)
 			print("ROAD_HEAT ",bonus)
 	if dealt>0:
+		if is_instance_valid(_score):
+			_score.music.contact()
 		entry._hit_counter = int(entry.get("_hit_counter",0))+1
 	# Secondary effects can remove this enemy during the call below. The
 	# originating hit must be visible first, even in that case.
@@ -4794,6 +4796,8 @@ func choose_road_retry(brew:String) -> void:
 func _finish_combat_run(victory: bool) -> void:
 	if ended:
 		return
+	if is_instance_valid(_score):
+		_score.music.finish()
 	run_victory = victory
 	if not victory and is_instance_valid(boss) and boss.first_encounter and hp<=0:
 		save.set_value("trial","retry",true)
