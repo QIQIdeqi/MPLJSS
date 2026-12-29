@@ -345,6 +345,9 @@ func _mount_bridges() -> void:
 		var sz:=a.distance_to(b)/maxf(.01,bounds.size.z)
 		deck.basis=Basis(Vector3.UP.cross(axis)*sx,Vector3.UP,axis*sz)
 		deck.position-=axis*bounds.position.z*sz
+		# The first and last planks rest on the meadow. Seat them 9 mm
+		# above it; the surveyed span, rail offsets and walk mesh stay put.
+		deck.position.y += .009
 		_add(deck,"village/westbridge_rails")
 		projection.register_mesh_group(deck,VOX.FADE)
 
@@ -453,7 +456,7 @@ func bind_structure(mesh: MeshInstance3D) -> bool:
 	var kind := 0
 	if part == "FarmFurrowBed" or part.begins_with("BermEdge") or part.begins_with("PostCollar"):
 		kind = 3
-	elif mesh.has_meta(&"stair_centerline_xz") or part == "TerraceFoundation" or part.begins_with("MasonryCourse") \
+	elif mesh.has_meta(&"tread_cells") or mesh.has_meta(&"stair_centerline_xz") or part == "TerraceFoundation" or part.begins_with("MasonryCourse") \
 			or part.begins_with("StoneCap") or part.begins_with("LowQuayStone") or part.begins_with("SteppingStone"):
 		kind = 4
 	elif part.begins_with("Fence") or part.begins_with("Rail") or part.begins_with("Post") \
