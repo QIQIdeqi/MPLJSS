@@ -56,12 +56,12 @@ func dew_paths():
 	g.sites[0].position=Vector2(480,0)
 	g.route.text="白根取样架在左方"
 	g._spring_hint(Vector2.ZERO)
-	check(g.route.text.begins_with("白根取样架") and "雾泉在" not in g.route.text,"distant spring never hides the main bearing")
+	check(g.route.text.begins_with("白根取样架") and "雾泉 · " not in g.route.text,"distant spring never hides the main bearing")
 	g._spring_hint(g.sites[0].position)
 	check("查验雾泉" in g.route.text and "验完再查白根" in g.route.text,"spring first is a valid choice")
 	g.field.boss_gate_progress.completed.append(Vector2i.ZERO)
 	g._spring_hint(Vector2.ZERO)
-	check("雾泉在" in g.route.text and "白根已查" in g.route.text,"point to spring after rack")
+	check("雾泉 · 4.8 m" in g.route.text and "白根已查" in g.route.text,"point to spring after rack")
 	g.field.boss_gate_progress.completed.clear()
 	g.hunt_seconds=91
 	g._hunt_route()

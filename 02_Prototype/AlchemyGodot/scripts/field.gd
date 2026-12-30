@@ -12,7 +12,6 @@ const HD_BATTLE := preload("res://scripts/hd_battle_view.gd")
 const HD_VILLAGE := preload("res://scripts/hd_village_view.gd")
 const QUEST_HUD := preload("res://ui/story_ui/quest_hud.gd")
 const DASH_STAMINA_HUD := preload("res://ui/story_ui/stamina_hud.gd")
-const QUEST_DIRECTION := preload("res://ui/story_ui/quest_direction.gd")
 const QUEST_GUIDE := preload("res://scripts/story_workbench/village_quest_guide.gd")
 const COTTAGE := preload("res://scripts/cottage_interior.gd")
 const TOWN_PANEL := preload("res://scripts/ui/story_dialogue.gd")
@@ -2266,10 +2265,8 @@ func _setup_town_quest_ui() -> void:
 		return
 	quest_hud_view = QUEST_HUD.new()
 	quest_hud_view.name = "VillageQuestHUD"
-	quest_arrow_view = QUEST_DIRECTION.new()
-	quest_arrow_view.name = "VillageQuestDirection"
 	$Interface.add_child(quest_hud_view)
-	$Interface.add_child(quest_arrow_view)
+	quest_arrow_view = quest_hud_view.install_compass()
 
 func quest_ui_suppressed() -> bool:
 	return combat or not stage_active or not startup_error.is_empty() or _story_queue_overlay_open() 		or active_dialogue != null or cottage.transitioning() or entry_busy or _town_menu_open() or _talent_tree_open() 		or (is_instance_valid(workbench_ui) and workbench_ui.visible) 		or (is_instance_valid(entry_select_ui) and entry_select_ui.visible)
@@ -2385,8 +2382,17 @@ func _update_town_quest_ui(delta: float) -> void:
 		return
 	var task := _town_task_definition()
 	var suppressed := quest_ui_suppressed()
+	var description := str(task.get("description", ""))
+	# Keep the authored text in the journal. A fixed right arrow in the route
+	# description would contradict the camera-relative pointer.
+	if description == "高台雾门 → 格雷弗德外围，采齐三份药材。":
+		description = "高台雾门 · 去格雷弗德外围采齐三份药材"
+	elif description == "到屋外广场问问等药的村民。":
+		description = "询问广场上等药的村民"
+	else:
+		description = description.replace(" → ", " · ")
 	quest_hud_view.call("present", "" if suppressed else str(task.get("title", "")),
-		"" if suppressed else str(task.get("description", "")), "" if suppressed else str(task.get("id", "")),
+		"" if suppressed else description, "" if suppressed else str(task.get("id", "")),
 		true, "" if suppressed else str(task.get("detail","")))
 	var hero_area := "interior" if cottage.interior_t == 1.0 else "exterior"
 	var target := _town_quest_target(task)
@@ -2408,33 +2414,25 @@ func _update_town_quest_ui(delta: float) -> void:
 		"exit_anchor":exit if route_target_still_valid else Vector2.INF,
 		"suppressed":suppressed,
 	})
+	# A nearby unrelated prompt (e.g. the villager after choosing a starter)
+	# must never suppress the new gate objective.
+	var handle := town_fog_gate_handle if target.get("kind") == "gate" else _npc_interaction_id(npc) if not npc.is_empty() else &""
+	_town_guide_render["in_reach"] = not handle.is_empty() and handle == town_candidate
 	refresh_town_quest_direction()
 
 func refresh_town_quest_direction() -> void:
 	if not is_instance_valid(quest_arrow_view):
 		return
-	var alpha := float(_town_guide_render.get("alpha", 0.0))
-	if alpha <= 0.0 or quest_ui_suppressed():
-		quest_arrow_view.call("present", Vector2.ZERO, Vector2.ZERO, 0.0)
-		return
-	var foot: Vector2 = get_global_transform_with_canvas() * Vector2(player.position)
 	var point: Vector2 = _town_guide_render.get("point", Vector2.INF)
-	var goal := get_global_transform_with_canvas() * point
-	var in_front := true
-	var center := foot + Vector2(0, -24)
-	var radius := 58.0
+	if not point.is_finite() or _town_guide_render.get("in_reach", false) or quest_ui_suppressed():
+		quest_hud_view.present_direction(Vector2.ZERO, 0.0)
+		return
+	var offset: Vector2 = point - player.position
+	var bearing := get_global_transform_with_canvas().basis_xform(offset)
 	if is_instance_valid(village_view) and is_instance_valid(village_view.world_view):
-		var nav: Dictionary = village_view.world_view.call("project_story_player_navigation")
-		foot = nav.feet
-		center = nav.center
-		radius = nav.radius
-		var projected: Dictionary = village_view.world_view.project_story_guide_target(point)
-		goal = projected.point
-		in_front = projected.in_front
-	var centered := QUEST_GUIDE.hides_projected_target(get_viewport_rect(), goal, in_front)
-	quest_arrow_view.call("present", center, center + (goal - foot),
-		alpha if not centered and foot.is_finite() and goal.is_finite() and center.is_finite() else 0.0, radius)
-
+		var world = village_view.world_view
+		bearing = world.project_story_guide_target(point).point - world.project_story_player_feet()
+	quest_hud_view.present_direction(bearing, offset.length() / VILLAGE_LAYOUT.PIXELS_PER_METER)
 
 
 func town_objective() -> String:

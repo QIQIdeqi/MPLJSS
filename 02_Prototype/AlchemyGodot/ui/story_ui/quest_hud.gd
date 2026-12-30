@@ -2,6 +2,7 @@ extends Control
 ## Shared village task and combat event tracker. Callers own content/sliding timers;
 ## this node owns how that content appears, changes and leaves.
 
+const COMPASS := preload("res://ui/story_ui/quest_compass.gd")
 const TARGET_ART := preload("res://ui/story_ui/quest_target.svg")
 const FOLIO := preload("res://scripts/hd2d/folio.gd")
 const BIRCH := Color("#f1e8cb")
@@ -40,6 +41,21 @@ var _entrance: Tween
 var _exit: Tween
 var _body_swap: Tween
 var _new_text_alpha := 0.0
+var _compass: COMPASS
+
+# Only village tasks request a bearing. Event trackers keep their own layout.
+func install_compass() -> COMPASS:
+	_compass = COMPASS.new()
+	add_child(_compass)
+	return _compass
+
+func present_direction(bearing: Vector2, meters: float) -> void:
+	var previous := _compass.size.x if _compass.visible else 0.0
+	_compass.present(bearing, meters)
+	_compass.modulate.a = _new_text_alpha
+	if previous != (_compass.size.x if _compass.visible else 0.0):
+		_layout()
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -194,6 +210,8 @@ func _stop_body_swap() -> void:
 func _set_layer_text_alpha(alpha: float, layer: Dictionary) -> void:
 	if layer == _foreground:
 		_new_text_alpha = alpha
+		if _compass:
+			_compass.modulate.a = alpha
 	for key in ["icon", "title", "description", "detail", "extra_detail"]:
 		layer[key].modulate.a = alpha
 	if layer == _foreground and _body_ghost != null:
@@ -245,10 +263,13 @@ func _layout_layer(layer: Dictionary, state: Dictionary) -> void:
 	var description: Label = layer.description
 	var detail: Label = layer.detail
 	var extra_detail: Label = layer.extra_detail
-	var text_width := maxf(_text_width(title, TITLE_SIZE), maxf(_text_width(description, DESCRIPTION_SIZE),
+	var inset := 0.0
+	if layer == _foreground and _compass and _compass.visible:
+		inset = _compass.size.x + 14.0
+	var text_width := maxf(_text_width(title, TITLE_SIZE), maxf(_text_width(description, DESCRIPTION_SIZE) + inset,
 		maxf(_text_width(detail, DETAIL_SIZE), _text_width(extra_detail, DETAIL_SIZE))))
 	if title == _foreground.get("title") and _body_ghost.visible:
-		text_width = maxf(text_width, _text_width(_body_ghost, DESCRIPTION_SIZE))
+		text_width = maxf(text_width, _text_width(_body_ghost, DESCRIPTION_SIZE) + inset)
 	text_width = minf(available, minf(MAX_TEXT_WIDTH, ceilf(text_width) + 4.0))
 	var title_height := maxf(32.0, title.get_theme_font("font").get_height(TITLE_SIZE))
 	var description_height := maxf(22.0, description.get_theme_font("font").get_height(DESCRIPTION_SIZE))
@@ -266,8 +287,10 @@ func _layout_layer(layer: Dictionary, state: Dictionary) -> void:
 		(extra_offset + detail_height) if not extra_detail.text.is_empty() else 0.0)))
 	title.position = Vector2(text_x, origin.y)
 	title.size = Vector2(text_width, title_height)
-	description.position = Vector2(text_x, origin.y + description_offset)
-	description.size = Vector2(text_width, description_height)
+	description.position = Vector2(text_x + inset, origin.y + description_offset)
+	description.size = Vector2(maxf(1.0, text_width - inset), description_height)
+	if inset > 0.0:
+		_compass.position = Vector2(text_x, roundf(description.position.y + (description_height - _compass.size.y) * 0.5))
 	detail.position = Vector2(text_x, origin.y + detail_offset)
 	detail.size = Vector2(text_width, detail_height)
 	extra_detail.position = Vector2(text_x, origin.y + extra_offset)

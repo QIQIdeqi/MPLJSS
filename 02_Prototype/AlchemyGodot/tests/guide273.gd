@@ -11,9 +11,9 @@ func check(valid:bool,reason:String):
 func _initialize():
 	var gathering=preload("res://scripts/alchemy/quality_gathering.gd")
 	var searching:String=gathering.search_hint(59*32)
-	check("任意方向" in searching and "59 步" in searching and "黑雾" not in searching,"travel is not a direction to a site")
-	check("1 步" in gathering.search_hint(0.5),"round up remaining walk")
-	check("步发现" not in gathering.search_hint(-2.0) and "0 步" not in gathering.search_hint(0),"wait for a real site when placement retries")
+	check("任意方向" in searching and "18.9 m" in searching and "黑雾" not in searching,"travel is not a direction to a site")
+	check("0.1 m" in gathering.search_hint(0.5),"round up remaining walk")
+	check("m 发现" not in gathering.search_hint(-2.0) and "0 m" not in gathering.search_hint(0),"wait for a real site when placement retries")
 	var e=Runtime.new()
 	e.state=e.State.ACTIVE
 	e.targets.assign([Vector2(66,0),Vector2(150,0)])

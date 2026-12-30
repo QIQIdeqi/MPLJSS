@@ -79,7 +79,7 @@ func _initialize():
 	field.pickups=[{"kind":0,"sprite":orb}]
 	check(g._orb_hint()=="","ignore gold")
 	field.pickups[0].kind=1
-	check("右方 4 步" in g._orb_hint() and "2/5" in g._orb_hint(),"point to xp")
+	check("1.3 m" in g._orb_hint() and "2/5" in g._orb_hint(),"point to xp")
 	orb.position.x=800
 	check(g._orb_hint()=="","no distant distractions")
 	orb.free()

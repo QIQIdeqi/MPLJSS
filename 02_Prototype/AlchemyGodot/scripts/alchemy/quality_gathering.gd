@@ -34,7 +34,8 @@ var patrol := false
 var witness
 var tracking := false
 var first_trip := false
-var route := Label.new()
+const ROUTE := preload("res://ui/story_ui/quest_route.gd")
+var route := ROUTE.new()
 const WATCH_RADIUS := 540.0
 const WATCH_GOAL := 8
 var ward := 0
@@ -97,13 +98,6 @@ func setup(p_field, state: Dictionary = {}) -> void:
 	if errand or revisit or road or tracking or patrol:
 		route.show()
 		route.position = Vector2(24,218)
-		route.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		route.add_theme_font_size_override("font_size",16)
-		route.add_theme_color_override("font_color", FOLIO.HONEY)
-		var plate := FOLIO.box(Color(FOLIO.INK, 0.93), FOLIO.GOLD, 5, 0)
-		plate.border_width_left = 3
-		plate.set_content_margin_all(9)
-		route.add_theme_stylebox_override("normal",plate)
 	for drop in state.get("uncollected",[]):
 		if drop is Dictionary and MATERIALS.ids().has(drop.get("material","")) and drop.get("at") is Vector2:
 			_spawn(drop.at,drop.material,drop.source)
@@ -212,7 +206,7 @@ func _spring_hint(here:Vector2) -> void:
 	var clue:="走到开阔处寻找雾泉"
 	if sites[0].has("position"):
 		var offset:Vector2=sites[0].position-here
-		clue="雾泉在%s方 %d 步"%[_bearing(offset),ceili(offset.length()/32)] if offset.length()>REACH else "按 %s 查验雾泉"%BINDINGS.label("interact")
+		clue="雾泉 · "+route.bearing(offset) if offset.length()>REACH else "按 %s 查验雾泉"%BINDINGS.label("interact")
 	var prefix:="可选取样 · " if field.save.has_section_key("trial","spring") else "查水情 · "
 	if errand and not field.portal_ready and not field.save.get_value("trial","retry",false):
 		# Keep a single bearing. The spring is still usable when walking up to it.
@@ -229,7 +223,6 @@ func _spring_hint(here:Vector2) -> void:
 		var goal:="验完再查白根" if field.boss_gate_progress.completed.is_empty() else "白根已查 · 验泉或升到 3 级"
 		route.text=prefix+clue+"\n"+goal+" · "+(next if next!="" else BINDINGS.label("alchemy")+" 调和")
 		route.show()
-		route.reset_size()
 		return
 	# A nearby sample remains usable, but avoid two competing compass goals on return.
 	if revisit and route.visible and sites[0].has("position") and here.distance_to(sites[0].position)>REACH:
@@ -237,7 +230,6 @@ func _spring_hint(here:Vector2) -> void:
 	# An event or an open gate can dismiss the normal route. Never reuse its stale text.
 	route.text=(route.text+"\n" if route.visible else "")+prefix+clue
 	route.show()
-	route.reset_size()
 
 func _physics_process(_delta: float) -> void:
 	if not is_instance_valid(field) or sites.size() != material_ids.size():
@@ -250,6 +242,7 @@ func _physics_process(_delta: float) -> void:
 	if status.visible:
 		status.text = "寻材 · %s（%s）　%d/%d" % [MATERIALS.name_of(target), MATERIALS.QUALITY_NAMES.get(MATERIALS.quality_of(target),"未知"), mini(eligible_kills,30),THRESHOLDS[mini(paid,1)]]
 	var here: Vector2 = field.player.position
+	route.begin()
 	if patrol:
 		_patrol_route(here)
 	elif tracking:
@@ -329,7 +322,7 @@ func _physics_process(_delta: float) -> void:
 		# The live event tracker adds both a deadline and a mastery timer.
 		var ev=field.world_events
 		route.position.y=264 if ev and ev.state in [ev.State.ACTIVE,ev.State.RESULT] else 218
-		route.reset_size()
+		route.finish(field)
 
 var stalled_at:=Vector2.INF
 var blocked_seconds:=0.0
@@ -354,16 +347,16 @@ func _distant_offer(here:Vector2,events) -> bool:
 func _trail(here:Vector2,events,label:String) -> String:
 	if not events.has_navigation_marker() or _distant_offer(here,events):
 		var remaining:float=events.distance_due-events.walked
-		return "继续探路 · 约 %d 步"%ceili(remaining/32) if remaining>0 else "向前探索，寻找下一处线索"
+		return "继续探路 · 约 "+_remaining_distance(remaining) if remaining>0 else "向前探索，寻找下一处线索"
 	var offset:Vector2=events.navigation_target()-here
 	if events.offer_caption()!="":
 		if events.offer_caption().begins_with("滴试"):
 			if offset.length()<=events.USE_RADIUS: return "按 %s 取样，可滴试或直接行动"%BINDINGS.label("interact")
-			return "%s · %s方 %d 步"%[events.offer_caption(),_bearing(offset),ceili(offset.length()/32)]
+			return events.offer_caption()+" · "+route.bearing(offset)
 		if offset.length()<=events.USE_RADIUS: return "按 %s 调查%s"%[BINDINGS.label("interact"),label]
-		return "%s在%s方 %d 步"%[label,_bearing(offset),ceili(offset.length()/32)]
+		return label+" · "+route.bearing(offset)
 	var goal:String=events.objective()
-	if offset.length()>480: return "返回事件中心 · %s方 %d 步"%[_bearing(offset),ceili(offset.length()/32)]
+	if offset.length()>480: return "返回事件中心 · "+route.bearing(offset)
 	return goal
 
 func _event_route(here:Vector2,delta:float) -> void:
@@ -378,7 +371,7 @@ func _event_route(here:Vector2,delta:float) -> void:
 		var line:String=step.text
 		if step.has("offset"):
 			var offset:Vector2=step.offset
-			line+=" · %s方 %d 步"%[_bearing(offset),ceili(offset.length()/32)]
+			if not offset.is_zero_approx(): line+=" · "+route.bearing(offset)
 		if first_trip and sites[0].get("harvested",false) and not _clear_vein():
 			line+="\n完成事件即可取硝霜"
 		if patrol: line=route.text.get_slice("\n",0)+"\n"+line
@@ -545,8 +538,7 @@ func _update_route(here: Vector2) -> void:
 			return
 		field._queue_quality_checkpoint()
 	var offset: Vector2 = site.position-here
-	var direction:=_bearing(offset)
-	var action := "按 %s 采集，直接入袋" % BINDINGS.label("interact") if offset.length()<=REACH else "往%s走  ·  距离 %d 步" % [direction,ceili(offset.length()/32)]
+	var action := "按 %s 采集，直接入袋" % BINDINGS.label("interact") if offset.length()<=REACH else route.bearing(offset)
 	if i==1 and not _clear_vein():
 		title="白霜矿皮 · 取硝霜"
 		if offset.length()<=WATCH_RADIUS:
@@ -605,7 +597,7 @@ func _road_clue(here:Vector2,events) -> String:
 		if field.has_method("terrain_level_for"):
 			var danger:int=field.terrain_level_for(field.chunk_at(passage))
 			if danger>field.level+1: risk=" · Lv.%d 危险"%danger
-		return "本区已计 · %s方路口约 %d 步%s"%[_bearing(to),ceili(to.length()/32),risk]
+		return "本区已计 · 路口 "+route.bearing(to)+risk
 	if events.has_navigation_marker() and not field.boss_gate_progress.completed.has(events.coord):
 		return _trail(here,events,"事件")
 	return "在本区找事件 · 每区只计一次"
@@ -616,14 +608,14 @@ func _road_route(here:Vector2) -> void:
 		var site:Dictionary=sites[0]
 		if site.has("position"):
 			var delta:Vector2=site.position-here
-			lines.append("按 %s 取断层石样"%BINDINGS.label("interact") if delta.length()<=REACH else "断层石堆 · %s方 %d 步"%[_bearing(delta),ceili(delta.length()/32)])
+			lines.append("按 %s 取断层石样"%BINDINGS.label("interact") if delta.length()<=REACH else "断层石堆 · "+route.bearing(delta))
 	if mix_available():
 		lines.append("按 %s 调和 · 仅本次探险"%BINDINGS.label("alchemy"))
 	elif field.quality_battle.field_mix.size()==1 and field.quality_battle.active.size()<4:
 		lines.append("采样或完成事件，可再调一招")
 	if field.portal_ready:
 		var to:Vector2=field.portal_position-here
-		lines.insert(0,"首领门 · "+("按 %s 查看挑战"%BINDINGS.label("interact") if to.length()<60 else "%s方 %d 步"%[_bearing(to),ceili(to.length()/32)]))
+		lines.insert(0,"首领门 · "+("按 %s 查看挑战"%BINDINGS.label("interact") if to.length()<60 else route.bearing(to)))
 	elif field.boss_gate_progress:
 		var count:int=field.boss_gate_progress.completed.size()
 		if _road_sampled() and field.world_events:
@@ -646,7 +638,7 @@ func _white_root_clue() -> String:
 	if offset.length()<=ev.USE_RADIUS:
 		if not ev.white_root_site() or ev.center!=at: return ""
 		return "可选 · %s 在取样架滴试白根"%BINDINGS.label("interact")
-	return "可选 · 白根取样架在%s方 %d 步"%[_bearing(offset),ceili(offset.length()/32)]
+	return "可选 · 白根取样架 · "+route.bearing(offset)
 
 func _revisit_route() -> void:
 	var events=field.world_events
@@ -666,7 +658,7 @@ func _revisit_route() -> void:
 	route.visible=not field.portal_ready or mix_available()
 	var rack:=_white_root_clue() if count==0 and not field.portal_ready else ""
 	if not rack.is_empty():
-		if (action.begins_with("事件在") and events.center==events.return_sample()) or action=="向前探索，寻找下一处线索":
+		if (action.begins_with("事件 · ") and events.center==events.return_sample()) or action=="向前探索，寻找下一处线索":
 			action="也可去其他区域 · "+BINDINGS.label("world_map")+" 地图"
 		elif "滴试" in action:
 			rack=""
@@ -734,7 +726,7 @@ func _event_hint() -> String:
 	if not events or not events.has_navigation_marker() or events.offer_caption().is_empty(): return ""
 	var delta:Vector2=events.navigation_target()-field.player.position
 	if delta.length()<=events.USE_RADIUS: return "按 %s 开启事件"%BINDINGS.label("interact")
-	return "事件在%s方 %d 步"%[_bearing(delta),ceili(delta.length()/32)]
+	return "事件 · "+route.bearing(delta)
 
 func hunt_tip() -> String:
 	if guided_departure():
@@ -789,7 +781,7 @@ func _orb_hint() -> String:
 			nearest=offset
 			best=offset.length_squared()
 	if nearest.is_zero_approx(): return ""
-	return "经验球 · %s方 %d 步 · 经验 %d/%d"%[_bearing(nearest),ceili(nearest.length()/32),field.xp,field.xp_needed()]
+	return "经验球 · %s · 经验 %d/%d"%[route.bearing(nearest),field.xp,field.xp_needed()]
 
 func _hunt_route():
 	var mixes:int=field.quality_battle.field_mix.size()
@@ -801,7 +793,7 @@ func _hunt_route():
 	var title:=hunt_tip()
 	if field.portal_ready:
 		var offset:Vector2=field.portal_position-field.player.position
-		var direction:="往%s走 %d 步"%[_bearing(offset),ceili(offset.length()/32)] if offset.length()>=60 else "按 %s 查看挑战"%BINDINGS.label("interact")
+		var direction:=route.bearing(offset) if offset.length()>=60 else "按 %s 查看挑战"%BINDINGS.label("interact")
 		title="首领门  ·  "+direction+("  ·  可先拾经验球选符文" if field.level<3 else "  ·  庄园主")
 		if field.level<3 and not mix_available():
 			var nearby:=_orb_hint()
@@ -842,8 +834,11 @@ func _hunt_route():
 		var rack:=_white_root_clue()
 		if not rack.is_empty(): route.text+="\n"+rack
 
+static func _remaining_distance(pixels: float) -> String:
+	return ROUTE.COMPASS.format_distance(pixels / ROUTE.PIXELS_PER_METER)
+
 # Before placement this is accumulated travel, never a bearing to a hidden site.
 static func search_hint(remaining:float) -> String:
 	if remaining>0:
-		return "任意方向步行 · 再走约 %d 步发现线索"%ceili(remaining/32.0)
+		return "任意方向步行 · 再走约 %s 发现线索"%_remaining_distance(remaining)
 	return "继续步行 · 正在寻找线索"

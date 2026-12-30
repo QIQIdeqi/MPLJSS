@@ -42,9 +42,9 @@ func run() -> void:
 	field.update_town(0.016)
 	expect(field.startup_complete, "real village starts")
 	var hud := field.get_node_or_null("Interface/VillageQuestHUD") as Control
-	var arrow := field.get_node_or_null("Interface/VillageQuestDirection") as Control
+	var arrow := field.get_node_or_null("Interface/VillageQuestHUD/TaskCompass") as Control
 	if hud == null or arrow == null:
-		expect(false, "game mounts both task Controls in the village")
+		expect(false, "village task mounts a compass in its description row")
 		quit(1)
 		return
 	expect(hud.visible and _caption(field,"TaskTitle") == "队长在找谁" and _caption(field,"TaskDescription") == field.story_plan.find_task("V01").description,
@@ -66,7 +66,7 @@ func run() -> void:
 	var world = field.village_view.world_view
 	world.update_view(0.0)
 	field.refresh_town_quest_direction()
-	expect(not arrow.visible and hud.visible, "central task target hides only the arrow")
+	expect(not arrow.visible and hud.visible, "interactable captain hides only the compass")
 	# Move only the camera, leaving the player within interaction range.
 	# This makes screen-space vs world-distance semantics observable.
 	var normal_camera: Vector3 = world.camera.position
@@ -78,10 +78,10 @@ func run() -> void:
 			moved = true
 			break
 	field.refresh_town_quest_direction()
-	expect(moved and arrow.visible and field.hint.visible, "leaving screen center shows guidance without changing interaction distance")
+	expect(moved and not arrow.visible and field.hint.visible, "moving the camera does not bring back a bearing while F is available")
 	world.camera.position = normal_camera
 	field.refresh_town_quest_direction()
-	expect(not arrow.visible, "returning the same actor to center hides the arrow again")
+	expect(not arrow.visible, "returning the camera preserves interaction priority")
 	field.town_input(_action(&"interact"))
 	field.update_town(0.016)
 	expect(field.active_dialogue != null and not hud.visible and not arrow.visible, "real F dialogue hides task UI")

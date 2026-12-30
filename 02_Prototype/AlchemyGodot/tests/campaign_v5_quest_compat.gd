@@ -47,8 +47,10 @@ func run() -> void:
 	var prior_herbs:Array=gathering.sites.duplicate(true)
 	gathering.sites[0].harvested=true
 	gathering.sites[1].position=Vector2(0,1568)
+	gathering.route.begin()
 	gathering._update_route(Vector2.ZERO)
-	expect(gathering.route.text.count("步")==1 and "硝霜" in gathering.route.text and "事件" in gathering.route.text,"one bearing for the ore and a non-directional alternative")
+	gathering.route.finish(original)
+	expect(gathering.route.text.count("15.7 m")==1 and gathering.route.get_node("TaskCompass").visible and "步" not in gathering.route.text and "硝霜" in gathering.route.text and "事件" in gathering.route.text,"one bearing for the ore and a non-directional alternative")
 	gathering.sites=prior_herbs
 	expect(gathering.first_trip and original.world_events.registered_sites()[0].allowed.size()>1,"first foraging trip begins with original regional deck")
 	# At the last inspect step; the actual successful dew callback transitions the quest.
