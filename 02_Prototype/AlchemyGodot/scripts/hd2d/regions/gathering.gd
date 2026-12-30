@@ -5,8 +5,11 @@ const ART := preload("res://scripts/hd2d/alchemy_art.gd")
 const VOX := preload("res://scripts/hd2d/voxel.gd")
 const FOLIO := preload("res://scripts/hd2d/folio.gd")
 const METER := preload("res://ui/story_ui/actor_meter_ink.gd")
+const QUEST_HUD := preload("res://ui/story_ui/quest_hud.gd")
 
 var _source
+var story_badge: TextureRect
+var _story_index := -1
 var _spark_from:=Vector2.ZERO
 var _spark_to:=Vector2.ZERO
 var _trace_phase:=0.0
@@ -28,6 +31,11 @@ func setup(source) -> void:
 	source.layer.add_child(self)
 	source.layer.move_child(self, 0)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	story_badge = ART.icon(QUEST_HUD.TARGET_ART, 34)
+	story_badge.name = "StoryTargetBadge"
+	story_badge.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	story_badge.hide()
+	add_child(story_badge)
 	for i in source.labels.size():
 		var id: String = source.material_ids[i]
 		var marker: Label = source.labels[i]
@@ -61,6 +69,8 @@ func _exit_tree() -> void:
 
 
 func remove_site(i: int) -> void:
+	if i == _story_index:
+		story_badge.hide()
 	_active[i] = 0
 	_previous[i] = -1
 	_points[i] = Vector2.INF
@@ -104,9 +114,11 @@ func _landmark(i: int, world, at: Vector2, distance: float) -> void:
 
 func _process(_delta: float) -> void:
 	if not is_instance_valid(_source) or not is_instance_valid(_source.field) or _source.sites.size()!=pieces.size():
+		story_badge.hide()
 		return
 	var field = _source.field
 	if not is_instance_valid(field.player):
+		story_badge.hide()
 		return
 	var view = field.hd_view
 	var world = view.world_view if is_instance_valid(view) else null
@@ -131,6 +143,8 @@ func _process(_delta: float) -> void:
 			_spark_to=goal
 			_trace_phase=fposmod(field.run_time*0.72,1.0)
 			redraw=true
+	_story_index = _source.story_site_index()
+	var story_dot := Vector2.INF
 	for i in pieces.size():
 		var site: Dictionary = _source.sites[i]
 		var marker: Label = _source.labels[i]
@@ -156,11 +170,59 @@ func _process(_delta: float) -> void:
 		marker.modulate = Color(1,1,1,1.0 if within else lerpf(0.94,0.64,smoothstep(150,390,distance)))
 		marker.position = _place(i,dot,marker.size).round()
 		_occupied.append(marker.get_rect().grow(4))
+		if i == _story_index and Rect2(Vector2.ZERO, size).has_point(dot):
+			# screen_at mirrors points behind the camera for direction arrows.
+			# A marker on an actual object must never use that fallback.
+			if not is_instance_valid(world) or (is_instance_valid(pieces[i]) and not world.camera.is_position_behind(pieces[i].position + Vector3.UP * 0.26)):
+				story_dot = dot
 		_dots[i] = dot
 		_active[i] = 1
 		redraw = true
+	# Keep all existing labels (especially the interaction prompt) first in layout.
+	story_badge.visible = story_dot.is_finite() and _place_story_badge(story_dot)
 	if redraw:
 		queue_redraw()
+
+
+func _place_story_badge(dot: Vector2) -> bool:
+	# The generous nameplate reserve would hide a small diamond directly
+	# south of the player on short screens. Use the actual belt for the badge.
+	var hud = _source.field.get_node_or_null("Interface/CombatHUD")
+	if hud and hud.is_visible_in_tree():
+		_occupied.append(hud.traveler_rect().grow(4))
+		var footer := hud.get_node_or_null("ApothecaryHUD/Footer") as Control
+		if footer and footer.is_visible_in_tree():
+			_occupied[3] = footer.get_global_rect().grow_side(SIDE_TOP,22)
+			var hint := footer.get_node("StarterHint") as Label
+			if hint.is_visible_in_tree():
+				_occupied.append(hint.get_global_rect().grow(4))
+	if _source.route.is_visible_in_tree():
+		_occupied.append(_source.route.get_rect().grow(4))
+	var guide := get_node_or_null("/root/TrialGuide")
+	if guide and guide.card.is_visible_in_tree():
+		_occupied.append(guide.card.get_global_rect().grow(6))
+	var events = _source.field.field_events
+	if events:
+		if events.marker.icon_rect.has_area():
+			_occupied.append(events.marker.icon_rect.grow(8))
+		if events.marker.card_rect.has_area():
+			_occupied.append(events.marker.card_rect.grow(4))
+	var half := story_badge.size * 0.5
+	var center := dot.round() - Vector2(0,34)
+	var label: Rect2 = _source.labels[_story_index].get_rect()
+	if label.position.y < dot.y and label.end.y > center.y - half.y - 1:
+		center.y = label.position.y - half.y - 6
+	# If the hero steps over the site, stay on the site's side of the hero.
+	# Never pin a second compass to the screen edge or to the player's head.
+	var frame := Rect2(Vector2.ZERO,size).grow(-6)
+	for y in [center.y,dot.y-21,dot.y-54,dot.y-74,dot.y-94]:
+		var box := Rect2((Vector2(center.x,y) - half).round(),story_badge.size)
+		if _safe.intersects(box):
+			box.position.x = ceilf(_safe.end.x)+2 if dot.x >= _safe.get_center().x else floorf(_safe.position.x)-box.size.x-2
+		if frame.encloses(box) and not _occupied.any(func(area: Rect2): return area.intersects(box)):
+			story_badge.position = box.position
+			return true
+	return false
 
 
 func _place(i: int, dot: Vector2, extent: Vector2) -> Vector2:

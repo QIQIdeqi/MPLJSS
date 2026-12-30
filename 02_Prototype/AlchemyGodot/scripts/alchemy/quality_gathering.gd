@@ -25,6 +25,9 @@ var paid := 0
 var origin := Vector2.ZERO
 var first_chunk := Vector2i.ZERO
 var landmarks: SITES
+# Presentation only. Each route pass selects a site, never a material type.
+# Rebuild on load from the actual errand, including the current dew clue.
+var _story_site := -1
 var layer := Control.new()
 var status := Label.new()
 var errand := false
@@ -221,6 +224,7 @@ func _spring_hint(here:Vector2) -> void:
 	if errand and not field.portal_ready and not field.save.has_section_key("trial","spring") and not field.save.get_value("trial","retry",false):
 		var next:=ready_partner_hint()
 		var goal:="验完再查白根" if field.boss_gate_progress.completed.is_empty() else "白根已查 · 验泉或升到 3 级"
+		_story_site = 0
 		route.text=prefix+clue+"\n"+goal+" · "+(next if next!="" else BINDINGS.label("alchemy")+" 调和")
 		route.show()
 		return
@@ -228,10 +232,21 @@ func _spring_hint(here:Vector2) -> void:
 	if revisit and route.visible and sites[0].has("position") and here.distance_to(sites[0].position)>REACH:
 		if "取样架" in route.text or "本区已计" in route.text: return
 	# An event or an open gate can dismiss the normal route. Never reuse its stale text.
+	if not field.save.has_section_key("trial","spring") and not field.save.get_value("trial","reported",false):
+		_story_site = 0
 	route.text=(route.text+"\n" if route.visible else "")+prefix+clue
 	route.show()
 
+func story_site_index() -> int:
+	if _story_site < 0 or _story_site >= sites.size() or not route.is_visible_in_tree():
+		return -1
+	if field.ended or field.portal_ready:
+		return -1
+	var site: Dictionary = sites[_story_site]
+	return _story_site if site.has("position") and not site.get("harvested", false) else -1
+
 func _physics_process(_delta: float) -> void:
+	_story_site = -1
 	if not is_instance_valid(field) or sites.size() != material_ids.size():
 		return
 	var active: bool = field.stage_active and field.combat and not field.world_controls_blocked() and (not field.player.locked or (patrol and field.patrol_safe()))
@@ -387,6 +402,8 @@ func _event_route(here:Vector2,delta:float) -> void:
 			line=progress+" · "+line
 			line+="\n%s 撤离 · %s 手记"%[BINDINGS.label("herb_return"),BINDINGS.label("journal")]
 		elif road and route.visible and not field.portal_ready: line+="\n"+route.text
+		# World events own their own marker when they take over navigation.
+		_story_site = -1
 		route.text=line
 		route.show()
 	var input:=Input.get_vector("move_left","move_right","move_up","move_down")
@@ -537,6 +554,7 @@ func _update_route(here: Vector2) -> void:
 			route.text=title+"\n走到开阔处寻找"
 			return
 		field._queue_quality_checkpoint()
+	_story_site = i
 	var offset: Vector2 = site.position-here
 	var action := "按 %s 采集，直接入袋" % BINDINGS.label("interact") if offset.length()<=REACH else route.bearing(offset)
 	if i==1 and not _clear_vein():
@@ -607,6 +625,8 @@ func _road_route(here:Vector2) -> void:
 	if not _road_sampled():
 		var site:Dictionary=sites[0]
 		if site.has("position"):
+			if not field.save.get_value("trial","road_report",false):
+				_story_site = 0
 			var delta:Vector2=site.position-here
 			lines.append("按 %s 取断层石样"%BINDINGS.label("interact") if delta.length()<=REACH else "断层石堆 · "+route.bearing(delta))
 	if mix_available():
