@@ -23,6 +23,11 @@ func run() -> void:
 	if "--migration-test" not in OS.get_cmdline_user_args():
 		quit(2)
 		return
+	var icon := preload("res://ui/combat/quick_alchemy_marker.gd").POTION_ICON
+	check(icon.get_size() == Vector2(28,28) and icon.resource_path == "res://ui/combat/quick_potion.png",
+		"dedicated corked flask at native resolution")
+	check(preload("res://scripts/expedition_rebuild/atlas_v5.gd").map_event_art(0) == "event_interact",
+		"ordinary atlas interaction retains its original symbol")
 	for sample in [["greyford_01", 27711], ["greyford_01", 1001], ["trade_road_02", 4096], ["greyford_wilds", 26]]:
 		var id: String = sample[0]
 		field = load("res://scenes/levels/%s.tscn" % id).instantiate()

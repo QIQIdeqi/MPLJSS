@@ -1,6 +1,6 @@
 extends RefCounted
 ## One marker per quick point, drawn on the existing HUD canvas. No input or timers.
-const EVENT_ICON := preload("res://art/ui/wilds_atlas/event_interact.png")
+const POTION_ICON := preload("res://ui/combat/quick_potion.png")
 const LIGHT := preload("res://ui/combat/apothecary_light.gd")
 const DARK := Color("#281810")
 const BRASS := Color("#d9ad63")
@@ -114,7 +114,7 @@ func draw(view: CanvasItem, mode: String, progress: float, result: Texture2D = n
 	view.draw_circle(center, 19, DARK, true, -1, true)
 	view.draw_circle(center, 17, edge, false, 1.6, true)
 	view.draw_circle(center, 14.5, Color("#563a24"), false, 1, true)
-	view.draw_texture_rect(result if result else EVENT_ICON, Rect2(center - Vector2(14,14), Vector2(28,28)), false, tint)
+	view.draw_texture_rect(result if result else POTION_ICON, Rect2(center - Vector2(14,14), Vector2(28,28)), false, tint)
 	if state == "charging" or state == "reveal":
 		var end := -PI / 2 + TAU * clampf(progress, 0, 1)
 		view.draw_arc(center, 17, -PI / 2, end, 64, IVORY if state == "charging" else MINT, 3.5, true)
