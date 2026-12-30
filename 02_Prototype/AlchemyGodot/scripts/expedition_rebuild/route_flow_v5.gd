@@ -19,6 +19,18 @@ const MAX_DURATION := 22.0
 const CELL := 24.0
 const NEW_GROUND := 480.0
 const EPS := 0.000001
+# Occupied slots gradually move to the next stretch of new ground. No debt
+# accrues while idle: crossing a boundary cannot replay missed refills.
+const FULL_PRESSURE := 12.5
+const CLEAR_AFTER := 32.0
+const FORWARD_AFTER := 6.0
+const FORWARD_ONLY := 19.0
+const LOOT_RADIUS_CELLS := 18 # 432 px, just beyond the usual 414 px fan.
+
+var stagnant := 0.0
+var pursued_chunks := {}
+var _loot_center := Vector2i.ZERO
+var _new_stretch := false
 
 var cycle := 0
 var intro_kills := -1
@@ -104,6 +116,7 @@ func travel(at: Vector2, field: Node = null) -> void:
 	if _moving and cell == _last:
 		return
 	if not _moving or _last.distance_squared_to(cell) > 2:
+		_new_stretch = false
 		_anchor = cell
 		_moving = true
 		_last = cell
@@ -111,13 +124,21 @@ func travel(at: Vector2, field: Node = null) -> void:
 		return
 	var step := _last.distance_to(cell) * CELL
 	_last = cell
-	if not _cells.has(cell):
+	var fresh := not _cells.has(cell)
+	if fresh:
 		_cells[cell] = true
 		_distance = minf(NEW_GROUND, _distance + step)
 	if _distance >= NEW_GROUND and _far_enough(cell, field):
 		_anchor = cell
 		_distance = 0.0
 		_promote = true
+		_new_stretch = true
+	# A lap collecting scattered loot may cross twenty new cells. Keep the
+	# tier promotion, but release its pressure only on new ground beyond
+	# this patch. Re-crossing an old edge does not unlock a second burst.
+	if fresh and _new_stretch and (stagnant < HARVEST or cell.distance_squared_to(_loot_center) >= LOOT_RADIUS_CELLS ** 2):
+		stagnant = 0.0
+		_new_stretch = false
 
 
 func _far_enough(cell: Vector2i, field: Node) -> bool:
@@ -222,6 +243,33 @@ func begin_departure(profile: ConfigFile) -> void:
 		intro_kills = 0
 
 
+# Keep the first departure's 5/10/... teaching steps, including resumes.
+# At the final step the regular clearing rule can safely take over.
+func guide_active() -> bool:
+	return intro_kills >= 0 and intro_kills < PEAK - INTRO_STEP
+
+
+func advance_ground(delta: float) -> void:
+	if not (blocked() or guide_active() or watching_mine or landing_left > EPS):
+		if stagnant < HARVEST and stagnant + delta >= HARVEST:
+			_loot_center = _last
+			_new_stretch = false
+		stagnant = minf(CLEAR_AFTER, stagnant + delta)
+
+
+func forward_share() -> float:
+	return smoothstep(FORWARD_AFTER, FORWARD_ONLY, stagnant)
+
+
+func local_target() -> int:
+	var peak := population_target()
+	if stagnant <= FULL_PRESSURE:
+		return peak
+	if phase + EPS >= HARVEST:
+		return 0
+	return roundi(peak * (1.0 - smoothstep(FULL_PRESSURE, CLEAR_AFTER, stagnant)))
+
+
 func population_target() -> int:
 	if intro_kills >= 0:
 		return mini(PEAK, INTRO_STEP + intro_kills - intro_kills % INTRO_STEP)
@@ -275,7 +323,7 @@ func chase_scale() -> float:
 func refill_plan(visible: int, low_hp: bool, nearby: int) -> Dictionary:
 	# An empty screen after a big hit gets several quick arrivals. Recount
 	# before each one instead of banking extra spawns for the next area.
-	var deficit := population_target() - visible
+	var deficit := local_target() - visible
 	if deficit <= 0 or _refill_left > EPS or in_event or charging or recovery_left > EPS or landing_left > EPS:
 		return {}
 	if cycle == 0 and phase + EPS < SCHEDULE[0]:
@@ -299,6 +347,8 @@ func refill_plan(visible: int, low_hp: bool, nearby: int) -> Dictionary:
 	# Replace isolated kills on the next tick. Throttle burst replacements,
 	# particularly while a player is repeatedly taking damage.
 	_refill_left = 0.0 if deficit <= 3 else interval
+	if stagnant > FULL_PRESSURE:
+		_refill_left = maxf(_refill_left, lerpf(.15, .85, smoothstep(FULL_PRESSURE, CLEAR_AFTER, stagnant)))
 	return {"batch":mini(amount,deficit), "index":index}
 
 
@@ -337,6 +387,8 @@ func apply_ambient(entry: Dictionary, key: Vector2i, level: int) -> void:
 
 func snapshot() -> Dictionary:
 	return {"cycle":cycle, "phase":phase, "tier":tier, "recovery":recovery_left, "landing":landing_left,
+		"stagnant":stagnant, "pursued_chunks":pursued_chunks.keys(),
+		"loot_center":_loot_center, "new_stretch":_new_stretch,
 		"intro_kills":intro_kills, "returning_start":returning_start,
 		"sweep":sweep.snapshot(), "pursuit":pursuit.snapshot(),
 		"progress":_promote, "idle":_no_progress, "protect":_protect_tier, "cancel":_cancelled, "xp":_xp,
@@ -352,6 +404,14 @@ func restore(data: Dictionary) -> void:
 	intro_kills = clampi(int(data.get("intro_kills", -1)), -1, PEAK - INTRO_STEP)
 	returning_start = bool(data.get("returning_start", false))
 	pursuit.restore(data.get("pursuit",{}))
+	stagnant = clampf(float(data.get("stagnant", 0.0)), 0.0, CLEAR_AFTER)
+	_loot_center = data.get("loot_center", data.get("last",Vector2i.ZERO))
+	_new_stretch = data.get("new_stretch", false)
+	pursued_chunks.clear()
+	for key: Vector2i in data.get("pursued_chunks", []):
+		pursued_chunks[key] = true
+	if pursuit.sent > 0 and not data.has("pursued_chunks"):
+		pursued_chunks[pursuit.home] = true
 	cycle = maxi(0,int(data.get("cycle",0)))
 	phase = clampf(float(data.get("phase",0.0)),0.0,MAX_DURATION)
 	tier = clampi(int(data.get("tier",1)),0,3)

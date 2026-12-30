@@ -2,6 +2,7 @@ extends "res://scripts/expedition_lab/encounters.gd"
 ## Geography is stable, combat remains the project's existing pack/XP system.
 const WILDS_PRESSURE := preload("res://scripts/expedition_rebuild/pressure_v5.gd")
 const LANES := preload("res://scripts/expedition_rebuild/spawn_lanes_v5.gd")
+const FRONTIER := preload("res://scripts/expedition_rebuild/frontier_route_v5.gd")
 const FLOW := preload("res://scripts/expedition_rebuild/route_flow_v5.gd")
 const PURSUIT_SITES := preload("res://scripts/expedition_rebuild/pursuit_sites_v5.gd")
 const PURSUIT := preload("res://scripts/expedition_rebuild/pursuit_clock_v5.gd")
@@ -30,11 +31,13 @@ var _resume_retry := 0.0
 var _combat_clock := 0.0
 var _detached_groups: Dictionary = {}
 var flow := FLOW.new()
+var frontier := FRONTIER.new()
 var _heading_time := 0.0
 
 func setup(source: Node, map: Dictionary) -> void:
 	super.setup(source,map)
 	flow = FLOW.new()
+	frontier = FRONTIER.new()
 	_heading_time = -10.0
 	_travel_anchor = Vector2.INF
 	_heading = Vector2.ZERO
@@ -287,6 +290,8 @@ func _lanes(hero: Vector2) -> LANES:
 	var key: Vector2i = field.chunk_at(hero)
 	var lane := LANES.new()
 	lane.setup(field.chunks[key], field._chunk_space[key], hero, _heading)
+	for mark: Dictionary in field.seen_bosses.values():
+		lane.reserved.append(mark.position)
 	var rt = field.world_events
 	if rt and rt.state in [rt.State.ACTIVE, rt.State.OFFERED]:
 		lane.reserved.append(rt.center)
@@ -413,16 +418,21 @@ func _advance_route(key: Vector2i, hero: Vector2, delta: float, visible: int) ->
 				and is_instance_valid(entry.get("body")) and hero.distance_squared_to(entry.body.position) <= 180.0 ** 2:
 			nearby += 1
 	flow.step(delta, nearby)
+	flow.advance_ground(delta)
 	var paused := flow.blocked() or flow.watching_mine or flow.landing_left > FLOW.EPS
 	var stressed := low_hp or flow.recent_injuries()
 	flow.sweep.pause_sampling(stressed or paused)
 	var unsafe := flow.recent_injuries() or (low_hp and nearby >= 4)
-	if flow.intro_kills < 0 and flow.pursuit.step(key, delta, paused or field.portal_ready, flow.phase, unsafe):
+	# One rear wave per chunk for this expedition, even after a return.
+	# Keep the underlying clock running through a change of home.
+	var hold_rear: bool = paused or field.portal_ready or not field.seen_bosses.is_empty() or flow.pursued_chunks.has(key)
+	if flow.intro_kills < 0 and flow.pursuit.step(key, delta, hold_rear, flow.phase, unsafe):
 		if _launch_pursuit(key):
 			flow.pursuit.launched()
+			flow.pursued_chunks[key] = true
 	# Pursuers arrive in addition to the regular population. As they enter
 	# the view, they count toward the same target until the surplus dies off.
-	if flow.intro_kills >= 0 or flow.population_target() < FLOW.PEAK:
+	if flow.intro_kills >= 0 or flow.local_target() < FLOW.PEAK:
 		# Count off-screen arrivals and reserve slots for pending camp warnings.
 		visible = maxi(visible, owned_enemies.size()) + warning_points.size()
 	var plan := flow.refill_plan(visible, low_hp, nearby)
@@ -560,9 +570,27 @@ func _emit_pulse(key: Vector2i, memory: Dictionary, plan: Dictionary, feeding: b
 	var roller := RandomNumberGenerator.new()
 	roller.seed = hash([_seed,key,serial,batch,"lanes"])
 	var flank := Vector2.ZERO
-	if index >= 2 and not feeding and count >= 4 and not flow.flank_used and not lane.narrow:
+	var share := 0.0
+	var across: LANES
+	if index >= 0 and not flow.guide_active() and not flow.watching_mine:
+		frontier.update(field, key, player_at, _heading)
+		share = flow.forward_share()
+		if frontier.gate.is_finite():
+			share = maxf(share, .8)
+			if frontier.axis.is_zero_approx() or frontier.gate.distance_squared_to(player_at) < FRONTIER.GATE_BUFFER ** 2:
+				return
+		if frontier.axis.is_zero_approx():
+			# Never guess a path through a wall while waiting for navigation.
+			if share >= 1.0:
+				return
+			share = 0.0
+		else:
+			if not lane.narrow and share > 0.0:
+				lane.axis = lane.axis.slerp(frontier.axis, share)
+			across = _forward_neighbor(key, player_at)
+	if share == 0.0 and index >= 2 and not feeding and count >= 4 and not flow.flank_used and not lane.narrow:
 		flank = _route_flank(key, player_at)
-	var points := _pulse_positions(group.rect,player_at,take,roller,lane,flank,index >= 0)
+	var points := _pulse_positions(group.rect,player_at,take,roller,lane,flank,index >= 0,share,across)
 	# Terrain rejection and delayed batches must not reroll the enemy mix.
 	roller.seed = hash([_seed,key,serial,"ambience"])
 	for skip in offset:
@@ -572,14 +600,36 @@ func _emit_pulse(key: Vector2i, memory: Dictionary, plan: Dictionary, feeding: b
 		if row==null:
 			continue
 		flow.spawn_batch = index
-		var entry := _spawn(group,points[i],int(row.kind),false,true,offset+i)
+		var home: Vector2i = field.chunk_at(points[i])
+		var owner: Dictionary = group if home == key else _groups[_pulse_ids[home]]
+		var entry := _spawn(owner,points[i],int(row.kind),false,true,offset+i)
 		flow.spawn_batch = -1
 		if not entry.is_empty():
 			memory.spawned+=1
 	if index < 0 and points.is_empty() and not feeding:
 		memory.next=minf(float(memory.next),1.65)
 
-func _pulse_positions(rect: Rect2, hero: Vector2, count: int, roller: RandomNumberGenerator, lane: LANES = null, flank := Vector2.ZERO, prefer_visible := false) -> Array[Vector2]:
+# Share the same slots across a live, traversable seam. No new terrain,
+# remote actors, or stronger next-ring mobs imported into the landing zone.
+func _forward_neighbor(key: Vector2i, hero: Vector2) -> LANES:
+	var next := frontier.next_key
+	if next == key or not _pulse_ids.has(next) or not field.chunks.has(next):
+		return null
+	if field.terrain_level_for(next) - field.level >= 2:
+		return null
+	if not frontier.gate.is_finite() and flow.has_visited(next):
+		return null
+	var neighbor: Dictionary = field.chunks[next]
+	if not neighbor.bounds.grow(390.0).has_point(hero):
+		return null
+	var lane := LANES.new()
+	lane.setup(neighbor, field._chunk_space[next], hero, frontier.axis)
+	lane.axis = frontier.axis
+	return lane
+
+
+func _pulse_positions(rect: Rect2, hero: Vector2, count: int, roller: RandomNumberGenerator, lane: LANES = null,
+		flank := Vector2.ZERO, prefer_visible := false, share := 0.0, across: LANES = null) -> Array[Vector2]:
 	var positions: Array[Vector2] = []
 	var heading := roller.randf()*TAU
 	var inset := rect.grow(-26.0)
@@ -601,6 +651,21 @@ func _pulse_positions(rect: Rect2, hero: Vector2, count: int, roller: RandomNumb
 		# Knockback against a wall can leave every forward candidate blocked.
 		# Sample other shoulders, keeping the walking line and event pads clear.
 		var fallback := prefer_visible and chance >= tries / 3.0
+		if across and not fallback and chance % 3 != 2:
+			# Forward shoulders only. A cross-chunk chase has no pathfinder,
+			# so it needs a clear straight line all the way to the player.
+			var side := -1.0 if chance % 2 else 1.0
+			p = hero + across.axis * roller.randf_range(226.0, 402.0) + across.axis.orthogonal() * side * roller.randf_range(58.0, 156.0)
+			if not across.allowed(p) or not PURSUIT_SITES.on_screen(field, p, -12.0):
+				continue
+			if p.distance_squared_to(frontier.gate) < FRONTIER.GATE_BUFFER ** 2 or not _valid_position(p,hero,positions):
+				continue
+			if not field._clip_line(p,hero,PULSE_ROUTE_RADIUS).is_equal_approx(hero):
+				continue
+			positions.append(p)
+			if positions.size() >= count:
+				break
+			continue
 		if fallback:
 			p = hero + Vector2.from_angle(heading + chance * 2.399963) * roller.randf_range(224.0, 414.0)
 			if not lane.allowed(p, true):
@@ -619,6 +684,13 @@ func _pulse_positions(rect: Rect2, hero: Vector2, count: int, roller: RandomNumb
 			# 224 px reaction gap. Revalidate the new point against the lane.
 			p = hero + hero.direction_to(p) * roller.randf_range(224.0, 266.0)
 			if not lane.allowed(p, fallback) or not PURSUIT_SITES.on_screen(field, p, -12.0):
+				continue
+		if share > 0.0:
+			# No fallback behind the player when a shoulder is obstructed.
+			var heading_dot := hero.direction_to(p).dot(frontier.axis)
+			if heading_dot < lerpf(-1.0,.35,share) or p.distance_squared_to(frontier.gate) < FRONTIER.GATE_BUFFER ** 2:
+				continue
+			if absf((p - hero).cross(frontier.axis)) < 52.0 * share:
 				continue
 		if not inset.has_point(p) or not _valid_position(p,hero,positions):
 			continue

@@ -123,8 +123,8 @@ func _field(f) -> void:
 	var enc = f.encounter
 	var hero: Vector2 = f.player.position
 	var key: Vector2i = f.chunk_at(hero)
-	# Even a stationary group reaches 30, and a kill is replaced during
-	# every stage, including the low-speed harvest and the pursuit countdown.
+	# The opening stretch keeps its full density, including a low-speed
+	# harvest phase reached while exploring fresh ground.
 	for frame in 24:
 		enc.advance(.1)
 	check(enc.owned_enemies.size() == 30 and enc._pack_load() <= 8, "30 visible do not starve authored packs")
@@ -293,6 +293,9 @@ func _perspective(f) -> void:
 			world.camera.fov = lerpf(47.0,43.0,angle)
 			world.camera.look_at(focus)
 			check(SITES.on_screen(f,hero), "hero visible")
+			# Independent fresh-road fixture for each camera. Cycling lenses
+			# during a long stay is covered by the exhausted case below.
+			enc.flow = FLOW.new()
 			enc.flow.phase = 16.0
 			enc.flow.pursuit.remaining = 25.0
 			for tick in 24:
@@ -305,6 +308,11 @@ func _perspective(f) -> void:
 				enc._cull_outside_view(f.chunk_at(hero))
 				check(not f.enemies.has(actor), "3D exit culls immediately")
 			_remove_all(enc)
+			enc.flow.advance_ground(FLOW.CLEAR_AFTER)
+			enc.flow.phase = 6.0
+			for tick in 5:
+				enc.advance(.1)
+			check(enc.owned_enemies.is_empty(), "same camera cannot refill a cleared patch")
 			var plan := SITES.new().choose(f,f.chunk_at(hero),occupied)
 			if plan.is_empty():
 				check(false, "enough ground for all camera positions in this fixture")
