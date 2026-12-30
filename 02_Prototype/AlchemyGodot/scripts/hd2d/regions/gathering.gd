@@ -10,6 +10,7 @@ const QUEST_HUD := preload("res://ui/story_ui/quest_hud.gd")
 var _source
 var story_badge: TextureRect
 var _story_index := -1
+var _badge_side := 0
 var _spark_from:=Vector2.ZERO
 var _spark_to:=Vector2.ZERO
 var _trace_phase:=0.0
@@ -143,7 +144,10 @@ func _process(_delta: float) -> void:
 			_spark_to=goal
 			_trace_phase=fposmod(field.run_time*0.72,1.0)
 			redraw=true
-	_story_index = _source.story_site_index()
+	var index: int = _source.story_site_index()
+	if index != _story_index:
+		_badge_side = 0
+	_story_index = index
 	var story_dot := Vector2.INF
 	for i in pieces.size():
 		var site: Dictionary = _source.sites[i]
@@ -180,16 +184,18 @@ func _process(_delta: float) -> void:
 		redraw = true
 	# Keep all existing labels (especially the interaction prompt) first in layout.
 	story_badge.visible = story_dot.is_finite() and _place_story_badge(story_dot)
+	if not story_badge.visible:
+		_badge_side = 0
 	if redraw:
 		queue_redraw()
 
 
 func _place_story_badge(dot: Vector2) -> bool:
-	# The generous nameplate reserve would hide a small diamond directly
-	# south of the player on short screens. Use the actual belt for the badge.
+	# Keep the nameplates fixed. Only the diamond uses measured HUD bounds
+	# instead of the generous default reserves at the top and bottom.
 	var hud = _source.field.get_node_or_null("Interface/CombatHUD")
 	if hud and hud.is_visible_in_tree():
-		_occupied.append(hud.traveler_rect().grow(4))
+		_occupied[1] = hud.traveler_rect().grow(4)
 		var footer := hud.get_node_or_null("ApothecaryHUD/Footer") as Control
 		if footer and footer.is_visible_in_tree():
 			_occupied[3] = footer.get_global_rect().grow_side(SIDE_TOP,22)
@@ -220,9 +226,55 @@ func _place_story_badge(dot: Vector2) -> bool:
 		if _safe.intersects(box):
 			box.position.x = ceilf(_safe.end.x)+2 if dot.x >= _safe.get_center().x else floorf(_safe.position.x)-box.size.x-2
 		if frame.encloses(box) and not _occupied.any(func(area: Rect2): return area.intersects(box)):
+			_badge_side = 0
 			story_badge.position = box.position
 			return true
-	return false
+	return _beside_story_site(dot, frame)
+
+
+# The name and HUD sometimes leave no vertical slot. For each nearby row
+# find the nearest free interval on either side, never over the hero or label.
+func _beside_story_site(dot: Vector2, frame: Rect2) -> bool:
+	var extent := story_badge.size
+	var origin := (dot - extent * 0.5).round()
+	var best := INF
+	var chosen := Vector2.ZERO
+	var side := 0
+	for rise in [34, 22, 46, 58, 70, 82, 94, 106, 118, 130, 10, 0]:
+		var y: float = origin.y - rise
+		if y < frame.position.y or y + extent.y > frame.end.y:
+			continue
+		for direction: int in [-1, 1]:
+			var x: float = origin.x + (direction * 36 if rise < 20 else 0)
+			var box := Rect2(Vector2(clampf(x, frame.position.x, frame.end.x - extent.x), y), extent)
+			# Each push crosses at least one blocker; recheck earlier rectangles.
+			for _step in _occupied.size() + 1:
+				var clear := true
+				for obstacle in _occupied:
+					if not box.intersects(obstacle):
+						continue
+					clear = false
+					box.position.x = ceilf(obstacle.end.x) + 1 if direction > 0 else floorf(obstacle.position.x) - extent.x - 1
+				var dx := absf(box.position.x - origin.x)
+				if dx > 92 or not frame.encloses(box):
+					break
+				if not clear:
+					continue
+				if rise < 20 and dx < 36:
+					break
+				var cost := dx + absf(rise - 34) + (48 if rise < 20 else 0)
+				if _badge_side != 0 and direction != _badge_side:
+					cost += 14
+				if cost < best:
+					chosen = box.position
+					best = cost
+					side = direction
+				break
+	if side == 0:
+		return false
+	_badge_side = side
+	story_badge.position = chosen
+	return true
 
 
 func _place(i: int, dot: Vector2, extent: Vector2) -> Vector2:

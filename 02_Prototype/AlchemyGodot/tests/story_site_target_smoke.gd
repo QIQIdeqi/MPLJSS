@@ -24,7 +24,7 @@ func run() -> void:
 	if "--migration-test" not in OS.get_cmdline_user_args():
 		quit(2)
 		return
-	for test in [herbs, spring, road, ordinary]:
+	for test in [herbs, spring, road, ordinary, clearance]:
 		check(await test.call() == true, "%s completed" % test.get_method())
 		paused = false
 		unload_current_scene()
@@ -226,4 +226,37 @@ func ordinary() -> bool:
 	approach(0)
 	check(untracked(), "material search in the wilds")
 	check(g.status.is_visible_in_tree() and "采集" in g.labels[0].text, "ordinary search and prompt remain")
+	return true
+
+# Same reachable target and stationary camera; only the HUD/label geometry
+# changes. A visibility-only assertion would miss overlap or side oscillation.
+func clearance() -> bool:
+	enter("greyford_01")
+	var moss: Vector2 = g.sites[0].position
+	world.view_angle = 1
+	for spec in [[960,540,180,215], [960,540,180,220], [1280,720,360,190], [1280,720,360,220]]:
+		root.content_scale_size = Vector2i(spec[0],spec[1])
+		var start: Vector2 = moss - Vector2.RIGHT.rotated(deg_to_rad(spec[3])) * spec[2]
+		check(field.lab_can_walk(start,20) and field._gate_walk_clear(start,moss), "reachable %s" % str(spec))
+		field.player.position = start
+		tick()
+		tick()
+		var dot: Vector2 = world.screen_at(moss,0.26)
+		var rect := badge.get_rect()
+		var stable := true
+		for j in 8:
+			tick()
+			stable = stable and badge.is_visible_in_tree() and rect == badge.get_rect()
+			for area in g.landmarks._occupied:
+				if rect.intersects(area):
+					stable = false
+		check(stable and rect.size == Vector2(34,34) and g.layer.get_global_rect().encloses(rect)
+			and absf(rect.get_center().x - dot.x) <= 94 and rect.end.y < dot.y, "clear above site for eight frames %s" % str(spec))
+		var approaching := true
+		for distance in range(spec[2],109,-5):
+			field.player.position = moss - Vector2.RIGHT.rotated(deg_to_rad(spec[3])) * distance
+			tick()
+			if not badge.is_visible_in_tree():
+				approaching = false
+		check(approaching, "no blank during approach %s" % str(spec))
 	return true
