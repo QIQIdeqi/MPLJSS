@@ -2,7 +2,7 @@ extends RefCounted
 ## Quick Alchemy point and charge presentation; independent of events and the Boss gate.
 
 const QUICK := preload("res://scripts/run/quick_alchemy.gd")
-const LIGHT := preload("res://ui/combat/apothecary_light.gd")
+const MARKER := preload("res://ui/combat/quick_alchemy_marker.gd")
 const QUICK_ART := [
 	preload("res://game/art/ui/quick_alchemy/miss.png"),
 	preload("res://game/art/ui/quick_alchemy/small.png"),
@@ -24,6 +24,7 @@ var field: Node2D
 var points: Dictionary = {}
 var ink: Node2D
 var quick_ink: Node2D
+var marker := MARKER.new()
 var _quick_card := StyleBoxFlat.new()
 var result_hide_at_ms := 0
 var campaign_stream := false
@@ -72,6 +73,7 @@ func sync() -> void:
 			reset_charge("unloaded")
 			unloaded_frame = Engine.get_physics_frames()
 		points.clear()
+		marker.clear()
 	ink.queue_redraw()
 	quick_ink.queue_redraw()
 
@@ -182,40 +184,70 @@ func draw_marks() -> void:
 			64, Color("#fff1ba"), 4.0, true)
 
 func draw_quick_point() -> void:
+	marker.clear()
 	if not points.has(QUICK_POINT) or field.ended:
 		return
 	var point: Vector2 = points[QUICK_POINT]
-	var at: Vector2 = field.hd_view.screen_at(point) if is_instance_valid(field.hd_view) else ink.get_global_transform_with_canvas() * point
 	var quick: QUICK = field.quick_alchemy
 	var ready_to_show := not quick.receipt.is_empty() and quick.reveal_left <= 0.0
-	var art: Texture2D = QUICK_ART[quick.receipt.grade] if ready_to_show else CAULDRON
+	# The receipt expires even when the player or camera leaves the point.
+	if ready_to_show and result_hide_at_ms == 0:
+		result_hide_at_ms = Time.get_ticks_msec() + RESULT_DISPLAY_MS
+		quick_ink.get_tree().process_frame.connect(update_result_visibility)
+		quick_ink.tree_exiting.connect(stop_result_clock, CONNECT_ONE_SHOT)
+
+	var world = field.hd_view.world_view if is_instance_valid(field.hd_view) else null
+	var transform := ink.get_global_transform_with_canvas()
+	var at: Vector2 = world.screen_at(point) if world else transform * point
+	var hero: Vector2 = world.screen_at(field.player.position) if world else transform * field.player.position
 	var target := Rect2(at + Vector2(-36, -74), Vector2(72, 72))
+	var top := at - Vector2(0, 74)
+	if world:
+		if world.camera.is_position_behind(world.surface_at(point)):
+			return
+		var kettle: MeshInstance3D = world.quick_kettle
+		if not is_instance_valid(kettle) or not kettle.mesh:
+			return
+		top = world.screen_at(point, kettle.get_aabb().size.y * kettle.scale.y + 0.17)
+		target = target.merge(Rect2(top - Vector2(44, 0), Vector2(88, 48)))
 	var nearby: bool = field.player.position.distance_squared_to(point) <= (RADIUS * 2.0) ** 2
+	if not marker.place(field.get_node("Interface/CombatHUD"), at, top, hero, nearby):
+		return
 	var idle: bool = quick.receipt.is_empty() and quick.draft.is_empty()
-	var inspect := target.has_point(quick_ink.get_local_mouse_position())
-	var deferred:=idle and (wait_for_exit or _sampling())
+	var cursor := quick_ink.get_local_mouse_position()
+	var inspect := target.has_point(cursor) or marker.icon_rect.has_point(cursor)
+	var sampling := idle and _sampling()
+	var deferred := idle and (wait_for_exit or sampling)
+	var mode := "wait"
+	var progress := 0.0
+	var result: Texture2D
 	var label := "快速炼金"
 	var details: Array[String] = []
 	if ready_to_show:
-		if result_hide_at_ms == 0:
-			result_hide_at_ms = Time.get_ticks_msec() + RESULT_DISPLAY_MS
-			quick_ink.get_tree().process_frame.connect(update_result_visibility)
-			quick_ink.tree_exiting.connect(stop_result_clock, CONNECT_ONE_SHOT)
+		mode = "result"
 		var grade: int = quick.receipt.grade
+		result = QUICK_ART[grade]
 		label = QUICK.NAMES[grade]
 		var legacy_labels := ["", "金币 +3", "金币 +8", "等级 +1"]
 		var reward_label: String = quick.receipt.get("label", legacy_labels[grade])
 		if not reward_label.is_empty():
 			label += " · " + reward_label
 	elif not quick.receipt.is_empty():
+		mode = "reveal"
+		progress = 1.0 - quick.reveal_left / QUICK.REVEAL_SECONDS
 		label = "揭晓中…"
 	elif not quick.draft.is_empty():
 		label = "抽签已锁定 · 等待保存"
 	elif deferred:
-		details.append("先离开再走近" if wait_for_exit and not _sampling() else "先完成眼前的调查")
+		details.append("先离开再走近" if wait_for_exit and not sampling else "先完成眼前的调查")
 	else:
 		var total := quick.material_count()
 		var missing := QUICK.MIN_MATERIALS - total
+		if charging:
+			mode = "charging"
+			progress = progress_s / CHARGE_SECONDS
+		else:
+			mode = "short" if missing > 0 else "ready"
 		if missing > 0:
 			details.append("还缺 %d 份本局素材" % missing)
 		if nearby or inspect:
@@ -229,40 +261,22 @@ func draw_quick_point() -> void:
 			for grade in weights.size():
 				odds.append("%s %s%%" % [QUICK.NAMES[grade], str(weights[grade] / 100.0)])
 			details.append("下一抽  " + " · ".join(odds))
-	var screen := quick_ink.get_viewport_rect().grow(-6.0)
-	if not screen.has_point(at):
-		return
-	var hud := field.get_node("Interface/CombatHUD")
-	var map_frame: Control = hud.get_node("Right/MapFrame")
-	var legend: Control = hud.get_node("Right/ControlsLegend/ControlsFrame")
-	var reserved := map_frame.get_global_rect().grow(5.0)
-	if legend.is_visible_in_tree():
-		reserved = reserved.merge(legend.get_global_rect().grow(5.0))
-	var top: Rect2 = hud.traveler_rect().grow(5.0)
-	# Distant points become visible as the camera moves them out from behind the HUD.
-	if (reserved.has_point(at) or top.has_point(at)) and not nearby:
-		return
-	quick_ink.draw_texture_rect(art, target, false)
+	if not world:
+		quick_ink.draw_texture_rect(result if result else CAULDRON, target, false)
+	marker.draw(quick_ink, mode, progress, result)
 	if idle and not inspect and (not nearby or deferred):
 		return
-	if inspect and idle:
-		LIGHT.diamond(quick_ink, target.get_center() - Vector2(0,28), 6.0, Color("#ffdc84"))
 	var font := ThemeDB.fallback_font
 	details.push_front(label)
 	var width := 180.0
 	for line in details:
 		width = maxf(width, ceilf(font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x) + 24.0)
-	width = minf(width, screen.size.x)
-	var block := Rect2(at - Vector2(width * 0.5, 1), Vector2(width, details.size() * 21 + 14))
-	var hero:Vector2=field.hd_view.screen_at(field.player.position) if is_instance_valid(field.hd_view) else ink.get_global_transform_with_canvas()*field.player.position
-	if block.intersects(Rect2(hero-Vector2(78,122),Vector2(156,178))):
-		block.position.y=hero.y-128.0-block.size.y
-		if block.position.y<screen.position.y: block.position.y=hero.y+64.0
-	block.position = block.position.clamp(screen.position, screen.end - block.size)
-	if block.intersects(reserved):
-		block.position.x = maxf(screen.position.x, reserved.position.x - width - 4)
-	if block.intersects(top):
-		block.position.y = top.end.y + 4.0
+	width = minf(width, quick_ink.get_viewport_rect().size.x - 16.0)
+	var ground := Rect2(at, Vector2.ZERO)
+	for direction: Vector2 in [Vector2.DOWN, Vector2.UP, Vector2.RIGHT, Vector2.LEFT]:
+		var edge := point + direction * RADIUS
+		ground = ground.expand(world.screen_at(edge) if world else transform * edge)
+	var block := marker.place_card(Vector2(width, details.size() * 21 + 14), at, hero, ground)
 	quick_ink.draw_style_box(_quick_card, block)
 	for line in details.size():
 		var baseline := block.position + Vector2(0, 23 + 21 * line)
@@ -272,6 +286,7 @@ func draw_quick_point() -> void:
 func update_result_visibility() -> void:
 	if Time.get_ticks_msec() >= result_hide_at_ms:
 		points.erase(QUICK_POINT)
+		marker.clear()
 		quick_ink.hide()
 		stop_result_clock()
 

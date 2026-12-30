@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1050" height="560" viewBox="0 0 1050 560">
+ <title>蜜铜月环锅  A · 格雷弗德外围快速炼金</title>
+ <rect width="1050" height="560" fill="#1c1d28"/>
+ <g stroke="#6e6976" stroke-dasharray="4 7"><path d="M38 461H1012M296 28V493M800 28V493"/></g>
+ <g transform="translate(296 461)">
+ <path fill="#594748" stroke="#2c2532" stroke-width="5" d="M-196 0V-45L-169 -74H169L196 -45V0Z"/>
+ <path fill="#a48971" d="M-185 -9V-42L-164 -63H-114L-126 -10M-119 -10L-104 -65H-43V-10M119 -10L104 -65H43V-10M185 -9V-42L164 -63H114L126 -10M-35 -10V-68H35V-10Z"/>
+ <rect x="-158" y="-135" width="316" height="65" rx="16" fill="#9b332a"/>
+ <path fill="#ff9835" d="M-150 -77L-123 -114 -72 -85 -41 -126 0 -100 34 -148 61 -93 101 -121 144 -75Z"/>
+ <path d="M-140 -352Q-225 -276 -183 -180Q-156 -105 -78 -102H78Q156 -105 183 -180Q225 -276 140 -352Z" fill="#50405c" stroke="#2d263e" stroke-width="13"/>
+ <path d="M-181 -195Q0 -174 181 -195" stroke="#c17943" fill="none" stroke-width="17"/>
+ <g id="ear" fill="none" stroke-linejoin="round"><path d="M161 -335L214 -347 243 -325 243 -278 200 -229 179 -236" stroke="#8e4b35" stroke-width="40"/><path d="M161 -338L214 -350 243 -328 243 -281 200 -232 179 -239" stroke="#edaa50" stroke-width="24"/></g><use href="#ear" transform="scale(-1 1)"/>
+ <rect x="-184" y="-406" width="368" height="68" rx="22" fill="#98543d"/>
+ <rect x="-187" y="-405" width="374" height="42" rx="18" fill="#efac52"/>
+ <path d="M-166 -399H166" stroke="#ffe495" stroke-width="10"/>
+ <path d="M27 -294A59 59 0 1 0 48 -214A47 47 0 0 1 27 -294" fill="#ffc059"/>
+ <path d="M26 -284L47 -251 26 -231 5 -251Z" fill="#63edde"/>
+ </g>
+ <g transform="translate(802 251)"><circle r="195" fill="#4a3b55"/><circle r="182" fill="#eba44a"/><circle r="153" fill="#7d432f"/><circle r="139" fill="#167e81"/><circle r="121" fill="#29cabe"/>
+ <path d="M-85 30Q-99 -37 -49 -64M46 76Q94 54 93 20" stroke="#a4ffec" stroke-width="19" fill="none"/><circle cx="45" cy="-51" r="21" fill="#88efdc"/><circle cx="12" cy="-20" r="11" fill="#caffed"/></g>
+ <g font-family="monospace" fill="#f5dcad" text-anchor="middle" font-size="17"><text x="296" y="521">+Z FRONT   |   1.04 x 0.82 m   |   Y-UP</text><text x="802" y="521">+Y PLAN   |   0.80 m DEPTH</text></g></svg>

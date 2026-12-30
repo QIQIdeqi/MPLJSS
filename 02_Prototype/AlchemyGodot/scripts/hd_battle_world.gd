@@ -73,6 +73,7 @@ var _idle_bursts: Array[Dictionary] = []
 var _short_bursts: Array[Dictionary] = []
 var damage_numbers: Array[Label3D] = []
 var _popup_pool: FLOAT_TEXT
+var quick_kettle: MeshInstance3D
 var _region_site: Node3D
 var _region_site_projection := WORLD_PROJECTION.new()
 var _region_site_id: StringName
@@ -604,7 +605,8 @@ func update_view(delta: float) -> void:
 	sun.light_energy = maxf(0.19, sun.light_energy)
 	battle_accents.begin_view(camera.global_basis, delta if advancing else 0.0)
 	update_actor_cards()
-	if is_instance_valid(_region_site):
+	_sync_quick_kettle()
+	if is_instance_valid(_region_site) or quick_kettle:
 		# Cast from the camera's rendered transform, including view shake.
 		# The shared occlusion path tests depth and actual occupied voxels;
 		# merely standing near an event is not a fade trigger.
@@ -709,6 +711,36 @@ func update_actor_cards() -> void:
 			_recycle_loot_card(card)
 		else:
 			card.queue_free()
+
+
+## The field runtime owns placement, residency and the entire result display interval.
+## Keep the child transform local so the existing voxel occluder can test the group.
+func _sync_quick_kettle() -> void:
+	var runtime = field.field_events
+	var point: Vector2 = Vector2.INF
+	if runtime and not field.ended:
+		point = runtime.points.get(runtime.QUICK_POINT, Vector2.INF)
+	if not point.is_finite():
+		if quick_kettle:
+			var scope := quick_kettle.get_parent_node_3d()
+			_region_site_projection.remove_scope(scope)
+			scope.hide()
+			scope.queue_free()
+			quick_kettle = null
+		return
+	if not quick_kettle:
+		var group := Node3D.new()
+		group.name = "QuickAlchemyOccluder"
+		add_child(group)
+		quick_kettle = VOXEL_PROP.create("quick_alchemy/moon")
+		quick_kettle.name = "QuickAlchemyKettle"
+		quick_kettle.scale = Vector3.ONE * 0.76
+		group.add_child(quick_kettle)
+		_region_site_projection.register_mesh_group(group, VOXEL_PROP.FADE)
+		# The result timer also expires during a pause, when update_view is asleep.
+		if not runtime.quick_ink.visibility_changed.is_connected(_sync_quick_kettle):
+			runtime.quick_ink.visibility_changed.connect(_sync_quick_kettle)
+	quick_kettle.get_parent_node_3d().position = surface_at(point) - Vector3.UP * 0.018
 
 
 ## One actual terrain-height mesh shared by the offer and encounter (including defense).
