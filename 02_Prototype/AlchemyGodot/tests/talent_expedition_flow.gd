@@ -125,13 +125,7 @@ func run() -> void:
 		foe.expedition_elite = true
 		field.damage_enemy(foe, 99999.0)
 	check(field.talent_run.elite_drops == 2 and field.material_drops.filter(func(drop): return ":elite:" in str(drop.get("quality_source",""))).size() == 2, "only two additional physical elite drops")
-	var gate := {}
-	for x in range(7, 16):
-		var key := Vector2i(x, 0)
-		field._load_chunk(key)
-		if field.boss_gates.has(key):
-			gate = field.boss_gates[key]
-			break
+	var gate := preload("res://tests/wilds_hunt_fixture.gd").east(field)
 	if gate.is_empty():
 		check(false, "actual Wilds boss gate exists")
 		finish_test()

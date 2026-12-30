@@ -181,7 +181,7 @@ func _wilds() -> void:
 	_toggle()
 	_check(not ui.atlas and not field.world_controls_blocked(), "bound map key restores controls")
 	var hunt := Vector2i(-5, -5)
-	field._load_chunk(hunt)
+	preload("res://tests/wilds_hunt_fixture.gd").visit(field, hunt)
 	_check(field.boss_gates.has(hunt), "seeded chamber")
 	if field.boss_gates.has(hunt):
 		var gate: Dictionary = field.boss_gates[hunt]

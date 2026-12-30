@@ -239,6 +239,7 @@ func _wilds() -> void:
 		push_error("Missing a terrain sample: " + str(seen))
 	var hunting := Vector2i(-5, -5)
 	_visit(hunting)
+	preload("res://tests/wilds_hunt_fixture.gd").visit(field, hunting)
 	if field.boss_gates.has(hunting):
 		var gate: Dictionary = field.boss_gates[hunting]
 		await _shot("wilds-hunt-arch", gate.position + Vector2(0, 82), WORLD.ViewAngle.MID)

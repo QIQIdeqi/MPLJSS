@@ -110,7 +110,7 @@ func run() -> void:
 		"reversing unloads the outdoor collider and art even when backend data remain eligible")
 	field.player.position = start
 	# A legal distant gate drives the real same-scene enter/retreat path.
-	var gate := _distant_gate(field)
+	var gate := preload("res://tests/wilds_hunt_fixture.gd").east(field)
 	if not gate.is_empty():
 		var gate_pos: Vector2 = gate.position
 		var home_key: Vector2i = gate.key
@@ -135,15 +135,6 @@ func run() -> void:
 	_verify_elevation(host)
 	print("WILDS STREAM + ROUTE %d/%d" % [checks-failures,checks])
 	quit(int(failures > 0))
-
-
-func _distant_gate(field: Node2D) -> Dictionary:
-	for x in range(7, 12):
-		var key := Vector2i(x,0)
-		field._load_chunk(key)
-		if field.boss_gates.has(key):
-			return field.boss_gates[key]
-	return {}
 
 
 func _passable_east_seam(chunk: Dictionary) -> Vector2:

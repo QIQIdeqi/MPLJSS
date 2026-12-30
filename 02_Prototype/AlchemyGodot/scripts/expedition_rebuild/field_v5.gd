@@ -1,5 +1,5 @@
 extends "res://scripts/expedition_lab/field_lab.gd"
-## The launch entry is deliberately absent from the production level catalog.
+## Free expeditions own their hunt. Campaign regions override gate progression.
 ## Legacy Field's is_infinite_field() remains false; this independent entry
 ## owns its own deterministic scenery, world events and physical boundaries.
 const WILDS_CURVE := preload("res://scripts/expedition_rebuild/pressure_v5.gd")
@@ -33,7 +33,7 @@ const SEAM_HYSTERESIS := 112.0
 const VIEW_APPROACH := 132.0
 const VIEW_DETAIL_DEPTH := 26.0 # Same detail range as the outdoor landscape.
 const MAX_PREPARE_JOBS := 4
-const FIRST_HUNT_DISTANCE := 15500.0
+const WILDS_HUNT := preload("res://scripts/expedition_rebuild/wilds_hunt_v5.gd")
 const HUNT_MATERIALS := ["earth_core","wind_crystal","magic_shard"]
 const HUNT_LABELS := ["古根庭","裂谷坛","遗石院"]
 const WORLD_BOUNDS := Rect2(-2500000,-2500000,5000000,5000000)
@@ -114,7 +114,7 @@ class RouteJob extends RefCounted:
 		result = ChunkJob.make_routes(space)
 
 
-var _central_safe := Vector2.ZERO
+var _hunt: WILDS_HUNT
 var _chamber := {}
 var _first_gate_at := -1.0
 var _return_gate: Dictionary = {}
@@ -150,6 +150,9 @@ func _ready() -> void:
 			encounter.flow.restore(outdoor.get("waves", {}))
 	# Restore the departure before travelling to a checkpoint's distant chunk,
 	# so it uses the same gate rules as a fresh chunk.
+	if campaign_region() == &"" and not is_guided_departure():
+		_hunt = WILDS_HUNT.new()
+		_restore_hunt(outdoor.get("waves", {}))
 	_restore_quality_location()
 	if route_flow_enabled:
 		route_hints.setup(self, outdoor.get("hints", {}))
@@ -163,6 +166,8 @@ func is_guided_departure() -> bool:
 
 func capture_run() -> Dictionary:
 	var state := super.capture_run()
+	if _hunt:
+		state.wilds_hunt = _hunt.snapshot()
 	if route_flow_enabled and encounter != null:
 		state.outdoor_flow = {"version":ROUTE_VERSION, "route_sites":route_sites_enabled,
 			"waves":encounter.flow.snapshot(), "hints":route_hints.snapshot()}
@@ -218,7 +223,6 @@ func generate_field(_boss_stage: bool, seed_value: int) -> bool:
 	if origin.is_empty():
 		return false
 	spawn_position = _starter_lookout(origin)
-	_central_safe = spawn_position
 	player.position = spawn_position
 	layout = {"seed":terrain_seed,"id":"greyford_wilds","variant":"无缝地形验证","bounds":WORLD_BOUNDS,
 		"start":spawn_position,"areas":[],"gates":[],"paths":[],"elites":[],"roads":[]}
@@ -791,31 +795,61 @@ func build_authored_scenery(host: Node3D, unit: float) -> void:
 		_chunk_art[from] = V5_ART.build_chunk(host, chunks[from], unit)
 
 
-func _pick_gate(key: Vector2i, chunk: Dictionary) -> Dictionary:
-	# An exploration distance budget, not a stopwatch or world event tally.
-	# Launch apron is deliberately exempt; each eligible chunk has one site.
-	if key == Vector2i.ZERO or is_guided_departure() or _chunk_bounds(key).get_center().distance_to(_central_safe) < FIRST_HUNT_DISTANCE - WORLD_SPAN:
-		return {}
-	var p: Variant = chunk.get("boss_candidates",[])
-	var valid: Array[Vector2] = []
-	for at: Vector2 in p:
-		if at.distance_to(_central_safe)<FIRST_HUNT_DISTANCE or not lab_can_walk(at,55.0):
-			continue
-		var occupied := false
-		for site: Dictionary in chunk.get("sites",[]):
-			if not site.get("major",false) and at.distance_to(site.position)<float(site.get("radius",140.0))+110.0:
-				occupied = true
+func _restore_hunt(waves: Dictionary) -> void:
+	var data: Dictionary = incoming_run.get("wilds_hunt", {})
+	var at := Vector2.INF
+	if not data.is_empty():
+		at = _hunt.restore(data)
+	elif incoming_run.has("resume_position"):
+		# V0.2.26 never serialized seen_bosses. Prefer the actual arena,
+		# then the surface checkpoint, then the latest visited old site.
+		for key: Vector2i in waves.get("arrivals", []):
+			_hunt.entries[key] = 0
+		var resume: Vector2i = incoming_run.get("resume_gate", chunk_at(incoming_run.resume_position))
+		_hunt.entries.erase(resume)
+		_hunt.entries[resume] = 0
+		var visited := _hunt.entries.keys()
+		visited.reverse()
+		for key: Vector2i in visited:
+			if _chunk_bounds(key).get_center().distance_to(spawn_position) < WILDS_HUNT.LEGACY_DISTANCE - WORLD_SPAN:
+				continue
+			var chunk := V5_CHUNK.generate(terrain_seed, key, false, campaign_region(), route_sites_enabled)
+			if not chunk.is_empty():
+				at = WILDS_HUNT.legacy_position(chunk, spawn_position)
+			if at.is_finite():
 				break
-		if not occupied:
-			valid.append(at)
-	if valid.is_empty():
-		return {}
-	var pick := posmod(hash([terrain_seed,key,"boss_anchor"]),valid.size())
+	if at.is_finite() and WORLD_BOUNDS.has_point(at) and chunk_at(at) != Vector2i.ZERO:
+		_hunt.gate = _hunt_gate(chunk_at(at), at)
+		seen_bosses[_hunt.gate.id] = _hunt.gate.duplicate()
+
+
+func _pick_gate(key: Vector2i, _chunk: Dictionary) -> Dictionary:
+	# Mount only previously discovered doors. Camera and worker preloads
+	# never read player level, touch the visit ledger or consume a roll.
+	return _hunt.gate if _hunt and _hunt.gate.get("key") == key else {}
+
+
+func _enter_wilds_chunk() -> void:
+	if not _hunt or not _hunt.gate.is_empty() or is_guided_departure():
+		return
+	var key := chunk_at(player.position)
+	if key == Vector2i.ZERO or _hunt.entries.has(key) or not chunks.has(key):
+		return
+	var at := _hunt.enter(chunks[key], _chunk_space[key], _chunk_nav.get(key, {}), player.position, level)
+	if at.is_finite():
+		_hunt.gate = _hunt_gate(key, at)
+		boss_gates[key] = _hunt.gate
+		chunks[key].boss_gate = _hunt.gate
+		_refresh_location()
+	_queue_quality_checkpoint()
+
+
+func _hunt_gate(key: Vector2i, at: Vector2) -> Dictionary:
 	var identity := posmod(hash([terrain_seed,key,"boss_type"]),HUNT_LABELS.size())
 	var material: String = HUNT_MATERIALS[identity]
 	var reward_label := "随机素材" if DROP_TABLE.TEST_ALL_MATERIALS else MATERIALS.name_of(material)
 	return {"id":"wilds_gate_%d_%d" % [key.x,key.y],"kind":"boss","key":key,
-		"position":valid[pick], "label":"%s · %s" % [HUNT_LABELS[identity],reward_label],
+		"position":at, "label":"%s · %s" % [HUNT_LABELS[identity],reward_label],
 		"style":0,"identity":identity,"material":material}
 
 func world_event_screen_edge_distance() -> float:
@@ -888,6 +922,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				_load_chunk(active_now)
 			_stream_frame = Engine.get_process_frames()
+		_enter_wilds_chunk()
 		encounter.sync_active_chunk(active_now)
 		if not _stream_requested:
 			var at: Vector2 = player.position

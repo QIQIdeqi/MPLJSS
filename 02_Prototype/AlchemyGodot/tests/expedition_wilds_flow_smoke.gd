@@ -64,17 +64,12 @@ func run() -> void:
 		gate = result.gate
 	else:
 		# Fast integration test: only the first seam was physically walked.
-		for x in range(6,12):
-			var k := Vector2i(x,0)
-			field._load_chunk(k)
-			if field.boss_gates.has(k):
-				gate=field.boss_gates[k]
-				break
+		gate = preload("res://tests/wilds_hunt_fixture.gd").east(field, Vector2i(6, 0))
 		if not gate.is_empty():
 			var point_of_entry: Vector2 = gate.position+Vector2(40,0)
 			field.player.position=point_of_entry
 			await frames(8)
-	check(not gate.is_empty() and gate.position.distance_to(original)>=field.FIRST_HUNT_DISTANCE,"one physical gate in distant territory")
+	check(not gate.is_empty() and field.level >= 10 and field.seen_bosses.size() == 1,"one physical gate after qualifying by level")
 	if gate.is_empty():
 		quit(1)
 		return
@@ -168,6 +163,10 @@ func follow_east_to_door() -> Dictionary:
 			var limit:float=field.run_time-started
 			print("DIRECT FIELD WALK ",snappedf(limit,0.1),"s, ordinary kills ",field.kills,", loaded ",max_loaded)
 			return {"gate":gate,"crossed":crossed,"max_loaded":max_loaded}
+		# This continuous walk exercises streaming. Supply the level fixture
+		# only after four crossings, before stepping onto fresh ground.
+		if x == 4:
+			field.level = 21
 		if not await go(edge+Vector2(60,0)):
 			break
 		await frames(3)
@@ -202,7 +201,12 @@ func follow(path:PackedVector2Array) -> bool:
 func go(goal: Vector2) -> bool:
 	for i in 350:
 		if field.skill_alchemy_open():
-			field.quality_rune_panel.close()
+			var panel = field.quality_rune_panel
+			if panel.mode == "reward":
+				if preload("res://tests/support/rune_draft_fixture.gd").equip(panel):
+					panel._process(1.3)
+			else:
+				panel.close()
 		field.hp=76.0
 		release()
 		var d:Vector2=goal-field.player.position

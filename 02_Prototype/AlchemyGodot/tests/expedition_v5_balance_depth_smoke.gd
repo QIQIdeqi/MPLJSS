@@ -99,13 +99,10 @@ func run() -> void:
 	check(is_equal_approx(f.hp,f.max_health()), "healing uses the new cap, not the old constant")
 
 
-	var remote: Dictionary={}
-	for x in range(4,10):
-		var key:=Vector2i(x,0)
-		f._load_chunk(key)
-		if f.boss_gates.has(key):
-			remote=f.boss_gates[key]
-			break
+	f._load_chunk(Vector2i(4, 0))
+	check(f.boss_gates.is_empty() and f.seen_bosses.is_empty(), "preloading a remote chunk creates no door")
+	var remote := preload("res://tests/wilds_hunt_fixture.gd").east(f, Vector2i(4, 0))
+	f.level = 4
 	check(not remote.is_empty(), "a reachable remote chunk has a seeded gate")
 	if not remote.is_empty():
 		var chunk: Dictionary=f.chunks[remote.key]
@@ -114,7 +111,7 @@ func run() -> void:
 			"real enemies' stats change by their spawn land, not player position")
 		f.player.position=launch
 		f._refresh_location()
-		check(not f.seen_bosses.has(remote.id),"gate in unentered chunk stays unknown")
+		check(f.seen_bosses.has(remote.id) and f.wilds_guided_gate().is_empty(),"a known door persists offscreen without a local prompt")
 		var entry_point:=far_side(chunk,remote.position)
 		check(entry_point.is_finite(),"real same-chunk entrance lies beyond previous visibility")
 		if entry_point.is_finite():

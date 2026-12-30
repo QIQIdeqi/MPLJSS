@@ -60,13 +60,7 @@ func run() -> void:
 	check(stage.quality_battle.active == ["sk_soul_needle"] and disk().get_value("ability_inventory","split",0)==2,"equipped skill enters the wilds and old inventory stays intact")
 	stage._restart(7)
 	check(current_scene==stage,"no reset that evades village entry transaction")
-	var gate := {}
-	for x in range(7,13):
-		var key:=Vector2i(x,0)
-		stage._load_chunk(key)
-		if stage.boss_gates.has(key):
-			gate=stage.boss_gates[key]
-			break
+	var gate := preload("res://tests/wilds_hunt_fixture.gd").east(stage)
 	check(not gate.is_empty(),"independent boss gate available")
 	if gate.is_empty():
 		exit_test()

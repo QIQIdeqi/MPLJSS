@@ -201,16 +201,21 @@ func run() -> void:
 func run_boss() -> bool:
 	# Keep the level, legal equipped runes and remaining HP from the actual
 	# preceding run. Only use a fixture shortcut for the walk to a real door.
-	var gate: Dictionary = {}
-	for x in range(6, 12):
-		var key := Vector2i(x, 0)
-		field._load_chunk(key)
-		if field.boss_gates.has(key):
-			gate = field.boss_gates[key]
+	if field.level < 10:
+		push_error("Boss sample requires level 10. Increase --seconds or change loadout.")
+		return false
+	var gate: Dictionary = field._hunt.gate
+	for x in range(6, 26):
+		if not gate.is_empty():
 			break
+		var key := Vector2i(x, 0)
+		field.player.position = field._load_chunk(key).start
+		field._enter_wilds_chunk()
+		gate = field._hunt.gate
 	if gate.is_empty():
 		push_error("Seed has no reachable eastward door for the Boss fixture.")
 		return false
+	field._load_chunk(gate.key)
 	field.place_player_for_gate(gate.position)
 	var press := InputEventAction.new()
 	press.action = &"interact"

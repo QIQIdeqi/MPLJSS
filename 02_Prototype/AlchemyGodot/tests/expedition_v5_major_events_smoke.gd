@@ -79,6 +79,8 @@ func exercise_live_mix() -> void:
 			if not chunk.combat_sites.is_empty() and not seen[1]:
 				var mark: Vector2 = chunk.combat_sites[0].position
 				seen[1]=f.encounter.elite_states.values().any(func(e): return e.center==mark and e.elite)
+			if not seen[2]:
+				preload("res://tests/wilds_hunt_fixture.gd").visit(f, key)
 			if f.boss_gates.has(key) and not seen[2]:
 				var g: Dictionary = f.boss_gates[key]
 				f.player.position=g.position

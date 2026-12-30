@@ -85,13 +85,7 @@ func run() -> void:
 	stage=current_scene
 	check(stage.boss_gate_hud.get_script().resource_path.ends_with("ai_alchemy/combat/gate.gd"),"isolated gate")
 	var snapshot: Dictionary = stage.profile_store.snapshot()
-	var gate := {}
-	for x in range(7,14):
-		var grid := Vector2i(x,0)
-		stage._load_chunk(grid)
-		if stage.boss_gates.has(grid):
-			gate=stage.boss_gates[grid]
-			break
+	var gate := preload("res://tests/wilds_hunt_fixture.gd").east(stage)
 	if not check(not gate.is_empty(),"generated gate"):
 		await finish()
 		return

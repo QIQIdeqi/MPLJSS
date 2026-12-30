@@ -288,13 +288,11 @@ func _check_wilds(town, path: String, retained: Dictionary) -> void:
 	wilds.set_physics_process(false)
 	check(wilds.quality_battle.planned.is_empty() and wilds.alchemy_system.skills.runtimes.is_empty() and wilds.profile_store.quality_skill_stock() == retained,
 		"空编成可出战，仓库留样不会自动装入下局")
-	var gate := {}
-	for x in range(3, 10):
-		var key := Vector2i(x, 2)
-		wilds._load_chunk(key)
-		if wilds.boss_gates.has(key):
-			gate = wilds.boss_gates[key]
-			break
+	# Preserve the single non-level reward under test. The gate fixture
+	# temporarily raises the entry rank, without granting twenty drafts.
+	var previous_level: int = wilds.level
+	var gate := preload("res://tests/wilds_hunt_fixture.gd").east(wilds, Vector2i(3, 2))
+	wilds.level = previous_level
 	if gate.is_empty():
 		check(false, "无垠边野找到首领门")
 		return
