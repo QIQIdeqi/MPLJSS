@@ -100,6 +100,8 @@ func _case(mastered: bool, failed_event: bool) -> void:
 		_check(is_equal_approx(runtime.fountain.age, 0.3), "Only world-event ticks drive the visual phase")
 		runtime.tick(4.0)
 		_check(not runtime.fountain._active and runtime.fountain.flecks.is_empty(), "Completed cosmetic particles are released")
+		if mastered:
+			_check_replay(runtime.fountain, center)
 	root.remove_child(field)
 	field.queue_free()
 	await process_frame
@@ -109,3 +111,30 @@ func _check(ok: bool, label: String) -> void:
 	if not ok:
 		failures += 1
 		push_error(label)
+
+func _check_replay(fx: Node2D, origin: Vector2) -> void:
+	var ids: Array[String] = ["dew", "fire_powder", "ember_core", "dew", "fire_powder", "ember_core"]
+	var six := FOUNTAIN.plan_rewards(origin, ids, 991)
+	var four := FOUNTAIN.plan_rewards(origin, ids.slice(0, 4), 991)
+	var rng_before: int = fx.field.rng.state
+	var count_before: int = fx.field.material_drops.size()
+	fx.play(origin, four, 991)
+	_check(fx._waves == FOUNTAIN.EMISSIONS and fx.units == four, "Four real launches retain their exact beats")
+	fx.advance(0.15)
+	fx.play(origin, six, 991)
+	_check(fx.age == 0.0 and fx.units == six and fx.flecks.size() == 58, "A six-item shower replaces the previous one")
+	var particles: Array = fx.flecks.duplicate(true)
+	for i in 20:
+		fx.advance(0.09)
+		fx.play(origin, six, 991)
+	_check(fx.flecks == particles and fx.field.rng.state == rng_before, "Identical echoes, no accumulated emitters or RNG drift")
+	var stress := FOUNTAIN.plan_rewards(origin, ids + ids, 991)
+	fx.play(origin, stress, 991)
+	_check(fx.flecks.size() == 58 and fx.units == stress, "Only world-event decoration is capped")
+	fx.play(origin, stress, 991, true)
+	_check(fx.flecks.size() == 56 + 12 * 5 and fx.units == stress, "Ceremonial particles keep their separate budget")
+	var empty: Array[Dictionary] = []
+	fx.play(origin, empty, 991)
+	_check(not fx._active and not fx.visible and not fx.is_processing() and fx.flecks.is_empty() and fx.units.is_empty(),
+		"An empty payout cancels the last presentation without a flash")
+	_check(fx.field.material_drops.size() == count_before, "Cosmetic replays never spawn drops")
