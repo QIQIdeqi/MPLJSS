@@ -1,6 +1,6 @@
 """Capture the playable scenes and build an offline HD-2D gallery.
 
-Use the matching Godot 4.7.2 editor console binary, including for a Windows PCK.
+Use the matching official Godot editor console binary, including for a Windows PCK.
 Run serially in a fresh review directory. All profiles and logs stay there.
 """
 import argparse
@@ -10,9 +10,9 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 
 from review import GAME, build
+from verify_pack import editor_release, verify_package
 
 
 def drivers(folder):
@@ -45,7 +45,7 @@ def capture(exe, folder, pack, offscreen=False):
     if pack:
         args += ["--main-pack", str(pack)]
         info["pck_sha256"] = hashlib.sha256(pack.read_bytes()).hexdigest()
-        subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("verify_pack.py")), str(pack)], check=True)
+        verify_package(pack, engine=editor_release(exe))
     else:
         args += ["--path", str(GAME)]
     args += ["--fixed-fps", "60", "--disable-vsync", "--audio-driver", "Dummy",
@@ -75,7 +75,7 @@ def capture(exe, folder, pack, offscreen=False):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("godot", type=Path, help="Path to the Godot 4.7.2 editor console executable")
+    cli.add_argument("godot", type=Path, help="Path to the matching official Godot editor console executable")
     cli.add_argument("output", type=Path, help="New directory outside the game")
     cli.add_argument("--pack", type=Path, help="Use an exported Windows Desktop PCK")
     cli.add_argument("--offscreen", action="store_true", help="Move the rendered window away from the primary desktop")

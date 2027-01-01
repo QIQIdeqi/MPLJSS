@@ -1,20 +1,53 @@
-"""Validate a local Godot 4.7.2 unencrypted Windows PCK against the HD-2D tree.
+"""Validate a local pinned Godot unencrypted Windows PCK against the HD-2D tree.
 
 Run with Python 3.10+ and the .pck path. Does not write files or require Godot.
 """
 import argparse
 import hashlib
 import struct
+import subprocess
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def read_package(path, *, digests=None):
+class Release(NamedTuple):
+    pck_version: tuple[int, int, int]
+    official_commit: str
+    windows_release_sha256: str
+    linux_release_sha256: str
+
+
+DEFAULT_ENGINE = "4.8.stable"
+# Standard x86_64 release template digests from the official archive for each tag.
+RELEASES = {
+    "4.8.stable": Release(
+        (4, 8, 0), "6b1d9928d",
+        "582330ed96d4981bc408e6db5cf2c46033c5e46c43254f229a6ab1ee1711f9eb",
+        "b82e14a8372e07ac58abf333459175bbe2c156e2c66258390dcc7adb4900a535",
+    ),
+    "4.7.2.stable": Release(
+        (4, 7, 2), "ed1daf0bf",
+        "d34d36f3be1a6c49c56525ae86469b92e4f417ddf0b43cf00dd80c385c4b0562",
+        "d9f79ab89b5ae369aeed11c6052d402e8218cd503bf85b4a235f9c30c46a7c63",
+    ),
+}
+
+
+def editor_release(exe):
+    version = subprocess.check_output([str(exe), "--version"], text=True).strip()
+    for name, release in RELEASES.items():
+        if version == f"{name}.official.{release.official_commit}":
+            return name
+    raise ValueError(f"Unsupported Godot editor build: {version}")
+
+
+def read_package(path, *, digests=None, engine=DEFAULT_ENGINE):
     package = path.read_bytes()
     magic, fmt, major, minor, patch, flags, base, index = struct.unpack_from("<4s5I2Q", package)
-    if (magic, fmt, major, minor, patch, flags) != (b"GDPC", 4, 4, 7, 2, 2):
-        raise ValueError("Expected the nonembedded, unencrypted 4.7.2 package")
+    if (magic, fmt, flags) != (b"GDPC", 4, 2) or (major, minor, patch) != RELEASES[engine].pck_version:
+        raise ValueError(f"Expected a standalone, unencrypted {engine} PCK")
     count, = struct.unpack_from("<I", package, index)
     index += 4
     files = set()
@@ -36,11 +69,8 @@ def read_package(path, *, digests=None):
     return files
 
 
-def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("pck", type=Path)
-    args = cli.parse_args()
-    files = read_package(args.pck)
+def verify_package(path, *, engine=DEFAULT_ENGINE):
+    files = read_package(path, engine=engine)
     bad = [s for s in files if s.lower().startswith(("addons/", "tools/hd2d/", "tests/", "evidence/"))
            or "/editor_gm/" in s.lower() or "/gm/" in s.lower() or "artsource/" in s.lower()]
     expected = {"scenes/menu.tscn.remap", "scenes/levels/village_greyford.tscn.remap",
@@ -67,7 +97,12 @@ def main():
         for name in sorted(missing)[:12]:
             print("MISSING", name)
         raise SystemExit(1)
+    return files
 
 
 if __name__ == "__main__":
-    main()
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("pck", type=Path)
+    cli.add_argument("--engine", choices=RELEASES, default=DEFAULT_ENGINE)
+    args = cli.parse_args()
+    verify_package(args.pck, engine=args.engine)

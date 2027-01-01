@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 
 from capture import drivers
-from verify_pack import read_package
+from verify_pack import editor_release, read_package
 
 TARGET = ".godot/shader_cache/"
 SHADER = re.compile(r"[a-zA-Z0-9_]+ShaderRD/[0-9a-f]{64}/[0-9a-f]{40}\.d3d12\.cache")
@@ -74,8 +74,11 @@ def main():
     dest = args.output.resolve()
     if dest.exists() or dest.suffix.lower() != ".pck":
         raise ValueError("Use a fresh .pck destination")
+    engine = editor_release(godot)
+    if engine != "4.7.2.stable":
+        raise ValueError("D3D12 shader-cache packing requires the verified 4.7.2 editor and PCK")
     original = {}
-    read_package(base, digests=original)
+    read_package(base, digests=original, engine=engine)
     if any(key.startswith(TARGET) for key in original):
         raise ValueError("Use the original export without shader baking")
     base_sha = hashlib.sha256(base.read_bytes()).hexdigest()
@@ -102,7 +105,7 @@ def main():
         subprocess.run([str(godot), "--headless", "--main-pack", str(base), "--script", str(driver),
                         "--", "--migration-test", str(spec), str(result)], check=True, env=env, cwd=work)
         packed = {}
-        read_package(result, digests=packed)
+        read_package(result, digests=packed, engine=engine)
         if packed != original | assets:
             raise ValueError("Package does not match the original resources and shader list")
         # New output inherits the destination directory's access permissions, not the temp folder's.
