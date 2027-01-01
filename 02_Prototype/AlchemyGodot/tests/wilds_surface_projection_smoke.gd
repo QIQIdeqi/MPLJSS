@@ -65,6 +65,23 @@ func run() -> void:
 	var foe := world.actor_cards[enemy.art.get_instance_id()] as Sprite3D
 	check(foe.position.is_equal_approx(world.surface_at(enemy.position)) and not enemy.windup_snapshot().is_empty(),"enemy winds up on slope")
 	check(hero.position.is_equal_approx(foot),"actor foot follows slope")
+	var point_drop := field.spawn_material_drop(point, "dew", 1, false) as Dictionary
+	var point_id: int = point_drop.sprite.get_instance_id()
+	world.update_actor_cards()
+	var drop_card = world.actor_cards[point_id]
+	check(drop_card.sampled_at == point and is_equal_approx(drop_card.ground_y, foot.y),
+		"stationary loot caches its actual terrain sample")
+	point_drop.sprite.position = point + Vector2(33, 11)
+	world.update_actor_cards()
+	check(drop_card.sampled_at == point_drop.sprite.position and
+		is_equal_approx(drop_card.ground_y, world.surface_at(point_drop.sprite.position).y),
+		"moving loot resamples the slope")
+	drop_card.ground_y = -70.0
+	field.surface_revision += 1
+	world.update_actor_cards()
+	check(drop_card.revision == field.surface_revision and
+		is_equal_approx(drop_card.ground_y, world.surface_at(point_drop.sprite.position).y),
+		"a changed terrain revision invalidates a stale height at the same point")
 	check(world.battle_focus.is_equal_approx(foot + Vector3.UP*.39),"camera target follows actor")
 	check(world.screen_at(point).distance_to(world.camera.unproject_position(foot)) < .02,"HUD anchor matches elevated world")
 	var ground = field._chunk_art[key].get_node("ContinuousWalkMaskGround")

@@ -62,12 +62,17 @@ func _run() -> void:
 	if not _check(village != menu and village.startup_complete and village.story_quest.active_step().id == "V01", "New Game enters the real village with V01 active"):
 		_finish()
 		return
-	await create_timer(0.6).timeout
+	_key(KEY_Q)
+	_check(not village.workbench_ui.visible, "Q does not interrupt the village opening")
+	if not _check(await preload("res://tests/support/release_fixture.gd").finish_opening(self, village),
+			"the village opening returns control before the first recipe"):
+		_finish()
+		return
 	var progress := _story(village)
 	var profile = village.profile_store
 	var before: Dictionary = profile.snapshot()
 	_key(KEY_Q)
-	if not _check(village.workbench_ui.visible, "Q opens the skill forge immediately after the prologue"):
+	if not _check(village.workbench_ui.visible, "Q opens the skill forge on the first free village frame"):
 		_finish()
 		return
 	var furnace = village.workbench_ui
@@ -79,6 +84,11 @@ func _run() -> void:
 	_pick_fireball(furnace)
 	_check(furnace.get_node("%Brew").disabled and not furnace.forecast.teaching and furnace.forecast.rate == 90, "empty stock cannot brew or claim the first-clear guarantee")
 	_check(profile.snapshot() == before, "opening the forge does not change the story, stock or discoveries")
+	# The last skip is guarded against a matching Escape release.
+	for frame in 60:
+		if village.town_escape_guard <= 0.0:
+			break
+		await process_frame
 	_key(KEY_ESCAPE)
 	_check(not village.workbench_ui.visible, "Escape returns to the village")
 	_at(village, COTTAGE.DOOR - Vector2(0, 35))

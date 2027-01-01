@@ -16,6 +16,7 @@ var selected := -1
 var footer: Label
 var confirm: Button
 var busy := false
+var _reveal: Tween
 var _panel := Control.new()
 var _lifts: Array[Tween] = []
 
@@ -50,7 +51,8 @@ func _ready():
 	confirm.pressed.connect(accept)
 	select(0)
 	dim.modulate.a = 0
-	create_tween().tween_property(dim, "modulate:a", 1.0, 0.22)
+	_reveal = create_tween()
+	_reveal.tween_property(dim, "modulate:a", 1.0, 0.22)
 
 
 func _fit(dim: Control) -> void:
@@ -130,7 +132,10 @@ func select(index: int):
 
 
 func _input(event):
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and town.town_dialogue_click_guarded():
+	# A cold frame may use up the dialogue guard before this panel has
+	# appeared. Ignore a carried-over click until the existing reveal ends.
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+			and (_reveal.is_running() or town.town_dialogue_click_guarded()):
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:

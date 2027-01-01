@@ -1,7 +1,7 @@
 """Build an offline gallery from unedited HD-2D review frames.
 
 The capture directory has flow, regions/world, book, combat, gathering, crowd,
-maps, entry, talents, forge and skills. Optional --runs JSON remaps
+maps, entry, talents, forge, skills and weather. Optional --runs JSON remaps
 these folder names to local test runs. This tool never opens a save or runs the game.
 """
 import argparse
@@ -120,16 +120,29 @@ capital_05-pair 王都下城 · 碎岩堆
 capital_05-near 王都下城 · 近身采集
 greyford_wilds-pair 无垠边野 · 山野双点
 greyford_wilds-near 无垠边野 · 近身采集"""),
+    ("战斗压力", "weather", "三场首领战使用相同的五技编成和移动策略。后三项额外生成怪群、经验球和材料，用来检查遮挡与层次。截图采集与性能计时分开进行。",
+     """mill_rain 雨夜 · 庄园主
+mill_dusk 黄昏 · 庄园主
+mill_snow 雪夜 · 庄园主
+web_rain 雨夜 · 织网型首领
+web_dusk 黄昏 · 织网型首领
+web_snow 雪夜 · 织网型首领
+rain 雨夜 · 赤斑菇首领
+dusk 黄昏 · 赤斑菇首领
+snow 雪夜 · 赤斑菇首领
+crowd 密集敌群
+loot 掉落物堆积
+mixed 混合压力"""),
     ("战斗", "combat", "1 级技能、组合与符文。先读危险范围，再看粒子层次和受击反馈。可用左右方向键换帧。",
-     """01-star 星火 · 热熔带
-02-tide 潮汐 · 水流鞭
-03-crystal 晶核 · 晶簧片
-04-aether 以太 · 沸腾馏液
-05-salt 闪电瓶
-06-growth 晶簇
+     """01-star 星火 · 火球
+02-tide 潮汐 · 浪头
+03-crystal 晶核 · 滚石
+04-aether 以太 · 灵丝
+05-flask 爆裂药瓶
+06-armor 晶体甲
 07-link 魂针与符文
-08-wall 组合 · 晶墙
-09-wall-split 晶墙与分裂
+08-wall 火墙
+09-wall-arc 火墙变体 · 弦火
 10-elite 精英预警
 11-snow 雪地预警
 11-granary 庄园主召唤预警
@@ -143,18 +156,17 @@ ready 火粉与露水
 success 初次开炉
 known 已知配方
 failure 失败反馈"""),
-    ("技能", "skills", "从配方、出战编成到局内符文。最后两项展示旧版演示中的单项技能与组合技。",
+    ("技能", "skills", "检查配方、出战编成、形态筛选、局内符文与测试场。",
      """sealed 未发现配方
 codex 技能图鉴
 loadout 五槽编成
+shape-filter 星火系形态筛选
 rewards 奖励选择
 claim 领取奖励
 rune-bag 符文背包
 catalyst 催化
 range 测试场
-range-runes 测试场符文
-legacy 旧技能测试
-legacy-combo 组合技测试"""),
+range-runes 测试场符文"""),
     ("天赋", "talents", "同一张星图的 69 个节点、78 条连线。比较费用不足、路径预览、购买后点亮和滚轮放大。",
      """talents-01-overview 天赋全图
 talents-02-small 小窗口

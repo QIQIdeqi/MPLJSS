@@ -1,6 +1,7 @@
 extends SceneTree
 
 const VIEW := preload("res://scripts/hd_village_view.gd")
+const GROUP := preload("res://scripts/projected_scenery/mesh_occluder.gd")
 
 var failures := 0
 
@@ -27,8 +28,66 @@ func _run() -> void:
 		village.village_view.attach(village)
 	village.village_view.set_process(false)
 	var hd: Node3D = village.village_view.world_view
-	var house: HdVillageHouse3D = hd.get_node("GreyfordV2/FullVillage/SouthEast1/House3D")
+	if hd.scenery.full_layout.layout.has("height_bands"):
+		_check_high_gate(hd)
+	else:
+		_check_reference(hd, village)
+	_check_facing(hd, village)
+	village.queue_free()
+	await process_frame
+	await process_frame
+	print("HOUSE3D_OCCLUSION_SMOKE_DONE failures=", failures)
+	quit(0 if failures == 0 else 1)
+
+
+func _check_high_gate(hd) -> void:
+	var art = hd.scenery.voxel_village
+	for id in ["SouthEast1", "SouthEast2", "SouthEast3", "NorthHut"]:
+		var anchor := art.landmarks.get(id) as Node3D
+		if not anchor:
+			_check(false, "missing house " + id)
+			continue
+		var groups: Array = art.projection.mesh_groups.filter(func(g): return g.anchor == anchor)
+		var card := anchor.get_parent().get_node_or_null("Card") as Sprite3D
+		_check(anchor.global_position.is_equal_approx(hd.mapping.anchors[id])
+				and anchor.get_parent().has_node("Footprint") and card and not card.is_visible_in_tree(),
+				id + " has one exterior at the playable footprint")
+		var model := anchor.get_child(0) as MeshInstance3D
+		if groups.size() != 1 or not model or not model.is_visible_in_tree():
+			_check(false, id + " has one visible voxel group")
+			continue
+		var group: GROUP = groups[0]
+		var bounds := model.get_aabb()
+		var mid := bounds.get_center()
+		var eye := model.to_global(mid + Vector3.BACK * bounds.size.z * 2.0)
+		var front := model.to_global(mid + Vector3.BACK * bounds.size.z)
+		var behind := model.to_global(mid - Vector3.BACK * bounds.size.z)
+		_check(group.has_voxels() and not group.blocks(eye, [front]) and group.blocks(eye, [behind]),
+				id + " blocks the far side but not the road in front")
+		var fade = group.group_fade
+		fade.update(false, 0.0, true)
+		var original := model.material_override
+		fade.update_sightline(true, .15)
+		var shadow := model.get_node_or_null("StableShadow") as MeshInstance3D
+		if not shadow:
+			shadow = model.get_node_or_null("Silhouette") as MeshInstance3D
+		_check(shadow and shadow.is_visible_in_tree() and shadow.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				and model.material_override != original and is_equal_approx(fade.coverage, .25),
+				id + " keeps its solid shadow when the house fades")
+		for frame in 6:
+			fade.update_sightline(false, 1.0 / 60.0)
+		_check(is_equal_approx(fade.coverage, .25), id + " stays faded through a short gap")
+		for frame in 20:
+			fade.update_sightline(false, 1.0 / 60.0)
+		_check(is_equal_approx(fade.coverage, 1.0) and model.material_override == original,
+				id + " restores its weather material after continuous clearance")
+
+
+func _check_reference(hd, village) -> void:
+	var house: HdVillageHouse3D = hd.get_node_or_null("GreyfordV2/FullVillage/SouthEast1/House3D")
 	_check(house != null, "SouthEast1 native house exists")
+	if not house:
+		return
 	_check(house.get_node_or_null("Body") != null, "Body child exists")
 	_check(house.get_node_or_null("Eave") == null, "Porch awning disabled on plain rural house")
 	_check(house.get_node_or_null("EaveContactShadow") == null, "EaveContactShadow skipped when awning disabled")
@@ -89,7 +148,9 @@ func _run() -> void:
 			var base_aabb: AABB = hnode.part_boxes[1]["aabb"]
 			_check(base_aabb.size.y > 0.15 and base_aabb.size.y < 0.85, hname + " rotated stone base grounded cleanly: " + str(snappedf(base_aabb.size.y, 0.01)))
 
-	# 6. NPC facing hysteresis follows the villager on the V2 plaza.
+
+func _check_facing(hd, village) -> void:
+	# NPC facing hysteresis follows the villager on the V2 plaza.
 	var npc: Vector2 = village.town_dialogue_at(&"V02").location
 	village.player.position = npc + Vector2.LEFT * 40.0
 	hd.update_view(0.0)
@@ -98,9 +159,3 @@ func _run() -> void:
 	village.player.position = npc + Vector2.RIGHT * 40.0
 	hd.update_view(0.0)
 	_check(v_card.flip_h == false, "Villager faces right when player stands east within R")
-
-	village.queue_free()
-	await process_frame
-	await process_frame
-	print("HOUSE3D_OCCLUSION_SMOKE_DONE failures=", failures)
-	quit(0 if failures == 0 else 1)

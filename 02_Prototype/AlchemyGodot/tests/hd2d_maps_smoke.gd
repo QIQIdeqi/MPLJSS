@@ -96,6 +96,7 @@ func _campaign(id: String) -> void:
 		ui._register_active()
 		_check(hud.minimap.visible and ui._survey.has(Vector2i.ZERO), "campaign minimap displays the V5 survey " + id)
 		_check(hud.world_event_minimap_marker().is_empty(), "campaign uses only the V5 projection " + id)
+		await _settle(id)
 		var signed_key := Vector2i.LEFT
 		var next: Dictionary = field._load_chunk(signed_key)
 		_check(not ui._survey.has(signed_key), "unvisited signed chunk does not appear on campaign survey " + id)
@@ -103,7 +104,7 @@ func _campaign(id: String) -> void:
 		field.active_key = signed_key
 		ui._register_active()
 		_check(ui._survey.has(signed_key) and ui._survey[signed_key].world.has_point(field.player.position), "signed campaign survey aligns with the hero " + id)
-		await _settle(id)
+		await _settle("signed" if id == "greyford_01" else "")
 		return
 	var boss: bool = field.stage_is_boss
 	_check(hud.minimap.visible != boss, "ordinary shown, Boss hidden until return " + id)
@@ -181,7 +182,7 @@ func _wilds() -> void:
 	_toggle()
 	_check(not ui.atlas and not field.world_controls_blocked(), "bound map key restores controls")
 	var hunt := Vector2i(-5, -5)
-	preload("res://tests/wilds_hunt_fixture.gd").visit(field, hunt)
+	preload("wilds_hunt_fixture.gd").visit(field, hunt)
 	_check(field.boss_gates.has(hunt), "seeded chamber")
 	if field.boss_gates.has(hunt):
 		var gate: Dictionary = field.boss_gates[hunt]

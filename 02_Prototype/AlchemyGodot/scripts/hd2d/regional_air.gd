@@ -57,8 +57,10 @@ func update(rig: Node3D, quality: Dictionary) -> void:
 	if not leaves:
 		return
 	var sky = rig.weather
+	# Cull only after drift.gdshader has faded to zero, even when the
+	# forecast changes while snow is still melting.
 	leaves.visible = quality.decorative_density >= .5 and rig.outdoor_visibility >= .95 \
-		and sky.current == sky.Kind.CLEAR and sky.snow_cover < .22
+		and sky.cloud_cover < .32 and sky.snow_cover < .22
 	if leaves.visible:
 		leaves.global_position = sky.global_position - Vector3.UP * 4.8
 		var count := roundi(COUNT * quality.decorative_density)

@@ -510,6 +510,14 @@ func complete_dialogue(id: StringName) -> void:
 		press(&"ui_cancel")
 		check(village.town_done(id), "%s progress recorded" % id)
 
+func click_starter(confirm: Button) -> void:
+	for held in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.position = confirm.get_global_rect().get_center()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = held
+		root.push_input(click, true)
+
 func check_story() -> void:
 	village.player.position = village.GATE
 	await frames(14)
@@ -534,13 +542,13 @@ func check_story() -> void:
 	await frames(2)
 	var choice: Node = village.get_node_or_null("StarterChoice")
 	if check(choice != null and paused, "V02 hands off to first-time potion choice"):
+		# Reproduce a cold UI frame. The dialogue timer can expire before
+		# the first two frames of the starter reveal have become visible.
+		var stalled := OS.get_cmdline_user_args().has("--slow-starter")
+		if stalled:
+			OS.delay_msec(230)
 		var confirm: Button = choice.confirm
-		for held in [true, false]:
-			var click := InputEventMouseButton.new()
-			click.position = confirm.get_global_rect().get_center()
-			click.button_index = MOUSE_BUTTON_LEFT
-			click.pressed = held
-			root.push_input(click, true)
+		click_starter(confirm)
 		check(not choice.busy, "residual dialogue click cannot confirm a potion")
 		check(choice.cards.size() == 4 and choice.options == INITIAL_POTIONS, "one starter for each family")
 		press_key(KEY_1)
@@ -553,7 +561,11 @@ func check_story() -> void:
 		press_key(KEY_3)
 		check(choice.selected == 2 and "地刺" in confirm.text, "number three selects earth")
 		press_key(KEY_4)
-		press_key(KEY_ENTER)
+		if stalled:
+			await frames(20)
+			click_starter(confirm)
+		else:
+			press_key(KEY_ENTER)
 		await create_timer(0.36).timeout
 		check(not paused and village.save.get_value("trial", "starter", "") == "sk_soul_needle",
 			"explicit potion choice restores village control")

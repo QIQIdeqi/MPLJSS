@@ -36,6 +36,10 @@ func has_voxels() -> bool:
 	return not _grids.is_empty()
 
 
+func overlaps_sight(volume: AABB) -> bool:
+	return is_instance_valid(anchor) and volume.intersects(anchor.global_transform * _bounds)
+
+
 func blocks(eye: Vector3, samples: Array[Vector3]) -> bool:
 	if not is_instance_valid(anchor) or not anchor.is_visible_in_tree():
 		return false

@@ -140,6 +140,13 @@ func _check_hd_village(scenery) -> void:
 	if not check(art != null and art.landmarks.size() == 15, "all village landmarks mounted"):
 		return
 	for id in art.landmarks:
+		if id == "Well" and scenery.full_layout.layout.has("height_bands"):
+			var well := art.landmarks[id].get_node_or_null("WellHeadWindlassAndBucket") as MeshInstance3D
+			check(well and well.is_visible_in_tree() and well.mesh is ArrayMesh
+					and well.has_meta("high_gate_craft") and well.get_aabb().get_volume() > 0.0
+					and well.material_override == preload("res://scripts/hd2d/voxel.gd").material(),
+					"the custom stone well and windlass use the live village material")
+			continue
 		check(_has_volume(art.landmarks[id]), "visible village model " + id)
 	for id in ["FishingHut", "RiversideHouse", "EastHouse", "BankHouse"]:
 		var anchor = scenery.full_layout.get_node_or_null(id + "/VoxelLandmark")
@@ -149,7 +156,19 @@ func _check_hd_village(scenery) -> void:
 	check(art.unmatched.is_empty() and not cards.any(func(card):
 		return card.is_visible_in_tree() and card.texture != null and card.name != &"ContactShadow"),
 		"no duplicate cards underneath village models")
-	check(art.pine_count == 23 and art.lamp_count == 7 and art.crop_count == 65, "village vegetation and street lights mounted")
+	if scenery.full_layout.layout.has("height_bands"):
+		var trees := 0
+		var lamps := 0
+		for owner: Node3D in scenery.riverside.pieces:
+			var design: String = owner.get_meta("design")
+			if design in scenery.riverside.TRUNK_WIDTH and _has_volume(owner):
+				trees += 1
+			elif design == "common/lantern" and _has_volume(owner, design):
+				lamps += 1
+		check(trees == 83 and lamps == 12 and art.crop_count == 35,
+				"High Gate trees, lights and crops mounted (%d, %d, %d)" % [trees, lamps, art.crop_count])
+	else:
+		check(art.pine_count == 23 and art.lamp_count == 7 and art.crop_count == 65, "village vegetation and street lights mounted")
 
 
 func _check_campaign(field, world: WORLD, id: String) -> void:

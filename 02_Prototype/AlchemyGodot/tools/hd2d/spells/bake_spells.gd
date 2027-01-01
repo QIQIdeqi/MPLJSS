@@ -2,7 +2,11 @@ extends "res://tools/hd2d/alchemy/bake_workbench.gd"
 ## Reuse the workbench's alpha, pixel grid and color quantization.
 ## See 05_Art/ArtSource/HD2D/Spells/README.md for layout and source provenance.
 
-const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
+# The archived 4×3 sheets predate the live five-column potion catalogue.
+# Always preserve the source format, even when the HUD icon grid changes.
+const FAMILIES := ["star", "tide", "crystal", "aether"]
+const GRID := Vector2i(4, 3)
+const CELL := Vector2i(48, 48)
 
 
 func _initialize() -> void:
@@ -16,10 +20,10 @@ func _initialize() -> void:
 		push_error("Cannot write to " + _dst)
 		quit(1)
 		return
-	var size := SPELLS.GRID * SPELLS.CELL
-	var atlas := Image.create_empty(size.x, size.y * SPELLS.FAMILIES.size(), false, Image.FORMAT_RGBA8)
-	for school in SPELLS.FAMILIES.size():
-		var family: String = SPELLS.FAMILIES[school]
+	var size := GRID * CELL
+	var atlas := Image.create_empty(size.x, size.y * FAMILIES.size(), false, Image.FORMAT_RGBA8)
+	for school in FAMILIES.size():
+		var family: String = FAMILIES[school]
 		var source := Image.load_from_file(src.path_join(family + ".png"))
 		if not source or source.get_size() != Vector2i(1448, 1086):
 			push_error("Missing or incompatible sheet for " + family)
@@ -34,7 +38,7 @@ func _initialize() -> void:
 			_lift_midtones(source, Rect2i(xs[1], ys[1], xs[2] - xs[1], ys[2] - ys[1]), Color(0.36, 0.25, 0.11, 0))
 		elif family == "crystal":
 			_lift_midtones(source, Rect2i(xs[3], ys[1], xs[4] - xs[3], ys[2] - ys[1]), Color(0.14, 0.18, 0.25, 0))
-		var strip := _cut(source, xs, ys, SPELLS.CELL)
+		var strip := _cut(source, xs, ys, CELL)
 		atlas.blit_rect(strip, Rect2i(Vector2i.ZERO, size), Vector2i(0, school * size.y))
 	if not _errors:
 		_save(atlas, "spells")

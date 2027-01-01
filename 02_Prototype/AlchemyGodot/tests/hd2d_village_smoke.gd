@@ -80,10 +80,10 @@ func check_riverside_materials(full: Node3D) -> void:
 			eye = Vector3(-0.253, 4.116, 10.679)
 			probe_height = 0.73 * 1.04
 		art.projection.update(eye, feet, probe_height, 1.0)
-		check(rails.material_override.shader == VOX.FADE and deck.material_override == VOX.material(),
-			row.id + " obstructing handrails fade without removing the deck")
+		check(rails.material_override == VOX.material() and deck.material_override == VOX.material(),
+			row.id + " obstructing handrails and deck stay opaque")
 		art.projection.update(eye + Vector3.UP * 3, feet + Vector3.UP * 3, probe_height, 1.0)
-		check(rails.material_override == VOX.material(), row.id + " handrails recover")
+		check(rails.material_override == VOX.material(), row.id + " handrails remain opaque")
 	check_portal_fade(art)
 	print("HD2D_VILLAGE landmarks=", art.landmarks.size(), " trees=", art.pine_count,
 		" lamps=", art.lamp_count, " crops=", art.crop_count, " unresolved=", art.unmatched)
@@ -255,6 +255,34 @@ func complete_dialogue(id: StringName) -> void:
 	await super.complete_dialogue(id)
 
 func check_high_gate_materials(full:Node3D,rig:Node3D,art:SCENERY)->void:
+	var street: ShaderMaterial = full.get_node("MarketStreet").material_override
+	var coverage := street.get_shader_parameter("street_coverage") as ImageTexture
+	check(coverage != null and coverage.get_format() == Image.FORMAT_RGBA8
+		and coverage == full.get_node("WellCourt").material_override.get_shader_parameter("street_coverage"),
+		"paving, shelter and wall drifts share one RGBA coverage map")
+	var stone_ids: Array[String] = []
+	for edge: Dictionary in full.layout.masonry:
+		stone_ids.append(edge.id)
+	for wall: Dictionary in full.layout.walls:
+		stone_ids.append(wall.id + "Cap")
+	for id in stone_ids:
+		var stone_mesh := full.get_node_or_null(NodePath(id)) as MeshInstance3D
+		var mat := stone_mesh.material_override as ShaderMaterial if stone_mesh else null
+		check(mat != null and mat.shader == SCENERY.TERRAIN and mat.get_shader_parameter("surface_id") == 4
+			and mat.get_shader_parameter("snow_retention") > 0.0 and stone_mesh.material_overlay == null,
+			id + " uses weathered masonry without pavement wear or a second snow pass")
+	for piece in [art.landmarks["Well"].get_node("WellHeadWindlassAndBucket"),
+			art.landmarks["Well"].get_node("WaterDelivery"),
+			art.landmarks["Runegate"].get_node("SurveyedPortalMasonry")]:
+		var arrays: Array = piece.mesh.surface_get_arrays(0)
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var valid := not colors.is_empty() and colors.size() == uv.size()
+		for i in colors.size():
+			if not valid or colors[i].a > .34 or uv[i].x < .48:
+				valid = false
+				break
+		check(valid, str(piece.name) + " uses lit, non-emissive voxel surfaces")
 	for id in art.landmarks:
 		var owner=art.landmarks[id];var solid_volume:=false
 		for mesh:MeshInstance3D in owner.find_children("*","MeshInstance3D",true,false):
@@ -283,5 +311,72 @@ func check_high_gate_materials(full:Node3D,rig:Node3D,art:SCENERY)->void:
 		var hit:Dictionary=floor_mesh.intersect_segment(deck.to_local(Vector3(at.x,foot+.12,at.z)),deck.to_local(Vector3(at.x,foot-.12,at.z)))
 		if hit.is_empty() or absf(deck.to_global(hit.position).y-foot)>.055:close=false
 	check(close and rails!=null and deck.material_override==VOX.material(),"walkable arch and actual plank tops agree within 5.5 cm along the whole span")
+	check(rails != null and rails.material_override == VOX.material() and not art.projection.mesh_groups.any(
+		func(group): return group.anchor == deck or group.anchor == rails), "bridge deck and rails stay opaque")
+	var center: Vector2 = m.to_pixel(a.lerp(b, 0.5))
+	var feet: CircleShape2D = village.player.get_node("Feet").shape
+	for side: float in [-1.0, 1.0]:
+		var across := Vector2.UP * side * 120.0
+		var blocked := true
+		for x: float in [-82.0, 0.0, 82.0]:
+			var start := center + Vector2.RIGHT * x
+			var hit := KinematicCollision2D.new()
+			var pose: Transform2D = village.player.global_transform
+			pose.origin = start
+			blocked = blocked and village.player.test_move(pose, across, hit) and absf(hit.get_travel().length() + feet.radius - 55.0) < 1.0
+			blocked = blocked and not village._valid_dodge_destination(start, start + across)
+		check(blocked, "walking and phase dodge stop inside bridge posts on side " + str(side))
+	check(village._valid_dodge_destination(m.to_pixel(a), m.to_pixel(b)), "bridge centerline remains open for dodges")
+	check_town_obstacles()
+	check_sightline_recovery()
 	var pier:=full.get_node("FishingHut/Landing/Wharf") as MeshInstance3D
 	check(pier.is_visible_in_tree() and pier.get_aabb().size.y>.3,"river landing has a real pier volume")
+
+
+func check_town_obstacles() -> void:
+	# Approach from valid standing positions. Each ray is one ordinary dash.
+	var routes := {
+		"smithy": [5.75, -6.5, Vector2.DOWN], "mill": [-10.0, 6.5, Vector2.DOWN],
+		# Approach from below so the mill stair rail cannot mask a missing trunk.
+		"oak": [-5.43, 5.4, Vector2.UP], "pine": [3.75, 4.0, Vector2.LEFT],
+		"rail": [9.0, -4.25, Vector2.UP], "stockade": [9.0, -7.75, Vector2.UP],
+		"north river": [-11.25, -2.5, Vector2.RIGHT], "south river": [-13.25, 3.5, Vector2.RIGHT],
+		"pier": [-9.75, 4.75, Vector2.LEFT], "gate post": [-7.25, -10.0, Vector2.RIGHT],
+		"west stair edge": [-16.9, 3.45, Vector2.LEFT],
+		"west stair right rail": [-15.55, 3.45, Vector2.RIGHT],
+		"well stair left": [-4.16, -6.1, Vector2.LEFT],
+		"well stair right": [-4.16, -6.1, Vector2.RIGHT],
+		"mill stair left": [-4.38, 3.38, Vector2.LEFT],
+		"mill stair right": [-4.38, 3.38, Vector2.RIGHT],
+		"garden stair left": [9.72, 3.45, Vector2.LEFT],
+		"garden stair right": [9.72, 3.45, Vector2.RIGHT],
+	}
+	var hero = village.player
+	for label in routes:
+		var row: Array = routes[label]
+		var start: Vector2 = village.village_layout.to_pixel(Vector3(row[0], 0, row[1]))
+		var motion: Vector2 = row[2] * hero.DODGE_SPEED * hero.DODGE_DURATION
+		var pose: Transform2D = hero.global_transform
+		pose.origin = start
+		check(hero._dodge_feet_clear(start) and hero.test_move(pose, motion)
+			and not village._valid_dodge_destination(start, start + motion),
+			"walk and dash respect " + label)
+
+
+func check_sightline_recovery() -> void:
+	for fps in [30, 60, 120]:
+		var fade := preload("res://scripts/projected_object_fade.gd").new()
+		var dt := 1.0 / float(fps)
+		fade.update_sightline(true, dt)
+		check(fade.coverage < 1.0, "first obstruction responds immediately at %d fps" % fps)
+		fade.update_sightline(true, 0.2)
+		var stable := true
+		for gap in 3:
+			for frame in int(fps / 6.0):
+				fade.update_sightline(false, dt)
+				stable = stable and fade.coverage == fade.occluded_coverage
+			fade.update_sightline(true, dt)
+		check(stable, "repeated brief gaps keep the whole group faded at %d fps" % fps)
+		for frame in int(fps * 0.4):
+			fade.update_sightline(false, dt)
+		check(fade.coverage == 1.0, "clear sight restores opacity at %d fps" % fps)

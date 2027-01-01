@@ -4,6 +4,7 @@ extends Node2D
 ## Place under an unshaken CanvasLayer (below menus). shake_offset() is given in
 ## viewport pixels: the camera owner, not the effect, applies it to the world.
 
+const REDRAW := preload("res://scripts/run/combat_redraw.gd")
 const CEREMONY_SECONDS := 1.08
 const CAPTION_HOLD_SECONDS := 3.0
 const CAPTION_FADE_SECONDS := 0.26
@@ -39,7 +40,7 @@ func play(level: int, points: int = 1) -> void:
 	points_gained += maxi(0, points)
 	elapsed = 0.0
 	show()
-	queue_redraw()
+	REDRAW.request(self)
 
 
 func is_active() -> bool:
@@ -67,7 +68,7 @@ func advance(delta: float) -> void:
 	elapsed = minf(DURATION, elapsed + maxf(0.0, delta))
 	if not is_active():
 		hide()
-	queue_redraw()
+	REDRAW.request(self)
 
 
 func shake_offset() -> Vector2:

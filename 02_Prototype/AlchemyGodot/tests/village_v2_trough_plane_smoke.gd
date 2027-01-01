@@ -26,6 +26,49 @@ func run() -> void:
 	await physics_frame
 	var view: Node = field.village_view
 	var layout: Node3D = view.world_view.scenery.full_layout
+	if layout.layout.has("height_bands"):
+		_check_voxel_troughs(view.world_view.scenery)
+	else:
+		_check_reference(layout)
+	print("FARM_TROUGH rigid planes %d/%d" % [checks - failures, checks])
+	quit(int(failures > 0))
+
+
+func _check_voxel_troughs(scenery) -> void:
+	var expected := {}
+	for row: Dictionary in scenery.full_layout.layout.props:
+		if row.model == "village/trough":
+			expected[scenery.full_layout.vec(row.at)] = row
+	check(expected.size() == 3, "High Gate has three surveyed troughs")
+	for owner: Node3D in scenery.riverside.pieces:
+		if owner.get_meta("design") != "village/trough":
+			continue
+		var spec: Dictionary = expected.get(owner.position, {})
+		if spec.is_empty():
+			check(false, "unexpected or duplicate trough")
+			continue
+		expected.erase(owner.position)
+		var part := owner.get_node_or_null("trough") as MeshInstance3D
+		var blocker := owner.get_node_or_null("Footprint") as StaticBody3D
+		if not part:
+			check(false, "trough at %s lacks geometry" % owner.position)
+			continue
+		var span := Vector2(spec.foot[0], spec.foot[1]) * float(spec.scale)
+		if span == Vector2.ZERO:
+			check(not blocker, "decorative trough keeps its authored clearance")
+		else:
+			var shape: BoxShape3D = blocker.get_child(0).shape if blocker and blocker.get_child_count() else null
+			check(shape and Vector2(shape.size.x, shape.size.z).is_equal_approx(span), "basin footprint follows the survey")
+		check(is_equal_approx(owner.rotation.y, deg_to_rad(spec.yaw)), "trough orientation follows the survey")
+		check(part.is_visible_in_tree() and part.mesh.has_meta("solid_cells")
+				and part.scale.is_equal_approx(Vector3.ONE * float(spec.scale))
+				and part.get_aabb().size.y > 0.3 and not owner.has_node("Card"), "solid voxel basin at the surveyed scale")
+		check(scenery.projected_scenery.mesh_groups.any(func(g): return g.anchor == owner and g.has_voxels()),
+				"trough is bound to one sightline group")
+	check(expected.is_empty(), "all surveyed troughs present")
+
+
+func _check_reference(layout: Node3D) -> void:
 	var specs := {
 		"StoneTrough": [Vector3(-5.88, 0.0, 5.49), 0.98],
 		"SouthTrough": [Vector3(-3.83, 0.0, 6.04), 0.84],
@@ -73,8 +116,6 @@ func run() -> void:
 		var water_material := surface.material_override as ShaderMaterial
 		check(is_equal_approx(float(water_material.get_shader_parameter("snow_slope_threshold")), 1.0),
 				id + " liquid does not accumulate roof snow")
-	print("FARM_TROUGH rigid planes %d/%d" % [checks - failures, checks])
-	quit(int(failures > 0))
 
 
 func vertices(facet: Dictionary) -> PackedVector3Array:

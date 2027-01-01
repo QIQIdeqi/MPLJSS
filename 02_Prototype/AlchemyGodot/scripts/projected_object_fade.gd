@@ -5,9 +5,11 @@ extends RefCounted
 const OCCLUDED_COVERAGE := 0.25
 const HIDE_SPEED := 8.0
 const RECOVER_SPEED := 4.5
+const CLEAR_SECONDS := 0.18
 
 var coverage := 1.0
 var occluded_coverage := OCCLUDED_COVERAGE
+var _clear_remaining := 0.0
 var _pieces: Dictionary[GeometryInstance3D, Callable] = {}
 
 
@@ -19,7 +21,25 @@ func register_piece(piece: GeometryInstance3D, write_opacity := Callable()) -> v
 	_apply(piece, write_opacity)
 
 
+## Village sightlines can pass through gaps in branches, rails and eaves.
+## Hide immediately, but require continuous clearance before restoring.
+func update_sightline(blocked: bool, delta: float) -> void:
+	if delta <= 0.0:
+		return
+	if blocked:
+		_clear_remaining = CLEAR_SECONDS
+	elif _clear_remaining > 0.0:
+		var held := minf(delta, _clear_remaining)
+		_clear_remaining -= held
+		delta -= held
+		if delta <= 0.0:
+			return
+	update(blocked, delta)
+
+
 func update(blocked: bool, delta: float, snap := false) -> void:
+	if snap:
+		_clear_remaining = 0.0
 	var target := occluded_coverage if blocked else 1.0
 	var next := target if snap else move_toward(coverage, target, maxf(0.0, delta) * (
 			HIDE_SPEED if blocked else RECOVER_SPEED))

@@ -29,7 +29,6 @@ func solve(field, delta: float) -> void:
 		_previous.resize(capacity)
 		_floor_height.resize(capacity)
 	var bodies: Array[ENEMY] = []
-	var entries: Array[Dictionary] = []
 	var points := _points
 	var radii := _radii
 	var mobility := _mobility_weights
@@ -51,7 +50,6 @@ func solve(field, delta: float) -> void:
 		var radius := body.crowd_radius()
 		var weight := _mobility(field, entry, body)
 		bodies.append(body)
-		entries.append(entry)
 		points[i] = p
 		radii[i] = radius
 		mobility[i] = weight
@@ -135,6 +133,7 @@ func _project(points: PackedVector2Array, radii: PackedFloat32Array,
 	# Project in memory, move each body at most once. An exact stack needs
 	# distinct directions without consuming the run's random stream.
 	for pass_index in PASSES:
+		var moved := false
 		for k in range(0, pairs.size(), 2):
 			var i := pairs[k]
 			var j := pairs[k + 1]
@@ -143,10 +142,13 @@ func _project(points: PackedVector2Array, radii: PackedFloat32Array,
 			var overlap := radii[i] + radii[j] - distance
 			if overlap <= 0.1:
 				continue
+			moved = true
 			var normal := offset / distance if distance > 0.001 else Vector2.from_angle((i * 31 + j) * 2.399963)
 			var shift := normal * (overlap / (mobility[i] + mobility[j]))
 			points[i] += shift * mobility[i]
 			points[j] -= shift * mobility[j]
+		if not moved:
+			break
 
 
 func _mobility(field, entry: Dictionary, body: ENEMY) -> float:

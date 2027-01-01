@@ -51,10 +51,11 @@ func run() -> void:
 			if menu._village_prefetch_packed != null:
 				break
 			await process_frame
-	menu.prologue.get_node("Controls/Skip").pressed.emit()
+	var origin: int = menu.get_instance_id()
+	menu.prologue.get_node("QuickSkip").pressed.emit()
 	await frames(2)
 	menu.prologue.get_node("Modal/Confirm/Accept").pressed.emit()
-	ok = await wait_until(func(): return not is_instance_valid(menu) or current_scene != menu, 1200)
+	ok = await wait_until(func(): return not is_instance_id_valid(origin) or (current_scene and current_scene.get_instance_id() != origin), 1200)
 	if force and not demoted:
 		# Parent should quit via create_instance; if still here, check latch then exit.
 		print("demote_loop_parent_after_force latch=", FileAccess.file_exists(DEMOTE))
@@ -66,7 +67,7 @@ func run() -> void:
 		return
 	var village = current_scene
 	ok = await wait_until(func(): return is_instance_valid(village) and village.startup_complete, 300)
-	var wasd: bool = ok and village.player != null and not village.player.locked
+	var wasd: bool = ok and await preload("res://tests/support/release_fixture.gd").finish_opening(self, village)
 	if not wasd:
 		push_error("wasd not ready")
 		quit(1)
@@ -76,4 +77,5 @@ func run() -> void:
 		quit(1)
 		return
 	print("demote_loop_ok demoted=", demoted)
+	await preload("res://tests/support/release_fixture.gd").finish(self)
 	quit(0)

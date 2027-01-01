@@ -11,3 +11,21 @@ static func finish(tree: SceneTree) -> void:
 	while Time.get_ticks_msec() < deadline:
 		OS.delay_msec(4)
 		await tree.process_frame
+
+
+# Opening the village now hands off to an in-world cinematic. A locked
+# player is correct until its Skip action has completed and the HUD returns.
+static func finish_opening(tree: SceneTree, village: Node) -> bool:
+	if not is_instance_valid(village) or not village.startup_complete:
+		return false
+	var skip := village.get_node_or_null("StoryQueueOverlay/Skip") as BaseButton
+	if not skip or not skip.is_visible_in_tree() or not village.player.locked:
+		return false
+	skip.pressed.emit()
+	for frame in 300:
+		await tree.process_frame
+		if not is_instance_valid(village):
+			return false
+		if not village.has_node("StoryQueueOverlay") and village.stage_active:
+			return village.get_node("Interface").visible and is_instance_valid(village.player) and not village.player.locked
+	return false

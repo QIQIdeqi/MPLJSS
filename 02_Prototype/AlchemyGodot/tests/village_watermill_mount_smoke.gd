@@ -34,6 +34,24 @@ func run() -> void:
 	var mount: Vector3 = wheel.position
 	check(absf((mount - wall_point).dot(normal)) < 0.001, "inboard bearing is seated on that same wall plane")
 	var origin: Vector3 = wheel.to_local(MILL.TAILRACE_INLET)
+	if rig.scenery.full_layout.layout.has("height_bands"):
+		# The relocated mill now overhangs a meander. Intersect the actual
+		# water surface below the drum, not the old painting's spill point.
+		var river := rig.scenery.full_layout.get_node("River") as MeshInstance3D
+		var faces := river.mesh.get_faces()
+		var axle := wheel.to_global(Vector3(0, 0, (wheel.inner_rim_z + wheel.outer_rim_z) * .5))
+		var top := river.to_local(axle)
+		var bottom := river.to_local(axle + Vector3.DOWN * wheel.rim_radius)
+		var hit: Variant
+		for i in range(0, faces.size(), 3):
+			hit = Geometry3D.segment_intersects_triangle(top, bottom, faces[i], faces[i+1], faces[i+2])
+			if hit != null:
+				break
+		check(hit != null, "the axle projects into the river and the paddles reach the water")
+		if hit == null:
+			quit(1)
+			return
+		origin = wheel.to_local(river.to_global(hit))
 	check(origin.z > wheel.inner_rim_z and origin.z < wheel.outer_rim_z
 			and origin.y > -wheel.rim_radius and origin.y + wheel.rim_radius < 0.05,
 			"the bottom paddles dip into the authored outflow instead of floating beside it")

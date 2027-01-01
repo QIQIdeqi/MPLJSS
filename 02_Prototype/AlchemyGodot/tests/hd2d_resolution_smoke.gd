@@ -42,7 +42,10 @@ func _run() -> void:
 		return
 	var village = current_scene
 	var rig = village.village_view.world_view
-	village.player.position = village.village_layout.to_pixel(Vector3(-10.40,0,-2.55))
+	# The village layout moved. Use the same playable doorway as the flow review.
+	village.player.position = village.cottage.DOOR + Vector2.UP * 30.0
+	_check(not village.player.test_move(village.player.global_transform, Vector2.ZERO, null, .08, true),
+		"apothecary test position is walkable")
 	for i in 8:
 		village.update_town(.12)
 		rig.update_view(.12)

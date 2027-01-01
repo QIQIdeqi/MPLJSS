@@ -1,6 +1,5 @@
 extends "res://tests/village_v2_full_review.gd"
 
-var village: Node3D
 var model: Node3D
 var house: Node3D
 var output := ""
@@ -16,6 +15,8 @@ var failures := 0
 func run() -> void:
 	create_timer(90.0).timeout.connect(func(): quit(1))
 	var args := OS.get_cmdline_user_args()
+	if args.has("--migration-test"):
+		args.remove_at(args.find("--migration-test"))
 	if not args.is_empty():
 		output = args[0]
 	village = load("res://scenes/village_v2_whitebox.tscn").instantiate()
@@ -30,6 +31,9 @@ func run() -> void:
 		quit(1)
 		return
 	check(house.position.distance_to(Vector3(-6.44, 0, 5.96)) < 0.005, "corner doorstep at the southwest art anchor")
+	# The illustration intentionally occupies an aisle. Use the playable
+	# doorstep for the walking and occlusion part of this calibration.
+	house.position = preload("res://scripts/village_v2_gameplay_runtime.gd").SOUTHWEST_DOOR
 	check(model.has_node("Foundation") and house.has_node("ContactShadow"), "fixed foundation and contact shadow")
 	check(model.layers.size() == 23, "all 23 corner house facets registered in sync layers")
 	await physics_frame
@@ -75,17 +79,19 @@ func run() -> void:
 	check(not model.building_occluded and model.building_coverage >= 0.99, "garden report position clear of house")
 	await shot("reported_position")
 	var behind: Vector3 = house.position + Vector3(0.25, 0, -1.30)
-	var west_side: Vector3 = house.position + Vector3(-1.65, 0, -1.30)
-	place(village, west_side)
+	# WestKitchenGarden fences the west side. Approach along the open
+	# planting lane from the east and pass the trough at its outer end.
+	var east_side: Vector3 = house.position + Vector3(1.65, 0, -1.30)
+	place(village, east_side)
 	await settle()
 	if not await go_watch_mid(behind.x, behind.z, "behind_target", true, "corner_mid_fade"):
 		return
 	await settle()
 	check(model.building_occluded and model.building_coverage <= 0.251, "occluded directly behind the new corner house")
 	await shot("behind_corner")
-	if not await go_watch_mid(west_side.x, west_side.z, "around_west", false, "corner_mid_recovery"):
+	if not await go_watch_mid(east_side.x, east_side.z, "around_east", false, "corner_mid_recovery"):
 		return
-	if not await go(west_side.x, 6.54, "clear_corner"):
+	if not await go(-5.08, east_side.z, "pass_trough") or not await go(-5.08, 6.54, "clear_corner"):
 		return
 	await settle()
 	var restored := true
@@ -159,14 +165,16 @@ func run() -> void:
 		var front := (left[3] + right[0]) * 0.5
 		var back := (left[2] + right[1]) * 0.5
 		place(village, front)
-		if not await walk(village, PackedVector3Array([front, back, front]), "planting_aisle_%d" % i, root, ""):
+		if not await calibration_walk(village, PackedVector3Array([front, back, front]), "planting_aisle_%d" % i, root, ""):
 			quit(1)
 			return
-	var west_route := PackedVector3Array([full.vec(full.layout.loop[1]), full.vec(full.layout.loop[0]), full.vec(full.layout.loop[-2])])
+	# The mill forecourt fence now extends past the straight diagonal.
+	var west_route := PackedVector3Array([full.vec(full.layout.loop[1]), full.vec(full.layout.loop[0]),
+		Vector3(-9.54, 0, 2.95), Vector3(-8.49, 0, 3.30), full.vec(full.layout.loop[-2])])
 	place(village, west_route[0])
-	var west_out := await walk(village, west_route, "west_bridge_to_farm", root, "")
+	var west_out := await calibration_walk(village, west_route, "west_bridge_to_farm", root, "")
 	west_route.reverse()
-	var west_back := await walk(village, west_route, "farm_to_west_bridge", root, "")
+	var west_back := await calibration_walk(village, west_route, "farm_to_west_bridge", root, "")
 	check(west_out and west_back, "west bridge via first plot both directions")
 	if not output.is_empty():
 		var garden := Vector3(-5.05, 0, 4.87)
@@ -191,7 +199,7 @@ func check(ok: bool, label: String) -> void:
 func go(x: float, z: float, label: String) -> bool:
 	var goal := Vector3(x, 0.0, z)
 	var route := PackedVector3Array([village.walker.position, goal])
-	var ok := await walk(village, route, label, root, "")
+	var ok := await calibration_walk(village, route, label, root, "")
 	if not ok:
 		quit(1)
 	return ok

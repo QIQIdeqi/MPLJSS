@@ -73,7 +73,7 @@ func sync(runtime: RefCounted, quiet: bool, delta: float) -> void:
 		if not keep.has(key):
 			_retire(key)
 	if is_instance_valid(world) and not _sites.is_empty():
-		_projection.update(world.camera.get_camera_transform().origin, world.surface_at(field.player.position), .64, delta)
+		_projection.update_battle(world.camera.get_camera_transform().origin, world.surface_at(field.player.position), .64, delta)
 
 func _retire(key: String) -> void:
 	var previous: Placement = _sites[key]

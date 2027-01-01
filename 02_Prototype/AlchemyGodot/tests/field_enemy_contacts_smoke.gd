@@ -2,7 +2,6 @@ extends SceneTree
 ## Exercise actual V5 enemy bodies, arrival frames, guarded HP and kill receipts.
 const STAGE := "res://scenes/levels/greyford_wilds.tscn"
 const ENEMY := preload("res://scripts/field_enemy.gd")
-const BATTLE := preload("res://scripts/run/quality_battle.gd")
 const DT := 1.0 / 60.0
 
 var f
@@ -117,7 +116,7 @@ func first_hit() -> void:
 	flow.spawn_batch = -1
 	var presets: Dictionary = load("res://scripts/skill_test_stage.gd").BUILD_PRESETS
 	for family in ["star", "tide", "crystal", "aether"]:
-		var battle := BATTLE.new()
+		var battle = f.QUALITY_BATTLE.new()
 		battle.setup(f, presets[family + "_5"])
 		battle.advance(26.0, false)
 		check(battle.beat == 0 and battle.elapsed == battle.PERIOD, "full charge stored " + family)

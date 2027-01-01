@@ -116,12 +116,42 @@ func _run() -> void:
 	expect((low_card.art.layers & puddles.REFLECTED) != 0 and
 			(low_card.shadow.layers & puddles.REFLECTED) == 0,
 			"small projected art joins puddle reflection but its shadow proxy does not")
+	if rendered:
+		_check_drift_transition(rig)
 	source.free()
 	distant.free()
 	viewport.queue_free()
 	await process_frame
 	print("BATTLE PROP %d/%d checks pass (renderer=%s)" % [checks - failures, checks, DisplayServer.get_name()])
 	quit(int(failures > 0))
+
+func _check_drift_transition(rig: Rig) -> void:
+	var air := preload("res://scripts/hd2d/regional_air.gd").new()
+	var sky := Rig.WEATHER.new()
+	rig.weather = sky
+	rig.add_child(sky)
+	air.install(rig, 2)
+	var quality := {"decorative_density": 1.0}
+	sky.upcoming.assign([sky.Kind.RAIN, sky.Kind.CLEAR])
+	sky.next_weather()
+	sky.advance(.1, Vector3.ZERO)
+	air.update(rig, quality)
+	expect(air.leaves.visible, "rain onset keeps the batch alive for the fade")
+	sky.advance(1.1, Vector3.ZERO)
+	air.update(rig, quality)
+	expect(not air.leaves.visible, "overcast sky culls faded particles")
+	sky.next_weather()
+	air.update(rig, quality)
+	expect(not air.leaves.visible, "clear forecast alone cannot flash the batch back on")
+	sky.advance(1.2, Vector3.ZERO)
+	air.update(rig, quality)
+	expect(air.leaves.visible, "particles return with clearing skies")
+	sky.snow_cover = .24
+	air.update(rig, quality)
+	expect(not air.leaves.visible, "lingering snow blocks the fair weather batch")
+	sky.snow_cover = .18
+	air.update(rig, quality)
+	expect(air.leaves.visible, "the batch is available during thaw before full opacity")
 
 func _capture(viewport: SubViewport) -> Image:
 	await process_frame

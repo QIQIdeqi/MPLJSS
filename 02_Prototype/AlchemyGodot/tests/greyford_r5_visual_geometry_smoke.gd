@@ -42,7 +42,19 @@ func run() -> void:
 	check(scenic!=null and scenic.mesh.get_aabb().size.x>150. and scenic.mesh.get_aabb().size.z>150.,"outskirts extend past maximum normal far-clip reach")
 	if scenic==null:quit(1);return
 	check(scenic.get_child_count()==0 and not scenic.has_meta("high_gate_floor") and not scenic.has_meta("ground_outline_xz"),"scenic terrain has no collision or walking/grass registration")
-	check(v.get_node("WalkBoundaries/V2Collision").get_child_count()==215,"unchanged 215 real gameplay collision shapes")
+	var solids := v.get_node("WalkBoundaries/V2Collision") as StaticBody2D
+	var rail_segments := 0
+	var rail_counts := {"WestPilgrimWay":0, "WellStair":0, "MillStair":0, "GardenStair":0}
+	for edge in full.layout.masonry:
+		if not edge.has("stair"): continue
+		rail_counts[edge.stair] += 1
+		rail_segments += edge.points.size() - 1
+		check(full.has_node(edge.id) and solids.has_node(edge.id), edge.id + " has visible masonry and collision")
+	for road in rail_counts:
+		check(rail_counts[road] == 2, road + " has two side rails")
+	check(solids.get_child_count()==215 + rail_segments + 2
+		and solids.find_children("GatePost*", "CollisionPolygon2D", false, false).size()==2,
+		"215 survey shapes plus each stair rail segment and two gate posts")
 	var firs:=rig.get_node("AlpineRange/DistantFirs") as MultiMeshInstance3D
 	audit_road_and_houses(rig, full, firs)
 	var relocated:PackedVector3Array=firs.get_meta("greyford_forecourt_firs",PackedVector3Array())

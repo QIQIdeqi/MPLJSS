@@ -20,6 +20,60 @@ func run() -> void:
 	await process_frame
 	var rig = field.village_view.world_view
 	var scenery: Node3D = rig.scenery.full_layout
+	if scenery.layout.has("height_bands"):
+		_check_high_gate(rig)
+	else:
+		_check_reference(rig, scenery)
+	var colors: PackedColorArray = VOX.mesh("common/lantern").surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var emissive := 0
+	for color in colors:
+		if color.a > 0.9:
+			emissive += 1
+	check(emissive > 0 and emissive < colors.size(), "lantern glass and timber use different emission tags")
+	quit(1 if failures else 0)
+
+
+func _check_high_gate(rig) -> void:
+	var layout = rig.scenery.full_layout
+	var expected := {}
+	for row: Dictionary in layout.layout.props:
+		if row.model == "common/lantern":
+			# Doorway lights are authored without separate footprints.
+			expected[layout.vec(row.at)] = Vector2(row.foot[0], row.foot[1]) != Vector2.ZERO
+	check(expected.size() == 12, "twelve roadside lantern anchors in High Gate")
+	var sockets := 0
+	var lit := 0
+	for owner: Node3D in rig.scenery.riverside.pieces:
+		var id: String = owner.get_meta("design")
+		var part := owner.get_node_or_null(id.get_file()) as MeshInstance3D
+		if part and part.mesh.has_meta("sconce"):
+			var target := part.to_global(part.mesh.get_meta("sconce"))
+			sockets += 1
+			for lamp: OmniLight3D in rig.local_lights:
+				if lamp.global_position.is_equal_approx(target):
+					lit += 1
+					break
+		if id != "common/lantern":
+			continue
+		check(expected.has(owner.position) and owner.has_node("Footprint") == expected[owner.position] and part
+				and part.is_visible_in_tree() and part.mesh == VOX.mesh(id), "lit post at the surveyed foot")
+		expected.erase(owner.position)
+		var groups: Array = rig.scenery.projected_scenery.mesh_groups.filter(func(g): return g.anchor == owner)
+		if not part or groups.size() != 1:
+			check(false, "a lantern has exactly one fade group")
+			continue
+		var fade = groups[0].group_fade
+		fade.update_sightline(true, .15)
+		check(part.material_override.shader == VOX.FADE
+				and is_equal_approx(part.material_override.get_shader_parameter("card_opacity"), .25),
+				"the post and glass fade together")
+		fade.update_sightline(false, .4)
+		check(part.material_override == VOX.material(), "the lantern recovers its opaque material")
+	check(expected.is_empty(), "every roadside lantern mounted exactly once")
+	check(sockets == 32 and lit == sockets, "all market light sockets are lit at their model positions")
+
+
+func _check_reference(rig, scenery) -> void:
 	var lamps: Array[Sprite3D] = []
 	for card: Sprite3D in scenery.find_children("*", "Sprite3D", true, false):
 		if card.get_meta(&"village_art_role", "") == "RoadLamp":
@@ -52,10 +106,3 @@ func run() -> void:
 		check(model.material_override == VOX.material(), "the lantern recovers its opaque material")
 		matched += 1
 	check(matched == 7 and known == 4, "seven lanterns share the four original light anchors")
-	var colors: PackedColorArray = VOX.mesh("common/lantern").surface_get_arrays(0)[Mesh.ARRAY_COLOR]
-	var emissive := 0
-	for color in colors:
-		if color.a > 0.9:
-			emissive += 1
-	check(emissive > 0 and emissive < colors.size(), "lantern glass and timber use different emission tags")
-	quit(1 if failures else 0)

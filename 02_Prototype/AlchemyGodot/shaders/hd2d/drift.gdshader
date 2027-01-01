@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 global uniform vec4 hd2d_sun;
 global uniform vec4 hd2d_weather;
+global uniform vec4 hd2d_air;
 uniform vec4 base : source_color = vec4(1.0,.83,.35,1.0);
 uniform vec4 accent : source_color = vec4(1.0,.95,.67,1.0);
 uniform float leaf_size = 1.;
@@ -41,6 +42,9 @@ void vertex() {
 	vec3 day_color = mix(base.rgb,accent.rgb,step(.35,seed)) * (.75 + hd2d_sun.z * .91);
 	vec3 fly = vec3(2.6,2.05,.64) * (.83 + glow);
 	float opacity = mix(.72, .32 + .65 * glow, night);
+	// Follow continuous cloud and thaw values before the batch is culled.
+	opacity *= 1.0 - smoothstep(0.0, .32, hd2d_air.z);
+	opacity *= 1.0 - smoothstep(.08, .22, hd2d_weather.x);
 	pigment = vec4(mix(day_color,fly,night),opacity * life * center * edge * smoothstep(1.82,3.9,depth));
 }
 

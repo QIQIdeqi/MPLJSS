@@ -45,6 +45,12 @@ func run() -> void:
 	expect(float(drop.get("magnet_speed", 0.0)) > 0.0 and drop.sprite.position.x < origin.x + 120 and drop.height > 0.0,
 		"approach starts a visible pull without touching the item")
 	expect(field.run_manager.ledger.total() == 0, "material stays uncredited until it arrives")
+	var released_at: Vector2 = drop.sprite.position
+	field.player.position = origin - Vector2(180, 0)
+	field._update_loot(0.07)
+	expect(not drop.has("magnet_speed") and drop.height == 0.0 and drop.sprite.position == released_at,
+		"leaving pull range puts the reward back on the stationary path")
+	field.player.position = origin + Vector2(36,0)
 	for i in 45:
 		field._update_loot(1.0 / 60.0)
 	expect(field.run_manager.ledger.count("dew") == 1 and field.material_drops.is_empty(), "stationary nearby player receives exactly one material")
@@ -72,12 +78,16 @@ func run() -> void:
 	var event_landing := origin + Vector2(-67,20)
 	field.spawn_event_reward(origin, event_landing, "fire_powder", 0.22, 0.5, 64)
 	field.player.position = Vector2(6200, -2400)
-	expect(field.stream_field() and field.material_drops.is_empty(), "unloading removes live flight visuals")
 	var chunk: Vector2i = field.chunk_at(event_landing)
-	expect(field.dormant_drops.has(chunk) and field.dormant_drops[chunk].size() == 1
-		and field.dormant_drops[chunk][0].position == event_landing, "airborne unit is stored once at its landing point")
+	# The campaign now uses V5 residency. Preloading alone cannot restore drops.
+	field._retire_chunk(chunk)
+	expect(field.material_drops.is_empty(), "unloading removes live flight visuals")
+	expect(field._remembered_drops.has(chunk) and field._remembered_drops[chunk].size() == 1
+		and field._remembered_drops[chunk][0].position == event_landing, "airborne unit is stored once at its landing point")
+	field._load_chunk(chunk)
+	expect(field.material_drops.is_empty(), "preloading keeps loot asleep")
 	field.player.position = origin
-	field.stream_field()
+	field._update_loot(0.0)
 	expect(field.material_drops.size() == 1 and field.material_drops[0].sprite.position == event_landing
 		and not field.material_drops[0].has("landing"), "revisit restores an ordinary landed pickup without replay")
 	for i in 35:

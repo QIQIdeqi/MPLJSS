@@ -78,6 +78,6 @@ void fragment() {
 	vec3 base = season(dye,patch,grain,hd2d_weather.x,top * step(0.0,world.y));
 	ALBEDO = base * sun_patch(world);
 	EMISSION = base * vec3(0.042,0.052,0.070);
-	ROUGHNESS = 0.92 - 0.24 * hd2d_weather.z;
+	ROUGHNESS = 0.92 - 0.24 * hd2d_weather.z * (1.0 - top * step(0.0,world.y) * hd2d_weather.x);
 	SPECULAR = 0.17;
 }

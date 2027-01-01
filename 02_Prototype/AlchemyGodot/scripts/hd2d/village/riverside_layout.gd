@@ -14,6 +14,14 @@ var district: Node3D
 var pieces: Array[Node3D] = []
 var targets: Array[Node3D] = []
 
+# Minimum trunk cross-sections, below the first branches. Larger surveyed
+# footprints still win. Roots and overhanging foliage remain walkable.
+const TRUNK_WIDTH := {
+	"common/oak": .38, "common/oak_b": .38,
+	"common/pine_b": .24, "common/pine_c": .28,
+	"apple": .25, "goldleaf": .30, "apricot": .30,
+}
+
 
 func build(layout: FULL) -> void:
 	full = layout
@@ -23,6 +31,7 @@ func build(layout: FULL) -> void:
 		var model:=str(row.model).trim_prefix("greyford/")
 		var owner:=_place(model,at,Vector2(row.foot[0],row.foot[1]),row.yaw,row.scale)
 		if row.has("span"):owner.set_meta("model_span", FULL.vec(row.span))
+		if row.has("model_y_offset"):owner.set_meta("model_y_offset", row.model_y_offset)
 		if row.has("crest"):
 			owner.set_meta("crest", row.crest)
 		if model.begins_with("straw_"):targets.append(owner)
@@ -34,7 +43,16 @@ func _place(model: String, at: Vector3, footprint := Vector2.ZERO, yaw := 0.0, s
 	group.set_meta(&"design", model)
 	group.set_meta(&"model_scale", size)
 	if footprint != Vector2.ZERO:
-		_solid(group, Vector2.ZERO, footprint * size)
+		var center := Vector2.ZERO
+		if model in TRUNK_WIDTH:
+			footprint = footprint.max(Vector2.ONE * float(TRUNK_WIDTH[model]))
+		elif model == "stockade":
+			footprint = Vector2(3.0, .33)
+			center.y = .085
+		elif model == "rail":
+			footprint = Vector2(1.025, .125)
+			center = Vector2(.0125, .0125)
+		_solid(group, center * size, footprint * size)
 	pieces.append(group)
 	return group
 

@@ -2,6 +2,7 @@ extends Node2D
 ## A short, ground-space ink entrance. The field advances this on the same
 ## gameplay clock as the monster grace period; no nodes are spawned per mote.
 
+const REDRAW := preload("res://scripts/run/combat_redraw.gd")
 const QUALITY := preload("res://scripts/settings/quality_profile.gd")
 const HOLD_SECONDS := 1.0
 const INK := Color("#432d3c")
@@ -60,8 +61,10 @@ static func retire(entry: Dictionary) -> void:
 	entry.erase("anchored")
 
 func set_progress(value: float) -> void:
-	progress = clampf(value, 0.0, 1.0)
-	queue_redraw()
+	value = clampf(value, 0.0, 1.0)
+	if progress != value:
+		progress = value
+		REDRAW.request(self)
 
 func _draw() -> void:
 	var open := smoothstep(0.0, 0.38, progress)

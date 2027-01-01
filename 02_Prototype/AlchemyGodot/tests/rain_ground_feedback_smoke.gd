@@ -120,7 +120,7 @@ func compare_focus() -> void:
 	paused = false
 
 func world_feet() -> Vector3:
-	return rig.mapping.world_at(stage.player.position) if village else rig.world_at(stage.player.position)
+	return rig.mapping.world_at(stage.player.position) if village else rig.surface_at(stage.player.position)
 
 func pixel(xz: Vector2) -> Vector2:
 	return rig.mapping.to_pixel(Vector3(xz.x, 0, xz.y)) if village else xz / rig.UNITS_PER_PIXEL
@@ -134,7 +134,9 @@ func record_step() -> void:
 	var audio = stage.player.footsteps
 	var voice: AudioStreamPlayer = audio.voices[1 - audio.next_voice]
 	if voice.playing and voice.stream != null:
-		played_steps.append(voice.stream.resource_path.get_file().get_basename().get_slice("_", 0))
+		var path := voice.stream.resource_path
+		played_steps.append("snow" if path in preload("res://scripts/lilita_footsteps.gd").SNOW_MEDIA
+				else path.get_file().get_basename().get_slice("_", 0))
 
 func drive(direction: Vector2) -> void:
 	var strengths := [direction.x, -direction.x, direction.y, -direction.y]

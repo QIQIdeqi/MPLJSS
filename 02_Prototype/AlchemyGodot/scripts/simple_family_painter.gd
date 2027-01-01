@@ -22,6 +22,29 @@ var reaction_family := ""
 var low_flash := false
 
 
+# Load only the contact sheets used by the opening loadout and the basic
+# bolt. The first hit used to resolve all its family-specific PNGs at once.
+static func prepare_contacts(skills: Array) -> void:
+	var families := {PALETTE.DATA.ATTRIBUTE_AETHER: true}
+	for skill in skills:
+		var family := PALETTE.attribute_for(skill)
+		if family != "":
+			families[family] = true
+	for family in families:
+		for key in ["cast_glint", "contact_spark", "contact_burst"]:
+			PALETTE.texture_for(EXTRA[key], family)
+		match family:
+			PALETTE.DATA.ATTRIBUTE_STARFIRE:
+				PALETTE.texture_for(SHEETS.star_spark, family)
+			PALETTE.DATA.ATTRIBUTE_TIDE:
+				PALETTE.texture_for(EXTRA.water_crown, family)
+			PALETTE.DATA.ATTRIBUTE_CRYSTAL_CORE:
+				PALETTE.texture_for(SHEETS.crystal_splinter, family)
+			PALETTE.DATA.ATTRIBUTE_AETHER:
+				for sheet in [EXTRA.mana_wisp, EXTRA.mana_release, SHEETS.aether_dose, SHEETS.aether_shuttle, SHEETS.aether_knot]:
+					PALETTE.texture_for(sheet, family)
+
+
 func _sheet(key: String) -> Texture2D:
 	if ULTIMATE_SHEETS.has(key):
 		return ULTIMATE_SHEETS[key]

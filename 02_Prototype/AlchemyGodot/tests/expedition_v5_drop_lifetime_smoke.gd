@@ -62,6 +62,19 @@ func run() -> void:
 	field._update_loot(0.0)
 	field._update_loot(0.0)
 	check(field.pickups.size()==25 and not field._remembered_drops.has(key),"bounded resurrection preserves every unexpired pickup")
+	field._update_loot(31.0)
+	field.add_pickup(target, 1)
+	field.pickups.back()["_qr_reward"] = 2
+	field._retire_chunk(key)
+	field._load_chunk(key)
+	field._update_loot(0.0)
+	check(field.pickups.size() == 1 and field.pickups[0].get("_qr_reward", 0) == 2,
+		"gilded XP preserves its amount and special pull rules across streaming")
+	field.player.position = target
+	var previous_xp: int = field.xp
+	field._update_loot(.016)
+	field._update_loot(.016)
+	check(field.pickups.is_empty() and field.xp == previous_xp + 2,"restored gilded XP pays exactly once")
 	field.queue_free()
 	await process_frame
 	print("WILDS DROP LIFETIME %d/%d" % [checks-errors,checks])

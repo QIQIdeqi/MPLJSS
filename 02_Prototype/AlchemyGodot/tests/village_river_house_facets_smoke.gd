@@ -49,6 +49,9 @@ func run() -> void:
 
 
 func check_fade(group: GROUP, model: MeshInstance3D, id: String) -> void:
+	var original := model.material_override
+	var casting := model.cast_shadow
+	var silhouette := model.get_node_or_null("Silhouette") as MeshInstance3D
 	var bounds := model.get_aabb()
 	var center := bounds.get_center()
 	var eye := model.to_global(center + Vector3.BACK * bounds.size.z)
@@ -61,16 +64,21 @@ func check_fade(group: GROUP, model: MeshInstance3D, id: String) -> void:
 	check(material.shader == VOX.FADE and is_equal_approx(material.get_shader_parameter("card_opacity"), 0.6),
 			id + " starts fading on obstruction")
 	group.group_fade.update(blocked, 0.05)
-	var shadow := model.get_node_or_null("StableShadow") as MeshInstance3D
+	# The fishing hut already owns a permanent silhouette. Every other
+	# caster borrows a proxy for the duration of its fade.
+	var shadow := silhouette if silhouette else model.get_node_or_null("StableShadow") as MeshInstance3D
 	check(material.shader == VOX.FADE and is_equal_approx(material.get_shader_parameter("card_opacity"), 0.25)
-			and shadow != null and shadow.is_visible_in_tree() and shadow.mesh == model.mesh
+			and shadow != null and shadow.is_visible_in_tree()
+			and shadow.mesh == model.mesh.get_meta(&"shadow_shell", model.mesh)
 			and shadow.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY,
 			id + " keeps the original shadow during occlusion")
 	group.group_fade.update(false, 0.10)
 	check(material.shader == VOX.FADE and is_equal_approx(material.get_shader_parameter("card_opacity"), 0.70),
 			id + " recovers smoothly")
 	group.group_fade.update(false, 0.10)
-	check(model.material_override == VOX.material() and shadow != null and not shadow.visible,
+	check(model.material_override == original and model.cast_shadow == casting
+			and shadow != null and shadow.visible == (silhouette != null)
+			and (not silhouette or not model.has_node("StableShadow")),
 			id + " restores solid rendering")
 
 
@@ -85,6 +93,13 @@ func check_mill(art) -> void:
 		var material := part.material_override as ShaderMaterial
 		check(material.shader == VOX.FADE and is_equal_approx(material.get_shader_parameter("card_opacity"), 0.25),
 				"mill group fades together including " + str(part.name))
-	art.projection.update(rim + Vector3.UP * 5.0, rim + Vector3.UP * 4.0, 0.7, 0.3)
+	var eye := rim + Vector3.UP * 5.0
+	var clear := rim + Vector3.UP * 4.0
+	art.projection.update(eye, clear, 0.7, 0.15)
+	for part: MeshInstance3D in [wheel, support, building]:
+		check(part.material_override.shader == VOX.FADE
+				and is_equal_approx(part.material_override.get_shader_parameter("card_opacity"), 0.25),
+				"a short gap does not flicker the mill " + str(part.name))
+	art.projection.update(eye, clear, 0.7, 0.21)
 	check(building.material_override == VOX.material() and support.material_override == VOX.material()
 			and wheel.material_override == VOX.material(), "mill and wheel restore together")

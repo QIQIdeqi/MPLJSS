@@ -39,8 +39,13 @@ float chip(vec3 p) {
 void fragment() {
 	float fleck = chip(floor(local * 36.0 + .001));
 	float tooth = chip(floor(local * 13.0 + .001));
-	float snow = smoothstep(0.03, 0.75, hd2d_weather.x - tooth * 0.18) * UV.y * exposure_to_weather;
+	// Keep broken patches of leaf colour even at maximum cover. Use the
+	// same local cells for solid and cutaway passes, independent of view.
+	float sky = UV.y * exposure_to_weather * (1.0 - surface.z);
+	float snow = smoothstep(0.03, 0.75, hd2d_weather.x - tooth * 0.18) * sky;
+	snow *= 1.0 - surface.y * (.06 + .42 * tooth * tooth);
 	float rain = hd2d_weather.z * (0.35 + 0.65 * max(world_n.y, 0.0)) * exposure_to_weather;
+	rain *= (1.0 - snow) * (1.0 - surface.z);
 	float patina = (fleck - 0.5) * 0.07 + (tooth - 0.5) * 0.10;
 	float under = 1.0 - smoothstep(0.0, 0.17, local.y);
 	float tuft = surface.y;
@@ -69,8 +74,8 @@ void fragment() {
 	// A soft cool bounce keeps the shape of each voxel in shadow.
 	float shimmer = sin(TIME * 2.7 + world_pos.x * 3.7 + world_pos.z * 2.3) * 0.035;
 	EMISSION = base * (vec3(.026,.036,.061) * (1.0 - 0.42 * night)
-			+ fire * (0.76 - .25 * daylight + 2.64 * night + shimmer) + tuft * 0.044);
-	ROUGHNESS = clamp(0.88 - 0.41 * surface.x - 0.37 * rain + snow * 0.19, 0.28, 0.98);
+			+ fire * (0.76 - .25 * daylight + 1.93 * night + shimmer) + tuft * 0.044);
+	ROUGHNESS = clamp(0.88 - 0.41 * surface.x - (0.30 + .10 * tooth) * rain + snow * 0.19, 0.28, 0.98);
 	METALLIC = surface.x * 0.35;
 	SPECULAR = 0.18 + 0.31 * surface.x + 0.14 * rain;
 #ifdef HD2D_TRANSLUCENT

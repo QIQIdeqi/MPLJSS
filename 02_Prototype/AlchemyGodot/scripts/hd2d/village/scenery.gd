@@ -52,6 +52,9 @@ class JointGroup extends "res://scripts/projected_scenery/mesh_occluder.gd":
 		attachment.group_fade = group_fade
 		attachment.setup(parent, shader)
 
+	func overlaps_sight(volume: AABB) -> bool:
+		return super.overlaps_sight(volume) or attachment.overlaps_sight(volume)
+
 	func blocks(eye: Vector3, samples: Array[Vector3]) -> bool:
 		return super.blocks(eye, samples) or attachment.blocks(eye, samples)
 
@@ -64,7 +67,9 @@ class MillGroup extends JointGroup:
 	var shell: MeshInstance3D
 	var wheel_center: Node3D
 	var wheel_frame: Node3D
-	var scenic_coverage := 1.0
+	var _wheel_fade := preload("res://scripts/projected_object_fade.gd").new()
+	var scenic_coverage: float:
+		get: return _wheel_fade.coverage
 	var _shell_writers: Array[Callable] = []
 	var _last_shell_coverage := 1.0
 
@@ -72,6 +77,7 @@ class MillGroup extends JointGroup:
 		shell=plant
 		wheel_center=center
 		wheel_frame=frame
+		_wheel_fade.occluded_coverage = .15
 		# Keep the original adapter and stable-shadow behavior. Both normal
 		# actor-occlusion and the local landmark reveal feed the same writer.
 		for part in [shell, crest]:
@@ -103,8 +109,7 @@ class MillGroup extends JointGroup:
 				if entry!=null and _grids.has(shell) and _grids[shell].blocks(entry,end):
 					hits+=1
 			blocked=hits>=4
-		var target := .15 if blocked else 1.0
-		scenic_coverage=move_toward(scenic_coverage,target,delta*(8.0 if blocked else 4.5))
+		_wheel_fade.update_sightline(blocked,delta)
 		_write_shell(group_fade.coverage)
 
 
@@ -349,7 +354,6 @@ func _mount_bridges() -> void:
 		# above it; the surveyed span, rail offsets and walk mesh stay put.
 		deck.position.y += .009
 		_add(deck,"village/westbridge_rails")
-		projection.register_mesh_group(deck,VOX.FADE)
 
 
 func _mount_banks() -> void:
@@ -456,7 +460,8 @@ func bind_structure(mesh: MeshInstance3D) -> bool:
 	var kind := 0
 	if part == "FarmFurrowBed" or part.begins_with("BermEdge") or part.begins_with("PostCollar"):
 		kind = 3
-	elif mesh.has_meta(&"tread_cells") or mesh.has_meta(&"stair_centerline_xz") or part == "TerraceFoundation" or part.begins_with("MasonryCourse") \
+	elif mesh.has_meta(&"high_gate_masonry") or mesh.has_meta(&"tread_cells") or mesh.has_meta(&"stair_centerline_xz") \
+			or part == "TerraceFoundation" or part.begins_with("MasonryCourse") \
 			or part.begins_with("StoneCap") or part.begins_with("LowQuayStone") or part.begins_with("SteppingStone"):
 		kind = 4
 	elif part.begins_with("Fence") or part.begins_with("Rail") or part.begins_with("Post") \

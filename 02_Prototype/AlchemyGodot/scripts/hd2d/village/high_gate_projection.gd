@@ -49,16 +49,16 @@ func update(eye:Vector3,feet:Vector3,height:float,delta:float)->void:
 				g.group_fade.occluded_coverage=occluded_coverage
 		if close:
 			exact_rays+=1
-			g.group_fade.update(room_blocked or g.blocks(eye,solid if g.has_voxels() else samples),delta)
+			g.group_fade.update_sightline(room_blocked or g.blocks(eye,solid if g.has_voxels() else samples),delta)
 		else:
 			rejected+=1
 			if _audit and g.blocks(eye,solid if g.has_voxels() else samples):
 				mismatch+=1
 				push_error("Greyford sight broad phase rejected a real blocker: "+str(g.anchor.get_path()))
-			if room_blocked or g.group_fade.coverage<1.0:g.group_fade.update(room_blocked,delta)
+			if room_blocked or g.group_fade.coverage<1.0:g.group_fade.update_sightline(room_blocked,delta)
 		if g.has_method("update_wheel_view"):
 			g.update_wheel_view(eye,feet,delta)
 	for piece in objects:
 		if not is_instance_valid(piece):continue
 		var blocked:=piece.occludes and piece.global_position.distance_squared_to(feet)<25.0 and piece.blocks(eye,samples)
-		piece.group_fade.update(blocked,delta)
+		piece.group_fade.update_sightline(blocked,delta)

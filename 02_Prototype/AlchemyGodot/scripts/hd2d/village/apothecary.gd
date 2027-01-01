@@ -44,7 +44,7 @@ func update_occlusion(eye: Vector3, feet: Vector3, body_height: float, delta: fl
 		var up := Vector3.UP * body_height
 		blocked = obstruction.blocks(eye, [feet + up * 0.32, feet + up * 0.68, feet + up * 0.92])
 	var previous := object_fade.coverage
-	object_fade.update(blocked, delta)
+	object_fade.update_sightline(blocked, delta)
 	if object_fade.coverage != previous:
 		apply_visibility()
 

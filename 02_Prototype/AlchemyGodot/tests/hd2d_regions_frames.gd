@@ -48,12 +48,21 @@ func _run() -> void:
 		if await _load_stage(entry.scene_path, entry.layout.preview_seed):
 			await _shot(label, field.player.position, WORLD.ViewAngle.MID)
 			if entry.layout.infinite:
-				var chunk: Dictionary = field.infinite_layout.active_chunks[Vector2i.ZERO]
 				var at: Vector2 = field.player.position
-				for item: Dictionary in chunk.props:
-					if item.texture.resource_path.ends_with("/prop_a.png"):
-						at = _near_prop(item.position, chunk.props)
-						break
+				if field.has_method("is_campaign_stream"):
+					var home: Dictionary = field.chunks[Vector2i.ZERO]
+					# Road and manor layouts can have no large central landmark.
+					var verge := at + Vector2(160, 260)
+					if not home.landmarks.is_empty():
+						var landmark: Dictionary = home.landmarks.front()
+						verge = landmark.center + Vector2.DOWN * (landmark.bounds.size.y * 0.5 + 91)
+					at = _walkable(home, verge)
+				else:
+					var chunk: Dictionary = field.infinite_layout.active_chunks[Vector2i.ZERO]
+					for item: Dictionary in chunk.props:
+						if item.texture.resource_path.ends_with("/prop_a.png"):
+							at = _near_prop(item.position, chunk.props)
+							break
 				await _shot(label + "-verge", at, WORLD.ViewAngle.LOW, 21.5 if label == "capital_05" else 2.0)
 			else:
 				await _shot(label + "-low", field.player.position, WORLD.ViewAngle.LOW)
@@ -239,7 +248,7 @@ func _wilds() -> void:
 		push_error("Missing a terrain sample: " + str(seen))
 	var hunting := Vector2i(-5, -5)
 	_visit(hunting)
-	preload("res://tests/wilds_hunt_fixture.gd").visit(field, hunting)
+	preload("wilds_hunt_fixture.gd").visit(field, hunting)
 	if field.boss_gates.has(hunting):
 		var gate: Dictionary = field.boss_gates[hunting]
 		await _shot("wilds-hunt-arch", gate.position + Vector2(0, 82), WORLD.ViewAngle.MID)

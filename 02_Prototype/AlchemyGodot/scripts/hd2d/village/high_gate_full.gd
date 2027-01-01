@@ -7,6 +7,13 @@ var grade_samples: Array
 var authored_plan:Dictionary={}
 
 func build(world: Node3D) -> void:
+	assemble(world)
+
+# Only the menu passes a stop signal. Finish each unit on the worker,
+# then let the owner join and discard the entire off-tree generation.
+func assemble(world: Node3D, retire: Semaphore = null) -> bool:
+	if retire and retire.try_wait():
+		return false
 	host = world
 	layout = authored_plan if not authored_plan.is_empty() else JSON.parse_string(FileAccess.get_file_as_string(PLAN))
 	grade_samples = layout.height_bands
@@ -18,17 +25,25 @@ func build(world: Node3D) -> void:
 	# The river is the seam between banks, never a flat road-block decal.
 	water(left, right)
 	_scenic_outskirts(left, right, grass)
+	if retire and retire.try_wait():
+		return false
 	var dirt: StandardMaterial3D = host._tiled_mat("tile_dirt_road.png", Vector3.ONE)
 	var cobble: StandardMaterial3D = host._tiled_mat("tile_stone_bank.png", Vector3.ONE)
 	var stone := TERRACE_STAIRS.stone_material()
 	PAVING.new().build(self, [left, right], grass, dirt, cobble, stone)
+	if retire and retire.try_wait():
+		return false
 	_quay(left)
 	_quay(right)
 	for row: Dictionary in layout.bridges:
 		build_bridge(row)
 		get_node(NodePath(row.id)).set_meta("high_gate_floor", true)
 	_build_fields()
+	if retire and retire.try_wait():
+		return false
 	place_landmarks()
+	if retire and retire.try_wait():
+		return false
 	for row: Dictionary in layout.buildings:
 		if row.has("yaw") and row.id!="Watermill":
 			get_node(NodePath(row.id)).rotation_degrees.y=row.yaw
@@ -42,6 +57,7 @@ func build(world: Node3D) -> void:
 	for row: Dictionary in layout.walls:
 		var rim := points(row.points)
 		_retain_wall(row.id,rim,stone)
+	return not (retire and retire.try_wait())
 
 func height_at(z: float) -> float:
 	for i in range(1,grade_samples.size()):
@@ -308,8 +324,7 @@ func _retain_wall(id: String, rim: PackedVector3Array, stone: Material) -> void:
 
 func _masonry_band(edge: Dictionary) -> void:
 	var mat: StandardMaterial3D = host._tiled_mat("tile_stone_bank.png", Vector3.ONE)
-	var wall := _courses(edge.id, points(edge.points), .184, edge.height, .38, mat)
-	wall.set_meta("high_gate_masonry", true)
+	_courses(edge.id, points(edge.points), .184, edge.height, .38, mat)
 
 
 func _courses(id: String, path: PackedVector3Array, width: float, height: float,
@@ -350,7 +365,9 @@ func _courses(id: String, path: PackedVector3Array, width: float, height: float,
 				emit_triangle(tool, end, end+top, start+top)
 			emit_triangle(tool, c-l+top, d-r+top, d+r+top)
 			emit_triangle(tool, c-l+top, d+r+top, c+l+top)
-	return add_mesh(id, tool.commit(), mat, false)
+	var wall := add_mesh(id, tool.commit(), mat, false)
+	wall.set_meta("high_gate_masonry", true)
+	return wall
 
 
 func _build_fields() -> void:

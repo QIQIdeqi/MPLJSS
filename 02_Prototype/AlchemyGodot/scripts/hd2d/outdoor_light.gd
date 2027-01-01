@@ -172,8 +172,8 @@ func update(rig: Node3D, delta: float) -> void:
 func lamp_energy(rig: Node3D, index: int) -> float:
 	var amount := clampf(0.76 * rig.dusk_amount + rig.night_amount, 0.0, 1.0)
 	if rig.local_lights[index].has_meta("window_bounce"):
-		return (0.02 + .34 * amount) * (0.98 + .02 * sin(rig.clock * 2.4 + index))
-	return (0.13 + 1.46 * amount) * (0.97 + 0.03 * sin(rig.clock * (2.1 + index * .7)))
+		return (0.02 + .26 * amount) * (0.98 + .02 * sin(rig.clock * 2.4 + index))
+	return (0.13 + 1.22 * amount) * (0.98 + 0.02 * sin(rig.clock * 2.1 + index))
 
 
 func dress_actor(card: Sprite3D, width: float) -> void:

@@ -16,6 +16,7 @@ const FAUNA_CONTACT_WIDTH := {
 	FAUNA.Species.STOAT: 0.38, FAUNA.Species.CALF: 0.79,
 }
 const HD_HIT := preload("res://shaders/hd2d/combat_hit.gdshader")
+const SNOW_INK := preload("res://shaders/hd2d/snow_enemy.gdshader")
 const ACCENTS := preload("res://scripts/hd2d/combat/accents.gd")
 const HD_ATLAS := preload("res://scripts/hd2d/combat/atlas.gd")
 const SIMPLE_FAMILY_FX := preload("res://scripts/simple_family_fx.gd")
@@ -25,7 +26,7 @@ const FLOAT_TEXT := preload("res://scripts/fx/combat_float_text.gd")
 const UNITS_PER_PIXEL := 0.01
 const EVENT_RING_HEIGHT := 0.012
 const EVENT_RING_SEGMENTS := 64
-const ACTOR_CARD_TILT := deg_to_rad(-27.0)
+const ACTOR_CARD_TILT := WORLD_PROJECTION.BATTLE_CARD_TILT
 const PLAYER_ART_LAYER := 2
 const SOURCE_HIDDEN_LAYER := 4
 # Bound includes the entire largest material aura and its little motes.
@@ -41,13 +42,14 @@ var portal_beam: Sprite3D
 var landscape: LANDSCAPE
 var granary: GRANARY
 var _granary_silhouette: ShaderMaterial
-var actor_cards: Dictionary[int, Sprite3D] = {}
+var actor_cards: Dictionary[int, GeometryInstance3D] = {}
 var _live_cards: Dictionary[int, bool] = {}
 var _retired_cards: Array[int] = []
 var _enemy_cards: Array[EnemyCard] = []
 var _dodge_projection := preload("res://scripts/fx/lilita_afterimage.gd").TrailProjection.new()
 var _stone_cards: Array[Sprite3D] = []
-var _loot_card_pool: Array[Sprite3D] = []
+var _loot_card_pool: Array[LootCard] = []
+var _loot_meshes: Dictionary[Array, QuadMesh] = {}
 var raised_hits: Array[Node2D] = []
 var attack_effects := Node3D.new()
 var battle_accents: ACCENTS
@@ -78,8 +80,15 @@ var _region_site: Node3D
 var _region_site_projection := WORLD_PROJECTION.new()
 var _region_site_id: StringName
 var _damage_serial := 0
+var _snow_inks: Dictionary[Texture2D, ShaderMaterial] = {}
+static var _warmed_combat := false
 var _hit_burst_frame := -1
 var _hit_bursts := 0
+
+class LootCard extends MeshInstance3D:
+	var sampled_at := Vector2.INF
+	var revision := -1
+	var ground_y := 0.0
 
 class EnemyCard extends Sprite3D:
 	var flash: ShaderMaterial
@@ -208,6 +217,7 @@ func setup(source: Node2D, canvas_texture: Texture2D) -> void:
 	add_child(overlay)
 	ground_effect_overlay = overlay
 	setup_puddles(puddle_ground_height, rain_layout_seed)
+	_prepare_combat_materials()
 	field.player.footstep.connect(_on_ground_step)
 	update_view(0.0)
 
@@ -476,6 +486,62 @@ func screen_at(point: Vector2, height := 0.0) -> Vector2:
 func cycle_view_angle() -> void:
 	view_angle = ((int(view_angle) + 1) % ViewAngle.size()) as ViewAngle
 
+# D3D12 first-use costs are visible at the first hit, fading tree, death and
+# route marker. Submit surfaces once, on no camera or shadow layer. No FX,
+# damage, RNG, gameplay clock or hidden per-frame viewport is needed.
+func _prepare_combat_materials() -> void:
+	if _warmed_combat or DisplayServer.get_name() == "headless":
+		return
+	var staging := Node3D.new()
+	staging.name = "CombatMaterialWarmup"
+	add_child(staging)
+	var quad := QuadMesh.new()
+	for shader in [HD_HIT, HD_ATLAS.INK, VOXEL_PROP.FADE, SNOW_INK,
+			preload("res://shaders/hd2d/route_landmark.gdshader"),
+			preload("res://shaders/distillery_crystal.gdshader")]:
+		var surface := MeshInstance3D.new()
+		var ink := ShaderMaterial.new()
+		ink.shader = shader
+		surface.layers = 0
+		surface.mesh = quad
+		surface.material_override = ink
+		staging.add_child(surface)
+	# Sprite3D also owns native materials (fading enemies, stones, dash).
+	for cut in [SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS, SpriteBase3D.ALPHA_CUT_DISCARD,
+			SpriteBase3D.ALPHA_CUT_DISABLED]:
+		var card := Sprite3D.new()
+		card.layers = 0
+		card.texture = GLOW
+		card.shaded = cut == SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
+		card.alpha_cut = cut
+		card.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		staging.add_child(card)
+	var loot := MeshInstance3D.new()
+	loot.layers = 0
+	loot.mesh = quad
+	loot.material_override = _loot_material(GLOW, Color.WHITE)
+	loot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	staging.add_child(loot)
+	# Constructing CPUParticles3D consumes a global RNG draw even when stopped.
+	# Warm its exact material on the shared quad without changing the run seed.
+	var sparks := MeshInstance3D.new()
+	sparks.layers = 0
+	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sparks.mesh = _particle_quad()
+	staging.add_child(sparks)
+	var number := Label3D.new()
+	number.layers = 0
+	number.font = FLOAT_TEXT.PIXEL_FONT.face()
+	number.text = "8"
+	number.outline_size = 0
+	number.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	number.no_depth_test = true
+	number.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	staging.add_child(number)
+	RenderingServer.frame_post_draw.connect(staging.queue_free, CONNECT_ONE_SHOT)
+	_warmed_combat = true
+
+
 # 资源已加载并不意味着驱动已编译出首个绘制管线。入场时在不透光的
 # 泥地下提交一次受击、战斗图集和积水材质，避免首次降雨刚好撞上封垄。
 func _prepare_granary_materials() -> void:
@@ -593,13 +659,13 @@ func update_view(delta: float) -> void:
 		update_time_of_day(delta)
 	if granary:
 		granary.material_override.set_shader_parameter("snow_cover", weather.snow_cover)
-		granary.projection.update(camera.get_camera_transform().origin, player_at, 0.64 * GRANARY.ACTOR_SCALE, delta)
+		granary.projection.update_battle(camera.get_camera_transform().origin, player_at, 0.64 * GRANARY.ACTOR_SCALE, delta)
 	update_puddles(player_at, delta if advancing and not preview_environment_paused else 0.0)
 	for grass in landscape.grass_fields:
 		puddles.apply_to_grass(grass)
 	landscape.set_snow_cover(weather.snow_cover)
 	landscape.update_grass_actor(player_at, delta if advancing else 0.0, 1.0 + weather.cloud_cover)
-	landscape.projected_scenery.update(camera.global_position, player_at, 0.64, delta)
+	landscape.projected_scenery.update_battle(camera.get_camera_transform().origin, player_at, 0.64, delta)
 	# The wider combat area and moving enemies need a higher floor for night lighting.
 	atmosphere.ambient_light_energy = maxf(0.34, atmosphere.ambient_light_energy)
 	sun.light_energy = maxf(0.19, sun.light_energy)
@@ -610,7 +676,7 @@ func update_view(delta: float) -> void:
 		# Cast from the camera's rendered transform, including view shake.
 		# The shared occlusion path tests depth and actual occupied voxels;
 		# merely standing near an event is not a fade trigger.
-		_region_site_projection.update(camera.get_camera_transform().origin, player_at, 0.64, delta)
+		_region_site_projection.update_battle(camera.get_camera_transform().origin, player_at, 0.64, delta)
 	if is_instance_valid(field.boss) and not field.boss.dying:
 		for shot: Dictionary in field.boss.shots:
 			var fade := 1.0 if shot.fade < 0.0 else clampf(float(shot.fade) / 0.15, 0.0, 1.0)
@@ -670,13 +736,13 @@ func update_actor_cards() -> void:
 	for source in get_tree().get_nodes_in_group(&"family_trait_visual"):
 		if source.is_queued_for_deletion() or not field.is_ancestor_of(source):
 			continue
-		var card := update_card(source, source.global_position, live, true)
-		card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
-		card.position.y += 0.04
-		card.render_priority = 1
-		if source.floor_ratio > 0.0:
-			card.rotation.x = -PI * 0.5
-			card.render_priority = -1
+		var floor_fx: bool = source.floor_ratio > 0.0
+		var card := update_card(source, source.global_position, live, true, 0.04, floor_fx)
+		if card.alpha_cut != SpriteBase3D.ALPHA_CUT_DISABLED:
+			card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+		var priority := -1 if floor_fx else 1
+		if card.render_priority != priority:
+			card.render_priority = priority
 		HD_ATLAS.dress(card)
 	for i in range(raised_hits.size() - 1, -1, -1):
 		var hit: Node2D = raised_hits[i]
@@ -701,13 +767,13 @@ func update_actor_cards() -> void:
 		if not live.has(id):
 			_retired_cards.append(id)
 	for id in _retired_cards:
-		var card: Sprite3D = actor_cards[id]
+		var card := actor_cards[id]
 		actor_cards.erase(id)
 		if card is EnemyCard and _enemy_cards.size() < ENEMY_CARD_RESERVE:
 			card.hide()
 			card.material_override = null
 			_enemy_cards.append(card)
-		elif card.has_meta(&"loot_card"):
+		elif card is LootCard:
 			_recycle_loot_card(card)
 		else:
 			card.queue_free()
@@ -779,24 +845,25 @@ func _update_loot_cards(live: Dictionary[int, bool]) -> void:
 	if is_instance_valid(camera) and camera.is_inside_tree():
 		planes = camera.get_frustum()
 	var xp_clock: float = field.run_time * 7.0
+	var revision: int = field.surface_revision if field.has_elevated_surface() else -1
 	for i in field.pickups.size():
 		var pickup: Dictionary = field.pickups[i]
 		var source: Sprite2D = pickup.sprite
 		if not is_instance_valid(source) or source.is_queued_for_deletion():
 			continue
 		var height := (5.0 + 2.5 * sin(xp_clock + i) + float(pickup.get("height", 0.0))) * UNITS_PER_PIXEL
-		_update_loot_card(source, height + 0.07, live, planes, pickup.motes)
+		_update_loot_card(source, height + 0.07, live, planes, revision, pickup.motes)
 	var clock: float = field.material_drop_float * 5.0
 	for drop: Dictionary in field.material_drops:
 		var source: Sprite2D = drop.sprite
 		if not is_instance_valid(source) or source.is_queued_for_deletion():
 			continue
 		var height := 0.11 + 0.03 * sin(clock + source.position.x) + float(drop.get("height", 0.0)) * UNITS_PER_PIXEL
-		_update_loot_card(source, height, live, planes)
+		_update_loot_card(source, height, live, planes, revision)
 
 
 func _update_loot_card(source: Sprite2D, height: float, live: Dictionary[int, bool],
-		planes: Array[Plane], motes_2d: CPUParticles2D = null) -> void:
+		planes: Array[Plane], revision: int, motes_2d: CPUParticles2D = null) -> void:
 	if source.visibility_layer != SOURCE_HIDDEN_LAYER:
 		source.visibility_layer = SOURCE_HIDDEN_LAYER
 	if is_instance_valid(motes_2d):
@@ -807,13 +874,19 @@ func _update_loot_card(source: Sprite2D, height: float, live: Dictionary[int, bo
 			motes_2d.emitting = false
 	if not source.visible or not source.texture:
 		return
-	var pos := surface_at(source.position) + Vector3.UP * height
+	var id := source.get_instance_id()
+	var card := actor_cards.get(id) as LootCard
+	var at := source.position
+	var pos := world_at(at)
+	# Bob and flight are dynamic. Only cache the terrain under a stationary drop.
+	if revision >= 0:
+		pos.y = card.ground_y if card and card.revision == revision and card.sampled_at == at else field.surface_height_px(at) * UNITS_PER_PIXEL
+	var ground_y := pos.y
+	pos += Vector3.UP * height
 	for plane in planes:
 		if plane.distance_to(pos) > LOOT_FRUSTUM_MARGIN:
 			return
-	var id := source.get_instance_id()
 	live[id] = true
-	var card: Sprite3D = actor_cards.get(id)
 	if not is_instance_valid(card):
 		card = _acquire_loot_card(source, pos, motes_2d)
 		actor_cards[id] = card
@@ -821,29 +894,52 @@ func _update_loot_card(source: Sprite2D, height: float, live: Dictionary[int, bo
 		# Appearance is immutable after a drop is mounted. Bob/flight/magnet
 		# only move the same world position; static art is not reuploaded.
 		card.position = pos
+	if revision >= 0 and (card.sampled_at != at or card.revision != revision):
+		card.sampled_at = at
+		card.revision = revision
+		card.ground_y = ground_y
 
 
-func _acquire_loot_card(source: Sprite2D, pos: Vector3, motes_2d: CPUParticles2D) -> Sprite3D:
-	var card: Sprite3D
+static func _loot_material(texture: Texture2D, tint: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	mat.texture_repeat = false
+	mat.albedo_texture = texture
+	mat.albedo_color = tint
+	return mat
+
+
+# Drops keep independent transforms and transparent depth sorting. A whole
+# pile with the same artwork needs only one immutable quad and material.
+func _loot_mesh(source: Sprite2D) -> QuadMesh:
+	var scale_px := source.global_scale.abs() * UNITS_PER_PIXEL
+	var key := [source.texture, scale_px, source.offset.x, source.centered, source.modulate]
+	var quad := _loot_meshes.get(key) as QuadMesh
+	if quad == null:
+		quad = QuadMesh.new()
+		quad.size = source.texture.get_size() * scale_px
+		quad.center_offset.x = source.offset.x * scale_px.x
+		if not source.centered:
+			quad.center_offset += Vector3(quad.size.x, quad.size.y, 0.0) * 0.5
+		quad.material = _loot_material(source.texture, source.modulate)
+		_loot_meshes[key] = quad
+	return quad
+
+
+func _acquire_loot_card(source: Sprite2D, pos: Vector3, motes_2d: CPUParticles2D) -> LootCard:
+	var card: LootCard
 	if _loot_card_pool.is_empty():
-		card = Sprite3D.new()
-		card.set_meta(&"loot_card", true)
-		card.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-		card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
-		card.shaded = false
+		card = LootCard.new()
 		card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		card.rotation.x = ACTOR_CARD_TILT
 		add_child(card)
 	else:
 		card = _loot_card_pool.pop_back()
 	card.position = pos
-	var unit := maxf(absf(source.global_scale.y), 0.0001)
-	card.pixel_size = unit * UNITS_PER_PIXEL
-	card.scale.x = absf(source.global_scale.x) / unit
-	card.offset = Vector2(source.offset.x, 0.0)
-	card.centered = source.centered
-	card.texture = source.texture
-	card.modulate = source.modulate
+	card.mesh = _loot_mesh(source)
 	card.show()
 	var motes: CPUParticles3D = card.get_meta(&"loot_motes") if card.has_meta(&"loot_motes") else null
 	if is_instance_valid(motes_2d):
@@ -865,7 +961,7 @@ func _acquire_loot_card(source: Sprite2D, pos: Vector3, motes_2d: CPUParticles2D
 	return card
 
 
-func _recycle_loot_card(card: Sprite3D) -> void:
+func _recycle_loot_card(card: LootCard) -> void:
 	card.hide()
 	var motes: CPUParticles3D = card.get_meta(&"loot_motes") if card.has_meta(&"loot_motes") else null
 	if is_instance_valid(motes):
@@ -972,8 +1068,17 @@ func update_enemy_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool
 	if card.alpha_cut != cut:
 		card.alpha_cut = cut
 	if tint.r <= 1.5 and not (granary and fading):
-		if card.material_override:
-			card.material_override = null
+		var ink: ShaderMaterial
+		if is_instance_valid(weather) and weather.snow_cover > .08 and not fading and not granary and not source.region_enabled:
+			ink = _snow_inks.get(source.texture)
+			if not ink:
+				ink = ShaderMaterial.new()
+				ink.shader = SNOW_INK
+				ink.set_shader_parameter("sprite_texture", source.texture)
+				ink.set_shader_parameter("cells", Vector2i(source.hframes, source.vframes))
+				_snow_inks[source.texture] = ink
+		if card.material_override != ink:
+			card.material_override = ink
 		return
 	if not card.flash:
 		card.flash = ShaderMaterial.new()
@@ -996,17 +1101,18 @@ func update_enemy_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool
 
 func update_effect_cards(effect: Node2D, live: Dictionary[int, bool], height: float, grounded_portal := false) -> void:
 	for i in effect.cards.size():
-		var card := update_card(effect.cards[i], effect.global_position, live, true)
+		var card := update_card(effect.cards[i], effect.global_position, live, true, height)
 		if not card:
 			continue
-		card.position.y += height
 		if grounded_portal:
 			# The Portal atlas artwork ends near row 108 of its 116px frame.
 			# Anchor that painted foot to the actual event center in 3D.
 			card.centered = true
 			card.offset = Vector2(0.0, 50.0)
-		card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
-		card.render_priority = i
+		if card.alpha_cut != SpriteBase3D.ALPHA_CUT_DISABLED:
+			card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+		if card.render_priority != i:
+			card.render_priority = i
 		if not card.material_override and card.texture.resource_path.ends_with("Light.png"):
 			var light := ShaderMaterial.new()
 			light.shader = PORTAL_LIGHT
@@ -1255,7 +1361,7 @@ func _skill_fade(tint: Color) -> Gradient:
 	fade.offsets = PackedFloat32Array([0.0, 1.0])
 	return fade
 
-func add_particles(parent: Node3D, fade: Gradient) -> CPUParticles3D:
+func _particle_quad() -> QuadMesh:
 	if not particle_mesh:
 		var glow := StandardMaterial3D.new()
 		glow.albedo_texture = GLOW
@@ -1268,6 +1374,9 @@ func add_particles(parent: Node3D, fade: Gradient) -> CPUParticles3D:
 		particle_mesh = QuadMesh.new()
 		particle_mesh.size = Vector2(0.11, 0.11)
 		particle_mesh.material = glow
+	return particle_mesh
+
+func add_particles(parent: Node3D, fade: Gradient) -> CPUParticles3D:
 	var particles := CPUParticles3D.new()
 	particles.emitting = false
 	particles.gravity = Vector3.ZERO
@@ -1277,11 +1386,12 @@ func add_particles(parent: Node3D, fade: Gradient) -> CPUParticles3D:
 	particles.scale_amount_max = 0.82
 	particles.color_ramp = fade
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	particles.mesh = particle_mesh
+	particles.mesh = _particle_quad()
 	parent.add_child(particles)
 	return particles
 
-func update_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool], pickup := false) -> Sprite3D:
+func update_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool], pickup := false,
+		lift := 0.0, floor_fx := false) -> Sprite3D:
 	if not is_instance_valid(source) or not source.texture:
 		return null
 	var id := source.get_instance_id()
@@ -1296,10 +1406,13 @@ func update_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool], pic
 		add_child(card)
 		actor_cards[id] = card
 		source.visibility_layer = SOURCE_HIDDEN_LAYER
-	card.rotation.x = ACTOR_CARD_TILT
-	card.shaded = not pickup
+	var tilt := -PI * 0.5 if floor_fx else ACTOR_CARD_TILT
+	if not is_equal_approx(card.rotation.x, tilt):
+		card.rotation.x = tilt
+	if card.shaded == pickup:
+		card.shaded = not pickup
 	var actor_scale := GRANARY.ACTOR_SCALE if granary and not pickup else 1.0
-	_sync_sprite(card, source, at, actor_scale)
+	_sync_sprite(card, source, at, actor_scale, lift)
 	if not pickup and lighting and card.layers != OUTDOOR_LIGHT.PORTRAITS:
 		var is_boss: bool = is_instance_valid(field.boss) and field.boss.art == source
 		var width := 0.86 if is_boss else (0.50 if source == field.player.art else 0.41)
@@ -1311,8 +1424,9 @@ func update_card(source: Sprite2D, at: Vector2, live: Dictionary[int, bool], pic
 
 # Sprite3D marks its textured quad dirty on many property setters. Keep
 # unchanged sprite sheets and animation frames off that path entirely.
-func _sync_sprite(card: Sprite3D, source: Sprite2D, at: Vector2, actor_scale: float) -> bool:
+func _sync_sprite(card: Sprite3D, source: Sprite2D, at: Vector2, actor_scale: float, lift := 0.0) -> bool:
 	var ground := surface_at(at)
+	ground.y += lift
 	if card.position != ground:
 		card.position = ground
 	var stretch := source.global_scale.abs()

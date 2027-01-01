@@ -12,6 +12,7 @@ const COTTAGE := preload("res://scripts/cottage_interior.gd")
 const WALK_HULL := [Vector2(-17.9,-11.9),Vector2(17.9,-11.9),Vector2(17.9,11.9),Vector2(-17.9,11.9)]
 
 var layout: Dictionary
+var _house_shapes: Dictionary[String, CollisionPolygon2D] = {}
 var anchors: Dictionary[String, Vector3] = {}
 var floor_triangles: Array[Dictionary] = []
 var floor_cells: Dictionary = {}
@@ -141,6 +142,7 @@ func fog_gate_return_spawn() -> Vector2:
 	return to_pixel(story_point("return"))
 
 func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
+	_house_shapes.clear()
 	register_floor(full)
 	for old in boundaries.get_children():
 		if old is CollisionPolygon2D:
@@ -177,7 +179,12 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 		var points := PackedVector2Array()
 		for corner: Vector2 in [Vector2(-1,-1), Vector2(1,-1), Vector2(1,1), Vector2(-1,1)]:
 			points.append(to_pixel(collider.to_global(Vector3(corner.x * size.x * 0.5, 0, corner.y * size.z * 0.5))))
-		polygon(body, str(collider.get_parent().name), points)
+		var shape_name := str(collider.get_parent().name)
+		var footprint := polygon(body, shape_name, points)
+		if shape_name == "Footprint":
+			var landmark := str(full.get_path_to(collider).get_name(0))
+			if landmark in HOUSE_BASES:
+				_house_shapes[landmark] = footprint
 	# The painted pines have a broad canopy but a slender trunk at the feet.
 	# Keep the adjacent paths walkable when a crown overlaps them.
 	for child in full.get_children():
@@ -203,9 +210,14 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 		var axis := (b - a).normalized()
 		var side := axis.orthogonal() * float(bridge.width) * 0.5
 		water_openings.append(PackedVector2Array([a - axis - side, b + axis - side, b + axis + side, a - axis + side]))
-		for sign_side in [-1.0, 1.0]:
-			var offset: Vector2 = side * sign_side
-			wall(body, "V2%sRails" % bridge.id, a + offset, b + offset, 0.06)
+		# The survey width includes the posts. Keep the river opening full
+		# width, but collide at the inside faces of the visible beams.
+		var inner := axis.orthogonal() * float(bridge.get("clear_width", bridge.width - 0.06)) * 0.5
+		for sign_side: float in [-1.0, 1.0]:
+			var inside := inner * sign_side
+			var outside := side * sign_side
+			var rail := map_outline(PackedVector2Array([a + inside, b + inside, b + outside, a + outside]))
+			polygon(body, "V2%sRails" % bridge.id, rail)
 	for opening in water_openings:
 		var remainder: Array[PackedVector2Array] = []
 		for piece in water:
@@ -219,6 +231,14 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 		var rim: Array = item.points
 		for i in range(1,rim.size()):
 			wall(body,item.id,xz(vec(rim[i-1])),xz(vec(rim[i])),.18)
+	for edge: Dictionary in layout.get("masonry", []):
+		if edge.has("stair") or edge.id in ["HerbApproach", "HerbApproachRight"]:
+			var points: Array = edge.points
+			for i in range(1, points.size()):
+				wall(body, edge.id, xz(vec(points[i-1])), xz(vec(points[i])), .184)
+	var gate := full.get_node("Runegate") as Node3D
+	for side: float in [-1.0, 1.0]:
+		polygon(body, "GatePost", _box_outline(gate, Rect2(side * .76 - .175, -.22, .35, .44)))
 
 
 	var well := xz(anchors["Well"])
@@ -256,12 +276,46 @@ func map_outline(world: PackedVector2Array) -> PackedVector2Array:
 		result.append(to_pixel(Vector3(p.x, 0, p.y)))
 	return result
 
+# Local XZ wall courses measured above the steps, excluding eaves and signs.
+# The apothecary uses its own open doorway. The well and gate are not boxes.
+const HOUSE_BASES := {
+	"Granary": Rect2(-1.37, -1.04, 3.10, 2.16),
+	"Smithy": Rect2(-1.16, -1.26, 2.35, 1.97),
+	"Watermill": Rect2(-.65, -.78, 1.30, .89),
+	"FishingHut": Rect2(-.58, -.72, 1.16, .87),
+	"NorthHut": Rect2(-.54, -.67, 1.08, .93),
+	"RiversideHouse": Rect2(-.63, -.76, 1.45, 1.02),
+	"EastHouse": Rect2(-.67, -.86, 1.34, 1.21),
+	"SouthEast1": Rect2(-.50, -.65, 1.0, .77),
+	"SouthEast2": Rect2(-.45, -.63, .90, .75),
+	"SouthEast3": Rect2(-.38, -.51, .76, .62),
+	"BankHouse": Rect2(-.54, -.74, 1.28, .87),
+	"SWCornerHouse": Rect2(-.85, -.92, 1.70, 1.19),
+}
+
+func _box_outline(model: Node3D, base: Rect2) -> PackedVector2Array:
+	var result := PackedVector2Array()
+	for p: Vector2 in [base.position, Vector2(base.end.x, base.position.y), base.end, Vector2(base.position.x, base.end.y)]:
+		result.append(to_pixel(model.to_global(Vector3(p.x, 0, p.y))))
+	return result
+
+func fit_house_bases(landmarks: Dictionary) -> void:
+	# Replace the old sprite rectangles once the actual yaw and scale exist.
+	for id in _house_shapes:
+		var root: Node3D = landmarks[id]
+		for model in root.get_children():
+			if model is MeshInstance3D and model.has_meta("voxel_id"):
+				_house_shapes[id].polygon = _box_outline(model, HOUSE_BASES[id])
+				break
+	_house_shapes.clear()
+
 func wall(body: StaticBody2D, label: String, a: Vector2, b: Vector2, width: float) -> void:
 	var side := (b - a).normalized().orthogonal() * width * 0.5
 	polygon(body, label, map_outline(PackedVector2Array([a-side, b-side, b+side, a+side])))
 
-func polygon(body: StaticBody2D, label: String, outline: PackedVector2Array) -> void:
+func polygon(body: StaticBody2D, label: String, outline: PackedVector2Array) -> CollisionPolygon2D:
 	var shape := CollisionPolygon2D.new()
 	shape.name = label
 	shape.polygon = outline
 	body.add_child(shape, true)
+	return shape

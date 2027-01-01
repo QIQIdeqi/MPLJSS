@@ -24,11 +24,12 @@ def drivers(folder):
         ("talents", "talents_smoke"), ("entry", "regions_entry_review"),
     ):
         yield name, test, ["--full-hd"] if name in ("flow", "regions") else []
+    yield "weather", "weather_combat", ["--shots", "--steps=420"]
     yield "skills", "skill_panels_smoke", ["--panel-range", f"--panel-proof={(folder / 'skills').as_posix()}"]
     yield "forge", "alchemy_smoke", [f"--forge-proof={(folder / 'forge').as_posix()}"]
 
 
-def capture(exe, folder, pack):
+def capture(exe, folder, pack, offscreen=False):
     frames, logs = folder / "frames", folder / "logs"
     env = os.environ.copy()
     env.pop("HD_LEVEL", None)
@@ -48,11 +49,11 @@ def capture(exe, folder, pack):
     else:
         args += ["--path", str(GAME)]
     args += ["--fixed-fps", "60", "--disable-vsync", "--audio-driver", "Dummy",
-             "--position", "10,10"]
+             "--position", "-3000,-2000" if offscreen else "10,10"]
     for key, test, flags in drivers(frames):
         env["HD_FRAMES"] = (frames / key).as_posix()
         log = logs / f"{key}-console.log"
-        limit = "14000" if test == "crowd_review" else "6000"
+        limit = "14000" if test in ("crowd_review", "weather_combat") else "6000"
         cmd = args + ["--quit-after", limit, "--log-file", str(logs / f"{key}.log"), "--script",
                       (GAME / "tests" / f"hd2d_{test}.gd").as_posix(), "--", "--migration-test", *flags]
         with log.open("wb") as file:
@@ -77,8 +78,9 @@ if __name__ == "__main__":
     cli.add_argument("godot", type=Path, help="Path to the Godot 4.7.2 editor console executable")
     cli.add_argument("output", type=Path, help="New directory outside the game")
     cli.add_argument("--pack", type=Path, help="Use an exported Windows Desktop PCK")
+    cli.add_argument("--offscreen", action="store_true", help="Move the rendered window away from the primary desktop")
     args = cli.parse_args()
     out = args.output.resolve()
     if out == GAME or GAME in out.parents or out.exists():
         cli.error("Use a new directory outside the game")
-    capture(args.godot.resolve(strict=True), out, args.pack.resolve(strict=True) if args.pack else None)
+    capture(args.godot.resolve(strict=True), out, args.pack.resolve(strict=True) if args.pack else None, args.offscreen)

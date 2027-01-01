@@ -44,7 +44,8 @@ static func advance_magnet(drop: Dictionary, player_at: Vector2, delta: float, c
 	var radius := (RELEASE_RADIUS if speed > 0.0 else ATTRACT_RADIUS) + extra_reach
 	if distance > radius * radius or not clear_path.call(current, player_at):
 		if speed > 0.0:
-			drop.magnet_speed = 0.0
+			# Presence also marks moving pickups for the HD off-range fast path.
+			drop.erase("magnet_speed")
 			drop.height = 0.0
 		return false
 	if distance <= CLAIM_RADIUS * CLAIM_RADIUS:

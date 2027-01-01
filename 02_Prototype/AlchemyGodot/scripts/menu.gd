@@ -36,6 +36,7 @@ const _VILLAGE_DEMOTE_MAX_ATTEMPTS := 1  # one auto-relaunch; attempts>=2 → fa
 const HD_WORLD_PATH := "res://scripts/hd_village.gd"
 var _hd_prebuild_busy := false
 var _hd_prebuild_task := -1
+var _retire_build: Semaphore
 var _hd_prebuild_gen := -1
 var _hd_prebuild_scenery: Node3D
 # Holds the scene's placement textures until its worker has finished, even
@@ -43,6 +44,10 @@ var _hd_prebuild_scenery: Node3D
 var _hd_prebuild_source: PackedScene
 var _entering_village := false
 var _menu_loading := false
+var _owns_close := false
+var _quitting := false
+var _pending_load := ""
+var _music: AudioStreamPlayer
 
 func _ready() -> void:
 	if save_path.ends_with(TRIAL_SUFFIX):
@@ -52,22 +57,21 @@ func _ready() -> void:
 	$Actions/Workshop.pressed.connect(open_workshop_trial)
 	$Actions/SkillTest.pressed.connect(open_skill_test)
 	$Actions/Settings.pressed.connect(GameSettings.open_panel.bind(false))
-	$Actions/Quit.pressed.connect(get_tree().quit)
+	$Actions/Quit.pressed.connect(_quit_menu)
 	refresh_continue()
 	preload("res://scripts/hd2d/title.gd").new().install(self, $Actions)
 	if preload("res://scripts/ai_alchemy/access.gd").allowed(get_tree()):
 		preload("res://scripts/ai_alchemy/book/modes.gd").new().install(self, $Actions)
 	$Actions/Start.grab_focus()
-	var music := AudioStreamPlayer.new()
-	music.bus = &"Music"
-	add_child(music)
-	music.stream = preload("res://audio/Music_Menu.wav")
-	var loop := music.stream.duplicate() as AudioStreamWAV
+	_music = AudioStreamPlayer.new()
+	_music.bus = &"Music"
+	add_child(_music)
+	var loop := preload("res://audio/Music_Menu.wav").duplicate() as AudioStreamWAV
 	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	loop.loop_end = roundi(loop.get_length() * loop.mix_rate)
-	music.stream = loop
-	music.volume_db = -14
-	music.play()
+	_music.stream = loop
+	_music.volume_db = -14
+	_music.play()
 	if OS.get_cmdline_user_args().has("--workshop-demo") and not get_tree().has_meta("workshop_demo_started"):
 		get_tree().set_meta("workshop_demo_started", true)
 		open_workshop_trial.call_deferred()
@@ -247,12 +251,10 @@ func cancel_prologue() -> void:
 	_village_prefetch_gen += 1
 	_village_prefetch_path = ""
 	_village_prefetch_packed = null
-	# Let the running job finish. Its generation is stale, so it will be
-	# freed instead of crossing into the next story.
-	var world: GDScript = load(HD_WORLD_PATH)
-	if is_instance_valid(world.prebuilt_scenery):
-		world.prebuilt_scenery.free()
-	world.prebuilt_scenery = null
+	# The generation owns the worker until it acknowledges cancellation.
+	if _retire_build:
+		_retire_build.post()
+	_discard_scenery()
 	remove_child(prologue)
 	prologue.queue_free()
 	prologue = null
@@ -391,7 +393,7 @@ func _village_scene_path() -> String:
 	return VILLAGE_FALLBACK
 
 func _prefetch_village_after_idle() -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or _quitting:
 		return
 	var gen := _village_prefetch_gen
 	var tree := get_tree()
@@ -408,6 +410,11 @@ func _prefetch_village_after_idle() -> void:
 	var path := _village_scene_path()
 	if not ResourceLoader.exists(path, "PackedScene"):
 		return
+	# A close request must drain the V2 worker while the renderer is still
+	# processing frames. Only take over the default window-close behaviour.
+	if tree.auto_accept_quit:
+		tree.auto_accept_quit = false
+		_owns_close = true
 	var status := ResourceLoader.load_threaded_get_status(path)
 	if status == ResourceLoader.THREAD_LOAD_LOADED:
 		_village_prefetch_path = path
@@ -425,6 +432,7 @@ func _prefetch_village_after_idle() -> void:
 		if err != OK:
 			push_warning("village prefetch request failed: %s (%s)" % [path, error_string(err)])
 			return
+		_pending_load = path
 		_village_prefetch_path = path
 	# Scenery prebuild starts once the scene is claimed, so it never contends with the load.
 	var progress: Array = []
@@ -454,6 +462,7 @@ func _claim_village_threaded(path: String, gen: int) -> void:
 	if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_LOADED:
 		return
 	_village_prefetch_packed = ResourceLoader.load_threaded_get(path) as PackedScene
+	_pending_load = ""
 
 func _sync_load_village(path: String) -> PackedScene:
 	return ResourceLoader.load(path, "PackedScene") as PackedScene
@@ -487,6 +496,8 @@ func _await_village_packed(path: String, under_cover: bool) -> PackedScene:
 			break
 		RenderingServer.force_sync()
 		await get_tree().process_frame
+		if _quitting:
+			return null
 		progress.clear()
 		status = ResourceLoader.load_threaded_get_status(path, progress)
 		var pnow: float = float(progress[0]) if not progress.is_empty() else last_progress
@@ -507,9 +518,66 @@ func _await_village_packed(path: String, under_cover: bool) -> PackedScene:
 		return null
 	return _sync_load_village(path)
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and _owns_close:
+		_quit_menu()
+
+func _discard_scenery() -> void:
+	var world: GDScript = load(HD_WORLD_PATH)
+	if is_instance_valid(world.prebuilt_scenery):
+		world.prebuilt_scenery.free()
+	world.prebuilt_scenery = null
+
+func _quit_menu() -> void:
+	if _quitting:
+		return
+	_quitting = true
+	var tree := get_tree()
+	# stop() hands off the loop to the mixer. Track only its instance ID so
+	# we cannot keep the playback alive ourselves while waiting for the fade.
+	var playback := _stop_title_music()
+	var audio_deadline := Time.get_ticks_msec() + 250
+	_village_prefetch_gen += 1
+	if _retire_build:
+		_retire_build.post()
+	# A cancelled book may still own a resource request. A synchronous
+	# get on a running load can deadlock while it awaits the renderer.
+	var deadline := Time.get_ticks_msec() + _VILLAGE_THREADED_WAIT_MS
+	while not _pending_load.is_empty():
+		var status := ResourceLoader.load_threaded_get_status(_pending_load)
+		if status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			if status == ResourceLoader.THREAD_LOAD_LOADED:
+				ResourceLoader.load_threaded_get(_pending_load)
+			break
+		if Time.get_ticks_msec() >= deadline:
+			break
+		RenderingServer.force_sync()
+		await tree.process_frame
+	# _finish_hd_prebuild owns the join and frees this retired generation.
+	while _hd_prebuild_busy:
+		await tree.process_frame
+	if _village_prefetch_packed:
+		_discard_scenery()
+	await tree.process_frame
+	# No delay if the build already outlasted the audio. On a stalled
+	# output device, closing the window must still complete.
+	while is_instance_id_valid(playback) and Time.get_ticks_msec() < audio_deadline:
+		await tree.process_frame
+	tree.quit()
+
+func _stop_title_music() -> int:
+	var playback := _music.get_stream_playback().get_instance_id() if _music.has_stream_playback() else 0
+	_music.stop()
+	return playback
+
 func _exit_tree() -> void:
+	if _owns_close:
+		get_tree().auto_accept_quit = true
+		_owns_close = false
 	if not _hd_prebuild_busy:
 		return
+	_retire_build.post()
+	_retire_build = null
 	_free_after_task(_hd_prebuild_task, _hd_prebuild_scenery, _hd_prebuild_source)
 	_hd_prebuild_source = null
 	_hd_prebuild_task = -1
@@ -529,7 +597,8 @@ func _prebuild_hd_scenery(gen: int) -> void:
 	_hd_prebuild_gen = gen
 	_hd_prebuild_busy = true
 	# Mode B: off-tree build on a worker — no main-thread hitch while the prologue plays.
-	_hd_prebuild_task = WorkerThreadPool.add_task(_hd_prebuild_scenery.build, true, "GreyfordV2 prebuild")
+	_retire_build = Semaphore.new()
+	_hd_prebuild_task = WorkerThreadPool.add_task(_hd_prebuild_scenery.build.bind(_retire_build), true, "GreyfordV2 prebuild")
 	await _finish_hd_prebuild()
 
 ## Idempotent. Never block on the worker: build() posts work the main thread must service, so
@@ -543,6 +612,7 @@ func _finish_hd_prebuild() -> void:
 	if _hd_prebuild_task != -1:
 		WorkerThreadPool.wait_for_task_completion(_hd_prebuild_task)
 		_hd_prebuild_task = -1
+	_retire_build = null
 	_hd_prebuild_busy = false
 	_hd_prebuild_source = null
 	var world: GDScript = load(HD_WORLD_PATH)
@@ -575,10 +645,10 @@ func wait_for_scenery() -> bool:
 		await get_tree().process_frame
 		if not is_inside_tree():
 			return false
-	return true
+	return not _quitting
 
 func enter_village(profile_override := "", open_workshop := false) -> bool:
-	if _entering_village:
+	if _entering_village or _quitting:
 		return false
 	var path := _village_scene_path()
 	if not ResourceLoader.exists(path, "PackedScene"):
@@ -611,7 +681,7 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 	# build. It reads the same textures as a fresh build. Avoid concurrent
 	# image readbacks or retiring the worker while the renderer is shutting
 	# down. Let the owner poll and publish/free its result as frames advance.
-	if packed != null and not await wait_for_scenery():
+	if _quitting or (packed != null and not await wait_for_scenery()):
 		_entering_village = false
 		if is_instance_valid(handoff):
 			handoff.queue_free()

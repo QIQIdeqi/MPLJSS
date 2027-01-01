@@ -64,7 +64,7 @@ class PaintRoot extends Node3D:
 			return
 		var ground: float = _field.surface_height_px(_actor.position) if is_instance_valid(_field) else 0.0
 		var feet := Vector3(_actor.position.x, ground, _actor.position.y) * _unit_scale
-		projection.update(_camera.global_position, feet, 0.64, delta)
+		projection.update_battle(_camera.get_camera_transform().origin, feet, 0.64, delta)
 		if relief_material and _camera.global_position != _last_eye:
 			_last_eye = _camera.global_position
 			relief_material.set_shader_parameter("camera_eye", _last_eye)

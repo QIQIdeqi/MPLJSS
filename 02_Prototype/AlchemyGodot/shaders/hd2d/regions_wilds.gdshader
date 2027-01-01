@@ -206,8 +206,9 @@ void fragment() {
 		vec2 river = ford_along_z ? p.yx : p;
 		vec2 wave = floor(river * vec2(6.0,27.0));
 		float ripple = 0.5 + 0.5*sin(fleck(wave)*29.0 + hd2d_sun.w*1.7 + river.y*2.8);
-		float glitter = step(0.969,ripple) * step(0.74,fleck(wave-8.0));
-		float foam = (1.0-smoothstep(0.46,0.76,damp)) * step(0.54,ripple);
+		// Keep the pixel cells fixed but ease the moving wave through each crest.
+		float glitter = smoothstep(0.938,1.0,ripple) * step(0.74,fleck(wave-8.0));
+		float foam = (1.0-smoothstep(0.46,0.76,damp)) * smoothstep(0.43,0.65,ripple);
 		vec3 dye = mix(vec3(0.057,0.26,0.35),vec3(0.099,0.53,0.54),stain*0.85+0.15*ripple);
 		dye = mix(dye,vec3(0.27,0.63,0.57),0.72*(1.0-smoothstep(0.47,0.77,damp)));
 		dye = mix(dye,vec3(0.76,0.97,0.85),max(glitter*0.85,foam*0.77));
@@ -216,6 +217,7 @@ void fragment() {
 	}
 	ALBEDO = base * sun_patch(world);
 	EMISSION = base * (vec3(0.047,0.052,0.066) + water * 0.24);
-	ROUGHNESS = mix(0.90-0.27*hd2d_weather.z,0.30,water);
+	float wet = hd2d_weather.z * (1.0 - .82 * hd2d_weather.x);
+	ROUGHNESS = mix(0.90-0.27*wet,0.30,water);
 	SPECULAR = 0.15 + water * 0.41;
 }

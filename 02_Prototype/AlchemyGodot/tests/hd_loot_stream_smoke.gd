@@ -41,6 +41,25 @@ func run() -> void:
 	world.add_child(world.attack_effects)
 	world.field = field
 	root.add_child(world)
+	if DisplayServer.get_name() != "headless":
+		WORLD._warmed_combat = false
+		seed(1523)
+		var expected := randi()
+		seed(1523)
+		world._prepare_combat_materials()
+		expect(randi() == expected, "warming the loot and hit shaders must not advance gameplay RNG")
+		var staging := world.get_node("CombatMaterialWarmup")
+		for part in staging.get_children():
+			expect(part is VisualInstance3D and part.layers == 0, "warmup is invisible to all cameras")
+		await RenderingServer.frame_post_draw
+		await process_frame
+		world._prepare_combat_materials()
+		expect(not world.has_node("CombatMaterialWarmup"), "one-shot warmup releases all temporary nodes")
+	# Exercise the production HD magnet / bob split even with a dummy renderer.
+	var original_view = field.hd_view
+	var view := preload("res://scripts/hd_battle_view.gd").new()
+	view.world_view = world
+	field.hd_view = view
 	var camera := Camera3D.new()
 	camera.fov = 43.0
 	camera.far = 60.0
@@ -69,14 +88,31 @@ func run() -> void:
 	expect(far_drop.sprite.visible and far_drop.sprite.visibility_layer == WORLD.SOURCE_HIDDEN_LAYER
 		and field.material_drops.size() == 2 and field.run_manager.ledger.total() == 0, "presentation culls without touching the actual item or reward ledger")
 	if not world.actor_cards.has(xp_id):
+		field.hd_view = original_view
+		view.free()
 		field.queue_free()
 		world.queue_free()
 		quit(1)
 		return
-	var xp_card: Sprite3D = world.actor_cards[xp_id]
+	var xp_card: MeshInstance3D = world.actor_cards[xp_id]
+	var xp_quad := xp_card.mesh as QuadMesh
 	var motes: CPUParticles3D = xp_card.get_meta(&"loot_motes")
-	expect(xp_card.texture == xp.sprite.texture and is_instance_valid(motes) and motes.emitting
+	expect(xp_quad and xp_quad.material.albedo_texture == xp.sprite.texture and is_instance_valid(motes) and motes.emitting
 		and not xp.motes.emitting, "on-camera XP retains its glow and only the projected motes emit")
+	expect(xp_quad.size.is_equal_approx(xp.sprite.texture.get_size() * xp.sprite.global_scale.abs() * WORLD.UNITS_PER_PIXEL)
+		and xp_quad.material.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA
+		and xp_quad.material.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED
+		and xp_quad.material.texture_filter == BaseMaterial3D.TEXTURE_FILTER_LINEAR,
+		"XP preserves projected diameter, alpha, shading and sampling")
+	expect(xp_quad == world._loot_mesh(xp.sprite) and xp_quad != world._loot_mesh(far_drop.sprite),
+		"equal artwork shares a mesh, materials never borrow the XP icon")
+	var large := far_drop.sprite.duplicate() as Sprite2D
+	large.scale *= 1.8
+	var base_size: Vector2 = world._loot_mesh(far_drop.sprite).size
+	var big := world._loot_mesh(large)
+	expect(big.size.is_equal_approx(base_size * 1.8) and world._loot_mesh(far_drop.sprite).size == base_size,
+		"large victory rewards do not resize ordinary drops")
+	large.free()
 	field._update_loot(.11)
 	world.update_actor_cards()
 	var ground_y := world.surface_at(xp.sprite.position).y
@@ -118,6 +154,8 @@ func run() -> void:
 	world.update_actor_cards()
 	expect(world.actor_cards.has(flight_id) and not flight.has("landing") and field.run_manager.ledger.count("magic_shard") == 0,
 		"fountain landing stays visible and does not silently claim")
+	field.hd_view = original_view
+	view.free()
 	field.queue_free()
 	world.queue_free()
 	await process_frame

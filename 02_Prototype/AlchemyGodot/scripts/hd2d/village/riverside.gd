@@ -25,6 +25,8 @@ func mount(plan: PLAN, world: WORLD, rig: Node3D, grass: GRASS) -> void:
 			var span:Vector3=owner.get_meta("model_span")
 			model.scale=span/box.size
 			model.position=-Vector3(box.get_center().x,box.position.y,box.get_center().z)*model.scale
+		# Stagger overlapping corner beams without moving their footprints.
+		model.position.y += float(owner.get_meta("model_y_offset", 0.0))
 		owner.add_child(model)
 		if owner.has_meta("crest"):
 			preload("res://scripts/hd2d/village/door_crests.gd").hang(model, owner.get_meta("crest"))

@@ -116,9 +116,11 @@ void fragment() {
 	}
 	// Mips of the surveyed footprint mix dust, mortar and moss in a
 	// narrow band at ground level. Retaining walls keep their own finish.
+	vec2 weather_mask = vec2(0.0);
 	if (street_span.x > 0.0 && world_normal.y > .80 && surface_id <= 2) {
 		vec2 uv = .5 + (xz + vec2(patch-.5,broad-.5)*.09) / street_span;
-		vec2 cover = textureLod(street_coverage, uv, 2.65).rg;
+		vec4 cover = textureLod(street_coverage, uv, 2.65);
+		weather_mask = cover.ba;
 		float road = clamp(cover.r + cover.g, 0.0, 1.0);
 		float shoulder = 1.0 - smoothstep(.06,.52,abs(road-.5));
 		vec3 verge = mix(vec3(.175,.13,.048),vec3(.42,.284,.11), .60*patch + .40*broad);
@@ -145,12 +147,18 @@ void fragment() {
 		float drift = smoothstep(.28,.75,broad * .52 + patch * .48 + .14 * mottling);
 		snow *= (surface_id == 1 ? .26 : .44) + drift * .31;
 	}
-	float rain = hd2d_weather.z;
-	vec3 base = pigment * shade * mix(vec3(1.0), vec3(.65,.73,.83), rain);
+	// Worn paths fill in at the wall, but stay sheltered beneath eaves.
+	float drift_edge = weather_mask.y * smoothstep(.05,.45,hd2d_weather.x) * (.65 + .3 * broad);
+	snow = mix(snow, 1.0, drift_edge) * (1.0 - .88 * weather_mask.x);
+	bool stone = surface_id == 2 || surface_id == 4;
+	bool soil = surface_id == 1 || surface_id == 3;
+	float rain = hd2d_weather.z * (1.0 - .78 * weather_mask.x) * (1.0 - snow);
+	vec3 wet_tint = soil ? vec3(.49,.55,.62) : vec3(.65,.73,.83);
+	vec3 base = pigment * shade * mix(vec3(1.0), wet_tint, rain);
 	ALBEDO = mix(base,(.88 + .11 * grain) * vec3(.78,.87,.98),snow) * sun_patch(world_point);
 	EMISSION = ALBEDO * (vec3(.023,.032,.052) + vec3(.01,.023,.047) * hd2d_weather.y);
-	ROUGHNESS = mix(.94, .57, rain);
-	SPECULAR = .12 + .25 * rain;
+	ROUGHNESS = mix(.94, stone ? .39 + .12 * broad : (soil ? .76 : .58), rain);
+	SPECULAR = .12 + (stone ? .34 : (soil ? .09 : .21)) * rain;
 #ifdef HD2D_FRINGE
 	ALPHA = smoothstep(.08, .93, COLOR.a + mottling * .16);
 #endif

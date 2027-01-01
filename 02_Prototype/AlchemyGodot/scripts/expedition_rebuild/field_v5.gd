@@ -47,8 +47,8 @@ var seen_bosses: Dictionary = {}
 var active_key := Vector2i.ZERO
 var _chunk_space := {}
 var _elevated_keys := {}
-# Multiple contacts share the same feet or spell centre. Only cache exact
-# coordinates while advancing one physics step over the mounted terrain.
+# Cache only exact physics samples. The following render may read the same
+# feet, but never add render-only positions to the cache. Mounts clear it.
 var _contact_heights: Dictionary[Vector2, float] = {}
 var _sampling_contacts := false
 var _chunk_physics := {}
@@ -59,6 +59,7 @@ var _chunk_art := {}
 var _gate_art := {}
 var _remembered_drops := {}
 var _drop_clock := 0.0
+var _next_live_expiry := INF
 var _next_drop_cleanup := 0.0
 var _source_host: Node3D
 var _art_unit := 0.01
@@ -256,12 +257,11 @@ func chunk_at(at: Vector2) -> Vector2i:
 	return Vector2i((at / WORLD_SPAN).floor())
 
 func surface_height_px(at: Vector2) -> float:
-	if not at.is_finite() or not arena_gate.is_empty():
+	if _elevated_keys.is_empty() or not at.is_finite() or not arena_gate.is_empty():
 		return 0.0
-	if _sampling_contacts:
-		var cached: float = _contact_heights.get(at, INF)
-		if cached != INF:
-			return cached
+	var cached: float = _contact_heights.get(at, INF)
+	if cached != INF:
+		return cached
 	var key := chunk_at(at)
 	var height := SURFACE_V5.sample_grid(chunks[key].grid,at) if _elevated_keys.has(key) else 0.0
 	if _sampling_contacts:
@@ -326,6 +326,7 @@ func _load_chunk(key: Vector2i, generated: Dictionary = {}, prepared: ChunkJob =
 	_chunk_space[key] = grid
 	if not chunk.grid.get("height_px",PackedFloat32Array()).is_empty():
 		_elevated_keys[key] = true
+		surface_revision += 1
 	var base := Vector2(key) * WORLD_SPAN
 	if chunk.get("canyon",false):
 		var walls := prepared.solids if prepared != null else grid.solid_rectangles(false, chunk.grid.gorge)
@@ -380,7 +381,8 @@ func _retire_chunk(key: Vector2i) -> void:
 	_art_preparations.erase(key)
 	_chunk_nav.erase(key)
 	_chunk_space.erase(key)
-	_elevated_keys.erase(key)
+	if _elevated_keys.erase(key):
+		surface_revision += 1
 	_contact_heights.clear()
 	chunks.erase(key)
 	boss_gates.erase(key)
@@ -391,18 +393,23 @@ func _retire_chunk(key: Vector2i) -> void:
 func add_pickup(at: Vector2, kind: int) -> void:
 	super.add_pickup(at, kind)
 	pickups.back().wilds_expires = _drop_clock + WILDS_DROP_LIFETIME
+	_next_live_expiry = minf(_next_live_expiry, pickups.back().wilds_expires)
 
 
 func spawn_material_drop(at: Vector2, material_id: String, amount: int, scatter := true) -> Dictionary:
 	var drop := super.spawn_material_drop(at, material_id, amount, scatter)
 	drop.wilds_expires = _drop_clock + WILDS_DROP_LIFETIME
+	_next_live_expiry = minf(_next_live_expiry, drop.wilds_expires)
 	return drop
 
 
 func _update_loot(delta: float) -> void:
 	_drop_clock += maxf(0.0, delta)
-	_expire_wilds_drops(pickups)
-	_expire_wilds_drops(material_drops)
+	# A collected item can leave an early deadline, never a late one.
+	if _drop_clock >= _next_live_expiry:
+		_next_live_expiry = INF
+		_expire_wilds_drops(pickups)
+		_expire_wilds_drops(material_drops)
 	if _drop_clock >= _next_drop_cleanup:
 		_next_drop_cleanup = _drop_clock + 1.0
 		for key: Vector2i in _remembered_drops.keys():
@@ -427,6 +434,8 @@ func _expire_wilds_drops(ground: Array) -> void:
 			sprite.hide()
 			sprite.queue_free()
 			ground.remove_at(i)
+		else:
+			_next_live_expiry = minf(_next_live_expiry, drop.get("wilds_expires", INF))
 
 
 func _suspend_chunk_drops(key: Vector2i) -> void:
@@ -443,12 +452,10 @@ func _suspend_chunk_drops(key: Vector2i) -> void:
 				continue
 			var stop := float(drop.get("wilds_expires", _drop_clock + WILDS_DROP_LIFETIME))
 			if stop > _drop_clock:
-				var state := {"position":at, "scale":sprite.scale, "wilds_expires":stop}
-				if drop.has("kind"):
-					state.kind = drop.kind
-				else:
-					state.material_id = drop.material_id
-					state.amount = drop.amount
+				var state := _pickup_state(drop, at) if drop.has("kind") else {
+					"position": at, "material_id": drop.material_id, "amount": drop.amount}
+				state.scale = sprite.scale
+				state.wilds_expires = stop
 				carry.append(state)
 			sprite.hide()
 			sprite.queue_free()
@@ -470,11 +477,11 @@ func _restore_chunk_drops_bounded(key: Vector2i) -> void:
 			continue
 		var drop: Dictionary
 		if item.has("kind"):
-			add_pickup(item.position, item.kind)
-			drop = pickups.back()
+			drop = _restore_pickup(item)
 		else:
 			drop = spawn_material_drop(item.position, item.material_id, item.amount, false)
 		drop.wilds_expires = stop
+		_next_live_expiry = minf(_next_live_expiry, stop)
 		drop.sprite.scale = item.scale
 	if sleeping.is_empty():
 		_remembered_drops.erase(key)
@@ -902,6 +909,7 @@ func _refresh_location() -> void:
 			nearest_gate = gate
 
 func _physics_process(delta: float) -> void:
+	_contact_heights.clear()
 	_tick_route_budget()
 	if startup_complete and not ended and arena_gate.is_empty() and not world_controls_blocked():
 		var active_now := chunk_at(player.position)
@@ -960,7 +968,6 @@ func _physics_process(delta: float) -> void:
 	_sampling_contacts = has_elevated_surface()
 	super._physics_process(delta)
 	_sampling_contacts = false
-	_contact_heights.clear()
 	if route_flow_enabled and startup_complete:
 		route_cue = route_hints.tick(self, delta)
 

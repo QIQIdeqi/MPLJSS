@@ -1,5 +1,6 @@
 extends CharacterBody2D
 
+const REDRAW := preload("res://scripts/run/combat_redraw.gd")
 const HAZARD_INK := preload("res://scripts/fx/hazard_ground_ink.gd")
 const FAUNA := preload("res://scripts/field_fauna_art.gd")
 const Species := FAUNA.Species
@@ -409,7 +410,7 @@ func advance(delta: float, player_pos: Vector2, hurt: Callable, fire_stone: Call
 	_warning_motion_limiter = limit_motion if state == State.WINDUP else Callable()
 	update_art()
 	if was_attacking or state == State.WINDUP:
-		queue_redraw()
+		REDRAW.request(self)
 
 func face_direction(direction: Vector2) -> void:
 	facing = direction_row(direction)
@@ -513,7 +514,9 @@ func _attack_frame() -> int:
 func update_art() -> void:
 	if dying:
 		return
-	art.position = CONTACT.recoil(_impulse, HURT_SECONDS - hurt_left)
+	var recoil := CONTACT.recoil(_impulse, HURT_SECONDS - hurt_left)
+	if art.position != recoil:
+		art.position = recoil
 	var flash := hurt_left > HURT_SECONDS - HIT_FLASH_SECONDS
 	var tint := Color(1.19, 1.08, 0.89) if state == State.WINDUP else Color.WHITE
 	if flash:

@@ -50,7 +50,7 @@ func run() -> void:
 		push_error("demote path still tracked prefetch path")
 		quit(1)
 		return
-	menu.prologue.get_node("Controls/Skip").pressed.emit()
+	menu.prologue.get_node("QuickSkip").pressed.emit()
 	await frames(2)
 	menu.prologue.get_node("Modal/Confirm/Accept").pressed.emit()
 	var origin: int = menu.get_instance_id()
@@ -61,7 +61,7 @@ func run() -> void:
 		return
 	var village = current_scene
 	ok = await wait_until(func(): return is_instance_valid(village) and village.startup_complete, 300)
-	if not ok or village.player.locked:
+	if not ok or not await preload("res://tests/support/release_fixture.gd").finish_opening(self, village):
 		push_error("demote sync enter failed")
 		quit(1)
 		return

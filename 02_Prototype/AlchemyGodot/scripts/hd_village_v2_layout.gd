@@ -22,12 +22,13 @@ var riverside_art := preload("res://scripts/hd2d/village/riverside.gd").new()
 var riverside := preload("res://scripts/hd2d/village/riverside_layout.gd").new()
 
 
-func build() -> void:
+func build(retire: Semaphore = null) -> void:
 	full_layout = FULL_LAYOUT.new()
 	full_layout.authored_plan=authored_plan
 	full_layout.name = "FullVillage"
 	add_child(full_layout)
-	full_layout.build(self)
+	if not full_layout.assemble(self, retire):
+		return
 	riverside.build(full_layout)
 	var cottage_footprint := full_layout.get_node("Alchemy/Footprint") as StaticBody3D
 	cottage_footprint.collision_layer = 0
@@ -110,7 +111,7 @@ func _bind_ground() -> void:
 	materials[_load_block1_tex("tile_grass.png")] = _terrain_material(VOXEL_VILLAGE.TERRAIN, grass, 0.39, 0.90, 0)
 	materials[_load_block1_tex("tile_dirt_road.png")] = _terrain_material(VOXEL_VILLAGE.TERRAIN, earth, 0.43, 0.55, 1)
 	materials[_load_block1_tex("tile_stone_bank.png")] = _terrain_material(VOXEL_VILLAGE.TERRAIN, stone, 0.92, 0.64, 2)
-	preload("res://scripts/hd2d/village/road_pigment.gd").bind(full_layout, materials.values())
+	preload("res://scripts/hd2d/village/road_pigment.gd").bind(full_layout, materials.values(), voxel_village.landmarks)
 	var dirt_edge := _terrain_material(VOXEL_VILLAGE.FRINGE, earth, 0.43, 0.55, 1)
 	snow_surface.shader = GROUND_SNOW
 	# Draw ground snow before the transparent cutaway and effects.

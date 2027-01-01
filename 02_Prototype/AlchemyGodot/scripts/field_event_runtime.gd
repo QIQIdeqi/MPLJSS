@@ -1,6 +1,7 @@
 extends RefCounted
 ## Quick Alchemy point and charge presentation; independent of events and the Boss gate.
 
+const REDRAW := preload("res://scripts/run/combat_redraw.gd")
 const QUICK := preload("res://scripts/run/quick_alchemy.gd")
 const MARKER := preload("res://ui/combat/quick_alchemy_marker.gd")
 const QUICK_ART := [
@@ -74,8 +75,8 @@ func sync() -> void:
 			unloaded_frame = Engine.get_physics_frames()
 		points.clear()
 		marker.clear()
-	ink.queue_redraw()
-	quick_ink.queue_redraw()
+	REDRAW.request(ink)
+	REDRAW.request(quick_ink)
 
 ## Prefer a visible, traversable approach from spawn, outside event centres.
 ## Fallback rings stay in the resident starter chunk, independently of load order.
@@ -133,11 +134,11 @@ func reset_charge(reason: String) -> void:
 		damage_reset_tween.tween_method(set_damage_reset_strength, 1.0, 0.0, DAMAGE_RESET_SECONDS)
 	charging = false
 	progress_s = 0.0
-	ink.queue_redraw()
+	REDRAW.request(ink)
 
 func set_damage_reset_strength(value: float) -> void:
 	damage_reset_strength = value
-	ink.queue_redraw()
+	REDRAW.request(ink)
 
 # A timed sampling route may cross this optional cauldron. Do not silently
 # spend ingredients while the player is standing still for a different action.
@@ -149,7 +150,7 @@ func _sampling() -> bool:
 func tick_charge(delta: float, hp_lost: bool) -> void:
 	if campaign_stream and start_chunk_loaded != field.chunks.has(Vector2i.ZERO):
 		sync()
-	quick_ink.queue_redraw()
+	REDRAW.request(quick_ink)
 	if Engine.get_physics_frames() == unloaded_frame or not points.has(QUICK_POINT):
 		return
 	if field.player.position.distance_to(points[QUICK_POINT]) > RADIUS:
@@ -164,7 +165,7 @@ func tick_charge(delta: float, hp_lost: bool) -> void:
 		return
 	charging = true
 	progress_s += delta
-	ink.queue_redraw()
+	REDRAW.request(ink)
 	if progress_s + 0.000001 >= CHARGE_SECONDS:
 		reset_charge("submitted")
 		if not field.quick_alchemy.settle():

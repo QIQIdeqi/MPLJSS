@@ -1,6 +1,7 @@
 extends SceneTree
 ## -- --migration-test [--capture]; graphics evidence stays outside tracked sources.
 const ENEMY := preload("res://scripts/field_enemy.gd")
+const ARRIVAL := preload("res://scripts/world_events/enemy_arrival_fx.gd")
 const BOSS := preload("res://scripts/boss_arena.gd")
 const INK := preload("res://scripts/fx/hazard_ground_ink.gd")
 const WILDS := "res://scenes/expedition_rebuild/greyford_wilds.tscn"
@@ -25,11 +26,33 @@ func shot(label: String) -> void:
 	await RenderingServer.frame_post_draw
 	check(root.get_texture().get_image().save_png("res://.godot/warning_"+label+".png") == OK,label)
 
+func check_arrival_redraw() -> void:
+	var fx := ARRIVAL.new()
+	root.add_child(fx)
+	await process_frame
+	await physics_frame
+	for at in [0.15, 0.45, 0.80]:
+		fx.set_progress(at)
+	check(is_equal_approx(fx.progress, 0.8), "successive updates retain the latest arrival state")
+	check(process_frame.is_connected(fx.queue_redraw), "redraw waits for presentation during physics")
+	await process_frame
+	await process_frame
+	check(not process_frame.is_connected(fx.queue_redraw), "redraw request is not a permanent listener")
+	await physics_frame
+	fx.set_progress(1.2)
+	check(fx.progress == 1.0, "last partial step clamps to the end")
+	var old: WeakRef = weakref(fx)
+	fx.queue_free()
+	await process_frame
+	await process_frame
+	check(old.get_ref() == null, "retiring an arrival releases its pending request")
+
 func run() -> void:
 	if not "--migration-test" in OS.get_cmdline_user_args():
 		quit(2)
 		return
 	capture = "--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless"
+	await check_arrival_redraw()
 	var bounds := Rect2(-150,300,300,80)
 	check(INK.ray_end(Vector2(0,320),Vector2(500,300),bounds).is_equal_approx(Vector2(100,380)),"ray not bent to corner")
 	var a := Vector2(3,12)
@@ -77,6 +100,7 @@ func run() -> void:
 			enemy.queue_redraw()
 			samples.append(enemy)
 			check(not enemy.windup_snapshot().is_empty(),"active "+str(k))
+		_check_snow(field, samples[0])
 		await shot("field_"+str(kinds[0]))
 		for enemy: ENEMY in samples:
 			enemy.interrupt_windup(enemy.attack_token,0.5)
@@ -107,9 +131,34 @@ func run() -> void:
 	await process_frame
 	await _check_attack("capital_05_boss", true)
 	await _check_attack("trade_road_02_boss", false)
-	await process_frame
+	await preload("res://tests/support/release_fixture.gd").finish(self)
 	print("WARNING_INK ",total-failures,"/",total)
 	quit(int(failures != 0))
+
+func _check_snow(field: Node, actor: CanvasItem) -> void:
+	if not is_instance_valid(field.hd_view):
+		return
+	var world = field.hd_view.world_view
+	var weather = world.weather
+	var night: float = world.night_amount
+	var dusk: float = world.dusk_amount
+	var previous: float = weather.snow_cover
+	world.night_amount = 1.0
+	world.dusk_amount = 0.0
+	weather.snow_cover = 1.0
+	var snow := INK.WARNINGS._contrast(actor)
+	check(snow.x == 1.0 and snow.y > 0.0 and snow.y < 1.0, "snow night at "+str(actor.get_path()))
+	weather.snow_cover = 0.0
+	check(INK.WARNINGS._contrast(actor) == Vector2(0, 1), "dark ground at "+str(actor.get_path()))
+	world.night_amount = 0.0
+	world.dusk_amount = 1.0
+	var twilight := INK.WARNINGS._contrast(actor)
+	check(twilight.y > 0.0 and twilight.y < 1.0, "dusk at "+str(actor.get_path()))
+	world.dusk_amount = 0.0
+	check(INK.WARNINGS._contrast(actor) == Vector2.ZERO, "daylight at "+str(actor.get_path()))
+	weather.snow_cover = previous
+	world.night_amount = night
+	world.dusk_amount = dusk
 
 func _check_attack(id: String, dash: bool) -> void:
 	var field := (load("res://scenes/levels/%s.tscn" % id) as PackedScene).instantiate()
@@ -132,6 +181,7 @@ func _check_attack(id: String, dash: bool) -> void:
 		boss.add_zone(boss.body.position+Vector2(-158,184),63,1.2,2.0)
 		boss.zones[0].remaining = 2.35
 		check(is_equal_approx(float(boss.zones[0].warning),1.2),"zone warning duration")
+	_check_snow(field, boss)
 	boss.queue_redraw()
 	await shot("dash" if dash else "fan")
 	field.queue_free()

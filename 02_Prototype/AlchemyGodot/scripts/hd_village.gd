@@ -84,6 +84,7 @@ func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted
 	mapping.build_collision(field.get_node("WalkBoundaries"), scenery.full_layout)
 	bind_cottage()
 	scenery.bind_outdoor(self)
+	mapping.fit_house_bases(scenery.voxel_village.landmarks)
 	sync_well_delivery()
 	walker_card = make_card(null, walker_height)
 	walker_card.name = "LilitaCard"

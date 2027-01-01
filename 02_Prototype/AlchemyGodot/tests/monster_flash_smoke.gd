@@ -59,6 +59,7 @@ func run() -> void:
 	for kind in ENEMY.Kind.values():
 		test_enemy(kind)
 	test_boss()
+	test_snow_transition()
 	await test_damage_entry()
 	world.free()
 	actors.free()
@@ -70,6 +71,42 @@ func run() -> void:
 		"checks":checks, "scope":"Seven real monster sprites, Boss, reaction frame preservation, repeat hits, restoration, death alpha and HD card color copying; pixel appearance requires a graphical check."}, "\t"))
 	print("MONSTER_FLASH_%s: %d checks, %d failures" % ["PASS" if failures == 0 else "FAIL", checks.size(), failures])
 	quit(0 if failures == 0 else 1)
+
+func test_snow_transition() -> void:
+	var enemy := ENEMY.new()
+	enemy.setup(ENEMY.Kind.values()[0], Rect2(0, 0, 1280, 720), null)
+	actors.add_child(enemy)
+	var source: Sprite2D = enemy.art
+	world.weather = WORLD.WEATHER.new()
+	world.add_child(world.weather)
+	world.weather.snow_cover = 1.0
+	sync(source, enemy.position)
+	var card: Sprite3D = world.actor_cards[source.get_instance_id()]
+	var snow := card.material_override as ShaderMaterial
+	check(snow != null and snow.shader == WORLD.SNOW_INK and
+		snow.get_shader_parameter("sprite_texture") == source.texture and
+		snow.get_shader_parameter("cells") == Vector2i(source.hframes, source.vframes),
+		"snow uses the real enemy frame grid")
+	source.modulate.a = .4
+	sync(source, enemy.position)
+	check(card.material_override == null and is_equal_approx(card.modulate.a, .4),
+		"snow cutout never turns a translucent arrival solid")
+	source.modulate = Color.WHITE
+	sync(source, enemy.position)
+	check(card.material_override == snow, "the same outline material returns after the fade")
+	enemy.show_hurt()
+	sync(source, enemy.position)
+	check(card.material_override != null and card.material_override.shader == WORLD.HD_HIT,
+		"hit feedback wins over snow")
+	enemy.advance(.11, enemy.position, reject_hurt, ignore_web)
+	sync(source, enemy.position)
+	check(card.material_override != null and card.material_override.shader == WORLD.SNOW_INK and
+		card.material_override.get_shader_parameter("sprite_texture") == source.texture,
+		"snow restores on the current reaction frame")
+	world.weather.snow_cover = 0.0
+	sync(source, enemy.position)
+	check(card.material_override == null, "thaw restores the normal lit sprite")
+	enemy.free()
 
 func test_enemy(kind: int) -> void:
 	var name: String = ENEMY.Kind.find_key(kind)

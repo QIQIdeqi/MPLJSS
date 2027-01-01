@@ -38,8 +38,14 @@ func run() -> void:
 		if sheltered and exposed:
 			break
 	check(sheltered and exposed, "the exterior distinguishes sheltered surfaces from snow-bearing roofs")
-	for name in ["AlchemyWestStair", "AlchemyEastStair"]:
-		var stair: MeshInstance3D = layout.get_node(name)
+	var flights := ["AlchemyWestStair", "AlchemyEastStair"]
+	if layout.layout.has("height_bands"):
+		flights = ["WestPilgrimWayTreads", "MillStairTreads", "WellStairTreads", "GardenStairTreads"]
+	for name in flights:
+		var stair := layout.get_node_or_null(name) as MeshInstance3D
+		if not stair or not stair.mesh:
+			check(false, "missing stair mesh " + name)
+			continue
 		var triangles := stair.mesh.get_faces()
 		var treads: Dictionary = {}
 		var risers: Dictionary = {}

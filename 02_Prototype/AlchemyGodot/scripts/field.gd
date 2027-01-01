@@ -1,5 +1,6 @@
 extends Node2D
 
+const REDRAW := preload("res://scripts/run/combat_redraw.gd")
 const BINDINGS := preload("res://scripts/settings/controls.gd")
 
 const FAMILY_HITS := preload("res://scripts/family_hit_traits.gd")
@@ -282,6 +283,8 @@ func follows_player_combat_canvas() -> bool:
 
 ## XZ remains the movement space. Flat levels return zero and never
 ## opt into height checks, keeping all existing adventure content intact.
+var surface_revision := 0
+
 func surface_height_px(_at: Vector2) -> float:
 	return 0.0
 
@@ -362,13 +365,27 @@ func stream_field(force := false) -> bool:
 	queue_redraw()
 	return true
 
+# Both streamers must preserve the gild rune's fixed XP and magnet exemption.
+func _pickup_state(drop: Dictionary, at: Vector2) -> Dictionary:
+	var state := {"position": at, "kind": drop.kind}
+	if drop.has("_qr_reward"):
+		state._qr_reward = drop._qr_reward
+	return state
+
+func _restore_pickup(state: Dictionary) -> Dictionary:
+	add_pickup(state.position, state.kind)
+	var drop: Dictionary = pickups.back()
+	if state.has("_qr_reward"):
+		drop._qr_reward = state._qr_reward
+	return drop
+
 func store_chunk_drops(coord: Vector2i) -> void:
 	var stored: Array = dormant_drops.get(coord, [])
 	for i in range(pickups.size() - 1, -1, -1):
 		var drop := pickups[i]
 		var at := LOOT_MOTION.storage_position(drop)
 		if chunk_at(at) == coord:
-			stored.append({"position": at, "kind": drop.kind})
+			stored.append(_pickup_state(drop, at))
 			drop.sprite.queue_free()
 			pickups.remove_at(i)
 	for i in range(material_drops.size() - 1, -1, -1):
@@ -384,7 +401,7 @@ func store_chunk_drops(coord: Vector2i) -> void:
 func restore_chunk_drops(coord: Vector2i) -> void:
 	for drop in dormant_drops.get(coord, []):
 		if drop.has("kind"):
-			add_pickup(drop.position, drop.kind)
+			_restore_pickup(drop)
 		else:
 			spawn_material_drop(drop.position, drop.material_id, drop.amount, false)
 	dormant_drops.erase(coord)
@@ -1060,6 +1077,8 @@ func activate_stage() -> void:
 			workshop_combat.begin_tracking(profile_store)
 		workshop_combat.refresh_tracking(profile_store, run_manager.ledger)
 		if DisplayServer.get_name() != "headless" and not is_instance_valid(hd_view):
+			if quality_battle:
+				preload("res://scripts/simple_family_painter.gd").prepare_contacts(quality_battle.active)
 			# Do the first atlas read during scene setup, before the first kill.
 			for kind in DROPS.size():
 				LOOT_VISUAL.pickup_sprite(kind, DROPS[kind])
@@ -2656,10 +2675,9 @@ func _physics_process(delta: float) -> void:
 			var goal := Vector2.INF
 			if not raid:
 				goal = player.position
-				if not goal.is_finite() or goal.is_equal_approx(player.position):
-					var terrain_goal := _terrain_enemy_goal(entry, player.position)
-					if terrain_goal.is_finite():
-						goal = terrain_goal
+				var terrain_goal := _terrain_enemy_goal(entry, goal)
+				if terrain_goal.is_finite():
+					goal = terrain_goal
 			if not body.contact_receiver.is_valid():
 				body.contact_receiver = hurt.bind(body)
 				body.stone_receiver = fire_stone.bind(body)
@@ -2692,7 +2710,8 @@ func _physics_process(delta: float) -> void:
 			body.advance(delta, target, on_contact, body.stone_receiver, slow,
 				actors.to_global(goal) if goal.is_finite() else goal, body.terrain_limiter,
 				reserve, ground_check)
-			entry.windup = body.windup_snapshot()
+			if body.state == FIELD_ENEMY.State.WINDUP or not entry.has("windup") or not entry.windup.is_empty():
+				entry.windup = body.windup_snapshot()
 			if ended:
 				return
 	_enemy_contacts.solve(self, delta)
@@ -2744,10 +2763,20 @@ func _update_loot(delta: float) -> void:
 	# presentation when no HD view is attached (including headless fixtures).
 	var mirror_loot := is_instance_valid(hd_view) and is_instance_valid(hd_view.world_view)
 	material_drop_float += delta
+	# Outside the attraction radius an idle drop cannot start a pull.
+	# Already moving drops still need the magnet's release/reset logic.
+	var reach := LOOT_MOTION.ATTRACT_RADIUS + extra_reach
+	var orb_reach_sq := (reach + normal_pull) * (reach + normal_pull)
+	var reach_sq := reach * reach
 	for i in range(pickups.size() - 1, -1, -1):
 		var drop := pickups[i]
 		var art: Sprite2D = drop.sprite
+		if not is_instance_valid(art):
+			pickups.remove_at(i)
+			continue
 		var pull := normal_pull if drop.kind == 1 and not drop.has("_qr_reward") else 0.0
+		if mirror_loot and not drop.has("magnet_speed") and art.position.distance_squared_to(hero) > (orb_reach_sq if pull != 0.0 else reach_sq):
+			continue
 		var claimed := LOOT_MOTION.advance_magnet(drop, hero, delta, attract, extra_reach+pull)
 		if claimed:
 			if drop.kind == 0:
@@ -2772,6 +2801,8 @@ func _update_loot(delta: float) -> void:
 			material_drops.remove_at(i)
 			continue
 		var flying := drop.has("landing") and LOOT_MOTION.advance_flight(drop, delta)
+		if mirror_loot and not flying and not drop.has("magnet_speed") and art.position.distance_squared_to(hero) > reach_sq:
+			continue
 		if not flying and LOOT_MOTION.advance_magnet(drop, hero, delta, attract, extra_reach):
 			if run_manager:
 				run_manager.collect_material(String(drop.material_id), int(drop.amount))
@@ -3509,6 +3540,12 @@ func _valid_dodge_destination(from: Vector2, at: Vector2) -> bool:
 		return player.movement_bounds.has_point(at) and (not is_infinite_field() or chunk_nodes.has(chunk_at(at)))
 	if village_layout == null or not village_layout.is_in_walk_area(at):
 		return false
+	# Town dodges must respect the same solids as walking. A blocked path
+	# falls back to move_and_slide, so diagonals still slide along walls.
+	var pose: Transform2D = player.global_transform
+	pose.origin = actors.to_global(from)
+	if player.test_move(pose, actors.to_global(at) - pose.origin):
+		return false
 	var entrance_zone := Rect2(214, 114, 237, 154)
 	var crosses_pharmacy := entrance_zone.has_point(from) or entrance_zone.has_point(at)
 	if not crosses_pharmacy:
@@ -3952,7 +3989,7 @@ func fire_stone(at: Vector2, direction: Vector2, kind: int, damage_multiplier: f
 	shot.stone = true
 	shot.age = 0.0
 	shot.height = FAUNA.STONE_RELEASE_HEIGHT
-	web_layer.queue_redraw()
+	REDRAW.request(web_layer)
 
 func _enemy_shot(at: Vector2, direction: Vector2, kind: int, multiplier: float, source: Node2D) -> Dictionary:
 	var shot := combat_pool.acquire_shot()
@@ -3980,7 +4017,7 @@ func fire_web(at: Vector2, direction: Vector2, kind: int = FIELD_ENEMY.Kind.SPID
 		_next_hazard_id += 1
 	else:
 		_enemy_shot(at, direction, kind, damage_multiplier, source)
-	web_layer.queue_redraw()
+	REDRAW.request(web_layer)
 
 var _shot_ray := PhysicsRayQueryParameters2D.create(Vector2.ZERO, Vector2.ZERO, 1)
 
@@ -4023,7 +4060,7 @@ func advance_webs(delta: float) -> void:
 				_living_damage_source(shot))
 			if ended:
 				return
-	web_layer.queue_redraw()
+	REDRAW.request(web_layer)
 
 func advance_spores(delta: float) -> void:
 	for i in range(spore_patches.size() - 1, -1, -1):
@@ -4050,7 +4087,7 @@ func clear_webs() -> void:
 		patch.remaining = 0.0
 	spore_patches.clear()
 	if is_instance_valid(web_layer):
-		web_layer.queue_redraw()
+		REDRAW.request(web_layer)
 
 func _living_damage_source(event: Dictionary) -> Node2D:
 	var source: Variant = event.get("source")
