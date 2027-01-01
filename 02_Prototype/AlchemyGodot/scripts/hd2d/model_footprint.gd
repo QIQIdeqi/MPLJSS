@@ -40,11 +40,18 @@ const CABINETS := [
 ]
 const FIXED := {
 	"carpentry/well": Rect2(-.31, -.31, .62, .62),
-	"village/apothecary": Rect2(-1.25, -1.70, 2.50, 1.90), # standalone exterior only
-	"common/lantern": Rect2(-.072, -.072, .144, .144),
-	"greyford/blue_standard": Rect2(-.105, -.105, .21, .21),
-	"greyford/red_standard": Rect2(-.105, -.105, .21, .21),
-	"village/scarecrow": Rect2(-.10, -.10, .20, .20),
+	"village/apothecary": Rect2(-.80, -1.0, 2.275, 1.325), # standalone exterior only
+	# The lamp pole is four voxels west of the anchor. The hanging glass,
+	# rope tails of the mooring and scarecrow sleeves are not foot solids.
+	"common/lantern": Rect2(-.147, -.063, .126, .126),
+	"regions/lamp": Rect2(-.138, -.138, .299, .299),
+	"greyford/mooring": Rect2(-.125, -.125, .275, .275),
+	# Full swept rim measured at its stationary axle, including blade tips.
+	"village/rotor": Rect2(-.4272, -.2848, .8544, .3382),
+	"village/mill_mount": Rect2(-.22, -.02, .44, .52),
+	"greyford/blue_standard": Rect2(-.10, -.10, .225, .225),
+	"greyford/red_standard": Rect2(-.10, -.10, .225, .225),
+	"village/scarecrow": Rect2(-.023, -.023, .069, .069),
 	"greyford/stockade": Rect2(-1.50, -.08, 3.0, .33),
 	"greyford/rail": Rect2(-.5, -.05, 1.025, .125),
 }
@@ -52,9 +59,13 @@ const ROUND := ["carpentry/well", "common/barrel", "common/lantern", "regions/ur
 		"regions/stump", "village/rain_barrel", "greyford/mooring"]
 const PASS := ["common/flowers", "common/foxglove", "common/sunflower", "regions/fern",
 		"regions/chaff", "regions/needles", "regions/leaves", "regions/chips", "regions/petals"]
-# The gate in tools/hd2d/regions.py has 11-cell piers at x = +/-19.
-# Preserve the 27-cell centre, including when the leaves are fully open.
-const VILLAGE_GATE := [Rect2(-.935, -.22, .35, .44), Rect2(.585, -.22, .35, .44)]
+# village_shops.gate uses two 27-cell masonry bases at 1/32 m per cell.
+# Preserve the asymmetric 31-cell passage, independent of the mist effect.
+const VILLAGE_GATE := [
+	Rect2(-1.3125, -.21875, .84375, .4375),
+	Rect2(.5, -.21875, .84375, .4375),
+]
+# regions.gate has 11-cell piers at x = +/-19 with a 27-cell centre.
 const JAMB := [Rect2(-.72, -.15, .33, .33), Rect2(.42, -.15, .33, .33)]
 static var _cache := {}
 

@@ -13,6 +13,7 @@ var wheel: WHEEL
 var wheel_bearing_center: Vector3
 var plant: MeshInstance3D
 var support: MeshInstance3D
+var rotor: MeshInstance3D
 var crest: MeshInstance3D
 var unit: Node3D
 
@@ -64,7 +65,7 @@ func mount(root: Node3D) -> void:
 	unit = Node3D.new()
 	unit.name = "WheelCarpentry"
 	wheel.rotor.add_child(unit)
-	var rotor := VOX.create("village/rotor")
+	rotor = VOX.create("village/rotor")
 	rotor.scale = Vector3(wheel.rim_radius / .4272, wheel.rim_radius / .4272,
 			(wheel.outer_rim_z - wheel.inner_rim_z) / .267)
 	unit.add_child(rotor)

@@ -37,10 +37,10 @@ func preview_model(parent: Node3D, label: String, design: String, at: Vector3,
 	return part
 
 
-func preview_solid(model: MeshInstance3D, design: String) -> void:
+func preview_solid(model: MeshInstance3D, design: String, fixed_parent: Node3D = null) -> void:
 	var basis := model.basis
 	var scale3 := basis.get_scale()
-	var group := model.get_parent() as Node3D
+	var group := fixed_parent if fixed_parent else (model.get_parent() as Node3D)
 	var height := clampf(model.get_aabb().size.y * scale3.y, .22, .96)
 	for area: Rect2 in FOOT.profile(design, model.mesh):
 		var center := area.get_center()

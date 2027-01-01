@@ -421,6 +421,8 @@ func _preview_landmark(row: Dictionary) -> void:
 	if row.id == "Watermill":
 		var drive := group.get_node("WatermillFacets") as MILL
 		drive.mount(group)
+		host.preview_solid(drive.support, "village/mill_mount")
+		host.preview_solid(drive.rotor, "village/rotor", drive.wheel.axle)
 		model = drive.plant
 	else:
 		model = LANDMARKS.place(group, row)

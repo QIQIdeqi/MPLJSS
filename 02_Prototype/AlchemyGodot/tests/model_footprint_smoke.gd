@@ -134,6 +134,24 @@ func test_gate_routes(gate: GATE) -> void:
 
 func test_models() -> void:
 	var body := StaticBody2D.new()
+	var arch_mesh := VOX.mesh("village/gate")
+	FOOT.mount(body, "village/gate", arch_mesh, Transform3D(Basis.from_scale(Vector3(1.72, 1.3, 1.22)),
+			Vector3.ZERO), 100)
+	root.add_child(body)
+	await physics_frame
+	check(body.get_child_count() == 2 and blocked(-213) and blocked(213)
+			and blocked(-83) and not blocked(0, 42), "stone shoulders solid, surveyed centre clear")
+	body.free()
+	body = StaticBody2D.new()
+	FOOT.mount(body, "common/lantern", VOX.mesh("common/lantern"), Transform3D.IDENTITY, 100)
+	FOOT.mount(body, "greyford/mooring", VOX.mesh("greyford/mooring"),
+			Transform3D(Basis.IDENTITY, Vector3(1, 0, 0)), 100)
+	root.add_child(body)
+	await physics_frame
+	check(blocked(-12, 2) and not blocked(12, 2), "lamp foot blocks, hanging glass does not")
+	check(blocked(100, 3) and not blocked(132, 3), "mooring peg blocks, rope tail is open")
+	body.free()
+	body = StaticBody2D.new()
 	var oak := VOX.mesh("common/oak")
 	FOOT.mount(body, "common/oak", oak, Transform3D.IDENTITY, 100)
 	FOOT.mount(body, "common/flowers", VOX.mesh("common/flowers"), Transform3D.IDENTITY, 100)

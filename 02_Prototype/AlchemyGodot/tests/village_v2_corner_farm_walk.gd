@@ -1,7 +1,8 @@
 extends "res://tests/village_v2_full_review.gd"
 
 var model: MeshInstance3D
-var fade: RefCounted
+const HOUSE_FADE := preload("res://scripts/projected_object_fade.gd")
+var fade: HOUSE_FADE
 var house: Node3D
 var output := ""
 var lowest_coverage: Dictionary = {}

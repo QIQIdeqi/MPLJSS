@@ -250,13 +250,16 @@ func map_outline(world: PackedVector2Array) -> PackedVector2Array:
 ## Called exactly once at model placement, after the parent, yaw, span and
 ## mesh-local origin are final. The GPU geometry and the 2D solver share the
 ## same silhouette at foot level. Decoration never enters the physics world.
-func bind_model(model: MeshInstance3D, label := "Footprint", design := "") -> Array[PackedVector2Array]:
+func bind_model(model: MeshInstance3D, label := "Footprint", design := "",
+		fixed_parent: Node3D = null) -> Array[PackedVector2Array]:
 	var outlines: Array[PackedVector2Array] = []
 	if not is_instance_valid(_model_body):
 		return outlines
 	if design.is_empty():
 		design = str(model.get_meta("voxel_id"))
-	var pose := model.global_transform
+	# Rotating parts may pass their stationary axle, even if a prebuilt rig
+	# has already animated the mesh by the time this flat outline is bound.
+	var pose := fixed_parent.global_transform * model.transform if fixed_parent else model.global_transform
 	var plane := FOOT.planar(pose, PIXELS_PER_METER)
 	plane.origin = to_pixel(pose.origin)
 	var world := FOOT.planar(pose, 1.0)

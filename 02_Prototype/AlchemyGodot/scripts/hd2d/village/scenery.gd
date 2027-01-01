@@ -105,6 +105,8 @@ func mount(layout: LAYOUT, rig: Node3D, world: PROJECTION) -> void:
 		if id == "Watermill":
 			var drive := parent.get_node("WatermillFacets") as MILL
 			_mount_mill(root, drive)
+			rig.mapping.bind_model(drive.support, "MillSupport")
+			rig.mapping.bind_model(drive.rotor, "MillRim", "", drive.wheel.axle)
 			model = drive.plant
 		else:
 			model = LANDMARKS.place(root, row)

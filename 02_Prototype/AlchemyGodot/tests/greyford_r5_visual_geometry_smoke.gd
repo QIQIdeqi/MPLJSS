@@ -52,9 +52,7 @@ func run() -> void:
 		check(full.has_node(edge.id) and solids.has_node(edge.id), edge.id + " has visible masonry and collision")
 	for road in rail_counts:
 		check(rail_counts[road] == 2, road + " has two side rails")
-	check(solids.get_child_count()==215 + rail_segments + 2
-		and solids.find_children("GatePost*", "CollisionShape2D", false, false).size()==2,
-		"215 survey shapes plus each stair rail segment and two gate posts")
+	audit_movement_shapes(rig, solids, rail_segments)
 	var firs:=rig.get_node("AlpineRange/DistantFirs") as MultiMeshInstance3D
 	audit_road_and_houses(rig, full, firs)
 	var relocated:PackedVector3Array=firs.get_meta("greyford_forecourt_firs",PackedVector3Array())
@@ -144,6 +142,44 @@ func run() -> void:
 			check(absf(op-expected)<.001 and rotor.material_override.shader==preload("res://shaders/hd2d/voxel.gdshader"),"near wheel reveals shell only; normal distant shell restores "+str(p))
 	print("GREYFORD_R5 "+str(check_count-failures)+"/"+str(check_count))
 	quit(int(failures>0))
+
+
+func audit_movement_shapes(rig: Node3D, solids: StaticBody2D, segments: int) -> void:
+	var rail_count := 0
+	var by_design := {}
+	for shape in solids.get_children():
+		if shape.has_meta(&"design"):
+			var id := str(shape.get_meta(&"design"))
+			by_design[id] = int(by_design.get(id, 0)) + 1
+		elif shape is CollisionPolygon2D:
+			for edge: Dictionary in rig.scenery.full_layout.layout.masonry:
+				if edge.has("stair") and str(shape.name).begins_with(edge.id):
+					rail_count += 1
+					break
+	check(rail_count == segments, "each stair wall follows the masonry survey")
+	var active := 0
+	var passes := 0
+	for owner: Node3D in rig.scenery.riverside.pieces:
+		var model := owner.get_child(0) as MeshInstance3D
+		var parts: Array = model.get_meta(&"movement_shapes", [])
+		if preload("res://scripts/hd2d/village/riverside_layout.gd").blocks(owner.get_meta(&"survey")):
+			if parts.size() == 1 and parts[0].get_parent() == solids and not parts[0].disabled:
+				active += 1
+		elif parts.is_empty():
+			passes += 1
+	check(active == 174 and passes == 16, "174 mounted prop bodies and 16 open decorations")
+	var count := 0
+	for id in by_design:
+		count += int(by_design[id])
+	# Fourteen exterior landmarks plus the second gate pier,
+	# two cabinet runs, wheel and support plus four mounted yard props.
+	check(count == active + 15 + 2 + 2 + rig.scenery.full_layout.yards.size()
+			and by_design.get("village/gate", 0) == 2
+			and by_design.get("village/interior", 0) == 2
+			and by_design.get("village/rotor", 0) == 1
+			and by_design.get("village/mill_mount", 0) == 1
+			and by_design.get("carpentry/well", 0) == 1,
+			"gate gap, interior, mill, well and yards share live model footprints")
 
 
 func audit_opening_clearance(stage: Node3D, rig: Node3D) -> void:
