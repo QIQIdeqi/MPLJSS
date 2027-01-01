@@ -973,6 +973,7 @@ func finish(success: bool, reason := "") -> void:
 		objective_art.queue_free()
 		objective_art = null
 	for entry in mobs():
+		EnemyArrival.depart(field, entry.body)
 		field.enemies.erase(entry)
 		field.retire_enemy(entry)
 	tokens.clear()
