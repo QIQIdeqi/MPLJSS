@@ -33,6 +33,7 @@ func attach(stage_id: StringName, sky: Node, hero: Node2D) -> void:
 	_id = stage_id
 	_sky = sky
 	_hero = hero
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	if _id == VILLAGE:
 		# Finish any in-progress dusk/dawn fade while the sky is paused.
 		process_mode = Node.PROCESS_MODE_ALWAYS
@@ -81,7 +82,15 @@ func _process(dt: float) -> void:
 	var night := 0.0
 	if _id == VILLAGE and is_instance_valid(_sky):
 		night = float(_sky.get("night_amount"))
-	music.advance(dt, night)
+	var stage := get_parent()
+	var reward_open := false
+	var pause_menu := false
+	if is_instance_valid(stage):
+		var draft: Variant = stage.get("quality_rune_panel")
+		reward_open = is_instance_valid(draft) and draft.visible and draft.mode == "reward"
+		var hud := stage.get_node_or_null("Interface/CombatHUD")
+		pause_menu = is_instance_valid(hud) and hud.get("panel") == "pause"
+	music.advance(dt, night, get_tree().paused, reward_open, pause_menu)
 	if get_tree().paused or not is_instance_valid(_sky):
 		return
 	var weather: Variant = _sky.get("weather")
