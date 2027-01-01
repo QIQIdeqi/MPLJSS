@@ -280,7 +280,7 @@ func run() -> void:
 		await walk("Yard entrance",spot(11.98,0.17))
 		verify(town.town_candidate.is_empty(), "No firing prompt outside existing bolt reach")
 		await walk("Firing line",spot(11.98,-1.11))
-	verify(town.town_prompt.visible and town.town_prompt.action_text == "练习魔法弹","Prompt at the actual targets")
+	verify(town.town_prompt.visible and town.town_prompt.action_text.is_empty() and town.town_prompt.key_view.text == "F" and town.town_candidate == town.practice_yard.HANDLE,"Prompt at the actual targets")
 	var reviewed_targets:Array=town.village_layout.practice_targets if current else PLAN.TARGETS
 	for p: Vector3 in reviewed_targets:
 		verify(not clear_at(town.village_layout.to_pixel(p)), "Straw stand blocks feet at %s" % p)
@@ -397,6 +397,21 @@ func road_tip(key:String,index:int)->Vector2:
 	return Vector2.INF
 func firing(i:int)->Vector2:
 	return town.village_layout.to_pixel(town.village_layout.practice_targets[i]+Vector3(0,0,.70))
+func check_road_post(label: String, foot: Vector2) -> void:
+	# The scenery itself still has no action. Only the nearby working post does.
+	var target: Dictionary = town.town_prop
+	var found: bool = target.get("kind") == "lamp" and target.position.distance_to(foot) < .1
+	verify(found and town.town_prompt.visible, label + " offers only the nearby lamp")
+	if not found:
+		return
+	var post = rig.road_lamps.posts[target.id]
+	var before: bool = post.lit
+	tap(KEY_F)
+	verify(post.lit != before and town.town_prompt.action_text.is_empty() and town.town_prop.id == target.id,
+		label + " F toggles the lamp without labelling the action")
+	tap(KEY_F)
+	verify(post.lit == before, label + " F restores the lamp")
+
 func high_gate_shore()->void:
 	var m=town.village_layout
 	var br:Dictionary=m.layout.bridges[0];var a:Vector3=m.vec(br.a);var b:Vector3=m.vec(br.b)
@@ -435,9 +450,19 @@ func high_gate_shore()->void:
 	await walk("Shared well hub",m.to_pixel(m.vec(m.layout.markers["03"])),20)
 	verify(not water.playing and water.volume_db< -75.,"No distant waterfall leaks onto central square")
 	await walk("Low-bank crop rows",road_tip("LowBankLoop",2),20)
-	verify(town.town_candidate.is_empty(),"Farm is passive, no pretend activity")
-	await walk("Two-entry quiet terrace",m.to_pixel(m.vec(m.layout.markers["09"])),20)
+	check_road_post("Farm entrance", spot(-1.4842, 4.6814))
+	await walk("Into the low-bank garden", spot(-.45, 6.13))
+	var crop: Dictionary = town.town_prop
+	verify(crop.get("kind") == "crop" and crop.prompt == "拔胡萝卜", "A real carrot, not the farm itself")
+	if crop.get("kind") == "crop":
+		var before: String = town.save.encode_to_text()
+		tap(KEY_F)
+		verify(rig.scenery.voxel_village.garden.crops[crop.id].picked and town.save.encode_to_text() == before,
+			"F pulls the targeted carrot without granting goods")
+	await walk("Two-entry quiet terrace",m.to_pixel(m.vec(m.layout.markers["09"])),6)
 	verify(town.town_candidate.is_empty(),"Lookout is passive and freely accessible")
+	await walk("Approach the west terrace lamp", spot(9.91, 1.36))
+	check_road_post("Terrace", spot(9.6107, 1.6912))
 	await walk("Training street approach",road_tip("TrainingEast",0),18)
 	verify(town.town_candidate.is_empty(),"No firing prompt outside working range")
 	await walk("Physical middle target's firing line",firing(1),11)

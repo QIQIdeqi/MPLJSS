@@ -50,7 +50,7 @@ func configure(room: Rect2, unit: float) -> void:
 
 
 func sync(duel, player_at: Vector2, boss_at: Vector2, clock: float) -> void:
-	visible = duel != null and duel.phase != "stun" and (duel.phase != "enter" or duel.elapsed >= 2.68)
+	visible = duel != null and duel.line_active() and (duel.phase != "enter" or duel.elapsed >= 2.68)
 	if not visible:
 		return
 	_wind.set_shader_parameter("wind", clock)
@@ -60,7 +60,6 @@ func sync(duel, player_at: Vector2, boss_at: Vector2, clock: float) -> void:
 	var turning: bool = duel.has_turn and not duel.past_turn
 	var end: Vector2 = duel.turn if turning else duel.target
 	var radius: float = duel.contact_radius()
-	var sweep: bool = duel.phase == "frenzy" and duel.attack_time >= -duel.attack_warning and duel.attack_time <= 0.25
 	for i in _roots.size():
 		var at := _roots[i]
 		var seed := _seed[i]
@@ -77,10 +76,6 @@ func sync(duel, player_at: Vector2, boss_at: Vector2, clock: float) -> void:
 			if turning:
 				dist = minf(dist, at.distance_to(Geometry2D.get_closest_point_to_segment(at, end, duel.target)))
 			open *= lerpf(0.1, 1.0, smoothstep(radius, radius + 25, dist))
-		elif sweep:
-			var gap: Vector2 = at - duel.attack_origin
-			if gap.length() <= duel.attack_radius + 30 and absf(gap.angle_to(duel.attack_aim)) < duel.attack_half + 0.25:
-				open *= 0.20
 		if seed.g != open:
 			seed.g = open
 			_seed[i] = seed

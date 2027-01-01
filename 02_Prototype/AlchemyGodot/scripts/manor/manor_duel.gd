@@ -26,7 +26,6 @@ var past_turn := false
 var turn: Vector2
 var _push_from: Vector2
 var _push_to: Vector2
-var _ear_from: Vector2
 var line_y: float
 var bounds: Rect2
 var origin: Vector2
@@ -44,6 +43,7 @@ var bounce_fx := 0.0
 var block_fx := 0.0
 var miss_fx := 0.0
 var stun_fx := 0.0
+var full_hit_fx := 0.0
 var bounce_at: Vector2
 var impact_at: Vector2
 var _arena
@@ -62,7 +62,6 @@ func _init(arena, saved: Dictionary = {}) -> void:
 	_walkable = arena.travel_bounds.grow(-body_radius)
 	_audio = AUDIO.new()
 	arena.add_child(_audio)
-	field.player.manor_boundary = confine
 	origin = arena.body.position
 	target = _stance()
 	_rng.seed = hash([field.terrain_seed,"manor_duel",bounds.position,arena.manor.duel_count])
@@ -80,8 +79,13 @@ func _init(arena, saved: Dictionary = {}) -> void:
 		arena.locked = phase in ["lock","rush"]
 		arena.aim = aim
 		arena.target = target
-		if phase == "stun":
+		if phase in ["stun","frenzy"]:
 			_release_line()
+		elif enraged and (phase == "swap" or has_turn):
+			# A pre-change carry has already paid its damage. Discard its
+			# forced motion or a retired rail turn and aim from the saved feet.
+			field.player.locked = false
+			_track(field.player.position)
 		elif phase == "swap":
 			field.player.locked = true
 		elif not saved.has("player_side") and phase in ["track","lock","rush"]:
@@ -95,6 +99,7 @@ func _init(arena, saved: Dictionary = {}) -> void:
 					has_turn = true
 					past_turn = true
 				duration = maxf(elapsed + EPS,_path_length()/speed)
+	field.player.manor_boundary = confine if line_active() else Callable()
 	POSE.pose(arena.art,self)
 
 func close() -> void:
@@ -133,7 +138,12 @@ func blocked() -> void:
 func stun_ended() -> bool:
 	return phase == "stun" and elapsed >= duration-EPS
 
+func line_active() -> bool:
+	# The divider belongs to the initial pair, never to the lone retry ear.
+	return not enraged and phase != "stun"
+
 func _release_line() -> void:
+	grains.clear()
 	var player = _arena.get_parent().player
 	player.manor_boundary = Callable()
 	# Cancel only the impulse owned by the line, not an unrelated damage hit.
@@ -149,7 +159,7 @@ func _release_line() -> void:
 func confine(player) -> void:
 	# Push a player who happened to be on the north side smoothly ahead of the
 	# forming boundary. Once sealed, this runs after both phased and normal motion.
-	if phase in ["swap","stun"]:
+	if not line_active() or phase == "swap":
 		return
 	var edge := line_y
 	if phase == "enter" and elapsed < 2.68:
@@ -175,8 +185,7 @@ func _pair() -> void:
 			{"at":middle + Vector2.RIGHT * 102.0, "color_id":1 - _left_color}])
 
 func _single() -> void:
-	# The new ear is on the *walkable* side of the midline. Thus even if the
-	# lord is south, a player can stand just short of it or just behind it.
+	# The entire floor is walkable. Sample around the true centre, not a side.
 	# Never spawn under his feet, or on his current ray if another site is free.
 	var c := bounds.get_center()
 	var b: Vector2 = _arena.body.position
@@ -185,18 +194,15 @@ func _single() -> void:
 	var best := -1.0
 	var direction := b.direction_to(p) if b.distance_to(p) > 0.001 else aim
 	var ray_end := b + direction * 1600.0
-	# A flat ray along the southern lip can cover the whole narrow strip.
-	# In that case choose the clearest of its outer corners, not a free hit.
 	for i in 88:
 		var point: Vector2
 		if i < 32:
-			point = c + Vector2(_rng.randf_range(-148.0,148.0),_rng.randf_range(52.0,88.0))
+			point = c + Vector2(_rng.randf_range(-148.0,148.0),_rng.randf_range(-88.0,88.0))
 		elif i < 84:
 			# Widen only the difficult cases; vary the resulting site by seed.
-			point = c + Vector2(_rng.randf_range(-148.0,148.0),_rng.randf_range(42.0,154.0))
+			point = c + Vector2(_rng.randf_range(-148.0,148.0),_rng.randf_range(-154.0,154.0))
 		else:
-			point = c + Vector2(-148.0 if i % 2 == 0 else 148.0,42.0 if i < 86 else 154.0)
-		point.y = line_y + (point.y - line_y) * player_side
+			point = c + Vector2(-148.0 if i % 2 == 0 else 148.0,-154.0 if i < 86 else 154.0)
 		if point.distance_to(b) < 140.0:
 			continue
 		var clear := point.distance_to(Geometry2D.get_closest_point_to_segment(point,b,ray_end))
@@ -226,28 +232,15 @@ func _plan_landing() -> void:
 	has_turn = false
 	past_turn = false
 	center_miss = _first_contact() < 0
-	if center_miss:
+	if center_miss and not enraged:
 		var depth := (target.y-line_y)*player_side
-		var start_depth := (origin.y-line_y)*player_side
-		# A same-side enraged charge may point back across the centre.
-		# Stop at the lip, AFTER checking the original ray against the ear.
-		if grains.size()==1 and depth < 12.0 and start_depth > 12.0:
-			target = origin.lerp(target,(start_depth-12.0)/(start_depth-depth))
-			depth = 12.0
 		# At grazing angles the side rail may be reached before the midline.
 		# Follow that rail continuously to a usable reverse-shot angle. This
 		# extra section is shown in the tell and never curves into an ear.
-		var shallow := depth < (168.0 if grains.size()==2 else 11.9)
-		if shallow or origin.distance_to(target) < 36.0:
+		if depth < 168.0 or origin.distance_to(target) < 36.0:
 			turn = target
 			has_turn = true
-			var runout := 200.0 if grains.size()==2 or depth < 145.0 else 60.0
-			var end := Vector2(turn.x,line_y+player_side*runout)
-			if grains.size()==1 and Geometry2D.get_closest_point_to_segment(grains[0].at,turn,end).distance_to(grains[0].at) <= body_radius+grain_radius:
-				# Along the inner lip keep the runout parallel to the line,
-				# away from the grain instead of dragging it through the boss.
-				var sign_x := 1.0 if turn.x >= grains[0].at.x else -1.0
-				end = Vector2(turn.x + 100.0*sign_x, line_y+player_side*maxf(depth,12.0))
+			var end := Vector2(turn.x,line_y+player_side*200.0)
 			target = end.clamp(_walkable.position,_walkable.end)
 	_arena.target = target
 
@@ -265,7 +258,7 @@ func _wrong() -> void:
 	impact_at = _arena.body.position
 	_cue(&"wrong")
 	enraged = true
-	grains.clear()
+	_release_line()
 	_next_attack = 0
 	attack_time = -10.0
 	_begin("frenzy",FRENZY_SECONDS)
@@ -276,8 +269,6 @@ func _swap(player, hurt: Callable) -> void:
 	impact_at = _arena.body.position
 	_push_from = player.position
 	_push_to = Vector2(_push_from.x, line_y - player_side * clampf(absf(_push_from.y-line_y),105.0,195.0))
-	if grains.size() == 1:
-		_ear_from = grains[0].at
 	player.dodge = 0.0
 	player._phase_endpoint = Vector2.INF
 	player._gate_dodging = false
@@ -289,15 +280,12 @@ func _swap(player, hurt: Callable) -> void:
 	_arena.manor.hit_by = "duel_swap"
 	if not _struck and (player.position.y - line_y)*player_side >= 0.0:
 		_struck = true
-		hurt.call(19.0 if enraged else 14.0,Vector2.ZERO)
+		hurt.call(14.0,Vector2.ZERO)
 
 func _carry(player) -> void:
 	player.locked = true
 	var progress := smoothstep(0.01,duration,elapsed)
 	player.position = _push_from.lerp(_push_to,progress)
-	if grains.size() == 1:
-		# Carry the same ear with the wave. No re-roll, cooldown or new seed.
-		grains[0].at = Vector2(_ear_from.x,lerpf(_ear_from.y,2.0*line_y-_ear_from.y,progress))
 	if elapsed >= duration-EPS:
 		player_side *= -1
 		player.locked = false
@@ -374,12 +362,13 @@ func _rush(player, hurt: Callable) -> void:
 	var touched := _first_contact() if to == end else -1
 	body.position = to
 	body.velocity = from.direction_to(to) * speed
-	if not center_miss and not _struck and from != to:
+	# A retry can pass through the player. Only a missed ear deals damage.
+	if not enraged and not center_miss and not _struck and from != to:
 		var near := Geometry2D.get_closest_point_to_segment(player.position,from,to)
 		if near.distance_to(player.position) <= contact_radius():
 			_struck = true
 			_arena.manor.hit_by = "duel_rush"
-			hurt.call(19.0 if enraged else 14.0,aim)
+			hurt.call(14.0,aim)
 			if _arena.attacks_stopped or _arena.dying:
 				return
 	if touched >= 0:
@@ -388,12 +377,21 @@ func _rush(player, hurt: Callable) -> void:
 			return
 		impact_at = grains[touched].at
 		stun_fx = 0.40
-		grains.clear()
 		enraged = false
 		_release_line()
 		_begin("stun",STUN_SECONDS)
 	elif elapsed >= duration - EPS:
-		_swap(player,hurt)
+		if not enraged:
+			_swap(player,hurt)
+			return
+		full_hit_fx = 0.38
+		_cue(&"swap",bounds.get_center())
+		_arena.manor.hit_by = "duel_full"
+		if not _struck:
+			_struck = true
+			hurt.call(19.0,Vector2.ZERO)
+		if not _arena.attacks_stopped and not _arena.dying:
+			_track(player.position)
 
 func advance(delta: float, player, hurt: Callable) -> void:
 	confine(player)
@@ -405,6 +403,7 @@ func advance(delta: float, player, hurt: Callable) -> void:
 		block_fx = maxf(0.0,block_fx-dt)
 		miss_fx = maxf(0.0,miss_fx-dt)
 		stun_fx = maxf(0.0,stun_fx-dt)
+		full_hit_fx = maxf(0.0,full_hit_fx-dt)
 		match phase:
 			"enter":
 				_arena.body.position = origin.lerp(target,smoothstep(0.0,1.0,elapsed))
@@ -443,11 +442,15 @@ func hint() -> String:
 	var tone := "黄" if color_id==0 else "蓝"
 	if phase == "swap":
 		return "半场横扫 · 换边后继续引冲"
+	if enraged and phase in ["track","lock","rush"]:
+		if center_miss:
+			return "引他撞%s穗 · 冲空将横扫全场"%tone if phase=="track" else "冲空 · 当心全场横扫"
+		return "狂暴 · 引他撞%s穗"%tone if phase=="track" else "已对准%s穗"%tone
 	if center_miss and phase in ["lock","rush"]:
 		return "冲空 · 当心本侧半场横扫"
 	match phase:
 		"enter": return "亲自收租 · 看掌心引他撞同色穗"
-		"track": return ("狂暴 · " if enraged else "") + "引他撞%s穗 · 锁线后闪开"%tone
+		"track": return "引他撞%s穗 · 锁线后闪开"%tone
 		"lock": return "方向已锁 · 横向闪避"
 		"rush": return "冲锋中 · 离开冲锋线"
 		"frenzy": return "狂暴 %.1f 秒 · 远离扇面"%maxf(0.0,duration-elapsed)
@@ -456,7 +459,7 @@ func hint() -> String:
 
 const SAVE_KEYS := ["phase","elapsed","duration","color_id","enraged","line_y","origin","aim","target",
 		"attack_origin","attack_aim","attack_time","_struck","_next_attack","_left_color",
-		"player_side","center_miss","has_turn","past_turn","turn","_push_from","_push_to","_ear_from"]
+		"player_side","center_miss","has_turn","past_turn","turn","_push_from","_push_to"]
 
 func snapshot() -> Dictionary:
 	var data := {"rng":_rng.state,"grains":grains.duplicate(true)}

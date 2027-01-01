@@ -9,6 +9,9 @@ const THUNDER := preload("res://audio/S_VillageThunder.wav")
 
 var current := Kind.CLEAR
 var fixed_sky := false
+var interval_seconds := WEATHER_SECONDS:
+	set(value):
+		interval_seconds = value if is_finite(value) and value > 0.0 else WEATHER_SECONDS
 var elapsed := 0.0
 var flash := 0.0
 var cloud_cover := 0.0
@@ -45,8 +48,8 @@ func _ready() -> void:
 func advance(delta: float, at: Vector3) -> void:
 	position = at + Vector3.UP * 4.8
 	elapsed += delta
-	while elapsed >= WEATHER_SECONDS:
-		elapsed -= WEATHER_SECONDS
+	while elapsed >= interval_seconds:
+		elapsed -= interval_seconds
 		next_weather()
 	var snowing := current == Kind.SNOW
 	var melting_rate := 0.095 if current == Kind.RAIN or current == Kind.STORM else 0.038

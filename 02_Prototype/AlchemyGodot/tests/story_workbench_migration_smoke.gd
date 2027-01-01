@@ -522,8 +522,8 @@ func _custom_npc_flow() -> void:
 	for frame in 14:
 		_field.village_view.world_view.update_view(0.1)
 	_field.refresh_town_interaction_prompt()
-	_check(_field.town_prompt.action_text.contains("验收商店") and _field.town_prompt.icon_view.visible
-		and _field.town_prompt.icon_view.texture.resource_path == icon_path, "single interaction shows authored label and icon directly in the world prompt")
+	_check(_field.town_prompt.visible and _field.town_prompt.key_view.text == "F" and _field.town_prompt.action_text.is_empty()
+		and not _field.town_prompt.icon_view.visible, "single interaction keeps the label and icon out of the world prompt")
 	_action(&"interact")
 	_check(requests == [["qa_merchant", "qa_store"]] and not _field.town_interaction_menu.visible,
 		"resident's single shop opens directly without a redundant menu after AVG finishes")

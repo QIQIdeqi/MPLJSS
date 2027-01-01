@@ -189,6 +189,7 @@ var _hidden_dialogue_controls: Array[CanvasItem] = []
 var _battle_dialogue_prior_lock := false
 var _town_dialogue_click_until := 0
 var town_candidate: StringName = &""
+var town_prop: Dictionary = {}
 var town_fog_gate_handle := &"gate"
 var practice_yard := preload("res://scripts/village_practice_yard.gd").new()
 var town_challenger: StringName = &""
@@ -1668,11 +1669,21 @@ func show_town_locked_hint(id: StringName) -> void:
 func town_dialogue_at(id: StringName) -> Resource:
 	return story_dialogues.get(id)
 
+func _nearest_town_prop() -> Dictionary:
+	var view := village_view.world_view
+	var feet: Vector2 = player.position
+	var nearest := view.scenery.voxel_village.garden.nearest_crop(feet, village_layout)
+	for offer: Dictionary in [view.road_lamps.nearest_lamp(feet), view.curios.nearest(feet), view.surprises.nearest(feet)]:
+		if not offer.is_empty() and (nearest.is_empty() or offer.distance < nearest.distance):
+			nearest = offer
+	return nearest
+
 func update_town_candidate(delta: float) -> void:
 	# Preserve the current target and its short follow-up while dialogue locks movement.
 	if active_dialogue != null:
 		return
 	var previous := town_candidate
+	town_prop = {}
 	var nearest: StringName = &""
 	var prior_in_range := false
 	if not cottage.transitioning() and not entry_select_ui.visible and not workbench_ui.visible and not _talent_tree_open():
@@ -1699,6 +1710,11 @@ func update_town_candidate(delta: float) -> void:
 		if nearest.is_empty() and not indoor and practice_yard.available(village_layout, player.position, BASIC_BOLT_REACH):
 			nearest = practice_yard.HANDLE
 			prior_in_range = town_candidate == nearest
+		# Scenic actions never displace a quest, door or practice action.
+		if nearest.is_empty() and not indoor and is_instance_valid(village_view) and not quest_ui_suppressed():
+			town_prop = _nearest_town_prop()
+			if not town_prop.is_empty():
+				nearest = StringName("village:%s:%d" % [town_prop.kind, town_prop.id])
 	if not prior_in_range:
 		town_candidate = &""
 	if nearest != town_challenger:
@@ -1706,7 +1722,7 @@ func update_town_candidate(delta: float) -> void:
 		town_challenger_time = delta
 	elif nearest != town_candidate:
 		town_challenger_time += delta
-	if town_challenger_time >= 0.12:
+	if town_challenger_time >= 0.12 or not town_prop.is_empty():
 		town_candidate = nearest
 	if town_candidate != previous:
 		town_locked_notice = ""
@@ -1892,7 +1908,15 @@ func town_input(event: InputEvent) -> void:
 			_ask_return_to_menu()
 
 func _activate_town_candidate() -> void:
-	if town_candidate == practice_yard.HANDLE:
+	if not town_prop.is_empty():
+		var view := village_view.world_view
+		match town_prop.kind:
+			"crop": view.scenery.voxel_village.garden.pull(town_prop.id, player.position, village_layout, view.scenery)
+			"lamp": view.road_lamps.toggle_lamp(town_prop.id)
+			"curio": view.curios.play(town_prop.id)
+			"surprise": view.surprises.play(town_prop.id)
+		update_town_candidate(0.0)
+	elif town_candidate == practice_yard.HANDLE:
 		practice_yard.toggle(self)
 	elif town_candidate == town_fog_gate_handle:
 		if town_done(&"V02"):
@@ -2241,11 +2265,15 @@ func refresh_town_interaction_prompt() -> void:
 		town_prompt.dismiss()
 		return
 	if town_candidate == practice_yard.HANDLE:
-		town_prompt.dismiss()
+		practice_yard.present(self)
+		return
+	if not town_prop.is_empty():
+		var camera := village_view.world_view.camera
+		var anchor: Vector3 = town_prop.anchor
+		var point := Vector2.INF if camera.is_position_behind(anchor) else camera.unproject_position(anchor)
+		town_prompt.present(town_candidate, point, "", null, 22.0)
 		return
 	var gate := town_candidate == town_fog_gate_handle
-	var caption := "进入雾门" if town_done(&"V02") else "雾门"
-	var icon: Texture2D
 	var npc_id := StringName()
 	if not gate:
 		var dialogue := town_dialogue_at(town_candidate)
@@ -2253,18 +2281,14 @@ func refresh_town_interaction_prompt() -> void:
 			town_prompt.dismiss()
 			return
 		npc_id = dialogue.npc_id
-		caption = "对话"
-		var options := story_npc_interaction_options(story_npcs.rows.get(String(npc_id), {}))
-		if options.size() > 1:
-			caption = "互动"
-		elif options.size() == 1 and str(STORY_ACTION_CATALOG.button_action(options[0]).get("kind", "")) != "play_dialogue":
-			town_prompt.dismiss()
-			return
-	if npc_id==&"npc_villager_01" and _bundle_due(): caption="交药包"
-	if npc_id==&"npc_villager_01" and _water_due(): caption="告知水情"
-	elif npc_id=="npc_villager_01" and _road_report_due(): caption="出示石样"
+		# The indoor workshop deliberately keeps its existing hidden shortcut.
+		if npc_id == &"npc_raziel_bench":
+			var options := story_npc_interaction_options(story_npcs.rows.get(String(npc_id), {}))
+			if options.size() == 1 and STORY_ACTION_CATALOG.button_action(options[0]).get("kind") == "workshop":
+				town_prompt.dismiss()
+				return
 	var geometry := _town_interaction_anchor(npc_id, gate)
-	town_prompt.present(town_candidate, geometry.get("point", Vector2.INF), caption, icon, float(geometry.get("clearance", 24.0)))
+	town_prompt.present(town_candidate, geometry.get("point", Vector2.INF), "", null, float(geometry.get("clearance", 24.0)))
 
 func town_night() -> float:
 	return village_view.world_view.night_amount if is_instance_valid(village_view) else 0.0
@@ -4866,6 +4890,7 @@ func _return_objective() -> String:
 func _manor_tip() -> String:
 	match boss.manor.hit_by:
 		"duel_swap": return "冲空会横扫半场。锁定前把冲锋线引过同色穗。"
+		"duel_full": return "狂暴后冲空会横扫全场。站到同色穗后方，引他撞穗。"
 		"duel_rush": return "引线对准同色穗，锁定后横向闪避。"
 		"duel_sweep": return "狂暴时横向闪出扇面，再引他冲向同色穗。"
 		"sweep": return "横杖打中了你。扇面亮起就往两侧闪。"
