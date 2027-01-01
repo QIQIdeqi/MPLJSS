@@ -1,12 +1,9 @@
 extends RefCounted
 
-const STONE_TROUGH := preload("res://scripts/village_v2_stone_trough.gd")
-
 
 static func build(layout) -> void:
 	var props: Node3D = layout.host._group(layout, "FarmProps", Vector3.ZERO)
-	var scarecrow: Node3D = layout.host._make_prop_128(props, "Scarecrow", "prop_scarecrow.png", Vector3(-5.18, 0.030, 4.35), true)
-	scarecrow.scale = Vector3.ONE * 0.96
+	layout.host.preview_model(props, "Scarecrow", "village/scarecrow", Vector3(-5.18, .03, 4.35), .92, true, -23.)
 	add_stone_trough(layout, props, "StoneTrough", Vector3(-5.88, 0.0, 5.49), 0.98)
 	add_stone_trough(layout, props, "SouthTrough", Vector3(-3.83, 0.0, 6.04), 0.84)
 
@@ -35,12 +32,9 @@ static func build(layout) -> void:
 		["YoungFirWest", Vector3(-6.83, 0.0, 4.32), 0.81],
 		["YoungFirEast", Vector3(-6.63, 0.0, 4.39), 0.58],
 	]:
-		var fir: Node3D = layout.host._group(props, row[0], row[1])
-		layout.card(fir, "Card", "full_restoration/pine_short.png", Vector3.ZERO, row[2])
-		layout.host._add_contact_shadow(fir, row[2] * 0.43, row[2] * 0.18)
+		layout.host.preview_model(props, row[0], "common/pine_c", row[1], row[2], true)
 	for point: Vector3 in [Vector3(-6.74, 0, 4.47), Vector3(-4.10, 0.031, 5.62), Vector3(-3.65, 0.031, 5.89)]:
-		var flowers: Node3D = layout.host._make_prop_128(props, "FieldFlowers", "prop_bank_bush.png", point, false)
-		flowers.scale = Vector3.ONE * 0.36
+		layout.host.preview_model(props, "FieldFlowers", "common/flowers", point, .21)
 
 	var rock: StandardMaterial3D = layout.host._tiled_mat("tile_stone_bank.png", Vector3.ONE)
 	for point: Vector3 in [Vector3(-6.18, 0.006, 5.03), Vector3(-6.36, 0.006, 5.07), Vector3(-6.52, 0.006, 5.02), Vector3(-6.67, 0.006, 4.96)]:
@@ -49,18 +43,7 @@ static func build(layout) -> void:
 
 
 static func add_stone_trough(layout, props: Node3D, prop_name: String, center: Vector3, length: float) -> void:
-	var host: Node3D = layout.host
-	var trough := STONE_TROUGH.new()
-	trough.name = prop_name
-	trough.position = center
-	trough.rotation_degrees.y = -23.0
-	props.add_child(trough)
-	trough.build_trough(length)
-	layout.landmark_facets.append(trough)
-	var size := Vector3(length, length * 0.24, length * 0.32)
-	host._add_contact_shadow(trough, length * 1.06, size.z * 1.12)
-	var body: StaticBody3D = host._solid(props, prop_name + "Body", center + Vector3.UP * size.y * 0.5, size)
-	body.rotation.y = trough.rotation.y
+	layout.host.preview_model(props, prop_name, "village/trough", center, length * .31, true, -23., length)
 
 
 static func cylinder(parent: Node3D, part_name: String, bottom: float, top: float, height: float, center: Vector3, mat: Material) -> MeshInstance3D:

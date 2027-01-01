@@ -2,6 +2,7 @@ extends "res://scripts/village_v2_geometry.gd"
 
 ## Playable village scenery, in the same world coordinates as the art reference.
 ## The field owns the player, camera, weather, and all gameplay state.
+const LANDMARKS := preload("res://scripts/hd2d/village/landmarks.gd")
 const FULL_LAYOUT := preload("res://scripts/hd2d/village/high_gate_full.gd")
 const SCENERY_PROJECTION := preload("res://scripts/hd2d/village/high_gate_projection.gd")
 const GROUND_SNOW := preload("res://shaders/village_v2_ground_snow.gdshader")
@@ -12,7 +13,6 @@ var full_layout: FULL_LAYOUT
 var snow_surface := ShaderMaterial.new()
 var snow_receivers: Array[MeshInstance3D] = []
 var snow_cover := 0.0
-var riverside_facets: Dictionary = {}
 var projected_scenery := SCENERY_PROJECTION.new()
 var grass_surface := preload("res://scripts/village_v2_grass_surface.gd").new()
 const GRASS_FIELD := preload("res://scripts/interactive_grass_field.gd")
@@ -50,42 +50,15 @@ func _begin_layout() -> void:
 
 func _finish_layout() -> void:
 	riverside.build(full_layout)
-	var cottage_footprint := full_layout.get_node("Alchemy/Footprint") as StaticBody3D
-	cottage_footprint.collision_layer = 0
-	cottage_footprint.collision_mask = 0
-	_yard_prop("Granary","Crates",Vector3(-1.44,0,.19),.42,-22)
-	_yard_prop("Granary","Barrel",Vector3(-1.64,0,-.13),.34,0)
-	_yard_prop("Smithy","Barrel",Vector3(-1.20,0,-.48),.39,0)
-	_yard_prop("EastHouse","Bench",Vector3(-.85,0,-.13),.40,-25)
-
-
-
-
-func _yard_prop(yard: String, kind: String, at: Vector3, height: float, yaw: float) -> void:
-	var group := full_layout.get_node(yard)
-	var prop := Node3D.new()
-	prop.name = kind + "3D"
-	prop.rotation_degrees.y = yaw
-	group.add_child(prop)
-	prop.position = at
-	var footprint := Vector3(0.55, height, 0.22) if kind == "Bench" else Vector3(height, height, height)
-	_solid(prop, "YardPropBody", Vector3.UP * height * 0.5, footprint)
-
-
-func build_native_landmark(group: Node3D, row: Dictionary) -> bool:
-	# Keep the original rotating wheel and bearing as anchors for the voxel mill.
-	if row.id != "Watermill":
-		return false
-	var mill := preload("res://scripts/village_v2_watermill.gd").new()
-	mill.name = "WatermillFacets"
-	group.rotation_degrees.y=float(row.get("yaw",0))
-	group.add_child(mill)
-	mill.build_mill(full_layout, float(row.height))
-	full_layout.landmark_facets.append(mill)
-	var width := float(row.height) * mill.CANVAS.aspect()
-	_solid(group, "Footprint", Vector3(0, 0.44, -0.20), Vector3(width * 0.65, 0.88, 0.46))
-	_add_contact_shadow(group, width * 0.92, 0.56)
-	return true
+	for row: Dictionary in LANDMARKS.YARDS:
+		var group := full_layout.get_node(NodePath(row.parent))
+		var prop := Node3D.new()
+		prop.name = String(row.model).get_file().to_pascal_case() + "3D"
+		prop.transform = LANDMARKS.yard_frame(row)
+		group.add_child(prop)
+		prop.set_meta(&"model", row.model)
+		prop.set_meta(&"height", row.height)
+		full_layout.yards.append(prop)
 
 
 func bind_outdoor(rig: Node3D) -> void:
@@ -93,14 +66,14 @@ func bind_outdoor(rig: Node3D) -> void:
 	var smith := full_layout.get_node_or_null("Smithy") as Node3D
 	if smith != null:
 		rig.add_lamp_at_world(smith.global_position + Vector3(0.15, 0.78, 0.35), 2.05)
-	# Gameplay has already registered the immutable terrain and colliders.
+	# Gameplay has already registered the immutable terrain and floor.
 	# Only the render triangles beneath the actual flat interior are lowered.
 	var room := rig.cottage_art.voxel_room as MeshInstance3D
 	var origin := full_layout.to_local(room.global_position)
 	var floor := preload("res://scripts/hd_cottage.gd").ROOM_FLOOR
 	full_layout.relieve_room_ground(Rect2(Vector2(origin.x,origin.z)+floor.position,floor.size),origin.y-.035)
 	voxel_village = VOXEL_VILLAGE.new()
-	voxel_village.mount(full_layout, rig, projected_scenery, riverside_facets)
+	voxel_village.mount(full_layout, rig, projected_scenery)
 	_bind_ground()
 	grass_surface.setup(full_layout)
 	voxel_village.finish_dressing(grass_surface)

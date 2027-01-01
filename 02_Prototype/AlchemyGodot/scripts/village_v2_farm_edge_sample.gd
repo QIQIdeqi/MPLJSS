@@ -4,11 +4,13 @@ extends Node3D
 ## Mountable vegetable bed. The standalone sample shows three rows and twelve crops.
 ## The village uses one narrow bed per row and fences only the garden's outer edge.
 
-const ANCHORS_PATH := "res://art/village_v2/farm_crops/anchors.json"
-const CROP_DIR := "res://art/village_v2/farm_crops/"
+const VOX := preload("res://scripts/hd2d/voxel.gd")
+const ROOT_DIAMETER := {
+	"sprout": .20, "cabbage": .29, "herb": .28,
+	"carrot_top": .25, "lettuce": .33, "staked_tomato": .30,
+}
 const BLOCK1_DIR := "res://art/village_v2/block1_sw/"
 const GEOMETRY := preload("res://scripts/village_v2_geometry.gd")
-const CARD_TILT_DEG := -27.0
 const BED_Y := 0.028
 const BERM_TOP_Y := 0.044
 const FENCE_HEIGHT := 0.40
@@ -31,16 +33,16 @@ const CROP_LAYOUT := [
 	{"id": "sprout", "along": 0.19, "depth": 0.16, "flip": false},
 	{"id": "cabbage", "along": 0.50, "depth": 0.16, "flip": false},
 	{"id": "sprout", "along": 0.81, "depth": 0.16, "flip": true},
-	{"id": "carrot_top", "along": 0.19, "depth": 0.39, "flip": false},
+	{"id": "lettuce", "along": 0.19, "depth": 0.39, "flip": false},
 
-	{"id": "carrot_top", "along": 0.50, "depth": 0.39, "flip": true},
+	{"id": "lettuce", "along": 0.50, "depth": 0.39, "flip": true},
 	{"id": "herb", "along": 0.81, "depth": 0.39, "flip": false},
-	{"id": "lettuce", "along": 0.19, "depth": 0.62, "flip": false},
+	{"id": "carrot_top", "along": 0.19, "depth": 0.62, "flip": false},
 	{"id": "cabbage", "along": 0.50, "depth": 0.62, "flip": true},
 
 	{"id": "herb", "along": 0.81, "depth": 0.62, "flip": true},
 	{"id": "staked_tomato", "along": 0.19, "depth": 0.85, "flip": false},
-	{"id": "lettuce", "along": 0.50, "depth": 0.85, "flip": true},
+	{"id": "carrot_top", "along": 0.50, "depth": 0.85, "flip": true},
 	{"id": "staked_tomato", "along": 0.81, "depth": 0.85, "flip": true},
 ]
 
@@ -48,9 +50,8 @@ const CROP_LAYOUT := [
 @export var plot_corners: PackedVector3Array = PackedVector3Array()
 
 var _built := false
-var _anchor_data: Dictionary = {}
 var _tex_cache: Dictionary[String, Texture2D] = {}
-var _crop_sprites: Array[Sprite3D] = []
+var crop_roots: Array[Node3D] = []
 var _fence_posts: Array[MeshInstance3D] = []
 var _colliders: Array[StaticBody3D] = []
 
@@ -65,13 +66,12 @@ func build(host: Node3D = null, custom_corners: PackedVector3Array = PackedVecto
 		for child in get_children():
 			remove_child(child)
 			child.queue_free()
-		_crop_sprites.clear()
+		crop_roots.clear()
 		_fence_posts.clear()
 		_colliders.clear()
 	_built = true
 
 	var corners := _resolve_corners(custom_corners)
-	_anchor_data = _load_anchors()
 
 	_build_furrow_bed(corners, int(config.get("furrow_count", 3)))
 	_build_earth_berm(corners, float(config.get("berm_width", 0.095)))
@@ -82,7 +82,7 @@ func build(host: Node3D = null, custom_corners: PackedVector3Array = PackedVecto
 
 
 func get_crop_count() -> int:
-	return _crop_sprites.size()
+	return crop_roots.size()
 
 
 func get_fence_post_count() -> int:
@@ -114,60 +114,11 @@ func _sample_plot(corners: PackedVector3Array, along: float, depth: float, y: fl
 	return pos
 
 
-func _load_anchors() -> Dictionary:
-	var text := FileAccess.get_file_as_string(ANCHORS_PATH)
-	if text.is_empty():
-		push_error("VillageV2FarmEdgeSample: missing anchors.json at " + ANCHORS_PATH)
-		return {}
-	var parsed: Variant = JSON.parse_string(text)
-	if not (parsed is Dictionary):
-		push_error("VillageV2FarmEdgeSample: invalid anchors.json")
-		return {}
-	return parsed as Dictionary
-
-
-func _load_texture(res_path: String, compute_foot_pad: bool = false) -> Texture2D:
-	if _tex_cache.has(res_path):
-		return _tex_cache[res_path]
-	var tex: Texture2D = null
-	if ResourceLoader.exists(res_path):
-		tex = load(res_path) as Texture2D
-	# Crop sockets come from anchors.json. Farm tiles and crops ship with
-	# mipmaps, so every bed can use the same texture without a GPU readback.
-	if tex != null and not compute_foot_pad:
-		_tex_cache[res_path] = tex
-		return tex
-	var img: Image = tex.get_image() if tex != null else null
-	if img == null:
-		var abs_path := ProjectSettings.globalize_path(res_path)
-		if FileAccess.file_exists(abs_path):
-			img = Image.load_from_file(abs_path)
-	if img == null or img.is_empty():
-		push_error("VillageV2FarmEdgeSample: missing texture " + res_path)
-		return null
-	# In headless builds get_image() can alias the resource's backing Image.
-	if img.is_compressed() or not img.has_mipmaps():
-		img = img.duplicate()
-	if img.is_compressed():
-		img.decompress()
-	if not img.has_mipmaps():
-		img.fix_alpha_edges()
-		img.generate_mipmaps()
-		tex = ImageTexture.create_from_image(img)
-	elif tex == null:
-		tex = ImageTexture.create_from_image(img)
-	if compute_foot_pad:
-		var visible_bottom := 0
-		for y in range(img.get_height() - 1, -1, -1):
-			for x in range(img.get_width()):
-				if img.get_pixel(x, y).a >= 0.46:
-					visible_bottom = y + 1
-					break
-			if visible_bottom > 0:
-				break
-		tex.set_meta("foot_padding_px", img.get_height() - visible_bottom)
-	_tex_cache[res_path] = tex
-	return tex
+func _load_texture(res_path: String) -> Texture2D:
+	# Only repeatable soil, stone and wood textures are read by the worker.
+	if not _tex_cache.has(res_path):
+		_tex_cache[res_path] = load(res_path) as Texture2D
+	return _tex_cache[res_path]
 
 
 func _make_pixel_mat(tex_path: String, tint: Color = Color.WHITE, world_triplanar: bool = true, uv_scale: Vector3 = Vector3.ONE) -> StandardMaterial3D:
@@ -243,57 +194,39 @@ func _build_earth_berm(corners: PackedVector3Array, width: float) -> void:
 
 func _build_crops(corners: PackedVector3Array, config: Dictionary = {}) -> void:
 	var crops_group := Node3D.new()
-	crops_group.name = "CropStandees"
+	crops_group.name = "Crops"
 	add_child(crops_group)
 
-	var ppu := float(_anchor_data.get("pixels_per_unit", 128.0))
-	var pixel_size := 1.0 / ppu
-	var alpha_thresh := float(_anchor_data.get("alpha_threshold", 0.46))
-	var items: Dictionary = _anchor_data.get("items", {})
 	var crop_specs: Array = config.get("crop_layout", CROP_LAYOUT)
 	var crop_scale: float = config.get("crop_scale", 0.72)
 
 	for i in range(crop_specs.size()):
 		var spec: Dictionary = crop_specs[i]
 		var crop_id: String = spec["id"]
-		if not items.has(crop_id):
-			push_error("VillageV2FarmEdgeSample: unknown crop id in anchors.json: " + crop_id)
+		if not ROOT_DIAMETER.has(crop_id):
+			push_error("Unknown vegetable model " + crop_id)
 			continue
-		var info: Dictionary = items[crop_id]
-		var tex := _load_texture(CROP_DIR + String(info["file"]))
-		if tex == null:
-			continue
-
 		var root_pos := _sample_plot(corners, float(spec["along"]), float(spec["depth"]), BED_Y)
 		var holder := Node3D.new()
 		holder.name = "Crop_%02d_%s" % [i, crop_id]
 		holder.position = root_pos
-		# Keep bare soil visible between mature leaves, especially in the narrow middle plots.
-		holder.scale = Vector3.ONE * crop_scale
+		# The sample rises away from the road. Keep compact leaves in front
+		# and give the trellised row room to grow, below the fence top.
+		# The live village and kitchen garden have their own surveyed scales.
+		var growth := 1.0 if config.has("crop_layout") else lerpf(.90, 1.25, float(spec.depth))
+		holder.scale = Vector3.ONE * crop_scale * growth
 		crops_group.add_child(holder)
 
-		var sprite := Sprite3D.new()
-		sprite.name = "Card"
-		sprite.texture = tex
-		sprite.centered = true
-		sprite.pixel_size = pixel_size
-		var offset_arr: Array = info.get("godot_centered_offset_px", [0.0, 0.0])
-		var flip_h := bool(spec.get("flip", false))
-		sprite.flip_h = flip_h
-		sprite.offset = Vector2(-float(offset_arr[0]) if flip_h else float(offset_arr[0]), float(offset_arr[1]))
-		sprite.rotation_degrees = Vector3(CARD_TILT_DEG, 0.0, 0.0)
-		sprite.shaded = true
-		sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		sprite.alpha_scissor_threshold = alpha_thresh
-		sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-		sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		holder.add_child(sprite)
-		_crop_sprites.append(sprite)
-
-		var canvas_arr: Array = info.get("canvas_px", [44.0, 44.0])
-		var foot_w := clampf((float(canvas_arr[0]) / ppu) * 0.72, 0.18, 0.34)
-		var foot_d := clampf(foot_w * 0.45, 0.09, 0.16)
-		GEOMETRY.contact_shadow(holder, foot_w, foot_d, 0.003)
+		var model := "village/" + crop_id
+		holder.set_meta("crop_model", model)
+		holder.rotation_degrees.y = 53.0 * sin(root_pos.x * 4.78)
+		crop_roots.append(holder)
+		# The live village batches all beds by model on the main thread. The
+		# standalone farm sample draws the same meshes directly.
+		if not config.get("batch", false):
+			holder.add_child(VOX.create(model))
+		var diameter: float = ROOT_DIAMETER[crop_id]
+		GEOMETRY.contact_shadow(holder, diameter, maxf(.09, diameter * .45), .003)
 
 
 func _build_fence_and_collision(corners: PackedVector3Array, _host: Node3D, config: Dictionary = {}) -> void:
@@ -452,40 +385,25 @@ func _build_pebbles_and_tufts(corners: PackedVector3Array, config: Dictionary = 
 		detail_group.add_child(stone)
 
 	# Small grounded grass tufts tucked along corners & fence feet (never protruding onto road).
-	var tuft_tex := _load_texture(BLOCK1_DIR + "prop_bank_bush.png", true)
-	if tuft_tex != null:
-		var foot_pad := float(tuft_tex.get_meta("foot_padding_px", 0.0))
-		var visible_h := maxf(1.0, float(tuft_tex.get_height()) - foot_pad) / 128.0
-		var tufts := [
-			{"along": 0.03, "depth": 0.14, "height": 0.20, "flip": false},
-			{"along": 0.97, "depth": 0.16, "height": 0.19, "flip": true},
-			{"along": 0.04, "depth": 0.90, "height": 0.22, "flip": true},
-			{"along": 0.94, "depth": 0.88, "height": 0.21, "flip": false},
-		]
-		for i in range(tufts.size()):
-			var t: Dictionary = tufts[i]
-			var holder := Node3D.new()
-			holder.name = "GrassTuft_%d" % i
-			var along_t := 1.0 - float(t["along"]) if mirror_details else float(t["along"])
-			holder.position = _sample_plot(corners, along_t, float(t["depth"]), BERM_TOP_Y - 0.008)
-			detail_group.add_child(holder)
+	var tufts := [
+		{"along": 0.03, "depth": 0.14, "height": 0.20, "flip": false},
+		{"along": 0.97, "depth": 0.16, "height": 0.19, "flip": true},
+		{"along": 0.04, "depth": 0.90, "height": 0.22, "flip": true},
+		{"along": 0.94, "depth": 0.88, "height": 0.21, "flip": false},
+	]
+	for i in range(tufts.size()):
+		var t: Dictionary = tufts[i]
+		var holder := Node3D.new()
+		holder.name = "GrassTuft_%d" % i
+		var along_t := 1.0 - float(t["along"]) if mirror_details else float(t["along"])
+		holder.position = _sample_plot(corners, along_t, float(t["depth"]), BERM_TOP_Y - 0.008)
+		detail_group.add_child(holder)
 
-			var sp := Sprite3D.new()
-			sp.name = "Card"
-			sp.texture = tuft_tex
-			sp.pixel_size = 1.0 / 128.0
-			sp.offset = Vector2(0.0, float(tuft_tex.get_height()) * 0.5 - foot_pad)
-			sp.scale = Vector3.ONE * (float(t["height"]) / visible_h)
-			sp.flip_h = not bool(t["flip"]) if mirror_details else bool(t["flip"])
-			sp.rotation_degrees = Vector3(CARD_TILT_DEG, 0.0, 0.0)
-			sp.shaded = true
-			sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-			sp.alpha_scissor_threshold = 0.46
-			sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-			sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			holder.add_child(sp)
-
-			GEOMETRY.contact_shadow(holder, 0.20, 0.11, 0.004)
+		var bush := VOX.create("common/bush", float(t.height))
+		bush.rotation_degrees.y = -28.0 if bool(t.flip) != mirror_details else 28.0
+		bush.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(bush)
+		GEOMETRY.contact_shadow(holder, .20, .11, .004)
 
 
 func _make_oriented_box(node_name: String, a: Vector3, b: Vector3, width: float, height: float, mat: Material) -> MeshInstance3D:

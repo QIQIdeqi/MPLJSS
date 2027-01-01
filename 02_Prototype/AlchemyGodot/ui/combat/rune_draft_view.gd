@@ -469,12 +469,19 @@ func _hint() -> String:
 		if panel.hover.get("uid","")!="" and panel.select_host.is_empty():
 			return "这个孔位已有符文，选择空孔或点击药瓶自动装入"
 		var effect := value_text(key,a.level,host).replace("本技能","").replace("本招","")
-		var confirm := " · 回车确认" if not panel.select_host.is_empty() else ""
-		return "%s · %s%s" % [RUNES.host_name(host),effect,confirm]
+		return "%s · %s" % [RUNES.host_name(host),effect]
 	var usable: Array = _targets.get(key,[])
 	if usable.size() == 1:
 		return "仅可镶入%s" % RUNES.host_name(usable[0])
 	return "选择药瓶，镶入%s" % RUNES.NAMES[key]
+
+func _enter_hint(center: Vector2, action: String, pixels: int) -> void:
+	var cap := FOLIO.INPUT.width(_font, "Enter")
+	var label_width := _titles.get_string_size(action,HORIZONTAL_ALIGNMENT_LEFT,-1,pixels).x
+	var start := center - Vector2((cap + 9 + label_width) * 0.5, 0)
+	FOLIO.INPUT.draw(self, start, "Enter")
+	words(action, start + Vector2(cap + 9 + label_width * 0.5, 0), pixels, BONE, true)
+
 
 func _top() -> void:
 	var kit = panel.runes
@@ -511,11 +518,15 @@ func _top() -> void:
 		for i in panel.cards.size():
 			_offer(i)
 		if panel.cards.is_empty() and not panel.finishing:
-			words("按回车继续战斗",Vector2(640,246),21,BONE,true)
+			_enter_hint(Vector2(640,246), "继续战斗", 21)
 		FRAME.rule(self,Vector2(117,433),Vector2(1163,433))
 		var link := _focus_link()
 		var accent := HONEY if panel.notice_time>0 or panel.focus_rune()!="" else BONE
-		words(_hint(),Vector2(640,466 if link=="" else 451),17,accent,true,982)
+		var y := 466 if link == "" else 451
+		var confirm: bool = not panel.select_host.is_empty() and not panel.cards.is_empty() and not panel.finishing
+		words(_hint(),Vector2(640,y),17,accent,true,810 if confirm else 982)
+		if confirm:
+			_enter_hint(Vector2(1100,y+6), "确认", 16)
 		if link!="":
 			words(link,Vector2(640,474),14,AQUA,false,939)
 

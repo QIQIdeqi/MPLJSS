@@ -61,10 +61,6 @@ func _batch(key: String) -> SurfaceTool:
 		material.albedo_texture = TILES[key]
 		var repeats := 0.4 if key in ["grass", "road"] else 1.0
 		material.uv1_scale = Vector3(repeats, repeats, 1.0)
-	else:
-		material.albedo_texture = load("res://art/village_v2/farm_crops/%s.png" % key)
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		material.alpha_scissor_threshold = 0.46
 	var batch := SurfaceTool.new()
 	batch.begin(Mesh.PRIMITIVE_TRIANGLES)
 	batch.set_material(material)
@@ -215,11 +211,13 @@ func _plot(corners: Array, index: int) -> void:
 		var along := 0.44 if i % 2 == 0 else 0.56
 		var p := plot[1].lerp(plot[2], along).lerp(plot[0].lerp(plot[3], along), (i + 0.5) / species.size())
 		var crop: String = species[i]
-		var batch := _batch(crop)
-		var tex := load("res://art/village_v2/farm_crops/%s.png" % crop) as Texture2D
-		var size := tex.get_size() * (0.86 / 128.0)
-		var foot := Vector3(p.x, 0.042, p.y)
-		var right := Vector3.RIGHT * size.x * 0.5
-		var up := Vector3.UP.rotated(Vector3.RIGHT, deg_to_rad(-27.0)) * size.y
-		for uv: Vector2 in [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 1), Vector2(1, 0), Vector2(0, 0)]:
-			_vertex(batch, foot + right * (uv.x * 2.0 - 1.0) + up * (1.0 - uv.y), uv)
+		if not batches.has(crop):
+			var layer := SurfaceTool.new()
+			layer.begin(Mesh.PRIMITIVE_TRIANGLES)
+			layer.set_material(preload("res://levels/village_preview.tres"))
+			batches[crop] = layer
+		var batch := batches[crop]
+		var source := load("res://art/hd2d/models/village/%s.res" % crop) as ArrayMesh
+		var foot := Vector3(p.x, .042, p.y)
+		var yaw := deg_to_rad(53. * sin((p.x + center.x) * 4.78))
+		batch.append_from(source, 0, Transform3D(Basis(Vector3.UP, yaw).scaled_local(Vector3.ONE * .86), foot))

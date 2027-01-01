@@ -1,6 +1,5 @@
 extends SceneTree
 
-const TROUGH := preload("res://scripts/village_v2_stone_trough.gd")
 
 var checks := 0
 var failures := 0
@@ -49,16 +48,16 @@ func _check_voxel_troughs(scenery) -> void:
 			continue
 		expected.erase(owner.position)
 		var part := owner.get_node_or_null("trough") as MeshInstance3D
-		var blocker := owner.get_node_or_null("Footprint") as StaticBody3D
 		if not part:
 			check(false, "trough at %s lacks geometry" % owner.position)
 			continue
-		var span := Vector2(spec.foot[0], spec.foot[1]) * float(spec.scale)
-		if span == Vector2.ZERO:
-			check(not blocker, "decorative trough keeps its authored clearance")
+		var blockers: Array = part.get_meta("movement_shapes", [])
+		if not spec.get("solid", true):
+			check(blockers.is_empty(), "decorative trough keeps its authored clearance")
 		else:
-			var shape: BoxShape3D = blocker.get_child(0).shape if blocker and blocker.get_child_count() else null
-			check(shape and Vector2(shape.size.x, shape.size.z).is_equal_approx(span), "basin footprint follows the survey")
+			var footprint: Rect2 = preload("res://scripts/hd2d/model_footprint.gd").profile("village/trough", part.mesh)[0]
+			var shape := blockers[0].shape as RectangleShape2D if blockers.size() == 1 else null
+			check(shape and shape.size.is_equal_approx(footprint.size * float(spec.scale) * 100.), "basin footprint follows the scaled lower hull")
 		check(is_equal_approx(owner.rotation.y, deg_to_rad(spec.yaw)), "trough orientation follows the survey")
 		check(part.is_visible_in_tree() and part.mesh.has_meta("solid_cells")
 				and part.scale.is_equal_approx(Vector3.ONE * float(spec.scale))
@@ -74,52 +73,11 @@ func _check_reference(layout: Node3D) -> void:
 		"SouthTrough": [Vector3(-3.83, 0.0, 6.04), 0.84],
 	}
 	for id: String in specs:
-		var trough := layout.get_node("FarmProps/" + id) as TROUGH
-		if trough == null:
-			check(false, id + " should be an authored trough")
-			continue
-		var center: Vector3 = specs[id][0]
-		var length: float = specs[id][1]
-		check(trough.position.is_equal_approx(center) and is_equal_approx(trough.rotation_degrees.y, -23.0),
-				id + " visual origin and yaw must retain the existing placement")
-		var blocker := layout.get_node("FarmProps/" + id + "Body") as StaticBody3D
-		var shape := blocker.get_child(0).shape as BoxShape3D
-		check(shape.size.is_equal_approx(Vector3(length, length * 0.24, length * 0.32))
-				and blocker.position.is_equal_approx(center + Vector3.UP * shape.size.y * 0.5)
-				and is_equal_approx(blocker.rotation.y, trough.rotation.y),
-				id + " collision volume, center and orientation must not change")
-		check(not trough.has_node("Card") and layout.landmark_facets.has(trough), id + " is not a bent card; shares grouped fade")
-		var rim_y := length * trough.rim_height_fraction
-		var water_y := length * trough.water_height_fraction
-		var surface := trough.get_node("Liquid") as MeshInstance3D
-		var water_points := vertices(trough.facets["WaterSurface"])
-		check(water_points.size() == 6 and rim_y > water_y, id + " has a recessed rectangular water plane")
-		check(surface.has_meta("projected_world_card"), id + " retains its reflection registration")
-		for point: Vector3 in water_points:
-			check(is_equal_approx(trough.to_global(point).y, center.y + water_y),
-					id + " water vertices share one world-space elevation")
-		for i in range(4):
-			var stone_points := vertices(trough.facets["StoneRim%d" % i])
-			var lining_points := vertices(trough.facets["BasinLining%d" % i])
-			var rim_is_flat := stone_points.size() == 6
-			for vertex: Vector3 in stone_points:
-				rim_is_flat = rim_is_flat and is_equal_approx(vertex.y, rim_y)
-			check(rim_is_flat, id + " stone coping is flat and welded around the water")
-			for p: Vector3 in water_points:
-				if lining_points.has(p):
-					check(is_equal_approx(p.y, water_y), id + " lining meets the water without gaps")
-		var shadow := trough.get_node("ContactShadow") as Sprite3D
-		check(shadow != null and shadow.visible, id + " has the authored local contact shadow")
-		check(trough.get_node("StableShadow").cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-				and not surface.material_override.shader.code.contains("instance uniform"),
-				id + " water batch avoids a per-face shader buffer and never casts a water shadow")
-		var water_material := surface.material_override as ShaderMaterial
-		check(is_equal_approx(float(water_material.get_shader_parameter("snow_slope_threshold")), 1.0),
-				id + " liquid does not accumulate roof snow")
-
-
-func vertices(facet: Dictionary) -> PackedVector3Array:
-	var points := PackedVector3Array()
-	for triangle: PackedVector3Array in facet.triangles:
-		points.append_array(triangle)
-	return points
+		var trough := layout.get_node("FarmProps/" + id) as Node3D
+		var mesh := trough.get_node("trough") as MeshInstance3D
+		var expected: Array = specs[id]
+		var bounds := mesh.transform * mesh.get_aabb()
+		check(trough.position.is_equal_approx(expected[0]) and is_equal_approx(bounds.size.x, expected[1]),
+				"trough matches the edited position and span " + id)
+		check(trough.get_node("Footprint") is StaticBody3D and mesh.mesh.has_meta("solid_cells")
+				and trough.get_node("ContactShadow") is MeshInstance3D, "grounded voxel basin " + id)

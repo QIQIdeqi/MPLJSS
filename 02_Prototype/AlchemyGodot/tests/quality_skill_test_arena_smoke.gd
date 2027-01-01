@@ -37,7 +37,7 @@ func _run() -> void:
 	var hud = load("res://scenes/combat_hud.tscn").instantiate()
 	hud.field = stage
 	root.add_child(hud)
-	hud.open_panel("bag")
+	hud.open_panel("resonance")
 	var grid = hud.actions.find_children("*","GridContainer",true,false)[0]
 	check(grid.columns==5 and grid.get_child_count()==10 and grid.get_child(9).text.contains("穿透Ⅰ"),"normal combat bag shows all ten cells in two rows")
 	hud.close_panel()

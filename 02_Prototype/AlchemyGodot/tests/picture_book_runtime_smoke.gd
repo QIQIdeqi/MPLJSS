@@ -3,7 +3,7 @@ extends SceneTree
 const Book = preload("res://scripts/picture_book/book.gd")
 const Page = preload("res://scripts/picture_book/page.gd")
 const Player = preload("res://scripts/picture_book/player.gd")
-const IMAGE_A = preload("res://art/village.png")
+const IMAGE_A = preload("res://art/cobblestone.png")
 const IMAGE_B = preload("res://art/stone.png")
 
 var failures: int = 0

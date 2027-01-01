@@ -19,15 +19,14 @@ func mount(plan: PLAN, world: WORLD, rig: Node3D, grass: GRASS) -> void:
 	for owner in plan.pieces:
 		var id: String = owner.get_meta(&"design")
 		var model := VOX.create(id if id.contains("/") else "greyford/" + id)
-		model.scale *= float(owner.get_meta(&"model_scale"))
-		if owner.has_meta("model_span"):
-			var box:AABB=model.mesh.get_aabb()
-			var span:Vector3=owner.get_meta("model_span")
-			model.scale=span/box.size
-			model.position=-Vector3(box.get_center().x,box.position.y,box.get_center().z)*model.scale
-		# Stagger overlapping corner beams without moving their footprints.
-		model.position.y += float(owner.get_meta("model_y_offset", 0.0))
+		var row: Dictionary = owner.get_meta(&"survey")
+		model.transform = PLAN.fit(row, model.mesh.get_aabb())
 		owner.add_child(model)
+		# The meadow was indexed before lights and riverside dressing.
+		# Feed the actual movement outlines into the same grass mask.
+		if PLAN.blocks(row):
+			for rim: PackedVector2Array in rig.mapping.bind_model(model):
+				grass.exclude(rim, true)
 		if owner.has_meta("crest"):
 			preload("res://scripts/hd2d/village/door_crests.gd").hang(model, owner.get_meta("crest"))
 		if id.begins_with("straw_"):_target_disc(model)

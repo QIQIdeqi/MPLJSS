@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Each batch has one gesture and one durable transaction. All later stages only
 ## read its receipt, including when the player skips or returns to the recipe.
+const INPUT_HINT := preload("res://scripts/hd2d/input_hint.gd")
 const MATERIALS := preload("res://data/materials/material_data.gd")
 const FORGE := preload("res://scripts/alchemy/quality_workshop.gd")
 const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
@@ -121,7 +122,8 @@ func _ready() -> void:
 	%Skip.pressed.connect(_skip)
 	%Return.pressed.connect(_receipt_action)
 	followup.name="BrewOil"
-	followup.text="试试火墙"
+	followup.text = "试试火墙"
+	followup.draw.connect(INPUT_HINT.draw_leading_key.bind(followup, "@interact"))
 	followup.add_theme_font_size_override("font_size",20)
 	followup.add_theme_color_override("font_color",Color("ffe0a8"))
 	followup.add_theme_stylebox_override("normal",preload("res://scripts/hd2d/folio.gd").box(Color("552914"),Color("dcaa5d"),5,2))
@@ -131,7 +133,8 @@ func _ready() -> void:
 	followup.pressed.connect(_brew_oil_next)
 	%Return.get_parent().add_child(followup)
 	keep_brewing.name = "KeepBrewing"
-	keep_brewing.text = "继续炼制　Esc"
+	keep_brewing.text = "继续炼制"
+	keep_brewing.draw.connect(INPUT_HINT.draw_leading_key.bind(keep_brewing, "Esc"))
 	keep_brewing.add_theme_font_size_override("font_size",19)
 	keep_brewing.add_theme_color_override("font_color",PAPER)
 	keep_brewing.position = Vector2(290,696)
@@ -562,7 +565,7 @@ func _receipt_action() -> void:
 		return
 	var saved := profile.set_quality_loadout(plan)
 	if not saved:
-		rack_note = "预选保存失败，成药还在库存。可重试或按 Esc 返回。"
+		rack_note = "预选保存失败，成药仍在库存。可重试或返回。"
 		return
 	profile.just_packed = product
 	packing = true
@@ -972,11 +975,10 @@ func _change_stage(next: String) -> void:
 	if stage != "idle":
 		get_viewport().gui_release_focus()
 	%Skip.visible = stage in ["pour","play","brew","result"]
-	%Skip.tooltip_text = "跳过加成（空格 / Esc）" if stage == "play" else "跳过演出（空格 / Esc）"
+	%Skip.tooltip_text = "放弃加成" if stage == "play" else "跳过演出"
 	%Return.visible = stage == "receipt"
 	followup.visible = stage=="receipt" and receipt.learned and brew_potion == "" and suggested=="sk_mist_flask" and selected_skill==suggested and FORGE.preview(profile,"sk_firewall").get("ready",false)
 	if followup.visible:
-		followup.text="[%s] 试试火墙"%preload("res://scripts/settings/controls.gd").label("interact")
 		followup.create_tween().tween_property(followup,"modulate:a",1.0,0.22).from(0.0)
 	if stage == "receipt":
 		_offer_rack()

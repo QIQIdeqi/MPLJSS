@@ -361,7 +361,7 @@ func _root_spawn(e:Dictionary,hand:Dictionary) -> void:
 		print("MANOR_ROOT ",e.root," wave=",_round+1," charges_used=",kit.root_waves)
 	if not e.has("root"): return
 	if e.root=="trace":
-		hand.freeze_left=kit.ROOT_FROST
+		TRAITS.apply_duration(hand,"freeze",kit.ROOT_FROST,true)
 		hand.root_fx=kit.ROOT_FROST
 	else:
 		hand.hp=hand.max_hp*(1.0-kit.ROOT_BURN)
@@ -551,7 +551,7 @@ func _event_tick(e: Dictionary, dt: float, player: Vector2, hurt: Callable) -> v
 					return
 			"rally":
 				for member in members:
-					member.body.haste = 4.0
+					member.body.haste = HAND.HASTE_SECONDS
 			"hoe", "claw":
 				if inside_hand(e,player):
 					_strike(e,16.0 if e.action == "hoe" else 11.0,e.aim,hurt)
@@ -839,6 +839,8 @@ func snapshot() -> Dictionary:
 			"cooldown":mob.cooldown,"rally":mob.rally_in,"token":mob.attack_token,
 			"root_touched":m.has("root_touched"),"ember":m.get("root_ember",0.0),
 			"freeze":m.get("freeze_left",0.0),"root_fx":m.get("root_fx",0.0)})
+		if m.get("freeze_left",0.0)>0 and m.has("freeze_total"):
+			hands.back().freeze_total = m.freeze_total
 	return {"duel_count":duel_count,"duel":duel.snapshot() if duel else {},"cycle":_cycle,"round":_round,"step":_step,"clock":state.clock,
 		"walk":{"at":arena.body.position,"velocity":arena.body.velocity,"goal":_walk_goal,
 			"speed":_walk_speed,"pause":_pause_left,"stride":_stride,"rng":_walk_rng.state},
@@ -907,6 +909,9 @@ func restore(data: Dictionary) -> void:
 		var member := _spawn(idx,h.at,field.player.position)
 		member.hp = h.hp
 		member.freeze_left=maxf(0.0,float(h.get("freeze",0.0)))
+		if member.freeze_left>0:
+			# Earlier checkpoints only describe the interval remaining on resume.
+			member.freeze_total = maxf(member.freeze_left,float(h.get("freeze_total",0.0)))
 		member.root_fx=maxf(0.0,float(h.get("root_fx",0.0)))
 		if h.get("root_touched",false):
 			member.root_touched=true

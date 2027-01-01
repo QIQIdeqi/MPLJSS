@@ -88,7 +88,8 @@ func _battle(entry: ENTRY, terrain_seed := -1) -> void:
 		if brush.ground:
 			check(CATALOG.ground_weights(brush.texture, 0).a == 0, label + " known surface " + brush.display_name)
 			continue
-		var role: String = CATALOG.BRUSHES.get(brush.texture.resource_path, "")
+		var role: String = brush.model_role
+		check(brush.texture == null, label + " has no object sprite dependency")
 		if not check(CATALOG.FIT.has(role), label + " brush " + brush.display_name):
 			continue
 		var variants: Array = theme.get(role, [CATALOG.model_for(theme, role, 0)])
@@ -107,27 +108,29 @@ func _battle(entry: ENTRY, terrain_seed := -1) -> void:
 	if not check(data.error == "" and not data.props.is_empty(), label + " generated " + data.error):
 		return
 	var before := hash(data)
-	var sources: Array[Sprite2D] = []
 	for item: Dictionary in data.props:
-		var source := Sprite2D.new()
-		source.texture = item.texture
-		source.scale = item.size / source.texture.get_size()
-		source.position = item.position
-		source.offset.y = -source.texture.get_height() * item.foot_fraction
-		sources.append(source)
+		check(not item.has("texture") and item.model_id != "", label + " placement is a model record")
+		var block := LAND.PROPS.solid(item)
+		if item.collision == Vector2.ZERO:
+			check(block == null, label + " decoration stays clear")
+		elif check(block != null, label + " has a fitted solid"):
+			var occupied := LAND.PROPS.FOOT.bounds(block)
+			var lane := Rect2(item.position - item.collision * .5, item.collision).grow(.025)
+			check(lane.encloses(occupied), label + " generated spacing covers rotated solid")
+			block.free()
 	var land := LAND.new()
 	root.add_child(land)
 	land.grass_settings = preset
 	if preset.infinite:
-		land.sync_chunks({key: data}, {key: sources})
+		land.sync_chunks({key: data})
 		var first := _placements(land.generated)
-		land.sync_chunks({}, {})
-		check(land.projected_scenery.mesh_groups.is_empty() and land.projected_scenery.objects.is_empty(),
+		land.sync_chunks({})
+		check(land.projected_scenery.mesh_groups.is_empty() and land.chunk_nodes.is_empty(),
 				label + " unload detaches all projection scopes")
-		land.sync_chunks({key: data}, {key: sources})
+		land.sync_chunks({key: data})
 		check(_placements(land.generated) == first, label + " deterministic placements after reload")
 	else:
-		land.rebuild(data.tiles, sources, PRESET.MAP_BOUNDS, preset.preview_seed)
+		land.rebuild(data.tiles, data.props, PRESET.MAP_BOUNDS, preset.preview_seed)
 		var ground := land.generated.get_node("BattleGround") as MeshInstance3D
 		var mat := ground.material_override as ShaderMaterial
 		check(mat.shader == LAND.FIELD_SHADER and mat.get_shader_parameter("region") == theme.surface,
@@ -145,12 +148,9 @@ func _battle(entry: ENTRY, terrain_seed := -1) -> void:
 				if floor_box.end.y < .014 and floor_box.position.y >= 0.:
 					scatter += 1
 		check(scatter > 0, label + " fallen material below hazard markings")
-	check(land.projected_scenery.objects.is_empty(), label + " all stock brushes resolved")
 	check(not land.projected_scenery.mesh_groups.is_empty(), label + " occlusion groups")
 	check(land.generated.find_children("*", "Sprite3D", true, false).is_empty(), label + " no stranded cards")
 	check(hash(data) == before, label + " layout, positions and collision unchanged")
-	for sprite in sources:
-		sprite.free()
 	land.free()
 	completed += 1
 
@@ -228,10 +228,10 @@ func _extras() -> void:
 	root.add_child(land)
 	var bounds := PRESET.MAP_BOUNDS
 	var custom := preload("res://art/village_v2/block1_sw/tile_stone_bank.png")
-	var sprite := Sprite2D.new()
-	sprite.texture = custom
+	var placement := CATALOG.placement(CATALOG.THEMES[CATALOG.DEFAULT], 681,
+			bounds.get_center(), Vector2(85, 63), "custom", "common/bench")
 	land.practice = true
-	land.rebuild([{"texture":custom, "rect":bounds}], [sprite], bounds, 681)
+	land.rebuild([{"texture":custom, "rect":bounds}], [placement], bounds, 681)
 	var ground := land.generated.get_node("BattleGround") as MeshInstance3D
 	var mat := ground.material_override as ShaderMaterial
 	check(mat.get_shader_parameter("practice") and not mat.get_shader_parameter("arena"), "practice inlay only")
@@ -246,15 +246,15 @@ func _extras() -> void:
 	var route := [{"rect":bounds, "grass":false}]
 	check(not is_finite(LAND._meadow_height(Vector2(1,1), route, bounds, false, false)),
 			"no spreading into non-grass brushes")
-	check(land.terrain_sets.size() == 1 and land.projected_scenery.objects.size() == 1,
-			"unmapped editor props and textures retain authored art")
+	check(land.terrain_sets.size() == 1 and _has_model(land.generated, "common/bench")
+			and land.generated.find_children("*", "Sprite3D", true, false).is_empty(),
+			"custom surfaces and explicit editor model IDs coexist")
 	land.show_objective(Vector3.ZERO)
 	var supply := land.objective_prop
 	land.show_objective(Vector3(3.0, 0.72, 2.0))
 	check(land.objective_prop == supply and supply.position == Vector3(3.0, 0.72, 2.0), "supply follows surface")
 	land.clear_objective()
-	check(land.projected_scenery.mesh_groups.is_empty(), "objective unload")
-	sprite.free()
+	check(land.projected_scenery.mesh_groups.size() == 1, "objective unload preserves the bench")
 	land.free()
 	var host := Node3D.new()
 	root.add_child(host)

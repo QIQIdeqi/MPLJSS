@@ -60,7 +60,7 @@ func _run() -> void:
 				else:
 					var chunk: Dictionary = field.infinite_layout.active_chunks[Vector2i.ZERO]
 					for item: Dictionary in chunk.props:
-						if item.texture.resource_path.ends_with("/prop_a.png"):
+						if item.role in ["hay", "ruin", "hedge", "stele", "lamp"]:
 							at = _near_prop(item.position, chunk.props)
 							break
 				await _shot(label + "-verge", at, WORLD.ViewAngle.LOW, 21.5 if label == "capital_05" else 2.0)
@@ -251,7 +251,22 @@ func _wilds() -> void:
 	preload("wilds_hunt_fixture.gd").visit(field, hunting)
 	if field.boss_gates.has(hunting):
 		var gate: Dictionary = field.boss_gates[hunting]
-		await _shot("wilds-hunt-arch", gate.position + Vector2(0, 82), WORLD.ViewAngle.MID)
+		var approach: Vector2 = gate.position + Vector2(0, 82)
+		field.player.position = approach
+		field._sync_gate_art()
+		if not field._gate_art.has(hunting):
+			failures += 1
+			push_error("Hunt arch did not mount")
+			return
+		var opening = field._gate_art[hunting].get_node("Threshold")
+		# The sweep freezes the simulation for reproducible framing. Use
+		# the production hinge timing, never a replacement screenshot prop.
+		for phase: Array in [[0.0, "closed"], [.53, "partway"], [1.0, "arch"]]:
+			opening.seek(phase[0])
+			await _shot("wilds-hunt-" + phase[1], approach, WORLD.ViewAngle.MID)
+			print("HUNT ARCH time=", phase[0], " opening=", opening.door.fraction,
+					" player_blocked=", opening.blocks_feet(gate.position, 14.0))
+		await _shot("wilds-hunt-side", approach + Vector2(89, 37), WORLD.ViewAngle.LOW)
 		field.player.position = gate.position
 		field._enter_chamber(gate)
 		await _shot("wilds-hunt-court", field.player.position, WORLD.ViewAngle.LOW)

@@ -1,22 +1,20 @@
 extends RefCounted
-## Render-only adapters. Coordinates in metres, Y up, +Z foreground.
+## Placement adapters. Coordinates in metres, Y up, +Z foreground.
 ## Parent the entire placement under its stream scope so unload releases it.
 
+const FOOT := preload("res://scripts/hd2d/model_footprint.gd")
 const VOX := preload("res://scripts/hd2d/voxel.gd")
 const CATALOG := preload("res://scripts/hd2d/regions/catalog.gd")
 const PROJECTION := preload("res://scripts/projected_scenery/world_projection.gd")
 const QUALITY := preload("res://scripts/settings/quality_profile.gd")
 const LAYOUT := preload("res://scripts/level_layout.gd")
 const UNIT := 0.01
+static var _pigments: Dictionary[Color, ShaderMaterial] = {}
 
 
 static func part(parent: Node3D, id: String, at: Vector3, size: Vector3, yaw := 0.0) -> MeshInstance3D:
-	var piece := VOX.create(id, size.y)
-	var extent := piece.get_aabb().size
-	if size.x > 0.0:
-		piece.scale.x = size.x / maxf(0.0001, extent.x)
-	if size.z > 0.0:
-		piece.scale.z = size.z / maxf(0.0001, extent.z)
+	var piece := VOX.create(id)
+	piece.scale = VOX.fit(id, size)
 	piece.rotation.y = yaw
 	piece.position = at
 	parent.add_child(piece)
@@ -24,13 +22,19 @@ static func part(parent: Node3D, id: String, at: Vector3, size: Vector3, yaw := 
 
 
 static func mount(parent: Node3D, projection: PROJECTION, id: String, at: Vector3, height: float,
-		yaw := 0.0, width := 0.0, depth := 0.0) -> Node3D:
+		yaw := 0.0, width := 0.0, depth := 0.0, tint := Color.WHITE) -> Node3D:
 	var anchor := Node3D.new()
 	anchor.name = "Voxel_" + id.get_file()
 	anchor.position = at
 	anchor.rotation.y = yaw
 	parent.add_child(anchor, true)
-	part(anchor, id, Vector3.ZERO, Vector3(width, height, depth))
+	var model := part(anchor, id, Vector3.ZERO, Vector3(width, height, depth))
+	if tint != Color.WHITE:
+		if not _pigments.has(tint):
+			var ink := VOX.material().duplicate() as ShaderMaterial
+			ink.set_shader_parameter("pigment", Color.WHITE.lerp(tint, .34))
+			_pigments[tint] = ink
+		model.material_override = _pigments[tint]
 	if projection:
 		projection.register_mesh_group(anchor, VOX.FADE)
 	return anchor
@@ -81,9 +85,30 @@ static func _batch(parent: Node3D, id: String, transforms: Array) -> void:
 	parent.add_child(group, true)
 
 
+## Reuse the same deterministic model, pivot, yaw and non-uniform scale
+## as mount(). The authored flags still own passability and phase rules.
+static func solid(source: Dictionary) -> StaticBody2D:
+	if source.collision == Vector2.ZERO:
+		return null
+	var id: String = source.model_id
+	var mesh := VOX.mesh(id)
+	var body := StaticBody2D.new()
+	body.name = "Solid_" + id.get_file()
+	body.position = source.position
+	body.set_meta(&"voxel_id", id)
+	var basis := Basis(Vector3.UP, source.yaw).scaled_local(VOX.fit(id, source.model_size))
+	FOOT.mount(body, id, mesh, Transform3D(basis, Vector3.ZERO), 1.0 / UNIT)
+	if body.get_child_count() == 0:
+		body.free()
+		return null
+	body.set_meta(&"fixed_model_bounds", FOOT.local_bounds(body))
+	if source.role == "crates":
+		body.set_meta(&"gate_crossable", true)
+	return body
+
+
 static func field_props(parent: Node3D, projection: PROJECTION, sources: Array, theme: Dictionary,
-		seed_value: int, tiles: Array, ring := Vector2.INF) -> Array:
-	var fallback: Array = []
+		seed_value: int, tiles: Array, ring := Vector2.INF) -> void:
 	var clusters := {}
 	var bounds := Rect2()
 	if not tiles.is_empty():
@@ -91,23 +116,15 @@ static func field_props(parent: Node3D, projection: PROJECTION, sources: Array, 
 		bounds = tiles.front().rect.merge(tiles.back().rect)
 	var light_density: float = QUALITY.current().light_density
 	var density: float = QUALITY.current().ambient_density
-	for source: Sprite2D in sources:
-		if not source.texture:
-			continue
-		var path := source.texture.resource_path
-		if not CATALOG.BRUSHES.has(path):
-			fallback.append(source)
-			continue
-		var role: String = CATALOG.BRUSHES[path]
-		var key := CATALOG.stamp(seed_value, source.position, role)
-		var profile: Dictionary = CATALOG.FIT[role]
-		var id := CATALOG.model_for(theme, role, key)
+	for source: Dictionary in sources:
+		var role: String = source.role
+		var profile: Dictionary = CATALOG.FIT.get(role, CATALOG.CUSTOM)
+		var id: String = source.model_id
+		var key: int = source.key
 		var at := Vector3(source.position.x, 0.0, source.position.y) * UNIT
-		var authored := source.texture.get_size() * source.scale.abs() * UNIT
-		var fit: Vector3 = profile.size
-		var yaw: float = profile.yaw * (float((key >> 9) & 255) / 127.5 - 1.0)
-		if source.flip_h != (source.scale.x < 0.0):
-			yaw = -yaw
+		var authored: Vector2 = source.size * UNIT
+		var size: Vector3 = source.model_size
+		var yaw: float = source.yaw
 		if profile.get("low", false):
 			var ground := LAYOUT.tile_at(source.position, tiles, bounds)
 			var paved := not ground.is_empty() and CATALOG.ground_weights(ground.texture, 0).b > 0.5
@@ -115,12 +132,10 @@ static func field_props(parent: Node3D, projection: PROJECTION, sources: Array, 
 				# Keep the authored site on the stone, below the event overlay.
 				collect(clusters, theme.scatter, at, .009 + .001 * float(key & 3), yaw)
 			else:
-				collect(clusters, id, at, minf(0.26, authored.y * fit.y), yaw)
+				collect(clusters, id, at, minf(0.26, size.y), yaw)
 			continue
-		var size := Vector3(authored.x, authored.y, authored.x) * fit
 		var anchor := mount(parent, projection, id, at, size.y, yaw, size.x, size.z)
 		anchor.set_meta("source_kind", role)
-		anchor.set_meta("brush_path", path)
 		if profile.has("lantern") and QUALITY.keep(key, light_density):
 			light(anchor, size.y * float(profile.lantern))
 		# A quiet strip of verge stays against the original solid foot.
@@ -131,7 +146,6 @@ static func field_props(parent: Node3D, projection: PROJECTION, sources: Array, 
 			collect(clusters, theme.accent, base, 0.13 + 0.026 * float((key >> 2) & 3), yaw)
 	_verge(clusters, tiles, theme, seed_value, density, ring)
 	flush(parent, clusters)
-	return fallback
 
 
 static func _verge(groups: Dictionary, tiles: Array, theme: Dictionary, seed_value: int, density: float, ring: Vector2) -> void:

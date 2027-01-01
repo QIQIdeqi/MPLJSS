@@ -161,7 +161,7 @@ func setup(source) -> void:
 	shortcuts.offset_bottom = -8
 	shortcuts.add_theme_constant_override("separation",0)
 	fold = _key_button("Tab","收起面板",toggle_panel,"Fold")
-	fold.tooltip_text = "Tab 收起或展开，战斗继续。"
+	fold.tooltip_text = "收起或展开时，战斗继续。"
 	_key_button("F5","重试",apply_draft,"RetryBuild")
 	_key_button("Esc","返回主菜单",stage.return_to_menu,"ReturnMenu")
 	shortcuts.draw.connect(func(): _wash(shortcuts,Rect2(Vector2.ZERO,shortcuts.size),44.0,true))
@@ -224,7 +224,7 @@ func _tabs(parent: Control, bar: TabBar) -> void:
 func _key_button(key: String, title: String, action: Callable, id: String) -> Button:
 	var button := _button(shortcuts,title,action,id)
 	var cap := StyleBoxEmpty.new()
-	cap.content_margin_left = 48
+	cap.content_margin_left = F.INPUT.width(button.get_theme_default_font(),key,13)+14
 	cap.content_margin_right = 13
 	for state in ["normal","hover","pressed"]:
 		button.add_theme_stylebox_override(state,cap)
@@ -232,8 +232,7 @@ func _key_button(key: String, title: String, action: Callable, id: String) -> Bu
 	button.add_theme_color_override("font_color",F.PAPER)
 	button.add_theme_color_override("font_hover_color",F.GOLD)
 	button.draw.connect(func():
-		button.draw_style_box(F.box(Color("#f2d194"),Color.TRANSPARENT,3,0),Rect2(5,8,35,20))
-		button.draw_string(button.get_theme_default_font(),Vector2(5,23),key,HORIZONTAL_ALIGNMENT_CENTER,35,13,F.DEEP))
+		F.INPUT.draw(button,Vector2(5,button.size.y*0.5),key,13))
 	return button
 
 
@@ -312,7 +311,7 @@ func _item(menu: OptionButton, text: String, value: String) -> void:
 		elif menu == preset_family or menu == catalyst_kind or menu == filter_menu:
 			image = SKIN.ART.instrument("pot" if value == "wild" else value)
 		elif menu == recipe_menu:
-			image = SKIN.SPELLS.glyph(value)
+			image = SKIN.SPELLS.texture(value)
 		if image:
 			menu.set_item_icon(menu.item_count - 1, image)
 
@@ -869,7 +868,7 @@ func _refresh_picks() -> void:
 		_item(pick,"空位","")
 		var options := [id] + matches if id != "" and id not in matches else matches
 		for candidate in options:
-			pick.add_icon_item(SKIN.SPELLS.badge(SKILLS.potion(candidate)),SKILLS.title(candidate))
+			pick.add_icon_item(SKIN.SPELLS.texture(candidate),SKILLS.title(candidate))
 			pick.set_item_metadata(pick.item_count-1,candidate)
 			pick.get_popup().set_item_tooltip(pick.item_count-1,SKIN.SPELLS.origin(candidate)+"\n"+SKILLS.TUNING[candidate].description)
 		_select(pick,id)

@@ -1,6 +1,6 @@
 # 符文与技能面板
 
-![32 个符文图标](../../../../02_Prototype/AlchemyGodot/art/hd2d/runes/runes.png)
+![已封存的符文图谱](../../../../Legacy/UI/art/hd2d/runes/runes.png)
 ![独立普攻魔法弹](../../../../02_Prototype/AlchemyGodot/art/hd2d/runes/bolt.png)
 
 内置 ImageGen 以[工房器具](../Alchemy/instruments.png)为起点制作了[上页](general.png)和[下页](special.png)，[魔法弹](bolt.png)参考[以太系技能](../Spells/aether.png)与游戏中紫色弹丸的拖尾。原稿、参考图和[生成指令](prompts.json)一并保留。[烘焙工具](../../../../02_Prototype/AlchemyGodot/tools/hd2d/runes/bake_runes.gd)复用工房图标的透明边界、像素网格和每通道 5 位色阶。每格 48 × 48。上页的穿透箭略宽，最后一排单独校准了分隔线。
@@ -27,7 +27,7 @@
 
 ## 复核
 
-从仓库根目录用 Godot 4.7.2 运行。第一条从原稿重建运行图，普通验证可从导入开始。
+从仓库根目录用 Godot 4.8 运行。第一条仅重建普攻魔法弹。战斗符文使用石刻与对应图案，普通验证可从导入开始。
 
 ```powershell
 godot --headless --path 02_Prototype/AlchemyGodot --script res://tools/hd2d/runes/bake_runes.gd -- --migration-test

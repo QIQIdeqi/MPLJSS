@@ -1,5 +1,6 @@
 extends RefCounted
 # One trigger per slot. Delayed effects keep only values, never old-room bodies.
+const TRAITS := preload("res://scripts/family_hit_traits.gd")
 const RULES := preload("res://scripts/run/quality_reactions.gd")
 const U := 64.0
 var pending := []
@@ -84,7 +85,7 @@ func _slow(e: Dictionary, fraction: float) -> void:
 		return
 	var left := float(e.get("slow_left",0.0))
 	e.slow_factor = minf(1.0-fraction,float(e.get("slow_factor",1.0)) if left>0.0 else 1.0)
-	e.slow_left = maxf(left,1.0)
+	TRAITS.apply_duration(e,"slow",1.0)
 
 func _pull(h,e: Dictionary,focus: Vector2) -> void:
 	if _immune(e):

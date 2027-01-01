@@ -1,9 +1,7 @@
 extends RefCounted
-## Volumetric presentation of V2. Mount once on the main thread, after gameplay
-## has read the surveyed floor and colliders. The reference scene stays intact.
-
-const CRESTS := preload("res://scripts/hd2d/village/door_crests.gd")
-const ARCH := preload("res://scripts/hd2d/village/high_gate_carpentry.gd")
+## Live Greyford rendering. Only final model poses enter the gameplay solver.
+const LANDMARKS := preload("res://scripts/hd2d/village/landmarks.gd")
+const FARM := preload("res://scripts/village_v2_farm_edge_sample.gd")
 const VOX := preload("res://scripts/hd2d/voxel.gd")
 const PROJECTION := preload("res://scripts/projected_scenery/world_projection.gd")
 const LAYOUT := preload("res://scripts/village_v2_full_layout.gd")
@@ -12,35 +10,12 @@ const HEARTH := preload("res://scripts/hd2d/village/hearth.gd")
 const VEIL := preload("res://shaders/hd2d/village_veil.gdshader")
 const TERRAIN := preload("res://shaders/hd2d/village_terrain.gdshader")
 const FRINGE := preload("res://shaders/hd2d/village_fringe.gdshader")
-const HOMES := {
-	"RiversideHouse": ["riverside", -22.0],
-	"NorthHut": ["north", 24.0],
-	"EastHouse": ["east", -19.0],
-	"SouthEast1": ["se1", -31.0],
-	"SouthEast2": ["se2", -43.0],
-	"SouthEast3": ["se3", -43.0],
-	"BankHouse": ["bank", 16.0],
-	"SWCornerHouse": ["corner", 0.0],
-}
-const STREET := {
-	"S01": "common/bank", "P01": "common/planter", "P02": "common/flowers",
-	"P03": "common/sunflower", "P04": "common/planter", "P05": "common/bush",
-	"P06": "common/foxglove", "C01": "common/barrel", "C02": "common/bench",
-	"C03": "village/laundry", "C04": "common/barrel", "C05": "common/crates",
-	"T01": "common/pine", "T02": "common/pine_b", "T03": "common/pine_c",
-	"F01": "common/fence", "F02": "common/fence", "F03": "common/fence", "F04": "common/fence",
-}
-const PINES := ["common/pine", "common/pine_b", "common/pine_c"]
-
 var full: LAYOUT
 var projection: PROJECTION
 var structures: Dictionary[int, ShaderMaterial] = {}
 var landmarks: Dictionary[String, Node3D] = {}
 var crop_count := 0
 var garden := preload("res://scripts/hd2d/village/garden.gd").new()
-var lamp_count := 0
-var pine_count := 0
-var unmatched: Array[String] = []
 var batches: Dictionary[String, Dictionary] = {}
 
 
@@ -114,79 +89,52 @@ class MillGroup extends JointGroup:
 		_write_shell(group_fade.coverage)
 
 
-func mount(layout: LAYOUT, rig: Node3D, world: PROJECTION, river_preview: Dictionary) -> void:
+func mount(layout: LAYOUT, rig: Node3D, world: PROJECTION) -> void:
 	full = layout
 	projection = world
-	# Retain the real waterwheel pivot, cellar openings, roof anchors,
-	# collision groups and action targets; remove only their old drawing.
-	var fire: AnimatedSprite3D
-	for feature in full.landmark_facets:
-		if feature is MILL:
-			for painted in feature.find_children("*", "MeshInstance3D", true, false):
-				painted.hide()
-		else:
-			if feature.get_parent().name == &"Smithy":
-				fire = feature.get_node_or_null("ForgeFire")
-			feature.hide()
 	for row: Dictionary in full.layout.buildings:
 		var id: String = row.id
 		if id == "Alchemy":
+			# The interactive room owns its open door, walls and cutaway shell.
 			landmarks[id] = rig.get_node("Cottage/ReferenceExterior")
 			continue
 		var parent := full.get_node(NodePath(id)) as Node3D
-		var card := parent.get_node_or_null("Card") as Sprite3D
-		if card != null:
-			card.hide()
 		var root := _group(parent, "VoxelLandmark")
 		landmarks[id] = root
-		match id:
-			"Granary":
-				CRESTS.hang(_add(root, "village/granary", Vector3.ZERO, 0, -34.0))
-			"Smithy":
-				var shop := _add(root, "village/smithy", Vector3.ZERO, 0, -40.0)
-				CRESTS.hang(shop)
-				if fire:
-					fire.reparent(shop, false)
-					fire.position = Vector3(0.53, 0.228, 0.402)
-					fire.pixel_size = 0.48 / 32.0
-			"Runegate":
-				_mount_gate(root)
-				continue
-			"Well":
-				ARCH.well(root)
-			"Watermill":
-				_mount_mill(root, parent.get_node("WatermillFacets"))
-				HEARTH.dress(rig, root, projection.mesh_groups[-1].group_fade)
-				continue
-			"FishingHut":
-				var landing := parent.get_node("Landing") as StaticBody3D
-				var deck := _add(landing, "village/pier", Vector3.UP * (float(row.landing.size[1]) * 0.5))
-				deck.name = "Wharf"
-				CRESTS.hang(_add(root, "village/fishing", card.position, 0, float(row.landing.yaw)))
-				river_preview[id] = root
-			_:
-				var house: Array = HOMES[id]
-				CRESTS.hang(_add(root, "village/" + house[0], Vector3.ZERO, 0, house[1]))
-				if id == "RiversideHouse":
-					river_preview[id] = root
-		projection.register_mesh_group(root, VOX.FADE)
-		HEARTH.dress(rig, root, projection.mesh_groups[-1].group_fade)
-		if id == "Smithy" and fire:
-			var group := projection.mesh_groups[-1]
+		var model: MeshInstance3D
+		if id == "Watermill":
+			var drive := parent.get_node("WatermillFacets") as MILL
+			_mount_mill(root, drive)
+			rig.mapping.bind_model(drive.support, "MillSupport")
+			rig.mapping.bind_model(drive.rotor, "MillRim", "", drive.wheel.axle)
+			model = drive.plant
+		else:
+			model = LANDMARKS.place(root, row)
+		if id == "Runegate":
+			rig.mapping.bind_model(model, "GatePost")
+			_mount_gate(root)
+			continue
+		if id == "FishingHut":
+			var landing := parent.get_node("Landing") as StaticBody3D
+			var deck := _add(landing, "village/pier", Vector3.UP * (float(row.landing.size[1]) * .5))
+			deck.name = "Wharf"
+		var label := "WellRim" if id == "Well" else "Footprint"
+		rig.mapping.bind_model(model, label, LANDMARKS.model_id(row))
+		if id != "Watermill":
+			projection.register_mesh_group(root, VOX.FADE)
+		var group := projection.mesh_groups[-1]
+		HEARTH.dress(rig, root, group.group_fade)
+		if id == "Smithy":
+			var fire := model.get_node("ForgeFire") as AnimatedSprite3D
 			group.group_fade.register_piece(fire, _set_fire_coverage.bind(fire))
 
-	_mount_yards()
-	for card: Sprite3D in full.find_children("*", "Sprite3D", true, false):
-		if card.is_visible_in_tree() and card.texture != null and card.name != &"ContactShadow":
-			_replace_card(card, rig)
+	_mount_yards(rig)
+	_mount_crops()
 	_mount_banks()
 	_mount_bridges()
-	_mount_porch()
 
 
 func _mount_gate(root: Node3D) -> void:
-	_add(root, "village/gate")
-	ARCH.gate(root)
 	var arch := JointGroup.new()
 	arch.setup(root, VOX.FADE)
 	var mist := _group(root, "Passage")
@@ -207,23 +155,11 @@ func _mount_gate(root: Node3D) -> void:
 
 
 func _mount_mill(root: Node3D, mill: MILL) -> void:
-	var wheel := mill.wheel
-	var frame := wheel.transform.basis
-	var bearing := mill.wheel_bearing_center
-	var plant := _add(root, "village/mill")
-	plant.transform = Transform3D(frame, Vector3(bearing.x, 0, bearing.z) - frame.x * 0.25)
-	var crest := CRESTS.hang(plant)
-	var support := _add(root, "village/mill_mount")
-	support.transform = Transform3D(frame.scaled_local(Vector3(1, 1, wheel.support_z / 0.40)), bearing)
-	var unit := _group(wheel.rotor, "WheelCarpentry")
-	unit.scale = Vector3.ONE / mill.pixel_size
-	var rotor := _add(unit, "village/rotor")
-	rotor.scale = Vector3(wheel.rim_radius / 0.4272, wheel.rim_radius / 0.4272,
-		(wheel.outer_rim_z - wheel.inner_rim_z) / 0.267)
+	mill.mount(root)
 	var group := MillGroup.new()
 	group.setup(root, VOX.FADE)
-	group.include_part(unit, VOX.FADE)
-	group.bind_shell(plant, crest, unit, wheel)
+	group.include_part(mill.unit, VOX.FADE)
+	group.bind_shell(mill.plant, mill.crest, mill.unit, mill.wheel)
 	projection.mesh_groups.append(group)
 
 
@@ -231,113 +167,19 @@ static func _set_fire_coverage(amount: float, flame: AnimatedSprite3D) -> void:
 	flame.modulate.a = amount
 
 
-func _mount_yards() -> void:
-	for path in ["Granary/Crates3D", "Granary/Barrel3D", "Smithy/Barrel3D", "EastHouse/Bench3D"]:
-		var yard := full.get_node(NodePath(path)) as Node3D
-		var collider := yard.get_node("YardPropBody").get_child(0) as CollisionShape3D
-		var dimensions := (collider.shape as BoxShape3D).size
-		var asset := String(yard.name).trim_suffix("3D").to_lower()
-		_add(yard, "common/" + asset, Vector3.ZERO, dimensions.y)
+func _mount_yards(rig: Node3D) -> void:
+	for yard: Node3D in full.yards:
+		var part := _add(yard, yard.get_meta("model"), Vector3.ZERO, yard.get_meta("height"))
+		rig.mapping.bind_model(part, "YardPropBody")
 
 
-func _replace_card(card: Sprite3D, rig: Node3D) -> void:
-	var owner := card.get_parent() as Node3D
-	var group_name := String(owner.name)
-	var role := String(card.get_meta(&"village_art_role", card.get_meta(&"village_source", card.name)))
-	var at := card.position
-	var scale_y := float(card.texture.get_height()) - float(card.texture.get_meta("foot_padding_px", 0.0))
-	var height := scale_y * card.pixel_size * card.scale.y
-	var yaw := 0.0
-	var model := ""
-	var turn := sin(at.x * 15.61 + at.z * 10.73 + owner.position.x * 4.78)
-	match role:
-		"ForestRidge", "MountainRidge":
-			# The shared horizon is behind the full-depth conifers.
-			card.hide()
-			return
-		"S02":
-			model = "village/cobbles"
-			at.y += 0.014
-			height = 0.0
-		"Pine":
-			model = PINES[pine_count % PINES.size()]
-			pine_count += 1
-			yaw = 75.0 * turn
-			# The trunk beside the east gable is fixed by the survey. Turn the
-			# shorter boughs of the slim fir toward the cutaway's drying rack.
-			var room := rig.cottage_art.voxel_room as MeshInstance3D
-			var relative := room.to_local(card.global_position)
-			relative.y = 0.0
-			if room.get_aabb().grow(0.43).has_point(relative):
-				model = "common/pine"
-				yaw = 22.0
-				height = minf(2.18, height)
-		"RearPine":
-			model = "common/fir_far"
-			yaw = 64.0 * turn
-		"Canopy":
-			model = "common/oak_b" if card.flip_h else "common/oak"
-			yaw = 31.0 * turn
-		"RoadLamp":
-			model = "common/lantern"
-			if lamp_count % 2 == 0:
-				rig.add_lamp_at_world(card.global_position + Vector3.UP * 0.63, 2.35)
-			lamp_count += 1
-		"HerbBorder", "BankHedge", "MillHedge", "WoodlandShrub", "FenceHerbs", "BorderPlant":
-			model = "common/bush"
-			yaw = 49.0 * turn
-		"Wildflowers":
-			var painted := card.material_override as ShaderMaterial
-			var species := int(painted.get_shader_parameter("species")) if painted else 0
-			model = "common/foxglove" if species == 2 else "common/flowers"
-			yaw = 32.0 * turn
-		"RipeTomatoes":
-			model = "village/staked_tomato"
-		"DryingHerbs":
-			model = "village/herb_rack"
-			height = 0.72
-		"Card":
-			if group_name.begins_with("Crop_"):
-				model = "village/" + group_name.substr(8)
-				height = 0.0
-				yaw = 53.0 * turn
+func _mount_crops() -> void:
+	var inverse := full.global_transform.affine_inverse()
+	for child in full.get_children():
+		if child is FARM:
+			for crop: Node3D in child.crop_roots:
+				_batch(crop.get_meta(&"crop_model"), inverse * crop.global_transform)
 				crop_count += 1
-			elif group_name.begins_with("YoungFir"):
-				model = "common/pine_c"
-			elif group_name.begins_with("FieldFlowers"):
-				model = "common/flowers"
-				height = 0.58
-			elif group_name == "Scarecrow":
-				model = "village/scarecrow"
-				height = 0.0
-				yaw = -23.0
-		_:
-			if STREET.has(role):
-				model = STREET[role]
-				if role.begins_with("F"):
-					height = 0.33
-			elif role.begins_with("BankStones") or role == "WheelBankStones":
-				model = "common/rock"
-				yaw = 97.0 * turn
-	if model.is_empty():
-		unmatched.append(str(card.get_path()))
-		push_warning("Unmapped village card " + str(card.get_path()))
-		return
-	card.hide()
-	var can_block := (height * owner.scale.y >= 0.56 or model == "village/scarecrow") and role != "RearPine"
-	if not can_block and (model in ["common/flowers", "common/foxglove", "common/rock", "common/bush", "common/fir_far"]
-			or group_name.begins_with("Crop_") or role == "RipeTomatoes"):
-		var world_transform := full.global_transform.affine_inverse() * owner.global_transform
-		_batch(model, world_transform * Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), at), height)
-		return
-	var mount_point := _group(owner, "VoxelProp", at) if can_block else owner
-	var part := _add(mount_point, model, Vector3.ZERO if can_block else at, height, yaw)
-	if role.begins_with("F") and STREET.has(role):
-		part.scale.x = 0.70 / maxf(0.001, part.get_aabb().size.x)
-	if can_block:
-		projection.register_mesh_group(mount_point, VOX.FADE)
-	elif height > 0.0 and height < 0.26:
-		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _mount_bridges() -> void:
@@ -385,12 +227,6 @@ func _is_opening(point: Vector3) -> bool:
 			return true
 	var wharf := full.get_node("FishingHut/Landing") as Node3D
 	return wharf.global_position.distance_to(full.to_global(point)) < 1.2
-
-
-func _mount_porch() -> void:
-	# Masonry and plants at the landmark and the patrol portal are placed in
-	# the same survey as their two independent walkable approaches.
-	pass
 
 
 func finish_dressing(_meadow: RefCounted) -> void:

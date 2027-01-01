@@ -1,46 +1,33 @@
-extends Panel
-## Inline compass slots in the existing gathering plate. Route owners may prepend,
-## replace or drop whole lines before layout. Resolve only the slots that survived.
-const COMPASS := preload("res://ui/story_ui/quest_compass.gd")
+extends "res://ui/story_ui/quest_hud.gd"
+## Route owners can prepend or replace steps. Resolve the surviving bearings in
+## display order. Only the journal consumes the flattened, accessible text.
+const CARD := preload("res://ui/story_ui/quest_hud.gd")
 const GUIDE := preload("res://ui/story_ui/combat_target_guide.gd")
-# The campaign and village share a 100 px metre. Use the lightweight mapping
-# rather than loading the full battle renderer for journal/hint formatting.
 const PIXELS_PER_METER := preload("res://scripts/village_v2_gameplay_runtime.gd").PIXELS_PER_METER
-const FOLIO := preload("res://scripts/hd2d/folio.gd")
-const INSET := 9.0
-const TYPE_SIZE := 16
 var text := ""
-var _copy: Label
+var marked_text := ""
+var enabled := false
 var _offsets: Array[Vector2] = []
-var _controls: Array[COMPASS] = []
 var _targets: Array[Vector2] = []
+var _cards: Array[Control] = []
 var _field: Node2D
+var _yielded := false
+
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_copy = Label.new()
-	_copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_copy.position = Vector2(INSET,INSET)
-	_copy.add_theme_font_size_override("font_size", TYPE_SIZE)
-	_copy.add_theme_color_override("font_color", FOLIO.HONEY)
-	add_child(_copy)
-	var plate := FOLIO.box(Color(FOLIO.INK,0.93), FOLIO.GOLD,5,0)
-	plate.border_width_left = 3
-	add_theme_stylebox_override("panel",plate)
-	_add_compass()
-	process_priority = 20 # After the battle camera.
+	super._ready()
+	content_origin = Vector2(32,117)
+	_cards.append(self)
+	install_compass()
+	visible = enabled
+	process_priority = 20
 	set_process(false)
 
-func _add_compass() -> void:
-	var item := COMPASS.new()
-	if not _controls.is_empty():
-		item.name = "TaskCompass%d" % (_controls.size()+1)
-	add_child(item)
-	_controls.append(item)
 
 func begin() -> void:
 	_offsets.clear()
 	text = ""
+
 
 func bearing(offset: Vector2) -> String:
 	if not offset.is_finite() or offset.is_zero_approx():
@@ -50,50 +37,113 @@ func bearing(offset: Vector2) -> String:
 	_offsets.append(offset)
 	return "{compass%d}" % (_offsets.size()-1)
 
+
 func finish(field: Node2D) -> void:
 	_field = field
 	_targets.clear()
-	var body := text if visible else ""
-	var font := _copy.get_theme_font("font")
-	var space := maxf(1.0, font.get_string_size(" ", HORIZONTAL_ALIGNMENT_LEFT,-1,TYPE_SIZE).x)
-	var stride := _copy.get_line_height() + _copy.get_theme_constant("line_spacing")
-	var pattern := "{compass"
-	var start := body.find(pattern)
-	while start >= 0:
-		var end := body.find("}",start)
-		var index := int(body.substr(start + pattern.length(), end-start-pattern.length()))
-		var offset := _offsets[index]
-		var token := body.substr(start,end-start+1)
-		var row := body.left(start)
-		var x := font.get_string_size(row.substr(row.rfind("\n")+1), HORIZONTAL_ALIGNMENT_LEFT,-1,TYPE_SIZE).x
-		var y := row.count("\n") * stride + _copy.get_line_height() * 0.5
-		var i := _targets.size()
-		if i == _controls.size():
-			_add_compass()
-		_targets.append(field.player.position + offset)
-		var item := _controls[i]
-		item.position = Vector2(INSET+x, INSET+y-COMPASS.HEIGHT*0.5).round()
-		_project(i)
-		# Keep readable meter values in the journal and reserve only the exact
-		# visual width of the control in the native multiline label.
-		text = text.replace(token, COMPASS.format_distance(offset.length() / PIXELS_PER_METER))
-		body = body.replace(token, " ".repeat(ceili(item.size.x/space)))
-		start = body.find(pattern)
-	for i in range(_targets.size(),_controls.size()):
-		_controls[i].dismiss()
-	set_process(not _targets.is_empty())
-	if _copy.text != body:
-		_copy.text = body
-		_copy.reset_size()
-		size = _copy.size + Vector2.ONE * (2.0*INSET)
+	var body := text if enabled else ""
+	var paragraphs := PackedStringArray([""])
+	for row in body.split("\n",false):
+		var begin := row.find("{compass")
+		if begin >= 0:
+			var end := row.find("}",begin)
+			var token := row.substr(begin,end-begin+1)
+			var offset := _offsets[int(token.substr(8))]
+			text = text.replace(token,COMPASS.format_distance(offset.length()/PIXELS_PER_METER))
+			row = row.replace(token,"")
+			if not _targets.is_empty():
+				paragraphs.append("")
+			_targets.append(field.player.position+offset)
+		paragraphs[-1] += row+"\n"
+	marked_text = text
+	text = INPUT_LINE.plain(marked_text)
+	var event = field.get("world_events")
+	_yielded = enabled and event != null and event.state in [event.State.ACTIVE,event.State.RESULT]
+	visible = enabled and not _yielded
+	set_process(visible and not _targets.is_empty())
+	if not visible:
+		# Do not animate a stale objective back in after the event owned this slot.
+		for card in _cards:
+			if not card._state.is_empty():
+				card.present("","")
+				card._stop_exit()
+				card.hide()
+			card._compass.dismiss()
+		return
+	var y := content_origin.y
+	for i in paragraphs.size():
+		if i == _cards.size():
+			var extra := CARD.new()
+			extra.name = "AdditionalTask%d" % (i+1)
+			add_child(extra)
+			extra.install_compass()
+			_cards.append(extra)
+		var card = _cards[i]
+		if i > 0:
+			card.content_origin = Vector2(content_origin.x,y)
+			card.show()
+		var lines := _lines(paragraphs[i])
+		var heading := lines[0] if not lines.is_empty() else ("目标" if i < _targets.size() else "")
+		var body_copy := "\n".join(lines.slice(1))
+		card.present(heading,body_copy,"route:"+heading.get_slice("　",0),true)
+		_project(card,i)
+		y += card._foreground.scrim.size.y + 2
+	for i in range(paragraphs.size(),_cards.size()):
+		_cards[i].hide()
 
-func _project(i: int) -> void:
+
+func occupied_rect() -> Rect2:
+	var bounds := Rect2()
+	for card in _cards:
+		if card.is_visible_in_tree() and not card._state.is_empty():
+			# The soft, fully transparent tail of the scrim is not a label.
+			var ink: Rect2 = card._foreground.icon.get_global_rect()
+			if card._compass.visible:
+				ink = ink.merge(card._compass.get_global_rect())
+			for label: Label in [card._foreground.title,card._foreground.description]:
+				if not label.visible:
+					continue
+				var block := label.get_global_rect()
+				if label.get_line_count() == 1:
+					block.size.x = minf(block.size.x,_line_width(label))
+				ink = ink.merge(block)
+			bounds = ink if not bounds.has_area() else bounds.merge(ink)
+	return bounds
+
+
+func _line_width(label: Label) -> float:
+	return label.get_theme_font("font").get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,label.get_theme_font_size("font_size")).x
+
+
+func _lines(copy: String) -> PackedStringArray:
+	var lines := PackedStringArray()
+	for part in copy.replace(" · ","\n").split("\n",false):
+		var line := part.strip_edges()
+		if line.is_empty():
+			continue
+		if not lines.has(line):
+			lines.append(line)
+	return lines
+
+
+func _project(card: Control, index: int) -> void:
+	if index >= _targets.size():
+		card.present_direction(Vector2.ZERO,0.0)
+		return
 	var here: Vector2 = _field.player.position
-	var target := _targets[i]
-	var bearing := GUIDE._bearing(_field, here, target, GUIDE.project(_field,here), GUIDE.in_front(_field,target))
-	_controls[i].present(bearing, here.distance_to(target) / PIXELS_PER_METER)
+	var target := _targets[index]
+	var direction := GUIDE._bearing(_field,here,target,GUIDE.project(_field,here),GUIDE.in_front(_field,target))
+	card.present_direction(direction,here.distance_to(target)/PIXELS_PER_METER)
+
+
+func guide_event(tracker: Control) -> void:
+	if _yielded:
+		_project(tracker,0)
+	else:
+		tracker.present_direction(Vector2.ZERO,0.0)
+
 
 func _process(_delta: float) -> void:
 	if is_visible_in_tree():
 		for i in _targets.size():
-			_project(i)
+			_project(_cards[i],i)

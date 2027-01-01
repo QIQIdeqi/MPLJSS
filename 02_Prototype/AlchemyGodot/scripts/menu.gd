@@ -857,7 +857,7 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 		return false
 	var next = packed.instantiate()
 	if not next is FIELD or next.combat or next.level_id != &"village_greyford" \
-			or not next.has_node("Actors/Lilita/Feet") or not next.has_node("WalkBoundaries/RoadAndRiverbank"):
+			or not VILLAGE_GATE.has_layout(next):
 		_village_prefetch_packed = null
 		_village_prefetch_path = ""
 		if next != null:

@@ -121,7 +121,7 @@ func _read_only() -> void:
 	inspect.refresh(stage,battle,.35)
 	inspect._point(0,0)
 	check(inspect.tip.visible and not inspect._is_hot(0,0) and inspect.get_node("RuneHit0_0").focus_mode==Control.FOCUS_NONE,"unconnected practice rack inspects without click affordance")
-	check(inspect._partner_icon(STOCK[1],CATALOG.title(STOCK[0]))==RACK.SPELLS.glyph(STOCK[0]),"a named skill partner resolves to the live skill glyph")
+	check(inspect._partner_icon(STOCK[1],CATALOG.title(STOCK[0]))==RACK.SPELLS.texture(STOCK[0]),"a named skill partner resolves to the live skill glyph")
 	var pure := BATTLE.new()
 	pure.setup(stage,["sk_fireball","sk_blast_flask","sk_fire_hammer","sk_firewall","sk_furnace_lens"])
 	inspect.refresh(stage,pure,.35)

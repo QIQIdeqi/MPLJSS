@@ -12,7 +12,8 @@ const COTTAGE := preload("res://scripts/cottage_interior.gd")
 const WALK_HULL := [Vector2(-17.9,-11.9),Vector2(17.9,-11.9),Vector2(17.9,11.9),Vector2(-17.9,11.9)]
 
 var layout: Dictionary
-var _house_shapes: Dictionary[String, CollisionPolygon2D] = {}
+const FOOT := preload("res://scripts/hd2d/model_footprint.gd")
+var _model_body: StaticBody2D
 var anchors: Dictionary[String, Vector3] = {}
 var floor_triangles: Array[Dictionary] = []
 var floor_cells: Dictionary = {}
@@ -141,15 +142,48 @@ func setup_targets(field) -> void:
 func fog_gate_return_spawn() -> Vector2:
 	return to_pixel(story_point("return"))
 
+## Surveyed in metres. The story map uses the same river cutout, deck and
+## two rail faces as gameplay so placing an actor cannot put it on a beam.
+static func bridge_survey(bridge: Dictionary) -> Dictionary:
+	var a := xz(vec(bridge.a))
+	var b := xz(vec(bridge.b))
+	var axis := (b - a).normalized()
+	var side := axis.orthogonal() * float(bridge.width) * .5
+	var inner := axis.orthogonal() * float(bridge.get("clear_width", bridge.width - .06)) * .5
+	var rails: Array[PackedVector2Array] = []
+	for sign_side: float in [-1.0, 1.0]:
+		var inside := inner * sign_side
+		var outside := side * sign_side
+		rails.append(PackedVector2Array([a + inside, b + inside, b + outside, a + outside]))
+	return {"opening": PackedVector2Array([a - axis - side, b + axis - side, b + axis + side, a - axis + side]),
+			"deck": PackedVector2Array([a - inner, b - inner, b + inner, a + inner]), "rails": rails}
+
+
+static func wall_outline(a: Vector2, b: Vector2, width: float) -> PackedVector2Array:
+	var side := (b - a).normalized().orthogonal() * width * .5
+	return PackedVector2Array([a - side, b - side, b + side, a + side])
+
+
+static func wall_survey(plan: Dictionary) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for group: String in ["walls", "masonry"]:
+		for edge: Dictionary in plan.get(group, []):
+			if group == "masonry" and not edge.has("stair") and edge.id not in ["HerbApproach", "HerbApproachRight"]:
+				continue
+			var points: Array = edge.points
+			var width := .18 if group == "walls" else .184
+			for i in range(1, points.size()):
+				var outline := wall_outline(xz(vec(points[i - 1])), xz(vec(points[i])), width)
+				result.append({"id": edge.id, "outline": outline})
+	return result
+
+
 func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
-	_house_shapes.clear()
 	register_floor(full)
-	for old in boundaries.get_children():
-		if old is CollisionPolygon2D:
-			old.disabled = true
 	var body := StaticBody2D.new()
 	body.name = "V2Collision"
 	boundaries.add_child(body)
+	_model_body = body
 	var fishing_deck := full.get_node("FishingHut/Landing")
 	var shore_step := full.get_node("FishingHut/ShoreStep")
 	var water_openings: Array[PackedVector2Array] = []
@@ -180,23 +214,7 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 		for corner: Vector2 in [Vector2(-1,-1), Vector2(1,-1), Vector2(1,1), Vector2(-1,1)]:
 			points.append(to_pixel(collider.to_global(Vector3(corner.x * size.x * 0.5, 0, corner.y * size.z * 0.5))))
 		var shape_name := str(collider.get_parent().name)
-		var footprint := polygon(body, shape_name, points)
-		if shape_name == "Footprint":
-			var landmark := str(full.get_path_to(collider).get_name(0))
-			if landmark in HOUSE_BASES:
-				_house_shapes[landmark] = footprint
-	# The painted pines have a broad canopy but a slender trunk at the feet.
-	# Keep the adjacent paths walkable when a crown overlaps them.
-	for child in full.get_children():
-		var pine := child.get_node_or_null("Pine") as Sprite3D
-		if pine != null:
-			var trunk := CollisionShape2D.new()
-			trunk.name = "PineTrunk"
-			var circle := CircleShape2D.new()
-			circle.radius = pine.texture.get_height() * pine.pixel_size * PIXELS_PER_METER * 0.06
-			trunk.shape = circle
-			trunk.position = to_pixel(pine.global_position)
-			body.add_child(trunk, true)
+		polygon(body, shape_name, points)
 	# The footbridge corridors cross the water; the fishing deck ends within it.
 	var river := PackedVector2Array()
 	for p: Array in layout.paths.north_bank:
@@ -205,19 +223,10 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 		river.append(xz(vec(layout.paths.south_bank[i])))
 	var water: Array[PackedVector2Array] = [river]
 	for bridge: Dictionary in layout.bridges:
-		var a := xz(vec(bridge.a))
-		var b := xz(vec(bridge.b))
-		var axis := (b - a).normalized()
-		var side := axis.orthogonal() * float(bridge.width) * 0.5
-		water_openings.append(PackedVector2Array([a - axis - side, b + axis - side, b + axis + side, a - axis + side]))
-		# The survey width includes the posts. Keep the river opening full
-		# width, but collide at the inside faces of the visible beams.
-		var inner := axis.orthogonal() * float(bridge.get("clear_width", bridge.width - 0.06)) * 0.5
-		for sign_side: float in [-1.0, 1.0]:
-			var inside := inner * sign_side
-			var outside := side * sign_side
-			var rail := map_outline(PackedVector2Array([a + inside, b + inside, b + outside, a + outside]))
-			polygon(body, "V2%sRails" % bridge.id, rail)
+		var survey := bridge_survey(bridge)
+		water_openings.append(survey.opening)
+		for rail: PackedVector2Array in survey.rails:
+			polygon(body, "V2%sRails" % bridge.id, map_outline(rail))
 	for opening in water_openings:
 		var remainder: Array[PackedVector2Array] = []
 		for piece in water:
@@ -227,26 +236,8 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 		if Geometry2D.is_polygon_clockwise(piece):
 			piece.reverse()
 		polygon(body, "River", map_outline(piece))
-	for item: Dictionary in layout.walls:
-		var rim: Array = item.points
-		for i in range(1,rim.size()):
-			wall(body,item.id,xz(vec(rim[i-1])),xz(vec(rim[i])),.18)
-	for edge: Dictionary in layout.get("masonry", []):
-		if edge.has("stair") or edge.id in ["HerbApproach", "HerbApproachRight"]:
-			var points: Array = edge.points
-			for i in range(1, points.size()):
-				wall(body, edge.id, xz(vec(points[i-1])), xz(vec(points[i])), .184)
-	var gate := full.get_node("Runegate") as Node3D
-	for side: float in [-1.0, 1.0]:
-		polygon(body, "GatePost", _box_outline(gate, Rect2(side * .76 - .175, -.22, .35, .44)))
-
-
-	var well := xz(anchors["Well"])
-	var rim := PackedVector2Array()
-	for i in 12:
-		rim.append(well + Vector2.from_angle(TAU * i / 12.0) * Vector2(0.31, 0.25))
-	polygon(body, "WellRim", map_outline(rim))
-	full.get_node("Well").set_meta(&"grass_exclusion_xz", rim)
+	for edge: Dictionary in wall_survey(layout):
+		polygon(body, edge.id, map_outline(edge.outline))
 	# Preserve the actual cutaway room walls and open doorway. This room remains
 	# in its native player-pixel frame; the exterior survey is registered to it.
 	var shell := PackedVector2Array([Vector2(COTTAGE.DOOR_LEFT,COTTAGE.EXIT_Y),
@@ -259,13 +250,10 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 	var cottage_wall := CollisionShape2D.new();cottage_wall.name="CottageWalls"
 	var wall_segments:=ConcavePolygonShape2D.new();wall_segments.segments=segments
 	cottage_wall.shape=wall_segments;body.add_child(cottage_wall)
-
-
-	# Village activities occupy the core of the painted banks; the far terrain
-	# remains scenery. Close the perimeter where both banks still have geometry.
 	var limits := PackedVector2Array(WALK_HULL)
 	for i in limits.size():
-		wall(body, "VillageEdge", limits[i], limits[(i + 1) % limits.size()], 0.08)
+		var outline := wall_outline(limits[i], limits[(i + 1) % limits.size()], .08)
+		polygon(body, "VillageEdge", map_outline(outline))
 
 func is_in_walk_area(at: Vector2) -> bool:
 	return Geometry2D.is_point_in_polygon(xz(world_at(at)), PackedVector2Array(WALK_HULL))
@@ -276,42 +264,34 @@ func map_outline(world: PackedVector2Array) -> PackedVector2Array:
 		result.append(to_pixel(Vector3(p.x, 0, p.y)))
 	return result
 
-# Local XZ wall courses measured above the steps, excluding eaves and signs.
-# The apothecary uses its own open doorway. The well and gate are not boxes.
-const HOUSE_BASES := {
-	"Granary": Rect2(-1.37, -1.04, 3.10, 2.16),
-	"Smithy": Rect2(-1.16, -1.26, 2.35, 1.97),
-	"Watermill": Rect2(-.65, -.78, 1.30, .89),
-	"FishingHut": Rect2(-.58, -.72, 1.16, .87),
-	"NorthHut": Rect2(-.54, -.67, 1.08, .93),
-	"RiversideHouse": Rect2(-.63, -.76, 1.45, 1.02),
-	"EastHouse": Rect2(-.67, -.86, 1.34, 1.21),
-	"SouthEast1": Rect2(-.50, -.65, 1.0, .77),
-	"SouthEast2": Rect2(-.45, -.63, .90, .75),
-	"SouthEast3": Rect2(-.38, -.51, .76, .62),
-	"BankHouse": Rect2(-.54, -.74, 1.28, .87),
-	"SWCornerHouse": Rect2(-.85, -.92, 1.70, 1.19),
-}
+## Called exactly once at model placement, after the parent, yaw, span and
+## mesh-local origin are final. The GPU geometry and the 2D solver share the
+## same silhouette at foot level. Decoration never enters the physics world.
+func bind_model(model: MeshInstance3D, label := "Footprint", design := "",
+		fixed_parent: Node3D = null) -> Array[PackedVector2Array]:
+	var outlines: Array[PackedVector2Array] = []
+	if not is_instance_valid(_model_body):
+		return outlines
+	if design.is_empty():
+		design = str(model.get_meta("voxel_id"))
+	# Rotating parts may pass their stationary axle, even if a prebuilt rig
+	# has already animated the mesh by the time this flat outline is bound.
+	var pose := fixed_parent.global_transform * model.transform if fixed_parent else model.global_transform
+	var plane := FOOT.planar(pose, PIXELS_PER_METER)
+	plane.origin = to_pixel(pose.origin)
+	var world := FOOT.planar(pose, 1.0)
+	var round_base := design in FOOT.STEM_DIAMETER or design in FOOT.ROUND
+	var solids: Array[CollisionShape2D] = []
+	for part: Rect2 in FOOT.profile(design, model.mesh):
+		var shape := FOOT.add_part(_model_body, part, plane, round_base, label)
+		shape.set_meta(&"design", design)
+		solids.append(shape)
+		outlines.append(FOOT.outline(part, world, round_base))
+	if not solids.is_empty():
+		model.set_meta(&"movement_shapes", solids)
+		model.set_meta(&"grass_exclusions", outlines)
+	return outlines
 
-func _box_outline(model: Node3D, base: Rect2) -> PackedVector2Array:
-	var result := PackedVector2Array()
-	for p: Vector2 in [base.position, Vector2(base.end.x, base.position.y), base.end, Vector2(base.position.x, base.end.y)]:
-		result.append(to_pixel(model.to_global(Vector3(p.x, 0, p.y))))
-	return result
-
-func fit_house_bases(landmarks: Dictionary) -> void:
-	# Replace the old sprite rectangles once the actual yaw and scale exist.
-	for id in _house_shapes:
-		var root: Node3D = landmarks[id]
-		for model in root.get_children():
-			if model is MeshInstance3D and model.has_meta("voxel_id"):
-				_house_shapes[id].polygon = _box_outline(model, HOUSE_BASES[id])
-				break
-	_house_shapes.clear()
-
-func wall(body: StaticBody2D, label: String, a: Vector2, b: Vector2, width: float) -> void:
-	var side := (b - a).normalized().orthogonal() * width * 0.5
-	polygon(body, label, map_outline(PackedVector2Array([a-side, b-side, b+side, a+side])))
 
 func polygon(body: StaticBody2D, label: String, outline: PackedVector2Array) -> CollisionPolygon2D:
 	var shape := CollisionPolygon2D.new()

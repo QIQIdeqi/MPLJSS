@@ -36,6 +36,7 @@ static func install(field: Node, _sky: Node3D) -> void:
 
 
 func _ready() -> void:
+	KEYS.watch(self)
 	_shade.fill = GradientTexture2D.FILL_RADIAL
 	_shade.fill_to = Vector2(1, 0)
 	var gradient := Gradient.new()
@@ -65,5 +66,9 @@ func _draw() -> void:
 		F.diamond(self, Vector2(x, 66), 2.5, F.BRASS)
 
 
+func _refresh_bindings() -> void:
+	_field.hint.queue_redraw()
+
+
 func _draw_keys(hint: Label) -> void:
-	F.keys(hint, [KEYS.movement() + "|移动", KEYS.label("dodge") + "|闪避", KEYS.label("alchemy") + "|工房", "Esc|菜单"])
+	F.keys(hint, ["@movement|移动", "@dodge|闪避", "@alchemy|工房", "Esc|菜单"])

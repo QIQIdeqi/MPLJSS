@@ -66,7 +66,7 @@ func run() -> void:
 	check(bag.instances.size()==15,"runes retained")
 	hud.open_panel("pause")
 	await screen("pause")
-	check(paused and hud.actions.get_node("CriticalStats").visible,"pause keeps stats")
+	check(paused and hud._folio.is_visible_in_tree() and hud._folio.critical.x >= 0,"pause keeps stats")
 	hud._ask_leave()
 	await screen("leave")
 	hud._leave_confirm.hide()

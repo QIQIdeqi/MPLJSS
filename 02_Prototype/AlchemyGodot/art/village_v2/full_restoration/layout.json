@@ -482,7 +482,7 @@
   "buildings": [
     {
       "id": "Alchemy",
-      "asset": "full_restoration/alchemy_clean.png",
+      "model": "village/apothecary",
       "position": [
         -10.5617,
         0.71,
@@ -492,7 +492,7 @@
     },
     {
       "id": "Granary",
-      "asset": "barn",
+      "model": "village/granary",
       "position": [
         0.3336,
         0,
@@ -502,7 +502,7 @@
     },
     {
       "id": "Smithy",
-      "asset": "smith",
+      "model": "village/smithy",
       "position": [
         8.6236,
         0,
@@ -512,7 +512,7 @@
     },
     {
       "id": "Runegate",
-      "asset": "full_restoration/gate.png",
+      "model": "village/gate",
       "position": [
         5.6379,
         0,
@@ -522,7 +522,7 @@
     },
     {
       "id": "Well",
-      "asset": "full_restoration/well_clean.png",
+      "model": "carpentry/well",
       "position": [
         2.3872,
         0,
@@ -532,7 +532,7 @@
     },
     {
       "id": "Watermill",
-      "asset": "full_restoration/watermill_clean.png",
+      "model": "village/mill",
       "position": [
         -7.5412,
         0,
@@ -542,7 +542,7 @@
     },
     {
       "id": "FishingHut",
-      "asset": "full_restoration/fishing_hut_clean.png",
+      "model": "village/fishing",
       "position": [
         -2.57,
         0,
@@ -557,7 +557,7 @@
     },
     {
       "id": "RiversideHouse",
-      "asset": "full_restoration/plaza_house_clean.png",
+      "model": "village/riverside",
       "position": [
         -0.5772,
         0,
@@ -567,7 +567,7 @@
     },
     {
       "id": "NorthHut",
-      "asset": "full_restoration/north_hut_clean.png",
+      "model": "village/north",
       "position": [
         -2.0695,
         0,
@@ -577,7 +577,7 @@
     },
     {
       "id": "EastHouse",
-      "asset": "full_restoration/east_house_clean.png",
+      "model": "village/east",
       "position": [
         8.9913,
         0,
@@ -587,7 +587,7 @@
     },
     {
       "id": "SouthEast1",
-      "asset": "full_restoration/se_house1_clean.png",
+      "model": "village/se1",
       "position": [
         5.8849,
         0,
@@ -597,7 +597,7 @@
     },
     {
       "id": "SouthEast2",
-      "asset": "full_restoration/se_house2_clean.png",
+      "model": "village/se2",
       "position": [
         6.8962,
         0,
@@ -607,7 +607,7 @@
     },
     {
       "id": "SouthEast3",
-      "asset": "full_restoration/se_house3_clean.png",
+      "model": "village/se3",
       "position": [
         7.0639,
         0,
@@ -617,7 +617,7 @@
     },
     {
       "id": "BankHouse",
-      "asset": "full_restoration/north_hut_clean.png",
+      "model": "village/bank",
       "position": [
         3.2002,
         0,
@@ -627,7 +627,7 @@
     },
     {
       "id": "SWCornerHouse",
-      "asset": "block1_sw/building_sw_corner_full.png",
+      "model": "village/corner",
       "position": [
         -6.44,
         0,

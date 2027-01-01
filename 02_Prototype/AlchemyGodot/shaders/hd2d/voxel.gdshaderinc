@@ -19,6 +19,9 @@ varying vec3 face_v;
 
 void vertex() {
 	local = VERTEX;
+#ifdef HARVEST_VERGE
+	VERTEX = bend_ear(VERTEX, INSTANCE_CUSTOM, MODEL_MATRIX[3].x);
+#endif
 #ifdef ROUTE_LANDMARK
 	VERTEX = lean_landmark(VERTEX, COLOR);
 #endif

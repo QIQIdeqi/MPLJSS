@@ -1,6 +1,9 @@
 @tool
 extends RefCounted
 
+const VOX := preload("res://scripts/hd2d/voxel.gd")
+const FOOT := preload("res://scripts/hd2d/model_footprint.gd")
+const CATALOG := preload("res://scripts/hd2d/regions/catalog.gd")
 const Preset = preload("res://levels/preset.gd")
 const Brush = preload("res://levels/brush.gd")
 
@@ -18,8 +21,13 @@ static func build(preset: Preset, seed_value: int, bounds: Rect2, spawn: Vector2
 	var objects: Array[int] = []
 	for i in preset.palette.size():
 		var brush := preset.palette[i]
-		if brush == null or brush.texture == null:
-			return _failed("素材 %d 缺少纹理" % (i + 1))
+		if brush == null or (brush.ground and not brush.texture):
+			return _failed("地面 %d 缺少纹理或画笔为空" % (i + 1))
+		if not brush.ground:
+			if brush.model_id.is_empty() and not CATALOG.FIT.has(brush.model_role):
+				return _failed("物件 %d 需要区域类别或三维模型编号" % (i + 1))
+			if not brush.model_id.is_empty() and not ResourceLoader.exists("res://art/hd2d/models/" + brush.model_id + ".res", "ArrayMesh"):
+				return _failed("三维模型不存在 " + brush.model_id)
 		var collision_valid := brush.collision == Vector2.ZERO or (brush.collision.x > 0 and brush.collision.y > 0)
 		if not brush.ground and (brush.size.x <= 0 or brush.size.y <= 0 or not collision_valid):
 			return _failed("%s 的显示尺寸或碰撞尺寸无效" % brush.display_name)
@@ -100,7 +108,7 @@ static func build(preset: Preset, seed_value: int, bounds: Rect2, spawn: Vector2
 		var id: int = prop_cells[cell]
 		if id == -1:
 			continue
-		var item := _prop_at(preset.palette[id], id, cell, tiles[cell].rect.get_center(), seed_value)
+		var item := _prop_at(preset, id, cell, tiles[cell].rect.get_center(), seed_value)
 		if not _fits(item, preset, bounds, spawn, arena, props):
 			return _failed("锁定物件与通路、边界或其他物件冲突")
 		props.append(item)
@@ -177,17 +185,29 @@ static func _weighted(ids: Array[int], preset: Preset, counts: PackedInt32Array,
 static func _corner(cell: int, grid: Vector2i, size: Vector2, origin: Vector2) -> Vector2:
 	return origin + Vector2(cell % grid.x, floori(float(cell) / grid.x)) * size
 
-static func _prop_at(brush: Brush, id: int, cell: int, position: Vector2, seed_value: int) -> Dictionary:
+static func _prop_at(preset: Preset, id: int, cell: int, position: Vector2, seed_value: int) -> Dictionary:
+	var brush: Brush = preset.palette[id]
 	var jitter := RandomNumberGenerator.new()
 	jitter.seed = seed_value ^ (cell * 7919 + id)
 	var scale_factor := jitter.randf_range(0.9, 1.1)
-	return {"cell": cell, "brush": id, "position": position, "texture": brush.texture,
-		"size": brush.size * scale_factor, "collision": brush.collision * scale_factor,
-		"foot_fraction": brush.foot_fraction, "boss_interior": brush.boss_interior}
+	var item := CATALOG.placement(CATALOG.theme_for(preset), seed_value, position,
+			brush.size * scale_factor, brush.model_role, brush.model_id)
+	var allowance := Vector2.ZERO
+	var recipe: Dictionary = CATALOG.FIT.get(brush.model_role, CATALOG.CUSTOM)
+	if not brush.pass_through and not recipe.get("low", false):
+		var model: String = item.model_id
+		var basis := Basis(Vector3.UP, item.yaw).scaled_local(VOX.fit(model, item.model_size))
+		var plane := FOOT.planar(Transform3D(basis, Vector3.ZERO), 100.0)
+		var solid := FOOT.allowance(model, VOX.mesh(model), plane)
+		if solid != Vector2.ZERO:
+			allowance = (brush.collision * scale_factor).max(solid)
+	item.merge({"cell": cell, "brush": id, "collision": allowance,
+			"boss_interior": brush.boss_interior})
+	return item
 
 static func _place(preset: Preset, id: int, cell: int, tiles: Array[Dictionary], props: Array[Dictionary],
 		bounds: Rect2, spawn: Vector2, arena: Vector2, seed_value: int) -> bool:
-	var item := _prop_at(preset.palette[id], id, cell, tiles[cell].rect.get_center(), seed_value)
+	var item := _prop_at(preset, id, cell, tiles[cell].rect.get_center(), seed_value)
 	if not _fits(item, preset, bounds, spawn, arena, props):
 		return false
 	props.append(item)

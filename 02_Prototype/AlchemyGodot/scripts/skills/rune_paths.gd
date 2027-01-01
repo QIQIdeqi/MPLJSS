@@ -1,5 +1,6 @@
 extends RefCounted
 ## Projectile branches share a wave budget. Travel owns collision, never the FX renderer.
+const TRAITS := preload("res://scripts/family_hit_traits.gd")
 const U := 64.0
 const CATALOG := preload("res://scripts/skills/quality_rune_catalog.gd")
 const CROSS := "sk_fireball_v3"
@@ -956,7 +957,7 @@ func _slow(e: Dictionary,strength: float,duration: float) -> void:
 		return
 	var previous := float(e.get("slow_left",0))
 	e.slow_factor = minf(float(e.get("slow_factor",1)) if previous > 0 else 1.0,1.0 - strength)
-	e.slow_left = maxf(previous,duration)
+	TRAITS.apply_duration(e,"slow",duration)
 
 func _repeat_drill(q,f: Dictionary,dt: float) -> bool:
 	var p: Dictionary = f.p

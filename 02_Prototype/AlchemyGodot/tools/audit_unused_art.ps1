@@ -68,8 +68,6 @@ $dynamic = [ordered]@{
     '^art/village_hd/npcs/hd2d/' = 'scripts/hd2d/character_art.gd'
     '^art/ui/wilds_atlas/' = 'scripts/expedition_rebuild/atlas_v5.gd'
     '^art/vfx/family/' = 'scripts/fx/skill_family_palette.gd'
-    '^art/village_v2/full_restoration/' = 'scripts/village_v2_faceted_landmark.gd'
-    '^art/village_v2/farm_crops/' = 'scripts/village_v2_full_layout.gd'
     '^art/lilita_motion/(front|back)\.png$' = 'Lilita source art'
 }
 $bake = 'tools/bake_skill_family_palettes.gd'

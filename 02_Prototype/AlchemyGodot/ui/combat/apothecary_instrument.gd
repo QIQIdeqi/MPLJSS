@@ -1,12 +1,9 @@
 @tool
 extends Control
 ## Shared brass and glass accents anchored to the live battle labels and map.
-enum Face { CLOCK, COUNTER, MAP, KEYS, LENS, BOSS, BOSS_SHADE }
+enum Face { CLOCK, COUNTER, MAP, LENS = 4, BOSS, BOSS_SHADE }
 const LIGHT := preload("res://ui/combat/apothecary_light.gd")
-const RAIL := preload("res://art/ui/combat/apothecary/rail.png")
-const LEATHER := preload("res://art/ui/combat/panel_grain.png")
 const INK := Color("#271d15")
-const STITCH := Color("#937951")
 const POLISH := Color("#e4c896")
 const GAIN_TIME := 0.28
 
@@ -50,8 +47,6 @@ func _draw() -> void:
 		Face.LENS:
 			# This item masks the terrain child. The compass is a separate layer.
 			draw_circle(size * 0.5, minf(size.x, size.y) * 0.5, Color.WHITE, true, -1.0, true)
-		Face.KEYS:
-			_draw_key_wallet(Rect2(Vector2.ZERO, size))
 		Face.CLOCK:
 			_draw_location()
 		Face.COUNTER:
@@ -95,28 +90,10 @@ func _draw_location() -> void:
 	draw_polyline_colors(line, PackedColorArray([Color("#d9c38c"),Color("#ae9a6c"),Color("#e1c79600")]), 1.0, true)
 	LIGHT.diamond(self, Vector2(27,63), 2.7, Color("#f5d78a"))
 
-func _draw_hide(rect: Rect2) -> void:
-	draw_rect(rect, INK)
-	draw_texture_rect(LEATHER, rect.grow(-1.0), true, Color("#e5cbb4"))
-	draw_rect(rect.grow(-1.0), Color("#bc94634d"), false, 1.0)
-
-func _draw_key_wallet(rect: Rect2) -> void:
-	_draw_hide(rect.grow_individual(-2, -3, -2, -3))
-	draw_texture_rect(RAIL, Rect2(0,0,size.x,9), false)
-	draw_texture_rect(RAIL, Rect2(0,size.y-9,size.x,9), false)
-	for x: float in [5.5, size.x-5.5]:
-		draw_dashed_line(Vector2(x,10), Vector2(x,size.y-10), STITCH, 1.0, 2.2, true)
-	for y in range(36, int(size.y)-14, 30):
-		draw_line(Vector2(10,y+0.5),Vector2(size.x-10,y+0.5),Color("#a78c6141"))
-
 static func draw_contact(view: Control, at: Vector2, boss: bool) -> void:
 	var r := 4.0 if boss else 2.3
 	view.draw_circle(at, r + 0.65, Color("#502d28"))
 	view.draw_circle(at, r, Color("#ec8a6d"))
-
-static func edge_safe(frame: Rect2, at: Vector2) -> Vector2:
-	var radial := at - frame.get_center()
-	return frame.get_center() + radial.limit_length(minf(frame.size.x, frame.size.y) * 0.5 - 7.0)
 
 static func draw_player(view: Control, at: Vector2, direction: Vector2) -> void:
 	var heading := direction.normalized() if not direction.is_zero_approx() else Vector2.UP

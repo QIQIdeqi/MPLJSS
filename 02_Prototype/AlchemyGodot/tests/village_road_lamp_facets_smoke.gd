@@ -39,7 +39,7 @@ func _check_high_gate(rig) -> void:
 	for row: Dictionary in layout.layout.props:
 		if row.model == "common/lantern":
 			# Doorway lights are authored without separate footprints.
-			expected[layout.vec(row.at)] = Vector2(row.foot[0], row.foot[1]) != Vector2.ZERO
+			expected[layout.vec(row.at)] = bool(row.get("solid", true))
 	check(expected.size() == 12, "twelve roadside lantern anchors in High Gate")
 	var sockets := 0
 	var lit := 0
@@ -55,7 +55,7 @@ func _check_high_gate(rig) -> void:
 					break
 		if id != "common/lantern":
 			continue
-		check(expected.has(owner.position) and owner.has_node("Footprint") == expected[owner.position] and part
+		check(expected.has(owner.position) and part and part.has_meta("movement_shapes") == expected[owner.position]
 				and part.is_visible_in_tree() and part.mesh == VOX.mesh(id), "lit post at the surveyed foot")
 		expected.erase(owner.position)
 		var groups: Array = rig.scenery.projected_scenery.mesh_groups.filter(func(g): return g.anchor == owner)

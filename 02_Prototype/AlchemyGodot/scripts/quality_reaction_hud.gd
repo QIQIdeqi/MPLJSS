@@ -32,7 +32,6 @@ func setup(hud: Control) -> void:
 	starter_hint = footer.get_node("StarterHint")
 	context = footer.get_node("Context")
 	xp = footer.get_node("Experience")
-	hud.get_node("Right/ControlsLegend").hide()
 	xp.draw.connect(_xp_trim)
 	xp.mouse_entered.connect(xp.get_node("Value").show)
 	xp.mouse_exited.connect(xp.get_node("Value").hide)

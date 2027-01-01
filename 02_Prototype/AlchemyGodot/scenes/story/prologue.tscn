@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://d0nf3nl262oqr"]
 
+[ext_resource type="Script" path="res://scripts/hd2d/input_line.gd" id="4_input"]
 [ext_resource type="Script" uid="uid://cd48k0d0thf4f" path="res://scripts/story/prologue.gd" id="1"]
 [ext_resource type="Script" uid="uid://xdmdkmhqtguf" path="res://scripts/picture_book/player.gd" id="2"]
 [ext_resource type="Script" uid="uid://d3756f1yr4pkw" path="res://scripts/ui/skip_button.gd" id="3_skip"]
@@ -27,6 +28,7 @@ script = ExtResource("2")
 use_bookend_fades = true
 
 [node name="Error" type="Label" parent="." unique_id=1127353109]
+script = ExtResource("4_input")
 visible = false
 layout_mode = 0
 offset_left = 64.0

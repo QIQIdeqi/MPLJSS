@@ -25,7 +25,7 @@ func run() -> void:
 	var cottage = rig.cottage_art
 	var exterior = cottage.exterior
 	var layout: Node3D = rig.scenery.full_layout
-	check(not layout.get_node("Alchemy/Card").is_visible_in_tree(), "the flat marker cannot double-render")
+	check(not layout.has_node("Alchemy/Card"), "the flat marker cannot double-render")
 	var shell := exterior.get_node("VoxelApothecary") as MeshInstance3D
 	check(shell.is_visible_in_tree() and shell.mesh == VOX.mesh("village/apothecary")
 			and shell.get_aabb().size.z > 0.7, "the visible pharmacy has a solid exterior")
@@ -92,7 +92,7 @@ func run() -> void:
 	cottage.update_exterior_occlusion(clear_feet + Vector3(0, 1.5, 4), clear_feet, 0.73, 1.0)
 	check(exterior.is_visible_in_tree() and shell.material_override == VOX.material()
 			and sill.material_override == VOX.material() and not cottage.voxel_room.visible
-			and not layout.get_node("Alchemy/Card").is_visible_in_tree(),
+			and not layout.has_node("Alchemy/Card"),
 			"exiting on a clear sightline restores just the voxel exterior")
 	print("COTTAGE EXTERIOR %d/%d pass" % [checks - failures, checks])
 	quit(1 if failures else 0)

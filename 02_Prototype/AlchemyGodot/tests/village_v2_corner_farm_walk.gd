@@ -1,6 +1,8 @@
 extends "res://tests/village_v2_full_review.gd"
 
-var model: Node3D
+var model: MeshInstance3D
+const HOUSE_FADE := preload("res://scripts/projected_object_fade.gd")
+var fade: HOUSE_FADE
 var house: Node3D
 var output := ""
 var lowest_coverage: Dictionary = {}
@@ -23,19 +25,20 @@ func run() -> void:
 	root.add_child(village)
 	var full: Node3D = village.full_layout
 	house = full.get_node("SWCornerHouse")
-	for facet: Node3D in full.landmark_facets:
-		if facet.get_parent() == house:
-			model = facet
-	if model == null or not full.has_node("FarmSample"):
-		push_error("Integrated scene requires SWCornerHouse facets and FarmSample")
+	model = house.get_node_or_null("corner") as MeshInstance3D
+	for group in village.projection.mesh_groups:
+		if group.anchor == house:
+			fade = group.group_fade
+	if model == null or fade == null or not full.has_node("FarmSample"):
+		push_error("Integrated scene requires SWCornerHouse geometry and FarmSample")
 		quit(1)
 		return
 	check(house.position.distance_to(Vector3(-6.44, 0, 5.96)) < 0.005, "corner doorstep at the southwest art anchor")
 	# The illustration intentionally occupies an aisle. Use the playable
 	# doorstep for the walking and occlusion part of this calibration.
 	house.position = preload("res://scripts/village_v2_gameplay_runtime.gd").SOUTHWEST_DOOR
-	check(model.has_node("Foundation") and house.has_node("ContactShadow"), "fixed foundation and contact shadow")
-	check(model.layers.size() == 23, "all 23 corner house facets registered in sync layers")
+	check(house.has_node("Footprint") and house.has_node("ContactShadow"), "fixed foundation and contact shadow")
+	check(model.mesh.has_meta("solid_cells") and fade._pieces.has(model), "corner house in the real fade group")
 	await physics_frame
 	await physics_frame
 	var types := {}
@@ -45,10 +48,10 @@ func run() -> void:
 		check(plot.get_crop_count() == 7, "seven plants in row %d" % i)
 		var spans := 1 if i == 4 else 0
 		check(plot.get_collider_count() == spans, "row %d solid outer fence spans %d" % [i, spans])
-		for plant: Node3D in plot.get_node("CropStandees").get_children():
-			var leaf := plant.get_node("Card") as Sprite3D
-			check(leaf != null and leaf.texture != null and absf(leaf.global_basis.y.y) > 0.6 and plant.has_node("ContactShadow"), "upright rooted " + str(plant.name))
-			if leaf != null and leaf.texture != null:
+		for plant: Node3D in plot.get_node("Crops").get_children():
+			var leaf := plant.get_child(0) as MeshInstance3D
+			check(leaf != null and leaf.mesh != null and absf(leaf.global_basis.y.y) > 0.6 and plant.has_node("ContactShadow"), "upright rooted " + str(plant.name))
+			if leaf != null and leaf.mesh != null:
 				types[str(plant.name).split("_", true, 2)[2]] = true
 		for segment: StaticBody3D in plot.get_node("Collision").get_children():
 			var lateral := segment.global_basis.x * 0.12
@@ -60,7 +63,7 @@ func run() -> void:
 	for prop_name in ["Scarecrow", "StoneTrough", "SouthTrough", "WaterBarrel", "YoungFirWest", "YoungFirEast"]:
 		var prop := full.get_node_or_null("FarmProps/" + prop_name)
 		check(prop != null and prop.is_visible_in_tree() and prop.has_node("ContactShadow"), "rooted farm prop " + prop_name)
-	for body_path in ["StoneTroughBody", "SouthTroughBody", "WaterBarrel/Body"]:
+	for body_path in ["StoneTrough/Footprint", "SouthTrough/Footprint", "WaterBarrel/Body"]:
 		var body := full.get_node_or_null("FarmProps/" + body_path) as StaticBody3D
 		check(body != null and not body.get_shape_owners().is_empty(), "solid farm prop " + body_path)
 		if body != null:
@@ -76,7 +79,7 @@ func run() -> void:
 	# The reported garden spot is clear; only walking behind the relocated house should fade it.
 	place(village, Vector3(-6.15, 0, 4.97))
 	await settle()
-	check(not model.building_occluded and model.building_coverage >= 0.99, "garden report position clear of house")
+	check(fade.coverage >= .99, "garden report position clear of house")
 	await shot("reported_position")
 	var behind: Vector3 = house.position + Vector3(0.25, 0, -1.30)
 	# WestKitchenGarden fences the west side. Approach along the open
@@ -87,7 +90,7 @@ func run() -> void:
 	if not await go_watch_mid(behind.x, behind.z, "behind_target", true, "corner_mid_fade"):
 		return
 	await settle()
-	check(model.building_occluded and model.building_coverage <= 0.251, "occluded directly behind the new corner house")
+	check(fade.coverage <= village.FADE_ALPHA + .001, "occluded directly behind the new corner house")
 	await shot("behind_corner")
 	if not await go_watch_mid(east_side.x, east_side.z, "around_east", false, "corner_mid_recovery"):
 		return
@@ -96,36 +99,15 @@ func run() -> void:
 	await settle()
 	var restored := true
 	var all_faded := true
-	var categories := {"front": false, "side": false, "roof": false, "dormer": false, "chimney": false, "foundation": false}
-	for layer: Dictionary in model.layers:
-		var layer_name := str(layer.node.name)
-		var lower := layer_name.to_lower()
-		var min_cov := float(lowest_coverage.get(layer_name, 1.0))
-		restored = restored and float(layer.node.get_instance_shader_parameter("card_opacity")) > 0.99
-		all_faded = all_faded and min_cov <= 0.26
-		if min_cov <= 0.26:
-			if lower.begins_with("foundation_"):
-				categories["foundation"] = true
-			elif "front" in lower:
-				categories["front"] = true
-			elif "side" in lower:
-				categories["side"] = true
-			elif "roof" in lower or "eave" in lower:
-				categories["roof"] = true
-			elif "dormer" in lower:
-				categories["dormer"] = true
-			elif "chimney" in lower:
-				categories["chimney"] = true
+	for piece: MeshInstance3D in fade._pieces:
+		restored = restored and opacity(piece) > .99
+		all_faded = all_faded and float(lowest_coverage.get(piece.name, 1.0)) <= village.FADE_ALPHA + .01
 	print("CORNER_MIN_COVERAGE ", lowest_coverage)
-	print("CORNER_SYNC_METRICS max_spread=", max_sync_spread, " mid_fade=", mid_fade_coverage, " mid_fade_spread=", mid_fade_spread, " mid_recovery=", mid_recovery_coverage, " mid_recovery_spread=", mid_recovery_spread)
-	var all_categories := true
-	for key: String in categories:
-		all_categories = all_categories and categories[key]
-	check(all_faded and all_categories and restored, "all corner parts (wall/door/roof/dormer/chimney/foundation) fade and recover together")
-	check(max_sync_spread <= 0.001, "zero per-frame fade spread across all 23 corner layers")
+	check(all_faded and restored, "solid house and lintel crest fade and recover together")
+	check(max_sync_spread <= .001, "zero per-frame spread between house and attached pieces")
 	check(mid_fade_coverage >= 0.35 and mid_fade_coverage <= 0.80 and mid_fade_spread <= 0.001, "mid-fade frame captured in sync")
 	check(mid_recovery_coverage >= 0.35 and mid_recovery_coverage <= 0.80 and mid_recovery_spread <= 0.001, "mid-recovery frame captured in sync")
-	check(model.get_node("Foundation").is_visible_in_tree() and contact_shadow_intact, "foundation tree active and contact shadow stays opaque")
+	check(model.is_visible_in_tree() and contact_shadow_intact, "foundation tree active and contact shadow stays opaque")
 	await shot("corner_recovered")
 
 	# 2. After full recovery, sweep horizontally along Z 6.54 to confirm facade/roof parallax remains intact.
@@ -218,8 +200,8 @@ func go_watch_mid(x: float, z: float, label: String, want_occluded: bool, shot_n
 		axis("move_right", "move_left", direction.x)
 		axis("move_down", "move_up", direction.y)
 		await physics_frame
-		if not captured and model.building_occluded == want_occluded:
-			var cov: float = model.building_coverage
+		if not captured and fade.coverage < 1.0:
+			var cov: float = fade.coverage
 			var in_band := (cov >= 0.40 and cov <= 0.72) if want_occluded else (cov >= 0.50 and cov <= 0.76)
 			if in_band:
 				var spread := current_layer_spread()
@@ -242,44 +224,35 @@ func go_watch_mid(x: float, z: float, label: String, want_occluded: bool, shot_n
 	print("ROUTE_PASS ", label, " legs=1")
 	return true
 
+func opacity(piece: MeshInstance3D) -> float:
+	var mat := piece.material_override as ShaderMaterial
+	return float(mat.get_shader_parameter("card_opacity")) if mat.shader == preload("res://scripts/hd2d/voxel.gd").FADE else 1.
+
+
 func current_layer_spread() -> float:
-	var lo := INF
-	var hi := -INF
-	for layer: Dictionary in model.layers:
-		lo = minf(lo, float(layer.node.get_instance_shader_parameter("card_opacity")))
-		hi = maxf(hi, float(layer.node.get_instance_shader_parameter("card_opacity")))
-	return maxf(0.0, hi - lo)
+	var spread := 0.
+	for piece: MeshInstance3D in fade._pieces:
+		spread = maxf(spread, absf(opacity(piece) - float(fade.coverage)))
+	return spread
+
 
 func settle() -> void:
 	for frame in 24:
 		await physics_frame
 
 func track_layers() -> void:
-	var lo := INF
-	var hi := -INF
-	for layer: Dictionary in model.layers:
-		var name := str(layer.node.name)
-		lowest_coverage[name] = minf(lowest_coverage.get(name, 1.0), float(layer.node.get_instance_shader_parameter("card_opacity")))
-		lo = minf(lo, float(layer.node.get_instance_shader_parameter("card_opacity")))
-		hi = maxf(hi, float(layer.node.get_instance_shader_parameter("card_opacity")))
-	if lo <= hi:
-		max_sync_spread = maxf(max_sync_spread, hi - lo)
-	var shadow := house.get_node_or_null("ContactShadow") as Sprite3D
-	if shadow == null or not shadow.is_visible_in_tree() or not is_equal_approx(shadow.modulate.a, 1.0):
+	for piece: MeshInstance3D in fade._pieces:
+		lowest_coverage[piece.name] = minf(lowest_coverage.get(piece.name, 1.), opacity(piece))
+	max_sync_spread = maxf(max_sync_spread, current_layer_spread())
+	var shadow := house.get_node_or_null("ContactShadow") as MeshInstance3D
+	if not shadow or not shadow.is_visible_in_tree() or shadow.material_override != null:
 		contact_shadow_intact = false
+
 
 func roof_offset() -> float:
 	var camera := village.camera as Camera3D
-	var top := Vector3(0, -INF, 0)
-	for layer: Dictionary in model.layers:
-		if "roof" not in str(layer.node.name).to_lower():
-			continue
-		for triangle: PackedVector3Array in layer.triangles:
-			for vertex: Vector3 in triangle:
-				if vertex.y > top.y or (is_equal_approx(vertex.y, top.y) and vertex.z > top.z):
-					top = vertex
-	if not top.is_finite():
-		return 0.0
+	var top := model.get_aabb().get_center()
+	top.y = model.get_aabb().end.y
 	var ridge := camera.unproject_position(model.to_global(top))
 	var front := camera.unproject_position(house.global_position)
 	return ridge.x - front.x

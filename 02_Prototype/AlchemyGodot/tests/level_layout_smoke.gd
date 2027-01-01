@@ -74,9 +74,37 @@ func _initialize() -> void:
 	expect(bushes >= 5 and bushes <= 6, "count and density enforced")
 	settings.palette[3].count_range = Vector2i(0, 0)
 	expect(not Layout.build(settings, 77, BOUNDS, SPAWN).error.is_empty(), "impossible ranges rejected")
+	check_model_defaults()
 	if failures == 0:
 		print("ALCHEMY_LEVEL_LAYOUT_PASS normal boss routes two-layer reroll locks range")
 	quit(failures)
+
+func check_model_defaults() -> void:
+	var preset := Layout.Preset.new()
+	var brush := Layout.Brush.new()
+	brush.model_id = "common/crates"
+	preset.palette.append(brush)
+	var placement := Layout._prop_at(preset, 0, 12, SPAWN, 4)
+	var props := preload("res://scripts/hd2d/regions/props.gd")
+	var box := props.solid(placement)
+	expect(placement.collision != Vector2.ZERO and box != null,
+			"custom model with no budget has its own automatic solid")
+	if box:
+		box.free()
+	brush.collision = Vector2(160, 160)
+	brush.pass_through = true
+	placement = Layout._prop_at(preset, 0, 12, SPAWN, 4)
+	expect(placement.collision == Vector2.ZERO and props.solid(placement) == null,
+			"explicit pass-through overrides an old placement budget")
+	brush.pass_through = false
+	brush.model_id = "common/flowers"
+	placement = Layout._prop_at(preset, 0, 12, SPAWN, 4)
+	expect(placement.collision == Vector2.ZERO, "flowers remain open")
+	brush.model_id = ""
+	brush.model_role = "bush"
+	placement = Layout._prop_at(preset, 0, 12, SPAWN, 4)
+	expect(placement.collision == Vector2.ZERO, "all low regional variants remain open")
+
 
 func expect(condition: bool, title: String) -> void:
 	if not condition:

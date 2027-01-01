@@ -1,6 +1,6 @@
 extends MultiMeshInstance3D
-## The dim harvest on the rent line has no physics: one GPU batch for the
-## contact shadows, the bronze undergrowth and the swaying ripe ears.
+## Non-blocking ears of wheat share a single mesh and the encounter's clock.
+const CRAFT := preload("res://scripts/hd2d/harvest_joinery.gd")
 const WIND := preload("res://shaders/hd2d/granary_wheat.gdshader")
 var _roots := PackedVector2Array()
 var _seed := PackedColorArray()
@@ -12,29 +12,23 @@ func configure(room: Rect2, unit: float) -> void:
 	visible = false
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_wind.shader = WIND
-	# Share the source of the landlord's ordinary wheat effect, not its glow.
-	_wind.set_shader_parameter("sheet", load("res://art/manor/harvest_fx.png"))
 	material_override = _wind
-	var card := QuadMesh.new()
-	card.subdivide_depth = 3
 	var row := MultiMesh.new()
 	row.transform_format = MultiMesh.TRANSFORM_3D
 	row.use_custom_data = true
-	row.mesh = card
+	row.mesh = CRAFT.mesh_for(&"WheatEar", CRAFT.ear)
 	var groups := maxi(1, roundi(room.size.x / 118.0))
 	var pitch := room.size.x / groups
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7081
-	for layer in 3:
+	for layer in [1, 2]:
 		for i in groups:
 			var group_x := -room.size.x * 0.5 + (i + 0.5) * pitch
-			var stems: int = [1, 4, 5][layer]
+			var stems: int = 3 + layer
 			for j in stems:
 				var x := group_x + ((j + 0.5) / stems - 0.5) * pitch * 0.92
-				var z := -6.0
-				if layer != 0:
-					x += rng.randf_range(-3.1, 3.1)
-					z = (-12.0 if layer == 1 else -3.3) + rng.randf_range(-3.0, 2.4)
+				x += rng.randf_range(-3.1, 3.1)
+				var z := (-12.0 if layer == 1 else -3.3) + rng.randf_range(-3.0, 2.4)
 				var root := Vector2(x, z)
 				var size := rng.randf_range(0.81, 1.0)
 				_roots.append(root + room.get_center())
@@ -43,7 +37,8 @@ func configure(room: Rect2, unit: float) -> void:
 	for i in _roots.size():
 		var loc := (_roots[i] - room.get_center()) * unit
 		row.set_instance_custom_data(i, _seed[i])
-		row.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(loc.x, 0.016, loc.y)))
+		row.set_instance_transform(i, Transform3D(
+				Basis(Vector3.UP, (_seed[i].b - .5) * 1.8), Vector3(loc.x, 0.005, loc.y)))
 	var width := room.size.x * unit + 2.0
 	row.custom_aabb = AABB(Vector3(-width * 0.5, -0.1, -1.1), Vector3(width, 1.1, 2.2))
 	multimesh = row

@@ -71,7 +71,7 @@ func _ready() -> void:
 		_unload.append(remove)
 	_undo = UI.action(self,Rect2(1165,118,94,34),"撤销",false,16)
 	_undo.pressed.connect(undo)
-	_undo.tooltip_text = "撤销上一步  Ctrl + Z"
+	_undo.tooltip_text = "撤销上一步  {cap:Ctrl} + {cap:Z}"
 	_status = UI.label(self,Rect2(812,115,335,40),"",16,F.MUTED)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_effect = UI.label(self,Rect2(805,559,568,81),"",17,F.MUTED)
@@ -422,7 +422,7 @@ func _fly(id: String, index: int) -> void:
 func _sync() -> void:
 	_refresh_unload()
 	for i in slots.size():
-		slots[i].tooltip_text = "点击左侧库存即可添加" if i >= draft.size() else _tooltip(draft[i]) + ("\n第五格可在局内使用催化液替换。" if i == 4 else "") + "\n左键换位　右键卸下"
+		slots[i].tooltip_text = "点击左侧库存即可添加" if i >= draft.size() else _tooltip(draft[i]) + ("\n第五格可在局内使用催化液替换。" if i == 4 else "") + "\n{cap:左键} 换位　{cap:右键} 卸下"
 	for b in cards.values(): b.queue_redraw()
 	_undo.disabled = _locked or (_history.is_empty() and not editing())
 	_undo.text = "取消" if editing() else "撤销"

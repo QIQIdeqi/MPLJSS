@@ -10,7 +10,6 @@ const GRANARY := preload("res://scripts/hd2d/abandoned_granary.gd")
 const CHART := preload("res://scripts/hd2d/cartography/atlas.gd")
 const LENS := preload("res://scripts/hd2d/cartography/field_chart.gd")
 const EVENT_INK := Color("#89c6ae")
-const OWNER_MARK := Color("#fff3cd")
 const GATE_INK := Color("#8ce7ed")
 const MAP_ART_DIR := "res://art/ui/wilds_atlas/"
 const MAP_ART_KEYS := ["player","boss_gate","return_gate","collect","objective","elite","event",
@@ -466,7 +465,7 @@ func hud_region() -> String:
 	return String(current.get("label","野外"))
 
 func hud_details() -> String:
-	var shortcuts := BINDINGS.label("world_map") + " 通行图" + ("" if field.from_village_selection else "  ·  F6 重开  ·  F7/F8 换种子")
+	var shortcuts := "{key:world_map} 通行图" + ("" if field.from_village_selection else "\nF6 重开   F7/F8 换种子")
 	return "灰渡 · 无垠边野   /   #%d\n%s" % [int(field.field_seed), shortcuts]
 
 func _draw() -> void:
@@ -485,7 +484,7 @@ func _draw() -> void:
 	_draw_world_marks()
 
 func _draw_atlas() -> void:
-	var page := CHART.draw_page(self, _font, BINDINGS.label("world_map") + " 关闭")
+	var page := CHART.draw_page(self, _font)
 	var window := _chart_source(page)
 	if _in_arena and not _arena_page.is_empty():
 		window = _arena_page.world
@@ -517,5 +516,5 @@ func _draw_world_marks() -> void:
 	if _in_arena:
 		if not best.is_empty() and best.get("kind") == "return":
 			var dest: Vector2 = field.screen_at(best.position)-Vector2(0,84)
-			_mark(dest,BINDINGS.label("interact")+"  "+String(best.get("label","回到野外")),RETURN_COLOR,true)
+			_mark(dest,String(best.get("label","回到野外")),RETURN_COLOR,true)
 		return

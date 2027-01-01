@@ -52,9 +52,8 @@ func run() -> void:
 		check(full.has_node(edge.id) and solids.has_node(edge.id), edge.id + " has visible masonry and collision")
 	for road in rail_counts:
 		check(rail_counts[road] == 2, road + " has two side rails")
-	check(solids.get_child_count()==215 + rail_segments + 2
-		and solids.find_children("GatePost*", "CollisionPolygon2D", false, false).size()==2,
-		"215 survey shapes plus each stair rail segment and two gate posts")
+	audit_movement_shapes(rig, solids, rail_segments)
+	audit_story_survey(full.layout, solids)
 	var firs:=rig.get_node("AlpineRange/DistantFirs") as MultiMeshInstance3D
 	audit_road_and_houses(rig, full, firs)
 	var relocated:PackedVector3Array=firs.get_meta("greyford_forecourt_firs",PackedVector3Array())
@@ -146,6 +145,112 @@ func run() -> void:
 	quit(int(failures>0))
 
 
+func audit_movement_shapes(rig: Node3D, solids: StaticBody2D, segments: int) -> void:
+	var rail_count := 0
+	var by_design := {}
+	for shape in solids.get_children():
+		if shape.has_meta(&"design"):
+			var id := str(shape.get_meta(&"design"))
+			by_design[id] = int(by_design.get(id, 0)) + 1
+		elif shape is CollisionPolygon2D:
+			for edge: Dictionary in rig.scenery.full_layout.layout.masonry:
+				if edge.has("stair") and str(shape.name).begins_with(edge.id):
+					rail_count += 1
+					break
+	check(rail_count == segments, "each stair wall follows the masonry survey")
+	var active := 0
+	var passes := 0
+	for owner: Node3D in rig.scenery.riverside.pieces:
+		var model := owner.get_child(0) as MeshInstance3D
+		var parts: Array = model.get_meta(&"movement_shapes", [])
+		if preload("res://scripts/hd2d/village/riverside_layout.gd").blocks(owner.get_meta(&"survey")):
+			if parts.size() == 1 and parts[0].get_parent() == solids and not parts[0].disabled:
+				active += 1
+		elif parts.is_empty():
+			passes += 1
+	check(active == 174 and passes == 16, "174 mounted prop bodies and 16 open decorations")
+	var count := 0
+	for id in by_design:
+		count += int(by_design[id])
+	# Fourteen exterior landmarks plus the second gate pier,
+	# two cabinet runs, wheel and support plus four mounted yard props.
+	check(count == active + 15 + 2 + 2 + rig.scenery.full_layout.yards.size()
+			and by_design.get("village/gate", 0) == 2
+			and by_design.get("village/interior", 0) == 2
+			and by_design.get("village/rotor", 0) == 1
+			and by_design.get("village/mill_mount", 0) == 1
+			and by_design.get("carpentry/well", 0) == 1,
+			"gate gap, interior, mill, well and yards share live model footprints")
+
+
+func audit_story_survey(plan: Dictionary, solids: StaticBody2D) -> void:
+	# Load after SceneTree startup, then exercise the same map the story
+	# workbench uses without making or saving an editor resource.
+	var chart = load("res://addons/story_workbench/village_map.gd").new()
+	chart._survey(plan)
+	var remaining: Array[PackedVector2Array] = []
+	remaining.append_array(chart._obstacles)
+	remaining.append_array(chart._cabinets)
+	var unmatched: Array[String] = []
+	var inspected := 0
+	for actor in solids.get_children():
+		if not actor is CollisionShape2D or not actor.has_meta(&"design"):
+			continue
+		inspected += 1
+		var found := false
+		for i in remaining.size():
+			if _same_base(actor, remaining[i]):
+				found = true
+				remaining.remove_at(i)
+				break
+		if not found:
+			unmatched.append(str(actor.name) + " " + str(actor.get_meta(&"design")))
+	print("STORY_MAP_BASES inspected=", inspected, " unmatched=", unmatched.size())
+	check(inspected == 197 and unmatched.is_empty(), "each live model has one matching editor outline " + str(unmatched.slice(0, 5)))
+	chart.actor_area = "interior"
+	const HOME := preload("res://scripts/cottage_interior.gd")
+	check(not chart._allowed(HOME.WORKBENCH) and chart._allowed(HOME.WORKBENCH_APPROACH)
+			and chart._allowed(HOME.DOOR) and chart._allowed(HOME.CAPTAIN), "room places actors beside the desk and leaves the door open")
+	chart.actor_area = "exterior"
+	for bridge: Dictionary in plan.bridges:
+		var a: Vector2 = chart._bank(bridge.a)
+		var b: Vector2 = chart._bank(bridge.b)
+		var middle := a.lerp(b, .5)
+		var inner := float(bridge.get("clear_width", bridge.width - .06))
+		var span := (float(bridge.width) + inner) * preload("res://scripts/village_v2_gameplay_runtime.gd").PIXELS_PER_METER
+		var rail := a.direction_to(b).orthogonal() * span * .25
+		check(chart._allowed(middle) and not chart._allowed(middle - rail) and not chart._allowed(middle + rail),
+				"story placement keeps the bridge open between both rail faces")
+	chart.free()
+
+
+func _same_base(node: CollisionShape2D, outline: PackedVector2Array) -> bool:
+	var center := node.transform * node.shape.get_rect().get_center()
+	if not Geometry2D.is_point_in_polygon(center, outline):
+		return false
+	if node.shape is CircleShape2D:
+		for point in outline:
+			if absf(point.distance_to(center) - (node.shape as CircleShape2D).radius) > .02:
+				return false
+		return outline.size() == 12
+	var vertices := PackedVector2Array()
+	if node.shape is RectangleShape2D:
+		vertices = preload("res://scripts/hd2d/model_footprint.gd").corners(node.shape.get_rect(), node.transform)
+	elif node.shape is ConvexPolygonShape2D:
+		vertices = node.transform * (node.shape as ConvexPolygonShape2D).points
+	if vertices.size() != outline.size():
+		return false
+	for vertex in vertices:
+		var matched := false
+		for point in outline:
+			if point.distance_to(vertex) <= .02:
+				matched = true
+				break
+		if not matched:
+			return false
+	return true
+
+
 func audit_opening_clearance(stage: Node3D, rig: Node3D) -> void:
 	# Measure the *projected* gap. The captain leans and the camera moves
 	# past the projecting bracket, even though the actor is outside the door.
@@ -180,10 +285,17 @@ func audit_road_and_houses(rig: Node3D, full: Node3D, firs: MultiMeshInstance3D)
 		if str(row.model).get_file() not in ["pine_b","pine_c","oak","oak_b","apple","goldleaf","apricot"]:
 			continue
 		count += 1
-		var center := Vector2(row.at[0], row.at[2])
+		var model_id := str(row.model)
+		if not model_id.contains("/"):
+			model_id = "greyford/" + model_id
+		var owner: Node3D = rig.scenery.riverside.pieces[full.layout.props.find(row)]
+		var model := owner.get_node(NodePath(model_id.get_file())) as MeshInstance3D
+		var center := Vector2(model.global_position.x, model.global_position.z)
+		var width: float = preload("res://scripts/hd2d/model_footprint.gd").STEM_DIAMETER[model_id]
+		var scale3 := model.global_basis.get_scale()
+		var radius := maxf(scale3.x, scale3.z) * width * .5
 		for i in range(1, line.size()):
 			var edge := Geometry2D.get_closest_point_to_segment(center, line[i-1], line[i])
-			var radius := maxf(row.foot[0], row.foot[1]) * .5 * float(row.get("scale",1.))
 			smallest = minf(smallest, center.distance_to(edge) - radius - float(approach.width)*.5)
 	check(count == 83 and smallest > .15, "All 83 trees retained, nearest trunk outside the entry road by %.3f m" % smallest)
 	if DisplayServer.get_name() != "headless":

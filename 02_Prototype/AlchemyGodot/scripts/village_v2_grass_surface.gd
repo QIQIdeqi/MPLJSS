@@ -58,6 +58,9 @@ func setup(full: Node3D) -> void:
 					stone.append(outline)
 				else:
 					index_polygon(shelter, outline)
+		if node.has_meta(&"grass_exclusions"):
+			for rim: PackedVector2Array in node.get_meta(&"grass_exclusions"):
+				exclude(rim, true)
 		if node.has_meta(&"grass_exclusion_xz"):
 			exclude(node.get_meta(&"grass_exclusion_xz"), true)
 		if node is CollisionShape3D and node.shape is BoxShape3D and not node.disabled:

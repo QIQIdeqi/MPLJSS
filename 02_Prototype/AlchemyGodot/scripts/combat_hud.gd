@@ -4,7 +4,6 @@ const BINDINGS := preload("res://scripts/settings/controls.gd")
 const F := preload("res://scripts/hd2d/folio.gd")
 const ICONS := preload("res://scripts/hd2d/rune_icons.gd")
 
-const DUEL_FX := preload("res://scripts/manor/duel_fx.gd")
 const COMPASS := preload("res://ui/combat/apothecary_instrument.gd")
 const FIELD_CHART := preload("res://scripts/hd2d/cartography/field_chart.gd")
 const QUEST_TYPE := preload("res://ui/story_ui/quest_hud.gd")
@@ -21,18 +20,20 @@ const CATALYST_PANEL := preload("res://scripts/resonance_catalyst_panel.gd")
 var quality_meter: QUALITY_METER
 var _timed_calves: Array[Dictionary] = []
 var field
+@onready var statuses := preload("res://ui/combat/battle_status.gd").new()
+@onready var feedback := preload("res://ui/story_ui/system_notice_banner.gd").new()
 var _area_at:=Vector2.ZERO
 var _area_radii:=Vector2.ZERO
 var _area_left:=0.0
 var _area_quiet:=false
 var panel := ""
-var _pause_stats: Label
 @onready var _folio := preload("res://ui/combat/battle_folio.gd").new()
 var _leave_confirm: ConfirmationDialog
 var map_bounds: Rect2
 var _chart: FIELD_CHART
-var phase_caption: Label
+var phase_caption: QUEST_TYPE.INPUT_LINE
 var workshop_caption: Label
+var _last_hint := ""
 
 @onready var minimap: Control = $Right/Map
 @onready var terrain_ink: Control = $Right/Map/Terrain
@@ -41,30 +42,23 @@ var workshop_caption: Label
 @onready var title: Label = $Overlay/Frame/Content/Title
 @onready var actions: VBoxContainer = $Overlay/Frame/Content/Scroll/Actions
 
-func _pause_hint() -> String:
-	return "%s 移动　%s 闪避　Esc 继续" % [BINDINGS.movement(), BINDINGS.label("dodge")]
-
 static func critical_stats_text(source) -> String:
 	return "暴击率 %d%%　暴击伤害为平时的 %d%%" % [
 		roundi(source.critical_chance() * 100.0), roundi(source.critical_multiplier() * 100.0)]
 
 func _refresh_bindings() -> void:
-	if actions and actions.has_node("PauseBindings"):
-		actions.get_node("PauseBindings").text = _pause_hint()
-	$Right/MapHint.text = BINDINGS.label("world_map") + "  查看地图"
-	$Right/ControlsLegend/KeyText1.text = BINDINGS.label("dodge")
-	$Right/ControlsLegend/KeyText3.text = BINDINGS.label("skill_bag", true)
-	for i in BINDINGS.DIRECTIONS.size():
-		$Right/ControlsLegend.get_node("MoveKeyText%d" % i).text = BINDINGS.label(BINDINGS.DIRECTIONS[i], true)
+	_folio.queue_redraw()
 
 func _ready() -> void:
+	add_child(statuses)
+	move_child(statuses,overlay.get_index())
+	feedback.name = "SystemNotice"
+	add_child(feedback)
+	move_child(feedback,overlay.get_index())
 	F.veil(overlay)
-	$Overlay/Frame.texture = null
-	$Overlay/Frame/Grain.hide()
 	overlay.add_child(_folio)
 	overlay.move_child(_folio,0)
 	_folio.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	$Overlay/Frame/Content.theme = get_tree().root.theme
 	actions.minimum_size_changed.connect(_fit_folio)
 	resized.connect(_fit_folio)
 	title.add_theme_color_override("font_color", F.GOLD)
@@ -79,21 +73,21 @@ func _ready() -> void:
 	figure_face.base_font = $Boss/Percentage.get_theme_default_font()
 	figure_face.variation_embolden = 0.4
 	$Boss/Percentage.add_theme_font_override("font", figure_face)
-	$Boss.draw.connect(_draw_manor)
-	phase_caption = Label.new()
+	phase_caption = QUEST_TYPE.INPUT_LINE.new()
 	phase_caption.name = "PacingPhase"
 	phase_caption.position = Vector2(24,105)
 	phase_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	phase_caption.add_theme_font_size_override("font_size", 14)
+	phase_caption.add_theme_constant_override("line_spacing", 8)
 	phase_caption.add_theme_color_override("font_color", Color("#f0dca9"))
-	var plate := StyleBoxFlat.new()
-	plate.bg_color = Color("#311e14ed")
-	plate.border_color = Color("#aa9761")
-	plate.set_border_width_all(1)
-	plate.set_corner_radius_all(5)
-	plate.set_content_margin_all(8.0)
-	phase_caption.add_theme_stylebox_override("normal", plate)
-	$Right/MapHint.add_theme_stylebox_override("normal", plate)
+	var plate := F.plate(Color("#311e14ed"),F.BRASS)
+	plate.set_content_margin_all(9.0)
+	plate.shadow_color = Color("#150b0866")
+	plate.shadow_size = 3
+	plate.shadow_offset = Vector2(0,2)
+	phase_caption.add_theme_stylebox_override("normal",plate)
+	$Right/MapHint.add_theme_stylebox_override("normal",plate)
+	$Right/MapHint.set_copy("{key:world_map} 查看地图")
 	phase_caption.hide()
 	$Right/MapHint.hide()
 	$Top.add_child(phase_caption)
@@ -127,17 +121,22 @@ func track_timed_calf(entry: Dictionary) -> void:
 	move_child(bar, $Foot.get_index())
 	_timed_calves.append({"entry":entry, "bar":bar})
 
-func _calf_head(art: Sprite2D) -> Vector2:
+func actor_head(art: Sprite2D, painted_height := 0.0) -> Vector2:
 	# The calf's action sheets share one frame and foot pivot. Use its top edge
 	# to clear the raised horns without bouncing the gauge on each stride.
 	var frame := art.get_rect()
 	if not is_instance_valid(field.hd_view):
-		return art.get_global_transform_with_canvas() * Vector2(frame.get_center().x, frame.position.y)
+		var local := Vector2(0,-painted_height/art.scale.y) if painted_height>0 else Vector2(frame.get_center().x,frame.position.y)
+		return art.get_global_transform_with_canvas() * local
 	var world = field.hd_view.world_view
 	var card: Sprite3D = world.actor_cards.get(art.get_instance_id())
 	if not is_instance_valid(card) or not card.is_visible_in_tree():
 		return Vector2.INF
-	var top := card.to_global(Vector3(card.offset.x, card.offset.y + frame.size.y * 0.5, 0.0) * card.pixel_size)
+	var offset := Vector3(card.offset.x,card.offset.y+frame.size.y*.5,0)
+	# The manor sheet reserves space around the foot pivot for weapons.
+	if painted_height > 0:
+		offset = Vector3(0,painted_height/art.scale.y,0)
+	var top := card.to_global(offset * card.pixel_size)
 	return Vector2.INF if world.camera.is_position_behind(top) else world.camera.unproject_position(top)
 
 func _refresh_timed_calves(seconds: float) -> void:
@@ -150,7 +149,7 @@ func _refresh_timed_calves(seconds: float) -> void:
 			bar.hide()
 			bar.queue_free()
 			continue
-		var head := _calf_head(body.art)
+		var head := actor_head(body.art)
 		bar.visible = $Foot.visible and body.art.is_visible_in_tree() and get_viewport_rect().has_point(head)
 		if bar.visible:
 			bar.position = (head - Vector2(bar.size.x * 0.5, bar.size.y + 4.0)).round()
@@ -195,9 +194,12 @@ func _process(delta: float) -> void:
 		queue_redraw()
 	if panel == "pause":
 		# Editor overrides can change while the pause menu stays open.
-		_pause_stats.text = critical_stats_text(field)
+		_folio.refresh_critical()
 	var brewing: bool = field.skill_alchemy_open()
 	_refresh_traveler(brewing)
+	feedback.content.visible = not brewing and not field.ended and not get_tree().paused
+	if feedback.content.visible:
+		feedback.advance(delta)
 	var build = field.get("quality_battle")
 	var lines := PackedStringArray()
 	if field.workshop_combat:
@@ -205,50 +207,14 @@ func _process(delta: float) -> void:
 		if not kit.item.is_empty():
 			var label := String(kit.item.get("name", ""))
 			if kit.spent:
-				label += " · 已耗尽"
+				label += "\n已耗尽"
 			elif kit.flawed_started_at >= 0.0:
-				label += " · 剩余 %d 秒" % ceili(maxf(0.0, 6.0 - kit.elapsed + kit.flawed_started_at))
+				label += "\n剩余 %d 秒" % ceili(maxf(0.0, 6.0 - kit.elapsed + kit.flawed_started_at))
 			lines.append(label)
 		if not kit.tracking_text.is_empty():
 			lines.append(kit.tracking_text)
-	if build and field.trial_battle:
-		var effects:=PackedStringArray()
-		if field.level_id==&"greyford_01_boss" and is_instance_valid(field.boss) and field.boss.mist_hunt and not (field.boss.manor and field.boss.manor.duel):
-			var room=field.boss.manor
-			var trigger:="共鸣" if build.active.size()==5 else "双药"
-			if room and room.root_repeat:
-				lines.append("冷滴 · 下批冰封" if build.root_tone=="trace" else "热滴 · 下批灼伤")
-			elif build.root_tone!="" and build.root_waves==0:
-				lines.append(build.root_effect())
-			elif build.root_waves==1 and build.root_primed():
-				lines.append(trigger+"可再激活一次白根")
-			if build.root_area()!="" and field.boss_fight_seconds<15.0:
-				lines.append(build.ground_tip())
-			if field.boss_fight_seconds<9.0:
-				var label:="击倒稻草人会反伤"
-				if build.active.size()==5: label="共鸣染绿 3 份 · 绿穗反噬"
-				elif preload("res://scripts/trial_battle.gd").can_react(build.active): label="双药染绿 2 份 · 绿穗反噬"
-				lines.append(label+"   H 详解")
-		if field.level_id==&"trade_road_02_boss":
-			if build.film_charges>0:
-				var progress:String="共鸣" if build.active.size()>=5 else "反应或 %d/12"%build.film_hits
-				effects.append("%s ×%d · %s"%[build.film_label(),build.film_charges,progress])
-			if build.film_heat>0: effects.append("焰镀待发 +%d"%build.film_heat)
-		if build.assay_ward>0: effects.append("滴试护膜 %d"%ceili(build.assay_ward))
-		if build.seal>0:
-			var source:="封签" if build.spring!="clear" else ("苔膜" if build.planned.is_empty() else "封签与苔膜")
-			effects.append("%s 剩 %s"%[source,String.num(build.seal,1).trim_suffix(".0")])
-		if build.gate_brew=="reserve": effects.append("回春露 · 缺 24 生命时喝")
-		if build.gate_brew=="ward" and is_instance_valid(field.boss):
-			effects.append("凝甲 · 下次抵挡 14" if field.boss.ward_ready else "双药反应可凝甲")
-		elif build.gate_brew=="boil": effects.append("烈沸液 · 反应间隔 3 秒")
-		if is_instance_valid(field.boss) and field.boss.quenched: effects.append("淬火 · 双药击中首领 +24")
-		if build.spring=="spark": effects.append("泉水催化 +50%")
-		if not effects.is_empty(): lines.append("  /  ".join(effects))
 	workshop_caption.text = "\n".join(lines)
-	workshop_caption.visible = not brewing and not field.ended
-	$Notice.visible = not brewing
-	$Notice/Text.text = field.hint.text
+	workshop_caption.visible = not brewing and not field.ended and not lines.is_empty()
 	var foot: Vector2 = field.project_dash_stamina_anchor()
 	$Foot.max_value = field.max_health()
 	var seconds := 0.0 if get_tree().paused else delta
@@ -260,11 +226,6 @@ func _process(delta: float) -> void:
 	$Boss.visible = boss_active
 	if $Boss.visible:
 		$Boss/Name.text = field.boss.display_name
-		if field.boss.manor: $Boss.queue_redraw()
-		# The outskirts teach the attack cues without a hover gesture.
-		var hovered := get_viewport().gui_get_hovered_control()
-		var inspecting := hovered == $Boss or hovered == $Boss/Percentage
-		$Notice.visible = not brewing and (field.boss.preparation > 0.0 or inspecting or field.boss.mist_hunt or field.boss.manor != null)
 		$Boss/Health.max_value = field.boss.max_hp
 		$Boss/Health.update_life(field.boss.entry.hp,true,seconds)
 		$Boss/Percentage.text = field.boss.health_label()
@@ -277,10 +238,18 @@ func _process(delta: float) -> void:
 		quality_meter.visible = not brewing and not field.ended
 		if quality_meter.visible:
 			quality_meter.refresh(self, build, 0.0 if get_tree().paused else delta)
-		$Notice.position.y = 69.0 if boss_active else size.y - 224.0
 	else:
 		if quality_meter:
 			quality_meter.hide()
+	# One destination for one-shot scene notices. A tracked objective or
+	# a boss has its own permanent slot. Never loop a static fallback.
+	var gathering = field.quality_gathering
+	var copy: String = field.hint.text if not boss_active and not field.ended and not (gathering and gathering.route.enabled) else ""
+	if copy != _last_hint and field.stage_active and not brewing:
+		_last_hint = copy
+		if not copy.is_empty():
+			field.show_pickup_notice(copy)
+	statuses.refresh(field,field.stage_active and not brewing and not field.ended and panel.is_empty(),boss_active)
 	if minimap.visible:
 		terrain_ink.queue_redraw()
 	minimap_event_ink.queue_redraw()
@@ -298,8 +267,8 @@ func _refresh_traveler(brewing: bool) -> void:
 	if is_instance_valid(survey) and survey.has_method("hud_region"):
 		region = survey.hud_region()
 		details = survey.hud_details()
-	if phase_caption.text != details:
-		phase_caption.text = details
+	if phase_caption.source != details:
+		phase_caption.set_copy(details)
 		phase_caption.reset_size()
 	phase_caption.visible = can_inspect and $Top.get_rect().has_point(cursor)
 	workshop_caption.position.y = 111.0 + (phase_caption.size.y + 6.0 if phase_caption.visible else 0.0)
@@ -473,41 +442,6 @@ func boss_gate_minimap_marker() -> Dictionary:
 		return {}
 	return _combat_minimap_marker(field.portal_position)
 
-func _draw_manor() -> void:
-	if not is_instance_valid(field) or not is_instance_valid(field.boss): return
-	var room=field.boss.manor
-	if not room: return
-	if room.duel:
-		DUEL_FX.hud($Boss,get_theme_default_font(),room.duel)
-		return
-	if not field.boss.mist_hunt: return
-	var panel:Control=$Boss
-	var font:=get_theme_default_font()
-	var left:=""
-	var right:=""
-	var mint:=Color("98ffe2")
-	var amber:=Color("ffcf7f")
-	if room.shield>0.0:
-		left="护盾 %d"%ceili(room.shield)
-		right="%.1f 秒后消散"%room._ward_left
-		var ratio:=clampf(room.shield/(room.reference_hp()*room.WARD_SHARE*room.SLOT_ROLES.size()),0,1)
-		panel.draw_rect(Rect2(22,31,108,4),Color("372519"))
-		panel.draw_rect(Rect2(22,31,108*ratio,4),Color("ffcf7f"))
-	elif not room.members.is_empty():
-		left="绿穗 %d / %d"%[room.stained,room.members.size()]
-		right="收租 %.1f 秒"%room.rent_seconds()
-		for i in room.members.size():
-			var at:=Vector2(32+i*17,33)
-			var tint:=mint if i<room.stained else amber
-			panel.draw_line(at+Vector2(0,3),at-Vector2(0,4),tint,1.6,true)
-			panel.draw_line(at,at+Vector2(-4,-3),tint,2.5,true)
-			panel.draw_line(at+Vector2(0,-1),at+Vector2(4,-4),tint,2.5,true)
-			if i<room.stained: panel.draw_circle(at+Vector2(0,-5),2.1,mint)
-	else: return
-	for item in [[Vector2(22,22),left],[Vector2(255,27),right]]:
-		panel.draw_string_outline(font,item[0],item[1],HORIZONTAL_ALIGNMENT_CENTER,108,14,4,Color("271513"))
-		panel.draw_string(font,item[0],item[1],HORIZONTAL_ALIGNMENT_CENTER,108,14,mint if room.stained>0 else amber)
-
 func _draw_boss_gate_minimap_marker() -> void:
 	var marker := boss_gate_minimap_marker()
 	if marker.is_empty():
@@ -601,18 +535,15 @@ func _fit_folio() -> void:
 	var frame := $Overlay/Frame as Control
 	var k := minf(size.x/1280.0,size.y/720.0)
 	var paused := panel == "pause"
-	var width := 376.0 if paused else 542.0
-	var height := minf(516,actions.get_combined_minimum_size().y+title.get_combined_minimum_size().y+66)
+	var width := 350.0 if paused else 542.0
+	var height := minf(548,actions.get_combined_minimum_size().y+title.get_combined_minimum_size().y+72)
 	frame.scale = Vector2.ONE * k
 	frame.size = Vector2(width,height)
-	frame.position = size/2 + Vector2(-596.0 if paused else 60.0,-height*0.5+8)*k
+	frame.position = size/2 + (Vector2(-587,-142) if paused else Vector2(60,-height*0.5+8))*k
 	_folio.queue_redraw()
 
 
 func open_panel(kind: String) -> void:
-	# Historical callers inspect the current build through "bag".
-	if kind == "bag":
-		kind = "resonance"
 	if kind not in ["pause","resonance"] or (kind == "resonance" and field.get("quality_battle") == null):
 		return
 	panel = kind
@@ -620,7 +551,7 @@ func open_panel(kind: String) -> void:
 	title.visible = panel != "pause"
 	title.add_theme_font_size_override("font_size",21)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	actions.add_theme_constant_override("separation",14 if panel == "pause" else 8)
+	actions.add_theme_constant_override("separation",20 if panel == "pause" else 8)
 	get_tree().paused = true
 	overlay.show()
 	_fit_folio.call_deferred()
@@ -633,20 +564,6 @@ func open_panel(kind: String) -> void:
 		add_action("设置", GameSettings.open_panel)
 		add_action("返回开始界面", _ask_leave)
 		actions.get_child(0).grab_focus.call_deferred()
-		_pause_stats = Label.new()
-		_pause_stats.name = "CriticalStats"
-		_pause_stats.text = critical_stats_text(field)
-		_pause_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_pause_stats.add_theme_font_size_override("font_size",15)
-		_pause_stats.add_theme_color_override("font_color", F.HONEY)
-		actions.add_child(_pause_stats)
-		var keys := Label.new()
-		keys.name = "PauseBindings"
-		keys.text = _pause_hint()
-		keys.add_theme_font_size_override("font_size",15)
-		keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		actions.add_child(keys)
-
 	else:
 		title.text = "已装备技能"
 		var build = field.quality_battle
@@ -751,9 +668,14 @@ func _show_ten_bolt_slots(runes) -> void:
 		grid.add_child(cell)
 
 func add_action(caption: String, callback: Callable) -> void:
+	if panel == "pause":
+		var action := _folio.PAGE.action(actions,Rect2(0,0,294,56),caption,callback == close_panel,19)
+		action.custom_minimum_size.y = 56
+		action.pressed.connect(callback)
+		return
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size.y = 50 if panel == "pause" else 38
+	button.custom_minimum_size.y = 38
 	button.disabled = not callback.is_valid()
 	F.action(button, callback == close_panel, 17)
 	if panel == "resonance" and button.disabled:

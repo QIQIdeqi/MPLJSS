@@ -2,6 +2,8 @@ extends RefCounted
 ## Expedition visual layer: scenery uses battle world XZ, but never owns navigation,
 ## HP, node transitions, or collision. Geometry is authored by the walkable graph.
 
+const FOOT := preload("res://scripts/hd2d/model_footprint.gd")
+const RIM := preload("res://scripts/hd2d/regions/rim.gd")
 const SHADER := preload("res://art/expedition_lab/ground.gdshader")
 const GREYFORD := preload("res://art/regions/greyford_01/ground.png")
 const TRADE := preload("res://art/regions/trade_road_02/ground.png")
@@ -10,20 +12,20 @@ const GRASS := preload("res://art/village_v2/block1_sw/tile_grass.png")
 const DIRT := preload("res://art/village_v2/block1_sw/tile_dirt_road.png")
 const STONE := preload("res://art/village_v2/block1_sw/tile_stone_bank.png")
 const PLANKS := preload("res://art/village_v2/block1_sw/tile_bridge_plank.png")
-const PINE_SHORT := preload("res://art/village_v2/full_restoration/pine_short.png")
-const PINE_MEDIUM := preload("res://art/village_v2/full_restoration/pine_medium.png")
-const PINE_TALL := preload("res://art/village_v2/full_restoration/pine_tall.png")
-const OAK := preload("res://art/oak.png")
-const BUSH := preload("res://art/bush.png")
-const ROCK := preload("res://art/village_hd/BankRocks.png")
-const WHEEL := preload("res://art/village_v2/full_restoration/mill_wheel_face.png")
-const HAY := preload("res://art/regions/greyford_01/prop_a.png")
-const SIGNPOST := preload("res://art/regions/greyford_01/prop_b.png")
-const WALL := preload("res://art/regions/trade_road_02/prop_a.png")
-const CART := preload("res://art/regions/trade_road_02/prop_b.png")
-const CRATES := preload("res://art/crates.png")
-const STELE := preload("res://art/regions/pilgrimage_04/prop_a.png")
-const LANTERN := preload("res://art/regions/pilgrimage_04/prop_b.png")
+const PINE_SHORT := "common/pine_c"
+const PINE_MEDIUM := "common/pine_b"
+const PINE_TALL := "common/pine"
+const OAK := "common/oak"
+const BUSH := "common/bush"
+const ROCK := "common/rock"
+const WHEEL := "village/rotor"
+const HAY := "regions/hay"
+const SIGNPOST := "regions/sign"
+const WALL := "regions/ruin"
+const CART := "regions/cart"
+const CRATES := "common/crates"
+const STELE := "regions/stele"
+const LANTERN := "regions/shrine"
 const GATE_COLORS := [Color("#e4b068"), Color("#b6a7d9"), Color("#e59379")]
 
 var _scene: Node3D
@@ -31,14 +33,17 @@ var _scale: float
 var _layout: Dictionary
 var _rng := RandomNumberGenerator.new()
 var _materials: Dictionary = {}
-var _texture_feet: Dictionary = {}
+const SCENERY_MODELS := preload("res://scripts/hd2d/regions/props.gd")
+var _projection: SCENERY_MODELS.PROJECTION
 var _boxes: Dictionary = {}
 var _riverbeds: Array[Rect2] = []
 
-static func build(parent: Node3D, map: Dictionary, unit_to_world: float) -> void:
+static func build(parent: Node3D, map: Dictionary, unit_to_world: float,
+		projection: SCENERY_MODELS.PROJECTION = null) -> void:
 	if not is_instance_valid(parent) or unit_to_world <= 0.0:
 		return
 	var painter = new()
+	painter._projection = projection
 	painter._build(parent, map, unit_to_world)
 
 func _build(parent: Node3D, map: Dictionary, scale: float) -> void:
@@ -85,41 +90,47 @@ func _area(a: Dictionary) -> void:
 	if arena:
 		# Wear is irregular and broad; roads and forest rooms have no second flat insert.
 		_circle(center + Vector2(4.0, -38.0), minf(r.size.x, r.size.y) * 0.31, 0.005, 			_ground("yard_%d" % style, STONE if style == 2 else DIRT, t.darkened(0.11), 2.2, false, 0.17, 0.36), "WornYard")
-	var rear := r.position + r.size * Vector2(0.50, 0.13)
-	var left := r.position + r.size * Vector2(0.18, 0.23)
-	var right := r.position + r.size * Vector2(0.82, 0.22)
+	var rear := Vector2(center.x, r.position.y - 35.0)
+	var left := Vector2(r.position.x - 28.0, r.position.y + r.size.y * .16)
+	var right := Vector2(r.end.x + 28.0, left.y)
+	var first := _scene.get_child_count()
 	if arena:
-		_arena_details(a, rear, left, right)
+		_arena_details(a, rear, rear - Vector2(r.size.x * .32, 0), rear + Vector2(r.size.x * .32, 0))
+		RIM.place(_scene, first, _scale, _intersects_path)
 		return
 	match style:
 		0:
-			_card(rear, SIGNPOST, 0.94, Color("#ded5ad"))
-			_card(right, HAY, 0.72, Color("#d8c59b"))
+			_model(rear, SIGNPOST, 0.94, Color("#ded5ad"))
+			_model(right, HAY, 0.72, Color("#d8c59b"))
 		1:
-			_card(rear, CART, 1.14, Color("#f3dfba"))
-			_card(left, CRATES, 0.64, Color("#e0c5a2"))
-			_card(right, WALL, 1.16, Color("#ddd2b2"))
+			_model(rear, CART, 1.14, Color("#f3dfba"))
+			_model(left, CRATES, 0.64, Color("#e0c5a2"))
+			_model(right, WALL, 1.16, Color("#ddd2b2"))
 		2:
-			_card(rear, STELE, 1.20, Color("#d2d7c4"))
-			_card(left, LANTERN, 0.91, Color("#d5d7b2"))
-			_card(right, LANTERN, 0.91, Color("#d5d7b2"))
+			_model(rear, STELE, 1.20, Color("#d2d7c4"))
+			_model(left, LANTERN, 0.91, Color("#d5d7b2"))
+			_model(right, LANTERN, 0.91, Color("#d5d7b2"))
 		3:
-			_card(rear, OAK, 1.60, Color("#c6d0a5"))
-			_card(left, ROCK, 0.68, Color("#c7cb9c"))
+			_model(rear, OAK, 1.60, Color("#c6d0a5"))
+			_model(left, ROCK, 0.68, Color("#c7cb9c"))
+	# Side props are separate from the central landmark. A northern road may
+	# move the sign without moving the supplies on either side of the room.
+	for i in range(first, _scene.get_child_count()):
+		RIM.place(_scene, i, _scale, _intersects_path, i + 1)
 
 func _arena_details(area: Dictionary, rear: Vector2, left: Vector2, right: Vector2) -> void:
 	var stone := _ground("arena ruins", STONE, Color("#75796b"), 1.35, false, 0.0, 0.33, true)
 	match String(area.id):
 		"arena_mill":
-			# Borrow the wheel texture, not the village's working mill or silhouette.
+			# Reuse the watermill rotor with its axle at half height.
 			_box(_at(rear + Vector2(-53.0, -17.0), 0.52), Vector3(1.04, 1.09, 0.34), stone, "CollapsedMillFoot", _scene)
-			_card(rear, WHEEL, 1.28, Color("#d1c2a2"), 0.09)
-			_card(left, CRATES, 0.49, Color("#cdb69b"))
-			_card(right, CART, 0.84, Color("#cdb69b"))
+			_model(rear, WHEEL, 1.28, Color("#d1c2a2"), 0.09)
+			_model(left, CRATES, 0.49, Color("#cdb69b"))
+			_model(right, CART, 0.84, Color("#cdb69b"))
 		"arena_crypt":
-			_card(rear, STELE, 1.31, Color("#bed0bf"))
+			_model(rear, STELE, 1.31, Color("#bed0bf"))
 			for t: float in [-1.0, 1.0]:
-				_card(rear + Vector2(47.0 * t, 15.0), LANTERN, 0.80, Color("#b1b9a6"))
+				_model(rear + Vector2(47.0 * t, 15.0), LANTERN, 0.80, Color("#b1b9a6"))
 			_rock(Rect2(left - Vector2(38, 20), Vector2(76, 40)), 0.49, "CryptCairn")
 			_rock(Rect2(right - Vector2(30, 20), Vector2(60, 40)), 0.64, "CryptCairn")
 		_:
@@ -127,8 +138,8 @@ func _arena_details(area: Dictionary, rear: Vector2, left: Vector2, right: Vecto
 				var x := (float(i) - 1.0) * 71.0
 				var h: float = [1.28, 0.78, 1.54][i]
 				_box(_at(rear + Vector2(x, 0), h * 0.5), Vector3(0.42, h, 0.41), stone, "RuinedHallColumn")
-			_card(left, WALL, 0.57, Color("#c7c4ab"))
-			_card(right, WALL, 0.79, Color("#bbbca3"))
+			_model(left, WALL, 0.57, Color("#c7c4ab"))
+			_model(right, WALL, 0.79, Color("#bbbca3"))
 
 func _in_water(point: Vector2) -> bool:
 	for bed: Rect2 in _riverbeds:
@@ -152,8 +163,9 @@ func _road(road: Dictionary) -> void:
 		for i in range(30, roundi(length) - 24, 55):
 			for sign_side: float in [-1.0, 1.0]:
 				var point := Vector2(r.position.x + i, r.get_center().y + sign_side * (r.size.y * 0.5 + 21.0)) if horizontal else Vector2(r.get_center().x + sign_side * (r.size.x * 0.5 + 21.0), r.position.y + i)
-				if not _walkable(point, 15.0):
-					_rock(Rect2(point - Vector2(26, 16), Vector2(52, 32)), 0.41 + 0.18 * _rng.randf(), "PassStone")
+				var foot := Rect2(point - Vector2(26, 16), Vector2(52, 32))
+				if not _intersects_path(foot):
+					_rock(foot, 0.41 + 0.18 * _rng.randf(), "PassStone")
 		return
 
 func _bridge(r: Rect2, horizontal: bool, road: Dictionary) -> void:
@@ -173,12 +185,17 @@ func _bridge(r: Rect2, horizontal: bool, road: Dictionary) -> void:
 	_floor(r.grow(8.0), 0.017, _ground("deck_edge", PLANKS, Color("#725e44"), 1.0), "BridgeSides")
 	_floor(r, 0.025, _ground("deck", PLANKS, Color("#a99a7b"), 1.0), "Road_" + str(road.kind))
 	var rail := _solid("weathered_rail", Color("#654b37"))
+	# Topology overlaps the two rooms to keep the floor continuous. Railing
+	# only spans the river, so a walker can still turn at either abutment.
+	var span := length - 2.0 * endpoint_collar
+	if span <= 0.0:
+		return
 	for t: float in [-1.0, 1.0]:
-		var head := r.get_center() + (Vector2.DOWN if horizontal else Vector2.RIGHT) * t * (width * 0.5 + 3.5)
-		var beam := Vector3(length * _scale, 0.09, 0.08) if horizontal else Vector3(0.08, 0.09, length * _scale)
+		var head := r.get_center() + (Vector2.DOWN if horizontal else Vector2.RIGHT) * t * (width * .5 + .07 / _scale)
+		var beam := Vector3(span * _scale, .09, .08) if horizontal else Vector3(.08, .09, span * _scale)
 		_box(_at(head, 0.27), beam, rail, "BridgeRail")
-		for offset in range(13, roundi(length), 62):
-			var point := head + (Vector2.RIGHT if horizontal else Vector2.DOWN) * (offset - length * 0.5)
+		for offset in range(13, floori(span - .065 / _scale), 62):
+			var point := head + (Vector2.RIGHT if horizontal else Vector2.DOWN) * (offset - span * .5)
 			_box(_at(point, 0.21), Vector3(0.13, 0.42, 0.13), rail, "BridgePost")
 
 func _waterline(r: Rect2, vertical_flow: bool) -> PackedVector2Array:
@@ -205,7 +222,15 @@ func _barrier(r: Rect2) -> void:
 		return
 	var near := _nearest_style(r.get_center())
 	_rock(r.grow(-1.5), clampf(minf(r.size.x, r.size.y) * _scale, 0.28, 0.72), "InteriorCover")
-	_card(r.get_center(), WALL if near == 1 else ROCK, 0.62 if near == 1 else 0.39, Color("#b9b099"), 0.18)
+	var cap := _model(r.get_center(), WALL if near == 1 else ROCK, 0.62 if near == 1 else 0.39, Color("#b9b099"), 0.18)
+	# The generator already registered this boulder. Keep its rotated cap
+	# inside that same rectangle, including an off-centre model pivot.
+	var factor := 1.0
+	for part in RIM.parts(cap, _scale):
+		var extent := (part.position - r.get_center()).abs().max((part.end - r.get_center()).abs())
+		var ratio := r.size * .49 / extent.max(Vector2.ONE)
+		factor = minf(factor, minf(ratio.x, ratio.y))
+	cap.scale *= factor
 
 func _gate(gate: Dictionary, index: int) -> void:
 	var at: Vector2 = gate.position
@@ -215,14 +240,16 @@ func _gate(gate: Dictionary, index: int) -> void:
 	_scene.add_child(node)
 	var boss := index >= 0
 	var silhouette := posmod(index, 3)
-	var radius := 0.51 if boss else 0.35
+	var radius := FOOT.stone_post(true, boss, 1.0).get_center().x - .08
 	var height := 1.63 if boss else 1.10
 	var stone := _ground("jamb", STONE, Color("#777568"), 0.91, false, 0.0, 0.28, true)
 	var light_color: Color = GATE_COLORS[silhouette] if boss else Color("#8fcabe")
 	var aura := _solid("seal_" + str(light_color), light_color, 0.62)
 	for side: float in [-1.0, 1.0]:
-		_box(Vector3(side * (radius + 0.08), height * 0.37, -0.13), Vector3(0.24, height * 0.74, 0.22), stone, "Jamb", node)
-		_box(Vector3(side * (radius + 0.08), 0.09, -0.12), Vector3(0.36, 0.18, 0.34), stone, "Plinth", node)
+		var base := FOOT.stone_post(true, boss, side)
+		var foot := base.get_center()
+		_box(Vector3(foot.x, height * 0.37, -0.13), Vector3(0.24, height * 0.74, 0.22), stone, "Jamb", node)
+		_box(Vector3(foot.x, 0.09, foot.y), Vector3(base.size.x, 0.18, base.size.y), stone, "Plinth", node)
 		if boss:
 			_box(Vector3(side * (radius - 0.07), height * 0.36, 0.009), Vector3(0.04, 0.49, 0.025), aura, "EngravedSeal", node)
 		if boss and silhouette == 1:
@@ -267,7 +294,8 @@ func _mark_bank(r: Rect2, style: int, id: String) -> void:
 			var grass_lip := style in [0, 3] and (i + side) % 3 != 1
 			_rock(lip, height, "TrailBank", grass_lip)
 			if grass_lip and (i + side) % 2 == 0:
-				_card(point, BUSH, _rng.randf_range(0.35, 0.56), Color("#acb296"), height * 0.42)
+				var bush := _model(point, BUSH, _rng.randf_range(0.35, 0.56), Color("#acb296"), height * 0.42)
+				RIM.place(_scene, bush.get_index(), _scale, _intersects_path)
 
 func _intersects_path(rect: Rect2) -> bool:
 	for other: Rect2 in _layout.get("walkable", []):
@@ -290,22 +318,24 @@ func _grow_edges(r: Rect2, style: int) -> void:
 				_: pt = r.position + Vector2(-d, r.size.y * t)
 			if _walkable(pt, 23.0) or _in_water(pt):
 				continue
+			var first := _scene.get_child_count()
 			# Low in foreground so no encounter is hidden behind potential canopies.
 			if side == 0 and style != 1:
-				var pine: Texture2D = [PINE_SHORT, PINE_MEDIUM, PINE_TALL, OAK][_rng.randi_range(0, 3)]
-				_card(pt, pine, _rng.randf_range(1.39, 2.32), Color("#abb798"))
+				var pine: String = [PINE_SHORT, PINE_MEDIUM, PINE_TALL, OAK][_rng.randi_range(0, 3)]
+				_model(pt, pine, _rng.randf_range(1.39, 2.32), Color("#abb798"))
 			elif side == 2 or style == 1 or style == 2:
 				var w := _rng.randf_range(27.0, 54.0)
 				var z := _rng.randf_range(14.0, 25.0)
 				_rock(Rect2(pt - Vector2(w, z), Vector2(w * 2.0, z * 2.0)), _rng.randf_range(0.24, 0.61), "BankRock")
 				if i % 2 == 1 and style != 1:
-					_card(pt, BUSH, 0.48, Color("#a9ab88"), 0.09)
+					_model(pt, BUSH, 0.48, Color("#a9ab88"), 0.09)
 				if style == 1 and i % 3 == 0:
-					_card(pt, WALL, _rng.randf_range(0.47, 0.73), Color("#b5a387"), 0.15)
+					_model(pt, WALL, _rng.randf_range(0.47, 0.73), Color("#b5a387"), 0.15)
 			elif i % 3 == 1:
-				_card(pt, PINE_SHORT, _rng.randf_range(0.82, 1.27), Color("#a6b093"))
+				_model(pt, PINE_SHORT, _rng.randf_range(0.82, 1.27), Color("#a6b093"))
 			else:
-				_card(pt, BUSH, _rng.randf_range(0.45, 0.69), Color("#b1ad90"))
+				_model(pt, BUSH, _rng.randf_range(0.45, 0.69), Color("#b1ad90"))
+			RIM.place(_scene, first, _scale, _intersects_path)
 
 func _style(a: Dictionary) -> int:
 	var key := String(a.get("id", ""))
@@ -434,21 +464,14 @@ func _mesh(mesh: Mesh, pos: Vector3, mat: Material, label: String, parent: Node3
 	(_scene if parent == null else parent).add_child(node, true)
 	return node
 
-func _card(at: Vector2, tex: Texture2D, height: float, tint: Color, raised := 0.0) -> void:
-	var card := Sprite3D.new()
-	card.name = "Paint_" + tex.resource_path.get_file().get_basename()
-	card.texture = tex
-	card.modulate = tint
-	card.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	card.alpha_scissor_threshold = 0.44
-	card.shaded = true
-	card.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if not _texture_feet.has(tex):
-		var img := tex.get_image()
-		var trim := img.get_used_rect() if img != null else Rect2i()
-		_texture_feet[tex] = (float(trim.end.y) / float(tex.get_height()) - 0.5) if trim.has_area() else 0.5
-	card.position = _at(at, raised + height * float(_texture_feet[tex]))
-	card.pixel_size = height / float(tex.get_height())
-	_scene.add_child(card, true)
+func _model(at: Vector2, id: String, height: float, tint: Color, raised := 0.0) -> Node3D:
+	var key := SCENERY_MODELS.CATALOG.stamp(int(_layout.get("seed", 0)), at, id)
+	var yaw := (float(key & 255) / 127.5 - 1.0) * .18
+	var base := _at(at, raised)
+	if id == WHEEL:
+		# The rotor's local origin is its axle.
+		base.y += height * .5
+		yaw = 0.0
+	var anchor := SCENERY_MODELS.mount(_scene, _projection, id, base, height, yaw, 0, 0, tint)
+	anchor.set_meta(&"source_kind", id)
+	return anchor

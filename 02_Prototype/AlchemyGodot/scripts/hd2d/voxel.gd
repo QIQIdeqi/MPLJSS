@@ -28,6 +28,17 @@ static func material() -> ShaderMaterial:
 	return _surface
 
 
+## Missing X/Z spans retain the model's proportions at the authored height.
+static func fit(id: String, size: Vector3) -> Vector3:
+	var extent := mesh(id).get_aabb().size.max(Vector3.ONE * .0001)
+	var result := Vector3.ONE * (size.y / extent.y if size.y > 0.0 else 1.0)
+	if size.x > 0.0:
+		result.x = size.x / extent.x
+	if size.z > 0.0:
+		result.z = size.z / extent.z
+	return result
+
+
 static func create(id: String, height: float = 0.0) -> MeshInstance3D:
 	var result := MeshInstance3D.new()
 	result.name = id.get_file()

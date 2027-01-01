@@ -54,4 +54,32 @@ func run() -> void:
 	check(not banner.visible and banner.line.text.is_empty(), "fully dismisses and clears text")
 	check(banner.mouse_filter == Control.MOUSE_FILTER_IGNORE and banner.line.mouse_filter == Control.MOUSE_FILTER_IGNORE
 			and banner.scrim.mouse_filter == Control.MOUSE_FILTER_IGNORE, "does not catch inputs or take focus")
+	banner.collect("magic_shard",1)
+	banner.collect("magic_shard",2)
+	banner.collect("wind_crystal",1)
+	banner.collect("fire_powder",1)
+	banner.collect("dew",4)
+	banner.collect("dew",0)
+	banner.announce("事件完成","草垛后的响动","白霜矿皮可采集",true)
+	banner.advance(.33)
+	check(banner._rich.visible and not banner.line.visible and banner._message=="事件完成", "one shared completion banner")
+	check(banner._subject.source=="草垛后的响动" and banner._detail.source=="白霜矿皮可采集" and banner._subject.get_rect().end.y<=banner._detail.position.y,"result has a separate, smaller fact")
+	var grants := {}
+	for i in 5:
+		banner.advance(3)
+		if not banner.visible: break
+		check(banner._message=="获得材料" and banner._current.has("goods"),"pending receipts follow completion")
+		var width := -22
+		for id in banner._current.goods:
+			check(not grants.has(id),"one entry per pending item")
+			grants[id] = banner._current.goods[id]
+			width += int(banner._good(id,grants[id]).width) + 22
+		check(width <= banner._rich.size.x - 32,"material row respects margins")
+	check(not banner.visible and grants=={"magic_shard":3,"wind_crystal":1,"fire_powder":1,"dew":4},"real quantities drain without a repeated total")
+	banner.announce("采集完成")
+	banner.advance(.31)
+	check(banner._message=="采集完成" and not banner._subject.visible and not banner._detail.visible,"simple result has no filler lines")
+	banner.dismiss()
+	check(not banner.visible and banner._queue.is_empty() and banner._gains.is_empty(),"no stale notifications after teardown")
+	print("SYSTEM NOTICE failures=",failures)
 	quit(1 if failures else 0)

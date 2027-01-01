@@ -118,8 +118,8 @@ func check_gameplay(stage: Node2D) -> void:
 			and not physics_shape_at(body, mapping.to_pixel(original["Buildings/Well"]), "WellRim"),
 			"well rim blocks the new location and clears the old one")
 	var gate := moved("Buildings/Runegate")
-	var gate_art := full.get_node("Runegate/Card") as Sprite3D
-	check(gate_art.texture != null and gate_art.global_position.is_equal_approx(gate), "fog gate art moves")
+	var gate_art := full.get_node("Runegate/VoxelLandmark/gate") as MeshInstance3D
+	check(gate_art.mesh != null and gate_art.global_position.is_equal_approx(gate), "fog gate art moves")
 	var target: Vector2 = mapping.to_pixel(gate + Vector3(0, 0, 0.20))
 	check(stage.GATE.is_equal_approx(target), "entrance stays registered to the moved fog gate")
 	stage.player.position = mapping.to_pixel(original["Buildings/Runegate"] + Vector3(0, 0, 0.20))
@@ -135,8 +135,8 @@ func check_gameplay(stage: Node2D) -> void:
 	check(stage.town_notice_time > 0.0 or stage.entry_select_ui.visible, "interact at the moved gate triggers the story or departure")
 
 	var tree := moved("Trees/Tree01")
-	var pine := full.get_node("PineFoot/Pine") as Sprite3D
-	check(pine.texture != null and pine.global_position.is_equal_approx(tree), "pine art moves to its new footpoint")
+	var pine := full.get_node("PineFoot/Pine") as MeshInstance3D
+	check(pine.mesh != null and pine.global_position.is_equal_approx(tree), "pine art moves to its new footpoint")
 	check(physics_shape_at(body, mapping.to_pixel(tree), "PineTrunk"), "moved pine has a blocking trunk")
 	var trough := moved("FarmProps/SouthTrough")
 	var trough_art := full.get_node("FarmProps/SouthTrough") as Node3D
@@ -213,7 +213,7 @@ func check_survey_edit(stage:Node2D)->void:
 		if row.model=="village/trough":want=v.vec(row.at);break
 	var found:=false
 	for prop:Node3D in stage.village_view.world_view.scenery.riverside.pieces:
-		if prop.get_meta("design")=="village/trough" and prop.global_position.distance_to(want)<.001 and prop.has_node("Footprint"):found=true
+		if prop.get_meta("design")=="village/trough" and prop.global_position.distance_to(want)<.001 and prop.get_node("trough").has_meta("movement_shapes"):found=true
 	check(found,"relocated water trough mesh and live footprint follow edited document")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	unload_current_scene();await process_frame

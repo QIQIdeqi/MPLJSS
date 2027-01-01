@@ -16,7 +16,7 @@ var host_menu := OptionButton.new()
 var fixture := OptionButton.new()
 var original_count := 3
 var socket_grid: GridContainer
-var socket_status: Label
+var socket_status := preload("res://scripts/hd2d/input_line.gd").new()
 var sockets: Array[Button] = []
 var suggestions: Array[Button] = []
 var batch_buttons: Array[Button] = []
@@ -36,7 +36,7 @@ func setup(panel) -> void:
 	console._menu(row,host_menu,"TrialSkill")
 	for id in SKILLS.ids():
 		console._item(host_menu,SKILLS.title(id),id)
-		host_menu.set_item_icon(host_menu.item_count-1,console.SKIN.SPELLS.glyph(id))
+		host_menu.set_item_icon(host_menu.item_count-1,console.SKIN.SPELLS.texture(id))
 		host_menu.get_popup().set_item_tooltip(host_menu.item_count-1,console.SKIN.SPELLS.origin(id)+"\n"+SKILLS.TUNING[id].description)
 	console._item(host_menu,"空编 · 十纹魔弹","magic_bolt")
 	host_menu.get_popup().set_item_tooltip(host_menu.item_count-1,SKILLS.MAGIC_BOLT_DESCRIPTION % RUNES.TEN_BOLT_SOCKET_COUNT)
@@ -48,7 +48,7 @@ func setup(panel) -> void:
 	fixture.item_selected.connect(func(_i): replay())
 	row = console._row(self)
 	compare = _cell(row,"切裸招",_compare,"TrialCompare")
-	_cell(row,"重放 F5",replay,"TrialReplay")
+	_cell(row,"重放",replay,"TrialReplay")
 	assist = _cell(row,"加普攻",replay,"TrialAssist")
 	assist.toggle_mode = true
 	assist.tooltip_text = "额外启用无符文魔法弹，用于触发裂痕等效果。实伤统计包含普攻。"
@@ -61,9 +61,11 @@ func setup(panel) -> void:
 	for i in 2:
 		suggestions.append(_cell(row,"",_load_route.bind(i),"TrialRoute%d" % (i+1)))
 	row = console._row(self)
-	socket_status = console._label(row,"",13,console.MUTED)
-	socket_status.name = "TrialCapacity"
-	socket_status.tooltip_text = "点击下方符文装卸。左键点击已装符文升一级，右键降一级。"
+	console._attach_label(row, socket_status, 13, console.MUTED, "TrialCapacity")
+	socket_status.autowrap_mode = TextServer.AUTOWRAP_OFF
+	socket_status.custom_minimum_size.y = 35
+	socket_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	socket_status.tooltip_text = "点选下方符文装卸。已装符文每次调整一级。"
 	for i in TIER.size():
 		var button := _cell(row,"全"+TIER[i],_all_levels.bind(i+1),"TrialAll%d" % (i+1))
 		button.tooltip_text = "将这招已装的符文全部设为%s级并重放" % TIER[i]
@@ -270,7 +272,7 @@ func _refresh(bindings: Array) -> void:
 	assist.text = "关普攻" if assist.button_pressed else "加普攻"
 	var capacity := RUNES.socket_count(host,_ten())
 	socket_grid.columns = ceili(capacity * 0.5) if _ten() else capacity
-	socket_status.text = "%s %d/%d 孔 · 左升右降" % ["未启用" if bare else "已装", bindings.size(), capacity]
+	socket_status.set_copy("%s %d/%d 孔　{cap:左键}升 {cap:右键}降" % ["未启用" if bare else "已装", bindings.size(), capacity])
 	for i in suggestions.size():
 		suggestions[i].disabled = not _valid_route(i)
 		if suggestions[i].disabled:

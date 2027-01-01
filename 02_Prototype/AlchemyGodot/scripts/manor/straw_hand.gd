@@ -6,6 +6,7 @@ const LOOK := preload("res://scripts/manor/manor_art.gd")
 var role := ""
 var manor_slot := -1
 var cooldown := 0.0
+const HASTE_SECONDS := 4.0
 var haste := 0.0
 var rally_in := 0.0
 var cast: Dictionary = {}

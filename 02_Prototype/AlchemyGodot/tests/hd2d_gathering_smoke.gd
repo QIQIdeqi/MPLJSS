@@ -83,7 +83,7 @@ func _sample(id: String) -> void:
 		_place()
 		await process_frame
 	for i in 2:
-		_check(gather.labels[i].visible and not gather.labels[i].text.contains("采集"), id+" far")
+		_check(gather.labels[i].visible and not gather.labels[i].text.contains("采集") and not gather.labels[i].key_view.visible, id+" far")
 		var model: MeshInstance3D = gather.landmarks.pieces[i]
 		_check(model.visible and model.get_meta("voxel_id")=="regions/site_"+gather.material_ids[i],id+" mesh")
 		_check(model.position.is_equal_approx(world.surface_at(gather.sites[i].position)),id+" height")
@@ -110,6 +110,10 @@ func _sample(id: String) -> void:
 	gather.sites[1].position = origin+Vector2(132,14)
 	_place()
 	_check(gather.labels[0].text.contains("采集"),id+" exactly at reach")
+	var plate = gather.labels[0]
+	var inner := Rect2(Vector2.ZERO,plate.size).grow(-5)
+	_check(plate.key_view.visible and inner.encloses(plate.key_view.get_rect()),id+" key inside rim")
+	_check(inner.encloses(plate.icon_view.get_rect()) and not plate.key_view.get_rect().intersects(plate.icon_view.get_rect()),id+" item inside rim, separate from key")
 	await _shot(id+"-near")
 	var key := InputEventAction.new()
 	key.action = "interact"

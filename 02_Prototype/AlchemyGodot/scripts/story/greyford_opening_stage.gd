@@ -5,12 +5,12 @@ const WORLD := preload("res://scripts/hd_village.gd")
 const HERO := preload("res://scripts/lilita.gd")
 const MAP := preload("res://scripts/village_v2_gameplay_runtime.gd")
 const SKY_SHADER := preload("res://shaders/hd2d/greyford_opening_sky.gdshader")
-const VIAL := preload("res://scenes/fx/brew_result_vial.png")
+const JOINERY := preload("res://scripts/hd2d/timber.gd")
 
 var people: Dictionary[String, Sprite3D] = {}
 var _world: WORLD
 var _house: Vector3
-var _vial: Sprite3D
+var _vial: MeshInstance3D
 var _sky := ShaderMaterial.new()
 var _original_sky: Material
 var _original_clock: float
@@ -49,11 +49,32 @@ func mount(world: WORLD) -> void:
 	_actor("c", preload("res://art/village_hd/npcs/hd2d/npc_captain_down_idle.png"), 0.82)
 	_actor("s", preload("res://art/village_hd/npcs/hd2d/npc_guard_stay.png"), 0.765)
 	_actor("l", HERO.SHEET, 0.676)
-	_vial = world.make_card(VIAL, 0.145)
-	_vial.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	_vial.rotation.x = 0.0
+	_vial = JOINERY.piece(self, &"MorningElixir", _bottle)
 	_vial.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_vial)
+
+
+# 与药架小瓶共用体素材质。底部为手部原锚点，弧肩与窄颈沿 Y 轴分层。
+static func _bottle(st: SurfaceTool) -> void:
+	var y := .004
+	for course: Array in [
+		[.010, .046, "#784238"], [.012, .067, "#db642a"], [.023, .081, "#fc9b24"],
+		[.015, .081, "#e57422"], [.007, .072, "#ffbf55"], [.009, .063, "#ad7758"],
+		[.007, .044, "#d29358"], [.019, .024, "#8d5442"], [.008, .036, "#e6a55c"],
+		[.014, .025, "#87462e"], [.006, .028, "#cb8043"],
+	]:
+		var rise: float = course[0]
+		var width: float = course[1]
+		var tone := Color(course[2])
+		var base := Vector3(0, y + rise * .5, 0)
+		JOINERY.box(st, base, Vector3(width, rise, width * .6), tone)
+		for side: float in [-1.0, 1.0]:
+			JOINERY.box(st, base + Vector3(0, 0, side * width * .4),
+					Vector3(width * .6, rise, width * .2), tone)
+		y += rise
+	JOINERY.box(st, Vector3(-.018, .056, .041), Vector3(.009, .018, .004), Color("#ffe0a4"))
+	JOINERY.box(st, Vector3(-.013, .068, .037), Vector3(.008, .006, .003), Color("#fff6d2"))
+	JOINERY.box(st, Vector3(.009, .031, .041), Vector3(.014, .006, .004), Color("#ffcb4c"))
+	JOINERY.box(st, Vector3(0, .102, 0), Vector3(.034, .005, .034), Color("#efba69"), 0, Vector3.UP, true)
 
 
 func _conceal(item: Node3D) -> void:

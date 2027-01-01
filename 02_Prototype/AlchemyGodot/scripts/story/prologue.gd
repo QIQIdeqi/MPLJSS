@@ -111,7 +111,7 @@ func show_error(text: String) -> void:
 	# Unlock only here so a deliberate retry works, but successful completion stays single-shot.
 	completion_requested = false
 	player.stop()
-	$Error.text = text + "\n按 Enter / 空格重试。"
+	$Error.set_copy(text + "\n{cap:Enter} / {cap:Space} 重试")
 	$Error.show()
 
 func wake_quick_skip() -> void:

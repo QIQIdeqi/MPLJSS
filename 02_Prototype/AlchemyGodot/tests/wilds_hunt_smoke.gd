@@ -120,7 +120,7 @@ func play() -> bool:
 	if not f.boss_gates.has(owner):
 		return false
 	var gate: Dictionary = f.boss_gates[owner]
-	check(f.lab_can_walk(gate.position, 55.0) and f.chunk_at(gate.position) == owner and not f.use_gate(gate), "walkable, owned and out of F range")
+	check(f._chunk_space[owner].clear_at(gate.position, 55.0) and f.chunk_at(gate.position) == owner and not f.use_gate(gate), "underlying pad clears 55px before fitting piers, owned and out of F range")
 	f._retire_chunk(owner)
 	cross(Vector2i(5, 0), 21)
 	check(f.seen_bosses.size() == 1 and f.boss_gates.is_empty(), "unloaded owner prevents other rolls")

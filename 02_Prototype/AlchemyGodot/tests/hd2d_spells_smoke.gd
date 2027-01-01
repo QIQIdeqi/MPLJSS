@@ -1,6 +1,6 @@
 extends SceneTree
 ## Run with -- --migration-test. Add --spell-proof=<path.png> for a contact sheet.
-## No real profile is loaded. Test every unknown and known recipe in the furnace.
+## Isolated, stocked profile. Test every unknown and known recipe in the V0.3 furnace.
 
 const ICONS := preload("res://scripts/hd2d/spell_icons.gd")
 const CATALOG := ICONS.CATALOG
@@ -40,7 +40,7 @@ func _run() -> void:
 	all.sort()
 	_check(base.size() == 200 and base == all, "20 base and 180 additive outcomes")
 	var cached := ICONS.texture(&"sk_soul_needle")
-	_exercise()
+	await _exercise()
 	_check(cached == ICONS.texture(&"sk_soul_needle"), "cached skill icon")
 	if not _path.is_empty():
 		_check(_proof != null and _proof.save_png(_path) == OK, "write proof in HD2D mode")
@@ -57,19 +57,36 @@ func _exercise() -> void:
 	if not _path.is_empty():
 		_proof = Image.create_empty(1120, 3840, false, Image.FORMAT_RGBA8)
 		_proof.fill(Color("10222d"))
+	var atlas: Image
+	if DisplayServer.get_name() != "headless":
+		await process_frame
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var first := ICONS.texture(&"sk_fireball") as AtlasTexture
+		atlas = first.atlas.get_image()
+		_check(atlas != null and not atlas.is_empty(), "shared rack rendered")
 	var seen := {}
+	var cells := {}
+	var painted := {}
 	for id: String in CATALOG.ids():
 		var icon := ICONS.texture(id, fallback) as AtlasTexture
 		_check(icon != null and ICONS.texture(id) == icon, "art and cache " + id)
 		if not icon:
 			continue
-		var piece := icon.get_image()
+		_check(not cells.has(icon.region) and icon.region.size == Vector2.ONE*ICONS.CROP, "one rack cell per recipe " + id)
+		cells[icon.region] = id
+		var piece := ICONS.glyph(id).get_image()
 		var area := piece.get_used_rect()
 		var key := hash(piece.get_data())
 		_check(piece.get_size() == Vector2i(48, 48) and icon.filter_clip and not seen.has(key), "unique " + id)
 		seen[key] = id
 		_check(piece.detect_alpha() != Image.ALPHA_NONE and area.has_area() and area.position.x > 0
 			and area.position.y > 0 and area.end.x < 48 and area.end.y < 48, "crisp margin " + id)
+		if atlas:
+			piece = atlas.get_region(Rect2i(icon.region))
+			var hash_3d := hash(piece.get_data())
+			_check(piece.get_used_rect().has_area() and not painted.has(hash_3d), "distinct rendered rack medallion " + id)
+			painted[hash_3d] = id
 		if _proof:
 			_add_proof(piece, id)
 	_check(seen.size() == 200, "all cells")
@@ -99,6 +116,8 @@ func _check_shared_art() -> void:
 func _check_discovery() -> void:
 	var profile := STORE.new()
 	profile.setup(ConfigFile.new())
+	for id in preload("res://data/materials/material_data.gd").ids():
+		profile.material_inventory[id] = 10
 	var view = UI.instantiate()
 	root.add_child(view)
 	view.setup(null, profile)
@@ -112,11 +131,15 @@ func _check_discovery() -> void:
 			view._drop_on_tray(0,recipe.main)
 			view._drop_on_tray(1,recipe.aux)
 			_check(view.selected_skill == id and not profile.has_crafted_skill(id)
-				and forecast.text == "？？？" and forecast.tooltip_text.is_empty(), "sealed recipe " + id)
+				and forecast.text == "？？？" and not CATALOG.title(id) in forecast.tooltip_text, "sealed recipe " + id)
 		profile.record_crafted_skill(id)
 		view._fill_known_recipe(id)
-		_check(view.selected_skill == base and view.brew_potion == recipe.potion and id in view.forecast.options
-				and (forecast.text == CATALOG.title(id) if id == base else CATALOG.title(id) in forecast.tooltip_text),
+		var index: int = view.forecast.options.find(id)
+		# V0.3 lists each modifier result on its own hoverable card.
+		var shown := forecast.text == CATALOG.title(id)
+		if base != id:
+			shown = index >= 0 and view.modifier_info[index].visible and view.modifier_info[index].tooltip_text.begins_with(CATALOG.title(id)+"\n")
+		_check(view.selected_skill == base and view.brew_potion == recipe.potion and index >= 0 and shown,
 				"revealed recipe " + id)
 	view.close()
 	view.free()

@@ -1,140 +1,139 @@
 extends Node3D
-## All positions in metres relative to the existing yard. These are individual
-## cutouts around the voxel building, not a fullscreen backdrop. Decorative
-## items remain beyond the walkable perimeter and have no collision layers.
-const PARTS := preload("res://art/manor/harvest_parts.png")
+## Rigid moving sets around the playable edge. Seek is driven by the existing
+## encounter clock so pausing, skipping and restoring need no parallel tween.
+const PROPS := preload("res://scripts/hd2d/regions/props.gd")
+const CRAFT := preload("res://scripts/hd2d/harvest_joinery.gd")
+const DOOR := preload("res://scripts/hd2d/double_door.gd")
 const HUSK := preload("res://shaders/hd2d/harvest_chaff.gdshader")
-const BANNER := Rect2(0, 0, 192, 276)
-const CART := Rect2(0, 286, 238, 225)
-const STACK := Rect2(410, 301, 152, 145)
-const SHEAF := Rect2(600, 299, 127, 174)
-const BAGS := Rect2(249, 281, 136, 103)
-const BARRELS := Rect2(648, 145, 118, 111)
-const FLARE := Rect2(404, 130, 144, 144)
-const GLOVE := Rect2(409, 0, 68, 120)
-const RING := Rect2(577, 0, 100, 100)
-const SHUTTER := Rect2(487, 0, 80, 106)
-const POST := Rect2(575, 131, 64, 136)
-const ACTOR_TILT := preload("res://scripts/projected_scenery/world_projection.gd").BATTLE_CARD_TILT
+const GLOW := preload("res://shaders/hd2d/harvest_glow.gdshader")
+const TRACK_Z := -0.333
 
+var door := DOOR.new()
 var _north: float
-var _leaves: Array[Sprite3D] = []
-var _standards: Array[Sprite3D] = []
-var _light: Array[Sprite3D] = []
+var _standards: Array[MeshInstance3D] = []
+var _lights: Array[MeshInstance3D] = []
 var _clusters: Array[Node3D] = []
-var _spark: Array[Sprite3D] = []
-var _cane: Sprite3D
-var _ring: Sprite3D
-var _glow: Sprite3D
+var _spark: Array[MeshInstance3D] = []
+var _cane: MeshInstance3D
+var _ring: MeshInstance3D
+var _glow: MeshInstance3D
 var _chaff: MultiMeshInstance3D
 var _wind: ShaderMaterial
-
-
-func _card(holder: Node3D, area: Rect2, at: Vector3, height: float, soft := false) -> Sprite3D:
-	var card := Sprite3D.new()
-	card.texture = PARTS
-	card.region_enabled = true
-	card.region_rect = area
-	card.position = at
-	card.pixel_size = height / area.size.y
-	card.offset.y = area.size.y * 0.5
-	card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED if soft else SpriteBase3D.ALPHA_CUT_DISCARD
-	card.alpha_scissor_threshold = 0.39
-	card.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	holder.add_child(card)
-	return card
-
-
-func _lit(area: Rect2, point: Vector3, size_m: float, start: float, soft := false) -> Sprite3D:
-	var light := _card(self, area, point, size_m, soft)
-	light.set_meta("start", start)
-	if soft:
-		light.offset = Vector2.ZERO
-		light.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_light.append(light)
-	return light
+var _cloth := PROPS.VOX.material().duplicate() as ShaderMaterial
+var _stores_ink := PROPS.VOX.material().duplicate() as ShaderMaterial
+var _orb := SphereMesh.new()
 
 
 func configure(half: Vector2) -> void:
 	_north = -half.y
-	# The original granary mesh's frontmost door relief ends at north - .47.
-	# Overlay jambs and let the wooden leaves recede into that same doorway.
-	_card(self, Rect2(198, 136, 200, 129), Vector3(0, 0.005, _north - 0.416), 1.53)
-	for sign_x in [-1.0, 1.0]:
-		var side: float = sign_x
-		var right: bool = side > 0.0
-		var leaf := _card(self, Rect2(298 if right else 198, 0, 100, 129),
-				Vector3(side * 0.44, 0.006, _north - 0.399), 1.535)
-		leaf.scale.x = 0.78
-		_leaves.append(leaf)
+	var frame := Node3D.new()
+	frame.name = "BarnDoors"
+	frame.position = Vector3(0, .006, _north + TRACK_Z)
+	add_child(frame)
+	door.build(1.80, 1.50, true)
+	door.mount(frame)
+	_orb.radial_segments = 16
+	_orb.rings = 8
+	for side: float in [-1.0, 1.0]:
 		for j in 2:
-			var x := side * (1.40 if j == 0 else 3.56)
-			var cloth := _card(self, BANNER, Vector3(x, 2.05, _north - 0.03),
-					2.06 if j == 0 else 2.30)
-			cloth.offset.y = -BANNER.size.y * 0.5
-			cloth.scale.x = 0.88 if j == 0 else 1.0
-			_standards.append(cloth)
-			var window := Vector3(side * (2.30 + 0.49 * j), 0.51, _north - 1.19)
-			var pane := _lit(SHUTTER, window, 0.61, 3.46 + _light.size() * 0.013)
-			pane.modulate = Color(1.42, 1.2, 1.0)
-			_lit(FLARE, window + Vector3(0, 0.32, 0.14), 1.57, 3.56 + 0.07 * j, true)
-		_lit(FLARE, Vector3(side * 1.94, 0.97, _north + 0.17), 1.79, 3.53 + side * 0.05, true)
+			var x := side * (2.13 if j == 0 else 3.57)
+			var banner := CRAFT.piece(self, &"HarvestStandard", CRAFT.standard,
+					Vector3(x, 2.05, _north - .77))
+			banner.material_override = _cloth
+			banner.scale.x = .64 if j == 0 else .91
+			_standards.append(banner)
+			var at := Vector3(side * (2.52 + .49 * j), .59, _north - 1.27)
+			var pane := CRAFT.piece(self, &"LitWindow", CRAFT.window, at)
+			_light(pane, 3.46 + _lights.size() * .013)
+			_flare(at + Vector3(0, .32, .14), 1.57, 3.56 + .07 * j)
+		_flare(Vector3(side * 1.94, .97, _north + .17), 1.79, 3.53 + side * .05)
 		_stores(half, side)
-
-	_lit(FLARE, Vector3(0, 2.01, _north - 0.38), 1.42, 3.34, true)
-	_cane = _card(self, GLOVE, Vector3(0, 0, _north + 0.06), 0.91, true)
-	_cane.offset.x = 9
-	_cane.rotation.x = ACTOR_TILT
-	_ring = _card(self, RING, Vector3(0, 0.012, _north + 0.06), 0.84, true)
-	_ring.offset = Vector2.ZERO
-	_ring.rotation.x = -PI * 0.5
-	_glow = _card(self, FLARE, Vector3(0, 0.08, _north + 0.085), 0.94, true)
-	_glow.offset = Vector2.ZERO
-	_glow.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	for j in 12:
-		var flake := _card(self, Rect2(493, 24, 7, 11), Vector3.ZERO, 0.025, true)
-		flake.rotation.x = ACTOR_TILT
-		_spark.append(flake)
+	_flare(Vector3(0, 2.01, _north - .38), 1.42, 3.34)
+	_cane = CRAFT.piece(self, &"Ferrule", CRAFT.cane)
+	_ring = MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = .399
+	torus.outer_radius = .42
+	torus.rings = 48
+	torus.ring_segments = 6
+	_ring.mesh = torus
+	var brass := StandardMaterial3D.new()
+	brass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	brass.albedo_color = Color("#ffd06c")
+	_ring.material_override = brass
+	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ring.position = Vector3(0, .024, _north + .06)
+	add_child(_ring)
+	_glow = _flare(Vector3(0, .08, _north + .085), .94, -1.0)
+	for i in 12:
+		_spark.append(CRAFT.piece(self, &"Grain", CRAFT.grain))
 	_cloud(half)
 
 
+func _light(model: MeshInstance3D, at: float) -> void:
+	model.material_override = PROPS.VOX.material().duplicate()
+	model.set_meta("start", at)
+	_lights.append(model)
+
+
+func _flare(at: Vector3, size_m: float, start: float) -> MeshInstance3D:
+	var glow := MeshInstance3D.new()
+	glow.name = "Corona"
+	glow.mesh = _orb
+	glow.scale = Vector3.ONE * size_m
+	glow.position = at
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ink := ShaderMaterial.new()
+	ink.shader = GLOW
+	glow.material_override = ink
+	add_child(glow, true)
+	if start >= 0.0:
+		glow.set_meta("start", start)
+		_lights.append(glow)
+	return glow
+
+
 func _stores(half: Vector2, side: float) -> void:
-	# Low stacks on the sides, and the crates at the back. Keep the south
-	# approach open and leave a clear strip in front of the player.
 	for j in 6:
 		var cluster := Node3D.new()
-		var point := Vector3(side * (half.x + 0.17), 0.0, lerpf(_north, half.y, (j - 0.25) / 4.0))
-		var retreat := Vector3(side * 0.94, 0, 0)
+		var point := Vector3(side * (half.x + .44), 0, lerpf(_north, half.y, (j - .25) / 4.0))
+		var retreat := Vector3(side * .94, 0, 0)
 		if j == 0:
-			point = Vector3(side * 2.59, 0.0, _north - 0.10)
-			retreat = Vector3(side * 0.74, 0.0, -0.6)
+			point = Vector3(side * 2.59, 0, _north - .34)
+			retreat = Vector3(side * .74, 0, -.6)
 		elif j >= 4:
-			point = Vector3(side * (half.x * (0.51 if j == 4 else 0.82)), 0.0, half.y + 0.80)
-			retreat = Vector3(side * 0.47, 0.0, 0.85)
+			point = Vector3(side * (half.x * (.51 if j == 4 else .82)), 0, half.y + .88)
+			retreat = Vector3(side * .47, 0, .85)
+		cluster.name = "HarvestStores"
 		cluster.set_meta("rest", point)
 		cluster.set_meta("retreat", retreat)
-		cluster.set_meta("start", 3.68 + 0.234 * j + 0.048 * side)
-		add_child(cluster)
+		cluster.set_meta("start", 3.68 + .234 * j + .048 * side)
+		add_child(cluster, true)
 		_clusters.append(cluster)
-		var group := j if side < 0.0 else j + 1
-		var bale := _card(cluster, SHEAF, Vector3(side * 0.30, 0.0, -0.22),
-				0.88 if j < 4 else 0.67)
-		bale.rotation.x = ACTOR_TILT * 0.4
-		bale.rotation.z = side * 0.12
-		var obj := _card(cluster, [STACK, BARRELS, BAGS][group % 3], Vector3.ZERO,
-				0.60 if j < 4 else 0.51)
-		obj.flip_h = side > 0
-		obj.rotation.x = ACTOR_TILT
+		var height := .60 if j < 4 else .51
+		var bale := CRAFT.piece(cluster, &"Sheaf", CRAFT.bundle, Vector3(side * .33, 0, -.22))
+		bale.scale = Vector3.ONE * height * 1.86
+		bale.rotation.y = side * .19
+		match (j if side < 0 else j + 1) % 3:
+			0:
+				PROPS.part(cluster, "common/crates", Vector3.ZERO, Vector3(.68, height, .42), side * .11)
+			1:
+				for k in 2:
+					PROPS.part(cluster, "common/barrel", Vector3((k - .5) * .33, 0, .06 * k),
+							Vector3(.32, height * (1.0 - .17 * k), .32), .26 * k)
+			2:
+				var sacks := CRAFT.piece(cluster, &"GrainSacks", CRAFT.sacks)
+				sacks.scale = Vector3.ONE * height / .52
 		if j in [0, 4]:
-			var truck := _card(cluster, CART, Vector3(side * 0.92, 0.0, -0.04), 0.79)
-			truck.flip_h = side < 0.0
-			truck.rotation.x = ACTOR_TILT
+			PROPS.part(cluster, "regions/cart", Vector3(side * .97, 0, -.05),
+					Vector3(1.02, .79, .53), .14 if side < 0 else PI - .14)
+		for item: MeshInstance3D in cluster.get_children():
+			item.material_override = _stores_ink
 		if j in [1, 3, 4]:
-			var lamp := point + Vector3(-side * (0.02 if j < 4 else 0.11), 0, 0.24)
-			_lit(POST, lamp, 1.12, 3.66 + 0.224 * j).flip_h = side > 0.0
-			_lit(FLARE, lamp + Vector3(-side * 0.145, 0.53, 0.14), 1.94,
-					3.66 + 0.224 * j, true)
+			var lamp := point + Vector3(-side * .13, 0, .28)
+			var post := PROPS.part(self, "common/lantern", lamp, Vector3(0, 1.12, 0), PI if side > 0 else 0.0)
+			_light(post, 3.66 + .224 * j)
+			_flare(lamp + Vector3(-side * .145, .53, .14), 1.94, 3.66 + .224 * j)
 
 
 func _cloud(half: Vector2) -> void:
@@ -165,76 +164,68 @@ func _cloud(half: Vector2) -> void:
 
 
 func seek(t: float) -> void:
-	var opening := 0.21 * smoothstep(1.22, 1.80, t) + 0.78 * smoothstep(8.04, 8.62, t)
-	for i in _leaves.size():
-		_leaves[i].scale.x = 0.78 * (1.0 - opening)
-		_leaves[i].position.x = (-1.0 if i == 0 else 1.0) * (0.46 + 0.46 * opening)
-		_leaves[i].visible = opening < 0.98
+	door.seek(.21 * smoothstep(1.22, 1.80, t) + .79 * smoothstep(8.04, 8.62, t))
 	var reach := smoothstep(1.83, 2.38, t)
-	var raised := 1.0 - smoothstep(2.65, 2.80, t) + 0.64 * smoothstep(4.30, 5.08, t) * (1.0 - smoothstep(5.38, 5.50, t))
+	var raised := 1.0 - smoothstep(2.65, 2.80, t) + .64 * smoothstep(4.30, 5.08, t) * (1.0 - smoothstep(5.38, 5.50, t))
 	_cane.visible = t >= 1.83 and t < 8.31
-	_cane.modulate.a = reach * (1.0 - smoothstep(8.02, 8.31, t))
-	_cane.position.y = 0.195 * raised + 0.009
-	_cane.position.z = _north - 0.32 + 0.38 * reach
-	_cane.rotation.z = 0.11 * raised
+	_cane.position.y = .195 * raised + .009
+	_cane.position.z = _north - .32 + .38 * reach
+	_cane.rotation.z = .11 * raised
+	_cane.transparency = 1.0 - reach * (1.0 - smoothstep(8.02, 8.31, t))
 	var tap := t - (5.50 if t > 5.0 else 2.80)
-	_ring.visible = tap >= 0.0 and tap < 0.38
+	_ring.visible = tap >= 0.0 and tap < .38
 	_glow.visible = _ring.visible
 	if _ring.visible:
-		_ring.scale = Vector3.ONE * lerpf(0.12, 1.0, smoothstep(-0.11, 0.34, tap))
-		_ring.modulate.a = 0.88 * (1.0 - tap / 0.38)
-		_glow.modulate.a = 0.85 * exp(-tap * 10.0)
+		_ring.scale = Vector3.ONE * lerpf(.12, 1.0, smoothstep(-.11, .34, tap))
+		_ring.transparency = 1.0 - .88 * (1.0 - tap / .38)
+		_glow.material_override.set_shader_parameter("strength", .85 * exp(-tap * 10.0))
 	for i in _standards.size():
 		var flag := _standards[i]
-		var age := t - 3.23 - (i % 2) * 0.20 - (i / 2.0) * 0.04
-		var extension := 1.0 - pow(1.0 - clampf(age / 0.56, 0.0, 1.0), 3)
+		var age := t - 3.23 - (i % 2) * .20 - (i / 2.0) * .04
+		var extension := 1.0 - pow(1.0 - clampf(age / .56, 0.0, 1.0), 3)
 		flag.visible = age > 0.0
 		if flag.visible:
-			flag.scale.y = extension * (1.0 + sin(age * 17.0) * 0.075 * exp(-age * 2.8))
-			flag.rotation.z = 0.022 * sin(age * 4.4 + i) * (1.0 - smoothstep(11.5, 14.5, t))
-	for element in _light:
-		var age := t - float(element.get_meta("start"))
-		element.visible = age > 0.0
-		if element.visible and element.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
-			element.modulate.a = smoothstep(0.0, 0.14, age) * (0.61 + 0.35 * exp(-3.7 * age) + 0.058 * sin(9.0 * age))
+			flag.scale.y = maxf(.001, extension * (1.0 + sin(age * 17.0) * .075 * exp(-age * 2.8)))
+			flag.rotation.z = .022 * sin(age * 4.4 + i) * (1.0 - smoothstep(11.5, 14.5, t))
+	for light in _lights:
+		var age := t - float(light.get_meta("start"))
+		light.visible = age > 0.0
+		if light.visible and light.mesh == _orb:
+			var intensity := smoothstep(0.0, .14, age) * (.57 + .34 * exp(-3.7 * age) + .05 * sin(9.0 * age))
+			light.material_override.set_shader_parameter("strength", intensity)
 	for cluster in _clusters:
 		var age := t - float(cluster.get_meta("start"))
 		cluster.visible = age > 0.0
 		if cluster.visible:
 			var rest: Vector3 = cluster.get_meta("rest")
 			var out: Vector3 = cluster.get_meta("retreat")
-			cluster.position = rest + out * pow(1.0 - clampf(age / 0.68, 0.0, 1.0), 3.0)
-			cluster.scale = Vector3.ONE * lerpf(0.08, 1.0, smoothstep(0.0, 0.37, age))
+			cluster.position = rest + out * pow(1.0 - clampf(age / .68, 0.0, 1.0), 3.0)
+			cluster.scale = Vector3.ONE * lerpf(.08, 1.0, smoothstep(0.0, .37, age))
 	_chaff.visible = (t > 3.65 and t < 5.28) or (t > 8.39 and t < 8.97)
 	if _chaff.visible:
 		_wind.set_shader_parameter("opening", t)
 	var age := t - (10.02 if t >= 10.02 else 9.58)
 	for i in _spark.size():
 		var seed := _spark[i]
-		seed.visible = age >= 0 and age <= 0.43
+		seed.visible = age >= 0 and age <= .43
 		if seed.visible:
-			var u := age / 0.43
-			seed.position = Vector3(0.31 - u * (0.37 + 0.18 * sin(i * 0.76)),
-					0.45 + sin(i * 3.8) * u * 0.13 - u * u * 0.28, _north + 0.56)
+			var u := age / .43
+			seed.position = Vector3(.31 - u * (.37 + .18 * sin(i * .76)),
+					.45 + sin(i * 3.8) * u * .13 - u * u * .28, _north + .56)
 			seed.rotation.z = i + u * 8.0
-			seed.modulate.a = 1.0 - u
+			seed.transparency = u
 
 
 func dusk(amount: float) -> void:
+	_cloth.set_shader_parameter("pigment", Color.WHITE.lerp(Color("#6b486c"), smoothstep(.29, .95, amount)))
+	_stores_ink.set_shader_parameter("pigment", Color.WHITE.lerp(Color("#a497b3"), smoothstep(.3, 1.0, amount)))
 	for i in _standards.size():
-		var flag := _standards[i]
-		var fall := smoothstep(0.04 * i, 0.39 + 0.04 * i, amount)
-		flag.scale.y = 1.0 + fall * 0.095
-		flag.modulate = Color.WHITE.lerp(Color("#6b486c"), smoothstep(0.29, 0.95, amount))
-	# Extinguish each pane, corona and post, in the order it lit up.
-	for element in _light:
-		var delay := clampf((float(element.get_meta("start")) - 3.34) * 0.43, 0.0, 0.56)
-		var fade := smoothstep(0.23 + delay, 0.44 + delay, amount)
-		if element.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
-			element.modulate.a = (1.0 - fade) * 0.61
+		var fall := smoothstep(.04 * i, .39 + .04 * i, amount)
+		_standards[i].scale.y = 1.0 + fall * .064
+	for light in _lights:
+		var delay := clampf((float(light.get_meta("start")) - 3.34) * .43, 0.0, .56)
+		var fade := smoothstep(.23 + delay, .44 + delay, amount)
+		if light.mesh == _orb:
+			light.material_override.set_shader_parameter("strength", (1.0 - fade) * .57)
 		else:
-			var tint := Color(1.42, 1.2, 1.0) if element.region_rect == SHUTTER else Color.WHITE
-			element.modulate = tint.lerp(Color("#42334b"), fade)
-	for cluster in _clusters:
-		for stock in cluster.get_children():
-			stock.modulate = Color.WHITE.lerp(Color("#a497b3"), smoothstep(0.3, 1.0, amount))
+			light.material_override.set_shader_parameter("pigment", Color.WHITE.lerp(Color("#42334b"), fade))

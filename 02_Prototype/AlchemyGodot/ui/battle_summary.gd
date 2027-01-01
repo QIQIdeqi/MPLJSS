@@ -7,6 +7,8 @@ signal cancel_requested
 const INK := Color("#342f21")
 const SUBTLE := Color("#6f634b")
 const F := preload("res://scripts/hd2d/folio.gd")
+const PAGE := preload("res://scripts/hd2d/regions/entry_folio.gd")
+const ITEMS := preload("res://data/materials/material_data.gd")
 const ART := preload("res://scripts/hd2d/alchemy_art.gd")
 const ENEMIES := preload("res://art/ui/combat/icon_skull.png")
 const MATERIALS := preload("res://art/ui/combat/icon_skill_bag.png")
@@ -57,6 +59,7 @@ func present(report: Dictionary) -> void:
 func set_status(text: String) -> void:
 	if _status != null:
 		_status.text = text
+		_status.visible = not text.is_empty()
 
 
 func _input(event: InputEvent) -> void:
@@ -124,16 +127,18 @@ func _build() -> void:
 	_notes.add_child(_reaction)
 	content.add_child(_rule())
 	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 10)
+	footer.alignment = BoxContainer.ALIGNMENT_CENTER
+	footer.add_theme_constant_override("separation", 16)
 	content.add_child(footer)
 	_status = _label("", 14, SUBTLE)
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	footer.add_child(_status)
-	_cancel = _button("取消", false)
-	footer.add_child(_cancel)
-	var depart := _button("返回村庄", true)
-	footer.add_child(depart)
+	var extent := Vector2(182, 44)
+	_cancel = PAGE.action(footer, Rect2(Vector2.ZERO, extent), "取消")
+	var depart := PAGE.action(footer, Rect2(Vector2.ZERO, extent), "返回村庄", true)
+	_cancel.custom_minimum_size = extent
+	depart.custom_minimum_size = extent
 	_cancel.pressed.connect(func() -> void: cancel_requested.emit())
 	depart.pressed.connect(func() -> void: return_requested.emit())
 	_cancel.focus_neighbor_right = _cancel.get_path_to(depart)
@@ -215,6 +220,27 @@ func _column(columns: HBoxContainer, title: String, suffix: String, grid := fals
 	return rows
 
 
+static func material_item(id: String, count: int) -> Label:
+	var item := _label("%s ×%d" % [ITEMS.name_of(id), count], 14, F.PAPER)
+	item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var icon := ART.ingredient(id)
+	if icon:
+		var inset := StyleBoxEmpty.new()
+		inset.content_margin_top = 77
+		item.add_theme_stylebox_override("normal", inset)
+		item.draw.connect(_item.bind(item, icon))
+	return item
+
+
+static func _item(label: Label, icon: Texture2D) -> void:
+	var at := Vector2(label.size.x * 0.5, 42)
+	var r := 24
+	F.medallion(label, at, 26, F.LINE)
+	label.draw_texture_rect(icon, Rect2(at - Vector2.ONE * r, Vector2.ONE * r * 2), false)
+
+
 func _fill_rows(list: Container, counts: Dictionary, empty_hint: String) -> void:
 	for child: Node in list.get_children():
 		list.remove_child(child)
@@ -229,11 +255,7 @@ func _fill_rows(list: Container, counts: Dictionary, empty_hint: String) -> void
 		if count <= 0:
 			continue
 		if list is GridContainer:
-			var item := _label("%s ×%d" % [id, count], 14, F.PAPER)
-			item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			list.add_child(item)
+			list.add_child(material_item(str(id), count))
 			continue
 		var row := PanelContainer.new()
 		var color := Color("#f5e9d1") if list.get_child_count() % 2 == 0 else PAPER
@@ -247,7 +269,7 @@ func _fill_rows(list: Container, counts: Dictionary, empty_hint: String) -> void
 		pair.add_child(label)
 		pair.add_child(_label(str(count), 15, INK))
 	if list.get_child_count() == 0:
-		list.add_child(_label(empty_hint, 15, SUBTLE))
+		list.add_child(_label(empty_hint, 15, F.MUTED))
 	var scroll := list.get_parent() as ScrollContainer
 	scroll.scroll_vertical = 0
 
@@ -256,14 +278,6 @@ func _duration(seconds: float) -> String:
 	var total := floori(maxf(seconds, 0.0))
 	@warning_ignore("integer_division")
 	return "%02d:%02d" % [total / 60, total % 60]
-
-
-func _button(title: String, primary: bool) -> Button:
-	var button := Button.new()
-	button.text = title
-	button.custom_minimum_size = Vector2(134 if primary else 95, 37)
-	F.action(button, primary)
-	return button
 
 
 func _rule() -> ColorRect:

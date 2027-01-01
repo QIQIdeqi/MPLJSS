@@ -1,5 +1,6 @@
 extends Node
 ## 本局专用。由原场景的战斗时钟驱动，树暂停、升级面板和首领准备期间不抢跑。
+const TRAITS := preload("res://scripts/family_hit_traits.gd")
 const C := preload("res://scripts/ai_alchemy/compiler.gd")
 const TARGETS := preload("res://scripts/ai_alchemy/combat/targets.gd")
 const CAST := preload("res://scripts/ai_alchemy/combat/cast.gd")
@@ -201,7 +202,7 @@ func apply_control(target: Dictionary, s: Dictionary, center: Vector2) -> bool:
 			return false
 		duration = 1.5
 		var previous := float(e.get("slow_left",0.0))
-		e.slow_left = maxf(previous,duration)
+		TRAITS.apply_duration(e,"slow",duration)
 		e.slow_factor = minf(float(e.get("slow_factor",1.0)) if previous > 0.0 else 1.0,1.0 - s.strength)
 	else:
 		if e.get("elite",false) or e.get("anchored",false) or e.get("rewinding",false):
@@ -219,8 +220,7 @@ func apply_control(target: Dictionary, s: Dictionary, center: Vector2) -> bool:
 					return false
 			_immune_until[stamp] = clock + 2.6
 			duration = s.strength
-			var key := "freeze_left" if s.status == "freeze" else "root_left"
-			e[key] = maxf(float(e.get(key,0.0)),duration)
+			TRAITS.apply_duration(e,s.status,duration)
 		elif s.status in ["push","pull"]:
 			if e.get("displacement_immune",false):
 				return false

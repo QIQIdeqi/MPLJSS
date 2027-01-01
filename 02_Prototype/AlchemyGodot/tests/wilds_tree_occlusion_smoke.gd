@@ -75,13 +75,8 @@ func run() -> void:
 	var corner: Vector3 = oak._bounds.end - Vector3.ONE * 0.001
 	var samples: Array[Vector3] = [oak.anchor.to_global(corner - Vector3.UP * 0.1)]
 	check(not oak.blocks(oak.anchor.to_global(corner + Vector3.UP), samples), "empty AABB corner does not obstruct")
-	var sprite := Sprite3D.new()
-	sprite.texture = SCENERY.OAK
-	chunk.add_child(sprite)
-	var card = chunk.projection.project(sprite, "canopy")
-	var uv_corner: Vector3 = card.recipe.vertices[0].lerp(Vector3.ZERO, 0.01)
-	samples = [card.to_global(uv_corner + Vector3.FORWARD)]
-	check(not card.blocks(card.to_global(uv_corner + Vector3.BACK), samples), "transparent oak art corner is ignored")
+	check(chunk.find_children("*", "Sprite3D", true, false).is_empty(),
+			"scenery chunk has no hidden sprite source")
 	field.player.position = center + Vector2(0, 450)
 	world.update_view(0.0)
 	chunk._process(0.02)

@@ -1,6 +1,12 @@
 extends RefCounted
 ## Shared by the menu and battle return. Inspect the actual scene, never
 ## prefetch progress or the time spent under the curtain.
+# The 3D village builds V2Collision under WalkBoundaries during setup.
+# Before _ready, only the player collider and the collision parent exist.
+static func has_layout(village: Node) -> bool:
+	return village.get_node_or_null("Actors/Lilita/Feet") is CollisionShape2D \
+			and village.get_node_or_null("WalkBoundaries") is StaticBody2D
+
 static func ready(village) -> bool:
 	if not is_instance_valid(village) or not village.is_inside_tree() \
 			or village.is_queued_for_deletion() or not village.is_node_ready() \
