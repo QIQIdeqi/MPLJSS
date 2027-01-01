@@ -109,6 +109,7 @@ signal story_shop_requested(npc_id: String, shop_id: String)
 @onready var boss_gate_hud: Control = get_node_or_null("Interface/BossGateHUD")
 @onready var talent_button: Button = get_node_or_null("Interface/TalentButton")
 @onready var music: AudioStreamPlayer = $Music
+@onready var _music_gain := music.volume_linear
 
 var rng := RandomNumberGenerator.new()
 var tiles: Array = []
@@ -235,7 +236,10 @@ var spore_patches: Array[Dictionary] = []
 var _next_hazard_id := 1
 var camera: Camera2D
 const SCORE := preload("res://scripts/audio/score.gd")
+const MANOR_FADE_SECONDS := 1.25 # 《麦田夜宴》一个小节
 var _score: SCORE
+var _manor_music_pending := false
+var _manor_fade: Tween
 var hd_view: HD_BATTLE
 var portal: Node2D
 var portal_position := PORTAL
@@ -1122,10 +1126,10 @@ func activate_stage() -> void:
 					else:
 						hd_view.world_view.set(key, incoming_run.outdoor[key])
 		queue_redraw()
-		if not manor_intro:
-			var boss_room := stage_is_boss or is_instance_valid(boss)
-			play_music(preload("res://audio/Music_Boss.wav") if boss_room else preload("res://audio/Music_Field.wav"),
-					null if boss_room or not is_instance_valid(hd_view) else hd_view.world_view)
+		if stage_is_boss or is_instance_valid(boss):
+			_prepare_boss_music()
+		else:
+			_play_field_music()
 		player.locked = stage_is_boss or manor_intro != null
 		if quality_battle:
 			_queue_quality_checkpoint()
@@ -1139,7 +1143,41 @@ func _play_audio(player_node: AudioStreamPlayer) -> void:
 	if DisplayServer.get_name() != "headless" and is_instance_valid(player_node):
 		player_node.play()
 
-func play_music(stream: AudioStreamWAV, sky: Node = null) -> void:
+func _play_field_music() -> void:
+	var song := SCORE.MIX.FIELD
+	if level_id in [&"greyford_01", &"greyford_wilds", &"greyford_wilds_lab"]:
+		song = SCORE.MIX.MIST_AND_WHEAT
+	play_music(song, hd_view.world_view if is_instance_valid(hd_view) else null)
+
+func _prepare_boss_music() -> void:
+	if not is_instance_valid(boss) or not boss.manor:
+		play_music(preload("res://audio/Music_Boss.wav"))
+		return
+	# Detach the surface mix too. A queued return to the field must not
+	# restart the player during the roll call or a restored countdown.
+	music.stop()
+	music.stream = null
+	_manor_music_pending = true
+
+func _start_manor_music_if_ready() -> void:
+	if not _manor_music_pending or player.locked or get_tree().paused or world_controls_blocked():
+		return
+	if not is_instance_valid(boss) or not boss.manor or boss.preparation > 0.0:
+		return
+	# Start at sample zero on handover. Only fade this player, never the
+	# Music bus (user settings) or the separate introduction effects.
+	play_music(preload("res://audio/Music_Manor.wav"), null, MANOR_FADE_SECONDS)
+
+func play_music(stream: AudioStreamWAV, sky: Node = null, fade_in := 0.0) -> void:
+	_manor_music_pending = false
+	if _manor_fade and _manor_fade.is_valid():
+		_manor_fade.kill()
+		music.volume_linear = _music_gain
+	if fade_in > 0.0:
+		music.volume_db = SCORE.MIX.REST_DB
+		# Keep the intro fade on the combat clock while the music bus keeps playing.
+		_manor_fade = music.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+		_manor_fade.tween_property(music, "volume_linear", _music_gain, fade_in)
 	if DisplayServer.get_name() == "headless" or not SCORE.enabled():
 		music.stream = SCORE.MIX.looped(stream)
 		_play_audio(music)
@@ -2667,6 +2705,8 @@ func _physics_process(delta: float) -> void:
 	if ended or boss_death:
 		return
 	if boss:
+		if _manor_music_pending:
+			_start_manor_music_if_ready()
 		hint.text = "准备 %d" % ceili(boss.preparation) if boss.preparation > 0 else boss.attack_hint() + "   ·   " + BINDINGS.label("dodge") + " 闪避"
 		var was_charged:bool=boss.spring_charge
 		var was_dash:bool=boss.first_encounter and boss.phase==boss.Phase.DASH

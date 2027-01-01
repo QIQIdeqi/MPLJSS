@@ -1346,12 +1346,10 @@ func _enter_chamber(gate: Dictionary, restoring := false) -> void:
 	if not stage_active:
 		# prepare_stage() will attach and play the correct room at activation.
 		return
+	_prepare_boss_music()
 	if boss.manor and is_instance_valid(hd_view) and (not restoring or incoming_run.get("resume_manor_intro",false)):
-		music.stop()
 		_start_manor_intro(_rift_arena)
 		_queue_quality_checkpoint()
-	else:
-		play_music(preload("res://audio/Music_Boss.wav"))
 
 func place_player_for_gate(at: Vector2) -> void:
 	player.position=at
@@ -1401,7 +1399,7 @@ func _leave_chamber() -> void:
 	world_events.set_suspended(false)
 	_restore_arena_outside(home)
 	place_player_for_gate(home)
-	play_music(preload("res://audio/Music_Field.wav"))
+	_play_field_music()
 
 func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null) -> bool:
 	if source is FIELD_ENEMY and source.has_method("footprint_radius") and source.footprint_radius()>20.0:

@@ -2,6 +2,14 @@
 
 本项目以原主题编配、剪辑、调整包络与混音。游戏媒体为成品录音；本包不含独立乐器样本、商业音源库或 DAW 软件。本文件保留各制作者和原始录音来源。
 
+主菜单配乐《云上来信》为项目原创。使用 Sound 生成器乐初稿，后期调整木管声部的音量、整体响度和循环接缝。
+
+庄园主战斗配乐《麦田夜宴》为项目原创，使用 Sound 生成并制作循环版。游戏使用纯音乐音轨，开场演出音效由场景单独播放。
+
+格雷弗德外围和无垠边野共用原创配乐《雾中拾穗》。乐器单音来自 Versilian Studios 的 VCSL 和 VSCO 2 Community Edition（CC0 1.0），许可链接见下方。
+
+格雷弗德村的昼夜配乐《桥边的风》为项目原创。两版使用同一套演奏分轨，乐器单音来自 Versilian Studios 的 VCSL 和 VSCO 2 Community Edition（CC0 1.0），许可链接见下方。
+
 - [原作者或发布方许可](https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/LICENSE)：固定版本作者许可，CC0 1.0；未在听审包分发录音样本。
 - [原作者或发布方许可](https://versilian-studios.com/etherealwinds-harp/)：Jordi Francis (Etherealwinds) 与 Versilian Studios LLC，Etherealwinds Harp II Community Edition，CC BY 4.0；素材按原谱剪辑、必要移调与包络，非录音作者对成品背书。
 - [原作者或发布方许可](https://github.com/sfzinstruments/dsmolken.double-bass/blob/c2985eb647109d2a8f30a70071e3e163339d7396/LICENSE)：固定版本作者许可，CC0 1.0；未在听审包分发录音样本。

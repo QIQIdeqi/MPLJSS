@@ -16,6 +16,10 @@ const STORY_PLAN := preload("res://scripts/story_workbench/plan.gd")
 const STORY_QUEST := preload("res://scripts/story_workbench/quest_runtime.gd")
 const TRIAL_SUFFIX := ".workshop-demo.cfg"
 const MATERIALS := preload("res://data/materials/material_data.gd")
+const MUSIC_MIX := preload("res://scripts/audio/chip_arrangement.gd")
+const TITLE_DB := -14.0
+const MUSIC_OUT_SECONDS := 0.24
+const MUSIC_IN_SECONDS := 0.32
 @export var save_path := "user://progress.cfg"
 @export_file("*.tres") var story_plan_path := "res://stories/town_quest_plan.tres"
 var message: Label
@@ -48,6 +52,9 @@ var _owns_close := false
 var _quitting := false
 var _pending_load := ""
 var _music: AudioStreamPlayer
+var _title_fade: Tween
+var _title_audible := true
+var _resume_position := 0.0
 
 func _ready() -> void:
 	if save_path.ends_with(TRIAL_SUFFIX):
@@ -67,15 +74,45 @@ func _ready() -> void:
 	_music = AudioStreamPlayer.new()
 	_music.bus = &"Music"
 	add_child(_music)
-	var loop := preload("res://audio/Music_Menu.wav").duplicate() as AudioStreamWAV
-	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	loop.loop_end = roundi(loop.get_length() * loop.mix_rate)
-	_music.stream = loop
-	_music.volume_db = -14
+	_music.stream = MUSIC_MIX.looped(preload("res://audio/Music_Menu.wav"))
+	_music.volume_db = TITLE_DB
 	_music.play()
 	if OS.get_cmdline_user_args().has("--workshop-demo") and not get_tree().has_meta("workshop_demo_started"):
 		get_tree().set_meta("workshop_demo_started", true)
 		open_workshop_trial.call_deferred()
+
+func _fade_title(audible: bool) -> void:
+	if _quitting or _title_audible == audible or _music.stream == null:
+		return
+	_title_audible = audible
+	if _title_fade and _title_fade.is_valid():
+		_title_fade.kill()
+	if audible and not _music.playing:
+		_music.play(_resume_position)
+	_title_fade = _music.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_title_fade.tween_property(_music, "volume_linear", db_to_linear(TITLE_DB) if audible else 0.0,
+			MUSIC_IN_SECONDS if audible else MUSIC_OUT_SECONDS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if not audible:
+		_title_fade.tween_callback(func() -> void:
+			_resume_position = _music.get_playback_position()
+			_music.stop())
+
+static func _fade_in_village(tree: SceneTree, village: Node) -> void:
+	# The village starts its player in _ready(). Set the initial gain before
+	# add_child so the mixer never receives a full-volume first buffer.
+	var voice := village.get_node_or_null("Music") as AudioStreamPlayer
+	if voice == null:
+		return
+	var level := voice.volume_linear
+	voice.volume_linear = 0.0
+	# Match the cover's reveal. The first frame can include the entire cold
+	# load, which would otherwise consume the fade before the village renders.
+	await tree.process_frame
+	await tree.process_frame
+	if not is_instance_valid(voice) or not voice.is_inside_tree():
+		return
+	var fade := voice.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	fade.tween_property(voice, "volume_linear", level, MUSIC_IN_SECONDS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 func open_skill_test() -> void:
 	if _hd_prebuild_busy:
@@ -96,7 +133,7 @@ func open_skill_test() -> void:
 		show_message("技能测试场加载失败。")
 
 func request_start_new() -> void:
-	if is_instance_valid(prologue):
+	if _entering_village or is_instance_valid(prologue):
 		return
 	var path := profile_path()
 	if not path.is_empty() and (FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak")):
@@ -116,7 +153,7 @@ func request_start_new() -> void:
 	start_new()
 
 func start_new() -> void:
-	if is_instance_valid(prologue):
+	if _entering_village or is_instance_valid(prologue):
 		return
 	var plan := load_story_plan()
 	var book := load_prologue_book(plan)
@@ -167,7 +204,7 @@ func refresh_continue() -> void:
 	$Actions/Continue.disabled = not has_save or ProfileStore.load_save(data, save_path) != OK
 
 func continue_game() -> void:
-	if is_instance_valid(prologue):
+	if _entering_village or is_instance_valid(prologue):
 		return
 	var data := ConfigFile.new()
 	if profile_path().is_empty():
@@ -223,6 +260,7 @@ func show_prologue(book: Resource, data: ConfigFile, progress: RefCounted) -> vo
 		show_message("无法播放序章。请检查 P00 绘本配置。")
 		return
 	prologue = result.overlay
+	_fade_title(false)
 	$Actions.hide()
 	if is_instance_valid(message):
 		message.hide()
@@ -246,7 +284,7 @@ func complete_prologue() -> void:
 	enter_village()
 
 func cancel_prologue() -> void:
-	if not is_instance_valid(prologue):
+	if _entering_village or not is_instance_valid(prologue):
 		return
 	# Drop prefetch tracking; in-flight ResourceLoader request is ignored if it finishes later.
 	_village_prefetch_gen += 1
@@ -259,6 +297,7 @@ func cancel_prologue() -> void:
 	remove_child(prologue)
 	prologue.queue_free()
 	prologue = null
+	_fade_title(true)
 	$Actions.show()
 	refresh_continue()
 	$Actions/Continue.grab_focus()
@@ -567,6 +606,8 @@ func _quit_menu() -> void:
 	tree.quit()
 
 func _stop_title_music() -> int:
+	if _title_fade and _title_fade.is_valid():
+		_title_fade.kill()
 	var playback := _music.get_stream_playback().get_instance_id() if _music.has_stream_playback() else 0
 	_music.stop()
 	return playback
@@ -648,6 +689,13 @@ func wait_for_scenery() -> bool:
 			return false
 	return not _quitting
 
+func _abort_village_entry(handoff: CanvasLayer) -> void:
+	_entering_village = false
+	if is_instance_valid(handoff):
+		handoff.queue_free()
+	if is_inside_tree() and not is_instance_valid(prologue):
+		_fade_title(true)
+
 func enter_village(profile_override := "", open_workshop := false) -> bool:
 	if _entering_village or _quitting:
 		return false
@@ -663,6 +711,7 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 	var play_opening := from_book and not open_workshop and pending_prologue != null \
 			and bool(pending_prologue.get_value("entry", "guided_start", false))
 	var handoff := BOOK_HANDOFF.cover(tree)
+	_fade_title(false)
 	if play_opening:
 		# 淡入期间已经有实景演出的 Skip，黑幕只负责过渡，不能截走点击。
 		handoff.get_node("Black").mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -674,6 +723,16 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 		if not is_inside_tree():
 			return false
 	_menu_loading = false
+	# A cold load can block the main thread. Finish the short envelope under
+	# the existing cover first, including a Skip during the book's first frame.
+	if DisplayServer.get_name() != "headless":
+		while _music.playing and _title_fade and _title_fade.is_running() and not _quitting:
+			await tree.process_frame
+			if not is_inside_tree():
+				return false
+		if _quitting:
+			_abort_village_entry(handoff)
+			return false
 	# Main path: no blocking load(path). Wait for threaded prefetch / request.
 	var packed: PackedScene = await _await_village_packed(path, from_book)
 	# A very fast Skip or Cancel → Continue can arrive during the off-tree
@@ -681,14 +740,10 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 	# image readbacks or retiring the worker while the renderer is shutting
 	# down. Let the owner poll and publish/free its result as frames advance.
 	if _quitting or (packed != null and not await wait_for_scenery()):
-		_entering_village = false
-		if is_instance_valid(handoff):
-			handoff.queue_free()
+		_abort_village_entry(handoff)
 		return false
 	if packed == null:
-		_entering_village = false
-		if is_instance_valid(handoff):
-			handoff.queue_free()
+		_abort_village_entry(handoff)
 		# Self-relaunch may already be quitting; avoid a misleading "load failed" flash.
 		if get_tree() == null or not is_inside_tree():
 			return false
@@ -696,16 +751,15 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 		return false
 	var next = packed.instantiate()
 	if next == null or not "save_path" in next:
-		_entering_village = false
 		if next != null:
 			next.free()
-		if is_instance_valid(handoff):
-			handoff.queue_free()
+		_abort_village_entry(handoff)
 		show_message("村庄资源加载失败。请重新打开游戏后选择「继续游戏」。")
 		return false
 	next.save_path = save_path if profile_override.is_empty() else profile_override
 	if next is FIELD:
 		next.enter_at_pharmacy = not open_workshop
+		_fade_in_village(tree, next)
 	RunConfig.reset()
 	tree.root.remove_child(self)
 	tree.root.add_child(next)

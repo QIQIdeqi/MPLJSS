@@ -112,6 +112,9 @@ func _run() -> void:
 	actions = menu.get_node("Actions")
 	art = menu.get_node("ArtDirection")
 	music = menu.find_children("*","AudioStreamPlayer",false,false).front()
+	var title := music.stream as AudioStreamWAV
+	check(title != null and title.stereo and title.mix_rate == 48000 and title.loop_mode == AudioStreamWAV.LOOP_FORWARD
+			and title.loop_begin == 0 and title.loop_end == 96 * title.mix_rate - 1, "Sky Letter loops on its last valid sample")
 	inspect()
 	check(actions.get_node("Continue").disabled, "new profile")
 	check(actions.get_node("Start").has_focus(), "new profile starts on the second row")
@@ -145,8 +148,11 @@ func _run() -> void:
 	check(is_instance_valid(menu.prologue), "book started")
 	check(not art.is_visible_in_tree(), "menu covered by book")
 	check(art._vp.render_target_update_mode == SubViewport.UPDATE_DISABLED, "stage sleeps")
+	await create_timer(.4).timeout
+	check(not music.playing and music.volume_linear < .001, "title fades to silence during the book")
 	var pending: ConfigFile = menu.pending_prologue
 	menu.cancel_prologue()
+	check(music.playing and music.volume_linear < .001, "cancel resumes the same player quietly")
 	check(not actions.get_node("Continue").disabled, "continue re-enabled")
 	check(art._vp.render_target_update_mode == SubViewport.UPDATE_WHEN_VISIBLE, "stage resumes")
 	inspect()
@@ -155,6 +161,8 @@ func _run() -> void:
 	await process_frame
 	check(is_instance_valid(menu.prologue) and pending == menu.pending_prologue, "resumed same opening")
 	menu.cancel_prologue()
+	await create_timer(.5).timeout
+	check(music.playing and is_equal_approx(music.volume_db, -14.), "rapid re-entry cannot stop the restored title")
 	inspect()
 	if "--cancel-stress" in OS.get_cmdline_user_args():
 		await stress_reentry()
@@ -166,6 +174,15 @@ func _run() -> void:
 	if ok:
 		var field = current_scene
 		check(field.startup_complete, "village startup")
+		var score: AudioStreamPlayer = field.get_node("Music")
+		check(is_zero_approx(score.volume_linear), "village loads under the silent cover")
+		var heard_ramp := false
+		var deadline := Time.get_ticks_msec() + 4000
+		while Time.get_ticks_msec() < deadline and not is_equal_approx(score.volume_db, -15.):
+			await process_frame
+			if score.volume_linear > .001 and score.volume_db < -15.1:
+				heard_ramp = true
+		check(heard_ramp and is_equal_approx(score.volume_db, -15.), "village fades up to the scene's original gain")
 		check(field.status.has_node("VillageStatus"), "village name and coin display")
 		check(field.village_view.world_view.scenery.voxel_village != null, "volumetric village")
 		check(not field.town_panel.has_node("Background") and not field.town_panel.has_node("Lines"),

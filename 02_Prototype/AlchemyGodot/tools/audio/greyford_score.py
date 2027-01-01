@@ -1,4 +1,7 @@
-"""Render the three alternate cues. Python 3 + NumPy, no samples or network.
+"""Render the two field cues. Python 3 + NumPy, no samples or network.
+
+Use --output outside the game audio directory to also reconstruct the legacy
+V0.2.26 night cue. The live village now uses two synchronized Bridge Wind mixes.
 
 Same beat rounding and eight-bar grid as the project's GenerateGameAudio.py
 (337450a2). New scores and oscillators. One eighth note per cell, '_' ties
@@ -169,10 +172,13 @@ def render(cue):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[2]/"audio")
-    out = parser.parse_args().output
+    game_audio = Path(__file__).resolve().parents[2] / "audio"
+    parser.add_argument("--output", type=Path, default=game_audio)
+    out = parser.parse_args().output.resolve()
     out.mkdir(parents=True, exist_ok=True)
     for cue in CUES:
+        if cue == "VillageNight" and out == game_audio.resolve():
+            continue
         music = render(cue)
         with wave.open(str(out/("Music_"+cue+".wav")), "wb") as file:
             file.setparams((2, 2, RATE, len(music), "NONE", "PCM"))

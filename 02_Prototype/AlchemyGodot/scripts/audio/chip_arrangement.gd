@@ -5,12 +5,15 @@ extends RefCounted
 
 const VILLAGE := preload("res://audio/Music_Village.wav")
 const FIELD := preload("res://audio/Music_Field.wav")
+const MIST_AND_WHEAT := preload("res://audio/Music_MistAndWheat.wav")
 const NIGHT := preload("res://audio/Music_VillageNight.wav")
 const ENCOUNTER := preload("res://audio/Music_FieldEvent.wav")
 const FIGHT := preload("res://audio/Music_FieldSkirmish.wav")
 const TRACE := "--mpljss-audio-trace"
 const REST_DB := -160.0
-const BEATS := 32
+const VILLAGE_BEATS := 32 * 3 # 《桥边的风》, 32 bars in 3/4
+const MIST_BEATS := 80 * 2 # 《雾中拾穗》, two dotted quarters per 6/8 bar
+const FIELD_BEATS := 8 * 4
 const RELEASE := .12
 const ATTACK := .13
 const QUIET_BEATS := 10
@@ -23,6 +26,7 @@ var _source: AudioStreamWAV
 var _pending: AudioStreamWAV
 var _labels: PackedStringArray
 var _step := -1
+var _beats := FIELD_BEATS
 var _beat := 0.0
 var _dark := false
 var _cooldown := 0.0
@@ -68,11 +72,17 @@ func _start(source: AudioStreamWAV) -> void:
 	_current = 0
 	_from = 0
 	_step = -1
+	_beats = FIELD_BEATS
 	_progress = 1.
 	var cues: Array[AudioStreamWAV] = [source]
 	if source == VILLAGE:
+		_beats = VILLAGE_BEATS
 		cues.append(NIGHT)
 		_labels = ["village", "night"]
+	elif source == MIST_AND_WHEAT:
+		# The same two-minute performance continues through hits and events.
+		_beats = MIST_BEATS
+		_labels = ["mist_and_wheat"]
 	elif source == FIELD:
 		cues.append_array([FIGHT, ENCOUNTER])
 		_labels = ["field", "skirmish", "event"]
@@ -85,7 +95,7 @@ func _start(source: AudioStreamWAV) -> void:
 		var loop := looped(cues[i])
 		if i == 0:
 			frames = loop.loop_end
-			_beat = float(frames) / source.mix_rate / BEATS
+			_beat = float(frames) / source.mix_rate / _beats
 		if loop.mix_rate != source.mix_rate or loop.loop_end != frames:
 			push_error("Alternate score has a different beat clock: " + cues[i].resource_path)
 			_group.stream_count = 1
@@ -130,7 +140,7 @@ func advance(dt: float, night: float, paused := false, reward_open := false, pau
 	if not paused:
 		_cooldown = maxf(0., _cooldown - dt)
 	_dark = night > .44 if _dark else night >= .56
-	var step := floori(_player.get_playback_position() / _beat) % BEATS
+	var step := floori(_player.get_playback_position() / _beat) % _beats
 	if step != _step:
 		_step = step
 		var wanted := 0
@@ -154,9 +164,12 @@ func advance(dt: float, night: float, paused := false, reward_open := false, pau
 
 
 func _mix() -> void:
-	# Equal-power joins. At most two parts are audible, one at steady state.
-	var angle := smoothstep(0., 1., _progress) * PI * .5
+	# Day and night share the same performances. Unity-sum fades keep the
+	# shared instruments level. Independent field cues still use equal power.
+	var fade := smoothstep(0., 1., _progress)
+	var incoming := fade if _source == VILLAGE else sin(fade * PI * .5)
+	var outgoing := 1. - fade if _source == VILLAGE else cos(fade * PI * .5)
 	for i in _group.stream_count:
-		var gain := sin(angle) if i == _current else cos(angle) if i == _from else 0.
+		var gain := incoming if i == _current else outgoing if i == _from else 0.
 		var db := linear_to_db(_trim * _modal_gain * gain) if _trim * _modal_gain * gain > .00000001 else REST_DB
 		_group.set_sync_stream_volume(i, db)

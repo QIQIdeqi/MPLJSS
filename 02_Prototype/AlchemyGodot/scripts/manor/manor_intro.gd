@@ -145,7 +145,7 @@ func _finish() -> void:
 	_arena.manor.complete_roll_call()
 	_field.player.locked = false
 	close()
-	_field.play_music(preload("res://audio/Music_Boss.wav"))
+	_field._start_manor_music_if_ready()
 	_field._queue_quality_checkpoint()
 
 func close() -> void:
