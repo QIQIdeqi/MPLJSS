@@ -27,6 +27,7 @@ var topology_ui: Control
 var _scenery: Node3D
 var _finished_by_death := false
 var _seed_prepared := false
+var _stone_posts: Array[Rect2] = []
 
 func _ready() -> void:
 	if not _seed_prepared:
@@ -87,6 +88,7 @@ func generate_field(_boss_stage: bool, layout_seed: int) -> bool:
 	player.clamp_to_battle_bounds = true
 	for rect: Rect2 in space.solid_rectangles():
 		add_block(rect.get_center(), rect.size)
+	_bind_stone_posts(true)
 	return true
 
 func _valid_manifest(m: Dictionary, route_grid: AStarGrid2D) -> bool:
@@ -134,11 +136,54 @@ func _advance_ordinary_spawns(delta: float) -> void:
 	# Use production combat AI attack reservations, capped separately for ranged.
 	_refresh_ordinary_attack_budget(clampi(2 + floori(level * 0.50), 2, 7), clampi(1 + floori(level * 0.20), 1, 3))
 
+## The finite route maps predate streamed thresholds. Their arches are
+## permanently open and the interaction still belongs to the paired gate.
+## Register only the plinths. The same measured boxes are used for casts,
+## A* and movement, with no blockers spawned by the rendering viewport.
+func _bind_stone_posts(first_survey: bool) -> void:
+	_stone_posts.clear()
+	var pixels := THRESHOLD.PIXELS
+	var margin := 16.0
+	for gate: Dictionary in layout.gates:
+		for side: float in [-1.0, 1.0]:
+			var base := MODEL_FOOT.stone_post(first_survey, gate.kind == "boss", side)
+			var rect := Rect2(Vector2(gate.position) + base.position * pixels, base.size * pixels)
+			add_block(rect.get_center(), rect.size)
+			_stone_posts.append(rect)
+			var range_box := rect.grow(margin)
+			var first := Vector2i(((range_box.position - nav.offset) / nav.cell_size).floor())
+			var last := Vector2i(((range_box.end - nav.offset) / nav.cell_size).ceil())
+			for y in range(first.y, last.y + 1):
+				for x in range(first.x, last.x + 1):
+					var cell := Vector2i(x, y)
+					if not nav.is_in_boundsv(cell):
+						continue
+					var point := nav.get_point_position(cell)
+					if point.distance_squared_to(point.clamp(rect.position, rect.end)) <= margin * margin:
+						nav.set_point_solid(cell, true)
+
+
+func _stone_path_clear(a: Vector2, b: Vector2, radius: float) -> bool:
+	var extent := Rect2(a.min(b), (a - b).abs()).grow(radius)
+	for box in _stone_posts:
+		if not extent.intersects(box, true):
+			continue
+		var center := box.get_center()
+		if not THRESHOLD.clears_part(a - center, b - center, box.size * .5, radius):
+			return false
+	return true
+
+
+func _finite_dodge_clear(from: Vector2, at: Vector2) -> bool:
+	var radius := (player.get_node("Feet").shape as CircleShape2D).radius if is_instance_valid(player) else 14.0
+	return _gate_sweep_clear(from, at, radius) and _stone_path_clear(from, at, radius)
+
+
 func lab_can_walk(p: Vector2, radius: float = 0.0) -> bool:
-	return space.clear_at(p, radius)
+	return space.clear_at(p, radius) and _stone_path_clear(p, p, radius)
 
 func _valid_dodge_destination(from: Vector2, at: Vector2) -> bool:
-	return space.segment_clear(from, at, 12.0) and _gate_dodge_clear(from, at)
+	return space.segment_clear(from, at, 12.0) and _finite_dodge_clear(from, at)
 
 func _clip_terrain_bolt(from: Vector2, to: Vector2) -> Vector2:
 	return space.clip(from, to, 1.0)
@@ -156,9 +201,10 @@ func _terrain_enemy_goal(entry: Dictionary, target: Vector2) -> Vector2:
 		if from.distance_squared_to(target) < 25.0 * 25.0:
 			return from
 	# Direct path first; sharing a path per grid cell limits work in dense packs.
-	if not is_instance_valid(nav) or space.segment_clear(from, target, 10.0):
+	var terrain_open := space.segment_clear(from, target, 10.0)
+	if not is_instance_valid(nav) or (terrain_open and _stone_path_clear(from, target, 10.0)):
 		return target if local_retreat else Vector2.INF
-	if not arena_gate.is_empty():
+	if not arena_gate.is_empty() and not terrain_open:
 		return from
 	var epoch := floori(run_time * 5.0)
 	if path_epoch != epoch:
@@ -171,7 +217,7 @@ func _terrain_enemy_goal(entry: Dictionary, target: Vector2) -> Vector2:
 	if path.size() <= 1:
 		return from
 	for i in range(mini(path.size() - 1, 4), 0, -1):
-		if space.segment_clear(from, path[i], 8.0):
+		if space.segment_clear(from, path[i], 8.0) and _stone_path_clear(from, path[i], 10.0):
 			return path[i]
 	return path[0]
 

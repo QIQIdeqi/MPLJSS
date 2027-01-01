@@ -3,7 +3,8 @@ extends SceneTree
 const FOOT := preload("res://scripts/hd2d/model_footprint.gd")
 const GATE := preload("res://scripts/hd2d/threshold.gd")
 const DOOR := preload("res://scripts/hd2d/double_door.gd")
-const V5 := preload("res://scripts/expedition_rebuild/field_v5.gd")
+const V5_SCRIPT := "res://scripts/expedition_rebuild/field_v5.gd"
+const SPACE := preload("res://scripts/expedition_rebuild/grid_space.gd")
 const ROUTES := preload("res://scripts/expedition_rebuild/route_grid_v5.gd")
 const VOX := preload("res://scripts/hd2d/voxel.gd")
 var checks := 0
@@ -97,6 +98,8 @@ func _run() -> void:
 	await test_models()
 	walker.free()
 	stage.free()
+	if "--finite-arches" in OS.get_cmdline_user_args():
+		await check_stone_entrances()
 	print("MODEL FOOTPRINT ", checks - failures, "/", checks, " passed")
 	quit(1 if failures else 0)
 
@@ -104,11 +107,12 @@ func _run() -> void:
 func test_gate_routes(gate: GATE) -> void:
 	var source := gate.get_parent() as Node2D
 	source.position = Vector2(252, 252)
-	var area := V5.new()
+	# The live field resolves project autoloads only after SceneTree startup.
+	var area = load(V5_SCRIPT).new()
 	var cells := PackedByteArray()
 	cells.resize(21 * 21)
 	cells.fill(1)
-	var space := V5.V5_SPACE.new()
+	var space := SPACE.new()
 	space.setup({"grid": {"size": Vector2i(21, 21), "open": cells, "cell_size": 24.0}})
 	area._chunk_space[Vector2i.ZERO] = space
 	area.active_thresholds.append(gate)
@@ -119,7 +123,7 @@ func test_gate_routes(gate: GATE) -> void:
 			"closed door blocks both V5 and ordinary high-speed movement")
 	var finder := ROUTES.build(space, 8.0)
 	var before := finder.get_id_path(space.point_cell(a), space.point_cell(b))
-	var step := area._route_detour(finder, space, a, b, 8.0)
+	var step: Vector2 = area._route_detour(finder, space, a, b, 8.0)
 	check(step != a and step != b and area._clip_line(a, step, 8.0).is_equal_approx(step),
 			"enemy route takes a reachable step around the closed entrance")
 	check(finder.get_id_path(space.point_cell(a), space.point_cell(b)) == before,
@@ -243,3 +247,62 @@ func audit_models() -> void:
 	check(models.is_empty() and count > 0, "models missing from inventory " + str(models.keys()))
 	print("MODEL_AUDIT engine=", Engine.get_version_info().string, " models=", count,
 			" bytes=", total_bytes, " occupied=", voxels, " audit_us=", Time.get_ticks_usec() - started)
+
+
+func check_stone_entrances() -> void:
+	for path: String in ["res://scenes/expedition_lab/greyford_expedition.tscn",
+			"res://scenes/expedition_rebuild/greyford_hollows.tscn",
+			"res://scenes/expedition_rebuild/greyford_reaches.tscn"]:
+		var field = (load(path) as PackedScene).instantiate()
+		field.field_seed = 26
+		field.save_path = "user://finite_arch_%d.cfg" % OS.get_process_id()
+		root.add_child(field)
+		current_scene = field
+		field.set_physics_process(false)
+		field.player.set_physics_process(false)
+		await physics_frame
+		check(field.startup_complete and not field.layout.gates.is_empty(), "enter " + path)
+		if not field.startup_complete:
+			field.free()
+			continue
+		if not is_instance_valid(field._scenery):
+			# Headless runs deliberately omit the battle camera. Build the
+			# production scenery under a neutral host and compare real meshes.
+			var host := Node3D.new()
+			field.add_child(host)
+			field.build_authored_scenery(host, 1.0 / GATE.PIXELS)
+		check(field._stone_posts.size() == field.layout.gates.size() * 2, "two posts per arch " + path)
+		var query := PhysicsPointQueryParameters2D.new()
+		query.collision_mask = 1
+		var world: PhysicsDirectSpaceState2D = field.get_world_2d().direct_space_state
+		for gate: Dictionary in field.layout.gates:
+			var p: Vector2 = gate.position
+			var id := str(gate.id)
+			var arch_name := ("Door_" if path.contains("expedition_lab") else "Outline_") + id
+			query.position = p
+			check(field.lab_can_walk(p, 14.0) and world.intersect_point(query, 1).is_empty()
+					and field.lab_can_walk(gate.arrival, 14.0), "open centre and paired arrival " + id)
+			var arch := field._scenery.find_child(arch_name, true, false) as Node3D
+			check(arch != null, "real arch " + id)
+			if not arch:
+				continue
+			var posts := arch.find_children("Plinth*", "MeshInstance3D", false, false)
+			check(posts.size() == 2, "pair of visible bases " + id)
+			for post: MeshInstance3D in posts:
+				var local: Vector3 = field._scenery.to_local(post.global_position)
+				var at := Vector2(local.x, local.z) * GATE.PIXELS
+				var span := post.get_aabb().size
+				var dims := Vector2(span.x, span.z) * GATE.PIXELS
+				query.position = at
+				var matched := false
+				for box: Rect2 in field._stone_posts:
+					if box.get_center().distance_to(at) < .01 and box.size.distance_to(dims) < .01:
+						matched = true
+						break
+				check(matched and not world.intersect_point(query, 1).is_empty() and not field.lab_can_walk(at, 8.0),
+						"live post alignment and walk " + id)
+				check(not field._valid_dodge_destination(at + Vector2(0, 42), at - Vector2(0, 42)),
+						"dash cannot cross the stone " + id)
+		print("STONE_ARCHES ", path, " gates=", field.layout.gates.size(), " posts=", field._stone_posts.size())
+		field.free()
+		await physics_frame

@@ -120,15 +120,28 @@ func _walk(open: bool) -> void:
 	await _place(0, 1.0, 57)
 	Input.action_press(&"move_up")
 	var denied := false
+	var radius := (hero.get_node("Feet").shape as CircleShape2D).radius
 	for i in 34:
 		await physics_frame
 		hero._physics_process(DT)
 		field.update_camera(DT)
-		denied = denied or gate.blocks_feet(hero.position, 13.8)
+		denied = denied or _gate_gap(radius) < 0.0
 	Input.action_release(&"move_up")
 	var y := hero.position.y - center.y
 	check(not denied and (y < -39.0 if open else y > 14.0), "walk open=%s y=%s" % [open, y])
 	await _shot("walk-through" if open else "walk-blocked")
+
+
+# Measure the actual circle against each oriented rectangle. The field
+# rejects a prospective phase endpoint with 0.15 px of extra clearance.
+# A blocked dash falls back to ordinary move_and_slide contact instead.
+func _gate_gap(radius: float) -> float:
+	var nearest := INF
+	for part: CollisionShape2D in gate.get_children():
+		var local := part.to_local(hero.get_node("Feet").global_position)
+		var half := (part.shape as RectangleShape2D).size * .5
+		nearest = minf(nearest, local.distance_to(local.clamp(-half, half)) - radius)
+	return nearest
 
 
 func _dash(x: float, side: float, cross: bool) -> void:
@@ -156,18 +169,42 @@ func _dash(x: float, side: float, cross: bool) -> void:
 	release.physical_keycode = KEY_SPACE
 	Input.parse_input_event(release)
 	Input.flush_buffered_events()
-	var entered := gate.blocks_feet(hero.position, 13.8)
-	for i in 13:
-		await physics_frame
-		hero._physics_process(DT)
-		field.update_camera(DT)
-		entered = entered or gate.blocks_feet(hero.position, 13.8)
+	var phased := hero._phase_endpoint.is_finite()
+	var feet := hero.get_node("Feet") as CollisionShape2D
+	var radius := (feet.shape as CircleShape2D).radius
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = feet.shape
+	query.collision_mask = hero.collision_mask
+	query.exclude = [hero.get_rid()]
+	query.margin = 0.0
+	var world := hero.get_world_2d().direct_space_state
+	var previous := initial
+	var min_gap := INF
+	var invalid_tick := -1
+	for i in 14:
+		if i > 0:
+			await physics_frame
+			hero._physics_process(DT)
+			field.update_camera(DT)
+		query.transform = feet.global_transform
+		var gap := _gate_gap(radius)
+		min_gap = minf(min_gap, gap)
+		var clear := world.intersect_shape(query, 1).is_empty()
+		var swept := previous == hero.position or gate.allows_sweep(previous, hero.position, radius)
+		if (not clear or not swept or gap < 0.0) and invalid_tick < 0:
+			invalid_tick = i
+		previous = hero.position
 	var delta := hero.position - center
 	var label := "dash-%s-%d-%d" % ["open" if gate.door.fraction == 1.0 else "closed", int(x), int(side)]
 	check(hero.dash_use_id == serial + 1 and hero.dodge == 0.0, label + " pressed and landed")
-	check(not entered and hero._dodge_feet_clear(hero.position), label + " no penetration")
+	var phase_clear := hero._dodge_feet_clear(hero.position)
+	var contract := phase_clear if phased else (phase_clear or _gate_gap(radius) <= .15)
+	check(invalid_tick < 0 and contract and phased == cross,
+			label + " feet, continuous sweep and phase clearance, first invalid tick=%d" % invalid_tick)
 	check((delta.y * side < -10) == cross, label + " correct side")
-	print("GATE WALK ", label, " from=", initial - center, " to=", delta, " cross=", cross)
+	print("GATE WALK ", label, " from=", initial - center, " to=", delta,
+			" crossed=", delta.y * side < -10, " phased=", phased, " clearance_015=", phase_clear,
+			" min_gap_px=", min_gap, " first_invalid_tick=", invalid_tick)
 	await _shot(label)
 
 

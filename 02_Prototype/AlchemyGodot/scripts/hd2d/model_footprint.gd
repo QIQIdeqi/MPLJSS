@@ -74,6 +74,15 @@ const JAMB := [Rect2(-.72, -.15, .33, .33), Rect2(.42, -.15, .33, .33)]
 static var _cache := {}
 
 
+## The three finite expedition prototypes build their stonework from
+## primitives. Keep the plinth origin and dimensions shared with the mesh.
+static func stone_post(first_survey: bool, boss: bool, side: float) -> Rect2:
+	var half_span := (.59 if boss else .43) if first_survey else (.51 if boss else .36)
+	var depth := -.12 if first_survey else -.08
+	var size := Vector2(.36, .34) if first_survey else Vector2(.30, .29)
+	return Rect2(Vector2(side * half_span, depth) - size * .5, size)
+
+
 static func profile(id: String, mesh: Mesh) -> Array:
 	if id in PASS or id.begins_with("greyford/crest_") or id.begins_with("regions/site_"):
 		return []

@@ -2,7 +2,7 @@ extends SceneTree
 ## --headless --fixed-fps 60 --script res://tests/wilds_gate_chase_smoke.gd -- --migration-test
 ## Seed 26, rank 21, chamber (4,0). Use the actual terrain, released enemy
 ## bodies and normal chase/line-of-sight code. No replacement physics map.
-const SCENE := preload("res://scenes/levels/greyford_wilds.tscn")
+const SCENE := "res://scenes/levels/greyford_wilds.tscn"
 const ENEMY := preload("res://scripts/field_enemy.gd")
 const ELITE := preload("res://scripts/expedition_rebuild/event_elite_v5.gd")
 const GATE := preload("res://scripts/hd2d/threshold.gd")
@@ -32,7 +32,8 @@ func check(ok: bool, label: String) -> void:
 func _stage(state: Dictionary = {}) -> void:
 	if is_instance_valid(field):
 		field.free()
-	field = SCENE.instantiate()
+	# Load after the project's autoloads have entered the live tree.
+	field = (load(SCENE) as PackedScene).instantiate()
 	field.stage_active = false
 	field.field_seed = 26
 	field.save_path = "user://gate_chase_%d.cfg" % OS.get_process_id()

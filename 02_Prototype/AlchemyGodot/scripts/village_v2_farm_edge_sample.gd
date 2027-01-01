@@ -33,16 +33,16 @@ const CROP_LAYOUT := [
 	{"id": "sprout", "along": 0.19, "depth": 0.16, "flip": false},
 	{"id": "cabbage", "along": 0.50, "depth": 0.16, "flip": false},
 	{"id": "sprout", "along": 0.81, "depth": 0.16, "flip": true},
-	{"id": "carrot_top", "along": 0.19, "depth": 0.39, "flip": false},
+	{"id": "lettuce", "along": 0.19, "depth": 0.39, "flip": false},
 
-	{"id": "carrot_top", "along": 0.50, "depth": 0.39, "flip": true},
+	{"id": "lettuce", "along": 0.50, "depth": 0.39, "flip": true},
 	{"id": "herb", "along": 0.81, "depth": 0.39, "flip": false},
-	{"id": "lettuce", "along": 0.19, "depth": 0.62, "flip": false},
+	{"id": "carrot_top", "along": 0.19, "depth": 0.62, "flip": false},
 	{"id": "cabbage", "along": 0.50, "depth": 0.62, "flip": true},
 
 	{"id": "herb", "along": 0.81, "depth": 0.62, "flip": true},
 	{"id": "staked_tomato", "along": 0.19, "depth": 0.85, "flip": false},
-	{"id": "lettuce", "along": 0.50, "depth": 0.85, "flip": true},
+	{"id": "carrot_top", "along": 0.50, "depth": 0.85, "flip": true},
 	{"id": "staked_tomato", "along": 0.81, "depth": 0.85, "flip": true},
 ]
 
@@ -210,8 +210,11 @@ func _build_crops(corners: PackedVector3Array, config: Dictionary = {}) -> void:
 		var holder := Node3D.new()
 		holder.name = "Crop_%02d_%s" % [i, crop_id]
 		holder.position = root_pos
-		# Keep bare soil visible between mature leaves, especially in the narrow middle plots.
-		holder.scale = Vector3.ONE * crop_scale
+		# The sample rises away from the road. Keep compact leaves in front
+		# and give the trellised row room to grow, below the fence top.
+		# The live village and kitchen garden have their own surveyed scales.
+		var growth := 1.0 if config.has("crop_layout") else lerpf(.90, 1.25, float(spec.depth))
+		holder.scale = Vector3.ONE * crop_scale * growth
 		crops_group.add_child(holder)
 
 		var model := "village/" + crop_id

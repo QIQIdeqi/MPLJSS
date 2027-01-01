@@ -86,6 +86,7 @@ func generate_field(_boss_stage: bool, seed_: int) -> bool:
 	player.clamp_to_battle_bounds = true
 	for rect in v3_space.solid_rectangles():
 		add_block(rect.get_center(),rect.size)
+	_bind_stone_posts(false)
 	return true
 
 func _valid_v3(world: Dictionary) -> bool:
@@ -105,10 +106,10 @@ func _valid_v3(world: Dictionary) -> bool:
 	return _gen.point_walkable(world,world.start,16.0)
 
 func lab_can_walk(p: Vector2, radius: float = 0.0) -> bool:
-	return v3_space.clear_at(p,radius)
+	return v3_space.clear_at(p,radius) and _stone_path_clear(p, p, radius)
 
 func _valid_dodge_destination(from: Vector2, at: Vector2) -> bool:
-	return v3_space.segment_clear(from,at,12.0) and _gate_dodge_clear(from, at)
+	return v3_space.segment_clear(from,at,12.0) and _finite_dodge_clear(from, at)
 
 func _clip_terrain_bolt(from: Vector2, to: Vector2) -> Vector2:
 	return v3_space.clip(from,to,1.0)
@@ -129,7 +130,7 @@ func _terrain_enemy_goal(entry: Dictionary, target: Vector2) -> Vector2:
 		target = entry.get("rebuild_home",region.get_center())
 		if from.distance_squared_to(target) < 576.0:
 			return from
-	if v3_space.segment_clear(from,target,10.0):
+	if v3_space.segment_clear(from,target,10.0) and _stone_path_clear(from, target, 10.0):
 		return target if retreat else Vector2.INF
 	var now := floori((run_time + boss_fight_seconds)*5.0)
 	if path_epoch != now:
@@ -142,7 +143,7 @@ func _terrain_enemy_goal(entry: Dictionary, target: Vector2) -> Vector2:
 	if path.size() <= 1:
 		return from
 	for n in range(mini(path.size()-1,8),0,-1):
-		if v3_space.segment_clear(from,path[n],11.0):
+		if v3_space.segment_clear(from,path[n],11.0) and _stone_path_clear(from, path[n], 11.0):
 			return path[n]
 	return path[0]
 

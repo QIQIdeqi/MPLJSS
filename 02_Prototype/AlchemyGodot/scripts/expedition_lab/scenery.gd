@@ -2,6 +2,7 @@ extends RefCounted
 ## Expedition visual layer: scenery uses battle world XZ, but never owns navigation,
 ## HP, node transitions, or collision. Geometry is authored by the walkable graph.
 
+const FOOT := preload("res://scripts/hd2d/model_footprint.gd")
 const SHADER := preload("res://art/expedition_lab/ground.gdshader")
 const GREYFORD := preload("res://art/regions/greyford_01/ground.png")
 const TRADE := preload("res://art/regions/trade_road_02/ground.png")
@@ -218,14 +219,16 @@ func _gate(gate: Dictionary, index: int) -> void:
 	_scene.add_child(node)
 	var boss := index >= 0
 	var silhouette := posmod(index, 3)
-	var radius := 0.51 if boss else 0.35
+	var radius := FOOT.stone_post(true, boss, 1.0).get_center().x - .08
 	var height := 1.63 if boss else 1.10
 	var stone := _ground("jamb", STONE, Color("#777568"), 0.91, false, 0.0, 0.28, true)
 	var light_color: Color = GATE_COLORS[silhouette] if boss else Color("#8fcabe")
 	var aura := _solid("seal_" + str(light_color), light_color, 0.62)
 	for side: float in [-1.0, 1.0]:
-		_box(Vector3(side * (radius + 0.08), height * 0.37, -0.13), Vector3(0.24, height * 0.74, 0.22), stone, "Jamb", node)
-		_box(Vector3(side * (radius + 0.08), 0.09, -0.12), Vector3(0.36, 0.18, 0.34), stone, "Plinth", node)
+		var base := FOOT.stone_post(true, boss, side)
+		var foot := base.get_center()
+		_box(Vector3(foot.x, height * 0.37, -0.13), Vector3(0.24, height * 0.74, 0.22), stone, "Jamb", node)
+		_box(Vector3(foot.x, 0.09, foot.y), Vector3(base.size.x, 0.18, base.size.y), stone, "Plinth", node)
 		if boss:
 			_box(Vector3(side * (radius - 0.07), height * 0.36, 0.009), Vector3(0.04, 0.49, 0.025), aura, "EngravedSeal", node)
 		if boss and silhouette == 1:

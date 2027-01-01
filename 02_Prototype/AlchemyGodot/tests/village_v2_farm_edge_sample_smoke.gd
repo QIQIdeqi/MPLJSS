@@ -51,7 +51,7 @@ func _run() -> void:
 	var crops_node: Node = sample.get_node_or_null("Crops")
 	_check(crops_node != null and sample.get_crop_count() == 12, "12 crop models built")
 	if crops_node != null:
-		for holder in crops_node.get_children():
+		for holder: Node3D in crops_node.get_children():
 			var plant := holder.get_child(0) as MeshInstance3D
 			_check(plant != null and plant.mesh != null, "crop model loaded " + holder.name)
 			if plant == null:
@@ -62,7 +62,10 @@ func _run() -> void:
 			_check(plant.get_meta("voxel_id") == "village/" + species and plant.get_aabb().get_volume() > 0.
 					and plant.position.is_zero_approx() and plant.global_basis.y.normalized().is_equal_approx(Vector3.UP)
 					and not holder.has_node("Card"), "solid crop rooted at the surveyed foot " + holder.name)
-			var h_u := plant.get_aabb().size.y
+			# Measure the visible height in world units. Native bounds omit
+			# the holder's growth scale and may include a buried root.
+			var world_box := plant.global_transform * plant.get_aabb()
+			var h_u := world_box.end.y - holder.global_position.y
 			var idx := int(parts[1])
 			if idx < 4:
 				front_h.append(h_u)

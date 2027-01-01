@@ -117,23 +117,30 @@ func allows_sweep(a: Vector2, b: Vector2, radius: float) -> bool:
 		var p := inv * (a - pivot)
 		var q := inv * (b - pivot)
 		var half := (part.shape as RectangleShape2D).size * .5
-		# An actor already brushing a jamb must be able to slide off the
-		# extra navigation margin. The tangent plane is a supporting line
-		# of this convex part, so the rest of this segment cannot re-enter.
-		var outward := p - p.clamp(-half, half)
-		if outward.length_squared() > 0.0 and outward.length_squared() <= radius * radius \
-				and outward.dot(q - p) >= 0.0 and p != q:
-			continue
-		if _crosses(p, q, half + Vector2(radius, 0)) or _crosses(p, q, half + Vector2(0, radius)):
+		if not clears_part(p, q, half, radius):
 			return false
-		if p == q:
-			if p.distance_squared_to(p.clamp(-half, half)) <= radius * radius:
-				return false
-			continue
-		for corner: Vector2 in [half, -half, Vector2(half.x, -half.y), Vector2(-half.x, half.y)]:
-			var near := Geometry2D.get_closest_point_to_segment(corner, p, q)
-			if corner.distance_squared_to(near) <= radius * radius:
-				return false
+	return true
+
+
+## Shared by moving leaves and the static stone arches on finite maps.
+static func clears_part(p: Vector2, q: Vector2, half: Vector2, radius: float) -> bool:
+	# An actor already brushing a jamb must be able to slide off the
+	# extra navigation margin. The tangent plane is a supporting line
+	# of this convex part, so the rest of this segment cannot re-enter.
+	var outward := p - p.clamp(-half, half)
+	if outward.length_squared() > 0.0 and outward.length_squared() <= radius * radius \
+			and outward.dot(q - p) >= 0.0 and p != q:
+		return true
+	if _crosses(p, q, half + Vector2(radius, 0)) or _crosses(p, q, half + Vector2(0, radius)):
+		return false
+	if p == q:
+		if p.distance_squared_to(p.clamp(-half, half)) <= radius * radius:
+			return false
+		return true
+	for corner: Vector2 in [half, -half, Vector2(half.x, -half.y), Vector2(-half.x, half.y)]:
+		var near := Geometry2D.get_closest_point_to_segment(corner, p, q)
+		if corner.distance_squared_to(near) <= radius * radius:
+			return false
 	return true
 
 

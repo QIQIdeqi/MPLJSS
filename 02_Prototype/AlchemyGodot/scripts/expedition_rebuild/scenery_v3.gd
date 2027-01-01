@@ -1,6 +1,7 @@
 extends RefCounted
 ## Expedition dressing uses the navigable grid, not room envelopes.
 ## All dressing is presentation-only; runtime owns combat and collisions.
+const FOOT := preload("res://scripts/hd2d/model_footprint.gd")
 const TERRAIN := preload("res://art/expedition_rebuild/terrain_v3.gdshader")
 const STONEWORK := preload("res://art/expedition_rebuild/stonework_v3.gdshader")
 const MILL_BODY := "village/mill"
@@ -581,7 +582,7 @@ func _doors() -> void:
 		var p: Vector2 = door.get("position",Vector2.ZERO)
 		var kind := String(door.get("kind",""))
 		var index := posmod(boss_idx,3) if kind == "boss" else 3
-		var w := .51 if kind == "boss" else .36
+		var w := FOOT.stone_post(false, kind == "boss", 1.0).get_center().x
 		var h := 1.25 if kind == "boss" else .88
 		var node := Node3D.new()
 		node.name = "Outline_" + str(door.get("id",""))
@@ -590,8 +591,10 @@ func _doors() -> void:
 		var body := _stone("portal walls",Color("#8a8b7b"),.68)
 		var luminous := _solid("rune %s" % index,GATE_STONE[index],.55)
 		for side: float in [-1.0,1.0]:
-			_box(Vector3(w*side,h*.40,-.08),Vector3(.19,h*.80,.22),body,"Jamb",node)
-			_box(Vector3(w*side,.10,-.08),Vector3(.30,.2,.29),body,"Plinth",node)
+			var base := FOOT.stone_post(false, kind == "boss", side)
+			var foot := base.get_center()
+			_box(Vector3(foot.x,h*.40,foot.y),Vector3(.19,h*.80,.22),body,"Jamb",node)
+			_box(Vector3(foot.x,.10,foot.y),Vector3(base.size.x,.2,base.size.y),body,"Plinth",node)
 			_box(Vector3((w-.06)*side,h*.48,.04),Vector3(.027,h*.33,.035),luminous,"Script",node)
 			if index == 1 or index == 2:
 				var b := _box(Vector3(w*side*.81,h*.83,-.08),Vector3(.17,h*.46,.23),body,"Crown",node)
