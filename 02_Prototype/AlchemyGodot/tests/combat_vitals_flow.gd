@@ -7,6 +7,7 @@ func run() -> void:
 	if not folder.is_empty() and not check(DisplayServer.get_name() != "headless" and DirAccess.make_dir_recursive_absolute(folder)==OK,"writable Windows capture folder"):
 		quit(1)
 		return
+	_check_status_times()
 	if not await enter_field():
 		quit(1)
 		return
@@ -137,3 +138,63 @@ func run() -> void:
 	check(not panel.visible and not bar._initialized,"death immediately retires the presentation")
 	print("COMBAT_VITALS checks=%d failures=%d display=%s"%[checks,failures,DisplayServer.get_name()])
 	quit(0 if failures==0 else 1)
+
+
+func _check_status_times() -> void:
+	const STATUS := preload("res://ui/combat/battle_status.gd")
+	const GROUND := preload("res://scripts/world_events/root_ground.gd")
+	const TRAITS := preload("res://scripts/family_hit_traits.gd")
+	for paired in [false,true]:
+		var frozen := {"hp":5.0}
+		var seconds := 3.0 if paired else 2.0
+		check(GROUND.touch(frozen,true,paired),"actual frost contact")
+		frozen.freeze_left -= .7
+		var ice: Dictionary = STATUS.effects_on(frozen)[0]
+		check(ice.kind=="ice" and ice.left==seconds-.7 and ice.total==seconds,"frost uses the applied ground duration")
+		check(not GROUND.touch(frozen,true,not paired) and frozen.freeze_total==seconds,"rejected contact does not restart the clock")
+	var foe := {"body":Node2D.new()}
+	var manager := SkillManager.new()
+	var skill := SkillRuntime.new()
+	skill.skill_id = &"sk_mist_flask"
+	manager.quality_slow(skill,{"power_factor":1.25},foe,.2,1.2)
+	check(foe.slow_left==1.5 and STATUS.effects_on(foe)[0].total==1.5,"native slow uses the calculated result")
+	foe.slow_left -= .5
+	manager.quality_slow(skill,{},foe,.1,.4)
+	check(foe.slow_left==1.0 and foe.slow_total==1.5,"shorter reapplication leaves the denominator intact")
+	manager.quality_slow(skill,{},foe,.4,1.3)
+	check(foe.slow_left==1.3 and foe.slow_total==1.3 and foe.slow_factor==.6,"real extension replaces the denominator only when it wins")
+	TRAITS.slow(foe,2.0,.3)
+	TRAITS.advance(foe,.2)
+	check(STATUS.effects_on(foe)[0].total==2.0,"the winning tide timer carries its own span")
+	TRAITS.apply_duration(foe,"root",.7*1.25)
+	foe.root_left -= .1
+	var bound: Dictionary = STATUS.effects_on(foe)[1]
+	check(bound.kind=="bind" and bound.total==.875 and bound.left==.775,"scaled root has its own interval")
+	TRAITS.burn(foe,1.2,8)
+	TRAITS.fracture(foe,1.4,.3)
+	TRAITS.advance(foe,.1)
+	var marks := STATUS.effects_on(foe)
+	check(marks[0].total==1.2 and marks[1].total==1.4,"short propagated traits use actual seconds")
+	TRAITS.advance(foe,3.0)
+	foe.root_left = 0.0
+	foe.slow_left = 0.0
+	check(STATUS.effects_on(foe).is_empty(),"expired intervals leave no icons")
+	foe.body.free()
+	var ev := preload("res://scripts/world_events/runtime.gd").new()
+	ev.state = ev.State.ACTIVE
+	ev.rush_until = ev.elapsed + ev.RUSH_SECONDS
+	ev.elapsed += .5
+	var host := {"player":{"walk_speed_scale":1.3},"world_events":ev,"quality_battle":null,"boss":null,"alchemy_system":{"skills":manager}}
+	var rush: Dictionary = STATUS.hero_effects(host)[0]
+	check(rush.left==2.0 and rush.total==2.5,"real time remaining on the player's rush")
+	ev.elapsed = ev.rush_until
+	check(STATUS.hero_effects(host)[0].total==0.0,"untimed speed does not invent a deadline")
+	var gust := {"left":.55,"duration":.9}
+	manager.offer_walk_bonus(.4,gust)
+	manager.offer_walk_bonus(.2,{"left":.2,"duration":1.0})
+	gust.left -= .25
+	var skill_speed: Dictionary = STATUS.hero_effects(host)[0]
+	check(is_equal_approx(skill_speed.left,.3) and skill_speed.total==.9,"the faster live cast owns the speed icon")
+	manager.clear_active()
+	host.player.walk_speed_scale = 1.0
+	check(STATUS.hero_effects(host).is_empty(),"cleared speed disappears")

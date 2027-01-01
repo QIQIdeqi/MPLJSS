@@ -3,6 +3,7 @@ extends RefCounted
 ## and receipts. The renderer consumes this same geometry without simulating hits.
 # A trigger potion is not always a proximity trap. Marks and detonators
 # still attach to a victim, while these seven spells occupy a fixed spot.
+const TRAITS := preload("res://scripts/family_hit_traits.gd")
 const SETUPS := [28,29,58,88,98,108,128]
 const ARM_TIME := .20
 const FIRE_ROUTES := preload("res://scripts/skills/fire_routes.gd")
@@ -629,7 +630,7 @@ func _flask() -> void:
 				var point: Vector2 = e.body.position
 				if at.distance_squared_to(point)>(s.radius+9.0)**2: continue
 				if _ground_allowed(m.quality_context,at,point):
-					preload("res://scripts/family_hit_traits.gd").ignite_once(m.field,e,s.family_cast)
+					TRAITS.ignite_once(m.field,e,s.family_cast)
 			if s.phase==0:
 				_burst(at,s.radius)
 				_disk(at,s.radius)
@@ -850,7 +851,7 @@ func _hammer() -> void:
 					if e.get("expedition_elite",false) or e.get("elite",false) or e.get("boss",false) or e.get("control_immune",false): continue
 					if e.get("anchored",false) or e.get("rewinding",false): continue
 					var before := float(e.get("root_left",0))
-					e.root_left = maxf(before,.7*m.stat_factor(rt,"control_time",s.family_cast))
+					TRAITS.apply_duration(e,"root",.7*m.stat_factor(rt,"control_time",s.family_cast))
 					if e.root_left>maxf(.7,before): m.stat_trigger(rt,"control_time",s.family_cast)
 			s.phase = 1
 		s.form = "ink"
@@ -1548,7 +1549,7 @@ func _spikes() -> void:
 					if e.get("boss",false) or e.get("elite",false) or e.get("expedition_elite",false) or e.get("control_immune",false): continue
 					if not e.get("anchored",false) and not e.get("rewinding",false):
 						var before := float(e.get("root_left",0))
-						e.root_left = maxf(before,.42*m.stat_factor(rt,"control_time",s.family_cast))
+						TRAITS.apply_duration(e,"root",.42*m.stat_factor(rt,"control_time",s.family_cast))
 						if e.root_left>maxf(.42,before): m.stat_trigger(rt,"control_time",s.family_cast)
 			s.finished = t>=.57
 			return

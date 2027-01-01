@@ -1,6 +1,7 @@
 extends RefCounted
 ## Self-cast medicines share the manager's normal heal and movement receipts.
 ## A pool pulse is secondary, like a shard from the crystal guard.
+const TRAITS := preload("res://scripts/family_hit_traits.gd")
 const GUARD := preload("res://scripts/skills/crystal_armor.gd")
 
 
@@ -42,7 +43,7 @@ static func _nearby(c, point: Vector2) -> void:
 				var duration: float = .65*c.m.stat_factor(c.rt,"control_time",s.family_cast)
 				if duration>maxf(.65,float(e.get("root_left",0))):
 					c.m.stat_trigger(c.rt,"control_time",s.family_cast)
-				e.root_left = maxf(float(e.get("root_left", 0)),duration)
+				TRAITS.apply_duration(e,"root",duration)
 
 
 static func potion(c) -> void:
@@ -73,7 +74,7 @@ static func potion(c) -> void:
 				s.drop = Vector2(s.drop).move_toward(c.h,c.dt*speed)
 			s.pos = s.drop
 			if t < .38 or (c.h.distance_to(s.pos)>8 and s.left>0):
-				c.m.walk_bonus = maxf(c.m.walk_bonus,.24)
+				c.m.offer_walk_bonus(.24,s)
 				return
 			s.phase = 2
 			_pulse(c,amount*.59)
@@ -158,13 +159,14 @@ static func wind(c) -> void:
 			if s.phase==0 and ((c.n==199 and c.turned) or (c.n==200 and c.m.injury_count>s.injury)):
 				s.phase = 1
 				s.left = .88 if c.n==199 else 1.22
+				s.gust_duration = s.left
 			gain = .58 if s.phase>0 else (.13 if c.n==199 else 0.0)
 	if gain > float(s.get("thrust",0.0))+.1:
 		s.gust = s.elapsed
 	s.thrust = gain
 	s.dim = gain==0.0
 	var result: Dictionary = c.m.quality_amount(c.rt,s.family_cast,gain*s.gain,1,1,"speed")
-	c.m.walk_bonus = maxf(c.m.walk_bonus,result.total)
+	c.m.offer_walk_bonus(result.total,s)
 	if c.moving and result.total>0.0 and not s.get("paid",false):
 		s.paid = true
 		c.m.quality_receipt(c.rt,s.family_cast,result,result.total,1,"movement")

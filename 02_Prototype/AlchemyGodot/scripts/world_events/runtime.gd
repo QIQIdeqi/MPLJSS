@@ -6,6 +6,7 @@ var assay:Dictionary={}
 var pending_assay:Dictionary={}
 var tried_sites:Dictionary={}
 var signal_lit:=false
+const RUSH_SECONDS := 2.5
 var rush_until:=0.0
 
 # Ordinary late-campaign salvage only. React during this encounter, then
@@ -283,14 +284,14 @@ func _probe_feedback(index:int) -> void:
 			if white_root_site():
 				findings=["黑斑也长在石缝里。","试剂冒泡了，雾气来自地下。","样本齐了 · 回取样架停步核对" if uses_streamed_objectives() else "样本齐了，黑雾正往一处汇聚。"]
 				if assay.get("action")=="haste":
-					rush_until=elapsed+2.5
+					rush_until=elapsed+RUSH_SECONDS
 					field._hero_receipt("热滴疾行 +30%",Color("ffbd72"),field.player.position)
 					if not assay.has("axis"): field.burst(targets[index],ROOT_GROUND.FIRE)
 				elif assay.get("action")=="trace":
 					findings[1]="白根结霜了，站稳时伤害减半。"
 	if assay.get("site")=="bloom" and assay.action=="haste":
 		assay.pollen=targets[index]
-		rush_until=elapsed+2.5
+		rush_until=elapsed+RUSH_SECONDS
 		field._hero_receipt("花火回到种植盆" if all_finished() else "花火接力 · 疾行 +30%",ROOT_GROUND.FIRE,targets[index])
 	if assay.get("site")=="seep" and not assay.has("axis"):
 		assay.axis=center.direction_to(targets[index])
@@ -993,7 +994,7 @@ func finish(success: bool, reason := "") -> void:
 		_on_event_retry()
 		_reset_failed_attempt()
 	if is_instance_valid(view):
-		view.announce_result(success)
+		view.announce_result(success,mastered)
 	if field.has_method("candidate_audio_event"):
 		field.candidate_audio_event(false,success)
 

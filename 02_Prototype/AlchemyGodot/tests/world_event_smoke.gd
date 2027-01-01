@@ -284,6 +284,13 @@ func mechanic(kind: int, player_level := 1, seed := 77) -> void:
 	check(w.state == w.State.RESULT and w.mobs().is_empty(), C.TITLES[kind] + " resolves and clears tagged mobs")
 	var drops: Array = field.material_drops.filter(func(drop: Dictionary) -> bool: return drop.get("launch_at", Vector2.INF) == at)
 	var mastered: bool = w.result.begins_with("精通达成")
+	var feedback = field.get_node("Interface/CombatHUD").feedback
+	var card: Dictionary = feedback._current
+	if not feedback._queue.is_empty():
+		card = feedback._queue.front()
+	check(card.get("title")=="事件完成" and card.get("subject")==w.name_for_site(), "the shared notice retains the event identity")
+	var facts := String(card.get("detail","")).split("\n",false)
+	check(facts.count("精通达成")==int(mastered) and (w.result_detail.is_empty() or w.result_detail in facts), "mastery and the original outcome have their own lines")
 	var payout := C.payout(field.level_id, mastered)
 	check(drops.all(func(drop: Dictionary) -> bool: return drop.amount == 1),
 		C.TITLES[kind] + " sprays the real material units individually")

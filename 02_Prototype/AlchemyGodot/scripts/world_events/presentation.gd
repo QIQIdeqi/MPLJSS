@@ -273,10 +273,13 @@ func _has_world_ink() -> bool:
 func show_interaction_prompt() -> bool:
 	return runtime.interaction.is_empty()
 
-func announce_result(success: bool) -> void:
+func announce_result(success: bool, mastered: bool) -> void:
 	if is_instance_valid(_combat_hud):
+		var detail: String = runtime.result_detail
+		if mastered:
+			detail = runtime.result if detail.is_empty() else detail + "\n" + runtime.result
 		_combat_hud.feedback.announce("事件完成" if success else "事件失败",
-				runtime.name_for_site(),runtime.result_detail,true)
+				runtime.name_for_site(),detail,true)
 
 
 func _update_event_tracker(drawing: bool) -> void:

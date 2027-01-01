@@ -1,5 +1,6 @@
 extends RefCounted
 
+const TRAITS := preload("res://scripts/family_hit_traits.gd")
 const CELL := 64.0
 const CATALOG := preload("res://scripts/skills/quality_rune_catalog.gd")
 
@@ -439,7 +440,7 @@ func on_hit(q, _host: String, serial: int, enemy: Dictionary, actual: float) -> 
 
 func _slow(enemy: Dictionary, duration: float, fraction: float) -> void:
 	var previous := float(enemy.get("slow_left", 0.0))
-	enemy.slow_left = maxf(duration, previous)
+	TRAITS.apply_duration(enemy,"slow",duration)
 	enemy.slow_factor = minf(float(enemy.get("slow_factor", 1.0)) if previous > 0.0 else 1.0, 1.0 - fraction)
 
 # Defer until all native targets have been accounted for. A copied status never propagates again.
@@ -501,7 +502,7 @@ func _spread(q, work: Dictionary) -> void:
 				continue
 			apply.call(e,duration,work.fraction)
 		elif work.kind == "freeze":
-			e.freeze_left = maxf(float(e.get("freeze_left", 0.0)), duration)
+			TRAITS.apply_duration(e,"freeze",duration)
 		else:
 			_slow(e, duration, work.fraction)
 		_mark(q, work.host, work.serial, e)
@@ -544,7 +545,7 @@ func on_displace(q, host: String, enemy: Dictionary, distance: float, serial := 
 		return
 	if float(enemy.get("root_left", 0.0)) >= duration:
 		return
-	enemy.root_left = maxf(float(enemy.get("root_left", 0.0)), duration)
+	TRAITS.apply_duration(enemy,"root",duration)
 	var rune := "pin" if level > 0 else "push_distance"
 	q.trigger(host, rune, serial)
 	q._show_fx("pin", q._uid(host, rune), enemy.body.position, enemy.body.position,

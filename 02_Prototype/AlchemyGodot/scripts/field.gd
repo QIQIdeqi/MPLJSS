@@ -4219,7 +4219,7 @@ func damage_brew_enemy(entry: Dictionary, damage: float, slow_seconds: float, sl
 	if ended or not enemies.has(entry):
 		return 0.0
 	if slow_seconds > 0.0 and slow_factor < 1.0:
-		entry.slow_left = maxf(slow_seconds, float(entry.get("slow_left", 0.0)))
+		FAMILY_HITS.apply_duration(entry,"slow",slow_seconds)
 		entry.slow_factor = slow_factor
 	# HD 技能已有专属 3D 表现，跳过通用 2D 命中爆点，防止同次命中重复显示。
 	if not is_instance_valid(hd_view):

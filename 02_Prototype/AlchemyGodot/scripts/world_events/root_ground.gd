@@ -1,6 +1,7 @@
 extends RefCounted
 ## A root grows in the same direction as the player's first hand-picked sample.
 ## All geometry uses ground coordinates, never the HUD projection.
+const TRAITS := preload("res://scripts/family_hit_traits.gd")
 const ICE_RADIUS := 108.0
 const FIRE_HALF := 31.0
 const ICE := Color("80f3ef")
@@ -21,7 +22,7 @@ static func touch(foe: Dictionary, cold: bool, paired: bool) -> bool:
 		return false
 	if cold:
 		if foe.get("freeze_left",0.0)>0.0: return false
-		foe.freeze_left = 3.0 if paired else 2.0
+		TRAITS.apply_duration(foe,"freeze",3.0 if paired else 2.0,true)
 		foe.windup = {}
 	else:
 		foe.root_ember = 18.0 if paired else 12.0

@@ -53,26 +53,27 @@ static func effects_on(entry: Dictionary) -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	var cold := float(entry.get("freeze_left",0.0))
 	if cold > 0:
-		list.append(_status("ice",false,cold))
+		list.append(_status("ice",false,cold,entry.get("freeze_total",0.0)))
 	var burn := float(entry.get("family_burn_left",0.0))
 	if burn > 0:
-		list.append(_status("burn",false,burn,DATA.BURN_SECONDS))
+		list.append(_status("burn",false,burn,entry.get("family_burn_total",DATA.BURN_SECONDS)))
 	var fracture := float(entry.get("fracture_left",0.0))
 	if fracture > 0:
-		list.append(_status("fracture",false,fracture,DATA.FRACTURE_SECONDS))
+		list.append(_status("fracture",false,fracture,entry.get("fracture_total",DATA.FRACTURE_SECONDS)))
 	var tide := float(entry.get("family_tide_left",0.0))
 	if entry.get("boss",false) or entry.get("control_immune",false) or entry.get("slow_immune",false):
 		tide = 0
 	var slow := float(entry.get("slow_left",0.0))
 	if tide > 0 or slow > 0:
-		list.append(_status("tide",false,maxf(tide,slow),DATA.TIDE_SLOW_SECONDS if tide>=slow else 0.0))
+		var span: float = entry.get("family_tide_total",DATA.TIDE_SLOW_SECONDS) if tide >= slow else entry.get("slow_total",0.0)
+		list.append(_status("tide",false,maxf(tide,slow),span))
 	if entry.get("root_left",0.0)>0:
-		list.append(_status("bind",false,entry.root_left))
+		list.append(_status("bind",false,entry.root_left,entry.get("root_total",0.0)))
 	if entry.get("root_ember",0.0)>0:
 		list.append(_status("burn",false,0,0,"1"))
 	var body = entry.get("body")
 	if is_instance_valid(body) and body.get("haste") != null and body.haste > 0:
-		list.append(_status("haste",true,body.haste))
+		list.append(_status("haste",true,body.haste,body.HASTE_SECONDS))
 	return list
 
 
@@ -105,8 +106,14 @@ static func hero_effects(field) -> Array[Dictionary]:
 	var speed: float = field.player.walk_speed_scale
 	if speed > 1.001:
 		var ev = field.world_events
-		var left := maxf(0,ev.rush_until-ev.elapsed) if ev and ev.root_rush() else 0.0
-		list.append(_status("haste",true,left))
+		if ev and ev.root_rush() and ev.rush_until > ev.elapsed:
+			list.append(_status("haste",true,ev.rush_until-ev.elapsed,ev.RUSH_SECONDS))
+		else:
+			# A ground-only speed bonus has no deadline. Timed skills use their active cast.
+			var source: Dictionary = field.alchemy_system.skills.walk_source if field.alchemy_system else {}
+			var left := maxf(float(source.get("left",0.0)),0.0)
+			var span: float = source.get("gust_duration",source.get("duration",0.0)) if left>0.0 else 0.0
+			list.append(_status("haste",true,left,span))
 	elif speed < .999:
 		list.append(_status("tide",false))
 	return list
