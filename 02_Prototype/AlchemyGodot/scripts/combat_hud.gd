@@ -8,6 +8,7 @@ const DUEL_FX := preload("res://scripts/manor/duel_fx.gd")
 const COMPASS := preload("res://ui/combat/apothecary_instrument.gd")
 const FIELD_CHART := preload("res://scripts/hd2d/cartography/field_chart.gd")
 const QUEST_TYPE := preload("res://ui/story_ui/quest_hud.gd")
+const TRIAL := preload("res://scripts/run/trial_rules.gd")
 const EVENT_PIN_GOLD := Color("#ffd75e")
 const EVENT_PIN_DARK := Color("#292218")
 const EVENT_PIN_RADIUS := 9.0
@@ -33,6 +34,7 @@ var map_bounds: Rect2
 var _chart: FIELD_CHART
 var phase_caption: Label
 var workshop_caption: Label
+var _trial_complete: QUEST_TYPE
 
 @onready var minimap: Control = $Right/Map
 @onready var terrain_ink: Control = $Right/Map/Terrain
@@ -247,6 +249,15 @@ func _process(delta: float) -> void:
 		if not effects.is_empty(): lines.append("  /  ".join(effects))
 	workshop_caption.text = "\n".join(lines)
 	workshop_caption.visible = not brewing and not field.ended
+	if field.victory_return_gate and field.level_id == TRIAL.MANOR:
+		if not _trial_complete:
+			_trial_complete = QUEST_TYPE.new()
+			_trial_complete.name = "TrialComplete"
+			_trial_complete.content_origin = Vector2(35, 112)
+			add_child(_trial_complete)
+			move_child(_trial_complete, overlay.get_index())
+			_trial_complete.present(TRIAL.END_TEXT, "", "trial_complete", false)
+		_trial_complete.visible = not field.victory_summary_open() and not field.story_leave_busy
 	$Notice.visible = not brewing
 	$Notice/Text.text = field.hint.text
 	var foot: Vector2 = field.project_dash_stamina_anchor()

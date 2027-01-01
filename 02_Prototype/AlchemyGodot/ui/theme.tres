@@ -1,8 +1,11 @@
 [gd_resource type="Theme" format=3 uid="uid://ig8e1fb3i88d"]
 
+[ext_resource type="FontFile" path="res://ui/fonts/TrialFallback.res" id="1_trial"]
+
 [sub_resource type="SystemFont" id="Chinese"]
 font_names = PackedStringArray("Microsoft YaHei", "Noto Sans CJK SC", "Arial")
 subpixel_positioning = 0
+fallbacks = Array[Font]([ExtResource("1_trial")])
 
 [resource]
 default_font = SubResource("Chinese")

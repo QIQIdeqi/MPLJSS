@@ -226,6 +226,7 @@ func _configure_storybook() -> void:
 		_sheet.set_shader_parameter("paper", true)
 		var song := SystemFont.new()
 		song.font_names = PackedStringArray(["SimSun", "Songti SC", "Noto Serif CJK SC", "STSong", "PMingLiU", "Microsoft YaHei"])
+		song.fallbacks = [preload("res://ui/fonts/TrialFallback.res")]
 		song.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
 		_caption_font = FontVariation.new()
 		_caption_font.base_font = song

@@ -69,8 +69,6 @@ func _ready() -> void:
 		save_path = save_path.trim_suffix(TRIAL_SUFFIX) + ".cfg"
 	$Actions/Start.pressed.connect(request_start_new)
 	$Actions/Continue.pressed.connect(continue_game)
-	$Actions/Workshop.pressed.connect(open_workshop_trial)
-	$Actions/SkillTest.pressed.connect(open_skill_test)
 	$Actions/Settings.pressed.connect(GameSettings.open_panel.bind(false))
 	$Actions/Quit.pressed.connect(_quit_menu)
 	refresh_continue()
@@ -85,9 +83,6 @@ func _ready() -> void:
 	_music.stream = MUSIC_MIX.looped(preload("res://audio/Music_Menu.wav"))
 	_music.volume_db = TITLE_DB
 	_music.play()
-	if OS.get_cmdline_user_args().has("--workshop-demo") and not get_tree().has_meta("workshop_demo_started"):
-		get_tree().set_meta("workshop_demo_started", true)
-		open_workshop_trial.call_deferred()
 
 func _fade_title(audible: bool) -> void:
 	if _quitting or _title_audible == audible or _music.stream == null:
@@ -123,7 +118,7 @@ static func _fade_in_village(tree: SceneTree, village: Node) -> void:
 	fade.tween_property(voice, "volume_linear", level, MUSIC_IN_SECONDS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 func open_skill_test() -> void:
-	if _menu_loading or _entering_village or _quitting:
+	if $Actions/SkillTest.disabled or _menu_loading or _entering_village or _quitting:
 		return
 	_menu_loading = true
 	var ticket := LOADING.begin(self)
@@ -382,7 +377,7 @@ func cancel_prologue() -> void:
 	show_message("序章尚未看完，点击“继续游戏”可重新观看。")
 
 func open_workshop_trial() -> void:
-	if _menu_loading or _entering_village or _quitting:
+	if $Actions/Workshop.disabled or _menu_loading or _entering_village or _quitting:
 		return
 	var path := save_path.get_basename() + TRIAL_SUFFIX
 	var data := ConfigFile.new()
@@ -618,7 +613,7 @@ func _await_village_packed(path: String, _under_cover: bool) -> PackedScene:
 			return ResourceLoader.load_threaded_get(path) as PackedScene
 		return _sync_load_village(path)
 	# Injected wedge for closed-loop tests (no real ResourceLoader hang required).
-	if OS.get_cmdline_user_args().has("--force-village-stuck"):
+	if OS.has_feature("editor") and OS.get_cmdline_user_args().has("--force-village-stuck"):
 		if _try_demote_relaunch_on_stuck():
 			return null
 		return null

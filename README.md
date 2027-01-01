@@ -1,8 +1,10 @@
-# MPLJSS · 冒牌炼金术士 V0.1.3
+# MPLJSS · 冒牌炼金术士 V0.3.2 a 试玩版
 
-**V0.1.3 · 2026-12-17**　[版本说明](04_工具与协作/CHANGELOG.md) · [当前玩法与流程](00_Doc/大纲/当前玩法与流程.md) · [运行指南](02_Prototype/AlchemyGodot/README.md)
+**本分支：`demo/V0.3.2-a`**　[打包前检查](02_Prototype/AlchemyGodot/Docs/导出与打包.md) · [运行指南](02_Prototype/AlchemyGodot/README.md)
 
-当前版本对应 `main` 的 Godot 工程。拉取资源后先执行 `godot --headless --path 02_Prototype/AlchemyGodot --import`，再打开 [project.godot](02_Prototype/AlchemyGodot/project.godot)，按 F5 从开始界面运行。工程标记为 Godot 4.8，本次无界面导入使用 Godot 4.7.2 Standard。
+仅开放格雷弗德外围与无垠边野。格雷弗德外围的庄园主是战役终点，通关后仍可返村、使用工房并重玩。试玩存档独立，不读写正式版进度。
+
+用 Godot 4.7.2 Standard 和同版导出模板。在仓库根目录执行 `godot --headless --path 02_Prototype/AlchemyGodot --import`，打开 [project.godot](02_Prototype/AlchemyGodot/project.godot)，按 F5 从主菜单运行。下列历史包、资料和开发入口不代表本次试玩内容。
 
 ## 目录导航
 
@@ -33,7 +35,7 @@
 
 ```sh
 git lfs install
-git clone https://github.com/QIQIdeqi/MPLJSS.git
+git clone --branch demo/V0.3.2-a https://github.com/QIQIdeqi/MPLJSS.git
 cd MPLJSS
 git lfs pull
 ```

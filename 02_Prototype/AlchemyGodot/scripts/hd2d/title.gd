@@ -126,9 +126,7 @@ func _draw_track() -> void:
 	var x := pos.x + _actions.size.x * .5
 	var lower: Rect2 = _actions.get_node("Settings").get_rect()
 	var start: Rect2 = _actions.get_node("Start").get_rect()
-	var practice: Rect2 = _actions.get_node("SkillTest").get_rect()
-	_rule(Vector2(x, pos.y + (start.end.y + practice.position.y) * .5), 134, .56)
-	_rule(Vector2(x, pos.y + (_workshop.get_rect().end.y + lower.position.y) * .5), 134, .56)
+	_rule(Vector2(x, pos.y + (start.end.y + lower.position.y) * .5), 134, .56)
 	var mid := Vector2(x, pos.y + lower.get_center().y)
 	_track.draw_line(mid - Vector2(0,9), mid + Vector2(0,9), FOLIO.BRASS)
 	var y := pos.y + _actions.size.y + 16

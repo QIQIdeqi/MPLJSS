@@ -1,6 +1,7 @@
 extends Node2D
 
 const REDRAW := preload("res://scripts/run/combat_redraw.gd")
+const TRIAL := preload("res://scripts/run/trial_rules.gd")
 const BINDINGS := preload("res://scripts/settings/controls.gd")
 
 const FAMILY_HITS := preload("res://scripts/family_hit_traits.gd")
@@ -459,7 +460,30 @@ func _tool_active() -> bool:
 func experience_award(amount: int) -> int:
 	return _play_tool.experience(amount) if _tool_active() else amount
 
+func _reject_trial_scene() -> void:
+	# Direct scene launches do not pass through the village gate. Never open
+	# their profile, generate terrain or publish a partially initialized field.
+	hide()
+	process_mode = Node.PROCESS_MODE_DISABLED
+	startup_error = "试玩版暂未开放此场景。"
+	if get_parent() == get_tree().root and stage_active:
+		_return_from_blocked_scene.call_deferred()
+	else:
+		queue_free()
+	stage_active = false
+
+func _return_from_blocked_scene() -> void:
+	if is_inside_tree() and get_tree().current_scene == self:
+		get_tree().change_scene_to_file("res://scenes/menu.tscn")
+	else:
+		queue_free()
+
 func _ready() -> void:
+	if level_id == &"":
+		level_id = &"greyford_01" if combat else &"village_greyford"
+	if not TRIAL.allows_scene(level_id):
+		_reject_trial_scene()
+		return
 	BINDINGS.watch(self)
 	add_child(preload("res://scripts/quest_journal.gd").new())
 	if not OS.get_cmdline_user_args().has("--migration-test"):
@@ -478,8 +502,6 @@ func _ready() -> void:
 		if story_plan!=null and story_plan.resource_path==STORY_PLAN_PATH:
 			story_plan=village_layout.place_story(story_plan)
 	_setup_story_quest()
-	if level_id == &"":
-		level_id = &"greyford_01" if combat else &"village_greyford"
 	var definition = level_catalog.find_level(level_id) if level_catalog else null
 	if definition:
 		layout_preset = definition.layout
@@ -688,9 +710,8 @@ func _ready() -> void:
 
 func _restore_village_profile() -> void:
 	talent_service.migrate_in_village()
-	var last_level := StringName(save.get_value("entry", "level_id", "greyford_01"))
-	if level_catalog and level_catalog.find_level(last_level):
-		RunConfig.selected_level_id = last_level
+	var last_level := StringName(str(save.get_value("entry", "level_id", "greyford_01")))
+	RunConfig.selected_level_id = last_level if TRIAL.allows_map(last_level) else &"greyford_01"
 
 
 func activate_village_entry() -> bool:
@@ -932,6 +953,8 @@ func world_controls_blocked() -> bool:
 	return manor_intro != null or (is_instance_valid(portal_dialog) and portal_dialog.visible) or skill_alchemy_open()
 
 func _stage_path(id: StringName, handoff: Dictionary = {}) -> String:
+	if not TRIAL.allows_scene(id):
+		return ""
 	var definition = level_catalog.find_level(id) if level_catalog else null
 	if not definition or not definition.enabled or definition.kind == 0 or not ResourceLoader.exists(definition.scene_path):
 		return ""
@@ -1082,13 +1105,17 @@ func _warm_battle_art() -> void:
 		LOOT_VISUAL.material_sprite(id, LOOT_VISUAL.color(id))
 
 func quality_resume_record() -> Dictionary:
-	var previous_id := String(save.get_value("entry", "last_id", ""))
+	var previous_id := str(save.get_value("entry", "last_id", ""))
 	if previous_id.is_empty() or profile_store.has_settled(previous_id):
 		return {}
-	var checkpoint: Dictionary = save.get_value("quality_run", "active", {})
+	var checkpoint: Variant = save.get_value("quality_run", "active", {})
+	if not checkpoint is Dictionary:
+		return {}
 	if checkpoint.get("run_id", "") == previous_id:
-		return checkpoint
+		return checkpoint if TRIAL.allows_resume(checkpoint) else {}
 	# 旧档可能只留有第一关快速炼金回执。选关和实际入场必须判断出同一份续局。
+	if str(save.get_value("entry", "level_id", "greyford_01")) != "greyford_01":
+		return {}
 	var previous := QUICK_ALCHEMY.saved_receipt(save, previous_id)
 	if previous.has("state"):
 		return {"run_id":previous_id, "entry_level":"greyford_01", "scene_level":"greyford_01",
@@ -1112,17 +1139,15 @@ func settle_previous_departure(checkpoint: Dictionary) -> Dictionary:
 	return {"ok":true, "message":"上次出战已结算，可准备下一局。" if migrated else talent_service.migration_status}
 
 func route_available(id:StringName) -> bool:
-	if id==&"patrol_c02":
-		if town_done(&"c02_cleared"): return town_done(&"V05")
-		return town_done(&"V04") and story_quest.active_step().get("id")=="town_c02_gate"
-	if not save.has_section_key("trial","starter") or story_plan.find_task("town_c02_gate").is_empty(): return true
-	if id==&"trade_road_02": return town_done(&"V05") or save.get_value("trial","road_visited",false)
-	if id in [&"manor_03",&"pilgrimage_04",&"capital_05"]:
-		return town_done(&"V05") or save.get_value("trial","road_visited",false)
-	return true
+	return TRIAL.allows_map(id)
 
 func on_entry_confirmed(id: StringName, loadout: Variant, from_gate := false) -> void:
 	if entry_busy:
+		return
+	# Check before even consulting checkpoints: a resume used to bypass
+	# route_available, and a failed departure must not charge inventory.
+	if not route_available(id):
+		entry_select_ui.show_error("试玩版仅开放格雷弗德外围和无垠边野。")
 		return
 	var definition = level_catalog.find_level(id) if level_catalog else null
 	if not definition or not definition.enabled or not definition.selectable or definition.kind != 1:
@@ -1153,10 +1178,6 @@ func on_entry_confirmed(id: StringName, loadout: Variant, from_gate := false) ->
 		_route.cancel(self)
 		entry_select_ui.show_error("未能恢复上次出战，存档与库存已保留。")
 		entry_busy = false
-		return
-	if not route_available(id):
-		entry_select_ui.show_error("请先完成巡逻小路的救援任务，再选择此行程。")
-		entry_busy=false
 		return
 	var valid: bool = loadout.is_empty() if loadout is Array else loadout == &"initial"
 	if from_gate:
@@ -1812,6 +1833,8 @@ func town_soldier_hint(short := false) -> String:
 	return _story_notice_choice(_first_npc_notice(npc), short)
 
 func _story_notice_choice(button: Dictionary, short: bool) -> String:
+	if button.has("hints") and TRIAL.is_complete(save):
+		return TRIAL.END_TEXT
 	for entry: Dictionary in button.get("hints", []):
 		var eligible := true
 		for id: Variant in entry.get("requires", []):
@@ -1828,6 +1851,9 @@ func _story_notice_text(row: Dictionary, short: bool) -> String:
 	return BINDINGS.story_hint(brief if short and not brief.is_empty() else str(row.get("text", "")))
 
 func show_town_locked_hint(id: StringName) -> void:
+	if TRIAL.is_complete(save):
+		show_town_notice(TRIAL.END_TEXT)
+		return
 	if id in [&"V03",&"V04"] and save.get_value("trial","foraged",false):
 		show_town_notice(town_objective())
 		return
@@ -1935,7 +1961,7 @@ func _bundle_due() -> bool:
 	return save.get_value("trial","bundle",false) and not town_done(&"c01_cleared")
 
 func _water_due() -> bool:
-	return save.has_section_key("trial","spring") and not save.get_value("trial","reported",false) and not _bundle_due() and (not town_done(&"c01_cleared") or town_done(&"V04"))
+	return save.has_section_key("trial","spring") and not save.get_value("trial","reported",false) and not _bundle_due() and not town_done(&"c01_cleared")
 
 func _deliver_bundle() -> void:
 	save.set_value("trial","bundle",false)
@@ -2114,7 +2140,7 @@ func _activate_town_candidate() -> void:
 	elif town_candidate == practice_yard.HANDLE:
 		practice_yard.toggle(self)
 	elif town_candidate == town_fog_gate_handle:
-		if town_done(&"V02"):
+		if town_done(&"V02") or TRIAL.is_complete(save):
 			entry_select_ui.open()
 			player.locked = true
 		else:
@@ -2144,6 +2170,9 @@ func _can_show_avg_fallback(dialogue: Resource) -> bool:
 	)
 
 func _talk_to_town_npc(dialogue: Resource) -> void:
+	if TRIAL.is_complete(save):
+		show_town_notice(TRIAL.END_TEXT)
+		return
 	if town_dialogue_ready(dialogue.id) and not dialogue.lines.is_empty():
 		_apply_story_action({"kind":"play_dialogue", "id":String(dialogue.id)}, {"source":"system"})
 	elif town_done(dialogue.id):
@@ -2541,6 +2570,9 @@ func quest_ui_suppressed() -> bool:
 func _town_task_definition() -> Dictionary:
 	if combat:
 		return {}
+	if TRIAL.is_complete(save):
+		return {"id":"trial_complete", "title":TRIAL.END_TEXT, "description":"",
+			"next":"仍可从高台雾门重访格雷弗德外围，或探索无垠边野。"}
 	var task := story_quest.active_step().duplicate()
 	if _bundle_due():
 		return {"id":"herb_delivery","title":"药包已备好","description":"去广场找村民交药包。炼金材料留给自己。","target_id":"npc_villager_01"}
@@ -2596,7 +2628,7 @@ func _town_task_definition() -> Dictionary:
 const ROUTES := ["trade_road_02","manor_03","pilgrimage_04","capital_05"]
 
 func _road_report_due() -> bool:
-	return town_done(&"V04") and (town_done(&"V05") or save.get_value("trial","reported",false)) and save.get_value("trial","road_sample",false) and not save.get_value("trial","road_report",false)
+	return TRIAL.allows_map(&"trade_road_02") and town_done(&"V04") and (town_done(&"V05") or save.get_value("trial","reported",false)) and save.get_value("trial","road_sample",false) and not save.get_value("trial","road_report",false)
 
 func expedition_goal() -> Dictionary:
 	for route in ROUTES:
@@ -2613,7 +2645,7 @@ func expedition_goal() -> Dictionary:
 
 
 func _town_quest_target(task: Dictionary) -> Dictionary:
-	if task.is_empty() or combat:
+	if task.is_empty() or combat or task.get("id") == "trial_complete":
 		return {}
 	var interaction := story_quest.active_avg_step()
 	var avg_id := str(interaction.get("id", ""))
@@ -2660,7 +2692,7 @@ func _update_town_quest_ui(delta: float) -> void:
 		description = description.replace(" → ", " · ")
 	quest_hud_view.call("present", "" if suppressed else str(task.get("title", "")),
 		"" if suppressed else description, "" if suppressed else str(task.get("id", "")),
-		true, "" if suppressed else str(task.get("detail","")))
+		task.get("id") != "trial_complete", "" if suppressed else str(task.get("detail","")))
 	var hero_area := "interior" if cottage.interior_t == 1.0 else "exterior"
 	var target := _town_quest_target(task)
 	var target_area := str(target.get("area", ""))
@@ -4921,8 +4953,8 @@ func settle_run() -> bool:
 			story_transaction_error = str(story_quest.last_action_result.get("message", ""))
 			_rollback_story(before)
 			return false
-	if town_first_clear and not town_done(&"c01_cleared"):
-		var receipt: Dictionary = story_quest.execute_system_action({"kind":"set_fact", "id":"c01_cleared"})
+	if town_first_clear and not town_done(TRIAL.CLEAR_FACT):
+		var receipt: Dictionary = story_quest.execute_system_action({"kind":"set_fact", "id":TRIAL.CLEAR_FACT})
 		if receipt.status != STORY_EXECUTOR.DONE:
 			story_transaction_error = str(receipt.get("message", ""))
 			_rollback_story(before)
@@ -5112,8 +5144,7 @@ func _record_expedition() -> void:
 
 func _return_objective() -> String:
 	if not save.has_section_key("trial","starter"): return ""
-	if not town_done(&"V03") and (town_done(&"c01_cleared") or town_first_clear):
-		return " · 回村找高台雾门旁的队长报告"
+	if TRIAL.is_complete(save): return " · " + TRIAL.END_TEXT
 	if level_id==&"patrol_c02" and not town_done(&"V05"):
 		return " · 回西北药屋门前找队长" if run_victory else " · 回村整备，再走巡逻小路找队长"
 	if _bundle_due(): return " · 回村找广场村民交药包"
@@ -5200,7 +5231,7 @@ func _finish_combat_run(victory: bool) -> void:
 		save.set_value("trial","retry",true)
 		save.set_value("trial","mist_losses",int(save.get_value("trial","mist_losses",0))+1)
 		save.set_value("trial","last_boss_left",boss.health_percent())
-	town_first_clear = victory and level_id == &"greyford_01_boss" and town_done(&"V02")
+	town_first_clear = victory and level_id == TRIAL.MANOR
 	ended = true
 	if is_instance_valid(level_feedback):
 		level_feedback.advance(LEVEL_FEEDBACK.DURATION)

@@ -59,6 +59,9 @@ func _clean_queues(queues: Dictionary) -> Dictionary:
 				continue
 			var token: Variant = row.get("token")
 			var book_id: Variant = row.get("book_id")
+			# A copied post-demo checkpoint may still queue the patrol books.
+			if book_id in ["N02", "N03"]:
+				continue
 			if (not token is String or token.strip_edges().is_empty()
 					or not (book_id is String or book_id is StringName) or str(book_id).strip_edges().is_empty()
 					or seen.has(token)):
@@ -119,6 +122,11 @@ func active_step() -> Dictionary:
 	if _plan == null:
 		return {}
 	for chapter in _plan.chapters:
+		# Keep the original c01 settlement (including the once-only grant).
+		# Stop before V03 even when an older save already advanced past it.
+		if chapter.get("id") == "p01_greyford":
+			if quest_done("town_c01_gate") or (fact("c01_cleared") and not quest_done("V02")):
+				return {}
 		for candidate: Variant in _steps(chapter):
 			if candidate is Dictionary:
 				var id := str(candidate.get("id", ""))

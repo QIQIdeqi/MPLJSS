@@ -67,6 +67,11 @@ var _pursuit_stop_distance := 60.0
 
 
 func _ready() -> void:
+	# The published trial has no practice scene, including direct launches.
+	# Keep the source scene usable by the editor's standalone skill tests.
+	if OS.has_feature("template"):
+		_reject_trial_scene()
+		return
 	player.position = TEST_SPAWN
 	setup_combat_canvas()
 	layout_preset = NORMAL_LAYOUT.duplicate()

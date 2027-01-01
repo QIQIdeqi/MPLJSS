@@ -7,7 +7,7 @@ const STYLE := preload("res://scripts/hd2d/town_style.gd")
 const UI := preload("res://scripts/hd2d/regions/entry_folio.gd")
 const ART := preload("res://scripts/hd2d/alchemy_art.gd")
 const F := UI.F
-const REGIONS := ["格雷弗德外围","巡逻小路","旧商路 · 蛛巢","旧商路 · 药箱","旧商路 · 车辙","旧商路 · 断桥","贵族庄园"]
+const REGIONS := ["格雷弗德外围"]
 
 class Album extends ColorRect:
 	var book := Control.new()
@@ -37,8 +37,8 @@ func _input(event):
 		elif event.is_action_pressed("ui_cancel"):
 			if _details: _album()
 			else: close()
-		elif event.keycode in [KEY_UP, KEY_DOWN]:
-			_select(wrapi(_selected + (1 if event.keycode==KEY_DOWN else -1), 0, Assay.SITES.size()))
+		elif event.keycode in [KEY_UP, KEY_DOWN] and REGIONS.size() > 1:
+			_select(wrapi(_selected + (1 if event.keycode==KEY_DOWN else -1), 0, REGIONS.size()))
 		elif event.keycode in [KEY_TAB, KEY_LEFT, KEY_RIGHT]:
 			var notes:=page.book.find_children("Note*", "Button", false, false)
 			if page.book.has_node("CurrentQuest"):
@@ -109,7 +109,7 @@ func _draw_album():
 			var tex:=ART.ingredient(Assay.SITES.values()[_selected][2]) if found else ART.instrument("sealed")
 			STYLE.ring(book,center,95,F.MINT if slot==0 and found else F.GOLD,found)
 			book.draw_texture_rect(tex,Rect2(center-Vector2(42,42),Vector2(84,84)),false,Color.WHITE if found else STYLE.SOFT)
-	F.keys(book,["↑↓|切换地点","Esc|返回图鉴"] if _details else ["↑↓|切换地点","Tab|切换选项","Enter|查看","Esc|关闭图鉴"])
+	F.keys(book,["Esc|返回图鉴"] if _details else ["Tab|切换选项","Enter|查看","Esc|关闭图鉴"])
 
 func _layout():
 	var book:=page.book
@@ -118,7 +118,7 @@ func _layout():
 		child.queue_free()
 	book.queue_redraw()
 	UI.label(book,Rect2(44,100,250,40),"野外滴试",20)
-	for i in Assay.SITES.size():
+	for i in REGIONS.size():
 		var known:=_found(i,0) or _found(i,1)
 		var title:String=Assay.SITES.values()[i][0] if known else REGIONS[i]
 		var b:=UI.button(book,Rect2(60,168+i*57,266,46),("◆   " if known else "◇   ")+title,17)
@@ -213,20 +213,8 @@ func line(copy:String,y:int,px:int,h:int,tint:Color):
 
 func _record() -> String:
 	var entries:=PackedStringArray()
-	if not field.town_done(&"V04"):
-		for step in [["V01","探访药屋"],["V02","询问村民"],["c01_cleared","近郊异变"],["V03","报告队长"],["V04","检查药台"]]:
-			entries.append(("◆ " if field.town_done(StringName(step[0])) else "◇ ")+step[1])
-	elif not field.town_done(&"V05"):
-		for step in [["V04","唤醒旧书"],["c02_cleared","救回小队"],["V05","药屋前对话"]]:
-			entries.append(("◆ " if field.town_done(StringName(step[0])) else "◇ ")+step[1])
-	elif field.save.get_value("trial","clear_trade_road_02",false):
-		for step in [["trade_road_02","旧商路"],["manor_03","贵族庄园"],["pilgrimage_04","朝圣路"],["capital_05","王都下城"]]:
-			entries.append(("◆ " if field.save.get_value("trial","clear_"+step[0],false) else "◇ ")+step[1])
-	else:
-		for item in [["reported","报告水情"],["road_sample","取得石样"],["road_report","出示石样"],["clear_trade_road_02","商路首领"]]:
-			var done:bool=field.save.get_value("trial",item[0],false)
-			if item[0]=="road_sample" and field.carrying_road_sample(): done=true
-			entries.append(("◆ " if done else "◇ ")+item[1])
+	for step in [["V01","探访药屋"],["V02","询问村民"],["c01_cleared","近郊异变"]]:
+		entries.append(("◆ " if field.town_done(StringName(step[0])) else "◇ ")+step[1])
 	return "    ".join(entries)
 
 func _next(id:String) -> String:

@@ -27,6 +27,9 @@ func run_checks() -> void:
 	legacy.set_value("material_inventory", "fire_powder", 3)
 	legacy.set_value("material_inventory", "dew", 3)
 	legacy.set_value("ability_inventory", "burst", 3)
+	# New profiles no longer grant potions. Reach the intended write failure,
+	# rather than failing the ingredient check before the transaction.
+	legacy.set_value("quality_skills", "potions", {"shape": 1})
 	var profile := PROFILE.new()
 	profile.setup(legacy, path)
 	check(profile.material_count("fire_powder") == 3 and profile.ability_count("burst") == 3, "旧格式库存读取")

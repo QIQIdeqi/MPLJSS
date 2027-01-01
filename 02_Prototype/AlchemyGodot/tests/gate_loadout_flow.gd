@@ -90,11 +90,17 @@ func _check_departure() -> void:
 	var town = _village()
 	var panel = town.entry_select_ui
 	var prep := SHOP.prepare_entry(town.profile_store, "greyford_wilds", FORMER)
-	_check(not prep.ok and prep.costs.is_empty(), "有出战技能时旧魔弹定纹不扣费")
+	if TALENTS.CHART.ENABLED:
+		_check(not prep.ok and prep.costs.is_empty(), "有出战技能时旧魔弹定纹不扣费")
+	else:
+		_check(prep.ok and prep.costs.is_empty() and prep.fixed_rune == "", "关闭天赋时旧草稿不阻止出战、不扣费")
 	var valid := LEGACY.duplicate()
 	valid.fixed_host = FORMER[0]
 	prep = SHOP.prepare_entry(town.profile_store, "greyford_wilds", FORMER, valid)
-	_check(prep.ok and prep.costs.get("fire_powder") == 8, "有效定纹与罗盘费用")
+	if TALENTS.CHART.ENABLED:
+		_check(prep.ok and prep.costs.get("fire_powder") == 8, "有效定纹与罗盘费用")
+	else:
+		_check(prep.ok and prep.costs.is_empty() and not prep.compass and prep.fixed_rune == "", "关闭天赋时有效的旧选项也不能扣料或生效")
 	var original := FileAccess.get_sha256(path)
 	for invalid in [["sk_mist_flask", "sk_mist_flask"], ["sk_ground_spike"], DRAFT + FORMER]:
 		panel.confirmed.emit(&"greyford_wilds", invalid)
@@ -116,8 +122,10 @@ func _check_departure() -> void:
 	_check(field.quality_battle.active == DRAFT and field.quality_battle.recipe.kind == "aether_221", "新局即按草稿顺序结算共鸣")
 	_check(field.profile_store.quality_loadout() == [DRAFT[0], DRAFT[3]], "下次预设仅移除已用尽的成品且保留顺序")
 	_check(field.profile_store.quality_skill_stock() == LEFT and field.profile_store.material_count("fire_powder") == 8, "只扣五份所选技能，不扣隐藏费用")
-	_check(field.talent_run.ranks.has("w7") and field.talent_run.prep.fixed_rune == "" and not field.talent_run.prep.compass and field.talent_run.prep.elite_material == "", "已购天赋保留，旧主动选项不生效")
 	var disk := _disk()
+	_check(disk.get_value("talents", "ranks", {}).has("w7"), "旧天赋购买记录保留在存档中")
+	_check(field.talent_run.ranks.has("w7") if TALENTS.CHART.ENABLED else field.talent_run.ranks.is_empty(), "只有启用天赋时才带入本局")
+	_check(field.talent_run.prep.fixed_rune == "" and not field.talent_run.prep.compass and field.talent_run.prep.elite_material == "", "旧主动选项不生效")
 	var record: Dictionary = disk.get_value("quality_run", "active", {})
 	_check(record.get("state", {}).get("quality_battle", {}).get("planned", []) == DRAFT and disk.get_value("entry", "skill_copies") == DRAFT, "第一份检查点和扣款回执顺序一致")
 	_check(disk.get_value("quality_skills", "loadout") == [DRAFT[0], DRAFT[3]] and disk.get_value("quality_skills", "stock") == LEFT, "库存和下次预设一并保存")

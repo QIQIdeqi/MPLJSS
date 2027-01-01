@@ -67,6 +67,7 @@ var _characters_per_second := 0.0
 func _ready() -> void:
 	for font: SystemFont in [_text, _strong]:
 		font.font_names = PackedStringArray(["Microsoft YaHei", "SimHei", "Noto Sans SC"])
+		font.fallbacks = [preload("res://ui/fonts/TrialFallback.res")]
 		font.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
 		font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 	_strong.font_weight = 900

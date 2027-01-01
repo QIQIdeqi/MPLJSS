@@ -348,6 +348,7 @@ static func _serif_font() -> SystemFont:
 		_display_serif.font_names = PackedStringArray([
 			"Noto Serif CJK SC", "Source Han Serif SC", "SimSun", "宋体", "Songti SC", "Noto Serif", "serif"
 		])
+		_display_serif.fallbacks = [preload("res://ui/fonts/TrialFallback.res")]
 		_display_serif.font_weight = 680
 	return _display_serif
 

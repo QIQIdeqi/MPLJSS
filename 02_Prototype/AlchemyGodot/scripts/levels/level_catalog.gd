@@ -2,6 +2,7 @@
 class_name LevelCatalog
 extends Resource
 
+const TRIAL := preload("res://scripts/run/trial_rules.gd")
 const Entry = preload("res://scripts/levels/level_entry.gd")
 @export var entries: Array[Entry] = []
 
@@ -14,7 +15,8 @@ func find_level(id: StringName) -> Entry:
 func selectable_levels() -> Array[Entry]:
 	var result: Array[Entry] = []
 	for entry in entries:
-		if entry != null and entry.enabled and entry.selectable and entry.kind == Entry.Kind.NORMAL:
+		if entry != null and entry.enabled and entry.selectable and entry.kind == Entry.Kind.NORMAL \
+				and (Engine.is_editor_hint() or TRIAL.allows_map(entry.level_id)):
 			result.append(entry)
 	result.sort_custom(func(a: Entry, b: Entry) -> bool:
 		return a.sort_order < b.sort_order if a.sort_order != b.sort_order else String(a.level_id) < String(b.level_id))

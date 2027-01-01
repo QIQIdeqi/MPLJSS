@@ -35,6 +35,7 @@ static func display_font() -> SystemFont:
 	if not _display_font:
 		_display_font = SystemFont.new()
 		_display_font.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC"])
+		_display_font.fallbacks = [preload("res://ui/fonts/TrialFallback.res")]
 		_display_font.font_weight = 600
 		_display_font.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
 		_display_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED

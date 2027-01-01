@@ -10,12 +10,12 @@ config_version=5
 
 [application]
 
-config/name="冒牌炼金术士 · 四系炼金 V0.3.1"
-config/version="0.3.1"
+config/name="冒牌炼金术士 · 四系炼金 试玩版 V0.3.2 a"
+config/version="0.3.2a"
 run/max_fps=60
 run/main_scene="res://scenes/menu.tscn"
 config/use_custom_user_dir=true
-config/custom_user_dir_name="Godot/app_userdata/冒牌炼金术士 · 雾痕追踪 V0.2.10"
+config/custom_user_dir_name="AlchemyTrial_V032a"
 config/features=PackedStringArray("4.7")
 boot_splash/bg_color=Color(0.0314, 0.0824, 0.1176, 1)
 boot_splash/stretch_mode=0

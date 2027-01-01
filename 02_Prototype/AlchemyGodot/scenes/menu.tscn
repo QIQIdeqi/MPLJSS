@@ -19,7 +19,7 @@ anchor_bottom = 0.5
 offset_left = 127.0
 offset_top = -47.0
 offset_right = 459.0
-offset_bottom = 266.0
+offset_bottom = 136.0
 grow_vertical = 2
 mouse_filter = 2
 
@@ -33,6 +33,7 @@ offset_bottom = 44.0
 text = "继续游戏"
 
 [node name="Start" type="Button" parent="Actions" unique_id=1050660189]
+focus_neighbor_bottom = NodePath("../Settings")
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 0
 offset_left = 0.0
@@ -42,6 +43,9 @@ offset_bottom = 98.0
 text = "新游戏"
 
 [node name="SkillTest" type="Button" parent="Actions" unique_id=48080588]
+visible = false
+disabled = true
+focus_mode = 0
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 0
 offset_left = 0.0
@@ -51,6 +55,9 @@ offset_bottom = 183.0
 text = "技能测试场"
 
 [node name="Workshop" type="Button" parent="Actions" unique_id=1071927803]
+visible = false
+disabled = true
+focus_mode = 0
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 0
 offset_left = 0.0
@@ -65,9 +72,10 @@ text = "炼金工房试玩"
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 0
 offset_left = 2.0
-offset_top = 269.0
+offset_top = 139.0
 offset_right = 162.0
-offset_bottom = 313.0
+offset_bottom = 183.0
+focus_neighbor_top = NodePath("../Start")
 focus_neighbor_right = NodePath("../Quit")
 focus_neighbor_bottom = NodePath("../Quit")
 text = "设置"
@@ -76,9 +84,9 @@ text = "设置"
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 0
 offset_left = 170.0
-offset_top = 269.0
+offset_top = 139.0
 offset_right = 330.0
-offset_bottom = 313.0
+offset_bottom = 183.0
 focus_neighbor_left = NodePath("../Settings")
-focus_neighbor_top = NodePath("../Workshop")
+focus_neighbor_top = NodePath("../Start")
 text = "退出游戏"

@@ -124,14 +124,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo or village.town_panel.visible:
 		return
 	match event.physical_keycode:
-		KEY_F3:
+		KEY_F3 when OS.has_feature("editor"):
 			coordinates.visible = not coordinates.visible
 			update_coordinates()
-		KEY_T:
+		KEY_T when OS.has_feature("editor"):
 			world_view.preview_next_time()
-		KEY_P:
+		KEY_P when OS.has_feature("editor"):
 			world_view.toggle_facet_sample()
-		KEY_Y:
+		KEY_Y when OS.has_feature("editor"):
 			world_view.preview_next_weather()
 		_ when BINDINGS.pressed(event, "view_angle"):
 			if village.cottage.active_building_id.is_empty():

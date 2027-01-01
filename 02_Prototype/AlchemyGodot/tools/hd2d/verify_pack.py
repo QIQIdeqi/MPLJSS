@@ -44,7 +44,7 @@ def editor_release(exe):
     raise ValueError(f"Unsupported Godot editor build: {version}")
 
 
-def read_package(path, *, digests=None, engine=DEFAULT_ENGINE, mappings=None):
+def read_package(path, *, digests=None, engine=DEFAULT_ENGINE, mappings=None, trial=False):
     package = path.read_bytes()
     magic, fmt, major, minor, patch, flags, base, index = struct.unpack_from("<4s5I2Q", package)
     if (magic, fmt, flags) != (b"GDPC", 4, 2) or (major, minor, patch) != RELEASES[engine].pck_version:
@@ -66,19 +66,27 @@ def read_package(path, *, digests=None, engine=DEFAULT_ENGINE, mappings=None):
             raise ValueError(f"Content checksum mismatch in {name}")
         if digests is not None:
             digests[name] = hashlib.sha256(body).hexdigest()
+        if trial and name == "project.binary":
+            # Reject a stale mainline pack even if the executable is identical.
+            settings = bytes(body)
+            if not all(marker in settings for marker in
+                       (b"AlchemyTrial_V032a", b"V0.3.2 a", b"0.3.2a", b"res://scenes/menu.tscn")):
+                raise ValueError("Not the V0.3.2 a isolated trial PCK")
         if mappings is not None and name.endswith((".remap", ".import")):
             # Export rewrites scenes, scripts and imported textures. A remap
             # by itself is not proof that the referenced payload was packed.
-            target = re.search(rb'(?m)^path\s*=\s*"res://([^"]+)"', body)
+            target = re.search(rb'(?m)^path(?:\.s3tc)?\s*=\s*"res://([^"]+)"', body)
             if target:
                 mappings[name] = target[1].decode("utf-8")
+            elif trial:
+                raise ValueError(f"No Windows payload mapping: {name}")
         files.add(name)
     return files
 
 
-def verify_package(path, *, engine=DEFAULT_ENGINE):
+def verify_package(path, *, engine=DEFAULT_ENGINE, trial=False):
     mappings = {}
-    files = read_package(path, engine=engine, mappings=mappings)
+    files = read_package(path, engine=engine, mappings=mappings, trial=trial)
     bad = [s for s in files if s.lower().startswith(("addons/", "tools/hd2d/", "tests/", "evidence/"))
            or "/editor_gm/" in s.lower() or "/gm/" in s.lower() or "artsource/" in s.lower()]
     expected = {"scenes/menu.tscn.remap", "scenes/levels/village_greyford.tscn.remap",
@@ -96,6 +104,15 @@ def verify_package(path, *, engine=DEFAULT_ENGINE):
     sheets = {p.relative_to(ROOT).as_posix() + ".import" for directory in
               ("art/hd2d", "art/village_hd/npcs/hd2d") for p in (ROOT / directory).rglob("*.png")}
     expected.update(models | sheets)
+    if trial:
+        expected.update(mappings.values())
+        expected.update({"ui/fonts/OFL.txt", "ui/fonts/TrialFallback.res", "scripts/run/trial_rules.gdc",
+                         "art/greyford_high_gate/layout.json", "ui/theme.tres.remap",
+                         "scenes/levels/greyford_01.tscn.remap", "scenes/levels/greyford_wilds.tscn.remap"})
+        expected.update(f"audio/{p.name}.import" for p in (ROOT / "audio").glob("Music_*.wav"))
+        bad.extend(s for s in files if s.lower().startswith(("tools/", "audio/tools/", "playdata/")) or
+                   s == "picture_books/prologue/source_manifest.json" or
+                   s.lower().endswith((".env", ".key", ".pem", ".pfx", "progress.cfg", "game_settings.cfg")))
     # Verify the actual resources the transition will need, not the editor's
     # unconverted filenames. Never hard-code a generated export UID or hash.
     loading = {"art/lilita_motion/lilita_loading.png.import",
@@ -121,9 +138,35 @@ def verify_package(path, *, engine=DEFAULT_ENGINE):
     return files
 
 
+def check_windows_folder(pck, engine):
+    """Stock, unsigned x64 trial only. Run before signing or distributing."""
+    exe = pck.with_suffix(".exe")
+    if pck.suffix.lower() != ".pck" or not pck.is_file() or not exe.is_file():
+        raise ValueError(f"Keep both the .pck and the matching .exe: {pck}")
+    if hashlib.sha256(exe.read_bytes()).hexdigest() != RELEASES[engine].windows_release_sha256:
+        raise ValueError(f"{exe.name} is not the pinned {engine} x64 release template")
+    for path in pck.parent.iterdir():
+        if path in (pck, exe):
+            continue
+        if path.name.lower() in ("override.cfg", "playdata", ".godot", "project.godot", "project.binary") \
+                or path.suffix.lower() in (".pck", ".exe", ".key", ".pem", ".pfx", ".bak"):
+            raise ValueError(f"Use an empty export directory. Unexpected: {path.name}")
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("pck", type=Path)
-    cli.add_argument("--engine", choices=RELEASES, default=DEFAULT_ENGINE)
+    cli.add_argument("--engine", choices=RELEASES)
+    cli.add_argument("--windows-trial", action="store_true", help="Check V0.3.2 a Win64 folder before signing")
     args = cli.parse_args()
-    verify_package(args.pck, engine=args.engine)
+    if args.windows_trial and args.engine not in (None, "4.7.2.stable"):
+        cli.error("--windows-trial requires Godot 4.7.2.stable")
+    engine = args.engine or ("4.7.2.stable" if args.windows_trial else DEFAULT_ENGINE)
+    try:
+        if args.windows_trial:
+            check_windows_folder(args.pck, engine)
+        verify_package(args.pck, engine=engine, trial=args.windows_trial)
+    except (ValueError, OSError, struct.error) as error:
+        cli.exit(1, f"FAILED: {error}\n")
+    if args.windows_trial:
+        print(f"WINDOWS_TRIAL V0.3.2 a {engine} x64 OK")

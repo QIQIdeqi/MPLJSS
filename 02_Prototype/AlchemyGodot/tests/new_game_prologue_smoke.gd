@@ -415,17 +415,19 @@ func run_checks() -> void:
 			stop_audio(destination)
 			await check_scene_reveal("confirmed skip")
 	await dispose(current_scene)
-	# The separate workshop shortcut seeds canonical finish state, not old flag sections.
+	# A shortcut that would seed post-demo V04 progress must never run here.
 	var base := fixture_dir + "/workshop.cfg"
 	var trial := fixture_dir + "/workshop.workshop-demo.cfg"
 	menu = make_menu(base)
+	for action in ["Workshop", "SkillTest"]:
+		var button: Button = menu.get_node("Actions/" + action)
+		check(button.disabled and not button.visible, "hidden developer shortcut: " + action)
+		button.pressed.emit()
 	menu.open_workshop_trial()
-	if check(menu.village_entries == 1 and FileAccess.file_exists(trial), "workshop shortcut still reaches village using its own isolated trial profile"):
-		var trial_data := read_save(trial)
-		var trial_story := STORY_QUEST.new()
-		trial_story.setup(load(STORY_PATH), trial_data)
-		check(trial_story.opening_completed() and trial_story.avg_step_done("V04") and trial_story.fact("c01_cleared"), "workshop shortcut seeds new story structure through canonical progression")
-		check(not trial_data.has_section("town_story") and not trial_data.has_section("story") and not FileAccess.file_exists(base), "workshop trial uses no old story flags and cannot overwrite regular profile")
+	menu.open_skill_test()
+	await process_frame
+	check(current_scene == menu and menu.village_entries == 0 and not menu._menu_loading, "trial stays on the title screen")
+	check(not FileAccess.file_exists(trial) and not FileAccess.file_exists(base), "developer shortcuts did not seed a profile")
 	await dispose(menu)
 	check(FileAccess.get_sha256(STORY_PATH) == source_hash and FileAccess.get_sha256("res://picture_books/prologue/prologue.tres") == book_hash, "all scenarios leave production story and book files unchanged")
 	# Let the dummy audio driver release queued playbacks before SceneTree cleanup.

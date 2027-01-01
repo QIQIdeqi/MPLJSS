@@ -4,6 +4,7 @@ extends RefCounted
 # 统一管理：永久素材库存、炼金能力库存、已结算 run_id（防重复结算）、存档读写。
 # 只负责数据，不包含游戏逻辑。
 
+const TRIAL := preload("res://scripts/run/trial_rules.gd")
 const MATERIALS := preload("res://data/materials/material_data.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 const CATALOG := preload("res://scripts/alchemy/workshop_catalog.gd")
@@ -367,13 +368,23 @@ static func write_save(data: ConfigFile, path: String) -> Error:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary))
 	return err
 
-static func load_save(data: ConfigFile, path: String) -> Error:
+# ConfigFile accepts an empty/comment-only file and merges into prior data.
+# Neither stale keys nor a truncated file should be mistaken for a new game.
+static func _read_profile(data: ConfigFile, path: String) -> Error:
+	data.clear()
 	var err := data.load(path)
+	if err == OK and data.get_sections().is_empty():
+		return ERR_FILE_CORRUPT
+	return err
+
+static func load_save(data: ConfigFile, path: String) -> Error:
+	var err := _read_profile(data, path)
 	if err == OK:
 		return _prepare_loaded_config(data,path)
 	# 文件缺失但备份仍在时同样可恢复；不会把坏文件当作新档覆盖。
 	var backup := ConfigFile.new()
-	if backup.load(path + ".bak") == OK:
+	var backup_error := _read_profile(backup, path + ".bak")
+	if backup_error == OK:
 		if _future_save(backup):
 			return ERR_FILE_UNRECOGNIZED
 		var recovered := DirAccess.copy_absolute(ProjectSettings.globalize_path(path + ".bak"), ProjectSettings.globalize_path(path))
@@ -382,7 +393,7 @@ static func load_save(data: ConfigFile, path: String) -> Error:
 		data.clear()
 		var parsed := data.parse(backup.encode_to_text())
 		return _prepare_loaded_config(data,path) if parsed == OK else parsed
-	return err
+	return backup_error if err == ERR_FILE_NOT_FOUND else err
 
 # An old file may be opened or closed many times before its first V2 write.
 # Derive its first seed from the untouched file contents, before menus mutate it.
@@ -443,7 +454,9 @@ func commit_entry_ability(ability_id: String, level_id: String, entry_id: String
 # The entry screen first settles this checkpoint through the real field scene.
 func pending_star_return() -> Dictionary:
 	var previous: Variant = save.get_value("quality_run","active",{})
-	if not previous is Dictionary or previous.is_empty():
+	# A copied full-game save may point to an unavailable region. Its star
+	# receipt must not force the demo to load that region before departure.
+	if not previous is Dictionary or not TRIAL.allows_resume(previous):
 		return {}
 	var old_id := str(previous.get("run_id",""))
 	if old_id.is_empty() or old_id != str(save.get_value("entry","last_id","")) or has_settled(old_id):
@@ -459,7 +472,7 @@ func pending_star_return() -> Dictionary:
 	return previous if not active_ranks.is_empty() else {}
 
 func commit_entry_items(items: Array, level_id: String, entry_id: String, quality_entry: Dictionary = {}) -> bool:
-	if level_id.is_empty() or entry_id.is_empty() or items.size() > ENTRY_ITEM_LIMIT:
+	if not TRIAL.allows_map(level_id) or entry_id.is_empty() or items.size() > ENTRY_ITEM_LIMIT:
 		last_error = ERR_INVALID_PARAMETER
 		return false
 	var counts := {}
