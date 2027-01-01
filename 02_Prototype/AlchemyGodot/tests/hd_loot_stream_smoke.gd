@@ -167,6 +167,25 @@ func run() -> void:
 	for i in 80:
 		field.add_pickup(far, 0)
 		field.spawn_material_drop(far, "dew", 1, false)
+	# Validate both paths against the original six-plane test, including
+	# a camera cut away from the player while all loot stays in place.
+	for focus: Vector2 in [hero, far, hero]:
+		aim(camera, focus)
+		world.update_actor_cards()
+		var planes := camera.get_frustum()
+		var exact := true
+		for i in field.pickups.size():
+			var item: Dictionary = field.pickups[i]
+			var at := world.surface_at(item.sprite.position)
+			at.y += (5.0 + 2.5 * sin(field.run_time * 7.0 + i) + float(item.get("height", 0.0))) * WORLD.UNITS_PER_PIXEL + 0.07
+			var visible := true
+			for plane in planes:
+				if plane.distance_to(at) > WORLD.LOOT_FRUSTUM_MARGIN:
+					visible = false
+					break
+			if world.actor_cards.has(item.sprite.get_instance_id()) != visible:
+				exact = false
+		expect(exact, "large pile agrees with the full frustum after moving the camera")
 	var remote_drop: Dictionary = field.pickups.back()
 	remote_drop.magnet_speed = 245.0
 	remote_drop.height = 19.0

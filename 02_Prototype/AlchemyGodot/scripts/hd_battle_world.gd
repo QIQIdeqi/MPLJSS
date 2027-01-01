@@ -888,6 +888,18 @@ func _update_loot_cards(live: Dictionary[int, bool]) -> void:
 	var planes: Array[Plane] = []
 	if is_instance_valid(camera) and camera.is_inside_tree():
 		planes = camera.get_frustum()
+	# The inscribed sphere is wholly inside the padded frustum. For large
+	# piles near the player, test one squared distance instead of six planes.
+	# Recompute every draw so camera cuts and flying drops stay exact.
+	var center := Vector3.ZERO
+	var inner_sq := 0.0
+	if not planes.is_empty() and field.pickups.size() + field.material_drops.size() >= 32:
+		center = surface_at(field.player.position) + Vector3.UP * 0.12
+		var radius := INF
+		for plane in planes:
+			radius = minf(radius, LOOT_FRUSTUM_MARGIN - plane.distance_to(center))
+		radius = maxf(0.0, radius - 0.01)
+		inner_sq = radius * radius
 	var xp_clock: float = field.run_time * 7.0
 	var revision: int = field.surface_revision if field.has_elevated_surface() else -1
 	var pickups: Array = field.pickups
@@ -897,18 +909,18 @@ func _update_loot_cards(live: Dictionary[int, bool]) -> void:
 		if not is_instance_valid(source) or source.is_queued_for_deletion():
 			continue
 		var height := (5.0 + 2.5 * sin(xp_clock + i) + float(pickup.get("height", 0.0))) * UNITS_PER_PIXEL
-		_update_loot_card(source, height + 0.07, live, planes, revision, pickup.motes)
+		_update_loot_card(source, height + 0.07, live, planes, revision, center, inner_sq, pickup.motes)
 	var clock: float = field.material_drop_float * 5.0
 	for drop: Dictionary in field.material_drops:
 		var source: Sprite2D = drop.sprite
 		if not is_instance_valid(source) or source.is_queued_for_deletion():
 			continue
 		var height := 0.11 + 0.03 * sin(clock + source.position.x) + float(drop.get("height", 0.0)) * UNITS_PER_PIXEL
-		_update_loot_card(source, height, live, planes, revision)
+		_update_loot_card(source, height, live, planes, revision, center, inner_sq)
 
 
 func _update_loot_card(source: Sprite2D, height: float, live: Dictionary[int, bool],
-		planes: Array[Plane], revision: int, motes_2d: CPUParticles2D = null) -> void:
+		planes: Array[Plane], revision: int, center: Vector3, inner_sq: float, motes_2d: CPUParticles2D = null) -> void:
 	if source.visibility_layer != SOURCE_HIDDEN_LAYER:
 		source.visibility_layer = SOURCE_HIDDEN_LAYER
 	if is_instance_valid(motes_2d):
@@ -933,9 +945,10 @@ func _update_loot_card(source: Sprite2D, height: float, live: Dictionary[int, bo
 		if revision >= 0:
 			base.y = field.surface_height_px(at) * UNITS_PER_PIXEL
 	var pos := base + Vector3.UP * height
-	for plane in planes:
-		if plane.distance_to(pos) > LOOT_FRUSTUM_MARGIN:
-			return
+	if inner_sq <= 0.0 or center.distance_squared_to(pos) >= inner_sq:
+		for plane in planes:
+			if plane.distance_to(pos) > LOOT_FRUSTUM_MARGIN:
+				return
 	live[id] = true
 	if not is_instance_valid(card):
 		card = _acquire_loot_card(source, pos, motes_2d)

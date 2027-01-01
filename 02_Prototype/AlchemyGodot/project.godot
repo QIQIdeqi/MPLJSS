@@ -12,6 +12,7 @@ config_version=5
 
 config/name="冒牌炼金术士 · 四系炼金 V0.3"
 config/version="0.3"
+run/max_fps=60
 run/main_scene="res://scenes/menu.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/冒牌炼金术士 · 雾痕追踪 V0.2.10"

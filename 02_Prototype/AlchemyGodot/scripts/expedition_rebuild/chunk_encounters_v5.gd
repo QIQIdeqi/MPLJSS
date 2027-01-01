@@ -161,6 +161,15 @@ func _replace_event_target(entry: Dictionary, key: Vector2i) -> bool:
 
 
 func keep_combat_tiles(keys: Array[Vector2i]) -> void:
+	# A combatant can only retain an already mounted tile. When the view
+	# covers all mounted tiles there is nothing for the crowd to add.
+	var covered := true
+	for key: Vector2i in field.chunks:
+		if key not in keys:
+			covered = false
+			break
+	if covered:
+		return
 	# Only preserve geometry under still-live combatants. Their original
 	# authored spawn chunk does not need to remain mounted after they follow.
 	for entry: Dictionary in field.enemies:

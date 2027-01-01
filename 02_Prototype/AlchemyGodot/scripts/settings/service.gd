@@ -44,8 +44,11 @@ func read_value(section: String, key: String, fallback: Variant) -> Variant:
 func write_value(section: String, key: String, value: Variant) -> void:
 	if not DOMAINS.has(section) or key.is_empty():
 		return
-	if _values.has_section_key(section, key) and _values.get_value(section, key) == value:
-		return
+	if _values.has_section_key(section, key):
+		# A malformed legacy value must still be replaceable by a valid option.
+		var previous: Variant = _values.get_value(section, key)
+		if typeof(previous) == typeof(value) and previous == value:
+			return
 	_values.set_value(section, key, value)
 	_apply(section)
 	changed.emit(section, key, value)

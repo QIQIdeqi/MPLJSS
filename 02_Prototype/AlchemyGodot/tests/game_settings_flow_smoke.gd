@@ -39,6 +39,10 @@ func run() -> void:
 		return
 	var settings = root.get_node("GameSettings")
 	check(settings.config_path.is_empty(), "migration does not read or write user settings")
+	settings.write_value("graphics", "fps", "invalid")
+	settings.write_value("graphics", "fps", 1)
+	check(is_same(settings.read_value("graphics", "fps", null), 1), "frame limit replaces malformed legacy setting")
+	settings.reset_section("graphics")
 	settings.config_path = "user://settings_fixture_%d.cfg" % OS.get_process_id()
 	var menu := load_stage("res://scenes/menu.tscn")
 	await process_frame

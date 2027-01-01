@@ -420,7 +420,7 @@ func _update_loot(delta: float) -> void:
 					sleeping.remove_at(i)
 			if sleeping.is_empty():
 				_remembered_drops.erase(key)
-	if arena_gate.is_empty():
+	if not _remembered_drops.is_empty() and arena_gate.is_empty():
 		_restore_chunk_drops_bounded(chunk_at(player.position))
 	super._update_loot(delta)
 
@@ -561,19 +561,25 @@ func _resident_keys(at: Vector2, floor: PackedVector2Array, retain := false) -> 
 		coarse_view.position = floor[0]
 		for p: Vector2 in floor:
 			coarse_view = coarse_view.expand(p)
-	for y in range(-1,2):
-		for x in range(-1,2):
-			var key := active + Vector2i(x,y)
-			if key == active:
-				continue
-			var b := _chunk_bounds(key)
-			var distance := at.distance_squared_to(at.clamp(b.position,b.end))
-			if distance <= (SEAM_APPROACH + extra) ** 2:
-				keys.append(key)
-				continue
-			var padded := b.grow(VIEW_APPROACH + extra)
-			if coarse_view.has_area() and coarse_view.intersects(padded) and _view_overlaps(padded, floor):
-				keys.append(key)
+	# Skip the neighbour ring only when both probes are strictly inside.
+	# Combat and active-event retention below still run in the interior.
+	var home := _chunk_bounds(active)
+	var interior := home.grow(-SEAM_APPROACH - extra - 1.0).has_point(at) and (
+		not coarse_view.has_area() or home.grow(-VIEW_APPROACH - extra - 1.0).encloses(coarse_view))
+	if not interior:
+		for y in range(-1, 2):
+			for x in range(-1,2):
+				var key := active + Vector2i(x,y)
+				if key == active:
+					continue
+				var b := _chunk_bounds(key)
+				var distance := at.distance_squared_to(at.clamp(b.position,b.end))
+				if distance <= (SEAM_APPROACH + extra) ** 2:
+					keys.append(key)
+					continue
+				var padded := b.grow(VIEW_APPROACH + extra)
+				if coarse_view.has_area() and coarse_view.intersects(padded) and _view_overlaps(padded, floor):
+					keys.append(key)
 	# An underway encounter must end according to the encounter rules, not
 	# according to camera angle or the direction the player faces.
 	if retain and encounter != null:
