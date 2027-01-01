@@ -60,7 +60,7 @@
     {
       "key": "trade_road_02_stone_sample",
       "meaning": "旧商路清通与石样",
-      "current_task_mapping": "road_lead; first old-road route objective",
+      "current_task_mapping": "road_lead and road_retry; clear/traverse old road and take stone sample",
       "repo_source_path": "05_Art/ArtSource/HD2D/RegionCovers/trade_road_02_stone_sample-source.png",
       "repo_runtime_path": "02_Prototype/AlchemyGodot/art/hd2d/regions/previews/trade_road_02_stone_sample.png",
       "original": {
@@ -77,7 +77,7 @@
     {
       "key": "trade_road_02_boss_tracking",
       "meaning": "旧商路追踪首领",
-      "current_task_mapping": "hunt_trade_road_02; road_retry reuses this art",
+      "current_task_mapping": "hunt_trade_road_02; old-road boss tracking after sample/events",
       "repo_source_path": "05_Art/ArtSource/HD2D/RegionCovers/trade_road_02_boss_tracking-source.png",
       "repo_runtime_path": "02_Prototype/AlchemyGodot/art/hd2d/regions/previews/trade_road_02_boss_tracking.png",
       "original": {
@@ -180,13 +180,13 @@
     },
     "trade_road_02_stone_sample": {
       "selected_level": "trade_road_02",
-      "selector": "active task id road_lead",
-      "notes": "清通旧商路 / 取石样"
+      "selector": "active task id road_lead or road_retry",
+      "notes": "road_retry is a new stone-sample/event objective, not a boss rematch; it reuses the stone-sample cover"
     },
     "trade_road_02_boss_tracking": {
       "selected_level": "trade_road_02",
-      "selector": "active task id hunt_trade_road_02 or road_retry",
-      "notes": "追踪旧商路首领 and rematch share art"
+      "selector": "active task id hunt_trade_road_02",
+      "notes": "track the old-road boss after sample/events"
     },
     "manor_03": {
       "selected_level": "manor_03",
@@ -212,6 +212,6 @@
   "reuse_existing": {
     "greyford_01_opening": "initial herb gathering; reuse already approved preview greyford_01.png",
     "patrol_c02": "search for captain, rescue, revisit and patrol loop; reuse already approved preview patrol_c02.png",
-    "retry_variants": "rematch state uses the same semantic route cover; no separate images"
+    "retry_variants": "Rematch states reuse the image for the same semantic objective; road_retry is a distinct stone-sample objective and uses the sample cover."
   }
 }
