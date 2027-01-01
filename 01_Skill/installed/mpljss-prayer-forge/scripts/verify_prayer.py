@@ -49,8 +49,9 @@ def validate_report(path, group, case, shared, visual):
         return False
     if group == "practice":
         return row.get("mode") == "controlled-loopback" and row["forge"]["requests"] == 1
+    # Stock is recorded before the first departure spends the bottle.
     if (row["phase"] != case or row["new_requests"] != 0 or row["skill"]["id"] != shared["id"]
-            or row["stock"] != int(case in ("opening", "practice"))
+            or row["stock"] != int(case in ("opening", "practice", "first"))
             or row["quote"] != shared.setdefault("quote", row["quote"])):
         return False
     if case in ("first", "damaged", "resume", "settled"):

@@ -529,8 +529,15 @@ func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio :
 	var body_id: int = entry.body.get_instance_id()
 	var result := {}
 	var cast := _family_cast
-	if quality_mode and primary and runtime.base.has("balance_revision") and not RECIPE.claim(cast,body_id,step):
-		return 0.0
+	if quality_mode and primary and runtime.base.has("balance_revision"):
+		# Wheel step identifies the outbound or return leg. Its rim already
+		# requires separation before it increments count for another contact.
+		var claim_step := step
+		var motion := motions.s
+		if runtime.base.number == 2 and is_same(motion.get("family_cast"),cast) and motion.get("contacts",{}).has(body_id):
+			claim_step = motion.count
+		if not RECIPE.claim(cast,body_id,claim_step):
+			return 0.0
 	var serial := int(cast.get("serial", 0))
 	if quality_mode and primary:
 		result = quality_amount(runtime, cast, raw, 1.0, float(cast.get("share", 1.0)), "damage_up")
