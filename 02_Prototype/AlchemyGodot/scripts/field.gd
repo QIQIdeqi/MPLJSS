@@ -154,6 +154,8 @@ var level := 1
 var kills := 0
 var kills_by_kind: Dictionary = {}
 var boss_fight_seconds := 0.0
+const MANOR_INTRO := preload("res://scripts/manor/manor_intro.gd")
+var manor_intro: MANOR_INTRO
 var boss_victory: BOSS_VICTORY
 var battle_summary: BATTLE_SUMMARY
 var victory_return_gate := false
@@ -817,7 +819,10 @@ func quality_checkpoint_record(state: Dictionary) -> Dictionary:
 	if is_instance_valid(boss) and enemies.has(boss.entry):
 		state.resume_boss_hp = boss.entry.hp
 		if boss.manor:
-			state.manor = boss.manor.snapshot()
+			if manor_intro or (not stage_active and not incoming_run.has("resume_boss_hp")):
+				state.resume_manor_intro = true
+			else:
+				state.manor = boss.manor.snapshot()
 		state.boss_talent_hits = boss.entry.get("talent_skill_hits", {}).duplicate()
 	return {"run_id":run_manager.run_id, "entry_level":String(RunConfig.selected_level_id),
 		"scene_level":String(level_id), "state":state}
@@ -900,7 +905,7 @@ func setup_enemy_hazards() -> void:
 	web_layer.draw.connect(draw_webs)
 
 func world_controls_blocked() -> bool:
-	return (is_instance_valid(portal_dialog) and portal_dialog.visible) or skill_alchemy_open()
+	return manor_intro != null or (is_instance_valid(portal_dialog) and portal_dialog.visible) or skill_alchemy_open()
 
 func prepare_stage(id: StringName, handoff: Dictionary = {}, gate_loadout: Variant = null) -> Node2D:
 	var definition = level_catalog.find_level(id) if level_catalog else null
@@ -1075,6 +1080,13 @@ func publish_stage(next: Node2D, after_book := false) -> void:
 	STORY_BOOK_HANDOFF.reveal(handoff, next)
 	queue_free()
 
+func _start_manor_intro(room: Rect2) -> void:
+	if manor_intro or not is_instance_valid(boss) or not boss.manor:
+		return
+	manor_intro = MANOR_INTRO.new()
+	add_child(manor_intro)
+	manor_intro.begin(self,room)
+
 func activate_stage() -> void:
 	stage_active = true
 	process_mode = Node.PROCESS_MODE_INHERIT
@@ -1091,6 +1103,12 @@ func activate_stage() -> void:
 				LOOT_VISUAL.pickup_sprite(kind, DROPS[kind])
 			for id in LOOT_VISUAL.ALCHEMY_ART.MATERIALS:
 				LOOT_VISUAL.material_sprite(id, LOOT_VISUAL.color(id))
+			# A prepared Wilds scene can restore its room before attaching the HD
+			# view. Resolve its absolute coordinates here, just as the renderer does.
+			if is_instance_valid(boss) and boss.manor and (not incoming_run.has("resume_boss_hp") or incoming_run.get("resume_manor_intro",false)):
+				var room := HD_BATTLE.WORLD.GRANARY.bounds_for(self)
+				if room.has_area():
+					_start_manor_intro(room)
 			hd_view = HD_BATTLE.new()
 			add_child(hd_view)
 			hd_view.attach(self)
@@ -1102,9 +1120,11 @@ func activate_stage() -> void:
 					else:
 						hd_view.world_view.set(key, incoming_run.outdoor[key])
 		queue_redraw()
-		play_music(preload("res://audio/Music_Boss.wav") if stage_is_boss else preload("res://audio/Music_Field.wav"),
-				null if stage_is_boss or not is_instance_valid(hd_view) else hd_view.world_view)
-		player.locked = stage_is_boss
+		if not manor_intro:
+			var boss_room := stage_is_boss or is_instance_valid(boss)
+			play_music(preload("res://audio/Music_Boss.wav") if boss_room else preload("res://audio/Music_Field.wav"),
+					null if boss_room or not is_instance_valid(hd_view) else hd_view.world_view)
+		player.locked = stage_is_boss or manor_intro != null
 		if quality_battle:
 			_queue_quality_checkpoint()
 	_flush_story_ui.call_deferred()
@@ -2558,6 +2578,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if not stage_active:
 		return
+	if manor_intro:
+		manor_intro.advance(delta)
+		return
 	update_camera(delta)
 	if not combat:
 		update_town(delta)
@@ -3232,7 +3255,7 @@ func capture_run() -> Dictionary:
 			"cooldown_total":runtime.cooldown_total, "config":runtime.config.duplicate(true)}
 		state.skills.append(saved_skill)
 	if is_instance_valid(hd_view):
-		for key in ["view_angle", "cycle_time", "clock", "camera_offset"]:
+		for key in ["view_angle", "cycle_time", "clock", "camera_offset", "wheel_pose"]:
 			state.outdoor[key] = hd_view.world_view.get(key)
 		state.outdoor.weather_state = {}
 		for key in ["current", "elapsed", "cloud_cover", "snow_cover", "upcoming", "flash_timer"]:
@@ -3620,6 +3643,8 @@ func _critical_factor(damage: float, host := "", serial := 0) -> float:
 	return minf(10.0,critical_multiplier()+BASIC_BOLT_RUNES.stat_bonus("crit_damage",q.rank(host,"crit_damage",serial)))
 
 func strike_enemy(entry: Dictionary, damage: float) -> float:
+	if manor_intro:
+		return 0.0
 	if damage <= 0.0 or entry.get("hp",0.0) <= 0.0 or not enemies.has(entry) or ended or boss_death:
 		return 0.0
 	var factor := _critical_factor(damage)
@@ -3666,6 +3691,8 @@ func _arena_hurt(amount: float, direction: Vector2) -> bool:
 	return hurt(amount,direction,source)
 
 func hurt(amount: float, knock_direction := Vector2.ZERO, source: Node2D = null) -> bool:
+	if manor_intro:
+		return false
 	if ended or boss_death or patrol_safe() or hurt_cooldown > 0 or player.dodge > 0 or amount <= 0.0:
 		return false
 	if _tool_active() and _play_tool.protected_player():
@@ -4214,6 +4241,8 @@ func damage_pure_resonance(entry: Dictionary, damage: float) -> float:
 	return dealt
 
 func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
+	if manor_intro:
+		return 0.0
 	var cast: Dictionary = entry.get("_family_cast", {})
 	entry.erase("_family_cast")
 	if ended or boss_death or not enemies.has(entry) or damage <= 0.0 or float(entry.get("hp", 0.0)) <= 0.0:

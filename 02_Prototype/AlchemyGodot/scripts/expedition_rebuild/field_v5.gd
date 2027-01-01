@@ -192,7 +192,7 @@ func _restore_quality_location() -> void:
 		_load_chunk(key)
 		if boss_gates.has(key):
 			player.position = incoming_run.get("resume_surface", boss_gates[key].position)
-			_enter_chamber(boss_gates[key])
+			_enter_chamber(boss_gates[key],true)
 			var bounds := _rift_arena.grow(-24)
 			place_player_for_gate(position_in_run.clamp(bounds.position, bounds.end))
 			_restore_boss_checkpoint()
@@ -1273,7 +1273,7 @@ func on_world_event_completed(_key: Vector2i, _at: Vector2) -> bool:
 	return false
 
 func use_gate(gate: Dictionary) -> bool:
-	if gate.is_empty() or ended or boss_death or is_instance_valid(boss_victory):
+	if manor_intro or gate.is_empty() or ended or boss_death or is_instance_valid(boss_victory):
 		return false
 	if gate.kind=="return":
 		_leave_chamber()
@@ -1285,7 +1285,7 @@ func use_gate(gate: Dictionary) -> bool:
 	_enter_chamber(gate)
 	return true
 
-func _enter_chamber(gate: Dictionary) -> void:
+func _enter_chamber(gate: Dictionary, restoring := false) -> void:
 	# The arena is a separate space, not a world-streaming exception at the seam.
 	world_events.set_suspended(true)
 	encounter.suspend_surface()
@@ -1319,7 +1319,15 @@ func _enter_chamber(gate: Dictionary) -> void:
 	enemies.append(boss.entry)
 	boss_fight_seconds=0.0
 	hint.text="废弃粮仓 · 庄园主"
-	play_music(preload("res://audio/Music_Boss.wav"))
+	if not stage_active:
+		# prepare_stage() will attach and play the correct room at activation.
+		return
+	if boss.manor and is_instance_valid(hd_view) and (not restoring or incoming_run.get("resume_manor_intro",false)):
+		music.stop()
+		_start_manor_intro(_rift_arena)
+		_queue_quality_checkpoint()
+	else:
+		play_music(preload("res://audio/Music_Boss.wav"))
 
 func place_player_for_gate(at: Vector2) -> void:
 	player.position=at
@@ -1353,6 +1361,8 @@ func _make_arena_art(at: Vector2) -> Node3D:
 	return root
 
 func _leave_chamber() -> void:
+	if manor_intro:
+		manor_intro.close()
 	if is_instance_valid(boss):
 		boss.stop_attacks()
 	_remove_active_boss()
@@ -1397,6 +1407,8 @@ func _sample_ambient_hit(entry: Dictionary, damage: float) -> void:
 
 
 func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
+	if manor_intro:
+		return 0.0
 	if entry.get("boss",false):
 		# FieldLab uses a repeatable boss-door demo; V5 advances into the
 		# production victory ceremony and campaign return portal.

@@ -126,7 +126,7 @@ func _process(delta: float) -> void:
 			effects_capture.canvas_transform = Transform2D(0.0, span * 0.5 - center)
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not is_instance_valid(world_view):
+	if not is_instance_valid(world_view) or field.manor_intro:
 		return
 	var portal: ConfirmationDialog = field.portal_dialog
 	if (is_instance_valid(portal) and portal.visible):

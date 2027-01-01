@@ -14,3 +14,7 @@
 | 掌眼反噬 | `impacts/crit-hit` |
 
 麦种飞行还复用了 [星火命中亮点](../vfx/eleven/NOTICE.md)。运行时读取 [逐帧参数](../../scripts/manor/harvest_frames.gd)，与图集同步生成。重烘焙时按工具首行指定上游源码与独立输出目录，保留预览用的 `contact.png` 在工程外。
+
+## 粮仓列阵
+
+`harvest_parts.png` 是独立道具图集。麦旗、麦捆、灯火和衣袖为本项目绘制，门扇与手杖分别取自本目录的粮仓和角色原画，粮车和麻袋使用村庄道具。图块由 [场地脚本](../../scripts/hd2d/granary_reveal.gd) 分别布置和驱动；战斗沿用演出结束时的场地。开仓声与点卯声见[音效来源](../../audio/manor_intro/README.md)。

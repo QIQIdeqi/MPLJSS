@@ -150,6 +150,28 @@ func _spawn(slot: int, at: Vector2, player: Vector2) -> Dictionary:
 	field.enemies.append(entry)
 	return entry
 
+# The introduction IS the first lord cast, not an additional spawn. The six
+# bodies stay in the enemy list. Start the room clock after the noninteractive
+# part so that root buffs and cooldowns cannot expire during the bow.
+func complete_roll_call() -> void:
+	arena.attack_token += 1
+	_step = 1
+	_cycle = 2.2
+	state.clock = _cycle
+	_recover()
+	var wave := {"spawned":0}
+	for hand in members:
+		hand.body.art.position = Vector2.ZERO
+		hand.body.update_art()
+		_root_spawn(wave,hand)
+		wave.spawned += 1
+	# The overseer has just signalled the formation. Do not repeat the cue
+	# before the player has even had a chance to move.
+	_slots[2].rally_in = 6.0
+	_slots[2].cooldown = CAST_TIME.rally[2]
+	arena.queue_redraw()
+	front.queue_redraw()
+
 func _survivors() -> Array[Vector2]:
 	var result: Array[Vector2] = []
 	for member in members:
@@ -667,7 +689,7 @@ func show_scorch() -> bool:
 	return false
 
 func draw(canvas: CanvasItem) -> void:
-	if _ground_active():
+	if field.manor_intro == null and _ground_active():
 		var kit=field.quality_battle
 		var cold:bool=kit.root_tone=="trace"
 		var tip:=GROUND.granary_tip(arena.travel_bounds,kit.root_axis,cold)

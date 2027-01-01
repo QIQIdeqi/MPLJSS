@@ -87,6 +87,12 @@ func run() -> void:
 		world.update_view(1.0 / 60.0)
 	var wide := view_pose(world)
 	check(wide.length() > start.length() * 1.20 and pitch(wide) > pitch(start), "real C01 wide pose restores more terrain and pitch increases")
-	check(world.landscape.streamed_ground != null and world.camera.far >= 60.0, "streamed ground stays live at far pose")
+	# V5 paints a height mesh on each chunk, not the legacy single stream plane.
+	var floor_mesh: MeshInstance3D = world.landscape.streamed_ground
+	if field.has_method("build_authored_scenery") and field.has_method("chunk_at"):
+		var chunk: Node3D = field._chunk_art.get(field.chunk_at(field.player.position))
+		floor_mesh = chunk.get_node_or_null("ContinuousWalkMaskGround") if is_instance_valid(chunk) else null
+	check(is_instance_valid(floor_mesh) and floor_mesh.is_visible_in_tree() and floor_mesh.mesh != null
+			and world.camera.far >= 60.0, "streamed ground stays live at far pose")
 	print("WORLD ZOOM %d/%d checks pass" % [checks - fails, checks])
 	quit(1 if fails else 0)

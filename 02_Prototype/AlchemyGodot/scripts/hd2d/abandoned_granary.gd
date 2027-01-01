@@ -1,10 +1,11 @@
 extends MeshInstance3D
-## The root is the only ground receiver. Everything upright is a solid voxel
-## outside the two existing movement rectangles. Coordinates are local metres.
+## The root is the only ground receiver. The granary remains a voxel model;
+## the stage dressing and door hardware have no collision. Local units: metres.
+const REVEAL := preload("res://scripts/hd2d/granary_reveal.gd")
 const PROPS := preload("res://scripts/hd2d/regions/props.gd")
 const RELIEF := preload("res://scripts/hd2d/regions/relief.gd")
 const INK := preload("res://shaders/hd2d/abandoned_granary.gdshader")
-const ACTOR_SCALE := 1.32
+const ACTOR_SCALE := 1.0 # Same metre/pixel ratio as the road; shared with the combat FX.
 const WHEAT := "regions/granary_wheat"
 const MARGIN := 21.0
 const STEP := 0.6
@@ -14,7 +15,8 @@ var bounds: Rect2
 var lamps: Array[OmniLight3D] = []
 var projection := PROPS.PROJECTION.new()
 var _half: Vector2
-var _tilt := 0.0
+var _opening: REVEAL
+var _intro_time := -1.0
 
 
 static func bounds_for(field) -> Rect2:
@@ -67,6 +69,21 @@ func configure(room: Rect2, unit: float) -> void:
 	_sides(groups, rng)
 	_entrance(groups, rng)
 	PROPS.flush(self, groups, 5.0)
+	_opening = REVEAL.new()
+	_opening.name = "Harvest"
+	add_child(_opening)
+	_opening.configure(_half)
+	play_intro(14.5)
+
+
+## The effects use the encounter's own paused/seekable clock. After the
+## transition all nodes are stationary; no extra _process loop in combat.
+func play_intro(seconds: float) -> void:
+	if _intro_time == seconds or not _opening:
+		return
+	_intro_time = seconds
+	_opening.seek(seconds)
+	material_override.set_shader_parameter("opening", seconds)
 
 
 static func _ridge(at: Vector2, field: Rect2) -> float:
@@ -142,9 +159,18 @@ func _sides(groups: Dictionary, rng: RandomNumberGenerator) -> void:
 				PROPS.collect(groups, "common/flowers" if i % 3 else "common/bush", at, rng.randf_range(0.12, 0.28), i)
 				at.x = edge - side * rng.randf_range(0.58, 1.33)
 				PROPS.collect(groups, "regions/chaff", at, 0.01, i)
-		for i in 6:
-			var at := Vector3(edge + side * 2.43, 0, i * 1.66 - _half.y - 1.7)
-			PROPS.collect(groups, "common/fir_far", at, rng.randf_range(1.38, 2.51), i)
+		# At maximum wheel-out a corner reveals both outer verges. Share the
+		# existing instanced crops and low-detail evergreens across those strips.
+		for i in range(-2, count * 2 + 4):
+			var z := (i + 0.11) * step * 0.5 - _half.y
+			PROPS.collect(groups, WHEAT, Vector3(edge + side * 1.28, 0, z), 0.77 + 0.09 * sin(i), i)
+		for row in 2:
+			for i in range(-1, count + 4):
+				var p := Vector2(edge + side * (2.33 + row * 1.35 + 0.19 * cos(i * 3.4)),
+						i * 1.34 - _half.y - 0.89 + 0.6 * row)
+				var h := RELIEF.arena_height(p, Rect2(-_half, 2.0 * _half), MARGIN, STEP, _ridge)
+				PROPS.collect(groups, "common/fir_far", Vector3(p.x, h - 0.14, p.y),
+						rng.randf_range(1.75, 2.72) + 0.72 * row, i)
 
 
 func _entrance(groups: Dictionary, rng: RandomNumberGenerator) -> void:
@@ -174,18 +200,3 @@ func _entrance(groups: Dictionary, rng: RandomNumberGenerator) -> void:
 		for i in 10:
 			var at := Vector3(side * (1.26 + i * 0.46), 0, _half.y + rng.randf_range(0.53, 0.78))
 			PROPS.collect(groups, "common/flowers" if i % 2 else "common/rock", at, rng.randf_range(0.14, 0.26), i)
-
-
-func frame_camera(camera: Camera3D, goal: Vector3, player: Vector3, angle: float,
-		zoom: float, weight: float) -> Vector3:
-	_tilt = lerpf(_tilt, angle * 2.0 - 1.0, weight)
-	var pitch := deg_to_rad(36.0 - 6.0 * (_half.y - 3.1) + _tilt * 10.0)
-	# Frame both southern corners in perspective. The longer Wilds yard needs
-	# a shallower pitch so the return gate stays above the bottom HUD.
-	var focus := position.lerp(goal, maxf(zoom, 0.0) * 0.55)
-	var distance := 13.5 * (1.0 - 0.19 * zoom)
-	camera.position = focus + Vector3(0, sin(pitch), cos(pitch)) * distance
-	camera.fov = 37.5
-	var at := player - position
-	material_override.set_shader_parameter("feet", Vector2(at.x, at.z))
-	return focus

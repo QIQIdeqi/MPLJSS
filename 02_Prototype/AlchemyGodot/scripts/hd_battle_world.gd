@@ -3,6 +3,7 @@ extends "res://scripts/hd_outdoor_rig.gd"
 enum ViewAngle { LOW, MID, OVERHEAD }
 
 const LANDSCAPE := preload("res://scripts/hd_battle_landscape.gd")
+const GRANARY_CAMERA := preload("res://scripts/hd2d/granary_camera.gd")
 const GRANARY := preload("res://scripts/hd2d/abandoned_granary.gd")
 const PORTAL_LIGHT := preload("res://shaders/hd_battle_portal_light.gdshader")
 const SURFACE_INK := preload("res://shaders/hd_battle_surface_ink.gdshader")
@@ -41,6 +42,7 @@ var player_lantern: OmniLight3D
 var portal_beam: Sprite3D
 var landscape: LANDSCAPE
 var granary: GRANARY
+var _had_intro := false
 var _granary_silhouette: ShaderMaterial
 var actor_cards: Dictionary[int, GeometryInstance3D] = {}
 var _live_cards: Dictionary[int, bool] = {}
@@ -56,6 +58,13 @@ var battle_accents: ACCENTS
 var particle_mesh: QuadMesh
 var battle_focus := Vector3.ZERO
 var view_angle := ViewAngle.MID
+# Outdoor stage transfers store the wheel setting, never a cinematic pose.
+var wheel_pose: float:
+	get:
+		return world_zoom.target
+	set(value):
+		world_zoom.target = clampf(value, -1.0, 1.0)
+		world_zoom.amount = world_zoom.target
 var preview_environment_paused := false
 var boundary: MeshInstance3D
 var boundary_bounds := Rect2()
@@ -592,11 +601,18 @@ func _sync_granary() -> void:
 		(ground_effect_overlay.mesh as QuadMesh).size = span * UNITS_PER_PIXEL
 
 func update_view(delta: float) -> void:
+	var previous_yard := granary
 	_sync_granary()
-	update_world_zoom(delta, field.stage_active and not field.ended and not field.boss_death
+	var in_intro: bool = granary != null and field.manor_intro != null
+	var intro_time := float(field.manor_intro.time) if in_intro else GRANARY_CAMERA.END
+	update_world_zoom(delta, not in_intro and field.stage_active and not field.ended and not field.boss_death
 			and not is_instance_valid(field.boss_victory) and not field.world_controls_blocked()
 			and not preview_environment_paused)
 	var player_at := surface_at(field.player.position)
+	if granary:
+		granary.play_intro(intro_time)
+		var local_feet := player_at - granary.position
+		granary.material_override.set_shader_parameter("feet", Vector2(local_feet.x, local_feet.z))
 	if player_lantern:
 		player_lantern.position = player_at + Vector3(0.24, 0.69, 0.22)
 	if field.follows_player_combat_canvas() and ground_effect_overlay:
@@ -612,28 +628,36 @@ func update_view(delta: float) -> void:
 	if is_instance_valid(field.boss_victory):
 		goal = player_focus.lerp(surface_at(field.boss_victory.origin) + Vector3.UP * 0.67, 0.71)
 		distance_scale = 1.13
-	elif is_instance_valid(field.boss) and is_instance_valid(field.boss.body) and not field.ended:
+	elif not granary and is_instance_valid(field.boss) and is_instance_valid(field.boss.body) and not field.ended:
 		var boss_at := surface_at(field.boss.body.position)
 		var spacing := player_at.distance_to(boss_at)
 		if field.boss.preparation > 0.0 or spacing < 3.2:
 			boss_focus = boss_at + Vector3.UP * 0.48
 			goal = (player_at + boss_at) * 0.5 + Vector3.UP * 0.43
 			distance_scale += clampf((spacing - 1.8) * 0.13, 0.0, 0.42)
-	var weight := 1.0 if delta <= 0.0 else 1.0 - exp(-7.0 * delta)
+	# A Wilds gate teleports across distant chunks. Never ease through the
+	# empty gap or let the entry shot bleed into the player's saved zoom.
+	var snap := delta <= 0.0 or previous_yard != granary or in_intro or _had_intro
+	_had_intro = in_intro
+	var weight := 1.0 if snap else 1.0 - exp(-7.0 * delta)
 	var angle_blend := float(view_angle) / float(ViewAngle.OVERHEAD)
 	# When the encounter deliberately frames both characters, honor the wheel
 	# but limit how close it can override that two-character composition.
 	var boss_two_shot := not boss_focus.is_equal_approx(player_focus)
 	var zoom_strength := 0.55 if boss_two_shot and world_zoom.amount > 0.0 else 1.0
-	if granary:
-		battle_focus = granary.frame_camera(camera, goal, player_at, angle_blend, world_zoom.amount * zoom_strength, weight)
-		camera_offset = camera.position - battle_focus
+	# The granary used to fix the pitch and pull towards the room centre.
+	# In combat it now uses the same player anchor, scale and dolly as C01.
+	battle_focus = battle_focus.lerp(goal, weight)
+	camera_offset = camera_offset.lerp(STREET_OFFSET.lerp(OVERVIEW_OFFSET, angle_blend) * distance_scale, weight)
+	var offset := pose_with_world_zoom(camera_offset, zoom_strength)
+	var fov := lerpf(47.0, 43.0, angle_blend)
+	if in_intro:
+		GRANARY_CAMERA.frame(camera, intro_time, granary.position, -0.5 * granary.bounds.size.y * UNITS_PER_PIXEL,
+				battle_focus, offset, fov)
 	else:
-		battle_focus = battle_focus.lerp(goal, weight)
-		camera_offset = camera_offset.lerp(STREET_OFFSET.lerp(OVERVIEW_OFFSET, angle_blend) * distance_scale, weight)
-		camera.position = battle_focus + pose_with_world_zoom(camera_offset, zoom_strength)
-		camera.fov = lerpf(camera.fov, lerpf(47.0, 43.0, angle_blend), weight)
-	camera.look_at(battle_focus)
+		camera.position = battle_focus + offset
+		camera.fov = lerpf(camera.fov, fov, weight)
+		camera.look_at(battle_focus)
 	var player_depth := -camera.to_local(player_focus).z
 	var boss_depth := -camera.to_local(boss_focus).z
 	var shake: Vector2 = field.level_camera_shake()
@@ -709,8 +733,10 @@ func update_actor_cards() -> void:
 			continue
 		# Single-boss practice assigns boss rules to a normal training dummy.
 		var source: Sprite2D = field.boss.art if entry.boss and is_instance_valid(field.boss) else entry.body.art
+		if entry.boss and field.manor_intro and not source.visible:
+			continue
 		update_enemy_card(source, entry.body.position, live, entry.has("spawn_grace_left"))
-		if (entry.boss or entry.get("elite", false) \
+		if not field.manor_intro and (entry.boss or entry.get("elite", false) \
 				or entry.get("expedition_elite", false) or entry.get("event_role", "") == "elite") \
 				and float(entry.get("hp",0.0)) > 0.0 and is_instance_valid(source) and source.visible:
 			battle_accents.opponent(self,entry.body.position,entry.boss,source.modulate.a)
