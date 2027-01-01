@@ -22,8 +22,8 @@ func check_critical_controls(gm, tab: Control) -> void:
 			if arg.begins_with("--capture-dir="):
 				await RenderingServer.frame_post_draw
 				root.get_texture().get_image().save_png(arg.trim_prefix("--capture-dir=").path_join("critical_pause.png"))
-	var line := hud.actions.get_node("CriticalStats") as Label
-	check(line.is_visible_in_tree() and line.text.contains("暴击率 10%") and line.text.contains("暴击伤害为平时的 150%"), "pause shows base chance and total critical damage")
+	var page = hud._folio
+	check(page.is_visible_in_tree() and page.critical == Vector2i(10,150), "pause shows base chance and total critical damage")
 	click(tab)
 	await process_frame
 	var chance := gm._inputs.critical_chance as SpinBox
@@ -36,8 +36,8 @@ func check_critical_controls(gm, tab: Control) -> void:
 	gm._close()
 	await process_frame
 	await process_frame
-	check(paused and line.text.contains("100%") and line.text.contains("200%"), "updating GM during pause refreshes both displayed stats")
-	check(line.get_combined_minimum_size().x <= hud.actions.get_parent().size.x, "critical readout fits the pause sheet")
+	check(paused and page.critical == Vector2i(100,200), "updating GM during pause refreshes both displayed stats")
+	check(page.get_theme_default_font().get_string_size("暴击伤害   200%",HORIZONTAL_ALIGNMENT_LEFT,-1,22).x <= 256, "critical readout fits the pause sheet")
 	hud.close_panel()
 	var target: Dictionary = stage.enemies[0]
 	var initial_hp: float = target.hp

@@ -65,7 +65,9 @@ func check_guided_boss(config) -> void:
 	g.finish_dew()
 	g.hunt_seconds = g.HUNT_LIMIT
 	g._physics_process(1.0)
-	check(not g.first_trip and g._gate_reason().is_empty() and not f.portal_ready and "回村交药" in g.route.text, "finishing the herbs, investigation and timer cannot unlock a boss")
+	check(not g.first_trip and g._gate_reason().is_empty() and not f.portal_ready, "finishing the herbs, investigation and timer cannot unlock a boss")
+	check("回村交给广场上的村民" in g.route.text and "@herb_return|回村交药" in g.shortcut_rows,
+		"delivery goal and the bound return control remain available")
 	f._save_quality_checkpoint()
 	var checkpoint: Dictionary = f.save.get_value("quality_run", "active", {}).state.duplicate(true)
 	# Check the normal level threshold separately, without queuing unclaimed

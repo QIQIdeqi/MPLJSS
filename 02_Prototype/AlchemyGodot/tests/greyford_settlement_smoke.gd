@@ -130,7 +130,7 @@ func test_return(save_path: String, fail_first_write: bool) -> bool:
 	check(panel.visible and current_scene == boss, "same gate reopens the modal")
 	if fail_first_write:
 		check(profile.last_error != OK and not boss.run_rewards_saved, "first settlement encounters a real write error")
-		check(status.text == "保存失败，本局收益已保留。", "visible status explains the failed save")
+		check(status.visible and status.text == "保存失败，本局收益已保留。", "visible status explains the failed save")
 		check(manager.is_run_active() and profile.snapshot() == profile_before,
 			"first failure restores the active run and pre-settlement profile")
 		check(FileAccess.get_file_as_string(save_path) == disk_before, "first failure leaves the disk save intact")
@@ -146,7 +146,7 @@ func test_return(save_path: String, fail_first_write: bool) -> bool:
 		if not check(DirAccess.remove_absolute(blocked_path) == OK, "temporary save path restored"):
 			return false
 	else:
-		check(boss.run_rewards_saved and status.text == "已结算 %d 金币" % RUN_COINS, "visible status reports successful settlement")
+		check(boss.run_rewards_saved and panel._coins_total.text == str(RUN_COINS) and not status.visible and not panel._notes.visible, "coins appear once, without a duplicate receipt or narration")
 
 	panel.return_requested.emit()
 	await physics_frame

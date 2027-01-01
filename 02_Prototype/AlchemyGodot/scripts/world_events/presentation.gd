@@ -273,52 +273,54 @@ func _has_world_ink() -> bool:
 func show_interaction_prompt() -> bool:
 	return runtime.interaction.is_empty()
 
+func announce_result(success: bool) -> void:
+	if is_instance_valid(_combat_hud):
+		_combat_hud.feedback.announce("事件完成" if success else "事件失败",
+				runtime.name_for_site(),runtime.result_detail,true)
+
+
 func _update_event_tracker(drawing: bool) -> void:
 	if not is_instance_valid(event_tracker):
 		return
-	if not drawing or runtime.state not in [runtime.State.ACTIVE, runtime.State.RESULT]:
+	if not drawing or runtime.state != runtime.State.ACTIVE:
 		event_tracker.call("present", "", "", "", false)
+		if event_tracker.get("_compass"):
+			event_tracker.present_direction(Vector2.ZERO,0.0)
 		return
 	if is_instance_valid(_combat_hud) and _combat_hud.has_method("traveler_rect"):
 		var occupied: Rect2 = _combat_hud.traveler_rect()
 		var origin := Vector2(32, occupied.end.y + 16.0)
 		if event_tracker.get("content_origin") != origin:
 			event_tracker.set("content_origin", origin)
+	var gathering = runtime.field.get("quality_gathering")
+	if is_instance_valid(gathering) and is_instance_valid(gathering.route):
+		gathering.route.guide_event(event_tracker)
 	var title: String = runtime.name_for_site()
 	var identity := "world-event:%d" % runtime.next_instance
 	var page: Array = runtime.region_incident()
-	if runtime.state == runtime.State.RESULT:
-		var lines: PackedStringArray = str(runtime.result).split(" · ", true, 1)
-		var result_detail := lines[1] if lines.size() > 1 else ""
-		var epilogue := ""
-		if not page.is_empty():
-			epilogue = page[2] if lines[0] in ["事件完成", "精通达成"] else runtime.RegionStories.failure(runtime.field.level_id, lines[0])
-		event_tracker.call("present", title, lines[0], identity + ":result", false, result_detail, epilogue)
-		return
-	var objective: String = runtime.objective()
+	var objective: String = runtime.objective().replace(" · ","\n")
 	var detail: String = runtime.hard_timer_label()
+	if runtime.kind == runtime.C.Kind.WAVES and runtime.field.level_id == &"greyford_01":
+		objective = objective.replace("击败事件敌人","击退伏兵")
 	if runtime.kind == runtime.C.Kind.DEFEND:
-		# Countdown and HP change without restarting the title/background.
-		detail += "   ·   耐久 %d%%   ·   坚守 %d 秒" % [ceili(runtime.objective_hp),
-			ceili(maxf(0.0, runtime.DEFEND_TIME - runtime.elapsed))]
-		objective = "守护药箱，优先拦截袭击者" if runtime.field.level_id==&"trade_road_02" else "守住物资"
-	# Give the opening one short, actionable sentence, then yield to the live counters.
-	if not page.is_empty() and runtime.elapsed < 3.0 and runtime.assay.is_empty():
-		objective = page[1]
-	elif not page.is_empty() and runtime.kind == runtime.C.Kind.DEFEND:
-		objective = "守住%s，拦截靠近的魔物" % runtime.RegionStories.OBJECTS[runtime.field.level_id]
+		detail += "\n耐久 %d%%\n坚守 %d 秒" % [ceili(runtime.objective_hp),
+				ceili(maxf(0.0,runtime.DEFEND_TIME-runtime.elapsed))]
+		objective = "守住物资" if page.is_empty() else "守住%s，拦截靠近的魔物" % runtime.RegionStories.OBJECTS[runtime.field.level_id]
 	if not runtime.assay.is_empty():
+		var action := str(runtime.assay.title)
 		if runtime.reactive_ground():
-			title="热滴 · 引敌过火线再打" if runtime.assay.action=="haste" else "冷滴 · 引敌入霜阵"
+			var fire: bool = runtime.assay.action == "haste"
+			action = "引敌过火线再打" if fire else "引敌入霜阵"
 			if runtime.assay.site=="seep" and not runtime.assay.has("axis"):
-				title="首株定粮仓方位 · 先查哪边都行"
-			if runtime.assay.site=="rut" and runtime.assay.action=="haste": title="火辙 · 沿线疾行，引敌过线再打"
-			if runtime.assay.site=="bloom": title="花火接力 · 引敌过线再打" if runtime.assay.action=="haste" else "霜花 · 已授粉的花也能冻敌"
+				action = "首株决定粮仓方位"
+			if runtime.assay.site=="rut" and fire:
+				action = "沿火辙疾行，引敌过线再打"
+			if runtime.assay.site=="bloom":
+				action = "引敌过火线再打" if fire else "已授粉的花也能冻敌"
 			if runtime.assay.has("axis"):
-				detail+=" · 粮仓"+runtime.ROOT_GROUND.direction(runtime.assay.axis)+"侧"
-		else:
-			title+=" · "+str(runtime.assay.title)
-	event_tracker.call("present", title, objective, identity, false, detail, runtime.mastery_label())
+				detail += "\n粮仓"+runtime.ROOT_GROUND.direction(runtime.assay.axis)+"侧"
+		objective = action+"\n"+objective
+	event_tracker.call("present", title, objective, identity, true, detail, runtime.mastery_label())
 
 func _draw_world() -> void:
 	_native_rings.clear()
@@ -392,23 +394,33 @@ func _paint_world() -> void:
 				ring(point, runtime.USE_RADIUS, Color("ffba62") if runtime.hot_recovery() else Color(MINT,0.86), 0.095)
 		runtime.C.Kind.DEFEND:
 			ring(center, 42, Color(GOLD, 0.40))
-		runtime.C.Kind.EMPOWERED:
-			_draw_support_links()
 
-func _draw_support_links() -> void:
-	if runtime.buffs >= runtime.MAX_BUFF:
-		return
-	var elite: Array[Dictionary] = runtime.mobs("elite")
-	if elite.is_empty():
-		return
-	var boss_anchor := hint_anchor(elite[0].body.position, 19.0)
-	if not boss_anchor.is_finite():
-		return
-	var power: float = clampf(1.0 - (runtime.support_charge - runtime.elapsed) / 4.0, 0.0, 1.0)
-	for support: Dictionary in runtime.mobs("support"):
-		var support_anchor := hint_anchor(support.body.position, 19.0)
-		if support_anchor.is_finite():
-			world_ink.draw_line(support_anchor, boss_anchor, Color(BRICK, 0.35 + power * 0.4), 1.4 + power, true)
+func head_anchor(entry: Dictionary) -> Vector2:
+	var body: Node2D = entry.get("body")
+	if not is_instance_valid(body) or body.is_queued_for_deletion():
+		return Vector2.INF
+	return hint_anchor(body.position,64.0)
+
+
+func _draw_event_targets() -> void:
+	# Ownership is the only criterion for a marker. Ground threats, health
+	# and actual empowerment stacks remain independent of the target sign.
+	var screen := get_viewport_rect().grow(12)
+	for entry: Dictionary in runtime.mobs():
+		var p := head_anchor(entry)
+		if not p.is_finite() or not screen.has_point(p):
+			continue
+		p = p.round()
+		hint_ink.draw_texture_rect(EVENT_TRACKER.TARGET_ART,Rect2(p-Vector2(9,9),Vector2(18,18)),false)
+		if entry.get("event_role") != "elite":
+			continue
+		var bar := Rect2(p-Vector2(20,16),Vector2(40,3))
+		hint_ink.draw_rect(bar.grow(1),DARK)
+		bar.size.x *= clampf(float(entry.hp)/maxf(1.0,entry.max_hp),0,1)
+		hint_ink.draw_rect(bar,BRICK)
+		if runtime.kind == runtime.C.Kind.EMPOWERED:
+			label_at(hint_ink,p+Vector2(15,4),str(runtime.buffs),GOLD,12)
+
 
 func _draw_hints() -> void:
 	if not can_paint():
@@ -434,17 +446,7 @@ func _draw_hints() -> void:
 		if post.is_finite():
 			draw_mark(hint_ink,post,"回",GOLD)
 			label_at(hint_ink,post-Vector2(0,19),"停步核对",GOLD)
-	var here:Vector2=runtime.field.player.position
-	var sector:=-1
-	if runtime.kind==runtime.C.Kind.SECTORS:
-		sector=runtime.closest_pending(here,runtime.targets,true,INF)
-	var threat:Vector2=runtime.focus_enemy(here,sector)
-	if threat.is_finite() and (runtime.kind!=runtime.C.Kind.RECOVER or runtime.tokens.is_empty()):
-		var at:=hint_anchor(threat,70)
-		if at.is_finite():
-			var pin:=PackedVector2Array([at+Vector2(-6,-4),at+Vector2(0,1),at+Vector2(6,-4)])
-			hint_ink.draw_polyline(pin,DARK,5.0,true)
-			hint_ink.draw_polyline(pin,Color("#ffd374"),2.5,true)
+	_draw_event_targets()
 	match runtime.kind:
 		runtime.C.Kind.INTERACT, runtime.C.Kind.ALTARS, runtime.C.Kind.SECTORS:
 			for i in runtime.targets.size():
@@ -461,14 +463,6 @@ func _draw_hints() -> void:
 		runtime.C.Kind.DEFEND:
 			mark_top(center, "盾", GOLD, 43.0)
 			_draw_hint_meter(center, 58.0, 48.0, runtime.objective_hp / 100.0, MINT if runtime.objective_hp >= 70 else BRICK)
-		runtime.C.Kind.EMPOWERED:
-			var elite: Array[Dictionary] = runtime.mobs("elite")
-			if not elite.is_empty():
-				var leader: Vector2 = elite[0].body.position
-				mark_top(leader, str(runtime.buffs), BRICK, 56.0)
-				_draw_hint_meter(leader, 71.0, 44.0, float(elite[0].hp) / float(elite[0].max_hp), BRICK)
-				for support: Dictionary in runtime.mobs("support"):
-					mark(support.body.position, "＋", GOLD)
 
 func _draw_hint_meter(point: Vector2, height: float, width: float, fraction: float, tint: Color) -> void:
 	var anchor := hint_anchor(point, height)

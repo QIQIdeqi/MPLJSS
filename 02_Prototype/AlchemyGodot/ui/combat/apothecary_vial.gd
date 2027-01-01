@@ -41,3 +41,44 @@ static func paint(view: Control, family: int, fill: float, clock: float, wobble:
 		LIGHT.halo(view,Vector2(0,32),33,Color(tint,.36*fill))
 	view.draw_texture_rect(SPELLS.reflection(),Rect2(-62.4,-64,128,128),false)
 	view.draw_texture_rect(VIAL,Rect2(-57.6,-64,115.2,128),false)
+
+
+# Layered separately on the live rack. Menus draw the same full, ready vial.
+static func mini_rim(view: CanvasItem, p: Vector2, family: int, ready: bool, halo: bool) -> void:
+	var tint: Color = FLASK.RIM[family]
+	LIGHT.halo(view,p,36,Color("#241209d0"))
+	if halo or ready:
+		LIGHT.halo(view,p,35,Color(tint,0.56 if ready else 0.28))
+	view.draw_circle(p,23,Color("#28160f"),true,-1,true)
+	view.draw_circle(p,21.3,Color("#311e14"),true,-1,true)
+	view.draw_arc(p,21.2,0,TAU,56,Color("#ba8b56"),1.8,true)
+	view.draw_arc(p,21.2,-2.66,-0.56,24,Color("#ffdead"),1.45,true)
+	view.draw_arc(p,18.9,0,TAU,52,Color("#795d3d"),1.0,true)
+
+static func mini_liquid(view: CanvasItem, p: Vector2, family: int, fill: float) -> void:
+	var tint: Color = FLASK.RIM[family]
+	# Only the liquid level represents cooldown. The brass rim stays fixed.
+	const R := 18.3
+	if fill >= 0.998:
+		view.draw_circle(p,R,FLUID[family],true,-1,true)
+		LIGHT.halo(view,p+Vector2(0,4),R,Color(tint,0.67))
+	elif fill>0.01:
+		var a := asin(1.0-2.0*fill)
+		var surface := PackedVector2Array()
+		surface.resize(41)
+		for k in 41:
+			surface[k] = p+Vector2.from_angle(lerpf(a,PI-a,k/40.0))*R
+		view.draw_colored_polygon(surface,FLUID[family])
+		view.draw_line(surface[0],surface[-1],FLASK.GLASS[family],2.0,true)
+		view.draw_line(surface[0],surface[-1],Color("#fff9ce"),0.8,true)
+
+static func mini_glass(view: CanvasItem, p: Vector2, mark: Texture2D, ready: bool, hot: bool, phase: float) -> void:
+	view.draw_arc(p,16.4,.35,1.9,17,Color("#28132251"),2.3,true)
+	var half := Vector2.ONE * 15.0
+	view.draw_texture_rect(mark,Rect2(p-half,half*2),false)
+	view.draw_arc(p,16,-2.74,-2.12,10,Color("#fffde8bd"),1.4,true)
+	if hot:
+		LIGHT.focus_ring(view,p,23.4)
+	if ready:
+		LIGHT.halo(view,p+Vector2(14,-15),10,Color("#ffeb8eae"))
+		LIGHT.star(view,p+Vector2(14,-15),4.7+0.8*sin(phase),Color("#fffbd4"))

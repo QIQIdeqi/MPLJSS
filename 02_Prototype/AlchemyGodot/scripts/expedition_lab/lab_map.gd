@@ -1,5 +1,6 @@
 extends Control
 
+const INPUT_HINT := preload("res://scripts/hd2d/input_hint.gd")
 const BINDINGS := preload("res://scripts/settings/controls.gd")
 ## Region topology and projected in-world markers. As in the shipped HUD,
 ## the minimap is display only and does not intercept input.
@@ -159,8 +160,7 @@ func _draw_world_marks() -> void:
 			continue
 		var tint := BOSS_COLOR if gate.kind == "boss" else RETURN_COLOR
 		var near: bool = field.nearest_gate == gate
-		var prefix := BINDINGS.label("interact") + "  " if near else ""
-		_mark(pt, prefix + String(gate.label), tint, near)
+		_mark(pt, String(gate.label), tint, near)
 	for mark: Dictionary in field.layout.elites:
 		var p: Vector2 = mark.position
 		if field.player.position.distance_to(p) > 225:
@@ -175,7 +175,14 @@ func _draw_world_marks() -> void:
 func _mark(pt: Vector2, content: String, tint: Color, bold: bool) -> void:
 	var font_px := 17 if bold else 14
 	var extent := _font.get_string_size(content, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px).x
-	var rect := Rect2(pt - Vector2(extent * 0.5 + 11, 21.0), Vector2(extent + 22, 28.0))
+	var icon := INPUT_HINT.width(get_theme_default_font(), "@interact") + 7 if bold else 0
+	var width := extent + icon + 22
+	var center := pt - Vector2(0, 7)
+	center.x = clampf(center.x, width * 0.5 + 3, size.x - width * 0.5 - 3)
+	var box := Vector2(width, 39 if bold else 28)
+	var rect := Rect2(center - box * 0.5, box)
 	draw_rect(rect, Color(DARK, .92 if bold else .76))
-	_diamond(self, pt + Vector2(0, 12), 4.5, tint)
-	draw_string(_font, pt - Vector2(extent * 0.5, 1.0), content, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px, tint)
+	_diamond(self, Vector2(pt.x, rect.end.y + 5), 4.5, tint)
+	if bold:
+		INPUT_HINT.draw(self, Vector2(rect.position.x + 11, center.y), "@interact")
+	draw_string(_font, Vector2(rect.position.x + 11 + icon, center.y + 6), content, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px, tint)

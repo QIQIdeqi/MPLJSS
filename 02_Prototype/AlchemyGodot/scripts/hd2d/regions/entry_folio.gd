@@ -12,10 +12,14 @@ class EntryButton extends Button:
 		var style := F.box(Color("17141dfb"), F.BRASS, 6)
 		style.set_content_margin_all(12)
 		panel.add_theme_stylebox_override("panel",style)
-		var label := Label.new()
-		label.text = for_text
+		var label := preload("res://scripts/hd2d/input_line.gd").new()
 		label.add_theme_color_override("font_color",F.PAPER)
 		label.add_theme_font_size_override("font_size",16)
+		if "{" in for_text:
+			label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			label.add_theme_constant_override("line_spacing", 8)
+			label.custom_minimum_size.y = 34
+		label.set_copy(for_text)
 		if "\n" in for_text:
 			label.custom_minimum_size.x = 335
 			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -72,6 +76,12 @@ static func label(parent: Control, rect: Rect2, text: String, pixels := 18, colo
 static func button(parent: Control, rect: Rect2, caption := "", pixels := 17) -> Button:
 	var b := EntryButton.new()
 	b.text = caption
+	_button_style(b,pixels)
+	put(parent,b,rect)
+	return b
+
+
+static func _button_style(b: Button, pixels: int) -> void:
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_font_size_override("font_size", pixels)
 	b.add_theme_color_override("font_color", F.PAPER)
@@ -80,8 +90,6 @@ static func button(parent: Control, rect: Rect2, caption := "", pixels := 17) ->
 	for state in ["normal","hover","pressed","disabled","focus","hover_pressed"]:
 		b.add_theme_stylebox_override(state, empty)
 	b.add_theme_stylebox_override("focus", F.box(Color.TRANSPARENT, F.HONEY, 5))
-	put(parent,b,rect)
-	return b
 
 
 static func clipped(rect: Rect2, cut: float) -> PackedVector2Array:
@@ -143,11 +151,19 @@ static func draw_action(b: Button, primary: bool, select_on_focus:=false) -> voi
 
 
 static func action(parent: Control, rect: Rect2, caption: String, primary := false, pixels := 17, select_on_focus := false) -> Button:
-	var b := button(parent,rect,caption,pixels)
+	var b := EntryButton.new()
+	b.text = caption
+	style_action(b,primary,pixels,select_on_focus)
+	put(parent,b,rect)
+	return b
+
+
+## Native dialog buttons already own focus, hotkeys and their original callbacks.
+static func style_action(b: Button, primary := false, pixels := 17, select_on_focus := false) -> void:
+	_button_style(b,pixels)
 	for state in ["font_color", "font_pressed_color","font_hover_color","font_hover_pressed_color","font_disabled_color","font_focus_color"]:
 		b.add_theme_color_override(state,Color.TRANSPARENT)
 	b.draw.connect(draw_action.bind(b,primary,select_on_focus))
-	return b
 
 static func rule(node: Control, p: Vector2, end: Vector2) -> void:
 	node.draw_line(p,end,Color(F.GOLD,0.27),1.0,true)

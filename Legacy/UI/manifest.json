@@ -1,0 +1,246 @@
+{
+  "base": "ac8c8afa44d6050c284fe8813b240ee6f4c8a073",
+  "files": [
+    {
+      "source": "02_Prototype/AlchemyGodot/art/ui/alchemy_figma/panel_ornate_9.png",
+      "bytes": 53894,
+      "sha256": "9ec16ea2501c69cc1dd82cf014065906c7df06bd449203fcd3ac612388dbf89e",
+      "lastChange": "4ef6725f5f05923023e0ca1ca3ba1552933c4f4b",
+      "archive": "Legacy/UI/art/ui/alchemy_figma/panel_ornate_9.png",
+      "reason": "旧炼金面板，b6be83b4 已移除场景引用。"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/art/ui/alchemy_figma/panel_ornate_9.png.import",
+      "bytes": 1072,
+      "sha256": "7ebbb9d7165724e28844d28728ad5abc940184aef5da964733f7b7446a8f30c1",
+      "lastChange": "8fd91054ca7724a3d56c5f7a723a282fad9b5caa",
+      "archive": "Legacy/UI/art/ui/alchemy_figma/panel_ornate_9.png.import"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/art/ui/combat/keycap_9.png",
+      "bytes": 1366,
+      "sha256": "00d186fb1a9780ac6aaf67c3dc21db372a5304f921f414c1e30aedd58fe56677",
+      "lastChange": "4ef6725f5f05923023e0ca1ca3ba1552933c4f4b",
+      "archive": "Legacy/UI/art/ui/combat/keycap_9.png",
+      "reason": "旧键帽，现由 input_hint.gd 按真实绑定绘制。"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/art/ui/combat/keycap_9.png.import",
+      "bytes": 1047,
+      "sha256": "684ec1da8fba8cf3eb9ed010a8967233002530b7c5986cef5a4f2465d3f18558",
+      "lastChange": "8fd91054ca7724a3d56c5f7a723a282fad9b5caa",
+      "archive": "Legacy/UI/art/ui/combat/keycap_9.png.import"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/art/ui/combat/rune_draft/mini.png",
+      "bytes": 63715,
+      "sha256": "a264e5f738211feefba297cb071e3fe12a99cf3aedff612e618dc2131ea5228a",
+      "lastChange": "0368c41b13fef199d488b7eec51765c0d4800c71",
+      "archive": "Legacy/UI/art/ui/combat/rune_draft/mini.png",
+      "reason": "旧孔位图，31c9769d 停用，现用当前符文图案。"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/art/ui/combat/rune_draft/mini.png.import",
+      "bytes": 1046,
+      "sha256": "ecead558e491f0b53715d5b8a5d4cb06d280d868e07eb93adfbe5e7708af84f7",
+      "lastChange": "8fd91054ca7724a3d56c5f7a723a282fad9b5caa",
+      "archive": "Legacy/UI/art/ui/combat/rune_draft/mini.png.import"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/art/hd2d/runes/runes.png",
+      "bytes": 82222,
+      "sha256": "21e291e8ba48969ecae63bee09d25389eb96f44ede0fa05fa1a63f9e2438922c",
+      "lastChange": "e0c0ca574c1c565302a4d5a1f935675c8d646a63",
+      "archive": "Legacy/UI/art/hd2d/runes/runes.png",
+      "reason": "旧 32 枚图谱，现按 rune_icons.gd 的实际条目生成。"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/art/hd2d/runes/runes.png.import",
+      "bytes": 1038,
+      "sha256": "0a065e53c1f0c76d577d86fa8fe3b79d2a95f3ef699e2dc5999965c9a24b81f0",
+      "lastChange": "8fd91054ca7724a3d56c5f7a723a282fad9b5caa",
+      "archive": "Legacy/UI/art/hd2d/runes/runes.png.import"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/art/hd2d/runes/kill_chain.svg",
+      "bytes": 1031,
+      "sha256": "3ef9639e67f108cf921d91053dbc9897e25d4b9c3206a4c1ecd7bff592738a7e",
+      "lastChange": "7f8bf23290d28233b8638f73b1bcb9f725c3ba2a",
+      "archive": "Legacy/UI/art/hd2d/runes/kill_chain.svg",
+      "reason": "旧单枚图案，已由 rune_icons.gd 的 kill_chain 图形取代。"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/art/hd2d/runes/kill_chain.svg.import",
+      "bytes": 1151,
+      "sha256": "c0425af67459046a54e7cb8b3a1ca01cfe271bcf9b21def40da82076e005b616",
+      "lastChange": "7f8bf23290d28233b8638f73b1bcb9f725c3ba2a",
+      "archive": "Legacy/UI/art/hd2d/runes/kill_chain.svg.import"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/art/hd2d/spells/spells.png",
+      "bytes": 124971,
+      "sha256": "28ec754de9d268d470364a51896ba956023d5fd86998e6bc54782aa6b811206a",
+      "lastChange": "e0c0ca574c1c565302a4d5a1f935675c8d646a63",
+      "archive": "Legacy/UI/art/hd2d/spells/spells.png",
+      "reason": "旧 48 枚图谱，现用药架立体药瓶与各技能原印记。"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/art/hd2d/spells/spells.png.import",
+      "bytes": 1042,
+      "sha256": "92093992acaaa9bdedcacef94092d2c3bd105b6d6008fd48698ea040bc45d5e2",
+      "lastChange": "8fd91054ca7724a3d56c5f7a723a282fad9b5caa",
+      "archive": "Legacy/UI/art/hd2d/spells/spells.png.import"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/art/ui/combat/panel_secondary_9.png",
+      "bytes": 16322,
+      "sha256": "5cabcf3e2e12987d1a113e4f7ee7f624f01b8004a0998e3926646502f285a4e3",
+      "lastChange": "4ef6725f5f05923023e0ca1ca3ba1552933c4f4b",
+      "archive": "Legacy/UI/art/ui/combat/panel_secondary_9.png",
+      "reason": "暂停页原九宫格，运行时已被统一册页替代。"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/art/ui/combat/panel_secondary_9.png.import",
+      "bytes": 1074,
+      "sha256": "3a3af4880583186bf8aaaf0747d4047643d778396c0d1ec5a077d3a016dbfb86",
+      "lastChange": "8fd91054ca7724a3d56c5f7a723a282fad9b5caa",
+      "archive": "Legacy/UI/art/ui/combat/panel_secondary_9.png.import"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/art/ui/combat/panel_grain.png",
+      "bytes": 4379,
+      "sha256": "c89fe630a38e4fe59023230d69c77ac2b46d86b091be5d1ffa5468c823d08d83",
+      "lastChange": "4ef6725f5f05923023e0ca1ca3ba1552933c4f4b",
+      "archive": "Legacy/UI/art/ui/combat/panel_grain.png",
+      "reason": "旧按键说明与隐藏暂停底纹，正式场景已移除。"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/art/ui/combat/panel_grain.png.import",
+      "bytes": 1055,
+      "sha256": "838f489a50c2dc97770fe60369c7ddacab783fceb7e00c7b368249e9ad7a21eb",
+      "lastChange": "8fd91054ca7724a3d56c5f7a723a282fad9b5caa",
+      "archive": "Legacy/UI/art/ui/combat/panel_grain.png.import"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/art/ui/combat/apothecary/rail.png",
+      "bytes": 167306,
+      "sha256": "e91f0274b75916afbae20b449bda389f3cece16d2203001665f4eeb6ac73b27c",
+      "lastChange": "2a2bd64746b4d3830052d0f487710f1fa11bcd01",
+      "archive": "Legacy/UI/art/ui/combat/apothecary/rail.png",
+      "reason": "旧侧栏按键说明的木条装饰，现用通用快捷提示。"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/art/ui/combat/apothecary/rail.png.import",
+      "bytes": 1046,
+      "sha256": "e62101b390af0e426ed1a8761ad334ab4cc62efc97f089bcd5254b5cb31355a2",
+      "lastChange": "8fd91054ca7724a3d56c5f7a723a282fad9b5caa",
+      "archive": "Legacy/UI/art/ui/combat/apothecary/rail.png.import"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/ui/VillageCompactTextStyle.tres",
+      "bytes": 313,
+      "sha256": "4e764d2cec93a808b968f63694a7a372ec772b94b16e17721daa6631b86ca76f",
+      "lastChange": "8fd91054ca7724a3d56c5f7a723a282fad9b5caa",
+      "archive": "Legacy/UI/ui/VillageCompactTextStyle.tres",
+      "reason": "废弃村庄文本样式，UI.png 仍为村庄和天赋面板所用。"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/ui/VillageTextStyle.tres",
+      "bytes": 426,
+      "sha256": "d806d72b95820c27f5c3fe761c1f40901b7973dd1044355295678f30a32518ae",
+      "lastChange": "8fd91054ca7724a3d56c5f7a723a282fad9b5caa",
+      "archive": "Legacy/UI/ui/VillageTextStyle.tres",
+      "reason": "废弃村庄文本样式，现有名牌仍保留原纹理。"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/ui/combat/vial_liquid.gdshader",
+      "bytes": 1329,
+      "sha256": "b9c57a818de0d7ce885a2494819c1b4890744a4b8500035ea4acce20c637bb98",
+      "lastChange": "2a2bd64746b4d3830052d0f487710f1fa11bcd01",
+      "archive": "Legacy/UI/ui/combat/vial_liquid.gdshader",
+      "reason": "旧液体着色器，6c09ba64 后以药瓶绘制组件代替。"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/ui/combat/vial_liquid.gdshader.uid",
+      "bytes": 19,
+      "sha256": "db890d4207d4c903518a0ff49ae494b79ae26370445c99ffd1c01eed7cf1091a",
+      "lastChange": "2a2bd64746b4d3830052d0f487710f1fa11bcd01",
+      "archive": "Legacy/UI/ui/combat/vial_liquid.gdshader.uid"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/ui/combat/resonance_glass.gdshader",
+      "bytes": 844,
+      "sha256": "056baa77998f1124fdc419972fdbfef46feea1d11b21b3a898faaf91c7d7364c",
+      "lastChange": "2a2bd64746b4d3830052d0f487710f1fa11bcd01",
+      "archive": "Legacy/UI/ui/combat/resonance_glass.gdshader",
+      "reason": "旧共鸣着色器，6c09ba64 后以药瓶绘制组件代替。"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/ui/combat/resonance_glass.gdshader.uid",
+      "bytes": 20,
+      "sha256": "3ab281412ac9fcc767660aefc20db5bfc12d25fd206e4d3caabed7883f74e6be",
+      "lastChange": "2a2bd64746b4d3830052d0f487710f1fa11bcd01",
+      "archive": "Legacy/UI/ui/combat/resonance_glass.gdshader.uid"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/ui/skill_alchemy/starfire.svg",
+      "bytes": 334,
+      "sha256": "c5abb36ea6a0aa234bca60269043f440480263f9b8d408fbd1281f2116a22d06",
+      "lastChange": "f567678bd699739ea2dba61ea83ffc700d05535a",
+      "archive": "Legacy/UI/ui/skill_alchemy/starfire.svg",
+      "reason": "旧出战天赋面板的系别章，该面板已停用。实际技能仍使用药瓶与原技能印记。"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/ui/skill_alchemy/starfire.svg.import",
+      "bytes": 1147,
+      "sha256": "f840f5d692529020d89953abef21750d2ff2911f4b3a00000aa778b75df101f5",
+      "lastChange": "8fd91054ca7724a3d56c5f7a723a282fad9b5caa",
+      "archive": "Legacy/UI/ui/skill_alchemy/starfire.svg.import"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/ui/skill_alchemy/tide.svg",
+      "bytes": 381,
+      "sha256": "7b65c56751c0b29615db262fb201953bae0de432c6af6dbd75822b6c294549df",
+      "lastChange": "f567678bd699739ea2dba61ea83ffc700d05535a",
+      "archive": "Legacy/UI/ui/skill_alchemy/tide.svg",
+      "reason": "旧出战天赋面板的系别章，该面板已停用。实际技能仍使用药瓶与原技能印记。"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/ui/skill_alchemy/tide.svg.import",
+      "bytes": 1134,
+      "sha256": "696ba5536ddff793eea2633b9cd401174da00a1c2e8a91acaf81b4e32f7416a4",
+      "lastChange": "8fd91054ca7724a3d56c5f7a723a282fad9b5caa",
+      "archive": "Legacy/UI/ui/skill_alchemy/tide.svg.import"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/ui/skill_alchemy/crystal_core.svg",
+      "bytes": 303,
+      "sha256": "acae8c0d724b37a278ce950864435876a8d813b42050d21b56c7a79b6893aefc",
+      "lastChange": "f567678bd699739ea2dba61ea83ffc700d05535a",
+      "archive": "Legacy/UI/ui/skill_alchemy/crystal_core.svg",
+      "reason": "旧出战天赋面板的系别章，该面板已停用。实际技能仍使用药瓶与原技能印记。"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/ui/skill_alchemy/crystal_core.svg.import",
+      "bytes": 1159,
+      "sha256": "d93a134946eadef53aa4b26f20a5acdd5c1d62d1ab46dcd16fb626b1c828fbd5",
+      "lastChange": "8fd91054ca7724a3d56c5f7a723a282fad9b5caa",
+      "archive": "Legacy/UI/ui/skill_alchemy/crystal_core.svg.import"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/ui/skill_alchemy/aether.svg",
+      "bytes": 343,
+      "sha256": "6e10ac4024f8882111180aa60e629fd153c1fa71e827c1f8eaec1216ee47fdbe",
+      "lastChange": "f567678bd699739ea2dba61ea83ffc700d05535a",
+      "archive": "Legacy/UI/ui/skill_alchemy/aether.svg",
+      "reason": "旧出战天赋面板的系别章，该面板已停用。实际技能仍使用药瓶与原技能印记。"
+    },
+    {
+      "source": "02_Prototype/AlchemyGodot/ui/skill_alchemy/aether.svg.import",
+      "bytes": 1141,
+      "sha256": "2ece8bce87f685a3e469ce32c719d0162e7fa096b9ed0eb0969129ae98923d45",
+      "lastChange": "8fd91054ca7724a3d56c5f7a723a282fad9b5caa",
+      "archive": "Legacy/UI/ui/skill_alchemy/aether.svg.import"
+    }
+  ]
+}

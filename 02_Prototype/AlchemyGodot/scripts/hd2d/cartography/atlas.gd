@@ -22,7 +22,7 @@ static func frame(size: Vector2) -> Rect2:
 			-padding, -top, -padding - rail, -bottom)
 
 
-static func draw_page(chart: Control, font: Font, close: String) -> Rect2:
+static func draw_page(chart: Control, font: Font) -> Rect2:
 	var size := chart.size
 	var plate := frame(size)
 	var edge := clampf(roundf(size.y * 0.05), 12, 45)
@@ -37,7 +37,7 @@ static func draw_page(chart: Control, font: Font, close: String) -> Rect2:
 	F.rule(chart, Vector2(x0, plate.position.y - 15), Vector2(x1, plate.position.y - 15))
 	chart.draw_string(display, Vector2(x0, header_y + 5), "实地通行图",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 24 if narrow else 29, F.PAPER)
-	F.keys(chart, [close.trim_suffix(" 关闭") + "|关闭地图"])
+	F.keys(chart, ["@world_map|关闭地图"])
 	if not narrow:
 		chart.draw_string(display, Vector2(x1 - 400, header_y + 4), chart.hud_region(),
 			HORIZONTAL_ALIGNMENT_RIGHT, 400, 20, F.GOLD)

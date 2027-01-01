@@ -17,7 +17,7 @@ var _center: Vector2
 var _staff_tip: Vector2
 var _call: Dictionary = {}
 var _audio: SOUND
-var _hint: Label
+var _hint := preload("res://scripts/hd2d/input_line.gd").new()
 var _paused := false
 var _playing := false
 
@@ -45,7 +45,6 @@ func begin(field, room: Rect2) -> void:
 	_arena.body.reset_physics_interpolation()
 	_arena.target = player.position
 	_arena.manor.state.boss = _arena.body.position
-	_hint = Label.new()
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_hint.add_theme_color_override("font_color",Color("fff2d7"))
@@ -57,10 +56,14 @@ func begin(field, room: Rect2) -> void:
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hint.offset_right = -30
 	_hint.offset_bottom = -22
-	_hint.text = "Esc  暂停    ·    Enter  跳过"
+	_refresh_hint()
 	_audio = SOUND.new()
 	field.add_child(_audio)
 	advance(0.0)
+
+func _refresh_hint() -> void:
+	var state := "已暂停　　{cap:Esc} 继续" if _paused else "{cap:Esc} 暂停"
+	_hint.set_copy(state + "　　{cap:Enter} 跳过")
 
 func _input(event: InputEvent) -> void:
 	if not _playing or (get_tree().paused and not _paused):
@@ -72,7 +75,7 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		_paused = not _paused
 		get_tree().paused = _paused
-		_hint.text = "已暂停    ·    Esc  继续    ·    Enter  跳过" if _paused else "Esc  暂停    ·    Enter  跳过"
+		_refresh_hint()
 		_hint.modulate.a = 1.0
 	elif event is InputEventKey and event.pressed and (event.keycode in [KEY_ENTER,KEY_KP_ENTER] or event.physical_keycode in [KEY_ENTER,KEY_KP_ENTER]):
 		skip()

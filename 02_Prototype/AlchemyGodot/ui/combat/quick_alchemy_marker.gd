@@ -34,15 +34,15 @@ func place(hud: Control, at: Vector2, top: Vector2, hero: Vector2, nearby: bool)
 		return false
 	_top = top
 	_reserved.append(hud.traveler_rect().grow(5))
-	for path in ["Right/MapFrame", "Right/ControlsLegend/ControlsFrame", "Boss"]:
+	for path in ["Right/MapFrame", "Boss"]:
 		var panel: Control = hud.get_node(path)
 		if panel.is_visible_in_tree():
 			_reserved.append(panel.get_global_rect().grow(5))
 	var guide := hud.get_node_or_null("/root/TrialGuide")
 	if guide and guide.card.is_visible_in_tree():
 		_reserved.append(guide.card.get_global_rect().grow(6))
-	var notice: Label = hud.get_node("Notice/Text")
-	if notice.is_visible_in_tree() and not notice.text.is_empty():
+	var notice: Control = hud.feedback.scrim
+	if notice.is_visible_in_tree():
 		_reserved.append(notice.get_global_rect().grow(4))
 	var footer := hud.get_node_or_null("ApothecaryHUD/Footer") as Control
 	if footer and footer.is_visible_in_tree():

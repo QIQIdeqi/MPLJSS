@@ -27,7 +27,7 @@ static func _halo(c: CanvasItem, at: Vector2, tint: Color, radius: float, streng
 		c.draw_circle(at, radius * (1.0 - i * 0.16), Color(tint, 0.072 * strength))
 
 
-static func _badge(c: CanvasItem, at: Vector2, id: int, r: float) -> void:
+static func ear_badge(c: CanvasItem, at: Vector2, id: int, r: float) -> void:
 	# Shape as well as colour: a sun for gold, a diamond for blue.
 	var color := hue(id)
 	if id == 0:
@@ -42,29 +42,22 @@ static func _badge(c: CanvasItem, at: Vector2, id: int, r: float) -> void:
 		c.draw_polyline(points, Color("#a8edff"), 1.3, true)
 
 
-static func hud(panel: Control, face: Font, duel) -> void:
+static func hud_state(duel) -> Dictionary:
 	var tint := hue(duel.color_id)
 	var writing := tint.lightened(0.33)
 	var left := "黄穗" if duel.color_id == 0 else "蓝穗"
 	var right := ""
-	var right_ink := CREAM
 	var p := clampf(duel.elapsed / maxf(duel.duration, 0.001), 0.0, 1.0)
 	var remain := maxf(0.0, duel.duration - duel.elapsed)
-	if duel.invulnerable:
-		left += " · 无敌"
-	if duel.enraged:
-		right_ink = Color("#ff997c")
 	match duel.phase:
 		"enter":
 			right = "亲自收租"
 		"track", "lock":
-			right = "狂暴 · " if duel.enraged else ""
-			right += "瞄准" if duel.phase == "track" else "锁定"
+			right = "瞄准" if duel.phase == "track" else "锁定"
 		"swap":
 			right = "换至北侧" if duel.player_side > 0 else "换至南侧"
-			right_ink = Color("#ffe1a4")
 		"rush":
-			right = "狂暴 · 冲锋" if duel.enraged else "冲锋"
+			right = "冲锋"
 		"frenzy":
 			right = "狂暴  %.1fs" % (ceilf(remain * 10.0) * 0.1)
 			tint = HOT
@@ -75,23 +68,22 @@ static func hud(panel: Control, face: Font, duel) -> void:
 			tint = CREAM
 	if duel.center_miss and duel.phase in ["track", "lock", "rush"]:
 		if duel.enraged:
-			right = "狂暴·全场预警" if duel.phase == "track" else "狂暴·全场横扫"
+			right = "全场预警" if duel.phase == "track" else "全场横扫"
 		else:
 			var which := "南" if duel.player_side > 0 else "北"
 			right = which + ("侧预警" if duel.phase == "track" else "侧扫场")
-		right_ink = Color("#ff9474")
-	if duel.phase != "stun":
-		_badge(panel, Vector2(28, 23), duel.color_id, 5.6)
-	_text(panel, Vector2(81, 22), left, writing, 15, 105, face)
-	_text(panel, Vector2(310, 20), right, right_ink, 15, 120, face)
 	if duel.phase == "stun" or duel.phase == "frenzy":
 		p = 1.0 - p
 	if duel.phase == "lock" or duel.phase == "rush":
 		p = 1.0
 		tint = HOT
-	panel.draw_rect(Rect2(260, 31, 100, 4), INK)
-	if p > 0.0:
-		panel.draw_rect(Rect2(260, 31, 100 * p, 4), tint)
+	var flags := PackedStringArray()
+	if duel.invulnerable:
+		flags.append("无敌")
+	if duel.enraged and duel.phase != "frenzy":
+		flags.append("狂暴")
+	return {"action":right,"ear":left,"ink":writing,"ratio":p,"tint":tint,
+			"color_id":duel.color_id if duel.phase!="stun" else -1,"warning":"\n".join(flags)}
 
 
 ## Project the real bounds once in floor space, never a screen-space rectangle.
@@ -272,7 +264,7 @@ static func _ear(c: CanvasItem, at: Vector2, id: int, k: float, t: float) -> voi
 			hull.append(hull[0])
 			c.draw_polyline(hull,INK,2.1,true)
 			c.draw_line(ridge,tip-Vector2(2*side,-2),core,1.1,true)
-	_badge(c, Vector2(0,-25), id, 6.6)
+	ear_badge(c, Vector2(0,-25), id, 6.6)
 	c.draw_set_transform(Vector2.ZERO)
 
 
@@ -287,7 +279,7 @@ static func foreground(c: CanvasItem, d, boss_at: Vector2, clock: float, fx) -> 
 			_ear(c, point, sprout.color_id, scale, clock)
 		else:
 			var edge := point.clamp(screen.position + Vector2(16,65), screen.end - Vector2(16,98))
-			_badge(c, edge, sprout.color_id, 8)
+			ear_badge(c, edge, sprout.color_id, 8)
 			var dir := edge.direction_to(point)
 			c.draw_line(edge+dir*9,edge+dir*15,hue(sprout.color_id),3.0)
 	if d.line_active() and d.bounce_fx > 0:
@@ -312,7 +304,7 @@ static func foreground(c: CanvasItem, d, boss_at: Vector2, clock: float, fx) -> 
 			return
 		var edge := foot.clamp(screen.position + Vector2(52,71), screen.end - Vector2(52,105))
 		_text(c, edge, "庄园主", tint.lightened(0.3))
-		_badge(c, edge - Vector2(0,20), d.color_id, 7)
+		ear_badge(c, edge - Vector2(0,20), d.color_id, 7)
 		return
 	var center: Vector2 = fx._at(boss_at,Vector2(0,-51))
 	var above: Vector2 = fx._at(boss_at,Vector2(0,-117))
@@ -350,7 +342,7 @@ static func foreground(c: CanvasItem, d, boss_at: Vector2, clock: float, fx) -> 
 		var u := fposmod(clock*0.82 + i*0.236, 1.0)
 		var spot := foot + Vector2((48+0.64*i)*cos(i*2.117+clock*0.76),-u*109)*k
 		c.draw_circle(spot,maxf(1.1,2.45*k),Color(tint,sin(u*PI)))
-	_badge(c, above, d.color_id, clampf(k*9.0,7.0,13.0))
+	ear_badge(c, above, d.color_id, clampf(k*9.0,7.0,13.0))
 	if d.phase in ["track","lock"]:
 		var palm: Vector2 = fx._at(boss_at,Vector2(35,-54))
 		_halo(c,palm,tint,36*k,1.08)

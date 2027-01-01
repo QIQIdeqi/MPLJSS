@@ -8,6 +8,7 @@ const NAMES := {
 	"rune_1":"符文候选一", "rune_2":"符文候选二", "rune_3":"符文候选三", "journal":"滴试图鉴",
 }
 const EXTRA := {"journal":KEY_J, "herb_return":KEY_R, "herb_boss":KEY_B, "world_map":KEY_M, "view_angle":KEY_V, "rune_1":KEY_1, "rune_2":KEY_2, "rune_3":KEY_3}
+const STORY_KEY_GAP := "\u00a0"
 const DIRECTIONS := ["move_up","move_left","move_down","move_right"]
 const ABBREV := {KEY_SPACE:"空", KEY_UP:"↑", KEY_DOWN:"↓", KEY_LEFT:"←", KEY_RIGHT:"→", KEY_SHIFT:"⇧", KEY_CTRL:"⌃"}
 static var _capture_owner: WeakRef
@@ -200,6 +201,9 @@ func _input(event: InputEvent) -> void:
 	if previous != null and previous != action and previous != "talent_tree":
 		_status.text = "已交换「%s」与「%s」的按键。" % [NAMES[action], NAMES[previous]]
 
-static func story_hint(text: String) -> String:
+static func story_hint(text: String, reserve_cap := false) -> String:
+	var gap := STORY_KEY_GAP if reserve_cap else ""
 	# Resolve the two legacy authored command phrases in a single pass (F/Q may be swapped).
-	return text.replace("按 F 或 Q ", "按 {interact} 或 {alchemy} ").replace("按 F ", "按 {interact} ").replace("按 Q ", "按 {alchemy} ").format({"interact":label("interact"), "alchemy":label("alchemy")})
+	return text.replace("按 F 或 Q ", "按 {interact} 或 {alchemy} ").replace("按 F ", "按 {interact} ").replace("按 Q ", "按 {alchemy} ").format({
+		"interact":gap + label("interact") + gap, "alchemy":gap + label("alchemy") + gap
+	})

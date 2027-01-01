@@ -93,6 +93,7 @@ func _settlement() -> void:
 	await _frame("14-close")
 	var summary := stage.get_node("Interface/RunSettlement/Panel/Summary") as VBoxContainer
 	await _window_checks("14-close", [summary, summary.get_node("Metrics"), summary.get_node("Return")])
+	_check(not summary.get_node("Status").visible, "only errors reserve a settlement status row")
 	_check(root.get_visible_rect().encloses(summary.get_global_rect()), "full material ledger fits")
 	_metrics_match(summary.get_node("Metrics"), ["探索时间", "00:00", "击败敌人", "0", "拾取材料", str(stage.run_manager.ledger.total()), "本局金币", str(stage.coins)])
 	await _release(stage)

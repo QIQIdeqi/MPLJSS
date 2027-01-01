@@ -1,104 +1,14 @@
 [gd_scene format=3 uid="uid://txnpg118oaib"]
 
-[ext_resource type="Texture2D" uid="uid://uhijy17x2jf6" path="res://art/ui/combat/panel_grain.png" id="grain"]
 [ext_resource type="Script" uid="uid://y4fhiyqsnvr0" path="res://scripts/combat_hud.gd" id="hud"]
+[ext_resource type="Script" path="res://scripts/hd2d/input_line.gd" id="input_line"]
 [ext_resource type="Texture2D" uid="uid://bdleysfif78kj" path="res://art/ui/combat/icon_coin.png" id="icon_coin"]
 [ext_resource type="Texture2D" uid="uid://dxcyq0qyhrir7" path="res://art/ui/combat/icon_skill_bag.png" id="icon_skill_bag"]
 [ext_resource type="Texture2D" uid="uid://dvf2vv5s8hdps" path="res://art/ui/combat/icon_skull.png" id="icon_skull"]
 [ext_resource type="Script" uid="uid://bgngin1h06lar" path="res://ui/combat/apothecary_instrument.gd" id="instrument"]
-[ext_resource type="Texture2D" uid="uid://da6dufoswqvb6" path="res://art/ui/combat/panel_secondary_9.png" id="panel_secondary"]
 [ext_resource type="Script" uid="uid://bn6oxsssyke6h" path="res://ui/story_ui/player_health_hud.gd" id="player_health"]
 
-[sub_resource type="StyleBoxFlat" id="brass_key"]
-bg_color = Color(0.32, 0.26, 0.19, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 2
-border_color = Color(0.69, 0.55, 0.35, 1)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_right = 3
-corner_radius_bottom_left = 3
-shadow_color = Color(0.1, 0.07, 0.05, 0.85)
-shadow_size = 1
-shadow_offset = Vector2(0, 1)
-
 [sub_resource type="StyleBoxEmpty" id="xp_empty"]
-
-[sub_resource type="StyleBoxFlat" id="disabled"]
-content_margin_left = 13.0
-content_margin_top = 6.0
-content_margin_right = 13.0
-content_margin_bottom = 6.0
-bg_color = Color(0.07, 0.13, 0.13, 0.94)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.36, 0.35, 0.23, 1)
-corner_radius_top_left = 7
-corner_radius_top_right = 7
-corner_radius_bottom_right = 7
-corner_radius_bottom_left = 7
-
-[sub_resource type="StyleBoxFlat" id="focus"]
-bg_color = Color(0, 0, 0, 0)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.95, 0.77, 0.45, 1)
-corner_radius_top_left = 7
-corner_radius_top_right = 7
-corner_radius_bottom_right = 7
-corner_radius_bottom_left = 7
-
-[sub_resource type="StyleBoxFlat" id="hover"]
-bg_color = Color(0.15, 0.27, 0.24, 0.98)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.92, 0.72, 0.43, 1)
-corner_radius_top_left = 7
-corner_radius_top_right = 7
-corner_radius_bottom_right = 7
-corner_radius_bottom_left = 7
-
-[sub_resource type="StyleBoxFlat" id="normal"]
-bg_color = Color(0.1, 0.2, 0.18, 0.96)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.56, 0.39, 0.23, 1)
-corner_radius_top_left = 7
-corner_radius_top_right = 7
-corner_radius_bottom_right = 7
-corner_radius_bottom_left = 7
-
-[sub_resource type="StyleBoxFlat" id="pressed"]
-bg_color = Color(0.06, 0.11, 0.11, 0.98)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.72, 0.52, 0.29, 1)
-corner_radius_top_left = 7
-corner_radius_top_right = 7
-corner_radius_bottom_right = 7
-corner_radius_bottom_left = 7
-
-[sub_resource type="Theme" id="modal_buttons"]
-Button/colors/font_color = Color(1, 0.92, 0.79, 1)
-Button/colors/font_hover_color = Color(1, 0.97, 0.86, 1)
-Button/font_sizes/font_size = 16
-Button/styles/disabled = SubResource("disabled")
-Button/styles/focus = SubResource("focus")
-Button/styles/hover = SubResource("hover")
-Button/styles/normal = SubResource("normal")
-Button/styles/pressed = SubResource("pressed")
 
 [node name="CombatHUD" type="Control" unique_id=235877057]
 process_mode = 3
@@ -333,281 +243,7 @@ theme_override_colors/font_outline_color = Color(0.07, 0.1, 0.08, 0.68)
 theme_override_constants/shadow_offset_y = 2
 theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 14
-text = "M  查看地图"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="ControlsLegend" type="Control" parent="Right" unique_id=2140530009]
-anchors_preset = 0
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -235.0
-offset_right = -235.0
-mouse_filter = 2
-
-[node name="ControlsFrame" type="Control" parent="Right/ControlsLegend" unique_id=598656441]
-anchors_preset = 0
-offset_left = 67.0
-offset_top = 236.0
-offset_right = 221.0
-offset_bottom = 404.0
-mouse_filter = 2
-script = ExtResource("instrument")
-face = 3
-
-[node name="Action0" type="Label" parent="Right/ControlsLegend" unique_id=109416416]
-layout_mode = 0
-offset_left = 163.0
-offset_top = 246.0
-offset_right = 213.0
-offset_bottom = 268.0
-theme_override_colors/font_color = Color(1, 0.93, 0.81, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.9)
-theme_override_font_sizes/font_size = 12
-text = "移动"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Key1" type="Panel" parent="Right/ControlsLegend" unique_id=176157970]
-layout_mode = 0
-offset_left = 88.0
-offset_top = 276.0
-offset_right = 136.0
-offset_bottom = 298.0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("brass_key")
-
-[node name="KeyText1" type="Label" parent="Right/ControlsLegend" unique_id=863327733]
-layout_mode = 0
-offset_left = 88.0
-offset_top = 276.0
-offset_right = 136.0
-offset_bottom = 298.0
-theme_override_colors/font_color = Color(1, 0.93, 0.79, 1)
-theme_override_font_sizes/font_size = 12
-text = "Space"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Action1" type="Label" parent="Right/ControlsLegend" unique_id=1804593496]
-layout_mode = 0
-offset_left = 163.0
-offset_top = 276.0
-offset_right = 213.0
-offset_bottom = 298.0
-theme_override_colors/font_color = Color(1, 0.93, 0.81, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.9)
-theme_override_font_sizes/font_size = 12
-text = "闪避"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Key2" type="Panel" parent="Right/ControlsLegend" unique_id=1084918956]
-visible = false
-layout_mode = 0
-offset_left = 98.0
-offset_top = 306.0
-offset_right = 126.0
-offset_bottom = 328.0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("brass_key")
-
-[node name="KeyText2" type="Label" parent="Right/ControlsLegend" unique_id=519701533]
-layout_mode = 0
-offset_left = 98.0
-offset_top = 306.0
-offset_right = 126.0
-offset_bottom = 328.0
-theme_override_colors/font_color = Color(1, 0.93, 0.79, 1)
-theme_override_font_sizes/font_size = 12
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Action2" type="Label" parent="Right/ControlsLegend" unique_id=1443471621]
-layout_mode = 0
-offset_left = 163.0
-offset_top = 306.0
-offset_right = 213.0
-offset_bottom = 328.0
-theme_override_colors/font_color = Color(1, 0.93, 0.81, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.9)
-theme_override_font_sizes/font_size = 12
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Key3" type="Panel" parent="Right/ControlsLegend" unique_id=1548851711]
-layout_mode = 0
-offset_left = 98.0
-offset_top = 336.0
-offset_right = 126.0
-offset_bottom = 358.0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("brass_key")
-
-[node name="KeyText3" type="Label" parent="Right/ControlsLegend" unique_id=1748916978]
-layout_mode = 0
-offset_left = 98.0
-offset_top = 336.0
-offset_right = 126.0
-offset_bottom = 358.0
-theme_override_colors/font_color = Color(1, 0.93, 0.79, 1)
-theme_override_font_sizes/font_size = 12
-text = "B"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Action3" type="Label" parent="Right/ControlsLegend" unique_id=1461284017]
-layout_mode = 0
-offset_left = 163.0
-offset_top = 336.0
-offset_right = 213.0
-offset_bottom = 358.0
-theme_override_colors/font_color = Color(1, 0.93, 0.81, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.9)
-theme_override_font_sizes/font_size = 12
-text = "技能背包"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Key4" type="Panel" parent="Right/ControlsLegend" unique_id=569517932]
-layout_mode = 0
-offset_left = 98.0
-offset_top = 366.0
-offset_right = 126.0
-offset_bottom = 388.0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("brass_key")
-
-[node name="KeyText4" type="Label" parent="Right/ControlsLegend" unique_id=1850630098]
-layout_mode = 0
-offset_left = 98.0
-offset_top = 366.0
-offset_right = 126.0
-offset_bottom = 388.0
-theme_override_colors/font_color = Color(1, 0.93, 0.79, 1)
-theme_override_font_sizes/font_size = 12
-text = "Esc"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Action4" type="Label" parent="Right/ControlsLegend" unique_id=1310955399]
-layout_mode = 0
-offset_left = 163.0
-offset_top = 366.0
-offset_right = 213.0
-offset_bottom = 388.0
-theme_override_colors/font_color = Color(1, 0.93, 0.81, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.9)
-theme_override_font_sizes/font_size = 12
-text = "暂停"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="MoveKey0" type="Panel" parent="Right/ControlsLegend" unique_id=832562960]
-layout_mode = 0
-offset_left = 76.0
-offset_top = 246.0
-offset_right = 94.0
-offset_bottom = 268.0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("brass_key")
-
-[node name="MoveKeyText0" type="Label" parent="Right/ControlsLegend" unique_id=1530666868]
-layout_mode = 0
-offset_left = 76.0
-offset_top = 246.0
-offset_right = 94.0
-offset_bottom = 268.0
-theme_override_colors/font_color = Color(1, 0.93, 0.79, 1)
-theme_override_font_sizes/font_size = 11
-text = "W"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="MoveKey1" type="Panel" parent="Right/ControlsLegend" unique_id=717918492]
-layout_mode = 0
-offset_left = 96.0
-offset_top = 246.0
-offset_right = 114.0
-offset_bottom = 268.0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("brass_key")
-
-[node name="MoveKeyText1" type="Label" parent="Right/ControlsLegend" unique_id=2044523476]
-layout_mode = 0
-offset_left = 96.0
-offset_top = 246.0
-offset_right = 114.0
-offset_bottom = 268.0
-theme_override_colors/font_color = Color(1, 0.93, 0.79, 1)
-theme_override_font_sizes/font_size = 11
-text = "A"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="MoveKey2" type="Panel" parent="Right/ControlsLegend" unique_id=1085089615]
-layout_mode = 0
-offset_left = 116.0
-offset_top = 246.0
-offset_right = 134.0
-offset_bottom = 268.0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("brass_key")
-
-[node name="MoveKeyText2" type="Label" parent="Right/ControlsLegend" unique_id=1958995265]
-layout_mode = 0
-offset_left = 116.0
-offset_top = 246.0
-offset_right = 134.0
-offset_bottom = 268.0
-theme_override_colors/font_color = Color(1, 0.93, 0.79, 1)
-theme_override_font_sizes/font_size = 11
-text = "S"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="MoveKey3" type="Panel" parent="Right/ControlsLegend" unique_id=125588425]
-layout_mode = 0
-offset_left = 136.0
-offset_top = 246.0
-offset_right = 154.0
-offset_bottom = 268.0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("brass_key")
-
-[node name="MoveKeyText3" type="Label" parent="Right/ControlsLegend" unique_id=935362575]
-layout_mode = 0
-offset_left = 136.0
-offset_top = 246.0
-offset_right = 154.0
-offset_bottom = 268.0
-theme_override_colors/font_color = Color(1, 0.93, 0.79, 1)
-theme_override_font_sizes/font_size = 11
-text = "D"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Notice" type="Control" parent="." unique_id=1749503402]
-anchors_preset = 0
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -334.0
-offset_top = -151.0
-offset_right = 334.0
-offset_bottom = -121.0
-mouse_filter = 2
-
-[node name="Text" type="Label" parent="Notice" unique_id=815458063]
-layout_mode = 0
-offset_right = 668.0
-offset_bottom = 30.0
-theme_override_colors/font_color = Color(1, 0.93, 0.81, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.9)
-theme_override_colors/font_outline_color = Color(0.1, 0.07, 0.04, 0.95)
-theme_override_constants/outline_size = 3
-theme_override_font_sizes/font_size = 14
+script = ExtResource("input_line")
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -699,7 +335,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 color = Color(0.035, 0.022, 0.015, 0.73)
 
-[node name="Frame" type="NinePatchRect" parent="Overlay" unique_id=2141564062]
+[node name="Frame" type="Control" parent="Overlay" unique_id=2141564062]
 layout_mode = 0
 anchor_left = 0.5
 anchor_top = 0.5
@@ -709,14 +345,6 @@ offset_left = -180.0
 offset_top = -111.0
 offset_right = 180.0
 offset_bottom = 111.0
-texture = ExtResource("panel_secondary")
-draw_center = false
-patch_margin_left = 11
-patch_margin_top = 11
-patch_margin_right = 11
-patch_margin_bottom = 11
-axis_stretch_horizontal = 1
-axis_stretch_vertical = 1
 
 [node name="Content" type="VBoxContainer" parent="Overlay/Frame" unique_id=803484021]
 layout_mode = 0
@@ -726,7 +354,6 @@ offset_left = 28.0
 offset_top = 19.0
 offset_right = -28.0
 offset_bottom = -22.0
-theme = SubResource("modal_buttons")
 theme_override_constants/separation = 14
 
 [node name="Title" type="Label" parent="Overlay/Frame/Content" unique_id=1107727191]
@@ -745,18 +372,3 @@ horizontal_scroll_mode = 0
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
-
-[node name="Grain" type="TextureRect" parent="Overlay/Frame" unique_id=1116601811]
-modulate = Color(0.35, 0.73, 0.78, 1)
-show_behind_parent = true
-layout_mode = 0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 7.0
-offset_top = 7.0
-offset_right = -7.0
-offset_bottom = -7.0
-mouse_filter = 2
-texture = ExtResource("grain")
-expand_mode = 1
-stretch_mode = 1

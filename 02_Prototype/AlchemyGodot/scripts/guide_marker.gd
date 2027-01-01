@@ -22,7 +22,10 @@ static func point(previous:Control,target:Control) -> Control:
 
 # Optional hints use the same control on both pages. Toggling never moves focus.
 static func make_toggle(parent:Control,at:Vector2,refresh:Callable) -> Button:
-	var button:=UI.action(parent,Rect2(at,Vector2(162,44)),"提示箭头  H")
+	var button:=UI.action(parent,Rect2(at,Vector2(162,44)),"提示箭头")
+	button.draw.connect(func():
+		var width := F.INPUT.width(button.get_theme_default_font(),"H",13)
+		F.INPUT.draw(button,Vector2(button.size.x-width-9,button.size.y*0.5),"H",13))
 	button.name="GuideToggle"
 	button.focus_mode=FOCUS_NONE
 	button.toggle_mode=true
@@ -32,7 +35,7 @@ static func make_toggle(parent:Control,at:Vector2,refresh:Callable) -> Button:
 
 static func display(button:Button,previous:Control,target:Control) -> Control:
 	button.visible=is_instance_valid(target)
-	button.text="收起箭头  H" if button.button_pressed else "显示箭头  H"
+	button.text="收起箭头" if button.button_pressed else "显示箭头"
 	return point(previous,target if button.button_pressed else null)
 
 static func toggle_key(button:Button,event:InputEvent) -> bool:

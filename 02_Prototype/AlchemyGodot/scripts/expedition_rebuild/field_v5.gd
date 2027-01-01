@@ -1518,20 +1518,14 @@ func finish(victory: bool) -> void:
 	clear_webs()
 	var summary := $Interface/RunSettlement/Panel/Summary
 	summary.get_node("Title").text="此次探索结束"
-	summary.get_node("Materials").text="击倒 %d · 素材 %d · 首领战 %.0f 秒" % [kills,run_manager.ledger.total(),boss_fight_seconds]
-	if quality_battle:
-		var lines := quality_battle.report_lines()
-		if not lines.is_empty():
-			summary.get_node("Materials").text += "\n" + lines[0]
-			summary.get_node("Materials").tooltip_text = "\n".join(lines)
+	var back := "{key:interact} 返回格雷弗德村庄"
 	if from_village_selection:
 		var saved := settle_run()
-		summary.get_node("Status").text = "收益已结算" if saved else "保存未完成，可按 %s 重试" % BINDINGS.label("interact")
-		summary.get_node("Return").text = BINDINGS.label("interact") + " 返回格雷弗德村庄"
+		_set_run_settlement_status("" if saved else "保存未完成，返回时重试")
 	else:
-		summary.get_node("Status").text="独立验证结果，不写入正式存档"
-		summary.get_node("Return").text=BINDINGS.label("interact") + " 退出试玩   ·   F6 原种子重开   ·   F7 换种子"
-	ENTRY_RESULTS.close_run(summary, &"greyford_wilds", 0, self)
+		_set_run_settlement_status("独立验证结果，不写入正式存档")
+		back = "{key:interact} 退出试玩    {cap:F6} 原种子重开    {cap:F7} 换种子"
+	ENTRY_RESULTS.close_run(summary, &"greyford_wilds", self, "", back)
 	$Interface/RunSettlement.show()
 
 func leave_run(to_menu := false) -> void:

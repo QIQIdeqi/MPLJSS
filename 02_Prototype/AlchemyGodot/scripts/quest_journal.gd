@@ -7,6 +7,7 @@ const STYLE := preload("res://scripts/hd2d/town_style.gd")
 const UI := preload("res://scripts/hd2d/regions/entry_folio.gd")
 const ART := preload("res://scripts/hd2d/alchemy_art.gd")
 const F := UI.F
+const INPUT_LINE := preload("res://scripts/hd2d/input_line.gd")
 const REGIONS := ["格雷弗德外围","巡逻小路","旧商路 · 蛛巢","旧商路 · 药箱","旧商路 · 车辙","旧商路 · 断桥","贵族庄园"]
 
 class Album extends ColorRect:
@@ -152,7 +153,7 @@ func _album():
 				has_focus=true
 	var task:Dictionary=_field_task() if field.combat else field._town_task_definition()
 	if not task.is_empty():
-		var title:="任务详情  ›  %s    %s"%[task.get("title",""),task.get("description","")]
+		var title:="任务详情  ›  "+str(task.get("title",""))
 		var objective:=UI.button(book,Rect2(216,12,1024,46),title,17)
 		objective.name="CurrentQuest"
 		objective.clip_text=true
@@ -206,10 +207,15 @@ func _back_button():
 	button.grab_focus()
 
 func line(copy:String,y:int,px:int,h:int,tint:Color):
-	var label:=UI.label(page.book,Rect2(414,y,776,h),copy,px,tint)
-	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	label.max_lines_visible=2
-	label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	var label := INPUT_LINE.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size",px)
+	label.add_theme_color_override("font_color",tint)
+	label.add_theme_constant_override("line_spacing",4)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	UI.put(page.book,label,Rect2(414,y,776,h))
+	label.set_copy(copy)
 
 func _record() -> String:
 	var entries:=PackedStringArray()
@@ -231,7 +237,7 @@ func _record() -> String:
 
 func _next(id:String) -> String:
 	match id:
-		"V01","V02","V03","V04","V05","herb_delivery","spring_report","road_report": return "跟随菱形标记，到目标身旁按 %s 交互。"%Keys.label("interact")
+		"V01","V02","V03","V04","V05","herb_delivery","spring_report","road_report": return "跟随菱形标记，到目标身旁按 {key:interact} 交互。"
 		"salt": return "选「技能炼金」，变剂槽留空。炼成火球后可选「加入下次出战」，再去高台雾门。"
 		"salt_supply": return "需要火粉和露水。在工房选已有的材料，点缺少的搭配材料追踪来源。"
 		"town_c01_gate":
@@ -239,24 +245,24 @@ func _next(id:String) -> String:
 				return "进外围约 8 秒后首领门会出现。不必重查白根，可先调和。"
 			if field.save.get_value("trial","foraged",false):
 				return "在外围找冒黑雾的取样架，调查白根。首领门出现后可先整备再挑战。"
-			return Pairs.missing_herbs(field.save)+"。野外调和可跳过，采齐后按 %s 返村。"%Keys.label("herb_return")
+			return Pairs.missing_herbs(field.save)+"。野外调和可跳过，采齐后按 {key:herb_return} 返村。"
 		"town_c02_gate": return "雾门选巡逻小路，追查哨点。可试火球配迷雾瓶。"
-		"road_lead": return "取样后可按 %s 撤离。也可以直接挑战首领，不必来回跑。"%Keys.label("herb_return")
+		"road_lead": return "取样后可按 {key:herb_return} 撤离。也可以直接挑战首领，不必来回跑。"
 		"road_retry": return "带新石样进门，生命至少恢复到 65%，护膜减免 35% 首领伤害。"
 		"spring": return "进格雷弗德外围后看雾泉方位，处理泉水后回广场找村民。"
-	return "到高台雾门按 %s 选关。可以另选目的地。"%Keys.label("interact")
+	return "到高台雾门按 {key:interact} 选关。可以另选目的地。"
 
 func _in_granary() -> bool:
 	return field.combat and is_instance_valid(field.boss) and field.boss.manor != null
 
 func _field_task() -> Dictionary:
 	if _in_granary():
-		return {"title":"击败庄园主","description":"先清身边的稻草人。按 %s 闪出扇面，趁喘息靠近庄园主，增伤 50%%。"%Keys.label("dodge"),"next":"五槽共鸣染绿三份租粮，收租时反噬首领。" if field.quality_battle and field.quality_battle.active.size()==5 else ("双药反应染绿两份租粮，收租时反噬首领。" if field.quality_battle and Pairs.can_react(field.quality_battle.active) else "金穗会被收成护盾。先打稻草人，胜利后进回村门。")}
+		return {"title":"击败庄园主","description":"先清身边的稻草人。按 {key:dodge} 闪出扇面，趁喘息靠近庄园主，增伤 50%。","next":"五槽共鸣染绿三份租粮，收租时反噬首领。" if field.quality_battle and field.quality_battle.active.size()==5 else ("双药反应染绿两份租粮，收租时反噬首领。" if field.quality_battle and Pairs.can_react(field.quality_battle.active) else "金穗会被收成护盾。先打稻草人，胜利后进回村门。")}
 	var g=field.quality_gathering
 	if g and g.patrol:
 		if field.town_done(&"c02_cleared"):
-			return {"title":"重走巡逻小路","description":" · ".join(g.route.text.split("\n").slice(0,2)),"next":"给哨兵换药，查验路标，再去林间扫清伏兵。"}
-		return {"title":"队长和小队在哪儿？","description":" · ".join(g.route.text.split("\n").slice(0,2)),"next":"先找哨兵，查验三处路标。赶到呼救处击退魔物，救出队长。"}
+			return {"title":"重走巡逻小路","description":"\n".join(g.route.marked_text.split("\n").slice(0,2)),"next":"给哨兵换药，查验路标，再去林间扫清伏兵。"}
+		return {"title":"队长和小队在哪儿？","description":"\n".join(g.route.marked_text.split("\n").slice(0,2)),"next":"先找哨兵，查验三处路标。赶到呼救处击退魔物，救出队长。"}
 	if field.level_id==&"trade_road_02_boss" and field.quality_battle and field.quality_battle.film_charges>0:
 		var extra:="再战护膜另减伤 35%。" if field.road_shielded() else ""
 		return {"title":"%s · 剩 %d 次"%[field.quality_battle.film_label(),field.quality_battle.film_charges],"description":field.quality_battle.film_trigger()+"。"+field.quality_battle.film_effect()+"。","next":extra+"横向躲扇面，提前走出落网圈。"}
@@ -265,16 +271,16 @@ func _field_task() -> Dictionary:
 	if field.level_id==&"manor_03_boss":
 		return {"title":"击败赤斑菇","description":"每隔一轮，一颗孢子会盯上你的落脚处。看见脚下的圈就走开。","next":"从孢子圈之间的缺口绕回去，预警固定后不会追你。"}
 	if field.stage_is_boss:
-		return {"title":"击败首领","description":"留意蓄力和地面预警，按 %s 闪避。"%Keys.label("dodge"),"next":"胜利后走进回村门结算。"}
+		return {"title":"击败首领","description":"留意蓄力和地面预警，按 {key:dodge} 闪避。","next":"胜利后走进回村门结算。"}
 	if field.portal_ready:
 		if g and g.errand and Pairs.ward_at_gate(field):
-			return {"title":"首领门已现身","description":"靠近蓝门按 %s，点「取雾露」可选凝甲露。"%Keys.label("interact"),"next":"触发双药反应后，下一击最多抵挡 14。也可继续探索。"}
-		return {"title":"首领门已现身","description":"跟随门的标记，靠近后按 %s 查看挑战选项。"%Keys.label("interact"),"next":"也可以先留在这里提升等级，准备好再进门。"}
+			return {"title":"首领门已现身","description":"靠近蓝门按 {key:interact}，点「取雾露」可选凝甲露。","next":"触发双药反应后，下一击最多抵挡 14。也可继续探索。"}
+		return {"title":"首领门已现身","description":"跟随门的标记，靠近后按 {key:interact} 查看挑战选项。","next":"也可以先留在这里提升等级，准备好再进门。"}
 	var progress:int=field.boss_gate_progress.completed.size() if field.boss_gate_progress else 0
-	var route:="按 %s 查看地图，寻找不同区域的事件。"%Keys.label("world_map")
+	var route:="按 {key:world_map} 查看地图，寻找不同区域的事件。"
 	var follow:="已调查 %d 区，每区只计一次。第 2 区起有机会开门，第 5 区必开。"%progress
 	if g and g.route.visible and not g.route.text.is_empty():
-		route=" · ".join(g.route.text.split("\n").slice(0,2))
+		route="\n".join(g.route.marked_text.split("\n").slice(0,2))
 	if g and g.guided_departure() and not g.first_trip:
 		return {"title":"回村交药" if g.errand else "野外探索","description":route,"next":g.hunt_tip()}
 	if g and g.errand:
@@ -283,8 +289,8 @@ func _field_task() -> Dictionary:
 		follow="查验雾泉后回广场告知村民。" if not field.save.get_value("trial","reported",false) else "可自由取材，或在两个不同区域各完成一个事件再战首领。"
 	if g and g.road:
 		if g._road_sampled():
-			route=g.route.text.get_slice("\n",0) if g.route.visible else route
-			follow="按 %s 查看地图。每区只计一次，带石样进门至少 65%% 生命。%s 撤离。"%[Keys.label("world_map"),Keys.label("herb_return")]
+			route=g.route.marked_text.get_slice("\n",0) if g.route.visible else route
+			follow="按 {key:world_map} 查看地图。每区只计一次，带石样进门至少 65% 生命。按 {key:herb_return} 撤离。"
 		else:
 			follow="取样后在 %d 个区域各完成一次事件。不取样则需 2–5 区。"%field.road_goal()
 	if field.level_id in [&"greyford_wilds",&"greyford_wilds_lab"]: follow="从任意首领门进入废弃粮仓，击败庄园主即可结算。"
@@ -301,10 +307,10 @@ func _formula() -> Array:
 				if not plan.is_empty():
 					return ["已预选 %d 瓶 · 封签护身"%plan.size(),"雾门可换药，确认出战才消耗。带药进入外围可挡 18 点伤害。"]
 				if field.first_mist_available():
-					return ["药包的回礼 · 封签","按 %s 选技能炼金，露水配雾苔炼迷雾瓶。带进外围可挡 18 点伤害。\n野外再调魂针，两招先后命中同一目标就能回血。"%Keys.label("alchemy")]
+					return ["药包的回礼 · 封签","按 {key:alchemy} 选技能炼金，露水配雾苔炼迷雾瓶。带进外围可挡 18 点伤害。\n野外再调魂针，两招先后命中同一目标就能回血。"]
 				if not stock.is_empty():
 					return ["药包的回礼 · 封签","在高台雾门选一瓶成药，进入外围可挡 18 点伤害。"]
-				return ["空手也能出发","进外围按 %s 免费调和，临时药剂回村消散。"%Keys.label("alchemy")]
+				return ["空手也能出发","进外围按 {key:alchemy} 免费调和，临时药剂回村消散。"]
 			return ["药屋与野外","工房的成药能带出村。野外调和只在本次探险有效。"]
 		return ["工房存药  ·  %d 种可带出村"%stock.size(),"工房制药，雾门装配。迷雾瓶和火墙能触发蒸爆。\n带三至四种留第一槽，五种留前两槽。完成事件或进首领战后结算返还。"]
 	var gathering=field.quality_gathering

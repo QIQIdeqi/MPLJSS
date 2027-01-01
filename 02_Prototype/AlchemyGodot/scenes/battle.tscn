@@ -6,6 +6,8 @@
 [ext_resource type="Resource" uid="uid://7va86pvc3kim" path="res://levels/first_level_enemies.tres" id="4"]
 [ext_resource type="Script" uid="uid://wixi17kujwcl" path="res://scripts/boss_gate_hud.gd" id="5"]
 
+[ext_resource type="Script" uid="uid://c572rp3xsp86q" path="res://scripts/hd2d/input_line.gd" id="6"]
+
 [node name="Battle" type="Node2D" unique_id=563341560]
 script = ExtResource("1")
 combat = true
@@ -60,9 +62,9 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 26
 horizontal_alignment = 1
 
-[node name="Materials" type="Label" parent="Interface/RunSettlement/Panel/Summary" unique_id=1009913645]
+[node name="ReportScroll" type="ScrollContainer" parent="Interface/RunSettlement/Panel/Summary" unique_id=1009913645]
 layout_mode = 2
-horizontal_alignment = 1
+horizontal_scroll_mode = 0
 
 [node name="Status" type="Label" parent="Interface/RunSettlement/Panel/Summary" unique_id=1512133108]
 layout_mode = 2
@@ -70,7 +72,7 @@ horizontal_alignment = 1
 
 [node name="Return" type="Label" parent="Interface/RunSettlement/Panel/Summary" unique_id=772217392]
 layout_mode = 2
-text = "F 返回村庄"
+script = ExtResource("6")
 horizontal_alignment = 1
 
 [node name="Music" type="AudioStreamPlayer" parent="." unique_id=582709298]

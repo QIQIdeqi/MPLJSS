@@ -94,7 +94,7 @@ func partial_loadouts() -> void:
 		subset.advance(21.0,true)
 		meter.refresh(hud,subset,STEP)
 		check(subset.active.size()==count and subset.beat==0 and rack._recipe.is_empty(), "partial lineup has no charge or resonance %d" % count)
-		check(rack.get_node("OrbHit").visible and not hud.get_node("Right/ControlsLegend").visible,"empty flask and compact footer")
+		check(rack.get_node("OrbHit").visible and not hud.has_node("Right/ControlsLegend"),"empty flask and compact footer")
 		check(rack.get_node("BoltHit").visible==(count==0), "empty loadout gives the basic attack its own edit target")
 		check(subset.runes.slots.has("magic_bolt")==(count==0), "bolt slots match the visible edit target")
 		for i in 5:

@@ -32,7 +32,7 @@ func gate_fixture():
 		for n in 10: await process_frame
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("user://gate.png")
-	expect(stage.gate_mix_button.has_focus() and "野外调和" in stage.portal_dialog.dialog_text,"safer focus and explanation")
+	expect(stage.gate_mix_button.has_focus() and stage.portal_dialog.dialog_text.is_empty() and "野外调和" in stage.portal_dialog.get_node("ManorChallenge").preparation[0][1],"safer focus and explanation")
 	stage.gate_mix_button.pressed.emit()
 	await process_frame
 	var page=stage.get_node_or_null("Interface/NovicePage")
