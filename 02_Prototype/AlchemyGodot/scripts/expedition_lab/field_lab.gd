@@ -140,8 +140,9 @@ func _advance_ordinary_spawns(delta: float) -> void:
 ## permanently open and the interaction still belongs to the paired gate.
 ## Register only the plinths. The same measured boxes are used for casts,
 ## A* and movement, with no blockers spawned by the rendering viewport.
-func _bind_stone_posts(first_survey: bool) -> void:
+func _bind_stone_posts(first_survey: bool) -> Dictionary:
 	_stone_posts.clear()
+	var displaced := {}
 	var pixels := THRESHOLD.PIXELS
 	var margin := 16.0
 	for gate: Dictionary in layout.gates:
@@ -160,7 +161,12 @@ func _bind_stone_posts(first_survey: bool) -> void:
 						continue
 					var point := nav.get_point_position(cell)
 					if point.distance_squared_to(point.clamp(rect.position, rect.end)) <= margin * margin:
+						# Only record centres that this post actually removed. Never
+						# redirect a point previously blocked by the terrain itself.
+						if not first_survey and not nav.is_point_solid(cell):
+							displaced[cell] = Vector2i(((Vector2(gate.position) - nav.offset) / nav.cell_size).round())
 						nav.set_point_solid(cell, true)
+	return displaced
 
 
 func _stone_path_clear(a: Vector2, b: Vector2, radius: float) -> bool:

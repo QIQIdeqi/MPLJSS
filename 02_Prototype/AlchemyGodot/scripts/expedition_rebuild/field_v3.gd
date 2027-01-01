@@ -86,7 +86,8 @@ func generate_field(_boss_stage: bool, seed_: int) -> bool:
 	player.clamp_to_battle_bounds = true
 	for rect in v3_space.solid_rectangles():
 		add_block(rect.get_center(),rect.size)
-	_bind_stone_posts(false)
+	var displaced := _bind_stone_posts(false)
+	nav.set_meta(&"arch_approach", _arch_approach.bind(displaced))
 	return true
 
 func _valid_v3(world: Dictionary) -> bool:
@@ -140,12 +141,89 @@ func _terrain_enemy_goal(entry: Dictionary, target: Vector2) -> Vector2:
 	if not path_cache.has(key):
 		path_cache[key] = _gen.find_path(nav,from,target)
 	var path: PackedVector2Array = path_cache[key]
-	if path.size() <= 1:
-		return from
+	if path.is_empty():
+		return from # The two sections really are disconnected.
 	for n in range(mini(path.size()-1,8),0,-1):
 		if v3_space.segment_clear(from,path[n],11.0) and _stone_path_clear(from, path[n], 11.0):
 			return path[n]
-	return path[0]
+	# Opposite sides of a jamb may share one approach cell. Complete the
+	# last turn without treating that shared cell as arrival at the target.
+	if path.size() == 1:
+		if _stone_path_clear(from, target, 10.0):
+			return from
+		var last_turn := _arch_turn(from, target)
+		if last_turn.is_finite():
+			return last_turn
+	# A displaced starting point needs the same check in the other direction.
+	if _stone_path_clear(from, path[0], 10.0):
+		return path[0]
+	var first_turn := _arch_turn(from, path[0])
+	return first_turn if first_turn.is_finite() else from
+
+
+func _arch_approach(at: Vector2, pivot: Vector2i, displaced: Dictionary) -> Vector2i:
+	var missing := Vector2i(-1, -1)
+	var aperture := missing
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			var cell := pivot + Vector2i(x, y)
+			if displaced.has(cell):
+				aperture = displaced[cell]
+				break
+		if aperture != missing:
+			break
+	if aperture == missing:
+		return missing
+	# Prefer the centre of this arch. At the mill inlet the inner turn
+	# pinches shut against the bank, so approach that post from outside.
+	if _can_join_arch(at, aperture):
+		return aperture
+	var best := missing
+	var distance := INF
+	# At 24 px, a pier plus the 16 px buffer displaces at most three
+	# columns from the opening. The original search adds one more cell.
+	for y in range(-4, 5):
+		for x in range(-4, 5):
+			var cell := pivot + Vector2i(x, y)
+			if not nav.is_in_boundsv(cell) or nav.is_point_solid(cell):
+				continue
+			var cost := at.distance_squared_to(nav.get_point_position(cell))
+			if cost < distance and _can_join_arch(at, cell):
+				distance = cost
+				best = cell
+	return best
+
+
+func _can_join_arch(at: Vector2, cell: Vector2i) -> bool:
+	if not nav.is_in_boundsv(cell) or nav.is_point_solid(cell):
+		return false
+	var point := nav.get_point_position(cell)
+	if _stone_path_clear(at, point, 10.0) and v3_space.segment_clear(at, point, 10.0):
+		return true
+	return _arch_turn(at, point).is_finite()
+
+
+func _arch_turn(from: Vector2, to: Vector2) -> Vector2:
+	# This is only a connector to an existing A* route, never a substitute
+	# for a path between sections. Test both legs against terrain AND stone.
+	var best := Vector2.INF
+	var distance := INF
+	var span := Rect2(from.min(to), (to - from).abs()).grow(10.0)
+	for post in _stone_posts:
+		if not span.intersects(post, true):
+			continue
+		var middle := post.get_center()
+		if THRESHOLD.clears_part(from - middle, to - middle, post.size * .5, 10.0):
+			continue
+		var rim := post.grow(12.0) # 10 px sweep plus room for the next physics step.
+		for corner: Vector2 in [rim.position, rim.end, Vector2(rim.end.x, rim.position.y), Vector2(rim.position.x, rim.end.y)]:
+			var cost := from.distance_to(corner) + corner.distance_to(to)
+			if cost >= distance or not _stone_path_clear(from, corner, 10.0) or not _stone_path_clear(corner, to, 10.0):
+				continue
+			if v3_space.segment_clear(from, corner, 10.0) and v3_space.segment_clear(corner, to, 10.0):
+				distance = cost
+				best = corner
+	return best
 
 func build_authored_scenery(host: Node3D, unit: float) -> void:
 	if is_instance_valid(_scenery):
