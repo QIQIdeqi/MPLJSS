@@ -29,55 +29,70 @@ const FOCI := [
 	[[0,-1,17,0]], [[-21,2,16,9],[20,-3,16,-9]], [[14,-15,19,13]],
 ]
 
+# The live rack retains the two fixed layers. One-shot and enlarged
+# draws use the same commands in the same order.
+enum Part { ALL, GLOW, SHELL, MOTES, GLASS_FRONT, DIAL }
+
 static func paint(view: Control, center: Vector2, zoom: float, recipe: Dictionary,
-		charge: float, window: bool, flash: float, clock: float, large: bool, selected: bool) -> void:
+		charge: float, window: bool, flash: float, clock: float, large: bool, selected: bool,
+		part := Part.ALL) -> void:
 	var row := ROWS.find(recipe.get("family", ""))
 	var column := REACTIONS.SHAPES.find(recipe.get("shape", ""))
 	var full := row >= 0 and column >= 0
 	var scale := Vector2.ONE * zoom
-	view.draw_set_transform(center, 0.0, scale)
-	LIGHT.halo(view, Vector2.UP, 50.0 if large else 38.0, Color("#151317ae"))
-	if full:
-		if selected or window or flash > 0.0 or (column == 0 and charge > WINDUP_START):
-			LIGHT.halo(view, Vector2.ZERO, 50.0 if large else 46.0, Color(RIM[row], 0.47 + 0.08 * sin(clock * 4.0)))
-		if flash > 0.0:
-			_release(view, 1.0 - clampf(flash / RELEASE_TIME, 0.0, 1.0))
-	# An empty vessel has no magnified copy. Trace the single interactive
-	# silhouette using the same stand and neck geometry as the glass.
 	var outline := selected and (large or not full)
-	if outline:
-		view.draw_arc(Vector2.ZERO,28.2,0,TAU,80,LIGHT.GLOW,4.6,true)
-		view.draw_arc(Vector2.ZERO,28.2,0,TAU,80,LIGHT.FOCUS,2.0,true)
-	_stand(view,outline)
-	view.draw_set_transform(center, -0.53, Vector2(0.82, 1.0) * zoom)
-	_neck(view,false,outline)
 	view.draw_set_transform(center, 0.0, scale)
-	if full:
+	if part == Part.ALL or part == Part.GLOW:
+		LIGHT.halo(view, Vector2.UP, 50.0 if large else 38.0, Color("#151317ae"))
+		if full:
+			if selected or window or flash > 0.0 or (column == 0 and charge > WINDUP_START):
+				LIGHT.halo(view, Vector2.ZERO, 50.0 if large else 46.0, Color(RIM[row], 0.47 + 0.08 * sin(clock * 4.0)))
+			if flash > 0.0:
+				_release(view, 1.0 - clampf(flash / RELEASE_TIME, 0.0, 1.0))
+	if part == Part.ALL or part == Part.SHELL:
+		if outline:
+			view.draw_arc(Vector2.ZERO,28.2,0,TAU,80,LIGHT.GLOW,4.6,true)
+			view.draw_arc(Vector2.ZERO,28.2,0,TAU,80,LIGHT.FOCUS,2.0,true)
+		_stand(view,outline)
+		view.draw_set_transform(center, -0.53, Vector2(0.82, 1.0) * zoom)
+		_neck(view,false,outline)
+		view.draw_set_transform(center, 0.0, scale)
+		if full:
+			view.draw_circle(Vector2.ZERO, 27.1, GLASS[row], true, -1.0, true)
+			view.draw_circle(Vector2.ZERO, 25.8, RIM[row], true, -1.0, true)
+			view.draw_circle(Vector2.ZERO, 24.5, BOTTLE[row], true, -1.0, true)
+			var region := Rect2(Vector2(column, row) * CELL, Vector2.ONE * CELL)
+			view.draw_texture_rect_region(MARKS, Rect2(-23.6, -23.6, 47.2, 47.2), region)
+		else:
+			# A dry, see-through vessel. No latent symbol, arc or travelling glints.
+			view.draw_circle(Vector2.ZERO, 27.1, Color("#17262b76"), true, -1.0, true)
+			view.draw_arc(Vector2.ZERO, 25.3, 0.0, TAU, 80, Color("#b0d7d056"), 3.6, true)
+			view.draw_arc(Vector2.ZERO, 21.9, 0.7, 2.55, 30, Color("#b5ece239"), 1.4, true)
+	if full and (part == Part.ALL or part == Part.MOTES):
 		_emblem(view, row, column, charge, window, flash, clock)
-	else:
-		# A dry, see-through vessel. No latent symbol, arc or travelling glints.
-		view.draw_circle(Vector2.ZERO, 27.1, Color("#17262b76"), true, -1.0, true)
-		view.draw_arc(Vector2.ZERO, 25.3, 0.0, TAU, 80, Color("#b0d7d056"), 3.6, true)
-		view.draw_arc(Vector2.ZERO, 21.9, 0.7, 2.55, 30, Color("#b5ece239"), 1.4, true)
-	_glass(view)
-	view.draw_set_transform(center, 0.63, scale)
-	_neck(view,true,outline)
-	view.draw_set_transform(center, 0.0, scale)
-	if large:
-		var jewel: Color = RIM[row] if full else Color("#b6c3b9")
-		_collar(view, Color("#fffcd1") if full and (window or flash > 0.0) else jewel)
-	elif full:
-		_clock_arc(view, clampf(charge, 0.0, 1.0), Color("#fff1a4") if window else RIM[row])
-	if full and (large or selected):
-		LIGHT.star(view, Vector2(-21.5,-11.8), 1.8 + 0.9 * sin(clock * 4.3), Color("#fffceb"))
-	if full and recipe.get("strong",false) and (window or flash > 0.0 or charge >= 1.0-WARNING_SECONDS/BATTLE.PERIOD):
-		var quiet := GRAPHICS.workshop_low_flash(view.get_node_or_null("/root/GameSettings"))
-		for sign_x in [-1,1]:
-			var p := Vector2(sign_x*6.5,-35.0)
-			var glint := 5.5 if quiet else 6.0+0.9*sin(clock*5.0)
-			LIGHT.halo(view,p,10.0,Color("#ffb84466"))
-			LIGHT.star(view,p,glint+1.7,EDGE)
-			LIGHT.star(view,p,glint,Color("#fff5b5"))
+	if part == Part.ALL or part == Part.GLASS_FRONT:
+		_glass(view)
+		view.draw_set_transform(center, 0.63, scale)
+		_neck(view,true,outline)
+		view.draw_set_transform(center, 0.0, scale)
+		if full and not large:
+			_clock_track(view)
+	if part == Part.ALL or part == Part.DIAL:
+		if large:
+			var jewel: Color = RIM[row] if full else Color("#b6c3b9")
+			_collar(view, Color("#fffcd1") if full and (window or flash > 0.0) else jewel)
+		elif full:
+			_clock_arc(view, clampf(charge, 0.0, 1.0), Color("#fff1a4") if window else RIM[row])
+		if full and (large or selected):
+			LIGHT.star(view, Vector2(-21.5,-11.8), 1.8 + 0.9 * sin(clock * 4.3), Color("#fffceb"))
+		if full and recipe.get("strong",false) and (window or flash > 0.0 or charge >= 1.0-WARNING_SECONDS/BATTLE.PERIOD):
+			var quiet := GRAPHICS.workshop_low_flash(view.get_node_or_null("/root/GameSettings"))
+			for sign_x in [-1,1]:
+				var p := Vector2(sign_x*6.5,-35.0)
+				var glint := 5.5 if quiet else 6.0+0.9*sin(clock*5.0)
+				LIGHT.halo(view,p,10.0,Color("#ffb84466"))
+				LIGHT.star(view,p,glint+1.7,EDGE)
+				LIGHT.star(view,p,glint,Color("#fff5b5"))
 	view.draw_set_transform(Vector2.ZERO)
 
 static func _emblem(view: Control, row: int, column: int, charge: float,
@@ -88,11 +103,6 @@ static func _emblem(view: Control, row: int, column: int, charge: float,
 	elif flash > 0.0:
 		strength = sin(PI * flash / RELEASE_TIME)
 	var light: Color = GLASS[row]
-	view.draw_circle(Vector2.ZERO, 27.1, light, true, -1.0, true)
-	view.draw_circle(Vector2.ZERO, 25.8, RIM[row], true, -1.0, true)
-	view.draw_circle(Vector2.ZERO, 24.5, BOTTLE[row], true, -1.0, true)
-	var region := Rect2(Vector2(column, row) * CELL, Vector2.ONE * CELL)
-	view.draw_texture_rect_region(MARKS, Rect2(-23.6, -23.6, 47.2, 47.2), region)
 	var points: Array = FOCI[row * REACTIONS.SHAPES.size() + column]
 	for i in points.size():
 		var point: Array = points[i]
@@ -126,13 +136,16 @@ static func _glass(view: Control) -> void:
 	_oval(view, Vector2(17.6,16.7), Vector2(2.55,1.12), Color("#fffac9ac"), -0.72)
 	view.draw_arc(Vector2.ZERO, 24.1, 0.065, 0.64, 14, Color("#fffcdbc4"), 1.2, true)
 
-static func _clock_arc(view: Control, progress: float, tint: Color) -> void:
-	const START := PI + 0.5
-	const END := -0.5
-	const RADIUS := 29.3
-	var angle := lerpf(START, END, progress)
+const START := PI + 0.5
+const END := -0.5
+const RADIUS := 29.3
+
+static func _clock_track(view: Control) -> void:
 	view.draw_arc(Vector2.ZERO, RADIUS, END, START, 65, EDGE, 3.55, true)
 	view.draw_arc(Vector2.ZERO, RADIUS, END, START, 65, Color("#73543c"), 1.85, true)
+
+static func _clock_arc(view: Control, progress: float, tint: Color) -> void:
+	var angle := lerpf(START, END, progress)
 	if progress > 0.001:
 		view.draw_arc(Vector2.ZERO, RADIUS, angle, START, 65, tint, 2.02, true)
 	var p := Vector2.from_angle(angle) * RADIUS

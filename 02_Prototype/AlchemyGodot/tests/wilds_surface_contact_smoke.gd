@@ -24,6 +24,16 @@ func run() -> void:
 	grid.height_tags = PackedByteArray([0,1,1,2])
 	check(absf(SURFACE.sample_grid(grid,Vector2(24,12))-42.0) < .01,"gentle ramp interpolates")
 	check(SURFACE.sample_grid({},Vector2.ZERO) == 0.0,"legacy plane default")
+	# An isolated cliff must not force blending across its lip, even when
+	# nearby smooth cells in the same mounted grid use the interior path.
+	var patch := {"origin": Vector2(-72, -24), "size": Vector2i(5, 3), "cell_size": 24.0,
+		"height_px": PackedFloat32Array([5,8,9,81,84, 4,6,10,83,86, 2,4,11,85,88]),
+		"height_tags": PackedByteArray([0,0,0,3,2, 0,0,0,3,2, 0,0,0,3,2])}
+	var mounted := SURFACE.new(patch)
+	for y in [-24.1, -12.0, 0.0, 6.5, 24.1, 48.0]:
+		for x in [-73.0, -60.0, -41.3, -30.5, -12.0, -0.01, 0.0, 0.01, 8.25, 30.0, 48.0]:
+			var at := Vector2(x, y)
+			check(mounted.sample(at) == SURFACE.sample_grid(patch, at), "cliff neighborhood %s" % at)
 	var stage = load(WILDS).instantiate()
 	stage.field_seed = 26
 	stage.stage_active = false

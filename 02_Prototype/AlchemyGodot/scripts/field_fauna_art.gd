@@ -106,7 +106,12 @@ static func apply(art: Sprite2D, species: int, action: StringName, frame: int,
 	var anchor: Vector2 = OFFSETS[species]
 	if face_right:
 		anchor.x = -anchor.x
-	art.flip_h = face_right
-	art.offset = anchor
-	art.scale = Vector2.ONE * SPRITE_SCALE[species]
+	# Changing just the animation frame need not dirty the transform.
+	var stretch: Vector2 = Vector2.ONE * SPRITE_SCALE[species]
+	if art.flip_h != face_right:
+		art.flip_h = face_right
+	if art.offset != anchor:
+		art.offset = anchor
+	if art.scale != stretch:
+		art.scale = stretch
 	art.frame = clampi(frame, 0, grid.x * grid.y - 1)

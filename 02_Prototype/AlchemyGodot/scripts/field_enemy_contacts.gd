@@ -19,6 +19,7 @@ var _floor_height := PackedFloat64Array()
 
 # A cell plus a full cell of clearance covers every contact segment
 # (maximum span 54 px). A positive test still needs the original ray.
+var _ray := PhysicsRayQueryParameters2D.new()
 var _query := PhysicsShapeQueryParameters2D.new()
 
 func _init() -> void:
@@ -26,12 +27,13 @@ func _init() -> void:
 	box.size = Vector2.ONE * CELL * 3.0
 	_query.shape = box
 	_query.collision_mask = 1
+	_ray.collision_mask = 1
 
-func _cell_open(body: ENEMY, cell: Vector2i) -> bool:
+func _cell_open(space: PhysicsDirectSpaceState2D, body: ENEMY, cell: Vector2i) -> bool:
 	var origin := (Vector2(cell) + Vector2(0.5, 0.5)) * CELL
 	var transform: Transform2D = body.get_parent().global_transform
 	_query.transform = transform.translated_local(origin)
-	return body.get_world_2d().direct_space_state.intersect_shape(_query, 1).is_empty()
+	return space.intersect_shape(_query, 1).is_empty()
 
 func solve(field, delta: float) -> void:
 	if delta <= 0.0 or field.enemies.size() < 2:
@@ -52,6 +54,7 @@ func solve(field, delta: float) -> void:
 	var heads: Dictionary[Vector2i, int] = {}
 	var clear_cells: Dictionary[Vector2i, bool] = {}
 	var pairs := PackedInt32Array()
+	var space: PhysicsDirectSpaceState2D
 	var elevated: bool = field.has_elevated_surface()
 	var heights := _floor_height
 	var widest := 0.0
@@ -102,14 +105,25 @@ func solve(field, delta: float) -> void:
 								continue
 						# Only pay for a box in crowded groups. Coincident
 						# feet already have a clear path (all share actors).
-						var same := p == points[j]
-						if not same:
+						var clear := p == points[j]
+						if not open and not clear:
 							rays += 1
-						if rays == 2 and not same:
-							if not clear_cells.has(cell):
-								clear_cells[cell] = _cell_open(body, cell)
-							open = clear_cells[cell]
-						if same or open or body.clear_path(bodies[j].global_position):
+							if rays == 1:
+								open = clear_cells.get(cell, false)
+								if not open:
+									# Same terrain mask as ENEMY.clear_path. All feet
+									# stay fixed in the actors' space during this pass.
+									if not space:
+										space = body.get_world_2d().direct_space_state
+									_ray.from = body.global_position
+							elif rays == 2 and not clear_cells.has(cell):
+								open = _cell_open(space, body, cell)
+								clear_cells[cell] = open
+							if not open:
+								var goal := bodies[j].global_position
+								_ray.to = goal
+								clear = _ray.from.is_equal_approx(goal) or space.intersect_ray(_ray).is_empty()
+						if clear or open:
 							pairs.append(i)
 							pairs.append(j)
 					j = previous[j]

@@ -40,9 +40,20 @@ var _visited_keys: Dictionary = {}
 var _boss_guide: GUIDE
 var _map_art: Dictionary = {}
 var _map_veil := ColorRect.new()
+var _map_base: Control
+var _pins: Control
 
 func setup(source: Node2D) -> void:
 	super.setup(source)
+	# Keep the brass lens between the moving survey and the live markers.
+	# Its antialiased rim only changes on resize. Other map consumers can
+	# still draw the complete chart into a single target.
+	_map_base = source.get_node_or_null("Interface/CombatHUD/Right/Map/Terrain")
+	if _map_base:
+		var glass := _chart_layer()
+		glass.draw.connect(LENS.glass.bind(glass))
+		_pins = _chart_layer()
+		_pins.draw.connect(_draw_pins)
 	_map_veil.mouse_filter = MOUSE_FILTER_IGNORE
 	_map_veil.show_behind_parent = true
 	_map_veil.visible = atlas
@@ -139,6 +150,23 @@ func _capture(chunk: Dictionary) -> Dictionary:
 	var ground: Color = TERRAIN_TINTS.get(biome,Color("#61745d"))
 	return RELIEF.capture(chunk, ground)
 
+func _chart_layer() -> Control:
+	var layer := Control.new()
+	layer.mouse_filter = MOUSE_FILTER_IGNORE
+	_map_base.add_child(layer)
+	layer.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	return layer
+
+func _draw_pins() -> void:
+	if not is_instance_valid(field) or not is_instance_valid(field.player) or _pins.size.x < 32 or _pins.size.y < 32:
+		return
+	var frame := Rect2(Vector2.ZERO, _pins.size)
+	var source := _minimap_source(frame)
+	if _in_arena:
+		frame = COMPASS.page_frame(_pins.size, source.size)
+	if source.has_area():
+		_draw_map_marks(_pins, source, frame, true)
+
 func draw_minimap_layer(target: Control) -> void:
 	if not is_instance_valid(field) or not is_instance_valid(field.player) or target.size.x < 32 or target.size.y < 32:
 		return
@@ -192,6 +220,9 @@ func _draw_survey(c: Control, source: Rect2, frame: Rect2, compact: bool) -> voi
 					title+=" · 已计" if counted else " · 未计"
 					ink=Color("91e0ce") if counted else MAP_GOLD
 				_mark_survey(c,_map_at(p,source,frame),title,ink,frame)
+	if compact and c == _map_base:
+		_pins.queue_redraw()
+		return
 	if compact:
 		LENS.glass(c)
 	_draw_map_marks(c, source, frame, compact)

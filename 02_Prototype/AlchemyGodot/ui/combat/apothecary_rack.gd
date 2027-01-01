@@ -75,6 +75,9 @@ var _first_x := 0.0
 var _orb_x := 0.0
 var _window := false
 var _pair:Dictionary={}
+var _flask_layers: Array[Control] = []
+var _shell_family := ""
+var _shell_shape := ""
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -231,6 +234,7 @@ func _point(slot: int, rune: int, direct := true) -> void:
 	hovered_rune = rune
 	if _battle and not _minis.is_empty():
 		_sync_minis()
+		_sync_flask(false)
 	_update_tip()
 	queue_redraw()
 
@@ -371,6 +375,7 @@ func refresh(field, battle, delta: float) -> void:
 			mat.set_shader_parameter("charge",_charge)
 			mat.set_shader_parameter("highlight",_flash/0.48)
 	_sync_minis(relayout)
+	_sync_flask(relayout)
 	_update_tip()
 	queue_redraw()
 
@@ -735,6 +740,35 @@ func _sync_minis(force := false) -> void:
 		bottle.sockets = sockets
 
 
+func _sync_flask(relayout: bool) -> void:
+	# Pair captions must stay behind the flask. During the pair and direct
+	# interaction use the original single draw, also used by the zoomed copy.
+	var retain := _pair.is_empty() and not _is_hot(ORB)
+	if _flask_layers.is_empty():
+		for part in [FLASK.Part.GLOW, FLASK.Part.SHELL, FLASK.Part.MOTES, FLASK.Part.GLASS_FRONT]:
+			var layer := Control.new()
+			layer.mouse_filter = MOUSE_FILTER_IGNORE
+			layer.show_behind_parent = true
+			layer.draw.connect(_draw_flask.bind(layer, part))
+			add_child(layer)
+			_flask_layers.append(layer)
+	var family := String(_recipe.get("family", ""))
+	var shape := String(_recipe.get("shape", ""))
+	var dirty := relayout or family != _shell_family or shape != _shell_shape
+	for layer in _flask_layers:
+		if relayout:
+			move_child(layer, -1)
+		if layer.visible != retain:
+			layer.visible = retain
+			dirty = true
+		if retain and (dirty or layer == _flask_layers[0] or layer == _flask_layers[2]):
+			layer.queue_redraw()
+	_shell_family = family
+	_shell_shape = shape
+
+func _draw_flask(layer: Control, part: int) -> void:
+	FLASK.paint(layer,_center(ORB),1.0,_recipe,_charge,_window,_flash,_clock,false,_is_hot(ORB),part)
+
 func _draw_rim(view: Node2D, i: int) -> void:
 	if i >= _ids.size():
 		return
@@ -898,7 +932,8 @@ func _draw() -> void:
 		return
 	if not _pair.is_empty(): _pair_link()
 	var orb := _center(ORB)
-	FLASK.paint(self,orb,1.0,_recipe,_charge,_window,_flash,_clock,false,_is_hot(ORB))
+	var retained := not _flask_layers.is_empty() and _flask_layers[0].visible
+	_draw_flask(self, FLASK.Part.DIAL if retained else FLASK.Part.ALL)
 	if not _recipe.is_empty():
 		_text_line(orb+Vector2(39,-4),_recipe.label,16,INK)
 		_text_line(orb+Vector2(39,17),_time_label(),14,AQUA if _window else GOLD)
