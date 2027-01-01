@@ -13,7 +13,8 @@
 [ext_resource type="Resource" uid="uid://djnko1b7txmfv" path="res://levels/trade_road_02_layout.tres" id="layout_trade_road_02"]
 [ext_resource type="Resource" uid="uid://cuu7ty8f50jcw" path="res://levels/trade_road_02_boss_layout.tres" id="layout_trade_road_02_boss"]
 [ext_resource type="Texture2D" uid="uid://cdtoei80nbya5" path="res://art/regions/capital_05/ground.png" id="preview_capital_05"]
-[ext_resource type="Texture2D" uid="uid://b5gqpxfn37h2y" path="res://art/regions/greyford_01/ground.png" id="preview_greyford_01"]
+[ext_resource type="Texture2D" path="res://art/hd2d/regions/previews/greyford_01.png" id="preview_greyford_01"]
+[ext_resource type="Texture2D" path="res://art/hd2d/regions/previews/patrol_c02.png" id="preview_patrol_c02"]
 [ext_resource type="Texture2D" uid="uid://drl5g108qbdf1" path="res://art/regions/manor_03/ground.png" id="preview_manor_03"]
 [ext_resource type="Texture2D" uid="uid://buyo7grdbxceh" path="res://art/regions/pilgrimage_04/ground.png" id="preview_pilgrimage_04"]
 [ext_resource type="Texture2D" uid="uid://c3oim061kqeyh" path="res://art/regions/trade_road_02/ground.png" id="preview_trade_road_02"]
@@ -72,7 +73,7 @@ scene_path = "res://scenes/levels/patrol_c02.tscn"
 selectable = true
 sort_order = 15
 description = "队长和调查小队一夜未归。沿小路查验巡逻点，清除围堵伤员的魔物。"
-preview = ExtResource("preview_greyford_01")
+preview = ExtResource("preview_patrol_c02")
 layout = ExtResource("layout_greyford_01")
 enemy_config = ExtResource("waves_greyford_01")
 
