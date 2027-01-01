@@ -21,8 +21,10 @@ extends Resource
 ## Fraction of all map cells. This intersects Count Range.
 @export var density_range := Vector2(-1, -1)
 @export var size := Vector2(64, 64)
-## 留出通路所需的占地预算（像素）。零表示装饰。实际碰撞由模型局部轮廓决定。
+## 额外的通路预留尺寸（像素）。零表示按模型脚下轮廓自动确定。
 @export var collision := Vector2.ZERO
+## 仅用于有意允许穿行的摆设。地表、花草和贴地画刷始终不阻挡。
+@export var pass_through := false
 @export var boss_interior := false
 
 func grows_grass() -> bool:

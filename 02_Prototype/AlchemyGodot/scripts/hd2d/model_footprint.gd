@@ -58,7 +58,11 @@ const FIXED := {
 const ROUND := ["carpentry/well", "common/barrel", "common/lantern", "regions/urn", "regions/lamp",
 		"regions/stump", "village/rain_barrel", "greyford/mooring"]
 const PASS := ["common/flowers", "common/foxglove", "common/sunflower", "regions/fern",
-		"regions/chaff", "regions/needles", "regions/leaves", "regions/chips", "regions/petals"]
+		"regions/chaff", "regions/needles", "regions/leaves", "regions/chips", "regions/petals",
+		"regions/dry", "regions/reed", "regions/rose", "regions/lavender", "regions/granary_wheat",
+		"greyford/buttercup", "greyford/rushes", "greyford/meadow", "greyford/waterlily", "greyford/garland",
+		"village/carrot_top", "village/sprout", "village/cabbage", "village/lettuce", "village/herb",
+		"village/staked_tomato", "village/laundry", "quick_alchemy/moon"]
 # village_shops.gate uses two 27-cell masonry bases at 1/32 m per cell.
 # Preserve the asymmetric 31-cell passage, independent of the mist effect.
 const VILLAGE_GATE := [
@@ -71,7 +75,7 @@ static var _cache := {}
 
 
 static func profile(id: String, mesh: Mesh) -> Array:
-	if id in PASS:
+	if id in PASS or id.begins_with("greyford/crest_") or id.begins_with("regions/site_"):
 		return []
 	if id == "village/interior":
 		return CABINETS

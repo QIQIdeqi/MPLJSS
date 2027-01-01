@@ -29,6 +29,8 @@ func blocked(x: float, radius := 14.0) -> bool:
 
 
 func _run() -> void:
+	if "--audit-models" in OS.get_cmdline_user_args():
+		audit_models()
 	var shape := CollisionShape2D.new()
 	feet.radius = 14.0
 	shape.shape = feet
@@ -177,3 +179,67 @@ func test_models() -> void:
 	var fallback: Rect2 = FOOT.profile("future/solid", box)[0]
 	check(fallback.size.is_equal_approx(Vector2(2.4, .45)), "unknown solid uses local bounds")
 	body.free()
+
+
+# Source-checkout inspection only. Neither the inventory nor the unplaced
+# models are enumerated during gameplay or exported as a second registry.
+func audit_models() -> void:
+	var rows := FileAccess.get_file_as_string("res://Docs/模型碰撞台账.tsv").split("\n", false)
+	var pending := [VOX.DIR]
+	var models := {}
+	while not pending.is_empty():
+		var path: String = pending.pop_back()
+		for subdir in DirAccess.get_directories_at(path):
+			pending.append(path.path_join(subdir))
+		for filename in DirAccess.get_files_at(path):
+			if filename.ends_with(".res"):
+				models[path.path_join(filename).trim_prefix(VOX.DIR)] = true
+	var bits := PackedByteArray()
+	for number in 256:
+		var occupied := 0
+		for bit in 8:
+			occupied += (number >> bit) & 1
+		bits.append(occupied)
+	var count := 0
+	var voxels := 0
+	var total_bytes := 0
+	var started := Time.get_ticks_usec()
+	for i in range(1, rows.size()):
+		var cols := rows[i].split("\t")
+		if cols.size() != 8:
+			check(false, "incomplete inventory row %s" % i)
+			continue
+		var filename := cols[0].trim_prefix(VOX.DIR.trim_prefix("res://"))
+		if not models.erase(filename):
+			check(false, "duplicate or missing " + filename)
+			continue
+		var file := FileAccess.open(VOX.DIR + filename, FileAccess.READ)
+		if file == null:
+			check(false, "read " + filename)
+			continue
+		check(file.get_length() == int(cols[2]), "model bytes " + filename)
+		total_bytes += file.get_length()
+		file.close()
+		var id := filename.trim_suffix(".res")
+		var mesh := VOX.mesh(id)
+		if not mesh or not mesh.has_meta(&"solid_cells"):
+			check(false, "missing grid " + id)
+			continue
+		var cells: PackedByteArray = mesh.get_meta(&"solid_cells")
+		var dims: Vector3i = mesh.get_meta(&"grid_size")
+		var solid_count := 0
+		for value in cells:
+			solid_count += int(bits[value])
+		check(mesh.get_aabb().has_volume() and solid_count > 0 and cells.size() == ((dims.x * dims.y * dims.z + 7) >> 3),
+				"complete solid grid " + id)
+		voxels += solid_count
+		count += 1
+		var shapes := FOOT.profile(id, mesh)
+		check(shapes.is_empty() == (cols[6] == "开放"), "passability " + id)
+		for part: Rect2 in shapes:
+			check(part.has_area() and part.is_finite(), "finite local footprint " + id)
+		print("MODEL_ROW ", id, " grid=", dims, " occupied=", solid_count, " box=", mesh.get_aabb(),
+				" profile=", shapes, " use=", cols[4])
+	check(models.is_empty() and count > 0, "models missing from inventory " + str(models.keys()))
+	print("MODEL_AUDIT engine=", Engine.get_version_info().string, " models=", count,
+			" bytes=", total_bytes, " occupied=", voxels, " audit_us=", Time.get_ticks_usec() - started)

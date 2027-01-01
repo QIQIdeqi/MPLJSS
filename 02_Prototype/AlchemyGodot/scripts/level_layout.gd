@@ -192,13 +192,15 @@ static func _prop_at(preset: Preset, id: int, cell: int, position: Vector2, seed
 	var scale_factor := jitter.randf_range(0.9, 1.1)
 	var item := CATALOG.placement(CATALOG.theme_for(preset), seed_value, position,
 			brush.size * scale_factor, brush.model_role, brush.model_id)
-	var allowance := brush.collision * scale_factor
-	if allowance != Vector2.ZERO:
+	var allowance := Vector2.ZERO
+	var recipe: Dictionary = CATALOG.FIT.get(brush.model_role, CATALOG.CUSTOM)
+	if not brush.pass_through and not recipe.get("low", false):
 		var model: String = item.model_id
 		var basis := Basis(Vector3.UP, item.yaw).scaled_local(VOX.fit(model, item.model_size))
 		var plane := FOOT.planar(Transform3D(basis, Vector3.ZERO), 100.0)
 		var solid := FOOT.allowance(model, VOX.mesh(model), plane)
-		allowance = allowance.max(solid) if solid != Vector2.ZERO else Vector2.ZERO
+		if solid != Vector2.ZERO:
+			allowance = (brush.collision * scale_factor).max(solid)
 	item.merge({"cell": cell, "brush": id, "collision": allowance,
 			"boss_interior": brush.boss_interior})
 	return item
