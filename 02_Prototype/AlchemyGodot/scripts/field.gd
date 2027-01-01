@@ -236,6 +236,8 @@ var camera: Camera2D
 const SCORE := preload("res://scripts/audio/score.gd")
 var _score: SCORE
 var hd_view: HD_BATTLE
+const THRESHOLD := preload("res://scripts/hd2d/threshold.gd")
+var threshold: THRESHOLD
 var portal: Node2D
 var portal_position := PORTAL
 var portal_dialog: ConfirmationDialog
@@ -2600,7 +2602,10 @@ func _physics_process(delta: float) -> void:
 	combat_pool.advance(delta)
 	if is_instance_valid(boss) and boss.preparation <= 0.0:
 		boss_fight_seconds += delta
-	boss_gate_reveal_age = minf(BOSS_GATE_REVEAL_SECONDS, boss_gate_reveal_age + delta)
+	if boss_gate_reveal_age < BOSS_GATE_REVEAL_SECONDS:
+		boss_gate_reveal_age = minf(BOSS_GATE_REVEAL_SECONDS, boss_gate_reveal_age + delta)
+		if is_instance_valid(threshold):
+			threshold.seek(boss_gate_reveal_age)
 	if is_instance_valid(level_feedback):
 		level_feedback.advance(delta)
 	if _maybe_open_level_alchemy(delta):
@@ -2954,6 +2959,8 @@ func _open_event_gate(at: Vector2, celebrate := true) -> void:
 	portal_position = at
 	boss_gate_reveal_age = 0.0 if celebrate else BOSS_GATE_REVEAL_SECONDS
 	portal = FX.portal(effects, portal_position, 1.48)
+	threshold = THRESHOLD.new()
+	threshold.build(portal, boss_gate_reveal_age, player.position)
 	record_greyford("gate_open", {"position": portal_position, "level": level,
 		"upgrades_chosen": quality_battle.runes.receipts.values().filter(func(receipt):return receipt is Dictionary and (receipt.has("rune") or receipt.has("refined"))).size() if quality_battle else upgrades_chosen})
 

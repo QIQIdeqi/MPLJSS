@@ -791,6 +791,8 @@ func _sync_gate_art() -> void:
 		var gate: Dictionary = boss_gates[key]
 		if seen_bosses.has(gate.id) and not _gate_art.has(key):
 			_gate_art[key] = FX.portal(effects, gate.position, 1.55)
+			var entrance := THRESHOLD.new()
+			entrance.build(_gate_art[key], BOSS_GATE_REVEAL_SECONDS, player.position)
 
 
 func build_authored_scenery(host: Node3D, unit: float) -> void:

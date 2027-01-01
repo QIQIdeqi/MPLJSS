@@ -1,0 +1,125 @@
+extends SceneTree
+## Run in an isolated user directory with --headless --script res://tests/model_footprint_smoke.gd
+const FOOT := preload("res://scripts/hd2d/model_footprint.gd")
+const GATE := preload("res://scripts/hd2d/threshold.gd")
+const DOOR := preload("res://scripts/hd2d/double_door.gd")
+const VOX := preload("res://scripts/hd2d/voxel.gd")
+var checks := 0
+var failures := 0
+var walker := CharacterBody2D.new()
+var feet := CircleShape2D.new()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		push_error("MODEL FOOTPRINT " + label)
+
+
+func blocked(x: float, radius := 14.0) -> bool:
+	feet.radius = radius
+	return walker.test_move(Transform2D(0.0, Vector2(x, 115)), Vector2(0, -230))
+
+
+func _run() -> void:
+	var shape := CollisionShape2D.new()
+	feet.radius = 14.0
+	shape.shape = feet
+	walker.add_child(shape)
+	walker.collision_layer = 2
+	walker.collision_mask = 1
+	walker.position = Vector2(0, 150)
+	root.add_child(walker)
+	var stage := Node3D.new()
+	root.add_child(stage)
+	var source := Node2D.new()
+	root.add_child(source)
+	var gate := GATE.new()
+	gate.build(source, 0.0, walker.position)
+	gate.project(stage, Vector3.ZERO)
+	await physics_frame
+	check(gate.get_child_count() == 4, "one pair of jambs and two leaves")
+	check(blocked(0.0) and blocked(-44.0), "closed gate cannot be crossed at speed")
+	var west := gate.get_node("WestLeaf") as CollisionShape2D
+	var previous := west.transform
+	gate.seek(.53)
+	check(not west.transform.is_equal_approx(previous), "half-open door moves the footprint")
+	var leaf := gate.door.leaves[0]
+	var centre := leaf.transform * Vector3(DOOR.WING * .5, 0, 0)
+	check(west.position.is_equal_approx(Vector2(centre.x, centre.z) * 100.0),
+			"collider follows the leaf instead of its pivot")
+	var frozen := west.transform
+	paused = true
+	await process_frame
+	check(west.transform.is_equal_approx(frozen), "no wall-time gate drift")
+	paused = false
+	gate.seek(1.2)
+	await physics_frame
+	check(not blocked(0.0, 8.0) and not blocked(0.0, 14.0) and not blocked(0.0, 25.0),
+			"ordinary and wide actors can use the open centre")
+	check(blocked(-44.0) and blocked(44.0) and blocked(0.0, 37.0),
+			"piers still stop corners and over-wide actors")
+	gate.seek(0.0)
+	await physics_frame
+	check(blocked(0.0), "reverse seek restores closed pose")
+	gate.seek(2.1)
+	root.remove_child(source)
+	await physics_frame
+	check(not blocked(43.0) and not is_instance_valid(gate.arch), "detached chamber has no arch or collider")
+	root.add_child(source)
+	gate.project(stage, Vector3.ZERO)
+	await physics_frame
+	check(gate.get_child_count() == 4 and not blocked(0.0) and blocked(43.0), "resume without duplicate parts")
+	source.free()
+	await physics_frame
+	check(not blocked(43.0), "retirement removes both piers")
+	var body := StaticBody2D.new()
+	var pair := DOOR.new()
+	pair.build(1.8, 1.5, true)
+	pair.bind_body(body, 100)
+	root.add_child(body)
+	await physics_frame
+	check(blocked(0.0), "closed barn blocks the centre")
+	pair.seek(1.0)
+	await physics_frame
+	check(not blocked(0.0) and blocked(125.0), "barn slides keep their own solids")
+	body.free()
+	await test_models()
+	walker.free()
+	stage.free()
+	print("MODEL FOOTPRINT ", checks - failures, "/", checks, " passed")
+	quit(1 if failures else 0)
+
+
+func test_models() -> void:
+	var body := StaticBody2D.new()
+	var oak := VOX.mesh("common/oak")
+	FOOT.mount(body, "common/oak", oak, Transform3D.IDENTITY, 100)
+	FOOT.mount(body, "common/flowers", VOX.mesh("common/flowers"), Transform3D.IDENTITY, 100)
+	check(body.get_child_count() == 1 and body.get_child(0).shape is CircleShape2D,
+			"oak trunk is round and flowers remain non-blocking")
+	root.add_child(body)
+	await physics_frame
+	check(blocked(0) and not blocked(40.0), "trunk stops a crossing, canopy leaves a lane")
+	var pose := Transform3D(Basis(Vector3.UP, PI * .5).scaled_local(Vector3(-2, 1, .6)),
+			Vector3(1.8, 0, 0))
+	FOOT.mount(body, "common/oak", oak, pose, 100)
+	check(body.get_child(1).shape is ConvexPolygonShape2D, "anisotropic trunk is an ellipse hull")
+	await physics_frame
+	check(blocked(180.0) and not blocked(211.0), "mirrored, rotated, stretched instance")
+	var before := FOOT.bounds(body)
+	var mesh := VOX.mesh("common/crates")
+	FOOT.mount(body, "common/crates", mesh, Transform3D(Basis(Vector3.UP, .69), Vector3(-2, 0, 0)), 100)
+	var after := FOOT.bounds(body)
+	check(after.position.x < before.position.x and after.end.x >= before.end.x - .001,
+			"broad phase encloses all transformed parts")
+	var box := BoxMesh.new()
+	box.size = Vector3(2.4, 1, .45)
+	var fallback: Rect2 = FOOT.profile("future/solid", box)[0]
+	check(fallback.size.is_equal_approx(Vector2(2.4, .45)), "unknown solid uses local bounds")
+	body.free()

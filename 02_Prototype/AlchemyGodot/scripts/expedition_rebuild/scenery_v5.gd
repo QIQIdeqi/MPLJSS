@@ -207,9 +207,6 @@ func paint_next() -> bool:
 				PROPS.flush(_host, _low_voxels, _chunk_bounds.size.x * _unit / 3.0)
 				_low_voxels.clear()
 		7:
-			var gate: Dictionary = _map.get("boss_gate", {})
-			if not gate.is_empty():
-				_add_survey_gate(gate)
 			_phase += 1
 			return true
 		_:
@@ -864,13 +861,3 @@ func _compound_stones(at: Vector2, color: Color, radius: float, count: int) -> v
 		ink.generate_normals()
 		var mesh := _mesh(ink.commit(),Vector3.ZERO,material,"BrokenEncounterStoneInlay")
 		mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-func _add_survey_gate(gate: Dictionary) -> void:
-	var p: Vector2 = gate.get("position", _origin)
-	var arrival := p - _origin
-	if not _chunk_bounds.has_point(arrival):
-		return
-	# The runtime owns gate presence, physics and interaction. Art simply
-	# reads its fixed placement so no other template acquires a gate by RNG.
-	var arch := PROPS.mount(_host, (_host as PaintRoot).projection, "regions/gate", _at(arrival, 0.0), 1.46)
-	arch.name = "Outline_v5_boss"

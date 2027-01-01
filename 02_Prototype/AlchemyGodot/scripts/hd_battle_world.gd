@@ -593,7 +593,7 @@ func _sync_granary() -> void:
 		return
 	if room.has_area():
 		granary = GRANARY.new()
-		granary.configure(room, UNITS_PER_PIXEL)
+		granary.configure(room, UNITS_PER_PIXEL, field)
 		add_child(granary)
 		_prepare_granary_materials()
 		local_lights.append_array(granary.lamps)
@@ -794,8 +794,17 @@ func update_actor_cards() -> void:
 			raised_hits.remove_at(i)
 			continue
 		update_effect_cards(hit, live, 0.19)
+	# PixelFX remains the magical light inside the actual hinged entrance.
+	for entrance in get_tree().get_nodes_in_group(&"hd_world_threshold"):
+		if not field.is_ancestor_of(entrance):
+			continue
+		var effect := entrance.get_parent() as Node2D
+		entrance.project(self, surface_at(effect.position))
+		entrance.projection.update_battle(camera.get_camera_transform().origin,
+				surface_at(field.player.position), .64, get_process_delta_time())
+		if entrance.door.fraction > .05:
+			update_effect_cards(effect, live, .03, true)
 	if is_instance_valid(field.portal):
-		update_effect_cards(field.portal, live, 0.03, true)
 		if not portal_beam:
 			portal_beam = make_portal_beam()
 		var strike := pow(1.0 - clampf(field.boss_gate_reveal_age / 1.02, 0.0, 1.0), 2.0)
