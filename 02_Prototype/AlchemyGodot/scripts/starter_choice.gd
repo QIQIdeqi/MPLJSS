@@ -169,7 +169,7 @@ static func grant(profile, id: String) -> bool:
 		gifted[id] = int(gifted.get(id, 0)) + 1
 		ledger.gifted = gifted
 		WORKSHOP.put(profile, ledger)
-	profile.save.set_value("quality_skills","stock",stock)
+	profile.write_quality_stock(stock)
 	profile.save.set_value("quality_skills","loadout",[id])
 	profile.save.set_value("trial","starter",id)
 	if profile.save_profile():

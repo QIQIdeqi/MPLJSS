@@ -11,6 +11,7 @@ const SKILLS := preload("res://data/skills/skill_data.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 const COMBO_RULES := preload("res://scripts/skills/skill_combo_rules.gd")
 const QUALITY_CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
+const RECIPE := preload("res://scripts/skills/ability_recipe.gd")
 const QUALITY_CASTS := preload("res://scripts/skills/distillery_casts.gd")
 const RUNE_CATALOG := preload("res://scripts/skills/quality_rune_catalog.gd")
 var quality_mode := false
@@ -126,11 +127,19 @@ func set_quality_run_state(state: RefCounted) -> void:
 func get_quality_run_state() -> RefCounted:
 	return quality_state
 
+func _can_equip(id: String) -> bool:
+	if not id.begins_with("pr1_"):
+		return QUALITY_CATALOG.SKILLS.has(id)
+	if not is_instance_valid(field):
+		return false
+	var arena = field.field if "field" in field and not "profile_store" in field else field
+	return QUALITY_CATALOG.available_at(id,arena)
+
 func set_quality_skills(ordered_ids: Array) -> void:
 	enable_quality_build()
 	var wanted: Array[StringName] = []
 	for id in ordered_ids:
-		if QUALITY_CATALOG.SKILLS.has(String(id)) and not wanted.has(StringName(id)) and wanted.size() < 5:
+		if _can_equip(String(id)) and not QUALITY_CATALOG.in_roster(wanted,String(id)) and wanted.size() < 5:
 			wanted.append(StringName(id))
 	var fifth_progress := -1.0
 	if runtimes.size() == 5 and wanted.size() == 5 and runtimes[4].skill_id != wanted[4]:
@@ -139,6 +148,7 @@ func set_quality_skills(ordered_ids: Array) -> void:
 			fifth_progress = clampf(outgoing.cooldown_left / maxf(0.001, outgoing.cooldown_total), 0.0, 1.0)
 	for runtime in runtimes.duplicate():
 		if not wanted.has(runtime.skill_id):
+			runtime.prepared_for = 0.0
 			runtimes.erase(runtime)
 	for id in wanted:
 		if not has_skill(id):
@@ -323,7 +333,7 @@ func has_rune(modifier: StringName) -> bool:
 	return not quality_mode and (ability_id == modifier or active_runes.has(modifier))
 
 func add_skill(skill_id: StringName) -> bool:
-	if runtimes.size() >= max_skill_slots or has_skill(skill_id):
+	if runtimes.size() >= max_skill_slots or has_skill(skill_id) or not _can_equip(skill_id):
 		return false
 	var runtime := SkillRuntime.new()
 	runtime.setup(skill_id, ability_id, [])
@@ -337,7 +347,7 @@ func add_skill(skill_id: StringName) -> bool:
 
 func replace_skill(old_id: StringName, new_id: StringName) -> bool:
 	var old := runtime_for(old_id)
-	if old == null or has_skill(new_id) or SKILLS.by_id(new_id).is_empty():
+	if old == null or has_skill(new_id) or not _can_equip(new_id) or SKILLS.by_id(new_id).is_empty():
 		return false
 	var slot := runtimes.find(old)
 	runtimes.remove_at(slot)
@@ -358,11 +368,13 @@ func runtime_for(skill_id: StringName) -> SkillRuntime:
 	return null
 
 func clear() -> void:
-	runtimes.clear()
 	clear_active()
+	runtimes.clear()
 
 func clear_active() -> void:
 	_battle_generation += 1
+	for runtime in runtimes:
+		runtime.prepared_for = 0.0
 	_kill_repeats.clear()
 	_family_cast = {}
 	walk_bonus = 0.0
@@ -404,7 +416,7 @@ func cast_equipped(delta: float, player_pos: Vector2, enemies: Array, apply_hit:
 		if factor>1.0 and base_step>0.0:
 			resonance.cooldown_receipt(String(runtime.skill_id),before,runtime.cooldown_left,base_step,"急流定时提前秒")
 		if runtime.ready():
-			QUALITY_CASTS.try_cast(self,runtime,player_pos,enemies,context)
+			QUALITY_CASTS.try_cast(self,runtime,player_pos,enemies,context,delta)
 	if generation == _battle_generation:
 		_update_active(delta, player_pos, enemies, apply_hit, context)
 	# Commit only after the full set of hits for this step. Never target a
@@ -517,6 +529,8 @@ func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio :
 	var body_id: int = entry.body.get_instance_id()
 	var result := {}
 	var cast := _family_cast
+	if quality_mode and primary and runtime.base.has("balance_revision") and not RECIPE.claim(cast,body_id,step):
+		return 0.0
 	var serial := int(cast.get("serial", 0))
 	if quality_mode and primary:
 		result = quality_amount(runtime, cast, raw, 1.0, float(cast.get("share", 1.0)), "damage_up")
@@ -569,6 +583,8 @@ func _hit(runtime: SkillRuntime, entry: Dictionary, apply_hit: Callable, ratio :
 			stat_trigger(runtime, "damage_up", cast)
 			quality_runes.after_hit(runtime.skill_id,entry,hp_before,effective,actual,serial,path_base,factor>0.0,step)
 		quality_receipt(runtime, cast, result, actual, 1.0, "damage")
+		if actual>0.0 and not copy and runtime.base.has("contact") and generation==_battle_generation:
+			RECIPE.contact(self,runtime,cast,entry,generation)
 	if primary and not copy and generation == _battle_generation and (not has_receipt or float(receipt) > 0.0):
 		basic_skill_hit.emit(entry, point)
 	return float(receipt) if has_receipt else 0.0
@@ -615,6 +631,8 @@ func _emit_fx(runtime: SkillRuntime, event_name: String, from: Vector2, target: 
 		"from":from, "target":target, "color":state.get("fx_color", runtime.base.color),
 		"radius":state.get("radius", runtime.radius_px()),
 		"speed":float(state.get("speed", runtime.config.get("speed", 420.0))), "split_side":int(state.get("split_side", 0))}
+	if runtime.base.has("fx_tint"):
+		info.fx_tint = runtime.base.fx_tint
 	if not state.is_empty():
 		info.state = state
 	if impact_radius >= 0.0:

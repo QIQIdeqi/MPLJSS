@@ -559,6 +559,11 @@ func _ready() -> void:
 				if catalog.SKILLS.has(id) and id not in carried and carried.size() < 5:
 					carried.append(id)
 			quality_state = {"planned":carried}
+		# A paid checkpoint cannot silently lose a damaged or foreign bottle.
+		for saved_id in quality_state.get("planned",[]):
+			if str(saved_id).begins_with("pr1_") and not ProfileStore.QUALITY_SKILLS.available(str(saved_id),profile_store):
+				startup_error = "出战药剂的资源缺失或不属于当前存档，请先恢复对应资源。"
+				return
 		_setup_quality_battle(quality_state)
 		if not incoming_run.is_empty() and not incoming_run.has("quality_battle"):
 			var unspent := maxi(0, int(incoming_run.get("skill_points",0)))
@@ -2511,7 +2516,7 @@ func _pick_fire_target(event: InputEvent) -> bool:
 	if not quality_battle or ended or boss_death or get_tree().paused or world_controls_blocked():
 		return false
 	var q = quality_battle.runes
-	if q.rank("sk_fireball","tracking")==0: return false
+	if not q.tracking_enabled(): return false
 	var chosen := FIRE_TARGET.pick(self,q,event.position)
 	if chosen.is_empty() and q.fire_lock.is_empty(): return false
 	q.fire_lock = chosen

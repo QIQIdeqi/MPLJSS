@@ -78,7 +78,10 @@ func root_effect() -> String:
 	return ""
 
 func root_partner() -> String:
-	return {"trace":"sk_mist_flask","haste":"sk_firewall"}.get(root_tone,"")
+	var source: String = {"trace":"sk_mist_flask","haste":"sk_firewall"}.get(root_tone,"")
+	for id in active:
+		if CATALOG.rule_id(id)==source: return id
+	return source
 
 func root_primed() -> bool:
 	return root_partner() in active and (active.size()==5 or preload("res://scripts/trial_battle.gd").can_react(active))
@@ -123,7 +126,7 @@ func record_heat(extra:int,attempted:float,dealt:float) -> void:
 var spring:=""
 
 func prepare_field_sample(id:String) -> bool:
-	if id not in FIELD_FORMULAS or id in active or active.size()>=4 or field_mix.size()>=2:
+	if id not in FIELD_FORMULAS or CATALOG.in_roster(active,id) or active.size()>=4 or field_mix.size()>=2:
 		return false
 	field_mix.append(id)
 	_activate_roster()
@@ -155,7 +158,7 @@ func setup(field: Node, ids: Array) -> void:
 		var id := str(raw_id)
 		if planned.size() == 5:
 			break
-		if CATALOG.SKILLS.has(id) and id not in planned:
+		if CATALOG.available_at(id,field) and not CATALOG.in_roster(planned,id):
 			planned.append(id)
 	_activate_roster()
 
@@ -213,12 +216,12 @@ static func _replace_retired(state: Dictionary, old: String, choices: Array) -> 
 	if ids.has(old) or old in mixes:
 		var field_slot := not ids.has(old)
 		for id in choices:
-			if id not in ids and id not in mixes and id != guest and (not field_slot or id in FIELD_FORMULAS):
+			if not CATALOG.in_roster(ids,id) and id not in mixes and id != guest and (not field_slot or id in FIELD_FORMULAS):
 				replacement = id
 				break
 		if field_slot and replacement.is_empty():
 			for id in FIELD_FORMULAS:
-				if id not in ids and id not in mixes:
+				if not CATALOG.in_roster(ids,id) and id not in mixes:
 					replacement = id
 					break
 		if replacement.is_empty(): return state
@@ -259,7 +262,7 @@ static func saved_slot_order(state: Dictionary) -> Array:
 	state = compatible_roster(state)
 	var ids: Array = state.get("planned",[]).duplicate()
 	for id in state.get("field_mix",[]):
-		if id in FIELD_FORMULAS and id not in ids and ids.size()<4: ids.append(id)
+		if id in FIELD_FORMULAS and not CATALOG.in_roster(ids,id) and ids.size()<4: ids.append(id)
 	var guest := str(state.get("temporary_skill",""))
 	if int(state.get("version",0)) == VERSION and _legal_guest(ids,guest):
 		ids[4] = guest
@@ -381,7 +384,7 @@ func charge_practice(mode := -1, accent := "") -> bool:
 	return _fire()
 
 static func _legal_guest(ids: Array, target: String) -> bool:
-	return ids.size()==5 and CATALOG.SKILLS.has(str(ids[4])) and CATALOG.SKILLS.has(target) and target not in ids
+	return ids.size()==5 and CATALOG.known(str(ids[4])) and CATALOG.SKILLS.has(target) and not CATALOG.in_roster(ids,target)
 
 func grant_catalyst(type: String) -> bool:
 	if type not in CATALYST_TYPES or not catalyst.is_empty() or active.size()!=5:
@@ -479,7 +482,7 @@ func _restore_original() -> void:
 		_change_fifth("")
 
 func record_actual(host: String, kind: String, amount: float) -> void:
-	if amount <= 0.0 or not CATALOG.SKILLS.has(host):
+	if amount <= 0.0 or not CATALOG.known(host):
 		return
 	if not totals.has(host):
 		totals[host] = {}
@@ -607,7 +610,7 @@ func restore(state: Dictionary, level: int) -> void:
 	seal=clampf(float(state.get("seal",0.0)),0.0,34.0)
 	gate_brew = state.get("gate_brew","") if state.get("gate_brew","") in ["dew","boil","reserve","ward"] else ""
 	for id in state.get("field_mix",[]):
-		if id in FIELD_FORMULAS and id not in planned and id not in field_mix and field_mix.size()<2 and field_mix.size()+planned.size()<4:
+		if id in FIELD_FORMULAS and not CATALOG.in_roster(planned,id) and id not in field_mix and field_mix.size()<2 and field_mix.size()+planned.size()<4:
 			field_mix.append(id)
 	_activate_roster()
 	runes.restore(state.get("runes",{}))

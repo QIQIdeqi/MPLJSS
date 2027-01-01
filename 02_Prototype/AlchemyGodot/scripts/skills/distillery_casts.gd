@@ -1,5 +1,6 @@
 extends "res://scripts/skills/distillery_motion.gd"
 
+const RECIPE := preload("res://scripts/skills/ability_recipe.gd")
 const U := 64.0
 const ARMOR := preload("res://scripts/skills/crystal_armor.gd")
 const FORMS := ["ball","bottle","wall","hammer","ray","drop","line","ball","field","field",
@@ -207,9 +208,15 @@ static func _thorn_sites(manager, first: Vector2, radius: float) -> Array[Vector
 		sites.append(nearest)
 	return sites
 
-static func try_cast(manager, skill: SkillRuntime, start: Vector2, foes: Array, context: Dictionary) -> bool:
+static func try_cast(manager, skill: SkillRuntime, start: Vector2, foes: Array, context: Dictionary, delta := 0.0) -> bool:
 	var index := int(skill.base.number)
 	var host := String(skill.skill_id)
+	var scheduled: bool = not manager._repeat_cast and skill.base.has("cast_when")
+	var previous := skill.prepared_for
+	if scheduled:
+		skill.prepared_for = 0.0
+		if not RECIPE.permits(skill.base.cast_when,context):
+			return false
 	if index in [195,198] or (index >= 141 and index <= 150):
 		for pending in manager.active:
 			var same_guard: bool = pending.get("form") == "guard" and pending.number == index
@@ -241,6 +248,8 @@ static func try_cast(manager, skill: SkillRuntime, start: Vector2, foes: Array, 
 		var locked: bool = tracking and not runes.fire_lock.is_empty()
 		var guided_orb := index in [161,162,163,164,166,167,169,170]
 		var farthest: bool = wire or ((tracking or guided_orb) and manager.rune_rank(host,"pierce")>0)
+		# Authored locks and pierce policies keep precedence over optional initial aim.
+		farthest = farthest or (not locked and skill.base.get("target_order","native") == "far")
 		var options := _targets(manager,start,search,foes,not group_aim and index!=160 and not farthest and not locked)
 		if not options.is_empty():
 			victim = options.back() if farthest else options[0]
@@ -263,6 +272,8 @@ static func try_cast(manager, skill: SkillRuntime, start: Vector2, foes: Array, 
 		elif index not in SETUPS:
 			return false
 	var aim: Vector2 = context.get("facing",Vector2.RIGHT) if victim.is_empty() else start.direction_to(victim.body.position)
+	if scheduled and not RECIPE.prepare(manager,skill,previous,delta,start,aim):
+		return false
 	if not manager._begin_cast(skill,aim):
 		return false
 	var cast: Dictionary = manager._family_cast
@@ -466,6 +477,8 @@ static func _launch(manager, skill: SkillRuntime, start: Vector2, victim: Dictio
 		manager.resonance_event(skill,cast,"guard",state.plate*state.layers)
 	if group == 19:
 		state.gain = runes.support.movement_scale(runes,host,cast) if runes != null else 1.0
+		if skill.base.has("origin_action"):
+			state.gain *= float(skill.value("movement_factor",1.0))
 		if runes != null: runes.support.on_mobility(runes,host,start,serial)
 	if runes != null:
 		runes.wave(serial).pull_radius = radius

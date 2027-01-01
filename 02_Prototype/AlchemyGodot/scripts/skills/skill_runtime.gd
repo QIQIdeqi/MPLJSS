@@ -11,8 +11,12 @@ var config: Dictionary = {}
 var cooldown_left := 0.0
 var cooldown_total := 0.0
 var level := 1
+# Local to this equip and this live attempt. Neither a timer nor a saved cast.
+var prepared_for := 0.0
+var preparation := 0
 
 func setup(p_skill_id: StringName, _ability_id: StringName = &"", _upgrades: Array = []) -> void:
+	prepared_for = 0.0
 	skill_id = p_skill_id
 	base = SKILLS.by_id(skill_id)
 	config = base.duplicate(true)
@@ -44,6 +48,7 @@ func ready() -> bool:
 	return cooldown_left <= 0.0
 
 func reset_cooldown() -> void:
+	prepared_for = 0.0
 	cooldown_total = cooldown()
 	cooldown_left = cooldown_total
 	cast_started.emit()

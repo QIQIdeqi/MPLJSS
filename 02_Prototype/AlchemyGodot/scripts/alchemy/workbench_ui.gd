@@ -1,6 +1,8 @@
 extends CanvasLayer
 ## Each batch has one gesture and one durable transaction. All later stages only
 ## read its receipt, including when the player skips or returns to the recipe.
+const ORDER := preload("res://scripts/ai/prayer/draft.gd")
+const PRAYER := preload("res://scripts/alchemy/prayer_prompt.gd")
 const MATERIALS := preload("res://data/materials/material_data.gd")
 const FORGE := preload("res://scripts/alchemy/quality_workshop.gd")
 const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
@@ -57,12 +59,16 @@ var clock := 0.0
 var batch_start := 0.0
 var _gate := 0.0
 var _writing := false
+var _operation: ORDER
+var _session := -1
+var _counts := []
 var audio := AudioStreamPlayer.new()
 @onready var _furnace_sound := _recorded_or(FURNACE_FOLEY, BREW_START)
 @onready var _shelving_sound := _recorded_or(BOTTLE_FOLEY, BREW_DONE)
 var skill_page := QUALITY_PANEL.new()
 var _choices := PanelContainer.new()
 var _text_layout := {}
+@onready var prayer: PRAYER = %PrayerPrompt
 @onready var panel: Control = $Panel
 @onready var settings := get_node_or_null("/root/GameSettings")
 @onready var pot = %Pot
@@ -71,8 +77,22 @@ var _text_layout := {}
 @onready var slot_buttons: Array[Button] = [%Tray0, %Tray1]
 
 func setup(p_field, p_profile) -> void:
+	if profile != null and (profile!=p_profile or field!=p_field):
+		_clear_operation()
+		_writing = false
+		stage = "idle"
+		if is_node_ready():
+			close(false)
 	field = p_field
 	profile = p_profile
+
+func _clear_operation() -> void:
+	if _operation != null:
+		_operation.close()
+		_operation = null
+
+func _exit_tree() -> void:
+	_clear_operation()
 
 func _ready() -> void:
 	hide()
@@ -114,6 +134,7 @@ func _ready() -> void:
 	%Clear.pressed.connect(_clear_selection)
 	%Exit.pressed.connect(close)
 	%Brew.pressed.connect(_brew)
+	%Prayer.pressed.connect(_choices.hide)
 	%Minus.pressed.connect(func(): _set_batch(batch_count - 1))
 	%Plus.pressed.connect(func(): _set_batch(batch_count + 1))
 	%Maximum.pressed.connect(func(): _set_batch(forecast.get("max_batch", 1)))
@@ -588,6 +609,7 @@ func _brew_oil_next():
 func open() -> void:
 	if not profile or visible:
 		return
+	_session = profile.prayer_session
 	suggested=""
 	guide_toggle.set_pressed_no_signal(not _guide_hidden and not profile.has_crafted_skill("sk_mist_flask"))
 	panel.show()
@@ -689,6 +711,7 @@ func close(show_notice:=true) -> void:
 	panel.show()
 	hide()
 	skill_page.hide()
+	prayer.reset()
 	_choices.hide()
 	_close_tracking()
 	set_process(false)
@@ -791,6 +814,7 @@ func build_ui() -> void:
 	for button in slot_buttons:
 		button.visible = not potion_mode
 	use_potion.visible = potion_mode
+	%Prayer.visible = not potion_mode and stage == "idle"
 	%Bag.text = "素材库"
 	%Recipe.text = "药剂" if potion_mode else "配方"
 	%Rate.text = "成功率"
@@ -855,6 +879,7 @@ func _refresh_skill() -> void:
 	%Costs.text = "投料  %d / 2" % filled
 	selected_skill = FORGE.match_materials(selected_materials[0], selected_materials[1])
 	forecast = FORGE.preview(profile, selected_skill, brew_potion) if selected_skill != "" else {}
+	_counts = ORDER.input_counts(profile,forecast)
 	_refresh_batch()
 	%Clear.visible = brew_potion != "" or filled > 0
 	feedback.text = ""
@@ -893,10 +918,17 @@ func _units(id: String) -> int:
 func _on_setting_changed(section: String, key: String, _value: Variant) -> void:
 	if section == GRAPHICS.SECTION and key in ["", GRAPHICS.WORKSHOP_LOW_FLASH]:
 		pot.reduced = GRAPHICS.workshop_low_flash(settings)
+		prayer.refresh()
 		pot.queue_redraw()
 
 func _brew() -> void:
-	if not visible or stage != "idle" or not $Panel/Page.visible or _gate > 0 or _writing:
+	if not visible or prayer.visible or stage != "idle" or not $Panel/Page.visible or _gate > 0 or _writing:
+		return
+	if _session != profile.prayer_session:
+		prayer.reset()
+		_session = profile.prayer_session
+		build_ui()
+		feedback.text = "存档已更新，请重新确认。"
 		return
 	if not forecast.get("ready",false):
 		return
@@ -904,10 +936,20 @@ func _brew() -> void:
 		_brew_formula()
 		return
 	var current := FORGE.preview(profile, selected_skill, brew_potion)
-	if current != forecast or batch_count > current.max_batch:
+	if current != forecast or batch_count < 1 or batch_count > current.max_batch \
+			or (prayer.has_prayer() and _counts != ORDER.input_counts(profile,current)):
 		build_ui()
 		feedback.text = "库存或炉况已经变化，请重新确认。"
 		return
+	# Exactly one read, after stock and stove checks, before pour clears the UI.
+	if prayer.has_prayer():
+		var wish: String = prayer.confirmed_wish()
+		_operation = ORDER.new(profile,ORDER.HOST.shared(get_tree()))
+		var checked := _operation.capture(wish,selected_skill,forecast,batch_count,brew_potion)
+		if not checked.ok:
+			_clear_operation()
+			feedback.text = checked.message
+			return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("%s:phenomenon:%s" % [profile.workshop.seed,forecast.sequence]).hash()
 	var roll := rng.randi_range(1,100)
@@ -941,7 +983,16 @@ func _settle(buff: int) -> void:
 	_writing = true
 	# A replayed receipt is successful but did not add stock during this call.
 	var previous_sequence := int(profile.save.get_value("quality_skills","next_sequence",1))
-	receipt = FORGE.brew_batch(profile, selected_skill,forecast.stock,forecast.sequence,batch_count,buff,brew_potion)
+	if _operation == null:
+		receipt = FORGE.brew_batch(profile, selected_skill,forecast.stock,forecast.sequence,batch_count,buff,brew_potion)
+	else:
+		var active := _operation
+		_change_stage("prayer")
+		var settled: Dictionary = await active.complete(buff)
+		if active != _operation or not is_inside_tree():
+			return
+		_clear_operation()
+		receipt = settled
 	_writing = false
 	if not receipt.ok:
 		_show_furnace()
@@ -958,6 +1009,9 @@ func _change_stage(next: String) -> void:
 	rack_note = ""
 	keep_brewing.hide()
 	%Selection.visible = stage in ["idle","pour"]
+	%Prayer.visible = stage == "idle" and not potion_mode
+	if stage == "pour":
+		prayer.reset()
 	%Header.visible = stage == "idle"
 	skill_tab.visible = stage == "idle"
 	potion_tab.visible = stage == "idle"
@@ -1044,7 +1098,7 @@ func _notification(what: int) -> void:
 		anomaly.cancel_drag()
 
 func _input(event: InputEvent) -> void:
-	if not visible:
+	if not visible or prayer.visible:
 		return
 	if track_prompt.visible:
 		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
@@ -1121,7 +1175,7 @@ func _input(event: InputEvent) -> void:
 					return
 				if focused in potion_buttons.values() and focused != potion_buttons[""] and not focused.button_pressed:
 					return
-				if focused not in [%Codex,%Exit]:
+				if focused not in [%Codex,%Exit,%Prayer]:
 					_brew()
 					get_viewport().set_input_as_handled()
 			KEY_DELETE, KEY_BACKSPACE:

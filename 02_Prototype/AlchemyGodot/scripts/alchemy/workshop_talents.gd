@@ -209,7 +209,7 @@ static func _reclaim(profile, run_id:String, report:Dictionary, data:Dictionary)
 		return ""
 	var seen:Dictionary={}
 	for id in paid:
-		if not id is String or not SKILLS.SKILLS.has(id) or seen.has(id): return ""
+		if not id is String or not SKILLS.available(id,profile) or seen.has(id): return ""
 		seen[id]=true
 	var stock:Dictionary=profile.quality_skill_stock()
 	var gifted:Dictionary=data.get("gifted",{})
@@ -219,7 +219,7 @@ static func _reclaim(profile, run_id:String, report:Dictionary, data:Dictionary)
 		gifted[id]=int(gifted.get(id,0))+1
 		names.append(SKILLS.title(id))
 	data.gifted=gifted
-	profile.save.set_value("quality_skills","stock",stock)
+	profile.write_quality_stock(stock)
 	return "留样入库："+"、".join(names)
 
 static func settle(profile, run_id: String, report: Dictionary) -> void:
@@ -288,13 +288,13 @@ static func village_action(profile, action: String, first: String, second: Strin
 			samples[first] = mini(int(samples.get(first,0)),int(personal[first]))
 			data.samples = samples
 			stock[first] -= 1
-			profile.save.set_value("quality_skills","stock",stock)
+			profile.write_quality_stock(stock)
 			var units := clampi(floori(float(p.main_units)/2.0),1,3)
 			_charge(profile,{p.main:units},1)
 			message = "拆剂返还%s ×%d。" % [MATERIALS.name_of(p.main),units]
 		"incubate":
 			var inputs := _cost(first)
-			if int(talents.get("w10",0)) == 0 or not data.get("incubator",{}).is_empty() or inputs.is_empty() or not profile.has_crafted_skill(first) or not profile.has_materials(inputs):
+			if not SKILLS.SKILLS.has(first) or int(talents.get("w10",0)) == 0 or not data.get("incubator",{}).is_empty() or inputs.is_empty() or not profile.has_crafted_skill(first) or not profile.has_materials(inputs):
 				return "请选有材料的熟方，并先处理现有温养。"
 			var potion := SKILLS.potion(first)
 			if potion != "":
@@ -323,7 +323,7 @@ static func village_action(profile, action: String, first: String, second: Strin
 				incubated[first] = int(incubated.get(first,0))+1
 				data.incubated = incubated
 				stock[first] = int(stock.get(first,0))+1
-				profile.save.set_value("quality_skills","stock",stock)
+				profile.write_quality_stock(stock)
 				message = "温养完成，已领取%s ×1。" % SKILLS.title(first)
 			else:
 				return "炉单状态已变化。"

@@ -114,7 +114,7 @@ func cast(world, info: Dictionary) -> void:
 		var state: Dictionary = info.get("state",info)
 		var family := String(state.get("attribute","以太"))
 		colour = PALETTE.main_color(family, Color("#b494d4"))
-	elif event in ["cast","impact","zone_tick"] and (CAT.SKILLS.has(id) or id.begins_with("combo_")):
+	elif event in ["cast","impact","zone_tick"] and (CAT.known(id) or id.begins_with("combo_")):
 		if event == "cast":
 			if not info.has("from"):
 				return

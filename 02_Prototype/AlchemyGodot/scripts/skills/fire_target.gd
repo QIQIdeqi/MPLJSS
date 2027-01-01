@@ -29,7 +29,7 @@ func bind(field, q) -> void:
 
 func _process(_delta: float) -> void:
 	var e: Dictionary = runes.fire_lock
-	if not arena.quality_battle or arena.quality_battle.runes!=runes or runes.rank("sk_fireball","tracking")==0 or not runes._living(e) or not arena.enemies.any(func(other): return is_same(other,e)):
+	if not arena.quality_battle or arena.quality_battle.runes!=runes or not runes.tracking_enabled() or not runes._living(e) or not arena.enemies.any(func(other): return is_same(other,e)):
 		runes.fire_lock = {}
 		hide()
 		queue_free()

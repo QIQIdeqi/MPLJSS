@@ -125,7 +125,8 @@ func load_inventory(profile: ProfileStore) -> void:
 	cards.clear()
 	for b in _grid.get_children():
 		b.free()
-	for id: String in SKILLS.ids():
+	var available: Array = profile.quality_inventory_ids() if profile else []
+	for id: String in available:
 		if int(stock.get(id,0)) <= 0:
 			continue
 		# Leave a gap between hit areas. 117 design units map to whole pixels at both 720p and 900p.
@@ -138,7 +139,12 @@ func load_inventory(profile: ProfileStore) -> void:
 		b.tooltip_text = _tooltip(id)
 		cards[id] = b
 	# 共用一个药架。凑不满五种库存时，收短药架并隐藏共鸣区。
-	_capacity = clampi(cards.size(),1,LIMIT)
+	var distinct := []
+	for id: String in cards:
+		if not SKILLS.in_roster(distinct,id):
+			distinct.append(id)
+			if distinct.size()==LIMIT: break
+	_capacity = clampi(distinct.size(),1,LIMIT)
 	var full := _capacity == LIMIT
 	skill_list.size.x = 150 * _capacity
 	skill_list.position.x = 1008.0 - skill_list.size.x*0.5
@@ -203,6 +209,15 @@ func _choose_card(id: String) -> void:
 		cancel_edit()
 		slots[draft.find(id)].grab_focus()
 		return
+	if SKILLS.in_roster(draft,id):
+		# A new name or palette can replace its source, never fill two slots.
+		for i in draft.size():
+			if SKILLS.in_roster([draft[i]],id):
+				var swapped := draft.duplicate()
+				swapped[i] = id
+				_commit(swapped)
+				_fly(id,i)
+				return
 	if draft.size() >= LIMIT:
 		_arm(id if id != _armed else "")
 		return
@@ -232,6 +247,10 @@ func _plan(index: int) -> Array:
 	if _armed.is_empty() or index < 0 or index >= _capacity: return []
 	var source := draft.find(_armed)
 	var result := draft.duplicate()
+	if source < 0:
+		var others := draft.duplicate()
+		if index < others.size(): others.remove_at(index)
+		if SKILLS.in_roster(others,_armed): return []
 	if index >= draft.size():
 		if source >= 0:
 			if source == draft.size()-1: return []

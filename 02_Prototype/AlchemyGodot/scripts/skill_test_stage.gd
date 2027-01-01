@@ -66,6 +66,22 @@ var _pursuit_left := 0.0
 var _pursuit_stop_distance := 60.0
 
 
+var _practice_source: RefCounted
+
+# Independent of this sandbox's deliberately empty profile_path().
+func use_practice_archive(slot: String) -> void:
+	if not is_inside_tree() and not slot.is_empty():
+		_practice_source = load("res://scripts/ai/prayer/archive.gd").for_practice(slot)
+
+func practice_owner() -> RefCounted:
+	return _practice_source if _practice_source!=null else profile_store
+
+func practice_ids() -> Array:
+	var ids := BUILD_SKILLS.ids()
+	if _practice_source != null:
+		ids.append_array(_practice_source.ids)
+	return ids
+
 func _ready() -> void:
 	player.position = TEST_SPAWN
 	setup_combat_canvas()
@@ -261,11 +277,11 @@ func _valid_test_bindings(ids: Array, bindings: Array) -> bool:
 func configure_quality_test(ids: Array, bindings: Array, _actor_level: int = 1, ten_bolt_slots := false, auto_prepare := true) -> bool:
 	if ids.size() > 5 or (ten_bolt_slots and not ids.is_empty()):
 		return false
-	var seen := {}
+	var seen := []
 	for id in ids:
-		if not BUILD_SKILLS.SKILLS.has(id) or seen.has(id):
+		if not BUILD_SKILLS.available_at(id,self) or BUILD_SKILLS.in_roster(seen,id):
 			return false
-		seen[id] = true
+		seen.append(id)
 	if not _valid_test_bindings(ids, bindings):
 		return false
 	var next := QUALITY_BATTLE.new()
@@ -451,7 +467,7 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 	if resize_layout and number in [2,3,5,10,50,140] and test_dummy_count < 5:
 		set_test_dummy_count(5)
 	var offsets := [Vector2(72,0),Vector2(99,16),Vector2(108,-20),Vector2(142,18),Vector2(172,-20)]
-	build_hint = str(BUILD_SKILLS.TUNING.get(id, {}).get("trade",""))
+	build_hint = str(BUILD_SKILLS.tuning(id).get("trade",""))
 	match base:
 		"sk_mist_flask", "sk_feather_draught":
 			if resize_layout and number!=98 and rune not in ["decoy","kill_chain"]:
@@ -541,7 +557,7 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 			build_hint = "站在原地，观察同一时间内的施放次数。"
 		"cast_range":
 			if id != "magic_bolt":
-				var reach := float(BUILD_SKILLS.TUNING[id].range_units) * SKILLS.UNIT
+				var reach := float(BUILD_SKILLS.tuning(id).range_units) * SKILLS.UNIT
 				for i in offsets.size():
 					offsets[i] = Vector2.RIGHT.rotated(0.14 * (i - 2)) * reach * 1.05
 				build_hint = "木桩在原射程的 105% 处，可对比加长前后的射程。"
@@ -561,7 +577,7 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 		"control_time":
 			build_hint += " 对比命中后异常状态的持续时间。"
 		"area_up":
-			var radius := float(BUILD_SKILLS.TUNING.get(id, {}).get("radius_units",1.0)) * SKILLS.UNIT
+			var radius := float(BUILD_SKILLS.tuning(id).get("radius_units",1.0)) * SKILLS.UNIT
 			offsets[1] = offsets[0] + Vector2.DOWN * radius * 1.12
 			offsets[2] = offsets[0] + Vector2.UP * radius * 1.45
 			build_hint += " 看边缘木桩是否进入作用范围。"

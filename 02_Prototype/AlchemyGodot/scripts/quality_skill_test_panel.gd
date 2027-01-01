@@ -854,7 +854,7 @@ func _refresh_picks() -> void:
 	var recipe := _value(recipe_menu)
 	var potion := _value(potion_menu)
 	var matches := []
-	for candidate in SKILLS.ids():
+	for candidate in stage.practice_ids():
 		if family != "" and SKILLS.family(candidate) != family:
 			continue
 		if recipe != "" and SKILLS.base_id(candidate) != recipe:
@@ -871,14 +871,14 @@ func _refresh_picks() -> void:
 		for candidate in options:
 			pick.add_icon_item(SKIN.SPELLS.badge(SKILLS.potion(candidate)),SKILLS.title(candidate))
 			pick.set_item_metadata(pick.item_count-1,candidate)
-			pick.get_popup().set_item_tooltip(pick.item_count-1,SKIN.SPELLS.origin(candidate)+"\n"+SKILLS.TUNING[candidate].description)
+			pick.get_popup().set_item_tooltip(pick.item_count-1,SKIN.SPELLS.origin(candidate)+"\n"+SKILLS.tuning(candidate).description)
 		_select(pick,id)
 		_pictures[i].queue_redraw()
 		pick.queue_redraw()
 		pick.icon = null
 		pick.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 		socket_views[i].queue_redraw()
-		pick.tooltip_text = SKIN.SPELLS.origin(id)+"\n"+SKILLS.TUNING[id].description if id!="" else "选择技能后立刻加入编组。"
+		pick.tooltip_text = SKIN.SPELLS.origin(id)+"\n"+SKILLS.tuning(id).description if id!="" else "选择技能后立刻加入编组。"
 		slot_states[i].disabled = id==""
 
 func _pick_changed(option: int, index: int) -> void:
@@ -1069,7 +1069,9 @@ func _refresh_detail() -> void:
 		detail_name.text = SKILLS.title(selected)
 		detail_name.add_theme_color_override("font_color", SKIN.SPELLS.family_ink(selected))
 		var kind := SKILLS.potion(selected)
-		if kind.is_empty():
+		if selected.begins_with("pr1_"):
+			_origin.text = "祈祷 · 源自%s" % SKILLS.title(SKILLS.action_id(selected))
+		elif kind.is_empty():
 			_origin.text = "%s · 基础技能" % SKILLS.FAMILY_NAMES[SKILLS.family(selected)]
 		else:
 			_origin.text = "%s药剂 · 源自%s" % [POTIONS[kind], SKILLS.title(SKILLS.base_id(selected))]

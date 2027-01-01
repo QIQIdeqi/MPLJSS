@@ -81,11 +81,13 @@ var frame: int
 var alpha: float
 var body_scale := 1.0
 var hit: bool
+var _tint := Color.WHITE
 var slam := false
 var end_time: float
 
 
 func begin(info: Dictionary) -> void:
+	_tint = info.get("fx_tint",Color.WHITE)
 	state = info.get("state", {})
 	generation = int(state.get("_pool_generation", 0))
 	number = clampi(int(state.get("number", info.get("number", 1))), 1, 200)
@@ -275,7 +277,7 @@ func quad(row: int, center: Vector3, across: Vector3, along: Vector3,
 			HD_ATLAS.dress(sprite)
 	if texture == SHEET or texture == BURSTS or texture == EMBER:
 		sprite.frame = row * FRAMES + posmod(frame + offset, FRAMES)
-	sprite.modulate = Color(dye, opacity * alpha)
+	sprite.modulate = Color(dye * _tint, opacity * alpha)
 	var x := across / cell
 	var y := along / cell
 	if world:

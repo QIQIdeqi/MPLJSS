@@ -33,6 +33,9 @@ func _heal(amount: float) -> float:
 	life += amount
 	return amount
 
+func _roster() -> Array:
+	return TABLE.ids()
+
 func _run() -> void:
 	seed(141)
 	var enemies := []
@@ -46,7 +49,7 @@ func _run() -> void:
 	var names := {}
 	var manager := MANAGER.new()
 	manager.setup(&"",self)
-	for id in TABLE.ids():
+	for id in _roster():
 		current += 1
 		_check(TABLE.number(id)==current and not names.has(TABLE.title(id)),"order/name")
 		names[TABLE.title(id)] = true

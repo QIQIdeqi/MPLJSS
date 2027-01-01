@@ -30,7 +30,59 @@ static func _cell(id: StringName) -> Vector2i:
 	return Vector2i(CATALOG.recipe_index(id) - 1, FAMILIES.find(CATALOG.family(id)))
 
 
+# Reuse an existing recipe stamp. This is the same 48 px product mark
+# used on the vial, in the gate loadout, and in combat.
+static func marked(action: String, tint: Color, contact := "native") -> Texture2D:
+	var stamp := glyph(action)
+	if stamp == null:
+		return null
+	var img := stamp.get_image()
+	if img == null or img.get_size() != Vector2i(CELL,CELL):
+		return null
+	img = img.duplicate()
+	for y in CELL:
+		for x in CELL:
+			var ink := img.get_pixel(x,y)
+			if ink.a > 0.0:
+				img.set_pixel(x,y,ink * tint)
+	# A small glint in the open corner leaves the potion seal unobstructed.
+	for y in range(-4,5):
+		for x in range(-4,5):
+			var d := absi(x) + absi(y)
+			if d <= 4:
+				img.set_pixel(41+x,6+y, INK if d == 4 else (IVORY * tint if x == 0 or y == 0 or d < 3 else Color("ce9045")))
+	# A directional barb or a short cool stroke reads separately from
+	# the lower potion seal. Never alter the source atlas or normal glyph.
+	if contact.contains("push") or contact.contains("pull"):
+		var side := 1 if contact.contains("push") else -1
+		var move_y := 21 if contact.begins_with("slow_") else 15
+		for y in range(-3,4):
+			var x := 41+(2-absi(y))*side
+			for u in range(-2,3):
+				img.set_pixel(x+u,move_y+y,INK if absi(u)==2 else IVORY*tint)
+	if contact.contains("slow"):
+		var height := 21 if contact.ends_with("_slow") else 15
+		for x in range(37,46):
+			for y in range(-1,2):
+				img.set_pixel(x,height+y,Color("97e8df") if y==0 and x>37 and x<45 else INK)
+	if contact.contains("heal"):
+		var center := 23 if contact.ends_with("_heal") else 15
+		for x in range(-4,5):
+			for y in range(-4,5):
+				if mini(absi(x),absi(y))<=1:
+					img.set_pixel(41+x,center+y,Color("aaf7c2") if (x==0 or y==0) and maxi(absi(x),absi(y))<=3 else INK)
+	return ImageTexture.create_from_image(img)
+
 static func glyph(id: StringName, fallback: Texture2D = null) -> Texture2D:
+	if String(id).begins_with("pr1_"):
+		var row := CATALOG.tuning(id)
+		if row.is_empty():
+			return null
+		if not _cache.has(id):
+			if _cache.size() >= 264:
+				_cache.erase(_cache.keys()[0])
+			_cache[id] = marked(row.origin_action,row.fx_tint,row.get("contact","native"))
+		return _cache[id]
 	if _cache.has(id):
 		return _cache[id]
 	var cell := _cell(id)
@@ -58,7 +110,7 @@ static func badge(kind: String) -> Texture2D:
 	return _badges[kind]
 
 static func origin(id: String) -> String:
-	if not CATALOG.SKILLS.has(id):
+	if not CATALOG.known(id):
 		return ""
 	var kind := CATALOG.potion(id)
 	var family: String = CATALOG.FAMILY_NAMES[CATALOG.family(id)]
@@ -110,29 +162,54 @@ static func _stamp_sheet() -> Texture2D:
 
 
 static func flask(id: StringName) -> Texture2D:
+	if String(id).begins_with("pr1_") and not CATALOG.known(id):
+		return null
 	if _flasks.has(id):
 		return _flasks[id]
+	var product := compose_flask(id,glyph(id))
+	if product == null:
+		return null if String(id).begins_with("pr1_") else glyph(id)
+	if _flasks.size() >= 264:
+		_flasks.erase(_flasks.keys()[0])
+	_flasks[id] = product
+	return product
+
+# In the headless renderer get_image() may return the live backing image.
+# Only the copy printed on the vial is 64px. The 48px inventory stamp and
+# all references to its cached texture must stay byte-identical.
+static func vial_stamp(stamp: Texture2D) -> Image:
+	if stamp == null:
+		return null
+	var mark := stamp.get_image()
+	if mark == null or mark.is_empty():
+		return null
+	var print_copy: Image = mark.duplicate()
+	print_copy.resize(64,64,Image.INTERPOLATE_CUBIC)
+	return print_copy
+
+
+# Same recipe art and seal placement before and after publication.
+static func compose_flask(id: StringName, stamp: Texture2D) -> Texture2D:
 	var cell := _cell(id)
-	if cell.y < 0 or cell.x < 0 or cell.x >= COLUMNS:
+	if cell.y < 0 or cell.x < 0 or cell.x >= COLUMNS or stamp == null:
 		return null
 	if not _bottles:
 		_bottles = FLASKS.get_image()
-	if not _bottles or _bottles.get_width() < COLUMNS * VIAL:
-		return glyph(id)
+	if not _bottles or _bottles.get_width() < COLUMNS * VIAL or _bottles.get_height() < (cell.y+1) * VIAL:
+		return null
 	var piece := _bottles.get_region(Rect2i(cell * VIAL, Vector2i.ONE * VIAL))
 	if piece.get_format() != Image.FORMAT_RGBA8:
 		piece.convert(Image.FORMAT_RGBA8)
 	# Sample the clean edge of each row, preserving the liquid's vertical lighting.
 	for y in range(86,130):
 		piece.fill_rect(Rect2i(57,y,46,1),piece.get_pixel(103,y))
-	var mark := glyph(id).get_image()
-	mark.resize(64,64,Image.INTERPOLATE_CUBIC)
+	var mark := vial_stamp(stamp)
+	if mark == null:
+		return null
 	piece.blend_rect(mark,Rect2i(0,0,64,64),Vector2i(48,74))
 	piece.blend_rect(_glass_light(), Rect2i(0, 0, VIAL, VIAL), Vector2i.ZERO)
 	piece.generate_mipmaps()
-	var result := ImageTexture.create_from_image(piece)
-	_flasks[id] = result
-	return result
+	return ImageTexture.create_from_image(piece)
 
 
 static func reflection() -> Texture2D:

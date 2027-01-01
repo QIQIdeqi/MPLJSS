@@ -41,7 +41,7 @@ static func _index_recipes() -> Dictionary:
 	return index
 
 static func recipe(id: String) -> Dictionary:
-	if not SKILLS.SKILLS.has(id):
+	if not SKILLS.known(id):
 		return {}
 	var family: String = SKILLS.family(id)
 	var i: int = SKILLS.recipe_index(id) - 1
@@ -161,6 +161,25 @@ static func brew(profile, id: String, expected_stock: int, sequence: int, potion
 	return brew_batch(profile, id, expected_stock, sequence, 1, Buff.NONE, potion)
 
 static func brew_batch(profile, id: String, expected_stock: int, sequence: int, count: int, buff: int, potion: String = "") -> Dictionary:
+	return _settle(profile,id,expected_stock,sequence,count,buff,potion,{})
+
+# Project the same RNG and talent changes in an isolated copy. No materials,
+# counters, gifts, ownership or UI state change while awaiting a provider.
+static func forecast_prayer(profile, id: String, expected_stock: int, sequence: int, count: int, buff: int, potion: String) -> Dictionary:
+	var checked := _check(profile,id,expected_stock,sequence,count,buff,potion)
+	if not checked.has("forecast"):
+		return checked
+	var copy := ProfileStore.new()
+	copy.save = ConfigFile.new()
+	copy.restore(profile.snapshot(),false)
+	var p: Dictionary = checked.forecast
+	var projected := _roll_batch(copy,id,p.duplicate(true),count,buff)
+	var relevant := [id,p,count,buff,projected.outputs,projected.gained,projected.pity,
+		profile.material_count(p.main),profile.material_count(p.aux),potion_stock(profile),
+		STAR_WORKSHOP.ranks(profile),STAR_WORKSHOP.state(profile)]
+	return {"forecast":p,"actions":projected.outputs.keys(),"stamp":JSON.stringify(relevant,"",true,true).sha256_text()}
+
+static func _check(profile, id: String, expected_stock: int, sequence: int, count: int, buff: int, potion: String) -> Dictionary:
 	if candidates(id,potion).is_empty():
 		return {"ok":false, "message":"请选择基础配方和有效的药剂。"}
 	if count < 1 or buff < Buff.NONE or buff > Buff.PROTECT or sequence < 1 or expected_stock < 0:
@@ -168,14 +187,39 @@ static func brew_batch(profile, id: String, expected_stock: int, sequence: int, 
 	var latest: Dictionary = profile.save.get_value("quality_skills", "receipt", {})
 	if (latest.get("sequence", -1) == sequence and latest.get("base", "") == id
 			and latest.get("potion","") == potion
-			and latest.get("before", -1) == expected_stock and latest.get("count", 1) == count
+			and latest.get("input_stock",latest.get("before",-1)) == expected_stock and latest.get("count", 1) == count
 			and latest.get("buff", Buff.NONE) == buff):
 		return latest.duplicate(true)
 	var p := preview(profile, id, potion)
 	if p.is_empty() or p.sequence != sequence or p.stock != expected_stock or count > p.max_batch:
 		return {"ok":false, "message":"库存或炉次已经变化，请重新查看配方。"}
+	return {"forecast":p}
+
+static func _settle(profile, id: String, expected_stock: int, sequence: int, count: int, buff: int, potion: String, bundle: Dictionary) -> Dictionary:
+	var checked := _check(profile,id,expected_stock,sequence,count,buff,potion) if bundle.is_empty() else forecast_prayer(profile,id,expected_stock,sequence,count,buff,potion)
+	if not checked.has("forecast"):
+		return checked
+	var p: Dictionary = checked.forecast
 	var backup: Dictionary = profile.snapshot()
-	var result := _roll_batch(profile, id, p, count, buff)
+	var aliases := {}
+	var first := false
+	if not bundle.is_empty():
+		if bundle.get("stamp") != checked.stamp or checked.actions.is_empty():
+			return {"ok":false,"message":"炉次已变，请重新查看配方。"}
+		var first_id: String = bundle.get("aliases",{}).get(checked.actions[0],"")
+		first = not profile.has_crafted_skill(first_id)
+		if not load("res://scripts/ai/prayer/archive.gd").install(profile,bundle,checked.actions):
+			profile.restore(backup)
+			return {"ok":false,"message":"成品资源未能归档，材料已保留。"}
+		aliases = bundle.aliases
+	var result := _roll_batch(profile,id,p,count,buff,aliases)
+	if not aliases.is_empty():
+		result.first = first
+		# The input recipe is the replay key. The receipt shows the stock of the actual product.
+		result.input_stock = p.stock
+		result.before = int(profile.quality_skill_stock().get(result.skill,0))
+		result.after = result.before + int(result.outputs[result.skill])
+		result.prayer = bundle.refs[result.skill].operation
 	profile.material_inventory[p.main] = profile.material_count(p.main) - result.spent_main
 	profile.material_inventory[p.aux] = profile.material_count(p.aux) - result.spent_aux
 	if result.learned:
@@ -183,7 +227,7 @@ static func brew_batch(profile, id: String, expected_stock: int, sequence: int, 
 		for output: String in result.outputs:
 			stock[output] = int(stock.get(output,0)) + int(result.outputs[output])
 			profile.record_crafted_skill(output)
-		profile.save.set_value("quality_skills", "stock", stock)
+		profile.write_quality_stock(stock)
 		if potion != "":
 			var supply := potion_stock(profile)
 			supply[potion] -= result.successes
@@ -201,7 +245,7 @@ static func brew_batch(profile, id: String, expected_stock: int, sequence: int, 
 		return {"ok":false, "message":"保存失败，材料已保留，可重试。"}
 	return result
 
-static func _roll_batch(profile, id: String, p: Dictionary, count: int, buff: int) -> Dictionary:
+static func _roll_batch(profile, id: String, p: Dictionary, count: int, buff: int, aliases: Dictionary = {}) -> Dictionary:
 	var talents := STAR_WORKSHOP.ranks(profile)
 	var ledger := STAR_WORKSHOP.state(profile)
 	var teaching := bool(p.teaching)
@@ -228,6 +272,7 @@ static func _roll_batch(profile, id: String, p: Dictionary, count: int, buff: in
 				# Keep outcome RNG independent of talent rolls, batch size and replay.
 				choice.seed = ("%s:formula:%s:%s:%s" % [profile.workshop.seed,id,p.potion,p.sequence+i]).hash()
 				output = p.options[choice.randi_range(0,2)]
+			output = aliases.get(output,output)
 			outputs[output] = int(outputs.get(output,0)) + copies
 		STAR_WORKSHOP.record_brew(profile, output, p, learned, rng, copies, talents)
 		if learned:

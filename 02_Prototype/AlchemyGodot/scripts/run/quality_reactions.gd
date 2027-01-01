@@ -27,10 +27,10 @@ static func effect_for(recipe: Dictionary) -> String:
 
 
 static func form(host: String) -> String:
-	if not CATALOG.SKILLS.has(host):
+	if not CATALOG.known(host):
 		return ""
 	if CATALOG.base_id(host)=="sk_soul_thread": return "chain"
-	var shape: String = CATALOG.TABLE.by_id[host].effect
+	var shape: String = CATALOG.TABLE.by_id[CATALOG.action_id(host)].effect
 	match shape:
 		"projectile": return "path" if CATALOG.base_id(host)=="sk_rolling_stone" else "point"
 		"zone": return "area"
@@ -47,7 +47,7 @@ const STAT_LABELS := {
 }
 
 static func stat_field(host: String, solid: bool) -> String:
-	var row: Dictionary = CATALOG.TABLE.by_id.get(host, {})
+	var row: Dictionary = CATALOG.TABLE.by_id.get(CATALOG.action_id(host), {})
 	var key: String = row.get("solid" if solid else "primary", "")
 	if solid and row.get("primary") in ["shield","movement","heal"]:
 		return "duration" if CATALOG.number(host) != 181 else "heal"
@@ -62,7 +62,7 @@ static func preview(ids: Array) -> Dictionary:
 	for raw_id in ids:
 		var id := str(raw_id)
 		var family := CATALOG.family(id)
-		if family.is_empty() or id in members:
+		if family.is_empty() or CATALOG.in_roster(members,id):
 			return {}
 		members.append(id)
 		if not groups.has(family):

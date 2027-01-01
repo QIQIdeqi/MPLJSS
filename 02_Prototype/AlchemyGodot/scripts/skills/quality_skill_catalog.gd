@@ -27,17 +27,111 @@ const STARTERS := {
 }
 const COLORS := {"star":Color("#ed884e"), "tide":Color("#56bbaa"), "crystal":Color("#90adce"), "aether":Color("#b494d4")}
 
+# A dynamic row is an immutable projection of a validated profile resource.
+# Never add it to the recipe list, rune draft tables or ordinary skill pool.
+static var _bound := {}
+
+static func bind_rows(owner: RefCounted, rows: Dictionary) -> void:
+	var key := owner.get_instance_id()
+	for id in _bound.keys():
+		var handles: Dictionary = _bound[id].owners
+		handles.erase(key)
+		for prior in handles.keys():
+			if handles[prior].get_ref() == null:
+				handles.erase(prior)
+		if handles.is_empty():
+			_bound.erase(id)
+	for id: String in rows:
+		var row: Dictionary = rows[id]
+		if not id.begins_with("pr1_") or not SKILLS.has(row.get("origin_action","")):
+			continue
+		if not _bound.has(id):
+			row.make_read_only()
+			# Keep the item and its art distinct in inventory. The five slots
+			# count gameplay, not alternate labels or paint on the same bottle.
+			var rules := row.duplicate()
+			for field in ["id","name","fx_tint","trade","description","balance_revision"]:
+				rules.erase(field)
+			rules.make_read_only()
+			_bound[id] = {"row":row,"rules":rules,"owners":{}}
+		if _bound[id].row == row:
+			_bound[id].owners[key] = weakref(owner)
+
+# An exact reskin keeps its inventory ID, but it must still occupy the
+# original rule in field formulas and the introductory pair table.
+static func rule_id(id: String) -> String:
+	return _extra(id).get("same_action",id) if id.begins_with("pr1_") else id
+
+static func rule_ids(ids: Array) -> Array:
+	var result := ids
+	for i in ids.size():
+		var key := rule_id(str(ids[i]))
+		if key!=ids[i]:
+			if is_same(result,ids): result=ids.duplicate()
+			result[i]=key
+	return result
+
+static func in_roster(ids: Array, id: String) -> bool:
+	if id in ids:
+		return true
+	# A neutral wish may change only the name and palette. A cosmetic
+	# copy and the original count as one rule set in either slot order.
+	var natural := rule_id(id)
+	for other in ids:
+		var key := str(other)
+		if natural==rule_id(key):
+			return true
+		if _bound.has(id) and _bound.has(key) and _bound[key].rules==_bound[id].rules:
+			return true
+	return false
+
+static func available(id: String, owner: Variant) -> bool:
+	if SKILLS.has(id):
+		return true
+	if not owner is Object or not is_instance_valid(owner) or not _bound.has(id):
+		return false
+	var handles: Dictionary = _bound[id].owners
+	var key: int = owner.get_instance_id()
+	return handles.has(key) and handles[key].get_ref() == owner
+
+static func available_at(id: String, field: Variant) -> bool:
+	if SKILLS.has(id):
+		return true
+	if not id.begins_with("pr1_") or not is_instance_valid(field):
+		return false
+	var owner: Variant = field.practice_owner() if field.has_method("practice_owner") else field.get("profile_store")
+	return available(id,owner)
+
+static func known(id: String) -> bool:
+	return SKILLS.has(id) or not _extra(id).is_empty()
+
+static func _extra(id: String) -> Dictionary:
+	if not _bound.has(id):
+		return {}
+	for ref in _bound[id].owners.values():
+		if ref.get_ref() != null:
+			return _bound[id].row
+	_bound.erase(id)
+	return {}
+
+static func tuning(id: String) -> Dictionary:
+	return TUNING[id] if TUNING.has(id) else _extra(id)
+
+static func action_id(id: String) -> String:
+	return _extra(id).get("origin_action",id) if id.begins_with("pr1_") else id
+
 static func ids() -> Array:
 	return SKILLS.keys()
 
 static func family(id: String) -> String:
-	return SKILLS[id][1] if SKILLS.has(id) else ""
+	return SKILLS[id][1] if SKILLS.has(id) else _extra(id).get("family", "")
 
 static func recipe_index(id: String) -> int:
-	return SKILLS[id][2] if SKILLS.has(id) else 0
+	var source := action_id(id)
+	return SKILLS[source][2] if SKILLS.has(source) else 0
 
 static func title(id: String) -> String:
-	return SKILLS[id][0] if SKILLS.has(id) else ""
+	return SKILLS[id][0] if SKILLS.has(id) else _extra(id).get("name", "")
 
 const MAGIC_BOLT_DESCRIPTION := "自动攻击最近的敌人。不带技能时，魔法弹能装 %d 枚符文。"
 
@@ -84,10 +178,10 @@ static func migrate_id(id: String) -> String:
 	return LEGACY.get(id, id)
 
 static func base_id(id: String) -> String:
-	return TUNING.get(id, {}).get("base_id", "")
+	return tuning(id).get("base_id", "")
 
 static func number(id: String) -> int:
-	return TUNING.get(id, {}).get("number", 0)
+	return tuning(id).get("number", 0)
 
 static func from_number(n: int) -> String:
 	if n < 1 or n > TABLE.rows.size():
@@ -95,7 +189,7 @@ static func from_number(n: int) -> String:
 	return TABLE.rows[n - 1].id
 
 static func potion(id: String) -> String:
-	return TUNING.get(id, {}).get("potion", "")
+	return tuning(id).get("potion", "")
 
 static func base_ids() -> Array[String]:
 	var result: Array[String] = []
@@ -105,7 +199,7 @@ static func base_ids() -> Array[String]:
 
 static func definition(id: String, legacy: Dictionary = {}) -> Dictionary:
 	if not SKILLS.has(id):
-		return {}
+		return _extra(id).duplicate(true)
 	var row := legacy.duplicate(true)
 	row.merge(TUNING[id], true)
 	row.id = id

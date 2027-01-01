@@ -53,7 +53,7 @@ static var ROWS: Array[Dictionary] = []
 static var INDEX := {}
 
 static func by_id(id: StringName) -> Dictionary:
-	return INDEX.get(String(id), {})
+	return INDEX[id] if INDEX.has(id) else CAT.definition(String(id))
 
 static func ids() -> Array[String]:
 	var result: Array[String] = []

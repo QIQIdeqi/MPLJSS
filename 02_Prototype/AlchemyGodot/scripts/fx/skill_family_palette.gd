@@ -21,6 +21,8 @@ static var _textures: Dictionary = {}
 static func attribute_for(skill_id: String) -> String:
 	if FOLDERS.has(skill_id):
 		return skill_id
+	if skill_id.begins_with("pr1_"):
+		return String(DATA.by_id(skill_id).get("attribute",""))
 	if not _attributes.has(skill_id):
 		var row := DATA.by_id(skill_id)
 		_attributes[skill_id] = String(row.get("attribute", ""))

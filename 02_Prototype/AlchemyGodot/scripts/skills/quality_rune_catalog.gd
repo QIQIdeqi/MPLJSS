@@ -134,7 +134,7 @@ static func stat_bonus(rune: String, level: int) -> float:
 
 
 static func supports(host: String, rune: String) -> bool:
-	return _compatible.get(host, EMPTY_INDEX).has(rune)
+	return _compatible.get(CHART.action_id(host), EMPTY_INDEX).has(rune)
 
 
 static func host_name(host: String) -> String:
@@ -153,20 +153,23 @@ static func supported_slots(host: String, rune: String, ten_bolt_slots: bool) ->
 	return range(socket_count(host,ten_bolt_slots))
 
 static func recommendations(host: String) -> Array:
-	return ROUTES.get(host, []).duplicate(true)
+	return ROUTES.get(CHART.action_id(host), []).duplicate(true)
 
 static func pair_hint(a: String, b: String, host := "") -> String:
 	var key := a + "+" + b if a < b else b + "+" + a
+	host = CHART.action_id(host)
 	if TABLE.host_pair_hints.has(host) and TABLE.host_pair_hints[host].has(key):
 		return TABLE.host_pair_hints[host][key]
 	return str(PAIR_HINTS.get(key,""))
 
 static func description_for(rune: String, host := "") -> String:
+	host = CHART.action_id(host)
 	if _host_text.has(rune) and _host_text[rune].has(host):
 		return _host_text[rune][host][0]
 	return DESCRIPTIONS.get(rune,"")
 
 static func tier_hint(rune: String, level: int, host := "") -> String:
+	host = CHART.action_id(host)
 	if _host_text.has(rune) and _host_text[rune].has(host):
 		return _host_text[rune][host][clampi(level,1,3)]
 	if not TIERS.has(rune):

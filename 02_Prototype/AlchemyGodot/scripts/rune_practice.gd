@@ -34,10 +34,10 @@ func setup(panel) -> void:
 	add_theme_constant_override("separation",4)
 	var row: HBoxContainer = console._row(self)
 	console._menu(row,host_menu,"TrialSkill")
-	for id in SKILLS.ids():
+	for id in console.stage.practice_ids():
 		console._item(host_menu,SKILLS.title(id),id)
 		host_menu.set_item_icon(host_menu.item_count-1,console.SKIN.SPELLS.glyph(id))
-		host_menu.get_popup().set_item_tooltip(host_menu.item_count-1,console.SKIN.SPELLS.origin(id)+"\n"+SKILLS.TUNING[id].description)
+		host_menu.get_popup().set_item_tooltip(host_menu.item_count-1,console.SKIN.SPELLS.origin(id)+"\n"+SKILLS.tuning(id).description)
 	console._item(host_menu,"空编 · 十纹魔弹","magic_bolt")
 	host_menu.get_popup().set_item_tooltip(host_menu.item_count-1,SKILLS.MAGIC_BOLT_DESCRIPTION % RUNES.TEN_BOLT_SOCKET_COUNT)
 	host_menu.item_selected.connect(func(_i): open(console._value(host_menu)))

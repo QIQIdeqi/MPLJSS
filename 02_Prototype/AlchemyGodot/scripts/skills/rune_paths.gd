@@ -205,7 +205,7 @@ func waiting(q, s: Dictionary) -> bool:
 	p.dir = o.fx.dir
 	p.last = o.pos
 	p.orbit_exit = o.pos
-	if p.host==DRILL:
+	if CATALOG.CHART.action_id(p.host)==DRILL:
 		s.orbit_from = s.pos
 		s.target = contact
 		s.bit = true
@@ -325,7 +325,7 @@ func _orbit_tick(q, p: Dictionary) -> bool:
 					if _rank(q,p,"pierce")>0:
 						o.passing = true
 						break
-				elif p.host not in ["magic_bolt",DRILL]:
+				elif CATALOG.CHART.action_id(p.host) not in ["magic_bolt",DRILL]:
 					_impact(q,p,"orbit",e.body.position,tangent)
 				return false
 	return elapsed < 1.0
@@ -415,7 +415,7 @@ func _fly(q,p: Dictionary,rune: String,start: Vector2,goal: Vector2,damage: floa
 	var dir := start.direction_to(goal)
 	if dir.is_zero_approx(): dir = p.dir
 	var speed: float = p.speed
-	if p.host==DRILL and rune in ["rapid","volley"]:
+	if CATALOG.CHART.action_id(p.host)==DRILL and rune in ["rapid","volley"]:
 		# Each wing is a real drill. Share its existing damage allowance over
 		# three teeth without multiplying rune strength or launching new fans.
 		extra.erase("target")
@@ -423,7 +423,7 @@ func _fly(q,p: Dictionary,rune: String,start: Vector2,goal: Vector2,damage: floa
 		extra.teeth = 3
 		extra.next_tooth = 0.0
 		damage /= 3.0
-	if p.host==FIREBALL and rune in ["rapid","volley"]:
+	if CATALOG.CHART.action_id(p.host)==FIREBALL and rune in ["rapid","volley"]:
 		var track := _rank(q,p,"tracking")
 		if rune=="rapid":
 			if track>0:
@@ -435,7 +435,7 @@ func _fly(q,p: Dictionary,rune: String,start: Vector2,goal: Vector2,damage: floa
 			extra.budget = p.reach * CATALOG.param("tracking","distance",track,1.0)
 			extra.heading = dir
 			q.trigger(p.host,"tracking",p.serial)
-	elif rune=="rapid" and extra.has("target") and p.host!="magic_bolt" and (CATALOG.CHART.base_id(p.host)!="sk_soul_orb" or p.host=="sk_soul_orb_v4"):
+	elif rune=="rapid" and extra.has("target") and p.host!="magic_bolt" and (CATALOG.CHART.base_id(p.host)!="sk_soul_orb" or CATALOG.CHART.action_id(p.host)=="sk_soul_orb_v4"):
 		# Aimed follow-ups choose a direction at release, not on every tick.
 		extra.fixed_aim = true
 		goal = _clip(q,start,start+dir*p.reach)
@@ -467,7 +467,7 @@ func _fly(q,p: Dictionary,rune: String,start: Vector2,goal: Vector2,damage: floa
 	flight.end = q.clock + lifetime
 	flight.damage = damage
 	flight.fx = fx
-	if p.host==CROSS and rune=="pierce": fx.cross_spin = p.get("spin",dir.angle())
+	if CATALOG.CHART.action_id(p.host)==CROSS and rune=="pierce": fx.cross_spin = p.get("spin",dir.angle())
 
 func _rapid(q,p: Dictionary,e: Dictionary) -> void:
 	var level := _rank(q,p,"rapid")
@@ -495,7 +495,7 @@ func _rapid_fire(q,t: Dictionary) -> void:
 		if t.bonus: q.trigger(p.host,"quick",p.serial)
 		q.trigger(p.host,"rapid",p.serial)
 		return
-	if p.host==FIREBALL and _rank(q,p,"tracking")>0:
+	if CATALOG.CHART.action_id(p.host)==FIREBALL and _rank(q,p,"tracking")>0:
 		var lock: Dictionary = q.fire_lock
 		if q._living(lock) and origin.distance_to(lock.body.position)<=p.reach and _can_reach(q,origin,lock.body.position):
 			e = lock
@@ -507,7 +507,7 @@ func _rapid_fire(q,t: Dictionary) -> void:
 				if _can_reach(q,origin,next.body.position):
 					e = next
 					break
-	elif CATALOG.CHART.base_id(p.host)=="sk_soul_orb" and p.host!="sk_soul_orb_v4" and _rank(q,p,"pierce")>0:
+	elif CATALOG.CHART.base_id(p.host)=="sk_soul_orb" and CATALOG.CHART.action_id(p.host)!="sk_soul_orb_v4" and _rank(q,p,"pierce")>0:
 		var options: Array = q._near(origin,p.reach)
 		options.reverse()
 		e = {}
@@ -515,7 +515,7 @@ func _rapid_fire(q,t: Dictionary) -> void:
 			if _can_reach(q,origin,next.body.position):
 				e = next
 				break
-	elif p.host==DRILL:
+	elif CATALOG.CHART.action_id(p.host)==DRILL:
 		e = {}
 		for next in q._near(origin,p.reach):
 			if _can_reach(q,origin,next.body.position):
@@ -567,7 +567,7 @@ func _emit_fan(q,p: Dictionary) -> void:
 	q.trigger(p.host,"volley",p.serial)
 	var half_angle := deg_to_rad(CATALOG.param("volley","angle",level))
 	var axis: Vector2 = p.dir
-	var tracking: bool = p.host==FIREBALL and _rank(q,p,"tracking")>0
+	var tracking: bool = CATALOG.CHART.action_id(p.host)==FIREBALL and _rank(q,p,"tracking")>0
 	var assigned := {p.primary:true}
 	# Process the boosted outer rays first when several touch on the same tick.
 	var launch: Vector2 = p.get("orbit_exit",p.origin)
@@ -658,7 +658,7 @@ func _side(q,f: Dictionary,a: Vector2,b: Vector2) -> bool:
 
 func _continue_path(q,p: Dictionary,at: Vector2) -> void:
 	# Wheels, skipping stones and fuses have their own return path and hit schedule.
-	if p.host in ["sk_fireball_v1","sk_fireball_v4","sk_fireball_v5"]: return
+	if CATALOG.CHART.action_id(p.host) in ["sk_fireball_v1","sk_fireball_v4","sk_fireball_v5"]: return
 	if p.has("continued"):
 		return
 	p.continued = true
@@ -694,7 +694,7 @@ func _pierce(q,p: Dictionary,a: Vector2,b: Vector2,exclude := 0,width := -1.0) -
 	var level := _rank(q,p,"pierce")
 	var limit := int(CATALOG.param("pierce","count",level))
 	var r := _routes(q,p)
-	var cross: bool = p.host==CROSS and p.has("spin")
+	var cross: bool = CATALOG.CHART.action_id(p.host)==CROSS and p.has("spin")
 	for e in _crossings(q,a,b,38.0*scale if cross else width,p.seen):
 		if cross and not _cross_touches(p,a,b,e): continue
 		if int(p.get("through",0)) >= limit:
@@ -1058,7 +1058,7 @@ func _flight_tick(q,f: Dictionary,dt: float) -> bool:
 				return false
 			if done and f.has("sweep") and not p.seen.is_empty(): _finish_outbound(q,p,b)
 		"pierce":
-			if p.host==CROSS: p.spin = float(p.get("spin",p.dir.angle()))+dt*9.0
+			if CATALOG.CHART.action_id(p.host)==CROSS: p.spin = float(p.get("spin",p.dir.angle()))+dt*9.0
 			_advance_path(p,b,done)
 			if _pierce(q,p,a,b) or done:
 				if _rank(q,p,"pierce") == 3:
@@ -1080,7 +1080,7 @@ func _flight_tick(q,f: Dictionary,dt: float) -> bool:
 				if done:
 					if p.has("opening"): _finish_outbound(q,p,b)
 				return not done
-			if f.kind=="rapid" and (p.host==FIREBALL or f.has("fixed_aim")):
+			if f.kind=="rapid" and (CATALOG.CHART.action_id(p.host)==FIREBALL or f.has("fixed_aim")):
 				var contact: Dictionary = {}
 				if f.get("chosen",false) and not f.locked.is_empty():
 					# A marked enemy can stand behind a crowd. Match the native

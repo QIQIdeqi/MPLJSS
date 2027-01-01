@@ -221,7 +221,7 @@ static func _shot(p,origin: Vector2) -> void:
 	var height := 22.0
 	# Alternating rise gives the repeated shots a cadence without letting
 	# their projected landing point stray from the moving victim.
-	if rapid and s.host != "sk_fireball_v6":
+	if rapid and PATH_SKILLS.action_id(s.host) != "sk_fireball_v6":
 		height += sin(PI*progress)*(12.0 if index%2==1 else 5.0)
 	elif s.rune=="bounce":
 		height += 11.0*sin(PI*progress)
@@ -244,7 +244,7 @@ static func _motion_region(row: int, phase: float) -> Rect2:
 
 static func _path_body(p,at: Vector2,dir: Vector2,height: float,attribute: String,phase: float,size: float,ink: Color,
 		origin := Vector2.INF, progress := .0) -> void:
-	var host := String(p.state.host)
+	var host := PATH_SKILLS.action_id(String(p.state.host))
 	if host == "magic_bolt":
 		size *= float(p.state.get("body_scale",1.0))
 		_shot_sprite(p,attribute,"mana_wisp",phase,at,height,Vector2(65,65)*size,0,ink)

@@ -139,7 +139,7 @@ func set_hosts(ids: Array) -> void:
 	hosts.clear()
 	for id in ids:
 		var host := str(id)
-		if hosts.size() < 5 and host not in hosts and CHART.SKILLS.has(host):
+		if hosts.size() < 5 and host not in hosts and CHART.known(host):
 			hosts.append(host)
 	ten_bolt_slots = hosts.is_empty()
 	if ten_bolt_slots:
@@ -170,6 +170,14 @@ func combat_hosts() -> Array:
 	if index >= 0:
 		result[index] = borrowed_skill
 	return result
+
+# The marker belongs to the current battle, while ranks belong to each
+# equipped host. A catalyst guest can borrow only its compatible sockets.
+func tracking_enabled() -> bool:
+	for host: String in combat_hosts():
+		if CHART.action_id(host)=="sk_fireball" and rank(host,"tracking")>0:
+			return true
+	return false
 
 func _uid(host: String, rune: String) -> String:
 	if _needs_bind:
@@ -348,7 +356,7 @@ func _partner_at(rune: String, host: String, replacing: String) -> Dictionary:
 		if candidate == host:
 			continue
 		var source := _effective_host(candidate)
-		if source not in NO_DAMAGE:
+		if CHART.action_id(source) not in NO_DAMAGE:
 			return {"host":host,"mate":host_name(source),"hint":"击中有裂痕的敌人，打出碎片","swap":replacing}
 	return {}
 

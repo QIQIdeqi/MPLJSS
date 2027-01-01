@@ -37,6 +37,12 @@ func _draw() -> void:
 			flights()
 		"play":
 			_play_anomaly()
+		"prayer":
+			kettle(CENTER,4.5,ui.kind,false)
+			var state: String = ui._operation.status()
+			var waiting := {"queued":"祈祷已排队","connecting":"正在连接","sent":"等待愿望的回音"}
+			label(waiting.get(state,"正在炼制"),Vector2(720,76),32,CREAM)
+			label("本炉结束前无需再次开炉",Vector2(720,744),22,CREAM)
 		"brew":
 			_chant(age)
 		"result","receipt":

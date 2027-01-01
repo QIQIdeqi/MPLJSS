@@ -78,7 +78,7 @@ static func _prepare() -> void:
 	_sheet = ImageTexture.create_from_image(img)
 
 
-static func _pond(p, at: Vector2, r: float, fade: float) -> void:
+static func prepare_pond() -> void:
 	if not _water:
 		var water := Image.create(96,96,false,Image.FORMAT_RGBA8)
 		for x in 96:
@@ -96,6 +96,10 @@ static func _pond(p, at: Vector2, r: float, fade: float) -> void:
 				elif absf(d-(21.0+8.0*cos(5.0*angle)))<1: pool = Color("9affb7a6")
 				water.set_pixel(x,y,pool)
 		_water = ImageTexture.create_from_image(water)
+
+
+static func _pond(p, at: Vector2, r: float, fade: float) -> void:
+	prepare_pond()
 	var slot: int = p.cursor
 	var center: Vector3 = p.at(at,-4)
 	var x_axis := Vector3.RIGHT*r

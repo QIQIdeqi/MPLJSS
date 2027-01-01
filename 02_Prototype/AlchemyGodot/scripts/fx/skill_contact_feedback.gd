@@ -8,6 +8,19 @@ static func render(p, delta: float) -> bool:
 	p.time += delta
 	if p.event_name == "bolt_flight":
 		return _bolt(p)
+	if p.event_name == "windup":
+		# Live readiness drives the cue. Losing the target or swapping the
+		# slot cancels it without producing a launch, hit or sound receipt.
+		var caster = p.state.caster.get_ref()
+		var skill = p.state.skill.get_ref()
+		if caster==null or skill==null or skill.prepared_for<=0 or skill.preparation!=p.state.token:
+			return false
+		var charge := clampf(skill.prepared_for/p.state.seconds,0.0,1.0)
+		var size := lerpf(88.0,54.0,charge)
+		var at: Vector2 = caster.quality_origin+p.forward*lerpf(48.0,30.0,charge)
+		p.billboard("cast_glint",0.54-charge*0.52,at,29.0+charge*7.0,
+				size,size,Color(1,1,1,0.76+charge*0.21),charge*PI)
+		return true
 	if p.event_name == "release":
 		var start := float(p.time) / 0.17
 		if start >= 1.0:

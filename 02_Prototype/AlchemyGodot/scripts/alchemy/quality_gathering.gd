@@ -816,11 +816,12 @@ func mix_options() -> Array:
 	var options:=[]
 	if mix_available():
 		var formulas:Array=field.quality_battle.FIELD_FORMULAS.duplicate()
-		if (revisit or road or patrol or tracking) and "sk_fireball" in field.quality_battle.active:
+		var active:=preload("res://scripts/skills/quality_skill_catalog.gd").rule_ids(field.quality_battle.active)
+		if (revisit or road or patrol or tracking) and "sk_fireball" in active:
 			formulas.erase("sk_mist_flask")
 			formulas.push_front("sk_mist_flask")
 		for id in formulas:
-			if id not in field.quality_battle.active:
+			if id not in active:
 				options.append(id)
 				if options.size()==2: break
 	return options

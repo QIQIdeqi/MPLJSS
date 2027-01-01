@@ -10,4 +10,4 @@ static func concise(source: String) -> String:
 
 
 static func description(id: String) -> String:
-	return concise(CATALOG.TUNING.get(id, {}).get("description", ""))
+	return concise(CATALOG.tuning(id).get("description", ""))

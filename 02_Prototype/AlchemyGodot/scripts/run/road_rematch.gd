@@ -18,7 +18,7 @@ const PAIRS=preload("res://scripts/trial_battle.gd")
 # overwritten to make the suggestion fit.
 static func trial_mix(build:Dictionary) -> Array:
 	var mix:Array=build.get("field_mix",[])
-	var active:Array=build.get("planned",[])+mix
+	var active:Array=PAIRS.SKILLS.rule_ids(build.get("planned",[])+mix)
 	if PAIRS.can_react(active) or active.size()>=4: return []
 	# A hot sample can be rekindled by oil. Keep the last slot free for
 	# mist when oil by itself cannot complete a pair (e.g. thunder salt).

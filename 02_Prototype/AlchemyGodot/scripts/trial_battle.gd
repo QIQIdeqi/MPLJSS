@@ -113,7 +113,9 @@ const PAIRS := [
 var pair_ready := 0.0
 
 static func can_react(active:Array) -> bool:
-	return active.size()<5 and PAIRS.any(func(pair): return pair[0] in active and pair[1] in active)
+	if active.size()>=5: return false
+	active=SKILLS.rule_ids(active)
+	return PAIRS.any(func(pair): return pair[0] in active and pair[1] in active)
 
 
 # The gate prompt, potion page and click handler must agree. In-room replay
@@ -123,6 +125,7 @@ static func ward_at_gate(f) -> bool:
 
 static func pair_summary(active:Array, detailed:=false) -> String:
 	if active.size()>=5: return ""
+	active=SKILLS.rule_ids(active)
 	var found:=PackedStringArray()
 	for pair in PAIRS:
 		if pair[0] in active and pair[1] in active:
@@ -133,22 +136,26 @@ static func mix_rule(boil:bool) -> String:
 	return "两药在 8 秒内击中同一敌人，所有双药共用 3 秒间隔。" if boil else "两药在 4 秒内击中同一敌人，所有双药共用 5 秒间隔。"
 
 static func pair_hint(id:String, active:Array) -> String:
+	active=SKILLS.rule_ids(active)
+	id=SKILLS.rule_id(id)
 	for pair in PAIRS:
 		if (id==pair[0] and pair[1] in active) or (id==pair[1] and pair[0] in active):
 			return pair[4]
 	return ""
 
 func react(f, enemy:Dictionary, id:String) -> float:
-	if id not in [OIL,MIST,NEEDLE,SALT] or not f.quality_battle or f.quality_battle.active.size()>=5:
+	var rule := SKILLS.rule_id(id)
+	if rule not in [OIL,MIST,NEEDLE,SALT] or not f.quality_battle or f.quality_battle.active.size()>=5:
 		return 0.0
 	var previous:String = enemy.get("trial_reagent","")
+	var prior := SKILLS.rule_id(previous)
 	var age:float = elapsed - float(enemy.get("trial_at",-10.0))
 	enemy.trial_reagent=id
 	enemy.trial_at=elapsed
 	var catalyzed:bool=f.quality_battle.gate_brew=="boil"
-	if previous==id or age>(8.0 if catalyzed else 4.0) or elapsed<pair_ready: return 0.0
+	if prior==rule or age>(8.0 if catalyzed else 4.0) or elapsed<pair_ready: return 0.0
 	for pair in PAIRS:
-		if not ((previous==pair[0] and id==pair[1]) or (previous==pair[1] and id==pair[0])): continue
+		if not ((prior==pair[0] and rule==pair[1]) or (prior==pair[1] and rule==pair[0])): continue
 		pair_ready=elapsed+(3.0 if catalyzed else 5.0)
 		enemy.erase("trial_reagent")
 		var at:Vector2=enemy.body.position

@@ -91,6 +91,7 @@ func open_skill_test() -> void:
 		show_message("技能测试场加载失败。")
 		return
 	stage.save_path = save_path
+	stage.use_practice_archive(profile_path())
 	if get_tree().change_scene_to_node(stage) != OK:
 		stage.free()
 		show_message("技能测试场加载失败。")

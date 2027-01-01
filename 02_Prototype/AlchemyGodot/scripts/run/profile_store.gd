@@ -35,6 +35,12 @@ var last_error: Error = OK
 # Presentation only. The durable preset still uses quality_skills/loadout.
 var just_packed := ""
 var workshop: Dictionary = {}
+# In-memory only, shared by the owners of this ConfigFile. This never
+# becomes a section of the player save or a component of its seed.
+const PRAYER_REVISION := &"_prayer_revision"
+var prayer_session := 0
+var prayer_slot_changed := false
+var missing_prayers := PackedStringArray()
 
 
 func setup(p_save: ConfigFile, p_save_path: String = "") -> void:
@@ -43,6 +49,8 @@ func setup(p_save: ConfigFile, p_save_path: String = "") -> void:
 	load_profile()
 
 func load_profile() -> void:
+	prayer_session += 1
+	prayer_slot_changed = false
 	material_inventory.clear()
 	ability_inventory.clear()
 	settled_runs.clear()
@@ -89,6 +97,7 @@ func load_profile() -> void:
 		save.set_value("quality_skills", "potions", {"shape":legacy, "mechanism":legacy, "trigger":legacy})
 	_migrate_formulas()
 	_migrate_quality_skills()
+	refresh_prayers()
 
 func _refund_retired_skill(retired: String, cost: Dictionary) -> void:
 	if _future_save(save):
@@ -332,7 +341,28 @@ func _migrate_discoveries() -> void:
 				mark_recipe_found(r.recipe_id)
 				break
 
+# A prayer can also be managed outside a draft. Check the revision of the
+# same slot before touching its attachments or making a new reservation.
+static func prayer_disk_version(path: String) -> String:
+	if path.is_empty():
+		return "memory"
+	if not FileAccess.file_exists(path):
+		return "absent"
+	return FileAccess.get_sha256(path)
+
+func prayer_revision() -> String:
+	if prayer_slot_changed:
+		return ""
+	var current := prayer_disk_version(save_path)
+	if current.is_empty() or current != save.get_meta(PRAYER_REVISION,current):
+		prayer_slot_changed = true
+		return ""
+	return current
+
 func save_profile() -> bool:
+	if save.has_section("prayer_skills") and prayer_revision().is_empty():
+		last_error = ERR_BUSY
+		return false
 	for id in material_inventory:
 		save.set_value(SAVE_SECTION_MATERIAL, String(id), int(material_inventory[id]))
 	for id in ability_inventory:
@@ -353,6 +383,13 @@ static func write_save(data: ConfigFile, path: String) -> Error:
 	data.set_value("profile", "schema_version", 2)
 	if path.is_empty():
 		return OK
+	# Static menu/field saves also share this ConfigFile. A fresh ordinary
+	# New Game intentionally has neither this section nor an old revision.
+	var attached := data.has_section("prayer_skills")
+	if attached and data.has_meta(PRAYER_REVISION):
+		var expected: String = data.get_meta(PRAYER_REVISION)
+		if expected.is_empty() or expected != prayer_disk_version(path):
+			return ERR_BUSY
 	var temporary := path + ".tmp"
 	var err := data.save(temporary)
 	if err != OK:
@@ -362,9 +399,14 @@ static func write_save(data: ConfigFile, path: String) -> Error:
 		if err != OK:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary))
 			return err
+	# Bind the digest of our own temporary, not a later writer's replacement.
+	var observed := attached or data.has_meta(PRAYER_REVISION)
+	var revision := FileAccess.get_sha256(temporary) if observed else ""
 	err = DirAccess.rename_absolute(ProjectSettings.globalize_path(temporary), ProjectSettings.globalize_path(path))
 	if err != OK:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary))
+	elif observed:
+		data.set_meta(PRAYER_REVISION,revision)
 	return err
 
 static func load_save(data: ConfigFile, path: String) -> Error:
@@ -388,15 +430,19 @@ static func load_save(data: ConfigFile, path: String) -> Error:
 # Derive its first seed from the untouched file contents, before menus mutate it.
 static func _future_save(data: ConfigFile) -> bool:
 	var star_version: Variant = data.get_value("talents","star_version",0)
+	var prayer_version: Variant = data.get_value("prayer_skills","v",0)
+	if not prayer_version is int or prayer_version not in [0,1]:
+		return true
 	return int(data.get_value("quality_skills","formula_version",0)) > FORMULA_VERSION or not star_version is int or star_version not in [0,1] or int(data.get_value("profile","schema_version",0)) > 2 or int(data.get_value("quality_skills","version",0)) > QUALITY_SAVE_VERSION
 
 static func _prepare_loaded_config(data: ConfigFile, path: String) -> Error:
 	if _future_save(data):
 		return ERR_FILE_UNRECOGNIZED
 	var old_version := int(data.get_value("quality_skills", "version", 0))
+	var digest := FileAccess.get_sha256(path)
+	data.set_meta(PRAYER_REVISION,digest)
 	if old_version < QUALITY_SAVE_VERSION:
 		var source := ProjectSettings.globalize_path(path)
-		var digest := FileAccess.get_sha256(source)
 		if digest.is_empty():
 			return ERR_CANT_OPEN
 		var archive := "%s.before_quality_v%d.%s.bak" % [source, old_version + 1, digest.left(16)]
@@ -425,7 +471,7 @@ func snapshot() -> Dictionary:
 		"workshop": workshop.duplicate(true),
 	}
 
-func restore(state: Dictionary) -> void:
+func restore(state: Dictionary, bind_resources := true) -> void:
 	save.clear()
 	save.parse(String(state.config))
 	material_inventory = state.materials.duplicate(true)
@@ -434,6 +480,8 @@ func restore(state: Dictionary) -> void:
 	recipe_states = state.recipes.duplicate(true)
 	current_tier = int(state.tier)
 	workshop = state.workshop.duplicate(true)
+	if bind_resources:
+		refresh_prayers()
 
 # 调用方先验证并初始化目标场景，再提交。相同入场号重试不重复扣库存。
 func commit_entry_ability(ability_id: String, level_id: String, entry_id: String) -> bool:
@@ -529,11 +577,35 @@ func commit_entry_items(items: Array, level_id: String, entry_id: String, qualit
 	return false
 
 # ---- 素材库存 ----
+func refresh_prayers() -> void:
+	if save.has_section("prayer_skills"):
+		missing_prayers = load("res://scripts/ai/prayer/archive.gd").refresh(self)
+	else:
+		QUALITY_SKILLS.bind_rows(self,{})
+		missing_prayers.clear()
+
+# Preserve the ordinary catalog order and append this profile's usable
+# creations. Discovery and generation pools still enumerate native IDs.
+func quality_inventory_ids() -> Array:
+	var stock := quality_skill_stock()
+	var result := QUALITY_SKILLS.ids().filter(func(id): return stock.has(id))
+	for id in stock:
+		if id is String and id.begins_with("pr1_") and QUALITY_SKILLS.available(id,self):
+			result.append(id)
+	return result
+
 func has_crafted_skill(id: String) -> bool:
+	if id.begins_with("pr1_"):
+		return QUALITY_SKILLS.available(id,self)
 	var crafted: Dictionary = save.get_value("quality_skills", "crafted", {})
 	return crafted.get(id, false) == true
 
 func record_crafted_skill(id: String) -> void:
+	if id.begins_with("pr1_"):
+		if not QUALITY_SKILLS.available(id,self):
+			return
+		# Discover the actual rolled formula once. No ordinary bottle is awarded.
+		id = QUALITY_SKILLS.action_id(id)
 	var crafted: Dictionary = save.get_value("quality_skills", "crafted", {}).duplicate()
 	crafted[id] = true
 	save.set_value("quality_skills", "crafted", crafted)
@@ -546,7 +618,15 @@ func quality_skill_stock() -> Dictionary:
 			var units: Variant = stored.get(id, 0)
 			if units is int and units > 0:
 				stock[id] = units
+	if save.has_section("prayer_skills"):
+		load("res://scripts/ai/prayer/archive.gd").merge_stock(self,stock)
 	return stock
+
+func write_quality_stock(stock: Dictionary) -> void:
+	if save.has_section("prayer_skills"):
+		load("res://scripts/ai/prayer/archive.gd").write_stock(self,stock)
+	else:
+		save.set_value("quality_skills", "stock", stock)
 
 # Compatibility view for older consumers of the combat API.
 func quality_skill_levels() -> Dictionary:
@@ -561,7 +641,7 @@ func quality_loadout() -> Array:
 	var stored: Variant = save.get_value("quality_skills", "loadout", [])
 	if stored is Array or stored is PackedStringArray:
 		for key in stored:
-			if (key is String or key is StringName) and stock.has(String(key)) and not ordered.has(String(key)):
+			if (key is String or key is StringName) and stock.has(String(key)) and not QUALITY_SKILLS.in_roster(ordered,String(key)):
 				ordered.append(String(key))
 			if ordered.size() == QUALITY_SKILL_LIMIT:
 				break
@@ -575,18 +655,18 @@ func missing_quality_skills() -> PackedStringArray:
 		for key in stored:
 			if key is String or key is StringName:
 				var id := String(key)
-				if not stock.has(id) and id in QUALITY_SKILLS.SKILLS and not missing.has(id):
+				if not stock.has(id) and (id in QUALITY_SKILLS.SKILLS or id.begins_with("pr1_")) and not missing.has(id):
 					missing.append(id)
 	return missing
 
 func _can_pack_skills(ordered: Array, stock: Dictionary) -> bool:
 	if ordered.size() > QUALITY_SKILL_LIMIT:
 		return false
-	var seen := {}
+	var seen := []
 	for key in ordered:
-		if not (key is String or key is StringName) or not stock.has(String(key)) or seen.has(String(key)):
+		if not (key is String or key is StringName) or not stock.has(String(key)) or QUALITY_SKILLS.in_roster(seen,String(key)):
 			return false
-		seen[String(key)] = true
+		seen.append(String(key))
 	return true
 
 func can_pack_skills(ordered: Array) -> bool:
@@ -594,6 +674,8 @@ func can_pack_skills(ordered: Array) -> bool:
 
 # 只供新建的候选战斗场景使用。commit_entry_items 同时落盘预设、库存和检查点。
 func stage_gate_loadout(ordered: Array) -> bool:
+	if save.has_section("prayer_skills") and prayer_revision().is_empty():
+		return false
 	if not can_pack_skills(ordered):
 		return false
 	save.set_value("quality_skills", "loadout", Array(PackedStringArray(ordered)))
@@ -601,6 +683,10 @@ func stage_gate_loadout(ordered: Array) -> bool:
 	return true
 
 func set_quality_loadout(ordered: Array) -> bool:
+	if save.has_section("prayer_skills"):
+		if prayer_revision().is_empty():
+			return false
+		refresh_prayers()
 	if not can_pack_skills(ordered):
 		return false
 	if ordered == quality_loadout():
@@ -614,6 +700,10 @@ func set_quality_loadout(ordered: Array) -> bool:
 
 # The caller saves the copy deduction together with the new run checkpoint.
 func reserve_quality_skills(ids: Array) -> bool:
+	if save.has_section("prayer_skills"):
+		if prayer_revision().is_empty():
+			return false
+		refresh_prayers()
 	var stock := quality_skill_stock()
 	if not _can_pack_skills(ids, stock):
 		return false
@@ -622,7 +712,7 @@ func reserve_quality_skills(ids: Array) -> bool:
 		stock[id] -= 1
 		if stock[id] == 0:
 			stock.erase(id)
-	save.set_value("quality_skills", "stock", stock)
+	write_quality_stock(stock)
 	save.set_value("quality_skills", "loadout", quality_loadout())
 	return true
 
