@@ -31,6 +31,13 @@ const STEM_DIAMETER := {
 	"greyford/apple": .25, "greyford/goldleaf": .30, "greyford/apricot": .30,
 	"regions/maple": .30, "regions/burnt": .24,
 }
+# Interior joins a walkable slab, two counters and open portal into one mesh.
+# The 25 mm courses are authored in village_shops.interior. Take only the
+# cabinet/shelf runs. The floor, rug, sills and suspended lamps stay open.
+const CABINETS := [
+	Rect2(-.95, -1.05, .65, .525), # shelving and the living book's desk
+	Rect2(.45, -1.05, .60, .20),   # herb rack and back counter
+]
 const FIXED := {
 	"carpentry/well": Rect2(-.31, -.31, .62, .62),
 	"village/apothecary": Rect2(-1.25, -1.70, 2.50, 1.90), # standalone exterior only
@@ -55,6 +62,8 @@ static var _cache := {}
 static func profile(id: String, mesh: Mesh) -> Array:
 	if id in PASS:
 		return []
+	if id == "village/interior":
+		return CABINETS
 	if id == "village/gate":
 		return VILLAGE_GATE
 	if id == "regions/gate":

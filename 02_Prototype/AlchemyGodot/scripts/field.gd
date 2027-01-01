@@ -240,7 +240,6 @@ const SCORE := preload("res://scripts/audio/score.gd")
 var _score: SCORE
 var hd_view: HD_BATTLE
 const THRESHOLD := preload("res://scripts/hd2d/threshold.gd")
-var threshold: THRESHOLD
 var active_thresholds: Array[THRESHOLD] = []
 var portal: Node2D
 var portal_position := PORTAL
@@ -2613,6 +2612,9 @@ func _physics_process(delta: float) -> void:
 		_advance_boss_victory(delta)
 		return
 	if ended or boss_death:
+		if victory_return_gate and not world_controls_blocked() and not victory_summary_open():
+			for entrance in active_thresholds:
+				entrance.advance(delta)
 		player.locked = not victory_return_gate or story_leave_busy or victory_summary_open()
 		return
 	var paused := world_controls_blocked()
@@ -2624,8 +2626,8 @@ func _physics_process(delta: float) -> void:
 		boss_fight_seconds += delta
 	if boss_gate_reveal_age < BOSS_GATE_REVEAL_SECONDS:
 		boss_gate_reveal_age = minf(BOSS_GATE_REVEAL_SECONDS, boss_gate_reveal_age + delta)
-		if is_instance_valid(threshold):
-			threshold.seek(boss_gate_reveal_age)
+	for entrance in active_thresholds:
+		entrance.advance(delta)
 	if is_instance_valid(level_feedback):
 		level_feedback.advance(delta)
 	if _maybe_open_level_alchemy(delta):
@@ -2992,7 +2994,7 @@ func _open_event_gate(at: Vector2, celebrate := true) -> void:
 	portal_position = at
 	boss_gate_reveal_age = 0.0 if celebrate else BOSS_GATE_REVEAL_SECONDS
 	portal = FX.portal(effects, portal_position, 1.48)
-	threshold = _add_threshold(portal, boss_gate_reveal_age)
+	_add_threshold(portal, 0.0 if victory_return_gate else boss_gate_reveal_age)
 	record_greyford("gate_open", {"position": portal_position, "level": level,
 		"upgrades_chosen": quality_battle.runes.receipts.values().filter(func(receipt):return receipt is Dictionary and (receipt.has("rune") or receipt.has("refined"))).size() if quality_battle else upgrades_chosen})
 
@@ -3649,6 +3651,20 @@ func _clip_skill_width(from: Vector2, target: Vector2, width: float) -> Vector2:
 	var fractions := space.cast_motion(query)
 	return from.lerp(end, fractions[0]) if not fractions.is_empty() else from
 
+func _gate_sweep_clear(from: Vector2, at: Vector2, radius: float) -> bool:
+	for entrance in active_thresholds:
+		if not entrance.allows_sweep(from, at, radius):
+			return false
+	return true
+
+
+func _gate_dodge_clear(from: Vector2, at: Vector2) -> bool:
+	if active_thresholds.is_empty():
+		return true
+	var radius := (player.get_node("Feet").shape as CircleShape2D).radius if is_instance_valid(player) else 14.0
+	return _gate_sweep_clear(from, at, radius)
+
+
 ## A clear pixel across a closed map edge isn't a gameplay destination.
 ## Crossing the pharmacy threshold stays physical so its door/room state is
 ## entered through the authored opening, never through a side wall.
@@ -3656,10 +3672,8 @@ func _valid_dodge_destination(from: Vector2, at: Vector2) -> bool:
 	if not at.is_finite():
 		return false
 	if combat:
-		for entrance in active_thresholds:
-			if not entrance.allows_sweep(from, at, (player.get_node("Feet").shape as CircleShape2D).radius):
-				return false
-		return player.movement_bounds.has_point(at) and (not is_infinite_field() or chunk_nodes.has(chunk_at(at)))
+		return player.movement_bounds.has_point(at) and (not is_infinite_field() or chunk_nodes.has(chunk_at(at))) \
+				and _gate_dodge_clear(from, at)
 	if village_layout == null or not village_layout.is_in_walk_area(at):
 		return false
 	# Town dodges must respect the same solids as walking. A blocked path

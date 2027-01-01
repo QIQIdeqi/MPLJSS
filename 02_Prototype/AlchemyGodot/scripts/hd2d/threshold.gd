@@ -16,6 +16,7 @@ var _start_open := false
 var _pending: Array[CollisionShape2D] = []
 var _parts: Array[CollisionShape2D] = []
 var _initial := true
+var _elapsed := 0.0
 var _checked_pose := -1.0
 
 
@@ -39,7 +40,15 @@ func build(source: Node2D, age: float, player_at: Vector2) -> void:
 	set_physics_process(true)
 
 
+## Only the field's unpaused simulation advances a new entrance. Restored
+## surfaces and already discovered chunks mount directly at the final pose.
+func advance(delta: float) -> void:
+	if door.fraction < 1.0:
+		seek(_elapsed + delta)
+
+
 func seek(age: float) -> void:
+	_elapsed = age
 	door.seek(1.0 if _start_open else smoothstep(.12, .94, age))
 	if _checked_pose != door.fraction:
 		set_physics_process(true)
@@ -97,10 +106,52 @@ func allows_sweep(a: Vector2, b: Vector2, radius: float) -> bool:
 	var pad := Vector2.ONE * radius
 	if not touches_box(a.min(b) - pad, a.max(b) + pad):
 		return true
-	var steps := maxi(1, ceili(a.distance_to(b) / 4.0))
-	for i in range(1, steps + 1):
-		if blocks_feet(a.lerp(b, float(i) / steps), radius):
+	# A disc swept against a box produces two bands and four round caps.
+	# Test in the leaf's own coordinates, including at a diagonal hinge pose.
+	# Even a near-tangent dash cannot jump over the outer tip between probes.
+	var pivot: Vector2 = get_parent().position
+	for part in _parts:
+		if part.disabled:
+			continue
+		var inv := part.transform.inverse()
+		var p := inv * (a - pivot)
+		var q := inv * (b - pivot)
+		var half := (part.shape as RectangleShape2D).size * .5
+		# An actor already brushing a jamb must be able to slide off the
+		# extra navigation margin. The tangent plane is a supporting line
+		# of this convex part, so the rest of this segment cannot re-enter.
+		var outward := p - p.clamp(-half, half)
+		if outward.length_squared() > 0.0 and outward.length_squared() <= radius * radius \
+				and outward.dot(q - p) >= 0.0 and p != q:
+			continue
+		if _crosses(p, q, half + Vector2(radius, 0)) or _crosses(p, q, half + Vector2(0, radius)):
 			return false
+		if p == q:
+			if p.distance_squared_to(p.clamp(-half, half)) <= radius * radius:
+				return false
+			continue
+		for corner: Vector2 in [half, -half, Vector2(half.x, -half.y), Vector2(-half.x, half.y)]:
+			var near := Geometry2D.get_closest_point_to_segment(corner, p, q)
+			if corner.distance_squared_to(near) <= radius * radius:
+				return false
+	return true
+
+
+static func _crosses(p: Vector2, q: Vector2, half: Vector2) -> bool:
+	var enter := 0.0
+	var leave := 1.0
+	for axis in 2:
+		var travel := q[axis] - p[axis]
+		if is_zero_approx(travel):
+			if absf(p[axis]) > half[axis]:
+				return false
+		else:
+			var u := (-half[axis] - p[axis]) / travel
+			var v := (half[axis] - p[axis]) / travel
+			enter = maxf(enter, minf(u, v))
+			leave = minf(leave, maxf(u, v))
+			if enter > leave:
+				return false
 	return true
 
 

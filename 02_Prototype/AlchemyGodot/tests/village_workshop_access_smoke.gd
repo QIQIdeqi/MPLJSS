@@ -93,7 +93,7 @@ func _run() -> void:
 	_key(KEY_ESCAPE)
 	_check(not village.workbench_ui.visible, "Escape returns to the village")
 	_at(village, COTTAGE.DOOR - Vector2(0, 35))
-	_at(village, COTTAGE.WORKBENCH)
+	_at(village, COTTAGE.WORKBENCH_APPROACH)
 	_check(village.town_candidate == &"V04" and not village.town_prompt.is_visible_in_tree(), "the bench stays usable without displaying an indoor shortcut")
 	_key(KEY_F)
 	_check(village.workbench_ui.visible and village.active_dialogue == null and _story(village) == progress, "F at the bench opens alchemy without starting a future quest")

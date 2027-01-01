@@ -108,7 +108,7 @@ func lab_can_walk(p: Vector2, radius: float = 0.0) -> bool:
 	return v3_space.clear_at(p,radius)
 
 func _valid_dodge_destination(from: Vector2, at: Vector2) -> bool:
-	return v3_space.segment_clear(from,at,12.0)
+	return v3_space.segment_clear(from,at,12.0) and _gate_dodge_clear(from, at)
 
 func _clip_terrain_bolt(from: Vector2, to: Vector2) -> Vector2:
 	return v3_space.clip(from,to,1.0)

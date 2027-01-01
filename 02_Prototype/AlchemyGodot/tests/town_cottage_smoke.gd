@@ -256,8 +256,13 @@ func run() -> void:
 	var at: Vector2 = village.player.position
 	check(at.y < STATE.DOOR.y - STATE.DOOR_HYSTERESIS, "real WASD enters through the door: " + str(at))
 	check(village.cottage.interior_t == 1.0, "real crossing reaches fully indoors")
-	await walk_to(STATE.WORKBENCH)
-	check(village.player.position.distance_to(STATE.WORKBENCH) < 2.0, "real WASD reaches the workbench footpoint")
+	await walk_to(STATE.WORKBENCH_APPROACH)
+	check(village.player.position.distance_to(STATE.WORKBENCH_APPROACH) < 2.0 and
+			village.player.position.distance_to(STATE.WORKBENCH) < STATE.INTERACTION_RADIUS,
+			"real WASD reaches the workbench interaction from the walkable side")
+	await walk(&"move_up", 12)
+	check(village.player.position.y >= 191.3 and village.player.position.y < STATE.WORKBENCH_APPROACH.y,
+			"feet stop on the near edge of the desk before the living book")
 	await walk(&"move_down", 35)
 	var at_south: Vector2 = village.player.position
 	check(at_south.y < 260.0 and village.cottage.interior_t == 1.0, "south wall stops a straight walk from the workbench: " + str(at_south))
@@ -402,7 +407,7 @@ func run() -> void:
 		"objective badge shares the actor alpha")
 	captain_row["alpha"] = 1.0
 	world.update_town_markers(0.0)
-	step_at(STATE.WORKBENCH, 0.13)
+	step_at(STATE.WORKBENCH_APPROACH, 0.13)
 	var fresh_story: Dictionary = village.profile_store.snapshot()
 	key(&"interact")
 	check(village.workbench_ui.visible and village.profile_store.snapshot() == fresh_story, "new players can use F at the dormant book without advancing or paying for a quest")
@@ -552,7 +557,7 @@ func run() -> void:
 
 func check_teaching_handoff() -> void:
 	var before: Dictionary = village.profile_store.snapshot()
-	step_at(STATE.WORKBENCH, 0.13)
+	step_at(STATE.WORKBENCH_APPROACH, 0.13)
 	key(&"alchemy")
 	check(village.workbench_ui.visible and village.profile_store.snapshot() == before and village.town_dialogue_ready(&"V04"), "Q opens the workshop without consuming the pending V04 teaching conversation")
 	village.workbench_ui.close()
@@ -571,7 +576,7 @@ func check_teaching_handoff() -> void:
 	await process_frame
 	check(not village.workbench_ui.visible and village.town_notice.remaining == 2.2 and not village.profile_store.has_crafted_skill("sk_fireball"), "V04 skip shows a 2.2 s hint and leaves the skill undiscovered")
 	check(village.profile_store.material_count("dew") == 1 and village.profile_store.material_count("fire_powder") == 1, "normal and skipped V04 never duplicate first-clear materials")
-	step_at(STATE.WORKBENCH, 0.13)
+	step_at(STATE.WORKBENCH_APPROACH, 0.13)
 	var finished_story: Dictionary = village.profile_store.snapshot()
 	key(&"interact")
 	check(village.workbench_ui.visible and village.profile_store.snapshot() == finished_story, "F still opens the workbench after teaching without granting a second reward")

@@ -26,6 +26,7 @@ func setup(mapping: VILLAGE_LAYOUT) -> void:
 	room_transition.shader = VOX.FADE
 	room_transition.set_shader_parameter("exposure_to_weather", 0.0)
 	add_child(voxel_room)
+	mapping.bind_model(voxel_room, "CottageCabinet")
 	exterior = VOXEL_EXTERIOR.new()
 	exterior.name = "ReferenceExterior"
 	add_child(exterior)
