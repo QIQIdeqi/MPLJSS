@@ -46,7 +46,7 @@ var boss_gates: Dictionary = {}
 var seen_bosses: Dictionary = {}
 var active_key := Vector2i.ZERO
 var _chunk_space := {}
-var _elevated_keys := {}
+var _surfaces: Dictionary[Vector2i, SURFACE_V5] = {}
 # Cache only exact physics samples. The following render may read the same
 # feet, but never add render-only positions to the cache. Mounts clear it.
 var _contact_heights: Dictionary[Vector2, float] = {}
@@ -258,20 +258,20 @@ func chunk_at(at: Vector2) -> Vector2i:
 	return Vector2i((at / WORLD_SPAN).floor())
 
 func surface_height_px(at: Vector2) -> float:
-	if _elevated_keys.is_empty() or not at.is_finite() or not arena_gate.is_empty():
+	if _surfaces.is_empty() or not at.is_finite() or not arena_gate.is_empty():
 		return 0.0
 	var cached: float = _contact_heights.get(at, INF)
 	if cached != INF:
 		return cached
-	var key := chunk_at(at)
-	var height := SURFACE_V5.sample_grid(chunks[key].grid,at) if _elevated_keys.has(key) else 0.0
+	var surface: SURFACE_V5 = _surfaces.get(chunk_at(at))
+	var height := surface.sample(at) if surface != null else 0.0
 	if _sampling_contacts:
 		_contact_heights[at] = height
 	return height
 
 
 func has_elevated_surface() -> bool:
-	return not _elevated_keys.is_empty() and arena_gate.is_empty()
+	return not _surfaces.is_empty() and arena_gate.is_empty()
 
 
 func ground_contact_between(from: Vector2, to: Vector2, tolerance := 30.0) -> bool:
@@ -286,7 +286,7 @@ func ground_contact_between(from: Vector2, to: Vector2, tolerance := 30.0) -> bo
 		var at := from.lerp(to,float(step)/steps)
 		var at_key := chunk_at(at)
 		var ground = _chunk_space.get(at_key)
-		if ground==null or not _elevated_keys.has(at_key):
+		if ground==null or not _surfaces.has(at_key):
 			return false
 		var g:Dictionary=chunks[at_key].grid
 		if g.get("elevation_version",1)!=2 or not ground.contains(at):
@@ -326,7 +326,7 @@ func _load_chunk(key: Vector2i, generated: Dictionary = {}, prepared: ChunkJob =
 	chunks[key] = chunk
 	_chunk_space[key] = grid
 	if not chunk.grid.get("height_px",PackedFloat32Array()).is_empty():
-		_elevated_keys[key] = true
+		_surfaces[key] = SURFACE_V5.new(chunk.grid)
 		surface_revision += 1
 	var base := Vector2(key) * WORLD_SPAN
 	if chunk.get("canyon",false):
@@ -382,7 +382,7 @@ func _retire_chunk(key: Vector2i) -> void:
 	_art_preparations.erase(key)
 	_chunk_nav.erase(key)
 	_chunk_space.erase(key)
-	if _elevated_keys.erase(key):
+	if _surfaces.erase(key):
 		surface_revision += 1
 	_contact_heights.clear()
 	chunks.erase(key)

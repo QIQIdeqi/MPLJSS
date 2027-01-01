@@ -2802,9 +2802,13 @@ func _update_loot(delta: float) -> void:
 		if not is_instance_valid(art):
 			pickups.remove_at(i)
 			continue
+		if mirror_loot:
+			# Distant drops need no kind lookup. Coins keep the shorter reach
+			# even when a world event is pulling experience from farther away.
+			var distance_sq := art.position.distance_squared_to(hero)
+			if distance_sq > reach_sq and (distance_sq > orb_reach_sq or drop.kind != 1) and not drop.has(&"magnet_speed"):
+				continue
 		var pull := normal_pull if drop.kind == 1 else 0.0
-		if mirror_loot and not drop.has("magnet_speed") and art.position.distance_squared_to(hero) > (orb_reach_sq if pull != 0.0 else reach_sq):
-			continue
 		var claimed := LOOT_MOTION.advance_magnet(drop, hero, delta, attract, extra_reach+pull)
 		if claimed:
 			if drop.kind == 0:
@@ -2826,8 +2830,8 @@ func _update_loot(delta: float) -> void:
 		if not is_instance_valid(art):
 			material_drops.remove_at(i)
 			continue
-		var flying := drop.has("landing") and LOOT_MOTION.advance_flight(drop, delta)
-		if mirror_loot and not flying and not drop.has("magnet_speed") and art.position.distance_squared_to(hero) > reach_sq:
+		var flying := drop.has(&"landing") and LOOT_MOTION.advance_flight(drop, delta)
+		if mirror_loot and not flying and not drop.has(&"magnet_speed") and art.position.distance_squared_to(hero) > reach_sq:
 			continue
 		if not flying and LOOT_MOTION.advance_magnet(drop, hero, delta, attract, extra_reach):
 			if run_manager:

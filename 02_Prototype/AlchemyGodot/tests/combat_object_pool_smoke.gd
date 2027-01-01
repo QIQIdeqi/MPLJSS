@@ -23,10 +23,22 @@ func run() -> void:
 	var bounds := Rect2(0,0,2000,2000)
 	check(pool.created == 300 and pool.shot_capacity == 500 and parent.get_child_count() == 0, "warm once without activating bodies")
 	var first := pool.acquire_enemy(parent, MOB.Kind.BAT, bounds, null, Vector2(100,100))
+	var peer := pool.acquire_enemy(parent, MOB.Kind.SLIME, bounds, null, Vector2(160,100))
+	var normal := peer.art.material
+	check(first.art.material == normal, "ordinary arrivals share one resting material")
+	first.show_hurt()
+	check(first.art.material != normal and first.art.material.get_shader_parameter("flash") == 1.0
+			and peer.art.material.get_shader_parameter("flash") == 0.0, "one hit leaves its neighbor unchanged")
 	var old_life := first.life_id
 	first.begin_windup(Vector2(120,100))
 	first.set_farm_elite()
 	first.configure_event_elite(1.5,1.2)
+	var feet_id := first.get_shape_owners()[0]
+	check(first.get_shape_owners().size() == 1 and first.shape_owner_get_shape_count(feet_id) == 1
+			and first.shape_owner_get_transform(feet_id) == Transform2D.IDENTITY
+			and first.shape_owner_get_shape(feet_id, 0).radius == MOB.FOOT_RADIUS * 1.5
+			and peer.shape_owner_get_shape(peer.get_shape_owners()[0], 0).radius == MOB.FOOT_RADIUS,
+			"only the elite grows its centered collision circle")
 	first.configure_difficulty(1.5,1.2)
 	first.pursuing = true
 	first.modulate.a = 0.2
@@ -46,6 +58,8 @@ func run() -> void:
 	check(next == first and next.life_id > old_life and pool.reused == 1, "new life on same node")
 	check(next.position == Vector2(55,66) and next.can_process() and next.collision_layer == 4 and next.collision_mask == 1, "restore physics")
 	check(next.visible and next.art.visible and next.modulate == Color.WHITE and not next.has_meta(&"ice_seal_fx"), "no stale visuals")
+	check(next.art.material == normal and next.shape_owner_get_shape(feet_id, 0).radius == MOB.FOOT_RADIUS,
+			"an elite parked mid-flash returns with ordinary feet and resting material")
 	check(next.state == MOB.State.CHASE and not next.pursuing and next.speed_multiplier == 1.0 and next.damage_multiplier == 1.0 and next._footprint_scale == 1.0, "restore ordinary AI")
 	check(pool.acquire_enemy(parent, MOB.Kind.BAT, bounds, null, Vector2.ONE) != next, "double retirement ignored")
 	var states: Array[Dictionary] = []

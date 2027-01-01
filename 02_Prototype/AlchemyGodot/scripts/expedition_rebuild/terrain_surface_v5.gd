@@ -4,6 +4,42 @@ extends RefCounted
 const MAX_RELIEF_PX := 112.0
 const CLIFF := 3
 
+# Mounted grids are immutable until the chunk retires. Validate once and
+# share the packed heights. Cliff grids and borders keep the general sampler.
+var _grid: Dictionary
+var _origin: Vector2
+var _heights: PackedFloat32Array
+var _cell: float
+var _last: Vector2i
+
+func _init(grid: Dictionary) -> void:
+	_grid = grid
+	var heights: PackedFloat32Array = grid.height_px
+	var size: Vector2i = grid.size
+	_cell = grid.cell_size
+	if size.x < 2 or size.y < 2 or heights.size() != size.x * size.y or _cell <= 0.0:
+		return
+	if grid.has("height_tags") and grid.height_tags.has(CLIFF):
+		return
+	_heights = heights
+	_origin = grid.origin
+	_last = size - Vector2i.ONE
+
+# The field entry point already rejects non-finite coordinates.
+func sample(world: Vector2) -> float:
+	if _heights.is_empty():
+		return sample_grid(_grid, world)
+	var q := (world - _origin) / _cell - Vector2(0.5, 0.5)
+	var r := Vector2i(q.floor())
+	if r.x < 0 or r.y < 0 or r.x >= _last.x or r.y >= _last.y:
+		return sample_grid(_grid, world)
+	var width := _last.x + 1
+	var a := r.x + r.y * width
+	var c := a + width
+	var f := q - Vector2(r)
+	return lerpf(lerpf(_heights[a], _heights[a+1], f.x), lerpf(_heights[c], _heights[c+1], f.x), f.y)
+
+
 static func sample_grid(grid: Dictionary, world: Vector2, keep_step := true) -> float:
 	if not grid.has("height_px") or not world.is_finite():
 		return 0.0

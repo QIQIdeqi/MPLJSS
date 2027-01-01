@@ -39,6 +39,11 @@ const HIT_FLASH_TINT := Color(2.0, 0.18, 0.16, 1.0)
 const HIT_FLASH_SHADER := preload("res://shaders/monster_hit_flash_2d.gdshader")
 const DEATH_SECONDS := [0.65, 0.72, 0.47, 0.68, 0.57, 0.62, 0.77]
 
+# Flash has exactly two states. Keep these materials immutable across all
+# bodies; recoil, opacity and the animation frame still belong to each sprite.
+static var _normal_material := _make_material(0.0)
+static var _hit_material := _make_material(1.0)
+
 var kind: Kind
 var species: int
 var attack_action := &"idle"
@@ -200,24 +205,29 @@ func setup(enemy_kind: int, bounds: Rect2, atlas: Texture2D) -> void:
 		movement_atlas = atlas
 	collision_layer = 4
 	collision_mask = 1
-	_feet_shape.radius = footprint_radius()
+	if _feet_shape.radius != footprint_radius():
+		_feet_shape.radius = footprint_radius()
 	_last_pose = -1
 	update_art()
+
+static func _make_material(flash: float) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = HIT_FLASH_SHADER
+	material.set_shader_parameter("flash", flash)
+	return material
 
 func prepare_parts() -> void:
 	if art:
 		return
 	_sight_ray.collision_mask = 1
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
-	var feet := CollisionShape2D.new()
+	# The feet never move relative to the body. Register the same per-enemy
+	# circle directly, without entering a second physics node for every spawn.
 	_feet_shape = CircleShape2D.new()
 	_feet_shape.radius = footprint_radius()
-	feet.shape = _feet_shape
-	add_child(feet)
+	shape_owner_add_shape(create_shape_owner(self), _feet_shape)
 	art = Sprite2D.new()
-	var flash_material := ShaderMaterial.new()
-	flash_material.shader = HIT_FLASH_SHADER
-	art.material = flash_material
+	art.material = _normal_material
 	art.name = "Art"
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(art)
@@ -239,9 +249,10 @@ func park(until: float) -> void:
 	_warning_motion_limiter = Callable()
 	if has_meta(&"ice_seal_fx"):
 		remove_meta(&"ice_seal_fx")
-	for child in get_children():
-		if child != art and not child is CollisionShape2D:
-			child.queue_free()
+	if get_child_count() > 1:
+		for child in get_children():
+			if child != art and not child is CollisionShape2D:
+				child.queue_free()
 
 func reset_for_spawn() -> void:
 	parked = false
@@ -276,8 +287,7 @@ func reset_for_spawn() -> void:
 	art.transform = Transform2D.IDENTITY
 	art.visible = true
 	art.modulate = Color.WHITE
-	art.material.set_shader_parameter("flash", 0.0)
-	_last_flash = false
+	_set_flash(false)
 	process_mode = Node.PROCESS_MODE_INHERIT
 	show()
 	queue_redraw()
@@ -469,13 +479,14 @@ func play_death() -> Tween:
 	_show_pose(&"hurt", 0)
 	art.modulate = HIT_FLASH_TINT if flash_on_death else Color.WHITE
 	art.modulate.a = death_alpha
-	art.material.set_shader_parameter("flash", 1.0 if flash_on_death else 0.0)
+	_set_flash(flash_on_death)
 	death_tween = create_tween()
 	death_tween.tween_method(func(progress: float) -> void:
 		art.position = CONTACT.recoil(_impulse, elapsed + progress * DEATH_SECONDS[kind])
 		_show_pose(&"hurt", int(progress * FAUNA.frame_count(&"hurt")))
-		art.modulate = HIT_FLASH_TINT if flash_on_death and progress * DEATH_SECONDS[kind] < HIT_FLASH_SECONDS else Color.WHITE
-		art.material.set_shader_parameter("flash", 1.0 if flash_on_death and progress * DEATH_SECONDS[kind] < HIT_FLASH_SECONDS else 0.0)
+		var flashing: bool = flash_on_death and progress * DEATH_SECONDS[kind] < HIT_FLASH_SECONDS
+		art.modulate = HIT_FLASH_TINT if flashing else Color.WHITE
+		_set_flash(flashing)
 		art.modulate.a = death_alpha * (1.0 - smoothstep(0.66, 1.0, progress))
 	, 0.0, 1.0, DEATH_SECONDS[kind])
 	return death_tween
@@ -511,6 +522,11 @@ func _attack_frame() -> int:
 			return impact + int((_strike_length() + _recovery_length() - remaining) * FAUNA.FPS)
 	return -1
 
+func _set_flash(flash: bool) -> void:
+	if flash != _last_flash:
+		art.material = _hit_material if flash else _normal_material
+		_last_flash = flash
+
 func update_art() -> void:
 	if dying:
 		return
@@ -524,9 +540,7 @@ func update_art() -> void:
 	tint.a = spawn_reveal_alpha
 	if art.modulate != tint:
 		art.modulate = tint
-	if flash != _last_flash:
-		art.material.set_shader_parameter("flash", 1.0 if flash else 0.0)
-		_last_flash = flash
+	_set_flash(flash)
 	# A hit still flashes during a committed attack. Never hide its release pose.
 	var frame := _attack_frame() if attack_action != &"idle" else -1
 	if frame >= 0 and frame < FAUNA.frame_count(attack_action) and (committing_attack() or hurt_left <= 0.0):

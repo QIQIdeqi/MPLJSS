@@ -31,7 +31,7 @@ func run() -> void:
 	current_scene = stage
 	stage.set_physics_process(false)
 	await physics_frame
-	var key := Vector2i(3,3)
+	var key := Vector2i(-3,3)
 	if stage.chunks.has(key):
 		stage._retire_chunk(key)
 	var layout := TERRAIN.generate(26,key)
@@ -62,6 +62,21 @@ func run() -> void:
 	add_to_root_and_check(enemy)
 	stage._retire_chunk(key)
 	check(stage.surface_height_px(high) == 0.0,"unmounted chunk has no ghost elevation")
+	# Remount the same key with normal rolling terrain. Match the general
+	# sampler exactly, including negative coordinates and the clamped border.
+	var rolling := TERRAIN.generate(26,key)
+	stage._load_chunk(key,rolling)
+	var origin: Vector2 = rolling.grid.origin
+	var span: Vector2 = Vector2(rolling.grid.size) * rolling.grid.cell_size
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 440321
+	for edge in [Vector2.ZERO, Vector2(12,12), span-Vector2(12,12), span-Vector2.ONE]:
+		var p: Vector2 = origin + edge
+		check(stage.surface_height_px(p) == SURFACE.sample_grid(rolling.grid,p),"clamped border %s" % p)
+	for n in 1024:
+		var p := origin + Vector2(rng.randf(),rng.randf()) * (span-Vector2.ONE)
+		check(stage.surface_height_px(p) == SURFACE.sample_grid(rolling.grid,p),"rolling surface %s" % p)
+	stage._retire_chunk(key)
 	await physics_frame
 	print("WILDS SURFACE CONTACT %d/%d" % [checks-failures,checks])
 	quit(1 if failures else 0)

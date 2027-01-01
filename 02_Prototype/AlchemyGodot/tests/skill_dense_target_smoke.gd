@@ -6,6 +6,14 @@ const CASTS := preload("res://scripts/skills/distillery_casts.gd")
 var checks := 0
 var errors := 0
 
+class HitProbe extends "res://scripts/skills/distillery_motion.gd":
+	var contacts := []
+
+	func _strike(e: Dictionary, share := 1.0, step := 0) -> bool:
+		contacts.append([e.body.position, share])
+		s.touched[e.body.get_instance_id()] = step
+		return true
+
 func _initialize() -> void:
 	run.call_deferred()
 
@@ -47,7 +55,44 @@ func check_cast(manager, at: Vector2, candidates: Array) -> void:
 	expect(single.size() == mini(1, full.size()) and (full.is_empty() or is_same(single[0], full[0])),
 		"single cast and group cast agree on first reachable target")
 
+func check_areas() -> void:
+	var probe := HitProbe.new()
+	probe.m = SKILLS.new()
+	probe.m.quality_context = {"ground_effect_reaches": func(_from, to): return to.x >= 0}
+	probe.s = {"generation": probe.m._battle_generation, "power": 1.0, "group": 10,
+		"points": [Vector2(-10,0), Vector2(10,0), Vector2(100,0), Vector2(110,0)],
+		"active_ends": 2, "touched": {}}
+	var freed := make_entry(Vector2.ZERO)
+	freed.body.free()
+	var queued := make_entry(Vector2.ZERO)
+	queued.body.queue_free()
+	probe.enemies = [freed, queued, make_entry(Vector2.ZERO, 0), make_entry(Vector2(-1,0)),
+		make_entry(Vector2(29,0)), make_entry(Vector2(29.1,0)), make_entry(Vector2(10,19)),
+		make_entry(Vector2(125.5,0)), make_entry(Vector2(126,0)), make_entry(Vector2(50,0))]
+	probe._disk(Vector2.ZERO,20,1.0,0,28)
+	expect(probe.contacts == [[Vector2(29,0),1.0]], "disk keeps exact rim and excludes inner hole")
+	probe.contacts.clear()
+	probe._sweep(10)
+	expect(probe.contacts == [[Vector2(29,0),1.0], [Vector2(10,19),1.0],
+		[Vector2(125.5,0),1.0], [Vector2(126,0),1.0]], "sweep preserves endpoints, gaps, ground and order")
+	probe.contacts.clear()
+	probe.s.touched.clear()
+	probe._burn_lines(10,1.0,.25,0)
+	probe._burn_lines(10,1.0,.25,0)
+	expect(probe.contacts == [[Vector2(29,0),1.0], [Vector2(10,19),1.0], [Vector2(125.5,0),.25]],
+		"firewall keeps narrow trace, exact grazes and one hit per pulse")
+	probe.contacts.clear()
+	probe.m._battle_generation += 1
+	probe.t = 1.0
+	probe._burn_lines(10,1.0,.25,1)
+	probe._sweep(10)
+	probe._disk(Vector2.ZERO,200)
+	expect(probe.contacts.is_empty(), "retired cast cannot hit")
+	for e in probe.enemies:
+		if is_instance_valid(e.body): e.body.queue_free()
+
 func run() -> void:
+	check_areas()
 	var manager := SKILLS.new()
 	var left := make_entry(Vector2(-10, 0))
 	var right := make_entry(Vector2(10, 0))

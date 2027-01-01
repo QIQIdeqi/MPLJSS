@@ -334,6 +334,9 @@ func _physics_process(_delta: float) -> void:
 						if field._gate_walk_clear(here,point):
 							if not fallback.is_finite(): fallback=point
 							if rack.is_finite() and point.distance_to(rack)<240.0: continue
+							if road and field.has_method("is_campaign_stream"):
+								var space = field._chunk_space.get(field.chunk_at(point))
+								if not space or not space.clear_at(point, REACH): continue
 							site.position=point
 							break
 					if site.has("position"): break
@@ -352,7 +355,7 @@ func _physics_process(_delta: float) -> void:
 			if not site.has("position"):
 				continue
 		var at: Vector2 = site.position
-		var near := here.distance_to(at) <= REACH
+		var near := _can_gather(i,here,at)
 		marker.visible = here.distance_to(at) < 400.0
 		if marker.visible:
 			var material: String = material_ids[i]
@@ -479,7 +482,7 @@ func _input(event: InputEvent) -> void:
 		return
 	for i in sites.size():
 		var site: Dictionary = sites[i]
-		if site.has("position") and not site.get("harvested",false) and field.player.position.distance_to(site.position) <= REACH:
+		if site.has("position") and not site.get("harvested",false) and _can_gather(i,field.player.position,site.position):
 			if i==0 and has_spring():
 				get_viewport().set_input_as_handled()
 				var page=preload("res://scripts/novice_page.gd").new()
@@ -654,6 +657,63 @@ func _road_clue(here:Vector2,events) -> String:
 		return _trail(here,events,"事件")
 	return "在本区找事件 · 每区只计一次"
 
+# The stone can be approached from a different side after a fight. Reuse the
+# loaded, wide clearance grid, but verify each suggested leg with Lilita's feet.
+# These are HUD hints only: do not change a saved deposit or spend enemy routes.
+var _stone_from := Vector2.INF
+var _stone_goal := Vector2.INF
+var _stone_step := Vector2.INF
+
+func _stone_cell(grid: AStarGrid2D, space, point: Vector2) -> Vector2i:
+	var cell: Vector2i = space.point_cell(point)
+	var best := Vector2i(-1,-1)
+	var nearest := REACH * REACH
+	for offset in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN,
+			Vector2i(-1,-1), Vector2i(-1,1), Vector2i(1,-1), Vector2i(1,1)]:
+		var candidate: Vector2i = cell + offset
+		if not grid.is_in_boundsv(candidate) or grid.is_point_solid(candidate):
+			continue
+		var center := grid.get_point_position(candidate)
+		var d := point.distance_squared_to(center)
+		if d < nearest and field._gate_walk_clear(point,center):
+			best = candidate
+			if candidate == cell: break
+			nearest = d
+	return best
+
+func _stone_waypoint(here: Vector2, goal: Vector2) -> Vector2:
+	if not field.has_method("is_campaign_stream") or here.distance_squared_to(goal) > 800.0 ** 2:
+		return goal
+	var key: Vector2i = field.chunk_at(here)
+	if key != field.chunk_at(goal):
+		return goal if field._gate_walk_clear(here,goal) else Vector2.INF
+	if _stone_goal == goal and _stone_from.distance_squared_to(here) < 16.0 ** 2 \
+			and (_stone_from == here or (here.distance_to(goal) > REACH and here.distance_to(_stone_step) > 12.0)):
+		return _stone_step
+	_stone_from = here
+	_stone_goal = goal
+	_stone_step = goal
+	if field._gate_walk_clear(here,goal):
+		return goal
+	_stone_step = Vector2.INF
+	var grid: AStarGrid2D = field._chunk_nav.get(key,{}).get(27.0)
+	if not grid:
+		_stone_from = Vector2.INF # The stream may still be building its routes.
+		return _stone_step
+	var space = field._chunk_space[key]
+	var a := _stone_cell(grid,space,here)
+	var b := _stone_cell(grid,space,goal)
+	if a.x < 0 or b.x < 0: return _stone_step
+	var path := grid.get_point_path(a,b)
+	for i in range(mini(path.size()-1,10),-1,-1):
+		if here.distance_squared_to(path[i]) > 4.0 and field._gate_walk_clear(here,path[i]):
+			_stone_step = path[i]
+			break
+	return _stone_step
+
+func _can_gather(i: int, here: Vector2, at: Vector2) -> bool:
+	return here.distance_to(at) <= REACH and (not road or i != 0 or _stone_waypoint(here,at) == at)
+
 func _road_route(here:Vector2) -> void:
 	var lines:=PackedStringArray()
 	if not _road_sampled():
@@ -661,8 +721,15 @@ func _road_route(here:Vector2) -> void:
 		if site.has("position"):
 			if not field.save.get_value("trial","road_report",false):
 				_story_site = 0
-			var delta:Vector2=site.position-here
-			lines.append("按 %s 取断层石样"%BINDINGS.label("interact") if delta.length()<=REACH else "断层石堆 · "+route.bearing(delta))
+			var step := _stone_waypoint(here,site.position)
+			if not step.is_finite():
+				lines.append("断层石堆 · 绕开岩壁再靠近")
+			elif step != site.position:
+				lines.append("断层石堆 · 绕行 "+route.bearing(step-here))
+			elif _can_gather(0,here,site.position):
+				lines.append("按 %s 取断层石样"%BINDINGS.label("interact"))
+			else:
+				lines.append("断层石堆 · "+route.bearing(step-here))
 	if mix_available():
 		lines.append("按 %s 调和 · 仅本次探险"%BINDINGS.label("alchemy"))
 	elif field.quality_battle.field_mix.size()==1 and field.quality_battle.active.size()<4:

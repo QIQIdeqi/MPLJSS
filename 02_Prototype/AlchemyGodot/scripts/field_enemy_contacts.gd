@@ -17,6 +17,22 @@ var _previous := PackedInt32Array()
 var _floor_height := PackedFloat64Array()
 
 
+# A cell plus a full cell of clearance covers every contact segment
+# (maximum span 54 px). A positive test still needs the original ray.
+var _query := PhysicsShapeQueryParameters2D.new()
+
+func _init() -> void:
+	var box := RectangleShape2D.new()
+	box.size = Vector2.ONE * CELL * 3.0
+	_query.shape = box
+	_query.collision_mask = 1
+
+func _cell_open(body: ENEMY, cell: Vector2i) -> bool:
+	var origin := (Vector2(cell) + Vector2(0.5, 0.5)) * CELL
+	var transform: Transform2D = body.get_parent().global_transform
+	_query.transform = transform.translated_local(origin)
+	return body.get_world_2d().direct_space_state.intersect_shape(_query, 1).is_empty()
+
 func solve(field, delta: float) -> void:
 	if delta <= 0.0 or field.enemies.size() < 2:
 		return
@@ -34,6 +50,7 @@ func solve(field, delta: float) -> void:
 	var mobility := _mobility_weights
 	var previous := _previous
 	var heads: Dictionary[Vector2i, int] = {}
+	var clear_cells: Dictionary[Vector2i, bool] = {}
 	var pairs := PackedInt32Array()
 	var elevated: bool = field.has_elevated_surface()
 	var heights := _floor_height
@@ -62,6 +79,8 @@ func solve(field, delta: float) -> void:
 		var local := p - Vector2(cell) * CELL
 		var reach := radius + widest + 1.0
 		widest = maxf(widest, radii[i])
+		var rays := 0
+		var open := false
 		var first_x := cell.x - int(local.x <= reach)
 		var end_x := cell.x + 1 + int(local.x >= CELL - reach)
 		for y in range(cell.y - int(local.y <= reach), cell.y + 1 + int(local.y >= CELL - reach)):
@@ -69,7 +88,7 @@ func solve(field, delta: float) -> void:
 				var j: int = heads.get(Vector2i(x, y), -1)
 				while j >= 0:
 					var span := radius + radii[j]
-					if weight + mobility[j] > 0.0 and p.distance_squared_to(points[j]) < span * span:
+					if p.distance_squared_to(points[j]) < span * span and (weight > 0.0 or mobility[j] > 0.0):
 						if elevated:
 							# Every pair shares the same pre-projection feet. Numeric
 							# indices stay valid until all pairs have been collected.
@@ -81,7 +100,16 @@ func solve(field, delta: float) -> void:
 									field.ground_contact_between(p, points[j], TOLERANCE)):
 								j = previous[j]
 								continue
-						if body.clear_path(bodies[j].global_position):
+						# Only pay for a box in crowded groups. Coincident
+						# feet already have a clear path (all share actors).
+						var same := p == points[j]
+						if not same:
+							rays += 1
+						if rays == 2 and not same:
+							if not clear_cells.has(cell):
+								clear_cells[cell] = _cell_open(body, cell)
+							open = clear_cells[cell]
+						if same or open or body.clear_path(bodies[j].global_position):
 							pairs.append(i)
 							pairs.append(j)
 					j = previous[j]
@@ -137,16 +165,20 @@ func _project(points: PackedVector2Array, radii: PackedFloat32Array,
 		for k in range(0, pairs.size(), 2):
 			var i := pairs[k]
 			var j := pairs[k + 1]
-			var offset := points[i] - points[j]
+			var a := points[i]
+			var b := points[j]
+			var offset := a - b
 			var distance := offset.length()
 			var overlap := radii[i] + radii[j] - distance
 			if overlap <= 0.1:
 				continue
 			moved = true
 			var normal := offset / distance if distance > 0.001 else Vector2.from_angle((i * 31 + j) * 2.399963)
-			var shift := normal * (overlap / (mobility[i] + mobility[j]))
-			points[i] += shift * mobility[i]
-			points[j] -= shift * mobility[j]
+			var wi := mobility[i]
+			var wj := mobility[j]
+			var shift := normal * (overlap / (wi + wj))
+			points[i] = a + shift * wi
+			points[j] = b - shift * wj
 		if not moved:
 			break
 

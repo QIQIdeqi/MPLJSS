@@ -334,10 +334,12 @@ func _first(a: Vector2,b: Vector2,w: float) -> Dictionary:
 	return result
 
 func _disk(at: Vector2, radius: float, share := 1.0, step := 0, hole := 0.0) -> void:
-	for e in enemies.duplicate():
-		if not _valid(e): continue
-		var distance := at.distance_to(e.body.position)
-		if distance <= radius+9.0 and distance >= hole and _ground_allowed(m.quality_context,at,e.body.position):
+	for e: Dictionary in enemies.duplicate():
+		var body: Variant = e.get("body")
+		if not is_instance_valid(body): continue
+		var point: Vector2 = body.position
+		var distance := at.distance_to(point)
+		if distance <= radius+9.0 and distance >= hole and _valid(e) and _ground_allowed(m.quality_context,at,point):
 			_strike(e,share,step)
 
 func _on_lines(p: Vector2,w: float) -> bool:
@@ -348,24 +350,27 @@ func _on_lines(p: Vector2,w: float) -> bool:
 			return true
 	return false
 
+func _line_bounds(points: Array, w: float) -> Rect2:
+	# Pad the half-open box so grazing hits still reach the exact segment test.
+	var bounds := Rect2(points[0], Vector2.ZERO)
+	for point: Vector2 in points:
+		bounds = bounds.expand(point)
+	return bounds.grow(absf(w+9.0)+1.0)
+
 func _sweep(w: float,share := 1.0,step := 0) -> void:
 	s.width = maxf(4,w*2.0*sqrt(s.power))
 	var points: Array = s.points
 	if points.size() < 2:
 		return
-	# Reject only distant candidates. The exact segment and terrain tests
-	# still decide every hit, including endpoints and grazing contacts.
-	var bounds := Rect2(points[0], Vector2.ZERO)
-	for point: Vector2 in points:
-		bounds = bounds.expand(point)
-	bounds = bounds.grow(absf(w+9.0)+1.0)
-	for e in enemies.duplicate():
-		if not _valid(e): continue
-		var at: Vector2 = e.body.position
-		if not bounds.has_point(at) or not _on_lines(at,w): continue
+	var bounds := _line_bounds(points,w)
+	for e: Dictionary in enemies.duplicate():
+		var body: Variant = e.get("body")
+		if not is_instance_valid(body): continue
+		var at: Vector2 = body.position
+		if not bounds.has_point(at) or not _valid(e) or not _on_lines(at,w): continue
 		if n in SETUPS or s.group in [10,13]:
 			var source: Vector2 = g if n in SETUPS or n in [104,107,136] else o
-			if not _ground_allowed(m.quality_context,source,e.body.position): continue
+			if not _ground_allowed(m.quality_context,source,at): continue
 		_strike(e,share,step)
 
 func _segment(a: Vector2,b: Vector2) -> void:
@@ -806,15 +811,20 @@ func _wall() -> void:
 
 func _burn_lines(width: float,first: float,repeat: float,pulse: int) -> void:
 	var cooldown: Dictionary = s.get_or_add("wall_next",{})
-	for e in enemies.duplicate():
-		if not _valid(e): continue
-		var uid: int = e.body.get_instance_id()
+	var points: Array = s.points
+	if points.size() < 2: return
+	var bounds := _line_bounds(points,width)
+	for e: Dictionary in enemies.duplicate():
+		var body: Variant = e.get("body")
+		if not is_instance_valid(body): continue
+		var point: Vector2 = body.position
+		if not bounds.has_point(point) or not _valid(e): continue
+		var uid: int = body.get_instance_id()
 		var seen: bool = s.touched.has(uid)
 		if seen and (s.touched[uid]==pulse or (n!=30 and t+.0001<cooldown[uid])): continue
-		var point: Vector2 = e.body.position
-		for i in range(0,s.points.size(),2):
+		for i in range(0,points.size(),2):
 			var trace: bool = i>=s.active_ends
-			var edge := Geometry2D.get_closest_point_to_segment(point,s.points[i],s.points[i+1])
+			var edge := Geometry2D.get_closest_point_to_segment(point,points[i],points[i+1])
 			if point.distance_squared_to(edge)>((width*.65 if trace else width)+9.0)**2: continue
 			if not _ground_allowed(m.quality_context,edge,point): continue
 			if _strike(e,repeat if trace or seen else first,pulse):

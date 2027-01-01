@@ -133,9 +133,16 @@ func run() -> void:
 
 	# Empty collection radius avoids geometry-dependent scene collisions and confirms
 	# that a presentation cull cannot prevent the original direct claim.
+	xp["magnet_speed"] = 245.0
+	xp.height = 19.0
+	edge_drop["magnet_speed"] = 245.0
+	edge_drop.height = 19.0
 	field.player.position = far
 	field._update_loot(1.0 / 60.0)
 	world.update_actor_cards()
+	for released: Dictionary in [xp, edge_drop]:
+		expect(not released.has("magnet_speed") and released.height == 0.0,
+			"out-of-range moving drops release instead of remaining suspended")
 	expect(field.run_manager.ledger.count("dew") == 3 and not field.material_drops.has(far_drop)
 		and not world.actor_cards.has(far_id), "even a culled drop grants its exact reward when reached")
 

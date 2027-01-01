@@ -81,6 +81,14 @@ func priorities() -> void:
 	clear_group()
 
 func wall_contact() -> void:
+	# The third contact tests the cell. A wall added on the next tick
+	# must invalidate that result even with the same positions.
+	for x in [-12, -11, -10]:
+		mob(Vector2(x,0)).anchored = true
+	var probe := mob(Vector2(12,0))
+	resolve(1)
+	check(probe.body.position.x > center.x + 12, "dense group shares open space")
+	clear_group()
 	var wall := StaticBody2D.new()
 	var shape := CollisionShape2D.new()
 	shape.shape = RectangleShape2D.new()
@@ -89,6 +97,12 @@ func wall_contact() -> void:
 	wall.position = center
 	f.actors.add_child(wall)
 	await physics_frame
+	for x in [-12, -11, -10]:
+		mob(Vector2(x,0)).anchored = true
+	probe = mob(Vector2(12,0))
+	resolve(1)
+	check(probe.body.position == center + Vector2(12,0), "dense group respects a new wall")
+	clear_group()
 	var a := mob(Vector2(-12, 0))
 	var b := mob(Vector2(12, 0))
 	resolve(6)
