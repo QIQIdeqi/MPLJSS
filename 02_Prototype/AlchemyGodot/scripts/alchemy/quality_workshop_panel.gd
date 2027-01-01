@@ -136,7 +136,7 @@ func _ready() -> void:
 	hint_button.text = "查看材料线索"
 	hint_button.pressed.connect(_reveal_hint)
 	craft_row.add_child(track)
-	track.tooltip_text = "追踪一种材料。出战第 12、30 次击杀各掉落 1 份。"
+	track.tooltip_text = "格雷弗德外围的怪物或采集点都有机会掉落全部基础材料。\n追踪后，出战第 12、30 次击杀各掉落目标材料 1 份。"
 	track.add_item("寻材 · 不追踪")
 	track.set_item_metadata(0,"")
 	for id in MATERIALS.ids():
@@ -245,7 +245,7 @@ func open(p_profile, workshop: bool) -> void:
 	previewing = false
 	goal_for.clear()
 	goal.clear()
-	result.text = "每炉成功获得 1 份技能，双生金露可增至 2 份。首次炼成会记录配方。" if workshop else "选好技能和目标格后装入。出发时每格消耗 1 份，本局可反复施放。"
+	result.text = "首次炼成会记录配方。格雷弗德外围可打怪或采集获取所有基础材料，变剂配方和专属素材由庄园主掉落。" if workshop else "选好技能和目标格后装入。出发时每格消耗 1 份，本局可反复施放。"
 	var migration: Dictionary = profile.save.get_value("quality_skills","migration",{})
 	var notes: PackedStringArray = migration.get("notes",PackedStringArray())
 	if not workshop and not notes.is_empty():
@@ -351,6 +351,9 @@ func _reveal_hint() -> void:
 		_material_label(pair.aux), pair.aux_units]
 	if pair.potion != "":
 		costs.text += "　＋　" + FORGE.POTIONS[pair.potion] + " ×1（三选一随机）"
+	costs.text += "\n基础材料可在格雷弗德外围打怪或采集获取。"
+	if pair.potion != "":
+		costs.text += "击败庄园主后，在「药剂炼金」制作变剂。"
 	hint_button.hide()
 
 func _request_recipe() -> void:

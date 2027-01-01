@@ -9,11 +9,13 @@ const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
 const STONES := preload("res://art/ui/combat/rune_draft/stones.png")
 const LIT := preload("res://art/ui/combat/rune_draft/lit.png")
 const GOLD := Color("#edbf78")
-const BONE := Color("#fff0d2")
-const DULL := Color("#dfc7a5")
+const BONE := Color("fff7e6")
+const AQUA := Color("92f5e6")
+const FRAME := preload("res://scripts/hd2d/regions/entry_folio.gd")
+const DULL := Color("d6cac3")
 const HONEY := Color("#ffdb99")
-const DARK := Color("#25150e")
-const GHOST := Color("#b1987f")
+const DARK := Color("17131c")
+const GHOST := Color("a79a96")
 const ROMAN := ["","Ⅰ","Ⅱ","Ⅲ"]
 # PixelFX transparent sheets, at 30 fps. Texture, dimensions, pivot, frames, columns.
 const FX := {
@@ -32,7 +34,7 @@ func _ready() -> void:
 	_font = get_theme_default_font()
 	_titles = FontVariation.new()
 	_titles.base_font = _font
-	_titles.variation_embolden = 0.52
+	_titles.variation_embolden = 0.38
 
 func value_text(key: String, level: int, host := "") -> String:
 	return RUNE_TEXT.effect(key,level,host)
@@ -113,48 +115,52 @@ func badge(uid: String, p: Vector2, active: bool, muted: bool, radius := 13.5) -
 	var item: Dictionary = panel.runes.instances.get(uid,{})
 	var alpha := .34 if muted else 1.0
 	if active:
-		LIGHT.halo(self,p,25,Color(GOLD,.72))
+		LIGHT.halo(self,p,26,Color(AQUA,.38))
 	draw_circle(p,radius,DARK,true,-1,true)
-	var rim := BONE if active else GHOST if item.is_empty() else GOLD
+	var rim := AQUA if active else GHOST if item.is_empty() else GOLD
 	draw_arc(p,radius,0,TAU,36,Color(rim,alpha),1.6 if active else 1.0,true)
 	if item.is_empty():
-		LIGHT.diamond(self,p,3,Color(GOLD if active else GHOST,alpha*.72))
+		if active:
+			draw_line(p-Vector2(5,0),p+Vector2(5,0),AQUA,1.3,true)
+			draw_line(p-Vector2(0,5),p+Vector2(0,5),AQUA,1.3,true)
+		else:
+			LIGHT.diamond(self,p,2.4,Color(GHOST,alpha*.58))
 		return
 	LIGHT.rune_mark(self,item.rune,p,radius*1.42,Color(Color.WHITE,alpha))
 	if item.level>1:
-		cut(Rect2(p+Vector2(1,4),Vector2(14,13)),3,Color("#2a2018"),GOLD)
-		words(ROMAN[item.level],p+Vector2(8,10),10,BONE,true,14)
+		var offset := Vector2.ONE * radius * 0.65
+		cut(Rect2(p+offset-Vector2(9,7),Vector2(18,14)),3,DARK,GOLD)
+		words(ROMAN[item.level],p+offset,11,BONE,true,17)
 
 func family(host: String) -> int:
 	return 4 if host=="magic_bolt" else FLASK.ROWS.find(SKILLS.family(host))
 
-func skill_icon(host: String, center: Vector2, width: float, alpha := 1.0) -> void:
-	if host=="magic_bolt":
-		draw_arc(center,width*.31,0,TAU,24,Color(BONE,alpha),1.3,true)
-		LIGHT.star(self,center,width*.5,Color(BONE,alpha))
-		return
-	var glyph := SPELLS.glyph(host)
-	if glyph:
-		draw_texture_rect(glyph,Rect2(center-Vector2.ONE*width*.5,Vector2.ONE*width),false,Color(Color.WHITE,alpha))
+func flask_icon(host:String,pos:Vector2,width:float,alpha:=1.0) -> void:
+	var texture := preload("res://art/hd2d/runes/bolt.png") if host=="magic_bolt" else SPELLS.flask(host)
+	if texture:
+		draw_texture_rect(texture,Rect2(pos-Vector2.ONE*width*.5,Vector2.ONE*width),false,Color(Color.WHITE,alpha))
 
-func disk(host: String, center: Vector2) -> void:
-	draw_circle(center,12,DARK,true,-1,true)
-	draw_circle(center,10,VIAL.FLUID[family(host)],true,-1,true)
-	draw_arc(center,10.5,0,TAU,28,GOLD,1.1,true)
-	skill_icon(host,center,16)
 
 func bottle(host: String, pos: Vector2, large: bool, bright: bool, muted: bool, active: bool, pulse: float) -> void:
 	var i := family(host)
-	var tint: Color = FLASK.RIM[i] if i<4 else GOLD
-	var wobble := sin(pulse*TAU)*(1.0-pulse)
-	var zoom := (.98 if large else .64)+(.04 if active else 0.0)+.085*sin(pulse*PI)
-	var center := pos-Vector2(0,3*float(active)+6*sin(pulse*PI))
+	var tint: Color = FLASK.RIM[i] if i >= 0 and i < 4 else GOLD
+	var width := (116.0 if large else 83.0) + 9.0 * sin(pulse * PI)
 	if (bright or active) and not muted:
-		LIGHT.halo(self,center,110 if large else 75,Color(tint,.43 if active else .26))
-	draw_set_transform(center,wobble*.15,Vector2.ONE*zoom)
-	VIAL.paint(self,i,.77,panel.clock,wobble)
-	skill_icon(host,Vector2(0,23),43)
-	if muted:
-		# A translucent wash dims the art without greying out adjacent targets.
-		draw_colored_polygon(PackedVector2Array([Vector2(-16,-64),Vector2(16,-64),Vector2(15,-28),Vector2(63,45),Vector2(54,66),Vector2(-54,66),Vector2(-63,45),Vector2(-15,-28)]),Color("#23130eb4"))
-	draw_set_transform(Vector2.ZERO)
+		LIGHT.halo(self,pos,110 if large else 73,Color(tint,.43 if active else .23))
+	if active and not large:
+		draw_arc(pos,46,-1.31,4.45,54,AQUA,1.65,true)
+	flask_icon(host,pos,width,0.28 if muted else 1.0)
+
+
+func ornament(p: Vector2, r: float, focused := false) -> void:
+	var tint := Color(GOLD,.85 if focused else .45)
+	draw_arc(p,r,0,TAU,96,tint,.95,true)
+	draw_arc(p,r-5,0,TAU,96,Color(tint,.26),.85,true)
+	# Discrete scale marks and eight rivets. Keep the actual glyph untouched.
+	for i in 48:
+		var axis := Vector2.UP.rotated(TAU*i/48.0)
+		if i%6==0:
+			LIGHT.diamond(self,p+axis*r,4.8 if i%12==0 else 3.2,tint)
+			LIGHT.diamond(self,p+axis*r,3.3 if i%12==0 else 2.1,DARK)
+		else:
+			draw_line(p+axis*(r-5),p+axis*(r-2),tint,1.0,true)

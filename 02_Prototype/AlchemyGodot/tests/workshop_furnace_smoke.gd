@@ -62,6 +62,7 @@ func _run() -> void:
 			await _batch(seed_value, bonus)
 			ui.free()
 		await _potion_controls()
+		ui.audio.stop()
 		ui.free()
 		await _shortage()
 		ui.free()
@@ -69,8 +70,11 @@ func _run() -> void:
 		ui.free()
 		await _selection_flights()
 		ui.audio.stop()
-		await create_timer(0.3).timeout
 		ui.free()
+		# Fixed FPS advances timers faster than the dummy audio mixer.
+		for _tick in 8:
+			OS.delay_msec(20)
+			await process_frame
 	print("WORKSHOP_FURNACE_SMOKE checks=%d failures=%d" % [checks, failures])
 	quit(0 if failures == 0 else 1)
 
@@ -259,7 +263,8 @@ func _batch(seed_value: int, bonus: int) -> void:
 		await _codex()
 
 func _codex() -> void:
-	_click(ui.get_node("%Codex"))
+	_check(not ui.get_node("%Codex").is_visible_in_tree(), "no codex shortcut on the wheel")
+	ui._show_codex()
 	var page = ui.skill_page
 	var listed:Array=[]
 	for index in page.list.item_count:
@@ -283,6 +288,7 @@ func _codex() -> void:
 
 func _potion_controls() -> void:
 	profile = _stocked(1729)
+	profile.save.set_value("quality_skills","potions",{"shape":1,"mechanism":1,"trigger":1})
 	profile.save.set_value("quality_skills", "pity", {skill: 3})
 	await _open()
 	_pick()
@@ -291,6 +297,13 @@ func _potion_controls() -> void:
 		_check(ui.brew_potion == kind and ui.forecast.options == FORGE.candidates(skill,kind)
 				and ui.forecast.max_batch == 1, "potion buttons show the matching three outcomes " + kind)
 	ui._process(0.6)
+	var before := profile.snapshot()
+	_click(ui.slot_buttons[0])
+	_check(ui.selected_materials == ["", AUX] and ui.brew_potion == "trigger"
+			and ui.forecast.is_empty() and ui.get_node("%Brew").disabled, "withdraw landed ingredient without clearing modifier")
+	_click(ui.material_rows[MAIN].button)
+	_check(ui.forecast.ready and ui.selected_skill == skill and profile.snapshot() == before,
+			"refilling a withdrawn slot restores the recipe at no cost")
 	_click(ui.get_node("%Brew"))
 	ui._process(1.0)
 	_click(ui.get_node("%Skip"))
@@ -318,8 +331,10 @@ func _shortage() -> void:
 		var control: Control = ui.get_node(path)
 		var bounds := control.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, control.size)
 		_check(frame.encloses(bounds), path + " fits the small viewport")
+	profile.record_crafted_skill(skill)
 	var before := profile.snapshot()
-	_pick()
+	_check(not ui.material_rows[AUX].button.visible, "out-of-stock material hidden from bag")
+	ui._fill_known_recipe(skill)
 	_click(ui.get_node("%Brew"))
 	_check(ui.get_node("%Brew").disabled and ui.stage == "idle" and profile.snapshot() == before, "no partial batch on shortage")
 	await _shot("10-shortage-small")
@@ -387,8 +402,8 @@ func _check_inflight(first: String, second: String, step: String) -> void:
 	for item in ui.pot._flights:
 		flights[item.get("slot", -1)] = item.get("id", "")
 		var target: Vector2 = item.get("target", Vector2.INF)
-		_check(Rect2(CENTER - Vector2(110,38), Vector2(220,76)).has_point(target),
-				step + " lands inside the liquid, clear of the icons")
+		_check(ui.slot_buttons[item.slot].get_rect().has_point(target),
+				step + " lands inside the proper socket")
 	_check(ui.pot._flights.size() == filled and flights.size() == filled
 			and flights.get(0, "") == first and flights.get(1, "") == second, step + " has one flight per filled slot")
 
@@ -397,11 +412,18 @@ func _selection_flights() -> void:
 	await _open()
 	var before := profile.snapshot()
 	_check_inflight("", "", "empty furnace")
+	_click(ui.slot_buttons[1])
+	_check(ui.selected_tray == 1, "empty tray still selects a destination")
+	_click(ui.slot_buttons[1])
+	_check(ui.selected_tray == -1, "second click releases an empty destination")
 	_click(ui.material_rows[MAIN].button)
 	_check_inflight(MAIN, "", "first pick")
 	_click(ui.material_rows.dew.button)
 	_check_inflight(MAIN, "dew", "second pick")
 	_click(ui.get_node("%Tray1"))
+	_check_inflight(MAIN, "", "left-click cancels only the second flight")
+	_check(ui.selected_tray == -1 and ui.selected_skill.is_empty() and ui.get_node("%Brew").disabled,
+			"withdraw clears tray focus and invalidates the recipe")
 	_click(ui.material_rows[AUX].button)
 	_check_inflight(MAIN, AUX, "replace second ingredient")
 	_click(ui.get_node("%Tray0"), MOUSE_BUTTON_RIGHT)
@@ -412,7 +434,7 @@ func _selection_flights() -> void:
 	_click(ui.material_rows[MAIN].button)
 	_check_inflight(MAIN, MAIN, "duplicate ingredients")
 	_check(ui.get_node("%Brew").disabled, "two filled slots do not make an invalid pair brewable")
-	_click(ui.get_node("%Tray1"), MOUSE_BUTTON_RIGHT)
+	_click(ui.get_node("%Tray1"))
 	_check_inflight(MAIN, "", "withdraw just one duplicate")
 	_click(ui.material_rows[AUX].button)
 	_check_inflight(MAIN, AUX, "refill freed slot")

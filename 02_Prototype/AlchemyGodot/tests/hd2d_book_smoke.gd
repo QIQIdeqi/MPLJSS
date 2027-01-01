@@ -50,7 +50,9 @@ func _run() -> void:
 	_check(not player.has_node("SlideCanvas/BookBinding") and not player.text_current.has_node("InkReserve"), "full-colour illustrations include the binding")
 	for path: String in ["Modal/Pause/Symbol", "Modal/Confirm/Question"]:
 		_check(overlay.get_node(path).has_theme_font_override("font"), "book styles " + path)
-	for path: String in ["QuickSkip", "Modal/Pause/Skip", "Modal/Confirm/Accept"]:
+	_check(not overlay.has_node("Modal/Pause/Replay"), "pause does not expose restart")
+	_check(player.text_current.has_node("StoryCaptionShade"), "captions have a local dark backing")
+	for path: String in ["QuickSkip"]:
 		var skip := overlay.get_node(path) as Button
 		_check(skip.get_script() == preload("res://scripts/ui/skip_button.gd") and skip.flat and skip.get_theme_stylebox("hover") is StyleBoxEmpty, "shared skip button at " + path)
 	_check(player.book_black.visible and player.book_black.modulate.a == 1.0, "open in black")

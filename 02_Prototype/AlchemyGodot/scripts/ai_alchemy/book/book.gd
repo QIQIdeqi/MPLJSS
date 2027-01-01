@@ -126,28 +126,32 @@ func _fit() -> void:
 	$Pages.position = ((size-Vector2(1280,720)*zoom)*0.5).round()
 
 func _layout_header() -> void:
-	UI.button(header,"Original","‹  原始模式",Rect2(60,19,148,40),_back,F.INK,F.PAPER)
-	UI.label(header,"Mode","AI 炼金  ·  独立工房",Rect2(226,19,222,40),17,F.MUTED)
-	var heading := UI.label(header,"Heading","星 砂 魔 法 书",Rect2(557,11,203,54),28,F.HONEY,true)
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_disabled.append(UI.button(header,"Guide","指引",Rect2(800,19,90,40),_show_guide,F.INK,F.PAPER))
-	_model_button = UI.button(header,"Model","模型设置",Rect2(904,19,140,40),link.settings,F.INK,F.PAPER)
-	_shelf = UI.button(header,"Library","收藏",Rect2(1058,19,160,40),library.open,F.INK,F.PAPER)
+	var mark:=UI.label(header,"Mode","落笔成咒",Rect2(370,6,154,60),20,F.GOLD,true)
+	mark.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	mark.draw.connect(func():
+		mark.draw_rect(Rect2(Vector2.ZERO,mark.size),Color("#ffcf8420"))
+		mark.draw_rect(Rect2(0,58,154,2),F.HONEY))
+	_shelf = UI.button(header,"Library","藏书架",Rect2(526,6,166,60),library.open,Color.TRANSPARENT,F.PAPER)
+	_model_button = UI.button(header,"Model","模型设置",Rect2(694,6,145,60),link.settings,Color.TRANSPARENT,F.PAPER)
+	_disabled.append(UI.button(header,"Guide","指引",Rect2(841,6,103,60),_show_guide,Color.TRANSPARENT,F.PAPER))
+	UI.button(header,"Original","原始模式  ›",Rect2(1095,15,148,40),_back,F.INK,F.PAPER)
+	for button in [header.get_node("Guide"),_shelf,_model_button]:
+		button.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
 	_disabled.append_array([_model_button,_shelf])
 	_status = UI.label($Pages,"Status","",Rect2(48,589,1184,39),17,F.HONEY)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _layout_input() -> void:
-	UI.label(left_page,"Heading","落笔成咒",Rect2(0,1,214,39),27,UI.INK,true)
+	UI.label(left_page,"Heading","咒语",Rect2(0,1,214,39),27,UI.INK,true)
 	_preferences = UI.button(left_page,"Preferences","更多偏好",Rect2(155,3,115,34),func(): modifiers.open(choices()),UI.PAPER,UI.FADED,16)
 	_disabled.append(_preferences)
 	_disabled.append(UI.button(left_page,"Example","换个示例",Rect2(280,3,107,34),_choose_example,UI.PAPER,UI.FADED,16))
-	_disabled.append(UI.button(left_page,"Voice","语音输入",Rect2(397,3,103,34),link.speech,UI.TEAL,F.PAPER,16))
+	_disabled.append(UI.button(left_page,"Voice","语音输入",Rect2(397,3,103,34),link.speech,UI.PAPER,F.PAPER,16))
 	wish.placeholder_text = "描述想要的技能，最多 240 字。"
 	wish.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	wish.add_theme_font_size_override("font_size",19)
 	for state: String in ["normal","focus","read_only"]:
-		var style := F.plate(Color("#fff5dcca"),UI.STROKE if state!="focus" else UI.TEAL,15)
+		var style := F.plate(Color("#15111bb0"),UI.STROKE if state!="focus" else F.GOLD,15)
 		style.content_margin_top=10
 		style.content_margin_bottom=10
 		wish.add_theme_stylebox_override(state,style)
@@ -186,7 +190,7 @@ func _layout_input() -> void:
 func _layout_candidate() -> void:
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.texture_filter = TEXTURE_FILTER_NEAREST
-	UI.place(right_page,_icon,"Icon",Rect2(0,0,58,58))
+	UI.place(right_page,_icon,"Icon",Rect2(5,4,50,50))
 	_title = UI.label(right_page,"Name","",Rect2(73,0,338,34),24,UI.INK,true)
 	_source = UI.label(right_page,"Source","",Rect2(74,32,334,28),15,UI.FADED)
 	_previous = UI.button(right_page,"Previous","‹",Rect2(414,8,38,40),_browse.bind(-1),UI.PAPER,UI.INK,21)
@@ -200,14 +204,14 @@ func _layout_candidate() -> void:
 	_meter = ProgressBar.new()
 	_meter.step = 0.01
 	_meter.show_percentage = false
-	_meter.add_theme_stylebox_override("background",F.box(Color("#c6a276"),Color.TRANSPARENT,4))
+	_meter.add_theme_stylebox_override("background",F.box(F.EDGE,Color.TRANSPARENT,4))
 	_meter.add_theme_stylebox_override("fill",F.box(UI.TEAL,Color.TRANSPARENT,4))
 	UI.place(right_page,_meter,"Budget",Rect2(0,368,265,6))
 	_info = UI.button(right_page,"Details","查阅配方",Rect2(285,339,215,36),_show_details,UI.PAPER,UI.FADED,16)
 	_disabled.append(_info)
-	_disabled.append(UI.button(right_page,"Trial","木桩试放",Rect2(0,387,152,47),_launch.bind(true),UI.TEA,F.PAPER,18))
+	_disabled.append(UI.button(right_page,"Trial","木桩试放",Rect2(0,387,152,47),_launch.bind(true),UI.PAPER,F.PAPER,18))
 	_confirm = UI.button(right_page,"Archive","确认归档",Rect2(164,387,167,47),_archive,UI.TEAL,F.PAPER,18)
-	_equip = UI.button(right_page,"Equip","装备",Rect2(343,387,157,47),_equip_toggle,UI.TEAL,F.PAPER,18)
+	_equip = UI.button(right_page,"Equip","装备",Rect2(343,387,157,47),_equip_toggle,UI.PAPER,F.PAPER,18)
 
 func _layout_rack() -> void:
 	UI.label(rack,"Title","出战编成",Rect2(13,9,145,33),22,F.HONEY,true)
@@ -262,11 +266,11 @@ func _select_family(value: String) -> void:
 	family = value
 	for b: Button in _choices:
 		var chosen := String(b.name)==family
-		UI.skin(b,UI.TEAL if chosen else UI.PAPER,F.PAPER if chosen else UI.INK,UI.STROKE,17)
+		UI.skin(b,UI.CHOSEN if chosen else UI.PAPER,F.PAPER if chosen else UI.INK,UI.STROKE,17)
 
 func _count() -> void:
 	_counter.text = "%d / %d" % [wish.text.length(),P.MAX_TEXT]
-	_counter.add_theme_color_override("font_color",UI.FADED if wish.text.length()<=P.MAX_TEXT else Color("#9b2c21"))
+	_counter.add_theme_color_override("font_color",UI.FADED if wish.text.length()<=P.MAX_TEXT else Color("#ff997f"))
 
 func _apply_choices(opts: Dictionary) -> void:
 	_select_family(opts.family)
@@ -285,7 +289,7 @@ func _set_extra(opts: Dictionary) -> void:
 			lines.append("%s  %s"%[P.EXTRA[key],P.names(key)[opts[key]]])
 	_preferences.text = "偏好 · %d 项" % extra.size() if extra else "更多偏好"
 	_preferences.tooltip_text = "\n".join(lines) if extra else "指定选敌、尾声与绘制细节"
-	UI.skin(_preferences,UI.TEAL if extra else UI.PAPER,F.PAPER if extra else UI.FADED,UI.STROKE,16)
+	UI.skin(_preferences,UI.CHOSEN if extra else UI.PAPER,F.PAPER if extra else UI.FADED,UI.STROKE,16)
 
 func choices() -> Dictionary:
 	var result := {"family":family,"shape":UI.pick(shape),"trigger":UI.pick(trigger),"status":UI.pick(effect),"cost":UI.pick(ink_cost)}
@@ -392,9 +396,9 @@ func _refresh() -> void:
 			UI.skin(b,F.INK,F.HONEY,F.BRASS,15)
 		else:
 			b.icon = null
-			b.text = "＋  %d" % (i+1)
+			b.text = "＋"
 			b.tooltip_text = "从藏书架装备"
-			UI.skin(b,Color("#142128"),F.MUTED,Color("#695941"),16)
+			UI.skin(b,Color.TRANSPARENT,F.MUTED,Color.TRANSPARENT,18)
 
 func _archive() -> void:
 	if _busy or _confirm.disabled:

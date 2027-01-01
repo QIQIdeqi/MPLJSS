@@ -5,7 +5,7 @@ const NAMES := {
 	"dodge":"闪避", "interact":"交互 / 继续对话", "alchemy":"工房 / 野外调和",
 	"talent_tree":"炼金天赋", "world_map":"无垠边野通行图", "view_angle":"切换视角",
 	"herb_return":"近郊撤离", "herb_boss":"近郊追踪首领",
-	"rune_1":"符文候选一", "rune_2":"符文候选二", "rune_3":"符文候选三", "journal":"任务手记",
+	"rune_1":"符文候选一", "rune_2":"符文候选二", "rune_3":"符文候选三", "journal":"滴试图鉴",
 }
 const EXTRA := {"journal":KEY_J, "herb_return":KEY_R, "herb_boss":KEY_B, "world_map":KEY_M, "view_angle":KEY_V, "rune_1":KEY_1, "rune_2":KEY_2, "rune_3":KEY_3}
 const DIRECTIONS := ["move_up","move_left","move_down","move_right"]
@@ -117,6 +117,8 @@ func _ready() -> void:
 	add_child(_status)
 	var defaults := _defaults()
 	for action in NAMES:
+		if action == "talent_tree":
+			continue
 		var row := HBoxContainer.new()
 		add_child(row)
 		var title := Label.new()
@@ -195,7 +197,7 @@ func _input(event: InputEvent) -> void:
 	values[action] = code
 	_settings.write_value("controls", "bindings", values)
 	_refresh_bindings()
-	if previous != null and previous != action:
+	if previous != null and previous != action and previous != "talent_tree":
 		_status.text = "已交换「%s」与「%s」的按键。" % [NAMES[action], NAMES[previous]]
 
 static func story_hint(text: String) -> String:

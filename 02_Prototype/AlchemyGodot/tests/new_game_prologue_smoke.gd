@@ -155,7 +155,7 @@ func run_checks() -> void:
 		quit(1)
 		return
 	check(menu.village_entries == 0 and menu.prologue.player.index == 0, "first launch shows the first illustration before entering village")
-	check(menu.prologue.whole_book==null and menu.prologue.book.pages.size()==10,"guided start plays the full P00 book without an extra choice")
+	check(not menu.prologue.player.canvas.has_node("LilitaNote") and menu.prologue.book.pages.size()==10,"guided start plays the full P00 book without an extra choice")
 	var opening_text: Label = menu.prologue.player.text_current
 	check(opening_text.text == "很久很久以前，在一片连月亮都会迷路的森林里，\n住着一位强大的炼金魔女。", "the actual menu opens The Ultimate Elixir")
 	check(opening_text.get_theme_color("font_color") == menu.prologue.book.pages[0].text_color and opening_text.get_theme_color("font_outline_color").get_luminance() < 0.1, "the actual opening uses light lettering over a dark outline")

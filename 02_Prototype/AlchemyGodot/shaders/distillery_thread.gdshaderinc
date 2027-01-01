@@ -1,6 +1,7 @@
 // One projected ribbon per tether. Pixel coordinates stay isotropic under
 // camera foreshortening. Endpoints are always constrained to the same sockets.
 uniform vec4 timeline; // projected length, thickness multiplier, time, alpha
+uniform float body_scale = 1.; // Changes the strand and its knots without drifting off their sockets.
 uniform vec4 motion;   // bow, pluck amplitude, travelling pulse, independent wing
 uniform vec4 style;    // variant, tension, return-trip phase, snap progress (-1 = intact)
 uniform vec4 violet : source_color = vec4(.70,.37,1.,1.);
@@ -48,7 +49,7 @@ vec4 silk(vec2 uv) {
 	float width = 1.32*timeline.y;
 	if(form==1){ // Broad luminous sash with a pair of selvedges.
 		width = 2.15;
-		secondary = abs(distance_px-6.*turn);
+		secondary = abs(distance_px-6.*turn*body_scale);
 		hue = mix(hue,rose.rgb,.5);
 	}
 	if(form==3 && arm==0.){
@@ -86,14 +87,14 @@ vec4 silk(vec2 uv) {
 	}
 	if(form==9 && kick>3.) width+=kick*.37;
 	float near_line = min(distance_px,secondary);
-	float edge = near_line-width;
-	float glow = 1.-smoothstep(.0,6.,edge);
+	float edge = near_line-width*body_scale;
+	float glow = 1.-smoothstep(.0,6.*body_scale,edge);
 	vec3 c = hue;
 	float a = glow*.34;
 	if(edge<.65){ c = hue*.52; a = .80; }
 	if(edge<.0){ c = hue; a = .99; }
 	if(edge<-.56){ c = mix(hue,vec3(1.18),.79); a = 1.; }
-	if(form==1 && distance_px<6.*turn && edge>0.) a=.46;
+	if(form==1 && distance_px<6.*turn*body_scale && edge>0.) a=.46;
 	if(form==2 && !broken){
 		// Three knots use the exact same trip values as their hit receipts.
 		phase_px = 1000.;
@@ -107,6 +108,7 @@ vec4 silk(vec2 uv) {
 	float size = (form==6 || form==2) ? 7.6 : 4.1;
 	if(form==9) size = 6.6;
 	if(form==7 && !broken) size = 4.0+load*(3.5+1.5*sin(25.*time));
+	size *= body_scale;
 	if(spark<size+5.){ a=max(a,.45); c=mix(c,rose.rgb,.34); }
 	if(spark<size+1.7){ a=1.; c=hue; }
 	if(spark<size){ a=1.; c=vec3(1.42); }

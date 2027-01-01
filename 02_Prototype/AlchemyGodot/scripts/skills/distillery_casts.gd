@@ -73,56 +73,6 @@ static func _intercept(m, origin: Vector2, bearing: Vector2, index: int, radius:
 		best = spot
 	return best
 
-static func _trap_position(m, id: String, origin: Vector2, targets: Array, context: Dictionary) -> Vector2:
-	var q = m.quality_runes
-	var reach: float = q.trap_radius(m.rune_rank(id, "trap"), m.rune_rank(id, "shot_speed"))
-	var limit: float = q.trap_placement_radius(m.rune_rank(id, "cast_range"))
-	var rng: RandomNumberGenerator = q.trap_rng
-	if m._repeat_chase or (targets.size() == 1 and targets[0].get("boss", false)):
-		for target in targets:
-			if _can_plant(m, context, origin, target.body.position):
-				return target.body.position
-		return Vector2.INF
-	# Score a bounded sample first. Perform the expensive terrain casts only on promising points.
-	var nearby := targets.slice(0, 12)
-	var choices := []
-	for i in 18:
-		var angle := rng.randf_range(-PI, PI)
-		var distance := rng.randf_range(0.6 * U, limit)
-		var offset := Vector2.from_angle(angle) * distance
-		if i < 12:
-			var toward := Vector2(nearby[i % nearby.size()].body.position) - origin
-			offset = toward + Vector2.from_angle(angle) * rng.randf_range(0.35 * U, reach * 0.92)
-			if not offset.is_zero_approx():
-				offset = offset.normalized() * clampf(offset.length(), 0.6 * U, limit)
-		if offset.is_zero_approx():
-			continue
-		var at := origin + offset
-		var closest := 2.0 * U
-		for trap in q.traps:
-			closest = minf(closest, at.distance_to(trap.pos))
-		var score := rng.randf() * 1.5 + closest / U
-		if closest < 0.8 * U:
-			score -= 20.0
-		var touching := []
-		for target in nearby:
-			if at.distance_squared_to(target.body.position) <= reach * reach:
-				touching.append(target)
-		choices.append({"point":at, "score":score + mini(5, touching.size()), "targets":touching})
-	choices.sort_custom(func(a, b): return a.score > b.score)
-	var fallback := Vector2.INF
-	for option in choices:
-		if not _can_plant(m, context, origin, option.point):
-			continue
-		if fallback == Vector2.INF:
-			fallback = option.point
-		for target in option.targets:
-			if q.trap_path_clear(option.point, target.body.position) and option.score > -10.0:
-				return option.point
-	if fallback.is_finite():
-		return fallback
-	return origin if _can_plant(m, context, origin, origin) else Vector2.INF
-
 static func repeat_cast(m, s: Dictionary, origin: Vector2, enemies: Array, context: Dictionary) -> bool:
 	var rt: SkillRuntime = s.runtime
 	if not m.has_skill(rt.skill_id):
@@ -139,7 +89,7 @@ static func repeat_cast(m, s: Dictionary, origin: Vector2, enemies: Array, conte
 			return true
 		var choices := _targets(m,origin,rt.range_px()*m.stat_factor(rt,"cast_range"),enemies)
 		var n := int(m._repeat_branch)
-		if choices.size()>n and m.rune_rank(rt.skill_id,"trap")==0:
+		if choices.size()>n:
 			enemies = choices.slice(n)
 	try_cast(m,rt,origin,enemies,context)
 	m._repeat_cast = false
@@ -236,29 +186,33 @@ static func try_cast(manager, skill: SkillRuntime, start: Vector2, foes: Array, 
 				return false
 	var self_cast := index >= 181 or (index >= 141 and index <= 150)
 	var runes = manager.quality_runes
-	var trap: bool = manager.rune_rank(host,"trap") > 0
 	var reach: float = skill.range_px() * manager.stat_factor(skill,"cast_range")
 	if index == 42: reach *= .76
 	if index == 43: reach *= 1.25
 	if index == 172: reach *= .76
 	if index == 102: reach *= .86
-	if index in [109,168]: reach *= manager.stat_factor(skill,"area_up")
+	var aim_scale := 1.0
+	if index in [101,109,110,133,168] and runes != null:
+		aim_scale = runes.paths.projectile_factors(runes,host,0).x
+	if index in [109,168]: reach *= manager.stat_factor(skill,"area_up")*aim_scale
 	if index == 132: reach *= .84
 	if index > 180 and index <= 190 and float(context.get("missing_health",1.0)) <= 0 and not manager.has_store_slot(host):
 		return false
 	var victim := {}
-	var seal := Vector2.INF
 	if not self_cast:
-		var group_aim: bool = not trap and not manager._repeat_cast and index in [101,102,105,110,111,112,113,114,115,116,117,119,120,121,122,125,126,130,131,132,134,135,137,138,140]
+		var group_aim: bool = not manager._repeat_cast and index in [101,102,105,110,111,112,113,114,115,116,117,119,120,121,122,125,126,130,131,132,134,135,137,138,140]
 		var search := reach
-		if index==133 and not trap:
-			var radius: float = skill.radius_px()*manager.stat_factor(skill,"area_up")
+		if index==133:
+			var radius: float = skill.radius_px()*manager.stat_factor(skill,"area_up")*aim_scale
 			search = minf(reach,_halo_limit(radius,reach)+radius*2.8)
 		var wire: bool = index==6 and manager.rune_rank(host,"pierce")>0
-		var locked: bool = index==1 and manager.rune_rank(host,"tracking")>0 and not runes.fire_lock.is_empty()
-		var options := _targets(manager,start,search,foes,not trap and not group_aim and index!=160 and not wire and not locked)
+		var tracking: bool = index==1 and manager.rune_rank(host,"tracking")>0
+		var locked: bool = tracking and not runes.fire_lock.is_empty()
+		var guided_orb := index in [161,162,163,164,166,167,169,170]
+		var farthest: bool = wire or ((tracking or guided_orb) and manager.rune_rank(host,"pierce")>0)
+		var options := _targets(manager,start,search,foes,not group_aim and index!=160 and not farthest and not locked)
 		if not options.is_empty():
-			victim = options.back() if wire else options[0]
+			victim = options.back() if farthest else options[0]
 			if locked:
 				for candidate in options:
 					if is_same(candidate,runes.fire_lock):
@@ -272,15 +226,11 @@ static func try_cast(manager, skill: SkillRuntime, start: Vector2, foes: Array, 
 						break
 			if group_aim:
 				var lane := 19.0 if index>=131 else (26.0 if index<=110 else 37.0)
+				if index in [101,110]:
+					lane = 9.0+.31*skill.radius_px()*aim_scale*manager.stat_factor(skill,"area_up")
 				victim = _crystal_lane(start,options,reach,lane)
-		elif trap or index not in SETUPS:
+		elif index not in SETUPS:
 			return false
-		if trap:
-			if not runes.can_place_trap(host):
-				return false
-			seal = _trap_position(manager,host,start,options,context)
-			if not seal.is_finite():
-				return false
 	var aim: Vector2 = context.get("facing",Vector2.RIGHT) if victim.is_empty() else start.direction_to(victim.body.position)
 	if not manager._begin_cast(skill,aim):
 		return false
@@ -290,21 +240,10 @@ static func try_cast(manager, skill: SkillRuntime, start: Vector2, foes: Array, 
 	cast.cycle = skill.config.get("cast_index",1)
 	if not victim.is_empty() and start.distance_to(victim.body.position) > skill.range_px():
 		manager.stat_trigger(skill,"cast_range",cast)
-	if trap:
-		var ref: WeakRef = weakref(manager)
-		var generation: int = manager._battle_generation
-		return runes.place_trap(host, seal, func(other: Dictionary):
-			var live = ref.get_ref()
-			if live == null or generation != live._battle_generation or not live._living(other):
-				return
-			var spot: Vector2 = live.quality_runes.trap_origin(host,cast.serial,seal,other.body.position)
-			live._family_cast = cast
-			_launch(live,skill,seal,other,reach,spot)
-		,cast.serial)
 	_launch(manager,skill,start,victim,reach)
 	return true
 
-static func _launch(manager, skill: SkillRuntime, start: Vector2, victim: Dictionary, reach: float, trap_goal := Vector2.INF) -> void:
+static func _launch(manager, skill: SkillRuntime, start: Vector2, victim: Dictionary, reach: float) -> void:
 	var index := int(skill.base.number)
 	var group := floori((index - 1) / 10.0)
 	var cast: Dictionary = manager._family_cast
@@ -312,11 +251,14 @@ static func _launch(manager, skill: SkillRuntime, start: Vector2, victim: Dictio
 	var runes = manager.quality_runes
 	var serial := int(cast.get("serial",0))
 	var goal: Vector2 = start if victim.is_empty() else victim.body.position
-	if trap_goal.is_finite(): goal = trap_goal
 	var axis := start.direction_to(goal)
 	if axis.is_zero_approx(): axis = manager.quality_context.get("facing",Vector2.RIGHT)
 	if axis.is_zero_approx(): axis = Vector2.RIGHT
+	var factors := Vector2.ONE
+	if runes != null:
+		factors = runes.paths.projectile_factors(runes,host,serial)
 	var radius: float = skill.radius_px() * manager.stat_factor(skill,"area_up",cast)
+	if scales_extent(index, group): radius *= factors.x
 	# Aim at a damaging rim/rail instead of placing a solitary target in a hole.
 	var ring_offset := float({12:.68,54:1.42,84:.81}.get(index,0.0))*radius
 	var rail := float({14:.61,93:.54}.get(index,0.0))*radius
@@ -327,13 +269,12 @@ static func _launch(manager, skill: SkillRuntime, start: Vector2, victim: Dictio
 		goal = spot
 	# Choose a bearing once. A close target must not curl the path back toward us.
 	if index in SETUPS:
-		# A rune seal has already selected and armed a remote location.
-		goal = trap_goal if trap_goal.is_finite() else _intercept(manager,start,axis.normalized(),index,radius)
-	elif index == 133 and not trap_goal.is_finite():
+		goal = _intercept(manager,start,axis.normalized(),index,radius)
+	elif index == 133:
 		goal = _halo_center(manager,start,radius,reach,goal-start)
-	elif index in [26,96,168] and not trap_goal.is_finite():
+	elif index in [26,96,168]:
 		goal = start
-	elif index==16 and not trap_goal.is_finite():
+	elif index==16:
 		var distance := minf(reach,maxf(2.6*U,start.distance_to(goal)+radius*.8))
 		goal = manager._flight_clip(start,start+axis*distance)
 	elif index in FIXED_PATHS:
@@ -342,17 +283,18 @@ static func _launch(manager, skill: SkillRuntime, start: Vector2, victim: Dictio
 	var moving: bool = manager.quality_context.get("moving",false)
 	var life := float(skill.value("duration", LIFE[group]))
 	var projectile := group in [0,7,11,12,15,16] and index!=168
+	speed *= factors.y
 	var area := group in [2,8,9] or index == 186
 	if projectile: life = maxf(life, reach/speed+.42)
 	match index:
 		2: life = reach / (speed*.56) + .1
-		5: life = 1.05
+		5: life = 1.05/factors.y
 		155,165: life = maxf(life,reach/speed+.55)
 		7,9,18,78,80,118,128,129,168,169: life = 3.0
 		39: life = 2.1
 		58: life = 1.62
 		38,48,69,108,109,139: life = 1.55
-		55: life = maxf(life,.31+reach/speed)
+		55: life = maxf(life,.31+reach*factors.y/speed)
 		94: life *= 1.45
 		137: life = .46
 		138,140: life = .8
@@ -363,12 +305,12 @@ static func _launch(manager, skill: SkillRuntime, start: Vector2, victim: Dictio
 	var form: String = FORMS[group]
 	var travel := 0.0
 	if index == 18:
-		# A short toss still needs a visible arc. The ambush variant pops up from its seal.
+		# A short toss still needs a visible arc.
 		var speed_ratio := speed/maxf(1.0,float(skill.value("speed")))
-		var airtime := .27 if trap_goal.is_finite() else clampf(start.distance_to(goal)/float(skill.value("speed")),.36,.55)
+		var airtime := clampf(start.distance_to(goal)/float(skill.value("speed")),.36,.55)
 		travel = airtime/speed_ratio
-	elif group in [1,8,9] and not trap_goal.is_finite() and index != 20:
-		travel = clampf(start.distance_to(goal)/speed,.24 if group==8 else .13,.55)
+	elif group in [1,8,9] and index != 20:
+		travel = clampf(start.distance_to(goal)*factors.y/speed,.24 if group==8 else .13,.55)/factors.y
 		if index == 19: travel *= .65
 	if index==6: form = "fuse"
 	if index==99: life *= .73
@@ -378,9 +320,18 @@ static func _launch(manager, skill: SkillRuntime, start: Vector2, victim: Dictio
 	if area:
 		life += preload("res://scripts/skills/quality_rune_catalog.gd").stat_bonus("zone_time",manager.rune_rank(host,"zone_time",serial))
 	if group==11: life = maxf(life,reach/(speed*.72)+.85)
+	# Keep the slower projectile alive until the end of its actual path.
+	if factors.y < 1.0:
+		match index:
+			6: life = maxf(life,.2+.78*float(skill.value("speed"))/speed)
+			7,9,78,128,129,169: life = maxf(life,reach/speed+1.5)
+			122,125,126: life = maxf(life,reach/(speed*.79)+.15)
+			152: life = maxf(life,reach/(speed*.69)+.15)
 	if index==118: life += .65
-	if group==6: life = maxf(life,reach/speed+.55)
-	if trap_goal.is_finite(): cast.trap = true
+	if group==6:
+		if index==68: life = maxf(life,reach*factors.y/speed+.55)/factors.y
+		elif index==70: life = maxf(life,reach*1.7/speed+.1)
+		else: life = maxf(life,reach/speed+.55)
 	var state: Dictionary = manager.projectile_pool.acquire_shot() if projectile and manager.projectile_pool else {}
 	state.kind = "projectile" if projectile else "distill"
 	state.form = form
@@ -402,8 +353,11 @@ static func _launch(manager, skill: SkillRuntime, start: Vector2, victim: Dictio
 	state.direction = axis
 	state.radius = radius
 	state.extent = radius
-	state.width = 12.0
+	if index==44: state.rail_offset = axis.orthogonal()*2.0*radius
+	state.width = 12.0*factors.x
 	state.speed = speed
+	state.body_scale = factors.x
+	state.velocity_scale = factors.y
 	state.speed_ratio = speed/maxf(1.0,float(skill.value("speed")))
 	state.power = 1.0
 	state.height = 0.0
@@ -456,7 +410,7 @@ static func _launch(manager, skill: SkillRuntime, start: Vector2, victim: Dictio
 		goal = spots[0]
 		state.goal = goal
 		if travel > 0.0:
-			state.travel = clampf(longest/speed,.24,.55)
+			state.travel = clampf(longest*factors.y/speed,.24,.55)/factors.y
 		else:
 			state.pos = goal
 		if start != goal:
@@ -465,9 +419,10 @@ static func _launch(manager, skill: SkillRuntime, start: Vector2, victim: Dictio
 			state.axis = axis
 			state.direction = axis
 	if index == 10:
+		var pulse_radius := radius*factors.x
 		var near := 0
 		for e in manager.quality_enemies:
-			if manager._living(e) and start.distance_to(e.body.position) <= radius: near += 1
+			if manager._living(e) and start.distance_to(e.body.position) <= pulse_radius: near += 1
 		state.nova = near >= 2
 	if group == 14:
 		state.layers = 2 if index == 143 else 1
@@ -482,7 +437,7 @@ static func _launch(manager, skill: SkillRuntime, start: Vector2, victim: Dictio
 		state.gain = runes.support.movement_scale(runes,host,cast) if runes != null else 1.0
 		if runes != null: runes.support.on_mobility(runes,host,start,serial)
 	if runes != null:
-		runes.wave(serial).gather_radius = radius
+		runes.wave(serial).pull_radius = radius
 		runes.wave(serial).aim_axis = axis
 	manager._add_active(state)
 	manager._emit_fx(skill,"distill",start,goal,state)

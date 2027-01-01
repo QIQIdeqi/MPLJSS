@@ -53,6 +53,14 @@ func _uid(q, p: Dictionary, rune: String) -> String:
 func _rank(q, p: Dictionary, rune: String) -> int:
 	return q.rank(p.host, rune, p.serial)
 
+# x scales the attack footprint, y its motion. Aiming previews have no cast serial.
+func projectile_factors(q,host: String,serial: int) -> Vector2:
+	var big := CATALOG.stat_bonus("enlarge",q.rank(host,"enlarge",serial))
+	var small := CATALOG.stat_bonus("shrink",q.rank(host,"shrink",serial))
+	if serial>0 and big>0: q.trigger(host,"enlarge",serial)
+	if serial>0 and small>0: q.trigger(host,"shrink",serial)
+	return Vector2((1.0+big)*(1.0-small),(1.0-big)*(1.0+small))
+
 func _clip(q, a: Vector2, b: Vector2) -> Vector2:
 	var system = q.field.get("alchemy_system")
 	if system != null and system.skills != null:
@@ -67,6 +75,8 @@ func _pos(e: Dictionary, fallback: Vector2) -> Vector2:
 
 func _fx(q, p: Dictionary, rune: String, event: String, a: Vector2, b: Vector2, duration: float, data: Dictionary = {}) -> Dictionary:
 	data.host = p.host
+	data.body_scale = p.get("body_scale",1.0)
+	if p.has("rail_offset"): data.rail_offset = p.rail_offset
 	data.rune = rune
 	return q._show_fx("path_" + event, _uid(q, p, rune), a, b, duration, data)
 
@@ -82,16 +92,12 @@ func on_cast(q, host: String, serial: int) -> void:
 		return
 	var w: Dictionary = q.wave(serial)
 	if not w.has("routes"):
-		w.routes = {"direct":{}, "side":{}, "graze":{}, "returns":{}, "pulls":{}, "pierced":{},
+		w.routes = {"direct":{}, "side":{}, "returns":{}, "pulls":{}, "pierced":{},
 			"jumped":{}, "jump":0, "centers":[], "burst_steps":{}, "blast_hits":{}, "orbits":0}
 	cast._path = {"host":host, "serial":serial, "origin":q.hero, "last":q.hero, "dir":Vector2.RIGHT,
 		"speed":760.0 * (1.0 + CATALOG.stat_bonus("shot_speed",q.rank(host,"shot_speed",serial))),
 		"reach":8.0 * U * (1.0 + CATALOG.stat_bonus("cast_range",q.rank(host,"cast_range",serial))),
 		"raw":0.0, "split":cast.get("_split",false), "seen":{}, "primary":0, "travel":0.0}
-	if cast.has("orbit"):
-		# Count the actual sockets at cast time, including stat runes. Wave
-		# metadata and subsequent changes to the loadout don't change this shot.
-		cast._path.solo_orbit = not cast.keys().any(func(key):return key != "orbit" and key in q.NAMES)
 
 func _path(q, serial: int) -> Dictionary:
 	return q.casts.get(serial, CATALOG.EMPTY_INDEX).get("_path", CATALOG.EMPTY_INDEX)
@@ -110,7 +116,14 @@ func arm(q, s: Dictionary, simultaneous_volley := false) -> void:
 	if p.is_empty() or p.has("armed"):
 		return
 	p.armed = true
-	if p.host in [CROSS,DRILL,FIREBALL]: p.speed = s.get("speed",p.speed)
+	p.body_scale = s.get("body_scale",1.0)
+	p.velocity_scale = s.get("velocity_scale",1.0)
+	p.extent = float(s.get("extent",0.0))
+	if s.get("kind","")=="projectile" and s.get("speed",0)>1:
+		p.speed = s.speed
+	else:
+		p.speed *= p.velocity_scale
+	if s.has("rail_offset"): p.rail_offset = s.rail_offset
 	if simultaneous_volley and p.split:
 		# Independently launched shots get their own procs. Shallow copy keeps
 		# collisions, per-victim splash and the wave's damage ceiling shared.
@@ -151,7 +164,8 @@ func arm(q, s: Dictionary, simultaneous_volley := false) -> void:
 	if _rank(q,p,"orbit") > 0:
 		var projectile: bool = s.get("kind","") == "projectile"
 		s.circling = true
-		_start_orbit(q,p,false,projectile)
+		if _rank(q,p,"tracking")>0: p.orbit_lock = s.get("target",{})
+		_start_orbit(q,p,projectile)
 		if projectile:
 			s.pos = p.orbit.pos
 			s.direction = p.orbit.fx.dir
@@ -162,51 +176,50 @@ func waiting(q, s: Dictionary) -> bool:
 	if not s.has("rune_route"):
 		return false
 	var p := _path(q, int(s.rune_route))
-	if p.is_empty():
+	if not s.get("circling", false):
 		return false
-	if p.has("orbit"):
-		var circling := _orbit_tick(q,p)
-		if p.orbit.projectile:
-			s.pos = p.orbit.pos
-			s.direction = p.orbit.fx.dir
-		if circling:
-			return true
+	# The arc owns the projectile. A cancelled cast cannot fall back to the
+	# native homing/straight flight, even if its socket was just removed.
+	if not p.has("orbit"):
 		s.erase("circling")
-		if p.host==DRILL and p.orbit.has("contact"):
-			# Pass the hit, not a graze, to the native three-tooth drill.
-			# Store the tangent before the carrier has a chance to re-aim.
-			s.orbit_from = s.pos
-			s.dir = s.direction
-			s.target = p.orbit.contact
-			s.bit = true
-			p.origin = s.pos
-			p.last = s.pos
-			p.dir = s.direction
-			p.orbit.fx.finished = true
-			p.erase("orbit")
-			return false
-		if p.solo_orbit:
-			# The owner resolves exactly one native hit, or retires a miss.
-			# Never arm the usual post-orbit projectile or a native return.
-			s.orbit_contact = p.orbit.get("contact",{})
-			p.orbit.fx.finished = true
-			q.casts[p.serial].erase("_path")
-			return false
-		s.orbit_from = p.orbit.pos
-		s.orbit_tangent = p.orbit.fx.dir
-		p.orbit_exit = s.orbit_from
-		p.last = s.orbit_from
-		p.orbit.fx.carrier = s
-		if p.orbit.projectile:
-			# Aim the continuation downrange from the caster even when the
-			# enemy steps inside the orbit. The sprite still flies from the rim.
-			p.origin = q.hero
-			var goal: Vector2 = _pos(s.get("target",{}),p.origin + p.dir)
-			s.direction = Vector2(s.pos).direction_to(goal)
-			if not goal.is_equal_approx(p.origin):
-				p.dir = p.origin.direction_to(goal)
-		p.erase("orbit")
-		_volley(q,p)
+		s.orbit_contact = {}
+		return false
+	var o: Dictionary = p.orbit
+	var circling := _orbit_tick(q,p)
+	s.pos = o.pos
+	s.direction = o.fx.dir
+	s.dir = s.direction
+	s.orbit_progress = o.phase
+	if circling:
+		return true
+	s.erase("circling")
+	var contact: Dictionary = o.get("contact",{})
+	if contact.is_empty() or _rank(q,p,"orbit")==0:
+		o.fx.finished = true
+		s.orbit_contact = {}
+		if _rank(q,p,"orbit")>0:
+			_rewind_arc(q,p)
+		return false
+	# The native hit pays main damage once. Piercing continues on the very
+	# same arc, with a rune carrier taking over the head from the owner.
+	p.dir = o.fx.dir
+	p.last = o.pos
+	p.orbit_exit = o.pos
+	if p.host==DRILL:
+		s.orbit_from = s.pos
+		s.target = contact
+		s.bit = true
+		o.fx.finished = true
+		return false
+	s.orbit_contact = contact
+	if _rank(q,p,"pierce")>0:
+		o.passing = true
+		# Persistent contact effects share the pierced bodies with the moving head.
+		s.orbit_seen = p.seen
+		o.fx.body_active = false
+		_start_flight(q,{"p":p,"kind":"orbit","uid":_uid(q,p,"orbit"),"fx":o.fx})
+	else:
+		o.fx.finished = true
 	return false
 
 func orbit_back(q) -> Vector2:
@@ -218,105 +231,103 @@ func orbit_back(q) -> Vector2:
 		player.Facing.RIGHT: return Vector2.LEFT
 	return Vector2.UP
 
-func orbit_radius(level: int, count: int) -> float:
-	return (CATALOG.param("orbit","radius",level,1.5) + (0.25 if count > 1 else 0.0)) * U
+func orbit_radius(level: int, count: int, range_rank := 0) -> float:
+	var base := (CATALOG.param("orbit","radius",level,1.5) + (0.25 if count > 1 else 0.0)) * U
+	return base * (1.0 + CATALOG.stat_bonus("cast_range",range_rank))
 
-func _start_orbit(q, p: Dictionary, returning: bool, projectile := false) -> void:
+func _start_orbit(q, p: Dictionary, projectile: bool) -> void:
 	var level := _rank(q,p,"orbit")
 	var r: Dictionary = q.wave(p.serial).routes
 	var count: int = 1 + q.split_count(p.host,p.serial)
-	var radius := orbit_radius(level,count)
-	var sweep := PI if returning or level == 1 else TAU
-	var quick := _rank(q,p,"shot_speed") > 0
-	var duration := .225 if returning else (.30 if quick else .45)
-	# Split shots leave the same point in pairs, then separate in flight.
-	# Even a new half-turn after a return starts behind the current pose.
+	var radius := orbit_radius(level,count,_rank(q,p,"cast_range"))
+	var sweep := PI if level == 1 else TAU
+	var quick := _rank(q,p,"shot_speed")
+	var duration: float = [.45,.30,.26,.225][quick] / float(p.get("velocity_scale",1.0))
 	var angle := orbit_back(q).angle()
-	if not returning and count > 1:
+	if count > 1:
 		var branch := int(r.orbits)
 		r.orbits += 1
 		if branch % 2 == 1:
 			sweep = -sweep
 		if branch >= 2:
 			duration *= 1.20
+	if quick: q.trigger(p.host,"shot_speed",p.serial)
+	q.trigger(p.host,"orbit",p.serial)
+	_arc(q,p,angle,sweep,radius,duration,projectile,false)
+
+func _arc(q,p: Dictionary,angle: float,sweep: float,radius: float,duration: float,projectile: bool,returning: bool) -> void:
 	var at: Vector2 = _clip(q,q.hero,q.hero + Vector2.from_angle(angle) * radius)
 	var tangent := Vector2.from_angle(angle + signf(sweep) * PI * .5)
 	var fx := _fx(q,p,"orbit","orbit",at,at,duration + .12,{"pos":at,"dir":tangent,
 		"body_active":projectile,"samples":[at],"phase":0.0,"seconds":duration,
-		"returning":returning,"flight":1.0})
+		"returning":returning,"flight":1.0,"extent":p.get("extent",0.0)})
+	var width := 11.0 * float(p.get("body_scale",1.0)) + (.25 * U if _rank(q,p,"shot_speed")>0 else 0.0)
 	p.orbit = {"start":q.clock,"duration":duration,"radius":radius,"sweep":sweep,"angle":angle,"pos":at,
-		"fx":fx,"projectile":projectile,"returning":returning,"width":11.0 + (.25 * U if quick else 0.0)}
-	if quick:
-		q.trigger(p.host,"shot_speed",p.serial)
-	q.trigger(p.host,"orbit",p.serial)
-	if returning:
-		_start_flight(q, {"p":p,"kind":"orbit","uid":_uid(q,p,"orbit"),"fx":p.orbit.fx})
+		"fx":fx,"returning":returning,"width":width,"phase":0.0}
+	if returning or p.has("repeat_shot"):
+		_start_flight(q,{"p":p,"kind":"orbit","uid":_uid(q,p,"reversal" if returning else "orbit"),"fx":fx})
 
-func _orbit_contact(q, p: Dictionary, e: Dictionary) -> void:
-	# A graze can launch a fan and a piercing shot, without ending the orbit
-	# or consuming the main projectile's opening hit. Never relay a relay.
-	if p.orbit.returning or p.orbit.has("released") or p.split:
+func _rewind_arc(q,p: Dictionary) -> void:
+	var o: Dictionary = p.orbit
+	var level := _rank(q,p,"reversal")
+	if o.returning or _rank(q,p,"orbit")==0:
 		return
-	var volley := _rank(q,p,"volley") > 0
-	var pierce := _rank(q,p,"pierce") > 0
-	if not volley and not pierce:
-		return
-	p.orbit.released = true
-	var branch := p.duplicate()
-	branch.erase("orbit")
-	branch.graze_lane = true
-	var at: Vector2 = e.body.position
-	branch.origin = at
-	branch.last = at
-	branch.primary = e.body.get_instance_id()
-	branch.seen = {branch.primary:true}
-	branch.seen[p.primary] = true
-	branch.dir = Vector2(q.hero).direction_to(at) if not at.is_equal_approx(q.hero) else p.dir
-	if volley:
-		_volley(q,branch)
-	if pierce:
-		_continue_path(q,branch,at)
+	_end_relays(q,p)
+	if level==0: return
+	# Even an immediate contact gets a short return sweep across the hit.
+	var back := p.duplicate()
+	back.raw = p.raw*CATALOG.param("reversal","ratio",level)
+	back.seen = {}
+	var fraction := maxf(.08,o.phase)
+	_arc(q,back,o.angle+o.sweep*o.phase,-o.sweep*fraction,o.radius,maxf(.09,o.duration*fraction),false,true)
+	q.trigger(p.host,"reversal",p.serial)
 
 func _orbit_tick(q, p: Dictionary) -> bool:
 	var o: Dictionary = p.orbit
-	var elapsed := clampf((q.clock - o.start + 0.000001) / o.duration, 0.0, 1.0)
-	# A long frame can cover most of a revolution. Sweep the arc instead of
-	# testing just the chord (a full revolution would have no length at all).
-	var start := float(o.get("phase",0.0))
-	var steps := maxi(1,ceili((elapsed - start) * absf(o.sweep) / (PI / 8.0)))
-	var r := _routes(q,p)
-	var level := _rank(q,p,"orbit")
-	if level == 0:
+	if _rank(q,p,"orbit")==0:
 		return false
-	var samples: Array = o.fx.get_or_add("samples",[])
+	var elapsed := clampf((q.clock - o.start + 0.000001) / o.duration, 0.0, 1.0)
+	# Resolve a long frame in angular steps so even a full turn sweeps the rim.
+	var start := float(o.phase)
+	var steps := maxi(1,ceili((elapsed - start) * absf(o.sweep) / (PI / 8.0)))
+	var samples: Array = o.fx.samples
+	if not o.returning and p.has("orbit_lock") and q._living(p.orbit_lock):
+		# Tracking can adjust the radius, never leave the orbit to fire a second shot.
+		var wanted: float = q.hero.distance_to(p.orbit_lock.body.position)
+		o.radius = move_toward(o.radius,clampf(wanted,32.0,p.reach),p.speed*o.duration*(elapsed-start))
+		q.trigger(p.host,"tracking",p.serial)
 	for i in range(1,steps+1):
 		var phase := lerpf(start,elapsed,float(i)/steps)
-		var at: Vector2 = _clip(q,q.hero,q.hero + Vector2.from_angle(o.angle + phase * o.sweep) * o.radius)
-		for e in _crossings(q,o.pos,at,o.width,r.graze):
-			if not _can_reach(q,q.hero,e.body.position):
-				continue
-			var tangent := Vector2.from_angle(o.angle + phase * o.sweep + signf(o.sweep) * PI * .5)
-			if p.solo_orbit or p.host==DRILL:
-				o.contact = e
-				o.pos = e.body.position
-				o.fx.dir = tangent
-				if p.host not in ["magic_bolt",DRILL]: # These emit the native hit flash.
-					_impact(q,p,"orbit",o.pos,tangent)
-				return false
-			r.graze[e.body.get_instance_id()] = true
-			var graze: float = p.raw * CATALOG.param("orbit","ratio",level)
-			if q.path_hit(p.host,p.serial,e,graze,"orbit") > 0:
-				_impact(q,p,"orbit",e.body.position,tangent)
-				_orbit_contact(q,p,e)
-		if at.distance_squared_to(o.pos) > 2.0:
-			samples.append(at)
-			if samples.size() > 24:
-				samples.pop_front()
+		var theta: float = o.angle + phase * o.sweep
+		var at: Vector2 = _clip(q,q.hero,q.hero + Vector2.from_angle(theta)*o.radius)
+		var tangent := Vector2.from_angle(theta + signf(o.sweep)*PI*.5)
+		var prev: Vector2 = o.pos
+		o.phase = phase
+		o.fx.phase = phase
+		o.fx.dir = tangent
 		o.pos = at
-	o.fx.dir = Vector2.from_angle(o.angle + elapsed * o.sweep + signf(o.sweep) * PI * .5)
-	o.phase = elapsed
-	o.fx.phase = elapsed
-	o.fx.pos = o.pos
+		o.fx.pos = at
+		if at.distance_squared_to(prev)>2.0:
+			samples.append(at)
+			if samples.size()>24: samples.pop_front()
+		if o.returning:
+			_return_sweep(q,p,prev,at,p.raw)
+		elif o.has("passing"):
+			if _pierce(q,p,prev,at,0,o.width): return false
+		else:
+			for e in _crossings(q,prev,at,o.width,p.seen):
+				if not _can_reach(q,q.hero,e.body.position):
+					continue
+				o.contact = e
+				if p.has("repeat_shot"):
+					_target_hit(q,{"p":p,"kind":"rapid","final":p.repeat_shot,"damage":p.raw,
+						"target":e,"pos":e.body.position,"fx":o.fx})
+					if _rank(q,p,"pierce")>0:
+						o.passing = true
+						break
+				elif p.host not in ["magic_bolt",DRILL]:
+					_impact(q,p,"orbit",e.body.position,tangent)
+				return false
 	return elapsed < 1.0
 
 func _advance_path(p: Dictionary, at: Vector2, force := false) -> void:
@@ -357,7 +368,7 @@ func on_hit(q, host: String, serial: int, e: Dictionary, raw: float, _actual := 
 	if first:
 		p.raw = raw
 		p.opening = raw
-		if not p.has("cross_head") and at.distance_squared_to(p.origin) > 0.1:
+		if not p.has("cross_head") and not p.has("rail_offset") and at.distance_squared_to(p.origin) > 0.1:
 			p.dir = Vector2(p.origin).direction_to(at)
 		p.primary = id
 		if not p.has("fan"):
@@ -370,7 +381,13 @@ func on_hit(q, host: String, serial: int, e: Dictionary, raw: float, _actual := 
 	if first:
 		_burst(q,p,e,at,raw,"strike",0,step)
 		_jump(q,p,at,p.raw,_rank(q,p,"pierce") > 0)
-		_continue_path(q,p,p.get("cross_head",at))
+		if p.has("orbit"):
+			if not p.orbit.has("passing"): _rewind_arc(q,p)
+		elif p.has("guided_pierce"):
+			_finish_outbound(q,p,at)
+		else:
+			_continue_path(q,p,p.get("cross_head",at))
+
 
 func _impact(q,p: Dictionary,rune: String,at: Vector2,arrival := Vector2.ZERO) -> void:
 	_fx(q,p,rune,"impact",at,at,.12 if rune in ["rapid","volley"] else .18,
@@ -411,19 +428,32 @@ func _fly(q,p: Dictionary,rune: String,start: Vector2,goal: Vector2,damage: floa
 		if rune=="rapid":
 			if track>0:
 				extra.locked = extra.target
-				extra.chosen = is_same(q.fire_lock,extra.target)
+				extra.chosen = is_same(q.fire_lock,extra.target) or _rank(q,p,"pierce")>0
 			extra.erase("target")
 			goal = _clip(q,start,start+dir*p.reach)
 		if extra.has("locked"):
 			extra.budget = p.reach * CATALOG.param("tracking","distance",track,1.0)
 			extra.heading = dir
 			q.trigger(p.host,"tracking",p.serial)
+	elif rune=="rapid" and extra.has("target") and p.host!="magic_bolt" and (CATALOG.CHART.base_id(p.host)!="sk_soul_orb" or p.host=="sk_soul_orb_v4"):
+		# Aimed follow-ups choose a direction at release, not on every tick.
+		extra.fixed_aim = true
+		goal = _clip(q,start,start+dir*p.reach)
 	if rune == "bounce":
 		speed *= .83
-	if CATALOG.CHART.base_id(p.host) in RAYS:
-		speed *= 2.0
-	var fx := _fx(q,p,rune,"flight",start,goal,3.0,{"pos":start,"dir":dir,"width":extra.get("width",7.0),
-		"rapid_fan":(rune=="rapid" and _rank(q,p,"volley")>0) or (rune=="volley" and _rank(q,p,"rapid")>0),
+	var beam: bool = CATALOG.CHART.base_id(p.host) in RAYS
+	if beam: speed *= 2.0
+	if rune in ["volley","rapid"]:
+		# Rocks and cutting passes already pierce, even without the rune.
+		var number := CATALOG.CHART.number(p.host)
+		if number in [111,112,113,114,115,116,117,118,125,126,157]:
+			extra.sweep = true
+			if rune=="rapid":
+				extra.width = maxf(float(extra.width),float(p.get("extent",0.0))*.54)
+	if extra.has("width"): extra.width *= float(p.get("body_scale",1.0))
+	var lifetime := maxf(2.9,float(extra.get("budget",start.distance_to(goal)))/maxf(speed,1.0)+.45)
+	var fx := _fx(q,p,rune,"flight",start,goal,lifetime+.1,{"pos":start,"dir":dir,"width":extra.get("width",7.0),
+		"extent":p.get("extent",0.0),"rapid_fan":(rune=="rapid" and _rank(q,p,"volley")>0) or (rune=="volley" and _rank(q,p,"rapid")>0),
 		"targeted":extra.has("target") or extra.has("locked"),"length_left":start.distance_to(goal),"phase_index":extra.get("index",0),
 		"finisher":rune=="rapid" and extra.get("final",false)})
 	var flight := _start_flight(q, extra)
@@ -434,7 +464,7 @@ func _fly(q,p: Dictionary,rune: String,start: Vector2,goal: Vector2,damage: floa
 	flight.start = start
 	flight.goal = goal
 	flight.speed = speed
-	flight.end = q.clock + 2.9
+	flight.end = q.clock + lifetime
 	flight.damage = damage
 	flight.fx = fx
 	if p.host==CROSS and rune=="pierce": fx.cross_spin = p.get("spin",dir.angle())
@@ -449,66 +479,82 @@ func _rapid(q,p: Dictionary,e: Dictionary) -> void:
 		_later(q,p,"rapid","rapid",(.08 if quick else .12) * i,{"target":e,"index":i,
 			"at":e.body.position,"level":level,"bonus":quick and i==level,"final":i==total})
 
-func _rapid_cancel(q,p: Dictionary) -> void:
-	var w: Dictionary = q.wave(p.serial)
-	var saved := float(w.get("rapid_reserve",0))
-	var uid := _uid(q,p,"reserve_damage")
-	if saved > 0.0 and not uid.is_empty():
-		q.stored_damage[uid] = saved
-		q.counts["retry" + uid] = true
-		w.rapid_reserve = 0.0
-
 func _rapid_fire(q,t: Dictionary) -> void:
 	var p: Dictionary = t.p
+	var origin: Vector2 = q.hero
 	var e: Dictionary = t.target
 	var final: bool = t.final
+	var amount: float = p.raw * (.25 if t.bonus else CATALOG.param("rapid","ratio",t.level))
+	if p.has("orbit"):
+		# Extra shots are arcs too. A dead first victim cannot cancel them.
+		if _rank(q,p,"orbit")==0:
+			return
+		var arc := _repeat_lane(q,p,amount)
+		arc.repeat_shot = final
+		_start_orbit(q,arc,false)
+		if t.bonus: q.trigger(p.host,"quick",p.serial)
+		q.trigger(p.host,"rapid",p.serial)
+		return
 	if p.host==FIREBALL and _rank(q,p,"tracking")>0:
 		var lock: Dictionary = q.fire_lock
-		if q._living(lock) and Vector2(p.origin).distance_to(lock.body.position)<=p.reach and _can_reach(q,p.origin,lock.body.position):
+		if q._living(lock) and origin.distance_to(lock.body.position)<=p.reach and _can_reach(q,origin,lock.body.position):
 			e = lock
-		elif not q._living(e) or Vector2(p.origin).distance_to(e.body.position)>p.reach or not _can_reach(q,p.origin,e.body.position):
+		elif _rank(q,p,"pierce")>0 or not q._living(e) or origin.distance_to(e.body.position)>p.reach or not _can_reach(q,origin,e.body.position):
 			e = {}
-			for next in q._near(p.origin,p.reach):
-				if _can_reach(q,p.origin,next.body.position):
+			var choices: Array = q._near(origin,p.reach)
+			if _rank(q,p,"pierce")>0: choices.reverse()
+			for next in choices:
+				if _can_reach(q,origin,next.body.position):
 					e = next
 					break
+	elif CATALOG.CHART.base_id(p.host)=="sk_soul_orb" and p.host!="sk_soul_orb_v4" and _rank(q,p,"pierce")>0:
+		var options: Array = q._near(origin,p.reach)
+		options.reverse()
+		e = {}
+		for next in options:
+			if _can_reach(q,origin,next.body.position):
+				e = next
+				break
 	elif p.host==DRILL:
 		e = {}
-		for next in q._near(p.origin,p.reach):
-			if _can_reach(q,p.origin,next.body.position):
+		for next in q._near(origin,p.reach):
+			if _can_reach(q,origin,next.body.position):
 				e = next
 				break
-	elif not q._living(e):
+	elif not q._living(e) or origin.distance_to(e.body.position)>p.reach or not _can_reach(q,origin,e.body.position):
 		# Only shots still in the chamber can switch. Never restart the cast,
 		# refund an earlier hit, or acquire a target through a wall.
-		var center: Vector2 = p.origin if t.level == 3 else _pos(e,t.at)
+		var center: Vector2 = origin if t.level == 3 else _pos(e,t.at)
 		var radius: float = p.reach if t.level == 3 else 2.5 * U
 		for next in q._near(center,radius):
-			if Vector2(p.origin).distance_to(next.body.position)<=p.reach and _can_reach(q,p.origin,next.body.position):
+			if origin.distance_to(next.body.position)<=p.reach and _can_reach(q,origin,next.body.position):
 				e = next
 				break
-	if not q._living(e) or not _can_reach(q,p.origin,e.body.position):
-		if final:
-			_rapid_cancel(q,p)
+	if not q._living(e) or origin.distance_to(e.body.position)>p.reach or not _can_reach(q,origin,e.body.position):
 		return
-	var amount: float = p.raw * (.25 if t.bonus else CATALOG.param("rapid","ratio",t.level))
 	if t.bonus:
 		q.trigger(p.host,"quick",p.serial)
+	var shot := _repeat_lane(q,p,amount)
+	shot.dir = origin.direction_to(e.body.position)
+	if shot.dir.is_zero_approx(): shot.dir = p.dir
+	shot.primary = e.body.get_instance_id()
 	if _rank(q,p,"volley") > 0:
-		# Each repeat gets its own axis and side-hit ledger. The serial and
-		# per-victim damage cap remain shared by the entire wave.
-		var shot := p.duplicate()
-		shot.dir = Vector2(p.origin).direction_to(e.body.position)
-		if shot.dir.is_zero_approx():
-			shot.dir = p.dir
-		shot.primary = e.body.get_instance_id()
-		shot.raw = amount
-		shot.repeat_side = {}
-		shot.erase("orbit_exit")
-		shot.erase("fan_axis")
 		_emit_fan(q,shot)
-	_fly(q,p,"rapid",p.origin,e.body.position,amount,{"target":e,"final":final,"index":t.index,"width":5.0 + t.index})
+	_fly(q,shot,"rapid",origin,e.body.position,amount,{"target":e,"final":final,"index":t.index,"width":5.0 + t.index})
 	q.trigger(p.host,"rapid",p.serial)
+
+func _repeat_lane(q,p: Dictionary,amount: float) -> Dictionary:
+	# Keep the wave's global damage budget, but never reuse a previous
+	# projectile's consumed distance, bounce sequence or hit list.
+	var shot := {"host":p.host,"serial":p.serial,"origin":q.hero,"last":q.hero,
+		"body_scale":p.get("body_scale",1.0),"velocity_scale":p.get("velocity_scale",1.0),
+		"reach":p.reach,"speed":p.speed,"dir":p.dir,"extent":p.get("extent",0.0),
+		"raw":amount,"split":false,"primary":p.primary,"seen":{},"travel":0.0,"repeat_side":{}}
+	var routes := _routes(q,p).duplicate()
+	routes.merge({"pierced":{},"returns":{},"jumped":{},"jump":0,"centers":[],"burst_steps":{}},true)
+	shot.independent_routes = routes
+	if p.has("orbit_lock"): shot.orbit_lock = p.orbit_lock
+	return shot
 
 func _volley(q,p: Dictionary) -> void:
 	if p.split or _rank(q,p,"volley") == 0 or p.has("fan"):
@@ -519,18 +565,15 @@ func _volley(q,p: Dictionary) -> void:
 func _emit_fan(q,p: Dictionary) -> void:
 	var level := _rank(q,p,"volley")
 	q.trigger(p.host,"volley",p.serial)
-	var wide: bool = CATALOG.CHART.base_id(p.host) in RAYS
 	var half_angle := deg_to_rad(CATALOG.param("volley","angle",level))
-	var offset := float(p.get("fan_edge",deg_to_rad(32.0))) if wide else 0.0
-	half_angle = minf(half_angle,PI*.5-offset)
-	var axis: Vector2 = p.get("fan_axis",p.dir)
+	var axis: Vector2 = p.dir
 	var tracking: bool = p.host==FIREBALL and _rank(q,p,"tracking")>0
 	var assigned := {p.primary:true}
 	# Process the boosted outer rays first when several touch on the same tick.
 	var launch: Vector2 = p.get("orbit_exit",p.origin)
 	for i in range(level,0,-1):
 		for side in [-1,1]:
-			var dir := axis.rotated((offset + half_angle * i / level) * side)
+			var dir := axis.rotated(half_angle * i / level * side)
 			var distance: float = p.reach
 			if p.has("orbit_exit"):
 				# Fan out from the travelling head, stopping at the caster's range.
@@ -539,10 +582,16 @@ func _emit_fan(q,p: Dictionary) -> void:
 				var across := offset_from_hero.cross(dir)
 				distance = maxf(0.0,sqrt(maxf(0.0,distance*distance-across*across))-along)
 			var end := _clip(q,launch,launch + dir * distance)
-			var width := (.13 * U if not wide else .38 * U) * (1.5 if i == 3 else 1.0)
+			var width := (.13 * U) * (1.5 if i == 3 else 1.0)
 			var lane := p.duplicate()
-			lane.axis = axis
-			lane.fan_edge = offset
+			# A wing leaves the contact point on its own bearing. It inherits
+			# the projectile and modifiers, not the carrier's circular clock.
+			lane.erase("orbit")
+			lane.erase("repeat_shot")
+			lane.erase("guided_pierce")
+			lane.erase("continued")
+			lane.erase("through")
+			lane.travel = 0.0
 			lane.dir = dir
 			lane.seen = {}
 			var outer := i == level and _rank(q,p,"cast_range") > 0
@@ -550,7 +599,7 @@ func _emit_fan(q,p: Dictionary) -> void:
 			if outer:
 				q.trigger(p.host,"cast_range",p.serial)
 			lane.last = launch
-			var extra := {"width":width,"wide":wide,"index":i*side}
+			var extra := {"width":width,"index":i*side}
 			if tracking:
 				# Each wing locks once on the enemy nearest its bearing. Leave
 				# the centre to the caster and unused lanes on their normal ray.
@@ -560,6 +609,8 @@ func _emit_fan(q,p: Dictionary) -> void:
 					var at: Vector2 = enemy.body.position
 					if launch.distance_squared_to(at)>p.reach*p.reach: continue
 					var dot := dir.dot(launch.direction_to(at))
+					if dot>0.0 and _rank(q,p,"pierce")>0:
+						dot *= launch.distance_to(at)
 					if dot<=best or not _can_reach(q,launch,at): continue
 					extra.locked = enemy
 					best = dot
@@ -571,15 +622,11 @@ func _side(q,f: Dictionary,a: Vector2,b: Vector2) -> bool:
 	var p: Dictionary = f.p
 	var r := _routes(q,p)
 	var side: Dictionary = p.get("repeat_side",r.side)
-	var relay := not p.has("graze_lane") and not p.has("repeat_side")
 	for e in _crossings(q,a,b,f.width,p.seen):
 		var id: int = e.body.get_instance_id()
 		if id == p.primary or (not p.has("repeat_side") and r.direct.has(id)):
 			continue
 		var pos: Vector2 = e.body.position
-		var angle := absf(Vector2(p.origin).direction_to(pos).angle_to(Vector2(p.get("axis",p.dir))))
-		if f.wide and (angle < p.fan_edge or angle > PI*.5+.0001):
-			continue
 		var prior := float(side.get(id,0.0))
 		if prior>=f.damage or is_equal_approx(prior,f.damage):
 			continue
@@ -592,18 +639,19 @@ func _side(q,f: Dictionary,a: Vector2,b: Vector2) -> bool:
 		# cap on this wave. Never subtract damage that was not actually paid.
 		side[id] = prior + float(extras.get(id,0.0))-used
 		p.seen[id] = true
-		var stop: bool = not f.wide
+		var stop: bool = not f.has("sweep")
 		if prior>0.0:
 			if stop:
 				return true
 			continue
 		_impact(q,p,"volley",pos)
-		if relay:
-			r.jumped[id] = true
-			_burst(q,p,e,pos,f.damage,"strike")
-			_jump(q,p,pos,f.damage,_rank(q,p,"pierce") > 0)
+		r.jumped[id] = true
+		_burst(q,p,e,pos,f.damage,"wing")
+		_jump(q,p,pos,f.damage,_rank(q,p,"pierce") > 0)
 		if stop:
-			if relay:
+			if p.has("guided_pierce"):
+				_finish_outbound(q,p,pos)
+			else:
 				_continue_path(q,p,pos)
 			return true
 	return false
@@ -628,23 +676,27 @@ func _continue_path(q,p: Dictionary,at: Vector2) -> void:
 	_finish_outbound(q,p,at)
 
 func _cross_touches(p: Dictionary, a: Vector2, b: Vector2, enemy: Dictionary) -> bool:
+	var scale := float(p.get("body_scale",1.0))
 	var point: Vector2 = enemy.body.position
 	var radius := float(enemy.get("contact_radius",9.0))
-	if point.distance_squared_to(Geometry2D.get_closest_point_to_segment(point,a,b)) <= (radius+8.0)**2:
+	if point.distance_squared_to(Geometry2D.get_closest_point_to_segment(point,a,b)) <= (radius+8.0*scale)**2:
 		return true
-	var arm := Vector2.from_angle(p.spin)*32.0
+	var arm := Vector2.from_angle(p.spin)*32.0*scale
 	for i in 4:
 		var nearest := Geometry2D.get_closest_point_to_segment(point,b,b+arm)
-		if nearest.distance_squared_to(point)<=(radius+6.0)**2: return true
+		if nearest.distance_squared_to(point)<=(radius+6.0*scale)**2: return true
 		arm = arm.orthogonal()
 	return false
 
-func _pierce(q,p: Dictionary,a: Vector2,b: Vector2,exclude := 0) -> bool:
+func _pierce(q,p: Dictionary,a: Vector2,b: Vector2,exclude := 0,width := -1.0) -> bool:
+	var scale := float(p.get("body_scale",1.0))
+	if width < 0.0: width = 8.0 * scale
 	var level := _rank(q,p,"pierce")
 	var limit := int(CATALOG.param("pierce","count",level))
 	var r := _routes(q,p)
-	for e in _crossings(q,a,b,38.0 if p.host==CROSS else 8.0,p.seen):
-		if p.host==CROSS and not _cross_touches(p,a,b,e): continue
+	var cross: bool = p.host==CROSS and p.has("spin")
+	for e in _crossings(q,a,b,38.0*scale if cross else width,p.seen):
+		if cross and not _cross_touches(p,a,b,e): continue
 		if int(p.get("through",0)) >= limit:
 			return true
 		var id: int = e.body.get_instance_id()
@@ -661,16 +713,23 @@ func _pierce(q,p: Dictionary,a: Vector2,b: Vector2,exclude := 0) -> bool:
 		p.through = int(p.get("through",0)) + 1
 		q.trigger(p.host,"pierce",p.serial)
 		_impact(q,p,"pierce",at)
-		if not p.has("graze_lane"):
-			_burst(q,p,e,at,amount,"pierce")
-			_jump(q,p,at,amount,true)
+		_burst(q,p,e,at,amount,"pierce")
+		_jump(q,p,at,amount,true)
 	return int(p.get("through",0)) >= limit
 
-func needle_outbound(q,s: Dictionary,start: Vector2,end: Vector2) -> void:
+# Homing shots keep one terminal hit. Crossed bodies are not substitute targets.
+func guided_outbound(q,s: Dictionary,start: Vector2,end: Vector2) -> void:
 	var p := _path(q,_serial(s))
 	if p.is_empty() or _rank(q,p,"pierce") == 0:
 		return
-	_pierce(q,p,start,end,p.primary)
+	var target: Dictionary = s.get("target",{})
+	var main: int = target.body.get_instance_id() if is_instance_valid(target.get("body")) else p.primary
+	_guided_segment(q,p,start,end,main)
+
+func _guided_segment(q,p: Dictionary,a: Vector2,b: Vector2,main: int) -> void:
+	p.guided_pierce = true
+	_routes(q,p).jumped[main] = true
+	_pierce(q,p,a,b,main)
 
 func _jump(q,p: Dictionary,at: Vector2,raw: float,branch: bool) -> bool:
 	var level := _rank(q,p,"bounce")
@@ -703,18 +762,29 @@ func _jump(q,p: Dictionary,at: Vector2,raw: float,branch: bool) -> bool:
 func _target_hit(q,f: Dictionary) -> void:
 	var p: Dictionary = f.p
 	var e: Dictionary = f.target
-	var w: Dictionary = q.wave(p.serial)
-	var last: bool = f.kind == "rapid" and f.final
-	var reserve := float(w.get("rapid_reserve",0)) if last else 0.0
-	var hit: float = q.path_hit(p.host,p.serial,e,f.damage + reserve,f.kind)
-	if hit <= 0:
-		if last:
-			_rapid_cancel(q,p)
-		return
-	if last and reserve > 0:
-		w.rapid_reserve = 0.0
-		q.trigger(p.host,"reserve_damage",p.serial)
+	var hit: float = q.path_hit(p.host,p.serial,e,f.damage,f.kind)
+	if hit <= 0: return
 	_impact(q,p,f.kind,f.pos,f.fx.get("dir",Vector2.ZERO))
+	if f.kind=="rapid" and not f.has("teeth"):
+		var id: int = e.body.get_instance_id()
+		p.seen[id] = true
+		p.primary = id
+		p.opening = f.damage
+		_routes(q,p).jumped[id] = true
+		_burst(q,p,e,f.pos,f.damage,"strike")
+		_jump(q,p,f.pos,f.damage,_rank(q,p,"pierce")>0)
+		if p.has("orbit"):
+			p.orbit_exit = f.pos
+			p.dir = Vector2(q.hero).direction_to(f.pos)
+			_volley(q,p)
+		elif f.has("sweep"):
+			# All contacts on one pass share one finisher. Turn at the tip.
+			return
+		elif p.has("guided_pierce"):
+			_finish_outbound(q,p,f.pos)
+		else:
+			_continue_path(q,p,f.pos)
+		return
 	if f.kind != "bounce" or f.fork:
 		return
 	var stop := bool(f.final)
@@ -727,14 +797,16 @@ func _target_hit(q,f: Dictionary) -> void:
 		p.relay_raw = f.base
 	_burst(q,p,e,f.pos,f.damage,"last" if stop else "middle",f.hop)
 
-func _finish_outbound(q,p: Dictionary,at: Vector2) -> void:
-	if p.has("graze_lane"):
-		return
+func _end_relays(q,p: Dictionary) -> void:
+	if p.get("ended",false): return
 	p.ended = true
 	if p.has("relay"):
 		p.chaining = true
 		_jump(q,p,p.relay,p.relay_raw,false)
 		p.chaining = false
+
+func _finish_outbound(q,p: Dictionary,at: Vector2) -> void:
+	_end_relays(q,p)
 	if _rank(q,p,"reversal") == 0:
 		return
 	if CATALOG.CHART.base_id(p.host) in RAYS:
@@ -773,12 +845,24 @@ func _return_leg(q,p: Dictionary,at: Vector2,points: Array) -> void:
 
 func _return_sweep(q,p: Dictionary,a: Vector2,b: Vector2,amount: float) -> void:
 	var r := _routes(q,p)
-	for e in _crossings(q,a,b,8.0,r.returns):
+	var width := float(p.orbit.width) if p.has("orbit") else 8.0 * float(p.get("body_scale",1.0))
+	if p.has("rail_offset"):
+		# Retrace both parallel beams with one shared hit list. The gap
+		# remains empty even with both an area modifier and a size rune.
+		width = float(p.extent)*.36*.55
+		var offset: Vector2 = p.rail_offset
+		for e in _crossings(q,a+offset,b+offset,width,r.returns):
+			if q.path_hit(p.host,p.serial,e,amount,"reversal") > 0:
+				_return_contact(q,p,e,amount,a.direction_to(b))
+	for e in _crossings(q,a,b,width,r.returns):
 		if q.path_hit(p.host,p.serial,e,amount,"reversal") > 0:
-			on_native_return(q,p.host,p.serial,e,amount,a.direction_to(b))
+			_return_contact(q,p,e,amount,a.direction_to(b))
 
 func on_native_return(q,_host: String,serial: int,e: Dictionary,raw: float,arrival: Vector2) -> void:
 	var p := _path(q,serial)
+	_return_contact(q,p,e,raw,arrival)
+
+func _return_contact(q,p: Dictionary,e: Dictionary,raw: float,arrival: Vector2) -> void:
 	if p.is_empty() or not is_instance_valid(e.get("body")):
 		return
 	var r := _routes(q,p)
@@ -880,12 +964,12 @@ func _repeat_drill(q,f: Dictionary,dt: float) -> bool:
 	var side: Dictionary = p.get("repeat_side",routes.side)
 	var wing: bool = f.kind=="volley"
 	var start: Vector2 = f.pos
-	if f.has("held") and (not q._living(f.held) or start.distance_squared_to(f.held.body.position)>26.0**2):
+	if f.has("held") and (not q._living(f.held) or start.distance_squared_to(f.held.body.position)>(9.0+17.0*float(p.get("body_scale",1.0)))**2):
 		f.erase("held")
 		f.fx.biting = false
 	if not f.has("held"):
 		var end := _clip(q,start,start.move_toward(f.goal,dt*f.speed))
-		for foe in _crossings(q,start,end,11.0,{}):
+		for foe in _crossings(q,start,end,11.0*float(p.get("body_scale",1.0)),{}):
 			var id: int = foe.body.get_instance_id()
 			if wing and (id==p.primary or side.has(id) or (not p.has("repeat_side") and routes.direct.has(id))): continue
 			f.held = foe
@@ -897,7 +981,6 @@ func _repeat_drill(q,f: Dictionary,dt: float) -> bool:
 		f.fx.length_left = end.distance_to(f.goal)
 		if not f.has("held"):
 			if end.distance_squared_to(f.goal)<.01 or end.is_equal_approx(start):
-				if not wing and f.final and f.teeth==3: _rapid_cancel(q,p)
 				return false
 			return true
 	if q.clock+.00001<f.next_tooth: return true
@@ -922,13 +1005,15 @@ func _repeat_drill(q,f: Dictionary,dt: float) -> bool:
 func _flight_tick(q,f: Dictionary,dt: float) -> bool:
 	var p: Dictionary = f.p
 	if f.kind == "orbit":
-		return _orbit_tick(q,p)
-	if q.clock >= f.end or (f.has("target") and not q._living(f.target)):
-		if f.kind == "rapid" and f.final:
-			_rapid_cancel(q,p)
+		if _orbit_tick(q,p):
+			return true
+		if p.orbit.returning and p.has("opening") and p.has("turn"): _unpaid(q,p)
+		_rewind_arc(q,p)
+		return false
+	if q.clock >= f.end or (f.has("target") and not f.has("fixed_aim") and not q._living(f.target)):
 		return false
 	if f.has("teeth"): return _repeat_drill(q,f,dt)
-	if f.has("target"):
+	if f.has("target") and not f.has("fixed_aim"):
 		f.goal = f.target.body.position
 	var a: Vector2 = f.pos
 	var stride: float = dt*f.speed
@@ -949,14 +1034,18 @@ func _flight_tick(q,f: Dictionary,dt: float) -> bool:
 	var desired := a.move_toward(f.goal,stride)
 	var b := _clip(q,a,desired)
 	if desired.distance_squared_to(b) > .01:
-		if f.kind == "rapid" and f.final:
-			_rapid_cancel(q,p)
 		return false
 	var done := b.distance_squared_to(f.goal) < .01
 	f.pos = b
 	f.fx.pos = b
 	f.fx.dir = a.direction_to(b)
 	f.fx.length_left = b.distance_to(f.goal)
+	if _rank(q,p,"pierce")>0 and (f.has("locked") or (f.kind=="rapid" and f.has("target") and not f.has("fixed_aim"))):
+		var lock: Dictionary = f.get("locked",f.get("target",{}))
+		if q._living(lock):
+			_guided_segment(q,p,a,b,lock.body.get_instance_id())
+			if f.kind=="volley" and not done:
+				return true
 	match f.kind:
 		"volley":
 			if f.has("target"):
@@ -967,6 +1056,7 @@ func _flight_tick(q,f: Dictionary,dt: float) -> bool:
 			_advance_path(p,b,done)
 			if _side(q,f,a,b):
 				return false
+			if done and f.has("sweep") and not p.seen.is_empty(): _finish_outbound(q,p,b)
 		"pierce":
 			if p.host==CROSS: p.spin = float(p.get("spin",p.dir.angle()))+dt*9.0
 			_advance_path(p,b,done)
@@ -982,23 +1072,29 @@ func _flight_tick(q,f: Dictionary,dt: float) -> bool:
 					_return_leg(q,p,b,f.points)
 				else:
 					_unpaid(q,p)
-					if _rank(q,p,"orbit") > 0:
-						_start_orbit(q,p,true)
 		"rapid","bounce":
-			if f.kind=="rapid" and p.host==FIREBALL:
+			if f.kind=="rapid" and f.has("sweep"):
+				for enemy in _crossings(q,a,b,f.width,p.seen):
+					f.target = enemy
+					_target_hit(q,f)
+				if done:
+					if p.has("opening"): _finish_outbound(q,p,b)
+				return not done
+			if f.kind=="rapid" and (p.host==FIREBALL or f.has("fixed_aim")):
+				var contact: Dictionary = {}
 				if f.get("chosen",false) and not f.locked.is_empty():
 					# A marked enemy can stand behind a crowd. Match the native
 					# shot until it dies, even if the user changes the mark.
 					var mark: Vector2 = f.locked.body.position
-					if b.distance_squared_to(mark)<=23.0**2 and _can_reach(q,b,mark):
-						f.target = f.locked
+					if b.distance_squared_to(mark)<=(9.0+14.0*float(p.get("body_scale",1.0)))**2 and _can_reach(q,b,mark):
+						contact = f.locked
 				else:
 					var victims := _crossings(q,a,b,f.width,{})
-					if not victims.is_empty(): f.target = victims[0]
-				if f.has("target"):
+					if not victims.is_empty(): contact = victims[0]
+				if not contact.is_empty():
+					f.target = contact
 					_target_hit(q,f)
 					return false
-				if done and f.final: _rapid_cancel(q,p)
 			elif done:
 				_target_hit(q,f)
 	return not done

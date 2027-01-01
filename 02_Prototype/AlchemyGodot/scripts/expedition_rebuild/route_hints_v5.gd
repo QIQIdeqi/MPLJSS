@@ -89,7 +89,7 @@ func _effect(host: String, rune: String, serial: int) -> void:
 		var item: Dictionary = record.get(rune, {})
 		if serial <= int(_waiting[uid]) or record.get("_host") != host or item.get("uid") != uid or item.get("level") != _equipped[uid].level:
 			return
-	elif rune not in ["film","stride","gather","extract","retort","decoy","slowfield","store","link","overflow"]:
+	elif rune not in ["stride","extract","retort","decoy","store","link"]:
 		return
 	_waiting.erase(uid)
 	q.observe_equipment = not _waiting.is_empty()

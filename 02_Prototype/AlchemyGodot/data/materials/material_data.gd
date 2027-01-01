@@ -32,7 +32,13 @@ const MATERIALS := [
 	{"id": "mica_flake", "name": "云母片", "quality": "epic", "tag": "reagent", "tier": 1, "max_amount": 10, "skill_only": true},
 	{"id": "gel_bead", "name": "凝胶珠", "quality": "epic", "tag": "reagent", "tier": 1, "max_amount": 10, "skill_only": true},
 ]
-const TAG_NAMES := {"fire": "火", "water": "水", "spirit": "灵", "wind": "风", "earth": "土", "poison": "毒", "slag": "渣"}
+# Keep the manor harvest out of normal rolls, field alchemy, tracking and exchanges.
+const MANOR := {
+	"husk_gold": {"id":"husk_gold", "name":"金麦壳", "quality":"legendary", "tag":"manor", "tier":3},
+	"twine_vine": {"id":"twine_vine", "name":"活络藤", "quality":"legendary", "tag":"manor", "tier":3},
+	"chime_seed": {"id":"chime_seed", "name":"响铃籽", "quality":"legendary", "tag":"manor", "tier":3},
+}
+const TAG_NAMES := {"fire": "火", "water": "水", "spirit": "灵", "wind": "风", "earth": "土", "poison": "毒", "slag": "渣", "manor":"变剂素材"}
 
 static func tag_name(tag: String) -> String:
 	if tag == "reagent":
@@ -40,6 +46,8 @@ static func tag_name(tag: String) -> String:
 	return TAG_NAMES.get(tag, tag)
 
 static func by_id(id: String) -> Dictionary:
+	if MANOR.has(id):
+		return MANOR[id]
 	for m in MATERIALS:
 		if m.id == id:
 			return m
@@ -50,6 +58,11 @@ static func ids() -> Array[String]:
 	for m in MATERIALS:
 		result.append(m.id)
 	return result
+
+static func inventory_ids() -> Array[String]:
+	var all := ids()
+	all.append_array(MANOR.keys())
+	return all
 
 static func quality_of(id: String) -> String:
 	return by_id(id).get("quality", "")

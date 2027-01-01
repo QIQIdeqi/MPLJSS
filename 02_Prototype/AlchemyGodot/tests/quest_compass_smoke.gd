@@ -117,8 +117,11 @@ func check_gathering(field) -> void:
 		and "步" not in g.route.text and "往左" not in g.route.text, "first herb keeps title without duplicate directions")
 	if compass == null:
 		return
+	# Font metrics vary across renderers. Check against the actual second line.
+	var copy: Label = g.route._copy
+	var second_center := copy.global_position.y + copy.get_line_height(0) + copy.get_theme_constant("line_spacing") + copy.get_line_height(1) * 0.5
 	check(compass.distance.text == "3 m" and "3 m" in g.route.text and is_equal_approx(compass.global_position.x, 33.0)
-		and absf(compass.get_global_rect().get_center().y - 266.0) < 3, "distance occupies the former second line")
+		and copy.get_line_count() >= 2 and absf(compass.get_global_rect().get_center().y - second_center) < 3, "distance occupies the former second line")
 	g.sites[0].position = here + Vector2.LEFT * g.REACH
 	g._physics_process(STEP)
 	check(not compass.visible and "按 %s 采集" % g.BINDINGS.label("interact") in g.route.text,

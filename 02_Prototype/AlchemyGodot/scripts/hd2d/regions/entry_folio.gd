@@ -9,7 +9,7 @@ const PREVIEWS := "res://art/hd2d/regions/previews/"
 class EntryButton extends Button:
 	func _make_custom_tooltip(for_text: String) -> Object:
 		var panel := PanelContainer.new()
-		var style := F.box(Color("24150ffb"), F.BRASS, 6)
+		var style := F.box(Color("17141dfb"), F.BRASS, 6)
 		style.set_content_margin_all(12)
 		panel.add_theme_stylebox_override("panel",style)
 		var label := Label.new()
@@ -121,25 +121,67 @@ static func text(node: Control, center: Vector2, value: String, pixels: int, tin
 	node.draw_string(font, Vector2(x,y).round(), value, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, tint)
 
 
-static func draw_action(b: Button, primary: bool) -> void:
+static func draw_action(b: Button, primary: bool, select_on_focus:=false) -> void:
+	if select_on_focus: primary = b.has_focus()
 	var hot := not b.disabled and (b.is_hovered() or b.has_focus())
 	var rect := Rect2(Vector2.ZERO,b.size)
 	if primary:
-		plate(b,rect.grow(3),F.DEEP,F.DEEP,F.LINE,11,1.6)
-		var a := Color("ffeca9") if hot else Color("ffe1a1")
-		var z := Color("e9a962") if hot else Color("ce914b")
-		plate(b,rect,z if b.button_pressed else a,z,F.HONEY,9)
-		plate(b,rect.grow(-4),Color.TRANSPARENT,Color.TRANSPARENT,Color("b77b3e"),6)
+		for i in range(3,0,-1):
+			var glow := Color("f7bb42",0.035 if hot else 0.018)
+			plate(b,rect.grow(i*3),glow,glow,glow,11)
+		var top := Color("ffda78") if hot else Color("edc362")
+		var low := Color("c58328") if hot else Color("ae6b1f")
+		plate(b,rect,low if b.button_pressed else top,low,F.HONEY,9)
+		plate(b,rect.grow(-4),Color.TRANSPARENT,Color.TRANSPARENT,Color("ffdc8188"),6)
 		for x in [18.0,b.size.x-18]:
-			F.diamond(b,Vector2(x,b.size.y/2),4,F.LINE)
+			F.diamond(b,Vector2(x,b.size.y/2),3,F.HONEY)
 	else:
 		plate(b,rect,F.COPPER if hot else F.INK,F.INK,F.GOLD if hot else F.LINE)
-	text(b,rect.size/2,b.text, b.get_theme_font_size("font_size"), F.INK if primary else F.PAPER)
+	var pixels := b.get_theme_font_size("font_size")
+	if primary: text(b,rect.size/2+Vector2.DOWN,b.text,pixels,Color("a06a2a"))
+	text(b,rect.size/2,b.text,pixels,F.PAPER)
 
 
-static func action(parent: Control, rect: Rect2, caption: String, primary := false, pixels := 17) -> Button:
+static func action(parent: Control, rect: Rect2, caption: String, primary := false, pixels := 17, select_on_focus := false) -> Button:
 	var b := button(parent,rect,caption,pixels)
 	for state in ["font_color", "font_pressed_color","font_hover_color","font_hover_pressed_color","font_disabled_color","font_focus_color"]:
 		b.add_theme_color_override(state,Color.TRANSPARENT)
-	b.draw.connect(draw_action.bind(b,primary))
+	b.draw.connect(draw_action.bind(b,primary,select_on_focus))
 	return b
+
+static func rule(node: Control, p: Vector2, end: Vector2) -> void:
+	node.draw_line(p,end,Color(F.GOLD,0.27),1.0,true)
+	for at in [p,end]:
+		F.diamond(node,at,2,Color(F.GOLD,0.65))
+
+
+static func rail(node: Control, x: float) -> void:
+	node.draw_line(Vector2(x,101),Vector2(x,727),Color(F.GOLD,0.24),1.0,true)
+	F.diamond(node,Vector2(x,414),8,F.BRASS)
+	F.diamond(node,Vector2(x,414),6,F.INK)
+	F.diamond(node,Vector2(x,414),2,F.HONEY)
+
+
+static func section(node:Control, pos:Vector2, title:String, width:float) -> void:
+	var length := node.get_theme_default_font().get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x
+	text(node,pos,title,21,F.PAPER,HORIZONTAL_ALIGNMENT_LEFT)
+	if length+32 < width:
+		rule(node,pos+Vector2(length+24,0),pos+Vector2(width,0))
+
+
+static func highlight(node:Control,bounds:Rect2,selected:bool) -> void:
+	var a := bounds.position
+	var b := bounds.end
+	var tint := Color(F.GOLD,0.24 if selected else 0.12)
+	node.draw_polygon(PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)]),
+		PackedColorArray([tint,Color(tint,0),Color(tint,0),tint]))
+	node.draw_line(a,Vector2(a.x,b.y),F.HONEY if selected else F.BRASS,2.0)
+
+
+static func ring(node:Control,pos:Vector2,r:float,tint:Color,active:bool) -> void:
+	node.draw_circle(pos,r,Color("18131cbb"),true,-1,true)
+	node.draw_arc(pos,r,0,TAU,56,tint,1.4 if active else 1.0,true)
+	if active:
+		for i in 4:
+			node.draw_arc(pos,r+4,i*PI/2+0.07,(i+1)*PI/2-0.07,20,tint,1.3,true)
+		F.diamond(node,pos-Vector2(0,r+4),4,tint)

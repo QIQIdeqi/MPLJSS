@@ -157,7 +157,7 @@ func _process(delta):
 	_sync_scene()
 	var field := get_tree().current_scene
 	if not field or not field.has_method("_town_task_definition"): return
-	var blocked: bool = get_tree().paused or (not field.combat and field.quest_ui_suppressed())
+	var blocked: bool = get_tree().paused or (not field.combat and (field.quest_ui_suppressed() or (is_instance_valid(field.menu_confirm_dialog) and field.menu_confirm_dialog.visible)))
 	if active != "" and playing and playing.is_valid():
 		if blocked and playing.is_running():
 			held = true
@@ -171,14 +171,14 @@ func _process(delta):
 		return
 	if field.combat and field.stage_active and field.level_id==&"greyford_01" and (field.is_infinite_field() or field.has_method("is_campaign_stream")) and field.town_done(&"c01_cleared") and field.profile_store.save.has_section_key("trial","starter") and not field.portal_ready:
 		if not field.save.has_section_key("trial","spring"):
-			hint("spring_arrival","找一找冒黑泡的泉水","看左侧方位找到雾泉，靠近按 %s 查验。按 %s 查看手记。"%[Keys.label("interact"),Keys.label("journal")],7)
+			hint("spring_arrival","找一找冒黑泡的泉水","看左侧方位找到雾泉，靠近按 %s 查验。按 %s 查看滴试图鉴。"%[Keys.label("interact"),Keys.label("journal")],7)
 		else: hint("after_errand","这次跟着异变走","按 %s 看地图，完成不同区域的事件，寻找首领门。"%Keys.label("world_map"),7)
 	if field.combat and field.stage_active and field.level_id==&"patrol_c02" and not field.town_done(&"c02_cleared"):
-		hint("patrol","沿巡逻小路找人","沿路前行。哨点出现后跟随方位，靠近按 %s。手记 [%s] 随时可查。"%[Keys.label("interact"),Keys.label("journal")],6)
+		hint("patrol","沿巡逻小路找人","沿路前行。哨点出现后跟随方位，靠近按 %s。滴试图鉴 [%s] 随时可查。"%[Keys.label("interact"),Keys.label("journal")],6)
 	if field.combat and field.stage_active and field.level_id==&"trade_road_02" and field.save.has_section_key("trial","starter") and not field.save.get_value("trial","road_visited",false):
-		hint("road_arrive","旧商路与受灾村庄 · 初探","取石样，在两个区域各完成一次事件。也可先回村。按 %s 查看手记。"%Keys.label("journal"),7)
+		hint("road_arrive","旧商路与受灾村庄 · 初探","取石样，在两个区域各完成一次事件。也可先回村。按 %s 查看滴试图鉴。"%Keys.label("journal"),7)
 	if field.combat and field.stage_active and String(field.level_id) in ["manor_03","pilgrimage_04","capital_05"] and field.save.has_section_key("trial","starter"):
-		hint("route_"+String(field.level_id),field.level_catalog.find_level(field.level_id).display_name,"按 %s 找不同区域的事件，第 2–5 次完成时开门。按 %s 查进度。"%[Keys.label("world_map"),Keys.label("journal")],7)
+		hint("route_"+String(field.level_id),field.level_catalog.find_level(field.level_id).display_name,"按 %s 找不同区域的事件，第 2–5 次完成时开门。按 %s 查看滴试图鉴。"%[Keys.label("world_map"),Keys.label("journal")],7)
 	if not field.combat:
 		var task:Dictionary = field._town_task_definition()
 		var step := str(task.get("id",""))
@@ -187,6 +187,6 @@ func _process(delta):
 		if step=="V01":
 			var keys := PackedStringArray()
 			for key in Keys.DIRECTIONS: keys.append(Keys.label(key,true))
-			hint("walk","先去药屋看看","用 %s 移动，靠近队长按 %s 对话。按 %s 翻手记。" % [" ".join(keys),Keys.label("interact"),Keys.label("journal")],6)
+			hint("walk","先去药屋看看","用 %s 移动，靠近队长按 %s 对话。" % [" ".join(keys),Keys.label("interact")],6)
 	if active.is_empty() and not pending.is_empty():
 		_show_note(pending.pop_front())

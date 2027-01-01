@@ -1,6 +1,7 @@
 extends RefCounted
 
 const CHART := preload("res://data/talents/star_chart.gd")
+const ENABLED := CHART.ENABLED
 const ROOT_ID := &"root"
 const SEALED_ID := &"sealed"
 const COMBAT := &"combat"
@@ -73,6 +74,8 @@ func _version() -> int:
 	return value if value is int else -1
 
 func migrate_in_village() -> bool:
+	if not ENABLED:
+		return true
 	var version := _version()
 	if version == VERSION:
 		return true
@@ -130,6 +133,8 @@ func _archive_legacy() -> bool:
 	return DirAccess.copy_absolute(source, backup) == OK and FileAccess.get_sha256(backup) == digest
 
 func rank_snapshot() -> Dictionary:
+	if not ENABLED:
+		return {}
 	var valid := {}
 	if _version() != VERSION:
 		return valid
@@ -225,6 +230,8 @@ func cheapest_route(target: StringName) -> Dictionary:
 	return {"start":at, "path":path, "cost":costs[goal], "revision":int(_profile.save.get_value("talents","revision",0))}
 
 func purchase(id: StringName, expected_rank: int) -> StringName:
+	if not ENABLED:
+		return STATUS_INVALID
 	if _version() != VERSION:
 		return STATUS_INVALID
 	var ranks := rank_snapshot()
@@ -237,6 +244,8 @@ func purchase(id: StringName, expected_rank: int) -> StringName:
 	return _commit(ranks, state.price)
 
 func purchase_route(target: StringName, quote: Dictionary) -> StringName:
+	if not ENABLED:
+		return STATUS_INVALID
 	if _version() != VERSION or quote.is_empty() or cheapest_route(target) != quote:
 		return STATUS_STALE
 	if quote.cost > gold():
@@ -258,6 +267,8 @@ func _commit(ranks: Dictionary, amount: int) -> StringName:
 
 # Frozen legacy processing is available only while an older expedition still owns the old tree.
 func workshop_processing_tier() -> int:
+	if not ENABLED:
+		return 0
 	var old: Variant
 	if _version() == 0:
 		old = _profile.save.get_value("talents","ranks",{})

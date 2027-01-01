@@ -10,6 +10,8 @@ const SETTLE_SETTLED := "SETTLED"
 var run_id := ""
 var materials: Dictionary = {}   # material_id -> int（本局已拾取数量）
 var settlement_status := SETTLE_ACTIVE
+# Only the first manor victory carries the formula pages. Settle them with the harvest.
+var manor_formulas := false
 
 
 func add_material(material_id: String, amount: int) -> void:
@@ -36,4 +38,5 @@ func summary() -> Dictionary:
 
 func clear() -> void:
 	materials.clear()
+	manor_formulas = false
 	settlement_status = SETTLE_ACTIVE

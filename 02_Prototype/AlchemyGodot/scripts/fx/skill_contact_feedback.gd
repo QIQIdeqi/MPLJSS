@@ -111,15 +111,16 @@ static func _bolt(p) -> bool:
 		var remaining := at.distance_to(target_body.position)
 		height += int(s.visual_branch) * minf(11.0, 0.45 * minf(travelled, remaining))
 	var phase := fposmod(float(p.time) * 2.6, 1.0)
+	var scale := float(s.get("body_scale",1.0))
 	var trail := minf(44.0, at.distance_to(s.get("orbit_from",s.origin)))
 	if not s.get("circling",false) and trail>0:
 		p.ground("aether_shuttle", 0.23 + 0.48 * phase, at - dir * trail * 0.5, height,
-				dir * trail, dir.orthogonal() * (19.0 + 3.0 * sin(phase * TAU)))
-	p.billboard("mana_wisp", phase, at, height, 65.0, 65.0)
-	p.billboard("aether_dose", 0.32 + phase * 0.35, at, height, 22.0, 23.0)
+				dir * trail, dir.orthogonal() * (19.0 + 3.0 * sin(phase * TAU)) * scale)
+	p.billboard("mana_wisp", phase, at, height, 65.0*scale, 65.0*scale)
+	p.billboard("aether_dose", 0.32 + phase * 0.35, at, height, 22.0*scale, 23.0*scale)
 	# A small travelling corona reads at game scale without hiding the hit.
 	p.billboard("mana_release", 0.09 + 0.06 * sin(phase * TAU), at, height,
-			37.0, 35.0, Color(1.0, 0.91, 1.0, 0.67))
+			37.0*scale, 35.0*scale, Color(1.0, 0.91, 1.0, 0.67))
 	return true
 
 static func _slide(p) -> bool:

@@ -50,7 +50,7 @@ static func compose(p) -> bool:
 		_:
 			var axis: Vector2 = s.get("drift",Vector2.RIGHT)
 			_film(p,p.position,p.radius,age,fade,axis)
-			_break(p,s.get("goal",p.position),age,clampf(p.radius*1.42,80,159))
+			_break(p,s.get("goal",p.position),age,clampf(p.radius*1.42,80*p.body_scale,159*p.body_scale))
 			if p.number in [81,85,86,89,90]:
 				var splash: float = s.get("extent",p.radius)
 				_spatter(p,s.get("goal",p.position),age,splash*.42 if p.number == 85 else splash)
@@ -67,7 +67,7 @@ static func compose(p) -> bool:
 static func contact(p, size: float) -> void:
 	# Keep each damage tick below the number. The last #89 hit empties
 	# the remaining liquid upward, independently of the retiring cast.
-	if p.radius < 30.0:
+	if p.radius < 30.0*p.body_scale:
 		_spray(p,p.position,p.age,size*.86,.58,2,.21)
 		return
 	_spray(p,p.position,p.age,size*1.26,1.0,0,.34,CROWN)
@@ -216,7 +216,7 @@ static func _break(p, at: Vector2, age: float, size: float, lift := 0.0) -> void
 	for i in CHIPS.size():
 		var t := clampf(age/(.22+.04*i),0,1)
 		if t >= 1: continue
-		var chip: Vector2 = CHIPS[i].size*.63
+		var chip: Vector2 = CHIPS[i].size*.63*p.body_scale
 		var spot := at+Vector2.from_angle(i*2.4-.3)*(12.0+i*6.0+size*.16)*t
 		var z := lerpf(lift+7.0,0.0,t)+4*t*(1.0-t)*(32.0-i*7.0)
 		_sprite(p,VIAL,i,spot,z,chip.x,chip.y,1.0-smoothstep(.65,1.0,t),i+t*(5.0-i))

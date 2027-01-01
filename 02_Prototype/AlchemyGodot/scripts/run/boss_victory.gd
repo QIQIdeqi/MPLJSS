@@ -2,6 +2,7 @@ extends CanvasLayer
 
 const FOUNTAIN := preload("res://scripts/world_events/loot_fountain.gd")
 const MOTION := preload("res://scripts/run/loot_motion.gd")
+const MATERIALS := preload("res://data/materials/material_data.gd")
 const DURATION := 4.18
 const BURSTS := [0.06, 0.48, 0.92, 1.38, 1.86]
 const GOLD := Color("#ffcf77")
@@ -14,12 +15,33 @@ var fountain: FOUNTAIN
 var screen := Node2D.new()
 var drops: Array[Dictionary] = []
 
+# Each shuffled round gives one of each so that no pair is starved.
+# Re-entering the same run never rerolls the harvest, nor affects combat RNG.
+static func manor_harvest(run_seed: int) -> Dictionary:
+	var draw := RandomNumberGenerator.new()
+	draw.seed = hash(["manor_harvest",run_seed])
+	var ids := MATERIALS.MANOR.keys()
+	var total := draw.randi_range(5,12)
+	var harvest := {}
+	@warning_ignore("integer_division")
+	var per_kind := total / ids.size()
+	for id: String in ids:
+		harvest[id] = per_kind
+	for extra in total % ids.size():
+		var index := draw.randi_range(0,ids.size()-1)
+		var id: String = ids.pop_at(index)
+		harvest[id] += 1
+	return harvest
+
 func setup(owner_field: Node2D, at: Vector2, rewards: Dictionary, seed: int) -> void:
 	name = "BossVictoryCeremony"
 	layer = 50
 	field = owner_field
 	origin = at
 	payout = rewards.duplicate()
+	if is_instance_valid(field.boss) and field.boss.manor != null:
+		payout.merge(manor_harvest(seed))
+		field.run_manager.ledger.manor_formulas = not field.save.get_value("quality_skills","manor_formulas",false)
 	add_child(screen)
 	screen.draw.connect(_draw_screen)
 	fountain = FOUNTAIN.new()
@@ -91,6 +113,14 @@ func _draw_screen() -> void:
 	screen.draw_rect(viewport, Color(Color("#241826"), dim))
 	var flash := 0.50 * pow(1.0 - clampf(age / 0.37, 0.0, 1.0), 1.7)
 	screen.draw_rect(viewport, Color(IVORY, flash))
+	if field.run_manager.ledger.manor_formulas:
+		var opacity := smoothstep(0.65,1.05,age) * (1.0 - smoothstep(3.55,DURATION,age))
+		var caption := "获得变剂配方　·　形体　机制　触发"
+		var font := preload("res://scripts/hd2d/folio.gd").display_font()
+		var font_size := clampi(roundi(size.x/48.0),16,32)
+		var at := Vector2(0,roundf(size.y * 0.23))
+		screen.draw_string_outline(font,at,caption,HORIZONTAL_ALIGNMENT_CENTER,size.x,font_size,6,Color(Color("#291625"),opacity))
+		screen.draw_string(font,at,caption,HORIZONTAL_ALIGNMENT_CENTER,size.x,font_size,Color(GOLD,opacity))
 	for i in 3:
 		var progress := (age - float(i) * 0.10) / 0.99
 		if progress < 0.0 or progress >= 1.0:

@@ -854,7 +854,7 @@ func _enter_wilds_chunk() -> void:
 func _hunt_gate(key: Vector2i, at: Vector2) -> Dictionary:
 	var identity := posmod(hash([terrain_seed,key,"boss_type"]),HUNT_LABELS.size())
 	var material: String = HUNT_MATERIALS[identity]
-	var reward_label := "随机素材" if DROP_TABLE.TEST_ALL_MATERIALS else MATERIALS.name_of(material)
+	var reward_label := "变剂素材" if save.get_value("quality_skills","manor_formulas",false) else "变剂配方与素材"
 	return {"id":"wilds_gate_%d_%d" % [key.x,key.y],"kind":"boss","key":key,
 		"position":at, "label":"%s · %s" % [HUNT_LABELS[identity],reward_label],
 		"style":0,"identity":identity,"material":material}
@@ -1440,15 +1440,6 @@ func _hurt_v5_boss(entry: Dictionary, damage: float, critical := false) -> float
 	,CONNECT_ONE_SHOT)
 	return dealt
 
-func _roll_material_drops(enemy_type: String, mushroom := false) -> Dictionary:
-	var payout := super._roll_material_drops(enemy_type,mushroom)
-	if not DROP_TABLE.TEST_ALL_MATERIALS and enemy_type=="boss" and not arena_gate.is_empty():
-		var material := String(arena_gate.get("material",""))
-		if not material.is_empty():
-			for id: String in HUNT_MATERIALS:
-				payout[id]=1 if id!=material else 6
-	return payout
-
 func finish(victory: bool) -> void:
 	if ended:
 		return
@@ -1488,7 +1479,7 @@ func finish(victory: bool) -> void:
 	else:
 		summary.get_node("Status").text="独立验证结果，不写入正式存档"
 		summary.get_node("Return").text=BINDINGS.label("interact") + " 退出试玩   ·   F6 原种子重开   ·   F7 换种子"
-	ENTRY_RESULTS.close_run(summary, &"greyford_wilds", 0)
+	ENTRY_RESULTS.close_run(summary, &"greyford_wilds", 0, self)
 	$Interface/RunSettlement.show()
 
 func leave_run(to_menu := false) -> void:

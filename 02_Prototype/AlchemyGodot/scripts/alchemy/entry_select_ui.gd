@@ -22,6 +22,7 @@ var feedback: Label
 var confirm_button: Button
 var back_button: Button
 var _story: Label
+var _wallet: Label
 var _heading: Label
 var _scroller := ScrollContainer.new()
 var _resume := {}
@@ -42,18 +43,18 @@ func _ready() -> void:
 	panel.theme = F.theme()
 	F.veil($Shade)
 	panel.draw.connect(_draw_steps)
-	guide_toggle=Marker.make_toggle(panel,Vector2(953,50),_update_footer)
-	var seal := Control.new()
-	ATLAS.put(panel,seal,Rect2(100,42,60,60))
-	seal.draw.connect(ATLAS.draw_seal.bind(seal))
-	_heading = ATLAS.label(panel,Rect2(172,43,375,58),"选择目的地",34)
-	back_button = ATLAS.action(panel,Rect2(1142,50,188,44),"返回村庄    Esc")
+	guide_toggle = Marker.make_toggle(panel,Vector2(963,18),_update_footer)
+	_heading = ATLAS.label(panel, Rect2(44,14,565,56), "选择目的地",29)
+	_wallet = ATLAS.label(panel, Rect2(1150,17,239,48),"",22,F.HONEY)
+	_wallet.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	# Keep the Escape hint clickable, with the same two-step back behaviour.
+	back_button = ATLAS.button(panel,Rect2(1274,756,131,48))
 	back_button.pressed.connect(_cancel)
-	confirm_button = ATLAS.action(panel,Rect2(1068,696,262,59),"选择技能   ›",true,22)
+	confirm_button = ATLAS.action(panel,Rect2(1108,661,265,57),"选择出战药剂",true,23)
 	confirm_button.name = "Confirm"
 	confirm_button.pressed.connect(_confirm)
 	confirm_button.gui_input.connect(_check_double_click)
-	feedback = ATLAS.label(panel,Rect2(110,690,918,72),"",18)
+	feedback = ATLAS.label(panel,Rect2(454,643,615,92),"",16)
 	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_create_gate()
 	skill_page.changed.connect(_update_footer)
@@ -65,13 +66,13 @@ func _ready() -> void:
 
 func _create_gate() -> void:
 	gate.draw.connect(_draw_gate)
-	ATLAS.put(gate,_scroller,Rect2(126,158,350,478))
+	ATLAS.put(gate,_scroller,Rect2(48,174,315,531))
 	_scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroller.follow_focus = true
 	_scroller.add_child(level_list)
 	level_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	level_list.add_theme_constant_override("separation",8)
-	ATLAS.put(gate,preview,Rect2(531,151,790,492))
+	level_list.add_theme_constant_override("separation",4)
+	ATLAS.put(gate,preview,Rect2(455,127,925,363))
 	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -81,17 +82,17 @@ func _create_gate() -> void:
 	gradient.fill_to = Vector2(0,1)
 	gradient.gradient = Gradient.new()
 	gradient.gradient.offsets = PackedFloat32Array([0,0.57,1])
-	gradient.gradient.colors = PackedColorArray([Color("21130e00"),Color("21130edc"),Color("21130eff")])
+	gradient.gradient.colors = PackedColorArray([Color("100e1300"), Color("16141b43"), Color("17141af9")])
+	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shade.texture = gradient
 	ATLAS.put(gate,shade,preview.get_rect())
-	destination_title = ATLAS.label(gate, Rect2(572,489,706,60),"",35)
-	destination_description = ATLAS.label(gate,Rect2(572,562,706,69),"",20)
+	destination_title = ATLAS.label(gate, Rect2(492,394,842,64),"",35)
+	destination_description = ATLAS.label(gate,Rect2(492,528,837,86),"",20)
 	destination_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var divider := ColorRect.new()
-	ATLAS.put(gate,divider,Rect2(571,555,703,1))
-	divider.color = Color("b4824a")
-	_story = ATLAS.label(gate,Rect2(556,175,218,38),"",18,F.HONEY,true)
-	_story.add_theme_stylebox_override("normal",F.box(Color("352010eb"),F.BRASS,5))
+	_story = ATLAS.label(gate,Rect2(495,352,478,38),"",18,F.HONEY)
+	_story.add_theme_color_override("font_shadow_color",Color("131019"))
+	_story.add_theme_constant_override("shadow_offset_y",2)
 
 
 func setup(p_field, p_profile, p_catalog = null) -> void:
@@ -164,18 +165,18 @@ func build_ui() -> void:
 	if _guided(): levels=levels.filter(func(e):return e.level_id==&"greyford_01")
 	for entry in levels:
 		var id: StringName = entry.level_id
-		var b := ATLAS.button(level_list,Rect2(0,0,0,72))
+		var b := ATLAS.button(level_list,Rect2(0,0,0,64))
 		b.name = "Level_%s" % id
-		b.custom_minimum_size.y = 72
+		b.custom_minimum_size.y = 64
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.tooltip_text = entry.display_name
 		b.pressed.connect(select_level.bind(id))
 		b.gui_input.connect(_level_input.bind(id))
-		b.draw.connect(_draw_destination.bind(b,id,_title(entry),_picture(entry)))
+		b.draw.connect(_draw_destination.bind(b,id,_title(entry)))
 		level_buttons[id] = b
 		var badge := _badge(id)
 		if not badge.is_empty():
-			var mark := ATLAS.label(b,Rect2(110,39,196,24),"◆  "+badge,15,Color("8be8ef") if "雾泉" in badge else F.GOLD)
+			var mark := ATLAS.label(b,Rect2(28,34,261,22),"◆  "+badge,15,Color("8be8ef") if "雾泉" in badge else F.GOLD)
 			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			mark.modulate.a = 0.45
 			mark.create_tween().tween_property(mark,"modulate:a",1.0,0.6)
@@ -196,8 +197,11 @@ func _focus_destination() -> void:
 func _show_skills(show_rack: bool) -> void:
 	gate.visible = not show_rack
 	skill_page.visible = show_rack
-	_heading.text = "携带技能" if show_rack else "选择目的地"
-	back_button.text = "返回选关    Esc" if show_rack else "返回村庄    Esc"
+	_heading.text = "出战药架" if show_rack else "选择目的地"
+	back_button.tooltip_text = "返回选关" if show_rack else "返回村庄"
+	feedback.position.x = 627 if show_rack else 462
+	feedback.size.x = 468 if show_rack else 622
+	_wallet.text = str(profile.save.get_value("village","coins",0)) if profile else "0"
 	panel.queue_redraw()
 	_refresh_selection()
 	if show_rack:
@@ -254,6 +258,7 @@ func _refresh_selection() -> void:
 		level_buttons[id].disabled = busy
 		level_buttons[id].queue_redraw()
 	destination_title.text = _title(entry) if entry else "暂无可出发关卡"
+	skill_page.destination = destination_title.text
 	destination_description.text = ""
 	preview.texture = _picture(entry) if entry else null
 	if entry:
@@ -266,7 +271,9 @@ func _refresh_selection() -> void:
 				var intro: String = entry.description.get_slice("。",0)
 				destination_description.text = intro + "。完成世界事件，开启首领传送阵。"
 	var badge := _badge(selected_level)
-	_story.visible = not badge.is_empty()
+	_story.visible = entry != null
+	if badge.is_empty() and entry:
+		badge = "无限探索" if selected_level == &"greyford_wilds" else "雾门目的地"
 	_story.text = "◆  "+badge
 	var waves: Dictionary = _resume.get("state",{}).get("outdoor_flow",{}).get("waves",{})
 	if resuming and _resume.get("scene_level","")=="greyford_01" and int(waves.get("intro_kills",-1))>=0:
@@ -304,6 +311,7 @@ func _pending() -> bool:
 func _update_footer() -> void:
 	if not is_node_ready():
 		return
+	panel.queue_redraw()
 	feedback.add_theme_color_override("font_color",F.MUTED)
 	confirm_button.disabled = busy or not level_buttons.has(selected_level) or (skill_page.visible and skill_page.editing())
 	back_button.disabled = busy
@@ -311,13 +319,13 @@ func _update_footer() -> void:
 		confirm_button.text = "准备中…"
 		feedback.text = "正在准备关卡…"
 	elif resuming:
-		confirm_button.text = "继续本局   ›"
+		confirm_button.text = "继续本局"
 		feedback.text = "沿用本局技能和进度，不会再次消耗库存。"
 	elif _pending():
 		confirm_button.text = "结算上次出战并返村"
 		feedback.text = "结算后结束上次探索。若想继续，请选回原关卡。"
 	elif skill_page.visible:
-		confirm_button.text = "确认出发   ›"
+		confirm_button.text = "确认出发"
 		var count: int = skill_page.draft.size()
 		var cost := "出发时每招消耗 1 份，共 %d 份。本局可反复施放。" % count if count else "未携带技能，使用魔法弹，不消耗库存。"
 		var route := "前往%s" % destination_title.text
@@ -345,7 +353,7 @@ func _update_footer() -> void:
 		if not _resume.is_empty():
 			feedback.text += "　新局将结束上次出战。"
 	else:
-		confirm_button.text = "选择技能   ›"
+		confirm_button.text = "选择出战药剂"
 		feedback.text = "◆  双击目的地，可直接选择技能。"
 		if _mission.get("target_id","") != "" and _mission.get("target_id") != "gate":
 			feedback.text = "村内待办  ·  "+str(_mission.get("description",""))
@@ -387,7 +395,7 @@ func _rack_tip(returning:bool) -> Control:
 		for id in choices:
 			if id in ids or not skill_page.cards.has(id) or not skill_page.cards[id].visible: continue
 			if ids.is_empty():
-				advice="点下方「%s」装上药架，也可空手出发。"%SKILL_NAMES.title(id)
+				advice="点左侧「%s」装上药架，也可空手出发。"%SKILL_NAMES.title(id)
 			elif PAIRS.can_react(ids+[id]):
 				advice="可加「%s」触发%s。也可直接出发。"%[SKILL_NAMES.title(id),PAIRS.pair_summary(ids+[id],true).get_slice("：",1)]
 			else: continue
@@ -486,7 +494,16 @@ func _input(event: InputEvent) -> void:
 	if not visible or replace_run.visible:
 		return
 	if Marker.toggle_key(guide_toggle,event): return
-	if event.is_action_pressed("ui_cancel"):
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		# Let the focused control finish an edit or choose another destination.
+		var focus:=get_viewport().gui_get_focus_owner()
+		if skill_page.editing() or focus==back_button or focus==guide_toggle:
+			return
+		if gate.visible and focus and focus.get_parent()==level_list and focus!=level_buttons.get(selected_level):
+			return
+		get_viewport().set_input_as_handled()
+		_confirm()
+	elif event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_cancel()
 
@@ -500,31 +517,28 @@ func _fit_panel() -> void:
 
 
 func _draw_steps() -> void:
-	for i in 2:
-		var x := 596 if i == 0 else 779
-		var current: bool = skill_page.visible == (i == 1)
-		var c := F.HONEY if current else F.MUTED
-		panel.draw_circle(Vector2(x,74),15,F.GOLD if current else F.INK,true,-1,true)
-		panel.draw_circle(Vector2(x,74),15,c,false,1.2,true)
-		ATLAS.text(panel,Vector2(x,74),str(i+1),17,F.INK if current else c)
-		ATLAS.text(panel,Vector2(x+30,74),"目的地" if i==0 else "技能",19,c,HORIZONTAL_ALIGNMENT_LEFT)
-	panel.draw_line(Vector2(695,74),Vector2(748,74),F.BRASS,1.4)
-	F.diamond(panel,Vector2(722,74),4,F.GOLD)
+	ATLAS.rule(panel,Vector2(47,73),Vector2(1392,73))
+	if _wallet:
+		var digits := _wallet.get_theme_font("font").get_string_size(_wallet.text,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x
+		panel.draw_texture_rect(preload("res://art/ui/combat/icon_coin.png"),Rect2(1356-digits,29,24,24),false)
+	var hints := ["左键|选择地区","Enter|确定","Esc|返回村庄"]
+	if skill_page.visible:
+		if skill_page.editing():
+			hints = ["左键|选择位置","Esc|取消换位"]
+		else:
+			hints = ["左键|选择 / 拖动","右键|卸下","Enter|确认出发","Esc|返回选关"]
+	F.keys(panel,hints)
 
 
 func _draw_gate() -> void:
-	ATLAS.frame(gate,Rect2(108,140,380,514))
-	ATLAS.frame(gate,Rect2(520,140,812,514))
+	ATLAS.rail(gate,398)
+	ATLAS.section(gate,Vector2(50,135),"雾门",313)
+	ATLAS.rule(gate,Vector2(461,493),Vector2(1375,493))
 
 
-func _draw_destination(b: Button, id: StringName, title: String, image: Texture2D) -> void:
+func _draw_destination(b: Button, id: StringName, title: String) -> void:
 	var chosen := id == selected_level
-	var r := Rect2(Vector2.ZERO,b.size).grow(-2)
-	if chosen or b.is_hovered() or b.has_focus():
-		ATLAS.plate(b,r,Color("6d4023") if chosen else F.COPPER,F.INK,F.GOLD if chosen else F.LINE,7,1.5)
-	if image:
-		b.draw_texture_rect(image,Rect2(16,13,76,46),false)
-		b.draw_rect(Rect2(16,13,76,46),F.BRASS,false,1)
-	ATLAS.text(b,Vector2(110,36 if _badge(id).is_empty() else 23),title,20,F.HONEY if chosen else F.PAPER,HORIZONTAL_ALIGNMENT_LEFT)
-	if chosen:
-		ATLAS.text(b,Vector2(b.size.x-23,34),"›",30,F.GOLD)
+	var hot := chosen or b.is_hovered() or b.has_focus()
+	if hot:
+		ATLAS.highlight(b,Rect2(Vector2(2,2),b.size-Vector2(4,4)),chosen)
+	ATLAS.text(b,Vector2(28,32 if _badge(id).is_empty() else 18),title,20,F.HONEY if hot else F.PAPER,HORIZONTAL_ALIGNMENT_LEFT)

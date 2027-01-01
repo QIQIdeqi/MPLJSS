@@ -59,13 +59,13 @@ func _ready() -> void:
 func play(origin: Vector2, rewards: Array[Dictionary], seed: int, ceremonial := false) -> void:
 	center = origin
 	_ceremonial = ceremonial
-	_waves = EMISSIONS
 	units = rewards.duplicate(true)
-	if ceremonial:
-		_waves = []
-		for reward: Dictionary in units:
-			if int(reward.wave) == _waves.size():
-				_waves.append(float(reward.delay))
+	# Pacing may reduce the shower to a single trophy. Keep every burst
+	# attached to a real emission, including the longer Boss sequence.
+	_waves = []
+	for reward: Dictionary in units:
+		if int(reward.wave) == _waves.size():
+			_waves.append(float(reward.delay))
 	_fountain_tint = _reward_tint(String(units.back().material_id)) if not units.is_empty() else AMBER
 	flecks.clear()
 	age = 0.0

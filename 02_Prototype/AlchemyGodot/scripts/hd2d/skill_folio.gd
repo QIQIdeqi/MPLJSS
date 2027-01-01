@@ -60,18 +60,24 @@ static func menu(field: OptionButton, extent := 22) -> void:
 
 
 static func panel(pane: PanelContainer, pad: int) -> void:
-	var edge := F.box(Color("#24150ffa"), F.BRASS, 6)
+	var edge := F.box(Color("#16121cf5"), Color("#9579588c"), 3)
 	edge.set_content_margin_all(pad)
 	edge.shadow_size = 8
-	edge.shadow_color = Color("#180a05a0")
+	edge.shadow_color = Color("#0a070ea0")
 	pane.add_theme_stylebox_override("panel", edge)
 
 
 static func tab_bar(tabs: TabBar) -> void:
 	tabs.add_theme_font_size_override("font_size", 15)
-	tabs.add_theme_stylebox_override("tab_selected", F.plate(F.COPPER, F.GOLD))
-	tabs.add_theme_stylebox_override("tab_unselected", F.plate(F.INK, F.EDGE))
-	tabs.add_theme_stylebox_override("tab_hovered", F.plate(F.COPPER, F.HONEY))
+	for state in ["tab_selected", "tab_unselected", "tab_hovered"]:
+		var selected: bool = state == "tab_selected"
+		var bg := Color("#e9ae411c") if selected else Color("#e9ae4110") if state == "tab_hovered" else Color.TRANSPARENT
+		var tab := F.plate(bg, F.GOLD if selected else Color("#bd9b6350"))
+		tab.set_border_width_all(0)
+		tab.border_width_bottom = 2 if selected else 1
+		tab.set_corner_radius_all(0)
+		tab.content_margin_bottom = 7
+		tabs.add_theme_stylebox_override(state, tab)
 	tabs.add_theme_color_override("font_selected_color", F.GOLD)
 	tabs.add_theme_color_override("font_unselected_color", F.MUTED)
 	tabs.add_theme_color_override("font_hovered_color", F.HONEY)

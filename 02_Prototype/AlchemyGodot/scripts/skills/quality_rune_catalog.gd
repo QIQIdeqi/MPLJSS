@@ -43,11 +43,15 @@ static func _static_init() -> void:
 		if base in TABLE.no_damage:
 			NO_DAMAGE.append(host)
 		ROUTES[host] = TABLE.routes.get(host, TABLE.routes.get(base, []))
+	# Expand the damage class once as a real whitelist too. Practice tools
+	# enumerating compatible owners must see the same list as the draft.
+	var attacks := hosts.filter(func(host): return host not in NO_DAMAGE)
 	for row in TABLE.rows:
-		if not row.has("hosts"):
+		var damage_only: bool = "damage_only" in row.tag
+		if not damage_only and not row.has("hosts"):
 			continue
-		var expanded := []
-		for recipe in row.hosts:
+		var expanded := attacks.duplicate() if damage_only else []
+		for recipe in row.get("hosts", []):
 			if groups.has(recipe) and not row.get("exact_hosts",false):
 				expanded.append_array(groups[recipe])
 			elif recipe in hosts:
@@ -99,8 +103,12 @@ static func _static_init() -> void:
 	for host in hosts:
 		var allowed := {}
 		for id in ALL_RUNES:
-			var tags: Array = TABLE.by_id[id].tag
-			if "general" in tags or ("damage_only" in tags and host not in NO_DAMAGE) or host in WHITELIST.get(id, EMPTY_LIST):
+			var row: Dictionary = TABLE.by_id[id]
+			# A native trait can also duplicate a general rune's effect.
+			if host in row.get("except", EMPTY_LIST):
+				continue
+			var tags: Array = row.tag
+			if "general" in tags or host in WHITELIST.get(id, EMPTY_LIST):
 				allowed[id] = true
 		_compatible[host] = allowed
 	for index in [NAMES, DESCRIPTIONS, TIERS, WHITELIST, STAT_BONUSES, _weight, _parameters,

@@ -122,22 +122,28 @@ static func _controls(overlay: Control) -> void:
 	var modal := overlay.get_node("Modal") as ColorRect
 	var pause := modal.get_node("Pause") as Control
 	var confirm := modal.get_node("Confirm") as VBoxContainer
-	pause.draw.connect(TRIM.draw_dialog.bind(pause, true))
-	confirm.draw.connect(TRIM.draw_dialog.bind(confirm, false))
+	pause.draw.connect(_heading.bind(pause))
+	confirm.draw.connect(func() -> void:
+		var border := F.box(Color("#1d1822fa"), Color("#9b7957"), 8)
+		border.shadow_size = 18
+		border.shadow_color = Color("#00000077")
+		confirm.draw_style_box(border, Rect2(Vector2.ZERO, confirm.size).grow(32))
+	)
 	var mark := pause.get_node("Symbol") as Label
 	mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	mark.add_theme_font_override("font", F.display_font())
-	mark.add_theme_font_size_override("font_size", 37)
-	mark.add_theme_color_override("font_color", F.GOLD)
+	mark.add_theme_font_size_override("font_size", 29)
+	mark.add_theme_color_override("font_color", F.PAPER)
 	confirm.alignment = BoxContainer.ALIGNMENT_CENTER
 	var question := confirm.get_node("Question") as Label
 	question.custom_minimum_size.y = 45.0
 	question.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	question.add_theme_font_override("font", F.display_font())
 	question.add_theme_color_override("font_color", F.PAPER)
-	for button: Button in [pause.get_node("Resume"), pause.get_node("Replay"), confirm.get_node("Cancel")]:
-		F.action(button, button.name in [&"Resume", &"Cancel"], 20)
-		button.add_theme_font_override("font", F.display_font())
+	for button: Button in [pause.get_node("Resume"), pause.get_node("Skip"), confirm.get_node("Cancel"), confirm.get_node("Accept")]:
+		F.action(button, button.name in [&"Resume", &"Accept"], 19)
+		if button.name == &"Skip":
+			button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	var error := overlay.get_node("Error") as Label
 	error.set_anchor_and_offset(SIDE_RIGHT, 0.9, 0)
 	error.set_anchor_and_offset(SIDE_LEFT, 0.1, 0)
@@ -147,3 +153,10 @@ static func _controls(overlay: Control) -> void:
 	error.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	error.add_theme_stylebox_override("normal", F.plate(F.DEEP, F.BRASS, 16.0))
 	error.add_theme_color_override("font_color", F.PAPER)
+
+
+static func _heading(pause: Control) -> void:
+	for sign_x in [-1, 1]:
+		var anchor := Vector2(pause.size.x * 0.5 + sign_x * 84, 27)
+		F.diamond(pause, anchor, 3, F.HONEY)
+		pause.draw_line(anchor + Vector2(11 * sign_x, 0), anchor + Vector2(104 * sign_x, 0), F.LINE)

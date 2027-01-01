@@ -74,7 +74,7 @@ static func _triple(p) -> void:
 	var heavy: bool = p.state.phase == 2
 	var charge := smoothstep(0.31, 0.60, age) if heavy else 0.0
 	var fall := smoothstep(0.68, 0.79, age) if heavy else 0.0
-	var size := (63.0 + 54.0 * charge) * sqrt(maxf(1.0, float(p.state.get("power", 1.0))))
+	var size: float = (63.0 + 54.0 * charge) * sqrt(maxf(1.0, float(p.state.get("power", 1.0)))) * p.body_scale
 	var radius := float(p.state.get("extent", p.radius)) * (1.0 + charge * 0.24)
 	ground(p, 45, at, radius, 0.40 + 0.46 * charge + 0.14 * fall, Color.WHITE)
 
@@ -107,7 +107,7 @@ static func impact(p, size: float) -> void:
 	if u < 0.23:
 		# Brief compression keeps the stone visible through the contact flash.
 		var fade := 1.0 - smoothstep(0.08, 0.23, u)
-		p.stamp(30, at, 17.0, 136.0, 0.0, 0.46, fade)
+		p.stamp(30, at, 17.0, 136.0*p.body_scale, 0.0, 0.46, fade)
 		p.stamp(27, at, 7.0, span, 0.0, 0.19, fade, 0, Color(1.0, 0.91, 0.61))
 	# Scatter independently of combat RNG. Vary launch, spin and landing time.
 	var count := 8 if float(QUALITY.current().decorative_density) >= 0.5 else 4

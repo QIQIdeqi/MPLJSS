@@ -174,7 +174,8 @@ func _render() -> void:
 		var jar: Dictionary = data.get("incubator",{})
 		if not jar.is_empty():
 			var row := _row()
-			_label(row,"%s　有效击杀 %d / 30" % [SKILLS.title(jar.skill),int(jar.kills)])
+			var modifier: String = FORGE.POTIONS.get(jar.get("potion",""),"")
+			_label(row,"%s　有效击杀 %d / 30" % [SKILLS.title(jar.skill),int(jar.kills)] + ("　已寄存%s ×1" % modifier if modifier != "" else ""))
 			if int(jar.kills) >= 30:
 				_button(row,"领取 1 份成品",func(): _act("collect",str(jar.skill),"",revision))
 			else:
@@ -182,9 +183,11 @@ func _render() -> void:
 		else:
 			var choices := {}
 			for id: String in SKILLS.ids():
-				var p := FORGE.recipe(id)
-				if profile.has_crafted_skill(id) and profile.has_materials({p.main:p.main_units,p.aux:p.aux_units}):
+				if profile.has_crafted_skill(id) and FORGE.max_batch(profile,id) > 0:
+					var p := FORGE.recipe(id)
 					choices[id] = "%s　%s ×%d、%s ×%d" % [SKILLS.title(id),MAT.name_of(p.main),p.main_units,MAT.name_of(p.aux),p.aux_units]
+					if p.potion != "":
+						choices[id] += "、%s ×1" % FORGE.POTIONS[p.potion]
 			if choices.is_empty():
 				_label(body,"需要一张已亲炼过且原料齐全的配方。")
 			else:

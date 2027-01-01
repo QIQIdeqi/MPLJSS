@@ -19,6 +19,7 @@ var clipped_surfaces: Array[Node] = []
 var surfaces_used := 0
 var draw_order := 0
 var sample_height := Callable()
+var rune_projectile # Lazily allocated for redirected distillery bodies only.
 
 
 func billboard(key: String, phase: float, at: Vector2, height: float, width: float,
@@ -126,6 +127,13 @@ func _textured_quad(tex: Texture2D, region: Rect2, center: Vector3, right: Vecto
 	cursor += 1
 	draw_order += 1
 	sprite.show()
+	# A path can alternate between a glass/stone shader and a PixelFX
+	# accent in the same slot. Never leak a custom shader onto the next sheet.
+	if rune_projectile != null and sprite.texture != tex:
+		if world != null:
+			sprite.material_override = null
+		else:
+			sprite.material = null
 	sprite.texture = tex
 	sprite.region_rect = region
 	sprite.modulate = tint

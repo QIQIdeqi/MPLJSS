@@ -480,7 +480,7 @@ func _begin_cast(runtime: SkillRuntime, launch := Vector2.ZERO) -> bool:
 			_family_cast._chasing = _repeat_chase or parent_cast.get("_chasing",false)
 			_family_cast.branch = _repeat_branch
 			_family_cast.base_damage = parent_cast.get("base_damage",runtime.damage())
-		if quality_runes!=null and (not _repeat_cast or (_repeat_chase and rune_rank(runtime.skill_id,"trap")==0)):
+		if quality_runes!=null and (not _repeat_cast or _repeat_chase):
 			var copies: int = quality_runes.split_count(runtime.skill_id,_family_cast.serial)
 			for i in copies:
 				_add_active({"kind":"quality_repeat","runtime":runtime,"left":.045*(i+1),"branch":i+1})

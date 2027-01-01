@@ -129,7 +129,7 @@ func _exercise_codex() -> void:
 	station.open()
 	await process_frame
 	var page = station.skill_page
-	check(station.get_node("%Codex").is_visible_in_tree() and not page.visible and station.material_rows.size() == MAT.ids().size(),"open directly at materials and furnace")
+	check(not station.get_node("%Codex").is_visible_in_tree() and not page.visible and station.material_rows.size() == MAT.ids().size(),"open directly at materials and furnace")
 	station.get_node("%Codex").pressed.emit()
 	check(page.is_visible_in_tree() and page.list.item_count == CATALOG.ids().size(),"gallery contains all skills")
 	for index in page.list.item_count:
@@ -138,7 +138,7 @@ func _exercise_codex() -> void:
 	check(page.title.text == "？？？" and page.costs.text.is_empty() and not page.recipe_button.visible and page.equip_button.disabled,"unknown entry with a granted level hides its recipe")
 	check(page.slots.get_child(0).text.contains("？？？") and not page.reaction_title.text.contains("魂针") and not page.goal_button.visible,"codex slots, preview and recommendations hide the granted skill")
 	page.hint_button.pressed.emit()
-	check("魔法碎片" in page.costs.text and "风晶" in page.costs.text and not "魂针" in page.costs.text,"optional anonymous ingredient hint")
+	check("魔法碎片" in page.costs.text and "赤铜屑" in page.costs.text and not "魂针" in page.costs.text,"optional anonymous ingredient hint")
 	page.filter.select(1)
 	page._filter_changed(0)
 	check(page.list.item_count == 0 and page.current.is_empty(),"filter only exposes discovered records")

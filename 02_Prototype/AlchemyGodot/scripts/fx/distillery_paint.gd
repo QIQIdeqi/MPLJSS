@@ -79,6 +79,7 @@ var age: float
 var phase: float
 var frame: int
 var alpha: float
+var body_scale := 1.0
 var hit: bool
 var slam := false
 var end_time: float
@@ -94,12 +95,17 @@ func begin(info: Dictionary) -> void:
 	radius = float(info.get("radius", 12.0))
 	age = 0.0
 	hit = info.event == "distill_hit"
+	# Range attacks supply world-space extents. Their sprites and clamps
+	# also need the factor, but detached bodies already store settled radii.
+	body_scale = float(state.get("body_scale",1.0)) if not hit or state.get("form","")=="impact" else 1.0
 	slam = hit and number == 40 and state.get("slam", false)
 	if hit:
 		# An impact can outlive an immediately recycled projectile.
 		if state.has("ether_tail") or state.get("thread_snap",false):
 			direction = state.get("dir",Vector2.RIGHT)
 			end_time = float(state.get("ether_tail",.22))
+			if state.get("thread_snap",false):
+				end_time /= maxf(.01,float(state.get("velocity_scale",1.)))
 		elif state.get("stone_crack",false):
 			direction = state.dir
 			end_time = .38
@@ -108,8 +114,8 @@ func begin(info: Dictionary) -> void:
 			end_time = .41
 		else:
 			state = {}
-			end_time = 0.34 if radius >= 30.0 else 0.21
-		if number in [31,32,33,34,35,36,37,38,39,40] and radius >= 30.0:
+			end_time = 0.34 if radius >= 30.0*body_scale else 0.21
+		if number in [31,32,33,34,35,36,37,38,39,40] and radius >= 30.0*body_scale:
 			end_time = 0.40 if slam else (0.23 if number == 40 else 0.35)
 	host.show()
 	host.set_process(true)
@@ -152,8 +158,10 @@ func sample(delta: float) -> void:
 		phase = age / end_time
 		alpha = 1.0
 		frame = mini(floori(phase * FRAMES), FRAMES - 1)
-		var big := radius >= 30.0
-		var size := clampf(radius * 2.22, 82.0, 206.0) if big else clampf(radius * 2.6, 46.0, 70.0)
+		# A small stamp is still a stamp. Keep the authored animation and
+		# move its clamps rather than applying the multiplier to radius again.
+		var big := radius >= 30.0*body_scale
+		var size := clampf(radius * 2.22, 82.0*body_scale, 206.0*body_scale) if big else clampf(radius * 2.6, 46.0*body_scale, 70.0*body_scale)
 		if number==6 and not big:
 			# A spark grazing the wire is distinct from either end exploding.
 			stamp(27,position,24,31,0,1,1.-phase)
@@ -184,16 +192,22 @@ func sample(delta: float) -> void:
 			var broad := number == 32
 			var span := size * (1.35 if broad else 1.0)
 			if phase < 0.18:
-				stamp(30, position, 12, minf(span * 0.50, 76.0), 0, 0.51, 1.0 - phase * 4.0)
+				stamp(30, position, 12, minf(span * 0.50, 76.0*body_scale), 0, 0.51, 1.0 - phase * 4.0)
 			stamp(24, position, size * 0.12, span, 0, 0.65 if broad else 0.76)
 			if number in [32,33]:
 				floor_stamp(26, position, radius * 1.6, 1.0, 0.7, 0.0 if broad else PI * 0.5)
 		else:
 			stamp((8 if big else 4) + family, position, 14.0 if big else 24.0, size)
 	else:
-		age = float(state.get("age", 0.0))
-		frame = floori(float(state.get("elapsed", age)) * FPS) % FRAMES
-		phase = clampf(float(state.get("progress", age / maxf(0.01, float(state.get("duration", 1.0))))), 0.0, 1.0)
+		if state.get("circling",false):
+			# The spell's launch clock is parked while the rune steers it.
+			age += delta
+			frame = floori(age*FPS) % FRAMES
+			phase = float(state.get("orbit_progress",0.0))
+		else:
+			age = float(state.get("age", 0.0))
+			frame = floori(float(state.get("elapsed", age)) * FPS) % FRAMES
+			phase = clampf(float(state.get("progress", age / maxf(0.01, float(state.get("duration", 1.0))))), 0.0, 1.0)
 		position = state.get("pos", position)
 		direction = state.get("dir", Vector2.RIGHT)
 		if direction.is_zero_approx():
@@ -290,7 +304,7 @@ func vial(point: Vector2, lift: float, angle: float, opacity := 1.0) -> void:
 		tint = Color("b9ffca")
 	var x := right * cos(angle) + down * sin(angle)
 	var y := down * cos(angle) - right * sin(angle)
-	quad(0, at(point, lift), x * 32.0, y * 32.0, opacity, 0, tint, glass)
+	quad(0, at(point, lift), x * 32.0 * body_scale, y * 32.0 * body_scale, opacity, 0, tint, glass)
 
 
 func floor_stamp(row: int, point: Vector2, r: float, opacity := 1.0,
@@ -331,17 +345,17 @@ func paint_ray(a: Vector2,b: Vector2,index: int,size: float) -> void:
 	var start := first
 	if not secondary:
 		start = first.lerp(end,minf(.26,21.0/a.distance_to(b)))
-		var diameter := clampf(50.0+size*.86,52.0,92.0)
+		var diameter := clampf(50.0*body_scale+size*.86,52.0*body_scale,92.0*body_scale)
 		if number==44: diameter *= .76
 		quad(2,start,dir*diameter*.46,lateral*diameter,.97,0,Color.WHITE,EMBER)
 		stamp(46 if family==0 else 27,a.lerp(b,first.distance_to(start)/maxf(.01,first.distance_to(end))),24,diameter*.52)
 	var shaft := end-start
-	var breadth := clampf(size*5.6,14,210)
+	var breadth := clampf(size*5.6,14*body_scale,210*body_scale)
 	if number==46: breadth *= .29 if secondary else .54
 	quad(20+family,start+shaft*.5,shaft,lateral*breadth,.85 if number==46 and secondary else .96)
 	quad(6 if family==0 else 7,start+shaft*.072,shaft*.144,lateral*breadth*.51,.98,0,Color.WHITE,EMBER)
 	if not secondary:
-		stamp(46 if family==0 else 27,b,24,38)
+		stamp(46 if family==0 else 27,b,24,38*body_scale)
 
 
 func paint_hotspot(points: Array) -> void:
@@ -354,7 +368,7 @@ func paint_hotspot(points: Array) -> void:
 		var lateral := (down*projected.x - right*projected.y).normalized()
 		quad(20,center+shaft*.5,shaft,lateral*width*(3.2+1.6*flash),smoothstep(0,.48,flash))
 	var fade := 1.0-smoothstep(.89,1.0,phase)
-	var size := (84.0+14.0*flash)*smoothstep(0,.12,age)*fade
+	var size := (84.0+14.0*flash)*smoothstep(0,.12,age)*fade*body_scale
 	# Turn the PixelFX fireball's trail upward and flash its core on release.
 	quad(0,center,down*size,-right*size,fade)
 	quad(46,center,right*size*.58,down*size*.58,flash*.8*fade)
@@ -377,12 +391,12 @@ func _seam(a: Vector2,b: Vector2) -> void:
 		var delta := at(pt,0)-at(prev,0)
 		if delta.length_squared()>.01:
 			var across := Vector3(-delta.z,0,delta.x).normalized()
-			quad(row,at(prev,0)+delta*.5,delta*1.4,across*19.0,flicker,i,tint)
+			quad(row,at(prev,0)+delta*.5,delta*1.4,across*19.0*body_scale,flicker,i,tint)
 			if i%3==1:
 				var end := pt+side*(10.0 if i%2==0 else -10.0)+(b-a).normalized()*7.0
-				strip(row,pt,end,.2,7,.74)
+				strip(row,pt,end,.2,7*body_scale,.74)
 			if i%3==2:
-				quad(46,at(pt,1),right*15,down*15,flicker,i,glow)
+				quad(46,at(pt,1),right*15*body_scale,down*15*body_scale,flicker,i,glow)
 		prev = pt
 
 func compose(form: String, points: Array) -> void:
@@ -412,11 +426,26 @@ func compose(form: String, points: Array) -> void:
 	if number >= 141 and number <= 150 and preload("res://scripts/fx/distillery_guard.gd").compose(self):
 		return
 	if state.get("circling", false):
-		if number==4:
-			stamp(28,position,24.0,77.0,direction.angle() - frame * TAU / FRAMES)
-			return
 		# A rune redirects the skill itself. Never paint its old path as well.
-		projectile(position, 0, form)
+		match number:
+			2:
+				# The active annulus uses 39% of the unscaled spell extent.
+				radius = float(state.extent)*.39
+				projectile(position,0,form)
+			3:
+				var wing := direction.orthogonal()*sin(age*21.0)*23.0*body_scale
+				projectile(position-wing,0,form)
+				projectile(position+wing,1,form)
+			4:
+				var spin := float(state.get("cross_spin",direction.angle()))+age*9.
+				stamp(28,position,24.0,77.0*body_scale,spin,1.0,1.0,-frame)
+			6:
+				stamp(46,position,24,46*body_scale)
+				stamp(27,position,24,22*body_scale)
+			8:
+				preload("res://scripts/fx/distillery_fire_ring.gd")._meteor(self)
+			_:
+				projectile(position, 0, form)
 		return
 	if number<=18 and preload("res://scripts/fx/distillery_fire_ring.gd").compose(self,form):
 		return
@@ -433,12 +462,12 @@ func compose(form: String, points: Array) -> void:
 		if age==0.0: position = state.goal
 		alpha = .93
 		floor_stamp(17,position,radius,.74)
-		stamp(33,position,8.0+(84.0 if age==0.0 else height),49)
+		stamp(33,position,8.0+(84.0 if age==0.0 else height),49*body_scale)
 		return
 	if number==69 and state.get("dim",false):
 		alpha = .91
-		floor_stamp(16+family,position,113.0,.34)
-		floor_stamp(32,position,54.0,.88,.55,direction.angle())
+		floor_stamp(16+family,position,113.0*body_scale,.34)
+		floor_stamp(32,position,54.0*body_scale,.88,.55,direction.angle())
 		return
 	if number == 47:
 		paint_hotspot(points)
@@ -451,7 +480,7 @@ func compose(form: String, points: Array) -> void:
 		return
 	if number == 4 and points.size() == 4:
 		# The four endpoints belong to the same rotating star.
-		stamp(28, position, 24.0, 77.0, position.direction_to(points[0]).angle() - frame * TAU / FRAMES)
+		stamp(28, position, 24.0, 77.0*body_scale, position.direction_to(points[0]).angle() - frame * TAU / FRAMES)
 		return
 	match form:
 		"wall", "line", "ray":
@@ -497,8 +526,9 @@ func _fire_line(a: Vector2, b: Vector2, index: int, size: float) -> void:
 		26: height_base = 50.0
 		27: height_base = 72.0
 		28: height_base = 86.0 if index==0 else 48.0
-		30: height_base = 102.0 if size>55 else 50.0
-	var breadth := maxf(51.0,length/count*2.28)*clampf(size/36.0,.89,1.38)
+		30: height_base = 102.0 if size>55*body_scale else 50.0
+	height_base *= body_scale
+	var breadth := maxf(51.0*body_scale,length/count*2.28)*clampf(size/(36.0*body_scale),.89,1.38)
 	for j in count:
 		var offset := j*5+index*4
 		var k := (j+.5+.15*sin(offset*5.2))/count
@@ -520,7 +550,7 @@ func segment(form: String, a: Vector2, b: Vector2, index: int) -> void:
 	if delta.length_squared() < 0.25:
 		return
 	var angle := delta.angle()
-	var size := clampf(width, 2.0, 88.0)
+	var size := clampf(width, 2.0*body_scale, 88.0*body_scale)
 	if form == "wall":
 		_fire_line(a,b,index,size)
 		return
@@ -536,7 +566,7 @@ func segment(form: String, a: Vector2, b: Vector2, index: int) -> void:
 		var advance := Vector3(delta.y, 0.0, -delta.x).normalized()
 		if advance.dot(Vector3(direction.x, 0.0, direction.y)) < 0.0:
 			advance = -advance
-		var length_px := clampf(size * 4.2, 39.0, 72.0)
+		var length_px := clampf(size * 4.2, 39.0*body_scale, 72.0*body_scale)
 		var center := at((a + b) * 0.5, 6.0) - advance * (length_px * 0.17)
 		quad(32, center, across * 1.30, advance * length_px, 0.95)
 		return
@@ -544,7 +574,7 @@ func segment(form: String, a: Vector2, b: Vector2, index: int) -> void:
 		paint_ray(a,b,index,size)
 		return
 	var z := height + (0.0 if number in [13, 16, 32, 33, 34, 39] else 24.0)
-	var thick := clampf(size * 5.6, 12.0, 215.0)
+	var thick := clampf(size * 5.6, 12.0*body_scale, 215.0*body_scale)
 	strip(20 + family, a, b, z, thick, 0.92)
 
 
@@ -577,14 +607,14 @@ func projectile(p: Vector2, index: int, form: String) -> void:
 	var z := height + 24.0
 	var gain := sqrt(maxf(1.0, float(state.get("power", 1.0))))
 	var size := clampf(radius * 3.0, 32.0, 124.0) * gain
-	if number <= 10: size = 59.0 * gain
+	if number <= 10: size = 59.0 * gain * body_scale
 	var side := -1.0 if direction.x < 0.0 else 1.0
 	if form == "bottle":
 		var arc := 1.0 if number in [15, 16, 18] else (0.88 if number == 19 else 3.0 / 7.0)
 		var lift := lerpf(33.0, 8.0, phase) + height * arc
 		vial(p, lift, side * (0.38 + phase * TAU))
 	elif form == "hammer":
-		var extent := (99.0 if number == 32 else (58.0 if number == 34 else 74.0)) * gain
+		var extent := (99.0 if number == 32 else (58.0 if number == 34 else 74.0)) * gain * body_scale
 		var seals := 2 if number == 34 else 1
 		var held := height >= 65.0
 		var drop := 1.0 - clampf(height / 84.0, 0.0, 1.0)
@@ -604,11 +634,11 @@ func projectile(p: Vector2, index: int, form: String) -> void:
 			stamp(0, p, z, size, PI * 0.5)
 		else:
 			floor_stamp(13, p, maxf(10.0, radius * 0.7), 0.53)
-			stamp(33, p, height + 8.0, 32.0 if number in [53, 54, 60] else 44.0, 0, 2.2 if number == 52 else 1.0, 1.0, index)
+			stamp(33, p, height + 8.0, (32.0 if number in [53, 54, 60] else 44.0)*body_scale, 0, 2.2 if number == 52 else 1.0, 1.0, index)
 	elif number >= 61 and number <= 70:
 		floor_stamp(32, p, maxf(radius, 30.0), 0.94, 1.30, a)
 	elif number == 2:
-		stamp(12 + family, p, z, radius * 2.67)
+		stamp(12 + family, p, z, radius * 2.67 * body_scale)
 	elif number == 3:
 		stamp(0, p, z, size, a, 0.63, 1.0, index * 3)
 	elif number == 5:
@@ -626,6 +656,6 @@ func projectile(p: Vector2, index: int, form: String) -> void:
 		for j in maxi(0,3-int(state.get("phase",0))):
 			stamp(46,p+Vector2.RIGHT*(j-1)*8,45,12.0)
 	elif number in [4, 9]:
-		stamp(28 if number == 4 else 45, p, z, maxf(43.0, size), a)
+		stamp(28 if number == 4 else 45, p, z, size, a)
 	else:
 		stamp(family, p, z, size, a)

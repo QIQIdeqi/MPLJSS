@@ -30,13 +30,27 @@ func _ready() -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 	SKIN.install(shade)
+	var wheel := preload("res://ui/combat/battle_folio.gd").new()
+	shade.add_child(wheel)
+	wheel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	wheel.present(field, "catalyst")
 	var center := CenterContainer.new()
 	shade.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.anchor_left = 0.525
+	center.offset_top = 74
+	center.offset_bottom = -54
+	var scroll := ScrollContainer.new()
+	center.add_child(scroll)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var pane := PanelContainer.new()
-	SKIN.panel(pane, 24)
-	pane.draw.connect(F.draw_frame.bind(pane))
-	center.add_child(pane)
+	scroll.add_child(pane)
+	pane.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+	var layout := func():
+		scroll.custom_minimum_size = Vector2(510,minf(pane.get_combined_minimum_size().y, maxf(256,shade.size.y - 154)))
+	pane.minimum_size_changed.connect(layout)
+	shade.resized.connect(layout)
+	layout.call_deferred()
 	var content := VBoxContainer.new()
 	pane.add_child(content)
 	content.custom_minimum_size.x = minf(480, maxf(230, get_viewport().get_visible_rect().size.x-94))
@@ -50,12 +64,12 @@ func _ready() -> void:
 	if not target.is_empty():
 		var changes := HBoxContainer.new()
 		content.add_child(changes)
-		changes.add_child(SKIN.badge(SKIN.SPELLS.texture(data.source), 48))
+		changes.add_child(SKIN.badge(SKIN.SPELLS.flask(data.source), 68))
 		var change := _line(changes,"第五槽　%s → %s" % [SKILLS.title(data.source),SKILLS.title(target)],19)
 		change.add_theme_color_override("font_color",F.PAPER)
 		change.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		change.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		changes.add_child(SKIN.badge(SKIN.SPELLS.texture(target), 48))
+		changes.add_child(SKIN.badge(SKIN.SPELLS.flask(target), 68))
 		_line(content, SKIN.SPELLS.origin(target)+"\n"+SKILLS.TUNING[target].description)
 		var resonance := _line(content, comparison(data.before,data.after))
 		resonance.add_theme_color_override("font_color", F.HONEY)
@@ -81,7 +95,7 @@ func _ready() -> void:
 	confirm.pressed.connect(_use)
 	var keep := Button.new()
 	bar.add_child(keep)
-	keep.text = "保留 [Esc]"
+	keep.text = "保留"
 	keep.pressed.connect(dismiss)
 	bar.add_child(discard)
 	discard.text = "弃瓶"
@@ -118,8 +132,54 @@ func _discard() -> void:
 		dismiss()
 		return
 	asking_discard = true
-	discard.text = "确认弃瓶"
-	message.text = "弃瓶后本瓶消失。"
+	confirm.disabled = true
+	for button: Button in discard.get_parent().get_children():
+		button.focus_mode = Control.FOCUS_NONE
+	var cover := ColorRect.new()
+	cover.name = "DiscardConfirm"
+	cover.color = Color("#09070dc9")
+	cover.material = F.IMPRINT
+	add_child(cover)
+	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cover.draw.connect(func():
+		F.keys(cover, ["Enter|确定", "Esc|保留"]))
+	var center := CenterContainer.new()
+	cover.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var dialog := PanelContainer.new()
+	dialog.custom_minimum_size.x = 478
+	var border := F.plate(F.INK, F.LINE, 30)
+	border.content_margin_top = 24
+	border.content_margin_bottom = 26
+	dialog.add_theme_stylebox_override("panel", border)
+	center.add_child(dialog)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 20)
+	dialog.add_child(content)
+	var title := _line(content, "丢弃催化液？", 24)
+	title.add_theme_font_override("font", F.display_font())
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.draw.connect(func():
+		var p := title.size * 0.5
+		for side in [-1, 1]:
+			F.rule(title, p + Vector2(98 * side, 0), p + Vector2(152 * side, 0)))
+	var note := _line(content, "这瓶催化液将从本局移除，无法找回。")
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 16)
+	content.add_child(actions)
+	var keep := Button.new()
+	var remove := Button.new()
+	keep.text = "保留"
+	remove.text = "确认弃瓶"
+	for button in [keep, remove]:
+		actions.add_child(button)
+		F.action(button, button == remove)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 42
+	keep.pressed.connect(dismiss)
+	remove.pressed.connect(_discard)
+	keep.grab_focus()
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):

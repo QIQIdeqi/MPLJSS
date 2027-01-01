@@ -4,6 +4,7 @@ const DRAFT_INPUT := preload("res://tests/support/rune_draft_fixture.gd")
 
 const PROFILE := preload("res://scripts/run/profile_store.gd")
 const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
+const TALENTS := preload("res://scripts/talents/talent_service.gd")
 const VILLAGE := "res://scenes/levels/village_greyford.tscn"
 const SPARE := "sk_firewall"
 const BUILD := ["sk_fireball", "sk_soul_needle", "sk_ground_spike", "sk_mist_flask", "sk_blast_flask"]
@@ -352,7 +353,11 @@ func _check_wilds(town, path: String, retained: Dictionary) -> void:
 	var previous = current_scene
 	previous.save.set_value("village", "coins", 100)
 	var stars = previous.talent_service
-	check(stars.purchase_route("c2", stars.cheapest_route("c2")) == stars.STATUS_PURCHASED, "点亮起手试配")
+	var purchase: StringName = stars.purchase_route("c2", stars.cheapest_route("c2"))
+	if TALENTS.ENABLED:
+		check(purchase == stars.STATUS_PURCHASED, "点亮起手试配")
+	else:
+		check(purchase == stars.STATUS_INVALID and stars.gold() == 100, "天赋暂停时起手试配不可购买且不扣金币")
 	previous.on_entry_confirmed(&"greyford_01", [])
 	var final_field = current_scene
 	if final_field == previous or not final_field.combat:
@@ -360,7 +365,7 @@ func _check_wilds(town, path: String, retained: Dictionary) -> void:
 		return
 	check(final_field.quality_battle.active == [SPARE] and final_field.profile_store.quality_skill_stock().is_empty(), "新局只启用新编成")
 	final_field.set_physics_process(false)
-	_check_early_choice(final_field, SPARE, false)
+	_check_opening_rewards(final_field, SPARE, false)
 	final_field.hp = 1.0
 	final_field.hurt_cooldown = 0
 	final_field.hurt(10000)
@@ -383,7 +388,7 @@ func _check_wilds(town, path: String, retained: Dictionary) -> void:
 	empty.advance_combat_skills(0.016)
 	check(not empty.basic_projectiles.is_empty(), "空编成仍可正常发射独立魔法弹")
 	check(empty.quality_battle.runes.hosts == ["magic_bolt"] and empty.quality_battle.runes.slots.magic_bolt.size() == 10, "空编成只有魔法弹，默认开放十孔")
-	_check_early_choice(empty, "magic_bolt", true)
+	_check_opening_rewards(empty, "magic_bolt", true)
 
 func _escape() -> void:
 	var event := InputEventKey.new()
@@ -393,6 +398,43 @@ func _escape() -> void:
 	root.push_input(event, true)
 	event.pressed = false
 	root.push_input(event, true)
+
+func _check_opening_rewards(field, host: String, quick_level: bool) -> void:
+	if TALENTS.ENABLED:
+		_check_early_choice(field, host, quick_level)
+		return
+	var runes = field.quality_battle.runes
+	var panel = field.quality_rune_panel
+	field._physics_process(0.016)
+	check(field.level == 1 and not paused and not runes.has_talent("c2") and not runes.has_pending(),
+		"天赋暂停时一级不预发二级奖励")
+	check(field.open_rune_editor(host) and paused and panel.mode == "build" and panel.preferred == host,
+		"一级打开宿主只进入改配")
+	panel._process(1.3)
+	_escape()
+	panel._process(1.3)
+	check(not paused and not panel.visible and not field.level_two_rune_preclaimed(), "退出改配恢复战斗且未预领")
+
+	var quick = field.quick_alchemy
+	field.run_manager.collect_material("fire_powder", 2)
+	quick.draft = {"grade":3, "reward":"level" if quick_level else "rune",
+		"label":"等级 +1 · 符文选择 +1" if quick_level else "符文选择 +1", "cost":{"fire_powder":2}, "misses":0}
+	check(quick.settle(), "天赋暂停时快速炼金仍可结算")
+	if not quick_level:
+		field._physics_process(field.LEVEL_ALCHEMY_AUTO_DELAY)
+		check(field.level == 1 and runes.pending_count() == 1 and runes.reward_level(runes.queue[0].id) == 0,
+			"快速炼金只产生独立奖励")
+		_claim_queue(field, 1)
+		check(not runes.has_pending() and not field.level_two_rune_preclaimed(), "独立奖励不占用二级奖励")
+		field.xp = field.xp_needed()
+		field._physics_process(0.016)
+	check(field.level == 2 and "符文选择 +1" in field.level_feedback.caption_lines(), "实际升至二级时提示新增一份符文选择")
+	check(runes.pending_count() == 1 and runes.reward_level(runes.queue[0].id) == 2, "二级只发放一次对应等级的奖励")
+	field._physics_process(field.LEVEL_ALCHEMY_AUTO_DELAY)
+	var offers: Array = runes.current_offers()
+	check(paused and panel.visible and panel.mode == "reward" and offers.size() == 3 and offers.all(func(r): return runes.supports(host,r)),
+		"单技能或空编升至二级时自动打开三张适配唯一宿主的候选")
+	_claim_queue(field, 1)
 
 func _check_early_choice(field, host: String, take_now: bool) -> void:
 	var runes = field.quality_battle.runes

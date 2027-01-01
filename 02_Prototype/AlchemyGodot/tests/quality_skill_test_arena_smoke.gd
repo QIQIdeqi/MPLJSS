@@ -47,7 +47,7 @@ func _run() -> void:
 	var menu_types := []
 	for i in console.rune_menu.item_count:
 		menu_types.append(console.rune_menu.get_item_metadata(i))
-	check("pierce" not in menu_types and "follow" not in menu_types and "gild" in menu_types,"ten-slot list filters duplicates and incompatible runes")
+	check("pierce" not in menu_types and "follow" not in menu_types and "enlarge" in menu_types and "shrink" in menu_types,"ten-slot list filters duplicates and incompatible runes")
 	console._select(console.rune_menu,"quick")
 	console._bind()
 	console._select(console.picks[0],"sk_soul_needle")
@@ -157,7 +157,7 @@ func _run() -> void:
 	var full := []
 	for id in picked:
 		for index in 3:
-			full.append({"host":id, "rune":["split","quick","film"][index], "level":1, "slot":index})
+			full.append({"host":id, "rune":["split","quick","stride"][index], "level":1, "slot":index})
 	check(stage.configure_quality_test(picked,full) and stage.quality_battle.runes.instances.size()==15,
 		"each of five skills has its own three slots")
 	full.append({"host":"sk_soul_needle","rune":"pierce","level":1,"slot":3})

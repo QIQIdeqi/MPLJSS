@@ -38,12 +38,13 @@ func _button(id: String, caption: String, selected: bool) -> Button:
 	b.size_flags_horizontal = SIZE_EXPAND_FILL
 	b.custom_minimum_size = Vector2(132,40)
 	b.add_theme_font_size_override("font_size",18)
-	b.add_theme_font_override("font",F.display_font())
-	b.add_theme_stylebox_override("normal",F.plate(Color("#142c2ef0"),Color("#cba169")))
-	b.add_theme_stylebox_override("hover",F.plate(Color("#265252"),F.HONEY))
-	b.add_theme_stylebox_override("disabled",F.plate(Color("#613823f5"),F.GOLD))
+	var underline := F.box(Color("#1f1822ce"), F.HONEY, 0, 0)
+	underline.border_width_bottom = 2
+	b.add_theme_stylebox_override("normal", F.box(Color("#16121abe"), Color.TRANSPARENT, 0, 0))
+	b.add_theme_stylebox_override("hover", F.box(Color("#46382bea"), Color.TRANSPARENT, 0, 0))
+	b.add_theme_stylebox_override("disabled", underline)
 	b.add_theme_color_override("font_disabled_color",F.HONEY)
-	b.add_theme_color_override("font_color",Color("#b9eee5"))
+	b.add_theme_color_override("font_color",F.PAPER)
 	add_child(b)
 	return b
 

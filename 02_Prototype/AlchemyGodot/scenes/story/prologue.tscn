@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://cd48k0d0thf4f" path="res://scripts/story/prologue.gd" id="1"]
 [ext_resource type="Script" uid="uid://xdmdkmhqtguf" path="res://scripts/picture_book/player.gd" id="2"]
-[ext_resource type="Script" path="res://scripts/ui/skip_button.gd" id="3_skip"]
+[ext_resource type="Script" uid="uid://d3756f1yr4pkw" path="res://scripts/ui/skip_button.gd" id="3_skip"]
 
 [node name="Prologue" type="Control" unique_id=961813417]
 layout_mode = 3
@@ -38,7 +38,7 @@ autowrap_mode = 2
 
 [node name="Controls" type="Control" parent="." unique_id=398186418]
 visible = false
-layout_mode = 0
+anchors_preset = 0
 mouse_filter = 2
 
 [node name="Skip" type="Button" parent="Controls" unique_id=1629394038]
@@ -56,6 +56,7 @@ offset_left = -128.0
 offset_top = 49.0
 offset_right = -8.0
 offset_bottom = 97.0
+grow_horizontal = 0
 tooltip_text = "跳过剧情"
 script = ExtResource("3_skip")
 
@@ -86,37 +87,28 @@ grow_vertical = 2
 [node name="Symbol" type="Label" parent="Modal/Pause" unique_id=705161831]
 layout_mode = 0
 offset_right = 560.0
-offset_bottom = 100.0
-theme_override_font_sizes/font_size = 64
-text = "Ⅱ"
+offset_bottom = 54.0
+theme_override_font_sizes/font_size = 29
+text = "阅读暂停"
 horizontal_alignment = 1
 
 [node name="Resume" type="Button" parent="Modal/Pause" unique_id=2038779509]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 0
-offset_top = 120.0
-offset_right = 170.0
-offset_bottom = 168.0
-text = "恢复播放"
-
-[node name="Replay" type="Button" parent="Modal/Pause" unique_id=1138225882]
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 0
-offset_left = 195.0
-offset_top = 120.0
-offset_right = 365.0
-offset_bottom = 168.0
-text = "重新播放"
+offset_left = 174.0
+offset_top = 78.0
+offset_right = 386.0
+offset_bottom = 128.0
+text = "继续阅读"
 
 [node name="Skip" type="Button" parent="Modal/Pause" unique_id=410168903]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 0
-offset_left = 390.0
-offset_top = 120.0
-offset_right = 560.0
-offset_bottom = 168.0
-tooltip_text = "跳过剧情"
-script = ExtResource("3_skip")
+offset_left = 174.0
+offset_top = 156.0
+offset_right = 386.0
+offset_bottom = 206.0
+text = "跳过剧情"
 
 [node name="Confirm" type="VBoxContainer" parent="Modal" unique_id=1361549412]
 visible = false
@@ -140,6 +132,12 @@ theme_override_font_sizes/font_size = 24
 text = "跳过这段剧情？"
 horizontal_alignment = 1
 
+[node name="Details" type="Label" parent="Modal/Confirm"]
+visible = false
+layout_mode = 2
+text = "跳过后将直接进入格雷弗德村。"
+horizontal_alignment = 1
+
 [node name="Cancel" type="Button" parent="Modal/Confirm" unique_id=759933067]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
@@ -148,5 +146,4 @@ text = "继续观看"
 [node name="Accept" type="Button" parent="Modal/Confirm" unique_id=387340286]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-tooltip_text = "确认跳过"
-script = ExtResource("3_skip")
+text = "确认跳过"

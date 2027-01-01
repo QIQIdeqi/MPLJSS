@@ -35,7 +35,7 @@ func _run() -> void:
 
 func _monochrome_icons() -> void:
 	var ids: Array = KIT.GENERAL+KIT.SPECIAL
-	check(ids.size()==41 and ICONS.CUTS.size()==41 and ICONS.ORDER.size()==41,"41 rune glyphs")
+	check(ids.size()==36 and ICONS.CUTS.size()==36 and ICONS.ORDER.size()==36,"36 rune glyphs")
 	check(ids==ICONS.ORDER,"catalog and socket order")
 	check(ICONS.texture("trail")==null and "trail" not in ids,"retired mark removed")
 	var silhouettes := {}
@@ -61,7 +61,7 @@ func _monochrome_icons() -> void:
 		var signature := shape.hex_encode()
 		check(shape.count(1)>=24 and shape.count(1)<220 and not silhouettes.has(signature),"legible unique socket "+rune)
 		silhouettes[signature] = rune
-	check(silhouettes.size()==41,"all 41 silhouettes differ at 18px")
+	check(silhouettes.size()==36,"all 36 silhouettes differ at 18px")
 
 func _capture_cards(folder: String) -> void:
 	if DisplayServer.get_name()=="headless" or DirAccess.make_dir_recursive_absolute(folder)!=OK:
@@ -88,7 +88,7 @@ func _capture_cards(folder: String) -> void:
 		if i==4:
 			_equip(kit,HOST,"bounce")
 		_equip(kit,MIST,"shatter" if i==0 else "spread")
-		_equip(kit,armor,"film")
+		_equip(kit,armor,"stride")
 		_equip(kit,salt,"damage_up" if i==1 else "burst")
 		kit.enqueue("review:level:4")
 		kit.queue[0].offers = groups[i].duplicate()
@@ -116,7 +116,7 @@ func _capture_sheet(folder: String) -> void:
 	board.draw.connect(func():
 		var font := board.get_theme_default_font()
 		board.draw_rect(Rect2(0,0,1280,720),Color("#241810"))
-		board.draw_string(font,Vector2(45,52),"符文刻印  ·  41 枚",HORIZONTAL_ALIGNMENT_LEFT,720,26,ICONS.INK)
+		board.draw_string(font,Vector2(45,52),"符文刻印  ·  36 枚",HORIZONTAL_ALIGNMENT_LEFT,720,26,ICONS.INK)
 		board.draw_string(font,Vector2(810,50),"原图 48 px    /    槽位 18 px",HORIZONTAL_ALIGNMENT_RIGHT,418,17,Color("#d7af79"))
 		for index in ICONS.ORDER.size():
 			var rune: String = ICONS.ORDER[index]
@@ -129,7 +129,7 @@ func _capture_sheet(folder: String) -> void:
 	)
 	await process_frame
 	await RenderingServer.frame_post_draw
-	check(root.get_texture().get_image().save_png(folder.path_join("rune-icons-41.png"))==OK,"capture 41 glyphs")
+	check(root.get_texture().get_image().save_png(folder.path_join("rune-icons-36.png"))==OK,"capture 36 glyphs")
 	layer.free()
 
 func check(ok: bool, title: String) -> void:
@@ -187,13 +187,13 @@ func _legal_pairs() -> void:
 	check(fire.partner_for("collision","sk_fireball_v1").mate=="施放距离","sun wheel collision partner")
 	var other = _new_kit([MIST,HOST])
 	check(other.partner_for("shatter",MIST).mate=="魂针","active attack pairs with shatter")
-	_equip(other,MIST,"gather")
-	check(other.partner_for("extract",HOST).mate=="摄取","cross-host collection works")
+	_equip(other,MIST,"stride")
+	check(other.partner_for("extract",HOST).is_empty() and other.partner_for("extract",MIST).mate=="步炼","move and collect shorten the same cooldown")
 	var weights := {}
 	var critical := _equip(other,HOST,"crit_chance")
-	_equip(other,MIST,"link")
+	_equip(other,MIST,"follow")
 	other._deal([],"",false,weights)
-	check(weights.get("overflow")==2 and weights.get("crit_damage")==1 and not weights.has("extract"),"latest host bonus only applies to ordinary partners")
+	check(weights.get("zone_time")==2 and weights.get("crit_damage")==1 and not weights.has("extract"),"latest host bonus only applies to ordinary partners")
 	other.relocate(critical,HOST,1)
 	check(other.latest_host==MIST,"same-host move does not change priority")
 
@@ -308,12 +308,12 @@ func _priority_edges() -> void:
 	var forge = _new_kit([HOST])
 	forge.configure_talents({"c10":1},false,"",false)
 	forge.priority_misses = 2
-	var one: String = forge._create_item("film",1)
+	var one: String = forge._create_item("concentrate",1)
 	var two: String = forge._create_item("link",1)
-	forge.reforge_cache[one+"/"+two] = ["pierce","bounce","gather"]
+	forge.reforge_cache[one+"/"+two] = ["pierce","bounce","extract"]
 	forge.set_hosts([heal])
 	var preview: Array = forge.preview_reforge(one,two)
-	check(preview.size()==3 and preview.all(func(r): return KIT.supports(heal,r) and r not in ["film","link"]),"reforge filters a cached incompatible draw")
+	check(preview.size()==3 and preview.all(func(r): return KIT.supports(heal,r) and r not in ["concentrate","link"]),"reforge filters a cached incompatible draw")
 	check(forge.priority_misses==2 and preview==forge.preview_reforge(two,one),"reforge preserves the next level guarantee and does not reroll")
 
 func _maxed_draws() -> void:
@@ -323,7 +323,7 @@ func _maxed_draws() -> void:
 	var uid := kit._create_item("pierce",3)
 	check(kit.relocate(uid, HOST, 0), "Maxed priority rune equipped")
 	kit._create_item("area_up",3)
-	kit._create_item("film",3)
+	kit._create_item("concentrate",3)
 	kit.priority_misses = 2
 	var key := "max:level:2"
 	kit.enqueue(key)
@@ -363,7 +363,7 @@ func _priority_distribution(samples: int) -> void:
 	var heal := "sk_renewal_flask"
 	var kit = _new_kit([HOST,heal,"sk_soul_orb"])
 	_equip(kit,HOST,"pierce")
-	_equip(kit,heal,"gather")
+	_equip(kit,heal,"extract")
 	var hits := [0,0,0]
 	var totals := [0,0,0]
 	var histogram := {}

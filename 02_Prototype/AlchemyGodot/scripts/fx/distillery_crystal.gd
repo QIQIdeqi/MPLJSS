@@ -30,18 +30,19 @@ static func _ring(p, center: Vector2, radius: float, t: float, fade: float, halo
 	var size := radius*2.43
 	_draw(p,Surface.HALO if halo else Surface.WAVE,p.at(center,0),Vector3.RIGHT*size,Vector3.BACK*size,t,fade)
 
-static func _seam(p, a: Vector2, b: Vector2, t: float, opacity: float, width := 36.0) -> void:
+static func _seam(p, a: Vector2, b: Vector2, t: float, opacity: float, echo_width := 0.0) -> void:
 	var x: Vector3 = p.at(b,0)-p.at(a,0)
 	if x.length_squared()<1.0: return
+	var width: float = echo_width if echo_width>0. else 36.*p.body_scale
 	var y := Vector3(-x.z,0,x.x).normalized()*width
-	var span := x if width==36.0 else x+x.normalized()*width
-	_draw(p,Surface.SEAM if width==36.0 else Surface.ECHO,p.at(a,0)+x*.5,span,y,t,opacity)
+	var span := x+x.normalized()*width if echo_width>0. else x
+	_draw(p,Surface.ECHO if echo_width>0. else Surface.SEAM,p.at(a,0)+x*.5,span,y,t,opacity)
 
 static func _spire(p, point: Vector2, time: float, span: float, lift: float, tilt: float) -> void:
 	if time<0.0 or time>.33: return
 	var a := (1.0-smoothstep(.155,.33,time))
 	var rise := (.08+smoothstep(0,.067,time)*1.11-.19*smoothstep(.067,.135,time))*a
-	var broad: bool = p.number==103 and span>40
+	var broad: bool = p.number==103 and span>40*p.body_scale
 	var up: Vector3 = (p.right*tilt-p.down)*rise*lift*(1.0 if broad else 1.14)
 	var foot: Vector3 = p.at(point,-.9)
 	var width := span*(1.0 if broad else .55)*(.71+.29*rise)
@@ -53,7 +54,10 @@ static func _spikes(p) -> void:
 	var r: float = s.extent
 	var n: int = p.number
 	var v: Array = s.points
-	var k := clampf(sqrt(float(s.power))*sqrt(r/51.2),.8,1.65)
+	# Radius already includes the size rune. Remove it before the native
+	# power curve so the facets and their contact seam scale identically.
+	var scale: float = p.body_scale
+	var k := clampf(sqrt(float(s.power))*sqrt(r/(51.2*scale)),.8,1.65)*scale
 	var tilt := clampf(float(p.direction.x)*.32,-.32,.32)
 	if n==103:
 		if t<.09:
@@ -68,7 +72,7 @@ static func _spikes(p) -> void:
 		if s.dim:
 			p.alpha = .94
 			_ring(p,p.position,r*.42,t,.8)
-			p.stamp(46,p.position,9,31,0.0,1.0,.8)
+			p.stamp(46,p.position,9,31*scale,0.0,1.0,.8)
 			return
 		var pulse := t-float(s.wake)
 		var front := smoothstep(0,.14,pulse)
@@ -141,7 +145,8 @@ static func _mirror(p) -> void:
 	var n: int = p.number
 	var t: float = p.age
 	var v: Array = s.points
-	var k := sqrt(float(s.power))
+	var scale: float = p.body_scale
+	var k := sqrt(float(s.power))*scale
 	if n==133:
 		if t<=0: return
 		_ring(p,s.goal,p.radius*.87,t/.32,1.0-smoothstep(.18,.32,t),true)
@@ -152,14 +157,14 @@ static func _mirror(p) -> void:
 		p.alpha = 1.0
 		var charge: float = s.charge
 		var release := 0.0 if s.dim else smoothstep(0,.16,t-float(s.wake))
-		var extent := (24.0+59.0*charge)*(1.0-.78*release)
+		var extent := (24.0+59.0*charge)*(1.0-.78*release)*scale
 		var light := (.56+.44*charge)*(1.0-release)
 		if light>.01:
 			p.floor_stamp(14,s.origin,extent*.84,light,1,0,Color("9eeeff"))
 			_ring(p,s.origin,extent,charge*2.2,light,true)
 			for i in 3:
 				var glint: Vector2 = s.origin+Vector2.from_angle(i*TAU/3+charge*2.65)*extent
-				p.stamp(46,glint,3,15+19*charge,0,1,light)
+				p.stamp(46,glint,3,(15+19*charge)*scale,0,1,light)
 		if s.dim: return
 	if v.size()<2: return
 	if n==138 and t>=.51: t -= .51
@@ -169,10 +174,10 @@ static func _mirror(p) -> void:
 	var progress := clampf(t/.29,0,1)
 	var fade := .82 if s.dim else 1.0-smoothstep(.12,.29,t)
 	if fade<.01: return
-	var thick := clampf(float(s.width)*1.46,24.0,49.0)
+	var thick := clampf(float(s.width)*1.46,24.0*scale,49.0*scale)
 	if n==132: thick = 25*k
 	if n==140: thick *= 1.28
-	var height := 5.0 if s.dim else thick*(1.04-.55*progress)
+	var height := 5.0*scale if s.dim else thick*(1.04-.55*progress)
 	for i in range(0,v.size()-1,2):
 		var a: Vector2 = v[i]
 		var b: Vector2 = v[i+1]
@@ -219,7 +224,7 @@ static func impact(p, size: float) -> void:
 	if u<.5:
 		p.stamp(27,pos,lift,span*1.42,tilt,.29,1.0-u*2.0,-p.frame,Color("fff6bd"))
 		p.stamp(46,pos,lift,span*.88,tilt,1.0,1.0-u*2.0,1-p.frame)
-	if p.number<121 and p.radius>=30:
+	if p.number<121 and p.radius>=30*p.body_scale:
 		_ring(p,pos,p.radius*(.26+smoothstep(0,.59,u)),u,fade)
 	if u>.12:
 		var flight := 1.0-(1.0-u)*(1.0-u)

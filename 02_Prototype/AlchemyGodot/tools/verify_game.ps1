@@ -44,7 +44,7 @@ $cases = [ordered]@{
     'fire_routes' = 'FIRE_ROUTES checks=\d+ failures=0 engine_errors=0'
     'drill_followup' = 'DRILL_FOLLOWUP checks=\d+ failures=0 engine_errors=0'
     'rune_affix_table_smoke' = 'rune_affix_table_smoke (\d+)/\1\b'
-    'distillery_runes' = 'distillery_runes: hosts=200 icons=200 pairs=8200 .*errors=0'
+    'distillery_runes' = 'distillery_runes: hosts=200 icons=200 pairs=7200 .*errors=0'
     'quality_skills_level_one' = 'QUALITY_SKILLS_LEVEL_ONE .*failures=0'
     'quality_skill_range_preview' = 'QUALITY_PREVIEW skills=200 trials=600 .*failures=0'
     'resonance_pattern_checks' = 'RESONANCE_PATTERNS .*failures=0'

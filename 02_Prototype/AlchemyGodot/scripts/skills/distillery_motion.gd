@@ -29,9 +29,16 @@ var moving: bool
 var turned: bool
 var reach: float
 var r: float
+var body_scale: float = 1.0
+var area_scale: float = 1.0
 var speed: float
 var target: Dictionary
 var serial: int
+
+# Flying bodies are scaled at contact. Fields, beams and ground patterns
+# instead share a scaled extent with their renderer and placement code.
+static func scales_extent(number: int, group: int) -> bool:
+	return group in [1,2,3,4,5,6,8,10,13,17] or number in [8,74,80,168]
 
 func advance(manager, state: Dictionary, delta: float, hit: Callable) -> void:
 	m = manager
@@ -43,6 +50,10 @@ func advance(manager, state: Dictionary, delta: float, hit: Callable) -> void:
 	enemies = manager.quality_enemies
 	n = s.number
 	dt = delta
+	var size: float = state.get("body_scale",1.0)
+	var area := scales_extent(n,s.group)
+	body_scale = 1.0 if area else size
+	area_scale = size if area else 1.0
 	h = manager.quality_origin
 	target = state.target
 	_tick()
@@ -66,16 +77,6 @@ func _tick() -> void:
 		if q.paths.waiting(q,s):
 			s.dir = s.direction
 			return
-		if s.has("orbit_contact"):
-			if m._living(s.orbit_contact):
-				if n == 120:
-					_stone_crack(s.orbit_contact, true)
-					return
-				var point: Vector2 = s.orbit_contact.body.position
-				if _strike(s.orbit_contact) and s.group == 7:
-					_pop_bubble(s.pos,point,s.extent*.57)
-			s.finished = true
-			return
 		if s.has("orbit_from") and not s.has("exited"):
 			s.exited = true
 			s.origin = s.orbit_from
@@ -91,6 +92,9 @@ func _tick() -> void:
 	speed = s.speed
 	r = s.extent
 	reach = s.reach
+	if s.has("orbit_contact"):
+		_orbit_contact()
+		return
 	face = m.quality_context.get("facing",d)
 	if face.is_zero_approx(): face = d
 	moving = m.quality_context.get("moving",false)
@@ -123,15 +127,19 @@ func _tick() -> void:
 		if s.has("area_preview"): s.area_preview.call(s)
 		if s.group in [8,9]: s.form = "field"
 		if s.group in [1,5,6,8,9,10,13] and n not in SETUPS and n not in [55,69,109,139]:
-			m.try_pull(rt,s.family_cast,h if n==96 and not s.family_cast.get("trap",false) else g)
+			m.try_pull(rt,s.family_cast,h if n==96 else g)
 	if s.area and s.age>=s.native_life and not s.has("extra_time"):
 		s.extra_time = true
 		m.stat_trigger(rt,"zone_time",s.family_cast)
 	if s.has("follow_offset") and q != null:
-		var held := s.has("trap_hold")
 		q.support.move_area(q,s,h + s.follow_offset)
-		if n==26 and held and not s.has("trap_hold"): s.erase("trail")
 		g = s.pos
+	# Timed attacks advance on a local clock. Flight, recast cooldowns
+	# and persistent terrain keep their own clocks.
+	if s.group in [3,4,5,10,13,17] or n==168:
+		var rate: float = s.get("velocity_scale",1.0)
+		dt *= rate
+		speed /= rate
 	s.age += dt
 	s.left -= dt
 	t = s.age
@@ -164,6 +172,129 @@ func _tick() -> void:
 	if s.finished:
 		for trace in s.get("traces",[]): trace.fx.finished = true
 
+# Orbit owns the flight. After it stops only the local contact effect may run,
+# never the native launch, target acquisition or automatic return. All local
+# splashes share the initial victim's receipt (step zero).
+func _orbit_contact() -> void:
+	var first := not s.has("orbit_landing")
+	if first:
+		target = s.orbit_contact
+		if not _valid(target):
+			s.finished = true
+			return
+		s.orbit_landing = target.body.position
+		s.target = target
+		s.axis = s.dir
+		s.origin = s.pos
+		s.goal = s.orbit_landing
+	else:
+		s.age += dt
+		s.elapsed += dt
+		s.left -= dt
+	s.points.clear()
+	o = s.origin
+	g = s.goal
+	d = s.axis
+	side = d.orthogonal()
+	t = s.age
+	s.progress = s.orbit_progress
+	if n in [9,129]:
+		_orbit_mark(first)
+		return
+	match s.group:
+		15:
+			preload("res://scripts/skills/ether_needle.gd").orbit_contact(self, first)
+		16:
+			preload("res://scripts/skills/ether_orb.gd").orbit_contact(self, first)
+		7:
+			_orbit_bubble(first)
+		11:
+			_orbit_stone(first)
+		12:
+			if n in [124,127]:
+				s.pos = g
+				if first: _strike(target)
+				_quartz_cut(0.0)
+			else:
+				var share := 1.32 if n == 123 else (1.25 if n == 130 else 1.0)
+				_strike(target, share)
+				if n in [122,130]: _disk(g, r * (.96 if n == 122 else .66) * 1.36, share)
+				s.finished = true
+		_:
+			_strike(target)
+			s.finished = true
+
+func _orbit_mark(first: bool) -> void:
+	if first:
+		s.form = "mark"
+		s.pos = g
+		s.marked_at = t
+		s.left = .45
+		_strike(target)
+		_attack_changed(target)
+		return
+	if s.has("cut_at"):
+		s.finished = s.left <= 0.0
+		return
+	var triggered := _attack_changed(target)
+	if not triggered and s.left > 0.0: return
+	if n == 9:
+		_burst(g, r * .6)
+		_disk(g, r * .6, 1.05 if triggered else .35)
+		s.finished = true
+	else:
+		s.cut_at = t
+		s.left = .18
+
+func _orbit_bubble(first: bool) -> void:
+	if first:
+		s.radius = r * .57
+		match n:
+			72: _bar(s.pos, side, r * 1.2)
+			73: s.radius = r * .44
+			75: s.radius = r * lerpf(.34, 1.15, s.orbit_progress)
+			77: s.radius = r * .93
+			78,79: s.pos = g
+		_strike(target, .64 if n == 79 else 1.0)
+	if n == 78:
+		s.wake = .28
+		if t < s.wake: return
+		_disk(g, r * 1.25)
+	elif n == 79:
+		if first:
+			_pop_bubble(g, g, s.radius)
+			s.phase = 1
+			s.radius *= .76
+		s.reform_elapsed = t
+		s.reform = smoothstep(.12, .52, t)
+		if t < .62: return
+		_disk(g, s.radius, .64)
+	_pop_bubble(s.pos, g, s.radius, s.phase)
+	s.finished = true
+
+func _orbit_stone(first: bool) -> void:
+	match n:
+		120: _stone_crack(target, true)
+		119:
+			if first:
+				s.radius = r * .8
+				s.launch = s.pos
+				s.distance = reach # No horizontal travel left after contact.
+				s.rise = minf(565.0, speed)
+				s.carry = 0.0
+				s.contact_roll = TAU * s.orbit_progress
+				s.wake = t
+				_strike(target, .67)
+			_stone_rebound()
+		113:
+			_strike(target, 1.24)
+			_disk(g, r * .88, 1.24)
+			m._emit_fx(rt, "distill_hit", g, g, {"number":n, "pos":g, "radius":r * .88})
+			s.finished = true
+		_:
+			_strike(target, .91 if n == 112 else (.9 if n == 114 else 1.0))
+			s.finished = true
+
 func _valid(e: Dictionary) -> bool:
 	return s.generation == m._battle_generation and m._living(e)
 
@@ -171,12 +302,15 @@ func _strike(e: Dictionary, share := 1.0, step := 0) -> bool:
 	if not _valid(e): return false
 	var uid: int = e.body.get_instance_id()
 	if s.touched.get(uid,-1) == step: return false
+	# A piercing arc can reach bystanders while the initial splash is still winding up.
+	if s.has("orbit_seen") and s.orbit_seen.has(uid): return false
 	s.touched[uid] = step
 	s.count += 1
-	if s.extent > rt.radius_px()+.1:
-		if m.rune_rank(rt.skill_id,"area_up",serial)>0 or Vector2(s.pos).distance_to(e.body.position)>rt.radius_px():
+	var base_radius: float = rt.radius_px()*area_scale
+	if s.extent > base_radius+.1:
+		if m.rune_rank(rt.skill_id,"area_up",serial)>0 or Vector2(s.pos).distance_to(e.body.position)>base_radius:
 			m.stat_trigger(rt,"area_up",s.family_cast)
-	if s.speed > float(rt.value("speed"))+.1: m.stat_trigger(rt,"shot_speed",s.family_cast)
+	if s.speed > float(rt.value("speed"))*float(s.get("velocity_scale",1.0))+.1: m.stat_trigger(rt,"shot_speed",s.family_cast)
 	m._family_cast = s.family_cast
 	m._hit(rt,e,apply,share*s.power,0.0,0.0,true,-1.0,step)
 	return true
@@ -194,7 +328,7 @@ func _first(a: Vector2,b: Vector2,w: float) -> Dictionary:
 		if not _valid(e): continue
 		var p: Vector2 = e.body.position
 		var dist := a.distance_squared_to(p)
-		if dist < best and Geometry2D.get_closest_point_to_segment(p,a,b).distance_squared_to(p) <= (w+9.0)**2:
+		if dist < best and Geometry2D.get_closest_point_to_segment(p,a,b).distance_squared_to(p) <= (w*body_scale+9.0)**2:
 			best = dist
 			result = e
 	return result
@@ -240,7 +374,7 @@ func _burst(at: Vector2,radius: float,slam := false) -> void:
 		s.form = "impact"
 		s.radius = radius
 	if s.generation == m._battle_generation:
-		m._emit_fx(rt,"distill_hit",at,at,{"pos":at,"number":n,"form":"impact","radius":radius,"slam":slam})
+		m._emit_fx(rt,"distill_hit",at,at,{"pos":at,"number":n,"form":"impact","radius":radius,"body_scale":area_scale,"slam":slam})
 
 func _fly(to: Vector2,w: float) -> Dictionary:
 	var prev: Vector2 = s.pos
@@ -272,17 +406,18 @@ func _fireball() -> void:
 	var a := clampf(t*speed/reach,0,1)
 	s.radius = 16.0
 	if n == 10 and s.nova:
-		_burst(o,r)
-		_disk(o,r)
+		_burst(o,r*body_scale)
+		_disk(o,r*body_scale)
 		s.finished = true
 		return
 	if n == 8:
 		s.pos = g
 		s.radius = r*.54
-		s.progress = clampf(t/.34,0,1)
-		s.height = 160.0*(1.0-smoothstep(.15,.34,t))
-		s.dim = t<.15
-		if t>=.34:
+		var fall := t*float(s.speed_ratio)
+		s.progress = clampf(fall/.34,0,1)
+		s.height = 160.0*(1.0-smoothstep(.15,.34,fall))
+		s.dim = fall<.15
+		if fall>=.34:
 			_burst(g,r*.54)
 			_disk(g,r*.54)
 			s.finished = true
@@ -316,7 +451,7 @@ func _fireball() -> void:
 	if n in [3,4]:
 		for i in (2 if n==3 else 4):
 			var v := side*sin(21*t)*23 if n==3 else d.rotated(t*9)*32
-			var end := at+v.rotated(TAU*i/(2 if n==3 else 4))
+			var end := at+v.rotated(TAU*i/(2 if n==3 else 4))*body_scale
 			s.points.append(end)
 			if e.is_empty(): e = _first(at,end,6.0)
 	if not e.is_empty():
@@ -339,7 +474,7 @@ func _drill() -> void:
 	var tip: Vector2 = s.pos
 	if s.has("bit"):
 		var held: Dictionary = s.target
-		if _valid(held) and tip.distance_squared_to(held.body.position)<=26.0**2:
+		if _valid(held) and tip.distance_squared_to(held.body.position)<=(9.0+17.0*body_scale)**2:
 			if _next(.105): _strike(held,.45,s.phase)
 			s.finished = s.phase>=3
 			return
@@ -390,7 +525,7 @@ func _flask() -> void:
 		13:
 			s.form = "line"
 			_bar(g,side,r*1.42)
-			_sweep(30)
+			_sweep(30.0*area_scale)
 		14:
 			for signum in [-1,1]:
 				at = g+side*signum*r*.61
@@ -482,8 +617,10 @@ func _flask() -> void:
 				_disk(at,s.radius)
 				s.phase = 1
 			s.form = "spill"
+			# The spill opens at cast speed but keeps its ignition window.
 			s.progress = minf(1,t/.82)
-			s.finished = s.progress>=1.0
+			s.progress *= lerpf(float(s.velocity_scale),1.0,smoothstep(.12,.50,s.progress))
+			s.finished = t>=.82
 			return
 		_:
 			_disk(at,r)
@@ -505,7 +642,7 @@ func _entrant(at: Vector2, radius: float) -> Dictionary:
 # In a dense pack the legal footprint may already contain a body. Only
 # a fresh crossing can wake it. A rune seal has already observed an entry.
 func _crossed(at: Vector2, radius: float, line := false) -> bool:
-	var first: bool = not s.has("occupied") and not s.family_cast.get("trap",false)
+	var first: bool = not s.has("occupied")
 	var occupied: Dictionary = s.get_or_add("occupied",{})
 	for e in enemies:
 		if not _valid(e): continue
@@ -531,7 +668,6 @@ func _fissure(half: float, width: float) -> bool:
 	if s.has("wake"): return true
 	s.dim = n!=29 or t<ARM_TIME
 	var contact := _crossed(g,width,true)
-	if n in [28,29,108] and s.family_cast.get("trap",false): contact = true
 	if t<ARM_TIME or (not contact and (n!=108 or t<1.15)): return false
 	s.dim = false
 	s.wake = t
@@ -547,12 +683,13 @@ func _clipped_bar(center: Vector2, axis: Vector2, half: float) -> void:
 	s.points.append(m._flight_clip(center,center+axis*half))
 
 func _wall() -> void:
+	var motion := t*float(s.velocity_scale)
 	var width := 19.0
 	var clock := t
 	var first := 1.0
 	var repeat := .34
 	var pulse := floori(t/.50)
-	if n==26 and not s.has("follow_offset") and not s.family_cast.get("trap",false):
+	if n==26 and not s.has("follow_offset"):
 		g = h
 		if s.family_cast.get("_split",false):
 			g = m._flight_clip(h,h+d*r*.72)
@@ -561,10 +698,10 @@ func _wall() -> void:
 		m.try_pull(rt,s.family_cast,g)
 	match n:
 		21:
-			_clipped_bar(g,side,r*(.38+.94*smoothstep(0,.16,t)))
+			_clipped_bar(g,side,r*(.38+.94*smoothstep(0,.16,motion)))
 		22:
 			# The tips curl back around the flanks, then sweep forward.
-			var bow := .69+.36*cos(t*TAU/1.25)
+			var bow := .69+.36*cos(motion*TAU/1.25)
 			for signum in [-1,1]:
 				var prev := g
 				for i in range(1,5):
@@ -578,7 +715,7 @@ func _wall() -> void:
 		23:
 			# Pillars erupt in pairs. Stagger the front and back ranks.
 			for i in range(-2,3):
-				if t<abs(i)*.085: continue
+				if motion<abs(i)*.085: continue
 				var shift := 0.0 if i==0 else (.22 if abs(i)==1 else -.22)
 				_clipped_bar(g+side*r*i*.68+d*r*shift,d,r*.18)
 			width = 23.0
@@ -588,11 +725,11 @@ func _wall() -> void:
 			first = .88
 			repeat = .29
 			for signum in [-1,1]: _clipped_bar(g+side*span*signum,d,r*.82)
-			_clipped_bar(g+d*r*.82*sin(t*TAU/1.5),side,span)
+			_clipped_bar(g+d*r*.82*sin(motion*TAU/1.5),side,span)
 			width = 16.0
 		25:
 			# A single revolving arm. It also works with a stationary caster.
-			_segment(g,g+side.rotated(t*TAU/1.65)*r*1.55)
+			_segment(g,g+side.rotated(motion*TAU/1.65)*r*1.55)
 			first = 1.13
 		26:
 			var trail := _path(g,1.05+maxf(0,s.duration-s.native_life)*.40)
@@ -603,20 +740,22 @@ func _wall() -> void:
 				if not heading.is_zero_approx(): across = heading.orthogonal()
 			_clipped_bar(g,across,r*.27)
 			for i in range(1,trail.size()): _segment(trail[i-1].at,trail[i].at)
-			width = 14.0
+			# The trail stays where the player walked. Only its opening
+			# speed changes, without extending the lifetime or moving the player.
+			width = 14.0*lerpf(.58,1.0,smoothstep(0.0,.14,motion))
 		27:
-			var gap := r*1.10*pow(cos(t*PI/1.25),2)
+			var gap := r*1.10*pow(cos(motion*PI/1.25),2)
 			for signum in [-1,1]: _clipped_bar(g+side*signum*gap,d,r*.84)
 			first = .98
 			repeat = .30
 		28,29:
-			if not _fissure(r*1.22,14.0): return
+			if not _fissure(r*1.22,14.0*area_scale): return
 			clock = t-s.wake
 			pulse = floori(clock/.50)
 			if n==28:
 				# The trigger owns a full eruption even late in the armed window.
 				if clock==0.0: s.left = 1.18+maxf(0,s.duration-s.native_life)
-				var gap := r*.72*smoothstep(.04,.38,clock)
+				var gap := r*.72*smoothstep(.04,.38,clock*float(s.velocity_scale))
 				if gap>4.0:
 					for signum in [-1,1]: _clipped_bar(g+d*signum*gap,side,r*.92)
 				first = 1.24
@@ -625,7 +764,7 @@ func _wall() -> void:
 				first = 1.16
 		30:
 			var added := maxf(0,s.duration-s.native_life)*.5
-			var second := .66+added
+			var second := .66/float(s.velocity_scale)+added
 			s.dim = t>.15+added and t<second
 			pulse = 0 if t<second else 1
 			clock = t if pulse==0 else t-second
@@ -643,13 +782,14 @@ func _wall() -> void:
 		s.points.append(m._flight_clip(pos,pos-side*r*.32))
 		s.points.append(m._flight_clip(pos,pos+side*r*.32))
 	s.active_ends = active_ends
+	width *= area_scale
 	s.width = 2.0*width*sqrt(s.power)
 	s.heat = 1.0-smoothstep(.0,.23,fmod(clock,.50) if n!=30 else clock)
 	_burn_lines(width,first,repeat,pulse)
 	if n==29 and s.get("pending_flip",false) and t>=s.next:
 		s.pending_flip = false
 		s.reverse = not s.get("reverse",false)
-		s.next = t+.24
+		s.next = t+.24/float(s.velocity_scale)
 
 func _burn_lines(width: float,first: float,repeat: float,pulse: int) -> void:
 	var cooldown: Dictionary = s.get_or_add("wall_next",{})
@@ -696,7 +836,7 @@ func _hammer() -> void:
 			var span := r*1.6*(1.0-pow(1.0-s.progress,3))
 			for j in 4:
 				_segment(g,g+d.rotated(j*PI*.5)*span)
-			_sweep(11,.83)
+			_sweep(11.0*area_scale,.83)
 		s.finished = s.progress>=1.0
 		return
 	if n == 38:
@@ -749,7 +889,7 @@ func _hammer() -> void:
 	if n in [32,33]:
 		s.form = "line"
 		_bar(at,side if n==32 else d,r*(1.42 if n==32 else 1.65))
-		_sweep(29 if n==32 else 13)
+		_sweep((29.0 if n==32 else 13.0)*area_scale)
 	elif n==34:
 		for e in enemies.duplicate():
 			if not _valid(e): continue
@@ -803,7 +943,7 @@ func _beam() -> void:
 	if n == 47:
 		_hotspot()
 		return
-	var start := o if s.family_cast.get("trap",false) else h
+	var start := h
 	var axis := d
 	var size := r*.36
 	s.pos = start
@@ -811,9 +951,11 @@ func _beam() -> void:
 	if n==42: size *= 2.9
 	if n==43: size *= .28
 	if n==44:
-		for signum in [-1,1]:
-			var off: Vector2 = side*signum*r
-			_segment(start+off,start+off+axis*reach)
+		# Sight down the first rail. The other rail stays parallel, leaving
+		# a clear gap independent of target distance and later movement.
+		_segment(start,start+axis*reach)
+		var offset: Vector2 = s.rail_offset
+		_segment(start+offset,start+offset+axis*reach)
 		size *= .55
 	elif n==46:
 		var first := _first(start,m._flight_clip(start,start+axis*reach),size)
@@ -832,6 +974,7 @@ func _beam() -> void:
 			s.dim = true
 			return
 		s.lit = true
+		s.next = t
 		s.left = .66
 	if n==49:
 		if s.phase==0 or (s.phase==1 and (turned or t>.46)):
@@ -842,7 +985,12 @@ func _beam() -> void:
 	elif n==50:
 		s.dim = s.left>.10
 		if not s.dim: _sweep(size*2.1,1.18)
-	elif _next(.19): _sweep(size,.25,s.phase)
+	elif t+.00001>=s.next:
+		# Anchor subsequent pulses to the cast, not to the frame which
+		# happened to cross the threshold. Fast beams must keep the last hit.
+		s.next += .19
+		s.phase += 1
+		_sweep(size,.25,s.phase)
 
 func _water() -> void:
 	var at := g
@@ -982,7 +1130,7 @@ func _wave() -> void:
 		s.axis = h.direction_to(foe.body.position)
 		if s.axis.is_zero_approx(): s.axis = d
 		s.dir = s.axis
-		s.left = 1.0
+		s.left = maxf(1.0,reach/speed+.05)
 		return
 	var a := minf((t-float(s.get("wake",0)))*speed*(1.35 if n==64 else 1.0)/reach,1.0)
 	if n==68: a = 1-absf(2*u-1)
@@ -1014,7 +1162,7 @@ func _wave() -> void:
 	if n==68 and u<.5:
 		s.dim = true
 		return
-	_sweep(12,.7 if n==70 else 1.0)
+	_sweep(12.0*area_scale,.7 if n==70 else 1.0)
 	if n==70 and s.count>0:
 		if not s.has("second"):
 			s.second = h
@@ -1022,7 +1170,7 @@ func _wave() -> void:
 		var b := minf(1,(t-float(s.wake2))*speed*1.45/reach)
 		s.points.clear()
 		_bar(s.second+d*reach*b,side,r*.63)
-		_sweep(14,.51,1)
+		_sweep(14.0*area_scale,.51,1)
 		s.points.append(at-side*r)
 		s.points.append(at+side*r)
 		s.finished = b>=1
@@ -1031,9 +1179,9 @@ func _wave() -> void:
 # Detached snapshots let each bead finish bursting after its projectile slot is reused.
 func _pop_bubble(center: Vector2, contact: Vector2, radius: float, phase := 0) -> void:
 	if s.generation != m._battle_generation: return
-	m._emit_fx(rt,"distill_hit",center,center,{"pos":center,"number":n,"bubble_pop":true,
+	m._emit_fx(rt,"distill_hit",center,center,{"pos":center,"number":n,"bubble_pop":true,"body_scale":body_scale,
 		"dir":s.dir,"points":s.points.duplicate() if n==72 else [],"phase":phase,
-		"contact":contact,"radius":radius,"roll":s.get("roll",0.0),"age":s.age,"extent":s.extent})
+		"contact":contact,"radius":radius*body_scale,"roll":s.get("roll",0.0),"age":s.age,"extent":s.extent*body_scale})
 
 func _bubble() -> void:
 	if n == 74:
@@ -1055,6 +1203,7 @@ func _bubble() -> void:
 			s.finished = true
 		return
 	var at := o.lerp(g,.68)
+	var flight := t*float(s.speed_ratio)
 	var previous: Vector2 = s.pos
 	var old_radius := float(s.radius) if t>dt else r*.34
 	s.radius = r*.57
@@ -1063,8 +1212,10 @@ func _bubble() -> void:
 			s.finished = true
 			return
 		s.pos = s.get("pop_at",_tip())
+		s.radius *= .36+.64*smoothstep(0.0,.12,flight)
 		s.dim = true
 		if s.has("pop_at") or _attack_changed(target):
+			s.radius = r*.57
 			_disk(s.pos,r*1.15,1.2)
 			_pop_bubble(s.pos,s.pos,s.radius)
 			s.finished = true
@@ -1072,11 +1223,11 @@ func _bubble() -> void:
 	if n==75:
 		at = m._flight_clip(o,o+d*minf(t*speed,reach))
 		s.radius = r*lerpf(.34,1.15,minf(t,.99))
-		s.roll = float(s.get("roll",0.0))+previous.distance_to(at)*2.0/(old_radius+s.radius)
-	elif n==76: at += side*sin(t*7)*r
+		s.roll = float(s.get("roll",0.0))+previous.distance_to(at)*2.0/((old_radius+s.radius)*body_scale)
+	elif n==76: at += side*sin(flight*7)*r
 	elif n==77:
-		if t<.48:
-			for signum in [-1,1]: s.points.append(at+side*signum*r*(1-t/.48))
+		if flight<.48:
+			for signum in [-1,1]: s.points.append(at+side*signum*r*(1-flight/.48))
 			s.pos = at
 			return
 		s.radius = r*.93
@@ -1086,13 +1237,13 @@ func _bubble() -> void:
 		s.reform = smoothstep(.12,.52,s.reform_elapsed)
 		if s.reform_elapsed < .62: return
 	else:
-		s.pos = o.lerp(at,smoothstep(0,.18,t)) if n!=75 else at
+		s.pos = o.lerp(at,smoothstep(0,.18,flight)) if n!=75 else at
 	if n==73:
 		s.radius = r*.44
 		for i in range(-1,2):
 			if s.has(i): continue
 			var p := Vector2(s.pos)+side*i*r
-			var enemy := _entrant(p,s.radius+7)
+			var enemy := _first(previous+side*i*r,p,s.radius) if previous!=s.pos else _entrant(p,s.radius*body_scale+7)
 			if not enemy.is_empty():
 				var contact: Vector2 = enemy.body.position
 				if _strike(enemy,.52,i+2):
@@ -1105,16 +1256,20 @@ func _bubble() -> void:
 	if n==72:
 		s.form = "line"
 		s.width = 24.0
-		_bar(s.pos,side,r*1.2)
+		_bar(s.pos,side,r*1.2*body_scale)
 		for foe in enemies:
 			if not _valid(foe): continue
 			var contact: Vector2 = foe.body.position
-			if _on_lines(contact,12.0) and _ground_allowed(m.quality_context,s.pos,contact) and _strike(foe):
+			# Test the whole swept membrane, even if a small fast one crossed
+			# the dummy between two physics ticks.
+			var center := Geometry2D.get_closest_point_to_segment(contact,previous,s.pos) if previous!=s.pos else previous
+			var edge := center+side*clampf((contact-center).dot(side),-r*1.2*body_scale,r*1.2*body_scale)
+			if edge.distance_squared_to(contact)<=(12.0*body_scale+9.0)**2 and _ground_allowed(m.quality_context,edge,contact) and _strike(foe):
 				_pop_bubble(s.pos,contact,s.radius)
 				s.finished = true
 				break
 		return
-	var e := _first(previous,s.pos,s.radius) if n==75 and previous!=s.pos else _entrant(s.pos,s.radius+9)
+	var e := _first(previous,s.pos,s.radius) if previous!=s.pos and n!=77 else _entrant(s.pos,s.radius*body_scale+9)
 	if n==78:
 		if not s.has("wake"):
 			if e.is_empty(): return
@@ -1299,14 +1454,13 @@ func _mist_shape() -> void:
 		96:
 			s.radius = r*.73
 			var tail := g if s.has("follow_offset") else h
-			if s.family_cast.get("trap",false) and t<.5: tail = g
 			var trace := _path(tail,1.74)
 			for sample in trace: s.points.append(sample.at)
 			s.pos = tail
 		97:
 			# Keep the original heading, even after walking past the landing point.
 			var near_end := h
-			if s.has("follow_offset") and not s.has("trap_hold"): near_end = g
+			if s.has("follow_offset"): near_end = g
 			var length := maxf(2.5*r,minf(reach,o.distance_to(s.goal)))
 			s.width = r*1.02
 			_segment(near_end,near_end+d*length)
@@ -1370,7 +1524,9 @@ func _spikes() -> void:
 					if not _strike(e,.95) or not _valid(e): continue
 					if e.get("boss",false) or e.get("elite",false) or e.get("expedition_elite",false) or e.get("control_immune",false): continue
 					if not e.get("anchored",false) and not e.get("rewinding",false):
-						e.root_left = maxf(float(e.get("root_left",0)),.42)
+						var before := float(e.get("root_left",0))
+						e.root_left = maxf(before,.42*m.stat_factor(rt,"control_time",s.family_cast))
+						if e.root_left>maxf(.42,before): m.stat_trigger(rt,"control_time",s.family_cast)
 			s.finished = t>=.57
 			return
 		106:
@@ -1403,12 +1559,12 @@ func _spikes() -> void:
 			return
 		109:
 			if not s.has("wake"):
-				if h.distance_to(o)<18 and t<.59 and not s.family_cast.get("trap",false):
+				if h.distance_to(o)<18 and t<.59:
 					s.dim = true
 					s.pos = h
 					return
 				s.wake = t
-				s.foot = g if s.family_cast.get("trap",false) else h
+				s.foot = h
 				m.try_pull(rt,s.family_cast,s.foot)
 			s.pos = s.foot
 			if t-s.wake<=.14:
@@ -1419,14 +1575,20 @@ func _spikes() -> void:
 			s.finished = t-s.wake>=.42
 			return
 		_: _segment(o,o+d*reach)
+	if n in [101,110] and t-dt<=.15:
+		# The spires rise along the seam over .09 local seconds. Preserve the
+		# full render line and limit only the damage front to that distance.
+		var end: Vector2 = s.points[1]
+		s.points[1] = o.lerp(end,minf(1.0,t/.09))
+		_sweep(size,.78 if n==110 else 1.0)
+		s.points[1] = end
 	if n==110:
 		# The second beat is a widening shock front, never another spike.
-		if t-dt<.15: _sweep(size,.78)
 		if t>=.34 and t-dt<.56 and s.count>0:
 			_sweep(r*lerpf(.31,1.16,smoothstep(.34,.52,t)),.54,1)
 		s.finished = t>=.68 or (t>.2 and s.count==0)
 	else:
-		if t-dt<=.15: _sweep(size)
+		if n!=101 and t-dt<=.15: _sweep(size)
 		s.finished = t>=.42
 
 func _stone() -> void:
@@ -1473,7 +1635,7 @@ func _stone() -> void:
 		size = r*(.77+.46*s.crest)
 		s.height = 10.0*s.crest
 	s.radius = size
-	s.roll = float(s.get("roll",0.0))+travel/size
+	s.roll = float(s.get("roll",0.0))+travel/(size*body_scale)
 	if n==113:
 		_stone_tumble()
 	elif n==114:
@@ -1516,7 +1678,7 @@ func _stone_sweep(a: Vector2,b: Vector2,size: float,share: float) -> void:
 	var axis := a.direction_to(b)
 	var best := INF
 	var first := {}
-	var width_sq := (size+9.0)**2
+	var width_sq := (size*body_scale+9.0)**2
 	for e in enemies.duplicate():
 		if not _valid(e): continue
 		var point: Vector2 = e.body.position
@@ -1536,7 +1698,7 @@ func _stone_sweep(a: Vector2,b: Vector2,size: float,share: float) -> void:
 	if first.is_empty(): return
 	s.pos = a+axis*best
 	s.distance -= span-best
-	s.roll -= (span-best)/size
+	s.roll -= (span-best)/(size*body_scale)
 	if n==120:
 		_stone_crack(first)
 		return
@@ -1567,24 +1729,25 @@ func _stone_rebound() -> void:
 	var distance := minf(reach-s.distance,slide+flight*s.carry)
 	s.pos = m._flight_clip(s.launch,s.launch+d*distance)
 	s.sink = smoothstep(0,.038,elapsed)*(1.0-smoothstep(.038,.074,elapsed))
-	s.roll = s.contact_roll+(slide+flight*speed*.63)/s.radius
+	s.roll = s.contact_roll+(slide+flight*speed*.63)/(s.radius*body_scale)
 	s.height = flight*(s.rise-.5*GRAVITY*flight)
 	if flight<airtime: return
 	s.finished = true
 	var blast := r*1.42
 	m._emit_fx(rt,"distill_hit",s.pos,s.pos,{"number":n,"stone_crack":true,"dir":s.dir,
-		"pos":s.pos,"radius":blast,"core":s.radius,"roll":s.roll})
-	_disk(s.pos,blast,.65,1)
+		"pos":s.pos,"radius":blast,"core":s.radius*body_scale,"roll":s.roll})
+	_disk(s.pos,blast,.65,0 if s.has("orbit_landing") else 1)
 
 func _stone_crack(victim: Dictionary,solo_orbit := false) -> void:
 	var center: Vector2 = s.pos
 	var blast := float(s.extent)*1.95
 	s.finished = true
 	m._emit_fx(rt,"distill_hit",center,center,{"number":n,"stone_crack":true,"dir":s.dir,
-		"pos":center,"radius":blast,"core":s.extent*.80,"roll":s.get("roll",0.0)})
-	# A lone orbit rune owns exactly one receipt even on the splitting variant.
+		"pos":center,"radius":blast,"core":s.extent*.80*body_scale,"roll":s.get("roll",0.0)})
+	# An orbit splash reaches nearby enemies but never hits the first one twice.
 	if solo_orbit:
 		_strike(victim,1.25)
+		_disk(center,blast,1.25)
 		return
 	_strike(victim)
 	_disk(center,blast,1.25,1)
@@ -1600,9 +1763,9 @@ func _stone_tumble() -> void:
 	if s.finished: s.next = minf(s.next,s.distance)
 	while s.distance>=s.next:
 		var foot: Vector2 = o+d*s.next
-		_disk(foot,s.radius,1.24)
+		_disk(foot,s.radius*body_scale,1.24)
 		if s.generation!=m._battle_generation: return
-		m._emit_fx(rt,"distill_hit",foot,foot,{"number":n,"pos":foot,"radius":s.radius})
+		m._emit_fx(rt,"distill_hit",foot,foot,{"number":n,"pos":foot,"radius":s.radius*body_scale})
 		s.phase += 1
 		s.last_step = s.next
 		s.next += s.stride
@@ -1656,7 +1819,7 @@ func _quartz() -> void:
 		const ARM := 36.0
 		# End the wind-up tangent to the cast axis. A planted or orbiting
 		# copy must throw from its own anchor, never jump back to the hero.
-		var anchor := o if s.family_cast.get("trap",false) or s.has("orbit_from") else h
+		var anchor := o if s.has("orbit_from") else h
 		if t<CHARGE:
 			var k := t/CHARGE
 			var turn := TAU*(.24*k+.76*k*k)
@@ -1709,6 +1872,9 @@ func _quartz_cross(flight: float) -> void:
 			s.points.append(s.pos+offset)
 			s.points.append(s.pos-offset)
 		return
+	_quartz_cut(flight)
+
+func _quartz_cut(flight: float) -> void:
 	var elapsed := t-flight
 	s.cut_at = flight
 	s.form = "line"
@@ -1739,7 +1905,10 @@ func _quartz_pass() -> void:
 	var v := speed*.79
 	var distance := minf(t*v,reach)
 	var to := o+d*distance
-	if n==125: to += side*minf(reach*.18,r*1.08)*sin(TAU*distance/reach)
+	if n==125:
+		# A smaller blade also swings closer to its fixed aim line. Otherwise
+		# a long reach can leave the whole centre lane between the two swipes.
+		to += side*minf(reach*.18,r*1.08)*minf(1.0,body_scale)*sin(TAU*distance/reach)
 	var prev: Vector2 = s.pos
 	s.pos = m._flight_clip(prev,to)
 	s.dir = prev.direction_to(s.pos)
@@ -1767,8 +1936,8 @@ func _quartz_pass() -> void:
 		var gap := point-contact
 		# A round end cap would hit enemies already passed while edge-on.
 		if n==126:
-			if absf(gap.dot(d))>12.0 or absf(gap.dot(side))>half+9.0: continue
-		elif gap.length_squared()>(half+9.0)**2: continue
+			if absf(gap.dot(d))>9.0+3.0*body_scale or absf(gap.dot(side))>half*body_scale+9.0: continue
+		elif gap.length_squared()>(half*body_scale+9.0)**2: continue
 		if m._flight_clip(contact,point).distance_squared_to(point)<=1.0: _strike(enemy)
 
 func _mirror() -> void:
@@ -1794,7 +1963,7 @@ func _mirror() -> void:
 			size = r*.60
 			_segment(o,pivot)
 			if Vector2(s.points[1]).is_equal_approx(pivot): _segment(pivot,g)
-		136: _clipped_bar(g,side,minf(reach*.5,128))
+		136: _clipped_bar(g,side,minf(reach*.5,128)*area_scale)
 		137:
 			start = m._flight_clip(o,o+side*smoothstep(0,.14,t)*minf(reach*.10,r*1.02))
 			size = r*.78

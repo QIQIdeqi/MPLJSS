@@ -15,6 +15,7 @@ var target_id := StringName()
 var object_anchor := Vector2.INF
 var action_text := ""
 var preview_only := false
+var at_village := false
 
 static func load_icon(path: String) -> Texture2D:
 	return load(path) as Texture2D if path.begins_with("res://") and ResourceLoader.exists(path, "Texture2D") else null
@@ -29,9 +30,14 @@ func _ready() -> void:
 	mouse_default_cursor_shape = Control.CURSOR_ARROW if preview_only else Control.CURSOR_POINTING_HAND
 	if preview_only:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_theme_stylebox_override("normal", _skin(Color("#383124ec"), EDGE))
-	add_theme_stylebox_override("hover", _skin(Color("#4d3d29fa"), Color("#e3ca93")))
-	add_theme_stylebox_override("pressed", _skin(Color("#56462ffb"), Color("#eed59f")))
+	if at_village:
+		for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+			add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		draw.connect(_backdrop)
+	else:
+		add_theme_stylebox_override("normal", _skin(Color("#383124ec"), EDGE))
+		add_theme_stylebox_override("hover", _skin(Color("#4d3d29fa"), Color("#e3ca93")))
+		add_theme_stylebox_override("pressed", _skin(Color("#56462ffb"), Color("#eed59f")))
 	box = HBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 7)
@@ -61,7 +67,7 @@ func _ready() -> void:
 	icon_view.custom_minimum_size = Vector2(16, 16)
 	icon_view.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_child(icon_view)
-	action_view = _line(14, PAPER)
+	action_view = _line(16 if at_village else 14, PAPER)
 	action_view.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	action_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(action_view)
@@ -97,14 +103,28 @@ func _apply_content(caption: String, art: Texture2D) -> void:
 	action_view.text = caption
 	icon_view.texture = art
 	icon_view.visible = art != null
-	var caption_width := action_view.get_theme_font("font").get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	var caption_width := action_view.get_theme_font("font").get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 16 if at_village else 14).x
 	var key_width := maxf(22.0, ceilf(key_view.get_theme_font("font").get_string_size(key_view.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x) + 12.0)
-	var measured := Vector2(18 + key_width + 7 + clampf(ceilf(caption_width) + 2, 25, 146) + (23 if art != null else 0), 32)
+	var measured := Vector2((44 if at_village else 18) + key_width + 7 + clampf(ceilf(caption_width) + 2, 25, 146) + (23 if art != null else 0), 38 if at_village else 32)
 	if preview_only:
 		custom_minimum_size = measured
 	size = measured
-	box.position = Vector2(8, 5)
-	box.size = Vector2(measured.x - 16, 22)
+	box.position = Vector2(28, 7) if at_village else Vector2(8, 5)
+	box.size = Vector2(measured.x - 39, 24) if at_village else Vector2(measured.x - 16, 22)
+
+func _backdrop() -> void:
+	var tint := Color("#1a141dcc")
+	if is_hovered():
+		tint = Color("#362838ef")
+	if button_pressed:
+		tint = Color("#58422be8")
+	var dim := Color(tint, 0.0)
+	var w := size.x
+	var h := size.y
+	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), size, Vector2(0, h)]), PackedColorArray([dim, tint, tint, dim]))
+	for y: float in [0.0, h]:
+		draw_line(Vector2(24, y), Vector2(w, y), Color("#f1ca8540"))
+	draw_rect(Rect2(26, 1, w - 26, h - 2), Color(tint, 0.18))
 
 func dismiss() -> void:
 	# Retain only presentation values; invalidate the click's target.
@@ -114,6 +134,9 @@ func dismiss() -> void:
 
 func _refresh_bindings() -> void:
 	key_view.text = BINDINGS.label("interact")
+	if is_instance_valid(action_view):
+		box.size.x = 0.0
+		action_text = ""
 
 func _line(font_size: int, color: Color) -> Label:
 	var label := Label.new()

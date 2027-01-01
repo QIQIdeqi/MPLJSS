@@ -103,7 +103,21 @@ func run() -> void:
 	check(profile.has_crafted_skill(TEACH) and ui.feedback.text.contains("火球"), "first success reveals name and discovery")
 	check(profile.material_count("dew") == 2 and profile.material_count("fire_powder") == 7, "double and repeated key charged once")
 	check(ui.stage == "idle" and ui.selected_materials == ["dew","fire_powder"], "return keeps both materials for the next batch")
-	click(book)
+	check(not book.is_visible_in_tree() and not ui.get_node("%Talent").is_visible_in_tree(), "codex and talent shortcuts are retired")
+	click(ui.get_node("%Clear"))
+	click(ui.material_rows.fire_powder.button)
+	var offered := false
+	for i in ui.pairing.size():
+		if ui.pairing[i].id == "dew":
+			offered = ui.pairing[i].known and ui.pair_buttons[i].is_visible_in_tree()
+			click(ui.pair_buttons[i])
+			break
+	check(offered and ui.selected_skill == TEACH and profile.material_count("dew") == 2, "known pair preview fills the second socket without spending stock")
+	tap(KEY_TAB)
+	check(ui.potion_mode, "Tab opens potion recipes")
+	tap(KEY_TAB)
+	check(not ui.potion_mode and ui.selected_skill == TEACH, "Tab restores skill wheel and ingredients")
+	ui._show_codex()
 	check(ui.skill_page.is_visible_in_tree() and ui.skill_page.caption.text == "技能图鉴", "codex opens separately")
 	var page = ui.skill_page
 	var index := -1
@@ -119,7 +133,7 @@ func run() -> void:
 		page.recipe_button.pressed.emit()
 		check(not page.visible and ui.selected_materials == ["fire_powder","dew"] and ui.selected_skill == TEACH, "codex refills in normal order")
 		check(ui.get_node("%Forecast").text.contains("火球") and profile.material_count("fire_powder") == 7, "prefilling spends nothing")
-	click(book)
+	ui._show_codex()
 	tap(KEY_ESCAPE)
 	check(ui.get_node("Panel/Page").is_visible_in_tree(), "escape from codex restores furnace")
 	check(ui.get_node_or_null("%LowFlash") == null, "flash control belongs only to game settings")

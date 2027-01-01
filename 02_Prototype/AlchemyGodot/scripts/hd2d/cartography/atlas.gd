@@ -7,8 +7,8 @@ const LEGEND := [
 	["player","莉莉塔"], ["event","世界事件"], ["objective","事件目标"],
 	["boss_gate","首领门"], ["elite","首领与精英"], ["collect","重要素材"], ["return_gate","离开首领房"],
 ]
-const LINE := Color("#825733")
-const DIM := Color("#d8b993")
+const LINE := Color("#695868")
+const DIM := Color("#c6b9b3")
 const SURFACE := Color("#321d12")
 
 
@@ -19,7 +19,7 @@ static func frame(size: Vector2) -> Rect2:
 	var top := 58 if size.y < 640 else 78
 	var bottom := 43 if size.y < 640 else 54
 	return Rect2(Vector2.ZERO, size).grow(-edge).grow_individual(
-			-padding - rail, -top, -padding, -bottom)
+			-padding, -top, -padding - rail, -bottom)
 
 
 static func draw_page(chart: Control, font: Font, close: String) -> Rect2:
@@ -34,22 +34,13 @@ static func draw_page(chart: Control, font: Font, close: String) -> Rect2:
 	var header_y := roundf((outer.position.y + plate.position.y) * 0.5) + 1
 	var footer_y := roundf((outer.end.y + plate.end.y) * 0.5)
 	var display := F.display_font()
-	chart.draw_style_box(F.box(Color("#24150ffb"), F.BRASS, 9), outer)
-	chart.draw_style_box(F.box(Color.TRANSPARENT, Color("#594934"), 5), outer.grow(-6))
-	F.corners(chart, edge + 10, 25)
-	_compass(chart, Vector2(x0 + 20, header_y), 18 if size.y < 640 else 22)
-	chart.draw_string(display, Vector2(x0 + 54, header_y + 9), "实地通行图",
+	F.rule(chart, Vector2(x0, plate.position.y - 15), Vector2(x1, plate.position.y - 15))
+	chart.draw_string(display, Vector2(x0, header_y + 5), "实地通行图",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 24 if narrow else 29, F.PAPER)
-	var key_width := font.get_string_size(close, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 28
-	var keycap := Rect2(x1 - key_width, header_y - 15, key_width, 31)
-	chart.draw_style_box(F.box(F.INK, F.LINE, 4), keycap)
-	chart.draw_string(font, keycap.position + Vector2(0, 21), close,
-		HORIZONTAL_ALIGNMENT_CENTER, key_width, 16, F.GOLD)
+	F.keys(chart, [close.trim_suffix(" 关闭") + "|关闭地图"])
 	if not narrow:
-		var nameplate := Vector2(x0 + 226, header_y)
-		F.diamond(chart, nameplate, 4, F.BRASS)
-		chart.draw_string(display, nameplate + Vector2(17, 6), chart.hud_region(),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 20, F.MINT)
+		chart.draw_string(display, Vector2(x1 - 400, header_y + 4), chart.hud_region(),
+			HORIZONTAL_ALIGNMENT_RIGHT, 400, 20, F.GOLD)
 	var field: Node2D = chart.field
 	var feet: Vector2 = field.player.position
 	var coords := "X  %d     Y  %d" % [roundi(feet.x), roundi(feet.y)]
@@ -57,12 +48,11 @@ static func draw_page(chart: Control, font: Font, close: String) -> Rect2:
 	var sector := "地块  %d, %d" % [key.x, key.y]
 	var legend := "地图种子  #%d" % field.field_seed
 	chart.draw_string(font, Vector2(x0, footer_y + 5), sector, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, DIM)
-	chart.draw_string(font, Vector2(plate.position.x, footer_y + 5), coords, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, DIM)
-	chart.draw_string(font, Vector2(x1 - 228, footer_y + 5), legend, HORIZONTAL_ALIGNMENT_RIGHT, 228, 14, DIM)
-	# Keep the entire legend clear of the optional debug tab on the left.
-	var key_x := maxf(x0, 84.0)
-	_key(chart, font, Rect2(key_x, plate.position.y, plate.position.x - key_x - 18, plate.size.y))
-	chart.draw_style_box(F.box(SURFACE, F.LINE, 3), plate.grow(2))
+	chart.draw_string(font, Vector2(x0 + 146, footer_y + 5), coords, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, DIM)
+	chart.draw_string(font, Vector2(plate.end.x - 228, footer_y + 5), legend, HORIZONTAL_ALIGNMENT_RIGHT, 228, 14, DIM)
+	var key_x := plate.end.x + 24.0
+	_key(chart, font, Rect2(key_x, plate.position.y, x1 - key_x, plate.size.y))
+	chart.draw_style_box(F.box(F.INK, F.EDGE, 1), plate.grow(2))
 	_grid(chart, plate)
 	return plate
 

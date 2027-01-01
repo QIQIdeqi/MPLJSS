@@ -29,8 +29,13 @@ static func _ribbon(p, start: Vector2, end: Vector2, bow: float, kick: float,
 	elif sprite.material!=mat:
 		sprite.material = mat
 	var heft := clampf(sqrt(float(p.state.get("power",1.0))),1.,1.68)
+	if p.number==180 and p.state.get("heavy",false):
+		var pulse := clampf(kick/6.5,0.,1.)
+		heft += (float(p.state.get("sweep_scale",1.0))-1.)*pulse*10./1.32
 	var sag := clampf(projected.x*.09,-16.,16.)*(1.0-style.y)
 	if p.number==176: sag*=1.55
+	# A detached ribbon reads its own snapshot, including the last beat.
+	mat.set_shader_parameter(&"body_scale",float(p.state.get("body_scale",1.0)))
 	mat.set_shader_parameter(&"timeline",Vector4(span,heft,p.age,opacity*p.alpha))
 	mat.set_shader_parameter(&"motion",Vector4(clampf(sag+bow,-24,24),kick,phase,wing))
 	mat.set_shader_parameter(&"style",style)
@@ -47,14 +52,16 @@ static func compose(p) -> void:
 	var style := Vector4(n-171,s.tension,s.trip,-1.)
 	var bright := Color("ffb243") if n==176 and s.tension>.76 else Color("ffd0ff")
 	var anchor: Vector2 = s.links[0].a
-	if n==175: p.floor_stamp(19,anchor,19,.86)
+	var scale: float = p.body_scale
+	if n==175: p.floor_stamp(19,anchor,19*scale,.86)
 	var launch := 1.0-smoothstep(.0,.22,t)
 	if launch>0:
-		p.stamp(27,anchor,25,56-t*83,.5,.47,launch,0,bright)
-		p.stamp(46,anchor,25,41,0,1,launch,1-p.frame,bright)
+		p.stamp(27,anchor,25,(56-t*83)*scale,.5,.47,launch,0,bright)
+		p.stamp(46,anchor,25,41*scale,0,1,launch,1-p.frame,bright)
 	for link in s.links:
 		_ribbon(p,anchor,link.b,link.bend,kick,travel,link.wing,style)
-		var glow := 24.0+20.0*pulse+12.0*style.y
+		var glow := (24.0+20.0*pulse+12.0*style.y)*scale
+		if n==180 and s.heavy: glow *= lerpf(1.,float(s.get("sweep_scale",1.0)),pulse)
 		p.stamp(46,link.b,23,glow,0,1,.64+.36*pulse,1-p.frame,bright)
 		if n==176 and style.y>.68:
 			p.stamp(27,link.b,23,glow*1.38,.17,.3,smoothstep(.68,.88,style.y),0,bright)
@@ -68,10 +75,11 @@ static func impact(p, size: float) -> void:
 		_ribbon(p,s.start,s.end,s.bend,32.0 if s.charged else 17.,.5,s.wing,style,fade)
 		if s.charged:
 			var split: Vector2 = s.start.lerp(s.end,.50)
-			if u<.46: p.stamp(27,split,26,68,.84,.67,1.-u/.46,0,Color("ffa9e5"))
+			var scale := float(s.get("body_scale",1.0))
+			if u<.46: p.stamp(27,split,26,68*scale,.84,.67,1.-u/.46,0,Color("ffa9e5"))
 			else:
-				p.stamp(11,s.end,23,84,.3,1,fade,3-p.frame)
-				p.stamp(27,s.end,23,97,-.25,.34,fade,0,Color("ffa9e5"))
+				p.stamp(11,s.end,23,84*scale,.3,1,fade,3-p.frame)
+				p.stamp(27,s.end,23,97*scale,-.25,.34,fade,0,Color("ffa9e5"))
 		return
 	var at: Vector2 = p.position
 	var span := size*(.97+.21*sin(PI*u))

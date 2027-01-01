@@ -39,7 +39,10 @@ static func _nearby(c, point: Vector2) -> void:
 				if dir.is_zero_approx(): dir = c.face.normalized()
 				c.m.quality_move(c.rt, s.family_cast, e, dir*57, 57)
 			else:
-				e.root_left = maxf(float(e.get("root_left", 0)), .65)
+				var duration: float = .65*c.m.stat_factor(c.rt,"control_time",s.family_cast)
+				if duration>maxf(.65,float(e.get("root_left",0))):
+					c.m.stat_trigger(c.rt,"control_time",s.family_cast)
+				e.root_left = maxf(float(e.get("root_left", 0)),duration)
 
 
 static func potion(c) -> void:

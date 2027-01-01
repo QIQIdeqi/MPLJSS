@@ -25,13 +25,15 @@ static func material_sprite(material_id: String, core: Color) -> Texture2D:
 	if textures.has(material_id):
 		return textures[material_id]
 	var quality := MATERIALS.quality_of(material_id)
-	var icon := ALCHEMY_ART.ingredient(material_id) as AtlasTexture
+	var icon := ALCHEMY_ART.ingredient(material_id)
 	var cell: Image
-	if icon:
+	if icon is AtlasTexture:
 		if not _ingredients:
 			_ingredients = icon.atlas.get_image()
 		if _ingredients:
 			cell = _ingredients.get_region(Rect2i(icon.region))
+	elif icon:
+		cell = icon.get_image()
 	return _baked(material_id, AURA_GRADES.get(quality, COMMON), core, cell, 25, Image.INTERPOLATE_NEAREST)
 
 static func pickup_sprite(kind: int, icon: Texture2D) -> Texture2D:

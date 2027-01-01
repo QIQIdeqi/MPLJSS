@@ -1,17 +1,18 @@
 extends RefCounted
 ## Small common palette for the atlas, forge, title and system controls.
 const VEIL := preload("res://ui/workshop_veil.tres")
-const INK := Color("#311e14")
-const DEEP := Color("#20120d")
-const LINE := Color("#956436")
-const GOLD := Color("#edbf78")
-const PAPER := Color("#fff0d2")
-const MINT := Color("#92d9ca")
-const HONEY := Color("#ffda94")
-const MUTED := Color("#d8b993")
-const EDGE := Color("#61412c")
-const COPPER := Color("#593723")
-const BRASS := Color("#c28c51")
+const IMPRINT := preload("res://ui/workshop_imprint.tres")
+const INK := Color("#241e2a")
+const DEEP := Color("#15121b")
+const LINE := Color("#856b50")
+const GOLD := Color("#ffda91")
+const PAPER := Color("#fff7e3")
+const MINT := Color("#83efdc")
+const HONEY := Color("#ffdf9d")
+const MUTED := Color("#c6b9b3")
+const EDGE := Color("#514455")
+const COPPER := Color("#423441")
+const BRASS := Color("#b89460")
 static var _display_font: SystemFont
 
 
@@ -33,7 +34,7 @@ static func box(fill: Color, edge: Color, r := 4, width := 1) -> StyleBoxFlat:
 static func display_font() -> SystemFont:
 	if not _display_font:
 		_display_font = SystemFont.new()
-		_display_font.font_names = PackedStringArray(["SimSun", "Songti SC", "Noto Serif CJK SC", "Microsoft YaHei"])
+		_display_font.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC"])
 		_display_font.font_weight = 600
 		_display_font.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
 		_display_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
@@ -81,7 +82,7 @@ static func theme() -> Theme:
 	t.set_stylebox("hover", "PopupMenu", box(COPPER, HONEY))
 	t.set_color("font_color", "PopupMenu", PAPER)
 	t.set_color("font_hover_color", "PopupMenu", GOLD)
-	t.set_color("font_disabled_color", "PopupMenu", Color("#b2987a"))
+	t.set_color("font_disabled_color", "PopupMenu", Color("#9e9091"))
 	t.set_constant("v_separation", "PopupMenu", 10)
 	t.set_constant("h_separation", "PopupMenu", 9)
 	t.set_color("font_color", "Label", PAPER)
@@ -89,8 +90,8 @@ static func theme() -> Theme:
 	var focus := box(Color.TRANSPARENT, GOLD, 4, 2)
 	var normal := plate(INK, LINE)
 	var hover := plate(COPPER, GOLD)
-	var pressed := plate(Color("#784f2b"), GOLD)
-	var disabled := plate(Color("#23150e"), Color("#503824"))
+	var pressed := plate(Color("#654a31"), GOLD)
+	var disabled := plate(Color("#1e1a21"), Color("#423643"))
 	for kind: String in ["Button", "OptionButton", "MenuButton", "CheckButton", "CheckBox"]:
 		if kind != "CheckBox" and kind != "CheckButton":
 			t.set_stylebox("normal", kind, normal)
@@ -104,12 +105,12 @@ static func theme() -> Theme:
 		t.set_color("font_hover_color", kind, GOLD)
 		t.set_color("font_pressed_color", kind, HONEY)
 		t.set_color("font_hover_pressed_color", kind, HONEY)
-		t.set_color("font_disabled_color", kind, Color("#b2987a"))
+		t.set_color("font_disabled_color", kind, Color("#9e9091"))
 	t.set_stylebox("normal", "LineEdit", plate(DEEP, LINE))
 	t.set_stylebox("focus", "LineEdit", focus)
 	t.set_color("font_color", "LineEdit", PAPER)
 	t.set_color("caret_color", "LineEdit", GOLD)
-	t.set_color("selection_color", "LineEdit", Color("#784f2b"))
+	t.set_color("selection_color", "LineEdit", Color("#654a31"))
 	t.set_stylebox("tab_unselected", "TabContainer", normal)
 	t.set_stylebox("tab_selected", "TabContainer", pressed)
 	t.set_stylebox("tab_hovered", "TabContainer", hover)
@@ -118,7 +119,7 @@ static func theme() -> Theme:
 	t.set_color("font_unselected_color", "TabContainer", MUTED)
 	t.set_color("font_hovered_color", "TabContainer", HONEY)
 	for kind: String in ["HScrollBar", "VScrollBar"]:
-		var track := box(Color("#170e09"), Color.TRANSPARENT, 3, 0)
+		var track := box(Color("#100e15"), Color.TRANSPARENT, 3, 0)
 		track.set_content_margin_all(4)
 		var grip := box(Color("#a98b60"), Color.TRANSPARENT, 3, 0)
 		grip.set_content_margin_all(4)
@@ -126,7 +127,7 @@ static func theme() -> Theme:
 		t.set_stylebox("grabber", kind, grip)
 		t.set_stylebox("grabber_highlight", kind, box(GOLD, Color.TRANSPARENT, 3, 0))
 		t.set_stylebox("grabber_pressed", kind, box(HONEY, Color.TRANSPARENT, 3, 0))
-	var tooltip := plate(Color("#24150ff9"), LINE, 12.0)
+	var tooltip := plate(Color("#18151ffa"), LINE, 12.0)
 	tooltip.content_margin_top = 8
 	tooltip.content_margin_bottom = 8
 	t.set_stylebox("panel", "TooltipPanel", tooltip)
@@ -151,6 +152,8 @@ static func attach_dialog(dialog: ConfirmationDialog) -> void:
 static func prepare_dialog(dialog: ConfirmationDialog) -> void:
 	# The theme affects the minimum size and must precede popup_centered().
 	dialog.theme = dialog.get_tree().root.theme
+	action(dialog.get_cancel_button())
+	action(dialog.get_ok_button(), true)
 
 
 static func _sync_shade(dialog: ConfirmationDialog, shade: ColorRect) -> void:
@@ -161,31 +164,29 @@ static func _sync_shade(dialog: ConfirmationDialog, shade: ColorRect) -> void:
 static func action(button: Button, primary := false, size := 16) -> void:
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_size_override("font_size", size)
-	button.add_theme_stylebox_override("normal", plate(GOLD if primary else INK, PAPER if primary else LINE))
-	button.add_theme_stylebox_override("hover", plate(PAPER if primary else COPPER, GOLD))
+	button.add_theme_stylebox_override("normal", gold_plate() if primary else plate(INK, LINE))
+	button.add_theme_stylebox_override("hover", gold_plate(true) if primary else plate(COPPER, GOLD))
 	var pressed := plate(BRASS if primary else DEEP, HONEY)
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_stylebox_override("hover_pressed", pressed)
 	button.add_theme_stylebox_override("disabled", plate(INK, EDGE))
 	button.add_theme_stylebox_override("focus", box(Color.TRANSPARENT, HONEY if primary else GOLD, 4, 2))
 	for state in ["font_color", "font_pressed_color", "font_focus_color", "font_hover_color", "font_hover_pressed_color"]:
-		button.add_theme_color_override(state, DEEP if primary else (PAPER if state == "font_color" else GOLD))
+		button.add_theme_color_override(state, Color("#271907") if primary else (PAPER if state == "font_color" else GOLD))
 	button.add_theme_color_override("font_disabled_color", MUTED)
 
 
 static func draw_frame(node: Control) -> void:
 	var area := Rect2(Vector2.ZERO, node.size)
-	var rim := box(Color("#24150ffa"), BRASS, 8)
-	rim.shadow_color = Color("#180a05b0")
+	var rim := box(Color("#1b161ff7"), BRASS, 8)
+	rim.shadow_color = Color("#07050aa0")
 	rim.shadow_size = 14
 	node.draw_style_box(rim, area)
-	node.draw_style_box(box(Color.TRANSPARENT, Color("#73482c"), 5), area.grow(-6))
-	corners(node, 9, 26)
-	for y: float in [6.0, node.size.y - 6]:
+	for y: float in [0.0, node.size.y]:
 		var center := Vector2(node.size.x / 2, y)
 		node.draw_line(center - Vector2(54, 0), center + Vector2(54, 0), BRASS)
-		diamond(node, center, 9, DEEP)
-		diamond(node, center, 6, GOLD)
+		diamond(node, center, 8, DEEP)
+		diamond(node, center, 4, GOLD)
 
 
 static func draw_border(node: Control) -> void:
@@ -205,3 +206,64 @@ static func diamond(node: Control, point: Vector2, extent: float, color: Color) 
 	var h := Vector2(extent, 0)
 	var v := Vector2(0, extent)
 	node.draw_colored_polygon(PackedVector2Array([point - h, point - v, point + h, point + v]), color)
+
+
+static func gold_plate(hot := false) -> StyleBoxFlat:
+	var tile := plate(Color("#ffda83") if hot else Color("#efb443"), Color("#ffde94"))
+	tile.border_width_bottom = 3
+	tile.shadow_size = 9 if hot else 5
+	tile.shadow_color = Color("#ffb03845") if hot else Color("#ffa5282b")
+	return tile
+
+
+## Entries are "key|action". Draw only on the host's normal redraw (not per frame).
+static func keys(node: Control, items: Array, bottom_right := Vector2.ZERO) -> void:
+	if items.is_empty():
+		return
+	var anchor: Vector2 = bottom_right if bottom_right != Vector2.ZERO else node.size
+	var font := node.get_theme_default_font()
+	var fs := 15
+	var rows := []
+	var length := 0.0
+	for raw in items:
+		var parts := str(raw).split("|", true, 1)
+		if parts.size() < 2 or parts[0].is_empty():
+			continue
+		var key_w := maxf(22, ceilf(font.get_string_size(parts[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 1).x) + 12)
+		var text_w := ceilf(font.get_string_size(parts[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+		length += key_w + text_w + 26
+		rows.append([parts[0], parts[1], key_w, text_w])
+	if rows.is_empty():
+		return
+	var x := anchor.x - length - 20.0
+	var y := anchor.y - 28.0
+	node.draw_rect(Rect2(x-16,y-19,length+36,38),Color("#18141df2"))
+	for i in 16:
+		node.draw_rect(Rect2(x-80+i*4,y-19,4,38),Color(0.094,0.078,0.114,0.95*i/16.0))
+	for offset in [-19,19]:
+		node.draw_line(Vector2(x-16,y+offset),Vector2(anchor.x,y+offset),Color("#bb925875"))
+	var cap := box(Color("#f2d194"),Color.TRANSPARENT,4,0)
+	for row in rows:
+		node.draw_style_box(cap,Rect2(x,y-11,row[2],22))
+		node.draw_string(font,Vector2(x,y+5),row[0],HORIZONTAL_ALIGNMENT_CENTER,row[2],fs-1,DEEP)
+		x += row[2]+8
+		node.draw_string(font,Vector2(x,y+5),row[1],HORIZONTAL_ALIGNMENT_LEFT,-1,fs,PAPER)
+		x += row[3]+18
+
+
+static func rule(node: Control, a: Vector2, b: Vector2) -> void:
+	node.draw_line(a,b,Color("#c39f6855"),1,true)
+	diamond(node,a,2.3,BRASS)
+	diamond(node,b,2.3,BRASS)
+
+
+static func medallion(node: Control, at: Vector2, radius: float, tint := GOLD, active := false) -> void:
+	node.draw_circle(at,radius,Color("#18141eb8"))
+	node.draw_arc(at,radius,0,TAU,80,tint,1.4 if active else 1.0,true)
+	node.draw_arc(at,radius+6,0,TAU,80,Color(tint,0.42),1.0,true)
+	for i in 8:
+		var a := i*PI/4
+		node.draw_arc(at,radius+3,a-0.26,a+0.26,16,Color(tint,0.6),1.0,true)
+		var p := at+Vector2.from_angle(a)*(radius+6)
+		diamond(node,p,4.5 if i%2==0 else 2.5,tint)
+		diamond(node,p,2.2 if i%2==0 else 1.0,DEEP)

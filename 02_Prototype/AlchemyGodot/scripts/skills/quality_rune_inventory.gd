@@ -2,7 +2,15 @@ extends "res://scripts/skills/quality_rune_catalog.gd"
 
 signal changed
 
-const RETIRED_RUNES := ["trail","focus","imbue"]
+const SAVE_VERSION := 7
+# Old keys only exist at the save boundary. Prefer related effects, then
+# use a legal alternative when the owner's other sockets already use it.
+const RETIRED_RUNES := {
+	"trail":"crit_chance", "focus":"crit_chance", "imbue":"crit_chance",
+	"gather":"extract", "gild":"kill_chain", "film":"retort",
+	"slowfield":"control_time", "reserve_damage":"damage_up",
+	"overflow":"link", "trap":"pull",
+}
 
 var introductory := false
 var hosts: Array = ["magic_bolt"]
@@ -24,6 +32,7 @@ var borrowed_skill := ""
 
 var talent_ranks: Dictionary = {}
 var talent_configured := false
+var _deferred_level_two := {}
 var ten_bolt_slots := true
 var fixed_rune := ""
 var furnace_pending := false
@@ -96,6 +105,27 @@ func configure_talents(ranks: Dictionary, _empty_loadout: bool, fixed: String, f
 	specialization = ""
 	specialization_weight = 1.0
 
+func suspend_talents(actor_level: int) -> void:
+	# Already rolled offers, owned runes and pity are independent of talent availability.
+	talent_ranks = {}
+	refresh_left = 0
+	sealed_type = ""
+	furnace_pending = false
+	fixed_rune = ""
+	specialization = ""
+	specialization_weight = 1.0
+	reforge_inputs.clear()
+	for pending in queue:
+		pending.fixed = ""
+		pending.furnace = ""
+	# A legacy C2 opening offer is earned at level two with talents off.
+	# Save it in the original queue format, preserving any choices already rolled.
+	if actor_level == 1:
+		for i in queue.size():
+			if reward_level(queue[i].id) == 2:
+				_deferred_level_two = queue.pop_at(i)
+				break
+
 func has_talent(id: String) -> bool:
 	return int(talent_ranks.get(id,0)) > 0
 
@@ -109,7 +139,7 @@ func set_hosts(ids: Array) -> void:
 	hosts.clear()
 	for id in ids:
 		var host := str(id)
-		if hosts.size() < 5 and host != "magic_bolt" and host not in hosts and supports(host,"split"):
+		if hosts.size() < 5 and host not in hosts and CHART.SKILLS.has(host):
 			hosts.append(host)
 	ten_bolt_slots = hosts.is_empty()
 	if ten_bolt_slots:
@@ -251,7 +281,11 @@ func _unused_key(key: String) -> bool:
 func enqueue(key: String) -> void:
 	if not _unused_key(key):
 		return
-	queue.append(_reward_row(key,[]))
+	if key == _deferred_level_two.get("id",""):
+		queue.append(_deferred_level_two)
+		_deferred_level_two = {}
+	else:
+		queue.append(_reward_row(key,[]))
 	changed.emit()
 
 func has_pending() -> bool:
@@ -308,18 +342,14 @@ func _partner_at(rune: String, host: String, replacing: String) -> Dictionary:
 		var hint := pair_hint(rune,other,live)
 		if not hint.is_empty() and supports(live,other):
 			return {"host":host,"mate":NAMES[other],"hint":hint,"swap":replacing}
-	if rune not in ["shatter","gather","extract"]:
+	if rune != "shatter":
 		return {}
 	for candidate in hosts:
 		if candidate == host:
 			continue
 		var source := _effective_host(candidate)
-		if rune == "shatter" and source not in NO_DAMAGE:
+		if source not in NO_DAMAGE:
 			return {"host":host,"mate":host_name(source),"hint":"击中有裂痕的敌人，打出碎片","swap":replacing}
-		var complement := "extract" if rune == "gather" else "gather"
-		if rune in ["gather","extract"] and not _uid(source,complement).is_empty():
-			var reminder := "吸来的经验球能缩短%s的冷却" if rune == "gather" else "%s吸来的经验球能缩短冷却"
-			return {"host":host,"mate":NAMES[complement],"hint":reminder % host_name(source),"swap":replacing}
 	return {}
 
 func partner_for(rune: String, host := "", replacing := "", equipped := false) -> Dictionary:
@@ -516,7 +546,7 @@ func current_offers() -> Array:
 			q.fixed = fixed_rune
 		elif introductory and level == 2 and offers.is_empty():
 			# Teach a simple first card without hard-coding a priority winner.
-			for key in ["area_up","damage_up","film","gather"]:
+			for key in ["area_up","damage_up","heal_up","concentrate"]:
 				if key != excluded and not targets(key).is_empty():
 					offers.append(key)
 					break
@@ -779,91 +809,143 @@ func relocate(uid: String, host: String, index: int) -> bool:
 	return true
 
 func snapshot() -> Dictionary:
-	return {"version":5,"talents":talent_ranks.duplicate(),"configured":talent_configured,"ten":ten_bolt_slots,
+	var saved_queue := queue.duplicate(true)
+	if not _deferred_level_two.is_empty():
+		saved_queue.append(_deferred_level_two.duplicate(true))
+	return {"version":SAVE_VERSION,"talents":talent_ranks.duplicate(),"configured":talent_configured,"ten":ten_bolt_slots,
 		"draft_count":draft_count,"partner_seen":partner_seen,"partner_misses":partner_misses,"latest_host":latest_host,
 		"priority_misses":priority_misses,
 		"fixed":fixed_rune,"furnace":furnace_pending,"sealed":sealed_type,"refined":refined,"reforged":reforged,
 		"forge_cache":reforge_cache.duplicate(true),"forge_inputs":reforge_inputs.duplicate(),"slots":slots.duplicate(true),"items":instances.duplicate(true),"next":next_item,
-		"queue":queue.duplicate(true),"receipts":receipts.duplicate(true),"refresh":refresh_left,"rng":str(random.state),
+		"queue":saved_queue,"receipts":receipts.duplicate(true),"refresh":refresh_left,"rng":str(random.state),
 		"marks":marks.duplicate(true),"spent":spent.duplicate(true),"spec":specialization,"weight":specialization_weight}
 
 # Migrate retired runes by instance, preserving slot, rank, receipts and draw RNG.
 # Pick a different compatible alternative if the preferred one is already mounted.
-func _replacement(host: String, avoid: Array) -> String:
-	for replacement in ["crit_chance","stride","quick","film","gather","slowfield","link","extract","concentrate","split","overflow"]:
-		if replacement not in avoid and supports(host,replacement):
-			return replacement
-	return "stride"
+func _replacement(old: String, host: String, avoid: Array, owned: Array = []) -> String:
+	var owners := [host] if host in hosts else hosts
+	var fallback := ""
+	var preferred := [RETIRED_RUNES.get(old, "")]
+	# Preserve the pre-v5 attack/support fallback order for older saves.
+	if old in ["trail","focus","imbue"]:
+		preferred.append_array(["stride","quick","link","extract","concentrate","split"])
+	for replacement in preferred + ALL_RUNES:
+		if replacement in avoid:
+			continue
+		for owner in owners:
+			if supports(owner, replacement):
+				if replacement not in owned:
+					return replacement
+				if fallback.is_empty():
+					fallback = replacement
+	return fallback
 
-func _migrate_retired(original: Dictionary) -> Dictionary:
+# Repair revealed hands in place without rolling the RNG or spending pity.
+# Keep priority cards in their original class when the roster allows it.
+func _repair_legacy_hand(hand: Array, blocked: Array) -> Dictionary:
+	var updates := {}
+	for i in hand.size():
+		var old = hand[i]
+		if not old is String:
+			continue
+		if old not in blocked and hosts.any(func(host): return supports(host,old)):
+			continue
+		var avoid := hand + blocked
+		var replacement := ""
+		if old in PRIORITY_RUNES:
+			for rune in PRIORITY_RUNES:
+				if rune not in avoid and hosts.any(func(host): return supports(host,rune)):
+					replacement = rune
+					break
+		if replacement.is_empty():
+			replacement = _replacement(old,"",avoid,PRIORITY_RUNES)
+		hand[i] = replacement
+		updates[old] = replacement
+	return updates
+
+func _migrate_inventory(original: Dictionary) -> Dictionary:
 	var data := original.duplicate(true)
 	var items = data.get("items",{})
 	var saved_slots = data.get("slots",{})
 	var mounted := {}
 	var converted := {}
+	var by_owner := {}
+	var maxed := []
+	var owned := []
 	if saved_slots is Dictionary:
 		for host in saved_slots:
 			if saved_slots[host] is Array:
 				for uid in saved_slots[host]:
-					mounted[str(uid)] = CHART.migrate_id(str(host))
+					mounted[str(uid)] = str(host) if host in hosts else CHART.migrate_id(str(host))
 	if items is Dictionary:
+		for item in items.values():
+			if item is Dictionary and item.get("rune") in ALL_RUNES:
+				owned.append(item.rune)
 		for uid in items:
 			var item = items[uid]
 			if not item is Dictionary or item.get("rune","") not in RETIRED_RUNES:
 				continue
-			var host: String = mounted.get(str(uid),"magic_bolt")
+			var host: String = mounted.get(str(uid),"")
 			var avoid := []
 			for other in mounted:
-				if mounted[other]==host and items.get(other) is Dictionary:
+				if host in hosts and mounted[other]==host and items.get(other) is Dictionary:
 					avoid.append(items[other].get("rune",""))
-			item.rune = _replacement(host,avoid)
+			var old: String = item.rune
+			item.rune = _replacement(old,host,avoid,owned)
+			owned.append(item.rune)
+			by_owner.get_or_add(host,{})[old] = item.rune
 			converted[str(uid)] = item.rune
 			for section in ["marks","spent"]:
 				if data.get(section) is Dictionary:
 					data[section].erase(uid)
+		for item in items.values():
+			if item is Dictionary and item.get("rune") in ALL_RUNES and int(item.get("level",1))>=3:
+				maxed.append(item.rune)
 	if data.get("receipts") is Dictionary:
 		for receipt in data.receipts.values():
 			if receipt is Dictionary and receipt.get("rune") in RETIRED_RUNES:
-				var host := str(receipt.get("host","magic_bolt"))
-				receipt.rune = converted.get(str(receipt.get("uid","")),_replacement(host,[]))
-	if data.get("sealed") in RETIRED_RUNES:
+				var host := str(receipt.get("host",""))
+				var replacement: String = converted.get(str(receipt.get("uid","")),"")
+				if replacement.is_empty():
+					replacement = by_owner.get(host,{}).get(receipt.rune,"")
+				receipt.rune = replacement if not replacement.is_empty() else _replacement(receipt.rune,host,[])
+	# Size runes from v6 still exist. Restore keeps their UID and rank,
+	# leaving them unbound if their old mist-flask socket no longer fits.
+	# Only offers without another compatible host need a new choice.
+	var no_attacks := not hosts.any(func(host): return supports(host,"enlarge"))
+	var size_keys := ["enlarge","shrink"] if no_attacks else []
+	if data.get("sealed") in RETIRED_RUNES or data.get("sealed") in size_keys:
 		data.sealed = ""
-	if data.get("fixed") in RETIRED_RUNES:
-		data.fixed = _replacement(str(hosts[0]),[])
 	if data.get("queue") is Array:
 		for row in data.queue:
 			if not row is Dictionary or not row.get("offers") is Array:
 				continue
-			var updates := {}
-			for i in row.offers.size():
-				var old = row.offers[i]
-				if old in RETIRED_RUNES:
-					row.offers[i] = _replacement(str(hosts[0]),row.offers)
-					updates[old] = row.offers[i]
+			var updates := _repair_legacy_hand(row.offers,maxed+[data.get("sealed","")])
+			if row.get("fixed") in updates and data.get("fixed") == row.fixed:
+				data.fixed = updates[row.fixed]
 			for flag in ["fixed","furnace"]:
-				if row.get(flag) in RETIRED_RUNES:
+				if row.get(flag) in updates or row.get(flag) in RETIRED_RUNES:
 					row[flag] = updates.get(row[flag],"")
 			if not updates.is_empty():
 				row.revision = int(row.get("revision",0))+1
+	if data.get("fixed") in RETIRED_RUNES or data.get("fixed") in size_keys:
+		data.fixed = _replacement(data.fixed,"",maxed+[data.get("sealed","")],PRIORITY_RUNES)
 	if data.get("forge_cache") is Dictionary:
 		for key in data.forge_cache:
 			var choices = data.forge_cache[key]
 			if not choices is Array:
 				continue
-			var avoid: Array = choices.duplicate()
+			var avoid := maxed.duplicate()
 			if items is Dictionary:
 				for uid in str(key).split("/"):
 					if items.get(uid) is Dictionary:
 						avoid.append(items[uid].get("rune",""))
-			for i in choices.size():
-				if choices[i] in RETIRED_RUNES:
-					choices[i] = _replacement(str(hosts[0]),avoid)
-					avoid.append(choices[i])
+			_repair_legacy_hand(choices,avoid)
 	return data
 
 func restore(data: Dictionary) -> void:
-	if int(data.get("version",0))<5:
-		data = _migrate_retired(data)
+	if int(data.get("version",0))<SAVE_VERSION:
+		data = _migrate_inventory(data)
 	talent_ranks = data.get("talents",{}).duplicate() if data.get("talents") is Dictionary else {}
 	talent_configured = data.get("configured",false)
 	ten_bolt_slots = hosts == ["magic_bolt"]
@@ -927,6 +1009,7 @@ func restore(data: Dictionary) -> void:
 	elif not reforge_cache.get("/".join(reforge_inputs)) is Array:
 		reforge_inputs.clear()
 	queue.clear()
+	_deferred_level_two = {}
 	receipts = data.receipts.duplicate(true) if data.get("receipts") is Dictionary else {}
 	var pending := {}
 	var saved_queue = data.get("queue",[])

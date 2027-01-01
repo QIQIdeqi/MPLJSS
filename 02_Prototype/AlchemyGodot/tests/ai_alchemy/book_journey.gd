@@ -467,6 +467,10 @@ func explore() -> void:
 
 func original() -> void:
 	await click(book.header.get_node("Original"))
+	# Offline preference trials can leave an unsaved draft alongside the two
+	# archived spells. Confirm explicitly as a player returning to the menu.
+	if is_instance_valid(book) and is_instance_valid(book._leave) and book._leave.visible:
+		await click(book._leave.get_ok_button())
 	if not check(not menu.has_node("Spellbook") and menu.get_node("Actions/Start").is_visible_in_tree(),"back to original"): return
 	await snapshot("50_original")
 	await click(menu.get_node("Actions/SkillTest"))

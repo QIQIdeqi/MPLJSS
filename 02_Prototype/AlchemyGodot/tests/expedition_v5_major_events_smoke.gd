@@ -144,7 +144,7 @@ func exercise(kind: int, key: Vector2i) -> void:
 		for e: Dictionary in w.mobs("elite").duplicate():
 			f.damage_enemy(e,99999)
 	check(w.state==w.State.RESULT and w.result=="精通达成" and not f.portal_ready,"complete and pay out, never open a world boss gate")
-	check(w._event_rewards(false).size()==16 and w._event_rewards(true).size()==24,"large reward uses same fountain with larger payout")
+	check(w._event_rewards(false).size()==4 and w._event_rewards(true).size()==6,"large event doubles the ordinary and mastery offers before pacing")
 	f.player.position=site.position
 	w.tick(4.0)
 	f._retire_chunk(key)

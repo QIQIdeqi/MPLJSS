@@ -13,7 +13,23 @@ static func compose(p) -> bool:
 	var spin: float = s.get("roll",0.0)
 	if p.direction.x<0: spin = -spin
 	if s.get("circling",false):
-		_rock(p,origin,radius*.80,0.0,p.direction.angle())
+		var turn := float(s.get("roll",p.phase*TAU*3.0))
+		var signum := -1.0 if p.direction.x<0 else 1.0
+		var r := float(s.extent)
+		match p.number:
+			112: _rock(p,origin,r*1.15,0,turn*signum)
+			113:
+				var flip := fposmod(turn*.25,1.0)
+				var angle := (floorf(turn*.25)+smoothstep(.03,.94,flip))*PI*.5
+				_rock(p,origin,r*.88,88.0*flip*(1.0-flip),angle*signum)
+			114:
+				for i in [-1,0,1]:
+					_rock(p,origin+p.direction.orthogonal()*i*r,r*.44,0,(turn+i*2.3)*signum,.74)
+			116:
+				var crest := .5-.5*cos(turn*1.7)
+				_rock(p,origin,r*(.77+.46*crest),10.0*crest,turn*signum)
+			117: _rock(p,origin,r*.8*(1.30-.82*p.phase),0,turn*signum)
+			_: _rock(p,origin,r*.80,0,turn*signum)
 		return true
 	if at<=0.0: return true
 	if p.number==114:
@@ -91,6 +107,7 @@ static func _rebound(p, spin: float) -> void:
 # Keep the visible lower rim above the sampled floor even with an oblique HD
 # camera. A cube's support height grows as it tips onto a corner.
 static func _rock(p, at: Vector2, radius: float, lift: float, spin: float, stretch := 1.0) -> void:
+	radius *= p.body_scale
 	var foot: Vector3 = p.at(at,-4.0)
 	var shadow := radius*(1.0-.005*lift)
 	_facet(p,foot,shadow,0.0,.48,0.0,.59,true)

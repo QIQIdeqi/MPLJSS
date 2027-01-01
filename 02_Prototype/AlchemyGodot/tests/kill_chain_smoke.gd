@@ -38,7 +38,8 @@ func _run() -> void:
 	check((CATALOG.GENERAL + CATALOG.SPECIAL).slice(0,30) == preload("res://scripts/hd2d/rune_icons.gd").ORDER.slice(0,30), "original 30 stone indices unchanged")
 	check(not CATALOG.supports("sk_mist_flask","kill_chain"), "non-damaging mist is ineligible")
 	for host in CATALOG.CHART.ids() + [BOLT]:
-		check(CATALOG.supports(host,"kill_chain") == CATALOG.supports(host,"damage_up"), host + " eligibility")
+		var native_chain: bool = host == "sk_soul_orb_v9"
+		check(CATALOG.supports(host,"kill_chain") == (CATALOG.supports(host,"damage_up") and not native_chain), host + " eligibility")
 	for level in [1,2,3]:
 		_limit(FIREBALL,level)
 		_limit(BOLT,level)
@@ -154,6 +155,11 @@ func _source_and_cycle() -> void:
 	check(stage.build_dummy_kills == 7 and stage.build_casts.get(FIREBALL,0) == 7,
 			"a new cooldown cycle earns its own repeats independently")
 
+func _toughen_survivors(start: int) -> void:
+	for i in range(start,stage.enemies.size()):
+		stage.enemies[i].hp = 500.0
+		stage.enemies[i].max_hp = 500.0
+
 # One lethal target and durable neighbours let every damage skill recast,
 # even when its first hit covers the whole group. Hold natural casts back.
 func _damage_hosts() -> void:
@@ -163,12 +169,30 @@ func _damage_hosts() -> void:
 		_equip(host,1)
 		stage.hp = 25.0
 		stage.test_basic_attack = false
-		for i in range(1,stage.enemies.size()):
-			stage.enemies[i].hp = 500.0
-			stage.enemies[i].max_hp = 500.0
 		var number := CATALOG.CHART.number(host)
 		var rt: SkillRuntime = stage.test_skills().runtime_for(host)
+		var approach := number in [28,29,58,88,108,128]
+		# Hotspot chooses a fresh random target per pulse. Make the first
+		# pulse lethal regardless of target, then toughen all survivors.
+		if number != 47:
+			_toughen_survivors(1)
+		var victim: Dictionary = stage.enemies[0]
+		if approach:
+			for i in stage.enemies.size():
+				stage.enemies[i].body.position = stage.player.position + Vector2(228+4*i,24*i)
+		elif number == 5:
+			victim.body.position = stage.player.position + Vector2.RIGHT * rt.range_px() * .25
+		elif number in [44,63]:
+			# The closer, sturdy dummy aims along the gap between the two lanes.
+			var lane := rt.radius_px() * (1.0 if number == 44 else .74)
+			victim.body.position = stage.player.position + Vector2(68,lane)
+		elif number == 83:
+			# Any three random acid splashes should reach the weak dummy.
+			for i in stage.enemies.size():
+				stage.enemies[i].body.position = stage.player.position + Vector2(48+2*i,0)
 		for frame in 126:
+			if approach and frame >= 12 and stage.build_dummy_kills == 0:
+				victim.body.position = Vector2(victim.body.position).move_toward(stage.player.position,192.0*STEP)
 			if number in [26,69,109,139]:
 				stage.player.walked_this_frame = true
 				stage.player.walk_from = stage.player.position
@@ -176,6 +200,8 @@ func _damage_hosts() -> void:
 			if frame == 14 and number in [80,129]:
 				for e in stage.enemies: e._hit_counter = int(e.get("_hit_counter",0))+1
 			stage.advance_combat_skills(STEP,false)
+			if number == 47 and stage.build_dummy_kills == 1:
+				_toughen_survivors(0)
 			if stage.build_casts.get(host,0) >= 1:
 				rt.cooldown_left = 10.0
 			if stage.build_casts.get(host,0) >= 2:

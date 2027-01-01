@@ -46,7 +46,9 @@ func setup(source: Node2D) -> void:
 	_map_veil.mouse_filter = MOUSE_FILTER_IGNORE
 	_map_veil.show_behind_parent = true
 	_map_veil.visible = atlas
-	F.veil(_map_veil)
+	# Combine the former two dark washes below the terrain and legend.
+	_map_veil.color = Color("#141119fc")
+	_map_veil.material = F.IMPRINT
 	add_child(_map_veil)
 	_map_veil.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	name = "WildCountrySurvey"

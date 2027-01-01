@@ -77,11 +77,11 @@ func setup(panel) -> void:
 		socket.gui_input.connect(_socket_input.bind(i))
 		sockets.append(socket)
 	var grid := _grid()
+	grid.columns = 6
 	for rune in RUNES.GENERAL + RUNES.SPECIAL:
 		var button := _cell(grid,RUNES.NAMES[rune],_toggle.bind(rune),"TrialRune_"+rune)
 		button.icon = ICONS.texture(rune)
-		button.add_theme_constant_override("icon_max_width",17)
-		button.add_theme_constant_override("h_separation",3)
+		console.rune_token(button)
 		button.texture_filter = Control.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		button.mouse_entered.connect(_inspect.bind(rune))
 		button.mouse_exited.connect(_show_pair)
@@ -318,12 +318,6 @@ func _refresh(bindings: Array) -> void:
 			if not hint.is_empty():
 				button.tooltip_text += "\n与%s联动　%s" % [RUNES.NAMES[mate],hint]
 		var chosen := equipped.has(rune)
-		button.text = ("✓ " if chosen else "") + SHORT.get(rune,RUNES.NAMES[rune])
-		button.add_theme_color_override("font_color",console.GOLD if chosen else console.INK)
-		if chosen:
-			var box: StyleBoxFlat = console.F.plate(Color("#583618"),console.GOLD)
-			box.set_content_margin_all(2)
-			button.add_theme_stylebox_override("normal",box)
-		else:
-			button.remove_theme_stylebox_override("normal")
+		button.text = SHORT.get(rune,RUNES.NAMES[rune])
+		console.select_token(button,chosen)
 	_show_pair()

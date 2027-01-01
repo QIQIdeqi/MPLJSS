@@ -51,8 +51,6 @@ func advance(stage, delta: float) -> void:
 	for entry: Dictionary in stage.enemies:
 		var body: ENEMY = entry.body
 		var speed: float = stage.FAMILY_HITS.walk_scale(entry)
-		if stage.quality_battle:
-			speed = minf(speed, stage.quality_battle.runes.enemy_speed_scale(entry, speed))
 		if entry.get("freeze_left", 0.0) > 0.0 or entry.get("root_left", 0.0) > 0.0 or entry.get("rewinding", false):
 			speed = 0.0
 		entry.turn_left -= delta * speed

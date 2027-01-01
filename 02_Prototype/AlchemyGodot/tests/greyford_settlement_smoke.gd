@@ -2,7 +2,6 @@ extends SceneTree
 ## Run without --migration-test. Both cases use their own SSD save under .godot.
 
 const MATERIALS := preload("res://data/materials/material_data.gd")
-const DROPS := preload("res://data/materials/drop_table.gd")
 const START_COINS := 23
 const RUN_COINS := 13
 
@@ -81,11 +80,13 @@ func test_return(save_path: String, fail_first_write: bool) -> bool:
 	for id: String in ceremony.payout:
 		expected_rewards[id] = int(expected_rewards.get(id, 0)) + int(ceremony.payout[id])
 	check(ceremony.drops.size() == unit_count, "ceremony emits one visual drop per material unit")
-	if DROPS.TEST_ALL_MATERIALS:
-		check(unit_count == 1 and ceremony.drops.size() == 1 and MATERIALS.ids().has(ceremony.drops.front().material_id)
-			and ceremony.payout.get(ceremony.drops.front().material_id) == 1, "Boss emits one random crafting material")
-	else:
-		check(unit_count >= 13 and ceremony.fountain._waves.size() == 5, "standard Boss payout spans five waves")
+	var harvest := 0
+	for id: String in MATERIALS.MANOR:
+		var units := int(ceremony.payout.get(id,0))
+		check(units > 0, "Manor drops " + id)
+		harvest += units
+	check(harvest >= 5 and harvest <= 12 and unit_count == harvest+1, "Boss drops one base ingredient and 5-12 modifier ingredients")
+	check(ledger.manor_formulas and not profile.save.get_value("quality_skills","manor_formulas",false), "Recipes pending, not yet committed")
 	check(not boss.can_open_skill_alchemy() and not boss.settle_run() and ledger.total() == 2,
 		"ceremony blocks early return and credits no duplicate drops")
 	boss.leave_run()
@@ -177,6 +178,7 @@ func test_return(save_path: String, fail_first_write: bool) -> bool:
 	var reloaded := ProfileStore.new()
 	reloaded.setup(saved, save_path)
 	check(reloaded.material_inventory == expected_inventory, "disk inventory credits each material once")
+	check(saved.get_value("quality_skills","manor_formulas",false), "first victory unlocks recipes together with materials")
 	check(saved.get_value("village", "coins", 0) == START_COINS + RUN_COINS, "disk credits coins once")
 	check(reloaded.settled_runs == [run_id], "disk contains exactly one settlement marker for this run")
 	return true

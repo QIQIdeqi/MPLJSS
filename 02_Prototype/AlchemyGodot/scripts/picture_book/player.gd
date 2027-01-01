@@ -177,8 +177,41 @@ func _set_text(view: Label, state: Dictionary) -> void:
 	backdrop.content_margin_top = 0
 	backdrop.content_margin_bottom = 0
 	view.add_theme_stylebox_override("normal", backdrop)
+	var reserve := view.get_node_or_null("StoryCaptionShade") as TextureRect
+	if _storybook and not view.text.is_empty():
+		if reserve == null:
+			reserve = _caption_shade(view)
+		var measure := font.get_multiline_string_size(view.text, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x, fitted_size)
+		var spacing := view.get_theme_constant("line_spacing") * maxi(view.get_line_count() - 1, 0)
+		reserve.size = Vector2(minf(measure.x, view.size.x) + 104.0, measure.y + spacing + 38.0)
+		reserve.position = ((view.size - reserve.size) * 0.5).round()
+		reserve.show()
+	elif reserve:
+		reserve.hide()
 	view.visible = not view.text.is_empty()
 	view.modulate.a = 1.0
+
+## 与文本共用缩放和渐隐，整段只排一次，逐字显现时底色不跟着抖动。
+func _caption_shade(view: Label) -> TextureRect:
+	var layer := TextureRect.new()
+	layer.name = "StoryCaptionShade"
+	layer.mouse_filter = MOUSE_FILTER_IGNORE
+	layer.show_behind_parent = true
+	layer.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0, 0.06, 0.94, 1.0])
+	fade.colors = PackedColorArray([Color("#00000000"), Color("#00000062"), Color("#00000062"), Color("#00000000")])
+	var shade := GradientTexture2D.new()
+	shade.width = 256
+	shade.height = 64
+	shade.gradient = fade
+	layer.texture = shade
+	# 同时柔化纵向边缘，让纸纹能透过底色。
+	var mask := ShaderMaterial.new()
+	mask.shader = preload("res://shaders/hd2d/caption_falloff.gdshader")
+	layer.material = mask
+	view.add_child(layer)
+	return layer
 
 func _configure_storybook() -> void:
 	var was_storybook := _storybook

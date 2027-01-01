@@ -252,8 +252,8 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 				burst.call(body.position, Color(1, 0.4, 0.1))
 		Phase.DASH:
 			var before := body.position
-			var pace: float = quality_runes.enemy_speed_scale(entry) if quality_runes else 1.0
-			var step := minf(delta * pace * (460.0 if boss_style == 3 else DASH_SPEED), dash_remaining)
+
+			var step := minf(delta * (460.0 if boss_style == 3 else DASH_SPEED), dash_remaining)
 			var movement := aim * step
 			var next := (before + movement).clamp(travel_bounds.position, travel_bounds.end)
 			var collision := body.move_and_collide(next - before)
@@ -321,8 +321,8 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 				shots.remove_at(i)
 			continue
 		var before: Vector2 = shot.point
-		var pace: float = quality_runes.projectile_speed_scale(shot.point) if quality_runes else 1.0
-		shot.point += shot.direction * SHOT_SPEED * delta * pace
+
+		shot.point += shot.direction * SHOT_SPEED * delta
 		shot.life -= delta
 		if shot.life <= 0.0 or not travel_bounds.has_point(shot.point) or wall_hit(before, shot.point) != shot.point:
 			shots.remove_at(i)

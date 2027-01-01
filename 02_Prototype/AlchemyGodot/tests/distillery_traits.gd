@@ -47,9 +47,12 @@ func _run() -> void:
 	var hp := float(stage.hp)
 	HIT.resolve(stage,target,{"attribute":"以太"},17,true)
 	_check(is_equal_approx(stage.hp,hp+1.7),"10% of actual damage")
-	for id in ["sk_fireball","sk_condensing_tube","sk_quartz_reed"]:
+	# The base fireball explicitly excludes both duration and shatter.
+	_check(not stage.configure_quality_test(["sk_fireball"],[{"host":"sk_fireball","rune":"control_time","level":1,"slot":0}]),"excluded fireball duration")
+	for id in ["sk_blast_flask","sk_condensing_tube","sk_quartz_reed"]:
 		var binds := []
-		for rune in ["spread","control_time","shatter"]:
+		_check(not stage.configure_quality_test([id],[{"host":id,"rune":"control_time","level":1,"slot":0}]),"属性异常不解锁延控 "+id)
+		for rune in ["spread","shatter"]:
 			binds.append({"host":id,"rune":rune,"level":1,"slot":binds.size()})
 		_check(stage.configure_quality_test([id],binds),id)
 		var q = stage.quality_battle.runes
@@ -59,7 +62,7 @@ func _run() -> void:
 		var key: String = {"星火":"family_burn_left","晶核":"fracture_left","潮汐":"family_tide_left"}[cast.attribute]
 		target = stage.enemies[0]
 		HIT.resolve(stage,target,cast,10,true)
-		_check(float(target.get(key,0))>3.0, "duration "+id)
+		_check(is_equal_approx(float(target.get(key,0)),3.0), "duration "+id)
 		q.tick(.01,stage.player.position,stage.enemies)
 		var adjacent: Dictionary = stage.enemies[1]
 		var copied := float(adjacent.get(key,adjacent.get("slow_left",0)))

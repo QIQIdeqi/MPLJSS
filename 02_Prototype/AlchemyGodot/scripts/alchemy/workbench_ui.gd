@@ -8,8 +8,6 @@ const QUALITY_PANEL := preload("res://scripts/alchemy/quality_workshop_panel.gd"
 const INGREDIENT_BUTTON := preload("res://scripts/alchemy/workbench_ingredient_button.gd")
 const ANOMALY := preload("res://scripts/alchemy/workshop_anomaly.gd")
 const GRAPHICS := preload("res://scripts/settings/graphics.gd")
-const STAR := preload("res://scripts/alchemy/workshop_talents.gd")
-const STAR_PANEL := preload("res://scripts/alchemy/workshop_talent_panel.gd")
 const BREW_START := preload("res://audio/S_BrewStart.wav")
 const BREW_DONE := preload("res://audio/S_BrewDone.wav")
 const FURNACE_FOLEY := "res://audio/pharmacy_foley/pharmacy_furnace_open.wav"
@@ -29,6 +27,24 @@ var selected_tray := -1
 var selected_skill := ""
 var brew_potion := ""
 var potion_buttons := {}
+var potion_mode := false
+var formula_kind := "shape"
+var formula_buttons := {}
+var formula_previews := {}
+var pair_buttons: Array[Button] = []
+var modifier_info: Array[Control] = []
+var pairing: Array[Dictionary] = []
+var modifier_stock := {}
+var remove_modifier := Button.new()
+var track_prompt := PanelContainer.new()
+var track_label := Label.new()
+var track_apply := Button.new()
+var tracking_id := ""
+var skill_tab := Button.new()
+var potion_tab := Button.new()
+var use_potion := Button.new()
+var potion_made_at := -2.0
+var _skill_batch := 1
 var forecast: Dictionary = {}
 var receipt: Dictionary = {}
 var material_rows := {}
@@ -45,13 +61,11 @@ var audio := AudioStreamPlayer.new()
 @onready var _furnace_sound := _recorded_or(FURNACE_FOLEY, BREW_START)
 @onready var _shelving_sound := _recorded_or(BOTTLE_FOLEY, BREW_DONE)
 var skill_page := QUALITY_PANEL.new()
-var talent_panel := STAR_PANEL.new()
 var _choices := PanelContainer.new()
 var _text_layout := {}
 @onready var panel: Control = $Panel
 @onready var settings := get_node_or_null("/root/GameSettings")
 @onready var pot = %Pot
-@onready var talent_button: Button = %Talent
 @onready var feedback: Label = %Feedback
 @onready var bag_hint: Label = %BagHint
 @onready var slot_buttons: Array[Button] = [%Tray0, %Tray1]
@@ -67,8 +81,15 @@ func _ready() -> void:
 	%Selection.ui = self
 	%Selection.draw.connect(%Selection.selection)
 	_style_page()
+	_build_tabs()
 	_build_potions()
-	guide_toggle=Marker.make_toggle(%Selection,Vector2(1068,40),build_ui)
+	guide_toggle=Marker.make_toggle(%Selection,Vector2(1195,22),build_ui)
+	_flat_button(guide_toggle)
+	_build_suggestions()
+	_build_tracking()
+	_flat_button(%Exit)
+	%Exit.focus_mode = Control.FOCUS_NONE
+	%Clear.tooltip_text = "清空料槽"
 	panel.oversampling_with_scale = CanvasItem.OVERSAMPLING_WITH_SCALE_ENABLED
 	for control in %Selection.get_children() + [%Return]:
 		if control is Label or (control is Button and not control.text.is_empty()):
@@ -88,10 +109,6 @@ func _ready() -> void:
 	skill_page.back_requested.connect(_show_furnace)
 	skill_page.leave_requested.connect(close)
 	skill_page.recipe_requested.connect(_fill_known_recipe)
-	panel.add_child(talent_panel)
-	talent_panel.dismissed.connect(_show_furnace)
-	talent_panel.select_recipe.connect(_fill_known_recipe)
-	talent_button.pressed.connect(_show_talents)
 	%Codex.pressed.connect(_show_codex)
 	%Clear.pressed.connect(_clear_selection)
 	%Exit.pressed.connect(close)
@@ -174,9 +191,9 @@ func _style_page() -> void:
 		for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color"]:
 			skin.set_color(key, cls, PAPER)
 		skin.set_color("font_disabled_color", cls, Color("#91785e"))
-		skin.set_stylebox("normal", cls, _box(Color("#311e14e0"), Color("#956436")))
-		skin.set_stylebox("hover", cls, _box(Color("#593723"), GOLD))
-		skin.set_stylebox("pressed", cls, _box(Color("#784f2b"), GOLD))
+		skin.set_stylebox("normal", cls, _box(Color("#211a23f2"), Color("#a5855a")))
+		skin.set_stylebox("hover", cls, _box(Color("#41302e"), GOLD))
+		skin.set_stylebox("pressed", cls, _box(Color("#65462e"), GOLD))
 		skin.set_stylebox("disabled", cls, _box(Color("#23150e"), Color("#503824")))
 		var focus := _box(Color.TRANSPARENT, GOLD)
 		focus.draw_center = false
@@ -189,12 +206,11 @@ func _style_page() -> void:
 		title.add_theme_font_override("font",emphasis)
 	for control in [%Forecast,%Rate,%Counters]:
 		control.mouse_filter = Control.MOUSE_FILTER_PASS
-	%Rate.tooltip_text = "显示下一炉的实际成功率。连炼时每炉分别判定，保底与炉况会随之变化。"
 	for b in [%Brew,%Return,%Codex,%Clear,%Minus,%Plus,%Maximum,%Count,%Tray0,%Tray1]:
 		_flat_button(b)
 	for b in [%Brew,%Return]:
 		for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
-			b.add_theme_color_override(key,Color("#321b0e"))
+			b.add_theme_color_override(key,Color("#fffbed"))
 		b.add_theme_color_override("font_disabled_color",Color("#dac29b"))
 	for b in [%Clear,%Codex,%Maximum]:
 		b.add_theme_color_override("font_color",GOLD)
@@ -202,46 +218,232 @@ func _style_page() -> void:
 		l.add_theme_color_override("font_color",SOFT)
 
 func _flat_button(button: Button) -> void:
-	for style in ["normal","hover","pressed","disabled"]:
+	for style in ["normal","hover","pressed","hover_pressed","disabled"]:
 		button.add_theme_stylebox_override(style, StyleBoxEmpty.new())
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_color_override("font_hover_color", Color("#fffccc"))
 
+func _build_tabs() -> void:
+	for button: Button in [skill_tab,potion_tab]:
+		var potion := button == potion_tab
+		button.name = "PotionTab" if potion else "SkillTab"
+		button.text = "药剂炼金" if potion else "技能炼金"
+		button.position = Vector2(730 if potion else 545,9)
+		button.size = Vector2(165,66)
+		button.add_theme_font_size_override("font_size",22)
+		button.toggle_mode = true
+		_flat_button(button)
+		button.add_theme_color_override("font_pressed_color", Color("#ffda86"))
+		button.add_theme_color_override("font_color",Color("#bfb5ab"))
+		button.pressed.connect(_switch_tab.bind(potion))
+		%Selection.add_child(button)
+	for id: String in FORGE.POTIONS:
+		var button := Button.new()
+		button.name = "Formula_" + id
+		button.position = Vector2(30,399 + 107 * formula_buttons.size())
+		button.size = Vector2(337,94)
+		button.tooltip_text = FORGE.POTIONS[id] + " · " + FORGE.POTION_HINT[id]
+		_flat_button(button)
+		button.pressed.connect(_select_formula.bind(id))
+		%Selection.add_child(button)
+		formula_buttons[id] = button
+	use_potion.name = "UsePotion"
+	use_potion.text = "带回技能页"
+	use_potion.position = Vector2(1070,521)
+	use_potion.size = Vector2(263,56)
+	use_potion.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_flat_button(use_potion)
+	use_potion.add_theme_color_override("font_color",GOLD)
+	use_potion.add_theme_font_size_override("font_size",19)
+	use_potion.pressed.connect(_use_formula)
+	%Selection.add_child(use_potion)
+
+func _switch_tab(potion: bool) -> void:
+	if stage != "idle" or _writing or not $Panel/Page.visible:
+		return
+	if potion_mode != potion:
+		if potion:
+			_skill_batch = batch_count
+			if not brew_potion.is_empty():
+				formula_kind = brew_potion
+		potion_mode = potion
+		batch_count = 1 if potion else _skill_batch
+		selected_tray = -1
+		potion_made_at = -2.0
+		pot.clear_flights()
+		bag_hint.text = ""
+	build_ui()
+
+func _select_formula(id: String) -> void:
+	if not potion_mode or not FORGE.POTIONS.has(id) or _writing:
+		return
+	formula_kind = id
+	potion_made_at = -2.0
+	batch_count = 1
+	build_ui()
+
+func _use_formula() -> void:
+	if not potion_mode or _writing or FORGE.potion_stock(profile)[formula_kind] < 1:
+		return
+	brew_potion = formula_kind
+	_switch_tab(false)
+	potion_buttons[brew_potion].grab_focus()
+
 func _build_potions() -> void:
 	for kind: String in [""] + FORGE.POTIONS.keys():
-		var button := Button.new()
-		%Selection.add_child(button)
+		var button := INGREDIENT_BUTTON.new()
 		button.name = "Modifier_" + kind
-		button.text = "无药剂" if kind == "" else FORGE.POTIONS[kind]
-		button.icon = SPELLS.badge(kind)
+		button.modifier = true
+		button.material_id = kind
+		if kind.is_empty():
+			button.position = Vector2(652,85)
+			button.size = Vector2(136,162)
+			button.tray = 2
+			button.drop_material = _choose_potion
+		else:
+			button.drag_icon = pot.ITEMS.modifier_vial(kind)
+			button.position = Vector2(35 + 113 * (potion_buttons.size()-1),601)
+			button.size = Vector2(97,119)
 		button.toggle_mode = true
-		button.position = Vector2(491 + 116 * potion_buttons.size(),576)
-		button.size = Vector2(110,42)
-		button.z_index = 2
-		button.clip_text = true
-		button.add_theme_font_size_override("font_size",17)
-		button.add_theme_stylebox_override("hover_pressed",_box(Color("#784f2b"),GOLD))
+		_flat_button(button)
 		button.pressed.connect(_choose_potion.bind(kind))
+		button.gui_input.connect(_modifier_input.bind(kind))
+		%Selection.add_child(button)
 		potion_buttons[kind] = button
+	remove_modifier.position = Vector2(1280,111)
+	remove_modifier.size = Vector2(120,44)
+	remove_modifier.text = "取下变剂"
+	remove_modifier.add_theme_color_override("font_color",GOLD)
+	_flat_button(remove_modifier)
+	remove_modifier.pressed.connect(_choose_potion.bind(""))
+	%Selection.add_child(remove_modifier)
+
+func _modifier_input(event: InputEvent, id: String) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		if id.is_empty() or id == brew_potion:
+			_choose_potion("")
+			get_viewport().set_input_as_handled()
 
 func _choose_potion(kind: String) -> void:
-	if stage != "idle":
+	if stage != "idle" or potion_mode:
+		return
+	if not kind.is_empty() and (not FORGE.POTIONS.has(kind) or FORGE.potion_stock(profile)[kind] < 1):
 		return
 	brew_potion = kind
 	_selection_changed()
 
 func _refresh_potions() -> void:
-	var stock := FORGE.potion_stock(profile)
+	modifier_stock = FORGE.potion_stock(profile)
 	for kind: String in potion_buttons:
 		var button: Button = potion_buttons[kind]
 		button.set_pressed_no_signal(kind == brew_potion)
 		if kind == "":
-			button.tooltip_text = "炼制基础技能，每成功一炉随机获得一瓶药剂。"
+			button.tooltip_text = "拖入一瓶变剂。" if brew_potion.is_empty() else "点击取下变剂。"
 			continue
-		button.disabled = stock[kind] < 1
-		button.text = "%s ×%d" % [FORGE.POTIONS[kind].left(2), stock[kind]]
-		button.tooltip_text = "%s · %s。每成功一炉消耗一瓶，失手保留。\n炼制基础技能可随机获得药剂。" % [FORGE.POTIONS[kind], FORGE.POTION_HINT[kind]]
+		button.disabled = modifier_stock[kind] < 1
+		button.tooltip_text = "%s · %s。每成功一炉消耗一瓶，失手保留。\n击败庄园主后，可在「药剂炼金」补充。" % [FORGE.POTIONS[kind], FORGE.POTION_HINT[kind]]
+
+func _build_suggestions() -> void:
+	# Five primary recipes plus the reverse fire/dew pairing.
+	for i in 6:
+		var row := Button.new()
+		row.name = "Pair_" + str(i)
+		row.position = Vector2(1068,188+i*65)
+		row.size = Vector2(334,64)
+		_flat_button(row)
+		row.pressed.connect(_use_pair.bind(i))
+		%Selection.add_child(row)
+		pair_buttons.append(row)
+	for i in 3:
+		var tip := Control.new()
+		tip.position = Vector2(1075,325 + 87*i)
+		tip.size = Vector2(320,84)
+		%Selection.add_child(tip)
+		modifier_info.append(tip)
+
+func _refresh_suggestions() -> void:
+	pairing.clear()
+	if not potion_mode and selected_materials.count("") == 1:
+		var have := selected_materials[1 - selected_materials.find("")]
+		for id: String in material_rows:
+			var skill := FORGE.match_materials(have,id)
+			if skill.is_empty():
+				continue
+			var preview := FORGE.preview(profile,skill,brew_potion)
+			pairing.append({"id":id,"skill":skill,"rate":preview.rate,"known":profile.has_crafted_skill(skill)})
+	for i in pair_buttons.size():
+		var row := pair_buttons[i]
+		row.visible = i < pairing.size()
+		if row.visible:
+			var item: String = pairing[i].id
+			row.tooltip_text = "点击加入" + MATERIALS.name_of(item) if profile.material_count(item) > 0 else "库存不足，点击查看素材线索。"
+	var variants := not potion_mode and selected_skill != "" and brew_potion != ""
+	remove_modifier.visible = variants
+	for i in modifier_info.size():
+		var tip := modifier_info[i]
+		tip.visible = variants and (profile.has_crafted_skill(selected_skill) or profile.has_crafted_skill(forecast.options[i]))
+		if tip.visible:
+			var id: String = forecast.options[i]
+			tip.tooltip_text = FORGE.SKILLS.title(id) + "\n" + FORGE.SKILLS.definition(id).get("description","")
+
+func _use_pair(index: int) -> void:
+	if stage != "idle" or index >= pairing.size():
+		return
+	var id: String = pairing[index].id
+	if profile.material_count(id) > 0:
+		selected_tray = selected_materials.find("")
+		_select_material(id,pair_buttons[index].get_rect().get_center())
+	else:
+		_open_tracking(id)
+
+func _build_tracking() -> void:
+	track_prompt.name = "Tracking"
+	track_prompt.position = Vector2(434,251)
+	track_prompt.size = Vector2(572,280)
+	track_prompt.add_theme_stylebox_override("panel",_box(Color("#19151dfb"),GOLD))
+	var list := VBoxContainer.new()
+	list.alignment = BoxContainer.ALIGNMENT_CENTER
+	list.add_theme_constant_override("separation",29)
+	track_prompt.add_child(list)
+	track_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	track_label.add_theme_font_size_override("font_size",19)
+	list.add_child(track_label)
+	var actions := HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.add_theme_constant_override("separation",24)
+	list.add_child(actions)
+	var cancel := Button.new()
+	cancel.text = "返回工房"
+	cancel.pressed.connect(_close_tracking)
+	for button: Button in [cancel,track_apply]:
+		button.custom_minimum_size = Vector2(170,48)
+		actions.add_child(button)
+	track_apply.pressed.connect(_save_tracking)
+	panel.add_child(track_prompt)
+	track_prompt.hide()
+
+func _open_tracking(id: String) -> void:
+	tracking_id = id
+	track_label.text = "材料线索　·　%s\n\n格雷弗德外围的怪物和采集点都有机会掉落。\n追踪后，第 12、30 次击杀各额外掉落 1 份。" % MATERIALS.name_of(id)
+	track_apply.text = "取消追踪" if profile.tracked_quality_material()==id else "追踪素材"
+	_choices.hide()
+	%Selection.hide()
+	pot.hide()
+	track_prompt.show()
+	track_apply.grab_focus()
+
+func _close_tracking() -> void:
+	track_prompt.hide()
+	pot.show()
+	%Selection.show()
+
+func _save_tracking() -> void:
+	var item := "" if profile.tracked_quality_material()==tracking_id else tracking_id
+	if profile.set_tracked_quality_material(item):
+		_close_tracking()
+	else:
+		track_label.text = "保存失败，请重试。"
 
 func _build_inventory() -> void:
 	var ids := MATERIALS.ids()
@@ -249,7 +451,6 @@ func _build_inventory() -> void:
 		for id in ids:
 			if MATERIALS.quality_of(id) != grade:
 				continue
-			var i := material_rows.size()
 			var button := INGREDIENT_BUTTON.new()
 			button.name = "Material_" + id
 			button.material_id = id
@@ -258,7 +459,6 @@ func _build_inventory() -> void:
 			icon.atlas = pot.ART.materials
 			icon.region = Rect2((sprite_index%4)*144,floori(sprite_index/4.0)*144,144,144)
 			button.drag_icon = icon
-			button.position = Vector2(93 + 86 * (i % 4), 209 + 93 * floori(i / 4.0))
 			button.size = Vector2(74,80)
 			_flat_button(button)
 			%Selection.add_child(button)
@@ -271,15 +471,27 @@ func _build_inventory() -> void:
 			button.gui_input.connect(_material_input.bind(id))
 			material_rows[id] = {"button":button, "tier":MATERIALS.QUALITY_NAMES.keys().find(grade)}
 
+func _refresh_inventory() -> void:
+	var i := 0
+	for id: String in material_rows:
+		var button: Button = material_rows[id].button
+		button.visible = not potion_mode and profile.material_count(id) > 0
+		if button.visible:
+			button.position = Vector2(37 + 84 * (i % 4),168 + 84 * floori(i / 4.0))
+			i += 1
+	if i == 0:
+		bag_hint.text = ""
+
 func _hover_material(id: String) -> void:
-	if is_instance_valid(bag_hint):
+	if is_instance_valid(bag_hint) and not potion_mode:
 		bag_hint.text = MATERIALS.name_of(id) if not id.is_empty() else ""
 
 func _build_choices() -> void:
 	%Selection.add_child(_choices)
 	_choices.hide()
-	_choices.position = Vector2(1058, 469)
-	_choices.add_theme_stylebox_override("panel", _box(Color("#24150ffb"),GOLD))
+	_choices.position = Vector2(577, 555)
+	_choices.z_index = 5
+	_choices.add_theme_stylebox_override("panel", _box(Color("#19151dfd"),GOLD))
 	var list := HBoxContainer.new()
 	_choices.add_child(list)
 	for n in [1,5,10,0]:
@@ -377,10 +589,10 @@ func open() -> void:
 	suggested=""
 	guide_toggle.set_pressed_no_signal(not profile.has_crafted_skill("sk_mist_flask"))
 	panel.show()
-	STAR.ensure_offers(profile)
-	var talents := STAR.ranks(profile)
-	talent_button.visible = ["w2","w3","w5","w6","w9","w10"].any(func(id): return int(talents.get(id,0)) > 0)
 	brew_potion = ""
+	potion_mode = false
+	formula_kind = "shape"
+	potion_made_at = -2.0
 	selected_materials.assign(["", ""])
 	selected_tray = -1
 	batch_count = 1
@@ -425,8 +637,7 @@ func _recipe_target() -> Control:
 	if selected_tray>=0: return null
 	var name_of_skill:=FORGE.SKILLS.title(suggested)
 	if ingredients.is_empty():
-		%Forecast.text=name_of_skill
-		%Details.text="成药可带出村，确认出发才消耗。"
+		feedback.text="材料放好啦，按回车试试。"
 		return null if %Brew.disabled else %Brew
 	var next:String=ingredients[0]
 	var names:="%s + %s"%[MATERIALS.name_of(plan.main),MATERIALS.name_of(plan.aux)]
@@ -438,7 +649,6 @@ func _recipe_target() -> Control:
 	return material_rows[next].button
 
 func _show_furnace() -> void:
-	talent_panel.hide()
 	skill_page.hide()
 	$Panel/Page.show()
 	_change_stage("idle")
@@ -450,25 +660,21 @@ func _show_codex() -> void:
 		$Panel/Page.hide()
 		skill_page.open(profile, true)
 
-func _show_talents() -> void:
-	if stage == "idle":
-		_choices.hide()
-		$Panel/Page.hide()
-		talent_panel.open(profile)
-
 func _fill_known_recipe(id: String) -> void:
 	if not profile.has_crafted_skill(id):
 		return
 	var recipe := FORGE.recipe(id)
 	if recipe.is_empty():
 		return
+	potion_mode = false
 	brew_potion = recipe.potion
 	selected_materials.assign([recipe.main, recipe.aux])
 	selected_tray = -1
 	batch_count = 1
 	_show_furnace()
 	for i in selected_materials.size():
-		pot.fly_in(i)
+		if profile.material_count(selected_materials[i]) > 0:
+			pot.fly_in(i)
 	if not %Brew.disabled:
 		%Brew.grab_focus()
 
@@ -480,8 +686,8 @@ func close(show_notice:=true) -> void:
 	panel.show()
 	hide()
 	skill_page.hide()
-	talent_panel.hide()
 	_choices.hide()
+	_close_tracking()
 	set_process(false)
 	audio.stop()
 	if was_open and field != null:
@@ -490,10 +696,19 @@ func close(show_notice:=true) -> void:
 			field.show_town_notice("顺路去广场时，可告诉村民水情。",3.0)
 
 func _pick_tray(i: int) -> void:
+	if stage != "idle" or potion_mode:
+		return
+	if not selected_materials[i].is_empty():
+		_remove_material(i)
+		return
 	selected_tray = -1 if selected_tray == i else i
 	build_ui()
 
 func _material_input(event: InputEvent, id: String) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and not id in selected_materials:
+		_open_tracking(id)
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		_remove_material(selected_materials.find(id))
 		get_viewport().set_input_as_handled()
@@ -504,22 +719,27 @@ func _tray_input(event: InputEvent, index: int) -> void:
 		get_viewport().set_input_as_handled()
 
 func _can_drop_in_pot(_at: Vector2, data: Variant) -> bool:
-	return stage == "idle" and data is Dictionary and material_rows.has(data.get("workbench_material",""))
+	if stage != "idle" or potion_mode or not (data is Dictionary):
+		return false
+	return material_rows.has(data.get("workbench_material","")) or FORGE.POTIONS.has(data.get("workbench_modifier",""))
 
 func _drop_in_pot(at: Vector2, data: Variant) -> void:
 	if _can_drop_in_pot(at,data):
+		if data.has("workbench_modifier"):
+			_choose_potion(data.workbench_modifier)
+			return
 		var origin: Vector2 = data.get("release_at", %Basin.position + at)
 		_select_material(data.workbench_material, origin if %Basin.get_rect().has_point(origin) else pot.CENTER)
 
 func _drop_on_tray(index: int, id: String, origin := Vector2.INF) -> void:
-	if stage != "idle" or index < 0 or index > 1 or not material_rows.has(id):
+	if stage != "idle" or potion_mode or index < 0 or index > 1 or not material_rows.has(id):
 		return
 	selected_tray = index
 	var tray := slot_buttons[index].get_rect()
 	_select_material(id, origin if tray.has_point(origin) else tray.get_center())
 
 func _select_material(id: String, origin := Vector2.INF) -> void:
-	if not material_rows.has(id) or stage != "idle":
+	if not material_rows.has(id) or stage != "idle" or potion_mode or profile.material_count(id) <= 0:
 		return
 	var index := selected_tray if selected_tray >= 0 else selected_materials.find("")
 	if index < 0:
@@ -533,14 +753,14 @@ func _select_material(id: String, origin := Vector2.INF) -> void:
 	pot.fly_in(index, origin)
 
 func _clear_selection() -> void:
-	if stage == "idle":
+	if stage == "idle" and not potion_mode:
 		brew_potion = ""
 		selected_materials.assign(["",""])
 		pot.clear_flights()
 		_selection_changed()
 
 func _remove_material(index: int) -> void:
-	if stage == "idle" and index in [0,1]:
+	if stage == "idle" and not potion_mode and index in [0,1]:
 		selected_materials[index] = ""
 		pot.clear_flights(index)
 		_selection_changed()
@@ -558,11 +778,60 @@ func _set_batch(count: int) -> void:
 
 func build_ui() -> void:
 	_choices.hide()
-	_refresh_potions()
-	var filled := 2 - selected_materials.count("")
-	%Costs.text = "投料  %d / 2" % filled
-	selected_skill = FORGE.match_materials(selected_materials[0], selected_materials[1])
-	forecast = FORGE.preview(profile, selected_skill, brew_potion) if selected_skill != "" else {}
+	_refresh_inventory()
+	potion_tab.set_pressed_no_signal(potion_mode)
+	skill_tab.set_pressed_no_signal(not potion_mode)
+	for button: Button in potion_buttons.values():
+		button.visible = not potion_mode
+	for button: Button in formula_buttons.values():
+		button.visible = potion_mode
+	for button in slot_buttons:
+		button.visible = not potion_mode
+	use_potion.visible = potion_mode
+	%Bag.text = "素材库"
+	%Recipe.text = "药剂" if potion_mode else "配方"
+	%Rate.text = "成功率"
+	%Risk.text = "所需 / 持有" if potion_mode else "最多所需 / 持有"
+	%Rate.tooltip_text = "每炉固定炼成 1 瓶，不影响技能炼金的保底。" if potion_mode else "下一炉的实际成功率。连炼时每炉分别判定。"
+	if potion_mode:
+		marker = Marker.display(guide_toggle,marker,null)
+		_refresh_formulas()
+	else:
+		_refresh_skill()
+	_refresh_suggestions()
+	%Selection.queue_redraw()
+	pot.queue_redraw()
+
+func _refresh_formulas() -> void:
+	for id: String in FORGE.POTIONS:
+		formula_previews[id] = FORGE.potion_preview(profile,id)
+	forecast = formula_previews[formula_kind]
+	_refresh_batch()
+	%Clear.hide()
+	%Forecast.text = FORGE.POTIONS[formula_kind]
+	%Forecast.tooltip_text = FORGE.POTION_HINT[formula_kind]
+	%Details.text = str(FORGE.POTION_HINT[formula_kind])
+	%Details.add_theme_color_override("font_color",SOFT)
+	%Costs.text = "每炉  1 瓶" if forecast.unlocked else "尚未解锁"
+	%Counters.text = "100%" if forecast.unlocked else "—"
+	%Counters.tooltip_text = %Rate.tooltip_text
+	%Counters.add_theme_color_override("font_color",Color("#ffda86") if forecast.ready else SOFT)
+	%Brew.text = "炼制 %d 瓶" % batch_count if forecast.unlocked else "配方未解锁"
+	use_potion.disabled = forecast.stock < 1
+	use_potion.text = "带回技能页　→　×%d" % forecast.stock
+	use_potion.tooltip_text = "返回技能炼金并选好这瓶变剂。技能炼成后才会消耗。"
+	if not forecast.unlocked:
+		feedback.text = "击败庄园主，取得变剂配方和专属素材。"
+	elif not forecast.ready:
+		var missing := PackedStringArray()
+		for id: String in [forecast.main,forecast.aux]:
+			if profile.material_count(id) == 0:
+				missing.append(MATERIALS.name_of(id))
+		feedback.text = "缺少%s　·　击败庄园主可获得变剂素材。" % "、".join(missing)
+	else:
+		feedback.text = "每炉消耗两种素材各 1 份　·　炼成的变剂可在技能炼金中使用。"
+
+func _refresh_batch() -> void:
 	var capacity := int(forecast.get("max_batch", 0))
 	batch_count = clampi(batch_count,1,maxi(1,capacity))
 	%Minus.disabled = batch_count <= 1
@@ -575,65 +844,41 @@ func build_ui() -> void:
 	for b in _choices.get_child(0).get_children():
 		b.disabled = b.text.to_int() > capacity
 	%Brew.disabled = stage != "idle" or capacity == 0
-	%Brew.text = "连炼 %d 炉" % batch_count if batch_count > 1 else "开炉"
-	%Clear.visible = brew_potion != "" or not selected_materials.all(func(id): return id.is_empty())
+	%Brew.text = "连炼 %d 炉" % batch_count if batch_count > 1 else "开始炼金"
+
+func _refresh_skill() -> void:
+	_refresh_potions()
+	var filled := 2 - selected_materials.count("")
+	%Costs.text = "投料  %d / 2" % filled
+	selected_skill = FORGE.match_materials(selected_materials[0], selected_materials[1])
+	forecast = FORGE.preview(profile, selected_skill, brew_potion) if selected_skill != "" else {}
+	_refresh_batch()
+	%Clear.visible = brew_potion != "" or filled > 0
 	feedback.text = ""
-	%Details.add_theme_color_override("font_color", SOFT)
-	%Counters.add_theme_color_override("font_color", MINT)
+	%Details.add_theme_color_override("font_color", Color("#ded4c7"))
+	%Counters.add_theme_color_override("font_color", Color("#ffda86"))
 	%Counters.tooltip_text = ""
 	%Forecast.tooltip_text = ""
 	for i in 2:
 		var id := selected_materials[i]
-		var cost := _units(id)
-		slot_buttons[i].tooltip_text = ("每炉 %s × %d。点击后可换料，右键取回。" % [MATERIALS.name_of(id),cost]) if cost else "点击后选择素材，右键取回。"
+		slot_buttons[i].tooltip_text = ("每炉 %s × 1。点击取回，拖入可换料。" % MATERIALS.name_of(id)) if not id.is_empty() else "点击后选择素材，或直接拖入。"
 	if forecast.is_empty():
-		%Forecast.text = ["待投料","待投料","无法调和"][filled]
-		%Details.text = ["选择两种不同的材料","再加入一种材料","请替换一种材料"][filled]
+		%Forecast.text = ["配方预览","可炼技能","无法调和"][filled]
+		%Details.text = "请更换一种材料。" if filled == 2 else ""
 		%Counters.text = "—"
-		feedback.text = "主料和辅料决定基础技能。药剂可选，炼成基础技能可随机获得一瓶。"
-		if filled == 2:
-			feedback.text = "这组材料没有配方，已选素材仍在仓库中。"
 	else:
 		var known := profile.has_crafted_skill(selected_skill)
 		%Forecast.text = FORGE.SKILLS.title(selected_skill) if known else "？？？"
-		%Details.text = SPELLS.origin(selected_skill) if known else "首次炼成后揭晓"
-		if known:
-			%Forecast.tooltip_text = FORGE.SKILLS.definition(selected_skill).get("description","")
-			%Details.add_theme_color_override("font_color", PAPER)
-		%Counters.text = "%d%%" % forecast.rate
-		%Counters.tooltip_text = "基础 %d%%　稳火 +%d　炉况 +%d" % [forecast.base_rate,forecast.steady_bonus,forecast.fire_bonus]
-		var notes := PackedStringArray()
-		if capacity == 0:
-			notes.append("缺少" + FORGE.POTIONS[brew_potion] if brew_potion != "" and FORGE.potion_stock(profile)[brew_potion] == 0 else "材料不足")
-			%Counters.add_theme_color_override("font_color",WARN)
-		if forecast.teaching:
-			notes.append("首炉必成 · 成药入库，在雾门选择携带")
-		elif forecast.failures >= 3:
-			notes.append("下一炉保底必成")
-		elif forecast.failures:
-			notes.append("已连续失手 %d / 3 次" % forecast.failures)
+		%Details.text = ""
 		if brew_potion == "":
-			if known:
-				notes.append("成品库存 %d 份" % forecast.stock)
-			if not forecast.teaching or batch_count > 1:
-				notes.append("成功赠随机药剂，失手只扣 1 份%s" % MATERIALS.name_of(forecast.main))
-		else:
-			var names := PackedStringArray()
-			var descriptions := PackedStringArray()
-			for id: String in forecast.options:
-				names.append(FORGE.SKILLS.title(id))
-				descriptions.append("%s　%s" % [FORGE.SKILLS.title(id),FORGE.SKILLS.definition(id).get("description","")])
-			%Forecast.text = FORGE.SKILLS.title(selected_skill)
-			%Forecast.tooltip_text = "\n".join(descriptions)
-			%Details.text = "成功后等概率炼成一种"
-			notes.append("、".join(names))
-			notes.append("成功每炉消耗 1 瓶，失手保留")
-		feedback.text = "　·　".join(notes)
-	if selected_tray >= 0:
-		feedback.text = "选择素材放入标记的位置，按 Delete 可取回。"
+			%Details.text = FORGE.SKILLS.definition(selected_skill).get("description","") if known else "首次炼成后揭晓。"
+			%Forecast.tooltip_text = %Details.text
+		%Counters.text = "%d%%" % forecast.rate
+		%Counters.tooltip_text = "每炉分别判定，失手保留辅料与变剂。"
+		if not forecast.ready:
+			feedback.text = "缺少" + FORGE.POTIONS[brew_potion] if brew_potion != "" and modifier_stock[brew_potion] == 0 else "材料不足"
+			%Counters.add_theme_color_override("font_color",WARN)
 	_suggest_material()
-	%Selection.queue_redraw()
-	pot.queue_redraw()
 
 func _units(id: String) -> int:
 	if forecast.is_empty():
@@ -649,6 +894,9 @@ func _brew() -> void:
 	if not visible or stage != "idle" or not $Panel/Page.visible or _gate > 0 or _writing:
 		return
 	if not forecast.get("ready",false):
+		return
+	if potion_mode:
+		_brew_formula()
 		return
 	var current := FORGE.preview(profile, selected_skill, brew_potion)
 	if current != forecast or batch_count > current.max_batch:
@@ -666,6 +914,21 @@ func _brew() -> void:
 	%Brew.disabled = true
 	_change_stage("pour")
 	_play(_furnace_sound)
+
+func _brew_formula() -> void:
+	if FORGE.potion_preview(profile,formula_kind) != forecast:
+		build_ui()
+		feedback.text = "库存已变化，请重新确认。"
+		return
+	_writing = true
+	var result := FORGE.brew_potion(profile,formula_kind,forecast.stock,forecast.sequence,batch_count)
+	_writing = false
+	build_ui()
+	feedback.text = result.message
+	if result.ok:
+		potion_made_at = clock
+		_gate = 0.36
+		_play(_shelving_sound)
 
 func _settle(buff: int) -> void:
 	if stage != "play" or _writing:
@@ -691,6 +954,8 @@ func _change_stage(next: String) -> void:
 	keep_brewing.hide()
 	%Selection.visible = stage in ["idle","pour"]
 	%Header.visible = stage == "idle"
+	skill_tab.visible = stage == "idle"
+	potion_tab.visible = stage == "idle"
 	%Exit.visible = stage == "idle"
 	if stage != "idle": marker=Marker.display(guide_toggle,marker,null)
 	%Selection.modulate.a = 1.0
@@ -776,6 +1041,11 @@ func _notification(what: int) -> void:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
+	if track_prompt.visible:
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			_close_tracking()
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouse and $Panel/Page.visible:
 		var pos: Vector2 = pot.get_global_transform_with_canvas().affine_inverse() * event.position
 		if stage == "play":
@@ -792,7 +1062,7 @@ func _input(event: InputEvent) -> void:
 			if _choices.visible and not _choices.get_rect().has_point(pos):
 				_choices.hide()
 				get_viewport().set_input_as_handled()
-			elif event.button_index == MOUSE_BUTTON_RIGHT and Rect2(510,225,420,340).has_point(pos):
+			elif event.button_index == MOUSE_BUTTON_RIGHT and pos.distance_to(Vector2(720,363)) <= 93:
 				_clear_selection()
 				get_viewport().set_input_as_handled()
 		# Fading buttons remain visible for a moment but can no longer receive clicks.
@@ -818,11 +1088,16 @@ func _input(event: InputEvent) -> void:
 			_skip()
 		get_viewport().set_input_as_handled()
 		return
+	if get_viewport().gui_is_dragging():
+		if key == KEY_ESCAPE:
+			get_viewport().gui_cancel_drag()
+		get_viewport().set_input_as_handled()
+		return
 	if key == KEY_ESCAPE:
 		if field == null or field.town_escape_guard <= 0.0:
 			if _choices.visible:
 				_choices.hide()
-			elif skill_page.visible or talent_panel.visible:
+			elif skill_page.visible:
 				_show_furnace()
 			else:
 				close()
@@ -830,13 +1105,18 @@ func _input(event: InputEvent) -> void:
 	elif $Panel/Page.visible and not _choices.visible:
 		if Marker.toggle_key(guide_toggle,event): return
 		match key:
+			KEY_TAB:
+				_switch_tab(not potion_mode)
+				get_viewport().set_input_as_handled()
 			KEY_ENTER, KEY_KP_ENTER:
 				var focused := get_viewport().gui_get_focus_owner()
+				if focused in [use_potion,remove_modifier] or focused in pair_buttons:
+					return
 				if focused and focused.name.begins_with("Material_") and %Brew.disabled and selected_materials.has(""):
 					return
-				if focused in potion_buttons.values() and not focused.button_pressed:
+				if focused in potion_buttons.values() and focused != potion_buttons[""] and not focused.button_pressed:
 					return
-				if focused not in [%Codex,%Exit,talent_button]:
+				if focused not in [%Codex,%Exit]:
 					_brew()
 					get_viewport().set_input_as_handled()
 			KEY_DELETE, KEY_BACKSPACE:

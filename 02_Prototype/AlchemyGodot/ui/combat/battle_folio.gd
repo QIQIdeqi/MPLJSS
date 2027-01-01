@@ -1,0 +1,124 @@
+extends Control
+## Information layer only. Native controls in the adjoining column own focus and input.
+const F := preload("res://scripts/hd2d/folio.gd")
+const SPELL := preload("res://scripts/hd2d/spell_icons.gd")
+const RUNES := preload("res://scripts/hd2d/rune_icons.gd")
+const SK := SPELL.CATALOG
+const BASE := Vector2(1280,720)
+var field
+var mode := ""
+
+func present(source, kind: String) -> void:
+	field = source
+	mode = kind
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	queue_redraw()
+
+
+func _text(s: String, x: float, y: float, w: float, px := 18, tone := F.PAPER, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
+	var font := F.display_font() if px >= 21 else get_theme_default_font()
+	draw_string(font,Vector2(x,y + px * 0.35),s,align,w,px,tone)
+
+
+func _draw() -> void:
+	if not is_instance_valid(field) or mode.is_empty():
+		return
+	var k := minf(size.x/BASE.x,size.y/BASE.y)
+	draw_set_transform((size-BASE*k)*0.5,0,Vector2.ONE*k)
+	var paused := mode == "pause"
+	_text("暂停" if paused else "炼金共鸣",44,40,400,26,F.PAPER,HORIZONTAL_ALIGNMENT_LEFT)
+	F.rule(self,Vector2(44,73),Vector2(1236,73))
+	var border := 472.0 if paused else 672.0
+	F.rule(self,Vector2(border,132),Vector2(border,590))
+	F.diamond(self,Vector2(border,352),6,F.BRASS)
+	F.diamond(self,Vector2(border,352),4,F.DEEP)
+	var build = field.get("quality_battle")
+	var order: Array = build.slot_order() if build else []
+	if paused:
+		_pause_side(build,order)
+	elif build:
+		_wheel(build,order)
+	F.keys(self,["鼠标|选择","Esc|继续战斗" if paused else "Esc|关闭"],BASE)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _pause_side(build, order: Array) -> void:
+	var caption := "战斗"
+	if field.get("level_catalog"):
+		var def = field.level_catalog.find_level(field.level_id)
+		if def:
+			caption = String(def.display_name)
+	_text(caption,532,157,630,26,F.PAPER,HORIZONTAL_ALIGNMENT_LEFT)
+	var seconds := int(field.get("run_time") if field.get("run_time") != null else 0)
+	var metrics := ["%02d:%02d" % [floori(seconds / 60.0),seconds%60],str(field.get("kills")),str(field.get("coins"))]
+	for i in 3:
+		var x := 532 + i * 217
+		_text(["探索时间","击败敌人","本局金币"][i],x,230,192,16,F.MUTED,HORIZONTAL_ALIGNMENT_LEFT)
+		_text(metrics[i],x,270,192,26,F.GOLD,HORIZONTAL_ALIGNMENT_LEFT)
+	F.rule(self,Vector2(532,319),Vector2(1168,319))
+	_text("已装备技能",532,371,300,19,F.PAPER,HORIZONTAL_ALIGNMENT_LEFT)
+	for i in 5:
+		var p := Vector2(584+i*132,452)
+		var key := str(order[i]) if i < order.size() else ""
+		if order.is_empty() and i == 0:
+			key = "magic_bolt"
+		var tint := Color(F.BRASS,0.38) if key.is_empty() else F.GOLD
+		draw_circle(p,41,Color("#18141ead"))
+		draw_arc(p,41,0,TAU,64,tint,1.1,true)
+		if not key.is_empty():
+			_glyph(key,p,52)
+			_text(_name_of(key),p.x-64,516,128,16)
+	var info := "未形成共鸣"
+	if build and not build.recipe.is_empty():
+		info = build.CATALOG.FAMILY_NAMES[build.recipe.family] + "共鸣　·　" + str(build.recipe.label)
+	_text(info,532,580,622,19,F.GOLD)
+
+
+func _name_of(key: String) -> String:
+	return "魔法弹" if key == "magic_bolt" else SK.title(key)
+
+
+func _glyph(key: String, p: Vector2, extent: int) -> void:
+	var mark := RUNES.host_texture(key) if key == "magic_bolt" else SPELL.glyph(key)
+	if mark:
+		draw_texture_rect(mark,Rect2(p-Vector2.ONE*extent*0.5,Vector2.ONE*extent),false)
+
+
+func _wheel(build, order: Array) -> void:
+	var center := Vector2(353,347)
+	var points := PackedVector2Array()
+	for i in 5:
+		points.append(center+Vector2.UP.rotated(TAU*i/5)*203)
+	draw_arc(center,203,0,TAU,150,Color("#bc965854"),1.2,true)
+	for i in 5:
+		draw_line(points[i],points[(i+2)%5],Color("#bc965894"),1,true)
+		draw_line(points[i],center,Color("#bc965860"),1,true)
+	for i in 5:
+		var key := str(order[i]) if i < order.size() else ""
+		var p := points[i]
+		var tone: Color = SK.COLORS[SK.family(key)] if not key.is_empty() else F.EDGE
+		draw_circle(p,42,F.DEEP)
+		draw_arc(p,42,0,TAU,64,tone,1.5,true)
+		draw_arc(p,46,-2.72,-0.43,30,tone,1.5,true)
+		if key.is_empty():
+			F.diamond(self,p,5,F.LINE)
+		else:
+			_glyph(key,p,54)
+			_text(_name_of(key),p.x-75,p.y+61,150,16)
+	var active: bool = not build.recipe.is_empty()
+	F.medallion(self,center,77,F.GOLD if active else F.LINE,active)
+	if order.is_empty():
+		_glyph("magic_bolt",center+Vector2.UP*16,56)
+		_text("魔法弹",center.x-70,center.y+31,140,18,F.GOLD)
+	else:
+		var caption := str(build.recipe.label) if active else "%d / 5" % order.size()
+		_text(caption,center.x-75,center.y-11,150,20,F.GOLD)
+		_text("共鸣中" if build.window_left > 0 else "蓄能" if active else "已装备",center.x-70,center.y+21,140,15,F.MUTED)
+	if active:
+		var live: bool = build.window_left > 0
+		var now: float = build.window_left if live else build.elapsed
+		var total: float = build.WINDOW if live else build.PERIOD
+		var amount := clampf(now/total,0.0,1.0)
+		if amount>0.0:
+			draw_arc(center,89,-PI/2,TAU*amount-PI/2,92,F.MINT,3,true)
+		_text(("剩余 " if live else "蓄能 ")+"%.1f / %d 秒" % [now,total],120,618,466,17,F.MINT)

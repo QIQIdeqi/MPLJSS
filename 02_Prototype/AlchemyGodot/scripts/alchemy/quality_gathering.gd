@@ -15,10 +15,12 @@ const ROUTES := {
 const LANDMARKS := {"nitrate_frost":"白霜矿皮","mist_moss":"湿地苔丛","shale_flake":"断层石堆",
 	"copper_filings":"废车金属件","glow_mycelium":"发光菌床","gel_bead":"凝胶沉积","shell_lime":"石灰沉积","mica_flake":"碎岩堆"}
 const THRESHOLDS := [12,30]
+const EXTRA_PER_SITE := 2
 var field
 var sites: Array = []
 var labels: Array[Label] = []
 var material_ids: Array = []
+var companion_materials: Array[String] = []
 var target := ""
 var eligible_kills := 0
 var paid := 0
@@ -53,6 +55,17 @@ func _streamed() -> bool:
 func guided_departure() -> bool:
 	return field.has_method("is_guided_departure") and field.is_guided_departure()
 
+# Two fixed deposits per expedition. Keep their optional finds independent of
+# combat RNG, discovery order, chunk streaming and checkpoint reloads.
+static func greyford_companions(run_id: String) -> Array[String]:
+	var pool := MATERIALS.ids()
+	var local_rng := RandomNumberGenerator.new()
+	local_rng.seed = (run_id + "/greyford/gathering").hash()
+	var draws: Array[String] = []
+	for i in ROUTES.greyford_01.size() * EXTRA_PER_SITE:
+		draws.append(pool.pop_at(local_rng.randi_range(0, pool.size() - 1)))
+	return draws
+
 func setup(p_field, state: Dictionary = {}) -> void:
 	field = p_field
 	var id := String(field.level_id)
@@ -75,7 +88,11 @@ func setup(p_field, state: Dictionary = {}) -> void:
 		material_ids.append(pool[local_rng.randi_range(0,pool.size()-1)])
 	else:
 		material_ids = ROUTES[id].duplicate()
+	if id == "greyford_01" and field.run_manager:
+		companion_materials = greyford_companions(field.run_manager.run_id)
 	target = String(state.get("target", field.profile_store.tracked_quality_material()))
+	if not target.is_empty() and (target == "ember_core" or not MATERIALS.ids().has(target)):
+		target = ""
 	eligible_kills = int(state.get("kills",0))
 	paid = int(state.get("paid",0))
 	origin = state.get("origin",field.player.position)
@@ -176,6 +193,29 @@ func defeated(entry: Dictionary, at: Vector2) -> void:
 func has_spring() -> bool:
 	return (revisit or errand) and not first_trip and sites.size()==2 and not sites[0].get("harvested",false) and field.quality_battle.spring.is_empty()
 
+# The quest's final dew identification is a separate, single reward.
+func _harvest(index: int, direct: bool) -> void:
+	var site: Dictionary = sites[index]
+	if site.get("harvested", false):
+		return
+	site.harvested = true
+	labels[index].hide()
+	if landmarks:
+		landmarks.remove_site(index)
+	var material: String = material_ids[index]
+	if direct:
+		field.run_manager.collect_material(material, 1)
+	else:
+		_spawn(site.position, material, "site_%d" % index)
+	if companion_materials.size() < (index + 1) * EXTRA_PER_SITE:
+		return
+	var names := PackedStringArray()
+	for n in EXTRA_PER_SITE:
+		var extra := companion_materials[index * EXTRA_PER_SITE + n]
+		field.run_manager.collect_material(extra, 1)
+		names.append(MATERIALS.name_of(extra))
+	field.show_pickup_notice("%s · 另采得%s" % [MATERIALS.name_of(material), "、".join(names)])
+
 func treat_water(method:String) -> bool:
 	if not has_spring() or not sites[0].has("position") or field.player.position.distance_to(sites[0].position)>REACH: return false
 	var battle=field.quality_battle
@@ -189,10 +229,7 @@ func treat_water(method:String) -> bool:
 			if not preload("res://scripts/trial_battle.gd").can_react(battle.active): return false
 		_: return false
 	battle.spring=method
-	sites[0].harvested=true
-	labels[0].hide()
-	if landmarks: landmarks.remove_site(0)
-	field.run_manager.collect_material(material_ids[0],1)
+	_harvest(0, true)
 	if not field.save.has_section_key("trial","spring"):
 		field.save.set_value("trial","spring",method)
 	field._queue_quality_checkpoint()
@@ -326,8 +363,10 @@ func _physics_process(_delta: float) -> void:
 				marker.text="[%s] 查验雾泉"%BINDINGS.label("interact") if near else "雾泉  ·  黑斑从矿皮下渗出"
 			if first_trip and i==1 and not _clear_vein():
 				marker.text="白霜矿皮  ·  驱散附近魔物 %d/%d"%[ward,WATCH_GOAL]
-			if first_trip and i==2:
+			elif first_trip and i==2:
 				marker.text=("[%s] "%BINDINGS.label("interact") if near else "")+CLUES[trace]
+			elif near and not companion_materials.is_empty():
+				marker.text += " · 另得两份素材"
 
 	_spring_hint(here)
 	if road or revisit or errand or tracking or patrol:
@@ -353,7 +392,7 @@ func _patrol_route(here:Vector2) -> void:
 		title="巡防  1/2 · 找哨兵，复查路标" if done==0 else "巡防  2/2 · 扫清林间伏兵"
 	var action:="沿任意方向前行，寻找巡逻标记"
 	if events: action=_trail(here,events,"哨点" if done==0 else "呼救处")
-	route.text=title+"\n"+action+("\n%s 调和 · %s 手记"%[BINDINGS.label("alchemy"),BINDINGS.label("journal")] if mix_available() else "")
+	route.text=title+"\n"+action+("\n%s 调和 · %s 滴试图鉴"%[BINDINGS.label("alchemy"),BINDINGS.label("journal")] if mix_available() else "")
 
 # Secondary clues stay quiet until the interact key can actually work.
 func _distant_offer(here:Vector2,events) -> bool:
@@ -400,7 +439,7 @@ func _event_route(here:Vector2,delta:float) -> void:
 			var counted:bool=field.boss_gate_progress.completed.has(events.coord)
 			var progress:="本区已计 · 可继续取样" if counted else "石样感应 %d/%d 区"%[field.boss_gate_progress.completed.size(),field.road_goal()]
 			line=progress+" · "+line
-			line+="\n%s 撤离 · %s 手记"%[BINDINGS.label("herb_return"),BINDINGS.label("journal")]
+			line+="\n%s 撤离 · %s 滴试图鉴"%[BINDINGS.label("herb_return"),BINDINGS.label("journal")]
 		elif road and route.visible and not field.portal_ready: line+="\n"+route.text
 		# World events own their own marker when they take over navigation.
 		_story_site = -1
@@ -466,22 +505,17 @@ func _input(event: InputEvent) -> void:
 					field.show_pickup_notice("发现叶脉上的冷雾，沿雾找水。" if trace==1 else "发现结露的苔丛。记住，真露珠会泛蓝光。")
 					field._queue_quality_checkpoint()
 				return
-			site.harvested = true
+			_harvest(i, first_trip)
 			if first_trip:
-				field.run_manager.collect_material(material_ids[i],1)
 				field.record_greyford("herb",{"step":i+1,"material":material_ids[i]})
 
 				field._queue_quality_checkpoint()
 				route.modulate = FOLIO.MINT
 				route.create_tween().tween_property(route,"modulate",Color.WHITE,0.55)
 			else:
-				_spawn(site.position, material_ids[i],"site_%d" % i)
 				if road and i==0 and not field.portal_ready and not field.locate_road_gate(field.player.position):
 					field.show_pickup_notice("石样微热 · 在 %d 个区域各完成一次事件，进门生命至少 65%%。"%field.road_goal())
-				if revisit or road: field._queue_quality_checkpoint()
-			labels[i].hide()
-			if landmarks:
-				landmarks.remove_site(i)
+				if revisit or road or not companion_materials.is_empty(): field._queue_quality_checkpoint()
 			get_viewport().set_input_as_handled()
 			return
 
@@ -833,7 +867,7 @@ func _hunt_route():
 			title="调查异变 · "+_trail(field.player.position,ev,"白根取样架")
 		else:
 			title=search_hint(ev.distance_due-ev.walked)
-		if not mix_available(): action="%s 手记"%BINDINGS.label("journal")
+		if not mix_available(): action="%s 滴试图鉴"%BINDINGS.label("journal")
 	var retry:bool=field.save.get_value("trial","retry",false)
 	if retry and field.quality_battle.active.is_empty(): action="%s 可一键调两招"%BINDINGS.label("alchemy")
 	var next:=ready_partner_hint()

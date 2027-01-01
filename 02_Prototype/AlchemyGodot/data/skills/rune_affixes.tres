@@ -1,594 +1,655 @@
 [gd_resource type="Resource" format=3 uid="uid://cvtrrpovu3gj1"]
 
-[ext_resource type="Script" path="res://scripts/skills/rune_affix_table.gd" id="1"]
+[ext_resource type="Script" uid="uid://dx6mqfkwcktp6" path="res://scripts/skills/rune_affix_table.gd" id="1"]
 
 [resource]
 script = ExtResource("1")
-rows = Array[Dictionary]([{
-"id": "quick",
-"trigger": ["cast","cooldown"],
-"effect": "cooldown_scale",
-"tag": ["general","priority"],
-"values": {"cooldown": [0.8,0.65,0.5]},
-"name": "速炼",
-"description": "这招冷却得更快",
-"tiers": ["冷却时间 -20%","冷却时间 -35%","冷却时间 -50%"],
-"pool_slot": 1,
-"weight": 100,
-"priority_order": 1
-}, {
-"id": "film",
-"trigger": ["cast","guard"],
-"effect": "shield",
-"tag": ["general"],
-"values": {"strength": [6,10,15],"duration": [2.5,3,3.5]},
-"name": "护膜",
-"description": "施放时给自己套上护盾",
-"tiers": ["6点护盾，持续2.5秒","10点护盾，持续3秒","15点护盾，持续3.5秒"],
-"pool_slot": 2,
-"weight": 125
-}, {
-"id": "slowfield",
-"trigger": ["cast","movement","projectile"],
-"effect": "slow_field",
-"tag": ["general","play"],
-"values": {"duration": [2,2.5,3],"scale": [0.65,0.5,0.35]},
-"name": "缓流",
-"description": "让身边的敌人和敌方飞弹变慢",
-"tiers": ["减速35%，持续2秒","减速50%，持续2.5秒","减速65%，持续3秒"],
-"pool_slot": 5,
-"weight": 125
-}, {
-"id": "retort",
-"trigger": ["cast","hurt","mobility"],
-"effect": "retort",
-"tag": ["special","play","priority"],
-"values": {"damage": [12,19,26]},
-"name": "反击",
-"description": "挡伤、擦身或回血后挨打会反击",
-"tiers": ["反击造成12点伤害","反击造成19点伤害","反击26点，波及两侧"],
-"pool_slot": 37,
-"weight": 100,
-"priority_order": 7,
-"hosts": ["sk_mica_armor","sk_renewal_flask","sk_feather_draught"]
-}, {
-"id": "link",
-"trigger": ["cast","hit"],
-"effect": "link",
-"tag": ["general","play"],
-"values": {"count": [2,3,4],"ratio": [0.3,0.4,0.5]},
-"name": "连心",
-"description": "打中一个，连着的敌人也受伤",
-"tiers": ["连2人，传递30%伤害","连3人，传递40%伤害","连4人，传递50%伤害"],
-"pool_slot": 7,
-"weight": 125
-}, {
-"id": "gather",
-"trigger": ["cast","pickup"],
-"effect": "gather",
-"tag": ["general"],
-"values": {"reach": [4,6,8],"speed": [448,448,896]},
-"name": "摄取",
-"description": "出招时吸来材料和经验球",
-"tiers": ["吸取范围4格","吸取范围6格","吸取范围8格，速度翻倍"],
-"pool_slot": 3,
-"weight": 125
-}, {
-"id": "pierce",
-"host_text": {
-"sk_fireball_v5": ["连最远目标，沿途不炸","沿途伤害70%","沿途伤害85%","沿途伤害100%"]
-},
-"trigger": ["path","hit","solo"],
-"effect": "pierce",
-"tag": ["special","shape","play","priority"],
-"values": {"count": [3,6,2147483647],"wire_ratio": [0.7,0.85,1.0],"ratio": [0.7,0.7,0.7],"solo_ratio": [0.15,0.2,0.25],"solo_every": [1,1,1]},
-"name": "穿透",
-"description": "穿过敌人继续向前飞",
-"tiers": ["再穿3人，伤害70%","再穿6人，伤害70%","射程内能一直穿透"],
-"pool_slot": 12,
-"weight": 100,
-"priority_order": 2,
-"hosts": ["magic_bolt","sk_fireball","sk_bubble","sk_rolling_stone","sk_quartz_reed","sk_soul_needle","sk_soul_orb"],
-"except": ["sk_fireball_v1","sk_fireball_v4","sk_fireball_v6","sk_soul_orb_v7"]
-}, {
-"id": "bounce",
-"trigger": ["path","hit","solo"],
-"effect": "bounce",
-"tag": ["special","shape","play","priority"],
-"values": {"count": [2,4,6],"ratio": [0.55,0.6,0.65],"solo_ratio": [0.15,0.2,0.25],"solo_every": [1,1,1]},
-"name": "弹射",
-"description": "命中后弹向附近的敌人",
-"tiers": ["再弹2次，伤害55%","再弹4次，伤害60%","再弹6次，最后分叉"],
-"pool_slot": 11,
-"weight": 100,
-"priority_order": 0,
-"hosts": ["magic_bolt","sk_fireball","sk_bubble","sk_rolling_stone","sk_quartz_reed","sk_soul_needle","sk_soul_orb"],
-"except": ["sk_fireball_v1","sk_fireball_v2","sk_fireball_v4","sk_fireball_v5","sk_fireball_v6","sk_soul_orb_v7"]
-}, {
-"id": "volley",
-"trigger": ["path","hit","solo"],
-"effect": "volley",
-"tag": ["special","play"],
-"values": {"angle": [25,40,55],"ratio": [0.55,0.55,0.55],"solo_ratio": [0.15,0.2,0.25],"solo_every": [1,1,1]},
-"name": "齐射",
-"description": "向左右两侧同时发出攻击",
-"tiers": ["每侧1道，伤害55%","每侧2道，伤害55%","每侧3道，伤害55%"],
-"pool_slot": 32,
-"weight": 125,
-"hosts": ["magic_bolt","sk_fireball","sk_bubble","sk_rolling_stone","sk_quartz_reed","sk_soul_needle","sk_soul_orb","sk_furnace_lens","sk_iceland_prism"],
-"except": ["sk_fireball_v1","sk_fireball_v4","sk_fireball_v5","sk_soul_orb_v7"]
-}, {
-"id": "burst",
-"trigger": ["path","hit","solo"],
-"effect": "burst",
-"tag": ["special","play","priority"],
-"values": {"radius": [1.25,1.6,1.9],"ratio": [0.45,0.6,0.75],"solo_ratio": [0.2,0.25,0.3],"solo_every": [1,1,1]},
-"name": "爆裂",
-"description": "每段攻击首次命中时都会爆炸",
-"tiers": ["首爆伤害45%，之后减半","首爆伤害60%，之后减半","首爆75%，外圈再震一次"],
-"pool_slot": 10,
-"weight": 100,
-"priority_order": 3,
-"hosts": ["magic_bolt","sk_fireball","sk_blast_flask","sk_firewall","sk_fire_hammer","sk_furnace_lens","sk_condensing_tube","sk_wave","sk_bubble","sk_corrosive_flask","sk_ground_spike","sk_rolling_stone","sk_quartz_reed","sk_iceland_prism","sk_soul_needle","sk_soul_orb","sk_soul_thread"],
-"except": ["sk_fireball_v1","sk_fireball_v5"]
-}, {
-"id": "kill_chain",
-"trigger": ["kill","solo"],
-"effect": "recast",
-"tag": ["special","damage_only","play"],
-"values": {"count": [4,5,6],"solo_ratio": [0.6,0.75,0.9],"solo_every": [3,3,3]},
-"name": "追击",
-"description": "这招杀敌后，立刻再放一次",
-"tiers": ["连同首次最多4次","连同首次最多5次","最多6次，最后一击全伤"],
-"pool_slot": 30,
-"weight": 125
-}, {
-"id": "overflow",
-"trigger": ["cast","kill","solo"],
-"effect": "overflow",
-"tag": ["general","play"],
-"values": {"ratio": [0.65,0.85,1.0],"solo_ratio": [0.15,0.2,0.25],"solo_every": [3,3,3]},
-"name": "溢流",
-"description": "多余的击杀伤害传给附近敌人",
-"tiers": ["转移65%伤害","转移85%伤害","全部转移，可分给两人"],
-"pool_slot": 9,
-"weight": 100
-}, {
-"id": "split",
-"trigger": ["launch"],
-"effect": "split",
-"tag": ["general","play","priority"],
-"values": {"copies": [1,2,3]},
-"name": "分裂",
-"description": "多放几份，优先打不同敌人",
-"tiers": ["多1份，效果为35%","多2份，每份35%","多3份，每份35%"],
-"pool_slot": 0,
-"weight": 100,
-"priority_order": 8
-}, {
-"id": "concentrate",
-"trigger": ["cooldown","power"],
-"effect": "power_scale",
-"tag": ["general"],
-"values": {"power": [1.35,1.6,1.9],"cooldown": [1.1,1.1,1.1]},
-"name": "浓炼",
-"description": "这招更强，但冷却延长10%",
-"tiers": ["效果 +35%","效果 +60%","效果 +90%"],
-"pool_slot": 4,
-"weight": 125
-}, {
-"id": "stride",
-"trigger": ["walk"],
-"effect": "cooldown_stride",
-"tag": ["general","priority"],
-"values": {"seconds": [0.12,0.2,0.28]},
-"name": "步炼",
-"description": "移动时加快这招的冷却",
-"tiers": ["每走1格减0.12秒","每走1格减0.2秒","每走1格减0.28秒"],
-"pool_slot": 6,
-"weight": 100,
-"priority_order": 9
-}, {
-"id": "extract",
-"trigger": ["xp"],
-"effect": "cooldown_pickup",
-"tag": ["general","priority"],
-"values": {"ratio": [0.08,0.12,0.16]},
-"name": "萃能",
-"description": "捡经验球能缩短这招的冷却",
-"tiers": ["每颗减少8%冷却","每颗减少12%冷却","每颗减16%，首颗减20%"],
-"pool_slot": 8,
-"weight": 100,
-"priority_order": 4
-}, {
-"id": "reversal",
-"host_text": {
-"sk_fireball_v1": ["火轮沿原路滚回","回程伤害60%","回程伤害75%","回程伤害90%"],
-"sk_fireball_v4": ["再跳三次，落回起点","回程伤害60%","回程伤害75%","回程伤害90%"],
-"sk_fireball_v5": ["返回身边再炸，不伤自己","回爆伤害60%","回爆伤害75%","回爆伤害90%"]
-},
-"trigger": ["path","return"],
-"effect": "reversal",
-"tag": ["special","shape","play","priority"],
-"values": {"ratio": [0.6,0.75,0.9]},
-"name": "折返",
-"description": "飞回来时再打一次",
-"tiers": ["回程伤害60%","回程伤害75%","回程伤害90%，会转向"],
-"pool_slot": 13,
-"weight": 100,
-"priority_order": 5,
-"hosts": ["magic_bolt","sk_fireball","sk_bubble","sk_rolling_stone","sk_quartz_reed","sk_soul_needle","sk_soul_orb","sk_furnace_lens","sk_iceland_prism"],
-"except": ["sk_fireball","sk_fireball_v2","sk_fireball_v3","sk_fireball_v6","sk_soul_orb_v7"]
-}, {
-"id": "follow",
-"trigger": ["zone"],
-"effect": "follow",
-"tag": ["special","shape","play"],
-"values": {"duration_bonus": [0,0.25,0.5]},
-"name": "随行",
-"description": "地上的药区跟着你走",
-"tiers": ["范围不变","持续时间 +25%","持续时间 +50%，留药痕"],
-"pool_slot": 14,
-"weight": 110,
-"hosts": ["sk_firewall","sk_corrosive_flask","sk_mist_flask","sk_renewal_flask_v5"]
-}, {
-"id": "decoy",
-"trigger": ["mobility","projectile"],
-"effect": "decoy",
-"tag": ["special","shape","play"],
-"values": {"count": [3,5,7],"duration": [2,2.5,3]},
-"name": "诱影",
-"description": "移动后留下残影引开小怪",
-"tiers": ["引开3只，持续2秒","引开5只，持续2.5秒","引开7只，3秒后推开"],
-"pool_slot": 15,
-"weight": 125,
-"hosts": ["sk_feather_draught"]
-}, {
-"id": "pin",
-"trigger": ["displace"],
-"effect": "root",
-"tag": ["special","play"],
-"values": {"duration": [0.8,1.2,1.6]},
-"name": "钉地",
-"description": "推拉或击飞后定住敌人",
-"tiers": ["定身0.8秒","定身1.2秒","定身1.6秒，再减速1秒"],
-"pool_slot": 17,
-"weight": 110,
-"hosts": ["sk_mica_armor_v6"]
-}, {
-"id": "store",
-"trigger": ["heal","hurt"],
-"effect": "store",
-"tag": ["special","play"],
-"values": {"ratio": [0.65,0.85,1.0]},
-"name": "封存",
-"description": "存下多余的治疗，受伤自动回血",
-"tiers": ["存下65%","存下85%","全部存下，最多两份"],
-"pool_slot": 18,
-"weight": 100,
-"hosts": ["sk_renewal_flask"]
-}, {
-"id": "trap",
-"trigger": ["launch"],
-"effect": "trap",
-"tag": ["special","play"],
-"values": {"count": [3,4,5],"radius": [1.75,2,2.25]},
-"name": "伏击",
-"description": "在附近设伏，敌人靠近就出招",
-"tiers": ["最多3处，感应1.75格","最多4处，感应2格","最多5处，可连环触发"],
-"pool_slot": 19,
-"weight": 100,
-"hosts": ["sk_blast_flask","sk_firewall","sk_fire_hammer","sk_condensing_tube","sk_wave","sk_corrosive_flask","sk_mist_flask","sk_ground_spike"]
-}, {
-"id": "reserve_damage",
-"trigger": ["before_hit","hit"],
-"effect": "reserve",
-"tag": ["special","damage_only","play"],
-"values": {"ratio": [0.25,0.4,0.6]},
-"name": "留剂",
-"description": "存下部分伤害，下次出招用",
-"tiers": ["最高单次伤害的25%","最高单次伤害的40%","最高单次伤害的60%"],
-"pool_slot": 20,
-"weight": 100
-}, {
-"id": "gild",
-"trigger": ["kill"],
-"effect": "gild",
-"tag": ["special","damage_only"],
-"values": {"coins": [1,1,2],"xp": [1,2,2]},
-"name": "点金",
-"description": "杀敌多掉金币和经验，每招一次",
-"tiers": ["多1金币、1经验","多1金币、2经验","多2金币、2经验，自动捡"],
-"pool_slot": 21,
-"weight": 110
-}, {
-"id": "rapid",
-"trigger": ["path","hit"],
-"effect": "rapid",
-"tag": ["special","play","priority"],
-"values": {"ratio": [0.45,0.4,0.35]},
-"name": "连射",
-"description": "追着目标连射，打倒就换人",
-"tiers": ["补1发，伤害45%","补2发，每发40%","补3发，每发35%"],
-"pool_slot": 31,
-"weight": 100,
-"priority_order": 6,
-"hosts": ["magic_bolt","sk_fireball","sk_bubble","sk_rolling_stone","sk_quartz_reed","sk_soul_needle","sk_soul_orb","sk_furnace_lens","sk_iceland_prism"],
-"except": ["sk_fireball_v1","sk_fireball_v4","sk_fireball_v5","sk_soul_orb_v7"]
-}, {
-"id": "spread",
-"trigger": ["status"],
-"effect": "spread",
-"tag": ["special","play"],
-"values": {"ratio": [0.6,0.75,0.9],"radius": [2,2.5,3],"count": [2,3,4]},
-"name": "扩散",
-"description": "让燃烧、减速或碎甲传给附近敌人",
-"tiers": ["2格内再传2人","2.5格内再传3人","3格内再传4人"],
-"pool_slot": 33,
-"weight": 100,
-"hosts": ["sk_fireball","sk_blast_flask","sk_firewall","sk_fire_hammer","sk_furnace_lens","sk_condensing_tube","sk_wave","sk_bubble","sk_corrosive_flask","sk_mist_flask","sk_ground_spike","sk_rolling_stone","sk_quartz_reed","sk_iceland_prism","sk_mica_armor_v6"]
-}, {
-"id": "orbit",
-"trigger": ["path","launch"],
-"effect": "orbit",
-"tag": ["special","shape","play"],
-"values": {"ratio": [0.3,0.4,0.5],"radius": [1.5,1.5,2.1]},
-"name": "环绕",
-"description": "从背后绕身飞行。单装时碰敌即停，搭配其他符文时能沿途擦伤敌人",
-"tiers": ["绕半圈，搭配时擦伤30%","绕1圈，搭配时擦伤40%","绕更大一圈，搭配时擦伤50%"],
-"pool_slot": 34,
-"weight": 110,
-"hosts": ["magic_bolt","sk_fireball","sk_bubble","sk_rolling_stone","sk_quartz_reed","sk_soul_needle","sk_soul_orb"],
-"except": ["sk_fireball_v1","sk_fireball_v4","sk_fireball_v5","sk_soul_orb_v7"]
-}, {
-"id": "pull",
-"trigger": ["before_hit"],
-"effect": "pull",
-"tag": ["special","shape","play"],
-"values": {"radius": [3.5,4.0,4.5],"distance": [2.25,2.65,3.0],"count": [4,6,8]},
-"name": "牵引",
-"description": "攻击前先把附近小怪拉到一起",
-"tiers": ["3.5格内最多拉4只","4格内最多拉6只","4.5格内最多拉8只"],
-"pool_slot": 35,
-"weight": 125,
-"hosts": ["sk_blast_flask","sk_firewall","sk_condensing_tube","sk_wave","sk_corrosive_flask","sk_mist_flask","sk_ground_spike","sk_iceland_prism"]
-}, {
-"id": "shatter",
-"trigger": ["status","hit"],
-"effect": "shatter",
-"tag": ["special","play"],
-"values": {"count": [2,3,4],"ratio": [0.25,0.3,0.35]},
-"name": "碎裂",
-"description": "命中带异常的敌人时打出碎片",
-"tiers": ["飞出2片，每片25%","飞出3片，每片30%","飞出4片，每片35%"],
-"pool_slot": 36,
-"weight": 100,
-"hosts": ["sk_fireball","sk_blast_flask","sk_firewall","sk_fire_hammer","sk_furnace_lens","sk_condensing_tube","sk_wave","sk_bubble","sk_corrosive_flask","sk_mist_flask","sk_ground_spike","sk_rolling_stone","sk_quartz_reed","sk_iceland_prism","sk_mica_armor_v6"],
-"except": ["sk_fireball"]
-}, {
-"id": "crit_chance",
-"trigger": ["stat"],
-"effect": "add_stat",
-"tag": ["special","damage_only","stat"],
-"values": {"bonus": [0.2,0.35,0.5]},
-"name": "暴击",
-"description": "这招更容易暴击",
-"tiers": ["暴击率 +20%","暴击率 +35%","暴击率 +50%"],
-"pool_slot": 39,
-"weight": 110
-}, {
-"id": "crit_damage",
-"trigger": ["stat"],
-"effect": "add_stat",
-"tag": ["special","damage_only","stat"],
-"values": {"bonus": [0.6,1.05,1.5]},
-"name": "爆伤",
-"description": "暴击时打得更痛",
-"tiers": ["暴击伤害 +60%","暴击伤害 +105%","暴击伤害 +150%"],
-"pool_slot": 40,
-"weight": 100
-}, {
-"id": "damage_up",
-"trigger": ["stat"],
-"effect": "add_stat",
-"tag": ["special","damage_only","stat"],
-"values": {"bonus": [0.25,0.5,0.8]},
-"name": "强击",
-"description": "这招造成的伤害更高",
-"tiers": ["伤害 +25%","伤害 +50%","伤害 +80%"],
-"pool_slot": 22,
-"weight": 125
-}, {
-"id": "area_up",
-"trigger": ["stat"],
-"effect": "add_stat",
-"tag": ["special","stat"],
-"values": {"bonus": [0.25,0.5,0.8]},
-"name": "扩域",
-"description": "扩大这招的作用范围",
-"tiers": ["范围 +25%","范围 +50%","范围 +80%"],
-"pool_slot": 23,
-"weight": 110,
-"hosts": ["sk_blast_flask","sk_firewall","sk_fire_hammer","sk_furnace_lens","sk_condensing_tube","sk_wave","sk_corrosive_flask","sk_mist_flask","sk_ground_spike","sk_iceland_prism","sk_soul_thread","sk_mica_armor_v6","sk_renewal_flask_v5","sk_soul_orb_v7"]
-}, {
-"id": "heal_up",
-"trigger": ["stat"],
-"effect": "add_stat",
-"tag": ["special","stat"],
-"values": {"bonus": [0.3,0.55,0.85]},
-"name": "增效",
-"description": "这招能回更多血",
-"tiers": ["治疗量 +30%","治疗量 +55%","治疗量 +85%"],
-"pool_slot": 24,
-"weight": 110,
-"hosts": ["sk_renewal_flask"]
-}, {
-"id": "control_time",
-"trigger": ["stat"],
-"effect": "add_stat",
-"tag": ["special","stat"],
-"values": {"bonus": [0.35,0.65,1]},
-"name": "延控",
-"description": "这招能控制敌人更久",
-"tiers": ["控制时间 +35%","控制时间 +65%","控制时间 +100%"],
-"pool_slot": 25,
-"weight": 110,
-"hosts": ["sk_fireball","sk_blast_flask","sk_firewall","sk_fire_hammer","sk_furnace_lens","sk_condensing_tube","sk_wave","sk_bubble","sk_corrosive_flask","sk_mist_flask","sk_ground_spike","sk_rolling_stone","sk_quartz_reed","sk_iceland_prism","sk_mica_armor_v6"],
-"except": ["sk_fireball","sk_fireball_v1","sk_fireball_v2","sk_fireball_v3","sk_fireball_v4"]
-}, {
-"id": "cast_range",
-"trigger": ["stat"],
-"effect": "add_stat",
-"tag": ["special","stat"],
-"values": {"bonus": [0.25,0.45,0.7]},
-"name": "施放距离",
-"description": "这招能打到更远的敌人",
-"tiers": ["距离 +25%","距离 +45%","距离 +70%"],
-"pool_slot": 26,
-"weight": 100,
-"hosts": ["magic_bolt","sk_fireball","sk_blast_flask","sk_firewall","sk_fire_hammer","sk_furnace_lens","sk_condensing_tube","sk_wave","sk_bubble","sk_corrosive_flask","sk_ground_spike","sk_rolling_stone","sk_quartz_reed","sk_iceland_prism","sk_soul_needle","sk_soul_orb","sk_soul_thread","sk_mist_flask"]
-}, {
-"id": "zone_time",
-"trigger": ["stat"],
-"effect": "add_stat",
-"tag": ["special","stat"],
-"values": {"bonus": [0.75,1.5,2.5]},
-"name": "场地持续时间",
-"description": "让地上的效果持续更久",
-"tiers": ["持续时间 +0.75秒","持续时间 +1.5秒","持续时间 +2.5秒"],
-"pool_slot": 27,
-"weight": 110,
-"hosts": ["sk_firewall","sk_corrosive_flask","sk_mist_flask","sk_renewal_flask_v5"]
-}, {
-"id": "push_distance",
-"trigger": ["stat"],
-"effect": "add_stat",
-"tag": ["special","stat","shape","play"],
-"values": {"bonus": [0.35,0.6,0.9]},
-"name": "推拉距离",
-"description": "增加推开或拉近的距离",
-"tiers": ["距离 +35%","距离 +60%","距离 +90%，撞墙停顿"],
-"pool_slot": 28,
-"weight": 100,
-"hosts": ["sk_mica_armor_v6"]
-}, {
-"id": "shot_speed",
-"trigger": ["stat"],
-"effect": "add_stat",
-"tag": ["special","stat"],
-"values": {"bonus": [0.35,0.65,1],"trap_radius": [0.25,0.4,0.55]},
-"name": "投射物速度",
-"description": "射出去的攻击飞得更快",
-"tiers": ["飞行速度 +35%","飞行速度 +65%","飞行速度 +100%"],
-"pool_slot": 29,
-"weight": 100,
-"hosts": ["magic_bolt","sk_fireball","sk_bubble","sk_rolling_stone","sk_quartz_reed","sk_soul_needle","sk_soul_orb","sk_blast_flask","sk_corrosive_flask","sk_mist_flask"],
-"except": ["sk_blast_flask_v9","sk_soul_orb_v7"]
-}, {
-"id": "tracking",
-"trigger": ["path"],
-"effect": "tracking",
-"tag": ["special","shape","play"],
-"values": {"distance": [1,1.25,1.5]},
-"name": "追踪",
-"description": "点击敌人，让火球追它",
-"tiers": ["追踪路程等于射程","追踪路程 +25%","追踪路程 +50%"],
-"pool_slot": 41,
-"weight": 110,
-"hosts": ["sk_fireball"],
-"exact_hosts": true
-}, {
-"id": "collision",
-"trigger": ["path"],
-"effect": "collision",
-"tag": ["special","shape","play"],
-"values": {"bonus": [0.15,0.3,0.45]},
-"name": "碰撞",
-"description": "日轮碰到敌人就弹开",
-"tiers": ["首次碰撞后路程 +15%","首次碰撞后路程 +30%","首次碰撞后路程 +45%"],
-"pool_slot": 42,
-"weight": 110,
-"hosts": ["sk_fireball_v1"]
-}])
-no_damage = ["sk_mist_flask","sk_mica_armor","sk_renewal_flask","sk_feather_draught"]
-priority_percent = [60,80,100]
-host_pair_hints = {
-"sk_fireball_v5": {"pierce+reversal": "双端引爆 · 火星穿到最远处炸开，返回身边再炸一次"}
-}
+no_damage = ["sk_mist_flask", "sk_mica_armor", "sk_renewal_flask", "sk_feather_draught"]
+priority_percent = [60, 80, 100]
 pair_hints = {
-"shot_speed+tracking": "追星 · 加速追上锁定的目标",
-"cast_range+collision": "远撞 · 日轮撞开后能飞得更远",
-"concentrate+damage_up": "猛击 · 浓炼和强击能一起增加伤害",
-"cast_range+trap": "远布 · 能在更远的地方设伏",
-"shot_speed+trap": "灵敏伏击 · 敌人离得更远也能触发伏击",
+"area_up+follow": "沿途留药 · 走过的地方也会留下药效",
 "area_up+spread": "外圈扩散 · 能传给更远处没中招的敌人",
+"bounce+burst": "越跳越响 · 弹得越多，炸得越广，最多炸3次",
+"bounce+pierce": "沿途分针 · 穿透敌人时还能弹向其他目标",
+"burst+crit_chance": "暴烈 · 首击暴击，第一次爆炸增伤35%",
+"burst+kill_chain": "炸杀再投 · 炸死敌人也能触发追击",
+"burst+pierce": "沿线起爆 · 穿过的前两个敌人也会引发爆炸",
+"burst+pull": "合心炸 · 拉动至少2只小怪，首爆增伤25%",
+"burst+reversal": "回程引爆 · 改在飞回时引爆，首爆伤害更高",
+"cast_range+collision": "远撞 · 日轮撞开后能飞得更远",
+"cast_range+volley": "侧翼重击 · 最外侧两道攻击能打出80%伤害",
+"concentrate+damage_up": "猛击 · 浓炼和强击能一起增加伤害",
+"control_time+shatter": "迟碎 · 裂痕留得更久，早点打碎多一片",
+"crit_chance+crit_damage": "一击必中 · 连续3次没暴击，下一击必暴击",
+"damage_up+link": "连心重击 · 伤害提高，分给其他目标的伤害也更高",
+"damage_up+pull": "聚力重击 · 打刚拉来的敌人，第一击多打30%",
+"decoy+quick": "频繁诱敌 · 更快出招，移动后更常留下残影",
+"enlarge+shot_speed": "重弹加速 · 减轻大投射物的减速",
+"enlarge+shrink": "大小同调 · 体型和速度的增减按比例相乘",
+"extract+stride": "边走边捡 · 移动和捡经验球都能缩短冷却",
+"follow+pull": "回收 · 把小怪拉到你脚下的药区",
+"follow+split": "并行药区 · 分出的药区错开位置，跟着你走",
+"follow+zone_time": "药效收尾 · 药区最后会在原地多留半秒",
+"heal_up+retort": "反击回春 · 反击伤害的25%回血，最多6点",
+"heal_up+store": "存药 · 提高治疗量，多出的部分可以存下",
+"orbit+pierce": "穿环 · 首次命中后继续绕行，沿途还能穿过敌人",
+"orbit+reversal": "回收护路 · 逆着原来的弧线再扫回来",
+"orbit+shot_speed": "疾旋 · 绕行更快，扫过的范围更宽",
+"orbit+split": "卫星弹 · 多发一起绕着你转，圈子更大",
+"orbit+tracking": "追月 · 朝目标调整绕行半径，转完就消失",
+"orbit+volley": "环侧齐射 · 从命中处向两侧发出同种攻击",
+"pierce+reversal": "回针带人 · 飞回来时把沿途的小怪拉向你",
+"pierce+tracking": "贯星 · 优先追最远的敌人，沿途也能打中。点选目标优先",
+"pin+push_distance": "撞墙钉 · 敌人撞墙后会被定住更久",
 "pull+spread": "拉网 · 先拉拢敌人，再往更远处扩散",
 "quick+rapid": "急速连发 · 连射更快，还能多射一发",
 "rapid+volley": "连续齐射 · 每次补射也会向两侧开火",
-"cast_range+volley": "侧翼重击 · 最外侧两道攻击能打出80%伤害",
-"orbit+shot_speed": "疾旋 · 绕得更快，能扫到更多敌人",
-"heal_up+retort": "反击回春 · 反击伤害的25%回血，最多6点",
 "retort+stride": "借力 · 反击一次，冷却按多走两格算",
-"damage_up+pull": "聚力重击 · 打刚拉来的敌人，第一击多打30%",
-"follow+pull": "回收 · 把小怪拉到你脚下的药区",
-"follow+split": "并行药区 · 分出的药区错开位置，跟着你走",
-"follow+trap": "巡回 · 药区先停半秒，再跟着你走",
-"crit_chance+crit_damage": "一击必中 · 连续3次没暴击，下一击必暴击",
-"burst+crit_chance": "暴烈 · 首击暴击，第一次爆炸增伤35%",
-"bounce+pierce": "沿途分针 · 穿透敌人时还能弹向其他目标",
-"burst+pierce": "沿线起爆 · 穿过的前两个敌人也会引发爆炸",
-"bounce+burst": "越跳越响 · 弹得越多，炸得越广，最多炸3次",
-"burst+reversal": "回程引爆 · 改在飞回时引爆，首爆伤害更高",
-"pierce+reversal": "回针带人 · 飞回来时把沿途的小怪拉向你",
-"orbit+split": "卫星弹 · 多发一起绕着你转，圈子更大",
-"orbit+reversal": "回收护路 · 飞回时再扫半圈，补打漏掉的敌人",
-"area_up+follow": "沿途留药 · 走过的地方也会留下药效",
-"split+trap": "连锁布阵 · 一处触发，附近的伏击跟着发动",
-"pull+trap": "收网 · 伏击触发时，先拉拢小怪再出招",
-"burst+pull": "合心炸 · 拉动至少2只小怪，首爆增伤25%",
-"pin+push_distance": "撞墙钉 · 敌人撞墙后会被定住更久",
 "shatter+spread": "裂痕接力 · 被波及的敌人也会留下裂痕",
-"control_time+shatter": "迟碎 · 裂痕留得更久，早点打碎多一片",
-"decoy+slowfield": "留阵脱身 · 残影也会让周围敌人减速",
-"film+retort": "挡反 · 护盾挡伤就反击，全部挡下更强",
-"film+store": "自动护身 · 护盾不够时，用一份存药挡伤",
-"link+overflow": "沿线转移 · 多余伤害传给连线上血最多的敌人",
-"burst+kill_chain": "炸杀再投 · 炸死敌人也能触发追击",
-"rapid+reserve_damage": "压轴一击 · 存下的伤害加到最后一发上",
-"gather+gild": "即时收药 · 自动捡起点金额外掉的金币和经验",
-"extract+gather": "入袋回转 · 一次吸来3颗经验球，冷却再减5%",
-"follow+zone_time": "药效收尾 · 药区最后会在原地多留半秒"
+"shot_speed+shrink": "轻弹加速 · 两次提速，飞得更快",
+"shot_speed+tracking": "追星 · 加速追上锁定的目标"
+}
+host_pair_hints = {
+"sk_fireball_v5": {
+"pierce+reversal": "双端引爆 · 火星穿到最远处炸开，返回身边再炸一次"
+}
 }
 routes = {
-"magic_bolt": [["pierce","bounce"],["orbit","reversal"]],
-"sk_fireball": [["bounce","burst"],["tracking","shot_speed"]],
-"sk_fireball_v1": [["collision","cast_range"],["split","quick"]],
-"sk_fireball_v2": [["orbit","split"],["rapid","volley"]],
-"sk_fireball_v3": [["pierce","burst"],["rapid","volley"]],
-"sk_fireball_v4": [["reversal","burst"],["quick","damage_up"]],
-"sk_fireball_v5": [["pierce","cast_range"],["reversal","damage_up"]],
-"sk_fireball_v6": [["rapid","volley"],["orbit","split"]],
-"sk_fireball_v7": [["bounce","burst"],["orbit","split"]],
-"sk_fireball_v8": [["bounce","burst"],["orbit","split"]],
-"sk_fireball_v9": [["bounce","burst"],["orbit","split"]],
-"sk_blast_flask": [["pull","trap"],["area_up","burst"]],
-"sk_firewall": [["follow","zone_time"],["pull","trap"]],
-"sk_fire_hammer": [["damage_up","area_up"],["burst","kill_chain"]],
-"sk_furnace_lens": [["volley","rapid"],["damage_up","area_up"]],
-"sk_condensing_tube": [["pull","trap"],["spread","shatter"]],
-"sk_wave": [["damage_up","area_up"],["pull","burst"]],
-"sk_bubble": [["orbit","reversal"],["spread","shatter"]],
-"sk_corrosive_flask": [["pull","trap"],["follow","zone_time"]],
-"sk_mist_flask": [["spread","shatter"],["follow","zone_time"]],
-"sk_ground_spike": [["pull","trap"],["damage_up","area_up"]],
-"sk_rolling_stone": [["reversal","burst"],["volley","rapid"]],
-"sk_quartz_reed": [["orbit","split"],["pierce","bounce"]],
-"sk_iceland_prism": [["damage_up","area_up"],["pull","burst"]],
-"sk_mica_armor": [["film","retort"],["split","concentrate"]],
-"sk_soul_needle": [["pierce","bounce"],["orbit","reversal"]],
-"sk_soul_orb": [["orbit","split"],["rapid","volley"]],
-"sk_soul_orb_v7": [["area_up","burst"],["quick","damage_up"]],
-"sk_soul_thread": [["damage_up","area_up"],["burst","kill_chain"]],
-"sk_renewal_flask": [["heal_up","store"],["retort","film"]],
-"sk_feather_draught": [["decoy","retort"],["stride","split"]]
+"magic_bolt": [["pierce", "bounce"], ["orbit", "reversal"]],
+"sk_blast_flask": [["pull", "spread"], ["area_up", "burst"]],
+"sk_bubble": [["orbit", "reversal"], ["spread", "shatter"]],
+"sk_bubble_v3": [["burst", "crit_chance"], ["spread", "shatter"]],
+"sk_bubble_v9": [["burst", "kill_chain"], ["spread", "shatter"]],
+"sk_condensing_tube": [["pull", "burst"], ["spread", "shatter"]],
+"sk_corrosive_flask": [["pull", "burst"], ["follow", "zone_time"]],
+"sk_corrosive_flask_v6": [["pull", "burst"], ["area_up", "zone_time"]],
+"sk_feather_draught": [["decoy", "retort"], ["stride", "split"]],
+"sk_fire_hammer": [["damage_up", "area_up"], ["burst", "kill_chain"]],
+"sk_fireball": [["bounce", "burst"], ["tracking", "shot_speed"]],
+"sk_fireball_v1": [["collision", "cast_range"], ["split", "quick"]],
+"sk_fireball_v2": [["orbit", "split"], ["rapid", "volley"]],
+"sk_fireball_v3": [["pierce", "burst"], ["rapid", "volley"]],
+"sk_fireball_v4": [["reversal", "burst"], ["quick", "damage_up"]],
+"sk_fireball_v5": [["pierce", "cast_range"], ["reversal", "damage_up"]],
+"sk_fireball_v6": [["rapid", "volley"], ["orbit", "split"]],
+"sk_fireball_v7": [["burst", "crit_chance"], ["split", "quick"]],
+"sk_fireball_v8": [["bounce", "burst"], ["orbit", "split"]],
+"sk_fireball_v9": [["bounce", "burst"], ["orbit", "split"]],
+"sk_firewall": [["follow", "zone_time"], ["pull", "burst"]],
+"sk_firewall_v5": [["area_up", "zone_time"], ["pull", "burst"]],
+"sk_furnace_lens": [["burst", "kill_chain"], ["damage_up", "area_up"]],
+"sk_furnace_lens_v6": [["burst", "kill_chain"], ["quick", "damage_up"]],
+"sk_ground_spike": [["pull", "burst"], ["damage_up", "area_up"]],
+"sk_iceland_prism": [["damage_up", "area_up"], ["pull", "burst"]],
+"sk_mica_armor": [["retort", "stride"], ["split", "concentrate"]],
+"sk_mist_flask": [["spread", "shatter"], ["follow", "zone_time"]],
+"sk_mist_flask_v5": [["spread", "shatter"], ["area_up", "zone_time"]],
+"sk_mist_flask_v6": [["spread", "shatter"], ["area_up", "zone_time"]],
+"sk_quartz_reed": [["orbit", "split"], ["pierce", "bounce"]],
+"sk_quartz_reed_v4": [["orbit", "split"], ["bounce", "burst"]],
+"sk_quartz_reed_v5": [["orbit", "split"], ["bounce", "burst"]],
+"sk_quartz_reed_v7": [["burst", "crit_chance"], ["spread", "shatter"]],
+"sk_renewal_flask": [["heal_up", "store"], ["retort", "stride"]],
+"sk_renewal_flask_v6": [["heal_up", "retort"], ["concentrate", "quick"]],
+"sk_renewal_flask_v7": [["heal_up", "retort"], ["concentrate", "quick"]],
+"sk_rolling_stone": [["reversal", "burst"], ["volley", "rapid"]],
+"sk_rolling_stone_v3": [["reversal", "burst"], ["rapid", "quick"]],
+"sk_rolling_stone_v4": [["reversal", "burst"], ["rapid", "quick"]],
+"sk_rolling_stone_v9": [["pierce", "reversal"], ["volley", "rapid"]],
+"sk_soul_needle": [["pierce", "bounce"], ["orbit", "reversal"]],
+"sk_soul_needle_v6": [["bounce", "burst"], ["orbit", "reversal"]],
+"sk_soul_orb": [["orbit", "split"], ["rapid", "volley"]],
+"sk_soul_orb_v7": [["area_up", "burst"], ["quick", "damage_up"]],
+"sk_soul_thread": [["crit_chance", "crit_damage"], ["burst", "kill_chain"]],
+"sk_soul_thread_v9": [["damage_up", "area_up"], ["burst", "kill_chain"]],
+"sk_wave": [["damage_up", "area_up"], ["pull", "burst"]]
 }
+rows = Array[Dictionary]([{
+"description": "这招冷却得更快",
+"effect": "cooldown_scale",
+"id": "quick",
+"name": "速炼",
+"pool_slot": 1,
+"priority_order": 1,
+"tag": ["general", "priority"],
+"tiers": ["冷却时间 -20%", "冷却时间 -35%", "冷却时间 -50%"],
+"trigger": ["cast", "cooldown"],
+"values": {
+"cooldown": [0.8, 0.65, 0.5]
+},
+"weight": 100
+}, {
+"description": "挡伤、擦身或回血后挨打会反击",
+"effect": "retort",
+"hosts": ["sk_mica_armor", "sk_renewal_flask", "sk_feather_draught"],
+"id": "retort",
+"name": "反击",
+"pool_slot": 37,
+"priority_order": 7,
+"tag": ["special", "play", "priority"],
+"tiers": ["反击造成12点伤害", "反击造成19点伤害", "反击26点，波及两侧"],
+"trigger": ["cast", "hurt", "mobility"],
+"values": {
+"damage": [12, 19, 26]
+},
+"weight": 100
+}, {
+"description": "打中一个，连着的敌人也受伤",
+"effect": "link",
+"id": "link",
+"name": "连心",
+"pool_slot": 7,
+"tag": ["general", "play"],
+"tiers": ["连2人，传递30%伤害", "连3人，传递40%伤害", "连4人，传递50%伤害"],
+"trigger": ["cast", "hit"],
+"values": {
+"count": [2, 3, 4],
+"ratio": [0.3, 0.4, 0.5]
+},
+"weight": 125
+}, {
+"description": "穿过敌人继续向前飞",
+"effect": "pierce",
+"except": ["sk_fireball_v1", "sk_fireball_v4", "sk_fireball_v6", "sk_fireball_v7", "sk_bubble_v3", "sk_bubble_v9", "sk_rolling_stone", "sk_rolling_stone_v1", "sk_rolling_stone_v2", "sk_rolling_stone_v3", "sk_rolling_stone_v4", "sk_rolling_stone_v5", "sk_rolling_stone_v6", "sk_rolling_stone_v7", "sk_quartz_reed_v4", "sk_quartz_reed_v5", "sk_quartz_reed_v7", "sk_soul_needle_v6", "sk_soul_orb_v7"],
+"host_text": {
+"sk_fireball_v5": ["连最远目标，沿途不炸", "沿途伤害70%", "沿途伤害85%", "沿途伤害100%"]
+},
+"hosts": ["magic_bolt", "sk_fireball", "sk_bubble", "sk_rolling_stone", "sk_quartz_reed", "sk_soul_needle", "sk_soul_orb"],
+"id": "pierce",
+"name": "穿透",
+"pool_slot": 12,
+"priority_order": 2,
+"tag": ["special", "shape", "play", "priority"],
+"tiers": ["再穿3人，伤害70%", "再穿6人，伤害70%", "射程内能一直穿透"],
+"trigger": ["path", "hit", "solo"],
+"values": {
+"count": [3, 6, 2147483647],
+"ratio": [0.7, 0.7, 0.7],
+"solo_every": [1, 1, 1],
+"solo_ratio": [0.15, 0.2, 0.25],
+"wire_ratio": [0.7, 0.85, 1.0]
+},
+"weight": 100
+}, {
+"description": "命中后弹向附近的敌人",
+"effect": "bounce",
+"except": ["sk_fireball_v1", "sk_fireball_v2", "sk_fireball_v4", "sk_fireball_v5", "sk_fireball_v6", "sk_fireball_v7", "sk_bubble_v3", "sk_bubble_v9", "sk_quartz_reed_v7", "sk_soul_orb_v7"],
+"hosts": ["magic_bolt", "sk_fireball", "sk_bubble", "sk_rolling_stone", "sk_quartz_reed", "sk_soul_needle", "sk_soul_orb"],
+"id": "bounce",
+"name": "弹射",
+"pool_slot": 11,
+"priority_order": 0,
+"tag": ["special", "shape", "play", "priority"],
+"tiers": ["再弹2次，伤害55%", "再弹4次，伤害60%", "再弹6次，最后分叉"],
+"trigger": ["path", "hit", "solo"],
+"values": {
+"count": [2, 4, 6],
+"ratio": [0.55, 0.6, 0.65],
+"solo_every": [1, 1, 1],
+"solo_ratio": [0.15, 0.2, 0.25]
+},
+"weight": 100
+}, {
+"description": "向左右两侧同时发出攻击",
+"effect": "volley",
+"except": ["sk_fireball_v1", "sk_fireball_v4", "sk_fireball_v5", "sk_fireball_v7", "sk_bubble_v3", "sk_bubble_v9", "sk_rolling_stone_v3", "sk_rolling_stone_v4", "sk_quartz_reed_v7", "sk_soul_needle_v2", "sk_soul_orb_v7"],
+"hosts": ["magic_bolt", "sk_fireball", "sk_bubble", "sk_rolling_stone", "sk_quartz_reed", "sk_soul_needle", "sk_soul_orb"],
+"id": "volley",
+"name": "齐射",
+"pool_slot": 32,
+"tag": ["special", "play"],
+"tiers": ["每侧1道，伤害55%", "每侧2道，伤害55%", "每侧3道，伤害55%"],
+"trigger": ["path", "hit", "solo"],
+"values": {
+"angle": [25, 40, 55],
+"ratio": [0.55, 0.55, 0.55],
+"solo_every": [1, 1, 1],
+"solo_ratio": [0.15, 0.2, 0.25]
+},
+"weight": 125
+}, {
+"description": "每段攻击首次命中时都会爆炸",
+"effect": "burst",
+"except": ["sk_fireball_v1", "sk_fireball_v5", "sk_rolling_stone_v9", "sk_soul_orb_v4"],
+"hosts": ["magic_bolt", "sk_fireball", "sk_blast_flask", "sk_firewall", "sk_fire_hammer", "sk_furnace_lens", "sk_condensing_tube", "sk_wave", "sk_bubble", "sk_corrosive_flask", "sk_ground_spike", "sk_rolling_stone", "sk_quartz_reed", "sk_iceland_prism", "sk_soul_needle", "sk_soul_orb", "sk_soul_thread"],
+"id": "burst",
+"name": "爆裂",
+"pool_slot": 10,
+"priority_order": 3,
+"tag": ["special", "play", "priority"],
+"tiers": ["首爆伤害45%，之后减半", "首爆伤害60%，之后减半", "首爆75%，外圈再震一次"],
+"trigger": ["path", "hit", "solo"],
+"values": {
+"radius": [1.25, 1.6, 1.9],
+"ratio": [0.45, 0.6, 0.75],
+"solo_every": [1, 1, 1],
+"solo_ratio": [0.2, 0.25, 0.3]
+},
+"weight": 100
+}, {
+"description": "这招杀敌后，立刻再放一次",
+"effect": "recast",
+"except": ["sk_soul_orb_v9"],
+"id": "kill_chain",
+"name": "追击",
+"pool_slot": 30,
+"tag": ["special", "damage_only", "play"],
+"tiers": ["连同首次最多4次", "连同首次最多5次", "最多6次，最后一击全伤"],
+"trigger": ["kill", "solo"],
+"values": {
+"count": [4, 5, 6],
+"solo_every": [3, 3, 3],
+"solo_ratio": [0.6, 0.75, 0.9]
+},
+"weight": 125
+}, {
+"description": "多放几份，优先打不同敌人",
+"effect": "split",
+"except": ["sk_corrosive_flask_v2", "sk_soul_thread_v3"],
+"id": "split",
+"name": "分裂",
+"pool_slot": 0,
+"priority_order": 8,
+"tag": ["general", "play", "priority"],
+"tiers": ["多1份，效果为35%", "多2份，每份35%", "多3份，每份35%"],
+"trigger": ["launch"],
+"values": {
+"copies": [1, 2, 3]
+},
+"weight": 100
+}, {
+"description": "这招更强，但冷却延长10%",
+"effect": "power_scale",
+"id": "concentrate",
+"name": "浓炼",
+"pool_slot": 4,
+"tag": ["general"],
+"tiers": ["效果 +35%", "效果 +60%", "效果 +90%"],
+"trigger": ["cooldown", "power"],
+"values": {
+"cooldown": [1.1, 1.1, 1.1],
+"power": [1.35, 1.6, 1.9]
+},
+"weight": 125
+}, {
+"description": "移动时加快这招的冷却",
+"effect": "cooldown_stride",
+"id": "stride",
+"name": "步炼",
+"pool_slot": 6,
+"priority_order": 9,
+"tag": ["general", "priority"],
+"tiers": ["每走1格减0.12秒", "每走1格减0.2秒", "每走1格减0.28秒"],
+"trigger": ["walk"],
+"values": {
+"seconds": [0.12, 0.2, 0.28]
+},
+"weight": 100
+}, {
+"description": "捡经验球能缩短这招的冷却",
+"effect": "cooldown_pickup",
+"id": "extract",
+"name": "萃能",
+"pool_slot": 8,
+"priority_order": 4,
+"tag": ["general", "priority"],
+"tiers": ["每颗减少8%冷却", "每颗减少12%冷却", "每颗减16%，首颗减20%"],
+"trigger": ["xp"],
+"values": {
+"ratio": [0.08, 0.12, 0.16]
+},
+"weight": 100
+}, {
+"description": "飞回来时再打一次",
+"effect": "reversal",
+"except": ["sk_fireball", "sk_fireball_v2", "sk_fireball_v3", "sk_fireball_v6", "sk_fireball_v7", "sk_bubble_v3", "sk_bubble_v9", "sk_quartz_reed_v7", "sk_iceland_prism_v2", "sk_soul_orb_v7"],
+"host_text": {
+"sk_fireball_v1": ["火轮沿原路滚回", "回程伤害60%", "回程伤害75%", "回程伤害90%"],
+"sk_fireball_v4": ["再跳三次，落回起点", "回程伤害60%", "回程伤害75%", "回程伤害90%"],
+"sk_fireball_v5": ["返回身边再炸，不伤自己", "回爆伤害60%", "回爆伤害75%", "回爆伤害90%"]
+},
+"hosts": ["magic_bolt", "sk_fireball", "sk_bubble", "sk_rolling_stone", "sk_quartz_reed", "sk_soul_needle", "sk_soul_orb", "sk_furnace_lens", "sk_iceland_prism"],
+"id": "reversal",
+"name": "折返",
+"pool_slot": 13,
+"priority_order": 5,
+"tag": ["special", "shape", "play", "priority"],
+"tiers": ["回程伤害60%", "回程伤害75%", "回程伤害90%，会转向"],
+"trigger": ["path", "return"],
+"values": {
+"ratio": [0.6, 0.75, 0.9]
+},
+"weight": 100
+}, {
+"description": "地上的药区跟着你走",
+"effect": "follow",
+"except": ["sk_firewall_v5", "sk_corrosive_flask_v6", "sk_mist_flask_v5", "sk_mist_flask_v6"],
+"hosts": ["sk_firewall", "sk_corrosive_flask", "sk_mist_flask", "sk_renewal_flask_v5"],
+"id": "follow",
+"name": "随行",
+"pool_slot": 14,
+"tag": ["special", "shape", "play"],
+"tiers": ["范围不变", "持续时间 +25%", "持续时间 +50%，留药痕"],
+"trigger": ["zone"],
+"values": {
+"duration_bonus": [0, 0.25, 0.5]
+},
+"weight": 110
+}, {
+"description": "移动后留下残影引开小怪",
+"effect": "decoy",
+"hosts": ["sk_feather_draught"],
+"id": "decoy",
+"name": "诱影",
+"pool_slot": 15,
+"tag": ["special", "shape", "play"],
+"tiers": ["引开3只，持续2秒", "引开5只，持续2.5秒", "引开7只，3秒后推开"],
+"trigger": ["mobility", "projectile"],
+"values": {
+"count": [3, 5, 7],
+"duration": [2, 2.5, 3]
+},
+"weight": 125
+}, {
+"description": "推拉或击飞后定住敌人",
+"effect": "root",
+"hosts": ["sk_mica_armor_v6"],
+"id": "pin",
+"name": "钉地",
+"pool_slot": 17,
+"tag": ["special", "play"],
+"tiers": ["定身0.8秒", "定身1.2秒", "定身1.6秒，再减速1秒"],
+"trigger": ["displace"],
+"values": {
+"duration": [0.8, 1.2, 1.6]
+},
+"weight": 110
+}, {
+"description": "存下多余的治疗，受伤自动回血",
+"effect": "store",
+"except": ["sk_renewal_flask_v6", "sk_renewal_flask_v7"],
+"hosts": ["sk_renewal_flask"],
+"id": "store",
+"name": "封存",
+"pool_slot": 18,
+"tag": ["special", "play"],
+"tiers": ["存下65%", "存下85%", "全部存下，最多两份"],
+"trigger": ["heal", "hurt"],
+"values": {
+"ratio": [0.65, 0.85, 1.0]
+},
+"weight": 100
+}, {
+"description": "每次从你身边补射，目标倒下后可改打附近的敌人",
+"effect": "rapid",
+"except": ["sk_fireball_v1", "sk_fireball_v4", "sk_fireball_v5", "sk_fireball_v7", "sk_bubble_v3", "sk_bubble_v9", "sk_quartz_reed_v7", "sk_soul_orb_v7"],
+"hosts": ["magic_bolt", "sk_fireball", "sk_bubble", "sk_rolling_stone", "sk_quartz_reed", "sk_soul_needle", "sk_soul_orb"],
+"id": "rapid",
+"name": "连射",
+"pool_slot": 31,
+"priority_order": 6,
+"tag": ["special", "play", "priority"],
+"tiers": ["补1发，伤害45%", "补2发，每发40%", "补3发，每发35%"],
+"trigger": ["path", "hit"],
+"values": {
+"ratio": [0.45, 0.4, 0.35]
+},
+"weight": 100
+}, {
+"description": "让燃烧、减速或碎甲传给附近敌人",
+"effect": "spread",
+"hosts": ["sk_fireball", "sk_blast_flask", "sk_firewall", "sk_fire_hammer", "sk_furnace_lens", "sk_condensing_tube", "sk_wave", "sk_bubble", "sk_corrosive_flask", "sk_mist_flask", "sk_ground_spike", "sk_rolling_stone", "sk_quartz_reed", "sk_iceland_prism", "sk_mica_armor_v6"],
+"id": "spread",
+"name": "扩散",
+"pool_slot": 33,
+"tag": ["special", "play"],
+"tiers": ["2格内再传2人", "2.5格内再传3人", "3格内再传4人"],
+"trigger": ["status"],
+"values": {
+"count": [2, 3, 4],
+"radius": [2, 2.5, 3],
+"ratio": [0.6, 0.75, 0.9]
+},
+"weight": 100
+}, {
+"description": "从背后绕身飞行，碰到敌人或转完就消失。装上穿透可继续绕行",
+"effect": "orbit",
+"except": ["sk_fireball_v1", "sk_fireball_v4", "sk_fireball_v5", "sk_fireball_v7", "sk_bubble_v3", "sk_bubble_v9", "sk_quartz_reed_v7", "sk_soul_orb_v7"],
+"hosts": ["magic_bolt", "sk_fireball", "sk_bubble", "sk_rolling_stone", "sk_quartz_reed", "sk_soul_needle", "sk_soul_orb"],
+"id": "orbit",
+"name": "环绕",
+"pool_slot": 34,
+"tag": ["special", "shape", "play"],
+"tiers": ["绕半圈", "绕1圈", "绕更大的一圈"],
+"trigger": ["path", "launch"],
+"values": {
+"radius": [1.5, 1.5, 2.1]
+},
+"weight": 110
+}, {
+"description": "攻击前先把附近小怪拉到一起",
+"effect": "pull",
+"hosts": ["sk_blast_flask", "sk_firewall", "sk_condensing_tube", "sk_wave", "sk_corrosive_flask", "sk_mist_flask", "sk_ground_spike", "sk_iceland_prism"],
+"id": "pull",
+"name": "牵引",
+"pool_slot": 35,
+"tag": ["special", "shape", "play"],
+"tiers": ["3.5格内最多拉4只", "4格内最多拉6只", "4.5格内最多拉8只"],
+"trigger": ["before_hit"],
+"values": {
+"count": [4, 6, 8],
+"distance": [2.25, 2.65, 3.0],
+"radius": [3.5, 4.0, 4.5]
+},
+"weight": 125
+}, {
+"description": "命中带异常的敌人时打出碎片",
+"effect": "shatter",
+"except": ["sk_fireball"],
+"hosts": ["sk_fireball", "sk_blast_flask", "sk_firewall", "sk_fire_hammer", "sk_furnace_lens", "sk_condensing_tube", "sk_wave", "sk_bubble", "sk_corrosive_flask", "sk_mist_flask", "sk_ground_spike", "sk_rolling_stone", "sk_quartz_reed", "sk_iceland_prism", "sk_mica_armor_v6"],
+"id": "shatter",
+"name": "碎裂",
+"pool_slot": 36,
+"tag": ["special", "play"],
+"tiers": ["飞出2片，每片25%", "飞出3片，每片30%", "飞出4片，每片35%"],
+"trigger": ["status", "hit"],
+"values": {
+"count": [2, 3, 4],
+"ratio": [0.25, 0.3, 0.35]
+},
+"weight": 100
+}, {
+"description": "这招更容易暴击",
+"effect": "add_stat",
+"id": "crit_chance",
+"name": "暴击",
+"pool_slot": 39,
+"tag": ["special", "damage_only", "stat"],
+"tiers": ["暴击率 +20%", "暴击率 +35%", "暴击率 +50%"],
+"trigger": ["stat"],
+"values": {
+"bonus": [0.2, 0.35, 0.5]
+},
+"weight": 110
+}, {
+"description": "暴击时打得更痛",
+"effect": "add_stat",
+"id": "crit_damage",
+"name": "爆伤",
+"pool_slot": 40,
+"tag": ["special", "damage_only", "stat"],
+"tiers": ["暴击伤害 +60%", "暴击伤害 +105%", "暴击伤害 +150%"],
+"trigger": ["stat"],
+"values": {
+"bonus": [0.6, 1.05, 1.5]
+},
+"weight": 100
+}, {
+"description": "这招造成的伤害更高",
+"effect": "add_stat",
+"id": "damage_up",
+"name": "强击",
+"pool_slot": 22,
+"tag": ["special", "damage_only", "stat"],
+"tiers": ["伤害 +25%", "伤害 +50%", "伤害 +80%"],
+"trigger": ["stat"],
+"values": {
+"bonus": [0.25, 0.5, 0.8]
+},
+"weight": 125
+}, {
+"description": "扩大这招的作用范围",
+"effect": "add_stat",
+"except": ["sk_furnace_lens_v6", "sk_soul_thread", "sk_soul_thread_v1", "sk_soul_thread_v2", "sk_soul_thread_v3", "sk_soul_thread_v4", "sk_soul_thread_v5", "sk_soul_thread_v6", "sk_soul_thread_v7", "sk_soul_thread_v8"],
+"hosts": ["sk_blast_flask", "sk_firewall", "sk_fire_hammer", "sk_furnace_lens", "sk_condensing_tube", "sk_wave", "sk_corrosive_flask", "sk_mist_flask", "sk_ground_spike", "sk_iceland_prism", "sk_soul_thread", "sk_mica_armor_v6", "sk_renewal_flask_v5", "sk_soul_orb_v7"],
+"id": "area_up",
+"name": "扩域",
+"pool_slot": 23,
+"tag": ["special", "stat"],
+"tiers": ["范围 +25%", "范围 +50%", "范围 +80%"],
+"trigger": ["stat"],
+"values": {
+"bonus": [0.25, 0.5, 0.8]
+},
+"weight": 110
+}, {
+"description": "这招能回更多血",
+"effect": "add_stat",
+"hosts": ["sk_renewal_flask"],
+"id": "heal_up",
+"name": "增效",
+"pool_slot": 24,
+"tag": ["special", "stat"],
+"tiers": ["治疗量 +30%", "治疗量 +55%", "治疗量 +85%"],
+"trigger": ["stat"],
+"values": {
+"bonus": [0.3, 0.55, 0.85]
+},
+"weight": 110
+}, {
+"description": "让技能自带的减速或定身持续更久",
+"effect": "add_stat",
+"hosts": ["sk_fire_hammer_v6", "sk_mist_flask", "sk_ground_spike_v4", "sk_soul_needle_v5", "sk_renewal_flask_v3", "sk_renewal_flask_v9"],
+"id": "control_time",
+"name": "延控",
+"pool_slot": 25,
+"tag": ["special", "stat"],
+"tiers": ["控制时间 +35%", "控制时间 +65%", "控制时间 +100%"],
+"trigger": ["stat"],
+"values": {
+"bonus": [0.35, 0.65, 1]
+},
+"weight": 110
+}, {
+"description": "这招能打到更远的敌人",
+"effect": "add_stat",
+"hosts": ["magic_bolt", "sk_fireball", "sk_blast_flask", "sk_firewall", "sk_fire_hammer", "sk_furnace_lens", "sk_condensing_tube", "sk_wave", "sk_bubble", "sk_corrosive_flask", "sk_ground_spike", "sk_rolling_stone", "sk_quartz_reed", "sk_iceland_prism", "sk_soul_needle", "sk_soul_orb", "sk_soul_thread", "sk_mist_flask"],
+"id": "cast_range",
+"name": "施放距离",
+"pool_slot": 26,
+"tag": ["special", "stat"],
+"tiers": ["距离 +25%", "距离 +45%", "距离 +70%"],
+"trigger": ["stat"],
+"values": {
+"bonus": [0.25, 0.45, 0.7]
+},
+"weight": 100
+}, {
+"description": "让地上的效果持续更久",
+"effect": "add_stat",
+"hosts": ["sk_firewall", "sk_corrosive_flask", "sk_mist_flask", "sk_renewal_flask_v5"],
+"id": "zone_time",
+"name": "场地持续时间",
+"pool_slot": 27,
+"tag": ["special", "stat"],
+"tiers": ["持续时间 +0.75秒", "持续时间 +1.5秒", "持续时间 +2.5秒"],
+"trigger": ["stat"],
+"values": {
+"bonus": [0.75, 1.5, 2.5]
+},
+"weight": 110
+}, {
+"description": "增加推开或拉近的距离",
+"effect": "add_stat",
+"hosts": ["sk_mica_armor_v6"],
+"id": "push_distance",
+"name": "推拉距离",
+"pool_slot": 28,
+"tag": ["special", "stat", "shape", "play"],
+"tiers": ["距离 +35%", "距离 +60%", "距离 +90%，撞墙停顿"],
+"trigger": ["stat"],
+"values": {
+"bonus": [0.35, 0.6, 0.9]
+},
+"weight": 100
+}, {
+"description": "射出去的攻击飞得更快",
+"effect": "add_stat",
+"except": ["sk_blast_flask_v9", "sk_bubble_v9", "sk_mist_flask_v5", "sk_soul_orb_v7"],
+"hosts": ["magic_bolt", "sk_fireball", "sk_bubble", "sk_rolling_stone", "sk_quartz_reed", "sk_soul_needle", "sk_soul_orb", "sk_blast_flask", "sk_corrosive_flask", "sk_mist_flask"],
+"id": "shot_speed",
+"name": "投射物速度",
+"pool_slot": 29,
+"tag": ["special", "stat"],
+"tiers": ["飞行速度 +35%", "飞行速度 +65%", "飞行速度 +100%"],
+"trigger": ["stat"],
+"values": {
+"bonus": [0.35, 0.65, 1]
+},
+"weight": 100
+}, {
+"description": "火球追向敌人，点击敌人可指定目标",
+"effect": "tracking",
+"exact_hosts": true,
+"hosts": ["sk_fireball"],
+"id": "tracking",
+"name": "追踪",
+"pool_slot": 41,
+"tag": ["special", "shape", "play"],
+"tiers": ["追踪路程等于射程", "追踪路程 +25%", "追踪路程 +50%"],
+"trigger": ["path"],
+"values": {
+"distance": [1, 1.25, 1.5]
+},
+"weight": 110
+}, {
+"description": "日轮碰到敌人就弹开，分开后再撞到同一敌人也能造成伤害",
+"effect": "collision",
+"hosts": ["sk_fireball_v1"],
+"id": "collision",
+"name": "碰撞",
+"pool_slot": 42,
+"tag": ["special", "shape", "play"],
+"tiers": ["首次碰撞后路程 +15%", "首次碰撞后路程 +30%", "首次碰撞后路程 +45%"],
+"trigger": ["path"],
+"values": {
+"bonus": [0.15, 0.3, 0.45]
+},
+"weight": 110
+}, {
+"description": "攻击变大，飞得更慢。没有飞行过程时出手变慢，冷却不变",
+"effect": "add_stat",
+"id": "enlarge",
+"name": "变大",
+"pool_slot": 43,
+"tag": ["special", "damage_only", "stat", "shape"],
+"tiers": ["大小 +25%，速度 -25%", "大小 +40%，速度 -40%", "大小 +55%，速度 -55%"],
+"trigger": ["stat"],
+"values": {
+"bonus": [0.25, 0.4, 0.55]
+},
+"weight": 100
+}, {
+"description": "攻击变小，飞得更快。没有飞行过程时出手变快，冷却不变",
+"effect": "add_stat",
+"id": "shrink",
+"name": "变小",
+"pool_slot": 44,
+"tag": ["special", "damage_only", "stat", "shape"],
+"tiers": ["大小 -20%，速度 +20%", "大小 -30%，速度 +30%", "大小 -40%，速度 +40%"],
+"trigger": ["stat"],
+"values": {
+"bonus": [0.2, 0.3, 0.4]
+},
+"weight": 100
+}])

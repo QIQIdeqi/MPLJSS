@@ -6,10 +6,10 @@ const SOCKETS := preload("res://scripts/skills/quality_rune_catalog.gd").SOCKET_
 const STOCK := ["sk_fireball", "sk_mist_flask", "sk_ground_spike", "sk_soul_needle", "sk_fire_hammer"]
 const LOADOUT := [
 	["quick","burst","split"],
-	["follow","gather","zone_time"],
-	["control_time","quick","split"],
+	["follow","control_time","zone_time"],
+	["area_up","quick","split"],
 	["pierce","shot_speed","quick"],
-	["trap","film","split"]
+	["burst","damage_up","split"]
 ]
 const STEP := 0.05
 var stage

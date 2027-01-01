@@ -1,6 +1,7 @@
 extends SceneTree
 ## One cast per sample. Count actual damage callbacks, not timer thresholds.
 const TABLE := preload("res://scripts/skills/quality_skill_catalog.gd")
+const RUNES := preload("res://scripts/skills/quality_runes.gd")
 const PAINT := preload("res://scripts/fx/distillery_paint.gd")
 
 var manager := SkillManager.new()
@@ -26,8 +27,9 @@ func _damage(foe: Dictionary, amount: float, _time: float, _slow: float, _color:
 	foe._hit_counter += 1
 	return amount
 
-func _cast(n: int, positions: Array) -> void:
+func _cast(n: int, positions: Array, sizes := []) -> void:
 	manager.clear()
+	manager.quality_runes = null
 	for foe in foes: foe.body.free()
 	foes.clear()
 	snaps.clear()
@@ -40,12 +42,19 @@ func _cast(n: int, positions: Array) -> void:
 		foes.append({"body":body,"hp":10000.0,"_hit_counter":0})
 	var id := TABLE.from_number(n)
 	manager.set_quality_skills([id])
+	if not sizes.is_empty():
+		var kit := RUNES.new()
+		kit.set_hosts([id])
+		for i in sizes.size():
+			if not kit.relocate(kit._create_item(sizes[i],3),id,i):
+				failures.append("%d cannot equip %s" % [n,sizes[i]])
+		manager.quality_runes = kit
 	context = {"facing":Vector2.RIGHT}
 	manager.cast_equipped(step,hero,foes,_damage,context)
 	manager.runtime_for(id).cooldown_left = 40.0
 
 func _until(seconds: float) -> void:
-	for i in 360:
+	for i in 600:
 		if state.finished or state.age>=seconds: return
 		manager.cast_equipped(step,hero,foes,_damage,context)
 	_check(false,"cast timeout")
@@ -158,6 +167,46 @@ func _check_beats() -> void:
 	_until(2)
 	_check(foes[0]._hit_counter==6 and foes[1]._hit_counter==2,"two resonance sweeps")
 
+func _check_sizes() -> void:
+	for n in range(171,181):
+		var positions := [Vector2(120,0),Vector2(180,56),Vector2(211,0)]
+		_cast(n,positions)
+		var width: float = state.width
+		var cooldown: float = state.runtime.cooldown_total
+		_until(2)
+		var hits: int = state.count
+		var damage: float = 10000.0 - foes[0].hp
+		for sizes in [["enlarge"],["shrink"],["enlarge","shrink"]]:
+			_cast(n,positions,sizes)
+			var scale := (1.55 if "enlarge" in sizes else 1.0)*(.60 if "shrink" in sizes else 1.0)
+			var velocity := (.45 if "enlarge" in sizes else 1.0)*(1.40 if "shrink" in sizes else 1.0)
+			_check(is_equal_approx(state.width,width*scale),"line width %s" % [sizes])
+			_check(is_equal_approx(state.age,step*velocity) and is_equal_approx(state.runtime.cooldown_total,cooldown),
+				"silk velocity does not rescale cooldown %s" % [sizes])
+			foes[2].body.position = Vector2(0,48)
+			_until(.25)
+			_check(is_same(state.links[0].enemy,foes[0]) and (n!=174 or is_same(state.links[1].enemy,foes[1])),
+				"hold original endpoints %s" % [sizes])
+			_until(2)
+			_check(state.finished and state.count==hits and foes[2]._hit_counter==0 and is_equal_approx(10000.0-foes[0].hp,damage),
+				"same beats and total damage %s" % [sizes])
+			_check(not snaps.is_empty() and is_equal_approx(snaps[0].state.body_scale,scale)
+				and is_equal_approx(snaps[0].state.velocity_scale,velocity),"snap inherits shape %s" % [sizes])
+	for sizes in [["enlarge"],["shrink"]]:
+		_cast(180,[Vector2(180,0),Vector2(270,0)],sizes)
+		foes[1].body.position = Vector2(90,21 if sizes[0]=="enlarge" else 17)
+		_until(2)
+		_check(foes[1]._hit_counter==(2 if sizes[0]=="enlarge" else 0),"resonant sweep matches width")
+		_cast(177,[Vector2(195.2,0)],sizes)
+		_until(2)
+		_check(state.count==3 and is_equal_approx(state.trip,5.0),"last knot lands exactly at timeout")
+		_cast(180,[Vector2(180,0),Vector2(240,0),Vector2(270,0)],sizes+["area_up"])
+		var edge := 9.0 + 10.0 * 1.8 * (1.55 if sizes[0]=="enlarge" else .60)
+		foes[1].body.position = Vector2(90,edge-.5)
+		foes[2].body.position = Vector2(90,edge+.5)
+		_until(2)
+		_check(foes[1]._hit_counter==2 and foes[2]._hit_counter==0,"shape and area multiply once per sweep")
+
 func _run() -> void:
 	manager.setup(&"",self)
 	for fps in [30,60,120]:
@@ -167,6 +216,7 @@ func _run() -> void:
 		_check_knot()
 		_check_rebound()
 		_check_beats()
+		_check_sizes()
 	manager.clear()
 	for foe in foes: foe.body.free()
 	print("DISTILLERY_THREAD checks=",checks," failures=",failures)

@@ -1,7 +1,7 @@
-[gd_resource type="ShaderMaterial" load_steps=3 format=3]
+[gd_resource type="ShaderMaterial" format=3 uid="uid://ojbyjqtt4xlf"]
 
-[ext_resource type="Shader" path="res://shaders/workshop_veil.gdshader" id="1"]
-[ext_resource type="Texture2D" path="res://art/ui/workshop/seals.svg" id="2"]
+[ext_resource type="Shader" uid="uid://cnvm5snx1dqpx" path="res://shaders/workshop_veil.gdshader" id="1"]
+[ext_resource type="Texture2D" uid="uid://75owm7jweo82" path="res://art/ui/workshop/seals.svg" id="2"]
 
 [resource]
 shader = ExtResource("1")

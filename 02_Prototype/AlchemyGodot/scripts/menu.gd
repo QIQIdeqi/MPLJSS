@@ -62,7 +62,8 @@ func _ready() -> void:
 	preload("res://scripts/hd2d/title.gd").new().install(self, $Actions)
 	if preload("res://scripts/ai_alchemy/access.gd").allowed(get_tree()):
 		preload("res://scripts/ai_alchemy/book/modes.gd").new().install(self, $Actions)
-	$Actions/Start.grab_focus()
+	var first: Button = $Actions/Start if $Actions/Continue.disabled else $Actions/Continue
+	first.grab_focus()
 	_music = AudioStreamPlayer.new()
 	_music.bus = &"Music"
 	add_child(_music)
@@ -665,9 +666,7 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 	if play_opening:
 		# 淡入期间已经有实景演出的 Skip，黑幕只负责过渡，不能截走点击。
 		handoff.get_node("Black").mouse_filter = Control.MOUSE_FILTER_IGNORE
-	else:
-		handoff.get_node("Black").add_child(preload("res://scripts/hd2d/chapter_mark.gd").new())
-	# Present the mark before a cold Continue or workshop load can block drawing.
+	# Keep the plain fade in place before a cold Continue or workshop load can block drawing.
 	if _menu_loading and DisplayServer.get_name() != "headless":
 		_menu_loading = false
 		await RenderingServer.frame_post_draw

@@ -2,13 +2,12 @@ extends RefCounted
 ## Rune events share the same PixelFX quads in the HD world and in the canvas arena.
 const ID := "quality_rune_fx"
 const PATH_SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
+const PROJECTILE := preload("res://scripts/fx/rune_projectile.gd")
 const FLASH_SETTINGS := preload("res://scripts/settings/graphics.gd")
 const MOTIONS := preload("res://art/vfx/distillery/motions.png")
 const EMBER := preload("res://art/vfx/distillery/ember.png")
-const EMBER_GRID := Vector2i(12,8)
 const FAMILY_ROWS := {"star":0,"tide":1,"crystal":2,"aether":3}
 const MOTION_GRID := Vector2i(12,48)
-const FLOW_RING := preload("res://art/vfx/family_traits/guard_ring.png")
 
 static func render(p, delta: float) -> bool:
 	var state: Dictionary = p.state
@@ -17,11 +16,10 @@ static func render(p, delta: float) -> bool:
 	p.time += delta
 	var age := float(p.time)
 	var duration := float(state.get("duration", 0.4))
-	# The slow field's gameplay ticket closes on expiry, removal or replacement.
-	if p.event_name != "slowfield" and duration > 0.0 and age >= duration:
+	if duration > 0.0 and age >= duration:
 		return false
 	# A paid transfer finishes at the last visible position if its recipient disappears.
-	var transfer: bool = p.event_name in ["link_hit", "overflow"]
+	var transfer: bool = p.event_name == "link_hit"
 	if state.has("source_body"):
 		if is_instance_valid(state.source_body) and not state.source_body.is_queued_for_deletion() and state.source_body.visible:
 			p.source = state.source_body.position
@@ -69,14 +67,10 @@ static func render(p, delta: float) -> bool:
 				p.billboard("crystal_prism", shimmer, anchor, 17, 13, 13, Color(1.0, 0.74, 0.99))
 		"link_hit":
 			_link_pulse(p, from, to, progress)
-		"film":
+		"link_guard":
 			p.billboard("roller_glass", shimmer, from, 30, 66, 82, Color(0.82, 1.0, 0.96, 0.52))
-		"film_hit":
-			_membrane_rebound(p, from, state.get("direction", Vector2.ZERO), progress)
-		"slowfield":
-			_slow_current(p, from, float(state.get("radius", 128.0)), age)
-		"overflow":
-			_overflow_arc(p, from, to, progress)
+		"link_guard_hit":
+			_guard_rebound(p, from, state.get("direction", Vector2.ZERO), progress)
 		"decoy":
 			var rise := smoothstep(0.0, 0.12, age)
 			var lift := 9.0 + 10.0 * rise + 2.0 * sin(6.5 * age)
@@ -118,24 +112,6 @@ static func render(p, delta: float) -> bool:
 				p.billboard("crystal_settling_grit", age / 0.22, to, 4, 35, 15)
 		"store", "store_heal":
 			_stored_heal(p, from, progress, p.event_name == "store_heal")
-		"trap":
-			p.ground("wax_seal", shimmer, from, 2.0, Vector2(38, 5), Vector2(-6, 29), Color(1.0, 0.82, 0.55, 0.94))
-			p.billboard("roller_garnet", shimmer, from, 7, 16, 15, Color(1.0, 0.97, 0.78))
-		"trap_fire":
-			# Pull the seal inward, then throw a few flecks upward to reveal the host's cast.
-			var pinch := smoothstep(0.0, 0.49, progress)
-			p.ground("wax_seal", 0.30 + progress * 0.46, from, 2.0, Vector2.RIGHT * (38 - 24 * pinch),
-					Vector2.DOWN * (29 - 17 * pinch), Color(1.0, 0.82, 0.55, fade))
-			p.billboard("star_spark", 0.12 + 0.7 * progress, from, 6 + 15 * pinch, 24 + 9 * pinch, 18 + 10 * pinch,
-					Color(1.0, 0.95, 0.75, 1.0 - smoothstep(0.34, 0.82, progress)))
-		"reserve_hit":
-			var drop := smoothstep(0.0, 0.26, progress)
-			if progress < 0.30:
-				p.billboard("distill_dew", 0.41, to, 31 - 17 * drop, 16 - 2 * drop, 15 + 7 * drop,
-						Color(0.97, 1, 0.76))
-			var splash := clampf(inverse_lerp(0.21, 1.0, progress), 0.0, 1.0)
-			if splash > 0.0:
-				p.billboard("water_crown", 0.11 + 0.71 * splash, to, 13, 39 + 6 * splash, 24, Color(0.87, 1, 0.66, fade))
 		_:
 			return false
 	return true
@@ -241,7 +217,7 @@ static func _shot(p,origin: Vector2) -> void:
 		opacity *= .82
 	var ink := Color(1,1,1,opacity)
 	var tail := Color(1,1,1,opacity*(.54 if crowded else 1.0))
-	var tail_width := .68 if crowded else 1.0
+	var tail_width := (.68 if crowded else 1.0)*float(s.get("body_scale",1.0))
 	var height := 22.0
 	# Alternating rise gives the repeated shots a cadence without letting
 	# their projected landing point stray from the moving victim.
@@ -251,13 +227,14 @@ static func _shot(p,origin: Vector2) -> void:
 		height += 11.0*sin(PI*progress)
 	var family := PATH_SKILLS.family(s.host)
 	var attribute: String = PATH_SKILLS.FAMILY_NAMES.get(family,"以太")
-	if not dense_wing:
+	var base := PATH_SKILLS.base_id(s.host)
+	if not dense_wing and base not in ["sk_furnace_lens","sk_iceland_prism","sk_soul_orb","sk_rolling_stone"]:
 		var trail: String = TRAIL.get(family,"aether_filament")
 		var length := minf(travelled,34.0*size)
 		_strand(p,trail,at-dir*length,at,height,7.0*tail_width*size,phase,tail)
 	if s.get("finisher",false):
 		size *= 1.20
-	_path_body(p,at,dir,height,attribute,phase,size,ink)
+	_path_body(p,at,dir,height,attribute,phase,size,ink,origin,progress)
 
 const TRAIL := {"star":"star_trace","tide":"water_jet","crystal":"crystal_ray"}
 
@@ -265,47 +242,26 @@ static func _motion_region(row: int, phase: float) -> Rect2:
 	var column := clampi(floori(phase*MOTION_GRID.x),0,MOTION_GRID.x-1)
 	return Rect2(column*64,row*64,64,64)
 
-static func _path_body(p,at: Vector2,dir: Vector2,height: float,attribute: String,phase: float,size: float,ink: Color) -> void:
+static func _path_body(p,at: Vector2,dir: Vector2,height: float,attribute: String,phase: float,size: float,ink: Color,
+		origin := Vector2.INF, progress := .0) -> void:
 	var host := String(p.state.host)
 	if host == "magic_bolt":
-		_shot_sprite(p,attribute,"mana_wisp",phase,at,height,Vector2(53,53)*size,0,ink)
-		_shot_sprite(p,attribute,"aether_dose",.32+phase*.35,at,height,Vector2(24,24)*size,0,ink)
+		size *= float(p.state.get("body_scale",1.0))
+		_shot_sprite(p,attribute,"mana_wisp",phase,at,height,Vector2(65,65)*size,0,ink)
+		_shot_sprite(p,attribute,"aether_dose",.32+phase*.35,at,height,Vector2(22,23)*size,0,ink)
+		_shot_sprite(p,attribute,"mana_release",.09+.06*sin(phase*TAU),at,height,Vector2(37,35)*size,0,
+				ink*Color(1.,.91,1.,.67))
 		return
-	var row: int = FAMILY_ROWS.get(PATH_SKILLS.family(host),3)
-	var axis: Vector3 = p._point(at+dir,height)-p._point(at,height)
-	var angle := Vector2(axis.dot(p._axis()),axis.dot(p._down())).angle()
-	if host=="sk_fireball_v3":
-		# Match the star's four rotating arms all the way through a pierce.
-		var spin := float(p.state.get("cross_spin",angle)) + float(p.time)*9.0
-		_shot_frame(p,MOTIONS,_motion_region(28,0),at,24,Vector2(77,77)*size,spin,ink,MOTION_GRID)
-		return
-	if host=="sk_fireball_v6":
-		var drill := Vector2(58,50)*size
-		var tip := at
-		if p.state.get("biting",false):
-			tip -= dir*14.0*size
-			drill.x *= .87+.11*sin(p.time*60.0)
-		_shot_frame(p,EMBER,_motion_region(1,phase),tip,24,drill,angle,ink,EMBER_GRID)
-		return
-	var extent := Vector2(47,47)
-	if row > 0:
-		angle += PI * .5
-	match PATH_SKILLS.base_id(host):
-		"sk_soul_needle", "sk_quartz_reed":
-			extent = Vector2(26,52)
-		"sk_rolling_stone":
-			angle = phase * TAU
-			extent = Vector2(57,57)
-		"sk_bubble", "sk_soul_orb":
-			row += 12
-			extent = Vector2(36,36)
-	_shot_frame(p,MOTIONS,_motion_region(row,phase),at,height,extent*size,angle,ink,MOTION_GRID)
+	if p.rune_projectile == null:
+		p.rune_projectile = PROJECTILE.new()
+	p.rune_projectile.render_body(p,at,dir,height,origin,progress,size,ink.a)
 
 static func _shot_contact(p,at: Vector2,t: float) -> void:
 	var family := PATH_SKILLS.family(p.state.host)
 	var ink := Color(1,1,1,.9*(1.0-smoothstep(.52,1.0,t)))
 	var row: int = FAMILY_ROWS.get(family,3)
-	_shot_frame(p,MOTIONS,_motion_region(4+row,t),at,17,Vector2(52,52),0,ink,MOTION_GRID)
+	var size := Vector2(52,52)*float(p.state.get("body_scale",1.0))
+	_shot_frame(p,MOTIONS,_motion_region(4+row,t),at,17,size,0,ink,MOTION_GRID)
 
 static func _blast(p,at: Vector2,family: String,t: float) -> void:
 	var s: Dictionary = p.state
@@ -333,7 +289,7 @@ static func _orbit(p,family: String) -> void:
 	var s: Dictionary = p.state
 	var height := 22.0 if s.host == "magic_bolt" else 24.0
 	var fade := 1.0-smoothstep(float(s.seconds),float(s.duration),float(p.time))
-	var width := 13.0
+	var width := 13.0*float(s.get("body_scale",1.0))
 	var ribbon: String = {"star":"star_trace","tide":"water_jet","crystal":"crystal_ray"}.get(family,"aether_filament")
 	var attribute: String = PATH_SKILLS.FAMILY_NAMES.get(family,"以太")
 	var sheet: Texture2D = p.PALETTE.texture_for(p._sheet(ribbon),attribute)
@@ -350,7 +306,7 @@ static func _orbit(p,family: String) -> void:
 	_ribbon_arc(p,s.samples,sheet,height,Color(tint.lightened(.22),.97*fade),span,width,tip_height)
 	if s.phase < 1.0 or s.flight < 1.0:
 		var glint: Texture2D = p.PALETTE.texture_for(p._sheet("cast_glint"),attribute)
-		var diameter := 39.0
+		var diameter := 39.0*float(s.get("body_scale",1.0))
 		p._textured_quad(glint,p._region(glint,.05+.14*s.phase),p._point(s.pos,height),
 			p._axis()*diameter,p._down()*diameter,Color(1,1,1,.50))
 		if not s.body_active:
@@ -397,7 +353,7 @@ static func _ribbon_arc(p,samples: Array,sheet: Texture2D,height: float,ink: Col
 static func _orbit_body(p,at: Vector2,dir: Vector2,height: float,opacity: float,attribute: String) -> void:
 	var phase := fposmod(float(p.time)*2.6,1.0)
 	var ink := Color(1,1,1,opacity)
-	_path_body(p,at,dir,height,attribute,phase,1.0,ink)
+	_path_body(p,at,dir,height,attribute,phase,1.0,ink,Vector2.INF,float(p.state.phase))
 
 
 static func _strand(p, sheet: String, from: Vector2, to: Vector2, lift: float,
@@ -422,26 +378,7 @@ static func _link_pulse(p, from: Vector2, to: Vector2, t: float) -> void:
 				Color(1, 0.90, 1, 1.0 - smoothstep(0.55, 1.0, arrival)))
 
 
-static func _overflow_arc(p, from: Vector2, to: Vector2, t: float) -> void:
-	var flight := smoothstep(0.0, 0.62, t)
-	var previous := smoothstep(0.075, 0.71, t)
-	var height := minf(29.0, from.distance_to(to) * 0.32)
-	var tip: Vector3 = p._point(from.lerp(to, flight), 15 + height * sin(flight * PI))
-	var start: Vector3 = p._point(from.lerp(to, previous), 15 + height * sin(previous * PI))
-	var axis := tip - start
-	var facing: Vector3 = p._axis().cross(p._down())
-	if axis.length_squared() > 1.0:
-		p.quad("star_trace", 0.44, (tip + start) * 0.5, axis, facing.cross(axis).normalized() * 8.0,
-				Color(1, 0.81, 0.46))
-	if t < 0.65:
-		p.quad("aether_dose", 0.24 + 0.43 * flight, tip, p._axis() * 22.0, p._down() * 20.0,
-				Color(1, 0.89, 0.68))
-	if t >= 0.60:
-		var arrival := inverse_lerp(0.60, 1.0, t)
-		p.billboard("star_spark", 0.13 + 0.64 * arrival, to, 15, 39, 28, Color(1, 0.90, 0.67, 1.0 - arrival))
-
-
-static func _membrane_rebound(p, at: Vector2, toward_source: Vector2, t: float) -> void:
+static func _guard_rebound(p, at: Vector2, toward_source: Vector2, t: float) -> void:
 	var spring := sin(PI * sqrt(t)) * (1.0 - t)
 	var fade := 1.0 - smoothstep(0.55, 1.0, t)
 	var normal := toward_source.normalized()
@@ -450,20 +387,6 @@ static func _membrane_rebound(p, at: Vector2, toward_source: Vector2, t: float) 
 			65 + 7 * spring, 79 - 6 * spring, Color(0.87, 1.0, 1.0, fade * 0.70))
 	p.billboard("water_crown", 0.14 + 0.67 * t, rim, 27 + 5 * spring,
 			33 + 7 * spring, 28 + 5 * spring, Color(0.79, 1, 1, fade))
-
-
-static func _slow_current(p, at: Vector2, radius: float, age: float) -> void:
-	# The authored strand repeats three times. Offset its two banks by half a repeat
-	# so one stays visible where the other thins out. Both keep the true diameter.
-	var diameter := radius * 2.0
-	var heading := age * 0.62
-	var lift := 9.0 # Leave the lower edge in the grass, with the crest just above the blades.
-	var bank := Vector2.from_angle(heading + PI / 3.0) * diameter
-	p.ground_texture(FLOW_RING, at, lift, bank, bank.orthogonal(), Color(0.27, 0.85, 0.86, 0.92))
-	var crest := Vector2.from_angle(heading) * diameter
-	p.ground_texture(FLOW_RING, at, lift + 0.2, crest, crest.orthogonal(), Color(0.67, 1.0, 0.94, 0.94))
-	var wake := Vector2.from_angle(-age * 0.37) * diameter * 0.935
-	p.ground_texture(FLOW_RING, at, lift, wake, wake.orthogonal(), Color(0.32, 0.83, 0.86, 0.46))
 
 
 static func _stored_heal(p, at: Vector2, t: float, pay: bool) -> void:

@@ -1,7 +1,10 @@
 extends "res://ui/combat/rune_draft_art.gd"
 ## The whole stone and its description form one large target. The same control
 ## bounds are used for painted states, pointer capture and keyboard selection.
-const SOCKET_PITCH := 38.0
+const SOCKET_PITCH := 39.0
+const FOLIO := preload("res://scripts/hd2d/folio.gd")
+const HUB := Vector2(631,342)
+const ORBIT := 171.0
 const SKIP_BUTTON := preload("res://scripts/ui/skip_button.gd")
 
 var zones: Array[Button] = []
@@ -16,25 +19,44 @@ var edit := false
 var _tip_box := LIGHT.tip_box()
 
 func _card_x(i: int) -> float:
-	return 640.0+(i-(panel.cards.size()-1)*.5)*275
+	return 640.0+(i-(panel.cards.size()-1)*.5)*336
 
 func reward_origin(key: String) -> Vector2:
 	var index: int = panel.cards.find(key)
 	if index < 0 or panel.talent_action=="refine":
 		return Vector2(427,250)
-	return Vector2(_card_x(index),178)
+	return Vector2(_card_x(index),243)
+
+func active_host() -> String:
+	if panel.replace_host in panel.runes.hosts:
+		return panel.replace_host
+	if panel.preferred in panel.runes.hosts:
+		return panel.preferred
+	return "" if panel.runes.hosts.is_empty() else panel.runes.hosts[0]
+
+
+func _row(host:String) -> Vector2:
+	return Vector2(172,184+89*panel.runes.hosts.find(host))
+
 
 func _bottle(host: String) -> Vector2:
+	if edit:
+		return HUB if active_host()==host else _row(host)
 	var hosts: Array = panel.runes.hosts
-	return Vector2(640+(hosts.find(host)-(hosts.size()-1)*.5)*176,365 if edit else 515)
+	return Vector2(640+(hosts.find(host)-(hosts.size()-1)*.5)*187,536)
+
 
 func _socket(host: String, i: int) -> Vector2:
 	var count: int = panel.runes.slots[host].size()
-	return Vector2(_bottle(host).x+(i-(count-1)*.5)*SOCKET_PITCH,475 if edit else 608)
+	if edit and active_host()==host:
+		return HUB + Vector2.UP.rotated(TAU*i/count)*ORBIT
+	return _bottle(host)+Vector2((i-(count-1)*.5)*SOCKET_PITCH,39 if edit else 101)
+
 
 func _stored(n: int) -> Vector2:
 	var count := mini(panel.PAGE,panel.reserve.size()-panel.PAGE*panel.page)
-	return Vector2(640+(n-(count-1)*.5)*39,585)
+	return Vector2(1014+(n%2)*129,206+floori(n/2.0)*114 if count<=4 else 182+floori(n/2.0)*69)
+
 
 func _zone(id: String, bounds: Rect2, target: Dictionary, disabled := false) -> void:
 	var button: Button = SKIP_BUTTON.new() if id == "decline" else Button.new()
@@ -64,13 +86,15 @@ func hit_at(at: Vector2) -> Dictionary:
 
 func _button(action: String, title: String, x: float, y: float, w: float, enabled := true) -> void:
 	var box := Rect2(x-w/2,y-17,w,34)
+	if edit and action=="close":
+		box = box.grow(7)
 	_zone(action,box,{"kind":action},not enabled)
 	controls.append({"id":action,"text":title,"box":box,"enabled":enabled})
 
 func _offers() -> void:
 	for i in panel.cards.size():
 		var rune: String = panel.cards[i]
-		_zone("Offer_"+rune,Rect2(_card_x(i)-126,105,252,297),{"kind":"card","rune":rune})
+		_zone("Offer_"+rune,Rect2(_card_x(i)-149,135,298,288),{"kind":"card","rune":rune})
 		var hosts: Array = []
 		var up := {}
 		for action in panel.runes.reward_actions(rune):
@@ -125,23 +149,23 @@ func rebuild() -> void:
 			_button("cancel","取消",445,678,120)
 			_button("preview","预览重铸",835,678,153,panel.reforge_pair.size()==2)
 		else:
-			_button("close","继续战斗  Esc",640,681,172)
+			_button("close","完成调整",1082,602,185)
 			if kit.has_talent("c10") and not kit.reforged:
-				_button("materials","重铸符文",990,585,121)
+				_button("materials","重铸符文",1082,656,131)
 	elif special!="":
 		_button("cancel","返回选择",308,431,138)
 		var label: String = {"seal":"确认封除","refine":"确认精炼","refresh":"确认刷新"}.get(special,"确认")
 		_button("confirm",label,973,431,138,special!="refine" or panel.refine_uid!="")
 	else:
 		_offers()
-		if not panel.cards.is_empty():
-			_button("refresh","刷新  ·  %d"%kit.refresh_left,308,431,133,kit.can_refresh())
+		if not panel.cards.is_empty() and kit.has_talent("c1"):
+			_button("refresh","刷新  ·  %d"%kit.refresh_left,140,106,133,kit.can_refresh())
 		if not kit.refine_targets().is_empty():
-			_button("refine","临场精炼",973,431,133)
+			_button("refine","临场精炼",1003,106,130)
 		if not panel.selected.is_empty() and kit.can_seal(panel.offer_id,panel.selected):
-			_button("seal","封除所选",1124,431,119)
+			_button("seal","封除所选",1145,106,123)
 		if kit.is_early_choice(panel.actor_level):
-			_button("close","稍后领取",1060 if panel.cards.is_empty() else 1150,56,125)
+			_button("close","稍后领取",1060 if panel.cards.is_empty() else 1150,34,125)
 		if panel.cards.is_empty():
 			_zone("decline",Rect2(),{"kind":"decline"})
 	if special not in ["","materials","refine"]:
@@ -149,8 +173,17 @@ func rebuild() -> void:
 	for host in kit.hosts:
 		var pos := _bottle(host)
 		var muted: bool = edit and panel.moving!="" and not panel.can_move_to(host)
-		_zone("Vial_"+host,Rect2(pos-Vector2(77,82 if edit else 51),Vector2(154,174 if edit else 126)),{"kind":"host","host":host},muted or special!="")
+		var box := Rect2(pos-Vector2(84,44),Vector2(168,126))
 		var bounds := Vector2(SOCKET_PITCH,36)
+		if edit:
+			var mini_row := Rect2(_row(host)-Vector2(134,20),Vector2(268,40))
+			if active_host()==host:
+				_zone("Row_"+host,mini_row,{"kind":"host","host":host},muted or special!="")
+				box = Rect2(pos-Vector2.ONE*66,Vector2.ONE*132)
+				bounds = Vector2.ONE*(78 if kit.slots[host].size() <= 5 else 66)
+			else:
+				box = mini_row
+		_zone("Vial_"+host,box,{"kind":"host","host":host},muted or special!="")
 		for i in kit.slots[host].size():
 			var uid: String = kit.slots[host][i]
 			var target := {"kind":"hole","host":host,"slot":i,"uid":uid}
@@ -165,63 +198,29 @@ func rebuild() -> void:
 	_reserve_rect = _reserve_bounds()
 	_zone("Reserve",_reserve_rect,{"kind":"reserve"},special=="materials")
 	var page_start: int = panel.page*panel.PAGE
-	for i in mini(panel.PAGE,panel.reserve.size()-page_start):
+	var count := mini(panel.PAGE,panel.reserve.size()-page_start)
+	for i in count:
 		var uid: String = panel.reserve[page_start+i]
 		var disabled: bool = special=="materials" and not kit.reforge_material(uid)
-		_zone("Stored_"+uid,Rect2(_stored(i)-Vector2(19,20),Vector2(38,40)),{"kind":"stored","uid":uid},disabled)
+		_zone("Stored_"+uid,Rect2(_stored(i)-Vector2(57,30 if count<=4 else 22),Vector2(114,96 if count<=4 else 66)),{"kind":"stored","uid":uid},disabled)
 	if panel.reserve.size()>panel.PAGE:
-		_button("prev","‹",_reserve_rect.position.x+22,_reserve_rect.get_center().y,34,panel.page>0)
-		_button("next","›",_reserve_rect.end.x-22,_reserve_rect.get_center().y,34,page_start+panel.PAGE<panel.reserve.size())
+		_button("prev","‹",1014,530,34,panel.page>0)
+		_button("next","›",1143,530,34,page_start+panel.PAGE<panel.reserve.size())
 
 func _reserve_bounds() -> Rect2:
-	var w := maxf(432,144+39*mini(panel.PAGE,panel.reserve.size()))
-	return Rect2(640-w*.5,564,w,42)
+	return Rect2(956,150,250,365)
+
+func reserve_contains(point:Vector2) -> bool:
+	return _reserve_rect.has_point(point)
 
 func _lines(key: String, tier: int, host := "") -> Array:
 	return [RUNES.description_for(key,host),RUNES.tier_hint(key,tier,host)]
 
 func _heading(label: String, sub: String) -> void:
-	var wing := maxf(97,_font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,32).x*.5+31)
-	for side in [-1,1]:
-		var p := Vector2(640+side*wing,42)
-		LIGHT.diamond(self,p,4,GOLD)
-		LIGHT.diamond(self,p+Vector2(side*10,0),1.55,GOLD)
-		rule(p+Vector2(side*92,0),150,Color(GOLD,.65))
-	rule(Vector2(640,10),165,GOLD)
-	LIGHT.diamond(self,Vector2(640,10),3.7,GOLD)
-	words(label,Vector2(640,41),30,BONE,true,520)
-	words(sub,Vector2(640,76),15,DULL,false,725)
+	words(label,Vector2(41,39),25,BONE,true,505,HORIZONTAL_ALIGNMENT_LEFT)
+	rule(Vector2(640,65),1250,Color(GOLD,.32))
+	words(sub,Vector2(636,39),16,AQUA,false,579)
 
-func _caption(key: String, x: float, muted: bool) -> void:
-	var hosts: Array = _targets[key]
-	var upgrades: Dictionary = _boosts[key]
-	var tint := GHOST if muted else DULL
-	if panel.finishing:
-		if key==panel.hit.get("rune"):
-			words("已强化" if panel.hit.upgrade else "已镶嵌",Vector2(x,379),15,HONEY,true)
-		return
-	if upgrades.size() and panel.talent_action!="forge":
-		var msg := PackedStringArray()
-		for host in upgrades:
-			msg.append(RUNES.host_name(host)+" ↑"+ROMAN[upgrades[host]])
-		if upgrades.size()<hosts.size():
-			msg.append("另可新装")
-		words("  ".join(msg) if msg.size()<=3 else "可升级 %d 项 · 下方查看"%upgrades.size(),Vector2(x,379),14,HONEY,false,222)
-	elif hosts.size()==panel.runes.hosts.size() and hosts.size()>2:
-		words("任选一招生效",Vector2(x,379),15,tint)
-	elif hosts.size()<=2:
-		var width := 0.0
-		for host in hosts:
-			width += RUNES.host_name(host).length()*14+40
-		var left := x-width*.5
-		for host in hosts:
-			disk(host,Vector2(left+16,379))
-			var name_width := RUNES.host_name(host).length()*14
-			words(RUNES.host_name(host),Vector2(left+33,379),14,tint,false,name_width+4,HORIZONTAL_ALIGNMENT_LEFT)
-			left += name_width+40
-	else:
-		for i in hosts.size():
-			disk(hosts[i],Vector2(x+(i-(hosts.size()-1)*.5)*34,379))
 
 # The inner amber edge is the currently equipped radius. The mint edge
 # is the next tier at the same scale, even on a furnace roll starting at II.
@@ -230,7 +229,7 @@ func _area_sample(at:Vector2,host:String,tier:int,alpha:float) -> void:
 	if tier<=old_rank: return
 	var old:=1.0+RUNES.stat_bonus("area_up",old_rank)
 	var next:=1.0+RUNES.stat_bonus("area_up",tier)
-	var outer:=83.0
+	var outer:=78.0
 	var inner:=outer*old/next
 	var low:=preload("res://scripts/settings/graphics.gd").workshop_low_flash(get_node_or_null("/root/GameSettings"))
 	var wave:=1.0 if low else smoothstep(0.0,0.35,panel.focus_age)
@@ -247,35 +246,30 @@ func _area_sample(at:Vector2,host:String,tier:int,alpha:float) -> void:
 func _offer(i: int) -> void:
 	var key: String = panel.cards[i]
 	var active: bool = panel.hit.get("rune")==key if panel.finishing else panel.focus_rune()==key
-	var muted: bool = not active and (panel.finishing or panel.focus_rune()!="")
+	var muted: bool = panel.finishing and not active
 	var x := _card_x(i)
 	var age: float = panel.age
 	var reveal := clampf((age-i*.075)/.4,0,1)
 	var accent := smoothstep(0,.17,panel.focus_age) if active else 0.0
 	if panel.finishing:
 		accent = (1.0-smoothstep(0,.4,panel.hit.time)*.55) if active else 0.0
-	var edge := Color("#dbb96d92") if active else Color("#99876561")
-	gradient(Rect2(x-119,126,238,180),Color("#321a0b00"),Color("#321a0b91"))
-	gradient(Rect2(x-119,306,238,82),Color("#321a0b91"),Color("#21130da0"))
-	draw_colored_polygon(PackedVector2Array([Vector2(x-119,388),Vector2(x+119,388),Vector2(x+109,398),Vector2(x-109,398)]),Color("#21130da0"))
-	for side in [-1,1]:
-		gradient(Rect2(x+side*119,200,1,188),Color(edge,0),edge)
-		draw_line(Vector2(x+side*119,388),Vector2(x+side*109,398),edge,1,true)
-		LIGHT.diamond(self,Vector2(x+side*114,393),2.25,GOLD if active else edge)
-	draw_line(Vector2(x-109,398),Vector2(x+109,398),edge)
-	var t: float = panel.clock
-	var pos := Vector2(x,183+sin(t*2.12+i*1.72)*2.8-9*accent+(1-reveal)*22)
-	var light := accent*(.92+.08*sin(t*5))
-	var alpha := reveal*(.44 if active and panel.dragging else .85 if muted else 1.0)
-	stone(key,pos,(132+22*accent)*(.82+.18*reveal+.05*sin(reveal*PI)),light,alpha,.022*sin(t*1.64+i)-.04*accent)
-	if active:
-		LIGHT.star(self,pos+Vector2(-35,-43),2.8+2.2*sin(t*3.8),BONE)
-		for side in [-1,1]:
-			var d: float = RUNES.NAMES[key].length()*14.5+12.0
-			LIGHT.diamond(self,Vector2(x+side*d,275),3,GOLD)
-			rule(Vector2(x+side*(d+20),275),41,Color(GOLD,.66))
-	var tint := DULL if muted else BONE
-	words(RUNES.NAMES[key],Vector2(x,275),26,Color("#ffe3a1") if active else tint,true,192)
+	var tint := HONEY if active else BONE
+	if i > 0:
+		var axis := x-168
+		gradient(Rect2(axis,146,1,126),Color(GOLD,0),Color(GOLD,.37))
+		gradient(Rect2(axis,272,1,132),Color(GOLD,.37),Color(GOLD,0))
+		LIGHT.diamond(self,Vector2(axis,273),6,GOLD)
+		LIGHT.diamond(self,Vector2(axis,273),5,DARK)
+		LIGHT.diamond(self,Vector2(axis,273),2.3,HONEY)
+	var hotkey := preload("res://scripts/settings/controls.gd").label("rune_%d" % (i+1),true)
+	var cap := maxf(24,_font.get_string_size(hotkey,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+12)
+	cut(Rect2(x-cap*.5,137,cap,24),4,GOLD if active else DARK,tint)
+	words(hotkey,Vector2(x,149),14,DARK if active else BONE,true,cap)
+	var pos := Vector2(x,243)
+	ornament(pos,71.5,active)
+	var alpha := reveal*(.4 if active and panel.dragging else .5 if muted else 1.0)
+	var drift := sin(panel.clock*2.12+i*1.72)*1.9
+	stone(key,pos+Vector2(0,drift+(1-reveal)*17),(114+8*accent)*(.82+.18*reveal+.05*sin(reveal*PI)),accent,alpha)
 	var desc: Array = _card_lines[key]
 	var tier: int = _card_tiers.get(key,1)
 	if active and not panel.finishing and panel.talent_action != "forge":
@@ -286,22 +280,24 @@ func _offer(i: int) -> void:
 		if not host.is_empty(): desc = _lines(key,tier,host)
 		if key=="area_up" and not host.is_empty() and tier>panel.runes.rank(host,key):
 			_area_sample(pos,host,tier,alpha)
-			desc=["金圈当前 · 青圈镶嵌后",desc[1]]
-	words(desc[0],Vector2(x,321 if desc[1]=="" else 310),16,tint,false,222)
-	words(ROMAN[tier]+"　"+desc[1],Vector2(x,335),16,GHOST if muted else HONEY,false,222)
-	rule(Vector2(x,357),162,Color(GOLD,.47))
-	_caption(key,x,muted)
+			desc = ["金圈当前 · 青圈镶嵌后",desc[1]]
+	var title: String = RUNES.NAMES[key]
+	if tier>1:
+		title += " " + ROMAN[tier]
+	words(title,Vector2(x,343),22,GHOST if muted else tint,true,287)
+	words(desc[0],Vector2(x,378),16,BONE if active else DULL,false,302)
+	words(desc[1],Vector2(x,404),15,HONEY if active else DULL,false,302)
 	if panel._current():
 		var q: Dictionary = panel.runes.queue[0]
 		if key==q.fixed or key==q.furnace:
 			var label := "首炉定纹" if key==q.fixed else "炉纹 · 新装Ⅱ"
-			cut(Rect2(x-52,226,104,23),5,DARK,GOLD)
-			words(label,Vector2(x,237),14,GOLD)
+			cut(Rect2(x-52,288,104,23),5,DARK,GOLD)
+			words(label,Vector2(x,299),14,GOLD)
 		elif not _partners.get(key,{}).is_empty():
 			var pair: Dictionary = _partners[key]
-			var title := "联动 · %s＋%s" % [RUNES.host_name(pair.host),pair.mate]
-			cut(Rect2(x-92,226,184,23),5,DARK,GOLD)
-			words(title,Vector2(x,237),14,HONEY,false,176)
+			var title_link := "与%s的%s联动" % [RUNES.host_name(pair.host),pair.mate]
+			words(title_link,Vector2(x+86,150),13,AQUA,false,126)
+
 
 func _detail() -> void:
 	var kit = panel.runes
@@ -382,7 +378,8 @@ func equipped_tip() -> Dictionary:
 	# selected bottle and the whole row of replacement targets exposed.
 	var bottle := _bottle(host)
 	var width := 324.0
-	var x := bottle.x+88 if bottle.x<=640 else bottle.x-88-width
+	var gap := maxf(88.0,panel.runes.slots[host].size()*SOCKET_PITCH*0.5+12)
+	var x := bottle.x+gap if bottle.x<=640 else bottle.x-gap-width
 	var link: Dictionary = panel.runes.partner_for(item.rune,host,"",true)
 	var rect := Rect2(x,bottle.y-50,width,119)
 	if not link.is_empty():
@@ -450,7 +447,7 @@ func _hint() -> String:
 	if key=="":
 		if panel.cards.is_empty():
 			return "仍可选择临场精炼" if not panel.runes.refine_targets().is_empty() else ""
-		return "点击或拖动符文至下方药瓶。战斗中点底栏可以改装。"
+		return "点选符文，再点药瓶。也可以直接拖入空孔。"
 	var ups: Dictionary = _boosts.get(key,{})
 	if host=="" and not ups.is_empty():
 		host = ups.keys()[0]
@@ -475,7 +472,7 @@ func _hint() -> String:
 	var usable: Array = _targets.get(key,[])
 	if usable.size() == 1:
 		return "只能装给%s · 点击下方亮起的图标" % RUNES.host_name(usable[0])
-	return "「%s」只强化一招 · 指向下方图标查看效果" % RUNES.NAMES[key]
+	return "点击亮起的药瓶，或拖入空孔"
 
 func _top() -> void:
 	var kit = panel.runes
@@ -491,46 +488,40 @@ func _top() -> void:
 		_special()
 	else:
 		var level: int = kit.reward_level(panel.offer_id)
-		var title := "等级提升" if level>0 else "获得符文"
+		var title := "升级奖励" if level>0 else "获得符文"
 		if not panel.finishing and kit.is_early_choice(panel.actor_level):
 			title = "起手试配"
-		var sub := "选择符文，再选择要强化的技能"
+		var sub := ""
 		if kit.ten_bolt_slots:
 			sub = "空编出战 · 魔法弹可装备 %d 枚符文" % RUNES.TEN_BOLT_SOCKET_COUNT
-		elif kit.hosts.size() == 1:
-			sub = "选择符文，强化「%s」" % RUNES.host_name(kit.hosts[0])
-		if panel.cards.is_empty():
-			sub = "仍可查看下方已装备的符文"
-		if level>0:
-			sub = ("提前领取 " if title=="起手试配" else "")+"Lv. %d   ·   "%level+sub
-		if panel.finishing:
-			sub = "符文已强化" if panel.hit.get("upgrade",false) else "镶嵌完成"
-			if kit.pending_count()>0:
-				sub += "   ·   待领 %d 份"%kit.pending_count()
-		elif kit.pending_count()>1:
-			sub += "   ·   待领 %d 份"%kit.pending_count()
-		if kit.sealed_type!="":
-			sub += "   ·   已封除"+str(RUNES.NAMES[kit.sealed_type])
+		if kit.pending_count() > (0 if panel.finishing else 1):
+			sub += "    待领 %d 份"%kit.pending_count()
 		_heading(title,sub)
+		if level > 0 and not panel.cards.is_empty() and not kit.is_early_choice(panel.actor_level):
+			words("Lv. %d   →   Lv. %d"%[maxi(1,level-1),level],Vector2(1152,39),18,AQUA,true,198)
+		var prompt := "选择一枚符文"
+		if panel.finishing:
+			prompt = "升级完成" if panel.hit.get("upgrade",false) else "镶嵌完成"
+		if panel.cards.is_empty():
+			prompt = "暂无可选符文"
+		words(prompt,Vector2(640,110),24,BONE,true,230)
+		for side in [-1,1]:
+			var p := Vector2(640+side*105,110)
+			rule(p+Vector2(side*54,0),100,Color(GOLD,.48))
+			LIGHT.diamond(self,p,3,GOLD)
 		for i in panel.cards.size():
 			_offer(i)
 		if panel.cards.is_empty() and not panel.finishing:
-			words("本次没有可选符文，按回车跳过",Vector2(640,200),21,BONE,true)
-		if not panel.finishing:
-			words("符文升至Ⅲ级后，本局不再抽到同名符文",Vector2(640,671),15,DULL)
+			words("按回车继续战斗",Vector2(640,246),21,BONE,true)
+		FRAME.rule(self,Vector2(117,433),Vector2(1163,433))
 		var link := _focus_link()
-		words(_hint(),Vector2(640,431 if link=="" else 417),16,HONEY if panel.notice_time>0 else BONE,true,514)
+		var accent := HONEY if panel.notice_time>0 else (AQUA if panel.focus_rune()!="" else BONE)
+		words(_hint(),Vector2(640,466 if link=="" else 451),17,accent,true,982)
 		if link!="":
-			words(link,Vector2(640,439),14,HONEY,false,514)
+			words(link,Vector2(640,474),14,HONEY,false,939)
 
 func _rack() -> void:
 	var kit = panel.runes
-	var top := 269.0 if edit else 458.0
-	var width := clampf(kit.hosts.size()*176+28,405,1084)
-	gradient(Rect2(640-width/2,top,width,edit_height()*.5),Color("#2d180e08"),Color("#2d180e88"))
-	gradient(Rect2(640-width/2,top+edit_height()*.5,width,edit_height()*.5),Color("#2d180e88"),Color("#2d180e08"))
-	rule(Vector2(640,top),width,Color("#dbba7b92"))
-	LIGHT.diamond(self,Vector2(640,top),3.6,GOLD)
 	var focus: String = panel.focus_rune()
 	var looking: bool = not focus.is_empty() or not panel.moving.is_empty()
 	var refine: bool = panel.talent_action=="refine"
@@ -546,33 +537,18 @@ func _rack() -> void:
 		var over: bool = panel.hover.get("host","")==host or panel.select_host.get("host","")==host
 		var highlight: bool = (over or flash or (edit and not looking and panel.preferred==host)) and not muted
 		var pulse := minf(1.0,panel.hit.time/.58) if flash else 1.0
-		if highlight:
-			for sign_x in [-1,1]:
-				LIGHT.diamond(self,pos+Vector2(sign_x*(69 if edit else 51),2),3.1,GOLD)
 		var display := str(kit.borrowed_skill) if host==kit.borrowed_owner and kit.borrowed_skill!="" else host
 		bottle(display,pos,edit,looking,muted,highlight,pulse)
 		var title := RUNES.host_name(display)
 		if display!=host:
 			title += " · 借"+RUNES.host_name(host)
-		if not edit and not flash and kit.hosts.size() <= 2:
-			if SKILLS.STARTERS.has(display):
-				title += " · " + SKILLS.STARTERS[display].style
-			elif display == "sk_firewall":
-				title = "火墙 · 拦截追兵"
-			elif display == "sk_mist_flask":
-				title = "迷雾瓶 · 留雾减速"
-			if looking and not panel.finishing and kit.hosts.size() > 1:
-				var tag := "不适配" if a.is_empty() else ("仅此招可装" if _targets.get(focus,[]).size()==1 else "可镶嵌")
-				if (a.is_empty() or (a.kind=="equip" and a.level==1)) and not (panel.runes.introductory and not edit and panel.runes.reward_level(panel.offer_id)==2):
-					words(tag,Vector2(pos.x,top+5),14,GHOST if a.is_empty() else HONEY,true,124)
-		words(title,pos+Vector2(0,78 if edit else 58),16,GHOST if muted else BONE,true,167)
+		words(title,pos+Vector2(0,63),16,Color("716668") if muted else AQUA if highlight else BONE,true,175)
 		if not a.is_empty() and not muted and not flash and (a.kind!="equip" or a.level==2):
-			var label = "选择替换" if a.kind=="swap" else "新装 Ⅱ"
+			var label := "替换" if a.kind=="swap" else "新装Ⅱ"
 			if a.kind=="upgrade":
-				label = ROMAN[a.level-1]+" → "+ROMAN[a.level]
-			cut(Rect2(pos.x-38,top-4,76,21),5,DARK,Color(HONEY,.65))
-			words(label,Vector2(pos.x,top+6),13,HONEY,true,74)
-		var radius := 16.0
+				label = "升"+ROMAN[a.level]
+			words(label,pos+Vector2(66,0),14,HONEY if a.kind=="swap" else AQUA,true,57)
+		var radius := 14.5
 		for i in kit.slots[host].size():
 			var uid: String = kit.slots[host][i]
 			var here: bool = panel.hover.get("host")==host and panel.hover.get("slot")==i
@@ -583,46 +559,108 @@ func _rack() -> void:
 			if refine:
 				mark = uid!="" and kit.instances[uid].level==1
 			elif not a.is_empty() and a.kind!="swap":
-				mark = mark or (a.slot==i and not (over and a.kind=="equip" and panel.hover.get("kind")=="hole" and panel.hover.get("uid")==""))
+				mark = mark or (uid=="" if a.kind=="equip" else a.slot==i)
 			elif panel.replace_host==host:
 				mark = true
 			var resting: bool = display!=host and not uid.is_empty() and not kit.supports(display,kit.instances[uid].rune)
 			var at := _socket(host,i)
 			var hidden_item: bool = (panel.dragging and uid==panel.moving) or (flash and panel.hit.slot==i and panel.hit.time<.2 and not panel.hit.upgrade)
 			badge("" if hidden_item else uid,at,mark and not muted,muted or (refine and not mark) or resting,radius)
-			if (here and (mark or uid!="")) or (refine and uid==panel.refine_uid and uid!=""):
+			if chosen or (here and (mark or uid!="")) or (refine and uid==panel.refine_uid and uid!=""):
 				LIGHT.diamond(self,at+Vector2.DOWN*(radius+5),3,HONEY)
 			if not muted and a.get("kind")=="upgrade" and a.slot==i:
 				words("↑",at+Vector2(11,-13),14,HONEY,true,20)
 
-func edit_height() -> float:
-	return 246.0 if edit else 179.0
+func _display_host(host: String) -> String:
+	var kit = panel.runes
+	return str(kit.borrowed_skill) if host == kit.borrowed_owner and kit.borrowed_skill!="" else host
+
+
+func _draw_editor() -> void:
+	var kit = panel.runes
+	var active := active_host()
+	var replacing:bool = not panel.replace_host.is_empty()
+	_heading("替换符文" if replacing else ("魔法弹" if kit.ten_bolt_slots else "调整符文"),"")
+	for axis in [331,932]:
+		draw_line(Vector2(axis,88),Vector2(axis,649),Color(GOLD,.22))
+		LIGHT.diamond(self,Vector2(axis,367),6,GOLD)
+		LIGHT.diamond(self,Vector2(axis,367),5,DARK)
+		LIGHT.diamond(self,Vector2(axis,367),2,HONEY)
+	FRAME.section(self,Vector2(47,121),"已装备技能",242)
+	FRAME.section(self,Vector2(969,121),"备用符文",245)
+	if active.is_empty():
+		return
+	ornament(HUB,ORBIT)
+	bottle(_display_host(active),HUB,true,true,false,true,1.0)
+	var selected_uid := ""
+	for host: String in kit.hosts:
+		var row := _row(host)
+		var slots: Array = kit.slots[host]
+		var muted:bool = panel.moving!="" and not panel.can_move_to(host)
+		var hover: bool = panel.hover.get("host")==host
+		var title := RUNES.host_name(_display_host(host))
+		if _display_host(host)!=host:
+			title += " · 借"+RUNES.host_name(host)
+		var tint := GHOST if muted else HONEY if active==host else AQUA if hover else BONE
+		if hover: FRAME.highlight(self,Rect2(row-Vector2(134,20),Vector2(268,40)),false)
+		flask_icon(_display_host(host),Vector2(72,row.y+3),48,0.35 if muted else 1.0)
+		words(title,Vector2(115,row.y),18,tint,true,122,HORIZONTAL_ALIGNMENT_LEFT)
+		words("%d / %d" % [slots.size()-slots.count(""),slots.size()],Vector2(271,row.y),15,tint,false,65)
+		for i in slots.size():
+			var uid: String = slots[i]
+			var mark: bool = hover and panel.hover.get("slot",-1)==i or uid!="" and uid==panel.moving
+			var rest: bool = host!=_display_host(host) and uid!="" and not kit.supports(_display_host(host),kit.instances[uid].rune)
+			var at := _socket(host,i)
+			var radius := (38 if slots.size()<=5 else 31) if host==active else 13
+			if selected_uid.is_empty() and host==active: selected_uid=uid
+			if host==active and (mark or replacing):
+				FRAME.ring(self,at,radius,AQUA if mark else GOLD,true)
+			badge("" if panel.dragging and uid==panel.moving else uid,at,mark or (not panel.moving.is_empty() and not muted and (uid=="" or replacing)),muted or rest,radius)
+	_draw_reserve()
+	var uid := str(panel.hover.get("uid",""))
+	if uid.is_empty():
+		uid = panel.moving if panel.moving!="" else selected_uid
+	var item:Dictionary = kit.instances.get(uid,{})
+	if not item.is_empty():
+		words(panel._name(uid),Vector2(631,574),20,HONEY,true)
+		var host:String=panel.owner_of(uid)
+		var note:String=panel._catalyst_note(host,item.rune) if host!="" else ""
+		if kit.marks.has(uid): note+=" · 已触发"
+		if item.level==3: note+=" · 已满级"
+		words(value_text(item.rune,item.level,host)+note,Vector2(631,607),16,DULL,false,563)
+		if host!="":
+			var pair: Dictionary = kit.partner_for(item.rune,host,"",true)
+			if not pair.is_empty():
+				words("与%s联动 · %s" % [pair.mate,RUNE_TEXT.short_link(pair.hint)],Vector2(631,633),14,GOLD,false,553)
+	else:
+		words(RUNES.host_name(active),Vector2(631,581),21,HONEY,true)
+		words("可在备用区选择符文" if panel.reserve.size() else "暂无已装符文",Vector2(631,614),16,DULL)
+	words(_hint(),Vector2(631,657),15,HONEY if panel.notice_time>0 else DULL,false,574)
+
 
 func _draw_reserve() -> void:
-	var on: bool = panel.hover.get("kind") in ["stored","reserve"] or panel.hit.get("host","none")==""
-	var center := _reserve_rect.get_center()
-	cut(_reserve_rect,9,Color("#704221") if on else Color("#382215f3"),BONE if on else Color("#a68c5f94"))
-	words("备用符文  ·  %d"%panel.reserve.size(),Vector2(640,540),17,GOLD,true)
+	var on: bool = panel.hover.get("kind") in ["stored","reserve"]
+	if on or panel.dragging:
+		cut(_reserve_rect,9,Color("#86532918"),Color(HONEY,.36))
 	if panel.reserve.is_empty():
-		var x := 550
-		var y := center.y
-		draw_polyline(PackedVector2Array([Vector2(x-7,y),Vector2(x-5,y+7),Vector2(x+5,y+7),Vector2(x+7,y)]),GOLD,1.4,true)
-		draw_line(Vector2(x,y-8),Vector2(x,y+1),GOLD,1.4)
-		LIGHT.diamond(self,Vector2(x,y),2.3,GOLD)
-		words("拖至此处卸下符文",center+Vector2.RIGHT*12,16,DULL)
+		words("拖至此处卸下符文",_reserve_rect.get_center(),17,DULL,false,236)
 	else:
-		if panel.reserve.size()<=panel.PAGE:
-			words("卸下",Vector2(_reserve_rect.position.x+35,center.y),14,GOLD)
-			words("＋",Vector2(_reserve_rect.end.x-27,center.y),18,GOLD)
-		else:
-			words("%d / %d"%[panel.page+1,ceili(panel.reserve.size()/float(panel.PAGE))],Vector2(_reserve_rect.end.x+35,center.y),13,DULL,false,60)
 		var start: int = panel.page*panel.PAGE
-		for i in mini(panel.PAGE,panel.reserve.size()-start):
+		var count: int = mini(panel.PAGE,panel.reserve.size()-start)
+		for i in count:
 			var uid: String = panel.reserve[start+i]
 			var mark: bool = uid==panel.moving or uid in panel.reforge_pair or uid==panel.hover.get("uid","")
-			var muted: bool = panel.talent_action=="materials" and not panel.runes.reforge_material(uid)
-			badge("" if panel.dragging and panel.moving==uid else uid,_stored(i),mark,muted,16.2)
-	words(_hint(),Vector2(640,639),16,HONEY if panel.notice_time>0 else DULL,false,820)
+			var pos := _stored(i)
+			if count<=4:
+				badge("" if panel.dragging and uid==panel.moving else uid,pos,mark,false,30)
+				words(panel._name(uid),pos+Vector2(0,50),15,HONEY if mark else BONE,false,121)
+			else:
+				badge("" if panel.dragging and uid==panel.moving else uid,pos,mark,false,18)
+				words(panel._name(uid),pos+Vector2(0,32),13,HONEY if mark else BONE,false,120)
+	if panel.reserve.size()>panel.PAGE:
+		words("%d / %d" % [panel.page+1,ceili(panel.reserve.size()/float(panel.PAGE))],Vector2(1079,530),14,DULL)
+	FRAME.rule(self,Vector2(966,554),Vector2(1216,554))
+
 
 func _effects() -> void:
 	if panel.dragging:
@@ -664,18 +702,35 @@ func _effects() -> void:
 func _draw() -> void:
 	if not is_instance_valid(panel) or not panel.runes:
 		return
-	gradient(Rect2(0,103,1280,235),Color("#26140700"),Color("#26140740"))
-	gradient(Rect2(0,338,1280,124),Color("#26140740"),Color("#30160a14"))
-	gradient(Rect2(0,375,1280,345),Color("#29130600"),Color("#190c07b0"))
-	_top()
-	if panel.talent_action in ["","materials","refine"]:
-		_rack()
-		if edit:
-			_draw_reserve()
+	if edit:
+		_draw_editor()
+		FOLIO.keys(self,["左键|选择 / 拖动","右键|卸下","Esc|取消" if panel.replace_host!="" or panel.moving!="" else "Esc|返回战斗"])
+	else:
+		_top()
+		if panel.talent_action in ["","refine"]:
+			_rack()
+		if panel.talent_action=="" and not panel.finishing:
+			if panel.cards.is_empty():
+				FOLIO.keys(self,["Enter|跳过"])
+			elif panel.dragging:
+				FOLIO.keys(self,["左键|松开镶嵌","Esc|取消拖动"])
+			elif not panel.selected.is_empty():
+				FOLIO.keys(self,["左键|点击药瓶 / 孔位" if panel.replace_host=="" else "左键|选择替换孔位","← →|选择目标","Enter|确认","Esc|取消选择"])
+			else:
+				var labels := PackedStringArray()
+				for i in panel.cards.size():
+					labels.append(preload("res://scripts/settings/controls.gd").label("rune_%d"%(i+1),true))
+				FOLIO.keys(self,[" / ".join(labels)+"|选择符文","左键|点选 / 拖动"])
 	for item in controls:
 		var over: bool = panel.hover.get("kind")==item.id and item.enabled
-		cut(item.box,6,GOLD if over else Color("#382115"),GOLD if over else Color("#8d754f") if item.enabled else Color("#765236"))
-		words(item.text,item.box.get_center(),15,DARK if over else BONE if item.enabled else GHOST,over,item.box.size.x-6)
+		if edit and item.id=="close":
+			var r:Rect2 = item.box
+			FRAME.plate(self,r,Color("ffda78") if over else Color("edc362"),Color("b67724"),HONEY,7)
+			FRAME.plate(self,r.grow(-3),Color.TRANSPARENT,Color.TRANSPARENT,Color(HONEY,.55),5)
+			words(item.text,item.box.get_center(),20,BONE,true)
+		else:
+			cut(item.box,6,GOLD if over else DARK,GOLD if over else Color("#8d754f") if item.enabled else Color("#765236"))
+			words(item.text,item.box.get_center(),15,DARK if over else BONE if item.enabled else GHOST,over,item.box.size.x-6)
 	if not edit and not panel.cards.is_empty() and panel.talent_action=="" and panel.clock<1.1:
 		fx("rise",Vector2(640,240),panel.clock*2.55,1.4,.62*(1.0-smoothstep(.32,1.04,panel.clock)))
 	_effects()
@@ -687,23 +742,11 @@ func _lesson():
 	var choosing:bool=panel.selected.is_empty()
 	var t:float=(sin(panel.clock*4)+1)*0.5
 	var tint:=Color("ffcf77")
-	var cx:=137 if choosing else mini(300, int(_bottle(panel.runes.hosts[0]).x)-160)
-	var cy:=181 if choosing else 535
-	var tip:=Vector2(cx,cy)
-	var paper:=preload("res://picture_books/prologue/paper/blank-paper.png")
-	draw_set_transform(tip,-0.05)
-	draw_texture_rect(paper,Rect2(-87,-39,174,78),false)
-	draw_rect(Rect2(-83,-35,166,70),Color("ae793e"),false,1)
-	words("挑一枚符文" if choosing else ("回车确认镶嵌" if not panel.select_host.is_empty() else "点发光的招式"),Vector2(0,-13),18,Color("673713"),true,160)
-	words("看它能强化谁" if choosing else "只强化这一招",Vector2(0,14),15,Color("794623"),false,160)
-	draw_set_transform(Vector2.ZERO)
-	for i in 4:
-		var a:=fposmod(panel.clock*0.8+i*0.25,1.0)
-		draw_circle(tip+Vector2(91+a*16,-a*12),2.4*sin(a*PI),tint)
+	# Keep the tutorial cue outside the number keys, descriptions and sockets.
 	var anim:=7.0*t
 	if choosing:
 		for i in panel.cards.size():
-			_point(Vector2(_card_x(i),100+anim),tint)
+			_point(Vector2(_card_x(i),128+anim*.6),tint)
 	else:
 		for host in panel.runes.hosts:
 			if panel.target_for(host).is_empty(): continue

@@ -523,7 +523,6 @@ func _hand_tick(m: Dictionary, dt: float, player: Vector2) -> void:
 	var speed := TRAITS.walk_scale(m)
 	var goal := player
 	if field.quality_battle:
-		speed = minf(speed,field.quality_battle.runes.enemy_speed_scale(m,speed))
 		goal = field.quality_battle.runes.enemy_goal(m,player)
 	if m.get("root_left",0.0) > 0.0:
 		speed = 0.0
@@ -594,8 +593,6 @@ func _walk(dt: float, player: Vector2) -> void:
 	if _walk_speed <= 0.0:
 		_pick_step(at,player)
 	var pace := TRAITS.walk_scale(arena.entry)
-	if arena.quality_runes:
-		pace = minf(pace,arena.quality_runes.enemy_speed_scale(arena.entry,pace))
 	var collision := body.move_and_collide(at.move_toward(_walk_goal,_walk_speed * pace * dt) - at)
 	body.velocity = (body.position - at) / dt
 	_stride = fposmod(_stride + at.distance_to(body.position), LOOK.WALK_DISTANCE)

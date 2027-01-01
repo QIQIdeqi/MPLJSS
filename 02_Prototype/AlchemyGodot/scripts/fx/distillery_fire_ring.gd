@@ -45,12 +45,12 @@ static func compose(p, form: String) -> bool:
 static func _meteor(p) -> void:
 	var t: float = p.phase
 	var spot: Vector2 = p.position
-	p.stamp(46, spot, 1.0, 26.0 + 22.0 * t, 0.0, 1.0, 1.0 - t * t)
+	p.stamp(46, spot, 1.0, (26.0 + 22.0 * t)*p.body_scale, 0.0, 1.0, 1.0 - t * t)
 	# No suspended fireball during the ground cue. At contact the existing
 	# distill_hit event takes over, without a second explosion here.
 	if p.state.get("dim", false): return
 	var fall := clampf(1.0 - float(p.height) / 160.0, 0.0, 1.0)
-	var wide := clampf(float(p.radius) * 1.52, 68.0, 106.0)
+	var wide := clampf(float(p.radius) * 1.52, 68.0*p.body_scale, 106.0*p.body_scale)
 	var stretch := 1.0 + 0.64 * sin(PI * fall)
 	var at: Vector3 = p.at(spot, p.height + wide * 0.11)
 	p.quad(0, at, p.down * wide * stretch, -p.right * wide)
@@ -103,9 +103,9 @@ class Ribbon:
 		match number:
 			WHEEL:
 				# The moving hit band spans 0.65 r to r. Keep the hub clear.
-				r *= 0.84
+				r *= 0.84*p.body_scale
 				spin = age * 5.8
-				rise = 22.0 + 4.0 * sin(age * 14.0)
+				rise = (22.0 + 4.0 * sin(age * 14.0))*p.body_scale
 				fade *= 1.0 - smoothstep(0.84, 0.94, t)
 			METEOR:
 				r *= 1.23 - 0.34 * smoothstep(0.0, 0.78, t)
@@ -129,7 +129,7 @@ class Ribbon:
 		var near := Vector3(-right.z, 0, right.x)
 		var count := 24 if float(QUALITY.current().decorative_density) >= 0.5 else 16
 		var elevated: bool = world and p.ground_height.is_valid()
-		var half_width := minf(r * 0.39, 7.0 if number == METEOR else 14.0)
+		var half_width := minf(r * 0.39, (7.0 if number == METEOR else 14.0)*p.body_scale)
 		var frame: int = p.frame
 		if world:
 			view.position = Vector3(center.x, 0, center.y) * 0.01
@@ -225,7 +225,7 @@ class Ribbon:
 		var down: Vector3 = p.down
 		var fade: float = p.alpha * (1.0 - t if blast else smoothstep(0.0, 0.09, p.age))
 		if fade <= 0.01: return
-		var width := minf(float(p.radius) * 0.21, 14.0)
+		var width := minf(float(p.radius) * 0.21, 14.0*p.body_scale)
 		var head := t * count
 		for i in count:
 			var j := (i + 1) % count

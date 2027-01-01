@@ -15,13 +15,35 @@ static func compose(p, _form: String, points: Array) -> bool:
 	var at: Vector2 = p.position
 	var r: float = p.radius
 	if s.get("circling",false):
-		_ball(p,at,s.extent*.57,age)
+		r = s.extent
+		match p.number:
+			72,74:
+				var veil: bool = p.number==72
+				p.radius = r*(1.20*p.body_scale if veil else 1.45)
+				_surface(p,at,points,age,1.0,1.0,veil)
+			73:
+				for i in [-1,0,1]: _ball(p,at+p.direction.orthogonal()*i*r,r*.44,age)
+			75:
+				var rolled := r*lerpf(.34,1.15,p.phase)
+				_ball(p,at,rolled,age,1.0,s.get("roll",age*15.0))
+			77:
+				var join := smoothstep(0,.63,p.phase)
+				if join<1.:
+					var offset: Vector2 = p.direction.orthogonal()*r*(1.0-join)
+					_ball(p,at-offset,r*.45,age)
+					_ball(p,at+offset,r*.45,age)
+				else:
+					var grow := smoothstep(.63,.80,p.phase)
+					_ball(p,at,r*lerpf(.45,.93,grow),age,1.+.17*sin(grow*PI))
+			_:
+				_ball(p,at,r*.57,age)
 		return true
 	if age<=0: return true
+	var flight := age * float(s.get("speed_ratio",1.0))
 	match p.number:
 		72,74:
 			var veil: bool = p.number==72
-			var growth := smoothstep(0,.12,age) if veil else float(s.inflate)
+			var growth := smoothstep(0,.12,flight) if veil else float(s.inflate)
 			_surface(p,at,points,age,growth,1.0,veil)
 		73:
 			for spot in points: _ball(p,spot,r,age)
@@ -34,7 +56,7 @@ static func compose(p, _form: String, points: Array) -> bool:
 			if not points.is_empty():
 				for spot in points: _ball(p,spot,s.extent*.45,age)
 			else:
-				_ball(p,at,r,age,1.0+sin((age-.48)*26.0)*maxf(.0,.24-(age-.48)))
+				_ball(p,at,r,age,1.0+sin((flight-.48)*26.0)*maxf(.0,.24-(flight-.48)))
 		79:
 			if s.phase==0:
 				_ball(p,at,r,age)
@@ -44,7 +66,7 @@ static func compose(p, _form: String, points: Array) -> bool:
 				var inflate := float(s.reform)
 				# The departing droplets belong to the impact until they turn.
 				if elapsed>=.18 and elapsed<.52:
-					_droplets(p,at,base,elapsed,true)
+					_droplets(p,at,base*p.body_scale,elapsed,true)
 				if inflate>0.0:
 					_ball(p,at,base*.76*inflate,elapsed,1.0+.16*sin(inflate*TAU))
 		_:
@@ -54,6 +76,8 @@ static func compose(p, _form: String, points: Array) -> bool:
 	return true
 
 static func _ball(p, at: Vector2, radius: float, age: float, squash := 1.0, roll := 0.0, flash := false) -> void:
+	# Anchored ground and trigger bubbles already use the cast's area.
+	if p.number not in [74,80]: radius *= p.body_scale
 	var rolling: bool = p.number==75
 	var ratio := 1.0/squash
 	var lift := 21.0+radius*.56+2.8*sin(age*5.0)
@@ -85,11 +109,18 @@ static func _surface(p, at: Vector2, points: Array, age: float, growth: float, f
 		span = Vector2(points[0]).distance_to(points[1])*.5
 		at = (Vector2(points[0])+Vector2(points[1]))*.5
 		depth = 16.5
+	elif veil and p.state.get("circling",false):
+		axis = axis.orthogonal()
+		depth = 16.5
 	span *= .18+.82*growth
 	depth *= .35+.65*growth
+	# Both the live and the detached film retain scaled endpoints. Only
+	# the transverse dimensions still need the cast's original multiplier.
+	var scale := float(p.state.get("body_scale",1.0)) if veil else 1.0
+	if veil: depth *= scale
 	var x := Vector3(axis.x,0,axis.y)*span
 	var y := Vector3(-axis.y,0,axis.x)*depth
-	var rise := (10.0 if veil else 4.0)*growth
+	var rise: float = (10.0*scale if veil else 4.0)*growth
 	if veil:
 		# Choose the normal pointing down-screen, to avoid edge-on collapse.
 		if y.dot(p.down)<0: y = -y
@@ -117,9 +148,9 @@ static func _surface(p, at: Vector2, points: Array, age: float, growth: float, f
 		return
 	for signum in [-1,1]:
 		var end: Vector2 = at+axis*signum*span*.94
-		p.stamp(ORB,end,rise+4.0,23.0*growth,0,1.0,fade,-signum*3)
+		p.stamp(ORB,end,rise+4.0,23.0*growth*scale,0,1.0,fade,-signum*3)
 		var bead: Vector2 = at+axis*signum*span*(.56+.12*sin(age*4.3))
-		p.stamp(BEAD,bead,rise+depth*.46,14.0*growth,0,.96,fade,signum*3)
+		p.stamp(BEAD,bead,rise+depth*.46,14.0*growth*scale,0,.96,fade,signum*3)
 
 static func impact(p) -> void:
 	var s: Dictionary = p.state

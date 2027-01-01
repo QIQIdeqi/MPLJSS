@@ -1,7 +1,18 @@
 extends RefCounted
-const MATERIAL_DATA := preload("res://data/materials/material_data.gd")
-# 测试期所有怪物共用素材池；关闭后恢复各怪物掉落表和关卡节奏。
+const WORKSHOP := preload("res://scripts/alchemy/quality_workshop.gd")
+# 旧预览场景用此字段标记全素材池。正式关卡从首关起始终使用技能配方池。
 const TEST_ALL_MATERIALS := true
+static var _pool := _ingredient_pool()
+
+# 按 20 张基础配方各投入一次计算需求。主料合计占一半，所有辅料
+# 均可获得。只遍历技能配方，首领专属药剂材料不会混入。
+static func _ingredient_pool() -> Array[String]:
+	var pool: Array[String] = []
+	for family: String in WORKSHOP.MAIN:
+		for aux: String in WORKSHOP.AUX[family]:
+			pool.append(WORKSHOP.MAIN[family])
+			pool.append(aux)
+	return pool
 
 # 怪物掉落表（V1.1 第8.1节 DropTableData）
 # 绑定 material_id，由数据表控制概率与数量，不硬编码在怪物脚本。
@@ -51,11 +62,8 @@ static func for_enemy_type(enemy_type: String) -> Array:
 		_:
 			return COMMON_DROPS
 
-static func roll_enemy(rng: RandomNumberGenerator, enemy_type: String, mushroom := false) -> Dictionary:
-	if TEST_ALL_MATERIALS:
-		var material: Dictionary = MATERIAL_DATA.MATERIALS[rng.randi_range(0, MATERIAL_DATA.MATERIALS.size() - 1)]
-		return {String(material.id): 1}
-	return roll_configured(rng, enemy_type, mushroom)
+static func roll_enemy(rng: RandomNumberGenerator, _enemy_type: String, _mushroom := false) -> Dictionary:
+	return {_pool[rng.randi_range(0, _pool.size() - 1)]: 1}
 
 static func roll_configured(rng: RandomNumberGenerator, enemy_type: String, mushroom := false) -> Dictionary:
 	var drops := for_enemy_type(enemy_type)

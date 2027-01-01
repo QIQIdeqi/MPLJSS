@@ -1,108 +1,69 @@
 extends Control
-## The status dial reads the same weather and sunlight as the world viewport.
-## Text and input remain on the existing control nodes and follow key rebinding.
+## HUD 仍在原 Status 和 Hint 下，随过场、室内、按键重绑一起更新。
 const F := preload("res://scripts/hd2d/folio.gd")
-const SKY := preload("res://scripts/hd_village_weather.gd")
-var _sky: Node3D
-var _kind := -1
-var _evening := false
-var _night := false
+const KEYS := preload("res://scripts/settings/controls.gd")
+const COIN := preload("res://art/ui/combat/icon_coin.png")
+var _field: Node
+var _count := ""
+var _shade := GradientTexture2D.new()
 
 
-static func install(field: Node, sky: Node3D) -> void:
+static func install(field: Node, _sky: Node3D) -> void:
 	var status := field.status as Label
 	var hint := field.hint as Label
-	var talent := field.talent_button as Button
 	for label: Label in [status, hint]:
 		label.get_node("Background").hide()
+		label.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+		label.add_theme_color_override("font_color", Color.TRANSPARENT)
 		label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-		label.add_theme_color_override("font_color", F.PAPER)
-		label.add_theme_font_size_override("font_size", 18 if label == status else 16)
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var surface := F.plate(Color("#311e14d9"), Color("#ac9263cc"), 16)
-		if label == status:
-			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-			surface.content_margin_left = 58
-			label.offset_right = 295
-		else:
-			label.offset_right = -24
-			label.offset_bottom = -18
-			label.offset_top = -56
-			label.offset_left = -256
-		label.add_theme_stylebox_override("normal", surface)
+		label.add_theme_constant_override("outline_size", 0)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var dial := new()
-	dial.name = "WeatherDial"
-	dial._sky = sky
-	dial.size = Vector2(46, 44)
+	dial.name = "VillageStatus"
+	dial._field = field
+	dial.size = Vector2(470, 205)
+	dial.position = -status.position
 	dial.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status.add_child(dial)
-	talent.get_node("Background").hide()
-	F.action(talent, false, 17)
-	for state: String in ["normal", "disabled", "hover", "pressed"]:
-		var surface := talent.get_theme_stylebox(state) as StyleBoxFlat
-		surface.content_margin_left = 40
-		surface.content_margin_right = 12
-		if state == "normal" or state == "disabled":
-			surface.bg_color = Color("#311e14d9")
-			surface.border_color = Color("#ac9263cc")
-	talent.draw.connect(_astrolabe.bind(talent))
+	hint.offset_right = 0
+	hint.offset_bottom = 0
+	hint.offset_left = -630
+	hint.offset_top = -55
+	hint.draw.connect(dial._draw_keys.bind(hint))
+	if field.talent_button:
+		field.talent_button.hide()
 
 
-static func _astrolabe(button: Button) -> void:
-	var p := Vector2(23, button.size.y * .5)
-	var gold := F.MUTED if button.disabled else F.GOLD
-	button.draw_arc(p, 10, 0, TAU, 36, gold, 1, true)
-	for i in 4:
-		var dir := Vector2.from_angle(i * PI * .5)
-		button.draw_line(p + dir * 5, p + dir * 13, gold, 1, true)
-		F.diamond(button, p + dir * 8.2 + dir.orthogonal() * 8.2, 1.5, gold)
-	F.diamond(button, p, 5.5, gold)
-	F.diamond(button, p, 3, F.INK)
-	F.diamond(button, p, 1.6, F.MINT)
+func _ready() -> void:
+	_shade.fill = GradientTexture2D.FILL_RADIAL
+	_shade.fill_to = Vector2(1, 0)
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([Color("#120f1ae2"), Color("#14101da1"), Color("#16111a00")])
+	gradient.offsets = PackedFloat32Array([0, 0.52, 1])
+	_shade.gradient = gradient
 
 
 func _process(_delta: float) -> void:
-	if not is_instance_valid(_sky) or not _sky.weather:
-		return
-	var evening: bool = _sky.dusk_amount > .5
-	var night: bool = _sky.night_amount > .42
-	if _kind != _sky.weather.current or _evening != evening or _night != night:
-		_kind = _sky.weather.current
-		_evening = evening
-		_night = night
+	var value := str(_field.save.get_value("village", "coins", 0))
+	if _count != value:
+		_count = value
 		queue_redraw()
 
 
 func _draw() -> void:
-	var p := size * .5 + Vector2(1,0)
-	draw_line(Vector2(46,10), Vector2(46,34), F.LINE)
-	draw_arc(p, 15.5, 0, TAU, 44, F.LINE, 1.0, true)
-	var ink := Color("#d1eeff")
-	match _kind:
-		SKY.Kind.SNOW:
-			for i: int in 6:
-				var v := Vector2.from_angle(i * TAU / 6.0 + PI * .5)
-				draw_line(p, p + v * 11, ink, 1.55, true)
-				for s: int in [-1,1]:
-					draw_line(p + v * 5, p + v * 8 + v.orthogonal() * s * 3, ink, 1.25, true)
-		SKY.Kind.RAIN, SKY.Kind.THUNDER, SKY.Kind.STORM:
-			draw_circle(p - Vector2(3,-1), 5.5, ink, true, -1, true)
-			draw_circle(p + Vector2(2,-4), 6, ink, true, -1, true)
-			draw_circle(p + Vector2(6,0), 4, ink, true, -1, true)
-			if _kind == SKY.Kind.RAIN:
-				for i: int in [-1,0,1]:
-					draw_line(p + Vector2(i * 5, 6), p + Vector2(i * 5 - 2, 10), F.MINT, 1.5, true)
-			else:
-				draw_polyline(PackedVector2Array([p + Vector2(2,1), p + Vector2(-2,6), p + Vector2(2,6), p + Vector2(-2,12)]), F.GOLD, 2.1, true)
-		_:
-			if _night:
-				draw_circle(p, 9, ink, true, -1, true)
-				draw_circle(p + Vector2(4,-3), 8, F.DEEP, true, -1, true)
-				F.diamond(self, p + Vector2(7,-6), 3, F.GOLD)
-			else:
-				var day := Color("#ffa05a") if _evening else F.GOLD
-				draw_circle(p, 5.6, day, true, -1, true)
-				for i: int in 8:
-					var v := Vector2.from_angle(i * TAU / 8.0)
-					draw_line(p + v * 8, p + v * (12 if i % 2 == 0 else 10), day, 1.5, true)
+	draw_texture_rect(_shade, Rect2(Vector2.ZERO, size), false)
+	F.diamond(self, Vector2(42, 39), 7, F.HONEY)
+	F.diamond(self, Vector2(42, 39), 5, F.DEEP)
+	F.diamond(self, Vector2(42, 39), 2, F.HONEY)
+	var font := get_theme_default_font()
+	draw_string(font, Vector2(61, 46), "格雷弗德村", HORIZONTAL_ALIGNMENT_LEFT, -1, 21, F.PAPER)
+	draw_texture_rect(COIN, Rect2(218, 28, 22, 22), false)
+	draw_string(font, Vector2(246, 46), _count, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, F.HONEY)
+	draw_line(Vector2(38, 66), Vector2(309, 66), Color(F.BRASS, 0.5))
+	for x in [38, 309]:
+		F.diamond(self, Vector2(x, 66), 2.5, F.BRASS)
+
+
+func _draw_keys(hint: Label) -> void:
+	F.keys(hint, [KEYS.movement() + "|移动", KEYS.label("dodge") + "|闪避", KEYS.label("alchemy") + "|工房", "Esc|菜单"])

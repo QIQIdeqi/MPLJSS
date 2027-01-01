@@ -60,7 +60,7 @@ func _orbits() -> void:
 		var bolt: bool = host=="magic_bolt"
 		for paired in [false,true]:
 			var label := str([host,paired])
-			_equip(host,["orbit","film"] if paired else ["orbit"])
+			_equip(host,["orbit","quick"] if paired else ["orbit"])
 			stage.player.facing = stage.player.Facing.RIGHT
 			var hero: Vector2 = stage.player.position
 			for i in stage.enemies.size():
@@ -86,38 +86,17 @@ func _orbits() -> void:
 				_check(trail.finished and s.finished and s.has("orbit_from") and s.phase==3
 						and _loss(1)>0 and is_zero_approx(_loss(0)),label+" orbit feeds drill teeth")
 				continue
-			if not paired:
-				stage.enemies[2].body.position = hero+Vector2(76,-56)
-				for i in 51:
-					if bolt:
-						stage.advance_basic_projectiles(STEP)
-					_step(1)
-				_check(trail.finished and s.finished and not s.has("orbit_from") and _loss(1)>0
-						and is_zero_approx(_loss(0)) and is_zero_approx(_loss(2))
-						and stage.build_hits==1,label+" solo first contact only "+str([stage.build_hits,_loss(0),_loss(1),_loss(2)]))
-				if host=="sk_soul_needle":
-					_check(is_equal_approx(_loss(1),stage.test_skills().runtime_for(host).damage()),"solo needle deals a main hit")
-				continue
-			for i in 25:
+			stage.enemies[2].body.position = hero+Vector2(96,0)
+			for i in 51:
 				if bolt:
 					stage.advance_basic_projectiles(STEP)
 				_step(1)
-			_check(not s.get("circling",false) and s.has("orbit_from")
-					and Vector2(s.orbit_from).distance_to(hero+Vector2(96,0))<.1,label+" exits on target side")
-			_check(_loss(1)>0.0,label+" graze")
+			_check(trail.finished and s.finished and not s.has("orbit_from") and _loss(1)>0
+					and is_zero_approx(_loss(0)) and is_zero_approx(_loss(2))
+					and stage.build_hits==1,label+" first contact only "+str([stage.build_hits,_loss(0),_loss(1),_loss(2)]))
 			if host=="sk_soul_needle":
-				_check(is_equal_approx(_loss(1),stage.test_skills().runtime_for(host).damage()*.3),label+" graze scales once")
-			if not bolt:
-				_check(is_same(trail.carrier,s),label+" same head leaves rim")
-			for i in 57:
-				if bolt:
-					stage.advance_basic_projectiles(STEP)
-				_step(1)
+				_check(is_equal_approx(_loss(1),stage.test_skills().runtime_for(host).damage()),"orbit needle deals a main hit")
 			_check(not stage.rune_fx.any(func(f):return f.event=="path_release"),label+" no second launch")
-			if host in ["magic_bolt","sk_soul_needle","sk_fireball"]:
-				_check(_loss(0)>0.0,label+" arrives")
-				var hits: Array = stage.trace.filter(func(e):return e[0]=="damage" and e[1]==0)
-				_check(hits.size()==1,label+" exactly one main hit")
 
 func _auto_lanes() -> void:
 	for host in CATALOG.WHITELIST.orbit:
@@ -141,23 +120,11 @@ func _auto_lanes() -> void:
 		stage.trace.clear()
 		if host=="magic_bolt":
 			stage._try_basic_bolt()
-		var number := CATALOG.CHART.number(host)
-		if number==44:
-			# The gap between the two beams is safe. Keep both wing targets
-			# and put a spare dummy on one rail for the native hit.
-			var rail: float = stage.test_skills().runtime_for(host).radius_px()
-			stage.enemies[3].body.position.y += rail
 		# A wide native strike can hit a wing first. Its rapid fan then aims
 		# at that wing, so validate both launches as well as the first two hits.
 		for frame in 82:
-			if number==128 and frame>=24:
-				# Make the middle target walk under the armed crystal.
-				var walker: Dictionary = stage.enemies[0]
-				walker.body.position = Vector2(walker.body.position).move_toward(stage.player.position,120.0*STEP)
 			stage.advance_basic_projectiles(STEP)
 			_step(1)
-			if frame==13 and number==80:
-				for e in stage.enemies: e._hit_counter = int(e.get("_hit_counter",0))+1
 		var hits: Array = stage.rune_fx.filter(func(f):return f.event=="path_impact" and f.state.rune=="volley")
 		var lanes: Array = stage.rune_fx.filter(func(f):return f.event=="path_flight" and f.state.rune=="volley")
 		_check(hits.size()>=2 and lanes.size()>=(4 if repeat else 2),host+" both wings launch each round "+str([hits.size(),lanes.size()]))

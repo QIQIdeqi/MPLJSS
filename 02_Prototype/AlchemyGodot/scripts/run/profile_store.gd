@@ -47,7 +47,7 @@ func load_profile() -> void:
 	ability_inventory.clear()
 	settled_runs.clear()
 	recipe_states.clear()
-	for id in MATERIALS.ids():
+	for id in MATERIALS.inventory_ids():
 		material_inventory[id] = int(save.get_value(SAVE_SECTION_MATERIAL, String(id), 0))
 	for id in ABILITIES.ids():
 		ability_inventory[id] = 0
@@ -82,6 +82,11 @@ func load_profile() -> void:
 	_refund_retired_skill(QUALITY_SKILLS.RETIRED_WEIR,{"dew":5,"poison_sac":3})
 	_refund_retired_skill(QUALITY_SKILLS.RETIRED_BLADE,{"earth_core":6,"copper_filings":3})
 	_refund_retired_skill(QUALITY_SKILLS.RETIRED_WAX,{"magic_shard":7,"shell_lime":3})
+	# V0.2.26 showed one of each by default until the first successful brew.
+	# Materialize that implicit inventory once, before a new profile gets its formula version.
+	if not _future_save(save) and not save.has_section_key("quality_skills", "potions"):
+		var legacy := 1 if save.get_value("quality_skills", "formula_version", 0) == 1 else 0
+		save.set_value("quality_skills", "potions", {"shape":legacy, "mechanism":legacy, "trigger":legacy})
 	_migrate_formulas()
 	_migrate_quality_skills()
 
@@ -623,10 +628,10 @@ func reserve_quality_skills(ids: Array) -> bool:
 
 func tracked_quality_material() -> String:
 	var id := String(save.get_value("quality_skills", "tracked_material", ""))
-	return id if not MATERIALS.by_id(id).is_empty() and id != "ember_core" else ""
+	return id if id in MATERIALS.ids() and id != "ember_core" else ""
 
 func set_tracked_quality_material(id: String) -> bool:
-	if id != "" and (MATERIALS.by_id(id).is_empty() or id == "ember_core"):
+	if id != "" and (id not in MATERIALS.ids() or id == "ember_core"):
 		return false
 	if id == tracked_quality_material():
 		return true

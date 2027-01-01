@@ -9,9 +9,9 @@ const END := 60.0
 const FONT_SIZE := 26
 const NAME_SIZE := 19
 const IVORY := Color("#fffbec")
-const EDGE := Color("#4b3027")
+const EDGE := Color("#947856")
 const GOLD := Color("#d4a661")
-const INK := Color("#261c1a")
+const INK := Color("#19151e")
 const NAMES := {"l": "莉莉塔", "d": "莉莉塔", "c": "队长", "s": "留守士兵", "g": "格蕾丝"}
 const TAG_COLORS := {
 	"l": Color("#873e36"), "d": Color("#873e36"), "c": Color("#304153"),
@@ -238,7 +238,7 @@ func _balloon(index: int) -> void:
 	var x := clampf(origin.x + bias - _bubble_size.x * 0.5, _bounds.position.x + 23, _bounds.end.x - 23 - _bubble_size.x)
 	var y := maxf(_bounds.position.y + 41, origin.y - 24.0 - 7.0 * _ramp(start, start + 0.19) - _bubble_size.y)
 	var rect := Rect2(Vector2(x, y).round(), _bubble_size)
-	_bubble.bg_color = Color(IVORY, opacity)
+	_bubble.bg_color = Color(INK, opacity * 0.94)
 	_bubble.border_color = Color(EDGE, opacity)
 	_bubble.shadow_color = Color(0.088, 0.027, 0.013, opacity * 0.49)
 	draw_style_box(_bubble, rect)
@@ -248,13 +248,13 @@ func _balloon(index: int) -> void:
 	_tag.bg_color = Color(TAG_COLORS[who], opacity)
 	_tag.border_color = Color(GOLD, opacity)
 	draw_style_box(_tag, name_box)
-	_label(_strong, name_box.position + Vector2(18, 23), NAMES[who], NAME_SIZE, _bubble.bg_color)
+	_label(_strong, name_box.position + Vector2(18, 23), NAMES[who], NAME_SIZE, Color(IVORY, opacity))
 	var count := ceili((_time - start) * _characters_per_second)
 	for i in _rows.size():
 		if count <= 0:
 			break
 		var base := rect.position + Vector2((_bubble_size.x - _widths[i]) * 0.5, 48 + i * 36)
-		_label(_text, base, _rows[i].left(count), FONT_SIZE, Color(INK, opacity))
+		_label(_text, base, _rows[i].left(count), FONT_SIZE, Color(IVORY, opacity))
 		count -= _rows[i].length()
 
 

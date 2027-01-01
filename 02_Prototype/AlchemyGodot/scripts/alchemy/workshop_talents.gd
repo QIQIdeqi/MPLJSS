@@ -9,7 +9,7 @@ const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
 const MATERIALS := preload("res://data/materials/material_data.gd")
 
 static func ranks(profile) -> Dictionary:
-	if profile == null or int(profile.save.get_value("talents","star_version",0)) != 1:
+	if not CHART.ENABLED or profile == null or int(profile.save.get_value("talents","star_version",0)) != 1:
 		return {}
 	return load("res://scripts/talents/talent_service.gd").new(profile).rank_snapshot()
 
@@ -131,6 +131,8 @@ static func prepare_entry(profile, level: String, planned: Array, options: Varia
 	var draft: Dictionary = options if options is Dictionary else profile.save.get_value(SECTION,"draft",{})
 	var result := {"ok":true,"reason":"","costs":{},"elite_material":"","fixed_host":"","fixed_rune":"",
 		"charged":false,"compass":false,"bounty_skill":"","has_incubator":false}
+	if not CHART.ENABLED:
+		return result
 	if int(talents.get("w4",0)) > 0 and draft.get("elite_material","") in PRIMARY:
 		result.elite_material = draft.elite_material
 	if int(talents.get("w7",0)) > 0 and not str(draft.get("fixed_rune","")).is_empty():
@@ -193,7 +195,8 @@ static func accept_entry(profile, run_id: String, planned: Array, prep: Dictiona
 	data.samples = samples
 	data.entry = {"id":run_id,"charged":prep.charged,"bounty":prep.bounty_skill,"incubator":prep.has_incubator}
 	put(profile,data)
-	profile.save.set_value(SECTION,"draft",{})
+	if CHART.ENABLED:
+		profile.save.set_value(SECTION,"draft",{})
 
 # Reclaim only paid slots. Field mixes and catalyst substitutions are temporary.
 static func _reclaim(profile, run_id:String, report:Dictionary, data:Dictionary) -> String:
@@ -229,19 +232,19 @@ static func settle(profile, run_id: String, report: Dictionary) -> void:
 	var notes: Array = []
 	data.reclaim=_reclaim(profile,run_id,report,data)
 	if data.reclaim!="": notes.append(data.reclaim)
-	if report.get("safe",false) and (report.get("boss",false) or int(report.get("events",0)) > 0):
+	if CHART.ENABLED and report.get("safe",false) and (report.get("boss",false) or int(report.get("events",0)) > 0):
 		data.cycle = run_id
 		data.offers = []
 		data.boosted = []
 		data.hot_used = false
-	if report.get("bounty_done",false) and entry.get("bounty","") != "":
+	if CHART.ENABLED and report.get("bounty_done",false) and entry.get("bounty","") != "":
 		profile.save.set_value("village","coins",int(profile.save.get_value("village","coins",0))+6)
 		notes.append("试方赏金 +6 金")
-	if entry.get("charged",false) and report.get("unused_charge",false):
+	if entry.get("charged",false) and (not CHART.ENABLED or report.get("unused_charge",false)):
 		data.charged = true
 		notes.append("未展示的炉纹已归还")
 	var jar: Dictionary = data.get("incubator",{})
-	if entry.get("incubator",false) and not jar.is_empty() and int(jar.kills) < 30:
+	if CHART.ENABLED and entry.get("incubator",false) and not jar.is_empty() and int(jar.kills) < 30:
 		jar.kills = 30 if report.get("boss",false) else mini(30,int(jar.kills)+maxi(0,int(report.get("kills",0))))
 		data.incubator = jar
 		notes.append("驻炉温养 %d / 30" % jar.kills)
@@ -251,6 +254,8 @@ static func settle(profile, run_id: String, report: Dictionary) -> void:
 	put(profile,data)
 
 static func village_action(profile, action: String, first: String, second: String = "", expected_revision := -1) -> String:
+	if not CHART.ENABLED:
+		return "天赋暂未开放。"
 	var talents := ranks(profile)
 	var data := state(profile)
 	var revision := int(data.get("revision",0))
@@ -295,7 +300,7 @@ static func village_action(profile, action: String, first: String, second: Strin
 			if potion != "":
 				var stock: Dictionary = _forge().potion_stock(profile)
 				if stock[potion] < 1:
-					return "药剂不足。先炼制基础技能补充药剂。"
+					return "药剂不足。击败庄园主后可在「药剂炼金」中补充。"
 				stock[potion] -= 1
 				profile.save.set_value("quality_skills","potions",stock)
 			_charge(profile,inputs,-1)

@@ -77,7 +77,8 @@ func run() -> void:
 	for automatic: bool in [false, true]:
 		overlay.book.pages[0].auto_advance = automatic
 		overlay.pause_playback()
-		overlay.get_node("Modal/Pause/Replay").pressed.emit()
+		expect(not overlay.has_node("Modal/Pause/Replay"), "pause has no restart button")
+		overlay.replay_book()
 		overlay._process(0.5)
 		expect(player.index == 0 and player.phase == "enter" and player.book.pages[0].auto_advance == automatic, "restart begins whole book and preserves session auto/manual setting")
 	player.set_process(true)

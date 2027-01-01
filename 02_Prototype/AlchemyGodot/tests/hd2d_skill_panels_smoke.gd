@@ -142,6 +142,7 @@ func _book() -> void:
 	await process_frame
 	_check(loadout._scroll.scroll_vertical > 0 and loadout._scroll.get_global_rect().encloses(last.get_global_rect()),
 		"the 200th bottle can be scrolled fully into view")
+	await _shot("rack-end")
 	loadout._filter("")
 	_check(loadout._scroll.scroll_vertical == 0 and loadout.cards[IDS[0]].visible and loadout.cards[IDS[1]].visible,
 		"reset filter shows both a base and its shape variant")
@@ -167,7 +168,7 @@ func _runes() -> void:
 		_check(pixels.get_size() == Vector2i(96, 96) and pixels.detect_alpha() == Image.ALPHA_BLEND
 			and not seen.has(key) and texture == SKIN.RUNES.texture(rune), "unique " + rune)
 		seen[key] = true
-	_check(seen.size() == 41, "all current reward glyphs")
+	_check(seen.size() == 36, "all current reward glyphs")
 	runes.random.seed = 783
 	battle.configure_talents({"c1": 1, "c2": 1, "c6": 1, "w7": 1}, "fixture", "split")
 	var panel := RUNES.new()
@@ -180,7 +181,7 @@ func _runes() -> void:
 	await _shot("claim")
 	panel._confirm()
 	_check(runes.rank(IDS[0], "split") == 1 and not runes.has_pending(), "level I reward")
-	runes.grant_bag("spare", "film")
+	runes.grant_bag("spare", "concentrate")
 	panel.open_for(runes)
 	var slot := panel.column.find_child("RuneSlot_sk_fireball_1", true, false) as Button
 	var zone: Dictionary = slot.get_meta(&"zone", {}) if slot else {}

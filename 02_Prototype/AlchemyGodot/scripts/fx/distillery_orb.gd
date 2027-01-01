@@ -40,13 +40,16 @@ static func compose(p) -> bool:
 	var t: float = p.age
 	var at: Vector2 = p.position
 	var n: int = p.number
+	if n==165 and s.get("circling",false):
+		p.radius = float(s.extent)*(.29+.62*p.phase)
 	if n==168 and not s.get("circling",false):
 		_rain(p)
 		return true
 	var center: Vector3 = p.at(at,24)
+	var scale: float = p.body_scale
 	var direction: Vector3 = p.screen_axis(p.direction)
 	var angle := atan2(direction.dot(p.down),direction.dot(p.right))
-	if t<.13 and not s.get("circling",false):
+	if t<.13 and not s.get("circling",false) and not s.has("orbit_contact"):
 		p.stamp(27,s.origin,24,52+t*140,angle,.44,1.0-t/.13,-p.frame,LILAC)
 	if n==166 and s.has("spray"):
 		var age: float = t-s.spray
@@ -55,8 +58,8 @@ static func compose(p) -> bool:
 			var delta: Vector3 = p.at(node,24)-center
 			var a := atan2(delta.dot(p.down),delta.dot(p.right))
 			var length := minf(delta.length(),57.0)
-			_shape(p,Shape.WAKE,p.at(node,24)-delta.normalized()*length*.48,length,a,.35,opacity)
-			_shape(p,Shape.DROP,p.at(node,24),31,a+PI,.53,opacity)
+			_shape(p,Shape.WAKE,p.at(node,24)-delta.normalized()*length*.48,length,a,.35*scale,opacity)
+			_shape(p,Shape.DROP,p.at(node,24),31*scale,a+PI,.53,opacity)
 		return true
 	if n==169 and s.has("mark"):
 		if s.has("burst_at"): return true
@@ -67,37 +70,39 @@ static func compose(p) -> bool:
 	if n==167 and s.has("eclipse"):
 		var path: Array = s.get("trail",[])
 		for i in range(maxi(1,path.size()-5),path.size()):
-			_streak(p,path[i-1].at,path[i].at,19,.94)
+			_streak(p,path[i-1].at,path[i].at,19*scale,.94)
 		p.floor_stamp(19,s.pivot,s.extent*1.52,.60,1,0,LILAC)
-	elif n not in [162,163,164]:
-		var width: float = 2.0*p.radius if n==165 else 30.0
+	elif n not in [162,163,164] and (not s.get("circling",false) or s.get("straight_shot",false)):
+		var width: float = (2.0*p.radius if n==165 else 30.0)*scale
 		var tail := minf(63,Vector2(s.origin).distance_to(at))
 		if tail>3: _shape(p,Shape.WAKE,center-direction*tail*.49,tail,angle,minf(.68,width/tail),.84)
 	match n:
 		162:
-			var span := 75.0 if s.get("circling",false) else float(p.radius)*2.58
+			var span := (75.0 if s.get("circling",false) else float(p.radius)*2.58)*scale
 			_shape(p,Shape.RIM,center,span,t*3)
-			_shape(p,Shape.STAR,center+(p.right*cos(t*8)+p.down*sin(t*8))*span*.36,20)
+			_shape(p,Shape.STAR,center+(p.right*cos(t*8)+p.down*sin(t*8))*span*.36,20*scale)
 		163:
 			var apart: float = s.get("apart",1.0)
+			if s.get("circling",false): apart = 1.-smoothstep(.6,1.,p.phase)
 			var spin := t*8.8
 			var arm: Vector3 = p.right*cos(spin)+p.down*sin(spin)
-			_shape(p,Shape.CORE,center,17+17*(1.0-apart))
+			_shape(p,Shape.CORE,center,(17+17*(1.0-apart))*scale)
 			for i in [0,1]:
-				_shape(p,Shape.MOON,center+arm*(1-2*i)*apart*19,49,spin+i*PI)
+				_shape(p,Shape.MOON,center+arm*(1-2*i)*apart*19*scale,49*scale,spin+i*PI)
 		164:
 			var press: float = s.get("press",0.0)
-			var width := lerpf(70,37,press)
+			if s.get("circling",false): press = smoothstep(.78,1.,p.phase)
+			var width := lerpf(70,37,press)*scale
 			var extent := lerpf(.59,1.23,press)
 			_shape(p,Shape.DROP,center-direction*width*.415,width,angle,extent)
-			if press>0.0: _shape(p,Shape.STAR,center,24+press*13)
+			if press>0.0: _shape(p,Shape.STAR,center,(24+press*13)*scale)
 		_:
-			var size := 2.56*float(p.radius) if n==165 else (43.0 if n==170 else 37.0)
+			var size := (2.56*float(p.radius) if n==165 else (43.0 if n==170 else 37.0))*scale
 			_shape(p,Shape.CORE,center,size,t*1.5)
 			if n in [165,170]:
 				var offset: Vector3 = (p.right*cos(t*11)+p.down*sin(t*11))*size*.52
-				_shape(p,Shape.STAR,center+offset,17)
-				_shape(p,Shape.STAR,center-offset,13)
+				_shape(p,Shape.STAR,center+offset,17*scale)
+				_shape(p,Shape.STAR,center-offset,13*scale)
 	return true
 
 static func _rain(p) -> void:
@@ -123,7 +128,7 @@ static func _rain(p) -> void:
 		var star: Vector3 = start+(-p.down*124.0+p.right*24.0)*(1-f*f)
 		if f<1:
 			p.quad(23,star-p.down*12,p.down*37,p.right*9,.76)
-			_shape(p,Shape.STAR,star,22+(i%3)*6,t*2+i)
+			_shape(p,Shape.STAR,star,(22+(i%3)*6)*p.body_scale,t*2+i)
 		else:
 			p.stamp(46,dest,3,34,0,1,.9,-p.frame,BLUSH)
 

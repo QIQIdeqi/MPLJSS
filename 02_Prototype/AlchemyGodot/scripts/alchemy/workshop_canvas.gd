@@ -4,6 +4,7 @@ const MAT := preload("res://data/materials/material_data.gd")
 const FORGE := preload("res://scripts/alchemy/quality_workshop.gd")
 const SKILLS := FORGE.SKILLS
 const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
+const ITEMS := preload("res://scripts/hd2d/alchemy_art.gd")
 const ART := {
 	"book":preload("res://art/ui/workshop/book.png"),
 	"button":preload("res://art/ui/workshop/button.png"),
@@ -124,6 +125,17 @@ func material(id: String, pos: Vector2, diameter: float, opacity := 1.0) -> void
 	var i := MATERIAL_ORDER.find(id)
 	if i >= 0:
 		tile("materials",i,4,Vector2(144,144),pos - Vector2.ONE * diameter * 0.5,Vector2.ONE * diameter,opacity)
+	else:
+		var item := ITEMS.ingredient(id)
+		if item:
+			draw_texture_rect(item,Rect2(pos - Vector2.ONE * diameter * 0.5,Vector2.ONE * diameter),false,Color(Color.WHITE,opacity))
+
+func potion_vial(kind: String, pos: Vector2, diameter: float, opacity := 1.0) -> void:
+	var vial := ITEMS.modifier_vial(kind)
+	if vial == null:
+		return
+	var target := Rect2(pos - Vector2.ONE * diameter * 0.5,Vector2.ONE * diameter)
+	draw_texture_rect(vial,target,false,Color(Color.WHITE,opacity))
 
 func flask(id: String, pos: Vector2, diameter: float, angle := 0.0) -> void:
 	var bottle := SPELLS.flask(id)
@@ -175,14 +187,20 @@ func fly_in(slot: int, origin := Vector2.INF) -> void:
 	clear_flights(slot)
 	var id: String = ui.selected_materials[slot]
 	if origin == Vector2.INF:
-		origin = ui.material_rows[id].button.get_rect().get_center() - Vector2(0,9)
-	var target := CENTER + Vector2(84 * slot - 42, 0)
+		origin = ui.material_rows[id].button.get_rect().get_center()
+	var target := Vector2(541 + slot * 358,466)
 	var distance := origin.distance_to(target)
 	_flights.append({
 		"slot":slot, "id":id, "stamp":ui.clock, "from":origin, "target":target,
 		"duration":clampf(0.14 + distance * 0.00065, 0.16, 0.46),
 		"height":clampf(distance * 0.16, 18.0, 86.0) + maxf(0.0, origin.y - target.y) * 0.36,
 	})
+
+func arriving(slot: int) -> bool:
+	for flight in _flights:
+		if flight.slot == slot and ui.clock-flight.stamp < flight.duration:
+			return true
+	return false
 
 func flights() -> void:
 	for i in range(_flights.size() - 1, -1, -1):
@@ -198,120 +216,14 @@ func flights() -> void:
 			var pos := start.lerp(target,phase)
 			pos.y -= 4.0 * phase * (1.0-phase) * f.height
 			light(pos,47,MAT.QUALITY_COLORS[MAT.quality_of(f.id)],0.32)
-			material(f.id,pos,lerpf(48,27,phase))
+			material(f.id,pos,lerpf(43,64,phase))
 		var splash: float = (age - f.duration + 0.03) / SPLASH_TIME
-		fx("splash",target + Vector2.DOWN * 15,splash,1.05,0.42 if reduced else 0.8)
+		fx("key-glint",target + Vector2.DOWN * 22,splash,1.25,0.4 if reduced else 0.7)
 
-func _material_slots() -> void:
-	# These are readouts of the recipe. The moving sprites land only in the liquid.
-	var active: int = ui.selected_tray if ui.selected_tray >= 0 else ui.selected_materials.find("")
-	draw_line(Vector2(550,162),Vector2(890,162),Color("#e3a556a0"),1,true)
-	for x in [550,670,770,890]:
-		diamond(Vector2(x,162),3,GOLD)
-	for i in 2:
-		_material_slot(Vector2(620+100*i,162),ui.selected_materials[i],i == active)
-	var pos := Vector2(820,162)
-	var selected: bool = ui.brew_potion != ""
-	var tint := MINT if selected else SOFT
-	draw_circle(pos,35,Color("#241912"))
-	draw_arc(pos,34,0,TAU,64,tint,1.6,true)
-	for side in [-1,1]:
-		diamond(pos + Vector2(0,side*34),3.5,tint)
-	label(FORGE.POTIONS[ui.brew_potion].left(2) if selected else "可选",pos + Vector2(0,-9),16,tint)
-	label("药剂",pos + Vector2(0,10),15,tint)
-
-func _material_slot(pos: Vector2, id: String, active: bool) -> void:
-	draw_circle(pos+Vector2.DOWN*2,40,Color("#0f0807ba"))
-	draw_circle(pos,39,Color("#1d100a"))
-	draw_arc(pos,37,0,TAU,64,Color("#996437"),3,true)
-	draw_arc(pos,37,PI*1.07,PI*1.84,36,Color("#f7d187"),2,true)
-	draw_arc(pos,37,0.12,PI*0.71,28,Color("#f2b569"),1.7,true)
-	draw_circle(pos,33,Color("#291b15"))
-	draw_arc(pos,33,0,TAU,64,Color("#64452b"),1,true)
-	for side in [-1,1]:
-		var anchor := pos + Vector2(0,37*side)
-		diamond(anchor,5,Color("#31190f"))
-		diamond(anchor,3.4,Color("#e1ad65"))
-	if id.is_empty():
-		var edge := Color("#f6c369") if active else Color("#b17b40")
-		for n in 18:
-			var angle := n * TAU / 18.0
-			draw_arc(pos,28,angle,angle+0.20,5,Color(edge,0.85),1.6,true)
-		for v in [Vector2.RIGHT,Vector2.DOWN]:
-			draw_line(pos-v*9,pos+v*9,edge,2.5,true)
-	else:
-		var accent: Color = MAT.QUALITY_COLORS[MAT.quality_of(id)]
-		light(pos,43,accent,0.41)
-		draw_arc(pos,30,0,TAU,64,Color(accent,0.85),1.7,true)
-		material(id,pos,56)
-		star(pos+Vector2(21,-19),3.6,CREAM)
-		if active:
-			draw_arc(pos,40,0,TAU,64,CREAM,1.5,true)
+const WHEEL := preload("res://art/ui/workshop/workshop_wheel.png")
 
 func draw_button(button: Button, opacity := 1.0) -> void:
-	var state := 2 if button.disabled else (1 if button.is_hovered() else 0)
-	tile("button",state,1,Vector2(290,70),button.position-Vector2(6,4),Vector2(290,70),opacity)
-
-func selection() -> void:
-	if not ui or not ui.visible or not ui.profile:
-		return
-	time = ui.clock
-	_material_slots()
-	sprite("copper",Vector2(259,385),Vector2(406,544))
-	sprite("copper",Vector2(1181,385),Vector2(406,544))
-	sprite("book",Vector2(1244,169),Vector2(40,40))
-	for x in [94,1016]:
-		draw_line(Vector2(x,201),Vector2(x+330,201),Color("#e4b16e44"))
-	draw_line(Vector2(1016,468),Vector2(1346,468),Color("#e4b16e44"))
-	for sign_x in [-1,1]:
-		diamond(Vector2(720 + sign_x*106,87),3.3,GOLD)
-		draw_line(Vector2(720 + sign_x*118,87),Vector2(720 + sign_x*183,87),Color("#deb56e66"))
-	var hover_id := ""
-	for id in ui.material_rows:
-		var row: Dictionary = ui.material_rows[id]
-		var button: Button = row.button
-		var pos := button.get_rect().get_center() - Vector2(0,3)
-		var selected: bool = id in ui.selected_materials
-		var hover := button.is_hovered()
-		var tier: int = row.tier
-		if hover:
-			hover_id = id
-		var state := 2 if selected else (1 if hover else 0)
-		tile("tiles",tier+3*state,3,Vector2(80,86),pos-Vector2(40,40),Vector2(80,86))
-		if button.has_focus() and not hover and not selected and not ui.get_viewport().gui_is_dragging():
-			draw_rect(button.get_rect().grow(2),Color(GOLD,0.5),false,1.0)
-		var count: int = ui.profile.material_count(id)
-		material(id,pos - Vector2(0,6),49 if hover else 44,1.0 if count else 0.55)
-		label(str(count),pos+Vector2(27,28),18 if count < 1000 else 15,CREAM if count else SOFT,HORIZONTAL_ALIGNMENT_RIGHT,true)
-	if hover_id.is_empty():
-		for i in 3:
-			var x := 94 + i*114
-			for j in i+1:
-				draw_rect(Rect2(x+j*7,600,4,8),GRADES[i])
-			label(["普通","精良","史诗"][i],Vector2(x+15+i*7,603),16,GRADES[i],HORIZONTAL_ALIGNMENT_LEFT)
-	else:
-		var grade := MAT.quality_of(hover_id)
-		label(MAT.QUALITY_NAMES[grade],Vector2(424,604),16,MAT.QUALITY_COLORS[grade],HORIZONTAL_ALIGNMENT_RIGHT)
-	var known: bool = ui.selected_skill != "" and ui.profile.has_crafted_skill(ui.selected_skill)
-	if known:
-		flask(ui.selected_skill,Vector2(1053,255),85,0.035*sin(time*2.7))
-	else:
-		sprite("unknown",Vector2(1054,252),Vector2(72,72))
-	for i in 2:
-		var tray: Button = ui.slot_buttons[i]
-		var y := 375+54*i
-		var id: String = ui.selected_materials[i]
-		if tray.is_hovered() or ui.selected_tray == i:
-			draw_rect(tray.get_rect(),Color("#ffe6b51a"))
-		if ui.selected_tray == i:
-			draw_rect(tray.get_rect(),GOLD,false,1.2)
-		if id.is_empty():
-			label("＋   选择素材",Vector2(1018,y),17,SOFT,HORIZONTAL_ALIGNMENT_LEFT)
-			continue
-		material(id,Vector2(1036,y),36)
-		label(MAT.name_of(id),Vector2(1071,y),18,CREAM,HORIZONTAL_ALIGNMENT_LEFT)
-		var have: int = ui.profile.material_count(id)
-		var cost: int = ui._units(id) * ui.batch_count
-		var value := "%s  /  %d" % [str(cost) if cost else "—",have]
-		label(value,Vector2(1346,y),20 if value.length() <= 14 else 16,Color("#ffab82") if cost>have else CREAM,HORIZONTAL_ALIGNMENT_RIGHT,true)
-	draw_button(ui.get_node("%Brew"))
+	var state := 0 if button.disabled else (2 if button.is_hovered() else 1)
+	var src := Rect2(state * 350,1168,350,92)
+	var dst := Rect2(button.position - Vector2(25,13),Vector2(314,83))
+	draw_texture_rect_region(WHEEL,dst,src,Color(Color.WHITE,opacity))

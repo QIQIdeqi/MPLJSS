@@ -37,10 +37,9 @@ const TROPHIES := {
 static func payout(level_id: StringName, mastered: bool) -> Array[String]:
 	var pair: Array = REWARDS[level_id]
 	var trophy: Array = TROPHIES[level_id]
-	var primary: String = pair[0]
-	var secondary: String = pair[1]
-	var refined: String = trophy[0]
-	var rewards: Array[String] = [primary, secondary, primary, primary, secondary, primary, primary, refined]
+	# Ordered from common to trophy. Dense event routes always retain the
+	# last entry, so mastery still changes the actual ingredient received.
+	var rewards: Array[String] = [pair[1] if mastered else pair[0], trophy[0]]
 	if mastered:
-		rewards.append_array([primary, primary, refined, String(trophy[1])])
+		rewards.append(trophy[1])
 	return rewards

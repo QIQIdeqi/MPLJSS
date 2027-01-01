@@ -95,10 +95,7 @@ func run() -> void:
 	check(summons.size() == 6 and summons.all(func(e): return field._rift_arena.has_point(e.body.position)),
 		"six scarecrows arrive within the remote chamber bounds")
 	var roll: Dictionary = field._roll_material_drops("boss")
-	if DROPS.TEST_ALL_MATERIALS:
-		check(roll.size() == 1 and roll.values()[0] == 1 and MATERIALS.ids().has(roll.keys()[0]), "Wilds gate uses the single-material test pool")
-	else:
-		check(roll.get(gate.material, 0) == 6, "exploration gate has a guaranteed material focus")
+	check(roll.size() == 1 and roll.values()[0] == 1 and MATERIALS.ids().has(roll.keys()[0]), "Wilds standard roll is independent of manor victory")
 	field.player.position=field._return_gate.position
 	await frames(4)
 	press(KEY_F)
@@ -125,10 +122,8 @@ func run() -> void:
 	check(field.victory_return_gate and is_instance_valid(field.portal) and not field.player.locked
 		and not field.get_node("Interface/RunSettlement").visible and not field.victory_summary_open(),
 		"victory enables the shared exit portal without the legacy summary")
-	if DROPS.TEST_ALL_MATERIALS:
-		check(field.run_manager.ledger.total() == ledger_before + 1, "real Wilds Boss death credits exactly one material")
-	else:
-		check(field.run_manager.ledger.count(gate.material) >= 6, "standard Wilds Boss credits gate focus")
+	var gain: int = field.run_manager.ledger.total() - ledger_before
+	check(gain >= 6 and gain <= 13 and field.save.get_value("quality_skills","manor_formulas",false), "Wilds manor yields one ordinary and 5-12 exclusive ingredients")
 	check(ProjectSettings.get_setting("application/run/main_scene")==OLD_STAGE or OS.get_cmdline_user_args().has("--packed-test"),"source formal main scene unmodified")
 	if field.victory_return_gate:
 		var isolated := String(field.save_path)
@@ -200,13 +195,7 @@ func follow(path:PackedVector2Array) -> bool:
 
 func go(goal: Vector2) -> bool:
 	for i in 350:
-		if field.skill_alchemy_open():
-			var panel = field.quality_rune_panel
-			if panel.mode == "reward":
-				if preload("res://tests/support/rune_draft_fixture.gd").equip(panel):
-					panel._process(1.3)
-			else:
-				panel.close()
+		_resolve_upgrade()
 		field.hp=76.0
 		release()
 		var d:Vector2=goal-field.player.position
@@ -231,8 +220,18 @@ func press(k:Key) -> void:
 		event.pressed=down
 		root.push_input(event)
 
+func _resolve_upgrade() -> void:
+	# Closing the view alone leaves a pending level reward and immediately pauses travel again.
+	if is_instance_valid(field) and field.skill_alchemy_open():
+		var inv = field.quality_battle.runes
+		if not inv.queue.is_empty():
+			inv.decline(inv.queue[0].id)
+		if field.skill_alchemy_open():
+			field.toggle_skill_alchemy()
+
 func frames(n:int) -> void:
 	for i in n:
+		_resolve_upgrade()
 		await physics_frame
 
 func check(ok:bool,message:String) -> void:

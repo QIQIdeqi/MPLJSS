@@ -4,6 +4,8 @@ extends RefCounted
 const REDRAW := preload("res://scripts/run/combat_redraw.gd")
 const QUICK := preload("res://scripts/run/quick_alchemy.gd")
 const MARKER := preload("res://ui/combat/quick_alchemy_marker.gd")
+const FOLIO := preload("res://scripts/hd2d/folio.gd")
+const ART := preload("res://scripts/hd2d/alchemy_art.gd")
 const QUICK_ART := [
 	preload("res://game/art/ui/quick_alchemy/miss.png"),
 	preload("res://game/art/ui/quick_alchemy/small.png"),
@@ -26,7 +28,7 @@ var points: Dictionary = {}
 var ink: Node2D
 var quick_ink: Node2D
 var marker := MARKER.new()
-var _quick_card := StyleBoxFlat.new()
+var _quick_card := FOLIO.box(Color("#19141ef0"), Color(FOLIO.BRASS,.8), 5)
 var result_hide_at_ms := 0
 var campaign_stream := false
 var start_chunk_loaded := false
@@ -47,10 +49,6 @@ func setup(source: Node2D) -> void:
 	field.add_child(ink)
 	field.move_child(ink, field.actors.get_index())
 	ink.draw.connect(draw_marks)
-	_quick_card.bg_color = Color("#311e14ed")
-	_quick_card.border_color = Color("#bfa569")
-	_quick_card.set_border_width_all(1)
-	_quick_card.set_corner_radius_all(5)
 	quick_ink = Node2D.new()
 	quick_ink.name = "QuickAlchemyMarker"
 	quick_ink.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -179,10 +177,27 @@ func draw_marks() -> void:
 			var angle := TAU * i / 12.0
 			var arc := lerpf(0.05, 0.32, damage_reset_strength)
 			ink.draw_arc(damage_reset_at, radius, angle, angle + arc, 5, tint, 2.0, true)
-	if charging and points.has(QUICK_POINT):
+	if charging and points.has(QUICK_POINT) and not is_instance_valid(field.hd_view):
 		var at: Vector2 = points[QUICK_POINT]
 		ink.draw_arc(at, RADIUS, -PI * 0.5, -PI * 0.5 + TAU * minf(1.0, progress_s / CHARGE_SECONDS),
 			64, Color("#fff1ba"), 4.0, true)
+
+# The world charge ring lives below the 2-D actors. The HD viewport covers it,
+# so project the two ground axes through the current battle camera as well.
+func _draw_range(point:Vector2,at:Vector2,available:bool) -> void:
+	var dx:Vector2=(field.hd_view.screen_at(point+Vector2.RIGHT*RADIUS)-field.hd_view.screen_at(point-Vector2.RIGHT*RADIUS))*.5
+	var dy:Vector2=(field.hd_view.screen_at(point+Vector2.DOWN*RADIUS)-field.hd_view.screen_at(point-Vector2.DOWN*RADIUS))*.5
+	var tone:=FOLIO.HONEY if available else FOLIO.MUTED
+	if damage_reset_strength>0: tone=tone.lerp(DAMAGE_RESET_COLOR,damage_reset_strength)
+	var rim:=PackedVector2Array()
+	for i in 49:
+		var angle:=TAU*i/48.0
+		rim.append(at+dx*sin(angle)-dy*cos(angle))
+	quick_ink.draw_polyline(rim,Color(tone,.76 if charging else .42),1.5,true)
+	if charging:
+		var n:=clampi(ceili(48*progress_s/CHARGE_SECONDS),1,48)
+		quick_ink.draw_polyline(rim.slice(0,n+1),FOLIO.HONEY,3,true)
+
 
 func draw_quick_point() -> void:
 	marker.clear()
@@ -224,15 +239,20 @@ func draw_quick_point() -> void:
 	var result: Texture2D
 	var label := "快速炼金"
 	var details: Array[String] = []
+	var available:=false
 	if ready_to_show:
 		mode = "result"
 		var grade: int = quick.receipt.grade
 		result = QUICK_ART[grade]
-		label = QUICK.NAMES[grade]
+		var spent:=0
+		for units in quick.receipt.get("cost",{}).values(): spent+=int(units)
+		if spent>0: label+="  ·  消耗 %d 份素材"%spent
+		var prize:String=QUICK.NAMES[grade]
 		var legacy_labels := ["", "金币 +3", "金币 +8", "等级 +1"]
 		var reward_label: String = quick.receipt.get("label", legacy_labels[grade])
 		if not reward_label.is_empty():
-			label += " · " + reward_label
+			prize += "  ·  " + reward_label
+		details.append(prize)
 	elif not quick.receipt.is_empty():
 		mode = "reveal"
 		progress = 1.0 - quick.reveal_left / QUICK.REVEAL_SECONDS
@@ -249,10 +269,11 @@ func draw_quick_point() -> void:
 			progress = progress_s / CHARGE_SECONDS
 		else:
 			mode = "short" if missing > 0 else "ready"
+		available=missing<=0
 		if missing > 0:
 			details.append("还缺 %d 份本局素材" % missing)
 		if nearby or inspect:
-			if missing<=0: label+=" · 圈内停留 1.5 秒自动炼制"
+			if available: label+="   ·   圈内停留 1.5 秒自动炼制"
 			if total == QUICK.MIN_MATERIALS:
 				details.append("扣除 %d 份本局素材" % total)
 			elif total > QUICK.MIN_MATERIALS:
@@ -265,6 +286,8 @@ func draw_quick_point() -> void:
 	if not world:
 		quick_ink.draw_texture_rect(result if result else CAULDRON, target, false)
 	marker.draw(quick_ink, mode, progress, result)
+	if idle and not deferred and (nearby or inspect) and world:
+		_draw_range(point,at,available)
 	if idle and not inspect and (not nearby or deferred):
 		return
 	var font := ThemeDB.fallback_font
@@ -272,17 +295,31 @@ func draw_quick_point() -> void:
 	var width := 180.0
 	for line in details:
 		width = maxf(width, ceilf(font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x) + 24.0)
-	width = minf(width, quick_ink.get_viewport_rect().size.x - 16.0)
+	var indent := 68 if ready_to_show else 0
+	width = minf(width + indent, quick_ink.get_viewport_rect().size.x - 16.0)
+	var height := 76 if ready_to_show else details.size() * 22 + 19
 	var ground := Rect2(at, Vector2.ZERO)
 	for direction: Vector2 in [Vector2.DOWN, Vector2.UP, Vector2.RIGHT, Vector2.LEFT]:
 		var edge := point + direction * RADIUS
 		ground = ground.expand(world.screen_at(edge) if world else transform * edge)
-	var block := marker.place_card(Vector2(width, details.size() * 21 + 14), at, hero, ground)
+	var block := marker.place_card(Vector2(width, height), at, hero, ground)
 	quick_ink.draw_style_box(_quick_card, block)
+	if ready_to_show:
+		var emblem:=block.position+Vector2(39,38)
+		var mat:String=quick.receipt.get("material","")
+		var seal := ART.ingredient(mat) if mat in ART.MATERIALS else result
+		quick_ink.draw_circle(emblem,27,FOLIO.LINE,false,1,true)
+		quick_ink.draw_circle(emblem,30,Color(FOLIO.GOLD,.36),false,1,true)
+		quick_ink.draw_texture_rect(seal,Rect2(emblem-Vector2.ONE*23,Vector2.ONE*46),false)
+	elif charging:
+		var left:=block.position+Vector2(8,height-5)
+		var end:=left+Vector2(width-16,0)
+		quick_ink.draw_line(left,end,FOLIO.LINE,2)
+		quick_ink.draw_line(left,left.lerp(end,progress_s/CHARGE_SECONDS),FOLIO.HONEY,3)
 	for line in details.size():
-		var baseline := block.position + Vector2(0, 23 + 21 * line)
-		var color := Color("#fff1ba") if line == 0 else Color("#e4ceb1")
-		quick_ink.draw_string(font, baseline, details[line], HORIZONTAL_ALIGNMENT_CENTER, width, 16 if line == 0 else 14, color)
+		var baseline:=Vector2(block.position.x+indent,block.position.y+(29+27*line if ready_to_show else 24+22*line))
+		var color:=FOLIO.PAPER if line==0 else (FOLIO.MINT if ready_to_show else FOLIO.MUTED)
+		quick_ink.draw_string(font,baseline,details[line],HORIZONTAL_ALIGNMENT_CENTER,width-indent,16 if ready_to_show or line==0 else 14,color)
 
 func update_result_visibility() -> void:
 	if Time.get_ticks_msec() >= result_hide_at_ms:

@@ -137,7 +137,7 @@ func _run() -> void:
 	if ok:
 		var field = current_scene
 		check(field.startup_complete, "village startup")
-		check(field.status.has_node("WeatherDial"), "town weather dial")
+		check(field.status.has_node("VillageStatus"), "village name and coin display")
 		check(field.village_view.world_view.scenery.voxel_village != null, "volumetric village")
 		check(not field.town_panel.has_node("Background") and not field.town_panel.has_node("Lines"),
 				"no duplicate dialogue controls")
@@ -150,7 +150,8 @@ func _run() -> void:
 			check(field.town_panel.story.is_visible_in_tree(), "story panel shows the dialogue")
 			check(root.get_visible_rect().encloses(field.town_panel.story.get_global_rect()), "dialogue inside viewport")
 			field.town_panel.hide()
-		check(field.status.visible and field.talent_button.visible, "status restored")
+		check(field.status.visible and not field.talent_button.visible and field.talent_button.disabled,
+				"status restored with talents suspended")
 	unload_current_scene()
 	# Allow the cancelled preload and final music playback to drain.
 	var end := Time.get_ticks_msec() + 200

@@ -22,9 +22,14 @@ func _draw() -> void:
 	background(zoom)
 	match ui.stage:
 		"idle","pour":
-			sprite("plinth",Vector2(720,550),Vector2(488,96),1.0-zoom)
-			var water := 4 if ui.selected_materials.has("") else 0
-			kettle(CENTER,3.0+zoom*1.5,ui.kind if pouring and age>0.54 else water)
+			if pouring:
+				sprite("plinth",Vector2(720,550),Vector2(488,96),sin(PI*zoom))
+				kettle(CENTER,3.0+zoom*1.5,ui.kind if age>0.54 else 0)
+			if ui.potion_mode and time - ui.potion_made_at < 1.0:
+				var t: float = time - ui.potion_made_at
+				var at := Vector2(720,348) + Vector2.UP * smoothstep(0,0.6,t)*94
+				fx("collect-burst",Vector2(720,348),t,1.9,0.74)
+				potion_vial(ui.formula_kind,at,92,1.0-smoothstep(0.65,1.0,t))
 			if pouring:
 				# Mix the ingredients already thrown in, even if Brew was pressed mid-flight.
 				fx("whirlpool",CENTER,age/0.92,2.2+zoom,0.52*sin(PI*age/0.92),0.69)

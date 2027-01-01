@@ -93,80 +93,21 @@ func _run() -> void:
 			if check(cast != null, host + " native renderer"):
 				check(cast.paint.state.has("track_left" if rune=="tracking" else "path_left"),host+" native path")
 				await capture("arena-" + rune)
-	for host: String in RUNES.WHITELIST.trap:
-		if host != RUNES.CHART.base_id(host):
-			continue
-		if configure(host, "trap", 1):
-			await check_trapped_skill(host)
-	for aura in ["film","slowfield"]:
-		if configure(NEEDLE,aura,0):
-			var effect := step_until(aura)
-			inspect_fx(aura,effect)
-			if effect:
-				if aura == "slowfield":
-					await check_slowfield(effect)
-					continue
-				var before: Vector2 = stage.player.position
-				stage.player.position = before + Vector2(35,-10)
-				check(effect.art.state.source_body.position == stage.player.position, aura + " follows its bearer")
-				await capture("arena-" + aura)
+	for modifier in ["enlarge","shrink"]:
+		if configure(NEEDLE,modifier,1):
+			for frame in 12:
+				stage.advance_combat_skills(STEP,false)
+				if native(NEEDLE)!=null: break
+			var cast := native(NEEDLE)
+			if check(cast!=null,modifier+" native needle"):
+				var scale := float(cast.paint.state.get("body_scale",1.0))
+				check(scale>1.0 if modifier=="enlarge" else scale<1.0,modifier+" projectile scale")
+				await capture("arena-"+modifier)
 	stage.configure_quality_test([], [])
-	check(visual("link") == null and visual("trap") == null,"clearing the loadout clears active rune art")
+	check(visual("link") == null,"clearing the loadout clears active rune art")
 	await _field()
 	print("RUNE_SCENE checks=%d failures=%d display=%s" % [checks,failures,DisplayServer.get_name()])
 	quit(1 if failures else 0)
-
-func check_slowfield(effect: Node) -> void:
-	var runes = stage.quality_battle.runes
-	var art = effect.art
-	var radius := float(runes.SLOWFIELD_RADIUS)
-	var first_pos: Vector2 = stage.player.position
-	var record := not shots.is_empty() and "--slowfield-sequence" in OS.get_cmdline_user_args()
-	effect.set_process(false)
-	var ring: Node = art.sprites[0]
-	var canvas := ring is Sprite2D
-	var width: float = ring.transform.x.length() if canvas else ring.transform.basis.x.length()
-	width *= ring.region_rect.size.x * (1.0 if canvas else ring.pixel_size * 100.0)
-	check(ring.texture == art.RUNE_ART.FLOW_RING and is_equal_approx(width, radius * 2.0),
-			"slow field uses the complete PixelFX ring at gameplay diameter")
-	var all_active := true
-	var matches_gameplay := true
-	for frame in 133:
-		if frame == 12:
-			Input.action_press("move_right")
-		if frame == 57:
-			Input.action_release("move_right")
-		stage.player._physics_process(STEP)
-		stage.advance_combat_skills(STEP, false)
-		var active: bool = not runes.slowed.is_empty()
-		if is_instance_valid(effect) and not effect.is_queued_for_deletion():
-			effect._process(STEP)
-		matches_gameplay = matches_gameplay and (is_instance_valid(effect) and not effect.is_queued_for_deletion()) == active
-		if frame < 118:
-			all_active = all_active and active and visual("slowfield") == effect and art.source.is_equal_approx(stage.player.position)
-		if frame == 60:
-			var pos: Vector2 = stage.player.position
-			check(pos.distance_to(first_pos) > 20 and art.source.is_equal_approx(pos), "ring follows actual walking")
-			var rim := pos + Vector2.RIGHT * radius
-			check(is_equal_approx(runes.projectile_speed_scale(rim), 0.65)
-					and is_equal_approx(runes.projectile_speed_scale(rim + Vector2.RIGHT), 1.0),
-					"enemy projectiles slow at the rim and resume beyond it")
-			var enemy: Dictionary = stage.enemies[0]
-			var original: Vector2 = enemy.body.position
-			enemy.body.position = rim - Vector2.RIGHT
-			var inside: float = runes.enemy_speed_scale(enemy)
-			enemy.body.position = rim + Vector2.RIGHT
-			check(is_equal_approx(inside, 0.65) and is_equal_approx(runes.enemy_speed_scale(enemy), 1.0),
-					"enemies cross the same visible boundary as projectiles")
-			enemy.body.position = original
-			await capture("arena-slowfield")
-		if record and frame % 2 == 0:
-			await capture("slowfield-%03d" % frame)
-	check(all_active, "the ring stays visible throughout the active interval")
-	check(matches_gameplay, "rendering ends on the same simulation step as the slow field")
-	check(runes.slowed.is_empty() and visual("slowfield") == null
-			and is_equal_approx(runes.projectile_speed_scale(stage.player.position), 1.0),
-			"the rim and the slowdown expire together")
 
 func native(host: String, event := "distill") -> Node:
 	var layer: Node = stage.hd_view.world_view.attack_effects if is_instance_valid(stage.hd_view) else stage.effects
@@ -174,48 +115,6 @@ func native(host: String, event := "distill") -> Node:
 		if fx.get_meta("skill_id","") == host and fx.get_meta("event","") == event and fx.visible and not fx.is_queued_for_deletion():
 			return fx
 	return null
-
-func check_trapped_skill(host: String) -> void:
-	stage._clear_test_pursuit()
-	var planted_at: Vector2 = stage.player.position
-	for index in stage.enemies.size():
-		stage.enemies[index].body.position = planted_at + Vector2(145 + index * 26, -28 + index * 26)
-	var victim: Dictionary = stage.enemies[0]
-	victim.anchored = false
-	var caster := planted_at
-	for index in range(1, stage.enemies.size()):
-		stage.enemies[index].body.position = planted_at + Vector2(650.0 + index * 28.0, 0.0)
-	var mine := step_until("trap")
-	inspect_fx("trap", mine)
-	if not is_instance_valid(mine):
-		return
-	planted_at = mine.art.source
-	var distance := planted_at.distance_to(caster)
-	check(distance >= 0.6 * 64.0 - 0.01 and distance <= 4.0 * 64.0 + 0.01 and stage._gate_walk_clear(caster, planted_at),
-		host + " randomly arms on reachable ground around the player")
-	check(is_equal_approx(mine.art.state.get("radius", 0.0), 112.0), host + " arms the full level-one detection radius")
-	victim.body.position = planted_at + Vector2(116, 0)
-	stage.player.position = planted_at + Vector2(-84,32)
-	for frame in 18:
-		stage.advance_combat_skills(STEP, false)
-	check(visual("trap") != null and native(host) == null and stage.build_hits == 0, host + " stays armed without casting or hitting")
-	await capture("arena-trap-" + host)
-	victim.body.position = planted_at + Vector2(18,4)
-	inspect_fx("trap trigger", step_until("trap_fire"))
-	check(visual("trap") == null, host + " triggered trap no longer armed")
-	var cast := native(host)
-	if check(cast != null, host + " trigger starts a native renderer"):
-		check(cast.paint.state.origin.is_equal_approx(planted_at), host + " originates from its seal")
-		var painted := false
-		for frame in 20:
-			stage.advance_combat_skills(STEP, false)
-			cast.paint.sample(STEP)
-			var sprite := native(host, "distill_hit") if host == "sk_blast_flask" else cast
-			if sprite != null and sprite.visible and sprite.paint.cursor > 0:
-				painted = true
-				break
-		check(painted, host + " native art visible")
-		await capture("arena-triggered-" + host)
 
 func _field() -> void:
 	var profile := ProfileStore.new()

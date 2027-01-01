@@ -151,7 +151,8 @@ func herbs() -> bool:
 	interact()
 	check(untracked(), "harvest immediately removes badge before next physics tick")
 	interact()
-	check(g.sites[0].harvested and not g.labels[0].visible and field.run_manager.ledger.total() == 1,
+	var per_site: int = 1 + g.EXTRA_PER_SITE
+	check(g.sites[0].harvested and not g.labels[0].visible and field.run_manager.ledger.total() == per_site,
 		"no duplicate harvest")
 	tick()
 	approach(1)
@@ -168,7 +169,7 @@ func herbs() -> bool:
 	unload_current_scene()
 	await process_frame
 	enter("greyford_01", false, state)
-	check(g.sites[2].position == dew and field.run_manager.ledger.total() == 2, "checkpoint restores dew and both samples")
+	check(g.sites[2].position == dew and field.run_manager.ledger.total() == 2 * per_site, "checkpoint restores dew and both samples")
 	for step in 3:
 		approach(2)
 		check(marked(2), "dew leg %d" % step)
@@ -179,11 +180,11 @@ func herbs() -> bool:
 			check(g.trace == step + 1 and g.sites[2].position != previous, "dew retargets")
 	var page = field.get_node("Interface/NovicePage")
 	page.identify("gel_bead")
-	check(paused and g.first_trip and field.run_manager.ledger.total() == 2, "wrong sample does not finish the errand")
+	check(paused and g.first_trip and field.run_manager.ledger.total() == 2 * per_site, "wrong sample does not finish the errand")
 	page.identify("dew")
 	tick()
 	check(untracked(), "completed bundle")
-	check(not paused and field.save.get_value("trial","bundle",false) and field.run_manager.ledger.total() == 3,
+	check(not paused and field.save.get_value("trial","bundle",false) and field.run_manager.ledger.total() == 2 * per_site + 1,
 		"dew inspection succeeds once")
 	return true
 

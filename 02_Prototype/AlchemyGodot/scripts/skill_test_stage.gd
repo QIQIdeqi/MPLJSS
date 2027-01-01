@@ -365,7 +365,7 @@ func configure_rune_trial(host: String, bindings: Array, bare: bool, mode: Strin
 	for item in bindings:
 		equipped[item.rune] = item.level
 	if mode == "auto":
-		for rune in ["tracking","collision","kill_chain","trap","decoy","slowfield","store","overflow","gild","pierce","reversal","bounce","link","extract","gather","area_up","cast_range","shot_speed","follow","stride","control_time","zone_time","orbit","volley"]:
+		for rune in ["orbit","tracking","collision","kill_chain","decoy","store","pierce","reversal","bounce","link","extract","area_up","cast_range","enlarge","shrink","shot_speed","follow","stride","control_time","zone_time","volley"]:
 			if equipped.has(rune):
 				setup_rune = rune
 				break
@@ -391,7 +391,7 @@ func configure_rune_trial(host: String, bindings: Array, bare: bool, mode: Strin
 		hp = MAX_HP
 		_pressure_demo_left = 3.0
 		_demo_extra_hits = 0
-	elif "film" in equipped or "retort" in equipped:
+	elif "retort" in equipped:
 		_pressure_demo_left = 1.0
 		_demo_extra_hits = 2
 	return true
@@ -439,10 +439,10 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 		build_hint = "%d 只小怪自由走动，不攻击，击杀后补充。" % _herd.COUNT
 		if "sk_renewal_flask" in quality_battle.active.map(BUILD_SKILLS.base_id) and rune != "store":
 			hp = minf(hp, MAX_HP * 0.5)
-		if rune in ["gather", "extract"]:
+		if rune == "extract":
 			_place_practice_pickups()
 		return
-	if resize_layout and rune in ["link","overflow","bounce","pierce","orbit","volley","area_up","spread","tracking","collision"] and test_dummy_count < 3:
+	if resize_layout and rune in ["link","bounce","pierce","orbit","volley","area_up","spread","tracking","collision"] and test_dummy_count < 3:
 		set_test_dummy_count(3)
 	if resize_layout and rune == "kill_chain":
 		_clear_test_pursuit()
@@ -454,7 +454,7 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 	build_hint = str(BUILD_SKILLS.TUNING.get(id, {}).get("trade",""))
 	match base:
 		"sk_mist_flask", "sk_feather_draught":
-			if resize_layout and number!=98 and rune not in ["trap","slowfield","decoy","kill_chain"]:
+			if resize_layout and number!=98 and rune not in ["decoy","kill_chain"]:
 				practice_chase()
 		"sk_soul_thread", "sk_furnace_lens", "sk_iceland_prism":
 			offsets = [Vector2(90,0),Vector2(158,-6),Vector2(216,10),Vector2(165,71),Vector2(120,-52)]
@@ -549,11 +549,11 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 				build_hint = "远离木桩并比较装备前后的最远出手位置。"
 		"zone_time":
 			build_hint += " 观察同一轮场地从出现到消退的时间，以及额外生效的次数。"
-		"shot_speed":
+		"enlarge","shrink","shot_speed":
 			if id != "magic_bolt":
 				for i in offsets.size():
 					offsets[i] = Vector2((35 if number==74 else 160) + i * 20,0)
-			build_hint += " 比较药弹从出手到命中目标木桩的时间。"
+			build_hint += " 对比攻击范围和快慢。变大更慢，变小更快，冷却不变。" if rune!="shot_speed" else " 比较药弹从出手到命中目标木桩的时间。"
 		"heal_up":
 			build_hint += " 已预留缺失生命，可比较同一次治疗前后的生命数值。"
 		"push_distance":
@@ -571,7 +571,8 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 			var q = quality_battle.runes
 			var orbit_level := maxi(1, int(draft.get("orbit", q.rank(id, "orbit"))))
 			var copies := int(draft.get("split", q.split_count(id, 0)))
-			var radius: float = q.paths.orbit_radius(orbit_level, 1 + copies)
+			var distance_rank := int(draft.get("cast_range",q.rank(id,"cast_range")))
+			var radius: float = q.paths.orbit_radius(orbit_level, 1 + copies, distance_rank)
 			var axis: Vector2 = q.paths.orbit_back(q).rotated(PI * 0.5)
 			# Keep all four split targets in basic attack range even on the widest orbit.
 			var first := minf(radius, BASIC_BOLT_REACH - 4.0) if id == "magic_bolt" else radius
@@ -580,7 +581,15 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 			if copies > 0:
 				offsets[2] = -axis * (first + 1.0)
 				offsets[3] = -axis.rotated(-PI / 3.0) * (first + 2.0)
-			build_hint = "投射物从身后出发。只装环绕时，命中第一根木桩就消失。出手后走开，可看它落空后绕满圈数消失。"
+			build_hint = "从身后入轨，命中或绕完就消失。"
+			if draft.has("pierce"):
+				offsets[4] = axis.rotated(-PI/3.0)*radius
+				build_hint = "沿圆弧穿过木桩，绕完不会再飞出去。"
+			if draft.has("volley"):
+				var fan := deg_to_rad(BASIC_BOLT_RUNES.param("volley","angle",int(draft.volley)))
+				offsets[2] = axis * first + axis.rotated(fan)*74.0
+				offsets[3] = axis * first + axis.rotated(-fan)*74.0
+				build_hint += " 齐射从第一次命中处向两侧发射。"
 			if number==7: build_hint = "焰钻在环绕时碰到敌人就连钻三下，击杀后沿切线前进。"
 		"volley":
 			var wide := base in ["sk_furnace_lens","sk_iceland_prism"]
@@ -600,35 +609,28 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 				build_hint = "穿透连最远目标，途中只灼伤。折返让火星返回，在身边再炸一次。"
 		"bounce":
 			offsets = [Vector2(75,-6),Vector2(141,44),Vector2(205,15),Vector2(258,-24),Vector2(302,22)]
-		"trap":
-			_clear_test_pursuit()
-			_start_test_pursuit(player.position, 30.0)
-			_pursuit_left = 16.0
-			build_hint = "原地稍候，观察脚下的伏印。追兵踩入后，伏印会引发技能。"
-		"gather","extract":
+		"extract":
 			_place_practice_pickups()
 			build_hint = "靠近经验球拾取，观察经验与宿主技能冷却。"
 		"stride","follow":
 			build_hint += " 沿木桩移动，观察技能冷却或药区位置。"
-		"slowfield","decoy":
+		"decoy":
 			build_hint += " 追兵将向角色靠近。"
-			if rune == "decoy":
-				build_hint += "触发移动类宿主后，观察敌人的转向。"
+			build_hint += "触发移动类宿主后，观察敌人的转向。"
 			_clear_test_pursuit()
 			_start_test_pursuit(player.position)
 			_pursuit_left = 16.0
-			if rune == "slowfield":
-				fire_web(actors.to_global(player.position + Vector2(200, 0)), Vector2.LEFT)
 		"link":
 			offsets = [Vector2(74,-40),Vector2(94,70),Vector2(208,-12),Vector2(241,62),Vector2(260,-62)]
 			build_hint = "两根木桩之间会出现连线。单独打中一端，沿线亮起的脉冲会指向另一端。"
-		"film":
-			build_hint = "观察角色身上的薄膜，演示攻击击中时会闪亮一次。"
 		"pin":
 			build_hint = "观察被推开的木桩，钉痕会留在它停下的位置。"
 		"tracking":
 			offsets = [Vector2(128,-53),Vector2(191,51),Vector2(261,-25),Vector2(251,92),Vector2(164,-119)]
 			build_hint = "左键点敌人指定目标，点空地取消。切到游走群怪，看火球拐弯。"
+			if draft.has("pierce"):
+				offsets = [Vector2(62,0),Vector2(128,0),Vector2(193,0),Vector2(260,0),Vector2(135,-85)]
+				build_hint = "追踪最远目标，沿路穿透。左键可改选目标，点空地取消。"
 		"collision":
 			offsets = [Vector2(155,21),Vector2(42,-133),Vector2(-81,-34),Vector2(241,-56),Vector2(57,130)]
 			build_hint = "火轮外沿碰到敌人后反射。走开一点，看看不同入射角。"
@@ -644,11 +646,6 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 				enemies[i].max_hp = 1.0
 				enemies[i].hp = 1.0
 			build_hint = "低血木桩分散在身边。击杀后再施放，含首次最多 4／5／6 次。"
-		"gild","overflow":
-			if not enemies.is_empty():
-				enemies[0].hp = 5.0
-			if rune == "overflow":
-				build_hint = "击杀低血木桩时，观察余伤飞向哪一根邻近木桩。"
 	if auto_layout and number==90 and _trial_host==id and rune=="" and enemies.size()>=2:
 		_approach_demo = id
 		_approach_origin = player.position
@@ -656,7 +653,7 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 		enemies[1].approach_lane = 2
 		offsets = [Vector2(143,0),Vector2(174,17),Vector2(254,-24),Vector2(275,57),Vector2(145,112)]
 		build_hint = "第二根木桩会走出酸池，观察池边溅出的酸液。打开普攻可改用攻击触发。"
-	if auto_layout and (number in SETUPS or number in [72,74]) and rune in ["","zone_time","control_time","shot_speed"]:
+	if auto_layout and (number in SETUPS or number in [72,74] or (number in [71,73,76,77,78,79] and rune in ["enlarge","shrink"])) and rune in ["","zone_time","control_time","shot_speed","enlarge","shrink"]:
 		_approach_demo = id
 		_approach_origin = player.position
 		_approach_time = 0.0
@@ -673,7 +670,7 @@ func prepare_quality_example(id: String, rune: String = "", resize_layout := tru
 	if number in [187,188,200] and rune=="":
 		_pressure_demo_left = 1.0
 		_demo_extra_hits = 0
-	if "sk_mica_armor" in active or rune == "film":
+	if "sk_mica_armor" in active:
 		_pressure_demo_left = 1.0
 		_demo_extra_hits = 2
 	if rune == "store":
@@ -842,8 +839,6 @@ func _advance_test_pursuit(delta: float) -> void:
 		var destination: Vector2 = quality_battle.runes.enemy_goal(entry,player.position) if quality_battle else player.position
 		if float(entry.get("root_left", 0.0)) <= 0.0 and float(entry.get("freeze_left", 0.0)) <= 0.0 and body.position.distance_squared_to(destination) > stop_distance * stop_distance:
 			var speed_scale: float = FAMILY_HITS.walk_scale(entry)
-			if quality_battle:
-				speed_scale = minf(speed_scale,quality_battle.runes.enemy_speed_scale(entry,speed_scale))
 			var target := body.position.move_toward(destination, 96.0 * delta * speed_scale)
 			body.velocity = body.position.direction_to(target) * 96.0 * speed_scale
 			body.face_direction(body.velocity)

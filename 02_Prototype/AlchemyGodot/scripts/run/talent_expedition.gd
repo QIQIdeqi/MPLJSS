@@ -46,6 +46,14 @@ func restore(data: Dictionary) -> void:
 	completed_sites = data.get("events", {}).duplicate()
 	compass_sites = data.get("compass_sites", {}).duplicate()
 	compass_claim = data.get("compass_claim", "")
+	if not CHART.ENABLED:
+		# Preserve ordinary settlement progress, but never revive perks on resume.
+		ranks = {}
+		stats = {}
+		prep = {"ok":true} if not prep.is_empty() else {}
+		compass_sites = {}
+		compass_claim = ""
+		experience_remainder = 0
 
 func orb_experience() -> int:
 	experience_remainder += 100 + int(stat_bonus("xp"))

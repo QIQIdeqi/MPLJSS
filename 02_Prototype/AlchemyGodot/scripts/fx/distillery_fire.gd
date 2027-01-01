@@ -30,12 +30,12 @@ static func break_flask(p, landing := Vector2.INF) -> void:
 			_glass.append(piece)
 
 	var t := (age - 0.034) / 0.306
-	var reach := minf(76.0, float(p.radius) * 0.8)
+	var reach := minf(76.0*p.body_scale, float(p.radius) * 0.8)
 	var spread := reach * (0.3 + 0.9 * smoothstep(0.0, 0.46, t))
 	p.quad(4, p.at(pos, -3.0), Vector3.RIGHT * spread, Vector3.BACK * spread,
 			1.0 - smoothstep(0.30, 1.0, t), 0, Color.WHITE, p.EMBER)
 	if t < 0.66:
-		p.stamp(4, pos, 8.0, 80.0, -0.34, 0.85, 1.0, floori(t * 18.0) - int(p.frame))
+		p.stamp(4, pos, 8.0, 80.0*p.body_scale, -0.34, 0.85, 1.0, floori(t * 18.0) - int(p.frame))
 
 	var right: Vector3 = p.right
 	var down: Vector3 = p.down
@@ -48,11 +48,11 @@ static func break_flask(p, landing := Vector2.INF) -> void:
 		var shift := right * drift.x * side + near * drift.y
 		var lift := (8.0 + (55.0 - i * 6.0) * 4.0 * life) * (1.0 - life)
 		var spot: Vector3 = p.at(pos + Vector2(shift.x, shift.z), lift)
-		spot += (right * offset.x + down * offset.y) * (1.0 - life)
+		spot += (right * offset.x + down * offset.y) * (1.0 - life)*p.body_scale
 		var roll := angle + (4.0 + i * 0.7) * life * (1.0 if i % 2 == 0 else -1.0)
 		var x := right * cos(roll) + down * sin(roll)
 		var y := down * cos(roll) - right * sin(roll)
-		p.quad(0, spot, x * 32.0, y * 32.0, 1.0 - smoothstep(0.64, 1.0, life), 0, Color.WHITE, _glass[i])
+		p.quad(0, spot, x * 32.0*p.body_scale, y * 32.0*p.body_scale, 1.0 - smoothstep(0.64, 1.0, life), 0, Color.WHITE, _glass[i])
 
 
 static func compose(p, form: String, points: Array) -> bool:
@@ -63,10 +63,10 @@ static func compose(p, form: String, points: Array) -> bool:
 		"fuse":
 			if points.size()>=2:
 				p.strip(20,points[0],points[1],24,9,.46)
-				p.strip(20,points[0],pos,24,15,.88)
+				p.strip(20,points[0],pos,24,15*p.body_scale,.88)
 				p.stamp(46,points[1],24,16,.0,1,.68)
-				p.stamp(46,pos,24,46)
-				p.stamp(27,pos,24,22)
+				p.stamp(46,pos,24,46*p.body_scale)
+				p.stamp(27,pos,24,22*p.body_scale)
 				if p.state.has("turned_at"):
 					for i in range(1,4):
 						var delta := Vector2(pos).direction_to(points[0])*minf(i*9,pos.distance_to(points[0]))
@@ -92,9 +92,9 @@ static func compose(p, form: String, points: Array) -> bool:
 				for i in range(1,points.size(),2):
 					var end: Vector2 = points[i]
 					var axis := pos.direction_to(end)
-					p.strip(20,pos,end,3,40,fade)
-					p.stamp(0,end,7,38.0,axis.angle(),.68,fade)
-					p.stamp(46,end,8,34,0,1,fade,i)
+					p.strip(20,pos,end,3,40*p.body_scale,fade)
+					p.stamp(0,end,7,38.0*p.body_scale,axis.angle(),.68,fade)
+					p.stamp(46,end,8,34*p.body_scale,0,1,fade,i)
 		_:
 			return false
 	return true
@@ -110,7 +110,7 @@ static func _cracker(p,pos: Vector2,u: float) -> void:
 		var k := u-j*.075
 		if k<=0: break
 		p.stamp(46,start.lerp(end,k),10.0+arc*k*(1.0-k),24-j*4,0,1,.86-j*.14,j*3)
-	p.stamp(0,pos,10.0+p.height,54,tangent.angle(),.76)
+	p.stamp(0,pos,10.0+p.height,54*p.body_scale,tangent.angle(),.76)
 
 
 static func _grit(p,pos: Vector2,radius: float) -> void:
@@ -140,7 +140,7 @@ static func _grit(p,pos: Vector2,radius: float) -> void:
 
 static func _rain(p,pos: Vector2,u: float,radius: float) -> void:
 	if u<.6:
-		p.stamp(8,pos,74,102,0,.81,1,floori(u*19)-int(p.frame))
+		p.stamp(8,pos,74,102*p.body_scale,0,.81,1,floori(u*19)-int(p.frame))
 	for j in 15:
 		var t := (u-.028*(j%8))/.64
 		if t<0 or t>1.2: continue
@@ -150,6 +150,6 @@ static func _rain(p,pos: Vector2,u: float,radius: float) -> void:
 			var spot := pos.lerp(end,1.0-(1.0-t)*(1.0-t))
 			var lift := 74.0*(1.0-t*t)+24.0*sin(PI*t)
 			var axis := Vector2(arm.x*2.0*(1.0-t),arm.y*2.0*(1.0-t)+148*t-24*PI*cos(PI*t))
-			p.stamp(0,spot,lift,34.0,axis.angle(),.57,.98,j*3)
+			p.stamp(0,spot,lift,34.0*p.body_scale,axis.angle(),.57,.98,j*3)
 		else:
 			p.stamp(46,end,4,32,0,1,(1.2-t)*5,j)

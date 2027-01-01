@@ -136,11 +136,14 @@ func check_scene() -> void:
 	if draws:
 		check(runtime.marker.card_rect.has_area(), "160 px includes the information card")
 	world.view_angle = world.ViewAngle.LOW
-	place(Vector2(0, -45))
+	# The tilted player card's head can intersect the pot at 45 px even in front.
+	# Compare both sides at the same clear distance, still within interaction range.
+	const PROBE_DISTANCE := 64
+	place(Vector2(0, -PROBE_DISTANCE))
 	world.update_view(0.2)
 	check(mesh.material_override != opaque and mesh.material_override.get_shader_parameter("card_opacity") < 1.0,
 		"pot between camera and player fades")
-	place(Vector2(0, 45))
+	place(Vector2(0, PROBE_DISTANCE))
 	world.update_view(0.2)
 	check(mesh.material_override == opaque, "same distance in front restores solid material")
 	world.view_angle = world.ViewAngle.MID

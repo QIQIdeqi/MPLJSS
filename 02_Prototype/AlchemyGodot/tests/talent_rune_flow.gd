@@ -141,7 +141,7 @@ func _three_socket_inventory() -> void:
 	var battle := BATTLE.new()
 	battle.setup(null, [host,other])
 	var kit = battle.runes
-	for rune in ["quick", "pull", "film", "link", "split", "gather"]:
+	for rune in ["quick", "pull", "enlarge", "link", "split", "shrink"]:
 		check(kit.grant_bag("bag:"+rune, rune), "create rune "+rune)
 	check(kit.relocate("1",host,0) and kit.relocate("2",host,1), "old two-slot loadout")
 	var old := battle.snapshot()
@@ -159,7 +159,7 @@ func _three_socket_inventory() -> void:
 	var cast: int = kit.start_serial(host)
 	for rune in ["quick","pull","split"]:
 		check(kit.rank(host,rune,cast)==1,"one cast snapshots all three runes: "+rune)
-	check(kit.targets("gather").filter(func(a): return a.host==host and a.kind=="swap").size()==3, "one replacement choice per socket on full host")
+	check(kit.targets("shrink").filter(func(a): return a.host==host and a.kind=="swap").size()==3, "one replacement choice per socket on full host")
 	check(kit.relocate("6",host,2) and "5" in kit.reserve_ids() and kit.rank(host,"split")==0 and kit.rank(host,"split",cast)==1,
 			"replaced item returns to bag and an in-flight cast keeps its snapshot")
 	check(not kit.relocate("2",other,2) and kit.slots[host][0]=="2","incompatible host rejected without detaching the source")
@@ -193,34 +193,34 @@ func _five_socket_migration() -> void:
 	var battle := BATTLE.new()
 	battle.setup(null,[host])
 	battle.configure_talents({"c9":1},"legacy")
-	for rune in ["quick","pull","split","film","link","damage_up","crit_chance","crit_damage"]:
+	for rune in ["quick","pull","split","link","enlarge","damage_up","crit_chance","crit_damage"]:
 		battle.runes.grant_bag("legacy:"+rune,rune)
 	battle.runes.enqueue("legacy:level:2")
 	battle.runes.current_offers()
 	var old := battle.snapshot()
 	# A previously revealed hand can include a type already capped in the
 	# five-socket save. Keep both valid cards while replacing only that type.
-	old.runes.queue[0].offers = ["quick","damage_up","film"]
+	old.runes.queue[0].offers = ["quick","damage_up","link"]
 	old.runes.ten = true # A non-empty starting roster cannot restore ten sockets.
 	old.runes.slots[host] = ["1","2","3","4","5"]
 	old.runes.slots.magic_bolt = ["","6","","7","8"]
 	old.runes.items["4"].level = 3
 	old.runes.items["8"].level = 2
-	old.runes.combat.shield = {"uid":"4","value":15.0}
+	old.runes.combat.link_guard = {"uid":"4","host":host,"rune":"link","amount":3.0,"end":2.0}
 	old.runes.marks["4"] = {"host":host}
 	var original := old.duplicate(true)
 	battle.restore(old,2)
 	var kit = battle.runes
 	check(kit.slots[host]==["1","2","3"] and not kit.slots.has("magic_bolt"),"keep the three skill sockets and retire the legacy bolt")
 	check(kit.reserve_ids()==["4","5","6","7","8"] and kit.instances==original.runes.items and kit.rank("magic_bolt","crit_damage")==0,"all items and ranks conserved, former bolt runes inactive")
-	check(kit.rank(host,"film")==0 and kit.shield.is_empty() and kit.marks.is_empty(),"stowed rune cannot retain its combat effects")
+	check(kit.rank(host,"link")==0 and kit.link_guard.is_empty() and kit.marks.is_empty(),"stowed rune cannot retain its combat effects")
 	var repaired: Array = kit.current_offers()
-	check(repaired.size()==3 and repaired.slice(0,2)==["quick","damage_up"] and "film" not in repaired,"preserve legal choices and replace the stored rank III")
+	check(repaired.size()==3 and repaired.slice(0,2)==["quick","damage_up"] and "link" not in repaired,"preserve legal choices and replace the stored rank III")
 	check(kit.receipts==original.runes.receipts and old==original,"preserve receipts and input snapshot")
 	var next := battle.snapshot()
 	battle.restore(next,2)
 	check(kit.slots==next.runes.slots and kit.reserve_ids()==["4","5","6","7","8"],"loading the migrated checkpoint is idempotent")
-	check(kit.relocate("4",host,1) and kit.rank(host,"film")==3 and "2" in kit.reserve_ids(),"equip the recovered rune at its original level")
+	check(kit.relocate("4",host,1) and kit.rank(host,"link")==3 and "2" in kit.reserve_ids(),"equip the recovered rune at its original level")
 	check(kit.relocate("8",host,2) and kit.rank(host,"crit_damage")==2,"a recovered bolt rune keeps its rank when reassigned")
 
 func _numeric_rewards() -> void:
@@ -233,7 +233,7 @@ func _numeric_rewards() -> void:
 		runes.decline(runes.queue[0].id)
 	runes.random.seed = 53829
 	var seen := {}
-	check(runes.GENERAL.size() == 10 and runes.SPECIAL.size() == 31, "includes kill chain, quick appears once")
+	check(runes.GENERAL.size() == 6 and runes.SPECIAL.size() == 30, "includes kill chain, quick appears once")
 	check(runes.targets("damage_up").all(func(a): return a.host not in ["sk_mist_flask","sk_renewal_flask"]), "no attack bonuses for zero-damage hosts")
 	for i in 160:
 		battle.sync_level(i+5, "numeric")

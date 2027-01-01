@@ -1015,6 +1015,7 @@ func _event_rewards(mastered: bool) -> Array[String]:
 
 func _reward_fountain(mastered: bool) -> void:
 	var payout := _event_rewards(mastered)
+	payout = field.loot_budget.event_rewards(field.run_time, payout, uses_large_objectives())
 	# No use of the field/encounter random generators here: cosmetic scatter
 	# must not change the next event, enemy drops or checkpoint sequence.
 	var seed := _event_seed() ^ (next_instance * 7334147) \

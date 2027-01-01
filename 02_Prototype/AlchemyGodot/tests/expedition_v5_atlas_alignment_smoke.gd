@@ -130,6 +130,15 @@ func run() -> void:
 	atlas._update_boss_guide()
 	check(not atlas._boss_guide.caption.visible and not atlas._boss_guide.orbit.visible,
 		"map overlay dismisses screen guidance")
+	var folder := OS.get_environment("HD_FRAMES")
+	if not folder.is_empty() and DisplayServer.get_name() != "headless":
+		field.get_node("Interface").show()
+		atlas.queue_redraw()
+		for i in 4:
+			await process_frame
+		check(atlas.atlas and atlas.is_visible_in_tree(), "full atlas displayed")
+		await RenderingServer.frame_post_draw
+		check(root.get_texture().get_image().save_png(folder.path_join("atlas.png")) == OK, "atlas capture")
 	field.queue_free()
 	await process_frame
 	print("V5_ATLAS_ALIGNMENT ", total - errors, "/", total)

@@ -26,8 +26,7 @@ var quick_hover := false
 var previous_scale_aspect: int = -1
 var pause_base_offsets := Vector2.ZERO
 var confirm_base_offsets := Vector2.ZERO
-var whole_book:Resource
-var note:Control
+@onready var _key_hints := Control.new()
 
 func _ready() -> void:
 	# F6 runs just the opening. The regular menu and queued books supply their own resource and callbacks.
@@ -51,7 +50,6 @@ func _ready() -> void:
 	$QuickSkip.mouse_entered.connect(func() -> void: quick_hover = true; wake_quick_skip())
 	$QuickSkip.mouse_exited.connect(func() -> void: quick_hover = false; wake_quick_skip())
 	$Modal/Pause/Resume.pressed.connect(resume_playback)
-	$Modal/Pause/Replay.pressed.connect(replay_book)
 	$Modal/Pause/Skip.pressed.connect(request_skip)
 	$Modal/Confirm/Cancel.pressed.connect(cancel_skip)
 	$Modal/Confirm/Accept.pressed.connect(confirm_skip)
@@ -63,75 +61,28 @@ func _ready() -> void:
 		show_error("序章绘本无效，请返回开始界面检查剧情配置。")
 		return
 	preload("res://scripts/hd2d/book/binding.gd").install(self)
+	if book.storybook_turn_seconds > 0.0:
+		$Modal/Pause/Symbol.text = "终极秘药"
+		$Modal/Pause/Skip.text = "跳过序章"
+		$Modal/Confirm/Question.text = "跳过序章？"
+		$Modal/Confirm/Accept.text = "跳过序章"
+		$Modal/Confirm/Cancel.text = "继续阅读"
+		$Modal/Confirm/Details.show()
+	_key_hints.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	$Modal.add_child(_key_hints)
+	_key_hints.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_key_hints.draw.connect(_modal_hints)
 	player.play(book)
 	if book.storybook_turn_seconds > 0.0:
 		quick_alpha = 1.0
 		wake_quick_skip()
 		_update_quick_skip(0.0)
 
-# Guided New Game can finish its personal opening on the same black fade
-# and save callback as the book. Neither preview changes the canonical P00.
-func offer_opening_note() -> void:
-	var opening:=preload("res://picture_books/prologue/first_note.tres")
-	if whole_book or not opening.validate().is_empty(): return
-	whole_book=book
-	book=opening
-	player.play(book)
-	note=Control.new()
-	note.name="LilitaNote"
-	note.size=Vector2(1280,720)
-	note.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	player.canvas.add_child(note)
-	note.draw.connect(_note_ink)
-	quick_alpha=0.0
-	_update_quick_skip(0.0)
-	var full:=Button.new()
-	full.name="FullBook"
-	full.text="读《终极秘药》 · 约 4 分钟"
-	full.position=Vector2(124,487)
-	full.size=Vector2(259,48)
-	FOLIO.action(full,false,17)
-	full.pressed.connect(read_whole_book)
-	note.add_child(full)
-	var depart:=Button.new()
-	depart.name="ToVillage"
-	depart.text="先去药屋  ·  F"
-	depart.position=Vector2(397,487)
-	depart.size=Vector2(208,48)
-	FOLIO.action(depart,true,19)
-	depart.pressed.connect(_to_village)
-	note.add_child(depart)
-	note.queue_redraw()
-
-func _note_ink() -> void:
-	var face:=FOLIO.display_font()
-	var ink:=Color("512f1b")
-	var brass:=Color("84552d")
-	note.draw_string(face,Vector2(68,177),"莉莉塔的手记",HORIZONTAL_ALIGNMENT_CENTER,600,43,ink)
-	for y in [205.0,412.0]:
-		note.draw_line(Vector2(130,y),Vector2(605,y),Color(brass,0.7),1.4,true)
-		FOLIO.diamond(note,Vector2(368,y),6,brass)
-		for x in [128,608]: FOLIO.diamond(note,Vector2(x,y),3,brass)
-	var key:=preload("res://scripts/settings/controls.gd").label("journal")
-	note.draw_string(face,Vector2(65,577),"到村里按 %s 翻手记，随时能读完整绘本。"%key,HORIZONTAL_ALIGNMENT_CENTER,600,18,ink)
-
-func read_whole_book() -> void:
-	if not whole_book or not modal.is_empty() or _finishing_black() or completion_requested or leaving: return
-	book=whole_book
-	whole_book=null
-	note.hide()
-	note.queue_free()
-	note=null
-	grab_focus()
-	player.play(book)
-	wake_quick_skip()
-	quick_alpha=1.0
-	_update_quick_skip(0)
-
-func _to_village() -> void:
-	if not whole_book or not modal.is_empty() or _finishing_black() or completion_requested or leaving: return
-	grab_focus()
-	player.fade_out_and_finish()
+func _modal_hints() -> void:
+	if modal == "confirm":
+		FOLIO.keys(_key_hints, ["↑↓|选择", "Enter|确认", "Esc|取消"])
+	else:
+		FOLIO.keys(_key_hints, ["↑↓|选择", "Esc|继续阅读"])
 
 func next_page() -> void:
 	if completion_requested or leaving or not modal.is_empty():
@@ -170,7 +121,7 @@ func wake_quick_skip() -> void:
 
 func _update_quick_skip(dt: float) -> void:
 	var previous_idle := quick_idle
-	var quick_allowed: bool = not whole_book and player.is_playing and modal.is_empty() and not completion_requested and not leaving and not _finishing_black()
+	var quick_allowed: bool = player.is_playing and modal.is_empty() and not completion_requested and not leaving and not _finishing_black()
 	if quick_allowed and $QuickSkip.visible and (quick_hover or $QuickSkip.get_global_rect().has_point(get_global_mouse_position())):
 		quick_idle = 0.0
 	else:
@@ -200,7 +151,7 @@ func _process(delta: float) -> void:
 	$Modal/Pause.modulate.a = pause_alpha
 	$Modal/Pause.offset_top = pause_base_offsets.x + 4.0 * (1.0 - pause_alpha)
 	$Modal/Pause.offset_bottom = pause_base_offsets.y + 4.0 * (1.0 - pause_alpha)
-	for name: String in ["Resume", "Replay", "Skip"]:
+	for name: String in ["Resume", "Skip"]:
 		var button: Button = get_node("Modal/Pause/" + name)
 		button.modulate.a = clampf((pause_alpha - 0.12) / 0.88, 0.0, 1.0)
 		button.disabled = modal != "pause"
@@ -253,6 +204,7 @@ func pause_playback() -> void:
 	pending_action = ""
 	modal = "pause"
 	$Modal.show()
+	_key_hints.queue_redraw()
 	$Modal/Pause.show()
 	$Modal/Pause/Resume.disabled = false
 	$Modal/Pause/Resume.grab_focus()
@@ -280,6 +232,7 @@ func request_skip() -> void:
 	_freeze()
 	modal = "confirm"
 	$Modal.show()
+	_key_hints.queue_redraw()
 	$Modal/Confirm.show()
 	$Modal/Confirm/Cancel.disabled = false
 	$Modal/Confirm/Cancel.grab_focus()
@@ -289,6 +242,7 @@ func cancel_skip() -> void:
 		return
 	if confirmation_source == "pause":
 		modal = "return_pause"
+		_key_hints.queue_redraw()
 		grab_focus()
 	else:
 		_close_modal()
@@ -300,10 +254,6 @@ func confirm_skip() -> void:
 	_close_modal()
 
 func _input(event: InputEvent) -> void:
-	if whole_book and modal.is_empty() and event is InputEventKey and event.keycode==KEY_F and event.pressed and not event.echo:
-		get_viewport().set_input_as_handled()
-		_to_village()
-		return
 	if event is InputEventMouseMotion and not event.relative.is_zero_approx():
 		wake_quick_skip()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:

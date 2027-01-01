@@ -116,20 +116,19 @@ func _links() -> void:
 	_check(is_zero_approx(_loss(1)),"回程引爆保留首爆")
 	_step(24)
 	_check(is_equal_approx(_loss(0),6.0) and is_equal_approx(_loss(1),10.0*.45*1.4),"折返按原首爆140%引爆且不再连爆")
-	serial = _equip(["rapid","reserve_damage"],[Vector2(90,0)])
-	q.wave(serial).rapid_reserve = 3.0
+	serial = _equip(["rapid","volley"],[Vector2(210,0)],2)
+	var start: Vector2 = stage.player.position
 	_hit(serial)
 	_step(6)
-	_check(is_zero_approx(_loss(0)),"补射间隔")
-	_step(18)
-	_check(is_equal_approx(_loss(0),7.5) and is_zero_approx(q.wave(serial).rapid_reserve),"末发消费留剂一次")
-	serial = _equip(["rapid","reserve_damage"],[Vector2(90,0)])
-	q.wave(serial).rapid_reserve = 3.0
-	_hit(serial)
-	stage.enemies[0].hp = 0
-	_step(16)
-	var uid: String = q.casts[serial].reserve_damage.uid
-	_check(q.counts.has("retry"+uid) and q.stored_damage.get(uid,0)==3.0,"提前断射退还存伤")
+	_check(q.flights.all(func(f): return f.kind!="rapid"),"补射间隔")
+	for i in 2:
+		stage.player.position += Vector2(0,36)
+		_step(2 if i==0 else 7)
+		var at: Vector2 = stage.player.position
+		var launched: Array = q.flights.filter(func(f): return f.start==at and f.kind in ["volley","rapid"])
+		_check(launched.size()==5 and launched.all(func(f): return f.p.origin==at),"角色移动后连射和四枚侧弹一起从新位置出发")
+		_check(q.casts[serial]._path.origin==start,"首发坐标不被下一发修改")
+	stage.player.position = start
 	serial = _equip(["pierce","burst"],[Vector2(64,0),Vector2(112,0),Vector2(155,0),Vector2(108,32)])
 	_hit(serial)
 	_step(38)
@@ -174,27 +173,26 @@ func _new_links() -> void:
 	_check(is_equal_approx(_loss(0),2.5),"速炼额外弹提前命中")
 	_step(10)
 	_check(is_equal_approx(_loss(0),7.0),"25%额外弹加45%正常补射")
-	serial = _equip(["quick","rapid","reserve_damage"],[Vector2(90,0)])
-	q.wave(serial).rapid_reserve = 3.0
-	_hit(serial)
-	_step(12)
-	_check(is_equal_approx(_loss(0),2.5) and q.wave(serial).rapid_reserve==3.0,"加射弹不使用留剂")
-	_step(10)
-	_check(is_equal_approx(_loss(0),10.0) and q.wave(serial).rapid_reserve==0.0,"末发仍只消费一次留剂")
 	serial = _equip(["cast_range","volley"],[Vector2(92,0),Vector2(160,58),Vector2(160,-58),Vector2(160,134),Vector2(160,-134)],2)
 	_hit(serial)
 	_step(30)
 	_check(is_equal_approx(_loss(1),5.5) and is_equal_approx(_loss(2),5.5)
 			and is_equal_approx(_loss(3),8.0) and is_equal_approx(_loss(4),8.0),"施放距离仅强化最外层齐射")
-	serial = _equip(["shot_speed","orbit"],[Vector2(164,0),Vector2(0,-126),Vector2(0,-152)])
+	serial = _equip(["shot_speed","orbit"],[Vector2(164,0),Vector2(0,-140),Vector2(0,-152)])
 	var st := {"serial":serial,"kind":"projectile","target":stage.enemies[0],"damage":10.0,"range":320.0,"pos":q.hero}
 	q.paths.arm(q,st)
 	for i in 17:
 		_step(1)
 		_check(q.paths.waiting(q,st),"加速环绕仍有完整半圈")
 	_step(1)
-	_check(not q.paths.waiting(q,st) and is_equal_approx(_loss(1),3.0) and is_zero_approx(_loss(2)),
-			"加速后0.30秒放出，擦伤增加0.25格")
+	_check(not q.paths.waiting(q,st) and st.orbit_contact.is_empty() and q.flights.is_empty(),
+			"加速环绕 0.30 秒结束，落空不补射")
+	serial = _equip(["shot_speed","orbit"],[Vector2(164,0),Vector2(0,-126),Vector2(0,-152)])
+	st = {"serial":serial,"kind":"projectile","target":stage.enemies[0],"damage":10.0,"range":320.0,"pos":q.hero}
+	q.paths.arm(q,st)
+	_step(11)
+	_check(not q.paths.waiting(q,st) and is_same(st.orbit_contact,stage.enemies[1]) and is_zero_approx(_loss(1)),
+			"加速判定增加0.25格，只交回主弹结算")
 	serial = _equip(["burst","crit_chance","pierce"],[Vector2(64,0),Vector2(64,60),Vector2(165,0),Vector2(165,52)])
 	q.wave(serial).opening_crit = true
 	_hit(serial)
@@ -214,8 +212,7 @@ func _rapid_fans() -> void:
 			continue
 		tested += 1
 		for level in [1,2,3]:
-			var extra := 32 if RUNES.CHART.base_id(host) in ["sk_furnace_lens","sk_iceland_prism"] else 0
-			var wing := Vector2.RIGHT.rotated(deg_to_rad([0,25,40,55][level]+extra))*150.0
+			var wing := Vector2.RIGHT.rotated(deg_to_rad([0,25,40,55][level]))*150.0
 			var keys := ["rapid","volley"] if level!=2 else ["volley","rapid"]
 			serial = _equip(keys,[Vector2(90,0),wing,Vector2(wing.x,-wing.y)],level,host)
 			q.paths.on_hit(q,host,serial,stage.enemies[0],10.0,10.0)
@@ -226,7 +223,14 @@ func _rapid_fans() -> void:
 			_check(side_count==2*level*(level+1) and is_equal_approx(_loss(0),repeat_power)
 					and is_equal_approx(_loss(1),fan_power) and is_equal_approx(_loss(2),fan_power),
 					"连射每一轮都带齐射，左右逐轮命中 "+str([host,level,side_count,_loss(0),_loss(1),_loss(2)]))
-	_check(tested==77,"七十六个可连续齐射的技能及空编魔法弹")
+	_check(tested==50,"四十九个可连续齐射的技能及空编魔法弹")
+	for number in [111,125,157]:
+		var host := RUNES.CHART.from_number(number)
+		serial = _equip(["rapid"],[Vector2(72,0),Vector2(156,0),Vector2(242,0)],1,host)
+		q.paths.on_hit(q,host,serial,stage.enemies[0],10.0,10.0)
+		_step(58)
+		_check(is_equal_approx(_loss(0),4.5) and is_equal_approx(_loss(1),4.5)
+				and is_equal_approx(_loss(2),4.5),"原生贯穿的补射也会扫过三个目标 "+host)
 	serial = _equip(["rapid","volley"],[Vector2(100,0),Vector2(100,100)])
 	_hit(serial)
 	stage.enemies[0].hp = 0
@@ -241,7 +245,7 @@ func _rapid_fans() -> void:
 	_check(stage.rune_fx.filter(func(f):return f.event=="path_flight").size()==34,"速炼额外轮次及全部两翼可见")
 
 func _shot_routes() -> void:
-	var serial := _equip(["rapid"],[Vector2(200,0),Vector2(21,0),Vector2(201,48)])
+	var serial := _equip(["rapid"],[Vector2(200,0),Vector2(21,-48),Vector2(201,48)])
 	_hit(serial)
 	stage.enemies[0].hp = 0
 	_step(9)
@@ -340,28 +344,29 @@ func _contact_order() -> void:
 	_check(stage.build_dummy_kills>=1,"扩域与追击保留击杀结算")
 
 func _orbit_routes() -> void:
-	var serial := _equip(["orbit","volley","pierce"],[Vector2(56,0),Vector2(96,0),Vector2(160,0),
+	var serial := _equip(["orbit","volley","pierce"],[Vector2(56,0),Vector2(96,0),Vector2(0,96),
 			Vector2(160,30),Vector2(160,-30)])
 	stage.player.facing = stage.player.Facing.LEFT
 	var st := {"serial":serial,"kind":"projectile","target":stage.enemies[0],"damage":10.0,"range":320.0,"pos":q.hero}
 	q.paths.arm(q,st)
-	_check(q.paths.waiting(q,st) and q.flights.size()==3,"绕行接触即发两道齐射和一束穿透")
-	_step(20)
-	_check(q.paths.waiting(q,st) and is_equal_approx(_loss(2),7.0),"穿透已打中后排，绕行仍未结束")
-	_check(is_equal_approx(_loss(3),5.5) and is_equal_approx(_loss(4),5.5),"绕行未结束时齐射已经命中两侧敌人")
-	_step(8)
-	_check(not q.paths.waiting(q,st) and st.direction.x>0,"近敌在圈内时朝前出轨")
+	_check(not q.paths.waiting(q,st) and is_same(st.orbit_contact,stage.enemies[1]),"绕行首个接触交给宿主")
+	q.paths.on_hit(q,NEEDLE,serial,st.orbit_contact,10.0,10.0)
 	var fans: Array = q.flights.filter(func(f):return f.kind=="volley")
 	_check(fans.size()==2 and fans.all(func(f):
-		return f.start==st.orbit_from and f.goal.distance_to(q.hero)<=320.01
-	),"离轨齐射从弧末出发且不超出射程")
+		return f.start==st.pos and f.goal.distance_to(q.hero)<=320.01
+	) and q.flights.size()==3,"接触点齐射两翼，穿透保留一颗环绕弹")
+	_step(20)
+	_check(is_equal_approx(_loss(2),7.0),"穿透沿环绕本身命中第二名敌人")
+	_check(is_equal_approx(_loss(3),5.5) and is_equal_approx(_loss(4),5.5),"绕行时齐射已经命中两侧敌人")
+	_step(8)
+	_check(q.flights.is_empty() and is_zero_approx(_loss(0)),"环绕结束无额外补射")
 	stage.player.facing = stage.player.Facing.RIGHT
 	serial = _equip(["orbit","burst"],[Vector2(160,0),Vector2(0,-96),Vector2(0,96)],2)
 	st = {"serial":serial,"kind":"projectile","target":stage.enemies[0],"damage":10.0,"range":320.0,"pos":q.hero}
 	q.paths.arm(q,st)
 	q.tick(.46,stage.player.position,stage.enemies)
-	_check(not q.paths.waiting(q,st) and is_equal_approx(_loss(1),4.0) and is_equal_approx(_loss(2),4.0),
-			"长帧完整扫过一圈，前后各擦一次")
+	_check(not q.paths.waiting(q,st) and is_same(st.orbit_contact,stage.enemies[1]) and is_zero_approx(_loss(2)),
+			"环绕加爆裂遇长帧也只把首敌交给主弹")
 	serial = _equip(["orbit"],[Vector2(160,0),Vector2(0,96),Vector2(0,-96)],2)
 	st = {"serial":serial,"kind":"projectile","target":stage.enemies[0],"damage":10.0,"range":320.0,"pos":q.hero}
 	q.paths.arm(q,st)
@@ -388,12 +393,14 @@ func _capture(folder: String) -> void:
 		return
 	stage._build_panel.hide()
 	stage.crit_chance = 0.0
-	for host: String in [NEEDLE,"sk_fireball","sk_bubble","sk_quartz_reed","magic_bolt"]:
+	for host: String in [NEEDLE,"sk_fireball","sk_bubble","sk_quartz_reed","sk_soul_orb","magic_bolt"]:
 		var bindings := [{"host":host,"rune":"orbit","level":2,"slot":0},{"host":host,"rune":"burst","level":2,"slot":1}]
 		_check(stage.configure_rune_trial(host,bindings,false,"group",false,false),"截图组合 "+host)
 		stage.rune_fx.clear()
 		stage.until_attack = 0.0
-		var offsets := [Vector2(146,0),Vector2(200,42),Vector2(198,-52),Vector2(151,76),Vector2(159,-80)]
+		# One dummy on the arc, one in splash range and a distant untouched row.
+		stage.player.facing = stage.player.Facing.RIGHT
+		var offsets := [Vector2(60,75),Vector2(100,113),Vector2(205,-52),Vector2(233,48),Vector2(155,-125)]
 		for i in stage.enemies.size():
 			stage.enemies[i].body.position = stage.player.position + offsets[i]
 			stage.enemies[i].hp = 2000.0
@@ -408,7 +415,7 @@ func _capture(folder: String) -> void:
 			if blast < 0 and stage.rune_fx.any(func(f):return f.event=="path_burst"):
 				blast = frame
 			var label := ""
-			if first >= 0 and frame-first in [5,16,24,29]:
+			if first >= 0 and frame-first in [3,7,11,14]:
 				label = "orbit-%02d" % (frame-first)
 			if blast >= 0 and frame-blast in [1,5,10,18]:
 				label = "blast-%02d" % (frame-blast)
@@ -417,7 +424,25 @@ func _capture(folder: String) -> void:
 				_check(root.get_texture().get_image().save_png(output)==OK,output)
 			if blast>=0 and frame-blast>=18:
 				break
-		_check(first>=0 and blast>=0,"捕获环绕和爆裂 "+host)
+		_check(first>=0 and blast>=0 and stage.enemies[0].hp<2000.0 and stage.enemies[2].hp==2000.0,
+				"捕获环绕和爆裂，远处敌人未被补射 "+host)
+	var host := "sk_fireball"
+	var keys := [{"host":host,"rune":"pierce","level":1,"slot":0},{"host":host,"rune":"tracking","level":1,"slot":1}]
+	_check(stage.configure_rune_trial(host,keys,false,"group",false,false),"实机追踪穿透")
+	var row := [Vector2(88,0),Vector2(165,0),Vector2(247,0),Vector2(117,96),Vector2(158,-106)]
+	for i in row.size():
+		stage.enemies[i].body.position = stage.player.position + row[i]
+		stage.enemies[i].hp = 2000.0
+		stage.enemies[i].max_hp = 2000.0
+	for frame in 42:
+		stage._physics_process(1.0/60.0)
+		stage.test_skills().runtime_for(host).cooldown_left = 40.0
+		await RenderingServer.frame_post_draw
+		if frame in [3,8,12,16,20,25,31,39]:
+			var output := folder.path_join("tracking-%02d.png"%frame)
+			_check(root.get_texture().get_image().save_png(output)==OK,output)
+	for i in row.size():
+		_check((stage.enemies[i].hp<2000.0)==(i<3),"实机只命中沿线目标 "+str(i))
 
 # Optional real casts on the graphics backend. Anchor the samples to the
 # observed launch so delayed hosts are compared at the same travelling phase.
@@ -441,6 +466,10 @@ func _capture_shots(folder: String) -> void:
 			if host=="magic_bolt":
 				for i in offsets.size():
 					offsets[i] *= .72 # Keep the center within the unmodified 148px attack range.
+			elif host=="sk_bubble" and mode=="rapid":
+				# This bubble hovers at 68% of the distance. The stationary
+				# dummy must touch it to trigger the first rapid follow-up.
+				offsets[0] = Vector2(116,0)
 			for i in stage.enemies.size():
 				stage.enemies[i].body.position = stage.player.position+offsets[i]
 				stage.enemies[i].hp = 2000.0

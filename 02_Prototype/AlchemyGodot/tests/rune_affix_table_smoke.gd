@@ -29,14 +29,14 @@ func _initialize() -> void:
 func _check_catalog() -> void:
 	var table := Catalog.TABLE
 	_check(table.validate().is_empty(), "invalid rune resource")
-	_check(table.compile_index() and table.by_id.size() == 41, "incomplete rune index")
+	_check(table.compile_index() and table.by_id.size() == 36, "incomplete rune index")
 	_check(Catalog.GENERAL + Catalog.SPECIAL == Catalog.ALL_RUNES, "draft order")
 	_check(Catalog.PRIORITY_RUNES.size() == 10, "priority pool")
 	_check(Catalog.chain_limit(1) == 4 and Catalog.chain_limit(3) == 6, "level data")
 	var last_slot := -1
 	for rune in Catalog.ALL_RUNES:
 		var slot: int = table.by_id[rune].pool_slot
-		_check(slot > last_slot and slot not in [16,38], "%s stable draft slot" % rune)
+		_check(slot > last_slot and slot not in [2,3,5,9,16,19,20,21,38], "%s stable draft slot" % rune)
 		last_slot = slot
 	var hosts: Array = Catalog.CHART.SKILLS.keys() + [BOLT]
 	for row: Dictionary in table.rows:
@@ -47,9 +47,15 @@ func _check_catalog() -> void:
 			_check(id in table.by_tag[tag], "%s tag %s" % [id, tag])
 		for event in row.trigger:
 			_check(id in table.by_trigger[event], "%s event %s" % [id, event])
+		for host in row.get("except", []):
+			_check(host in hosts and host not in row.get("hosts", []), "%s excluded host %s" % [id, host])
+		if "damage_only" in row.tag:
+			var attacks := hosts.filter(func(host): return host not in Catalog.NO_DAMAGE and host not in row.get("except", []))
+			_check(Catalog.WHITELIST.get(id,[]) == attacks, "%s common attack whitelist" % id)
 		for host in hosts:
 			var expected: bool = "general" in row.tag or host in row.get("hosts", [])
 			expected = expected or ("damage_only" in row.tag and host not in Catalog.NO_DAMAGE)
+			expected = expected and host not in row.get("except", [])
 			_check(Catalog.supports(host, id) == expected, "%s support %s" % [id, host])
 	var bad := Affixes.new()
 	bad.rows.append({"id": "x", "trigger": ["hit"], "effect": "burst", "tag": ["general"]})

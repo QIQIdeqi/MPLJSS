@@ -67,6 +67,7 @@ const TALENT_TREE := preload("res://scenes/talent_tree_ui.tscn")
 const TALENT_SERVICE := preload("res://scripts/talents/talent_service.gd")
 const MATERIALS := preload("res://data/materials/material_data.gd")
 const DROP_TABLE := preload("res://data/materials/drop_table.gd")
+const RUN_LOOT := preload("res://data/materials/run_loot_budget.gd")
 const STORY_PROFILE_ACTIONS := preload("res://scripts/story_workbench/profile_actions.gd")
 const NORMAL_LAYOUT := preload("res://levels/normal.tres")
 const BOSS_LAYOUT := preload("res://levels/boss.tres")
@@ -128,6 +129,7 @@ var _timed_elite_period := 0
 var _timed_elite_retry := 0.0
 var until_spawn := 0.0
 var paced_kills := 0
+var loot_budget := RUN_LOOT.new()
 var _pacing_level := -1
 var _pacing_recovering := false
 var _pacing_attacks_left := 0
@@ -638,7 +640,10 @@ func _ready() -> void:
 		village_view = HD_VILLAGE.new()
 		add_child(village_view)
 		village_view.attach(self)
-		if talent_button:
+		if talent_button and not TALENT_SERVICE.ENABLED:
+			talent_button.hide()
+			talent_button.disabled = true
+		elif talent_button:
 			talent_tree_ui = TALENT_TREE.instantiate()
 			add_child(talent_tree_ui)
 			talent_tree_ui.setup(talent_service)
@@ -743,6 +748,8 @@ func _setup_quality_battle(state: Dictionary) -> void:
 		hp = max_health()
 	else:
 		talent_run.restore(incoming_run.get("talent_run", {}))
+		if not TALENT_SERVICE.ENABLED:
+			quality_battle.runes.suspend_talents(actor_level)
 	player.talent_walk_scale = 1.0 + talent_run.stat_bonus("move")
 	player.dash_recovery = player.DODGE_COOLDOWN + talent_run.stat_bonus("dodge")
 	_sync_quality_skills(actor_level)
@@ -996,7 +1003,7 @@ func on_entry_confirmed(id: StringName, loadout: Variant, from_gate := false) ->
 		entry_busy = false
 		return
 	if not route_available(id):
-		entry_select_ui.show_error("请先完成手记里的救援任务，再选择此行程。")
+		entry_select_ui.show_error("请先完成巡逻小路的救援任务，再选择此行程。")
 		entry_busy=false
 		return
 	var valid: bool = loadout.is_empty() if loadout is Array else loadout == &"initial"
@@ -1315,7 +1322,7 @@ func _talent_tree_open() -> bool:
 	return is_instance_valid(talent_tree_ui) and talent_tree_ui.visible
 
 func _can_open_talent_tree() -> bool:
-	return stage_active and startup_error.is_empty() and not entry_busy and not _town_menu_open() \
+	return TALENT_SERVICE.ENABLED and stage_active and startup_error.is_empty() and not entry_busy and not _town_menu_open() \
 		and active_dialogue == null and not cottage.transitioning() \
 		and is_instance_valid(talent_tree_ui) and not talent_tree_ui.visible \
 		and not entry_select_ui.visible and not workbench_ui.visible
@@ -1806,20 +1813,19 @@ func _show_town_reply(message: String, npc_id: String, from_player := false) -> 
 
 func _ask_return_to_menu() -> void:
 	if menu_confirm_dialog == null:
-		menu_confirm_dialog = ConfirmationDialog.new()
+		menu_confirm_dialog = preload("res://scripts/hd2d/town_pause.gd").new()
 		menu_confirm_dialog.title = "返回主菜单"
-		menu_confirm_dialog.dialog_text = "返回主菜单？"
 		menu_confirm_dialog.ok_button_text = "返回主菜单"
-		menu_confirm_dialog.cancel_button_text = "留在这里"
+		menu_confirm_dialog.cancel_button_text = "继续游戏"
 		menu_confirm_dialog.exclusive = true
 		menu_confirm_dialog.confirmed.connect(_leave_to_menu)
-		menu_confirm_dialog.add_button("设置", true, &"settings")
 		menu_confirm_dialog.custom_action.connect(func(action: StringName):
 			if action == &"settings":
 				menu_confirm_dialog.hide()
 				GameSettings.open_panel())
 		$Interface.add_child(menu_confirm_dialog)
 		preload("res://scripts/hd2d/folio.gd").attach_dialog(menu_confirm_dialog)
+		menu_confirm_dialog.add_hints($Interface/DialogShade)
 	if not menu_confirm_dialog.visible:
 		menu_confirm_dialog.popup_centered()
 
@@ -1844,7 +1850,7 @@ func town_input(event: InputEvent) -> void:
 	update_town_candidate(0.0)
 	if town_priority_input(event):
 		return
-	if event.is_action_pressed("talent_tree", true):
+	if TALENT_SERVICE.ENABLED and event.is_action_pressed("talent_tree", true):
 		get_viewport().set_input_as_handled()
 		if not event.is_echo():
 			_open_talent_tree()
@@ -2194,6 +2200,7 @@ func _story_interaction_icon(button: Dictionary) -> Texture2D:
 
 func _setup_town_action_prompt() -> void:
 	town_prompt = TOWN_INTERACTION_PROMPT.new()
+	town_prompt.at_village = true
 	$Interface.add_child(town_prompt)
 	town_prompt.pressed.connect(_click_town_interaction_prompt)
 
@@ -2213,10 +2220,10 @@ func refresh_town_interaction_prompt() -> void:
 		town_prompt.dismiss()
 		return
 	if town_candidate == practice_yard.HANDLE:
-		practice_yard.present(self)
+		town_prompt.dismiss()
 		return
 	var gate := town_candidate == town_fog_gate_handle
-	var caption := "出战准备" if town_done(&"V02") else "雾门"
+	var caption := "进入雾门" if town_done(&"V02") else "雾门"
 	var icon: Texture2D
 	var npc_id := StringName()
 	if not gate:
@@ -2230,8 +2237,8 @@ func refresh_town_interaction_prompt() -> void:
 		if options.size() > 1:
 			caption = "互动"
 		elif options.size() == 1 and str(STORY_ACTION_CATALOG.button_action(options[0]).get("kind", "")) != "play_dialogue":
-			caption = TOWN_INTERACTION_PROMPT.registered_caption(options[0])
-			icon = _story_interaction_icon(options[0])
+			town_prompt.dismiss()
+			return
 	if npc_id==&"npc_villager_01" and _bundle_due(): caption="交药包"
 	if npc_id==&"npc_villager_01" and _water_due(): caption="告知水情"
 	elif npc_id=="npc_villager_01" and _road_report_due(): caption="出示石样"
@@ -2266,7 +2273,7 @@ func update_town(delta: float) -> void:
 			if not action.is_empty():
 				_apply_story_action(action, {"source":"system", "proximity":true, "npc_id":String(TOWN_GUARD_ID)})
 	town_soldier_near = soldier_near
-	status.text = "格雷弗德村庄   ·   金币 %d" % int(save.get_value("village", "coins", 0))
+	status.text = "格雷弗德村   ·   金币 %d" % int(save.get_value("village", "coins", 0))
 	if practice_yard.stage:
 		if town_candidate != practice_yard.HANDLE or quest_ui_suppressed():
 			practice_yard.stop()
@@ -2275,7 +2282,7 @@ func update_town(delta: float) -> void:
 	refresh_town_interaction_prompt()
 	# Keep only general controls in the persistent hint. The contextual F lives
 	# beside the object and is never duplicated in the corner.
-	hint.text = "" if quest_ui_suppressed() else BINDINGS.movement() + " 移动   ·   " + BINDINGS.label("alchemy") + " 工房   ·   " + BINDINGS.label("journal") + " 手记"
+	hint.text = "" if quest_ui_suppressed() else BINDINGS.movement() + " 移动   ·   " + BINDINGS.label("alchemy") + " 工房   ·   " + BINDINGS.label("dodge") + " 闪避   ·   Esc 菜单"
 	hint.visible = not hint.text.is_empty()
 	_update_town_quest_ui(delta)
 
@@ -2668,8 +2675,6 @@ func _physics_process(delta: float) -> void:
 			var slow := FAMILY_HITS.walk_scale(entry)
 			if rooted:
 				slow = 0.0
-			if quality_battle:
-				slow = minf(slow, quality_battle.runes.enemy_speed_scale(entry, slow))
 			var raid := world_events != null and world_events.raid_target(entry)
 			var target: Vector2 = actors.to_global(world_events.center) if raid else player.global_position
 			var goal := Vector2.INF
@@ -2774,7 +2779,7 @@ func _update_loot(delta: float) -> void:
 		if not is_instance_valid(art):
 			pickups.remove_at(i)
 			continue
-		var pull := normal_pull if drop.kind == 1 and not drop.has("_qr_reward") else 0.0
+		var pull := normal_pull if drop.kind == 1 else 0.0
 		if mirror_loot and not drop.has("magnet_speed") and art.position.distance_squared_to(hero) > (orb_reach_sq if pull != 0.0 else reach_sq):
 			continue
 		var claimed := LOOT_MOTION.advance_magnet(drop, hero, delta, attract, extra_reach+pull)
@@ -2782,11 +2787,9 @@ func _update_loot(delta: float) -> void:
 			if drop.kind == 0:
 				coins += 1
 			else:
-				xp += int(drop._qr_reward) if drop.has("_qr_reward") else experience_award(talent_run.orb_experience())
-				if quality_battle and not drop.has("_qr_reward"):
+				xp += experience_award(talent_run.orb_experience())
+				if quality_battle:
 					quality_battle.runes.on_xp_pickup()
-			if quality_battle:
-				quality_battle.runes.on_loot_collected(drop)
 			art.queue_free()
 			pickups.remove_at(i)
 		elif not mirror_loot:
@@ -2806,8 +2809,6 @@ func _update_loot(delta: float) -> void:
 		if not flying and LOOT_MOTION.advance_magnet(drop, hero, delta, attract, extra_reach):
 			if run_manager:
 				run_manager.collect_material(String(drop.material_id), int(drop.amount))
-				if quality_battle:
-					quality_battle.runes.on_loot_collected(drop)
 			art.queue_free()
 			material_drops.remove_at(i)
 			continue
@@ -3000,6 +3001,10 @@ func launch_basic_projectile(target: Dictionary, serial := 0, visual_branch := 0
 		state.visual_branch = visual_branch
 		state.damage *= quality_battle.runes.power_factor("magic_bolt") + BASIC_BOLT_RUNES.stat_bonus("damage_up", quality_battle.runes.rank("magic_bolt", "damage_up", serial))
 		var speed_factor := 1.0 + BASIC_BOLT_RUNES.stat_bonus("shot_speed", quality_battle.runes.rank("magic_bolt", "shot_speed", serial))
+		var factors: Vector2 = quality_battle.runes.paths.projectile_factors(quality_battle.runes,"magic_bolt",serial)
+		state.body_scale = factors.x
+		state.velocity_scale = factors.y
+		speed_factor *= factors.y
 		state.speed *= speed_factor
 		state.left /= speed_factor
 		state.reach = BASIC_BOLT_REACH*(1.0+BASIC_BOLT_RUNES.stat_bonus("cast_range",quality_battle.runes.rank("magic_bolt","cast_range",serial)))
@@ -3039,7 +3044,7 @@ func advance_basic_projectiles(delta: float) -> void:
 			var distance_to_target := (state.pos as Vector2).distance_to(target.body.position)
 			if not (state.pos as Vector2).is_equal_approx(goal):
 				state.finished = true
-			elif distance_to_target <= (0.001 if state.pierce else float(target.get("event_hit_radius",18.0))):
+			elif distance_to_target <= (0.001 if state.pierce else float(target.get("event_hit_radius",18.0))+9.0*(float(state.get("body_scale",1.0))-1.0)):
 				state.finished = not bool(state.get("pierce", false)) or direction.is_zero_approx()
 				if not state.finished:
 					state.pos = target.body.position
@@ -3219,6 +3224,7 @@ func capture_run() -> Dictionary:
 	state.level_alchemy_pending = _rune_reward_due() if quality_battle else _level_alchemy_pending
 	state.level_alchemy_remaining = _level_alchemy_remaining
 	state.paced_kills = paced_kills
+	state.loot_budget = loot_budget.snapshot()
 	state.timed_elite_period = _timed_elite_period
 	state.kills_by_kind = kills_by_kind.duplicate()
 	for runtime in alchemy_system.skills.runtimes:
@@ -3252,6 +3258,7 @@ func restore_run(state: Dictionary) -> void:
 	# the amount below the cap verbatim; staging into a Boss never heals.
 	hp = clampf(hp, 0.0, max_health())
 	paced_kills = maxi(0, int(state.get("paced_kills", 0)))
+	loot_budget.restore(state.get("loot_budget", {}), run_time)
 	# Older saves already played all elapsed intervals. Never replay their spawns.
 	_timed_elite_period = int(state.get("timed_elite_period", _elapsed_elite_periods()))
 	_timed_elite_retry = 0.0
@@ -4035,8 +4042,6 @@ func advance_webs(delta: float) -> void:
 			shot.age += delta
 			shot.height = lerpf(FAUNA.STONE_RELEASE_HEIGHT, 16.0, smoothstep(0.0, 0.16, shot.age))
 		var speed := FIELD_ENEMY.WATER_SHOT_SPEED if shot.water else FIELD_ENEMY.SPIDER_SHOT_SPEED
-		if quality_battle:
-			speed *= quality_battle.runes.projectile_speed_scale(actors.to_local(at))
 		var step: Vector2 = shot.direction * speed * minf(delta, shot.remaining)
 		var goal := at + step
 		_shot_ray.from = at
@@ -4117,8 +4122,8 @@ func _reflect_enemy_shots(delta: float) -> void:
 			if flight.shot.get("uncancellable", false):
 				continue
 			var start: Vector2 = flight.pos
-			var pace := float(quality_battle.runes.projectile_speed_scale(start)) if quality_battle else 1.0
-			var end: Vector2 = start + flight.direction * float(flight.speed) * minf(delta, float(flight.left)) * pace
+
+			var end: Vector2 = start + flight.direction * float(flight.speed) * minf(delta, float(flight.left))
 			end = flight.clip.call(start, end) if flight.has("clip") else _clip_terrain_bolt(start, end)
 			var before: Vector2 = player.ordinary_from if player.ordinary_motion else player.position
 			var relative_start := start - before
@@ -4278,10 +4283,6 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 		return dealt
 	var at := body.position
 	if quality_battle:
-		if entry.has("_qr_gild") and not entry.get("_qr_paid",false):
-			var bonus: Dictionary = entry._qr_gild
-			if bonus.uid==quality_battle.runes._uid(bonus.host,"gild"):
-				quality_battle.runes._pay_reward(bonus.host,bonus.tier,entry,0)
 		if entry.get("elite",false) and not entry.get("boss", false):
 			quality_battle.offer_catalyst(true)
 	enemies.erase(entry)
@@ -4322,18 +4323,19 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 	var ordinary_spawn: bool = entry.get("ordinary_spawn", false)
 	if ordinary_spawn:
 		paced_kills += 1
-	if DROP_TABLE.TEST_ALL_MATERIALS or entry.get("expedition_elite", false) or not ordinary_spawn or paced_kills % enemy_config.normal_material_every == 0:
-		drop_materials(at, entry.get("elite", false), body.kind == FIELD_ENEMY.Kind.MUSHROOM)
+	var elite_drop: bool = entry.get("elite", false) or entry.get("expedition_elite", false)
+	var rewards := loot_budget.defeat(run_time, kills, elite_drop, rng,
+		enemy_config.normal_material_every if enemy_config else 4, enemy_config.normal_coin_every if enemy_config else 3)
+	if rewards.x > 0:
+		drop_materials(at, elite_drop, body.kind == FIELD_ENEMY.Kind.MUSHROOM)
 	if kills == 8 and opening_supply_eligible:
 		for i in 3:
 			if inventory[i] == 0:
 				inventory[i] = 1
 	if kills % 24 == 0:
 		inventory[4] += 1
-	# Event waves also pay on the level cadence. Elite rewards stay guaranteed.
-	var coin_step:int=paced_kills if ordinary_spawn else kills-paced_kills
-	if entry.get("elite",false) or entry.get("expedition_elite",false) or coin_step % enemy_config.normal_coin_every == 0:
-		add_pickup(at + Vector2(-9, 0), 0)
+	for i in rewards.y:
+		add_pickup(at + Vector2(-9, 0).rotated(i * 1.6), 0)
 	add_pickup(at + Vector2(9, 0), 1)
 	return dealt
 
@@ -4881,7 +4883,7 @@ func _finish_settlement(victory:bool) -> void:
 		player.locked = false
 		return
 	var lines := PackedStringArray(["素材 +%d" % ledger.total()])
-	for id in MATERIALS.ids():
+	for id in MATERIALS.inventory_ids():
 		var count := ledger.count(id)
 		if count > 0:
 			lines.append("%s ×%d" % [MATERIALS.name_of(id), count])
@@ -4920,13 +4922,15 @@ func _finish_settlement(victory:bool) -> void:
 		summary.get_node("Status").text+="\n再战捷径 · 新石样 + 一处事件开门，石粉护膜减免 35% 首领伤害。"
 	if saved and not report_water:
 		summary.get_node("Status").text += _return_objective()
-	ENTRY_RESULTS.close_run(summary, level_id, material_kinds)
+	ENTRY_RESULTS.close_run(summary, level_id, material_kinds, self)
 	$Interface/RunSettlement.show()
 
 func _reaction_report() -> PackedStringArray:
 	var report:=quality_battle.report_lines() if quality_battle else PackedStringArray()
 	if is_instance_valid(boss) and boss.manor and boss.manor.rent_turned>0:
 		report.insert(0,"染绿 %d 份租粮 · 反噬 %d 伤害"%[boss.manor.rent_turned,roundi(boss.manor.returned_damage)])
+	if run_manager and run_manager.ledger and run_manager.ledger.manor_formulas:
+		report.insert(0,"首次击败庄园主 · 获得形体、机制、触发三张配方，可在工房进行药剂炼金。")
 	return report
 
 func victory_summary_open() -> bool:
@@ -4953,7 +4957,7 @@ func request_victory_return() -> void:
 	player.locked = true
 	var ledger: RunMaterialLedger = run_manager.ledger
 	var materials := {}
-	for id in MATERIALS.ids():
+	for id in MATERIALS.inventory_ids():
 		if ledger.count(id) > 0:
 			materials[MATERIALS.name_of(id)] = ledger.count(id)
 	var rows := kills_by_kind.duplicate()
@@ -4969,7 +4973,7 @@ func request_victory_return() -> void:
 		add_child(battle_summary)
 	var follow_up:=_return_objective()
 	if _reclaim_note()!="": follow_up=" · "+_reclaim_note()+follow_up
-	battle_summary.present({"boss_name":boss.display_name, "kills":rows, "total_kills":kills,
+	battle_summary.present({"boss_name":boss.display_name, "kills":rows, "total_kills":kills, "coins":coins,
 		"reactions":_reaction_report(),
 		"boss_seconds":boss_fight_seconds, "materials":materials, "total_materials":ledger.total(),
 		"status":("已结算 %d 金币" % coins)+follow_up if run_rewards_saved else _story_failure_text("保存失败，本局收益已保留。")})

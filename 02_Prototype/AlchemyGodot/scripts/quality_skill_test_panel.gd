@@ -8,7 +8,7 @@ const COMBAT_HUD := preload("res://scripts/combat_hud.gd")
 const SKIN := preload("res://scripts/hd2d/skill_folio.gd")
 const F := SKIN.F
 const INK := Color("#f3eddc")
-const MUTED := Color("#b5c3b9")
+const MUTED := Color("#cdbfb4")
 const GOLD := Color("#f1cc88")
 const TIER := ["Ⅰ","Ⅱ","Ⅲ"]
 const CATALYST_PANEL := preload("res://scripts/resonance_catalyst_panel.gd")
@@ -18,6 +18,7 @@ const BASE_RUNE_EXAMPLES := {
 	"damage_up":"sk_fireball", "quick":"sk_soul_needle", "area_up":"sk_blast_flask",
 	"heal_up":"sk_renewal_flask", "control_time":"sk_mist_flask", "cast_range":"sk_fireball",
 	"zone_time":"sk_firewall", "push_distance":"sk_mica_armor_v6", "shot_speed":"sk_soul_needle",
+	"enlarge":"sk_fireball", "shrink":"sk_fireball",
 }
 const FAMILY_EXAMPLE := {"star":"sk_fireball","tide":"sk_condensing_tube","crystal":"sk_ground_spike","aether":"sk_soul_orb"}
 const POTIONS := SKIN.SPELLS.ORIGINS
@@ -30,6 +31,10 @@ const FAMILY_TIPS := {
 
 var stage
 var panel := PanelContainer.new()
+var results := VBoxContainer.new()
+var mode_tabs := TabBar.new()
+var shortcuts := HBoxContainer.new()
+var socket_views: Array[Control] = []
 var scroll := ScrollContainer.new()
 var body := VBoxContainer.new()
 var fold: Button
@@ -73,6 +78,9 @@ var switch_editor: Button
 var base_rune := OptionButton.new()
 var base_tier := OptionButton.new()
 var base_details := Label.new()
+var base_tokens: Array[Button] = []
+var compare_base: Button
+var saved_tier := 1
 var build_dummy_count := 3
 var solo_button: Button
 var example_button: Button
@@ -98,36 +106,66 @@ func setup(source) -> void:
 	stage = source
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# These controls draw only the tinted backgrounds. Buttons and labels
+	# use their own materials and the firing area stays unobstructed.
+	material = F.IMPRINT
+	results.material = F.IMPRINT
+	shortcuts.material = F.IMPRINT
 	panel.name = "BuildConsole"
 	add_child(panel)
 	SKIN.install(panel)
-	SKIN.panel(panel, 11)
+	var margin := StyleBoxEmpty.new()
+	margin.set_content_margin_all(9)
+	panel.add_theme_stylebox_override("panel",margin)
 	var outer := VBoxContainer.new()
-	outer.add_theme_constant_override("separation",5)
+	outer.add_theme_constant_override("separation",9)
 	panel.add_child(outer)
 	var header := _row(outer)
-	var title := _label(header,"炼金演练",20,GOLD)
+	var title := _label(header,"炼金演练",23,F.PAPER)
+	title.add_theme_font_override("font",F.display_font())
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Both room types are visible without opening the old popup. Keep its
+	# selection as the single command path for automation and replays.
 	_menu(header,arena_mode,"ArenaMode")
-	arena_mode.custom_minimum_size.x = 98
-	arena_mode.add_item("木桩测伤")
-	arena_mode.add_item("游走群怪")
-	arena_mode.tooltip_text = "木桩方便对比伤害。群怪在场内自由移动，不追击、不攻击，击杀后自动补充。切换时重试当前配置。"
+	arena_mode.hide()
+	for mode in ["木桩测伤","游走群怪"]:
+		arena_mode.add_item(mode)
+		mode_tabs.add_tab(mode)
+	mode_tabs.tooltip_text = "木桩方便对比伤害。群怪在场内自由移动，不追击、不攻击，击杀后自动补充。切换时重试当前配置。"
 	arena_mode.item_selected.connect(_change_arena_mode)
-	_button(header,"菜单",stage.return_to_menu,"ReturnMenu")
-	fold = _button(header,"收起",toggle_panel,"Fold")
+	mode_tabs.tab_changed.connect(func(index: int):
+		arena_mode.select(index)
+		arena_mode.item_selected.emit(index))
+	_tabs(header,mode_tabs)
+	mode_tabs.custom_minimum_size.x = 225
+	add_child(results)
+	results.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	results.add_theme_constant_override("separation",2)
+	_attach_label(results,skills_label,15,INK,"ActiveSkills")
+	_attach_label(results,status,14,MUTED,"CombatStatus")
+	for label in [status,skills_label]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.mouse_filter = Control.MOUSE_FILTER_PASS
+		label.add_theme_color_override("font_shadow_color",Color("#100d14dd"))
+		label.add_theme_constant_override("shadow_offset_y",1)
+	results.draw.connect(func():
+		var bounds := Rect2(Vector2.ZERO,results.size)
+		_wash(results,bounds.grow(9),38.0,true))
+	add_child(shortcuts)
+	shortcuts.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	shortcuts.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	shortcuts.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	shortcuts.offset_bottom = -8
+	shortcuts.add_theme_constant_override("separation",0)
+	fold = _key_button("Tab","收起面板",toggle_panel,"Fold")
 	fold.tooltip_text = "Tab 收起或展开，战斗继续。"
-	SKIN.heading(title, 21, "laurel", 29)
-	SKIN.rule(outer)
-	_attach_label(outer,skills_label,14,INK,"ActiveSkills")
-	_attach_label(outer,status,13,MUTED,"CombatStatus")
-	status.mouse_filter = Control.MOUSE_FILTER_PASS
+	_key_button("F5","重试",apply_draft,"RetryBuild")
+	_key_button("Esc","返回主菜单",stage.return_to_menu,"ReturnMenu")
+	shortcuts.draw.connect(func(): _wash(shortcuts,Rect2(Vector2.ZERO,shortcuts.size),44.0,true))
 	tabs.name = "TestTabs"
 	for tab in ["技能编组","符文试装","场地演示","基础符文"]:
 		tabs.add_tab(tab)
-	tabs.focus_mode = Control.FOCUS_NONE
-	SKIN.tab_bar(tabs)
-	outer.add_child(tabs)
+	_tabs(outer,tabs)
 	outer.add_child(scroll)
 	scroll.name = "PageScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -145,7 +183,7 @@ func setup(source) -> void:
 	_build_arena()
 	_build_base_rune_trials()
 	_attach_label(outer,pending_label,13,GOLD,"ActionResult")
-	skills_label.add_theme_color_override("font_color", F.MINT)
+	skills_label.add_theme_color_override("font_color", F.PAPER)
 	pending_label.add_theme_color_override("font_color", F.GOLD)
 	for page in pages:
 		for line in page.get_children():
@@ -158,6 +196,59 @@ func setup(source) -> void:
 	_size_panel()
 	_show_page(0)
 	_refresh_all()
+
+func _tabs(parent: Control, bar: TabBar) -> void:
+	bar.focus_mode = Control.FOCUS_NONE
+	bar.tab_alignment = TabBar.ALIGNMENT_CENTER
+	bar.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	SKIN.tab_bar(bar)
+	bar.add_theme_font_size_override("font_size",16)
+	for state in ["tab_selected","tab_hovered","tab_unselected"]:
+		var box: StyleBoxFlat = F.box(Color.TRANSPARENT,Color.TRANSPARENT,0,0)
+		box.content_margin_left = 13
+		box.content_margin_right = 13
+		box.content_margin_bottom = 11
+		box.content_margin_top = 8
+		if state == "tab_selected":
+			box.border_width_bottom = 2
+			box.border_color = F.GOLD
+		elif state == "tab_hovered":
+			box.bg_color = Color("#ffc85e10")
+		bar.add_theme_stylebox_override(state,box)
+	parent.add_child(bar)
+
+
+func _key_button(key: String, title: String, action: Callable, id: String) -> Button:
+	var button := _button(shortcuts,title,action,id)
+	var cap := StyleBoxEmpty.new()
+	cap.content_margin_left = 48
+	cap.content_margin_right = 13
+	for state in ["normal","hover","pressed"]:
+		button.add_theme_stylebox_override(state,cap)
+	button.custom_minimum_size.y = 36
+	button.add_theme_color_override("font_color",F.PAPER)
+	button.add_theme_color_override("font_hover_color",F.GOLD)
+	button.draw.connect(func():
+		button.draw_style_box(F.box(Color("#f2d194"),Color.TRANSPARENT,3,0),Rect2(5,8,35,20))
+		button.draw_string(button.get_theme_default_font(),Vector2(5,23),key,HORIZONTAL_ALIGNMENT_CENTER,35,13,F.DEEP))
+	return button
+
+
+# Soft edges leave the firing area readable while the controls stay legible.
+func _wash(node: Control, bounds: Rect2, width: float, right: bool) -> void:
+	var tint := Color("#16121cf0")
+	var edge := bounds.position if right else Vector2(bounds.end.x,bounds.position.y)
+	var offset := Vector2(-width if right else width,0)
+	var down := Vector2(0,bounds.size.y)
+	node.draw_rect(bounds,tint)
+	node.draw_polygon(PackedVector2Array([edge,edge+down,edge+down+offset,edge+offset]),
+			PackedColorArray([tint,tint,Color(tint,0),Color(tint,0)]))
+
+
+func _draw() -> void:
+	if panel.visible:
+		_wash(self,Rect2(0,0,panel.offset_right,size.y),size.x*0.072,false)
+
 
 func _row(parent: Control) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -263,21 +354,35 @@ func _build_skills() -> void:
 	potion_menu.item_selected.connect(func(_i): _refresh_picks())
 	for i in 5:
 		var row := _row(page)
-		_label(row,"%02d"%(i+1),14,MUTED)
+		row.custom_minimum_size.y = 57
+		row.draw.connect(_rule.bind(row))
 		# Show the recipe on the left and its category in the dropdown.
-		var image := SKIN.badge(null, 30)
+		var image := SKIN.badge(null, 42)
+		image.size_flags_vertical = SIZE_SHRINK_CENTER
+		image.draw.connect(_skill_frame.bind(image,i))
 		image.name = "SkillPortrait%d" % (i + 1)
 		row.add_child(image)
 		_pictures.append(image)
 		var pick := OptionButton.new()
 		_menu(row,pick,"SkillSlot%d"%(i+1))
 		pick.item_selected.connect(_pick_changed.bind(i))
+		pick.add_theme_font_size_override("font_size",16)
 		picks.append(pick)
+		image.mouse_filter = Control.MOUSE_FILTER_STOP
+		image.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		image.gui_input.connect(_open_picker.bind(pick))
+		var sockets := Control.new()
+		sockets.custom_minimum_size.x = 99
+		sockets.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sockets.draw.connect(_draw_sockets.bind(sockets,i))
+		row.add_child(sockets)
+		socket_views.append(sockets)
 		var inspect := _button(row,"试符文",_open_rune_slot.bind(i),"InspectSlot%d"%(i+1))
-		inspect.custom_minimum_size.x = 65
+		inspect.custom_minimum_size.x = 72
+		inspect.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
+		inspect.add_theme_stylebox_override("disabled",StyleBoxEmpty.new())
 		inspect.tooltip_text = "单独试放此技能，点击符文立即生效。返回后恢复编组。"
 		slot_states.append(inspect)
-	page.add_child(HSeparator.new())
 	var summary := _row(page)
 	_detail_art = SKIN.badge(null, 38)
 	summary.add_child(_detail_art)
@@ -286,12 +391,51 @@ func _build_skills() -> void:
 	_attach_label(summary,detail_name,18,GOLD,"SelectedSkill")
 	_attach_label(page,detail,14,INK,"SkillDescription")
 	var controls := _row(page)
-	solo_button = _button(controls,"单独试放",_toggle_solo,"SoloPreview")
-	F.action(solo_button, true, 14)
 	example_button = _button(controls,"布置条件",_example.bind(false),"PrepareExample")
-	_button(controls,"重试 F5",apply_draft,"RetryBuild")
-	var hint := _label(page,"更改技能会重新开局；试放不消耗库存。",12,MUTED)
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	solo_button = _button(controls,"单独试放",_toggle_solo,"SoloPreview")
+	F.action(solo_button, true, 17)
+	F.action(example_button, false, 17)
+	for button in [example_button,solo_button]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 46
+		button.tooltip_text = "更改技能会重新开局，试放不消耗库存。"
+
+
+func _open_picker(event: InputEvent,pick: OptionButton) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		pick.show_popup()
+
+
+func _skill_frame(mark: TextureRect,index: int) -> void:
+	var center := mark.size*0.5
+	var selected: bool = index < roster.size() and focused == roster[index]
+	mark.draw_circle(center,21,F.GOLD if selected else Color("#baa28255"),false,1,true)
+	if selected:
+		mark.draw_arc(center,23,0.4,2.8,20,F.GOLD,1,true)
+		F.diamond(mark,center-Vector2(0,21),3,F.GOLD)
+	elif index >= roster.size():
+		mark.draw_line(center-Vector2(6,0),center+Vector2(6,0),F.MUTED)
+		mark.draw_line(center-Vector2(0,6),center+Vector2(0,6),F.MUTED)
+
+
+func _rule(row: Control) -> void:
+	row.draw_line(Vector2(2,row.size.y+2),Vector2(row.size.x-2,row.size.y+2),Color("#be95544f"))
+
+
+func _draw_sockets(row: Control,index: int) -> void:
+	if index >= roster.size():
+		return
+	var host: String = roster[index]
+	for j in RUNES.socket_count(host,false):
+		var at := Vector2(16 + j*33,row.size.y*0.5)
+		var item := _get_binding(host,j)
+		row.draw_circle(at,13,Color("#100e17de"))
+		row.draw_circle(at,13,Color("#967c5a85") if item.is_empty() else F.GOLD,false,1,true)
+		if not item.is_empty():
+			var token := SKIN.RUNES.texture(item.rune)
+			if token:
+				row.draw_texture_rect(token,Rect2(at-Vector2(9,9),Vector2(18,18)),false,F.PAPER)
+
 
 func _build_runes() -> void:
 	var top := _row(pages[1])
@@ -352,6 +496,36 @@ func _switch_rune_editor() -> void:
 		_refresh_runes()
 		pending_label.text = "已恢复原编组，可逐孔指定符文。"
 
+func rune_token(button: Button, large := false) -> void:
+	var icon_width := 32 if large else 21
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.custom_minimum_size.y = 87 if large else 50
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.add_theme_constant_override("icon_max_width",icon_width)
+	button.add_theme_constant_override("h_separation",7 if large else 4)
+	var pad := StyleBoxEmpty.new()
+	pad.content_margin_top = 12 if large else 3
+	for state in ["normal","hover","pressed"]:
+		button.add_theme_stylebox_override(state,pad)
+	button.add_theme_color_override("font_hover_color",F.GOLD)
+	button.draw.connect(func():
+		var bright: bool = button.is_hovered() or button.get_meta("selected",false)
+		var at := Vector2(button.size.x*0.5,28 if large else 13.5)
+		var radius := 24 if large else 13
+		button.draw_circle(at,radius,F.GOLD if bright else Color("#c49e694a"),false,1,true)
+		if bright:
+			button.draw_arc(at,radius+2,-1.3,1.3,18,Color(F.HONEY,0.7),1,true)
+			F.diamond(button,at-Vector2(radius,0),3,F.GOLD))
+
+
+func select_token(button: Button, selected: bool) -> void:
+	button.set_meta("selected",selected)
+	button.add_theme_color_override("font_color",GOLD if selected else INK)
+	button.add_theme_color_override("icon_normal_color",GOLD if selected else INK)
+	button.queue_redraw()
+
+
 func _build_base_rune_trials() -> void:
 	var page := pages[BASE_RUNE_PAGE]
 	var row := _row(page)
@@ -365,13 +539,45 @@ func _build_base_rune_trials() -> void:
 	base_tier.select(1)
 	base_rune.item_selected.connect(func(_i): _run_base_trial())
 	base_tier.item_selected.connect(func(_i): _run_base_trial())
-	_attach_label(page,base_details,14,INK,"BaseRuneDetails")
-	_button(page,"重新试放 F5",_run_base_trial,"RetryBaseRune")
+	var grid := GridContainer.new()
+	grid.columns = 4
+	page.add_child(grid)
+	for i in base_rune.item_count:
+		var entry := _button(grid,RUNE_PRACTICE.SHORT.get(base_rune.get_item_metadata(i),base_rune.get_item_text(i)),_select_base_token.bind(i),"BaseToken%d" % i)
+		entry.icon = base_rune.get_item_icon(i)
+		entry.tooltip_text = base_rune.get_item_text(i)
+		rune_token(entry,true)
+		base_tokens.append(entry)
+	_attach_label(page,base_details,15,INK,"BaseRuneDetails")
+	row = _row(page)
+	compare_base = _button(row,"切裸招",_compare_base,"CompareBase")
+	var retry := _button(row,"重新试放",_run_base_trial,"RetryBaseRune")
+	var back := _button(row,"返回编组",func(): tabs.current_tab = 0,"BackToGroup")
+	for button in [compare_base,retry,back]:
+		F.action(button,button == back,16)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 45
+
+
+func _select_base_token(index: int) -> void:
+	base_rune.select(index)
+	_run_base_trial()
+
+
+func _compare_base() -> void:
+	base_tier.select(saved_tier if base_tier.selected == 0 else 0)
+	_run_base_trial()
+
 
 func _run_base_trial() -> void:
 	var rune := _value(base_rune)
 	var host: String = BASE_RUNE_EXAMPLES[rune]
 	var tier := base_tier.selected
+	for i in base_tokens.size():
+		select_token(base_tokens[i],i == base_rune.selected)
+	if tier > 0:
+		saved_tier = tier
+	compare_base.text = "恢复符文" if tier == 0 else "切裸招"
 	var slots := RUNES.supported_slots(host,rune,false)
 	var bindings := []
 	if tier > 0 and not slots.is_empty():
@@ -389,6 +595,9 @@ func _run_base_trial() -> void:
 	_update_status()
 
 func _change_arena_mode(index: int) -> void:
+	if mode_tabs.current_tab != index:
+		mode_tabs.current_tab = index
+		return
 	if stage.roaming == (index == 1):
 		return
 	var previous = stage.quality_battle
@@ -398,6 +607,7 @@ func _change_arena_mode(index: int) -> void:
 		# 无效草稿由对应页给出错误提示，实际目标仍在原场地。
 		stage.roaming = not stage.roaming
 		arena_mode.select(int(stage.roaming))
+		mode_tabs.current_tab = int(stage.roaming)
 		return
 	for tool in dummy_tools:
 		tool.visible = not stage.roaming
@@ -407,6 +617,7 @@ func _change_arena_mode(index: int) -> void:
 
 func _build_arena() -> void:
 	var page := pages[2]
+	page.add_theme_constant_override("separation",12)
 	_label(page,"目标与角色",17,GOLD)
 	_attach_label(page,critical_stats,14,INK,"CriticalStats")
 	var row := _row(page)
@@ -452,7 +663,9 @@ func _build_arena() -> void:
 	row = _row(page)
 	var resonance_heading := _label(row,"炼金共鸣",17,GOLD)
 	resonance_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(row,"载入预设",func(): _preset(_value(preset_reaction)),"LoadResonancePreset")
+	var preset := _button(row,"载入预设",func(): _preset(_value(preset_reaction)),"LoadResonancePreset")
+	F.action(preset,true,15)
+	preset.custom_minimum_size = Vector2(112,33)
 	row = _row(page)
 	_menu(row,preset_family,"ResonanceFamily")
 	for family in SKILLS.FAMILY_NAMES:
@@ -471,6 +684,8 @@ func _build_arena() -> void:
 	blend_accent.hide()
 	blend_accent.tooltip_text = "当前阵容为四系融合，可指定本次副剂。"
 	charge = _button(row,"充满共鸣",_charge,"ChargeResonance")
+	F.action(charge,false,15)
+	charge.custom_minimum_size.y = 33
 	charge.tooltip_text = "作用于当前已启用的五招。更换示例后先点载入预设。"
 	row = _row(page)
 	_menu(row,catalyst_kind,"PracticeCatalystType")
@@ -529,9 +744,14 @@ func _grant_catalyst() -> void:
 	_update_status()
 
 func _size_panel() -> void:
+	var width := clampf(size.x*0.35,355,500)
+	var stats_width := clampf(size.x*0.36,360,520)
+	results.position = Vector2(size.x-stats_width-14,13)
+	results.size = Vector2(stats_width,0)
+	queue_redraw()
 	panel.anchor_bottom = 0
-	panel.offset_left = 10
-	panel.offset_right = 10+clampf(size.x*.34,320,440)
+	panel.offset_left = 16
+	panel.offset_right = width
 	panel.offset_top = 10
 	var needed := panel.get_combined_minimum_size().y
 	if scroll.visible:
@@ -541,13 +761,14 @@ func _size_panel() -> void:
 	var centred_left := (size.x-rack.size.x)*0.5
 	var clear_left := panel.offset_right+8 if scroll.visible else centred_left
 	var rack_left := clampf(maxf(centred_left, clear_left), 0, maxf(0,size.x-rack.size.x-8))
-	rack.position.x = rack_left
+	rack.position = Vector2(rack_left,size.y-rack.size.y-27)
 
 func toggle_panel() -> void:
 	scroll.visible = not scroll.visible
 	tabs.visible = scroll.visible
 	pending_label.visible = scroll.visible
-	fold.text = "收起" if scroll.visible else "展开"
+	panel.visible = scroll.visible
+	fold.text = "收起面板" if scroll.visible else "展开面板"
 	_size_panel()
 	_update_status()
 
@@ -603,7 +824,9 @@ func _refresh_picks() -> void:
 			pick.get_popup().set_item_tooltip(pick.item_count-1,SKIN.SPELLS.origin(candidate)+"\n"+SKILLS.TUNING[candidate].description)
 		_select(pick,id)
 		_pictures[i].texture = SKIN.SPELLS.texture(id)
-		pick.add_theme_stylebox_override("normal", F.plate(F.INK, F.EDGE))
+		pick.icon = null
+		pick.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+		socket_views[i].queue_redraw()
 		pick.tooltip_text = SKIN.SPELLS.origin(id)+"\n"+SKILLS.TUNING[id].description if id!="" else "选择技能后立刻加入编组。"
 		slot_states[i].disabled = id==""
 
@@ -786,6 +1009,7 @@ func _refresh_detail() -> void:
 	for i in slot_states.size():
 		var inspected: bool = i<roster.size() and roster[i]==selected
 		slot_states[i].add_theme_color_override("font_color",GOLD if inspected else MUTED)
+		_pictures[i].queue_redraw()
 
 func _refresh_all() -> void:
 	rebuilding = true
@@ -927,9 +1151,9 @@ func _update_status() -> void:
 	for i in slot_states.size():
 		var name_button := slot_states[i]
 		if i>=roster.size():
-			name_button.text = "空位"
+			name_button.text = ""
 		elif roster[i] in battle.active:
-			name_button.text = "试符文"
+			name_button.text = "试符文  ›"
 		else:
 			name_button.text = "暂停 ›"
 	var cast: String = stage.build_last_cast
@@ -939,7 +1163,7 @@ func _update_status() -> void:
 	if cast!="":
 		latest += " ×%d"%int(stage.build_casts.get(cast,0))
 	var full: bool = battle.active.size() == 5
-	var reaction := "已启用 %d/5" % battle.active.size()
+	var reaction := "技能编组　%d / 5" % battle.active.size()
 	_sync_blend_menu(battle.recipe)
 	charge.disabled = not full or battle.window_left > 0 or not battle.windup_visual.is_empty()
 	grant_bottle.disabled = not full or not battle.catalyst.is_empty()
@@ -962,6 +1186,10 @@ func _update_status() -> void:
 		skills_label.text = "%s　%s　%s" % [active_text,"裸招" if practice.bare else "带符文",layout]
 		status.text = "%s　命中 %d　实伤 %.1f　生命 %.0f\n%s" % [latest,stage.build_hits,stage.build_damage,stage.hp,stage.trial_summary()]
 		status.tooltip_text = stage.trial_breakdown()
+	skills_label.tooltip_text = ""
+	if stage.roaming:
+		skills_label.tooltip_text = skills_label.text
+		skills_label.text = "游走群怪　·　%d 只　·　不攻击" % stage._herd.COUNT
 	critical_stats.text = COMBAT_HUD.critical_stats_text(stage)
 	target_count.select(target_count.get_item_index(stage.test_dummy_count))
 	bolt.set_pressed_no_signal(stage.test_basic_attack)

@@ -77,12 +77,13 @@ func _run() -> void:
 		return
 	var furnace = village.workbench_ui
 	var page = furnace.skill_page
-	_check(not page.visible and furnace.get_node("%Codex").is_visible_in_tree(), "the furnace is the first page in a fresh village")
+	_check(not page.visible and not furnace.get_node("%Codex").is_visible_in_tree(), "the furnace is the first page in a fresh village")
 	furnace.get_node("%Codex").pressed.emit()
 	_check(page.visible and page.list.item_count == page.SKILLS.ids().size() and page.list.get_item_text(0).contains("？？？"), "a fresh codex shows anonymous entries")
 	page.back_requested.emit()
-	_pick_fireball(furnace)
-	_check(furnace.get_node("%Brew").disabled and not furnace.forecast.teaching and furnace.forecast.rate == 90, "empty stock cannot brew or claim the first-clear guarantee")
+	var initial: Dictionary = furnace.FORGE.preview(profile, FIREBALL)
+	_check(furnace.material_rows.values().all(func(row): return not row.button.visible), "empty stock hides every ingredient")
+	_check(furnace.get_node("%Brew").disabled and not initial.teaching and initial.rate == 90, "empty stock cannot brew or claim the first-clear guarantee")
 	_check(profile.snapshot() == before, "opening the forge does not change the story, stock or discoveries")
 	# The last skip is guarded against a matching Escape release.
 	for frame in 60:
@@ -93,7 +94,7 @@ func _run() -> void:
 	_check(not village.workbench_ui.visible, "Escape returns to the village")
 	_at(village, COTTAGE.DOOR - Vector2(0, 35))
 	_at(village, COTTAGE.WORKBENCH)
-	_check(village.town_candidate == &"V04" and village.town_prompt.action_text == "打开炼金工房", "the ordinary indoor bench advertises its available action")
+	_check(village.town_candidate == &"V04" and not village.town_prompt.is_visible_in_tree(), "the bench stays usable without displaying an indoor shortcut")
 	_key(KEY_F)
 	_check(village.workbench_ui.visible and village.active_dialogue == null and _story(village) == progress, "F at the bench opens alchemy without starting a future quest")
 	village.workbench_ui.close()
@@ -145,7 +146,8 @@ func _run() -> void:
 	menu.get_node("Actions/Workshop").pressed.emit()
 	village = current_scene
 	_check(village != menu and village.workbench_ui.visible and village.save_path == path.get_basename() + ".workshop-demo.cfg", "the menu demo opens a separate pre-stocked profile")
-	_check(village.profile_store.material_inventory.values().all(func(n): return n > 0) and village.profile_store.material_inventory.size() == 16, "the trial provides all active ingredients")
+	_check(village.profile_store.MATERIALS.ids().all(func(id): return village.profile_store.material_count(id) > 0), "the trial provides every base ingredient")
+	_check(village.profile_store.MATERIALS.MANOR.keys().all(func(id): return village.profile_store.material_count(id) == 0), "the trial does not grant boss drops")
 	# A pre-upgrade trial keeps the player's stock and receives the newer reagents only once.
 	var demo = village.profile_store
 	demo.save.erase_section_key("workshop_trial", "skill_supplies_seeded")
@@ -168,6 +170,8 @@ func _run() -> void:
 	village = current_scene
 	_check(village.profile_store.material_count("copper_filings") == 1, "returning to the trial does not refill ingredients")
 	_check(FileAccess.get_sha256(path) == regular_hash, "the demo leaves the normal campaign save byte-identical")
+	village.queue_free()
+	await create_timer(0.3).timeout
 	_finish()
 
 func _finish() -> void:

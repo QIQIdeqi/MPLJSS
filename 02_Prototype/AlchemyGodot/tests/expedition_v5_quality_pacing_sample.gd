@@ -92,7 +92,7 @@ func choose_rune() -> void:
 	if not field.skill_alchemy_open():
 		return
 	var runes = field.quality_battle.runes
-	var priorities := ["damage_up","quick","split","pierce","gild","reserve_damage","cast_range","area_up","link","extract"]
+	var priorities := ["damage_up","quick","split","pierce","enlarge","shrink","cast_range","area_up","link","extract"]
 	var choice := {}
 	var name := ""
 	var rank := 999

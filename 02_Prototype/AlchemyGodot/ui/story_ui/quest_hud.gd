@@ -10,7 +10,7 @@ const SECONDARY := Color("#ece0c3")
 const DETAIL_COLOR := Color("#d5c7a7")
 const ICON_SIZE := 26
 const LABEL_GAP := 12
-const TITLE_SIZE := 26
+const TITLE_SIZE := 20
 const DESCRIPTION_SIZE := 15
 const DETAIL_SIZE := 14
 const SECOND_LINE_OFFSET := 31.0
@@ -328,7 +328,7 @@ func _line(parent: Control, node_name: String, font_size: int, color: Color) -> 
 	node.add_theme_constant_override("shadow_offset_y", 1)
 	node.add_theme_constant_override("shadow_outline_size", 1)
 	if font_size == TITLE_SIZE:
-		node.add_theme_color_override("font_color", FOLIO.PAPER)
+		node.add_theme_color_override("font_color", FOLIO.HONEY)
 	parent.add_child(node)
 	return node
 

@@ -54,6 +54,8 @@ func _run() -> void:
 	if not _require(is_instance_valid(village) and village.scene_file_path == VILLAGE
 			and village.startup_complete and not root.has_node("StoryBookHandoff"), "prologue enters Greyford"):
 		return
+	village.get_node("StoryQueueOverlay/Skip").pressed.emit()
+	await create_timer(0.85).timeout
 	var store: ProfileStore = village.profile_store
 	if not _require(store.save_path == (isolated_save if disk else ""), "village save path is isolated"):
 		return

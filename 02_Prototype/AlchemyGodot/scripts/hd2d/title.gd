@@ -37,6 +37,7 @@ func install(menu: Control, actions: VBoxContainer) -> void:
 	scrim.mouse_filter = MOUSE_FILTER_IGNORE
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/hd2d/menu_light.gdshader")
+	mat.set_shader_parameter("seals", FOLIO.VEIL.get_shader_parameter("seals"))
 	scrim.material = mat
 	add_child(scrim)
 	scrim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -99,8 +100,8 @@ func _title_theme() -> Theme:
 	var theme := Theme.new()
 	for state: String in ["normal", "hover", "pressed", "focus", "disabled"]:
 		theme.set_stylebox(state, "Button", StyleBoxEmpty.new())
-	theme.set_font("font", "Button", FOLIO.display_font())
-	theme.set_font_size("font_size", "Button", 25)
+	theme.set_font("font", "Button", get_theme_default_font())
+	theme.set_font_size("font_size", "Button", 21)
 	theme.set_constant("outline_size", "Button", 4)
 	theme.set_color("font_outline_color", "Button", Color("#24150fbe"))
 	theme.set_color("font_color", "Button", Color("#f5ead9"))
@@ -120,6 +121,7 @@ func _process(delta: float) -> void:
 func _draw_track() -> void:
 	if not is_instance_valid(_track):
 		return
+	FOLIO.keys(_track, ["↑↓|选择", "Enter|确定"])
 	var pos := _actions.position
 	var x := pos.x + _actions.size.x * .5
 	var y := pos.y + _actions.size.y + 24
@@ -130,9 +132,9 @@ func _draw_track() -> void:
 		return
 	var centre := Vector2(x, pos.y + selected.position.y + selected.size.y * .5)
 	var light := .85 + .15 * sin(_time * 2.72)
-	var h := 21.0
+	var h := 24.0
 	var fill := Color("#b9853c")
-	var ornament_offset := maxf(123.0, selected.get_minimum_size().x * .5 + 16.0)
+	var ornament_offset := maxf(126.0, selected.get_minimum_size().x * .5 + 16.0)
 	for dir: int in [-1, 1]:
 		var side := Vector2(dir * 1.0, 0)
 		var anchor := centre + side * (ornament_offset + light * 4.0)

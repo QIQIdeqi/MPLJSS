@@ -84,10 +84,8 @@ func run() -> void:
 		if stage.ended:
 			break
 		await physics_frame
-	if DROPS.TEST_ALL_MATERIALS:
-		check(stage.run_manager.ledger.total() == before_boss + 1, "Wilds Boss adds just one unit to prior drops")
-	else:
-		check(stage.run_manager.ledger.count(gate.material) >= 6, "standard Wilds Boss credits gate focus")
+	var gain: int = stage.run_manager.ledger.total() - before_boss
+	check(gain >= 6 and gain <= 13 and stage.save.get_value("quality_skills","manor_formulas",false), "Wilds manor rewards and formula pages")
 	var expected := starting_inventory.duplicate()
 	for id: String in stage.run_manager.ledger.summary():
 		expected[id] += stage.run_manager.ledger.count(id)
@@ -142,7 +140,7 @@ func disk() -> ConfigFile:
 func saved_materials() -> Dictionary:
 	var save := disk()
 	var result := {}
-	for id in MATERIALS.ids():
+	for id in MATERIALS.inventory_ids():
 		result[id] = int(save.get_value("material_inventory", id, 0))
 	return result
 

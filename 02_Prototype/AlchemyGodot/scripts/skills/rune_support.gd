@@ -4,7 +4,6 @@ const CELL := 64.0
 const CATALOG := preload("res://scripts/skills/quality_rune_catalog.gd")
 
 var source: Node2D
-var _using_flask := false
 var _decoy := {}
 var _split := {}
 var _response := {}
@@ -23,7 +22,6 @@ func _bound_rank(q, host: String, rune: String, serial: int) -> int:
 
 func clear(_q) -> void:
 	source = null
-	_using_flask = false
 	_decoy.clear()
 	_split.clear()
 	_response.clear()
@@ -41,62 +39,14 @@ func detach(q, uid: String) -> void:
 				records.erase(key)
 	if _decoy.get("uid") == uid:
 		_end_shadow(q, false)
-	elif _decoy.has("ring") and q.slowed.get("uid") == uid:
-		_decoy.ring.finished = true
-		_decoy.erase("ring")
-	_propagate = _propagate.filter(func(work): return work.uid != uid)
+	for i in range(_propagate.size() - 1, -1, -1):
+		if _propagate[i].uid == uid:
+			_finish_native_marks(q, _propagate[i])
+			_propagate.remove_at(i)
 
-func on_cast(q, host: String, effect: String, level: int) -> void:
-	if effect == "shield" and q._claim_shared(q.shield, "film", host, 4.0):
-		var strength := CATALOG.param("film", "strength", level)
-		if q.shield.is_empty() or q.shield.end <= q.clock or strength >= q.shield.amount:
-			_film(q, host, strength, CATALOG.param("film", "duration", level))
-	elif effect == "slow_field" and q._claim_shared(q.slowed, "slowfield", host, 5.0):
-		q._finish_visuals("slowfield")
-		var duration := CATALOG.param("slowfield", "duration", level)
-		q.slowed = q._ticket(host, "slowfield", duration)
-		q.slowed.start = q.clock
-		q.slowed.radius = duration * CELL
-		q.slowed.scale = CATALOG.param("slowfield", "scale", level)
-		q._player_fx("slowfield", q.slowed.uid, duration, {"radius":q.slowed.radius})
-	elif effect == "retort" and CATALOG.CHART.base_id(host) == "sk_renewal_flask":
+func on_cast(q, host: String) -> void:
+	if CATALOG.CHART.base_id(host) == "sk_renewal_flask":
 		_response[host] = q._ticket(host, "retort", 2.0)
-
-func _film(q, host: String, strength: float, duration: float) -> void:
-	q._finish_visuals("film")
-	q.shield = q._ticket(host, "film", duration)
-	q.shield.start = q.clock
-	q.shield.amount = strength
-	q._player_fx("film", q.shield.uid, duration)
-
-func absorb_damage(q, amount: float, toward_source := Vector2.ZERO) -> float:
-	_using_flask = false
-	if amount <= 0.0:
-		return amount
-	var left := _block(q, amount, toward_source)
-	if left > 0.0:
-		var stored := _oldest(q, true)
-		if not stored.is_empty():
-			_using_flask = true
-			_film(q, stored.host, stored.amount, 2.0)
-			_spend(q, stored)
-			left = _block(q, left, toward_source)
-	return left
-
-func _block(q, amount: float, toward: Vector2) -> float:
-	if q.shield.is_empty() or q.shield.end <= q.clock:
-		return amount
-	var shield: Dictionary = q.shield
-	var used := minf(amount, shield.amount)
-	shield.amount -= used
-	if shield.amount <= 0.0:
-		q._finish_visuals("film", shield.uid)
-		q.shield = {}
-	if used > 0.0 and shield.get("rune", "film") == "film":
-		q.trigger(shield.host, "film")
-		q._player_fx("film_hit", shield.uid, 0.24, {"direction":toward.normalized()})
-		retort(q, shield.host, 1.5 if used >= amount else 1.0)
-	return amount - used
 
 func can_store(q, host: String) -> bool:
 	var level: int = q.rank(host, "store")
@@ -120,31 +70,33 @@ func on_heal(q, host: String, amount: float, serial := 0, _base_amount := -1.0) 
 			q.on_primary_effect(host, serial)
 	var owner := str(q.casts.get(serial, {}).get("_owner", q.borrowed_owner if host == q.borrowed_skill else host))
 	var level: int = q.rank(host, "store", serial)
-	var overflow := maxf(0.0, amount - actual)
-	if overflow > 0.0 and level > 0:
+	var overheal := maxf(0.0, amount - actual)
+	if overheal > 0.0 and level > 0:
 		var uid: String = q._uid(owner, "store")
 		if not uid.is_empty() and (serial == 0 or q.casts.get(serial, {}).get("store", {}).get("uid") == uid):
-			_seal(q, owner, uid, serial, overflow * CATALOG.param("store","ratio",level))
+			_seal(q, owner, uid, serial, overheal * CATALOG.param("store","ratio",level))
 	level = _bound_rank(q, host, "split", serial)
 	if CATALOG.CHART.base_id(host) == "sk_renewal_flask" and level > 0:
 		var supplies: Dictionary = _split.get(owner, {})
 		if supplies.is_empty() or int(supplies.get("serial", -1)) < serial:
-			var ticks := int(q.wave(serial).get("healing_ticks", 1))
-			supplies = {"uid":q._uid(owner, "split"), "serial":serial, "charges":level, "amount":0.35 * amount * ticks, "ready":q.clock + 0.5}
+			supplies = {"uid":q._uid(owner, "split"), "serial":serial, "charges":level, "amount":0.0, "ready":q.clock + 0.5}
 			_split[owner] = supplies
+		# Pool and delayed doses add strength to this batch, never extra charges.
+		if supplies.serial == serial and supplies.charges > 0:
+			supplies.amount += 0.35 * amount
 	return actual
 
 # One original cast can fill just one vial, including the individual ticks of a pool.
-func _seal(q, host: String, uid: String, serial: int, overflow: float) -> void:
+func _seal(q, host: String, uid: String, serial: int, overheal: float) -> void:
 	var stored: Dictionary = q.healing.get(uid, {})
 	var wave: Dictionary = q.wave(serial) if serial > 0 else {}
 	for part in [stored, stored.get("next", {})]:
 		if serial > 0 and part.get("serial") == serial:
-			part.amount += overflow
+			part.amount += overheal
 			return
 	if not can_store(q, host) or wave.get("sealed", false):
 		return
-	var vial := {"uid":uid, "host":host, "amount":overflow, "serial":serial, "time":q.clock}
+	var vial := {"uid":uid, "host":host, "amount":overheal, "serial":serial, "time":q.clock}
 	if stored.is_empty():
 		q.healing[uid] = vial
 	else:
@@ -152,14 +104,12 @@ func _seal(q, host: String, uid: String, serial: int, overflow: float) -> void:
 	wave.sealed = true
 	q._player_fx("store", uid, 0.48)
 
-func _oldest(q, with_film: bool) -> Dictionary:
+func _oldest(q) -> Dictionary:
 	var first := {}
 	for uid in q.healing.keys():
 		var vial: Dictionary = q.healing[uid]
 		if q._uid(vial.host, "store") != str(uid):
 			q.healing.erase(uid)
-			continue
-		if with_film and q.rank(vial.host, "film") == 0:
 			continue
 		if first.is_empty() or vial.get("time", 0.0) < first.get("time", 0.0):
 			first = vial
@@ -182,11 +132,9 @@ func on_player_hurt(q, lost: float) -> void:
 		if CATALOG.CHART.base_id(host) == "sk_renewal_flask" and _response[host].end > q.clock:
 			_response.erase(host)
 			retort(q, host)
-	if not _using_flask:
-		var first := _oldest(q, false)
-		if not first.is_empty() and q.field.heal_player(first.amount) > 0.0:
-			_spend(q, first)
-	_using_flask = false
+	var first := _oldest(q)
+	if not first.is_empty() and q.field.heal_player(first.amount) > 0.0:
+		_spend(q, first)
 
 func _split_recovery(q) -> void:
 	if _split.is_empty() or q.cooldowns.get("split_heal", 0.0) > q.clock or not is_instance_valid(q.field):
@@ -320,9 +268,6 @@ func on_mobility(q, host: String, start: Vector2, serial := 0) -> void:
 			if q.shadows.size() == int(CATALOG.param("decoy","count",level)):
 				break
 	q._show_fx("decoy", _decoy.uid, start, start, duration)
-	if q.slowed.get("host") == host and q.slowed.end > q.clock:
-		_decoy.ring = q._show_fx("slowfield", _decoy.uid, start, start,
-			minf(duration, q.slowed.end - q.clock), {"radius":q.slowed.radius * 0.5})
 
 func _near_pass(q, host: String) -> void:
 	var response: Dictionary = _response[host]
@@ -344,8 +289,6 @@ func _end_shadow(q, natural: bool) -> void:
 			if not immune(e):
 				var away: Vector2 = _decoy.pos.direction_to(e.body.position)
 				_slide(q, e.body, e.body.position + away * (0.8 * CELL))
-	if _decoy.has("ring"):
-		_decoy.ring.finished = true
 	q.shadows.clear()
 	q._finish_visuals("decoy", _decoy.uid)
 	_decoy = {}
@@ -370,7 +313,7 @@ func intercept(q, flying: Array, delta: float) -> void:
 		if flight.shot.get("uncancellable", false):
 			continue
 		var start: Vector2 = flight.pos
-		var end: Vector2 = start + flight.direction * float(flight.speed) * minf(delta, flight.left) * float(q.projectile_speed_scale(start))
+		var end: Vector2 = start + flight.direction * float(flight.speed) * minf(delta, flight.left)
 		end = flight.clip.call(start, end) if flight.has("clip") else q.field._clip_terrain_bolt(start, end)
 		var nearest := start if start.is_equal_approx(end) else Geometry2D.get_closest_point_to_segment(_decoy.pos, start, end)
 		if nearest.distance_to(_decoy.pos) <= 16.0:
@@ -383,26 +326,6 @@ func intercept(q, flying: Array, delta: float) -> void:
 			_decoy.blocks -= 1
 			if _decoy.blocks == 0:
 				return
-
-func projectile_speed_scale(q, at: Vector2, existing_scale := 1.0) -> float:
-	if q.slowed.is_empty() or q.slowed.end <= q.clock:
-		return 1.0
-	var radius := float(q.slowed.get("radius", CELL * 2.0))
-	if q.hero.distance_squared_to(at) > radius * radius:
-		if not _decoy.has("ring") or _decoy.host != q.slowed.host or at.distance_to(_decoy.pos) > radius * 0.5:
-			return 1.0
-	if not q.slowed.has("scale"):
-		q.slowed.scale = CATALOG.param("slowfield", "scale", int(q.slowed.level))
-	var factor: float = q.slowed.scale
-	if factor >= existing_scale:
-		return 1.0
-	q.trigger(q.slowed.host, "slowfield")
-	return factor
-
-func enemy_speed_scale(q, e: Dictionary, existing_scale := 1.0) -> float:
-	if q.slowed.is_empty() or not is_instance_valid(e.get("body")) or float(e.get("root_left", 0)) > 0 or float(e.get("freeze_left", 0)) > 0 or immune(e, true):
-		return 1.0
-	return projectile_speed_scale(q, e.body.position, existing_scale)
 
 func targets_immune(q, host: String) -> bool:
 	for rune in ["pin", "control_time", "spread", "shatter", "push_distance"]:
@@ -470,6 +393,12 @@ func _mark(q, host: String, serial: int, enemy: Dictionary) -> void:
 		duration, {"target_body":enemy.body}, [enemy])
 	_marks[key] = ticket
 
+func _can_shatter_early(enemy: Dictionary) -> bool:
+	for key in ["freeze_left", "root_left", "slow_left"]:
+		if float(enemy.get(key, 0.0)) > 0.5:
+			return true
+	return false
+
 func on_hit(q, _host: String, serial: int, enemy: Dictionary, actual: float) -> void:
 	if (_weakness.is_empty() and _marks.is_empty()) or actual <= 0.0 or not is_instance_valid(enemy.get("body")):
 		return
@@ -482,7 +411,8 @@ func on_hit(q, _host: String, serial: int, enemy: Dictionary, actual: float) -> 
 		var prior: Dictionary = mark.prior
 		mark.erase("prior")
 		mark = prior
-	if mark.is_empty() or mark.end <= q.clock or mark.serial == serial:
+	# A later pulse of the same spell can break an existing crack, never the creating strike.
+	if mark.is_empty() or mark.end <= q.clock or (mark.serial == serial and mark.get("pending", -1) != serial):
 		return
 	if is_same(_marks[key], mark):
 		_marks.erase(key)
@@ -490,7 +420,7 @@ func on_hit(q, _host: String, serial: int, enemy: Dictionary, actual: float) -> 
 	var at: Vector2 = enemy.body.position
 	var level: int = mark.level
 	var count := int(CATALOG.param("shatter","count",level))
-	if mark.extended and maxf(float(enemy.get("freeze_left", 0)), maxf(float(enemy.get("root_left", 0)), float(enemy.get("slow_left", 0)))) > 0.5:
+	if mark.extended and _can_shatter_early(enemy):
 		count += 1
 		q.trigger(mark.host, "control_time", mark.serial)
 	var choices: Array = q._near(at, 3.0 * CELL, [enemy])
@@ -521,15 +451,19 @@ func status(q, host: String, serial: int, enemy: Dictionary, kind: String, durat
 	if resisted:
 		for rune in ["pin", "control_time", "spread"]:
 			_fallback(q, host, serial, enemy, rune)
-	_mark(q, host, serial, enemy)
 	var level := _bound_rank(q, host, "spread", serial)
 	if level <= 0 or resisted:
+		_mark(q, host, serial, enemy)
 		return
 	var wave: Dictionary = q.wave(serial)
+	if wave.get("spread_taken", false) and not wave.has("native_status"):
+		_mark(q, host, serial, enemy)
+		return
 	var native: Dictionary = wave.get_or_add("native_status", {})
-	native[enemy.body.get_instance_id()] = true
+	native[enemy.body.get_instance_id()] = enemy
 	if wave.get("spread_taken", false):
 		return
+	_mark(q, host, serial, enemy)
 	wave.spread_taken = true
 	var work: Dictionary = q._ticket(host, "spread")
 	work.serial = serial
@@ -578,6 +512,14 @@ func _spread(q, work: Dictionary) -> void:
 		count += 1
 		if count >= int(CATALOG.param("spread","count",level)):
 			break
+	_finish_native_marks(q, work)
+
+# Reserve cracks for copies first; unused slots fall back to the other direct hits.
+func _finish_native_marks(q, work: Dictionary) -> void:
+	q.wave(work.serial).erase("native_status")
+	if _bound_rank(q, work.host, "shatter", work.serial) > 0:
+		for e in work.native.values():
+			_mark(q, work.host, work.serial, e)
 
 func on_displace(q, host: String, enemy: Dictionary, distance: float, serial := 0, unused := 0.0) -> void:
 	if not q._living(enemy) or (distance <= 0.01 and unused <= 0.01):
@@ -641,12 +583,11 @@ func _pull_radius(level: int) -> float:
 	return CELL * CATALOG.param("pull","radius",level,3.0)
 
 # Hollow blasts and forked paths must draw enemies onto their damage band.
-# A trap receives the real radius and firing axis only once it has launched.
 const RING_PULL := {12: .68, 54: 1.36, 84: .80, 133: 2.35}
 const FORK_PULL := {24: .69, 63: .74, 93: .54}
 
 func _pull_point(number: int, wave: Dictionary, center: Vector2, at: Vector2) -> Vector2:
-	var extent := float(wave.get("gather_radius", 0.0))
+	var extent := float(wave.get("pull_radius", 0.0))
 	var axis: Vector2 = wave.get("aim_axis", Vector2.RIGHT)
 	if RING_PULL.has(number):
 		var dir := center.direction_to(at)
@@ -664,7 +605,7 @@ func pull(q, host: String, serial: int, center: Vector2, step := 0) -> void:
 		return
 	var wave: Dictionary = q.wave(serial)
 	var number: int = CATALOG.CHART.number(host)
-	if (RING_PULL.has(number) or FORK_PULL.has(number)) and not wave.has("gather_radius"):
+	if (RING_PULL.has(number) or FORK_PULL.has(number)) and not wave.has("pull_radius"):
 		return
 	var steps: Dictionary = wave.get_or_add("pull_steps", {})
 	if steps.has(step):
@@ -673,7 +614,7 @@ func pull(q, host: String, serial: int, center: Vector2, step := 0) -> void:
 	# Copies share the wave. Track actual travel separately from the one-use damage bonus.
 	var travel: Dictionary = wave.get_or_add("pull_travel", {})
 	var moved := false
-	if _bound_rank(q, host, "follow", serial) > 0 and _bound_rank(q, host, "trap", serial) == 0:
+	if _bound_rank(q, host, "follow", serial) > 0:
 		center = q.hero
 	var radius := _pull_radius(level)
 	var distance := CELL * CATALOG.param("pull","distance",level)
@@ -731,11 +672,7 @@ func prepare_area(q, state: Dictionary, cast: Dictionary) -> void:
 		var copies := maxi(1, int(q.split_count(host, serial)))
 		var branch := maxi(0, int(cast.get("branch", 1)) - 1)
 		state.follow_offset = Vector2.from_angle(axis + TAU * branch / copies) * (1.2 * float(state.radius))
-	if _bound_rank(q, host, "trap", serial) > 0:
-		# The remote bottle gets its first real tick before returning to the player.
-		state.trap_hold = float(state.get("tick_left", 0.5))
-	else:
-		state.pos = _follow_point(q, state, q.hero + state.follow_offset)
+	state.pos = _follow_point(q, state, q.hero + state.follow_offset)
 	state.path_start = state.pos
 	state.traces = []
 	state.follow_uid = q._uid(host, "follow")
@@ -765,17 +702,9 @@ func move_area(q, state: Dictionary, next: Vector2) -> void:
 	if state.left <= state.final_hold:
 		return
 	next = _follow_point(q, state, next)
-	if not state.has("trap_hold") and state.has("family_cast"):
+	if state.has("family_cast"):
 		var cast: Dictionary = state.family_cast
 		cast.follow_distance = float(cast.get("follow_distance",0.0)) + Vector2(state.pos).distance_to(next)
-	if state.has("trap_hold"):
-		# A fissure resets its remaining life on contact. Keep the delay
-		# on the elapsed clock so an eruption cannot teleport mid-sweep.
-		var elapsed := float(state.get("age",float(state.duration)-float(state.left)))
-		if elapsed + 0.00001 < float(state.trap_hold):
-			return
-		state.erase("trap_hold")
-		state.path_start = next
 	if state.trace_duration > 0.0:
 		var start: Vector2 = state.path_start
 		var step := 0.6 * CELL

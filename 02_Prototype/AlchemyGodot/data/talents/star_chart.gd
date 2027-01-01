@@ -1,6 +1,9 @@
 extends RefCounted
 ## 六向星阵的星位与实际明线。坐标与已确认的交互星图一致。
 
+# 天赋改版期间暂停入口和效果。已购星位仍保存在原档。
+const ENABLED := false
+
 static var TABLE := preload("res://data/talents/talent_affixes.tres")
 static var NODES := {}
 

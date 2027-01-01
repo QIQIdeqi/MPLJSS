@@ -25,7 +25,7 @@ static func compose(p) -> bool:
 			if s.has("afterglow"): return true
 			if s.get("phase",0) == 0:
 				if age == 0.0: at = s.get("origin",at)+p.direction*18.0
-				_drop(p,at,94.0 if age == 0.0 else p.height,37.0,0)
+				_drop(p,at,94.0 if age == 0.0 else p.height,37.0*p.body_scale,0)
 			else:
 				_spring(p,at,age)
 		57:
@@ -36,7 +36,7 @@ static func compose(p) -> bool:
 				_whirl(p,spot,age,extent,-1.0 if i == 0 else 1.0)
 		59:
 			if s.get("phase",0) == 0:
-				_drop(p,at,92.0 if age == 0.0 else p.height,44.0,0)
+				_drop(p,at,92.0 if age == 0.0 else p.height,44.0*p.body_scale,0)
 			else:
 				_ripple(p,at,age-.18)
 		_:
@@ -61,7 +61,7 @@ static func _cascade(p, at: Vector2, age: float, extent: float) -> void:
 static func _shower(p, at: Vector2, extent: float) -> void:
 	var s: Dictionary = p.state
 	var row: bool = p.number == 53
-	var size := 39.0 if row else 25.0
+	var size: float = (39.0 if row else 25.0)*p.body_scale
 	var points: Array = s.get("points",[])
 	for i in (3 if row else 12):
 		var spot := at
@@ -88,10 +88,10 @@ static func _spring(p, at: Vector2, age: float) -> void:
 	var start: Vector2 = p.state.spring_start
 	var entry := clampf((age-.21)/.19,0,1)
 	if entry < 1.0:
-		p.stamp(SPRAY,start,6,47.0,0,.64,1.0-entry*entry,floori(entry*11.0)-p.frame)
+		p.stamp(SPRAY,start,6,47.0*p.body_scale,0,.64,1.0-entry*entry,floori(entry*11.0)-p.frame)
 	for point: Vector2 in p.state.points:
-		p.floor_stamp(RING,point,9.0,.47)
-	p.floor_stamp(VORTEX,at,19.0,.92)
+		p.floor_stamp(RING,point,9.0*p.body_scale,.47)
+	p.floor_stamp(VORTEX,at,19.0*p.body_scale,.92)
 
 
 static func _whirl(p, at: Vector2, age: float, extent: float, spin: float) -> void:
@@ -102,7 +102,7 @@ static func _whirl(p, at: Vector2, age: float, extent: float, spin: float) -> vo
 	# Stack narrowing, counter-rotating slices above the two moving feet.
 	for i in 4:
 		var diameter := width*(.35+.22*i)
-		var rise := (6.0+i*8.5)*scale
+		var rise: float = (6.0+i*8.5)*scale*p.body_scale
 		var center: Vector3 = p.at(at,rise)+twist*(i*1.7)*sin(age*19.0+i*.45)
 		p.quad(VORTEX,center,p.right*diameter*spin,p.down*diameter*.43,.94,2*i)
 
@@ -111,7 +111,7 @@ static func _ripple(p, at: Vector2, elapsed: float) -> void:
 	var progress := clampf(elapsed/.49,0.0,1.0)
 	var splash := minf(1.0,elapsed/.24)
 	if splash < 1.0:
-		p.stamp(SPRAY,at,8.0,68.0,0,.86,1.0-splash*splash,floori(splash*11.0)-p.frame)
+		p.stamp(SPRAY,at,8.0,68.0*p.body_scale,0,.86,1.0-splash*splash,floori(splash*11.0)-p.frame)
 	# Pin the source ring to one atlas phase so it never contracts mid-wave.
 	for i in 2:
 		var k := progress-.15*i

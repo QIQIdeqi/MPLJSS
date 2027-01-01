@@ -64,13 +64,20 @@ static func compose(p) -> void:
 	var s: Dictionary = p.state
 	var n: int = p.number
 	var axis: Vector3 = p.screen_axis(p.direction)
-	var gain := sqrt(float(s.get("power",1)))
+	var gain: float = sqrt(float(s.get("power",1)))*p.body_scale
 	var tip: Vector3 = p.at(p.position,26)
-	if s.get("circling",false):
-		_pin(p,tip,axis,gain*.87)
+	var routed := bool(s.get("circling",false))
+	if routed and n==157:
+		var offset: Vector2 = p.direction.orthogonal()*float(s.extent)*2.55
+		THREAD._ribbon(p,p.position-offset,p.position+offset,sin(p.age*26)*4.5,0,p.age,0,Vector4(.36,.68,0,0))
+		for i in [-1,1]:
+			_pin(p,p.at(p.position+offset*i,26),axis,gain*.83)
+		return
+	if routed and n!=154:
+		_pin(p,tip,axis,gain*(1.36 if n==152 else (.65 if n==153 else .87)))
 		return
 	var t: float = p.age
-	if t<.12:
+	if t<.12 and not routed and not s.has("orbit_contact"):
 		var light := 1.0-t/.12
 		var origin: Vector2 = s.origin
 		p.stamp(46,origin,28,50*gain,0,1,light,1,LIGHT)
@@ -79,7 +86,7 @@ static func compose(p) -> void:
 		else:
 			var base: Vector3 = p.at(origin,26)+axis*20
 			p.quad(27,base,axis*62*gain,p.normal_axis(axis)*25*gain,light,1,LIGHT)
-	if t<=0: return
+	if t<=0 and not routed: return
 	if s.get("phase",0)==1:
 		if n==158:
 			var u := 1.0-clampf((s.wake-t)/.20,0,1)
@@ -103,8 +110,8 @@ static func compose(p) -> void:
 		return
 	if n==154:
 		var lateral: Vector3 = p.normal_axis(axis)
-		p.quad(0,tip-axis*14,axis*64*gain,lateral*64*gain,1.0,0,Color.WHITE,blade)
-		p.quad(0,tip-axis*24,axis*64*gain,lateral*67*gain,.30,0,LIGHT,blade)
+		p.quad(0,tip-axis*14*gain,axis*64*gain,lateral*64*gain,1.0,0,Color.WHITE,blade)
+		p.quad(0,tip-axis*24*gain,axis*64*gain,lateral*67*gain,.30,0,LIGHT,blade)
 		return
 	var factor := gain*(1.36 if n==152 else 1.0)
 	var room := clampf(Vector2(s.origin).distance_to(p.position)/48.0,.43,1.0)

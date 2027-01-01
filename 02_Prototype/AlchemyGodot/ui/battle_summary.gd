@@ -12,12 +12,14 @@ const PAPER := Color("#efe1c6")
 const LIGHT_PAPER := Color("#f7ecd6")
 const RULE := Color("#c9b58f")
 
+var _heading: Label
 var _boss: Label
 var _kills_total: Label
 var _boss_time: Label
 var _materials_total: Label
+var _coins_total: Label
 var _kills_list: VBoxContainer
-var _materials_list: VBoxContainer
+var _materials_list: GridContainer
 var _reaction: Label
 var _notes: ScrollContainer
 var _status: Label
@@ -34,6 +36,7 @@ func present(report: Dictionary) -> void:
 	_kills_total.text = str(maxi(0, int(report.get("total_kills", 0))))
 	_boss_time.text = _duration(float(report.get("boss_seconds", 0.0)))
 	_materials_total.text = str(maxi(0, int(report.get("total_materials", 0))))
+	_coins_total.text = str(maxi(0, int(report.get("coins", 0))))
 	_fill_rows(_kills_list, report.get("kills", {}), "未记录击杀")
 	_fill_rows(_materials_list, report.get("materials", {}), "没有获得材料")
 	var lines: PackedStringArray = report.get("reactions", PackedStringArray())
@@ -73,42 +76,21 @@ func _build() -> void:
 	backdrop.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var card := PanelContainer.new()
-	card.custom_minimum_size.x = 790
+	card.custom_minimum_size.x = clampf(get_viewport().get_visible_rect().size.x - 84, 720, 936)
 	card.add_theme_stylebox_override("panel", _box(PAPER, RULE, 8, 1))
 	center.add_child(card)
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 0)
 	card.add_child(stack)
 
-	var dark := PanelContainer.new()
-	var header_style := _box(F.INK, F.INK, 0, 0)
-	header_style.corner_radius_top_left = 7
-	header_style.corner_radius_top_right = 7
-	dark.add_theme_stylebox_override("panel", header_style)
-	stack.add_child(dark)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 16)
-	_pad(dark, head, 24, 18, 24, 18)
-	var emblem := PanelContainer.new()
-	emblem.custom_minimum_size = Vector2(48, 48)
-	emblem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	emblem.add_theme_stylebox_override("panel", _box(Color("#484639"), GOLD, 5, 1))
-	head.add_child(emblem)
-	var star := _label("✦", 25, GOLD)
-	star.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	star.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	emblem.add_child(star)
-	var heading := VBoxContainer.new()
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.add_theme_constant_override("separation", 4)
-	head.add_child(heading)
-	heading.add_child(_label("试炼告捷", 29, Color("#fff0ce")))
-	_boss = _label("", 16, Color("#e4cba0"))
-	heading.add_child(_boss)
-	var confirm_label := _label("返回村庄确认", 16, Color("#dec8a2"))
-	confirm_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(confirm_label)
-
+	_heading = _label("试炼告捷", 32, F.PAPER)
+	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stack.add_child(_heading)
+	_boss = _label("", 17, F.HONEY)
+	_boss.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_boss.custom_minimum_size.y = 38
+	stack.add_child(_boss)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 15)
 	_pad(stack, content, 24, 20, 24, 22)
@@ -118,12 +100,13 @@ func _build() -> void:
 	_kills_total = _metric(stats, "总击杀")
 	_boss_time = _metric(stats, "Boss 战耗时")
 	_materials_total = _metric(stats, "材料总数")
+	_coins_total = _metric(stats, "本局金币")
 
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 14)
 	content.add_child(columns)
-	_kills_list = _column(columns, "怪物击杀", "击杀数")
-	_materials_list = _column(columns, "材料收获", "数量")
+	_kills_list = _column(columns, "怪物击杀", "击杀数") as VBoxContainer
+	_materials_list = _column(columns, "带回材料", "", true) as GridContainer
 
 	_notes=ScrollContainer.new()
 	_notes.name="AlchemyNotes"
@@ -163,13 +146,15 @@ func _metric(row: HBoxContainer, title: String) -> Label:
 	items.add_child(_label(title, 15, SUBTLE))
 	var value := _label("0", 27, INK)
 	items.add_child(value)
+	items.get_child(0).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return value
 
 
-func _column(columns: HBoxContainer, title: String, suffix: String) -> VBoxContainer:
+func _column(columns: HBoxContainer, title: String, suffix: String, grid := false) -> Container:
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.size_flags_stretch_ratio = 1.0
+	column.size_flags_stretch_ratio = 2.0 if grid else 1.0
 	column.add_theme_constant_override("separation", 7)
 	columns.add_child(column)
 	var heading := HBoxContainer.new()
@@ -183,14 +168,21 @@ func _column(columns: HBoxContainer, title: String, suffix: String) -> VBoxConta
 	scroll.custom_minimum_size = Vector2(0, 186)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(scroll)
-	var rows := VBoxContainer.new()
+	var rows: Container
+	if grid:
+		var materials := GridContainer.new()
+		materials.columns = 5 if get_viewport().get_visible_rect().size.x >= 1000 else 4
+		materials.add_theme_constant_override("v_separation", 8)
+		rows = materials
+	else:
+		rows = VBoxContainer.new()
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rows.add_theme_constant_override("separation", 2)
 	scroll.add_child(rows)
 	return rows
 
 
-func _fill_rows(list: VBoxContainer, counts: Dictionary, empty_hint: String) -> void:
+func _fill_rows(list: Container, counts: Dictionary, empty_hint: String) -> void:
 	for child: Node in list.get_children():
 		list.remove_child(child)
 		child.queue_free()
@@ -202,6 +194,13 @@ func _fill_rows(list: VBoxContainer, counts: Dictionary, empty_hint: String) -> 
 	for id: Variant in labels:
 		var count := int(counts[id])
 		if count <= 0:
+			continue
+		if list is GridContainer:
+			var item := _label("%s ×%d" % [id, count], 14, F.PAPER)
+			item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			list.add_child(item)
 			continue
 		var row := PanelContainer.new()
 		var color := Color("#f5e9d1") if list.get_child_count() % 2 == 0 else PAPER

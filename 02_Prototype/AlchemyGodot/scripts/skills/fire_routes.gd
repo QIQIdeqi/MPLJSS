@@ -10,6 +10,7 @@ static func prepare(s: Dictionary, q, host: String, serial: int) -> void:
 			var level: int = q.rank(host,"tracking",serial)
 			if level==0: return
 			s.track_left = s.reach*q.param("tracking","distance",level)
+			s.guided_pierce = q.rank(host,"pierce",serial)>0
 			s.chosen = not s.target.is_empty() and is_same(s.target,q.fire_lock)
 			s.duration = maxf(s.duration,s.track_left/s.speed+.1)
 		2:
@@ -49,9 +50,13 @@ static func track(c) -> void:
 		dist = minf(dist,a.distance_to(dest))
 	var b: Vector2 = a+s.axis*dist
 	var foe: Dictionary = c._fly(b,14.0)
-	# A manual mark can single out a backliner without hurting intervening enemies.
-	if locked and s.chosen:
-		foe = c.target if Vector2(s.pos).distance_squared_to(c.target.body.position)<=23.0**2 else {}
+	# Piercing sweeps the real curved segment, not a shortcut to the lock.
+	# Retain the terminal hit for that lock even if a nearer body overlaps it.
+	if s.guided_pierce:
+		c.q.paths.guided_outbound(c.q,s,a,s.pos)
+		if not locked: foe = {}
+	if locked and (s.chosen or s.guided_pierce):
+		foe = c.target if Vector2(s.pos).distance_squared_to(c.target.body.position)<=(9.0+14.0*c.body_scale)**2 else {}
 	s.track_left -= dist
 	if not foe.is_empty() and c._ground_allowed(c.m.quality_context,s.pos,foe.body.position):
 		c._strike(foe)
@@ -63,10 +68,11 @@ static func wheel(c) -> void:
 	var s: Dictionary = c.s
 	s.form = "ring"
 	s.radius = c.r*.39
+	var size: float = s.radius*c.body_scale
 	var speed: float = c.speed*.56
 	if not s.has("path_left"):
 		s.pos = c.o+c.d*speed*c.t
-		c._disk(s.pos,s.radius,.82,0,s.radius*.65)
+		c._disk(s.pos,size,.82,0,size*.65)
 		s.finished = speed*c.t>=c.reach
 		return
 	if s.has("returning"):
@@ -75,8 +81,7 @@ static func wheel(c) -> void:
 	# Substeps shorter than the contact band prevent skipping an edge on a
 	# slow frame. Separate first, then allow the same body to deflect us again.
 	var budget := minf(s.path_left,speed*c.dt)
-	var outer: float = s.radius+9.
-	var inner: float = s.radius*.65
+	var inner: float = size*.65
 	while budget>.001 and not s.finished:
 		var step := minf(8.0,budget)
 		var next: Vector2 = s.pos+s.axis*step
@@ -87,22 +92,9 @@ static func wheel(c) -> void:
 		budget -= step
 		s.path_left -= step
 		if not s.has("contacts"):
-			c._disk(s.pos,s.radius,.82,0,inner)
+			c._disk(s.pos,size,.82,0,inner)
 			continue
-		var contact := {}
-		var depth := INF
-		for e in c.enemies:
-			if not c._valid(e): continue
-			var id: int = e.body.get_instance_id()
-			var pos: Vector2 = e.body.position
-			var gap: float = s.pos.distance_squared_to(pos)
-			if gap>(outer+3)**2 or gap<(inner-3)**2:
-				s.contacts.erase(id)
-			elif gap<=outer*outer and gap>=inner*inner and gap<depth and not s.contacts.has(id):
-				if not c._ground_allowed(c.m.quality_context,s.pos,pos): continue
-				if c.m._flight_clip(s.pos,pos).distance_squared_to(pos)>1: continue
-				depth = gap
-				contact = e
+		var contact := _new_contact(c,s,size)
 		if contact.is_empty(): continue
 		var surface: Vector2 = contact.body.position
 		var normal := surface.direction_to(s.pos)
@@ -110,12 +102,13 @@ static func wheel(c) -> void:
 		s.axis = Vector2(s.axis).bounce(normal).normalized()
 		s.dir = s.axis
 		s.rebound_at = c.t
-		s.rebound_point = s.pos-normal*s.radius
+		s.rebound_point = s.pos-normal*size
 		if s.has("corners"): s.corners.append(s.pos)
 		if not s.has("extended"):
 			s.extended = true
 			s.path_left += s.bonus_path
 		c.q.trigger(c.rt.skill_id,"collision",c.serial)
+		s.touched.erase(contact.body.get_instance_id())
 		c._strike(contact,.82)
 		if s.generation!=c.m._battle_generation: return
 	var total: float = c.reach+(s.bonus_path if s.has("extended") else 0.0)
@@ -127,9 +120,30 @@ static func wheel(c) -> void:
 	s.returning = true
 	c.q.trigger(c.rt.skill_id,"reversal",c.serial)
 
+# A contact lasts until the rim has cleared the body, even at the turn.
+static func _new_contact(c,s: Dictionary,size: float) -> Dictionary:
+	var outer := size+9.0
+	var inner := size*.65
+	var contact := {}
+	var depth := INF
+	for e in c.enemies:
+		if not c._valid(e): continue
+		var id: int = e.body.get_instance_id()
+		var pos: Vector2 = e.body.position
+		var gap: float = s.pos.distance_squared_to(pos)
+		if gap>(outer+3)**2 or gap<(inner-3)**2:
+			s.contacts.erase(id)
+		elif gap<=outer*outer and gap>=inner*inner and gap<depth and not s.contacts.has(id):
+			if not c._ground_allowed(c.m.quality_context,s.pos,pos): continue
+			if c.m._flight_clip(s.pos,pos).distance_squared_to(pos)>1: continue
+			depth = gap
+			contact = e
+	return contact
+
 # A reflected wheel rewinds its own bends. A fresh reflection on the way
 # back would send it away from the caster instead of completing the return.
 static func _rewind_wheel(c, s: Dictionary, budget: float) -> void:
+	var size: float = s.radius*c.body_scale
 	while budget>.001 and not s.corners.is_empty():
 		var goal: Vector2 = s.corners.back()
 		var dist: float = s.pos.distance_to(goal)
@@ -143,7 +157,18 @@ static func _rewind_wheel(c, s: Dictionary, budget: float) -> void:
 		if s.pos.distance_squared_to(to)>1.0:
 			s.finished = true
 			return
-		c._disk(s.pos,s.radius,.82*s.return_ratio,1,s.radius*.65)
+		if not s.has("contacts"):
+			c._disk(s.pos,size,.82*s.return_ratio,1,size*.65)
+		else:
+			var contact := _new_contact(c,s,size)
+			if not contact.is_empty():
+				var id: int = contact.body.get_instance_id()
+				s.contacts[id] = true
+				s.touched.erase(id)
+				s.rebound_at = c.t
+				s.rebound_point = s.pos+s.pos.direction_to(contact.body.position)*size
+				c._strike(contact,.82*s.return_ratio,1)
+				if s.generation!=c.m._battle_generation: return
 		budget -= step
 	s.finished = s.corners.is_empty()
 
@@ -175,7 +200,7 @@ static func wire(c) -> void:
 	if not back and not c._valid(c.target):
 		s.finished = true
 		return
-	var a: Vector2 = s.turn if back else (c.o if s.family_cast.get("trap",false) else c.h)
+	var a: Vector2 = s.turn if back else c.h
 	var b: Vector2 = c.h if back else c._tip()
 	c._segment(a,b)
 	if Vector2(s.points[1]).distance_squared_to(b)>1.0:
@@ -191,7 +216,7 @@ static func wire(c) -> void:
 		for e in c.enemies.duplicate():
 			if not c._valid(e) or is_same(e,c.target): continue
 			var p: Vector2 = e.body.position
-			if Geometry2D.get_closest_point_to_segment(p,prev,s.pos).distance_squared_to(p)>16.0**2: continue
+			if Geometry2D.get_closest_point_to_segment(p,prev,s.pos).distance_squared_to(p)>(9.0+7.0*c.body_scale)**2: continue
 			if not c._ground_allowed(c.m.quality_context,a,p): continue
 			if c._strike(e,s.wire_ratio): c.q.trigger(c.rt.skill_id,"pierce",c.serial)
 	if s.progress<1.0: return

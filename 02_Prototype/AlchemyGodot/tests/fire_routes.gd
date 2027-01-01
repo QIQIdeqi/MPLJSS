@@ -84,6 +84,53 @@ func _tracking() -> void:
 	_tick(56)
 	_check(stage.build_hits==0,"目标提前死亡后不改追旁边的敌人")
 
+func _guided_paths() -> void:
+	var row := [Vector2(72,0),Vector2(145,0),Vector2(234,0)]
+	for number in [1,161]:
+		var keys := ["tracking","pierce"] if number==1 else ["pierce"]
+		_setup(number,keys,row)
+		_tick(2)
+		_check(stage.test_skills().active.any(func(s):return is_same(s.target,stage.enemies[2])),"追踪穿透选最远 "+host)
+		_tick(70)
+		_check(stage.enemies.all(func(e):return e.hp<200) and stage.build_hits==3 and q.flights.is_empty(),
+				"沿途两敌与锁定目标各命中一次，终点不再补弹 "+host+str(stage.build_hits))
+	_setup(1,["pierce","tracking"],row)
+	q.fire_lock = stage.enemies[1]
+	_tick(72)
+	_check(stage.enemies[0].hp<200 and stage.enemies[1].hp<200 and stage.enemies[2].hp==200 and stage.build_hits==2,
+			"点名覆盖默认最远目标，穿透只扫到指定目标")
+	_setup(1,["tracking","pierce","rapid"],row)
+	_tick(100)
+	_check(stage.build_hits==6 and q.flights.is_empty(),"追踪穿透补弹复用路线且独立命中 "+str(stage.build_hits))
+	_setup(151,["rapid"],[Vector2(112,0),Vector2(212,0),Vector2(50,120)])
+	for frame in 40:
+		_tick(1)
+		if not q.flights.is_empty(): break
+	_check(not q.flights.is_empty(),"魂针连射已发出")
+	stage.enemies[0].body.position.y+=90
+	_tick(48)
+	_check(stage.enemies[1].hp<200 and stage.build_hits==2,"连射出手后不跟人拐弯")
+
+func _orb_routes() -> void:
+	var arc := [Vector2(210,0),Vector2(0,-96),Vector2(96,0)]
+	for keys in [["orbit","rapid"],["orbit","reversal"],["orbit","pierce"],["orbit","burst"],["orbit","cast_range"]]:
+		_setup(161,keys,arc)
+		stage.player.facing = stage.player.Facing.RIGHT
+		if "burst" in keys: stage.enemies[2].body.position = stage.player.position+Vector2(16,-128)
+		if "cast_range" in keys: stage.enemies[1].body.position = stage.player.position+Vector2(0,-126)
+		_tick(90)
+		var counts: Array = [0,0,0]
+		for e in stage.trace:
+			if e[0]=="damage": counts[e[1]]+=1
+		var expected := [0,2,0] if keys[1] in ["rapid","reversal"] else [0,1,1]
+		if keys[1]=="cast_range": expected = [0,1,0]
+		_check(counts==expected and q.flights.is_empty(),str(keys)+" 只打弧上和合法衍生目标 "+str(counts))
+	_setup(161,["orbit","rapid","volley"],[Vector2(0,-96),Vector2(35,-172),Vector2(-35,-172)])
+	stage.player.facing = stage.player.Facing.RIGHT
+	_tick(96)
+	_check(stage.rune_fx.filter(func(f):return f.event=="path_flight" and f.state.rune=="volley").size()==4
+			and stage.enemies.all(func(e):return e.hp<200),"两轮都从绕行接触处齐射，不重新索敌")
+
 func _wheel() -> void:
 	var line := [Vector2(124,0),Vector2(-130,0),Vector2(246,0)]
 	_setup(2,[],line)
@@ -91,10 +138,14 @@ func _wheel() -> void:
 	_check(stage.enemies[0].hp<200 and stage.enemies[2].hp<200 and stage.enemies[1].hp==200,"原日轮直行")
 	_setup(2,["collision"],line)
 	_tick(54,30)
-	_check(stage.enemies[0].hp<200 and stage.enemies[1].hp<200 and stage.build_hits==2,"前后两次碰撞，同个敌人去程只伤一次")
+	_check(stage.enemies[0].hp<200 and stage.enemies[1].hp<200 and stage.build_hits>=3 and stage.build_hits<7,"分离再撞同一个敌人也扣血 "+str(stage.build_hits))
 	_setup(2,["collision","reversal"],line)
 	_tick(126,30)
-	_check(stage.build_hits==4 and stage.enemies[2].hp==200 and q.flights.is_empty(),"折返沿反射路径归来，每程各命中两只")
+	_check(stage.build_hits>=6 and stage.enemies[2].hp==200 and q.flights.is_empty(),"折返沿反射路径归来，多次碰撞 "+str(stage.build_hits))
+	for fps in [30,60,120]:
+		_setup(2,["collision"],[Vector2(76,0),Vector2(-76,0),Vector2(260,0)])
+		_tick(fps*2,fps)
+		_check(stage.build_hits>=5 and stage.build_hits<=12 and stage.enemies[2].hp==200,"碰撞按分离计次 "+str([fps,stage.build_hits]))
 	_setup(2,["collision"],[Vector2(122,0),Vector2(-260,0),Vector2(270,0)])
 	_tick(2)
 	stage.enemies[0].body.position.y+=18
@@ -149,6 +200,8 @@ func _run() -> void:
 	stage.player.set_physics_process(false)
 	stage.test_dummy_count = 3
 	await _tracking()
+	_guided_paths()
+	_orb_routes()
 	_wheel()
 	_hops()
 	_fuse()

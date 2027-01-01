@@ -75,18 +75,21 @@ static func _prepare() -> void:
 
 static func _blade(p, center: Vector3, axis: Vector3, span: float, depth: float,
 		opacity := 1.0, tint := Color.WHITE) -> void:
+	if not p.state.has("cut_at"):
+		span *= p.body_scale
+		depth *= p.body_scale
 	var light := axis.dot(p.right)*.66-axis.dot(p.down)*.74
 	var glint := roundi(3.5+2.3*light+1.2*sin(p.age*16.0))
 	p.quad(0,center,axis*span*2.0,p.normal_axis(axis)*depth*(64.0/12.0),opacity,0,tint,_facets[glint])
 
 static func _spin(p, center: Vector3, axis: Vector3, span: float, strength: float) -> void:
-	var diameter := span*2.0 # 40 px texture, tip radius 16 px in a 64 px cell
+	var diameter: float = span*2.0*p.body_scale # 40 px texture, tip radius 16 px in a 64 px cell
 	p.quad(0,center,axis*diameter,p.normal_axis(axis)*diameter,.76*strength,0,Color.WHITE,_sweep)
 	var tilt := absf(axis.dot(p.right))
 	_blade(p,center,axis,span,span*(.34+.08*tilt))
 	# Only the raised point catches the light as it turns towards the sky.
 	var flash := smoothstep(.5,.98,absf(axis.dot(p.down)))*strength
-	var tip := axis*signf(-axis.dot(p.down))*span*.43
+	var tip: Vector3 = axis*signf(-axis.dot(p.down))*span*.43*p.body_scale
 	p.quad(27,center+tip,p.right*24,p.down*21,flash,1-p.frame,Color("dfffff"))
 
 static func _cut(p, start: Vector3, end: Vector3, axis: Vector3, depth: float, fade: float) -> void:
@@ -153,9 +156,6 @@ static func compose(p) -> bool:
 	# Area and focus can widen the sweep. Keep the solid sliver hand-sized.
 	var span := clampf(r*.70,25.0,35.0)
 	var center: Vector3 = p.at(at,24.0+p.height)
-	if s.get("circling",false):
-		_blade(p,center,axis,span,span*.34)
-		return true
 	if s.has("afterglow"):
 		if s.has("cut_at"):
 			_cut(p,center-side*r,center+side*r,side,32.0,1.0-p.phase)
@@ -166,9 +166,12 @@ static func compose(p) -> bool:
 	if s.has("cut_at") and p.number in [124,127]:
 		_cross(p,age-s.cut_at)
 		return true
+	# Width of a sliver in flight, independent of the delayed cross cut,
+	# ground mark and spacing of a pair of converging slivers.
+	var sweep: float = r*p.body_scale
 	match p.number:
 		122:
-			_cut(p,center-side*r*1.34,center+side*r*1.34,side,59,.97)
+			_cut(p,center-side*sweep*1.34,center+side*sweep*1.34,side,59*p.body_scale,.97)
 			_blade(p,center+axis*5,side,span*1.12,11)
 		123:
 			_blade(p,center,axis,span*1.56,10)
@@ -176,19 +179,23 @@ static func compose(p) -> bool:
 			for i in 2:
 				var signum := 1 if i==0 else -1
 				var spot: Vector2 = s.points[i] if s.points.size()==2 else at
+				if s.get("circling",false):
+					spot += p.direction.orthogonal()*signum*r*.84*sin(p.phase*TAU)
 				var turn: float = signum*(.36+p.phase*1.90)
 				var bearing := axis*cos(turn)+side*sin(turn)
 				_blade(p,p.at(spot,24),bearing,span,span*.37,.90,Color("aadfff") if i==1 else Color.WHITE)
 		125:
 			_trail(p,24,.19,26)
-			_cut(p,center-side*r*1.12,center+side*r*1.12,side,38.0,.92)
+			_cut(p,center-side*sweep*1.12,center+side*sweep*1.12,side,38.0*p.body_scale,.92)
 			_blade(p,center,side,span*1.32,14)
 		126:
 			var open := float(s.get("unfold",0))
+			if s.get("circling",false):
+				open = smoothstep(0,.24,p.phase)*(1.-smoothstep(.8,1.,p.phase))
 			var tint := Color("92bbff").lerp(Color.WHITE,open)
-			if s.get("flat",false):
-				_cut(p,center-side*r*1.2,center+side*r*1.2,side,44,1.0)
-				p.stamp(27,at,24,span*1.72,0,.9,.68,2-p.frame,Color("81caff"))
+			if s.get("flat",false) or (s.get("circling",false) and open>.90):
+				_cut(p,center-side*sweep*1.2,center+side*sweep*1.2,side,44*p.body_scale,1.0)
+				p.stamp(27,at,24,span*1.72*p.body_scale,0,.9,.68,2-p.frame,Color("81caff"))
 			_blade(p,center,side,span*(1.04+.64*open),4.5+13.5*open,.78+.22*open,tint)
 		127:
 			_blade(p,center,side,span*.79,8)
@@ -199,7 +206,7 @@ static func compose(p) -> bool:
 		_:
 			var spin := age*16
 			var strength := 1.0
-			if p.number==130:
+			if p.number==130 and not s.get("circling",false):
 				var k := float(s.get("charge",0.0))
 				_trail(p,24,.12,20+12*k)
 				span *= .72+.28*k

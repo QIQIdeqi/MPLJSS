@@ -52,10 +52,7 @@ static func _apply_status(field, entry: Dictionary, cast: Dictionary, effect: St
 		value = DATA.FRACTURE_FRACTION
 		apply = fracture
 	if runes != null:
-		var level := int(runes.rank(host,"control_time",serial))
-		if level > 0:
-			duration *= 1.0 + float(runes.stat_bonus("control_time",level))
-			runes.trigger(host,"control_time",serial)
+		# Elemental procs keep their own clock. Native slows and roots opt in at application.
 		runes.support.status(runes,host,serial,entry,effect,duration,value,{"apply":apply})
 	apply.call(entry,duration,value)
 

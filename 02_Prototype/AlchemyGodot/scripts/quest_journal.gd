@@ -3,11 +3,20 @@ extends CanvasLayer
 const Assay=preload("res://scripts/world_events/assay.gd")
 const Keys=preload("res://scripts/settings/controls.gd")
 const Pairs=preload("res://scripts/trial_battle.gd")
-const Page=preload("res://scripts/novice_page.gd")
-var page:Page
+const STYLE := preload("res://scripts/hd2d/town_style.gd")
+const UI := preload("res://scripts/hd2d/regions/entry_folio.gd")
+const ART := preload("res://scripts/hd2d/alchemy_art.gd")
+const F := UI.F
+const REGIONS := ["格雷弗德外围","巡逻小路","旧商路 · 蛛巢","旧商路 · 药箱","旧商路 · 车辙","旧商路 · 断桥","贵族庄园"]
+
+class Album extends ColorRect:
+	var book := Control.new()
+
+var page:Album
 var field
 var reading:=false
-var replay:Control
+var _selected := 0
+var _details := false
 
 func _ready():
 	name="QuestJournal"
@@ -19,11 +28,24 @@ func _exit_tree():
 	if reading: get_tree().paused=false
 
 func _input(event):
-	if is_instance_valid(replay) or not event is InputEventKey or not event.pressed: return
+	if not event is InputEventKey or not event.pressed: return
 	if reading:
 		get_viewport().set_input_as_handled()
-		if not event.echo and (Keys.pressed(event,"journal") or event.is_action_pressed("ui_cancel")):
+		if event.echo: return
+		if Keys.pressed(event,"journal"):
 			close()
+		elif event.is_action_pressed("ui_cancel"):
+			if _details: _album()
+			else: close()
+		elif event.keycode in [KEY_UP, KEY_DOWN]:
+			_select(wrapi(_selected + (1 if event.keycode==KEY_DOWN else -1), 0, Assay.SITES.size()))
+		elif event.keycode in [KEY_TAB, KEY_LEFT, KEY_RIGHT]:
+			var notes:=page.book.find_children("Note*", "Button", false, false)
+			if not notes.is_empty():
+				notes[(notes.find(get_viewport().gui_get_focus_owner())+1)%notes.size()].grab_focus()
+		elif event.is_action_pressed("ui_accept"):
+			var button := get_viewport().gui_get_focus_owner() as Button
+			if button and page.book.is_ancestor_of(button): button.pressed.emit()
 		return
 	if event.echo or not Keys.pressed(event,"journal") or get_tree().paused: return
 	if not field.stage_active or not field.startup_complete or field.ended or get_tree().current_scene!=field: return
@@ -35,107 +57,122 @@ func _input(event):
 	open()
 
 func close():
-	if not reading or is_instance_valid(replay): return
+	if not reading: return
 	reading=false
 	page.hide()
 	get_tree().paused=false
 
+# J opens only the field assay index. Query helpers below are also used by
+# the village objective tracker and do not drive a second journal screen.
 func open():
 	if not page:
-		page=Page.new()
+		page=Album.new()
 		add_child(page)
-		page.name="QuestPage"
-		page.set_process_input(false)
+		page.name="AssayIndex"
+		page.color=Color("#16111ae8")
+		page.material = F.IMPRINT
+		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		page.add_child(page.book)
+		page.resized.connect(_fit)
+		page.book.draw.connect(_draw_album)
+		_fit()
 	reading=true
 	get_tree().paused=true
-	var region:StringName=&"greyford_wilds" if field.level_id==&"greyford_wilds_lab" else field.level_id
-	var place:String="废弃粮仓" if _in_granary() else field.level_catalog.find_level(region).display_name
-	var task:Dictionary=field._town_task_definition() if not field.combat else _field_task()
-	page.begin(self,"journal","莉莉塔的手记   /   "+place,task.get("title","自由探索"))
-	line(task.get("description","可从高台雾门出发。"),127,20,56,page.PAPER)
-	line(task.get("next",_next(task.get("id",""))),184,16,42,page.MINT)
-	line(_record(),230,16,30,page.GOLD)
-	var tip:=_formula()
-	line(tip[0],270,20,34,page.MINT)
-	line(tip[1],303,16,50,page.PAPER)
-	if not field.combat and field.story_plan:
-		page.button("ReadBook","重读序章",64,368,193,_read_book)
-	page.button("CloseJournal","合上手记   ["+Keys.label("journal")+"]",282,368,236,close,true)
-	if field.save.has_section(Assay.NOTES):
-		page.button("FieldNotes","滴试图鉴  %d/%d"%[field.save.get_section_keys(Assay.NOTES).size(),Assay.SITES.size()*2],542,368,192,_album)
-
-# Read the production book in-place. This overlay has no story completion
-# callback and cannot start a second village, grant rewards or write a save.
-func _read_book():
-	if field.combat or not reading or not field.story_plan or is_instance_valid(replay): return
-	var path:String=field.story_plan.book_path(field.story_plan.STARTUP_BOOK_ID)
-	if not ResourceLoader.exists(path): return
-	var book:=load(path)
-	if not book or not book.validate().is_empty(): return
-	replay=load("res://scenes/story/prologue.tscn").instantiate()
-	replay.book=book
-	replay.process_mode=Node.PROCESS_MODE_ALWAYS
-	replay.completed.connect(_book_closed,CONNECT_ONE_SHOT)
-	replay.back_requested.connect(_book_closed,CONNECT_ONE_SHOT)
-	page.hide()
-	add_child(replay)
-
-func _book_closed():
-	if not is_instance_valid(replay): return
-	replay.hide()
-	replay.queue_free()
-	replay=null
 	page.show()
-	var button=page.book.get_node_or_null("ReadBook")
-	if button: button.grab_focus()
+	_album()
+
+func _fit():
+	STYLE.fit(page.book,page.size)
+
+func _select(index:int):
+	_selected=index
+	_album()
+
+func _found(index:int, slot:int) -> bool:
+	return field.save.has_section_key(Assay.NOTES,Assay.SITES.keys()[index]+str(slot))
+
+func _draw_album():
+	var book:=page.book
+	STYLE.heading(book,"滴试图鉴")
+	STYLE.rail(book,352)
+	STYLE.shade(book,Rect2(42,168+_selected*57,275,46),Color("#d6a66d48"),Color.TRANSPARENT)
+	book.draw_rect(Rect2(42,168+_selected*57,3,46),STYLE.GOLD)
+	book.draw_line(Vector2(414,225),Vector2(1190,225),STYLE.LINE)
+	if not _details:
+		for slot in 2:
+			var found:=_found(_selected,slot)
+			var center:=Vector2(605+slot*370,383)
+			var tex:=ART.ingredient(Assay.SITES.values()[_selected][2]) if found else ART.instrument("sealed")
+			STYLE.ring(book,center,95,F.MINT if slot==0 and found else F.GOLD,found)
+			book.draw_texture_rect(tex,Rect2(center-Vector2(42,42),Vector2(84,84)),false,Color.WHITE if found else STYLE.SOFT)
+	F.keys(book,["↑↓|切换地点","Esc|返回图鉴" if _details else "Esc|关闭图鉴"])
+
+func _layout():
+	var book:=page.book
+	for child in book.get_children():
+		book.remove_child(child)
+		child.queue_free()
+	book.queue_redraw()
+	UI.label(book,Rect2(44,100,250,40),"野外滴试",20)
+	for i in Assay.SITES.size():
+		var known:=_found(i,0) or _found(i,1)
+		var title:String=Assay.SITES.values()[i][0] if known else REGIONS[i]
+		var b:=UI.button(book,Rect2(60,168+i*57,266,46),("◆   " if known else "◇   ")+title,17)
+		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_color_override("font_color",STYLE.GOLD if i==_selected else (STYLE.IVORY if known else STYLE.SOFT))
+		b.pressed.connect(_select.bind(i))
 
 func _album():
-	page.begin(self,"journal","莉莉塔的手记   /   野外滴试","我试过的配方")
-	var i:=0
-	var regions:=["格雷弗德外围","巡逻小路","旧商路 · 蛛巢","旧商路 · 药箱","旧商路 · 车辙","旧商路 · 断桥","贵族庄园"]
-	for key in Assay.SITES:
-		var data:Array=Assay.SITES[key]
-		var y:=124+i*33
-		var known:=false
-		for slot in 2:
-			var found:bool=field.save.has_section_key(Assay.NOTES,key+str(slot))
-			known=known or found
-			if found:
-				var o:=Assay.option(key,slot,[])
-				var btn:=page.button("Note"+str(i)+str(slot),"◆ "+o.title,264+slot*230,y,224,_read_note.bind(data,o))
-				btn.size.y=30
-				btn.add_theme_font_size_override("font_size",15)
-			elif slot==1 or field.save.has_section_key(Assay.NOTES,key+"1"):
-				var hint:String=regions[i]
-				if known or slot==0:
-					hint="回外围找取样架" if key=="seep" else ("重走巡逻小路" if key=="scout" else "再访"+regions[i])
-				page.text_at("◇ "+hint,y,15,page.GOLD,254+slot*230,226,30)
-		page.image_at(Page.ART.ingredient(data[2]) if known else Page.ART.instrument("sealed"),68,y,30)
-		page.text_at(data[0] if known else "待发现",y,16,page.PAPER,92,163,30)
-		if not known: page.text_at("····················",y,15,page.GOLD,254,226,30)
-		i+=1
-	page.button("BackToTask","返回任务",284,368,232,open,true)
+	_details=false
+	_layout()
+	var book:=page.book
+	var key:String=Assay.SITES.keys()[_selected]
+	var data:Array=Assay.SITES[key]
+	var count:=int(_found(_selected,0))+int(_found(_selected,1))
+	UI.label(book,Rect2(414,110,550,48),data[0] if count else REGIONS[_selected],27)
+	UI.label(book,Rect2(1050,110,155,48),"已记录  %d / 2"%count,17,F.GOLD,true)
+	UI.label(book,Rect2(414,164,776,46),data[1] if count else "完成当地的野外滴试，即可记录配方。",17,STYLE.SOFT)
+	var has_focus:=false
+	for slot in 2:
+		var x:=605+slot*370
+		var found:=_found(_selected,slot)
+		var o:=Assay.option(key,slot,[])
+		UI.label(book,Rect2(x-162,499,324,46),o.title if found else "尚未记录",20,(F.MINT if slot==0 else F.GOLD) if found else STYLE.SOFT,true)
+		if found:
+			var button:=UI.button(book,Rect2(x-94,570,188,48),"查看记录")
+			button.name="Note"+str(_selected)+str(slot)
+			F.action(button,true,18)
+			button.pressed.connect(_read_note.bind(data,o))
+			if not has_focus:
+				button.grab_focus()
+				has_focus=true
 
 func _read_note(data:Array,o:Dictionary):
-	page.begin(self,"journal","野外滴试   /   "+data[0],o.title)
-	page.image_at(Page.ART.ingredient(o.sample),400,126,80)
-	line(Assay.terrain_hint(o) if o.site in ["rut","bloom"] else data[1],210,17,42,page.PAPER)
+	_details=true
+	_layout()
+	UI.label(page.book,Rect2(414,110,590,48),o.title,27,F.GOLD)
+	UI.label(page.book,Rect2(414,165,760,45),data[0],19)
+	line(Assay.terrain_hint(o) if o.site in ["rut","bloom"] else data[1],243,17,58,F.PAPER)
 	var method:String=Assay.steps(o,true)
 	if o.site=="seep": method+="，最后回中央取样架站稳 1 秒"
-	line(method,256,19 if o.site=="seep" else 21,36,page.MINT)
+	line(method,305,20,68,F.MINT)
 	var benefit:="带上%s，滴试时额外获得 8 点护膜。"%("迷雾瓶" if o.choice==0 else "火墙")
 	if o.site=="seep": benefit="带%s滴试得 8 点护膜。带它进粮仓，触发双药或五槽共鸣，可再影响一批。"%("迷雾瓶" if o.choice==0 else "火墙")
 	if o.site in ["rut","bloom"]:
 		benefit="引敌入阵冻 2 秒，迷雾瓶可冻 3 秒并得 8 点护膜。" if o.choice==0 else "过线追击 +12，火墙可达 +18 并得 8 点护膜。"
-	line(benefit,295,16,32,page.GOLD)
+	line(benefit,379,17,68,F.GOLD)
 	if o.site=="seep":
-		line("首株定霜阵方向。引敌入阵冻 2 秒，带迷雾瓶冻 3 秒。首批稻草人另冻 3 秒。" if o.choice==0 else "首株定火线方向。敌人过线再打 +12，带火墙 +18。首批稻草人失去 35% 生命。",327,15,30,page.MINT)
+		line("首株定霜阵方向。引敌入阵冻 2 秒，带迷雾瓶冻 3 秒。首批稻草人另冻 3 秒。" if o.choice==0 else "首株定火线方向。敌人过线再打 +12，带火墙 +18。首批稻草人失去 35% 生命。",458,17,76,F.MINT)
 	if o.site in ["silk","chest","rut","bridge"]:
-		line("先取石样，再完成滴试。首领战获得"+("冰镀，每次护膜 +12。" if o.choice==0 else "焰镀，每次护膜 +8、伤害 +18。"),327,15,30,page.MINT)
-	page.button("BackToAlbum","返回图鉴",284,368,232,_album,true)
+		line("先取石样，再完成滴试。首领战获得"+("冰镀，每次护膜 +12。" if o.choice==0 else "焰镀，每次护膜 +8、伤害 +18。"),458,17,76,F.MINT)
+	var button:=UI.button(page.book,Rect2(414,570,188,48),"返回图鉴")
+	button.name="BackToAlbum"
+	F.action(button,true,18)
+	button.pressed.connect(_album)
+	button.grab_focus()
 
 func line(copy:String,y:int,px:int,h:int,tint:Color):
-	var label:=page.text_at(copy,y,px,tint,42,716,h)
+	var label:=UI.label(page.book,Rect2(414,y,776,h),copy,px,tint)
 	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	label.max_lines_visible=2
 	label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS

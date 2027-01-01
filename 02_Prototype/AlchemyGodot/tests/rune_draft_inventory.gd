@@ -105,7 +105,7 @@ func _test_maxed_queue() -> void:
 	_check("pierce" in prior.offers and kit.targets("pierce").size() == 2, "Two upgradable instances share an offer")
 	kit.enqueue("event:1")
 	kit.prioritize_earned_rewards(1)
-	kit.queue[0].offers = ["pierce", "split", "film"]
+	kit.queue[0].offers = ["pierce", "split", "concentrate"]
 	kit.current_offers()
 	_check(kit.claim("event:1", "pierce", NEEDLE, 0, uid, kit.offer_revision()), "Event reaches rank III")
 	_check(kit.is_maxed("pierce") and kit.targets("pierce").is_empty() and kit.rank(ORB,"pierce") == 1, "One rank III excludes all duplicates without affecting another host")
@@ -123,7 +123,7 @@ func _test_maxed_queue() -> void:
 	var updated := loaded.current_offers()
 	_check(updated.size() == 3 and "pierce" not in updated and updated.all(func(r): return not loaded.is_maxed(r)), "Reopen fills the vacancy without duplicates")
 	_check(loaded.reserve_ids() == [uid] and loaded.receipts["legacy:stored"].uid == uid and loaded.relocate(uid, NEEDLE, 0), "Old stored awards retain their receipt and can still be equipped")
-	_check(loaded.rank(NEEDLE,"pierce") == 3 and loaded.grant_bag("compass:1","film"), "Rank and non-draft talent grants survive migration")
+	_check(loaded.rank(NEEDLE,"pierce") == 3 and loaded.grant_bag("compass:1","concentrate"), "Rank and non-draft talent grants survive migration")
 
 func _test_socket_drop() -> void:
 	var kit := RUNES.new()
@@ -169,8 +169,9 @@ func _test_full_slots_and_reforge() -> void:
 	var kit := RUNES.new()
 	kit.configure_talents({"w7": 1, "c10": 1}, true, "pierce", false)
 	_check(kit.hosts == [BOLT] and kit.slots[BOLT].size() == 10, "Ten bolt sockets without a talent")
-	for i in kit.GENERAL.size():
-		var rune: String = kit.GENERAL[i]
+	var stones := kit.GENERAL + ["burst","bounce","enlarge","shrink"]
+	for i in stones.size():
+		var rune: String = stones[i]
 		kit.grant_bag(rune, rune)
 		_check(kit.relocate(kit.receipts[rune].uid, BOLT, i), "Equip ten-slot magic bolt")
 	kit.enqueue("full:level:2")
@@ -180,7 +181,7 @@ func _test_full_slots_and_reforge() -> void:
 	_check(kit.reward_actions("pierce").size() == 10, "Full host requires a replacement slot")
 	_check(not kit.claim("full:level:2", "pierce", BOLT, 9, "", rev), "A stale empty slot cannot overwrite an item")
 	_check(kit.claim("full:level:2", "pierce", BOLT, 9, old, rev) and kit.reserve_ids() == [old], "Displaced item returns to reserve")
-	kit.grant_bag("material", "film")
+	kit.grant_bag("material", "concentrate")
 	var second: String = kit.receipts.material.uid
 	var options := kit.preview_reforge(old, second)
 	_check(options.size() == 3 and not kit.relocate(old, BOLT, 9), "Reforge locks the inputs")
@@ -189,7 +190,7 @@ func _test_full_slots_and_reforge() -> void:
 	kit.cancel_reforge()
 	_check(kit.preview_reforge(second, old) == options, "Reopening a reforge cannot reroll that pair")
 	var saved := kit.snapshot()
-	_check(not kit.confirm_reforge("film") and kit.snapshot() == saved, "Invalid reforge never eats the materials")
+	_check(not kit.confirm_reforge("concentrate") and kit.snapshot() == saved, "Invalid reforge never eats the materials")
 	_check(kit.confirm_reforge(options[0]) and not kit.confirm_reforge(options[0]), "Reforge pays exactly once")
 	_check(kit.reserve_ids() == [kit.receipts["talent:reforge"].uid] and kit.slots[BOLT].size() == 10, "Only the new item remains in reserve")
 
@@ -198,7 +199,7 @@ func _test_legacy_load() -> void:
 	kit.set_hosts([NEEDLE])
 	kit.grant_bag("legacy", "quick")
 	kit.relocate(kit.receipts.legacy.uid, NEEDLE, 1)
-	kit.grant_bag("legacy_extra", "gather")
+	kit.grant_bag("legacy_extra", "extract")
 	var saved := kit.snapshot()
 	saved.version = 2
 	saved.slots[NEEDLE].resize(2)

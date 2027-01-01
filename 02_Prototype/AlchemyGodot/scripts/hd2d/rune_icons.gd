@@ -6,30 +6,25 @@ const INK := Color("#fff1cf")
 
 # Keep the same compact order as the draft pool. All views share one single-ink mark per rune.
 const ORDER := [
-	"split", "quick", "film", "gather",
-	"concentrate", "slowfield", "stride", "link",
-	"extract", "overflow", "burst", "bounce",
+	"split", "quick", "concentrate", "stride",
+	"link", "extract", "burst", "bounce",
 	"pierce", "reversal", "follow", "decoy",
-	"pin", "store", "trap", "reserve_damage",
-	"gild", "damage_up", "area_up", "heal_up",
-	"control_time", "cast_range", "zone_time", "push_distance",
-	"shot_speed", "kill_chain", "rapid", "volley",
-	"spread", "orbit", "pull", "shatter",
-	"retort", "crit_chance", "crit_damage", "tracking", "collision",
+	"pin", "store", "damage_up", "area_up",
+	"heal_up", "control_time", "cast_range", "zone_time",
+	"push_distance", "shot_speed", "kill_chain", "rapid",
+	"volley", "spread", "orbit", "pull",
+	"shatter", "retort", "crit_chance", "crit_damage",
+	"tracking", "collision", "enlarge", "shrink",
 ]
 
 # 64-unit silhouettes with round terminals. Leave room for the stone rim at 18px.
 const CUTS := {
 	"split":"M32 56 V33 L11 12 M11 26 V12 H25 M32 33 L53 12 M39 12 H53 V26",
 	"quick":"M17 20 A21 21 0 1 1 20 49 M35 22 V34 L45 40 M6 27 H20 M10 38 H22",
-	"film":"M11 14 Q25 14 32 7 Q39 14 53 14 V27 Q52 46 32 57 Q12 46 11 27 Z M22 31 H42",
-	"gather":"M11 11 H24 V34 A8 8 0 0 0 40 34 V11 H53 V34 A21 21 0 0 1 11 34 Z M11 22 H24 M40 22 H53",
 	"concentrate":"M22 8 H42 M26 8 V25 L10 48 Q7 55 15 55 H49 Q57 55 54 48 L38 25 V8 M19 36 Q26 30 33 36 T45 36",
-	"slowfield":"M11 18 Q21 10 32 18 T53 18 M8 32 Q20 24 32 32 T56 32 M11 46 Q21 38 32 46 T53 46",
 	"stride":"M29 10 H46 L40 33 Q55 37 56 48 H20 L24 31 M7 18 H18 M8 29 H14 M18 56 H51",
 	"link":"M29 21 L35 15 Q45 5 54 14 Q63 23 51 34 L44 41 M35 43 L29 49 Q19 59 10 50 Q1 41 13 30 L20 23 M21 42 L43 20",
 	"extract":"M32 6 Q13 28 13 38 A19 19 0 1 0 51 38 Q51 28 32 6 Z M32 28 V45 M24 37 H40",
-	"overflow":"M10 18 H42 V36 Q40 51 26 52 Q12 51 10 36 Z M10 29 Q20 22 30 29 T50 29 Q56 29 56 36 V47 M50 43 L56 50 61 43",
 	"burst":"M32 5 L38 21 51 13 44 27 59 32 44 37 51 51 37 44 32 59 27 44 13 51 20 37 5 32 20 27 13 13 26 21 Z",
 	"bounce":"M8 17 L26 48 54 12 M39 14 L54 12 55 27 M14 56 H39",
 	"pierce":"M11 53 L53 11 M38 11 H53 V26 M14 38 A19 19 0 0 1 38 14 M50 26 A19 19 0 0 1 26 50",
@@ -38,9 +33,6 @@ const CUTS := {
 	"decoy":"M11 19 H42 V36 Q42 48 27 55 Q11 48 11 36 Z M20 30 L25 33 M34 30 L31 33 M22 9 H53 V32 L49 40",
 	"pin":"M20 8 H44 M24 8 V22 L13 33 H51 L40 22 V8 M32 33 V56",
 	"store":"M22 8 H42 V16 H22 Z M20 17 Q13 20 13 28 V49 Q13 55 20 55 H44 Q51 55 51 49 V28 Q51 20 44 17 M13 36 Q22 30 32 36 T51 36",
-	"trap":"M6 24 L15 47 H49 L58 24 M9 28 L22 36 24 23 32 34 40 23 42 36 55 28 M25 56 H39",
-	"reserve_damage":"M38 6 L17 34 H30 L25 52 49 24 H36 Z M8 41 Q10 55 21 56 M44 53 Q55 49 56 37",
-	"gild":"M8 32 A24 24 0 1 0 56 32 A24 24 0 1 0 8 32 M32 20 L44 32 32 44 20 32 Z",
 	"damage_up":"M18 36 L42 12 54 10 52 22 28 46 M12 30 L34 52 M23 41 L11 53 M8 50 L14 56",
 	"area_up":"M10 24 V10 H24 M10 10 L24 24 M40 10 H54 V24 M54 10 L40 24 M10 40 V54 H24 M10 54 L24 40 M40 54 H54 V40 M54 54 L40 40",
 	"heal_up":"M24 8 H40 V24 H56 V40 H40 V56 H24 V40 H8 V24 H24 Z",
@@ -61,6 +53,8 @@ const CUTS := {
 	"crit_damage":"M26 8 H38 L34 35 H30 Z M31 47 H33 M7 24 L16 35 M57 24 L48 35 M9 46 L20 53 M55 46 L44 53",
 	"tracking":"M7 51 Q7 22 33 22 H52 M42 12 L53 22 42 32 M25 22 A17 17 0 1 0 59 22 A17 17 0 1 0 25 22",
 	"collision":"M6 42 L19 21 37 45 55 18 M41 18 H55 V32 M13 13 H25 M30 55 H44",
+	"enlarge":"M6 37 A21 21 0 1 0 48 37 A21 21 0 1 0 6 37 M18 37 H36 M27 28 V46 M42 22 L56 8 M41 8 H56 V23",
+	"shrink":"M8 41 A15 15 0 1 0 38 41 A15 15 0 1 0 8 41 M16 41 H30 M56 8 L39 25 M39 10 V25 H54",
 }
 static var _cache: Dictionary[StringName, Texture2D] = {}
 static var _bolt: Texture2D

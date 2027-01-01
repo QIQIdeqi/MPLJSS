@@ -49,6 +49,8 @@ func settle_run_materials(exit_reason: String) -> bool:
 	if not ok:
 		ledger.settlement_status = RunMaterialLedger.SETTLE_ACTIVE
 		return false
+	if ledger.manor_formulas:
+		profile.save.set_value("quality_skills", "manor_formulas", true)
 	if not profile.save_profile():
 		profile.restore(before)
 		ledger.settlement_status = RunMaterialLedger.SETTLE_ACTIVE

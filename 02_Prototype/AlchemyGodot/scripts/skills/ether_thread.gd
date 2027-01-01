@@ -52,7 +52,8 @@ static func _snap(c, link: Dictionary, charged := false) -> void:
 	if c.s.generation!=c.m._battle_generation: return
 	# Only copy values. Neither endpoint should keep a pooled enemy alive.
 	c.m._emit_fx(c.rt,"distill_hit",link.a,link.b,{"thread_snap":true,"number":c.n,
-		"start":link.a,"end":link.b,"bend":link.bend,"charged":charged,"wing":link.wing})
+		"start":link.a,"end":link.b,"bend":link.bend,"charged":charged,"wing":link.wing,
+		"body_scale":c.s.body_scale,"velocity_scale":c.s.velocity_scale})
 
 static func _finish(c) -> void:
 	for link in c.s.links: _snap(c,link)
@@ -65,7 +66,8 @@ static func _pluck(c, share: float, heavy := false) -> void:
 	s.beat_at = c.t
 	s.heavy = heavy
 	if c.n==180 and heavy:
-		c._sweep(10.0,.33,s.phase)
+		s.sweep_scale = c.m.stat_factor(c.rt,"area_up",s.family_cast)
+		c._sweep(10.0*s.sweep_scale*s.body_scale,.33,s.phase)
 		return
 	for link in s.links:
 		s.pos = link.b
@@ -82,6 +84,8 @@ static func _rebound(c) -> void:
 
 static func advance(c) -> void:
 	var s: Dictionary = c.s
+	# The cast clock scales with silk velocity, but the spring follows real motion.
+	var real_dt: float = c.dt / s.velocity_scale
 	var a: Vector2 = c.o if c.n==175 else c.h
 	if not s.has("links"): _attach(c,a)
 	if s.has("recoil_at"):
@@ -97,7 +101,7 @@ static func advance(c) -> void:
 		var clipped: Vector2 = c.m._flight_clip(a,b)
 		var obstructed := clipped.distance_squared_to(b)>1.0
 		var dist := a.distance_to(b)
-		_spring(link,a,clipped,c.dt)
+		_spring(link,a,clipped,real_dt)
 		if obstructed or (dist>c.reach and c.n!=178):
 			_snap(c,link)
 			s.links.remove_at(i)
@@ -120,7 +124,7 @@ static func advance(c) -> void:
 		s.finished = true
 		return
 	var span: float = a.distance_to(s.pos)
-	s.width = 21.0 if c.n==172 else 5.0
+	s.width = (21.0 if c.n==172 else 5.0) * s.body_scale
 	match c.n:
 		173:
 			s.trip = clampf(c.t/s.duration,0,1)*3.0+.18
@@ -128,6 +132,7 @@ static func advance(c) -> void:
 		177:
 			# A hit is an odd crossing, not a half-second timer. Accumulate
 			# travelled lengths so getting closer cannot teleport a knot.
+			# The shared motion clock already converts speed into local units.
 			var dt := minf(c.dt,maxf(0.0,s.duration-c.t+c.dt))
 			s.trip += dt*c.speed/maxf(KNOT_MIN_PATH,span)
 			while s.trip>=2*s.phase+1: _pluck(c,.22)

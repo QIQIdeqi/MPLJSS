@@ -69,10 +69,10 @@ func _portraits_and_aim() -> void:
 	var uid := _reserve(kit,"quick")
 	_check(kit.relocate(uid,BOLT,0), "seed occupied first socket")
 	kit.enqueue(DRAFT)
-	kit.queue[0].offers = ["gather","film","quick"]
+	kit.queue[0].offers = ["enlarge","shrink","quick"]
 	_show(kit)
 	_check_socket_row(BOLT)
-	_click("Offer_gather")
+	_click("Offer_enlarge")
 	_click(SOCKET+"1")
 	_check(kit.pending_count()==1 and kit.instances.size()==1 and kit.slots[BOLT][0]==uid, "aiming at occupied socket never diverts to an empty one")
 	_key(KEY_ESCAPE)
@@ -153,7 +153,7 @@ func _ten_sockets() -> void:
 	var kit := RUNES.new()
 	kit.configure_talents({},true,"",false)
 	var ids := []
-	for rune in kit.GENERAL:
+	for rune in kit.GENERAL + ["burst","bounce","enlarge","shrink"]:
 		ids.append(_reserve(kit,rune))
 	var extra := _reserve(kit,"pierce")
 	_show(kit)

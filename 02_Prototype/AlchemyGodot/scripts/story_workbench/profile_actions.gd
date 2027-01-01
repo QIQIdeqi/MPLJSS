@@ -15,7 +15,7 @@ static func grant_materials(action: Dictionary, context: Dictionary) -> Dictiona
 		var id := str(key)
 		var quantity := int(grant[key])
 		# Check the entire grant before mutation. Guard against overflow as well as missing IDs.
-		if Materials.by_id(id).is_empty() or quantity <= 0 or store.material_count(id) > 9223372036854775807 - quantity:
+		if id not in Materials.ids() or quantity <= 0 or store.material_count(id) > 9223372036854775807 - quantity:
 			return Executor.result(Executor.FAILED, "材料发放参数无效：" + id)
 	for key: Variant in grant:
 		var id := str(key)

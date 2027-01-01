@@ -1,5 +1,5 @@
 extends Control
-## 上方药架和下方库存共用一个有序草稿。预览不写草稿，也不改玩家存档。
+## 右侧药架和左侧库存共用一个有序草稿。预览不写草稿，也不改玩家存档。
 signal changed
 
 const UI := preload("res://scripts/hd2d/regions/entry_folio.gd")
@@ -13,6 +13,10 @@ const FAMILIES := UI.FAMILIES
 const COLORS := UI.FAMILY_COLORS
 const DRAG_DISTANCE := 6.0
 
+var destination := "":
+	set(value):
+		destination = value
+		queue_redraw()
 var draft: Array = []
 var stock := {}
 var recipe := {}
@@ -50,52 +54,52 @@ var _names := {}
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	UI.put(self,skill_list,Rect2(139,189,705,165))
+	UI.put(self,skill_list,Rect2(633,182,750,266))
 	for i in LIMIT:
-		var b := UI.button(skill_list,Rect2(141*i,0,141,163))
+		var b := UI.button(skill_list,Rect2(150*i,0,150,266))
 		b.name = "Slot%d" % (i+1)
 		b.pressed.connect(_choose_slot.bind(i))
 		b.gui_input.connect(_press.bind(i,""))
 		b.mouse_entered.connect(_hover_slot.bind(i))
 		b.mouse_exited.connect(_hover_slot.bind(-1))
 		slots.append(b)
-		var remove := UI.action(b,Rect2(88,4,51,27),"卸下",false,14)
+		var remove := UI.action(b,Rect2(96,1,51,27),"卸下",false,14)
 		remove.focus_mode = FOCUS_NONE
 		remove.pressed.connect(_remove.bind(i))
 		remove.mouse_exited.connect(_refresh_unload, CONNECT_DEFERRED)
 		remove.hide()
 		_unload.append(remove)
-	_undo = UI.action(self,Rect2(746,149,94,34),"撤销",false,16)
+	_undo = UI.action(self,Rect2(1165,118,94,34),"撤销",false,16)
 	_undo.pressed.connect(undo)
 	_undo.tooltip_text = "撤销上一步  Ctrl + Z"
-	_status = UI.label(self,Rect2(355,146,377,40),"",16,F.MUTED)
+	_status = UI.label(self,Rect2(812,115,335,40),"",16,F.MUTED)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_effect = UI.label(self,Rect2(1043,235,266,105),"",17,F.MUTED)
+	_effect = UI.label(self,Rect2(805,559,568,81),"",17,F.MUTED)
 	_effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_effect.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	UI.put(self,_info,Rect2(885,154,420,190))
+	UI.put(self,_info,Rect2(637,475,735,153))
 	for i in FAMILIES.size():
 		var family: String = FAMILIES[i]
-		var b := UI.button(self,Rect2(280+102*i,416,90,37))
+		var b := UI.button(self,Rect2(48+99*i,669,96,36))
 		b.draw.connect(_draw_filter.bind(b,i))
 		b.pressed.connect(_filter.bind(family))
 		_filters.append(b)
 	var kinds := ["*"] + SPELLS.ORIGINS.keys()
 	for i in kinds.size():
 		var kind: String = kinds[i]
-		var b := UI.button(self,Rect2(843+92*i,416,86,37))
+		var b := UI.button(self,Rect2(48+99*i,712,96,36))
 		b.name = "PotionFilter%d" % i
 		b.draw.connect(_draw_potion_filter.bind(b,kind))
 		b.pressed.connect(_filter_potion.bind(kind))
 		b.tooltip_text = "全部药剂" if i==0 else ("不加药剂" if i==1 else SPELLS.ORIGINS[kind]+"药剂")
 		_potion_filters.append(b)
-	UI.put(self,_scroll,Rect2(144,478,1165,161))
+	UI.put(self,_scroll,Rect2(48,165,509,492))
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
 	_scroll.add_child(_grid)
-	_grid.columns = 6
-	_grid.add_theme_constant_override("h_separation",13)
-	_grid.add_theme_constant_override("v_separation",12)
+	_grid.columns = 5
+	_grid.add_theme_constant_override("h_separation",5)
+	_grid.add_theme_constant_override("v_separation",6)
 	_ghost.mouse_filter = MOUSE_FILTER_IGNORE
 	_ghost.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_ghost.z_index = 4
@@ -124,8 +128,9 @@ func load_inventory(profile: ProfileStore) -> void:
 	for id: String in SKILLS.ids():
 		if int(stock.get(id,0)) <= 0:
 			continue
-		var b := UI.button(_grid,Rect2(0,0,177,68))
-		b.custom_minimum_size = Vector2(177,68)
+		# Leave a gap between hit areas. 117 design units map to whole pixels at both 720p and 900p.
+		var b := UI.button(_grid,Rect2(0,0,94,117))
+		b.custom_minimum_size = Vector2(94,117)
 		b.name = id
 		b.draw.connect(_draw_card.bind(b,id))
 		b.pressed.connect(_choose_card.bind(id))
@@ -135,10 +140,8 @@ func load_inventory(profile: ProfileStore) -> void:
 	# 共用一个药架。凑不满五种库存时，收短药架并隐藏共鸣区。
 	_capacity = clampi(cards.size(),1,LIMIT)
 	var full := _capacity == LIMIT
-	skill_list.size.x = 141 * _capacity
-	skill_list.position.x = 139.0 if full else roundf((1440 - skill_list.size.x)*0.5)
-	_undo.position.x = 746 if full else 1206
-	_status.position.x = _undo.position.x - 391
+	skill_list.size.x = 150 * _capacity
+	skill_list.position.x = 1008.0 - skill_list.size.x*0.5
 	_info.visible = full
 	_effect.visible = full
 	for i in slots.size():
@@ -419,7 +422,7 @@ func _fly(id: String, index: int) -> void:
 func _sync() -> void:
 	_refresh_unload()
 	for i in slots.size():
-		slots[i].tooltip_text = "点击下方库存即可添加" if i >= draft.size() else _tooltip(draft[i]) + ("\n第五格可在局内使用催化液替换。" if i == 4 else "") + "\n左键换位　右键卸下"
+		slots[i].tooltip_text = "点击左侧库存即可添加" if i >= draft.size() else _tooltip(draft[i]) + ("\n第五格可在局内使用催化液替换。" if i == 4 else "") + "\n左键换位　右键卸下"
 	for b in cards.values(): b.queue_redraw()
 	_undo.disabled = _locked or (_history.is_empty() and not editing())
 	_undo.text = "取消" if editing() else "撤销"
@@ -442,14 +445,14 @@ func _preview() -> void:
 	elif editing():
 		_status.text = "选择另一瓶交换位置"
 	else:
-		_status.text = "拖动换位　右键卸下" if draft.size() == LIMIT else "单击添加　拖动换位　右键卸下"
+		_status.text = ""
 	if cards.is_empty():
 		_status.text = ""
 	if recipe.is_empty():
-		_effect.text = "带满五招即可共鸣。\n未满五招也能出发。"
+		_effect.text = "带满五招即可共鸣，未满五招也能出发。" if order else "空手出战，魔法弹可以镶嵌 10 枚符文。"
 		_info.tooltip_text = ""
 	else:
-		_effect.text = REACTIONS.summary(recipe)
+		_effect.text = recipe.description + "\n" + REACTIONS.role(recipe)
 		_info.tooltip_text = "数量最多的属性主导共鸣，同数取靠前者。\n" + REACTIONS.full_text(recipe)
 		if not _candidate.is_empty():
 			var lead: String = recipe.family
@@ -462,59 +465,37 @@ func _preview() -> void:
 	queue_redraw()
 
 func _center(i: int) -> Vector2:
-	return Vector2(skill_list.position.x+70+141*i,252)
+	return Vector2(skill_list.position.x+75+150*i,306)
 
 
 func _draw() -> void:
-	UI.frame(self,Rect2(108,132,1224,233))
-	UI.frame(self,Rect2(108,393,1224,267))
-	UI.text(self,Vector2(147,166),"本局携带",23,F.PAPER,HORIZONTAL_ALIGNMENT_LEFT)
-	UI.text(self,Vector2(265,166),"%d / %d" % [draft.size(),LIMIT],20,F.GOLD,HORIZONTAL_ALIGNMENT_LEFT)
-	if cards.is_empty():
-		UI.text(self,Vector2(720,253),"未携带炼金技能",22,F.MUTED)
-	else:
-		_draw_shelf()
-	UI.text(self,Vector2(147,435),"技能库存",23,F.PAPER,HORIZONTAL_ALIGNMENT_LEFT)
-	if cards.size() > 6:
-		draw_line(Vector2(799,420),Vector2(799,449),F.EDGE)
-	elif not cards.is_empty():
-		UI.text(self,Vector2(1292,435),"瓶旁数字为当前库存",16,F.MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
-	draw_line(Vector2(147,464),Vector2(1293,464),F.EDGE)
-	if cards.is_empty():
-		UI.text(self,Vector2(720,553),"成药库存为空。可直接出发，或回工房炼制。",20,F.MUTED)
-	elif not cards.values().any(func(b): return b.visible):
-		UI.text(self,Vector2(720,553),"没有符合筛选条件的技能",19,F.MUTED)
-
-
-func _draw_shelf() -> void:
-	var left := skill_list.position.x + 5
-	var span := skill_list.size.x - 11
-	UI.plate(self,Rect2(left,298,span,18),Color("cb8749"),Color("45210e"),F.DEEP,6)
-	UI.plate(self,Rect2(left+2,297,span-4,6),Color("ffde93"),Color("b37239"),F.EDGE,3)
-	for x in [left+20,left+span-20]:
-		F.diamond(self,Vector2(x,308),3,F.GOLD)
+	UI.rail(self,576)
+	UI.section(self,Vector2(47,135),"成品库存",390)
+	UI.text(self,Vector2(527,135),"只看持有",16,F.HONEY,HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.section(self,Vector2(632,135),destination,513 if _status.text.is_empty() else 178)
+	UI.text(self,Vector2(1382,135),"%d / %d" % [draft.size(),LIMIT],20,F.HONEY,HORIZONTAL_ALIGNMENT_RIGHT)
 	var order := draft if _candidate.is_empty() else _candidate
 	for i in _capacity:
+		if i > 0:
+			UI.rule(self,_center(i-1)+Vector2(53,0),_center(i)-Vector2(53,0))
 		_draw_slot(i,order)
-	if _capacity == LIMIT:
-		draw_line(Vector2(874,165),Vector2(874,331),F.LINE,1.3)
-		F.diamond(self,Vector2(874,248),5,F.GOLD)
-		_draw_reaction()
+	UI.rule(self,Vector2(638,466),Vector2(1376,466))
+	_draw_reaction(order)
+	if cards.is_empty():
+		UI.text(self,Vector2(300,390),"暂无成药，可直接出发或回工房炼制。",18,F.MUTED)
+	elif not cards.values().any(func(b): return b.visible):
+		UI.text(self,Vector2(300,390),"没有符合筛选条件的技能",18,F.MUTED)
 
 
 func _draw_slot(i: int, order: Array) -> void:
 	var center := _center(i)
 	var place := i == _target and not _candidate.is_empty()
 	var hot := slots[i].is_hovered() or (not _armed.is_empty() and draft.find(_armed) == i)
-	if place or (hot and not _dragging):
-		UI.plate(self,Rect2(center-Vector2(59,60),Vector2(118,114)),Color("8956247d"),Color("542e170f"),F.HONEY if place else F.LINE,8,1.7)
+	UI.text(self,center-Vector2(0,92),str(i+1),17,F.BRASS)
 	if i >= order.size():
-		var next := i == order.size()
-		draw_circle(center+Vector2(0,9),24,Color("332017"),true)
-		draw_arc(center+Vector2(0,9),24,0,TAU,40,F.LINE if next else F.EDGE,1.3,true)
-		UI.text(self,center+Vector2(0,7),"+",30,F.GOLD if next else F.EDGE)
-		if next:
-			UI.text(self,center+Vector2(0,85),"可添加",16,F.MUTED)
+		UI.ring(self,center,52,F.HONEY if hot else F.EDGE,hot)
+		UI.text(self,center,"＋",26,F.GOLD if hot else F.BRASS)
+		UI.text(self,center+Vector2(0,92),"空位",18,F.MUTED)
 		return
 	var id: String = order[i]
 	var alpha := 1.0
@@ -522,56 +503,70 @@ func _draw_slot(i: int, order: Array) -> void:
 		alpha = 0.18
 	elif editing() and not place and (draft.find(_armed) == i):
 		alpha = 0.6
-	var size_px := 114.0 if hot and not editing() else 109.0
-	draw_texture_rect(SPELLS.flask(id),Rect2(center-Vector2(size_px*0.5,size_px-54),Vector2.ONE*size_px),false,Color(1,1,1,alpha))
-	UI.text(self,center+Vector2(0,85),SKILLS.title(id),18,F.HONEY if place else F.PAPER)
+	var c: Color = COLORS[FAMILIES.find(SKILLS.family(id))]
+	var bright := place or hot
+	UI.ring(self,center,52,F.HONEY if bright else Color(c,0.76),true)
+	preload("res://ui/combat/apothecary_light.gd").halo(self,center,70,Color(c,0.42 if bright else 0.25))
+	var size_px := 100.0 if bright else 94.0
+	draw_texture_rect(SPELLS.flask(id),Rect2(center-Vector2.ONE*size_px*0.5,Vector2.ONE*size_px),false,Color(1,1,1,alpha))
+	UI.text(self,center+Vector2(0,92),SKILLS.title(id),19,F.HONEY if bright else F.PAPER)
+	UI.text(self,center+Vector2(0,126),SKILLS.FAMILY_NAMES[SKILLS.family(id)],16,c)
 
 
-func _draw_reaction() -> void:
-	var origin := Vector2(968,258)
-	BOTTLE.paint(self,origin,1.87+_pulse*0.09,recipe,1.0,false,_pulse,0.0,true,false)
-	if recipe.is_empty():
-		UI.text(self,Vector2(1043,205),"炼金共鸣",23,F.PAPER,HORIZONTAL_ALIGNMENT_LEFT)
-		return
-	var title: String = SKILLS.FAMILY_NAMES[recipe.family]+"共鸣"
-	if not _candidate.is_empty():
-		var prefix := "换位后 · " if draft.has(_armed) else "替换后 · "
-		title = ("添加后 · " if _candidate.size() > draft.size() else prefix) + title
-	UI.text(self,Vector2(1043,173), title,17,COLORS[FAMILIES.find(recipe.family)],HORIZONTAL_ALIGNMENT_LEFT)
-	UI.text(self,Vector2(1043,211),recipe.label,26,F.PAPER,HORIZONTAL_ALIGNMENT_LEFT)
+func _draw_reaction(order:Array) -> void:
+	var origin := Vector2(716,550)
+	var title := "魔法弹" if order.is_empty() else "炼金共鸣"
+	UI.ring(self,origin,54,F.BRASS,true)
+	if order.is_empty():
+		draw_texture_rect(preload("res://art/hd2d/runes/bolt.png"),Rect2(origin-Vector2(38,38),Vector2(76,76)),false)
+	else:
+		BOTTLE.paint(self,origin,1.25+_pulse*0.09,recipe,1.0,false,_pulse,0.0,true,false)
+	if not recipe.is_empty():
+		title = recipe.label
+		var x := 1354
+		for i in range(4,0,-1):
+			var count: int = recipe.groups.get(FAMILIES[i],[]).size()
+			if not count: continue
+			UI.text(self,Vector2(x,531),"%s %d" % [SKILLS.FAMILY_NAMES[FAMILIES[i]],count],16,COLORS[i],HORIZONTAL_ALIGNMENT_RIGHT)
+			x -= 83
+	UI.text(self,Vector2(805,530),title,24,F.HONEY,HORIZONTAL_ALIGNMENT_LEFT)
+	if not _effect.visible:
+		UI.text(self,Vector2(805,575),"空手出战，魔法弹可以镶嵌 10 枚符文。" if order.is_empty() else "已装入 %d 招，未满五招也能出发。"%order.size(),18,F.PAPER,HORIZONTAL_ALIGNMENT_LEFT)
 
 
 func _draw_filter(b: Button, index: int) -> void:
 	var active: bool = _family == FAMILIES[index]
 	if active or b.is_hovered():
-		UI.plate(b,Rect2(Vector2.ZERO,b.size),F.COPPER,F.INK,F.BRASS if active else F.LINE)
+		UI.highlight(b,Rect2(Vector2.ONE,b.size-Vector2(2,2)),active)
 	if index:
 		F.diamond(b,Vector2(19,18),5,COLORS[index])
 	var name_text: String = SKILLS.FAMILY_NAMES[FAMILIES[index]] if index else "全部属性"
-	UI.text(b,Vector2(54 if index else 45,18),name_text,17,F.HONEY if active else F.PAPER)
+	UI.text(b,Vector2(54 if index else 48,18),name_text,16,F.HONEY if active else F.PAPER)
 
 
 func _draw_potion_filter(b: Button, kind: String) -> void:
 	var active := _potion == kind
 	if active or b.is_hovered():
-		UI.plate(b,Rect2(Vector2.ZERO,b.size),F.COPPER,F.INK,F.BRASS if active else F.LINE)
+		UI.highlight(b,Rect2(Vector2.ONE,b.size-Vector2(2,2)),active)
 	if kind != "*":
 		b.draw_texture_rect(SPELLS.badge(kind),Rect2(10,8,20,20),false)
-	UI.text(b,Vector2(43 if kind=="*" else 52,18),"全部药剂" if kind=="*" else SPELLS.ORIGINS[kind],17,F.HONEY if active else F.PAPER)
+	UI.text(b,Vector2(48 if kind=="*" else 56,18),"全部药剂" if kind=="*" else SPELLS.ORIGINS[kind],16,F.HONEY if active else F.PAPER)
 
 
 func _draw_card(b: Button, id: String) -> void:
 	var equipped := id in draft
 	var hot := b.is_hovered() or _armed == id
-	var c := F.HONEY if hot else (F.BRASS if equipped else F.EDGE)
-	var a := Color("75441f") if hot else (F.COPPER if equipped else Color("39251b"))
-	UI.plate(b,Rect2(Vector2.ONE,b.size-Vector2(2,2)),a,F.INK if equipped else F.DEEP,c,7,2.0 if hot else 1.1)
-	b.draw_texture_rect(SPELLS.flask(id),Rect2(5,5,56,56),false)
+	var c := F.HONEY if hot else (Color("8bf7e3") if equipped else Color("856c51"))
+	var center := Vector2(47,45)
+	UI.ring(b,center,35,c,hot or equipped)
+	if hot or equipped:
+		preload("res://ui/combat/apothecary_light.gd").halo(b,center,39,Color(c,0.25))
+	var width := 65 if hot else 60
+	b.draw_texture_rect(SPELLS.flask(id),Rect2(center-Vector2.ONE*width*0.5,Vector2.ONE*width),false)
 	var units: int = stock[id]
-	var compact := units >= 100
-	UI.text(b,Vector2(62 if compact else 65,34),SKILLS.title(id),16 if compact else 17,F.PAPER,HORIZONTAL_ALIGNMENT_LEFT)
-	UI.text(b,Vector2(164,35),"999+" if units > 999 else str(units),14 if compact else 16,F.MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.plate(b,Rect2(50,59,41,21),Color("201923"),Color("15111a"),c,4)
+	UI.text(b,Vector2(70,69),"999+" if units>999 else str(units),14,F.PAPER)
+	UI.text(b,Vector2(47,101),SKILLS.title(id),15 if SKILLS.title(id).length()>5 else 16,c if hot or equipped else F.PAPER)
 	if equipped:
-		var pt := Vector2(b.size.x-1,1)
-		b.draw_colored_polygon(PackedVector2Array([pt+Vector2(-26,0),pt+Vector2(-7,0),pt+Vector2(0,7),pt+Vector2(0,26)]),F.GOLD)
-		b.draw_polyline(PackedVector2Array([pt+Vector2(-15,8),pt+Vector2(-11,12),pt+Vector2(-5,5)]),F.INK,2.3,true)
+		b.draw_circle(Vector2(21,22),9,c,true,-1,true)
+		b.draw_polyline(PackedVector2Array([Vector2(16,22),Vector2(20,26),Vector2(26,19)]),F.DEEP,1.6,true)

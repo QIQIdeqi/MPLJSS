@@ -67,6 +67,14 @@ func run() -> void:
 	root.push_input(motion,true)
 	press_at(motion.position,false)
 	check(not paused and tab.position == Vector2.ZERO,"drag clamps and does not click")
+	# enter_field freezes the director before its first spawn. Supply the same
+	# stationary combat target as the HUD fixture, independent of wave timing.
+	if stage.enemies.is_empty():
+		var dummy = stage.enemy_config.row_for_kind(stage.FIELD_ENEMY.Kind.SLIME)
+		stage.add_enemy_at(dummy,stage.player.position+Vector2(90,0),500.0)
+	if not check(not stage.enemies.is_empty(),"GM damage target"):
+		quit(1)
+		return
 	await check_critical_controls(gm,tab)
 	click(tab)
 	await process_frame

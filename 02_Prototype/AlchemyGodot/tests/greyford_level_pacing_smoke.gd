@@ -1,10 +1,11 @@
 extends SceneTree
 
 const CATALOG := preload("res://levels/catalog.tres")
+const LEGACY := preload("res://tests/legacy_battle_fixture.gd")
 const PRESSURE := preload("res://levels/ordinary_pressure.gd")
 const FIRST_TABLE := preload("res://levels/first_level_enemies.tres")
 const FIELD_ENEMY := preload("res://scripts/field_enemy.gd")
-const DROPS := preload("res://data/materials/drop_table.gd")
+const WORKSHOP := preload("res://scripts/alchemy/quality_workshop.gd")
 const MATERIALS := preload("res://data/materials/material_data.gd")
 
 var checks := 0
@@ -66,7 +67,10 @@ func _review() -> void:
 		print("ORDINARY_CURVE ", JSON.stringify({"level": player_level, "active": active, "relief": relief,
 			"xp": PRESSURE.xp_needed(player_level), "bolt": PRESSURE.bolt_damage(player_level),
 			"slime": FIRST_TABLE.ordinary_stats_for(light, player_level).hp, "wolf": FIRST_TABLE.ordinary_stats_for(heavy, player_level).hp}))
-	var field: Node2D = (load(CATALOG.find_level(&"greyford_01").scene_path) as PackedScene).instantiate()
+	# The unversioned checkpoint still uses this level-driven spawn curve.
+	# Production V5 streams terrain before its first wave. Its real kill and
+	# pickup path is exercised separately by tests/run_loot_field.gd.
+	var field := LEGACY.make_legacy()
 	field.field_seed = 440621
 	field.stage_active = false
 	root.add_child(field)
@@ -74,7 +78,7 @@ func _review() -> void:
 	field.set_physics_process(false)
 	field.player.set_physics_process(false)
 	field.stage_active = true
-	_check(field.startup_error.is_empty() and field.enemies.size() == 4, "real first stage starts with four paced monsters")
+	_check(field.startup_error.is_empty() and field.enemies.size() == FIRST_TABLE.opening_count, "legacy save opens on the table's configured pack")
 	var opener := {}
 	for entry: Dictionary in field.enemies:
 		opener[entry.body.kind] = entry
@@ -91,18 +95,16 @@ func _review() -> void:
 	for index in initial_mobs.size():
 		var entry: Dictionary = initial_mobs[index]
 		field.damage_enemy(entry, entry.hp)
-		if DROPS.TEST_ALL_MATERIALS:
-			_check(field.material_drops.size() == material_drops_before + index + 1, "each opening kill drops one material")
-		elif index < 3:
+		if index < 3:
 			_check(field.material_drops.size() == material_drops_before, "early normal kill doesn't roll workshop materials")
 	var coins: int = field.pickups.filter(func(item: Dictionary) -> bool: return item.kind == 0).size()
 	var experience: int = field.pickups.filter(func(item: Dictionary) -> bool: return item.kind == 1).size()
-	_check(field.paced_kills == 4 and coins == 1 and experience == 4, "XP stays on every kill; one coin in four normal kills")
-	if not DROPS.TEST_ALL_MATERIALS:
-		_check(4 % FIRST_TABLE.normal_material_every == 0 and 3 % FIRST_TABLE.normal_material_every != 0
-			and field.material_drops.size() > material_drops_before, "seeded fourth kill rolls actual workshop materials")
+	_check(field.paced_kills == 4 and coins == 1 and experience == 4, "XP stays on every kill and the opening pack drops one coin")
+	_check(4 % FIRST_TABLE.normal_material_every == 0 and 3 % FIRST_TABLE.normal_material_every != 0
+		and field.material_drops.size() == material_drops_before + 1, "fourth opening kill rolls one workshop material")
 	var run_snapshot: Dictionary = field.capture_run()
 	_check(int(run_snapshot.paced_kills) == 4, "ordinary reward count is kept in the run checkpoint")
+	_check(run_snapshot.loot_budget == field.loot_budget.snapshot(), "remaining drop cadence survives the checkpoint")
 	field.level = 1
 	var event_row = FIRST_TABLE.row_for_kind(FIELD_ENEMY.Kind.SKELETON)
 	field.run_time = 1.0
@@ -122,6 +124,11 @@ func _review() -> void:
 	field.run_time = 12.0
 	field.until_spawn = 0.0
 	field._advance_ordinary_spawns(0.02)
+	if field.enemies.is_empty():
+		_check(false, "legacy director spawns its first wave")
+		field.free()
+		quit(1)
+		return
 	var old: Dictionary = field.enemies[0]
 	var old_hp: float = old.hp
 	field.level = 10
@@ -134,20 +141,22 @@ func _review() -> void:
 	_check(field.enemies.size() == at, "recovery entry does not flush a pending burst")
 	var budget := int(FIRST_TABLE.plan(10, 20.1).attack_slots)
 	var attacks := 0
+	# Radishes spend an attack slot immediately on contact, without windup.
+	var contacts := [0]
+	var on_hit := func(_amount: float, _direction: Vector2) -> void: contacts[0] += 1
 	for entry: Dictionary in field.enemies:
 		var body: Node2D = entry.body
-		body.advance(0.01, body.global_position, Callable(), Callable(), 1.0, Vector2.INF, Callable(), field._reserve_paced_attack)
+		body.advance(0.01, body.global_position, on_hit, Callable(), 1.0, Vector2.INF, Callable(), field._reserve_paced_attack)
 		if body.committing_attack():
 			attacks += 1
-	_check(attacks == budget and not field._reserve_paced_attack(), "real enemies respect the recovery attack budget")
+	_check(attacks + contacts[0] == budget and not field._reserve_paced_attack(), "real enemies respect the recovery attack budget")
 	for entry: Dictionary in field.enemies:
 		entry.body.state = FIELD_ENEMY.State.CHASE
 	field._refresh_ordinary_attack_budget(3, 1)
 	_check(field._reserve_paced_attack(FIELD_ENEMY.Kind.SPIDER) and not field._reserve_paced_attack(FIELD_ENEMY.Kind.WATER_SPIRIT)
 		and field._reserve_paced_attack(FIELD_ENEMY.Kind.SKELETON), "a ranged channel does not consume unused melee capacity")
 	_check(field.xp_needed() == 87 and field.basic_bolt_damage() == 6.0, "real stage exposes the selected progression curve")
-	if DROPS.TEST_ALL_MATERIALS:
-		_check_test_drops(field)
+	_check_skill_drops(field)
 	field.stage_is_boss = true
 	field.level_id = &"greyford_01_boss"
 	_check(field.basic_bolt_damage() == 6.0 and field.xp_needed() == PRESSURE.xp_needed(10),
@@ -155,7 +164,7 @@ func _review() -> void:
 	field.free()
 	await process_frame
 	for id in regions.slice(1):
-		var later: Node2D = (load(CATALOG.find_level(id).scene_path) as PackedScene).instantiate()
+		var later := LEGACY.make_legacy(id)
 		later.stage_active = false
 		later.field_seed = 77
 		root.add_child(later)
@@ -180,6 +189,8 @@ func _review() -> void:
 		first.body.queue_free()
 		late.body.queue_free()
 		later.until_spawn = 0.0
+		# The jump above exercises level scaling, not the separate timed calf.
+		later._timed_elite_period = later._elapsed_elite_periods()
 		later._advance_ordinary_spawns(0.02)
 		_check(later.enemies.size() == fast.batch and later.enemies.all(func(entry: Dictionary) -> bool: return entry.get("ordinary_spawn", false)),
 			"%s actual Lv10 pack uses the same curve" % id)
@@ -190,8 +201,15 @@ func _review() -> void:
 	print("GREYFORD_LEVEL_PACING_", "PASS" if failures == 0 else "FAIL", " checks=", checks, " failures=", failures)
 	quit(0 if failures == 0 else 1)
 
-func _check_test_drops(field: Node2D) -> void:
+func _check_skill_drops(field: Node2D) -> void:
 	var ids := MATERIALS.ids()
+	var weights := {}
+	var units := 0
+	for family: String in WORKSHOP.MAIN:
+		for aux: String in WORKSHOP.AUX[family]:
+			for ingredient: String in [WORKSHOP.MAIN[family], aux]:
+				weights[ingredient] = int(weights.get(ingredient, 0)) + 1
+				units += 1
 	field.rng.seed = 1729
 	for type: String in ["common", "elite", "boss"]:
 		for mushroom: bool in [false, true]:
@@ -208,13 +226,16 @@ func _check_test_drops(field: Node2D) -> void:
 					break
 				seen[id] = int(seen.get(id, 0)) + 1
 			_check(valid and seen.size() == ids.size(), "%s mushroom=%s can roll exactly one of every active material" % [type, mushroom])
-			var mean := 4096.0 / ids.size()
 			for id in ids:
-				_check(absf(float(seen.get(id, 0)) - mean) < mean * 0.35, "%s mushroom=%s has no gross weighting bias for %s" % [type, mushroom, id])
+				var mean := 4096.0 * int(weights.get(id,0)) / units
+				_check(absf(float(seen.get(id, 0)) - mean) < 5.0 * sqrt(mean), "%s mushroom=%s demand-weighted skill ingredient %s" % [type, mushroom, id])
 
 	var ledger: RunMaterialLedger = field.run_manager.ledger
 	for row in FIRST_TABLE.rows:
 		for elite: bool in [false, true]:
+			# Move to a newly due slot. Repeated damage to the defeated
+			# enemy must never emit a second physical item.
+			field.run_time = field.loot_budget.next_material + 3.0
 			var before: int = field.material_drops.size()
 			var entry: Dictionary = field.add_enemy_at(row, field.player.position, 1.0, not elite, elite)
 			entry.elite = elite

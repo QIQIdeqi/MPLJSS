@@ -493,6 +493,7 @@ func activate(zone: Dictionary) -> void:
 			elif moving.is_empty():
 				if uid.is_empty():
 					preferred = zone.host
+					_rebuild()
 					_message("点击或拖动符文，可在亮起的技能之间移装")
 				else:
 					_build_pick(uid)
@@ -649,7 +650,7 @@ func _input(event: InputEvent) -> void:
 				else:
 					_release_pointer()
 			MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:
-				if event.pressed and mode == "build" and talent_action in ["","materials"] and reserve.size()>PAGE and point.y > 520 and not dragging:
+				if event.pressed and mode == "build" and talent_action in ["","materials"] and reserve.size()>PAGE and column.reserve_contains(point) and not dragging:
 					activate({"kind":"prev" if event.button_index==MOUSE_BUTTON_WHEEL_UP else "next"})
 
 func _notification(what: int) -> void:

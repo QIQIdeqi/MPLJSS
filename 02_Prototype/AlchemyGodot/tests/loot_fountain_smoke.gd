@@ -44,7 +44,7 @@ func _case(mastered: bool, failed_event: bool) -> void:
 		_check(field.material_drops.is_empty() and not runtime.fountain._active and field.boss_gate_progress.completed.is_empty(),
 			"A failed event never creates loot, shows a celebratory fountain, or advances gate")
 	else:
-		var count := 12 if mastered else 8
+		var count := 3 if mastered else 2
 		var totals := {}
 		var positions: Array[Vector2] = []
 		var prior_delay := 0.0
@@ -85,8 +85,8 @@ func _case(mastered: bool, failed_event: bool) -> void:
 		for id: String in totals:
 			_check(totals[id] == expected_mats.count(id), "Real reward matches the reward plan (%s)" % id)
 		var waves: Array = runtime.fountain.units.map(func(unit: Dictionary) -> int: return int(unit.wave))
-		_check(waves.has(0) and waves.has(1) and waves.has(2) and waves.has(3) and prior_delay >= 1.8 and prior_land > 2.5,
-			"Four separate bursts release genuine loot across almost two seconds")
+		_check(waves == range(count) and is_equal_approx(prior_delay, FOUNTAIN.EMISSIONS[count - 1]) and prior_land > prior_delay,
+			"Each genuine event reward gets a distinct burst and landing")
 		_check(runtime.fountain.units.back().tier == (2 if mastered else 1), "Last burst contains the proper-grade finale")
 		var before_total: int = field.run_manager.ledger.total()
 		field.player.position = positions[0]

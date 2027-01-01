@@ -40,8 +40,23 @@ static func advance(c) -> void:
 	if foe.is_empty():
 		s.finished = s.finished or dist>=c.reach
 		return
+	_contact(c,foe,false)
+
+static func orbit_contact(c, first: bool) -> void:
+	if first:
+		_contact(c,c.target,true)
+	elif c.t >= c.s.wake:
+		if c.n == 160: _tail(c,c.s.pos,"cross",.24)
+		c.s.finished = true
+
+static func _contact(c, foe: Dictionary, orbit: bool) -> void:
+	var s: Dictionary = c.s
+	var n: int = c.n
 	var follow_up := n==158 or (n==160 and wounded(foe))
 	var hp_scale := 1.38 if n==152 else (.55 if n==158 else 1.0)
+	if orbit and follow_up:
+		# Keep the embedded/retract animation, but pay only one contact.
+		hp_scale += .72 if n == 160 else .63
 	var hit: bool = c._strike(foe,hp_scale)
 	s.finished = true
 	if not hit or not c._valid(foe): return
@@ -54,8 +69,11 @@ static func advance(c) -> void:
 	elif n==156:
 		if foe.get("boss",false) or foe.get("elite",false) or foe.get("expedition_elite",false): return
 		if foe.get("control_immune",false) or foe.get("anchored",false) or foe.get("rewinding",false): return
-		foe.root_left = maxf(float(foe.get("root_left",0.0)),SNARE_TIME)
-		_tail(c,foe.body.position,"pin",SNARE_TIME)
+		var before := float(foe.get("root_left",0.0))
+		var duration: float = SNARE_TIME*c.m.stat_factor(c.rt,"control_time",s.family_cast)
+		foe.root_left = maxf(before,duration)
+		if foe.root_left>maxf(before,SNARE_TIME): c.m.stat_trigger(c.rt,"control_time",s.family_cast)
+		_tail(c,foe.body.position,"pin",duration)
 
 static func _tail(c, at: Vector2, mark: String, duration: float) -> void:
 	c.m._emit_fx(c.rt,"distill_hit",c.o,at,{"number":c.n,"ether_tail":duration,
@@ -100,9 +118,9 @@ static func _shuttle(c, dist: float) -> void:
 		if not c._valid(e): continue
 		var p: Vector2 = e.body.position
 		var anchor := Geometry2D.get_closest_point_to_segment(p,last,head)
-		if anchor.distance_squared_to(p)>(span+12.0)**2: continue
+		if anchor.distance_squared_to(p)>(span+9.0+3.0*c.body_scale)**2: continue
 		var closest := anchor+Vector2(c.side)*clampf((p-anchor).dot(c.side),-span,span)
-		if closest.distance_squared_to(p)>144.0: continue
+		if closest.distance_squared_to(p)>(9.0+3.0*c.body_scale)**2: continue
 		if not c._ground_allowed(c.m.quality_context,anchor,p): continue
 		if c.m._flight_clip(anchor,p).distance_squared_to(p)>1.0: continue
 		c._strike(e,.81)

@@ -26,6 +26,8 @@ var _area_left:=0.0
 var _area_quiet:=false
 var panel := ""
 var _pause_stats: Label
+var _folio := preload("res://ui/combat/battle_folio.gd").new()
+var _leave_confirm: ConfirmationDialog
 var map_bounds: Rect2
 var _chart: FIELD_CHART
 var phase_caption: Label
@@ -58,7 +60,9 @@ func _ready() -> void:
 	F.veil(overlay)
 	$Overlay/Frame.texture = null
 	$Overlay/Frame/Grain.hide()
-	$Overlay/Frame.draw.connect(F.draw_frame.bind($Overlay/Frame))
+	overlay.add_child(_folio)
+	overlay.move_child(_folio,0)
+	_folio.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	$Overlay/Frame/Content.theme = get_tree().root.theme
 	actions.minimum_size_changed.connect(_fit_folio)
 	resized.connect(_fit_folio)
@@ -590,12 +594,14 @@ func _fit_folio() -> void:
 	if not overlay.visible or not is_inside_tree():
 		return
 	var frame := $Overlay/Frame as Control
-	var title_area := title.get_combined_minimum_size().y + 14
-	var padding := 48
-	var height := ceilf((actions.get_combined_minimum_size().y + title_area + padding) * .5)
-	height = minf(height, size.y * .5 - 20)
-	frame.offset_top = -height
-	frame.offset_bottom = height
+	var k := minf(size.x/1280.0,size.y/720.0)
+	var paused := panel == "pause"
+	var width := 376.0 if paused else 542.0
+	var height := minf(516,actions.get_combined_minimum_size().y+title.get_combined_minimum_size().y+66)
+	frame.scale = Vector2.ONE * k
+	frame.size = Vector2(width,height)
+	frame.position = size/2 + Vector2(-596.0 if paused else 60.0,-height*0.5+8)*k
+	_folio.queue_redraw()
 
 
 func open_panel(kind: String) -> void:
@@ -605,16 +611,11 @@ func open_panel(kind: String) -> void:
 	if kind not in ["pause","resonance"] or (kind == "resonance" and field.get("quality_battle") == null):
 		return
 	panel = kind
-	var half_height := 155.0 if kind == "pause" else 150.0
-	var half_width := 180.0
-	if kind == "resonance":
-		half_width = minf(342.0,size.x*.5-20)
-		var rows: int = field.quality_battle.planned.size()
-		half_height = minf(maxf(185.0,120.0+rows*24.0+(25 if not field.quality_battle.catalyst.is_empty() else 0)),size.y*.5-20)
-	$Overlay/Frame.offset_left = -half_width
-	$Overlay/Frame.offset_right = half_width
-	$Overlay/Frame.offset_top = -half_height
-	$Overlay/Frame.offset_bottom = half_height
+	_folio.present(field,kind)
+	title.visible = panel != "pause"
+	title.add_theme_font_size_override("font_size",21)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	actions.add_theme_constant_override("separation",14 if panel == "pause" else 8)
 	get_tree().paused = true
 	overlay.show()
 	_fit_folio.call_deferred()
@@ -623,6 +624,10 @@ func open_panel(kind: String) -> void:
 		item.queue_free()
 	if kind == "pause":
 		title.text = "暂停"
+		add_action("继续战斗", close_panel)
+		add_action("设置", GameSettings.open_panel)
+		add_action("返回开始界面", _ask_leave)
+		actions.get_child(0).grab_focus.call_deferred()
 		_pause_stats = Label.new()
 		_pause_stats.name = "CriticalStats"
 		_pause_stats.text = critical_stats_text(field)
@@ -636,9 +641,7 @@ func open_panel(kind: String) -> void:
 		keys.add_theme_font_size_override("font_size",15)
 		keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		actions.add_child(keys)
-		add_action("继续战斗", close_panel)
-		add_action("设置", GameSettings.open_panel)
-		add_action("返回开始界面", return_to_menu)
+
 	else:
 		title.text = "已装备技能"
 		var build = field.quality_battle
@@ -655,7 +658,8 @@ func open_panel(kind: String) -> void:
 		else:
 			title.text = "共鸣空瓶 · %d / 5" % order.size()
 			reaction.text = "携带五个技能出战即可触发炼金共鸣。魔法弹不占出战槽。"
-		reaction.add_theme_font_size_override("font_size",14)
+		reaction.add_theme_font_size_override("font_size",16)
+		reaction.add_theme_constant_override("line_spacing",5)
 		reaction.add_theme_color_override("font_color",Color("#f8dfaa"))
 		reaction.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		reaction.custom_minimum_size.x = 274
@@ -744,7 +748,7 @@ func _show_ten_bolt_slots(runes) -> void:
 func add_action(caption: String, callback: Callable) -> void:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size.y = 38
+	button.custom_minimum_size.y = 50 if panel == "pause" else 38
 	button.disabled = not callback.is_valid()
 	F.action(button, callback == close_panel, 17)
 	if panel == "resonance" and button.disabled:
@@ -764,6 +768,22 @@ func close_panel() -> void:
 	overlay.hide()
 	panel = ""
 	get_tree().paused = false
+
+func _ask_leave() -> void:
+	if not is_instance_valid(_leave_confirm):
+		_leave_confirm = ConfirmationDialog.new()
+		_leave_confirm.title = "返回开始界面？"
+		_leave_confirm.dialog_text = "将结束本局并结算已收集的金币和材料。"
+		_leave_confirm.ok_button_text = "结算并离开"
+		_leave_confirm.cancel_button_text = "继续战斗"
+		_leave_confirm.exclusive = true
+		_leave_confirm.confirmed.connect(return_to_menu)
+		_leave_confirm.canceled.connect(close_panel)
+		overlay.add_child(_leave_confirm)
+		F.attach_dialog(_leave_confirm)
+	_leave_confirm.popup_centered()
+	_leave_confirm.get_cancel_button().grab_focus()
+
 
 func return_to_menu() -> void:
 	close_panel()

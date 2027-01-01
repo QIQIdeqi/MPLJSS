@@ -90,7 +90,7 @@ func _test_modifiers() -> void:
 	reset_fixture()
 	var seen := {}
 	var initial := SHOP.potion_stock(profile)
-	check(initial == {"shape":1,"mechanism":1,"trigger":1},"New profile receives each potion")
+	check(initial == {"shape":0,"mechanism":0,"trigger":0},"A new campaign starts without boss potions")
 	for base: String in CAT.ids():
 		if CAT.base_id(base) != base:
 			continue
@@ -115,13 +115,14 @@ func _test_modifiers() -> void:
 				check(result.outputs.get(id,0) > 0 and profile.has_crafted_skill(id) and profile.can_pack_skills([id]),id+" available at gate")
 			var supply := SHOP.potion_stock(profile)
 			if kind == "":
-				check(supply.shape + supply.mechanism + supply.trigger == 180 + result.successes,base+" free potion")
+				check(supply.shape + supply.mechanism + supply.trigger == 180 and result.gained.is_empty(),base+" no potion from base brewing")
 			else:
 				check(supply[kind] == 60-result.successes and result.after == result.before,base+" only successes consume potion")
 			var state := profile.snapshot()
 			check(SHOP.brew_batch(profile,base,preview.stock,preview.sequence,60,SHOP.Buff.NONE,kind) == result and profile.snapshot() == state,base+" idempotent")
 	check(seen.size()==200,"Twenty formulas produce all two hundred skills")
 	reset_fixture()
+	profile.save.set_value("quality_skills","potions",{"trigger":1})
 	var rejected := profile.snapshot()
 	check(not SHOP.brew(profile,"sk_fireball_v1",0,1).ok and not SHOP.brew(profile,"sk_fireball",0,1,"bad").ok,"No targeted or forged brew")
 	check(not SHOP.brew_batch(profile,"sk_fireball",0,1,2,0,"trigger").ok and profile.snapshot() == rejected,"Reserve enough potions before batch")

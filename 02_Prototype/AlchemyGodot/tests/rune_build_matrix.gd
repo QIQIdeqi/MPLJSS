@@ -31,7 +31,31 @@ func _run() -> void:
 	var bindings_checked := 0
 	var linked := {}
 	var hosts: Array = RUNES.CHART.ids()+[BOLT]
-	check(hosts.size()==201 and RUNES.NAMES.size()==41,"catalog counts")
+	check(hosts.size()==201 and RUNES.NAMES.size()==36,"catalog counts")
+	if "--all-pairs" in OS.get_cmdline_user_args():
+		var count := 0
+		var reverse := "--reverse" in OS.get_cmdline_user_args()
+		for host in hosts:
+			var eligible := []
+			for key in RUNES.NAMES:
+				if RUNES.supports(host,key):
+					eligible.append(key)
+			for i in eligible.size():
+				for j in range(i+1,eligible.size()):
+					_case(host,[eligible[j],eligible[i]] if reverse else [eligible[i],eligible[j]],1)
+					total+=1
+					if total%32==0:
+						await process_frame
+			count+=1
+			if count%10==0:
+				print("RUNE_PAIRS hosts=",count," pairs=",total," failures=",failures)
+		check(total==30818,"unexpected number of legal pairs "+str(total))
+		stage.free()
+		await process_frame
+		OS.remove_logger(logger)
+		print("RUNE_PAIRS hosts=",count," pairs=",total," reverse=",reverse," failures=",failures," engine_errors=",logger.errors)
+		quit(1 if failures+logger.errors>0 else 0)
+		return
 	_slot_limits(hosts)
 	for host in hosts:
 		for rune in RUNES.NAMES:
@@ -57,7 +81,7 @@ func _run() -> void:
 		await process_frame
 	for rune in RUNES.NAMES:
 		check(linked.has(rune),"no usable synergy for "+rune)
-	check(seen.size()==RUNES.PAIR_HINTS.size() and bindings_checked==3074 and total==4610,"expected all host/rune and pair bindings "+str(RUNES.PAIR_HINTS.keys().filter(func(k):return not seen.has(k))))
+	check(seen.size()==RUNES.PAIR_HINTS.size() and bindings_checked==2588 and total==3503,"expected all host/rune and pair bindings "+str(RUNES.PAIR_HINTS.keys().filter(func(k):return not seen.has(k))))
 	_single_flask(["concentrate","damage_up","quick"],3,2.7)
 	var rt = stage.test_skills().runtime_for(FLASK)
 	check(is_equal_approx(rt.cooldown_total,rt.cooldown()*stage.quality_battle.runes.cooldown_factor(FLASK)),"natural cooldown")
@@ -112,30 +136,34 @@ func _case(host: String, runes: Array, tier: int, frames := 72, force_crit := fa
 	var number := RUNES.CHART.number(host)
 	var moving := number in [26,69,109,139] or number>190
 	# These casts arm at a clear spot. Dummies already inside are deliberately
-	# ignored until one enters. Rune traps have their own placement schedule.
-	var approach := number in [28,29,58,88,108,128] and "trap" not in runes and "orbit" not in runes
+	# ignored until one enters.
+	var approach := number in [28,29,58,88,108,128] and "orbit" not in runes
 	for i in stage.enemies.size():
 		var e: Dictionary = stage.enemies[i]
 		e.hp = 10000.0
 		e.max_hp = e.hp
+		# Keep the nearest dummy within reach of the smaller stationary bubble.
+		if number in [71,72,73,74,76,77,78,79,109,133,168] and "shrink" in runes and "orbit" not in runes and i==0:
+			e.body.position = stage.player.position + Vector2(40,0)
 		if number in [26,83]:
 			e.body.position = stage.player.position + Vector2(8+24*i,0)
 		if number in [23,24,25]:
 			e.body.position = stage.player.position + Vector2(44.0, (i - 2)*36.0)
 		if number >= 21 and number <= 30 and "follow" in runes:
 			e.body.position = stage.player.position + Vector2(6.0, (i - 2)*36.0)
-		if number == 25 and "trap" in runes:
-			e.body.position = stage.player.position + Vector2.from_angle(i*TAU/5)*78
 		if approach:
 			e.body.position = stage.player.position + Vector2(228+4*i,24*i)
-	if number==128 and "orbit" in runes:
+	if "orbit" in runes:
 		# An orbit replaces the approach. Place one body on its starting arc,
 		# including the wider split radius and the current facing.
 		var q = stage.quality_battle.runes
-		var offset: Vector2 = q.paths.orbit_back(q)*q.paths.orbit_radius(tier,2 if "split" in runes else 1)
+		var offset: Vector2 = q.paths.orbit_back(q)*q.paths.orbit_radius(tier,2 if "split" in runes else 1,tier if "cast_range" in runes else 0)
 		stage.enemies[0].body.position = stage.player.position + offset
+	if "enlarge" in runes:
+		frames = ceili(frames/(1.0-RUNES.stat_bonus("enlarge",tier)))
 	for frame in frames:
-		if approach and frame>=12:
+		# Enter the trap after the bottle has landed, including slow throws.
+		if approach and frame>=(52 if number==88 and "enlarge" in runes else 12):
 			var walker: Dictionary = stage.enemies[0]
 			walker.body.position = Vector2(walker.body.position).move_toward(stage.player.position,192.0*STEP)
 		stage.player.walk_from = stage.player.position
@@ -164,13 +192,13 @@ func _mixed_build() -> void:
 	_run_mixed({FLASK:["burst","kill_chain","split"],
 		"sk_soul_needle":["pierce","bounce","reversal"],
 		"sk_mist_flask":["follow","area_up","spread"],
-		"sk_mica_armor":["split","film","retort"],
-		"sk_renewal_flask":["store","film","heal_up"]})
+		"sk_mica_armor":["split","stride","retort"],
+		"sk_renewal_flask":["store","stride","heal_up"]})
 	_run_mixed({FLASK:["burst","damage_up","pull"],
 		"sk_soul_needle":["bounce","orbit","crit_chance"],
 		"sk_mist_flask":["spread","shatter","zone_time"],
 		"sk_mica_armor":["split","quick","concentrate"],
-		"sk_renewal_flask":["store","film","retort"]})
+		"sk_renewal_flask":["store","stride","retort"]})
 
 func _run_mixed(kit: Dictionary) -> void:
 	var bind := []
@@ -195,7 +223,7 @@ func _run_mixed(kit: Dictionary) -> void:
 	check(stage.hp>25 and stage.quality_battle.active.size()==5,"healing and full composition survive")
 	var q = stage.quality_battle.runes
 	q.reset_practice_effects()
-	check(q.traps.is_empty() and q.live_visuals.is_empty() and q.flights.is_empty() and q.chases.is_empty() and q.casts.is_empty(),"reset clears all pending phases")
+	check(q.live_visuals.is_empty() and q.flights.is_empty() and q.chases.is_empty() and q.casts.is_empty(),"reset clears all pending phases")
 
 func _caps_and_rewards() -> void:
 	var bind := []
@@ -206,14 +234,6 @@ func _caps_and_rewards() -> void:
 		stage.advance_combat_skills(STEP,false)
 	var damage: float = stage.test_skills().runtime_for("sk_fireball").damage()
 	check(stage.build_damage>damage and stage.build_damage<=damage*2.801,"solo shares 180% extras, got "+str(stage.build_damage))
-	bind.clear()
-	for rune in ["burst","kill_chain","gild"]:
-		bind.append({"host":FLASK,"rune":rune,"level":3,"slot":bind.size()})
-	check(stage.configure_rune_trial(FLASK,bind,false,"weak",false,false),"gild chain build")
-	for frame in 85:
-		stage.advance_combat_skills(STEP,false)
-	check(stage.build_dummy_kills>1 and stage.pickups.size()==3,"one gild payout per chain")
-	check(stage.pickups.filter(func(d):return d.get("_qr_reward",0)==2).size()==1,"two xp in one reward orb")
 	var refunds := [{"host":FLASK,"rune":"extract","level":3,"slot":0},{"host":FLASK,"rune":"stride","level":3,"slot":1}]
 	check(stage.configure_rune_trial(FLASK,refunds,false,"group",false,false),"refund cap build")
 	stage.advance_combat_skills(STEP,false)
@@ -224,18 +244,3 @@ func _caps_and_rewards() -> void:
 	for i in 8:
 		q.on_xp_pickup()
 	check(is_equal_approx(rt.cooldown_left,rt.cooldown_total*.5) and not q._refund(FLASK,0.0,1.0),"two refunds share half cap")
-	refunds[1].rune = "gather"
-	check(stage.configure_rune_trial(FLASK,refunds,false,"group",false,false),"gather bonus build")
-	stage.advance_combat_skills(STEP,false)
-	q = stage.quality_battle.runes
-	rt = stage.test_skills().runtime_for(FLASK)
-	var drop := {"_qr_pulled":true,"_qr_host":FLASK,"_qr_batch":q.cast_sequence,
-		"_qr_gather":q._uid(FLASK,"gather"),"motes":1}
-	for i in 3:
-		q.on_xp_pickup()
-		q.on_loot_collected(drop.duplicate())
-	check(is_equal_approx(rt.cooldown_left,rt.cooldown_total*.45),"three real orbs refund 50% plus a separate 5%")
-	for i in 3:
-		q.on_xp_pickup()
-		q.on_loot_collected(drop.duplicate())
-	check(is_equal_approx(rt.cooldown_left,rt.cooldown_total*.45),"gather bonus cannot repeat in the same cooldown")
