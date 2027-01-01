@@ -1,3 +1,4 @@
+@tool
 extends RefCounted
 ## Solid model profiles live in LOCAL metres, +Y up. Convert XZ to the
 ## gameplay plane once, including pivot offsets, mirrored and non-uniform
@@ -31,15 +32,22 @@ const STEM_DIAMETER := {
 	"regions/maple": .30, "regions/burnt": .24,
 }
 const FIXED := {
+	"carpentry/well": Rect2(-.31, -.31, .62, .62),
+	"village/apothecary": Rect2(-1.25, -1.70, 2.50, 1.90), # standalone exterior only
+	"common/lantern": Rect2(-.072, -.072, .144, .144),
+	"greyford/blue_standard": Rect2(-.105, -.105, .21, .21),
+	"greyford/red_standard": Rect2(-.105, -.105, .21, .21),
+	"village/scarecrow": Rect2(-.10, -.10, .20, .20),
 	"greyford/stockade": Rect2(-1.50, -.08, 3.0, .33),
 	"greyford/rail": Rect2(-.5, -.05, 1.025, .125),
 }
-const ROUND := ["common/barrel", "common/lantern", "regions/urn", "regions/lamp",
+const ROUND := ["carpentry/well", "common/barrel", "common/lantern", "regions/urn", "regions/lamp",
 		"regions/stump", "village/rain_barrel", "greyford/mooring"]
 const PASS := ["common/flowers", "common/foxglove", "common/sunflower", "regions/fern",
 		"regions/chaff", "regions/needles", "regions/leaves", "regions/chips", "regions/petals"]
 # The gate in tools/hd2d/regions.py has 11-cell piers at x = +/-19.
 # Preserve the 27-cell centre, including when the leaves are fully open.
+const VILLAGE_GATE := [Rect2(-.935, -.22, .35, .44), Rect2(.585, -.22, .35, .44)]
 const JAMB := [Rect2(-.72, -.15, .33, .33), Rect2(.42, -.15, .33, .33)]
 static var _cache := {}
 
@@ -47,6 +55,8 @@ static var _cache := {}
 static func profile(id: String, mesh: Mesh) -> Array:
 	if id in PASS:
 		return []
+	if id == "village/gate":
+		return VILLAGE_GATE
 	if id == "regions/gate":
 		return JAMB
 	if id in HOUSE_BASES:
@@ -105,6 +115,15 @@ static func corners(box: Rect2, plane: Transform2D) -> PackedVector2Array:
 			plane * box.end, plane * Vector2(box.position.x, box.end.y)])
 
 
+static func outline(box: Rect2, plane: Transform2D, round_base: bool) -> PackedVector2Array:
+	if not round_base:
+		return corners(box, plane)
+	var points := PackedVector2Array()
+	for i in 12:
+		points.append(plane * (box.get_center() + Vector2.from_angle(i * TAU / 12.0) * box.size * .5))
+	return points
+
+
 ## Symmetric allowance for the layout generator. Never reserve less
 ## than the actual rotated solid when checking protected lanes.
 static func allowance(id: String, mesh: Mesh, plane: Transform2D) -> Vector2:
@@ -122,7 +141,7 @@ static func mount(body: StaticBody2D, id: String, mesh: Mesh, pose: Transform3D,
 
 
 static func add_part(body: StaticBody2D, box: Rect2, plane: Transform2D,
-		round_base := false) -> CollisionShape2D:
+		round_base := false, label := "") -> CollisionShape2D:
 	var node := CollisionShape2D.new()
 	var span := Vector2(plane.x.length(), plane.y.length()) * box.size
 	var orthogonal := absf(plane.x.normalized().dot(plane.y.normalized())) < .0001
@@ -138,15 +157,11 @@ static func add_part(body: StaticBody2D, box: Rect2, plane: Transform2D,
 		move_box(node, box, plane)
 	else:
 		var hull := ConvexPolygonShape2D.new()
-		var points := PackedVector2Array()
-		if round_base:
-			for i in 12:
-				points.append(plane * (box.get_center() + Vector2.from_angle(i * TAU / 12.0) * box.size * .5))
-		else:
-			points = corners(box, plane)
-		hull.points = points
+		hull.points = outline(box, plane, round_base)
 		node.shape = hull
-	body.add_child(node)
+	if not label.is_empty():
+		node.name = label
+	body.add_child(node, not label.is_empty())
 	return node
 
 

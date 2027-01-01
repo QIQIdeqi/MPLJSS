@@ -5,7 +5,11 @@ signal point_changed(point: Vector2)
 signal direction_changed(direction: Vector2)
 
 const FLOOR := Rect2(231.5, 129.0, 204.5, 139.0)
-const VILLAGE := Rect2(0, 0, 1280, 720)
+const MAP := preload("res://scripts/village_v2_gameplay_runtime.gd")
+const LANDMARK := preload("res://scripts/hd2d/village/landmarks.gd")
+const DRIVE := preload("res://scripts/village_v2_watermill.gd")
+const PLAN := preload("res://scripts/hd2d/village/riverside_layout.gd")
+const FOOT := preload("res://scripts/hd2d/model_footprint.gd")
 const ACCENT := Color("#fff1a8")
 
 var actor_position := Vector2.ZERO
@@ -17,7 +21,10 @@ var other_actors: Array = []
 var move_target := Vector2.INF
 var _drag := 0
 var _drag_offset := Vector2.ZERO
-var _backdrop: Texture2D
+var _bounds := Rect2()
+var _origin := Vector2.ZERO
+var _water := PackedVector2Array()
+var _bridges: Array[PackedVector2Array] = []
 var _walkable := PackedVector2Array()
 var _obstacles: Array[PackedVector2Array] = []
 var _actor_icon: Texture2D
@@ -30,20 +37,65 @@ func _ready() -> void:
 	mouse_default_cursor_shape = Control.CURSOR_CROSS
 	clip_contents = true
 	resized.connect(queue_redraw)
-	_backdrop = load("res://art/village.png") as Texture2D
-	var village := load("res://scenes/village.tscn") as PackedScene
-	if village != null:
-		var state := village.get_state()
-		for i in state.get_node_count():
-			for p in state.get_node_property_count(i):
-				var prop := state.get_node_property_name(i, p)
-				if prop != &"polygon" and prop != &"metadata/outdoor_road":
-					continue
-				var polygon: PackedVector2Array = state.get_node_property_value(i, p)
-				if prop == &"metadata/outdoor_road":
-					_walkable = polygon
-				elif state.get_node_name(i) != &"RoadAndRiverbank":
-					_obstacles.append(polygon)
+	_survey(JSON.parse_string(FileAccess.get_file_as_string(MAP.DATA)))
+
+
+func _pixel(p: Vector2) -> Vector2:
+	return _origin + p * MAP.PIXELS_PER_METER
+
+
+func _bank(point: Array) -> Vector2:
+	return _pixel(Vector2(point[0], point[2]))
+
+
+func _add_model(design: String, pose: Transform3D, mesh: Mesh = null) -> void:
+	var plane := FOOT.planar(pose, MAP.PIXELS_PER_METER)
+	plane.origin += _origin
+	for rect: Rect2 in FOOT.profile(design, mesh):
+		_obstacles.append(FOOT.outline(rect, plane, design in FOOT.ROUND or design in FOOT.STEM_DIAMETER))
+
+
+func _survey(plan: Dictionary) -> void:
+	for row: Dictionary in plan.buildings:
+		if row.id == "Alchemy":
+			_origin = MAP.COTTAGE_ART_ANCHOR - Vector2(row.position[0], row.position[2]) * MAP.PIXELS_PER_METER
+			break
+	for point: Vector2 in MAP.WALK_HULL:
+		_walkable.append(_pixel(point))
+	_bounds = Rect2(_walkable[0], _walkable[2] - _walkable[0])
+	for point: Array in plan.paths.north_bank:
+		_water.append(_bank(point))
+	for i in range(plan.paths.south_bank.size() - 1, -1, -1):
+		_water.append(_bank(plan.paths.south_bank[i]))
+	for row: Dictionary in plan.bridges:
+		var a := _bank(row.a)
+		var b := _bank(row.b)
+		var axis := a.direction_to(b)
+		var side := axis.orthogonal() * float(row.get("clear_width", row.width)) * MAP.PIXELS_PER_METER * .5
+		_bridges.append(PackedVector2Array([a - side, b - side, b + side, a + side]))
+	_obstacles.append(PackedVector2Array([Vector2(231.5,129), Vector2(436,153), Vector2(436,260), Vector2(231.5,260)]))
+	for row: Dictionary in plan.buildings:
+		if row.id == "Alchemy":
+			continue
+		var frame := Transform3D(Basis(Vector3.UP, deg_to_rad(float(row.get("yaw", 0.0)))), MAP.vec(row.position))
+		if row.has("size"):
+			frame.basis = frame.basis.scaled_local(MAP.vec(row.size))
+		var local := Transform3D(Basis(Vector3.UP, deg_to_rad(LANDMARK.yaw(row))), LANDMARK.anchor(row))
+		if row.id == "Watermill":
+			local = DRIVE.house_frame(DRIVE.wheel_frame(row.height, Vector3.ZERO, true))
+		_add_model(LANDMARK.model_id(row), frame * local)
+	for row: Dictionary in plan.props:
+		if not PLAN.blocks(row):
+			continue
+		var id := str(row.model)
+		if not id.contains("/"):
+			id = "greyford/" + id
+		var mesh := load("res://art/hd2d/models/" + id + ".res") as Mesh
+		if not mesh:
+			continue
+		var frame := Transform3D(Basis(Vector3.UP, deg_to_rad(float(row.get("yaw", 0.0)))), MAP.vec(row.at))
+		_add_model(id, frame * PLAN.fit(row, mesh.get_aabb()), mesh)
+
 
 func set_appearance(path: String) -> void:
 	_actor_icon = null
@@ -52,7 +104,7 @@ func set_appearance(path: String) -> void:
 	queue_redraw()
 
 func _world() -> Rect2:
-	return FLOOR.grow(20.0) if actor_area == "interior" else VILLAGE
+	return FLOOR.grow(20.0) if actor_area == "interior" else _bounds
 
 func _map_rect() -> Rect2:
 	var world_size := _world().size
@@ -77,9 +129,12 @@ func _allowed(point: Vector2) -> bool:
 		var north := lerpf(129.0, 153.0, inverse_lerp(231.5, 436.0, point.x))
 		var doorway := point.x >= 310.0 and point.x <= 375.0
 		return point.x >= 231.5 and point.x <= 436.0 and point.y >= north and point.y <= (268.0 if doorway else 260.0)
-	if not VILLAGE.has_point(point):
+	if not _bounds.has_point(point):
 		return false
 	if not _walkable.is_empty() and not Geometry2D.is_point_in_polygon(point, _walkable):
+		return false
+	if Geometry2D.is_point_in_polygon(point, _water) and not _bridges.any(
+			func(bridge): return Geometry2D.is_point_in_polygon(point, bridge)):
 		return false
 	for polygon in _obstacles:
 		if Geometry2D.is_point_in_polygon(point, polygon):
@@ -99,8 +154,13 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#182327"))
 	var map_rect := _map_rect()
 	if actor_area == "exterior":
-		if _backdrop != null:
-			draw_texture_rect(_backdrop, map_rect, false, Color(0.82, 0.82, 0.82))
+		draw_rect(map_rect, Color("#445b48"))
+		if _water.size() > 2:
+			draw_colored_polygon(_screen_polygon(_water), Color("#314b61"))
+		for deck in _bridges:
+			draw_colored_polygon(_screen_polygon(deck), Color("#c3a875"))
+		for solid in _obstacles:
+			draw_colored_polygon(_screen_polygon(solid), Color("#887055"))
 		if _walkable.size() > 2:
 			var outline := _screen_polygon(_walkable)
 			outline.append(outline[0])

@@ -153,22 +153,19 @@ func _check_hd_village(scenery) -> void:
 		check(anchor != null and art.landmarks.get(id) == anchor and scenery.projected_scenery.mesh_groups.any(
 			func(group): return group.anchor == anchor and group.has_voxels()), "building has its own occlusion group " + id)
 	var cards: Array = scenery.full_layout.find_children("*", "Sprite3D", true, false)
-	check(art.unmatched.is_empty() and not cards.any(func(card):
-		return card.is_visible_in_tree() and card.texture != null and card.name != &"ContactShadow"),
-		"no duplicate cards underneath village models")
+	check(cards.is_empty(), "no hidden or visible scenery cards underneath village models")
 	if scenery.full_layout.layout.has("height_bands"):
 		var trees := 0
 		var lamps := 0
 		for owner: Node3D in scenery.riverside.pieces:
 			var design: String = owner.get_meta("design")
-			if design in scenery.riverside.TRUNK_WIDTH and _has_volume(owner):
+			var id := design if design.contains("/") else "greyford/" + design
+			if id in preload("res://scripts/hd2d/model_footprint.gd").STEM_DIAMETER and _has_volume(owner):
 				trees += 1
 			elif design == "common/lantern" and _has_volume(owner, design):
 				lamps += 1
 		check(trees == 83 and lamps == 12 and art.crop_count == 35,
 				"High Gate trees, lights and crops mounted (%d, %d, %d)" % [trees, lamps, art.crop_count])
-	else:
-		check(art.pine_count == 23 and art.lamp_count == 7 and art.crop_count == 65, "village vegetation and street lights mounted")
 
 
 func _check_campaign(field, world: WORLD, id: String) -> void:

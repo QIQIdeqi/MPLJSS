@@ -46,7 +46,7 @@ var street_mode := true
 var overlay_enabled := false
 var camera_focus := SCHEMATIC_FOCUS
 var current_distance := SCHEMATIC_DIST
-var fade_entries: Array[Dictionary] = []
+var projection := preload("res://scripts/projected_scenery/world_projection.gd").new()
 
 
 func _ready() -> void:
@@ -66,7 +66,8 @@ func _ready() -> void:
 		_build_ground_and_bridges()
 		_build_l3_props()
 		_build_l4_foreground()
-		_build_parallax_backdrop()
+		preload("res://scripts/hd2d/outdoor_light.gd").horizon(self)
+	_bind_fades()
 
 	walker.position = _spawn_position()
 	var body_mat := StandardMaterial3D.new()
@@ -90,10 +91,7 @@ func _physics_process(delta: float) -> void:
 		_reset_walker()
 	_update_coordinates()
 	_update_camera(delta)
-	_update_foreground_fade(delta)
-	if full_layout != null:
-		for building in full_layout.landmark_facets:
-			building.update_fade(camera.position,walker.position,delta)
+	projection.update(camera.global_position, walker.global_position, .73, delta)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -181,29 +179,19 @@ func _update_camera(delta: float) -> void:
 	camera.look_at(camera_focus, Vector3.UP)
 
 
-func _update_foreground_fade(delta: float) -> void:
-	# Guardrail 1: switch alpha_cut off while translucent to prevent hard pop-out at 0.46
-	var blend := 1.0 - exp(-10.0 * delta)
-	var wx := walker.position.x
-	var wz := walker.position.z
-	for entry in fade_entries:
-		var sprite: Sprite3D = entry["sprite"]
-		var half_w: float = entry["half_w"]
-		var depth_span: float = entry["depth_span"]
-		var cx: float = entry["x"]
-		var cz: float = entry["z"]
-		var occluded := (wz < cz - 0.05) and (wz > cz - depth_span) and (absf(wx - cx) <= half_w)
-		var target_a := FADE_ALPHA if occluded else 1.0
-		var col := sprite.modulate
-		col.a = lerpf(col.a, target_a, blend)
-		sprite.modulate = col
-		# modulate already supplies opacity; transparency would multiply it a second time.
-		sprite.transparency = 0.0
-		if col.a < 0.98:
-			sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
-		else:
-			sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-			sprite.alpha_scissor_threshold = 0.46
+func _bind_fades() -> void:
+	projection.occluded_coverage = FADE_ALPHA
+	var seen := {}
+	for part: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if not part.has_meta("voxel_id") or part.get_parent() in seen:
+			continue
+		var design: String = part.get_meta("voxel_id")
+		if design in ["common/fir_far", "village/alpine", "village/rotor", "village/pier"]:
+			continue
+		if part.get_aabb().size.y * part.scale.y < .55:
+			continue
+		seen[part.get_parent()] = true
+		projection.register_mesh_group(part.get_parent(), VOX.FADE)
 
 
 func _update_controls() -> void:
@@ -306,13 +294,12 @@ func _build_river_water(parent: Node3D) -> void:
 
 
 func _build_l3_props() -> void:
-	# Guardrail 2 & 3: all cards locked to pixel_size = 1/128, yaw = 0, tilt = -27 deg
 	# Scarecrow & blue stone water trough in center garden
-	_make_prop_128(props_l3, "Scarecrow", "prop_scarecrow.png", Vector3(-4.55, 0.0, 2.75), true, Vector3(0.28, 0.9, 0.28))
-	_make_prop_128(props_l3, "StoneTrough", "prop_stone_trough.png", Vector3(-6.05, 0.0, 3.25), true, Vector3(0.75, 0.5, 0.45))
+	preview_model(props_l3, "Scarecrow", "village/scarecrow", Vector3(-4.55, 0.0, 2.75), 0.9, true)
+	preview_model(props_l3, "StoneTrough", "village/trough", Vector3(-6.05, 0.0, 3.25), 0.36, true)
 
 	# West entrance lamp post with warm local point light + barrels
-	_make_prop_128(props_l3, "WestLampPost", "prop_lamp_post.png", Vector3(-8.95, 0.0, 1.05), true, Vector3(0.22, 1.0, 0.22))
+	preview_model(props_l3, "WestLampPost", "common/lantern", Vector3(-8.95, 0.0, 1.05), 1.16, true)
 	var lamp := OmniLight3D.new()
 	lamp.name = "WestLampLight"
 	lamp.position = Vector3(-8.85, 0.92, 1.05)
@@ -322,7 +309,7 @@ func _build_l3_props() -> void:
 	lamp.omni_range = 2.35
 	lamp.shadow_enabled = false
 	props_l3.add_child(lamp)
-	_make_prop_128(props_l3, "Barrels", "prop_barrel_cluster.png", Vector3(-6.85, 0.0, 4.15), true, Vector3(0.55, 0.5, 0.40))
+	preview_model(props_l3, "Barrels", "common/barrel", Vector3(-6.85, 0.0, 4.15), 0.5, true)
 
 	# Crops lie on the 0.036u soil surface and follow each plot's local X axis.
 	for plot_name in ["WestFencedPlot", "CenterPlotA", "CenterPlotB"]:
@@ -331,12 +318,9 @@ func _build_l3_props() -> void:
 			var local_offset := Vector3((float(i) - 1.0) * 0.48, 0.0, 0.0)
 			var pos := plot.position + Basis(Vector3.UP, deg_to_rad(RIVER_YAW_DEG)) * local_offset
 			pos.y = 0.038 # 2mm above the soil to avoid z-fighting.
-			var crop := _make_sprite_128(props_l3, "%s_Crop_%d" % [plot_name, i],
-				_load_block1_tex("prop_crop_cabbage.png"), pos, false)
-			crop.offset = Vector2.ZERO
-			crop.rotation_degrees = Vector3(-90.0, RIVER_YAW_DEG, 0.0)
-	_make_prop_128(props_l3, "FlowerBedA", "prop_flower_bed.png", Vector3(-2.65, 0.036, 4.25), false)
-	_make_prop_128(props_l3, "FlowerBedB", "prop_flower_bed.png", Vector3(-1.95, 0.036, 4.65), false)
+			preview_model(props_l3, "%s_Crop_%d" % [plot_name, i], "village/cabbage", pos, .19, false, RIVER_YAW_DEG)
+	preview_model(props_l3, "FlowerBedA", "common/flowers", Vector3(-2.65, 0.036, 4.25), 0.37, false)
+	preview_model(props_l3, "FlowerBedB", "common/flowers", Vector3(-1.95, 0.036, 4.65), 0.37, false)
 
 	# Staggered wooden fences along diagonal riverbank & gardens (yaw=0, footpoints follow slope)
 	var fence_pts := [
@@ -346,64 +330,21 @@ func _build_l3_props() -> void:
 		Vector3(-2.85, 0.0, 4.95), Vector3(-1.85, 0.0, 5.15),
 	]
 	for idx in range(fence_pts.size()):
-		_make_prop_128(props_l3, "Fence_%d" % idx, "prop_fence_seg.png", fence_pts[idx], false)
+		preview_model(props_l3, "Fence_%d" % idx, "common/fence", fence_pts[idx], 0.37, true, RIVER_YAW_DEG, .94)
 
 	# Riverbank bushes & left/bottom framing hedges (eliminates edge void in street view)
 	for pos in [Vector3(-6.2, 0.0, 1.15), Vector3(-3.3, 0.0, 2.25), Vector3(-1.4, 0.0, 2.95), Vector3(-0.6, 0.0, 4.35)]:
-		_make_prop_128(props_l3, "BankBush", "prop_bank_bush.png", pos, false)
+		preview_model(props_l3, "BankBush", "common/bush", pos, 0.42, false)
 	for hpos in [
 		Vector3(-10.6, 0.0, 1.8), Vector3(-10.6, 0.0, 3.4), Vector3(-10.4, 0.0, 5.0),
 		Vector3(-8.8, 0.0, 6.2), Vector3(-6.6, 0.0, 6.3), Vector3(-4.2, 0.0, 6.3), Vector3(-1.8, 0.0, 6.2),
 	]:
-		_make_prop_128(props_l3, "BorderHedge", "prop_hedge_border.png", hpos, false)
+		preview_model(props_l3, "BorderHedge", "common/bush", hpos, 0.7, false)
 
 
 func _build_l4_foreground() -> void:
-	# Plan B: one intact house card; contact shadow and collision never fade.
-	var house_pos := Vector3(-7.75, 0.0, 4.85)
-	var house_group := _group(foreground_l4, "SWCornerHouse", house_pos)
-	_add_contact_shadow(house_group, 2.35, 1.10)
-	var house_tex := _load_block1_tex("building_sw_corner_full.png")
-	var house_sprite := _make_sprite_128(house_group, "Full", house_tex, Vector3.ZERO, false)
-	_solid(house_group, "Body", Vector3(0.0, 0.55, 0.0), Vector3(2.0, 1.1, 1.1))
-	fade_entries.append({
-		"name": "SWCornerHouseFull",
-		"sprite": house_sprite,
-		"x": house_pos.x,
-		"z": house_pos.z,
-		"half_w": 1.25,
-		"depth_span": 2.4,
-	})
-
-	# SE Bottom Canopy: smooth fade foreground tree, cast_shadow OFF
-	var tree_pos := Vector3(-0.95, 0.0, 5.25)
-	var tree_tex := _load_block1_tex("prop_se_canopy.png")
-	var tree_shadow := _group(foreground_l4, "SECanopyFoot", tree_pos)
-	_add_contact_shadow(tree_shadow, 1.45, 0.70)
-	var tree_sprite := _make_sprite_128(foreground_l4, "SECanopy", tree_tex, tree_pos, false)
-	fade_entries.append({
-		"name": "SECanopy",
-		"sprite": tree_sprite,
-		"x": tree_pos.x,
-		"z": tree_pos.z,
-		"half_w": 0.95,
-		"depth_span": 2.3,
-	})
-
-
-func _build_parallax_backdrop() -> void:
-	var backdrop := _ensure_child(self, "Backdrop")
-	# Net pixel cards, independent of the reference overlay and its baked buildings.
-	for layer in range(2):
-		var mountain := _make_sprite_128(backdrop, "FarMountains%d" % layer,
-			_load_block1_tex("bg_far_mountain.png"), Vector3(-4.0 + layer * 1.8, -0.7, -18.0 + layer * 6.0), false)
-		mountain.shaded = false
-		mountain.modulate = Color(0.88, 0.93, 1.0) if layer == 0 else Color.WHITE
-	for layer in range(2):
-		var forest := _make_sprite_128(backdrop, "FarForest%d" % layer,
-			_load_block1_tex("bg_far_pine.png"), Vector3(-4.0 + layer * 1.8, -0.3, -7.0 + layer * 3.0), false)
-		forest.shaded = false
-		forest.modulate = Color(0.88, 0.93, 1.0) if layer == 0 else Color.WHITE
+	preview_model(foreground_l4, "SWCornerHouse", "village/corner", Vector3(-7.75, 0, 4.85), 1.88, true)
+	preview_model(foreground_l4, "SECanopyFoot", "common/oak_b", Vector3(-.95, 0, 5.25), 2.48, true, -26.)
 
 
 func _ensure_child(parent: Node, child_name: String) -> Node3D:

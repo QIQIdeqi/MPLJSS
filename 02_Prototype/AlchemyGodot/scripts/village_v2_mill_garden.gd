@@ -3,8 +3,6 @@ extends RefCounted
 ## West bridge's south landing. All planting anchors use the reference's world XZ.
 const BLOOMS := preload("res://scripts/village_v2_fishing_bank.gd")
 const BEDS := preload("res://scenes/village_v2_farm_edge_sample.tscn")
-const ROCKS := preload("res://art/village_hd/BankRocks.png")
-const TOMATO := preload("res://art/village_hd/generated/GardenPlantTomato.png")
 const STONE := "tile_stone_bank.png"
 const WOOD := "tile_bridge_plank.png"
 
@@ -24,9 +22,8 @@ static func build(full) -> void:
 	for row: Vector3 in [Vector3(-9.33, 1.74, 0.31), Vector3(-9.07, 1.84, 0.39), Vector3(-8.82, 1.92, 0.26),
 			Vector3(-7.18, 2.37, 0.45), Vector3(-6.91, 2.48, 0.34), Vector3(-6.58, 2.62, 0.44),
 			Vector3(-6.30, 2.74, 0.33), Vector3(-6.07, 2.85, 0.29), Vector3(-5.84, 2.97, 0.28)]:
-		var rocks: Sprite3D = full.host._make_sprite_128(yard, "WheelBankStones", ROCKS, Vector3(row.x, -0.17, row.y), true)
-		rocks.scale = Vector3(1.26, 0.86, 1.0) * row.z / (416.0 * rocks.pixel_size)
-		rocks.flip_h = row.z < 0.35
+		full.host.preview_model(yard, "WheelBankStones", "common/rock",
+				Vector3(row.x, -.17, row.y), row.z * .86, false, row.x * 97., row.z * 1.26)
 	for position: Vector2 in [Vector2(-9.16, 2.24), Vector2(-6.36, 3.10), Vector2(-5.27, 3.47)]:
 		stone_pier(full, yard, position)
 	# Two short courses carry the bank beside the waterwheel. Short gaps expose
@@ -37,14 +34,14 @@ static func build(full) -> void:
 			Vector3(row.z, 0.13, 0.13), STONE, false, -22.0)
 	for wave: Vector3 in [Vector3(-8.99, 2.32, 0.31), Vector3(-8.62, 2.43, 0.34),
 			Vector3(-7.68, 3.0, 0.23), Vector3(-7.37, 3.14, 0.28), Vector3(-6.27, 3.08, 0.23)]:
-		full.card(yard, "MillHedge", "block1_sw/prop_hedge_border.png", Vector3(wave.x, 0, wave.y), wave.z)
-	BLOOMS.add_flowers(full, yard, Rect2(8, 4, 35, 33), 2, Color("#9eabeb"), [
+		full.host.preview_model(yard, "MillHedge", "common/bush", Vector3(wave.x, 0, wave.y), wave.z)
+	BLOOMS.add_flowers(full, yard, 2, [
 		Vector3(-8.89, 2.54, 0.29), Vector3(-8.65, 2.62, 0.23), Vector3(-8.47, 2.70, 0.28),
 		Vector3(-7.63, 3.12, 0.25), Vector3(-7.43, 3.20, 0.29), Vector3(-7.28, 3.26, 0.20)], true)
-	BLOOMS.add_flowers(full, yard, Rect2(65, 8, 26, 30), 0, Color("#fff2db"), [
+	BLOOMS.add_flowers(full, yard, 0, [
 		Vector3(-8.91, 2.39, 0.27), Vector3(-8.54, 2.55, 0.21), Vector3(-7.49, 3.11, 0.25),
 		Vector3(-7.34, 3.15, 0.23), Vector3(-6.88, 3.42, 0.16), Vector3(-6.23, 3.02, 0.21)], true)
-	BLOOMS.add_flowers(full, yard, Rect2(95, 4, 32, 35), 1, Color("#ffd65d"), [
+	BLOOMS.add_flowers(full, yard, 1, [
 		Vector3(-9.01, 2.42, 0.26), Vector3(-7.54, 3.05, 0.19), Vector3(-6.90, 3.34, 0.28),
 		Vector3(-7.28, 3.25, 0.24), Vector3(-6.21, 2.93, 0.25), Vector3(-6.02, 3.03, 0.24)], true)
 	build_wheel_tailrace(full, yard)
@@ -87,20 +84,19 @@ static func build_kitchen_garden(full) -> void:
 		garden.add_child(bed)
 		bed.build(full.host, corners, {"crop_layout": plants, "furrow_count": 2, "crop_scale": 0.84,
 			"berm_width": 0.029, "edge_details": false, "fence_north": false, "fence_west": false, "fence_east": false})
-	BLOOMS.add_flowers(full, garden, Rect2(95, 4, 32, 35), 1, Color("#e6ba51"), [
+	BLOOMS.add_flowers(full, garden, 1, [
 		Vector3(-9.92, 3.88, 0.26), Vector3(-9.70, 3.61, 0.21), Vector3(-9.23, 3.41, 0.30),
 		Vector3(-8.98, 3.53, 0.19), Vector3(-9.15, 4.53, 0.29), Vector3(-8.34, 4.84, 0.33),
 		Vector3(-8.50, 4.85, 0.21), Vector3(-7.53, 4.17, 0.28)], true)
 	for row: Vector3 in [Vector3(0.04, 0.24, 0.21), Vector3(0.08, 0.72, 0.28), Vector3(0.27, 0.93, 0.22),
 			Vector3(0.47, 0.89, 0.25), Vector3(0.94, 0.77, 0.26), Vector3(0.88, 0.09, 0.23)]:
 		var foot := nw.lerp(ne, row.x) + reach * row.y
-		full.card(garden, "FenceHerbs", "block1_sw/prop_hedge_border.png", Vector3(foot.x, 0.018, foot.y), row.z)
+		full.host.preview_model(garden, "FenceHerbs", "common/bush", Vector3(foot.x, 0.018, foot.y), row.z)
 	for row: Vector3 in [Vector3(0.04, 0.42, 0.39), Vector3(0.14, 0.88, 0.46), Vector3(0.29, 0.90, 0.37),
 			Vector3(0.42, 0.74, 0.43), Vector3(0.80, 0.88, 0.37), Vector3(0.94, 0.58, 0.45)]:
 		var foot := nw.lerp(ne, row.x) + reach * row.y
-		var plant: Sprite3D = full.host._make_sprite_128(garden, "RipeTomatoes", TOMATO, Vector3(foot.x, 0.025, foot.y), false)
-		plant.scale = Vector3.ONE * row.z / (TOMATO.get_height() * plant.pixel_size)
-		plant.flip_h = row.y > 0.8
+		full.host.preview_model(garden, "RipeTomatoes", "village/staked_tomato",
+				Vector3(foot.x, .025, foot.y), row.z, false, row.y * 71.)
 
 
 static func build_wheel_tailrace(full, yard: Node3D) -> void:

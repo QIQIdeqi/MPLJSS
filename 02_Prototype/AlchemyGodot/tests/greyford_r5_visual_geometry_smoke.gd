@@ -53,7 +53,7 @@ func run() -> void:
 	for road in rail_counts:
 		check(rail_counts[road] == 2, road + " has two side rails")
 	check(solids.get_child_count()==215 + rail_segments + 2
-		and solids.find_children("GatePost*", "CollisionPolygon2D", false, false).size()==2,
+		and solids.find_children("GatePost*", "CollisionShape2D", false, false).size()==2,
 		"215 survey shapes plus each stair rail segment and two gate posts")
 	var firs:=rig.get_node("AlpineRange/DistantFirs") as MultiMeshInstance3D
 	audit_road_and_houses(rig, full, firs)
@@ -180,10 +180,17 @@ func audit_road_and_houses(rig: Node3D, full: Node3D, firs: MultiMeshInstance3D)
 		if str(row.model).get_file() not in ["pine_b","pine_c","oak","oak_b","apple","goldleaf","apricot"]:
 			continue
 		count += 1
-		var center := Vector2(row.at[0], row.at[2])
+		var model_id := str(row.model)
+		if not model_id.contains("/"):
+			model_id = "greyford/" + model_id
+		var owner: Node3D = rig.scenery.riverside.pieces[full.layout.props.find(row)]
+		var model := owner.get_node(NodePath(model_id.get_file())) as MeshInstance3D
+		var center := Vector2(model.global_position.x, model.global_position.z)
+		var width: float = preload("res://scripts/hd2d/model_footprint.gd").STEM_DIAMETER[model_id]
+		var scale3 := model.global_basis.get_scale()
+		var radius := maxf(scale3.x, scale3.z) * width * .5
 		for i in range(1, line.size()):
 			var edge := Geometry2D.get_closest_point_to_segment(center, line[i-1], line[i])
-			var radius := maxf(row.foot[0], row.foot[1]) * .5 * float(row.get("scale",1.))
 			smallest = minf(smallest, center.distance_to(edge) - radius - float(approach.width)*.5)
 	check(count == 83 and smallest > .15, "All 83 trees retained, nearest trunk outside the entry road by %.3f m" % smallest)
 	if DisplayServer.get_name() != "headless":

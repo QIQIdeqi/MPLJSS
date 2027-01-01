@@ -2,7 +2,6 @@ extends SceneTree
 
 const VILLAGE_SCENE := preload("res://scenes/village_v2_whitebox.tscn")
 const SAMPLE_SCENE := preload("res://scenes/village_v2_farm_edge_sample.tscn")
-const ANCHORS_PATH := "res://art/village_v2/farm_crops/anchors.json"
 const SAMPLE_OFFSET := Vector3(0, 0, 5)
 
 var village: Node3D
@@ -45,41 +44,31 @@ func _run() -> void:
 	full.add_child(sample)
 	await _frames(4)
 
-	# 1. Structural & anchors.json contract checks
-	var anchors: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ANCHORS_PATH))
-	var items: Dictionary = anchors.get("items", {})
+	# Check the actual rendered meshes, including rooting and scale.
 	var seen_species := {}
 	var front_h: Array[float] = []
 	var back_h: Array[float] = []
-	var crops_node: Node = sample.get_node_or_null("CropStandees")
-	_check(crops_node != null and sample.get_crop_count() == 12, "12 crop standees built")
+	var crops_node: Node = sample.get_node_or_null("Crops")
+	_check(crops_node != null and sample.get_crop_count() == 12, "12 crop models built")
 	if crops_node != null:
 		for holder in crops_node.get_children():
-			var card := holder.get_node_or_null("Card") as Sprite3D
-			_check(card != null and card.texture != null, "crop card loaded: " + holder.name)
-			if card == null:
+			var plant := holder.get_child(0) as MeshInstance3D
+			_check(plant != null and plant.mesh != null, "crop model loaded " + holder.name)
+			if plant == null:
 				continue
 			var parts := String(holder.name).split("_", false, 2)
 			var species := parts[2] if parts.size() >= 3 else ""
 			seen_species[species] = true
-			var info: Dictionary = items.get(species, {})
-			var off: Array = info.get("godot_centered_offset_px", [0.0, 0.0])
-			var expected_x := -float(off[0]) if card.flip_h else float(off[0])
-			_check(is_equal_approx(card.pixel_size, 1.0 / 128.0)
-				and is_equal_approx(card.rotation_degrees.x, -27.0)
-				and is_zero_approx(card.rotation_degrees.y)
-				and card.alpha_cut == SpriteBase3D.ALPHA_CUT_DISCARD
-				and is_equal_approx(card.alpha_scissor_threshold, 0.46)
-				and is_equal_approx(card.offset.x, expected_x)
-				and is_equal_approx(card.offset.y, float(off[1])),
-				"anchors.json alignment & V2 guardrails: " + holder.name)
-			var h_u := float(info.get("canvas_px", [0, 0])[1]) / 128.0
+			_check(plant.get_meta("voxel_id") == "village/" + species and plant.get_aabb().get_volume() > 0.
+					and plant.position.is_zero_approx() and plant.global_basis.y.normalized().is_equal_approx(Vector3.UP)
+					and not holder.has_node("Card"), "solid crop rooted at the surveyed foot " + holder.name)
+			var h_u := plant.get_aabb().size.y
 			var idx := int(parts[1])
 			if idx < 4:
 				front_h.append(h_u)
 			elif idx >= 8:
 				back_h.append(h_u)
-	_check(seen_species.size() == 6, "all 6 seedling species from anchors.json placed")
+	_check(seen_species.size() == 6, "all 6 seedling models placed")
 	_check(_avg(front_h) < _avg(back_h) - 0.12, "front roadside row lower than back row (%.2fu vs %.2fu)" % [_avg(front_h), _avg(back_h)])
 
 	# 2. 3D fence post grounding (~0.40u height, embedded foot <= 0) & colliders

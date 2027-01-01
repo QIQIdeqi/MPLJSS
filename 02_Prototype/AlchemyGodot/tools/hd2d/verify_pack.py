@@ -74,10 +74,10 @@ def verify_package(path, *, engine=DEFAULT_ENGINE):
     bad = [s for s in files if s.lower().startswith(("addons/", "tools/hd2d/", "tests/", "evidence/"))
            or "/editor_gm/" in s.lower() or "/gm/" in s.lower() or "artsource/" in s.lower()]
     expected = {"scenes/menu.tscn.remap", "scenes/levels/village_greyford.tscn.remap",
-                "art/village_v2/full_restoration/layout.json", "art/village_v2/farm_crops/anchors.json",
-                "art/village_hd/native_facets/north_cottage_facets.json", "levels/catalog.tres.remap",
+                "art/greyford_high_gate/layout.json", "scripts/hd2d/village/landmarks.gdc",
+                "scripts/hd2d/model_footprint.gdc", "levels/catalog.tres.remap",
                 "scripts/ui/story_dialogue.gdc", "scenes/village.tscn.remap",
-                "art/village_v2/placement_textures.tres.remap", "scripts/hd2d/world_frame.gdc",
+                "levels/village_models.tres.remap", "scripts/hd2d/world_frame.gdc",
                 "scripts/hd2d/title.gdc", "scripts/hd2d/voxel.gdc", "project.binary",
                 "scenes/village_practice.tscn.remap", "scripts/village_practice.gdc",
                 "scripts/village_practice_yard.gdc", "scripts/hd2d/village/riverside_layout.gdc",

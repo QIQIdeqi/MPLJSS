@@ -23,16 +23,11 @@ func run() -> void:
 	var rig = field.village_view.world_view
 	var mill: MILL = rig.scenery.full_layout.get_node("Watermill/WatermillFacets")
 	var wheel = mill.wheel
-	var wall: Dictionary
-	for layer in mill.layers:
-		if layer.node.name == &"WheelWall":
-			wall = layer
-	var normal: Vector3 = wall.normal
-	check(absf(normal.dot(wheel.basis.z)) > 0.999 and wheel.basis.y.is_equal_approx(Vector3.UP),
-			"the vertical wheel's axle comes straight out of the real stone wall")
-	var wall_point: Vector3 = wall.triangles[0][0]
-	var mount: Vector3 = wheel.position
-	check(absf((mount - wall_point).dot(normal)) < 0.001, "inboard bearing is seated on that same wall plane")
+	var drive := mill.plant.to_local(wheel.global_position)
+	var normal := mill.plant.global_basis.z.normalized()
+	check(absf(normal.dot(wheel.global_basis.z.normalized())) > .999 and wheel.basis.y.is_equal_approx(Vector3.UP),
+			"the vertical wheel's axle comes straight out of the voxel wall")
+	check(absf(drive.z) < .001 and absf(drive.x - .25) < .001, "inboard bearing seats at the local wall joint")
 	var origin: Vector3 = wheel.to_local(MILL.TAILRACE_INLET)
 	if rig.scenery.full_layout.layout.has("height_bands"):
 		# The relocated mill now overhangs a meander. Intersect the actual
@@ -55,12 +50,13 @@ func run() -> void:
 	check(origin.z > wheel.inner_rim_z and origin.z < wheel.outer_rim_z
 			and origin.y > -wheel.rim_radius and origin.y + wheel.rim_radius < 0.05,
 			"the bottom paddles dip into the authored outflow instead of floating beside it")
-	var shaft := wheel.get_node("ThroughAxle") as MeshInstance3D
-	var length: float = (shaft.mesh as CylinderMesh).height
-	check(shaft.position.z - length * 0.5 < 0.0 and shaft.position.z + length * 0.5 > wheel.support_z,
-			"the solid shaft crosses the wall, rotor and outer bearing")
+	var support := mill.support
+	var bounds := support.get_aabb()
+	var wall := support.to_local(wheel.global_position)
+	var outer := support.to_local(wheel.to_global(Vector3.BACK * wheel.support_z))
+	check(bounds.has_point(wall) and bounds.has_point(outer) and support.mesh.has_meta("solid_cells"),
+			"voxel shaft crosses the wall, rotor and outer bearing")
 	var rotor := wheel.get_node("AxlePlane/Rotor") as Node3D
-	var support := wheel.get_node("Trestle") as Node3D
 	var stationary := support.global_transform
 	var hub := rotor.global_position
 	var phase := rotor.rotation.z

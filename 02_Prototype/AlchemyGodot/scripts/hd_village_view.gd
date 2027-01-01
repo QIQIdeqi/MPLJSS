@@ -30,8 +30,7 @@ func attach(source: Node2D) -> void:
 	container.install(viewport)
 	world_view = WORLD.new()
 	viewport.add_child(world_view)
-	var boundary := village.get_node("WalkBoundaries/RoadAndRiverbank")
-	world_view.setup(village.player, boundary.get_meta("outdoor_road"), village.cottage, village)
+	world_view.setup(village.player, village.cottage, village)
 	preload("res://scripts/hd2d/town_hud.gd").install(village, world_view)
 	coordinates = village.get_node("Interface/WorldCoordinates")
 	coordinates.hide()
@@ -50,7 +49,6 @@ func attach(source: Node2D) -> void:
 	mask.material = mask_material
 	mask.hide()
 	add_child(mask)
-	village.get_node("Backdrop").hide()
 	village.get_node("Actors/Lilita/Art").hide()
 
 func _process(delta: float) -> void:
@@ -129,8 +127,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			update_coordinates()
 		KEY_T:
 			world_view.preview_next_time()
-		KEY_P:
-			world_view.toggle_facet_sample()
 		KEY_Y:
 			world_view.preview_next_weather()
 		_ when BINDINGS.pressed(event, "view_angle"):

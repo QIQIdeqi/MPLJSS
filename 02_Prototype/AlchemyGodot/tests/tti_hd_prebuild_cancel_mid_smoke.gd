@@ -46,16 +46,24 @@ func run() -> void:
 		return
 	var source := weakref(menu._village_prefetch_packed) as WeakRef
 	menu.cancel_prologue()
-	if menu._village_prefetch_packed or not source.get_ref() or not ResourceLoader.has_cached("res://art/village_v2/placement_textures.tres"):
+	if menu._village_prefetch_packed or not source.get_ref() or not ResourceLoader.has_cached("res://levels/village_models.tres"):
 		push_error("Cancel must clear the menu selection while preserving in-use artwork")
 		quit(1); return
 	# A cache hit alone can come from the prebuild worker racing the loader.
 	# The source pack itself must keep these dependencies alive through cancel.
-	var textures: Array = load("res://art/village_v2/placement_textures.tres").get_meta("_textures")
-	for path in ["block1_sw/tile_dirt_road", "block1_sw/tile_grass", "full_restoration/alchemy_clean"]:
-		if not textures.any(func(texture): return texture.resource_path == "res://art/village_v2/" + path + ".png"):
+	var pack := load("res://levels/village_models.tres")
+	var tiles: Array = pack.get_meta("_surfaces")
+	for path in ["tile_dirt_road", "tile_grass", "tile_soil_furrow"]:
+		if not tiles.any(func(texture): return texture.resource_path == "res://art/village_v2/block1_sw/" + path + ".png"):
 			push_error("Placement list is missing " + path)
-			quit(1); return
+			quit(1)
+			return
+	var meshes: Array = pack.get_meta("_models")
+	for id in ["apothecary", "rotor", "mill_mount", "staked_tomato"]:
+		if not meshes.any(func(mesh): return mesh is ArrayMesh and mesh.resource_path == "res://art/hd2d/models/village/" + id + ".res"):
+			push_error("Placement list is missing " + id)
+			quit(1)
+			return
 	while menu._hd_prebuild_busy:
 		await process_frame
 	await frames(2)

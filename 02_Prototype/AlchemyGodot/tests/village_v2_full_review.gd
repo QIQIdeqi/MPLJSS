@@ -102,40 +102,22 @@ func run() -> void:
 			if shot_view.get_texture().get_image().save_png(output.path_join("granary_%s.png" % side)) != OK:
 				quit(1)
 				return
-	print("FULL_VILLAGE loop=",success," stairs=",stairs_ok," plaza=",plaza_ok and reverse_ok and bridge_ok," facets=",full.landmark_facets.size())
-	quit(0 if success and stairs_ok and plaza_ok and reverse_ok and bridge_ok and full.landmark_facets.size() == 3 else 1)
+	print("FULL_VILLAGE loop=",success," stairs=",stairs_ok," plaza=",plaza_ok and reverse_ok and bridge_ok," 3D landmarks=",full.layout.buildings.size())
+	quit(0 if success and stairs_ok and plaza_ok and reverse_ok and bridge_ok and full.layout.buildings.size() == 15 else 1)
 
 func check_landmark_art(full: Node3D) -> bool:
-	var checked := 0
+	if not full.find_children("*", "Sprite3D", true, false).is_empty():
+		push_error("Unexpected environment sprite in the calibration scene")
+		return false
 	for row: Dictionary in full.layout.buildings:
-		if row.asset.begins_with("parallax/"):
-			push_error("Landmark still uses a rough cutout: " + row.id)
+		var group := full.get_node(NodePath(row.id))
+		var model := "WellHeadWindlassAndBucket" if row.id == "Well" else str(row.model).get_file()
+		var part := group.get_node_or_null(NodePath(model)) as MeshInstance3D
+		if not part or not part.is_visible_in_tree() or part.get_aabb().get_volume() < .001 or not group.has_node("Footprint"):
+			push_error("Missing solid landmark " + row.id)
 			return false
-		if row.asset not in ["barn", "smith"] and row.id != "SWCornerHouse":
-			var landmark_card := full.get_node(NodePath(row.id + "/Card")) as Sprite3D
-			if landmark_card == null or landmark_card.texture == null:
-				push_error("Missing landmark sprite: " + row.id)
-				return false
-	for facet: Node3D in full.landmark_facets:
-		if facet.get_parent().name == "SWCornerHouse":
-			if facet.layers.is_empty() or not facet.has_node("Foundation"):
-				push_error("Missing southwest corner facets or foundation")
-				return false
-			continue
-		if facet.layers.size() != 8:
-			push_error("Missing facet layers: " + str(facet.get_parent().name))
-			return false
-		var barn := facet.get_parent().name == "Granary"
-		var width := 3.30 if barn else 2.75
-		for edge in [-1.0, 1.0]:
-			for y in [0.05, 0.40, 0.80]:
-				var x: float = edge * width * 0.49
-				if not facet.hit(facet.layers[0],Vector3(x,y,3),Vector3(x,y,0)):
-					push_error("Transparent gap at facade corner: " + str(facet.get_parent().name))
-					return false
-				checked += 1
-	print("LANDMARK_ART_PASS corner_samples=",checked)
-	return checked == 12
+	return true
+
 
 func place(village,position: Vector3) -> void:
 	village.walker.position = position + Vector3.UP*0.10

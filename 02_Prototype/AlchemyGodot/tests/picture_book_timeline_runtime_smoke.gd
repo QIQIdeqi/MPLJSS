@@ -2,7 +2,7 @@ extends SceneTree
 const Book = preload("res://scripts/picture_book/book.gd")
 const Page = preload("res://scripts/picture_book/page.gd")
 const Player = preload("res://scripts/picture_book/player.gd")
-const IMAGE = preload("res://art/village.png")
+const IMAGE = preload("res://art/cobblestone.png")
 var failures: int = 0
 func _initialize() -> void:
 	run.call_deferred()

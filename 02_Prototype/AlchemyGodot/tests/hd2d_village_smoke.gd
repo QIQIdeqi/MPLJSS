@@ -33,8 +33,8 @@ func check_riverside_materials(full: Node3D) -> void:
 	for card: Sprite3D in full.find_children("*", "Sprite3D", true, false):
 		if card.is_visible_in_tree() and card.name != &"ContactShadow" and card.texture:
 			leftovers.append(str(card.get_path()))
-	check(art.unmatched.is_empty() and leftovers.is_empty(), "no stranded flat scenery: %s" % [leftovers])
-	check(art.pine_count == 23 and art.lamp_count == 7 and art.crop_count == 65,
+	check(leftovers.is_empty(), "no stranded flat scenery: %s" % [leftovers])
+	check(full.layout.trees.size() == 23 and art.crop_count == 65,
 		"all conifers with trunks, road lights, farm and garden crop markers converted")
 	check_dressing(full)
 	check_hearths(rig, art)
@@ -85,8 +85,7 @@ func check_riverside_materials(full: Node3D) -> void:
 		art.projection.update(eye + Vector3.UP * 3, feet + Vector3.UP * 3, probe_height, 1.0)
 		check(rails.material_override == VOX.material(), row.id + " handrails remain opaque")
 	check_portal_fade(art)
-	print("HD2D_VILLAGE landmarks=", art.landmarks.size(), " trees=", art.pine_count,
-		" lamps=", art.lamp_count, " crops=", art.crop_count, " unresolved=", art.unmatched)
+	print("HD2D_VILLAGE landmarks=", art.landmarks.size(), " crops=", art.crop_count)
 
 
 func deck_follows_rise(deck: MeshInstance3D, span: float, rise: float) -> bool:
@@ -288,7 +287,7 @@ func check_high_gate_materials(full:Node3D,rig:Node3D,art:SCENERY)->void:
 		for mesh:MeshInstance3D in owner.find_children("*","MeshInstance3D",true,false):
 			if mesh.is_visible_in_tree() and (mesh.has_meta("voxel_id") or mesh.has_meta("high_gate_craft")) and mesh.mesh is ArrayMesh and mesh.get_aabb().get_volume()>.01:solid_volume=true;break
 		check(solid_volume,"renderable voxel volume "+id)
-	check(art.unmatched.is_empty(),"every painted prototype prop replaced")
+	check(full.find_children("*", "Sprite3D", true, false).is_empty(), "no hidden scenery cards allocated")
 	super.check_riverside_materials(full)
 	for id in ["MarketStreet","WellCourt","WestMarketApproach"]:
 		var mat:ShaderMaterial=full.get_node(id).material_override

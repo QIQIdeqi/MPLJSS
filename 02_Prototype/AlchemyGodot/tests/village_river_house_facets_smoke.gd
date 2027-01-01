@@ -30,11 +30,12 @@ func run() -> void:
 		var model := root_node.get_child(0) as MeshInstance3D
 		check(model.is_visible_in_tree() and model.mesh.has_meta("solid_cells")
 				and model.get_aabb().size.z > 0.2, id + " has a visible solid shell")
-		if id != "SWCornerHouse":
-			var card := parent.get_node("Card") as Sprite3D
-			check(not card.visible and model.global_position.is_equal_approx(card.global_position),
-					id + " keeps the original foot without duplicate artwork")
-		check(parent.get_node_or_null("Footprint") is StaticBody3D and
+		var row: Dictionary = art.full.layout.buildings.filter(func(b): return b.id == id)[0]
+		var socket := preload("res://scripts/hd2d/village/landmarks.gd").anchor(row)
+		check(not parent.has_node("Card") and model.global_position.is_equal_approx(parent.to_global(socket)),
+				id + " has one mesh at its surveyed foot")
+		var shapes: Array = model.get_meta("movement_shapes", [])
+		check(shapes.size() == 1 and shapes[0].get_parent() == field.get_node("WalkBoundaries/V2Collision") and
 				(id != "FishingHut" or parent.get_node_or_null("Landing") is StaticBody3D),
 				id + " retains its collision footprint and access")
 		var found := false
