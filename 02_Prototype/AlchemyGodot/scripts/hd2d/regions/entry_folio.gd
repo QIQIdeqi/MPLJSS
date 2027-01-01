@@ -8,6 +8,8 @@ const PREVIEWS := "res://art/hd2d/regions/previews/"
 
 class EntryButton extends Button:
 	func _make_custom_tooltip(for_text: String) -> Object:
+		if for_text.strip_edges().is_empty():
+			return null
 		var panel := PanelContainer.new()
 		var style := F.box(Color("17141dfb"), F.BRASS, 6)
 		style.set_content_margin_all(12)
