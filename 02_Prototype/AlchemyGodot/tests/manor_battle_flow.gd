@@ -152,7 +152,7 @@ func run() -> void:
 	await physics_frame
 	await physics_frame
 	var opening_at: Vector2 = boss.body.position
-	check(boss.max_hp == 1600.0 and room._slots.size() == 6, "campaign health and room prewarm")
+	check(boss.max_hp == 2400.0 and room._slots.size() == 6, "campaign health and room prewarm")
 	check(room._slots.all(func(s): return s.parked and not s.visible and s.collision_layer == 0), "no contacts before summons")
 	tick(64)
 	check(room.members.is_empty() and not boss.windup_snapshot().is_empty(),"first staff warning precedes all spawns")
@@ -241,7 +241,7 @@ func run() -> void:
 	await frame("08-recoil")
 	tick(23)
 	check(boss.body.position == recoil_at,"backlash stops the lord until the grain hits")
-	check(is_equal_approx(boss.entry.hp,before - 0.12 * boss.max_hp),"six simultaneous backlashes")
+	check(is_equal_approx(boss.entry.hp,before - 6.0 * 32.0),"six simultaneous backlashes retain their original damage")
 	tick(210)
 	check(room.shield == 0.0 and room.action != "rent","no rent after clearing the field")
 	check(seen.has("claw") and hits.has(11.0),"gleaner changes to close attack")
@@ -260,7 +260,7 @@ func run() -> void:
 	check(boss.body.position == sweep_at and boss.aim == sweep_aim,"sweep cannot follow a dodging player")
 	tick(179)
 	check(not boss.spring_charge and room.action != "seal","spring stops next wall")
-	field.damage_enemy(boss.entry,50000.0)
+	preload("res://tests/support/manor_finish.gd").finish(field, 50000.0)
 	check(boss.dying and field.enemies.is_empty() and room.state.events.is_empty(),"boss death cancels summons and attacks")
 	field.queue_free()
 	await process_frame
@@ -272,7 +272,8 @@ func run() -> void:
 	tick(115)
 	var remote_at: Vector2 = boss.body.position
 	check_wave()
-	check(boss.max_hp == 360.0 + 45.0 * field.level and field._rift_arena.has_point(room.members[1].body.position),"remote chamber health and coordinates")
+	var original_wilds_hp: float = 360.0 + 45.0 * field.level
+	check(boss.max_hp == original_wilds_hp * 1.5 and field._rift_arena.has_point(room.members[1].body.position),"remote chamber health and coordinates")
 	var first_wave: Array = room.members.duplicate()
 	var first_life: int = first_wave[0].body.life_id
 	check_actor_sizes()
@@ -292,8 +293,8 @@ func run() -> void:
 	before = boss.entry.hp
 	field.damage_enemy(room.members[0],10000.0)
 	tick(35)
-	check(is_equal_approx(boss.entry.hp, before - 0.02 * boss.max_hp),"a last-second kill still reaches the palm after rent")
-	check(room.members.is_empty() and is_equal_approx(room.shield,0.125 * boss.max_hp),"rent rechecks survivors at release")
+	check(is_equal_approx(boss.entry.hp, before - 0.02 * original_wilds_hp),"a last-second kill still reaches the palm after rent")
+	check(room.members.is_empty() and is_equal_approx(room.shield,0.125 * original_wilds_hp),"rent rechecks survivors at release")
 	check(first_wave[1].hp == 0 and first_wave[1].body.parked and not first_wave[1].body.visible, "recalled hands retire from play")
 	await frame("12-ward")
 	var ward_at: Vector2 = boss.body.position

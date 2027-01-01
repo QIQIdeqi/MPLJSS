@@ -76,7 +76,7 @@ func run() -> void:
 	var retreat_at: Vector2 = stage._return_gate.position
 	var starting_inventory := saved_materials()
 	var before_boss: int = stage.run_manager.ledger.total()
-	stage.damage_enemy(stage.boss.entry,99999.0)
+	preload("res://tests/support/manor_finish.gd").finish(stage, 99999.0)
 	stage._unhandled_input(f_key())
 	check(current_scene == stage and not stage.portal_ready and not stage.victory_summary_open(),
 		"F cannot skip Boss death and victory ceremony")

@@ -59,6 +59,8 @@ func run() -> void:
 		return
 	stage.set_physics_process(false)
 	stage.player.set_physics_process(false)
+	if stage.manor_intro:
+		stage.manor_intro.skip() # The battle gauges are hidden during the entrance.
 	hud=stage.get_node("Interface/CombatHUD")
 	hud.set_process(false)
 	await physics_frame
@@ -86,9 +88,10 @@ func run() -> void:
 		runtime.cooldown_total = runtime.cooldown()
 		runtime.cooldown_left = runtime.cooldown_total * 0.25
 	stage._physics_process(0.016)
-	stage.damage_enemy(target,stage.boss.max_hp*0.3801)
+	# Exercise fractional rounding without crossing the first 75% gate.
+	stage.damage_enemy(target,stage.boss.max_hp*0.1801)
 	tick(0.14)
-	check(is_equal_approx(bar.value,target.hp) and percent.text=="62%" and bar.damage_trail_ratio>bar.shown_ratio,"fractional hit rounds percentage up and paints loss")
+	check(is_equal_approx(bar.value,target.hp) and percent.text=="82%" and bar.damage_trail_ratio>bar.shown_ratio,"fractional hit rounds percentage up and paints loss")
 	var hint = hud.get_node("Notice/Text")
 	check(stage.boss.manor != null and hint.is_visible_in_tree(), "manor warning remains visible while fighting")
 	check(hint.text.contains(stage.boss.attack_hint()) and not hint.text.contains("%"),"boss mechanics instead of duplicate health readout")
@@ -107,7 +110,12 @@ func run() -> void:
 	mouse(Vector2(180,360))
 	tick()
 	check(hint.is_visible_in_tree() and hint.text.contains(stage.boss.attack_hint()),"leaving the header preserves the current manor warning")
-	stage.damage_enemy(target,stage.boss.max_hp)
+	stage.damage_enemy(target,stage.boss.max_hp*0.2)
+	stage._physics_process(0.016)
+	tick()
+	check(stage.boss.manor.duel_count==1 and percent.text=="75%" and is_equal_approx(bar.value,target.hp),"large hit stops the meter at the first gate")
+	check(hint.text.contains(stage.boss.attack_hint()) and not hint.text.contains("%"),"manor hint tracks the active mechanic")
+	preload("res://tests/support/manor_finish.gd").finish(stage, stage.boss.max_hp)
 	tick()
 	check(not panel.visible and not bar._initialized,"death immediately retires the presentation")
 	print("COMBAT_VITALS checks=%d failures=%d display=%s"%[checks,failures,DisplayServer.get_name()])

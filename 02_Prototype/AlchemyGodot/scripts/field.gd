@@ -819,6 +819,7 @@ func quality_checkpoint_record(state: Dictionary) -> Dictionary:
 	if is_instance_valid(boss) and enemies.has(boss.entry):
 		state.resume_boss_hp = boss.entry.hp
 		if boss.manor:
+			state.resume_manor_max_hp = boss.max_hp
 			if manor_intro or (not stage_active and not incoming_run.has("resume_boss_hp")):
 				state.resume_manor_intro = true
 			else:
@@ -828,7 +829,7 @@ func quality_checkpoint_record(state: Dictionary) -> Dictionary:
 		"scene_level":String(level_id), "state":state}
 
 func _restore_boss_checkpoint() -> void:
-	boss.entry.hp = clampf(float(incoming_run.get("resume_boss_hp", boss.max_hp)), 1.0, boss.max_hp)
+	boss.entry.hp = boss.manor.checkpoint_hp(incoming_run) if boss.manor else clampf(float(incoming_run.get("resume_boss_hp", boss.max_hp)), 1.0, boss.max_hp)
 	boss.entry.talent_skill_hits = incoming_run.get("boss_talent_hits", {}).duplicate()
 	if boss.manor:
 		boss.manor.restore(incoming_run.get("manor", {}))
@@ -4252,6 +4253,8 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 	if ended or boss_death or not enemies.has(entry) or damage <= 0.0 or float(entry.get("hp", 0.0)) <= 0.0:
 		return 0.0
 	var recoil := entry.erase("_manor_recoil")
+	if entry.get("boss",false) and is_instance_valid(boss) and boss.manor and boss.manor.blocks_hit():
+		return 0.0
 	var side := recoil or bool(entry.get("_qr_side",false))
 	if not recoil and not entry.get("_qr_settled",false):
 		damage = apply_skill_vulnerability(entry, damage)
@@ -4291,6 +4294,10 @@ func damage_enemy(entry: Dictionary, damage: float, critical := false) -> float:
 		entry.erase("_first_hit_cap")
 	elif entry.has("ambient_batch"):
 		_sample_ambient_hit(entry, damage)
+	if entry.get("boss",false) and is_instance_valid(boss) and boss.manor:
+		dealt = boss.manor.limit_hit(dealt)
+		if dealt <= 0.0:
+			return 0.0
 	entry.hp -= dealt
 	if heat>0:
 		var prior:float=quality_battle.film_damage
@@ -4813,6 +4820,9 @@ func _return_objective() -> String:
 
 func _manor_tip() -> String:
 	match boss.manor.hit_by:
+		"duel_swap": return "冲空会横扫半场。锁定前把冲锋线引过同色穗。"
+		"duel_rush": return "引线对准同色穗，锁定后横向闪避。"
+		"duel_sweep": return "狂暴时横向闪出扇面，再引他冲向同色穗。"
 		"sweep": return "横杖打中了你。扇面亮起就往两侧闪。"
 		"seal": return "麦墙封住了路。看准缺口再穿过。"
 		"glean": return "踩中了麦种。圆圈亮起时继续走，别折返。"

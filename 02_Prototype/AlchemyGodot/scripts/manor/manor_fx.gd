@@ -1,6 +1,7 @@
 extends RefCounted
 ## 收租场的粒子只读战斗时钟和落点，暂停时定格，不消耗战斗随机数。
 
+const DUEL := preload("res://scripts/manor/duel_fx.gd")
 const INK := Color("#572032")
 const GRAIN := Color("#ffca57")
 const LIGHT := Color("#fff4ba")
@@ -66,6 +67,9 @@ static func root_mark(canvas:CanvasItem, at:Vector2, left:float, cold:bool) -> v
 
 ## 预警使用与伤害判定相同的地面几何。游戏镜头负责透视，勿在此处再压扁扇面。
 static func draw(canvas: CanvasItem, state: Dictionary) -> void:
+	if state.get("duel") != null:
+		DUEL.ground(canvas, state.duel, state.boss, state.clock, _fan)
+		return
 	for e: Dictionary in state.events:
 		var t: float = e.time
 		var p := clampf(1.0 + t / maxf(0.001, e.warning), 0.0, 1.0)
@@ -212,12 +216,16 @@ func _scorch(c:CanvasItem, hand:Dictionary) -> void:
 
 func _foreground(c: CanvasItem, boss: Node2D, state: Dictionary) -> void:
 	var scorch:bool=boss.mist_hunt and boss.manor and not boss.attacks_stopped and boss.manor.show_scorch()
-	if state.events.is_empty() and state.shield <= 0.0 and not scorch:
+	if state.events.is_empty() and state.shield <= 0.0 and not scorch and state.get("duel") == null:
 		return
 	var hd = boss.get_parent().get("hd_view")
 	_rig = hd.world_view if is_instance_valid(hd) else null
 	_flat = boss.get_global_transform_with_canvas()
 	var art := boss.get("art") as Sprite2D
+	if state.get("duel") != null:
+		if not boss.attacks_stopped:
+			DUEL.foreground(c, state.duel, state.boss, state.clock, self)
+		return
 	for e: Dictionary in state.events:
 		_zoom = _at(e.origin).distance_to(_at(e.origin, Vector2(50, 0))) / 50.0
 		match e.action:

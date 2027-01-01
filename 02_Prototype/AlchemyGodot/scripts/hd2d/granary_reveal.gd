@@ -218,3 +218,23 @@ func seek(t: float) -> void:
 					0.45 + sin(i * 3.8) * u * 0.13 - u * u * 0.28, _north + 0.56)
 			seed.rotation.z = i + u * 8.0
 			seed.modulate.a = 1.0 - u
+
+
+func dusk(amount: float) -> void:
+	for i in _standards.size():
+		var flag := _standards[i]
+		var fall := smoothstep(0.04 * i, 0.39 + 0.04 * i, amount)
+		flag.scale.y = 1.0 + fall * 0.095
+		flag.modulate = Color.WHITE.lerp(Color("#6b486c"), smoothstep(0.29, 0.95, amount))
+	# Extinguish each pane, corona and post, in the order it lit up.
+	for element in _light:
+		var delay := clampf((float(element.get_meta("start")) - 3.34) * 0.43, 0.0, 0.56)
+		var fade := smoothstep(0.23 + delay, 0.44 + delay, amount)
+		if element.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
+			element.modulate.a = (1.0 - fade) * 0.61
+		else:
+			var tint := Color(1.42, 1.2, 1.0) if element.region_rect == SHUTTER else Color.WHITE
+			element.modulate = tint.lerp(Color("#42334b"), fade)
+	for cluster in _clusters:
+		for stock in cluster.get_children():
+			stock.modulate = Color.WHITE.lerp(Color("#a497b3"), smoothstep(0.3, 1.0, amount))

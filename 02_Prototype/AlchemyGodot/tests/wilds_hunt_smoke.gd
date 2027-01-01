@@ -150,7 +150,11 @@ func play() -> bool:
 	state.resume_gate = old
 	state.resume_boss_hp = 49.0
 	stage(state)
-	check(is_instance_valid(f.boss) and f.boss.entry.hp == 49.0 and f.arena_gate.position == old_at, "pre-update Boss checkpoint remains playable")
+	check(is_instance_valid(f.boss) and f.boss.entry.hp == 73.5 and f.boss.max_hp == 810.0 and f.arena_gate.position == old_at, "legacy landlord keeps 49/540 HP, now 73.5/810")
+	if is_instance_valid(f.boss):
+		check(f.boss.manor.duel_count == 3 and not f.boss.manor.duel, "old hunt without a manor snapshot does not replay passed thresholds")
+		stage(save_reload())
+		check(is_instance_valid(f.boss) and f.boss.entry.hp == 73.5 and f.boss.manor.duel_count == 3, "migrated HP and consumed thresholds survive the next disk load")
 	state.outdoor_flow.waves.intro_kills = 0
 	stage(state)
 	check(f.is_guided_departure() and f._hunt == null and not is_instance_valid(f.boss) and f.seen_bosses.is_empty(), "guided first trip vetoes stale gate")

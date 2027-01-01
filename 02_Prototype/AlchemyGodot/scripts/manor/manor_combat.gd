@@ -13,6 +13,8 @@ const NAMES := ["执锄骨农", "拾穗者", "监工"]
 const SWEEP_RADIUS := 215.0
 const SWEEP_DAMAGE := 36.0
 const SEAL_DAMAGE := 23.0
+# Scale the landlord only; allies, shields and recoil keep their former values.
+const LIFE_SCALE := 1.5
 const WARD_SHARE := 0.025
 const RECOIL_SHARE := 0.02
 const WARD_SECONDS := 6.0
@@ -38,6 +40,12 @@ const CAST_TIME := {
 	"whip":[0.7,0.9,2.65], "rally":[0.7,1.5,1.8]
 }
 
+const DUEL := preload("res://scripts/manor/manor_duel.gd")
+var duel: DUEL
+# Index of the next health gate, not the number of dashes. An arbitrarily
+# long sequence of misses, swaps and rage still consumes just one gate.
+const DUEL_GATES := [0.75,0.50,0.25]
+var duel_count := 0
 var arena
 var field
 var action := "lord"
@@ -63,8 +71,22 @@ var _stride := 0.0
 var _slots: Array[HAND] = []
 var _next_caster := 0
 
-static func wilds_health(level: int) -> float:
-	return 360.0 + 45.0 * level
+static func wilds_health(level: int, is_lord := true) -> float:
+	return (360.0 + 45.0 * level) * (LIFE_SCALE if is_lord else 1.0)
+
+func reference_hp() -> float:
+	return arena.max_hp / LIFE_SCALE
+
+# Pre-upgrade checkpoints did not write a denominator. New saves include the
+# actual maximum, so re-reading a migrated fight cannot apply the bonus twice.
+func checkpoint_hp(data: Dictionary) -> float:
+	var saved_max := float(data.get("resume_manor_max_hp",reference_hp()))
+	var life := float(data.get("resume_boss_hp",saved_max))
+	if not is_finite(saved_max) or saved_max <= 0.0 or not is_finite(life):
+		return arena.max_hp
+	if saved_max != arena.max_hp:
+		life *= arena.max_hp / saved_max
+	return minf(life,arena.max_hp) if life > 0.0 else 1.0
 
 func _init(host) -> void:
 	arena = host
@@ -143,7 +165,7 @@ func _spawn(slot: int, at: Vector2, player: Vector2) -> Dictionary:
 		field.defeated_art.erase(mob)
 	mob.plant(ROLES[idx],at,arena.travel_bounds,player)
 	mob.cooldown = OPENING_COOLDOWNS[slot]
-	var life := clampf(float(arena.max_hp) * HAND_HP[idx], 14.0, 72.0)
+	var life := clampf(reference_hp() * HAND_HP[idx], 14.0, 72.0)
 	var entry := {"body":mob, "hp":life, "max_hp":life, "boss":false, "flying":false,
 		"summoned":true, "manor_role":ROLES[idx], "manor_name":NAMES[idx], "windup":{}}
 	members.append(entry)
@@ -190,7 +212,97 @@ func _dismiss() -> void:
 		if event.has("caster") and event.time < 0.0:
 			event.cancelled = true
 
+func next_gate_hp() -> float:
+	if duel_count >= DUEL_GATES.size():
+		return 0.0
+	return arena.max_hp * float(DUEL_GATES[duel_count])
+
+func _gate_due() -> bool:
+	return duel_count < DUEL_GATES.size() and arena.entry.hp > 0.0 and arena.entry.hp <= next_gate_hp()
+
+func blocks_hit() -> bool:
+	if duel and duel.invulnerable:
+		duel.blocked()
+		return true
+	# The current stun plays to completion even if a large hit has reached
+	# the next gate. A simultaneous DOT cannot spend the following quarter.
+	return duel != null and _gate_due()
+
+# Both damage routes call this after absorption and hit caps, before any
+# recursive damage callbacks. Only damage actually paid is returned.
+func limit_hit(dealt: float) -> float:
+	if dealt <= 0.0 or duel_count >= DUEL_GATES.size():
+		return dealt
+	var remaining := maxf(0.0,float(arena.entry.hp) - next_gate_hp())
+	if dealt < remaining:
+		return dealt
+	if not duel:
+		_begin_duel()
+	return remaining
+
+func _begin_duel(saved: Dictionary = {}) -> void:
+	if saved.is_empty():
+		duel_count += 1
+	_dismiss()
+	state.events.clear()
+	_main = {}
+	_recoil = {}
+	_threat = false
+	dodged_sweep = false
+	shield = 0.0
+	_ward_left = 0.0
+	state.shield = 0.0
+	stained = 0
+	opening_seeds = 0
+	action = "duel"
+	arena.phase = arena.Phase.MANOR
+	arena.locked = false
+	arena.preparation = 0.0
+	arena.entry.windup = {}
+	arena.entry.displacement_immune = true
+	arena.body.velocity = Vector2.ZERO
+	if arena.art_motion and arena.art_motion.is_valid():
+		arena.art_motion.kill()
+	arena.art.modulate = Color.WHITE
+	arena.art.position = Vector2.ZERO
+	arena.art.material.set_shader_parameter("flash",0.0)
+	duel = DUEL.new(arena,saved)
+	state.duel = duel
+	state.boss = arena.body.position
+	arena.queue_redraw()
+	front.queue_redraw()
+	if saved.is_empty() and field.quality_battle:
+		field._queue_quality_checkpoint()
+
+func _close_duel() -> void:
+	if duel:
+		duel.close()
+		state.erase("duel")
+		duel = null
+		arena.entry.erase("displacement_immune")
+
+func _return_to_combat() -> void:
+	_close_duel()
+	# The old cycle was interrupted and its summons already dismissed.
+	# Restart its ordinary telegraphs, never the old half-finished strike.
+	_recover()
+	_round += 1
+	_step = 0
+	_cycle = 0.0
+	_walk_speed = 0.0
+	_pause_left = 0.0
+	_attack_gap = 0.0
+	_next_caster = 0
+	_pose()
+	if _gate_due():
+		_begin_duel()
+	elif field.quality_battle:
+		field._queue_quality_checkpoint()
+	arena.queue_redraw()
+	front.queue_redraw()
+
 func stop() -> void:
+	_close_duel()
 	_dismiss()
 	for mob in _slots:
 		if is_instance_valid(mob):
@@ -218,6 +330,7 @@ func rent_seconds() -> float:
 # The first resonance may land during the summoning tell. Hold its dye
 # for real hands as they arrive. No virtual hands, kills or advance damage.
 func on_resonance(shares:=3) -> void:
+	if duel: return
 	if not arena.mist_hunt or arena.dying or arena.attacks_stopped or shares<=0: return
 	if members.is_empty():
 		# Between waves the bottled sample can recharge, but there is no rent to dye.
@@ -269,14 +382,14 @@ func _collect_rent(e:Dictionary) -> void:
 	var count:=mini(stained,members.size())
 	e.stained=count
 	stained=0
-	shield=arena.max_hp*WARD_SHARE*(members.size()-count)
+	shield=reference_hp()*WARD_SHARE*(members.size()-count)
 	state.shield=shield
 	_ward_left=WARD_SECONDS if shield>0 else 0.0
 	_dismiss()
 	if count>0 and arena.entry.hp>0:
 		rent_turned+=count
 		arena.entry["_manor_recoil"]=true
-		var paid:float=field.damage_enemy(arena.entry,float(arena.max_hp)*STAIN_SHARE*count)
+		var paid:float=field.damage_enemy(arena.entry,reference_hp()*STAIN_SHARE*count)
 		returned_damage+=paid
 		field._hero_receipt("收租反噬 −%d"%roundi(paid),Color("94ffdf"),e.origin)
 		print("MANOR_RENT turns=",count," damage=",paid," shield=",shield)
@@ -300,7 +413,7 @@ func defeated(entry: Dictionary, at: Vector2) -> void:
 	_recoil = _event("backlash", arena.body.position, Vector2.DOWN, 0.4, 0.65)
 	_recoil.target = at
 	# A simultaneous wipe must pay every eye hit, even during an attack.
-	_recoil.damage = float(arena.max_hp) * RECOIL_SHARE
+	_recoil.damage = reference_hp() * RECOIL_SHARE
 
 func _schedule(player: Vector2) -> void:
 	if _cycle >= CYCLE:
@@ -335,6 +448,7 @@ func windup_snapshot() -> Dictionary:
 	return {"token":arena.attack_token,"aim":arena.aim,"remaining":-float(_main.time),"interruptible":false}
 
 func exposed() -> bool:
+	if duel: return false
 	if not is_instance_valid(arena.body) or not is_instance_valid(field.player): return false
 	return arena.mist_hunt and arena.phase==arena.Phase.RECOVER and arena.shots.is_empty() and field.player.position.distance_squared_to(arena.body.position)<=220.0*220.0
 
@@ -359,6 +473,7 @@ func hand_warning(here:Vector2) -> String:
 	return which
 
 func hint() -> String:
+	if duel: return duel.hint()
 	if not is_instance_valid(arena.body): return ""
 	match action:
 		"lord":
@@ -507,7 +622,7 @@ func _move(m: Dictionary, motion: Vector2) -> void:
 	mob.move_and_collide(to - mob.position)
 
 func _ground_active() -> bool:
-	return arena.mist_hunt and not arena.dying and not arena.attacks_stopped and field.quality_battle != null and not field.quality_battle.root_axis.is_zero_approx()
+	return not duel and arena.mist_hunt and not arena.dying and not arena.attacks_stopped and field.quality_battle != null and not field.quality_battle.root_axis.is_zero_approx()
 
 func _root_contact(m:Dictionary) -> void:
 	if m.has("root_touched") or not _ground_active(): return
@@ -637,6 +752,17 @@ func _pose() -> void:
 func advance(delta: float, player, hurt: Callable, check_wall := Callable()) -> void:
 	dodged_sweep = false
 	strike_source = arena.body
+	if not duel and _gate_due():
+		_begin_duel()
+	if duel:
+		state.clock += delta
+		duel.advance(delta,player,hurt)
+		if duel and duel.stun_ended():
+			_return_to_combat()
+		if duel and is_instance_valid(arena.body):
+			state.boss = arena.body.position
+			REDRAW.request(front)
+		return
 	while delta > 0.000001:
 		var dt := minf(delta,1.0/30.0)
 		delta -= dt
@@ -669,7 +795,7 @@ func advance(delta: float, player, hurt: Callable, check_wall := Callable()) -> 
 		for e: Dictionary in state.events.duplicate():
 			if not e.cancelled:
 				_event_tick(e,dt,player.position,hurt)
-			if arena.attacks_stopped or arena.dying:
+			if arena.attacks_stopped or arena.dying or duel:
 				return
 			if e.cancelled or e.time >= e.duration:
 				if is_same(e,_main):
@@ -713,7 +839,7 @@ func snapshot() -> Dictionary:
 			"cooldown":mob.cooldown,"rally":mob.rally_in,"token":mob.attack_token,
 			"root_touched":m.has("root_touched"),"ember":m.get("root_ember",0.0),
 			"freeze":m.get("freeze_left",0.0),"root_fx":m.get("root_fx",0.0)})
-	return {"cycle":_cycle,"round":_round,"step":_step,"clock":state.clock,
+	return {"duel_count":duel_count,"duel":duel.snapshot() if duel else {},"cycle":_cycle,"round":_round,"step":_step,"clock":state.clock,
 		"walk":{"at":arena.body.position,"velocity":arena.body.velocity,"goal":_walk_goal,
 			"speed":_walk_speed,"pause":_pause_left,"stride":_stride,"rng":_walk_rng.state},
 		"stained":stained,"rent_turned":rent_turned,"returned_damage":returned_damage,
@@ -723,8 +849,20 @@ func snapshot() -> Dictionary:
 		"threat":_threat,"spring":arena.spring_charge,"quenched":arena.quenched}
 
 func restore(data: Dictionary) -> void:
+	# The oldest Wilds saves contain just HP, with no manor dictionary.
+	var saved_duel: Dictionary = data.get("duel",{})
+	duel_count = clampi(int(data.get("duel_count",0)),0,DUEL_GATES.size())
+	if not data.has("duel_count"):
+		# Pre-gate saves never replay health lines already passed. A legacy
+		# ongoing encounter belonged to the 50% line (gate number two).
+		for gate: float in DUEL_GATES:
+			if arena.entry.hp <= arena.max_hp * gate:
+				duel_count += 1
+		if not saved_duel.is_empty():
+			duel_count = maxi(2,duel_count)
 	if data.is_empty():
 		return
+	_close_duel()
 	_dismiss()
 	_recover()
 	_recoil = {}
@@ -756,6 +894,12 @@ func restore(data: Dictionary) -> void:
 	arena.spring_charge = data.spring
 	arena.quenched = data.quenched
 	arena.attack_token = data.token
+	if not saved_duel.is_empty():
+		if saved_duel.phase == "reset":
+			_return_to_combat()
+		else:
+			_begin_duel(saved_duel)
+		return
 	for h: Dictionary in data.hands:
 		var idx := int(h.get("slot", ROLES.find(h.role)))
 		if idx < 0 or idx >= _slots.size() or ROLES[SLOT_ROLES[idx]] != h.role or _slots[idx].visible:

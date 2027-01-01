@@ -80,7 +80,8 @@ func setup(actors: Node2D, dash_first: bool, playable_bounds: Rect2 = BOUNDS, st
 	ART = CHARACTER_ART.boss(boss_style)
 	REACTION = CHARACTER_ART.boss(boss_style, true)
 	display_name = title
-	max_hp = HEALTH[boss_style]
+	var is_lord: bool = boss_style == 0 and (title == "庄园主" or get_parent().get("level_id") in [&"greyford_01_boss",&"greyford_wilds",&"greyford_wilds_lab"])
+	max_hp = HEALTH[boss_style] * (MANOR.LIFE_SCALE if is_lord else 1.0)
 	travel_bounds = BOUNDS.intersection(playable_bounds)
 	body = CharacterBody2D.new()
 	body.collision_layer = 4
@@ -105,14 +106,14 @@ func setup(actors: Node2D, dash_first: bool, playable_bounds: Rect2 = BOUNDS, st
 	sound.volume_db = -13
 	add_child(sound)
 	next_dash = dash_first
-	if boss_style == 0 and (title == "庄园主" or get_parent().get("level_id") in [&"greyford_01_boss",&"greyford_wilds",&"greyford_wilds_lab"]):
+	if is_lord:
 		display_name = "庄园主"
 		manor = MANOR.new(self)
 		return
 	start_attack()
 
 func show_hurt() -> void:
-	if dying:
+	if dying or (manor and manor.duel and manor.duel.invulnerable):
 		return
 	if art_motion:
 		art_motion.kill()
@@ -421,7 +422,7 @@ func add_zone(at: Vector2, radius: float, warning: float, active_seconds: float)
 		"radius": radius, "warning": warning, "remaining": warning + active_seconds, "active_seconds": active_seconds, "next_hit": warning})
 
 # The HUD, the rematch book and the village receipt share the same reading.
-# A light hit on 1,600 HP used to round back to a full bar.
+# A light hit on a large health pool must not round back to a full bar.
 func health_percent() -> float:
 	var hp:float=entry.hp
 	if hp<=0.0: return 0.0

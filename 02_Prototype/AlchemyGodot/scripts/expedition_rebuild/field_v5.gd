@@ -1313,7 +1313,7 @@ func _enter_chamber(gate: Dictionary, restoring := false) -> void:
 	boss.travel_bounds=_rift_arena.grow(-36.0)
 	boss.body.position=arena_at-Vector2(0,105)
 	boss.target=player.position
-	boss.max_hp=boss.MANOR.wilds_health(level)
+	boss.max_hp=boss.MANOR.wilds_health(level,boss.manor != null)
 	boss.entry.hp=boss.max_hp
 	boss.entry.max_hp=boss.max_hp
 	enemies.append(boss.entry)
@@ -1422,6 +1422,8 @@ func _hurt_v5_boss(entry: Dictionary, damage: float, critical := false) -> float
 	entry.erase("_family_cast")
 	var before := float(entry.hp)
 	var recoil := entry.erase("_manor_recoil")
+	if boss.manor and boss.manor.blocks_hit():
+		return 0.0
 	var uncapped := damage if recoil else apply_skill_vulnerability(entry,damage)
 	if not recoil and boss.manor:
 		uncapped = boss.manor.absorb(uncapped)
@@ -1429,6 +1431,10 @@ func _hurt_v5_boss(entry: Dictionary, damage: float, critical := false) -> float
 			boss.show_hurt()
 			return 0.0
 	var dealt := minf(uncapped,before)
+	if boss.manor:
+		dealt = boss.manor.limit_hit(dealt)
+		if dealt <= 0.0:
+			return 0.0
 	entry.hp-=dealt
 	show_enemy_hit_feedback(entry,dealt,critical)
 	if not recoil:
@@ -1476,6 +1482,10 @@ func finish(victory: bool) -> void:
 	ended=true
 	run_victory=false
 	player.locked=true
+	if is_instance_valid(boss):
+		# Match the campaign failure path: a fatal harvest must release the
+		# side guard and audio before the settlement panel is mounted.
+		boss.stop_attacks()
 	_cancel_level_alchemy_open()
 	if skill_alchemy_open():
 		quality_rune_panel.close()

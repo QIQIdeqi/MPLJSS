@@ -60,7 +60,7 @@ static func manor_replay(state:Dictionary,brew:String,maximum:float) -> Dictiona
 		brew=""
 	var replay:=gate.duplicate(true)
 	# Restore only the original, unsettled manifest. No kills or drops from a loss.
-	for key in ["resume_position","boss_talent_hits","resume_boss_hp","manor"]:
+	for key in ["resume_position","boss_talent_hits","resume_boss_hp","resume_manor_max_hp","manor"]:
 		replay.erase(key)
 	replay.hp=maximum
 	replay.manor_attempt=maxi(0,int(state.get("manor_attempt",0)))+1

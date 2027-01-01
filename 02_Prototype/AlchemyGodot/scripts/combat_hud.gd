@@ -4,6 +4,7 @@ const BINDINGS := preload("res://scripts/settings/controls.gd")
 const F := preload("res://scripts/hd2d/folio.gd")
 const ICONS := preload("res://scripts/hd2d/rune_icons.gd")
 
+const DUEL_FX := preload("res://scripts/manor/duel_fx.gd")
 const COMPASS := preload("res://ui/combat/apothecary_instrument.gd")
 const FIELD_CHART := preload("res://scripts/hd2d/cartography/field_chart.gd")
 const QUEST_TYPE := preload("res://ui/story_ui/quest_hud.gd")
@@ -212,7 +213,7 @@ func _process(delta: float) -> void:
 			lines.append(kit.tracking_text)
 	if build and field.trial_battle:
 		var effects:=PackedStringArray()
-		if field.level_id==&"greyford_01_boss" and is_instance_valid(field.boss) and field.boss.mist_hunt:
+		if field.level_id==&"greyford_01_boss" and is_instance_valid(field.boss) and field.boss.mist_hunt and not (field.boss.manor and field.boss.manor.duel):
 			var room=field.boss.manor
 			var trigger:="共鸣" if build.active.size()==5 else "双药"
 			if room and room.root_repeat:
@@ -475,7 +476,11 @@ func boss_gate_minimap_marker() -> Dictionary:
 func _draw_manor() -> void:
 	if not is_instance_valid(field) or not is_instance_valid(field.boss): return
 	var room=field.boss.manor
-	if not room or not field.boss.mist_hunt: return
+	if not room: return
+	if room.duel:
+		DUEL_FX.hud($Boss,get_theme_default_font(),room.duel)
+		return
+	if not field.boss.mist_hunt: return
 	var panel:Control=$Boss
 	var font:=get_theme_default_font()
 	var left:=""
@@ -485,7 +490,7 @@ func _draw_manor() -> void:
 	if room.shield>0.0:
 		left="护盾 %d"%ceili(room.shield)
 		right="%.1f 秒后消散"%room._ward_left
-		var ratio:=clampf(room.shield/(field.boss.max_hp*room.WARD_SHARE*room.SLOT_ROLES.size()),0,1)
+		var ratio:=clampf(room.shield/(room.reference_hp()*room.WARD_SHARE*room.SLOT_ROLES.size()),0,1)
 		panel.draw_rect(Rect2(22,31,108,4),Color("372519"))
 		panel.draw_rect(Rect2(22,31,108*ratio,4),Color("ffcf7f"))
 	elif not room.members.is_empty():

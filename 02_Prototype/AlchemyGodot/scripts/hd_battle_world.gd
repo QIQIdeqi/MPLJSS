@@ -611,6 +611,7 @@ func update_view(delta: float) -> void:
 	var player_at := surface_at(field.player.position)
 	if granary:
 		granary.play_intro(intro_time)
+		granary.play_duel(field.boss.manor if is_instance_valid(field.boss) else null, field.player.position)
 		var local_feet := player_at - granary.position
 		granary.material_override.set_shader_parameter("feet", Vector2(local_feet.x, local_feet.z))
 	if player_lantern:
@@ -628,6 +629,17 @@ func update_view(delta: float) -> void:
 	if is_instance_valid(field.boss_victory):
 		goal = player_focus.lerp(surface_at(field.boss_victory.origin) + Vector3.UP * 0.67, 0.71)
 		distance_scale = 1.13
+	elif granary and is_instance_valid(field.boss) and field.boss.manor and field.boss.manor.duel \
+			and field.boss.manor.duel.phase != "stun" and is_instance_valid(field.boss.body) and not field.ended:
+		# A missed charge puts the boss on the near edge of the court. Pan
+		# towards both feet only when their separation would lose a subject.
+		# The front-edge allowance is larger because of perspective. Keep
+		# the road's normal pitch, wheel travel and easing through the swap.
+		var gap: Vector3 = surface_at(field.boss.body.position) - player_at
+		var across := smoothstep(2.8, 5.0, absf(gap.x))
+		var along := smoothstep(0.9, 3.05, absf(gap.z))
+		goal.x += gap.x * 0.5 * across
+		goal.z += gap.z * (0.62 if gap.z > 0 else 0.38) * along
 	elif not granary and is_instance_valid(field.boss) and is_instance_valid(field.boss.body) and not field.ended:
 		var boss_at := surface_at(field.boss.body.position)
 		var spacing := player_at.distance_to(boss_at)

@@ -5,6 +5,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform vec2 half_room;
 uniform vec2 feet;
 uniform float opening = 14.5;
+uniform float duel_night = 0.0;
 uniform float snow_cover = 0.0;
 varying vec2 yard;
 varying vec3 world;
@@ -58,6 +59,8 @@ void fragment() {
 		dye = dressed_stone(rock, vec2(0.62, 0.19), vec3(0.39, 0.36, 0.35), 0.32, 0.68);
 	}
 	vec3 base = season(dye, stain, grain, max(snow_cover, hd2d_weather.x), face.y * (0.64 + 0.27 * verge));
+	// Preserve the weather and the wheel ruts under the second-phase dusk.
+	base *= mix(vec3(1.0), vec3(0.61, 0.66, 0.93), smoothstep(0.2, 1.0, duel_night));
 	ALBEDO = base * sun_patch(world);
 	ROUGHNESS = 0.89 - 0.32 * hd2d_weather.z;
 	SPECULAR = 0.17 + 0.10 * hd2d_weather.z;
@@ -65,6 +68,6 @@ void fragment() {
 	float near_actor = 1.0 - smoothstep(0.65, 1.85, length(yard - feet));
 	float line = 1.0 - smoothstep(0.009, 0.026 + fwidth(edge), abs(edge));
 	float haze = 1.0 - smoothstep(0.0, 0.13, abs(edge));
-	EMISSION = vec3(0.62, 0.26, 0.043) * turning + base * vec3(0.067, 0.056, 0.052)
+	EMISSION = vec3(0.036, 0.029, 0.056) * duel_night + vec3(0.62, 0.26, 0.043) * turning + base * vec3(0.067, 0.056, 0.052)
 			+ vec3(0.87, 0.46, 0.13) * near_actor * (0.55 * line + 0.1 * haze);
 }

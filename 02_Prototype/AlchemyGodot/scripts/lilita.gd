@@ -66,6 +66,7 @@ var resolve_dodge: Callable
 var resolve_gate_dodge: Callable
 var track_dodge_motion: Callable
 var valid_dodge_destination: Callable
+var manor_boundary: Callable
 var _dodge_speed_scale := 1.0
 var _gate_dodging := false
 var _phase_endpoint := Vector2.INF
@@ -144,6 +145,8 @@ func _physics_process(delta: float) -> void:
 			var destination: Variant = resolve_gate_dodge.call(position)
 			if destination is Vector2:
 				position = destination
+				if manor_boundary.is_valid():
+					manor_boundary.call(self)
 				ordinary_to = position
 				forced_motion = true
 				_gate_dodging = true
@@ -193,6 +196,8 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 	if clamp_to_battle_bounds:
 		position = position.clamp(movement_bounds.position, movement_bounds.end)
+	if manor_boundary.is_valid():
+		manor_boundary.call(self)
 	walk_from = before
 	ordinary_to = position
 	forced_motion = knocked_back
@@ -315,6 +320,8 @@ func _step_phase_dodge(at: Vector2) -> void:
 			track_dodge_motion.call(before, position, true)
 		return
 	position = at
+	if manor_boundary.is_valid():
+		manor_boundary.call(self)
 	if track_dodge_motion.is_valid():
 		track_dodge_motion.call(before, position, false)
 

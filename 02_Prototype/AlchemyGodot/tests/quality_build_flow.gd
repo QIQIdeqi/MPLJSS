@@ -192,6 +192,7 @@ func _run() -> void:
 	check(arena.quality_battle.runes.priority_misses == priority_before and arena.quality_battle.runes.queue[0].priority_step == tier_before, "跨房保留保底进度与当前刷新概率")
 	check(arena.quality_battle.runes.rank(target.host, rune) == 1, "跨房保留已绑定符文")
 	check(arena.critical_hits.capture() == crit_before, "进首领房时延续暴击随机序列")
+	check(preload("res://tests/support/manor_finish.gd").open_window(arena), "same-color stagger before low HP fixture")
 	arena.boss.entry.hp = 98.0
 	arena.crit_chance = 1.0
 	check(arena.strike_enemy(arena.boss.entry, 10.0) == 15.0 and arena.boss.entry.hp == 83.0, "首领受到一次暴击，按倍率实扣生命")
@@ -301,6 +302,7 @@ func _check_wilds(town, path: String, retained: Dictionary) -> void:
 	if not wilds.use_gate(gate) or not is_instance_valid(wilds.boss):
 		check(false, "使用无垠边野首领门进入首领战")
 		return
+	check(preload("res://tests/support/manor_finish.gd").open_window(wilds), "same-color stagger before low HP fixture")
 	wilds.boss.entry.hp = 61
 	wilds.quality_battle.runes.enqueue("wilds-test")
 	var offers: Array = wilds.quality_battle.runes.current_offers()

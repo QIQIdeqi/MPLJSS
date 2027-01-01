@@ -204,7 +204,7 @@ func boss_chain(stage,id:String,savepath:String) -> void:
 	check(bossfield.save_path==savepath,id+" Boss uses same profile")
 	var runid:String=bossfield.run_manager.run_id
 	var bossname:String=bossfield.boss.display_name
-	bossfield.damage_enemy(bossfield.boss.entry,100000)
+	preload("res://tests/support/manor_finish.gd").finish(bossfield, 100000.0)
 	for i in 800:
 		await physics_frame
 		if bossfield.victory_return_gate:break

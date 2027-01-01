@@ -20,7 +20,7 @@ func fixture(ids:Array,trial:bool) -> void:
 	room.stain_rent(2)
 	check(room.stained==0,"no advance credit before the summon")
 	tick(164)
-	check(room.members.size()==6 and is_equal_approx(boss.max_hp,1600.0),"unchanged first summon and HP")
+	check(room.members.size()==6 and is_equal_approx(boss.max_hp,2400.0),"summon count unchanged; landlord gains 50% HP")
 
 func resolve(expected:int) -> void:
 	var xp:int=field.xp

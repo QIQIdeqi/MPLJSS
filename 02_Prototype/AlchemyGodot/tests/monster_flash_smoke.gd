@@ -241,6 +241,7 @@ func test_damage_entry() -> void:
 	battle.set_physics_process(false)
 	battle.player.set_physics_process(false)
 	if check_boss(battle):
+		check(preload("res://tests/support/manor_finish.gd").open_window(battle), "same-color stagger before low HP fixture")
 		battle.boss.entry.hp = 10.0
 		battle.damage_enemy(battle.boss.entry, 1.0)
 		check(red(battle.boss.art.modulate),

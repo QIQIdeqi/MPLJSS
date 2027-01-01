@@ -1,7 +1,7 @@
 extends SceneTree
 const CATALOG := preload("res://levels/catalog.tres")
 const BOSS := preload("res://scripts/boss_arena.gd")
-const HP := [1600.0, 1250.0, 1350.0, 1450.0, 1600.0]
+const HP := [2400.0, 1250.0, 1350.0, 1450.0, 1600.0]
 const IMPACT := [[36.0, 0.0, 0.0], [0.0, 20.0, 13.0], [0.0, 0.0, 21.0],
 	[32.0, 0.0, 0.0], [34.0, 0.0, 22.0]]
 var checks := 0

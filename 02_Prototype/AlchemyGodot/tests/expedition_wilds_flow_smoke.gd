@@ -116,7 +116,7 @@ func run() -> void:
 	check(field.boss.manor != null and field.boss.manor.members.is_empty() and field.boss.entry.hp == field.boss.max_hp,
 		"re-entry starts a fresh encounter at full health before the first summon")
 	var ledger_before: int = field.run_manager.ledger.total()
-	field.damage_enemy(field.boss.entry,99999.0)
+	preload("res://tests/support/manor_finish.gd").finish(field, 99999.0)
 	await frames(690)
 	check(field.ended and field.run_victory and field.cleared_bosses.size()==1,"one victory ends the run via actual closure")
 	check(field.victory_return_gate and is_instance_valid(field.portal) and not field.player.locked

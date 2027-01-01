@@ -93,7 +93,7 @@ func run() -> void:
 		if battle.boss.manor.members.size() == 6:
 			break
 	if not require(battle.enemies.size() == 7 and battle.boss.manor.members.size() == 6, "all six scarecrows join the battle"): return
-	battle.damage_enemy(battle.boss.entry, battle.boss.max_hp)
+	preload("res://tests/support/manor_finish.gd").finish(battle, battle.boss.max_hp)
 	if not require(battle.boss_death != null and not battle.ended, "Boss death plays before settlement"): return
 	await battle.boss_death.finished
 	for i in 300:

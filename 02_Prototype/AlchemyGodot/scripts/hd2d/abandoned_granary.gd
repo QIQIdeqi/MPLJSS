@@ -1,6 +1,7 @@
 extends MeshInstance3D
 ## The root is the only ground receiver. The granary remains a voxel model;
 ## the stage dressing and door hardware have no collision. Local units: metres.
+const VERGE := preload("res://scripts/hd2d/granary_wheat.gd")
 const REVEAL := preload("res://scripts/hd2d/granary_reveal.gd")
 const PROPS := preload("res://scripts/hd2d/regions/props.gd")
 const RELIEF := preload("res://scripts/hd2d/regions/relief.gd")
@@ -15,6 +16,7 @@ var bounds: Rect2
 var lamps: Array[OmniLight3D] = []
 var projection := PROPS.PROJECTION.new()
 var _half: Vector2
+var _verge: VERGE
 var _opening: REVEAL
 var _intro_time := -1.0
 
@@ -73,6 +75,9 @@ func configure(room: Rect2, unit: float) -> void:
 	_opening.name = "Harvest"
 	add_child(_opening)
 	_opening.configure(_half)
+	_verge = VERGE.new()
+	_verge.configure(room, unit)
+	add_child(_verge)
 	play_intro(14.5)
 
 
@@ -200,3 +205,29 @@ func _entrance(groups: Dictionary, rng: RandomNumberGenerator) -> void:
 		for i in 10:
 			var at := Vector3(side * (1.26 + i * 0.46), 0, _half.y + rng.randf_range(0.53, 0.78))
 			PROPS.collect(groups, "common/flowers" if i % 2 else "common/rock", at, rng.randf_range(0.14, 0.26), i)
+
+
+# A correct collision ends the challenge immediately. Let the impact light
+# flow back into the lanterns; read the stun clock so pause and reload agree.
+var _duel_phase := 0.0
+
+
+func play_duel(room, player_at: Vector2) -> void:
+	var duel = room.duel if room else null
+	if duel:
+		_verge.sync(duel, player_at, room.state.boss, room.state.clock)
+	else:
+		_verge.visible = false
+	var phase := 0.0
+	if duel:
+		match duel.phase:
+			"enter": phase = clampf((duel.elapsed - 2.10) / 1.1, 0.0, 1.0)
+			"stun": phase = 1.0 - smoothstep(0.0, 0.36, duel.elapsed)
+			_: phase = 1.0
+	if phase == _duel_phase:
+		return
+	_duel_phase = phase
+	_opening.dusk(phase)
+	material_override.set_shader_parameter("duel_night", phase)
+	for i in lamps.size():
+		lamps[i].visible = phase < 0.33 + 0.65 * float(i) / lamps.size()

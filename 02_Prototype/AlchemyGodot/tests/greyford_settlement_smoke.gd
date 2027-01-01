@@ -67,7 +67,7 @@ func test_return(save_path: String, fail_first_write: bool) -> bool:
 	boss.kills = 4
 	boss.kills_by_kind = {"史莱姆":3, "骷髅":1}
 	boss.boss_fight_seconds = 35.0
-	boss.damage_enemy(boss.boss.entry, 999999.0)
+	preload("res://tests/support/manor_finish.gd").finish(boss, 999999.0)
 	await boss.boss_death.finished
 	var ceremony: Node = boss.boss_victory
 	if not check(is_instance_valid(ceremony) and not boss.ended and boss.player.locked and not boss.portal_ready,

@@ -44,7 +44,7 @@ func boss_loot_gate() -> void:
 	current_scene = field
 	field.player.position = field.boss.body.position + Vector2(170, 0)
 	field.profile_store.save_path = "res://project.godot/greyford_v3.cfg"
-	field.damage_enemy(field.boss.entry, 999999.0)
+	preload("res://tests/support/manor_finish.gd").finish(field, 999999.0)
 	var death: Tween = field.boss_death
 	check(death != null and field.run_manager.ledger.total() == 0, "G0 remote Boss kill waits for the death animation")
 	if death == null:
