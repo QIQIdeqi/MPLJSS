@@ -1,6 +1,6 @@
 场景路径	目录显示名或职责	入口脚本或继承场景	场景几何与装配	移动权威与例外	关联核验脚本或范围（未标通过）
-addons/story_editor/workbench_shell.tscn	剧情编辑器	addons/story_editor/workbench_shell.gd	addons/story_workbench/village_map.gd 读取实景几何画地图控件	编辑落点复用房屋与摆件轮廓	tests/story_workbench_shell_smoke.gd
-addons/story_workbench/workspace.tscn	剧情编辑器	addons/story_workbench/workspace.gd	addons/story_workbench/village_map.gd 读取实景几何画地图控件	编辑落点复用房屋与摆件轮廓	tests/story_workbench_shell_smoke.gd
+addons/story_editor/workbench_shell.tscn	剧情编辑器	addons/story_editor/workbench_shell.gd	addons/story_workbench/village_map.gd 读取实景几何画地图控件	编辑落点复用房屋、院内摆件、水车、药柜、桥栏和石墙轮廓	tests/story_workbench_shell_smoke.gd | tests/greyford_r5_visual_geometry_smoke.gd
+addons/story_workbench/workspace.tscn	剧情编辑器	addons/story_workbench/workspace.gd	addons/story_workbench/village_map.gd 读取实景几何画地图控件	编辑落点复用房屋、院内摆件、水车、药柜、桥栏和石墙轮廓	tests/story_workbench_shell_smoke.gd | tests/greyford_r5_visual_geometry_smoke.gd
 picture_books/demo/play.tscn	绘本	scripts/picture_book/demo.gd	叙事页面插图，进入村庄后由独立的实际镜头接管	不创建场景阻挡	tests/picture_book_runtime_smoke.gd | tests/greyford_opening_smoke.gd
 scenes/ai_alchemy/book.tscn	界面	scripts/ai_alchemy/book/book.gd | scripts/ai_alchemy/book/binding.gd	无环境几何	不创建场景阻挡	仅引用边界
 scenes/ai_alchemy/trial.tscn	技能试炼	scenes/skill_test_stage.tscn | scripts/ai_alchemy/combat/trial.gd	scripts/hd_battle_landscape.gd + scripts/hd2d/regions/props.gd::backdrop	原训练区边界，观景带在场外	tests/rune_practice_smoke.gd | tests/hd2d_regions_smoke.gd

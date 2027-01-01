@@ -25,6 +25,8 @@ var _bounds := Rect2()
 var _origin := Vector2.ZERO
 var _water := PackedVector2Array()
 var _bridges: Array[PackedVector2Array] = []
+var _open_water: Array[PackedVector2Array] = []
+var _cabinets: Array[PackedVector2Array] = []
 var _walkable := PackedVector2Array()
 var _obstacles: Array[PackedVector2Array] = []
 var _actor_icon: Texture2D
@@ -48,11 +50,19 @@ func _bank(point: Array) -> Vector2:
 	return _pixel(Vector2(point[0], point[2]))
 
 
+func _outline(points: PackedVector2Array) -> PackedVector2Array:
+	var result := PackedVector2Array()
+	for point in points:
+		result.append(_pixel(point))
+	return result
+
+
 func _add_model(design: String, pose: Transform3D, mesh: Mesh = null) -> void:
 	var plane := FOOT.planar(pose, MAP.PIXELS_PER_METER)
 	plane.origin += _origin
+	var target := _cabinets if design == "village/interior" else _obstacles
 	for rect: Rect2 in FOOT.profile(design, mesh):
-		_obstacles.append(FOOT.outline(rect, plane, design in FOOT.ROUND or design in FOOT.STEM_DIAMETER))
+		target.append(FOOT.outline(rect, plane, design in FOOT.ROUND or design in FOOT.STEM_DIAMETER))
 
 
 func _survey(plan: Dictionary) -> void:
@@ -68,22 +78,48 @@ func _survey(plan: Dictionary) -> void:
 	for i in range(plan.paths.south_bank.size() - 1, -1, -1):
 		_water.append(_bank(plan.paths.south_bank[i]))
 	for row: Dictionary in plan.bridges:
-		var a := _bank(row.a)
-		var b := _bank(row.b)
-		var axis := a.direction_to(b)
-		var side := axis.orthogonal() * float(row.get("clear_width", row.width)) * MAP.PIXELS_PER_METER * .5
-		_bridges.append(PackedVector2Array([a - side, b - side, b + side, a + side]))
+		var survey := MAP.bridge_survey(row)
+		_bridges.append(_outline(survey.deck))
+		_open_water.append(_outline(survey.opening))
+		for rail: PackedVector2Array in survey.rails:
+			_obstacles.append(_outline(rail))
+	for edge: Dictionary in MAP.wall_survey(plan):
+		_obstacles.append(_outline(edge.outline))
+	var hull := PackedVector2Array(MAP.WALK_HULL)
+	for i in hull.size():
+		_obstacles.append(_outline(MAP.wall_outline(hull[i], hull[(i + 1) % hull.size()], .08)))
 	_obstacles.append(PackedVector2Array([Vector2(231.5,129), Vector2(436,153), Vector2(436,260), Vector2(231.5,260)]))
 	for row: Dictionary in plan.buildings:
 		if row.id == "Alchemy":
+			_add_model("village/interior", Transform3D(Basis.IDENTITY, MAP.vec(row.position)))
 			continue
 		var frame := Transform3D(Basis(Vector3.UP, deg_to_rad(float(row.get("yaw", 0.0)))), MAP.vec(row.position))
 		if row.has("size"):
 			frame.basis = frame.basis.scaled_local(MAP.vec(row.size))
 		var local := Transform3D(Basis(Vector3.UP, deg_to_rad(LANDMARK.yaw(row))), LANDMARK.anchor(row))
 		if row.id == "Watermill":
-			local = DRIVE.house_frame(DRIVE.wheel_frame(row.height, Vector3.ZERO, true))
+			var mill := DRIVE.survey(float(row.height), Vector3.ZERO, true)
+			local = mill.house
+			_add_model("village/mill_mount", frame * mill.support)
+			_add_model("village/rotor", frame * mill.rim)
+		if row.id == "FishingHut":
+			var deck := Transform3D(local.basis, MAP.vec(row.landing.offset))
+			var span := MAP.xz(MAP.vec(row.landing.size))
+			var plane := FOOT.planar(frame * deck, MAP.PIXELS_PER_METER)
+			plane.origin += _origin
+			var landing := FOOT.corners(Rect2(-span * .5, span), plane)
+			_bridges.append(landing)
+			_open_water.append(landing)
 		_add_model(LANDMARK.model_id(row), frame * local)
+		for yard: Dictionary in LANDMARK.YARDS:
+			if yard.parent != row.id:
+				continue
+			var asset := load("res://art/hd2d/models/" + str(yard.model) + ".res") as Mesh
+			if not asset:
+				continue
+			var scale_factor := float(yard.height) / maxf(asset.get_aabb().size.y, .0001)
+			var pose := LANDMARK.yard_frame(yard).scaled_local(Vector3.ONE * scale_factor)
+			_add_model(yard.model, frame * pose, asset)
 	for row: Dictionary in plan.props:
 		if not PLAN.blocks(row):
 			continue
@@ -126,6 +162,9 @@ func _unproject(point: Vector2) -> Vector2:
 
 func _allowed(point: Vector2) -> bool:
 	if actor_area == "interior":
+		for cabinet in _cabinets:
+			if Geometry2D.is_point_in_polygon(point, cabinet):
+				return false
 		var north := lerpf(129.0, 153.0, inverse_lerp(231.5, 436.0, point.x))
 		var doorway := point.x >= 310.0 and point.x <= 375.0
 		return point.x >= 231.5 and point.x <= 436.0 and point.y >= north and point.y <= (268.0 if doorway else 260.0)
@@ -133,7 +172,7 @@ func _allowed(point: Vector2) -> bool:
 		return false
 	if not _walkable.is_empty() and not Geometry2D.is_point_in_polygon(point, _walkable):
 		return false
-	if Geometry2D.is_point_in_polygon(point, _water) and not _bridges.any(
+	if Geometry2D.is_point_in_polygon(point, _water) and not _open_water.any(
 			func(bridge): return Geometry2D.is_point_in_polygon(point, bridge)):
 		return false
 	for polygon in _obstacles:
@@ -168,6 +207,8 @@ func _draw() -> void:
 	else:
 		var room := _screen_polygon(PackedVector2Array([Vector2(231.5,129), Vector2(436,153), Vector2(436,260), Vector2(375,260), Vector2(375,268), Vector2(310,268), Vector2(310,260), Vector2(231.5,260)]))
 		draw_colored_polygon(room, Color("#4e3d35"))
+		for cabinet in _cabinets:
+			draw_colored_polygon(_screen_polygon(cabinet), Color("#887055"))
 		room.append(room[0])
 		draw_polyline(room, Color("#b39b7c"), 2.0, true)
 		var font := get_theme_default_font()

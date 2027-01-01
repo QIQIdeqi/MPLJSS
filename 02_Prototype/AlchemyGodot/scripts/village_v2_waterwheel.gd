@@ -12,12 +12,20 @@ var inner_rim_z := 0.0
 var outer_rim_z := 0.0
 var support_z := 0.0
 
-func build(ratio: float, inlet_depth: float) -> void:
-	rim_radius = RADIUS * ratio
-	var wheel_depth := DRUM_DEPTH * ratio
-	outer_rim_z = maxf(inlet_depth + 0.035, WALL_CLEARANCE + wheel_depth)
-	inner_rim_z = outer_rim_z - wheel_depth
-	support_z = outer_rim_z + 0.064
+
+static func measure(ratio: float, inlet_depth: float) -> Dictionary:
+	var radius := RADIUS * ratio
+	var depth := DRUM_DEPTH * ratio
+	var outer := maxf(inlet_depth + .035, WALL_CLEARANCE + depth)
+	return {"radius": radius, "inner": outer - depth, "outer": outer, "support": outer + .064,
+			"rotor_scale": Vector3(radius / .4272, radius / .4272, depth / .267)}
+
+
+func build(section: Dictionary) -> void:
+	rim_radius = section.radius
+	outer_rim_z = section.outer
+	inner_rim_z = section.inner
+	support_z = section.support
 
 	# The mill places this wheel in a wall-authored basis: +Z outward from the
 	# stonework, +Y vertical. Only the drum rotates around the axle.

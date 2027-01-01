@@ -53,6 +53,7 @@ func run() -> void:
 	for road in rail_counts:
 		check(rail_counts[road] == 2, road + " has two side rails")
 	audit_movement_shapes(rig, solids, rail_segments)
+	audit_story_survey(full.layout, solids)
 	var firs:=rig.get_node("AlpineRange/DistantFirs") as MultiMeshInstance3D
 	audit_road_and_houses(rig, full, firs)
 	var relocated:PackedVector3Array=firs.get_meta("greyford_forecourt_firs",PackedVector3Array())
@@ -180,6 +181,74 @@ func audit_movement_shapes(rig: Node3D, solids: StaticBody2D, segments: int) -> 
 			and by_design.get("village/mill_mount", 0) == 1
 			and by_design.get("carpentry/well", 0) == 1,
 			"gate gap, interior, mill, well and yards share live model footprints")
+
+
+func audit_story_survey(plan: Dictionary, solids: StaticBody2D) -> void:
+	# Load after SceneTree startup, then exercise the same map the story
+	# workbench uses without making or saving an editor resource.
+	var chart = load("res://addons/story_workbench/village_map.gd").new()
+	chart._survey(plan)
+	var remaining: Array[PackedVector2Array] = []
+	remaining.append_array(chart._obstacles)
+	remaining.append_array(chart._cabinets)
+	var unmatched: Array[String] = []
+	var inspected := 0
+	for actor in solids.get_children():
+		if not actor is CollisionShape2D or not actor.has_meta(&"design"):
+			continue
+		inspected += 1
+		var found := false
+		for i in remaining.size():
+			if _same_base(actor, remaining[i]):
+				found = true
+				remaining.remove_at(i)
+				break
+		if not found:
+			unmatched.append(str(actor.name) + " " + str(actor.get_meta(&"design")))
+	print("STORY_MAP_BASES inspected=", inspected, " unmatched=", unmatched.size())
+	check(inspected == 197 and unmatched.is_empty(), "each live model has one matching editor outline " + str(unmatched.slice(0, 5)))
+	chart.actor_area = "interior"
+	const HOME := preload("res://scripts/cottage_interior.gd")
+	check(not chart._allowed(HOME.WORKBENCH) and chart._allowed(HOME.WORKBENCH_APPROACH)
+			and chart._allowed(HOME.DOOR) and chart._allowed(HOME.CAPTAIN), "room places actors beside the desk and leaves the door open")
+	chart.actor_area = "exterior"
+	for bridge: Dictionary in plan.bridges:
+		var a: Vector2 = chart._bank(bridge.a)
+		var b: Vector2 = chart._bank(bridge.b)
+		var middle := a.lerp(b, .5)
+		var inner := float(bridge.get("clear_width", bridge.width - .06))
+		var span := (float(bridge.width) + inner) * preload("res://scripts/village_v2_gameplay_runtime.gd").PIXELS_PER_METER
+		var rail := a.direction_to(b).orthogonal() * span * .25
+		check(chart._allowed(middle) and not chart._allowed(middle - rail) and not chart._allowed(middle + rail),
+				"story placement keeps the bridge open between both rail faces")
+	chart.free()
+
+
+func _same_base(node: CollisionShape2D, outline: PackedVector2Array) -> bool:
+	var center := node.transform * node.shape.get_rect().get_center()
+	if not Geometry2D.is_point_in_polygon(center, outline):
+		return false
+	if node.shape is CircleShape2D:
+		for point in outline:
+			if absf(point.distance_to(center) - (node.shape as CircleShape2D).radius) > .02:
+				return false
+		return outline.size() == 12
+	var vertices := PackedVector2Array()
+	if node.shape is RectangleShape2D:
+		vertices = preload("res://scripts/hd2d/model_footprint.gd").corners(node.shape.get_rect(), node.transform)
+	elif node.shape is ConvexPolygonShape2D:
+		vertices = node.transform * (node.shape as ConvexPolygonShape2D).points
+	if vertices.size() != outline.size():
+		return false
+	for vertex in vertices:
+		var matched := false
+		for point in outline:
+			if point.distance_to(vertex) <= .02:
+				matched = true
+				break
+		if not matched:
+			return false
+	return true
 
 
 func audit_opening_clearance(stage: Node3D, rig: Node3D) -> void:

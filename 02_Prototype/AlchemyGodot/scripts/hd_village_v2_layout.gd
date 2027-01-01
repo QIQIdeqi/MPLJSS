@@ -2,6 +2,7 @@ extends "res://scripts/village_v2_geometry.gd"
 
 ## Playable village scenery, in the same world coordinates as the art reference.
 ## The field owns the player, camera, weather, and all gameplay state.
+const LANDMARKS := preload("res://scripts/hd2d/village/landmarks.gd")
 const FULL_LAYOUT := preload("res://scripts/hd2d/village/high_gate_full.gd")
 const SCENERY_PROJECTION := preload("res://scripts/hd2d/village/high_gate_projection.gd")
 const GROUND_SNOW := preload("res://shaders/village_v2_ground_snow.gdshader")
@@ -29,22 +30,15 @@ func build(retire: Semaphore = null) -> void:
 	if not full_layout.assemble(self, retire):
 		return
 	riverside.build(full_layout)
-	_yard_prop("Granary","Crates",Vector3(-1.44,0,.19),.42,-22)
-	_yard_prop("Granary","Barrel",Vector3(-1.64,0,-.13),.34,0)
-	_yard_prop("Smithy","Barrel",Vector3(-1.20,0,-.48),.39,0)
-	_yard_prop("EastHouse","Bench",Vector3(-.85,0,-.13),.40,-25)
-
-
-func _yard_prop(yard: String, kind: String, at: Vector3, height: float, yaw: float) -> void:
-	var group := full_layout.get_node(yard)
-	var prop := Node3D.new()
-	prop.name = kind + "3D"
-	prop.rotation_degrees.y = yaw
-	group.add_child(prop)
-	prop.position = at
-	prop.set_meta(&"model", "common/" + kind.to_lower())
-	prop.set_meta(&"height", height)
-	full_layout.yards.append(prop)
+	for row: Dictionary in LANDMARKS.YARDS:
+		var group := full_layout.get_node(NodePath(row.parent))
+		var prop := Node3D.new()
+		prop.name = String(row.model).get_file().to_pascal_case() + "3D"
+		prop.transform = LANDMARKS.yard_frame(row)
+		group.add_child(prop)
+		prop.set_meta(&"model", row.model)
+		prop.set_meta(&"height", row.height)
+		full_layout.yards.append(prop)
 
 
 func bind_outdoor(rig: Node3D) -> void:

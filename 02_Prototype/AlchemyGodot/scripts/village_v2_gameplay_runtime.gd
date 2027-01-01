@@ -142,6 +142,42 @@ func setup_targets(field) -> void:
 func fog_gate_return_spawn() -> Vector2:
 	return to_pixel(story_point("return"))
 
+## Surveyed in metres. The story map uses the same river cutout, deck and
+## two rail faces as gameplay so placing an actor cannot put it on a beam.
+static func bridge_survey(bridge: Dictionary) -> Dictionary:
+	var a := xz(vec(bridge.a))
+	var b := xz(vec(bridge.b))
+	var axis := (b - a).normalized()
+	var side := axis.orthogonal() * float(bridge.width) * .5
+	var inner := axis.orthogonal() * float(bridge.get("clear_width", bridge.width - .06)) * .5
+	var rails: Array[PackedVector2Array] = []
+	for sign_side: float in [-1.0, 1.0]:
+		var inside := inner * sign_side
+		var outside := side * sign_side
+		rails.append(PackedVector2Array([a + inside, b + inside, b + outside, a + outside]))
+	return {"opening": PackedVector2Array([a - axis - side, b + axis - side, b + axis + side, a - axis + side]),
+			"deck": PackedVector2Array([a - inner, b - inner, b + inner, a + inner]), "rails": rails}
+
+
+static func wall_outline(a: Vector2, b: Vector2, width: float) -> PackedVector2Array:
+	var side := (b - a).normalized().orthogonal() * width * .5
+	return PackedVector2Array([a - side, b - side, b + side, a + side])
+
+
+static func wall_survey(plan: Dictionary) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for group: String in ["walls", "masonry"]:
+		for edge: Dictionary in plan.get(group, []):
+			if group == "masonry" and not edge.has("stair") and edge.id not in ["HerbApproach", "HerbApproachRight"]:
+				continue
+			var points: Array = edge.points
+			var width := .18 if group == "walls" else .184
+			for i in range(1, points.size()):
+				var outline := wall_outline(xz(vec(points[i - 1])), xz(vec(points[i])), width)
+				result.append({"id": edge.id, "outline": outline})
+	return result
+
+
 func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 	register_floor(full)
 	var body := StaticBody2D.new()
@@ -187,19 +223,10 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 		river.append(xz(vec(layout.paths.south_bank[i])))
 	var water: Array[PackedVector2Array] = [river]
 	for bridge: Dictionary in layout.bridges:
-		var a := xz(vec(bridge.a))
-		var b := xz(vec(bridge.b))
-		var axis := (b - a).normalized()
-		var side := axis.orthogonal() * float(bridge.width) * 0.5
-		water_openings.append(PackedVector2Array([a - axis - side, b + axis - side, b + axis + side, a - axis + side]))
-		# The survey width includes the posts. Keep the river opening full
-		# width, but collide at the inside faces of the visible beams.
-		var inner := axis.orthogonal() * float(bridge.get("clear_width", bridge.width - 0.06)) * 0.5
-		for sign_side: float in [-1.0, 1.0]:
-			var inside := inner * sign_side
-			var outside := side * sign_side
-			var rail := map_outline(PackedVector2Array([a + inside, b + inside, b + outside, a + outside]))
-			polygon(body, "V2%sRails" % bridge.id, rail)
+		var survey := bridge_survey(bridge)
+		water_openings.append(survey.opening)
+		for rail: PackedVector2Array in survey.rails:
+			polygon(body, "V2%sRails" % bridge.id, map_outline(rail))
 	for opening in water_openings:
 		var remainder: Array[PackedVector2Array] = []
 		for piece in water:
@@ -209,15 +236,8 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 		if Geometry2D.is_polygon_clockwise(piece):
 			piece.reverse()
 		polygon(body, "River", map_outline(piece))
-	for item: Dictionary in layout.walls:
-		var rim: Array = item.points
-		for i in range(1,rim.size()):
-			wall(body,item.id,xz(vec(rim[i-1])),xz(vec(rim[i])),.18)
-	for edge: Dictionary in layout.get("masonry", []):
-		if edge.has("stair") or edge.id in ["HerbApproach", "HerbApproachRight"]:
-			var points: Array = edge.points
-			for i in range(1, points.size()):
-				wall(body, edge.id, xz(vec(points[i-1])), xz(vec(points[i])), .184)
+	for edge: Dictionary in wall_survey(layout):
+		polygon(body, edge.id, map_outline(edge.outline))
 	# Preserve the actual cutaway room walls and open doorway. This room remains
 	# in its native player-pixel frame; the exterior survey is registered to it.
 	var shell := PackedVector2Array([Vector2(COTTAGE.DOOR_LEFT,COTTAGE.EXIT_Y),
@@ -230,13 +250,10 @@ func build_collision(boundaries: StaticBody2D, full: Node3D) -> void:
 	var cottage_wall := CollisionShape2D.new();cottage_wall.name="CottageWalls"
 	var wall_segments:=ConcavePolygonShape2D.new();wall_segments.segments=segments
 	cottage_wall.shape=wall_segments;body.add_child(cottage_wall)
-
-
-	# Village activities occupy the core of the painted banks; the far terrain
-	# remains scenery. Close the perimeter where both banks still have geometry.
 	var limits := PackedVector2Array(WALK_HULL)
 	for i in limits.size():
-		wall(body, "VillageEdge", limits[i], limits[(i + 1) % limits.size()], 0.08)
+		var outline := wall_outline(limits[i], limits[(i + 1) % limits.size()], .08)
+		polygon(body, "VillageEdge", map_outline(outline))
 
 func is_in_walk_area(at: Vector2) -> bool:
 	return Geometry2D.is_point_in_polygon(xz(world_at(at)), PackedVector2Array(WALK_HULL))
@@ -275,10 +292,6 @@ func bind_model(model: MeshInstance3D, label := "Footprint", design := "",
 		model.set_meta(&"grass_exclusions", outlines)
 	return outlines
 
-
-func wall(body: StaticBody2D, label: String, a: Vector2, b: Vector2, width: float) -> void:
-	var side := (b - a).normalized().orthogonal() * width * 0.5
-	polygon(body, label, map_outline(PackedVector2Array([a-side, b-side, b+side, a+side])))
 
 func polygon(body: StaticBody2D, label: String, outline: PackedVector2Array) -> CollisionPolygon2D:
 	var shape := CollisionPolygon2D.new()

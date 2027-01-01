@@ -22,6 +22,19 @@ const DESIGNS := {
 	"SWCornerHouse": ["village/corner", 0.0],
 }
 
+# These pieces are children of the surveyed building, independent of the
+# house mesh's own yaw. The story map uses the same pivot and dimensions.
+const YARDS := [
+	{"parent": "Granary", "model": "common/crates", "at": Vector3(-1.44, 0, .19), "height": .42, "yaw": -22.0},
+	{"parent": "Granary", "model": "common/barrel", "at": Vector3(-1.64, 0, -.13), "height": .34, "yaw": 0.0},
+	{"parent": "Smithy", "model": "common/barrel", "at": Vector3(-1.20, 0, -.48), "height": .39, "yaw": 0.0},
+	{"parent": "EastHouse", "model": "common/bench", "at": Vector3(-.85, 0, -.13), "height": .40, "yaw": -25.0},
+]
+
+
+static func yard_frame(row: Dictionary) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(float(row.yaw))), row.at)
+
 
 static func model_id(row: Dictionary) -> String:
 	return str(row.get("model", DESIGNS[row.id][0]))

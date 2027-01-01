@@ -31,16 +31,10 @@ func _ready() -> void:
 			local = Transform3D(Basis(Vector3.UP, deg_to_rad(HOUSE.yaw(row))), HOUSE.anchor(row))
 			if row.id == "Watermill":
 				var inlet := global_transform.affine_inverse() * MILL.TAILRACE_INLET
-				var joint := MILL.wheel_frame(float(row.height), inlet, false)
-				var depth := maxf((inlet - joint.origin).dot(joint.basis.z) + .035,
-						MILL.WHEEL.WALL_CLEARANCE + MILL.WHEEL.DRUM_DEPTH)
-				var bracket := joint.scaled_local(Vector3(1, 1, (depth + .064) / .4))
-				var wheel := joint.translated_local(Vector3.BACK * depth)
-				wheel = wheel.scaled_local(Vector3(MILL.WHEEL.RADIUS / .4272, MILL.WHEEL.RADIUS / .4272,
-						MILL.WHEEL.DRUM_DEPTH / .267))
-				batch.append_from(preload("res://art/hd2d/models/village/mill_mount.res"), 0, bracket)
-				batch.append_from(preload("res://art/hd2d/models/village/rotor.res"), 0, wheel)
-				local = MILL.house_frame(joint)
+				var mill := MILL.survey(float(row.height), inlet, false)
+				batch.append_from(preload("res://art/hd2d/models/village/mill_mount.res"), 0, mill.support)
+				batch.append_from(preload("res://art/hd2d/models/village/rotor.res"), 0, mill.rim)
+				local = mill.house
 			break
 	if local.is_equal_approx(Transform3D.IDENTITY):
 		mesh = source
