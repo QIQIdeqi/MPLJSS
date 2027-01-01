@@ -90,6 +90,10 @@ func _visit(route: String) -> void:
 		var memory := at >= 32.5 and at < 56.5
 		_check(world.cottage_art.voxel_room.visible == memory and not world.cottage_art.exit_beacon.visible, "room at %.2f" % at)
 		_check(village.cottage.interior_t == 0.0 and not village.town_done(&"V01"), "no real doorway or quest change")
+		if at == 52.78 or at == 55.1:
+			var bottle := stage.get_node("MorningElixir") as MeshInstance3D
+			_check(bottle != null and bottle.visible and bottle.get_aabb().size.z > .07
+					and is_equal_approx(bottle.get_aabb().size.y, .13), "hand-held 3D bottle at %.2f" % at)
 		if at == 39.8:
 			_press(&"alchemy")
 			_press(&"journal")

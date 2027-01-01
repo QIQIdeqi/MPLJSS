@@ -50,7 +50,7 @@ var _surfaces: Dictionary[Vector2i, SURFACE_V5] = {}
 # Cache only exact physics samples. The following render may read the same
 # feet, but never add render-only positions to the cache. Mounts clear it.
 var _contact_heights: Dictionary[Vector2, float] = {}
-var _contact_frame := -1
+const CONTACT_CACHE_LIMIT := 1024
 var _sampling_contacts := false
 var _chunk_physics := {}
 var _gorge_bodies: Dictionary = {}
@@ -922,11 +922,11 @@ func _refresh_location() -> void:
 			nearest_gate = gate
 
 func _physics_process(delta: float) -> void:
-	# Catch-up ticks query the previous tick's final feet again before
-	# moving the crowd. Heights are immutable until a chunk changes.
+	# A mover's final foot becomes the next tick's starting point, even
+	# across render frames. Mount and retirement invalidate the entire
+	# cache. Bound its size between ticks, not inside a contact sweep.
 	var frame := Engine.get_process_frames()
-	if frame != _contact_frame:
-		_contact_frame = frame
+	if _contact_heights.size() >= CONTACT_CACHE_LIMIT:
 		_contact_heights.clear()
 	_tick_route_budget()
 	if startup_complete and not ended and arena_gate.is_empty() and not world_controls_blocked():
@@ -1117,6 +1117,10 @@ func lab_can_walk(p: Vector2, radius: float=0.0) -> bool:
 		return _point_open(p)
 	if _walk_box_open(p, p, radius):
 		return true
+	return _walk_probes_open(p, radius)
+
+
+func _walk_probes_open(p: Vector2, radius: float) -> bool:
 	if not _point_open(p):
 		return false
 	for dir in _walk_probes:
@@ -1287,13 +1291,17 @@ func _route_step_open(from: Vector2, waypoint: Vector2, distance_sq: float, radi
 	# Probe the exact same first point. An interior box entirely in this
 	# open grid is sufficient. Use the full seam/foot test otherwise.
 	var p := from.lerp(tip, 1.0 / steps)
-	if arena_gate.is_empty() and radius > 0.01 and active_thresholds.is_empty():
+	if not active_thresholds.is_empty() and not _gate_sweep_clear(from, p, _gate_route_radius(radius)):
+		return false
+	if arena_gate.is_empty() and radius > 0.01:
 		var space: V5_SPACE = _chunk_space.get(chunk_at(p))
 		var pad := Vector2.ONE * radius
 		if space != null and space.box_open(p - pad, p + pad):
 			return true
-	return lab_can_walk(p, radius) and (active_thresholds.is_empty() \
-			or _gate_sweep_clear(from, p, _gate_route_radius(radius)))
+		# Same footprint and seam probes as lab_can_walk, without testing
+		# this blocked or out-of-chunk box a second time.
+		return _walk_probes_open(p, radius)
+	return lab_can_walk(p, radius)
 
 
 func _route_short_step(from: Vector2, to: Vector2, radius: float) -> Vector2:

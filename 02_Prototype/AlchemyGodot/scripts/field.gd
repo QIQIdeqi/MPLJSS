@@ -2703,6 +2703,7 @@ func _physics_process(delta: float) -> void:
 		var elevated := has_elevated_surface()
 		var limits := active_map_bounds()
 		var bounds := Rect2(actors.to_global(limits.position), limits.size)
+		var local_goals := actors.global_transform == Transform2D.IDENTITY
 		for entry in _enemy_step:
 			var body: FIELD_ENEMY = entry.body
 			if not is_instance_valid(body) or body.parked or body.dying or entry.hp <= 0.0 or body.is_queued_for_deletion():
@@ -2713,8 +2714,9 @@ func _physics_process(delta: float) -> void:
 				continue
 			if world_events and not world_events.assay.is_empty():
 				world_events.root_contact(entry,body.position)
-			var slow_left := maxf(0, float(entry.get("slow_left", 0.0)) - delta)
-			entry.slow_left = slow_left
+			var slow_left := float(entry.get("slow_left", 0.0))
+			if slow_left != 0.0:
+				entry.slow_left = maxf(0.0, slow_left - delta)
 			var rooted := float(entry.get("root_left", 0.0)) > 0.0
 			if rooted:
 				entry.root_left = maxf(0.0, float(entry.root_left) - delta)
@@ -2753,18 +2755,19 @@ func _physics_process(delta: float) -> void:
 			var reserve := body.attack_budget
 			if not reserve.is_valid() and world_events and entry.has("world_event") and entry.event_role != "elite":
 				reserve = world_events.reserve_attack
-			if body.is_ranged():
+			var ranged := body.is_ranged()
+			if ranged:
 				body.warning_shot_bounds = bounds
 			# Ranged attacks keep their own projectile/ground rules. Contact
 			# attacks re-check height at windup and at the actual strike.
 			var ground_check := Callable()
-			if elevated and not body.is_ranged():
+			if elevated and not ranged:
 				ground_check = body.surface_check
 				if raid or aimed_decoy:
 					var point: Vector2 = actors.to_local(target)
 					ground_check = func() -> bool: return ground_contact_between(body.position, point)
 			body.advance(delta, target, on_contact, body.stone_receiver, slow,
-				actors.to_global(goal) if goal.is_finite() else goal, body.terrain_limiter,
+				actors.to_global(goal) if not local_goals and goal.is_finite() else goal, body.terrain_limiter,
 				reserve, ground_check)
 			if body.state == FIELD_ENEMY.State.WINDUP or not entry.has("windup") or not entry.windup.is_empty():
 				entry.windup = body.windup_snapshot()
