@@ -74,10 +74,11 @@ static func hud(panel: Control, face: Font, duel) -> void:
 			right = "眩晕  %.1fs" % (ceilf(remain * 10.0) * 0.1)
 			tint = CREAM
 	if duel.center_miss and duel.phase in ["track", "lock", "rush"]:
-		var which := "南" if duel.player_side > 0 else "北"
-		right = which + ("侧预警" if duel.phase == "track" else "侧扫场")
 		if duel.enraged:
-			right = "狂暴·" + right
+			right = "狂暴·全场预警" if duel.phase == "track" else "狂暴·全场横扫"
+		else:
+			var which := "南" if duel.player_side > 0 else "北"
+			right = which + ("侧预警" if duel.phase == "track" else "侧扫场")
 		right_ink = Color("#ff9474")
 	if duel.phase != "stun":
 		_badge(panel, Vector2(28, 23), duel.color_id, 5.6)
@@ -96,11 +97,15 @@ static func hud(panel: Control, face: Font, duel) -> void:
 ## Project the real bounds once in floor space, never a screen-space rectangle.
 ## Before lock the tint is a prediction and disappears if the sight touches an ear.
 ## Swap begins with one impact; the travelling light afterwards only conveys motion.
-static func _half_warning(c: CanvasItem, d, clock: float) -> void:
+static func _floor_warning(c: CanvasItem, d, clock: float) -> void:
+	if d.full_hit_fx > 0.0:
+		var v := clampf(d.full_hit_fx / 0.38, 0.0, 1.0)
+		c.draw_rect(d.bounds, Color("#ffb361", 0.35 * v * v))
+		c.draw_rect(d.bounds.grow(-3.0), Color(CREAM, v), 6.0)
 	var swapping: bool = d.phase == "swap"
 	if not swapping and (not d.center_miss or d.phase not in ["track", "lock", "rush"]):
 		return
-	var side: float = d.player_side
+	var side: float = 1.0 if d.enraged else d.player_side
 	var half: Vector2 = d.bounds.size * 0.5
 	var locked: bool = d.phase != "track"
 	var flash := 1.0 - smoothstep(0.0, 0.27, d.elapsed) if swapping else 0.0
@@ -112,18 +117,20 @@ static func _half_warning(c: CanvasItem, d, clock: float) -> void:
 		amount = (0.27 + pulse * 0.07 + flash * 0.20) * fade
 	c.draw_set_transform(d.bounds.get_center(), 0.0, Vector2(1, side))
 	var area := Rect2(-half.x, 0.0, half.x * 2.0, half.y)
+	if d.enraged:
+		area = Rect2(-half, d.bounds.size)
 	if fade > 0.0:
 		c.draw_rect(area, Color(tint, amount))
 		c.draw_rect(area.grow(-2.5), Color(tint.lightened(0.28), (0.92 if locked else 0.56) * fade), 4.0 if locked else 2.0)
 		# Diagonal warning stripes terminate exactly at the playable rectangle.
 		var spacing := 39.0 if locked else 55.0
 		var advance := 0.0 if swapping else fposmod(clock * 26.0, spacing)
-		for i in ceili((area.size.x + half.y) / spacing) + 1:
-			var x := -half.x - half.y + spacing * i + advance
+		for i in ceili((area.size.x + area.size.y) / spacing) + 1:
+			var x := -half.x - area.size.y + spacing * i + advance
 			var a := maxf(-half.x - x, 0.0)
-			var b := minf(half.y, half.x - x)
+			var b := minf(area.size.y, half.x - x)
 			if b > a:
-				c.draw_line(Vector2(x+a, a), Vector2(x+b, b),
+				c.draw_line(Vector2(x+a, area.position.y+a), Vector2(x+b, area.position.y+b),
 						Color("#ff8360", amount * 0.64), 5.0 if locked else 3.0)
 		if flash > 0.0:
 			c.draw_rect(area, Color("#ffd48a", 0.24 * flash))
@@ -143,7 +150,10 @@ static func _half_warning(c: CanvasItem, d, clock: float) -> void:
 
 
 static func ground(c: CanvasItem, duel, boss_at: Vector2, clock: float, fan: Callable) -> void:
-	if duel.phase == "stun":
+	if duel.phase == "frenzy" and duel.attack_time >= -duel.attack_warning and duel.attack_time < 0:
+		fan.call(c, duel.attack_origin, duel.attack_aim, duel.attack_radius, duel.attack_half,
+				1.0 + duel.attack_time / maxf(0.001, duel.attack_warning))
+	if duel.phase in ["frenzy","stun"]:
 		return
 	var p := 1.0
 	if duel.phase == "enter":
@@ -156,14 +166,15 @@ static func ground(c: CanvasItem, duel, boss_at: Vector2, clock: float, fan: Cal
 	var mid := Vector2(duel.bounds.get_center().x, duel.line_y)
 	if duel.phase == "enter":
 		mid.y = lerpf(duel.bounds.position.y - 30.0,duel.line_y,smoothstep(1.15,2.68,duel.elapsed))
-	_half_warning(c, duel, clock)
-	# Only this hairline marks the player's bounce plane.
-	var edge: Vector2 = Vector2.RIGHT * duel.bounds.size.x * 0.5 * p
-	c.draw_line(mid-edge, mid+edge, Color("#421d24"), 4.6)
-	c.draw_line(mid-edge, mid+edge, Color("#ffce70"), 1.9)
-	for i in range(-5, 6):
-		var loc := mid + edge * (i * 0.18)
-		c.draw_polyline(PackedVector2Array([loc + Vector2(-5,6*side), loc + Vector2(0,10*side), loc + Vector2(5,6*side)]), Color("#f5a65a"), 1.8)
+	_floor_warning(c, duel, clock)
+	if duel.line_active():
+		# The lone retry ear has a ground ring, but no divider or arrows.
+		var edge: Vector2 = Vector2.RIGHT * duel.bounds.size.x * 0.5 * p
+		c.draw_line(mid-edge, mid+edge, Color("#421d24"), 4.6)
+		c.draw_line(mid-edge, mid+edge, Color("#ffce70"), 1.9)
+		for i in range(-5, 6):
+			var loc := mid + edge * (i * 0.18)
+			c.draw_polyline(PackedVector2Array([loc + Vector2(-5,6*side), loc + Vector2(0,10*side), loc + Vector2(5,6*side)]), Color("#f5a65a"), 1.8)
 	for sprout: Dictionary in duel.grains:
 		var tint := hue(sprout.color_id)
 		var radius: float = duel.grain_radius
@@ -172,7 +183,7 @@ static func ground(c: CanvasItem, duel, boss_at: Vector2, clock: float, fan: Cal
 		c.draw_circle(at, radius, INK, false, 4.0)
 		c.draw_circle(at, radius, tint, false, 2.0)
 		c.draw_circle(at, radius * (0.77 + 0.10 * sin(clock*6)), Color(tint, 0.54), false, 1.7)
-	if duel.bounce_fx > 0:
+	if duel.line_active() and duel.bounce_fx > 0:
 		var bounce: Vector2 = duel.bounce_at
 		var v := clampf(duel.bounce_fx / 0.4, 0.0, 1.0)
 		c.draw_line(bounce - Vector2.RIGHT * 58, bounce + Vector2.RIGHT * 58, Color(CREAM, v), 5.0)
@@ -192,9 +203,6 @@ static func ground(c: CanvasItem, duel, boss_at: Vector2, clock: float, fan: Cal
 			_path(c, start, duel.turn, duel.contact_radius(), frozen, clock, false)
 			start = duel.turn
 		_path(c, start, target, duel.contact_radius(), frozen, clock)
-	if duel.phase == "frenzy" and duel.attack_time >= -duel.attack_warning and duel.attack_time < 0:
-		fan.call(c, duel.attack_origin, duel.attack_aim, duel.attack_radius, duel.attack_half,
-				1.0 + duel.attack_time / maxf(0.001, duel.attack_warning))
 
 
 static func _path(c: CanvasItem, start: Vector2, end: Vector2, radius: float, locked: bool, clock: float, cap := true) -> void:
@@ -282,11 +290,14 @@ static func foreground(c: CanvasItem, d, boss_at: Vector2, clock: float, fx) -> 
 			_badge(c, edge, sprout.color_id, 8)
 			var dir := edge.direction_to(point)
 			c.draw_line(edge+dir*9,edge+dir*15,hue(sprout.color_id),3.0)
-	if d.phase != "stun" and d.bounce_fx > 0:
+	if d.line_active() and d.bounce_fx > 0:
 		var a: Vector2 = fx._at(d.bounce_at)
 		var v := clampf(d.bounce_fx / 0.4, 0.0, 1.0)
 		_text(c,a + Vector2(44, -25 - 20*(1-v)), "弹回", Color(CREAM, v))
 	var tint := hue(d.color_id)
+	if d.full_hit_fx > 0.0:
+		var flash := smoothstep(0.0, 0.20, d.full_hit_fx)
+		_text(c, screen.get_center() + Vector2(0, -screen.size.y * 0.22), "全场横扫", Color(CREAM, flash), 19)
 	if d.phase == "swap":
 		var fraction := clampf(d.elapsed / d.duration, 0.0, 1.0)
 		var next := "北侧" if d.player_side > 0 else "南侧"

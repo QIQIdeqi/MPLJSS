@@ -106,7 +106,6 @@ const ACTIVE_LIMIT := 100.0
 const ACTIVITY_RANGE := 620.0
 const DEFEND_TIME := 25.0
 const MAX_BUFF := 3
-const DEFENSE_PROP := preload("res://art/crates.png")
 enum State { NONE, OFFERED, ACTIVE, RESULT }
 
 var field: Node2D
@@ -147,7 +146,6 @@ var attack_slots_left := 0
 var spawn_retry_at := 0.0
 var objective_hp := 100.0
 var stone_patch_used := false
-var objective_art: Sprite2D
 var waves := 0
 var elite_live := false
 var buffs := 0
@@ -247,6 +245,9 @@ func uses_large_objectives() -> bool: return false
 
 # The physical landmark exists only while this exact offer can be played.
 # A completed/failed site must never keep an interactive-looking marker.
+func defending_site() -> bool:
+	return state == State.ACTIVE and kind == C.Kind.DEFEND
+
 func region_prop_visible() -> bool:
 	return is_instance_valid(field) and RegionStories.OBJECTS.has(field.level_id) \
 		and discovered and (state == State.OFFERED or state == State.ACTIVE)
@@ -749,8 +750,6 @@ func start() -> void:
 	done.clear()
 	armed.clear()
 	tokens.clear()
-	if kind == C.Kind.DEFEND:
-		objective_art = field.make_sprite(DEFENSE_PROP, center, Vector2(55, 53), 0.4)
 	match kind:
 		C.Kind.INTERACT, C.Kind.SECTORS, C.Kind.ALTARS:
 			for site in sites:
@@ -969,9 +968,6 @@ func finish(success: bool, reason := "") -> void:
 	result_left = 3.5
 	var mastered := success and mastery()
 	result = "精通达成" if mastered else ("事件完成" if success else reason)
-	if is_instance_valid(objective_art):
-		objective_art.queue_free()
-		objective_art = null
 	for entry in mobs():
 		EnemyArrival.depart(field, entry.body)
 		field.enemies.erase(entry)

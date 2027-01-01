@@ -5,6 +5,9 @@ global uniform vec4 hd2d_air;
 #include "res://shaders/hd2d/open_sky.gdshaderinc"
 uniform vec4 pigment : source_color = vec4(1.0);
 uniform float exposure_to_weather : hint_range(0.0, 1.0) = 1.0;
+// 0 keeps authored emission everywhere, including windows and battle props.
+// For a switched street lamp -1 is cold glass, +1 is a daylight flame.
+uniform float road_glass = 0.0;
 varying vec3 clay;
 varying vec3 surface;
 varying vec3 local;
@@ -31,6 +34,14 @@ void vertex() {
 	surface = vec3(float(kind == 1), float(kind == 2), float(kind == 3));
 	clay = mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)),
 			step(vec3(0.04045), COLOR.rgb)) * pigment.rgb;
+	if (kind == 3 && road_glass != 0.0) {
+		if (road_glass < 0.0) {
+			surface.z = 0.0;
+			clay = vec3(0.072, 0.098, 0.124) + clay * 0.045;
+		} else {
+			clay *= 1.65;
+		}
+	}
 }
 
 float chip(vec3 p) {

@@ -3,6 +3,7 @@ extends "res://scripts/hd_outdoor_rig.gd"
 enum ViewAngle { LOW, MID, OVERHEAD }
 
 const LANDSCAPE := preload("res://scripts/hd_battle_landscape.gd")
+const MODEL_FOOT := preload("res://scripts/hd2d/model_footprint.gd")
 const GRANARY_CAMERA := preload("res://scripts/hd2d/granary_camera.gd")
 const GRANARY := preload("res://scripts/hd2d/abandoned_granary.gd")
 const PORTAL_LIGHT := preload("res://shaders/hd_battle_portal_light.gdshader")
@@ -469,13 +470,10 @@ func rebuild() -> void:
 	rain_layout_seed = next_seed
 	rain_obstacles.clear()
 	for block in field.blocks:
-		var collider := block.get_child(0) as CollisionShape2D
-		var size_m: Vector2 = collider.shape.size * UNITS_PER_PIXEL
-		rain_obstacles.append(Rect2(block.position * UNITS_PER_PIXEL - size_m * 0.5, size_m))
+		var bounds := MODEL_FOOT.bounds(block)
+		rain_obstacles.append(Rect2(bounds.position * UNITS_PER_PIXEL, bounds.size * UNITS_PER_PIXEL))
 	if not field.is_infinite_field():
 		clear_skill_fx()
-	for prop in field.props:
-		prop.visibility_layer = SOURCE_HIDDEN_LAYER
 	if field.level_id == &"greyford_01_boss" and field.stage_is_boss:
 		# The granary supplies its own ground, voxel scenery and movement edge.
 		return
@@ -484,7 +482,7 @@ func rebuild() -> void:
 		if boundary:
 			boundary.hide()
 	elif field.is_infinite_field():
-		landscape.sync_chunks(field.infinite_layout.active_chunks, field.props_by_chunk())
+		landscape.sync_chunks(field.infinite_layout.active_chunks)
 		if boundary:
 			boundary.hide()
 	else:
@@ -767,13 +765,8 @@ func update_actor_cards() -> void:
 		var actor:Sprite2D=gather.witness.sprite
 		update_card(actor,actor.position,live)
 	var region_prop_active := _sync_region_event_site()
-	if region_prop_active and is_instance_valid(field.world_events.objective_art):
-		field.world_events.objective_art.visibility_layer = SOURCE_HIDDEN_LAYER
-		landscape.clear_objective()
-	elif field.world_events and is_instance_valid(field.world_events.objective_art):
-		var objective: Sprite2D = field.world_events.objective_art
-		objective.visibility_layer = SOURCE_HIDDEN_LAYER
-		landscape.show_objective(surface_at(objective.position))
+	if not region_prop_active and field.world_events and field.world_events.defending_site():
+		landscape.show_objective(surface_at(field.world_events.center))
 	else:
 		landscape.clear_objective()
 	_update_loot_cards(live)
@@ -795,9 +788,7 @@ func update_actor_cards() -> void:
 			continue
 		update_effect_cards(hit, live, 0.19)
 	# PixelFX remains the magical light inside the actual hinged entrance.
-	for entrance in get_tree().get_nodes_in_group(&"hd_world_threshold"):
-		if not field.is_ancestor_of(entrance):
-			continue
+	for entrance in field.active_thresholds:
 		var effect := entrance.get_parent() as Node2D
 		entrance.project(self, surface_at(effect.position))
 		entrance.projection.update_battle(camera.get_camera_transform().origin,
@@ -897,6 +888,18 @@ func _update_loot_cards(live: Dictionary[int, bool]) -> void:
 	var planes: Array[Plane] = []
 	if is_instance_valid(camera) and camera.is_inside_tree():
 		planes = camera.get_frustum()
+	# The inscribed sphere is wholly inside the padded frustum. For large
+	# piles near the player, test one squared distance instead of six planes.
+	# Recompute every draw so camera cuts and flying drops stay exact.
+	var center := Vector3.ZERO
+	var inner_sq := 0.0
+	if not planes.is_empty() and field.pickups.size() + field.material_drops.size() >= 32:
+		center = surface_at(field.player.position) + Vector3.UP * 0.12
+		var radius := INF
+		for plane in planes:
+			radius = minf(radius, LOOT_FRUSTUM_MARGIN - plane.distance_to(center))
+		radius = maxf(0.0, radius - 0.01)
+		inner_sq = radius * radius
 	var xp_clock: float = field.run_time * 7.0
 	var revision: int = field.surface_revision if field.has_elevated_surface() else -1
 	var pickups: Array = field.pickups
@@ -906,18 +909,18 @@ func _update_loot_cards(live: Dictionary[int, bool]) -> void:
 		if not is_instance_valid(source) or source.is_queued_for_deletion():
 			continue
 		var height := (5.0 + 2.5 * sin(xp_clock + i) + float(pickup.get("height", 0.0))) * UNITS_PER_PIXEL
-		_update_loot_card(source, height + 0.07, live, planes, revision, pickup.motes)
+		_update_loot_card(source, height + 0.07, live, planes, revision, center, inner_sq, pickup.motes)
 	var clock: float = field.material_drop_float * 5.0
 	for drop: Dictionary in field.material_drops:
 		var source: Sprite2D = drop.sprite
 		if not is_instance_valid(source) or source.is_queued_for_deletion():
 			continue
 		var height := 0.11 + 0.03 * sin(clock + source.position.x) + float(drop.get("height", 0.0)) * UNITS_PER_PIXEL
-		_update_loot_card(source, height, live, planes, revision)
+		_update_loot_card(source, height, live, planes, revision, center, inner_sq)
 
 
 func _update_loot_card(source: Sprite2D, height: float, live: Dictionary[int, bool],
-		planes: Array[Plane], revision: int, motes_2d: CPUParticles2D = null) -> void:
+		planes: Array[Plane], revision: int, center: Vector3, inner_sq: float, motes_2d: CPUParticles2D = null) -> void:
 	if source.visibility_layer != SOURCE_HIDDEN_LAYER:
 		source.visibility_layer = SOURCE_HIDDEN_LAYER
 	if is_instance_valid(motes_2d):
@@ -942,9 +945,10 @@ func _update_loot_card(source: Sprite2D, height: float, live: Dictionary[int, bo
 		if revision >= 0:
 			base.y = field.surface_height_px(at) * UNITS_PER_PIXEL
 	var pos := base + Vector3.UP * height
-	for plane in planes:
-		if plane.distance_to(pos) > LOOT_FRUSTUM_MARGIN:
-			return
+	if inner_sq <= 0.0 or center.distance_squared_to(pos) >= inner_sq:
+		for plane in planes:
+			if plane.distance_to(pos) > LOOT_FRUSTUM_MARGIN:
+				return
 	live[id] = true
 	if not is_instance_valid(card):
 		card = _acquire_loot_card(source, pos, motes_2d)

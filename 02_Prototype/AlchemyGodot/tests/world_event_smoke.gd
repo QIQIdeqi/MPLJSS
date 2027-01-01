@@ -1,4 +1,6 @@
 extends SceneTree
+
+const MODEL_FOOT := preload("res://scripts/hd2d/model_footprint.gd")
 ## Production scenes, normal movement/collision, separate deterministic mechanic checks. Run with --migration-test.
 const C := preload("res://scripts/world_events/catalog.gd")
 const P := preload("res://scripts/world_events/placement.gd")
@@ -107,8 +109,7 @@ func run_exploration(id: String, seed: int, heading: Vector2) -> void:
 				var point := current + snapped * 94.0
 				var clear := true
 				for block in field.blocks:
-					var rect: RectangleShape2D = block.get_child(0).shape
-					var footprint := Rect2(block.position - rect.size * 0.5, rect.size).grow(17.0)
+					var footprint := MODEL_FOOT.bounds(block).grow(17.0)
 					if footprint.has_point(point) or Geometry2D.segment_intersects_segment(current, point, footprint.position, Vector2(footprint.end.x, footprint.position.y)) != null \
 						or Geometry2D.segment_intersects_segment(current, point, footprint.position, Vector2(footprint.position.x, footprint.end.y)) != null \
 						or Geometry2D.segment_intersects_segment(current, point, footprint.end, Vector2(footprint.end.x, footprint.position.y)) != null \
@@ -316,8 +317,7 @@ func check_pack(field: Node2D, w, site: Vector2, expected: int, sector: bool, la
 		for other in positions:
 			legal = legal and point.distance_to(other) >= P.SPAWN_GAP - 0.01
 		for block in field.blocks:
-			var dimensions: Vector2 = block.get_child(0).shape.size
-			legal = legal and not Rect2(block.position - dimensions * 0.5, dimensions).grow(9.0).has_point(point)
+			legal = legal and not MODEL_FOOT.bounds(block).grow(9.0).has_point(point)
 		positions.append(point)
 	check(legal, label + " keeps clear of terrain and hero, keeps spacing and uses current-level HP ceiling")
 	check(spread.size() >= 2, label + " approaches from multiple directions")

@@ -51,7 +51,7 @@ func run() -> void:
 			elif id == "greyford_01_boss":
 				_check_granary(field, world, field.player.movement_bounds)
 				var projection := world.landscape.projected_scenery
-				check(projection.objects.is_empty() and projection.mesh_groups.is_empty() and field.props.is_empty(),
+				check(projection.mesh_groups.is_empty() and field.props.is_empty(),
 					"granary has no duplicate foreground props")
 			else:
 				_check_hd_arena(field, world, area)
@@ -205,7 +205,7 @@ func _check_hd_arena(field, world: WORLD, area: String) -> void:
 	var land := world.landscape
 	var groups := land.projected_scenery.mesh_groups
 	var theme: Dictionary = CATALOG.THEMES[area]
-	check(land.projected_scenery.objects.is_empty() and not groups.is_empty() and _has_volume(land.generated, theme.landmark),
+	check(land.generated.find_children("*", "Sprite3D", true, false).is_empty() and not groups.is_empty() and _has_volume(land.generated, theme.landmark),
 		area + " arena uses solid regional scenery")
 	# Tall brushes each own a fade group. Low brushes share instanced meshes.
 	var headless := DisplayServer.get_name() == "headless"
@@ -221,9 +221,8 @@ func _check_hd_arena(field, world: WORLD, area: String) -> void:
 					low_positions.append(batch.multimesh.get_instance_transform(i).origin)
 	var solids := 0
 	var low_counts := {}
-	for prop: Sprite2D in field.props:
-		var path := prop.texture.resource_path
-		var role: String = CATALOG.BRUSHES[path]
+	for prop: Dictionary in field.props:
+		var role: String = prop.role
 		var at := WORLD.world_at(prop.position)
 		var model := CATALOG.model_for(theme, role, CATALOG.stamp(field.terrain_seed, prop.position, role))
 		if CATALOG.FIT[role].get("low", false):
@@ -239,9 +238,9 @@ func _check_hd_arena(field, world: WORLD, area: String) -> void:
 			continue
 		solids += 1
 		check(groups.any(func(group):
-			return (group.anchor.position.is_equal_approx(at) and group.anchor.get_meta("brush_path", "") == path
+			return (group.anchor.position.is_equal_approx(at) and group.anchor.get_meta("source_kind", "") == role
 				and group.has_voxels() and _has_volume(group.anchor, model))),
-				area + " solid prop matches brush and anchor " + path)
+				area + " solid prop matches brush and anchor " + role)
 	check(solids == groups.size(), area + " one group per solid gameplay prop")
 	# The dummy renderer exposes counts but no transforms. Background bushes
 	# share models with the gameplay bushes. Only the court scatter is exclusive.

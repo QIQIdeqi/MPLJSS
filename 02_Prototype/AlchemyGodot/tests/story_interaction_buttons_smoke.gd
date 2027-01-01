@@ -134,10 +134,11 @@ func _run() -> void:
 	_check(field.entry_select_ui.visible, "real fog gate still opens when both actor and AVG step are named gate")
 	field.entry_select_ui.close()
 	_at(DESK)
-	_check(field.town_candidate == &"qa_clerk" and field.town_prompt.visible and "布告" in field.town_prompt.action_text and "布告" not in field.hint.text,
-		"proximity shows the NPC and actual single button label")
-	_check(field.town_prompt.icon_view.visible and field.town_prompt.icon_view.texture.resource_path == ICON,
-		"single-choice proximity shows the authored icon")
+	_check(field.town_candidate == &"qa_clerk" and field.town_prompt.visible and field.town_prompt.key_view.text == "F"
+		and field.town_prompt.action_text.is_empty() and "布告" not in field.hint.text,
+		"proximity shows only the action key, without revealing the notice")
+	_check(not field.town_prompt.icon_view.visible and not field.town_prompt.action_view.visible,
+		"single-choice proximity hides the authored icon and label")
 	_press()
 	_check_reply("登记员", "single configured button runs directly")
 	_check(field.town_interaction_menu == null, "single-choice dialogue skips the popup")

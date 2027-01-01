@@ -31,11 +31,21 @@ func mount(plan: PLAN, world: WORLD, rig: Node3D, grass: GRASS) -> void:
 		if owner.has_meta("crest"):
 			preload("res://scripts/hd2d/village/door_crests.gd").hang(model, owner.get_meta("crest"))
 		if id.begins_with("straw_"):_target_disc(model)
+		if id == "common/lantern":
+			# Register this post's material as the opaque surface before any fades.
+			model.material_override = VOX.material().duplicate()
+		if id == "village/scarecrow":
+			rig.scenery.voxel_village.garden.watch.mount(model)
 		if id != "lookout":
 			world.register_mesh_group(owner, VOX.FADE)
 		if id == "spring":
 			spring.place(plan.district, model, world.mesh_groups[-1].group_fade)
-		if model.mesh.has_meta("sconce"):
+		if id == "common/lantern":
+			# Unlike the market sconces this asset has no socket. Use the centre
+			# of its six-by-eight glass voxels in model space, then apply yaw/scale.
+			var glass := model.to_global(Vector3(0.168, 0.462, 0.0))
+			rig.road_lamps.register(model, _lamp(rig, glass), rig.mapping.to_pixel(owner.global_position))
+		elif model.mesh.has_meta("sconce"):
 			var radius := 2.56 if id == "blue_standard" else 1.48
 			_lamp(rig, model.to_global(model.mesh.get_meta("sconce")), radius)
 	_high_gate_planting(plan,grass)
@@ -58,7 +68,7 @@ func apply_density(value: float) -> void:
 		mesh.visible_instance_count = roundi(mesh.instance_count * value)
 
 
-static func _lamp(rig: Node3D, source: Vector3, radius := 1.48) -> void:
+static func _lamp(rig: Node3D, source: Vector3, radius := 1.48) -> OmniLight3D:
 	var lamp: OmniLight3D = rig.add_lamp_at_world(source, radius)
 	lamp.name = "MarketLamp"
 	lamp.light_color = Color("#ffb362")
@@ -67,6 +77,7 @@ static func _lamp(rig: Node3D, source: Vector3, radius := 1.48) -> void:
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = 8.5
 	lamp.distance_fade_length = 2.5
+	return lamp
 
 
 func _prop(id: String, at: Vector3, size := Vector3.ONE, yaw := 0.0) -> void:

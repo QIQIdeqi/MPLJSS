@@ -96,10 +96,10 @@ static func _paint(tiles: Array, props: Array, bounds: Rect2, theme: int) -> Dic
 		var c := image.get_pixelv(p)
 		_stamp(image, p + Vector2i(seed_ % 5 - 2, seed_ % 3 - 1), 3, 1, c.lightened(0.14))
 		_stamp(image, p + Vector2i(1 - seed_ % 4, 3 - seed_ % 2), 2, 1, c.darkened(0.12))
-	for prop in props:
-		var role: String = BRUSH.BRUSHES.get(prop.texture.resource_path, "stone")
+	for prop: Dictionary in props:
+		var role: String = prop.role
 		var at := Vector2i(((prop.position - bounds.position) * units).round())
-		var solid: bool = prop.collision != Vector2.ZERO if prop is Dictionary else role != "bush"
+		var solid: bool = prop.collision != Vector2.ZERO
 		_symbol(image, colors, at, role, solid)
 	return {"picture": ImageTexture.create_from_image(image), "tiles": tiles, "bounds": bounds}
 

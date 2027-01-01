@@ -35,6 +35,13 @@ func run() -> void:
 		settings = Fixture.new()
 		settings.name = "GameSettings"
 		root.add_child(settings)
+	assert(ProjectSettings.get_setting("application/run/max_fps") == 60)
+	var legacy := Fixture.new()
+	for slot in [null, -1, 0, 1, 2, 3, 4, 5, 6, 7, 60, "1", true]:
+		legacy.values["fps"] = slot
+		var expected := 30 if slot is int and slot == 1 else 60
+		assert(GRAPHICS.FPS[GRAPHICS._fps_index(legacy)] == expected)
+	legacy.free()
 	var rig := make_world()
 	var tab := GRAPHICS.create_tab(settings)
 	root.add_child(tab)

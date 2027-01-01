@@ -69,7 +69,7 @@ func make_preset() -> Preset:
 	dirt.weight = 20.0
 	var tree := Brush.new()
 	tree.display_name = "测试橡树"
-	tree.texture = preload("res://art/oak.png")
+	tree.model_role = "oak"
 	tree.size = Vector2(111, 135)
 	tree.collision = Vector2(29, 22)
 	tree.count_range = Vector2i(6, 10)

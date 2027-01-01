@@ -10,9 +10,6 @@ const DARK := Color("#281e1a")
 const LOCAL_MARK_HEIGHT := 30.0
 var runtime: RefCounted
 var _was_drawing := false
-var _region_prop: Sprite2D
-var _region_texture: Texture2D
-var _region_sprite_id: StringName
 var _route_landmarks: ROUTE_LANDMARKS
 var world_ink: Node2D
 var hint_ink: Node2D
@@ -118,7 +115,6 @@ func _process(_delta: float) -> void:
 		_route_landmarks = ROUTE_LANDMARKS.new()
 	if _route_landmarks:
 		_route_landmarks.sync(runtime, quiet, _delta)
-	_update_region_sprite(quiet)
 	_quiet_motion=preload("res://scripts/settings/graphics.gd").workshop_low_flash(get_node_or_null("/root/GameSettings"))
 	if drawing and not _quiet_motion:
 		_mist_time+=_delta
@@ -134,29 +130,6 @@ func _process(_delta: float) -> void:
 		world_ink.queue_redraw()
 		hint_ink.queue_redraw()
 	_was_drawing = drawing
-
-## Flat renderer only: inverse projection is unnecessary for a proper world prop.
-func _update_region_sprite(quiet := false) -> void:
-	var field: Node2D = runtime.field
-	if quiet or is_instance_valid(field.hd_view) or not runtime.region_prop_visible():
-		if is_instance_valid(_region_prop): _region_prop.hide()
-		return
-	var key := StringName(field.level_id)
-	if _region_sprite_id != key:
-		_region_sprite_id = key
-		var path := "res://art/world_event_sites/%s.png" % key
-		_region_texture = load(path) as Texture2D if ResourceLoader.exists(path) else null
-	if _region_texture == null:
-		return
-	if not is_instance_valid(_region_prop):
-		_region_prop = field.make_sprite(_region_texture, runtime.center, Vector2(48,48), 44.0 / 96.0)
-		_region_prop.name = "RegionalEventSite"
-		_region_prop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_region_prop.texture = _region_texture
-	_region_prop.position = runtime.center
-	_region_prop.show()
-	if is_instance_valid(runtime.objective_art):
-		runtime.objective_art.hide()
 
 func can_paint() -> bool:
 	var field: Node2D = runtime.field

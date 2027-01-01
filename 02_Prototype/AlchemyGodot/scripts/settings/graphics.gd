@@ -10,7 +10,13 @@ const OPTIONS := QUALITY.OPTIONS
 const PRESETS := QUALITY.PRESETS
 const SIZES := [Vector2i(960,540), Vector2i(1280,720), Vector2i(1366,768),
 	Vector2i(1600,900), Vector2i(1920,1080), Vector2i(2560,1440), Vector2i(3840,2160)]
-const FPS := [0, 30, 60, 90, 120, 144, 165, 240]
+const FPS := [30, 60]
+
+# The stored values are legacy slot IDs, not frame counts. Preserve slot 1
+# (30 fps). Slot 0 (unlimited), higher rates and invalid values use 60.
+static func _fps_index(settings: Node) -> int:
+	var slot: Variant = settings.read_value(SECTION, "fps", 2)
+	return 0 if slot is int and slot == 1 else 1
 
 static func _index(settings: Node, key: String, fallback: int, count: int) -> int:
 	var raw: Variant = settings.read_value(SECTION, key, fallback)
@@ -68,7 +74,7 @@ static func apply(settings: Node) -> void:
 		_apply_rig(rig, q)
 	if DisplayServer.get_name() == "headless":
 		return
-	Engine.max_fps = FPS[_index(settings, "fps", 0, FPS.size())]
+	Engine.max_fps = FPS[_fps_index(settings)]
 	var vsync := _index(settings, "vsync", 1, 2)
 	if DisplayServer.window_get_vsync_mode() != vsync:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
@@ -126,10 +132,9 @@ static func create_tab(settings: Node) -> Control:
 				settings.write_value(SECTION, "fullscreen", i))
 		box.move_child(display.get_parent(), 0)
 	if DisplayServer.get_name() != "headless":
-		var rates := FPS.duplicate()
-		rates[0] = "不限"
-		_row(box, "帧率上限", rates, _index(settings, "fps", 0, FPS.size()),
-			func(i: int): settings.write_value(SECTION, "fps", i))
+		var limit := _row(box, "帧率上限", FPS, _fps_index(settings),
+			func(i: int): settings.write_value(SECTION, "fps", i + 1))
+		limit.name = "FrameLimit"
 		_row(box, "垂直同步", ["关闭", "开启"], _index(settings, "vsync", 1, 2),
 			func(i: int): settings.write_value(SECTION, "vsync", i))
 	# Keep flash comfort independent of performance presets and outdoor rig quality.

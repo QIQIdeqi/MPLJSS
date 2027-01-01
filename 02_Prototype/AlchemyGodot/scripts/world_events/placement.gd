@@ -1,4 +1,6 @@
 extends RefCounted
+
+const MODEL_FOOT := preload("res://scripts/hd2d/model_footprint.gd")
 ## Work with streamed layouts, not fixed scene coordinates or random timers at spawn.
 const C := preload("res://scripts/world_events/catalog.gd")
 const ARENA := 167.0
@@ -123,8 +125,7 @@ static func plan_sites(field: Node2D, center: Vector2, event_kind: int, rotation
 static func _site_obstacles(field: Node2D) -> Array[Rect2]:
 	var result: Array[Rect2] = []
 	for block in field.blocks:
-		var shape: RectangleShape2D = block.get_child(0).shape
-		result.append(Rect2(block.position - shape.size * 0.5, shape.size).grow(SITE_LANE_CLEARANCE))
+		result.append(MODEL_FOOT.bounds(block).grow(SITE_LANE_CLEARANCE))
 	return result
 
 ## Check a small clear landing and a continuous walking corridor back to
@@ -183,8 +184,7 @@ static func clear_of_existing(field: Node2D, point: Vector2, radius := ARENA) ->
 
 static func approach_clear(field: Node2D, from: Vector2, to: Vector2) -> bool:
 	for block in field.blocks:
-		var shape: RectangleShape2D = block.get_child(0).shape
-		var bounds := Rect2(block.position - shape.size * 0.5, shape.size).grow(20.0)
+		var bounds := MODEL_FOOT.bounds(block).grow(20.0)
 		if not bounds.intersects(Rect2(from.min(to), (from - to).abs()).grow(1.0)):
 			continue
 		if bounds.has_point(from) or bounds.has_point(to):
@@ -208,8 +208,7 @@ static func group_points(field: Node2D, site: Vector2, count: int, sector: bool,
 	var neighbourhood := Rect2(site - Vector2.ONE * (ring.y + 40.0), Vector2.ONE * (2.0 * ring.y + 80.0))
 	var obstacles: Array[Rect2] = []
 	for block in field.blocks:
-		var shape: RectangleShape2D = block.get_child(0).shape
-		var box := Rect2(block.position - shape.size * 0.5, shape.size).grow(12.0)
+		var box := MODEL_FOOT.bounds(block).grow(12.0)
 		if box.intersects(neighbourhood):
 			obstacles.append(box)
 	var bounds: Rect2 = field.active_map_bounds().grow(-18.0)

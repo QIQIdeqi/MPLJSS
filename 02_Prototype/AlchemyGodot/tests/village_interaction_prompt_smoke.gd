@@ -58,8 +58,8 @@ func run() -> void:
 	check(not prompt.visible, "no F action to show before approaching a target")
 	var villager: Resource = field.town_dialogue_at(&"V02")
 	position_at(villager.location + Vector2(40, 4))
-	check(prompt.visible and prompt.key_view.text == "F" and prompt.action_text == "对话" and field.hint.visible and field.hint.text.begins_with("WASD 移动   ·   Q 工房"),
-		"F and action stay in the contextual pill; corner movement hint stays independently")
+	check(prompt.visible and prompt.key_view.text == "F" and prompt.action_text.is_empty() and prompt.target_id == &"V02" and field.hint.visible and field.hint.text.begins_with("WASD 移动   ·   Q 工房"),
+		"Only F stays in the contextual pill; corner movement hint stays independently")
 	var anchor: Dictionary = field.village_view.world_view.project_town_action_anchor("npc_villager_01")
 	check(prompt.object_anchor.is_equal_approx(anchor.point) and absf(prompt.get_rect().get_center().y - anchor.point.y) < 1.0
 		and prompt.position.x > anchor.point.x, "pill sits beside NPC body, not HUD or head labels")
@@ -81,11 +81,11 @@ func run() -> void:
 	position_at(villager.location + Vector2(224, 100))
 	check(not prompt.visible, "walking away removes the old prompt")
 	position_at(field.GATE)
-	check(prompt.visible and prompt.action_text == "雾门" and field.hint.visible and field.hint.text.begins_with("WASD 移动   ·   Q 工房"),
+	check(prompt.visible and prompt.action_text.is_empty() and prompt.target_id == field.town_fog_gate_handle and field.hint.visible and field.hint.text.begins_with("WASD 移动   ·   Q 工房"),
 		"fog-gate prompt is attached to the gate rather than the persistent corner hint")
 	position_at(Vector2(341, 229))
 	position_at(field.town_dialogue_at(&"V01").location)
-	check(prompt.visible and prompt.action_text == "对话", "entering the cottage shows the captain's prompt beside him")
+	check(prompt.visible and prompt.action_text.is_empty() and prompt.target_id == &"V01", "entering the cottage shows the captain's prompt beside him")
 	press_f()
 	check(field.active_dialogue != null and not prompt.visible and field.town_panel.visible,
 		"actual AVG hides the prompt immediately")

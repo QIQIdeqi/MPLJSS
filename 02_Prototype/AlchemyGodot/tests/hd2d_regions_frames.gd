@@ -60,7 +60,7 @@ func _run() -> void:
 				else:
 					var chunk: Dictionary = field.infinite_layout.active_chunks[Vector2i.ZERO]
 					for item: Dictionary in chunk.props:
-						if item.texture.resource_path.ends_with("/prop_a.png"):
+						if item.role in ["hay", "ruin", "hedge", "stele", "lamp"]:
 							at = _near_prop(item.position, chunk.props)
 							break
 				await _shot(label + "-verge", at, WORLD.ViewAngle.LOW, 21.5 if label == "capital_05" else 2.0)

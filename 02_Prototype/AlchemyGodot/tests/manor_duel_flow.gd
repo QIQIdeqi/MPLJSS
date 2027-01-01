@@ -11,6 +11,8 @@ var duel
 var checks := 0
 var errors := 0
 var blows := 0
+var last_damage := 0.0
+var last_axis := Vector2.ZERO
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -22,8 +24,10 @@ func check(ok: bool, label: String) -> void:
 		if errors < 10:
 			push_error(label)
 
-func hurt(_amount: float, _axis: Vector2) -> bool:
+func hurt(amount: float, axis: Vector2) -> bool:
 	blows += 1
+	last_damage = amount
+	last_axis = axis
 	return false
 
 func step(seconds: float) -> void:
@@ -38,6 +42,9 @@ func move_to(phase: String) -> bool:
 	return false
 
 func point_at(grain: Vector2) -> void:
+	if duel.enraged:
+		player.position = boss.body.position.lerp(grain,0.5)
+		return
 	var aim: Vector2 = boss.body.position.direction_to(grain)
 	player.position = grain + aim * (80.0 if aim.y * duel.player_side >= 0.0 else -80.0)
 	check((player.position.y - duel.line_y)*duel.player_side > 6.0,"aim is reachable on the active side")
@@ -115,29 +122,33 @@ func run() -> void:
 	move_to("frenzy")
 	check(duel.grains.is_empty() and duel.enraged,"wrong color enrages")
 	check_invulnerability()
+	check_free(middle)
+	var north := middle + Vector2(300,-180)
+	player.position = north
 	var count := 0
 	var old: float = -10
 	for i in 299:
+		if i == 120:
+			room.restore(bytes_to_var(var_to_bytes(room.snapshot())))
+			duel = room.duel
+			check(duel.phase=="frenzy" and not player.manor_boundary.is_valid(),"frenzy reload keeps the floor open")
 		step(1.0/60.0)
 		if duel.attack_time >= 0 and old<0: count+=1
 		old = duel.attack_time
 	check(count==3 and duel.phase=="frenzy" and duel.grains.is_empty(),"three sweeps, no early spawn")
+	check(player.position==north and not player.manor_boundary.is_valid(),"duel updates never push a crossing player back during frenzy")
 	var last: Vector2 = boss.body.position
 	step(1.0/60.0)
 	check(duel.phase=="track" and duel.grains.size()==1 and duel.enraged and duel.grains[0].color_id==duel.color_id,"exactly five seconds to one matching ear")
+	check(not player.manor_boundary.is_valid() and not duel.line_active() and player.position==north,"retry leaves both halves open")
 	check(last.distance_to(boss.body.position)<5 and duel.origin==boss.body.position,"track at current feet")
 	var grain: Vector2 = duel.grains[0].at
 	check_invulnerability()
-	for i in 3:
-		# Intentionally steer sideways, away from the ear. A wall-tap is also a miss.
-		var side := -1 if boss.body.position.x<grain.x else 1
-		player.position = Vector2(middle.x+side*(duel.bounds.size.x*0.5-10),middle.y+135.0*duel.player_side)
-		check_swap()
-		var mirror := Vector2(grain.x,2.0*middle.y-grain.y)
-		check(duel.grains.size()==1 and duel.grains[0].at.is_equal_approx(mirror) and duel.enraged,"retry at miss with same mirrored ear")
-		grain = duel.grains[0].at
+	check_retries(middle,grain)
+	var before_solve := blows
 	point_at(grain)
 	move_to("stun")
+	check(blows==before_solve,"successful retry crosses player without charge damage or knockback")
 	check(not duel.enraged and not duel.invulnerable and duel.grains.is_empty() and boss.entry.hp==quarter*3,"stun only, no auto-damage")
 	check(room.duel_count==1,"swaps and rage consume only one health gate")
 	check_free(middle)
@@ -261,6 +272,7 @@ func check_swap() -> void:
 	var end: Vector2 = duel.target
 	move_to("rush")
 	move_to("swap")
+	check(player.manor_boundary.is_valid() and duel.grains.size()==old_grains.size(),"miss retains the line and targets during swap")
 	check(blows==before+1 and boss.body.position.is_equal_approx(end),"one AOE at the warned endpoint")
 	check((end.y-duel.line_y)*side > 0.0,"boss on the vacated side")
 	check_invulnerability()
@@ -281,6 +293,42 @@ func check_swap() -> void:
 	duel.confine(player)
 	check(player.knockback.y*duel.player_side>0.0,"bounce into current half")
 
+func check_retries(mid: Vector2, grain: Vector2) -> void:
+	var rail: Rect2 = duel._walkable
+	var corner := Vector2(rail.end.x if boss.body.position.x>=grain.x else rail.position.x,rail.position.y)
+	for i in 3:
+		check_free(mid)
+		var before := blows
+		# First charge away from the ear, then along the wall. The last
+		# charge faces straight into the wall and must still pay one full tell.
+		var destination := Vector2(corner.x,boss.body.position.y) if i==0 else corner
+		player.position = boss.body.position.lerp(destination,0.5) if i<2 else corner+Vector2.UP
+		step(2.0)
+		check(duel.phase=="track" and not duel.line_active() and blows==before,"each retry winds up with the floor open")
+		move_to("lock")
+		check(duel.center_miss and not duel.has_turn and duel.target.is_equal_approx(destination),"straight retry to the wall")
+		check(duel.hint().contains("全场"),"warn the entire floor")
+		if i>0:
+			player.position = mid+Vector2(-120,130)
+		var standing: Vector2 = player.position
+		move_to("rush")
+		room.restore(bytes_to_var(var_to_bytes(room.snapshot())))
+		duel = room.duel
+		check(duel.phase=="rush" and not player.manor_boundary.is_valid() and blows==before,"restored rush remains open")
+		move_to("track")
+		check(blows==before+1 and last_damage==19.0 and last_axis.is_zero_approx(),"one full-floor hit, no impulse")
+		check(duel.origin.is_equal_approx(destination) and player.position==standing and not player.locked,"no forced side change")
+		check(duel.grains.size()==1 and duel.grains[0].at==grain and duel.enraged and not duel.line_active(),"same stationary ear and open floor")
+		check_invulnerability()
+	var legacy: Dictionary = bytes_to_var(var_to_bytes(room.snapshot()))
+	legacy.duel.phase = "swap"
+	legacy.duel._ear_from = grain
+	player.locked = true
+	var prior := blows
+	room.restore(legacy)
+	duel = room.duel
+	check(duel.phase=="track" and not player.locked and not player.manor_boundary.is_valid() and blows==prior,"old paid rage swap resumes as free retry")
+
 func check_bounds(middle: Vector2) -> void:
 	var b: Rect2 = duel._walkable
 	for x in [b.position.x, middle.x-80,middle.x,middle.x+80,b.end.x]:
@@ -290,7 +338,7 @@ func check_bounds(middle: Vector2) -> void:
 				duel.enraged = true
 				duel._single()
 				var grain: Vector2 = duel.grains[0].at
-				check(grain.distance_to(boss.body.position)>139.0 and (grain.y-duel.line_y)*duel.player_side>40,"no point-blank awards")
+				check(grain.distance_to(boss.body.position)>139.0 and grain.distance_to(middle)<215.0,"central ear, no point-blank awards")
 				point_at(grain)
 				duel._track(player.position)
 				move_to("stun")

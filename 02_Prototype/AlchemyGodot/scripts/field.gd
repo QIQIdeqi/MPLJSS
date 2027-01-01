@@ -37,6 +37,8 @@ const FX := preload("res://scripts/battle_fx.gd")
 const HAZARD_INK := preload("res://scripts/fx/hazard_ground_ink.gd")
 const SIMPLE_FAMILY_FX := preload("res://scripts/simple_family_fx.gd")
 const SKILLS := preload("res://data/skills/skill_data.gd")
+const PROP_MODELS := preload("res://scripts/hd2d/regions/props.gd")
+const MODEL_FOOT := preload("res://scripts/hd2d/model_footprint.gd")
 const LEVEL_LAYOUT := preload("res://scripts/level_layout.gd")
 const LEVEL_PRESET := preload("res://levels/preset.gd")
 const INFINITE_LAYOUT := preload("res://scripts/infinite_field_layout.gd")
@@ -119,7 +121,7 @@ const BATTLE_POOL := preload("res://scripts/run/combat_object_pool.gd")
 var combat_pool := BATTLE_POOL.new()
 var defeated_art: Dictionary[Node2D, Sprite2D] = {}
 var pickups: Array[Dictionary] = []
-var props: Array[Node2D] = []
+var props: Array[Dictionary] = []
 var blocks: Array[StaticBody2D] = []
 var run_time := 0.0
 const ELITE_INTERVAL := 180.0
@@ -189,6 +191,7 @@ var _hidden_dialogue_controls: Array[CanvasItem] = []
 var _battle_dialogue_prior_lock := false
 var _town_dialogue_click_until := 0
 var town_candidate: StringName = &""
+var town_prop: Dictionary = {}
 var town_fog_gate_handle := &"gate"
 var practice_yard := preload("res://scripts/village_practice_yard.gd").new()
 var town_challenger: StringName = &""
@@ -238,6 +241,7 @@ var _score: SCORE
 var hd_view: HD_BATTLE
 const THRESHOLD := preload("res://scripts/hd2d/threshold.gd")
 var threshold: THRESHOLD
+var active_thresholds: Array[THRESHOLD] = []
 var portal: Node2D
 var portal_position := PORTAL
 var portal_dialog: ConfirmationDialog
@@ -340,25 +344,21 @@ func stream_field(force := false) -> bool:
 		store_chunk_drops(coord)
 		if not chunk_nodes.has(coord):
 			continue
-		for node in chunk_nodes[coord].props + chunk_nodes[coord].blocks:
+		for node in chunk_nodes[coord].blocks:
 			node.get_parent().remove_child(node)
 			node.queue_free()
 		chunk_nodes.erase(coord)
 	for coord: Vector2i in change.added:
-		var nodes := {"props": [], "blocks": []}
-		for item in change.added[coord].props:
-			nodes.props.append(make_sprite(item.texture, item.position, item.size, item.foot_fraction))
-			if item.collision != Vector2.ZERO:
-				add_block(item.position, item.collision, item.texture.resource_path.get_file() == "crates.png")
-				nodes.blocks.append(blocks.back())
-		chunk_nodes[coord] = nodes
+		var nodes: Array[StaticBody2D] = []
+		_attach_props(change.added[coord].props, nodes)
+		chunk_nodes[coord] = {"blocks": nodes}
 		restore_chunk_drops(coord)
 	tiles.clear()
 	props.clear()
 	blocks.clear()
 	for coord in change.chunks:
 		tiles.append_array(change.chunks[coord].tiles)
-		props.append_array(chunk_nodes[coord].props)
+		props.append_array(change.chunks[coord].props)
 		blocks.append_array(chunk_nodes[coord].blocks)
 	player.movement_bounds = change.bounds
 	for entry in enemies:
@@ -411,12 +411,6 @@ func restore_chunk_drops(coord: Vector2i) -> void:
 		else:
 			spawn_material_drop(drop.position, drop.material_id, drop.amount, false)
 	dormant_drops.erase(coord)
-
-func props_by_chunk() -> Dictionary:
-	var result := {}
-	for coord in chunk_nodes:
-		result[coord] = chunk_nodes[coord].props
-	return result
 
 func profile_path() -> String:
 	return "" if OS.get_cmdline_user_args().has("--migration-test") else save_path
@@ -1168,22 +1162,25 @@ func generate_field(boss_stage: bool, layout_seed: int) -> bool:
 	portal_position = preset.portal_position()
 	if has_node("BossPortal"):
 		$BossPortal.position = portal_position
-	for prop in props:
-		prop.queue_free()
 	for block in blocks:
 		remove_child(block)
 		block.queue_free()
 	props.clear()
 	blocks.clear()
 	tiles = layout.tiles
-	for prop in layout.props:
-		props.append(make_sprite(prop.texture, prop.position, prop.size, prop.foot_fraction))
-		if prop.collision != Vector2.ZERO:
-			add_block(prop.position, prop.collision, prop.texture.resource_path.get_file() == "crates.png")
+	props.append_array(layout.props)
+	_attach_props(props, blocks)
 	if is_instance_valid(hd_view):
 		hd_view.rebuild()
 	queue_redraw()
 	return true
+
+func _attach_props(items: Array, destination: Array[StaticBody2D]) -> void:
+	for item: Dictionary in items:
+		var block := PROP_MODELS.solid(item)
+		if block:
+			add_child(block, true)
+			destination.append(block)
 
 func add_block(at: Vector2, size: Vector2, gate_crossable := false) -> void:
 	var block := StaticBody2D.new()
@@ -1670,11 +1667,21 @@ func show_town_locked_hint(id: StringName) -> void:
 func town_dialogue_at(id: StringName) -> Resource:
 	return story_dialogues.get(id)
 
+func _nearest_town_prop() -> Dictionary:
+	var view := village_view.world_view
+	var feet: Vector2 = player.position
+	var nearest := view.scenery.voxel_village.garden.nearest_crop(feet, village_layout)
+	for offer: Dictionary in [view.road_lamps.nearest_lamp(feet), view.curios.nearest(feet), view.surprises.nearest(feet)]:
+		if not offer.is_empty() and (nearest.is_empty() or offer.distance < nearest.distance):
+			nearest = offer
+	return nearest
+
 func update_town_candidate(delta: float) -> void:
 	# Preserve the current target and its short follow-up while dialogue locks movement.
 	if active_dialogue != null:
 		return
 	var previous := town_candidate
+	town_prop = {}
 	var nearest: StringName = &""
 	var prior_in_range := false
 	if not cottage.transitioning() and not entry_select_ui.visible and not workbench_ui.visible and not _talent_tree_open():
@@ -1701,6 +1708,11 @@ func update_town_candidate(delta: float) -> void:
 		if nearest.is_empty() and not indoor and practice_yard.available(village_layout, player.position, BASIC_BOLT_REACH):
 			nearest = practice_yard.HANDLE
 			prior_in_range = town_candidate == nearest
+		# Scenic actions never displace a quest, door or practice action.
+		if nearest.is_empty() and not indoor and is_instance_valid(village_view) and not quest_ui_suppressed():
+			town_prop = _nearest_town_prop()
+			if not town_prop.is_empty():
+				nearest = StringName("village:%s:%d" % [town_prop.kind, town_prop.id])
 	if not prior_in_range:
 		town_candidate = &""
 	if nearest != town_challenger:
@@ -1708,7 +1720,7 @@ func update_town_candidate(delta: float) -> void:
 		town_challenger_time = delta
 	elif nearest != town_candidate:
 		town_challenger_time += delta
-	if town_challenger_time >= 0.12:
+	if town_challenger_time >= 0.12 or not town_prop.is_empty():
 		town_candidate = nearest
 	if town_candidate != previous:
 		town_locked_notice = ""
@@ -1894,7 +1906,15 @@ func town_input(event: InputEvent) -> void:
 			_ask_return_to_menu()
 
 func _activate_town_candidate() -> void:
-	if town_candidate == practice_yard.HANDLE:
+	if not town_prop.is_empty():
+		var view := village_view.world_view
+		match town_prop.kind:
+			"crop": view.scenery.voxel_village.garden.pull(town_prop.id, player.position, village_layout, view.scenery)
+			"lamp": view.road_lamps.toggle_lamp(town_prop.id)
+			"curio": view.curios.play(town_prop.id)
+			"surprise": view.surprises.play(town_prop.id)
+		update_town_candidate(0.0)
+	elif town_candidate == practice_yard.HANDLE:
 		practice_yard.toggle(self)
 	elif town_candidate == town_fog_gate_handle:
 		if town_done(&"V02"):
@@ -2243,11 +2263,15 @@ func refresh_town_interaction_prompt() -> void:
 		town_prompt.dismiss()
 		return
 	if town_candidate == practice_yard.HANDLE:
-		town_prompt.dismiss()
+		practice_yard.present(self)
+		return
+	if not town_prop.is_empty():
+		var camera := village_view.world_view.camera
+		var anchor: Vector3 = town_prop.anchor
+		var point := Vector2.INF if camera.is_position_behind(anchor) else camera.unproject_position(anchor)
+		town_prompt.present(town_candidate, point, "", null, 22.0)
 		return
 	var gate := town_candidate == town_fog_gate_handle
-	var caption := "进入雾门" if town_done(&"V02") else "雾门"
-	var icon: Texture2D
 	var npc_id := StringName()
 	if not gate:
 		var dialogue := town_dialogue_at(town_candidate)
@@ -2255,18 +2279,14 @@ func refresh_town_interaction_prompt() -> void:
 			town_prompt.dismiss()
 			return
 		npc_id = dialogue.npc_id
-		caption = "对话"
-		var options := story_npc_interaction_options(story_npcs.rows.get(String(npc_id), {}))
-		if options.size() > 1:
-			caption = "互动"
-		elif options.size() == 1 and str(STORY_ACTION_CATALOG.button_action(options[0]).get("kind", "")) != "play_dialogue":
-			town_prompt.dismiss()
-			return
-	if npc_id==&"npc_villager_01" and _bundle_due(): caption="交药包"
-	if npc_id==&"npc_villager_01" and _water_due(): caption="告知水情"
-	elif npc_id=="npc_villager_01" and _road_report_due(): caption="出示石样"
+		# The indoor workshop deliberately keeps its existing hidden shortcut.
+		if npc_id == &"npc_raziel_bench":
+			var options := story_npc_interaction_options(story_npcs.rows.get(String(npc_id), {}))
+			if options.size() == 1 and STORY_ACTION_CATALOG.button_action(options[0]).get("kind") == "workshop":
+				town_prompt.dismiss()
+				return
 	var geometry := _town_interaction_anchor(npc_id, gate)
-	town_prompt.present(town_candidate, geometry.get("point", Vector2.INF), caption, icon, float(geometry.get("clearance", 24.0)))
+	town_prompt.present(town_candidate, geometry.get("point", Vector2.INF), "", null, float(geometry.get("clearance", 24.0)))
 
 func town_night() -> float:
 	return village_view.world_view.night_amount if is_instance_valid(village_view) else 0.0
@@ -2951,6 +2971,19 @@ func locate_road_gate(at:Vector2) -> bool:
 	show_pickup_notice("石样发烫，指向首领门。")
 	return true
 
+func _add_threshold(effect: Node2D, age: float) -> THRESHOLD:
+	var entrance := THRESHOLD.new()
+	entrance.tree_entered.connect(_track_threshold.bind(entrance, true))
+	entrance.tree_exiting.connect(_track_threshold.bind(entrance, false))
+	entrance.build(effect, age, player.position)
+	return entrance
+
+func _track_threshold(entrance: THRESHOLD, active: bool) -> void:
+	if active:
+		active_thresholds.append(entrance)
+	else:
+		active_thresholds.erase(entrance)
+
 func _open_event_gate(at: Vector2, celebrate := true) -> void:
 	if portal_ready:
 		return
@@ -2959,8 +2992,7 @@ func _open_event_gate(at: Vector2, celebrate := true) -> void:
 	portal_position = at
 	boss_gate_reveal_age = 0.0 if celebrate else BOSS_GATE_REVEAL_SECONDS
 	portal = FX.portal(effects, portal_position, 1.48)
-	threshold = THRESHOLD.new()
-	threshold.build(portal, boss_gate_reveal_age, player.position)
+	threshold = _add_threshold(portal, boss_gate_reveal_age)
 	record_greyford("gate_open", {"position": portal_position, "level": level,
 		"upgrades_chosen": quality_battle.runes.receipts.values().filter(func(receipt):return receipt is Dictionary and (receipt.has("rune") or receipt.has("refined"))).size() if quality_battle else upgrades_chosen})
 
@@ -3624,6 +3656,9 @@ func _valid_dodge_destination(from: Vector2, at: Vector2) -> bool:
 	if not at.is_finite():
 		return false
 	if combat:
+		for entrance in active_thresholds:
+			if not entrance.allows_sweep(from, at, (player.get_node("Feet").shape as CircleShape2D).radius):
+				return false
 		return player.movement_bounds.has_point(at) and (not is_infinite_field() or chunk_nodes.has(chunk_at(at)))
 	if village_layout == null or not village_layout.is_in_walk_area(at):
 		return false
@@ -4050,8 +4085,7 @@ func add_enemy(row: ENEMY_ROW, opening := false, pack_bearing := INF) -> void:
 			at = player.position + Vector2.from_angle(direction) * rng.randf_range(radius.x, radius.y)
 			var blocked := false
 			for block in blocks:
-				var shape := block.get_child(0).shape as RectangleShape2D
-				if Rect2(block.position - shape.size * 0.5, shape.size).grow(18.0).has_point(at):
+				if MODEL_FOOT.bounds(block).grow(18.0).has_point(at):
 					blocked = true
 					break
 			if not blocked:
@@ -4873,6 +4907,7 @@ func _return_objective() -> String:
 func _manor_tip() -> String:
 	match boss.manor.hit_by:
 		"duel_swap": return "冲空会横扫半场。锁定前把冲锋线引过同色穗。"
+		"duel_full": return "狂暴后冲空会横扫全场。站到同色穗后方，引他撞穗。"
 		"duel_rush": return "引线对准同色穗，锁定后横向闪避。"
 		"duel_sweep": return "狂暴时横向闪出扇面，再引他冲向同色穗。"
 		"sweep": return "横杖打中了你。扇面亮起就往两侧闪。"

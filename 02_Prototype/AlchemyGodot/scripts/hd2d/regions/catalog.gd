@@ -1,28 +1,10 @@
 extends RefCounted
-## Rendering vocabulary shared by the production streamer and the support audit.
-## Use exact editor brush paths. Unknown brushes keep their original presentation.
-## All measurements are in metres relative to the generated (jittered) width
-## and height. Registration never modifies a brush, weight, mask or collider.
-
+## Shared editor, simulation and rendering vocabulary. A placement resolves
+## once, with no dependency on a texture name or a hidden sprite.
 const DEFAULT := "greyford_01"
-const BRUSHES := {
-	"res://art/oak.png": "oak",
-	"res://art/bush.png": "bush",
-	"res://art/fence.png": "fence",
-	"res://art/crates.png": "crates",
-	"res://art/regions/greyford_01/prop_a.png": "hay",
-	"res://art/regions/greyford_01/prop_b.png": "sign",
-	"res://art/regions/trade_road_02/prop_a.png": "ruin",
-	"res://art/regions/trade_road_02/prop_b.png": "cart",
-	"res://art/regions/manor_03/prop_a.png": "hedge",
-	"res://art/regions/manor_03/prop_b.png": "urn",
-	"res://art/regions/pilgrimage_04/prop_a.png": "stele",
-	"res://art/regions/pilgrimage_04/prop_b.png": "shrine",
-	"res://art/regions/capital_05/prop_a.png": "lamp",
-	"res://art/regions/capital_05/prop_b.png": "brick",
-}
+const CUSTOM := {"size": Vector3(0, 1, 0), "yaw": 0.0}
 # X and Z include silhouette overhangs. Zero width/depth preserves the model ratio.
-# Y is a multiple of the authored sprite height. Yaw is capped in radians.
+# Y is a multiple of the authored height. Yaw is capped in radians.
 const FIT := {
 	"oak":    {"size": Vector3(0, 1.15, 0), "yaw": 1.25},
 	"bush":   {"size": Vector3(0, 0.66, 0), "yaw": 1.25, "low": true},
@@ -167,6 +149,17 @@ static func model_for(theme: Dictionary, role: String, key: int) -> String:
 		var variants: Array = theme[role]
 		return variants[posmod(key, variants.size())]
 	return DEFAULT_MODELS.get(role, "")
+
+
+static func placement(theme: Dictionary, seed_value: int, at: Vector2, size_px: Vector2,
+		role: String, explicit_id := "") -> Dictionary:
+	var key := stamp(seed_value, at, role)
+	var recipe: Dictionary = FIT.get(role, CUSTOM)
+	var id := explicit_id if explicit_id != "" else model_for(theme, role, key)
+	var size: Vector3 = Vector3(size_px.x, size_px.y, size_px.x) * recipe.size * .01
+	var yaw: float = recipe.yaw * (float((key >> 9) & 255) / 127.5 - 1.0)
+	return {"position": at, "size": size_px, "role": role, "model_id": id,
+			"model_size": size, "yaw": yaw, "key": key}
 
 
 static func ground_weights(texture: Texture2D, layer: int) -> Color:

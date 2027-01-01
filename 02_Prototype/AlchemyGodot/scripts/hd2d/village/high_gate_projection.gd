@@ -6,6 +6,8 @@ var _audit:=OS.get_environment("GREYFORD_SIGHT_AUDIT")=="1"
 var rejected:int=0
 var exact_rays:int=0
 var mismatch:int=0
+# While a prop responds, treat its contact point like another actor sample.
+var interaction_focus: Array[Vector3] = []
 # The open room is a cutaway, not just a single actor. During the existing
 # doorway transition its shelves and floor need the same sightline treatment.
 var room_focus: Array[Vector3] = []
@@ -20,6 +22,12 @@ func update(eye:Vector3,feet:Vector3,height:float,delta:float)->void:
 	# Every eye -> sample segment is contained in this box. Growing it makes
 	# edge contact and camera on an axis conservative, including negative scale.
 	var hull:=AABB(eye,Vector3.ZERO).expand(feet).expand(feet+Vector3.UP*height).grow(.15)
+	for point in interaction_focus:
+		if feet.distance_squared_to(point) > 4.0:
+			continue
+		hull = hull.expand(point)
+		samples.append(point)
+		solid.append(point)
 	for g in mesh_groups:
 		var close:=true
 		if is_instance_valid(g.anchor):
@@ -58,7 +66,3 @@ func update(eye:Vector3,feet:Vector3,height:float,delta:float)->void:
 			if room_blocked or g.group_fade.coverage<1.0:g.group_fade.update_sightline(room_blocked,delta)
 		if g.has_method("update_wheel_view"):
 			g.update_wheel_view(eye,feet,delta)
-	for piece in objects:
-		if not is_instance_valid(piece):continue
-		var blocked:=piece.occludes and piece.global_position.distance_squared_to(feet)<25.0 and piece.blocks(eye,samples)
-		piece.group_fade.update_sightline(blocked,delta)

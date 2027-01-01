@@ -105,6 +105,16 @@ static func corners(box: Rect2, plane: Transform2D) -> PackedVector2Array:
 			plane * box.end, plane * Vector2(box.position.x, box.end.y)])
 
 
+## Symmetric allowance for the layout generator. Never reserve less
+## than the actual rotated solid when checking protected lanes.
+static func allowance(id: String, mesh: Mesh, plane: Transform2D) -> Vector2:
+	var radius := Vector2.ZERO
+	for box: Rect2 in profile(id, mesh):
+		var rect := plane * box
+		radius = radius.max(rect.position.abs()).max(rect.end.abs())
+	return radius * 2.0
+
+
 static func mount(body: StaticBody2D, id: String, mesh: Mesh, pose: Transform3D, pixels: float) -> void:
 	var plane := planar(pose, pixels)
 	for part: Rect2 in profile(id, mesh):
@@ -148,9 +158,16 @@ static func move_box(node: CollisionShape2D, box: Rect2, plane: Transform2D) -> 
 ## Conservative broad phase for spawn / rain / placement only. Motion and
 ## rays use each original oriented shape, never this enclosing rectangle.
 static func bounds(body: StaticBody2D) -> Rect2:
+	if body.has_meta(&"fixed_model_bounds"):
+		var local: Rect2 = body.get_meta(&"fixed_model_bounds")
+		return body.transform * local
+	return body.transform * local_bounds(body)
+
+
+static func local_bounds(body: StaticBody2D) -> Rect2:
 	var result := Rect2()
 	for child in body.get_children():
 		if child is CollisionShape2D and child.shape and not child.disabled:
-			var rect: Rect2 = (body.transform * child.transform) * child.shape.get_rect()
+			var rect: Rect2 = child.transform * child.shape.get_rect()
 			result = result.merge(rect) if result.has_area() else rect
 	return result

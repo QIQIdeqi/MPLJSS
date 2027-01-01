@@ -3,24 +3,24 @@ extends RefCounted
 ## All dressing is presentation-only; runtime owns combat and collisions.
 const TERRAIN := preload("res://art/expedition_rebuild/terrain_v3.gdshader")
 const STONEWORK := preload("res://art/expedition_rebuild/stonework_v3.gdshader")
-const MILL_BODY := preload("res://art/village_v2/full_restoration/mill_body_clean.png")
+const MILL_BODY := "village/mill"
 const GRASS := preload("res://art/village_v2/block1_sw/tile_grass.png")
 const DIRT := preload("res://art/village_v2/block1_sw/tile_dirt_road.png")
 const STONE := preload("res://art/village_v2/block1_sw/tile_stone_bank.png")
 const WOOD := preload("res://art/village_v2/block1_sw/tile_bridge_plank.png")
-const PINE_A := preload("res://art/village_v2/full_restoration/pine_short.png")
-const PINE_B := preload("res://art/village_v2/full_restoration/pine_medium.png")
-const PINE_C := preload("res://art/village_v2/full_restoration/pine_tall.png")
-const OAK := preload("res://art/oak.png")
-const BUSH := preload("res://art/bush.png")
-const ROCK := preload("res://art/village_hd/BankRocks.png")
-const CART := preload("res://art/regions/trade_road_02/prop_b.png")
-const STELE := preload("res://art/regions/pilgrimage_04/prop_a.png")
-const LANTERN := preload("res://art/regions/pilgrimage_04/prop_b.png")
-const WALL := preload("res://art/regions/trade_road_02/prop_a.png")
-const SIGNPOST := preload("res://art/regions/greyford_01/prop_b.png")
-const CRATES := preload("res://art/crates.png")
-const WHEEL := preload("res://art/village_v2/full_restoration/mill_wheel_face.png")
+const PINE_A := "common/pine_c"
+const PINE_B := "common/pine_b"
+const PINE_C := "common/pine"
+const OAK := "common/oak"
+const BUSH := "common/bush"
+const ROCK := "common/rock"
+const CART := "regions/cart"
+const STELE := "regions/stele"
+const LANTERN := "regions/shrine"
+const WALL := "regions/ruin"
+const SIGNPOST := "regions/sign"
+const CRATES := "common/crates"
+const WHEEL := "village/rotor"
 const STEP := [Vector2i(0,-1), Vector2i(1,0), Vector2i(0,1), Vector2i(-1,0)]
 const GATE_STONE := [Color("#e0b46d"), Color("#a7afd9"), Color("#d98d72"), Color("#a4c6b7")]
 
@@ -30,17 +30,20 @@ var _grid: Vector2i
 var _cells: PackedByteArray
 var _section: PackedByteArray
 var _wet: PackedFloat32Array
-var _foot: Dictionary = {}
+const SCENERY_MODELS := preload("res://scripts/hd2d/regions/props.gd")
+var _projection: SCENERY_MODELS.PROJECTION
 var _mats: Dictionary = {}
 var _box_cache: Dictionary = {}
 var _cell: float
 var _unit: float
 var _visual_rng := RandomNumberGenerator.new()
 
-static func build(host: Node3D, map: Dictionary, unit: float) -> void:
+static func build(host: Node3D, map: Dictionary, unit: float,
+		projection: SCENERY_MODELS.PROJECTION = null) -> void:
 	if not is_instance_valid(host) or unit <= 0.0:
 		return
 	var painter = new()
+	painter._projection = projection
 	painter._build(host, map, unit)
 
 func _build(parent: Node3D, map: Dictionary, unit: float) -> void:
@@ -281,15 +284,15 @@ func _fabric_edges() -> void:
 			var rnd := _visual_rng.randf()
 			if inside:
 				if n.y < -.25 and i%61==0 and rnd>.20:
-					_card(rim[i]+n*11.0,LANTERN,.56,Color("#c4b694"))
+					_model(rim[i]+n*11.0,LANTERN,.56,Color("#c4b694"))
 					_light(rim[i],Color("#b4bedf"),.23,1.19,.08)
 			elif i%6==0 and n.y<.35 and rnd>.40:
 				var p := rim[i]+n * _visual_rng.randf_range(24.0,59.0)
 				if not _at_is_open(p) and not _at_is_wet(p):
-					var pine: Texture2D = [PINE_A,PINE_B,PINE_C,OAK][_visual_rng.randi_range(0,3)]
-					_card(p,pine,_visual_rng.randf_range(1.2,2.22),Color("#a4b093"))
+					var pine: String = [PINE_A,PINE_B,PINE_C,OAK][_visual_rng.randi_range(0,3)]
+					_model(p,pine,_visual_rng.randf_range(1.2,2.22),Color("#a4b093"))
 			elif i%5==0 and rnd>.44 and not _at_is_wet(rim[i]):
-				_card(rim[i],BUSH,.36+ .14*rnd,Color("#a1a98a"))
+				_model(rim[i],BUSH,.36+ .14*rnd,Color("#a1a98a"))
 	if outside_count>0:
 		outward.generate_normals()
 		_mesh(outward.commit(),Vector3.ZERO,_stone("slate ridge",Color("#575d48"),.73),"RaisedSlateAndRootBanks")
@@ -352,8 +355,8 @@ func _landform_marks() -> void:
 			if _at_is_open(at) or _at_is_wet(at):
 				continue
 			if woodland:
-				var pine:Texture2D=[PINE_A,PINE_B,PINE_C][_visual_rng.randi_range(0,2)]
-				_card(at,pine,_visual_rng.randf_range(1.42,2.32),Color("#92a18a"))
+				var pine: String=[PINE_A,PINE_B,PINE_C][_visual_rng.randi_range(0,2)]
+				_model(at,pine,_visual_rng.randf_range(1.42,2.32),Color("#92a18a"))
 			else:
 				var radius:=_visual_rng.randf_range(31.0,70.0)
 				var has_route:=false
@@ -399,12 +402,12 @@ func _landmarks() -> void:
 			_mill(at,section != "surface")
 		elif id=="mill_ring":
 			var rim:=_backlot(at,Vector2(-54,-78))
-			_card(rim,LANTERN,.78,Color("#ead1a0"))
+			_model(rim,LANTERN,.78,Color("#ead1a0"))
 			_light(rim,Color("#efb46e"),.70,1.6,.24)
 		elif id in ["mill_drop","mill_cistern"]:
 			var rim:=_backlot(at,Vector2(46,-72))
-			_card(rim,ROCK,.64,Color("#95a3a2"))
-			_card(rim+Vector2(22,10),LANTERN,.57,Color("#a5c6d0"))
+			_model(rim,ROCK,.64,Color("#95a3a2"))
+			_model(rim+Vector2(22,10),LANTERN,.57,Color("#a5c6d0"))
 			_light(rim,Color("#86bacc"),.45,1.35,.15)
 		elif id in ["crypt_ossuary","crypt","arena_crypt","crypt_vault"]:
 			_crypt(at)
@@ -413,7 +416,7 @@ func _landmarks() -> void:
 			var mat:=_stone("ridge watch",Color("#81806c"),.8)
 			_box(_at(p,.83),Vector3(.83,1.66,.71),mat,"WatchtowerBrokenShaft")
 			_box(_at(p,1.63),Vector3(1.09,.18,.92),mat,"WatchLintel")
-			_card(p+Vector2(44,48),STELE,.98,Color("#c3c3a6"))
+			_model(p+Vector2(44,48),STELE,.98,Color("#c3c3a6"))
 		elif section=="surface" and int(_map.get("edition",3)) >= 4 and _reaches_landmark(at,id):
 			pass
 		elif section=="surface":
@@ -421,13 +424,13 @@ func _landmarks() -> void:
 		else:
 			var p:=_backlot(at,Vector2(6,-61))
 			if module=="gallery_ring" or module=="cistern_cross":
-				_card(p,LANTERN,.65,Color("#b9b5a0"))
+				_model(p,LANTERN,.65,Color("#b9b5a0"))
 				_light(p+Vector2(6,18),Color("#b3b6d7"),.66,1.52,.17)
 			else:
-				_card(p,ROCK,.56,Color("#96958f"))
+				_model(p,ROCK,.56,Color("#96958f"))
 		if id in ["entry","fork","marsh","camp","ruins","ridge","cut","floodplain","pasture","kilns"]:
 			for entry:Vector2 in place.get("entrances",[]):
-				_card(_backlot(entry,Vector2(-30,-28)),SIGNPOST,.77,Color("#d0c4a3"))
+				_model(_backlot(entry,Vector2(-30,-28)),SIGNPOST,.77,Color("#d0c4a3"))
 
 # Landmarks reuse project card art and geometric dressing. Larger silhouettes
 # sit on the closed rim of the walk mask, not in the middle of usable ground.
@@ -441,19 +444,19 @@ func _reaches_landmark(at: Vector2, id: String) -> bool:
 			for i in row:
 				var pos := _backlot(at,Vector2(110.0*(i-1),-155))
 				if not _at_is_open(pos):
-					_card(pos,PINE_B if id=="birches" else OAK,1.8+float(i)*.37,
+					_model(pos,PINE_B if id=="birches" else OAK,1.8+float(i)*.37,
 						Color("#bac4a6") if id=="birches" else Color("#c9ae74"))
 		"quarry", "cut":
 			var stone := _stone("reaches quarry",Color("#89837a"),.85)
 			_box(_at(p,.55),Vector3(1.05,1.10,.72),stone,"SplitAshlar")
 			_box(_at(p+Vector2(77,-12),.86),Vector3(.7,1.72,.81),stone,"TallSplitAshlar")
-			_card(p+Vector2(0,57),CART,.94,Color("#c0a784"))
+			_model(p+Vector2(0,57),CART,.94,Color("#c0a784"))
 		"pasture":
-			_card(p,OAK,2.52,Color("#b0ae77"))
-			_card(p+Vector2(-47,38),CRATES,.41,Color("#b4966d"))
+			_model(p,OAK,2.52,Color("#b0ae77"))
+			_model(p+Vector2(-47,38),CRATES,.41,Color("#b4966d"))
 		"floodplain", "weir":
 			_ford(at)
-			_card(p,ROCK,.79,Color("#7d9f96"))
+			_model(p,ROCK,.79,Color("#7d9f96"))
 		"kilns":
 			var fired := _stone("fired clay",Color("#8e6250"),.75)
 			_arch(p,.62,1.62,fired,"BrickKilnChamber")
@@ -468,7 +471,7 @@ func _entry_gatehouse(at:Vector2) -> void:
 	var ash:=_stone("gatehouse",Color("#878574"),.78)
 	for side:float in [-1.0,1.0]:
 		_box(_at(p+Vector2(70*side,0),.61),Vector3(.58,1.22,.65),ash,"RoadsideGatehouseFoot")
-		_card(p+Vector2(96*side,24),ROCK,.66,Color("#b2ac93"))
+		_model(p+Vector2(96*side,24),ROCK,.66,Color("#b2ac93"))
 	_pitched_roof(p,1.21,1.90,.96,.49,_mat("weathered shingles",WOOD,Color("#574940")),"RoadsideGabledRoof")
 	_light(p+Vector2(10,42),Color("#e4b279"),.83,2.21,.24)
 
@@ -501,22 +504,22 @@ func _mill(at: Vector2, underground:bool=false) -> void:
 		_box(_at(p+Vector2(-67,0),.61),Vector3(.26,1.22,.31),dry,"SluiceAnchor")
 		_box(_at(p+Vector2(67,0),.61),Vector3(.26,1.22,.31),dry,"SluiceAnchor")
 		_box(_at(p,.94),Vector3(1.24,.13,.20),wood,"WaterWheelAxle")
-		_card(p+Vector2(3,22),WHEEL,1.42,Color("#bfb199"))
-		_card(p+Vector2(91,31),CRATES,.47,Color("#a6957c"))
+		_model(p+Vector2(3,22),WHEEL,1.42,Color("#bfb199"))
+		_model(p+Vector2(91,31),CRATES,.47,Color("#a6957c"))
 	else:
 		_box(_at(p,.52),Vector3(1.37,1.04,.81),dry,"MasonryMillBody")
 		_pitched_roof(p,1.02,1.54,.95,.55,wood,"BrokenMillRoof")
-		_card(p+Vector2(-4,42),MILL_BODY,1.32,Color("#baaf9e"))
-		_card(p+Vector2(76,24),WHEEL,1.25,Color("#c5af91"))
-		_card(p+Vector2(-83,44),CART,.69,Color("#ab9478"))
+		_model(p+Vector2(-4,42),MILL_BODY,1.32,Color("#baaf9e"))
+		_model(p+Vector2(76,24),WHEEL,1.25,Color("#c5af91"))
+		_model(p+Vector2(-83,44),CART,.69,Color("#ab9478"))
 	_light(p+Vector2(15,57),Color("#ebba7a"),.78,2.20,.28)
 
 func _crypt(at: Vector2) -> void:
 	var p := _backlot(at,Vector2(2.0,-124.0))
 	var ash := _stone("hall ash",Color("#6f7481"),.74)
 	_arch(p, .60, 1.08, ash,"SepulcherArch")
-	_card(p+Vector2(-86,24),STELE,1.10,Color("#b0b8b5"))
-	_card(p+Vector2(86,24),STELE,.91,Color("#aab3ad"))
+	_model(p+Vector2(-86,24),STELE,1.10,Color("#b0b8b5"))
+	_model(p+Vector2(86,24),STELE,.91,Color("#aab3ad"))
 	_light(p+Vector2(-32,62),Color("#ddb379"),.69,2.10,.27)
 	_light(p+Vector2(57,64),Color("#9baad7"),.59,1.55,.23)
 
@@ -527,7 +530,7 @@ func _hall(at: Vector2) -> void:
 		var shift := (float(i)-1.5)*68.0
 		var height: float = [1.45, .92, 1.72, 1.21][i]
 		_box(_at(p+Vector2(shift,0),height*.5),Vector3(.34,height,.40),ruin,"FracturedColonnade")
-		_card(p+Vector2(shift+21,31), WALL,.65,Color("#baaf97"))
+		_model(p+Vector2(shift+21,31), WALL,.65,Color("#baaf97"))
 	_arch(p+Vector2(27,0), .43, 1.47, ruin,"BrokenHallArc")
 	_light(p+Vector2(14,66),Color("#d9a774"),.54,2.10,.20)
 
@@ -537,10 +540,10 @@ func _timber(at: Vector2) -> void:
 	for side: float in [-1.0,1.0]:
 		_box(_at(p+Vector2(side*78,0),.79),Vector3(.18,1.58,.23),beam,"LoggingFrame")
 		_box(_at(p+Vector2(side*78,-55),.57),Vector3(.18,1.14,.23),beam,"LoggingFrame")
-		_card(p+Vector2(side*84,24),CRATES,.63,Color("#ccb092"))
+		_model(p+Vector2(side*84,24),CRATES,.63,Color("#ccb092"))
 	_box(_at(p,1.51),Vector3(1.78,.19,.22),beam,"LoggingLintel")
 	_box(_at(p+Vector2(0,-22),1.34),Vector3(1.85,.14,.65),beam,"BrokenLoggingCanopy")
-	_card(p+Vector2(-112,38),CART,.91,Color("#c1ad89"))
+	_model(p+Vector2(-112,38),CART,.91,Color("#c1ad89"))
 	_light(p+Vector2(39,34), Color("#e8b577"),.72,1.62,.22)
 
 func _ford(at: Vector2) -> void:
@@ -548,18 +551,18 @@ func _ford(at: Vector2) -> void:
 	var wood := _mat("bridge marker",WOOD,Color("#826a51"))
 	for side: float in [-1.0,1.0]:
 		_box(_at(p+Vector2(side*43,0),.42),Vector3(.16,.84,.17),wood,"RiverPilings")
-		_card(p+Vector2(side*66,35),ROCK,.51,Color("#b1b4a1"))
+		_model(p+Vector2(side*66,35),ROCK,.51,Color("#b1b4a1"))
 	_box(_at(p,.62),Vector3(.96,.10,.14),wood,"RiverCrossbar")
-	_card(p+Vector2(13,-21),LANTERN,.84,Color("#cef0c4"))
+	_model(p+Vector2(13,-21),LANTERN,.84,Color("#cef0c4"))
 
 func _crossing(at: Vector2, id: String) -> void:
 	var p := _backlot(at,Vector2(24.0,-105.0))
 	if "orchard" in id or "fork" in id or "grove" in id:
-		_card(p,OAK,2.90,Color("#c1c491"))
-		_card(p+Vector2(-67,28),ROCK,.55,Color("#aeb393"))
+		_model(p,OAK,2.90,Color("#c1c491"))
+		_model(p+Vector2(-67,28),ROCK,.55,Color("#aeb393"))
 	else:
-		_card(p,STELE,.86,Color("#c3c1ad"))
-		_card(p+Vector2(-43.0,21.0),BUSH,.42,Color("#a4ac87"))
+		_model(p,STELE,.86,Color("#c3c1ad"))
+		_model(p+Vector2(-43.0,21.0),BUSH,.42,Color("#a4ac87"))
 
 func _backlot(center: Vector2, ideal: Vector2) -> Vector2:
 	var direction := ideal.normalized() if ideal.length_squared() > 0.0 else Vector2.UP
@@ -673,21 +676,13 @@ func _mesh(mesh:Mesh,pos:Vector3,mat:Material,label:String,parent:Node3D=null) -
 	(_host if parent == null else parent).add_child(m,true)
 	return m
 
-func _card(at:Vector2, texture:Texture2D,height:float,tint:Color) -> void:
-	if not _foot.has(texture):
-		var image := texture.get_image()
-		var used := image.get_used_rect() if image != null else Rect2i()
-		_foot[texture] = float(used.end.y)/float(texture.get_height())-.5 if used.has_area() else .5
-	var node := Sprite3D.new()
-	node.name = "Paint_" + texture.resource_path.get_file().get_basename()
-	node.texture = texture
-	node.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	node.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	node.alpha_scissor_threshold = .42
-	node.modulate = tint
-	node.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	node.shaded = true
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.pixel_size = height/float(texture.get_height())
-	node.position = _at(at,height*float(_foot[texture]))
-	_host.add_child(node,true)
+func _model(at: Vector2, id: String, height: float, tint: Color) -> void:
+	var key := SCENERY_MODELS.CATALOG.stamp(int(_map.get("seed", 0)), at, id)
+	var yaw := (float(key & 255) / 127.5 - 1.0) * .18
+	var base := _at(at, 0.0)
+	if id == WHEEL:
+		# The rotor's local origin is its axle.
+		base.y += height * .5
+		yaw = 0.0
+	var anchor := SCENERY_MODELS.mount(_host, _projection, id, base, height, yaw, 0, 0, tint)
+	anchor.set_meta(&"source_kind", id)

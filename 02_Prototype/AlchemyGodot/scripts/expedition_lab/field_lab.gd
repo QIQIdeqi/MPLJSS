@@ -344,7 +344,7 @@ func build_authored_scenery(host: Node3D, unit: float) -> void:
 	_scenery = Node3D.new()
 	_scenery.name = "ExpeditionScenery"
 	host.add_child(_scenery)
-	SCENERY.build(_scenery, layout, unit)
+	SCENERY.build(_scenery, layout, unit, host.landscape.projected_scenery if host.get("landscape") else null)
 
 func authored_surface_at(p: Vector2) -> StringName:
 	if not lab_can_walk(p):

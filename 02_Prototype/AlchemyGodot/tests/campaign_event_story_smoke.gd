@@ -37,9 +37,9 @@ func run() -> void:
 		check(C.POOLS[region].has(site.kind), "downgrade still yields a playable district kind: %s" % region)
 		check(site.major==(region==&"capital_05"), "only capital keeps the reinforced leader major")
 		var mesh := load("res://art/hd2d/models/campaign_v5/%s/event.res" % region) as ArrayMesh
-		var texture := load("res://art/world_event_sites/%s.png" % region) as Texture2D
 		check(mesh != null and mesh.get_surface_count()>0 and mesh.get_aabb().size.y >= 0.45, "real voxel mesh: %s" % region)
-		check(texture != null and texture.get_size()==Vector2(96,96), "2D renderer texture: %s" % region)
+		check(mesh != null and mesh.has_meta("solid_cells") and mesh.get_aabb().size.z > .08,
+				"volumetric event marker for %s" % region)
 		var title := rt.RegionStories.failure(region,"守卫目标已损毁")
 		check(S.OBJECTS[region] in title,"failure names the actual defended object")
 	check("核对" in S.incident(&"greyford_01",C.Kind.INTERACT,true,true)[1],"investigation explains center return")

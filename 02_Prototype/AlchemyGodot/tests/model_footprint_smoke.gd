@@ -3,6 +3,8 @@ extends SceneTree
 const FOOT := preload("res://scripts/hd2d/model_footprint.gd")
 const GATE := preload("res://scripts/hd2d/threshold.gd")
 const DOOR := preload("res://scripts/hd2d/double_door.gd")
+const V5 := preload("res://scripts/expedition_rebuild/field_v5.gd")
+const ROUTES := preload("res://scripts/expedition_rebuild/route_grid_v5.gd")
 const VOX := preload("res://scripts/hd2d/voxel.gd")
 var checks := 0
 var failures := 0
@@ -67,6 +69,7 @@ func _run() -> void:
 	gate.seek(0.0)
 	await physics_frame
 	check(blocked(0.0), "reverse seek restores closed pose")
+	test_gate_routes(gate)
 	gate.seek(2.1)
 	root.remove_child(source)
 	await physics_frame
@@ -94,6 +97,39 @@ func _run() -> void:
 	stage.free()
 	print("MODEL FOOTPRINT ", checks - failures, "/", checks, " passed")
 	quit(1 if failures else 0)
+
+
+func test_gate_routes(gate: GATE) -> void:
+	var source := gate.get_parent() as Node2D
+	source.position = Vector2(252, 252)
+	var area := V5.new()
+	var cells := PackedByteArray()
+	cells.resize(21 * 21)
+	cells.fill(1)
+	var space := V5.V5_SPACE.new()
+	space.setup({"grid": {"size": Vector2i(21, 21), "open": cells, "cell_size": 24.0}})
+	area._chunk_space[Vector2i.ZERO] = space
+	area.active_thresholds.append(gate)
+	var a := source.position + Vector2(0, 96)
+	var b := source.position - Vector2(0, 96)
+	gate.seek(0.0)
+	check(not area._valid_dodge_destination(a, b) and not gate.allows_sweep(a, b, 14.0),
+			"closed door blocks both V5 and ordinary high-speed movement")
+	var finder := ROUTES.build(space, 8.0)
+	var before := finder.get_id_path(space.point_cell(a), space.point_cell(b))
+	var step := area._route_detour(finder, space, a, b, 8.0)
+	check(step != a and step != b and area._clip_line(a, step, 8.0).is_equal_approx(step),
+			"enemy route takes a reachable step around the closed entrance")
+	check(finder.get_id_path(space.point_cell(a), space.point_cell(b)) == before,
+			"temporary route blockers leave the precomputed grid intact")
+	gate.seek(2.1)
+	check(area._valid_dodge_destination(a, b) and gate.allows_sweep(a, b, 14.0),
+			"open passage permits both dashes")
+	check(not area.lab_can_walk(source.position + Vector2(44, 0), 14.0)
+			and area.lab_can_walk(source.position, 28.0), "exact pier and wide-actor clearance")
+	area.active_thresholds.clear()
+	area.free()
+	source.position = Vector2.ZERO
 
 
 func test_models() -> void:

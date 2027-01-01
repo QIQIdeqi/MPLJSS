@@ -9,7 +9,6 @@ const VOXELS := preload("res://scripts/hd2d/regions/wilds.gd")
 const RELIEF := preload("res://scripts/hd2d/regions/relief.gd")
 const WILD_SHADER := preload("res://shaders/hd2d/regions_wilds.gdshader")
 
-const TRAIL_PAINT := preload("res://scripts/projected_scenery/trail_paint.gd")
 
 var _terrain_grid: Dictionary
 var _has_height := false
@@ -564,7 +563,7 @@ func _paint_mark(world_mark: Dictionary, index: int) -> void:
 	for j in points.size():
 		var pt := points[j]
 		var pos := Vector2(pt.x,pt.z)
-		var painted: Texture2D = [PINE_A,PINE_B,PINE_C][j%3] if woodland else ROCK
+		var model: String = [PINE_A,PINE_B,PINE_C][j%3] if woodland else ROCK
 		# Preserve the painted ridge under sparse outcrops. Break repeated
 		# silhouettes with low scrub and deterministic strata, not a row
 		# of identical giants. Never roll against the gameplay RNG.
@@ -573,26 +572,26 @@ func _paint_mark(world_mark: Dictionary, index: int) -> void:
 		if not woodland:
 			rise = (1.23 + 0.12 * variant) * pt.y
 			if variant <= 2 and j > 0:
-				painted = BUSH
+				model = BUSH
 				rise *= 0.64
-		_voxel_at(pos, painted, rise)
+		_voxel_at(pos, model, rise)
 
 
-func _card(at: Vector2, texture: Texture2D, height: float, _tint: Color) -> void:
-	_voxel_at(at, texture, height)
+func _model(at: Vector2, id: String, height: float, _tint: Color) -> void:
+	_voxel_at(at, id, height)
 
 
-func _voxel_at(at: Vector2, texture: Texture2D, height: float) -> void:
+func _voxel_at(at: Vector2, source: String, height: float) -> void:
 	var g := Vector2i((at / _cell).floor())
 	if not _contains(g):
 		return
 	var index := g.x + g.y * _grid.x
-	var key := PROPS.CATALOG.stamp(_chunk_seed, at + _origin, texture.resource_path)
+	var key := PROPS.CATALOG.stamp(_chunk_seed, at + _origin, source)
 	var yaw := float(key & 127) * TAU / 128.0
 	var pos := _at(at, 0.0)
 	if _cells[index]:
 		# Only the low meadow understory may occupy a walkable cell.
-		if texture == BUSH and _wet[index] < 0.20:
+		if source == BUSH and _wet[index] < 0.20:
 			var low: String = ["common/flowers", "common/bush", "common/foxglove"][(key >> 7) % 3]
 			if not _theme.is_empty():
 				low = _theme.bush[key % _theme.bush.size()]
@@ -607,8 +606,8 @@ func _voxel_at(at: Vector2, texture: Texture2D, height: float) -> void:
 			return
 	var levels: PackedFloat32Array = _boundary.levels
 	pos.y = maxf(pos.y - 0.012, levels[index] - 0.025)
-	var id := "common/pine"
-	if texture == ROCK:
+	var id := source
+	if source == ROCK:
 		id = "common/bank" if key & 128 else "common/rock"
 		# Outcrops have a 36 px clear apron. Keep the contact below that
 		# radius at a route edge and allow larger stones on deeper shelves.
@@ -617,19 +616,12 @@ func _voxel_at(at: Vector2, texture: Texture2D, height: float) -> void:
 		var width := 1.21 if deep else 0.68
 		PROPS.mount(_host, (_host as PaintRoot).projection, id, pos, height, yaw, width, width * 0.73)
 		return
-	if texture == BUSH:
-		id = "common/bush"
-		height = minf(height, 0.44)
-	elif texture == PINE_A:
-		id = "common/pine_c"
-	elif texture == PINE_B:
-		id = "common/pine_b"
-	elif texture == OAK:
-		id = "common/oak"
+	if source == BUSH:
+		height = minf(height, .44)
 	if not _theme.is_empty():
-		var bank: Array = _theme.bush if texture == BUSH else _theme.oak
+		var bank: Array = _theme.bush if source == BUSH else _theme.oak
 		id = bank[key % bank.size()]
-		if _campaign == "capital_05" and texture != BUSH:
+		if _campaign == "capital_05" and source != BUSH:
 			# Formal piers and lamps replace the wild conifer canopy.
 			id = _theme.marker if (key & 3) else "regions/stele"
 			height = clampf(height, 0.62, 1.22)
@@ -741,11 +733,13 @@ func _paint_plain_prop(prop: Dictionary) -> void:
 	var footprint: Vector2 = prop.bounds.size * _unit
 	var dimensions := Vector2(footprint.y,footprint.x) if prop.vertical else footprint
 	var floor_at := func(x: float, z: float) -> float: return _base_offset(anchor,x,z)
-	if VOXELS.trail(anchor, (_host as PaintRoot).projection, prop.kind,
-			dimensions, floor_at, PROPS.CATALOG.stamp(_chunk_seed, prop.center, prop.kind)):
-		return
-	TRAIL_PAINT.new().paint(anchor, (_host as PaintRoot).projection, prop.kind,
-			dimensions, floor_at, hash([_chunk_seed, prop.center, prop.kind]))
+	var kind: String = prop.kind
+	if not PROPS.CATALOG.TRAIL.has(kind):
+		# Old map variants retain a visible, solid barrier on the sealed
+		# cells even when their decorative model ID has been retired.
+		kind = "wall"
+	VOXELS.trail(anchor, (_host as PaintRoot).projection, kind,
+			dimensions, floor_at, PROPS.CATALOG.stamp(_chunk_seed, prop.center, kind))
 
 
 func _base_offset(anchor: Node3D, x: float, z: float) -> float:
@@ -807,7 +801,7 @@ func _paint_grove_batch() -> bool:
 	while _grove_index < end:
 		var foot := groves[_grove_index]
 		var style := groves[_grove_index + 1]
-		var pine: Texture2D = [PINE_A,PINE_B,PINE_C][int(style.y)]
+		var pine: String = [PINE_A,PINE_B,PINE_C][int(style.y)]
 		# Centre each root on the supporting rock.
 		var centre := Vector2(foot.x, foot.z) / _unit + Vector2.ONE * _cell * 0.5
 		_voxel_at(centre, pine, style.x)

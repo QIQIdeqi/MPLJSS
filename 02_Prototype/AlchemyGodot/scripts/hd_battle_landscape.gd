@@ -3,8 +3,6 @@ extends Node3D
 
 const SCENERY_PROJECTION := preload("res://scripts/projected_scenery/world_projection.gd")
 const GRASS := preload("res://art/grass.png")
-const OAK := preload("res://art/oak.png")
-const PROP_SHADER := preload("res://shaders/hd_battle_prop.gdshader")
 const PIXELS_PER_UNIT := 100.0
 const GrassField := preload("res://scripts/interactive_grass_field.gd")
 const LevelLayout := preload("res://scripts/level_layout.gd")
@@ -25,7 +23,6 @@ var generated: Node3D
 var ground_noise_scale := 1.0
 var snow_cover := 0.0
 var snow_materials: Array[ShaderMaterial] = []
-var prop_materials: Dictionary[Texture2D, ShaderMaterial] = {}
 var projected_scenery := SCENERY_PROJECTION.new()
 var backdrop_mesh: ArrayMesh
 var backdrop_bounds := Rect2()
@@ -56,7 +53,6 @@ func _reset_generated() -> void:
 		remove_child(generated)
 		generated.queue_free()
 	snow_materials.clear()
-	prop_materials.clear()
 	projected_scenery = SCENERY_PROJECTION.new()
 	grass_fields.clear()
 	streamed_ground = null
@@ -67,7 +63,7 @@ func _reset_generated() -> void:
 	generated.name = "GeneratedBattleLandscape"
 	add_child(generated)
 
-func sync_chunks(chunks: Dictionary, props_by_chunk: Dictionary) -> void:
+func sync_chunks(chunks: Dictionary) -> void:
 	if not streaming:
 		streaming = true
 		chunk_nodes.clear()
@@ -90,12 +86,9 @@ func sync_chunks(chunks: Dictionary, props_by_chunk: Dictionary) -> void:
 			chunk.name = "Chunk_%d_%d" % [coord.x, coord.y]
 			generated.add_child(chunk)
 			chunk_nodes[coord] = chunk
-			var seed_value := int(chunks[coord].get("seed", 0)) if chunks[coord] is Dictionary else 0
-			var tiles: Array = chunks[coord].get("tiles", []) if chunks[coord] is Dictionary else []
-			_build_props(props_by_chunk.get(coord, []), chunk, seed_value, tiles)
-			# Prop-only previews pass active coordinates without a terrain layout.
-			if chunks[coord] is Dictionary:
-				var layout: Dictionary = chunks[coord]
+			var layout: Dictionary = chunks[coord]
+			_build_props(layout.props, chunk, layout.seed, layout.tiles)
+			if not layout.tiles.is_empty():
 				_add_grass(chunk, layout.tiles, layout.bounds, layout.bounds, layout.seed)
 
 ## Geometry and lookup follow the camera, independently of the 3x3 gameplay window.
@@ -242,7 +235,6 @@ func set_snow_cover(amount: float) -> void:
 	snow_cover = amount
 	for material in snow_materials:
 		material.set_shader_parameter("snow_cover", snow_cover)
-	projected_scenery.sync_snow(snow_cover)
 
 func _build_ground(tiles: Array, bounds: Rect2, seed_value: int) -> void:
 	var material := ShaderMaterial.new()
@@ -342,32 +334,7 @@ func _ground_image(texture: Texture2D) -> Image:
 	return image
 
 func _build_props(props: Array, parent: Node3D, seed_value: int, tiles: Array, ring := Vector2.INF) -> void:
-	props = PROPS.field_props(parent, projected_scenery, props, CATALOG.theme_for(grass_settings), seed_value, tiles, ring)
-	var foot_offsets: Dictionary[Texture2D, float] = {}
-	for source: Sprite2D in props:
-		var texture := source.texture
-		if texture == null:
-			continue
-		if not foot_offsets.has(texture):
-			foot_offsets[texture] = _foot_offset(texture)
-		var card := Sprite3D.new()
-		card.name = "Prop"
-		card.texture = texture
-		card.pixel_size = 1.0 / PIXELS_PER_UNIT
-		card.offset = Vector2(source.offset.x, foot_offsets[texture])
-		card.scale = Vector3(absf(source.scale.x), absf(source.scale.y), 1.0)
-		card.flip_h = source.flip_h != (source.scale.x < 0.0)
-		card.rotation_degrees.x = -27.0
-		card.position = Vector3(source.position.x / PIXELS_PER_UNIT, 0.005, source.position.y / PIXELS_PER_UNIT)
-		card.shaded = true
-		card.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-		card.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		card.alpha_scissor_threshold = 0.46
-		card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if texture != null:
-			card.material_override = _prop_material(texture)
-		parent.add_child(card, true)
-		projected_scenery.project(card, "Prop", _prop_material(texture), true)
+	PROPS.field_props(parent, projected_scenery, props, CATALOG.theme_for(grass_settings), seed_value, tiles, ring)
 
 
 func show_objective(at: Vector3) -> void:
@@ -382,20 +349,6 @@ func clear_objective() -> void:
 		projected_scenery.remove_scope(objective_prop)
 		objective_prop.queue_free()
 		objective_prop = null
-
-func _prop_material(texture: Texture2D) -> ShaderMaterial:
-	if not prop_materials.has(texture):
-		var material := ShaderMaterial.new()
-		material.shader = PROP_SHADER
-		material.set_shader_parameter("albedo_texture", texture)
-		_track_snow(material)
-		prop_materials[texture] = material
-	return prop_materials[texture]
-
-func _foot_offset(texture: Texture2D) -> float:
-	var image := projected_scenery.geometry.image_for(texture)
-	var bottom := image.get_used_rect().end.y
-	return float(bottom) - texture.get_height() * 0.5
 
 func _track_snow(material: ShaderMaterial) -> void:
 	material.set_shader_parameter("snow_cover", snow_cover)

@@ -4,6 +4,7 @@ const COTTAGE_ART := preload("res://scripts/hd_cottage.gd")
 const HOUSE_3D := preload("res://scripts/hd_village_house3d.gd")
 const V2_SCENERY := preload("res://scripts/hd_village_v2_layout.gd")
 const V2_GAMEPLAY := preload("res://scripts/village_v2_gameplay_runtime.gd")
+const CURIOS := preload("res://scripts/hd2d/village/curios.gd")
 
 const LILITA := preload("res://scripts/lilita.gd")
 const CHARACTER_ART := preload("res://scripts/hd2d/character_art.gd")
@@ -38,6 +39,9 @@ var walker_card: Sprite3D
 var _dodge_projection := preload("res://scripts/fx/lilita_afterimage.gd").TrailProjection.new()
 var height_guide: MeshInstance3D
 var scenery: V2_SCENERY
+var road_lamps := preload("res://scripts/hd2d/village/road_lamps.gd").new()
+var curios: CURIOS
+var surprises := preload("res://scripts/hd2d/village/surprises.gd").new()
 var mapping: V2_GAMEPLAY
 var snow_materials: Array[ShaderMaterial] = []
 var snow_cover := 0.0
@@ -69,6 +73,7 @@ func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted
 	walker = source as LILITA
 	mapping = village.village_layout
 	environment_setup("VillageWeather")
+	weather.interval_seconds = 300.0
 	# The west cutaway needs distant conifers beyond the authored walk hull.
 	OUTDOOR_LIGHT.horizon(self,true)
 	if is_instance_valid(prebuilt_scenery) and prebuilt_scenery.get_parent() == null and village.village_survey_file.is_empty():
@@ -84,6 +89,10 @@ func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted
 	mapping.build_collision(field.get_node("WalkBoundaries"), scenery.full_layout)
 	bind_cottage()
 	scenery.bind_outdoor(self)
+	# Only a playable visit owns these transient nodes, not standalone preview rigs.
+	curios = CURIOS.new()
+	curios.setup(self)
+	surprises.setup(self)
 	mapping.fit_house_bases(scenery.voxel_village.landmarks)
 	sync_well_delivery()
 	walker_card = make_card(null, walker_height)
@@ -538,6 +547,11 @@ func make_height_guide(height: float) -> MeshInstance3D:
 	guide.position = Vector3.ZERO
 	guide.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return guide
+
+func update_time_of_day(delta: float) -> void:
+	super.update_time_of_day(delta)
+	road_lamps.sync(night_amount)
+
 
 func add_lamp_at_world(world_pos: Vector3, range_radius: float = 2.35) -> OmniLight3D:
 	var lamp := OmniLight3D.new()

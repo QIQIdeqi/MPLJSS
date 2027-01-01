@@ -36,8 +36,15 @@ func _draw() -> void:
 	props.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.position.y < b.position.y)
 	for prop: Dictionary in props:
 		var foot: Vector2 = map.position + prop.position * ratio
-		var art: Vector2 = prop.size * ratio
-		draw_texture_rect(prop.texture, Rect2(foot - art * Vector2(0.5, prop.foot_fraction), art), false)
+		# Top-down editor symbols show the same solid allowance as placement.
+		var span: Vector2 = prop.collision * ratio
+		if span == Vector2.ZERO:
+			draw_circle(foot, 2.4, Color("#86c579"))
+		else:
+			var box := Rect2(foot - span * .5, span)
+			draw_rect(box, Color("#51363c"))
+			draw_rect(box, Color("#f5c26e"), false, 1.0)
+			draw_line(foot, foot + Vector2.RIGHT.rotated(-prop.yaw) * span.x * .5, Color.WHITE, 1.0)
 	var layers: Array[Dictionary] = [preset.locked_ground, preset.locked_props]
 	for i in layers.size():
 		var layer := layers[i]

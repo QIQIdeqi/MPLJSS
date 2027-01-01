@@ -1,6 +1,7 @@
 extends SceneTree
 const PROJECTION := preload("res://scripts/projected_scenery/world_projection.gd")
-const TRAIL := preload("res://scripts/projected_scenery/trail_paint.gd")
+const TRAIL := preload("res://scripts/hd2d/regions/wilds.gd")
+const GATE := preload("res://scripts/hd2d/threshold.gd")
 var checks := 0
 var fails := 0
 
@@ -28,38 +29,45 @@ func run() -> void:
 			var anchor := Node3D.new()
 			root.add_child(anchor)
 			anchor.rotation.y = -PI*.5 if vertical else 0.
-			TRAIL.new().paint(anchor,projection,kind,sizes[kind],
-					func(x:float,z:float)->float:return x*.035+z*.015,26)
-			var group = projection.objects.back()
-			var size:Vector2 = sizes[kind]
-			var extents:AABB = group.art.mesh.get_aabb()
-			check(group.profile == &"painted_facets" and not group.source.visible,kind+" source")
-			check(group.art.mesh is ArrayMesh and group.art.mesh.get_surface_count()==1,kind+" single draw")
-			check(extents.size.x>=size.x*.86 and extents.size.z>=size.y*.33 and extents.size.y>.12,kind+" volumes")
-			check(extents.size.x<=size.x*1.16 and extents.size.z<=size.y*1.16,kind+" trim")
-			var valid := true
-			for uv:Vector2 in group.recipe.uvs:
-				valid = valid and Rect2(0,0,1.001,1.001).has_point(uv)
-			check(valid,kind+" UV range")
-			group.group_fade.update(true,.5)
-			check(group.art.material_override != group.surface_material and group.shadow.visible,kind+" fade")
-			group.group_fade.update(false,.5)
-			check(group.art.material_override == group.surface_material,kind+" recovery")
+			var made := TRAIL.trail(anchor, projection, kind, sizes[kind],
+					func(x: float,z: float) -> float: return x*.035+z*.015, 26)
+			check(made and projection.mesh_groups.size() == 1, kind + " one occlusion group")
+			var group = projection.mesh_groups.back()
+			var size: Vector2 = sizes[kind]
+			var extents: AABB = group._bounds
+			check(group.has_voxels() and not group._parts.is_empty(), kind + " occupied geometry")
+			check(extents.size.x >= size.x * .86 and extents.size.z >= size.y * .33
+					and extents.size.y > .12, kind + " volumes")
+			check(extents.size.x <= size.x * 1.16 and extents.size.z <= size.y * 1.16, kind + " trim")
+			var world_bounds := anchor.transform * extents
+			check(is_equal_approx(world_bounds.size.x, extents.size.z if vertical else extents.size.x),
+					kind + " sealed cells rotate with model")
+			for model: MeshInstance3D in group._parts:
+				check(model.mesh is ArrayMesh and model.mesh.get_surface_count() > 0
+						and model.mesh.has_meta("solid_cells"), kind + " baked volume")
+			group.group_fade.update(true, .5)
+			for model: MeshInstance3D in group._parts:
+				check(model.material_override.shader == TRAIL.PROPS.VOX.FADE, kind + " fade")
+			group.group_fade.update(false, .5)
+			for model: MeshInstance3D in group._parts:
+				check(model.material_override == TRAIL.PROPS.VOX.material(), kind + " recovery")
 			projection.remove_scope(anchor)
 			anchor.free()
-			check(projection.objects.is_empty(),kind+" unloaded")
-	var frame := Sprite3D.new()
-	frame.texture = preload("res://art/village_v2/full_restoration/gate.png")
-	frame.pixel_size = 1.24 / frame.texture.get_height()
-	frame.rotation_degrees.x = -24.0
-	frame.offset = Vector2(0,frame.texture.get_height()*.5)
-	var border := preload("res://scripts/projected_scenery/trail_gate.gd").new().from_card(frame)
-	var open := true
-	for i in range(0,border.indices.size(),3):
-		var uv:PackedVector2Array = border.uvs
-		if Geometry2D.is_point_in_polygon(Vector2(.5,.6),PackedVector2Array([uv[border.indices[i]],uv[border.indices[i+1]],uv[border.indices[i+2]]])):
-			open = false
-	check(open and border.indices.size()>0 and border.depth>.05,"boss frame leaves encounter portal open")
-	frame.free()
-	print("TRAIL PAINT %d/%d" % [checks-fails,checks])
+			check(projection.mesh_groups.is_empty(), kind + " unloaded")
+	var source := Node2D.new()
+	root.add_child(source)
+	var stage := Node3D.new()
+	root.add_child(stage)
+	var gate := GATE.new()
+	gate.build(source, 2.1, Vector2(120, 0))
+	gate.project(stage, Vector3.ZERO)
+	var frame = gate.projection.mesh_groups[0]
+	var samples: Array[Vector3] = [Vector3(0, .4, -.7)]
+	check(frame.has_voxels() and not frame.blocks(Vector3(0, .4, .7), samples),
+			"open volume leaves centre clear")
+	samples = [Vector3(-.46, .4, -.7)]
+	check(frame.blocks(Vector3(-.46, .4, .7), samples), "stone jamb is visible")
+	source.free()
+	stage.free()
+	print("TRAIL MODELS %d/%d" % [checks-fails, checks])
 	quit(1 if fails else 0)

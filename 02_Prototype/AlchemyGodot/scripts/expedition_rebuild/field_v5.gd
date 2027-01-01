@@ -420,7 +420,7 @@ func _update_loot(delta: float) -> void:
 					sleeping.remove_at(i)
 			if sleeping.is_empty():
 				_remembered_drops.erase(key)
-	if arena_gate.is_empty():
+	if not _remembered_drops.is_empty() and arena_gate.is_empty():
 		_restore_chunk_drops_bounded(chunk_at(player.position))
 	super._update_loot(delta)
 
@@ -561,19 +561,25 @@ func _resident_keys(at: Vector2, floor: PackedVector2Array, retain := false) -> 
 		coarse_view.position = floor[0]
 		for p: Vector2 in floor:
 			coarse_view = coarse_view.expand(p)
-	for y in range(-1,2):
-		for x in range(-1,2):
-			var key := active + Vector2i(x,y)
-			if key == active:
-				continue
-			var b := _chunk_bounds(key)
-			var distance := at.distance_squared_to(at.clamp(b.position,b.end))
-			if distance <= (SEAM_APPROACH + extra) ** 2:
-				keys.append(key)
-				continue
-			var padded := b.grow(VIEW_APPROACH + extra)
-			if coarse_view.has_area() and coarse_view.intersects(padded) and _view_overlaps(padded, floor):
-				keys.append(key)
+	# Skip the neighbour ring only when both probes are strictly inside.
+	# Combat and active-event retention below still run in the interior.
+	var home := _chunk_bounds(active)
+	var interior := home.grow(-SEAM_APPROACH - extra - 1.0).has_point(at) and (
+		not coarse_view.has_area() or home.grow(-VIEW_APPROACH - extra - 1.0).encloses(coarse_view))
+	if not interior:
+		for y in range(-1, 2):
+			for x in range(-1,2):
+				var key := active + Vector2i(x,y)
+				if key == active:
+					continue
+				var b := _chunk_bounds(key)
+				var distance := at.distance_squared_to(at.clamp(b.position,b.end))
+				if distance <= (SEAM_APPROACH + extra) ** 2:
+					keys.append(key)
+					continue
+				var padded := b.grow(VIEW_APPROACH + extra)
+				if coarse_view.has_area() and coarse_view.intersects(padded) and _view_overlaps(padded, floor):
+					keys.append(key)
 	# An underway encounter must end according to the encounter rules, not
 	# according to camera angle or the direction the player faces.
 	if retain and encounter != null:
@@ -785,14 +791,13 @@ func _world_terrain() -> void:
 
 
 func _sync_gate_art() -> void:
-	if not arena_gate.is_empty() or not is_instance_valid(_source_host):
+	if not arena_gate.is_empty() or not is_instance_valid(effects):
 		return
 	for key: Vector2i in boss_gates:
 		var gate: Dictionary = boss_gates[key]
 		if seen_bosses.has(gate.id) and not _gate_art.has(key):
 			_gate_art[key] = FX.portal(effects, gate.position, 1.55)
-			var entrance := THRESHOLD.new()
-			entrance.build(_gate_art[key], BOSS_GATE_REVEAL_SECONDS, player.position)
+			_add_threshold(_gate_art[key], BOSS_GATE_REVEAL_SECONDS)
 
 
 func build_authored_scenery(host: Node3D, unit: float) -> void:
@@ -1085,6 +1090,9 @@ func _walk_box_open(a: Vector2, b: Vector2, radius: float) -> bool:
 	var pad := Vector2.ONE * maxf(radius, 0.0)
 	var lo := a.min(b) - pad
 	var hi := a.max(b) + pad
+	for entrance in active_thresholds:
+		if entrance.touches_box(lo, hi):
+			return false
 	var key := chunk_at(lo)
 	if key != chunk_at(hi):
 		return false
@@ -1095,6 +1103,9 @@ func _walk_box_open(a: Vector2, b: Vector2, radius: float) -> bool:
 func lab_can_walk(p: Vector2, radius: float=0.0) -> bool:
 	if not p.is_finite():
 		return false
+	for entrance in active_thresholds:
+		if entrance.blocks_feet(p, radius):
+			return false
 	if not arena_gate.is_empty():
 		return _rift_arena.grow(-radius).has_point(p)
 	if radius <= 0.01:
@@ -1259,7 +1270,7 @@ func _route_step_open(from: Vector2, waypoint: Vector2, distance_sq: float, radi
 	# Probe the exact same first point. An interior box entirely in this
 	# open grid is sufficient. Use the full seam/foot test otherwise.
 	var p := from.lerp(tip, 1.0 / steps)
-	if arena_gate.is_empty() and radius > 0.01:
+	if arena_gate.is_empty() and radius > 0.01 and active_thresholds.is_empty():
 		var space: V5_SPACE = _chunk_space.get(chunk_at(p))
 		var pad := Vector2.ONE * radius
 		if space != null and space.box_open(p - pad, p + pad):
@@ -1274,7 +1285,12 @@ func _route_short_step(from: Vector2, to: Vector2, radius: float) -> Vector2:
 func _route_detour(finder: AStarGrid2D, space: RefCounted, from: Vector2, target: Vector2, radius: float) -> Vector2:
 	var a: Vector2i = space.point_cell(from)
 	var b: Vector2i = space.point_cell(target)
+	var changed: Array[Vector2i] = []
+	for entrance in active_thresholds:
+		entrance.mark_route(finder, space, radius, a, changed)
 	var path := finder.get_point_path(a, b, true)
+	for cell in changed:
+		finder.set_point_solid(cell, false)
 	for i in range(mini(path.size()-1, 6), 0, -1):
 		if _clip_line(from, path[i], radius).is_equal_approx(path[i]):
 			return path[i]

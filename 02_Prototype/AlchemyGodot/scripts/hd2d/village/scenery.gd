@@ -37,6 +37,7 @@ var projection: PROJECTION
 var structures: Dictionary[int, ShaderMaterial] = {}
 var landmarks: Dictionary[String, Node3D] = {}
 var crop_count := 0
+var garden := preload("res://scripts/hd2d/village/garden.gd").new()
 var lamp_count := 0
 var pine_count := 0
 var unmatched: Array[String] = []
@@ -435,6 +436,7 @@ func _commit_batches(layer := "VillageDressing") -> Node3D:
 					"greyford/waterlily", "greyford/crag", "greyford/ledge", "greyford/pots"]:
 				group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			props.add_child(group, true)
+			garden.register_batch(id, group, poses)
 	batches.clear()
 	return props
 

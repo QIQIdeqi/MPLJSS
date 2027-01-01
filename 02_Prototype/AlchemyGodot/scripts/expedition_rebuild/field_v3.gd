@@ -153,7 +153,7 @@ func build_authored_scenery(host: Node3D, unit: float) -> void:
 	_scenery.name = "HollowsScenery"
 	host.add_child(_scenery)
 	if ResourceLoader.exists(V3_SCENERY):
-		load(V3_SCENERY).build(_scenery,layout,unit)
+		load(V3_SCENERY).build(_scenery, layout, unit, host.landscape.projected_scenery if host.get("landscape") else null)
 
 func authored_surface_at(p: Vector2) -> StringName:
 	if not lab_can_walk(p):

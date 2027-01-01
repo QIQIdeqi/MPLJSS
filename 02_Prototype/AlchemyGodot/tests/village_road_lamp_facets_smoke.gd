@@ -62,13 +62,15 @@ func _check_high_gate(rig) -> void:
 		if not part or groups.size() != 1:
 			check(false, "a lantern has exactly one fade group")
 			continue
+		var opaque := part.material_override as ShaderMaterial
+		check(opaque != VOX.material() and opaque.shader == VOX.OPAQUE, "the switch controls only this lamp's material")
 		var fade = groups[0].group_fade
 		fade.update_sightline(true, .15)
 		check(part.material_override.shader == VOX.FADE
 				and is_equal_approx(part.material_override.get_shader_parameter("card_opacity"), .25),
 				"the post and glass fade together")
 		fade.update_sightline(false, .4)
-		check(part.material_override == VOX.material(), "the lantern recovers its opaque material")
+		check(part.material_override == opaque, "the lantern recovers its own opaque material")
 	check(expected.is_empty(), "every roadside lantern mounted exactly once")
 	check(sockets == 32 and lit == sockets, "all market light sockets are lit at their model positions")
 
