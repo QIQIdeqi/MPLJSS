@@ -50,6 +50,7 @@ var _elevated_keys := {}
 # Cache only exact physics samples. The following render may read the same
 # feet, but never add render-only positions to the cache. Mounts clear it.
 var _contact_heights: Dictionary[Vector2, float] = {}
+var _contact_frame := -1
 var _sampling_contacts := false
 var _chunk_physics := {}
 var _gorge_bodies: Dictionary = {}
@@ -909,7 +910,12 @@ func _refresh_location() -> void:
 			nearest_gate = gate
 
 func _physics_process(delta: float) -> void:
-	_contact_heights.clear()
+	# Catch-up ticks query the previous tick's final feet again before
+	# moving the crowd. Heights are immutable until a chunk changes.
+	var frame := Engine.get_process_frames()
+	if frame != _contact_frame:
+		_contact_frame = frame
+		_contact_heights.clear()
 	_tick_route_budget()
 	if startup_complete and not ended and arena_gate.is_empty() and not world_controls_blocked():
 		var active_now := chunk_at(player.position)

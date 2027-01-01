@@ -341,15 +341,28 @@ func _disk(at: Vector2, radius: float, share := 1.0, step := 0, hole := 0.0) -> 
 			_strike(e,share,step)
 
 func _on_lines(p: Vector2,w: float) -> bool:
-	for i in range(1,s.points.size(),2):
-		if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,s.points[i-1],s.points[i])) <= (w+9.0)**2:
+	var points: Array = s.points
+	var radius_sq := (w+9.0)**2
+	for i in range(1,points.size(),2):
+		if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,points[i-1],points[i])) <= radius_sq:
 			return true
 	return false
 
 func _sweep(w: float,share := 1.0,step := 0) -> void:
 	s.width = maxf(4,w*2.0*sqrt(s.power))
+	var points: Array = s.points
+	if points.size() < 2:
+		return
+	# Reject only distant candidates. The exact segment and terrain tests
+	# still decide every hit, including endpoints and grazing contacts.
+	var bounds := Rect2(points[0], Vector2.ZERO)
+	for point: Vector2 in points:
+		bounds = bounds.expand(point)
+	bounds = bounds.grow(absf(w+9.0)+1.0)
 	for e in enemies.duplicate():
-		if not _valid(e) or not _on_lines(e.body.position,w): continue
+		if not _valid(e): continue
+		var at: Vector2 = e.body.position
+		if not bounds.has_point(at) or not _on_lines(at,w): continue
 		if n in SETUPS or s.group in [10,13]:
 			var source: Vector2 = g if n in SETUPS or n in [104,107,136] else o
 			if not _ground_allowed(m.quality_context,source,e.body.position): continue

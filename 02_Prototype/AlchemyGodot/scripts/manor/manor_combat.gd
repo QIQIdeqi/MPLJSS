@@ -2,6 +2,7 @@ extends RefCounted
 ## One room clock drives damage, poses and warnings. No scene-tree timers can
 ## finish an attack during a level-up, after retreat or in a subsequent room.
 
+const REDRAW := preload("res://scripts/run/combat_redraw.gd")
 const GROUND := preload("res://scripts/world_events/root_ground.gd")
 const HAND := preload("res://scripts/manor/straw_hand.gd")
 const LOOK := preload("res://scripts/manor/manor_art.gd")
@@ -656,7 +657,7 @@ func advance(delta: float, player, hurt: Callable, check_wall := Callable()) -> 
 				state.events.erase(e)
 	state.shield = shield
 	_pose()
-	front.queue_redraw()
+	REDRAW.request(front)
 
 func show_scorch() -> bool:
 	# A separate freeze ability can also stop a scorched hand.

@@ -62,6 +62,10 @@ func run() -> void:
 	field._pacing_recovering = false
 	field.until_spawn = 999.0
 	field.until_attack = 1000.0
+	# The starter now casts independently of the basic attack. Isolate
+	# the arrival clock from both, and keep the explicit damage checks below.
+	for skill in field.alchemy_system.skills.runtimes:
+		skill.cooldown_left = 1000.0
 	var encounter = field.world_events
 	check(encounter != null and field.startup_complete, "real deterministic Trade Road loads")
 	if encounter == null or not field.startup_complete:

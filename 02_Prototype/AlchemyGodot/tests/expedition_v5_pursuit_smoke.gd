@@ -275,6 +275,8 @@ func _perspective(f) -> void:
 	_remove_all(enc)
 	var view := VIEW.new()
 	var world := VIEW.WORLD.new()
+	# This camera-only fixture skips the full view setup. Own its prebuilt FX root.
+	world.add_child(world.attack_effects)
 	view.world_view = world
 	world.field = f
 	world.camera = Camera3D.new()

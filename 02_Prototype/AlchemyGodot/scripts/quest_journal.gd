@@ -41,8 +41,11 @@ func _input(event):
 			_select(wrapi(_selected + (1 if event.keycode==KEY_DOWN else -1), 0, Assay.SITES.size()))
 		elif event.keycode in [KEY_TAB, KEY_LEFT, KEY_RIGHT]:
 			var notes:=page.book.find_children("Note*", "Button", false, false)
+			if page.book.has_node("CurrentQuest"):
+				notes.append(page.book.get_node("CurrentQuest"))
 			if not notes.is_empty():
-				notes[(notes.find(get_viewport().gui_get_focus_owner())+1)%notes.size()].grab_focus()
+				var direction:=-1 if event.keycode==KEY_LEFT or event.shift_pressed else 1
+				notes[wrapi(notes.find(get_viewport().gui_get_focus_owner())+direction,0,notes.size())].grab_focus()
 		elif event.is_action_pressed("ui_accept"):
 			var button := get_viewport().gui_get_focus_owner() as Button
 			if button and page.book.is_ancestor_of(button): button.pressed.emit()
@@ -62,8 +65,7 @@ func close():
 	page.hide()
 	get_tree().paused=false
 
-# J opens only the field assay index. Query helpers below are also used by
-# the village objective tracker and do not drive a second journal screen.
+# Keep the assay index and its keyboard focus. The header links to the live objective.
 func open():
 	if not page:
 		page=Album.new()
@@ -93,10 +95,12 @@ func _found(index:int, slot:int) -> bool:
 
 func _draw_album():
 	var book:=page.book
-	STYLE.heading(book,"滴试图鉴")
+	var reading_task:=book.has_node("QuestProgress")
+	STYLE.heading(book,"任务手记" if reading_task else "滴试图鉴")
 	STYLE.rail(book,352)
-	STYLE.shade(book,Rect2(42,168+_selected*57,275,46),Color("#d6a66d48"),Color.TRANSPARENT)
-	book.draw_rect(Rect2(42,168+_selected*57,3,46),STYLE.GOLD)
+	if not reading_task:
+		STYLE.shade(book,Rect2(42,168+_selected*57,275,46),Color("#d6a66d48"),Color.TRANSPARENT)
+		book.draw_rect(Rect2(42,168+_selected*57,3,46),STYLE.GOLD)
 	book.draw_line(Vector2(414,225),Vector2(1190,225),STYLE.LINE)
 	if not _details:
 		for slot in 2:
@@ -105,7 +109,7 @@ func _draw_album():
 			var tex:=ART.ingredient(Assay.SITES.values()[_selected][2]) if found else ART.instrument("sealed")
 			STYLE.ring(book,center,95,F.MINT if slot==0 and found else F.GOLD,found)
 			book.draw_texture_rect(tex,Rect2(center-Vector2(42,42),Vector2(84,84)),false,Color.WHITE if found else STYLE.SOFT)
-	F.keys(book,["↑↓|切换地点","Esc|返回图鉴" if _details else "Esc|关闭图鉴"])
+	F.keys(book,["↑↓|切换地点","Esc|返回图鉴"] if _details else ["↑↓|切换地点","Tab|切换选项","Enter|查看","Esc|关闭图鉴"])
 
 func _layout():
 	var book:=page.book
@@ -146,6 +150,33 @@ func _album():
 			if not has_focus:
 				button.grab_focus()
 				has_focus=true
+	var task:Dictionary=_field_task() if field.combat else field._town_task_definition()
+	if not task.is_empty():
+		var title:="任务详情  ›  %s    %s"%[task.get("title",""),task.get("description","")]
+		var objective:=UI.button(book,Rect2(216,12,1024,46),title,17)
+		objective.name="CurrentQuest"
+		objective.clip_text=true
+		objective.tooltip_text="查看任务进度和炼金建议"
+		F.action(objective,false,17)
+		objective.pressed.connect(_read_task.bind(task))
+		if not has_focus: objective.grab_focus()
+
+func _read_task(task:Dictionary):
+	_details=true
+	_layout()
+	UI.label(page.book,Rect2(414,110,776,48),str(task.get("title","当前任务")),27,F.GOLD)
+	var progress:=UI.label(page.book,Rect2(414,165,776,45),_record(),17,STYLE.SOFT)
+	progress.name="QuestProgress"
+	var description:=str(task.get("description",""))
+	if task.has("detail"): description+="\n"+str(task.detail)
+	line(description,240,20,64,F.PAPER)
+	var tip:=str(task.get("next",""))
+	if tip.is_empty() and not field.combat: tip=_next(str(task.get("id","")))
+	line(tip,305,18,68,F.MINT)
+	var recipe:=_formula()
+	line(recipe[0],392,19,56,F.GOLD)
+	line(recipe[1],452,17,82,F.PAPER)
+	_back_button()
 
 func _read_note(data:Array,o:Dictionary):
 	_details=true
@@ -165,6 +196,9 @@ func _read_note(data:Array,o:Dictionary):
 		line("首株定霜阵方向。引敌入阵冻 2 秒，带迷雾瓶冻 3 秒。首批稻草人另冻 3 秒。" if o.choice==0 else "首株定火线方向。敌人过线再打 +12，带火墙 +18。首批稻草人失去 35% 生命。",458,17,76,F.MINT)
 	if o.site in ["silk","chest","rut","bridge"]:
 		line("先取石样，再完成滴试。首领战获得"+("冰镀，每次护膜 +12。" if o.choice==0 else "焰镀，每次护膜 +8、伤害 +18。"),458,17,76,F.MINT)
+	_back_button()
+
+func _back_button():
 	var button:=UI.button(page.book,Rect2(414,570,188,48),"返回图鉴")
 	button.name="BackToAlbum"
 	F.action(button,true,18)
@@ -198,12 +232,13 @@ func _record() -> String:
 func _next(id:String) -> String:
 	match id:
 		"V01","V02","V03","V04","V05","herb_delivery","spring_report","road_report": return "跟随菱形标记，到目标身旁按 %s 交互。"%Keys.label("interact")
-		"salt","salt_supply": return "工房制成的药能带出村。野外调和的药只在当局有效。"
+		"salt": return "选「技能炼金」，变剂槽留空。炼成火球后可选「加入下次出战」，再去高台雾门。"
+		"salt_supply": return "需要火粉和露水。在工房选已有的材料，点缺少的搭配材料追踪来源。"
 		"town_c01_gate":
 			if field.save.get_value("trial","retry",false):
-				return "进外围约 8 秒后首领门会出现。不必重查渗漏点，可先调和。"
+				return "进外围约 8 秒后首领门会出现。不必重查白根，可先调和。"
 			if field.save.get_value("trial","foraged",false):
-				return "朝任意方向步行，出现标记后调查渗漏点，找到首领门。"
+				return "在外围找冒黑雾的取样架，调查白根。首领门出现后可先整备再挑战。"
 			return Pairs.missing_herbs(field.save)+"。野外调和可跳过，采齐后按 %s 返村。"%Keys.label("herb_return")
 		"town_c02_gate": return "雾门选巡逻小路，追查哨点。可试火球配迷雾瓶。"
 		"road_lead": return "取样后可按 %s 撤离。也可以直接挑战首领，不必来回跑。"%Keys.label("herb_return")
@@ -266,14 +301,14 @@ func _formula() -> Array:
 				if not plan.is_empty():
 					return ["已预选 %d 瓶 · 封签护身"%plan.size(),"雾门可换药，确认出战才消耗。带药进入外围可挡 18 点伤害。"]
 				if field.first_mist_available():
-					return ["药包的回礼 · 封签","按 %s 用露水和雾苔炼迷雾瓶，带进外围可挡 18 点伤害。\n野外再调魂针，两招先后命中同一目标就能回血。"%Keys.label("alchemy")]
+					return ["药包的回礼 · 封签","按 %s 选技能炼金，露水配雾苔炼迷雾瓶。带进外围可挡 18 点伤害。\n野外再调魂针，两招先后命中同一目标就能回血。"%Keys.label("alchemy")]
 				if not stock.is_empty():
 					return ["药包的回礼 · 封签","在高台雾门选一瓶成药，进入外围可挡 18 点伤害。"]
 				return ["空手也能出发","进外围按 %s 免费调和，临时药剂回村消散。"%Keys.label("alchemy")]
 			return ["药屋与野外","工房的成药能带出村。野外调和只在本次探险有效。"]
 		return ["工房存药  ·  %d 种可带出村"%stock.size(),"工房制药，雾门装配。迷雾瓶和火墙能触发蒸爆。\n带三至四种留第一槽，五种留前两槽。完成事件或进首领战后结算返还。"]
 	var gathering=field.quality_gathering
-	if gathering and gathering.first_trip and not gathering.sites[1].get("harvested",false):
+	if gathering and gathering.first_trip and gathering.sites.size()>1 and not gathering.sites[1].get("harvested",false):
 		return ["莉莉塔的采药笔记","湿地里有雾苔，白霜矿皮下有硝霜。击退矿旁魔物或完成一次事件就能采矿。"]
 	if build.root_tone!="" and field.level_id==&"greyford_01":
 		var tip:="触发共鸣或双药反应，下一批也会中招。" if build.root_primed() else "带%s触发双药反应或五槽共鸣，可再生效一批。"%preload("res://scripts/skills/quality_skill_catalog.gd").title(build.root_partner())

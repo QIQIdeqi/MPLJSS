@@ -1,6 +1,7 @@
 extends Node2D
 ## Hits and damage receipts drive these screen-space accents. This never
 ## changes collision, AI, damage, casts, time scale, or objective progress.
+const REDRAW := preload("res://scripts/run/combat_redraw.gd")
 const GRAPHICS := preload("res://scripts/settings/graphics.gd")
 const MOTIONS := preload("res://art/vfx/distillery/motions.png")
 const CONTACT_ROW := 27
@@ -95,7 +96,7 @@ func opponent(at:Vector2, from:Vector2, amount:float, baseline:float, finisher:b
 	contacts.append({"at":at,"dir":dir,"height":elevation,"critical":critical,
 		"grade":grade,"time":0.0,"duration":[.14,.17,.19][grade]})
 	set_process(true)
-	queue_redraw()
+	REDRAW.request(self)
 
 func received(dealt:float, health_cap:float, incoming_direction:Vector2) -> void:
 	if dealt <= 0.0:
@@ -106,7 +107,7 @@ func received(dealt:float, health_cap:float, incoming_direction:Vector2) -> void
 	hurt_duration = .30
 	hurt_left = hurt_duration
 	set_process(true)
-	queue_redraw()
+	REDRAW.request(self)
 
 func blocked(toward_source:Vector2) -> void:
 	if hurt_left > 0.0 and not guarded:
@@ -117,7 +118,7 @@ func blocked(toward_source:Vector2) -> void:
 	hurt_duration = .18
 	hurt_left = hurt_duration
 	set_process(true)
-	queue_redraw()
+	REDRAW.request(self)
 
 func _process(delta:float) -> void:
 	if not is_instance_valid(field):

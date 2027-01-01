@@ -32,10 +32,16 @@ static func paint(layer: CanvasItem, at: Vector2, radius: float, tint: Color, ph
 		armed: bool, visibility := 1.0, cuts: Array = []) -> void:
 	# Triangulate tiny flecks near the origin. Far from spawn the world-space
 	# polygon area suffers cancellation. Clipping still uses world coordinates.
+	var count := clampi(ceili(radius * 0.52), 15, 72)
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
 	if cuts.is_empty():
 		layer.draw_set_transform(at)
 		at=Vector2.ZERO
-	var count := clampi(ceili(radius * 0.52), 15, 72)
+		points.resize(count * 4)
+		colors.resize(count * 4)
+		indices.resize(count * 6)
 	for index in count:
 		var turn := index * 2.39996
 		var wave := 0.5 + 0.5 * sin(phase * 5.5 + turn * 1.7)
@@ -44,13 +50,31 @@ static func paint(layer: CanvasItem, at: Vector2, radius: float, tint: Color, ph
 		var center := at + Vector2.from_angle(turn) * (radius - span) * spread
 		var tangent := Vector2.from_angle(turn + wave) * span
 		var across := tangent.orthogonal() * (0.46 + wave * 0.22)
-		var spot := PackedVector2Array([center - tangent, center - across - tangent * 0.23,
-			center + tangent * 0.83, center + across])
+		var a := center - tangent
+		var b := center - across - tangent * 0.23
+		var c := center + tangent * 0.83
+		var d := center + across
 		var color := tint.lerp(Color.WHITE, 0.13 + wave * 0.44)
 		color.a = visibility * ((0.57 + wave * 0.40) if armed else (0.26 + wave * 0.31))
 		if cuts.is_empty():
-			layer.draw_colored_polygon(spot, color)
+			# Each uncut fleck is convex. Submit the same two triangles in
+			# painter order, without triangulating a separate polygon per spot.
+			var v := index * 4
+			var k := index * 6
+			points[v] = a
+			points[v+1] = b
+			points[v+2] = c
+			points[v+3] = d
+			for j in 4:
+				colors[v+j] = color
+			indices[k] = v+3
+			indices[k+1] = v
+			indices[k+2] = v+1
+			indices[k+3] = v+1
+			indices[k+4] = v+2
+			indices[k+5] = v+3
 			continue
+		var spot := PackedVector2Array([a,b,c,d])
 		var pieces: Array[PackedVector2Array] = [spot]
 		for cut: PackedVector2Array in cuts:
 			var remainder: Array[PackedVector2Array] = []
@@ -61,6 +85,7 @@ static func paint(layer: CanvasItem, at: Vector2, radius: float, tint: Color, ph
 			if piece.size() >= 3 and not Geometry2D.triangulate_polygon(piece).is_empty():
 				layer.draw_colored_polygon(piece, color)
 	if cuts.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(layer.get_canvas_item(), indices, points, colors)
 		layer.draw_set_transform(Vector2.ZERO)
 
 # Render in the same local physics pixels as the attack. The battle view

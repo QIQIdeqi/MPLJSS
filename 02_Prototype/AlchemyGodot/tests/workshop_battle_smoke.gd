@@ -4,12 +4,25 @@ const KIT := preload("res://scripts/alchemy/workshop_combat.gd")
 const CATALOG := preload("res://scripts/alchemy/workshop_catalog.gd")
 const DROPS := preload("res://data/materials/drop_table.gd")
 
+class StationaryPlayer extends Node2D:
+	var walked_this_frame := false
+	var forced_motion := false
+	var locked := false
+
 var failures := 0
-var player := Node2D.new()
+var player := StationaryPlayer.new()
 var enemies: Array[Dictionary] = []
 var ended := false
 var boss_death = null
 var fx_count := 0
+var alchemy_system: Dictionary
+
+func damage_enemy(target: Dictionary, amount: float) -> float:
+	strike_enemy(target, amount)
+	return amount
+
+func _loot_path_clear(_a: Vector2, _b: Vector2) -> bool:
+	return true
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -107,7 +120,18 @@ func run() -> void:
 	check("已备齐" in tracking.tracking_text and "1/1" in tracking.tracking_text, "same-tag pickup satisfies both")
 	var piercer := SkillManager.new()
 	piercer.setup(&"pierce", self)
-	piercer.add_skill(&"sk_soul_needle")
+	# V0.3 soul needles only pierce when the host has the matching rune.
+	var runes := preload("res://scripts/skills/quality_runes.gd").new()
+	alchemy_system = {"skills":piercer}
+	runes.setup(self)
+	runes.set_hosts(["sk_soul_needle"])
+	runes.random.seed = 9107
+	runes.configure_talents({"w7":1}, false, "pierce", true)
+	runes.enqueue("draft:level:2")
+	check("pierce" in runes.current_offers(), "pierce offer available")
+	check(runes.claim("draft:level:2", "pierce", "sk_soul_needle", 0, "", runes.offer_revision()), "pierce socket")
+	piercer.quality_runes = runes
+	piercer.set_quality_skills(["sk_soul_needle"])
 	enemies[0].body.position = Vector2(40, 0)
 	enemies[1].body.position = Vector2(75, 2)
 	enemies[2].body.position = Vector2(80, 40)

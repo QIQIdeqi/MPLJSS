@@ -311,6 +311,8 @@ func _controls() -> void:
 		label(feedback,Vector2(720,746),15,AQUA)
 	elif not feedback.is_empty() and ("失败" in feedback or "变化" in feedback or "不足" in feedback or "缺少" in feedback):
 		label(feedback.left(48),Vector2(720,746),15,ui.WARN)
+	elif not feedback.is_empty() and (ui.potion_mode or ui.brew_potion != ""):
+		label(feedback.left(48),Vector2(720,746),15,AMBER)
 
 func _keys() -> void:
 	var drag: Variant = get_viewport().gui_get_drag_data()

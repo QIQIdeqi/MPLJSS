@@ -8,20 +8,51 @@ const LIFE := [1.5,1.5,2.4,1.3,0.81,1.25,1.8,2.8,2.4,2.6,1.1,2.2,1.8,0.32,6.0,1.
 
 static func _targets(m, at: Vector2, reach: float, enemies: Array, one := false) -> Array:
 	var list: Array = []
+	var distances := PackedFloat64Array()
+	var nearest := -1
+	var best := INF
+	var tied := false
+	var range_sq := reach * reach
 	for e: Dictionary in enemies:
-		if m._living(e) and at.distance_squared_to(e.body.position) <= reach*reach:
-			list.append(e)
-	list.sort_custom(func(a,b): return at.distance_squared_to(a.body.position) < at.distance_squared_to(b.body.position))
+		if not m._living(e):
+			continue
+		var dist := at.distance_squared_to(e.body.position)
+		if not (dist <= range_sq):
+			continue
+		if one:
+			if dist < best:
+				best = dist
+				nearest = list.size()
+				tied = false
+			elif dist == best:
+				tied = true
+		list.append(e)
+		distances.append(dist)
+	# Keep the original sort order for ties. Only skip sorting when the
+	# unique nearest target is reachable, and never trace the same ray twice.
+	var tested_first := one and nearest >= 0 and not tied
+	if tested_first:
+		var point: Vector2 = list[nearest].body.position
+		if m._flight_clip(at, point).distance_squared_to(point) <= 1.0:
+			return [list[nearest]]
+	# Preserve the original comparison and insertion order, including ties.
+	# Avoid reading two Node2D positions on every comparator call.
+	var order := range(list.size())
+	order.sort_custom(func(a: int, b: int): return distances[a] < distances[b])
 	if one:
-		for e in list:
+		for i in range(int(tested_first), list.size()):
+			var e: Dictionary = list[order[i]]
 			var pos: Vector2 = e.body.position
 			if m._flight_clip(at,pos).distance_squared_to(pos)<=1.0: return [e]
 		return []
-	for i in range(list.size()-1,-1,-1):
-		var point: Vector2 = list[i].body.position
-		if m._flight_clip(at,point).distance_squared_to(point)>1.0:
-			list.remove_at(i)
-	return list
+	var visible: Array = []
+	for i in range(order.size()-1,-1,-1):
+		var e: Dictionary = list[order[i]]
+		var point: Vector2 = e.body.position
+		if m._flight_clip(at,point).distance_squared_to(point)<=1.0:
+			visible.append(e)
+	visible.reverse()
+	return visible
 
 
 

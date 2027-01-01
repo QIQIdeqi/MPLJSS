@@ -1,5 +1,6 @@
 extends Node2D
 
+const REDRAW := preload("res://scripts/run/combat_redraw.gd")
 const CHARACTER_ART := preload("res://scripts/hd2d/character_art.gd")
 const PIXEL_SCALE := 0.88
 const FEET_OFFSET := -51
@@ -228,7 +229,7 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 			return
 		if before_shots.is_valid():
 			before_shots.call(delta)
-		queue_redraw()
+		REDRAW.request(self)
 		return
 	elapsed += delta
 	if not locked and phase != Phase.DASH:
@@ -344,7 +345,7 @@ func advance(delta: float, player: CharacterBody2D, hurt: Callable, burst: Calla
 			hurt.call(float(ZONE_DAMAGE[boss_style]), Vector2.ZERO)
 			if attacks_stopped:
 				return
-	queue_redraw()
+	REDRAW.request(self)
 
 # A fence can stop every dash at the same point. Only the recovery may
 # sidestep. Check both the slide and its exit before committing to it.

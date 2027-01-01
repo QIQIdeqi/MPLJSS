@@ -84,6 +84,7 @@ func _ready() -> void:
 	_build_tabs()
 	_build_potions()
 	guide_toggle=Marker.make_toggle(%Selection,Vector2(1195,22),build_ui)
+	guide_toggle.toggled.connect(func(enabled:bool): _guide_hidden = not enabled)
 	_flat_button(guide_toggle)
 	_build_suggestions()
 	_build_tracking()
@@ -508,6 +509,7 @@ var lesson # Legacy probes check for the retired modal.
 var suggested:=""
 var marker:Control
 var guide_toggle:Button
+var _guide_hidden:=false
 const Marker=preload("res://scripts/guide_marker.gd")
 var followup:=Button.new()
 var keep_brewing := Button.new()
@@ -587,7 +589,7 @@ func open() -> void:
 	if not profile or visible:
 		return
 	suggested=""
-	guide_toggle.set_pressed_no_signal(not profile.has_crafted_skill("sk_mist_flask"))
+	guide_toggle.set_pressed_no_signal(not _guide_hidden and not profile.has_crafted_skill("sk_mist_flask"))
 	panel.show()
 	brew_potion = ""
 	potion_mode = false
@@ -637,13 +639,14 @@ func _recipe_target() -> Control:
 	if selected_tray>=0: return null
 	var name_of_skill:=FORGE.SKILLS.title(suggested)
 	if ingredients.is_empty():
-		feedback.text="材料放好啦，按回车试试。"
+		feedback.text=("首炉必成" if plan.teaching else "材料已齐")+"  ·  回车炼%s，成药可在雾门装配。"%name_of_skill
 		return null if %Brew.disabled else %Brew
 	var next:String=ingredients[0]
 	var names:="%s + %s"%[MATERIALS.name_of(plan.main),MATERIALS.name_of(plan.aux)]
 	if ingredients.size()==2:
 		feedback.text="可试%s  ·  %s。也可以自由搭配。"%[name_of_skill,names]
-		if suggested==FORGE.TEACH_SKILL: feedback.text="旧书嘀咕着：「火粉配露水，炼火球。别烧着我的书页！」"
+		if suggested==FORGE.TEACH_SKILL: feedback.text="旧书：「火粉配露水，变剂槽留空，就能炼出火球！」"
+		elif suggested=="sk_mist_flask": feedback.text="露水 + 雾苔炼迷雾瓶，变剂槽留空。工房成药能带出村，野外调和只管这一趟。"
 	else:
 		feedback.text="再加%s可炼%s。也可以换一种材料。"%[MATERIALS.name_of(next),name_of_skill]
 	return material_rows[next].button
@@ -821,7 +824,7 @@ func _refresh_formulas() -> void:
 	use_potion.text = "带回技能页　→　×%d" % forecast.stock
 	use_potion.tooltip_text = "返回技能炼金并选好这瓶变剂。技能炼成后才会消耗。"
 	if not forecast.unlocked:
-		feedback.text = "击败庄园主，取得变剂配方和专属素材。"
+		feedback.text = "普通技能在「技能炼金」直接炼。击败庄园主后，来这里炼变剂改变技能。"
 	elif not forecast.ready:
 		var missing := PackedStringArray()
 		for id: String in [forecast.main,forecast.aux]:
@@ -829,7 +832,7 @@ func _refresh_formulas() -> void:
 				missing.append(MATERIALS.name_of(id))
 		feedback.text = "缺少%s　·　击败庄园主可获得变剂素材。" % "、".join(missing)
 	else:
-		feedback.text = "每炉消耗两种素材各 1 份　·　炼成的变剂可在技能炼金中使用。"
+		feedback.text = "两种素材各 1 份。变剂带回技能页，可将普通技能变成三种变体中的一种。"
 
 func _refresh_batch() -> void:
 	var capacity := int(forecast.get("max_batch", 0))
@@ -878,6 +881,8 @@ func _refresh_skill() -> void:
 		if not forecast.ready:
 			feedback.text = "缺少" + FORGE.POTIONS[brew_potion] if brew_potion != "" and modifier_stock[brew_potion] == 0 else "材料不足"
 			%Counters.add_theme_color_override("font_color",WARN)
+		elif brew_potion != "" and selected_skill == suggested and not profile.has_crafted_skill(selected_skill):
+			feedback.text = "加变剂会随机炼出变体。想炼普通%s，请先「取下变剂」。" % FORGE.SKILLS.title(selected_skill)
 	_suggest_material()
 
 func _units(id: String) -> int:
