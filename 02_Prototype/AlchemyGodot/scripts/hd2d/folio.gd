@@ -13,7 +13,6 @@ const MUTED := Color("#c6b9b3")
 const EDGE := Color("#514455")
 const COPPER := Color("#423441")
 const BRASS := Color("#b89460")
-static var _display_font: SystemFont
 
 
 static func veil(shade: ColorRect) -> void:
@@ -31,16 +30,8 @@ static func box(fill: Color, edge: Color, r := 4, width := 1) -> StyleBoxFlat:
 	return result
 
 
-static func display_font() -> SystemFont:
-	if not _display_font:
-		_display_font = SystemFont.new()
-		_display_font.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC"])
-		_display_font.fallbacks = [preload("res://ui/fonts/TrialFallback.res")]
-		_display_font.font_weight = 600
-		_display_font.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-		_display_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-		_display_font.allow_system_fallback = true
-	return _display_font
+static func display_font() -> Font:
+	return preload("res://ui/fonts/TrialYuan700.res")
 
 
 static func plate(fill: Color, edge: Color, pad := 8.0) -> StyleBoxFlat:

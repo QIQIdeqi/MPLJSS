@@ -48,16 +48,30 @@ func _pick_fireball(furnace) -> void:
 func _story(village) -> Dictionary:
 	return village.save.get_value("story_workbench", "progress", {}).duplicate(true)
 
+# Run once without flags (the direct path) and once with -- --loading-test
+# to exercise the staged furnace, codex and first usable frame together.
+func _wait_for_reveal() -> bool:
+	var deadline := Time.get_ticks_msec() + 30000
+	while root.has_node("LoadingCover") or root.has_node("StoryBookHandoff"):
+		if Time.get_ticks_msec() >= deadline:
+			return _check(false, "The workshop route must hand control back")
+		await process_frame
+		OS.delay_usec(500)
+	return true
+
 func _run() -> void:
 	if not _check(not OS.get_cmdline_user_args().has("--migration-test"), "This check needs isolated, writable saves"):
 		_finish()
 		return
 	var menu = _menu()
 	menu.get_node("Actions/Start").pressed.emit()
-	if not _check(is_instance_valid(menu.prologue), "New Game still plays the opening book"):
+	if not await _wait_for_reveal() or not _check(is_instance_valid(menu.prologue), "New Game still plays the opening book"):
 		_finish()
 		return
 	menu.prologue.finish_prologue()
+	if not await _wait_for_reveal():
+		_finish()
+		return
 	var village = current_scene
 	if not _check(village != menu and village.startup_complete and village.story_quest.active_step().id == "V01", "New Game enters the real village with V01 active"):
 		_finish()
@@ -115,6 +129,9 @@ func _run() -> void:
 	await process_frame
 	menu = _menu()
 	menu.get_node("Actions/Continue").pressed.emit()
+	if not await _wait_for_reveal():
+		_finish()
+		return
 	village = current_scene
 	if not _check(village != menu and village.startup_complete and _story(village) == progress, "Continue opens the in-progress village without completing any new tasks"):
 		_finish()
@@ -143,6 +160,16 @@ func _run() -> void:
 	village.queue_free()
 	await process_frame
 	menu = _menu()
+	if ProjectSettings.get_setting("application/config/custom_user_dir_name") == "AlchemyTrial_V032a":
+		# The two-map edition deliberately has no separate pre-stocked workshop.
+		_check(not menu.has_node("Actions/Workshop") and not menu.has_method("open_workshop_trial"),
+				"Only the campaign workshop is reachable")
+		_check(not FileAccess.file_exists(path.get_basename() + ".workshop-demo.cfg"),
+				"No standalone demo save is created")
+		_check(FileAccess.get_sha256(path) == regular_hash, "Returning to the menu preserves the campaign")
+		await preload("res://tests/support/release_fixture.gd").finish(self)
+		_finish()
+		return
 	menu.get_node("Actions/Workshop").pressed.emit()
 	village = current_scene
 	_check(village != menu and village.workbench_ui.visible and village.save_path == path.get_basename() + ".workshop-demo.cfg", "the menu demo opens a separate pre-stocked profile")

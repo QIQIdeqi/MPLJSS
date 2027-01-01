@@ -13,7 +13,13 @@ const WALK_DISTANCE := 92.0
 const FARMER := {"columns": 6, "foot": Vector2(99, 150), "scale": HAND_HEIGHT / 88.0}
 const GLEANER := {"columns": 6, "foot": Vector2(99, 150), "scale": HAND_HEIGHT / 93.0}
 const OVERSEER := {"columns": 4, "foot": Vector2(320, 246), "scale": HAND_HEIGHT / 98.0}
+# Locomotion uses the same painted height as each attack. Each cycle contains two steps.
+const HAND_WALKS := {"hoe":"hoe_walk", "glean":"glean_walk", "whip":"whip_walk"}
+const HAND_STRIDE := 51.5
 const ACTIONS := {
+	"hoe_walk": [12, {"columns":4, "foot":Vector2(88,120), "scale":FARMER.scale}, "res://art/manor/actors/hoe_walk.png"],
+	"glean_walk": [12, {"columns":4, "foot":Vector2(88,120), "scale":GLEANER.scale}, "res://art/manor/actors/glean_walk.png"],
+	"whip_walk": [12, {"columns":4, "foot":Vector2(88,120), "scale":OVERSEER.scale}, "res://art/manor/actors/whip_walk.png"],
 	"lord": [42, LORD, "res://art/manor/actors/lord.png"],
 	"walk": [12, WALK, "res://art/manor/actors/walk.png"],
 	"sweep": [31, LORD, "res://art/manor/actors/sweep.png"],
@@ -35,7 +41,7 @@ static func warm(art: Sprite2D) -> void:
 		return
 	var tree := art.get_tree()
 	var sheets: Dictionary = art.get_meta(&"manor_sheets")
-	for action in ["walk", "seal", "hoe", "glean", "whip", "rally", "backlash", "sweep", "claw", "rent"]:
+	for action in ["walk", "seal", "hoe", "glean", "whip", "rally", "hoe_walk", "glean_walk", "whip_walk", "backlash", "sweep", "claw", "rent"]:
 		if sheets.has(action):
 			continue
 		var path: String = ACTIONS[action][2]
@@ -58,6 +64,12 @@ static func share_sheets(lord: Sprite2D, hand: Sprite2D) -> void:
 static func walk(art: Sprite2D, distance: float) -> void:
 	var gait := fposmod(distance, WALK_DISTANCE) / WALK_DISTANCE
 	pose(art,"walk",gait * int(ACTIONS.walk[0]) / FPS)
+
+
+static func hand_walk(art: Sprite2D, role: String, distance: float, face_left: bool) -> void:
+	var action: String = HAND_WALKS[role]
+	var gait := fposmod(distance,HAND_STRIDE) / HAND_STRIDE
+	pose(art,action,gait * int(ACTIONS[action][0]) / FPS,face_left)
 
 
 static func pose(art: Sprite2D, action: String, seconds: float, face_left: bool = true) -> void:

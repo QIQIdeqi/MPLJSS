@@ -53,12 +53,9 @@ var ui
 var reduced := false
 var time := 0.0
 var _flights: Array[Dictionary] = []
-var _numbers := FontVariation.new()
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_numbers.base_font = get_theme_default_font()
-	_numbers.variation_embolden = 0.16
 
 func sprite(id: String, center: Vector2, extent: Vector2, opacity := 1.0, rotation_radians := 0.0) -> void:
 	if opacity <= 0.002:
@@ -102,14 +99,14 @@ func diamond(center: Vector2, r: float, col: Color) -> void:
 	var y := Vector2(0,r * 1.3)
 	draw_colored_polygon(PackedVector2Array([center-x,center-y,center+x,center+y]),col)
 
-func label(value: String, pos: Vector2, font_size: int, col: Color, align := HORIZONTAL_ALIGNMENT_CENTER, numeric := false) -> void:
+func label(value: String, pos: Vector2, font_size: int, col: Color, align := HORIZONTAL_ALIGNMENT_CENTER, _numeric := false) -> void:
 	# Keep pixel art nearest-filtered. Rasterize glyphs at their final screen
 	# size and snap their baseline after both the panel and window transforms.
 	var screen := get_viewport().get_stretch_transform() * get_global_transform_with_canvas()
 	var scale_px := screen.get_scale().x
 	if scale_px <= 0.0:
 		return
-	var font: Font = _numbers if numeric else get_theme_default_font()
+	var font := get_theme_default_font()
 	var pixels := maxi(12,roundi(font_size * scale_px))
 	var origin := screen * pos
 	if align != HORIZONTAL_ALIGNMENT_LEFT:

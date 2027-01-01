@@ -68,6 +68,14 @@ var _town_card_anchors: Dictionary[String, Vector2] = {}
 static var prebuilt_scenery: Node3D
 
 func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted, field: Node2D) -> void:
+	prepare_site(source, state, field)
+	if not scenery.full_layout:
+		scenery.build()
+	for step in setup_steps():
+		step.call()
+
+
+func prepare_site(source: CharacterBody2D, state: RefCounted, field: Node2D) -> void:
 	cottage_state = state
 	village = field
 	walker = source as LILITA
@@ -85,10 +93,21 @@ func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted
 		scenery.authored_plan=mapping.layout
 		scenery.name = "GreyfordV2"
 		add_child(scenery)
-		scenery.build()
-	mapping.build_collision(field.get_node("WalkBoundaries"), scenery.full_layout)
-	bind_cottage()
-	scenery.bind_outdoor(self)
+
+
+# Complete the surveyed floor and collision before changing any art. The
+# ordered steps are local to this visit; no actor or mutable world is cached.
+func setup_steps() -> Array[Callable]:
+	var steps: Array[Callable] = [
+		mapping.build_collision.bind(village.get_node("WalkBoundaries"), scenery.full_layout),
+		bind_cottage,
+	]
+	steps.append_array(scenery.outdoor_steps(self))
+	steps.append_array([_setup_visit, setup_town_markers, _finish_visit])
+	return steps
+
+
+func _setup_visit() -> void:
 	# Only a playable visit owns these transient nodes, not standalone preview rigs.
 	curios = CURIOS.new()
 	curios.setup(self)
@@ -118,7 +137,9 @@ func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted
 	if "--village-snow-preview" in OS.get_cmdline_user_args():
 		weather.upcoming.assign([WEATHER.Kind.SNOW, WEATHER.Kind.CLEAR])
 		preview_next_weather()
-	setup_town_markers()
+
+
+func _finish_visit() -> void:
 	setup_puddles(puddle_ground_height, RandomNumberGenerator.new().randi())
 	walker.footstep.connect(_on_ground_step)
 	update_view(0.0)

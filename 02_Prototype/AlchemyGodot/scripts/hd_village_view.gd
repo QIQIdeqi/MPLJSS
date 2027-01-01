@@ -15,7 +15,37 @@ var reference_size: Vector2
 var reference_focal_px: float
 var last_foot_position := Vector3.INF
 
+# Synchronous callers (including F6) and covered transitions share the same
+# scene recipe. Only the latter may yield; the field owns the suspended view.
 func attach(source: Node2D) -> void:
+	_install_view(source)
+	var boundary := village.get_node("WalkBoundaries/RoadAndRiverbank")
+	world_view.setup(village.player, boundary.get_meta("outdoor_road"), village.cottage, village)
+	_finish_view()
+
+
+func attach_sliced(source: Node2D) -> bool:
+	if not source._village_staging():
+		return false
+	var started := Time.get_ticks_usec()
+	_install_view(source)
+	world_view.prepare_site(village.player, village.cottage, village)
+	if not world_view.scenery.full_layout:
+		await world_view.scenery.build_sliced(get_tree())
+		if not source._village_staging():
+			return false
+	for step in world_view.setup_steps():
+		if Time.get_ticks_usec() - started >= WORLD.V2_SCENERY.SLICE_USEC:
+			await get_tree().process_frame
+			if not is_inside_tree() or is_queued_for_deletion() or not source._village_staging():
+				return false
+			started = Time.get_ticks_usec()
+		step.call()
+	_finish_view()
+	return true
+
+
+func _install_view(source: Node2D) -> void:
 	village = source
 	layer = -1
 	var container := preload("res://scripts/hd2d/world_frame.gd").new()
@@ -30,8 +60,9 @@ func attach(source: Node2D) -> void:
 	container.install(viewport)
 	world_view = WORLD.new()
 	viewport.add_child(world_view)
-	var boundary := village.get_node("WalkBoundaries/RoadAndRiverbank")
-	world_view.setup(village.player, boundary.get_meta("outdoor_road"), village.cottage, village)
+
+
+func _finish_view() -> void:
 	preload("res://scripts/hd2d/town_hud.gd").install(village, world_view)
 	coordinates = village.get_node("Interface/WorldCoordinates")
 	coordinates.hide()

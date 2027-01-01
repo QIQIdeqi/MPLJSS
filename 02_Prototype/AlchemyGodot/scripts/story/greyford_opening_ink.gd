@@ -3,6 +3,7 @@ extends Node2D
 
 const GRACE := preload("res://assets/story/portraits/grace.png")
 const LILITA := preload("res://assets/story/portraits/lilita.png")
+const FACE := preload("res://ui/fonts/TrialYuan700.res")
 const CANVAS := Vector2(1280, 720)
 const START := 2.75
 const END := 60.0
@@ -46,9 +47,6 @@ var _time := -1.0
 var _camera: Camera3D
 var _people: Dictionary
 var _bounds := Rect2(Vector2.ZERO, CANVAS)
-var _text := SystemFont.new()
-var _strong := SystemFont.new()
-var _heading := FontVariation.new()
 var _veil := GradientTexture2D.new()
 var _bubble := StyleBoxFlat.new()
 var _tag := StyleBoxFlat.new()
@@ -65,15 +63,6 @@ var _characters_per_second := 0.0
 
 
 func _ready() -> void:
-	for font: SystemFont in [_text, _strong]:
-		font.font_names = PackedStringArray(["Microsoft YaHei", "SimHei", "Noto Sans SC"])
-		font.fallbacks = [preload("res://ui/fonts/TrialFallback.res")]
-		font.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-		font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-	_strong.font_weight = 900
-	_heading.base_font = _strong
-	_heading.variation_embolden = 0.045
-
 	var gradient := Gradient.new()
 	gradient.colors = PackedColorArray([Color("#40211700"), Color("#46211513"), Color("#260c00bd")])
 	gradient.offsets = PackedFloat32Array([0.0, 0.53, 1.0])
@@ -140,8 +129,8 @@ func _village_name() -> void:
 	var opacity := _ramp(3.10, 3.55) * (1.0 - _ramp(6.59, 7.27))
 	var y := 351.0 + 12.0 * (1.0 - _ramp(3.10, 3.59)) - 9.0 * _ramp(6.59, 7.27)
 	draw_rect(_bounds, Color(0.059, 0.079, 0.167, 0.32 * (1.0 - _ramp(6.59, 7.4))))
-	_title("格雷弗德村", 96, y, _heading, opacity)
-	_title("1.2034717...", 36, y + 58.0, _text, _ramp(3.24, 3.60) * (1.0 - _ramp(6.58, 7.16)))
+	_title("格雷弗德村", 96, y, FACE, opacity)
+	_title("1.2034717...", 36, y + 58.0, FACE, _ramp(3.24, 3.60) * (1.0 - _ramp(6.58, 7.16)))
 
 
 func _portrait(texture: Texture2D, at: Vector2, wide: float, flip: bool, lit: float) -> void:
@@ -203,9 +192,9 @@ func _measure(index: int) -> void:
 	_widths.resize(_rows.size())
 	_bubble_size = Vector2(148, _rows.size() * 36 + 35)
 	for i in _rows.size():
-		_widths[i] = _width(_text, _rows[i], FONT_SIZE)
+		_widths[i] = _width(FACE, _rows[i], FONT_SIZE)
 		_bubble_size.x = maxf(_bubble_size.x, _widths[i] + 50.0)
-	_tag_size = Vector2(_width(_strong, NAMES[cue[2]], NAME_SIZE) + 36.0, 32)
+	_tag_size = Vector2(_width(FACE, NAMES[cue[2]], NAME_SIZE) + 36.0, 32)
 	var duration: float = cue[1] - cue[0]
 	_characters_per_second = maxf(15.0, words.length() / (0.52 * duration))
 
@@ -249,13 +238,13 @@ func _balloon(index: int) -> void:
 	_tag.bg_color = Color(TAG_COLORS[who], opacity)
 	_tag.border_color = Color(GOLD, opacity)
 	draw_style_box(_tag, name_box)
-	_label(_strong, name_box.position + Vector2(18, 23), NAMES[who], NAME_SIZE, Color(IVORY, opacity))
+	_label(FACE, name_box.position + Vector2(18, 23), NAMES[who], NAME_SIZE, Color(IVORY, opacity))
 	var count := ceili((_time - start) * _characters_per_second)
 	for i in _rows.size():
 		if count <= 0:
 			break
 		var base := rect.position + Vector2((_bubble_size.x - _widths[i]) * 0.5, 48 + i * 36)
-		_label(_text, base, _rows[i].left(count), FONT_SIZE, Color(IVORY, opacity))
+		_label(FACE, base, _rows[i].left(count), FONT_SIZE, Color(IVORY, opacity))
 		count -= _rows[i].length()
 
 

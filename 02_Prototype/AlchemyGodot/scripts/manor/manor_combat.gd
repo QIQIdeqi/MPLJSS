@@ -645,7 +645,7 @@ func _hand_tick(m: Dictionary, dt: float, player: Vector2) -> void:
 	for key in ["slow_left","freeze_left","root_left","root_fx"]:
 		if m.has(key):
 			m[key] = maxf(0.0, float(m[key]) - dt)
-	mob.art.position.y = 0.0
+	mob.walking = false
 	mob.velocity = Vector2.ZERO
 	m.windup = {}
 	if not mob.cast.is_empty() and (mob.cast.cancelled or mob.cast.time >= mob.cast.duration):
@@ -684,9 +684,12 @@ func _hand_tick(m: Dictionary, dt: float, player: Vector2) -> void:
 			# Shared field contacts resolve the whole group once after movement.
 			mob.velocity = heading * (92.0 if mob.role == "hoe" else 77.0) * haste * speed
 			if mob.velocity.length() > 0.1:
+				# Actual travel only: neither knockback nor running into walls advances the legs.
+				var before := mob.position
 				_move(m,mob.velocity * dt)
-				mob.stride += dt * haste * 8.0
-				mob.art.position.y = -absf(sin(mob.stride)) * 3.0
+				var travelled := mob.position.distance_to(before)
+				mob.walking = travelled > 0.001
+				mob.stride = fposmod(mob.stride + travelled,LOOK.HAND_STRIDE)
 	if mob.cast.is_empty():
 		mob.state = mob.State.CHASE
 	else:
@@ -836,7 +839,7 @@ func snapshot() -> Dictionary:
 	for m in members:
 		var mob: HAND = m.body
 		hands.append({"role":mob.role,"slot":mob.manor_slot,"at":mob.position,"hp":m.hp,"haste":mob.haste,
-			"cooldown":mob.cooldown,"rally":mob.rally_in,"token":mob.attack_token,
+			"cooldown":mob.cooldown,"rally":mob.rally_in,"token":mob.attack_token,"stride":mob.stride,
 			"root_touched":m.has("root_touched"),"ember":m.get("root_ember",0.0),
 			"freeze":m.get("freeze_left",0.0),"root_fx":m.get("root_fx",0.0)})
 	return {"duel_count":duel_count,"duel":duel.snapshot() if duel else {},"cycle":_cycle,"round":_round,"step":_step,"clock":state.clock,
@@ -915,6 +918,7 @@ func restore(data: Dictionary) -> void:
 		member.body.haste = h.haste
 		member.body.rally_in = h.rally
 		member.body.attack_token = h.token
+		member.body.stride = float(h.get("stride",0.0))
 	state.events = data.events.duplicate(true)
 	for e: Dictionary in state.events:
 		if e.has("caster"):

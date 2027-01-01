@@ -28,11 +28,8 @@ func _ready() -> void:
 		_values.clear()
 	if self == get_node_or_null("/root/GameSettings"):
 		get_tree().root.theme = FOLIO.theme()
-		# 工房和战斗也会直接调用 ThemeDB 绘字，仅在主题首选字体缺中文时补齐。
-		var primary := get_tree().root.theme.default_font.get_rids()
-		var ts := TextServerManager.get_primary_interface()
-		if primary.is_empty() or not ts.font_has_char(primary[0], "庄".unicode_at(0)):
-			ThemeDB.fallback_font.fallbacks = [preload("res://ui/fonts/TrialFallback.res")]
+		# Match the global theme in direct CanvasItem text calls as well.
+		ThemeDB.fallback_font = FOLIO.display_font()
 	_save_timer = Timer.new()
 	_save_timer.one_shot = true
 	_save_timer.wait_time = 0.25

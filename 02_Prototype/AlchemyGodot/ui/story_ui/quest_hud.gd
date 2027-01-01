@@ -29,7 +29,6 @@ const DESCRIPTION_SWAP_SECONDS := 0.8
 		_layout()
 
 static var _scrims: Dictionary = {}
-static var _display_serif: SystemFont
 
 var _state: Dictionary = {}
 var _old_state: Dictionary = {}
@@ -339,18 +338,9 @@ func _style_minor(label: Label) -> void:
 static func _single_line(value: String) -> String:
 	return value.replace("\r\n", " ").replace("\n", " ").replace("\r", " ").strip_edges()
 
-static func _serif_font() -> SystemFont:
-	if _display_serif == null:
-		_display_serif = SystemFont.new()
-		# Source Han / Noto on Linux, locally installed Song-style faces on
-		# Windows and macOS. System glyph fallback retains legibility on PC
-		# installations missing the first-choice CJK face.
-		_display_serif.font_names = PackedStringArray([
-			"Noto Serif CJK SC", "Source Han Serif SC", "SimSun", "宋体", "Songti SC", "Noto Serif", "serif"
-		])
-		_display_serif.fallbacks = [preload("res://ui/fonts/TrialFallback.res")]
-		_display_serif.font_weight = 680
-	return _display_serif
+# Retain the shared title API for notices and boss captions.
+static func _serif_font() -> Font:
+	return FOLIO.display_font()
 
 static func _get_scrim(centered := false) -> Texture2D:
 	var key := int(centered)

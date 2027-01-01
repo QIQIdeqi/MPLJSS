@@ -55,9 +55,7 @@ static func install(overlay: Control) -> void:
 	clasp.draw.connect(TRIM.draw_clasps.bind(clasp))
 	sheet.add_child(clasp)
 	clasp.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var type := FontVariation.new()
-	type.base_font = F.display_font()
-	type.variation_embolden = 0.7
+	var type := F.display_font()
 	for label: Label in [player.text_current, player.text_previous]:
 		label.add_theme_font_override("font", type)
 		var reserve := ColorRect.new()

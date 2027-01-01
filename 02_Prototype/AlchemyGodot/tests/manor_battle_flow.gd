@@ -1,7 +1,7 @@
 extends SceneTree
 ## Use real campaign and expedition stages. Optional HD_FRAMES captures the live viewport.
 const OUTSKIRTS := "res://scenes/levels/greyford_01_boss.tscn"
-const WILDS := "res://scenes/expedition_rebuild/greyford_wilds.tscn"
+const WILDS := "res://scenes/levels/greyford_wilds.tscn"
 const STEP := 1.0 / 60.0
 var field
 var boss

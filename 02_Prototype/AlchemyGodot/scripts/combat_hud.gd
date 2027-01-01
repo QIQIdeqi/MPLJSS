@@ -73,14 +73,8 @@ func _ready() -> void:
 	title.add_theme_font_override("font", F.display_font())
 	# Finish the 3D camera projection before placing the two actor gauges.
 	process_priority = 22
-	var boss_face := FontVariation.new()
-	boss_face.base_font = QUEST_TYPE._serif_font()
-	boss_face.variation_embolden = 0.73
-	$Boss/Name.add_theme_font_override("font", boss_face)
-	var figure_face := FontVariation.new()
-	figure_face.base_font = $Boss/Percentage.get_theme_default_font()
-	figure_face.variation_embolden = 0.4
-	$Boss/Percentage.add_theme_font_override("font", figure_face)
+	# The trial theme is already a native 700 weight. Keep numerals and
+	# names on the same face without a second synthetic emboldening pass.
 	$Boss.draw.connect(_draw_manor)
 	phase_caption = Label.new()
 	phase_caption.name = "PacingPhase"
@@ -202,7 +196,10 @@ func _process(delta: float) -> void:
 	_refresh_traveler(brewing)
 	var build = field.get("quality_battle")
 	var lines := PackedStringArray()
-	if field.workshop_combat:
+	# The Wilds enter the same fight in place, without changing level_id.
+	# Suppress passive advice only; the bottle rack and manual help stay usable.
+	var manor_room: bool = field.level_id == TRIAL.MANOR or (is_instance_valid(field.boss) and field.boss.manor != null)
+	if field.workshop_combat and not manor_room:
 		var kit = field.workshop_combat
 		if not kit.item.is_empty():
 			var label := String(kit.item.get("name", ""))
@@ -213,24 +210,8 @@ func _process(delta: float) -> void:
 			lines.append(label)
 		if not kit.tracking_text.is_empty():
 			lines.append(kit.tracking_text)
-	if build and field.trial_battle:
+	if build and field.trial_battle and not manor_room:
 		var effects:=PackedStringArray()
-		if field.level_id==&"greyford_01_boss" and is_instance_valid(field.boss) and field.boss.mist_hunt and not (field.boss.manor and field.boss.manor.duel):
-			var room=field.boss.manor
-			var trigger:="共鸣" if build.active.size()==5 else "双药"
-			if room and room.root_repeat:
-				lines.append("冷滴 · 下批冰封" if build.root_tone=="trace" else "热滴 · 下批灼伤")
-			elif build.root_tone!="" and build.root_waves==0:
-				lines.append(build.root_effect())
-			elif build.root_waves==1 and build.root_primed():
-				lines.append(trigger+"可再激活一次白根")
-			if build.root_area()!="" and field.boss_fight_seconds<15.0:
-				lines.append(build.ground_tip())
-			if field.boss_fight_seconds<9.0:
-				var label:="击倒稻草人会反伤"
-				if build.active.size()==5: label="共鸣染绿 3 份 · 绿穗反噬"
-				elif preload("res://scripts/trial_battle.gd").can_react(build.active): label="双药染绿 2 份 · 绿穗反噬"
-				lines.append(label+"   H 详解")
 		if field.level_id==&"trade_road_02_boss":
 			if build.film_charges>0:
 				var progress:String="共鸣" if build.active.size()>=5 else "反应或 %d/12"%build.film_hits
@@ -248,7 +229,7 @@ func _process(delta: float) -> void:
 		if build.spring=="spark": effects.append("泉水催化 +50%")
 		if not effects.is_empty(): lines.append("  /  ".join(effects))
 	workshop_caption.text = "\n".join(lines)
-	workshop_caption.visible = not brewing and not field.ended
+	workshop_caption.visible = not manor_room and not brewing and not field.ended
 	if field.victory_return_gate and field.level_id == TRIAL.MANOR:
 		if not _trial_complete:
 			_trial_complete = QUEST_TYPE.new()
@@ -259,7 +240,6 @@ func _process(delta: float) -> void:
 			_trial_complete.present(TRIAL.END_TEXT, "", "trial_complete", false)
 		_trial_complete.visible = not field.victory_summary_open() and not field.story_leave_busy
 	$Notice.visible = not brewing
-	$Notice/Text.text = field.hint.text
 	var foot: Vector2 = field.project_dash_stamina_anchor()
 	$Foot.max_value = field.max_health()
 	var seconds := 0.0 if get_tree().paused else delta
@@ -272,13 +252,13 @@ func _process(delta: float) -> void:
 	if $Boss.visible:
 		$Boss/Name.text = field.boss.display_name
 		if field.boss.manor: $Boss.queue_redraw()
-		# The outskirts teach the attack cues without a hover gesture.
 		var hovered := get_viewport().gui_get_hovered_control()
 		var inspecting := hovered == $Boss or hovered == $Boss/Percentage
-		$Notice.visible = not brewing and (field.boss.preparation > 0.0 or inspecting or field.boss.mist_hunt or field.boss.manor != null)
+		$Notice.visible = not brewing and (field.boss.preparation > 0.0 or (not manor_room and (inspecting or field.boss.mist_hunt)))
 		$Boss/Health.max_value = field.boss.max_hp
 		$Boss/Health.update_life(field.boss.entry.hp,true,seconds)
 		$Boss/Percentage.text = field.boss.health_label()
+	$Notice/Text.text = field.hint.text if $Notice.visible else ""
 	if build != null:
 		if not quality_meter:
 			quality_meter = QUALITY_METER.new()

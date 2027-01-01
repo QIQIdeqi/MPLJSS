@@ -49,10 +49,13 @@ func run() -> void:
 	await still("04-多段闪避")
 	stage.player.dash_capacity=1
 	stage.player.restore_dash_stamina(0.0,[])
+	stage.quality_battle.assay_ward = 8.0
+	tick()
+	check(hud.workshop_caption.is_visible_in_tree() and "滴试护膜" in hud.workshop_caption.text, "field effect remains available before portal")
 	stage.portal_ready=true
 	stage.player.position=stage.portal_position
 	var hp: float = stage.hp
-	stage.enter_boss()
+	await stage.enter_boss()
 	stage=current_scene
 	if not check(stage.stage_is_boss and is_instance_valid(stage.boss),"publish greyford boss"):
 		quit(1)
@@ -77,6 +80,11 @@ func run() -> void:
 	await still("05-首领登场")
 	var target: Dictionary = stage.boss.entry
 	stage.boss.preparation=0
+	stage.boss.mist_hunt = true
+	stage.boss.quenched = true
+	stage.quality_battle.assay_ward = 8.0
+	stage.quality_battle.seal = 4.7
+	stage.quality_battle.gate_brew = "reserve"
 	dash=stage.get_node("Interface/DashStamina")
 	dash.set_process(false)
 	stage.player._spend_dash_stamina()
@@ -92,10 +100,9 @@ func run() -> void:
 	stage.damage_enemy(target,stage.boss.max_hp*0.1801)
 	tick(0.14)
 	check(is_equal_approx(bar.value,target.hp) and percent.text=="82%" and bar.damage_trail_ratio>bar.shown_ratio,"fractional hit rounds percentage up and paints loss")
-	var hint = hud.get_node("Notice/Text")
-	check(stage.boss.manor != null and hint.is_visible_in_tree(), "manor warning remains visible while fighting")
-	check(hint.text.contains(stage.boss.attack_hint()) and not hint.text.contains("%"),"boss mechanics instead of duplicate health readout")
-	check(hint.get_global_rect().position.y > bar.get_global_rect().end.y and hint.get_global_rect().end.y < hud.get_node("Foot").position.y,"prompt below boss and clear of dodge meter")
+	_check_manor_hud("first attack")
+	check(stage.boss.quenched and stage.quality_battle.seal == 4.7 and stage.quality_battle.gate_brew == "reserve",
+		"hiding effect text preserves the effects")
 	await still("06-首领受击")
 	tick(0.35)
 	check(is_zero_approx(bar.damage_trail_alpha) and is_equal_approx(bar.shown_ratio,target.hp/stage.boss.max_hp),"loss trail retires")
@@ -106,17 +113,63 @@ func run() -> void:
 	check(is_equal_approx(hp,32.0) and is_equal_approx(dash._fills[0],0.525),"reference player and dodge state")
 	over(bar)
 	tick()
-	check(hint.is_visible_in_tree(),"hover the boss gauge for tactics")
+	_check_manor_hud("hover HP")
+	over(percent)
+	tick()
+	_check_manor_hud("hover percentage")
 	mouse(Vector2(180,360))
 	tick()
-	check(hint.is_visible_in_tree() and hint.text.contains(stage.boss.attack_hint()),"leaving the header preserves the current manor warning")
+	_check_manor_hud("leave header")
 	stage.damage_enemy(target,stage.boss.max_hp*0.2)
 	stage._physics_process(0.016)
 	tick()
 	check(stage.boss.manor.duel_count==1 and percent.text=="75%" and is_equal_approx(bar.value,target.hp),"large hit stops the meter at the first gate")
-	check(hint.text.contains(stage.boss.attack_hint()) and not hint.text.contains("%"),"manor hint tracks the active mechanic")
+	_check_manor_hud("first charge")
 	preload("res://tests/support/manor_finish.gd").finish(stage, stage.boss.max_hp)
 	tick()
 	check(not panel.visible and not bar._initialized,"death immediately retires the presentation")
+	await _wilds()
 	print("COMBAT_VITALS checks=%d failures=%d display=%s"%[checks,failures,DisplayServer.get_name()])
 	quit(0 if failures==0 else 1)
+
+func _check_manor_hud(context: String) -> void:
+	var hint = hud.get_node("Notice/Text")
+	check(stage.boss.manor != null and not stage.boss.attack_hint().is_empty(), context + ": live mechanic")
+	check(not hint.is_visible_in_tree() and hint.text.is_empty() and stage.hint.text.is_empty(), context + ": no advice or dodge prompt")
+	check(not hud.workshop_caption.is_visible_in_tree() and hud.workshop_caption.text.is_empty(), context + ": no passive effect list")
+	check(hud.get_node("Boss/Health").is_visible_in_tree() and hud.get_node("Top/Time").text.begins_with("首领 ")
+		and hud.quality_meter.rack.is_visible_in_tree(), context + ": keep boss gauge, clock and skill rack")
+
+func _wilds() -> void:
+	var wilds = load("res://scenes/levels/greyford_wilds.tscn").instantiate()
+	wilds.field_seed = 26
+	wilds.save_path = "user://vitals-wilds-%s.cfg" % Time.get_ticks_usec()
+	wilds.stage_active = false
+	change_scene_to_node(wilds)
+	await scene_changed
+	stage = current_scene
+	stage.activate_stage()
+	stage.set_physics_process(false)
+	stage.player.set_physics_process(false)
+	var gate := preload("res://tests/wilds_hunt_fixture.gd").visit(stage, Vector2i(4,0))
+	if not check(not gate.is_empty(), "Wilds gate spawned"):
+		return
+	stage.player.position = gate.position
+	if not check(stage.use_gate(gate), "Wilds in-place encounter"):
+		return
+	if stage.manor_intro:
+		stage.manor_intro.skip()
+	hud = stage.get_node("Interface/CombatHUD")
+	stage.boss.preparation = 0.0
+	tick() # The live clock takes its Boss mode from the published gauge.
+	stage._physics_process(0.016)
+	tick()
+	_check_manor_hud("Wilds")
+	check(stage.use_gate(stage._return_gate), "leave the chamber")
+	tick()
+	check(not hud.get_node("Boss").visible and hud.get_node("Notice").visible
+		and not hud.get_node("Top/Time").text.begins_with("首领 "), "regular HUD restored on retreat")
+	await process_frame
+	stage.queue_free()
+	await process_frame
+	await process_frame

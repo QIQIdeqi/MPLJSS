@@ -26,7 +26,9 @@ func check_menu() -> void:
 		return
 	check(not menu.has_node("AlchemyModes") and not menu.has_node("Spellbook"), "no mode selector or book")
 	check(root.gui_get_focus_owner() == menu.get_node("Actions/Start"), "keyboard focus on Start")
-	for id in ["Start", "Continue", "SkillTest", "Workshop", "Settings", "Quit"]:
+	for id in ["SkillTest", "Workshop"]:
+		check(not menu.has_node("Actions/" + id), "No standalone test: " + id)
+	for id in ["Start", "Continue", "Settings", "Quit"]:
 		check(menu.get_node("Actions/" + id).is_visible_in_tree(), "ordinary action " + id)
 
 func run() -> void:

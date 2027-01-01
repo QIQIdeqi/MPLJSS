@@ -70,7 +70,8 @@ func setup(source: Node2D) -> void:
 			var tex := load(path) as Texture2D
 			if tex:
 				_map_art[key] = tex
-	_register_active()
+	if not field.get("slice_atlas"):
+		_register_active()
 	_boss_guide = GUIDE.new()
 	_boss_guide.name = "WildsBossGateGuide"
 	_boss_guide.tint = GATE_INK

@@ -25,23 +25,23 @@ func inspect() -> void:
 	check(not menu.has_node("Cover") and art.has_node("Wordmark"), "the title has a single wordmark")
 	check(art.has_node("Apothecary") and art.is_visible_in_tree(), "the 3D stage is visible")
 	check(art.find_children("*", "Button", true, false).is_empty(), "no extra buttons in the title artwork")
-	check(actions.get_child_count() == 6, "menu actions unchanged")
-	var workshop: Button = actions.get_node("Workshop")
+	check(actions.get_child_count() == 4, "trial menu has four actions")
+	check(not actions.has_node("SkillTest") and not actions.has_node("Workshop"), "no hidden test controls")
 	var resume := actions.get_node("Continue") as Button
 	var start := actions.get_node("Start") as Button
-	var practice := actions.get_node("SkillTest") as Button
 	var options := actions.get_node("Settings") as Button
 	var leave := actions.get_node("Quit") as Button
-	check(resume.get_index() == 0 and start.get_index() == 1 and resume.get_rect().end.y < start.position.y,
-			"continue always above new game, including when disabled")
-	check(start.get_rect().end.y < practice.position.y and practice.get_rect().end.y < workshop.position.y
-			and workshop.get_rect().end.y < options.position.y, "two games above two trials and utilities")
+	var primary := start if resume.disabled else resume
+	var other := resume if resume.disabled else start
+	check(primary.get_index() == 0 and other.get_index() == 1 and primary.get_rect().end.y < other.position.y,
+			"top row matches the active profile")
+	check(other.get_rect().end.y < options.position.y and primary.get_theme_font_size("font_size") >
+			other.get_theme_font_size("font_size"), "clear primary and secondary hierarchy")
 	check(options.position.y == leave.position.y and options.get_rect().end.x < leave.position.x,
 			"settings and exit occupy separate halves")
 	for b: Button in actions.get_children():
 		check(actions.get_global_rect().encloses(b.get_global_rect()) and b.size.y >= 44, "action hit area " + b.name)
-	check(workshop.tooltip_text.is_empty() and "独立试玩档" in workshop.accessibility_description,
-			"workshop help remains accessible")
+	check(not art.has_node("Bookmark/WorkshopNote"), "no help for removed modes")
 	if is_instance_valid(menu.message) and menu.message.visible:
 		check(menu.message.has_theme_stylebox_override("normal"), "notice uses the title theme")
 		check(is_equal_approx(menu.message.size.x, menu.size.x), "notice spans the full menu")
@@ -117,24 +117,15 @@ func _run() -> void:
 			and title.loop_begin == 0 and title.loop_end == 96 * title.mix_rate - 1, "Sky Letter loops on its last valid sample")
 	inspect()
 	check(actions.get_node("Continue").disabled, "new profile")
-	check(actions.get_node("Start").has_focus(), "new profile starts on the second row")
-	navigate(KEY_DOWN, "SkillTest")
-	navigate(KEY_DOWN, "Workshop")
+	check(actions.get_node("Start").has_focus(), "new profile starts on the primary row")
 	navigate(KEY_DOWN, "Settings")
 	navigate(KEY_RIGHT, "Quit")
 	navigate(KEY_LEFT, "Settings")
-	navigate(KEY_UP, "Workshop")
-	var note := art.get_node("Bookmark/WorkshopNote") as Label
-	actions.get_node("Workshop").grab_focus()
-	await process_frame
-	await process_frame
-	check(note.is_visible_in_tree() and note.get_line_count() == 2, "keyboard workshop help")
-	check(note.get_global_rect().position.y > actions.get_global_rect().end.y and
-			note.get_global_rect().end.y < root.get_visible_rect().end.y - 35, "workshop strip below menu, above notices")
-	actions.get_node("Settings").grab_focus()
-	await process_frame
-	await process_frame
-	check(not note.visible, "workshop help retired")
+	navigate(KEY_UP, "Start")
+	navigate(KEY_TAB, "Settings")
+	navigate(KEY_TAB, "Quit")
+	navigate(KEY_TAB, "Start")
+	navigate(KEY_DOWN, "Settings")
 	actions.get_node("Settings").pressed.emit()
 	check(settings.panel_open(), "settings open")
 	settings._panel.close()
@@ -157,6 +148,11 @@ func _run() -> void:
 	check(art._vp.render_target_update_mode == SubViewport.UPDATE_WHEN_VISIBLE, "stage resumes")
 	inspect()
 	check(menu.pending_prologue == pending, "retained pending book")
+	check(actions.get_node("Continue").has_focus(), "continue focused after cancelling")
+	navigate(KEY_DOWN, "Start")
+	navigate(KEY_DOWN, "Settings")
+	navigate(KEY_UP, "Start")
+	navigate(KEY_UP, "Continue")
 	actions.get_node("Continue").pressed.emit()
 	await process_frame
 	check(is_instance_valid(menu.prologue) and pending == menu.pending_prologue, "resumed same opening")

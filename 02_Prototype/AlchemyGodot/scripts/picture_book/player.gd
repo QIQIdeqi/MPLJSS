@@ -13,6 +13,7 @@ const STORYBOOK_SHADER = preload("res://scripts/picture_book/storybook.gdshader"
 const Narration = preload("res://scripts/picture_book/narration.gd")
 
 const DESIGN_SIZE := Vector2(1280, 720)
+const STORYBOOK_LINE_GAP := 14
 const CUE_FADE_SECONDS := 0.24
 const BOOK_FADE_IN := 0.62
 const BOOK_FADE_OUT := 0.56
@@ -162,6 +163,13 @@ func _set_text(view: Label, state: Dictionary) -> void:
 			break
 		fitted_size -= 1
 	view.add_theme_font_size_override("font_size", fitted_size)
+	if _storybook:
+		# Text measurement excludes Label's line gap. Cap it per cue so a
+		# two-line caption cannot stretch the authored rectangle.
+		view.add_theme_constant_override("line_spacing", 0)
+		var gaps := maxi(view.get_line_count() - 1, 1)
+		var room := rect.size.y - view.get_minimum_size().y
+		view.add_theme_constant_override("line_spacing", clampi(floori(room / gaps), 0, STORYBOOK_LINE_GAP))
 	view.size = rect.size
 	_apply_text_contrast(view, state)
 	var backdrop := StyleBoxFlat.new()
@@ -224,14 +232,9 @@ func _configure_storybook() -> void:
 		_sheet = ShaderMaterial.new()
 		_sheet.shader = STORYBOOK_SHADER
 		_sheet.set_shader_parameter("paper", true)
-		var song := SystemFont.new()
-		song.font_names = PackedStringArray(["SimSun", "Songti SC", "Noto Serif CJK SC", "STSong", "PMingLiU", "Microsoft YaHei"])
-		song.fallbacks = [preload("res://ui/fonts/TrialFallback.res")]
-		song.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
 		_caption_font = FontVariation.new()
-		_caption_font.base_font = song
+		_caption_font.base_font = preload("res://ui/fonts/TrialYuan700.res")
 		_caption_font.spacing_glyph = 2
-		_caption_font.variation_embolden = 0.32
 	if _storybook:
 		background_image.stretch_mode = TextureRect.STRETCH_SCALE
 		background_image.material = _sheet
@@ -240,7 +243,6 @@ func _configure_storybook() -> void:
 		text_current.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		text_current.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 		text_current.add_theme_font_override("font", _caption_font)
-		text_current.add_theme_constant_override("line_spacing", 14)
 	else:
 		background_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		text_current.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

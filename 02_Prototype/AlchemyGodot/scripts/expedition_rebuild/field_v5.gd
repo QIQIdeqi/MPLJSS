@@ -197,6 +197,14 @@ func _ready() -> void:
 	_refresh_location()
 	_world_terrain.call_deferred()
 
+func complete_departure_map() -> void:
+	# Rasterise the same initial minimap on a separate covered frame, not
+	# during terrain/physics registration and not on the first interactive tick.
+	if slice_atlas and is_instance_valid(topology_ui):
+		topology_ui._register_active()
+		slice_atlas = false
+
+
 func is_guided_departure() -> bool:
 	# This counter survives checkpoints and stays nonnegative even at 30 mobs.
 	# Gathering.first_trip instead ends as soon as the dew is collected.

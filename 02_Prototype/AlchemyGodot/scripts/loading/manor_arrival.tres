@@ -1,0 +1,12 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Texture2D" path="res://art/hd2d/characters/boss/source.png" id="arrival_0"]
+[ext_resource type="Texture2D" path="res://art/hd2d/characters/boss/source_react.png" id="arrival_1"]
+[ext_resource type="Texture2D" path="res://art/manor/actors/lord.png" id="arrival_2"]
+[ext_resource type="Texture2D" path="res://art/manor/harvest_fx.png" id="arrival_3"]
+[ext_resource type="Texture2D" path="res://art/manor/actors/hoe_walk.png" id="arrival_4"]
+[ext_resource type="Texture2D" path="res://art/manor/actors/glean_walk.png" id="arrival_5"]
+[ext_resource type="Texture2D" path="res://art/manor/actors/whip_walk.png" id="arrival_6"]
+
+[resource]
+metadata/arrival = [ExtResource("arrival_0"), ExtResource("arrival_1"), ExtResource("arrival_2"), ExtResource("arrival_3"), ExtResource("arrival_4"), ExtResource("arrival_5"), ExtResource("arrival_6")]

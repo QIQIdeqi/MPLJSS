@@ -13,11 +13,8 @@ const BOOK_HANDOFF := preload("res://scripts/story_workbench/book_handoff.gd")
 const GREYFORD_OPENING := preload("res://scripts/story/greyford_opening.gd")
 const BOOK_PRESENTATION := preload("res://scripts/story_workbench/book_presentation.gd")
 const STORY_ACTIONS := preload("res://scripts/story_workbench/action_executor.gd")
-const STORY_PROFILE_ACTIONS := preload("res://scripts/story_workbench/profile_actions.gd")
 const STORY_PLAN := preload("res://scripts/story_workbench/plan.gd")
 const STORY_QUEST := preload("res://scripts/story_workbench/quest_runtime.gd")
-const TRIAL_SUFFIX := ".workshop-demo.cfg"
-const MATERIALS := preload("res://data/materials/material_data.gd")
 const MUSIC_MIX := preload("res://scripts/audio/chip_arrangement.gd")
 const TITLE_DB := -14.0
 const MUSIC_OUT_SECONDS := 0.24
@@ -55,6 +52,12 @@ var _menu_loading := false
 var _owns_close := false
 var _quitting := false
 var _pending_load := ""
+# Keep the resolved catalog alive through the handoff. It references all level
+# previews: dropping the last reference used to make both the click and the
+# subsequent field mount synchronously decode those images a second time.
+const LEVELS := "res://levels/catalog.tres"
+var _levels: Resource
+var _pending_levels := ""
 var _pending_book := ""
 var _book_ticket: LOADING.Ticket
 var _sliced_scenery: Node3D
@@ -65,8 +68,6 @@ var _title_audible := true
 var _resume_position := 0.0
 
 func _ready() -> void:
-	if save_path.ends_with(TRIAL_SUFFIX):
-		save_path = save_path.trim_suffix(TRIAL_SUFFIX) + ".cfg"
 	$Actions/Start.pressed.connect(request_start_new)
 	$Actions/Continue.pressed.connect(continue_game)
 	$Actions/Settings.pressed.connect(GameSettings.open_panel.bind(false))
@@ -75,8 +76,7 @@ func _ready() -> void:
 	preload("res://scripts/hd2d/title.gd").new().install(self, $Actions)
 	if preload("res://scripts/ai_alchemy/access.gd").allowed(get_tree()):
 		preload("res://scripts/ai_alchemy/book/modes.gd").new().install(self, $Actions)
-	var first: Button = $Actions/Start if $Actions/Continue.disabled else $Actions/Continue
-	first.grab_focus()
+	$Actions.get_child(0).grab_focus()
 	_music = AudioStreamPlayer.new()
 	_music.bus = &"Music"
 	add_child(_music)
@@ -116,43 +116,6 @@ static func _fade_in_village(tree: SceneTree, village: Node) -> void:
 		return
 	var fade := voice.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	fade.tween_property(voice, "volume_linear", level, MUSIC_IN_SECONDS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-
-func open_skill_test() -> void:
-	if $Actions/SkillTest.disabled or _menu_loading or _entering_village or _quitting:
-		return
-	_menu_loading = true
-	var ticket := LOADING.begin(self)
-	await ticket.present()
-	if not is_inside_tree() or _quitting or not await wait_for_scenery() or not $Actions.is_visible_in_tree():
-		_menu_loading = false
-		ticket.release()
-		return
-	var scene := load("res://scenes/skill_test_stage.tscn") as PackedScene
-	var stage := scene.instantiate() if scene else null
-	var tree := get_tree()
-	if stage is FIELD:
-		stage.save_path = save_path
-		tree.root.add_child(stage)
-	var valid: bool = stage is FIELD and stage.startup_complete and stage.has_node("Interface/QualitySkillTestControls") \
-			and is_instance_valid(stage.player) and stage.player.position.is_finite() \
-			and (DisplayServer.get_name() == "headless" or is_instance_valid(stage.hd_view))
-	if valid:
-		valid = await ticket.confirm_frame(stage)
-	if not valid or _quitting:
-		if is_instance_valid(stage):
-			stage.free()
-		_menu_loading = false
-		ticket.release()
-		if not _quitting:
-			show_message("技能测试场尚未就绪，请重试。")
-		return
-	tree.root.remove_child(self)
-	tree.current_scene = stage
-	ticket.finish(stage)
-	# The guarded swap replaces change_scene_to_node(). Keep its deferred
-	# notification for listeners that start awaiting after pressing the button.
-	tree.call_deferred(&"emit_signal", &"scene_changed")
-	queue_free()
 
 func request_start_new() -> void:
 	if _menu_loading or _entering_village or _quitting or is_instance_valid(prologue):
@@ -217,13 +180,30 @@ func start_new() -> void:
 func profile_path() -> String:
 	return "" if OS.get_cmdline_user_args().has("--migration-test") else save_path
 
+# The primary action stays in the same physical slot. Use the same order for
+# Tab / accessibility navigation as for the visible rows and skip disabled Continue.
+func _place_primary(can_resume: bool) -> void:
+	var start: Button = $Actions/Start
+	var resume: Button = $Actions/Continue
+	resume.disabled = not can_resume
+	resume.focus_mode = Control.FOCUS_ALL if can_resume else Control.FOCUS_NONE
+	var first := resume if can_resume else start
+	var second := start if can_resume else resume
+	$Actions.move_child(first, 0)
+	first.position.y = 0
+	second.position.y = first.size.y + 12.0
+	first.add_theme_font_size_override("font_size", 24)
+	second.remove_theme_font_size_override("font_size")
+	start.focus_neighbor_top = start.get_path_to(resume) if can_resume else NodePath()
+
+
 func refresh_continue() -> void:
 	if OS.get_cmdline_user_args().has("--migration-test"):
-		$Actions/Continue.disabled = pending_prologue == null
+		_place_primary(pending_prologue != null)
 		return
 	var data := ConfigFile.new()
 	var has_save := FileAccess.file_exists(save_path) or FileAccess.file_exists(save_path + ".bak")
-	$Actions/Continue.disabled = not has_save or ProfileStore.load_save(data, save_path) != OK
+	_place_primary(has_save and ProfileStore.load_save(data, save_path) == OK)
 	if not $Actions/Continue.disabled:
 		# A completed opening predicts a village resume. Warm the pack only;
 		# no speculative scene, profile, actors or running weather in the title.
@@ -373,62 +353,8 @@ func cancel_prologue() -> void:
 	_fade_title(true)
 	$Actions.show()
 	refresh_continue()
-	$Actions/Continue.grab_focus()
+	$Actions.get_child(0).grab_focus()
 	show_message("序章尚未看完，点击“继续游戏”可重新观看。")
-
-func open_workshop_trial() -> void:
-	if $Actions/Workshop.disabled or _menu_loading or _entering_village or _quitting:
-		return
-	var path := save_path.get_basename() + TRIAL_SUFFIX
-	var data := ConfigFile.new()
-	var err := ProfileStore.load_save(data, path)
-	var fresh := err == ERR_FILE_NOT_FOUND
-	if fresh:
-		err = OK
-	if err == OK:
-		var plan := load_story_plan()
-		if plan == null:
-			show_message("工房试玩需要有效的剧情计划。")
-			return
-		var store := ProfileStore.new()
-		store.setup(data, path)
-		# Demo stocks are seeded independently; do not pay past campaign rewards or
-		# show past presentation while setting up the authored workshop trial.
-		var past_effect := func(_action: Dictionary, _context: Dictionary) -> Dictionary:
-			return STORY_ACTIONS.result(STORY_ACTIONS.DONE)
-		var ports := {"grant_materials":past_effect, "unlock_recipe":STORY_PROFILE_ACTIONS.unlock_recipe,
-			"notice":past_effect, "workshop":past_effect}
-		var progress := STORY_QUEST.new()
-		progress.setup(plan, data, ports, {"profile_store":store, "recipe_source_label":"工房试玩"})
-		var changed: bool = progress.set_opening_completed(true)
-		if not data.get_value("workshop_trial", "skill_supplies_seeded", false):
-			# Older demo profiles already received the original eight supplies.
-			for material in MATERIALS.MATERIALS:
-				if fresh or material.get("skill_only", false):
-					store.material_inventory[material.id] = maxi(store.material_count(material.id), 16)
-			data.set_value("workshop_trial", "skill_supplies_seeded", true)
-			changed = true
-		if not progress.avg_step_done("V04"):
-			progress.refresh()
-			for step_id: String in ["V01", "V02"]:
-				if not progress.avg_step_done(step_id):
-					progress.complete_avg_step(step_id, "skip")
-			progress.set_fact("c01_cleared")
-			progress.refresh()
-			for step_id: String in ["V03", "V04"]:
-				if not progress.avg_step_done(step_id):
-					progress.complete_avg_step(step_id, "skip")
-			if not progress.avg_step_done("V04"):
-				show_message("工房试玩准备失败，请检查剧情计划中 V01 至 V04 的顺序。")
-				return
-			changed = true
-		if changed:
-			err = OK if store.save_profile() else store.last_error
-	if err != OK:
-		show_message("工房试玩档无法读取或保存，请检查存储空间。")
-		return
-	enter_village(path, true)
-
 
 ## user://village_load_demote.cfg — hand-deletable. Cross-process; not tied to _village_prefetch_gen.
 static func _village_demote_attempts() -> int:
@@ -499,8 +425,35 @@ func _try_demote_relaunch_on_stuck(dry_run: bool = false) -> bool:
 	get_tree().quit()
 	return true
 
+func _catalog_ready() -> bool:
+	if _levels:
+		return true
+	if not _visual_load or (_pending_levels.is_empty() and _village_demote_active()):
+		_levels = load(LEVELS)
+		return _levels != null
+	# The idle prefetch and a fast Continue share exactly one request and
+	# claim. Never force a synchronous load while that request is in flight.
+	if _pending_levels.is_empty():
+		_own_close()
+		if ResourceLoader.load_threaded_request(LEVELS, "Resource", false) != OK:
+			return false
+		_pending_levels = LEVELS
+	var deadline := Time.get_ticks_msec() + _RESOURCE_RETRY_MS
+	while not _quitting and is_inside_tree() and not _pending_levels.is_empty():
+		var status := ResourceLoader.load_threaded_get_status(LEVELS)
+		if status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			_pending_levels = ""
+			if status == ResourceLoader.THREAD_LOAD_LOADED:
+				_levels = ResourceLoader.load_threaded_get(LEVELS)
+			break
+		if Time.get_ticks_msec() >= deadline:
+			return false
+		await get_tree().process_frame
+	return _levels != null and not _quitting and is_inside_tree()
+
+
 func _village_scene_path() -> String:
-	var catalog = load("res://levels/catalog.tres")
+	var catalog = _levels
 	var definition = catalog.find_level(&"village_greyford") if catalog else null
 	if definition and definition.enabled and definition.kind == 0 and String(definition.scene_path) != "":
 		return String(definition.scene_path)
@@ -526,7 +479,8 @@ func _prefetch_village_after_idle(for_book := true) -> void:
 		return
 	if _entering_village or _quitting or (not for_book and not $Actions.is_visible_in_tree()):
 		return
-	_prefetch_village(gen, for_book)
+	if not _village_demote_active() and await _catalog_ready() and gen == _village_prefetch_gen and not _entering_village:
+		_prefetch_village(gen, for_book)
 
 func _prefetch_village(gen: int, for_book: bool) -> void:
 	# Sync-path demotion: latch present → never load_threaded_request (abandon-impossible after wedge).
@@ -667,7 +621,7 @@ func _quit_menu() -> void:
 	# A cancelled book may still own a resource request. A synchronous
 	# get on a running load can deadlock while it awaits the renderer.
 	var deadline := Time.get_ticks_msec() + _VILLAGE_THREADED_WAIT_MS
-	for request in [_pending_load, _pending_book]:
+	for request in [_pending_load, _pending_book, _pending_levels]:
 		if request.is_empty():
 			continue
 		while Time.get_ticks_msec() < deadline:
@@ -675,6 +629,8 @@ func _quit_menu() -> void:
 			if status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 				if status == ResourceLoader.THREAD_LOAD_LOADED:
 					ResourceLoader.load_threaded_get(request)
+				if request == _pending_levels:
+					_pending_levels = ""
 				break
 			RenderingServer.force_sync()
 			await tree.process_frame
@@ -789,22 +745,25 @@ func _abort_village_entry(ticket: LOADING.Ticket) -> void:
 	if is_inside_tree() and not is_instance_valid(prologue):
 		_fade_title(true)
 
-func enter_village(profile_override := "", open_workshop := false) -> bool:
+func enter_village() -> bool:
 	if _entering_village or _menu_loading or _quitting:
-		return false
-	var path := _village_scene_path()
-	if not ResourceLoader.exists(path, "PackedScene"):
-		show_message("村庄场景配置无效，请在关卡总表检查村庄场景。")
 		return false
 	_entering_village = true
 	var tree := get_tree()
 	# Cover first when leaving prologue, so threaded wait stays under black (not a frozen last page).
 	var from_book: bool = is_instance_valid(prologue) and prologue.completion_requested
-	# 一次性交接，继续游戏、返村、工房试玩和不带新手标记的旧档不重播。
-	var play_opening := from_book and not open_workshop and pending_prologue != null \
+	# 一次性交接，继续游戏、返村和不带新手标记的旧档不重播。
+	var play_opening := from_book and pending_prologue != null \
 			and bool(pending_prologue.get_value("entry", "guided_start", false))
 	var ticket := LOADING.begin(self)
 	_fade_title(false)
+	var catalog_ready := await _catalog_ready()
+	var path := _village_scene_path() if catalog_ready else ""
+	if path.is_empty() or not ResourceLoader.exists(path, "PackedScene"):
+		_abort_village_entry(ticket)
+		if not _quitting and is_inside_tree():
+			show_message("村庄场景配置无效，请在关卡总表检查村庄场景。")
+		return false
 	if _visual_load and _village_prefetch_path != path:
 		_prefetch_village(_village_prefetch_gen, false)
 	await ticket.present()
@@ -843,9 +802,8 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 			world.prebuilt_scenery = _sliced_scenery
 			_sliced_scenery = null
 	# A previously selected profile disappearing mid-load is not a new game.
-	var target_path := save_path if profile_override.is_empty() else profile_override
-	if not profile_path().is_empty() and (from_book or open_workshop or not $Actions/Continue.disabled) \
-			and not FileAccess.file_exists(target_path) and not FileAccess.file_exists(target_path + ".bak"):
+	if not profile_path().is_empty() and (from_book or not $Actions/Continue.disabled) \
+			and not FileAccess.file_exists(save_path) and not FileAccess.file_exists(save_path + ".bak"):
 		_discard_scenery()
 		_abort_village_entry(ticket)
 		show_message("存档已不可用，请检查存档后重试。")
@@ -861,15 +819,18 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 		_abort_village_entry(ticket)
 		show_message("村庄资源加载失败。请重新打开游戏后选择「继续游戏」。")
 		return false
-	next.save_path = target_path
-	next.enter_at_pharmacy = not open_workshop
+	next.save_path = save_path
+	next.enter_at_pharmacy = true
 	RunConfig.reset()
 	# Stage pending story effects until the candidate can actually render.
 	next.stage_active = false
+	next.slice_village = _visual_load
+	if next.slice_village:
+		next.process_mode = Node.PROCESS_MODE_DISABLED
 	tree.root.add_child(next)
 	# The live village renders through a SubViewport. Keep the old menu
 	# available for a retry until that view and its collision data are ready.
-	var valid := VILLAGE_GATE.ready(next)
+	var valid: bool = await VILLAGE_GATE.assemble(next, tree)
 	if valid:
 		valid = await ticket.confirm_frame(next) and VILLAGE_GATE.ready(next)
 	if valid and not _quitting:
@@ -879,6 +840,7 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 		var reason: String = next.startup_error if is_instance_valid(next) else ""
 		if is_instance_valid(next):
 			next.free()
+		_discard_scenery()
 		_abort_village_entry(ticket)
 		if not _quitting:
 			show_message(reason if not reason.is_empty() else "村庄尚未就绪，请重试。")
@@ -893,8 +855,6 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 		GREYFORD_OPENING.new().begin(next)
 	ticket.finish(next)
 	BOOK_HANDOFF.reveal(handoff, next)
-	if open_workshop:
-		next.open_town_workbench()
 	queue_free()
 	return true
 

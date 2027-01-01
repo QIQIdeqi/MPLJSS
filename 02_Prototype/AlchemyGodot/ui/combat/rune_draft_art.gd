@@ -27,14 +27,10 @@ const FX := {
 
 var panel
 var _font: Font
-var _titles: FontVariation
 const RUNE_TEXT := preload("res://ui/combat/rune_text.gd")
 
 func _ready() -> void:
 	_font = get_theme_default_font()
-	_titles = FontVariation.new()
-	_titles.base_font = _font
-	_titles.variation_embolden = 0.38
 
 func value_text(key: String, level: int, host := "") -> String:
 	return RUNE_TEXT.effect(key,level,host)
@@ -49,8 +45,7 @@ func effect_line(key: String, level: int, host: String, note: String, center: Ve
 	var widths := PackedFloat32Array()
 	var total := 0.0
 	for i in parts.size():
-		var face: Font = _titles if i==1 else _font
-		var width := face.get_string_size(parts[i],HORIZONTAL_ALIGNMENT_LEFT,-1,sizes[i]).x+12
+		var width := _font.get_string_size(parts[i],HORIZONTAL_ALIGNMENT_LEFT,-1,sizes[i]).x+12
 		widths.append(width)
 		total += width
 	var scale_factor := minf(1.0,563.0/total)
@@ -60,14 +55,13 @@ func effect_line(key: String, level: int, host: String, note: String, center: Ve
 		words(parts[i],Vector2(x+span*.5,center.y),sizes[i],colors[i],i==1,span-4)
 		x += span
 
-func words(value: String, p: Vector2, font_size: int, color := BONE, bold := false, width := 260.0, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
-	var face: Font = _titles if bold else _font
+func words(value: String, p: Vector2, font_size: int, color := BONE, _bold := false, width := 260.0, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
 	var font_px := font_size
-	while font_px > 12 and face.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px).x > width:
+	while font_px > 12 and _font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px).x > width:
 		font_px -= 1
-	var base := p + Vector2(-width/2.0 if align == HORIZONTAL_ALIGNMENT_CENTER else 0.0,(face.get_ascent(font_px)-face.get_descent(font_px))*.5)
-	draw_string(face,base+Vector2(1,1.6),value,align,width,font_px,Color("#190c08da"))
-	draw_string(face,base,value,align,width,font_px,color)
+	var base := p + Vector2(-width/2.0 if align == HORIZONTAL_ALIGNMENT_CENTER else 0.0,(_font.get_ascent(font_px)-_font.get_descent(font_px))*.5)
+	draw_string(_font,base+Vector2(1,1.6),value,align,width,font_px,Color("#190c08da"))
+	draw_string(_font,base,value,align,width,font_px,color)
 
 func gradient(rect: Rect2, a: Color, b: Color, lateral := false) -> void:
 	var corners := PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)])

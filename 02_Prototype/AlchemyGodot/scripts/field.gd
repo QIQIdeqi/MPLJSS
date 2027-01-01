@@ -267,6 +267,9 @@ var level_catalog: Resource
 var stage_active := true
 var startup_error := ""
 var startup_complete := false
+signal village_assembled
+var slice_village := false
+var slice_atlas := false
 var incoming_run: Dictionary = {}
 # null 表示保留旧入口的已保存预设。雾门传入 [] 时明确只用魔法弹。
 var _gate_loadout: Variant = null
@@ -652,34 +655,13 @@ func _ready() -> void:
 		entry_select_ui.setup(self, profile_store, level_catalog)
 		entry_select_ui.confirmed.connect(on_entry_confirmed.bind(true))
 		entry_select_ui.cancelled.connect(RunConfig.cancel_entry)
-		workbench_ui = WORKBENCH.instantiate()
-		add_child(workbench_ui)
-		workbench_ui.setup(self, profile_store)
-		# Only the world should show through the workshop's translucent background.
-		workbench_ui.visibility_changed.connect(func(): $Interface.visible = stage_active and not workbench_ui.visible)
-		town_panel.skip_requested.connect(finish_town_dialogue.bind(true))
-		town_panel.visibility_changed.connect(_sync_dialogue_controls)
-		_setup_town_story()
-		_setup_town_action_prompt()
-		_setup_town_quest_ui()
-		town_notice = SYSTEM_NOTICE.new()
-		town_notice.name = "SystemNotice"
-		$Interface.add_child(town_notice)
-		village_view = HD_VILLAGE.new()
-		add_child(village_view)
+		if slice_village:
+			# Only staged village transitions split _ready. The ordinary
+			# synchronous API (editor, tests, direct scenes) remains intact.
+			return
+		_build_village_facilities()
 		village_view.attach(self)
-		if talent_button and not TALENT_SERVICE.ENABLED:
-			talent_button.hide()
-			talent_button.disabled = true
-		elif talent_button:
-			talent_tree_ui = TALENT_TREE.instantiate()
-			add_child(talent_tree_ui)
-			talent_tree_ui.setup(talent_service)
-			talent_button.pressed.connect(_open_talent_tree)
-			talent_tree_ui.closed.connect(_on_talent_tree_closed)
-			talent_button.disabled = not _can_open_talent_tree()
-		if stage_active:
-			play_music(preload("res://audio/Music_Village.wav"), village_view.world_view)
+		_bind_village_facilities()
 	if is_infinite_field():
 		if level_id == &"greyford_01":
 			field_events = FIELD_EVENTS.new()
@@ -699,6 +681,44 @@ func _ready() -> void:
 		record_greyford("run_start", {})
 	if combat:
 		_install_dash_stamina(get_node_or_null("Interface/CombatHUD/Foot"))
+	_finish_startup()
+
+
+func _build_village_facilities() -> void:
+	workbench_ui = WORKBENCH.instantiate()
+	workbench_ui.defer_codex = slice_village
+	add_child(workbench_ui)
+	workbench_ui.setup(self, profile_store)
+	# Only the world should show through the workshop's translucent background.
+	workbench_ui.visibility_changed.connect(func(): $Interface.visible = stage_active and not workbench_ui.visible)
+	town_panel.skip_requested.connect(finish_town_dialogue.bind(true))
+	town_panel.visibility_changed.connect(_sync_dialogue_controls)
+	_setup_town_story()
+	_setup_town_action_prompt()
+	_setup_town_quest_ui()
+	town_notice = SYSTEM_NOTICE.new()
+	town_notice.name = "SystemNotice"
+	$Interface.add_child(town_notice)
+	village_view = HD_VILLAGE.new()
+	add_child(village_view)
+
+
+func _bind_village_facilities() -> void:
+	if talent_button and not TALENT_SERVICE.ENABLED:
+		talent_button.hide()
+		talent_button.disabled = true
+	elif talent_button:
+		talent_tree_ui = TALENT_TREE.instantiate()
+		add_child(talent_tree_ui)
+		talent_tree_ui.setup(talent_service)
+		talent_button.pressed.connect(_open_talent_tree)
+		talent_tree_ui.closed.connect(_on_talent_tree_closed)
+		talent_button.disabled = not _can_open_talent_tree()
+	if stage_active:
+		play_music(preload("res://audio/Music_Village.wav"), village_view.world_view)
+
+
+func _finish_startup() -> void:
 	startup_complete = startup_error.is_empty()
 	if startup_complete and quality_battle and (level_id in [&"greyford_01", &"greyford_01_boss"] or ((level_id==&"patrol_c02" or String(level_id).trim_suffix("_boss") in ROUTES) and save.has_section_key("trial","starter"))) and has_node("/root/TrialGuide"):
 		# After the first clear keep the reaction clock, without replaying the tutorial.
@@ -707,6 +727,38 @@ func _ready() -> void:
 			alchemy_system.skills.mist_contact.connect(_on_trial_mist_contact)
 	if stage_active and startup_complete:
 		_flush_story_ui.call_deferred()
+
+
+func assemble_village() -> void:
+	# Started after add_child returns; never await inside _ready. The owner
+	# independently tracks candidate lifetime, so deleting a half-built scene
+	# cannot strand the transition by abandoning one of these continuations.
+	if not _village_staging() or not entry_select_ui or not profile_store:
+		startup_error = "村庄入口未就绪。"
+		return
+	await get_tree().process_frame
+	if not _village_staging():
+		return
+	_build_village_facilities()
+	await get_tree().process_frame
+	if not _village_staging():
+		return
+	workbench_ui.mount_codex()
+	await get_tree().process_frame
+	if not _village_staging():
+		return
+	if not await village_view.attach_sliced(self) or not _village_staging():
+		startup_error = "村庄布景未就绪。"
+		return
+	_bind_village_facilities()
+	_finish_startup()
+	village_assembled.emit()
+
+
+func _village_staging() -> bool:
+	return is_inside_tree() and not is_queued_for_deletion() and not combat and not stage_active \
+			and process_mode == Node.PROCESS_MODE_DISABLED and startup_error.is_empty()
+
 
 func _restore_village_profile() -> void:
 	talent_service.migrate_in_village()
@@ -1063,6 +1115,7 @@ func _prepare_transfer(id: StringName, packed: PackedScene, handoff: Dictionary 
 			if is_instance_valid(next):
 				next.free()
 			return null
+	next.slice_atlas = _route.active and next.has_method("complete_departure_map")
 	if not _mount_stage(next):
 		return null
 	if not next._battle_ready_for_publish():
@@ -1074,6 +1127,11 @@ func _prepare_transfer(id: StringName, packed: PackedScene, handoff: Dictionary 
 		await get_tree().process_frame
 		if not is_instance_valid(next):
 			return null
+		if next.slice_atlas:
+			next.complete_departure_map()
+			await get_tree().process_frame
+			if not is_instance_valid(next):
+				return null
 		if DisplayServer.get_name() != "headless":
 			await next._warm_battle_art()
 			if not is_instance_valid(next):
@@ -2897,7 +2955,12 @@ func _physics_process(delta: float) -> void:
 	if boss:
 		if _manor_music_pending:
 			_start_manor_music_if_ready()
-		hint.text = "准备 %d" % ceili(boss.preparation) if boss.preparation > 0 else boss.attack_hint() + "   ·   " + BINDINGS.label("dodge") + " 闪避"
+		if boss.preparation > 0:
+			hint.text = "准备 %d" % ceili(boss.preparation)
+		elif boss.manor:
+			hint.text = ""
+		else:
+			hint.text = boss.attack_hint() + "   ·   " + BINDINGS.label("dodge") + " 闪避"
 		var was_charged:bool=boss.spring_charge
 		var was_dash:bool=boss.first_encounter and boss.phase==boss.Phase.DASH
 		boss.advance(delta, player, _arena_hurt, burst, _reflect_enemy_shots)
@@ -5053,9 +5116,10 @@ func _replace_scene(next: Node, after_book := false) -> bool:
 	var to_village := "return_at_fog_gate" in next
 	if to_village:
 		next.stage_active = false
+		next.slice_village = _route.active
 	next.process_mode = Node.PROCESS_MODE_DISABLED
 	tree.root.add_child(next)
-	if to_village and (not preload("res://scripts/loading/village_gate.gd").ready(next) \
+	if to_village and (not await preload("res://scripts/loading/village_gate.gd").assemble(next, tree) \
 			or not await _route.confirm_frame(next) or not is_instance_valid(next) or not next.activate_village_entry()):
 		if is_instance_valid(next):
 			next.queue_free()

@@ -416,7 +416,11 @@ func card(parent: Node3D,node_name: String,path: String,position: Vector3,height
 	return sprite
 
 func place_landmarks() -> void:
-	for row: Dictionary in layout.buildings:
+	_place_buildings(layout.buildings)
+
+
+func _place_buildings(rows: Array) -> void:
+	for row: Dictionary in rows:
 		var where := vec(row.position)
 		var group := Node3D.new()
 		group.name = row.id

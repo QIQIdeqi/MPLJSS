@@ -106,10 +106,14 @@ def verify_package(path, *, engine=DEFAULT_ENGINE, trial=False):
     expected.update(models | sheets)
     if trial:
         expected.update(mappings.values())
-        expected.update({"ui/fonts/OFL.txt", "ui/fonts/TrialFallback.res", "scripts/run/trial_rules.gdc",
+        expected.update({"ui/fonts/OFL.txt", "ui/fonts/TrialFallback.res",
+                         "ui/fonts/OFL-Yuan700.txt", "ui/fonts/TrialYuan700.res",
+                         "scripts/run/trial_rules.gdc",
                          "art/greyford_high_gate/layout.json", "ui/theme.tres.remap",
                          "scenes/levels/greyford_01.tscn.remap", "scenes/levels/greyford_wilds.tscn.remap"})
         expected.update(f"audio/{p.name}.import" for p in (ROOT / "audio").glob("Music_*.wav"))
+        # The three minion walks are looked up by role, not ordinary HD-2D sheets.
+        expected.update(f"art/manor/actors/{role}_walk.png.import" for role in ("hoe", "glean", "whip"))
         bad.extend(s for s in files if s.lower().startswith(("tools/", "audio/tools/", "playdata/")) or
                    s == "picture_books/prologue/source_manifest.json" or
                    s.lower().endswith((".env", ".key", ".pem", ".pfx", "progress.cfg", "game_settings.cfg")))
@@ -120,6 +124,8 @@ def verify_package(path, *, engine=DEFAULT_ENGINE, trial=False):
                "scenes/menu.tscn.remap", "levels/catalog.tres.remap",
                "art/village_v2/placement_textures.tres.remap", "scenes/skill_test_stage.tscn.remap"}
     loading.update(f"scripts/loading/{s}.gd.remap" for s in ("art", "cover", "field_route", "village_gate"))
+    if trial:
+        loading.update({"scripts/loading/village_models.tres.remap", "scripts/loading/manor_arrival.tres.remap"})
     catalog = (ROOT / "levels/catalog.tres").read_text(encoding="utf-8")
     loading.update(f"{scene}.remap" for scene in re.findall(r'(?m)^scene_path\s*=\s*"res://([^"]+)"', catalog))
     for name in sorted(loading):

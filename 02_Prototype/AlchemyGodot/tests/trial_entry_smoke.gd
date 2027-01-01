@@ -5,7 +5,7 @@ extends SceneTree
 const RELEASE := preload("res://tests/support/release_fixture.gd")
 const MENU := "res://scenes/menu.tscn"
 const END_TEXT := "试玩已结束，请期待正式版"
-const SIZES := [Vector2i(1280,720), Vector2i(3440,1440)]
+const SIZES := [Vector2i(960,540), Vector2i(1024,768), Vector2i(1280,720), Vector2i(3440,1440)]
 var checks := 0
 var failures := 0
 
@@ -40,11 +40,11 @@ func _title() -> void:
 	if not check(current_scene == menu and not menu.has_node("AlchemyModes"), "No launch-argument shortcut"):
 		return
 	var actions: Control = menu.get_node("Actions")
+	check(actions.get_child_count() == 4, "Four actions only")
 	for id in ["SkillTest","Workshop"]:
-		var button: Button = actions.get_node(id)
-		check(not button.is_visible_in_tree() and button.disabled and button.focus_mode == Control.FOCUS_NONE,
-			"No trial side mode: " + id)
-		button.pressed.emit()
+		check(not actions.has_node(id), "No trial side mode: " + id)
+	check(not menu.has_node("ArtDirection/Bookmark/WorkshopNote") and not menu.has_method("open_workshop_trial")
+		and not menu.has_method("open_skill_test"), "No retired notes or handlers")
 	await process_frame
 	check(current_scene == menu and not root.has_node("LoadingCover"), "No hidden handlers")
 	for dims in SIZES:
@@ -55,7 +55,11 @@ func _title() -> void:
 		for id in ["Continue","Start","Settings","Quit"]:
 			var button: Button = actions.get_node(id)
 			check(button.is_visible_in_tree() and box.encloses(button.get_global_rect()), "Visible button " + id)
-		actions.get_node("Start").grab_focus()
+		check(actions.get_child(0).name == "Start" and actions.get_child(0).has_focus(), "New game first")
+		check(actions.get_node("Continue").disabled and actions.get_node("Continue").focus_mode == Control.FOCUS_NONE,
+			"No unavailable focus target")
+		check(root.get_visible_rect().encloses(box) and not box.intersects(menu.get_node("ArtDirection/Wordmark").get_global_rect()),
+			"Wordmark and four buttons fit the title at " + str(dims))
 		for pair in [[KEY_DOWN,"Settings"],[KEY_RIGHT,"Quit"],[KEY_UP,"Start"]]:
 			_key(pair[0])
 			check(actions.get_node(pair[1]).has_focus(), "Navigation to " + pair[1])

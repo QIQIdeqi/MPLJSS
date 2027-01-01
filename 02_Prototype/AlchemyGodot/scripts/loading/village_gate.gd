@@ -1,6 +1,21 @@
 extends RefCounted
 ## Shared by the menu and battle return. Inspect the actual scene, never
 ## prefetch progress or the time spent under the curtain.
+static func assemble(village: Variant, tree: SceneTree) -> bool:
+	if not is_instance_valid(village) or village.is_queued_for_deletion():
+		return false
+	if village.slice_village:
+		village.assemble_village()
+		var deadline := Time.get_ticks_msec() + 60000
+		while is_instance_valid(village) and village.is_inside_tree() and not village.is_queued_for_deletion() \
+				and village.startup_error.is_empty() and not village.startup_complete:
+			if Time.get_ticks_msec() >= deadline or not tree.root.has_node("LoadingCover") \
+					or village.process_mode != Node.PROCESS_MODE_DISABLED or village.stage_active:
+				return false
+			await tree.process_frame
+	return ready(village)
+
+
 static func ready(village) -> bool:
 	if not is_instance_valid(village) or not village.is_inside_tree() \
 			or village.is_queued_for_deletion() or not village.is_node_ready() \
@@ -9,7 +24,9 @@ static func ready(village) -> bool:
 		return false
 	if not village.level_catalog or not village.story_plan or not village.profile_store \
 			or village.profile_store.save != village.save or not village.village_layout \
-			or not is_instance_valid(village.entry_select_ui) or not is_instance_valid(village.workbench_ui):
+			or not is_instance_valid(village.entry_select_ui) or not is_instance_valid(village.workbench_ui) \
+			or not is_instance_valid(village.workbench_ui.skill_page) or not village.workbench_ui.skill_page.is_inside_tree() \
+			or village.workbench_ui.skill_page.is_queued_for_deletion():
 		return false
 	var actor := village.get_node_or_null("Actors/Lilita") as CharacterBody2D
 	var feet := village.get_node_or_null("Actors/Lilita/Feet") as CollisionShape2D

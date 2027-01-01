@@ -138,7 +138,7 @@ func run_checks() -> void:
 		root.add_child(config)
 	menu_scene = load(MENU_PATH) as PackedScene
 	stub_script = GDScript.new()
-	stub_script.source_code = "extends \"res://scripts/menu.gd\"\nvar village_entries := 0\nfunc enter_village(_profile_override := \"\", _open_workshop := false) -> bool:\n\tvillage_entries += 1\n\treturn true\n"
+	stub_script.source_code = "extends \"res://scripts/menu.gd\"\nvar village_entries := 0\nfunc enter_village() -> bool:\n\tvillage_entries += 1\n\treturn true\n"
 	if not check(stub_script.reload() == OK and menu_scene != null, "runtime menu stub compiles after autoload initialization"):
 		quit(1)
 		return
@@ -149,6 +149,8 @@ func run_checks() -> void:
 	var pending_path := fixture_dir + "/pending.cfg"
 	var menu := make_menu(pending_path)
 	check(menu.get_node("Actions/Continue").disabled, "first launch has no continue action")
+	check(menu.get_node("Actions/Start").has_focus() and menu.get_node("Actions/Start").get_index() == 0,
+		"new player starts on the first action")
 	menu.get_node("Actions/Start").pressed.emit()
 	if not check(has_overlay(menu), "new-game button opens the actual prologue overlay"):
 		await dispose(menu)
@@ -190,6 +192,8 @@ func run_checks() -> void:
 	await dispose(menu)
 	menu = make_menu(pending_path)
 	check(not menu.get_node("Actions/Continue").disabled, "a pending save is available after menu recreation")
+	check(menu.get_node("Actions/Continue").has_focus() and menu.get_node("Actions/Continue").get_index() == 0,
+		"pending game offers continue first on reboot")
 	menu.get_node("Actions/Continue").pressed.emit()
 	check(has_overlay(menu) and menu.prologue.player.index == 0 and menu.village_entries == 0, "continue after restart replays the unfinished prologue from the first illustration")
 	if has_overlay(menu):
@@ -420,11 +424,9 @@ func run_checks() -> void:
 	var trial := fixture_dir + "/workshop.workshop-demo.cfg"
 	menu = make_menu(base)
 	for action in ["Workshop", "SkillTest"]:
-		var button: Button = menu.get_node("Actions/" + action)
-		check(button.disabled and not button.visible, "hidden developer shortcut: " + action)
-		button.pressed.emit()
-	menu.open_workshop_trial()
-	menu.open_skill_test()
+		check(not menu.has_node("Actions/" + action), "removed developer shortcut: " + action)
+	check(not menu.has_method("open_workshop_trial") and not menu.has_method("open_skill_test"),
+		"no standalone workshop or test stage command")
 	await process_frame
 	check(current_scene == menu and menu.village_entries == 0 and not menu._menu_loading, "trial stays on the title screen")
 	check(not FileAccess.file_exists(trial) and not FileAccess.file_exists(base), "developer shortcuts did not seed a profile")

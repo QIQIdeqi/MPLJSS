@@ -6,8 +6,6 @@ var _actions: Control
 var _stage: FRAME
 var _vp: SubViewport
 var _track: Control
-var _workshop: Button
-var _note: Label
 var _time := 0.0
 
 
@@ -18,8 +16,6 @@ func install(menu: Control, actions: Control) -> void:
 	menu.move_child(self, actions.get_index())
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_actions = actions
-	_workshop = actions.get_node("Workshop")
-	_workshop.accessibility_description = _workshop.tooltip_text
 	for button: Button in actions.get_children():
 		button.mouse_entered.connect(_enter.bind(button))
 	_stage = FRAME.new()
@@ -60,25 +56,6 @@ func install(menu: Control, actions: Control) -> void:
 	_track.draw.connect(_draw_track)
 	add_child(_track)
 	_track.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	# Long system tooltips can span the whole illustration. Reserve the
-	# bookmark below the actions for this help, including keyboard focus.
-	_workshop.tooltip_text = ""
-	_note = Label.new()
-	_note.name = "WorkshopNote"
-	_note.mouse_filter = MOUSE_FILTER_IGNORE
-	_note.text = _workshop.accessibility_description.replace("；","。\n")
-	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_note.add_theme_font_size_override("font_size", 15)
-	_note.add_theme_color_override("font_color", FOLIO.PAPER)
-	_note.add_theme_stylebox_override("normal", FOLIO.plate(Color("#24150fe8"),FOLIO.LINE,14))
-	_track.add_child(_note)
-	_note.set_anchors_and_offsets_preset(PRESET_CENTER_LEFT)
-	_note.offset_left = 71
-	_note.offset_right = 515
-	_note.offset_top = 269
-	_note.offset_bottom = 321
-	_note.visible = _workshop.has_focus()
 	_actions.theme = _title_theme()
 	_actions.visibility_changed.connect(_sync)
 	_sync()
@@ -114,7 +91,6 @@ func _title_theme() -> Theme:
 
 func _process(delta: float) -> void:
 	_time += delta
-	_note.visible = _workshop.has_focus()
 	_track.queue_redraw()
 
 
@@ -125,19 +101,16 @@ func _draw_track() -> void:
 	var pos := _actions.position
 	var x := pos.x + _actions.size.x * .5
 	var lower: Rect2 = _actions.get_node("Settings").get_rect()
-	var start: Rect2 = _actions.get_node("Start").get_rect()
-	_rule(Vector2(x, pos.y + (start.end.y + lower.position.y) * .5), 134, .56)
+	var second: Rect2 = _actions.get_child(1).get_rect()
+	_rule(Vector2(x, pos.y + (second.end.y + lower.position.y) * .5), 134, .56)
 	var mid := Vector2(x, pos.y + lower.get_center().y)
 	_track.draw_line(mid - Vector2(0,9), mid + Vector2(0,9), FOLIO.BRASS)
-	var y := pos.y + _actions.size.y + 16
-	if not _note.visible:
-		_rule(Vector2(x, y), 119.0, .52)
 	var selected := get_viewport().gui_get_focus_owner() as Button
 	if not selected or selected.get_parent() != _actions or selected.disabled:
 		return
 	var centre := pos + selected.get_rect().get_center()
 	var light := .85 + .15 * sin(_time * 2.72)
-	var h := 24.0
+	var h := selected.size.y * .5
 	var fill := Color("#b9853c")
 	var compact := selected.size.x < _actions.size.x
 	var ornament_offset := selected.size.x * .5 - 18.0 if compact else 126.0

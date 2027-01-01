@@ -4,7 +4,7 @@ extends SceneTree
 const FRAME := preload("res://scripts/hd2d/world_frame.gd")
 const QUALITY := preload("res://scripts/settings/quality_profile.gd")
 const WINDOWS := [Vector2i(960,540), Vector2i(1024,768), Vector2i(1366,768),
-		Vector2i(1680,900), Vector2i(1920,1080), Vector2i(1280,720)]
+		Vector2i(1680,900), Vector2i(1920,1080), Vector2i(3440,1440), Vector2i(1280,720)]
 var failures := 0
 var checks := 0
 
@@ -34,7 +34,7 @@ func _run() -> void:
 	root.add_child(menu)
 	current_scene = menu
 	await _settle()
-	menu.get_node("Actions/Workshop").grab_focus()
+	menu.get_node("Actions/Settings").grab_focus()
 	await _settle()
 	await _measure("title",menu.get_node("ArtDirection/Apothecary").get_child(0))
 	if not await menu.enter_village():
@@ -100,12 +100,14 @@ func _measure(label: String, viewport: SubViewport) -> void:
 		root.size = dims
 		await _settle()
 		if label == "title":
-			var note := scene.get_node("ArtDirection/Bookmark/WorkshopNote") as Label
-			var box := note.get_global_rect()
-			_check(note.is_visible_in_tree() and note.get_visible_line_count() == 2, "workshop two lines")
-			_check(Rect2(Vector2.ZERO,logical).encloses(box) and box.position.y > scene.get_node("Actions").get_global_rect().end.y
+			var actions: Control = scene.get_node("Actions")
+			var box := actions.get_global_rect()
+			var logo: Control = scene.get_node("ArtDirection/Wordmark")
+			_check(not scene.has_node("ArtDirection/Bookmark/WorkshopNote") and actions.get_child_count() == 4,
+				"only the trial controls")
+			_check(Rect2(Vector2.ZERO,logical).encloses(box) and box.position.y > logo.get_global_rect().end.y
 					and box.end.y < logical.y - 35. and box.end.x < logical.x * .46,
-					"workshop note misses notice/actor/menu")
+					"trial buttons miss notice, actor and logo")
 		var rect := root.get_visible_rect().size
 		var scale := root.get_stretch_transform().get_scale()
 		var expected := Vector2i((rect * scale).round())
