@@ -2,7 +2,7 @@ extends Control
 const FOLIO := preload("res://scripts/hd2d/folio.gd")
 const STAGE := preload("res://scripts/hd2d/title_scene.gd")
 const FRAME := preload("res://scripts/hd2d/world_frame.gd")
-var _actions: VBoxContainer
+var _actions: Control
 var _stage: FRAME
 var _vp: SubViewport
 var _track: Control
@@ -11,7 +11,7 @@ var _note: Label
 var _time := 0.0
 
 
-func install(menu: Control, actions: VBoxContainer) -> void:
+func install(menu: Control, actions: Control) -> void:
 	name = "ArtDirection"
 	mouse_filter = MOUSE_FILTER_IGNORE
 	menu.add_child(self)
@@ -121,36 +121,45 @@ func _process(delta: float) -> void:
 func _draw_track() -> void:
 	if not is_instance_valid(_track):
 		return
-	FOLIO.keys(_track, ["↑↓|选择", "Enter|确定"])
+	FOLIO.keys(_track, ["↑↓←→|选择", "Enter|确定"])
 	var pos := _actions.position
 	var x := pos.x + _actions.size.x * .5
-	var y := pos.y + _actions.size.y + 24
+	var lower: Rect2 = _actions.get_node("Settings").get_rect()
+	var start: Rect2 = _actions.get_node("Start").get_rect()
+	var practice: Rect2 = _actions.get_node("SkillTest").get_rect()
+	_rule(Vector2(x, pos.y + (start.end.y + practice.position.y) * .5), 134, .56)
+	_rule(Vector2(x, pos.y + (_workshop.get_rect().end.y + lower.position.y) * .5), 134, .56)
+	var mid := Vector2(x, pos.y + lower.get_center().y)
+	_track.draw_line(mid - Vector2(0,9), mid + Vector2(0,9), FOLIO.BRASS)
+	var y := pos.y + _actions.size.y + 16
 	if not _note.visible:
 		_rule(Vector2(x, y), 119.0, .52)
 	var selected := get_viewport().gui_get_focus_owner() as Button
 	if not selected or selected.get_parent() != _actions or selected.disabled:
 		return
-	var centre := Vector2(x, pos.y + selected.position.y + selected.size.y * .5)
+	var centre := pos + selected.get_rect().get_center()
 	var light := .85 + .15 * sin(_time * 2.72)
 	var h := 24.0
 	var fill := Color("#b9853c")
-	var ornament_offset := maxf(126.0, selected.get_minimum_size().x * .5 + 16.0)
+	var compact := selected.size.x < _actions.size.x
+	var ornament_offset := selected.size.x * .5 - 18.0 if compact else 126.0
+	var line_end := 42.0 if compact else 84.0
 	for dir: int in [-1, 1]:
 		var side := Vector2(dir * 1.0, 0)
 		var anchor := centre + side * (ornament_offset + light * 4.0)
-		var edge := centre + side * maxf(185.0, ornament_offset + 34.0)
+		var edge := centre + side * (selected.size.x * .5 if compact else 185.0)
 		_track.draw_polygon(PackedVector2Array([centre - Vector2(0,h), anchor - Vector2(0,h), edge,
 				anchor + Vector2(0,h), centre + Vector2(0,h)]),
 				PackedColorArray([Color(fill,.31),Color(fill,.10),Color(fill,0),Color(fill,.10),Color(fill,.31)]))
 		for iy: int in [-1, 1]:
 			var v := Vector2(0, h * iy)
-			_track.draw_line(centre + v, centre + v + side * 84, Color(FOLIO.GOLD, light * .84), 1, true)
-			_track.draw_line(centre + v + side * 84, anchor + v, Color(FOLIO.GOLD, .32), 1, true)
+			_track.draw_line(centre + v, centre + v + side * line_end, Color(FOLIO.GOLD, light * .84), 1, true)
+			_track.draw_line(centre + v + side * line_end, anchor + v, Color(FOLIO.GOLD, .32), 1, true)
 		_track.draw_line(anchor + side * 10.0, edge, Color(FOLIO.GOLD, .51), 1.0, true)
 		_diamond(anchor, 6.15, 9.25, Color(FOLIO.GOLD, light))
 		_diamond(anchor, 3.68, 5.85, FOLIO.INK)
 		_diamond(anchor, 2.0, 3.5, FOLIO.PAPER)
-		_diamond(anchor + side * 19.0, 2.2, 3.1, FOLIO.GOLD)
+		_diamond(anchor + side * (10.0 if compact else 19.0), 2.2, 3.1, FOLIO.GOLD)
 
 
 func _rule(centre: Vector2, width: float, alpha: float) -> void:

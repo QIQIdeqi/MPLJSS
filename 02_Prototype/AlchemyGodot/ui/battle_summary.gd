@@ -7,10 +7,14 @@ signal cancel_requested
 const INK := Color("#342f21")
 const SUBTLE := Color("#6f634b")
 const F := preload("res://scripts/hd2d/folio.gd")
-const GOLD := Color("#d4af74")
+const ART := preload("res://scripts/hd2d/alchemy_art.gd")
+const ENEMIES := preload("res://art/ui/combat/icon_skull.png")
+const MATERIALS := preload("res://art/ui/combat/icon_skill_bag.png")
+const COINS := preload("res://art/ui/combat/icon_coin.png")
 const PAPER := Color("#efe1c6")
-const LIGHT_PAPER := Color("#f7ecd6")
 const RULE := Color("#c9b58f")
+
+static var _marks: Dictionary[Texture2D, Texture2D] = {}
 
 var _heading: Label
 var _boss: Label
@@ -95,12 +99,13 @@ func _build() -> void:
 	content.add_theme_constant_override("separation", 15)
 	_pad(stack, content, 24, 20, 24, 22)
 	var stats := HBoxContainer.new()
+	stats.name = "Metrics"
 	stats.add_theme_constant_override("separation", 10)
 	content.add_child(stats)
-	_kills_total = _metric(stats, "总击杀")
-	_boss_time = _metric(stats, "Boss 战耗时")
-	_materials_total = _metric(stats, "材料总数")
-	_coins_total = _metric(stats, "本局金币")
+	_kills_total = _metric(stats, "总击杀", ENEMIES)
+	_boss_time = _metric(stats, "首领战耗时")
+	_materials_total = _metric(stats, "材料总数", MATERIALS)
+	_coins_total = _metric(stats, "本局金币", COINS)
 
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 14)
@@ -135,19 +140,47 @@ func _build() -> void:
 	depart.focus_neighbor_left = depart.get_path_to(_cancel)
 
 
-func _metric(row: HBoxContainer, title: String) -> Label:
-	var tile := PanelContainer.new()
-	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tile.add_theme_stylebox_override("panel", _box(LIGHT_PAPER, RULE, 4, 1))
-	row.add_child(tile)
-	var items := VBoxContainer.new()
-	items.add_theme_constant_override("separation", 3)
-	_pad(tile, items, 13, 9, 13, 9)
-	items.add_child(_label(title, 15, SUBTLE))
-	var value := _label("0", 27, INK)
-	items.add_child(value)
-	items.get_child(0).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+func _metric(row: HBoxContainer, title: String, icon: Texture2D = null) -> Label:
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 3)
+	var inset := _pad(row, column, 13, 9, 13, 9)
+	inset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return add_metric(column, title, icon)
+
+
+# The large HUD originals have no mipmaps. Downsample only the three small
+# settlement marks, leaving the source textures and other screens unchanged.
+static func metric_texture(source: Texture2D) -> Texture2D:
+	if not _marks.has(source):
+		var pixels := source.get_image()
+		if not pixels or pixels.is_empty():
+			return source
+		pixels.generate_mipmaps()
+		_marks[source] = ImageTexture.create_from_image(pixels)
+	return _marks[source]
+
+
+# Both reports own their layout and data. Keep the raw value label live on re-open.
+static func add_metric(column: VBoxContainer, title: String, icon: Texture2D, initial := "0") -> Label:
+	var caption := _label(title, 16, Color("#e4d9cb"))
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(caption)
+	var line := HBoxContainer.new()
+	line.alignment = BoxContainer.ALIGNMENT_CENTER
+	line.add_theme_constant_override("separation", 6)
+	column.add_child(line)
+	if icon:
+		var mark := ART.icon(metric_texture(icon), 27)
+		mark.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		line.add_child(mark)
+	var ink := Color("#fff0d2")
+	if icon == MATERIALS:
+		ink = Color("#92dfcb")
+	elif icon == COINS:
+		ink = Color("#ffda94")
+	var value := _label(initial, 27, ink)
+	value.add_theme_font_override("font", F.display_font())
+	line.add_child(value)
 	return value
 
 
@@ -241,7 +274,7 @@ func _rule() -> ColorRect:
 	return line
 
 
-func _label(text: String, font_size: int, color: Color) -> Label:
+static func _label(text: String, font_size: int, color: Color) -> Label:
 	var result := Label.new()
 	result.text = text
 	result.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -250,7 +283,7 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 	return result
 
 
-func _pad(parent: Node, content: Control, l: int, t: int, r: int, b: int) -> void:
+func _pad(parent: Node, content: Control, l: int, t: int, r: int, b: int) -> MarginContainer:
 	var room := MarginContainer.new()
 	room.add_theme_constant_override("margin_left", l)
 	room.add_theme_constant_override("margin_top", t)
@@ -258,6 +291,7 @@ func _pad(parent: Node, content: Control, l: int, t: int, r: int, b: int) -> voi
 	room.add_theme_constant_override("margin_bottom", b)
 	parent.add_child(room)
 	room.add_child(content)
+	return room
 
 
 func _box(fill: Color, border: Color, radius: int, width: int) -> StyleBoxFlat:

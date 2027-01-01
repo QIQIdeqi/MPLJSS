@@ -6,6 +6,7 @@ signal reaction_requested
 
 const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
 const SKILLS := preload("res://scripts/skills/quality_skill_catalog.gd")
+const CAPTION := preload("res://scripts/hd2d/skill_caption.gd")
 const RUNES := preload("res://scripts/skills/quality_rune_catalog.gd")
 const RUNE_TEXT := preload("res://ui/combat/rune_text.gd")
 const LIGHT := preload("res://ui/combat/apothecary_light.gd")
@@ -24,15 +25,32 @@ const GOLD := Color("#ffdfa0")
 const INK := Color("#f8eaca")
 const DARK := Color("#28160f")
 const BRASS := Color("#c29e60")
+const AQUA := Color("#92f5e6")
+const MUTED := Color("#ddcdbb")
 
 var hovered_slot := -1
 var hovered_rune := -1
+var _over_target := false
+var _editing_available := false
+var _reaction_available := false
 var tip := PanelContainer.new()
 var tip_title := Label.new()
-var tip_body := Label.new()
+var tip_body := RichTextLabel.new()
+var _icon := TextureRect.new()
 var _status := Label.new()
 var _detail := Label.new()
+var _count := Label.new()
 var _dots := Control.new()
+var _effect := Label.new()
+var _value := Label.new()
+var _stats := BoxContainer.new()
+var _link := VBoxContainer.new()
+var _first_mark := TextureRect.new()
+var _first_name := Label.new()
+var _second_mark := TextureRect.new()
+var _second_name := Label.new()
+var _link_result := Label.new()
+var _tip_content := []
 var _world
 var _battle
 var _ids: Array = []
@@ -90,26 +108,50 @@ func _hit(id: String, slot: int, rune: int) -> Control:
 	area.mouse_filter = Control.MOUSE_FILTER_PASS
 	if slot >= 0:
 		area.mouse_entered.connect(_point.bind(slot,rune))
-	if edit_requested.has_connections():
-		area.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		area.gui_input.connect(_on_hit.bind(slot,area))
+		area.focus_entered.connect(_point.bind(slot,rune))
+		area.focus_exited.connect(_leave_focus.bind(slot,rune),CONNECT_DEFERRED)
+	area.gui_input.connect(_on_hit.bind(slot,area))
 	area.hide()
 	add_child(area)
 	return area
 
+func _can_activate(slot: int) -> bool:
+	if slot==ORB:
+		return _reaction_available
+	if not _editing_available:
+		return false
+	if slot==BOLT:
+		return _ids.is_empty() and _battle.runes.ten_bolt_slots
+	return slot>=0 and slot<_ids.size() and _ids==_battle.active
+
+func _target(area: Control, slot: int, tab_stop := true) -> void:
+	var enabled := _can_activate(slot)
+	area.focus_mode = FOCUS_ALL if enabled and tab_stop else FOCUS_NONE
+	area.mouse_default_cursor_shape = CURSOR_POINTING_HAND if enabled else CURSOR_ARROW
+
+func _is_hot(slot: int, rune := -1) -> bool:
+	return _over_target and hovered_slot==slot and hovered_rune==rune and _can_activate(slot)
+
+func _leave_focus(slot: int, rune: int) -> void:
+	if hovered_slot==slot and hovered_rune==rune:
+		_point(-1,-1)
+
 func _on_hit(event: InputEvent, slot: int, area: Control) -> void:
-	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
-		return
-	if not area.is_visible_in_tree() or not is_instance_valid(_world) or _battle != _world.quality_battle:
-		return
 	if slot < 0:
 		slot = hovered_slot
+	if not area.is_visible_in_tree() or not _can_activate(slot) or not is_instance_valid(_world) or _battle!=_world.quality_battle:
+		return
+	# Space is dodge during combat. Only Enter confirms a keyboard target.
+	var clicked: bool = event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT
+	var enter: bool = event is InputEventKey and event.keycode in [KEY_ENTER,KEY_KP_ENTER] and slot==hovered_slot
+	if not event.is_pressed() or event.is_echo() or not (clicked or (enter and area.has_focus())):
+		return
 	area.accept_event()
 	if slot == ORB:
 		reaction_requested.emit()
-	elif slot == BOLT and _ids.is_empty() and _battle.runes.ten_bolt_slots:
+	elif slot == BOLT:
 		edit_requested.emit("magic_bolt")
-	elif slot >= 0 and slot < _ids.size() and _ids == _battle.active:
+	else:
 		edit_requested.emit(_ids[slot])
 
 func _place(node: Control, bounds: Rect2) -> void:
@@ -125,11 +167,14 @@ func _layout() -> void:
 		_first_x = 253.0
 		_orb_x = 388.0
 	_bolt_hit.visible = n==0
+	_target(_bolt_hit,BOLT)
 	_place(_bolt_hit,Rect2(_center(BOLT)-Vector2(28,25),Vector2(124,54)))
 	for i in ORB:
 		_bottle_hits[i].visible = i < n
+		_target(_bottle_hits[i],i)
 		_place(_bottle_hits[i],bottle_rect(i))
 		for j in SOCKETS:
+			_target(_rune_hits[SOCKETS*i+j],i)
 			_place(_rune_hits[SOCKETS*i+j],rune_rect(i,j))
 		var flow := _streams[i]
 		flow.size = Vector2(STEP if i<4 else 77,32)
@@ -137,6 +182,8 @@ func _layout() -> void:
 		flow.material.set_shader_parameter("source_tint",segment_color(i))
 	_place(_orb_hit,orb_rect())
 	_orb_hit.show()
+	_target(_orb_hit,ORB)
+	_target(_caption_hit,ORB,false)
 	_caption_hit.visible = n == 5 and reaction_requested.has_connections()
 	_place(_caption_hit, Rect2(_center(ORB)+Vector2(35,-42),Vector2(96,70)))
 	_dots.queue_redraw()
@@ -171,9 +218,10 @@ func segment_color(i: int) -> Color:
 		return Color.TRANSPARENT
 	return SKILLS.COLORS.get(SKILLS.family(str(_ids[i])),Color.TRANSPARENT)
 
-func _point(slot: int, rune: int) -> void:
-	if hovered_slot==slot and hovered_rune==rune:
+func _point(slot: int, rune: int, direct := true) -> void:
+	if hovered_slot==slot and hovered_rune==rune and direct==_over_target:
 		return
+	_over_target = direct and slot>=0
 	if hovered_slot != slot:
 		_hover_age = 0.0
 		_magnified_hit.hide()
@@ -210,11 +258,23 @@ func _input(event: InputEvent) -> void:
 	var pos := _focus(hovered_slot)
 	var bridge := Rect2(pos-Vector2(94,92),Vector2(188,ROW_Y-pos.y+70))
 	if hovered_slot!=BOLT and (hovered_slot!=ORB or not _recipe.is_empty()) and bridge.has_point(p):
-		_point(hovered_slot,-1)
+		_point(hovered_slot,-1,_magnified_hit.visible and _magnified_hit.get_rect().has_point(p))
 	elif tip.visible and tip.get_rect().grow(14).has_point(p):
-		return
+		_point(hovered_slot,hovered_rune,false)
 	else:
 		_point(-1,-1)
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event is InputEventKey or event.keycode!=KEY_TAB or not event.pressed or event.echo:
+		return
+	if not is_visible_in_tree() or get_viewport().gui_get_focus_owner()!=null:
+		return
+	var start := ORB if event.shift_pressed else BOLT if _ids.is_empty() else 0
+	if not _can_activate(start):
+		return
+	var area: Control = _orb_hit if start==ORB else _bolt_hit if start==BOLT else _bottle_hits[0]
+	area.grab_focus()
+	get_viewport().set_input_as_handled()
 
 func _on_visibility() -> void:
 	if not is_visible_in_tree():
@@ -256,8 +316,16 @@ func refresh(field, battle, delta: float) -> void:
 		_pulses.fill(0)
 		_cooldowns.fill(0)
 	var order: Array = battle.active
-	var relayout := changed or order != _ids
+	# Campaign interaction gates can change without the roster changing,
+	# notably during boss preparation. Practice never connects these signals.
+	var live: bool = is_instance_valid(field) and field.get("quality_battle")==battle
+	var can_edit: bool = live and edit_requested.has_connections() and field.can_open_skill_alchemy()
+	var can_react: bool = live and reaction_requested.has_connections() and field._skill_economy_available()
+	var relayout := changed or order != _ids or can_edit!=_editing_available or can_react!=_reaction_available
+	_editing_available = can_edit
+	_reaction_available = can_react
 	if relayout:
+		_magnified_hit.hide()
 		if changed or _ids.size()!=order.size():
 			_point(-1,-1)
 		_ids = order.duplicate()
@@ -267,9 +335,10 @@ func refresh(field, battle, delta: float) -> void:
 		_pair.age+=maxf(0.0,delta)
 		if _pair.age>2.55: _pair.clear()
 	_hover_age += delta
-	if edit_requested.has_connections() and _hover_age>.12 and (hovered_slot>=0 and hovered_slot<_ids.size() or hovered_slot==ORB and _ids.size()==5):
+	if _can_activate(hovered_slot) and _hover_age>.12 and (hovered_slot<ORB or hovered_slot==ORB and _ids.size()==5):
 		var pos := _focus(hovered_slot)
 		_place(_magnified_hit, Rect2(pos-Vector2(58,70),Vector2(116,133)))
+		_target(_magnified_hit,hovered_slot,false)
 		_magnified_hit.show()
 	_flash = maxf(0.0,_flash-delta)
 	if _last_beat != battle.beat:
@@ -314,8 +383,21 @@ func _equipped(id: String, j: int) -> Dictionary:
 		return {}
 	return _battle.runes.instances.get(slots[j],{})
 
-func _level_description(rune: String, level: int, host := "") -> String:
-	return RUNE_TEXT.effect(rune,level,host)
+func _tip_row(parent: Control, children: Array) -> void:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation",6)
+	parent.add_child(row)
+	for child: Control in children:
+		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(child)
+
+func _divider(parent: Control) -> void:
+	var rule := ColorRect.new()
+	rule.color = Color("#967442")
+	rule.custom_minimum_size.y = 1
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(rule)
 
 func _create_tip() -> void:
 	tip.name = "RackTooltip"
@@ -323,35 +405,129 @@ func _create_tip() -> void:
 	tip.z_index = 2
 	tip.add_theme_stylebox_override("panel",LIGHT.tip_box())
 	tip.draw.connect(_draw_tip_trim)
+	tip.minimum_size_changed.connect(_position_tip,CONNECT_DEFERRED)
 	add_child(tip)
 	var col := VBoxContainer.new()
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.custom_minimum_size.x = 284
 	col.add_theme_constant_override("separation",6)
 	tip.add_child(col)
-	for row: Array in [[tip_title,_status],[ _detail,_dots]]:
-		var line := HBoxContainer.new()
-		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		col.add_child(line)
-		for node: Control in row:
-			node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			line.add_child(node)
-		row[0].size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tip_row(col,[_icon,tip_title,_status])
+	_tip_row(col,[_detail,_count,_dots])
 	_dots.custom_minimum_size.x = 81
 	_dots.draw.connect(_draw_elements)
-	var rule := ColorRect.new()
-	rule.color = Color("#967442")
-	rule.custom_minimum_size.y = 1
-	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(rule)
-	col.add_child(tip_body)
-	tip_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tip_body.custom_minimum_size.x = 284
-	for label: Label in [tip_title,tip_body,_status,_detail]:
+	_divider(col)
+	_stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stats.add_theme_constant_override("separation",6)
+	_stats.add_child(_effect)
+	_stats.add_child(_value)
+	col.add_child(_stats)
+	_link.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_link.add_theme_constant_override("separation",7)
+	col.add_child(_link)
+	_divider(_link)
+	var plus := Label.new()
+	plus.text = "＋"
+	var linked := Label.new()
+	linked.text = "已联动"
+	linked.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_tip_row(_link,[_first_mark,_first_name,plus,_second_mark,_second_name,linked])
+	_link.add_child(_link_result)
+	for mark: TextureRect in [_icon,_first_mark,_second_mark]:
+		mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		mark.custom_minimum_size = Vector2.ONE*(27 if mark==_icon else 23)
+	for label: Label in [tip_title,_status,_detail,_count,_effect,_value,_first_name,plus,_second_name,linked,_link_result]:
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.add_theme_font_size_override("font_size",21 if label==tip_title else (15 if label==tip_body else 14))
-		label.add_theme_color_override("font_color",INK if label==tip_body else GOLD)
+		label.add_theme_font_size_override("font_size",22 if label==tip_title else 15)
+		label.add_theme_color_override("font_color",GOLD)
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	for label: Label in [tip_title,_detail,_effect,_second_name,_link_result]:
+		label.size_flags_horizontal = SIZE_EXPAND_FILL
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.size.x = 185
+	for label: Label in [_count,plus]:
+		label.add_theme_color_override("font_color",MUTED)
+	for label: Label in [_effect,_link_result]:
+		label.add_theme_color_override("font_color",INK)
+	for label: Label in [_value,linked]:
+		label.add_theme_color_override("font_color",AQUA)
+	_link_result.add_theme_font_size_override("font_size",16)
+	col.add_child(tip_body)
+	tip_body.custom_minimum_size.x = 284
+	tip_body.size.x = 284
+	tip_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_body.fit_content = true
+	tip_body.scroll_active = false
+	tip_body.bbcode_enabled = true
+	tip_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tip_body.add_theme_font_override("normal_font",get_theme_default_font())
+	tip_body.add_theme_color_override("default_color",INK)
+	tip_body.add_theme_constant_override("line_separation",4)
 	tip.hide()
+
+func _show_stats(rune: String, tier: int, owner: String, link: Dictionary) -> void:
+	var parts := RUNE_TEXT.breakdown(rune,tier,owner)
+	var simple: bool = parts[1].begins_with("−") or parts[1].begins_with("+")
+	var left := 18 if simple else 16
+	var right := 27 if simple else 15
+	var font := get_theme_default_font()
+	var width := font.get_string_size(parts[0],HORIZONTAL_ALIGNMENT_LEFT,-1,left).x
+	width += font.get_string_size(parts[1],HORIZONTAL_ALIGNMENT_LEFT,-1,right).x
+	_stats.vertical = width>276
+	if _stats.vertical:
+		_effect.size.x = 284
+		_value.size.x = 284
+	_stats.custom_minimum_size.y = 61 if link.is_empty() else 32
+	_effect.add_theme_font_size_override("font_size",left)
+	_value.add_theme_font_size_override("font_size",right)
+	_effect.text = parts[0]
+	_value.text = parts[1]
+	_value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if _stats.vertical else TextServer.AUTOWRAP_OFF
+	_icon.texture = LIGHT.STONE_ART.texture(rune)
+	_link.visible = not link.is_empty()
+	if link.is_empty():
+		return
+	_first_mark.texture = _icon.texture
+	_first_name.text = RUNES.NAMES[rune]
+	_second_name.text = link.mate
+	_second_mark.texture = _partner_icon(owner,link.mate)
+	_second_mark.visible = _second_mark.texture!=null
+	var result := RUNE_TEXT.short_link(link.hint)
+	_link_result.text = result.trim_suffix("。")+"。"
+
+func _partner_icon(owner: String, mate: String) -> Texture2D:
+	# Match installed instances first. Skills and runes can share a display
+	# name, and Shatter may name a different attacking skill as its partner.
+	for uid in _battle.runes.slots.get(owner,[]):
+		var item: Dictionary = _battle.runes.instances.get(uid,{})
+		if not item.is_empty() and RUNES.NAMES[item.rune]==mate:
+			return LIGHT.STONE_ART.texture(item.rune)
+	for id: String in _ids:
+		if SKILLS.title(id)==mate:
+			return SPELLS.glyph(id)
+	return null
+
+# Keep markup out of catalogue text and only tint the actual blend roles.
+func _reaction_text() -> String:
+	var timing := "蓄能 %s 秒"%String.num(_battle.PERIOD).trim_suffix(".0")
+	if _battle.REACTIONS.effect_for(_recipe)!="screen":
+		timing += "  ·  触发后强化 %s 秒"%String.num(_battle.WINDOW).trim_suffix(".0")
+	var lines: PackedStringArray = _battle.REACTIONS.summary(_recipe).split("\n")
+	for i in lines.size():
+		lines[i] = lines[i].replace("[","[lb]")
+		if not lines[i].contains(" · "):
+			continue
+		for key in ["accent","extra"]:
+			var family := str(_recipe.get(key,""))
+			if not SKILLS.COLORS.has(family):
+				continue
+			var title: String = _battle.REACTIONS.blend_title(_recipe.family,family)
+			if not title.is_empty() and lines[i].ends_with(" · "+title):
+				var tint: Color = SKILLS.COLORS[family].lightened(.35)
+				lines[i] = "[color=#%s]%s[/color]"%[tint.to_html(false),lines[i]]
+				break
+	return timing+"\n"+"\n".join(lines)
 
 func _draw_tip_trim() -> void:
 	LIGHT.tip_trim(tip,Rect2(Vector2.ZERO,tip.size),_detail.get_theme_color("font_color"))
@@ -359,6 +535,21 @@ func _draw_tip_trim() -> void:
 func _draw_elements() -> void:
 	for i in _ids.size():
 		LIGHT.diamond(_dots,Vector2(14+i*15,_dots.size.y*.5),4,segment_color(i))
+
+# Prefer a clause break to a short orphan line. Longer variants and status
+# lines continue to use the engine's full word wrapping.
+func _skill_copy(text: String) -> String:
+	var first := text.get_slice("\n",0)
+	var font := get_theme_default_font()
+	var width := tip_body.custom_minimum_size.x
+	if font.get_string_size(first,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x<=width:
+		return text
+	for i in first.length():
+		if first[i]!="，":
+			continue
+		if font.get_string_size(first.left(i+1),HORIZONTAL_ALIGNMENT_LEFT,-1,17).x<=width and font.get_string_size(first.substr(i+1),HORIZONTAL_ALIGNMENT_LEFT,-1,17).x<=width:
+			return text.insert(i+1,"\n")
+	return text
 
 func _time_label() -> String:
 	if _window:
@@ -380,7 +571,12 @@ func _update_tip() -> void:
 	var state := ""
 	var tint := GOLD
 	var orb := hovered_slot==ORB
-	var clickable := edit_requested.has_connections()
+	var count := ""
+	var rune := ""
+	var owner := ""
+	var tier := 0
+	var link := {}
+	var state_color := GOLD
 	if orb:
 		if _recipe.is_empty():
 			heading = "空瓶"
@@ -395,9 +591,8 @@ func _update_tip() -> void:
 			detail = "%s共鸣 · %s" % [SKILLS.FAMILY_NAMES[_recipe.family],_battle.REACTIONS.ratio(_recipe)]
 			tint = SKILLS.COLORS[_recipe.family].lightened(0.21)
 			state = _time_label()
-			body = _battle.REACTIONS.summary(_recipe)
-		if clickable:
-			body += "\n点击查看共鸣详情" if _battle.catalyst.is_empty() else "\n点击查看共鸣详情与催化液"
+			state_color = AQUA if _window else GOLD
+			body = _reaction_text()
 	elif hovered_slot==BOLT:
 		var slots: Array = _battle.runes.slots.get("magic_bolt",[])
 		heading = "魔法弹"
@@ -406,9 +601,10 @@ func _update_tip() -> void:
 		body += "带上技能后，这些符文会移到备用区。"
 	else:
 		var id := str(_ids[hovered_slot])
-		var owner := _owner(id)
+		owner = _owner(id)
 		var slots: Array = _battle.runes.slots.get(owner,[])
 		var host := SKILLS.title(id)
+		var used := "%d / %d" % [slots.size()-slots.count(""),slots.size()]
 		tint = segment_color(hovered_slot).lightened(0.22)
 		if hovered_rune>=0:
 			var item := _equipped(id,hovered_rune)
@@ -417,20 +613,21 @@ func _update_tip() -> void:
 				heading = "空符文位"
 				body = "可镶嵌与本技能相容的符文。"
 			else:
-				var rune := str(item.rune)
-				heading = "%s %s" % [RUNES.NAMES[rune],["Ⅰ","Ⅱ","Ⅲ"][clampi(item.level-1,0,2)]]
-				body = "%s\n%s · 已装 %d / %d" % [_level_description(rune,item.level,owner),SKILLS.title(owner),slots.size()-slots.count(""),slots.size()]
-				var link: Dictionary = _battle.runes.partner_for(rune,owner,"",true)
-				if not link.is_empty():
-					body += "\n与%s联动 · %s" % [link.mate,RUNE_TEXT.short_link(link.hint)]
+				rune = str(item.rune)
+				tier = item.level
+				heading = "%s %s" % [RUNES.NAMES[rune],["Ⅰ","Ⅱ","Ⅲ"][clampi(tier-1,0,2)]]
+				state = "已装 "+used
+				state_color = MUTED
+				link = _battle.runes.partner_for(rune,owner,"",true)
 				if owner!=id:
-					body += "\n当前催化技能%s此符文。" % ("借用" if RUNES.supports(id,rune) else "无法触发")
+					body = "%s的符文 · %s" % [SKILLS.title(owner),"催化期间借用" if RUNES.supports(id,rune) else "催化期间休眠"]
 		else:
 			heading = host
-			detail = "%s　符文 %d / %d" % [SPELLS.origin(id),slots.size()-slots.count(""),slots.size()]
+			detail = SPELLS.origin(id).replace("　"," · ")
+			count = "符文 "+used
 			if hovered_slot==4:
 				detail += " · 可催化"
-			body = SKILLS.TUNING[id].description
+			body = CAPTION.description(id)
 			if owner!=id:
 				body += "\n临时催化 · 借用%s的相容符文" % SKILLS.title(owner)
 			if is_instance_valid(_world.alchemy_system):
@@ -438,29 +635,51 @@ func _update_tip() -> void:
 				var runtime: SkillRuntime = manager.runtime_for(id)
 				if runtime:
 					state = "冷却 %.1f 秒" % runtime.cooldown_left if runtime.cooldown_left>0 else "已就绪"
+					state_color = GOLD if runtime.cooldown_left>0 else AQUA
 				var status: String = manager.quality_status(id,false)
 				if not status.is_empty():
 					body += "\n"+status
-	if clickable and not orb:
-		body += "\n点击领取符文" if _battle.runes.has_pending() else "\n点击调整符文"
-	if tip_title.text!=heading or tip_body.text!=body or _detail.text!=detail:
+	if not orb and _can_activate(hovered_slot) and _battle.runes.has_pending():
+		body += ("\n" if not body.is_empty() else "")+"待领符文 %d 份"%_battle.runes.pending_count()
+	_status.text = state
+	var content := [heading,body,detail,count,tint,state_color,owner,rune,tier,link]
+	if _tip_content!=content:
+		_tip_content = content
 		tip_title.text = heading
-		tip_body.text = body
+		_icon.visible = not rune.is_empty()
+		_stats.visible = _icon.visible
+		_link.visible = not link.is_empty()
+		if _stats.visible:
+			_show_stats(rune,tier,owner,link)
+		_status.add_theme_color_override("font_color",state_color)
+		_status.add_theme_font_size_override("font_size",16 if rune.is_empty() else 15)
+		tip_body.visible = not body.is_empty()
+		tip_body.bbcode_enabled = orb and not _recipe.is_empty()
+		tip_body.add_theme_font_size_override("normal_font_size",17 if not orb and hovered_rune<0 else 15)
+		tip_body.text = _skill_copy(body) if hovered_slot<ORB and hovered_rune<0 else body
 		_detail.text = detail
+		_count.text = count
+		_count.visible = not count.is_empty()
 		_detail.add_theme_color_override("font_color",tint)
 		_dots.visible = orb and not _recipe.is_empty()
-		tip.reset_size()
 		tip.queue_redraw()
-	_status.text = state
 	tip.show()
+	_position_tip()
+
+func _position_tip() -> void:
+	if hovered_slot<0 or not tip.is_visible_in_tree():
+		return
+	var orb := hovered_slot==ORB
+	# Wrapped text reflows after the first container sort. Re-anchor against
+	# its current minimum height before clamping the tip above the skill bar.
+	tip.reset_size()
 	var pos := _focus(hovered_slot)
 	var inverse := get_global_transform_with_canvas().affine_inverse()
 	var bounds := get_viewport_rect()
 	var origin := inverse*bounds.position+Vector2(8,8)
 	var end := inverse*bounds.end-tip.size-Vector2(8,8)
-	if orb:
-		# Extra lines for the borrowed reagent should grow upward, clear of the five skills.
-		end.y = minf(end.y, ROW_Y - 40.0 - tip.size.y)
+	# Long links and borrowed reagents grow upward, clear of all five skills.
+	end.y = minf(end.y,ROW_Y-(40.0 if orb else 32.0)-tip.size.y)
 	var left := pos.x-tip.size.x-92
 	var right := pos.x+92
 	var start := left if (orb or pos.x>370) and left>=origin.x else right
@@ -498,7 +717,7 @@ func _sync_minis(force := false) -> void:
 			bottle.glass.visible = active
 		if not active:
 			continue
-		var flags := int(hovered_slot==i) + 2*int(_cooldowns[i]<=0) + 4*int(_pulses[i]>0)
+		var flags := int(_is_hot(i)) + 2*int(_cooldowns[i]<=0) + 4*int(_pulses[i]>0)
 		var sockets := 0
 		var ids: Array = _battle.runes.slots.get(_owner(_ids[i]),[])
 		for j in mini(SOCKETS,ids.size()):
@@ -521,7 +740,7 @@ func _draw_rim(view: Node2D, i: int) -> void:
 		return
 	var p := _center(i)
 	var family := FLASK.ROWS.find(SKILLS.family(_ids[i]))
-	var hot := hovered_slot==i
+	var hot := _is_hot(i)
 	var ready := _cooldowns[i]<=0.0
 	var tint: Color = FLASK.RIM[family]
 	LIGHT.halo(view,p,36,Color("#241209d0"))
@@ -560,14 +779,14 @@ func _draw_glass(view: Node2D, i: int) -> void:
 		return
 	var p := _center(i)
 	var family := FLASK.ROWS.find(SKILLS.family(_ids[i]))
-	var hot := hovered_slot==i
+	var hot := _is_hot(i)
 	var ready := _cooldowns[i]<=0.0
 	view.draw_arc(p,16.4,.35,1.9,17,Color("#28132251"),2.3,true)
 	var half := Vector2.ONE * 15.0
 	view.draw_texture_rect(_glyph(i),Rect2(p-half,half*2),false)
 	view.draw_arc(p,16,-2.74,-2.12,10,Color("#fffde8bd"),1.4,true)
 	if hot:
-		view.draw_arc(p,23.4,0,TAU,56,GOLD,1.3,true)
+		LIGHT.focus_ring(view,p,23.4)
 	if ready:
 		LIGHT.halo(view,p+Vector2(14,-15),10,Color("#ffeb8eae"))
 		LIGHT.star(view,p+Vector2(14,-15),4.7+0.8*sin(_clock*4+i),Color("#fffbd4"))
@@ -618,7 +837,7 @@ func _runes(i: int) -> void:
 	draw_polyline(line,BRASS,1.6,true)
 	for j in SOCKETS:
 		var pos := line[j]
-		var hot := j==hovered_rune
+		var hot := _is_hot(i,j)
 		var radius := 16.5 if hot else 15.5
 		var item := _equipped(_ids[i],j)
 		if hot:
@@ -627,11 +846,13 @@ func _runes(i: int) -> void:
 		draw_circle(pos,radius+1.4,DARK,true,-1,true)
 		draw_circle(pos,radius,segment_color(i).darkened(.49) if hot else Color("#311e14"),true,-1,true)
 		draw_arc(pos,radius,0,TAU,36,GOLD if hot else BRASS,1.5 if hot else 1.0,true)
+		if hot:
+			LIGHT.focus_ring(self,pos,radius+1.3)
 		if item.is_empty():
 			LIGHT.diamond(self,pos,2.3,Color("#98855f"))
 		else:
 			var tint := Color.WHITE if RUNES.supports(_ids[i],item.rune) else Color("#aaa39a85")
-			LIGHT.rune_mark(self,item.rune,pos-Vector2(0,1),22,tint)
+			LIGHT.rune_mark(self,item.rune,pos-Vector2(0,1),22,Color(1.25,1.18,1.05,tint.a) if hot else tint)
 			for k in int(item.level):
 				LIGHT.diamond(self,pos+Vector2((k-(item.level-1)*.5)*4.5,11.5),1.75,GOLD)
 
@@ -677,18 +898,21 @@ func _draw() -> void:
 		return
 	if not _pair.is_empty(): _pair_link()
 	var orb := _center(ORB)
-	FLASK.paint(self,orb,1.0,_recipe,_charge,_window,_flash,_clock,false,hovered_slot==ORB)
+	FLASK.paint(self,orb,1.0,_recipe,_charge,_window,_flash,_clock,false,_is_hot(ORB))
 	if not _recipe.is_empty():
 		_text_line(orb+Vector2(39,-4),_recipe.label,16,INK)
-		_text_line(orb+Vector2(39,17),_time_label(),14,GOLD)
+		_text_line(orb+Vector2(39,17),_time_label(),14,AQUA if _window else GOLD)
 		if not _battle.catalyst.is_empty() and hovered_slot in [-1,ORB]:
 			LIGHT.star(self,orb+Vector2(41,-31),4.0+sin(_clock*4.0),GOLD)
 			_text_line(orb+Vector2(51,-26),"催化液",13,GOLD)
 	elif _ids.is_empty():
 		var p := _center(BOLT)
-		LIGHT.halo(self,p,32,Color("#fcc26966") if hovered_slot==BOLT else Color("#28160fcc"))
+		var hot := _is_hot(BOLT)
+		LIGHT.halo(self,p,32,Color("#fcc26966") if hot else Color("#28160fcc"))
 		draw_circle(p,23,DARK,true,-1,true)
-		draw_arc(p,21,0,TAU,52,GOLD if hovered_slot==BOLT else BRASS,1.7,true)
+		draw_arc(p,21,0,TAU,52,GOLD if hot else BRASS,1.7,true)
+		if hot:
+			LIGHT.focus_ring(self,p,23.4)
 		draw_circle(p,18,Color("#9e6423"),true,-1,true)
 		draw_arc(p,10,0,TAU,36,INK,1.2,true)
 		LIGHT.star(self,p,14,INK)
@@ -705,7 +929,7 @@ func _draw() -> void:
 	if hovered_slot==ORB:
 		if not _recipe.is_empty():
 			var point := orb.lerp(_focus(ORB),amt)-Vector2(0,8*lift)
-			FLASK.paint(self,point,1+1.04*amt+.07*lift,_recipe,_charge,_window,_flash,_clock,true,true)
+			FLASK.paint(self,point,1+1.04*amt+.07*lift,_recipe,_charge,_window,_flash,_clock,true,_is_hot(ORB))
 	elif hovered_slot<ORB:
 		_vial(hovered_slot,amt,lift)
 

@@ -2,6 +2,7 @@ extends SceneTree
 
 const BATTLE := preload("res://scripts/run/quality_battle.gd")
 const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
+const CAPTION := preload("res://scripts/hd2d/skill_caption.gd")
 const SOCKETS := preload("res://scripts/skills/quality_rune_catalog.gd").SOCKET_COUNT
 const STOCK := ["sk_fireball", "sk_mist_flask", "sk_ground_spike", "sk_soul_needle", "sk_fire_hammer"]
 const LOADOUT := [
@@ -107,7 +108,7 @@ func partial_loadouts() -> void:
 		if count>0:
 			point_at("BottleHit%d"%(count-1))
 			meter.refresh(hud,subset,.4)
-			check(rack._detail.text.contains("符文 0 / 3"),"empty skill shows three available sockets")
+			check(rack._count.is_visible_in_tree() and rack._count.text=="符文 0 / 3","empty skill shows three available sockets")
 			for j in SOCKETS:
 				check(rack.get_node("RuneHit%d_%d"%[count-1,j]).visible, "last skill has three inspectable sockets")
 			point_at("RuneHit%d_%d"%[count-1,SOCKETS-1])
@@ -128,6 +129,7 @@ func partial_loadouts() -> void:
 	point_at("OrbHit")
 	tick(.3)
 	check(rack.tip_title.text=="流焰变方" and rack.tip_body.text.contains("副剂") and rack.tip_body.text.contains(BATTLE.REACTIONS.blend_title("star",battle.recipe.accent)),"hover displays current blend")
+	check(rack.tip_body.get_parsed_text().contains("蓄能 20 秒  ·  触发后强化 8 秒") and not rack.tip_body.text.contains("点击查看"),"mixed flask explains both real intervals without action prompts: "+rack.tip_body.get_parsed_text())
 	await still("05-流焰变方")
 	# Swapping battle instances clears the rack focus. Move off first so the
 	# same bottle receives a real mouse_entered event in the next fixture.
@@ -148,7 +150,7 @@ func partial_loadouts() -> void:
 	meter.refresh(hud,boosted,.30)
 	await process_frame
 	meter.refresh(hud,boosted,STEP)
-	check(rack.tip.get_rect().end.y < rack.bottle_rect(0).position.y,"borrowed reagent tooltip leaves the skill bar visible")
+	check(rack.tip.get_rect().end.y < rack.bottle_rect(0).position.y,"borrowed reagent tooltip leaves the skill bar visible: %s"%rack.tip.get_rect())
 	await still("05b-强效双星")
 	tick()
 	mouse(Vector2(200,325))
@@ -182,12 +184,12 @@ func enter_field() -> bool:
 	battle = stage.quality_battle
 	return check(battle != null and battle.planned == STOCK, "formal field owns the requested build")
 
-func equip_runes() -> bool:
+func equip_runes(loadout: Array = LOADOUT) -> bool:
 	for i in STOCK.size():
 		var host: String = STOCK[i]
 		check(not rack.has_node("RuneHit%d_3"%i) and not rack.has_node("RuneHit%d_4"%i), "no stale HUD targets")
 		for j in SOCKETS:
-			var rune: String = LOADOUT[i][j]
+			var rune: String = loadout[i][j]
 			var key := "%s-%d" % [host,j]
 			var kit = battle.runes
 			if not check(kit.grant_bag(key,rune) and kit.relocate(kit.receipts[key].uid,host,j), "equip %s %s @%d" % [host,rune,j]):
@@ -257,7 +259,7 @@ func actions() -> void:
 		check(not paused and not stage.skill_alchemy_open() and hud.panel.is_empty(), "retired combat shortcut ignored: "+action)
 	point_at("BottleHit0")
 	tick(.3)
-	check(not paused and rack.tip_body.text.contains("点击调整符文"), "hover only inspects the skill")
+	check(not paused and rack.tip.is_visible_in_tree() and rack._is_hot(0) and not rack.tip_body.text.contains("点击调整符文"), "hover inspects the skill without prompting or opening a second button")
 	await click(rack.get_node("BottleHit0"))
 	check(stage.skill_alchemy_open() and paused and not rack.is_visible_in_tree(), "skill click opens the rune editor")
 	if stage.skill_alchemy_open():
@@ -309,10 +311,12 @@ func inspect_hover() -> void:
 			runtime.tick(STEP)
 		tick()
 		if frame == 15:
-			check(rack.hovered_slot == 0 and rack.hovered_rune == -1 and rack.tip_title.text.contains("火球") and rack.tip_body.text.contains(CATALOG.TUNING[STOCK[0]].description), "real mouse hover shows skill data")
+			check(rack.hovered_slot == 0 and rack.hovered_rune == -1 and rack.tip_title.text.contains("火球") and rack.tip_body.text.replace("\n","").contains(CAPTION.description(STOCK[0])), "real mouse hover shows skill data")
+			check(rack._count.text=="符文 3 / 3" and rack._detail.text=="星火 · 基础技能" and not rack._icon.visible,"source and fitted sockets occupy separate fields")
 			await still("02-悬停火球")
 		if frame == 40:
-			check(rack.hovered_rune == 0 and rack.tip_title.text.contains("速炼") and rack.tip_body.text.contains("20%") and rack.tip_body.text.contains("3 / 3"), "real mouse hover shows bound rune tier and host sockets")
+			check(rack.hovered_rune == 0 and rack.tip_title.text=="速炼 Ⅰ" and rack._effect.text=="冷却时间" and rack._value.text=="−20%" and rack._status.text=="已装 3 / 3", "real mouse hover shows bound rune tier and host sockets")
+			check(rack._icon.is_visible_in_tree() and rack._icon.texture!=null and rack._stats.is_visible_in_tree() and rack._is_hot(0,0) and not rack._is_hot(0), "only the hovered socket glows and the tooltip shows its icon and value")
 			await still("03-悬停速炼")
 		if not folder.is_empty():
 			await process_frame

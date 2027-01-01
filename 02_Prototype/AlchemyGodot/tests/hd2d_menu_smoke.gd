@@ -6,7 +6,7 @@ var failures := 0
 var menu
 var settings
 var art: Control
-var actions: VBoxContainer
+var actions: Control
 var music: AudioStreamPlayer
 
 
@@ -27,6 +27,19 @@ func inspect() -> void:
 	check(art.find_children("*", "Button", true, false).is_empty(), "no extra buttons in the title artwork")
 	check(actions.get_child_count() == 6, "menu actions unchanged")
 	var workshop: Button = actions.get_node("Workshop")
+	var resume := actions.get_node("Continue") as Button
+	var start := actions.get_node("Start") as Button
+	var practice := actions.get_node("SkillTest") as Button
+	var options := actions.get_node("Settings") as Button
+	var leave := actions.get_node("Quit") as Button
+	check(resume.get_index() == 0 and start.get_index() == 1 and resume.get_rect().end.y < start.position.y,
+			"continue always above new game, including when disabled")
+	check(start.get_rect().end.y < practice.position.y and practice.get_rect().end.y < workshop.position.y
+			and workshop.get_rect().end.y < options.position.y, "two games above two trials and utilities")
+	check(options.position.y == leave.position.y and options.get_rect().end.x < leave.position.x,
+			"settings and exit occupy separate halves")
+	for b: Button in actions.get_children():
+		check(actions.get_global_rect().encloses(b.get_global_rect()) and b.size.y >= 44, "action hit area " + b.name)
 	check(workshop.tooltip_text.is_empty() and "独立试玩档" in workshop.accessibility_description,
 			"workshop help remains accessible")
 	if is_instance_valid(menu.message) and menu.message.visible:
@@ -36,6 +49,15 @@ func inspect() -> void:
 	check(music == menu.find_children("*","AudioStreamPlayer",false,false).front(), "original music node")
 	var button_plate := root.theme.get_stylebox("normal", "Button") as StyleBoxFlat if root.theme else null
 	check(button_plate != null and button_plate.bg_color == settings.FOLIO.INK, "workshop button theme")
+
+
+func navigate(key: Key, target: String) -> void:
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.pressed = pressed
+		root.push_input(event, true)
+	check(actions.get_node(target).has_focus(), "focus navigates to " + target)
 
 
 func stress_reentry() -> void:
@@ -92,6 +114,13 @@ func _run() -> void:
 	music = menu.find_children("*","AudioStreamPlayer",false,false).front()
 	inspect()
 	check(actions.get_node("Continue").disabled, "new profile")
+	check(actions.get_node("Start").has_focus(), "new profile starts on the second row")
+	navigate(KEY_DOWN, "SkillTest")
+	navigate(KEY_DOWN, "Workshop")
+	navigate(KEY_DOWN, "Settings")
+	navigate(KEY_RIGHT, "Quit")
+	navigate(KEY_LEFT, "Settings")
+	navigate(KEY_UP, "Workshop")
 	var note := art.get_node("Bookmark/WorkshopNote") as Label
 	actions.get_node("Workshop").grab_focus()
 	await process_frame
