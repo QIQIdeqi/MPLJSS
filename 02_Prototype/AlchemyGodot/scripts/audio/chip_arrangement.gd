@@ -14,6 +14,8 @@ const BEATS := 32
 const RELEASE := .12
 const ATTACK := .13
 const QUIET_BEATS := 10
+const MODAL_GAIN := 0.15
+const MODAL_FADE := 0.20
 
 var _player: AudioStreamPlayer
 var _group: AudioStreamSynchronized
@@ -29,6 +31,7 @@ var _current := 0
 var _from := 0
 var _progress := 1.0
 var _trim := 1.0
+var _modal_gain := 1.0
 var _trace := OS.get_cmdline_user_args().has(TRACE)
 
 
@@ -47,7 +50,7 @@ func play(output: AudioStreamPlayer, source: AudioStreamWAV) -> void:
 	_player = output
 	# StarterChoice pauses the village. Let its soundtrack continue under
 	# the choice while gameplay, dialogue and SFX keep their normal pause.
-	_player.process_mode = Node.PROCESS_MODE_ALWAYS if source == VILLAGE else Node.PROCESS_MODE_INHERIT
+	_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	if _group != null and _player.playing:
 		# The V5 chamber and its surface share a player but have different
 		# tempi. Release one before starting the other, even on quick exits.
@@ -111,18 +114,21 @@ func finish() -> void:
 	_cooldown = 0.
 
 
-func advance(dt: float, night: float) -> void:
+func advance(dt: float, night: float, paused := false, reward_open := false, pause_menu := false) -> void:
 	if _group == null or not is_instance_valid(_player) or _player.stream != _group:
 		return
+	var previous_gain := _modal_gain
+	_modal_gain = move_toward(_modal_gain, MODAL_GAIN if reward_open or pause_menu else 1.0, dt / MODAL_FADE)
 	if _pending != null:
 		_trim = move_toward(_trim, 0., dt / RELEASE)
 		_mix()
 		if _trim <= 0.:
 			_start(_pending)
 		return
-	var changed := _trim < 1.
+	var changed := _trim < 1. or not is_equal_approx(previous_gain, _modal_gain)
 	_trim = move_toward(_trim, 1., dt / ATTACK)
-	_cooldown = maxf(0., _cooldown - dt)
+	if not paused:
+		_cooldown = maxf(0., _cooldown - dt)
 	_dark = night > .44 if _dark else night >= .56
 	var step := floori(_player.get_playback_position() / _beat) % BEATS
 	if step != _step:
@@ -130,7 +136,7 @@ func advance(dt: float, night: float) -> void:
 		var wanted := 0
 		if _source == VILLAGE and _dark:
 			wanted = 1
-		elif _source == FIELD:
+		elif _source == FIELD and not pause_menu:
 			wanted = 2 if _event else 1 if _cooldown > 0. else 0
 		if wanted != _current and wanted < _group.stream_count and _progress >= 1.:
 			_from = _current
@@ -152,5 +158,5 @@ func _mix() -> void:
 	var angle := smoothstep(0., 1., _progress) * PI * .5
 	for i in _group.stream_count:
 		var gain := sin(angle) if i == _current else cos(angle) if i == _from else 0.
-		var db := linear_to_db(_trim * gain) if _trim * gain > .00000001 else REST_DB
+		var db := linear_to_db(_trim * _modal_gain * gain) if _trim * _modal_gain * gain > .00000001 else REST_DB
 		_group.set_sync_stream_volume(i, db)

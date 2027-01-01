@@ -129,7 +129,7 @@ func _run() -> void:
 	await _listen(1.5)
 	var field := music._group
 	check(field.stream_count == 3 and music._source == MIX.FIELD and music._current == 0, "Exploration")
-	check(output.process_mode == Node.PROCESS_MODE_INHERIT, "Field retains its normal pause policy")
+	check(output.process_mode == Node.PROCESS_MODE_ALWAYS, "Field music continues while gameplay is paused")
 	music.contact()
 	await _listen(17.1 if long_test else 1.5, 0., true)
 	check(music._current == 1 and music._group == field, "Successful hits engage the skirmish voice")
