@@ -270,6 +270,8 @@ var incoming_run: Dictionary = {}
 # null 表示保留旧入口的已保存预设。雾门传入 [] 时明确只用魔法弹。
 var _gate_loadout: Variant = null
 var entry_busy := false
+var _route := preload("res://scripts/loading/field_route.gd").new()
+var _hovered_route: StringName
 var run_rewards_saved := false
 var infinite_layout
 var field_events: FIELD_EVENTS
@@ -621,11 +623,8 @@ func _ready() -> void:
 		profile_store.setup(save, profile_path())
 		_refresh_story_after_loading()
 		talent_service = TALENT_SERVICE.new(profile_store)
-		if startup_error.is_empty():
-			talent_service.migrate_in_village()
-		var last_level := StringName(save.get_value("entry", "level_id", "greyford_01"))
-		if level_catalog and level_catalog.find_level(last_level):
-			RunConfig.selected_level_id = last_level
+		if stage_active and startup_error.is_empty():
+			_restore_village_profile()
 		entry_select_ui = ENTRY_SELECT.instantiate()
 		add_child(entry_select_ui)
 		entry_select_ui.setup(self, profile_store, level_catalog)
@@ -657,7 +656,8 @@ func _ready() -> void:
 			talent_button.pressed.connect(_open_talent_tree)
 			talent_tree_ui.closed.connect(_on_talent_tree_closed)
 			talent_button.disabled = not _can_open_talent_tree()
-		play_music(preload("res://audio/Music_Village.wav"), village_view.world_view)
+		if stage_active:
+			play_music(preload("res://audio/Music_Village.wav"), village_view.world_view)
 	if is_infinite_field():
 		if level_id == &"greyford_01":
 			field_events = FIELD_EVENTS.new()
@@ -685,6 +685,24 @@ func _ready() -> void:
 			alchemy_system.skills.mist_contact.connect(_on_trial_mist_contact)
 	if stage_active and startup_complete:
 		_flush_story_ui.call_deferred()
+
+func _restore_village_profile() -> void:
+	talent_service.migrate_in_village()
+	var last_level := StringName(save.get_value("entry", "level_id", "greyford_01"))
+	if level_catalog and level_catalog.find_level(last_level):
+		RunConfig.selected_level_id = last_level
+
+
+func activate_village_entry() -> bool:
+	# A staged village is still disposable while waiting for its first draw.
+	if not preload("res://scripts/loading/village_gate.gd").ready(self) or not _commit_prepared_story_profile():
+		return false
+	if not stage_active:
+		_restore_village_profile()
+		activate_stage()
+		play_music(preload("res://audio/Music_Village.wav"), village_view.world_view)
+	return true
+
 
 func _install_dash_stamina(foot: ProgressBar) -> void:
 	if not foot:
@@ -913,20 +931,60 @@ func setup_enemy_hazards() -> void:
 func world_controls_blocked() -> bool:
 	return manor_intro != null or (is_instance_valid(portal_dialog) and portal_dialog.visible) or skill_alchemy_open()
 
-func prepare_stage(id: StringName, handoff: Dictionary = {}, gate_loadout: Variant = null) -> Node2D:
+func _stage_path(id: StringName, handoff: Dictionary = {}) -> String:
 	var definition = level_catalog.find_level(id) if level_catalog else null
 	if not definition or not definition.enabled or definition.kind == 0 or not ResourceLoader.exists(definition.scene_path):
-		return null
+		return ""
 	# Saved coordinates refer to their generator. Finish older in-flight runs
 	# on their original field; never place a saved player inside new collision.
 	var path: String = definition.scene_path
 	if not handoff.is_empty() and not handoff.has("campaign_generator") and preload("res://scripts/expedition_rebuild/terrain_chunk_v5.gd").REGIONS.has(id):
 		path = "res://scenes/battle.tscn"
-	var packed := load(path) as PackedScene
+	return path
+
+func _home_path() -> String:
+	var village = level_catalog.find_level(&"village_greyford") if level_catalog else null
+	return village.scene_path if village else "res://scenes/levels/village_greyford.tscn"
+
+# The select screen can open, close, and change its destination any number of
+# times. Warming never charges a skill or changes the current run.
+func _warm_selection() -> void:
+	if not _route.interactive or entry_busy:
+		return
+	var choice: StringName = entry_select_ui.selected_level if entry_select_ui.visible else &""
+	if choice == _hovered_route:
+		return
+	_hovered_route = choice
+	if choice == &"":
+		_route.warm(get_tree(), "")
+		return
+	var checkpoint := quality_resume_record()
+	if checkpoint.get("entry_level", "") == String(choice):
+		_route.warm(get_tree(), _stage_path(StringName(checkpoint.get("scene_level", choice)), checkpoint.get("state", {})))
+	else:
+		_route.warm(get_tree(), _stage_path(choice))
+
+func prepare_stage(id: StringName, handoff: Dictionary = {}, gate_loadout: Variant = null, packed: PackedScene = null) -> Node2D:
+	var next = _instantiate_stage(id, handoff, gate_loadout, packed)
+	return _mount_stage(next) if next else null
+
+
+func _instantiate_stage(id: StringName, handoff: Dictionary, gate_loadout: Variant, packed: PackedScene) -> Node2D:
+	var path := _stage_path(id, handoff)
+	if path.is_empty():
+		return null
 	if not packed:
+		# Legacy receipt settlement is synchronous. Do not stall it on a worker.
+		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return null
+		packed = load(path) as PackedScene
+	if not packed or packed.resource_path != path:
 		return null
 	var next = packed.instantiate()
-	if not next.get_script() or not next.has_method("activate_stage") or not next.has_node("Actors/Lilita") or not next.has_node("Interface/CombatHUD") or not next.has_node("Music"):
+	if not next:
+		return null
+	if not next.has_method("_battle_ready_for_publish") or not next.combat or (next.level_id != &"" and next.level_id != id) \
+			or not next.has_node("Actors/Lilita/Feet") or not next.has_node("Interface/CombatHUD") or not next.has_node("Music"):
 		next.free()
 		return null
 	next.level_id = id
@@ -937,11 +995,91 @@ func prepare_stage(id: StringName, handoff: Dictionary = {}, gate_loadout: Varia
 	next._gate_loadout = gate_loadout
 	next.field_seed = int(handoff.get("stage_seed", 0))
 	next.process_mode = Node.PROCESS_MODE_DISABLED
+	return next
+
+
+func _mount_stage(next) -> Node2D:
 	get_tree().root.add_child(next)
 	if not next.startup_complete or next.profile_store == null or not next.startup_error.is_empty():
 		next.queue_free()
 		return null
 	return next
+
+
+# Before committing any consumable or checkpoint, require a complete player,
+# floor, combat state and (for arenas) the actual boss. Keep old receipts on
+# prepare_stage's synchronous path: those scenes never enter gameplay.
+func _battle_ready_for_publish() -> bool:
+	if not is_node_ready() or not startup_complete or not startup_error.is_empty() or not combat \
+			or not is_instance_valid(player) or not is_instance_valid(camera) or not is_instance_valid(player.art) \
+			or not player.art.texture or not is_instance_valid(get_node_or_null("Interface/CombatHUD")) \
+			or not run_manager or not run_manager.is_run_active() or not profile_store or not quality_battle \
+			or not alchemy_system or not alchemy_system.skills or not is_instance_valid(portal_dialog):
+		return false
+	var feet := player.get_node_or_null("Feet") as CollisionShape2D
+	if not feet or not feet.shape or feet.disabled or not player.position.is_finite() \
+			or not player.movement_bounds.has_point(player.position):
+		return false
+	if stage_is_boss and (not is_instance_valid(boss) or not is_instance_valid(boss.body) \
+			or not enemies.has(boss.entry)):
+		return false
+	if has_method("departure_ground_ready"):
+		return call("departure_ground_ready")
+	return not tiles.is_empty() and (not is_infinite_field() or chunk_nodes.has(chunk_at(player.position)))
+
+
+func _prepare_transfer(id: StringName, packed: PackedScene, handoff: Dictionary = {}, gate_loadout: Variant = null) -> Node2D:
+	if not packed:
+		return null
+	var next = _instantiate_stage(id, handoff, gate_loadout, packed)
+	if not next:
+		return null
+	if _route.active and next.has_method("prepare_departure_ground"):
+		var story_start := id == &"greyford_01" and save.has_section_key("trial","starter") and not town_done(&"c01_cleared")
+		if not await next.prepare_departure_ground(get_tree(), story_start) or not is_instance_valid(next):
+			if is_instance_valid(next):
+				next.free()
+			return null
+	if not _mount_stage(next):
+		return null
+	if not next._battle_ready_for_publish():
+		next.queue_free()
+		return null
+	if _route.active:
+		# Present the curtain between mounting physics and the expensive
+		# render work. No gameplay clock advances while awaiting the GPU.
+		await get_tree().process_frame
+		if not is_instance_valid(next):
+			return null
+		if DisplayServer.get_name() != "headless":
+			await next._warm_battle_art()
+			if not is_instance_valid(next):
+				return null
+			# Only a village can lend the viewport to a staged outdoor
+			# scene. Arena handoff must restore the outgoing battle mask first.
+			if not combat and next.has_method("prepare_departure_view"):
+				if not await next.prepare_departure_view():
+					if is_instance_valid(next):
+						next.queue_free()
+					return null
+		if not await _route.confirm_frame(next) or not is_instance_valid(next) or not next._battle_ready_for_publish():
+			if is_instance_valid(next):
+				next.queue_free()
+			return null
+	return next
+
+
+func _warm_battle_art() -> void:
+	var slice := Time.get_ticks_usec()
+	if quality_battle:
+		preload("res://scripts/simple_family_painter.gd").prepare_contacts(quality_battle.active)
+	for kind in DROPS.size():
+		LOOT_VISUAL.pickup_sprite(kind, DROPS[kind])
+	for id in LOOT_VISUAL.ALCHEMY_ART.MATERIALS:
+		if Time.get_ticks_usec() - slice >= 6000:
+			await get_tree().process_frame
+			slice = Time.get_ticks_usec()
+		LOOT_VISUAL.material_sprite(id, LOOT_VISUAL.color(id))
 
 func quality_resume_record() -> Dictionary:
 	var previous_id := String(save.get_value("entry", "last_id", ""))
@@ -1001,7 +1139,9 @@ func on_entry_confirmed(id: StringName, loadout: Variant, from_gate := false) ->
 	var checkpoint := quality_resume_record()
 	if checkpoint.get("entry_level", "") == String(id):
 		var state: Dictionary = checkpoint.get("state", {})
-		var resumed = prepare_stage(StringName(checkpoint.get("scene_level", id)), state)
+		var destination := StringName(checkpoint.get("scene_level", id))
+		var resume_scene := await _route.open(self, _stage_path(destination, state))
+		var resumed = await _prepare_transfer(destination, resume_scene, state)
 		if resumed != null and resumed._commit_prepared_story_profile():
 			RunConfig.begin_entry(id, state.get("items", []))
 			RunConfig.entry_id = checkpoint.run_id
@@ -1010,6 +1150,7 @@ func on_entry_confirmed(id: StringName, loadout: Variant, from_gate := false) ->
 			return
 		if resumed != null:
 			resumed.queue_free()
+		_route.cancel(self)
 		entry_select_ui.show_error("未能恢复上次出战，存档与库存已保留。")
 		entry_busy = false
 		return
@@ -1025,8 +1166,13 @@ func on_entry_confirmed(id: StringName, loadout: Variant, from_gate := false) ->
 		entry_busy = false
 		return
 	var selected: Array = loadout.duplicate() if from_gate else profile_store.quality_loadout()
+	var prepared := await _route.open(self, _stage_path(id))
+	if not prepared:
+		entry_select_ui.show_error("出战场景读取失败，可重新选择。")
+		entry_busy = false
+		return
 	RunConfig.begin_entry(id, [])
-	var next = prepare_stage(id, {}, selected if from_gate else null)
+	var next = await _prepare_transfer(id, prepared, {}, selected if from_gate else null)
 	if next == null:
 		entry_select_ui.show_error("出战准备失败，请检查技能库存和关卡配置后重试。")
 	else:
@@ -1035,6 +1181,8 @@ func on_entry_confirmed(id: StringName, loadout: Variant, from_gate := false) ->
 			var intro:Dictionary=quest.execute_system_action({"kind":"enqueue_book","uid":"patrol_n02","id":"N02","boundary":"pre"})
 			if intro.status!=STORY_EXECUTOR.DONE:
 				next.queue_free()
+				_route.cancel(self)
+				RunConfig.cancel_entry()
 				entry_select_ui.show_error("夜袭绘本加载失败，未消耗成药。")
 				entry_busy=false
 				return
@@ -1053,10 +1201,12 @@ func on_entry_confirmed(id: StringName, loadout: Variant, from_gate := false) ->
 			RunConfig.confirm_entry()
 			var after_book := false
 			if not batch.is_empty():
+				_route.cancel(self)
 				player.locked = true
 				after_book = await STORY_QUEUE_PLAYBACK.play(self, quest, next.profile_store, "pre", batch)
 			publish_stage(next, after_book)
 			return
+	_route.cancel(self)
 	RunConfig.cancel_entry()
 	entry_busy = false
 
@@ -1079,10 +1229,12 @@ func _commit_prepared_story_profile() -> bool:
 func publish_stage(next: Node2D, after_book := false) -> void:
 	var tree := get_tree()
 	var handoff := STORY_BOOK_HANDOFF.cover(tree) if after_book else null
+	_route.guard(self)
 	# 旧 HD 视图先退出，恢复画布遮罩；新视图随后接管，避免场景叠加。
 	tree.root.remove_child(self)
 	tree.current_scene = next
 	next.activate_stage()
+	_route.finish(next)
 	STORY_BOOK_HANDOFF.reveal(handoff, next)
 	queue_free()
 
@@ -1118,6 +1270,7 @@ func activate_stage() -> void:
 			hd_view = HD_BATTLE.new()
 			add_child(hd_view)
 			hd_view.attach(self)
+		if is_instance_valid(hd_view):
 			if not incoming_run.get("outdoor", {}).is_empty():
 				for key in incoming_run.outdoor:
 					if key == "weather_state":
@@ -1368,6 +1521,8 @@ func request_boss_gate() -> bool:
 		if hp<max_health()*0.6: portal_dialog.dialog_text+="  ·  生命偏低。可先拾经验球，升级回满。"
 	if trial_battle:
 		trial_battle.gate_menu_opened()
+	if target and target.kind == 2:
+		_route.warm(get_tree(), _stage_path(target.level_id))
 	portal_dialog.popup_centered()
 	if gate_mix_button and gate_mix_button.visible:
 		gate_mix_button.grab_focus()
@@ -1905,7 +2060,9 @@ func _ask_return_to_menu() -> void:
 		menu_confirm_dialog.popup_centered()
 
 func _leave_to_menu() -> void:
-	var packed := load("res://scenes/menu.tscn") as PackedScene
+	if _route.active or entry_busy:
+		return
+	var packed := await _route.open(self, "res://scenes/menu.tscn")
 	if packed == null:
 		show_town_notice("开始界面加载失败，请重试返回。")
 		return
@@ -2337,6 +2494,7 @@ func town_soldier_in_range(indoor: bool) -> bool:
 	return soldier != null and town_target_available(id, indoor) and player.position.distance_to(soldier.location) <= TOWN_SOLDIER_RADIUS
 
 func update_town(delta: float) -> void:
+	_warm_selection()
 	cottage.update(player.position, delta, town_night(), active_dialogue != null)
 	_sync_town_story(delta)
 	town_escape_guard = move_toward(town_escape_guard, 0.0, delta)
@@ -3289,6 +3447,7 @@ func clear_combat_effects() -> void:
 		hd_view.world_view.clear_skill_fx()
 
 func _exit_tree() -> void:
+	_route.dispose(get_tree())
 	if combat and active_dialogue != null:
 		get_tree().paused = false
 	if trial_battle:
@@ -3302,7 +3461,7 @@ func _exit_tree() -> void:
 	combat_pool.close()
 
 func enter_boss() -> void:
-	if not can_interact_with_boss_gate(true):
+	if _route.active or not can_interact_with_boss_gate(true):
 		return
 	var definition = level_catalog.find_level(level_id) if level_catalog else null
 	var target_id: StringName = definition.boss_level_id if definition else &""
@@ -3315,12 +3474,15 @@ func enter_boss() -> void:
 	state.hp=road_entry_health()
 	# 场地种子只由开局种子和稳定关卡 ID 派生，不受击杀/掉落随机数影响。
 	state.stage_seed = int((str(rng.seed) + ":" + String(target_id)).hash()) + 1
-	var next = prepare_stage(target_id, state)
+	var arena := await _route.open(self, _stage_path(target_id, state))
+	var next = await _prepare_transfer(target_id, arena, state)
 	if next == null:
+		_route.cancel(self)
 		hint.text = "Boss 场景或布局加载失败，可继续探索；本局状态未改变"
 		return
 	if not next._commit_prepared_story_profile():
 		next.queue_free()
+		_route.cancel(self)
 		hint.text = "剧情进度保存失败，可继续探索或重新进入 Boss 场。"
 		return
 	record_greyford("boss_enter", {"target": target_id})
@@ -4794,49 +4956,87 @@ func settle_run() -> bool:
 	return true
 
 func leave_run(to_menu := false) -> void:
-	if story_leave_busy or boss_death or is_instance_valid(boss_victory):
+	if _route.active or story_leave_busy or boss_death or is_instance_valid(boss_victory):
 		return
+	# An immediate retreat has no time on the summary screen. Overlap only
+	# static I/O with settlement; do not publish a scene until the save commits.
+	var destination := "res://scenes/menu.tscn" if to_menu else _home_path()
+	_route.warm(get_tree(), destination)
 	if not ended:
 		finish(false)
 	if not settle_run():
 		_set_run_settlement_status(_story_failure_text("保存失败，本局收益已保留。"))
 		return
 	RunConfig.reset()
-	var village = level_catalog.find_level(&"village_greyford") if level_catalog else null
-	var village_path: String = village.scene_path if village else "res://scenes/levels/village_greyford.tscn"
-	var packed := load("res://scenes/menu.tscn" if to_menu else village_path) as PackedScene
+	story_leave_busy = true
+	var packed := await _route.open(self, destination)
 	if packed == null:
+		story_leave_busy = false
 		_set_run_settlement_status("返回场景加载失败，本局已保存。")
 		return
-	story_leave_busy = true
 	var after_book := false
 	if not to_menu:
 		if not _persist_story_boundary("return", String(level_id)):
+			_route.cancel(self)
 			story_leave_busy = false
 			_set_run_settlement_status(_story_failure_text("剧情保存失败，请重试返回。"))
 			return
 		_flush_story_ui()
 		if not story_post_snapshot.is_empty():
+			_route.cancel(self)
 			if is_instance_valid(battle_summary):
 				battle_summary.hide()
 			after_book = await STORY_QUEUE_PLAYBACK.play(self, story_quest, profile_store, "post", story_post_snapshot)
-	var next = packed.instantiate()
-	if not to_menu and "return_at_fog_gate" in next:
+	var next := packed.instantiate()
+	# A valid PackedScene may still be the wrong catalog entry. Keep the
+	# settled scene and its retry controls until the destination is usable.
+	if not next or not ("save_path" in next) or (not to_menu and (
+			not ("return_at_fog_gate" in next) or not ("combat" in next) or next.combat
+			or not next.has_node("Actors/Lilita") or not next.has_node("WalkBoundaries/RoadAndRiverbank"))):
+		if next:
+			next.free()
+		_route.cancel(self)
+		story_leave_busy = false
+		if is_instance_valid(battle_summary):
+			battle_summary.show()
+		_set_run_settlement_status("返回场景配置错误，本局已保存，可重试返回。")
+		return
+	if not to_menu:
 		next.return_at_fog_gate = true
-	_replace_scene(next, after_book)
+		_route.hand_over_layout()
+	if not await _replace_scene(next, after_book):
+		story_leave_busy = false
+		if is_instance_valid(battle_summary):
+			battle_summary.show()
+		_set_run_settlement_status("返回场景尚未就绪，本局已保存，可重试返回。")
 
-func _replace_scene(next: Node, after_book := false) -> void:
+func _replace_scene(next: Node, after_book := false) -> bool:
 	# All field exits preserve the active profile path before the new scene's _ready().
 	next.save_path = save_path
 	if "story_plan" in next:
 		next.story_plan = story_plan
 	var tree := get_tree()
+	_route.guard(self)
+	var mode := next.process_mode
+	var to_village := "return_at_fog_gate" in next
+	if to_village:
+		next.stage_active = false
+	next.process_mode = Node.PROCESS_MODE_DISABLED
+	tree.root.add_child(next)
+	if to_village and (not preload("res://scripts/loading/village_gate.gd").ready(next) \
+			or not await _route.confirm_frame(next) or not is_instance_valid(next) or not next.activate_village_entry()):
+		if is_instance_valid(next):
+			next.queue_free()
+		_route.cancel(self)
+		return false
 	var handoff := STORY_BOOK_HANDOFF.cover(tree) if after_book else null
 	tree.root.remove_child(self)
-	tree.root.add_child(next)
 	tree.current_scene = next
+	next.process_mode = mode
+	_route.finish(next)
 	STORY_BOOK_HANDOFF.reveal(handoff, next)
 	queue_free()
+	return true
 
 func add_pickup(at: Vector2, kind: int) -> void:
 	var sprite := make_sprite(LOOT_VISUAL.pickup_sprite(kind, DROPS[kind]), at, Vector2(43, 43), 0.1)
@@ -4976,10 +5176,14 @@ func choose_road_retry(brew:String) -> void:
 		road_choice=true
 		return
 	var state:=ROAD_REMATCH.manor_replay(incoming_run,brew,max_health()) if manor else ROAD_REMATCH.prepare(incoming_run,brew,max_health())
-	var next=prepare_stage(level_id,state) if not state.is_empty() and not profile_store.has_settled(run_manager.run_id) else null
+	var replay: PackedScene
+	if not state.is_empty() and not profile_store.has_settled(run_manager.run_id):
+		replay = await _route.open(self, _stage_path(level_id, state))
+	var next = await _prepare_transfer(level_id, replay, state)
 	if next==null or not (_save_manor_replay(next) if manor else next._commit_prepared_story_profile()):
 		if next: next.queue_free()
 		road_choice=true
+		_route.cancel(self)
 		page.tip.text="再战加载失败，仍可重试或结算回村。"
 		return
 	get_tree().paused=false
@@ -5015,6 +5219,7 @@ func _finish_combat_run(victory: bool) -> void:
 		var gate:=ROAD_REMATCH.entry(incoming_run,manor)
 		if (manor or level_id==&"trade_road_02_boss") and gate.get("run_id","")==run_manager.run_id and not gate.is_empty() and not profile_store.has_settled(run_manager.run_id):
 			road_choice=true
+			_route.warm(get_tree(), _stage_path(level_id, incoming_run))
 			var page=preload("res://scripts/novice_page.gd").new()
 			$Interface.add_child(page)
 			if manor: page.manor_rematch(self,gate)
@@ -5022,9 +5227,15 @@ func _finish_combat_run(victory: bool) -> void:
 			return
 	_finish_settlement(victory)
 
+func _warm_return() -> void:
+	if is_inside_tree() and not story_leave_busy and not _route.active:
+		_route.warm(get_tree(), _home_path())
+
 func _finish_settlement(victory:bool) -> void:
 	# 统一素材结算：本局已拾取素材全部带出（V1.1 第4章）
 	var saved := settle_run()
+	if saved and _route.interactive:
+		_warm_return.call_deferred()
 	# 未拾取的地面素材掉落不带出（V1.1 第4.1节），清理
 	for drop in material_drops:
 		if is_instance_valid(drop.sprite):

@@ -1,5 +1,7 @@
 extends Control
 
+const LOADING := preload("res://scripts/loading/cover.gd")
+const VILLAGE_GATE := preload("res://scripts/loading/village_gate.gd")
 const VILLAGE_FALLBACK := "res://scenes/levels/village_greyford.tscn"
 # Every playable destination uses Field. Load this shared script while the
 # boot emblem is still visible. Its nested preloads on a ResourceLoader
@@ -33,7 +35,9 @@ var _village_prefetch_gen := 0
 var _village_prefetch_packed: PackedScene  # claimed via load_threaded_get when LOADED
 ## Bound the threaded wait under cover independently from the layout worker.
 const _VILLAGE_THREADED_WAIT_MS := 5000
-const _VILLAGE_NO_COVER_WAIT_MS := 5000
+# Progress on spinning disks and cold graphics drivers can pause for seconds.
+# A deadline returns control to the menu; it never publishes a half-loaded scene.
+const _RESOURCE_RETRY_MS := 30000
 ## Durable demotion latch: after ResourceLoader threaded wedge, next boot uses sync load only.
 const _VILLAGE_DEMOTE_PATH := "user://village_load_demote.cfg"
 const _VILLAGE_DEMOTE_MAX_ATTEMPTS := 1  # one auto-relaunch; attempts>=2 → fail message, no storm
@@ -51,6 +55,10 @@ var _menu_loading := false
 var _owns_close := false
 var _quitting := false
 var _pending_load := ""
+var _pending_book := ""
+var _book_ticket: LOADING.Ticket
+var _sliced_scenery: Node3D
+var _visual_load := DisplayServer.get_name() != "headless" or "--loading-test" in OS.get_cmdline_user_args()
 var _music: AudioStreamPlayer
 var _title_fade: Tween
 var _title_audible := true
@@ -98,8 +106,8 @@ func _fade_title(audible: bool) -> void:
 			_music.stop())
 
 static func _fade_in_village(tree: SceneTree, village: Node) -> void:
-	# The village starts its player in _ready(). Set the initial gain before
-	# add_child so the mixer never receives a full-volume first buffer.
+	# Staged villages start their player on activation. Silence the voice
+	# just before activation so the first buffer cannot start at full gain.
 	var voice := village.get_node_or_null("Music") as AudioStreamPlayer
 	if voice == null:
 		return
@@ -115,25 +123,44 @@ static func _fade_in_village(tree: SceneTree, village: Node) -> void:
 	fade.tween_property(voice, "volume_linear", level, MUSIC_IN_SECONDS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 func open_skill_test() -> void:
-	if _hd_prebuild_busy:
-		if not await wait_for_scenery() or _entering_village or not $Actions.is_visible_in_tree():
-			return
+	if _menu_loading or _entering_village or _quitting:
+		return
+	_menu_loading = true
+	var ticket := LOADING.begin(self)
+	await ticket.present()
+	if not is_inside_tree() or _quitting or not await wait_for_scenery() or not $Actions.is_visible_in_tree():
+		_menu_loading = false
+		ticket.release()
+		return
 	var scene := load("res://scenes/skill_test_stage.tscn") as PackedScene
-	if scene == null:
-		show_message("技能测试场加载失败。")
+	var stage := scene.instantiate() if scene else null
+	var tree := get_tree()
+	if stage is FIELD:
+		stage.save_path = save_path
+		tree.root.add_child(stage)
+	var valid: bool = stage is FIELD and stage.startup_complete and stage.has_node("Interface/QualitySkillTestControls") \
+			and is_instance_valid(stage.player) and stage.player.position.is_finite() \
+			and (DisplayServer.get_name() == "headless" or is_instance_valid(stage.hd_view))
+	if valid:
+		valid = await ticket.confirm_frame(stage)
+	if not valid or _quitting:
+		if is_instance_valid(stage):
+			stage.free()
+		_menu_loading = false
+		ticket.release()
+		if not _quitting:
+			show_message("技能测试场尚未就绪，请重试。")
 		return
-	var stage := scene.instantiate()
-	if not stage is FIELD:
-		stage.free()
-		show_message("技能测试场加载失败。")
-		return
-	stage.save_path = save_path
-	if get_tree().change_scene_to_node(stage) != OK:
-		stage.free()
-		show_message("技能测试场加载失败。")
+	tree.root.remove_child(self)
+	tree.current_scene = stage
+	ticket.finish(stage)
+	# The guarded swap replaces change_scene_to_node(). Keep its deferred
+	# notification for listeners that start awaiting after pressing the button.
+	tree.call_deferred(&"emit_signal", &"scene_changed")
+	queue_free()
 
 func request_start_new() -> void:
-	if _entering_village or is_instance_valid(prologue):
+	if _menu_loading or _entering_village or _quitting or is_instance_valid(prologue):
 		return
 	var path := profile_path()
 	if not path.is_empty() and (FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak")):
@@ -153,10 +180,10 @@ func request_start_new() -> void:
 	start_new()
 
 func start_new() -> void:
-	if _entering_village or is_instance_valid(prologue):
+	if _menu_loading or _entering_village or _quitting or is_instance_valid(prologue):
 		return
 	var plan := load_story_plan()
-	var book := load_prologue_book(plan)
+	var book := await load_prologue_book(plan)
 	if book == null:
 		return
 	var old_data := ConfigFile.new()
@@ -202,9 +229,16 @@ func refresh_continue() -> void:
 	var data := ConfigFile.new()
 	var has_save := FileAccess.file_exists(save_path) or FileAccess.file_exists(save_path + ".bak")
 	$Actions/Continue.disabled = not has_save or ProfileStore.load_save(data, save_path) != OK
+	if not $Actions/Continue.disabled:
+		# A completed opening predicts a village resume. Warm the pack only;
+		# no speculative scene, profile, actors or running weather in the title.
+		var progress := STORY_QUEST.new()
+		progress.setup(null, data)
+		if progress.opening_completed():
+			_prefetch_village_after_idle.call_deferred(false)
 
 func continue_game() -> void:
-	if _entering_village or is_instance_valid(prologue):
+	if _menu_loading or _entering_village or _quitting or is_instance_valid(prologue):
 		return
 	var data := ConfigFile.new()
 	if profile_path().is_empty():
@@ -219,12 +253,11 @@ func continue_game() -> void:
 	var progress := STORY_QUEST.new()
 	progress.setup(plan, data)
 	if progress.opening_completed():
-		_menu_loading = true
 		enter_village()
 		return
 	# Missing, old or unknown-version story progress starts at P00. Existing
 	# gameplay data is retained, and this route writes only upon completion.
-	var book := load_prologue_book(plan)
+	var book := await load_prologue_book(plan)
 	if book != null:
 		show_prologue(book, data, progress)
 
@@ -240,11 +273,55 @@ func load_prologue_book(plan: Resource) -> Resource:
 	if not path.begins_with("res://") or not ResourceLoader.exists(path):
 		show_message("P00 序章缺少有效绘本，请在「剧情 → 绘本」检查 P00 引用。")
 		return null
-	var book := BOOK_PRESENTATION.load_book(path, true)
-	if book == null:
+	# Ten page textures are needed only for a new or unfinished story.
+	# Validate the result before making any change to the previous profile.
+	var book: Resource
+	if _visual_load:
+		_menu_loading = true
+		_book_ticket = LOADING.begin(self)
+		_own_close()
+		var err := OK
+		if _pending_book != path:
+			err = ResourceLoader.load_threaded_request(path, "", false, ResourceLoader.CACHE_MODE_IGNORE)
+			if err == OK:
+				_pending_book = path
+		await _book_ticket.present()
+		var deadline := Time.get_ticks_msec() + _RESOURCE_RETRY_MS
+		var status := ResourceLoader.load_threaded_get_status(path)
+		while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS and not _quitting \
+				and is_inside_tree() and Time.get_ticks_msec() < deadline:
+			RenderingServer.force_sync()
+			await get_tree().process_frame
+			status = ResourceLoader.load_threaded_get_status(path)
+		if not is_inside_tree() or _quitting:
+			_close_book_ticket()
+			return null
+		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			show_message("绘本仍在加载，请稍后重试。")
+			return null
+		_pending_book = ""
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			book = ResourceLoader.load_threaded_get(path)
+		elif err != OK:
+			book = BOOK_PRESENTATION.load_book(path, true)
+	else:
+		book = BOOK_PRESENTATION.load_book(path, true)
+	if not book is BOOK_PRESENTATION.BOOK or not book.validate().is_empty():
 		show_message("P00 序章绘本内容无效，请在「剧情 → 绘本」检查 P00 内容。")
 		return null
 	return book
+
+# Keep the book covered through validation, safe profile setup and its first
+# visible frame. Error paths go back to the same title, never to a blank page.
+func _close_book_ticket(overlay: Control = null) -> void:
+	if not _book_ticket:
+		return
+	if is_instance_valid(overlay):
+		_book_ticket.finish(overlay)
+	else:
+		_book_ticket.release()
+	_book_ticket = null
+	_menu_loading = false
 
 func show_prologue(book: Resource, data: ConfigFile, progress: RefCounted) -> void:
 	RunConfig.reset()
@@ -264,6 +341,7 @@ func show_prologue(book: Resource, data: ConfigFile, progress: RefCounted) -> vo
 	$Actions.hide()
 	if is_instance_valid(message):
 		message.hide()
+	_close_book_ticket(prologue)
 	# Prefetch village only after prologue is on screen (idle frames — do not contend with first page I/O).
 	_prefetch_village_after_idle.call_deferred()
 
@@ -304,6 +382,8 @@ func cancel_prologue() -> void:
 	show_message("序章尚未看完，点击“继续游戏”可重新观看。")
 
 func open_workshop_trial() -> void:
+	if _menu_loading or _entering_village or _quitting:
+		return
 	var path := save_path.get_basename() + TRIAL_SUFFIX
 	var data := ConfigFile.new()
 	var err := ProfileStore.load_save(data, path)
@@ -352,7 +432,6 @@ func open_workshop_trial() -> void:
 	if err != OK:
 		show_message("工房试玩档无法读取或保存，请检查存储空间。")
 		return
-	_menu_loading = true
 	enter_village(path, true)
 
 
@@ -432,7 +511,13 @@ func _village_scene_path() -> String:
 		return String(definition.scene_path)
 	return VILLAGE_FALLBACK
 
-func _prefetch_village_after_idle() -> void:
+func _own_close() -> void:
+	var tree := get_tree()
+	if tree.auto_accept_quit:
+		tree.auto_accept_quit = false
+		_owns_close = true
+
+func _prefetch_village_after_idle(for_book := true) -> void:
 	if not is_inside_tree() or _quitting:
 		return
 	var gen := _village_prefetch_gen
@@ -444,6 +529,11 @@ func _prefetch_village_after_idle() -> void:
 	await tree.process_frame
 	if gen != _village_prefetch_gen or not is_inside_tree():
 		return
+	if _entering_village or _quitting or (not for_book and not $Actions.is_visible_in_tree()):
+		return
+	_prefetch_village(gen, for_book)
+
+func _prefetch_village(gen: int, for_book: bool) -> void:
 	# Sync-path demotion: latch present → never load_threaded_request (abandon-impossible after wedge).
 	if _village_demote_active():
 		return
@@ -452,14 +542,18 @@ func _prefetch_village_after_idle() -> void:
 		return
 	# A close request must drain the V2 worker while the renderer is still
 	# processing frames. Only take over the default window-close behaviour.
-	if tree.auto_accept_quit:
-		tree.auto_accept_quit = false
-		_owns_close = true
+	_own_close()
+	if _village_prefetch_path != path:
+		_village_prefetch_packed = null
+	if _village_prefetch_packed:
+		if for_book:
+			_prebuild_hd_scenery(gen)
+		return
 	var status := ResourceLoader.load_threaded_get_status(path)
 	if status == ResourceLoader.THREAD_LOAD_LOADED:
 		_village_prefetch_path = path
 		_claim_village_threaded(path, gen)
-		if gen == _village_prefetch_gen and not _entering_village and _village_prefetch_packed != null:
+		if for_book and gen == _village_prefetch_gen and not _entering_village and _village_prefetch_packed != null:
 			_prebuild_hd_scenery(gen)
 		return
 	if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
@@ -474,6 +568,8 @@ func _prefetch_village_after_idle() -> void:
 			return
 		_pending_load = path
 		_village_prefetch_path = path
+	if _entering_village:
+		return # The handoff is now the sole claimant.
 	# Scenery prebuild starts once the scene is claimed, so it never contends with the load.
 	var progress: Array = []
 	var waited0 := Time.get_ticks_msec()
@@ -482,7 +578,7 @@ func _prefetch_village_after_idle() -> void:
 		# Godot #92844 class: loader thread may need RenderingServer flush.
 		RenderingServer.force_sync()
 		await get_tree().process_frame
-		if gen != _village_prefetch_gen:
+		if gen != _village_prefetch_gen or _entering_village or not is_inside_tree():
 			return
 		# Cap: do not spin forever if ResourceLoader wedges at progress~0.125.
 		if Time.get_ticks_msec() - waited0 > _VILLAGE_THREADED_WAIT_MS * 4:
@@ -491,11 +587,11 @@ func _prefetch_village_after_idle() -> void:
 		status = ResourceLoader.load_threaded_get_status(path, progress)
 	if gen == _village_prefetch_gen and not _entering_village and status == ResourceLoader.THREAD_LOAD_LOADED:
 		_claim_village_threaded(path, gen)
-		if _village_prefetch_packed != null:
+		if for_book and _village_prefetch_packed != null:
 			_prebuild_hd_scenery(gen)
 
 func _claim_village_threaded(path: String, gen: int) -> void:
-	if gen != _village_prefetch_gen:
+	if gen != _village_prefetch_gen or _village_prefetch_path != path:
 		return
 	if _village_prefetch_packed != null:
 		return
@@ -507,54 +603,47 @@ func _claim_village_threaded(path: String, gen: int) -> void:
 func _sync_load_village(path: String) -> PackedScene:
 	return ResourceLoader.load(path, "PackedScene") as PackedScene
 
-func _await_village_packed(path: String, under_cover: bool) -> PackedScene:
+func _await_village_packed(path: String, _under_cover: bool) -> PackedScene:
 	# Prefer a PackedScene already claimed by prologue prefetch (delta ~0).
 	if _village_prefetch_packed != null and _village_prefetch_path == path:
 		return _village_prefetch_packed
-	# Sync-path demotion: durable latch → ResourceLoader.load only (old path). Never threaded.
+	# Only a clean restart may use synchronous recovery. The old process
+	# could still own the pending request; a retry may claim it on success.
 	if _village_demote_active():
+		var pending := ResourceLoader.load_threaded_get_status(path)
+		if pending == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return null
+		if pending == ResourceLoader.THREAD_LOAD_LOADED:
+			_pending_load = ""
+			return ResourceLoader.load_threaded_get(path) as PackedScene
 		return _sync_load_village(path)
 	# Injected wedge for closed-loop tests (no real ResourceLoader hang required).
 	if OS.get_cmdline_user_args().has("--force-village-stuck"):
 		if _try_demote_relaunch_on_stuck():
 			return null
 		return null
-	var progress: Array = []
-	var status := ResourceLoader.load_threaded_get_status(path, progress)
-	var wait_ms := _VILLAGE_THREADED_WAIT_MS if under_cover else _VILLAGE_NO_COVER_WAIT_MS
+	var status := ResourceLoader.load_threaded_get_status(path)
 	# No in-flight threaded task: blocking load is safe (pre-T-5 path). Do not start a new threaded request here —
 	# a wedged THREAD_LOAD_IN_PROGRESS cannot be abandoned, and sync load then deadlocks (box evidence).
 	if status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE or status == ResourceLoader.THREAD_LOAD_FAILED:
 		return _sync_load_village(path)
-	var t0 := Time.get_ticks_msec()
-	var deadline := t0 + wait_ms
-	var progress_at_start: float = float(progress[0]) if not progress.is_empty() else -1.0
-	var last_progress := progress_at_start
-	var last_progress_ms := t0
-	while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-		if Time.get_ticks_msec() > deadline:
-			break
+	var deadline := Time.get_ticks_msec() + _RESOURCE_RETRY_MS
+	while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS and Time.get_ticks_msec() < deadline:
 		RenderingServer.force_sync()
 		await get_tree().process_frame
-		if _quitting:
+		if _quitting or not is_inside_tree():
 			return null
-		progress.clear()
-		status = ResourceLoader.load_threaded_get_status(path, progress)
-		var pnow: float = float(progress[0]) if not progress.is_empty() else last_progress
-		if pnow != last_progress:
-			last_progress = pnow
-			last_progress_ms = Time.get_ticks_msec()
-	var waited := Time.get_ticks_msec() - t0
+		status = ResourceLoader.load_threaded_get_status(path)
 	if status == ResourceLoader.THREAD_LOAD_LOADED:
 		_claim_village_threaded(path, _village_prefetch_gen)
 		return _village_prefetch_packed if _village_prefetch_packed != null else ResourceLoader.load_threaded_get(path) as PackedScene
 	# Timed out or FAILED. Sync load while IN_PROGRESS joins the same task: if the task is wedged
 	# (progress stuck ~0.125 for the whole wait), that join deadlocks. Only sync-fallback when safe.
-	var stuck := status == ResourceLoader.THREAD_LOAD_IN_PROGRESS and (Time.get_ticks_msec() - last_progress_ms) >= 2000
-	if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS and stuck:
-		# Fail-fast skip-sync + durable demotion latch + self-relaunch (abandon-impossible).
-		if _try_demote_relaunch_on_stuck():
-			return null
+	if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		# Never force-close a slow player's game just because the progress
+		# estimate stalled. Keep the request for retry; a manual restart uses
+		# the existing safe loader if the driver really did wedge.
+		_village_demote_write()
 		return null
 	return _sync_load_village(path)
 
@@ -583,16 +672,17 @@ func _quit_menu() -> void:
 	# A cancelled book may still own a resource request. A synchronous
 	# get on a running load can deadlock while it awaits the renderer.
 	var deadline := Time.get_ticks_msec() + _VILLAGE_THREADED_WAIT_MS
-	while not _pending_load.is_empty():
-		var status := ResourceLoader.load_threaded_get_status(_pending_load)
-		if status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			if status == ResourceLoader.THREAD_LOAD_LOADED:
-				ResourceLoader.load_threaded_get(_pending_load)
-			break
-		if Time.get_ticks_msec() >= deadline:
-			break
-		RenderingServer.force_sync()
-		await tree.process_frame
+	for request in [_pending_load, _pending_book]:
+		if request.is_empty():
+			continue
+		while Time.get_ticks_msec() < deadline:
+			var status := ResourceLoader.load_threaded_get_status(request)
+			if status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				if status == ResourceLoader.THREAD_LOAD_LOADED:
+					ResourceLoader.load_threaded_get(request)
+				break
+			RenderingServer.force_sync()
+			await tree.process_frame
 	# _finish_hd_prebuild owns the join and frees this retired generation.
 	while _hd_prebuild_busy:
 		await tree.process_frame
@@ -613,6 +703,9 @@ func _stop_title_music() -> int:
 	return playback
 
 func _exit_tree() -> void:
+	if is_instance_valid(_sliced_scenery):
+		_sliced_scenery.free()
+		_sliced_scenery = null
 	if _owns_close:
 		get_tree().auto_accept_quit = true
 		_owns_close = false
@@ -632,7 +725,13 @@ func _prebuild_hd_scenery(gen: int) -> void:
 	# publishing a layout for the wrong scene.
 	if _hd_prebuild_busy or _village_prefetch_path != VILLAGE_FALLBACK or not _village_prefetch_packed:
 		return
+	# An immediate Skip has no reading time left in which to hide worker
+	# readbacks. The handoff can build the same geometry in short slices.
+	if is_instance_valid(prologue) and (prologue.modal == "confirm" or prologue.pending_action == "skip" or prologue._finishing_black()):
+		return
 	var world: GDScript = load(HD_WORLD_PATH)
+	if is_instance_valid(world.prebuilt_scenery):
+		return
 	_hd_prebuild_source = _village_prefetch_packed
 	_hd_prebuild_scenery = world.V2_SCENERY.new()
 	_hd_prebuild_scenery.name = "GreyfordV2"
@@ -689,15 +788,14 @@ func wait_for_scenery() -> bool:
 			return false
 	return not _quitting
 
-func _abort_village_entry(handoff: CanvasLayer) -> void:
+func _abort_village_entry(ticket: LOADING.Ticket) -> void:
 	_entering_village = false
-	if is_instance_valid(handoff):
-		handoff.queue_free()
+	ticket.release()
 	if is_inside_tree() and not is_instance_valid(prologue):
 		_fade_title(true)
 
 func enter_village(profile_override := "", open_workshop := false) -> bool:
-	if _entering_village or _quitting:
+	if _entering_village or _menu_loading or _quitting:
 		return false
 	var path := _village_scene_path()
 	if not ResourceLoader.exists(path, "PackedScene"):
@@ -710,72 +808,103 @@ func enter_village(profile_override := "", open_workshop := false) -> bool:
 	# 一次性交接，继续游戏、返村、工房试玩和不带新手标记的旧档不重播。
 	var play_opening := from_book and not open_workshop and pending_prologue != null \
 			and bool(pending_prologue.get_value("entry", "guided_start", false))
-	var handoff := BOOK_HANDOFF.cover(tree)
+	var ticket := LOADING.begin(self)
 	_fade_title(false)
-	if play_opening:
-		# 淡入期间已经有实景演出的 Skip，黑幕只负责过渡，不能截走点击。
-		handoff.get_node("Black").mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Keep the plain fade in place before a cold Continue or workshop load can block drawing.
-	if _menu_loading and DisplayServer.get_name() != "headless":
-		_menu_loading = false
-		await RenderingServer.frame_post_draw
-		await tree.process_frame
-		if not is_inside_tree():
-			return false
-	_menu_loading = false
+	if _visual_load and _village_prefetch_path != path:
+		_prefetch_village(_village_prefetch_gen, false)
+	await ticket.present()
+	if _quitting or not is_inside_tree():
+		_abort_village_entry(ticket)
+		return false
 	# A cold load can block the main thread. Finish the short envelope under
 	# the existing cover first, including a Skip during the book's first frame.
 	if DisplayServer.get_name() != "headless":
 		while _music.playing and _title_fade and _title_fade.is_running() and not _quitting:
 			await tree.process_frame
 			if not is_inside_tree():
+				_abort_village_entry(ticket)
 				return false
 		if _quitting:
-			_abort_village_entry(handoff)
+			_abort_village_entry(ticket)
 			return false
-	# Main path: no blocking load(path). Wait for threaded prefetch / request.
 	var packed: PackedScene = await _await_village_packed(path, from_book)
-	# A very fast Skip or Cancel → Continue can arrive during the off-tree
-	# build. It reads the same textures as a fresh build. Avoid concurrent
-	# image readbacks or retiring the worker while the renderer is shutting
-	# down. Let the owner poll and publish/free its result as frames advance.
-	if _quitting or (packed != null and not await wait_for_scenery()):
-		_abort_village_entry(handoff)
+	# Finish / retire a book worker before touching any of the same images.
+	if _quitting or not is_inside_tree() or (packed != null and not await wait_for_scenery()):
+		_abort_village_entry(ticket)
 		return false
 	if packed == null:
-		_abort_village_entry(handoff)
-		# Self-relaunch may already be quitting; avoid a misleading "load failed" flash.
-		if get_tree() == null or not is_inside_tree():
-			return false
-		show_message("村庄资源加载失败。游戏将尝试安全重启；若仍失败请手动重开后选「继续游戏」。")
+		_abort_village_entry(ticket)
+		show_message("村庄尚未准备好，请稍后重试。若仍失败，请重开游戏后选择继续。")
+		return false
+	if _visual_load and path == VILLAGE_FALLBACK:
+		var world: GDScript = load(HD_WORLD_PATH)
+		if not is_instance_valid(world.prebuilt_scenery):
+			_sliced_scenery = world.V2_SCENERY.new()
+			_sliced_scenery.name = "GreyfordV2"
+			await _sliced_scenery.build_sliced(tree)
+			if _quitting or not is_inside_tree():
+				_abort_village_entry(ticket)
+				return false
+			world.prebuilt_scenery = _sliced_scenery
+			_sliced_scenery = null
+	# A previously selected profile disappearing mid-load is not a new game.
+	var target_path := save_path if profile_override.is_empty() else profile_override
+	if not profile_path().is_empty() and (from_book or open_workshop or not $Actions/Continue.disabled) \
+			and not FileAccess.file_exists(target_path) and not FileAccess.file_exists(target_path + ".bak"):
+		_discard_scenery()
+		_abort_village_entry(ticket)
+		show_message("存档已不可用，请检查存档后重试。")
 		return false
 	var next = packed.instantiate()
-	if next == null or not "save_path" in next:
+	if not next is FIELD or next.combat or next.level_id != &"village_greyford" \
+			or not next.has_node("Actors/Lilita/Feet") or not next.has_node("WalkBoundaries/RoadAndRiverbank"):
+		_village_prefetch_packed = null
+		_village_prefetch_path = ""
 		if next != null:
 			next.free()
-		_abort_village_entry(handoff)
+		_discard_scenery()
+		_abort_village_entry(ticket)
 		show_message("村庄资源加载失败。请重新打开游戏后选择「继续游戏」。")
 		return false
-	next.save_path = save_path if profile_override.is_empty() else profile_override
-	if next is FIELD:
-		next.enter_at_pharmacy = not open_workshop
-		_fade_in_village(tree, next)
+	next.save_path = target_path
+	next.enter_at_pharmacy = not open_workshop
 	RunConfig.reset()
-	tree.root.remove_child(self)
+	# Stage pending story effects until the candidate can actually render.
+	next.stage_active = false
 	tree.root.add_child(next)
+	# The live village renders through a SubViewport. Keep the old menu
+	# available for a retry until that view and its collision data are ready.
+	var valid := VILLAGE_GATE.ready(next)
+	if valid:
+		valid = await ticket.confirm_frame(next) and VILLAGE_GATE.ready(next)
+	if valid and not _quitting:
+		_fade_in_village(tree, next)
+		valid = next.activate_village_entry()
+	if not valid or _quitting:
+		var reason: String = next.startup_error if is_instance_valid(next) else ""
+		if is_instance_valid(next):
+			next.free()
+		_abort_village_entry(ticket)
+		if not _quitting:
+			show_message(reason if not reason.is_empty() else "村庄尚未就绪，请重试。")
+		return false
+	var handoff := BOOK_HANDOFF.cover(tree)
+	if play_opening:
+		handoff.get_node("Black").mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tree.root.remove_child(self)
 	tree.current_scene = next
-	# Latch clear-on-success before menu queue_free (menu is freed once village takes over).
-	if "startup_complete" in next and next.startup_complete:
-		_village_demote_clear()
-		if play_opening and next.level_id == &"village_greyford" and not next.town_done(&"V01"):
-			GREYFORD_OPENING.new().begin(next)
+	_village_demote_clear()
+	if play_opening and next.level_id == &"village_greyford" and not next.town_done(&"V01"):
+		GREYFORD_OPENING.new().begin(next)
+	ticket.finish(next)
 	BOOK_HANDOFF.reveal(handoff, next)
-	if open_workshop and next.startup_complete:
+	if open_workshop:
 		next.open_town_workbench()
 	queue_free()
 	return true
 
 func show_message(text: String) -> void:
+	_close_book_ticket()
 	if is_instance_valid(prologue):
 		prologue.show_error(text)
 		return

@@ -203,11 +203,14 @@ func _style_page() -> void:
 	var emphasis := FontVariation.new()
 	emphasis.base_font = ThemeDB.fallback_font
 	emphasis.variation_embolden = 0.22
+	var presets := [%Brew,%Return,%Codex,%Clear,%Minus,%Plus,%Maximum,%Count,%Tray0,%Tray1]
+	for b in presets:
+		b.begin_bulk_theme_override()
 	for title in [%Header,%Bag,%Recipe,%Forecast,%Counters,%Brew,%Return]:
 		title.add_theme_font_override("font",emphasis)
 	for control in [%Forecast,%Rate,%Counters]:
 		control.mouse_filter = Control.MOUSE_FILTER_PASS
-	for b in [%Brew,%Return,%Codex,%Clear,%Minus,%Plus,%Maximum,%Count,%Tray0,%Tray1]:
+	for b in presets:
 		_flat_button(b)
 	for b in [%Brew,%Return]:
 		for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
@@ -215,6 +218,8 @@ func _style_page() -> void:
 		b.add_theme_color_override("font_disabled_color",Color("#dac29b"))
 	for b in [%Clear,%Codex,%Maximum]:
 		b.add_theme_color_override("font_color",GOLD)
+	for b in presets:
+		b.end_bulk_theme_override()
 	for l in [%Risk,%Costs,%Rate,%Amount,%Feedback]:
 		l.add_theme_color_override("font_color",SOFT)
 

@@ -14,36 +14,47 @@ func build(world: Node3D) -> void:
 func assemble(world: Node3D, retire: Semaphore = null) -> bool:
 	if retire and retire.try_wait():
 		return false
+	for step in assembly_steps(world):
+		step.call()
+		if retire and retire.try_wait():
+			return false
+	return true
+
+# One geometry recipe for both the off-tree prologue worker and a cold
+# foreground handoff. Yield only between completed groups, never mid-mesh.
+func assembly_steps(world: Node3D) -> Array[Callable]:
 	host = world
 	layout = authored_plan if not authored_plan.is_empty() else JSON.parse_string(FileAccess.get_file_as_string(PLAN))
 	grade_samples = layout.height_bands
 	var left := points(layout.paths.north_bank)
 	var right := points(layout.paths.south_bank)
 	var grass: StandardMaterial3D = host._tiled_mat("tile_grass.png", Vector3.ONE)
+	var stone := TERRACE_STAIRS.stone_material()
+	return [_banks.bind(left, right, grass), _paths.bind(left, right, grass, stone),
+			_farm.bind(left, right), place_landmarks, _finish_yards.bind(stone)]
+
+func _banks(left: PackedVector3Array, right: PackedVector3Array, grass: StandardMaterial3D) -> void:
 	_bank("WestMeadow", left, -18.15, true, grass)
 	_bank("EastMeadow", right, 18.15, false, grass)
 	# The river is the seam between banks, never a flat road-block decal.
 	water(left, right)
 	_scenic_outskirts(left, right, grass)
-	if retire and retire.try_wait():
-		return false
+
+func _paths(left: PackedVector3Array, right: PackedVector3Array,
+		grass: StandardMaterial3D, stone: StandardMaterial3D) -> void:
 	var dirt: StandardMaterial3D = host._tiled_mat("tile_dirt_road.png", Vector3.ONE)
 	var cobble: StandardMaterial3D = host._tiled_mat("tile_stone_bank.png", Vector3.ONE)
-	var stone := TERRACE_STAIRS.stone_material()
 	PAVING.new().build(self, [left, right], grass, dirt, cobble, stone)
-	if retire and retire.try_wait():
-		return false
+
+func _farm(left: PackedVector3Array, right: PackedVector3Array) -> void:
 	_quay(left)
 	_quay(right)
 	for row: Dictionary in layout.bridges:
 		build_bridge(row)
 		get_node(NodePath(row.id)).set_meta("high_gate_floor", true)
 	_build_fields()
-	if retire and retire.try_wait():
-		return false
-	place_landmarks()
-	if retire and retire.try_wait():
-		return false
+
+func _finish_yards(stone: StandardMaterial3D) -> void:
 	for row: Dictionary in layout.buildings:
 		if row.has("yaw") and row.id!="Watermill":
 			get_node(NodePath(row.id)).rotation_degrees.y=row.yaw
@@ -57,7 +68,6 @@ func assemble(world: Node3D, retire: Semaphore = null) -> bool:
 	for row: Dictionary in layout.walls:
 		var rim := points(row.points)
 		_retain_wall(row.id,rim,stone)
-	return not (retire and retire.try_wait())
 
 func height_at(z: float) -> float:
 	for i in range(1,grade_samples.size()):

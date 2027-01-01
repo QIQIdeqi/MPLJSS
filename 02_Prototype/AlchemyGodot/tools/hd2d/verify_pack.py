@@ -4,6 +4,7 @@ Run with Python 3.10+ and the .pck path. Does not write files or require Godot.
 """
 import argparse
 import hashlib
+import re
 import struct
 import subprocess
 from pathlib import Path
@@ -43,7 +44,7 @@ def editor_release(exe):
     raise ValueError(f"Unsupported Godot editor build: {version}")
 
 
-def read_package(path, *, digests=None, engine=DEFAULT_ENGINE):
+def read_package(path, *, digests=None, engine=DEFAULT_ENGINE, mappings=None):
     package = path.read_bytes()
     magic, fmt, major, minor, patch, flags, base, index = struct.unpack_from("<4s5I2Q", package)
     if (magic, fmt, flags) != (b"GDPC", 4, 2) or (major, minor, patch) != RELEASES[engine].pck_version:
@@ -65,12 +66,19 @@ def read_package(path, *, digests=None, engine=DEFAULT_ENGINE):
             raise ValueError(f"Content checksum mismatch in {name}")
         if digests is not None:
             digests[name] = hashlib.sha256(body).hexdigest()
+        if mappings is not None and name.endswith((".remap", ".import")):
+            # Export rewrites scenes, scripts and imported textures. A remap
+            # by itself is not proof that the referenced payload was packed.
+            target = re.search(rb'(?m)^path\s*=\s*"res://([^"]+)"', body)
+            if target:
+                mappings[name] = target[1].decode("utf-8")
         files.add(name)
     return files
 
 
 def verify_package(path, *, engine=DEFAULT_ENGINE):
-    files = read_package(path, engine=engine)
+    mappings = {}
+    files = read_package(path, engine=engine, mappings=mappings)
     bad = [s for s in files if s.lower().startswith(("addons/", "tools/hd2d/", "tests/", "evidence/"))
            or "/editor_gm/" in s.lower() or "/gm/" in s.lower() or "artsource/" in s.lower()]
     expected = {"scenes/menu.tscn.remap", "scenes/levels/village_greyford.tscn.remap",
@@ -88,6 +96,19 @@ def verify_package(path, *, engine=DEFAULT_ENGINE):
     sheets = {p.relative_to(ROOT).as_posix() + ".import" for directory in
               ("art/hd2d", "art/village_hd/npcs/hd2d") for p in (ROOT / directory).rglob("*.png")}
     expected.update(models | sheets)
+    # Verify the actual resources the transition will need, not the editor's
+    # unconverted filenames. Never hard-code a generated export UID or hash.
+    loading = {"art/lilita_motion/lilita_loading.png.import",
+               "scripts/loading/battle_art.tres.remap", "picture_books/prologue/prologue.tres.remap",
+               "scenes/menu.tscn.remap", "levels/catalog.tres.remap",
+               "art/village_v2/placement_textures.tres.remap", "scenes/skill_test_stage.tscn.remap"}
+    loading.update(f"scripts/loading/{s}.gd.remap" for s in ("art", "cover", "field_route", "village_gate"))
+    catalog = (ROOT / "levels/catalog.tres").read_text(encoding="utf-8")
+    loading.update(f"{scene}.remap" for scene in re.findall(r'(?m)^scene_path\s*=\s*"res://([^"]+)"', catalog))
+    for name in sorted(loading):
+        if name not in mappings:
+            raise ValueError(f"Missing Loading resource remap: {name}")
+        expected.add(mappings[name])
     missing = expected - files
     print(f"HD2D_PCK records={len(files)} models={len(models)} textures={len(sheets)} "
           f"forbidden={len(bad)} missing={len(missing)}")

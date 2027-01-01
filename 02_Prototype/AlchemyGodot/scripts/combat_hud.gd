@@ -27,7 +27,7 @@ var _area_left:=0.0
 var _area_quiet:=false
 var panel := ""
 var _pause_stats: Label
-var _folio := preload("res://ui/combat/battle_folio.gd").new()
+@onready var _folio := preload("res://ui/combat/battle_folio.gd").new()
 var _leave_confirm: ConfirmationDialog
 var map_bounds: Rect2
 var _chart: FIELD_CHART

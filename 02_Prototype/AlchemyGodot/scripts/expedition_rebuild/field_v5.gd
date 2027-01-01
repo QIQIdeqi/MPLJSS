@@ -122,6 +122,42 @@ var _first_gate_at := -1.0
 var _return_gate: Dictionary = {}
 var _rift_arena := Rect2()
 
+# Only the first, not-yet-published outdoor map can own this job.
+# The worker receives value arguments: no scene, user data or renderer calls.
+var _departure_ground: ChunkJob
+var _departure_sites := false
+var _preparing_entrance := false
+
+func prepare_departure_ground(tree: SceneTree, story_start: bool) -> bool:
+	if not from_village_selection or not incoming_run.is_empty():
+		return true
+	if field_seed == 0:
+		var roll := RandomNumberGenerator.new()
+		roll.randomize()
+		field_seed = roll.randi_range(1,2147483628)
+	_departure_sites = route_flow_enabled and route_sites_enabled and not story_start
+	var job := ChunkJob.new()
+	var unit := HD_BATTLE.WORLD.UNITS_PER_PIXEL if DisplayServer.get_name() != "headless" else 0.0
+	var task := WorkerThreadPool.add_task(job.compute.bind(field_seed, Vector2i.ZERO, unit,
+			campaign_region(), _departure_sites), true, "Departure terrain")
+	if task < 0:
+		return true # Use the original synchronous generator on constrained hosts.
+	var deadline := Time.get_ticks_msec() + 60000
+	while not WorkerThreadPool.is_task_completed(task):
+		if Time.get_ticks_msec() > deadline:
+			_drain_departure(tree, task)
+			return false
+		await tree.process_frame
+	if WorkerThreadPool.wait_for_task_completion(task) != OK or job.payload.is_empty():
+		return false
+	_departure_ground = job
+	return true
+
+static func _drain_departure(tree: SceneTree, task: int) -> void:
+	while not WorkerThreadPool.is_task_completed(task):
+		await tree.process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+
 func _ready() -> void:
 	if from_village_selection:
 		if field_seed==0:
@@ -221,7 +257,11 @@ func generate_field(_boss_stage: bool, seed_value: int) -> bool:
 	terrain_seed = field_seed if int(field_seed)>0 else seed_value
 	player.movement_bounds = WORLD_BOUNDS
 	player.clamp_to_battle_bounds = false
-	var origin := _load_chunk(Vector2i.ZERO)
+	# The profile was re-read in _ready. A changed story flag invalidates
+	# the speculative layout, never the player's save.
+	var prepared := _departure_ground if _departure_sites == route_sites_enabled and terrain_seed == field_seed else null
+	_departure_ground = null
+	var origin := _load_chunk(Vector2i.ZERO, prepared.payload if prepared else {}, prepared)
 	if origin.is_empty():
 		return false
 	spawn_position = _starter_lookout(origin)
@@ -752,7 +792,7 @@ func _needs_art(want: Array[Vector2i]) -> bool:
 
 
 func _world_terrain() -> void:
-	if not arena_gate.is_empty() or not is_instance_valid(_source_host):
+	if _preparing_entrance or not arena_gate.is_empty() or not is_instance_valid(_source_host):
 		return
 	_sync_gate_art()
 	var frame := Engine.get_process_frames()
@@ -806,7 +846,49 @@ func build_authored_scenery(host: Node3D, unit: float) -> void:
 	# incrementally once the player already has an intact foreground.
 	var from := chunk_at(player.position)
 	if chunks.has(from) and not is_instance_valid(_chunk_art.get(from)):
-		_chunk_art[from] = V5_ART.build_chunk(host, chunks[from], unit)
+		if _preparing_entrance:
+			var painter := V5_ART.new()
+			_chunk_art[from] = painter.begin_chunk(host, chunks[from], unit, _art_preparations.get(from, {}))
+			_art_preparations.erase(from)
+			if is_instance_valid(_chunk_art[from]):
+				painter.paint_next() # Ground first; install props in budgeted batches below.
+				_art_painters[from] = painter
+		else:
+			_chunk_art[from] = V5_ART.build_chunk(host, chunks[from], unit)
+
+
+func departure_ground_ready() -> bool:
+	if not arena_gate.is_empty():
+		return is_instance_valid(boss) and _rift_arena.has_point(player.position)
+	var key := chunk_at(player.position)
+	return chunks.has(key) and is_instance_valid(_chunk_physics.get(key)) and lab_can_walk(player.position)
+
+
+func prepare_departure_view() -> bool:
+	if not arena_gate.is_empty() or DisplayServer.get_name() == "headless":
+		return true
+	_preparing_entrance = true
+	hd_view = HD_BATTLE.new()
+	add_child(hd_view)
+	hd_view.attach(self)
+	var key := chunk_at(player.position)
+	var painter: V5_ART = _art_painters.get(key)
+	if not painter or not is_instance_valid(_chunk_art.get(key)):
+		_preparing_entrance = false
+		return false
+	var deadline := Time.get_ticks_msec() + 60000
+	var slice := Time.get_ticks_usec()
+	while not painter.paint_next():
+		if Time.get_ticks_msec() > deadline:
+			_preparing_entrance = false
+			return false
+		if Time.get_ticks_usec() - slice >= 6000:
+			await get_tree().process_frame
+			slice = Time.get_ticks_usec()
+	_art_painters.erase(key)
+	_preparing_entrance = false
+	hd_view.world_view.update_view(0.0)
+	return is_instance_valid(hd_view.world_view.camera) and hd_view.world_view.camera.is_current()
 
 
 func _restore_hunt(waves: Dictionary) -> void:

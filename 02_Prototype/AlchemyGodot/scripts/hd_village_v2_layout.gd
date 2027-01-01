@@ -23,12 +23,32 @@ var riverside := preload("res://scripts/hd2d/village/riverside_layout.gd").new()
 
 
 func build(retire: Semaphore = null) -> void:
+	_begin_layout()
+	if full_layout.assemble(self, retire):
+		_finish_layout()
+
+
+# Cold loads use the same recipe as a prepared book, but avoid dispatching
+# one texture readback per frame from a new worker while the player waits.
+func build_sliced(tree: SceneTree) -> void:
+	_begin_layout()
+	var start := Time.get_ticks_usec()
+	for step in full_layout.assembly_steps(self):
+		step.call()
+		if Time.get_ticks_usec() - start >= 9000:
+			await tree.process_frame
+			start = Time.get_ticks_usec()
+	_finish_layout()
+
+
+func _begin_layout() -> void:
 	full_layout = FULL_LAYOUT.new()
 	full_layout.authored_plan=authored_plan
 	full_layout.name = "FullVillage"
 	add_child(full_layout)
-	if not full_layout.assemble(self, retire):
-		return
+
+
+func _finish_layout() -> void:
 	riverside.build(full_layout)
 	var cottage_footprint := full_layout.get_node("Alchemy/Footprint") as StaticBody3D
 	cottage_footprint.collision_layer = 0
