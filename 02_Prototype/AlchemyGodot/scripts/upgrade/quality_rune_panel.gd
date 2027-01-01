@@ -169,16 +169,15 @@ func owner_of(uid: String) -> String:
 				return host
 	return ""
 
-func preview_uid() -> String:
-	if not moving.is_empty():
-		return moving
+func preview_uid(active := "") -> String:
 	var uid := str(hover.get("uid",""))
 	if runes.instances.has(uid):
 		return uid
-	if preferred in runes.hosts:
-		for slot in runes.slots[preferred]:
-			if runes.instances.has(slot):
-				return slot
+	if not moving.is_empty():
+		return moving
+	for slot in runes.slots.get(preferred if active.is_empty() else active,[]):
+		if runes.instances.has(slot):
+			return slot
 	return ""
 
 func focus_rune() -> String:
@@ -595,6 +594,9 @@ func _release_pointer() -> void:
 func _keyboard(event: InputEventKey) -> void:
 	if event.keycode == KEY_ESCAPE:
 		_cancel_choice()
+		return
+	if column.edit:
+		column.editor_key(event)
 		return
 	if mode != "reward" or not talent_action.is_empty():
 		return

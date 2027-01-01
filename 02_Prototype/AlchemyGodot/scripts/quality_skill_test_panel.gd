@@ -6,6 +6,7 @@ const RUNE_TEXT := preload("res://ui/combat/rune_text.gd")
 const REACTIONS := preload("res://scripts/run/quality_reactions.gd")
 const COMBAT_HUD := preload("res://scripts/combat_hud.gd")
 const SKIN := preload("res://scripts/hd2d/skill_folio.gd")
+const CAPTION := preload("res://scripts/hd2d/skill_caption.gd")
 const F := SKIN.F
 const INK := Color("#f3eddc")
 const MUTED := Color("#cdbfb4")
@@ -69,8 +70,10 @@ var stock_label := Label.new()
 var pending_label := Label.new()
 var status := Label.new()
 var skills_label := Label.new()
-var detail := Label.new()
+var detail := RichTextLabel.new()
 var detail_name := Label.new()
+var _origin := Label.new()
+var _quantities := RegEx.create_from_string(r"\d+(?:\.\d+)?(?: ?(?:枚\p{Han}{0,2}|%|秒|点|个|次))?")
 var rune_detail := Label.new()
 var practice := RUNE_PRACTICE.new()
 var manual := VBoxContainer.new()
@@ -358,6 +361,7 @@ func _build_skills() -> void:
 		row.draw.connect(_rule.bind(row))
 		# Show the recipe on the left and its category in the dropdown.
 		var image := SKIN.badge(null, 42)
+		image.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		image.size_flags_vertical = SIZE_SHRINK_CENTER
 		image.draw.connect(_skill_frame.bind(image,i))
 		image.name = "SkillPortrait%d" % (i + 1)
@@ -367,6 +371,7 @@ func _build_skills() -> void:
 		_menu(row,pick,"SkillSlot%d"%(i+1))
 		pick.item_selected.connect(_pick_changed.bind(i))
 		pick.add_theme_font_size_override("font_size",16)
+		pick.draw.connect(_draw_origin.bind(pick, i))
 		picks.append(pick)
 		image.mouse_filter = Control.MOUSE_FILTER_STOP
 		image.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -384,12 +389,37 @@ func _build_skills() -> void:
 		inspect.tooltip_text = "单独试放此技能，点击符文立即生效。返回后恢复编组。"
 		slot_states.append(inspect)
 	var summary := _row(page)
-	_detail_art = SKIN.badge(null, 38)
+	summary.add_theme_constant_override("separation", 10)
+	summary.custom_minimum_size.y = 90
+	_detail_art = SKIN.badge(null, 44)
+	_detail_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_detail_art.custom_minimum_size.y = 54
+	_detail_art.size_flags_vertical = SIZE_SHRINK_BEGIN
+	_detail_art.draw.connect(func(): SKIN.SPELLS.draw_seal(_detail_art, focused, _detail_art.size * 0.5, 44))
 	summary.add_child(_detail_art)
-	detail_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = SIZE_EXPAND_FILL
+	summary.add_child(copy)
+	var heading := _row(copy)
+	heading.custom_minimum_size.y = 40
+	detail_name.size_flags_horizontal = SIZE_EXPAND_FILL
+	detail_name.size_flags_stretch_ratio = 0.42
+	detail_name.custom_minimum_size.x = 92
+	detail_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	detail_name.add_theme_font_override("font", F.display_font())
-	_attach_label(summary,detail_name,18,GOLD,"SelectedSkill")
-	_attach_label(page,detail,14,INK,"SkillDescription")
+	_attach_label(heading, detail_name, 22, GOLD, "SelectedSkill")
+	_origin.size_flags_horizontal = SIZE_EXPAND_FILL
+	_origin.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_origin.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_attach_label(heading, _origin, 16, Color("#d9bc98"), "SkillOrigin")
+	detail.name = "SkillDescription"
+	detail.mouse_filter = MOUSE_FILTER_IGNORE
+	detail.fit_content = true
+	detail.scroll_active = false
+	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detail.add_theme_font_size_override("normal_font_size", 17)
+	detail.add_theme_color_override("default_color", Color("#fff0d2"))
+	copy.add_child(detail)
 	var controls := _row(page)
 	example_button = _button(controls,"布置条件",_example.bind(false),"PrepareExample")
 	solo_button = _button(controls,"单独试放",_toggle_solo,"SoloPreview")
@@ -406,16 +436,36 @@ func _open_picker(event: InputEvent,pick: OptionButton) -> void:
 		pick.show_popup()
 
 
-func _skill_frame(mark: TextureRect,index: int) -> void:
-	var center := mark.size*0.5
-	var selected: bool = index < roster.size() and focused == roster[index]
-	mark.draw_circle(center,21,F.GOLD if selected else Color("#baa28255"),false,1,true)
-	if selected:
-		mark.draw_arc(center,23,0.4,2.8,20,F.GOLD,1,true)
-		F.diamond(mark,center-Vector2(0,21),3,F.GOLD)
-	elif index >= roster.size():
-		mark.draw_line(center-Vector2(6,0),center+Vector2(6,0),F.MUTED)
-		mark.draw_line(center-Vector2(0,6),center+Vector2(0,6),F.MUTED)
+# Keep the native selector's text, popup metadata, hit area and keyboard behaviour.
+# On narrow panels, let the name take priority over the repeated origin.
+func _draw_origin(pick: OptionButton, index: int) -> void:
+	if index >= roster.size():
+		return
+	var id: String = roster[index]
+	var family: String = SKILLS.FAMILY_NAMES[SKILLS.family(id)]
+	var tag := "%s · %s" % [family, POTIONS[SKILLS.potion(id)]]
+	var font := pick.get_theme_font("font")
+	var right := pick.size.x - 26.0
+	var name_width := font.get_string_size(pick.text, HORIZONTAL_ALIGNMENT_LEFT, -1, pick.get_theme_font_size("font_size")).x
+	var room := right - name_width - 14.0
+	if font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > room:
+		tag = family
+	if font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x <= room:
+		var baseline := (pick.size.y + font.get_ascent(14) - font.get_descent(14)) * 0.5
+		pick.draw_string(font, Vector2(right - room, baseline), tag, HORIZONTAL_ALIGNMENT_RIGHT, room, 14, SKIN.SPELLS.family_ink(id))
+
+
+func _skill_frame(mark: TextureRect, index: int) -> void:
+	var center := mark.size * 0.5
+	if index >= roster.size():
+		mark.draw_circle(center, 21, Color("#baa28255"), false, 1, true)
+		mark.draw_line(center - Vector2(6, 0), center + Vector2(6, 0), F.MUTED)
+		mark.draw_line(center - Vector2(0, 6), center + Vector2(0, 6), F.MUTED)
+		return
+	SKIN.SPELLS.draw_seal(mark, roster[index], center, 40)
+	if focused == roster[index]:
+		mark.draw_arc(center, 23, 0.4, 2.8, 20, F.GOLD, 1, true)
+		F.diamond(mark, center - Vector2(0, 21), 3, F.GOLD)
 
 
 func _rule(row: Control) -> void:
@@ -823,7 +873,8 @@ func _refresh_picks() -> void:
 			pick.set_item_metadata(pick.item_count-1,candidate)
 			pick.get_popup().set_item_tooltip(pick.item_count-1,SKIN.SPELLS.origin(candidate)+"\n"+SKILLS.TUNING[candidate].description)
 		_select(pick,id)
-		_pictures[i].texture = SKIN.SPELLS.texture(id)
+		_pictures[i].queue_redraw()
+		pick.queue_redraw()
 		pick.icon = null
 		pick.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 		socket_views[i].queue_redraw()
@@ -864,7 +915,7 @@ func _pick_changed(option: int, index: int) -> void:
 	pending = pending.filter(func(b): return b.host in roster)
 	_select(host_menu,focused)
 	_refresh_runes()
-	pending_label.text = "已按新编组重新开局。"
+	pending_label.text = ""
 	if roster.is_empty():
 		pending_label.text = "空编启用十纹魔弹，可在符文页试装十孔。"
 	elif previous.is_empty():
@@ -988,20 +1039,43 @@ func _edit_binding(rune: String) -> void:
 		if host!="magic_bolt" and host not in stage.quality_battle.active:
 			pending_label.text += " 随宿主启用。"
 
+# Add literal text so descriptions and live hints cannot inject formatting.
+func _describe(text: String) -> void:
+	detail.clear()
+	var cursor := 0
+	for quantity in _quantities.search_all(text):
+		detail.add_text(text.substr(cursor, quantity.get_start() - cursor))
+		detail.push_color(Color("#92dfcb"))
+		detail.push_font(F.display_font(), 18)
+		detail.add_text(quantity.get_string())
+		detail.pop()
+		detail.pop()
+		cursor = quantity.get_end()
+	detail.add_text(text.substr(cursor))
+
+
 func _refresh_detail() -> void:
 	var selected := focused
-	_detail_art.texture = SKIN.SPELLS.texture(selected)
 	_detail_art.visible = not selected.is_empty()
-	detail_name.add_theme_color_override("font_color", F.MUTED)
-	if selected=="":
+	_detail_art.queue_redraw()
+	_origin.visible = _detail_art.visible
+	if selected.is_empty():
 		detail_name.text = "空编 · 十纹魔弹"
-		detail.text = SKILLS.MAGIC_BOLT_DESCRIPTION % RUNES.TEN_BOLT_SOCKET_COUNT
+		detail_name.add_theme_color_override("font_color", F.MUTED)
+		_origin.text = ""
+		var bolt_text := SKILLS.MAGIC_BOLT_DESCRIPTION % RUNES.TEN_BOLT_SOCKET_COUNT
+		_describe(bolt_text.replace("。", "。\n").strip_edges())
 	else:
 		detail_name.text = SKILLS.title(selected)
-		detail_name.add_theme_color_override("font_color",SKILLS.COLORS[SKILLS.family(selected)])
-		detail.text = SKIN.SPELLS.origin(selected) + "\n" + SKILLS.TUNING[selected].description
-		if selected==hint_host and not str(stage.build_hint).is_empty():
-			detail.text += "\n演示条件　"+String(stage.build_hint)
+		detail_name.add_theme_color_override("font_color", SKIN.SPELLS.family_ink(selected))
+		var kind := SKILLS.potion(selected)
+		if kind.is_empty():
+			_origin.text = "%s · 基础技能" % SKILLS.FAMILY_NAMES[SKILLS.family(selected)]
+		else:
+			_origin.text = "%s药剂 · 源自%s" % [POTIONS[kind], SKILLS.title(SKILLS.base_id(selected))]
+		_describe(CAPTION.description(selected))
+		if selected == hint_host and not str(stage.build_hint).is_empty():
+			detail.add_text("\n演示条件　" + String(stage.build_hint))
 	solo_button.disabled = selected=="" and solo==""
 	solo_button.text = "返回编组" if solo!="" and solo==selected else "单独试放"
 	return_group.visible = solo!=""
@@ -1049,7 +1123,7 @@ func apply_draft() -> void:
 		return
 	var entering: bool = stage.quality_battle==null
 	if _apply_build():
-		pending_label.text = "选择技能即可试放。" if entering else "已重试当前配置。"
+		pending_label.text = "" if entering else "已重试当前配置。"
 
 func _preset(key: String) -> void:
 	if not stage.BUILD_PRESETS.has(key):

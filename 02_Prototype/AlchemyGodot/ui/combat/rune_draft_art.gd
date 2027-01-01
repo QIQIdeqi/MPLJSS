@@ -39,6 +39,27 @@ func _ready() -> void:
 func value_text(key: String, level: int, host := "") -> String:
 	return RUNE_TEXT.effect(key,level,host)
 
+func effect_line(key: String, level: int, host: String, note: String, center: Vector2) -> void:
+	var parts := RUNE_TEXT.breakdown(key,level,host)
+	var simple: bool = parts[1].begins_with("−") or parts[1].begins_with("+")
+	var sizes := [18 if simple else 16,21 if simple else 17,14]
+	var colors := [BONE,AQUA,HONEY]
+	if not note.is_empty():
+		parts.append(note.trim_prefix(" · "))
+	var widths := PackedFloat32Array()
+	var total := 0.0
+	for i in parts.size():
+		var face: Font = _titles if i==1 else _font
+		var width := face.get_string_size(parts[i],HORIZONTAL_ALIGNMENT_LEFT,-1,sizes[i]).x+12
+		widths.append(width)
+		total += width
+	var scale_factor := minf(1.0,563.0/total)
+	var x := center.x-total*scale_factor*.5
+	for i in parts.size():
+		var span := widths[i]*scale_factor
+		words(parts[i],Vector2(x+span*.5,center.y),sizes[i],colors[i],i==1,span-4)
+		x += span
+
 func words(value: String, p: Vector2, font_size: int, color := BONE, bold := false, width := 260.0, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
 	var face: Font = _titles if bold else _font
 	var font_px := font_size
@@ -111,14 +132,17 @@ func stone(key: String, p: Vector2, width: float, light: float, opacity := 1.0, 
 				LIGHT.star(self,point,1.5+(k%3),Color(BONE,sin(t*PI)*opacity*light*.8))
 	draw_set_transform(Vector2.ZERO)
 
-func badge(uid: String, p: Vector2, active: bool, muted: bool, radius := 13.5) -> void:
+func badge(uid: String, p: Vector2, active: bool, muted: bool, radius := 13.5, focused := false) -> void:
 	var item: Dictionary = panel.runes.instances.get(uid,{})
 	var alpha := .34 if muted else 1.0
-	if active:
+	if active and not focused:
 		LIGHT.halo(self,p,26,Color(AQUA,.38))
 	draw_circle(p,radius,DARK,true,-1,true)
-	var rim := AQUA if active else GHOST if item.is_empty() else GOLD
-	draw_arc(p,radius,0,TAU,36,Color(rim,alpha),1.6 if active else 1.0,true)
+	if focused:
+		LIGHT.focus_ring(self,p,radius+1.3)
+	else:
+		var rim := AQUA if active else GHOST if item.is_empty() else GOLD
+		draw_arc(p,radius,0,TAU,36,Color(rim,alpha),1.6 if active else 1.0,true)
 	if item.is_empty():
 		if active:
 			draw_line(p-Vector2(5,0),p+Vector2(5,0),AQUA,1.3,true)
@@ -126,7 +150,7 @@ func badge(uid: String, p: Vector2, active: bool, muted: bool, radius := 13.5) -
 		else:
 			LIGHT.diamond(self,p,2.4,Color(GHOST,alpha*.58))
 		return
-	LIGHT.rune_mark(self,item.rune,p,radius*1.42,Color(Color.WHITE,alpha))
+	LIGHT.rune_mark(self,item.rune,p,radius*1.42,Color(1.25,1.18,1.05,alpha) if focused else Color(Color.WHITE,alpha))
 	if item.level>1:
 		var offset := Vector2.ONE * radius * 0.65
 		cut(Rect2(p+offset-Vector2(9,7),Vector2(18,14)),3,DARK,GOLD)

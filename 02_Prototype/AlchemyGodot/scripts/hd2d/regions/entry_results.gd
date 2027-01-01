@@ -82,15 +82,13 @@ static func _metrics(summary: VBoxContainer, field: Node) -> void:
 	var seconds := maxi(0, floori(field.run_time))
 	var values := ["%02d:%02d" % [seconds / 60, seconds % 60], str(field.kills), str(field.run_manager.ledger.total()), str(field.coins)]
 	var names := ["探索时间", "击败敌人", "拾取材料", "本局金币"]
+	var icons := [null, REPORT.ENEMIES, REPORT.MATERIALS, REPORT.COINS]
 	for index in values.size():
 		var column := VBoxContainer.new()
 		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		column.add_theme_constant_override("separation", 5)
 		row.add_child(column)
-		column.add_child(_line(names[index], F.MUTED))
-		var value := _line(values[index], F.GOLD)
-		value.add_theme_font_size_override("font_size", 28)
-		column.add_child(value)
+		REPORT.add_metric(column, names[index], icons[index], values[index])
 		if index > 0:
 			column.draw.connect(_divider.bind(column))
 
@@ -206,11 +204,6 @@ static func victory(report: REPORT, level: StringName) -> void:
 		view.show_behind_parent = true
 		view.self_modulate = Color(1, 0.95, 0.86, 0.11)
 		view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for metric: Label in [report._kills_total, report._boss_time, report._materials_total, report._coins_total]:
-		metric.add_theme_color_override("font_color", F.GOLD)
-		var column := metric.get_parent()
-		column.get_child(0).add_theme_color_override("font_color", F.MUTED)
-		column.get_parent().get_parent().add_theme_stylebox_override("panel", F.box(Color.TRANSPARENT, F.EDGE, 0, 0))
 	for list: Container in [report._kills_list, report._materials_list]:
 		var titles := list.get_parent().get_parent().get_child(0)
 		titles.get_child(0).add_theme_color_override("font_color", F.PAPER)

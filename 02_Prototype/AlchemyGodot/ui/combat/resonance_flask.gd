@@ -42,9 +42,15 @@ static func paint(view: Control, center: Vector2, zoom: float, recipe: Dictionar
 			LIGHT.halo(view, Vector2.ZERO, 50.0 if large else 46.0, Color(RIM[row], 0.47 + 0.08 * sin(clock * 4.0)))
 		if flash > 0.0:
 			_release(view, 1.0 - clampf(flash / RELEASE_TIME, 0.0, 1.0))
-	_stand(view)
+	# An empty vessel has no magnified copy. Trace the single interactive
+	# silhouette using the same stand and neck geometry as the glass.
+	var outline := selected and (large or not full)
+	if outline:
+		view.draw_arc(Vector2.ZERO,28.2,0,TAU,80,LIGHT.GLOW,4.6,true)
+		view.draw_arc(Vector2.ZERO,28.2,0,TAU,80,LIGHT.FOCUS,2.0,true)
+	_stand(view,outline)
 	view.draw_set_transform(center, -0.53, Vector2(0.82, 1.0) * zoom)
-	_neck(view, false)
+	_neck(view,false,outline)
 	view.draw_set_transform(center, 0.0, scale)
 	if full:
 		_emblem(view, row, column, charge, window, flash, clock)
@@ -55,7 +61,7 @@ static func paint(view: Control, center: Vector2, zoom: float, recipe: Dictionar
 		view.draw_arc(Vector2.ZERO, 21.9, 0.7, 2.55, 30, Color("#b5ece239"), 1.4, true)
 	_glass(view)
 	view.draw_set_transform(center, 0.63, scale)
-	_neck(view, true)
+	_neck(view,true,outline)
 	view.draw_set_transform(center, 0.0, scale)
 	if large:
 		var jewel: Color = RIM[row] if full else Color("#b6c3b9")
@@ -133,12 +139,14 @@ static func _clock_arc(view: Control, progress: float, tint: Color) -> void:
 	LIGHT.diamond(view, p, 2.65, Color("#704021"))
 	LIGHT.diamond(view, p, 1.85, Color("#ffffd8"))
 
-static func _stand(view: Control) -> void:
+static func _stand(view: Control, outline: bool) -> void:
 	_oval(view, Vector2(0,34), Vector2(26,2.4), Color("#16101351"))
 	for k in range(-1, 2):
 		var leg := PackedVector2Array([Vector2(k*13,23), Vector2(k*20,29), Vector2(k*17.3,34)])
 		if k != 0:
 			leg.append(Vector2(k*21.6,34))
+		if outline:
+			view.draw_polyline(leg,LIGHT.FOCUS,5.2,true)
 		view.draw_polyline(leg, EDGE, 3.35, true)
 		view.draw_polyline(leg, Color("#8e613c"), 1.52, true)
 		if k != 0:
@@ -153,13 +161,21 @@ static func _collar(view: Control, tint: Color) -> void:
 	LIGHT.diamond(view, Vector2(0,26.4), 3.1, Color("#ebba65"))
 	LIGHT.diamond(view, Vector2(0,26.4), 1.95, tint)
 
-static func _neck(view: Control, front: bool) -> void:
+static func _neck(view: Control, front: bool, outline: bool) -> void:
 	var top := -47.5 if front else -44.8
 	var bottom := -22.0 if front else -24.0
 	var lip := top + 6.8
 	# Both necks belong to the same sphere, but the right one occludes the rim.
 	var neck := PackedVector2Array([Vector2(-7.5,bottom),Vector2(-4.9,top+5),
 			Vector2(4.9,top+5),Vector2(7.5,bottom)])
+	if outline:
+		# Stop the front outline where the neck joins the glass.
+		var edge := PackedVector2Array([Vector2(-6.9,-27),neck[1],neck[2],Vector2(6.9,-27)])
+		view.draw_polyline(edge,LIGHT.GLOW,6.0,true)
+		view.draw_polyline(edge,LIGHT.FOCUS,3.75,true)
+		view.draw_rect(Rect2(-7.86,lip-2.75,15.72,7.05),LIGHT.FOCUS)
+		view.draw_rect(Rect2(-6.7,top,13.4,5.4),LIGHT.FOCUS)
+		_oval(view,Vector2(0.1,top+0.1),Vector2(6.63,3.61),LIGHT.FOCUS)
 	view.draw_polygon(neck, PackedColorArray([Color("#987342"),Color("#fff7c3"),Color("#c69957"),Color("#86582e")]))
 	neck.append(neck[0])
 	view.draw_polyline(neck, EDGE, 1.6, true)

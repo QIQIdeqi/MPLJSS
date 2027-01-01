@@ -11,7 +11,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("2")
 
-[node name="Actions" type="VBoxContainer" parent="." unique_id=1836345247]
+[node name="Actions" type="Control" parent="." unique_id=1836345247]
 layout_mode = 1
 anchors_preset = 4
 anchor_top = 0.5
@@ -19,37 +19,66 @@ anchor_bottom = 0.5
 offset_left = 127.0
 offset_top = -47.0
 offset_right = 459.0
-offset_bottom = 258.0
+offset_bottom = 266.0
 grow_vertical = 2
-theme_override_constants/separation = 8
+mouse_filter = 2
 
 [node name="Continue" type="Button" parent="Actions" unique_id=2125348525]
 custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
+layout_mode = 0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 332.0
+offset_bottom = 44.0
 text = "继续游戏"
 
 [node name="Start" type="Button" parent="Actions" unique_id=1050660189]
 custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
+layout_mode = 0
+offset_left = 0.0
+offset_top = 54.0
+offset_right = 332.0
+offset_bottom = 98.0
 text = "新游戏"
 
 [node name="SkillTest" type="Button" parent="Actions" unique_id=48080588]
 custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
+layout_mode = 0
+offset_left = 0.0
+offset_top = 139.0
+offset_right = 332.0
+offset_bottom = 183.0
 text = "技能测试场"
 
 [node name="Workshop" type="Button" parent="Actions" unique_id=1071927803]
 custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
+layout_mode = 0
+offset_left = 0.0
+offset_top = 193.0
+offset_right = 332.0
+offset_bottom = 237.0
+focus_neighbor_bottom = NodePath("../Settings")
 tooltip_text = "进入独立试玩档。首次备好材料并开放三个风箱手势；本次炼出的成品可带进真实关卡。"
 text = "炼金工房试玩"
 
 [node name="Settings" type="Button" parent="Actions" unique_id=680338400]
 custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
+layout_mode = 0
+offset_left = 2.0
+offset_top = 269.0
+offset_right = 162.0
+offset_bottom = 313.0
+focus_neighbor_right = NodePath("../Quit")
+focus_neighbor_bottom = NodePath("../Quit")
 text = "设置"
 
 [node name="Quit" type="Button" parent="Actions" unique_id=886936335]
 custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
+layout_mode = 0
+offset_left = 170.0
+offset_top = 269.0
+offset_right = 330.0
+offset_bottom = 313.0
+focus_neighbor_left = NodePath("../Settings")
+focus_neighbor_top = NodePath("../Workshop")
 text = "退出游戏"

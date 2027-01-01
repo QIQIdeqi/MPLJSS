@@ -163,3 +163,27 @@ static func _glass_light() -> Image:
 			var power := key + rim + foot - shade
 			_glass.set_pixel(x, y, Color(GLINT if power > 0.0 else SHADE, absf(power)))
 	return _glass
+
+
+# Contrast on the dark folio. The original glyph and its potion mark stay intact.
+static func family_ink(id: String) -> Color:
+	const INKS := {
+		"star": Color("#ffae73"), "tide": Color("#91e3c8"),
+		"crystal": Color("#a2d8ff"), "aether": Color("#dfb6ff"),
+	}
+	return INKS.get(CATALOG.family(id), IVORY)
+
+
+static func draw_seal(control: Control, id: String, center: Vector2, diameter: float) -> void:
+	const FILLS := {
+		"star": Color("#8d381e"), "tide": Color("#17655c"),
+		"crystal": Color("#34598d"), "aether": Color("#68428c"),
+	}
+	var mark := glyph(id)
+	if not mark:
+		return
+	var radius := diameter * 0.455
+	var extent := Vector2.ONE * diameter * 0.70
+	control.draw_circle(center, radius, FILLS.get(CATALOG.family(id), INK), true, -1, true)
+	control.draw_circle(center, radius, Color("#edbf78"), false, maxf(1.0, diameter * 0.036), true)
+	control.draw_texture_rect(mark, Rect2(center - extent * 0.5, extent), false)

@@ -3,6 +3,15 @@ extends RefCounted
 ## Common brass accents for the combat instruments, skill rack and flask.
 static var _glow: GradientTexture2D
 const STONE_ART := preload("res://scripts/hd2d/rune_icons.gd")
+const FOCUS := Color("#fff1ae")
+const GLOW := Color("#ffab3855")
+
+## Actual circular hit marks share a thin ivory contour. Keep ready glints
+## and valid drop targets distinct from pointer and keyboard focus.
+static func focus_ring(view: CanvasItem, p: Vector2, radius: float) -> void:
+	view.draw_arc(p,radius,0,TAU,64,Color("#ffab3820"),10.0,true)
+	view.draw_arc(p,radius,0,TAU,64,GLOW,5.0,true)
+	view.draw_arc(p,radius,0,TAU,64,FOCUS,2.0,true)
 
 static func rune_mark(view: CanvasItem, key: String, p: Vector2, width: float, tint: Color) -> void:
 	var mark := STONE_ART.texture(key)
