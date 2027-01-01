@@ -2,6 +2,9 @@ extends Node
 ## The scout is at the first post. The captain only appears after the ambush.
 const ART := preload("res://scripts/hd2d/character_art.gd")
 const Keys := preload("res://scripts/settings/controls.gd")
+const Arrival := preload("res://scripts/world_events/enemy_arrival_fx.gd")
+var _shown := false
+var _fade: Tween
 var field
 var sprite := Sprite2D.new()
 var _anchor := Vector2.INF
@@ -37,20 +40,28 @@ func _place(at:Vector2, rescued:bool) -> void:
 	_time=0.0
 	_line=""
 
+func _reveal(active: bool) -> void:
+	if active == _shown:
+		return
+	_shown = active
+	if _fade and _fade.is_valid():
+		_fade.kill()
+	_fade = Arrival.fade(sprite, active)
+
 func _process(delta:float) -> void:
 	var ev=field.world_events
 	if not ev or not field.stage_active or field.ended:
-		sprite.hide()
+		_reveal(false)
 		return
 	var safe:bool=field.patrol_safe()
 	var at_post:bool=ev.kind==ev.C.Kind.INTERACT and ev.state in [ev.State.OFFERED,ev.State.ACTIVE,ev.State.RESULT]
 	if not safe and not at_post:
-		sprite.hide()
+		_reveal(false)
 		return
 	if _anchor!=ev.center or _captain!=safe:
 		_place(ev.center,safe)
 	_time+=delta
-	sprite.show()
+	_reveal(true)
 	sprite.flip_h=field.player.position.x<sprite.position.x
 	sprite.frame=2 if safe and _time<1.2 else (int(_time*3.0)%4 if _motion else 0)
 	var near:bool=field.player.position.distance_to(sprite.position)<340.0
