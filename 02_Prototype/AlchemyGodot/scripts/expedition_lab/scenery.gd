@@ -3,6 +3,7 @@ extends RefCounted
 ## HP, node transitions, or collision. Geometry is authored by the walkable graph.
 
 const FOOT := preload("res://scripts/hd2d/model_footprint.gd")
+const RIM := preload("res://scripts/hd2d/regions/rim.gd")
 const SHADER := preload("res://art/expedition_lab/ground.gdshader")
 const GREYFORD := preload("res://art/regions/greyford_01/ground.png")
 const TRADE := preload("res://art/regions/trade_road_02/ground.png")
@@ -89,11 +90,13 @@ func _area(a: Dictionary) -> void:
 	if arena:
 		# Wear is irregular and broad; roads and forest rooms have no second flat insert.
 		_circle(center + Vector2(4.0, -38.0), minf(r.size.x, r.size.y) * 0.31, 0.005, 			_ground("yard_%d" % style, STONE if style == 2 else DIRT, t.darkened(0.11), 2.2, false, 0.17, 0.36), "WornYard")
-	var rear := r.position + r.size * Vector2(0.50, 0.13)
-	var left := r.position + r.size * Vector2(0.18, 0.23)
-	var right := r.position + r.size * Vector2(0.82, 0.22)
+	var rear := Vector2(center.x, r.position.y - 35.0)
+	var left := Vector2(r.position.x - 28.0, r.position.y + r.size.y * .16)
+	var right := Vector2(r.end.x + 28.0, left.y)
+	var first := _scene.get_child_count()
 	if arena:
-		_arena_details(a, rear, left, right)
+		_arena_details(a, rear, rear - Vector2(r.size.x * .32, 0), rear + Vector2(r.size.x * .32, 0))
+		RIM.place(_scene, first, _scale, _intersects_path)
 		return
 	match style:
 		0:
@@ -110,6 +113,10 @@ func _area(a: Dictionary) -> void:
 		3:
 			_model(rear, OAK, 1.60, Color("#c6d0a5"))
 			_model(left, ROCK, 0.68, Color("#c7cb9c"))
+	# Side props are separate from the central landmark. A northern road may
+	# move the sign without moving the supplies on either side of the room.
+	for i in range(first, _scene.get_child_count()):
+		RIM.place(_scene, i, _scale, _intersects_path, i + 1)
 
 func _arena_details(area: Dictionary, rear: Vector2, left: Vector2, right: Vector2) -> void:
 	var stone := _ground("arena ruins", STONE, Color("#75796b"), 1.35, false, 0.0, 0.33, true)
@@ -156,8 +163,9 @@ func _road(road: Dictionary) -> void:
 		for i in range(30, roundi(length) - 24, 55):
 			for sign_side: float in [-1.0, 1.0]:
 				var point := Vector2(r.position.x + i, r.get_center().y + sign_side * (r.size.y * 0.5 + 21.0)) if horizontal else Vector2(r.get_center().x + sign_side * (r.size.x * 0.5 + 21.0), r.position.y + i)
-				if not _walkable(point, 15.0):
-					_rock(Rect2(point - Vector2(26, 16), Vector2(52, 32)), 0.41 + 0.18 * _rng.randf(), "PassStone")
+				var foot := Rect2(point - Vector2(26, 16), Vector2(52, 32))
+				if not _intersects_path(foot):
+					_rock(foot, 0.41 + 0.18 * _rng.randf(), "PassStone")
 		return
 
 func _bridge(r: Rect2, horizontal: bool, road: Dictionary) -> void:
@@ -177,12 +185,17 @@ func _bridge(r: Rect2, horizontal: bool, road: Dictionary) -> void:
 	_floor(r.grow(8.0), 0.017, _ground("deck_edge", PLANKS, Color("#725e44"), 1.0), "BridgeSides")
 	_floor(r, 0.025, _ground("deck", PLANKS, Color("#a99a7b"), 1.0), "Road_" + str(road.kind))
 	var rail := _solid("weathered_rail", Color("#654b37"))
+	# Topology overlaps the two rooms to keep the floor continuous. Railing
+	# only spans the river, so a walker can still turn at either abutment.
+	var span := length - 2.0 * endpoint_collar
+	if span <= 0.0:
+		return
 	for t: float in [-1.0, 1.0]:
-		var head := r.get_center() + (Vector2.DOWN if horizontal else Vector2.RIGHT) * t * (width * 0.5 + 3.5)
-		var beam := Vector3(length * _scale, 0.09, 0.08) if horizontal else Vector3(0.08, 0.09, length * _scale)
+		var head := r.get_center() + (Vector2.DOWN if horizontal else Vector2.RIGHT) * t * (width * .5 + .07 / _scale)
+		var beam := Vector3(span * _scale, .09, .08) if horizontal else Vector3(.08, .09, span * _scale)
 		_box(_at(head, 0.27), beam, rail, "BridgeRail")
-		for offset in range(13, roundi(length), 62):
-			var point := head + (Vector2.RIGHT if horizontal else Vector2.DOWN) * (offset - length * 0.5)
+		for offset in range(13, floori(span - .065 / _scale), 62):
+			var point := head + (Vector2.RIGHT if horizontal else Vector2.DOWN) * (offset - span * .5)
 			_box(_at(point, 0.21), Vector3(0.13, 0.42, 0.13), rail, "BridgePost")
 
 func _waterline(r: Rect2, vertical_flow: bool) -> PackedVector2Array:
@@ -209,7 +222,15 @@ func _barrier(r: Rect2) -> void:
 		return
 	var near := _nearest_style(r.get_center())
 	_rock(r.grow(-1.5), clampf(minf(r.size.x, r.size.y) * _scale, 0.28, 0.72), "InteriorCover")
-	_model(r.get_center(), WALL if near == 1 else ROCK, 0.62 if near == 1 else 0.39, Color("#b9b099"), 0.18)
+	var cap := _model(r.get_center(), WALL if near == 1 else ROCK, 0.62 if near == 1 else 0.39, Color("#b9b099"), 0.18)
+	# The generator already registered this boulder. Keep its rotated cap
+	# inside that same rectangle, including an off-centre model pivot.
+	var factor := 1.0
+	for part in RIM.parts(cap, _scale):
+		var extent := (part.position - r.get_center()).abs().max((part.end - r.get_center()).abs())
+		var ratio := r.size * .49 / extent.max(Vector2.ONE)
+		factor = minf(factor, minf(ratio.x, ratio.y))
+	cap.scale *= factor
 
 func _gate(gate: Dictionary, index: int) -> void:
 	var at: Vector2 = gate.position
@@ -273,7 +294,8 @@ func _mark_bank(r: Rect2, style: int, id: String) -> void:
 			var grass_lip := style in [0, 3] and (i + side) % 3 != 1
 			_rock(lip, height, "TrailBank", grass_lip)
 			if grass_lip and (i + side) % 2 == 0:
-				_model(point, BUSH, _rng.randf_range(0.35, 0.56), Color("#acb296"), height * 0.42)
+				var bush := _model(point, BUSH, _rng.randf_range(0.35, 0.56), Color("#acb296"), height * 0.42)
+				RIM.place(_scene, bush.get_index(), _scale, _intersects_path)
 
 func _intersects_path(rect: Rect2) -> bool:
 	for other: Rect2 in _layout.get("walkable", []):
@@ -296,6 +318,7 @@ func _grow_edges(r: Rect2, style: int) -> void:
 				_: pt = r.position + Vector2(-d, r.size.y * t)
 			if _walkable(pt, 23.0) or _in_water(pt):
 				continue
+			var first := _scene.get_child_count()
 			# Low in foreground so no encounter is hidden behind potential canopies.
 			if side == 0 and style != 1:
 				var pine: String = [PINE_SHORT, PINE_MEDIUM, PINE_TALL, OAK][_rng.randi_range(0, 3)]
@@ -312,6 +335,7 @@ func _grow_edges(r: Rect2, style: int) -> void:
 				_model(pt, PINE_SHORT, _rng.randf_range(0.82, 1.27), Color("#a6b093"))
 			else:
 				_model(pt, BUSH, _rng.randf_range(0.45, 0.69), Color("#b1ad90"))
+			RIM.place(_scene, first, _scale, _intersects_path)
 
 func _style(a: Dictionary) -> int:
 	var key := String(a.get("id", ""))
@@ -440,7 +464,7 @@ func _mesh(mesh: Mesh, pos: Vector3, mat: Material, label: String, parent: Node3
 	(_scene if parent == null else parent).add_child(node, true)
 	return node
 
-func _model(at: Vector2, id: String, height: float, tint: Color, raised := 0.0) -> void:
+func _model(at: Vector2, id: String, height: float, tint: Color, raised := 0.0) -> Node3D:
 	var key := SCENERY_MODELS.CATALOG.stamp(int(_layout.get("seed", 0)), at, id)
 	var yaw := (float(key & 255) / 127.5 - 1.0) * .18
 	var base := _at(at, raised)
@@ -450,3 +474,4 @@ func _model(at: Vector2, id: String, height: float, tint: Color, raised := 0.0) 
 		yaw = 0.0
 	var anchor := SCENERY_MODELS.mount(_scene, _projection, id, base, height, yaw, 0, 0, tint)
 	anchor.set_meta(&"source_kind", id)
+	return anchor

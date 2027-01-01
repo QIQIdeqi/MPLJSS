@@ -1,5 +1,6 @@
 extends SceneTree
 ## Run in an isolated user directory with --headless --script res://tests/model_footprint_smoke.gd
+const RIM := preload("res://scripts/hd2d/regions/rim.gd")
 const FOOT := preload("res://scripts/hd2d/model_footprint.gd")
 const GATE := preload("res://scripts/hd2d/threshold.gd")
 const DOOR := preload("res://scripts/hd2d/double_door.gd")
@@ -271,6 +272,11 @@ func check_stone_entrances() -> void:
 			var host := Node3D.new()
 			field.add_child(host)
 			field.build_authored_scenery(host, 1.0 / GATE.PIXELS)
+		var label := "ExpeditionScenery" if path.contains("expedition_lab") else "ExpeditionV3Scenery"
+		var dressing := field._scenery.get_node_or_null(label) as Node3D
+		check(dressing != null, "real scenery " + path)
+		if dressing:
+			check_rim(dressing, field.layout, path)
 		check(field._stone_posts.size() == field.layout.gates.size() * 2, "two posts per arch " + path)
 		var query := PhysicsPointQueryParameters2D.new()
 		query.collision_mask = 1
@@ -306,3 +312,41 @@ func check_stone_entrances() -> void:
 		print("STONE_ARCHES ", path, " gates=", field.layout.gates.size(), " posts=", field._stone_posts.size())
 		field.free()
 		await physics_frame
+
+
+func check_rim(dressing: Node3D, layout: Dictionary, path: String) -> void:
+	var hits: Array[String] = []
+	var inspected := 0
+	for node: Node3D in dressing.get_children():
+		var label := String(node.name)
+		if label.begins_with("Door_") or label.begins_with("Outline_"):
+			continue # Checked separately against the actual jamb physics.
+		if label in ["RaisedSlateAndRootBanks", "DungeonCutawayWalls"]:
+			continue # Continuous relief assembled from the grid boundary itself.
+		for box in RIM.parts(node, 1.0 / GATE.PIXELS):
+			inspected += 1
+			if _touches_floor(box, layout):
+				hits.append(label + " " + str(box))
+	print("FINITE_RIM ", path, " inspected=", inspected, " path_intersections=", hits.size())
+	check(inspected > 20 and hits.is_empty(), "solid bases leave paths clear " + path + " " + str(hits.slice(0, 5)))
+
+
+func _touches_floor(box: Rect2, layout: Dictionary) -> bool:
+	if not layout.has("grid"):
+		for cover: Rect2 in layout.obstacles:
+			if cover.encloses(box):
+				return false
+		for floor_rect: Rect2 in layout.walkable:
+			if floor_rect.intersects(box):
+				return true
+		return false
+	var cell: float = layout.grid.cell_size
+	var size: Vector2i = layout.grid.size
+	var open: PackedByteArray = layout.grid.open
+	for y in range(floori(box.position.y / cell), floori(box.end.y / cell) + 1):
+		for x in range(floori(box.position.x / cell), floori(box.end.x / cell) + 1):
+			if x < 0 or y < 0 or x >= size.x or y >= size.y or open[y * size.x + x] == 0:
+				continue
+			if Rect2(x * cell, y * cell, cell, cell).intersects(box):
+				return true
+	return false

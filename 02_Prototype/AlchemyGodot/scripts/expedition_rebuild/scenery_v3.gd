@@ -2,6 +2,7 @@ extends RefCounted
 ## Expedition dressing uses the navigable grid, not room envelopes.
 ## All dressing is presentation-only; runtime owns combat and collisions.
 const FOOT := preload("res://scripts/hd2d/model_footprint.gd")
+const RIM := preload("res://scripts/hd2d/regions/rim.gd")
 const TERRAIN := preload("res://art/expedition_rebuild/terrain_v3.gdshader")
 const STONEWORK := preload("res://art/expedition_rebuild/stonework_v3.gdshader")
 const MILL_BODY := "village/mill"
@@ -82,6 +83,15 @@ func _is_open(g: Vector2i) -> bool:
 
 func _at_is_open(point: Vector2) -> bool:
 	return _is_open(Vector2i(floori(point.x / _cell), floori(point.y / _cell)))
+
+func _overlaps_trail(rect: Rect2) -> bool:
+	var first := Vector2i((rect.position / _cell).floor()).max(Vector2i.ZERO)
+	var end := Vector2i((rect.end / _cell).ceil()).min(_grid)
+	for y in range(first.y, end.y):
+		for x in range(first.x, end.x):
+			if _cells[y * _grid.x + x] != 0:
+				return true
+	return false
 
 func _section_at(g: Vector2i) -> int:
 	return _section[g.y * _grid.x + g.x] if _contains(g) else 0
@@ -283,6 +293,7 @@ func _fabric_edges() -> void:
 			else:
 				outside_count += 1
 			var rnd := _visual_rng.randf()
+			var start := _host.get_child_count()
 			if inside:
 				if n.y < -.25 and i%61==0 and rnd>.20:
 					_model(rim[i]+n*11.0,LANTERN,.56,Color("#c4b694"))
@@ -294,6 +305,8 @@ func _fabric_edges() -> void:
 					_model(p,pine,_visual_rng.randf_range(1.2,2.22),Color("#a4b093"))
 			elif i%5==0 and rnd>.44 and not _at_is_wet(rim[i]):
 				_model(rim[i],BUSH,.36+ .14*rnd,Color("#a1a98a"))
+			if _host.get_child_count() > start:
+				RIM.place(_host, start, _unit, _overlaps_trail)
 	if outside_count>0:
 		outward.generate_normals()
 		_mesh(outward.commit(),Vector3.ZERO,_stone("slate ridge",Color("#575d48"),.73),"RaisedSlateAndRootBanks")
@@ -355,16 +368,17 @@ func _landform_marks() -> void:
 			var at:=bounds.get_center()+Vector2.from_angle(spin)*bounds.size*.46*arm
 			if _at_is_open(at) or _at_is_wet(at):
 				continue
+			var start := _host.get_child_count()
 			if woodland:
 				var pine: String=[PINE_A,PINE_B,PINE_C][_visual_rng.randi_range(0,2)]
 				_model(at,pine,_visual_rng.randf_range(1.42,2.32),Color("#92a18a"))
 			else:
 				var radius:=_visual_rng.randf_range(31.0,70.0)
-				var has_route:=false
-				for j in 8:
-					has_route=has_route or _at_is_open(at+Vector2.from_angle(TAU*float(j)/8.0)*radius)
-				if not has_route:
+				var half := Vector2.ONE * radius
+				if not _overlaps_trail(Rect2(at - half, half * 2.0)):
 					_spur(at,radius,_visual_rng.randf_range(.7,1.68),spin)
+			if _host.get_child_count() > start:
+				RIM.place(_host, start, _unit, _overlaps_trail)
 
 func _spur(at:Vector2,rad:float,h:float,angle:float) -> void:
 	var lower:=PackedVector2Array()
@@ -387,6 +401,7 @@ func _spur(at:Vector2,rad:float,h:float,angle:float) -> void:
 
 func _landmarks() -> void:
 	for place:Dictionary in _map.get("landmarks",[]):
+		var start := _host.get_child_count()
 		var at:Vector2=place.get("center",Vector2.ZERO)
 		var id:=String(place.get("id",""))
 		var section:=String(place.get("section","surface"))
@@ -429,12 +444,15 @@ func _landmarks() -> void:
 				_light(p+Vector2(6,18),Color("#b3b6d7"),.66,1.52,.17)
 			else:
 				_model(p,ROCK,.56,Color("#96958f"))
+		RIM.place(_host, start, _unit, _overlaps_trail)
 		if id in ["entry","fork","marsh","camp","ruins","ridge","cut","floodplain","pasture","kilns"]:
 			for entry:Vector2 in place.get("entrances",[]):
+				start = _host.get_child_count()
 				_model(_backlot(entry,Vector2(-30,-28)),SIGNPOST,.77,Color("#d0c4a3"))
+				RIM.place(_host, start, _unit, _overlaps_trail)
 
-# Landmarks reuse project card art and geometric dressing. Larger silhouettes
-# sit on the closed rim of the walk mask, not in the middle of usable ground.
+# The first estimate chooses the shoulder. RIM then checks the entire base of
+# each assembled landmark against every occupied cell and keeps lights attached.
 func _reaches_landmark(at: Vector2, id: String) -> bool:
 	var p := _backlot(at,Vector2(30,-155))
 	if _at_is_open(p):
