@@ -17,11 +17,16 @@ var _identity := ""
 func _init(credential := "", connection_id := "") -> void:
 	# connection_id is a non-secret ID belonging to the selected connection.
 	# No implicit sharing across connections or processes when it is absent.
-	if credential.length() >= 12 and credential.length() <= 1024 \
-			and RegEx.create_from_string("^sk-[A-Za-z0-9_-]+\\z").search(credential) != null:
+	if _header_safe(credential):
 		_secret = credential
 	var label: String = connection_id if not connection_id.is_empty() else Crypto.new().generate_random_bytes(16).hex_encode()
 	_identity = RECORDS.encode([HOST,MODEL,label]).sha256_text()
+
+# Cloud HTTP secrets arrive as opaque placeholders. Restrict the Bearer value
+# to visible ASCII. Only the service behind the fixed HTTPS route authenticates it.
+static func _header_safe(value: String) -> bool:
+	return value.length() >= 12 and value.length() <= 1024 \
+		and RegEx.create_from_string("^[!-~]+\\z").search(value) != null
 
 func identity() -> String:
 	return _identity

@@ -44,7 +44,19 @@ func _trades(src: String, row: Dictionary, task: Dictionary, d: Dictionary) -> v
 			if contact!="native":
 				check(actual.move_px==q.contact.pixels and actual.slow_seconds==q.contact.slow_ms*0.001,"contact "+src)
 
+func _connection() -> void:
+	# Format probes only. No environment reads, headers, dispatch or credential logs.
+	var chars := "x".repeat(12)
+	check(PROVIDER.HOST=="api.openai.com" and PROVIDER.REQUEST_PATH=="/v1/responses","fixed official route")
+	check(PROVIDER._header_safe("sk-"+chars+"_-09"),"direct format")
+	check(PROVIDER._header_safe("["+chars+":./+=]"),"opaque format")
+	check(PROVIDER._header_safe(chars) and PROVIDER._header_safe("x".repeat(1024)),"length limits")
+	for bad in ["",chars.left(11),"x".repeat(1025)," "+chars,chars+" ",chars+"\n",chars+"\r\nX:1",
+			chars+"\t"+chars,chars+char(1),char(127)+chars,chars+char(0x85),chars+char(0x200b)]:
+		check(not PROVIDER._header_safe(bad),"unsafe header value")
+
 func _run() -> void:
+	_connection()
 	check(CATALOG.ids().size() == 200, "ordinary catalog")
 	check(RESOURCES.verify_native(),"native atlases+sound")
 	var value := {"pressure":2,"counter":77}
