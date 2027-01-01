@@ -2782,6 +2782,47 @@ func _loot_path_clear(from: Vector2, to: Vector2) -> bool:
 func _ordinary_orb_pull() -> float:
 	return 0.0
 
+# Static HD loot outside this padded circle cannot start a pull before
+# the hero exits the inner circle. Moving and flying items never sleep.
+class LootWindow:
+	const PAD := 48.0
+	var origin := Vector2.INF
+	var limit := 0.0
+	var count := 0
+	var tail: Dictionary
+	var active := PackedInt32Array()
+
+	func skipped(items: Array[Dictionary], hero: Vector2, reach: float, hd: bool) -> int:
+		var n := items.size()
+		if not hd or n < 64:
+			if count:
+				count = 0
+				tail = {}
+				active.clear()
+			return 0
+		# Field lists only append or remove. An unchanged last element at
+		# its old index proves that no earlier index shifted (incl. unload,
+		# expiry and same-size replacements). Scan new appends immediately.
+		if count > 0 and n >= count and n - count < 32 and is_same(items[count - 1], tail) \
+				and reach <= limit and hero.distance_squared_to(origin) <= PAD * PAD:
+			return count - active.size()
+		origin = hero
+		limit = reach
+		count = n
+		tail = items[n - 1]
+		active.clear()
+		var outer := reach + PAD + 1.0
+		for i in n:
+			var drop := items[i]
+			var art: Sprite2D = drop.sprite
+			if not is_instance_valid(art) or art.position.distance_squared_to(hero) <= outer * outer \
+					or drop.has(&"landing") or drop.has(&"magnet_speed"):
+				active.append(i)
+		return count - active.size()
+
+var _pickup_window := LootWindow.new()
+var _material_window := LootWindow.new()
+
 func _update_loot(delta: float) -> void:
 	var attract: Callable = _loot_path_clear
 	var extra_reach := talent_run.stat_bonus("pickup")
@@ -2797,7 +2838,9 @@ func _update_loot(delta: float) -> void:
 	var reach := LOOT_MOTION.ATTRACT_RADIUS + extra_reach
 	var orb_reach_sq := (reach + normal_pull) * (reach + normal_pull)
 	var reach_sq := reach * reach
-	for i in range(pickups.size() - 1, -1, -1):
+	var skip := _pickup_window.skipped(pickups, hero, reach + normal_pull, mirror_loot)
+	for slot in range(pickups.size() - skip - 1, -1, -1):
+		var i := _pickup_window.active[slot] if slot < _pickup_window.active.size() else slot + skip
 		var drop := pickups[i]
 		var art: Sprite2D = drop.sprite
 		if not is_instance_valid(art):
@@ -2825,7 +2868,9 @@ func _update_loot(delta: float) -> void:
 			art.offset.y = -(5.0 + 2.5 * sin(run_time * 7 + i) + lift) / maxf(0.01, art.scale.y)
 			if is_instance_valid(drop.motes):
 				FX.update_xp_motes(art, drop.motes)
-	for i in range(material_drops.size() - 1, -1, -1):
+	skip = _material_window.skipped(material_drops, hero, reach, mirror_loot)
+	for slot in range(material_drops.size() - skip - 1, -1, -1):
+		var i := _material_window.active[slot] if slot < _material_window.active.size() else slot + skip
 		var drop := material_drops[i]
 		var art: Sprite2D = drop.sprite
 		if not is_instance_valid(art):

@@ -106,6 +106,9 @@ func _cull_outside_view(key: Vector2i) -> int:
 	# Use the same camera projection for replacements and retirement. Only
 	# NEW arrivals can cross the outside band toward us. No return-to-home AI.
 	var visible := 0
+	var sight := PURSUIT_SITES.Sight.new(field)
+	if field.enemies.size() >= 48:
+		sight.prepare_center(field.player.position)
 	for entry: Dictionary in field.enemies.duplicate():
 		var body = entry.get("body")
 		if entry.get("boss", false) or not is_instance_valid(body) or not body is ENEMY or entry.hp <= 0:
@@ -114,7 +117,7 @@ func _cull_outside_view(key: Vector2i) -> int:
 			body.pursuing = false
 			entry.pursuit_until = -1.0
 			entry.erase("wilds_enter_by")
-		if PURSUIT_SITES.on_screen(field, body.position):
+		if sight.contains(body.position):
 			visible += 1
 			entry.erase("wilds_enter_by")
 			if entry.has("world_event"):
@@ -127,7 +130,7 @@ func _cull_outside_view(key: Vector2i) -> int:
 			# own targets. Never turn walking away into an event victory.
 			if not entry.get("event_seen",false):
 				continue
-			if entry.event_role == "raider" and not PURSUIT_SITES.on_screen(field, entry.event_anchor):
+			if entry.event_role == "raider" and not sight.contains(entry.event_anchor):
 				continue
 			if entry.event_role != "escort":
 				if not _replace_event_target(entry,key):
@@ -645,6 +648,7 @@ func _pulse_positions(rect: Rect2, hero: Vector2, count: int, roller: RandomNumb
 		positions = _flank_pair(hero, flank, inset, lane, count, nearby, floor_mask)
 		flow.flank_used = not positions.is_empty()
 	var attempt := 0
+	var sight := PURSUIT_SITES.Sight.new(field, -12.0)
 	var tries := count*15+20
 	for chance in tries:
 		var p: Vector2
@@ -656,7 +660,7 @@ func _pulse_positions(rect: Rect2, hero: Vector2, count: int, roller: RandomNumb
 			# so it needs a clear straight line all the way to the player.
 			var side := -1.0 if chance % 2 else 1.0
 			p = hero + across.axis * roller.randf_range(226.0, 402.0) + across.axis.orthogonal() * side * roller.randf_range(58.0, 156.0)
-			if not across.allowed(p) or not PURSUIT_SITES.on_screen(field, p, -12.0):
+			if not across.allowed(p) or not sight.contains(p):
 				continue
 			if p.distance_squared_to(frontier.gate) < FRONTIER.GATE_BUFFER ** 2 or not _valid_position(p,hero,positions):
 				continue
@@ -678,12 +682,12 @@ func _pulse_positions(rect: Rect2, hero: Vector2, count: int, roller: RandomNumb
 		else:
 			var bearing := heading+roller.randf_range(-.72,.72)+((chance%2)*1.85) if chance<count*6 else roller.randf()*TAU
 			p = hero+Vector2.from_angle(bearing)*roller.randf_range(224.0,414.0)
-		if prefer_visible and not PURSUIT_SITES.on_screen(field, p, -12.0):
+		if prefer_visible and not sight.contains(p):
 			# At high zoom the long axis of the fan may leave the view.
 			# Try a nearer rank on the same side without encroaching on the
 			# 224 px reaction gap. Revalidate the new point against the lane.
 			p = hero + hero.direction_to(p) * roller.randf_range(224.0, 266.0)
-			if not lane.allowed(p, fallback) or not PURSUIT_SITES.on_screen(field, p, -12.0):
+			if not lane.allowed(p, fallback) or not sight.contains(p):
 				continue
 		if share > 0.0:
 			# No fallback behind the player when a shoulder is obstructed.

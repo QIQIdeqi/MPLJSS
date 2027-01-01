@@ -204,7 +204,6 @@ func play(scenario: String, room: String, light: String) -> void:
 		field.encounter.flow.pursuit.set_seed(26)
 	var inv = field.quality_battle.runes
 	inv.random.seed = 23426
-	inv.trap_rng.seed = 84521
 	field.quality_battle.catalyst_random.seed = 26
 	cast_tick = -1
 	field.alchemy_system.skills.quality_skill_started.connect(record_cast)

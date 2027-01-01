@@ -133,6 +133,11 @@ func run() -> void:
 	else:
 		check(false, "fixture has a legal distant boss gate")
 	_verify_elevation(host)
+	# Let the field join its streaming jobs before SceneTree teardown.
+	field.queue_free()
+	host.queue_free()
+	await process_frame
+	await process_frame
 	print("WILDS STREAM + ROUTE %d/%d" % [checks-failures,checks])
 	quit(int(failures > 0))
 

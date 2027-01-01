@@ -8,25 +8,67 @@ const SAFE_DISTANCE := 300.0
 const SPACING := 44.0
 
 
+# One projection context per synchronous sweep. Never reuse it across
+# physics ticks, camera switches, viewport resizing or zoom changes.
+class Sight:
+	var world
+	var camera: Camera3D
+	var canvas: Transform2D
+	var viewport: Rect2
+	var certain := Rect2()
+	var valid_view := false
+	var hd: bool
+
+	func _init(field, padding: float = 0.0) -> void:
+		hd = is_instance_valid(field.hd_view)
+		if hd:
+			world = field.hd_view.world_view
+			if is_instance_valid(world):
+				camera = world.camera
+				if not is_instance_valid(camera) or not camera.is_inside_tree():
+					camera = null
+		else:
+			canvas = field.actors.get_global_transform_with_canvas()
+		viewport = field.get_viewport_rect()
+		valid_view = viewport.has_area()
+		viewport = viewport.grow(padding)
+
+	# A convex frustum contains the entire box if all eight corners
+	# project inside. Include the full authored relief, not just the
+	# hero's height. Near edges and close zoom use the original projection.
+	func prepare_center(hero: Vector2) -> void:
+		if not camera or not valid_view:
+			return
+		var inner := viewport.grow(-2.0)
+		var half := Vector2(208.0, 96.0)
+		var relief := preload("res://scripts/expedition_rebuild/terrain_surface_v5.gd").MAX_RELIEF_PX
+		for sign_x in [-1, 1]:
+			for sign_y in [-1, 1]:
+				var foot: Vector3 = world.world_at(hero + half * Vector2(sign_x, sign_y))
+				for up in [-1, 1]:
+					foot.y = up * relief * world.UNITS_PER_PIXEL
+					if camera.is_position_behind(foot) or not inner.has_point(camera.unproject_position(foot)):
+						return
+		certain = Rect2(hero - half, half * 2.0)
+
+	func contains(at: Vector2) -> bool:
+		var pixel: Vector2
+		if hd:
+			if not camera:
+				return true # Unknown camera state is never safe for off-screen spawning.
+			if certain.has_point(at):
+				return true
+			var surface: Vector3 = world.surface_at(at)
+			if camera.is_position_behind(surface):
+				return false
+			pixel = camera.unproject_position(surface)
+		else:
+			pixel = canvas * at
+		return not pixel.is_finite() or not valid_view or viewport.has_point(pixel)
+
+
 static func on_screen(field, at: Vector2, padding: float = 0.0) -> bool:
-	var pixel: Vector2
-	if is_instance_valid(field.hd_view):
-		var world = field.hd_view.world_view
-		# Unknown visibility during a camera change must never count as a
-		# safe off-screen spawn.
-		if not is_instance_valid(world):
-			return true
-		var camera: Camera3D = world.camera
-		if not is_instance_valid(camera) or not camera.is_inside_tree():
-			return true
-		var surface: Vector3 = world.surface_at(at)
-		if camera.is_position_behind(surface):
-			return false
-		pixel = camera.unproject_position(surface)
-	else:
-		pixel = field.actors.get_global_transform_with_canvas() * at
-	var viewport: Rect2 = field.get_viewport_rect()
-	return not pixel.is_finite() or not viewport.has_area() or viewport.grow(padding).has_point(pixel)
+	return Sight.new(field,padding).contains(at)
 
 
 func choose(field, key: Vector2i, occupied: Array[Vector2]) -> Dictionary:
@@ -137,6 +179,7 @@ func _opening(field, key: Vector2i, hero: Vector2, costs: PackedInt32Array) -> D
 
 func _collect(field, key: Vector2i, hero: Vector2, away: Vector2, costs: PackedInt32Array,
 		occupied: Array[Vector2], points: Array[Vector2], crossing: Dictionary = {}) -> void:
+	var sight := Sight.new(field, SCREEN_PAD)
 	var space: SPACE = field._chunk_space[key]
 	var lane := LANES.new()
 	lane.setup(field.chunks[key], space, hero, away)
@@ -183,7 +226,7 @@ func _collect(field, key: Vector2i, hero: Vector2, away: Vector2, costs: PackedI
 	for candidate in candidates:
 		var index := int(candidate.y)
 		var at := space.cell_center(Vector2i(index % w, floori(candidate.y / w)))
-		if on_screen(field, at, SCREEN_PAD) or not lane.allowed(at) or _crowded(at, occupied) or _crowded(at, points):
+		if sight.contains(at) or not lane.allowed(at) or _crowded(at, occupied) or _crowded(at, points):
 			continue
 		# Across a chunk boundary AI only steers directly. Never rely on a
 		# hypothetical shortcut across a wall in the adjacent map.

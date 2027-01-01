@@ -315,9 +315,19 @@ func defeat(entry: Dictionary) -> void:
 
 
 func _reap_owned() -> void:
+	# Both arrays append in birth order. Scan backwards once, skipping event
+	# bodies. If an external reorder breaks that order, check the full list.
+	var live: Array = field.enemies
+	var end := live.size()
 	for i in range(owned_enemies.size() - 1, -1, -1):
 		var entry := owned_enemies[i]
-		if not is_instance_valid(entry.get("body")) or not field.enemies.has(entry):
+		if not is_instance_valid(entry.get("body")):
+			defeat(entry)
+			continue
+		var found := live.rfind(entry, end - 1) if end > 0 else -1
+		if found >= 0:
+			end = found
+		elif end == live.size() or not live.has(entry):
 			defeat(entry)
 
 

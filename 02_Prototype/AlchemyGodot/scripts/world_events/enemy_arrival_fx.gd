@@ -8,6 +8,10 @@ const HOLD_SECONDS := 1.0
 const INK := Color("#432d3c")
 const EDGE := Color("#d3ad75")
 const SCATTER := 6
+const OPEN_END := 0.38
+const DUST_END := 0.72
+# Dust reaches 35 px plus 4 px strokes, antialiasing and a camera margin.
+const INK_BOUNDS := Rect2(-64, -64, 128, 128)
 const DESPAWN_EPSILON := 0.00001
 
 static var _ink_ring: ArrayMesh
@@ -15,6 +19,8 @@ static var _dust: ArrayMesh
 
 var progress := 0.0
 var phase := 0.0
+var _ring_ready := false
+var _dust_layer: Node2D
 
 static func begin(entry: Dictionary) -> void:
 	var body: CharacterBody2D = entry.body
@@ -62,12 +68,33 @@ static func retire(entry: Dictionary) -> void:
 
 func set_progress(value: float) -> void:
 	value = clampf(value, 0.0, 1.0)
-	if progress != value:
-		progress = value
+	if progress == value:
+		return
+	if value < progress:
+		_ring_ready = false
+	progress = value
+	if not _ring_ready or QUALITY.current().decorative_density < 1.0:
 		REDRAW.request(self)
+		return
+	# The seven antialiased shapes are fixed once open. Keep their canvas
+	# commands and fade only this item; the six streaks have their own clock.
+	self_modulate.a = 1.0 - smoothstep(0.48, 0.94, progress)
+	if _dust_layer and _dust_layer.visible:
+		if progress >= DUST_END:
+			_dust_layer.hide()
+		else:
+			REDRAW.request(_dust_layer)
 
 func _draw() -> void:
-	var open := smoothstep(0.0, 0.38, progress)
+	_ring_ready = false
+	self_modulate = Color.WHITE
+	if _dust_layer:
+		_dust_layer.hide()
+	# Offscreen arrivals still advance and request a draw every tick, so
+	# a camera pan reveals the current phase rather than restarting the ink.
+	if not get_viewport_rect().intersects(get_global_transform_with_canvas() * INK_BOUNDS):
+		return
+	var open := smoothstep(0.0, OPEN_END, progress)
 	var fade := 1.0 - smoothstep(0.48, 0.94, progress)
 	var radius := lerpf(9.0, 31.0, open)
 	if fade <= 0.0:
@@ -77,18 +104,34 @@ func _draw() -> void:
 	if QUALITY.current().decorative_density < 1.0:
 		_draw_shared_ink(radius, fade)
 		return
-	var ink_fill := Color(INK, 0.28 * fade)
+	_ring_ready = progress >= OPEN_END
+	self_modulate.a = fade
+	var ink_fill := Color(INK, 0.28)
 	draw_circle(Vector2.ZERO, lerpf(7.0, 19.0, open), ink_fill, true, -1.0, true)
 	for i in 3:
 		var angle := phase + float(i) * TAU / 3.0
-		draw_arc(Vector2.ZERO, radius, angle, angle + 1.31, 12, Color(INK, 0.66 * fade), 2.7, true)
-		draw_arc(Vector2.ZERO, radius - 3.0, angle + 0.09, angle + 1.01, 9, Color(EDGE, 0.72 * fade), 1.4, true)
+		draw_arc(Vector2.ZERO, radius, angle, angle + 1.31, 12, Color(INK, 0.66), 2.7, true)
+		draw_arc(Vector2.ZERO, radius - 3.0, angle + 0.09, angle + 1.01, 9, Color(EDGE, 0.72), 1.4, true)
+	if progress >= DUST_END:
+		return
+	if not _ring_ready:
+		_draw_dust(self)
+		return
+	# A single temporary layer only for visible, open rings with live dust.
+	if not _dust_layer:
+		_dust_layer = Node2D.new()
+		_dust_layer.draw.connect(_draw_dust.bind(_dust_layer))
+		add_child(_dust_layer)
+	_dust_layer.show()
+
+func _draw_dust(layer: Node2D) -> void:
+	var drift := smoothstep(0.03, 0.65, progress)
+	var fade := 1.0 - smoothstep(0.17, DUST_END, progress)
 	for i in SCATTER:
 		var direction := Vector2.from_angle(phase + i * TAU / SCATTER)
-		var drift := smoothstep(0.03, 0.65, progress)
 		var at := direction * (13.0 + drift * (15.0 + posmod(i * 7, 8)))
-		var alpha := (0.60 if i % 2 == 0 else 0.43) * (1.0 - smoothstep(0.17, 0.72, progress))
-		draw_line(at, at - direction.orthogonal() * (2.0 + i % 3), Color(EDGE if i % 2 == 0 else INK, alpha), 2.1, true)
+		var alpha := (0.60 if i % 2 == 0 else 0.43) * fade
+		layer.draw_line(at, at - direction.orthogonal() * (2.0 + i % 3), Color(EDGE if i % 2 == 0 else INK, alpha), 2.1, true)
 
 
 func _draw_shared_ink(radius: float, fade: float) -> void:
@@ -97,10 +140,10 @@ func _draw_shared_ink(radius: float, fade: float) -> void:
 		_dust = _build_ink(true)
 	var ring := Transform2D(phase, Vector2.ZERO).scaled(Vector2.ONE * radius / 31.0)
 	draw_mesh(_ink_ring, null, ring, Color(1, 1, 1, fade))
-	if progress < 0.72:
+	if progress < DUST_END:
 		var spread := lerpf(0.43, 1.0, smoothstep(0.03, 0.65, progress))
 		var dust := Transform2D(phase, Vector2.ZERO).scaled(Vector2.ONE * spread)
-		draw_mesh(_dust, null, dust, Color(1, 1, 1, 1.0 - smoothstep(0.17, 0.72, progress)))
+		draw_mesh(_dust, null, dust, Color(1, 1, 1, 1.0 - smoothstep(0.17, DUST_END, progress)))
 
 static func _build_ink(dust: bool) -> ArrayMesh:
 	var mesh := SurfaceTool.new()

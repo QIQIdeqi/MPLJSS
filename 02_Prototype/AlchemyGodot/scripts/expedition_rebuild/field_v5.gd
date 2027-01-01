@@ -938,7 +938,10 @@ func _physics_process(delta: float) -> void:
 			_stream_frame = Engine.get_process_frames()
 		_enter_wilds_chunk()
 		encounter.sync_active_chunk(active_now)
-		if not _stream_requested:
+		# _stream never runs twice per render frame. During catch-up,
+		# keep the emergency mount above but avoid rebuilding a request
+		# that its frame guard would immediately discard.
+		if not _stream_requested and _stream_frame != frame:
 			var at: Vector2 = player.position
 			var view := _camera_residency_view()
 			var want := _resident_keys(at, view)
@@ -1163,6 +1166,14 @@ func _clip_terrain_bolt(a: Vector2,b: Vector2) -> Vector2:
 	if _gorge_rids.is_empty() or not arena_gate.is_empty():
 		return _clip_line(a,b,1.0)
 	return _clip_combo_segment(a,b)
+
+func _step_enemy_motion(from: Vector2, to: Vector2, entry: Dictionary) -> Vector2:
+	# Keep the exact long-motion clip and custom actor transforms. Ordinary
+	# short steps already pass through unchanged in the V5 limiter below.
+	if actors.global_transform == Transform2D.IDENTITY and from.distance_squared_to(to) <= 48.0 * 48.0:
+		return to
+	return super._step_enemy_motion(from, to, entry)
+
 
 func _limit_terrain_enemy_motion(a: Vector2,b: Vector2) -> Vector2:
 	return b if a.distance_squared_to(b)<=48.0*48.0 else _clip_line(a,b,8.0)

@@ -63,18 +63,27 @@ func run() -> void:
 	field._update_loot(0.0)
 	check(field.pickups.size()==25 and not field._remembered_drops.has(key),"bounded resurrection preserves every unexpired pickup")
 	field._update_loot(31.0)
+	# Compare a normal orb to one restored with legacy rune metadata.
+	# V0.3 removed the gilded payout; both must pay the base amount once.
+	var away: Vector2 = field.player.position
+	field.add_pickup(away, 1)
+	var start_xp: int = field.xp
+	field._update_loot(.016)
+	var base_xp: int = field.xp - start_xp
+	check(field.pickups.is_empty() and base_xp == 1, "unmodified field pays one XP for a fresh orb")
 	field.add_pickup(target, 1)
 	field.pickups.back()["_qr_reward"] = 2
 	field._retire_chunk(key)
 	field._load_chunk(key)
 	field._update_loot(0.0)
 	check(field.pickups.size() == 1 and field.pickups[0].get("_qr_reward", 0) == 2,
-		"gilded XP preserves its amount and special pull rules across streaming")
+		"legacy orb metadata survives streaming")
 	field.player.position = target
 	var previous_xp: int = field.xp
 	field._update_loot(.016)
+	check(field.pickups.is_empty() and field.xp == previous_xp + base_xp, "restored orb matches a fresh orb")
 	field._update_loot(.016)
-	check(field.pickups.is_empty() and field.xp == previous_xp + 2,"restored gilded XP pays exactly once")
+	check(field.xp == previous_xp + base_xp, "restored orb cannot pay twice")
 	field.queue_free()
 	await process_frame
 	print("WILDS DROP LIFETIME %d/%d" % [checks-errors,checks])

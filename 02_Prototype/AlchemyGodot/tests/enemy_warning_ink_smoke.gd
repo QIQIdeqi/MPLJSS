@@ -47,12 +47,44 @@ func check_arrival_redraw() -> void:
 	await process_frame
 	check(old.get_ref() == null, "retiring an arrival releases its pending request")
 
+func check_arrival_visibility() -> void:
+	var fx := ARRIVAL.new()
+	fx.position = Vector2(-4000, -4000)
+	root.add_child(fx)
+	fx.set_progress(0.41)
+	await process_frame
+	await process_frame
+	check(not fx._ring_ready and fx.get_child_count() == 0, "offscreen ink waits without allocating dust")
+	fx.position = Vector2(-12, 50)
+	fx.set_progress(0.5)
+	await process_frame
+	await process_frame
+	check(fx._ring_ready and is_instance_valid(fx._dust_layer) and fx._dust_layer.visible,
+		"view edge reveals a partially visible ring in its current phase")
+	fx.set_progress(0.56)
+	fx.set_progress(0.68)
+	await process_frame
+	check(is_equal_approx(fx.self_modulate.a, 1.0 - smoothstep(0.48, 0.94, 0.68)),
+		"cached ring follows final physics progress")
+	fx.set_progress(0.72)
+	check(fx._dust_layer and not fx._dust_layer.visible and fx.self_modulate.a > 0.0,
+		"dust disappears before ring")
+	fx.set_progress(0.96)
+	check(fx.self_modulate.a == 0.0, "cached ring fully fades")
+	fx.set_progress(0.15)
+	await process_frame
+	await process_frame
+	check(not fx._ring_ready and fx.self_modulate.a == 1.0, "replaying an entrance resets fade")
+	fx.queue_free()
+	await process_frame
+
 func run() -> void:
 	if not "--migration-test" in OS.get_cmdline_user_args():
 		quit(2)
 		return
 	capture = "--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless"
 	await check_arrival_redraw()
+	await check_arrival_visibility()
 	var bounds := Rect2(-150,300,300,80)
 	check(INK.ray_end(Vector2(0,320),Vector2(500,300),bounds).is_equal_approx(Vector2(100,380)),"ray not bent to corner")
 	var a := Vector2(3,12)

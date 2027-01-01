@@ -50,7 +50,6 @@ func run() -> void:
 	var inv = field.quality_battle.runes
 	inv.random.seed = 901 * seed + 179
 	if args.has("--raw-us"):
-		inv.trap_rng.seed = 84521
 		field.quality_battle.catalyst_random.seed = seed
 
 	for host in roster:

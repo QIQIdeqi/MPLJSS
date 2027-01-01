@@ -161,6 +161,38 @@ func run() -> void:
 	world.update_actor_cards()
 	expect(world.actor_cards.has(flight_id) and not flight.has("landing") and field.run_manager.ledger.count("magic_shard") == 0,
 		"fountain landing stays visible and does not silently claim")
+
+	# Large piles exercise the padded search as well as the rendering split.
+	var initial_coins: int = field.coins
+	for i in 80:
+		field.add_pickup(far, 0)
+		field.spawn_material_drop(far, "dew", 1, false)
+	var remote_drop: Dictionary = field.pickups.back()
+	remote_drop.magnet_speed = 245.0
+	remote_drop.height = 19.0
+	field.spawn_event_reward(far, hero, "magic_shard", 0.1, 0.3, 48.0)
+	var inbound: Dictionary = field.material_drops.back()
+	field._update_loot(.2)
+	expect(not remote_drop.has("magnet_speed") and remote_drop.height == 0.0,
+		"piles still release distant magnets")
+	expect(inbound.height > 0.0 and inbound.has("landing"), "a distant flight keeps moving")
+	field._update_loot(.3)
+	expect(not inbound.has("landing") and field.run_manager.ledger.count("magic_shard") == 0,
+		"a returning flight cannot be claimed on landing")
+	# Mimic suspension and restoration in one tick, keeping the list size.
+	field.pickups.pop_front().sprite.queue_free()
+	field.add_pickup(hero, 0)
+	field._update_loot(.016)
+	expect(field.coins == initial_coins + 1 and field.run_manager.ledger.count("magic_shard") == 1,
+		"same-size replacement and a previous landing are both claimed immediately")
+	field._update_loot(.016)
+	field.add_pickup(hero, 0)
+	field._update_loot(.016)
+	expect(field.coins == initial_coins + 2, "new appends receive an immediate magnet check")
+	field.player.position = far
+	field._update_loot(.016)
+	expect(field.coins == initial_coins + 82 and field.run_manager.ledger.count("dew") == 83,
+		"a sudden change of position wakes every reachable item once")
 	field.hd_view = original_view
 	view.free()
 	field.queue_free()

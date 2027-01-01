@@ -32,9 +32,9 @@ const PLAYER_ART_LAYER := 2
 const SOURCE_HIDDEN_LAYER := 4
 # Bound includes the entire largest material aura and its little motes.
 const LOOT_FRUSTUM_MARGIN := 0.88
-const LOOT_CARD_POOL_LIMIT := 48
+const LOOT_CARD_POOL_LIMIT := 128
 const ENEMY_CARD_WARM := 32
-const ENEMY_CARD_RESERVE := 80
+const ENEMY_CARD_RESERVE := preload("res://scripts/run/combat_object_pool.gd").MOBS
 
 var field
 var greyford_visuals := false
@@ -97,7 +97,7 @@ var _hit_bursts := 0
 class LootCard extends MeshInstance3D:
 	var sampled_at := Vector2.INF
 	var revision := -1
-	var ground_y := 0.0
+	var base := Vector3.ZERO
 
 class EnemyCard extends Sprite3D:
 	var flash: ShaderMaterial
@@ -202,8 +202,14 @@ func setup(source: Node2D, canvas_texture: Texture2D) -> void:
 	add_child(battle_accents)
 	for i in 6:
 		_idle_bolts.append(_make_bolt())
-	for i in ENEMY_CARD_WARM:
+	# Match the simulation reserve during outdoor loading. Do not instantiate
+	# textures, hit flashes or particle emitters until a card is actually used.
+	var outdoor: bool = field.combat_pool.created >= ENEMY_CARD_RESERVE
+	for i in (ENEMY_CARD_RESERVE if outdoor else ENEMY_CARD_WARM):
 		_enemy_cards.append(_make_enemy_card())
+	if outdoor:
+		for i in LOOT_CARD_POOL_LIMIT:
+			_loot_card_pool.append(_make_loot_card())
 	rebuild()
 	var overlay := MeshInstance3D.new()
 	overlay.name = "GroundEffects"
@@ -884,8 +890,9 @@ func _update_loot_cards(live: Dictionary[int, bool]) -> void:
 		planes = camera.get_frustum()
 	var xp_clock: float = field.run_time * 7.0
 	var revision: int = field.surface_revision if field.has_elevated_surface() else -1
-	for i in field.pickups.size():
-		var pickup: Dictionary = field.pickups[i]
+	var pickups: Array = field.pickups
+	for i in pickups.size():
+		var pickup: Dictionary = pickups[i]
 		var source: Sprite2D = pickup.sprite
 		if not is_instance_valid(source) or source.is_queued_for_deletion():
 			continue
@@ -915,12 +922,17 @@ func _update_loot_card(source: Sprite2D, height: float, live: Dictionary[int, bo
 	var id := source.get_instance_id()
 	var card := actor_cards.get(id) as LootCard
 	var at := source.position
-	var pos := world_at(at)
-	# Bob and flight are dynamic. Only cache the terrain under a stationary drop.
-	if revision >= 0:
-		pos.y = card.ground_y if card and card.revision == revision and card.sampled_at == at else field.surface_height_px(at) * UNITS_PER_PIXEL
-	var ground_y := pos.y
-	pos += Vector3.UP * height
+	# Bob and flight are dynamic. Keep the stationary base until terrain
+	# changes, including when entering or leaving an elevated area.
+	var base: Vector3
+	var cached := card != null and card.revision == revision and card.sampled_at == at
+	if cached:
+		base = card.base
+	else:
+		base = world_at(at)
+		if revision >= 0:
+			base.y = field.surface_height_px(at) * UNITS_PER_PIXEL
+	var pos := base + Vector3.UP * height
 	for plane in planes:
 		if plane.distance_to(pos) > LOOT_FRUSTUM_MARGIN:
 			return
@@ -932,10 +944,10 @@ func _update_loot_card(source: Sprite2D, height: float, live: Dictionary[int, bo
 		# Appearance is immutable after a drop is mounted. Bob/flight/magnet
 		# only move the same world position; static art is not reuploaded.
 		card.position = pos
-	if revision >= 0 and (card.sampled_at != at or card.revision != revision):
+	if not cached:
 		card.sampled_at = at
 		card.revision = revision
-		card.ground_y = ground_y
+		card.base = base
 
 
 static func _loot_material(texture: Texture2D, tint: Color) -> StandardMaterial3D:
@@ -967,15 +979,17 @@ func _loot_mesh(source: Sprite2D) -> QuadMesh:
 	return quad
 
 
+func _make_loot_card() -> LootCard:
+	var card := LootCard.new()
+	card.hide()
+	card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	card.rotation.x = ACTOR_CARD_TILT
+	add_child(card)
+	return card
+
+
 func _acquire_loot_card(source: Sprite2D, pos: Vector3, motes_2d: CPUParticles2D) -> LootCard:
-	var card: LootCard
-	if _loot_card_pool.is_empty():
-		card = LootCard.new()
-		card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		card.rotation.x = ACTOR_CARD_TILT
-		add_child(card)
-	else:
-		card = _loot_card_pool.pop_back()
+	var card: LootCard = _make_loot_card() if _loot_card_pool.is_empty() else _loot_card_pool.pop_back()
 	card.position = pos
 	card.mesh = _loot_mesh(source)
 	card.show()

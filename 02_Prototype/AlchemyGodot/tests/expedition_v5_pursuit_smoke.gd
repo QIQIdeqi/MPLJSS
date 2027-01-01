@@ -119,6 +119,27 @@ func _remove_all(enc) -> void:
 		enc._hibernate_member(e)
 
 
+func _ownership(f) -> void:
+	var own := preload("res://scripts/expedition_lab/encounters.gd").new()
+	own.field = f
+	var original: Array = f.enemies.duplicate()
+	var a := {"body": f.player, "slot": 1}
+	var b := {"body": f.player, "slot": 2}
+	var c := {"body": f.player, "slot": 3}
+	var event := {"body": f.player, "slot": 4}
+	own.owned_enemies.assign([a, b, c])
+	f.enemies.assign([a, event, b, c])
+	own._reap_owned()
+	check(own.owned_enemies == [a, b, c], "interleaved event does not evict an owned body")
+	f.enemies.assign([c, event, a])
+	own._reap_owned()
+	check(own.owned_enemies == [a, c], "reordered field retains both live members around a removal")
+	f.enemies.clear()
+	own._reap_owned()
+	check(own.owned_enemies.is_empty(), "empty field retires all owned actors")
+	f.enemies.assign(original)
+
+
 func _field(f) -> void:
 	var enc = f.encounter
 	var hero: Vector2 = f.player.position
@@ -295,6 +316,14 @@ func _perspective(f) -> void:
 			world.camera.fov = lerpf(47.0,43.0,angle)
 			world.camera.look_at(focus)
 			check(SITES.on_screen(f,hero), "hero visible")
+			var sight := SITES.Sight.new(f)
+			sight.prepare_center(hero)
+			for i in range(-6, 7):
+				for j in range(-4, 5):
+					var pt := hero + Vector2(i * 108, j * 75)
+					var feet: Vector3 = world.surface_at(pt)
+					var expected: bool = not world.camera.is_position_behind(feet) and f.get_viewport_rect().has_point(world.camera.unproject_position(feet))
+					check(sight.contains(pt) == expected, "batch matches direct camera projection")
 			# Independent fresh-road fixture for each camera. Cycling lenses
 			# during a long stay is covered by the exhausted case below.
 			enc.flow = FLOW.new()
@@ -344,6 +373,7 @@ func run() -> void:
 	f.update_camera(0.0)
 	f.camera.force_update_scroll()
 	await process_frame
+	_ownership(f)
 	_field(f)
 	_perspective(f)
 	f.queue_free()
