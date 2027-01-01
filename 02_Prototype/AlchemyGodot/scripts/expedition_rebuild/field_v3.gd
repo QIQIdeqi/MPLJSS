@@ -122,7 +122,8 @@ func _limit_terrain_enemy_motion(from: Vector2, to: Vector2) -> Vector2:
 	return v3_space.clip(from,to) if from.distance_squared_to(to) > 400.0 else to
 
 func _terrain_enemy_goal(entry: Dictionary, target: Vector2) -> Vector2:
-	var from: Vector2 = entry.body.position
+	var body: FIELD_ENEMY = entry.body
+	var from := body.position
 	if not is_instance_valid(nav):
 		return Vector2.INF
 	var region: Rect2 = entry.get("expedition_area",Rect2())
@@ -131,7 +132,8 @@ func _terrain_enemy_goal(entry: Dictionary, target: Vector2) -> Vector2:
 		target = entry.get("rebuild_home",region.get_center())
 		if from.distance_squared_to(target) < 576.0:
 			return from
-	if v3_space.segment_clear(from,target,10.0) and _stone_path_clear(from, target, 10.0):
+	var clearance := maxf(10.0, body.footprint_radius() + .5)
+	if _arch_leg_clear(from, target, clearance):
 		return target if retreat else Vector2.INF
 	var now := floori((run_time + boss_fight_seconds)*5.0)
 	if path_epoch != now:
@@ -141,23 +143,31 @@ func _terrain_enemy_goal(entry: Dictionary, target: Vector2) -> Vector2:
 	if not path_cache.has(key):
 		path_cache[key] = _gen.find_path(nav,from,target)
 	var path: PackedVector2Array = path_cache[key]
-	if path.is_empty():
-		return from # The two sections really are disconnected.
+	# An existing endpoint can be on a small island cut off by the 16 px
+	# grid margin. Only bridge a single nearby pier, using this body's
+	# footprint. Never put the resulting waypoints in the shared cell cache.
+	if path.is_empty() or clearance > _gen.NAV_CLEARANCE:
+		var bypass := _arch_turn(from, target, clearance, true)
+		if bypass.is_finite():
+			return bypass
+		if path.is_empty():
+			return from
+	var shortcut := maxf(11.0, clearance)
 	for n in range(mini(path.size()-1,8),0,-1):
-		if v3_space.segment_clear(from,path[n],11.0) and _stone_path_clear(from, path[n], 11.0):
+		if _arch_leg_clear(from, path[n], shortcut):
 			return path[n]
 	# Opposite sides of a jamb may share one approach cell. Complete the
 	# last turn without treating that shared cell as arrival at the target.
 	if path.size() == 1:
-		if _stone_path_clear(from, target, 10.0):
+		if _stone_path_clear(from, target, clearance):
 			return from
-		var last_turn := _arch_turn(from, target)
+		var last_turn := _arch_turn(from, target, clearance)
 		if last_turn.is_finite():
 			return last_turn
 	# A displaced starting point needs the same check in the other direction.
-	if _stone_path_clear(from, path[0], 10.0):
+	if _arch_leg_clear(from, path[0], clearance):
 		return path[0]
-	var first_turn := _arch_turn(from, path[0])
+	var first_turn := _arch_turn(from, path[0], clearance)
 	return first_turn if first_turn.is_finite() else from
 
 
@@ -198,31 +208,51 @@ func _can_join_arch(at: Vector2, cell: Vector2i) -> bool:
 	if not nav.is_in_boundsv(cell) or nav.is_point_solid(cell):
 		return false
 	var point := nav.get_point_position(cell)
-	if _stone_path_clear(at, point, 10.0) and v3_space.segment_clear(at, point, 10.0):
+	if _arch_leg_clear(at, point, 10.0):
 		return true
 	return _arch_turn(at, point).is_finite()
 
 
-func _arch_turn(from: Vector2, to: Vector2) -> Vector2:
-	# This is only a connector to an existing A* route, never a substitute
-	# for a path between sections. Test both legs against terrain AND stone.
+func _arch_leg_clear(a: Vector2, b: Vector2, radius: float) -> bool:
+	return v3_space.segment_clear(a, b, radius) and _stone_path_clear(a, b, radius)
+
+
+func _arch_turn(from: Vector2, to: Vector2, radius := 10.0, local_bypass := false) -> Vector2:
 	var best := Vector2.INF
 	var distance := INF
-	var span := Rect2(from.min(to), (to - from).abs()).grow(10.0)
+	var span := Rect2(from.min(to), (to - from).abs()).grow(radius)
 	for post in _stone_posts:
 		if not span.intersects(post, true):
 			continue
+		if local_bypass:
+			# No general fallback across sections or around arbitrary terrain.
+			var nearby := post.grow(2.0 * nav.cell_size.x)
+			if not nearby.has_point(from) or not nearby.has_point(to):
+				continue
 		var middle := post.get_center()
-		if THRESHOLD.clears_part(from - middle, to - middle, post.size * .5, 10.0):
+		if THRESHOLD.clears_part(from - middle, to - middle, post.size * .5, radius):
 			continue
-		var rim := post.grow(12.0) # 10 px sweep plus room for the next physics step.
+		var rim := post.grow(radius + 2.0)
 		for corner: Vector2 in [rim.position, rim.end, Vector2(rim.end.x, rim.position.y), Vector2(rim.position.x, rim.end.y)]:
 			var cost := from.distance_to(corner) + corner.distance_to(to)
-			if cost >= distance or not _stone_path_clear(from, corner, 10.0) or not _stone_path_clear(corner, to, 10.0):
+			if cost >= distance or not _arch_leg_clear(from, corner, radius):
 				continue
-			if v3_space.segment_clear(from, corner, 10.0) and v3_space.segment_clear(corner, to, 10.0):
+			if _arch_leg_clear(corner, to, radius):
 				distance = cost
 				best = corner
+				continue
+			if not local_bypass:
+				continue
+			# Opposite faces need two adjacent corners. Check all three legs,
+			# and advance past the first corner as soon as the second is visible.
+			var opposite := middle * 2.0 - corner
+			for exit_corner: Vector2 in [Vector2(opposite.x, corner.y), Vector2(corner.x, opposite.y)]:
+				cost = from.distance_to(corner) + corner.distance_to(exit_corner) + exit_corner.distance_to(to)
+				if cost >= distance or not _arch_leg_clear(corner, exit_corner, radius):
+					continue
+				if _arch_leg_clear(exit_corner, to, radius):
+					distance = cost
+					best = exit_corner if _arch_leg_clear(from, exit_corner, radius) else corner
 	return best
 
 func build_authored_scenery(host: Node3D, unit: float) -> void:

@@ -5,6 +5,10 @@ extends SceneTree
 const HOLLOW := "res://scenes/expedition_rebuild/greyford_hollows.tscn"
 const REACH := "res://scenes/expedition_rebuild/greyford_reaches.tscn"
 const DT := 1.0 / 60.0
+const MILL_GATE := Vector2(4476, 1956)
+const A := Vector2(4527, 1906)
+const B := Vector2(4527, 1990)
+const MILL_NARROW := [A, Vector2(4500, 1921.5), Vector2(4500, 1974.5), B]
 # The targets occupy the narrow strip between the foot of a pier and the bank.
 # Coordinates are pixels relative to the actual generated gate, never a mock map.
 const CASES := [
@@ -12,8 +16,11 @@ const CASES := [
 	[3, 26, "boss_crypt", Vector2(44, -86), Vector2(44, 22)],
 	[3, 26, "boss_hall", Vector2(44, -86), Vector2(44, 22)],
 	[4, 26, "reverse_dungeon_mill_entry", Vector2(36, 66), Vector2(30, -42)],
+	[3, 26, "boss_mill", A - MILL_GATE, B - MILL_GATE],
+	[3, 26, "boss_mill", B - MILL_GATE, A - MILL_GATE],
 ]
 var enemy_script
+var elite_profile
 var field
 var controls := false
 var failures := 0
@@ -40,6 +47,8 @@ func check(ok: bool, label: String) -> void:
 
 func _run() -> void:
 	enemy_script = load("res://scripts/field_enemy.gd")
+	if not controls:
+		elite_profile = load("res://scripts/expedition_rebuild/event_elite_v5.gd")
 	for edition: int in [3, 4]:
 		for seed_value: int in [26, 27, 28]:
 			field = (load(HOLLOW if edition == 3 else REACH) as PackedScene).instantiate()
@@ -64,10 +73,12 @@ func _run() -> void:
 				for row: Array in CASES:
 					if row[0] == edition and row[1] == seed_value:
 						await _chase(row, label)
+				if not controls and edition == 3 and seed_value == 26:
+					await _mill_controls(label)
 			current_scene = null
 			field.free()
 			await physics_frame
-	check(chases == CASES.size(), "all four pursuit cases ran")
+	check(chases == CASES.size(), "all six pursuit cases ran")
 	if not controls:
 		check(samples > 0 and recovered > 0, "exercised displaced endpoints")
 	print("FINITE_ARCH_CHASE ", "main control" if controls else "candidate",
@@ -171,50 +182,120 @@ func _chase(row: Array, prefix: String) -> void:
 		return
 	var start: Vector2 = gate.position + row[3]
 	var target: Vector2 = gate.position + row[4]
-	var legal: bool = field.lab_can_walk(start, enemy_script.FOOT_RADIUS) and field.lab_can_walk(target, 14.0)
+	var mill: bool = row[2] == "boss_mill"
+	if mill:
+		check(gate.position == MILL_GATE and field.lab_can_walk(start, 14.0) and field.lab_can_walk(target, 14.0),
+				label + " exact mill fixture, both player stations legal")
+	if not controls:
+		var route: PackedVector2Array = field._gen.find_path(field.nav, start, target)
+		if mill:
+			check(_old_cell(field.nav, start).x >= 0 and _old_cell(field.nav, target).x >= 0 and route.is_empty(),
+					label + " both cells exist, conservative grid is split")
+		else:
+			check(_old_cell(field.nav, target).x < 0, label + " b4ea originally lost this target")
+			check(not route.is_empty(), label + " target connects to the attacker's component")
+	await _drive(label, start, target)
+	chases += 1
+
+
+# Probe the registered physics shapes at each pose without moving the player.
+func _sweeps(body: CharacterBody2D, points: Array) -> bool:
+	var pose := body.global_transform
+	for i in range(1, points.size()):
+		pose.origin = field.actors.to_global(points[i - 1])
+		var end: Vector2 = field.actors.to_global(points[i])
+		if body.test_move(pose, end - pose.origin):
+			return false
+	return true
+
+
+func _mill_controls(label: String) -> void:
+	var player: CharacterBody2D = field.player
+	var feet := (player.get_node("Feet") as CollisionShape2D).shape as CircleShape2D
+	check(is_equal_approx(feet.radius, 14.0), label + " unchanged player feet")
+	check(not _sweeps(player, [A, B]) and not _sweeps(player, MILL_NARROW),
+			label + " straight line and skeleton's narrow line both block the player")
+	var outer := [A, Vector2(4495.5, 1917), Vector2(4495.5, 1979), B]
+	check(_sweeps(player, outer), label + " wider detour fits the real player")
+	outer.reverse()
+	check(_sweeps(player, outer), label + " reverse wider detour fits the real player")
+	# A fits the 27 px event leader. B fits the player and skeleton. Never
+	# spawn a wide body at the illegal reversed start or reuse a narrow leg.
+	check(not field.lab_can_walk(B, 27.0), label + " isolated bank excludes a wide body")
+	await _drive(label + " mill narrow", A, B, true, false)
+	for gate: Dictionary in field.layout.gates:
+		if gate.id == "return_mill":
+			var base: Vector2 = gate.position
+			# A separate floor is not reachable by local pursuit.
+			await _drive(label + " portal", A, base, false, false)
+			# The return pier has room outside, even though the middle slot
+			# between the posts is too tight for the same 27 px leader.
+			await _drive(label + " wide return", base + Vector2(36, -68), base + Vector2(36, 52), true)
+			return
+	check(false, label + " missing return mill gate")
+
+
+func _drive(label: String, start: Vector2, target: Vector2, wide := false, reachable := true) -> void:
+	var radius: float = enemy_script.FOOT_RADIUS * (elite_profile.FOOTPRINT_SCALE if wide else 1.0)
+	var legal: bool = field.lab_can_walk(start, radius) and field.lab_can_walk(target, 14.0)
 	check(legal, label + " legal starts and goals")
 	if not legal:
 		return
-	var previous := _old_cell(field.nav, target)
-	if not controls:
-		check(previous.x < 0, label + " b4ea originally lost this target")
-		var route: PackedVector2Array = field._gen.find_path(field.nav, start, target)
-		check(not route.is_empty(), label + " target connects to the attacker's component")
 	field.player.position = target
 	field.path_cache.clear()
 	var enemy_row = field.enemy_config.row_for_kind(enemy_script.Kind.SKELETON)
-	var entry: Dictionary = field.add_enemy_at(enemy_row, start, 1.0, true)
-	check(not entry.is_empty(), label + " spawned skeleton")
+	var entry: Dictionary = field.add_enemy_at(enemy_row, start, 1.0, not wide, wide)
+	check(not entry.is_empty(), label + " spawned attacker")
 	if entry.is_empty():
 		return
 	var body = entry.body
+	if wide:
+		body.configure_event_elite(elite_profile.FOOTPRINT_SCALE, elite_profile.ATTACK_FACTOR)
+		entry.event_foot_radius = body.footprint_radius()
 	await physics_frame
+	check(is_equal_approx(body.footprint_radius(), radius), label + " production footprint")
 	check(body.clear_path(target) == controls, label + " initial line of sight follows real geometry")
+	if not controls and start == A and target == B:
+		check(_sweeps(body, MILL_NARROW) == (not wide), label + " shape-specific narrow sweep")
+	if wide and reachable:
+		var slot := [start - Vector2(36, 0), target - Vector2(36, 0)]
+		check(_sweeps(field.player, slot) and not _sweeps(body, slot), label + " player-only slot")
+		check(_sweeps(body, [start, start + Vector2(44.5, 16), target + Vector2(44.5, -16), target]),
+				label + " full exterior route fits the leader")
 	var attack := 0
 	var lateral := 0.0
 	var overlap := false
 	var crossed := false
+	var unsafe_step := false
 	for tick in range(1, 361):
 		await physics_frame
 		field.run_time += DT
 		var before: Vector2 = body.position
 		var step: Vector2 = field._terrain_enemy_goal(entry, target)
+		if not controls and (wide or start == A or start == B):
+			var waypoint := step if step.is_finite() else target
+			unsafe_step = unsafe_step or (waypoint != before and not _sweeps(body, [before, waypoint]))
 		body.advance(DT, target, func(_amount, _direction): pass, func(_a, _b, _c, _d, _e): pass,
 				1.0, step, field._step_enemy_motion.bind(entry), func(): return true)
 		lateral = maxf(lateral, absf(body.position.x - start.x))
-		overlap = overlap or not field.lab_can_walk(body.position, body.footprint_radius() - .1)
+		overlap = overlap or not field.lab_can_walk(body.position, radius - .1)
 		if not controls:
-			crossed = crossed or not field._stone_path_clear(before, body.position, body.footprint_radius() - .1)
+			crossed = crossed or not field._stone_path_clear(before, body.position, radius - .1)
 		if body.committing_attack():
 			attack = tick
 			break
-	chases += 1
-	check(attack > 0 and body.clear_path(target) and body.position.distance_to(target) <= enemy_script.RANGES[enemy_script.Kind.SKELETON] + 1.0,
-			label + " unobstructed melee within 360 ticks")
-	check(not overlap and not crossed, label + " no wall or post penetration")
-	if not controls:
-		check(lateral > 5.0, label + " real detour")
-	print("ARCH_CHASE ", label, " start=", start, " target=", target, " old_cell=", previous,
+	check(not overlap and not crossed and not unsafe_step, label + " clear travel and actual swept steps")
+	if reachable:
+		check(attack > 0 and body.clear_path(target) and (wide or body.position.distance_to(target) <= enemy_script.RANGES[enemy_script.Kind.SKELETON] + 1.0),
+				label + " unobstructed attack within 360 ticks")
+		if not controls:
+			check(lateral > 5.0, label + " real detour")
+		if wide:
+			check(body.position.x > start.x + 5.0, label + " uses exterior, never the narrow slot")
+	else:
+		check(attack == 0 and body.position.is_equal_approx(start) and not body.clear_path(target),
+				label + " no fake movement or attack on an unreachable route")
+	print("ARCH_CHASE ", label, " start=", start, " target=", target, " radius=", radius,
 			" attack_frame=", attack, " lateral_px=", snappedf(lateral, .1), " end=", body.position)
 	field.retire_enemy(entry)
 	await physics_frame
