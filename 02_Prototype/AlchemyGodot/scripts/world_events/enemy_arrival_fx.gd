@@ -172,3 +172,28 @@ static func _band(mesh: SurfaceTool, inner: float, outer: float, angle: float,
 			vertices.append_array([b * outer, b * inner, a * inner])
 		for p: Vector2 in vertices:
 			mesh.add_vertex(Vector3(p.x, p.y, 0.0))
+
+## Only the image outlives the encounter. Never keep a combat body out of its pool.
+static func depart(field: Node2D, body: CharacterBody2D) -> void:
+	if not body.is_visible_in_tree() or body.art.modulate.a <= 0.0:
+		return
+	var pose := Node2D.new()
+	var sprite := body.art.duplicate(0) as Sprite2D
+	pose.add_child(sprite)
+	body.get_parent().add_child(pose)
+	pose.transform = body.transform
+	field.defeated_art[pose] = sprite
+	fade(sprite, false).tween_callback(field.remove_defeated.bind(pose))
+
+## Non-combatant transitions and survivor exits share the same short envelope.
+## Enemy entry still uses hold() because the grace clock owns reveal progress.
+static func fade(sprite: Sprite2D, entering: bool) -> Tween:
+	if entering:
+		if not sprite.visible:
+			sprite.modulate.a = 0.0
+		sprite.show()
+	var tween := sprite.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(sprite, "modulate:a", 1.0 if entering else 0.0, 0.32)
+	if not entering:
+		tween.tween_callback(sprite.hide)
+	return tween
