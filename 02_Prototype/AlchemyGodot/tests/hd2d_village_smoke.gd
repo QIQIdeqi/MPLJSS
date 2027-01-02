@@ -340,7 +340,7 @@ func check_town_obstacles() -> void:
 		"oak": [-5.43, 5.4, Vector2.UP], "pine": [3.75, 4.0, Vector2.LEFT],
 		"rail": [9.0, -4.25, Vector2.UP], "stockade": [9.0, -7.75, Vector2.UP],
 		"north river": [-11.25, -2.5, Vector2.RIGHT], "south river": [-13.25, 3.5, Vector2.RIGHT],
-		"pier": [-9.75, 4.75, Vector2.LEFT], "gate post": [-7.25, -10.0, Vector2.RIGHT],
+		"pier": [-9.75, 4.75, Vector2.LEFT], "gate post": [-8.4, -10.0, Vector2.RIGHT],
 		"west stair edge": [-16.9, 3.45, Vector2.LEFT],
 		"west stair right rail": [-15.55, 3.45, Vector2.RIGHT],
 		"well stair left": [-4.16, -6.1, Vector2.LEFT],

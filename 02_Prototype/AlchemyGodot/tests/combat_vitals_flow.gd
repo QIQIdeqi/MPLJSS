@@ -25,9 +25,9 @@ func run() -> void:
 	var marks := {"family_burn_left":2.1,"family_tide_left":0.5,"fracture_left":1.2,"root_ember":1}
 	var before := marks.duplicate()
 	var icons: Array = EFFECTS.effects_on(marks)
-	check(icons.size()==4 and icons[0].left==2.1 and icons[0].total==3.0 and not icons[0].up, "existing burn and remaining time")
-	check(icons[1].kind=="fracture" and icons[1].value=="" and icons[2].kind=="tide", "fracture and tide have no invented stacks")
-	check(icons[3].value=="1" and icons[3].left==0 and marks==before,"one-hit ember, no timer or mutation")
+	check(icons.size()==4 and icons[0].kind=="burn" and icons[0].id=="family_burn" and icons[0].left==2.1 and icons[0].total==3.0 and not icons[0].up, "existing burn and remaining time")
+	check(icons[1].kind=="fracture" and icons[1].value=="" and icons[2].kind=="slow" and icons[2].id=="family_tide", "fracture and tide have no invented stacks")
+	check(icons[3].kind=="damage" and icons[3].id=="root_ember" and not icons[3].up and icons[3].value=="1" and icons[3].left==0 and marks==before,"one-hit ember, no timer or mutation")
 	for immune in ["boss","slow_immune","control_immune"]:
 		var immune_target := {"family_tide_left":3.0}
 		immune_target[immune]=true
@@ -113,6 +113,17 @@ func run() -> void:
 	var cue: PackedStringArray = stage.boss.attack_hint().split(" · ")
 	check(room != null and mechanism.is_visible_in_tree() and not hud.feedback.visible, "manor takes the task slot without a redundant prompt")
 	check(caption.text == cue[0] and detail.text == cue[1] and not caption.text.contains("%"),"actual attack and counterplay stay on separate lines")
+	var old_hint: String = stage.hint.text
+	stage.hint.text = "这条旧普通教程不应在首领机制栏重复"
+	tick()
+	check(not hud.feedback.visible and mechanism.is_visible_in_tree(),"ordinary static hint does not interrupt the actual manor mechanic")
+	stage.hint.text = old_hint
+	stage.show_pickup_notice("药剂不足\n本次操作未成功")
+	tick()
+	check(hud.feedback.visible and hud.feedback._message=="药剂不足" and hud.feedback._subject.source=="本次操作未成功","explicit scene failure is not hidden with the passive boss hint")
+	check(mechanism.is_visible_in_tree() and caption.text == cue[0],"explicit feedback preserves the real mechanic")
+	hud.feedback.dismiss()
+	tick()
 	check(mechanism.content_origin == Vector2(32,hud.traveler_rect().end.y+16) and caption.get_global_rect().end.x < bar.get_global_rect().position.x,"mechanic clear of the health track and dodge meter")
 	await still("06-首领受击")
 	tick(0.35)

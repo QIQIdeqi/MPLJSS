@@ -9,6 +9,7 @@ var path := "user://qa/loader_%d_%d.cfg" % [OS.get_process_id(), Time.get_ticks_
 var checks := 0
 var failures := 0
 var saw_spawn_fault := false
+var saw_cancel := false
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -30,9 +31,23 @@ func wait_until(done: Callable) -> bool:
 func _break_spawn(candidate: Node) -> void:
 	if candidate.scene_file_path == "res://scenes/levels/village_greyford.tscn":
 		candidate.ready.connect(func():
-			saw_spawn_fault = candidate.startup_complete and root.has_node("LoadingCover/Art")
+			check(not candidate.startup_complete and not candidate.can_process() and root.has_node("LoadingCover/Art"),
+					"Village while assembling is frozen and cannot pass the startup gate")
+		, CONNECT_ONE_SHOT)
+		candidate.village_assembled.connect(func():
+			saw_spawn_fault = candidate.startup_complete and root.has_node("LoadingCover/Art") and not candidate.can_process()
 			candidate.player.position += Vector2(10000, 10000)
 		, CONNECT_ONE_SHOT)
+
+func _cancel_assembly(candidate: Node) -> void:
+	if candidate.scene_file_path != "res://scenes/levels/village_greyford.tscn":
+		return
+	candidate.ready.connect(func():
+		saw_cancel = candidate.slice_village and not candidate.startup_complete and not candidate.can_process() \
+				and root.has_node("LoadingCover/Art") and is_instance_valid(candidate.entry_select_ui)
+		candidate.call_deferred("queue_free")
+	, CONNECT_ONE_SHOT)
+
 
 func _visit() -> void:
 	var menu = load(MENU).instantiate()
@@ -61,6 +76,17 @@ func _visit() -> void:
 	check(not menu._entering_village and not menu._village_prefetch_packed and menu.message.visible,
 		"Failure releases inputs and stale resource")
 	check(FileAccess.get_sha256(path) == old_hash, "Failed entry did not touch the save")
+	# Dropping the staged Node must not suspend the owner forever, charge
+	# items, expose a half-mounted world or poison the next scenery handoff.
+	root.child_entered_tree.connect(_cancel_assembly)
+	menu.get_node("Actions/Continue").pressed.emit()
+	recovered = await wait_until(func(): return not root.has_node("LoadingCover"))
+	root.child_entered_tree.disconnect(_cancel_assembly)
+	if not check(saw_cancel and recovered and is_instance_valid(menu) and current_scene == menu
+			and not menu._entering_village and menu.message.visible and menu.can_process(), "Cancelled mount can retry from live menu"):
+		return
+	check(FileAccess.get_sha256(path) == old_hash, "Interrupted mount leaves profile intact")
+	check(not is_instance_valid(load(menu.HD_WORLD_PATH).prebuilt_scenery), "Interrupted mount drops unclaimed scenery")
 	# A valid PackedScene and startup_complete are insufficient: a broken
 	# spawn must not expose a world or dispose of the title's retry controls.
 	root.child_entered_tree.connect(_break_spawn)
@@ -92,6 +118,10 @@ func _visit() -> void:
 	world.walker_card.texture = null
 	check(not gate.ready(current_scene), "No untextured player")
 	world.walker_card.texture = pose
+	var codex = current_scene.workbench_ui.skill_page
+	current_scene.workbench_ui.skill_page = null
+	check(not gate.ready(current_scene), "No incomplete workshop codex")
+	current_scene.workbench_ui.skill_page = codex
 	check(gate.ready(current_scene), "Ready after critical dependencies restored")
 	check(current_scene.save.get_value("village", "coins", 0) == 47, "Same profile used on retry")
 	check(not is_instance_valid(load("res://scripts/hd_village.gd").prebuilt_scenery), "Scenery consumed once")

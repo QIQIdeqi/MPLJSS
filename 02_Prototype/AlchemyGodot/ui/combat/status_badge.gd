@@ -1,150 +1,109 @@
 extends RefCounted
-## Pixel art shared between the full status strips and actor markers. The only
-## generated textures are tiny, immutable UI glyphs. Clocks belong to gameplay.
-const ART_BITS := {
-	"burn":[
-	"......a....",
-	".....ab....",
-	".....abb...",
-	"..a.abcb.a.",
-	"..babccbab.",
-	".abccddcba.",
-	".abccddcba.",
-	".abcdddcba.",
-	"..abcddba..",
-	"...abcca...",
-	"....aaa...."],
-	"ice":[
-	".....c.....",
-	".c..bcb..c.",
-	"..c..c..c..",
-	".bcc.c.ccb.",
-	"....cdc....",
-	"bcccdddcccb",
-	"....cdc....",
-	".bcc.c.ccb.",
-	"..c..c..c..",
-	".c..bcb..c.",
-	".....c....."],
-	"fracture":[
-	"...cc..d...",
-	".cccc..ccc.",
-	".cbba.ccbc.",
-	".cab..cabc.",
-	".ccbcccabc.",
-	".cbaccabbc.",
-	"..c..cabc..",
-	"..c.c.bbc..",
-	"...cc.bc...",
-	"....c.c....",
-	".....c....."],
-	"tide":[
-	"...........",
-	"....cccc...",
-	"...ccddcc..",
-	"..ccbaaac..",
-	"..cba..cb..",
-	".ccba...b..",
-	".cbbba.....",
-	"ccaabcc..cc",
-	"aa....cccc.",
-	"...ccc..ab.",
-	"..ba..cc..."],
-	"spark":[
-	"......ccb..",
-	".....cdb...",
-	"....cdb....",
-	"...cdb.....",
-	"..cddccccc.",
-	".ccccdddb..",
-	"....adcb...",
-	"....ccb....",
-	"...ccb.....",
-	"..cb.......",
-	"..b........"],
-	"reserve":[
-	"...ddddd...",
-	"....bcb....",
-	"....cdc....",
-	"...c...c...",
-	"..c..b..c..",
-	".c.bcccbbc.",
-	".cdcbbabbc.",
-	".ccbabbbbc.",
-	"..cbbbbbc..",
-	"...ccccc...",
-	"..........."],
-	"armor": [".....d.....", "..dddcddd..", ".dcccdcccd.", ".dbbcacbbd.", ".dbbcacbbd.", ".dbbcccbbd.", "..dbcccbd..", "..dbbcbad..", "...dbabd...", "....dad....", ".....d....."],
-	"haste": ["...........", ".cc...cc...", "..dc...dc..", "..bdc..bdc.", ".aacdc.aadc", "bbccdcdcccd", ".aacdc.aadc", "..bdc..bdc.", "..dc...dc..", ".cc...cc...", "..........."],
-	"bind": ["...accc....", "..bc..cc...", ".bd....cb..", ".dc...bca..", "..dc.bcb...", ".abcccbcca.", "..ccddcc...", ".cca..acc..", "acc....bcca", ".c...a...c.", "....cc....."],
-	"film": [".....d.....", "...cdcdc...", "..cdcbcdc..", ".cdcbabcdc.", "dcbbaaabbcd", "abccdcdccba", ".aabcccbaa.", ".ccbbabbcc.", "...dcacd...", "....cdc....", ".....a....."]
+## Layered native pixel art shared by every status strip and actor marker.
+## Only presentation uses glyph names; status identity and clocks stay with gameplay.
+const NATIVE := 32
+const LARGE := 48
+const MASKS := [
+	preload("res://art/ui/combat/status_badges/background_masks/down.png"),
+	preload("res://art/ui/combat/status_badges/background_masks/up.png"),
+]
+const FRAMES := [
+	preload("res://art/ui/combat/status_badges/frames/down.png"),
+	preload("res://art/ui/combat/status_badges/frames/up.png"),
+]
+const UP_GLYPHS := ["spark","reserve","armor","film","damage","haste"]
+
+# Pixel-art foregrounds and flat plate colors remain independently replaceable.
+const GLYPHS := {
+	"spark": preload("res://art/ui/combat/status_badges/glyphs/spark.png"),
+	"reserve": preload("res://art/ui/combat/status_badges/glyphs/reserve.png"),
+	"armor": preload("res://art/ui/combat/status_badges/glyphs/armor.png"),
+	"film": preload("res://art/ui/combat/status_badges/glyphs/film.png"),
+	"damage": preload("res://art/ui/combat/status_badges/glyphs/damage.png"),
+	"haste": preload("res://art/ui/combat/status_badges/glyphs/haste.png"),
+	"ice": preload("res://art/ui/combat/status_badges/glyphs/ice.png"),
+	"burn": preload("res://art/ui/combat/status_badges/glyphs/burn.png"),
+	"fracture": preload("res://art/ui/combat/status_badges/glyphs/fracture.png"),
+	"slow": preload("res://art/ui/combat/status_badges/glyphs/slow.png"),
+	"bind": preload("res://art/ui/combat/status_badges/glyphs/bind.png")
 }
-const GRADIENT := {
-	"burn":["b12d27","fa572d","ffb438","fff0a4"],
-	"fracture":["5f3282","9a56bc","d698f5","ffe6ff"],
-	"ice":["3261a0","56b3ee","9bdeff","efffff"],
-	"tide":["284788","3486d9","6bddfa","afffff"],
-	"spark":["bd4926","ffa338","ffe454","fffcc2"],
-	"reserve":["097068","22b092","68faca","ddffef"],
-	"armor": ["164578", "447fc0", "83d5ff", "f3fdff"],
-	"haste": ["186358", "3fb898", "91eed2", "fff6ba"],
-	"bind": ["643459", "984f7f", "f5a9d5", "fcf1c0"],
-	"film": ["4a2855", "8a6fae", "d6a1fa", "fff7e1"]
+const TONES := {
+	"spark": Color("#302727"),
+	"reserve": Color("#19352f"),
+	"armor": Color("#1e3041"),
+	"film": Color("#342944"),
+	"damage": Color("#3b3028"),
+	"haste": Color("#1d3836"),
+	"ice": Color("#182f45"),
+	"burn": Color("#40252b"),
+	"fracture": Color("#37243f"),
+	"slow": Color("#293444"),
+	"bind": Color("#3c293d")
 }
 
-static var _icons := {}
+static var _icons: Dictionary[String, Texture2D] = {}
 
 
-static func _tile(image: Image, x: int, y: int, w: int, h: int, color: Color) -> void:
-	image.fill_rect(Rect2i(x,y,w,h),color)
+static func _rgba(texture: Texture2D) -> Image:
+	var image := texture.get_image()
+	if image.is_compressed():
+		image.decompress()
+	if image.get_format() != Image.FORMAT_RGBA8:
+		image.convert(Image.FORMAT_RGBA8)
+	return image
+
+
+static func _compose(kind: String, up: bool) -> Image:
+	var mask := _rgba(MASKS[int(up)])
+	var frame := _rgba(FRAMES[int(up)])
+	var foreground := _rgba(GLYPHS[kind])
+	var tone: Color = TONES[kind]
+	# The authored native glyph positions are y9 (up) and y5 (down).
+	# Align the same independent foreground to the actual polarity without
+	# changing any foreground pixel or allowing the contour to obscure it.
+	var shift := 0 if up == UP_GLYPHS.has(kind) else (4 if up else -4)
+	var image := Image.create(NATIVE,NATIVE,false,Image.FORMAT_RGBA8)
+	for y in NATIVE:
+		for x in NATIVE:
+			# Colors are independent of the polarity mask, including transparent pixels.
+			var pixel := Color(tone.r,tone.g,tone.b,mask.get_pixel(x,y).a)
+			var source_y := y-shift
+			if source_y >= 0 and source_y < NATIVE:
+				var glyph := foreground.get_pixel(x,source_y)
+				if glyph.a > 0.0:
+					pixel = glyph
+			var outline := frame.get_pixel(x,y)
+			if outline.a > 0.0:
+				pixel = outline
+			image.set_pixel(x,y,pixel)
+	return image
 
 
 static func texture(kind: String, up: bool, small: bool) -> Texture2D:
-	var id := kind + ("+" if up else "-") + ("s" if small else "l")
+	# Unknown display kinds use the existing neutral spark glyph. They do not
+	# add a cache key or modify the actual effect's ID, description or timer.
+	var glyph := kind if GLYPHS.has(kind) else "spark"
+	var id := glyph + ("+" if up else "-") + ("s" if small else "l")
 	if _icons.has(id):
 		return _icons[id]
-	var grid: Array = ART_BITS[kind]
-	var colors: Array = GRADIENT[kind]
-	var r := 10 if small else 16
-	var q := 3 if small else 5
-	var mid := r+q+3
-	var img := Image.create(mid*2,mid*2,false,Image.FORMAT_RGBA8)
-	var edge := Color("#67ebc5") if up else Color("#ffc16c")
-	var copper := Color("#298e81") if up else Color("#915636")
-	var inside := Color("#142c36") if up else Color("#2d1c2c")
-	var sign_y := -1 if up else 1
-	for step in [2,1,0,-1]:
-		var ink: Color = [inside,edge,copper,Color("#0e0b16")][step+1]
-		var d: int = r+step
-		var a: int = mid-d
-		_tile(img,a,a+4,2*d,2*d-8,ink)
-		_tile(img,a+4,a,2*d-8,2*d,ink)
-		_tile(img,a+2,a+2,2*d-4,2*d-4,ink)
-		for j in q:
-			var w: int = (q-j)*2+step
-			_tile(img,mid-w,mid+(d+j-2)*sign_y-int(up),2*w,2,ink)
-	for j in range(3,2*r-3):
-		var k := 1.0-absf(j-r)/r
-		img.set_pixel(mid-r+j,mid-r+1,inside.lerp(Color("#fffae6"),k*.75))
-	for j in 4:
-		_tile(img,mid-r+2,mid-r+4+j*2,2*r-4,2,inside.lerp(edge,.10-j*.025))
-	var scale := 1 if small else 2
-	for border in [1,0]:
-		for j in 11:
-			for i in 11:
-				var cell: String = grid[j][i]
-				if cell == ".":
-					continue
-				var fill := Color("#0b0b18") if border else Color(colors["abcd".find(cell)])
-				var origin: int = mid-floori(5.5*scale)-border
-				_tile(img,origin+scale*i,origin+scale*j,scale+2*border,scale+2*border,fill)
-	_icons[id] = ImageTexture.create_from_image(img)
+	var image := _compose(glyph,up)
+	if not small:
+		image.resize(LARGE,LARGE,Image.INTERPOLATE_NEAREST)
+	_icons[id] = ImageTexture.create_from_image(image)
 	return _icons[id]
+
+
+static func _icon_rect(center: Vector2, extent: Vector2) -> Rect2:
+	return Rect2(center-extent*.5,extent)
+
+
+static func icon_rect(center: Vector2, item: Dictionary, small: bool) -> Rect2:
+	return _icon_rect(center,texture(item.kind,item.up,small).get_size())
 
 
 static func draw(view: Control, center: Vector2, item: Dictionary, small: bool) -> void:
 	var icon := texture(item.kind,item.up,small)
-	view.draw_texture(icon,center-icon.get_size()*.5)
+	view.draw_texture(icon,_icon_rect(center,icon.get_size()).position)
 	if item.total > 0 and item.left < item.total:
 		var elapsed := clampf(1.0-item.left/item.total,0,1)
 		var radius := 9.0 if small else 15.0

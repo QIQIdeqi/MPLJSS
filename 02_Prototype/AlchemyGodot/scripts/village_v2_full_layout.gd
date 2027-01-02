@@ -387,9 +387,13 @@ func mesh_beam(node_name: String,a: Vector3,b: Vector3,width: float,height: floa
 	beam.transform = parent_xform.affine_inverse() * Transform3D(Basis.looking_at(b - origin), origin)
 
 func place_landmarks() -> void:
+	_place_buildings(layout.buildings)
+
+
+func _place_buildings(rows: Array) -> void:
 	# Survey phase. Live prebuilds run off-tree and must not touch the
 	# main-thread model cache. Keep the landing floor and the axle in place.
-	for row: Dictionary in layout.buildings:
+	for row: Dictionary in rows:
 		var group := Node3D.new()
 		group.name = row.id
 		group.position = vec(row.position)

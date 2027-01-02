@@ -220,12 +220,11 @@ func manor_rematch(field,gate:Dictionary):
 	var tally:="绿穗反噬 %d"%roundi(field.boss.manor.returned_damage) if turns>0 else "先清身边的稻草人"
 	if turns==0 and int(field.incoming_run.get("manor_attempt",0))>0:
 		tally="别追远，喘息时靠近庄园主增伤 50%"
-	text_at(tally+"   ·   "+field._manor_tip(),193,16,GOLD)
 	var ground:String=field.quality_battle.ground_result(gate.quality_battle)
-	var recap:="从粮仓门口再战 · 双方回满生命，保留入门时的等级、符文和样本"
-	if not ground.is_empty():
-		recap="本战"+ground+"  ·  门口再战，双方回满，保留等级、符文和样本"
-	text_at(recap,162,18,PAPER)
+	var recap:="从粮仓门口再战，双方回满生命，保留入门时的等级、符文和样本"
+	text_at(recap,162,18,PAPER,45,1190,26)
+	text_at(("本战"+ground+"；" if not ground.is_empty() else "")+tally,188,16,GOLD,45,1190,25)
+	text_at(field._manor_tip(),213,16,GOLD,45,1190,26)
 	retry_keys=REPLAY.manor_options(field)
 	var choices:={
 		"reserve":["dew","回春露","缺 24 生命时自动回复 24"],
@@ -236,7 +235,7 @@ func manor_rematch(field,gate:Dictionary):
 		extra=REPLAY.trial_mix(gate.quality_battle)
 		var react:String=preload("res://scripts/trial_battle.gd").pair_summary(field.quality_battle.active+extra)
 		var outcome:String="凝露回 4 点生命" if react=="凝露" else react+"增伤"
-		choices.mix=["dew","临时补药","补"+SK.title(extra[0])+("和"+SK.title(extra[1]) if extra.size()==2 else "")+" · "+outcome]
+		choices.mix=["dew","临时补药","补"+SK.title(extra[0])+("和"+SK.title(extra[1]) if extra.size()==2 else "")+"\n"+outcome]
 	for i in retry_keys.size():
 		var kind:String=retry_keys[i]
 		var item:Array=choices[kind]
@@ -248,7 +247,7 @@ func manor_rematch(field,gate:Dictionary):
 	if int(gate.get("level",field.level))<3:
 		hint="临时补药能配成双药，不扣库存。再战仍是 %d 级，回村重出可先升到 3 级。"%field.level if not extra.is_empty() else "再战仍是 %d 级，不扣库存。也可回村换药，下趟先升到 3 级再进门。"%field.level
 	tip=text_at(hint,598,16,FOLIO.MUTED)
-	button("RetryHome","结算回村  ·  %d 金"%field.coins,1032,14,200,_retry.bind("home")).size.y=43
+	button("RetryHome","结算回村（%d 金）"%field.coins,1032,14,200,_retry.bind("home")).size.y=43
 	print("MANOR_CHOICE left=",field.boss.health_percent()," run=",gate.run_id," choices=",retry_keys)
 
 func rematch(field,gate:Dictionary):
@@ -268,20 +267,21 @@ func rematch(field,gate:Dictionary):
 			note="雾跟着你走。趁首领停下，带雾靠近。"
 	elif build.active.size()>=5 and beats==0:
 		note="避开蛛网，撑到共鸣亮起再压上去。"
-	text_at(tally+" · "+build.film_label()+" %d 次   ·   "%uses+note,193,16,GOLD)
-	text_at("保留入门时的招式和等级，双方满血再战"+("  ·  石样减免 35% 首领伤害" if stone else ""),162,18,PAPER)
+	text_at("保留入门时的招式和等级，双方满血再战",162,18,PAPER,45,1190,26)
+	text_at(tally+"，"+build.film_label()+" %d 次"%uses+("；石样减免 35% 首领伤害" if stone else ""),188,16,GOLD,45,1190,25)
+	text_at(note,213,16,GOLD,45,1190,26)
 	var change:=REPLAY.can_change_coat(gate)
 	var n:=2 if change else 1
 	var keep:="保留镀层" if change else "保留焰镀 ×3"
-	_option(0,n,ART.ingredient("dew"),"RetryDew","回春露再战 · "+keep if stone else "回春露再战",_retry.bind("reserve"),true,false,true)
-	text_at("缺 24 生命时自动回复 24 点，仅一次",444,16,PAPER,_column(0,n)-163,326,54)
+	_option(0,n,ART.ingredient("dew"),"RetryDew","回春露再战",_retry.bind("reserve"),true,false,true)
+	text_at(("缺 24 生命时自动回复 24 点，仅一次\n"+keep) if stone else "缺 24 生命时自动回复 24 点，仅一次",444,16,PAPER,_column(0,n)-163,326,54)
 	if change:
 		retry_keys.append("ember")
 		var count:=clampi(int(gate.quality_battle.get("film_charges",0))+1,2,3)
 		_option(1,n,ART.ingredient("fire_powder"),"RetryHeat","加一层焰镀再战" if gate.quality_battle.get("film_tone",-1)==1 else "换成焰镀再战",_retry.bind("ember"),false,false,true)
-		text_at("焰镀 ×%d   ·   护膜 +8，伤害 +18"%count,444,16,PAPER,_column(1,n)-168,336,54)
+		text_at("焰镀 ×%d\n护膜 +8，伤害 +18"%count,444,16,PAPER,_column(1,n)-168,336,54)
 	tip=text_at("再战不扣库存。回村可换药，下次取新石样、完成 1 处事件就能再进门。",598,16,FOLIO.MUTED)
-	button("RetryHome","结算回村  ·  %d 金"%field.coins,1032,14,200,_retry.bind("home")).size.y=43
+	button("RetryHome","结算回村（%d 金）"%field.coins,1032,14,200,_retry.bind("home")).size.y=43
 	print("ROAD_CHOICE left=",left," coats=",uses," run=",gate.run_id)
 
 func _retry(choice:String):

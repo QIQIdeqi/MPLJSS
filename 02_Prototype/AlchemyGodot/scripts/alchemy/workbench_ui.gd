@@ -61,7 +61,8 @@ var _writing := false
 var audio := AudioStreamPlayer.new()
 @onready var _furnace_sound := _recorded_or(FURNACE_FOLEY, BREW_START)
 @onready var _shelving_sound := _recorded_or(BOTTLE_FOLEY, BREW_DONE)
-var skill_page := QUALITY_PANEL.new()
+var skill_page: QUALITY_PANEL
+var defer_codex := false
 var _choices := PanelContainer.new()
 var _text_layout := {}
 @onready var panel: Control = $Panel
@@ -106,11 +107,8 @@ func _ready() -> void:
 		tray.drop_material = _drop_on_tray
 		tray.pressed.connect(_pick_tray.bind(i))
 		tray.gui_input.connect(_tray_input.bind(i))
-	panel.add_child(skill_page)
-	skill_page.hide()
-	skill_page.back_requested.connect(_show_furnace)
-	skill_page.leave_requested.connect(close)
-	skill_page.recipe_requested.connect(_fill_known_recipe)
+	if not defer_codex:
+		mount_codex()
 	%Codex.pressed.connect(_show_codex)
 	%Clear.pressed.connect(_clear_selection)
 	%Exit.pressed.connect(close)
@@ -149,6 +147,18 @@ func _ready() -> void:
 	add_child(audio)
 	get_viewport().size_changed.connect(_fit_panel)
 	set_process(false)
+
+# Built separately only when a new village is under the loading curtain.
+func mount_codex() -> void:
+	if skill_page:
+		return
+	skill_page = QUALITY_PANEL.new()
+	panel.add_child(skill_page)
+	skill_page.hide()
+	skill_page.back_requested.connect(_show_furnace)
+	skill_page.leave_requested.connect(close)
+	skill_page.recipe_requested.connect(_fill_known_recipe)
+
 
 func _fit_panel() -> void:
 	var available := get_viewport().get_visible_rect().size

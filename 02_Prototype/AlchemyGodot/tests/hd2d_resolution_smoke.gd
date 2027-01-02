@@ -4,7 +4,7 @@ extends SceneTree
 const FRAME := preload("res://scripts/hd2d/world_frame.gd")
 const QUALITY := preload("res://scripts/settings/quality_profile.gd")
 const WINDOWS := [Vector2i(960,540), Vector2i(1024,768), Vector2i(1366,768),
-		Vector2i(1680,900), Vector2i(1920,1080), Vector2i(1280,720)]
+		Vector2i(1680,900), Vector2i(1920,1080), Vector2i(3440,1440), Vector2i(1280,720)]
 var failures := 0
 var checks := 0
 

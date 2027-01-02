@@ -8,6 +8,9 @@ const SCENERY_PROJECTION := preload("res://scripts/hd2d/village/high_gate_projec
 const GROUND_SNOW := preload("res://shaders/village_v2_ground_snow.gdshader")
 const VOXEL_VILLAGE := preload("res://scripts/hd2d/village/scenery.gd")
 
+# Yield between completed construction/registration steps, never mid-mesh.
+const SLICE_USEC := 4500
+
 var authored_plan:Dictionary={}
 var full_layout: FULL_LAYOUT
 var snow_surface := ShaderMaterial.new()
@@ -30,12 +33,14 @@ func build(retire: Semaphore = null) -> void:
 
 # Cold loads use the same recipe as a prepared book, but avoid dispatching
 # one texture readback per frame from a new worker while the player waits.
-func build_sliced(tree: SceneTree) -> void:
+func build_sliced(tree: SceneTree, step_finished := Callable()) -> void:
 	_begin_layout()
 	var start := Time.get_ticks_usec()
 	for step in full_layout.assembly_steps(self):
 		step.call()
-		if Time.get_ticks_usec() - start >= 9000:
+		if step_finished.is_valid():
+			step_finished.call()
+		if Time.get_ticks_usec() - start >= SLICE_USEC:
 			await tree.process_frame
 			start = Time.get_ticks_usec()
 	_finish_layout()
@@ -62,6 +67,22 @@ func _finish_layout() -> void:
 
 
 func bind_outdoor(rig: Node3D) -> void:
+	for step in outdoor_steps(rig):
+		step.call()
+
+
+func outdoor_steps(rig: Node3D) -> Array[Callable]:
+	return [
+		_prepare_landmarks.bind(rig),
+		_mount_landmarks.bind(rig),
+		_bind_ground,
+		_finish_ground,
+		_mount_riverside.bind(rig),
+		_finish_outdoor.bind(rig),
+	]
+
+
+func _prepare_landmarks(rig: Node3D) -> void:
 	# Keep the forge light at the surveyed smithy entrance.
 	var smith := full_layout.get_node_or_null("Smithy") as Node3D
 	if smith != null:
@@ -72,12 +93,23 @@ func bind_outdoor(rig: Node3D) -> void:
 	var origin := full_layout.to_local(room.global_position)
 	var floor := preload("res://scripts/hd_cottage.gd").ROOM_FLOOR
 	full_layout.relieve_room_ground(Rect2(Vector2(origin.x,origin.z)+floor.position,floor.size),origin.y-.035)
+
+
+func _mount_landmarks(rig: Node3D) -> void:
 	voxel_village = VOXEL_VILLAGE.new()
 	voxel_village.mount(full_layout, rig, projected_scenery)
-	_bind_ground()
+
+
+func _finish_ground() -> void:
 	grass_surface.setup(full_layout)
 	voxel_village.finish_dressing(grass_surface)
+
+
+func _mount_riverside(rig: Node3D) -> void:
 	riverside_art.mount(riverside, projected_scenery, rig, grass_surface)
+
+
+func _finish_outdoor(rig: Node3D) -> void:
 	# A cancelled prebuild never binds to the world. Do not allocate an
 	# unattached grass node until there is a viewport and an owner for it.
 	interactive_grass = GRASS_FIELD.new()
@@ -139,15 +171,23 @@ func _terrain_material(shader: Shader, tile: Texture2D, tiles_per_unit: float, r
 	return material
 
 
+# These three immutable source tiles are also used by the 2D game. Cache
+# only the mipmapped variants so returning does not stall for GPU readbacks.
+static var _mipped_tiles: Dictionary[Texture2D, Texture2D] = {}
+
+
 func _mipped_tile(texture: Texture2D) -> Texture2D:
-	# These tiles are also used by the 2D game; keep their import settings intact.
+	if _mipped_tiles.has(texture):
+		return _mipped_tiles[texture]
 	var image := texture.get_image()
 	if image.has_mipmaps():
+		_mipped_tiles[texture] = texture
 		return texture
 	if image.is_compressed():
 		image.decompress()
 	image.generate_mipmaps()
-	return ImageTexture.create_from_image(image)
+	_mipped_tiles[texture] = ImageTexture.create_from_image(image)
+	return _mipped_tiles[texture]
 
 
 func update_occlusion(eye: Vector3, feet: Vector3, delta: float) -> void:

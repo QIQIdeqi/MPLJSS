@@ -87,6 +87,17 @@ func present(message: String, hold_seconds := 2.2) -> void:
 	var text := QUEST_STYLE._single_line(message)
 	if text.is_empty():
 		return
+	# A result already on screen owns its complete title, facts and gains.
+	# Ordinary scene feedback joins the same queue rather than mixing them.
+	if not _current.is_empty():
+		var item := {"plain":text,"hold":maxf(0.0,hold_seconds)}
+		if not _queue.has(item):
+			_queue.append(item)
+		return
+	_present(text,hold_seconds)
+
+
+func _present(text: String, hold_seconds: float) -> void:
 	if not visible:
 		_motion = 0.0
 	elif _releasing:
@@ -134,7 +145,11 @@ func _next() -> void:
 	if visible:
 		return
 	if not _queue.is_empty():
-		_current = _queue.pop_front()
+		var item: Dictionary = _queue.pop_front()
+		if item.has("plain"):
+			_present(item.plain,item.hold)
+			return
+		_current = item
 	elif not _gains.is_empty() and _batch_left <= 0:
 		var batch := {}
 		var budget := _outcome_width()-32
@@ -152,7 +167,7 @@ func _next() -> void:
 		return
 	_subject.set_copy(_current.subject)
 	_detail.set_copy(_current.detail)
-	present(_current.title,_current.get("hold",1.4 if _current.detail.is_empty() else 1.9))
+	_present(QUEST_STYLE._single_line(_current.title),_current.get("hold",1.4 if _current.detail.is_empty() else 1.9))
 
 
 func advance(delta: float) -> void:

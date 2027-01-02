@@ -27,6 +27,9 @@ func run_checks() -> void:
 	legacy.set_value("material_inventory", "fire_powder", 3)
 	legacy.set_value("material_inventory", "dew", 3)
 	legacy.set_value("ability_inventory", "burst", 3)
+	# New profiles no longer grant potions. Reach the intended write failure,
+	# rather than failing the ingredient check before the transaction.
+	legacy.set_value("quality_skills", "potions", {"shape": 1})
 	var profile := PROFILE.new()
 	profile.setup(legacy, path)
 	check(profile.material_count("fire_powder") == 3 and profile.ability_count("burst") == 3, "旧格式库存读取")
@@ -80,6 +83,26 @@ func run_checks() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	check(PROFILE.load_save(disk, path) == OK and int(disk.get_value("village", "coins", 0)) == 41, "主档缺失可读取备份")
 	check(FileAccess.file_exists(path), "备份恢复为可用主档")
+	# Empty or comment-only input must not retain stale keys or become a new profile.
+	var truncated := path + ".truncated"
+	var file := FileAccess.open(truncated, FileAccess.WRITE)
+	file.store_string("; incomplete save\n")
+	file.close()
+	disk.set_value("stale", "marker", true)
+	var truncated_sha := FileAccess.get_sha256(truncated)
+	check(PROFILE.load_save(disk, truncated) == ERR_FILE_CORRUPT and not disk.has_section("stale"),
+			"截断存档不可误认新档或继承旧内存键")
+	check(FileAccess.get_sha256(truncated) == truncated_sha, "不可用存档不覆盖")
+	var backup_only := path + ".backup_only"
+	var backup_file := FileAccess.open(backup_only + ".bak", FileAccess.WRITE)
+	backup_file.store_string("; incomplete backup\n")
+	backup_file.close()
+	check(PROFILE.load_save(disk, backup_only) == ERR_FILE_CORRUPT and not FileAccess.file_exists(backup_only),
+			"主档缺失时坏备份不误认新档")
+	check(DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(truncated + ".bak")) == OK,
+			"创建可用备份夹具")
+	check(PROFILE.load_save(disk, truncated) == OK and int(disk.get_value("village", "coins", 0)) == 41,
+			"截断主档可由真实完整备份恢复")
 	var future := ConfigFile.new()
 	future.set_value("profile", "schema_version", 3)
 	future.save(path + ".future")

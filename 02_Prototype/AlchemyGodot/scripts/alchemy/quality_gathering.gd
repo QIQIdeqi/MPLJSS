@@ -583,9 +583,6 @@ func finish_dew():
 func _clear_vein() -> bool:
 	return ward>=WATCH_GOAL or (field.boss_gate_progress!=null and not field.boss_gate_progress.completed.is_empty())
 
-func _needs_mix() -> bool:
-	return field.quality_battle.field_mix.is_empty() and mix_available()
-
 # Reject a U-turn or an old clearing only if a safe alternative exists.
 static func fresh_dew_path(here:Vector2, at:Vector2, visited:Array) -> bool:
 	if visited.is_empty(): return true

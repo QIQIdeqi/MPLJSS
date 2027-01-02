@@ -15,7 +15,38 @@ var reference_size: Vector2
 var reference_focal_px: float
 var last_foot_position := Vector3.INF
 
+# Synchronous callers (including F6) and covered transitions share the same
+# scene recipe. Only the latter may yield; the field owns the suspended view.
 func attach(source: Node2D) -> void:
+	_install_view(source)
+	world_view.setup(village.player, village.cottage, village)
+	_finish_view()
+
+
+func attach_sliced(source: Node2D) -> bool:
+	if not is_instance_valid(source) or not source._village_staging():
+		return false
+	var started := Time.get_ticks_usec()
+	_install_view(source)
+	world_view.prepare_site(village.player, village.cottage, village)
+	source.note_village_assembly_step()
+	if not world_view.scenery.full_layout:
+		await world_view.scenery.build_sliced(get_tree(), source.note_village_assembly_step)
+		if not is_instance_valid(source) or not source._village_staging():
+			return false
+	for step in world_view.setup_steps():
+		if Time.get_ticks_usec() - started >= WORLD.V2_SCENERY.SLICE_USEC:
+			await get_tree().process_frame
+			if not is_inside_tree() or is_queued_for_deletion() or not is_instance_valid(source) or not source._village_staging():
+				return false
+			started = Time.get_ticks_usec()
+		step.call()
+		source.note_village_assembly_step()
+	_finish_view()
+	return true
+
+
+func _install_view(source: Node2D) -> void:
 	village = source
 	layer = -1
 	var container := preload("res://scripts/hd2d/world_frame.gd").new()
@@ -30,7 +61,9 @@ func attach(source: Node2D) -> void:
 	container.install(viewport)
 	world_view = WORLD.new()
 	viewport.add_child(world_view)
-	world_view.setup(village.player, village.cottage, village)
+
+
+func _finish_view() -> void:
 	preload("res://scripts/hd2d/town_hud.gd").install(village, world_view)
 	coordinates = village.get_node("Interface/WorldCoordinates")
 	coordinates.hide()
@@ -121,17 +154,18 @@ func screen_homogeneous(walker: Sprite3D, pixel: Vector2) -> Vector3:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo or village.town_panel.visible:
 		return
-	match event.physical_keycode:
-		KEY_F3:
-			coordinates.visible = not coordinates.visible
-			update_coordinates()
-		KEY_T:
-			world_view.preview_next_time()
-		KEY_Y:
-			world_view.preview_next_weather()
-		_ when BINDINGS.pressed(event, "view_angle"):
-			if village.cottage.active_building_id.is_empty():
-				world_view.street_view = not world_view.street_view
-		_:
-			return
+	if OS.has_feature("editor") and event.physical_keycode in [KEY_F3, KEY_T, KEY_Y]:
+		match event.physical_keycode:
+			KEY_F3:
+				coordinates.visible = not coordinates.visible
+				update_coordinates()
+			KEY_T:
+				world_view.preview_next_time()
+			KEY_Y:
+				world_view.preview_next_weather()
+	elif BINDINGS.pressed(event, "view_angle"):
+		if village.cottage.active_building_id.is_empty():
+			world_view.street_view = not world_view.street_view
+	else:
+		return
 	get_viewport().set_input_as_handled()

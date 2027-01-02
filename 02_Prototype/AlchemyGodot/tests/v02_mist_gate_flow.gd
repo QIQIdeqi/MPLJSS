@@ -146,7 +146,7 @@ func run():
 		var dir=Vector2.RIGHT.rotated(sin(i*.025))
 		var g=f.quality_gathering
 		if i%150==0: print("QUEST ",i/30.0," ",g.route.text," ",f.player.position," ward=",g.ward)
-		if g.sites[1].get("harvested",false) and g._needs_mix():
+		if g.sites[1].get("harvested",false) and g.can_open_mix() and f.quality_battle.field_mix.is_empty() and g.mix_available():
 			move(Vector2.ZERO)
 			tap(KEY_Q)
 			await create_timer(.7).timeout

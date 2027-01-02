@@ -30,8 +30,14 @@ func assembly_steps(world: Node3D) -> Array[Callable]:
 	var right := points(layout.paths.south_bank)
 	var grass: StandardMaterial3D = host._tiled_mat("tile_grass.png", Vector3.ONE)
 	var stone := TERRACE_STAIRS.stone_material()
-	return [_banks.bind(left, right, grass), _paths.bind(left, right, grass, stone),
-			_farm.bind(left, right), place_landmarks, _finish_yards.bind(stone)]
+	var steps: Array[Callable] = [_banks.bind(left, right, grass),
+			_paths.bind(left, right, grass, stone), _farm.bind(left, right)]
+	# Keep the survey order, but let the foreground handoff yield between
+	# complete buildings rather than constructing the entire street at once.
+	for row: Dictionary in layout.buildings:
+		steps.append(_place_buildings.bind([row]))
+	steps.append(_finish_yards.bind(stone))
+	return steps
 
 func _banks(left: PackedVector3Array, right: PackedVector3Array, grass: StandardMaterial3D) -> void:
 	_bank("WestMeadow", left, -18.15, true, grass)

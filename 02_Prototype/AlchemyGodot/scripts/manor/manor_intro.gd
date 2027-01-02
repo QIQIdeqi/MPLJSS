@@ -127,9 +127,12 @@ func _form_up() -> void:
 		var progress := smoothstep(6.95,7.87,time)
 		mob.position = _center + Vector2(file.x * lerpf(268.0,165.0,progress),file.y)
 		var age := time - CALL - i * INTERVAL
-		mob.art.position.y = -11.0 * sin(PI * clampf(age / 0.22,0.0,1.0)) - 4.0 * absf(sin(progress * 3.0 * PI))
-		if mob.role == "whip" and time >= 6.25 and time < 7.85:
-			LOOK.pose(mob.art,"rally",time-6.25,mob.left)
+		mob.art.position.y = -11.0 * sin(PI * clampf(age / 0.22,0.0,1.0))
+		if progress > 0.0 and progress < 1.0:
+			LOOK.hand_walk(mob.art,mob.role,103.0 * progress,mob.left)
+		elif mob.role == "whip" and time >= 6.25 and time < 6.95:
+			# Finish the formation signal before the whole file steps forward.
+			LOOK.pose(mob.art,"rally",(time-6.25) * 1.6 / 0.7,mob.left)
 		else:
 			LOOK.pose(mob.art,mob.role,0.0,mob.left)
 

@@ -8,25 +8,7 @@ const PREVIEWS := "res://art/hd2d/regions/previews/"
 
 class EntryButton extends Button:
 	func _make_custom_tooltip(for_text: String) -> Object:
-		if for_text.strip_edges().is_empty():
-			return null
-		var panel := PanelContainer.new()
-		var style := F.box(Color("17141dfb"), F.BRASS, 6)
-		style.set_content_margin_all(12)
-		panel.add_theme_stylebox_override("panel",style)
-		var label := preload("res://scripts/hd2d/input_line.gd").new()
-		label.add_theme_color_override("font_color",F.PAPER)
-		label.add_theme_font_size_override("font_size",16)
-		if "{" in for_text:
-			label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			label.add_theme_constant_override("line_spacing", 8)
-			label.custom_minimum_size.y = 34
-		label.set_copy(for_text)
-		if "\n" in for_text:
-			label.custom_minimum_size.x = 335
-			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		panel.add_child(label)
-		return panel
+		return F.tooltip(for_text)
 
 
 static func picture(level_id: StringName, fallback: Texture2D = null) -> Texture2D:

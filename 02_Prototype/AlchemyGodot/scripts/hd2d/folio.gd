@@ -32,6 +32,29 @@ static func box(fill: Color, edge: Color, r := 4, width := 1) -> StyleBoxFlat:
 	return result
 
 
+# The same tooltip skin and text layout for native menu tips and non-interactive HUD tips.
+static func tooltip(for_text: String, compact_width := 0.0) -> PanelContainer:
+	if for_text.strip_edges().is_empty():
+		return null
+	var panel := PanelContainer.new()
+	var style := box(Color("17141dfb"), BRASS, 6)
+	style.set_content_margin_all(12)
+	panel.add_theme_stylebox_override("panel",style)
+	var label := preload("res://scripts/hd2d/input_line.gd").new()
+	label.add_theme_color_override("font_color",PAPER)
+	label.add_theme_font_size_override("font_size",16)
+	if "{" in for_text:
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.add_theme_constant_override("line_spacing", 8)
+		label.custom_minimum_size.y = 34
+	label.set_copy(for_text)
+	if compact_width > 0.0 or "\n" in for_text:
+		label.custom_minimum_size.x = compact_width if compact_width > 0.0 else 335
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(label)
+	return panel
+
+
 static func display_font() -> SystemFont:
 	if not _display_font:
 		_display_font = SystemFont.new()
