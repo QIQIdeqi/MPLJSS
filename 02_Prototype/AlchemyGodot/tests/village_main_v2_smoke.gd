@@ -297,7 +297,7 @@ func check_dock_blocker(start: Vector2, target: Vector2, expected: String, label
 	var motion := target - start
 	var blocked: bool = village.player.test_move(pose, motion, hit)
 	var shape = hit.get_collider_shape() if blocked else null
-	check(shape is CollisionPolygon2D and str(shape.name).begins_with(expected)
+	check((shape is CollisionPolygon2D or shape is CollisionShape2D) and str(shape.name).begins_with(expected)
 			and hit.get_travel().length() < motion.length(),
 			"%s (hit %s)" % [label, shape.name if shape != null else "nothing"])
 
@@ -398,9 +398,7 @@ func check_garden(full: Node3D) -> void:
 	village.player.position = layout.to_pixel(reported)
 	await frames(18)
 	check(village.player.position.distance_to(layout.to_pixel(reported)) < 1.0, "player can stand at the reported garden spot")
-	for facet in full.landmark_facets:
-		if facet.get_parent().name == &"SWCornerHouse":
-			check(not facet.building_occluded, "corner house leaves the player visible at the garden")
+	check(not full.get_node("SWCornerHouse").has_node("Card"), "corner house only draws a model")
 	for id: String in ["StoneTroughBody", "SouthTroughBody"]:
 		var body := full.get_node("FarmProps/" + id) as StaticBody3D
 		var center := body.global_position
@@ -598,8 +596,8 @@ func check_high_gate_geometry(scene:Node3D)->void:
 	check(crops==35,"five distinct live vegetable rows")
 	var solids:=0
 	for prop:Node3D in scene.riverside.pieces:
-		if prop.has_node("Footprint"):solids+=1
-	check(solids>85 and scene.riverside.targets.size()==3 and scene.riverside.targets.all(func(x):return x.has_node("Footprint")),"new trees and footprints block; all three actual yard targets retained")
+		if prop.get_child(0).has_meta("movement_shapes"):solids+=1
+	check(solids==174 and scene.riverside.targets.size()==3 and scene.riverside.targets.all(func(x):return x.get_child(0).has_meta("movement_shapes")),"new trees and footprints block; all three actual yard targets retained")
 	check(scene.riverside_art._leaves.size()>0 and full.get_node("FishingHut/Landing").get_child_count()>0,"river planting and physical dock restored")
 	var rng:=RandomNumberGenerator.new();rng.seed=20261224
 	var equal:=true

@@ -340,26 +340,11 @@ func _keys() -> void:
 			keys.append(["L","取回材料" if take_back else "选择 / 拖入"])
 		else:
 			keys.append(["L","选择配方"])
-	var x := 1414.0
+	var hints := []
 	for item in keys:
-		var code: String = item[0]
-		var desc: String = item[1]
-		var mouse := code in ["L","R"]
-		var w := 20 if mouse else (52 if code=="Enter" else 39)
-		var len_text := get_theme_default_font().get_string_size(desc,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
-		var width := w + len_text + 35
-		x -= width
-		draw_rect(Rect2(x,760,width,40),Color("#1b161eed"))
-		for y in [760,800]:
-			draw_line(Vector2(x,y),Vector2(x+width,y),Color(BRASS,.36))
-		if mouse:
-			_piece(Rect2(1080 if code=="L" else 1122,1168,42,46),Vector2(x+23,780))
-		else:
-			draw_rect(Rect2(x+13,770,w,21),Color("#f1cf91"))
-			label(code,Vector2(x+13+w*.5,780),13,BASE,HORIZONTAL_ALIGNMENT_CENTER,true)
-		label(desc,Vector2(x+21+w,780),16,WHITE,LEFT)
-	for i in 15:
-		draw_rect(Rect2(x-(i+1)*5,760,5,40),Color(BASE,(15-i)*.06))
+		var key: String = {"L":"左键","R":"右键"}.get(item[0],item[0])
+		hints.push_front(key+"|"+str(item[1]))
+	preload("res://scripts/hd2d/folio.gd").keys(self,hints,Vector2(1414,808))
 
 func _trajectory() -> void:
 	var drag: Variant = get_viewport().gui_get_drag_data()

@@ -5,6 +5,8 @@ const ART := preload("res://scripts/hd2d/alchemy_art.gd")
 const VOX := preload("res://scripts/hd2d/voxel.gd")
 const FOLIO := preload("res://scripts/hd2d/folio.gd")
 const METER := preload("res://ui/story_ui/actor_meter_ink.gd")
+const MATERIAL := preload("res://data/materials/material_data.gd")
+const GRAPHICS := preload("res://scripts/settings/graphics.gd")
 const QUEST_HUD := preload("res://ui/story_ui/quest_hud.gd")
 
 var _source
@@ -39,20 +41,11 @@ func setup(source) -> void:
 	add_child(story_badge)
 	for i in source.labels.size():
 		var id: String = source.material_ids[i]
-		var marker: Label = source.labels[i]
+		var marker = source.labels[i]
 		var box := FOLIO.plate(Color("#10212edb"), Color("#b39464b8"), 7)
-		box.content_margin_left = 27
-		box.content_margin_top = 2
-		box.content_margin_bottom = 2
-		marker.add_theme_stylebox_override("normal", box)
+		marker.as_site(box,ART.ingredient(id))
 		marker.add_theme_constant_override("outline_size", 0)
-		marker.add_theme_font_size_override("font_size", 14)
-		var quality := marker.get_theme_color("font_color")
-		marker.add_theme_color_override("font_color", quality.lerp(FOLIO.PAPER, 0.58))
-		var icon := ART.icon(ART.ingredient(id), 20)
-		marker.add_child(icon)
-		ART.align_icon(icon, 20)
-		icon.position.x = 4
+		marker.add_theme_color_override("font_color",MATERIAL.QUALITY_COLORS[MATERIAL.quality_of(id)])
 		pieces.append(null)
 		_dots.append(Vector2.ZERO)
 		_points.append(Vector2.INF)
@@ -203,7 +196,7 @@ func _place_story_badge(dot: Vector2) -> bool:
 			if hint.is_visible_in_tree():
 				_occupied.append(hint.get_global_rect().grow(4))
 	if _source.route.is_visible_in_tree():
-		_occupied.append(_source.route.get_rect().grow(4))
+		_occupied.append(_source.route.occupied_rect().grow(4))
 	var guide := get_node_or_null("/root/TrialGuide")
 	if guide and guide.card.is_visible_in_tree():
 		_occupied.append(guide.card.get_global_rect().grow(6))
@@ -309,6 +302,38 @@ func _place(i: int, dot: Vector2, extent: Vector2) -> Vector2:
 	return result
 
 
+# A persistent ground pool and a slower particle pass. Reduced flashes and
+# pause keep the pool lit. Nothing here samples the encounter random stream.
+func _glow(at: Vector2, id: String, quiet: bool) -> void:
+	var quality := MATERIAL.quality_of(id)
+	var color: Color = MATERIAL.QUALITY_COLORS[quality]
+	var rank := clampi(["common","fine","epic"].find(quality),0,2)
+	var phase := 0.25 if quiet else fposmod(float(_source.field.run_time)*0.65,1.0)
+	var wave := 0.86 + 0.14*cos(phase*TAU)
+	draw_set_transform(at,0,Vector2(1,0.38))
+	for i in 12:
+		draw_circle(Vector2.ZERO,(49+rank*7-i*2.84)*wave,Color(color,(0.036+rank*0.014)*wave))
+	for j in 2:
+		draw_arc(Vector2.ZERO,32+rank*3,0.12+j*PI,2.75+j*PI,34,Color(color,0.74*wave),2,true)
+	draw_set_transform(Vector2.ZERO)
+	for j in 7+rank*5:
+		var progress := fposmod(j*0.307+phase,1.0)
+		var offset := Vector2(cos(j*2.4)*(23+rank*3)*(1.0-0.18*progress),sin(j*2.4)*6-progress*(45+rank*11))
+		var point := (at+offset).round()
+		if _safe.has_point(point):
+			continue
+		var power := sin(PI*progress)
+		draw_circle(point,4,Color(color,power*0.22))
+		draw_rect(Rect2(point-Vector2(1,2),Vector2(2,4)),Color(color,power))
+		if j%3 == 0:
+			draw_rect(Rect2(point-Vector2(3,1),Vector2(6,2)),Color(color,power))
+			draw_rect(Rect2(point-Vector2.ONE,Vector2(2,2)),Color.WHITE*Color(1,1,1,power))
+	for j in rank+1:
+		var x := at.x+(j-rank*0.5)*16
+		for n in 14:
+			draw_rect(Rect2(x-1,at.y-n*5,3,5),Color(color,0.25*wave*pow(1.0-n/14.0,1.5)))
+
+
 func _draw() -> void:
 	if not is_instance_valid(_source):
 		return
@@ -322,10 +347,13 @@ func _draw() -> void:
 			draw_circle(p,6.0*strength,Color("19455cb3"))
 			draw_circle(p,3.8*strength,Color("65e2d9"))
 			draw_circle(p-Vector2(0,1),1.8*strength,Color("fff9df"))
+	var quiet := GRAPHICS.workshop_low_flash(get_node_or_null("/root/GameSettings"))
 	for i in _dots.size():
 		if not _active[i]:
 			continue
 		var point := _dots[i]
+		if not (i == 0 and _source.has_spring()) and not (_source.first_trip and i == 2):
+			_glow(point+Vector2(0,13),_source.material_ids[i],quiet)
 		var rect: Rect2 = _source.labels[i].get_rect()
 		var edge := point.clamp(rect.position + Vector2(5,2),rect.end - Vector2(5,2))
 		# Avoid tracing a line over the hero or through the gauges.

@@ -44,9 +44,12 @@ func _run() -> void:
 		_check(scenery.find_children("TrampledArena*", "MeshInstance3D", true, false).size() == layout.elites.size(), "elite grounds complete")
 		_check(scenery.find_children("BridgeRail*", "MeshInstance3D", true, false).size() >= 2, "causeway is visibly a bridge")
 		var model := {}
-		for card: Sprite3D in scenery.find_children("Paint_*", "Sprite3D", true, false):
-			model[card.name] = card.position
-		_check(model.size() >= 34, "terrain liberally uses actual painted props")
+		for anchor: Node3D in scenery.find_children("Voxel_*", "Node3D", true, false):
+			var piece := anchor.get_child(0) as MeshInstance3D
+			_check(piece.mesh.has_meta(&"solid_cells"), "solid model " + str(anchor.name))
+			model[anchor.name] = anchor.position
+		_check(model.size() >= 34 and scenery.find_children("*", "Sprite3D", true, false).is_empty(),
+				"expedition uses real, repeatable 3D props")
 		if before.has(seed):
 			_check(before[seed] == model, "same seed reproduces visual coordinates")
 		before[seed] = model

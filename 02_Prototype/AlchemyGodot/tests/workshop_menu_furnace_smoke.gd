@@ -83,7 +83,7 @@ func _run() -> void:
 	var story: Dictionary = store.save.get_value("story_workbench", "progress", {}).duplicate(true)
 	village.player.position = COTTAGE.DOOR - Vector2(0, 35)
 	village.update_town(0.3)
-	village.player.position = COTTAGE.WORKBENCH
+	village.player.position = COTTAGE.WORKBENCH_APPROACH
 	village.update_town(0.2)
 	if not _require(village.town_candidate == &"V04", "physical workbench is reachable"):
 		return

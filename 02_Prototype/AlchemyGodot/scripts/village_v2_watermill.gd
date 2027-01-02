@@ -1,92 +1,82 @@
-extends "res://scripts/village_v2_faceted_landmark.gd"
-
-# The four faces meet on the ridge, eaves and front corner picked on the 222×217
-# painting. Reprojecting those shared edges keeps the painted silhouette in street
-# view while giving the high view real depth between roof, doorway and wheel.
-const CANVAS := Vector2(222, 217)
-const FOOT_Y := 213.0
-const PITCH := deg_to_rad(27.0)
-const FRONT_RIDGE := Vector2(50, 44)
-const BACK_RIDGE := Vector2(166, -2)
-const LEFT_EAVE := Vector2(-2, 98)
-const RIGHT_EAVE := Vector2(103, 101)
-const FAR_EAVE := Vector2(223, 65)
-# Center of the existing tailrace inlet (MillForecourt/ WheelTailrace).
-# The inlet is a fixed feature of this authored mill, not a camera-space anchor.
-const TAILRACE_INLET := Vector3(-7.22, 0.134, 3.14)
-
-var pixel_size: float
+extends Node3D
+## The axle comes out of the stone wall at local z=0. Use the original
+## survey in metres, independent of the camera or texture dimensions.
+const VOX := preload("res://scripts/hd2d/voxel.gd")
+const CRESTS := preload("res://scripts/hd2d/village/door_crests.gd")
 const WHEEL := preload("res://scripts/village_v2_waterwheel.gd")
+const TAILRACE_INLET := Vector3(-7.22, .134, 3.14)
+const FRONT := Vector3(-.061220657, 0, .03)
+const REAR := Vector3(.857089202, 0, -.71)
+const SURVEY_HEIGHT := 1.63
+
+var assembly: Dictionary
 var wheel: WHEEL
 var wheel_bearing_center: Vector3
-var wheel_axle_direction: Vector3
+var plant: MeshInstance3D
+var support: MeshInstance3D
+var rotor: MeshInstance3D
+var crest: MeshInstance3D
+var unit: Node3D
+
+
+static func wheel_frame(height: float, inlet: Vector3, on_river: bool) -> Transform3D:
+	var ratio := height / SURVEY_HEIGHT
+	var start := Vector3(FRONT.x * ratio, 0, FRONT.z)
+	var end := Vector3(REAR.x * ratio, 0, REAR.z)
+	var along := start.direction_to(end)
+	var axle := along.cross(Vector3.UP).normalized()
+	if on_river:
+		inlet = start + along * .54 + axle * .39
+		inlet.y = -.177
+	var offset := clampf((inlet - start).dot(along), .13, start.distance_to(end) - .13)
+	var bearing := start + along * offset
+	bearing.y = inlet.y + WHEEL.RADIUS * ratio - .032
+	return Transform3D(Basis(along, Vector3.UP, axle), bearing)
+
+
+static func house_frame(drive: Transform3D) -> Transform3D:
+	var bearing := drive.origin
+	return Transform3D(drive.basis, Vector3(bearing.x, 0, bearing.z) - drive.basis.x * .25)
+
+
+## The playable rig, static layout handles and story map share the same
+## templates. The rim's footprint stays on the axle as the blades turn.
+static func survey(height: float, inlet: Vector3, on_river: bool) -> Dictionary:
+	var joint := wheel_frame(height, inlet, on_river)
+	var depth := .39 if on_river else (inlet - joint.origin).dot(joint.basis.z)
+	var section := WHEEL.measure(height / SURVEY_HEIGHT, depth)
+	var support_frame := joint.scaled_local(Vector3(1, 1, float(section.support) / .40))
+	var rim := joint.translated_local(Vector3.BACK * float(section.outer)).scaled_local(section.rotor_scale)
+	return {"joint": joint, "section": section, "house": house_frame(joint),
+			"support": support_frame, "rim": rim}
 
 
 func build_mill(layout: Node3D, height: float) -> void:
-	pixel_size = height / FOOT_Y
-	painted_face(layout, "FrontWall", [LEFT_EAVE, FRONT_RIDGE, RIGHT_EAVE,
-		Vector2(103, 218), Vector2(-2, 218)], [-0.14, -0.06, 0.03, 0.03, -0.14], Vector3.BACK)
-	painted_face(layout, "WheelWall", [RIGHT_EAVE, FAR_EAVE, Vector2(223, 218),
-		Vector2(103, 218)], [0.03, -0.71, -0.71, 0.03], Vector3.RIGHT)
-	painted_face(layout, "NearRoof", [FRONT_RIDGE, BACK_RIDGE, FAR_EAVE, RIGHT_EAVE],
-		[-0.06, -0.80, -0.71, 0.03], Vector3.UP)
-	# The illustration shows the near pitch. Project its tiles onto the rear
-	# pitch too, so a higher camera can look over the ridge.
-	painted_face(layout, "FarRoof", [LEFT_EAVE, FRONT_RIDGE, BACK_RIDGE, Vector2(114, 52)],
-		[-0.14, -0.06, -0.80, -0.88], Vector3.UP,
-		[RIGHT_EAVE, FRONT_RIDGE, BACK_RIDGE, FAR_EAVE])
-
-	# Take the real side-wall direction from the same seam coordinates the
-	# painted faces use. The axle must be horizontal and perpendicular to it.
-	var front_corner := from_pixel(Vector2(103, 218), 0.03)
-	var rear_corner := from_pixel(Vector2(223, 218), -0.71)
-	var along := Vector3(rear_corner.x - front_corner.x, 0.0, rear_corner.z - front_corner.z).normalized()
-	wheel_axle_direction = along.cross(Vector3.UP).normalized()
-	var xf: Transform3D=layout.host.chain_xform(self)
-	var inlet: Vector3 = xf.affine_inverse() * TAILRACE_INLET
-	if layout.layout.has("height_bands"):
-		# The moved mill faces the river. Feed the drum on its actual outer wall,
-		# not from a coordinate on the archived illustration's old river.
-		inlet = front_corner + along * .54 + wheel_axle_direction * .39
-		inlet.y=-.177
-	var distance_along := clampf((inlet - front_corner).dot(along), 0.13,
-			Vector2(front_corner.x, front_corner.z).distance_to(Vector2(rear_corner.x, rear_corner.z)) - 0.13)
-	wheel_bearing_center = front_corner + along * distance_along
-	wheel_bearing_center.y = inlet.y + WHEEL.RADIUS_PX * pixel_size - 0.032
-	# Fit the outer part of the drum across the inlet and leave an axle sleeve
-	# between the stone wall and the inner rim.
-	var inlet_depth := (inlet - wheel_bearing_center).dot(wheel_axle_direction)
+	var frame: Transform3D = layout.host.chain_xform(self)
+	var inlet := frame.affine_inverse() * TAILRACE_INLET
+	var on_river: bool = layout.layout.has("height_bands")
 	wheel = WHEEL.new()
 	wheel.name = "Waterwheel"
 	add_child(wheel)
-	wheel.transform = Transform3D(Basis(along, Vector3.UP, wheel_axle_direction), wheel_bearing_center)
-	wheel.build(layout, pixel_size, inlet_depth, inlet.y - wheel_bearing_center.y)
-	for piece: MeshInstance3D in wheel.find_children("*", "MeshInstance3D", true, false):
-		object_fade.register_piece(piece)
+	assembly = survey(height, inlet, on_river)
+	wheel.transform = assembly.joint
+	wheel_bearing_center = wheel.position
+	wheel.build(assembly.section)
 
 
-func from_pixel(pixel: Vector2, depth: float) -> Vector3:
-	var screen_y := (FOOT_Y - pixel.y) * pixel_size
-	return Vector3((pixel.x - CANVAS.x * 0.5) * pixel_size,
-		screen_y / cos(PITCH) + depth * tan(PITCH), depth)
-
-
-func painted_face(layout: Node3D, part: String, pixels: PackedVector2Array,
-		depths: PackedFloat32Array, outward: Vector3, painted_pixels := PackedVector2Array()) -> void:
-	var vertices := PackedVector3Array()
-	var uv := PackedVector2Array()
-	for i in pixels.size():
-		vertices.append(from_pixel(pixels[i], depths[i]))
-		# add_face normally samples the padded texture interior. These points
-		# already address the source canvas, including its transparent margin.
-		var source := pixels[i] if painted_pixels.is_empty() else painted_pixels[i]
-		uv.append((source - Vector2(4.5, 4.5)) / (CANVAS - Vector2(9, 9)))
-	var normal := (vertices[1] - vertices[0]).cross(vertices[2] - vertices[0]).normalized()
-	if normal.dot(outward) < 0.0:
-		normal = -normal
-	add_face(vertices, range(vertices.size()), uv, normal, "mill_body_clean", layout)
-	layers.back().node.name = part
-
-
-func extra_occluder_blocks(eye: Vector3, target: Vector3) -> bool:
-	return wheel.blocks(eye, target)
+## Attach render resources on the main thread only. The fixed axle and the
+## rotating cage each use their own local transform and never share a pivot.
+func mount(root: Node3D) -> void:
+	plant = VOX.create("village/mill")
+	plant.transform = assembly.house
+	root.add_child(plant)
+	crest = CRESTS.hang(plant)
+	support = VOX.create("village/mill_mount")
+	support.transform = assembly.support
+	root.add_child(support)
+	unit = Node3D.new()
+	unit.name = "WheelCarpentry"
+	wheel.rotor.add_child(unit)
+	rotor = VOX.create("village/rotor")
+	rotor.scale = assembly.section.rotor_scale
+	unit.add_child(rotor)

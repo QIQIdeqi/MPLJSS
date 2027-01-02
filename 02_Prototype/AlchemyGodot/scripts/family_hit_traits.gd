@@ -56,9 +56,18 @@ static func _apply_status(field, entry: Dictionary, cast: Dictionary, effect: St
 		runes.support.status(runes,host,serial,entry,effect,duration,value,{"apply":apply})
 	apply.call(entry,duration,value)
 
+# The same write decides both the remaining time and its display span.
+# Shorter overlapping effects keep the current interval. No second clock ticks.
+static func apply_duration(entry: Dictionary, effect: String, seconds: float, replace := false) -> void:
+	var key := effect + "_left"
+	var previous := float(entry.get(key, 0.0))
+	entry[key] = seconds if replace else maxf(previous, seconds)
+	if replace or seconds > previous:
+		entry[effect + "_total"] = seconds
+
 static func burn(entry: Dictionary, seconds: float, amount: float) -> void:
 	# Refresh the lifetime, never the clock. Repeated hits cannot postpone the next tick.
-	entry.family_burn_left = maxf(float(entry.get("family_burn_left",0)),seconds)
+	apply_duration(entry,"family_burn",seconds)
 	entry.family_burn_damage = amount
 	if not entry.has("family_burn_elapsed"):
 		entry.family_burn_elapsed = 0.0
@@ -67,11 +76,11 @@ static func burn(entry: Dictionary, seconds: float, amount: float) -> void:
 static func slow(entry: Dictionary, seconds: float, _fraction: float) -> void:
 	if entry.get("boss",false) or entry.get("control_immune",false) or entry.get("slow_immune",false):
 		return
-	entry.family_tide_left = maxf(float(entry.get("family_tide_left",0)),seconds)
+	apply_duration(entry,"family_tide",seconds)
 	VFX.tide(entry.body,entry.family_tide_left)
 
 static func fracture(entry: Dictionary, seconds: float, fraction: float) -> void:
-	entry.fracture_left = maxf(float(entry.get("fracture_left",0)),seconds)
+	apply_duration(entry,"fracture",seconds)
 	entry.fracture = fraction
 	VFX.fracture(entry.body,entry.fracture_left)
 
@@ -86,17 +95,20 @@ static func clear(entry: Dictionary) -> void:
 
 static func _clear_burn(entry: Dictionary) -> void:
 	if entry.erase("family_burn_left"):
+		entry.erase("family_burn_total")
 		entry.erase("family_burn_elapsed")
 		entry.erase("family_burn_damage")
 		VFX.clear_burn(entry.body)
 
 static func _clear_fracture(entry: Dictionary) -> void:
 	if entry.erase("fracture_left"):
+		entry.erase("fracture_total")
 		entry.erase("fracture")
 		VFX.clear_fracture(entry.body)
 
 static func clear_tide(entry: Dictionary) -> void:
 	if entry.erase("family_tide_left"):
+		entry.erase("family_tide_total")
 		VFX.clear_tide(entry.body)
 
 static func advance(entry: Dictionary, delta: float, field = null) -> void:

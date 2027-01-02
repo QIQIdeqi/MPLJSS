@@ -17,13 +17,62 @@ const VIAL := 160
 static var _sheet: Texture2D
 static var _cache: Dictionary[StringName, Texture2D] = {}
 static var _flasks: Dictionary[StringName, Texture2D] = {}
+static var _seals: Dictionary[StringName, Texture2D] = {}
 static var _glass: Image
 static var _reflection: Texture2D
 static var _bottles: Image
 
 
+# Buttons and native drop-downs require a Texture2D. Render the live rack
+# painter once into one shared sheet, never a new viewport per slot or frame.
+const TILE := 128
+const GRID := 16
+const CROP := 104
+static var _rack_sheet: SubViewport
+
+
 static func texture(id: StringName, fallback: Texture2D = null) -> Texture2D:
-	return glyph(id, fallback)
+	if not CATALOG.SKILLS.has(id):
+		return fallback
+	if not is_instance_valid(_rack_sheet):
+		var tree := Engine.get_main_loop() as SceneTree
+		if not tree:
+			return fallback
+		_seals.clear()
+		_rack_sheet = SubViewport.new()
+		_rack_sheet.name = "SkillRackSheet"
+		_rack_sheet.disable_3d = true
+		_rack_sheet.transparent_bg = true
+		_rack_sheet.gui_disable_input = true
+		_rack_sheet.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_rack_sheet.size = Vector2i(GRID,ceili(CATALOG.ids().size()/float(GRID))) * TILE
+		var brush := Node2D.new()
+		brush.scale = Vector2.ONE * 2
+		brush.draw.connect(_paint_sheet.bind(brush))
+		_rack_sheet.add_child(brush)
+		tree.root.add_child.call_deferred(_rack_sheet)
+	if not _seals.has(id):
+		var tile := AtlasTexture.new()
+		tile.atlas = _rack_sheet.get_texture()
+		tile.region = Rect2(_tile_center(id)-Vector2.ONE*(CROP*0.5),Vector2.ONE*CROP)
+		tile.filter_clip = true
+		_seals[id] = tile
+	return _seals[id]
+
+
+static func _tile_center(id: StringName) -> Vector2:
+	var index := CATALOG.number(id)-1
+	return Vector2(index%GRID,floori(index/float(GRID)))*TILE + Vector2.ONE*(TILE*0.5)
+
+
+static func _paint_sheet(brush: Node2D) -> void:
+	var painter = load("res://ui/combat/apothecary_vial.gd")
+	for key: String in CATALOG.ids():
+		var point := _tile_center(key)*0.5
+		var family := FAMILIES.find(CATALOG.family(key))
+		painter.mini_rim(brush,point,family,true,false)
+		painter.mini_liquid(brush,point,family,1.0)
+		painter.mini_glass(brush,point,glyph(key),true,false,0.0)
 
 
 static func _cell(id: StringName) -> Vector2i:
@@ -175,15 +224,7 @@ static func family_ink(id: String) -> Color:
 
 
 static func draw_seal(control: Control, id: String, center: Vector2, diameter: float) -> void:
-	const FILLS := {
-		"star": Color("#8d381e"), "tide": Color("#17655c"),
-		"crystal": Color("#34598d"), "aether": Color("#68428c"),
-	}
-	var mark := glyph(id)
-	if not mark:
-		return
-	var radius := diameter * 0.455
-	var extent := Vector2.ONE * diameter * 0.70
-	control.draw_circle(center, radius, FILLS.get(CATALOG.family(id), INK), true, -1, true)
-	control.draw_circle(center, radius, Color("#edbf78"), false, maxf(1.0, diameter * 0.036), true)
-	control.draw_texture_rect(mark, Rect2(center - extent * 0.5, extent), false)
+	var seal := texture(id)
+	if seal:
+		var extent := Vector2.ONE * diameter
+		control.draw_texture_rect(seal,Rect2(center-extent*0.5,extent),false)

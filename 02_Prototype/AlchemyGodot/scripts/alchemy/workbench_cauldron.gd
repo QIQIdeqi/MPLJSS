@@ -41,6 +41,9 @@ func _draw() -> void:
 			_chant(age)
 		"result","receipt":
 			_reveal(age if ui.stage == "result" else age + (1.72 if ui.receipt.learned else 1.55))
+	if ui.stage in ["pour", "play", "brew", "result"]:
+		var action := "放弃加成" if ui.stage == "play" else "跳过演出"
+		preload("res://scripts/hd2d/folio.gd").keys(self, ["Space|", "Esc|" + action], Vector2(1414,808))
 
 func _play_anomaly() -> void:
 	var k: int = ui.kind
@@ -58,7 +61,7 @@ func _play_anomaly() -> void:
 	kettle(CENTER,4.5,k,false)
 	ui.anomaly.draw(self,time - ui.batch_start,reduced)
 	var hint: String = ui.anomaly.hint
-	label((GOALS[k] if hint.is_empty() else hint) + "　·　空格放弃加成",Vector2(720,744),22,CREAM)
+	label(GOALS[k] if hint.is_empty() else hint,Vector2(720,744),22,CREAM)
 	if ui.anomaly.progress > 0.0:
 		draw_rect(Rect2(609,774,222,4),Color("#a7c8bd35"))
 		draw_rect(Rect2(609,774,222*ui.anomaly.progress,4),COLORS[k])

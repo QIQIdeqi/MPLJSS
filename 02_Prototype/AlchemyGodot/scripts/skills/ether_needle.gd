@@ -1,5 +1,6 @@
 extends RefCounted
 ## A cast snapshots its bearing. Only an embedded needle moves with its victim.
+const TRAITS := preload("res://scripts/family_hit_traits.gd")
 const SNARE_TIME := .58
 const CROSS_DELAY := .12
 const PULL_DELAY := .20
@@ -71,7 +72,7 @@ static func _contact(c, foe: Dictionary, orbit: bool) -> void:
 		if foe.get("control_immune",false) or foe.get("anchored",false) or foe.get("rewinding",false): return
 		var before := float(foe.get("root_left",0.0))
 		var duration: float = SNARE_TIME*c.m.stat_factor(c.rt,"control_time",s.family_cast)
-		foe.root_left = maxf(before,duration)
+		TRAITS.apply_duration(foe,"root",duration)
 		if foe.root_left>maxf(before,SNARE_TIME): c.m.stat_trigger(c.rt,"control_time",s.family_cast)
 		_tail(c,foe.body.position,"pin",duration)
 

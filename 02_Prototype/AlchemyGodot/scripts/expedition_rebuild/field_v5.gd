@@ -58,6 +58,7 @@ var _gorge_rids: Array[RID] = []
 var _chunk_nav := {}
 var _chunk_art := {}
 var _gate_art := {}
+var _new_entrances := {}
 var _remembered_drops := {}
 var _drop_clock := 0.0
 var _next_live_expiry := INF
@@ -196,6 +197,14 @@ func _ready() -> void:
 		route_hints.setup(self, outdoor.get("hints", {}))
 	_refresh_location()
 	_world_terrain.call_deferred()
+
+func complete_departure_map() -> void:
+	# Rasterise the same initial minimap on a separate covered frame, not
+	# during terrain/physics registration and not on the first interactive tick.
+	if slice_atlas and is_instance_valid(topology_ui):
+		topology_ui._register_active()
+		slice_atlas = false
+
 
 func is_guided_departure() -> bool:
 	# This counter survives checkpoints and stays nonnegative even at 30 mobs.
@@ -426,6 +435,8 @@ func _retire_chunk(key: Vector2i) -> void:
 		surface_revision += 1
 	_contact_heights.clear()
 	chunks.erase(key)
+	if boss_gates.has(key):
+		_new_entrances.erase(boss_gates[key].id)
 	boss_gates.erase(key)
 
 ## Wilds drop ages use gameplay delta (pause/menus don't spend the timer).
@@ -831,12 +842,14 @@ func _world_terrain() -> void:
 
 
 func _sync_gate_art() -> void:
-	if not arena_gate.is_empty() or not is_instance_valid(_source_host):
+	if not arena_gate.is_empty() or not is_instance_valid(effects):
 		return
 	for key: Vector2i in boss_gates:
 		var gate: Dictionary = boss_gates[key]
 		if seen_bosses.has(gate.id) and not _gate_art.has(key):
 			_gate_art[key] = FX.portal(effects, gate.position, 1.55)
+			var fresh := _new_entrances.erase(gate.id)
+			_add_threshold(_gate_art[key], 0.0 if fresh else BOSS_GATE_REVEAL_SECONDS)
 
 
 func build_authored_scenery(host: Node3D, unit: float) -> void:
@@ -991,6 +1004,7 @@ func _refresh_location() -> void:
 		var d: float = player.position.distance_to(gate.position)
 		if gate.key==active_key and not seen_bosses.has(gate.id):
 			seen_bosses[gate.id]=gate.duplicate()
+			_new_entrances[gate.id] = true
 			if _first_gate_at < 0.0:
 				_first_gate_at = run_time
 			_sync_gate_art.call_deferred()
@@ -1171,6 +1185,9 @@ func _walk_box_open(a: Vector2, b: Vector2, radius: float) -> bool:
 	var pad := Vector2.ONE * maxf(radius, 0.0)
 	var lo := a.min(b) - pad
 	var hi := a.max(b) + pad
+	for entrance in active_thresholds:
+		if entrance.touches_box(lo, hi):
+			return false
 	var key := chunk_at(lo)
 	if key != chunk_at(hi):
 		return false
@@ -1181,6 +1198,9 @@ func _walk_box_open(a: Vector2, b: Vector2, radius: float) -> bool:
 func lab_can_walk(p: Vector2, radius: float=0.0) -> bool:
 	if not p.is_finite():
 		return false
+	for entrance in active_thresholds:
+		if entrance.blocks_feet(p, radius):
+			return false
 	if not arena_gate.is_empty():
 		return _rift_arena.grow(-radius).has_point(p)
 	if radius <= 0.01:
@@ -1225,7 +1245,7 @@ func _combo_ground_clear(at: Vector2) -> bool:
 	return lab_can_walk(at,14.0) and super._combo_ground_clear(at)
 
 func _valid_dodge_destination(a: Vector2,b: Vector2) -> bool:
-	return _clip_line(a,b,12.0).is_equal_approx(b)
+	return _clip_line(a,b,12.0).is_equal_approx(b) and _gate_dodge_clear(a, b)
 
 func _shot_exclusions() -> Array[RID]:
 	return _gorge_rids
@@ -1314,7 +1334,7 @@ func _terrain_enemy_goal(entry: Dictionary, target: Vector2) -> Vector2:
 		# capped sweep so later actors cannot starve behind the iteration order.
 		var period := maxi(ROUTE_REFRESH_MIN, ceili(float(enemies.size()) / ROUTES_PER_TICK) + 2)
 		route.next = _nav_tick + period + posmod(body.get_instance_id(), 4)
-		if _clip_line(from, target, foot_radius).is_equal_approx(target):
+		if _route_visible(from, target, foot_radius):
 			route.direct = true
 			route.waypoint = target
 			return target
@@ -1341,6 +1361,18 @@ func _terrain_enemy_goal(entry: Dictionary, target: Vector2) -> Vector2:
 	return _route_short_step(from, target, foot_radius)
 
 
+# The 8 px terrain route class represents a 9 px body. A 27 px event
+# actor already uses its own width. Keep the original terrain spacing and
+# require half a pixel of clearance only at moving doors and jambs.
+static func _gate_route_radius(radius: float) -> float:
+	return maxf(radius, FIELD_ENEMY.FOOT_RADIUS) + .5
+
+
+func _route_visible(from: Vector2, to: Vector2, radius: float) -> bool:
+	return _clip_line(from, to, radius).is_equal_approx(to) and (active_thresholds.is_empty() \
+			or _gate_sweep_clear(from, to, _gate_route_radius(radius)))
+
+
 func _route_step_open(from: Vector2, waypoint: Vector2, distance_sq: float, radius: float) -> bool:
 	if not waypoint.is_finite() or distance_sq <= WALK_SAMPLE * WALK_SAMPLE:
 		return false
@@ -1349,6 +1381,8 @@ func _route_step_open(from: Vector2, waypoint: Vector2, distance_sq: float, radi
 	# Probe the exact same first point. An interior box entirely in this
 	# open grid is sufficient. Use the full seam/foot test otherwise.
 	var p := from.lerp(tip, 1.0 / steps)
+	if not active_thresholds.is_empty() and not _gate_sweep_clear(from, p, _gate_route_radius(radius)):
+		return false
 	if arena_gate.is_empty() and radius > 0.01:
 		var space: V5_SPACE = _chunk_space.get(chunk_at(p))
 		var pad := Vector2.ONE * radius
@@ -1367,9 +1401,14 @@ func _route_short_step(from: Vector2, to: Vector2, radius: float) -> Vector2:
 func _route_detour(finder: AStarGrid2D, space: RefCounted, from: Vector2, target: Vector2, radius: float) -> Vector2:
 	var a: Vector2i = space.point_cell(from)
 	var b: Vector2i = space.point_cell(target)
+	var changed: Array[Vector2i] = []
+	for entrance in active_thresholds:
+		entrance.mark_route(finder, space, _gate_route_radius(radius), a, changed)
 	var path := finder.get_point_path(a, b, true)
+	for cell in changed:
+		finder.set_point_solid(cell, false)
 	for i in range(mini(path.size()-1, 6), 0, -1):
-		if _clip_line(from, path[i], radius).is_equal_approx(path[i]):
+		if _route_visible(from, path[i], radius):
 			return path[i]
 	return path[0] if not path.is_empty() else from
 
@@ -1598,20 +1637,14 @@ func finish(victory: bool) -> void:
 	clear_webs()
 	var summary := $Interface/RunSettlement/Panel/Summary
 	summary.get_node("Title").text="此次探索结束"
-	summary.get_node("Materials").text="击倒 %d · 素材 %d · 首领战 %.0f 秒" % [kills,run_manager.ledger.total(),boss_fight_seconds]
-	if quality_battle:
-		var lines := quality_battle.report_lines()
-		if not lines.is_empty():
-			summary.get_node("Materials").text += "\n" + lines[0]
-			summary.get_node("Materials").tooltip_text = "\n".join(lines)
+	var back := "{key:interact} 返回格雷弗德村庄"
 	if from_village_selection:
 		var saved := settle_run()
-		summary.get_node("Status").text = "收益已结算" if saved else "保存未完成，可按 %s 重试" % BINDINGS.label("interact")
-		summary.get_node("Return").text = BINDINGS.label("interact") + " 返回格雷弗德村庄"
+		_set_run_settlement_status("" if saved else "保存未完成，返回时重试")
 	else:
-		summary.get_node("Status").text="独立验证结果，不写入正式存档"
-		summary.get_node("Return").text=BINDINGS.label("interact") + " 退出试玩   ·   F6 原种子重开   ·   F7 换种子"
-	ENTRY_RESULTS.close_run(summary, &"greyford_wilds", 0, self)
+		_set_run_settlement_status("独立验证结果，不写入正式存档")
+		back = "{key:interact} 退出试玩    {cap:F6} 原种子重开    {cap:F7} 换种子"
+	ENTRY_RESULTS.close_run(summary, &"greyford_wilds", self, "", back)
 	$Interface/RunSettlement.show()
 
 func leave_run(to_menu := false) -> void:

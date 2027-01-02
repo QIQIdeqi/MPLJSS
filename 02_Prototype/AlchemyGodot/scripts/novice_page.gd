@@ -1,6 +1,5 @@
 extends ColorRect
 
-const KEYS = preload("res://scripts/settings/controls.gd")
 const ICON = preload("res://scripts/hd2d/spell_icons.gd")
 const ART = preload("res://scripts/hd2d/alchemy_art.gd")
 const SK = preload("res://scripts/skills/quality_skill_catalog.gd")
@@ -69,7 +68,7 @@ func _draw_book():
 	FOLIO.keys(book,_keys)
 
 func text_at(copy:String,y:int,px:int,tint:=PAPER,x:=45,w:=1190,h:=36) -> Label:
-	var l:=Label.new()
+	var l:=preload("res://scripts/hd2d/input_line.gd").new()
 	book.add_child(l)
 	l.position=Vector2(x,y)
 	l.size=Vector2(w,h)
@@ -80,7 +79,7 @@ func text_at(copy:String,y:int,px:int,tint:=PAPER,x:=45,w:=1190,h:=36) -> Label:
 	l.add_theme_color_override("font_color",tint)
 	if px>=19: l.add_theme_font_override("font",FOLIO.display_font())
 	l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	l.text=copy
+	l.set_copy(copy)
 	return l
 
 func image_at(texture:Texture2D,x:int,y:int,extent:=74) -> TextureRect:
@@ -159,8 +158,8 @@ func begin(owner_node,kind:String,kicker:String,title:String):
 	fit()
 	_keys=["左键|选择","Esc|暂离"]
 	match mode:
-		"assay": _keys=["1 / 2|选择滴试",KEYS.label("interact")+"|不用滴试","Esc|暂离"]
-		"retry": _keys=["左键|选择药剂",KEYS.label("interact")+"|确认","Esc|选中回村"]
+		"assay": _keys=["1 / 2|选择滴试","@interact|不用滴试","Esc|暂离"]
+		"retry": _keys=["左键|选择药剂","@interact|确认","Esc|选中回村"]
 		"harvest": _keys=["左键|选择","Esc|继续探索"]
 	if mode=="harvest":
 		text_at(title,162,27,PAPER,300,680,54)
@@ -198,7 +197,7 @@ func harvest(g,first:=true):
 	text_at("返村保留金币和材料，等级、符文和野外调和会重置。",452,15,FOLIO.MUTED)
 	button("Explore","继续探索",408,503,204,func(): resolve(false))
 	button("GoHome","带药回村",664,503,204,func(): resolve(true),true)
-	_keys.insert(1,KEYS.label("herb_return")+"|探索中再打开")
+	_keys.insert(1,"@herb_return|探索中再打开")
 
 func resolve(home:bool):
 	if resolved or not visible: return
@@ -208,7 +207,7 @@ func resolve(home:bool):
 	if home:
 		host.field.leave_run.call_deferred()
 	else:
-		host.field.show_pickup_notice("完成区域事件，寻找首领门。" if host.revisit or host.road else host.hunt_tip())
+		host.field.show_pickup_notice("寻找首领门\n完成区域事件" if host.revisit or host.road else "追查庄园主\n"+host.hunt_tip())
 	queue_free()
 
 const REPLAY=preload("res://scripts/run/road_rematch.gd")
@@ -221,12 +220,11 @@ func manor_rematch(field,gate:Dictionary):
 	var tally:="绿穗反噬 %d"%roundi(field.boss.manor.returned_damage) if turns>0 else "先清身边的稻草人"
 	if turns==0 and int(field.incoming_run.get("manor_attempt",0))>0:
 		tally="别追远，喘息时靠近庄园主增伤 50%"
-	text_at(tally+"   ·   "+field._manor_tip(),193,16,GOLD)
 	var ground:String=field.quality_battle.ground_result(gate.quality_battle)
-	var recap:="从粮仓门口再战 · 双方回满生命，保留入门时的等级、符文和样本"
-	if not ground.is_empty():
-		recap="本战"+ground+"  ·  门口再战，双方回满，保留等级、符文和样本"
-	text_at(recap,162,18,PAPER)
+	var recap:="从粮仓门口再战，双方回满生命，保留入门时的等级、符文和样本"
+	text_at(recap,162,18,PAPER,45,1190,26)
+	text_at(("本战"+ground+"；" if not ground.is_empty() else "")+tally,188,16,GOLD,45,1190,25)
+	text_at(field._manor_tip(),213,16,GOLD,45,1190,26)
 	retry_keys=REPLAY.manor_options(field)
 	var choices:={
 		"reserve":["dew","回春露","缺 24 生命时自动回复 24"],
@@ -237,7 +235,7 @@ func manor_rematch(field,gate:Dictionary):
 		extra=REPLAY.trial_mix(gate.quality_battle)
 		var react:String=preload("res://scripts/trial_battle.gd").pair_summary(field.quality_battle.active+extra)
 		var outcome:String="凝露回 4 点生命" if react=="凝露" else react+"增伤"
-		choices.mix=["dew","临时补药","补"+SK.title(extra[0])+("和"+SK.title(extra[1]) if extra.size()==2 else "")+" · "+outcome]
+		choices.mix=["dew","临时补药","补"+SK.title(extra[0])+("和"+SK.title(extra[1]) if extra.size()==2 else "")+"\n"+outcome]
 	for i in retry_keys.size():
 		var kind:String=retry_keys[i]
 		var item:Array=choices[kind]
@@ -249,7 +247,7 @@ func manor_rematch(field,gate:Dictionary):
 	if int(gate.get("level",field.level))<3:
 		hint="临时补药能配成双药，不扣库存。再战仍是 %d 级，回村重出可先升到 3 级。"%field.level if not extra.is_empty() else "再战仍是 %d 级，不扣库存。也可回村换药，下趟先升到 3 级再进门。"%field.level
 	tip=text_at(hint,598,16,FOLIO.MUTED)
-	button("RetryHome","结算回村  ·  %d 金"%field.coins,1032,14,200,_retry.bind("home")).size.y=43
+	button("RetryHome","结算回村（%d 金）"%field.coins,1032,14,200,_retry.bind("home")).size.y=43
 	print("MANOR_CHOICE left=",field.boss.health_percent()," run=",gate.run_id," choices=",retry_keys)
 
 func rematch(field,gate:Dictionary):
@@ -269,20 +267,21 @@ func rematch(field,gate:Dictionary):
 			note="雾跟着你走。趁首领停下，带雾靠近。"
 	elif build.active.size()>=5 and beats==0:
 		note="避开蛛网，撑到共鸣亮起再压上去。"
-	text_at(tally+" · "+build.film_label()+" %d 次   ·   "%uses+note,193,16,GOLD)
-	text_at("保留入门时的招式和等级，双方满血再战"+("  ·  石样减免 35% 首领伤害" if stone else ""),162,18,PAPER)
+	text_at("保留入门时的招式和等级，双方满血再战",162,18,PAPER,45,1190,26)
+	text_at(tally+"，"+build.film_label()+" %d 次"%uses+("；石样减免 35% 首领伤害" if stone else ""),188,16,GOLD,45,1190,25)
+	text_at(note,213,16,GOLD,45,1190,26)
 	var change:=REPLAY.can_change_coat(gate)
 	var n:=2 if change else 1
 	var keep:="保留镀层" if change else "保留焰镀 ×3"
-	_option(0,n,ART.ingredient("dew"),"RetryDew","回春露再战 · "+keep if stone else "回春露再战",_retry.bind("reserve"),true,false,true)
-	text_at("缺 24 生命时自动回复 24 点，仅一次",444,16,PAPER,_column(0,n)-163,326,54)
+	_option(0,n,ART.ingredient("dew"),"RetryDew","回春露再战",_retry.bind("reserve"),true,false,true)
+	text_at(("缺 24 生命时自动回复 24 点，仅一次\n"+keep) if stone else "缺 24 生命时自动回复 24 点，仅一次",444,16,PAPER,_column(0,n)-163,326,54)
 	if change:
 		retry_keys.append("ember")
 		var count:=clampi(int(gate.quality_battle.get("film_charges",0))+1,2,3)
 		_option(1,n,ART.ingredient("fire_powder"),"RetryHeat","加一层焰镀再战" if gate.quality_battle.get("film_tone",-1)==1 else "换成焰镀再战",_retry.bind("ember"),false,false,true)
-		text_at("焰镀 ×%d   ·   护膜 +8，伤害 +18"%count,444,16,PAPER,_column(1,n)-168,336,54)
+		text_at("焰镀 ×%d\n护膜 +8，伤害 +18"%count,444,16,PAPER,_column(1,n)-168,336,54)
 	tip=text_at("再战不扣库存。回村可换药，下次取新石样、完成 1 处事件就能再进门。",598,16,FOLIO.MUTED)
-	button("RetryHome","结算回村  ·  %d 金"%field.coins,1032,14,200,_retry.bind("home")).size.y=43
+	button("RetryHome","结算回村（%d 金）"%field.coins,1032,14,200,_retry.bind("home")).size.y=43
 	print("ROAD_CHOICE left=",left," coats=",uses," run=",gate.run_id)
 
 func _retry(choice:String):
@@ -399,7 +398,7 @@ func mix(g):
 			button("RetryOil","火墙＋迷雾瓶 · 蒸爆",694,614,306,quick_mix.bind("sk_firewall")).size.y=39
 		elif first_dose:
 			var when:="选好后" if g.second_mix_ready() else "完成一次区域事件或升到 3 级后"
-			text_at("%s，再按 %s 配第二招。临时药不扣库存，回村消散。"%[when,KEYS.label("alchemy")],615,16,FOLIO.MUTED)
+			text_at("%s，再按 {key:alchemy} 配第二招。临时药不扣库存，回村消散。"%when,615,16,FOLIO.MUTED)
 		elif g.first_trip:
 			text_at("临时药不扣库存，回村消散。采齐药材后，可带回村交给广场的村民。",615,16,FOLIO.MUTED)
 		else:
@@ -446,7 +445,7 @@ func choose_mix(id:String, paired:=false):
 	if resolved or not host.add_sample(id): return
 	resolved=true
 	var effect:=_pairing(id,host.field.quality_battle.active)
-	host.field.show_pickup_notice(("双药已备好" if paired else SK.title(id)+"已加入")+" · "+effect)
+	host.field.show_pickup_notice(("双药已备好" if paired else SK.title(id)+"已加入")+"\n"+effect)
 	close_mix()
 
 func close_mix():
@@ -485,7 +484,7 @@ func _treat(method:String):
 	elif host.errand:
 		hint=host.hunt_tip()
 	if host.field._water_due():
-		hint="按 %s 撤离，回广场告诉村民。也可先继续探索。"%KEYS.label("herb_return")
+		hint="按 {key:herb_return} 撤离，回广场告诉村民。也可继续探索。"
 	text_at(hint,435,17,PAPER)
 	button("Close","收好水样",500,510,280,close_mix,true)
 
@@ -543,7 +542,7 @@ func inspect_leaf(g):
 func identify(id:String):
 	if mode!="inspect": return
 	if id!="dew":
-		tip.text="这是胶珠，圆滚滚的。再找找蓝色的水滴。" if id=="gel_bead" else "这是腐囊！幸好还没下锅。看看那滴蓝色的。"
+		tip.set_copy("这是胶珠，圆滚滚的。再找找蓝色的水滴。" if id=="gel_bead" else "这是腐囊！幸好还没下锅。看看那滴蓝色的。")
 		return
 	host.finish_dew()
 	close_mix()

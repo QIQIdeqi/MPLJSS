@@ -95,7 +95,7 @@ static func apply(ev) -> void:
 			ev.pressure_budget[part]=maxi(1,int(ev.pressure_budget[part])-2)
 	if a.boost: ev.field.quality_battle.assay_ward+=8.0
 	ev.field.burst(ev.center,Color("71efe5") if a.choice==0 else Color("ff994a"))
-	ev.field.show_pickup_notice(a.detail+(" · 药剂呼应，滴试护膜 +8" if a.boost else ""))
+	ev.field.show_pickup_notice(a.title+"\n"+a.detail+("\n滴试护膜 +8" if a.boost else ""))
 	print("FIELD_ASSAY ",a.site," ",a.action," boosted=",a.boost)
 
 static func collect(ev) -> void:
@@ -108,17 +108,15 @@ static func collect(ev) -> void:
 		kit.root_tone=a.action
 		kit.root_axis=a.get("axis",Vector2.ZERO)
 		var report:String=kit.root_effect()
-		ev.result+=" · "+report+(" · "+kit.root_area() if kit.root_area()!="" else "")
+		ev.field.show_pickup_notice("白根已装瓶\n"+report+("\n"+kit.root_area() if kit.root_area()!="" else ""))
 		ev.field._queue_quality_checkpoint()
 		print("WHITE_ROOT_BOTTLED ",kit.root_tone," ",report)
-		if ev.field.save.has_section_key(NOTES,id):
-			ev.field.show_pickup_notice("白根已装瓶 · "+report)
 	if ev.field.level_id==&"trade_road_02" and ev.field.quality_gathering._road_sampled():
 		ev.field.quality_battle.infuse_stone(a.choice)
-		ev.result+=" · %s ×%d"%[ev.field.quality_battle.film_label(),ev.field.quality_battle.film_charges]
+		ev.field.show_pickup_notice("%s ×%d"%[ev.field.quality_battle.film_label(),ev.field.quality_battle.film_charges])
 	if ev.field.save.has_section_key(NOTES,id): return
 	ev.field.save.set_value(NOTES,id,true)
 	ev.field.run_manager.collect_material(a.sample,1)
 	ev.field._queue_quality_checkpoint()
-	ev.field.show_pickup_notice(preload("res://scripts/settings/controls.gd").label("journal")+" 滴试图鉴 · "+a.title+"  /  首次取得"+preload("res://data/materials/material_data.gd").name_of(a.sample)+" ×1")
+	ev.field.show_pickup_notice("滴试图鉴\n"+a.title+"\n{key:journal} 查看")
 	print("FIELD_NOTE ",id)

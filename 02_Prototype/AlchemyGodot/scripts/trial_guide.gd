@@ -7,7 +7,7 @@ const PATH = "user://trial_notes.cfg"
 var notes := ConfigFile.new()
 var card := Panel.new()
 var heading := Label.new()
-var description := Label.new()
+var description := preload("res://scripts/hd2d/input_line.gd").new()
 var track := ColorRect.new()
 var badge := TextureRect.new()
 var playing: Tween
@@ -37,18 +37,18 @@ func _ready():
 	badge.position = Vector2(13,18)
 	badge.pivot_offset = badge.size / 2
 	card.add_child(badge)
-	var replay := Label.new()
-	for label in [heading,description,replay]:
+	for label in [heading,description]:
 		card.add_child(label)
-		label.add_theme_font_size_override("font_size",19 if label == heading else (16 if label == description else 13))
-		label.add_theme_color_override("font_color", F.HONEY if label == heading else (F.PAPER if label == description else F.MUTED))
+		label.add_theme_font_size_override("font_size",19 if label == heading else 16)
+		label.add_theme_color_override("font_color", F.HONEY if label == heading else F.PAPER)
 	heading.add_theme_font_override("font", F.display_font())
 	heading.position = Vector2(76,9)
 	description.position = Vector2(76,38)
 	description.size.x = 472
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	replay.text = "H  收起"
-	replay.position = Vector2(486,13)
+	description.add_theme_constant_override("line_spacing",7)
+	description.size.y = 40
+	description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	track.color = F.GOLD
 	card.add_child(track)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -61,6 +61,8 @@ func _draw_guide() -> void:
 	UI.plate(card, rect, Color(F.COPPER, 0.98), Color(F.DEEP, 0.98), F.BRASS, 8, 1.4)
 	card.draw_line(Vector2(67, 16), Vector2(67, card.size.y - 16), F.LINE)
 	F.diamond(card, Vector2(67, card.size.y * 0.5), 3, F.GOLD)
+	F.INPUT.draw(card,Vector2(482,24),"H",13)
+	UI.text(card,Vector2(535,24),"收起",13,F.MUTED)
 
 func reset_notes():
 	notes.clear()
@@ -97,7 +99,8 @@ func _show_note(item: Array):
 	elif active.begins_with("outskirts"): badge.texture=art.instrument("star")
 	else: badge.texture=preload("res://art/hd2d/ui/cauldron.png")
 	heading.text = item[1]
-	description.text = item[2]
+	description.set_copy(item[2])
+	description.size.y = maxf(40,description.get_minimum_size().y)
 	var h := maxf(92,description.get_minimum_size().y+51)
 	card.size.y = h
 	track.position = Vector2(6,h-5)
@@ -129,6 +132,7 @@ func _unhandled_key_input(event):
 		return
 	var field := get_tree().current_scene
 	if get_tree().paused or not field or not field.has_method("_town_task_definition"): return
+	if field.combat and field.ended: return
 	if not field.combat and field.quest_ui_suppressed(): return
 	if card.visible:
 		var replay := last
@@ -151,13 +155,20 @@ func _sync_scene():
 		scene_id = field.get_instance_id()
 
 func _process(delta):
+	var field := get_tree().current_scene
+	# The guide outlives the HUD. End its queue before the first results frame.
+	if field and field.has_method("_town_task_definition") and field.combat and field.ended:
+		if not active.is_empty() or not pending.is_empty() or not last.is_empty():
+			_clear()
+		return
 	poll -= delta
 	if poll > 0: return
 	poll = 0.12
 	_sync_scene()
-	var field := get_tree().current_scene
 	if not field or not field.has_method("_town_task_definition"): return
 	var blocked: bool = get_tree().paused or (not field.combat and (field.quest_ui_suppressed() or (is_instance_valid(field.menu_confirm_dialog) and field.menu_confirm_dialog.visible)))
+	var notice := field.get_node_or_null("Interface/CombatHUD/SystemNotice" if field.combat else "Interface/SystemNotice")
+	blocked = blocked or (notice != null and notice.visible)
 	if active != "" and playing and playing.is_valid():
 		if blocked and playing.is_running():
 			held = true
@@ -169,24 +180,28 @@ func _process(delta):
 	if blocked:
 		if not field.combat and active in ["walk","context"]: dismiss(active)
 		return
+	if field.combat and field.stage_active and is_instance_valid(field.quality_gathering):
+		var source = field.quality_gathering
+		if not source.first_trip and source.can_open_mix() and source.mix_available():
+			hint("field_mix","野外调和","按 {key:alchemy} 调和药剂，查看搭配",5.5)
 	if field.combat and field.stage_active and field.level_id==&"greyford_01" and (field.is_infinite_field() or field.has_method("is_campaign_stream")) and field.town_done(&"c01_cleared") and field.profile_store.save.has_section_key("trial","starter") and not field.portal_ready:
 		if not field.save.has_section_key("trial","spring"):
-			hint("spring_arrival","找一找冒黑泡的泉水","看左侧方位找到雾泉，靠近按 %s 查验。按 %s 查看滴试图鉴。"%[Keys.label("interact"),Keys.label("journal")],7)
-		else: hint("after_errand","这次跟着异变走","按 %s 看地图，完成不同区域的事件，寻找首领门。"%Keys.label("world_map"),7)
+			hint("spring_arrival","找一找冒黑泡的泉水","靠近按 {key:interact} 查验雾泉。按 {key:journal} 查看滴试图鉴。",7)
+		else: hint("after_errand","这次跟着异变走","按 {key:world_map} 查看地图，在不同区域完成事件。",7)
 	if field.combat and field.stage_active and field.level_id==&"patrol_c02" and not field.town_done(&"c02_cleared"):
-		hint("patrol","沿巡逻小路找人","沿路前行。哨点出现后跟随方位，靠近按 %s。滴试图鉴 [%s] 随时可查。"%[Keys.label("interact"),Keys.label("journal")],6)
+		hint("patrol","沿巡逻小路找人","靠近哨点按 {key:interact} 查验。按 {key:journal} 查看滴试图鉴。",6)
 	if field.combat and field.stage_active and field.level_id==&"trade_road_02" and field.save.has_section_key("trial","starter") and not field.save.get_value("trial","road_visited",false):
-		hint("road_arrive","旧商路与受灾村庄 · 初探","取石样，在两个区域各完成一次事件。也可先回村。按 %s 查看滴试图鉴。"%Keys.label("journal"),7)
+		hint("road_arrive","旧商路与受灾村庄","取石样，在两个区域各完成一次事件。按 {key:journal} 查看滴试图鉴。",7)
 	if field.combat and field.stage_active and String(field.level_id) in ["manor_03","pilgrimage_04","capital_05"] and field.save.has_section_key("trial","starter"):
-		hint("route_"+String(field.level_id),field.level_catalog.find_level(field.level_id).display_name,"按 %s 找不同区域的事件，第 2–5 次完成时开门。按 %s 查看滴试图鉴。"%[Keys.label("world_map"),Keys.label("journal")],7)
+		hint("route_"+String(field.level_id),field.level_catalog.find_level(field.level_id).display_name,"按 {key:world_map} 找不同区域的事件，第 2–5 次完成时开门。按 {key:journal} 查看滴试图鉴。",7)
 	if not field.combat:
 		var task:Dictionary = field._town_task_definition()
 		var step := str(task.get("id",""))
-		if active=="context" and description.text!=task.get("description",""): dismiss("context")
+		if active=="context" and description.source!=task.get("description",""): dismiss("context")
 		if step!="V01": dismiss("walk")
 		if step=="V01":
-			var keys := PackedStringArray()
-			for key in Keys.DIRECTIONS: keys.append(Keys.label(key,true))
-			hint("walk","先去药屋看看","用 %s 移动，靠近队长按 %s 对话。" % [" ".join(keys),Keys.label("interact")],6)
+			hint("walk","先去药屋看看","用 {key:movement} 移动，靠近队长按 {key:interact} 对话。",6)
+		elif step == "V02" and field.town_done(&"V01"):
+			hint("alchemy","已解锁药房炼药","按 {key:alchemy} 进入工房",5.5)
 	if active.is_empty() and not pending.is_empty():
 		_show_note(pending.pop_front())

@@ -4,6 +4,7 @@ signal skip_requested
 signal paused_input(event: InputEvent)
 
 const NARRATION := preload("res://scripts/picture_book/narration.gd")
+const HINT := preload("res://scripts/hd2d/input_hint.gd")
 const MAX_ROWS := 3
 const TALK_SPEED := 1.85
 
@@ -25,6 +26,7 @@ func _ready() -> void:
 	visibility_changed.connect(_on_visibility_changed)
 	skip.pressed.connect(skip_requested.emit)
 	skip.place_top_right()
+	line.draw.connect(HINT.draw_story_keys.bind(line))
 	line.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 	$Story/Divider.draw.connect(_draw_divider)
 	next_mark.draw.connect(_draw_arrow)

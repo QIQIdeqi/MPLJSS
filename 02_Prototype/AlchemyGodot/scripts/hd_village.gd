@@ -1,7 +1,6 @@
 extends "res://scripts/hd_outdoor_rig.gd"
 
 const COTTAGE_ART := preload("res://scripts/hd_cottage.gd")
-const HOUSE_3D := preload("res://scripts/hd_village_house3d.gd")
 const V2_SCENERY := preload("res://scripts/hd_village_v2_layout.gd")
 const V2_GAMEPLAY := preload("res://scripts/village_v2_gameplay_runtime.gd")
 const CURIOS := preload("res://scripts/hd2d/village/curios.gd")
@@ -50,7 +49,6 @@ var focus := Vector3.ZERO
 var dialogue_camera_amount := 0.0
 var _dialogue_camera_aim := Vector3.ZERO
 var _dialogue_camera_offset := Vector3.ZERO
-var facet_sample_house: HdVillageHouse3D
 
 var cottage_state: RefCounted
 var cottage_art: COTTAGE_ART
@@ -67,7 +65,15 @@ var _town_card_anchors: Dictionary[String, Vector2] = {}
 ## T-5: GreyfordV2 scenery built off-tree during the prologue (menu.gd). Consumed once by setup().
 static var prebuilt_scenery: Node3D
 
-func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted, field: Node2D) -> void:
+func setup(source: CharacterBody2D, state: RefCounted, field: Node2D) -> void:
+	prepare_site(source, state, field)
+	if not scenery.full_layout:
+		scenery.build()
+	for step in setup_steps():
+		step.call()
+
+
+func prepare_site(source: CharacterBody2D, state: RefCounted, field: Node2D) -> void:
 	cottage_state = state
 	village = field
 	walker = source as LILITA
@@ -85,15 +91,24 @@ func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted
 		scenery.authored_plan=mapping.layout
 		scenery.name = "GreyfordV2"
 		add_child(scenery)
-		scenery.build()
-	mapping.build_collision(field.get_node("WalkBoundaries"), scenery.full_layout)
-	bind_cottage()
-	scenery.bind_outdoor(self)
+
+
+# The 3D collision/pose recipe is shared by both synchronous and covered visits.
+func setup_steps() -> Array[Callable]:
+	var steps: Array[Callable] = [
+		mapping.build_collision.bind(village.get_node("WalkBoundaries"), scenery.full_layout),
+		bind_cottage,
+	]
+	steps.append_array(scenery.outdoor_steps(self))
+	steps.append_array([_setup_visit, setup_town_markers, _finish_visit])
+	return steps
+
+
+func _setup_visit() -> void:
 	# Only a playable visit owns these transient nodes, not standalone preview rigs.
 	curios = CURIOS.new()
 	curios.setup(self)
 	surprises.setup(self)
-	mapping.fit_house_bases(scenery.voxel_village.landmarks)
 	sync_well_delivery()
 	walker_card = make_card(null, walker_height)
 	walker_card.name = "LilitaCard"
@@ -118,7 +133,9 @@ func setup(source: CharacterBody2D, _road: PackedVector2Array, state: RefCounted
 	if "--village-snow-preview" in OS.get_cmdline_user_args():
 		weather.upcoming.assign([WEATHER.Kind.SNOW, WEATHER.Kind.CLEAR])
 		preview_next_weather()
-	setup_town_markers()
+
+
+func _finish_visit() -> void:
 	setup_puddles(puddle_ground_height, RandomNumberGenerator.new().randi())
 	walker.footstep.connect(_on_ground_step)
 	update_view(0.0)
@@ -136,13 +153,11 @@ func _on_ground_step() -> void:
 
 func bind_cottage() -> void:
 	# The reference building and its interactive interior share the same feet.
-	var landmarks := scenery.full_layout
 	cottage_art = COTTAGE_ART.new()
 	cottage_art.name = "Cottage"
 	add_child(cottage_art)
 	cottage_art.position = mapping.anchors["Alchemy"]
 	cottage_art.setup(mapping)
-	landmarks.get_node("Alchemy/Card").hide()
 
 
 func sync_well_delivery(animate:=false) -> void:
@@ -725,31 +740,7 @@ func _update_dialogue_camera(player_at: Vector3, speaker: Sprite3D, delta: float
 	camera.look_at(aim)
 
 
-func toggle_facet_sample() -> void:
-	var original := scenery.full_layout.get_node("RiversideHouse/Card") as Sprite3D
-	if facet_sample_house == null:
-		facet_sample_house = HOUSE_3D.new()
-		facet_sample_house.name = "RiversideFacetSample"
-		add_child(facet_sample_house)
-		var tint := Color(1.04, 0.96, 0.91)
-		snow_materials.append(facet_sample_house.setup(Vector2.ZERO, 1.54, 45.0, 0.64, false, tint, false, true))
-		facet_sample_house.position = mapping.anchors["RiversideHouse"]
-		facet_sample_house.toggle_native_facets(1.54, 0.64, tint)
-		if facet_sample_house.native_facets:
-			var material := facet_sample_house.native_facets.material
-			snow_materials.append(material)
-			material.set_shader_parameter("snow_cover", snow_cover)
-	else:
-		facet_sample_house.visible = not facet_sample_house.visible
-	var projected: Node3D = scenery.riverside_facets.get("RiversideHouse")
-	if projected != null:
-		projected.visible = not facet_sample_house.visible
-	original.visible = projected == null and not facet_sample_house.visible
-	update_foreground(0.0)
-
 func update_foreground(delta: float) -> void:
 	var body_h := 0.73 * walker_card.scale.y
 	scenery.update_occlusion(camera.global_position, walker_card.global_position, delta)
 	cottage_art.update_exterior_occlusion(camera.global_position, walker_card.global_position, body_h, delta)
-	if facet_sample_house and facet_sample_house.visible and facet_sample_house.native_facets:
-		facet_sample_house.native_facets.update_occlusion(camera.global_position, walker_card.global_position, body_h, delta)

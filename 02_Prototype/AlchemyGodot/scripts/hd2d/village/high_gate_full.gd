@@ -30,8 +30,14 @@ func assembly_steps(world: Node3D) -> Array[Callable]:
 	var right := points(layout.paths.south_bank)
 	var grass: StandardMaterial3D = host._tiled_mat("tile_grass.png", Vector3.ONE)
 	var stone := TERRACE_STAIRS.stone_material()
-	return [_banks.bind(left, right, grass), _paths.bind(left, right, grass, stone),
-			_farm.bind(left, right), place_landmarks, _finish_yards.bind(stone)]
+	var steps: Array[Callable] = [_banks.bind(left, right, grass),
+			_paths.bind(left, right, grass, stone), _farm.bind(left, right)]
+	# Keep the survey order, but let the foreground handoff yield between
+	# complete buildings rather than constructing the entire street at once.
+	for row: Dictionary in layout.buildings:
+		steps.append(_place_buildings.bind([row]))
+	steps.append(_finish_yards.bind(stone))
+	return steps
 
 func _banks(left: PackedVector3Array, right: PackedVector3Array, grass: StandardMaterial3D) -> void:
 	_bank("WestMeadow", left, -18.15, true, grass)
@@ -55,11 +61,6 @@ func _farm(left: PackedVector3Array, right: PackedVector3Array) -> void:
 	_build_fields()
 
 func _finish_yards(stone: StandardMaterial3D) -> void:
-	for row: Dictionary in layout.buildings:
-		if row.has("yaw") and row.id!="Watermill":
-			get_node(NodePath(row.id)).rotation_degrees.y=row.yaw
-		if row.has("size"):
-			get_node(NodePath(row.id)).scale = vec(row.size)
 	_seat_pier()
 	_well_medallion()
 	_gate_threshold()
@@ -390,7 +391,7 @@ func _build_fields() -> void:
 		var crops: Array=[]
 		for j in 7:
 			crops.append({"id":GARDEN_CROPS[i%5][j],"along":0.40 if j%2 else 0.58,"depth":(j+.5)/7.0,"flip":j%2==0})
-		sample.build(host,points(layout.farm[i]),{"furrow_count":1,"crop_layout":crops,"crop_scale":1.05,"berm_width":.08,"edge_details":false,"fence_north":false,"fence_east":false,"fence_west":false})
+		sample.build(host,points(layout.farm[i]),{"batch":true,"furrow_count":1,"crop_layout":crops,"crop_scale":1.05,"berm_width":.08,"edge_details":false,"fence_north":false,"fence_east":false,"fence_west":false})
 
 func _pigment(tint:Color,glow:=false)->StandardMaterial3D:
 	var mat:=StandardMaterial3D.new();mat.albedo_color=tint;mat.roughness=.9

@@ -2,17 +2,20 @@ extends "res://scripts/village_v2_geometry.gd"
 
 ## Playable village scenery, in the same world coordinates as the art reference.
 ## The field owns the player, camera, weather, and all gameplay state.
+const LANDMARKS := preload("res://scripts/hd2d/village/landmarks.gd")
 const FULL_LAYOUT := preload("res://scripts/hd2d/village/high_gate_full.gd")
 const SCENERY_PROJECTION := preload("res://scripts/hd2d/village/high_gate_projection.gd")
 const GROUND_SNOW := preload("res://shaders/village_v2_ground_snow.gdshader")
 const VOXEL_VILLAGE := preload("res://scripts/hd2d/village/scenery.gd")
+
+# Yield between completed construction/registration steps, never mid-mesh.
+const SLICE_USEC := 4500
 
 var authored_plan:Dictionary={}
 var full_layout: FULL_LAYOUT
 var snow_surface := ShaderMaterial.new()
 var snow_receivers: Array[MeshInstance3D] = []
 var snow_cover := 0.0
-var riverside_facets: Dictionary = {}
 var projected_scenery := SCENERY_PROJECTION.new()
 var grass_surface := preload("res://scripts/village_v2_grass_surface.gd").new()
 const GRASS_FIELD := preload("res://scripts/interactive_grass_field.gd")
@@ -30,12 +33,14 @@ func build(retire: Semaphore = null) -> void:
 
 # Cold loads use the same recipe as a prepared book, but avoid dispatching
 # one texture readback per frame from a new worker while the player waits.
-func build_sliced(tree: SceneTree) -> void:
+func build_sliced(tree: SceneTree, step_finished := Callable()) -> void:
 	_begin_layout()
 	var start := Time.get_ticks_usec()
 	for step in full_layout.assembly_steps(self):
 		step.call()
-		if Time.get_ticks_usec() - start >= 9000:
+		if step_finished.is_valid():
+			step_finished.call()
+		if Time.get_ticks_usec() - start >= SLICE_USEC:
 			await tree.process_frame
 			start = Time.get_ticks_usec()
 	_finish_layout()
@@ -50,61 +55,61 @@ func _begin_layout() -> void:
 
 func _finish_layout() -> void:
 	riverside.build(full_layout)
-	var cottage_footprint := full_layout.get_node("Alchemy/Footprint") as StaticBody3D
-	cottage_footprint.collision_layer = 0
-	cottage_footprint.collision_mask = 0
-	_yard_prop("Granary","Crates",Vector3(-1.44,0,.19),.42,-22)
-	_yard_prop("Granary","Barrel",Vector3(-1.64,0,-.13),.34,0)
-	_yard_prop("Smithy","Barrel",Vector3(-1.20,0,-.48),.39,0)
-	_yard_prop("EastHouse","Bench",Vector3(-.85,0,-.13),.40,-25)
-
-
-
-
-func _yard_prop(yard: String, kind: String, at: Vector3, height: float, yaw: float) -> void:
-	var group := full_layout.get_node(yard)
-	var prop := Node3D.new()
-	prop.name = kind + "3D"
-	prop.rotation_degrees.y = yaw
-	group.add_child(prop)
-	prop.position = at
-	var footprint := Vector3(0.55, height, 0.22) if kind == "Bench" else Vector3(height, height, height)
-	_solid(prop, "YardPropBody", Vector3.UP * height * 0.5, footprint)
-
-
-func build_native_landmark(group: Node3D, row: Dictionary) -> bool:
-	# Keep the original rotating wheel and bearing as anchors for the voxel mill.
-	if row.id != "Watermill":
-		return false
-	var mill := preload("res://scripts/village_v2_watermill.gd").new()
-	mill.name = "WatermillFacets"
-	group.rotation_degrees.y=float(row.get("yaw",0))
-	group.add_child(mill)
-	mill.build_mill(full_layout, float(row.height))
-	full_layout.landmark_facets.append(mill)
-	var width := float(row.height) * mill.CANVAS.aspect()
-	_solid(group, "Footprint", Vector3(0, 0.44, -0.20), Vector3(width * 0.65, 0.88, 0.46))
-	_add_contact_shadow(group, width * 0.92, 0.56)
-	return true
+	for row: Dictionary in LANDMARKS.YARDS:
+		var group := full_layout.get_node(NodePath(row.parent))
+		var prop := Node3D.new()
+		prop.name = String(row.model).get_file().to_pascal_case() + "3D"
+		prop.transform = LANDMARKS.yard_frame(row)
+		group.add_child(prop)
+		prop.set_meta(&"model", row.model)
+		prop.set_meta(&"height", row.height)
+		full_layout.yards.append(prop)
 
 
 func bind_outdoor(rig: Node3D) -> void:
+	for step in outdoor_steps(rig):
+		step.call()
+
+
+func outdoor_steps(rig: Node3D) -> Array[Callable]:
+	return [
+		_prepare_landmarks.bind(rig),
+		_mount_landmarks.bind(rig),
+		_bind_ground,
+		_finish_ground,
+		_mount_riverside.bind(rig),
+		_finish_outdoor.bind(rig),
+	]
+
+
+func _prepare_landmarks(rig: Node3D) -> void:
 	# Keep the forge light at the surveyed smithy entrance.
 	var smith := full_layout.get_node_or_null("Smithy") as Node3D
 	if smith != null:
 		rig.add_lamp_at_world(smith.global_position + Vector3(0.15, 0.78, 0.35), 2.05)
-	# Gameplay has already registered the immutable terrain and colliders.
+	# Gameplay has already registered the immutable terrain and floor.
 	# Only the render triangles beneath the actual flat interior are lowered.
 	var room := rig.cottage_art.voxel_room as MeshInstance3D
 	var origin := full_layout.to_local(room.global_position)
 	var floor := preload("res://scripts/hd_cottage.gd").ROOM_FLOOR
 	full_layout.relieve_room_ground(Rect2(Vector2(origin.x,origin.z)+floor.position,floor.size),origin.y-.035)
+
+
+func _mount_landmarks(rig: Node3D) -> void:
 	voxel_village = VOXEL_VILLAGE.new()
-	voxel_village.mount(full_layout, rig, projected_scenery, riverside_facets)
-	_bind_ground()
+	voxel_village.mount(full_layout, rig, projected_scenery)
+
+
+func _finish_ground() -> void:
 	grass_surface.setup(full_layout)
 	voxel_village.finish_dressing(grass_surface)
+
+
+func _mount_riverside(rig: Node3D) -> void:
 	riverside_art.mount(riverside, projected_scenery, rig, grass_surface)
+
+
+func _finish_outdoor(rig: Node3D) -> void:
 	# A cancelled prebuild never binds to the world. Do not allocate an
 	# unattached grass node until there is a viewport and an owner for it.
 	interactive_grass = GRASS_FIELD.new()
@@ -166,15 +171,23 @@ func _terrain_material(shader: Shader, tile: Texture2D, tiles_per_unit: float, r
 	return material
 
 
+# These three immutable source tiles are also used by the 2D game. Cache
+# only the mipmapped variants so returning does not stall for GPU readbacks.
+static var _mipped_tiles: Dictionary[Texture2D, Texture2D] = {}
+
+
 func _mipped_tile(texture: Texture2D) -> Texture2D:
-	# These tiles are also used by the 2D game; keep their import settings intact.
+	if _mipped_tiles.has(texture):
+		return _mipped_tiles[texture]
 	var image := texture.get_image()
 	if image.has_mipmaps():
+		_mipped_tiles[texture] = texture
 		return texture
 	if image.is_compressed():
 		image.decompress()
 	image.generate_mipmaps()
-	return ImageTexture.create_from_image(image)
+	_mipped_tiles[texture] = ImageTexture.create_from_image(image)
+	return _mipped_tiles[texture]
 
 
 func update_occlusion(eye: Vector3, feet: Vector3, delta: float) -> void:

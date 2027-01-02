@@ -88,7 +88,7 @@ func _run() -> void:
 		var world := Vector2(643,384)
 		var view: Vector2 = map._project(world)
 		_check(map._allowed(world), "画布坐标对应村庄可走区域")
-		_check(not map._allowed(Vector2(1,1)), "不可将室外任务放进不可通行区域")
+		_check(not map._allowed(map._bounds.position - Vector2.ONE) and not map._allowed(Vector2(327, 210)), "不可将室外任务放进不可通行区域")
 		var click := InputEventMouseButton.new()
 		click.button_index = MOUSE_BUTTON_LEFT
 		click.pressed = true

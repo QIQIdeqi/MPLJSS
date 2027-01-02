@@ -7,6 +7,7 @@ signal basic_crystal_cast
 signal basic_skill_cast
 signal basic_skill_hit(entry: Dictionary, at: Vector2)
 
+const TRAITS := preload("res://scripts/family_hit_traits.gd")
 const SKILLS := preload("res://data/skills/skill_data.gd")
 const ABILITIES := preload("res://data/alchemy_abilities/alchemy_ability_data.gd")
 const COMBO_RULES := preload("res://scripts/skills/skill_combo_rules.gd")
@@ -49,6 +50,7 @@ var damage_scale := 1.0
 var combo_rules := COMBO_RULES.new()
 
 var walk_bonus := 0.0
+var walk_source: Dictionary = {}
 var injury_count := 0
 var bolt_count := 0
 var _reactive_fields := 0
@@ -301,7 +303,7 @@ func quality_slow(runtime: SkillRuntime, cast: Dictionary, enemy: Dictionary, fr
 	if quality_mode and _slow_immune(enemy):
 		return
 	var previous := float(enemy.get("slow_left", 0.0))
-	enemy.slow_left = maxf(previous, result.total)
+	TRAITS.apply_duration(enemy,"slow",result.total)
 	enemy.slow_factor = minf(float(enemy.get("slow_factor", 1.0)) if previous > 0.0 else 1.0, 1.0 - fraction)
 	quality_receipt(runtime, cast, result, maxf(0.0, enemy.slow_left - previous), cost, "control")
 	if enemy.slow_left > previous:
@@ -361,11 +363,18 @@ func clear() -> void:
 	runtimes.clear()
 	clear_active()
 
+# Retain the winning cast, never a copied timer. Its owner controls pause and expiry.
+func offer_walk_bonus(amount: float, cast: Dictionary) -> void:
+	if amount > walk_bonus:
+		walk_bonus = amount
+		walk_source = cast
+
 func clear_active() -> void:
 	_battle_generation += 1
 	_kill_repeats.clear()
 	_family_cast = {}
 	walk_bonus = 0.0
+	walk_source = {}
 	injury_count = 0
 	bolt_count = 0
 	_reactive_fields = 0
@@ -386,6 +395,7 @@ func cast_equipped(delta: float, player_pos: Vector2, enemies: Array, apply_hit:
 	quality_origin = player_pos
 	quality_enemies = enemies
 	walk_bonus = 0.0
+	walk_source = {}
 	if quality_runes != null:
 		quality_runes.tick(delta, player_pos, enemies)
 	if generation != _battle_generation:

@@ -6,6 +6,7 @@ var assay:Dictionary={}
 var pending_assay:Dictionary={}
 var tried_sites:Dictionary={}
 var signal_lit:=false
+const RUSH_SECONDS := 2.5
 var rush_until:=0.0
 
 # Ordinary late-campaign salvage only. React during this encounter, then
@@ -106,7 +107,6 @@ const ACTIVE_LIMIT := 100.0
 const ACTIVITY_RANGE := 620.0
 const DEFEND_TIME := 25.0
 const MAX_BUFF := 3
-const DEFENSE_PROP := preload("res://art/crates.png")
 enum State { NONE, OFFERED, ACTIVE, RESULT }
 
 var field: Node2D
@@ -135,6 +135,7 @@ var result_left := 0.0
 var discovered := false
 var interaction: Dictionary = {}
 var result := ""
+var result_detail := ""
 var targets: Array[Vector2] = []
 var done: Array[bool] = []
 var armed: Array[bool] = []
@@ -147,7 +148,6 @@ var attack_slots_left := 0
 var spawn_retry_at := 0.0
 var objective_hp := 100.0
 var stone_patch_used := false
-var objective_art: Sprite2D
 var waves := 0
 var elite_live := false
 var buffs := 0
@@ -247,6 +247,9 @@ func uses_large_objectives() -> bool: return false
 
 # The physical landmark exists only while this exact offer can be played.
 # A completed/failed site must never keep an interactive-looking marker.
+func defending_site() -> bool:
+	return state == State.ACTIVE and kind == C.Kind.DEFEND
+
 func region_prop_visible() -> bool:
 	return is_instance_valid(field) and RegionStories.OBJECTS.has(field.level_id) \
 		and discovered and (state == State.OFFERED or state == State.ACTIVE)
@@ -282,20 +285,20 @@ func _probe_feedback(index:int) -> void:
 			if white_root_site():
 				findings=["黑斑也长在石缝里。","试剂冒泡了，雾气来自地下。","样本齐了 · 回取样架停步核对" if uses_streamed_objectives() else "样本齐了，黑雾正往一处汇聚。"]
 				if assay.get("action")=="haste":
-					rush_until=elapsed+2.5
+					rush_until=elapsed+RUSH_SECONDS
 					field._hero_receipt("热滴疾行 +30%",Color("ffbd72"),field.player.position)
 					if not assay.has("axis"): field.burst(targets[index],ROOT_GROUND.FIRE)
 				elif assay.get("action")=="trace":
 					findings[1]="白根结霜了，站稳时伤害减半。"
 	if assay.get("site")=="bloom" and assay.action=="haste":
 		assay.pollen=targets[index]
-		rush_until=elapsed+2.5
+		rush_until=elapsed+RUSH_SECONDS
 		field._hero_receipt("花火回到种植盆" if all_finished() else "花火接力 · 疾行 +30%",ROOT_GROUND.FIRE,targets[index])
 	if assay.get("site")=="seep" and not assay.has("axis"):
 		assay.axis=center.direction_to(targets[index])
 		var side:=ROOT_GROUND.direction(assay.axis)
 		var ground:="霜阵" if assay.action=="trace" else "火线"
-		field.show_pickup_notice("首株在%s · 装瓶后，粮仓%s侧会生出%s"%[side,side,ground])
+		field.show_pickup_notice("首株在%s\n装瓶后粮仓%s侧会生出%s"%[side,side,ground])
 		print("ROOT_FIRST ",assay.action," ",side," ",assay.axis)
 	elif not findings.is_empty():
 		field.show_pickup_notice(findings[clampi(done.count(true)-1,0,2)])
@@ -309,31 +312,32 @@ func _reward_landing(origin: Vector2, intended: Vector2, occupied: Array[Vector2
 	return Placement.payout_landing(field, origin, intended, occupied)
 
 func _on_event_success() -> void:
-	var repeated:bool=field.get("boss_gate_progress")!=null and field.boss_gate_progress.completed.has(coord)
+	var repeated: bool = field.get("boss_gate_progress") != null and field.boss_gate_progress.completed.has(coord)
 	if field.on_world_event_completed(coord, center):
-		result += " · Boss 门已出现"
+		result_detail = "首领门已出现"
 	elif field.level_id==&"patrol_c02":
 		if field.patrol_safe():
 			result_left=5.0
 			field.clear_webs()
 			field.clear_combat_effects()
-		result="找到队长了！他还活着。" if field.patrol_safe() else "哨兵指向林子。沿路找下一处动静。"
-		if field.patrol_safe() and field.town_done(&"c02_cleared"): result="哨道上的伏兵清干净了。"
-	elif field.get("quality_gathering") and field.quality_gathering.errand and not field.quality_gathering.first_trip:
-		if field.quality_gathering.guided_departure():
-			result += " · 药包已收好，随时可以回村交药"
+			if not field.town_done(&"c02_cleared"):
+				result_detail = "已找到队长"
 		else:
-			result += " · 首领门已显形" if field.portal_ready else " · 雾中传来了回响"
+			result_detail = "沿路寻找下一处动静"
 	elif field.get("quality_gathering") and field.quality_gathering.first_trip:
-		result += " · 药屋委托的矿皮已可采集" if not field.quality_gathering.sites[1].get("harvested",false) else " · 继续寻找露水"
-	elif field.level_id==&"trade_road_02" and field.get("quality_gathering") and field.quality_gathering.road and field.quality_gathering._road_sampled():
-		if not field.portal_ready:
-			result+=" · 本区已计，奖励照收。请去下一区" if repeated else " · 本区已计，还需调查 %d 区"%maxi(0,field.road_goal()-field.boss_gate_progress.completed.size())
+		if not field.quality_gathering.sites[1].get("harvested",false):
+			result_detail = "白霜矿皮可采集"
+	elif field.get("quality_gathering") and field.quality_gathering.errand:
+		if field.portal_ready:
+			result_detail = "首领门已出现"
 	elif field.boss_gate_progress and not field.portal_ready:
 		if repeated:
-			result+=" · 本区已计，奖励照收。换区才推进"
+			result_detail = "本区已计，请前往其他区域"
+		elif field.level_id==&"trade_road_02" and field.get("quality_gathering") and field.quality_gathering.road and field.quality_gathering._road_sampled():
+			result_detail = "还需调查 %d 区" % maxi(0,field.road_goal()-field.boss_gate_progress.completed.size())
 		else:
-			result+=" · 已调查 %d 区，前往下一区"%field.boss_gate_progress.completed.size()
+			result_detail = "已调查 %d 区" % field.boss_gate_progress.completed.size()
+
 
 func reset_distance(first: bool) -> void:
 	var interval := FIRST_WALK if first else NEXT_WALK
@@ -515,7 +519,7 @@ func interact() -> bool:
 		stone_patch_used=true
 		objective_hp=minf(100.0,objective_hp+30.0)
 		field.burst(center,Color("#70eed9"))
-		field.show_pickup_notice("石粉封住裂缝 · 药箱耐久恢复至 %d%%，石样仍可寻门"%ceili(objective_hp))
+		field.show_pickup_notice("药箱耐久恢复至 %d%%\n石样仍可寻门"%ceili(objective_hp))
 		return true
 	if offer.id == "event_open":
 		if Assay.inspect(self): return true
@@ -749,8 +753,6 @@ func start() -> void:
 	done.clear()
 	armed.clear()
 	tokens.clear()
-	if kind == C.Kind.DEFEND:
-		objective_art = field.make_sprite(DEFENSE_PROP, center, Vector2(55, 53), 0.4)
 	match kind:
 		C.Kind.INTERACT, C.Kind.SECTORS, C.Kind.ALTARS:
 			for site in sites:
@@ -969,9 +971,7 @@ func finish(success: bool, reason := "") -> void:
 	result_left = 3.5
 	var mastered := success and mastery()
 	result = "精通达成" if mastered else ("事件完成" if success else reason)
-	if is_instance_valid(objective_art):
-		objective_art.queue_free()
-		objective_art = null
+	result_detail = "" if success else reason
 	for entry in mobs():
 		EnemyArrival.depart(field, entry.body)
 		field.enemies.erase(entry)
@@ -982,7 +982,6 @@ func finish(success: bool, reason := "") -> void:
 		_reward_fountain(mastered)
 		if field.has_method("talent_complete_site"):
 			field.talent_complete_site(talent_site_key(), kind != C.Kind.INTERACT)
-			result += _compass_caption()
 		_on_event_success()
 		Assay.collect(self)
 	else:
@@ -990,6 +989,8 @@ func finish(success: bool, reason := "") -> void:
 		# enemies, interaction progress, or elapsed time can be carried back.
 		_on_event_retry()
 		_reset_failed_attempt()
+	if is_instance_valid(view):
+		view.announce_result(success,mastered)
 	if field.has_method("candidate_audio_event"):
 		field.candidate_audio_event(false,success)
 
@@ -1094,6 +1095,6 @@ func mastery_label() -> String:
 		return ""
 	var timer := "精通剩余  %d 秒" % ceili(remaining)
 	match kind:
-		C.Kind.DEFEND: return timer + "   ·   耐久 ≥70%"
-		C.Kind.EMPOWERED: return timer + "   ·   强化 ≤1 层"
+		C.Kind.DEFEND: return timer + "\n精通要求　耐久 ≥70%"
+		C.Kind.EMPOWERED: return timer + "\n精通要求　强化 ≤1 层"
 	return timer

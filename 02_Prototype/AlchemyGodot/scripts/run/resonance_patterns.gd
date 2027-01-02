@@ -2,6 +2,7 @@ extends RefCounted
 
 ## Gameplay clock for two-stage relays, moving domains and synchronous joint strikes.
 ## The host owns combat stats, receipts, persistence and independent damage attribution.
+const TRAITS := preload("res://scripts/family_hit_traits.gd")
 const CONTOUR := preload("res://scripts/run/resonance_contour.gd")
 const RULES := preload("res://scripts/run/quality_reactions.gd")
 const CATALOG := preload("res://scripts/skills/quality_skill_catalog.gd")
@@ -447,7 +448,7 @@ func _joint(stage: int, finish: bool) -> void:
 			for e: Dictionary in hits:
 				var can_freeze: bool = _movable(e) and not e.get("freeze_immune", false)
 				if can_freeze and stage != 2 and count < 3:
-					e.freeze_left = maxf(float(e.get("freeze_left", 0.0)), 0.6)
+					TRAITS.apply_duration(e,"freeze",0.6)
 					count += 1
 				var mult := 0.69 if enemies.size() == 1 or not can_freeze else float(JOINT.crystal)
 				h.hit(e, mult * weight, "晶棱重压")

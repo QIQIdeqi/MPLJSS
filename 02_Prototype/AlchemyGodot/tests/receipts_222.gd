@@ -55,7 +55,7 @@ func _initialize() -> void:
 	var report:={"boss_name":"庄园主","total_kills":106,"boss_seconds":99.38,"total_materials":64,
 		"kills":{"稻草人":40,"庄园主":1,"野猪":26,"骷髅":20,"史莱姆":8,"小蝙蝠":11},
 		"materials":{"露水":20,"雾苔":18,"白根":1,"野莓":8,"粗盐":11,"花粉":6},
-		"reactions":stage._reaction_report(),"status":"返回村庄后结算本次收获。"}
+		"reactions":b.report_lines(),"status":"返回村庄后结算本次收获。"}
 	sheet.present(report)
 	stage.ENTRY_RESULTS.victory(sheet,&"greyford_01")
 	for i in 5: await process_frame

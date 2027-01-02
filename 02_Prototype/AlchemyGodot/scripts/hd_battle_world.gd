@@ -3,6 +3,7 @@ extends "res://scripts/hd_outdoor_rig.gd"
 enum ViewAngle { LOW, MID, OVERHEAD }
 
 const LANDSCAPE := preload("res://scripts/hd_battle_landscape.gd")
+const MODEL_FOOT := preload("res://scripts/hd2d/model_footprint.gd")
 const GRANARY_CAMERA := preload("res://scripts/hd2d/granary_camera.gd")
 const GRANARY := preload("res://scripts/hd2d/abandoned_granary.gd")
 const PORTAL_LIGHT := preload("res://shaders/hd_battle_portal_light.gdshader")
@@ -469,13 +470,10 @@ func rebuild() -> void:
 	rain_layout_seed = next_seed
 	rain_obstacles.clear()
 	for block in field.blocks:
-		var collider := block.get_child(0) as CollisionShape2D
-		var size_m: Vector2 = collider.shape.size * UNITS_PER_PIXEL
-		rain_obstacles.append(Rect2(block.position * UNITS_PER_PIXEL - size_m * 0.5, size_m))
+		var bounds := MODEL_FOOT.bounds(block)
+		rain_obstacles.append(Rect2(bounds.position * UNITS_PER_PIXEL, bounds.size * UNITS_PER_PIXEL))
 	if not field.is_infinite_field():
 		clear_skill_fx()
-	for prop in field.props:
-		prop.visibility_layer = SOURCE_HIDDEN_LAYER
 	if field.level_id == &"greyford_01_boss" and field.stage_is_boss:
 		# The granary supplies its own ground, voxel scenery and movement edge.
 		return
@@ -484,7 +482,7 @@ func rebuild() -> void:
 		if boundary:
 			boundary.hide()
 	elif field.is_infinite_field():
-		landscape.sync_chunks(field.infinite_layout.active_chunks, field.props_by_chunk())
+		landscape.sync_chunks(field.infinite_layout.active_chunks)
 		if boundary:
 			boundary.hide()
 	else:
@@ -593,7 +591,7 @@ func _sync_granary() -> void:
 		return
 	if room.has_area():
 		granary = GRANARY.new()
-		granary.configure(room, UNITS_PER_PIXEL)
+		granary.configure(room, UNITS_PER_PIXEL, field)
 		add_child(granary)
 		_prepare_granary_materials()
 		local_lights.append_array(granary.lamps)
@@ -767,13 +765,8 @@ func update_actor_cards() -> void:
 		var actor:Sprite2D=gather.witness.sprite
 		update_card(actor,actor.position,live)
 	var region_prop_active := _sync_region_event_site()
-	if region_prop_active and is_instance_valid(field.world_events.objective_art):
-		field.world_events.objective_art.visibility_layer = SOURCE_HIDDEN_LAYER
-		landscape.clear_objective()
-	elif field.world_events and is_instance_valid(field.world_events.objective_art):
-		var objective: Sprite2D = field.world_events.objective_art
-		objective.visibility_layer = SOURCE_HIDDEN_LAYER
-		landscape.show_objective(surface_at(objective.position))
+	if not region_prop_active and field.world_events and field.world_events.defending_site():
+		landscape.show_objective(surface_at(field.world_events.center))
 	else:
 		landscape.clear_objective()
 	_update_loot_cards(live)
@@ -794,8 +787,15 @@ func update_actor_cards() -> void:
 			raised_hits.remove_at(i)
 			continue
 		update_effect_cards(hit, live, 0.19)
+	# PixelFX remains the magical light inside the actual hinged entrance.
+	for entrance in field.active_thresholds:
+		var effect := entrance.get_parent() as Node2D
+		entrance.project(self, surface_at(effect.position))
+		entrance.projection.update_battle(camera.get_camera_transform().origin,
+				surface_at(field.player.position), .64, get_process_delta_time())
+		if entrance.door.fraction > .05:
+			update_effect_cards(effect, live, .03, true)
 	if is_instance_valid(field.portal):
-		update_effect_cards(field.portal, live, 0.03, true)
 		if not portal_beam:
 			portal_beam = make_portal_beam()
 		var strike := pow(1.0 - clampf(field.boss_gate_reveal_age / 1.02, 0.0, 1.0), 2.0)

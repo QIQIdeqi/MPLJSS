@@ -12,6 +12,8 @@ const FOOTPRINT_RIGHT := 436.0
 const OUTER_LANDING_Y := 268.0
 const EXIT_BEACON := Vector2(341, 244)
 const WORKBENCH := Vector2(262, 166)
+# The book stays on the desk. The visitor stands south of the cabinet.
+const WORKBENCH_APPROACH := WORKBENCH + Vector2.DOWN * 31.0
 const CAMERA_CENTER := Vector2(330, 195)
 const CAPTAIN := Vector2(392, 170)
 const INTERACTION_RADIUS := 56.0
@@ -28,7 +30,7 @@ func at_door(feet: Vector2) -> bool:
 	return feet.x >= DOOR_LEFT and feet.x <= DOOR_RIGHT
 
 func in_footprint(feet: Vector2) -> bool:
-	# The north edge follows RoadAndRiverbank. Only the doorway has an outer landing.
+	# The north edge follows the surveyed cutaway wall. Only the doorway has an outer landing.
 	if feet.x < FOOTPRINT_LEFT or feet.x > FOOTPRINT_RIGHT:
 		return false
 	var north := lerpf(129.0, 153.0, inverse_lerp(FOOTPRINT_LEFT, FOOTPRINT_RIGHT, feet.x))

@@ -6,11 +6,13 @@ const LOOK := preload("res://scripts/manor/manor_art.gd")
 var role := ""
 var manor_slot := -1
 var cooldown := 0.0
+const HASTE_SECONDS := 4.0
 var haste := 0.0
 var rally_in := 0.0
 var cast: Dictionary = {}
 var left := true
 var stride := 0.0
+var walking := false
 var recall_alpha := 1.0
 
 func prime(lord: Sprite2D, bounds: Rect2, slot: int) -> void:
@@ -35,6 +37,7 @@ func plant(job: String, at: Vector2, bounds: Rect2, player_position: Vector2) ->
 	haste = 0.0
 	rally_in = 0.0
 	stride = 0.0
+	walking = false
 	recall_alpha = 1.0
 	role = job
 	left = at.x >= player_position.x
@@ -54,10 +57,12 @@ func crowd_mobility() -> float:
 func update_art() -> void:
 	if dying:
 		return
-	if cast.is_empty():
-		LOOK.pose(art, role, 0.0, left)
-	else:
+	if not cast.is_empty():
 		LOOK.pose(art, cast.action, float(cast.time) + float(cast.warning), cast.left)
+	elif walking:
+		LOOK.hand_walk(art,role,stride,left)
+	else:
+		LOOK.pose(art, role, 0.0, left)
 	art.position = CONTACT.recoil(_impulse, (HIT_FLASH_SECONDS - hurt_left) * 1.5)
 	var flash := hurt_left > 0.0
 	var tint := HIT_FLASH_TINT if flash else Color.WHITE

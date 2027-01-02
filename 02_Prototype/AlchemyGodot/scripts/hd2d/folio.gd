@@ -1,5 +1,6 @@
 extends RefCounted
 ## Small common palette for the atlas, forge, title and system controls.
+const INPUT := preload("res://scripts/hd2d/input_hint.gd")
 const VEIL := preload("res://ui/workshop_veil.tres")
 const IMPRINT := preload("res://ui/workshop_imprint.tres")
 const INK := Color("#241e2a")
@@ -29,6 +30,29 @@ static func box(fill: Color, edge: Color, r := 4, width := 1) -> StyleBoxFlat:
 	result.set_corner_radius_all(r)
 	result.corner_detail = 5
 	return result
+
+
+# The same tooltip skin and text layout for native menu tips and non-interactive HUD tips.
+static func tooltip(for_text: String, compact_width := 0.0) -> PanelContainer:
+	if for_text.strip_edges().is_empty():
+		return null
+	var panel := PanelContainer.new()
+	var style := box(Color("17141dfb"), BRASS, 6)
+	style.set_content_margin_all(12)
+	panel.add_theme_stylebox_override("panel",style)
+	var label := preload("res://scripts/hd2d/input_line.gd").new()
+	label.add_theme_color_override("font_color",PAPER)
+	label.add_theme_font_size_override("font_size",16)
+	if "{" in for_text:
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.add_theme_constant_override("line_spacing", 8)
+		label.custom_minimum_size.y = 34
+	label.set_copy(for_text)
+	if compact_width > 0.0 or "\n" in for_text:
+		label.custom_minimum_size.x = compact_width if compact_width > 0.0 else 335
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(label)
+	return panel
 
 
 static func display_font() -> SystemFont:
@@ -217,7 +241,7 @@ static func gold_plate(hot := false) -> StyleBoxFlat:
 
 
 ## Entries are "key|action". Draw only on the host's normal redraw (not per frame).
-static func keys(node: Control, items: Array, bottom_right := Vector2.ZERO) -> void:
+static func keys(node: Control, items: Array, bottom_right := Vector2.ZERO, field := false) -> void:
 	if items.is_empty():
 		return
 	var anchor: Vector2 = bottom_right if bottom_right != Vector2.ZERO else node.size
@@ -229,7 +253,7 @@ static func keys(node: Control, items: Array, bottom_right := Vector2.ZERO) -> v
 		var parts := str(raw).split("|", true, 1)
 		if parts.size() < 2 or parts[0].is_empty():
 			continue
-		var key_w := maxf(22, ceilf(font.get_string_size(parts[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 1).x) + 12)
+		var key_w := INPUT.width(font,parts[0],fs - 1)
 		var text_w := ceilf(font.get_string_size(parts[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
 		length += key_w + text_w + 26
 		rows.append([parts[0], parts[1], key_w, text_w])
@@ -237,15 +261,25 @@ static func keys(node: Control, items: Array, bottom_right := Vector2.ZERO) -> v
 		return
 	var x := anchor.x - length - 20.0
 	var y := anchor.y - 28.0
-	node.draw_rect(Rect2(x-16,y-19,length+36,38),Color("#18141df2"))
-	for i in 16:
-		node.draw_rect(Rect2(x-80+i*4,y-19,4,38),Color(0.094,0.078,0.114,0.95*i/16.0))
-	for offset in [-19,19]:
-		node.draw_line(Vector2(x-16,y+offset),Vector2(anchor.x,y+offset),Color("#bb925875"))
-	var cap := box(Color("#f2d194"),Color.TRANSPARENT,4,0)
+	if field:
+		# At compact widths lift the group above the skill rack.
+		if x < anchor.x * 0.5 + 264:
+			y -= 90
+		var rect := Rect2(x-20,y-21,length+37,42)
+		var backing := box(Color("#15121bde"), Color(LINE,0.75), 7)
+		backing.shadow_color = Color("#150b0866")
+		backing.shadow_size = 3
+		backing.shadow_offset = Vector2(0,2)
+		node.draw_style_box(backing,rect)
+		node.draw_line(rect.position+Vector2(8,1),Vector2(rect.end.x-8,rect.position.y+1),Color(HONEY,0.26))
+	else:
+		node.draw_rect(Rect2(x-16,y-19,length+36,38),Color("#18141df2"))
+		for i in 16:
+			node.draw_rect(Rect2(x-80+i*4,y-19,4,38),Color(0.094,0.078,0.114,0.95*i/16.0))
+		for offset in [-19,19]:
+			node.draw_line(Vector2(x-16,y+offset),Vector2(anchor.x,y+offset),Color("#bb925875"))
 	for row in rows:
-		node.draw_style_box(cap,Rect2(x,y-11,row[2],22))
-		node.draw_string(font,Vector2(x,y+5),row[0],HORIZONTAL_ALIGNMENT_CENTER,row[2],fs-1,DEEP)
+		INPUT.draw(node,Vector2(x,y),row[0],fs-1)
 		x += row[2]+8
 		node.draw_string(font,Vector2(x,y+5),row[1],HORIZONTAL_ALIGNMENT_LEFT,-1,fs,PAPER)
 		x += row[3]+18

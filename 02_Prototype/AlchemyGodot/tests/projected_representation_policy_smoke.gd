@@ -1,8 +1,7 @@
 extends SceneTree
 
 const REGISTRY := preload("res://scripts/projected_scenery/world_projection.gd")
-const PROFILE := preload("res://scripts/projected_scenery/profile.gd")
-const ART := preload("res://art/village_hd/BankRocks.png")
+const PROPS := preload("res://scripts/hd2d/regions/props.gd")
 var failures := 0
 var checks := 0
 
@@ -17,29 +16,21 @@ func check(ok: bool, label: String) -> void:
 
 func run() -> void:
 	var registry := REGISTRY.new()
-	for kind: String in ["StoneTrough", "WaterBasin", "FarmPond", "WoodFence", "Lamp", "Crate", "Unknown"]:
-		var source := Sprite3D.new()
-		# The same bitmap can be embedded in a rock prop or a structural rim.
-		# Specific structure names are reviewed before texture-name heuristics.
-		var bitmap := Image.create(8, 8, false, Image.FORMAT_RGBA8)
-		bitmap.fill(Color.WHITE)
-		source.texture = ImageTexture.create_from_image(bitmap) if kind == "Unknown" else ART
-		source.offset = Vector2(5, source.texture.get_height() * 0.5)
-		source.rotation_degrees.x = -27.0
-		root.add_child(source)
-		var piece = registry.project(source, kind)
-		check(piece.profile == PROFILE.FLAT and is_zero_approx(piece.art.mesh.get_aabb().size.z), kind + " stays a single rigid plane")
-		check(piece.art.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size() == 6, kind + " does not incur a subdivided mesh")
-	var stone := Sprite3D.new()
-	stone.texture = ART
-	root.add_child(stone)
-	var rock = registry.project(stone, "BankRocks")
-	check(rock.profile == &"stone" and rock.art.mesh.get_aabb().size.z > 0.001, "recovered rounded natural rock has the restrained depth profile")
-	var explicit := Sprite3D.new()
-	explicit.texture = ART
-	explicit.set_meta("projected_profile", &"flat")
-	root.add_child(explicit)
-	var override = registry.project(explicit, "BankRocks")
-	check(override.profile == &"flat", "asset-reviewed override can opt out of inferred depth")
+	var stage := Node3D.new()
+	root.add_child(stage)
+	for id: String in ["village/trough", "common/rock", "common/fence", "common/lantern",
+			"common/crates", "common/oak", "regions/urn", "regions/gate"]:
+		var anchor := PROPS.mount(stage, registry, id, Vector3.ZERO, 1.0, .53)
+		var model: MeshInstance3D = anchor.get_child(0)
+		check(model.mesh is ArrayMesh and model.mesh.has_meta("solid_cells"), id + " is a volume")
+		check(model.get_aabb().size.z > .025 and model.mesh.get_surface_count() == 1, id + " baked depth")
+		check(registry.mesh_groups.size() == 1 and registry.mesh_groups[0].has_voxels(),
+				id + " uses the shared visibility registry")
+		check(anchor.find_children("*","Sprite3D",true,false).is_empty(), id + " has no source card")
+		registry.remove_scope(anchor)
+		anchor.free()
+		check(registry.mesh_groups.is_empty(), id + " released")
+	check(not registry.has_method("project"), "retired sprite adapter is unreachable")
+	stage.free()
 	print("REPRESENTATION POLICY %d/%d passed" % [checks - failures, checks])
 	quit(1 if failures else 0)

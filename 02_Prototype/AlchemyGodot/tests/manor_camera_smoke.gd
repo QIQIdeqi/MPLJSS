@@ -119,9 +119,17 @@ func run() -> void:
 	wheel(false, 10)
 	check(is_equal_approx(world.wheel_pose, 0.4) and not world.world_zoom.wheel_enabled,
 			"intro blocks wheel without resetting it")
-	for stamp: float in [0.0, 1.38, 2.83, 3.54, 4.71, 5.45, 6.95, 7.90, 8.72, 10.95, 11.79, 12.51, 13.12, 14.49]:
+	for stamp: float in [0.0, 1.38, 1.80, 2.83, 3.54, 4.71, 5.45, 6.95, 7.90, 8.32, 8.62, 8.72, 10.95, 11.79, 12.51, 13.12, 14.49]:
 		field.manor_intro.advance(stamp - field.manor_intro.time)
 		world.update_view(0.0)
+		var pair = world.granary._opening.door
+		var fraction := .21 * smoothstep(1.22, 1.80, stamp) + .79 * smoothstep(8.04, 8.62, stamp)
+		check(is_equal_approx(pair.fraction, fraction), "barn opening uses the encounter clock")
+		check(pair.leaves.size() == 2 and pair.leaves[0].mesh.get_aabb().size.z > .09,
+				"solid timber leaves")
+		var west: CollisionShape2D = field.get_node("GranaryDoors/WestLeaf")
+		check(is_equal_approx(west.position.x * WORLD.UNITS_PER_PIXEL,
+				pair.leaves[0].position.x + .45), "barn collider follows opening")
 		await shot("intro-%05.2f" % stamp)
 	var end_pose := world.camera.transform
 	field.manor_intro.advance(0.02)

@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Each batch has one gesture and one durable transaction. All later stages only
 ## read its receipt, including when the player skips or returns to the recipe.
+const INPUT_HINT := preload("res://scripts/hd2d/input_hint.gd")
 const MATERIALS := preload("res://data/materials/material_data.gd")
 const FORGE := preload("res://scripts/alchemy/quality_workshop.gd")
 const SPELLS := preload("res://scripts/hd2d/spell_icons.gd")
@@ -60,7 +61,8 @@ var _writing := false
 var audio := AudioStreamPlayer.new()
 @onready var _furnace_sound := _recorded_or(FURNACE_FOLEY, BREW_START)
 @onready var _shelving_sound := _recorded_or(BOTTLE_FOLEY, BREW_DONE)
-var skill_page := QUALITY_PANEL.new()
+var skill_page: QUALITY_PANEL
+var defer_codex := false
 var _choices := PanelContainer.new()
 var _text_layout := {}
 @onready var panel: Control = $Panel
@@ -105,11 +107,8 @@ func _ready() -> void:
 		tray.drop_material = _drop_on_tray
 		tray.pressed.connect(_pick_tray.bind(i))
 		tray.gui_input.connect(_tray_input.bind(i))
-	panel.add_child(skill_page)
-	skill_page.hide()
-	skill_page.back_requested.connect(_show_furnace)
-	skill_page.leave_requested.connect(close)
-	skill_page.recipe_requested.connect(_fill_known_recipe)
+	if not defer_codex:
+		mount_codex()
 	%Codex.pressed.connect(_show_codex)
 	%Clear.pressed.connect(_clear_selection)
 	%Exit.pressed.connect(close)
@@ -121,7 +120,8 @@ func _ready() -> void:
 	%Skip.pressed.connect(_skip)
 	%Return.pressed.connect(_receipt_action)
 	followup.name="BrewOil"
-	followup.text="试试火墙"
+	followup.text = "试试火墙"
+	followup.draw.connect(INPUT_HINT.draw_leading_key.bind(followup, "@interact"))
 	followup.add_theme_font_size_override("font_size",20)
 	followup.add_theme_color_override("font_color",Color("ffe0a8"))
 	followup.add_theme_stylebox_override("normal",preload("res://scripts/hd2d/folio.gd").box(Color("552914"),Color("dcaa5d"),5,2))
@@ -131,7 +131,8 @@ func _ready() -> void:
 	followup.pressed.connect(_brew_oil_next)
 	%Return.get_parent().add_child(followup)
 	keep_brewing.name = "KeepBrewing"
-	keep_brewing.text = "继续炼制　Esc"
+	keep_brewing.text = "继续炼制"
+	keep_brewing.draw.connect(INPUT_HINT.draw_leading_key.bind(keep_brewing, "Esc"))
 	keep_brewing.add_theme_font_size_override("font_size",19)
 	keep_brewing.add_theme_color_override("font_color",PAPER)
 	keep_brewing.position = Vector2(290,696)
@@ -146,6 +147,18 @@ func _ready() -> void:
 	add_child(audio)
 	get_viewport().size_changed.connect(_fit_panel)
 	set_process(false)
+
+# Built separately only when a new village is under the loading curtain.
+func mount_codex() -> void:
+	if skill_page:
+		return
+	skill_page = QUALITY_PANEL.new()
+	panel.add_child(skill_page)
+	skill_page.hide()
+	skill_page.back_requested.connect(_show_furnace)
+	skill_page.leave_requested.connect(close)
+	skill_page.recipe_requested.connect(_fill_known_recipe)
+
 
 func _fit_panel() -> void:
 	var available := get_viewport().get_visible_rect().size
@@ -562,7 +575,7 @@ func _receipt_action() -> void:
 		return
 	var saved := profile.set_quality_loadout(plan)
 	if not saved:
-		rack_note = "预选保存失败，成药还在库存。可重试或按 Esc 返回。"
+		rack_note = "预选保存失败，成药仍在库存。可重试或返回。"
 		return
 	profile.just_packed = product
 	packing = true
@@ -972,11 +985,10 @@ func _change_stage(next: String) -> void:
 	if stage != "idle":
 		get_viewport().gui_release_focus()
 	%Skip.visible = stage in ["pour","play","brew","result"]
-	%Skip.tooltip_text = "跳过加成（空格 / Esc）" if stage == "play" else "跳过演出（空格 / Esc）"
+	%Skip.tooltip_text = "放弃加成" if stage == "play" else "跳过演出"
 	%Return.visible = stage == "receipt"
 	followup.visible = stage=="receipt" and receipt.learned and brew_potion == "" and suggested=="sk_mist_flask" and selected_skill==suggested and FORGE.preview(profile,"sk_firewall").get("ready",false)
 	if followup.visible:
-		followup.text="[%s] 试试火墙"%preload("res://scripts/settings/controls.gd").label("interact")
 		followup.create_tween().tween_property(followup,"modulate:a",1.0,0.22).from(0.0)
 	if stage == "receipt":
 		_offer_rack()

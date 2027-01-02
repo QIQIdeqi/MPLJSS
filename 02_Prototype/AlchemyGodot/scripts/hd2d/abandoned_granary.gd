@@ -1,6 +1,6 @@
 extends MeshInstance3D
 ## The root is the only ground receiver. The granary remains a voxel model;
-## the stage dressing and door hardware have no collision. Local units: metres.
+## both moving leaves project into the gameplay field. Local units: metres.
 const VERGE := preload("res://scripts/hd2d/granary_wheat.gd")
 const REVEAL := preload("res://scripts/hd2d/granary_reveal.gd")
 const PROPS := preload("res://scripts/hd2d/regions/props.gd")
@@ -49,7 +49,7 @@ static func survey(room: Rect2, window: Rect2) -> Image:
 	return page
 
 
-func configure(room: Rect2, unit: float) -> void:
+func configure(room: Rect2, unit: float, field: Node2D = null) -> void:
 	name = "AbandonedGranary"
 	bounds = room
 	var center := room.get_center() * unit
@@ -75,6 +75,13 @@ func configure(room: Rect2, unit: float) -> void:
 	_opening.name = "Harvest"
 	add_child(_opening)
 	_opening.configure(_half)
+	if field:
+		var body := StaticBody2D.new()
+		body.name = "GranaryDoors"
+		body.position = Vector2(room.get_center().x, room.position.y + REVEAL.TRACK_Z / unit)
+		_opening.door.bind_body(body, 1.0 / unit)
+		field.add_child(body)
+		tree_exiting.connect(body.queue_free, CONNECT_ONE_SHOT)
 	_verge = VERGE.new()
 	_verge.configure(room, unit)
 	add_child(_verge)

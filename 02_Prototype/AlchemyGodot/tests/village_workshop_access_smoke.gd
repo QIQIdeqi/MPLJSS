@@ -48,16 +48,30 @@ func _pick_fireball(furnace) -> void:
 func _story(village) -> Dictionary:
 	return village.save.get_value("story_workbench", "progress", {}).duplicate(true)
 
+# Run once without flags (the direct path) and once with -- --loading-test
+# to exercise the staged furnace, codex and first usable frame together.
+func _wait_for_reveal() -> bool:
+	var deadline := Time.get_ticks_msec() + 30000
+	while root.has_node("LoadingCover") or root.has_node("StoryBookHandoff"):
+		if Time.get_ticks_msec() >= deadline:
+			return _check(false, "The workshop route must hand control back")
+		await process_frame
+		OS.delay_usec(500)
+	return true
+
 func _run() -> void:
 	if not _check(not OS.get_cmdline_user_args().has("--migration-test"), "This check needs isolated, writable saves"):
 		_finish()
 		return
 	var menu = _menu()
 	menu.get_node("Actions/Start").pressed.emit()
-	if not _check(is_instance_valid(menu.prologue), "New Game still plays the opening book"):
+	if not await _wait_for_reveal() or not _check(is_instance_valid(menu.prologue), "New Game still plays the opening book"):
 		_finish()
 		return
 	menu.prologue.finish_prologue()
+	if not await _wait_for_reveal():
+		_finish()
+		return
 	var village = current_scene
 	if not _check(village != menu and village.startup_complete and village.story_quest.active_step().id == "V01", "New Game enters the real village with V01 active"):
 		_finish()
@@ -93,7 +107,7 @@ func _run() -> void:
 	_key(KEY_ESCAPE)
 	_check(not village.workbench_ui.visible, "Escape returns to the village")
 	_at(village, COTTAGE.DOOR - Vector2(0, 35))
-	_at(village, COTTAGE.WORKBENCH)
+	_at(village, COTTAGE.WORKBENCH_APPROACH)
 	_check(village.town_candidate == &"V04" and not village.town_prompt.is_visible_in_tree(), "the bench stays usable without displaying an indoor shortcut")
 	_key(KEY_F)
 	_check(village.workbench_ui.visible and village.active_dialogue == null and _story(village) == progress, "F at the bench opens alchemy without starting a future quest")
@@ -115,6 +129,9 @@ func _run() -> void:
 	await process_frame
 	menu = _menu()
 	menu.get_node("Actions/Continue").pressed.emit()
+	if not await _wait_for_reveal():
+		_finish()
+		return
 	village = current_scene
 	if not _check(village != menu and village.startup_complete and _story(village) == progress, "Continue opens the in-progress village without completing any new tasks"):
 		_finish()
@@ -144,6 +161,9 @@ func _run() -> void:
 	await process_frame
 	menu = _menu()
 	menu.get_node("Actions/Workshop").pressed.emit()
+	if not await _wait_for_reveal():
+		_finish()
+		return
 	village = current_scene
 	_check(village != menu and village.workbench_ui.visible and village.save_path == path.get_basename() + ".workshop-demo.cfg", "the menu demo opens a separate pre-stocked profile")
 	_check(village.profile_store.MATERIALS.ids().all(func(id): return village.profile_store.material_count(id) > 0), "the trial provides every base ingredient")
@@ -158,6 +178,9 @@ func _run() -> void:
 	await process_frame
 	menu = _menu()
 	menu.get_node("Actions/Workshop").pressed.emit()
+	if not await _wait_for_reveal():
+		_finish()
+		return
 	village = current_scene
 	demo = village.profile_store
 	_check(demo.material_count("fire_powder") == 3 and demo.material_count("copper_filings") == 16, "only newer reagents are replenished on trial migration")
@@ -167,6 +190,9 @@ func _run() -> void:
 	await process_frame
 	menu = _menu()
 	menu.get_node("Actions/Workshop").pressed.emit()
+	if not await _wait_for_reveal():
+		_finish()
+		return
 	village = current_scene
 	_check(village.profile_store.material_count("copper_filings") == 1, "returning to the trial does not refill ingredients")
 	_check(FileAccess.get_sha256(path) == regular_hash, "the demo leaves the normal campaign save byte-identical")

@@ -67,21 +67,21 @@ async function drawRunes({createCanvas,Path2D,ids,add}) {
   g.putImageData(pix,0,0)
   return c
  }
-const makeSigns=(j,small=false)=>{
+const makeSigns=(j)=>{
  let ink=[],fine=[],solid=[]
- const l=(...s)=>ink.push(...s),f=(...s)=>{if(!small)fine.push(...s)},b=(...s)=>solid.push(...s)
+ const l=(...s)=>ink.push(...s),f=(...s)=>{fine.push(...s)},b=(...s)=>solid.push(...s)
  const circ=(x,y,r)=>'M'+(x-r)+' '+y+'a'+r+' '+r+' 0 1 0 '+2*r+' 0 a'+r+' '+r+' 0 1 0 -'+2*r+' 0Z'
  const dot=(x,y,r=3.45)=>b(circ(x,y,r)),ring=(x,y,r)=>l(circ(x,y,r))
- const star=(x,y,w=5,h=9)=>{if(!small)b('M'+x+' '+(y-h)+' l'+(.26*w)+' '+(.72*h)+' '+(.74*w)+' '+(.28*h)+' -'+(.74*w)+' '+(.26*h)+' -'+(.26*w)+' '+(.74*h)+' -'+(.26*w)+' -'+(.74*h)+' -'+(.74*w)+' -'+(.26*h)+' '+(.74*w)+' -'+(.28*h)+'Z')}
+ const star=(x,y,w=5,h=9)=>{b('M'+x+' '+(y-h)+' l'+(.26*w)+' '+(.72*h)+' '+(.74*w)+' '+(.28*h)+' -'+(.74*w)+' '+(.26*h)+' -'+(.26*w)+' '+(.74*h)+' -'+(.26*w)+' -'+(.74*h)+' -'+(.74*w)+' -'+(.26*h)+' '+(.74*w)+' -'+(.28*h)+'Z')}
  switch(j){
  case 48: // mercury, two returning droplets
    ring(0,1,15.6)
    l('M0 16.6V39 M-11 29H11 M0 -14.6 Q-19 -15 -24 -28 M0 -14.6 Q19 -15 24 -28')
-   if(small){dot(-24,-28,5.8);dot(24,-28,5.8)}else{ring(-25,-32,5.2);ring(25,-32,5.2);star(0,1,5.8,9);f('M-31 -19 Q-18 -8 -16 -8 M31 -19 Q18 -8 16 -8')}
+   {ring(-25,-32,5.2);ring(25,-32,5.2);star(0,1,5.8,9);f('M-31 -19 Q-18 -8 -16 -8 M31 -19 Q18 -8 16 -8')}
    break
  case 49: // sulphur under heat
    l('M0 -34 L-28 12 H28 Z M0 12 V38 M-12 26 H12')
-   if(!small){f('M-32 1 L-16 -26 M32 1 L16 -26 M-33 12 H-37 M33 12 H37');b('M-6 2 Q-10 -4 -2 -11 Q-4 -5 1 -3 Q4 -6 3 -9 Q13 0 4 5 Q6 1 0 -1 Q2 1 -1 6 Q-5 5 -6 2Z');dot(0,-35,3.2)}
+   {f('M-32 1 L-16 -26 M32 1 L16 -26 M-33 12 H-37 M33 12 H37');b('M-6 2 Q-10 -4 -2 -11 Q-4 -5 1 -3 Q4 -6 3 -9 Q13 0 4 5 Q6 1 0 -1 Q2 1 -1 6 Q-5 5 -6 2Z');dot(0,-35,3.2)}
    break
  case 50:
    l('M-25 -19 Q0 -14 25 -19 L25 0 Q25 22 0 36 Q-25 22 -25 0Z M-11 -19 Q0 -46 11 -19')
@@ -112,7 +112,7 @@ const makeSigns=(j,small=false)=>{
    f('M-7 -27 H7 M-7 27H7 M-27 -7V7 M27 -7V7');star(0,0,4,7);break
  case 59:
    l('M-26 -7 L-1 23 L27 -19 M14 -16 L27 -19 L27 -6 M-12 31 H12')
-   if(!small)ring(-29,-11,4.9);star(0,-11,5,10);break
+   ring(-29,-11,4.9);star(0,-11,5,10);break
  case 60: // salt
    ring(-1,0,22)
    l('M-23 0 H21 M-30 30 L30 -30 M13 -29 L30 -30 L29 -13')
@@ -173,15 +173,12 @@ const makeSigns=(j,small=false)=>{
  }
  return {ink,fine,solid}
 }
- const marks=(g,id,lit,mode)=>{
-  let small=mode==='mini',face=mode==='paper',s=makeSigns(id,small)
+ const marks=(g,id,lit)=>{
+  const s=makeSigns(id)
   const grad=(y,Y,...q)=>{let gr=g.createLinearGradient(0,y,0,Y);q.forEach((c,i)=>gr.addColorStop(i/(q.length-1),c));return gr}
   const line=(s,k,w,fill=false)=>{if(!s.length)return;let p=new Path2D(s.join(' '));if(fill){g.fillStyle=k;g.fill(p)}else{g.strokeStyle=k;g.lineWidth=w;g.stroke(p)}}
   g.lineCap='round';g.lineJoin='round'
   function pass(c,w,sw=0){line(s.ink,c,w);line(s.fine,c,w*.49);line(s.solid,c,w*.12,true);if(sw>0)line(s.solid,c,sw)}
-  if(small){pass('#ffe6b4',7.2,.9);return}
-  if(face){pass('#352720',4.25,0);return}
-  if(mode==='stroke'){pass('#fff4c1',4.5);return}
   if(lit){
    g.save()
    g.shadowColor='#ff9605';g.shadowBlur=24;pass('#d18b26',7.6,2.4);g.shadowBlur=10;pass('#fcb339',6,1);g.restore()
@@ -217,12 +214,6 @@ const makeSigns=(j,small=false)=>{
  }
  for(let id of ids){
    let tile=base(id)
-   for(let mode of ['mini']){
-    let small=mode==='mini',d=small?90:195,c=createCanvas(d,d),g=c.getContext('2d')
-    g.translate(d/2,d/2);g.scale(small?1.04:2.17,small?1.04:2.17)
-    marks(g,id,false,mode)
-    await add(mode+id,c.toBuffer('image/png'))
-   }
    for(let lit of [0,1]){
     let c=createCanvas(W,H),g=c.getContext('2d');g.drawImage(tile,0,0);g.translate(ox,oy-4)
     if(lit){
@@ -230,7 +221,7 @@ const makeSigns=(j,small=false)=>{
      a.addColorStop(0,'#cf691d61');a.addColorStop(.6,'#ef823e33');a.addColorStop(1,'#f5ac3800');g.fillStyle=a;g.fillRect(-65,-65,130,130)
     }
     carving(g,lit,id)
-    marks(g,id,lit,'stone')
+    marks(g,id,lit)
     await add('engrave'+id+'_'+lit,c.toBuffer('image/png'))
    }
  }
@@ -240,10 +231,10 @@ async function build(){
  const dir=path.resolve(__dirname,'../../../02_Prototype/AlchemyGodot/art/ui/combat/rune_draft')
  fs.mkdirSync(dir,{recursive:true})
  const ids=Array.from({length:30},(_,i)=>i+48)
- const atlases={mini:createCanvas(540,450),stones:createCanvas(960,840),lit:createCanvas(960,840)}
+ const atlases={stones:createCanvas(960,840),lit:createCanvas(960,840)}
  const add=async (key,buffer)=>{
    const tile=await loadImage(buffer), idx=Number(key.match(/\d+/)[0])-48
-   const name=key.startsWith("mini")?"mini":key.endsWith("_1")?"lit":"stones"
+   const name=key.endsWith("_1")?"lit":"stones"
    atlases[name].getContext('2d').drawImage(tile,idx%6*tile.width,Math.floor(idx/6)*tile.height)
  }
  await drawRunes({createCanvas,Path2D,ids,add})

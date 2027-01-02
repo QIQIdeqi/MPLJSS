@@ -17,12 +17,11 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.has("--migration-test"):
 		args.remove_at(args.find("--migration-test"))
-	if args.size() != 2 or args[1] not in ["original", "facets"]:
-		printerr("Expected output directory and original/facets")
+	if args.size() != 2 or args[1] not in ["street", "overview"]:
+		printerr("Expected output directory and street/overview")
 		quit(1)
 		return
 	var output := args[0]
-	var use_facets := args[1] == "facets"
 	var capture := DisplayServer.get_name() != "headless"
 	var field = load("res://scenes/village.tscn").instantiate()
 	field.save_path = output.path_join("facet_review_fixture.cfg")
@@ -39,7 +38,11 @@ func run() -> void:
 	field.village_view.set_process(false)
 	field.get_node("Interface").hide()
 	var town = field.village_view.world_view
-	var original: Sprite3D = town.scenery.full_layout.get_node("RiversideHouse/Card")
+	town.street_view = args[1] == "street"
+	var parent: Node3D = town.scenery.full_layout.get_node("RiversideHouse")
+	var projected := parent.get_node("VoxelLandmark") as Node3D
+	var house := projected.get_node("riverside") as MeshInstance3D
+	var crest := projected.get_node("LintelCrest") as MeshInstance3D
 	var anchor: Vector3 = town.mapping.anchors["RiversideHouse"]
 	var route := PackedVector2Array()
 	for offset: Vector2 in ROUTE:
@@ -47,25 +50,12 @@ func run() -> void:
 	field.player.position = route[0]
 	await physics_frame
 
-	# Exercise the same keyboard entry as the playable scene.
-	var house: HdVillageHouse3D
-	var projected: Node3D = town.scenery.riverside_facets["RiversideHouse"]
-	if town.facet_sample_house != null or original.is_visible_in_tree() or not projected.is_visible_in_tree():
-		printerr("Expected the original riverside exterior before the first P")
+	var groups: Array = town.scenery.projected_scenery.mesh_groups.filter(func(group): return group.anchor == projected)
+	if groups.size() != 1 or parent.has_node("Card") or not house.global_position.is_equal_approx(anchor):
+		push_error("Expected one solid riverside house at the surveyed anchor")
 		quit(1)
 		return
-	if use_facets:
-		toggle_preview()
-		house = town.facet_sample_house
-		if house == null or house.native_facets == null or not house.native_facets.is_visible_in_tree() or original.is_visible_in_tree() or projected.is_visible_in_tree() or house.shadow_proxy.is_visible_in_tree():
-			printerr("P did not activate only the native facet preview")
-			quit(1)
-			return
-		if not house.global_position.is_equal_approx(anchor) or not house.flat_foundation:
-			printerr("Riverside facets are not grounded at the V2 anchor")
-			quit(1)
-			return
-	var contact: MeshInstance3D = house.native_facets.get_node("FootprintContactShadow") if use_facets else null
+	var contact := parent.get_node("ContactShadow") as MeshInstance3D
 	if not town.sun.shadow_enabled or not town.atmosphere.fog_enabled or not town.camera.attributes.dof_blur_far_enabled:
 		printerr("Native sun shadows, fog or lens disabled")
 		quit(1)
@@ -84,13 +74,12 @@ func run() -> void:
 			if field.player.move_and_collide(point - field.player.position) != null:
 				collision_count += 1
 			town.update_view(1.0 / FPS)
-			if use_facets:
-				var shared: float = house.native_facets.object_fade.coverage
-				var wall: float = house.native_facets.get_node("WallMesh").get_instance_shader_parameter("card_opacity")
-				var roof: float = house.native_facets.get_node("RoofEaveMesh").get_instance_shader_parameter("card_opacity")
-				synchronous = synchronous and is_equal_approx(wall, shared) and is_equal_approx(roof, shared)
-				saw_wall = saw_wall or wall < 1.0
-				saw_roof = saw_roof or roof < 1.0
+			var shared: float = groups[0].group_fade.coverage
+			var wall := opacity(house)
+			var roof := opacity(crest)
+			synchronous = synchronous and is_equal_approx(wall, shared) and is_equal_approx(roof, shared)
+			saw_wall = saw_wall or wall < 1.0
+			saw_roof = saw_roof or roof < 1.0
 			if capture:
 				await RenderingServer.frame_post_draw
 		if capture and segment in [0, 2, 4]:
@@ -116,18 +105,12 @@ func run() -> void:
 		" wall_fade=", saw_wall, " roof_fade=", saw_roof,
 		" sync=", synchronous, " shadow=", town.sun.shadow_enabled, " lens=", town.camera.attributes.dof_blur_far_enabled)
 	var pass_check: bool = collision_count == 0 and field.player.position.distance_to(route[-1]) < 1.0
-	if use_facets:
-		pass_check = pass_check and saw_wall and saw_roof and is_instance_valid(contact) and contact.is_visible_in_tree()
-		pass_check = pass_check and synchronous and is_equal_approx(house.native_facets.object_fade.coverage, 1.0)
-		toggle_preview()
-		var restored := projected.is_visible_in_tree() and not original.is_visible_in_tree() and not house.is_visible_in_tree() and not house.native_facets.is_visible_in_tree()
-		pass_check = pass_check and restored
-		print("NATIVE_RESTORE ", restored)
+	pass_check = pass_check and is_instance_valid(contact) and contact.is_visible_in_tree() and synchronous
+	if town.street_view:
+		pass_check = pass_check and saw_wall and saw_roof
 	quit(0 if pass_check else 1)
 
 
-func toggle_preview() -> void:
-	var key := InputEventKey.new()
-	key.physical_keycode = KEY_P
-	key.pressed = true
-	root.push_input(key)
+func opacity(model: MeshInstance3D) -> float:
+	var mat := model.material_override as ShaderMaterial
+	return float(mat.get_shader_parameter("card_opacity")) if mat.shader == preload("res://scripts/hd2d/voxel.gd").FADE else 1.

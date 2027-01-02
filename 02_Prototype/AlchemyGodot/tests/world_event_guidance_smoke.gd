@@ -49,7 +49,7 @@ func run() -> void:
 	event.offer(player + Vector2(430, -30))
 	check(not event.discovered and display.can_paint(), "undiscovered offered event paints beyond old 410 px limit")
 	check(not hud.has_node("Right/MapEventStatus"), "minimap has no extra event text below it")
-	check(is_zero_approx(hud.get_node("Right/ControlsLegend").position.y), "event leaves help keys in their original position")
+	check(not hud.has_node("Right/ControlsLegend") and hud.has_node("SystemNotice"), "one shared hint surface without the retired side legend")
 	check(event.offer_caption() == "开启事件", "undiscovered offer does not reveal its type")
 	var screen := Rect2(0, 0, 1280, 720)
 	var near: Dictionary = display.offer_navigation(screen, Vector2(465, 385), event.offer_caption())

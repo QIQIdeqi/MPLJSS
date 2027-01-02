@@ -77,15 +77,18 @@ func check_town(field) -> void:
 	if compass == null:
 		return
 	var description: Label = hud.get_node("TaskDescription")
+	var heading: Label = hud.get_node("TaskTitle")
 	check(compass.is_visible_in_tree() and compass.distance.text == "0.8 m" and "队长" in description.text,
 		"outdoors uses the local doorway and preserves the story goal")
 	for viewport in [Vector2i(960, 540), Vector2i(1920, 1080), Vector2i(1280, 720)]:
 		root.content_scale_size = viewport
 		var anchor := compass.global_position
-		check(hud.size == Vector2(viewport) and is_equal_approx(anchor.x, 89.0)
-			and absf(compass.get_global_rect().get_center().y - description.get_global_rect().get_center().y) < 2
-			and compass.distance.get_global_rect().end.x < description.global_position.x
-			and description.get_global_rect().end.x < viewport.x, "original inset and no overlap at %s" % viewport)
+		check(hud.size == Vector2(viewport) and roundi(anchor.x-heading.get_global_rect().end.x) in range(7,11)
+			and absf(compass.get_global_rect().get_center().y-heading.get_global_rect().get_center().y) < 3
+			and compass.distance.get_global_rect().end.x < viewport.x
+			and description.global_position.y >= heading.get_global_rect().end.y
+			and not description.clip_text and description.get_line_count() == description.get_visible_line_count(),
+			"distance follows title and full text wraps beneath at %s" % viewport)
 	var camera: Camera3D = world.camera
 	var initial := camera.transform
 	var fixed := compass.global_position
@@ -117,18 +120,23 @@ func check_gathering(field) -> void:
 		and "步" not in g.route.text and "往左" not in g.route.text, "first herb keeps title without duplicate directions")
 	if compass == null:
 		return
-	# Font metrics vary across renderers. Check against the actual second line.
-	var copy: Label = g.route._copy
-	var second_center := copy.global_position.y + copy.get_line_height(0) + copy.get_theme_constant("line_spacing") + copy.get_line_height(1) * 0.5
-	check(compass.distance.text == "3 m" and "3 m" in g.route.text and is_equal_approx(compass.global_position.x, 33.0)
-		and copy.get_line_count() >= 2 and absf(compass.get_global_rect().get_center().y - second_center) < 3, "distance occupies the former second line")
+	var heading: Label = g.route.get_node("TaskTitle")
+	var copy: Label = g.route.get_node("TaskDescription")
+	check(compass.distance.text == "3 m" and "3 m" in g.route.text
+		and roundi(compass.global_position.x-heading.get_global_rect().end.x) in range(7,11)
+		and copy.global_position.y >= heading.get_global_rect().end.y
+		and absf(compass.get_global_rect().get_center().y-heading.get_global_rect().get_center().y)<3,
+		"gathering uses the village heading, bearing and body layout")
 	g.sites[0].position = here + Vector2.LEFT * g.REACH
 	g._physics_process(STEP)
-	check(not compass.visible and "按 %s 采集" % g.BINDINGS.label("interact") in g.route.text,
-		"at the exact interaction boundary, only the bound harvest prompt remains")
+	var plate = g.labels[0]
+	check(not compass.visible and plate.is_visible_in_tree() and plate.key_view.is_visible_in_tree()
+		and plate.key_view.text == g.BINDINGS.label("interact") and plate.text.begins_with("采集")
+		and "湿地雾苔" in g.route.text and "按 " not in g.route.text,
+		"at the exact interaction boundary, only the site plate shows the bound harvest action")
 	g.sites[0].position = here + Vector2.RIGHT * 360
 	g._physics_process(STEP)
-	check(compass.is_visible_in_tree() and compass.distance.text == "3.6 m" and cos(compass.arrow.rotation) > 0.9,
+	check(compass.is_visible_in_tree() and not plate.key_view.visible and compass.distance.text == "3.6 m" and cos(compass.arrow.rotation) > 0.9,
 		"moving away restores the current target without stale distance or angle")
 
 	# Event text can supersede an earlier bearing or prepend a second one.
@@ -137,11 +145,11 @@ func check_gathering(field) -> void:
 	route.bearing(Vector2.DOWN * 900)
 	route.text = route.bearing(Vector2.LEFT * 240) + "\n" + route.bearing(Vector2.UP * 120)
 	route.finish(field)
-	var second := route.get_node_or_null("TaskCompass2") as Compass
+	var second := route.get_node_or_null("AdditionalTask2/TaskCompass") as Compass
 	check(second != null and second.visible and second.distance.text == "1.2 m"
 		and compass.distance.text == "2.4 m" and second.position.y > compass.position.y
 		and "{" not in route.text, "only surviving rows render, in final display order")
 	route.begin()
 	route.text = "自由探索"
 	route.finish(field)
-	check(not compass.visible and second != null and not second.visible, "no stale arrows without a destination")
+	check(not compass.visible and second != null and not second.is_visible_in_tree(), "no stale arrows without a destination")

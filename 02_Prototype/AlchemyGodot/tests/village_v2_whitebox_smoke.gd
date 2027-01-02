@@ -35,66 +35,31 @@ func _run() -> void:
 		if m != null:
 			print("SEAM_ANCHOR %s = %s" % [anchor_name, m.global_position])
 
-	# 3. Technical art guardrails: locked 128 px/u pixel_size, yaw=0, -27 deg tilt, shadow rules
-	var house: Node3D = sw.get_node("ForegroundL4/SWCornerHouse")
-	var house_full: Sprite3D = house.get_node("Full")
-	var contact: Sprite3D = house.get_node("ContactShadow")
-	var se_canopy: Sprite3D = sw.get_node("ForegroundL4/SECanopy")
-	var scarecrow: Sprite3D = sw.get_node("PropsL3/Scarecrow/Card")
-	_check(house_full.texture != null and se_canopy.texture != null and scarecrow.texture != null,
-		"Block 1 full-house and prop textures loaded")
-	_check(not house.has_node("Base") and not house.has_node("Roof"), "Plan B has one intact house card")
-	_check(is_equal_approx(house_full.pixel_size, 1.0 / 128.0)
-		and is_equal_approx(se_canopy.pixel_size, 1.0 / 128.0)
-		and is_equal_approx(scarecrow.pixel_size, 1.0 / 128.0), "128 px/u cards")
-	_check(is_equal_approx(scarecrow.rotation_degrees.x, -27.0)
-		and is_equal_approx(house_full.rotation_degrees.x, -27.0)
-		and is_zero_approx(house_full.rotation_degrees.y), "yaw=0 and -27 deg tilt")
-	_check(house_full.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		and se_canopy.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
-		"fading cards do not cast hard shadows")
-	var backdrop := village.get_node("Backdrop")
-	for layer_name in ["FarMountains0", "FarMountains1", "FarForest0", "FarForest1"]:
-		var card: Sprite3D = backdrop.get_node(layer_name)
-		var mountain: bool = layer_name.begins_with("FarMountains")
-		var texture_name := "bg_far_mountain.png" if mountain else "bg_far_pine.png"
-		_check(card.texture == village._load_block1_tex(texture_name) and card.position.z >= (-18.0 if mountain else -7.0)
-			and card.position.z <= (-12.0 if mountain else -4.0), "depth layer: " + layer_name)
-	var has_suspended_leaves := false
-	for child in sw.get_node("ForegroundL4").get_children():
-		if child.name.begins_with("NearLeaves"):
-			has_suspended_leaves = true
-	_check(not has_suspended_leaves and se_canopy.position.z > house.position.z
-		and is_zero_approx(se_canopy.position.y), "grounded foreground without suspended leaves")
-	for flower_name in ["FlowerBedA", "FlowerBedB"]:
-		var flower: Node3D = sw.get_node("PropsL3/" + flower_name)
-		var box_card: Sprite3D = flower.get_node("Card")
-		_check(is_equal_approx(flower.position.y, 0.036) and is_equal_approx(box_card.rotation_degrees.x, -27.0),
-			"upright flower box sits on soil: " + flower_name)
+	var house := sw.get_node("ForegroundL4/SWCornerHouse") as Node3D
+	var house_full := house.get_node("corner") as MeshInstance3D
+	var contact := house.get_node("ContactShadow") as MeshInstance3D
+	var se_canopy := sw.get_node("ForegroundL4/SECanopyFoot/oak_b") as MeshInstance3D
+	var scarecrow := sw.get_node("PropsL3/Scarecrow/scarecrow") as MeshInstance3D
+	_check(sw.find_children("*", "Sprite3D", true, false).is_empty(), "no 2D environment proxies")
+	for part: MeshInstance3D in [house_full, se_canopy, scarecrow]:
+		_check(part.get_aabb().get_volume() > .01 and part.mesh.has_meta("solid_cells")
+				and part.get_parent().has_node("Footprint"), "visible solid and base " + part.name)
+	_check(village.has_node("AlpineRange/DistantFirs"), "mountain meshes and distant firs present")
 	var crop_count := 0
 	var bush_count := 0
 	for child in sw.get_node("PropsL3").get_children():
-		if child is Sprite3D and child.name.contains("_Crop_"):
+		if child.has_node("cabbage"):
 			crop_count += 1
-			var plot_name := String(child.name).get_slice("_Crop_", 0)
-			var plot: Node3D = sw.get_node("Ground/FarmPlots/" + plot_name)
-			var local_pos: Vector3 = plot.transform.affine_inverse() * child.position
-			_check(is_equal_approx(child.position.y, 0.038)
-				and is_equal_approx(child.rotation_degrees.x, -90.0)
-				and is_equal_approx(child.rotation_degrees.y, village.RIVER_YAW_DEG)
-				and is_zero_approx(local_pos.z) and child.offset == Vector2.ZERO,
-				"crop lies flat and follows its soil plot: " + child.name)
-		if child is Node3D and child.has_node("Card"):
-			if child.get_node("Card").texture == village._load_block1_tex("prop_bank_bush.png"):
-				bush_count += 1
-				_check(child.has_node("ContactShadow"), "bank bush has foot shadow")
-	_check(crop_count == 9 and bush_count == 4, "all nine crops and four bushes checked")
+			_check(is_equal_approx(child.position.y, .038) and not child.has_node("Footprint"), "walkable planted cabbage")
+		if child.name.begins_with("BankBush") and child.has_node("bush"):
+			bush_count += 1
+			_check(child.has_node("ContactShadow") and not child.has_node("Footprint"), "bank bush shadow and clearance")
+	_check(crop_count == 9 and bush_count == 4, "nine crops and four bushes")
 	for prop_path in ["PropsL3/Barrels", "PropsL3/StoneTrough", "PropsL3/FlowerBedA", "PropsL3/FlowerBedB", "ForegroundL4/SECanopyFoot"]:
-		var shadow: Sprite3D = sw.get_node(prop_path + "/ContactShadow")
-		_check(shadow.visible and is_equal_approx(shadow.rotation_degrees.x, -90.0),
-			"ground contact shadow: " + prop_path)
+		var shadow := sw.get_node(prop_path + "/ContactShadow") as MeshInstance3D
+		_check(shadow.mesh is PlaneMesh and shadow.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+				"only contact shading is projected to the floor at " + prop_path)
 
-	# Default follow camera; O must not change camera mode.
 	var camera: Camera3D = village.get_node("Camera")
 	var street_pitch := rad_to_deg(atan2(2.90, 6.24))
 	_check(camera.current and village.street_mode and is_equal_approx(camera.fov, 47.0)
@@ -124,14 +89,11 @@ func _run() -> void:
 	await _drive(3.65, Vector3.AXIS_Z)
 	await _drive(-7.75, Vector3.AXIS_X)
 	await _frames(32)
-	_check(absf(house_full.modulate.a - 0.28) < 0.02
-		and house_full.alpha_cut == SpriteBase3D.ALPHA_CUT_DISABLED,
-		"whole house smoothly fades to 0.28 behind house")
-	_check(contact.visible and is_equal_approx(contact.modulate.a, 1.0), "contact shadow stays opaque during fade")
+	_check(absf(coverage(house_full) - .28) < .02, "whole house smoothly fades behind the player")
+	_check(contact.visible and contact.material_override == null, "contact stays fixed during fade")
 	await _drive(-5.4, Vector3.AXIS_X)
 	await _frames(35)
-	_check(house_full.modulate.a > 0.98 and house_full.alpha_cut == SpriteBase3D.ALPHA_CUT_DISCARD,
-		"whole house restores opaque cutout after leaving")
+	_check(coverage(house_full) > .98, "whole house restores after leaving")
 
 	# 6. Bidirectional bridgehead tests (South Arch Bridge ramp & West Flat Bridge approach)
 	await _drive(3.65, Vector3.AXIS_Z)
@@ -145,8 +107,7 @@ func _run() -> void:
 	await _drive(3.85, Vector3.AXIS_Z)
 	await _drive(-0.95, Vector3.AXIS_X)
 	await _frames(32)
-	_check(absf(se_canopy.modulate.a - 0.28) < 0.02 and se_canopy.alpha_cut == SpriteBase3D.ALPHA_CUT_DISABLED,
-		"SECanopy smoothly fades behind canopy without alpha_cut pop")
+	_check(absf(coverage(se_canopy) - .28) < .02, "canopy smoothly fades")
 
 	# Toggle back to schematic view & reset
 	await _key(KEY_V, false)
@@ -158,6 +119,11 @@ func _run() -> void:
 
 	print("village_v2_whitebox_smoke: %d/%d passed" % [checks - failures, checks])
 	quit(1 if failures else 0)
+
+
+func coverage(part: MeshInstance3D) -> float:
+	var mat := part.material_override as ShaderMaterial
+	return float(mat.get_shader_parameter("card_opacity")) if mat.shader == preload("res://scripts/hd2d/voxel.gd").FADE else 1.0
 
 
 func _drive(destination: float, axis: int) -> void:

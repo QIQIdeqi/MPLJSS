@@ -1,33 +1,5 @@
-extends RefCounted
-## Real masonry/timber, not a billboard or a light effect. Batch all details
-## per landmark; share the ordinary project pigment shader and sightline fade.
-const VOX:=preload("res://scripts/hd2d/voxel.gd")
-static func _surface() -> SurfaceTool:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-	return st
-
-static func box(st:SurfaceTool,c:Vector3,span:Vector3,tone:Color,turn:=0.,axis:=Vector3.BACK,metal:=false):
-	var b:=Basis(axis,turn)
-	# Same layout as tools/hd2d/voxel.py. Alpha is a material ID, not opacity.
-	var color := Color(tone, 1.0 / 3.0 if metal else 0.0)
-	for side in [[0,2,3,1],[4,5,7,6],[0,4,6,2],[1,3,7,5],[2,6,7,3],[0,1,5,4]]:
-		var p:Array[Vector3]=[]
-		for v:int in side:
-			p.append(Vector3(v&1,(v>>1)&1,(v>>2)&1)*span)
-		var normal := (p[1]-p[0]).cross(p[2]-p[0]).normalized()
-		var u := (normal.abs().max_axis_index()+1)%3
-		var v := (u+1)%3
-		var n := b*normal
-		# Outward, clockwise faces. UV carries corner light and snow exposure.
-		for i in [0,2,1,0,3,2]:
-			var q := p[i]
-			st.set_color(color)
-			st.set_normal(n)
-			st.set_uv(Vector2(1.0 if q.y > 0.0 else .82, maxf(n.y, 0.0)))
-			st.set_custom(0, Color(q[u], q[v], span[u]-q[u], span[v]-q[v]))
-			st.add_vertex(c+b*(q-span*.5))
+extends "res://scripts/hd2d/timber.gd"
+## Batched landmark details share the same pigment and sightline fade as the village.
 static func add(parent:Node3D,st:SurfaceTool,label:String):
 	var part:=MeshInstance3D.new();part.name=label;part.mesh=st.commit()
 	part.material_override=VOX.material();part.set_meta("high_gate_craft",true);parent.add_child(part)

@@ -74,10 +74,10 @@ func marked(i: int) -> bool:
 	var dot: Vector2 = world.screen_at(g.sites[i].position, 0.26)
 	var box := badge.get_global_rect()
 	var count := 0
-	for item in g.layer.find_children("*", "TextureRect", true, false):
+	for item in g.landmarks.find_children("*", "TextureRect", true, false):
 		if item.texture == ICON and item.is_visible_in_tree():
 			count += 1
-	var clear := not box.intersects(g.route.get_global_rect())
+	var clear := not box.intersects(g.route.occupied_rect())
 	for nameplate: Label in g.labels:
 		if nameplate.is_visible_in_tree() and box.intersects(nameplate.get_global_rect()):
 			clear = false
@@ -146,7 +146,10 @@ func herbs() -> bool:
 	check(not g.sites[0].get("harvested", false), "outside reach")
 	approach(0)
 	check(marked(0), "same target after streaming back")
-	check(("[%s] 采集" % g.BINDINGS.label("interact")) in g.labels[0].text
+	var plate = g.labels[0]
+	check(plate.key_view.is_visible_in_tree() and plate.key_view.text == g.BINDINGS.label("interact")
+		and plate.text.begins_with("采集") and plate.key_view.position.x >= 4
+		and plate.key_view.position.x + plate.key_view.size.x <= plate.size.x - 4
 		and not g.route.get_node("TaskCompass").visible, "bound harvest prompt at reach")
 	interact()
 	check(untracked(), "harvest immediately removes badge before next physics tick")
@@ -158,10 +161,12 @@ func herbs() -> bool:
 	approach(1)
 	check(marked(1), "marker transfers to guarded vein")
 	interact()
-	check(not g.sites[1].get("harvested", false) and "驱散" in g.labels[1].text, "guard blocks collection")
+	check(not g.sites[1].get("harvested", false) and "驱散" in g.labels[1].text
+		and not g.labels[1].key_view.visible, "guard blocks collection without offering a dead key")
 	for i in g.WATCH_GOAL:
 		g.defeated({}, field.player.position)
 	tick()
+	check(g.labels[1].key_view.visible and g.labels[1].text.begins_with("采集"), "clear guard exposes the real harvest action")
 	interact()
 	tick()
 	var state: Dictionary = field.quality_checkpoint_record(field.capture_run()).state.duplicate(true)

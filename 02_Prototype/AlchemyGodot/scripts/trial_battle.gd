@@ -63,7 +63,7 @@ func tick(f, delta: float) -> void:
 					lesson="双药反应能染绿 2 份租粮。绿穗反噬，金穗变盾。别追远，趁喘息靠近庄园主。"
 				show_step("arena","庄园主在等着收租",lesson)
 			else:
-				show_step("arena", "首领战", "看清预警再按 %s 闪避，离开危险区域。" % KEYS.label("dodge"))
+				show_step("arena", "首领战", "看清预警再按 {key:dodge} 闪避，离开危险区域。")
 		return
 	if f.portal_ready and not shown.has("linger") and f.run_time-f.boss_gate_opened_at>=45 and not f.world_controls_blocked():
 		show_step("linger","雾门一直为你留着","不用等到指定等级。想先变强，可以绕回去捡经验球，升级能回满血。")
@@ -77,26 +77,26 @@ func tick(f, delta: float) -> void:
 			if f.quality_gathering and f.quality_gathering.errand and ward_at_gate(f):
 				action="取雾露，可选凝甲露"
 			var prep:="升级能回满生命。" if f.hp<f.max_health() else "也可先拾经验球选符文。"
-			show_step("gate", "首领门已开 · 随时可进", "到蓝门旁按 %s %s。%s" % [KEYS.label("interact"),action,prep])
+			show_step("gate", "首领门已开", "到蓝门旁按 {key:interact} %s。%s" % [action,prep])
 		return
 	if not shown.has("move") and not rune_step:
 		var skills: Array = f.quality_battle.active
 		if not skills.is_empty() and SKILLS.STARTERS.has(skills[0]):
 			var info: Dictionary = SKILLS.STARTERS[skills[0]]
-			show_step("move", SKILLS.title(skills[0]) + " · " + info.style, info.tip.replace("\n", ""))
+			show_step("move", SKILLS.title(skills[0]), info.style + "\n" + info.tip)
 		elif "sk_firewall" in skills:
-			show_step("move", "火墙 · 拦截追兵", "药剂会自动触发。退到墙后，让追兵穿过火墙。")
+			show_step("move", "火墙", "药剂会自动触发。退到墙后，让追兵穿过火墙。")
 		elif "sk_mist_flask" in skills:
-			show_step("move", "迷雾瓶 · 绕雾而行", "药瓶会自动投出。绕着雾边跑，把追兵带回雾里。")
+			show_step("move", "迷雾瓶", "药瓶会自动投出。绕着雾边跑，把追兵带回雾里。")
 		elif "sk_soul_needle" in skills:
-			show_step("move", "魂针 · 拉开距离", "魂针命中有机会回血。绕开怪群，让敌人留在射程内。")
+			show_step("move", "魂针", "魂针命中有机会回血。绕开怪群，让敌人留在射程内。")
 		else:
-			show_step("move", "魔法弹 · 自动攻击", "保持移动，把追兵引到同一侧。")
+			show_step("move", "魔法弹", "保持移动，把追兵引到同一侧。")
 		return
 	if f.hp < f.max_health()*0.7 and not shown.has("dodge") and not f.enemies.is_empty() and f.player.has_dash_charge():
 		for enemy in f.enemies:
 			if is_instance_valid(enemy.body) and enemy.body.position.distance_squared_to(f.player.position) < 220.0 * 220.0:
-				show_step("dodge", "被围住了？", "朝空隙移动并按 %s 闪避。留一格体力脱身。" % KEYS.label("dodge"))
+				show_step("dodge", "被围住了？", "朝空隙移动，按 {key:dodge} 闪避")
 				return
 
 # Introductory pair reactions are separate from the full five-skill resonance.

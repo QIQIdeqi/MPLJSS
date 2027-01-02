@@ -785,4 +785,10 @@ static func _route_cell(nav: AStarGrid2D, world: Vector2) -> Vector2i:
 				if d < nearest:
 					nearest = d
 					winner = p
+	# Generation and ordinary route queries retain the original 3x3
+	# selection. Only a live field with a displaced endpoint can extend it.
+	if winner.x < 0 and nav.has_meta(&"arch_approach"):
+		var recover: Callable = nav.get_meta(&"arch_approach")
+		if recover.is_valid():
+			return recover.call(world, pivot)
 	return winner

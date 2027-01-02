@@ -134,9 +134,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	match event.physical_keycode:
-		KEY_T:
+		KEY_T when OS.has_feature("editor"):
 			world_view.preview_next_time()
-		KEY_Y:
+		KEY_Y when OS.has_feature("editor"):
 			world_view.preview_next_weather()
 		_ when BINDINGS.pressed(event, "view_angle"):
 			world_view.cycle_view_angle()

@@ -2,8 +2,10 @@ extends Node3D
 
 const ASSET_DIR := "res://art/village_v2/"
 const DATA := ASSET_DIR + "full_restoration/layout.json"
-const FACETS := preload("res://scripts/village_v2_faceted_landmark.gd")
-const CORNER_HOUSE := preload("res://scripts/village_v2_corner_house.gd")
+const LANDMARKS := preload("res://scripts/hd2d/village/landmarks.gd")
+const MILL := preload("res://scripts/village_v2_watermill.gd")
+const FOOT := preload("res://scripts/hd2d/model_footprint.gd")
+const VOX := preload("res://scripts/hd2d/voxel.gd")
 const FARM_SAMPLE := preload("res://scenes/village_v2_farm_edge_sample.tscn")
 const TERRACE_STAIRS := preload("res://scripts/village_v2_terrace_stairs.gd")
 const GARDEN_CROPS := [
@@ -16,10 +18,9 @@ const GARDEN_CROPS := [
 const NORTH_ROADS := ["northern_road", "east_road", "southeast_road", "gate_entry", "alchemy_road", "west_stair_road"]
 const ROAD_HEIGHT := 0.019
 
+var yards: Array[Node3D] = []
 var layout: Dictionary
 var host: Node3D
-var textures: Dictionary[String, Texture2D] = {}
-var landmark_facets: Array[Node3D] = []
 
 func build(world: Node3D) -> void:
 	host = world
@@ -74,6 +75,8 @@ func build(world: Node3D) -> void:
 	surface("AlchemyTerrace", platform_points, host._tiled_mat("tile_dirt_road.png",Vector3.ONE), true)
 	TERRACE_STAIRS.foundation(self,platform_points,stone)
 	place_landmarks()
+	for row: Dictionary in layout.buildings:
+		_preview_landmark(row)
 	place_greenery()
 	preload("res://scripts/village_v2_se_street_env.gd").build(self)
 	preload("res://scripts/village_v2_mill_garden.gd").build(self)
@@ -383,139 +386,74 @@ func mesh_beam(node_name: String,a: Vector3,b: Vector3,width: float,height: floa
 	var origin: Vector3 = parent_xform * beam.position
 	beam.transform = parent_xform.affine_inverse() * Transform3D(Basis.looking_at(b - origin), origin)
 
-func texture(path: String) -> Texture2D:
-	if textures.has(path):
-		return textures[path]
-	var source := ASSET_DIR + path
-	var tex := load(source) as Texture2D if ResourceLoader.exists(source) else null
-	if tex == null:
-		var img := Image.load_from_file(source)
-		if img == null or img.is_empty():
-			return null
-		img.fix_alpha_edges()
-		img.generate_mipmaps()
-		tex = ImageTexture.create_from_image(img)
-	var image := tex.get_image()
-	# get_image() is a CPU copy. Imported VRAM sheets cannot be blitted while compressed.
-	# Read the alpha bounds on the copy without replacing the rendered texture.
-	if image != null and (not image.is_compressed() or image.decompress() == OK):
-		var bounds := image.get_used_rect()
-		if bounds.has_area():
-			tex.set_meta("foot_padding_px", image.get_height()-bounds.end.y)
-	textures[path] = tex
-	return tex
-
-func card(parent: Node3D,node_name: String,path: String,position: Vector3,height: float) -> Sprite3D:
-	var tex := texture(path)
-	var sprite: Sprite3D = host._make_sprite_128(parent,node_name,tex,position,false)
-	sprite.set_meta("village_art_role", node_name)
-	if tex != null:
-		var pad := float(tex.get_meta("foot_padding_px",0))
-		var scale_factor := height / ((tex.get_height()-pad)/128.0)
-		sprite.scale = Vector3.ONE*scale_factor
-	return sprite
-
 func place_landmarks() -> void:
-	for row: Dictionary in layout.buildings:
-		var where := vec(row.position)
+	_place_buildings(layout.buildings)
+
+
+func _place_buildings(rows: Array) -> void:
+	# Survey phase. Live prebuilds run off-tree and must not touch the
+	# main-thread model cache. Keep the landing floor and the axle in place.
+	for row: Dictionary in rows:
 		var group := Node3D.new()
 		group.name = row.id
-		group.position = where
+		group.position = vec(row.position)
+		group.rotation_degrees.y = float(row.get("yaw", 0.0))
+		if row.has("size"):
+			group.scale = vec(row.size)
 		add_child(group)
-		if host.has_method("build_native_landmark") and host.build_native_landmark(group, row):
-			continue
-		var height: float = row.height
 		if row.id == "FishingHut":
-			place_fishing_hut(group, row)
-			continue
-		var asset: String = row.asset
-		var width := 1.45
-		if row.id == "SWCornerHouse":
-			var corner := CORNER_HOUSE.new()
-			group.add_child(corner)
-			corner.build_corner(self)
-			width = 1.72
-			host._solid(group, "Footprint", Vector3(0, 0.44, -0.43), Vector3(1.65, 0.88, 0.84))
-			landmark_facets.append(corner)
-		elif asset in ["barn","smith"]:
-			var model := FACETS.new()
-			group.add_child(model)
-			model.rotation_degrees.y = -34.0 if asset=="barn" else -40.0
-			width = 3.30 if asset=="barn" else 2.75
-			# PaintedFacets depth (20261207f): barn 2.10 / smith 2.55 + InnerBack; not HD shells.
-			var depth := 2.10 if asset=="barn" else 2.55
-			model.build(asset,width,height,depth,self)
-			if asset == "barn":
-				# Cover full painted depth to front (z≈±1.05). Old box ended ~z=0.195 → walk-through.
-				# Front edge at threshold; not past well (~0.58m outside front).
-				host._solid(model, "Footprint", Vector3(0, 0.48, 0.0), Vector3(width * 0.82, 0.96, depth))
-			else:
-				var foot_z := 1.55
-				host._solid(model, "Footprint", Vector3(0, 0.48, -0.43), Vector3(width * 0.82, 0.96, foot_z))
-			landmark_facets.append(model)
-		else:
-			var sprite := card(group,"Card",asset,Vector3.ZERO,height)
-			if sprite.texture != null:
-				width = height * sprite.texture.get_width()/sprite.texture.get_height()
-			if row.id not in ["Runegate","Well"]:
-				host._solid(group,"Footprint",Vector3(0,0.44,-0.20),Vector3(width*0.65,0.88,0.46))
-		if row.id == "SWCornerHouse":
-			host._add_contact_shadow(group, width * 1.08, 1.12)
-			var shadow := group.get_node_or_null("ContactShadow") as Sprite3D
-			if shadow != null:
-				shadow.position.z = -0.36
-		else:
-			host._add_contact_shadow(group,width*0.92,0.56)
+			var deck: Dictionary = row.landing
+			preload("res://scripts/village_v2_fishing_deck.gd").build(host, group,
+					vec(deck.offset), vec(deck.size), float(deck.yaw))
+		elif row.id == "Watermill":
+			var mill := MILL.new()
+			mill.name = "WatermillFacets" # audio and camera anchor
+			group.add_child(mill)
+			mill.build_mill(self, float(row.height))
+		var design := LANDMARKS.model_id(row)
+		var foot: Rect2 = FOOT.HOUSE_BASES.get(design, Rect2(-.7, -.3, 1.4, .6))
+		var shadow: Node3D = host._add_contact_shadow(group, foot.size.x * .98, foot.size.y * .92)
+		shadow.rotation_degrees.y = LANDMARKS.yaw(row)
+		shadow.position += shadow.basis * Vector3(foot.get_center().x, 0, foot.get_center().y)
 
-func place_fishing_hut(group: Node3D, row: Dictionary) -> void:
-	var deck: Dictionary = row.landing
-	var center := vec(deck.offset)
-	var size := vec(deck.size)
-	var yaw: float = deck.yaw
-	var rotation_y := deg_to_rad(yaw)
-	preload("res://scripts/village_v2_fishing_deck.gd").build(host, group, center, size, yaw)
-	# The timber stall occupies the bank side, leaving the west end open to walk onto the deck.
-	var hut := card(group, "Card", row.asset, Vector3.UP * (center.y + size.y * 0.5), row.height)
-	var hut_width := 1.45
-	if hut.texture != null:
-		hut_width = float(row.height) * hut.texture.get_width() / hut.texture.get_height()
-	var body: StaticBody3D = host._solid(group, "Footprint", Vector3(0, 0.44, -0.20).rotated(Vector3.UP, rotation_y),
-		Vector3(hut_width * 0.65, 0.88, 0.46))
-	body.rotation.y = rotation_y
+
+## The stand-alone calibration scene uses a CharacterBody3D. Only there
+## do local footprints become 3D bodies. The live game uses the 2D bridge.
+func _preview_landmark(row: Dictionary) -> void:
+	var group := get_node(NodePath(row.id)) as Node3D
+	var model: MeshInstance3D
+	if row.id == "Watermill":
+		var drive := group.get_node("WatermillFacets") as MILL
+		drive.mount(group)
+		host.preview_solid(drive.support, "village/mill_mount")
+		host.preview_solid(drive.rotor, "village/rotor", drive.wheel.axle)
+		model = drive.plant
+	else:
+		model = LANDMARKS.place(group, row)
+	if row.id == "FishingHut":
+		var pier := VOX.create("village/pier")
+		pier.position.y = float(row.landing.size[1]) * .5
+		group.get_node("Landing").add_child(pier)
+	host.preview_solid(model, LANDMARKS.model_id(row))
+
 
 func place_greenery() -> void:
 	for i in layout.trees.size():
 		var p := vec(layout.trees[i])
-		var size: float = (2.35 + 0.27 * (i % 3)) if i < 14 else (1.25+0.2*(i%4))
-		var name_shape: String = ["pine_tall","pine_medium","pine_short"][i%3]
-		var group := Node3D.new()
-		group.name = "PineFoot"
-		group.position = p
-		add_child(group,true)
-		card(group,"Pine","full_restoration/"+name_shape+".png",Vector3.ZERO,size)
-		host._add_contact_shadow(group,size*0.55,size*0.25)
-	for i in range(38):
-		var x := -24.0+i*1.28
-		var z := -8.7+1.35*sin(i*3.05)
-		var size := 1.12+0.48*(1.0+sin(i*1.43))
-		var tree := card(self,"RearPine","full_restoration/pine_tall.png",Vector3(x,0,z),size)
-		tree.modulate = Color(0.52,0.62,0.48)
-	for i in range(3):
-		var row := card(self,"ForestRidge","block1_sw/bg_far_pine.png",Vector3(-19+i*19,-1.55,-13.4),1.85)
-		row.shaded = false
-		row.modulate = Color(0.62,0.70,0.58)
-		row.rotation_degrees.x = 0
-		var mountain := card(self,"MountainRidge","block1_sw/bg_far_mountain.png",Vector3(-24+i*24,-3.75,-20.2),2.45)
-		mountain.shaded = false
-		mountain.modulate = Color(0.78,0.74,0.68)
-		mountain.rotation_degrees.x = 0
+		var height: float = (2.35 + .27 * (i % 3)) if i < 14 else (1.25 + .2 * (i % 4))
+		var design: String = ["common/pine", "common/pine_b", "common/pine_c"][i % 3]
+		host.preview_model(self, "PineFoot", design, p, height, true, i * 75.)
+	for i in 38:
+		var at := Vector3(-24.0 + i * 1.28, 0, -8.7 + 1.35 * sin(i * 3.05))
+		host.preview_model(self, "RearPine", "common/fir_far", at, 1.6 + .48 * sin(i * 1.43), false, i * 64.)
+	preload("res://scripts/hd2d/outdoor_light.gd").horizon(self)
 	var bushes: Array = [Vector3(-10.9,0,-3.3),Vector3(-8.9,0,-3.08),Vector3(-5.6,0,-2.9),
 		Vector3(-4.8,0,-2.48),Vector3(-3.9,0,-2.25),Vector3(-0.7,0,-2.8),Vector3(1.4,0,-2.8),
 		Vector3(3.7,0,-2.70),Vector3(5.1,0,-1.78),Vector3(6.8,0,-1.48),Vector3(7.7,0,-0.52),
 		Vector3(-4.33,0,1.24),Vector3(-4.13,0,0.91),Vector3(-1.62,0,1.58),Vector3(0.16,0,2.62),
 		Vector3(3.55,0,3.8),Vector3(5.90,0,2.9),Vector3(6.8,0,3.2),Vector3(7.55,0,4.2)]
 	for i in bushes.size():
-		card(self,"BorderPlant","block1_sw/prop_bank_bush.png",bushes[i],0.45+0.05*(i%4))
+		host.preview_model(self, "BorderPlant", "common/bush", bushes[i], .45 + .05 * (i % 4))
 		if i % 3 == 0:
-			card(self,"RoadLamp","block1_sw/prop_lamp_post.png",bushes[i]+Vector3(0.4,0,-0.15),0.81)
+			host.preview_model(self, "RoadLamp", "common/lantern", bushes[i] + Vector3(.4, 0, -.15), .81, true)
 	preload("res://scripts/village_v2_fishing_bank.gd").build(self)

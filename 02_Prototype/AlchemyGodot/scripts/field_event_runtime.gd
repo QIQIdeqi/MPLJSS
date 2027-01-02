@@ -167,7 +167,7 @@ func tick_charge(delta: float, hp_lost: bool) -> void:
 	if progress_s + 0.000001 >= CHARGE_SECONDS:
 		reset_charge("submitted")
 		if not field.quick_alchemy.settle():
-			field.show_pickup_notice("发现存档未保存 · 站在圈内可重试炼金" if field.quick_alchemy.missing() == 0 else "发现材料不足")
+			field.show_pickup_notice("存档未保存\n站在圈内可重试炼金" if field.quick_alchemy.missing() == 0 else "材料不足")
 
 func draw_marks() -> void:
 	if damage_reset_strength > 0.0:

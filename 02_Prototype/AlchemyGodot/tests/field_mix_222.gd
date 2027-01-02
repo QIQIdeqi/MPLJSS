@@ -39,7 +39,7 @@ func run():
 		expect(f.startup_complete and g.tracking and f.trial_battle!=null and battle.active==[R.MIST],id+" one bottle entry")
 		expect(g.mix_options()==[R.NEEDLE,R.OIL],id+" both real partners available")
 		g._physics_process(0.1)
-		expect("野外调和" in g.route.text,id+" low stock guidance")
+		expect("野外调和" in str(g.shortcut_rows) and "野外调和" not in g.route.text,id+" low stock guidance in HUD only")
 		var menu=await tap_mix(f)
 		expect(menu!=null and paused and menu.mode=="mix",id+" Q opens the field book")
 		if menu:

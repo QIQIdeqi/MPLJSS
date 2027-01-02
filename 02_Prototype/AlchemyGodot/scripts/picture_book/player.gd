@@ -14,6 +14,7 @@ const Narration = preload("res://scripts/picture_book/narration.gd")
 
 const DESIGN_SIZE := Vector2(1280, 720)
 const CUE_FADE_SECONDS := 0.24
+const STORYBOOK_LINE_GAP := 14
 const BOOK_FADE_IN := 0.62
 const BOOK_FADE_OUT := 0.56
 
@@ -162,6 +163,13 @@ func _set_text(view: Label, state: Dictionary) -> void:
 			break
 		fitted_size -= 1
 	view.add_theme_font_size_override("font_size", fitted_size)
+	if _storybook:
+		# The font measure excludes the Label's line gap. Fit each cue to
+		# the authored remaining rectangle, including the outgoing buffer.
+		view.add_theme_constant_override("line_spacing", 0)
+		var gaps := maxi(view.get_line_count() - 1, 1)
+		var room := rect.size.y - view.get_minimum_size().y
+		view.add_theme_constant_override("line_spacing", clampi(floori(room / gaps), 0, STORYBOOK_LINE_GAP))
 	view.size = rect.size
 	_apply_text_contrast(view, state)
 	var backdrop := StyleBoxFlat.new()
@@ -239,13 +247,14 @@ func _configure_storybook() -> void:
 		text_current.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		text_current.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 		text_current.add_theme_font_override("font", _caption_font)
-		text_current.add_theme_constant_override("line_spacing", 14)
+		text_current.add_theme_constant_override("line_spacing", STORYBOOK_LINE_GAP)
 	else:
 		background_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		text_current.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		text_current.visible_characters_behavior = TextServer.VC_CHARS_BEFORE_SHAPING
 		text_current.remove_theme_font_override("font")
 		text_current.remove_theme_constant_override("line_spacing")
+		text_previous.remove_theme_constant_override("line_spacing")
 
 ## Pick black/white against the authored glyph, not the illustration (which may still be drawing).
 ## 0.179 is the linear luminance at which black and white give equal WCAG contrast.

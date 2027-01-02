@@ -72,7 +72,9 @@ func _run() -> void:
 		await _frame("10-wilds-standalone" if standalone else "09-wilds-close")
 		_check(report.is_visible_in_tree(), "wilderness uses its own defeat report")
 		_check(report.has_node("RegionView"), "wilderness report includes regional artwork")
-		var prompt: String = report.get_node("Return").text
+		var back = report.get_node("Return")
+		var prompt: String = back.plain(back.source)
+		_check(back._marks.size() == (3 if prompt.contains("F6") else 1), "return controls use live keycaps")
 		if standalone:
 			_check(prompt.contains("F6") and prompt.contains("F7"), "standalone wilderness restart available")
 		else:
@@ -116,7 +118,9 @@ func _departure() -> void:
 		_check(ui.selected_level == entry.level_id, "selected " + entry.display_name)
 		var title := entry.display_name.get_slice(" · ", 0 if entry.level_id == &"greyford_wilds" else 1)
 		_check(ui.destination_title.text == title and not ui.skill_page.visible, "selection has a dedicated destination page")
-		_check(ui.preview.texture != entry.preview and ui.preview.texture.get_size() == Vector2(960, 480), "unique landscape " + entry.display_name)
+		var filename := "trade_road_02_stone_sample" if entry.level_id == &"trade_road_02" else String(entry.level_id)
+		_check(ui.preview.texture == entry.preview and ui.preview.texture.get_size() == Vector2(925,363)
+			and ui.preview.texture.resource_path.get_file() == filename + ".png", "authored cover " + entry.display_name)
 		_check(ui.level_list.size.y <= ui.level_list.get_parent().size.y + 1, "all six destinations visible")
 		_check(root.get_visible_rect().encloses(ui.confirm_button.get_global_rect()), "confirm visible")
 	ui.confirm_button.pressed.emit()

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Use real campaign and expedition stages. Optional HD_FRAMES captures the live viewport.
 const OUTSKIRTS := "res://scenes/levels/greyford_01_boss.tscn"
-const WILDS := "res://scenes/expedition_rebuild/greyford_wilds.tscn"
+const WILDS := "res://scenes/levels/greyford_wilds.tscn"
 const STEP := 1.0 / 60.0
 var field
 var boss
@@ -193,6 +193,8 @@ func run() -> void:
 	check_actor_sizes()
 	tick(28)
 	check(room.members[0].body.haste > 0.0,"restored rally applies to other hands")
+	var rally := preload("res://ui/combat/battle_status.gd").effects_on(room.members[0]).filter(func(v): return v.kind=="haste")
+	check(rally.size()==1 and rally[0].total==4.0 and rally[0].left==room.members[0].body.haste,"rally badge follows the restored summon and its real interval")
 	var farm = room.members[0]
 	var glean = room.members[1]
 	var whip = room.members[2]

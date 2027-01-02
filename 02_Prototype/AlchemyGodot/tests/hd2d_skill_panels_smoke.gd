@@ -221,14 +221,18 @@ func _practice() -> void:
 		var id: String = roster[i]
 		var row := CHART.number(id)
 		slot.get_popup().index_pressed.emit(row)
-		_check(slot.text==CHART.title(id) and slot.get_item_metadata(slot.selected)==id and slot.get_item_icon(row)==SKIN.SPELLS.badge(CHART.potion(id)), "plain selector " + id)
+		_check(slot.text==CHART.title(id) and slot.get_item_metadata(slot.selected)==id and slot.get_item_icon(row)==SKIN.SPELLS.texture(id), "rack icon in skill selector " + id)
 	_check(stage.quality_battle.active == roster, "slot edits update the battle immediately")
 	await _shot("range")
+	if not _folder.is_empty():
+		ui.picks[0].show_popup()
+		await _shot("range-menu")
+		ui.picks[0].get_popup().hide()
 	ui.slot_states[1].pressed.emit()
 	var hosts: OptionButton = ui.practice.host_menu
 	for i in 200:
 		var id := CHART.from_number(i+1)
-		_check(hosts.get_item_text(i)==CHART.title(id) and hosts.get_item_icon(i)==SKIN.SPELLS.glyph(id), "icon and bare skill name in rune practice " + id)
+		_check(hosts.get_item_text(i)==CHART.title(id) and hosts.get_item_icon(i)==SKIN.SPELLS.texture(id), "icon and bare skill name in rune practice " + id)
 	ui.practice.choices["split"].pressed.emit()
 	_check(ui.practice.host=="sk_fireball_v1","equip shape-modified skill")
 	_check(stage.quality_battle.active == ["sk_fireball_v1"] and stage.quality_battle.runes.rank("sk_fireball_v1","split") == 1,"level I practice rune")
